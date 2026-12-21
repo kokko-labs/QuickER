@@ -41,7 +41,7 @@ public sealed class DbSyncCommandService
     public string CurrentTooltip => Strings.Db_SyncWriteBack;
 
     /// <summary>データベースへ接続し、現在のダイアグラムとの差分同期ダイアログを開く（ツールバーボタンから実行）</summary>
-    /// <remarks>同期先の方言は図の TargetDbms に固定する（接続ダイアログでは DBMS を選択できない）</remarks>
+    /// <remarks>同期先の方言は図の TargetDbms に固定する（接続ダイアログでは DBMS を選択できない）。</remarks>
     public void Run()
     {
         // 同期先の方言は現在の対象 DBMS に固定する（解決不能なら未指定）

@@ -529,7 +529,7 @@ public class UniqueConstraintImportBuilderTests
     }
 
     /// <summary>単一制約の複数列が宣言順（＝投入順）のまま保持されることを検証する</summary>
-    /// <remarks>旧実装は列名をアルファベット順にソートしていたが、DDL へ書き戻すため宣言順が正本になった</remarks>
+    /// <remarks>旧実装は列名をアルファベット順にソートしていたが、DDL へ書き戻すため宣言順が正本になった。</remarks>
     [Fact(DisplayName = "単一制約の複数列は宣言順のまま保持される")]
     public void SingleConstraint_KeepsDeclarationOrder()
     {

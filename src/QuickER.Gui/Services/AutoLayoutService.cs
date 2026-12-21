@@ -18,12 +18,12 @@ public static class AutoLayoutService
     /// <summary>列間の横ギャップ (px)</summary>
     /// <remarks>
     /// リレーション線の両端マーカー（多重度記号、各 <c>MarkerSize</c> = 24px）と中央のラベルが
-    /// 重ならず読めるよう、隣接（＝接続）エンティティ間の最短距離を確保する間隔
+    /// 重ならず読めるよう、隣接（＝接続）エンティティ間の最短距離を確保する間隔。
     /// </remarks>
     private const double GapX = 100;
 
     /// <summary>行間の縦ギャップ (px)</summary>
-    /// <remarks><see cref="GapX"/> と同様にリレーションのマーカー・ラベルの可読性を確保する</remarks>
+    /// <remarks><see cref="GapX"/> と同様にリレーションのマーカー・ラベルの可読性を確保する。</remarks>
     private const double GapY = 100;
 
     /// <summary>左上の余白 (px)</summary>
@@ -84,7 +84,7 @@ public static class AutoLayoutService
     private const int FreeAlignPasses = 60;
 
     /// <summary>コンパクションフェーズで全ノードを全体重心へ寄せる係数（1 パスあたり重心方向へ詰める割合）</summary>
-    /// <remarks>空白を詰め、孤立ノード（リレーションなし）も中央へ引き寄せる 重なり解消が最小ギャップで支えるため潰れない</remarks>
+    /// <remarks>空白を詰め、孤立ノード（リレーションなし）も中央へ引き寄せる。重なり解消が最小ギャップで支えるため潰れない。</remarks>
     private const double FreeCompactStrength = 0.1;
 
     /// <summary>コンパクションフェーズの反復パス数（重心寄せと重なり解消を交互に適用する）</summary>
@@ -107,12 +107,12 @@ public static class AutoLayoutService
 
     /// <summary>リレーション線の交差ができるだけ少なくなる順序を求めてから格子状に並べ替える</summary>
     /// <remarks>
-    /// 厳密な交差最小化は NP 困難のためヒューリスティックで近似する
+    /// 厳密な交差最小化は NP 困難のためヒューリスティックで近似する：
     /// <list type="number">
     ///   <item>次数の高いノードを起点とした BFS で、接続されたエンティティが並びで隣接しやすい初期順序を作る</item>
     ///   <item>交差数・エンティティ跨ぎ数・線長を重み付けしたコストをペア交換ヒルクライミングで削減する</item>
     /// </list>
-    /// 乱数は使わないため同じ入力に対する結果は決定的
+    /// 乱数は使わないため同じ入力に対する結果は決定的。
     /// </remarks>
     /// <param name="entities">並べ替え対象のエンティティ一覧</param>
     /// <param name="relationships">リレーション一覧（レイアウト上は無向として扱う）</param>
@@ -146,9 +146,9 @@ public static class AutoLayoutService
 
     /// <summary>リレーションを辺と見なして BFS で階層レイアウトを行う</summary>
     /// <remarks>
-    /// 連結成分ごとに最も次数の高いノードを起点とし、深さ順に各階層を縦へ配置する
-    /// 各階層内の並び順はバリセンタ（重心）法で隣接階層の接続先に近づけ、リレーション線の交差を減らす
-    /// 各階層は最も幅広い階層に対して中央寄せし、親子間の線の傾きを抑える
+    /// 連結成分ごとに最も次数の高いノードを起点とし、深さ順に各階層を縦へ配置する。
+    /// 各階層内の並び順はバリセンタ（重心）法で隣接階層の接続先に近づけ、リレーション線の交差を減らす。
+    /// 各階層は最も幅広い階層に対して中央寄せし、親子間の線の傾きを抑える。
     /// </remarks>
     /// <param name="entities">並べ替え対象のエンティティ一覧</param>
     /// <param name="relationships">リレーション一覧（レイアウト上は無向として扱う）</param>
@@ -254,13 +254,13 @@ public static class AutoLayoutService
     /// <summary>リレーションで繋がったエンティティが引き合う力学モデルで配置を決め、リレーション線が水平/垂直に近づくよう整列する</summary>
     /// <remarks>
     /// 自由配置のグループ構造（繋がりの強いエンティティが近くに集まる）を保ったまま、
-    /// 各リレーション辺を最も近い軸（水平 or 垂直）へ寄せて線を読みやすくする
+    /// 各リレーション辺を最も近い軸（水平 or 垂直）へ寄せて線を読みやすくする：
     /// <list type="number">
     ///   <item>力学モデル（Fruchterman-Reingold 改）のシミュレーションで全エンティティの中心座標を求める（重心寄せのコンパクションと辺の軸整列を含む）</item>
     ///   <item>格子へスナップせず、中心座標を左上座標へ変換して <see cref="Margin"/> 正規化する</item>
     /// </list>
     /// 次数の高いノードに接続する全辺を同時に軸へ揃えることは原理的に不可能なため、結果は「なるべく水平/垂直」のベストエフォート
-    /// 乱数・列挙順非決定要素を一切使わないため結果は決定的
+    /// 乱数・列挙順非決定要素を一切使わないため結果は決定的。
     /// </remarks>
     /// <param name="entities">配置対象のエンティティ一覧</param>
     /// <param name="relationships">リレーション一覧（レイアウト上は無向として扱う）</param>
@@ -300,7 +300,7 @@ public static class AutoLayoutService
     ///   <item>固定エンティティと接続する新規は、接続先の座標（下配置なら X・右配置なら Y）で並べ替え、
     ///   接続先に近い列/行へ寄せる（バリセンタ寄せ）</item>
     /// </list>
-    /// 既存メソッド（Grid/Tree/ForceDirected）と異なり固定群の座標は読むだけで書き換えない 乱数を使わないため決定的
+    /// 既存メソッド（Grid/Tree/ForceDirected）と異なり固定群の座標は読むだけで書き換えない。乱数を使わないため決定的。
     /// </remarks>
     /// <param name="fixedEntities">座標を変更してはならない既存エンティティ（読み取りのみ）</param>
     /// <param name="newEntities">空き領域へ配置する新規エンティティ（これらの X/Y のみ書き換える）</param>
@@ -499,7 +499,7 @@ public static class AutoLayoutService
     /// <summary>力学モデルのシミュレーションを実行し全エンティティの中心座標を返す</summary>
     /// <remarks>
     /// サイズ計算 → 円環状の初期配置 → 反発・引力・重力の力学反復 → 重心寄せコンパクション → 辺の軸整列 → 矩形重なり解消までを担い、
-    /// 正規化（左上座標への変換）は呼び出し側に委ねる 乱数を使わないため結果は決定的
+    /// 正規化（左上座標への変換）は呼び出し側に委ねる。乱数を使わないため結果は決定的。
     /// </remarks>
     private static (double X, double Y)[] ComputeForceDirectedCenters(
         IList<EntityViewModel> entities,
@@ -807,8 +807,8 @@ public static class AutoLayoutService
 
     /// <summary>バリセンタ（重心）法で各階層内の並び順を隣接階層の接続先に近づけ、線の交差を減らす</summary>
     /// <remarks>
-    /// 上→下・下→上のスイープを交互に行い、各ノードを隣接階層の接続先の平均位置で安定ソートする
-    /// 並びが変化しなくなれば早期終了する 乱数を使わないため結果は決定的
+    /// 上→下・下→上のスイープを交互に行い、各ノードを隣接階層の接続先の平均位置で安定ソートする。
+    /// 並びが変化しなくなれば早期終了する。乱数を使わないため結果は決定的。
     /// </remarks>
     private static void OrderLevelsByBarycenter(
         Dictionary<int, List<EntityViewModel>> levels,
@@ -1016,7 +1016,7 @@ public static class AutoLayoutService
     }
 
     /// <summary>次数の高いノードを起点とした BFS で初期順序（マス目順 → エンティティ番号）を作る</summary>
-    /// <remarks>接続されたエンティティが並びで隣接しやすくなり、ヒルクライミングの初期解として機能する</remarks>
+    /// <remarks>接続されたエンティティが並びで隣接しやすくなり、ヒルクライミングの初期解として機能する。</remarks>
     private static int[] BuildInitialOrder(int count, List<(int A, int B)> edges)
     {
         var adj = new List<int>[count];
@@ -1067,8 +1067,8 @@ public static class AutoLayoutService
 
     /// <summary>ペア交換ヒルクライミングでマス目への割り当てコストを削減する</summary>
     /// <remarks>
-    /// 改善する交換を見つけ次第採用し（first-improvement）、1 巡して改善が無ければ終了する
-    /// 交換の影響はその 2 エンティティに接続する辺に限られるため、コスト差分は影響辺のみで評価する
+    /// 改善する交換を見つけ次第採用し（first-improvement）、1 巡して改善が無ければ終了する。
+    /// 交換の影響はその 2 エンティティに接続する辺に限られるため、コスト差分は影響辺のみで評価する。
     /// </remarks>
     /// <param name="order">マス目順のエンティティ番号配列（in-place で並べ替える）</param>
     private static void OptimizeOrder(int[] order, List<(int A, int B)> edges, int columns) =>

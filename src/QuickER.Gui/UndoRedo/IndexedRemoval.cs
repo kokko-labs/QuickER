@@ -41,7 +41,7 @@ internal static class IndexedRemoval
     /// <param name="removed"><see cref="RemoveWhere{T}"/> が返した一覧</param>
     /// <remarks>
     /// 昇順に挿し戻すと、各要素は取り除く前の位置へ戻る。一覧は Undo の対象外の操作で差し替わることがあるので、
-    /// 位置は一覧の長さで頭打ちにする
+    /// 位置は一覧の長さで頭打ちにする。
     /// </remarks>
     public static void Restore<T>(IList<T> list, IReadOnlyList<(int Index, T Item)> removed)
     {

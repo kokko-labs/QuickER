@@ -10,7 +10,7 @@ namespace QuickER.Provider.SqlServer;
 
 /// <summary>実行計画（<see cref="SyncPlan"/>）の文から SQL Server 用の T-SQL バッチを生成する</summary>
 /// <remarks>
-/// 依存関係による失敗を避けるため、以下の順序で出力する
+/// 依存関係による失敗を避けるため、以下の順序で出力する：
 /// <list type="number">
 ///   <item>AddTable</item>
 ///   <item>AddColumn</item>
@@ -406,8 +406,8 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>外部キー制約を削除する文を生成する</summary>
     /// <remarks>
-    /// 制約名が判明していれば存在チェック付きで直接 DROP する 不明な場合は親子テーブル名から
-    /// sys.foreign_keys を逆引きし、動的 SQL で削除する
+    /// 制約名が判明していれば存在チェック付きで直接 DROP する。不明な場合は親子テーブル名から
+    /// sys.foreign_keys を逆引きし、動的 SQL で削除する。
     /// </remarks>
     protected override void AppendDropForeignKey(StringBuilder sb, DropForeignKeyStep step)
     {
@@ -456,7 +456,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>拡張プロパティ MS_Description の設定・更新・削除文を生成する</summary>
     /// <remarks>
-    /// 実行時点の存在状態を判定し、add / update / drop を切り替える 新値が空なら削除する
+    /// 実行時点の存在状態を判定し、add / update / drop を切り替える。新値が空なら削除する。
     /// </remarks>
     /// <param name="tableName">表名</param>
     /// <param name="columnName">列名（カラムレベルの拡張プロパティのとき。テーブルレベルは null）</param>

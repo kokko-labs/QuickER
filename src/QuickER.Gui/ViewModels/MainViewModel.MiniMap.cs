@@ -7,12 +7,12 @@ namespace QuickER.ViewModels;
 /// ミニマップ（キャンバス全体の縮小投影）の表示状態と射影データを担う partial
 /// </summary>
 /// <remarks>
-/// 図（エンティティ全体のバウンディングボックス）がビューポートに収まらないときだけ自動表示する
+/// 図（エンティティ全体のバウンディングボックス）がビューポートに収まらないときだけ自動表示する。
 /// ナビゲーション補助。エンティティは小さな矩形（タイトル背景色反映）、リレーションは細い線として
 /// 描き、現在の表示範囲を示すビューポート枠を重ねる。文字は描かない。
 /// これらはすべて純粋な表示状態であり Undo 履歴・保存対象には含めない。
 ///
-/// 再計算は 2 種類に分ける
+/// 再計算は 2 種類に分ける：
 /// <list type="bullet">
 /// <item>軽い更新: 表示範囲（<see cref="ViewportContentBounds"/>）の変更ではビューポート枠と可視判定のみを更新する。
 /// スクロールもズームもここへ来る（射影は図の範囲だけで決まり、ズームに依存しない。ズーム後の表示範囲はビューが送る）</item>
@@ -42,7 +42,7 @@ public partial class MainViewModel
     private Rect _contentBounds = Rect.Empty;
 
     /// <summary>ミニマップのトグル状態（既定 ON。OFF なら図が収まらなくても常に非表示）</summary>
-    /// <remarks>純粋な表示状態のため Undo 履歴・保存対象には含めない</remarks>
+    /// <remarks>純粋な表示状態のため Undo 履歴・保存対象には含めない。</remarks>
     public bool IsMiniMapEnabled
     {
         get => _isMiniMapEnabled;
@@ -98,7 +98,7 @@ public partial class MainViewModel
     /// <summary>
     /// 射影・全描画データを作り直す（エンティティ座標/サイズ/タイトルの色の変更・コレクション変更時）
     /// </summary>
-    /// <remarks>毎回作り直し、参照差し替えで変更通知する（回数は呼び出し側が操作ごとに 1 回へまとめる）</remarks>
+    /// <remarks>毎回作り直し、参照差し替えで変更通知する（回数は呼び出し側が操作ごとに 1 回へまとめる）。</remarks>
     private void RecalculateMiniMap()
     {
         MiniMapRecalculationCountForTests++;
@@ -149,7 +149,7 @@ public partial class MainViewModel
     /// <summary>全エンティティを包含するバウンディングボックス（論理座標）を求める。空図なら空矩形</summary>
     /// <remarks>
     /// 範囲は「X..X+Width / Y..Y+DisplayHeight」。ミニマップの射影と、View 側の「全体を表示」の倍率計算
-    /// （MainWindow）が同じ範囲を使うよう、ここを唯一の計算にする
+    /// （MainWindow）が同じ範囲を使うよう、ここを唯一の計算にする。
     /// </remarks>
     internal Rect ComputeContentBounds()
     {

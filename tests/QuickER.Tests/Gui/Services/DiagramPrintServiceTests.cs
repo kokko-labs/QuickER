@@ -105,7 +105,7 @@ public class DiagramPrintServiceTests
     }
 
     /// <summary>ヘッダの日時が UI の言語・地域に依らず同じ書式（西暦・区切り '/'）になることを検証する</summary>
-    /// <remarks>de-DE は日付区切りが '.'、th-TH は既定の暦が仏暦（2026 年＝2569 年）</remarks>
+    /// <remarks>de-DE は日付区切りが '.'、th-TH は既定の暦が仏暦（2026 年＝2569 年）。</remarks>
     [Theory(DisplayName = "BuildHeaderText の日時は現在のカルチャに依らず yyyy/MM/dd HH:mm で書く")]
     [InlineData("de-DE")]
     [InlineData("th-TH")]

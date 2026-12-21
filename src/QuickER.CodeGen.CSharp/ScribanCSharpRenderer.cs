@@ -42,7 +42,7 @@ internal sealed class RenderScope
     public required bool RenderContract { get; init; }
 
     /// <summary>DB 非依存のインメモリ Repository 群（InMemoryDataStore・InMemory{Entity}Repository・InMemorySampleData・DI）を出力するか</summary>
-    /// <remarks>方言非依存のため契約を出すスペック（単一方言＝契約＋実装、マルチ方言＝契約スペック）で 1 度だけ true。方言実装スペックでは false</remarks>
+    /// <remarks>方言非依存のため契約を出すスペック（単一方言＝契約＋実装、マルチ方言＝契約スペック）で 1 度だけ true。方言実装スペックでは false。</remarks>
     public required bool InMemory { get; init; }
 
     /// <summary>リモート面の ASP.NET Core サーバー実装（MapGeneratedRemoteEndpoints）を出力するか（サーバー専用スペックのみ true）</summary>
@@ -79,7 +79,7 @@ internal sealed class RenderScope
     public required bool BlockNamespace { get; init; }
 
     /// <summary>ファイル冒頭のヘッダ（<c>// &lt;auto-generated /&gt;</c>・<c>#nullable enable</c>・using）を出力するか</summary>
-    /// <remarks>1 ファイルに複数スペックを連結する場合、2 つ目以降はヘッダを出さず using は先頭スペックへ集約する</remarks>
+    /// <remarks>1 ファイルに複数スペックを連結する場合、2 つ目以降はヘッダを出さず using は先頭スペックへ集約する。</remarks>
     public required bool RenderHeader { get; init; }
 
     /// <summary>
@@ -174,7 +174,7 @@ internal sealed class ScribanCSharpRenderer
     private static readonly string TemplateText = LoadTemplate();
 
     /// <summary>埋め込みリソースの各テンプレート部品を固定順で読み込み、単純連結して 1 本のテンプレート本文へ復元する</summary>
-    /// <remarks>連結時にセパレータを一切挿入しない（各部品は元テンプレートの位置にあった改行で終わる）ため、連結結果は分割前とバイト一致する</remarks>
+    /// <remarks>連結時にセパレータを一切挿入しない（各部品は元テンプレートの位置にあった改行で終わる）ため、連結結果は分割前とバイト一致する。</remarks>
     private static string LoadTemplate()
     {
         var assembly = typeof(ScribanCSharpRenderer).Assembly;
@@ -221,7 +221,7 @@ internal sealed class ScribanCSharpRenderer
     /// <summary>
     /// 生成モデルとオプションを、指定スコープ（名前空間・using・出力するバケット）でテンプレートへ流し込み、C# ソースコード文字列を生成する
     /// </summary>
-    /// <remarks>非分割時は全バケットを 1 回で、分割時はファイルごとにバケットを絞って複数回呼び出す</remarks>
+    /// <remarks>非分割時は全バケットを 1 回で、分割時はファイルごとにバケットを絞って複数回呼び出す。</remarks>
     public string Render(
         CSharpGenerationModel model,
         CodeGenerationOptions options,

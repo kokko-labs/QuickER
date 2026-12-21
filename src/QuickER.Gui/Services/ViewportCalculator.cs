@@ -43,7 +43,7 @@ public static class ViewportCalculator
         ClampZoom((Math.Floor(zoom / ZoomStep + 1e-6) + 1) * ZoomStep);
 
     /// <summary>現在倍率から 1 ステップズームアウトした倍率を求める（前の 10% の倍数へスナップ）</summary>
-    /// <remarks>スナップと浮動小数点誤差の扱いは <see cref="ZoomInStep"/> と対称</remarks>
+    /// <remarks>スナップと浮動小数点誤差の扱いは <see cref="ZoomInStep"/> と対称。</remarks>
     public static double ZoomOutStep(double zoom) =>
         ClampZoom((Math.Ceiling(zoom / ZoomStep - 1e-6) - 1) * ZoomStep);
 

@@ -32,7 +32,7 @@ public partial class LanguageSwitchViewModel : ObservableObject
     /// <summary>次の起動で使う表示言語コード（<c>"ja"</c> / <c>"en"</c>。メニューのチェック表示に使う）</summary>
     /// <remarks>
     /// 保存した設定を示す。再起動を断ったあとは、いま表示中の言語と食い違ってよい
-    /// （チェックは「次に起動したときの言語」を表す）
+    /// （チェックは「次に起動したときの言語」を表す）。
     /// </remarks>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsJapaneseChecked))]

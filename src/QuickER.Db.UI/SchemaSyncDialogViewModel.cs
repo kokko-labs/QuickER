@@ -718,7 +718,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         string.Join(Environment.NewLine, items.Select(item => "  • " + item));
 
     /// <summary>ダイアログを閉じる</summary>
-    /// <remarks>同期の実行中は閉じない（<see cref="IsExecuting"/>。Esc もこのコマンドのボタンを経由する）</remarks>
+    /// <remarks>同期の実行中は閉じない（<see cref="IsExecuting"/>。Esc もこのコマンドのボタンを経由する）。</remarks>
     [RelayCommand(CanExecute = nameof(CanClose))]
     private void Close()
     {

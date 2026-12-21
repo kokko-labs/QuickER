@@ -409,7 +409,7 @@ public class CandidateRowReconcileTests
 /// 行の選択と候補の入れ替えの順序を観測する。選択が変わる瞬間にその値が候補にあること、
 /// 候補から外れる瞬間にそれが選択中でないことを、外部キーの行・一意制約の行の両方で数える
 /// </summary>
-/// <remarks>後から増えた行にも付く（行リストの増加を購読する）</remarks>
+/// <remarks>後から増えた行にも付く（行リストの増加を購読する）。</remarks>
 internal sealed class SelectionCandidateProbe : IDisposable
 {
     /// <summary>見つけた違反</summary>

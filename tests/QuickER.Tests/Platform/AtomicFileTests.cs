@@ -97,7 +97,7 @@ public class AtomicFileTests : IDisposable
     }
 
     /// <summary>同時保存テスト用の書き込み内容（先頭・末尾の目印と固定長で「完全な 1 回分」かを判定できる）</summary>
-    /// <remarks>書き手・回数は固定桁で埋め、どの回の内容も同じ長さになるようにする（長さで切り詰めを検知する）</remarks>
+    /// <remarks>書き手・回数は固定桁で埋め、どの回の内容も同じ長さになるようにする（長さで切り詰めを検知する）。</remarks>
     private static string Payload(int writer, int iteration) =>
         "BEGIN|" + writer.ToString("D2") + "|" + iteration.ToString("D4") + "|" + Filler + "|END";
 

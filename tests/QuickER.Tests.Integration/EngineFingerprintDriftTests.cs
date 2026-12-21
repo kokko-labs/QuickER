@@ -324,7 +324,7 @@ public sealed class EngineFingerprintDriftTests
     /// DDL の後に生の文で足す計算列（と同じ文で足す列）は、網と同じく取込の結果の形で DB 側の図に足してから書く
     /// （<see cref="SyncPlanCapabilityNetRunner.AddComputedColumns"/>）。どの表のどの列が計算列か・NULL 許容は図の行（<c>computed=True</c>）、
     /// 式が読む列と仮想か永続かは足す文（<c>sql</c> の行）と列の情報（<c>column-info</c> の <c>Computed</c>・<c>Pinned</c>）が書く。図に足さないと、
-    /// 目標の図の計算列を使う水準（<c>computed-source-drop</c>・<c>pk-onto-computed</c>）が要約の変更に一度も現れない
+    /// 目標の図の計算列を使う水準（<c>computed-source-drop</c>・<c>pk-onto-computed</c>）が要約の変更に一度も現れない。
     /// </remarks>
     internal static string SyncPlanSummary(SyncPlanFuzzDialect dialect, int seed)
     {

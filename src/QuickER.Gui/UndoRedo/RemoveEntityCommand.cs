@@ -4,7 +4,7 @@ using QuickER.ViewModels;
 namespace QuickER.UndoRedo;
 
 /// <summary>エンティティと接続中の全リレーション・そのエンティティの名前付きクエリを削除するコマンド（Undo で復元する）</summary>
-/// <remarks>退避・復元・主選択の戻し方は <see cref="EntityRemovalCommandBase"/> が複数の削除と共有する</remarks>
+/// <remarks>退避・復元・主選択の戻し方は <see cref="EntityRemovalCommandBase"/> が複数の削除と共有する。</remarks>
 public sealed class RemoveEntityCommand : EntityRemovalCommandBase
 {
     /// <summary>削除対象のエンティティ</summary>

@@ -96,7 +96,7 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
     /// <inheritdoc />
     /// <remarks>
     /// time の列と範囲の外の TimeSpan の行（SqlClient が SqlDbType.Time の範囲の外として断る）と、利用者の Equals(object) を持つ要素の行
-    /// （SqlClient が利用者の型を <see cref="IConvertible"/> でないとして断る）
+    /// （SqlClient が利用者の型を <see cref="IConvertible"/> でないとして断る）。
     /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         KnownRows
@@ -115,7 +115,7 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
             .ToDictionary(StringComparer.Ordinal);
 
     /// <inheritdoc />
-    /// <remarks>理由が <see cref="TimeOutOfDay"/>（SqlClient が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ</remarks>
+    /// <remarks>理由が <see cref="TimeOutOfDay"/>（SqlClient が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ。</remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
             .Where(pair => pair.Value is TimeOutOfDay or ColumnCast or TranslatorFixUntranslatable)
@@ -138,7 +138,7 @@ public sealed class TranslatorParityEfCoreSqlServerRuntimeTests(SqlServerContain
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
 
     /// <inheritdoc />
-    /// <remarks>コンテナの既定の照合順序は大文字小文字を無視する</remarks>
+    /// <remarks>コンテナの既定の照合順序は大文字小文字を無視する。</remarks>
     protected override bool ComparesTextIgnoringCase => true;
 
     /// <inheritdoc />

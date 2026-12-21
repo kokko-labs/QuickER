@@ -568,7 +568,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     // ---------------- 説明 (COMMENT) ----------------
 
     /// <summary>テーブルの説明（ALTER TABLE ... COMMENT）設定文を生成する</summary>
-    /// <remarks>新値が空なら空文字コメントを設定して説明を削除する</remarks>
+    /// <remarks>新値が空なら空文字コメントを設定して説明を削除する。</remarks>
     protected override void AppendSetTableDescription(
         StringBuilder sb,
         SetTableDescriptionStep step

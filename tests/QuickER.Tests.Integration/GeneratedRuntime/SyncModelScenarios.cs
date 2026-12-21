@@ -1601,7 +1601,7 @@ internal static partial class SyncModelScenarios
         };
 
     /// <summary>割り込みの形（起こり得る前段 × 割り込みの書き込みの組）</summary>
-    /// <remarks>静的な初期化の順（<see cref="All"/> が先に作られる）に依らないよう、毎回作る</remarks>
+    /// <remarks>静的な初期化の順（<see cref="All"/> が先に作られる）に依らないよう、毎回作る。</remarks>
     public static IReadOnlyList<(
         InterruptPrelude Prelude,
         InterruptWrite Write,
@@ -1669,7 +1669,7 @@ internal static partial class SyncModelScenarios
     /// </summary>
     /// <remarks>
     /// 前段の未送信があると Force なしの洗い替えは取得の前に断るので、割り込まれる実行は Force の洗い替え。洗い替えは競合
-    /// ポリシーを読まないので、ポリシーの軸を持たない
+    /// ポリシーを読まないので、ポリシーの軸を持たない。
     /// </remarks>
     public static IReadOnlyList<(
         ModelInterruptPoint Point,
@@ -1846,7 +1846,7 @@ internal static partial class SyncModelScenarios
     /// この外し方は、取得が失敗した 1 回で全部の道の実行は何も適用しない、という仕様に依る（この仕様が変わると、この組は起こり
     /// 得るようになる）。仕様を守る行は table:SyncEngineFixed の sync-fetch-failure-leaves-device-as-before（同期）と
     /// refresh-fetch-failure-leaves-device-as-before（洗い替え）で、取得の失敗の後の端末の行・未送信・行の状態の表・再開点が
-    /// 実行の前と同じであることを表明する
+    /// 実行の前と同じであることを表明する。
     /// </remarks>
     public static bool IsPossibleServerInterrupt(
         ModelInterruptPoint point,

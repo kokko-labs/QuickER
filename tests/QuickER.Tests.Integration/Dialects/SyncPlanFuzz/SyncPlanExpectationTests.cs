@@ -9,7 +9,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <summary>
 /// 同期計画の期待の行のうち、合成の能力（実方言でない宣言）の行と、複数の能力の計画を比べる行を流す（DB を使わない）
 /// </summary>
-/// <remarks>実方言の行は能力の組の網の派生（<see cref="SyncPlanCapabilityNetTestsBase.ExpectationRows_Match"/>）が流す</remarks>
+/// <remarks>実方言の行は能力の組の網の派生（<see cref="SyncPlanCapabilityNetTestsBase.ExpectationRows_Match"/>）が流す。</remarks>
 [Trait("Category", "Integration")]
 public sealed class SyncPlanExpectationTests
 {

@@ -3,7 +3,7 @@ using System.Windows;
 namespace QuickER.Db.UI;
 
 /// <summary>DB 接続情報入力ダイアログのコードビハインド（多 DBMS 共通）</summary>
-/// <remarks>PasswordBox の双方向同期は <see cref="PasswordBoxBehavior"/> 添付ビヘイビアが担う</remarks>
+/// <remarks>PasswordBox の双方向同期は <see cref="PasswordBoxBehavior"/> 添付ビヘイビアが担う。</remarks>
 public partial class DbConnectionDialog : Window
 {
     /// <summary>このダイアログの ViewModel</summary>

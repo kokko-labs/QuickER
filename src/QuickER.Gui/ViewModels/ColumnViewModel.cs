@@ -7,7 +7,7 @@ using QuickER.Services;
 namespace QuickER.ViewModels;
 
 /// <summary>1 カラムをビューへバインドするための ViewModel</summary>
-/// <remarks><see cref="INotifyPropertyChanged"/> は CommunityToolkit.Mvvm のソースジェネレーターで自動生成する</remarks>
+/// <remarks><see cref="INotifyPropertyChanged"/> は CommunityToolkit.Mvvm のソースジェネレーターで自動生成する。</remarks>
 public partial class ColumnViewModel : ObservableObject
 {
     /// <summary>モデルと同一の識別子（保存・読込時のマッチングに用いる）</summary>
@@ -20,7 +20,7 @@ public partial class ColumnViewModel : ObservableObject
     /// <remarks>
     /// 同じテーブルにすでに同じ名前（<see cref="SchemaNames.AreSame"/> の規則）の列があるときは、書き換えを受け付けず
     /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
-    /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない
+    /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない。
     /// </remarks>
     public string Name
     {
@@ -111,7 +111,7 @@ public partial class ColumnViewModel : ObservableObject
     /// <remarks>
     /// 一意制約の正本は <see cref="EntityViewModel.UniqueConstraints"/> 側にあり、
     /// このフラグは所有エンティティが制約の増減・構成列変更に追従して設定する派生表示状態
-    /// （ER 図カードの UQ 標識の判定に用いる。保存モデルへは書き出さない）
+    /// （ER 図カードの UQ 標識の判定に用いる。保存モデルへは書き出さない）。
     /// </remarks>
     public bool IsUniqueConstraintMember
     {
@@ -130,7 +130,7 @@ public partial class ColumnViewModel : ObservableObject
     /// <summary>列を含む一意制約が 1 つ以上あり、全部が DB に作らない論理の制約か</summary>
     /// <remarks>
     /// 所有エンティティが <see cref="IsUniqueConstraintMember"/> と同じ箇所で求める派生表示状態（保存しない・履歴の外）。
-    /// UQ の標識の論理の装い（<see cref="KeyMarkIsLogical"/>）の元
+    /// UQ の標識の論理の装い（<see cref="KeyMarkIsLogical"/>）の元。
     /// </remarks>
     public bool IsLogicalOnlyUniqueConstraintMember
     {
@@ -149,7 +149,7 @@ public partial class ColumnViewModel : ObservableObject
     /// <summary>列を子の列に持つリレーションが 1 つ以上あり、全部が DB に作らない論理の制約か</summary>
     /// <remarks>
     /// <see cref="MainViewModel"/> がリレーションの列のルールと論理の印の変更に追従して求める派生表示状態（保存しない・履歴の外）。
-    /// リレーションの無い外部キーの印（手で付けた印）は偽。FK の標識の論理の装い（<see cref="KeyMarkIsLogical"/>）の元
+    /// リレーションの無い外部キーの印（手で付けた印）は偽。FK の標識の論理の装い（<see cref="KeyMarkIsLogical"/>）の元。
     /// </remarks>
     public bool IsLogicalOnlyForeignKey
     {
@@ -223,7 +223,7 @@ public partial class ColumnViewModel : ObservableObject
     /// <param name="before">変更前の標識と装いの組</param>
     /// <remarks>
     /// 標識は PK &gt; FK &gt; UQ の優先度で 1 つに畳むので、下位のフラグが変わっても表示が変わらないことがある
-    /// （主キーの列が一意制約の構成列になる・外れる、主キーの列の一意制約が論理になるなど）。そのときは通知しない
+    /// （主キーの列が一意制約の構成列になる・外れる、主キーの列の一意制約が論理になるなど）。そのときは通知しない。
     /// </remarks>
     private void NotifyKeyMarkChangedFrom((ColumnKeyMark Mark, bool IsLogical) before)
     {

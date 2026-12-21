@@ -85,7 +85,7 @@ public class UniqueConstraintNamingTests
     /// <summary>区切り文字を含む列名 1 本と、2 列の組が同じシグネチャにならないことを検証する</summary>
     /// <remarks>
     /// 列名を区切り文字だけでつなぐと、<c>a|b</c> という列 1 本の一意制約と (a, b) の一意制約を同じものとみなし、
-    /// 差分が片方の追加・削除を出さなくなる
+    /// 差分が片方の追加・削除を出さなくなる。
     /// </remarks>
     [Fact(DisplayName = "ColumnSetSignature: 区切り文字を含む列名 1 本と 2 列の組を区別する")]
     public void ColumnSetSignature_DistinguishesSeparatorInName()

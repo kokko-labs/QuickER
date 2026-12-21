@@ -11,7 +11,7 @@ public class ErDiagram
     /// <summary>この図のターゲット DBMS（プロバイダ識別名。例: sqlserver）</summary>
     /// <remarks>
     /// 宣言順が JSON の出力順になるため先頭に置く（ファイルを開いたとき対象 DB がすぐ分かるようにする。
-    /// 読み込みはキー順に依存しないため、旧順序で保存されたファイルもそのまま読める）
+    /// 読み込みはキー順に依存しないため、旧順序で保存されたファイルもそのまま読める）。
     /// </remarks>
     public string TargetDbms { get; set; } = DialectNames.SqlServer;
 
@@ -41,7 +41,7 @@ public class ErDiagram
 
     /// <summary>リレーションの一覧だけを差し替えた浅い複製を返す（ほかのプロパティは同じ値・同じインスタンスを共有する）</summary>
     /// <param name="relationships">複製に持たせるリレーションの一覧</param>
-    /// <remarks>作業用の図を作るためのもの（<see cref="WithEntities"/> と同じ。例：DDL・差分が論理の制約を除いた図）</remarks>
+    /// <remarks>作業用の図を作るためのもの（<see cref="WithEntities"/> と同じ。例：DDL・差分が論理の制約を除いた図）。</remarks>
     public ErDiagram WithRelationships(List<Relationship> relationships)
     {
         ArgumentNullException.ThrowIfNull(relationships);

@@ -6,7 +6,7 @@ namespace QuickER.Views;
 /// <summary>印刷オプション（サイズモード・タイトル・日時印字）を選択するモーダルダイアログ</summary>
 /// <remarks>
 /// 入力項目が少なく状態も単純なため ViewModel は設けず、コードビハインドで確定結果を保持する
-/// （OK 確定時に各入力コントロールから <see cref="Result"/> を組み立てる）
+/// （OK 確定時に各入力コントロールから <see cref="Result"/> を組み立てる）。
 /// </remarks>
 public partial class PrintOptionsDialog : Window
 {

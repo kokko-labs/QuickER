@@ -27,7 +27,7 @@ public class MainViewModelTargetDbmsTests
     /// <summary>SQL Server と SQLite（実プロバイダ）を登録したレジストリを作る</summary>
     /// <remarks>
     /// rowversion → BLOB の「NOT NULL 解除を伴う変換」は実カタログ 2 つの組み合わせでしか起きないため、
-    /// 擬似プロバイダではなく実プロバイダを使う
+    /// 擬似プロバイダではなく実プロバイダを使う。
     /// </remarks>
     private static (
         MainViewModel Vm,

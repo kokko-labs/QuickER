@@ -87,7 +87,7 @@ internal static class LayoutShapes
     /// <summary>追記で固定の群の外形を変える形（固定の表の数・固定の表を並べる列の数）</summary>
     /// <remarks>
     /// tall-fixed-chain-5 は固定の 4 表を 1 列に縦へ並べ、新しい表 1 つ＝下へ置く方が占有面積が小さい。固定の群の高さが
-    /// 間隔（GapY）より高いので、下へ置く分岐が固定の群の下端を基準にしていることまで重なりで見える（低い群では見えない）
+    /// 間隔（GapY）より高いので、下へ置く分岐が固定の群の下端を基準にしていることまで重なりで見える（低い群では見えない）。
     /// </remarks>
     public static IReadOnlyDictionary<
         string,

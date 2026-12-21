@@ -17,7 +17,7 @@ namespace QuickER.CodeGen.UI;
 /// <remarks>
 /// 設定は <see cref="CSharpGenerationSettingsStore"/> で永続化し、生成確定時に保存・次回構築時に復元する。
 /// MVVM ツールキットのソースジェネレーター（<c>[ObservableProperty]</c> / <c>[RelayCommand]</c>）を
-/// 利用するため partial クラスとして定義する
+/// 利用するため partial クラスとして定義する。
 /// </remarks>
 public partial class CSharpGenerationDialogViewModel : ObservableObject
 {
@@ -100,7 +100,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 含意は両方向で、出力モードのラジオは常に操作でき、1 ファイルにまとめるを選ぶと層別出力が OFF になる
     /// （<see cref="OnLayeredOutputChanged"/> / <see cref="OnSplitFilesByCategoryChanged"/>）。
     /// 生成オプションへは <see cref="LayeredOutput"/> と <see cref="SplitFilesByCategory"/> の両方をそのまま渡し、
-    /// 含意の解釈はコア側（<c>CodeGenerationOptions.EffectiveSplitFilesByCategory</c>）へ委ねる
+    /// 含意の解釈はコア側（<c>CodeGenerationOptions.EffectiveSplitFilesByCategory</c>）へ委ねる。
     /// </remarks>
     [ObservableProperty]
     private bool _layeredOutput;
@@ -154,7 +154,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// サーバー層へ出るのはリモートサーバー実装だけのため、生成しない構成では欄ごと隠す。HTTP 実装のチェックが入っていても、
-    /// DB アクセス「なし」で行ごと隠れていれば生成しないので、欄も隠す（<see cref="EffectiveGenerateRemoteServices"/>）
+    /// DB アクセス「なし」で行ごと隠れていれば生成しないので、欄も隠す（<see cref="EffectiveGenerateRemoteServices"/>）。
     /// </remarks>
     public bool ShowServerLayerDirectory => LayeredOutput && EffectiveGenerateRemoteServices;
 
@@ -163,7 +163,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// 画面に出ていないオプションは設定にも結果にも持ち越さない（<see cref="ToSettings"/>）。サーバー層フォルダの欄の表示と
-    /// 設定・結果への書き出しが同じ判定を使う
+    /// 設定・結果への書き出しが同じ判定を使う。
     /// </remarks>
     private bool EffectiveGenerateRemoteServices => ShowRemoteContracts && GenerateRemoteServices;
 
@@ -172,7 +172,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// 名前空間の既定は層別出力の ON/OFF でモードごと変わる（層由来 ⇔ ルート由来）ため、
-    /// 既定のままの欄を新しい既定へ追従させる（手編集済みの欄は保持）
+    /// 既定のままの欄を新しい既定へ追従させる（手編集済みの欄は保持）。
     /// </remarks>
     partial void OnLayeredOutputChanged(bool value)
     {
@@ -352,7 +352,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <remarks>
     /// 既定はプリフィルせず空のままにする（実名を焼き付けると、その後に出力ファイル名や出力モードを変えても
     /// ドキュメント名だけ古い名前で固定されるため）。空欄のときに使われる名前は
-    /// <see cref="ApiDocsFileNameHint"/> がプレースホルダとして見せる
+    /// <see cref="ApiDocsFileNameHint"/> がプレースホルダとして見せる。
     /// </remarks>
     [ObservableProperty]
     private string _apiDocsFileName = string.Empty;
@@ -367,7 +367,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 導出は生成本体と同じ経路（<see cref="CSharpCodeGenerationService.ResolveApiDocsFileNames"/>）へ委ね、
     /// 明示指定を外したオプションを渡して「空欄なら何になるか」を求める（表示と実出力がずれない）。
     /// 出力ファイル名・出力モード・言語の変更に追従する（<see cref="RaiseDerivedChanged"/>・
-    /// <see cref="OnOutputPathChanged"/>・<see cref="OnApiDocsLanguageChanged"/> が通知する）
+    /// <see cref="OnOutputPathChanged"/>・<see cref="OnApiDocsLanguageChanged"/> が通知する）。
     /// </remarks>
     public string ApiDocsFileNameHint =>
         string.Join(
@@ -406,7 +406,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// QuickER 版 Repository を生成する場合のみ意味を持つため、行ごと <see cref="ShowExcludeUnboundedBinary"/> で
-    /// 表示制御する（値は保持され、QuickER 版 Repository を選び直すと再び表示される）
+    /// 表示制御する（値は保持され、QuickER 版 Repository を選び直すと再び表示される）。
     /// </remarks>
     [ObservableProperty]
     private bool _excludeUnboundedBinaryColumns;
@@ -451,7 +451,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// ON にすると <see cref="GenerateRemoteContracts"/>（リモート面インターフェイス）を自動的に含意する
     /// （UI 連動＝<see cref="OnGenerateRemoteServicesChanged"/> で親を ON にし、親を OFF にすると
     /// <see cref="OnGenerateRemoteContractsChanged"/> で子も OFF に戻る）。リモート対応行と同じく、
-    /// DB アクセスが「なし」のときは非表示にする（<see cref="ShowRemoteContracts"/>）
+    /// DB アクセスが「なし」のときは非表示にする（<see cref="ShowRemoteContracts"/>）。
     /// </remarks>
     [ObservableProperty]
     private bool _generateRemoteServices;
@@ -488,7 +488,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// HTTP サーバー実装の生成が前提のため、実効のときだけ行を表示する（<see cref="ShowGenerateOpenApi"/>）。
-    /// 隠れているときは設定にも結果にも持ち越さない（<see cref="ToSettings"/>）
+    /// 隠れているときは設定にも結果にも持ち越さない（<see cref="ToSettings"/>）。
     /// </remarks>
     [ObservableProperty]
     private bool _generateOpenApi;
@@ -704,7 +704,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 分割のフォルダ <c>C:\App\Generated</c> がファイルとして（フォルダの隣に <c>Generated</c> という名前で）書かれ、
     /// 単一の <c>C:\out\Foo.g.cs</c> が <c>Foo.g.cs</c> という名前のフォルダになる。
     /// 単一→分割はファイルの親フォルダ、分割→単一はフォルダ＋直前に単一で使っていたファイル名（無ければ既定名）へ変える。
-    /// 空のときは空のまま（どちらのモードでも OK の「出力先を指定してください」が効く）
+    /// 空のときは空のまま（どちらのモードでも OK の「出力先を指定してください」が効く）。
     /// </remarks>
     private void ConvertOutputPathForMode(bool split)
     {
@@ -831,7 +831,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 既定の規約（通常分割は <c>{root}.{接尾辞}</c>・層別出力は <c>{層フォルダ由来ルート}.{接尾辞}</c>）は
     /// planner が正本のため、UI 側で規約を再実装せず <see cref="GeneratedFilePlanner.ResolveNamespace"/> へ委ねる。
     /// 明示の名前空間は載せない（載せると既定でなく明示値が返り、既定値そのものが求まらない）。
-    /// 各引数は「変更前の状態」を再現するための差し替えで、省略（null）時は現在の VM の値を使う
+    /// 各引数は「変更前の状態」を再現するための差し替えで、省略（null）時は現在の VM の値を使う。
     /// </remarks>
     private CodeGenerationOptions NamespaceDefaultContext(
         bool? layeredOutput = null,
@@ -862,7 +862,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <remarks>
     /// ルート名前空間の変更・層別出力の ON/OFF・層フォルダの変更のいずれもこの 1 経路へ集約する
     /// （既定の求め方が planner 1 箇所なので、モードが増えても追従規則を書き足す必要がない）。
-    /// 旧既定と新既定が同じ変更（例: 層別出力 ON 中のルート変更）では代入しても値が変わらず実質 no-op になる
+    /// 旧既定と新既定が同じ変更（例: 層別出力 ON 中のルート変更）では代入しても値が変わらず実質 no-op になる。
     /// </remarks>
     private void FollowDefaultNamespaces(CodeGenerationOptions previousContext)
     {
@@ -1022,7 +1022,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 呼び出し前に層別出力・層フォルダ・ルート名前空間を適用しておくこと（既定の算出がそれらを読む）。
     /// 保存値が「どちらかのモードの既定形」と一致する場合も未編集として扱い、現在のモードの既定へ
     /// 置き換える（過去のビルドは既定を実体化したまま保存しており、それを明示値扱いすると層フォルダの
-    /// 変更に追従しない欄が残るため。既定形と偶然一致する明示値は選び直せば済む＝実害より回復を優先）
+    /// 変更に追従しない欄が残るため。既定形と偶然一致する明示値は選び直せば済む＝実害より回復を優先）。
     /// </remarks>
     private string Prefill(string value, GenerationBucket bucket)
     {
@@ -1050,7 +1050,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <remarks>
     /// プリフィルは欄へ実体化されるため、そのまま保存すると次回以降「手編集した明示値」と区別できず、
     /// 層フォルダ・モード・ルート名前空間の変更に追従しない欄になる。既定は空として保存し、読込時に
-    /// 改めて導出する。生成オプションへも空（＝導出）として渡るが、導出結果は欄の表示と同じ値になる
+    /// 改めて導出する。生成オプションへも空（＝導出）として渡るが、導出結果は欄の表示と同じ値になる。
     /// </remarks>
     private string NamespaceForPersistence(string value, GenerationBucket bucket)
     {
@@ -1062,7 +1062,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>永続化する層フォルダの値を決める（既定フォルダ名と一致する欄は空＝既定は保存しない）</summary>
-    /// <remarks>子名前空間（<see cref="NamespaceForPersistence"/>）と同じ理由の同型規則</remarks>
+    /// <remarks>子名前空間（<see cref="NamespaceForPersistence"/>）と同じ理由の同型規則。</remarks>
     private static string LayerDirectoryForPersistence(string value, GeneratedLayer layer)
     {
         var trimmed = value.Trim();
@@ -1181,7 +1181,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <summary>現在の設定で生成されるファイル一覧（「ファイル名 → namespace」）を再計算する</summary>
     /// <remarks>
     /// ルート名前空間が空のときは、出力にルート名前空間が使われる構成に限って何も出さない（OK でも必須エラーになる）。
-    /// 層別出力のように使われない構成では、空でもプレビューを出す
+    /// 層別出力のように使われない構成では、空でもプレビューを出す。
     /// </remarks>
     private void RefreshPreview()
     {
@@ -1215,7 +1215,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 分割モードでフォルダを選んだときは、そのフォルダから名前空間の候補を導出し、確認ダイアログで
     /// 承諾された場合のみ <see cref="RootNamespace"/> を書き換える（既定パターンのままの子カテゴリ別
     /// namespace は <see cref="FollowRootNamespace"/> の連動で自動追従する）。
-    /// キャンセル・候補が現在値と同一・導出不能のいずれでも namespace は触らず、フォルダパスの反映だけを行う
+    /// キャンセル・候補が現在値と同一・導出不能のいずれでも namespace は触らず、フォルダパスの反映だけを行う。
     /// </remarks>
     [RelayCommand]
     private void BrowseOutput()
@@ -1261,7 +1261,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <remarks>
     /// 書き換えると、既定パターン（{旧root}.{接尾辞}）のままの子カテゴリ別 namespace は
     /// <see cref="FollowRootNamespace"/> の連動で自動的に新ルートへ追従する（手編集済みの子は保持）。
-    /// 導出不能（null）・現在値と同一・確認でキャンセルのいずれでも namespace は一切変更しない
+    /// 導出不能（null）・現在値と同一・確認でキャンセルのいずれでも namespace は一切変更しない。
     /// </remarks>
     private void MaybeSuggestNamespaceFromFolder(string folderPath)
     {
@@ -1296,7 +1296,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// 対象 DB チェックを含む設定一式を、CLI の <c>--config</c> にそのまま渡せるスキーマで書き出す。
     /// %LOCALAPPDATA% の codegen-settings.json へは書き込まず、選択された任意ファイルへ書き出す
     /// （永続化は生成確定時の <see cref="Ok"/> の責務）。成功時は情報ダイアログで通知し、
-    /// アクセス拒否・IO 失敗時はエラーダイアログを表示する（いずれも表示状態は変更しない）
+    /// アクセス拒否・IO 失敗時はエラーダイアログを表示する（いずれも表示状態は変更しない）。
     /// </remarks>
     [RelayCommand]
     private void SaveSettingsAs()
@@ -1338,7 +1338,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <summary>保存済みの設定 JSON ファイルを読み込み、ダイアログの表示状態へ反映する（プリセットのインポート）</summary>
     /// <remarks>
     /// 反映のみ行い %LOCALAPPDATA% の codegen-settings.json へは書き込まない。成功時は無通知（表示へ反映するのみ）。
-    /// 解析不能・不正・IO 失敗時はエラーダイアログを表示し、現在の表示状態は変更しない
+    /// 解析不能・不正・IO 失敗時はエラーダイアログを表示し、現在の表示状態は変更しない。
     /// </remarks>
     [RelayCommand]
     private void LoadSettingsFrom()
@@ -1382,7 +1382,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <summary>入力内容を検証して確定し、設定を保存する（不正時はステータスにエラーを表示する）</summary>
     /// <remarks>
     /// 名前空間は、出力に実際に使われるもの（<see cref="GeneratedFilePlanner.UsedNamespaceSources"/>）だけを検証する
-    /// （生成前の検証と同じ判定。例: パッケージ参照モードの Runtime 名前空間・層別出力のルート名前空間は使われない）
+    /// （生成前の検証と同じ判定。例: パッケージ参照モードの Runtime 名前空間・層別出力のルート名前空間は使われない）。
     /// </remarks>
     [RelayCommand]
     private void Ok()
@@ -1488,7 +1488,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <remarks>
     /// 使われるかは欄の表示ではなく計画の記録で決める（表示されていても使われない欄＝パッケージ参照モードの
     /// Runtime 名前空間などで止めない）。既定と同じ値は空として渡る（<see cref="NamespaceForPersistence"/>）ため
-    /// 記録に現れず、記録に現れるのは利用者が書いた明示値だけになる
+    /// 記録に現れず、記録に現れるのは利用者が書いた明示値だけになる。
     /// </remarks>
     private bool ValidateSplitNamespaces(
         IReadOnlySet<NamespaceSource> usedNamespaces,
@@ -1545,7 +1545,7 @@ public partial class CSharpGenerationDialogViewModel : ObservableObject
     /// <summary>namespace として妥当な形式かを判定する</summary>
     /// <remarks>
     /// 判定規則は生成前検証（<c>CSharpCodeGenerationService</c>）と共有するため
-    /// <see cref="CSharpNamespaceValidator"/> へ委譲する（GUI と CLI / MCP で判定をずらさない）
+    /// <see cref="CSharpNamespaceValidator"/> へ委譲する（GUI と CLI / MCP で判定をずらさない）。
     /// </remarks>
     private static bool IsValidNamespace(string value) => CSharpNamespaceValidator.IsValid(value);
 }
@@ -1559,7 +1559,7 @@ public sealed record CSharpGenerationDialogResult(
 );
 
 /// <summary>何も表示せず常にキャンセル扱いを返す <see cref="IFileDialogService"/>（未注入時＝テスト用の既定）</summary>
-/// <remarks>実 GUI 経路では合成側（WpfAppDialogService）が必ず実装を注入するため、この既定は使われない</remarks>
+/// <remarks>実 GUI 経路では合成側（WpfAppDialogService）が必ず実装を注入するため、この既定は使われない。</remarks>
 file sealed class NullFileDialogService : IFileDialogService
 {
     /// <summary>共有インスタンス（状態を持たないため単一でよい）</summary>
@@ -1581,7 +1581,7 @@ file sealed class NullFileDialogService : IFileDialogService
 }
 
 /// <summary>何も表示しない <see cref="IDialogService"/>（未注入時＝テスト用の既定）</summary>
-/// <remarks>実 GUI 経路では合成側（WpfAppDialogService）が必ず実装を注入するため、この既定は使われない</remarks>
+/// <remarks>実 GUI 経路では合成側（WpfAppDialogService）が必ず実装を注入するため、この既定は使われない。</remarks>
 file sealed class NullDialogService : IDialogService
 {
     /// <summary>共有インスタンス（状態を持たないため単一でよい）</summary>

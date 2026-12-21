@@ -99,7 +99,7 @@ public class CSharpGenerationSettings
     /// </summary>
     /// <remarks>
     /// CLI の <c>CodeGenerationOptions.RepositoryDialects</c> と同名キーとしても解釈され、CLI では
-    /// <c>--repository-dialects</c> 未指定時にこのリスト（非空）がそのまま有効になる
+    /// <c>--repository-dialects</c> 未指定時にこのリスト（非空）がそのまま有効になる。
     /// </remarks>
     public List<string> RepositoryDialects { get; set; } = new();
 

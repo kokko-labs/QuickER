@@ -177,7 +177,7 @@ public class Entity
     /// <remarks>
     /// 外部キーは参照先の主キーか一意制約の列とちょうど一致しないと、多くの DBMS が DDL を拒否する
     /// （主キーの一部だけ・一意でない列）。MySQL のように一意でない索引列を参照できる DBMS もあるため、
-    /// 呼び出し側はこれを拒否の根拠でなく注意の根拠に使う
+    /// 呼び出し側はこれを拒否の根拠でなく注意の根拠に使う。
     /// </remarks>
     public bool IsCandidateKey(IReadOnlyCollection<Guid> columnIds)
     {

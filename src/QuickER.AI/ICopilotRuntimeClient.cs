@@ -109,7 +109,7 @@ public interface ICopilotRuntimeClient : IAsyncDisposable
     /// <summary>copilot ランタイムとの接続が生きているかを確かめる（切れていれば接続を捨てて例外を投げる）</summary>
     /// <remarks>
     /// SDK は接続断を知らせるイベントを持たず、応答の途中でランタイムが止まると以後のイベントが来ないだけになる。
-    /// エンジンはターンの実行中にこれを定期的に呼び、失敗して <see cref="IsStarted"/> が false になっていたらターンを終える
+    /// エンジンはターンの実行中にこれを定期的に呼び、失敗して <see cref="IsStarted"/> が false になっていたらターンを終える。
     /// </remarks>
     Task PingAsync(CancellationToken cancellationToken = default);
 

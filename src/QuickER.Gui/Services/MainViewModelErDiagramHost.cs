@@ -73,7 +73,7 @@ public sealed class MainViewModelErDiagramHost : IErDiagramHost
     public string TargetDbms => _viewModel.CurrentProvider.Name;
 
     /// <inheritdoc />
-    /// <remarks>必ず UI スレッドで呼び出すこと（ObservableCollection を変更するため）</remarks>
+    /// <remarks>必ず UI スレッドで呼び出すこと（ObservableCollection を変更するため）。</remarks>
     public (string Result, bool Success) ExecuteTool(string toolName, string argumentsJson)
     {
         JsonElement arguments;

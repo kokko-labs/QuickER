@@ -200,7 +200,7 @@ public class AutomationPeerDiagnosticsTests
     }
 
     /// <summary>MainWindow の BAML が参照する App レベルリソースを供給する</summary>
-    /// <remarks>生成は共有ヘルパーで直列化し、並列テストとの Application 二重生成競合を防ぐ</remarks>
+    /// <remarks>生成は共有ヘルパーで直列化し、並列テストとの Application 二重生成競合を防ぐ。</remarks>
     private static void EnsureApplicationResources() =>
         WpfApplicationTestSupport.EnsureApplicationResources();
 

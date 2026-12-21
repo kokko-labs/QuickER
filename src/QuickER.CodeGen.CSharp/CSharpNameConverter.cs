@@ -52,7 +52,7 @@ internal sealed partial class CSharpNameConverter
     public string ToColumnKey(string columnName) => ToPascalCase(columnName);
 
     /// <summary>テーブル名から DbContext の DbSet プロパティ名を生成する（例: "order_items" → "OrderItems"）</summary>
-    /// <remarks>単数形化してから複数形化することで、テーブル名の表記ゆれ（単数/複数）に依らず一定の複数形にする</remarks>
+    /// <remarks>単数形化してから複数形化することで、テーブル名の表記ゆれ（単数/複数）に依らず一定の複数形にする。</remarks>
     public string ToDbSetName(string tableName) => ToPascalCase(Pluralize(Singularize(tableName)));
 
     /// <summary>
@@ -73,7 +73,7 @@ internal sealed partial class CSharpNameConverter
     /// <remarks>
     /// 列名の PascalCase から末尾の語 <c>Id</c> を除いたもの。末尾が <c>Id</c> でない列・除くと空になる列は
     /// 「列名＋親の単数形」にする（例: "shipper" → "ShipperCustomer"）。列名そのままにすると、子側の
-    /// 列プロパティと同じ名前になるため。同じ 2 表の間に複数のリレーションがあるときだけ使う
+    /// 列プロパティと同じ名前になるため。同じ 2 表の間に複数のリレーションがあるときだけ使う。
     /// </remarks>
     public string ToRoleName(string foreignKeyColumnName, string principalTableName)
     {
@@ -92,7 +92,7 @@ internal sealed partial class CSharpNameConverter
     /// </summary>
     /// <remarks>
     /// 単語ごとに小文字化してから先頭のみ大文字化するため、連続大文字の頭字語も "Id" のような表記になる。
-    /// 有効な単語が一つもない場合は "Generated"、先頭が数字になる場合は <c>_</c> を前置して識別子として成立させる
+    /// 有効な単語が一つもない場合は "Generated"、先頭が数字になる場合は <c>_</c> を前置して識別子として成立させる。
     /// </remarks>
     private static string ToPascalCase(string value)
     {
@@ -118,7 +118,7 @@ internal sealed partial class CSharpNameConverter
     /// </summary>
     /// <remarks>
     /// 規則: 末尾 "ies" → "y"（categories → category）、末尾 "s"（"ss" を除く）→ 除去（orders → order）。
-    /// 不規則変化（people 等）には対応しない。判定前に単語分割して "_" 連結した正規化形へ変換する
+    /// 不規則変化（people 等）には対応しない。判定前に単語分割して "_" 連結した正規化形へ変換する。
     /// </remarks>
     private static string Singularize(string value)
     {
@@ -140,7 +140,7 @@ internal sealed partial class CSharpNameConverter
     /// <summary>
     /// 単語を簡易規則で複数形化する
     /// </summary>
-    /// <remarks>規則: 末尾 "y" → "ies"（category → categories）、既に "s" で終わる場合はそのまま、それ以外は "s" を付与する</remarks>
+    /// <remarks>規則: 末尾 "y" → "ies"（category → categories）、既に "s" で終わる場合はそのまま、それ以外は "s" を付与する。</remarks>
     private static string Pluralize(string value)
     {
         if (value.EndsWith("y", StringComparison.OrdinalIgnoreCase) && value.Length > 1)

@@ -12,7 +12,7 @@ namespace QuickER.Services;
 /// 自己参照は画面と同じループ楕円＋ラベル）。
 /// レイアウトは SVG 出力と同一の <see cref="DiagramMetricsService.CalculateCardLayout"/> を共有し、
 /// 文字は GlyphRun として XPS/PDF にベクタ保持されるため、拡大しても鮮明でファイルも小さい。
-/// VisualBrush・Effect・ビットマップを使わないことでラスタライズを一切発生させない
+/// VisualBrush・Effect・ビットマップを使わないことでラスタライズを一切発生させない。
 /// </remarks>
 public static class DiagramVectorRenderer
 {

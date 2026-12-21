@@ -176,7 +176,7 @@ internal static class SyncPlanCapabilityNetDimensions
     /// <summary>次元表</summary>
     /// <remarks>
     /// 型・参照の数・参照アクションの 3 因子は、変更 1 つに当たる因子だけが値を持ち、ほかは <see cref="NotApplicable"/>
-    /// （<c>isValid</c> はこの定義を書くだけ）。<c>reorder referenced pk</c> は参照されている主キーの変更なので参照の数が 0 にならない
+    /// （<c>isValid</c> はこの定義を書くだけ）。<c>reorder referenced pk</c> は参照されている主キーの変更なので参照の数が 0 にならない。
     /// </remarks>
     public static DimensionTable Table { get; } =
         new(

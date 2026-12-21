@@ -19,7 +19,7 @@ public partial class MainViewModel
     private double _zoomLevel = 1.0;
 
     /// <summary>fit-to-window の実行を View（コードビハインド）へ要求するイベント</summary>
-    /// <remarks>スクロールオフセットとビューポート実寸を持つのは View 側のため、計算・適用はそこで行う</remarks>
+    /// <remarks>スクロールオフセットとビューポート実寸を持つのは View 側のため、計算・適用はそこで行う。</remarks>
     public event EventHandler<FitToWindowRequest>? FitToWindowRequested;
 
     /// <summary><see cref="ViewportContentBounds"/> のバッキングフィールド</summary>
@@ -30,7 +30,7 @@ public partial class MainViewModel
     /// 新規エンティティを「いま見えている場所」へ配置するための入力。
     /// View が無いヘッドレス実行では空矩形のままとなり、追加位置は従来のカスケード配置へフォールバックする。
     /// スクロールのたびに設定されるため、setter ではミニマップのビューポート枠・可視判定だけを軽く更新し、
-    /// 全射影の再計算（射影データ）は行わない（<c>MainViewModel.MiniMap.cs</c> 側で分離）
+    /// 全射影の再計算（射影データ）は行わない（<c>MainViewModel.MiniMap.cs</c> 側で分離）。
     /// </remarks>
     public Rect ViewportContentBounds
     {
@@ -74,7 +74,7 @@ public partial class MainViewModel
             : new Size(2400, 1600);
 
     /// <summary>キャンバスのズーム倍率（1.0 = 100%）。設定時に範囲へクランプする</summary>
-    /// <remarks>ScaleTransform の ScaleX/ScaleY にバインドされる。50%〜200% の範囲を保証する</remarks>
+    /// <remarks>ScaleTransform の ScaleX/ScaleY にバインドされる。50%〜200% の範囲を保証する。</remarks>
     public double ZoomLevel
     {
         get => _zoomLevel;

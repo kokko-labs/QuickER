@@ -9,11 +9,11 @@ using QuickER.Provider;
 namespace QuickER.Provider.SqlServer;
 
 /// <summary>生成済みの T-SQL スクリプトを単一トランザクションで SQL Server に対し実行する</summary>
-/// <remarks>sqlcmd の慣習に従い、行頭の <c>GO</c> でバッチ分割する</remarks>
+/// <remarks>sqlcmd の慣習に従い、行頭の <c>GO</c> でバッチ分割する。</remarks>
 public sealed class SqlServerSchemaSyncExecutor : ISchemaSyncExecutor
 {
     /// <summary>スクリプトを単一トランザクション内で実行する（途中で例外発生時は ROLLBACK する）</summary>
-    /// <remarks>全バッチ成功時のみ COMMIT し、原子性を保証する</remarks>
+    /// <remarks>全バッチ成功時のみ COMMIT し、原子性を保証する。</remarks>
     public async Task<SchemaSyncResult> ExecuteAsync(
         DbConnectionSettings settings,
         string script,

@@ -683,7 +683,7 @@ internal static class MockRunnerRows
     /// <summary>ターゲットに依らない流れの行を、両方のターゲットで作る（Id の末尾に <c>-{ターゲット名}</c>）</summary>
     /// <remarks>
     /// ランナーの流れはターゲットに依らず、違いはプロファイルの成果物の検索パターンと画面の数の宣言だけ。
-    /// 本体は成果物を <see cref="MockRunnerContext.WriteTargetArtifacts"/> で書き、ターゲットを名指しして分岐しない
+    /// 本体は成果物を <see cref="MockRunnerContext.WriteTargetArtifacts"/> で書き、ターゲットを名指しして分岐しない。
     /// </remarks>
     /// <param name="id">行の Id の幹</param>
     /// <param name="description">説明</param>

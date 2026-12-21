@@ -13,7 +13,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <summary>
 /// <see cref="MainViewModel"/> のズーム倍率・fit-to-window 要求ロジックを検証するテストクラス
 /// </summary>
-/// <remarks>WPF UI スレッドに依存しないロジックのみを対象とする（オフセット適用は View 側の責務）</remarks>
+/// <remarks>WPF UI スレッドに依存しないロジックのみを対象とする（オフセット適用は View 側の責務）。</remarks>
 public class MainViewModelViewportTests
 {
     /// <summary>スクロール済みビューポートが設定されていれば、追加エンティティが表示領域内へ置かれることを検証する</summary>

@@ -73,7 +73,7 @@ public sealed class OracleContainerFixture : IAsyncLifetime
     public string SystemConnectionString { get; private set; } = string.Empty;
 
     /// <summary>コンテナを起動する。Docker 不在・起動失敗は握りつぶし <see cref="IsAvailable"/> を <c>false</c> にする</summary>
-    /// <remarks>初回はイメージ pull が GB 級のため数分かかることがある</remarks>
+    /// <remarks>初回はイメージ pull が GB 級のため数分かかることがある。</remarks>
     public async ValueTask InitializeAsync()
     {
         if (DockerRequirement.SkipReason(nameof(OracleContainerFixture)) is { } skip)
@@ -123,7 +123,7 @@ public sealed class OracleContainerFixture : IAsyncLifetime
     /// <remarks>
     /// データベースは使い回し、スキーマ（自ユーザーの全オブジェクト）のみ初期化する方式でテスト間の独立性を確保する。
     /// 消す前に、開いたカーソルの溜まりを確かめる（<see cref="AssertOpenCursorsWithinLimitAsync"/>）。リセットそのものが ORA-01000 で落ちると
-    /// 溜めたセッションと文が分からないので、消した後でなく前に見る
+    /// 溜めたセッションと文が分からないので、消した後でなく前に見る。
     /// </remarks>
     public async Task ResetSchemaAsync(CancellationToken ct = default)
     {
@@ -334,7 +334,7 @@ public sealed class OracleContainerFixture : IAsyncLifetime
     }
 
     /// <summary>コンテナの接続情報から共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
-    /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる</remarks>
+    /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる。</remarks>
     public DbConnectionSettings ToDbConnectionSettings()
     {
         var container = _container!;
@@ -354,7 +354,7 @@ public sealed class OracleContainerFixture : IAsyncLifetime
     /// <remarks>
     /// 文のキャッシュを使わない（<c>Self Tuning=false</c>。<c>Statement Cache Size</c> の既定は 0）。各テストはスキーマを作り直すので、
     /// キャッシュは消えた表の文のカーソルを持つだけで、簡易 DSL の総当たりのように違う文を流すと、プールのセッションに上限の約 12 手前まで
-    /// カーソルが開いたまま溜まる。<c>Statement Cache Purge=true</c> はプールへ戻すときにしか閉じず、同じ接続の中では溜まるので使わない
+    /// カーソルが開いたまま溜まる。<c>Statement Cache Purge=true</c> はプールへ戻すときにしか閉じず、同じ接続の中では溜まるので使わない。
     /// </remarks>
     private string BuildAdoConnectionString(string? userId = null)
     {

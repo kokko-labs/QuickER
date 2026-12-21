@@ -162,7 +162,7 @@ public class SchemaSignatureTests
     /// <summary>計算列の指定だけが違うと署名が変わることを検証する</summary>
     /// <remarks>
     /// 計算列は生成コードの INSERT / UPDATE を変える。署名に入っていないと、取込でこれだけが変わっても
-    /// 「構造が同じ」とみなされ、置き換えの確認が省かれていた
+    /// 「構造が同じ」とみなされ、置き換えの確認が省かれていた。
     /// </remarks>
     [Fact(DisplayName = "Compute: 計算列の指定だけが違えば署名が変わる")]
     public void Compute_ComputedFlag_ChangesSignature()
@@ -175,7 +175,7 @@ public class SchemaSignatureTests
     }
 
     /// <summary>採番の印だけが違うと署名が変わることを検証する</summary>
-    /// <remarks>採番の印も計算列と同じく生成コードの INSERT / UPDATE を変えるため</remarks>
+    /// <remarks>採番の印も計算列と同じく生成コードの INSERT / UPDATE を変えるため。</remarks>
     [Fact(DisplayName = "Compute: 採番の印だけが違えば署名が変わる")]
     public void Compute_IdentityFlag_ChangesSignature()
     {
@@ -187,7 +187,7 @@ public class SchemaSignatureTests
     }
 
     /// <summary>外部キー印だけが違うと署名が変わることを検証する</summary>
-    /// <remarks>手で付けた外部キー印は、取込の結果に無ければ置き換えで黙って消えるため</remarks>
+    /// <remarks>手で付けた外部キー印は、取込の結果に無ければ置き換えで黙って消えるため。</remarks>
     [Fact(DisplayName = "Compute: 外部キー印だけが違えば署名が変わる")]
     public void Compute_ForeignKeyMarker_ChangesSignature()
     {
@@ -201,7 +201,7 @@ public class SchemaSignatureTests
     /// <summary>テーブルの並び順だけが違う同じスキーマは同じ署名になることを検証する</summary>
     /// <remarks>
     /// 合成済みの「が」と分解形の「か＋濁点」はカルチャの比較では等しいので、既定の比較で並べると入力の順がそのまま署名に残り、
-    /// 同じ図でも置き換えの確認が出ていた。テーブル名は序数で並べる
+    /// 同じ図でも置き換えの確認が出ていた。テーブル名は序数で並べる。
     /// </remarks>
     [Fact(
         DisplayName = "Compute: カルチャの比較で等しいテーブル名でも、並び順だけの違いは署名を変えない"
@@ -219,7 +219,7 @@ public class SchemaSignatureTests
     }
 
     /// <summary>リレーションの並び順だけが違う同じスキーマは同じ署名になることを検証する</summary>
-    /// <remarks>ソフトハイフンの有無だけが違う制約名はカルチャの比較では等しい。リレーションの署名も序数で並べる</remarks>
+    /// <remarks>ソフトハイフンの有無だけが違う制約名はカルチャの比較では等しい。リレーションの署名も序数で並べる。</remarks>
     [Fact(
         DisplayName = "Compute: カルチャの比較で等しい制約名でも、リレーションの並び順だけの違いは署名を変えない"
     )]

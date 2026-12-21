@@ -335,8 +335,8 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>外部キー制約を削除する ALTER TABLE ... DROP CONSTRAINT 文を生成する</summary>
     /// <remarks>
-    /// 制約名が判明していれば <c>IF EXISTS</c> 付きで直接 DROP する 不明な場合は親子テーブル名から
-    /// システムカタログを逆引きし、DO ブロックで動的に削除する
+    /// 制約名が判明していれば <c>IF EXISTS</c> 付きで直接 DROP する。不明な場合は親子テーブル名から
+    /// システムカタログを逆引きし、DO ブロックで動的に削除する。
     /// </remarks>
     protected override void AppendDropForeignKey(StringBuilder sb, DropForeignKeyStep step)
     {

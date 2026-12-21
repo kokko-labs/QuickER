@@ -16,7 +16,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 public class MainViewModelExportOmissionTests
 {
     /// <summary>保存先を呼び出しごとに差し替えられるテスト専用のファイルダイアログ</summary>
-    /// <remarks>1 つの VM（＝1 セッション）で複数形式へ書き出し、形式ごとの告知を検証するために使う</remarks>
+    /// <remarks>1 つの VM（＝1 セッション）で複数形式へ書き出し、形式ごとの告知を検証するために使う。</remarks>
     private sealed class MutableSaveFileDialogService : IFileDialogService
     {
         public FileDialogResult? SaveResult { get; set; }

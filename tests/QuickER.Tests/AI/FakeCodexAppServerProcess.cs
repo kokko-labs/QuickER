@@ -103,7 +103,7 @@ internal sealed class FakeCodexAppServerProcess : IAsyncDisposable
     }
 
     /// <summary>控えた偽サーバーがすべて止まるまで待ち、上限を過ぎても動いているものの数を返す（後始末の確認用）</summary>
-    /// <remarks>プロセスツリーの停止は非同期に進むので、破棄の直後に数えると止まりかけのものを拾うことがある</remarks>
+    /// <remarks>プロセスツリーの停止は非同期に進むので、破棄の直後に数えると止まりかけのものを拾うことがある。</remarks>
     public async Task<int> WaitForServersToExitAsync(TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;

@@ -9,11 +9,11 @@ namespace QuickER.ViewModels;
 
 /// <summary>2 つのエンティティを接続するリレーションの ViewModel</summary>
 /// <remarks>
-/// 両端エンティティの位置変更を購読して線の端点を自動追従させる
+/// 両端エンティティの位置変更を購読して線の端点を自動追従させる。
 /// 線本体 (X1,Y1)-(X2,Y2) と両端マーカー描画用の補助プロパティ
-/// (<see cref="SourceMarker"/> / <see cref="TargetMarker"/>) を提供する
+/// (<see cref="SourceMarker"/> / <see cref="TargetMarker"/>) を提供する。
 /// マーカー描画領域は端点（エンティティ境界）から内側へ <see cref="MarkerSize"/> 分の範囲とし、
-/// 領域の外端（ローカル X = MarkerSize）が境界に一致する 鳥の足の先端をエンティティ枠へ接地させる IE 記法準拠の配置
+/// 領域の外端（ローカル X = MarkerSize）が境界に一致する。鳥の足の先端をエンティティ枠へ接地させる IE 記法準拠の配置。
 /// </remarks>
 public partial class RelationshipViewModel : ObservableObject
 {
@@ -32,7 +32,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>同じ 2 表の間の線を法線の向きへずらす間隔 (px)</summary>
     /// <remarks>
     /// マーカーの描画領域 <see cref="MarkerSize"/> が隣の線のマーカーと重ならない幅で、
-    /// 画面の線の当たり判定の幅（14px）の 2 倍
+    /// 画面の線の当たり判定の幅（14px）の 2 倍。
     /// </remarks>
     internal const double LaneSpacing = 28;
 
@@ -40,7 +40,7 @@ public partial class RelationshipViewModel : ObservableObject
     internal const double LaneShrinkRatio = 0.8;
 
     /// <summary>同じ表の自己参照のループを入れ子にするとき、1 本ごとに足す直径 (px)</summary>
-    /// <remarks>半径の差 20px は、ループの当たり判定の幅（14px）とラベルの高さ（18px）より広い</remarks>
+    /// <remarks>半径の差 20px は、ループの当たり判定の幅（14px）とラベルの高さ（18px）より広い。</remarks>
     internal const double SelfLoopLaneStep = 40;
 
     /// <summary>モデルと同一の識別子</summary>
@@ -53,7 +53,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>外部キーを構成する列ペア（宣言順）の正本</summary>
     /// <remarks>
     /// モデル（<see cref="Relationship.ColumnPairs"/>）と同じ表現をそのまま持ち、編集 UI の
-    /// <see cref="ColumnPairRows"/>（親列＋子列のコンボボックス 1 行 ＝ 列ペア 1 組）は常にここから導出する
+    /// <see cref="ColumnPairRows"/>（親列＋子列のコンボボックス 1 行 ＝ 列ペア 1 組）は常にここから導出する。
     /// </remarks>
     private readonly List<RelationshipColumnPair> _columnPairs;
 
@@ -68,7 +68,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// 図に載っている間（<see cref="ConstraintNameTaken"/> が設定されている間）は、図の中のほかの制約名（主キー・一意制約・
     /// ほかの外部キー。<see cref="ConstraintNames.IsForeignKeyNameTaken"/>）とぶつかる名前への書き換えを受け付けず、
     /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。空への書き換えは検査しない。
-    /// 元に戻す・やり直すは <see cref="ApplyConstraintName"/> を使い、検査を通さない（履歴の往復は検査の対象外）
+    /// 元に戻す・やり直すは <see cref="ApplyConstraintName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
     public string? ConstraintName
     {
@@ -177,15 +177,15 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>関連ハイライトで減光表示するかどうか（選択状態から導出する純粋な表示状態）</summary>
     /// <remarks>
     /// 他要素の選択によって関連から外れた際に不透明度を下げるためのフラグ
-    /// 選択状態から <see cref="MainViewModel"/> が再計算して設定するため、Undo 履歴・保存対象には含めない
+    /// 選択状態から <see cref="MainViewModel"/> が再計算して設定するため、Undo 履歴・保存対象には含めない。
     /// </remarks>
     [ObservableProperty]
     private bool _isDimmed;
 
     /// <summary>関連ハイライトで線を強調表示するかどうか（選択エンティティに接続された線に付与する）</summary>
     /// <remarks>
-    /// 選択状態から <see cref="MainViewModel"/> が再計算して設定するため、Undo 履歴・保存対象には含めない
-    /// 選択リレーション本体の青強調（IsSelected）より弱い強調を表す
+    /// 選択状態から <see cref="MainViewModel"/> が再計算して設定するため、Undo 履歴・保存対象には含めない。
+    /// 選択リレーション本体の青強調（IsSelected）より弱い強調を表す。
     /// </remarks>
     [ObservableProperty]
     private bool _isEmphasized;
@@ -199,7 +199,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>参照先列として選択可能な起点側カラム一覧（主キー列 ∪ 一意制約の構成列）</summary>
     /// <remarks>
     /// 外部キーが参照できるのは親側の候補キー（PK または UNIQUE 制約）だけなので、その両方を候補とする
-    /// （<see cref="ColumnViewModel.IsUniqueConstraintMember"/> は所有エンティティが制約の増減へ追従して立てる）
+    /// （<see cref="ColumnViewModel.IsUniqueConstraintMember"/> は所有エンティティが制約の増減へ追従して立てる）。
     /// </remarks>
     public IReadOnlyList<ColumnViewModel> AvailableSourceColumns =>
         Source.Columns.Where(IsCandidateKeyColumn).ToList();
@@ -211,7 +211,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <remarks>
     /// <b>この一覧の変更通知（<c>PropertyChanged</c>）は発行しない</b>。UI は行コレクション
     /// <see cref="ColumnPairRows"/> の増減で更新されるうえ、履歴化は専用コマンド
-    /// （<c>ChangeRelationshipColumnPairsCommand</c>）に一本化しているため
+    /// （<c>ChangeRelationshipColumnPairsCommand</c>）に一本化しているため。
     /// </remarks>
     public IReadOnlyList<RelationshipColumnPair> ColumnPairs => _columnPairs;
 
@@ -221,7 +221,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>列ペアを 1 行追加できるかどうか（両側に未使用の候補列があり、空スロットが出ていない）</summary>
     /// <remarks>
     /// 件数の比較でなく「どの行も使っていない候補が残っているか」で判定する。行の選択は候補キーでなくなっても
-    /// 残る（<see cref="RefreshColumnPairCandidates"/>）ため、選択済みの行数と候補数は対応しない
+    /// 残る（<see cref="RefreshColumnPairCandidates"/>）ため、選択済みの行数と候補数は対応しない。
     /// </remarks>
     public bool CanAddColumnPair =>
         !_hasPendingSlot
@@ -246,7 +246,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>列ペア行の選択がユーザー操作で変わったときに発火する（履歴化は購読側の責務）</summary>
     /// <remarks>
     /// 未購読・未処理のまま戻ってきた場合は、正本と表示が食い違わないよう自前で確定させる
-    /// （<see cref="MainViewModel"/> を伴わない VM 単体利用の経路。履歴には残らない）
+    /// （<see cref="MainViewModel"/> を伴わない VM 単体利用の経路。履歴には残らない）。
     /// </remarks>
     internal event EventHandler<RelationshipColumnPairViewModel>? ColumnPairSelectionEdited;
 
@@ -358,7 +358,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>現在の種別・両端カラムに矛盾する列ペアを解消する（多対多では全ペアをクリアする）</summary>
     /// <remarks>
     /// 落とす対象は「両端のどちらかが実在しない列を指すペア」だけに絞る。候補キー（PK / UNIQUE）から
-    /// 外れただけのペアは残す＝列が生きている限りユーザーの指定を勝手に捨てない
+    /// 外れただけのペアは残す＝列が生きている限りユーザーの指定を勝手に捨てない。
     /// </remarks>
     private void EnsureColumnSelectionConsistency()
     {
@@ -410,7 +410,7 @@ public partial class RelationshipViewModel : ObservableObject
         _columnPairs.Select(pair => pair.Clone()).ToList();
 
     /// <summary>2 つの列ペア一覧が並び順まで含めて等しいかどうかを判定する</summary>
-    /// <remarks>履歴を汚さないための「実質的な変化なし」判定に用いる</remarks>
+    /// <remarks>履歴を汚さないための「実質的な変化なし」判定に用いる。</remarks>
     internal static bool SameColumnPairs(
         IReadOnlyList<RelationshipColumnPair> left,
         IReadOnlyList<RelationshipColumnPair> right
@@ -449,7 +449,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>編集行の選択を正本の列ペアへ戻す（空スロットは選択を外した空スロットのまま残す）</summary>
     /// <remarks>
     /// 行の選択から組んだ列ペアを <see cref="MainViewModel"/> が断ったときに呼ぶ。
-    /// 戻した後は行から組んだ列ペアが正本と一致するので、<see cref="NotifyColumnPairSelectionEdited"/> の後段も正本を書かない
+    /// 戻した後は行から組んだ列ペアが正本と一致するので、<see cref="NotifyColumnPairSelectionEdited"/> の後段も正本を書かない。
     /// </remarks>
     internal void RevertColumnPairRowsToModel() => SyncColumnPairRows();
 
@@ -457,7 +457,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <param name="excluded">除外する行（行削除の適用先を組み立てる場合に指定する）</param>
     /// <remarks>
     /// <b>両側が選ばれている行だけ</b>を採る。片側だけ選んだ行は外部キーとして意味を成さないため、
-    /// もう片方が選ばれるまでビュー状態に留める（＝モデル・履歴へ反映しない）
+    /// もう片方が選ばれるまでビュー状態に留める（＝モデル・履歴へ反映しない）。
     /// </remarks>
     internal IReadOnlyList<RelationshipColumnPair> BuildColumnPairsFromRows(
         RelationshipColumnPairViewModel? excluded = null
@@ -479,7 +479,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// 外れたリレーションのコンボボックスの後片付けが選択を落としても、Undo で戻るリレーションを欠けさせないため。
     /// 図に居る間（<see cref="Attach"/> の後。生成直後もここ）は、履歴化する受け手がいなくても正本へ反映する
     /// （図に入れずに組み立てた単独のリレーションでも、行の編集が列ペアになる）。
-    /// 印は MainViewModel がリレーションを図へ出し入れするときの <see cref="Attach"/> / <see cref="Detach"/> が立てる
+    /// 印は MainViewModel がリレーションを図へ出し入れするときの <see cref="Attach"/> / <see cref="Detach"/> が立てる。
     /// </remarks>
     internal void NotifyColumnPairSelectionEdited(RelationshipColumnPairViewModel row)
     {
@@ -508,7 +508,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>正本と空スロットの有無から編集行を作り直す</summary>
     /// <remarks>
     /// 行の増減は末尾でのみ吸収し、既存の行インスタンスは使い回す。ItemsControl のコンテナ再生成を避けて、
-    /// コンボボックスの選択操作の途中で行の実体が差し替わらないようにするため
+    /// コンボボックスの選択操作の途中で行の実体が差し替わらないようにするため。
     /// </remarks>
     private void SyncColumnPairRows()
     {
@@ -674,7 +674,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// Source / Target は readonly で不変のため、それらにのみ依存する不変プロパティ
     /// (IsSelfRelationship / ShowSelfLoop / ShowEndpointMarkers) は
     /// 通知対象から除外し、無駄なバインディング再評価を避ける。
-    /// ループの大きさは番号で変わるので通知する
+    /// ループの大きさは番号で変わるので通知する。
     /// </remarks>
     private void NotifyGeometryChanged()
     {
@@ -904,7 +904,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>本数 2 以上のラベルの位置（ずらした線の上の、番号で決まる割合の点）</summary>
     /// <remarks>
     /// 割合 t = (i + 1) / (n + 1) を、組の基準の向き（基準の親の表の端点から子の表の端点へ）で測る。
-    /// 縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける
+    /// 縦に近い線でラベルが横に並んで重なるのを、線の向きにも散らして避ける。
     /// </remarks>
     private (double X, double Y) LaneLabelPosition()
     {
@@ -922,7 +922,7 @@ public partial class RelationshipViewModel : ObservableObject
     /// <param name="offsetY">中心からのずらし（y）</param>
     /// <remarks>
     /// 線の向きは 2 表の中心を結ぶ向き（ずらしても平行なので同じ）。
-    /// ずらしが 0 なら中心から出る点で、自己参照時は右辺中央を返す
+    /// ずらしが 0 なら中心から出る点で、自己参照時は右辺中央を返す。
     /// </remarks>
     private static (double x, double y) GetBoundaryPoint(
         EntityViewModel source,
@@ -1085,18 +1085,18 @@ public partial class RelationshipViewModel : ObservableObject
 
     /// <summary>両端エンティティ・カラムへの購読状態（<see cref="Attach"/> / <see cref="Detach"/> の多重実行ガード）</summary>
     /// <remarks>
-    /// 生成直後は購読済み（コンストラクタが <see cref="Attach"/> を呼ぶ）
+    /// 生成直後は購読済み（コンストラクタが <see cref="Attach"/> を呼ぶ）。
     /// 図への追加通知（<c>CollectionChanged</c>）でも <see cref="Attach"/> が呼ばれるため、
-    /// このフラグがないと「新規生成 → コレクションへ追加」の経路で購読が二重になり通知が 2 回走る
+    /// このフラグがないと「新規生成 → コレクションへ追加」の経路で購読が二重になり通知が 2 回走る。
     /// </remarks>
     private bool _isAttached;
 
     /// <summary>両端エンティティ・カラムへの購読を確立する（図へ復帰したリレーションの端点追従を戻す）</summary>
     /// <remarks>
-    /// <see cref="Detach"/> と対になる購読処理の単一正本で、購読済みなら何もしない（二重購読ガード）
-    /// 購読が切れている間に端点が移動している可能性があるため、幾何を計算し直して通知する
+    /// <see cref="Detach"/> と対になる購読処理の単一正本で、購読済みなら何もしない（二重購読ガード）。
+    /// 購読が切れている間に端点が移動している可能性があるため、幾何を計算し直して通知する。
     /// 列選択の整合化（<see cref="EnsureColumnSelectionConsistency"/>）はここでは行わない
-    /// ＝ Undo による復元時に既存の列選択を消さないため（生成時のみコンストラクタが実行する）
+    /// ＝ Undo による復元時に既存の列選択を消さないため（生成時のみコンストラクタが実行する）。
     /// </remarks>
     public void Attach()
     {
@@ -1133,7 +1133,7 @@ public partial class RelationshipViewModel : ObservableObject
     }
 
     /// <summary>両端エンティティ・カラムへの購読をすべて解除する（画面リセットや破棄時のリーク防止）</summary>
-    /// <remarks>未購読なら何もしない（<see cref="Attach"/> と対称の多重実行ガード）</remarks>
+    /// <remarks>未購読なら何もしない（<see cref="Attach"/> と対称の多重実行ガード）。</remarks>
     public void Detach()
     {
         if (!_isAttached)

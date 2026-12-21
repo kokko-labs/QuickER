@@ -33,7 +33,7 @@ public abstract class SaveHookRuntimeTestsBase
     protected static readonly byte[] Doc1Payload = [1, 2, 3, 4];
 
     /// <summary>スキーマ（または空ストア）を用意し、共通のシードを投入する</summary>
-    /// <remarks>documents: 1="alpha"（payload あり）・2="beta"（payload なし）・3="gamma"。document_notes: (100,1)・(101,1)</remarks>
+    /// <remarks>documents: 1="alpha"（payload あり）・2="beta"（payload なし）・3="gamma"。document_notes: (100,1)・(101,1)。</remarks>
     protected abstract Task ResetAndSeedAsync();
 
     /// <summary>指定した Save フック群を登録した文書リポジトリを生成する（フックなしなら状態確認用の素の実装）</summary>

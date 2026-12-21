@@ -1234,7 +1234,7 @@ internal sealed class MySqlSyncPlanFuzzDialect(MySqlContainerFixture fixture) : 
         $"ALTER TABLE {Quote(table)} ALTER COLUMN {Quote(column)} SET DEFAULT {literal};";
 
     /// <inheritdoc/>
-    /// <remarks>MySQL の「スキーマ」はデータベース（外部キーの名前の範囲）</remarks>
+    /// <remarks>MySQL の「スキーマ」はデータベース（外部キーの名前の範囲）。</remarks>
     public override string? NetOtherSchema => "fz";
 
     /// <inheritdoc/>
@@ -1394,7 +1394,7 @@ internal sealed class OracleSyncPlanFuzzDialect(OracleContainerFixture fixture)
     public override string? PrecisionlessDecimalTypeName => "NUMBER";
 
     /// <inheritdoc/>
-    /// <remarks>固定長は <c>CHAR(n CHAR)</c>・可変長は <c>NVARCHAR2(n)</c> で系統が違うので、同じ系統の相手（<c>VARCHAR2(n CHAR)</c>・<c>NCHAR(n)</c>）を返す</remarks>
+    /// <remarks>固定長は <c>CHAR(n CHAR)</c>・可変長は <c>NVARCHAR2(n)</c> で系統が違うので、同じ系統の相手（<c>VARCHAR2(n CHAR)</c>・<c>NCHAR(n)</c>）を返す。</remarks>
     public override string SwappedLengthTypeName(FuzzTypeKind kind, int length) =>
         kind == FuzzTypeKind.FixedChar ? $"VARCHAR2({length} CHAR)" : $"NCHAR({length})";
 
@@ -1453,7 +1453,7 @@ internal sealed class OracleSyncPlanFuzzDialect(OracleContainerFixture fixture)
         $"ALTER TABLE {Quote(table)} MODIFY ({Quote(column)} DEFAULT {literal});";
 
     /// <inheritdoc/>
-    /// <remarks>Oracle の「スキーマ」は別のユーザー（制約の名前は所有者ごと）</remarks>
+    /// <remarks>Oracle の「スキーマ」は別のユーザー（制約の名前は所有者ごと）。</remarks>
     public override string? NetOtherSchema => "fz";
 
     /// <inheritdoc/>

@@ -189,7 +189,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <remarks>
     /// SDK は不一致を型で見分けられる例外にしないため、文言で判定する。SDK の文言が変わったら、本物の SDK を通す
     /// テスト（<c>CopilotRuntimeClientConnectionTests.Start_WhenLaunchFails_LeavesNoWorkingDirectory</c> の
-    /// 行 <c>protocol-3-runtime</c>）が赤になる
+    /// 行 <c>protocol-3-runtime</c>）が赤になる。
     /// </remarks>
     private static readonly Regex ProtocolMismatchPattern = new(
         "^SDK protocol version mismatch: SDK supports versions ([0-9]+)-([0-9]+), but server reports version ([0-9]+)\\.",
@@ -202,7 +202,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <remarks>
     /// CLI の版が SDK の範囲より下なら CLI の更新を、上なら QuickER の更新を案内する。
     /// CLI が版を報告しない形は、どちらを更新すべきか決められないので訳さない（SDK の文言のまま）。
-    /// 元の例外は InnerException に残す
+    /// 元の例外は InnerException に残す。
     /// </remarks>
     /// <param name="exception">SDK の起動が投げた例外</param>
     internal static InvalidOperationException? TranslateStartFailure(Exception exception)
@@ -401,7 +401,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <remarks>
     /// SDK は copilot ランタイムの終了を知らせるイベントも状態も公開していないため、呼び出しの失敗で知る。
     /// 接続を捨てると <see cref="IsStarted"/> と <see cref="HasSession"/> が false に戻り、エンジンの次の接続で
-    /// 起動し直せる。捨てないと <see cref="IsStarted"/> が true のまま残り、以後の呼び出しがすべて同じ理由で失敗し続ける
+    /// 起動し直せる。捨てないと <see cref="IsStarted"/> が true のまま残り、以後の呼び出しがすべて同じ理由で失敗し続ける。
     /// </remarks>
     internal async Task<T> InvokeAsync<T>(Func<Task<T>> call)
     {
@@ -436,7 +436,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <c>ConnectionLostException</c> を InnerException に入れる（Microsoft.Copilot.SDK 2.0.4）。止まった接続への呼び出しなどは
     /// 内側を持たない <see cref="IOException"/> になる。この 2 つだけを接続断とする。
     /// ランタイムが返した通常のエラー応答（SDK 2.x は包まずに <see cref="RemoteRpcException"/> を投げる）や
-    /// <see cref="IOException"/> の派生型（ファイルの不在など）では接続を捨てない（会話の文脈を失うため）
+    /// <see cref="IOException"/> の派生型（ファイルの不在など）では接続を捨てない（会話の文脈を失うため）。
     /// </remarks>
     /// <param name="exception">SDK の呼び出しが投げた例外</param>
     internal static bool IsConnectionLost(Exception exception) =>
@@ -454,7 +454,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <remarks>
     /// 組込みツールを許可しないセッションで宣言ツールがあるときだけ、宣言ツールに絞る（Copilot 組込みツール・
     /// GitHub MCP を使わせない）。組込みツールを許可するセッション（<see cref="CopilotSessionOptions.AllowWorkspaceTools"/>）
-    /// で絞ると、宣言ツールを渡しただけで組込みのファイル編集・シェル実行が使えなくなる
+    /// で絞ると、宣言ツールを渡しただけで組込みのファイル編集・シェル実行が使えなくなる。
     /// </remarks>
     /// <param name="allowWorkspaceTools">組込みツールを許可するセッションか</param>
     /// <param name="toolNames">宣言したツールの名前</param>
@@ -662,7 +662,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
         && declaredToolNames.Contains(toolName);
 
     /// <summary>組込みツール許可セッションで、許可要求を承認するか</summary>
-    /// <remarks>宣言したツールの呼び出しか、作業フォルダ配下に収まる要求（判定は <see cref="CopilotWorkspacePermissionPolicy"/>）を承認する</remarks>
+    /// <remarks>宣言したツールの呼び出しか、作業フォルダ配下に収まる要求（判定は <see cref="CopilotWorkspacePermissionPolicy"/>）を承認する。</remarks>
     /// <param name="request">Copilot から届いた許可要求</param>
     /// <param name="declaredToolNames">セッションで宣言したツールの名前</param>
     /// <param name="approvalRoot">自動承認の基準フォルダ（正規化済み絶対パス）</param>

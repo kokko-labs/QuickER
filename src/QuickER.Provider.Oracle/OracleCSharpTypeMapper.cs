@@ -20,7 +20,7 @@ namespace QuickER.Provider.Oracle;
 /// <item><description>DATE / TIMESTAMP → DateTime、TIMESTAMP WITH TIME ZONE → DateTimeOffset</description></item>
 /// <item><description>未知の型 → string（生成失敗を避けるための安全側フォールバック。<c>CSharpTypeInfo.IsFallbackType</c> に true を刻む）</description></item>
 /// </list>
-/// 型名は大文字小文字を区別せず、"NUMBER(10,2)" のような指定付き表記や "TIMESTAMP WITH TIME ZONE" 等の複数語型名を受け付ける
+/// 型名は大文字小文字を区別せず、"NUMBER(10,2)" のような指定付き表記や "TIMESTAMP WITH TIME ZONE" 等の複数語型名を受け付ける。
 /// </remarks>
 public sealed partial class OracleCSharpTypeMapper : IColumnTypeMapper
 {

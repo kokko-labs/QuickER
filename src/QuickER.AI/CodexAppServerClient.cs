@@ -13,7 +13,7 @@ namespace QuickER.AI;
 public interface ICodexAppServerClient : IAsyncDisposable
 {
     /// <summary>JSON-RPC 通知の受信時に種別を問わず発生する汎用イベント</summary>
-    /// <remarks>個別イベント（<see cref="ThreadStarted"/> 等）より先に発生する</remarks>
+    /// <remarks>個別イベント（<see cref="ThreadStarted"/> 等）より先に発生する。</remarks>
     event EventHandler<CodexJsonRpcNotification>? NotificationReceived;
 
     /// <summary>ログイン完了通知（account/login/completed）の受信時に発生する</summary>
@@ -39,7 +39,7 @@ public interface ICodexAppServerClient : IAsyncDisposable
     /// 1 接続につき 1 回だけ発生する。意図的な停止（<see cref="StopAsync"/> /
     /// <see cref="IAsyncDisposable.DisposeAsync"/> / ハンドシェイク失敗時の内部クリーンアップ）では発生しない。
     /// 応答待ちのリクエストが無い状態（<c>turn/start</c> の応答後など）でプロセスが落ちると
-    /// 通知が二度と来ないため、購読側はこのイベントで実行中ターンを失敗完了させる必要がある
+    /// 通知が二度と来ないため、購読側はこのイベントで実行中ターンを失敗完了させる必要がある。
     /// </remarks>
     event EventHandler? Disconnected;
 
@@ -54,7 +54,7 @@ public interface ICodexAppServerClient : IAsyncDisposable
     bool IsAvailable();
 
     /// <summary>Codex App Server プロセスを起動し、initialize ハンドシェイクを完了する</summary>
-    /// <remarks>既に起動済みの場合は何もしない</remarks>
+    /// <remarks>既に起動済みの場合は何もしない。</remarks>
     Task StartAsync(
         CodexAppServerSettings settings,
         string clientName,
@@ -67,7 +67,7 @@ public interface ICodexAppServerClient : IAsyncDisposable
     /// <remarks>
     /// <see cref="IAsyncDisposable.DisposeAsync"/> と違い再利用可能＝再度 <see cref="StartAsync"/> を
     /// 呼べば同じインスタンスで接続し直せる。応答待ちのリクエストは接続断エラーで即座に解消する
-    /// （タイムアウトまで待たせない）。意図的な停止のため <see cref="Disconnected"/> は発生しない
+    /// （タイムアウトまで待たせない）。意図的な停止のため <see cref="Disconnected"/> は発生しない。
     /// </remarks>
     Task StopAsync();
 
@@ -139,7 +139,7 @@ public interface ICodexAppServerClient : IAsyncDisposable
     /// <remarks>
     /// 承認の応答形は種別ごとに異なる（Codex 0.146.0 の <c>generate-json-schema</c> で検証済み）。
     /// permissions（<c>PermissionsRequestApprovalResponse</c>）は decision を持たず
-    /// <c>permissions</c>（＋任意の <c>scope</c>）が必須のため、decision 形では応答できない
+    /// <c>permissions</c>（＋任意の <c>scope</c>）が必須のため、decision 形では応答できない。
     /// </remarks>
     Task RespondToApprovalAsync(
         int requestId,
@@ -165,7 +165,7 @@ public interface ICodexAppServerClient : IAsyncDisposable
 /// プロトコル: stdin へリクエスト・通知を書き込み、stdout を単一の受信ループ（<see cref="ReadLoopAsync"/>）で読み取る。
 /// 受信メッセージは「id のみ＝レスポンス」「method のみ＝通知」「id と method の両方＝サーバー発リクエスト」に分類する。
 /// スレッド安全性: 送信は <see cref="_writeLock"/> で直列化し、リクエストとレスポンスの対応付けは
-/// 連番 ID をキーとする <see cref="_pendingRequests"/> で行うため、複数スレッドから並行して呼び出せる
+/// 連番 ID をキーとする <see cref="_pendingRequests"/> で行うため、複数スレッドから並行して呼び出せる。
 /// </remarks>
 public sealed class CodexAppServerClient : ICodexAppServerClient
 {
@@ -220,14 +220,14 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <summary>停止で、詰まっている書き込みを取り消すためのキャンセルソース（接続ごとに作り直す）</summary>
     /// <remarks>
     /// 相手のプロセスを止めても、詰まった書き込みがすぐ失敗で終わるとは限らない（負荷の下で、止めた後も 30 秒の
-    /// タイムアウトまで詰まったままの回があった）。停止は相手の終了を当てにせず、書き込みを自分で取り消す
+    /// タイムアウトまで詰まったままの回があった）。停止は相手の終了を当てにせず、書き込みを自分で取り消す。
     /// </remarks>
     private CancellationTokenSource? _writeCts;
 
     /// <summary>停止で、取り消した書き込みが書き込みロックを手放すのを待つ上限</summary>
     /// <remarks>
     /// アプリの終了時の破棄は全体を 3 秒で打ち切る（<c>EngineShutdown</c>）。その中で待ちきれる長さにし、
-    /// 残りの後始末の分を空ける。越えたら今までどおり先へ進む
+    /// 残りの後始末の分を空ける。越えたら今までどおり先へ進む。
     /// </remarks>
     private static readonly TimeSpan WriteDrainLimit = TimeSpan.FromSeconds(2);
 
@@ -236,7 +236,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
 
     /// <summary>現在の接続の標準エラー出力（診断用に直近行を保持する）</summary>
     /// <remarks>
-    /// 接続（子プロセス）ごとに作り直す＝再接続した後のタイムアウト文言に、前の接続の stderr を混ぜない
+    /// 接続（子プロセス）ごとに作り直す＝再接続した後のタイムアウト文言に、前の接続の stderr を混ぜない。
     /// </remarks>
     private StandardErrorDrain? _standardError;
 
@@ -246,14 +246,14 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <summary>この接続で <see cref="Disconnected"/> を発火済みかどうか（0=未発火 / 1=発火済み）</summary>
     /// <remarks>
     /// 接続断は受信ループの終了とプロセスの終了イベントの両方から届き得るため、
-    /// <see cref="Interlocked"/> で 1 接続につき 1 回だけ通知されるようにする
+    /// <see cref="Interlocked"/> で 1 接続につき 1 回だけ通知されるようにする。
     /// </remarks>
     private int _disconnectedRaised;
 
     /// <summary>この接続の受信ループが終わったかどうか（<see cref="IsStarted"/> の判定材料）</summary>
     /// <remarks>
     /// タスクの完了でなくフラグで持つのは、受信ループの後始末が <see cref="Disconnected"/> を発火する時点で
-    /// まだタスクが完了していないため（購読側がその場で状態を見ても未起動に見えるようにする）
+    /// まだタスクが完了していないため（購読側がその場で状態を見ても未起動に見えるようにする）。
     /// </remarks>
     private volatile bool _readerEnded;
 
@@ -311,7 +311,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <remarks>
     /// 受信ループが終わった接続（読み取りの失敗・stdout の切断）も未起動として扱う。プロセスが生きていても
     /// 応答を読む者がいないので、送れば 30 秒のタイムアウトまで待たされるだけになる。false にしておけば
-    /// 要求はすぐに失敗し、次の <see cref="StartAsync"/> が残骸を片づけて接続し直す
+    /// 要求はすぐに失敗し、次の <see cref="StartAsync"/> が残骸を片づけて接続し直す。
     /// </remarks>
     public bool IsStarted =>
         _process is { HasExited: false } && _stdin is not null && !_readerEnded;
@@ -598,7 +598,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <remarks>
     /// インスタンスの最終破棄。プロセス停止（<see cref="StopProcessAsync"/>）に加えて
     /// 再利用不能になる <see cref="_writeLock"/> の破棄まで行うため、再接続する可能性がある場面
-    /// （ハンドシェイク失敗時など）では呼ばず <see cref="StopProcessAsync"/> を使う。二重呼び出しは無害
+    /// （ハンドシェイク失敗時など）では呼ばず <see cref="StopProcessAsync"/> を使う。二重呼び出しは無害。
     /// </remarks>
     public async ValueTask DisposeAsync()
     {
@@ -615,14 +615,14 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <inheritdoc />
     /// <remarks>
     /// 公開 API としての停止。実体は内部クリーンアップ（<see cref="StopProcessAsync"/>）と同一で、
-    /// 冒頭で受信ループをキャンセルするため意図的な停止として扱われる（<see cref="Disconnected"/> は出ない）
+    /// 冒頭で受信ループをキャンセルするため意図的な停止として扱われる（<see cref="Disconnected"/> は出ない）。
     /// </remarks>
     public Task StopAsync() => StopProcessAsync();
 
     /// <summary>子プロセスと受信ループを停止し、再接続できる状態（未起動と同じ状態）へ戻す</summary>
     /// <remarks>
     /// <see cref="_writeLock"/> は破棄しない＝再度 <see cref="StartAsync"/> を呼べば同じインスタンスで再接続できる。
-    /// 応答待ちのリクエストは接続断として即座に解消し、タイムアウト（30 秒）まで待たせない
+    /// 応答待ちのリクエストは接続断として即座に解消し、タイムアウト（30 秒）まで待たせない。
     /// </remarks>
     internal async Task StopProcessAsync()
     {
@@ -912,7 +912,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// </summary>
     /// <remarks>
     /// 取り消しが書き込みの終わりより先に勝つ経路（ロックの解放を書き込みの継続へ渡す経路）は、プールが詰まったときなどにしか
-    /// 起きない。テストは書き込みの終わりを門で止めて、その経路を決定的に通す
+    /// 起きない。テストは書き込みの終わりを門で止めて、その経路を決定的に通す。
     /// </remarks>
     internal Func<Task, Task>? WriteCompletionForTests { get; set; }
 
@@ -922,14 +922,14 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <remarks>
     /// 呼び出し元の取り消しとこのタイムアウトは、どちらもスレッドプールで走るタイマーで知らされる。プールの待ちが
     /// タイムアウトに届くと、取り消しを処理する時点で両方が立っていて、優先順でタイムアウトとして返る。取り消しの経路を
-    /// 確かめるテストは <see cref="Timeout.InfiniteTimeSpan"/> にして、競争の相手を無くす
+    /// 確かめるテストは <see cref="Timeout.InfiniteTimeSpan"/> にして、競争の相手を無くす。
     /// </remarks>
     internal TimeSpan RequestTimeoutForTests { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>書き込みの継続から書き込みロックを手放す（破棄の後なら何もしない）</summary>
     /// <remarks>
     /// 停止は、ロックが手放されるのを上限つき（<see cref="WriteDrainLimit"/>）で待ってから先へ進み、最終破棄はロックを破棄する。
-    /// 書き込みがその後に終わったときは、手放す相手が無い
+    /// 書き込みがその後に終わったときは、手放す相手が無い。
     /// </remarks>
     private void ReleaseWriteLock()
     {
@@ -947,7 +947,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <remarks>
     /// イベントは受信ループのスレッド上で発火するため、購読側で UI スレッドへのディスパッチが必要。
     /// ループがどう終わっても（EOF・読み取りの失敗・キャンセル）応答待ちの全リクエストを切断エラーで完了させ、
-    /// 待機側のハングを防ぐ
+    /// 待機側のハングを防ぐ。
     /// </remarks>
     private async Task ReadLoopAsync(StreamReader stdout, CancellationToken cancellationToken)
     {
@@ -1063,7 +1063,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <summary>予期しない接続断であれば応答待ちを解消したうえで <see cref="Disconnected"/> を 1 回だけ発火する</summary>
     /// <remarks>
     /// 受信ループの終了とプロセスの終了イベントの両方から呼ばれる。意図的な停止
-    /// （<see cref="StopProcessAsync"/> は冒頭で受信ループをキャンセルする）では発火させない
+    /// （<see cref="StopProcessAsync"/> は冒頭で受信ループをキャンセルする）では発火させない。
     /// </remarks>
     private void RaiseDisconnectedIfUnexpected()
     {
@@ -1116,7 +1116,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// 正常な応答はイベント購読側が <see cref="RespondToDynamicToolCallAsync"/> / <see cref="RespondToApprovalAsync"/> で返す。
     /// 購読側へ渡せないリクエストには、ここで JSON-RPC のエラー応答を 1 回だけ返す（リクエストには必ず応答が要り、
     /// 返さないとサーバーが応答を永久に待つ）＝扱えないメソッド・購読者がいない場合は <c>-32601</c>、
-    /// パラメータを解釈できない場合は <c>-32602</c>、購読側が同期的に例外を投げた場合は <c>-32603</c>
+    /// パラメータを解釈できない場合は <c>-32602</c>、購読側が同期的に例外を投げた場合は <c>-32603</c>。
     /// </remarks>
     private void HandleServerRequest(
         string method,
@@ -1227,7 +1227,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// <remarks>
     /// 受信ループの中で stdin への書き込みを待つと、両方向のパイプが詰まったときに相互待ちになり得るため待たない。
     /// 書き込みは他の送信と同じ <see cref="SendMessageAsync"/>（<see cref="_writeLock"/> で 1 行ずつ直列化）を通る。
-    /// 送信の失敗（接続断・停止）は診断出力だけに残す。文言は機械向けなので英語固定
+    /// 送信の失敗（接続断・停止）は診断出力だけに残す。文言は機械向けなので英語固定。
     /// </remarks>
     private void RespondWithError(
         int requestId,
@@ -1339,7 +1339,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     }
 
     /// <summary>account/read レスポンスをアカウント情報へ変換する</summary>
-    /// <remarks>account 要素が null の場合は未ログイン（<see cref="CodexAuthMode.None"/>）として扱う</remarks>
+    /// <remarks>account 要素が null の場合は未ログイン（<see cref="CodexAuthMode.None"/>）として扱う。</remarks>
     private static CodexAccountInfo ParseAccountInfo(JsonElement? result)
     {
         if (result is not JsonElement element)
@@ -1397,7 +1397,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     }
 
     /// <summary>turn/started 通知のパラメータを解析する</summary>
-    /// <remarks>threadId は camelCase と旧形式（thread_id）の両方に対応し、欠落要素は既定値で補完する</remarks>
+    /// <remarks>threadId は camelCase と旧形式（thread_id）の両方に対応し、欠落要素は既定値で補完する。</remarks>
     private static CodexTurnStartedNotification ParseTurnStartedNotification(
         JsonElement? parameters
     )
@@ -1459,7 +1459,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     }
 
     /// <summary>turn/completed 通知のパラメータを解析する</summary>
-    /// <remarks>threadId は camelCase と旧形式（thread_id）の両方に対応し、欠落要素は既定値で補完する</remarks>
+    /// <remarks>threadId は camelCase と旧形式（thread_id）の両方に対応し、欠落要素は既定値で補完する。</remarks>
     private static CodexTurnCompletedNotification ParseTurnCompletedNotification(
         JsonElement? parameters
     )
@@ -1757,7 +1757,7 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     }
 
     /// <summary>認証モード文字列を <see cref="CodexAuthMode"/> へ変換する</summary>
-    /// <remarks>サーバーが "apiKey" / "apikey" 等の表記揺れを返す場合に備え、大文字小文字を無視して比較する</remarks>
+    /// <remarks>サーバーが "apiKey" / "apikey" 等の表記揺れを返す場合に備え、大文字小文字を無視して比較する。</remarks>
     private static CodexAuthMode ParseAuthMode(string? rawMode)
     {
         return rawMode?.ToLowerInvariant() switch

@@ -25,7 +25,7 @@ public sealed class OracleConnectionStringFactoryIntegrationTests(OracleContaine
     /// </summary>
     /// <remarks>
     /// あわせて、ファクトリの接続が ODP.NET の文のキャッシュを使わないことを、接続文字列（<c>Self Tuning=false</c>）と振る舞い
-    /// （違う文を流す前と後で、セッションの開いたカーソルが増えない）の両方で確かめる（src/QuickER.Provider.Oracle/CLAUDE.md「文のキャッシュを使わない」）
+    /// （違う文を流す前と後で、セッションの開いたカーソルが増えない）の両方で確かめる（src/QuickER.Provider.Oracle/CLAUDE.md「文のキャッシュを使わない」）。
     /// </remarks>
     [Fact(DisplayName = "[Integration] D: 接続文字列ファクトリの出力でコンテナへ実接続できる")]
     public async Task Build_ConnectsToContainer()

@@ -198,7 +198,7 @@ public static class QueryToolEnglishFormatter
     }
 
     /// <summary>クエリ 1 件の要約（戻り形・実装方式・条件／SQL・パラメータ等）をテキスト化する</summary>
-    /// <remarks>名前・説明・条件は利用者の文なので、改行を空白へ畳んで 1 行に収める（続きが行頭に出て偽の項目に読めないように）</remarks>
+    /// <remarks>名前・説明・条件は利用者の文なので、改行を空白へ畳んで 1 行に収める（続きが行頭に出て偽の項目に読めないように）。</remarks>
     private static void AppendQuerySummary(StringBuilder sb, QueryListingItem query)
     {
         sb.Append(

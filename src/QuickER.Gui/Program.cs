@@ -74,7 +74,7 @@ namespace QuickER
         }
 
         /// <summary>権限の違うインスタンスが起動しているため起動できないことを、表示言語で伝える</summary>
-        /// <remarks>WPF の初期化前なので、言語の適用もここで行う（App と同じ規則）</remarks>
+        /// <remarks>WPF の初期化前なので、言語の適用もここで行う（App と同じ規則）。</remarks>
         private static void ShowRunningWithDifferentPrivilegesMessage()
         {
             App.ApplyUiCulture();

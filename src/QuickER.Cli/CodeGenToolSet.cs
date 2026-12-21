@@ -322,7 +322,7 @@ public static class CodeGenToolSet
     // ---------------- generate_ddl ----------------
 
     /// <summary>図を読み込み、プロバイダの DDL 生成器で SQL を組み立てて out_file へ書き出す</summary>
-    /// <remarks>図と違う方言なら、CLI の quicker ddl と同じ <see cref="DdlDialectSwitchOutput.Prepare"/> で型を変換した図の写しから書き、警告を結果の先頭に置く（図のファイルは変えない）</remarks>
+    /// <remarks>図と違う方言なら、CLI の quicker ddl と同じ <see cref="DdlDialectSwitchOutput.Prepare"/> で型を変換した図の写しから書き、警告を結果の先頭に置く（図のファイルは変えない）。</remarks>
     private static (string, bool) GenerateDdl(string file, JsonElement args)
     {
         var (document, error) = LoadDiagram(file);
@@ -445,12 +445,12 @@ public static class CodeGenToolSet
         DiagramFileGate.Run(() => LoadDiagramCore(file));
 
     /// <summary>図ファイルを読み込む本体（呼び出し側が <see cref="DiagramFileGate"/> のロックを取っている）</summary>
-    /// <remarks>決まり文句（不在の案内・形式の検証）は ER 図操作ツールと共有の <see cref="DiagramFileReader.Read"/></remarks>
+    /// <remarks>決まり文句（不在の案内・形式の検証）は ER 図操作ツールと共有の <see cref="DiagramFileReader.Read"/>。</remarks>
     private static (DiagramDocument? Document, string? Error) LoadDiagramCore(string file) =>
         DiagramFileReader.Read(file);
 
     /// <summary>新フォーマット文書のときのみ、警告行を結果テキストの先頭へ付す（読み取り系は続行する）</summary>
-    /// <remarks>文言は ER 図操作ツールと共有の <see cref="DiagramFileReader.NewerFormatWarning"/></remarks>
+    /// <remarks>文言は ER 図操作ツールと共有の <see cref="DiagramFileReader.NewerFormatWarning"/>。</remarks>
     private static void AppendNewerFormatWarning(StringBuilder sb, DiagramDocument document)
     {
         if (DiagramFileReader.NewerFormatWarning(document) is { } warning)

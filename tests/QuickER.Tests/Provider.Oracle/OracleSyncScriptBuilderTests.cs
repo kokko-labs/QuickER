@@ -133,7 +133,7 @@ public class OracleSyncScriptBuilderTests
     // ---------------- 文の区切り（SQL*Plus と同じ）----------------
 
     /// <summary>通常の文は ; で終わり、後ろに「/」行を置かないことを検証する</summary>
-    /// <remarks>SQL*Plus の「/」は直前の文をもう一度実行するため、通常の文の後ろに置くと同じ文が 2 回走る</remarks>
+    /// <remarks>SQL*Plus の「/」は直前の文をもう一度実行するため、通常の文の後ろに置くと同じ文が 2 回走る。</remarks>
     [Fact(DisplayName = "通常の文は ; で終わり「/」行を置かない（SQL*Plus で 2 回実行させない）")]
     public void PlainStatements_AreNotFollowedBySlashLine()
     {

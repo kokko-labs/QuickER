@@ -16,7 +16,7 @@ namespace QuickER.Tests.AI.Chat;
 /// その種別名が出ていないことを見る。英語フォーマッタは日本語 UI でも英語のままであること・内蔵チャットのフォーマッタの英語 UI の
 /// 出力に日本語が無いことは、英語の文言の表（<c>PhraseTests</c> の英語の行 <c>query-tool-english-formatter</c>・
 /// <c>query-tool-localized-formatter-english</c>）が全種別で見る
-/// （resx の英日のキーの対応は照合の表の行 <c>resx-ja-key-sets</c> が見る）
+/// （resx の英日のキーの対応は照合の表の行 <c>resx-ja-key-sets</c> が見る）。
 /// </remarks>
 public class QueryToolDiagnosticCoverageTests
 {

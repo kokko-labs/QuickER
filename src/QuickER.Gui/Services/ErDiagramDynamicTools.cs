@@ -11,7 +11,7 @@ using static QuickER.Mcp.ToolArguments;
 namespace QuickER.Services;
 
 /// <summary>ER 図操作ツールの実行（VM 操作）を担うクラス。ツール定義の正本は QuickER.Mcp.ErDiagramToolCatalog が持つ</summary>
-/// <remarks>各ツールの操作は Undo / Redo マネージャー経由で実行し、取り消し可能とする。結果文言は resx（表示言語に追従）で解決する</remarks>
+/// <remarks>各ツールの操作は Undo / Redo マネージャー経由で実行し、取り消し可能とする。結果文言は resx（表示言語に追従）で解決する。</remarks>
 public static class ErDiagramDynamicTools
 {
     /// <summary>dynamicTool 呼び出しを受け取り、ツール名でディスパッチして ER 図を操作する</summary>
@@ -191,7 +191,7 @@ public static class ErDiagramDynamicTools
 
     /// <summary>エンティティを追加する（初期座標は重なり回避のため件数に応じてずらす）</summary>
     /// <remarks>
-    /// 空・空白だけの名前と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（MCP のツールと同じ規則）
+    /// 空・空白だけの名前と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（MCP のツールと同じ規則）。
     /// </remarks>
     private static (string, bool) AddEntity(JsonElement args, MainViewModel vm)
     {
@@ -552,7 +552,7 @@ public static class ErDiagramDynamicTools
     /// <summary>2 テーブル間にリレーションを追加する</summary>
     /// <remarks>
     /// AI が source_columns / target_columns で明示した列をそのまま使用し、両方の省略時のみ
-    /// 「親 PK 全列の自動ペア化」で解決する（手動作成フローと同じ意味論）
+    /// 「親 PK 全列の自動ペア化」で解決する（手動作成フローと同じ意味論）。
     /// </remarks>
     private static (string, bool) AddRelationship(JsonElement args, MainViewModel vm)
     {
@@ -740,7 +740,7 @@ public static class ErDiagramDynamicTools
     /// 列を省略した推論は主キー全列から作るため、ここに来るのは列を明示したときだけ。
     /// MCP 側 <c>DocumentErDiagramToolHost.DescribeNonCandidateKeyColumns</c> と同じ判定（<see cref="Entity.IsCandidateKey"/>）を、
     /// 論理の一意制約を除いた DB の形の親（<see cref="LogicalConstraints.WithoutLogicalUniqueConstraints"/>）で行う
-    /// （DB に無い一意制約は本物の外部キーの参照先にならない）。論理のリレーションは呼び出し側が対象にしない
+    /// （DB に無い一意制約は本物の外部キーの参照先にならない）。論理のリレーションは呼び出し側が対象にしない。
     /// </remarks>
     private static string? DescribeNonCandidateKeyColumns(
         RelationshipType relationshipType,
@@ -780,7 +780,7 @@ public static class ErDiagramDynamicTools
     /// <param name="childColumnNames">外部キーを構成する子の列名（宣言順）</param>
     /// <param name="existingNames">図の中の既存の制約名</param>
     /// <returns>決めた名前。指定された名前が既存と衝突するときはエラー文</returns>
-    /// <remarks>規則は MCP のツールと共有する <see cref="ConstraintNames.ResolveRequestedForeignKey"/>。ここは文言だけを持つ</remarks>
+    /// <remarks>規則は MCP のツールと共有する <see cref="ConstraintNames.ResolveRequestedForeignKey"/>。ここは文言だけを持つ。</remarks>
     private static (string Name, string? Error) ResolveNewForeignKeyName(
         JsonElement args,
         string childTable,
@@ -967,7 +967,7 @@ public static class ErDiagramDynamicTools
     /// 列を省略して親の主キーから列ペアを推論したのに、主キー列の一部（または全部）に子列を引き当てられなかったときの注意文
     /// </summary>
     /// <returns>注意文。推論が親の主キー全列に届いた・列を明示した・多対多のときは null</returns>
-    /// <remarks>MCP 側 <c>DocumentErDiagramToolHost.DescribeIncompleteInferredPairs</c> と同じ判定</remarks>
+    /// <remarks>MCP 側 <c>DocumentErDiagramToolHost.DescribeIncompleteInferredPairs</c> と同じ判定。</remarks>
     private static string? DescribeIncompleteInferredPairs(
         JsonElement args,
         RelationshipType relationshipType,
@@ -1013,7 +1013,7 @@ public static class ErDiagramDynamicTools
     /// <summary>指定した参照元・参照先テーブル間のリレーションを削除する</summary>
     /// <remarks>
     /// 同じ向きのテーブル対に複数のリレーションがある場合は <c>constraint_name</c> で特定する。
-    /// 無指定で複数一致したときは黙って先頭を消さず、候補の制約名を挙げてエラーにする
+    /// 無指定で複数一致したときは黙って先頭を消さず、候補の制約名を挙げてエラーにする。
     /// </remarks>
     private static (string, bool) RemoveRelationship(JsonElement args, MainViewModel vm)
     {
@@ -1305,7 +1305,7 @@ public static class ErDiagramDynamicTools
     /// <returns>見つけたリレーション。見つからない・複数が一致するときはエラー文</returns>
     /// <remarks>
     /// 無指定で複数一致したときは黙って先頭を選ばず、候補の制約名を挙げてエラーにする。
-    /// 名前を持たないリレーションは、DDL が付ける名前で選べる
+    /// 名前を持たないリレーションは、DDL が付ける名前で選べる。
     /// </remarks>
     private static (RelationshipViewModel? Relationship, string? Error) FindRelationship(
         JsonElement args,
@@ -1407,7 +1407,7 @@ public static class ErDiagramDynamicTools
     /// <remarks>
     /// 照合キーはテーブルのみ（主キーはテーブルに高々 1 つのため常に全体置換）。膜・順序・NULL 許容の
     /// 正規化規則は <c>MainViewModel.ApplyPrimaryKey</c> が持ち、ファイル実行ホストと意味論を揃える。
-    /// 履歴化は専用コマンド（<c>SetPrimaryKeyCommand</c>）が担う
+    /// 履歴化は専用コマンド（<c>SetPrimaryKeyCommand</c>）が担う。
     /// </remarks>
     private static (string, bool) SetPrimaryKey(JsonElement args, MainViewModel vm)
     {
@@ -1444,7 +1444,7 @@ public static class ErDiagramDynamicTools
     /// 照合キーは (テーブル, 列集合) で、列の順序・大文字小文字は問わない（UNIQUE の意味論が列の並びに
     /// 依存しないため）。既存が見つかった場合は同じ制約を再定義する（<c>set_query</c> と同じ upsert 流儀）。
     /// 再定義の名前・論理の印・構成列の並びは <see cref="MainViewModel.ApplyUniqueConstraintRedefinition"/> が、
-    /// 変わる面の数に依らず 1 回の呼び出しを 1 履歴で当てる
+    /// 変わる面の数に依らず 1 回の呼び出しを 1 履歴で当てる。
     /// </remarks>
     private static (string, bool) SetUniqueConstraint(JsonElement args, MainViewModel vm)
     {
@@ -1651,7 +1651,7 @@ public static class ErDiagramDynamicTools
     /// <summary>要約テキストへ主キーの実効順を追記する（列宣言順と食い違うときだけ）</summary>
     /// <remarks>
     /// 判定は <see cref="EntityViewModel.GetReorderedPrimaryKeyColumnNames"/>（意味モデル側と同一）で、
-    /// 文言はチャット結果の他の行と同じく resx（表示言語に追従）で解決する
+    /// 文言はチャット結果の他の行と同じく resx（表示言語に追従）で解決する。
     /// </remarks>
     private static void AppendPrimaryKeyOrder(StringBuilder sb, EntityViewModel entity)
     {
@@ -1673,7 +1673,7 @@ public static class ErDiagramDynamicTools
     /// <summary>要約テキストへエンティティの一意制約（解決済み名＋構成列）を追記する</summary>
     /// <remarks>
     /// 構成列を解決できない制約（空・壊れた参照）は DDL 生成と同じ規則で読み飛ばす。名前は DDL と同じく図全体で
-    /// 決めたもの（<see cref="UniqueConstraintViewModel.ResolvedName"/>）
+    /// 決めたもの（<see cref="UniqueConstraintViewModel.ResolvedName"/>）。
     /// </remarks>
     private static void AppendUniqueConstraints(StringBuilder sb, EntityViewModel entity)
     {
@@ -1715,7 +1715,7 @@ public static class ErDiagramDynamicTools
     }
 
     /// <summary>要約テキスト用に外部キーの列ペアを <c>, FK: (親列 → 子列, …)</c> 形式で表す</summary>
-    /// <remarks>列ペアなし（多対多・未割当）や解決できない参照を含む場合は空文字を返す</remarks>
+    /// <remarks>列ペアなし（多対多・未割当）や解決できない参照を含む場合は空文字を返す。</remarks>
     private static string DescribeColumnPairs(RelationshipViewModel relationship)
     {
         if (relationship.ColumnPairs.Count == 0)
@@ -1748,7 +1748,7 @@ public static class ErDiagramDynamicTools
     /// <summary>要約テキスト用に外部キー制約名を <c> [名前]</c> 形式で表す（名前も DDL が付ける名前も無ければ空文字）</summary>
     /// <remarks>
     /// 名前を持たない外部キーには DDL が付ける名前を示す（<see cref="DescribeName"/>）。<c>remove_relationship</c> へ渡す
-    /// 名前を知る手段は要約しかないため
+    /// 名前を知る手段は要約しかないため。
     /// </remarks>
     private static string DescribeConstraintName(
         RelationshipViewModel relationship,

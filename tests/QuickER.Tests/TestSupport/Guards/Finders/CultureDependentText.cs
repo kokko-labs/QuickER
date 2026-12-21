@@ -26,7 +26,7 @@ internal static class CultureDependentText
     /// <summary>
     /// 節が、カルチャで書式の変わる値を文字列へ埋める箇所（数値・日時の型の補間の穴、または文字列の連結の被演算子）か
     /// </summary>
-    /// <remarks>補間の穴は <see cref="InterpolationSyntax"/>、連結は被演算子の式の節で拾う</remarks>
+    /// <remarks>補間の穴は <see cref="InterpolationSyntax"/>、連結は被演算子の式の節で拾う。</remarks>
     public static bool IsHit(SemanticModel model, SyntaxNode node) =>
         node switch
         {

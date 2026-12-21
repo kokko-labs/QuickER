@@ -69,7 +69,7 @@ public sealed class PostgreSqlRuntimeConstraintNameIntegrationTests(
     }
 
     /// <summary>対象のテーブルが無いとき、主キー・外部キーの動的 DROP が何もせずエラーにもならないことを検証する</summary>
-    /// <remarks>逆引きが 0 行（＝変数が NULL のまま）の経路を通す</remarks>
+    /// <remarks>逆引きが 0 行（＝変数が NULL のまま）の経路を通す。</remarks>
     [Fact(DisplayName = "[Integration] 対象の表が無いとき動的 DROP は何もせず成功する")]
     public async Task DynamicDrop_MissingTable_IsNoOp()
     {

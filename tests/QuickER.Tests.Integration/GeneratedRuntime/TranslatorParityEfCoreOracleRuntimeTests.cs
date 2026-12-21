@@ -53,7 +53,7 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
     /// <remarks>
     /// 手書きの operator ! の行：EF Core の Oracle プロバイダが bool の定数を値オブジェクトの変換に通してリテラルを書こうとし、
     /// InvalidCastException で断る（理由は基底の CommonKnown の同じ行）。利用者の Equals(object) を持つ要素の行：ODP.NET が利用者の型の値を
-    /// 範囲の外として断る
+    /// 範囲の外として断る。
     /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(StringComparer.Ordinal)
@@ -64,7 +64,7 @@ public sealed class TranslatorParityEfCoreOracleRuntimeTests(OracleContainerFixt
         };
 
     /// <inheritdoc />
-    /// <remarks>理由が <see cref="ColumnCast"/>（DB が ORA-01438 で断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ</remarks>
+    /// <remarks>理由が <see cref="ColumnCast"/>（DB が ORA-01438 で断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ。</remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
             .Where(pair => pair.Value is ColumnCast or TranslatorFixUntranslatable)

@@ -11,7 +11,7 @@ public class EntityCloneTests
     /// <summary>2 列＋その 2 列を構成列とする一意制約 1 件（論理の一意制約）を持つエンティティを組み立てる</summary>
     /// <remarks>
     /// 制約を論理にし、テーブルに同期の対象にしない印を付けて、複製が論理の印（<see cref="UniqueConstraint.IsLogical"/>）と
-    /// 同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）も運ぶことを同じ表明で確かめる
+    /// 同期の対象にしない印（<see cref="Entity.ExcludeFromSync"/>）も運ぶことを同じ表明で確かめる。
     /// </remarks>
     private static Entity BuildEntity()
     {

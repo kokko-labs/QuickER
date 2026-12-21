@@ -38,7 +38,7 @@ public partial class MainViewModel
     private double _rubberBandHeight;
 
     /// <summary>現在選択中のエンティティ集合（<see cref="EntityViewModel.IsSelected"/> が正）</summary>
-    /// <remarks>順序は <see cref="Entities"/> の並び順に従う。派生ヘルパのため都度評価する</remarks>
+    /// <remarks>順序は <see cref="Entities"/> の並び順に従う。派生ヘルパのため都度評価する。</remarks>
     public IReadOnlyList<EntityViewModel> SelectedEntities =>
         Entities.Where(e => e.IsSelected).ToList();
 

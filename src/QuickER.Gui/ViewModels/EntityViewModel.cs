@@ -24,7 +24,7 @@ public partial class EntityViewModel : ObservableObject
     /// 図の中にすでに同じ名前（<see cref="SchemaNames.AreSame"/> の規則）のテーブルがあるときは、書き換えを受け付けず
     /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
     /// 検査の対象は <see cref="NameScope"/> が設定されているとき（図に載っているとき）だけ。
-    /// 元に戻す・やり直すは <see cref="ApplyTableName"/> を使い、検査を通さない（履歴の往復は検査の対象外）
+    /// 元に戻す・やり直すは <see cref="ApplyTableName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
     public string TableName
     {
@@ -192,7 +192,7 @@ public partial class EntityViewModel : ObservableObject
     /// <summary>関連ハイライトで減光表示するかどうか（選択状態から導出する純粋な表示状態）</summary>
     /// <remarks>
     /// 他要素の選択によって関連から外れた際に不透明度を下げるためのフラグ
-    /// 選択状態から <see cref="MainViewModel"/> が再計算して設定するため、Undo 履歴・保存対象には含めない
+    /// 選択状態から <see cref="MainViewModel"/> が再計算して設定するため、Undo 履歴・保存対象には含めない。
     /// </remarks>
     [ObservableProperty]
     private bool _isDimmed;
@@ -203,7 +203,7 @@ public partial class EntityViewModel : ObservableObject
     /// <summary>このエンティティに定義された一意制約（<c>UNIQUE</c>）の一覧</summary>
     /// <remarks>
     /// 主キーは <see cref="ColumnViewModel.IsPrimaryKey"/> が表現するためここには含めない
-    /// （モデル <see cref="Entity.UniqueConstraints"/> と同じ規約）
+    /// （モデル <see cref="Entity.UniqueConstraints"/> と同じ規約）。
     /// </remarks>
     public ObservableCollection<UniqueConstraintViewModel> UniqueConstraints { get; }
 
@@ -261,7 +261,7 @@ public partial class EntityViewModel : ObservableObject
 
     /// <summary>主キーの実効順が列宣言順と食い違うときに限り、実効順の主キー列名を返す</summary>
     /// <returns>食い違う場合は <see cref="GetPrimaryKeyColumnsInOrder"/> の列名一覧、一致する場合は <c>null</c></returns>
-    /// <remarks>意味モデル側の <see cref="Entity.GetReorderedPrimaryKeyColumnNames"/> と同一の判定</remarks>
+    /// <remarks>意味モデル側の <see cref="Entity.GetReorderedPrimaryKeyColumnNames"/> と同一の判定。</remarks>
     internal List<string>? GetReorderedPrimaryKeyColumnNames()
     {
         var ordered = GetPrimaryKeyColumnsInOrder();
@@ -272,11 +272,11 @@ public partial class EntityViewModel : ObservableObject
     }
 
     /// <summary>主キーが複合（実効主キー列が 2 本以上）かどうか</summary>
-    /// <remarks>プロパティパネルの主キー順表示の表示可否に用いる派生プロパティ</remarks>
+    /// <remarks>プロパティパネルの主キー順表示の表示可否に用いる派生プロパティ。</remarks>
     public bool IsCompositePrimaryKey => GetPrimaryKeyColumnsInOrder().Count >= 2;
 
     /// <summary>主キー構成列の並び替え行（実効順。プロパティパネルの主キーカードが表示・操作する）</summary>
-    /// <remarks>正本は膜（<see cref="ColumnViewModel.IsPrimaryKey"/>）＋順序（<see cref="PrimaryKeyColumnIds"/>）で、この行リストはその導出表示</remarks>
+    /// <remarks>正本は膜（<see cref="ColumnViewModel.IsPrimaryKey"/>）＋順序（<see cref="PrimaryKeyColumnIds"/>）で、この行リストはその導出表示。</remarks>
     public ObservableCollection<PrimaryKeyMemberViewModel> PrimaryKeyMembers { get; }
 
     /// <summary>主キーの構成・並び・列名の変化を主キー順表示へ通知する</summary>
@@ -325,11 +325,11 @@ public partial class EntityViewModel : ObservableObject
     }
 
     /// <summary>配下の一意制約の編集行で、ユーザーが構成列を選び直したときに発火するイベント</summary>
-    /// <remarks>Undo 可能なコマンドとして履歴化するのは <see cref="MainViewModel"/> の責務</remarks>
+    /// <remarks>Undo 可能なコマンドとして履歴化するのは <see cref="MainViewModel"/> の責務。</remarks>
     internal event EventHandler<UniqueConstraintMemberViewModel>? UniqueConstraintMemberSelectionEdited;
 
     /// <summary>図（<c>MainViewModel.Entities</c>）から外れているか（外れている間の一意制約の行の書き込みは正本を変えない）</summary>
-    /// <remarks>MainViewModel がエンティティを図から外すときに立て、図へ戻すときに下ろす。単独で組み立てた VM は false のまま</remarks>
+    /// <remarks>MainViewModel がエンティティを図から外すときに立て、図へ戻すときに下ろす。単独で組み立てた VM は false のまま。</remarks>
     internal bool IsDetachedFromDiagram { get; set; }
 
     /// <summary>ダイアグラム上の見出し帯に表示する背景色（設定時に正規化する）</summary>
@@ -355,7 +355,7 @@ public partial class EntityViewModel : ObservableObject
     /// <summary>ER 図上で NULL 許容表示を行うかどうか</summary>
     /// <remarks>
     /// 表示の高さの見積もりは NULL 許容の表示を見ない（幅の自動調整だけが見る）ので、高さのキャッシュは捨てない。
-    /// 捨てると、切り替えのたびに全テーブルの高さの通知・ミニマップの作り直しが走る
+    /// 捨てると、切り替えのたびに全テーブルの高さの通知・ミニマップの作り直しが走る。
     /// </remarks>
     public bool ShowNullabilityInDiagram
     {
@@ -382,8 +382,8 @@ public partial class EntityViewModel : ObservableObject
     /// <summary>現在の表示状態に応じたエンティティの表示高さ</summary>
     /// <remarks>
     /// 計測（<see cref="System.Windows.Media.FormattedText"/> 生成）が高コストのため結果をキャッシュし、
-    /// 高さに影響するプロパティの変更時のみ <see cref="InvalidateDisplayHeight"/> で再計算する
-    /// ドラッグ・整列時の大量再評価による性能劣化を防ぐ
+    /// 高さに影響するプロパティの変更時のみ <see cref="InvalidateDisplayHeight"/> で再計算する。
+    /// ドラッグ・整列時の大量再評価による性能劣化を防ぐ。
     /// </remarks>
     public double DisplayHeight
     {
@@ -595,7 +595,7 @@ public partial class EntityViewModel : ObservableObject
     /// <summary>一意制約の論理の印が変わったときに、カラム側の標識フラグを再計算する</summary>
     /// <remarks>
     /// 印は変更追跡・内蔵チャットのツール・Undo / Redo のどれからも制約の VM へ直接書かれるので、制約の通知で拾う
-    /// （追跡を止めて書く経路も漏らさない）
+    /// （追跡を止めて書く経路も漏らさない）。
     /// </remarks>
     private void OnUniqueConstraintPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -606,7 +606,7 @@ public partial class EntityViewModel : ObservableObject
     }
 
     /// <summary>一意制約の編集行でユーザーが列を選び直したことを所有側（<see cref="MainViewModel"/>）へ中継する</summary>
-    /// <remarks>履歴化はコマンドを持つ所有側の責務のため、ここでは素通しする</remarks>
+    /// <remarks>履歴化はコマンドを持つ所有側の責務のため、ここでは素通しする。</remarks>
     private void OnUniqueConstraintMemberSelectionEdited(
         object? sender,
         UniqueConstraintMemberViewModel member

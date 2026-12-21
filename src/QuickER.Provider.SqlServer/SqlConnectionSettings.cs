@@ -45,7 +45,7 @@ public class SqlConnectionSettings
     public string Build() => SqlServerConnectionStringFactory.Build(ToDbConnectionSettings());
 
     /// <summary>この設定を方言中立の <see cref="DbConnectionSettings"/> へ変換する</summary>
-    /// <remarks>認証方式は <see cref="SqlAuthMode.SqlServer"/> を <see cref="DbAuthMode.UsernamePassword"/> へ対応付ける</remarks>
+    /// <remarks>認証方式は <see cref="SqlAuthMode.SqlServer"/> を <see cref="DbAuthMode.UsernamePassword"/> へ対応付ける。</remarks>
     public DbConnectionSettings ToDbConnectionSettings() =>
         new()
         {

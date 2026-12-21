@@ -93,24 +93,24 @@ internal abstract class ChatEngineAdapter : IMatrixAdapter
     public abstract string ExpectedFailureFromException(Exception exception);
 
     /// <summary>バックエンドが理由つきの失敗を報告したときの失敗の文の期待値</summary>
-    /// <remarks><see cref="ChatEngineCapability.ReportedFailure"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.ReportedFailure"/> を持つアダプタだけが呼ばれる。</remarks>
     /// <param name="detail">報告された理由</param>
     public virtual string ExpectedReportedFailure(string? detail) =>
         throw new NotSupportedException("このバックエンドは失敗を理由つきで報告しない");
 
     /// <summary>ツールの結果の送信に失敗したときの状態の文の期待値</summary>
-    /// <remarks><see cref="ChatEngineCapability.ToolResponseChannel"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.ToolResponseChannel"/> を持つアダプタだけが呼ばれる。</remarks>
     /// <param name="reason">送信の失敗の理由</param>
     public virtual string ExpectedToolResponseSendFailed(string reason) =>
         throw new NotSupportedException("このバックエンドはツールの結果を別の送信で返さない");
 
     /// <summary>CLI が見つからないときの状態の概要の文の期待値</summary>
-    /// <remarks><see cref="ChatEngineCapability.CliLifecycle"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.CliLifecycle"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual string ExpectedCliMissingSummary =>
         throw new NotSupportedException("このエンジンは CLI の接続を持たない");
 
     /// <summary>CLI が見つからないときの案内の文の期待値</summary>
-    /// <remarks><see cref="ChatEngineCapability.CliLifecycle"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.CliLifecycle"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual string ExpectedInstallGuidance =>
         throw new NotSupportedException("このエンジンは CLI の接続を持たない");
 
@@ -119,7 +119,7 @@ internal abstract class ChatEngineAdapter : IMatrixAdapter
     public abstract ChatEngineRig CreateRig(ChatToolHostKind hostKind);
 
     /// <summary>要約に「詳細: 理由」の行を添えた失敗の文（理由が空なら要約だけ）</summary>
-    /// <remarks>製品の <c>AiErrorMessageLocalizer.WithDetail</c> を呼ばずに、元のテストと同じ組み方で独立に組む</remarks>
+    /// <remarks>製品の <c>AiErrorMessageLocalizer.WithDetail</c> を呼ばずに、元のテストと同じ組み方で独立に組む。</remarks>
     /// <param name="summary">要約（resx）</param>
     /// <param name="detail">理由</param>
     protected static string SummaryWithDetail(string summary, string? detail) =>

@@ -13,7 +13,7 @@ namespace QuickER.CodeGen.CSharp;
 /// <remarks>
 /// 処理は「検証 → 生成モデル構築（<see cref="CSharpGenerationModelBuilder"/>）→
 /// ファイル構成決定（<see cref="GeneratedFilePlanner"/>）→ テンプレート描画（<see cref="ScribanCSharpRenderer"/>）」の段階で進む。
-/// 非分割時は全クラスを単一の .g.cs ファイルへ、分割時はカテゴリ（＋共有基盤 Runtime）ごとに別ファイル・別名前空間で出力する
+/// 非分割時は全クラスを単一の .g.cs ファイルへ、分割時はカテゴリ（＋共有基盤 Runtime）ごとに別ファイル・別名前空間で出力する。
 /// </remarks>
 public sealed partial class CSharpCodeGenerationService
 {
@@ -899,7 +899,7 @@ public sealed partial class CSharpCodeGenerationService
     /// リモート対応は Repository 契約が必要）、
     /// 名前空間オプションの形式不正、エンティティクラス名の衝突、列由来プロパティ名の衝突。
     /// Entity は常時生成されるため「生成対象なし」「Repository は Entity 必須」は起こらない。
-    /// 警告: 複合主キー（[Key] 属性の生成が最小限になる）
+    /// 警告: 複合主キー（[Key] 属性の生成が最小限になる）。
     /// </remarks>
     private static void Validate(
         ErDiagram diagram,

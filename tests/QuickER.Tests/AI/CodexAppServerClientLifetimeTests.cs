@@ -68,7 +68,7 @@ public class CodexAppServerClientLifetimeTests
     }
 
     /// <summary>クリーンアップ時に応答待ちリクエストが接続断で即座に解消されることを検証する</summary>
-    /// <remarks>解消しないとタイムアウト（30 秒）まで呼び出し側が待たされる</remarks>
+    /// <remarks>解消しないとタイムアウト（30 秒）まで呼び出し側が待たされる。</remarks>
     [Fact(DisplayName = "プロセス停止で応答待ちリクエストは接続断として解消される")]
     public async Task StopProcessAsync_FailsPendingRequests()
     {
@@ -92,7 +92,7 @@ public class CodexAppServerClientLifetimeTests
     /// </summary>
     /// <remarks>
     /// 応答待ちリクエストが無い状態でプロセスが落ちると <c>FailPendingRequests</c> だけでは誰にも伝わらず、
-    /// エンジン側の実行中ターンが固着する。二度目の終了で重ねて発火しないことも同時に固定する
+    /// エンジン側の実行中ターンが固着する。二度目の終了で重ねて発火しないことも同時に固定する。
     /// </remarks>
     [Fact(DisplayName = "受信ループの EOF は接続断を 1 回だけ通知する")]
     public async Task ReadLoop_OnEndOfStream_RaisesDisconnectedOnce()
@@ -113,7 +113,7 @@ public class CodexAppServerClientLifetimeTests
     }
 
     /// <summary>意図的な停止（受信ループがキャンセル済み）では接続断を通知しないことを検証する</summary>
-    /// <remarks>StopAsync / DisposeAsync のたびに接続断が出ると、正常終了が事故として通知される</remarks>
+    /// <remarks>StopAsync / DisposeAsync のたびに接続断が出ると、正常終了が事故として通知される。</remarks>
     [Fact(DisplayName = "キャンセル済みの受信ループ終了では接続断を通知しない")]
     public async Task ReadLoop_WhenCancelled_DoesNotRaiseDisconnected()
     {
@@ -136,7 +136,7 @@ public class CodexAppServerClientLifetimeTests
     /// <remarks>
     /// 後始末がループの後ろ（例外では通らない位置）にあると、接続断が通知されず応答待ちも残る。さらにプロセスが
     /// 生きている限り未起動扱いにならないと、次の要求は誰も読まない stdin へ書かれて 30 秒待たされる。
-    /// プロセスは生きている必要があるため、標準入力を待ち続ける cmd.exe を代役に置く
+    /// プロセスは生きている必要があるため、標準入力を待ち続ける cmd.exe を代役に置く。
     /// </remarks>
     [Fact(
         DisplayName = "受信ループが読み取りの例外で終わっても接続断を通知し以後の要求はすぐ失敗する"

@@ -22,7 +22,7 @@ public sealed class ErDiagramToolHostParityTests
     /// <summary>比較用の列スナップショット（PK/NULL/FK 印/説明を含む）</summary>
     /// <remarks>
     /// FK 印も比べる＝リレーションを外したときに子列の印を落とす規則（GUI の <c>ApplyRelationshipColumnRules</c>）が
-    /// 両ホストで食い違うと検知できるようにするため
+    /// 両ホストで食い違うと検知できるようにするため。
     /// </remarks>
     private sealed record ColumnSnap(
         string Name,

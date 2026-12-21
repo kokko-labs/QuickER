@@ -7,7 +7,7 @@ namespace QuickER.UndoRedo;
 /// <summary>リレーションを削除するコマンド（Undo で元の位置へ戻す）</summary>
 /// <remarks>
 /// 末尾へ戻すと、名前を持たない外部キーの既定名（並びの先頭から割り当てる）が入れ替わり、
-/// 次の DDL や同期が実在する DB に対して偽の drop と add を出す。位置は <see cref="IndexedRemoval"/> で記録・復元する
+/// 次の DDL や同期が実在する DB に対して偽の drop と add を出す。位置は <see cref="IndexedRemoval"/> で記録・復元する。
 /// </remarks>
 public class RemoveRelationshipCommand : IUndoableCommand
 {

@@ -289,7 +289,7 @@ public static class DragBehavior
 
     /// <summary>進行中のドラッグ・リサイズへ、キャンバス上のマウス位置を反映する</summary>
     /// <param name="pos">キャンバスを基準にしたマウス位置</param>
-    /// <remarks>マウス入力から切り離して、テストからも 1 回の移動として呼べるようにしてある</remarks>
+    /// <remarks>マウス入力から切り離して、テストからも 1 回の移動として呼べるようにしてある。</remarks>
     internal static void ApplyMove(Point pos)
     {
         if (_draggedVm is null)
@@ -339,7 +339,7 @@ public static class DragBehavior
     }
 
     /// <summary>ウィンドウの ViewModel があれば、その位置・大きさの後回しの範囲の中で処理を実行する</summary>
-    /// <remarks>範囲は <see cref="MainViewModel.RunDeferringLayoutRefresh"/> が try / finally で必ず閉じる</remarks>
+    /// <remarks>範囲は <see cref="MainViewModel.RunDeferringLayoutRefresh"/> が try / finally で必ず閉じる。</remarks>
     private static void RunInLayoutScope(MainViewModel? owner, Action action)
     {
         if (owner is null)
@@ -573,7 +573,7 @@ public static class DragBehavior
     }
 
     /// <summary>進行中の操作を写し取ってから、静的状態を落とす（<see cref="EndDrag"/> と <see cref="CancelActiveDrag"/> が共有する）</summary>
-    /// <remarks>写し取りより先に落とすと、後始末が読む開始時点の値を失う</remarks>
+    /// <remarks>写し取りより先に落とすと、後始末が読む開始時点の値を失う。</remarks>
     private static Interaction TakeInteraction()
     {
         var taken = new Interaction(

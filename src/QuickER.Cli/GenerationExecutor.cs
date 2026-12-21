@@ -38,7 +38,7 @@ internal static class GenerationExecutor
     public const int ModifiedFilesExitCode = 2;
 
     /// <summary>プロバイダ名を共有レジストリで解決する（未対応名は登録済み名を列挙した例外）</summary>
-    /// <remarks>reverse コマンドなど、生成パイプラインを経由しないコマンドが型カタログを得るために使う</remarks>
+    /// <remarks>reverse コマンドなど、生成パイプラインを経由しないコマンドが型カタログを得るために使う。</remarks>
     internal static IDatabaseProvider ResolveProvider(string providerName) =>
         Providers.Get(providerName);
 
@@ -236,7 +236,7 @@ internal static class GenerationExecutor
     /// QuickER 版 Repository の実効方言（<see cref="CodeGenerationOptions.ResolveRepositoryDialects"/>）ごとに、
     /// CLI のプロバイダレジストリから方言別の型マッパを解決する
     /// </summary>
-    /// <remarks>レジストリに存在しない方言名は除外する（生成本体側で図の方言の辞書へ代替される）</remarks>
+    /// <remarks>レジストリに存在しない方言名は除外する（生成本体側で図の方言の辞書へ代替される）。</remarks>
     private static IReadOnlyDictionary<string, IColumnTypeMapper> ResolveDialectTypeMappers(
         CodeGenerationOptions options
     )

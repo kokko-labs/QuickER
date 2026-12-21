@@ -8,7 +8,7 @@ namespace QuickER.UndoRedo;
 /// <summary>既存エンティティを複製する Undo / Redo 対応コマンド</summary>
 /// <remarks>
 /// 名前の末尾に "_Copy" を付与し位置を右下にずらした新しい <see cref="EntityViewModel"/> を
-/// <see cref="MainViewModel.Entities"/> に追加する Undo で追加した複製を削除する
+/// <see cref="MainViewModel.Entities"/> に追加する Undo で追加した複製を削除する。
 /// </remarks>
 public class DuplicateEntityCommand : IUndoableCommand
 {
@@ -24,7 +24,7 @@ public class DuplicateEntityCommand : IUndoableCommand
     /// <summary>Undo で一緒に外した、このエンティティの名前付きクエリと元の位置（Redo の復元元）</summary>
     /// <remarks>
     /// クエリの定義は履歴の外なので、追加の後に定義したクエリがあり得る。エンティティだけを外すと、
-    /// どこからも触れない孤児が残る（<see cref="EntityQueryRemoval"/>）
+    /// どこからも触れない孤児が残る（<see cref="EntityQueryRemoval"/>）。
     /// </remarks>
     private List<(int Index, QueryDefinition Item)> _removedQueries = new();
 

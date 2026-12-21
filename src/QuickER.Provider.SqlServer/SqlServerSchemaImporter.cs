@@ -13,8 +13,8 @@ namespace QuickER.Provider.SqlServer;
 /// <summary>SQL Server のテーブル定義を取得し <see cref="Entity"/> / <see cref="Relationship"/> へ変換するインポーター</summary>
 /// <remarks>
 /// <c>sys.tables</c> / <c>INFORMATION_SCHEMA</c> 系と <c>sys.foreign_keys</c> を用い、ユーザー定義テーブルのみ対象とする
-/// （<c>is_ms_shipped</c> と拡張プロパティ <c>microsoft_database_tools_support</c> で sysdiagrams 等のツール用テーブルを除外）
-/// 複合主キーは順序を保持する 多対多は中間テーブルとして 1 対多 × 2 の形で表現する
+/// （<c>is_ms_shipped</c> と拡張プロパティ <c>microsoft_database_tools_support</c> で sysdiagrams 等のツール用テーブルを除外）。
+/// 複合主キーは順序を保持する。多対多は中間テーブルとして 1 対多 × 2 の形で表現する。
 /// <para>
 /// 次の 2 つも取り込まず、除外したことを警告で告げる:
 /// テンポラルテーブルの履歴表（<c>temporal_type = 1</c>・本表は取り込む）と、
@@ -52,7 +52,7 @@ public class SqlServerSchemaImporter : ISchemaImporter
     }
 
     /// <summary>既に開かれた接続でスキーマを取得する（テストや接続再利用向け）</summary>
-    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく</remarks>
+    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく。</remarks>
     /// <param name="conn">既に開かれた接続</param>
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">

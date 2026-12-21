@@ -915,7 +915,7 @@ internal static class DialectTypeRealDbRows
     /// （PostgreSQL・MySQL・time(6) が端数を落とさない）。SQLite だけは 100 ナノ秒の端数も持つ
     /// </summary>
     /// <remarks>
-    /// Oracle は TimeSpan へ写す型を持たない（型マッパーに TIME が無く、INTERVAL DAY TO SECOND も TimeSpan に写さない）ので手順を持たない
+    /// Oracle は TimeSpan へ写す型を持たない（型マッパーに TIME が無く、INTERVAL DAY TO SECOND も TimeSpan に写さない）ので手順を持たない。
     /// </remarks>
     private static IEnumerable<DialectTypeRealDbProbe> EfCoreWriteRanges()
     {
@@ -1131,7 +1131,7 @@ internal static class DialectTypeRealDbRows
     /// </summary>
     /// <remarks>
     /// SQL Server の QuickER 版は、生成した Repository を通す実装先どうしの一致の値の往復（<c>GeneratedRuntime/ParityValuesSqlServer</c>）が
-    /// 受け持つ（網羅しない組の一覧）。PostgreSQL・MySQL・Oracle は QuickER 版 Repository を持たない
+    /// 受け持つ（網羅しない組の一覧）。PostgreSQL・MySQL・Oracle は QuickER 版 Repository を持たない。
     /// </remarks>
     private static IEnumerable<DialectTypeRealDbProbe> AdoWriteRanges() =>
         DecimalWriteRanges()

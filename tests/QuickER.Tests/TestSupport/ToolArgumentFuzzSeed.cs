@@ -100,7 +100,7 @@ internal static class ToolArgumentFuzzSeed
     }
 
     /// <summary>ER 図操作ツール（カタログの 16 ツール）ごとの成功する引数（ラベル → 引数）</summary>
-    /// <remarks>呼び出すたびに新しいオブジェクトを返す（ケースの組み立てで書き換えないが、取り違えを防ぐ）</remarks>
+    /// <remarks>呼び出すたびに新しいオブジェクトを返す（ケースの組み立てで書き換えないが、取り違えを防ぐ）。</remarks>
     public static IReadOnlyDictionary<
         string,
         IReadOnlyList<(string Label, JsonObject Args)>

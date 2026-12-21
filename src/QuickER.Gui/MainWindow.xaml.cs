@@ -379,7 +379,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>スクロール・ズーム・リサイズのたびに、表示中のコンテンツ領域（論理座標）を VM へ知らせる</summary>
-    /// <remarks>新規エンティティを「いま見えている場所」へ配置するための入力（<see cref="MainViewModel.ViewportContentBounds"/>）</remarks>
+    /// <remarks>新規エンティティを「いま見えている場所」へ配置するための入力（<see cref="MainViewModel.ViewportContentBounds"/>）。</remarks>
     private void DiagramScrollViewer_ScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         // ZoomLevel は 50% 以上が保証されているためゼロ除算は起きない

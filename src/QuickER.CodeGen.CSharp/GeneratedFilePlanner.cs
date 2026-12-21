@@ -51,7 +51,7 @@ public enum GenerationBucket
 
 /// <summary>1 つの生成ファイルが「どの名前空間で・どのバケットを含み・どの名前空間を using するか」を表す計画</summary>
 /// <remarks>record なのは <see cref="GeneratedFilePlanner.Plan"/> が計画確定後に
-/// <c>with</c> で出力先ディレクトリだけを差し替えるため（他プロパティの複製漏れを構造的に防ぐ）</remarks>
+/// <c>with</c> で出力先ディレクトリだけを差し替えるため（他プロパティの複製漏れを構造的に防ぐ）。</remarks>
 public sealed record GeneratedFileSpec
 {
     /// <summary>出力ファイル名</summary>
@@ -191,7 +191,7 @@ public enum NamespaceSource
 /// <summary>
 /// 生成オプションから「どのファイルを・どの名前空間で・どのバケット構成で出力するか」を決める純粋ロジック
 /// </summary>
-/// <remarks>生成サービスと UI のプレビューが同じ結果を共有するため、状態を持たない静的関数として実装する</remarks>
+/// <remarks>生成サービスと UI のプレビューが同じ結果を共有するため、状態を持たない静的関数として実装する。</remarks>
 public static class GeneratedFilePlanner
 {
     /// <summary>名前空間が空のときに使う最終フォールバック</summary>
@@ -223,7 +223,7 @@ public static class GeneratedFilePlanner
     /// 規約を 1 箇所に集約する。既定は通常分割で <c>{root}.{サフィックス}</c>（例 <c>{root}.Entities</c>）、
     /// 層別出力（<see cref="CodeGenerationOptions.LayeredOutput"/>）では <c>{層ルート}.{サフィックス}</c>
     /// （例 <c>MyApp.Domain.Entities</c>＝層ルートは <see cref="LayerNamespaceRoot"/> がフォルダパスから導出する。
-    /// 出力フォルダと名前空間を揃えるための既定で、明示指定があればそちらが勝つ）
+    /// 出力フォルダと名前空間を揃えるための既定で、明示指定があればそちらが勝つ）。
     /// </remarks>
     public static string ResolveNamespace(CodeGenerationOptions options, GenerationBucket bucket) =>
         ResolveNamespace(options, bucket, used: null);
@@ -284,7 +284,7 @@ public static class GeneratedFilePlanner
         };
 
     /// <summary>出所のオプション名（<see cref="CodeGenerationOptions"/> のプロパティ名）と、その指定値を返す</summary>
-    /// <remarks>出所とオプションの対応はここだけに書く（名前空間の解決・層フォルダの解決・検証が共有する）</remarks>
+    /// <remarks>出所とオプションの対応はここだけに書く（名前空間の解決・層フォルダの解決・検証が共有する）。</remarks>
     internal static (string OptionName, string? Value) DescribeNamespaceSource(
         CodeGenerationOptions options,
         NamespaceSource source
@@ -523,8 +523,8 @@ public static class GeneratedFilePlanner
 
     /// <summary>生成対象として有効なバケットを正準順で返す</summary>
     /// <remarks>
-    /// 並び順は UI のカテゴリ別 namespace 欄と一致させる（Entity → EditModel → Mapper → ValueObject → Repository → EfCore → Runtime）
-    /// Runtime は何らかのクラスを生成する限り常に必要（共有基盤を保持するため）で、UI と同じく末尾に置く
+    /// 並び順は UI のカテゴリ別 namespace 欄と一致させる（Entity → EditModel → Mapper → ValueObject → Repository → EfCore → Runtime）。
+    /// Runtime は何らかのクラスを生成する限り常に必要（共有基盤を保持するため）で、UI と同じく末尾に置く。
     /// </remarks>
     public static IReadOnlyList<GenerationBucket> ActiveBuckets(CodeGenerationOptions options)
     {
@@ -594,7 +594,7 @@ public static class GeneratedFilePlanner
     }
 
     /// <summary>方言別実装の名前空間サフィックス（<c>{RepositoryNamespace}.SqlServer</c> 等）を返す</summary>
-    /// <remarks>UI 入力を増やさず、方言名から自動導出する（プロバイダ名 sqlserver / sqlite に一致）</remarks>
+    /// <remarks>UI 入力を増やさず、方言名から自動導出する（プロバイダ名 sqlserver / sqlite に一致）。</remarks>
     public static string DialectNamespaceSuffix(string dialect) =>
         string.Equals(dialect, "sqlite", StringComparison.OrdinalIgnoreCase)
             ? "Sqlite"

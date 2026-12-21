@@ -116,7 +116,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         """;
 
     /// <summary>クエリ 1 件分のサーバー側エンドポイントマッピング（Map{Entity}Endpoints 内の MapPost 呼び出し）を構築する</summary>
-    /// <remarks>インデントはサーバーテンプレートのメソッド本体（8 スペース起点）に合わせる</remarks>
+    /// <remarks>インデントはサーバーテンプレートのメソッド本体（8 スペース起点）に合わせる。</remarks>
     private static string BuildRemoteServerMap(QueryMethodShape shape, string repositoryName)
     {
         var operation = TrimAsyncSuffix(shape.MethodName);

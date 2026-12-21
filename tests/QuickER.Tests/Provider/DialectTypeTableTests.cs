@@ -53,7 +53,7 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
 
     /// <remarks>
     /// 診断の文は UI カルチャの言語で出て、書式の引数の並びが言語で違う（英語の型の食い違いは列が先）。開発機（日本語）だけで
-    /// 流すと英語の CI でだけ赤になるので、どちらの言語でも流す
+    /// 流すと英語の CI でだけ赤になるので、どちらの言語でも流す。
     /// </remarks>
     [Theory(
         DisplayName = "[方言の型] マルチターゲットの方言のマッパーは、どの方言の図の型の名前も同じ C# 型へ写す（受け入れた食い違いは理由つきの一覧のとおり）"

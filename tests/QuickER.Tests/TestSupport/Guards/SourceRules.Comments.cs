@@ -114,7 +114,52 @@ internal static partial class SourceRules
                     RemarksParagraphsWhat
                 ),
             },
+            // remarks を段落（para）に分けずに直に書いた本文も文章なので、末尾に 。を付ける（ルートの CLAUDE.md の「コーディング規約」）。
+            // 本文は para・list・code の要素で切った塊ごとに読み、例外は 1 つ（FindRemarksLooseChunksWithoutPeriod の remarks）
+            SourceRule.Forbid(
+                "doc-comment-remarks-loose-period-src",
+                RemarksLoosePeriodBecause,
+                ExceptGenerated(Src),
+                GuardFinder.File(GuardReader.Tokens, FindRemarksLooseChunksWithoutPeriod)
+            ) with
+            {
+                Floor = new(
+                    GuardFinder.File(GuardReader.Tokens, FindRemarksLooseChunks),
+                    1850,
+                    RemarksLooseChunksWhat
+                ),
+            },
+            SourceRule.Forbid(
+                "doc-comment-remarks-loose-period-tests",
+                RemarksLoosePeriodBecause,
+                ExceptGenerated(SourceScope.Under("tests")),
+                GuardFinder.File(GuardReader.Tokens, FindRemarksLooseChunksWithoutPeriod)
+            ) with
+            {
+                Floor = new(
+                    GuardFinder.File(GuardReader.Tokens, FindRemarksLooseChunks),
+                    1700,
+                    RemarksLooseChunksWhat
+                ),
+            },
         ];
+
+    /// <summary>remarks の直書きの本文の末尾の句点の規則が守ること</summary>
+    private const string RemarksLoosePeriodBecause =
+        "XmlDoc の remarks を段落（para）に分けずに直に書いた本文も文章なので末尾に 。を付ける（para・list・code の要素で切った塊ごと。後ろの list・code を導く「：」・「:」は除く）";
+
+    /// <summary>remarks の直書きの本文の末尾の句点の規則の、拾う出現の名前</summary>
+    private const string RemarksLooseChunkWithoutPeriodWhat =
+        "<remarks> の直書きの本文の末尾に 。が無い";
+
+    /// <summary>remarks の直書きの本文の末尾の句点の規則の、空振りの検知の候補の名前</summary>
+    private const string RemarksLooseChunksWhat = "XmlDoc の remarks の直書きの本文";
+
+    /// <summary>remarks の直下で本文を切る要素（段落と、段落の外に置くブロック）</summary>
+    private static readonly HashSet<string> RemarksBlockElements = new(
+        ["para", "list", "code"],
+        StringComparer.Ordinal
+    );
 
     /// <summary>remarks の段落の末尾の句点の規則が守ること</summary>
     private const string RemarksParagraphPeriodBecause =
@@ -208,18 +253,94 @@ internal static partial class SourceRules
             .Where(paragraph => paragraph.Content is not null)
             .Select(paragraph => (paragraph.Element, paragraph.Content!.Value));
 
-    /// <summary>段落が後ろの一覧・コードを導くか（最後の文字が「：」か「:」で、remarks の中の次の要素が list か code）</summary>
-    private static bool IntroducesFollowingBlock(XmlElementSyntax paragraph, char last)
-    {
-        if (last is not ('：' or ':') || paragraph.Parent is not XmlElementSyntax parent)
-        {
-            return false;
-        }
+    /// <summary>remarks の直書きの本文の塊のうち、末尾に 。が無く例外にも当たらないもの（行はその塊の最後の文字の行）</summary>
+    /// <remarks>
+    /// <para>
+    /// 塊は、remarks の直下の内容を <c>&lt;para&gt;</c>・<c>&lt;list&gt;</c>・<c>&lt;code&gt;</c> の要素で切った残りの連なり
+    /// （空白と <c>///</c> だけの連なりは除く）。<c>&lt;see/&gt;</c>・<c>&lt;c&gt;</c> などの文の中の要素は塊の本文として読むので、
+    /// それで終わる塊の最後の文字は <c>&gt;</c> になって拾う。
+    /// </para>
+    /// <para>
+    /// 例外は段落の規則の 1 つめと同じで、最後の文字が「：」か半角の「:」で、remarks の中の次の要素（空白だけの本文を飛ばす）が
+    /// <c>&lt;list&gt;</c> か <c>&lt;code&gt;</c> の塊（後ろの一覧・コードを導く文）。段落の規則の 2 つめ（list で終わる段落）は、
+    /// list で塊が切れるので要らない。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<GuardFinding> FindRemarksLooseChunksWithoutPeriod(GuardFile file) =>
+        RemarksLooseChunks(file)
+            .Where(chunk =>
+                chunk.Content.Last != '。'
+                && !(
+                    chunk.Content.Last is '：' or ':'
+                    && FollowedByBlock(chunk.Remarks, chunk.LastNode)
+                )
+            )
+            .Select(chunk => new GuardFinding(
+                RemarksLooseChunkWithoutPeriodWhat,
+                chunk.Content.Line
+            ));
 
+    /// <summary>remarks の直書きの本文の塊の全部（空振りの検知の候補）</summary>
+    private static IEnumerable<GuardFinding> FindRemarksLooseChunks(GuardFile file) =>
+        RemarksLooseChunks(file)
+            .Select(chunk => new GuardFinding("<remarks> の本文", chunk.Content.Line));
+
+    /// <summary>remarks の直書きの本文の塊ごとの、remarks の要素と塊の最後の節と内容の最後の文字とその行（内容が空白と <c>///</c> だけの塊は返さない）</summary>
+    private static IEnumerable<(
+        XmlElementSyntax Remarks,
+        XmlNodeSyntax LastNode,
+        (char Last, int Line) Content
+    )> RemarksLooseChunks(GuardFile file)
+    {
+        foreach (var remarks in DocCommentElements(file).Where(e => NameOf(e) == "remarks"))
+        {
+            var chunk = new List<XmlNodeSyntax>();
+
+            // 末尾の null は最後の塊を閉じる印
+            foreach (var node in remarks.Content.Cast<XmlNodeSyntax?>().Append(null))
+            {
+                if (node is not null && !IsRemarksBlock(node))
+                {
+                    chunk.Add(node);
+                    continue;
+                }
+
+                if (chunk.Count > 0)
+                {
+                    var content = LastCharacterIn(
+                        remarks,
+                        chunk[0].FullSpan.Start,
+                        chunk[^1].FullSpan.End - 1
+                    );
+
+                    if (content is not null)
+                    {
+                        yield return (remarks, chunk[^1], content.Value);
+                    }
+
+                    chunk.Clear();
+                }
+            }
+        }
+    }
+
+    /// <summary>remarks の直下で本文を切る要素か（para・list・code）</summary>
+    private static bool IsRemarksBlock(XmlNodeSyntax node) =>
+        node is XmlElementSyntax element && RemarksBlockElements.Contains(NameOf(element));
+
+    /// <summary>段落が後ろの一覧・コードを導くか（最後の文字が「：」か「:」で、remarks の中の次の要素が list か code）</summary>
+    private static bool IntroducesFollowingBlock(XmlElementSyntax paragraph, char last) =>
+        last is '：' or ':'
+        && paragraph.Parent is XmlElementSyntax parent
+        && FollowedByBlock(parent, paragraph);
+
+    /// <summary>親の内容で節の次の要素（空白だけの本文を飛ばす）が list か code か</summary>
+    private static bool FollowedByBlock(XmlElementSyntax parent, XmlNodeSyntax node)
+    {
         var next = parent
-            .Content.SkipWhile(node => node.FullSpan != paragraph.FullSpan)
+            .Content.SkipWhile(sibling => sibling.FullSpan != node.FullSpan)
             .Skip(1)
-            .FirstOrDefault(node => !IsBlankText(node));
+            .FirstOrDefault(sibling => !IsBlankText(sibling));
 
         return next is XmlElementSyntax element && NameOf(element) is "list" or "code";
     }
@@ -275,7 +396,18 @@ internal static partial class SourceRules
     /// <c>&lt;see cref="X"/&gt;。</c> の最後の文字は 。、<c>&lt;para&gt;…。&lt;/para&gt;</c> の最後の文字は <c>&gt;</c>。
     /// </para>
     /// </remarks>
-    private static (char Last, int Line)? LastContentCharacter(XmlElementSyntax element)
+    private static (char Last, int Line)? LastContentCharacter(XmlElementSyntax element) =>
+        LastCharacterIn(element, element.StartTag.Span.End, element.EndTag.FullSpan.Start - 1);
+
+    /// <summary>XmlDoc の要素の中の範囲の最後の文字とその文字の行（範囲が空白と <c>///</c> だけなら null）</summary>
+    /// <param name="element">範囲を含む要素（行頭の <c>///</c> をその子孫のトリビアから引く）</param>
+    /// <param name="start">範囲の始まりの位置</param>
+    /// <param name="end">範囲の最後の文字の位置</param>
+    private static (char Last, int Line)? LastCharacterIn(
+        XmlElementSyntax element,
+        int start,
+        int end
+    )
     {
         var text = element.SyntaxTree.GetText();
         var exteriors = element
@@ -283,8 +415,7 @@ internal static partial class SourceRules
             .Where(inner => inner.IsKind(SyntaxKind.DocumentationCommentExteriorTrivia))
             .Select(inner => inner.Span)
             .ToList();
-        var start = element.StartTag.Span.End;
-        var position = element.EndTag.FullSpan.Start - 1;
+        var position = end;
 
         while (position >= start)
         {

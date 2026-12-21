@@ -39,7 +39,7 @@ public static class AppLanguage
     }
 
     /// <summary>指定カルチャが日本語系（言語が <c>ja</c>）かどうかを判定する</summary>
-    /// <remarks>表示言語に合わせる判定（ドキュメントの URL など）はこの 1 つを使う</remarks>
+    /// <remarks>表示言語に合わせる判定（ドキュメントの URL など）はこの 1 つを使う。</remarks>
     internal static bool IsJapanese(CultureInfo culture)
     {
         // ja / ja-JP など地域付きも含めて二文字言語コードで判定する

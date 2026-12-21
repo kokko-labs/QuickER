@@ -9,7 +9,7 @@ namespace QuickER.UndoRedo;
 /// <remarks>
 /// 列ペア行 1 つの確定・差し替え・削除が 1 履歴になる。列ペアは「順序付きの組の並び」で個別の差分を
 /// 持たないため、変更前後の一覧をそのままスナップショットとして保持する
-/// （UNIQUE 制約の <see cref="ChangeUniqueConstraintColumnsCommand"/> と同型）
+/// （UNIQUE 制約の <see cref="ChangeUniqueConstraintColumnsCommand"/> と同型）。
 /// </remarks>
 public sealed class ChangeRelationshipColumnPairsCommand : IUndoableCommand
 {

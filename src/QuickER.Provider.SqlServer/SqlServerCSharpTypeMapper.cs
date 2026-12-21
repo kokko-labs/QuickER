@@ -21,7 +21,7 @@ namespace QuickER.Provider.SqlServer;
 /// <item><description>char / varchar / nchar / nvarchar / text / ntext / xml → string（長さ指定があれば MaxLength として保持）</description></item>
 /// <item><description>未知の型 → string（生成失敗を避けるための安全側フォールバック。<c>CSharpTypeInfo.IsFallbackType</c> に true を刻む）</description></item>
 /// </list>
-/// 型名は大文字小文字を区別せず、"nvarchar(50)" のような長さ指定付き表記を受け付ける
+/// 型名は大文字小文字を区別せず、"nvarchar(50)" のような長さ指定付き表記を受け付ける。
 /// </remarks>
 public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
 {

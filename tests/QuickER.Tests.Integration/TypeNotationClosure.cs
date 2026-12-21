@@ -81,7 +81,7 @@ internal static class TypeNotationClosure
     /// </summary>
     /// <remarks>
     /// 方言切替が書く型（<c>decimal(38,0)</c> / <c>numeric(38,0)</c>）も、DDL として通り取り込み直して差分が出ないことを、
-    /// 変換の出力そのものを閉包の候補へ足して確かめるために使う（表記を写さない）
+    /// 変換の出力そのものを閉包の候補へ足して確かめるために使う（表記を写さない）。
     /// </remarks>
     public static string ConvertedOracleInteger(IDatabaseProvider target)
     {

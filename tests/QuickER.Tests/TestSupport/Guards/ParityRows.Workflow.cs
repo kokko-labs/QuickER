@@ -1017,7 +1017,7 @@ internal static partial class ParityRows
         );
 
     /// <summary>テストのプロジェクト（リポジトリの tests の下の csproj のうち xunit v3 を参照するもの・序数の順）</summary>
-    /// <remarks>CI のジョブがどのテストのプロジェクトも流すことの照合（<c>WorkflowGuardTests</c>）も、この集め方を使う</remarks>
+    /// <remarks>CI のジョブがどのテストのプロジェクトも流すことの照合（<c>WorkflowGuardTests</c>）も、この集め方を使う。</remarks>
     internal static IReadOnlyList<string> TestProjectFiles() =>
         NonEmpty(
             TestProjectFilesUnder(WorkflowGuardTests.Root),

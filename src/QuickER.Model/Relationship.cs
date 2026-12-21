@@ -71,7 +71,7 @@ public class Relationship
     private string? _constraintName;
 
     /// <summary>DB から取り込んだ外部キー制約名（手動作成のリレーションでは <c>null</c>）</summary>
-    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則）</remarks>
+    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則）。</remarks>
     public string? ConstraintName
     {
         get => _constraintName;

@@ -263,7 +263,7 @@ public sealed class OracleSchemaSyncExecutor : ISchemaSyncExecutor
     }
 
     /// <summary>文（またはその最初のコード行）が DECLARE / BEGIN で始まる PL/SQL 無名ブロックかどうかを判定する</summary>
-    /// <remarks>先頭の行コメント・空行は読み飛ばす。<see cref="OracleSyncScriptBuilder"/> が「/」行を置くかの判定にも使う</remarks>
+    /// <remarks>先頭の行コメント・空行は読み飛ばす。<see cref="OracleSyncScriptBuilder"/> が「/」行を置くかの判定にも使う。</remarks>
     public static bool IsPlSqlBlock(string block)
     {
         foreach (var line in block.Replace("\r\n", "\n").Split('\n'))

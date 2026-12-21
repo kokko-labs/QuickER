@@ -218,7 +218,7 @@ public static class ForeignKeyColumnResolver
     /// パスカルケース（CustomerId）とスネークケース（customer_id）の両方を生成し、
     /// テーブル名が複数形の場合は末尾単語を単数形化した変体（Customers → CustomerId）も加える。
     /// 単数形が語尾から 1 つに決まらない語は、<see cref="IdentifierNameHelper.SingularizeCandidates"/> の全候補の変体を加える
-    /// （Courses → CourseId と CoursId）
+    /// （Courses → CourseId と CoursId）。
     /// </remarks>
     public static IReadOnlyList<string> BuildExpectedForeignKeyNames(string sourceTableName)
     {

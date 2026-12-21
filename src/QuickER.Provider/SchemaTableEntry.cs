@@ -24,7 +24,7 @@ public sealed class SchemaTableEntry
     /// キーはカタログが返した列名（綴りのまま）。カタログの行から引くときは、衝突で捨てた列の行が採用した列へ
     /// 吸い寄せられないよう <see cref="TryGetColumnExact"/> を使う（主キー・説明・一意制約・外部キーの両端）。
     /// カタログが列名を宣言の綴りで返すもの（SQLite の外部キーの親の列）は、先に <see cref="TryFindColumnName"/> で
-    /// その DB の照合により採用した列の綴りへ直してから引く
+    /// その DB の照合により採用した列の綴りへ直してから引く。
     /// </remarks>
     public IReadOnlyDictionary<string, Column> ColumnsByName => _columnsByName;
 
@@ -96,7 +96,7 @@ public sealed class SchemaTableEntry
     /// <summary>カタログの行の列名を、綴りまで一致させて採用した列から引く</summary>
     /// <param name="columnName">カタログが返した列名</param>
     /// <param name="column">見つかった列</param>
-    /// <remarks>衝突で捨てた列の行（主キー・説明）が、採用した列へ混ざらないようにする（<see cref="TryGetExact"/> の列版）</remarks>
+    /// <remarks>衝突で捨てた列の行（主キー・説明）が、採用した列へ混ざらないようにする（<see cref="TryGetExact"/> の列版）。</remarks>
     public bool TryGetColumnExact(string columnName, [NotNullWhen(true)] out Column? column)
     {
         column = null;
@@ -111,7 +111,7 @@ public sealed class SchemaTableEntry
     /// <returns>条件に合う採用済みの列があれば <c>true</c></returns>
     /// <remarks>
     /// カタログが宣言の綴りで返す列名（SQLite の外部キーの親の列）を、その DB の照合で採用した列の綴りへ直すために使う。
-    /// 衝突で捨てた列は採用していないので、捨てた列を指す名前はどの列にも合わない（採用した列へ付け替えない）
+    /// 衝突で捨てた列は採用していないので、捨てた列を指す名前はどの列にも合わない（採用した列へ付け替えない）。
     /// </remarks>
     public bool TryFindColumnName(
         Func<string, Column, bool> matches,

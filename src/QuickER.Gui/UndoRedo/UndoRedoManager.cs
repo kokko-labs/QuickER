@@ -105,7 +105,7 @@ public partial class UndoRedoManager : ObservableObject
     }
 
     /// <summary>直前に Undo した操作をやり直す</summary>
-    /// <remarks>失敗時の扱いは <see cref="Undo"/> と同じ（元のスタックへ戻して再スローする）</remarks>
+    /// <remarks>失敗時の扱いは <see cref="Undo"/> と同じ（元のスタックへ戻して再スローする）。</remarks>
     public void Redo()
     {
         if (!CanRedo)

@@ -3,7 +3,7 @@ using QuickER.Model;
 namespace QuickER.Mcp.Tools;
 
 /// <summary>ツールの引数で名指しされたテーブル・列を図から引く共通処理（図ツールとクエリツールが共有する）</summary>
-/// <remarks>名前の照合はどのツールも <see cref="SchemaNames.AreSame"/>（前後の空白を除き大文字小文字を区別しない）で行い、最初に一致したものを返す</remarks>
+/// <remarks>名前の照合はどのツールも <see cref="SchemaNames.AreSame"/>（前後の空白を除き大文字小文字を区別しない）で行い、最初に一致したものを返す。</remarks>
 internal static class SchemaLookup
 {
     /// <summary>テーブル名でエンティティを検索する（前後の空白を除き大文字小文字を区別しない・最初の一致）</summary>

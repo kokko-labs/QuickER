@@ -25,7 +25,7 @@ public class QueryDefinition
     public Guid EntityId { get; set; }
 
     /// <summary>メソッド名の意味部分（例: <c>GetByCustomer</c>。生成時に Async サフィックスを付与する）</summary>
-    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則。<c>null</c> は通す）</remarks>
+    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則。<c>null</c> は通す）。</remarks>
     [JsonPropertyName("Name")]
     public string Name
     {
@@ -75,7 +75,7 @@ public class QueryDefinition
     public Dictionary<string, string> Sql { get; set; } = new();
 
     /// <summary>戻り形が射影のときの DTO 型名（例: <c>OrderSummaryRow</c>）</summary>
-    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則）</remarks>
+    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則）。</remarks>
     [JsonPropertyName("ResultTypeName")]
     public string? ResultTypeName
     {
@@ -138,7 +138,7 @@ public enum QueryIncludeEnd
 public class QueryParameter
 {
     /// <summary>パラメータ名（例: <c>customerId</c>。DSL / SQL では <c>@customerId</c> で参照する）</summary>
-    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則。<c>null</c> は通す）</remarks>
+    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則。<c>null</c> は通す）。</remarks>
     [JsonPropertyName("Name")]
     public string Name
     {
@@ -231,7 +231,7 @@ public class QueryOrdering
 public class ProjectionField
 {
     /// <summary>フィールド名（DTO のプロパティ名。自由 SQL では SELECT の列別名と一致させる）</summary>
-    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則。<c>null</c> は通す）</remarks>
+    /// <remarks>代入した名前の前後の空白は除く（<see cref="Entity.TableName"/> と同じ規則。<c>null</c> は通す）。</remarks>
     [JsonPropertyName("Name")]
     public string Name
     {

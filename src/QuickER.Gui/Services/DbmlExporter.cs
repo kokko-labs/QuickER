@@ -11,7 +11,7 @@ namespace QuickER.Services;
 /// ER 図を DBML (Database Markup Language) テキストへ変換するエクスポーター
 /// </summary>
 /// <remarks>
-/// 出力は DBML 標準の記法だけを使い、<see cref="DbmlImporter"/> が解釈できる範囲に限定する
+/// 出力は DBML 標準の記法だけを使い、<see cref="DbmlImporter"/> が解釈できる範囲に限定する：
 /// <list type="bullet">
 ///   <item><c>Table</c> ブロック: カラム設定は <c>pk</c> / <c>unique</c> / <c>null</c> / <c>not null</c> / <c>note</c> のみ出力（Enum 等は対象外）</item>
 ///   <item><c>Indexes</c> ブロック: 一意制約のうちカラム設定 <c>unique</c> で表せないもの（複合・名前付き）を <c>(列, …) [unique, name: '…']</c> として出力。
@@ -87,7 +87,7 @@ public static partial class DbmlExporter
     /// 端点の列を書けないために <c>Ref</c> 行を出さないリレーション（<see cref="ResolveEndpointColumns"/>）と、
     /// 外部キー・一意制約を DB に作らない指定（論理の制約は本物の制約として書き出す）と、
     /// リレーションをグラフ保存の対象にしない指定。
-    /// 中身が実際に入っているときだけ返す（空の説明では告知しない）
+    /// 中身が実際に入っているときだけ返す（空の説明では告知しない）。
     /// </remarks>
     public static IReadOnlyList<ExportOmissionKind> DetectOmissions(ErDiagram diagram)
     {
@@ -126,7 +126,7 @@ public static partial class DbmlExporter
     }
 
     /// <summary>端点の列を書けないために <c>Ref</c> 行を出さないリレーションがあるかを判定する</summary>
-    /// <remarks>判定は出力（<see cref="BuildRelationshipLine"/>）と同じ <see cref="ResolveEndpointColumns"/> で行う</remarks>
+    /// <remarks>判定は出力（<see cref="BuildRelationshipLine"/>）と同じ <see cref="ResolveEndpointColumns"/> で行う。</remarks>
     private static bool HasRelationshipWithoutEndpointColumns(ErDiagram diagram)
     {
         var entitiesById = diagram.Entities.ToDictionary(entity => entity.Id);
@@ -186,7 +186,7 @@ public static partial class DbmlExporter
     /// DBML には列の外部キー印を単独で書く記法が無く、取込は <c>Ref</c> 行の子側の列にだけ印を立てる。
     /// 子側の列は出力（<see cref="BuildRelationshipLine"/>）と同じ <see cref="ForeignKeyColumnPairResolver"/> の
     /// 解決から求める。多対多と、列ペアの無い（解決できない）リレーションは子側の列ゼロとみなす
-    /// （取込は多対多に列を割り当てない）。主キー列も区別しない
+    /// （取込は多対多に列を割り当てない）。主キー列も区別しない。
     /// </remarks>
     private static bool HasForeignKeyMarkerOutsideRelationships(ErDiagram diagram)
     {
@@ -234,7 +234,7 @@ public static partial class DbmlExporter
     /// （<see cref="ClassifyUniqueConstraints"/> の判定結果）。
     /// <paramref name="markPrimaryKey"/> が <c>false</c> のとき（主キーを索引の <c>[pk]</c> で書くテーブル）は
     /// <c>pk</c> を付けない。付けると取込で列ごとの指定と索引の二重指定になるため
-    /// （NOT NULL は <c>not null</c> として列の行に残る）
+    /// （NOT NULL は <c>not null</c> として列の行に残る）。
     /// </remarks>
     private static string BuildColumnLine(Column column, bool isUnique, bool markPrimaryKey)
     {
@@ -267,7 +267,7 @@ public static partial class DbmlExporter
     /// <remarks>
     /// カラム設定の <c>unique</c> は制約名を持てないため、名前なし単一列の制約だけをインラインにし、
     /// 複合制約と名前付き制約は <c>(列, …) [unique, name: '…']</c> として <c>Indexes</c> ブロックへ出す。
-    /// 構成列が空、または解決できないカラム ID を含む制約は黙って除外する（DDL 生成と同じ規則）
+    /// 構成列が空、または解決できないカラム ID を含む制約は黙って除外する（DDL 生成と同じ規則）。
     /// </remarks>
     private static (
         HashSet<Guid> InlineColumnIds,
@@ -356,7 +356,7 @@ public static partial class DbmlExporter
     /// 参照アクションは端点の後ろの設定ブロックへ置く。
     /// 列ペアが 2 組以上（複合外部キー）なら複合 Ref 構文 <c>親.(a, b) &lt; 子.(x, y)</c> で書き出し、
     /// 1 組なら単一列形式になる。端点の列は <see cref="ResolveEndpointColumns"/> が決め、書けないリレーションは
-    /// 出さない（<c>null</c> を返す）
+    /// 出さない（<c>null</c> を返す）。
     /// </remarks>
     private static string? BuildRelationshipLine(
         Relationship relationship,
@@ -394,7 +394,7 @@ public static partial class DbmlExporter
     /// <remarks>
     /// 既定の参照アクション（<see cref="ForeignKeyReferentialAction.NoAction"/>）は出力しない
     /// （指定があるものだけを刻む＝生成コードの <c>[NavigationReference]</c> と同じ流儀）。
-    /// アクション値は DBML の慣例に合わせ小文字で書く。設定が 1 つも無ければ空文字を返す
+    /// アクション値は DBML の慣例に合わせ小文字で書く。設定が 1 つも無ければ空文字を返す。
     /// </remarks>
     private static string BuildRelationshipSettings(Relationship relationship)
     {
@@ -422,7 +422,7 @@ public static partial class DbmlExporter
     /// <summary>
     /// DBML の note リテラルへ埋め込める形へエスケープする（バックスラッシュ二重化・シングルクォート・改行畳み込み）
     /// </summary>
-    /// <remarks>規則と復元は <see cref="DbmlLiteral"/> が対で持つ</remarks>
+    /// <remarks>規則と復元は <see cref="DbmlLiteral"/> が対で持つ。</remarks>
     private static string EscapeNote(string text) => DbmlLiteral.Escape(text);
 
     /// <summary>

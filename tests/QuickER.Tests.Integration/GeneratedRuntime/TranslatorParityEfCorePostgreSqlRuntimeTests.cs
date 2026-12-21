@@ -80,7 +80,7 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
     /// <remarks>
     /// 時差 0 でない DateTimeOffset と比べる行（Npgsql が timestamptz へ送れないとして断る）と、利用者の Equals(object) を持つ要素の行
     /// （Npgsql が利用者の型を integer として書けないとして断る）と、money の列と money の範囲の外の値を比べる行（Npgsql の束縛が
-    /// OverflowException を投げる）
+    /// OverflowException を投げる）。
     /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(
@@ -101,7 +101,7 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
         };
 
     /// <inheritdoc />
-    /// <remarks>理由が <see cref="NonUtcOffset"/>（Npgsql が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）・<see cref="MoneyOutOfRange"/>（Npgsql の束縛が断る）の行を、理由から機械的に選ぶ</remarks>
+    /// <remarks>理由が <see cref="NonUtcOffset"/>（Npgsql が断る）・<see cref="ColumnCast"/>（DB が桁あふれで断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）・<see cref="MoneyOutOfRange"/>（Npgsql の束縛が断る）の行を、理由から機械的に選ぶ。</remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
             .Where(pair =>

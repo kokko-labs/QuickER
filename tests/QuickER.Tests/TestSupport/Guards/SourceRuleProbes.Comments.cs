@@ -23,6 +23,10 @@ internal static partial class SourceRuleProbes
     /// <summary>remarks の段落の末尾の句点の規則が拾う出現の名前</summary>
     private const string RemarksParagraphWithoutPeriod = "<remarks> の段落の末尾に 。が無い";
 
+    /// <summary>remarks の直書きの本文の末尾の句点の規則が拾う出現の名前</summary>
+    private const string RemarksLooseChunkWithoutPeriod =
+        "<remarks> の直書きの本文の末尾に 。が無い";
+
     private static IEnumerable<SourceRuleProbe> Comments() =>
         [
             // コメントの架空のテストの名前・メソッド・行 Id を拾い、実在する名前・行 Id・製品のテスト用メンバー（…ForTests）・
@@ -257,6 +261,110 @@ internal static partial class SourceRuleProbes
                             + "    /// <remarks><para>外れる分岐の段落</para></remarks>\n"
                             + "    private const int X = 1;\n#endif\n}\n",
                         RemarksParagraphWithoutPeriod
+                    ),
+                ]
+            )
+            {
+                InactiveBranch = true,
+            },
+            // remarks の直書きの本文を para・list・code で切った塊のうち、末尾が 。でないもの（語・括弧・参照・1 行の remarks・
+            // 閉じタグが同じ行・一覧の前後の文）を拾い、。で終わる塊（参照の後・閉じタグの前の空の行）・段落だけの remarks・
+            // 一覧・コードで終わる remarks・summary の直書き・空の remarks は拾わない。一覧・コードで塊を切らないと、
+            // 一覧・コードで終わる remarks の塊が増えて並びが崩れる
+            new SourceRuleProbe(
+                "doc-comment-remarks-loose-period-forms",
+                "doc-comment-remarks-loose-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "/// <summary>見出し</summary>\n"
+                            + "/// <remarks>\n"
+                            + "/// 句点で終わる文。\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// 句点の無い文\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// 括弧で終わる文（条件）\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// 参照で終わる <see cref=\"Probe\"/>\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// 参照の後の句点 <see cref=\"Probe\"/>。\n"
+                            + "/// <list type=\"bullet\"><item>項目</item></list>\n"
+                            + "/// 一覧の後の文\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// 一覧の前の文\n"
+                            + "/// <list type=\"bullet\"><item>項目</item></list>\n"
+                            + "/// </remarks>\n"
+                            + "internal static class Probe\n{\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks>1 行の remarks</remarks>\n"
+                            + "    private const int A = 1;\n\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks>\n    /// 閉じタグが同じ行</remarks>\n"
+                            + "    private const int B = 1;\n\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks><para>段落だけ。</para></remarks>\n"
+                            + "    private const int C = 1;\n\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks>\n    /// 一覧の前の文。\n    /// <list type=\"bullet\"><item>項目</item></list>\n    /// </remarks>\n"
+                            + "    private const int D = 1;\n\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks></remarks>\n"
+                            + "    private const int E = 1;\n\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks>\n    /// 閉じタグの前に空の行。\n    ///\n    /// </remarks>\n"
+                            + "    private const int F = 1;\n\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks>\n    /// コードの前の文。\n    /// <code>var x = 1;</code>\n    /// </remarks>\n"
+                            + "    private const int G = 1;\n}\n",
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod
+                    ),
+                ]
+            ),
+            // 例外：「：」か半角の「:」で終わり、remarks の中の次の要素が list か code の塊は拾わない。
+            // 次が段落の塊・remarks の終わりの塊は拾う
+            new SourceRuleProbe(
+                "doc-comment-remarks-loose-period-colon-before-block",
+                "doc-comment-remarks-loose-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "/// <summary>見出し</summary>\n"
+                            + "/// <remarks>\n"
+                            + "/// 次の一覧：\n"
+                            + "/// <list type=\"bullet\"><item>項目</item></list>\n"
+                            + "/// 次のコード：\n"
+                            + "///\n"
+                            + "/// <code>var x = 1;</code>\n"
+                            + "/// 半角の区切り:\n"
+                            + "/// <list type=\"bullet\"><item>項目</item></list>\n"
+                            + "/// 次は段落：\n"
+                            + "/// <para>段落の文。</para>\n"
+                            + "/// 終わりの区切り：\n"
+                            + "/// </remarks>\n"
+                            + "internal static class Probe\n{\n}\n",
+                        RemarksLooseChunkWithoutPeriod,
+                        RemarksLooseChunkWithoutPeriod
+                    ),
+                ]
+            ),
+            // 条件コンパイルの外れる分岐の中の remarks の直書きの本文も拾う
+            new SourceRuleProbe(
+                "doc-comment-remarks-loose-period-inactive-branch",
+                "doc-comment-remarks-loose-period-src",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        "internal static class Probe\n{\n#if QUICKER_PROBE_NEVER\n"
+                            + "    /// <summary>見出し</summary>\n"
+                            + "    /// <remarks>外れる分岐の本文</remarks>\n"
+                            + "    private const int X = 1;\n#endif\n}\n",
+                        RemarksLooseChunkWithoutPeriod
                     ),
                 ]
             )

@@ -117,7 +117,7 @@ internal abstract class MockAgentRig : IAsyncDisposable
     public abstract void SetBackendAvailable(bool available);
 
     /// <summary>実行中のまま残したターンを、バックエンドの中断の完了として終える</summary>
-    /// <remarks><see cref="MockAgentCapability.InterruptCompletesViaEvent"/> を持つアダプタの組だけが呼ばれる</remarks>
+    /// <remarks><see cref="MockAgentCapability.InterruptCompletesViaEvent"/> を持つアダプタの組だけが呼ばれる。</remarks>
     public virtual void EndOpenTurnAsInterrupted() =>
         throw new NotSupportedException("この実行器は中断の完了の通知を持たない");
 

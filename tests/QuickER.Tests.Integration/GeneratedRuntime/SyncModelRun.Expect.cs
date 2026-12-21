@@ -543,7 +543,7 @@ internal sealed partial class SyncModelRun
     }
 
     /// <summary>オプションを指定した洗い替え（例外の期待・結果の面を扱う）</summary>
-    /// <remarks><paramref name="omitOptions"/> のときエンジンへはオプションを渡さない（<paramref name="options"/> はモデルの記録に使う既定の値）</remarks>
+    /// <remarks><paramref name="omitOptions"/> のときエンジンへはオプションを渡さない（<paramref name="options"/> はモデルの記録に使う既定の値）。</remarks>
     private async Task RefreshAsync(
         ModelOp op,
         ModelActor device,

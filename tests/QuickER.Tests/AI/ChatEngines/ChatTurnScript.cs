@@ -1,7 +1,7 @@
 namespace QuickER.Tests.AI.ChatEngines;
 
 /// <summary>ターンの途中でバックエンドが流す 1 手（エンジンに依らない中立の台本）</summary>
-/// <remarks>アダプタがそのバックエンドの入口（イベントの発火・ドライバの応答・クライアントの戻り値）へ訳す</remarks>
+/// <remarks>アダプタがそのバックエンドの入口（イベントの発火・ドライバの応答・クライアントの戻り値）へ訳す。</remarks>
 internal abstract record ChatStep
 {
     /// <summary>アシスタントの応答の差分</summary>

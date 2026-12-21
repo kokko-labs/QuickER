@@ -276,7 +276,7 @@ internal static partial class DocumentFormatRows
     /// <c>IdOf(4)</c>・列 CustomerId は <c>IdOf(5)</c>）、その間のリレーション 1 本（列ペア 1 つ）と、
     /// Orders の一意制約 1 つ（構成列 OrderNo）の図を、指定の差し替えを施した JSON として組み立てる
     /// </summary>
-    /// <remarks>参照の値は JSON の値の文字列で渡し、<c>null</c> を渡すとキーごと書かない</remarks>
+    /// <remarks>参照の値は JSON の値の文字列で渡し、<c>null</c> を渡すとキーごと書かない。</remarks>
     private static string ReferenceDiagramJson(
         string? source = "\"44444444-0000-0000-0000-000000000001\"",
         string? target = "\"44444444-0000-0000-0000-000000000003\"",

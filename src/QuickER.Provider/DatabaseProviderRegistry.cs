@@ -4,7 +4,7 @@ using System.Linq;
 namespace QuickER.Provider;
 
 /// <summary>登録済みの <see cref="IDatabaseProvider"/> をプロバイダ名で解決するレジストリ</summary>
-/// <remarks>名前の照合は大文字小文字を無視する 新 DBMS 対応時は実装を登録リストへ追加する</remarks>
+/// <remarks>名前の照合は大文字小文字を無視する。新 DBMS 対応時は実装を登録リストへ追加する。</remarks>
 public sealed class DatabaseProviderRegistry
 {
     private readonly Dictionary<string, IDatabaseProvider> _byName;

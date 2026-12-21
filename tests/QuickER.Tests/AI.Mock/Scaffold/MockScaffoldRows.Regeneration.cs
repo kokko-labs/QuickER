@@ -187,7 +187,7 @@ internal static partial class MockScaffoldRows
     /// <remarks>
     /// Generated/ と design/mock/ を空にする処理と、コピー元との重なりの検査は、ターゲット・方言に依らない
     /// <see cref="MockProjectScaffoldService.Scaffold"/> の共通部。本体はターゲット・方言を名指しして分岐しない
-    /// （前回の別の方言の出力を作るときだけ、行の方言から 1 回目の方言を決める＝<see cref="PreviousDialectOf"/>）
+    /// （前回の別の方言の出力を作るときだけ、行の方言から 1 回目の方言を決める＝<see cref="PreviousDialectOf"/>）。
     /// </remarks>
     private static IEnumerable<ScenarioRow<MockScaffoldScenario>> AllTargetsAndDialects(
         string id,
@@ -209,7 +209,7 @@ internal static partial class MockScaffoldRows
     /// <summary>
     /// 作り直しの前回の出力に使う方言と、その方言だけが出すファイルの名前の形（行の方言と違う方言を選ぶ）
     /// </summary>
-    /// <remarks>QuickER 版 Repository を出す 2 方言は、方言の名前を含むファイルを Generated/ に出す（PostgreSQL は出さない）</remarks>
+    /// <remarks>QuickER 版 Repository を出す 2 方言は、方言の名前を含むファイルを Generated/ に出す（PostgreSQL は出さない）。</remarks>
     private static (string Dialect, string FilePattern) PreviousDialectOf(string dialect) =>
         dialect == SqlServer ? (Sqlite, "*Sqlite*") : (SqlServer, "*SqlServer*");
 

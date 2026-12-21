@@ -98,7 +98,7 @@ public sealed class MySqlContainerFixture : IAsyncLifetime
     }
 
     /// <summary>対象データベースの全テーブルを DROP し、各テストをクリーンな状態から始める</summary>
-    /// <remarks>データベースは使い回し、外部キー制約を一時無効化して全テーブルを削除する方式で独立性を確保する</remarks>
+    /// <remarks>データベースは使い回し、外部キー制約を一時無効化して全テーブルを削除する方式で独立性を確保する。</remarks>
     public async Task ResetSchemaAsync(CancellationToken ct = default)
     {
         await using var conn = new MySqlConnection(ConnectionString);
@@ -240,7 +240,7 @@ public sealed class MySqlContainerFixture : IAsyncLifetime
     }
 
     /// <summary>コンテナの接続文字列を分解して共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
-    /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる</remarks>
+    /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる。</remarks>
     public DbConnectionSettings ToDbConnectionSettings()
     {
         var b = new MySqlConnectionStringBuilder(ConnectionString);

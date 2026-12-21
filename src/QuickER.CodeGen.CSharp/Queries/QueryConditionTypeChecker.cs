@@ -625,7 +625,7 @@ internal static class QueryConditionTypeChecker
     /// 暗黙変換の表（変換元の型名 → 変換先の型名の集合。C# の暗黙数値変換。DateTime → DateTimeOffset は C# にあるが、機械の時間帯に依るので
     /// 載せない＝<see cref="MixesDateTimeAndOffset"/>）
     /// </summary>
-    /// <remarks>型の検査のたびに引くので、呼ぶごとに配列を作らない読み取り専用の表にする</remarks>
+    /// <remarks>型の検査のたびに引くので、呼ぶごとに配列を作らない読み取り専用の表にする。</remarks>
     private static readonly FrozenDictionary<string, FrozenSet<string>> ImplicitConversions =
         new Dictionary<string, string[]>(StringComparer.Ordinal)
         {

@@ -10,7 +10,7 @@ namespace QuickER.AI;
 /// <remarks>
 /// CLI の作業フォルダをアプリの実行フォルダのままにすると、承認なしの実行でその配下を読めてしまう。そこで
 /// バックエンドごとに中身の無い一時フォルダを作って閉じ込める。作成と削除の規則を 1 か所に置き、3 つの
-/// バックエンドで食い違わないようにする
+/// バックエンドで食い違わないようにする。
 /// </remarks>
 internal static class BackendWorkingDirectory
 {
@@ -39,7 +39,7 @@ internal static class BackendWorkingDirectory
     }
 
     /// <summary>一時作業フォルダを削除する（ベストエフォート。空文字なら何もしない）</summary>
-    /// <remarks>子プロセスが掴んでいると消せないので、子プロセスを止めてから呼ぶ</remarks>
+    /// <remarks>子プロセスが掴んでいると消せないので、子プロセスを止めてから呼ぶ。</remarks>
     /// <param name="path"><see cref="Create"/> が返したパス</param>
     public static void TryDelete(string path)
     {

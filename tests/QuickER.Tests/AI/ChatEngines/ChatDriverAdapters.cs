@@ -72,7 +72,7 @@ internal sealed class AnthropicDriverAdapter : ChatDriverAdapter
     }
 
     /// <inheritdoc/>
-    /// <remarks>偽のサーバーは HttpClient のハンドラ（製品の internal のクライアントの差し込み口へ渡す）</remarks>
+    /// <remarks>偽のサーバーは HttpClient のハンドラ（製品の internal のクライアントの差し込み口へ渡す）。</remarks>
     public override Task<FakeChatServer> StartServerAsync(
         ToolRoundTrip trip,
         CancellationToken cancellationToken
@@ -167,7 +167,7 @@ internal sealed class OpenAiDriverAdapter : ChatDriverAdapter
     /// <inheritdoc/>
     /// <remarks>
     /// ドライバは差し込み口を持たないので、偽のサーバーはループバックの HTTP サーバーにし、接続のエンドポイントの上書き
-    /// （ローカル LLM の正規の設定）でそこへ向ける
+    /// （ローカル LLM の正規の設定）でそこへ向ける。
     /// </remarks>
     public override async Task<FakeChatServer> StartServerAsync(
         ToolRoundTrip trip,

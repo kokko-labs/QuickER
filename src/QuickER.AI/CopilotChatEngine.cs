@@ -39,7 +39,7 @@ public sealed class CopilotChatEngine : IErChatEngine
     /// 次の送信で <see cref="SendAsync(string, IReadOnlyList{ChatAttachment}, CancellationToken)"/> が接続し直すので、
     /// 送信できる状態（<see cref="IsReady"/>）を保つ（Codex のエンジンの IsStarted と同じ考え方）。
     /// クライアントの <see cref="ICopilotRuntimeClient.IsStarted"/> から作ると、接続を捨てた時点で送信ボタンが押せなくなり、
-    /// 接続し直す経路に届かない。落とすのは接続（し直し）に失敗したとき（CLI の未検出・起動の失敗）だけ
+    /// 接続し直す経路に届かない。落とすのは接続（し直し）に失敗したとき（CLI の未検出・起動の失敗）だけ。
     /// </remarks>
     private volatile bool _connected;
 
@@ -53,7 +53,7 @@ public sealed class CopilotChatEngine : IErChatEngine
     private readonly object _watchLock = new();
 
     /// <summary>実行中のターンの接続の見張りを止める取り消し（見張りが無ければ null）</summary>
-    /// <remarks>CancelAfter も WaitHandle も使わないので、破棄しなくても資源は残らない（止めたら参照を捨てるだけ）</remarks>
+    /// <remarks>CancelAfter も WaitHandle も使わないので、破棄しなくても資源は残らない（止めたら参照を捨てるだけ）。</remarks>
     private CancellationTokenSource? _watchCancellation;
 
     /// <summary>最後に始めた接続の見張り（エンジンの破棄で終わりを待つ）</summary>
@@ -304,7 +304,7 @@ public sealed class CopilotChatEngine : IErChatEngine
     /// <summary>ターンの失敗としてチャットへ表示する文言を組み立てる</summary>
     /// <remarks>
     /// 接続が切れてクライアントが接続を捨てていたら（送信の失敗・見張り・中断の失敗のどの経路でも）、会話の文脈が
-    /// 失われ次の送信から新しい会話になることを伝える文言にする
+    /// 失われ次の送信から新しい会話になることを伝える文言にする。
     /// </remarks>
     /// <param name="detail">原因（例外の文言、または copilot ランタイムが報告した文）。無ければ null または空</param>
     /// <returns>何が起きたかと次に何をするかの要約（UI 言語に追従）に、原因を「詳細: …」の行で添えた文言</returns>
@@ -336,7 +336,7 @@ public sealed class CopilotChatEngine : IErChatEngine
     /// <remarks>
     /// SDK は接続断を知らせるイベントを持たず、応答の途中で copilot ランタイムが止まると、アイドルもエラーも来ないまま
     /// ターンが終わらない（SDK 1.0.14・1.0.26 の実機で確認）。止まった後の <see cref="ICopilotRuntimeClient.PingAsync"/> は
-    /// すぐに失敗するので、それでターンを失敗として終える。見張りはターンの終わり（<see cref="TryCompleteTurn"/>）と破棄で止める
+    /// すぐに失敗するので、それでターンを失敗として終える。見張りはターンの終わり（<see cref="TryCompleteTurn"/>）と破棄で止める。
     /// </remarks>
     private void StartConnectionWatch()
     {

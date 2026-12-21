@@ -70,7 +70,7 @@ public static class QueryDefinitionRules
     /// <remarks>
     /// <c>closed</c> / <c>extension</c> / <c>file</c> / <c>record</c> / <c>required</c> / <c>scoped</c> は、型の宣言に使うと
     /// 構文エラーかコンパイルエラーになる。パラメータ名・フィールド名には使えるので <see cref="IsValidIdentifier"/> には
-    /// 含めない。表が Roslyn の判定と合っていることは、文脈キーワードの全数を型の名前にしてコンパイルするテストが固定する
+    /// 含めない。表が Roslyn の判定と合っていることは、文脈キーワードの全数を型の名前にしてコンパイルするテストが固定する。
     /// </remarks>
     private static readonly IReadOnlySet<string> ContextualKeywordsInvalidAsTypeNames =
         new HashSet<string>(StringComparer.Ordinal)
@@ -101,7 +101,7 @@ public static class QueryDefinitionRules
     /// <remarks>
     /// 生成器は識別子を <c>@</c> エスケープせずそのまま出力するため、予約語（<c>class</c> / <c>int</c> 等）を
     /// 通すと引数宣言・DTO プロパティ宣言がコンパイル不能になる（判定表は名前空間検証と共有。
-    /// 文脈キーワードは識別子として合法なので対象にしない）
+    /// 文脈キーワードは識別子として合法なので対象にしない）。
     /// </remarks>
     public static bool IsValidIdentifier(string name) =>
         !string.IsNullOrEmpty(name)
@@ -177,7 +177,7 @@ public static class QueryDefinitionRules
     };
 
     /// <summary>ページングを持つクエリの生成メソッドが、宣言したパラメータの後ろに足す引数の名前（宣言順）</summary>
-    /// <remarks>生 SQL からは <c>@take</c> / <c>@skip</c> で参照できる（宣言したパラメータと同じく束縛する）</remarks>
+    /// <remarks>生 SQL からは <c>@take</c> / <c>@skip</c> で参照できる（宣言したパラメータと同じく束縛する）。</remarks>
     public static IReadOnlyList<string> PagingParameterNames { get; } = ["take", "skip"];
 
     /// <summary>生成メソッドが自分で持つ引数の名前（宣言したパラメータと重なると重複になる）</summary>

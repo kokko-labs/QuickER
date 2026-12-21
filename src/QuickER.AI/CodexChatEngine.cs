@@ -461,7 +461,7 @@ public sealed class CodexChatEngine : IErChatEngine
     /// 中断要求そのものが届かない（無応答のタイムアウト・接続断）ときは、App Server を停止して
     /// ターンを打ち切る（Claude Code 側の強制終了に相当する最終手段）。要求の失敗を報告するだけでは
     /// ターンが実行中のまま残り、チャットが二度と送信できなくなる。
-    /// 停止の前に照合するのは中断を送ったターン（実行中フラグに加え、ターン Id が送信時と同じこと）
+    /// 停止の前に照合するのは中断を送ったターン（実行中フラグに加え、ターン Id が送信時と同じこと）。
     /// </remarks>
     public async Task InterruptAsync(CancellationToken cancellationToken = default)
     {
@@ -504,7 +504,7 @@ public sealed class CodexChatEngine : IErChatEngine
     /// <summary>中断要求が届かなかったときの最終手段。App Server を止めて実行中ターンを失敗完了させる</summary>
     /// <remarks>
     /// 停止は意図的なので接続断イベントは発生しない（＝ここで自分の後始末をすべて行う）。
-    /// <see cref="IsStarted"/> は落とさない＝次の送信で <see cref="EnsureStartedAsync"/> が自動的に接続し直す
+    /// <see cref="IsStarted"/> は落とさない＝次の送信で <see cref="EnsureStartedAsync"/> が自動的に接続し直す。
     /// </remarks>
     private async Task ForceStopAfterFailedInterruptAsync()
     {
@@ -535,7 +535,7 @@ public sealed class CodexChatEngine : IErChatEngine
     /// スレッド・ターンはサーバープロセス内の状態なので、接続が切れた時点で失われている。
     /// 黙って新しいスレッドで続けると、会話が続いているように見えたまま文脈だけが消えるため、
     /// ターン非実行中でも会話が進んでいたならステータスで知らせる。
-    /// <see cref="IsStarted"/> は落とさない＝次の送信で <see cref="EnsureStartedAsync"/> が自動的に接続し直す
+    /// <see cref="IsStarted"/> は落とさない＝次の送信で <see cref="EnsureStartedAsync"/> が自動的に接続し直す。
     /// </remarks>
     private void OnDisconnected(object? sender, EventArgs e)
     {
@@ -789,7 +789,7 @@ public sealed class CodexChatEngine : IErChatEngine
     /// 権限昇格）に限られる。作業フォルダは会話ごとの一時フォルダ（<c>%TEMP%\QuickER\codex\&lt;guid&gt;</c>）で
     /// サンドボックスは <c>read-only</c> だが、それでも無音の自動承認はしない
     /// （承認要求が届くこと自体が想定外の操作を意味し、黙って通すと何が起きたか残らないため）。
-    /// 拒否したうえで <see cref="ToolActivityReceived"/> により会話へ記録し、ユーザーに見える形で残す
+    /// 拒否したうえで <see cref="ToolActivityReceived"/> により会話へ記録し、ユーザーに見える形で残す。
     /// </remarks>
     private void OnApprovalRequested(object? sender, CodexApprovalRequest e)
     {
@@ -801,7 +801,7 @@ public sealed class CodexChatEngine : IErChatEngine
     /// 応答の形は承認種別ごとに異なる（Codex 0.146.0 の <c>generate-json-schema</c> で検証済み）。
     /// commandExecution / fileChange は <c>decision: "decline"</c>（ユーザーが拒否・ターンは継続）で応答するが、
     /// permissions（<c>PermissionsRequestApprovalResponse</c>）は decision を持たず
-    /// 「付与する権限プロファイル」が必須のため、空プロファイル（＝何も付与しない＝実質拒否）を返す
+    /// 「付与する権限プロファイル」が必須のため、空プロファイル（＝何も付与しない＝実質拒否）を返す。
     /// </remarks>
     private async Task RespondToApprovalAsync(CodexApprovalRequest request)
     {
@@ -835,7 +835,7 @@ public sealed class CodexChatEngine : IErChatEngine
     }
 
     /// <summary>permissions 承認要求へ返す「何も付与しない」応答ペイロードを組み立てる</summary>
-    /// <remarks>空の権限プロファイルを turn スコープで返す（＝このターン限りで何の権限も与えない）</remarks>
+    /// <remarks>空の権限プロファイルを turn スコープで返す（＝このターン限りで何の権限も与えない）。</remarks>
     private static object BuildNoPermissionsResult() =>
         new Dictionary<string, object?>
         {
@@ -844,7 +844,7 @@ public sealed class CodexChatEngine : IErChatEngine
         };
 
     /// <summary>承認要求のメソッド名（item/{種別}/requestApproval）から種別部分を表示名として取り出す</summary>
-    /// <remarks>想定外の形式ならメソッド名をそのまま返す（欠落させず原文を見せる）</remarks>
+    /// <remarks>想定外の形式ならメソッド名をそのまま返す（欠落させず原文を見せる）。</remarks>
     private static string DescribeApprovalKind(string method)
     {
         var segments = method.Split('/');

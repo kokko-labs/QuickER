@@ -41,7 +41,7 @@ internal static class TableDefinitionContentBuilder
         };
 
     /// <summary>リレーション一覧の DB の制約の欄の表記（DB に作るものは <c>Physical</c>・作らないものは <c>Logical</c>）</summary>
-    /// <remarks>Excel と HTML の定義書が同じ表記を書く。語は言語に依らない（取込が読む値と同じ）</remarks>
+    /// <remarks>Excel と HTML の定義書が同じ表記を書く。語は言語に依らない（取込が読む値と同じ）。</remarks>
     public static string GetDbConstraintCellText(Relationship relationship) =>
         relationship.IsLogical
             ? TableDefinitionDocumentLayout.LogicalConstraintCellValue
@@ -53,7 +53,7 @@ internal static class TableDefinitionContentBuilder
     /// </summary>
     /// <remarks>
     /// 多対多ではグラフ保存の対象にしない印が効かない（<see cref="Relationship.ExcludeFromGraphSave"/>）ので、
-    /// 印の有無に依らず空欄にする。Excel と HTML の定義書が同じ表記を書く
+    /// 印の有無に依らず空欄にする。Excel と HTML の定義書が同じ表記を書く。
     /// </remarks>
     public static string GetGraphSaveCellText(Relationship relationship) =>
         relationship.Type == RelationshipType.ManyToMany ? string.Empty
@@ -64,7 +64,7 @@ internal static class TableDefinitionContentBuilder
     /// <summary>テーブル一覧の同期の欄の表記（同期の対象は <c>Included</c>・対象にしないものは <c>Excluded</c>）</summary>
     /// <remarks>
     /// Excel と HTML の定義書が同じ表記を書く。語は言語に依らない（取込が読む値と同じ）。
-    /// 印の意味は <see cref="Entity.ExcludeFromSync"/>
+    /// 印の意味は <see cref="Entity.ExcludeFromSync"/>。
     /// </remarks>
     public static string GetSyncCellText(Entity entity) =>
         entity.ExcludeFromSync
@@ -74,7 +74,7 @@ internal static class TableDefinitionContentBuilder
     /// <summary>リレーション一覧シートの参照元列・参照先列セルの表記（カンマ区切りの列名）を返す</summary>
     /// <remarks>
     /// 1 行 1 リレーションを保ったまま複合外部キーを表すため、構成列を宣言順にカンマ区切りで並べる
-    /// （単一列なら列名 1 つ）。解決できない参照を含む列ペアは読み飛ばす（DDL 生成と同じ規則）
+    /// （単一列なら列名 1 つ）。解決できない参照を含む列ペアは読み飛ばす（DDL 生成と同じ規則）。
     /// </remarks>
     public static (string SourceColumns, string TargetColumns) GetRelationshipColumnTexts(
         Relationship relationship,
@@ -108,7 +108,7 @@ internal static class TableDefinitionContentBuilder
     /// 連番は 1 リレーション（外部キー制約）につき 1 つで、<b>同じ番号は同じ外部キー</b>を意味する
     /// （複合外部キーは構成する子列すべてに同じ <c>FK{n}</c> が並ぶ＝一意制約の <c>UQ{n}</c> と同じ流儀）。
     /// DB に作らないリレーション（<see cref="Relationship.IsLogical"/>）は同じ連番で <c>LFK{n}</c> と書く。
-    /// 1 列が複数の外部キーに参加する場合はカンマ連結する
+    /// 1 列が複数の外部キーに参加する場合はカンマ連結する。
     /// </remarks>
     public static IReadOnlyDictionary<Guid, string> BuildForeignKeyLabels(
         Entity entity,
@@ -173,7 +173,7 @@ internal static class TableDefinitionContentBuilder
     /// 同じ <c>UQ{n}</c> が並ぶ＝1 列 1 セルの定義書でも制約の広がりが読み取れる）。DB に作らない一意制約
     /// （<see cref="UniqueConstraint.IsLogical"/>）は同じ連番で <c>LUQ{n}</c> と書く。1 列が複数の制約に
     /// 参加する場合は外部キーの連番と同じ流儀でカンマ連結する。構成列が空、または解決できないカラム ID を
-    /// 含む制約は連番を消費せずに読み飛ばす（DDL 生成と同じ規則）
+    /// 含む制約は連番を消費せずに読み飛ばす（DDL 生成と同じ規則）。
     /// </remarks>
     public static IReadOnlyDictionary<Guid, string> BuildUniqueConstraintLabels(Entity entity)
     {
@@ -206,7 +206,7 @@ internal static class TableDefinitionContentBuilder
     }
 
     /// <summary>キー列の表示ラベルを返す（PK / FK / UQ の組み合わせを <c>/</c> 区切りで表現する）</summary>
-    /// <remarks>例: <c>PK</c> / <c>FK1</c> / <c>PK/FK1</c> / <c>UQ1</c> / <c>PK/UQ1</c> / <c>FK1/UQ2</c></remarks>
+    /// <remarks>例: <c>PK</c> / <c>FK1</c> / <c>PK/FK1</c> / <c>UQ1</c> / <c>PK/UQ1</c> / <c>FK1/UQ2</c>。</remarks>
     public static string GetKeyLabel(
         Column column,
         string? foreignKeyLabel,
@@ -239,7 +239,7 @@ internal static class TableDefinitionContentBuilder
     }
 
     /// <summary>外部キー列の参照先（テーブル.カラム）を重複なく連結した文字列を返す</summary>
-    /// <remarks>複合外部キーでは、この列と対になっている親列だけを参照先として挙げる</remarks>
+    /// <remarks>複合外部キーでは、この列と対になっている親列だけを参照先として挙げる。</remarks>
     public static string GetReferenceText(
         Entity entity,
         Column column,

@@ -26,7 +26,7 @@ public class CodexAppServerClientProtocolTests
     /// </summary>
     /// <remarks>
     /// 応答が返らないと app-server は応答を永久に待つ。扱えないメソッド・購読者なし＝-32601、
-    /// パラメータを解釈できない＝-32602（購読側へは渡さない）、購読側が同期的に投げた＝-32603
+    /// パラメータを解釈できない＝-32602（購読側へは渡さない）、購読側が同期的に投げた＝-32603。
     /// </remarks>
     [Fact(DisplayName = "扱えないサーバー発リクエストには JSON-RPC のエラー応答を 1 回だけ返す")]
     public async Task ServerRequests_ThatCannotBeHandled_GetExactlyOneErrorResponse()
@@ -114,7 +114,7 @@ public class CodexAppServerClientProtocolTests
     /// </summary>
     /// <remarks>
     /// 受信ループの寿命を起動の呼び出し元のトークンに連結すると、その取り消し（ターンの中断など）で受信ループだけが
-    /// 止まり、プロセスは生きたまま誰も応答を読まなくなる＝以後の全要求が 30 秒のタイムアウトになる
+    /// 止まり、プロセスは生きたまま誰も応答を読まなくなる＝以後の全要求が 30 秒のタイムアウトになる。
     /// </remarks>
     [Fact(DisplayName = "起動時のトークンを取り消しても受信ループは止まらない")]
     public async Task CancellingStartToken_AfterStart_KeepsReadLoopAlive()

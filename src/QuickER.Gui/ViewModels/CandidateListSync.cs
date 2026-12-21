@@ -21,7 +21,7 @@ internal static class CandidateListSync
     /// <param name="desired">望む並び（同じ要素は 1 度だけ現れる前提）</param>
     /// <remarks>
     /// 手順は「望む並びに無い要素を削る → 先頭から位置ごとに、後ろにあれば Move・無ければ Insert →
-    /// 余りを末尾から削る」。要素の同一性は参照で判定する
+    /// 余りを末尾から削る」。要素の同一性は参照で判定する。
     /// </remarks>
     internal static void SyncTo<T>(ObservableCollection<T> candidates, IEnumerable<T> desired)
         where T : class

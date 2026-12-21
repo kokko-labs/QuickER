@@ -41,7 +41,7 @@ internal sealed class LogicalConstraintDrops
     /// <param name="relationships">図のリレーション（論理の制約を取り除く前）</param>
     /// <remarks>
     /// 親子・列を解決できない論理のリレーション（多対多・列ペア 0 件を含む）と、構成列を解決できない論理の一意制約は数えない
-    /// （DB の外部キー・一意制約と同じ列を持つと言えない）
+    /// （DB の外部キー・一意制約と同じ列を持つと言えない）。
     /// </remarks>
     public static LogicalConstraintDrops Collect(
         IReadOnlyList<Entity> entities,

@@ -38,7 +38,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     private bool _hasPendingSlot;
 
     /// <summary>所有エンティティの一意制約の一覧から外れているか（外れている間の行の書き込みは正本を変えない）</summary>
-    /// <remarks>所有エンティティが購読を外すとき（<c>EntityViewModel.DetachUniqueConstraint</c>）に立て、張り直すときに下ろす</remarks>
+    /// <remarks>所有エンティティが購読を外すとき（<c>EntityViewModel.DetachUniqueConstraint</c>）に立て、張り直すときに下ろす。</remarks>
     internal bool IsDetachedFromOwner { get; set; }
 
     /// <summary>制約名の実体フィールド</summary>
@@ -50,7 +50,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     /// （外部キー・主キー・一意制約。<see cref="ConstraintNames.IsTaken"/>＝ツールの <c>set_unique_constraint</c> と同じ判定）と
     /// ぶつかる名前への書き換えを受け付けず、入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
     /// 空（未設定＝合成名）への書き換えは検査しない。
-    /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない（履歴の往復は検査の対象外）
+    /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
     public string Name
     {
@@ -130,7 +130,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     /// <summary>行の列選択がユーザー操作で変わったときに発火する（履歴化は購読側の責務）</summary>
     /// <remarks>
     /// 未購読・未処理のまま戻ってきた場合は、正本と表示が食い違わないよう自前で確定させる
-    /// （<see cref="MainViewModel"/> を伴わない VM 単体利用の経路。履歴には残らない）
+    /// （<see cref="MainViewModel"/> を伴わない VM 単体利用の経路。履歴には残らない）。
     /// </remarks>
     internal event EventHandler<UniqueConstraintMemberViewModel>? MemberSelectionEdited;
 
@@ -149,7 +149,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     }
 
     /// <summary>DDL へ出力される制約名（未設定なら列構成から合成した名前）</summary>
-    /// <remarks>構成列を解決できない制約は DDL が出さないので、解決できた列だけで名前を作って見せる</remarks>
+    /// <remarks>構成列を解決できない制約は DDL が出さないので、解決できた列だけで名前を作って見せる。</remarks>
     public string ResolvedName =>
         _owner.ResolveUniqueConstraintName(this)
         ?? UniqueConstraintNaming.Resolve(
@@ -190,7 +190,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     }
 
     /// <summary>所有エンティティのカラム増減・並び替えに合わせて編集行と候補を作り直す</summary>
-    /// <remarks>行は正本（<see cref="ColumnIds"/>）からの導出のため、単純な作り直しで足りる</remarks>
+    /// <remarks>行は正本（<see cref="ColumnIds"/>）からの導出のため、単純な作り直しで足りる。</remarks>
     internal void SyncColumns()
     {
         // 構成列（正本）は変わらないので ColumnIdsChanged は出さない（所有エンティティの構成列フラグは、
@@ -242,7 +242,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     /// Undo で戻る制約を欠けさせないため。印は <see cref="IsDetachedFromOwner"/>（所有エンティティが立てる）と
     /// <c>EntityViewModel.IsDetachedFromDiagram</c>（MainViewModel が立てる）。
     /// 図に居る間は、履歴化する受け手がいなくても正本へ反映する（MainViewModel を伴わない単独の VM でも、
-    /// 行の編集が構成列になる）
+    /// 行の編集が構成列になる）。
     /// </remarks>
     internal void NotifyMemberSelectionEdited(UniqueConstraintMemberViewModel member)
     {
@@ -280,7 +280,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
     /// <summary>正本と空スロットの有無から編集行を作り直す</summary>
     /// <remarks>
     /// 行の増減は末尾でのみ吸収し、既存の行インスタンスは使い回す。ItemsControl のコンテナ再生成を避けて、
-    /// コンボボックスの選択操作の途中で行の実体が差し替わらないようにするため
+    /// コンボボックスの選択操作の途中で行の実体が差し替わらないようにするため。
     /// </remarks>
     private void SyncMembers()
     {
@@ -347,11 +347,11 @@ public partial class UniqueConstraintViewModel : ObservableObject
     }
 
     /// <summary>テーブル名・カラム名の変更を表示（合成名）へ反映する</summary>
-    /// <remarks>行のコンボボックスは <see cref="ColumnViewModel"/> を直接項目にしているためリネームへ自動追従する</remarks>
+    /// <remarks>行のコンボボックスは <see cref="ColumnViewModel"/> を直接項目にしているためリネームへ自動追従する。</remarks>
     internal void NotifyNamesChanged() => OnPropertyChanged(nameof(ResolvedName));
 
     /// <summary>現在の状態を意味モデルへコピーして返す</summary>
-    /// <remarks>制約名の空文字は「未設定」を意味するため <c>null</c> へ戻す（モデルの表現に合わせる）</remarks>
+    /// <remarks>制約名の空文字は「未設定」を意味するため <c>null</c> へ戻す（モデルの表現に合わせる）。</remarks>
     public UniqueConstraint ToModel() =>
         new()
         {
@@ -365,7 +365,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
 /// <summary>一意制約の構成列 1 つを表す編集行（列選択コンボボックス 1 行分）</summary>
 /// <remarks>
 /// 正本は制約側の構成列一覧で、この行は導出表示にすぎない。<see cref="SelectedColumn"/> のユーザー操作による
-/// 変更だけを制約へ通知し、正本からの反映（<see cref="ApplySelection"/>）では通知しない
+/// 変更だけを制約へ通知し、正本からの反映（<see cref="ApplySelection"/>）では通知しない。
 /// </remarks>
 public sealed class UniqueConstraintMemberViewModel : ObservableObject
 {
@@ -420,7 +420,7 @@ public sealed class UniqueConstraintMemberViewModel : ObservableObject
     /// <summary>まだ正本へ確定していない行かどうか（＋で足した空スロット。× は履歴を残さず破棄する）</summary>
     /// <remarks>
     /// 選択の有無からは導かない。確定済みの行の選択がコンボボックスの都合で落ちても、その行は正本の構成列を
-    /// 指したままで、× で外せなければならない（列ペアの行と同じ形）
+    /// 指したままで、× で外せなければならない（列ペアの行と同じ形）。
     /// </remarks>
     public bool IsPendingSlot => _isPendingSlot;
 

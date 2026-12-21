@@ -38,7 +38,7 @@ public class CodexChatEngineTests
     /// permissions の承認要求は decision フィールドを持たない応答形（権限プロファイルが必須）のため、
     /// 空プロファイル＝何も付与しない応答で拒否することを検証する
     /// </summary>
-    /// <remarks>decision で応答するとスキーマ違反になる（Codex 0.146.0 のスキーマで確認）</remarks>
+    /// <remarks>decision で応答するとスキーマ違反になる（Codex 0.146.0 のスキーマで確認）。</remarks>
     [Fact(DisplayName = "Codex の permissions 承認要求は空の権限プロファイルで拒否される")]
     public async Task PermissionsApprovalRequest_IsDeclinedWithEmptyProfile()
     {
@@ -334,7 +334,7 @@ public class CodexChatEngineTests
     /// </summary>
     /// <remarks>
     /// <c>turn/start</c> の応答後にプロセスが落ちると応答待ちリクエストが無く、turn/completed 通知も
-    /// 二度と来ない。接続断の通知が無ければチャットは「実行中」のまま永久に止まる
+    /// 二度と来ない。接続断の通知が無ければチャットは「実行中」のまま永久に止まる。
     /// </remarks>
     [Fact(DisplayName = "ターン実行中の接続断はターンを失敗完了させ次の送信で新スレッドを開く")]
     public async Task Disconnected_DuringTurn_FailsTurnAndStartsNewThread()
@@ -365,7 +365,7 @@ public class CodexChatEngineTests
     /// <summary>
     /// ターン非実行中の接続断は、ターン完了イベントを出さずステータスで文脈喪失だけを伝えることを検証する
     /// </summary>
-    /// <remarks>黙って新しいスレッドで続けると、会話が続いているように見えたまま文脈だけが消える</remarks>
+    /// <remarks>黙って新しいスレッドで続けると、会話が続いているように見えたまま文脈だけが消える。</remarks>
     [Fact(
         DisplayName = "ターン非実行中の接続断は TurnCompleted を出さずステータスで文脈喪失を伝える"
     )]
@@ -395,7 +395,7 @@ public class CodexChatEngineTests
     }
 
     /// <summary>会話が始まっていない（スレッドが無い）接続断では何も通知しないことを検証する</summary>
-    /// <remarks>失われた文脈が無いので、利用者へ伝えることが無い</remarks>
+    /// <remarks>失われた文脈が無いので、利用者へ伝えることが無い。</remarks>
     [Fact(DisplayName = "会話前の接続断は何も通知しない")]
     public async Task Disconnected_BeforeConversation_NotifiesNothing()
     {
@@ -657,7 +657,7 @@ public class CodexChatEngineTests
     }
 
     /// <summary>強制停止そのものが失敗しても、ターンは必ず失敗完了させることを検証する</summary>
-    /// <remarks>停止に失敗した時点でそれ以上の手段が無いため、せめて実行中表示だけは解く</remarks>
+    /// <remarks>停止に失敗した時点でそれ以上の手段が無いため、せめて実行中表示だけは解く。</remarks>
     [Fact(DisplayName = "中断失敗時の停止がさらに失敗してもターンは失敗完了する")]
     public async Task InterruptAsync_WhenStopAlsoFails_StillFailsTurn()
     {

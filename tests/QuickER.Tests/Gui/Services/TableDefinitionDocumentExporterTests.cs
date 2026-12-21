@@ -143,7 +143,7 @@ public class TableDefinitionDocumentExporterTests
     }
 
     /// <summary>対象 DBMS がカスタムプロパティへ出力されることを検証する</summary>
-    /// <remarks>一覧タイトル直下の表示は形式の往復のエンジンの形の行 excel-target-dbms-sqlite（Excel の出力の期待）が見る</remarks>
+    /// <remarks>一覧タイトル直下の表示は形式の往復のエンジンの形の行 excel-target-dbms-sqlite（Excel の出力の期待）が見る。</remarks>
     [Fact(DisplayName = "BuildWorkbook: 対象 DBMS をカスタムプロパティへ出力する")]
     public void BuildWorkbook_WritesTargetDbms()
     {
@@ -165,7 +165,7 @@ public class TableDefinitionDocumentExporterTests
     /// <summary>テーブル一覧シートのテーブル名リンク・見出しのスタイル・凍結・印刷体裁を検証する</summary>
     /// <remarks>
     /// 見出し・行位置・セルの値は形式の往復のエンジンの形の行 excel-html-user-order（Excel の出力の期待）が、
-    /// オートフィルター・入力規則の範囲は形の行 excel-exported-workbook が見る
+    /// オートフィルター・入力規則の範囲は形の行 excel-exported-workbook が見る。
     /// </remarks>
     [Fact(DisplayName = "BuildWorkbook: テーブル一覧の書式・リンク・印刷体裁")]
     public void BuildWorkbook_WritesSummarySheet()
@@ -197,7 +197,7 @@ public class TableDefinitionDocumentExporterTests
     }
 
     /// <summary>リレーション一覧の参照元・参照先テーブル名セルが該当詳細シートへリンク化されることを検証する</summary>
-    /// <remarks>文字列値がテーブル名のまま（インポータの GetString 読みを壊さない）ことは形の行 excel-html-user-order が見る</remarks>
+    /// <remarks>文字列値がテーブル名のまま（インポータの GetString 読みを壊さない）ことは形の行 excel-html-user-order が見る。</remarks>
     [Fact(DisplayName = "BuildWorkbook: リレーション一覧のテーブル名セルが詳細シートへリンク化")]
     public void BuildWorkbook_RelationshipTableCellsLinkToDetailSheets()
     {
@@ -221,7 +221,7 @@ public class TableDefinitionDocumentExporterTests
     }
 
     /// <summary>詳細シートの戻りリンク・参照リンク・凍結・印刷体裁を検証する</summary>
-    /// <remarks>行位置・キー・必須・ユーザーデータのセルの値は形式の往復のエンジンの形の行 excel-html-user-order が見る</remarks>
+    /// <remarks>行位置・キー・必須・ユーザーデータのセルの値は形式の往復のエンジンの形の行 excel-html-user-order が見る。</remarks>
     [Fact(DisplayName = "BuildWorkbook: 詳細シートの戻りリンク・参照リンク・印刷体裁")]
     public void BuildWorkbook_WritesDetailSheet()
     {

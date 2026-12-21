@@ -40,7 +40,7 @@ public class OracleSchemaSyncExecutorTests
     }
 
     /// <summary>文字列リテラル内の「/」単独行では分割されないことを検証する</summary>
-    /// <remarks>説明文は改行を含められるため、追跡しないと COMMENT ON の値で文が割れて部分適用になる</remarks>
+    /// <remarks>説明文は改行を含められるため、追跡しないと COMMENT ON の値で文が割れて部分適用になる。</remarks>
     [Fact(DisplayName = "文字列リテラル内の「/」行では分割されない")]
     public void Split_SlashInsideStringLiteral_NotSplit()
     {
@@ -98,7 +98,7 @@ public class OracleSchemaSyncExecutorTests
     /// <summary>ブロックコメントは入れ子にならない（最初の <c>*/</c> で閉じる）ことを検証する</summary>
     /// <remarks>
     /// Oracle のブロックコメントは入れ子にできない＝T-SQL 側（段数で数える）との意図的な差。
-    /// 内側の <c>*/</c> でコメントが閉じるため、その後の「/」行は通常どおり区切りとして効く
+    /// 内側の <c>*/</c> でコメントが閉じるため、その後の「/」行は通常どおり区切りとして効く。
     /// </remarks>
     [Fact(DisplayName = "ブロックコメントは入れ子にならず最初の */ で閉じる")]
     public void Split_BlockCommentDoesNotNest()
@@ -114,7 +114,7 @@ public class OracleSchemaSyncExecutorTests
     /// <summary>閉じられないまま行をまたぐリテラルの内側では、以降の「/」行が区切りにならないことを検証する</summary>
     /// <remarks>
     /// 終端のない引用符は入力自体が壊れているが、そこで分割を再開すると壊れた SQL が複数文へ散らばる。
-    /// Oracle の DDL は暗黙コミットのため、部分適用を増やさないぶん「全体を 1 文のまま失敗させる」方が安全
+    /// Oracle の DDL は暗黙コミットのため、部分適用を増やさないぶん「全体を 1 文のまま失敗させる」方が安全。
     /// </remarks>
     [Fact(DisplayName = "行をまたぐ未終端リテラル内の「/」行では分割されない")]
     public void Split_UnterminatedLiteral_KeepsWholeScriptInOneStatement()
@@ -137,7 +137,7 @@ public class OracleSchemaSyncExecutorTests
     }
 
     /// <summary>通常の文の後ろに「/」行があっても、その文は 1 回だけ実行対象になることを検証する</summary>
-    /// <remarks>SQL*Plus はこの「/」で直前の文を再実行するが、実行器は空のバッファの「/」を何もしない</remarks>
+    /// <remarks>SQL*Plus はこの「/」で直前の文を再実行するが、実行器は空のバッファの「/」を何もしない。</remarks>
     [Fact(DisplayName = "通常の文の後ろの「/」行で同じ文が 2 回実行対象にならない")]
     public void Split_SlashAfterTerminatedStatement_RunsOnce()
     {

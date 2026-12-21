@@ -10,7 +10,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 /// エンティティの削除コマンド（<see cref="RemoveEntityCommand"/> / <see cref="GroupRemoveEntitiesCommand"/>）が、
 /// そのエンティティの名前付きクエリも取り除き、Undo で元の位置へ戻すことを検証する
 /// </summary>
-/// <remarks>往復の性質そのものは <see cref="UndoCommandRoundTripTests"/> が網として見る。ここは意図の名指し</remarks>
+/// <remarks>往復の性質そのものは <see cref="UndoCommandRoundTripTests"/> が網として見る。ここは意図の名指し。</remarks>
 public class EntityQueryRemovalCommandTests
 {
     /// <summary>テーブル名だけを持つテスト用エンティティを生成する</summary>

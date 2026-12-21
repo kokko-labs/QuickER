@@ -131,6 +131,6 @@ internal static class TableDefinitionDocumentLayout
     public const string FormatVersionValue = "3";
 
     /// <summary>対象 DBMS（プロバイダ識別名）を保持するカスタムプロパティ名</summary>
-    /// <remarks>表示セルはローカライズされるため、取込はこのプロパティから言語非依存に復元する</remarks>
+    /// <remarks>表示セルはローカライズされるため、取込はこのプロパティから言語非依存に復元する。</remarks>
     public const string TargetDbmsPropertyName = "QuickER_TableDoc_TargetDbms";
 }

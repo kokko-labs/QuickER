@@ -25,7 +25,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     /// <returns>対象方言の DDL スクリプト</returns>
     /// <remarks>
     /// 既定は「全テーブルを CREATE → FK を後段の ALTER TABLE で張る」共通経路。
-    /// ALTER TABLE ADD CONSTRAINT を使えない方言（SQLite 等）は、インライン制約で組み立てるため本メソッドを上書きする
+    /// ALTER TABLE ADD CONSTRAINT を使えない方言（SQLite 等）は、インライン制約で組み立てるため本メソッドを上書きする。
     /// </remarks>
     public virtual string Build(ErDiagram diagram)
     {
@@ -255,7 +255,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     protected abstract string QuoteConstraintName(string constraintName);
 
     /// <summary><c>ON DELETE</c> / <c>ON UPDATE</c> の参照アクション句を組み立てる</summary>
-    /// <remarks>既定実装は共通ヘルパーへ委譲する。方言固有の制限がある場合は派生クラスで上書きする</remarks>
+    /// <remarks>既定実装は共通ヘルパーへ委譲する。方言固有の制限がある場合は派生クラスで上書きする。</remarks>
     protected virtual string BuildReferentialActionClause(Relationship relationship) =>
         ForeignKeyReferentialActionHelper.BuildReferentialActionClause(
             relationship.OnDelete,
@@ -263,25 +263,25 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         );
 
     /// <summary>FK の <c>ALTER TABLE</c> 文を出力する直前に追加行を出力するフック（既定は何もしない）</summary>
-    /// <remarks>Oracle の <c>ON UPDATE</c> 非対応の注意コメントなど、方言固有の前置き出力に用いる</remarks>
+    /// <remarks>Oracle の <c>ON UPDATE</c> 非対応の注意コメントなど、方言固有の前置き出力に用いる。</remarks>
     protected virtual void AppendBeforeForeignKeyStatement(
         StringBuilder sb,
         Relationship relationship
     ) { }
 
     /// <summary>列定義行の末尾（NULL 許容句の後）に付与する方言固有の句を返す（既定は空）</summary>
-    /// <remarks>MySQL のインライン列 <c>COMMENT '…'</c> のように、列定義の一部として説明を書く方言で用いる</remarks>
+    /// <remarks>MySQL のインライン列 <c>COMMENT '…'</c> のように、列定義の一部として説明を書く方言で用いる。</remarks>
     protected virtual string BuildColumnDefinitionSuffix(Column column) => string.Empty;
 
     /// <summary><c>CREATE TABLE</c> の閉じ括弧の直後・文末セミコロンの前に付与する方言固有の句を返す（既定は空）</summary>
-    /// <remarks>MySQL のテーブル <c>COMMENT='…'</c> 句のように、テーブル定義の一部として説明を書く方言で用いる</remarks>
+    /// <remarks>MySQL のテーブル <c>COMMENT='…'</c> 句のように、テーブル定義の一部として説明を書く方言で用いる。</remarks>
     protected virtual string BuildTableOptionsSuffix(Entity entity) => string.Empty;
 
     /// <summary>全 <c>CREATE TABLE</c> / FK の後に、テーブル・列の説明を後続の文として出力するフック（既定は何もしない）</summary>
     /// <remarks>
     /// SQL Server（拡張プロパティ）・PostgreSQL / Oracle（<c>COMMENT ON</c>）のように、説明を独立した文で表現する方言が上書きする。
     /// MySQL は列定義インラインの <c>COMMENT</c> で表現するため本フックは使わず、<see cref="BuildColumnDefinitionSuffix"/> /
-    /// <see cref="BuildTableOptionsSuffix"/> を用いる
+    /// <see cref="BuildTableOptionsSuffix"/> を用いる。
     /// </remarks>
     protected virtual void AppendDescriptions(StringBuilder sb, ErDiagram diagram) { }
 

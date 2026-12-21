@@ -31,7 +31,7 @@ internal sealed class RecordingHook<TEntity>(
     private readonly string _prefix = name is null ? string.Empty : $"{name}:";
 
     /// <summary>Before の返り値を決める述語（null＝常に true＝スキップしない）</summary>
-    /// <remarks>途中でスキップ条件を解除するテストがあるため <c>set</c> 可能にしてある</remarks>
+    /// <remarks>途中でスキップ条件を解除するテストがあるため <c>set</c> 可能にしてある。</remarks>
     public Func<TEntity, SaveOperation, bool>? BeforePredicate { get; set; }
 
     /// <summary>After の副作用（null＝何もしない）</summary>

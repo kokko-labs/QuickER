@@ -26,7 +26,7 @@ namespace QuickER.CodeGen.CSharp.Queries;
 public static class QueryIncludeRules
 {
     /// <summary>このクエリの形で Include を使えるか（戻り形が一覧・単一で、実装方式がミニ DSL）</summary>
-    /// <remarks>集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）も同じ判定で使えるかが決まる</remarks>
+    /// <remarks>集約をまとめて読む印（<see cref="QueryDefinition.IncludeGraph"/>）も同じ判定で使えるかが決まる。</remarks>
     public static bool SupportsIncludes(
         QueryReturnShape returns,
         QueryImplementationKind implementation
@@ -136,7 +136,7 @@ public static class QueryIncludeRules
     /// <param name="queries">判定するクエリ</param>
     /// <remarks>
     /// 表とリレーションを Id で引く辞書を全部のクエリで 1 つだけ作る。図の編集のたびに全部のクエリを判定する入口
-    /// （<see cref="QueryIncludeBreaks"/>）が使う（クエリごとに <see cref="Resolve"/> を呼ぶと、辞書を作る手間がクエリの数だけ掛かる）
+    /// （<see cref="QueryIncludeBreaks"/>）が使う（クエリごとに <see cref="Resolve"/> を呼ぶと、辞書を作る手間がクエリの数だけ掛かる）。
     /// </remarks>
     public static IReadOnlyList<(
         QueryDefinition Query,

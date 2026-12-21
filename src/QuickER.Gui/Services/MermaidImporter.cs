@@ -393,7 +393,7 @@ public static partial class MermaidImporter
     /// <remarks>
     /// 補完は「親 PK 全列の自動ペア化」（<see cref="ForeignKeyColumnResolver.ResolveColumnPairs(Entity, Entity, IEnumerable{Relationship})"/>）で、
     /// GUI の作成フロー・AI ツール（列省略時）と同じ意味論に揃える（単一 PK なら 1 組の列ペア）。
-    /// 引き当てられた子列には FK フラグを立てる。多対多は中間テーブルを介する設計のため列補完の対象外とする
+    /// 引き当てられた子列には FK フラグを立てる。多対多は中間テーブルを介する設計のため列補完の対象外とする。
     /// </remarks>
     private static void ResolveRelationshipColumns(
         IReadOnlyDictionary<string, Entity> entities,
@@ -426,11 +426,11 @@ public static partial class MermaidImporter
 
     /// <summary>Mermaid 出力で正規化された型名を元の SQL 型名へ復元する</summary>
     /// <remarks>
-    /// 末尾にアンダースコア連結された数値引数を括弧記法へ戻す
+    /// 末尾にアンダースコア連結された数値引数を括弧記法へ戻す。
     /// 例: <c>nvarchar_100</c> → <c>nvarchar(100)</c>、<c>decimal_10_2</c> → <c>decimal(10,2)</c>
     /// 数値以外のアンダースコアはそのまま保持する。空の型を表すトークン
     /// （<see cref="MermaidExporter.EmptyDataTypeToken"/>）は空へ戻す。
-    /// 出力側の欠落判定（型の書き換え）もこの復元で往復させて判定する
+    /// 出力側の欠落判定（型の書き換え）もこの復元で往復させて判定する。
     /// </remarks>
     internal static string DenormalizeDataType(string dataType)
     {
@@ -460,7 +460,7 @@ public static partial class MermaidImporter
     }
 
     /// <summary>引用された実体名（<c>"Order Details"</c>）なら引用符を外す（素の名前はそのまま）</summary>
-    /// <remarks>Mermaid の引用実体名はエスケープを持たない（中に <c>"</c> を書けない）ので、両端を外すだけ</remarks>
+    /// <remarks>Mermaid の引用実体名はエスケープを持たない（中に <c>"</c> を書けない）ので、両端を外すだけ。</remarks>
     private static string UnquoteEntityName(string token) =>
         token.Length >= 2 && token[0] == '"' && token[^1] == '"' ? token[1..^1] : token;
 
@@ -472,7 +472,7 @@ public static partial class MermaidImporter
     }
 
     /// <summary>リレーション行（左テーブル・カーディナリティ記号・右テーブル・任意ラベル）にマッチする正規表現</summary>
-    /// <remarks>テーブル名は素の名前と、空白を含められる引用実体名（<c>"Order Details"</c>）の双方を受け付ける</remarks>
+    /// <remarks>テーブル名は素の名前と、空白を含められる引用実体名（<c>"Order Details"</c>）の双方を受け付ける。</remarks>
     [GeneratedRegex(
         @"^(?<left>""[^""]*""|\S+)\s+(?<symbol>[|}{o]+--[|}{o]+)\s+(?<right>""[^""]*""|\S+)(?:\s*:\s*(?<label>.+))?$",
         RegexOptions.Compiled

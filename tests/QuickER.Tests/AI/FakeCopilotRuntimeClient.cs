@@ -259,14 +259,14 @@ internal sealed class FakeCopilotRuntimeClient : ICopilotRuntimeClient
     public Exception? PingError { get; set; }
 
     /// <summary>以後の <see cref="PingAsync"/> を、接続が切れた失敗にする（応答の途中でランタイムが止まった状態を模す）</summary>
-    /// <remarks>実装と同じく、接続とセッションを捨ててから型がちょうど <see cref="IOException"/> の例外を投げる</remarks>
+    /// <remarks>実装と同じく、接続とセッションを捨ててから型がちょうど <see cref="IOException"/> の例外を投げる。</remarks>
     public void FailPingsWithConnectionLost() => _failPingsWithConnectionLost = true;
 
     /// <summary><see cref="FailPingsWithConnectionLost"/> の印</summary>
     private volatile bool _failPingsWithConnectionLost;
 
     /// <summary>次の中断 1 回を、接続が切れた失敗にする</summary>
-    /// <remarks>実装と同じく、接続とセッションを捨ててから型がちょうど <see cref="IOException"/> の例外を投げる</remarks>
+    /// <remarks>実装と同じく、接続とセッションを捨ててから型がちょうど <see cref="IOException"/> の例外を投げる。</remarks>
     public void FailNextAbortWithConnectionLost() => _failNextAbortWithConnectionLost = true;
 
     /// <summary><see cref="FailNextAbortWithConnectionLost"/> の印</summary>
@@ -338,7 +338,7 @@ internal sealed class FakeCopilotRuntimeClient : ICopilotRuntimeClient
     /// <summary>次の送信 1 回を、接続が切れた失敗にする</summary>
     /// <remarks>
     /// 実装と同じく、接続とセッションを捨ててから（<see cref="IsStarted"/> と <see cref="HasSession"/> を false にしてから）
-    /// 型がちょうど <see cref="IOException"/> の例外を投げる。送信は届かないので <see cref="Sends"/> には積まない
+    /// 型がちょうど <see cref="IOException"/> の例外を投げる。送信は届かないので <see cref="Sends"/> には積まない。
     /// </remarks>
     public void FailNextSendWithConnectionLost() => _failNextSendWithConnectionLost = true;
 

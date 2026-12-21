@@ -116,7 +116,7 @@ public sealed class InNode : ConditionNode
 }
 
 /// <summary>条件式内の列参照（原文の位置を保持し、検証でモデル上の列へ解決する）</summary>
-/// <remarks>位置情報は GUI のリネーム自動書き換え（旧列名のスパンを新列名で置換）に使う</remarks>
+/// <remarks>位置情報は GUI のリネーム自動書き換え（旧列名のスパンを新列名で置換）に使う。</remarks>
 public sealed class ColumnReference
 {
     /// <summary>原文に書かれた列名</summary>

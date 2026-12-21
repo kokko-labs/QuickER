@@ -11,7 +11,7 @@ namespace QuickER.Tests.AI;
 /// <remarks>
 /// 組込みツールを許可するセッション（<see cref="CopilotSessionOptions.AllowWorkspaceTools"/>）と宣言ツールは併用できる
 /// という契約を守る。今の呼び出し元（モック生成はツールを渡さず、ER 設計チャットは組込みツールを許可しない）では
-/// 併用は起きないが、併用したときに組込みツールも宣言ツールも使えなくなる形で静かに壊れないようにする
+/// 併用は起きないが、併用したときに組込みツールも宣言ツールも使えなくなる形で静かに壊れないようにする。
 /// </remarks>
 public class CopilotRuntimeClientSessionTests
 {

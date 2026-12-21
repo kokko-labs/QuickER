@@ -16,7 +16,7 @@ public sealed class SchemaNameStoredFormTests
 
     /// <remarks>
     /// 残す理由（P3-6）：一意制約名・外部キー制約名の setter が前後の空白を除くこと（mutation で確かめたところ、名前の総当たりの制約名の
-    /// 入口は手前でも空白を除くので、setter の除去を外しても赤にならない）と null の契約。元の表明をすべて残す
+    /// 入口は手前でも空白を除くので、setter の除去を外しても赤にならない）と null の契約。元の表明をすべて残す。
     /// </remarks>
     [Fact(
         DisplayName = "一意制約名・外部キー制約名は代入したとき前後の空白が除かれる（null は null のまま）"
@@ -39,7 +39,7 @@ public sealed class SchemaNameStoredFormTests
 
     /// <remarks>
     /// 残す理由（P3-6）：結果の型名は名前の総当たりの名前の種類に無い（保存形と null）。クエリ名・パラメータ名・射影のフィールド名の保存形は
-    /// 名前の総当たりのクエリ・パラメータ・射影のフィールドの保存形の照合へ移した
+    /// 名前の総当たりのクエリ・パラメータ・射影のフィールドの保存形の照合へ移した。
     /// </remarks>
     [Fact(DisplayName = "結果の型名は代入したとき前後の空白が除かれる（null は null のまま）")]
     public void QueryNames_AreStoredTrimmed()

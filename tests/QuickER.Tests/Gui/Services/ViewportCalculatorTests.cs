@@ -5,7 +5,7 @@ using QuickER.Services;
 namespace QuickER.Tests.Gui.Services;
 
 /// <summary><see cref="ViewportCalculator"/> のズーム・fit 計算を検証するテストクラス</summary>
-/// <remarks>UI に依存しない純関数のみを対象とする</remarks>
+/// <remarks>UI に依存しない純関数のみを対象とする。</remarks>
 public class ViewportCalculatorTests
 {
     /// <summary>下限（50%）未満は 50% へ丸められることを検証する</summary>

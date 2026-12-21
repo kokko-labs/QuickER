@@ -374,7 +374,7 @@ internal sealed class CSharpEfCorePropertyConfigModel
 /// <summary>principal（親）から見た 1 リレーションの EF Core Fluent 構成の生成モデル</summary>
 /// <remarks>
 /// 親エンティティ側に構成をまとめる（HasMany/HasOne → WithOne/WithMany → HasForeignKey → OnDelete）。
-/// dependent（子）側は親への単一参照ナビゲーションを 1 つ持つ前提とする
+/// dependent（子）側は親への単一参照ナビゲーションを 1 つ持つ前提とする。
 /// </remarks>
 internal sealed class CSharpEfCoreRelationshipConfigModel
 {
@@ -424,7 +424,7 @@ internal sealed class CSharpEfCoreRelationshipConfigModel
 }
 
 /// <summary>値オブジェクト（Value Object）クラスの生成モデル</summary>
-/// <remarks>列名（正規化 Pascal）でグローバルに共有される 1 型に対応する</remarks>
+/// <remarks>列名（正規化 Pascal）でグローバルに共有される 1 型に対応する。</remarks>
 internal sealed class CSharpValueObjectModel
 {
     /// <summary>生成する VO クラス名（例: CustomerIdValue）</summary>
@@ -980,7 +980,7 @@ internal sealed class CSharpRepositoryModel
     public required string InterfaceName { get; init; }
 
     /// <summary>リモート契約生成時に追加するリモート面のインターフェイス名（<c>I{Entity}RemoteRepository</c>）</summary>
-    /// <remarks>GenerateRemoteContracts が OFF のときは参照されない（テンプレートが ON 時のみ出力・使用する）</remarks>
+    /// <remarks>GenerateRemoteContracts が OFF のときは参照されない（テンプレートが ON 時のみ出力・使用する）。</remarks>
     public required string RemoteInterfaceName { get; init; }
 
     /// <summary>生成する Repository 実装クラス名</summary>
@@ -1010,7 +1010,7 @@ internal sealed class CSharpRepositoryModel
     public string QueryDtoBlock { get; init; } = string.Empty;
 
     /// <summary>リモートサービス生成時の HTTP クライアント実装クラス名（<c>Http{Entity}RemoteRepository</c>）</summary>
-    /// <remarks>GenerateRemoteServices が OFF のときは参照されない（テンプレートが ON 時のみ出力・使用する）</remarks>
+    /// <remarks>GenerateRemoteServices が OFF のときは参照されない（テンプレートが ON 時のみ出力・使用する）。</remarks>
     public required string RemoteClientClassName { get; init; }
 
     /// <summary>リモート呼び出しのルートセグメント（例 <c>Order</c>。クライアント・サーバーで同一文字列を使う）</summary>
@@ -1173,7 +1173,7 @@ internal sealed class CSharpEditModelClassModel
 }
 
 /// <summary>EditModel の 1 プロパティに対応する生成モデル</summary>
-/// <remarks>確定値プロパティと UI バインディング用文字列プロパティを併せ持つ構成を表す</remarks>
+/// <remarks>確定値プロパティと UI バインディング用文字列プロパティを併せ持つ構成を表す。</remarks>
 internal sealed record CSharpEditModelPropertyModel
 {
     /// <summary>通常プロパティ名（例: CustomerId）</summary>

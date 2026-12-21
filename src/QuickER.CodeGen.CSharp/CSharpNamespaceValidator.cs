@@ -19,7 +19,7 @@ public static partial class CSharpNamespaceValidator
     /// <summary>名前空間として妥当な形式かを判定する（null・空白は不正扱い）</summary>
     /// <remarks>
     /// 空白のときに既定値へフォールバックするオプション（<see cref="CodeGenerationOptions.RootNamespace"/> 等）は、
-    /// 呼び出し側で「空白なら検証対象外」と判断してから本メソッドを使う
+    /// 呼び出し側で「空白なら検証対象外」と判断してから本メソッドを使う。
     /// </remarks>
     public static bool IsValid(string? value)
     {

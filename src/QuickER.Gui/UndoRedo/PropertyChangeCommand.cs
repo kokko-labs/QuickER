@@ -3,7 +3,7 @@
 namespace QuickER.UndoRedo;
 
 /// <summary>任意オブジェクトのプロパティ 1 件の変更を Undo / Redo するコマンド</summary>
-/// <remarks>変更前後の値と対象プロパティのアクセサを渡して生成・登録する</remarks>
+/// <remarks>変更前後の値と対象プロパティのアクセサを渡して生成・登録する。</remarks>
 public class PropertyChangeCommand : IUndoableCommand
 {
     /// <summary>プロパティを保持する対象オブジェクト</summary>

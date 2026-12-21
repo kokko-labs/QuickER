@@ -11,7 +11,7 @@ namespace QuickER.Services;
 /// DBML (Database Markup Language) テキストを解析して ER 図モデルへ変換するインポーター
 /// </summary>
 /// <remarks>
-/// 対応する記法は <see cref="DbmlExporter"/> の出力と往復可能な範囲に限定する
+/// 対応する記法は <see cref="DbmlExporter"/> の出力と往復可能な範囲に限定する：
 /// <list type="bullet">
 ///   <item><c>Table 名前 {</c> 〜 <c>}</c> ブロック（1 行 1 カラム定義）</item>
 ///   <item>カラム設定: <c>pk</c>（<c>primary key</c>）/ <c>unique</c> / <c>null</c> / <c>not null</c> / <c>note: '...'</c> /
@@ -25,7 +25,7 @@ namespace QuickER.Services;
 ///   <item><c>//</c> 行コメント</item>
 /// </list>
 /// Project・Enum・TableGroup・複数行 Note ブロック等の DBML 構文は未対応
-/// （<c>unique</c> でない索引は「一意制約ではない」ため読み飛ばす）
+/// （<c>unique</c> でない索引は「一意制約ではない」ため読み飛ばす）。
 /// </remarks>
 public static partial class DbmlImporter
 {
@@ -823,7 +823,7 @@ public static partial class DbmlImporter
     /// 1 対多（<c>&lt;</c>）と同じにする（<c>a.x &gt; b.y</c> は <c>b.y &lt; a.x</c> と同じ意味）。
     /// 名前付き Ref の名前を制約名にし、端点の後ろの設定ブロックから参照アクションを読む。
     /// 端点の列名（単一列 <c>親.a</c> / 複合 <c>親.(a, b)</c>）は外部キーの構成列そのものとして持ち帰り、
-    /// 後段の <see cref="ResolveRelationshipColumns"/> が列ペアへ解決する（推論はしない）
+    /// 後段の <see cref="ResolveRelationshipColumns"/> が列ペアへ解決する（推論はしない）。
     /// </remarks>
     /// <exception cref="InvalidDataException">記号が未対応、または参照先テーブルが未定義の場合</exception>
     private static (
@@ -888,7 +888,7 @@ public static partial class DbmlImporter
     /// 未知の設定は読み飛ばす。DBML の <c>restrict</c> はモデルに対応する値が無いため
     /// <see cref="ForeignKeyReferentialAction.NoAction"/> へ倒れる
     /// （<see cref="ForeignKeyReferentialActionHelper.Parse"/> の既定）。
-    /// 設定が無い場合は両アクション既定を返す（制約名は設定でなく名前付き Ref の名前が運ぶ）
+    /// 設定が無い場合は両アクション既定を返す（制約名は設定でなく名前付き Ref の名前が運ぶ）。
     /// </remarks>
     private static (
         ForeignKeyReferentialAction OnDelete,
@@ -955,7 +955,7 @@ public static partial class DbmlImporter
     /// <c>note: 'a, b'</c> のようにリテラル内へ含まれるカンマは区切りとして扱わない。
     /// リテラルの終わりはエスケープを 1 文字ずつ追って決める（<see cref="SplitOutsideLiterals"/>）。
     /// 「直前の 1 文字が <c>\</c> か」で判定すると、<c>\</c> で終わる文字列（<c>'C:\\'</c>）の閉じ引用を
-    /// エスケープと取り違え、後ろの設定まで説明に飲み込む
+    /// エスケープと取り違え、後ろの設定まで説明に飲み込む。
     /// </remarks>
     private static List<string> SplitOptions(string optionText) =>
         SplitOutsideLiterals(optionText, ',');
@@ -1073,7 +1073,7 @@ public static partial class DbmlImporter
     }
 
     /// <summary>1 行で閉じるリテラルを引用符ごと素通しで写し、次の走査位置を返す</summary>
-    /// <remarks>閉じないまま行末に達した場合は、その行の残りをリテラルとして扱う</remarks>
+    /// <remarks>閉じないまま行末に達した場合は、その行の残りをリテラルとして扱う。</remarks>
     private static int AppendLiteral(string raw, int start, char quote, StringBuilder builder)
     {
         builder.Append(raw[start]);
@@ -1239,7 +1239,7 @@ public static partial class DbmlImporter
     /// 多対多はジャンクションテーブル前提のためカラムを割り当てない。
     /// 両側の列数が食い違う行や、テーブルに存在しない列名を含む行は、その行の列対応だけを捨てて
     /// リレーション自体は残す（不正な索引行を読み飛ばすのと同じ寛容さ。列ペアなしのリレーションは
-    /// 外部キー句を作らないため、GUI 側で対応付けを補える）
+    /// 外部キー句を作らないため、GUI 側で対応付けを補える）。
     /// </remarks>
     private static void ResolveRelationshipColumns(
         IReadOnlyDictionary<string, Entity> entities,
@@ -1306,7 +1306,7 @@ public static partial class DbmlImporter
     /// <remarks>
     /// 名前は素の識別子と引用識別子（<c>Table "Order Details" {</c>）の双方を受け付ける。
     /// 名前の後ろのテーブル設定（<c>Table users [owner: 'x'] {</c>）は読み飛ばす
-    /// （QuickER が表せない情報しか載らないため、拒否せず無視する）
+    /// （QuickER が表せない情報しか載らないため、拒否せず無視する）。
     /// </remarks>
     [GeneratedRegex(
         """^Table\s+(?<table>"(?:\\.|[^"\\])*"|\S+)\s*(?:\[[^\]]*\]\s*)?\{$""",
@@ -1320,7 +1320,7 @@ public static partial class DbmlImporter
     /// <remarks>
     /// いずれも QuickER の意味モデルが表せない情報だけを持つため、ブロックごと読み飛ばす
     /// （他ツールが書いたファイルを従来どおり取り込めるようにするため）。
-    /// リレーションを運ぶ <c>Ref</c> は<b>含めない</b>——読み飛ばすと関係が黙って消える
+    /// リレーションを運ぶ <c>Ref</c> は<b>含めない</b>——読み飛ばすと関係が黙って消える。
     /// </remarks>
     [GeneratedRegex(
         @"^(project|enum|tablegroup|tablepartial|note|records)\b",
@@ -1370,7 +1370,7 @@ public static partial class DbmlImporter
     /// <summary>テーブルの説明を表す <c>Note: '...'</c> 行に一致する正規表現を生成する</summary>
     /// <remarks>
     /// リテラルの中身はエスケープを組で読む（<c>\\.</c>）。<c>\'</c> だけを組にすると、<c>\</c> で終わる文字列
-    /// （<c>'C:\\'</c>）の閉じ引用をエスケープと取り違える（カラム設定の note・索引の name も同じ）
+    /// （<c>'C:\\'</c>）の閉じ引用をエスケープと取り違える（カラム設定の note・索引の name も同じ）。
     /// </remarks>
     [GeneratedRegex(
         @"^Note:\s*'(?<note>(?:\\.|[^'\\])*)'$",
@@ -1394,7 +1394,7 @@ public static partial class DbmlImporter
     /// 設定ブロックは端点の後ろに置き、中身（<c>delete</c> / <c>update</c>）は <see cref="ParseRelationshipSettings"/> が解釈する。
     /// エンドポイントは単一列（<c>親.a</c>）と複合 Ref 構文（<c>親.(a, b)</c>）の双方を受け付ける。
     /// 複合の列リストと設定ブロックは、リテラル（引用識別子・単一引用符の文字列）の中の <c>)</c> / <c>]</c> で
-    /// 終わらない（<c>)</c> を含む引用列名の複合外部キーを書き出せるため）
+    /// 終わらない（<c>)</c> を含む引用列名の複合外部キーを書き出せるため）。
     /// </remarks>
     [GeneratedRegex(
         """^Ref(?:\s+(?<name>"(?:\\.|[^"\\])*"|\w+))?\s*:\s*(?<leftTable>"(?:\\.|[^"\\])*"|\w+)\.(?:\((?<leftColumns>(?:"(?:\\.|[^"\\])*"|[^)"])*)\)|(?<leftColumn>"(?:\\.|[^"\\])*"|\w+))\s*(?<symbol><>|<|>|-)\s*(?<rightTable>"(?:\\.|[^"\\])*"|\w+)\.(?:\((?<rightColumns>(?:"(?:\\.|[^"\\])*"|[^)"])*)\)|(?<rightColumn>"(?:\\.|[^"\\])*"|\w+))\s*(?:\[(?<settings>(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[^\]'"])*)\])?\s*$""",
@@ -1408,7 +1408,7 @@ public static partial class DbmlImporter
     /// <remarks>
     /// ここに一致した行はリレーション行として <see cref="RelationshipLineRegex"/> で解析し、解析できなければ
     /// 行を名指しして拒否する（端点の前に設定ブロックを置いた形もここで拾って拒否される）。
-    /// 名前の後ろに <c>:</c> が無いブロック形式（<c>Ref 名前 {</c>）は一致しない＝<see cref="RefKeywordLineRegex"/> が拒否する
+    /// 名前の後ろに <c>:</c> が無いブロック形式（<c>Ref 名前 {</c>）は一致しない＝<see cref="RefKeywordLineRegex"/> が拒否する。
     /// </remarks>
     [GeneratedRegex(
         """^Ref(?:\s+(?:"(?:\\.|[^"\\])*"|\w+))?\s*:""",
@@ -1417,7 +1417,7 @@ public static partial class DbmlImporter
     private static partial Regex RelationshipLineStartRegex();
 
     /// <summary>カラム設定のうち値つきの <c>ref:</c>（インライン参照）の書き出しに一致する正規表現を生成する</summary>
-    /// <remarks>ここに一致して <see cref="InlineReferenceLineRegex"/> に一致しない設定は、項目を名指しして断る</remarks>
+    /// <remarks>ここに一致して <see cref="InlineReferenceLineRegex"/> に一致しない設定は、項目を名指しして断る。</remarks>
     [GeneratedRegex(
         @"^ref\s*:",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
@@ -1427,7 +1427,7 @@ public static partial class DbmlImporter
     /// <summary>カラム設定のインライン参照 <c>ref: 記号 テーブル.列</c> に一致する正規表現を生成する</summary>
     /// <remarks>
     /// 記号は <c>Ref</c> 行と同じ 4 つ。テーブル名・列名は素の識別子と引用識別子の双方を受け付ける。
-    /// スキーマ修飾（<c>schema.table.column</c>）は <c>Ref</c> 行と同じく未対応
+    /// スキーマ修飾（<c>schema.table.column</c>）は <c>Ref</c> 行と同じく未対応。
     /// </remarks>
     [GeneratedRegex(
         """^ref\s*:\s*(?<symbol><>|<|>|-)\s*(?<table>"(?:\\.|[^"\\])*"|\w+)\.(?<column>"(?:\\.|[^"\\])*"|\w+)$""",

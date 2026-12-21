@@ -9,7 +9,7 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.ViewModels;
 
 /// <summary><see cref="MainViewModel"/> の選択・リレーション作成・Undo/Redo・コピー貼り付け等のロジックを検証するテストクラス</summary>
-/// <remarks>WPF UI スレッドに依存しないロジックのみを対象とする</remarks>
+/// <remarks>WPF UI スレッドに依存しないロジックのみを対象とする。</remarks>
 public class MainViewModelTests
 {
     /// <summary>AutoArrangeNewDiagram がエンティティを整列しつつ Undo 履歴に積まないこと（エンティティが無ければ何も起きないこと）を検証する</summary>

@@ -43,7 +43,7 @@ public sealed class PostgreSqlDdlGenerator : DdlGeneratorBase
     /// 基底の <see cref="DdlGeneratorBase.Build"/> は「全テーブルを CREATE → 全 FK を ALTER」で組むため、
     /// COMMENT はその全てが揃った末尾にまとめて出す（＝各 CREATE 直後に散らすより自然で、同期スクリプトが説明を
     /// 最後のセクションに置く順序とも一致する）。新値は空でないもののみ対象のため <c>IS NULL</c>（削除）は出さない。
-    /// 識別子・リテラルの整形は <see cref="PostgreSqlSyncScriptBuilder"/> の <c>COMMENT ON</c> 出力と揃える
+    /// 識別子・リテラルの整形は <see cref="PostgreSqlSyncScriptBuilder"/> の <c>COMMENT ON</c> 出力と揃える。
     /// </remarks>
     protected override void AppendDescriptions(StringBuilder sb, ErDiagram diagram) =>
         AppendDescriptionStatements(

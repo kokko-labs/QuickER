@@ -82,7 +82,7 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     }
 
     /// <summary>1 セクションの各文を対応する DDL 文へ変換し、<paramref name="statements"/> へ追加する</summary>
-    /// <remarks>writer が null / 空白を返した文（スキップ）は文を追加しない</remarks>
+    /// <remarks>writer が null / 空白を返した文（スキップ）は文を追加しない。</remarks>
     private static void AppendSection(List<string> statements, StepSection section)
     {
         foreach (var step in section.Steps)
@@ -320,7 +320,7 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     }
 
     /// <summary>外部キー制約を追加する ALTER TABLE 文を生成する</summary>
-    /// <remarks>Oracle は <c>ON UPDATE</c> を出力しない。指定がある場合は注意コメントを先頭に付す</remarks>
+    /// <remarks>Oracle は <c>ON UPDATE</c> を出力しない。指定がある場合は注意コメントを先頭に付す。</remarks>
     private static string? AppendAddForeignKey(AddForeignKeyStep step)
     {
         var columnPairs = step.ColumnPairs;
@@ -442,7 +442,7 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     /// <remarks>
     /// Oracle は <c>IS NULL</c> 構文が使えないため、削除は空文字 <c>IS ''</c> で表現する。
     /// 改行・<c>&amp;</c> を含む説明は PL/SQL ブロックになる（<see cref="OracleCommentStatement"/>）。
-    /// 文と文の間には常に「/」行が入るので、ブロックでもそのまま実行される
+    /// 文と文の間には常に「/」行が入るので、ブロックでもそのまま実行される。
     /// </remarks>
     private static string AppendSetTableDescription(SetTableDescriptionStep step) =>
         OracleCommentStatement.ForTable(
@@ -459,7 +459,7 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
         );
 
     /// <summary>NULL 許容句を返す（主キーまたは非 NULL 許容なら NOT NULL、それ以外は空）</summary>
-    /// <remarks>Oracle の ADD 句では NULL は既定のため明示しない</remarks>
+    /// <remarks>Oracle の ADD 句では NULL は既定のため明示しない。</remarks>
     private static string GetNullabilityClauseForAdd(Column column) =>
         ColumnNullability.AllowsNull(column) ? string.Empty : "NOT NULL";
 }

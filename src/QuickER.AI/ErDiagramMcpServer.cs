@@ -104,7 +104,7 @@ public sealed class ErDiagramMcpServer : IAsyncDisposable
     /// <summary>Authorization ヘッダー値が期待する Bearer トークンと一致するかを判定する</summary>
     /// <remarks>
     /// 通常の文字列比較は不一致位置で早期終了するため、応答時間の差からトークンを推測される余地を残す。
-    /// ループバック限定でも他プロセスからの試行はあり得るので固定時間比較を用いる
+    /// ループバック限定でも他プロセスからの試行はあり得るので固定時間比較を用いる。
     /// </remarks>
     internal static bool IsAuthorized(string? authorizationHeader, string expectedToken)
     {

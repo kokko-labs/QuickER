@@ -13,7 +13,7 @@ namespace QuickER.Provider.PostgreSql;
 public sealed class PostgreSqlSchemaSyncExecutor : ISchemaSyncExecutor
 {
     /// <summary>スクリプトを単一トランザクション内で実行する（途中で例外発生時は ROLLBACK する）</summary>
-    /// <remarks>全文成功時のみ COMMIT し、原子性を保証する</remarks>
+    /// <remarks>全文成功時のみ COMMIT し、原子性を保証する。</remarks>
     public async Task<SchemaSyncResult> ExecuteAsync(
         DbConnectionSettings settings,
         string script,

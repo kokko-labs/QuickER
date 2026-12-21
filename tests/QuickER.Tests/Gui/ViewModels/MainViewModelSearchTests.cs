@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// <summary>
 /// <see cref="MainViewModel"/> のエンティティ検索（Ctrl+F オーバーレイ）ロジックを検証するテストクラス
 /// </summary>
-/// <remarks>WPF UI スレッドに依存しない絞り込み・巡回・開閉ロジックのみを対象とする（視点適用は View 側の責務）</remarks>
+/// <remarks>WPF UI スレッドに依存しない絞り込み・巡回・開閉ロジックのみを対象とする（視点適用は View 側の責務）。</remarks>
 public class MainViewModelSearchTests
 {
     /// <summary>テーブル名・カラムを持つエンティティを VM に直接投入する</summary>
