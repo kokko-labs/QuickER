@@ -6,71 +6,67 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-21
+
+Highlights of this release:
+
+- QuickER and EF Core repositories can write to SQL Server tables that have triggers
+- Edit models can hold view-only items, and entities and edit models share a columns interface `I{Name}Columns`
+- MCP and built-in chat tools change an existing relationship without recreating it, and diagram edits name the named query includes they break
+- Check "Breaking changes" before upgrading. Each entry there says what to change
+
 ### Breaking changes
 
 #### Generated code
 
-- **`RowVersionConcurrency.UpdateSql` takes a new `inOwnTransaction` argument** — A call that commits on its own now wraps the statement that reads the version back in the same transaction as the write. If your own code calls this method, pass `false` inside a transaction the caller commits, and `true` otherwise.
-- **The runtime methods `GraphSaveOrder.For` and `UnboundedBinaryColumns.PreserveUnset` the generated code calls have changed shape** — `For` takes the stored rows of the updated rows (read with `GraphSaveOrder.StoredRowsToRead`), and `PreserveUnset` returns the columns it carried over. Regenerate the code and nothing needs rewriting; only your own code that calls `For` directly needs the new argument.
-- **An edit model collection refuses an instance it already holds** — `Add`, `Insert`, the indexer, `AddRange`, `InsertRange` and the constructor now throw an `InvalidOperationException` and change nothing when the same instance sits at another position or is listed twice; assigning an element to its own position still works. The range methods read the whole list first, so an enumerator that throws partway now inserts nothing.
-- **An edit model's `ValidateUniqueAsync` is renamed to `ValidateUniquenessAsync`** — The rename covers the edit model, the `EditModelCollection<T>` extension and `IEditModelRepositoryChecks<TRepository>`, and the old name is not kept. Change your calls to the new name.
-- **Tables named `sync_binary` or `sync_binaries` now stop generation** — Their columns interface name `ISyncBinaryColumns` is a type the sync support declares, so generation stops whatever the options, as it now does for a column whose property name equals its table's `I{Name}Columns`. Rename the table or the column.
+- **The runtime methods `RowVersionConcurrency.UpdateSql`, `GraphSaveOrder.For` and `UnboundedBinaryColumns.PreserveUnset` have changed shape** — Regenerated code needs no rewriting. If your own code calls them, pass `inOwnTransaction` to `UpdateSql` to say whether the call commits on its own, and pass the stored values of the updated rows (read with `GraphSaveOrder.StoredRowsToRead`) to `For`
+- **An edit model collection refuses an instance it already holds** — `Add`, `Insert`, the indexer, `AddRange` and the other ways in throw an `InvalidOperationException` and change nothing when the same instance would sit in two places. Code that added the same row twice must add it once
+- **An edit model's `ValidateUniqueAsync` is renamed to `ValidateUniquenessAsync`** — The rename covers the edit model, the `EditModelCollection<T>` extension and `IEditModelRepositoryChecks<TRepository>`, and the old name is not kept. Change your calls to the new name
+- **Tables named `sync_binary` or `sync_binaries` now stop generation** — So does a column whose property name equals its table's `I{Name}Columns`, whatever the options. Rename the table or the column
 
 ### Added
 
 #### Generated code
 
-- **`OnPropertyChanged` and `SetProperty` on an edit model can omit the property name** — The name parameter carries `CallerMemberName`, so a property you add in a partial edit model can call them without the name, and the notification names the calling property.
-- **Edit models can hold view-only items** — The partial hook `CollectViewOnlyColumns` adds inputs that have no column; they take part in the required check, `RevertInput` and the row edit, and the mapper's load and save read-back keep their values, inputs and errors. Call `RevertInput` or set the property to reset one.
-- **Binding setters of an edit model can be one line** — `SetTextInput`, `SetParsedInput<TValue>`, `SetBinaryInput` and three value-object forms accept, convert and commit an input the way a generated setter does, for a view-only item or a handwritten edit model.
-- **Each table gets a read-only interface `I{Name}Columns`** — When edit models are generated, both the entity and the edit model implement it, so a rule written once against the columns serves the stored row and the screen.
-- **The code generation guide draws the generated base classes as class diagrams** — Value objects, entities with edit models and mappers, and repositories are shown as Mermaid diagrams in place of the text tree. A test checks every arrow and name against the runtime and generated types.
+- **Edit models can hold view-only items, and their partial properties take less code** — Items without a column, added by the partial hook `CollectViewOnlyColumns`, take part in the required check, `RevertInput` and the row edit, and keep their values across load and save. Setters fit on one line with `SetTextInput` and the like, and `OnPropertyChanged` and `SetProperty` can omit the property name
+- **Each table gets a read-only interface `I{Name}Columns`** — When edit models are generated, both the entity and the edit model implement it, so a rule written once against the columns serves the stored row and the screen
 
 #### Diagram editing
 
-- **Diagram edits that break a named query's include now name it** — When removing a relationship, changing its type, changing a primary key or a similar edit leaves an include with no path, the GUI names it on the status bar and the MCP and built-in chat tools name it in a note in the response, per query. The queries are not rewritten
+- **Diagram edits that break a named query's include now name it** — When removing a relationship, changing its type, changing a primary key or a similar edit leaves an include with no path, the GUI names it on the status bar and the MCP and built-in chat tools name it in the response, per query. The queries are not rewritten
 
 #### AI chat & MCP
 
-- **The tool `set_relationship_property` changes an existing relationship** — It changes only the given type, column pairs, referential actions, two flags and constraint name, with the same checks as `add_relationship`, and in the GUI one Undo reverts it. When column pairs are cleared, the hint now points to this tool instead of recreating the relationship
-- **`add_relationship` takes ON DELETE and ON UPDATE** — Pass them in `on_delete` and `on_update`; an omitted one is NO ACTION
+- **Tools change a relationship without recreating it and set its referential actions** — `set_relationship_property` changes only the given type, column pairs, referential actions, two flags and constraint name, and in the GUI one Undo reverts it. `add_relationship` takes `on_delete` and `on_update`, and `get_diagram_summary` shows referential actions other than NO ACTION
 
 #### Bidirectional sync
 
-- **Your own triggers on a synced table can tell the engine's writes apart** — The column `applying` of `quicker_sync_state` is a contract: it is 1 only while a sync or refresh applies rows and during `WriteUntrackedAsync`. Add `WHEN (SELECT applying FROM quicker_sync_state) = 0` to fire a trigger for device writes only.
+- **Your own triggers on a synced table can tell the engine's writes apart** — The column `applying` of `quicker_sync_state` is 1 only while a sync or refresh applies rows and during `WriteUntrackedAsync`. Add `WHEN (SELECT applying FROM quicker_sync_state) = 0` to fire a trigger for device writes only
 
 ### Changed
 
 #### Generated code
 
-- **`BulkInsertAsync` on SQL Server now fires insert triggers** — SqlBulkCopy runs with `FireTriggers`, so the table's insert triggers run as they do for `InsertAsync`. A trigger fires once for the whole bulk statement, not once per row.
-- **Save hooks of a row that takes a released unique value fire after the row that gives it up** — In a graph save where a new or updated row comes before the updated row whose unique value it takes, the Before and After hooks of that row now fire after those of the row that gives the value up. A save whose rows already come in a fitting order keeps its order.
-
-#### AI chat & MCP
-
-- **`get_diagram_summary` shows referential actions other than NO ACTION** — They follow the column pairs on the relationship line, like `, on delete CASCADE` or `, on update SET NULL`
+- **`BulkInsertAsync` on SQL Server now fires insert triggers** — The table's insert triggers run as they do for `InsertAsync`. A trigger fires once for the whole bulk statement, not once per row
 
 #### Documentation
 
-- **The code generation guide is split into an entry page and seven topic pages** — `docs/code-generation.md` keeps the overview and the shared sections, and the rest moved to `docs/code-generation-{saving,queries,backends,columns,extending,remote,sync}.md`. Links to the documentation in the generated API reference and code comments now point to the new pages
+- **The code generation guide is split into an entry page and seven topic pages, and draws the generated base classes as class diagrams** — The entry page `docs/code-generation.md` leads to the sections that moved to `docs/code-generation-{saving,queries,backends,columns,extending,remote,sync}.md`. Links in the generated API reference and code comments point to the new pages
 
 ### Fixed
 
 #### Generated code
 
-- **QuickER repositories can write to SQL Server tables that have triggers** — The new version is read back with a SELECT in the same transaction instead of an `OUTPUT` clause, and the row count comes from `@@ROWCOUNT`, so the write is no longer refused with Msg 334 and rows written by triggers are not counted.
-- **EF Core repositories can write to SQL Server tables that have triggers** — The generated DbContext turns off the `OUTPUT` clause, and `SqlServerRowCountInterceptor` reads the counts of `ExecuteDeleteAsync` and `ExecuteUpdateAsync` from `@@ROWCOUNT`. If you configure the DbContext without `AddGeneratedEfCoreRepositories`, add this interceptor too.
-- **An edit model's parent reference property raises change notifications** — Loading a different parent into the same edit model left a bound display showing the old parent. Setting a different parent edit model now raises a notification, and setting the same instance does not.
-- **A graph save writes the row that gives up a unique value before the row that takes it** — When a new or updated row was passed before an updated row whose unique value or alternate key it takes, the QuickER repositories were refused by the database. Every backend now writes the row that gives the value up first, also along a chain of such rows and when the row that takes the value is above the row that gives it up.
-- **The in-memory repository keeps what another writer wrote during a save hook** — When another writer removed a row that a save deletes and adds again, the save now writes the new row as a database would, instead of failing with `NotFound`. Without a row version or with `ForceOverwrite`, publishing writes only the columns the save wrote, so another writer's blob or column written meanwhile is no longer put back to an older value.
-- **Accepting an edit model save handles rows under a saved deletion and inputs that could not be converted** — Rows set aside by `Remove()` under a row whose deletion was saved leave the deletion tracking, and a row that left on acceptance, by `AcceptSaved` or `AcceptChanges()`, is no deletion target when added back: `MarkAdded()` inserts it. An input that could not be converted when the graph was built keeps its text and conversion error.
+- **QuickER and EF Core repositories can write to SQL Server tables that have triggers** — Writes used to be refused with Msg 334, or counted the rows the triggers wrote. If you configure the DbContext without `AddGeneratedEfCoreRepositories`, add `SqlServerRowCountInterceptor` too
+- **An edit model's parent reference property raises change notifications** — Loading a different parent into the same edit model left a bound display showing the old parent
+- **A graph save writes the row that gives up a unique value before the row that takes it** — When the row that takes the value came first, the QuickER repositories were refused by the database. Every backend now writes the row that gives the value up first, and the Save hooks of the row that takes it fire after those of the other row
+- **The in-memory repository keeps what another writer wrote during a save hook** — A save that deletes and adds back a row another writer removed meanwhile writes the new row instead of failing with `NotFound`, and a save without a row version or with `ForceOverwrite` no longer puts columns or blobs written meanwhile back to older values
+- **Accepting an edit model save handles rows under a saved deletion and inputs that could not be converted** — Rows removed with `Remove()` under a row whose deletion was saved leave the deletion tracking, and a row that left on acceptance can be inserted again with `MarkAdded()`. An input that could not be converted when the graph was built keeps its text and conversion error after acceptance
 
 #### DB sync & DDL
 
-- **DB sync names and leaves out primary keys that would get the same default name** — On SQL Server, PostgreSQL and Oracle, when two primary keys the sync creates get the same `PK_{table}` name, it leaves out adding the table or changing the primary key until no two share a name, together with the changes that need it. The database used to refuse the second primary key while the script ran.
-- **SQLite sync names and leaves out a foreign key whose parent key uses a collation registered outside the database** — QuickER's connection cannot check such a foreign key, so adding it to a child table that could be checked before rolled the whole sync back. A table the sync would add with such a foreign key is left out as a whole.
-- **MySQL and Oracle sync names the constraints a later presumably refused statement leaves dropped** — The sync moves only one statement it presumes refused to the start, so when there are two or more and none known to be refused, the confirmation names the constraints dropped before a later one and added back after it.
-- **SQLite table rebuilds no longer fail when the database has a table named `{table}_quicker_rebuild`** — The temporary table is now named `quicker_sync_rebuild_{table}`, under the prefix QuickER reserves, so it cannot collide with your own tables. The script drops a leftover table with that name first, so a sync script that failed partway when run by hand does not block the next rebuild.
+- **DB sync leaves out or names more changes that would be refused partway or roll the whole sync back** — It leaves out and names primary keys sharing the default name `PK_{table}` on SQL Server, PostgreSQL and Oracle, and SQLite foreign keys to a parent key with a collation registered outside the database. On MySQL and Oracle, with two or more statements presumed refused, the confirmation before the sync names the constraints that could stay dropped
+- **SQLite table rebuilds no longer fail when the database has a table named `{table}_quicker_rebuild`** — The temporary table now uses the reserved prefix as `quicker_sync_rebuild_{table}`, and the script first drops one left by a sync script that failed partway
 
 #### AI chat & MCP
 
@@ -1268,7 +1264,8 @@ Distributed as a GUI (Setup.exe and Portable zip, in a full self-contained chann
 
 The repository is mixed-license: the core is MIT, while the AI features, the code generation, the CLI, and the MCP tool-execution host (8 projects) are PolyForm Noncommercial 1.0.0 plus additional grants — currently free for everyone including commercial use, with commercial use of the basic code generation granted permanently. The terms are in [LICENSE-NC.md](LICENSE-NC.md); [LICENSING.md](LICENSING.md) explains them in plain language.
 
-[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/kokko-labs/QuickER/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.10.0
 [0.9.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.9.0
 [0.8.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.8.0
 [0.7.0]: https://github.com/kokko-labs/QuickER/releases/tag/v0.7.0
