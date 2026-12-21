@@ -836,7 +836,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         open + name.Replace(close, close + close) + close;
 
     /// <summary>文字列を C# の通常文字列リテラル（前後の <c>"</c> 込み）へ変換する</summary>
-    /// <remarks>改行も空白 1 つへ畳む（畳まないと 1 行前提の通常リテラルが行をまたいで壊れる）</remarks>
+    /// <remarks>改行も空白 1 つへ畳む（畳まないと 1 行前提の通常リテラルが行をまたいで壊れる）。</remarks>
     private static string CSharpLiteral(string value) =>
         "\"" + EscapeNameForCSharpString(value) + "\"";
 

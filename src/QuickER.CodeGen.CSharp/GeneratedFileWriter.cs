@@ -8,7 +8,7 @@ namespace QuickER.CodeGen.CSharp;
 /// <summary>
 /// 生成結果のファイルをディスクへ書き出すライター
 /// </summary>
-/// <remarks>誤って手書きコードを上書きしないよう、出力対象を ".g.cs"（生成コード）・".g.md"（生成 API リファレンス）拡張子のファイルに限定する</remarks>
+/// <remarks>誤って手書きコードを上書きしないよう、出力対象を ".g.cs"（生成コード）・".g.md"（生成 API リファレンス）拡張子のファイルに限定する。</remarks>
 public sealed class GeneratedFileWriter
 {
     /// <summary>
@@ -98,7 +98,7 @@ public sealed class GeneratedFileWriter
     /// <summary>
     /// 生成ファイルの書き出し先の絶対パスを求める（書き出しと照合が同じ規則でパスを解決するための単一の正本）
     /// </summary>
-    /// <remarks>ディレクトリは作らない（作成は書き出し側の責務）</remarks>
+    /// <remarks>ディレクトリは作らない（作成は書き出し側の責務）。</remarks>
     /// <exception cref="InvalidOperationException"><see cref="WriteFiles"/> の例外条件を参照</exception>
     private static string ResolveTargetPath(string outputDirectory, GeneratedFile file)
     {

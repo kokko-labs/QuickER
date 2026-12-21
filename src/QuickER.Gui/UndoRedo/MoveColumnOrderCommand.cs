@@ -48,7 +48,7 @@ public class MoveColumnOrderCommand : IUndoableCommand
     }
 
     /// <summary>現在位置を基準にカラムを安全に移動する</summary>
-    /// <remarks>記録時から件数や位置が変動していても破綻しないよう都度現在位置を取得する</remarks>
+    /// <remarks>記録時から件数や位置が変動していても破綻しないよう都度現在位置を取得する。</remarks>
     private void MoveTo(int targetIndex)
     {
         var currentIndex = _columns.IndexOf(_column);

@@ -56,7 +56,7 @@ internal sealed record SafeModeRemoval(string File, string Method, int Mutants);
 /// <param name="TestTypeInitializerFailures">
 /// テストサーバーのログに出たテストの型の初期化の失敗（「型（N 回）」・型の序数の順。前の版の要約では null）
 /// </param>
-/// <remarks>後ろの 6 つは既定値を持つ（前の版の summary.json を「前回」として読み戻せる）</remarks>
+/// <remarks>後ろの 6 つは既定値を持つ（前の版の summary.json を「前回」として読み戻せる）。</remarks>
 internal sealed record MutationSummary(
     string Target,
     IReadOnlyList<MutationUnitCounts> Units,

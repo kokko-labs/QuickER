@@ -150,22 +150,22 @@ internal abstract class MockAgentAdapter : IMatrixAdapter
     public abstract bool? ExpectedAvailability(bool backendAvailable);
 
     /// <summary>未ログインの <c>Error</c> の期待値</summary>
-    /// <remarks><see cref="MockAgentCapability.DetectsNotLoggedIn"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="MockAgentCapability.DetectsNotLoggedIn"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual string ExpectedNotLoggedInError =>
         throw new NotSupportedException("この実行器は未ログインを見分けない");
 
     /// <summary>接続断の <c>Error</c> の期待値</summary>
-    /// <remarks><see cref="MockAgentCapability.ReportsDisconnect"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="MockAgentCapability.ReportsDisconnect"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual string ExpectedDisconnectError =>
         throw new NotSupportedException("この実行器は接続断を知らせない");
 
     /// <summary>ツールの活動の 1 手が進捗に出す名前の期待値</summary>
-    /// <remarks><see cref="MockAgentCapability.ForwardsToolActivityToProgress"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="MockAgentCapability.ForwardsToolActivityToProgress"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual string ExpectedToolActivityText =>
         throw new NotSupportedException("この実行器はツールの活動を進捗へ流さない");
 
     /// <summary>実行中の中断がバックエンドへ渡す宛先の期待値（宛先を運ばなければ null）</summary>
-    /// <remarks><see cref="MockAgentCapability.InterruptCompletesViaEvent"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="MockAgentCapability.InterruptCompletesViaEvent"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual string? ExpectedInterruptTarget => null;
 
     /// <summary>組を作る</summary>

@@ -1,7 +1,7 @@
 namespace QuickER.Tests.AI.Mock.Agents;
 
 /// <summary>ターンの途中でバックエンドが流す 1 手（実行器に依らない中立の台本）</summary>
-/// <remarks>アダプタがそのバックエンドの入口（イベントの発火・クライアントの戻り値・エンジンの通知）へ訳す</remarks>
+/// <remarks>アダプタがそのバックエンドの入口（イベントの発火・クライアントの戻り値・エンジンの通知）へ訳す。</remarks>
 internal abstract record MockAgentStep
 {
     /// <summary>アシスタントの文章の差分</summary>

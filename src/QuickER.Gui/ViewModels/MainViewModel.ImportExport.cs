@@ -21,7 +21,7 @@ namespace QuickER.ViewModels;
 /// <remarks>
 /// 自動保存・復元、文書の保存／読込と外部変更検知を担当する。エクスポート・インポートの
 /// 実行本体は <see cref="DiagramExportService"/> / <see cref="DiagramImportService"/> へ抽出済みで、
-/// ここはコマンドの委譲と <see cref="IDiagramTransferHost"/>（サービスへ貸す能力）の実装だけを持つ
+/// ここはコマンドの委譲と <see cref="IDiagramTransferHost"/>（サービスへ貸す能力）の実装だけを持つ。
 /// </remarks>
 public partial class MainViewModel : IDiagramTransferHost
 {
@@ -51,7 +51,7 @@ public partial class MainViewModel : IDiagramTransferHost
     private string? _currentFilePath;
 
     /// <summary>最後に読込／上書き保存した時点のファイル内容の SHA-256（16 進・未保存時は null）</summary>
-    /// <remarks>自動保存メタへ書き出し、外部変更検知（ステージ B）で現ファイルとの一致判定に用いる</remarks>
+    /// <remarks>自動保存メタへ書き出し、外部変更検知（ステージ B）で現ファイルとの一致判定に用いる。</remarks>
     private string? _lastKnownFileHash;
 
     /// <summary>最終読込／上書き保存時点の Undo 世代（この値と現在世代が異なればダーティ）</summary>
@@ -503,7 +503,7 @@ public partial class MainViewModel : IDiagramTransferHost
     /// <summary>最後に保存／読込した JSON のファイル名（拡張子なし。現在パスから導出する）</summary>
     /// <remarks>
     /// ウィンドウタイトルと印刷ダイアログのタイトル入力欄の初期値に使用する。
-    /// 保存フォーマット・Undo 履歴には一切関与しない（無題のときは null）
+    /// 保存フォーマット・Undo 履歴には一切関与しない（無題のときは null）。
     /// </remarks>
     public string? LastDocumentFileName =>
         string.IsNullOrEmpty(CurrentFilePath)
@@ -530,7 +530,7 @@ public partial class MainViewModel : IDiagramTransferHost
     public bool HasNothingToLose => Entities.Count == 0 && Queries.Count == 0 && !IsDirty;
 
     /// <summary>ウィンドウタイトル（無題は「QuickER」、ファイル紐付きは「ファイル名 - QuickER」・ダーティ時は * 付き）</summary>
-    /// <remarks>無題（パスなし）のダーティは * を付けず「QuickER」のままにする（保存先が無く * が意味を持たないため）</remarks>
+    /// <remarks>無題（パスなし）のダーティは * を付けず「QuickER」のままにする（保存先が無く * が意味を持たないため）。</remarks>
     public string WindowTitle =>
         string.IsNullOrEmpty(LastDocumentFileName)
             ? "QuickER"
@@ -555,7 +555,7 @@ public partial class MainViewModel : IDiagramTransferHost
     /// <summary>永続化先（設定ストア・自動保存ファイル）を差し替える（テスト専用。Initialize/AutoSave 前に呼ぶこと）</summary>
     /// <remarks>
     /// 設定メニューの小さな VM（言語・更新確認）も差し替えた保存先で作り直す（残すと、テストの切り替えが
-    /// 開発者の実際の gui-settings.json へ書き込まれる）
+    /// 開発者の実際の gui-settings.json へ書き込まれる）。
     /// </remarks>
     internal void UsePersistenceForTests(GuiAppSettingsStore settingsStore, string autoSavePath)
     {
@@ -605,7 +605,7 @@ public partial class MainViewModel : IDiagramTransferHost
     /// <remarks>
     /// 確認ダイアログの前後で比べ、確認の間に図が変わったか（入れ子のメッセージループの中で走った外部変更の
     /// 自動再読込・AI のツールの編集など）を知るために使う。確認の前に読んだ図から作った結果を、変わった後の図へ
-    /// 当てると、その間の変更を黙って捨てる（対象 DBMS の切替・Excel 定義書・DB・C# コードの取込）
+    /// 当てると、その間の変更を黙って捨てる（対象 DBMS の切替・Excel 定義書・DB・C# コードの取込）。
     /// </remarks>
     internal long DiagramRevision => _diagramRevision;
 
@@ -800,7 +800,7 @@ public partial class MainViewModel : IDiagramTransferHost
     /// 図はキャンバスの Visual を写すのではなく、VM から直接ベクタ描画する
     /// （<see cref="DiagramPrintService"/> → <see cref="DiagramVectorRenderer"/>）。
     /// 選択枠・減光など画面状態の影響を受けないため、キャンバス参照の受け渡しや
-    /// IsSelected / IsDimmed のスナップショット・復元は不要
+    /// IsSelected / IsDimmed のスナップショット・復元は不要。
     /// </remarks>
     [RelayCommand]
     private void PrintDiagram()
@@ -834,7 +834,7 @@ public partial class MainViewModel : IDiagramTransferHost
     }
 
     /// <summary>現在の ER 図を意味モデル（<see cref="ErDiagram"/>・視覚情報なし）へ変換する</summary>
-    /// <remarks>名前付きクエリ定義（<see cref="Queries"/>）も保存単位として含める</remarks>
+    /// <remarks>名前付きクエリ定義（<see cref="Queries"/>）も保存単位として含める。</remarks>
     public ErDiagram ToDiagramModel() =>
         new()
         {
@@ -1279,7 +1279,7 @@ public partial class MainViewModel : IDiagramTransferHost
         document.Layout is null or { Count: 0 };
 
     /// <summary>外部変更監視サービスと一時通知タイマを破棄する</summary>
-    /// <remarks>DI シングルトンとして生成されるため、コンテナ破棄時に呼ばれる（FileSystemWatcher の解放）</remarks>
+    /// <remarks>DI シングルトンとして生成されるため、コンテナ破棄時に呼ばれる（FileSystemWatcher の解放）。</remarks>
     public void Dispose()
     {
         _fileWatcher.FileChanged -= OnDocumentFileChanged;

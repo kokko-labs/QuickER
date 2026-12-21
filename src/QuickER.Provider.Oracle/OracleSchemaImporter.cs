@@ -44,7 +44,7 @@ public class OracleSchemaImporter : ISchemaImporter
     }
 
     /// <summary>既に開かれた接続でスキーマを取得する（テストや接続再利用向け）</summary>
-    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく</remarks>
+    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく。</remarks>
     /// <param name="conn">既に開かれた接続</param>
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
@@ -252,7 +252,7 @@ ORDER BY cc.table_name, cc.position";
     /// <summary>UNIQUE 制約の構成列を宣言順に取得するクエリ（モデルの一意制約・1 対 1 判定に用いる）</summary>
     /// <remarks>
     /// <c>constraint_type = 'U'</c> の真の UNIQUE 制約のみを対象とする（<c>CREATE UNIQUE INDEX</c> による
-    /// 素の一意インデックスは user_constraints に現れないため自然に除外される）。position が宣言順を表す
+    /// 素の一意インデックスは user_constraints に現れないため自然に除外される）。position が宣言順を表す。
     /// </remarks>
     private const string UniqueConstraintSql =
         @"SELECT cc.table_name, cc.constraint_name, cc.column_name, cc.position
@@ -314,12 +314,12 @@ WHERE constraint_type IN ('P', 'U', 'R') AND status = 'DISABLED'
 ORDER BY constraint_name";
 
     /// <summary>テーブルコメントを取得するクエリ</summary>
-    /// <remarks>COMMENT ON TABLE 未設定のテーブルは comments が NULL になるため、ここで除外する</remarks>
+    /// <remarks>COMMENT ON TABLE 未設定のテーブルは comments が NULL になるため、ここで除外する。</remarks>
     private const string TableCommentsSql =
         "SELECT table_name, comments FROM user_tab_comments WHERE comments IS NOT NULL";
 
     /// <summary>カラムコメントを取得するクエリ</summary>
-    /// <remarks>COMMENT ON COLUMN 未設定の列は comments が NULL になるため、ここで除外する</remarks>
+    /// <remarks>COMMENT ON COLUMN 未設定の列は comments が NULL になるため、ここで除外する。</remarks>
     private const string ColumnCommentsSql =
         "SELECT table_name, column_name, comments FROM user_col_comments WHERE comments IS NOT NULL";
 
@@ -915,7 +915,7 @@ ORDER BY constraint_name";
     }
 
     /// <summary>user_constraints.delete_rule を参照アクションへ変換する</summary>
-    /// <remarks>CASCADE / SET NULL / NO ACTION（既定）。Oracle に更新側のアクションは無い</remarks>
+    /// <remarks>CASCADE / SET NULL / NO ACTION（既定）。Oracle に更新側のアクションは無い。</remarks>
     private static ForeignKeyReferentialAction MapReferentialAction(string? rule) =>
         ForeignKeyReferentialActionHelper.Parse(rule);
 

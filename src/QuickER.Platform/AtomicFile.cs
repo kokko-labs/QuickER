@@ -71,7 +71,7 @@ public static class AtomicFile
     private const int RetryAttemptCount = 5;
 
     /// <summary>リトライの待ち時間（ミリ秒・試行ごとに 10ms ずつ延ばす＝合計 100ms 程度）</summary>
-    /// <remarks>回数と同じ理由で差し替えと読み取りで共有する</remarks>
+    /// <remarks>回数と同じ理由で差し替えと読み取りで共有する。</remarks>
     private const int RetryDelayStepMilliseconds = 10;
 
     /// <summary>一時ファイル名の、元の名前の後ろに足す部分の長さ（<c>.</c>＋GUID の 32 桁＋<c>.tmp</c>）</summary>

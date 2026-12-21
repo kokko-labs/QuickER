@@ -57,7 +57,7 @@ internal sealed record MockRunnerScenario(
 );
 
 /// <summary>ランナーの流れの表の 1 行を流す文脈（作業フォルダ・偽の実行器・偽のビルド検証器・進捗）</summary>
-/// <remarks>作業フォルダは <see cref="TestTempFolder"/> に行ごとに作り、破棄で中身ごと消す</remarks>
+/// <remarks>作業フォルダは <see cref="TestTempFolder"/> に行ごとに作り、破棄で中身ごと消す。</remarks>
 internal sealed class MockRunnerContext : IDisposable
 {
     /// <summary>プロジェクト名（スキャフォールドのレイアウト規則に合わせてフォルダを作る）</summary>
@@ -135,7 +135,7 @@ internal sealed class MockRunnerContext : IDisposable
         );
 
     /// <summary>行のターゲットの成果物（プロジェクトフォルダ配下の csproj と、ターゲットの UI のファイル 1 つ）を書く副作用</summary>
-    /// <remarks>ターゲットに依らない流れの行が使う（WPF は App.xaml・Blazor は Home.razor。どちらも成果物の検索パターンに当たる）</remarks>
+    /// <remarks>ターゲットに依らない流れの行が使う（WPF は App.xaml・Blazor は Home.razor。どちらも成果物の検索パターンに当たる）。</remarks>
     public Action<string> WriteTargetArtifacts() =>
         dir => WriteProjectFiles(dir, (Scenario.Target.UiFile, Scenario.Target.UiContent));
 

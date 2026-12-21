@@ -850,7 +850,7 @@ internal static partial class SyncEngineFixedRows
     /// </summary>
     /// <remarks>
     /// 再開点を書かないと、次の同期は古い再開点から取り直す。取り直した行は基準の版が同じなのでエコーとして書かれず、端末と
-    /// サーバーの内容には出ない（観測できるのは取得した行の有無だけ）
+    /// サーバーの内容には出ない（観測できるのは取得した行の有無だけ）。
     /// </remarks>
     private static async Task ResumePointsAsync(SyncEngineFixedHarness h, CancellationToken ct)
     {
@@ -4395,7 +4395,7 @@ internal static partial class SyncEngineFixedRows
     /// 無い端末で断る。対照として、元の記述子（参照が一覧に載る）のエンジンと、端末に無い表の名前を一覧に載せないエンジンは通る
     /// </summary>
     /// <remarks>
-    /// 同期のモデルの図にはそうした外部キーが無いので、記述子を写して作る（記述子の init のプロパティを反射で書き換える）
+    /// 同期のモデルの図にはそうした外部キーが無いので、記述子を写して作る（記述子の init のプロパティを反射で書き換える）。
     /// </remarks>
     private static async Task RefreshUnlistedReferringTableAsync(
         SyncEngineFixedHarness h,
@@ -4559,7 +4559,7 @@ internal static partial class SyncEngineFixedRows
     /// <summary>SyncFixture の端末：NULL 許容の計算列のある行を降ろせ、端末の計算列は NULL のまま</summary>
     /// <remarks>
     /// 計算列は差分の SELECT に載る（行として届く）が、ローカルの行の口（<c>SqliteLocalRowStore</c>）は計算列を書き込みから外すので、
-    /// 式を持たない端末の列は NULL のまま。NOT NULL なら書かない列の制約で降ろせない（NULL 許容だから成り立つ）
+    /// 式を持たない端末の列は NULL のまま。NOT NULL なら書かない列の制約で降ろせない（NULL 許容だから成り立つ）。
     /// </remarks>
     private static async Task SyncFixtureNullableComputedColumnAsync(
         SyncEngineFixedHarness _,

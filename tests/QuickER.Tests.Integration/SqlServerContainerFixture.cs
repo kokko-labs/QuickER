@@ -96,7 +96,7 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
     }
 
     /// <summary>対象データベースの全 FK 制約と全テーブルを DROP し、各テストをクリーンな状態から始める</summary>
-    /// <remarks>データベースは使い回し、FK を先に落としてから全テーブルを削除する方式で独立性を確保する</remarks>
+    /// <remarks>データベースは使い回し、FK を先に落としてから全テーブルを削除する方式で独立性を確保する。</remarks>
     public async Task ResetSchemaAsync(CancellationToken ct = default)
     {
         // 先に全 FK 制約を落とし、その後で全ユーザーテーブルを削除する（削除順の依存を避ける）
@@ -126,7 +126,7 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
     }
 
     /// <summary>任意の SQL スクリプトをコンテナ上で実行するヘルパー（DDL のセットアップ用）</summary>
-    /// <remarks>GO 区切りは扱わないため、単一バッチとして実行できる DDL を渡すこと</remarks>
+    /// <remarks>GO 区切りは扱わないため、単一バッチとして実行できる DDL を渡すこと。</remarks>
     public async Task ExecuteAsync(string sql, CancellationToken ct = default)
     {
         await using var conn = new SqlConnection(ConnectionString);

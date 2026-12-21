@@ -4,7 +4,7 @@ using QuickER.Model;
 namespace QuickER.Provider.SqlServer;
 
 /// <summary>SQL Server の識別子整形ユーティリティ</summary>
-/// <remarks>括弧付け・エスケープ・スキーマ分解などを複数の Builder / Importer で共有する</remarks>
+/// <remarks>括弧付け・エスケープ・スキーマ分解などを複数の Builder / Importer で共有する。</remarks>
 public static class SqlIdentifier
 {
     /// <summary>識別子の長さの上限（128 の UTF-16 コード単位。値の正本は <see cref="IdentifierLengthLimits"/>）</summary>

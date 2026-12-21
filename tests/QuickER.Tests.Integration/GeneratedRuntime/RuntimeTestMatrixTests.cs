@@ -503,7 +503,7 @@ public static class RuntimeTestNaming
     /// <remarks>
     /// 区別の語は、同じ機能 × 実装先を担当するクラスが 2 本以上あるときに名前を分ける語。大文字で始め（語の境目）、
     /// 実装先の名前（<see cref="RuntimeTarget"/> の値の名前）で始めない（リポジトリなしのクラスがサーバーを名乗る名前や、
-    /// 別の実装先を担当する名前に読めないようにする）
+    /// 別の実装先を担当する名前に読めないようにする）。
     /// </remarks>
     /// <param name="className">クラスの名前</param>
     /// <param name="cells">そのクラスの担当</param>

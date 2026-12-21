@@ -357,7 +357,7 @@ public class ForeignKeyColumnResolverTests
     /// ViewModel を写した意味モデル（GUI の呼び方）でも、自動ペア化が親主キーの実効順に従うことを検証する
     /// </summary>
     /// <remarks>
-    /// GUI は ViewModel を <c>ToModel()</c> で写して渡すので、写しが主キーの順序を運ぶことまでを確かめる
+    /// GUI は ViewModel を <c>ToModel()</c> で写して渡すので、写しが主キーの順序を運ぶことまでを確かめる。
     /// </remarks>
     [Fact(DisplayName = "自動ペア化（ViewModel 版）は親主キーの実効順で列ペアを作る")]
     public void ResolveColumnPairs_ViewModel_FollowsPrimaryKeyOrder()

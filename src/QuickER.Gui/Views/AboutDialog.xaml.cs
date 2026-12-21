@@ -13,7 +13,7 @@ namespace QuickER.Views;
 /// <summary>アプリの版・実行環境・著作権・リポジトリ・ドキュメントを表示するバージョン情報ダイアログ</summary>
 /// <remarks>
 /// 表示するだけで状態をほぼ持たないため ViewModel は設けず、コードビハインドで <see cref="AboutInfo"/> を流し込む
-/// （印刷オプションダイアログと同じ流儀）。表示内容の組み立ては <see cref="AboutInfo"/> 側で単体テストする
+/// （印刷オプションダイアログと同じ流儀）。表示内容の組み立ては <see cref="AboutInfo"/> 側で単体テストする。
 /// </remarks>
 public partial class AboutDialog : Window
 {

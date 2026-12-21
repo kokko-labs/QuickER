@@ -174,7 +174,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>エンティティの主キーと各一意制約が、それぞれ何行ぶん違う値の組を作れるかの最小</summary>
-    /// <remarks>組は構成列のどれか 1 つが違えば違うので、組の行数は構成列ごとの行数の最大になる</remarks>
+    /// <remarks>組は構成列のどれか 1 つが違えば違うので、組の行数は構成列ごとの行数の最大になる。</remarks>
     private int ConstraintCapacity(Entity entity, IReadOnlyDictionary<Guid, Column> columnsById)
     {
         var capacity = MaxSampleRows;

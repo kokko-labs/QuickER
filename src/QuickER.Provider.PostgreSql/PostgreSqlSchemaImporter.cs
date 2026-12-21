@@ -39,7 +39,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
     }
 
     /// <summary>既に開かれた接続でスキーマを取得する（テストや接続再利用向け）</summary>
-    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく</remarks>
+    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく。</remarks>
     /// <param name="conn">既に開かれた接続</param>
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
@@ -239,7 +239,7 @@ WHERE "
 ORDER BY c.relname, a.attnum;";
 
     /// <summary>主キー制約の構成列を序数順に取得するクエリ</summary>
-    /// <remarks>conkey は列番号の配列のため、unnest ... WITH ORDINALITY で行展開しつつ構成順序 n を保持する</remarks>
+    /// <remarks>conkey は列番号の配列のため、unnest ... WITH ORDINALITY で行展開しつつ構成順序 n を保持する。</remarks>
     private const string PrimaryKeysSql =
         @"
 SELECT c.relname AS table_name, a.attname AS column_name, k.n AS ordinal
@@ -255,7 +255,7 @@ ORDER BY c.relname, k.n;";
     /// <remarks>
     /// 主キーと同様 conkey を unnest ... WITH ORDINALITY で展開する（contype = 'u'）。
     /// ordinality の n は conkey の並び＝制約の宣言順そのものなので、これで宣言順が保たれる。
-    /// <c>CREATE UNIQUE INDEX</c> による素の一意インデックスは pg_constraint に現れないため自然に除外される
+    /// <c>CREATE UNIQUE INDEX</c> による素の一意インデックスは pg_constraint に現れないため自然に除外される。
     /// </remarks>
     private const string UniqueConstraintSql =
         @"
@@ -309,7 +309,7 @@ ORDER BY con.conname, cols.n;";
     /// <summary>テーブル・カラムのコメント（obj_description / col_description）を一括取得するクエリ</summary>
     /// <remarks>
     /// LEFT JOIN pg_attribute はカラムを持たない（削除済み列のみ等の）テーブルでもテーブルコメントの行を残すための結合。
-    /// attnum &gt; 0 でシステム列を、NOT attisdropped で削除済み列を除外する
+    /// attnum &gt; 0 でシステム列を、NOT attisdropped で削除済み列を除外する。
     /// </remarks>
     private const string DescriptionsSql =
         @"
@@ -813,7 +813,7 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     }
 
     /// <summary>pg_constraint.confdeltype / confupdtype の 1 文字コードを参照アクションへ変換する</summary>
-    /// <remarks>c=Cascade / n=SetNull / d=SetDefault / a=NoAction / r=Restrict（NoAction 扱い）</remarks>
+    /// <remarks>c=Cascade / n=SetNull / d=SetDefault / a=NoAction / r=Restrict（NoAction 扱い）。</remarks>
     private static ForeignKeyReferentialAction MapReferentialAction(string? code) =>
         code switch
         {

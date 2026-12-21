@@ -272,7 +272,7 @@ public class DiagramExportServiceTests
     /// <summary>出力先がいま開いている図のファイルなら、形式を問わず何も書かずにエラーで断ることを検証する</summary>
     /// <remarks>
     /// 書けば図ファイルが別形式（スキーマのみの JSON ならレイアウトの無い文書）で潰され、自分の書き込みが
-    /// 外部変更として扱われる。パスは大文字小文字の違いも同じファイルとして扱う
+    /// 外部変更として扱われる。パスは大文字小文字の違いも同じファイルとして扱う。
     /// </remarks>
     [Theory(DisplayName = "出力先が開いている図のファイルなら、何も書かずにエラーで断る")]
     [InlineData((int)DiagramExportFormat.SchemaJson)]

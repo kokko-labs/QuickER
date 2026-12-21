@@ -34,7 +34,7 @@ public class CSharpNamespaceValidatorTests
     /// <summary>空セグメントを含む名前空間が拒否されることを検証する</summary>
     /// <remarks>
     /// 空セグメントを除去してから検証すると <c>namespace .Foo;</c> のような
-    /// コンパイル不能な出力が無警告で書き出される（本テストがその回帰を防ぐ）
+    /// コンパイル不能な出力が無警告で書き出される（本テストがその回帰を防ぐ）。
     /// </remarks>
     [Theory]
     [InlineData(".Foo")]
@@ -47,7 +47,7 @@ public class CSharpNamespaceValidatorTests
         CSharpNamespaceValidator.IsValid(value).Should().BeFalse();
 
     /// <summary>C# の予約語をセグメントに含む名前空間が拒否されることを検証する</summary>
-    /// <remarks>生成器は識別子を <c>@</c> エスケープしないため、予約語をそのまま出すとコンパイルできない</remarks>
+    /// <remarks>生成器は識別子を <c>@</c> エスケープしないため、予約語をそのまま出すとコンパイルできない。</remarks>
     [Theory]
     [InlineData("class")]
     [InlineData("int")]

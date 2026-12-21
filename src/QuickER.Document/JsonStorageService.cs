@@ -65,7 +65,7 @@ public enum DocumentLoadError
 /// <summary>ER 図を JSON ファイルへ保存・読み込みするトップレベルサービス</summary>
 /// <remarks>
 /// <see cref="System.Text.Json"/> を用い、WPF 型（Brush など）を含まない保存文書
-/// （<see cref="DiagramDocument"/>: 意味モデル schema ＋ 視覚情報 layout）をシリアライズする
+/// （<see cref="DiagramDocument"/>: 意味モデル schema ＋ 視覚情報 layout）をシリアライズする。
 /// </remarks>
 public static class JsonStorageService
 {
@@ -214,14 +214,14 @@ public static class JsonStorageService
         JsonSerializer.Serialize(queries, Options);
 
     /// <summary>保存文書を図ファイルの正準形（<see cref="Options"/>）で JSON 文字列へ直列化する</summary>
-    /// <remarks><see cref="SaveAtomic"/>・<see cref="SaveNew"/>・<see cref="ToJson"/> で出力を完全に一致させるための共有ヘルパ</remarks>
+    /// <remarks><see cref="SaveAtomic"/>・<see cref="SaveNew"/>・<see cref="ToJson"/> で出力を完全に一致させるための共有ヘルパ。</remarks>
     private static string Serialize(DiagramDocument document) =>
         JsonSerializer.Serialize(document, Options);
 
     /// <summary>ファイルから保存文書を読み込み、非 null 契約を満たすよう正規化して返す</summary>
     /// <remarks>
     /// <b>図の読込経路（GUI の開く／外部変更の再読込／自動保存の復元・MCP のツール実行・CLI）は
-    /// すべてこのメソッドを通るため、null 正規化はここ 1 箇所に集約する。</b>
+    /// すべてこのメソッドを通るため、null 正規化はここ 1 箇所に集約する</b>。
     /// <para>
     /// 本メソッドは欠落キーを既定値で補うため、ER 図と無関係な JSON も「空図」として読める。
     /// ユーザーが指すファイルを読む経路（＝無関係な JSON を渡され得る経路）は、形式検証込みの
@@ -850,7 +850,7 @@ public static class JsonStorageService
         && (version is null || version > DiagramDocument.CurrentVersion);
 
     /// <summary>ファイルのバイト列を <see cref="File.ReadAllText(string)"/> と同じ規則で文字列へ復号する</summary>
-    /// <remarks>UTF-8 を既定とし、BOM があればそれに従う（BOM 自体は結果に含めない）</remarks>
+    /// <remarks>UTF-8 を既定とし、BOM があればそれに従う（BOM 自体は結果に含めない）。</remarks>
     private static string DecodeText(byte[] bytes)
     {
         using var reader = new StreamReader(

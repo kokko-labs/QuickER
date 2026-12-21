@@ -297,7 +297,7 @@ public static class ConstraintNames
     /// <see cref="CollectExisting"/> から外部キーを除いた部分で、規則は同じ。一意制約の名前は保存された名前と
     /// <see cref="ResolveUniqueConstraintNames"/> の名前。
     /// リレーションの名前をまとめて決める処理（Mermaid のラベルの採否・<see cref="NameUnnamedForeignKeys"/>）が、
-    /// 予約済みの名前の出発点に使う
+    /// 予約済みの名前の出発点に使う。
     /// </remarks>
     public static HashSet<string> CollectTableConstraints(
         IEnumerable<Entity> entities,
@@ -778,7 +778,7 @@ public static class ConstraintNames
     /// <remarks>
     /// DDL・差分・同期計画が外部キーとして扱うリレーションの判定（Provider の <c>ForeignKeyColumnPairResolver</c>）と
     /// 同じ規則。Model は Provider を参照できないので写しになるため、両者の一致は
-    /// <c>ForeignKeyDefinitionParityTests</c> が固定する
+    /// <c>ForeignKeyDefinitionParityTests</c> が固定する。
     /// </remarks>
     public static bool DefinesForeignKey(Relationship relationship, Entity parent, Entity child) =>
         relationship.Type != RelationshipType.ManyToMany
@@ -803,7 +803,7 @@ public static class ConstraintNames
     /// 同じテーブルの組に役割の違う外部キー（請求先・配送先など）を 2 本張ると、既定名だけでは同じ名前になり、
     /// DDL の 2 本目が失敗し、名前でリレーションを特定することもできなくなる。比較は大文字小文字を区別しない。
     /// 結果は入力から一意に決まる。候補はそれぞれ <see cref="IdentifierLengthLimit.Fit"/> で縮めてから空きを確かめる
-    /// （縮めた名前どうしは、縮める前の名前のハッシュが違うので重ならない）
+    /// （縮めた名前どうしは、縮める前の名前のハッシュが違うので重ならない）。
     /// </remarks>
     public static string UniqueForeignKey(
         string childTable,
@@ -861,7 +861,7 @@ public static class ConstraintNames
     /// </summary>
     /// <remarks>
     /// 候補は Fit で縮めてから空きを確かめるので、Fit が候補の違いを保てないと空きが見つからない。
-    /// 黙って回り続けず（GUI ごと固まる）、上限で例外にして表に出す（外部キーと一意制約の名前が共有する）
+    /// 黙って回り続けず（GUI ごと固まる）、上限で例外にして表に出す（外部キーと一意制約の名前が共有する）。
     /// </remarks>
     private static (string Name, string Unshortened) FirstFreeNumbered(
         string unshortened,
@@ -888,7 +888,7 @@ public static class ConstraintNames
     /// <summary>外部キーの名前を一意にするときに試す番号の上限（<see cref="UniqueForeignKey"/>）</summary>
     /// <remarks>
     /// 実際の図でここまで届くことは無い（同じテーブルの組の外部キーがこの本数を超えない）。
-    /// 縮め方（<see cref="IdentifierLengthLimit.Fit"/>）が候補の違いを保てなくなったときに、終わらない繰り返しを例外へ変えるための上限
+    /// 縮め方（<see cref="IdentifierLengthLimit.Fit"/>）が候補の違いを保てなくなったときに、終わらない繰り返しを例外へ変えるための上限。
     /// </remarks>
     public const int MaxNumberedCandidates = 1000;
 }

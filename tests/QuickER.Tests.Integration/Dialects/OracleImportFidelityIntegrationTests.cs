@@ -915,7 +915,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
     /// </summary>
     /// <remarks>
     /// 取込は自スキーマの素の名前だけを返すので、名前に . を含むテーブルを外せば、同期の制約名の逆引き（表名だけで
-    /// <c>user_constraints</c> を引く）へスキーマで修飾された名前が届く経路は残らない（その経路の入口を、このテストが固定する）
+    /// <c>user_constraints</c> を引く）へスキーマで修飾された名前が届く経路は残らない（その経路の入口を、このテストが固定する）。
     /// </remarks>
     [Fact(
         DisplayName = "[Integration] Oracle: 名前に . を含むテーブルは取り込まず、参照する外部キーを名指しし、ほかの表に混ざらない"

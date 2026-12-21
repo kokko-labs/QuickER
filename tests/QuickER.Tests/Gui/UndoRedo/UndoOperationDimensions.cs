@@ -22,7 +22,7 @@ internal static class UndoOperationDimensions
     public const string Entry = "Entry";
 
     /// <summary>コマンドの型ごとの、製品に実在する入口（ソースの <c>new …Command(</c>・<c>UndoRedo.Execute / Push</c> の全箇所から）</summary>
-    /// <remarks>ここに無い組は「その入口からは積まれない」＝原理的に起こり得ない（<see cref="IsValid"/>）。載っていない型は全入口を有効とみなす</remarks>
+    /// <remarks>ここに無い組は「その入口からは積まれない」＝原理的に起こり得ない（<see cref="IsValid"/>）。載っていない型は全入口を有効とみなす。</remarks>
     private static readonly Dictionary<string, UndoEntry[]> Entries = new(StringComparer.Ordinal)
     {
         [nameof(AddEntityCommand)] = [UndoEntry.Screen, UndoEntry.Tool],

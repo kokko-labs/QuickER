@@ -1103,6 +1103,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:doc-comment-trailing-period-tests` | tests/**/*.cs（除外 40 件） |
 | `rule:doc-comment-remarks-para-period-src` | src/**/*.cs（除外 20 件） |
 | `rule:doc-comment-remarks-para-period-tests` | tests/**/*.cs（除外 40 件） |
+| `rule:doc-comment-remarks-loose-period-src` | src/**/*.cs（除外 20 件） |
+| `rule:doc-comment-remarks-loose-period-tests` | tests/**/*.cs（除外 40 件） |
 | `rule:known-divergence-named` | tests/**/*.cs（除外 60 件） |
 | `rule:conservative-side-names-decision` | tests/**/*.cs（除外 60 件） |
 | `parity:licensing-mit-row` | 正本と写しの照合 |

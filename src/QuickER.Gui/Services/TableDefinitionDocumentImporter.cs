@@ -309,7 +309,7 @@ public static partial class TableDefinitionDocumentImporter
     /// <c>LUQ{n}</c> は DB に作らない一意制約（<see cref="UniqueConstraint.IsLogical"/>）として復元し、
     /// 同じ番号を <c>UQ{n}</c> と <c>LUQ{n}</c> の両方で書いたシートは断る。
     /// 外部キーのラベル（<c>FK{n}</c> / <c>LFK{n}</c>）は、リレーション一覧と突き合わせるために
-    /// <paramref name="foreignKeyLabels"/> へ集める
+    /// <paramref name="foreignKeyLabels"/> へ集める。
     /// </remarks>
     private static void ReadColumns(
         IXLWorksheet worksheet,
@@ -461,7 +461,7 @@ public static partial class TableDefinitionDocumentImporter
     /// <summary>キー表記から外部キーのラベル（<c>FK{n}</c> / <c>LFK{n}</c> の文字列と、DB に作らない外部キーのラベルか）を抽出する</summary>
     /// <remarks>
     /// 番号は読まない（突き合わせはリレーション一覧の DB の制約の欄で行い、番号に頼らない）。
-    /// <c>FK</c> の前に文字が続くラベル（<c>LFK1</c> の中の <c>FK1</c>・<c>XFK1</c>）を <c>FK{n}</c> として読まない
+    /// <c>FK</c> の前に文字が続くラベル（<c>LFK1</c> の中の <c>FK1</c>・<c>XFK1</c>）を <c>FK{n}</c> として読まない。
     /// </remarks>
     private static IEnumerable<(string Text, bool IsLogical)> ParseForeignKeyLabels(
         string keyText
@@ -752,7 +752,7 @@ public static partial class TableDefinitionDocumentImporter
     /// <param name="columnName">断るときに名指しする列の名前</param>
     /// <remarks>
     /// 表記ゆれ（大文字小文字・<c>_</c>・<c>-</c>）は DB の取込と同じ規則で吸収し（<see cref="ForeignKeyReferentialActionHelper.TryParse"/>）、
-    /// 列挙に無い値は行と列を名指しして断る。NO ACTION へ倒すと、打ち間違えた CASCADE が黙って NO ACTION になる
+    /// 列挙に無い値は行と列を名指しして断る。NO ACTION へ倒すと、打ち間違えた CASCADE が黙って NO ACTION になる。
     /// </remarks>
     /// <exception cref="InvalidDataException">列挙に無い値の場合</exception>
     private static ForeignKeyReferentialAction ParseReferentialAction(
@@ -782,7 +782,7 @@ public static partial class TableDefinitionDocumentImporter
     /// </summary>
     /// <remarks>
     /// 語は大文字小文字を区別しない。出力は多対多の行を空欄で書く。
-    /// ほかの値は DB の制約の列と同じく行を名指しして断る（読み捨てると、グラフ保存から外すつもりの子を親と一緒に書く）
+    /// ほかの値は DB の制約の列と同じく行を名指しして断る（読み捨てると、グラフ保存から外すつもりの子を親と一緒に書く）。
     /// </remarks>
     private static bool ParseExcludeFromGraphSave(string text, int row) =>
         ParseFlagCell(
@@ -816,7 +816,7 @@ public static partial class TableDefinitionDocumentImporter
     /// </summary>
     /// <remarks>
     /// 語は大文字小文字を区別しない。
-    /// ほかの値は関係の表記と同じく行を名指しして断る（読み捨てると、DB に作らないつもりの外部キーを DB に作る）
+    /// ほかの値は関係の表記と同じく行を名指しして断る（読み捨てると、DB に作らないつもりの外部キーを DB に作る）。
     /// </remarks>
     private static bool ParseIsLogical(string text, int row) =>
         ParseFlagCell(
@@ -880,7 +880,7 @@ public static partial class TableDefinitionDocumentImporter
     /// <summary>キー表記中の一意制約ラベル（<c>UQ{n}</c> と、DB に作らない制約の <c>LUQ{n}</c>）に一致する正規表現を生成する</summary>
     /// <remarks>
     /// 番号は ASCII の数字だけ。全角などの数字が続くラベル（<c>UQ1２</c>）は、途中までの番号として読まずに無視する。
-    /// ラベルの前に文字があれば一致しない（<c>LUQ1</c> の中の <c>UQ1</c> を本物の一意制約として読まない）
+    /// ラベルの前に文字があれば一致しない（<c>LUQ1</c> の中の <c>UQ1</c> を本物の一意制約として読まない）。
     /// </remarks>
     [GeneratedRegex(
         @"(?<!\p{L})(?<logical>L)?UQ(?<number>[0-9]+)(?!\p{Nd})",
@@ -890,7 +890,7 @@ public static partial class TableDefinitionDocumentImporter
 
     /// <summary>キー表記中の外部キーのラベル（<c>FK{n}</c> と、DB に作らない外部キーの <c>LFK{n}</c>）に一致する正規表現を生成する</summary>
     /// <remarks>
-    /// 一意制約のラベルと同じ形。ラベルの前に文字があれば一致しない（<c>LFK1</c> の中の <c>FK1</c>・<c>XFK1</c> を読まない）
+    /// 一意制約のラベルと同じ形。ラベルの前に文字があれば一致しない（<c>LFK1</c> の中の <c>FK1</c>・<c>XFK1</c> を読まない）。
     /// </remarks>
     [GeneratedRegex(
         @"(?<!\p{L})(?<logical>L)?FK(?<number>[0-9]+)(?!\p{Nd})",

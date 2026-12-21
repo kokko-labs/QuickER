@@ -476,7 +476,7 @@ CREATE TABLE [{ChildTable}] (
     }
 
     /// <summary>主キーの付け替え（Id → Code）が実 DB へ適用され、行データが温存されることを検証する</summary>
-    /// <remarks>参照してくる FK が無いテーブルで、主キー変更単体の往復を確認する</remarks>
+    /// <remarks>参照してくる FK が無いテーブルで、主キー変更単体の往復を確認する。</remarks>
     [Fact(
         DisplayName = "[Integration] AlterPrimaryKey: 主キーを Id から Code へ付け替えてもデータが温存される"
     )]

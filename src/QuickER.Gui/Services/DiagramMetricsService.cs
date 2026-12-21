@@ -8,7 +8,7 @@ namespace QuickER.Services;
 
 /// <summary>ER 図エンティティの表示幅・表示高さを見積もる共通サービス</summary>
 /// <remarks>
-/// WPF の <see cref="FormattedText"/> でテキスト寸法を実測し、レイアウト前に図形サイズを確定する
+/// WPF の <see cref="FormattedText"/> でテキスト寸法を実測し、レイアウト前に図形サイズを確定する。
 /// </remarks>
 public static class DiagramMetricsService
 {
@@ -78,7 +78,7 @@ public static class DiagramMetricsService
     /// <summary>現在の表示状態（説明表示・簡易表示の有無）に応じたエンティティの表示高さを見積もる</summary>
     /// <remarks>
     /// 簡易表示（<paramref name="isCompactView"/>）が有効なときは PK/FK カラムのみを行として数える
-    /// これによりカードが縦に縮み、リレーション線の接続位置（<see cref="EntityViewModel.DisplayHeight"/> 依存）が可視カラムに整合する
+    /// これによりカードが縦に縮み、リレーション線の接続位置（<see cref="EntityViewModel.DisplayHeight"/> 依存）が可視カラムに整合する。
     /// </remarks>
     public static double EstimateEntityHeight(
         EntityViewModel entity,
@@ -90,7 +90,7 @@ public static class DiagramMetricsService
     /// <remarks>
     /// キャンバス XAML と同じ余白・フォント計測で配置を求める共通ロジック
     /// リレーション線の接続位置の基礎となる <see cref="EstimateEntityHeight"/> と
-    /// SVG エクスポートが同一の計算を共有することで、線とカードのズレを防ぐ
+    /// SVG エクスポートが同一の計算を共有することで、線とカードのズレを防ぐ。
     /// </remarks>
     public static EntityCardLayout CalculateCardLayout(
         EntityViewModel entity,
@@ -177,9 +177,9 @@ public static class DiagramMetricsService
     /// 画面（MainWindow.xaml）は <see cref="System.Windows.Shapes.Ellipse"/> を
     /// <see cref="RelationshipViewModel.SelfLoopLeft"/> ほかで表す配置枠へ置いて描く
     /// WPF の Ellipse は線の外側が配置枠の外周に一致するよう線幅ぶん内側に食い込んだ楕円を描くため、
-    /// 半径は「(枠のサイズ − 線幅) / 2」となる（中心は枠の中心で線幅に依存しない）
+    /// 半径は「(枠のサイズ − 線幅) / 2」となる（中心は枠の中心で線幅に依存しない）。
     /// SVG の ellipse 要素・DrawingContext.DrawEllipse はどちらも線を輪郭の中央に振り分けるため、
-    /// この半径を渡せば画面と同じ見た目になる
+    /// この半径を渡せば画面と同じ見た目になる。
     /// </remarks>
     /// <param name="relationship">対象の自己参照リレーション</param>
     /// <param name="strokeThickness">描画に用いるリレーション線の太さ</param>
@@ -196,9 +196,9 @@ public static class DiagramMetricsService
 
     /// <summary>説明テキストを指定幅で折り返した行のリストを返す（SVG など自動折返しのない出力用）</summary>
     /// <remarks>
-    /// WPF の TextBlock 折返しの近似。日本語などは文字単位、英単語は行内最後の空白位置を優先して折り返す
+    /// WPF の TextBlock 折返しの近似。日本語などは文字単位、英単語は行内最後の空白位置を優先して折り返す。
     /// 行数が実描画とわずかに異なる可能性はあるが、高さ計算には
-    /// <see cref="MeasureWrappedTextHeight"/> と同じ実測値を用いるため図形の位置はずれない
+    /// <see cref="MeasureWrappedTextHeight"/> と同じ実測値を用いるため図形の位置はずれない。
     /// </remarks>
     public static IReadOnlyList<string> WrapDescription(string? text, double maxWidth) =>
         WrapDescription(

@@ -117,7 +117,7 @@ public class CanvasViewportBehaviorSpaceKeyTests
     /// Space の押下の前には、実際のマウスのボタンが離されるまで待ってからキーの状態の表のボタンを「離れている」に固定する
     /// （押されたままだと WPF のボタンは Space の解放で Click しない＝<see cref="TestSupport.PhysicalInputKeys"/>）。
     /// ほかのキー（Space の解放を含む）の前は固定だけする（押下と解放の間にメッセージを処理させない）。パンを見るテストの
-    /// Space も同じ経路を通す（離されていれば待たずに進むので、結果は変わらない）
+    /// Space も同じ経路を通す（離されていれば待たずに進むので、結果は変わらない）。
     /// </remarks>
     private static void SendKey(TestWindow w, Key key, bool down)
     {
@@ -194,7 +194,7 @@ public class CanvasViewportBehaviorSpaceKeyTests
     /// </summary>
     /// <remarks>
     /// 外し忘れがあると、もう使っていないウィンドウの入力が今のキャンバスの「キーボードで来たか」を書き換え、
-    /// Space の押下とパンが入れ替わる（キーボードで移ったボタンがパンになる／マウスで来たボタンが押される）
+    /// Space の押下とパンが入れ替わる（キーボードで移ったボタンがパンになる／マウスで来たボタンが押される）。
     /// </remarks>
     [Fact(
         DisplayName = "無効化したウィンドウのマウス押下・フォーカス移動の購読は外れ、今の記録を書き換えない"

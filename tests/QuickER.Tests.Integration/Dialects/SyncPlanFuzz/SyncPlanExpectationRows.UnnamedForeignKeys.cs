@@ -159,7 +159,7 @@ internal static partial class SyncPlanExpectationRows
     /// </summary>
     /// <remarks>
     /// 警告が名前を規約名（FK_{子}_{親}）から作り直すと、2 本目は 1 本目と同じ名前になり、DB にある無関係な外部キーを名指しした
-    /// （P5-2 の試運転の後に静的な規則 W1 が見つけた。型の食い違い・候補キーでない参照・SET NULL・SET DEFAULT の 4 つの警告）
+    /// （P5-2 の試運転の後に静的な規則 W1 が見つけた。型の食い違い・候補キーでない参照・SET NULL・SET DEFAULT の 4 つの警告）。
     /// </remarks>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>

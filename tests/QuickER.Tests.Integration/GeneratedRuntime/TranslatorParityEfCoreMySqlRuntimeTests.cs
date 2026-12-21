@@ -57,7 +57,7 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     /// <inheritdoc />
     /// <remarks>
     /// 理由が <see cref="TranslatorFixUntranslatable"/>（EF Core が翻訳できずに断る）の行を、理由から機械的に選ぶ（ほかの 4 方言と同じ選び方。
-    /// 今の <see cref="Known"/> にこの理由の行は無い）
+    /// 今の <see cref="Known"/> にこの理由の行は無い）。
     /// </remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows
@@ -101,11 +101,11 @@ public sealed class TranslatorParityEfCoreMySqlRuntimeTests(MySqlContainerFixtur
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
 
     /// <inheritdoc />
-    /// <remarks>コンテナの既定の照合順序は大文字小文字を無視する</remarks>
+    /// <remarks>コンテナの既定の照合順序は大文字小文字を無視する。</remarks>
     protected override bool ComparesTextIgnoringCase => true;
 
     /// <inheritdoc />
-    /// <remarks>利用者の Equals(object) を持つ要素の行（MySqlConnector が利用者の型を <see cref="IConvertible"/> でないとして断る）</remarks>
+    /// <remarks>利用者の Equals(object) を持つ要素の行（MySqlConnector が利用者の型を <see cref="IConvertible"/> でないとして断る）。</remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(StringComparer.Ordinal)
         {

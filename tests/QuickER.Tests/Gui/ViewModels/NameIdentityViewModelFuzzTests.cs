@@ -174,7 +174,7 @@ public sealed class NameIdentityViewModelFuzzTests
     /// </summary>
     /// <remarks>
     /// 受け付けた＝貼り付けたテーブルの一意制約が後の名前を保った（外れれば名前なし＝合成名）。
-    /// 貼り付けた後の図の DDL の制約名がすべて違うことも表明する（違反 <c>ddl-constraint-names-duplicated</c>）
+    /// 貼り付けた後の図の DDL の制約名がすべて違うことも表明する（違反 <c>ddl-constraint-names-duplicated</c>）。
     /// </remarks>
     private static (bool Accepted, PairOutcome Outcome) PasteCopiedTable(
         string? first,

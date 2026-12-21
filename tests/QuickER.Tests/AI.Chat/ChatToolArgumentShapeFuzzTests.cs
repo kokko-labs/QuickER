@@ -102,7 +102,7 @@ public sealed class ChatToolArgumentShapeFuzzTests
                 StringComparison.Ordinal
             );
 
-        /// <remarks>表示言語の文なので、ケースを流す時点のカルチャで組む</remarks>
+        /// <remarks>表示言語の文なので、ケースを流す時点のカルチャで組む。</remarks>
         public override string ShapeRefusal(ToolArgumentProblem problem) =>
             problem.Kind == ToolArgumentProblemKind.Missing
                 ? string.Format(

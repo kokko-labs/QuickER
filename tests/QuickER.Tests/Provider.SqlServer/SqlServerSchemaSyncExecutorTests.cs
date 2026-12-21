@@ -43,7 +43,7 @@ public class SqlServerSchemaSyncExecutorTests
     }
 
     /// <summary>文字列リテラル内の GO 単独行では分割されないことを検証する</summary>
-    /// <remarks>説明文は改行を含められるため、追跡しないと拡張プロパティの値でバッチが割れて構文エラーになる</remarks>
+    /// <remarks>説明文は改行を含められるため、追跡しないと拡張プロパティの値でバッチが割れて構文エラーになる。</remarks>
     [Fact(DisplayName = "文字列リテラル内の GO 行では分割されない")]
     public void Split_GoInsideStringLiteral_NotSplit()
     {
@@ -99,7 +99,7 @@ public class SqlServerSchemaSyncExecutorTests
     }
 
     /// <summary>入れ子のブロックコメント内にある GO 単独行でも分割されないことを検証する</summary>
-    /// <remarks>T-SQL のブロックコメントは入れ子にできるため、内側の <c>*/</c> でコメントが閉じたと誤認しない</remarks>
+    /// <remarks>T-SQL のブロックコメントは入れ子にできるため、内側の <c>*/</c> でコメントが閉じたと誤認しない。</remarks>
     [Fact(DisplayName = "入れ子ブロックコメント内の GO 行では分割されない")]
     public void Split_GoInsideNestedBlockComment_NotSplit()
     {
@@ -114,7 +114,7 @@ public class SqlServerSchemaSyncExecutorTests
     /// <summary>閉じられないまま行をまたぐリテラルの内側では、以降の GO 行が区切りにならないことを検証する</summary>
     /// <remarks>
     /// 終端のない引用符は入力自体が壊れているが、そこで分割を再開すると壊れた SQL が複数バッチへ散らばる。
-    /// 「開いたら閉じるまで区切らない」＝スクリプト全体が 1 バッチのまま残り、失敗が 1 件に閉じる
+    /// 「開いたら閉じるまで区切らない」＝スクリプト全体が 1 バッチのまま残り、失敗が 1 件に閉じる。
     /// </remarks>
     [Fact(DisplayName = "行をまたぐ未終端リテラル内の GO 行では分割されない")]
     public void Split_UnterminatedLiteral_KeepsWholeScriptInOneBatch()

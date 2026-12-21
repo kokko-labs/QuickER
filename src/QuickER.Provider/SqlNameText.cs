@@ -36,7 +36,7 @@ namespace QuickER.Provider;
 public static class SqlNameText
 {
     /// <summary>名前が SQL へ出せる形か（改行・制御文字を含まないか）</summary>
-    /// <remarks>判定規則は <see cref="SqlComment.ContainsControlCharacter"/> と共有する（片方だけ変えないこと）</remarks>
+    /// <remarks>判定規則は <see cref="SqlComment.ContainsControlCharacter"/> と共有する（片方だけ変えないこと）。</remarks>
     public static bool IsSafe(string? name) => !SqlComment.ContainsControlCharacter(name);
 
     /// <summary>図の全名前を検証し、出せない名前があれば名指しで例外を投げる（DDL 生成の入口）</summary>

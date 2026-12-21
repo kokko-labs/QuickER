@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 名前付きクエリの Include（注文＋顧客の親参照＋明細の子の一覧）で注文 1 行を読み、スロットの根に置く（リモート面の名前付きクエリで
 /// 呼ぶので 5 つの実装先で流れる）。戻り値は <c>loaded</c> に読んだ親の列を添える
 /// </summary>
-/// <remarks>明細はキーの順に並べ直す（<see cref="LoadOrderWithLinesOp"/> と同じ理由）</remarks>
+/// <remarks>明細はキーの順に並べ直す（<see cref="LoadOrderWithLinesOp"/> と同じ理由）。</remarks>
 /// <param name="Slot">置くスロット</param>
 /// <param name="OrderId">注文の Id</param>
 public sealed record LoadIncludedOrderOp(string Slot, int OrderId) : ParityOp

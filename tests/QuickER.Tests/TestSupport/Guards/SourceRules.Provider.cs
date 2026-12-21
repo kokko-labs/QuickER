@@ -12,7 +12,7 @@ namespace QuickER.Tests.TestSupport.Guards;
 internal static partial class SourceRules
 {
     /// <summary>負にならない値を照合のキーへ埋める</summary>
-    /// <remarks>整数の書式がカルチャで変わるのは負号だけ（.NET は数字を置き換えず、既定の書式は桁区切りを入れない）</remarks>
+    /// <remarks>整数の書式がカルチャで変わるのは負号だけ（.NET は数字を置き換えず、既定の書式は桁区切りを入れない）。</remarks>
     private const string NonNegativeKey =
         "負にならない値（長さ・件数）を照合のキーへ埋める（整数の書式がカルチャで変わるのは負号だけで、キーはプロセスの外へ出ない）";
 

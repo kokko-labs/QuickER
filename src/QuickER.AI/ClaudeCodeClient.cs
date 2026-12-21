@@ -147,7 +147,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
     /// <summary>claude の実行ファイルのパスを返す処理（呼ぶたびに解決する）</summary>
     /// <remarks>
     /// 結果をキャッシュしない＝<see cref="PathExecutableResolver"/> と同じ契約。キャッシュすると、アプリを起動した後に
-    /// PATH 上のフォルダへ claude を入れても「再確認」で検出できない
+    /// PATH 上のフォルダへ claude を入れても「再確認」で検出できない。
     /// </remarks>
     private readonly Func<string?> _resolveExecutablePath;
 
@@ -159,7 +159,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
     /// <summary>実行中のログイン確認のプロセス（破棄で止めるために控える）</summary>
     /// <remarks>
     /// ターンの <see cref="_currentProcess"/> とは分けて持つ。<see cref="Interrupt"/> は「実行中のターンの中断」なので
-    /// 確認を止めるのは意味が違い、共有すると確認とターンが重なったときに片方の後片づけが相手を追跡から外す
+    /// 確認を止めるのは意味が違い、共有すると確認とターンが重なったときに片方の後片づけが相手を追跡から外す。
     /// </remarks>
     private Process? _probeProcess;
 
@@ -336,7 +336,7 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
     /// <inheritdoc />
     /// <remarks>
     /// 確認のプロセスは破棄（<see cref="DisposeAsync"/>）で止まり、上限時間（既定 60 秒）を過ぎても止める。
-    /// どちらも、呼び出し元の取り消しと同じく <see cref="ClaudeLoginProbeResult.Unavailable"/>（確認できなかった）を返す
+    /// どちらも、呼び出し元の取り消しと同じく <see cref="ClaudeLoginProbeResult.Unavailable"/>（確認できなかった）を返す。
     /// </remarks>
     public async Task<ClaudeLoginProbeResult> ProbeLoginAsync(CancellationToken cancellationToken)
     {

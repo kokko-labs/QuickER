@@ -243,12 +243,12 @@ internal abstract class ChatEngineRig : IAsyncDisposable
     );
 
     /// <summary>実行中のターンが無いときに、バックエンドからターンの完了の通知が届く</summary>
-    /// <remarks><see cref="ChatEngineCapability.AsyncCompletion"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.AsyncCompletion"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual void RaiseStrayCompletion() =>
         throw new NotSupportedException("このバックエンドはターンの完了を別の通知で運ばない");
 
     /// <summary>以後のツールの結果の送信を、この例外で失敗させる</summary>
-    /// <remarks><see cref="ChatEngineCapability.ToolResponseChannel"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.ToolResponseChannel"/> を持つアダプタだけが呼ばれる。</remarks>
     /// <param name="exception">送信が投げる例外</param>
     public virtual void FailToolResponses(Exception exception) =>
         throw new NotSupportedException("このバックエンドはツールの結果を別の送信で返さない");
@@ -281,22 +281,22 @@ internal abstract class ChatEngineRig : IAsyncDisposable
         Task.CompletedTask;
 
     /// <summary>バックエンドとの接続が切れる（ターンの外で）</summary>
-    /// <remarks><see cref="ChatEngineCapability.ConnectionCanDrop"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.ConnectionCanDrop"/> を持つアダプタだけが呼ばれる。</remarks>
     public virtual void LoseConnection() =>
         throw new NotSupportedException("このバックエンドは接続を持たない");
 
     /// <summary>バックエンド（クライアント）を破棄したか</summary>
-    /// <remarks><see cref="ChatEngineCapability.OwnsBackend"/> を持つアダプタだけが読まれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.OwnsBackend"/> を持つアダプタだけが読まれる。</remarks>
     public virtual bool BackendDisposed =>
         throw new NotSupportedException("このバックエンドは破棄するクライアントを持たない");
 
     /// <summary>エンジンが作った作業フォルダ（まだ作っていなければ null）</summary>
-    /// <remarks><see cref="ChatEngineCapability.CreatesWorkingDirectory"/> を持つアダプタだけが読まれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.CreatesWorkingDirectory"/> を持つアダプタだけが読まれる。</remarks>
     public virtual string? WorkingDirectory =>
         throw new NotSupportedException("このエンジンは作業フォルダを作らない");
 
     /// <summary>接続の状態（エンジンに依らない形）</summary>
-    /// <remarks><see cref="ChatEngineCapability.CliLifecycle"/> を持つアダプタだけが読まれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.CliLifecycle"/> を持つアダプタだけが読まれる。</remarks>
     public virtual ChatReadiness Readiness =>
         throw new NotSupportedException("このエンジンは CLI の接続を持たない");
 
@@ -306,7 +306,7 @@ internal abstract class ChatEngineRig : IAsyncDisposable
         throw new NotSupportedException("このエンジンは CLI の接続を持たない");
 
     /// <summary>以後の常駐プロセスの起動を、この例外で失敗させる（null で戻す）</summary>
-    /// <remarks><see cref="ChatEngineCapability.LaunchesRuntime"/> を持つアダプタだけが呼ばれる</remarks>
+    /// <remarks><see cref="ChatEngineCapability.LaunchesRuntime"/> を持つアダプタだけが呼ばれる。</remarks>
     /// <param name="exception">起動が投げる例外</param>
     public virtual void FailRuntimeStart(Exception? exception) =>
         throw new NotSupportedException("このエンジンは常駐プロセスを起動しない");

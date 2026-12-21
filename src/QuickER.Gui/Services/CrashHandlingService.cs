@@ -60,7 +60,7 @@ public static class CrashHandlingService
     }
 
     /// <summary>例外の詳細（発生時刻・バージョン・例外連鎖＋スタックトレース）を報告用テキストへ整形する</summary>
-    /// <remarks>副作用を持たない純関数（ダイアログの詳細欄とログファイルで同じ本文を使う）</remarks>
+    /// <remarks>副作用を持たない純関数（ダイアログの詳細欄とログファイルで同じ本文を使う）。</remarks>
     /// <param name="ex">整形対象の例外</param>
     /// <param name="version">アプリのバージョン文字列</param>
     /// <returns>報告用の整形済みテキスト（英語固定）</returns>
@@ -220,7 +220,7 @@ public static class CrashHandlingService
     }
 
     /// <summary>ファイルを新規作成して本文を書く。同じ名前のファイルが既にあれば何もせず false</summary>
-    /// <remarks>それ以外の失敗（権限・ディスク）は例外のまま呼び出し側へ返す</remarks>
+    /// <remarks>それ以外の失敗（権限・ディスク）は例外のまま呼び出し側へ返す。</remarks>
     private static bool TryWriteNewFile(string path, string content)
     {
         FileStream stream;

@@ -30,7 +30,7 @@ namespace QuickER.Provider.MySql;
 /// <item><description>未知の型 → string（生成失敗を避けるための安全側フォールバック。<c>CSharpTypeInfo.IsFallbackType</c> に true を刻む）</description></item>
 /// </list>
 /// 型名は大文字小文字を区別せず、"varchar(255)" のような長さ指定付き表記や "double precision" 等の複数語型名、
-/// "int unsigned" のような末尾修飾子を受け付ける
+/// "int unsigned" のような末尾修飾子を受け付ける。
 /// </remarks>
 public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
 {

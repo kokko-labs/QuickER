@@ -324,7 +324,7 @@ internal sealed partial class SyncModelRun
     /// 実行の後に端末とサーバーの両方にそのキーの行（blob の品目はその品目の行）があり内容が同じと観測したら真にする。実行の後の
     /// 観測そのものが取れないとき（その実行の間にそのキーへ割り込みの書き込みがあった）は真にする。例外で終わった実行でも、実行の
     /// 後の端末とサーバーの DB は読めるので、観測で決める（同じ内容の行が両方にあれば真・無ければ偽のまま）。版なしの表（ラベル）は
-    /// 削除を無条件に送るので、実行をまたいだら真にする
+    /// 削除を無条件に送るので、実行をまたいだら真にする。
     /// </remarks>
     private readonly record struct Holding(string? Content, bool Existed);
 
@@ -550,7 +550,7 @@ internal sealed partial class SyncModelRun
     /// <param name="before">書き込みの前の書き手の DB</param>
     /// <param name="after">書き込みの後の書き手の DB</param>
     /// <param name="tracked">記録つきの書き込みか</param>
-    /// <remarks>追跡しない行の印を消費する <see cref="RecordChanges"/> より前に呼ぶ</remarks>
+    /// <remarks>追跡しない行の印を消費する <see cref="RecordChanges"/> より前に呼ぶ。</remarks>
     /// <param name="what">書き込みの手（台帳の見張りの違反の文に載せる）</param>
     /// <param name="succeeded">
     /// 成功した記録つきの書き込みの手（失敗した手・注入した失敗・フックが飛ばした手は null）。内容が変わらなくても、手が名指しする
@@ -1833,7 +1833,7 @@ internal sealed partial class SyncModelRun
     /// <remarks>
     /// 行の内容が同じだけでは窓を始めない（blob だけの書き込みは版だけを進め、端末がその版を受け取ったとは限らない）。受信だけの
     /// 実行・その表を除外した実行・例外で終わった実行も始めない（端末の未送信の削除が送られていない）。品目の blob の履歴の位置は、
-    /// 品目の行の位置と一緒に控える
+    /// 品目の行の位置と一緒に控える。
     /// </remarks>
     private void NoteSettledAbsent(
         RunFrame frame,

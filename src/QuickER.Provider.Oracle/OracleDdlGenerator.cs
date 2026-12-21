@@ -54,7 +54,7 @@ public sealed class OracleDdlGenerator : DdlGeneratorBase
     /// 本 DDL は基底の <see cref="DdlGeneratorBase.Build"/>（各文を <c>;</c> で終端）を用いるため、
     /// <c>COMMENT ON</c> も <c>;</c> 終端で出力する（同期スクリプト側の SQL*Plus「/」区切り方式とは別）。
     /// 文の組み立ては <see cref="OracleSyncScriptBuilder"/> と同じ <see cref="OracleCommentStatement"/> を使う。
-    /// 改行・<c>&amp;</c> を含む説明は PL/SQL ブロックになるため、SQL*Plus が実行するよう後ろに <c>/</c> だけの行を置く
+    /// 改行・<c>&amp;</c> を含む説明は PL/SQL ブロックになるため、SQL*Plus が実行するよう後ろに <c>/</c> だけの行を置く。
     /// </remarks>
     protected override void AppendDescriptions(StringBuilder sb, ErDiagram diagram) =>
         AppendDescriptionStatements(

@@ -256,7 +256,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     }
 
     /// <summary>主キー制約行（<c>CONSTRAINT "PK_..." PRIMARY KEY (...)</c>）を組み立てる</summary>
-    /// <remarks>同期のテーブル再構築でも同じ形の PK 制約を出すため共有する（出力はここへ集約）</remarks>
+    /// <remarks>同期のテーブル再構築でも同じ形の PK 制約を出すため共有する（出力はここへ集約）。</remarks>
     internal static string BuildPrimaryKeyConstraintLine(
         string tableName,
         IReadOnlyList<Column> pks
@@ -279,7 +279,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     }
 
     /// <summary>1 列分の列定義を組み立てる（型・NULL 許容。宣言型は verbatim に維持する）</summary>
-    /// <remarks>同期のテーブル再構築でも同じ列定義を出すため <c>internal</c> で共有する</remarks>
+    /// <remarks>同期のテーブル再構築でも同じ列定義を出すため <c>internal</c> で共有する。</remarks>
     internal static string BuildColumnDefinition(Column col)
     {
         var nameAndType =
@@ -344,7 +344,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     /// </summary>
     /// <remarks>
     /// 構成列は宣言順にカンマ区切りで並べる（単列なら従来と同一の出力）。<c>REFERENCES</c> には親の表の部分だけを書く
-    /// （<see cref="SqliteIdentifier.QuoteReferencedTable"/>）
+    /// （<see cref="SqliteIdentifier.QuoteReferencedTable"/>）。
     /// </remarks>
     internal static string? BuildForeignKeyConstraintLine(
         string constraintName,
@@ -377,7 +377,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     }
 
     /// <summary>リレーション一覧を「子テーブル ID → その子が持つ FK 一覧」へ解決する</summary>
-    /// <remarks>基底と同じ FK 解決規則（列ペアが唯一の正本・推測フォールバックなし）を踏襲する</remarks>
+    /// <remarks>基底と同じ FK 解決規則（列ペアが唯一の正本・推測フォールバックなし）を踏襲する。</remarks>
     private static Dictionary<Guid, List<ResolvedForeignKey>> BuildForeignKeyIndex(
         ErDiagram diagram,
         IReadOnlyDictionary<Guid, Entity> entitiesById

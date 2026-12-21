@@ -28,7 +28,7 @@ public static class ForeignKeyReferentialActionHelper
     /// <returns>対応する参照アクション、解釈できない場合は <see cref="ForeignKeyReferentialAction.NoAction"/></returns>
     /// <remarks>
     /// DB の取込と DBML の取込は、列挙に無い動作（<c>RESTRICT</c> など）も NO ACTION として読む。
-    /// 知らない値を断りたい入口（テーブル定義書の取込）は <see cref="TryParse"/> を使う
+    /// 知らない値を断りたい入口（テーブル定義書の取込）は <see cref="TryParse"/> を使う。
     /// </remarks>
     public static ForeignKeyReferentialAction Parse(string? value) =>
         TryParse(value, out var action) ? action : ForeignKeyReferentialAction.NoAction;

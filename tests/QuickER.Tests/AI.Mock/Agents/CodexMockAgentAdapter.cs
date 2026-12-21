@@ -107,7 +107,7 @@ internal sealed class CodexMockAgentAdapter : MockAgentAdapter
     public override string ExpectedReportedFailure(string detail) => detail;
 
     /// <inheritdoc/>
-    /// <remarks>可用性は PATH を走査する静的なロケーターで決まり、組からは変えられない（値は問わない）</remarks>
+    /// <remarks>可用性は PATH を走査する静的なロケーターで決まり、組からは変えられない（値は問わない）。</remarks>
     public override bool? ExpectedAvailability(bool backendAvailable) => null;
 
     /// <inheritdoc/>

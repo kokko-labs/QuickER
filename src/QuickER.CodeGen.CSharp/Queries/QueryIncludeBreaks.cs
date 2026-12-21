@@ -21,7 +21,7 @@ public sealed record QueryIncludeLabel(string RelatedTableName, string Constrain
 /// <summary>図の名前付きクエリのうち、控えた時点で使えた Include の集まり</summary>
 /// <remarks>
 /// 図そのものは持たない。変更の後の図と比べるのに要るのは、使えた Include の鍵と、変更で消えうるリレーション・表を
-/// 名指しする名前だけ（<see cref="QueryIncludeBreaks.Capture"/>）
+/// 名指しする名前だけ（<see cref="QueryIncludeBreaks.Capture"/>）。
 /// </remarks>
 public sealed class QueryIncludeSnapshot
 {
@@ -76,7 +76,7 @@ public static class QueryIncludeBreaks
 {
     /// <summary>図の名前付きクエリのうち、使える Include を控える</summary>
     /// <param name="diagram">控える図</param>
-    /// <remarks>Include を持つクエリが 1 つも無ければ、図を読まずに空の集まりを返す</remarks>
+    /// <remarks>Include を持つクエリが 1 つも無ければ、図を読まずに空の集まりを返す。</remarks>
     public static QueryIncludeSnapshot Capture(ErDiagram diagram)
     {
         ArgumentNullException.ThrowIfNull(diagram);

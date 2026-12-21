@@ -40,7 +40,7 @@ public class MySqlSchemaImporter : ISchemaImporter
     }
 
     /// <summary>既に開かれた接続でスキーマを取得する（テストや接続再利用向け）</summary>
-    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく</remarks>
+    /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく。</remarks>
     /// <param name="conn">既に開かれた接続</param>
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">

@@ -63,7 +63,7 @@ public sealed class SingleInstanceGuardTests
 
     /// <summary>前面化の権利を、アクティブ化を頼む（イベントを立てる）より前に渡すことを検証する</summary>
     /// <remarks>
-    /// 後に渡すと、既存インスタンスの Activate() が権利を受け取る前に走り、前面ロックで止められて点滅に留まる
+    /// 後に渡すと、既存インスタンスの Activate() が権利を受け取る前に走り、前面ロックで止められて点滅に留まる。
     /// </remarks>
     [Fact(DisplayName = "前面化の権利はアクティブ化を頼む前に渡す")]
     public void SecondAcquire_AllowsForegroundBeforeSignaling()
@@ -149,7 +149,7 @@ public sealed class SingleInstanceGuardTests
     /// <summary>座を手放す処理を登録しておくと、終了処理の途中の再起動で新しいインスタンスが座を取れることを検証する</summary>
     /// <remarks>
     /// 再起動はこのプロセスの終了処理の途中（Application.Exit）で行うので、手放さないと新しいインスタンスが
-    /// 「既に起動中」と判断して黙って終わる（ここでは同じプロセスの 2 回目の取得で再現する）
+    /// 「既に起動中」と判断して黙って終わる（ここでは同じプロセスの 2 回目の取得で再現する）。
     /// </remarks>
     [Fact(DisplayName = "再起動の直前に座を手放すので、新しいインスタンスが座を取れる")]
     public void Relaunch_AfterReleasingSingleInstance_CanAcquire()

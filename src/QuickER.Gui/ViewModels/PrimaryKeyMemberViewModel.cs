@@ -13,7 +13,7 @@ public partial class PrimaryKeyMemberViewModel : ObservableObject
     /// <summary>この行が属するエンティティ</summary>
     /// <remarks>
     /// 移動コマンドが行から所有エンティティを辿るために持つ
-    /// （<c>SelectedEntity</c> への暗黙依存を作らず、行だけで適用先が決まるようにする）
+    /// （<c>SelectedEntity</c> への暗黙依存を作らず、行だけで適用先が決まるようにする）。
     /// </remarks>
     public EntityViewModel Owner { get; }
 

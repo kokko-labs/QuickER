@@ -24,7 +24,7 @@ public enum DbConnectionDialogMode
 }
 
 /// <summary>DB 接続ダイアログの ViewModel（多 DBMS 共通・条件表示）</summary>
-/// <remarks>接続プロファイルの保存・選択・削除に対応する。方言固有フィールドは Visibility で切り替える</remarks>
+/// <remarks>接続プロファイルの保存・選択・削除に対応する。方言固有フィールドは Visibility で切り替える。</remarks>
 public partial class DbConnectionDialogViewModel : ObservableObject
 {
     /// <summary>登録済みプロバイダのレジストリ（DBMS 選択肢・接続文字列組立に用いる）</summary>
@@ -504,7 +504,7 @@ public partial class DbConnectionDialogViewModel : ObservableObject
         int.TryParse(CommandTimeout, out var value) && value >= 0 ? value : null;
 
     /// <summary>ポート入力を数値へ解析する（空欄・不正値は null＝方言既定）</summary>
-    /// <remarks>不正値を既定へ倒すのは検証（<see cref="ValidateNumericInputs"/>）を通った後だけ＝実際には空欄のときだけ</remarks>
+    /// <remarks>不正値を既定へ倒すのは検証（<see cref="ValidateNumericInputs"/>）を通った後だけ＝実際には空欄のときだけ。</remarks>
     private int? ParsePort() =>
         int.TryParse(Port, out var value) && value is >= 1 and <= 65535 ? value : null;
 
@@ -666,7 +666,7 @@ public partial class DbConnectionDialogViewModel : ObservableObject
         };
 
     /// <summary>現在の入力で接続テストを行い、結果をステータスへ表示する</summary>
-    /// <remarks>プロバイダの接続文字列でスキーマ取込を試み、接続可否とテーブル数を確認する</remarks>
+    /// <remarks>プロバイダの接続文字列でスキーマ取込を試み、接続可否とテーブル数を確認する。</remarks>
     [RelayCommand]
     private async Task TestConnectionAsync()
     {

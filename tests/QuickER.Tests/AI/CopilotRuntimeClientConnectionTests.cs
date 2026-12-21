@@ -189,7 +189,7 @@ public class CopilotRuntimeClientConnectionTests
     /// プロトコル 3 のランタイムの行は、製品の経路（<see cref="CopilotRuntimeClient.StartAsync"/>）で本物の SDK に
     /// 偽の実行ファイルを起動させる。パスを渡すと SDK 同梱のランタイムでなくそのパスを起動すること・本物の SDK の
     /// 不一致の文言が分類の正規表現に当たること・StartAsync が訳を投げることを、まとめて見る
-    /// （SDK を上げて文言や起動の契約が変わったら、この行が赤になる）
+    /// （SDK を上げて文言や起動の契約が変わったら、この行が赤になる）。
     /// </remarks>
     /// <param name="launch">起動の失敗の形（missing-executable＝実行ファイルが無い・protocol-3-runtime＝プロトコル 3 を名乗るランタイム）</param>
     [Theory(

@@ -75,7 +75,7 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
     }
 
     /// <summary><c>public</c> スキーマを作り直し、各テストをクリーンな状態から始める</summary>
-    /// <remarks>データベースは使い回し、スキーマのみ初期化する方式でテスト間の独立性を確保する</remarks>
+    /// <remarks>データベースは使い回し、スキーマのみ初期化する方式でテスト間の独立性を確保する。</remarks>
     public async Task ResetSchemaAsync(CancellationToken ct = default)
     {
         await using var conn = new NpgsqlConnection(ConnectionString);
@@ -105,7 +105,7 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
     }
 
     /// <summary>コンテナの接続文字列を分解して共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
-    /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる</remarks>
+    /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる。</remarks>
     public DbConnectionSettings ToDbConnectionSettings()
     {
         var b = new NpgsqlConnectionStringBuilder(ConnectionString);

@@ -67,7 +67,7 @@ public static class ToolResponseText
     /// <param name="onUpdate">ON UPDATE の SQL の表記</param>
     /// <remarks>
     /// 両ホストの <c>get_diagram_summary</c> が列ペアの後ろ・<c>logical</c> の前に書く（<c>, on delete CASCADE, on update SET NULL</c>）。
-    /// 書かないと、エージェントは <c>add_relationship</c>・<c>set_relationship_property</c> で付けた参照アクションを確かめられない
+    /// 書かないと、エージェントは <c>add_relationship</c>・<c>set_relationship_property</c> で付けた参照アクションを確かめられない。
     /// </remarks>
     public static string DescribeReferentialActions(string onDelete, string onUpdate) =>
         (onDelete == NoActionText ? string.Empty : $", on delete {onDelete}")

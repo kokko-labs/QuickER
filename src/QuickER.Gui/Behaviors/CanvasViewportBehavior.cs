@@ -607,7 +607,7 @@ public static class CanvasViewportBehavior
     /// <summary>Space を押下に使うコントロールにフォーカスがあるかどうかを判定する</summary>
     /// <remarks>
     /// ボタン類（<see cref="ButtonBase"/>＝ボタン・トグル・チェックボックス・ラジオボタン）・コンボボックス・
-    /// 一覧の項目（コンボボックスの項目を含む）・ツリーの項目・グリッドのセル
+    /// 一覧の項目（コンボボックスの項目を含む）・ツリーの項目・グリッドのセル。
     /// </remarks>
     private static bool IsSpaceActivatedControlFocused()
     {
@@ -620,7 +620,7 @@ public static class CanvasViewportBehavior
     }
 
     /// <summary>現在のフォーカスがテキスト編集コントロールにあるかどうかを判定する</summary>
-    /// <remarks>TextBoxBase（TextBox / RichTextBox）と PasswordBox のとき true を返す</remarks>
+    /// <remarks>TextBoxBase（TextBox / RichTextBox）と PasswordBox のとき true を返す。</remarks>
     private static bool IsTextInputFocused()
     {
         return Keyboard.FocusedElement is TextBoxBase or PasswordBox;

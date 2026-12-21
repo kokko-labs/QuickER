@@ -3,7 +3,7 @@
 /// <summary>追跡対象プロパティ 1 件分の型安全な読み書きアクセサ</summary>
 /// <remarks>
 /// プロパティ名文字列によるリフレクションを避け、コンパイル時に検証される
-/// getter / setter デリゲート経由で値を読み書きする
+/// getter / setter デリゲート経由で値を読み書きする。
 /// </remarks>
 public interface ITrackedProperty
 {

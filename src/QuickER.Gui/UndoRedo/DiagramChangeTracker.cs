@@ -12,7 +12,7 @@ namespace QuickER.UndoRedo;
 /// </summary>
 /// <remarks>
 /// コレクションへの項目の出入りは所有者（<see cref="ViewModels.MainViewModel"/>）からの
-/// Attach / Detach 呼び出しで通知を受ける
+/// Attach / Detach 呼び出しで通知を受ける。
 /// </remarks>
 public sealed class DiagramChangeTracker
 {
@@ -52,7 +52,7 @@ public sealed class DiagramChangeTracker
     /// 単発プロパティ経路（<see cref="TrackPropertyChange"/>）では拾われず、種別変更のグループ記録
     /// （<see cref="PushGroupedPropertyChanges"/>）と、内蔵チャットの <c>set_relationship_property</c> の 1 履歴
     /// （<c>MainViewModel.ApplyRelationshipRedefinition</c>）でだけ使われる。列ペアの通常の編集は専用コマンド
-    /// （<see cref="ChangeRelationshipColumnPairsCommand"/>）に一本化しており、二重記録を避けるため
+    /// （<see cref="ChangeRelationshipColumnPairsCommand"/>）に一本化しており、二重記録を避けるため。
     /// </remarks>
     internal const string RelationshipColumnPairsKey = "ColumnPairs(snapshot)";
 
@@ -135,7 +135,7 @@ public sealed class DiagramChangeTracker
     /// <summary>追跡対象とする一意制約のプロパティ群</summary>
     /// <remarks>
     /// 構成列（ColumnIds）は順序付きの一覧でプロパティ差分に馴染まないため、専用コマンド
-    /// （<see cref="ChangeUniqueConstraintColumnsCommand"/>）で履歴化する。ここでは制約名と論理の印だけを追跡する
+    /// （<see cref="ChangeUniqueConstraintColumnsCommand"/>）で履歴化する。ここでは制約名と論理の印だけを追跡する。
     /// </remarks>
     private static readonly ITrackedProperty[] TrackedUniqueConstraintProperties =
     [
@@ -168,7 +168,7 @@ public sealed class DiagramChangeTracker
     /// </summary>
     /// <remarks>
     /// 名前付きクエリ条件の列参照書き換えに用いる。カラム名の Undo / Redo でも、戻る・進む向きの新旧名で通知する
-    /// （<see cref="CreateAfterPropertyApplyAction"/>）。一括置換など追跡停止中の変更では発火しない
+    /// （<see cref="CreateAfterPropertyApplyAction"/>）。一括置換など追跡停止中の変更では発火しない。
     /// </remarks>
     private readonly Action<ColumnViewModel, string, string> _onColumnRenamed;
 
@@ -182,7 +182,7 @@ public sealed class DiagramChangeTracker
     public event Action<object, string>? NameEdited;
 
     /// <summary>対象オブジェクトごとの直近スナップショット（プロパティ名 → 値）</summary>
-    /// <remarks>変更前後の差分算出に用いる</remarks>
+    /// <remarks>変更前後の差分算出に用いる。</remarks>
     private readonly Dictionary<object, Dictionary<string, object?>> _trackedPropertySnapshots =
         new();
 
@@ -559,7 +559,7 @@ public sealed class DiagramChangeTracker
         );
 
     /// <summary>追跡一覧から名前の一致するプロパティを探す（無ければ null）</summary>
-    /// <remarks>変更通知のたびに走るため、LINQ のクロージャ・列挙子を作らない</remarks>
+    /// <remarks>変更通知のたびに走るため、LINQ のクロージャ・列挙子を作らない。</remarks>
     private static ITrackedProperty? FindTrackedProperty(
         IReadOnlyList<ITrackedProperty> trackedProperties,
         string? propertyName
@@ -694,7 +694,7 @@ public sealed class DiagramChangeTracker
     /// <summary>スナップショット辞書の値を対象オブジェクトへ追跡停止下で一括設定する</summary>
     /// <remarks>
     /// <see cref="RelationshipViewModel"/> では列選択整合化処理を一時停止してから設定し、
-    /// 復元中の意図しない列付け替えを防ぐ
+    /// 復元中の意図しない列付け替えを防ぐ。
     /// </remarks>
     internal void ApplySnapshot(object target, IReadOnlyDictionary<string, object?> snapshot)
     {
@@ -735,7 +735,7 @@ public sealed class DiagramChangeTracker
     /// <summary>スナップショット辞書の各値を、追跡プロパティの宣言順に対象オブジェクトへ設定する</summary>
     /// <remarks>
     /// 当てる順は辞書の並びでなく <see cref="PropertiesFor"/> の宣言順に固定する。主キー → NULL 許容の順で
-    /// 当てないと、主キーが true の間は NULL 許容の setter が値を捨てる（辞書の列挙順は仕様で決まっていない）
+    /// 当てないと、主キーが true の間は NULL 許容の setter が値を捨てる（辞書の列挙順は仕様で決まっていない）。
     /// </remarks>
     internal static void ApplySnapshotValues(
         object target,

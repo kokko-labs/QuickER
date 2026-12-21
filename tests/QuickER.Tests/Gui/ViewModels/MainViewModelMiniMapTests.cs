@@ -12,7 +12,7 @@ namespace QuickER.Tests.Gui.ViewModels;
 /// </summary>
 /// <remarks>
 /// WPF UI スレッドに依存しない導出・射影ロジックのみを対象とする
-/// （クリック/ドラッグの座標適用は View 側の責務、逆写像純関数は ViewportCalculatorTests が担う）
+/// （クリック/ドラッグの座標適用は View 側の責務、逆写像純関数は ViewportCalculatorTests が担う）。
 /// </remarks>
 public class MainViewModelMiniMapTests
 {

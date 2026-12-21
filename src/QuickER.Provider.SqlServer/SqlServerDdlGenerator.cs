@@ -42,7 +42,7 @@ public sealed class SqlServerDdlGenerator : DdlGeneratorBase
     /// 新規 DB 作成用 DDL のため既存プロパティは無く、存在チェックや update / drop は不要＝<c>sp_addextendedproperty</c> の追加のみ。
     /// バッチ区切り <c>GO</c> は本 DDL の他文（CREATE / ALTER）に合わせて出力しない（同期スクリプトの GO 方式とは別）。
     /// スキーマ・テーブル・列を指す引数は <see cref="SqlServerSyncScriptBuilder"/> の説明文出力と共有する（<see cref="SqlServerExtendedProperty"/>）。
-    /// スキーマ修飾の無い表は接続ユーザーの既定スキーマを指すので、既定スキーマの変数を最初に使う文の前で 1 回だけ宣言する
+    /// スキーマ修飾の無い表は接続ユーザーの既定スキーマを指すので、既定スキーマの変数を最初に使う文の前で 1 回だけ宣言する。
     /// </remarks>
     protected override void AppendDescriptions(StringBuilder sb, ErDiagram diagram)
     {

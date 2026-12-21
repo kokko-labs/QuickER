@@ -30,7 +30,7 @@ public sealed class WpfApplicationRestartService : IApplicationRestartService
     /// <summary>新しいインスタンスを起動する（再起動の起動処理として Program が 1 回だけ登録する）</summary>
     /// <remarks>
     /// 現在の実行ファイル（配布時は QuickER.exe のアプリホスト）のパスを起動する。取得できなければ何もしない。
-    /// 言語切替の再起動と、更新の適用に失敗したときの代わりの再起動が、この 1 つを通る
+    /// 言語切替の再起動と、更新の適用に失敗したときの代わりの再起動が、この 1 つを通る。
     /// </remarks>
     public static void StartNewInstance()
     {

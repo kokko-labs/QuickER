@@ -82,7 +82,7 @@ public sealed class McpToolStructureGuardTests
     /// 宣言順まで一致し、add_relationship・set_relationship_property の on_delete・on_update の enum がそれを読むことを検証する
     /// </summary>
     /// <remarks>
-    /// 参照アクションを足して写しを直し忘れると、スキーマがエージェントに足した値を教えず、断る文の候補の一覧も古いまま残る
+    /// 参照アクションを足して写しを直し忘れると、スキーマがエージェントに足した値を教えず、断る文の候補の一覧も古いまま残る。
     /// </remarks>
     [Fact(
         DisplayName = "参照アクションの引数の値の一覧は Model の参照アクションの全値の表記と一致し、2 つのツールの on_delete・on_update が読む"

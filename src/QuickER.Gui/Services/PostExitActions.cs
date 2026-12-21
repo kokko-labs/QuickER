@@ -72,7 +72,7 @@ public sealed class PostExitActions
     /// <remarks>
     /// 重ねて登録したときは後の処理を採り、再起動はどちらかが求めていれば行う。
     /// <paramref name="restart"/> は <see cref="RequestRelaunch"/> と同じ要求として扱う
-    /// （適用に失敗したときは、登録済みの起動処理で自分で起動し直す）
+    /// （適用に失敗したときは、登録済みの起動処理で自分で起動し直す）。
     /// </remarks>
     public void ScheduleUpdateApply(Action<bool> applyOnExit, bool restart)
     {
@@ -81,7 +81,7 @@ public sealed class PostExitActions
     }
 
     /// <summary>正常終了の最後に QuickER を起動し直すよう求める</summary>
-    /// <remarks>起動に使う処理は <see cref="RelaunchWith"/> で登録したもの</remarks>
+    /// <remarks>起動に使う処理は <see cref="RelaunchWith"/> で登録したもの。</remarks>
     public void RequestRelaunch()
     {
         _relaunchRequested = true;

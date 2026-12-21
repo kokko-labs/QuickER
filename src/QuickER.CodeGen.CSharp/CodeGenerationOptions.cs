@@ -30,7 +30,7 @@ public sealed record CodeGenerationOptions
     /// SqlServerRepositoryCore 基底・各エンティティ実装・接続ファクトリ・SqlExecutor・SqlExpressionTranslator・
     /// エンジン別 DI 拡張 <c>AddGenerated{方言}Repositories</c> を生成する。共通契約（インターフェイス・SqlQuery・メタデータ等）は
     /// <see cref="GenerateEfCoreRepositories"/> と共有し、どちらか一方が ON なら生成される。
-    /// 既定では DB アクセスコードを生成しない（GUI の DB アクセス「なし」と同じ既定）
+    /// 既定では DB アクセスコードを生成しない（GUI の DB アクセス「なし」と同じ既定）。
     /// </remarks>
     public bool GenerateRepositories { get; init; }
 
@@ -192,7 +192,7 @@ public sealed record CodeGenerationOptions
     /// 生成される DbContext は既存 Entity をそのまま既存スキーマへ接続する用途（方言非依存・1 本）で、
     /// スキーマ作成（Migrations / EnsureCreated）は範囲外とする。<see cref="GenerateRepositories"/> とは独立に選べ、
     /// EF Core 単独出力時はQuickER の SQL Server 実装（<c>Microsoft.Data.SqlClient</c> 依存）を一切含まない。
-    /// 共通契約（インターフェイス・SqlQuery・メタデータ等）は <see cref="GenerateRepositories"/> と共有する
+    /// 共通契約（インターフェイス・SqlQuery・メタデータ等）は <see cref="GenerateRepositories"/> と共有する。
     /// </remarks>
     public bool GenerateEfCoreRepositories { get; init; }
 
@@ -272,7 +272,7 @@ public sealed record CodeGenerationOptions
     /// </summary>
     /// <remarks>
     /// false（既定）: 全クラスを <see cref="RootNamespace"/> の単一ファイル（<see cref="OutputFileName"/>）へ出力する（従来動作）。
-    /// true: 生成対象カテゴリと共有基盤（Runtime）をそれぞれ 1 カテゴリ 1 ファイルへ出力し、各ファイルに個別の名前空間を与える
+    /// true: 生成対象カテゴリと共有基盤（Runtime）をそれぞれ 1 カテゴリ 1 ファイルへ出力し、各ファイルに個別の名前空間を与える。
     /// </remarks>
     public bool SplitFilesByCategory { get; init; }
 
@@ -335,7 +335,7 @@ public sealed record CodeGenerationOptions
     public string? CodeSubdirectory { get; init; }
 
     /// <summary>分割出力が実際に有効か（<see cref="SplitFilesByCategory"/> の明示指定、または <see cref="LayeredOutput"/> による含意）</summary>
-    /// <remarks>生成側の分割判定はすべて本プロパティを読む（単一ファイルは層へ割れないため、層別出力は分割を構造的に前提とする）</remarks>
+    /// <remarks>生成側の分割判定はすべて本プロパティを読む（単一ファイルは層へ割れないため、層別出力は分割を構造的に前提とする）。</remarks>
     public bool EffectiveSplitFilesByCategory => SplitFilesByCategory || LayeredOutput;
 
     /// <summary>分割時の共有基盤（基底クラス・属性・VO 基底・JSON コンバータ）の名前空間。空なら <c>{RootNamespace}.Runtime</c> へフォールバックする</summary>

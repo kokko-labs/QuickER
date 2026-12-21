@@ -3,7 +3,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Gui.Services.Lifecycle;
 
 /// <summary>終了の連鎖の総当たりの次元表・網羅しない組の一覧・台帳の行</summary>
-/// <remarks>全組を列挙するので原理的に起こり得ない組は無く、網羅しない組も無い</remarks>
+/// <remarks>全組を列挙するので原理的に起こり得ない組は無く、網羅しない組も無い。</remarks>
 internal static class ShutdownChainExhaustiveDimensions
 {
     /// <summary>網羅しない組の照合の範囲</summary>

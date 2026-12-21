@@ -16,7 +16,7 @@ public sealed class CodexConfigToml
 }
 
 /// <summary>Codex の config.toml を読み込むリーダー</summary>
-/// <remarks>外部ライブラリに依存せず、必要なフィールドのみ最低限のパースを行う</remarks>
+/// <remarks>外部ライブラリに依存せず、必要なフィールドのみ最低限のパースを行う。</remarks>
 public static class CodexConfigTomlReader
 {
     /// <summary>既定の config.toml パス（~/.codex/config.toml）</summary>
@@ -127,7 +127,7 @@ public static class CodexConfigTomlReader
     /// <summary>セクション見出しの行から名前を取り出す（<c>[[array]]</c> の括弧と末尾コメントを除く）</summary>
     /// <remarks>
     /// 名前は先頭の <c>[</c> の並びの後ろから最初の <c>]</c> の手前まで。末尾から括弧を剥がす形にすると、
-    /// <c>[model_providers.ollama] # local</c> の名前が <c>ollama] # local</c> になる
+    /// <c>[model_providers.ollama] # local</c> の名前が <c>ollama] # local</c> になる。
     /// </remarks>
     private static string ParseSectionName(string line)
     {
@@ -141,7 +141,7 @@ public static class CodexConfigTomlReader
     /// <remarks>
     /// 末尾コメントの <c>#</c> は引用の外だけで探す（<c>"a#b"</c> の <c>#</c> は値の一部）。
     /// 基本文字列（<c>"…"</c>）は <c>\"</c> のエスケープを読み飛ばして閉じ引用符を探し、
-    /// リテラル文字列（<c>'…'</c>）は次の <c>'</c> で閉じる。エスケープは解かずにそのまま返す
+    /// リテラル文字列（<c>'…'</c>）は次の <c>'</c> で閉じる。エスケープは解かずにそのまま返す。
     /// </remarks>
     private static string ParseTomlValue(string raw)
     {

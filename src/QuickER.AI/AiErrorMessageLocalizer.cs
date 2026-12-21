@@ -57,7 +57,7 @@ public static class AiErrorMessageLocalizer
     /// <returns>要約、または「要約＋改行＋詳細: 原因」</returns>
     /// <remarks>
     /// API キー接続の接続失敗と、CLI 系のエンジン（Claude Code / Codex / Copilot）のターン失敗が同じ形で出す。
-    /// 原因を隠さずに残すのは、要約だけでは利用者が状況を照合できないため
+    /// 原因を隠さずに残すのは、要約だけでは利用者が状況を照合できないため。
     /// </remarks>
     internal static string WithDetail(string summary, string? detail) =>
         string.IsNullOrWhiteSpace(detail)

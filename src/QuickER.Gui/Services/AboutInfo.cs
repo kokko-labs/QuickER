@@ -29,7 +29,7 @@ public sealed record AboutInfo(
     /// <summary>ソースコードのリポジトリ URL</summary>
     /// <remarks>
     /// 更新フィード（<see cref="UpdateFeed.GitHubRepositoryUrl"/>）と値は同じだが別の定数にする。
-    /// あちらは空にすると更新チェックを無効にする設定を兼ねており、ソースコードの所在とは意味が違う
+    /// あちらは空にすると更新チェックを無効にする設定を兼ねており、ソースコードの所在とは意味が違う。
     /// </remarks>
     public const string DefaultRepositoryUrl = "https://github.com/kokko-labs/QuickER";
 
@@ -43,7 +43,7 @@ public sealed record AboutInfo(
 
     /// <summary>GUI 本体（このクラスを含むアセンブリ）の版情報と実行環境から表示内容を組み立てる</summary>
     /// <remarks>
-    /// エントリアセンブリは読まない。本番では GUI 本体と同じだが、テストホストの下では別物を指すため
+    /// エントリアセンブリは読まない。本番では GUI 本体と同じだが、テストホストの下では別物を指すため。
     /// </remarks>
     public static AboutInfo Current() => FromAssembly(typeof(AboutInfo).Assembly);
 
@@ -72,7 +72,7 @@ public sealed record AboutInfo(
 
     /// <summary>表示言語に合わせたドキュメントの目次の URL を返す（日本語なら日本語版・それ以外は英語版）</summary>
     /// <remarks>
-    /// GitHub はフォルダを開いたときに README.md（英語）しか表示しないため、日本語版はファイルを直接指す
+    /// GitHub はフォルダを開いたときに README.md（英語）しか表示しないため、日本語版はファイルを直接指す。
     /// </remarks>
     /// <param name="uiCulture">表示言語</param>
     public static string DocumentationUrlFor(CultureInfo uiCulture)
@@ -104,7 +104,7 @@ public sealed record AboutInfo(
     /// <summary>
     /// 「版情報をコピー」でクリップボードへ渡すテキスト（不具合報告に貼る用途。表示言語に依らず英語固定）
     /// </summary>
-    /// <remarks>クラッシュレポートと同じく、コミットまで特定できるようビルドメタデータ込みの版を載せる</remarks>
+    /// <remarks>クラッシュレポートと同じく、コミットまで特定できるようビルドメタデータ込みの版を載せる。</remarks>
     public string ToClipboardText()
     {
         var builder = new StringBuilder();

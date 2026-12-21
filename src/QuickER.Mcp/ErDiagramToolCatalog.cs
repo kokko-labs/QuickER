@@ -37,7 +37,7 @@ public static class ErDiagramToolCatalog
     /// <remarks>
     /// このプロジェクトは Model を参照しないので、Model の参照アクションの SQL の表記（<c>ToSqlText</c>）を書き写す。
     /// 2 つのホストは大文字小文字・空白・<c>_</c>・<c>-</c> のゆれを Model の <c>ForeignKeyReferentialActionHelper.TryParse</c> で読む。
-    /// 一覧と Model の表記の一致は <c>McpToolStructureGuardTests</c> が見る
+    /// 一覧と Model の表記の一致は <c>McpToolStructureGuardTests</c> が見る。
     /// </remarks>
     public static IReadOnlyList<string> ReferentialActionValues { get; } =
     ["NO ACTION", "CASCADE", "SET NULL", "SET DEFAULT"];

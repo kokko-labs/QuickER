@@ -24,7 +24,7 @@ public partial class MainViewModel
     private int _currentMatchIndex = -1;
 
     /// <summary>指定エンティティへ視点移動するよう View（コードビハインド）へ要求するイベント</summary>
-    /// <remarks>現在の倍率を保ったまま該当エンティティをビューポート中央へ据える処理は View 側が行う</remarks>
+    /// <remarks>現在の倍率を保ったまま該当エンティティをビューポート中央へ据える処理は View 側が行う。</remarks>
     public event EventHandler<EntityViewModel>? ScrollToEntityRequested;
 
     /// <summary>検索オーバーレイを表示中かどうか</summary>
@@ -71,7 +71,7 @@ public partial class MainViewModel
     }
 
     /// <summary>ListBox の選択に双方向バインドする、現在フォーカス中の検索結果（未確定時は null）</summary>
-    /// <remarks>候補クリック時はこの setter 経由で該当エンティティへジャンプする</remarks>
+    /// <remarks>候補クリック時はこの setter 経由で該当エンティティへジャンプする。</remarks>
     public EntitySearchResult? SelectedSearchResult
     {
         get =>

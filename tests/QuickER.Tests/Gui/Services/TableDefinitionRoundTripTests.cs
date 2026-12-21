@@ -77,7 +77,7 @@ public class TableDefinitionRoundTripTests
     /// 定義書は複合主キーの順序を書かないが、マージ取込は後処理で現在図の順序を引き継いでから構造を比べるので、
     /// 書き出して読み戻しただけで置換の確認を出さないことを検証する
     /// </summary>
-    /// <remarks>順序を引き継ぐこと自体はマージの行 merge-excel-inherits-primary-key-order が見る</remarks>
+    /// <remarks>順序を引き継ぐこと自体はマージの行 merge-excel-inherits-primary-key-order が見る。</remarks>
     [Fact(
         DisplayName = "Excel のマージ取込: 主キー列の集合が同じなら現在図の主キーの順序を引き継ぎ、置換の確認を出さない"
     )]

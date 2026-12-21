@@ -490,7 +490,7 @@ public class RelationshipLaneGeometryTests
     /// <param name="newerSide">番号の大きい線が出る画面の側の期待（down・up・left・right と、その 2 つの組）</param>
     /// <remarks>
     /// 基準は図の並びで最初の線の起点（親）の中心から終点（子）の中心への向き。右手の法線は、y が下向きの画面で (−uy, ux)。
-    /// 画面の側は、隣どうしの線の垂直なずれ（右手の法線の向きのずらし × 法線）の x と y の符号で見る（名指さない軸は 0）
+    /// 画面の側は、隣どうしの線の垂直なずれ（右手の法線の向きのずらし × 法線）の x と y の符号で見る（名指さない軸は 0）。
     /// </remarks>
     private static void AssertRightHandSide(
         IReadOnlyList<RelationshipViewModel> lines,
@@ -626,7 +626,7 @@ public class RelationshipLaneGeometryTests
     /// <remarks>
     /// 製品の式を呼ばずに、本数 1 の線・ループの座標を独立に組む：
     /// 端点は 2 表の中心を結ぶ線と矩形の境界の交点、マーカーは端点から線の内側へ 12px、ラベルは線の中点。
-    /// ループは左上が（右上の角の 20px 左, 上辺の 28px 上）で直径 56、ラベルは中心の 10px 右
+    /// ループは左上が（右上の角の 20px 左, 上辺の 28px 上）で直径 56、ラベルは中心の 10px 右。
     /// </remarks>
     private static class SingleLaneOracle
     {

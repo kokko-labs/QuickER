@@ -348,7 +348,7 @@ public class ConstraintNamesTests
 
     /// <remarks>
     /// 残す理由（P3-6）：名前を持つ側の綴りが既定名と大文字小文字だけ違っても既定名をふさぐこと（予約の大小無視）と、図へ ConstraintName を
-    /// 書き込む挙動（移した先：同じ綴りの形は形式の往復のエンジンの規則の行 <c>dbml-rule-named-ref-takes-default-unnamed-is-renamed</c>）
+    /// 書き込む挙動（移した先：同じ綴りの形は形式の往復のエンジンの規則の行 <c>dbml-rule-named-ref-takes-default-unnamed-is-renamed</c>）。
     /// </remarks>
     [Fact(
         DisplayName = "名前を持つリレーションが既定名をふさいでいれば、名前の無い側に名前を付け、名前を持つ側は変えない"
@@ -372,7 +372,7 @@ public class ConstraintNamesTests
 
     /// <remarks>
     /// 残す理由（P3-6）：NameUnnamedForeignKeys が図へ ConstraintName を書き込む挙動（取込の経路）。DDL が付ける名前は方言の DDL の表の行
-    /// <c>ddl-fk-unnamed-avoids-unique-constraint-name</c> へ移した
+    /// <c>ddl-fk-unnamed-avoids-unique-constraint-name</c> へ移した。
     /// </remarks>
     [Fact(
         DisplayName = "主キー・一意制約の名前が既定名をふさいでいれば、名前の無い側に名前を付ける"
@@ -602,7 +602,7 @@ public class ConstraintNamesTests
     /// <remarks>
     /// 残す理由（P3-6）：外部キー名の解決の戻りにその関係が無いことと、NameUnnamedForeignKeys がその関係と 1 本目に名前を書かず 2 本目にだけ
     /// 書くこと（純粋関数の契約）。同じ組の本物の外部キーが DDL で既定名を取り 2 本目が子の列名つきになることは、方言の DDL の表の行
-    /// <c>ddl-fk-unnamed-non-fk-relationship-first-*</c>（3 種）へ移した
+    /// <c>ddl-fk-unnamed-non-fk-relationship-first-*</c>（3 種）へ移した。
     /// </remarks>
     [Theory(DisplayName = "外部キーを作らない名前の無い関係は既定名を取らず、名前も求めない")]
     [MemberData(nameof(NonForeignKeyKindRows))]
@@ -836,7 +836,7 @@ public class ConstraintNamesTests
 
     /// <remarks>
     /// 残す理由（P3-6）：名前を求めるだけで図の ConstraintName に書かないこと（副作用なし）。求めた 3 つの名前は方言の DDL の表の行
-    /// <c>ddl-fk-unnamed-same-pair-twice-with-named-third</c> へ移した
+    /// <c>ddl-fk-unnamed-same-pair-twice-with-named-third</c> へ移した。
     /// </remarks>
     [Fact(DisplayName = "外部キー名の解決は名前を求めるだけで、図は書き換えない")]
     public void ResolveForeignKeyNames_SamePairTwice_UniqueWithoutMutation()

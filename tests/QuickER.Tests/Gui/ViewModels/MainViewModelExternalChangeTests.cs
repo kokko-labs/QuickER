@@ -28,7 +28,7 @@ public sealed class MainViewModelExternalChangeTests : IDisposable
     /// </summary>
     /// <remarks>
     /// タイマーを破棄しても、既に動き出した・UI のキューへ載った戻し処理は止まらない。実タイマー（5 秒）は待たず、
-    /// 戻し処理を世代つきで直接呼んで判定を確かめる
+    /// 戻し処理を世代つきで直接呼んで判定を確かめる。
     /// </remarks>
     [Fact(DisplayName = "一時通知: 古い通知の戻し処理は、後から出た通知を消さない")]
     public void StatusRevert_FromOlderNotification_DoesNotClearNewerOne()

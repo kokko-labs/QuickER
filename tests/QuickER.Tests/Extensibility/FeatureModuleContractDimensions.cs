@@ -3,7 +3,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Extensibility;
 
 /// <summary>機能モジュールの契約の表の次元表・網羅しない組の一覧・台帳の行</summary>
-/// <remarks>軸の値（アダプタを持つもの）× 契約の全組を行にするので、原理的に起こり得ない組も網羅しない組も無い</remarks>
+/// <remarks>軸の値（アダプタを持つもの）× 契約の全組を行にするので、原理的に起こり得ない組も網羅しない組も無い。</remarks>
 internal static class FeatureModuleContractDimensions
 {
     /// <summary>網羅しない組の照合の範囲</summary>

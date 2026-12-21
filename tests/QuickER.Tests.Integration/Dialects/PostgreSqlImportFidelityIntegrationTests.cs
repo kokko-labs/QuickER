@@ -406,7 +406,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
     /// 範囲外を参照する同じ名前の外部キーが 2 つの表にあるとき、表ごとに 1 件ずつ報告し、
     /// 取り込まなかった表（大文字小文字の衝突で捨てた表）の外部キーは報告しないことを検証する
     /// </summary>
-    /// <remarks>PostgreSQL の外部キー名は表ごとに一意なので、別の表なら同じ名前を付けられる</remarks>
+    /// <remarks>PostgreSQL の外部キー名は表ごとに一意なので、別の表なら同じ名前を付けられる。</remarks>
     [Fact(
         DisplayName = "[Integration] PG: 範囲外の外部キーは表ごとに報告し、捨てた表の分は報告しない"
     )]

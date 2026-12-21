@@ -29,7 +29,7 @@ internal static partial class UndoOperationRows
     /// <summary>
     /// 保存して未保存でない状態にする（保存先のフォルダは保存の間だけ作り、保存のあとに消す）
     /// </summary>
-    /// <remarks>未保存になることを、未保存でない状態から確かめる行が使う（図は <see cref="SavableUniqueConstraintDiagram"/>）</remarks>
+    /// <remarks>未保存になることを、未保存でない状態から確かめる行が使う（図は <see cref="SavableUniqueConstraintDiagram"/>）。</remarks>
     private static void SaveClean(MainViewModel vm)
     {
         var folder = Recall<string>(vm, SaveFolderKey);

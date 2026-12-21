@@ -237,7 +237,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>1 エンティティ分のメンバー（静的ツリー＋拡張メソッド）を組み立てる</summary>
-    /// <remarks>カスケード子が 1 つも無い（または全て edge-skip された）エンティティは、フィールドを持たない no-op になる</remarks>
+    /// <remarks>カスケード子が 1 つも無い（または全て edge-skip された）エンティティは、フィールドを持たない no-op になる。</remarks>
     private static string BuildIncludeGraphMember(
         string entityClassName,
         IReadOnlyList<IncludeGraphNode> nodes

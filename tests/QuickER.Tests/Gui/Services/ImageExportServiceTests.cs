@@ -136,7 +136,7 @@ public class ImageExportServiceTests
     /// </summary>
     /// <remarks>
     /// Word から貼り付けた改行（U+000B）・その他の制御文字・対になっていないサロゲートは空白へ置き換え、
-    /// 対になったサロゲート（絵文字など）はそのまま残す
+    /// 対になったサロゲート（絵文字など）はそのまま残す。
     /// </remarks>
     [Fact(DisplayName = "BuildSvg は XML で使えない文字を空白へ置き換え、整形式の SVG を出す")]
     public void BuildSvg_ReplacesCharactersInvalidInXml()

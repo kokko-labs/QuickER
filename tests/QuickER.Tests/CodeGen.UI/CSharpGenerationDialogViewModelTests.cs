@@ -903,7 +903,7 @@ public sealed class CSharpGenerationDialogViewModelTests : IDisposable
     /// <summary>
     /// 層別出力ではルート名前空間が使われないので、空でも不正でも止めず、空のときもプレビューを出すことを検証する
     /// </summary>
-    /// <remarks>層別出力の名前空間の既定は層フォルダから導出され、ルート名前空間はどこにも使われない</remarks>
+    /// <remarks>層別出力の名前空間の既定は層フォルダから導出され、ルート名前空間はどこにも使われない。</remarks>
     [Theory(DisplayName = "層別出力ではルート名前空間が空でも不正でも止めずプレビューを出す")]
     [InlineData("")]
     [InlineData("1Invalid")]

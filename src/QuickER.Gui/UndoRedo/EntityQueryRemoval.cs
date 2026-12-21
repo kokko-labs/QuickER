@@ -25,7 +25,7 @@ internal static class EntityQueryRemoval
     /// <returns>取り除いたクエリと、取り除く前の位置（昇順）</returns>
     /// <remarks>
     /// 取り除いた後に、残ったクエリのうち削除したエンティティの列から型を借りるものを名指しする（一緒に削除した
-    /// エンティティのクエリは取り除き済みなので数えない）
+    /// エンティティのクエリは取り除き済みなので数えない）。
     /// </remarks>
     public static List<(int Index, QueryDefinition Item)> Remove(
         MainViewModel main,
@@ -46,7 +46,7 @@ internal static class EntityQueryRemoval
     /// <param name="removed"><see cref="Remove"/> が返した一覧</param>
     /// <remarks>
     /// クエリの一覧は Undo の対象外の操作（クエリ定義ダイアログの確定など）で差し替わることがあるので、
-    /// 位置は一覧の長さで頭打ちにする（<see cref="IndexedRemoval.Restore{T}"/>）
+    /// 位置は一覧の長さで頭打ちにする（<see cref="IndexedRemoval.Restore{T}"/>）。
     /// </remarks>
     public static void Restore(
         MainViewModel main,

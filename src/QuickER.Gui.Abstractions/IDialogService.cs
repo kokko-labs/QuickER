@@ -30,14 +30,14 @@ namespace QuickER.Gui.Abstractions;
 public interface IDialogService
 {
     /// <summary>ルーチンの確認向けに OK / キャンセルの確認ダイアログを表示する（Question アイコン）</summary>
-    /// <remarks>取り返しのつかない結果を伴う続行確認は <see cref="ConfirmWarning"/> を使う</remarks>
+    /// <remarks>取り返しのつかない結果を伴う続行確認は <see cref="ConfirmWarning"/> を使う。</remarks>
     /// <returns>OK が選択された場合 true</returns>
     bool Confirm(string message, string title);
 
     /// <summary>取り返しのつかない結果を伴う続行確認向けに、警告アイコン付きの OK / キャンセル確認ダイアログを表示する（Warning アイコン）</summary>
     /// <remarks>
     /// 実 DB の変更・未保存変更の破棄・データ喪失の可能性など、続行すると元に戻せない操作の確認に限って使う。
-    /// 判断材料の一覧を添える確認は <see cref="ConfirmWarningDetails"/> を使う
+    /// 判断材料の一覧を添える確認は <see cref="ConfirmWarningDetails"/> を使う。
     /// </remarks>
     /// <returns>OK が選択された場合 true</returns>
     bool ConfirmWarning(string message, string title);
@@ -48,7 +48,7 @@ public interface IDialogService
     /// </summary>
     /// <remarks>
     /// <see cref="ConfirmWarning"/> と同じ Warning 意味論で、判断材料の一覧が長く
-    /// 標準 MessageBox（スクロール不可）に収まらない確認に使う。一覧は畳まず全件を渡してよい
+    /// 標準 MessageBox（スクロール不可）に収まらない確認に使う。一覧は畳まず全件を渡してよい。
     /// </remarks>
     /// <param name="message">上部に表示する要約メッセージ（確認の導入文・注記・問い）</param>
     /// <param name="details">読み取り専用領域に表示する複数行の詳細（一覧本文）</param>

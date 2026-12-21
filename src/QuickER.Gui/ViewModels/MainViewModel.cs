@@ -23,14 +23,14 @@ namespace QuickER.ViewModels;
 /// エンティティ・リレーションの編集、選択管理、Undo/Redo 統合、キャンバスサイズ管理を担当する
 /// </summary>
 /// <remarks>
-/// Undo/Redo は 2 系統で履歴を構成する
+/// Undo/Redo は 2 系統で履歴を構成する：
 /// <list type="bullet">
 /// <item>追加・削除・整列などの明示操作は <see cref="UndoRedoManager.Execute"/> にコマンドとして登録する</item>
 /// <item>個々のプロパティ変更は <see cref="DiagramChangeTracker"/> が PropertyChanged を監視して自動記録する</item>
 /// </list>
 /// Undo/Redo の再生やダイアグラム一括置換などプログラム起点の変更は
 /// <see cref="DiagramChangeTracker.RunWithoutTracking"/> で追跡を抑止し、履歴の二重登録を防ぐ
-/// 入出力（保存・取込・各種生成）の責務は <c>MainViewModel.ImportExport.cs</c> 側の partial に分離する
+/// 入出力（保存・取込・各種生成）の責務は <c>MainViewModel.ImportExport.cs</c> 側の partial に分離する。
 /// </remarks>
 public partial class MainViewModel : ObservableObject, IDisposable
 {
@@ -67,7 +67,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>ボタン列を BeginsGroup=true の直前で分割し、グループ区切り単位の入れ子リストへ変換する</summary>
-    /// <remarks>先頭要素は BeginsGroup に依らず最初のグループを開始する（全体先頭は App が false へ矯正済み）</remarks>
+    /// <remarks>先頭要素は BeginsGroup に依らず最初のグループを開始する（全体先頭は App が false へ矯正済み）。</remarks>
     internal static IReadOnlyList<IReadOnlyList<FeatureToolbarItem>> SplitToolbarGroups(
         IReadOnlyList<FeatureToolbarItem> items
     )
@@ -106,7 +106,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public event EventHandler? TargetDbmsChanged;
 
     /// <summary>選択中エンティティを内部バッファへコピーするコマンド</summary>
-    /// <remarks>ペースト側の実行可否が非バインド対象の内部バッファに依存するため、生成属性を使わず手動で構築する</remarks>
+    /// <remarks>ペースト側の実行可否が非バインド対象の内部バッファに依存するため、生成属性を使わず手動で構築する。</remarks>
     public IRelayCommand CopySelectedEntityCommand { get; }
 
     /// <summary>内部バッファのエンティティを複製して追加するコマンド</summary>
@@ -176,20 +176,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <remarks>
     /// 既定はエンティティ選択のたびに「制約が定義されていれば開く・なければ畳む」で決まり
     /// （<see cref="OnSelectedEntityChanged"/>）、ヘッダーのトグルで手動開閉できる。
-    /// 制約の追加操作（<see cref="AddUniqueConstraintCommand"/>）でも開く
+    /// 制約の追加操作（<see cref="AddUniqueConstraintCommand"/>）でも開く。
     /// </remarks>
     [ObservableProperty]
     private bool _isUniqueConstraintCardExpanded;
 
     /// <summary>左のツールボックスを表示するかどうか（ツールバー・F9 から切替。既定は表示）</summary>
-    /// <remarks>状態は GUI 設定へ永続化し、次回起動時に復元する</remarks>
+    /// <remarks>状態は GUI 設定へ永続化し、次回起動時に復元する。</remarks>
     [ObservableProperty]
     private bool _isToolboxVisible = true;
 
     /// <summary>右のプロパティパネルを表示するかどうか（ツールバー・F10 から切替。既定は表示）</summary>
     /// <remarks>
     /// 非表示中にエンティティを選択しても自動では出さない（図を広く見るために畳んでいるため）。
-    /// 状態は GUI 設定へ永続化し、次回起動時に復元する
+    /// 状態は GUI 設定へ永続化し、次回起動時に復元する。
     /// </remarks>
     [ObservableProperty]
     private bool _isPropertyPanelVisible = true;
@@ -214,7 +214,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private const double CanvasContentMargin = 100;
 
     /// <summary>キャンバスの動的幅（ビューポート論理幅と「エンティティ最右端 + 余白」の大きい方）</summary>
-    /// <remarks>図がビューポートに収まる間はビューポートと同寸に保ち、不要な横スクロールバーを出さない</remarks>
+    /// <remarks>図がビューポートに収まる間はビューポートと同寸に保ち、不要な横スクロールバーを出さない。</remarks>
     public double CanvasWidth =>
         Math.Max(
             CanvasMinimumSize.Width,
@@ -222,7 +222,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         );
 
     /// <summary>キャンバスの動的高さ（ビューポート論理高さと「エンティティ最下端 + 余白」の大きい方）</summary>
-    /// <remarks>図がビューポートに収まる間はビューポートと同寸に保ち、不要な縦スクロールバーを出さない</remarks>
+    /// <remarks>図がビューポートに収まる間はビューポートと同寸に保ち、不要な縦スクロールバーを出さない。</remarks>
     public double CanvasHeight =>
         Math.Max(
             CanvasMinimumSize.Height,
@@ -404,8 +404,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 全ダイアログ依存とプロバイダレジストリを注入するコンストラクター（DI 合成点・単体テスト用）
     /// </summary>
     /// <remarks>
-    /// 全パラメーターが省略可能な単一コンストラクターへ集約している
-    /// 省略された引数は既定実装で解決する（テスト・既定合成点用）
+    /// 全パラメーターが省略可能な単一コンストラクターへ集約している。
+    /// 省略された引数は既定実装で解決する（テスト・既定合成点用）。
     /// </remarks>
     public MainViewModel(
         IDialogService? dialogService = null,
@@ -457,7 +457,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>キャンバスサイズを再計算して変更通知を発行する。エンティティの移動・サイズ変更後に呼び出す</summary>
     /// <remarks>
     /// 図の一括更新（<see cref="RunBulkDiagramUpdate"/>）と位置・大きさの後回しの範囲（<see cref="RunDeferringLayoutRefresh"/>）の
-    /// 中では通知せず、最外側の終わりに 1 回だけ通知する
+    /// 中では通知せず、最外側の終わりに 1 回だけ通知する。
     /// </remarks>
     public void RefreshCanvasSize()
     {
@@ -492,7 +492,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </param>
     /// <remarks>
     /// 既存のエンティティ・リレーションは <see cref="ClearDiagramCollections"/> で購読解除・追跡終了を
-    /// 伴って破棄し、イベントリークと幽霊 Undo コマンドを防ぐ
+    /// 伴って破棄し、イベントリークと幽霊 Undo コマンドを防ぐ。
     /// </remarks>
     private void ReplaceDiagram(
         IEnumerable<Entity> entities,
@@ -803,7 +803,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void ToggleFullScreen() => IsFullScreen = !IsFullScreen;
 
     /// <summary>ER 図上のカラム行に NULL 許容を表示するかどうか（ツールバーから切替）</summary>
-    /// <remarks>変更時に全エンティティへ設定を伝播する必要があるため、生成属性を使わず手動実装とする</remarks>
+    /// <remarks>変更時に全エンティティへ設定を伝播する必要があるため、生成属性を使わず手動実装とする。</remarks>
     public bool ShowNullabilityInDiagram
     {
         get => _showNullabilityInDiagram;
@@ -824,7 +824,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>ER 図上で簡易表示（PK/FK カラムのみ）を行うかどうか（ツールバーから切替）</summary>
-    /// <remarks>変更時に全エンティティへ設定を伝播する必要があるため、生成属性を使わず手動実装とする</remarks>
+    /// <remarks>変更時に全エンティティへ設定を伝播する必要があるため、生成属性を使わず手動実装とする。</remarks>
     public bool IsCompactViewInDiagram
     {
         get => _isCompactViewInDiagram;
@@ -1121,7 +1121,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedEntity is not null && SelectedColumn is not null && _copiedColumn is not null;
 
     /// <summary>指定カラムを選択中エンティティから削除する（行内の削除ボタン用、Undo 可能）</summary>
-    /// <remarks>削除カラムを参照するリレーションを履歴コマンドへ渡し、Undo 時に参照を復元できるようにする</remarks>
+    /// <remarks>削除カラムを参照するリレーションを履歴コマンドへ渡し、Undo 時に参照を復元できるようにする。</remarks>
     [RelayCommand]
     private void RemoveColumn(ColumnViewModel? column)
     {
@@ -1173,7 +1173,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedEntity is not null && SelectedColumn is not null;
 
     /// <summary>選択中エンティティへ空の一意制約を追加する（Undo 可能）</summary>
-    /// <remarks>構成列は追加後にカードの列行（コンボボックス）で選ぶ（＝「+ → 列行の + → 列選択」で単一列制約が作れる）</remarks>
+    /// <remarks>構成列は追加後にカードの列行（コンボボックス）で選ぶ（＝「+ → 列行の + → 列選択」で単一列制約が作れる）。</remarks>
     [RelayCommand(CanExecute = nameof(CanAddUniqueConstraint))]
     private void AddUniqueConstraint()
     {
@@ -1211,7 +1211,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>一意制約へ未選択の構成列行（空スロット）を 1 つ足す</summary>
     /// <remarks>
     /// この時点ではモデルを変えないため履歴に残さない（列が選ばれた時点で
-    /// <see cref="SetUniqueConstraintMemberCommand"/> が 1 回の Undo 単位として確定させる）
+    /// <see cref="SetUniqueConstraintMemberCommand"/> が 1 回の Undo 単位として確定させる）。
     /// </remarks>
     [RelayCommand]
     private void AddUniqueConstraintMemberSlot(UniqueConstraintViewModel? constraint) =>
@@ -1220,7 +1220,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>構成列行で選ばれた列を正本へ確定する（Undo 可能）</summary>
     /// <remarks>
     /// 空スロットでの選択は末尾への追加、既存行での選択変更はその位置の差し替えになる
-    /// （どちらも「行の並び＝宣言順」から新しい構成列一覧を組み立てるだけで表現できる）
+    /// （どちらも「行の並び＝宣言順」から新しい構成列一覧を組み立てるだけで表現できる）。
     /// </remarks>
     [RelayCommand]
     private void SetUniqueConstraintMember(UniqueConstraintMemberViewModel? member)
@@ -1598,7 +1598,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         MovePrimaryKeyColumn(member, 1);
 
     /// <summary>主キー構成列の実効順で、指定行を <paramref name="offset"/> 分だけ入れ替える</summary>
-    /// <remarks>適用先は行が持つ所有エンティティ（選択状態には依存しない）。範囲外への移動は何もしない</remarks>
+    /// <remarks>適用先は行が持つ所有エンティティ（選択状態には依存しない）。範囲外への移動は何もしない。</remarks>
     private void MovePrimaryKeyColumn(PrimaryKeyMemberViewModel? member, int offset)
     {
         if (member is null)
@@ -1632,7 +1632,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>リレーションへ未確定の列ペア行（空スロット）を 1 つ足す</summary>
     /// <remarks>
     /// この時点ではモデルを変えないため履歴に残さない（親列・子列の<b>両方</b>が選ばれた時点で
-    /// <see cref="SetRelationshipColumnPairCommand"/> が 1 回の Undo 単位として確定させる）
+    /// <see cref="SetRelationshipColumnPairCommand"/> が 1 回の Undo 単位として確定させる）。
     /// </remarks>
     [RelayCommand]
     private void AddRelationshipColumnPairSlot(RelationshipViewModel? relationship) =>
@@ -1642,7 +1642,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <remarks>
     /// 空スロットでの選択は末尾への追加、既存行での選択変更はその位置の差し替えになる
     /// （どちらも「行の並び＝宣言順」から新しい列ペア一覧を組み立てるだけで表現できる）。
-    /// 片側だけ選ばれた行はまだ列ペアにならないため、この時点では履歴も動かない
+    /// 片側だけ選ばれた行はまだ列ペアにならないため、この時点では履歴も動かない。
     /// </remarks>
     [RelayCommand]
     private void SetRelationshipColumnPair(RelationshipColumnPairViewModel? row)
@@ -1742,7 +1742,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>指定カラムを列ペアのいずれかで使用しているリレーション一覧を返す</summary>
-    /// <remarks>カラム削除コマンドへ渡し、Undo 時に外部キー参照を復元するために用いる（UI 経由・AI ツール経由で共用）</remarks>
+    /// <remarks>カラム削除コマンドへ渡し、Undo 時に外部キー参照を復元するために用いる（UI 経由・AI ツール経由で共用）。</remarks>
     internal IReadOnlyList<RelationshipViewModel> FindRelationshipsUsingColumn(
         ColumnViewModel column
     ) =>
@@ -1818,7 +1818,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 判定は MCP のツールと Mermaid の取込が共有する <see cref="ForeignKeyColumnResolver"/> に任せ、
     /// ここでは ViewModel を意味モデルへ写すだけ（列の Id はそのまま運ばれるので、返る列ペアは ViewModel の列を指す）。
     /// 既存リレーションは使用済みの子列の判定にしか使わないので、子が同じものだけを写す。
-    /// リレーション作成フローと内蔵チャットの <c>add_relationship</c>（列を省略したとき）が共有する
+    /// リレーション作成フローと内蔵チャットの <c>add_relationship</c>（列を省略したとき）が共有する。
     /// </remarks>
     internal List<RelationshipColumnPair> BuildDefaultColumnPairs(
         EntityViewModel source,
@@ -1896,14 +1896,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 現在の選択状態（エンティティ／リレーション）から各要素の関連ハイライト状態を再計算する
     /// </summary>
     /// <remarks>
-    /// これらは選択状態から導出する純粋な表示状態であり、Undo 履歴・保存対象には含めない
+    /// これらは選択状態から導出する純粋な表示状態であり、Undo 履歴・保存対象には含めない：
     /// <list type="bullet">
     /// <item>エンティティ選択時（単一・複数とも）: 選択メンバー・その接続リレーション・相手側エンティティは
     /// 通常表示、それ以外を減光。接続リレーションは強調（複数選択は単一選択の意味論を選択集合の和へ一般化）</item>
     /// <item>リレーション選択時: 選択リレーションと両端エンティティは通常表示、それ以外を減光（強調は行わず選択自体の青強調に任せる）</item>
     /// <item>未選択時: 全要素とも通常表示（減光・強調なし）</item>
     /// </list>
-    /// 自己参照リレーション（Source==Target）も選択エンティティに接続していれば強調対象となる
+    /// 自己参照リレーション（Source==Target）も選択エンティティに接続していれば強調対象となる。
     /// </remarks>
     private void UpdateRelatedHighlights()
     {
@@ -1934,7 +1934,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>選択エンティティ集合を基準に、接続リレーションと相手側エンティティを通常表示に保ち他を減光する</summary>
-    /// <remarks>単一選択は要素数 1 の集合として同じ規則で扱う（複数選択は関連の和集合）</remarks>
+    /// <remarks>単一選択は要素数 1 の集合として同じ規則で扱う（複数選択は関連の和集合）。</remarks>
     private void ApplyEntitySelectionHighlights(IReadOnlyList<EntityViewModel> selected)
     {
         var selectedSet = selected.ToHashSet();
@@ -2003,14 +2003,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 履歴の再生による変更が新たな履歴として記録されないよう追跡を抑止する。
     /// 要素の 1 件ごとの再計算（列ルール・ミニマップ・キャンバスほか）は一括更新で終わりの 1 回へまとめる。
     /// 一括更新は追跡の停止の内側に置く＝一括更新の終わりの列ルールの適用も追跡の外で走り、追跡の取り直しは
-    /// 最外側（追跡の停止の終わり）の 1 回だけになる
+    /// 最外側（追跡の停止の終わり）の 1 回だけになる。
     /// </remarks>
     [RelayCommand]
     private void Undo() =>
         _changeTracker.RunWithoutTracking(() => RunBulkDiagramUpdate(() => UndoRedo.Undo()));
 
     /// <summary>取り消した操作をやり直す</summary>
-    /// <remarks>まとめ方は <see cref="Undo"/> と同じ</remarks>
+    /// <remarks>まとめ方は <see cref="Undo"/> と同じ。</remarks>
     [RelayCommand]
     private void Redo() =>
         _changeTracker.RunWithoutTracking(() => RunBulkDiagramUpdate(() => UndoRedo.Redo()));
@@ -2171,7 +2171,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// いったん全カラムを編集可能へリセットし、リレーション管理下の FK フラグも解除したうえで、
     /// 現存するリレーションのみを根拠にロックと FK フラグを付け直す。リレーション削除時の解除漏れを防ぐ方式。
     /// 図の一括更新（<see cref="RunBulkDiagramUpdate"/>）の中では適用せず、一括更新の終わりの 1 回に任せる
-    /// （コマンドの後処理などから直接呼ばれても二重にならない）
+    /// （コマンドの後処理などから直接呼ばれても二重にならない）。
     /// </remarks>
     public void ApplyRelationshipColumnRules()
     {
@@ -2219,7 +2219,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <remarks>
     /// 印だけの変更は列のルールを呼ばないので、ここで拾う。印は変更追跡・内蔵チャットのツール・Undo / Redo のどれからも
     /// リレーションの VM へ直接書かれるので、VM の通知で拾う（追跡を止めて書く経路も漏らさない）。一括更新の中では求めず、
-    /// 終わりの列のルールに任せる
+    /// 終わりの列のルールに任せる。
     /// </remarks>
     private void OnRelationshipLogicalChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -2239,7 +2239,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     /// <remarks>
     /// 派生の表示状態で履歴に載らないので、変更追跡は止めない（止めると追跡の基準を取り直すことになる）。
-    /// 子の列の引き方は <see cref="LockRelationshipColumns"/> と同じ（列ペアの子の列＝<see cref="RelationshipViewModel.Target"/> の列）
+    /// 子の列の引き方は <see cref="LockRelationshipColumns"/> と同じ（列ペアの子の列＝<see cref="RelationshipViewModel.Target"/> の列）。
     /// </remarks>
     private void RefreshLogicalForeignKeyFlags()
     {
@@ -2279,7 +2279,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>指定リレーションが使用する全構成列の編集をロックし、参照先カラムへ FK フラグを設定する</summary>
-    /// <remarks>複合外部キーではペアの数だけ両端の列が対象になる（1 組でも同じ処理で足りる）</remarks>
+    /// <remarks>複合外部キーではペアの数だけ両端の列が対象になる（1 組でも同じ処理で足りる）。</remarks>
     private static void LockRelationshipColumns(RelationshipViewModel relationship)
     {
         foreach (var pair in relationship.ColumnPairs)
@@ -2320,7 +2320,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <see cref="SchemaNames"/> の規則で比べる）とぶつかるときだけ名前を外す。外した制約の名前は、DDL・生成・要約が
     /// <see cref="ConstraintNames.ResolveUniqueConstraintNames"/> で新しい表名から合成する（ぶつかれば番号つき・上限に収める）。
     /// 写したまま残すと DDL に同じ制約名が 2 回出て、制約名がスキーマ単位の方言（SQL Server・PostgreSQL・Oracle）で断られる。
-    /// ぶつからない名前（元の表を消した後の貼り付けなど）は保つ
+    /// ぶつからない名前（元の表を消した後の貼り付けなど）は保つ。
     /// </remarks>
     internal EntityViewModel CreateEntityCopy(
         Entity source,
@@ -2423,7 +2423,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>読込・取込時に図の TargetDbms を現在方言へ反映する（型変換は行わない）</summary>
-    /// <remarks>ファイル・DB から与えられた方言をそのまま採用し、UI の型候補・既定型を追随させる</remarks>
+    /// <remarks>ファイル・DB から与えられた方言をそのまま採用し、UI の型候補・既定型を追随させる。</remarks>
     private void SetCurrentProviderFromDbms(string dbms)
     {
         _currentProvider = ResolveProvider(dbms, warnOnFallback: true);
@@ -2760,7 +2760,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <remarks>
     /// 見出しは呼び出し側が <see cref="Strings.TypeConversion_WarningHeader"/> を先頭へ連結する。
     /// 提示先はスクロール可能な詳細領域（<see cref="IDialogService.ConfirmWarningDetails"/>）のため、
-    /// 件数上限（<c>DialogItemList.Format</c>）は使わない
+    /// 件数上限（<c>DialogItemList.Format</c>）は使わない。
     /// </remarks>
     private static string BuildUnconvertedColumnList(
         IReadOnlyList<ColumnTypeConversion> unconverted
@@ -2780,7 +2780,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>桁の上限を付けて変換するカラムの一覧（本文のみ・見出しは含めない）を整形する（全件・畳まない）</summary>
     /// <remarks>
     /// 行は変換前と変換後の型を並べる（変換後の型の名前は方言ごとに違う＝<c>decimal</c> / <c>numeric</c>）。
-    /// 全件を畳まない理由は <see cref="BuildUnconvertedColumnList"/> と同じ
+    /// 全件を畳まない理由は <see cref="BuildUnconvertedColumnList"/> と同じ。
     /// </remarks>
     private static string BuildPrecisionCappedColumnList(
         IReadOnlyList<ColumnTypeConversion> precisionCapped
@@ -2803,7 +2803,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 表示する型は変換後（新方言）の型。<see cref="ColumnTypeConversion.NewType"/> は
     /// <see cref="DiagramTypeConversionPlan.Converted"/> の要素では常に非 null だが、
     /// 契約上は null 許容のため変換前の型へフォールバックする。
-    /// 全件を畳まない理由は <see cref="BuildUnconvertedColumnList"/> と同じ
+    /// 全件を畳まない理由は <see cref="BuildUnconvertedColumnList"/> と同じ。
     /// </remarks>
     private static string BuildNullableColumnList(IReadOnlyList<ColumnTypeConversion> nullable) =>
         string.Join(
@@ -3506,7 +3506,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <remarks>
     /// <c>ObservableCollection.Clear()</c> は Reset 通知で <c>OldItems</c> を持たないため、
     /// 一括置換の経路（<see cref="ReplaceDiagram"/>）は素の Clear ではなく
-    /// <see cref="ClearDiagramCollections"/> を呼ぶ（購読解除の取りこぼしを防ぐ）
+    /// <see cref="ClearDiagramCollections"/> を呼ぶ（購読解除の取りこぼしを防ぐ）。
     /// </remarks>
     private void OnRelationshipsCollectionChanged(
         object? sender,

@@ -5,7 +5,7 @@ namespace QuickER.UndoRedo;
 
 /// <summary>エンティティの位置 (X, Y) を移動するコマンド</summary>
 /// <remarks>
-/// ドラッグ操作では既に位置が変更済みのため <see cref="UndoRedoManager.Push"/> で履歴登録する
+/// ドラッグ操作では既に位置が変更済みのため <see cref="UndoRedoManager.Push"/> で履歴登録する。
 /// </remarks>
 public class MoveEntityCommand : IUndoableCommand
 {

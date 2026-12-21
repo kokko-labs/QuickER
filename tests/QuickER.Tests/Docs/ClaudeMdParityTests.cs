@@ -161,7 +161,7 @@ public class ClaudeMdParityTests
     }
 
     /// <summary>src/ 配下の全プロジェクトが CLAUDE.md のどこかに登場すること（図または本文）</summary>
-    /// <remarks>ランタイムパッケージ 7 種は図でなく「ランタイム配布」節の本文で説明されるため、全文を対象に照合する</remarks>
+    /// <remarks>ランタイムパッケージ 7 種は図でなく「ランタイム配布」節の本文で説明されるため、全文を対象に照合する。</remarks>
     [Fact(DisplayName = "CLAUDE.md: src の全プロジェクトが本文に登場する")]
     public void EverySourceProject_AppearsInClaudeMd()
     {

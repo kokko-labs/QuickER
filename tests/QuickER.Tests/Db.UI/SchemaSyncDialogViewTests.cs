@@ -80,7 +80,7 @@ public class SchemaSyncDialogViewTests
     /// <summary>
     /// 同期の実行中は × ボタン（Window.Close）でも閉じない（1-9 #9）
     /// </summary>
-    /// <remarks>閉じると呼び出し側へ制御が戻り、DDL の実行がダイアログの外で走り続ける</remarks>
+    /// <remarks>閉じると呼び出し側へ制御が戻り、DDL の実行がダイアログの外で走り続ける。</remarks>
     [Fact(DisplayName = "SchemaSyncDialog は同期の実行中は閉じない")]
     public void Close_WhileExecuting_IsCancelled()
     {

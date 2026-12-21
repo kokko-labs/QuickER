@@ -615,7 +615,7 @@ internal static class GuiOptionRules
 }
 
 /// <summary>画面に出ていないと持ち越さない 5 プロパティ（リモート対応・HTTP 実装・OpenAPI の変換・同期支援・無制限バイナリ列の除外）の組</summary>
-/// <remarks>表示の条件・ViewModel が保持する値・結果の値を同じ形で比べる</remarks>
+/// <remarks>表示の条件・ViewModel が保持する値・結果の値を同じ形で比べる。</remarks>
 internal sealed record GuiGates(
     bool RemoteContracts,
     bool RemoteServices,

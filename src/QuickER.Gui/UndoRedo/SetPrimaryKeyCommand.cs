@@ -82,7 +82,7 @@ public sealed class SetPrimaryKeyCommand : IUndoableCommand
     }
 
     /// <inheritdoc />
-    /// <remarks>膜が動かない（＝並べ替えだけの）変更は履歴の表示も並べ替えとして見せる</remarks>
+    /// <remarks>膜が動かない（＝並べ替えだけの）変更は履歴の表示も並べ替えとして見せる。</remarks>
     public string Description =>
         _before.Count == 0 ? Strings.Undo_ReorderPrimaryKeyColumns : Strings.Undo_SetPrimaryKey;
 

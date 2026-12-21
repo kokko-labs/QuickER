@@ -1044,7 +1044,7 @@ internal sealed class SyncPlanScenarioCase(
     }
 
     /// <inheritdoc/>
-    /// <remarks>選び方は行が決めるので、報告の表記は <see cref="FuzzSelection.All"/>（全部）か <see cref="FuzzSelection.ByKinds"/>（行の述語）</remarks>
+    /// <remarks>選び方は行が決めるので、報告の表記は <see cref="FuzzSelection.All"/>（全部）か <see cref="FuzzSelection.ByKinds"/>（行の述語）。</remarks>
     public FuzzSelection Select(IReadOnlyList<SchemaDiffItem> items)
     {
         foreach (var item in items.Where(i => i.IsSelectable))

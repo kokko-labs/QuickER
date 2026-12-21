@@ -1538,7 +1538,7 @@ public class SchemaDiffService
         columns.Count == 0 ? Strings.Diff_PrimaryKey_None : string.Join(", ", columns);
 
     /// <summary>共通列（双方に存在する列）の相対順序が変更されているかを判定する</summary>
-    /// <remarks>共通列は差分と同じ組（<see cref="MatchSchemas"/> が求めた <paramref name="liveColumnOf"/>）</remarks>
+    /// <remarks>共通列は差分と同じ組（<see cref="MatchSchemas"/> が求めた <paramref name="liveColumnOf"/>）。</remarks>
     private static bool HasColumnOrderChanged(
         Entity live,
         Entity target,

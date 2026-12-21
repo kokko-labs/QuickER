@@ -6,7 +6,7 @@ namespace QuickER.Model;
 /// <remarks>
 /// 外部キー列の名前解決（<see cref="ForeignKeyColumnResolver"/>）が用いる。
 /// GUI のリレーション作成・内蔵チャットと MCP のツール・Mermaid の取込が同じ命名規則を使うよう、
-/// どれからも参照できるモデル側に置く
+/// どれからも参照できるモデル側に置く。
 /// </remarks>
 public static class IdentifierNameHelper
 {
@@ -60,7 +60,7 @@ public static class IdentifierNameHelper
     }
 
     /// <summary>単語を語尾の簡易ルールで単数形へ変換する (不規則変化は非対応)</summary>
-    /// <remarks>最も確からしい候補（<see cref="SingularizeCandidates"/> の先頭）を返す</remarks>
+    /// <remarks>最も確からしい候補（<see cref="SingularizeCandidates"/> の先頭）を返す。</remarks>
     public static string SingularizeWord(string word) => SingularizeCandidates(word)[0];
 
     /// <summary>単語の単数形の候補を、確からしい順に返す (不規則変化は非対応)</summary>

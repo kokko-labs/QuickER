@@ -64,7 +64,7 @@ public class CodexMockProjectAgentTests
     /// 可用性判定が共有ロケーター（<see cref="CodexCliLocator"/>）と同じ結果になることを検証する。
     /// モック側だけ独自走査を持つと、チャット側の未検出表示と食い違うため委譲を固定する
     /// </summary>
-    /// <remarks>残す理由（P3-11b）：静的なロケーター（PATH の走査）は差し替えられず、網の組から値を決められない</remarks>
+    /// <remarks>残す理由（P3-11b）：静的なロケーター（PATH の走査）は差し替えられず、網の組から値を決められない。</remarks>
     [Fact(DisplayName = "可用性判定は共有ロケーターと同じ結果になる")]
     public void IsAvailable_MatchesSharedLocator()
     {

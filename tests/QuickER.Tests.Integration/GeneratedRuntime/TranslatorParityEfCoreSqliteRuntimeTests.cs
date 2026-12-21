@@ -95,7 +95,7 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
     /// <inheritdoc />
     /// <remarks>
     /// UInt64 のキーの並び替えの行：EF Core の SQLite プロバイダが ORDER BY の UInt64 の式を
-    /// <see cref="NotSupportedException"/> で断る（理由は <see cref="UlongOrdering"/>）
+    /// <see cref="NotSupportedException"/> で断る（理由は <see cref="UlongOrdering"/>）。
     /// </remarks>
     protected override IReadOnlyDictionary<string, Type> KnownParameterRefusals { get; } =
         new Dictionary<string, Type>(StringComparer.Ordinal)
@@ -108,7 +108,7 @@ public sealed class TranslatorParityEfCoreSqliteRuntimeTests
     /// 理由が <see cref="UlongOrdering"/>・<see cref="TimeSpanOrdering"/>・<see cref="OffsetOrdering"/>（プロバイダが断る）・<see cref="TranslatorFixUntranslatable"/>（EF Core
     /// が翻訳できずに断る）の行を、理由から機械的に
     /// 選ぶ。UInt64 のキーの並び替えの行は、並び替えのキーの値を変える変換を残す形でプロバイダが ulong の ORDER BY を断る。変換をはがして素の列で
-    /// 並べると、例外にならずに C# と違う並びを返す
+    /// 並べると、例外にならずに C# と違う並びを返す。
     /// </remarks>
     protected override IReadOnlySet<string> KnownRefusalsOnly { get; } =
         KnownRows

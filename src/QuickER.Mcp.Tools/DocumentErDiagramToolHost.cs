@@ -54,7 +54,7 @@ public static partial class DocumentErDiagramToolHost
     }
 
     /// <summary>ツール名で振り分けて実行する（呼び出し側が <see cref="DiagramFileGate"/> のロックを取っている）</summary>
-    /// <remarks>名前に置けない文字は、図を読む前に断る（内蔵チャットのツールと同じ判定と文）</remarks>
+    /// <remarks>名前に置けない文字は、図を読む前に断る（内蔵チャットのツールと同じ判定と文）。</remarks>
     private static (string Result, bool Success) Dispatch(
         string toolName,
         string file,
@@ -436,7 +436,7 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>エンティティを追加する（列は自動生成しない・レイアウトも作らない）</summary>
     /// <remarks>
     /// 空・空白だけの名前と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（どちらも、テーブル名で
-    /// 照合する他のツールから触れないテーブルになるため）。GUI 側ツールと同じ規則
+    /// 照合する他のツールから触れないテーブルになるため）。GUI 側ツールと同じ規則。
     /// </remarks>
     private static (string, bool) AddEntity(DiagramDocument document, JsonElement args)
     {
@@ -462,7 +462,7 @@ public static partial class DocumentErDiagramToolHost
     /// <remarks>
     /// クエリはテーブル単位で定義されるので、テーブルを消したあとに残すと <c>remove_query</c>（テーブル名で照合）でも
     /// 消せない孤児になる。GUI の削除コマンド（<c>RemoveEntityCommand</c>）と同じ規則。このホストは Undo を持たないので
-    /// 消したクエリは戻らない（ツールの説明に明記してある）
+    /// 消したクエリは戻らない（ツールの説明に明記してある）。
     /// </remarks>
     private static (string, bool) RemoveEntity(DiagramDocument document, JsonElement args)
     {
@@ -579,7 +579,7 @@ public static partial class DocumentErDiagramToolHost
     /// 削除カラムを構成列に含む一意制約は制約ごと削除する（構成列を 1 つ失った制約を黙って別の意味の制約へ
     /// 変質させないため。GUI の <c>RemoveColumnCommand</c> と同じ規則）。
     /// 削除カラムを参照する名前付きクエリは書き換えず、応答に英語の注意文で名指しする
-    /// （<see cref="QueryColumnReferences.DescribeRemovedColumn"/>。GUI のツールと同じ判定と文）
+    /// （<see cref="QueryColumnReferences.DescribeRemovedColumn"/>。GUI のツールと同じ判定と文）。
     /// </remarks>
     private static (string, bool) RemoveColumn(DiagramDocument document, JsonElement args)
     {
@@ -817,7 +817,7 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>2 テーブル間にリレーションを追加する</summary>
     /// <remarks>
     /// source_columns / target_columns で明示された列をそのまま使用し、両方の省略時のみ
-    /// 「親 PK 全列の自動ペア化」で既定解決する（GUI の作成フローと同じ意味論）
+    /// 「親 PK 全列の自動ペア化」で既定解決する（GUI の作成フローと同じ意味論）。
     /// </remarks>
     private static (string, bool) AddRelationship(DiagramDocument document, JsonElement args)
     {
@@ -1000,7 +1000,7 @@ public static partial class DocumentErDiagramToolHost
     /// 列を省略した推論は主キー全列から作るため、ここに来るのは列を明示したときだけ。
     /// GUI 側 <c>ErDiagramDynamicTools.DescribeNonCandidateKeyColumns</c> と同じ判定（<see cref="Entity.IsCandidateKey"/>）を、
     /// 論理の一意制約を除いた DB の形の親（<see cref="LogicalConstraints.WithoutLogicalUniqueConstraints"/>）で行う
-    /// （DB に無い一意制約は本物の外部キーの参照先にならない）。論理のリレーションは呼び出し側が対象にしない
+    /// （DB に無い一意制約は本物の外部キーの参照先にならない）。論理のリレーションは呼び出し側が対象にしない。
     /// </remarks>
     private static string? DescribeNonCandidateKeyColumns(
         RelationshipType relationshipType,
@@ -1040,7 +1040,7 @@ public static partial class DocumentErDiagramToolHost
     /// <returns>注意文。推論が親の主キー全列に届いた・列を明示した・多対多のときは null</returns>
     /// <remarks>
     /// 列ペアが無い外部キーは DDL に出ず、主キーの一部だけの外部キーは DB が受け付けない。どちらも成功のまま返すので、
-    /// 気付けるよう応答に添える。GUI 側 <c>ErDiagramDynamicTools</c> と同じ判定
+    /// 気付けるよう応答に添える。GUI 側 <c>ErDiagramDynamicTools</c> と同じ判定。
     /// </remarks>
     private static string? DescribeIncompleteInferredPairs(
         JsonElement args,
@@ -1133,7 +1133,7 @@ public static partial class DocumentErDiagramToolHost
     /// <param name="childColumnNames">外部キーを構成する子の列名（宣言順）</param>
     /// <param name="existingNames">図の中の既存の制約名</param>
     /// <returns>決めた名前。指定された名前が既存と衝突するときはエラー文</returns>
-    /// <remarks>規則は GUI のツールと共有する <see cref="ConstraintNames.ResolveRequestedForeignKey"/>。ここは文言だけを持つ</remarks>
+    /// <remarks>規則は GUI のツールと共有する <see cref="ConstraintNames.ResolveRequestedForeignKey"/>。ここは文言だけを持つ。</remarks>
     private static (string Name, string? Error) ResolveNewForeignKeyName(
         JsonElement args,
         string childTable,
@@ -1314,7 +1314,7 @@ public static partial class DocumentErDiagramToolHost
     /// 同じ向きのテーブル対に複数のリレーションがある場合は <c>constraint_name</c> で特定する。
     /// 無指定で複数一致したときは黙って先頭を消さず、候補の制約名を挙げてエラーにする。
     /// 名前を持たないリレーションは、DDL が付ける名前（<see cref="ConstraintNames.ResolveForeignKeyNamesById"/>）で選べる
-    /// （要約と候補の一覧もその名前を示す）。GUI のツールと同じ規則
+    /// （要約と候補の一覧もその名前を示す）。GUI のツールと同じ規則。
     /// </remarks>
     private static (string, bool) RemoveRelationship(DiagramDocument document, JsonElement args)
     {
@@ -1594,7 +1594,7 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>参照アクションの引数を読む（省略は null・読めない値はエラー文）</summary>
     /// <param name="args">ツール引数</param>
     /// <param name="propertyName">引数の名前（<c>on_delete</c> か <c>on_update</c>）</param>
-    /// <remarks>表記ゆれ（大文字小文字・空白・<c>_</c>・<c>-</c>）は <see cref="ForeignKeyReferentialActionHelper.TryParse"/> が読む。GUI のツールと同じ規則</remarks>
+    /// <remarks>表記ゆれ（大文字小文字・空白・<c>_</c>・<c>-</c>）は <see cref="ForeignKeyReferentialActionHelper.TryParse"/> が読む。GUI のツールと同じ規則。</remarks>
     private static (ForeignKeyReferentialAction? Action, string? Error) ParseReferentialAction(
         JsonElement args,
         string propertyName
@@ -1640,7 +1640,7 @@ public static partial class DocumentErDiagramToolHost
     /// 同じ向きのテーブル対に複数のリレーションがある場合は <c>constraint_name</c> で特定する。
     /// 無指定で複数一致したときは黙って先頭を選ばず、候補の制約名を挙げてエラーにする。
     /// 名前を持たないリレーションは、DDL が付ける名前（<see cref="ConstraintNames.ResolveForeignKeyNamesById"/>）で選べる
-    /// （要約と候補の一覧もその名前を示す）。GUI のツールと同じ規則
+    /// （要約と候補の一覧もその名前を示す）。GUI のツールと同じ規則。
     /// </remarks>
     private static (Relationship? Relationship, string? Error) FindRelationship(
         ErDiagram schema,
@@ -2000,7 +2000,7 @@ public static partial class DocumentErDiagramToolHost
     }
 
     /// <summary>要約テキストへエンティティの一意制約（解決済み名＋構成列）を追記する</summary>
-    /// <remarks>構成列を解決できない制約（空・壊れた参照）は DDL 生成と同じ規則で読み飛ばす</remarks>
+    /// <remarks>構成列を解決できない制約（空・壊れた参照）は DDL 生成と同じ規則で読み飛ばす。</remarks>
     /// <param name="names">図全体で決めた一意制約の名前（<see cref="ConstraintNames.ResolveUniqueConstraintNames"/>＝DDL と同じ名前を見せる）</param>
     private static void AppendUniqueConstraints(
         StringBuilder sb,
@@ -2038,7 +2038,7 @@ public static partial class DocumentErDiagramToolHost
     }
 
     /// <summary>要約テキスト用に外部キーの列ペアを <c>, FK: (親列 → 子列, …)</c> 形式で表す</summary>
-    /// <remarks>列ペアなし（多対多・未割当）や解決できない参照を含む場合は空文字を返す</remarks>
+    /// <remarks>列ペアなし（多対多・未割当）や解決できない参照を含む場合は空文字を返す。</remarks>
     private static string DescribeColumnPairs(
         Relationship relationship,
         Entity? source,
@@ -2071,7 +2071,7 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>要約テキスト用に外部キー制約名を <c> [名前]</c> 形式で表す（名前も DDL が付ける名前も無ければ空文字）</summary>
     /// <remarks>
     /// 名前を持たない外部キーには DDL が付ける名前を示す（<see cref="DescribeName"/>）。<c>remove_relationship</c> へ渡す
-    /// 名前を知る手段は要約しかないため
+    /// 名前を知る手段は要約しかないため。
     /// </remarks>
     private static string DescribeConstraintName(
         Relationship relationship,

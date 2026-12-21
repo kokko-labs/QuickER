@@ -18,7 +18,7 @@ namespace QuickER.AI.Chat;
 /// AI チャット（API キー接続 / Codex 接続 / Claude Code 接続 / GitHub Copilot 接続の 4 エンジン）を
 /// 扱う統合ダイアログ用 ViewModel
 /// </summary>
-/// <remarks>チャット UI・メッセージ・送信/中断・自動整列を共通化し、エンジン固有部分のみ <see cref="IErChatEngine"/> で差し替える</remarks>
+/// <remarks>チャット UI・メッセージ・送信/中断・自動整列を共通化し、エンジン固有部分のみ <see cref="IErChatEngine"/> で差し替える。</remarks>
 public partial class AiChatDialogViewModel : ObservableObject
 {
     private readonly IErDiagramChatHost? _host;
@@ -348,7 +348,7 @@ public partial class AiChatDialogViewModel : ObservableObject
     public void AddDroppedFiles(IReadOnlyList<string> paths) => Attachments.AddFiles(paths);
 
     /// <summary>現在のエンジンに応じて添付部品の対応範囲を再評価する</summary>
-    /// <remarks>API キーエンジンはプロバイダー依存（合成ルールを注入済み）・Codex/Claude Code は固定値を公開する</remarks>
+    /// <remarks>API キーエンジンはプロバイダー依存（合成ルールを注入済み）・Codex/Claude Code は固定値を公開する。</remarks>
     private void RefreshAttachmentSupport() => Attachments.Support = _engine.AttachmentSupport;
 
     /// <summary>ダイアログ表示時に、現在のプロバイダーの保存済み API キーを読み込み、前回使った接続方式へ切り替える</summary>

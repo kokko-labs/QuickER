@@ -27,7 +27,7 @@ public enum PrintSizeMode
 /// 文字は Glyphs として XPS/PDF に保持されるため、拡大しても鮮明でファイルも小さい。
 /// プレビューは持たず WPF 標準の <see cref="PrintDialog"/> のみを用いる。
 /// ページ組み立て（<see cref="CreatePrintVisual"/>）は PrintDialog 非依存の純粋処理として分離し、
-/// テスト・検証を可能にしている
+/// テスト・検証を可能にしている。
 /// </remarks>
 public static class DiagramPrintService
 {
@@ -107,7 +107,7 @@ public static class DiagramPrintService
     /// <summary>原寸大印刷時のカスタム用紙サイズを求める</summary>
     /// <remarks>
     /// 図の実寸に左右余白（40×2）とヘッダ領域（ヘッダ高さ＋余白）を加えたサイズを用紙とすることで、
-    /// 図を縮小せず 1 ページへ収める。実寸が不正（0 以下）なら既定サイズ（800x600）を実寸とみなす
+    /// 図を縮小せず 1 ページへ収める。実寸が不正（0 以下）なら既定サイズ（800x600）を実寸とみなす。
     /// </remarks>
     /// <param name="content">図の実寸サイズ</param>
     /// <param name="headerHeight">ヘッダ文字列の描画高さ</param>
@@ -186,7 +186,7 @@ public static class DiagramPrintService
     /// （例: Microsoft Print to PDF は A3 相当）の領域を返すため、それを使うと
     /// 巨大な用紙の隅へ縮小配置されてしまう（実測で確認済みの挙動）。
     /// <c>MergeAndValidatePrintTicket</c> もカスタムサイズを A4 へ正規化して返す一方で
-    /// 実際の印刷はカスタムサイズで行われるため、判定には使えない
+    /// 実際の印刷はカスタムサイズで行われるため、判定には使えない。
     /// </remarks>
     /// <param name="pageSize">CalculateActualSizePageSize で求めた用紙サイズ（DIP）</param>
     public static Rect CalculateActualSizeImageableArea(Size pageSize) =>

@@ -12,7 +12,7 @@ namespace QuickER.Tests.CodeGen.UI;
 /// </summary>
 /// <remarks>
 /// csproj の探索は親方向へ進むので、一時フォルダより上（%TEMP% やリポジトリ）にある無関係な csproj を拾わないよう、
-/// 探索の上限にテストの一時フォルダを渡す
+/// 探索の上限にテストの一時フォルダを渡す。
 /// </remarks>
 public class OutputFolderNamespaceSuggesterTests : IDisposable
 {
@@ -131,7 +131,7 @@ public class OutputFolderNamespaceSuggesterTests : IDisposable
     /// <summary>C# の予約語と同名のフォルダはアンダースコアを前置してサニタイズされる</summary>
     /// <remarks>
     /// 「導出結果は必ず namespace 検証（<see cref="CSharpNamespaceValidator"/>）を通る」不変条件を守る。
-    /// 素通しすると <c>namespace Base.class;</c> というコンパイル不能な候補を提示してしまう
+    /// 素通しすると <c>namespace Base.class;</c> というコンパイル不能な候補を提示してしまう。
     /// </remarks>
     [Fact(DisplayName = "予約語と同名のフォルダはサニタイズされる")]
     public void ReservedKeywordFolderName_IsSanitized()

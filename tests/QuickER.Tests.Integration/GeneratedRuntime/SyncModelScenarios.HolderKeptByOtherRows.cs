@@ -197,7 +197,7 @@ internal static partial class SyncModelScenarios
     }
 
     /// <summary>最新の写しの子のイベントの時刻（キー）</summary>
-    /// <remarks>静的なフィールドにしない（シナリオの一覧はほかの部分のファイルの静的な初期化で組まれ、初期化の順が決まらない）</remarks>
+    /// <remarks>静的なフィールドにしない（シナリオの一覧はほかの部分のファイルの静的な初期化で組まれ、初期化の順が決まらない）。</remarks>
     private static DateTime CurrentChildAt => new(2026, 6, 1, 9, 0, 0, DateTimeKind.Unspecified);
 
     /// <summary>最新の写しの子のイベントのキーのテキスト（モデルの照合の形）</summary>
@@ -207,7 +207,7 @@ internal static partial class SyncModelScenarios
     /// <remarks>
     /// 端末が作った品目 1782 と同じキーのサーバーの品目 1782 の子のイベントが、キーでつながって端末の品目 1782 の下へ最新の
     /// 写しとして降り、同じ表にそれより後ろの版のイベント（品目 795 の下）も降りて、イベントの表の再開点はその後ろへ進む。
-    /// 決着する実行は品目 1782 を消さずにサーバーの行で置き換えるので、降りたイベントは端末に残る
+    /// 決着する実行は品目 1782 を消さずにサーバーの行で置き換えるので、降りたイベントは端末に残る。
     /// </remarks>
     private static IReadOnlyList<ModelOp> CurrentChildOps() =>
         [

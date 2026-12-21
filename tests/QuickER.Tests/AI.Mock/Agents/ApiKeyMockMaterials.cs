@@ -5,7 +5,7 @@ using QuickER.AI.Mock;
 namespace QuickER.Tests.AI.Mock.Agents;
 
 /// <summary>API キーの実行器が読む素材（スキャフォールド相当のフォルダ）と、提出のツール呼び出しを作る</summary>
-/// <remarks>実行器の網（API キーのアダプタ）と <c>ApiKeyMockProjectAgentTests</c> が共有する</remarks>
+/// <remarks>実行器の網（API キーのアダプタ）と <c>ApiKeyMockProjectAgentTests</c> が共有する。</remarks>
 internal static class ApiKeyMockMaterials
 {
     /// <summary>画面の HTML（見出しに目印を書く）</summary>

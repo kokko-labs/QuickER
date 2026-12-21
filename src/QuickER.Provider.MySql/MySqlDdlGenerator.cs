@@ -55,7 +55,7 @@ public sealed class MySqlDdlGenerator : DdlGeneratorBase
     }
 
     /// <summary>列定義末尾へインライン <c>COMMENT '…'</c> を付ける（説明が空なら何も付けない）</summary>
-    /// <remarks>同期スクリプトの列定義再指定と同じ表記を <see cref="MySqlIdentifier.ColumnCommentClause"/> で共有する</remarks>
+    /// <remarks>同期スクリプトの列定義再指定と同じ表記を <see cref="MySqlIdentifier.ColumnCommentClause"/> で共有する。</remarks>
     protected override string BuildColumnDefinitionSuffix(Column column) =>
         MySqlIdentifier.ColumnCommentClause(column.Description);
 

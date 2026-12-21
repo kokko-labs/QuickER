@@ -269,7 +269,7 @@ internal static partial class DocumentFormatRows
     /// <summary>1 テーブル・1 列の最小の図を、指定の差し替えを施した JSON として組み立てる</summary>
     /// <remarks>
     /// 表と列の Id・テーブル名・列名・列の型は JSON の値の文字列で渡し、<c>null</c> を渡すとキーごと書かない。
-    /// 表の Id は <c>IdOf(1)</c>、列の Id は <c>IdOf(2)</c>（クエリの参照先・参照の行が指すため固定）
+    /// 表の Id は <c>IdOf(1)</c>、列の Id は <c>IdOf(2)</c>（クエリの参照先・参照の行が指すため固定）。
     /// </remarks>
     private static string MinimalDiagramJson(
         string? tableName = "\"Orders\"",

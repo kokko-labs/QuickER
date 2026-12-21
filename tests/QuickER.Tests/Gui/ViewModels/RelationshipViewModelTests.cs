@@ -385,7 +385,7 @@ public class RelationshipViewModelTests
     }
 
     /// <summary>自己参照リレーションで端点購読が二重にならない（通知が 1 回で済む）ことを検証する</summary>
-    /// <remarks>Source と Target が同一インスタンスのため、両端へ無条件に購読すると通知が 2 倍になる</remarks>
+    /// <remarks>Source と Target が同一インスタンスのため、両端へ無条件に購読すると通知が 2 倍になる。</remarks>
     [Fact(DisplayName = "自己参照リレーションでも端点購読は二重にならない")]
     public void SelfRelationship_DoesNotSubscribeEndpointTwice()
     {
@@ -429,7 +429,7 @@ public class RelationshipViewModelTests
     }
 
     /// <summary>親列候補が「PK 列 ∪ UNIQUE 制約の構成列」になることを検証する</summary>
-    /// <remarks>外部キーが参照できるのは親側の候補キーだけ＝PK に加え UNIQUE 制約の構成列も選べる</remarks>
+    /// <remarks>外部キーが参照できるのは親側の候補キーだけ＝PK に加え UNIQUE 制約の構成列も選べる。</remarks>
     [Fact(DisplayName = "親列候補は PK 列と UNIQUE 制約の構成列を合わせたものになる")]
     public void AvailableSourceColumns_IncludeUniqueConstraintMembers()
     {
@@ -545,7 +545,7 @@ public class RelationshipViewModelTests
     /// <summary>一意制約が無くなっても、その列を選んでいる行の選択と候補が残ることを検証する</summary>
     /// <remarks>
     /// 選択中の列が行の候補から消えるとコンボボックスが <c>null</c> を書き戻し、それが利用者の編集として
-    /// 列ペアを消す（一意制約の削除の Undo / Redo の最中だとアプリが落ちる）
+    /// 列ペアを消す（一意制約の削除の Undo / Redo の最中だとアプリが落ちる）。
     /// </remarks>
     [Fact(
         DisplayName = "一意制約が無くなった親列は、選んでいる行の候補に残り、他の行の候補には出ない"

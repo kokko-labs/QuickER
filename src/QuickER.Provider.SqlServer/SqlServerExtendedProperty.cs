@@ -55,7 +55,7 @@ public static class SqlServerExtendedProperty
     }
 
     /// <summary>説明の存在確認に使う <c>OBJECT_ID(N'…')</c> を組み立てる</summary>
-    /// <remarks>修飾の無い表名は括弧付けして渡す＝<c>OBJECT_ID</c> も既定スキーマで名前を解決する</remarks>
+    /// <remarks>修飾の無い表名は括弧付けして渡す＝<c>OBJECT_ID</c> も既定スキーマで名前を解決する。</remarks>
     public static string ObjectIdLiteral(string tableName) =>
         UsesDefaultSchema(tableName)
             ? $"OBJECT_ID(N'{SqlIdentifier.QuoteForDynamicSql(tableName)}')"

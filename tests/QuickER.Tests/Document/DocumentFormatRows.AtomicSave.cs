@@ -167,7 +167,7 @@ internal static partial class DocumentFormatRows
         ];
 
     /// <summary>指定のテーブル名・フォーマットバージョンでエンティティ 1 件の保存文書を組み立てる</summary>
-    /// <remarks>エンティティ Id は固定にして、出力を比較できるようにする</remarks>
+    /// <remarks>エンティティ Id は固定にして、出力を比較できるようにする。</remarks>
     private static DiagramDocument BuildDocument(string tableName, int version) =>
         new()
         {

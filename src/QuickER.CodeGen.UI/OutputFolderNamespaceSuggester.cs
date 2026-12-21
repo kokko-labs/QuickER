@@ -12,7 +12,7 @@ namespace QuickER.CodeGen.UI;
 /// ルート名前空間へ、プロジェクトディレクトリからの相対フォルダ階層を <c>.</c> で連結する。
 /// csproj が見つからないときは選択フォルダ名 1 セグメントのみを候補にする。
 /// 導出結果は必ず C# 識別子として妥当なセグメント列（<see cref="CSharpGenerationDialogViewModel"/> の
-/// namespace 検証を通る形）になるようサニタイズする
+/// namespace 検証を通る形）になるようサニタイズする。
 /// </remarks>
 internal static class OutputFolderNamespaceSuggester
 {

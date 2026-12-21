@@ -817,7 +817,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>カラム定義から EditModel のプロパティ生成モデルを構築する</summary>
     /// <remarks>
     /// EditModel は入力途中の不正値も保持するため、値型・文字列・バイナリは原則 NULL 許容とし、
-    /// 確定値プロパティと UI バインディング用文字列プロパティの両方の情報を組み立てる
+    /// 確定値プロパティと UI バインディング用文字列プロパティの両方の情報を組み立てる。
     /// </remarks>
     private CSharpEditModelPropertyModel BuildEditModelProperty(
         Column column,

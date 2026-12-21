@@ -808,7 +808,7 @@ public class CodeReverseCommandServiceTests
     }
 
     /// <summary>解析警告が無い取込は、単文の完了通知（モーダル）だけを出すことを検証する</summary>
-    /// <remarks>外部（C# コード）からの取込はファイル取込と同水準のためモーダルで知らせる</remarks>
+    /// <remarks>外部（C# コード）からの取込はファイル取込と同水準のためモーダルで知らせる。</remarks>
     [Fact(DisplayName = "コード取込の完了はモーダルで知らせる")]
     public void Run_Success_ShowsCompletionDialog()
     {

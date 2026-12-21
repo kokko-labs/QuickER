@@ -77,7 +77,7 @@ public static class SqliteIdentifier
     }
 
     /// <summary>SQLite の識別子の照合（ASCII の英字だけ大文字小文字を同一視し、それ以外は序数で比べる）</summary>
-    /// <remarks>SQLite は名前の大文字小文字を ASCII でだけ畳むので、<c>Äpfel</c> と <c>äpfel</c> は別の名前になる</remarks>
+    /// <remarks>SQLite は名前の大文字小文字を ASCII でだけ畳むので、<c>Äpfel</c> と <c>äpfel</c> は別の名前になる。</remarks>
     public static bool NameEquals(string left, string right)
     {
         if (left.Length != right.Length)

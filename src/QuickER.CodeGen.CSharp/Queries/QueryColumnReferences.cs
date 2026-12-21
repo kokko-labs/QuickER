@@ -60,7 +60,7 @@ public static class QueryColumnReferences
     /// </summary>
     /// <param name="conditionText">簡易 DSL の条件式</param>
     /// <param name="columnName">列名</param>
-    /// <remarks>パラメータ（<c>@名前</c>）と文字列リテラルの中の同じ綴りは列参照ではないので含まない</remarks>
+    /// <remarks>パラメータ（<c>@名前</c>）と文字列リテラルの中の同じ綴りは列参照ではないので含まない。</remarks>
     public static IReadOnlyList<ColumnReference>? FindInCondition(
         string conditionText,
         string columnName

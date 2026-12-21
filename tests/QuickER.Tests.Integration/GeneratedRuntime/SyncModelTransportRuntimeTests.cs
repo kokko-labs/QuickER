@@ -141,7 +141,7 @@ internal static class SyncModelSignatures
     /// 生成器はモード×ポリシーを種を 4 で割った商から 6 組へ順に、種の組（Extras・Faults）を 4 で割った余りから決める
     /// （<see cref="SyncModelGenerator"/>）。続いた番号から取ると、普段の 10 種が Versioned の 3 組だけになる。5 は 4 とも 24 とも
     /// 互いに素なので、5 刻みの 10 種は 6 組と 4 つの組を全部作る（<c>EngineFingerprintDriftTests.SyncModel_TransportSeedsAreRecorded</c> が
-    /// 生成器のコンストラクタで確かめる）
+    /// 生成器のコンストラクタで確かめる）。
     /// </remarks>
     /// <param name="first">開始番号</param>
     /// <param name="count">数</param>
@@ -163,7 +163,7 @@ internal static class SyncModelSignatures
     /// </summary>
     /// <remarks>
     /// 商（モード×ポリシー）が 1 種ごとに進むので、普段の 10 種で 6 組を全部作り、余りが 0（足さない）と 1（Extras）を交互に取る
-    /// （続いた番号から余り 0・1 だけを取ると、商が 2 種ごとにしか進まず、普段の 10 種で 後勝ち × LocalWins を作らない）
+    /// （続いた番号から余り 0・1 だけを取ると、商が 2 種ごとにしか進まず、普段の 10 種で 後勝ち × LocalWins を作らない）。
     /// </remarks>
     /// <param name="first">開始番号</param>
     /// <param name="count">数</param>

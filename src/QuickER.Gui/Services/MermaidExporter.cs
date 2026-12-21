@@ -17,14 +17,14 @@ public static partial class MermaidExporter
     /// <summary>制約名を持たないリレーションに書くラベル</summary>
     /// <remarks>
     /// Mermaid のリレーション行はラベルが構文上必須なので、名前の無いリレーションにも何か書く必要がある。
-    /// 取込（<see cref="MermaidImporter"/>）はこの値を制約名として採らない
+    /// 取込（<see cref="MermaidImporter"/>）はこの値を制約名として採らない。
     /// </remarks>
     internal const string UnnamedRelationshipLabel = "relates";
 
     /// <summary>型が空の列に書く型トークン</summary>
     /// <remarks>
     /// 属性行は「型 名前 標識」の並びで型を省けず、空のまま書くと名前が型の位置へずれて取込が
-    /// 名前を型・標識を名前と読む。取込（<see cref="MermaidImporter"/>）はこの値を空の型へ戻す
+    /// 名前を型・標識を名前と読む。取込（<see cref="MermaidImporter"/>）はこの値を空の型へ戻す。
     /// </remarks>
     internal const string EmptyDataTypeToken = "_";
 
@@ -83,7 +83,7 @@ public static partial class MermaidExporter
     /// Mermaid の <c>erDiagram</c> は「型・名前・単一キー標識」しか属性行に書けず、説明・NULL 許可・
     /// 複合制約・外部キーの列対応・参照アクションを表現する構文を持たない（ビュー用の表現形式であり、
     /// 往復での完全性は DBML・定義書・保存 JSON が担う）。ここではその欠落のうち、
-    /// <b>図に実際に中身が入っているものだけ</b>を返す（説明が空の図で「説明が落ちる」とは言わない）
+    /// <b>図に実際に中身が入っているものだけ</b>を返す（説明が空の図で「説明が落ちる」とは言わない）。
     /// </remarks>
     public static IReadOnlyList<ExportOmissionKind> DetectOmissions(ErDiagram diagram)
     {
@@ -266,7 +266,7 @@ public static partial class MermaidExporter
     /// 取込は列ペアの無いリレーションに親の主キーからペアと子の列の外部キーの印を作る（<see cref="MermaidImporter"/>）。
     /// 推論が当たるかは子の列名と図のほかのリレーションに依るので、出力を取り込み直して書いた順に突き合わせる。
     /// 列ペアの無いリレーションが無ければ取り込まない。取込が失敗する図・リレーションの数が合わない図では、
-    /// 推論で作られたペアが無いものとして扱う（作られていないペアを告知しない）
+    /// 推論で作られたペアが無いものとして扱う（作られていないペアを告知しない）。
     /// </remarks>
     private static bool InfersColumnPairs(
         IReadOnlyList<Relationship> written,
@@ -298,7 +298,7 @@ public static partial class MermaidExporter
     /// <remarks>
     /// キー欄は 1 列 1 標識で PK が FK より優先されるため、主キー列の外部キーの印は書けない（<see cref="KeyMarker"/>）。
     /// ただし取込の列ペアの推論がその列を子の列に選べば印は戻るので、出力を取り込み直して、表と列を書いた順に突き合わせる。
-    /// 印を持つ主キー列が無ければ取り込まない。取込が失敗する図・表や列の数が合わない図は、印も戻らないものとして扱う
+    /// 印を持つ主キー列が無ければ取り込まない。取込が失敗する図・表や列の数が合わない図は、印も戻らないものとして扱う。
     /// </remarks>
     private static bool LosesForeignKeyMarkersOnPrimaryKeys(
         ErDiagram diagram,
@@ -336,7 +336,7 @@ public static partial class MermaidExporter
     }
 
     /// <summary>書き出す関係行のリレーション（両端のテーブルが図にあるものだけ・図の順序のまま）</summary>
-    /// <remarks><see cref="BuildRelationshipLine"/> と同じ条件</remarks>
+    /// <remarks><see cref="BuildRelationshipLine"/> と同じ条件。</remarks>
     private static List<Relationship> WrittenRelationships(ErDiagram diagram)
     {
         var entityIds = diagram.Entities.Select(entity => entity.Id).ToHashSet();
@@ -429,7 +429,7 @@ public static partial class MermaidExporter
     /// </summary>
     /// <remarks>
     /// Mermaid の字句規則の <c>UNICODE_TEXT</c> と同じ文字集合で、実体名と関係行のラベルの両方がこの形なら素で書ける
-    /// （それ以外は引用が要る）
+    /// （それ以外は引用が要る）。
     /// </remarks>
     [GeneratedRegex(@"^(?:[^\x00-\x7F]|[A-Za-z0-9_\-*.])+$", RegexOptions.Compiled)]
     private static partial Regex PlainNamePattern();
@@ -497,7 +497,7 @@ public static partial class MermaidExporter
     private static partial Regex AttributeNamePattern();
 
     /// <summary>Mermaid の属性名として書けない文字（空白・記号）を <c>_</c> へ畳む</summary>
-    /// <remarks>型トークンの正規化と同じ規則（連続する対象は 1 つの <c>_</c> へ・末尾の <c>_</c> は落とす）</remarks>
+    /// <remarks>型トークンの正規化と同じ規則（連続する対象は 1 つの <c>_</c> へ・末尾の <c>_</c> は落とす）。</remarks>
     private static string NormalizeAttributeName(string sanitizedName)
     {
         var folded = AttributeNamePattern().Replace(sanitizedName, "_").Trim('_');
@@ -533,7 +533,7 @@ public static partial class MermaidExporter
     /// <summary>識別子（テーブル名・カラム名・リレーションのラベル）を Mermaid の行へ載せる形へ整える</summary>
     /// <remarks>
     /// Mermaid の <c>erDiagram</c> は 1 行 1 要素の記法で、名前に改行が混じると行が途中で終わり、
-    /// 残りが別の宣言として解釈される（図の名前で出力の構造を壊せてしまう）。改行・制御文字は空白へ畳む
+    /// 残りが別の宣言として解釈される（図の名前で出力の構造を壊せてしまう）。改行・制御文字は空白へ畳む。
     /// </remarks>
     private static string Identifier(string? name) => ExportTextSanitizer.Sanitize(name);
 
@@ -541,7 +541,7 @@ public static partial class MermaidExporter
     /// <remarks>
     /// Mermaid は同一カラムへの PK と FK の同時指定を構文エラーとして扱うため、キー標識は
     /// <c>PK &gt; FK &gt; UK</c> の優先度で 1 つだけ出力する（GUI のキー標識
-    /// <see cref="ColumnKeyMarkPalette"/> と同じ序列）
+    /// <see cref="ColumnKeyMarkPalette"/> と同じ序列）。
     /// </remarks>
     private static string BuildColumnLine(Column column, bool isUnique, string attributeName)
     {
@@ -560,7 +560,7 @@ public static partial class MermaidExporter
 
     /// <summary>列に書くキー標識を <c>PK &gt; FK &gt; UK</c> の優先度で 1 つ選ぶ（無ければ <c>null</c>）</summary>
     /// <remarks>
-    /// 出力（<see cref="BuildColumnLine"/>）と欠落の判定（外部キー列の単一列 UNIQUE が書けないこと）が共有する
+    /// 出力（<see cref="BuildColumnLine"/>）と欠落の判定（外部キー列の単一列 UNIQUE が書けないこと）が共有する。
     /// </remarks>
     private static string? KeyMarker(Column column, bool isUnique) =>
         column.IsPrimaryKey ? "PK"
@@ -573,7 +573,7 @@ public static partial class MermaidExporter
     /// Mermaid の ER 記法には複数列をひとまとめにする構文が無く、複合制約を列ごとの <c>UK</c> へ分解すると
     /// 取込時に「単一列の一意制約 × N」という別の意味になってしまう。そのため
     /// <b>出力するのは単一列制約の構成列だけ</b>とし、複合制約は出力しない（Mermaid はビュー用の
-    /// 表現形式であり、往復での完全性は DBML・定義書・保存 JSON が担う）
+    /// 表現形式であり、往復での完全性は DBML・定義書・保存 JSON が担う）。
     /// </remarks>
     private static HashSet<Guid> CollectSingleColumnUniqueMembers(Entity entity)
     {
@@ -628,7 +628,7 @@ public static partial class MermaidExporter
     /// Mermaid のラベルは引用なしの 1 語か引用文字列で、空白や記号を含む名前を素で書くと行が構文として壊れる。
     /// 素で書けない名前は <c>"…"</c> で囲み、引用の中に書けない <c>"</c> は <c>_</c> へ畳む。
     /// 取込は引用されたラベルを制約名に採らないので、引用した名前は取込で落ちる
-    /// （<see cref="ExportOmissionKind.RelationshipConstraintName"/> で告知する）
+    /// （<see cref="ExportOmissionKind.RelationshipConstraintName"/> で告知する）。
     /// </remarks>
     private static string FormatRelationshipLabel(string? constraintName)
     {
