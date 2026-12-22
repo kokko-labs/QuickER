@@ -72,7 +72,7 @@ internal static partial class ImportSyncRows
 
                     // 特性の固定（文書に定めが無い今の振る舞い）：取り直しは成功して差分 0 件になり、
                     // 取り直しの末尾の UpdatePreview が空の計画からスクリプトを作り直すので、手で置いたスクリプトは残らない
-                    // （src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs:243-251 の TryUpdatePreview → :298-308 の ScriptPreview 代入）
+                    // （src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs の TryUpdatePreview の ScriptPreview 代入）
                     vm.ScriptPreview.Should().BeEmpty();
                 }
             ),

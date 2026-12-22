@@ -687,9 +687,75 @@ SQLite rebuilds tables and uses its own order.
   Once a sync has been applied, it re-reads the diff and closes automatically if no differences remain.
   After a failed run the diff is also re-read automatically, so the list reflects any partially applied changes (relevant on MySQL / Oracle).
   If re-reading the diff itself fails (for example, the connection drops), the diff and the script are cleared and nothing can be run until a recalculation succeeds, so a stale script is never run
-- While the diff is being recalculated or the script is running, Recalculate Diff, Execute, Select All, and Deselect All are disabled.
+- While the diff is being recalculated or the script is running, Recalculate Diff, Execute, Save SQL, Select All, and Deselect All are disabled.
   While the sync script is running the dialog cannot be closed either, because the run would carry on outside the dialog.
   It can be closed during a recalculation
+
+### Saving the SQL and applying it by hand
+
+The "Save SQL" button in the preview heading writes the SQL on screen to a file.
+It does not change the database.
+Use it when someone else runs the script or when it runs later, such as when you apply a definition changed in development to production.
+
+You can save the script only before you run it.
+After a successful run the diff is read again and the SQL in the preview changes, so save the SQL before running it if you want to keep it.
+
+If the selected changes include table rebuilds, destructive changes, or warnings, a confirmation shows the same details as a run before the file is saved.
+The same warnings are also written, in English, in the comment at the top of the file.
+That comment also holds the dialect, the name of the database that was compared, and notes for the dialect.
+It does not hold the server name, the user name, or the password.
+The SQL after the comment is the same as the SQL on screen.
+
+#### Applying the script to production
+
+The saved SQL fits the definition of the database it was compared with.
+SQL saved from a comparison with a development database fails on production, or gives a different result, unless both have the same definition.
+
+1. Connect to a database with the same definition as production (production itself, or a copy restored from it) and compare it with the diagram
+2. Select the changes to apply, and write them out with "Save SQL"
+3. Read the comment at the top of the file, and check the warnings and notes
+4. Run the script once on a copy of the production data, and check that it runs to the end.
+   The sync does not read the rows, so a statement that existing rows refuse is found only by running it
+5. Back up production, and run the script following the notes in the table below
+6. Compare production with the diagram again, and check that no differences remain
+
+If the production definition changes after step 2, do not use the saved SQL; start again from step 1.
+
+#### Notes on running the script
+
+What QuickER does when it runs the script itself (the transaction, the rollback on failure, and the checks after the run) is not in the file.
+
+| Dialect | How to run it | When a statement fails |
+|---|---|---|
+| SQL Server | `sqlcmd -I -b -i schema-sync.sql` | Everything rolls back if you put the whole script in one transaction. Otherwise the changes before the failed part stay |
+| PostgreSQL | `psql -1 -v ON_ERROR_STOP=1 -f schema-sync.sql` | Everything rolls back, and the database stays unchanged |
+| MySQL | `mysql --default-character-set=utf8mb4 -e "source schema-sync.sql" database_name` | Each DDL statement is committed on its own, so the changes before the failed statement stay |
+| Oracle | In SQL*Plus, run `SET DEFINE OFF` and `WHENEVER SQLERROR EXIT FAILURE`, and then `@schema-sync.sql` | Each DDL statement is committed on its own, so the changes before the failed statement stay |
+| SQLite | `sqlite3 -bail app.db ".read schema-sync.sql"` | The changes before the failed statement stay. If you do not stop, all rows of a rebuilt table can be lost |
+
+The commands leave out the server and the user.
+Each command stops at the first error, so keep the options.
+The file is UTF-8 with a BOM.
+
+- On SQL Server, add `BEGIN TRANSACTION;` and `GO` at the top of the script and `GO` and `COMMIT;` at the end to run it all in one transaction.
+  Without `-I`, changing a table that has an index on a computed column can be refused
+- On PostgreSQL, set the environment variable `PGCLIENTENCODING` to `UTF8`.
+  If the client connects with another encoding, as it can on a Japanese Windows, the first statement can be refused
+- On MySQL, remove `NO_BACKSLASH_ESCAPES` from the `sql_mode` of the session if it is there.
+  If you leave it on, descriptions that contain `\` or quotes are refused or stored with different text
+- On Oracle, set the character set in the environment variable `NLS_LANG` to `AL32UTF8` (`.AL32UTF8`).
+  Without `SET DEFINE OFF`, an `&` in a name is read as a substitution variable.
+  SQL*Plus may report `SP2-0734` for the first line, but because of the BOM it only skips that comment line
+
+On SQLite, always back up the database file before you run the script.
+
+- Do not put `BEGIN` and `COMMIT` around the script; inside `BEGIN`, the script's `PRAGMA foreign_keys=OFF` has no effect.
+  On a connection that enforces foreign keys, rebuilding a table then deletes the rows that reference it with `ON DELETE CASCADE`, or clears their references with `ON DELETE SET NULL`.
+  Neither raises an error
+- A rebuild copies the rows and then drops the original table.
+  If the copy fails because existing rows do not fit the new definition and the script goes on, the original table is dropped with its rows
+- Only QuickER checks foreign keys, views, and triggers when it runs the script itself.
+  After running the file, check each child table with `PRAGMA foreign_key_check(table);`
 
 ### Primary key sync
 
@@ -842,7 +908,7 @@ The foreign key is left out also when the same sync rebuilds the parent table.
 A child table that already has such a foreign key cannot be checked before the sync either, so a foreign key added to it is not left out.
 To add the foreign key, change the parent key in the database to use a built-in collation or remove the collation from it, then import again.
 When the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
-The sync script does not contain the database-wide check; if you run the script by hand, check each child table with `PRAGMA foreign_key_check(table);` afterwards.
+The sync script does not contain the database-wide check; if you run the script by hand (see [Saving the SQL and applying it by hand](#saving-the-sql-and-applying-it-by-hand)), check each child table with `PRAGMA foreign_key_check(table);` afterwards.
 A view that refers to a rebuilt table does not stop the rebuild, and it keeps pointing at the rebuilt table (`PRAGMA legacy_alter_table` is turned on for the duration).
 A change that would leave a view unreadable is left out of the script beforehand (see below).
 If the sync still breaks a view, for example one that refers to a dropped column, it rolls back and names the view.

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using AwesomeAssertions;
 using QuickER.Db.UI;
@@ -39,8 +40,16 @@ public class SchemaSyncWarningTextTests
             method!.Invoke(null, [kind, new List<SyncPlanWarning> { warning }, capabilities])!;
     }
 
-    /// <summary>すべての警告種別に、実行確認の文言がある</summary>
-    [Fact(DisplayName = "同期計画の警告: すべての種別が実行確認の文言へ整形される")]
+    /// <summary>
+    /// すべての警告種別に確認の文言があり、中立の言語では英語だけで、保存するファイルへ書いてもコメントの外へ出ない
+    /// </summary>
+    /// <remarks>
+    /// 名前には改行として読まれる文字を全部入れる。保存するファイル（<see cref="SyncScriptFile"/>）の先頭のコメントは、
+    /// どの行も <c>--</c> で始まり、行を分ける文字を行の中に残さない。
+    /// </remarks>
+    [Fact(
+        DisplayName = "同期計画の警告: すべての種別が確認の文言へ整形され、保存するファイルのコメントに英語で収まる"
+    )]
     public void EveryWarningKind_HasConfirmText()
     {
         foreach (var kind in Enum.GetValues<SyncPlanWarningKind>())
@@ -48,6 +57,52 @@ public class SchemaSyncWarningTextTests
             var text = Describe(kind, new SyncPlanWarning(kind, "orders", "detail"));
 
             text.Should().NotBeNullOrWhiteSpace($"{kind} needs confirm text");
+
+            var english = DescribeInEnglish(
+                kind,
+                new SyncPlanWarning(
+                    kind,
+                    "orders\r\nDROP TABLE a;\rGO",
+                    "x\nGO\u0085GO\u2028GO\u2029GO"
+                )
+            );
+            english.Should().NotMatchRegex(CjkText.Pattern, $"{kind} is written in English");
+
+            var header = SyncScriptFile
+                .Compose(
+                    new SyncScriptFileContent
+                    {
+                        Script = "SELECT 1;",
+                        DatabaseType = "SQL Server",
+                        DatabaseName = "shop\r\nGO\rGO\u0085GO\u2028GO",
+                        ManualRunNotes = [],
+                        ContainsDestructiveChanges = false,
+                        Warnings = english,
+                    }
+                )
+                .Split("\r\n\r\n")[0];
+
+            header.Split("\r\n").Should().OnlyContain(line => line.StartsWith("--"), $"{kind}");
+            header
+                .Replace("\r\n", string.Empty)
+                .Should()
+                .NotContainAny("\r", "\n", "\u0085", "\u2028", "\u2029");
+        }
+    }
+
+    /// <summary>UI の言語を中立（英語）にして警告を文言化する</summary>
+    private static string DescribeInEnglish(SyncPlanWarningKind kind, SyncPlanWarning warning)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+        try
+        {
+            return Describe(kind, warning);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
         }
     }
 

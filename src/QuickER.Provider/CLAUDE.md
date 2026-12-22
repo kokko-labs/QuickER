@@ -107,6 +107,7 @@
 
 #### DDL のスクリプトファイルの書き出し（DdlScriptFile）
 - **DDL をファイルへ書く入口（GUI の書き出し・CLI の `quicker ddl`・MCP の `generate_ddl`）は `DdlScriptFile.Write` を通し、CLI は 1 行目が目印のファイルだけを上書きする**：写すと入口ごとに文字コード・BOM が割れて同じ図の DDL のバイトが変わり、目印の比べ方を緩めると手で書いた SQL を黙って上書きする。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「DDL のスクリプトファイルの書き出し（DdlScriptFile）」
+- **同期スクリプトのファイルは `SyncScriptFile.Write` だけが書き、画面のスクリプトを変えずに先頭のコメントだけを足し、1 行目を DDL の目印と違う文にし、方言ごとの手で流すときの注意（`ISyncScriptBuilder.ManualRunNotes`・既定なし）を書く**：本文を変えると確かめた SQL と流す SQL が違い、目印が同じだと CLI の `quicker ddl` が黙って上書きし、SQLite の注意が抜けると BEGIN で包んで流した利用者の参照元の行がエラーなしで消える。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「同期スクリプトのファイルの書き出し（SyncScriptFile）」
 
 #### 図と違う方言の DDL（DiagramDialectSwitch）
 - **CLI の `quicker ddl` と MCP の `generate_ddl` は、図と違う方言を明示されると `DiagramDialectSwitch.Switch` の 1 か所で GUI の対象 DBMS の切替と同じ型の変換を図の写しに掛けて書き、同じ方言では図をそのまま書く（図のファイルは変えない）**：変換しないと書かれたままの型を別の方言の DDL にして DB に断られ、同じ図・方言の DDL が GUI と CLI・MCP で割れる。入口ごとに写すと変換の結果と名指す列が CLI と MCP で割れる。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「図と違う方言の DDL（DiagramDialectSwitch）」

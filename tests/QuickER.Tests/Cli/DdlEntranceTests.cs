@@ -816,6 +816,19 @@ public class DdlEntranceTests
             DdlExistingFile.HeaderOnSecondLine => Utf8("\r\n" + Header + OldBody),
             DdlExistingFile.HeaderInOtherCase => Utf8(Header.ToUpperInvariant() + OldBody),
             DdlExistingFile.HeaderWithTrailingText => Utf8(Header + " (copy)" + OldBody),
+            DdlExistingFile.SavedSyncScript => Utf8(
+                SyncScriptFile.Compose(
+                    new SyncScriptFileContent
+                    {
+                        Script = "ALTER TABLE [mine] ADD [x] int NULL;\r\n",
+                        DatabaseType = "SQL Server",
+                        DatabaseName = "shop",
+                        ManualRunNotes = [],
+                        ContainsDestructiveChanges = false,
+                        Warnings = string.Empty,
+                    }
+                )
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(existing), existing, null),
         };
 

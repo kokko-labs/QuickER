@@ -860,6 +860,48 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string SchemaSync_Save {
+            get {
+                return ResourceManager.GetString("SchemaSync_Save", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SqlFileFilter {
+            get {
+                return ResourceManager.GetString("SchemaSync_SqlFileFilter", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveConfirmRebuild {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveConfirmRebuild", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveConfirmDestructive {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveConfirmDestructive", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveConfirmWarnings {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveConfirmWarnings", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveSucceeded {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveSucceeded", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveFailedMessage {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveFailedMessage", resourceCulture);
+            }
+        }
+
         public static string Db_ImportTitle {
             get {
                 return ResourceManager.GetString("Db_ImportTitle", resourceCulture);

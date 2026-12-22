@@ -1,5 +1,9 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
 using AwesomeAssertions;
 using QuickER.Db.UI;
+using QuickER.Db.UI.Resources;
 using QuickER.Provider;
 using QuickER.Provider.SqlServer;
 using QuickER.Tests.TestSupport;
@@ -36,8 +40,30 @@ public class SchemaSyncDialogViewTests
             );
 
             dialog.ViewModel.Should().BeSameAs(viewModel);
+
+            // 保存のボタンが保存のコマンドへ結ばれ、スクリプトの有無と最中かどうかでボタンの有効・無効が変わる
+            var save = LogicalDescendants<Button>(dialog)
+                .Single(button => Equals(button.Content, Strings.SchemaSync_Save));
+            // 表示しないウィンドウのバインディングは遅れて結ばれるので、結ぶ仕事が済むのを待つ
+            dialog.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            save.Command.Should().BeSameAs(viewModel.SaveScriptCommand);
+            save.IsEnabled.Should().BeFalse();
+            viewModel.ScriptPreview = "SELECT 1;";
+            save.IsEnabled.Should().BeTrue();
+            viewModel.IsBusy = true;
+            save.IsEnabled.Should().BeFalse();
+            viewModel.IsBusy = false;
+            save.IsEnabled.Should().BeTrue();
         });
     }
+
+    /// <summary>論理ツリーの子孫のうち、指定した型のもの</summary>
+    private static IEnumerable<T> LogicalDescendants<T>(DependencyObject root)
+        where T : DependencyObject =>
+        LogicalTreeHelper
+            .GetChildren(root)
+            .OfType<DependencyObject>()
+            .SelectMany(child => LogicalDescendants<T>(child).Concat(child is T hit ? [hit] : []));
 
     /// <summary>空の取込結果をすぐ返すフェイクインポーター（表示時の再計算で DB へ接続しない）</summary>
     private sealed class EmptySchemaImporter : ISchemaImporter

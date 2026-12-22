@@ -58,6 +58,13 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     /// <inheritdoc/>
     protected override string DialectName => MySqlProvider.ProviderName;
 
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> ManualRunNotes { get; } =
+    [
+        "MySQL commits each DDL statement on its own. If a statement fails, the statements before it stay applied.",
+        "Remove NO_BACKSLASH_ESCAPES from the sql_mode of the session first; with it on, text that contains backslashes or quotes is stored wrong or refused.",
+    ];
+
     /// <summary>
     /// <c>information_schema</c> 検索のスキーマ絞り込み述語を組み立てる
     /// </summary>

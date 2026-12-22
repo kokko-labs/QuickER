@@ -1,7 +1,10 @@
 using System.ComponentModel;
+using System.IO;
+using System.Text;
 using AwesomeAssertions;
 using QuickER.Db.UI;
 using QuickER.Db.UI.Resources;
+using QuickER.Gui.Abstractions;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Tests.TestDoubles;
@@ -16,7 +19,7 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <para>
 /// 組は記録するダイアログと偽の実行器を必ず渡す（省くと失敗の経路で実の MessageBox が出て止まり、確認を承認した行で実の同期の実行器が
 /// 相対パスの shop.db へ走る）。取込（<see cref="RunImportAsync"/>）・同期のコマンド（<see cref="RunSyncCommand"/>）・同期のダイアログの
-/// 再計算・実行・選択・閉じるは組の手を通し、組が手の前後を比べる。
+/// 再計算・実行・選択・閉じる・保存は組の手を通し、組が手の前後を比べる。
 /// </para>
 /// <para>取込（src/QuickER.Db.UI/DbImportCommandService.cs）の不変条件：</para>
 /// <list type="number">
@@ -33,13 +36,17 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// </list>
 /// <para>同期のダイアログ（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs）の不変条件：</para>
 /// <list type="number" start="8">
-/// <item>実行中（IsExecuting）は閉じられず、再計算・実行の最中（IsBusy）は再計算・実行・全選択・全解除ができない（:136-139）。行の終わりにはどちらも解けている。</item>
-/// <item>実行の結果のモーダル（ShowError / ShowInformation）は実行器を待ち終えた後（IsExecuting が解けた後）に出す（:386-401・:409・:422・:434・:454）。</item>
-/// <item>スクリプトが空か実行の最中なら、確認も実行器も呼ばない（:359-368）。確認は警告つき（詳細つきを含む）だけで 1 回、断ったら実行器を呼ばない（:370-373・:524-526）。</item>
-/// <item>実行器を呼んだら、結果はモーダル 1 件（失敗・例外は ShowError・コミットは ShowInformation）で知らせ、どの結果でも差分を取り直す。自動で閉じるのはコミットし、取り直しが成功し、差分が 0 件のときだけ。コミットの後の取り直しが失敗したら閉じずに ShowError をもう 1 件出す（成功のモーダルの後に黙って閉じない）。失敗・例外の後の取り直しの失敗はステータス行だけ（失敗のモーダルは出した後で、閉じないので理由が残る）（:403-464）。</item>
-/// <item>取り直しが失敗したら、差分・スクリプトを残さない（差分 0 件・HasDiff 偽・スクリプト空。:255-275）。</item>
-/// <item>閉じるのは実行中でないときだけで、閉じるときは CloseAction(true)（:671-680）。</item>
-/// <item>再計算・実行の最中（IsBusy）に始めた再計算は、取込を呼ばない（再計算中の実行・実行中の再計算を作らない。:143-148）。</item>
+/// <item>実行中（IsExecuting）は閉じられず、再計算・実行の最中（IsBusy）は再計算・実行・全選択・全解除・保存ができない（CanOperate・CanSaveScript・CanClose）。行の終わりにはどちらも解けている。</item>
+/// <item>実行の結果のモーダル（ShowError / ShowInformation）は実行器を待ち終えた後（IsExecuting が解けた後）に出す（ExecuteAsync）。</item>
+/// <item>スクリプトが空か実行の最中なら、確認も実行器も呼ばない（ExecuteAsync）。確認は警告つき（詳細つきを含む）だけで 1 回、断ったら実行器を呼ばない（ConfirmExecution）。</item>
+/// <item>実行器を呼んだら、結果はモーダル 1 件（失敗・例外は ShowError・コミットは ShowInformation）で知らせ、どの結果でも差分を取り直す。自動で閉じるのはコミットし、取り直しが成功し、差分が 0 件のときだけ。コミットの後の取り直しが失敗したら閉じずに ShowError をもう 1 件出す（成功のモーダルの後に黙って閉じない）。失敗・例外の後の取り直しの失敗はステータス行だけ（失敗のモーダルは出した後で、閉じないので理由が残る）（ExecuteAsync）。</item>
+/// <item>取り直しが失敗したら、差分・スクリプトを残さない（差分 0 件・HasDiff 偽・スクリプト空。RefreshCoreAsync・ClearDiffState）。</item>
+/// <item>閉じるのは実行中でないときだけで、閉じるときは CloseAction(true)（Close）。</item>
+/// <item>再計算・実行の最中（IsBusy）に始めた再計算は、取込を呼ばない（再計算中の実行・実行中の再計算を作らない。RefreshAsync）。</item>
+/// <item>保存は、どの結果でも実行器と取込を呼ばず、差分の項目を変えず、ダイアログを閉じない。スクリプトが空か最中なら、確認も保存先の選択も書き込みもしない（SaveScript）。</item>
+/// <item>保存の確認は、作り直す表・破壊的変更・計画の警告のどれかがあるときだけ警告つき（詳細があれば詳細つき）で 1 回出し、断ったら保存先を選ばせない。確認の詳細に出した項目と段落は、ファイルの先頭のコメントにもそろっている（ConfirmSave・BuildEnglishDetails）。</item>
+/// <item>保存したファイルは BOM 付き UTF-8 で、最初の空行より前はどの行も <c>--</c> で始まり、後ろは保存を始めた時点のスクリプトと 1 字も違わない（src/QuickER.Provider/SyncScriptFile.cs）。</item>
+/// <item>保存の終端の通知は、書けたら ShowInformation 1 件・書けなければ ShowError 1 件・断るか取り消したら 0 件。書けなかったとき・断ったとき・取り消したときは、選んだ場所のファイルが元のまま（SaveScript）。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
@@ -69,6 +76,9 @@ internal sealed class ImportSyncHarness
 
     /// <summary>記録するダイアログ</summary>
     public StubDialogService Dialogs { get; } = new();
+
+    /// <summary>保存先を選ぶダイアログの偽物（既定は取り消し。答えは <see cref="Save"/> が置く）</summary>
+    public RecordingFileDialogService Files { get; } = new();
 
     // ---------------- 取込と同期のコマンド ----------------
 
@@ -374,7 +384,8 @@ internal sealed class ImportSyncHarness
             settings ?? new DbConnectionSettings(),
             target ?? [],
             relationships ?? [],
-            Dialogs
+            Dialogs,
+            Files
         );
         var closes = new List<bool>();
         vm.CloseAction = closes.Add;
@@ -426,6 +437,176 @@ internal sealed class ImportSyncHarness
             Violate("不変条件 13：閉じるの結果が実行中かどうかと食い違う");
         }
     }
+
+    /// <summary>保存先に <paramref name="path"/> を選んでスクリプトを保存し、不変条件 15〜18 を見る</summary>
+    /// <param name="vm">同期のダイアログの VM</param>
+    /// <param name="path">選ぶ保存先（null＝保存先の選択を取り消す）</param>
+    /// <returns>保存できたか（完了を知らせたか）</returns>
+    public bool Save(SchemaSyncDialogViewModel vm, string? path)
+    {
+        var provider = _providers[vm];
+        var before = Counts();
+        var calls = (provider.Executor.Calls, provider.Importer.Calls, _closes[vm].Count);
+        var items = vm.DiffItems.ToList();
+        var script = vm.ScriptPreview;
+        var blocked = vm.IsBusy || string.IsNullOrWhiteSpace(script);
+        var picks = Files.SaveDialogCallCount;
+        var bytes = ReadOrNull(path);
+        var confirmAnswer = Dialogs.ConfirmResult;
+        Files.SaveResult = path is null ? null : new FileDialogResult(path, 1);
+
+        vm.SaveScriptCommand.Execute(null);
+
+        var after = Counts();
+        var warnings = after.Warning - before.Warning;
+        var warningDetails = after.WarningDetails - before.WarningDetails;
+        var picked = Files.SaveDialogCallCount - picks;
+        var saved = after.Information - before.Information;
+        var errors = after.Error - before.Error;
+
+        // 不変条件 15
+        if (
+            calls != (provider.Executor.Calls, provider.Importer.Calls, _closes[vm].Count)
+            || !items.SequenceEqual(vm.DiffItems)
+        )
+        {
+            Violate("不変条件 15：保存が実行器か取込を呼んだか、差分を変えたか、閉じた");
+        }
+
+        if (blocked && (!after.Equals(before) || picked != 0 || !Same(bytes, ReadOrNull(path))))
+        {
+            Violate("不変条件 15：スクリプトが空か最中なのに、保存の手が進んだ");
+        }
+
+        // 不変条件 16
+        if (after.Confirm != before.Confirm || warnings + warningDetails > 1)
+        {
+            Violate("不変条件 16：保存の確認が警告つきでないか、2 回以上出た");
+        }
+
+        var declined = warnings + warningDetails == 1 && !confirmAnswer;
+
+        if (picked != (blocked || declined ? 0 : 1))
+        {
+            Violate("不変条件 16：保存先を選ばせた回数が、確認の答えと食い違う");
+        }
+
+        // 不変条件 18
+        var attempted = picked == 1 && path is not null;
+
+        if (
+            saved + errors != (attempted ? 1 : 0)
+            || after.InformationDetails != before.InformationDetails
+        )
+        {
+            Violate("不変条件 18：保存の終端の通知が、書いたかどうかと食い違う");
+        }
+
+        if (saved == 0)
+        {
+            if (!Same(bytes, ReadOrNull(path)))
+            {
+                Violate("不変条件 18：保存しなかったのに、選んだ場所のファイルが変わった");
+            }
+
+            return false;
+        }
+
+        var details =
+            warningDetails == 1 ? Dialogs.WarningConfirmDetailsMessages[^1].Details : string.Empty;
+        CheckSavedFile(ReadOrNull(path)!, script, warnings + warningDetails == 1, details);
+        return true;
+    }
+
+    /// <summary>不変条件 16・17（保存したファイルの先頭のコメントと本文）</summary>
+    private void CheckSavedFile(byte[] file, string script, bool confirmed, string details)
+    {
+        var preamble = Encoding.UTF8.GetPreamble();
+
+        if (!file.AsSpan().StartsWith(preamble))
+        {
+            Violate("不変条件 17：保存したファイルに BOM が無い");
+            return;
+        }
+
+        var text = Encoding.UTF8.GetString(file, preamble.Length, file.Length - preamble.Length);
+        var boundary = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+
+        if (boundary < 0 || text[(boundary + 4)..] != script)
+        {
+            Violate(
+                "不変条件 17：先頭のコメントを除いた本文が、保存を始めた時点のスクリプトと違う"
+            );
+            return;
+        }
+
+        var header = text[..boundary].Split("\r\n");
+
+        if (header.Any(line => !line.StartsWith("--", StringComparison.Ordinal)))
+        {
+            Violate("不変条件 17：先頭のコメントに -- で始まらない行がある");
+        }
+
+        // 先頭のコメントは空のコメント行で段落に分かれる。3 つめからが破壊的変更の知らせと警告
+        var notices = Paragraphs(header.Select(line => line.Length > 3 ? line[3..] : string.Empty))
+            .Skip(2)
+            .ToList();
+        var destructive = notices.RemoveAll(paragraph =>
+            paragraph[0].StartsWith("This script contains destructive", StringComparison.Ordinal)
+        );
+        var shown = Paragraphs(details.ReplaceLineEndings("\n").Split('\n'));
+
+        if (confirmed != (destructive + notices.Count > 0))
+        {
+            Violate("不変条件 16：確認を出したかどうかが、ファイルに書いた警告の有無と食い違う");
+        }
+
+        if (
+            notices.Count != shown.Count
+            || !Bullets(notices).SequenceEqual(Bullets(shown), StringComparer.Ordinal)
+        )
+        {
+            Violate("不変条件 16：確認の詳細に出した警告と、ファイルに書いた警告が食い違う");
+        }
+    }
+
+    /// <summary>空行で分けた段落</summary>
+    private static List<List<string>> Paragraphs(IEnumerable<string> lines)
+    {
+        var paragraphs = new List<List<string>>();
+        var open = false;
+
+        foreach (var line in lines)
+        {
+            if (line.Length == 0)
+            {
+                open = false;
+                continue;
+            }
+
+            if (!open)
+            {
+                paragraphs.Add([]);
+                open = true;
+            }
+
+            paragraphs[^1].Add(line);
+        }
+
+        return paragraphs;
+    }
+
+    /// <summary>箇条書きの行（表や制約の名前だけなので、表示言語に依らず同じ）</summary>
+    private static IEnumerable<string> Bullets(IEnumerable<List<string>> paragraphs) =>
+        paragraphs
+            .SelectMany(paragraph => paragraph)
+            .Where(line => line.TrimStart().StartsWith('•'));
+
+    private static byte[]? ReadOrNull(string? path) =>
+        path is not null && File.Exists(path) ? File.ReadAllBytes(path) : null;
+
+    private static bool Same(byte[]? left, byte[]? right) =>
+        left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
 
     /// <summary>行の本体の後に、止めた取込・実行器を開け、実行中が解けることと見張った不変条件を表明する</summary>
     public async Task FinishAsync()
@@ -614,6 +795,7 @@ internal sealed class ImportSyncHarness
                 || vm.ExecuteCommand.CanExecute(null)
                 || vm.SelectAllCommand.CanExecute(null)
                 || vm.DeselectAllCommand.CanExecute(null)
+                || vm.SaveScriptCommand.CanExecute(null)
             )
         )
         {
