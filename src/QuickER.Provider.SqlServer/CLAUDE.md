@@ -1,7 +1,7 @@
 # QuickER.Provider.SqlServer
 
 このファイルの範囲は、SQL Server 方言だけの規則（取込のカタログの読み方・型表記・同期スクリプトの書き方）。
-方言横断の規則は `src/QuickER.Provider/CLAUDE.md` を読む。
+方言横断の規則（取込・型表記・DDL の生成・差分と同期の計画）は `src/QuickER.Provider/CLAUDE.md` の索引を開き、「読む順」から触る作業の詳細のファイルを読む（どちらも、このフォルダを読んだだけでは自動で読まれない）。
 
 ## 取込
 

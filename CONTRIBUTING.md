@@ -59,7 +59,7 @@ Issues and pull requests are welcome, but support is **best-effort** (no promise
     A fix to a feature added during the same Unreleased period gets no entry, since no user ever saw the bug
   - **Highlights**: at release time, open the section with a three-to-five-line list of highlights
 
-The architecture and the invariants that break silently (not caught by the build or the type checker) are documented in the CLAUDE.md files: the root [CLAUDE.md](CLAUDE.md) is the index, and the details are in the CLAUDE.md in each area's folder (for example, [src/QuickER.Provider/CLAUDE.md](src/QuickER.Provider/CLAUDE.md)).
+The architecture and the invariants that break silently (not caught by the build or the type checker) are documented in the CLAUDE.md files: the root [CLAUDE.md](CLAUDE.md) is the index, and the details are in the CLAUDE.md in each area's folder (for example, [src/QuickER.Provider/CLAUDE.md](src/QuickER.Provider/CLAUDE.md)). In a large folder the CLAUDE.md is an index too: its reading-order section (「読む順」) points to the detail file (`CLAUDE.<topic>.md`) for the work at hand.
 
 ## License and rights handling for contributions
 

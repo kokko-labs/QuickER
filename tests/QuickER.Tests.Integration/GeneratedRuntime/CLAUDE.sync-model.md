@@ -1,0 +1,126 @@
+# GeneratedRuntime の詳細：同期のモデル
+
+索引は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md`。このファイルは自動では読まれない。本文の「見出し」だけの名指しは、索引の同じ見出しから辿る。
+
+### 同期のモデル（SyncModelRuntimeTests）
+
+端末 2 台＋サーバー役（SQLite）＋サーバーへ直接書く他者に、乱数の操作の列と、指摘ごとの決定的なシナリオを流すモデルベースのテスト。
+
+- 世界の形（`SyncModelWorldShape`）は種の番号から決め、乱数を引かない。
+  - 既存の範囲の種（`SyncModelWorldShape.WideSeedBase`＝120000 より小さい種）・決定的なシナリオ・網羅の行は、端末 1・2 が空から始める世界。
+  - 広い世界の種（120000 から）は端末 1〜3 の世界にし、端末 i の最初の形（`ModelPreload`）を `Kinds[(種 / 4 + i) % 4]` で回す（種の組＝余りと独立に回し、モード×ポリシーとは続いた 48 種でどの組にもすべての形が出る）。範囲を分けるので、既存の種の操作の列と種の指紋は変わらない。端末 1・2 の世界の端末の選び方は、端末 3 を足す前の引き方のまま。
+  - 端末 3 は列挙の末尾（値 3）に足し、キーは 4000 台・ラベルの印は `r`。
+  - 端末を 3 台までにする根拠は `SyncModelWorldShape` の remarks（エンジンが分岐に読むのはその端末の手元の記録とサーバーの行と版だけ。3 台でどの端末にもほかの端末が 2 台そろい、4 台目で新しく読むものは無い）。
+- 最初の形（1 歩目の前に端末がどう行を持つか）：
+  - None：空から始め、後勝ちの静かな同期 1 回で初期データへそろえる。
+  - Refresh：洗い替え（blob を運ぶ）1 回で作る（docs の洗い替えの用途の初回構築）。
+  - Journaled：最初の同期の前に Repository 越しに書く（トリガーが記録する通常のオフライン編集。一部は初期データのキー・一意な値とぶつける）。書き手の操作として履歴へ積む。
+  - Untracked：最初の同期の前に記録させずに入れる（端末の口 `SyncModelDevice.WriteUntrackedAsync`。行の状態も無い・サーバーに無いキーだけ＝端末のキーの範囲の基点＋800 の帯）。誰の書き込みでもないので履歴へ積まず、消失なしの表明は「無い」を期待する（docs：上がらず削除伝搬で消える）。
+  - 中身は 3 本目の乱数（`SyncModelGenerator.PreloadSeed`）だけで引く。追跡しない帯のキーと値は、ほかの書き手の同じキー・別表記の候補にしない。
+  - 初期データへそろったかの照合は None・Refresh の端末だけに掛ける。
+  - 最初の同期をしない端末（Journaled・Untracked）から見ると、初期データはまだ受け取っていないほかの書き手の内容。その端末がそのキーをサーバーと同じ内容（品目は blob も）で持つまで、版の競合の根拠の判定と消失なしの表明は、初期データをそのキーの書き手に数える。
+  - 追跡しない行に端末が初めて書いたら、その行の今の内容と blob をその端末の書き込みとして履歴へ積む（Repository 越しの更新・blob の書き込みは、サーバーへの挿入として全列を送る）。
+  - 作らない形は `SyncModelNotGenerated` に宣言する。Accepted はサーバーにあるキーの追跡しない行・別の端末の DB の写し・端末 4 台以上・小さい取得の行数の上限・古い読みの保存〔同期が降ろす前に読んだ実体を降ろした後に保存する書き込み。項目 stale-entity-saves。見分ける形と見分けない形は同期のエンジンの決まった形の行が持つ〕・サーバーの今より古い版の持ち込み（imported-stale-mirror-versions）・イベントの行の持ち込み（mirror-import-events）ほか。Pending は無い。
+- 空振りの守り：広い世界の種が既定の種の数のとき、最初の形ごとに実際に効いたことを `CoverageGuard` で表明する（`SyncModelRun.PreloadEffects`＝洗い替えで作った端末がそろった・初期データのキーへの記録が DuplicateOnServer になった・最初の同期の前の記録が UniqueValueTakenOnServer で断られた・どの書き込みも触れなかった追跡しない行が静止化の後にどの端末にも無い）。
+- 3 台目があって初めて起きる順序は、決まった形の行 `three-devices-change-reaches-the-other-two-in-different-orders`（全転送・3 台の世界）が持つ：端末 1 が UploadAsync だけで上げ（まだ降ろさない）、端末 2 がその版を降ろしてから編集して上げ、端末 3 は端末 2 の版だけを降ろす。端末 1 は自分が上げたキーに来た端末 2 の版を自分のエコーとみなさずに降ろし、端末 3 は端末 2 の版を元にした編集を競合なしに上げる。
+
+- 表明：
+  - 止まらない：静止化が、例外・未送信・競合・打ち切りを残さず終わる。
+  - 収束：3 者の全表と blob が一致する。
+  - 消失なし：最終値は誰かが書いた値。書き手が 1 人で競合も ServerWins の破棄も無いキーはその値。競合・ServerWins の破棄・果たした決定は、控えた時点の書き込みの履歴の位置を持ち（`SyncModelRun.MarkLostByPolicy`）、その位置より前の書き込みだけをその書き手の負けとして期待値から外す（`SyncModelRun.LostByPolicy`。控えの後に書いた値は届くはずの値。行の期待は行の書き込みの位置だけ、blob の期待は blob の書き込みの位置だけで決める＝控えの後の blob だけの書き込みは捨てられた行の内容を戻さず、行だけの書き込みは捨てられた blob を運ばない）。
+  - 外部キー：書き込みの手・実行の前後で `foreign_key_check` の違反の集合を比べ、新しく出来た違反だけを数える（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`「判定役の継ぎ目・台帳・実行ごとの照合」）。
+  - 実行ごとの照合（署名 `5/` の族）：実行 1 回がサーバーと端末に起こした変化を、モデルの台帳と照らす（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`「判定役の継ぎ目・台帳・実行ごとの照合」）。
+  - 書き手が 2 人のキーの期待は、ポリシー×ぶつかり方の決定的なシナリオが持つ。
+- 根拠のない競合：
+  - 版の競合（ModifiedOnServer・MissingOnServer・DuplicateOnServer）は、根拠の窓の中にほかの書き手がいなければ根拠なしとして違反にする。窓は、その端末がそのキーをサーバーとそろえた最後の時点（`SyncModelRun.NoteSettledAbsent`＝サーバーへ書く実行が例外なく終わり、その表が範囲に入り、端末にもサーバーにもそのキーの行が無く、ほかの端末がそのキーの未送信の持ち分を持たない）より後の書き込みで、一度もそろえていないキー（新しく作ったキー・そろえる前に消したキー・行のあるキー）は履歴の先頭から。窓の条件は乱数の種の偽の赤から絞った：行の内容が同じだけで始めると、blob だけの書き込みや表を除外した同期で版だけ進んだキーの ModifiedOnServer を根拠なしにし、ほかの端末の未送信を見ないと、届く前の書き込みを窓の外へ落として DuplicateOnServer を根拠なしにした。条件の 4 つは、それぞれ決定的な行（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`「判定役の継ぎ目・台帳・実行ごとの照合」の対照の行と `window-*` の 3 行）が守る。
+  - サーバーが書き込みを断った理由の競合（DeleteRefusedOnServer・UniqueValueTakenOnServer・ParentMissingOnServer）と、後勝ち＋ServerWins の決着は、実行の直後のサーバーに根拠が無ければ `3/spurious:{表}:{理由}:{形}` にする（`SyncModelRun.CheckRefusalBasisAsync`）。
+  - 根拠はサーバーの状態からだけ取る。DeleteRefused＝参照する行がある／UniqueValueTaken＝同じ一意な値の別の行がある／ParentMissing＝親が無い。
+  - 端末のエンジンが決定の持ち越しを宣言し（`CarriesServerWinsDecision` が真）、台帳が実行の前から戻せなかった行の決定を持ち、その実行が DiscardedByServerWins を報告した後勝ち＋ServerWins の決着は、決定を果たした決着として根拠の確認に掛けない（期待値からは外す。決定の果たし方は実行ごとの照合の `5/carry:*` が照らす）。台帳の決定は宣言に依らず作るので、宣言が偽の端末（判定役の包みが宣言を偽にした端末）の決着は根拠を確かめる。台帳はテスト側の記録だけを読む。決まった形の行は `judge-carry-fulfilled-by-lww-serverwins-is-not-spurious`・`judge-undeclared-carry-lww-serverwins-settlement-without-basis-is-spurious`・`judge-lww-serverwins-settlement-without-basis-is-spurious`。
+  - 決定を果たした行は送られていない（エンジンはその行を送らずにサーバーの行で戻す）ので、同じ実行のほかの行の拒否の根拠を確かめるとき、その行を届かなかった行に数え、その行の未送信の付け替え・値の手放しで根拠を打ち消さない（`RecordLastWriteWinsSettlementsAsync` が決着と別に返し、`CheckRefusalBasisAsync` へ届かなかった行として渡す）。決まった形の行は `fk-lww-serverwins-label-delete-refused-while-item-reparent-is-held`（全転送。決定を果たした品目の付け替えの間に断られたラベルの削除は根拠あり）、対照は `judge-unfulfilled-reparent-delete-refusal-without-basis-is-spurious`（競合にも決着にも果たした決定にも入らない付け替えは、今までどおり届いたとみなして `pending-reparent` で名指しする）。
+  - 参照する行・持ち主が同じ端末の未送信で付け替わる／値を手放すなら、その表がその実行の範囲にあり、その行がその実行で届かなかったのでない限り数えない。
+    - 届かなかったかは、報告された競合・決着に加え、値を手放す書き込み自身に実行の後のサーバーで断られる根拠（親が無い・手放されていない別の行が値を持つ）があるかで決める（判定は 1 段。ServerWins が戻せずに決着を保留した行は報告されないため）。決まった形の行は `repro-d2-upsert-unique-lww-serverwins-held-holder-is-basis`。
+    - 割り引きそのもの（判定役が緩む向き）は対照の行が守る：付け替えは `judge-unfulfilled-reparent-delete-refusal-without-basis-is-spurious`、値の手放しは `judge-unfulfilled-release-unique-refusal-without-basis-is-spurious`（何も送らない実行が値を取る行の UniqueValueTakenOnServer を報告し、未送信の手放しを割り引いて `pending-release` で名指しする。割り引き `IsReleased` を外すと持ち主が根拠に数えられて違反が出なくなり赤）。
+  - 注入した失敗は根拠にしない。当たったかは形 `after-fault` を分けるのにだけ使う（`SyncModelFaults.ThrowOnServerWrite` が当たった端末・表・キーを控える）。
+  - Versioned＋ServerWins が捨てた記録は確かめない。理由で分類せず範囲の未送信をすべて捨てるのが、利用者が頼んだ操作のため。
+  - 根拠の違反だけは静止化が失敗しても報告する。各実行の直後に確定し、静止化の後段の表明とは独立のため。
+  - 既定の種の数で、理由ごとに「確かめた・根拠あり」が 1 件以上あることを `CoverageGuard` で表明する。
+  - 決定的なシナリオは `repro-d2-*`・`reach-after-fault-delete-*`・`reach-after-fault-update-*`。
+- 失敗の注入と混ぜ方：
+  - 注入の種類：サーバーへの書き込み・取得・blob のコピーの失敗／ローカルの After フックの例外／Before フックのスキップと主キーの書き換え／途中で失敗するストリーム／一意な値の重複による挿入の失敗／キーの無い新しい行に Before フックがキーを決める（HookAssignKey＝int キーの表のグラフ保存の挿入だけ）。
+  - あわせてキーだけのスタブ・挿入したときの実体での削除・同じキーでの作り直しも混ぜる。
+  - 種を 4 で割った余りで組を分けて混ぜる（余り 0 は失敗の注入なし）。
+- 同期の設定と一意な値の形：
+  - 種ごとの Mode×Policy は乱数を引かず `seed/4 % 6` で 6 組へ配る。種の組と合わせて 24 種ごとに全積が出る。
+  - 同期の操作ごとに PropagateDeletes を乱数で切る（`SyncModelGenerator.PropagateDeletesOffRate`＝0.25）。
+  - 書き込みの case 15（`TryUniqueShape`）が、一意な値の付け替えの形を 6 つ作る（`ModelShapeStep`）。品目の code・フォルダーの name・端末とサーバーの他者で作る。
+    - release-take：値を空けて別の行が取る。半分は取る側を先に触る。
+    - release-take-chain：3 行。
+    - delete-take：消した行の値を取る。
+    - delete-take-reparent：消した行の値を取って別の親へ付け替え、元の親を消す。
+    - exact-swap・rotation：release-take・release-take-chain を 4 本目の乱数で閉じた形（先頭の行が仮の値を経て最後の行の元の値を取る）。端末で回した循環も 1 回の同期で上がり（n15 の 2 行と同じ）、サーバーで回した循環は 1 回の適用で降りる（docs の「競合」の節）。
+- 4 本目の乱数（`SyncModelGenerator.ShapeSeed`）：本流がその歩の手を引き終えた後にだけ引き、本流の手を置き換える（本流の乱数の引き方は変えない。置き換えた手で書き手の DB が変わるので、後の手の対象・値は変わりうる）。
+  - 閉じた入れ替え・回転（`UniqueCycleRate`）：上の 2 つ。
+  - ピン留め（`PinRate`）：本流が選んだフォルダーの更新を `PinFolderOp` へ。ピン留めがあれば半分で null へ戻す（循環を外す手）。ピン留めされた品目は消す候補にしない（`SyncModelGenerator.IsDeletableItem`）ので、循環に入った品目は、外す手が来るまで書き手の DB で消されない。書き込みの約束（`CheckWriterContract`）は、ピン留めが書き手の DB にある品目を指すことと、ピン留めされた品目を消さないことも確かめる（`gen/writer-contract:*:pinned-item-missing|pinned:*`）。
+  - ミラー版の持ち込み（`MirrorRate`）：本流が選んだ端末のフォルダー・品目の更新を `MirrorServerRowOp` へ。端末とサーバーの両方にある行を、記録させずに（`SyncModelDevice.WriteUntrackedAsync`）サーバーの今の内容と版の列で書き換える（blob は書かない）。写す内容が端末の DB で成り立つ（参照先が端末にある・親が自分の子孫でない・一意な値をほかの行が持たない）ときだけ作る。台帳は記録しない書き込みとして扱う（持ち分があるキーの内容だけを置き換える）。
+- 5 本目の乱数（`SyncModelGenerator.RekeySeed`）：本流の手が端末の品目の更新か削除 1 つのときだけ、本流が引き終えた後に引き、`RekeyRate`（0.3）の割合でその手を主キーの付け替え（`RekeyItemOp`・経路 `Via=Sql`＝端末の生の SQL。トリガーは記録する）へ置き換える。形は新しいキー（付け替えの帯 `RekeyKeyOffset`＝端末の基点＋600 から。本流の採番を進めない）・端末が消したキー（同じ手で端末の別の品目を消してそのキーへ）・仮のキー経由の入れ替え。動かす行・消す行・入れ替える行は子の無い品目だけ（作らない形の宣言 rekey-rows-with-children）。割合を 0 にすると種の指紋の記録は付け替えを足す前と同じ（ほかの 4 本の乱数の引き方を変えていないことの確かめ方）。台帳は付け替えを古いキーの削除と新しいキーの書き込み（行と blob）として持ち分を立て、入れ替えの仮のキーは記録が残りうるキーに控える（`SyncModelRun.NoteWrite`）。
+- 6 本目の乱数（`SyncModelGenerator.StatementSeed`）：本流と 5 本目が引き終えた 1 つだけの手が、端末の主キーの付け替え・品目とフォルダーの挿入（自分のキー）・端末のイベントの削除のときだけ引き、文の組み立て方とキーの出どころを置き換える（4 回目の効果測定の 4A1・4B1 の入力の形）。付け替えは `RekeyBlobWriteRate`（0.5）で動かす行の blob も書く（半分ずつ blob の後に別の文でキー・キーと blob を 1 つの文＝`RekeyItemOp.BlobWrite`）。挿入は `ReusedKeyRate`（0.3）で、この生成器が見たことがありどの書き手の DB にももう無い消えたキーにする（印 `ModelWriteOp.ReusedKey`・追跡しない行の帯を除く）。イベントの削除は `DeleteAllEventsRate`（0.25）で、イベントの表の全行を 1 つの文で消す手 `DeleteAllEventsOp`（生の SQL・トリガーが行ごとに記録する・台帳は名指しの持ち分を立てない）にする。ほかの 5 本の乱数の引き方は変えない。作らない形は宣言 delete-all-rows-of-items-folders-labels・reused-event-keys（SyncModelNotGenerated）。
+- 2 本目の乱数（`SyncModelGenerator.SideSeed`）：本流が選んだ手のキー・一意な値・blob の大きさ・除外する表を、低い確率で置き換える（本流の乱数の引き方は変えない。置き換えた種は実行の結果が変わるので、後の手も変わる）。
+  - 同じキー（`StolenKeyRate`）：フォルダー・品目・イベントの挿入で、ほかの書き手の範囲のキーのうち、ほかの書き手の DB にあって自分の DB に無いものを選ぶ（持ち主の採番はもう越えているので、持ち主の後の挿入は自分の DB で失敗しない）。サーバーで DuplicateOnServer になる。
+    - 品目の挿入の既定の code は `SyncModelGenerator.FreshItemCode` が作る。盗んだキーは同じ書き手がもう一度選べる（自分で消した後にまた候補になる）ので、すでに出した code なら通し番号を足す。外すと、同じキーを盗み直した手が、削除して同じ code で入れ直した自分の行とぶつかり、書き手の DB で断られる。
+- 書き手の DB で成功する手だけを選ぶ約束のうち、主キーと一意な値（序数）の分は、生成器が手を返す前に `SyncModelGenerator.CheckWriterContract` が手の列を順に当てて確かめる。破れば生成器の誤りとして `gen/writer-contract:{手}:{key|unique}:{表}` で名指しし（`RunSeedAsync` が受けてその種の残りの手を作らない）、書き込みの失敗 `op/failed` と分ける。失敗を期待する手（`ExpectFailure`）は当てない。
+  - 一意な値の別表記（`SpellingRate`・`UniqueSpelling`）：端末がフォルダーの name・品目の code を新しく書く手で、Exact（ほかの書き手の値そのもの）・AsciiCase・NonAscii（非 ASCII で始まる新しい値）・NonAsciiCase・TrailingSpace・Empty へ置き換える。自分の DB に序数で同じ値が無いものだけ。サーバーの他者は NonAscii だけ（ほかはサーバー役の照合順序で成否が割れる＝網羅しない組の Accepted）。非 ASCII の大文字小文字の土台として、初期データの 2 番目のフォルダーの name と品目の code は非 ASCII で始める。
+  - 大きな blob（`LargePayloadRate`・`LargePayloadBytes`＝ストリームのコピーの区切りの 2 つ分を越える 163,847 バイト）。
+  - 2〜3 表の除外（`MultipleExclusionRate`）：本流が何も除外しなかった同期の一部（本流の 1 表の除外は変えない）。
+  - 印（`ModelWriteOp.StolenKey`・`Spelling`）は internal で、種の指紋の要約（公開のプロパティ）に載らない。
+- 一意な値の同じさはサーバー役が持つ（`ISyncModelServerRole.UniqueValues`）：SQLite の代役は序数、実 SQL Server は末尾の空白を除いて大文字小文字を無視する写し（`SyncModelSqlServerUniqueValues`）。
+  - 根拠の判定（`CheckRefusalBasisAsync` の持ち主と値の手放し）と静止化の分類（`IsPendingCycle`・`StuckShape`・`OtherTableHolder`）がこれを使う。序数のままだと、SQL Server が別表記を正しく断った競合を根拠なし（`3/spurious:*:UniqueValueTakenOnServer:no-basis`）にする。
+  - 写しが実際の照合順序とずれないよう、SQL Server の世界を作るたびに `VerifyAsync` が一意な列 2 本の照合順序で、生成器の別表記の関数から作った値の組を実 DB の `=` と突き合わせ、食い違えば例外にする。
+  - 決まった形の行 `n7s-{ascii-case|non-ascii-case|trailing-space}-{collect|localwins|lww-serverwins}`（全転送）は、期待をサーバー役の同じさで選ぶ手 `WhenServerSameUniqueOp` で書く：同じ値なら UniqueValueTakenOnServer で断られ、Collect と LocalWins は次の同期でも報告し続け、その後の ServerWins の同期で揃う。後勝ち＋ServerWins はその同期で捨てる。別の値なら上がる。
+  - 実 SQL Server の乱数の種は、AsciiCase・NonAsciiCase・TrailingSpace の別表記がそれぞれ 1 回以上サーバーに断られたことを `CoverageGuard` で表明する（`SyncModelRun.SpellingRefusals`。同じ値の Exact・Empty はどのサーバー役でも断られ、直結の種の網羅が受け持つ）。
+- 取得の上限の固定もサーバー役が持つ（`ISyncModelServerRole.FixesFetchCeilingAtRunStart`）：SQLite の代役は上限を持たない（false）、実 SQL Server は `MIN_ACTIVE_ROWVERSION()` を実行ごとに 1 回取る（true）。実行の途中にサーバーへ書かれた行は、固定するサーバー役ではその実行で降りず、次の実行で降りる（docs の洗い替えの節と上限の説明）。
+  - 決まった形の行は、期待を転送の名前でなくこの性質で選ぶ手 `WhenServerFixesCeilingOp(IfFixed, IfOpen)` で書く。固定する側（IfFixed）では「その実行の直後は降りていない → 次の同期で降りる」を表明する（取りこぼさないことの裏付け）。
+  - 使う行は `dl-server-update-after-upload-is-still-downloaded`（取得の直前に書かれた版）と、割り込みの網の洗い替え × 持ち主 × 更新 × 取得の前の点の 4 行（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-scenarios.md`「割り込みの点」）と、実行の途中にサーバーの他者が書く洗い替え・同期の行 3 本（`fk-parent-created-between-table-fetches-arrives-in-same-sync`・`blob-refresh-discard-leaves-no-blob-on-row-changed-after-ceiling`・`blob-refresh-discard-empties-blob-of-row-written-after-retry`）。ほかの行は、どのサーバー役でも同じ期待で書いてある（実 SQL Server の Theory が直結と同じ違反になることで確かめる）。
+  - 実行の途中にサーバーの他者が書く行（`ArmInterruptOp` の書き手がサーバーの他者）を足すときは、書かれた版がその実行に入ることを期待に置くなら、この手で枝を分ける。分けない行は、実 SQL Server の転送でだけ赤になる。
+- DuplicateOnServer の決着の中身は決まった形の行が持つ：Collect＝`conflict-duplicate-key-on-server-is-reported`・LocalWins＝`lw-overwrites-duplicate-key-on-server`・ServerWins＝`sw-duplicate-key-on-server-reloads-server-row`（同期＝同じ実行のダウンロードが揃える）と `sw-duplicate-key-on-server-upload-only-reloads-server-row`（単独の UploadAsync＝ServerWins が自分で読み直す）・後勝ち＝`lww-duplicate-key-on-server-overwrites`。モデルは書き手が 2 人のキーの決着を表明しない（報告せずに上書きする壊し方は、乱数の種では結果の表の網羅だけが捕まえる）。
+- 表どうしの循環の列（`pinned_item_id`）は乱数の列がピン留めの手で書く（上の 4 本目の乱数）。決まった形の行も経路ごとの期待を持つ：`cycle-pin-to-new-item-uploads-in-rounds`（新しい品目へのピン留めが最初の巡で断られ次の巡で通る）・`cycle-pinned-item-is-read-back-before-folder`（ダウンロードがピン留めの先の品目のまだ無いフォルダーを打ち切らずに入れる）・`cycle-serverwins-restores-folder-pinned-to-new-item`（単独の UploadAsync の ServerWins。端末に無い品目をピン留めするサーバーの行はその実行では戻さず、フォルダーは端末の内容のまま未送信で残り、次の ServerWins の同期で品目と一緒に戻る。枝はエンジンの宣言 `CarriesServerWinsDecision` で選ぶ＝`WhenEngineDeclaresOp`）。
+- 次元表 `SyncModelDimensions`：
+  - OpFamily に 6 つの一意な値の形と pin・mirror-import・rekey・delete-all（mirror-import は書き込みの経路を持たない端末の手＝Via=None、rekey と delete-all は生の SQL の経路の端末の手＝Via=Sql で、一意な値の形・挿入のキー・別表記・blob の大きさを持たない）、因子 RekeyStatement（付け替えの文の組み立て方 None・BeforeMove・WithMove と none。付け替えだけが持つ）、因子 UniqueTable・PropagateDeletes・Excluded（2 表・3 表の水準 two・three を含む）・Batch・Blobs（後ろ 4 つは SyncOptions の Source）・FaultKind・KeyOrigin（own・stolen・reused・not-insert。reused は品目・フォルダーの単独の挿入で、一意な値の形を必ず持つ）・Spelling（UniqueSpelling の値と none）・PayloadSize（small・large・none）。
+  - 世界の形の因子 Devices（2・3）・Preload（操作の書き手の最初の形＝`ModelPreload` の値。サーバーの他者は None）。2 台の世界の最初の形が None 以外の組・端末 3 が 2 台の世界にいる組・サーバーの他者が None 以外の組は、定義から起こり得ない組として外す。
+  - 3 因子の組 (Policy, OpFamily, PropagateDeletes)・(Actor, OpFamily, UniqueTable)・(Preload, Mode, Policy)。
+  - Blobs=False は受け入れの組（乱数は常に blob を運ぶ。docs の「運ぶかは端末ごとに一貫させる」）。
+  - サーバーの他者（Actor=Server・Via=None）× 衝突し得る別表記は受け入れの組。
+- 実行の結果の表 `SyncModelOutcomeDimensions`（登録簿 SyncModel/Outcomes）：SyncConflictReason と SyncLocalRowChangeReason（値は `DiscardedByServerWins` だけ）の全値×Mode×Policy。実行の後の結果だけを数え、乱数を引かない。網羅しない組の一覧 `SyncModelOutcomeDimensions.EngineGaps` は空。
+- 網羅の行 `SyncModelCoverageRows`（Id は `coverage-`・15 行）：
+  - 乱数の種で作れない組を持つ。サーバーの他者の Extras の操作 4 つ（作り直し・失敗する書き込み・キーだけのスタブ・持っていた実体での削除）・グラフ保存の失敗する書き込み。
+  - DuplicateOnServer は乱数の種が同じキーの挿入で作る（行を持たない）。
+  - 既定の 60 種でたまたま欠ける組も持つ：フォルダー・イベントをそれぞれ除外したダウンロード（`coverage-download-excluding-folders-and-events`）。
+  - 広い世界の既定の種でたまたま欠ける組も持つ：端末 3 のフォルダーの delete-take-reparent（`coverage-device3-delete-take-reparent-folders`・3 台の世界）と、追跡しない行を入れた端末のラベルを除外した同期（`coverage-untracked-device-sync-excluding-labels`・行の入力の `Preloads` で最初の形を宣言する）。
+  - release-take の形の半分を閉じた入れ替え・回転へ回すので、既定の種でたまたま欠ける一意な値の形の組も持つ：サーバーの他者の品目の release-take-chain（`coverage-server-release-take-chain-items`）・サーバーの他者のフォルダーの exact-swap（`coverage-server-exact-swap-folders`）・端末 3 の品目の release-take-chain（`coverage-device3-release-take-chain-items`）・最初の形 Journaled の端末の rotation（`coverage-journaled-device-rotation-folders`）。
+  - 15 行の内訳：サーバーの他者の Extras の 4 行（`coverage-server-reinsert`・`coverage-server-failing-write`・`coverage-server-delete-stub`・`coverage-server-delete-held`）・`coverage-graph-failing-write`・上の 3 行と 4 行・6 本目の乱数の水準の 3 行（`coverage-rekey-statement-serverwins-extras-faults`・`coverage-untracked-device-delete-all-events-and-rekey`・`coverage-reused-key-folder-spellings`）。
+  - 直結の乱数のテスト `SyncSupportAdoSqliteEngineRuntimeTests.RandomSeeds_ConvergeWithoutLoss` が種の前に並列に流す（単独の種では流さない）。操作を 1 歩ずつ次元表で、同期の結果を結果の表で数える。
+  - 行は生成器の代わりにモード・ポリシー・種の組を宣言する（例：`coverage-server-delete-stub`）（`SyncModelDimensions.Observe` の多重定義）。行の同期が宣言と違えば構築で断る。
+  - 行は出すはずの組（`SyncModelCoverageInput.ExpectedTuples`）を宣言し、出さなければ `SyncModelCoverageRows.MissingTupleProblems` が行を名指しして、種と行を流す前に赤にする（実装先どうしの一致の網羅の行と同じ形）。割り当ては Observe と共有の `SyncModelDimensions.Assignments` で、流さずに判定する。
+  - 決定的なシナリオ（`SyncModelScenarios`）は別の Theory で流れて網羅の計数に入らないが、網羅の行は数える。行は期待の操作を持たず、次元表に無い操作の型は宣言の誤り。
+  - 行の違反は既知の失敗の一覧で外さず、すべて新しい失敗として赤にする。
+  - 残る網羅しない組は受け入れの組だけ（`SyncModelDimensions.EngineGaps`＝Blobs=False と、サーバーの他者 × ぶつかり得る別表記。結果の表の `SyncModelOutcomeDimensions.EngineGaps` は空）。
+  - mutation 実証済み。
+- 静止化が終わらないときは、最後の周の打ち切りと競合を分類して署名を細かくする（`SyncModelRun.ClassifyStuckTruncationsAsync`）。
+  - 一意な値の回転：`1/no-quiesce:unique-swap:{表}`（今のエンジンは同じ適用で降ろすので、出たら違反。docs の「競合」の節）。打ち切った行のサーバーの値をローカルで持つ行、その行のサーバーの値をローカルで持つ行…と辿って元の行へ戻る形で、2 行の厳密な入れ替えはその最短の形（判定は `SyncModelRun.UniqueRotation`。回転の途中に未送信の行・古い写しの行が混ざっても同じ）。2 行の入れ替えは打ち切りの分類の最初に、3 行以上の回転はほかの形（端末側の循環を含む）が説明しなかった打ち切りにだけ最後に当てる。2 行に限ると 3 行以上の回転が粗い署名に落ち、最初に当てると端末だけで回した循環を `pending-unique-cycle` から奪う。
+  - 値を取る行自身の古い参照が持ち主を残す：`1/no-quiesce:holder-referenced-by-taker:{表}`。
+  - 持ち主がサーバーに無く、別の表のローカルの行が持ち主を（推移的に）参照し、その行のサーバーの行が値を取る行の下にある：`1/no-quiesce:holder-referenced-by-other-table:{表}`。そのうち、参照する行の中にローカルの行がサーバーの行と同じ最新の写しがある形は `1/no-quiesce:holder-referenced-by-other-table-current-child:{表}` に分ける（`SyncModelRun.HasCurrentReferrer`）。引き留める行の形ごとの期待は決定的なシナリオ（`SyncModelScenarios.HolderKeptByOtherRows.cs`）が持つ。
+  - 端末側の一意な値の循環：`1/no-quiesce:pending-unique-cycle:{表}`。
+  - 回転の場合は回転の行すべての、値を取る行自身の古い参照の場合は打ち切った行と持ち主の行の、別の表の参照の場合は打ち切った行・持ち主・参照する行と、サーバーで値を取る行の下にあるために止まった打ち切りの行の、循環は集まりの行の競合を説明済みにする。
+  - どれにも当たらない打ち切りか説明の付かない競合が残れば、粗い署名 `1/no-quiesce:conflicts-or-truncations` もあわせて出す。分類できた分が隠さない。
+  - 署名が名指す形の行：`swap-folder-names-settles-in-one-sync`・`swap-codes-settles-in-one-sync`・`rotate-three-codes-settles-in-one-sync`（3 行の回転）・`n15-pending-unique-cycle`・`n15-pending-unique-cycle-three-items`（静止化の失敗の署名は表の名前を残すので表ごとに 1 行）。
+    - 同期のエンジンは入れ替えと回転を同じ適用で降ろすので、入れ替え・回転の 3 行は「1 回の同期が打ち切りも競合も残さずに降ろし、端末の行がサーバーと同じ値になる」を表明して緑になる。端末で回した循環の 2 行も、直結の Theory で緑（既知の失敗の一覧 `SyncModelKnownFailures.EngineSet` は空）。署名と分類は、乱数の種でこの形が出たときに細かく名指しするために残す。
+  - 別の表の参照の判定が狭い（持ち主がサーバーにある・参照する行のサーバーの行が値を取る行の下に無い・参照する行がサーバーに無い・同じ表の参照、のどれも数えない）ことは、DB を使わない対照 `SyncModelRuntimeTests.OtherTableHolderShape_CountsOnlyTheNarrowShape` が表明する（条件を 1 つずつ外すと赤になる）。一意な値の比べ方をサーバー役のものから序数へ戻すと、持ち主の名前が大文字と末尾の空白だけ違う形（実 SQL Server の比べ方では当たり、序数では当たらない）が赤になる（`StuckShape` も同じ対照で見る）。最新の写しの形を分ける判定（`HasCurrentReferrer`）も同じ対照が見る。
+- 既知の失敗の一覧は、直結の組（決定的なシナリオの直結の Theory と直結の乱数の種）が `SyncModelKnownFailures.EngineSet`（空）、ほかの転送の乱数の種が `SyncModelEngineTransports.Known`（空）。
+- 既知の失敗の一覧の乱数の項目のうち RegularSeeds / NightlySeeds の項目は、全部の種をまとめて照合して「起きない」も赤にする。種ごとの照合は「載っていない」しか見ないため。
+- 乱数の種の照合は、静止化で起きた例外を途中の同期の例外と同じに扱い、表明 2・3 の署名から表の名前を外して行う（`SyncModelRuntimeTests.Family`）。
+- 種の数は `QUICKER_SYNC_MODEL_SEEDS`（既定 60）と、広い世界の種の `QUICKER_SYNC_MODEL_WIDE_SEEDS`（既定 48）。夜間の数は、直結のエンジンの端末の組が 1200＋広い世界 240（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`「エンジンの端末」）、小さい塊の組が 240＋広い世界 48（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`「小さい塊の端末」）。広い世界の種は同じテストの中で既存の種の後に流し、種ごとの照合と再現の手順はその範囲の決め方で、既知の失敗の「起きない」の照合は既存の範囲の種だけで、網羅しない組の照合は 2 つの範囲がどちらも既定の種の数のときだけ行う。種の指紋は範囲ごとに別の記録（`SyncModel`・`SyncModelWide`）。時刻と乱数の出どころは種だけ。
+- 1 種だけ流すときは `QUICKER_SYNC_MODEL_SEED`（直結）か `QUICKER_SYNC_MODEL_TRANSPORT_SEED`（HTTP・実 SQL Server）を使う。
+- 広い世界の種（120000 以上）もこの変数で流せ、種の番号から世界の形が決まるので、番号の範囲が合う側の計画にだけ載せて 1 回だけ流す（`SyncModelSignatures.ResolvePlans`）。
+- 単独の種のとき、実 SQL Server は種を 4 で割った余りで失敗の注入なし（0・1）かあり（2・3）かが決まり、受け持つ側のテストだけが流す。
+- もう一方のテストは「もう一方が受け持つ」と出力へ 1 行書いて何も流さず、失敗にしない。
+- 単独の種のとき、既定の種の数を前提にした表明（網羅しない組の照合・空振りの守り）は外れる。
+- ガード：`SyncModel/Random`（行 `n7s-*`）。

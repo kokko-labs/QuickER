@@ -11,8 +11,8 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Docs;
 
 /// <summary>
-/// リポジトリの全 CLAUDE.md（ルートと領域のフォルダ）が名指すテストの名前・期待の行の Id と、
-/// ほかの CLAUDE.md への参照が実在することを固定する
+/// リポジトリの全 CLAUDE.md（ルートと領域のフォルダと、フォルダの詳細のファイル <c>CLAUDE.話題.md</c>）が名指すテストの名前・
+/// 期待の行の Id と、ほかの CLAUDE.md への参照が実在することを固定する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -41,8 +41,9 @@ namespace QuickER.Tests.Docs;
 /// 照合できない）。<c>*</c> を含む Id は、文字列リテラルの形（補間と <c>+</c> の連結の式を穴にしたもの）のどれか 1 つの
 /// 全体と一致することで照合する（<see cref="WildcardRowIdExists"/>。<c>*</c> は穴を含むどの文字の並びにも当たる）。
 /// 接頭辞が集合に無い語で始まる <c>*</c> の Id は名指しする。
-/// (4) 別の CLAUDE.md は <c>`path/CLAUDE.md`</c> の形（リポジトリのルートからの相対パス）で書き、直後の
-/// 「」に見出しを書いたときは、その CLAUDE.md にその文字列の見出し（<c>#</c> の行）があることを照合する。
+/// (4) 別の CLAUDE.md と詳細のファイルは <c>`path/CLAUDE.md`</c>・<c>`path/CLAUDE.話題.md`</c> の形（リポジトリのルートからの
+/// 相対パス）で書き、直後に続けた「」に見出しを書いたときは、そのファイルにその文字列の見出し（<c>#</c> の行）があることを、
+/// 続けた「」の全部について照合する。
 /// (5) 影響の地図の名前か (1) のテストのクラスの名前の直後の（…）の中と「の行 `a` / `b`」（「の」の後に「規則」「形の行」のような
 /// 短い修飾を置いてよい）に書いた (3) の行 Id は、(3) の全体の照合に加えて、その持ち主のテストのソースだけで照合する
 /// （<see cref="FindForeignRowIds"/>）。地図の名前はその守りのソース、クラスの名前はそのクラスを宣言するファイルを含む守りのどれか
@@ -80,22 +81,22 @@ public partial class ClaudeMdReferenceTests
     internal static readonly (string Path, string Word, string Reason)[] NotRowIds =
     [
         (
-            "src/QuickER.Provider/CLAUDE.md",
+            "src/QuickER.Provider/CLAUDE.import.md",
             "a--b",
             "SQLite が返す宣言型の任意のテキストの例（行 Id でない）"
         ),
         (
-            "tests/QuickER.Tests/TestSupport/CLAUDE.md",
+            "tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md",
             "integration-nightly-dsl-trx",
             "nightly.yml の成果物の名前（ワークフローの値で、テストのソースには無い）"
         ),
         (
-            "tests/QuickER.Tests/TestSupport/CLAUDE.md",
+            "tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md",
             "integration-nightly-rest-trx",
             "nightly.yml の成果物の名前（ワークフローの値で、テストのソースには無い）"
         ),
         (
-            "tests/QuickER.Tests/TestSupport/CLAUDE.md",
+            "tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md",
             "unit-nightly-trx",
             "nightly.yml の成果物の名前（ワークフローの値で、テストのソースには無い）"
         ),
@@ -139,9 +140,9 @@ public partial class ClaudeMdReferenceTests
         RegexOptions.CultureInvariant
     );
 
-    /// <summary>CLAUDE.md への参照（見出しは任意）</summary>
+    /// <summary>CLAUDE.md と詳細のファイル（<c>CLAUDE.話題.md</c>）への参照（見出しは任意で、続けて何個でも書ける）</summary>
     private static readonly Regex ClaudeMdLink = new(
-        @"`([^`\s]+/CLAUDE\.md)`(?:「([^」]+)」)?",
+        @"`([^`\s]+/CLAUDE(?:\.[^`\s/]+)?\.md)`(?:「([^」]+)」)*",
         RegexOptions.CultureInvariant
     );
 
@@ -256,7 +257,12 @@ public partial class ClaudeMdReferenceTests
         return texts;
     }
 
-    /// <summary>リポジトリの全 CLAUDE.md（ルートからの相対パス → 本文）</summary>
+    /// <summary>リポジトリの全 CLAUDE.md とその詳細のファイル（ルートからの相対パス → 本文）</summary>
+    /// <remarks>
+    /// 詳細のファイル（<c>CLAUDE.話題.md</c>）は、フォルダの CLAUDE.md が索引になったときに節を移した先で、エージェントは自動では
+    /// 読まない。ここで一緒に集めるので、名前・行 Id・地図の名前・参照の照合は分ける前と同じ強さで掛かる。
+    /// ルートの <c>CLAUDE.local.md</c> は、利用者が自分の環境に置く個人の指示のファイルなので集めない。
+    /// </remarks>
     internal static IReadOnlyDictionary<string, string> ClaudeMdFiles()
     {
         var result = new SortedDictionary<string, string>(StringComparer.Ordinal);
@@ -266,13 +272,19 @@ public partial class ClaudeMdReferenceTests
         while (pending.Count > 0)
         {
             var directory = pending.Pop();
-            var path = Path.Combine(directory, "CLAUDE.md");
 
-            if (File.Exists(path))
+            foreach (var path in Directory.EnumerateFiles(directory, "CLAUDE*.md"))
             {
-                result[Path.GetRelativePath(Root, path).Replace('\\', '/')] = File.ReadAllText(
-                    path
-                );
+                var name = Path.GetFileName(path);
+                var relative = Path.GetRelativePath(Root, path).Replace('\\', '/');
+
+                if (
+                    (name == "CLAUDE.md" || name.StartsWith("CLAUDE.", StringComparison.Ordinal))
+                    && relative != "CLAUDE.local.md"
+                )
+                {
+                    result[relative] = File.ReadAllText(path);
+                }
             }
 
             foreach (var child in Directory.GetDirectories(directory))
@@ -603,26 +615,24 @@ public partial class ClaudeMdReferenceTests
                 continue;
             }
 
-            if (!match.Groups[2].Success)
+            foreach (Capture capture in match.Groups[2].Captures)
             {
-                continue;
-            }
+                var heading = capture.Value;
+                var hasHeading = target
+                    .Split('\n')
+                    .Select(line => line.TrimEnd('\r'))
+                    .Any(line =>
+                        Regex.IsMatch(
+                            line,
+                            @"^#{1,6}\s+" + Regex.Escape(heading) + @"\s*$",
+                            RegexOptions.CultureInvariant
+                        )
+                    );
 
-            var heading = match.Groups[2].Value;
-            var hasHeading = target
-                .Split('\n')
-                .Select(line => line.TrimEnd('\r'))
-                .Any(line =>
-                    Regex.IsMatch(
-                        line,
-                        @"^#{1,6}\s+" + Regex.Escape(heading) + @"\s*$",
-                        RegexOptions.CultureInvariant
-                    )
-                );
-
-            if (!hasHeading)
-            {
-                broken.Add($"{path}「{heading}」");
+                if (!hasHeading)
+                {
+                    broken.Add($"{path}「{heading}」");
+                }
             }
         }
 
@@ -1113,14 +1123,28 @@ public partial class ClaudeMdReferenceTests
         var files = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["a/CLAUDE.md"] = "# A\n\n## 見出し\n",
+            ["a/CLAUDE.topic.md"] = "# A の詳細\n\n### 詳細の見出し\n",
         };
 
         FindBrokenLinks(
-                "`a/CLAUDE.md`「見出し」・`a/CLAUDE.md`「無い見出し」・`b/CLAUDE.md`・`a/CLAUDE.md`",
+                "`a/CLAUDE.md`「見出し」・`a/CLAUDE.md`「無い見出し」・`b/CLAUDE.md`・`a/CLAUDE.md`・"
+                    + "`a/CLAUDE.md`「見出し」「続けた無い見出し」・`a/CLAUDE.md`「先の無い見出し」「見出し」・"
+                    + "`a/CLAUDE.topic.md`「詳細の見出し」・"
+                    + "`a/CLAUDE.topic.md`「見出し」・`a/CLAUDE.gone.md`",
                 files
             )
             .Should()
-            .BeEquivalentTo("a/CLAUDE.md「無い見出し」", "b/CLAUDE.md");
+            .BeEquivalentTo(
+                [
+                    "a/CLAUDE.md「無い見出し」",
+                    "b/CLAUDE.md",
+                    "a/CLAUDE.md「続けた無い見出し」",
+                    "a/CLAUDE.md「先の無い見出し」",
+                    "a/CLAUDE.topic.md「見出し」",
+                    "a/CLAUDE.gone.md",
+                ],
+                "詳細のファイル（CLAUDE.話題.md）への参照と、続けて書いた見出しの全部を照合する"
+            );
 
         var mapNames = new HashSet<string>(StringComparer.Ordinal)
         {

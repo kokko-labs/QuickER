@@ -1,6 +1,7 @@
 # QuickER.Db.UI
 
 DB 取込／DB 同期ダイアログ・接続プロファイル（connections.json＋DPAPI シークレット）の規則。
+取込・差分・同期の計画そのものの規則は `src/QuickER.Provider/CLAUDE.md` の索引を開き、「読む順」から詳細のファイルを読む（このフォルダを読んだだけでは自動で読まれない）。
 
 ## 同期のプレビューの失敗
 
