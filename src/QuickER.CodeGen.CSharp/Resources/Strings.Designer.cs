@@ -705,6 +705,30 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Query_TypeTokenBlank {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_TypeTokenBlank", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_TypeTokenUnusable {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_TypeTokenUnusable", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_TypeTokenUnusableWithAlternative {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_TypeTokenUnusableWithAlternative", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Query_TypeTokenArgument {
+            get {
+                return ResourceManager.GetString("CodeGen_Query_TypeTokenArgument", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Query_ConditionInvalid {
             get {
                 return ResourceManager.GetString("CodeGen_Query_ConditionInvalid", resourceCulture);

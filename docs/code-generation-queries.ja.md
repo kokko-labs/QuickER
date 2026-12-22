@@ -335,7 +335,7 @@ QuickER は警告して、そのクエリを飛ばします。
 
 `DateTimeOffset` の列を `DateTime` のパラメータ・リストと比べるクエリと、`DateTime` の列を `DateTimeOffset` のパラメータ・リストと比べるクエリは、QuickER が警告して飛ばします。
 C# は `DateTime` を、実行する機械の時間帯で `DateTimeOffset` に変換するので、答えが機械で変わるためです。
-パラメータは列の型（`datetimeoffset` の型トークン、`DateTime` の列なら `datetime` の型トークン）で宣言するか、列で型付けしてください。
+パラメータは列の型（型の名前は `datetimeoffset`、`DateTime` の列なら `datetime`）で宣言するか、列で型付けしてください。
 
 列で型付けしたパラメータは、その列の生成型になります（値オブジェクトが有効なら値オブジェクト、無効なら C# の型）。
 型を借りる列はクエリの表に限らず、図のどの表の列でも構いません（`orders` のクエリの `customerId` を `customers.customer_id` で型付けできます）。
@@ -353,6 +353,51 @@ GUI のクエリ定義ダイアログと `set_query` も保存前に同じ検査
 > **既知の割り切り**：値オブジェクトのクラス名（`CustomerIdValue` など）と同じ名前のパラメータは、生成される条件式の中でそのクラスを隠し、生成コードがコンパイルできなくなります。
 > クラス名は図と生成オプションから決まるため、パラメータ名の検査は対象にしていません。
 > パラメータ名は camelCase にしてください。
+
+### 型の名前
+
+名前付きクエリでは、列から型を借りないパラメータ・射影のフィールドと、スカラーの戻り値の型を、次の表の名前で書きます。
+名前はどの DBMS でも同じで、小文字で書きます。
+DB の型の名前（`int`・`nvarchar(100)`）や C# の型の名前（`DateTime`）は使えません。
+表の欄はその DBMS でなる C# の型で、「—」はその DBMS では使えない型です。
+
+<!-- dialect-table: query-type-tokens -->
+
+| 型 | SQL Server | PostgreSQL | MySQL | Oracle | SQLite |
+|---|---|---|---|---|---|
+| `boolean` | `bool` | `bool` | `bool` | `bool` | `bool` |
+| `tinyint` | `byte` | `short` | `byte` | `byte` | `byte` |
+| `smallint` | `short` | `short` | `short` | `short` | `short` |
+| `int32` | `int` | `int` | `int` | `int` | `int` |
+| `int64` | `long` | `long` | `long` | `long` | `long` |
+| `decimal` | `decimal`（精度が必要） | `decimal` | `decimal`（精度が必要） | `decimal` | `decimal` |
+| `money` | `decimal` | `decimal` | `decimal` | `decimal` | `decimal` |
+| `float32` | `float` | `float` | `float` | `float` | `double` |
+| `float64` | `double` | `double` | `double` | `double` | `double` |
+| `string`・`ansistring`・`xml`・`json` | `string` | `string` | `string` | `string` | `string` |
+| `fixedstring`・`ansifixedstring` | `string`（長さが必要） | `string` | `string`（長さが必要） | `string`（長さが必要） | `string` |
+| `binary` | `byte[]` | `byte[]` | `byte[]` | `byte[]` | `byte[]` |
+| `fixedbinary` | `byte[]`（長さが必要） | `byte[]` | `byte[]`（長さが必要） | `byte[]`（長さが必要） | `byte[]` |
+| `date`・`datetime` | `DateTime` | `DateTime` | `DateTime` | `DateTime` | `DateTime` |
+| `time` | `TimeSpan` | `TimeSpan` | `TimeSpan` | — | `TimeSpan` |
+| `datetimeoffset` | `DateTimeOffset` | `DateTimeOffset` | `DateTime` | `DateTimeOffset` | `DateTimeOffset` |
+| `guid` | `Guid` | `Guid` | `Guid` | `byte[]` | `Guid` |
+| `rowversion` | `byte[]` | — | — | — | `byte[]` |
+
+文字列とバイナリの型には長さ（`string(50)`）を、`decimal` には精度とスケール（`decimal(18,2)`）を書けます。
+`time`・`datetime`・`datetimeoffset` には小数秒の桁数（`datetime(3)`）を書けます。
+DBMS の範囲に入らない長さや精度は使えません。
+たとえば `string(5000)` は、PostgreSQL では使えますが、上限が 4,000 の SQL Server では使えません（それより長い文字列は、長さを省いてください）。
+
+クエリ定義ダイアログでは、型を一覧から選ぶか、直接入力します。
+一覧には図の対象 DBMS で使える型が並び、長さや精度が必要な型には例を付けています。
+使えない型を入力すると、欄の下に理由を表示し、代わりに使う型が分かるときはそれも示します。
+そのまま OK を押すこともでき、クエリは入力どおりに保存されます。
+`set_query` も同じクエリを保存し、使えない型を警告で知らせます。
+**型を直すまで、コード生成はエラーで止まります。**
+
+ダイアログと `set_query` は、図の対象 DBMS で使えるかを調べます。
+別の DBMS を指定してコードを生成するとき（CLI の `--provider`）は、生成がその DBMS で調べるので、答えが変わることがあります。
 
 ### 省略できるパラメータ
 
@@ -478,6 +523,16 @@ OK を押すと、入れ替えた順が図に保存されます。
 表示していない欄の値は図に保存しません。
 入力した値は画面に残るので、実装方式や戻り値の型を戻すと元の値が見えます。
 たとえば、並び順を付けた簡易 DSL の一覧を手動実装の件数へ切り替えても、並び順は保存されず、確定できます。
+
+### パラメータ・射影のフィールド・並び順の順番
+
+クエリ定義ダイアログでは、行の「↑」「↓」で、パラメータ・射影のフィールド・並び順を 1 つずつ上下に動かせます。
+パラメータはこの順に生成するメソッドの引数になり、射影のフィールドはこの順に結果の型のプロパティになります。
+並び順は、先頭が最も優先する列で、後ろの列はそこまでが同じ行どうしを並べます。
+
+パラメータの順番を変えると、生成するメソッドの引数の順番が変わるので、呼び出し側も直してください。
+**同じ型のパラメータどうしを入れ替えても、コンパイルエラーにはなりません**。
+位置で渡している呼び出しは、値が入れ替わったままコンパイルが通ります。
 
 ### 名前付きクエリで一緒に読むナビゲーション
 
@@ -701,7 +756,7 @@ SQL Server の QuickER 版 Repository は、整数の列の `float` への変換
 > 2 進の値のまま持つには `BINARY_DOUBLE` を使ってください。
 
 > **既知の割り切り**：SQLite には単精度の型が無いので、手書きの LINQ で整数の列を `float` と比べる式は、C# と違って列を丸めません。
-> SQLite では型トークン `float32` も `double` なので、名前付きクエリはこの比較を作りません。
+> SQLite では型の名前 `float32` も `double` になるので、名前付きクエリはこの比較を作りません。
 > SQLite の QuickER 版 Repository は、その `float` への変換をさらに `double` へ変換する式（`(double)(float)x.Qty`）を `NotSupportedException` で断ります。
 > SQLite は広げる前に列の値を `float` へ丸められないためです。
 > 列は `float` へ変換せずに比べるか、値の側を変換してください。

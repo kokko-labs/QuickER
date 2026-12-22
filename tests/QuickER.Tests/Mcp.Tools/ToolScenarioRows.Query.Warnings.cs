@@ -265,6 +265,11 @@ internal static partial class ToolScenarioRows
                 );
         }
 
+        foreach (var row in QueryUnusableTypeRows())
+        {
+            yield return row;
+        }
+
         yield return Row(
                 "query-set-blank-sql-is-not-saved-sqlite",
                 "SetQuery: 空白だけの SQL は保存せず、中身のある方言の SQL だけを保存する"
@@ -313,5 +318,166 @@ internal static partial class ToolScenarioRows
                         .Core.Warnings()
                         .Schema.Kind("qdef", "qdef orders.ListAll * sql=(sqlite=\"*\") *")
             );
+    }
+
+    /// <summary>
+    /// 図の方言で使えない型トークンを、型の置き場所ごとの警告で知らせて、書かれた綴りのまま保存する
+    /// （型が使えるかの判定そのものは方言の型の表が見る。ここは置き場所・方言の伝わり方・保存の有無を見る）
+    /// </summary>
+    private static IEnumerable<ToolRow> QueryUnusableTypeRows()
+    {
+        // 置き場所ごと。1 つの呼び出しに使える型・借りた列・使えない型を並べ、使えない型だけが名指しされること
+        foreach (
+            var (dialect, bad, alternative) in new[]
+            {
+                ("sqlserver", "int", "int32"),
+                ("sqlite", "String", "string"),
+                ("postgresql", "rowversion", null),
+                ("mysql", "varchar(20)", "string(20)"),
+                ("oracle", "time", null),
+            }
+        )
+        {
+            yield return UnusableType(
+                $"query-set-parameter-type-unusable-warns-{dialect}",
+                "SetQuery: 使えない型のパラメータだけを警告で名指しして保存する",
+                dialect,
+                bad,
+                alternative,
+                QueryToolDiagnosticCode.ParameterTypeUnusable,
+                "p",
+                new
+                {
+                    table_name = "orders",
+                    query_name = "X",
+                    returns = "list",
+                    implementation = "manual",
+                    parameters = new object[]
+                    {
+                        new { name = "usable", type = "int32" },
+                        new { name = "p", type = bad },
+                        new { name = "borrowed", source_column = "customer_id" },
+                    },
+                }
+            );
+            yield return UnusableType(
+                $"query-set-field-type-unusable-warns-{dialect}",
+                "SetQuery: 使えない型の射影フィールドだけを警告で名指しして保存する",
+                dialect,
+                bad,
+                alternative,
+                QueryToolDiagnosticCode.ProjectionFieldTypeUnusable,
+                "F",
+                new
+                {
+                    table_name = "orders",
+                    query_name = "X",
+                    returns = "projection",
+                    implementation = "manual",
+                    result_type_name = "XRow",
+                    fields = new object[]
+                    {
+                        new { name = "Usable", type = "int32" },
+                        new { name = "F", type = bad },
+                        new { name = "Borrowed", source_column = "customer_id" },
+                    },
+                }
+            );
+            yield return UnusableType(
+                $"query-set-scalar-type-unusable-warns-{dialect}",
+                "SetQuery: 使えないスカラーの型を警告して保存する",
+                dialect,
+                bad,
+                alternative,
+                QueryToolDiagnosticCode.ScalarTypeUnusable,
+                null,
+                new
+                {
+                    table_name = "orders",
+                    query_name = "X",
+                    returns = "scalar",
+                    implementation = "manual",
+                    scalar_type = bad,
+                }
+            );
+        }
+
+        // 同じ定義をもう一度送ると、警告は出すが図は書かない
+        var definition = new
+        {
+            table_name = "orders",
+            query_name = "X",
+            returns = "scalar",
+            implementation = "manual",
+            scalar_type = "int",
+        };
+        yield return Row(
+                "query-set-unusable-type-same-definition-warns-without-writing-sqlserver",
+                "SetQuery: 使えない型を含む同じ定義を送り直すと、警告は出すが図を書かない"
+            )
+            .Dialect("sqlserver")
+            .Base(Orders)
+            .Arrange(QueryToolCore.SetQueryToolName, definition)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                definition,
+                e =>
+                    e.Ok()
+                        .Unchanged()
+                        .Core.WasUpdate(true)
+                        .Core.Warnings(QueryToolDiagnosticCode.ScalarTypeUnusable)
+                        .Result.Contains("'int32'")
+            );
+
+        ToolRow UnusableType(
+            string id,
+            string description,
+            string dialect,
+            string bad,
+            string? alternative,
+            QueryToolDiagnosticCode code,
+            string? name,
+            object args
+        ) =>
+            Row(id, description)
+                .Dialect(dialect)
+                .Base(Orders)
+                .Call(
+                    QueryToolCore.SetQueryToolName,
+                    args,
+                    e =>
+                        e.Ok()
+                            .Wrote()
+                            .Core.Warnings(code)
+                            .Core.Check(
+                                $"警告の名前は {name ?? "なし"}",
+                                outcome =>
+                                    outcome.Warnings.Single().Name == name
+                                        ? null
+                                        : $"名前が {outcome.Warnings.Single().Name}"
+                            )
+                            .Result.Contains($"'{bad}'", $"'{alternative ?? bad}'")
+                            .ResultContainsByHost(
+                                gui: UnusableTypeSuffix(code),
+                                file: "The query was saved, but C# code generation stops with an error until the type is fixed."
+                            )
+                            .Schema.Contains($"qdef orders.X *{bad}*")
+                );
+
+        // 内蔵チャットの文の、理由の後ろの部分（UI の言語に追従する）
+        static string UnusableTypeSuffix(QueryToolDiagnosticCode code) =>
+            (
+                code switch
+                {
+                    QueryToolDiagnosticCode.ParameterTypeUnusable =>
+                        ChatStrings.QueryTool_Diag_ParameterTypeUnusable,
+                    QueryToolDiagnosticCode.ProjectionFieldTypeUnusable =>
+                        ChatStrings.QueryTool_Diag_ProjectionFieldTypeUnusable,
+                    _ => ChatStrings.QueryTool_Diag_ScalarTypeUnusable,
+                }
+            )
+                .Split('}')
+                .Last()
+                .Trim();
     }
 }

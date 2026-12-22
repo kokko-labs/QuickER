@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using QuickER.CodeGen.CSharp;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -91,6 +92,43 @@ internal static class DialectTypeRunner
             {
                 problems.Add(
                     $"[自動・結線] 同期の能力の NormalizeTypeNotation が \"{wired}\" を返した（方言の Normalize は \"{once}\"）"
+                );
+            }
+        }
+
+        // トークン 1 つの判定（画面とツールが通る入口）は、生成の型解決と同じ答えを返す
+        if (row.Facet == DialectTypeFacets.ParamType)
+        {
+            var token = ((ParamTypeInput)row.Input!).Lookup;
+            var alone = Run(row with { Input = new ParamTypeInput([token], token) }, dialect);
+            var provider = DialectTypeAxis.Get(dialect).Provider;
+            var resolution = QueryTypeTokenResolver.Resolve(provider, token);
+            var judged = resolution.Type;
+
+            // 使えない理由の文は、入力した綴り・図の DBMS・代わりのトークンを名指しする（空欄は入力を促すだけ）
+            if (
+                resolution
+                    is { Message: { } message }
+                        and { Problem: not QueryTypeTokenProblem.Blank }
+                && new[] { token, provider.DisplayName, resolution.Alternative ?? token }.Any(
+                    part => !message.FormatEnglish().Contains(part, StringComparison.Ordinal)
+                )
+            )
+            {
+                problems.Add($"[自動・文] 理由の文が名指しを欠く：{message.FormatEnglish()}");
+            }
+
+            var judgedOutcome = judged is null
+                ? alone with
+                {
+                    Status = "absent",
+                }
+                : new TypeOutcome("ok", MapFields(judged));
+
+            if (judgedOutcome.ToString() != alone.ToString())
+            {
+                problems.Add(
+                    $"[自動・一致] トークン 1 つの判定が {judgedOutcome} を返した（生成の型解決は {alone}）"
                 );
             }
         }
@@ -551,9 +589,22 @@ internal static class DialectTypeRunner
             adapter.Catalog
         );
 
-        return resolved.TryGetValue(input.Lookup, out var info)
-            ? new TypeOutcome("ok", MapFields(info))
-            : TypeOutcome.Of("absent");
+        if (resolved.TryGetValue(input.Lookup, out var info))
+        {
+            return new TypeOutcome("ok", MapFields(info));
+        }
+
+        // 解決しないトークンは、トークン 1 つの判定が答える理由と代わりのトークンも写す
+        var resolution = QueryTypeTokenResolver.Resolve(adapter.Provider, input.Lookup);
+
+        return new TypeOutcome(
+            "absent",
+            [
+                new("problem", resolution.Problem?.ToString() ?? "-"),
+                new("alt", resolution.Alternative ?? "-"),
+                new("msg", resolution.Message?.ResourceKey.Split('_')[^1] ?? "-"),
+            ]
+        );
     }
 
     private static TypeOutcome TokenFormat(CanonicalType canonical)

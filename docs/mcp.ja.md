@@ -215,9 +215,9 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 
 `set_query` のネスト引数は次のとおりです。
 
-- `scalar_type`：`returns` = `scalar` のとき必須。方言中立の型トークン（例: `decimal(12,2)`）。
+- `scalar_type`：`returns` = `scalar` のとき必須。方言中立の型の名前（例: `decimal(12,2)`。[型の名前](code-generation-queries.ja.md#型の名前)）。
   文字列・バイナリの型は長さを書いてください（例: `string(50)`）。
-  固定長（`fixedstring` / `ansifixedstring` / `fixedbinary`）で長さを省くとコード生成がエラーになります。
+  固定長（`fixedstring` / `ansifixedstring` / `fixedbinary`）で長さを省いた型は、SQL Server・MySQL・Oracle では使えません。
   可変長（`string` / `ansistring` / `binary`）の省略は、長さの制約が無いもの（無制限）として扱います。
 - `condition`：簡易 DSL の検索条件（比較・`AND`/`OR`/`NOT`・括弧・`IS [NOT] NULL`・`[NOT] LIKE`・`[NOT] IN`・`CONTAINS`/`STARTSWITH`/`ENDSWITH`）。
   `implementation` = `dsl` のとき使用（省略は無条件）。
@@ -227,7 +227,7 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
   コード生成が生 SQL の実装を作るのは `sqlserver` と `sqlite` だけです。`postgresql`・`mysql`・`oracle` の SQL は保存し、その方言ではメソッドが手で実装する契約として生成されることを警告します。
   `returns` = `single` では、生成するメソッドが SQL の返す行をすべて読んで先頭の 1 行を採るので、SQL の側で絞ってください（`TOP 1` / `LIMIT 1`）。
 - `parameters`：`{ name` ✅ `, type, source_column, source_table, is_list, omit_when, allow_null }` の配列。
-  `type`（方言中立トークン）と `source_column`（その生成型を使う列）のどちらか一方を指定する。
+  `type`（`scalar_type` と同じ方言中立の型の名前）と `source_column`（その生成型を使う列）のどちらか一方を指定する。
   `source_column` はこのテーブルの列を指す。
   ほかのテーブルの列から型を借りるとき（このテーブルが参照するテーブルの主キーなど）は、`source_table` でそのテーブルを指定する。
   `source_table` は `source_column` と組で使い、`list_queries` はそのパラメータを `column Customer.Id` のように示す（[簡易 DSL と名前付きクエリの制約](code-generation-queries.ja.md#簡易-dsl-と名前付きクエリの制約)）。
@@ -268,6 +268,7 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 | 表の無い `includes` の指定・存在しないかこの表とつながらない表の指定・`constraint_name` なしで 2 本以上のリレーションに当たる指定・同じ指定の繰り返しと、ほかの `returns`・`implementation` での `includes`・`include_graph` | 保存を拒否する |
 | `sql` そのものの不備（未知の方言、文字列でない値、大文字小文字だけ違うキーで同じ方言を 2 回指定） | `implementation` = `sql` では拒否する。ほかの実装方式では SQL を使わないので、警告にとどめる |
 | 未使用パラメータ・複文の SQL | 警告として報告し、保存は続行する。`implementation` = `dsl` で `condition` が無いときは、宣言したパラメータをすべて未使用として報告する |
+| パラメータ・射影フィールド・`scalar_type` の、図の対象 DBMS で使えない型 | 場所と理由と、分かるときは代わりに使う型を警告で知らせ、保存は続行する。型を直すまでコード生成はエラーで止まる |
 | 選んだ `implementation` が使わない入力（`dsl` か `manual` で渡した `sql`、`sql` か `manual` で渡した `condition`） | 警告で知らせ、保存しない（`sql` は GUI のクエリ定義ダイアログと同じ） |
 | `implementation` = `sql` でどの方言にも SQL が無い | 生成するメソッドが全方言で手動実装になる旨を警告する |
 | 空または空白だけの `sql` の値 | その方言の SQL が無いものとして扱い、保存しない |
@@ -296,9 +297,8 @@ DDL の生成と同期は、そうした名前を変更するまで断ります�
 GUI のクエリ定義ダイアログも確定する前に同じ検査を行います。
 ダイアログは使えない欄（`dsl` 以外の並び順、`list` と `projection` 以外のページングなど）を表示せず、保存もしないので、そうした組み合わせはダイアログでは起きません（[クエリ定義ダイアログに出る欄](code-generation-queries.ja.md#クエリ定義ダイアログに出る欄)）。
 
-型トークンの内容はここでは検証せず、生成時に検証します。
-簡易 DSL の条件式と列の型整合（`name > 'M'` や数値列への `CONTAINS` など）も同じ扱いです。
-列が C# のどの型になるかの解決には方言の型マッパーが必要で、このファイルベースのサーバは意図的にそれを持たないためです。
+簡易 DSL の条件式と列の型整合（`name > 'M'` や数値列への `CONTAINS` など）は、ここでは検証しません。
+列が値オブジェクトになるかなど生成の設定にも左右され、`set_query` には図しか見えないためです。
 こうした条件はここでは保存され、生成時に検出されます（該当クエリはクエリ名を名指しした警告つきでスキップされ、他のクエリと生成全体には影響しません）。
 
 ### コード生成

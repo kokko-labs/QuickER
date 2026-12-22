@@ -38,7 +38,12 @@ public sealed class McpQueryGenerationIntegrationTests : IDisposable
     }
 
     private static (string Result, bool Success) Tool(string tool, string file, object args) =>
-        DocumentErDiagramToolHost.Execute(tool, file, JsonSerializer.SerializeToElement(args));
+        DocumentErDiagramToolHost.Execute(
+            tool,
+            file,
+            JsonSerializer.SerializeToElement(args),
+            QueryTypeTokens.All
+        );
 
     [Fact(
         DisplayName = "set_query で定義したクエリが generate_csharp でクエリメソッドとして生成される"

@@ -176,12 +176,281 @@ internal static class QueryDialogOperationRows
             vm.OkCommand.Execute(null);
     }
 
+    /// <summary>右ペインの、行を動かせる一覧</summary>
+    public enum RowList
+    {
+        /// <summary>パラメータ</summary>
+        Param,
+
+        /// <summary>射影のフィールド</summary>
+        Field,
+
+        /// <summary>並び順</summary>
+        Order,
+    }
+
+    /// <summary>選択中のクエリを射影にして、3 つの一覧を札の行にする</summary>
+    /// <remarks>
+    /// <para>
+    /// 札は行の名前で、「a」「b」「c」は同じ名前の列（A・B・C）から型を借りる行（パラメータは省略の印も持つ）、「m」は手で入れた
+    /// 使える型の行、「x」「y」は使えない型の行。並び順は列だけを持つので「a」「b」「c」だけを使う。
+    /// </para>
+    /// </remarks>
+    /// <param name="Params">パラメータの札</param>
+    /// <param name="Fields">射影のフィールドの札</param>
+    /// <param name="Orders">並び順の札</param>
+    /// <param name="Manual">手動実装にするか（射影の手で入れた型の行は、簡易 DSL では確定できない）</param>
+    public sealed record SetRows(string Params, string Fields, string Orders, bool Manual = false)
+        : Op
+    {
+        /// <inheritdoc />
+        public override void Apply(QueryDefinitionDialogViewModel vm, Fixture fixture)
+        {
+            var query = vm.EditingQuery!;
+            query.ImplementationManual = Manual;
+            query.ReturnsProjection = true;
+            query.ResultTypeName = "Row1";
+
+            foreach (var label in Params)
+            {
+                query.AddParameterCommand.Execute(null);
+                var row = query.Parameters[^1];
+                row.Name = label.ToString();
+                row.Type = TypeOf(label);
+
+                if (ColumnOf(query, label) is { } columnId)
+                {
+                    row.SourceColumnId = columnId;
+                    row.OmitWhen = QueryParameterOmission.WhenNull;
+                }
+            }
+
+            foreach (var label in Fields)
+            {
+                query.AddFieldCommand.Execute(null);
+                var row = query.Fields[^1];
+                row.Name = label.ToString();
+                row.Type = TypeOf(label);
+                row.SourceColumnId = ColumnOf(query, label);
+            }
+
+            foreach (var label in Orders)
+            {
+                query.AddOrderingCommand.Execute(null);
+                query.OrderBy[^1].ColumnId = ColumnOf(query, label)!.Value;
+            }
+
+            AssertRows(query, RowList.Param, Params, ToString());
+            AssertRows(query, RowList.Field, Fields, ToString());
+            AssertRows(query, RowList.Order, Orders, ToString());
+        }
+
+        /// <summary>札の行に手で入れる型</summary>
+        private static string TypeOf(char label) =>
+            label is 'x' or 'y' ? "nosuchtype" : "string(50)";
+    }
+
+    /// <summary>行を 1 つ動かして、その一覧の並びと、並びから決まる表示（プレビュー・フッタの文）が追従することを見る</summary>
+    /// <param name="List">動かす一覧</param>
+    /// <param name="Label">動かす行の札</param>
+    /// <param name="Up">上へ（偽なら下へ）</param>
+    /// <param name="Expected">動かした後の札の並び</param>
+    public sealed record MoveRow(RowList List, char Label, bool Up, string Expected) : Op
+    {
+        /// <inheritdoc />
+        public override void Apply(QueryDefinitionDialogViewModel vm, Fixture fixture)
+        {
+            var query = vm.EditingQuery!;
+            var row = FindRow(query, List, Label);
+            var command = CommandOf(query, List, Up);
+            command.CanExecute(row).Should().BeTrue($"{this}：動かせる");
+            Apply(vm, () => command.Execute(row));
+        }
+
+        /// <summary>渡された手段で動かし、結果を見る（実ウィンドウはボタンを押す）</summary>
+        public void Apply(QueryDefinitionDialogViewModel vm, Action move)
+        {
+            var query = vm.EditingQuery!;
+            var row = FindRow(query, List, Label);
+            var previewNotified = false;
+            query.PropertyChanged += OnChanged;
+            move();
+            query.PropertyChanged -= OnChanged;
+
+            AssertRows(query, List, Expected, ToString());
+            FindRow(query, List, Label).Should().BeSameAs(row, $"{this}：行は同じインスタンス");
+
+            if (List == RowList.Param)
+            {
+                previewNotified.Should().BeTrue($"{this}：プレビューの変更を知らせる");
+                Expected
+                    .Select(label =>
+                        query.SignaturePreview.IndexOf($" {label},", StringComparison.Ordinal)
+                    )
+                    .Should()
+                    .BeInAscendingOrder($"{this}：プレビューの引数の並び")
+                    .And.NotContain(-1);
+            }
+
+            // 使えない型が 2 つあるとき、フッタは一覧の先に出てくる方を名指しする
+            if (Expected.FirstOrDefault(label => label is 'x' or 'y') is var first and not '\0')
+            {
+                vm.StatusMessage.Should().Contain($"'{first}'", $"{this}：フッタの名指し");
+            }
+
+            void OnChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+                previewNotified |= e.PropertyName == nameof(QueryItemViewModel.SignaturePreview);
+        }
+    }
+
+    /// <summary>行を 1 つ削除する（端の行が変わる）</summary>
+    /// <param name="List">一覧</param>
+    /// <param name="Label">削除する行の札</param>
+    /// <param name="Expected">削除した後の札の並び</param>
+    public sealed record RemoveRow(RowList List, char Label, string Expected) : Op
+    {
+        /// <inheritdoc />
+        public override void Apply(QueryDefinitionDialogViewModel vm, Fixture fixture)
+        {
+            var query = vm.EditingQuery!;
+            var row = FindRow(query, List, Label);
+
+            System.Windows.Input.ICommand command = List switch
+            {
+                RowList.Param => query.RemoveParameterCommand,
+                RowList.Field => query.RemoveFieldCommand,
+                _ => query.RemoveOrderingCommand,
+            };
+            command.Execute(row);
+            AssertRows(query, List, Expected, ToString());
+        }
+    }
+
+    /// <summary>一覧の行（表示の並び）</summary>
+    public static List<object> RowsOf(QueryItemViewModel query, RowList list) =>
+        list switch
+        {
+            RowList.Param => [.. query.Parameters],
+            RowList.Field => [.. query.Fields],
+            _ => [.. query.OrderBy],
+        };
+
+    /// <summary>一覧の上へ・下へのコマンド</summary>
+    public static System.Windows.Input.ICommand CommandOf(
+        QueryItemViewModel query,
+        RowList list,
+        bool up
+    ) =>
+        (list, up) switch
+        {
+            (RowList.Param, true) => query.MoveParameterUpCommand,
+            (RowList.Param, false) => query.MoveParameterDownCommand,
+            (RowList.Field, true) => query.MoveFieldUpCommand,
+            (RowList.Field, false) => query.MoveFieldDownCommand,
+            (_, true) => query.MoveOrderingUpCommand,
+            _ => query.MoveOrderingDownCommand,
+        };
+
+    /// <summary>3 つの一覧の全部の行で、上へ・下への可否が位置だけで決まり、動かせないときは実行しても動かないことを見る</summary>
+    public static void AssertRowMoves(QueryItemViewModel? query, string step)
+    {
+        foreach (var list in query is null ? [] : Enum.GetValues<RowList>())
+        {
+            var rows = RowsOf(query!, list);
+
+            foreach (var up in new[] { true, false })
+            {
+                var command = CommandOf(query!, list, up);
+                command.CanExecute(null).Should().BeFalse($"{step}：行の無い {list}");
+
+                for (var index = 0; index < rows.Count; index++)
+                {
+                    var movable = up ? index > 0 : index < rows.Count - 1;
+                    command
+                        .CanExecute(rows[index])
+                        .Should()
+                        .Be(movable, $"{step}：{list} の {index} 行目の{(up ? "上へ" : "下へ")}");
+
+                    if (!movable)
+                    {
+                        command.Execute(rows[index]);
+                        RowsOf(query!, list).Should().Equal(rows, $"{step}：端の行は動かない");
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>札の行</summary>
+    public static object FindRow(QueryItemViewModel query, RowList list, char label) =>
+        list switch
+        {
+            RowList.Param => query.Parameters.Single(row => row.Name == label.ToString()),
+            RowList.Field => query.Fields.Single(row => row.Name == label.ToString()),
+            _ => query.OrderBy.Single(row => row.ColumnId == ColumnOf(query, label)),
+        };
+
+    /// <summary>一覧の並びと、行の中身（借りた列・省略の印・手で入れた型）が札のとおりに残っていることを見る</summary>
+    private static void AssertRows(
+        QueryItemViewModel query,
+        RowList list,
+        string expected,
+        string step
+    )
+    {
+        var model = query.ToModel();
+
+        switch (list)
+        {
+            case RowList.Param:
+                model
+                    .Parameters.Select(row => (row.Name, row.SourceColumnId, row.OmitWhen))
+                    .Should()
+                    .Equal(
+                        expected.Select(label =>
+                            (
+                                label.ToString(),
+                                ColumnOf(query, label),
+                                ColumnOf(query, label) is null
+                                    ? QueryParameterOmission.Never
+                                    : QueryParameterOmission.WhenNull
+                            )
+                        ),
+                        step
+                    );
+                break;
+            case RowList.Field:
+                model
+                    .Fields.Select(row => (row.Name, row.SourceColumnId))
+                    .Should()
+                    .Equal(
+                        expected.Select(label => (label.ToString(), ColumnOf(query, label))),
+                        step
+                    );
+                break;
+            default:
+                model
+                    .OrderBy.Select(row => (Guid?)row.ColumnId)
+                    .Should()
+                    .Equal(expected.Select(label => ColumnOf(query, label)), step);
+                break;
+        }
+    }
+
+    /// <summary>札の行が型を借りる列の Id（借りない札は null）</summary>
+    private static Guid? ColumnOf(QueryItemViewModel query, char label) =>
+        query
+            .AvailableColumns.SingleOrDefault(column =>
+                column.Name == char.ToUpperInvariant(label).ToString()
+            )
+            ?.Id;
+
     /// <summary>行の図と、表の札と Id の対応</summary>
     public sealed class Fixture
     {
         private readonly Dictionary<string, Guid> _ids = new(StringComparer.Ordinal);
 
-        /// <summary>行の表とクエリで図を組む（表はどれも主キーの列 Id を 1 つ持つ）</summary>
+        /// <summary>行の表とクエリで図を組む（表はどれも主キーの列 Id と、行が型を借りる列 A・B・C を持つ）</summary>
         public Fixture(Row row)
         {
             foreach (var label in row.Tables)
@@ -196,6 +465,12 @@ internal static class QueryDialogOperationRows
                         IsNullable = false,
                     }
                 );
+
+                foreach (var name in new[] { "A", "B", "C" })
+                {
+                    entity.Columns.Add(new Column { Name = name, DataType = "nvarchar(50)" });
+                }
+
                 Diagram.Entities.Add(entity);
                 _ids.Add(label, entity.Id);
             }
@@ -413,6 +688,72 @@ internal static class QueryDialogOperationRows
             ["Customer", "Order"],
             ["Customer/C1", "Order/O1"],
             ["O1", "C1"]
+        ),
+
+        // 右ペインの 3 つの一覧の行は 1 つずつ上へ・下へ動き、借りた列・省略の印・手で入れた型を持ったまま動く（ほかの一覧は動かない）
+        ["form-rows-move-one-step"] = new(
+            ["Order"],
+            [("Order", "O1")],
+            [
+                new SetRows("abm", "cba", "abc"),
+                new MoveRow(RowList.Param, 'm', Up: true, "amb"),
+                new MoveRow(RowList.Param, 'a', Up: false, "mab"),
+                new MoveRow(RowList.Param, 'a', Up: false, "mba"),
+                new MoveRow(RowList.Field, 'a', Up: true, "cab"),
+                new MoveRow(RowList.Field, 'a', Up: true, "acb"),
+                new MoveRow(RowList.Field, 'c', Up: false, "abc"),
+                new MoveRow(RowList.Order, 'a', Up: false, "bac"),
+                new MoveRow(RowList.Order, 'c', Up: true, "bca"),
+                new MoveRow(RowList.Order, 'c', Up: true, "cba"),
+                new Ok(),
+            ],
+            ["Order"],
+            ["Order/O1"],
+            ["O1"]
+        ),
+
+        // 1 行だけの一覧はどちらへも動かず、行を消して端になった行は端の側へ動かなくなる
+        ["form-rows-single-and-after-remove"] = new(
+            ["Order"],
+            [("Order", "O1")],
+            [
+                new SetRows("abc", "ab", "a"),
+                new RemoveRow(RowList.Param, 'c', "ab"),
+                new RemoveRow(RowList.Param, 'a', "b"),
+                new RemoveRow(RowList.Field, 'a', "b"),
+                new RemoveRow(RowList.Order, 'a', ""),
+            ],
+            ["Order"],
+            ["Order/O1"],
+            null
+        ),
+
+        // 使えない型が 2 つあるとき、パラメータを動かすとフッタが名指しする行も変わる
+        ["form-rows-move-renames-first-problem-param"] = new(
+            ["Order"],
+            [("Order", "O1")],
+            [
+                new SetRows("xy", "a", ""),
+                new MoveRow(RowList.Param, 'y', Up: true, "yx"),
+                new MoveRow(RowList.Param, 'y', Up: false, "xy"),
+            ],
+            ["Order"],
+            ["Order/O1"],
+            null
+        ),
+
+        // 射影のフィールドも同じ
+        ["form-rows-move-renames-first-problem-field"] = new(
+            ["Order"],
+            [("Order", "O1")],
+            [
+                new SetRows("", "xy", "", Manual: true),
+                new MoveRow(RowList.Field, 'x', Up: false, "yx"),
+                new MoveRow(RowList.Field, 'x', Up: true, "xy"),
+            ],
+            ["Order"],
+            ["Order/O1"],
+            null
         ),
 
         // 選んでいるクエリの「削除」は一覧から消し、同じ位置（末尾なら 1 つ前）のクエリを選ぶ

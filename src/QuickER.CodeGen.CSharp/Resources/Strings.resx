@@ -413,7 +413,19 @@
     <value>Named query '{0}': parameter name '{1}' cannot be used by the generated code (it is a keyword inside the generated async method, or it collides with a member of the generated code, such as the remote request record or the projection selector field).</value>
   </data>
   <data name="CodeGen_Query_UnresolvedTypeToken" xml:space="preserve">
-    <value>Named query '{0}': the type token '{1}' could not be resolved. Check its spelling against the tokens the generation config schema lists; note also that a fixed-length string or binary type needs a length (for example 'fixedstring(10)').</value>
+    <value>Named query '{0}': the type '{1}' cannot be used for the DBMS the code is generated for. Choose a type from the list in the query definition dialog, or see "Type names" in the "Repositories and queries" documentation. A fixed-length string or binary type may need a length (for example, 'fixedstring(10)').</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenBlank" xml:space="preserve">
+    <value>The type is empty. Enter a type (for example, 'int32').</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenUnusable" xml:space="preserve">
+    <value>'{0}' is not a type you can use in a {1} diagram. Choose another type.</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenUnusableWithAlternative" xml:space="preserve">
+    <value>'{0}' is not a type you can use in a {1} diagram. Use '{2}' instead.</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenArgument" xml:space="preserve">
+    <value>'{0}' cannot be used as written in a {1} diagram. Check its length or precision (for example, '{2}').</value>
   </data>
   <data name="CodeGen_Query_ConditionInvalid" xml:space="preserve">
     <value>Named query '{0}' was skipped because its condition is invalid: {1}</value>

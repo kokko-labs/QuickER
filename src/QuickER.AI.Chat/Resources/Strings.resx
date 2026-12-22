@@ -399,6 +399,15 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_Diag_RawSql" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
+  <data name="QueryTool_Diag_ParameterTypeUnusable" xml:space="preserve">
+    <value>Parameter '{0}': {1} The query was saved, but C# code generation stops with an error until the type is fixed.</value>
+  </data>
+  <data name="QueryTool_Diag_ProjectionFieldTypeUnusable" xml:space="preserve">
+    <value>Projection field '{0}': {1} The query was saved, but C# code generation stops with an error until the type is fixed.</value>
+  </data>
+  <data name="QueryTool_Diag_ScalarTypeUnusable" xml:space="preserve">
+    <value>scalar_type: {0} The query was saved, but C# code generation stops with an error until the type is fixed.</value>
+  </data>
   <data name="QueryTool_Diag_ParameterUnusedInCondition" xml:space="preserve">
     <value>Parameter '{0}' is declared but not used in the condition.</value>
   </data>

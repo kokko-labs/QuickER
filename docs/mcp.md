@@ -198,17 +198,17 @@ Entities and columns are referenced by name and resolved when the tool runs.
 
 `set_query`'s nested arguments:
 
-- `scalar_type`: required when `returns` = `scalar`; a dialect-neutral type token, for example `decimal(12,2)`.
+- `scalar_type`: required when `returns` = `scalar`; a dialect-neutral type name, for example `decimal(12,2)` (see [Type names](code-generation-queries.md#type-names)).
   Give string and binary types a length (for example `string(50)`).
-  A fixed-length token (`fixedstring`, `ansifixedstring`, `fixedbinary`) without one makes code generation fail.
-  A variable-length token (`string`, `ansistring`, `binary`) without one is treated as unbounded.
+  A fixed-length type (`fixedstring`, `ansifixedstring`, `fixedbinary`) without one cannot be used on SQL Server, MySQL and Oracle.
+  A variable-length type (`string`, `ansistring`, `binary`) without one is treated as unbounded.
 - `condition`: a mini-DSL search condition (comparisons, `AND`/`OR`/`NOT`, parentheses, `IS [NOT] NULL`, `[NOT] LIKE`, `[NOT] IN`, `CONTAINS`/`STARTSWITH`/`ENDSWITH`), used when `implementation` = `dsl` (omit for no filter).
   Column names refer to the table's columns; `@name` refers to a declared parameter.
 - `sql`: an object mapping a dialect name (`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`) to a raw SQL string, used when `implementation` = `sql`.
   The code generator implements raw SQL only for `sqlserver` and `sqlite`: SQL for `postgresql`, `mysql` or `oracle` is saved, and a warning says that for that dialect the method is generated as a contract to write by hand.
   With `returns` = `single`, the generated method reads every row the SQL returns and keeps the first, so limit the SQL yourself (`TOP 1` / `LIMIT 1`).
 - `parameters`: an array of `{ name` ✅ `, type, source_column, source_table, is_list, omit_when, allow_null }`.
-  Give exactly one of `type` (a dialect-neutral token) or `source_column` (a column whose generated type is used).
+  Give exactly one of `type` (a dialect-neutral type name, as in `scalar_type`) or `source_column` (a column whose generated type is used).
   `source_column` names a column of this table, or of the table named by `source_table` when the parameter takes its type from a column of another table, such as the primary key of the table this one references.
   `source_table` requires `source_column`, and `list_queries` shows such a parameter as `column Customer.Id`; see [Limits of the simple DSL and named queries](code-generation-queries.md#limits-of-the-simple-dsl-and-named-queries).
   `omit_when` drops the condition terms that use the parameter when the argument is `null` (`null`), or `null` or an empty string (`null_or_empty`, only for a string that is not a list); see [Optional parameters](code-generation-queries.md#optional-parameters).
@@ -247,6 +247,7 @@ Validation is strict about anything that would fail at runtime and lenient about
 | An `includes` entry without a table, with a table that does not exist or is not related to this table, that matches two or more relationships without `constraint_name`, or that repeats another entry, and `includes` or `include_graph` with another `returns` or `implementation` | Refuses the save |
 | A problem in `sql` itself: an unknown dialect, a value that is not a string, or the same dialect given twice with keys that differ only in letter case | Refused with `implementation` = `sql`. With another implementation the SQL is not used, so the same problems are only warnings |
 | An unused parameter or a multi-statement SQL | Reported as a warning, and the save proceeds. With `implementation` = `dsl` and no `condition`, every declared parameter is reported as unused |
+| A type that the diagram's target DBMS cannot use, in a parameter, a projection field or `scalar_type` | Reported as a warning that names the place, the reason and, when it is clear, the type to use, and the save proceeds. Code generation stops with an error until the type is fixed |
 | An input that the chosen `implementation` does not use: `sql` with `dsl` or `manual`, and `condition` with `sql` or `manual` | Reported as a warning, and not saved (for the SQL, as in the GUI's query definition dialog) |
 | `implementation` = `sql` with no SQL for any dialect | A warning says that the generated method is left to be written by hand in every dialect |
 | A `sql` value that is empty or only spaces | Counts as no SQL for that dialect and is not saved |
@@ -275,9 +276,8 @@ These definitions are:
 The GUI's query definition dialog runs the same checks before it lets you confirm.
 The dialog does not show or save a field that cannot be used (ordering outside `dsl`, paging outside `list` and `projection`, and so on), so those combinations do not arise there; see [Fields shown in the query definition dialog](code-generation-queries.md#fields-shown-in-the-query-definition-dialog).
 
-Type-token contents are not checked here; they are validated at generation time.
-The same goes for the type consistency of a DSL condition against the columns (`name > 'M'`, a `CONTAINS` on a numeric column, and the like).
-Resolving what C# type a column becomes takes the dialect's type mapper, which this file-based server deliberately does not carry.
+The type consistency of a DSL condition against the columns (`name > 'M'`, a `CONTAINS` on a numeric column, and the like) is not checked here.
+It depends on the generation settings as well (whether a column becomes a value object, for example), and `set_query` sees only the diagram.
 Such a condition therefore saves here and is caught at generation time, where the query is skipped with a warning that names it (the other queries and the rest of the generation are unaffected).
 
 ### Code generation

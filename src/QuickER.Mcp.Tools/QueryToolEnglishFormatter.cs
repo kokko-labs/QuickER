@@ -20,6 +20,10 @@ namespace QuickER.Mcp.Tools;
 /// </remarks>
 public static class QueryToolEnglishFormatter
 {
+    /// <summary>使えない型の警告の後ろに付ける、保存したことと直すまでの影響</summary>
+    private const string TypeUnusableConsequence =
+        "The query was saved, but C# code generation stops with an error until the type is fixed.";
+
     /// <summary>set_query の結果を英語テキスト化する</summary>
     public static string FormatSetQuery(QueryToolOutcome outcome)
     {
@@ -158,6 +162,15 @@ public static class QueryToolEnglishFormatter
                 $"{d.Dialect}: {d.DetailText?.FormatEnglish()}",
             QueryToolDiagnosticCode.ParameterUnusedInCondition =>
                 $"Parameter '{d.Name}' is declared but not used in the condition.",
+            QueryToolDiagnosticCode.ParameterTypeUnusable => ToolResponseText.ToSingleLine(
+                $"Parameter '{d.Name}': {d.DetailText?.FormatEnglish()} {TypeUnusableConsequence}"
+            ),
+            QueryToolDiagnosticCode.ProjectionFieldTypeUnusable => ToolResponseText.ToSingleLine(
+                $"Projection field '{d.Name}': {d.DetailText?.FormatEnglish()} {TypeUnusableConsequence}"
+            ),
+            QueryToolDiagnosticCode.ScalarTypeUnusable => ToolResponseText.ToSingleLine(
+                $"scalar_type: {d.DetailText?.FormatEnglish()} {TypeUnusableConsequence}"
+            ),
             // 生成時診断と同じ文言（規則と対象のクエリ名・名前を含む）を中立言語（英語）で描画する
             QueryToolDiagnosticCode.GenerationRule => d.DetailText?.FormatEnglish() ?? string.Empty,
             QueryToolDiagnosticCode.SqlIgnoredForImplementation =>

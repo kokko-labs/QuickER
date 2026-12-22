@@ -43,7 +43,10 @@ internal static class DialectTypeFacets
     /// <summary>方言切替（軸の値は移行先）：<see cref="ConvertInput"/> → <c>converted type= nullable= capped=</c>・<c>unconverted</c>・<c>none</c></summary>
     public const string Convert = "convert";
 
-    /// <summary>クエリのパラメータの型解決：<see cref="ParamTypeInput"/> → <c>absent</c> か <c>ok</c>＋マッパーの項目</summary>
+    /// <summary>
+    /// クエリのパラメータの型解決：<see cref="ParamTypeInput"/> → <c>absent problem= alt= msg=</c>（使えない理由と代わりのトークン）か
+    /// <c>ok</c>＋マッパーの項目（トークン 1 つの判定との一致は全行で自動に照合する）
+    /// </summary>
     public const string ParamType = "param-type";
 
     /// <summary>型トークンの書き出し（方言なし）：正規型 → <c>ok text= roundtrip=</c></summary>

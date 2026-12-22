@@ -660,7 +660,11 @@ internal static class QueryToolScenarioCore
     public static QueryToolOutcome Invoke(string tool, ErDiagram diagram, JsonElement args) =>
         tool switch
         {
-            QueryToolCore.SetQueryToolName => QueryToolCore.SetQuery(diagram, args),
+            QueryToolCore.SetQueryToolName => QueryToolCore.SetQuery(
+                diagram,
+                args,
+                QueryTypeTokens.All
+            ),
             QueryToolCore.ListQueriesToolName => QueryToolCore.ListQueries(diagram),
             QueryToolCore.RemoveQueryToolName => QueryToolCore.RemoveQuery(diagram, args),
             _ => throw new ArgumentOutOfRangeException(

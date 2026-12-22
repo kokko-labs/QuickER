@@ -177,6 +177,83 @@ internal static class QueryToolFormatterRows
             .StartsWith("テーブル 'Order' のクエリ 'Search' を更新しました")
             .Contains("警告: パラメータ 'keyword' は宣言されていますが条件で使用されていません。");
 
+        // 使えない型の警告（3 つの置き場所）
+        foreach (
+            var (formatter, suffix, lines) in new[]
+            {
+                (
+                    QueryToolFormatterKind.English,
+                    "english",
+                    new[]
+                    {
+                        "\n  Warning: Parameter 'p': 'int' is not a type you can use in a SQL Server diagram. Use 'int32' instead. The query was saved, but C# code generation stops with an error until the type is fixed.",
+                        "\n  Warning: Projection field 'F': 'no such' is not a type you can use in a SQL Server diagram. Choose another type. The query was saved, but C# code generation stops with an error until the type is fixed.",
+                        "\n  Warning: scalar_type: 'fixedstring' cannot be used as written in a SQL Server diagram. Check its length or precision (for example, 'fixedstring(10)'). The query was saved, but C# code generation stops with an error until the type is fixed.",
+                    }
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedEn,
+                    "localized-en",
+                    new[]
+                    {
+                        "\n  Warning: Parameter 'p': 'int' is not a type you can use in a SQL Server diagram. Use 'int32' instead. The query was saved, but C# code generation stops with an error until the type is fixed.",
+                        "\n  Warning: Projection field 'F': 'no such' is not a type you can use in a SQL Server diagram. Choose another type. The query was saved, but C# code generation stops with an error until the type is fixed.",
+                        "\n  Warning: scalar_type: 'fixedstring' cannot be used as written in a SQL Server diagram. Check its length or precision (for example, 'fixedstring(10)'). The query was saved, but C# code generation stops with an error until the type is fixed.",
+                    }
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedJa,
+                    "localized-ja",
+                    new[]
+                    {
+                        "\n  警告: パラメータ 'p': 'int' は SQL Server の図では使えない型です。'int32' を使ってください。クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。",
+                        "\n  警告: 射影フィールド 'F': 'no such' は SQL Server の図では使えない型です。別の型を選んでください。クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。",
+                        "\n  警告: scalar_type: 'fixedstring' は SQL Server の図ではこのままでは使えません。長さか精度を見直してください（例: 'fixedstring(10)'）。クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。",
+                    }
+                ),
+            }
+        )
+        {
+            yield return Row(
+                    $"formatter-set-query-unusable-types-{suffix}",
+                    "使えない型の警告を、場所・理由・直し方・保存したことの 1 行に整形する",
+                    formatter,
+                    f => f.SetQuery(UnusableTypesOutcome("int", "no such", "fixedstring")),
+                    QueryToolStatus.Success
+                )
+                .Contains(lines);
+        }
+
+        // 型の綴りの改行は、どの置き場所でも空白へ畳む（続きが偽の行に読めるのを防ぐ）
+        foreach (
+            var (formatter, suffix, parameter, field) in new[]
+            {
+                (QueryToolFormatterKind.English, "english", "Parameter", "Projection field"),
+                (
+                    QueryToolFormatterKind.LocalizedEn,
+                    "localized-en",
+                    "Parameter",
+                    "Projection field"
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedJa,
+                    "localized-ja",
+                    "パラメータ",
+                    "射影フィールド"
+                ),
+            }
+        )
+        {
+            yield return Row(
+                    $"formatter-set-query-unusable-types-fold-line-breaks-{suffix}",
+                    "使えない型の警告は、型の綴りの改行を空白へ畳む",
+                    formatter,
+                    f => f.SetQuery(UnusableTypesOutcome("a\r\nb", "c\nd", "e\r\nf")),
+                    QueryToolStatus.Success
+                )
+                .Contains($"{parameter} 'p': 'a b'", $"{field} 'F': 'c d'", "scalar_type: 'e f'");
+        }
+
         var validationFailed = new QueryToolOutcome
         {
             Status = QueryToolStatus.ValidationFailed,
@@ -256,6 +333,43 @@ internal static class QueryToolFormatterRows
             );
     }
 
+    /// <summary>SQL Server で使えない型を 3 つの置き場所に置いた結果（判定は本物を通す）</summary>
+    /// <param name="parameterType">パラメータの型の綴り</param>
+    /// <param name="fieldType">射影のフィールドの型の綴り</param>
+    /// <param name="scalarType">スカラーの戻り値の型の綴り</param>
+    private static QueryToolOutcome UnusableTypesOutcome(
+        string parameterType,
+        string fieldType,
+        string scalarType
+    )
+    {
+        return new QueryToolOutcome
+        {
+            Status = QueryToolStatus.Success,
+            TableName = "Order",
+            QueryName = "Search",
+            Returns = QueryReturnShape.Scalar,
+            Implementation = QueryImplementationKind.Manual,
+            Warnings =
+            [
+                Warning(QueryToolDiagnosticCode.ParameterTypeUnusable, "p", parameterType),
+                Warning(QueryToolDiagnosticCode.ProjectionFieldTypeUnusable, "F", fieldType),
+                Warning(QueryToolDiagnosticCode.ScalarTypeUnusable, null, scalarType),
+            ],
+        };
+
+        static QueryToolDiagnostic Warning(
+            QueryToolDiagnosticCode code,
+            string? name,
+            string token
+        ) =>
+            new(
+                code,
+                Name: name,
+                DetailText: QueryTypeTokens.All.Resolve("sqlserver", token).Message
+            );
+    }
+
     /// <summary>orders（customer_id PK）だけの図で、無い列を参照する条件の set_query を共有コアへ当てた結果</summary>
     private static QueryToolOutcome BrokenConditionOutcome()
     {
@@ -283,7 +397,7 @@ internal static class QueryToolFormatterRows
             )
         );
 
-        return QueryToolCore.SetQuery(diagram, args);
+        return QueryToolCore.SetQuery(diagram, args, QueryTypeTokens.All);
     }
 
     // ---------------- remove_query ----------------
@@ -666,7 +780,8 @@ internal static class QueryToolFormatterRows
                     },
                     condition = "customer_id = 1",
                 }
-            )
+            ),
+            QueryTypeTokens.All
         );
         var failed = QueryToolCore.SetQuery(
             diagram,
@@ -678,7 +793,8 @@ internal static class QueryToolFormatterRows
                     returns = "list",
                     condition = "no_such_column = 1 AND",
                 }
-            )
+            ),
+            QueryTypeTokens.All
         );
 
         if (withWarning.Warnings.Count == 0)

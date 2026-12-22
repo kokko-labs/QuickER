@@ -314,7 +314,7 @@ The DSL has no exponent notation (`1e10`).
 
 QuickER warns and skips a query that compares a `DateTimeOffset` column with a `DateTime` parameter or list, or a `DateTime` column with a `DateTimeOffset` one.
 C# converts the `DateTime` to a `DateTimeOffset` with the time zone of the machine running the code, so the answer would depend on that machine.
-Declare the parameter with the column's type (the `datetimeoffset` type token, or a `datetime` one for a `DateTime` column), or type it by the column.
+Declare the parameter with the column's type (the type name `datetimeoffset`, or `datetime` for a `DateTime` column), or type it by the column.
 
 A parameter typed by a column takes the generated type of that column: its value object when value objects are on, its C# type otherwise.
 The column can belong to any table in the diagram, not only the query's own table, so a query on `orders` can type `customerId` by `customers.customer_id`.
@@ -332,6 +332,50 @@ The GUI's query definition dialog and `set_query` run the same check before savi
 > **Known limitation**: a parameter named like a value object class (`CustomerIdValue`, say) hides the class inside the generated condition, and the generated code does not compile.
 > The class names depend on the diagram and the generation options, so the parameter name check does not cover them.
 > Name parameters in camelCase.
+
+### Type names
+
+In a named query, a parameter or projection field that does not take its type from a column, and a scalar result, name their type with one of the names in this table.
+The names are the same for every DBMS and are written in lowercase.
+A DB type name (`int`, `nvarchar(100)`) or a C# type name (`DateTime`) is not one of them.
+Each cell shows the C# type the name becomes on that DBMS, and "—" means the DBMS cannot use the type.
+
+<!-- dialect-table: query-type-tokens -->
+
+| Type | SQL Server | PostgreSQL | MySQL | Oracle | SQLite |
+|---|---|---|---|---|---|
+| `boolean` | `bool` | `bool` | `bool` | `bool` | `bool` |
+| `tinyint` | `byte` | `short` | `byte` | `byte` | `byte` |
+| `smallint` | `short` | `short` | `short` | `short` | `short` |
+| `int32` | `int` | `int` | `int` | `int` | `int` |
+| `int64` | `long` | `long` | `long` | `long` | `long` |
+| `decimal` | `decimal` (precision required) | `decimal` | `decimal` (precision required) | `decimal` | `decimal` |
+| `money` | `decimal` | `decimal` | `decimal` | `decimal` | `decimal` |
+| `float32` | `float` | `float` | `float` | `float` | `double` |
+| `float64` | `double` | `double` | `double` | `double` | `double` |
+| `string`, `ansistring`, `xml`, `json` | `string` | `string` | `string` | `string` | `string` |
+| `fixedstring`, `ansifixedstring` | `string` (length required) | `string` | `string` (length required) | `string` (length required) | `string` |
+| `binary` | `byte[]` | `byte[]` | `byte[]` | `byte[]` | `byte[]` |
+| `fixedbinary` | `byte[]` (length required) | `byte[]` | `byte[]` (length required) | `byte[]` (length required) | `byte[]` |
+| `date`, `datetime` | `DateTime` | `DateTime` | `DateTime` | `DateTime` | `DateTime` |
+| `time` | `TimeSpan` | `TimeSpan` | `TimeSpan` | — | `TimeSpan` |
+| `datetimeoffset` | `DateTimeOffset` | `DateTimeOffset` | `DateTime` | `DateTimeOffset` | `DateTimeOffset` |
+| `guid` | `Guid` | `Guid` | `Guid` | `byte[]` | `Guid` |
+| `rowversion` | `byte[]` | — | — | — | `byte[]` |
+
+The string and binary types take a length (`string(50)`), and `decimal` takes a precision and a scale (`decimal(18,2)`).
+`time`, `datetime` and `datetimeoffset` can take the number of fractional second digits (`datetime(3)`).
+A length or precision outside the range of the DBMS cannot be used: `string(5000)` works on PostgreSQL but not on SQL Server, whose limit is 4,000 (leave the length out for a longer string).
+
+In the query definition dialog, choose a type from the list or type one in.
+The list holds the types the diagram's target DBMS can use, with a sample length or precision where one is required.
+When a type cannot be used, the dialog shows the reason under the field, with the type to use instead when it can tell.
+You can still click OK, and the query is saved as entered.
+`set_query` saves such a query too, and reports the type in a warning.
+**Code generation stops with an error until the type is fixed.**
+
+The dialog and `set_query` check a type against the diagram's target DBMS.
+If you generate code for another DBMS (the CLI's `--provider`), generation checks it against that one, so the answer can differ.
 
 ### Optional parameters
 
@@ -457,6 +501,15 @@ The query definition dialog shows only the fields that the implementation and th
 The dialog does not save the value of a field it does not show.
 The value you entered stays on the screen, so switching the implementation or the return type back shows it again.
 For example, a simple DSL list with an ordering can be switched to a manual count and confirmed: the ordering is not saved.
+
+### Order of parameters, projection fields and orderings
+
+In the query definition dialog, the "↑" and "↓" buttons on a row move a parameter, a projection field or an ordering up or down by one.
+The parameters become the arguments of the generated method in this order, and the projection fields become the properties of the result type.
+The first ordering is the main sort key, and each later one sorts the rows that are equal so far.
+
+Changing the order of the parameters changes the signature of the generated method, so update the code that calls it.
+**Swapping two parameters of the same type causes no compile error**: a call that passes them by position keeps compiling with the values swapped.
 
 ### Navigations loaded with a named query
 
@@ -671,7 +724,7 @@ The SQL Server QuickER Repository writes a cast of an integer column to `float` 
 > Use `BINARY_DOUBLE` to keep the binary value.
 
 > **Known limitation**: SQLite has no single-precision type, so hand-written LINQ that compares an integer column with a `float` does not round the column as C# does.
-> A named query cannot make this comparison on SQLite, where the `float32` type token is a `double` too.
+> A named query cannot make this comparison on SQLite, where the type name `float32` becomes a `double` too.
 > The SQLite QuickER Repository refuses a cast to `double` of that cast to `float` (`(double)(float)x.Qty`) with a `NotSupportedException`, because SQLite cannot round the column's value to `float` before widening it.
 > Compare the column without the cast to `float`, or convert the value side instead.
 

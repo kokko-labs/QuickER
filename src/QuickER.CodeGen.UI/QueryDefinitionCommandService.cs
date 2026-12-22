@@ -52,11 +52,9 @@ public sealed class QueryDefinitionCommandService
         var diagram = _host.GetDiagram();
         var before = _host.QueriesSavedForm(diagram.Queries);
 
-        // 図の方言の型カタログ（列で型付けした行を「なし」へ戻したとき、列の型を中立の型トークンへ変換するのに使う）
-        var typeCatalog = _host.Providers.TryGet(diagram.TargetDbms, out var provider)
-            ? provider.TypeCatalog
-            : null;
-        var result = _presenter.Show(diagram, typeCatalog);
+        // 型の判定とプレビューは図の方言で行う（解決できなければ null を渡し、ダイアログは型を判定しない）
+        _host.Providers.TryGet(diagram.TargetDbms, out var provider);
+        var result = _presenter.Show(diagram, provider);
 
         if (result is null)
         {

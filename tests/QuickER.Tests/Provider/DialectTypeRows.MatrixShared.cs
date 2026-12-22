@@ -97,6 +97,16 @@ internal static partial class DialectTypeRows
         return natives;
     }
 
+    /// <summary>方言が書き出せる種類と、その宣言のセルの表記（方言の表の宣言。製品の判定から作らない）</summary>
+    /// <param name="dialect">方言</param>
+    public static IReadOnlyList<(CanonicalTypeKind Kind, string Native)> DeclaredNatives(
+        string dialect
+    ) =>
+        CheckedMatrixCells()
+            .Where(cell => cell.Dialect == dialect && cell.Native is not null)
+            .Select(cell => (cell.Kind, cell.Native!))
+            .ToList();
+
     /// <summary>（方言, 種類）のセル</summary>
     private static MatrixCell CellOf(string dialect, CanonicalTypeKind kind) =>
         CheckedMatrixCells().Single(cell => cell.Dialect == dialect && cell.Kind == kind);

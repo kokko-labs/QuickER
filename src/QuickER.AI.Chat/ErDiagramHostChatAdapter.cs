@@ -5,6 +5,7 @@ using QuickER.Extensibility;
 using QuickER.Mcp;
 using QuickER.Mcp.Tools;
 using QuickER.Model;
+using QuickER.Provider;
 
 namespace QuickER.AI.Chat;
 
@@ -151,7 +152,11 @@ public sealed class ErDiagramHostChatAdapter : IErDiagramChatHost
 
             var diagram = _host.GetDiagram();
             var before = _host.QueriesSavedForm(diagram.Queries);
-            var outcome = QueryToolCore.SetQuery(diagram, args);
+            var outcome = QueryToolCore.SetQuery(
+                diagram,
+                args,
+                new RegistryQueryTypeTokenResolver(_host.Providers)
+            );
 
             // 検証失敗時は ReplaceQueries を呼ばない（MCP 面と同一意味論の「全か無か」）。
             // 同じ定義の upsert も呼ばない（呼ぶと図が未保存になる。MCP は同じ呼び出しで図のファイルを書かない）

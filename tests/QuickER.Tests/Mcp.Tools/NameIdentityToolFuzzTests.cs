@@ -462,7 +462,11 @@ public sealed class NameIdentityToolFuzzTests
                     merged[property.Name] = property.Value;
                 }
 
-                return QueryToolCore.SetQuery(diagram, JsonSerializer.SerializeToElement(merged));
+                return QueryToolCore.SetQuery(
+                    diagram,
+                    JsonSerializer.SerializeToElement(merged),
+                    QueryTypeTokens.All
+                );
             })
             .ToList();
 

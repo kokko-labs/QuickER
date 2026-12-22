@@ -52,7 +52,12 @@ public sealed class DocumentErDiagramToolConcurrencyTests : IDisposable
 
     /// <summary>引数オブジェクトを JsonElement 化してツールを実行する</summary>
     private static (string Result, bool Success) Exec(string tool, string file, object args) =>
-        DocumentErDiagramToolHost.Execute(tool, file, JsonSerializer.SerializeToElement(args));
+        DocumentErDiagramToolHost.Execute(
+            tool,
+            file,
+            JsonSerializer.SerializeToElement(args),
+            QueryTypeTokens.All
+        );
 
     /// <summary>
     /// 処理を専用スレッドで一斉に走らせ、全スレッドの戻り値を返す（開始をそろえて重なりを起こしやすくする）

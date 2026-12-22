@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace QuickER.CodeGen.UI;
@@ -68,5 +71,48 @@ public partial class QueryDefinitionDialog : Window
                 QueryList.SelectedItem = item;
             }
         };
+    }
+
+    /// <summary>型の欄の候補の一覧を開いたとき、一覧の選択を今の文字に合わせる（文字は変えない）</summary>
+    /// <remarks>
+    /// 手で打ち替えても一覧の選択は前に選んだ候補のまま残るので、そのままでは同じ候補を選び直しても選択が変わらず、
+    /// 値にならない。選択を外すと ComboBox が文字を空にするので、文字を戻す。
+    /// </remarks>
+    private void OnTypeInputDropDownOpened(object sender, EventArgs e)
+    {
+        if (sender is not ComboBox input)
+        {
+            return;
+        }
+
+        var text = input.Text;
+        input.SelectedIndex = input.Items.IndexOf(text);
+
+        if (input.Text != text)
+        {
+            input.SetCurrentValue(ComboBox.TextProperty, text);
+        }
+    }
+
+    /// <summary>型の欄の候補の一覧を閉じている間、ホイールを欄に渡さず外側のスクロールへ回す</summary>
+    /// <remarks>ComboBox は一覧を閉じていてもホイールで候補を選ぶので、渡すと手で入れた型が画面を送っただけで変わる。</remarks>
+    private void OnTypeInputPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (
+            sender is not ComboBox { IsDropDownOpen: false } input
+            || VisualTreeHelper.GetParent(input) is not UIElement parent
+        )
+        {
+            return;
+        }
+
+        e.Handled = true;
+        parent.RaiseEvent(
+            new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            {
+                RoutedEvent = MouseWheelEvent,
+                Source = input,
+            }
+        );
     }
 }

@@ -33,18 +33,20 @@ public static partial class DocumentErDiagramToolHost
     /// <param name="toolName">ツール名</param>
     /// <param name="file">対象図の JSON ファイルパス</param>
     /// <param name="arguments">ツール固有の引数（<c>file</c> を含んでいてもよい・未使用）</param>
+    /// <param name="typeTokens">名前付きクエリの型トークンの判定（<c>set_query</c> が使う）</param>
     /// <returns>実行結果テキスト（英語）と成否のタプル</returns>
     public static (string Result, bool Success) Execute(
         string toolName,
         string file,
-        JsonElement arguments
+        JsonElement arguments,
+        IQueryTypeTokenResolver typeTokens
     )
     {
         try
         {
             // 同じプロセス内の並行呼び出しを 1 本ずつに並べる（読込 → 変更 → 保存の途中へ別の呼び出しが
             // 割り込むと、後から保存したほうが先の更新を消す。読み取り系も保存と重なると失敗するので同じロックに入れる）
-            return DiagramFileGate.Run(() => Dispatch(toolName, file, arguments));
+            return DiagramFileGate.Run(() => Dispatch(toolName, file, arguments, typeTokens));
         }
         catch (Exception ex)
         {
@@ -58,7 +60,8 @@ public static partial class DocumentErDiagramToolHost
     private static (string Result, bool Success) Dispatch(
         string toolName,
         string file,
-        JsonElement arguments
+        JsonElement arguments,
+        IQueryTypeTokenResolver typeTokens
     ) =>
         NameControlCharacters.DescribeArguments(
             ToolNameArguments.For(toolName),
@@ -66,20 +69,21 @@ public static partial class DocumentErDiagramToolHost
         )
             is { } refusal
             ? (refusal, false)
-            : DispatchTool(toolName, file, arguments);
+            : DispatchTool(toolName, file, arguments, typeTokens);
 
     /// <summary>入口の検査を通った呼び出しをツール名で振り分ける</summary>
     private static (string Result, bool Success) DispatchTool(
         string toolName,
         string file,
-        JsonElement arguments
+        JsonElement arguments,
+        IQueryTypeTokenResolver typeTokens
     ) =>
         toolName switch
         {
             CreateDiagramToolName => CreateDiagram(file, arguments),
             ErDiagramToolNames.GetDiagramSummary => GetDiagramSummary(file),
             ListQueriesToolName => ListQueries(file),
-            SetQueryToolName => Mutate(file, doc => SetQuery(doc, arguments)),
+            SetQueryToolName => Mutate(file, doc => SetQuery(doc, arguments, typeTokens)),
             RemoveQueryToolName => Mutate(file, doc => RemoveQuery(doc, arguments)),
             ErDiagramToolNames.AddEntity => Mutate(file, doc => AddEntity(doc, arguments)),
             ErDiagramToolNames.RemoveEntity => Mutate(file, doc => RemoveEntity(doc, arguments)),

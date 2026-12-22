@@ -6,6 +6,7 @@ using QuickER.Cli;
 using QuickER.Documents;
 using QuickER.Mcp.Tools;
 using QuickER.Model;
+using QuickER.Tests.TestSupport;
 using Xunit;
 using CliStrings = QuickER.Cli.Resources.Strings;
 
@@ -219,7 +220,7 @@ public class ProviderMismatchWarningTests : IDisposable
             new { file = notDiagram, out_file = Path.Combine(_root, "schema.sql") }
         );
         var (diagramTool, diagramToolSuccess) = DocumentErDiagramToolSet
-            .Create()
+            .Create(QueryTypeTokens.All)
             .Execute("get_diagram_summary", JsonSerializer.Serialize(new { file = notDiagram }));
 
         codeGenSuccess.Should().BeFalse();

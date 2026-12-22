@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using QuickER.Documents;
 using QuickER.Mcp.Tools;
 using QuickER.Model;
+using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Mcp.Tools;
 
@@ -34,10 +35,15 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
     }
 
     private (string Result, bool Success) Exec(string tool, object args) =>
-        DocumentErDiagramToolHost.Execute(tool, _file, JsonSerializer.SerializeToElement(args));
+        DocumentErDiagramToolHost.Execute(
+            tool,
+            _file,
+            JsonSerializer.SerializeToElement(args),
+            QueryTypeTokens.All
+        );
 
     [Fact(
-        DisplayName = "知らない方言名の図を MCP のツールで変更しても例外にならず、上限の注意文を添えない"
+        DisplayName = "知らない方言名の図を MCP のツールで変更しても例外にならず、上限の注意文と型の警告を添えない"
     )]
     public void UnknownDbms_DoesNotThrowAndSkipsLimitNotes()
     {
@@ -58,8 +64,21 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
                 is_primary_key = true,
             }
         );
+        var query = Exec(
+            "set_query",
+            new
+            {
+                table_name = longName,
+                query_name = "X",
+                returns = "scalar",
+                implementation = "manual",
+                scalar_type = "no_such_type",
+            }
+        );
         var summary = Exec("get_diagram_summary", new { });
 
+        query.Success.Should().BeTrue(query.Result);
+        query.Result.Should().NotContain("Warning", "方言が分からないので型が使えるかを判定しない");
         added.Success.Should().BeTrue(added.Result);
         added.Result.Should().NotContain("would refuse", "方言が分からないので上限を検査しない");
         column.Success.Should().BeTrue(column.Result);

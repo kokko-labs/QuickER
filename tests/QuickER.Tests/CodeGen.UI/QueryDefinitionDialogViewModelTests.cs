@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.UI;
 using QuickER.Model;
+using QuickER.Provider.SqlServer;
 using Ui = QuickER.CodeGen.UI.Resources.Strings;
 
 namespace QuickER.Tests.CodeGen.UI;
@@ -423,6 +424,84 @@ public class QueryDefinitionDialogViewModelTests
         vm.StatusMessage.Should().BeEmpty();
         vm.OkCommand.Execute(null);
         row.Written!(vm.Result!.Single());
+    }
+
+    /// <summary>使えない型の表示の行の Id</summary>
+    public static TheoryData<string> TypeProblemRowIds => QueryDialogTypeProblemRows.Ids;
+
+    /// <summary>
+    /// 図の方言で使えない型を、欄を表示していて列から借りていないときだけ、欄の理由とフッタの文で知らせ、確定は止めないことを検証する
+    /// </summary>
+    /// <remarks>
+    /// 確定を止めると、方言を切り替えた図のクエリを直し終えるまで、ほかのクエリの編集も保存できない。
+    /// 実ウィンドウの表示は <c>QueryDefinitionDialogViewTests.TypeProblem_IsShownUnderField</c> が同じ行で見る。
+    /// </remarks>
+    [Theory(DisplayName = "使えない型は表示中の欄でだけ知らせ、確定は止めない")]
+    [MemberData(nameof(TypeProblemRowIds))]
+    public void TypeProblem_IsReportedWithoutBlockingOk(string id)
+    {
+        var row = QueryDialogTypeProblemRows.Rows[id];
+        var vm = QueryDialogTypeProblemRows.Open(row);
+        vm.CloseAction = _ => { };
+        var query = vm.Queries.Single();
+        var notified = new List<string?>();
+        query.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+
+        foreach (var child in query.Parameters.Cast<QueryFieldViewModelBase>().Concat(query.Fields))
+        {
+            child.PropertyChanged += (_, e) => notified.Add(e.PropertyName);
+        }
+
+        var before = Problems(query);
+        row.Switch?.Invoke(query);
+        var after = Problems(query);
+
+        after
+            .Should()
+            .BeEquivalentTo(
+                row.Shown is { } shown
+                    ? new Dictionary<QueryTypeField, string>
+                    {
+                        [shown] = QueryDialogTypeProblemRows.ExpectedReason,
+                    }
+                    : []
+            );
+
+        if (!before.SequenceEqual(after))
+        {
+            notified
+                .Should()
+                .Contain(name =>
+                    name == nameof(QueryItemViewModel.ScalarTypeProblem)
+                    || name == nameof(QueryFieldViewModelBase.TypeProblem)
+                );
+        }
+
+        vm.OkCommand.CanExecute(null).Should().Be(row.CanOk);
+
+        if (row.CanOk)
+        {
+            vm.StatusMessage.Should().Be(QueryDialogTypeProblemRows.ExpectedStatus(row.Shown));
+        }
+
+        // 理由の出ている欄（空の理由と、表示していない射影の欄は除く）
+        static Dictionary<QueryTypeField, string> Problems(QueryItemViewModel query)
+        {
+            var problems = new Dictionary<QueryTypeField, string>
+            {
+                [QueryTypeField.Scalar] = query.ScalarTypeProblem,
+                [QueryTypeField.Parameter] = string.Concat(
+                    query.Parameters.Select(parameter => parameter.TypeProblem)
+                ),
+                [QueryTypeField.ProjectionField] = query.ShowProjection
+                    ? string.Concat(query.Fields.Select(field => field.TypeProblem))
+                    : string.Empty,
+            };
+
+            return problems
+                .Where(pair => pair.Value.Length > 0)
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+        }
     }
 
     /// <summary>
@@ -1097,7 +1176,7 @@ public class QueryDefinitionDialogViewModelTests
     {
         var row = QueryDialogOperationRows.Rows[id];
         var fixture = new QueryDialogOperationRows.Fixture(row);
-        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram, new SqlServerProvider());
 
         AssertListInvariants(vm, "開いた直後");
         var upNotified = false;
@@ -1126,6 +1205,7 @@ public class QueryDefinitionDialogViewModelTests
             op.Apply(vm, fixture);
             AssertListInvariants(vm, op.ToString());
             AssertDraftInvariants(vm, op.ToString(), fixture);
+            QueryDialogOperationRows.AssertRowMoves(vm.EditingQuery, op.ToString());
 
             // 右ペインの対象は、変わったときだけ知らせ、変わらない操作（作成中のクエリが一覧へ入るときを含む）では途中で null にならない
             if (ReferenceEquals(vm.EditingQuery, editingBefore))

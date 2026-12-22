@@ -399,6 +399,15 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Diag_RawSql" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
+  <data name="QueryTool_Diag_ParameterTypeUnusable" xml:space="preserve">
+    <value>パラメータ '{0}': {1}クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。</value>
+  </data>
+  <data name="QueryTool_Diag_ProjectionFieldTypeUnusable" xml:space="preserve">
+    <value>射影フィールド '{0}': {1}クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。</value>
+  </data>
+  <data name="QueryTool_Diag_ScalarTypeUnusable" xml:space="preserve">
+    <value>scalar_type: {0}クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。</value>
+  </data>
   <data name="QueryTool_Diag_ParameterUnusedInCondition" xml:space="preserve">
     <value>パラメータ '{0}' は宣言されていますが条件で使用されていません。</value>
   </data>

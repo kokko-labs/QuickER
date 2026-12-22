@@ -1,11 +1,16 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.UI;
 using QuickER.Documents;
 using QuickER.Model;
+using QuickER.Provider;
+using QuickER.Provider.SqlServer;
+using QuickER.Tests.Provider;
 
 namespace QuickER.Tests.CodeGen.UI;
 
@@ -21,6 +26,10 @@ namespace QuickER.Tests.CodeGen.UI;
 /// </remarks>
 public class QueryItemViewModelTests
 {
+    /// <summary>SQL Server の図として型を引く口</summary>
+    private static QueryDialogTypes SqlServerTypes(IEnumerable<Entity> entities) =>
+        new(new ErDiagram { Entities = [.. entities] }, new SqlServerProvider());
+
     /// <summary>Order（CustomerId 主キー int・Amount decimal）と Product（ProductId 主キー int）の 2 エンティティを作る</summary>
     private static IReadOnlyList<Entity> CreateEntities(
         out Entity order,
@@ -183,7 +192,10 @@ public class QueryItemViewModelTests
     [Theory(DisplayName = "生成メソッド名は Async サフィックスを付与する")]
     [InlineData("GetOrders", "GetOrdersAsync")]
     [InlineData("GetOrdersAsync", "GetOrdersAsync")] // 既に Async なら重ねない
-    [InlineData("", "")] // 空名は空
+    [InlineData("find_by_status", "FindByStatusAsync")] // 区切り文字のある名前は生成と同じ形に整える
+    [InlineData("1st", "_1StAsync")] // 数字で始まる名前も生成と同じ形に整える
+    [InlineData("", "")] // 空名は空（生成の仮の名前を見せない）
+    [InlineData(" ", "")]
     public void GeneratedMethodName_AppliesAsyncSuffix(string name, string expected)
     {
         var entities = CreateEntities(out var order, out _, out _, out _, out _);
@@ -393,7 +405,6 @@ public class QueryItemViewModelTests
             out var product,
             out _
         );
-        var catalog = new QuickER.Provider.SqlServer.SqlServerProvider().TypeCatalog;
         var source = new QueryDefinition
         {
             EntityId = order.Id,
@@ -404,14 +415,7 @@ public class QueryItemViewModelTests
                 new ProjectionField { Name = "Amount", SourceColumnId = amountColumnId },
             },
         };
-        var vm = new QueryItemViewModel(
-            source,
-            entities,
-            toCanonicalToken: dataType =>
-                catalog.TryParse(dataType, out var canonical)
-                    ? QuickER.Provider.CanonicalTypeToken.Format(canonical)
-                    : null
-        );
+        var vm = new QueryItemViewModel(source, entities, types: SqlServerTypes(entities));
 
         vm.EntityId = product.Id;
 
@@ -577,7 +581,7 @@ public class QueryItemViewModelTests
                 SourceColumnId = borrowed,
             }
         );
-        var vm = new QueryItemViewModel(source, entities);
+        var vm = new QueryItemViewModel(source, entities, types: SqlServerTypes(entities));
         var instances = vm.ParameterColumnChoices.ToList();
 
         if (row.SwitchTo is { } switchTo)
@@ -751,20 +755,42 @@ public class QueryItemViewModelTests
 
     // ===== 子行の追加・削除コマンド =====
 
-    /// <summary>パラメータ行の追加・削除がコレクションへ反映されることを検証する</summary>
+    /// <summary>
+    /// パラメータ行の追加・削除がコレクションへ反映され、どちらの後も条件の検証・プレビュー・親への通知がやり直されることを検証する
+    /// </summary>
     [Fact(DisplayName = "パラメータ行を追加・削除できる")]
     public void AddRemoveParameter()
     {
         var entities = CreateEntities(out var order, out _, out _, out _, out _);
-        var vm = new QueryItemViewModel(CreateQuery(order.Id), entities);
+        var source = CreateQuery(order.Id);
+        source.Condition = "CustomerId = @param";
+        var notifications = 0;
+        var vm = new QueryItemViewModel(source, entities, () => notifications++);
+        vm.IsConditionValid.Should().BeFalse("条件の @param がまだ無い");
+        var signatures = new List<string>();
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(QueryItemViewModel.SignaturePreview))
+            {
+                signatures.Add(vm.SignaturePreview);
+            }
+        };
 
+        notifications = 0;
         vm.AddParameterCommand.Execute(null);
         vm.Parameters.Should().ContainSingle();
         var added = vm.Parameters[0];
         added.Name.Should().Be("param");
+        vm.IsConditionValid.Should().BeTrue("足したパラメータで条件を検証し直す");
+        notifications.Should().BePositive("追加で親へ通知する");
+        signatures.Should().NotBeEmpty().And.Subject.Last().Should().Contain(" param,");
 
+        notifications = 0;
         vm.RemoveParameterCommand.Execute(added);
         vm.Parameters.Should().BeEmpty();
+        vm.IsConditionValid.Should().BeFalse("削除で条件を検証し直す");
+        notifications.Should().BePositive("削除で親へ通知する");
+        signatures.Last().Should().NotContain(" param,");
     }
 
     /// <summary>並び順行の追加は先頭列を既定にし、削除で除去されることを検証する</summary>
@@ -916,52 +942,251 @@ public class QueryItemViewModelTests
 
     // ===== シグネチャプレビュー =====
 
-    /// <summary>一覧戻り形のシグネチャプレビューが戻り型・メソッド名・CancellationToken を含むことを検証する</summary>
-    [Fact(DisplayName = "シグネチャプレビューは戻り型・メソッド名・CancellationToken を含む")]
-    public void SignaturePreview_ListShape()
+    /// <summary>プレビューと生成した宣言を比べる図（表 1 つの列は方言が書ける種類を 1 つずつ・クエリは欄の形と型を 1 つずつ）</summary>
+    /// <param name="dialect">図の方言</param>
+    private static ErDiagram CreatePreviewDiagram(string dialect)
     {
-        var entities = CreateEntities(out var order, out _, out _, out _, out _);
-        var vm = new QueryItemViewModel(CreateQuery(order.Id, "GetByCustomer"), entities);
+        var provider = DialectTypeAxis.Get(dialect).Provider;
+        var natives = DialectTypeRows.DeclaredNatives(dialect);
+        var order = new Entity { TableName = "order" };
+        order.Columns.Add(
+            new Column
+            {
+                Name = "id",
+                DataType = natives.Single(item => item.Kind == CanonicalTypeKind.Int64).Native,
+                IsPrimaryKey = true,
+                IsNullable = false,
+            }
+        );
+        order.Columns.AddRange(
+            natives.Select(item => new Column { Name = $"c_{item.Kind}", DataType = item.Native })
+        );
 
-        vm.SignaturePreview.Should().Contain("Task<IReadOnlyList<OrderEntity>>");
-        vm.SignaturePreview.Should().Contain("GetByCustomerAsync");
-        vm.SignaturePreview.Should().Contain("CancellationToken cancellationToken = default");
-    }
-
-    /// <summary>パラメータ（リスト型）・ページングがシグネチャプレビューの引数へ反映されることを検証する</summary>
-    [Fact(DisplayName = "パラメータ・ページングがシグネチャプレビューに反映される")]
-    public void SignaturePreview_ParametersAndPaging()
-    {
-        var entities = CreateEntities(out var order, out _, out _, out _, out _);
-        var vm = new QueryItemViewModel(CreateQuery(order.Id), entities) { HasPaging = true };
-
-        vm.AddParameterCommand.Execute(null);
-        vm.Parameters[0].Name = "ids";
-        vm.Parameters[0].Type = "int32";
-        vm.Parameters[0].IsList = true;
-
-        var preview = vm.SignaturePreview;
-        preview
-            .Should()
-            .Contain("IReadOnlyList<int> ids", "リスト型パラメータは IReadOnlyList<> になる");
-        preview.Should().Contain("int take");
-        preview.Should().Contain("int skip = 0");
-    }
-
-    /// <summary>射影戻り形のシグネチャプレビューが DTO 型名（未指定なら Row）を使うことを検証する</summary>
-    [Fact(DisplayName = "射影プレビューは DTO 型名（未指定は Row）を使う")]
-    public void SignaturePreview_ProjectionShape()
-    {
-        var entities = CreateEntities(out var order, out _, out _, out _, out _);
-        var vm = new QueryItemViewModel(CreateQuery(order.Id), entities)
+        // 型トークンに無い DB の型（列のまま型マッパーで解決しないと、借りた型を見せられない）
+        if (dialect == QuickER.Dialects.DialectNames.PostgreSql)
         {
-            Returns = QueryReturnShape.Projection,
-        };
+            order.Columns.Add(new Column { Name = "c_array", DataType = "integer[]" });
+            order.Columns.Add(new Column { Name = "c_inet", DataType = "inet" });
+        }
 
-        vm.SignaturePreview.Should().Contain("Task<IReadOnlyList<Row>>", "DTO 型名未指定は Row");
+        var diagram = new ErDiagram { TargetDbms = dialect, Entities = { order } };
 
-        vm.ResultTypeName = "OrderRow";
-        vm.SignaturePreview.Should().Contain("Task<IReadOnlyList<OrderRow>>");
+        void Add(
+            string name,
+            QueryReturnShape returns,
+            Action<QueryDefinition>? arrange = null,
+            params QueryParameter[] parameters
+        )
+        {
+            var query = new QueryDefinition
+            {
+                EntityId = order.Id,
+                Name = name,
+                Returns = returns,
+                Implementation = QueryImplementationKind.Manual,
+                Parameters = [.. parameters],
+            };
+            arrange?.Invoke(query);
+            diagram.Queries.Add(query);
+        }
+
+        // 戻り形とページング
+        Add("ShapeList", QueryReturnShape.List);
+        Add("ShapeListPagedAsync", QueryReturnShape.List, query => query.HasPaging = true);
+        Add("ShapeSingle", QueryReturnShape.Single);
+        Add("ShapeCount", QueryReturnShape.Count);
+
+        // 区切り文字のある名前（生成が整える）
+        Add("find_by_status", QueryReturnShape.List);
+        Add(
+            "ShapeProjection",
+            QueryReturnShape.Projection,
+            query =>
+            {
+                query.ResultTypeName = "OrderRow";
+                query.HasPaging = true;
+                query.Fields.Add(new ProjectionField { Name = "Total", Type = "int32" });
+            }
+        );
+
+        // 型トークン × 3 つの欄の書き方（素・リスト・null を許す）とスカラーの戻り値
+        var candidates = QueryTypeTokenResolver.GetCandidates(provider);
+
+        for (var i = 0; i < candidates.Count; i++)
+        {
+            var token = candidates[i];
+            Add(
+                $"Token{i}",
+                QueryReturnShape.Scalar,
+                query => query.ScalarType = token,
+                new QueryParameter { Name = "plain", Type = token },
+                new QueryParameter
+                {
+                    Name = "many",
+                    Type = token,
+                    IsList = true,
+                },
+                new QueryParameter
+                {
+                    Name = "nullable",
+                    Type = token,
+                    AllowNull = true,
+                }
+            );
+        }
+
+        // 型を借りた列（方言が書ける種類の全部）
+        foreach (var column in order.Columns)
+        {
+            Add(
+                $"Borrow{order.Columns.IndexOf(column)}",
+                QueryReturnShape.Count,
+                null,
+                new QueryParameter { Name = "plain", SourceColumnId = column.Id },
+                new QueryParameter
+                {
+                    Name = "many",
+                    SourceColumnId = column.Id,
+                    IsList = true,
+                },
+                new QueryParameter
+                {
+                    Name = "nullable",
+                    SourceColumnId = column.Id,
+                    AllowNull = true,
+                }
+            );
+        }
+
+        // 条件を外す印（簡易 DSL だけ）
+        Add(
+            "Omittable",
+            QueryReturnShape.List,
+            query =>
+            {
+                query.Implementation = QueryImplementationKind.Dsl;
+                query.Condition = "id = @one AND id IN @many AND c_String = @text";
+            },
+            new QueryParameter
+            {
+                Name = "one",
+                Type = "int64",
+                OmitWhen = QueryParameterOmission.WhenNull,
+            },
+            new QueryParameter
+            {
+                Name = "many",
+                Type = "int64",
+                IsList = true,
+                OmitWhen = QueryParameterOmission.WhenNull,
+            },
+            new QueryParameter
+            {
+                Name = "text",
+                Type = "string",
+                OmitWhen = QueryParameterOmission.WhenNullOrEmpty,
+            }
+        );
+
+        return diagram;
+    }
+
+    /// <summary>方言（プレビューと生成した宣言を比べる）</summary>
+    public static TheoryData<string> PreviewDialects => new(QuickER.Dialects.DialectNames.All);
+
+    /// <summary>
+    /// シグネチャのプレビューが、同じ図から生成した契約（リポジトリのインターフェイス）の宣言と同じ文になることを検証する
+    /// （戻り形・ページング・候補の型の全部と、書ける列の型の全部を、素・リスト・null 許容で）
+    /// </summary>
+    /// <remarks>
+    /// 期待は生成したコードから読む。プレビューが別の対応表を持つ・借りた列を中立の綴りで解決する・スカラーの <c>?</c> を落とすと、
+    /// その方言の行が赤になる。値オブジェクトを生成する構成の型は、プレビューの対象ではないので生成しない。
+    /// </remarks>
+    [Theory(DisplayName = "シグネチャプレビューは生成した契約の宣言と同じ")]
+    [MemberData(nameof(PreviewDialects))]
+    public void SignaturePreview_MatchesGeneratedDeclaration(string dialect)
+    {
+        var provider = DialectTypeAxis.Get(dialect).Provider;
+        var diagram = CreatePreviewDiagram(dialect);
+        var result = DiagramCodeGenerator.Generate(
+            provider.TypeMapper,
+            provider.TypeCatalog,
+            diagram,
+            new CodeGenerationOptions
+            {
+                RootNamespace = "Sample",
+                GenerateInMemoryRepositories = true,
+            }
+        );
+        result
+            .Diagnostics.Where(diagnostic =>
+                diagnostic.Severity != GenerationDiagnosticSeverity.Info
+            )
+            .Should()
+            .BeEmpty("どのクエリも飛ばさずに生成する");
+
+        // 契約の宣言だけを拾う（実装は ; で終わらない）。改行して書いた引数は 1 行へ戻す
+        var declarations = Regex
+            .Matches(
+                string.Join("\n", result.Files.Select(file => file.Content)),
+                @"^\s*(Task<[^;{}=]*?>\??\s+(\w+Async)\([^;{}]*?\));",
+                RegexOptions.Multiline
+            )
+            .GroupBy(match => match.Groups[2].Value)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(match => OneLine(match.Groups[1].Value)).ToList()
+            );
+        var types = new QueryDialogTypes(diagram, provider);
+        var problems = new List<string>();
+
+        foreach (var query in diagram.Queries)
+        {
+            var vm = new QueryItemViewModel(query, diagram.Entities, types: types);
+            var generated = declarations.GetValueOrDefault(vm.GeneratedMethodName) ?? [];
+
+            if (!generated.Contains(vm.SignaturePreview))
+            {
+                problems.Add(
+                    $"{query.Name}：プレビュー {vm.SignaturePreview} ／ 生成 {string.Join(" | ", generated)}"
+                );
+            }
+        }
+
+        problems.Should().BeEmpty(string.Join("\n", problems));
+
+        static string OneLine(string text) =>
+            Regex.Replace(text, @"\s+", " ").Replace("( ", "(").Replace(" )", ")");
+    }
+
+    /// <summary>書きかけのクエリでもプレビューが例外にならず、決まらない所を目印の文で見せることを検証する</summary>
+    /// <param name="withProvider">図の方言を解決できるか</param>
+    /// <param name="type">パラメータの型の欄の値</param>
+    /// <param name="argument">期待するプレビューの引数</param>
+    [Theory(
+        DisplayName = "書きかけのクエリのプレビューは、使えない型を ??? にし、方言が無ければ入力のまま見せる"
+    )]
+    [InlineData(true, "int", "??? p")]
+    [InlineData(true, " int32 ", "int p")]
+    [InlineData(true, " ", "??? p")]
+    [InlineData(false, " int32 ", "int32 p")]
+    [InlineData(false, " ", "??? p")]
+    public void SignaturePreview_WhileIncomplete(bool withProvider, string type, string argument)
+    {
+        var entities = CreateEntities(out var order, out _, out _, out _, out _);
+        var source = CreateQuery(order.Id);
+        source.Returns = QueryReturnShape.Projection;
+        source.Parameters.Add(new QueryParameter { Name = "p", Type = type });
+
+        var vm = new QueryItemViewModel(
+            source,
+            entities,
+            types: withProvider ? SqlServerTypes(entities) : null
+        );
+
+        vm.SignaturePreview.Should()
+            .StartWith("Task<IReadOnlyList<Row>> ", "DTO 型名の未指定は Row")
+            .And.Contain($"({argument}, ");
     }
 
     // ===== 条件を外す印 =====
@@ -1109,7 +1334,7 @@ public class QueryItemViewModelTests
             }
         );
 
-        var vm = new QueryItemViewModel(source, entities);
+        var vm = new QueryItemViewModel(source, entities, types: SqlServerTypes(entities));
 
         vm.Parameters.Should().ContainSingle().Which.OmitWhen.Should().Be(row.OmitWhen);
         vm.SignaturePreview.Should().Contain(row.PreviewArgument);
@@ -1401,7 +1626,7 @@ public class QueryItemViewModelTests
             source.Sql["sqlite"] = "SELECT * FROM \"Order\" LIMIT @take OFFSET @skip";
         }
 
-        var vm = new QueryItemViewModel(source, entities);
+        var vm = new QueryItemViewModel(source, entities, types: SqlServerTypes(entities));
 
         vm.ShowPaging.Should().Be(row.Paging);
         vm.ShowOrderBy.Should().Be(row.OrderBy);

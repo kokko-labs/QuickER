@@ -482,6 +482,12 @@
   <data name="QueryDialog_Status_DanglingParameterColumn" xml:space="preserve">
     <value>クエリ '{0}' のパラメータ '{1}': 参照元の列がすでに存在しません。別の列を選ぶか、「なし」にして型を指定してください。</value>
   </data>
+  <data name="QueryDialog_Status_TypeUnusable" xml:space="preserve">
+    <value>クエリ '{0}': '{1}' の型はこの図では使えません。このまま確定できますが、直すまで C# コードの生成がエラーで止まります。</value>
+  </data>
+  <data name="QueryDialog_Status_ScalarTypeUnusable" xml:space="preserve">
+    <value>クエリ '{0}': スカラー型はこの図では使えません。このまま確定できますが、直すまで C# コードの生成がエラーで止まります。</value>
+  </data>
   <data name="QueryDialog_Status_MissingInclude" xml:space="preserve">
     <value>クエリ '{0}': 利用できないリレーションを指す Include があります。チェックを外してから確定してください。</value>
   </data>

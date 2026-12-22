@@ -295,7 +295,7 @@ internal sealed class FileToolHostSession(string directory, string filePath) : T
     public string FilePath { get; } = filePath;
 
     protected override (string Result, bool Success) Run(string tool, JsonElement args) =>
-        DocumentErDiagramToolHost.Execute(tool, FilePath, args);
+        DocumentErDiagramToolHost.Execute(tool, FilePath, args, QueryTypeTokens.All);
 
     /// <summary>呼び出しの前に図ファイルへ置く更新日時（書けば必ず変わる過去の固定の値）</summary>
     private static readonly DateTime UnwrittenStamp = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);

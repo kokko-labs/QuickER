@@ -545,7 +545,7 @@ public static class ErDiagramToolCatalog
                         scalar_type = new
                         {
                             type = "string",
-                            description = "Required when returns=scalar. Dialect-neutral type token (e.g. decimal(12,2), int32).",
+                            description = "Required when returns=scalar. Dialect-neutral type name (e.g. int32, string(50), decimal(18,2), datetime), not a DB type name such as int or nvarchar(50).",
                         },
                         implementation = new
                         {
@@ -567,7 +567,7 @@ public static class ErDiagramToolCatalog
                         parameters = new
                         {
                             type = "array",
-                            description = "Method parameters. Each has a name, exactly one of type (a dialect-neutral token) or source_column (a column whose generated type is used: a column of this table, or of the table named by source_table), and optional is_list (IN parameter).",
+                            description = "Method parameters. Each has a name, exactly one of type (a dialect-neutral type name) or source_column (a column whose generated type is used: a column of this table, or of the table named by source_table), and optional is_list (IN parameter).",
                             items = new
                             {
                                 type = "object",
@@ -577,7 +577,7 @@ public static class ErDiagramToolCatalog
                                     type = new
                                     {
                                         type = "string",
-                                        description = "Dialect-neutral type token (e.g. int32). Mutually exclusive with source_column.",
+                                        description = "Dialect-neutral type name, as in scalar_type (e.g. int32, string(50)). Mutually exclusive with source_column.",
                                     },
                                     source_column = new
                                     {
@@ -647,7 +647,7 @@ public static class ErDiagramToolCatalog
                                     type = new
                                     {
                                         type = "string",
-                                        description = "Dialect-neutral type token. Mutually exclusive with source_column.",
+                                        description = "Dialect-neutral type name, as in scalar_type (e.g. int32, string(50)). Mutually exclusive with source_column.",
                                     },
                                     source_column = new
                                     {

@@ -124,7 +124,8 @@ public sealed class DocumentErDiagramFileHandlingTests : IDisposable
                     var (result, success) = DocumentErDiagramToolHost.Execute(
                         tool,
                         file,
-                        JsonSerializer.SerializeToElement(args)
+                        JsonSerializer.SerializeToElement(args),
+                        QueryTypeTokens.All
                     );
 
                     if (!success)
@@ -236,7 +237,8 @@ public sealed class DocumentErDiagramFileHandlingTests : IDisposable
         var (result, success) = DocumentErDiagramToolHost.Execute(
             "get_diagram_summary",
             file,
-            JsonSerializer.SerializeToElement(new { })
+            JsonSerializer.SerializeToElement(new { }),
+            QueryTypeTokens.All
         );
 
         success.Should().BeFalse();
@@ -264,7 +266,8 @@ public sealed class DocumentErDiagramFileHandlingTests : IDisposable
         var (result, success) = DocumentErDiagramToolHost.Execute(
             "get_diagram_summary",
             file,
-            JsonSerializer.SerializeToElement(new { })
+            JsonSerializer.SerializeToElement(new { }),
+            QueryTypeTokens.All
         );
 
         success.Should().BeFalse();
