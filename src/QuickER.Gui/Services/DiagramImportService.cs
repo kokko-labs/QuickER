@@ -19,7 +19,7 @@ namespace QuickER.Services;
 /// 確認の規則は移設元のとおり: 失うものが無ければ無確認・失うもの（クエリ・未保存編集・
 /// 説明/Memo の上書き・壊れクエリ）は内訳を付加し、未保存変更があるときは警告水準
 /// （<see cref="DialogServiceExtensions.ConfirmDiscard"/>）で確認する。完了は外部形式の
-/// 取込としてモーダルで通知する（CLAUDE.md「完了通知の提示先」節）。
+/// 取込としてモーダルで通知する（src/QuickER.Gui/CLAUDE.md「完了通知の提示先」）。
 /// </para>
 /// </remarks>
 internal sealed class DiagramImportService(

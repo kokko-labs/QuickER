@@ -375,7 +375,7 @@ public class DslConditionFuzzTests
     /// </summary>
     /// <remarks>
     /// EF Core の SQLite プロバイダは decimal・TimeSpan・DateTimeOffset のサーバー側の順序比較・並び替えを翻訳できず例外にする（プロバイダの
-    /// 既知の制限＝CLAUDE.md の名前付きクエリの節「EF Core Sqlite は decimal のサーバーサイド比較・並び替え非対応」と、Microsoft Learn の
+    /// 既知の制限＝src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md「構造」の EF Core の SQLite の項と、Microsoft Learn の
     /// 「SQLite Database Provider - Limitations」の Query limitations。docs/code-generation-queries.ja.md「大文字小文字・空白・日付部品」の TimeSpan・DateTimeOffset の既知の割り切り）。
     /// QuickER の不具合ではないので、この 1 か所で EF Core（SQLite）の実行から外す（ほかの実装先では流す）。
     /// </remarks>

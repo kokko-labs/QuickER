@@ -13,7 +13,7 @@ public static class RuntimeTestNamingKnown
 {
     private const string SyncModelEngine =
         "同期のモデルのエンジンの転送ごとの本体。転送の軸の目印（ISyncModelTransportTests・MatrixAxisValueAttribute）を持つ軸の値ごとの 1 クラスで、"
-        + "種の決め方と期待の照合の入口（AssertFailsExactlyAsListed・AssertMatchesDirect）を持ち、CLAUDE.md の索引と見出し「同期のモデル（SyncModelRuntimeTests）」・"
+        + "種の決め方と期待の照合の入口（AssertFailsExactlyAsListed・AssertMatchesDirect）を持ち、tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md「同期のモデル（SyncModelRuntimeTests）」・"
         + "ガードの名指し（ScenarioParts_CoverEveryScenarioOncePerTransport・InterruptScenarios_CoverEveryPointAndShape・Family）がエンジンの名前として読む。"
         + "転送ごとに分けたクラスは規則の名前（SyncSupport…ScenarioPart…RuntimeTests）";
 

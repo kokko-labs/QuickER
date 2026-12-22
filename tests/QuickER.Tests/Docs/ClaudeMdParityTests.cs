@@ -9,7 +9,7 @@ using QuickER.Tests.Resources;
 namespace QuickER.Tests.Docs;
 
 /// <summary>
-/// CLAUDE.md の「機械照合できる一覧」（アーキテクチャ図の依存矢印・プロジェクトの網羅・テストフォルダ一覧）が
+/// ルートの CLAUDE.md の機械照合できる一覧（アーキテクチャ図の依存矢印・プロジェクトの網羅・テストフォルダ一覧）が
 /// 実リポジトリと一致することを構造的に固定する
 /// </summary>
 /// <remarks>

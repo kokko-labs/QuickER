@@ -114,7 +114,7 @@ internal static class DialectTypeRealDbDimensions
     /// 原理的に起こり得ない組を外す：SQLite は型の表記の長さ・精度に上限を持たず（宣言の型をそのまま覚える）、DB が断る
     /// 上限が無いので、上限の対の手順を持てない（マッパーの手順＝ドライバ・EF Core・書き込みの範囲・QuickER 版の束縛だけを持つ）。
     /// QuickER 版 Repository（ADO）は SQL Server と SQLite だけが持ち（PostgreSQL・MySQL・Oracle の列を読み書きするのは生成 EF Core の
-    /// コードとそのプロバイダだけ＝ルートの CLAUDE.md の索引「型マッパーは読み取る経路が読み書きできる型へ写す」）、ほかの 3 方言には
+    /// コードとそのプロバイダだけ＝src/QuickER.Provider/CLAUDE.type-notation.md「型マッパーは読み取る経路が読み書きできる型へ写す」）、ほかの 3 方言には
     /// QuickER 版の書き込みの経路が無いので、QuickER 版の束縛の手順を持てない
     /// </summary>
     private static bool IsValid(IReadOnlyDictionary<string, string> assignment)

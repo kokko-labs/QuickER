@@ -18,8 +18,8 @@ namespace QuickER.Tests.CodeGen.CSharp.CodegenConfig;
 /// <remarks>
 /// 図は <see cref="ReferenceCheck_Diagram"/> の 1 つ（単一列の外部キー・同じ親への 2 本・一意な列への外部キー・自己参照・
 /// 複合の外部キー・主キーが文字列の自己参照・複合主キーの子・型の違う外部キー）。数える外部キーの集合の規則は
-/// <c>src/QuickER.CodeGen.CSharp/CLAUDE.md</c>「参照の事前チェック」、実行時の答えの規則は
-/// <c>src/QuickER.Runtime/CLAUDE.md</c>「参照の事前チェック」。
+/// <c>src/QuickER.CodeGen.CSharp/CLAUDE.md</c>「参照チェックが数える外部キー」、EditModel からの入口が渡す値の規則は
+/// <c>src/QuickER.Runtime/CLAUDE.edit-model.md</c>「保存先の値と参照チェック・一括の一意性検証」。
 /// </remarks>
 internal static partial class CodegenCases
 {

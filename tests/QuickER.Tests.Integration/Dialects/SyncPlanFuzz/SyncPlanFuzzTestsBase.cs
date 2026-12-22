@@ -580,7 +580,7 @@ internal static class SyncPlanShapeSeeds
                 problems.Add(
                     $"{dialect}: shape seed {shapeSeed.Seed} no longer produces [{string.Join(", ", missing)}] "
                         + $"(produced [{string.Join(", ", outcome.Shapes.Order(StringComparer.Ordinal))}]). "
-                        + "Pick the shape seeds again from a nightly-count run (SyncPlanFuzz/CLAUDE.md「照合のまとめ方」)"
+                        + "Pick the shape seeds again from a nightly-count run (tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md「照合のまとめ方」)"
                 );
             }
         }

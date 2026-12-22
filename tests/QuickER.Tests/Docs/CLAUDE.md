@@ -100,7 +100,7 @@ docs の Mermaid のクラス図は、ランタイムと生成フィクスチャ
     - 接頭辞が行 Id の接頭辞の集合に無い語で始まる `*` の Id は、行の無い名指しとして名指しする（接頭辞ごと消えた表を指すパターンが照合されずに残らないため）。`*` で始まる Id（`*-shape` など）は、接頭辞を持たないので拾わない
     - Id でない語（`{方言}-386-…` のような書き方の例・ハイフンで終わる接頭辞の言及）は拾わない
   - この照合は tests/ の全ソースをつないだ本文で見るので、組み立てる Id が別の表の文字列で偶然通ることがある（`angle-*` が別の表の `angle-` で通っていた）。地図の名前かテストのクラスの名前に続けて書いた行 Id は、下の影響の地図の名前の項の照合が持ち主のソースだけでも見る。どちらにも続かない行 Id（「期待の行 `…`」「シナリオ `…`」・名前の無い列挙など）は、この全体の照合だけが見る
-- CLAUDE.md と詳細のファイルへの参照：リポジトリのルートからの相対パスをバッククォートで囲む形（例：`src/QuickER.Provider/CLAUDE.md`「取込」・`tests/QuickER.Tests/TestSupport/CLAUDE.engines.md`「種の指紋」）。直後に続けた「」に見出しを書いたときは、そのどれもが、そのファイルの見出し（`#` の行）にあること。見出しの文字列には書式記号（`**`・バッククォート）を入れない
+- CLAUDE.md と詳細のファイルへの参照：リポジトリのルートからの相対パスをバッククォートで囲む形（例：`src/QuickER.Provider/CLAUDE.md`「取込」・`tests/QuickER.Tests/TestSupport/CLAUDE.engines.md`「種の指紋」）。フォルダを書かない `CLAUDE.md` はルートの CLAUDE.md だけを指す。直後に続けた「」に見出しを書いたときは、そのどれもが、そのファイルの見出し（`#` の行）にあること。見出しの文字列には書式記号（`**`・バッククォート）を入れない
 - 裸の名前（`ClaudeMdReferenceTests.BareNames_ExistInSourcesOrResources`）：バッククォートの中身の全体が Pascal_Pascal の形（先頭は大文字の後に小文字か数字、アンダースコアで区切った 2 語以上。クラスを付けないテストのメソッド名・resx のキーなど）の語は、src と tests の C# か resx のどこかに識別子として（左右が識別子の文字でなく）現れること。上のテストの名前の照合は `Class.Method` の形しか読まないので、クラスを付けない名指しはこの照合だけが見る（`FindMissingBareNames`）
   - 拾わない形：全部大文字の語（環境変数など）・`*` を含む語・`Class.Method_Name`（クラスを付けた形は上のテストの名前の照合の担当）・バッククォートの外の語。語のハイフン版（行 Id）は上の期待の行の照合が見る
   - 照合先は src と tests の C# と resx の全部で、`ClaudeMdReferenceTests.cs` 自身と `*NotGenerated.cs` も入れる（行 Id の照合の本文と違い、除かない）。裸の名前にはこのファイルのテストのメソッド名があり、外すと実在するメソッドが偽の赤になる。自己検査の架空の名前を CLAUDE.md に書くと通ってしまうが、書く動機が無いので許す
@@ -128,6 +128,27 @@ docs の Mermaid のクラス図は、ランタイムと生成フィクスチャ
   - 行 Id は「行」の直後に書いたものだけを拾う（`行 xxx-yyy`・`行 <c>xxx-yyy</c>`・``行 `xxx-yyy` ``）。
   - 既知の一覧は空（例外を持たない）。
 - ガード：`SourceRuleTests`（規則 `comment-test-names-src`・`comment-test-names-templates`・`comment-test-names-workflows`・`comment-test-names-scripts`／自己検査の行 `comment-test-names-src-forms`・`comment-test-names-src-inactive-branch`・`comment-test-names-workflows-forms`）・`rule:comment-test-names-src`・`rule:comment-test-names-templates`・`rule:comment-test-names-workflows`・`rule:comment-test-names-scripts`・`ClaudeMdReferenceTests.Checker_ReportsFictitiousNamesIdsAndLinks`。mutation 実証済み（src の XmlDoc に消えたクラスの名前を戻す・ワークフローに架空の名前を足す、のどちらも赤）。
+
+### CLAUDE.md の外からの見出しの名指し
+
+- CLAUDE.md の外が名指す CLAUDE.md と詳細のファイルは、ファイルと見出しが実在する。節を詳細のファイルへ移したり見出しを変えたりしたときに、CLAUDE.md の中の名指しだけを直すと、コメントの側が古いまま残る（導入時に、切れた見出しが 19 か所、フォルダの分からない名指しが約 30 か所あった）。
+- 照合はソースの規則の表の禁止の規則 5 つ：`comment-claude-md-headings-src`・`comment-claude-md-headings-tests`（C# のコメント）・`string-claude-md-headings-tests`（tests の文字列リテラル）・`comment-claude-md-headings-workflows`・`comment-claude-md-headings-scripts`（本文の全部）。見つけ方は `ClaudeMdHeadingMentions` の 1 か所で、見出しの一致は上の CLAUDE.md の照合と同じ関数（`FindBrokenLinks`）に組み直して渡す（写しを作らない）。
+  - src の文字列リテラルと生成テンプレートは見ない（製品の文言と生成物は、リポジトリの中の文書を指さない）。
+- 書き方：
+  - パスはルートから書く（`src/QuickER.Model/CLAUDE.md`「一意制約」の形。コメントでは囲みを付けなくても `<c>` で囲んでもよい）。フォルダを書かない `CLAUDE.md` はルートだけを指し、途中から書いたパスは実在しないファイルとして赤になる。
+  - パスと見出しの間に置けるのは、閉じの囲み・括弧・空白・改行・12 字までの括弧書き・「の」・「の」と短い修飾（「の不変条件」など）。続けた「」は全部見出しとして読む。
+  - コメントの折り返しをまたいでよい。見出しの中で折り返したときは、詰めた形と空白 1 つの形のどちらかで実在すればよい。空の行で切れた `//` は別の塊として読む。
+  - 見出しは全文で書く（前方だけの一致は赤）。見出しの中の箇条を指すときは、見出しを名指してから続きを「」なしで書く（「…」の … の項）。
+- 読まない形（赤にならないので、見出しの名指しには使わない）：`・` で並べた 2 つめの「」・パスより前に書いた「」・「：」で終わる「」（「ガード：」のような札の名前）・「は」「が」などの助詞で終わる続き・補間の穴をまたぐ続き・フォルダも見出しも書かない詳細のファイルの名前。
+- 照合の自己検査が書く架空の名指しは、ファイルごとの件数と理由つきで `ClaudeMdHeadingMentions.FictitiousInputFiles` に置く。件数まで照合するので、そのファイルの本物の名指しが切れても、入力が無くなっても赤になる。自己検査の入力を足し引きしたら件数を直す。
+- ガード：`SourceRuleTests`（規則 `comment-claude-md-headings-src`・`comment-claude-md-headings-tests`・`string-claude-md-headings-tests`・`comment-claude-md-headings-workflows`・`comment-claude-md-headings-scripts`／自己検査の行 `comment-claude-md-headings-paths`・`comment-claude-md-headings-gaps`・`comment-claude-md-headings-line-breaks`・`comment-claude-md-headings-inactive-branch`・`string-claude-md-headings-forms`・`string-claude-md-headings-inactive-branch`・`comment-claude-md-headings-scripts-forms`）・`rule:comment-claude-md-headings-src`・`rule:comment-claude-md-headings-tests`・`rule:string-claude-md-headings-tests`・`rule:comment-claude-md-headings-workflows`・`rule:comment-claude-md-headings-scripts`。
+
+## CI の除外（paths-ignore）の照合
+
+- ci.yml の `paths-ignore` は、テストが読むファイル（docs/・ルート直下のファイル・CLAUDE.md 群・`.github/workflows`・`scripts`）に当たる項目を持たない。持つと、その変更だけのときにガードが走らないままマージできる。push と pull_request は同じ一覧にし、対象を絞る `paths` は使わない。
+- 項目の読み取りは `WorkflowPathFilters` の 1 か所。読むのは 1 行に 1 つの二重引用符・一重引用符・引用符なしの文字列（行末のコメントを付けてよい）だけで、YAML として正しくてもほかの書き方（`[ ]` の一覧・キーと同じ行の値・別名とアンカー・`\` の入った二重引用符・続きの行・入れ子・行の途中のキー）と、パターンの `?`・`+`・`[ ]`・先頭の `!` は、行の番号つきで赤にする。黙って読み飛ばすと、その項目が除外するファイルを照合が見ない。
+- パターンは `*` が `/` を越えず、`**` は越え、`**/` は 0 個のフォルダにも当たる。
+- ガード：`WorkflowGuardTests.PathsIgnore_DoesNotSkipFilesTheGuardsRead`（本物の ci.yml）・`ParityTests`（自己検査の行 `ci-paths-ignore-forms-probe`・`ci-paths-ignore-globs-probe`）・`parity:ci-paths-ignore-forms-probe`・`parity:ci-paths-ignore-globs-probe`。
 
 ## CHANGELOG の項目の長さ
 
@@ -187,7 +208,7 @@ CHANGELOG（英日）の Unreleased の項目は、CONTRIBUTING の「書き方�
   3. ルートの索引のその領域の行を、文を変えずにフォルダの索引へ移し、ルートには入口の行を残す。
   4. 前置きの後に「読む順（作業 → 読むファイル）」を置く。
 - 分けた後に規則を足して上限に近づいたとき（足した後の字数が上限を超えるなら、同じ変更の中で分ける）：
-  - 詳細のファイル（30,000 字）：1 つの作業で一緒に読む節のまとまりを、同じフォルダの新しい `CLAUDE.話題.md` へ見出しごと移す。索引の見出しは変えず、元のパスを検索して、移した見出しの名指し（索引の行の「→」・「読む順」・ほかの CLAUDE.md と詳細のファイル・src とテストのコメント・ワークフロー・スクリプト）を全部新しいパスへ直す。コメントとワークフロー・スクリプトの CLAUDE.md への名指しは照合が見ないので、直し忘れても赤にならない。`ClaudeMdReferenceTests.NotRowIds` に載る語のある節を移すときは、その行のパスも直す。1 つの節だけで上限に近いときは、先に節の中を見出しで分け、足した見出しの行を索引に足す。
+  - 詳細のファイル（30,000 字）：1 つの作業で一緒に読む節のまとまりを、同じフォルダの新しい `CLAUDE.話題.md` へ見出しごと移す。索引の見出しは変えず、元のパスを検索して、移した見出しの名指し（索引の行の「→」・「読む順」・ほかの CLAUDE.md と詳細のファイル・src とテストのコメント・ワークフロー・スクリプト）を全部新しいパスへ直す。直し忘れは「CLAUDE.md の外からの見出しの名指し」の規則が赤にするが、元の見出しを索引に残したときは古いパスのままでも着くので、赤にならない。`ClaudeMdReferenceTests.NotRowIds` に載る語のある節を移すときは、その行のパスも直す。1 つの節だけで上限に近いときは、先に節の中を見出しで分け、足した見出しの行を索引に足す。
   - 分けたフォルダの索引（40,000 字）：影響の文の細目を詳細の側へ寄せて行を詰める。足りなければ、サブフォルダだけに当たる領域を、そのサブフォルダの `CLAUDE.md` へ、節と索引の行を移す。行はそこに「設計判断と不変条件の索引」の見出しを立てて置き、ルートの索引に、見出しを付けずにその `CLAUDE.md` を指す入口の行を足す。移した行の「→」と、移した見出しのほかの名指しは、上の項と同じく新しいパスへ直す。
   - 話題の名前は短くする。索引の行はパスの字数も数えるので、長い名前は 600 字の上限に当たる。
 - ガード：`ParityTests`（行 `claude-md-files-within-limits`・`claude-md-file-limits-probe`・`claude-md-split-headings-match-index`・`claude-md-split-headings-probe`）・`parity:claude-md-files-within-limits`・`parity:claude-md-file-limits-probe`・`parity:claude-md-split-headings-match-index`・`parity:claude-md-split-headings-probe`。

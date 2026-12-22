@@ -327,16 +327,25 @@ internal static class PlanSelection
     }
 
     /// <summary>
-    /// 先回りの並び：いま選んでいる項目に、単調な周の規則（<see cref="SelectionRules.MonotoneRounds"/>）を何も外れなくなるまで当てた並びの状態
+    /// 先回りの並び：いま選んでいる項目に、周の規則のうち <see cref="SelectionRules.MonotoneRounds"/> を何も外れなくなるまで当てた並びの状態
     /// </summary>
     /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
     /// <param name="context">選んだ項目に依らない文脈</param>
     /// <remarks>
     /// <para>
-    /// 単調な規則は選んだ項目が減るほど外す項目が増えるだけなので、この並びは、今の並びから周（単調でない規則を含む）が作る最終の計画の
-    /// 並びを含む。この並びに残らない項目は、最終の計画に残らない。読むのは、作り直す表の先回り（<see cref="RebuiltTablesAfterMonotoneRules"/>）と、
-    /// 既定の主キー名の規則が候補の生き残りを試す並び（<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）。
+    /// 最終の計画の並びの見込みで、最終の計画の並びを含むとは限らない。例：SQL Server で、既定の主キー名が重なる主キーの変更 2 つと、
+    /// その新しい主キーの列を子に持つ SET NULL の外部キーの作り直しを選ぶと、先回りでは外部キーが外れるが、周では主キーの変更が重なりで外れて
+    /// 列が NULL 許容のまま残り、外部キーが残る。その外部キーの今の名前と同じ名前の一意制約を持つ表の追加（図に同じ制約名が
+    /// 2 つある形）も、同じ理由で先回りにだけ残らない。
     /// </para>
+    /// <para>
+    /// 読む側は 2 つで、それぞれ別の理由でこの並びに頼れる。
+    /// </para>
+    /// <list type="bullet">
+    /// <item>作り直す表の先回り（<see cref="RebuiltTablesAfterMonotoneRules"/>。SQLite だけ）：作り直す表は、最終の計画の作り直す表を含む</item>
+    /// <item>既定の主キー名の規則が候補の生き残りを試す並び（<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）：含むことに頼らない。
+    /// 途中の周で候補が欠けても、後の周が拾う</item>
+    /// </list>
     /// <para>
     /// 周の本体（<see cref="Rounds"/>）を共有し、写しを置かない。外した項目の名指しと外した項目は捨てる（周の警告にも外した項目の一覧にも入れない）。
     /// </para>
@@ -353,11 +362,18 @@ internal static class PlanSelection
     /// <param name="context">選んだ項目に依らない文脈</param>
     /// <param name="liveSchema">DB の今の図</param>
     /// <remarks>
+    /// <para>
     /// ビューの規則（<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）と位置の規則
-    /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>）が判定器へ渡す作り直す表を決める。先回りの並びは最終の計画の並びを
-    /// 含むので、作り直す表の集合も最終の計画の作り直す表を含む。今の並びのまま決めると、同じ周の後ろの規則か後の周の規則が外す項目
-    /// （守る表の主キーの変更を前提にする別の表の外部キーなど）を作り直しの理由に数え、最終の計画が作り直さない表を作り直しの形で試して、
-    /// 列の追加を偽の警告つきで外したまま残す。
+    /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>）が判定器へ渡す作り直す表を決める。今の並びのまま決めると、
+    /// 同じ周の後ろの規則か後の周の規則が外す項目（守る表の主キーの変更を前提にする別の表の外部キーなど）を作り直しの理由に数え、最終の計画が
+    /// 作り直さない表を作り直しの形で試して、列の追加を偽の警告つきで外したまま残す。
+    /// </para>
+    /// <para>
+    /// この集合は、最終の計画の作り直す表を含む（作り直す表を計画する方言は SQLite だけ）。先回りの規則のうち単調でない 2 つが崩さないため。
+    /// 列が残らない表の規則：先回りから除いた規則のうち列の削除を外すのはビューの規則と位置の規則で、どちらも原因の表の列の削除を全部外すので、
+    /// 先回りが外した列の削除が最終の計画に残ることは無い。SET NULL の規則：SQLite では何も外さない
+    /// （<see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/> が <c>false</c>）。
+    /// </para>
     /// </remarks>
     internal static IReadOnlySet<string> RebuiltTablesAfterMonotoneRules(
         IReadOnlyList<SchemaDiffItem> items,

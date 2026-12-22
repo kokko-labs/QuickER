@@ -5,7 +5,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// QuickER.Tests の札の対象の表の一覧（減るだけの写し <c>row-baseline.json</c> と照合する。TestSupport/CLAUDE.md
+/// QuickER.Tests の札の対象の表の一覧（減るだけの写し <c>row-baseline.json</c> と照合する。tests/QuickER.Tests/TestSupport/CLAUDE.md
 /// 「分岐の軸の台帳と新しい行の札」）
 /// </summary>
 /// <remarks>

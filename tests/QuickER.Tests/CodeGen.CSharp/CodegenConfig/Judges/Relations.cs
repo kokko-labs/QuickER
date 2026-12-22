@@ -158,7 +158,7 @@ internal static class Relations
 
     /// <summary>
     /// 分割出力で方言の指定順を入れ替えて生成しても、<c>.g.cs</c> のファイル（相対パスと内容）と診断の文の集合が同じ
-    /// （CLAUDE.md「マルチターゲット × rowversion」：統一先は指定順の先頭でなく行バージョンと解決した方言で決まる。
+    /// （src/QuickER.CodeGen.CSharp/CLAUDE.md「マルチターゲット × rowversion」：統一先は指定順の先頭でなく行バージョンと解決した方言で決まる。
     /// 出力の順だけは違ってよい＝元の <c>DialectOrderInvarianceTests</c> と同じ比べ方）
     /// </summary>
     /// <remarks>

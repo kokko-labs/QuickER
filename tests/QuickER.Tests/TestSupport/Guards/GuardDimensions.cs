@@ -75,6 +75,7 @@ internal static class GuardDimensions
             Table,
             SourceRules.All.Count + SourceRuleProbes.All.Count,
             [
+                "tests/QuickER.Tests/TestSupport/Guards/Finders/ClaudeMdHeadingMentions.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/Finders/CultureDependentText.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/Finders/FileWriteCalls.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/Finders/PathPrefixCalls.cs",
@@ -84,6 +85,7 @@ internal static class GuardDimensions
                 "tests/QuickER.Tests/TestSupport/Guards/GuardScan.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRule.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbe.cs",
+                "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbes.ClaudeMdHeadings.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbes.Gui.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbes.Mcp.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbes.Names.cs",
@@ -93,6 +95,7 @@ internal static class GuardDimensions
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbes.Text.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleProbes.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRuleTests.cs",
+                "tests/QuickER.Tests/TestSupport/Guards/SourceRules.ClaudeMdHeadings.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRules.Gui.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRules.Mcp.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/SourceRules.Names.cs",

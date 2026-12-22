@@ -71,8 +71,8 @@ internal sealed class SelectionState
         );
 
     /// <summary>
-    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びに単調でない規則を除いた周の規則
-    /// （<see cref="SelectionRules.MonotoneRounds"/>）を何も外れなくなるまで当てた並びの作り直す表）。ビューの規則と位置の規則が読む
+    /// 先回りの並びの作り直す表の集合（<see cref="PlanSelection.RebuiltTablesAfterMonotoneRules"/>＝この並びに
+    /// <see cref="SelectionRules.MonotoneRounds"/> の規則を何も外れなくなるまで当てた並びの作り直す表）。ビューの規則と位置の規則が読む
     /// </summary>
     /// <exception cref="InvalidOperationException">live の図が無い（作り直す表は live の図からしか求められない）</exception>
     public IReadOnlySet<string> ProjectedRebuiltTables =>
@@ -89,14 +89,14 @@ internal sealed class SelectionState
     public IReadOnlySet<string>? ComputedProjectedRebuiltTables => _projectedRebuiltTables;
 
     /// <summary>
-    /// この並びから <paramref name="withdrawn"/> を除いた並びに、単調な周の規則を何も外れなくなるまで当てた並び
+    /// この並びから <paramref name="withdrawn"/> を除いた並びの、先回りの並び
     /// （<see cref="PlanSelection.SettleMonotoneRules"/>）に残る項目（参照で比べる）
     /// </summary>
     /// <param name="withdrawn">先に除く項目（この並びの項目。並びの順は問わない）</param>
     /// <remarks>
     /// <para>
-    /// 先回りの並びに残らない項目は、除いた後の並びから周が作る最終の計画にも残らない。既定の主キー名の規則
-    /// （<see cref="SelectionRules.ExcludePrimaryKeysWithCollidingDefaultNames"/>）が、候補を外すかを決めるときに読む。
+    /// 既定の主キー名の規則（<see cref="SelectionRules.ExcludePrimaryKeysWithCollidingDefaultNames"/>）が、候補を外すかを決めるときに読む。
+    /// 除いた後の並びから周が作る最終の計画の見込みで、ここに残らない項目が最終の計画に残ることもある。
     /// </para>
     /// <para>
     /// 同じ除く項目の集合（並びの位置の集合で見分ける）には 1 回だけ求めて覚える（除く項目の無い並びは、並び 1 つにつき 1 回）。

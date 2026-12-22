@@ -17,7 +17,8 @@ namespace QuickER.Services;
 /// VM へ触れずに済む分離点。VM の能力は <see cref="IDiagramTransferHost"/> 経由で借りる。
 /// </para>
 /// <para>
-/// 完了通知の規則は CLAUDE.md「完了通知の提示先」「出力形式の情報欠落告知」節のとおり:
+/// 完了通知の規則は src/QuickER.Gui/CLAUDE.md「完了通知の提示先」と
+/// src/QuickER.Gui/Services/CLAUDE.md「出力形式の情報欠落告知（Mermaid / DBML）」のとおり:
 /// 外部形式の出力完了はモーダル・欠落があれば形式ごとにセッション 1 回だけ内訳付き
 /// （<see cref="ShowInformationDetails"/> 形式）で提示する。告知済み記録の寿命は本サービスの
 /// 寿命（＝VM と同じ）＝セッション単位で保持する。

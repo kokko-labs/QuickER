@@ -31,7 +31,7 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
   - 訳は StartAsync が一時フォルダを消した後に投げる。チャット（`Copilot_ConnectFailed` の差し込み）とモック生成の両方へ、共有の `CopilotRuntimeClient` を通って届く。
 - 接続断の判定（`IsConnectionLost`）は、SDK 内部の `Microsoft.Copilot.ConnectionLostException` を名前で引く。SDK 2.x はランタイムのエラー応答を IOException に包まずに `RemoteRpcException` で投げる（接続を捨てない側）。
 - ガード：
-  - `CopilotRuntimeClientConnectionTests.Start_WhenLaunchFails_LeavesNoWorkingDirectory`（行 `protocol-3-runtime`）：製品の StartAsync で本物の SDK に偽のランタイム（`tests/QuickER.Tests.FakeCodexAppServer` の Copilot の型＝第 1 引数 `--headless` で LSP の枠を話し、connect にプロトコル 3 を名乗る）を起動させる。CLI の更新の案内・内側の SDK の文言・一時フォルダの後始末を見る。
+  - `CopilotRuntimeClientConnectionTests.Start_WhenLaunchFails_LeavesNoWorkingDirectory`（行 `protocol-3-runtime`）：製品の StartAsync で本物の SDK に偽のランタイム（`tests/QuickER.Tests.FakeCodexAppServer` の Copilot の型＝第 1 引数 `--headless` で LSP の枠を話し、connect にプロトコル 3 を名乗る）を起動させる。CLI の更新の案内・内側の SDK の文言・一時フォルダの後始末を見る。一時フォルダは、フォルダを作る処理を包んで控えたこのクライアントの 1 つだけを見る（親の `%TEMP%\QuickER\copilot` は QuickER の全プロセスが共有するので、一覧の前後では比べない）。
   - `CopilotRuntimeClientConnectionTests.SdkFailureShapes_AreClassified`：接続断の形と、訳す形（範囲の下・上）・訳さない形（範囲の中・版の報告なし・ほかの例外）の分類。
   - mutation 実証済み：訳を外す・境目の反転・文言の固定文の 1 文字・接続断の旧い型の名前・パスを渡さない、のどれも赤。
 - 残余：`Mode` を `Empty` に変える変異は、偽物が connect までしか話さないのでオフラインでは赤にならない。根拠は SDK のソース（モードを読むのは Empty かどうかだけ）と、実機のモック生成。

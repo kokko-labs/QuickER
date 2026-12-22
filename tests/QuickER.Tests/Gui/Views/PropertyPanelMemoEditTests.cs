@@ -132,7 +132,7 @@ public class PropertyPanelMemoEditTests
     /// </summary>
     /// <remarks>
     /// 確定を <c>LostFocus</c> にした以上、畳む操作で論理フォーカスを外へ出す配線
-    /// （CLAUDE.md の不変条件「パネルを畳むときは論理フォーカスを残さない」）がメモ欄にも
+    /// （src/QuickER.Gui/Views/CLAUDE.md「パネルを畳むときは、その中に論理フォーカスを残さない」）がメモ欄にも
     /// 効いていなければ、打った内容が黙って消える。
     /// </remarks>
     [Fact(DisplayName = "メモ欄の入力中にパネルを畳んでも、入力はモデルへ確定する")]

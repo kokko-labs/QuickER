@@ -14,15 +14,15 @@ namespace QuickER.Tests.CodeGen.CSharp.CodegenConfig.Judges;
 ///   <item>表ごとに <c>{幹}Entity</c>（常に）・<c>{幹}EditModel</c>・<c>{幹}Mapper</c>（各オプション）。型名は docs「Generated type names」。</item>
 ///   <item>Repository 契約 <c>I{幹}Repository</c> は契約を生成するとき単一主キーの表だけ（docs「What gets generated」の前提）。
 ///   QuickER 版の実装 <c>{幹}Repository</c> は方言ごとに 1 つ（方言の名前空間）、<c>EfCore{幹}Repository</c>・<c>InMemory{幹}Repository</c>・
-///   <c>I{幹}RemoteRepository</c>・<c>Http{幹}RemoteRepository</c> は各機能（CLAUDE.md「DB アクセスの排他と単独出力」
+///   <c>I{幹}RemoteRepository</c>・<c>Http{幹}RemoteRepository</c> は各機能（src/QuickER.CodeGen.CSharp/CLAUDE.md「DB アクセスの排他と単独出力」
 ///   「リモート契約生成」「HTTP クライアントのバケット分離」・docs「Bidirectional sync support」）。</item>
 ///   <item>同期の記述子 <c>GeneratedSyncTables</c>、EF Core の <c>QuickErDbContext</c> と主キーを持つ表ごとの <c>DbSet</c>（Fluent の構成の中身は見ない）。</item>
 ///   <item>DI の拡張メソッド：<c>AddGeneratedSqlServerRepositories</c> / <c>AddGeneratedSqliteRepositories</c>（方言ごと）・
 ///   <c>AddGeneratedEfCoreRepositories</c>・<c>AddGeneratedInMemoryRepositories</c>・<c>AddGeneratedHttpRemoteRepositories</c>。</item>
 ///   <item>列の属性：計算列に <c>[ComputedColumn]</c>、主キーでない採番列に <c>[IdentityColumn]</c>、行バージョンに解決した列にだけ
-///   <c>[StoreGeneratedColumn]</c>、除外 ON の無制限バイナリに <c>[UnboundedBinaryColumn]</c>（CLAUDE.md「DB が値を作る列の書き込み除外」）、
-///   注釈 ON で <c>[DbColumnMeta]</c>（CLAUDE.md「DB 定義メタ属性」）、親参照ナビゲーションの <c>[JsonIgnore]</c> はオプションどおり。</item>
-///   <item>値オブジェクト：外部キーの列は親の列の値オブジェクト型を共有する（CLAUDE.md「FK 列の値オブジェクト型統一」）。
+///   <c>[StoreGeneratedColumn]</c>、除外 ON の無制限バイナリに <c>[UnboundedBinaryColumn]</c>（src/QuickER.CodeGen.CSharp/CLAUDE.md「DB が値を作る列の書き込み除外」）、
+///   注釈 ON で <c>[DbColumnMeta]</c>（src/QuickER.CodeGen.CSharp/CLAUDE.md「DB 定義メタ属性」）、親参照ナビゲーションの <c>[JsonIgnore]</c> はオプションどおり。</item>
+///   <item>値オブジェクト：外部キーの列は親の列の値オブジェクト型を共有する（src/QuickER.CodeGen.CSharp/CLAUDE.md「FK 列の値オブジェクト型統一」）。
 ///   GuidKey は文字列の主キーの値オブジェクトの基底が <c>ValueObjectGuidKeyBase</c>（docs「GUID keys for string primary keys」）。</item>
 /// </list>
 /// <para>名前空間は名前空間の規則（<see cref="CodegenNamespaces"/>）と同じものを期待する。</para>

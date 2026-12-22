@@ -139,22 +139,31 @@ public sealed class WorkflowGuardTests
     /// <remarks>
     /// 文書のガード（docs の索引・CLAUDE.md・ライセンス文書のパリティ）は docs/ とルート直下のファイルと、
     /// 領域のフォルダの CLAUDE.md とその詳細のファイル（<see cref="ClaudeMdReferenceTests.ClaudeMdFiles"/>）を読む。
+    /// 名指しの実在のガードは、ワークフロー（.github/workflows）とスクリプト（scripts）も読む。
     /// それらを paths-ignore に入れると、文書だけの変更ではガードが走らずにマージできてしまう。
-    /// GitHub Actions のパスの照合では <c>*</c> は <c>/</c> を越えず、<c>**</c> は越える。
+    /// 項目の読み取りとパスの照合は <see cref="WorkflowPathFilters"/>（読めない書き方の項目は赤にする）。
     /// </remarks>
     [Fact(
-        DisplayName = "ci.yml の paths-ignore は docs/ とルート直下のファイルと領域のフォルダの CLAUDE.md 群を除外しない"
+        DisplayName = "ci.yml の paths-ignore は docs/ とルート直下のファイルと領域のフォルダの CLAUDE.md 群とワークフローとスクリプトを除外しない"
     )]
     public void PathsIgnore_DoesNotSkipFilesTheGuardsRead()
     {
-        var lists = PathsIgnoreLists(ReadWorkflow("ci.yml"));
+        var filters = WorkflowPathFilters.Read(ReadWorkflow("ci.yml"));
+        var lists = filters.Lists.Select(list => list.Patterns).ToList();
 
+        filters
+            .Unreadable.Should()
+            .BeEmpty(
+                "paths-ignore の項目は 1 行に 1 つの文字列で書き（読めない項目が除外するファイルを照合が見ない）、対象を絞る paths は使わない"
+            );
         lists.Should().HaveCount(2, "push と pull_request の両方に paths-ignore がある");
         lists[1].Should().Equal(lists[0], "push と pull_request で除外の範囲をそろえる");
 
         var readByGuards = Directory
             .EnumerateFiles(Path.Combine(Root, "docs"), "*", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Root))
+            .Concat(Directory.EnumerateFiles(Path.Combine(Root, ".github", "workflows"), "*.yml"))
+            .Concat(Directory.EnumerateFiles(Path.Combine(Root, "scripts"), "*.ps1"))
             .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
             .Concat(ClaudeMdReferenceTests.ClaudeMdFiles().Keys)
             .Distinct(StringComparer.Ordinal)
@@ -166,11 +175,13 @@ public sealed class WorkflowGuardTests
                 "CLAUDE.md",
                 "tests/CLAUDE.md",
                 "tests/QuickER.Tests/TestSupport/CLAUDE.engines.md",
+                ".github/workflows/ci.yml",
+                "scripts/run-mutation.ps1",
             ]);
 
         foreach (var pattern in lists[0])
         {
-            var matcher = GlobToRegex(pattern);
+            var matcher = WorkflowPathFilters.ToRegex(pattern);
 
             readByGuards
                 .Where(path => matcher.IsMatch(path))
@@ -1853,53 +1864,6 @@ public sealed class WorkflowGuardTests
         names.Should().NotBeEmpty("pack-packages.ps1 から一覧を読み取れなかった");
 
         return names;
-    }
-
-    /// <summary>ワークフローの paths-ignore の一覧を、出てくる順にすべて読む</summary>
-    private static List<List<string>> PathsIgnoreLists(string workflow)
-    {
-        var lists = new List<List<string>>();
-        List<string>? current = null;
-
-        foreach (var line in workflow.Split('\n').Select(l => l.TrimEnd('\r')))
-        {
-            if (line.Trim() == "paths-ignore:")
-            {
-                current = [];
-                lists.Add(current);
-                continue;
-            }
-
-            if (current is null)
-            {
-                continue;
-            }
-
-            var item = Regex.Match(line, @"^\s*-\s*""(?<pattern>[^""]+)""\s*$");
-
-            if (item.Success)
-            {
-                current.Add(item.Groups["pattern"].Value);
-            }
-            else if (!line.TrimStart().StartsWith('#'))
-            {
-                current = null;
-            }
-        }
-
-        return lists;
-    }
-
-    /// <summary>GitHub Actions のパスのパターンを正規表現へ変える（<c>**</c> と <c>*</c> だけを扱う）</summary>
-    private static Regex GlobToRegex(string pattern)
-    {
-        var body = Regex
-            .Escape(pattern)
-            .Replace(@"\*\*", "\u0000")
-            .Replace(@"\*", "[^/]*")
-            .Replace("\u0000", ".*");
-
-        return new Regex($"^{body}$");
     }
 
     /// <summary>偽の dotnet の 1 回の呼び出しの記録</summary>

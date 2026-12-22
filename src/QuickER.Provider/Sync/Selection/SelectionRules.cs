@@ -56,7 +56,7 @@ internal static partial class SelectionRules
     ];
 
     /// <summary>
-    /// 周ごとに流す規則の表から、単調でない 3 つの規則（DB のビュー・トリガー・索引を壊す変更の規則
+    /// 周ごとに流す規則の表から、先回りの並びに使えない 3 つの規則（DB のビュー・トリガー・索引を壊す変更の規則
     /// <see cref="ExcludeChangesBreakingLiveDependents"/>・位置で読み書きする物の表の列の位置を動かす変更の規則
     /// <see cref="ExcludeChangesShiftingPositionalDependents"/>・既定の主キー名が重なる主キーを作る項目の規則
     /// <see cref="ExcludePrimaryKeysWithCollidingDefaultNames"/>）を除いた並び（表の順のまま）
@@ -68,14 +68,18 @@ internal static partial class SelectionRules
     /// （<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）。
     /// </para>
     /// <para>
-    /// 残る規則は、選んだ項目が減るほど外す項目が増えるだけ（単調）なので、今の並びに残る規則を何も外れなくなるまで当てた並びは、最終の計画の
-    /// 並びを含む。DB の外の照合順序の親のキーへの外部キーの規則（<see cref="ExcludeForeignKeysToUncheckableParentKeys"/>）は、取込の事実と
-    /// 項目そのものだけで外すので、ほかの項目が外れても外す項目は変わらない。除く規則は先回りの並びに項目を残すだけなので、含む向きは崩れない。ビューの規則と位置の規則は、その表自身の項目が外れると
-    /// 壊れなくなりうる。既定の主キー名の規則は、重なる相手の項目が外れると外さなくなる（候補が 1 つに減る）。どちらも単調でない。既定の
-    /// 主キー名の規則はこの並びを読むので、表に入れると周が自分を呼び返す。
+    /// 除く 3 つは単調でない（単調＝選んだ項目が減るほど外す項目が増えるだけ）。ビューの規則と位置の規則は、その表自身の項目が外れると
+    /// 壊れなくなりうる。既定の主キー名の規則は、重なる相手の項目が外れると外さなくなる（候補が 1 つに減る）うえ、この並びを読むので、表に
+    /// 入れると周が自分を呼び返す。
     /// </para>
     /// <para>
-    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、この 3 つの規則を除くこの 1 か所だけ。
+    /// 残る規則にも、単調でないものが 2 つある。列が残らない表の規則（<see cref="ExcludeDropsLeavingNoColumns"/>）は、列の削除が 1 つ外れると
+    /// 残りを外さなくなり、SET NULL の規則（<see cref="ExcludeSetNullForeignKeysOnNotNullColumns"/>）は、子の列を NOT NULL にする主キーの変更が
+    /// 外れると外部キーを外さなくなる。だから、この表を何も外れなくなるまで当てた並びは、最終の計画の並びを含むとは限らない。読む側が何に頼れるかは
+    /// <see cref="PlanSelection.SettleMonotoneRules"/> に書く。
+    /// </para>
+    /// <para>
+    /// 表の写しを書き下さない（表が 2 つに割れる）。ここで規則を名指すのは、この 3 つを除くこの 1 か所だけ。
     /// </para>
     /// </remarks>
     internal static readonly SelectionRule[] MonotoneRounds =

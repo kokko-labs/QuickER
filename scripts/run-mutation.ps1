@@ -138,13 +138,13 @@ function Get-TestServerStartFailureLineCount {
 #   名前空間（CodeGen.CSharp と生成フィクスチャの下・サンプル・公開 API・CLI・MCP）と、範囲のファイルの集合の外が覆う行を全部覆う
 #   形式の往復の名前空間に絞る（2026-12-14 に集合の外の名前空間ごとに coverlet で確かめた）。さらに計装の下で 1 件の取得が上限を超える
 #   重い 4 クラス（書式のカルチャ・簡易 DSL の総当たり・名前の総当たり・パラメータ名）を除く（除かないと取得の時間切れで Dubious になり、
-#   全部の変異の検査に足されて 1 件が上限まで延びる）。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md の
-#   「CodeGen の範囲」）。-TestsOnly は持たない
+#   全部の変異の検査に足されて 1 件が上限まで延びる）。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md
+#   「変異テストの範囲と時間」の CodeGen の範囲の項）。-TestsOnly は持たない
 # - CodeGen の診断の範囲（codegen-diagnostics・休止中）：エスケープの範囲と同じ形で、流すテストに CodeGen.UI を足す（範囲のファイルの
 #   集合の外が覆う行を、形式の往復と CodeGen.UI が全部覆う。2026-12-14 に coverlet で確かめた）。除くクラスはエスケープと同じ 4 つ
 # - CodeGen のクエリの範囲（codegen-queries・休止中）：エスケープの範囲と同じ形で、流すテストに MCP のツールを足す。除くクラスは
 #   簡易 DSL の総当たりを除いた 3 つ（簡易 DSL の総当たりは docs の意味をオラクルで照らしてクエリの範囲の変異を殺す網なので残す）。
-#   診断とクエリの範囲は休止中でも表に置く（再開のときにそのまま流せる。休止の理由と再開の合図は同じ CLAUDE.mutation-scopes.md の「CodeGen の範囲」）。
+#   診断とクエリの範囲は休止中でも表に置く（再開のときにそのまま流せる。休止の理由と再開の合図は上のエスケープの項が指す節）。
 #   CodeGen の残りの範囲（codegen-rest・休止中）は表に置かない
 $modelSettings = @{
     Solution = 'stryker/QuickER.TestsOnly.slnx'

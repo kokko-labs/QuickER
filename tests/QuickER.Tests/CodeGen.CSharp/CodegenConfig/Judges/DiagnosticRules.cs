@@ -351,22 +351,22 @@ internal sealed record DiagnosticExpectation(
 /// <list type="table">
 ///   <item><term>A MapperRequiresEntityAndEditModel</term><description>Mapper は EditModel を参照する（CSharpCodeGenerationService.Validate のコメント）</description></item>
 ///   <item><term>A RepositoryRequiresDataAnnotations</term><description>Repository 契約は [Table] / [Key] / [Column] を読む（同上）</description></item>
-///   <item><term>A RemoteRequiresContract</term><description>CLAUDE.md「リモート契約生成」：契約が 1 つも無い構成でのリモート指定は生成時エラー</description></item>
+///   <item><term>A RemoteRequiresContract</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「リモート契約生成」：契約が 1 つも無い構成でのリモート指定は生成時エラー</description></item>
 ///   <item><term>A CompositeKey（警告）</term><description>複合主キーの表を名指し（Validate のコメント「警告: 複合主キー」）</description></item>
-///   <item><term>A MultiTargetEfCoreExclusive</term><description>CLAUDE.md「DB アクセスの排他と単独出力」：マルチターゲットと EF Core は排他</description></item>
-///   <item><term>A MultiTargetRowVersionColumns（情報）</term><description>CLAUDE.md「マルチターゲット × rowversion」1.：統一した列を Info で通知</description></item>
-///   <item><term>A SyncSupportRequiresRepositories / RequiresDialects</term><description>CLAUDE.md（ルート）「同期の生成条件と診断」・docs/cli.md の GenerateSyncSupport</description></item>
+///   <item><term>A MultiTargetEfCoreExclusive</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「DB アクセスの排他と単独出力」：マルチターゲットと EF Core は排他</description></item>
+///   <item><term>A MultiTargetRowVersionColumns（情報）</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「マルチターゲット × rowversion」1.：統一した列を Info で通知</description></item>
+///   <item><term>A SyncSupportRequiresRepositories / RequiresDialects</term><description>src/QuickER.Runtime.Sync/CLAUDE.generation.md「生成の条件と診断」・docs/cli.md の GenerateSyncSupport</description></item>
 ///   <item><term>B RelationshipCompositeSkipped（警告）</term><description>複合外部キーは単一キー前提の生成からナビゲーションを外す（CSharpGenerationModelBuilder.ResolveAllNavigations）</description></item>
 ///   <item><term>B RepositorySingleKeyOnly（警告）</term><description>docs「What gets generated」：Repository は単一主キーが前提。契約を生成するとき、主キーが 1 列でない表（複合主キー・主キーなし）を名指し（CSharpGenerationModelBuilder.BuildRepositoryClass の HasSinglePrimaryKey）</description></item>
 ///   <item><term>B QuerySkippedWithoutRepository（警告）</term><description>docs「Limits of the simple DSL and named queries」：名前付きクエリは表の Repository のメソッドなので、契約を生成するとき、Repository を作らない表のクエリを 1 件ずつ名指し（CSharpGenerationModelBuilder.WarnQueriesWithoutRepository。表の警告と同じ条件で、契約を生成しない構成では出さない）</description></item>
 ///   <item><term>B EfCoreKeylessTableExcluded（警告）</term><description>EF Core はマップする全エンティティ型にキーを要求するので、EF Core を生成するとき主キーの無い表を DbContext から外して名指し（CSharpGenerationModelBuilder.BuildEfCoreModel）</description></item>
-///   <item><term>B ValueObjectForeignKeyUnified（情報）</term><description>CLAUDE.md「FK 列の値オブジェクト型統一」：列名の違う外部キーが寄ったら名指し</description></item>
+///   <item><term>B ValueObjectForeignKeyUnified（情報）</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「FK 列の値オブジェクト型統一」：列名の違う外部キーが寄ったら名指し</description></item>
 ///   <item><term>B IncludeGraphSkippedNavigations（情報）</term><description>自己参照は有限の Include ツリーに写せない辺を名指し（CSharpGenerationModelBuilder.IncludeGraph のコメント。契約があるときだけ）</description></item>
 ///   <item><term>C ExcludedUnboundedBinaryColumns（情報）</term><description>docs「Excluding unbounded binary columns」：除外 ON で除外した列を名指し</description></item>
-///   <item><term>C ComputedColumns / IdentityColumns（情報）</term><description>CLAUDE.md「計算列・生成列」「DB が値を拒む採番列」：除外列を常に名指し</description></item>
+///   <item><term>C ComputedColumns / IdentityColumns（情報）</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「計算列・生成列」「DB が値を拒む採番列」：除外列を常に名指し</description></item>
 ///   <item><term>C NotNullComputedColumns（警告）</term><description>同期かマルチターゲットで、式を評価しないエンジンへも書く構成のときだけ（AddNotNullComputedColumnWarning のコメント）</description></item>
-///   <item><term>C NotNullIdentityColumns（警告）</term><description>CLAUDE.md「DB が値を拒む採番列」：実効方言のどれかが持てない（SQLite）とき</description></item>
-///   <item><term>C NonCanonicalTypeSpellingColumns（情報）</term><description>CLAUDE.md「同義の型表記の保存」：注釈 ON で綴りが戻らない列があるとき</description></item>
+///   <item><term>C NotNullIdentityColumns（警告）</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「DB が値を拒む採番列」：実効方言のどれかが持てない（SQLite）とき</description></item>
+///   <item><term>C NonCanonicalTypeSpellingColumns（情報）</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「同義の型表記の保存（verbatim 併記）」：注釈 ON で綴りが戻らない列があるとき</description></item>
 ///   <item><term>C NullablePrimaryKeyColumns（情報）</term><description>src/QuickER.CodeGen.CSharp/CLAUDE.md「主キーの列の NULL 許容」：NULL 許容の印のある主キーの列を NOT NULL とみなして名指し</description></item>
 ///   <item><term>C SyncSupportTables / SyncSupportUnboundedBinaryColumns（情報）</term><description>docs「Bidirectional sync support」・CSharpCodeGenerationService の同期の Info</description></item>
 /// </list>
@@ -656,7 +656,7 @@ internal static class DiagnosticRules
     }
 
     /// <summary>
-    /// 方言が「指定した値を拒む採番列」を持てるか（CLAUDE.md「DB が値を拒む採番列」：持てないのは MySQL・SQLite。
+    /// 方言が「指定した値を拒む採番列」を持てるか（src/QuickER.CodeGen.CSharp/CLAUDE.md「DB が値を拒む採番列」：持てないのは MySQL・SQLite。
     /// QuickER 版 Repository の方言は SQL Server と SQLite だけ）
     /// </summary>
     private static bool CanHoldIdentityColumn(string dialect) =>

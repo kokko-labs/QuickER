@@ -59,20 +59,20 @@ internal sealed record CodegenProbeFacts(
 /// </summary>
 /// <remarks>
 /// <para>
-/// GuidKey：docs「GUID keys for string primary keys」・CLAUDE.md「GuidKey 値オブジェクトの長さ検証」（列幅 36 以上で引数なし <c>Create()</c> が GUID を採番）。
+/// GuidKey：docs「GUID keys for string primary keys」・src/QuickER.CodeGen.CSharp/CLAUDE.md「GuidKey 値オブジェクトの長さ検証」（列幅 36 以上で引数なし <c>Create()</c> が GUID を採番）。
 /// </para>
 /// <para>
-/// 書き込み除外：CLAUDE.md「DB が値を作る列の書き込み除外」の表（計算列・採番列は方言のゲートなし、行バージョンは
+/// 書き込み除外：src/QuickER.CodeGen.CSharp/CLAUDE.md「DB が値を作る列の書き込み除外」の表（計算列・採番列は方言のゲートなし、行バージョンは
 /// <c>dialect_assigns_store_generated</c> のゲートあり＝採番するのは SQL Server だけ）。<c>EntitySaveMetadata</c> は方言のエンジンの固定 infra に
 /// あり、インラインならエンジンの名前空間（<see cref="CodegenNamespaces.DialectEngine"/>）、パッケージ参照モードなら <c>QuickER.Runtime.{方言}</c>。
 /// </para>
 /// <para>
-/// インメモリのシード：CLAUDE.md「インメモリのシード値」（主キー・一意制約の構成列は行ごとに違う値・外部キーは親の i 行目を指す・
+/// インメモリのシード：src/QuickER.CodeGen.CSharp/CLAUDE.md「インメモリのシード値」（主キー・一意制約の構成列は行ごとに違う値・外部キーは親の i 行目を指す・
 /// 3 種類の値を作れない列だけの主キー・一意制約を持つ表と、それを参照する子だけが行数を減らす・主キーが 1 列でない表と、それを
 /// 直接・間接に参照する表は入れない）。図の形の行の期待の行数は <see cref="ShapeDiagram.SeedRowCounts"/>。
 /// </para>
 /// <para>
-/// EF Core のモデル：CLAUDE.md「FK 列の値オブジェクト型統一」（EF Core のモデル検証は外部キーと主キーの CLR 型の一致を要求する）と、
+/// EF Core のモデル：src/QuickER.CodeGen.CSharp/CLAUDE.md「FK 列の値オブジェクト型統一」（EF Core のモデル検証は外部キーと主キーの CLR 型の一致を要求する）と、
 /// 親の列が主キーでない外部キーの <c>HasPrincipalKey</c>（外部キーは図の列ペアどおりの親の列へ結合する）。代替キーの書き込みの内部には依らない。
 /// </para>
 /// <para>
@@ -242,7 +242,7 @@ internal static class Probes
     /// <summary>
     /// GuidKey の値オブジェクトの値あり <c>Create(string)</c> が、宣言幅以内の値（GUID の 36 文字・宣言幅ちょうど）をそのまま保持し、
     /// 宣言幅超過を <c>ValueObjectValidationException</c>（長さの文言）で断る
-    /// （CLAUDE.md「GuidKey 値オブジェクトの長さ検証」＝素通しした MaxLength が検証を駆動する）
+    /// （src/QuickER.CodeGen.CSharp/CLAUDE.md「GuidKey 値オブジェクトの長さ検証」＝素通しした MaxLength が検証を駆動する）
     /// </summary>
     /// <remarks>
     /// 宣言幅は図の側と共有の <see cref="GuidKeyDeclaredWidthValue"/>（ShapeDiagram の文字列キーと Cases の GuidKey の図がこの幅で宣言する）。

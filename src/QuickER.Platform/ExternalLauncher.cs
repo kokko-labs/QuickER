@@ -24,8 +24,8 @@ public static class ExternalLauncher
     /// <remarks>
     /// <c>dotnet</c> だけ。名前だけの起動は <c>.exe</c> を補って探し <c>.cmd</c> を拾わないのに対し、PATH の解決
     /// （<see cref="PathExecutableResolver"/>）は <c>.cmd</c> も候補にするので、フルパスへ解決すると PATH の前方の
-    /// <c>dotnet.cmd</c> で引数のガードの無いバッチ経由の起動へ化ける（CLAUDE.md の不変条件「<c>.cmd</c> / <c>.bat</c> シムの起動は
-    /// 必ず BatchShimProcessGuard を通す」の、<c>DotnetBuildRunner</c> の <c>dotnet</c> だけは名前のまま、の理由）。
+    /// <c>dotnet.cmd</c> で引数のガードの無いバッチ経由の起動へ化ける（src/QuickER.Platform/CLAUDE.md「.cmd / .bat シムの起動」の、
+    /// <c>DotnetBuildRunner</c> の <c>dotnet</c> だけは名前のまま、の理由）。
     /// </remarks>
     public static IReadOnlySet<string> BareExecutableNames { get; } =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "dotnet" };

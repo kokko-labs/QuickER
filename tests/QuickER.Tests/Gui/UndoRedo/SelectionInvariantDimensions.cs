@@ -56,7 +56,7 @@ internal static class SelectionInvariantDimensions
                     Scope,
                     "P3-7",
                     "製品はこの一覧を Reset しない：Entities / Relationships の Clear は MainViewModel.ClearDiagramCollections"
-                        + "（MainViewModel.cs:2654＝図の置換の経路）だけで、素の Clear を使わないことは ViewModels/CLAUDE.md の決まり。"
+                        + "（MainViewModel.cs:2654＝図の置換の経路）だけで、素の Clear を使わないことは src/QuickER.Gui/ViewModels/CLAUDE.md「図の一括置換」の決まり。"
                         + "行の選択候補は CandidateListSync.SyncTo が差分だけで合わせる",
                     Pointer,
                     Detach,

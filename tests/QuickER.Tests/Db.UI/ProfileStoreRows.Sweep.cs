@@ -515,8 +515,8 @@ internal static partial class ProfileStoreRows
             [
                 .. SweepDefinitions(),
                 // 根拠：LoadSecret の XmlDoc「読めないものを空として書き戻した保存が暗号ファイルを消す」。Upsert は空のパスワードを
-                // 「保存しない」へ正規化して前の暗号ファイルを読めるかを見ずに消す。守りは画面の側（src/QuickER.Db.UI/CLAUDE.md の
-                // 「読めない保存済みパスワードの暗号ファイルを、入力し直しなしに失わない」・ConnectionDialogTests）にある
+                // 「保存しない」へ正規化して前の暗号ファイルを読めるかを見ずに消す。守りは画面の側（src/QuickER.Db.UI/CLAUDE.md
+                // 「ダイアログとコマンドの状態の不変条件」（読めない暗号ファイルを入力し直しなしに失わない）・ConnectionDialogTests）にある
                 .. Sweep(
                     Upsert(
                         "target",

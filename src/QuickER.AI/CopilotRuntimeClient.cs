@@ -58,6 +58,9 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     /// <summary>copilot の実行ファイルのパスを返す処理（見つからなければ null）</summary>
     private readonly Func<string?> _resolveExecutablePath;
 
+    /// <summary>接続ごとの一時作業フォルダを作り、そのパスを返す処理</summary>
+    private readonly Func<string> _createWorkingDirectory;
+
     private CopilotClient? _client;
     private CopilotSession? _session;
     private string _workingDirectory = string.Empty;
@@ -90,11 +93,22 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
     public CopilotRuntimeClient()
         : this(CopilotCliLocator.ResolveExecutablePath) { }
 
-    /// <summary>実行ファイルの解決を差し替えたクライアントを作る（テストが起動の失敗を起こすため）</summary>
+    /// <summary>
+    /// 実行ファイルの解決と一時作業フォルダの作成を差し替えたクライアントを作る
+    /// （テストが起動の失敗を起こし、作ったフォルダを知るため）
+    /// </summary>
     /// <param name="resolveExecutablePath">copilot の実行ファイルのパスを返す処理（見つからなければ null）</param>
-    internal CopilotRuntimeClient(Func<string?> resolveExecutablePath)
+    /// <param name="createWorkingDirectory">
+    /// 接続ごとの一時作業フォルダを作り、そのパスを返す処理（省略すると <see cref="BackendWorkingDirectory.Create"/>）
+    /// </param>
+    internal CopilotRuntimeClient(
+        Func<string?> resolveExecutablePath,
+        Func<string>? createWorkingDirectory = null
+    )
     {
         _resolveExecutablePath = resolveExecutablePath;
+        _createWorkingDirectory =
+            createWorkingDirectory ?? (() => BackendWorkingDirectory.Create("copilot"));
     }
 
     /// <inheritdoc />
@@ -113,7 +127,7 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
                 ?? throw new InvalidOperationException(Strings.Copilot_CliNotFound)
         );
 
-        var workingDirectory = BackendWorkingDirectory.Create("copilot");
+        var workingDirectory = _createWorkingDirectory();
         CopilotClient? client = null;
 
         try
