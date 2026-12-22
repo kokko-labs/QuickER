@@ -560,7 +560,7 @@ internal sealed class DocumentFileModel
         }
 
         // 読めない保存先は確認しない：版を読めないことは保存を妨げず（JsonStorageService.TryReadFormatVersion の catch）、
-        // ハッシュの算出不能も乖離としない（MainViewModel.HasDiskDivergedFromLastKnown・ViewModels/CLAUDE.md「上書き保存の確認」）
+        // ハッシュの算出不能も乖離としない（MainViewModel.HasDiskDivergedFromLastKnown・src/QuickER.Gui/ViewModels/CLAUDE.md「上書き保存の確認」）
         if (Unreadable(target))
         {
             return true;

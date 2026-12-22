@@ -27,7 +27,7 @@ public enum RowTagKind
     /// <summary>既存の水準の対照（すでに表にある水準の、答えの変わらない側を並べる行）</summary>
     ExistingLevelControl,
 
-    /// <summary>文書の特性の固定（文書に定めが無い今の振る舞いを写す行。TestSupport/CLAUDE.md「次元表と網羅」の運用 4）</summary>
+    /// <summary>文書の特性の固定（文書に定めが無い今の振る舞いを写す行。tests/QuickER.Tests/TestSupport/CLAUDE.dimensions.md「次元表と網羅」の運用 4）</summary>
     DocumentedCharacteristic,
 
     /// <summary>

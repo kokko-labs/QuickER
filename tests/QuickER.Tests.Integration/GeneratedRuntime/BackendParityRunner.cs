@@ -439,8 +439,8 @@ public sealed record ParityStep(
     /// </para>
     /// <para>
     /// (2) Before の列：QuickER 版は行ごとに Before→DML→After を並べ、EF Core は Before をすべて走らせてから SaveChanges の後に
-    /// After をまとめ、インメモリは Before をすべて走らせてから After をまとめる（CLAUDE.md の Save フック節の「実装先差分」と
-    /// docs の「実装先ごとの差分」の表）。そのため After で投げた保存では、QuickER 版の Before の列が投げた行で止まり、ほかの
+    /// After をまとめ、インメモリは Before をすべて走らせてから After をまとめる（src/QuickER.Runtime/CLAUDE.crud.md「Save フック」の
+    /// 実装先の差と docs の「実装先ごとの差分」の表）。そのため After で投げた保存では、QuickER 版の Before の列が投げた行で止まり、ほかの
     /// 実装先は残りの行の Before まで走らせる。両方の手でフックの規則が投げて終わった保存だけ、基準の列が空でなく、実際の列の
     /// 先頭とちょうど一致し、先頭より後ろの呼び出しが基準に無い別々の呼び出しなら同じとみなす（順序の入れ替え・余計な重複は
     /// 違いのまま）。実際の列が「同じ保存を成功させたときの Before の列」の先頭であることまでは見ない（規則を外した保存を

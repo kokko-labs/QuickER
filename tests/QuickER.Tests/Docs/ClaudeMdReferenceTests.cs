@@ -41,7 +41,7 @@ namespace QuickER.Tests.Docs;
 /// 照合できない）。<c>*</c> を含む Id は、文字列リテラルの形（補間と <c>+</c> の連結の式を穴にしたもの）のどれか 1 つの
 /// 全体と一致することで照合する（<see cref="WildcardRowIdExists"/>。<c>*</c> は穴を含むどの文字の並びにも当たる）。
 /// 接頭辞が集合に無い語で始まる <c>*</c> の Id は名指しする。
-/// (4) 別の CLAUDE.md と詳細のファイルは <c>`path/CLAUDE.md`</c>・<c>`path/CLAUDE.話題.md`</c> の形（リポジトリのルートからの
+/// (4) 別の CLAUDE.md と詳細のファイルは <c>`フォルダ/CLAUDE.md`</c>・<c>`フォルダ/CLAUDE.話題.md`</c>（ルートのものは <c>`CLAUDE.md`</c>）の形（リポジトリのルートからの
 /// 相対パス）で書き、直後に続けた「」に見出しを書いたときは、そのファイルにその文字列の見出し（<c>#</c> の行）があることを、
 /// 続けた「」の全部について照合する。
 /// (5) 影響の地図の名前か (1) のテストのクラスの名前の直後の（…）の中と「の行 `a` / `b`」（「の」の後に「規則」「形の行」のような
@@ -140,9 +140,12 @@ public partial class ClaudeMdReferenceTests
         RegexOptions.CultureInvariant
     );
 
-    /// <summary>CLAUDE.md と詳細のファイル（<c>CLAUDE.話題.md</c>）への参照（見出しは任意で、続けて何個でも書ける）</summary>
+    /// <summary>
+    /// CLAUDE.md と詳細のファイル（<c>CLAUDE.話題.md</c>）への参照（見出しは任意で、続けて何個でも書ける。フォルダを書かない
+    /// <c>CLAUDE.md</c> はルートの CLAUDE.md）
+    /// </summary>
     private static readonly Regex ClaudeMdLink = new(
-        @"`([^`\s]+/CLAUDE(?:\.[^`\s/]+)?\.md)`(?:「([^」]+)」)*",
+        @"`([^`\s]+/CLAUDE(?:\.[^`\s/]+)?\.md|CLAUDE\.md)`(?:「([^」]+)」)*",
         RegexOptions.CultureInvariant
     );
 
@@ -1122,6 +1125,7 @@ public partial class ClaudeMdReferenceTests
 
         var files = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["CLAUDE.md"] = "# R\n\n## ルートの見出し\n",
             ["a/CLAUDE.md"] = "# A\n\n## 見出し\n",
             ["a/CLAUDE.topic.md"] = "# A の詳細\n\n### 詳細の見出し\n",
         };
@@ -1130,7 +1134,8 @@ public partial class ClaudeMdReferenceTests
                 "`a/CLAUDE.md`「見出し」・`a/CLAUDE.md`「無い見出し」・`b/CLAUDE.md`・`a/CLAUDE.md`・"
                     + "`a/CLAUDE.md`「見出し」「続けた無い見出し」・`a/CLAUDE.md`「先の無い見出し」「見出し」・"
                     + "`a/CLAUDE.topic.md`「詳細の見出し」・"
-                    + "`a/CLAUDE.topic.md`「見出し」・`a/CLAUDE.gone.md`",
+                    + "`a/CLAUDE.topic.md`「見出し」・`a/CLAUDE.gone.md`・"
+                    + "`CLAUDE.md`「ルートの見出し」・`CLAUDE.md`「見出し」・`CLAUDE.topic.md`「見出し」",
                 files
             )
             .Should()
@@ -1142,8 +1147,9 @@ public partial class ClaudeMdReferenceTests
                     "a/CLAUDE.md「先の無い見出し」",
                     "a/CLAUDE.topic.md「見出し」",
                     "a/CLAUDE.gone.md",
+                    "CLAUDE.md「見出し」",
                 ],
-                "詳細のファイル（CLAUDE.話題.md）への参照と、続けて書いた見出しの全部を照合する"
+                "フォルダを書かない CLAUDE.md はルートの見出しだけと照合し、詳細のファイル（CLAUDE.話題.md）への参照と、続けて書いた見出しの全部を照合する"
             );
 
         var mapNames = new HashSet<string>(StringComparer.Ordinal)

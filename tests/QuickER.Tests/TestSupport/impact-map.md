@@ -1107,6 +1107,11 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:doc-comment-remarks-para-period-tests` | tests/**/*.cs（除外 40 件） |
 | `rule:doc-comment-remarks-loose-period-src` | src/**/*.cs（除外 20 件） |
 | `rule:doc-comment-remarks-loose-period-tests` | tests/**/*.cs（除外 40 件） |
+| `rule:comment-claude-md-headings-src` | src/**/*.cs |
+| `rule:comment-claude-md-headings-tests` | tests/**/*.cs |
+| `rule:string-claude-md-headings-tests` | tests/**/*.cs |
+| `rule:comment-claude-md-headings-workflows` | .github/workflows/**/*.yml |
+| `rule:comment-claude-md-headings-scripts` | scripts/**/*.ps1 |
 | `rule:known-divergence-named` | tests/**/*.cs（除外 60 件） |
 | `rule:conservative-side-names-decision` | tests/**/*.cs（除外 60 件） |
 | `parity:licensing-mit-row` | 正本と写しの照合 |
@@ -1118,6 +1123,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:changelog-entry-limits-probe-ja` | 正本と写しの照合 |
 | `parity:changelog-entry-limits-probe-en` | 正本と写しの照合 |
 | `parity:changelog-entry-limits-probe-empty-unreleased` | 正本と写しの照合 |
+| `parity:ci-paths-ignore-forms-probe` | 正本と写しの照合 |
+| `parity:ci-paths-ignore-globs-probe` | 正本と写しの照合 |
 | `parity:claude-md-index-lines-within-limits` | 正本と写しの照合 |
 | `parity:claude-md-index-limits-probe` | 正本と写しの照合 |
 | `parity:claude-md-files-within-limits` | 正本と写しの照合 |

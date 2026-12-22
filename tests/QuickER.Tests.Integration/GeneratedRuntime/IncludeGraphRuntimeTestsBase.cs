@@ -481,8 +481,8 @@ public abstract class IncludeGraphRuntimeTestsBase<TCustomer, TOrder, TOrderLine
     /// <b>[Fact] でなく protected なのは EF Core を外すため</b>: 後続の枝はルートのテーブル（顧客）へ戻るので、
     /// EF Core は <c>AsNoTracking</c> のクエリで <c>The Include path 'Orders-&gt;Customer' results in a cycle</c> と
     /// 実行を拒む。これは EF Core の制約であって QuickER の欠陥ではない（＝EF Core にはこの面が無い）ため、
-    /// 条件スキップではなく<b>この表明を呼ぶ実装先だけが <c>[Fact]</c> を持つ</b>形で分けている（CLAUDE.md の
-    /// 「スキップ 0 の原則」）。マージ自体は実行器に依らない <c>SqlQuery</c> 側の振る舞いなので、
+    /// 条件スキップではなく<b>この表明を呼ぶ実装先だけが <c>[Fact]</c> を持つ</b>形で分けている
+    /// （tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md「ランタイムテストの形」のスキップ 0 の原則）。マージ自体は実行器に依らない <c>SqlQuery</c> 側の振る舞いなので、
     /// 3 実装先で十分に固定できる。
     /// </para>
     /// </remarks>

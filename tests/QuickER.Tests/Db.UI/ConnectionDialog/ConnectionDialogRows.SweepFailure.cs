@@ -167,7 +167,7 @@ internal static partial class ConnectionDialogRows
                     DbConnectionDialogViewModel importVm;
                     DbConnectionDialogViewModel syncVm;
 
-                    // 根拠：src/QuickER.Db.UI/CLAUDE.md「ストアの失敗は…ステータス行で知らせる」・SqlConnectionProfileStore.Read（分類 Unavailable）
+                    // 根拠：src/QuickER.Db.UI/CLAUDE.md「ダイアログとコマンドの状態の不変条件」（ストアの失敗はステータス行で知らせる）・SqlConnectionProfileStore.Read（分類 Unavailable）
                     using (h.LockConnectionsFile())
                     {
                         importVm = h.Create();

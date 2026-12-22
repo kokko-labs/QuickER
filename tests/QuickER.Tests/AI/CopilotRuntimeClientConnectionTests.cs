@@ -190,6 +190,8 @@ public class CopilotRuntimeClientConnectionTests
     /// 偽の実行ファイルを起動させる。パスを渡すと SDK 同梱のランタイムでなくそのパスを起動すること・本物の SDK の
     /// 不一致の文言が分類の正規表現に当たること・StartAsync が訳を投げることを、まとめて見る
     /// （SDK を上げて文言や起動の契約が変わったら、この行が赤になる）。
+    /// 一時フォルダは、このクライアントが作ったものだけを見る（親のフォルダは QuickER の全プロセスが共有するので、一覧を前後で
+    /// 比べると、ほかのプロセスやテストが同時に作ったフォルダで赤になる）。
     /// </remarks>
     /// <param name="launch">起動の失敗の形（missing-executable＝実行ファイルが無い・protocol-3-runtime＝プロトコル 3 を名乗るランタイム）</param>
     [Theory(
@@ -200,7 +202,6 @@ public class CopilotRuntimeClientConnectionTests
     public async Task Start_WhenLaunchFails_LeavesNoWorkingDirectory(string launch)
     {
         var isOldRuntime = launch == "protocol-3-runtime";
-        var root = Path.Combine(Path.GetTempPath(), "QuickER", "copilot");
         var executable = isOldRuntime
             ? Path.Combine(AppContext.BaseDirectory, FakeCodexAppServerProcess.ExecutableFileName)
             : Path.Combine(
@@ -210,8 +211,16 @@ public class CopilotRuntimeClientConnectionTests
                 Guid.NewGuid().ToString("N"),
                 "copilot.exe"
             );
-        var before = ListDirectories(root);
-        await using var client = new CopilotRuntimeClient(() => executable);
+        var created = new List<string>();
+        await using var client = new CopilotRuntimeClient(
+            () => executable,
+            () =>
+            {
+                var path = BackendWorkingDirectory.Create("copilot");
+                created.Add(path);
+                return path;
+            }
+        );
 
         var thrown = await Record.ExceptionAsync(async () =>
             await client.StartAsync(TestContext.Current.CancellationToken)
@@ -219,7 +228,14 @@ public class CopilotRuntimeClientConnectionTests
 
         thrown.Should().NotBeNull();
         client.IsStarted.Should().BeFalse();
-        ListDirectories(root).Should().BeSubsetOf(before, "起動に失敗した接続の一時フォルダは消す");
+        var workingDirectory = created
+            .Should()
+            .ContainSingle("接続 1 回につき一時フォルダを 1 つ作る")
+            .Which;
+        Directory
+            .Exists(workingDirectory)
+            .Should()
+            .BeFalse("起動に失敗した接続の一時フォルダは消す");
 
         if (isOldRuntime)
         {
@@ -271,10 +287,6 @@ public class CopilotRuntimeClientConnectionTests
         client.IsStarted.Should().BeTrue();
         return (client, workingDirectory);
     }
-
-    /// <summary>フォルダ直下のサブフォルダ名の一覧（無ければ空）</summary>
-    private static List<string> ListDirectories(string root) =>
-        Directory.Exists(root) ? Directory.GetDirectories(root).ToList() : [];
 
     private static void SetField(CopilotRuntimeClient client, string name, object value) =>
         typeof(CopilotRuntimeClient)

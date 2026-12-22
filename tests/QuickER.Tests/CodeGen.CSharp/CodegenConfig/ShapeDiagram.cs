@@ -588,7 +588,7 @@ internal sealed class ShapeDiagram
 
     /// <summary>
     /// 綴りが図の方言の型カタログで同じ表記へ書き戻らない列があるか（行バージョンへ統一された列は除く＝行バージョン列は
-    /// 中立トークンも元の表記も刻まない。src/QuickER.CodeGen.CSharp/CLAUDE.md「同義の型表記の保存」）
+    /// 中立トークンも元の表記も刻まない。src/QuickER.CodeGen.CSharp/CLAUDE.md「同義の型表記の保存（verbatim 併記）」）
     /// </summary>
     /// <param name="options">実効の生成オプション</param>
     public bool HasNonCanonicalSpelling(CodeGenerationOptions options) =>

@@ -8,7 +8,7 @@ namespace QuickER.Gui.Common;
 /// <para>
 /// モーダルは必ずオーナー付きで表示する。オーナーを与えないと、モードレスで開いた機能ウィンドウ
 /// （AI モック生成など）の背面へ回り込んで見えなくなり、呼び出し元は応答待ちのまま止まる
-/// （CLAUDE.md の不変条件「モーダルは必ずオーナー付きで出し、実行中フラグを落としてから出す」）。
+/// （src/QuickER.Gui.Common/CLAUDE.md「モーダルはオーナー付き」）。
 /// </para>
 /// <para>
 /// 解決を 1 箇所へ集約するのは、<see cref="MessageBoxDialogService"/> と

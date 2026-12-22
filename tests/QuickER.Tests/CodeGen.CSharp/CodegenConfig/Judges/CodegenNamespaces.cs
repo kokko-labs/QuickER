@@ -55,12 +55,12 @@ internal static class CodegenOptionFacts
 ///   「DB アクセスの排他と単独出力」。RepositoryNamespace の既定は <c>{root}.Repositories</c>）。サーバー実装はルート（docs「Remote services」）。</item>
 ///   <item>通常分割はバケットごとに <c>{root}.{接尾辞}</c>（docs「Extending the generated base classes」の <c>{RootNamespace}.Entities</c>・
 ///   docs「How generated files map to the packages」の <c>{RootNamespace}.Runtime</c>）。方言実装・EF Core・インメモリ・同期は契約の名前空間の
-///   サブ名前空間（CLAUDE.md「DB アクセスの排他と単独出力」）、HTTP クライアントは契約と同じ名前空間（CLAUDE.md「HTTP クライアントのバケット分離」）、
+///   サブ名前空間（src/QuickER.CodeGen.CSharp/CLAUDE.md「DB アクセスの排他と単独出力」）、HTTP クライアントは契約と同じ名前空間（src/QuickER.CodeGen.CSharp/CLAUDE.md「HTTP クライアントのバケット分離」）、
 ///   固定 infra は <c>{Runtime}.{接尾辞}</c>（docs の対応表）。サーバー実装は層別の表と同じ接尾辞 <c>RemoteServer</c>。</item>
 ///   <item>層別は層フォルダ由来のルートの下（docs「Layered folder output」の表）。インフラ層は固定 infra と per-entity が系統ごとに同じ名前空間
 ///   （<c>.SqlServer</c> / <c>.Sqlite</c> / <c>.EntityFrameworkCore</c> / <c>.InMemory</c> / <c>.Sync</c> / <c>.Http</c>）、サーバー層は
 ///   <c>.RemoteServer</c> / <c>.AspNetCore</c>。</item>
-///   <item>明示の名前空間オプションは常に優先（CLAUDE.md「名前空間の既定」）。パッケージ参照モードの固定 infra は <c>QuickER.Runtime*</c>（docs）。</item>
+///   <item>明示の名前空間オプションは常に優先（src/QuickER.CodeGen.CSharp/CLAUDE.md「名前空間の既定」）。パッケージ参照モードの固定 infra は <c>QuickER.Runtime*</c>（docs）。</item>
 /// </list>
 /// </remarks>
 internal sealed class CodegenNamespaces

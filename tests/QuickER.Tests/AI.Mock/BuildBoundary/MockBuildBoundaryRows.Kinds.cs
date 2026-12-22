@@ -108,7 +108,7 @@ internal static partial class MockBuildBoundaryRows
                 c =>
                 {
                     // 根拠：src/QuickER.AI.Mock/MockProjectBuildBoundary.cs:362-365（出力フォルダが無ければ走査しない）。
-                    // 後から現れた入口が出るのは文書（CLAUDE.md「最終ビルド前の変更検知」の追加を確認する）
+                    // 後から現れた入口が出るのは文書（src/QuickER.AI.Mock/CLAUDE.md「最終ビルド前の変更検知」の追加を確認する）
                     var token = c.CancellationToken;
 
                     foreach (var blank in new[] { string.Empty, "   " })

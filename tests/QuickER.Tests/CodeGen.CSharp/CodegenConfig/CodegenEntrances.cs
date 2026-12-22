@@ -551,7 +551,7 @@ internal sealed class GuiEntrance : ICodegenEntrance
 /// <remarks>
 /// <para>
 /// 出どころは src/QuickER.CodeGen.UI/CLAUDE.md「画面に出ていないオプション」と、画面の連動（src/QuickER.CodeGen.CSharp/CLAUDE.md
-/// 「層別フォルダ出力」：層別 ON は分割を含意し、画面では分割のラジオも立つ）。
+/// 「層別フォルダ出力（LayeredOutput）」：層別 ON は分割を含意し、画面では分割のラジオも立つ）。
 /// </para>
 /// <list type="table">
 ///   <listheader><term>オプション</term><description>画面に出る条件（出ていなければ false で持ち越す）</description></listheader>

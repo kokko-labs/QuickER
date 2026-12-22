@@ -981,7 +981,7 @@ public sealed class BranchAxisLedgerTests
                     ),
                 "実 DB の段を持つ期待の行（汎用の表明 1〜5 が実 DB の答えで照らす）"
             ),
-            // 形の行の必ず含む行は普段の実 DB でも流れる（SyncPlanFuzz/CLAUDE.md「形の行」）
+            // 形の行の必ず含む行は普段の実 DB でも流れる（tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md「形の行」）
             [BranchAxisLedgerEntries.ShapeRequiredRows] = (
                 id => SyncPlanShapeRows.RequiredRows.Any(row => row.Id == id),
                 "必ず含む行は普段の実 DB の総当たりでも流れ、表明 1・1b・1c が実 DB の答えで照らす"

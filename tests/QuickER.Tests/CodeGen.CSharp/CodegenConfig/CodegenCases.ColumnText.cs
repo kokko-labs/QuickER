@@ -3137,7 +3137,7 @@ internal static partial class CodegenCases
     /// <summary>
     /// 解決できない列ペアは読み飛ばす：リレーションの列ペアの親の側が図に無い列を指す図（親の表 customers は列を持たない）でも、
     /// 値オブジェクトの外部キーの型の統一・EF Core の関係の構成・ナビゲーションの名前・インメモリのシードがその組を読み飛ばし、
-    /// 生成物がエラー 0・警告 0 でコンパイルでき、EF Core のモデルも組める（ルートの CLAUDE.md「リレーションの列対応の正本は ColumnPairs」の生成側）
+    /// 生成物がエラー 0・警告 0 でコンパイルでき、EF Core のモデルも組める（src/QuickER.Model/CLAUDE.md「リレーションの列ペア」の生成側）
     /// </summary>
     /// <remarks>
     /// 元のテストを持たない行：P3-4b のカバレッジの門で、この読み飛ばしの枝（<c>CSharpGenerationModelBuilder</c> の

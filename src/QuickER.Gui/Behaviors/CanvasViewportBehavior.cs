@@ -74,7 +74,7 @@ public static class CanvasViewportBehavior
     // すべて [ThreadStatic] にしてあるのは DragBehavior / RubberBandBehavior と同じ理由で、
     // 本番は単一の UI スレッドが読み書きするため意味は変わらないが、テストは複数の STA スレッドが
     // それぞれウィンドウを表示するため、付けないとプロセス全体で状態を奪い合う
-    // （CLAUDE.md の不変条件「キャンバスの進行中操作の静的状態は [ThreadStatic]」）。
+    // （src/QuickER.Gui/Behaviors/CLAUDE.md「進行中操作の静的状態は [ThreadStatic]」）。
     // [ThreadStatic] のフィールド初期化子は最初のスレッドでしか走らないため、初期値はすべて
     // 型の既定（false / 0 / null）にしてある。
 

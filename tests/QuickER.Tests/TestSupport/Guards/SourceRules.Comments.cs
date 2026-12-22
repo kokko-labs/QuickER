@@ -470,7 +470,7 @@ internal static partial class SourceRules
         FindStaleNames(file.Text, 1);
 
     /// <summary>コメントの種類か（行・ブロック・ドキュメント）</summary>
-    private static bool IsComment(SyntaxTrivia trivia) =>
+    internal static bool IsComment(SyntaxTrivia trivia) =>
         trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
         || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)
         || trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
