@@ -40,6 +40,65 @@ public sealed class MySqlTypeNotationIntegrationTests(MySqlContainerFixture fixt
             .Concat(["datetime(0)", "time(0)", "timestamp(0)"])
             // 型カタログが解析する型（mediumint・year・tinytext・tinyblob）も、取込の表記のまま閉じること
             .Concat(["mediumint", "mediumint unsigned", "year", "tinytext", "tinyblob"])
+            // 型名の別名の全部（表に別名を足せば実 DB でも確かめる。可変長の文字列は長さが要る）
+            .Concat(
+                MySqlTypeNotation.TypeNameAliases.Select(alias =>
+                    alias.Value == "varchar" ? $"{alias.Key}(10)" : alias.Key
+                )
+            )
+            // 引数・表示幅・修飾語を省くか付けた別表記
+            .Concat([
+                "fixed(10)",
+                "fixed(10,2)",
+                "fixed(10,2) unsigned",
+                "fixed(10,2) zerofill",
+                "dec(10,2)",
+                "integer unsigned",
+                "integer(11)",
+                "double precision unsigned",
+                "double precision(10,2)",
+                "real(10,2)",
+                "nchar(3)",
+                "national char(3)",
+                "character(3)",
+                "nchar(36)",
+                "int(11)",
+                "int(11) unsigned",
+                "int(10) unsigned",
+                "tinyint(4)",
+                "tinyint(2)",
+                "tinyint(1) unsigned",
+                "tinyint(1) signed",
+                "smallint(6)",
+                "mediumint(9)",
+                "bigint(20)",
+                "bigint(20) unsigned",
+                "int signed",
+                "decimal(10,2) signed",
+                "decimal(10,2) zerofill",
+                "decimal(10,2) zerofill unsigned",
+                "int(5) zerofill",
+                "int(5) unsigned zerofill",
+                "int(10) unsigned zerofill",
+                "tinyint(1) unsigned zerofill",
+                "float zerofill",
+                "double(10,2) zerofill",
+                "bit",
+                "char",
+                "binary",
+                "year(4)",
+                "float(10)",
+                "float(24)",
+                "float(25)",
+                "float(53)",
+                "float(25) unsigned",
+                "float(10,2)",
+                "float(30,2)",
+                "double(10,2)",
+                // enum / set の値の中に型の綴りがあっても変えないこと
+                "enum('int(11)')",
+                "set('fixed','real')",
+            ])
             // 方言切替が Oracle の INTEGER から書く型も閉じること
             .Append(TypeNotationClosure.ConvertedOracleInteger(provider))
             .Distinct(StringComparer.OrdinalIgnoreCase)

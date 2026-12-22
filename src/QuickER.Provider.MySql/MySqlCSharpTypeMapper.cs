@@ -19,8 +19,8 @@ namespace QuickER.Provider.MySql;
 /// <c>tinyint(1) unsigned</c> という表記が保たれず、ドライバも byte を返す。
 /// <c>MySqlTypeCatalog.TryParseTinyInt</c> が Boolean 判定から unsigned を外しているのと同じ線引き）</description></item>
 /// <item><description>bit(n)（n&gt;1）→ ulong、year → int（いずれも MySqlConnector が返す CLR 型に合わせる。実 mysql:8.4 で実測）</description></item>
-/// <item><description>float → float、double → double</description></item>
-/// <item><description>decimal / numeric → decimal</description></item>
+/// <item><description>float → float（<c>float(p)</c> の p が 25 〜 53 なら double）、double → double</description></item>
+/// <item><description>decimal → decimal</description></item>
 /// <item><description>date / datetime / timestamp → DateTime、time → TimeSpan（timestamp は時間帯を持たず、両ドライバとも
 /// DateTime で返す。MySql.Data の <c>GetFieldValue&lt;DateTimeOffset&gt;</c> は小数秒を落とすので DateTimeOffset へは写さない）</description></item>
 /// <item><description>char(36) → Guid（QuickER が Guid を書き出す表記で、MySqlConnector・MySql.Data とも既定でこの列を Guid として返す。
@@ -30,7 +30,8 @@ namespace QuickER.Provider.MySql;
 /// <item><description>未知の型 → string（生成失敗を避けるための安全側フォールバック。<c>CSharpTypeInfo.IsFallbackType</c> に true を刻む）</description></item>
 /// </list>
 /// 型名は大文字小文字を区別せず、"varchar(255)" のような長さ指定付き表記や "double precision" 等の複数語型名、
-/// "int unsigned" のような末尾修飾子を受け付ける。
+/// "int unsigned" のような末尾修飾子を受け付ける。型名の別名（<c>fixed</c>・<c>nvarchar</c> など）は
+/// <see cref="MySqlTypeNotation.TypeNameAliases"/> で解決する。
 /// </remarks>
 public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
 {
@@ -67,7 +68,7 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
     {
         var normalized = Normalize(dataType);
         var (rawBaseType, isUnsigned) = GetBaseType(normalized);
-        var baseType = ResolveAlias(rawBaseType);
+        var baseType = MySqlTypeNotation.ResolveAlias(rawBaseType);
         var maxLength = TryGetLength(normalized);
         var (precision, scale) = TryGetPrecisionScale(normalized);
 
@@ -96,7 +97,14 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
             "bit" => Value("ulong"),
             // year は 4 桁の年。MySqlConnector は int を返す
             "year" => Value("int"),
-            "float" => Value("float"),
+            // 引数 1 つの float(p) は、p が 25 以上なら倍精度の列（引数 2 つの float(m,d) は単精度のまま）
+            "float" => Value(
+                scale is null
+                && precision is { } floatPrecision
+                && MySqlTypeNotation.IsDoublePrecisionFloat(floatPrecision)
+                    ? "double"
+                    : "float"
+            ),
             "double" => Value("double"),
             "decimal" => Decimal(precision, scale),
             // timestamp は UTC で格納しセッションの時間帯で返す（値に時間帯を持たない）。両ドライバとも DateTime で返し、
@@ -187,17 +195,6 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
 
         return (name, isUnsigned);
     }
-
-    /// <summary>MySQL の型別名を代表表記へ解決する（例: <c>integer</c> → <c>int</c>）</summary>
-    private static string ResolveAlias(string baseType) =>
-        baseType switch
-        {
-            "integer" => "int",
-            "bool" => "boolean",
-            "numeric" or "dec" or "fixed" => "decimal",
-            "double precision" or "real" => "double",
-            _ => baseType,
-        };
 
     /// <summary>長さ指定から最大長を抽出する</summary>
     /// <returns>数値の長さ指定があればその値、長さ指定なしの場合は null</returns>

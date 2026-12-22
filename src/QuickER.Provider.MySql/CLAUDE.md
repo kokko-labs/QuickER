@@ -28,8 +28,12 @@
 
 ### 取込の表記の正規化
 
-- `MySqlTypeNotation.Normalize` が正本。`decimal(12)` は `decimal(12,0)`、`datetime(0)`／`time(0)`／`timestamp(0)` は素の綴りで返る。
-- 固定は `DialectTypeTableTests` の正規化の行（`normalize-mysql-*`）・`MySqlTypeNotationIntegrationTests` の閉包・同期計画の行 `mysql-77-respell-datetime`。mutation 実証済み。
+- `MySqlTypeNotation.Normalize` が正本。表記を型名・引数・修飾語（`unsigned`／`zerofill`／`signed`）へ 1 回だけ分けてから規則を当て（規則は XmlDoc）、分けられない表記は前後の空白を落とすだけにする。
+  - `decimal(12)` は `decimal(12,0)`、`datetime(0)`／`time(0)`／`timestamp(0)` は素の綴りで返る。
+  - 整数の表示幅は落とすが、符号つきの `tinyint(1)` と `zerofill` の列の幅は残す（`COLUMN_TYPE` が書く幅）。
+- 型名の別名は `MySqlTypeNotation.TypeNameAliases` の 1 つだけに置き、型カタログ・型マッパー・正規化がこれを引く。`float(p)` が倍精度になる精度は `MySqlTypeNotation.IsDoublePrecisionFloat` の 1 つで、3 か所が同じものを読む。
+  - 写すと 1 か所だけが別名や精度を知らず、同期しても消えない差分か、生成の型の違い（長さの無い `string`・単精度の `float`）が出る。
+- 固定は `DialectTypeTableTests` の正規化の行（`normalize-mysql-*`）・解析の行（`parse-mysql-alias-*`・`parse-mysql-float-precision-*`）・型マッパーの行（`map-mysql-alias-*`）・`MySqlTypeNotationIntegrationTests` の閉包（別名の表の全部を実 DB で流す）・同期計画の行 `mysql-77-respell-datetime`。mutation 実証済み。
 
 ### 型カタログと型マッパー
 
