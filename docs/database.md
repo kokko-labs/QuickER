@@ -312,7 +312,7 @@ Only the spelling changes; the type does not.
 | --- | --- | --- |
 | SQL Server | `datetime2(7)` / `datetime2(3)` | `datetime2` / `datetime2(3)` |
 | PostgreSQL | `character varying(50)` / `timestamp(3) with time zone` | `varchar(50)` / `timestamptz(3)` |
-| MySQL | `decimal(12)` | `decimal(12,0)` |
+| MySQL | `decimal(12)` / `fixed(10,2)` / `int(11)` | `decimal(12,0)` / `decimal(10,2)` / `int` |
 | Oracle | `INTEGER` / `SMALLINT` / `NUMBER(*,0)` | `NUMBER(*,0)` |
 | SQLite | `VARCHAR(50)` (kept as declared) | `VARCHAR(50)` |
 
@@ -475,11 +475,11 @@ Two spellings of the same type are therefore not a difference.
 | --- | --- | --- |
 | SQL Server | `numeric(18,0)` = `numeric(18)`, `datetime2(7)` = `datetime2`, `float(24)` = `real`, `float(53)` = `float`, `rowversion` = `timestamp` | `datetime2(3)` and `datetime2` |
 | PostgreSQL | `timestamp` = `timestamp(6)`, `numeric(18,0)` = `numeric(18)` | |
-| MySQL | `decimal(12)` = `decimal(12,0)`, `decimal` = `decimal(10,0)`, `datetime(0)` = `datetime` | |
+| MySQL | `decimal(12)` = `decimal(12,0)`, `decimal` = `decimal(10,0)`, `datetime(0)` = `datetime`, `fixed(10,2)` = `decimal(10,2)`, `boolean` = `tinyint(1)`, `int(11)` = `int` | `tinyint(1)` and `tinyint` |
 | Oracle | `TIMESTAMP` = `TIMESTAMP(6)`, `INTEGER` = `NUMBER(*,0)` | |
 | SQLite | (compared as declared) | |
 
-Only omitted defaults and aliases the database does not remember are aligned; types that differ in meaning (`datetime2(3)` and `datetime2`) are a difference.
+Only omitted defaults, and aliases and display widths the database does not remember, are aligned; types that differ in meaning (`datetime2(3)` and `datetime2`) are a difference.
 
 #### Referential actions
 

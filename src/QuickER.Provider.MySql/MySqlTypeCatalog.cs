@@ -12,7 +12,8 @@ namespace QuickER.Provider.MySql;
 /// <para>
 /// MySQL は <c>unsigned</c> / <c>zerofill</c> といった末尾修飾子や、<c>tinyint(1)</c>（真偽値慣習）・<c>bit(1)</c> 等の
 /// 特殊表記を持つため、型名・型引数・末尾修飾子を分離して判定する。
-/// <c>double precision</c> / <c>real</c> のような複数語型名も畳み込んで解釈する。
+/// <c>double precision</c> のような複数語型名は空白を 1 個へ畳み込み、型名の別名は
+/// <see cref="MySqlTypeNotation.TypeNameAliases"/> で解決する。
 /// </para>
 /// <para>
 /// 対象は MySQL 8.0 以上（MariaDB は対象外）。MySQL 8 の既定文字セットは <c>utf8mb4</c>（Unicode）のため、
@@ -77,7 +78,7 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
         var rawName = WhitespacePattern()
             .Replace(match.Groups["name"].Value.Trim(), " ")
             .ToLowerInvariant();
-        var name = NormalizeAlias(rawName);
+        var name = MySqlTypeNotation.ResolveAlias(rawName);
         var argsRaw = match.Groups["args"].Success ? match.Groups["args"].Value.Trim() : null;
         var isUnsigned = match
             .Groups["mods"]
@@ -133,8 +134,15 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
             case "decimal":
                 return TryParsePrecisionScale(argsRaw, out canonical);
 
+            // 引数 1 つの float(p) は、p が 25 以上なら倍精度の列になる（引数 2 つの float(m,d) は単精度のまま）
             case "float":
-                canonical = new CanonicalType(CanonicalTypeKind.Float32);
+                canonical = new CanonicalType(
+                    argsRaw is not null
+                    && TryParseTypeArg(argsRaw, out var floatPrecision)
+                    && MySqlTypeNotation.IsDoublePrecisionFloat(floatPrecision)
+                        ? CanonicalTypeKind.Float64
+                        : CanonicalTypeKind.Float32
+                );
                 return true;
 
             case "double":
@@ -346,17 +354,6 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
                 return false;
         }
     }
-
-    /// <summary>MySQL の型別名を正規表記へ解決する（例: <c>integer</c> → <c>int</c>）</summary>
-    private static string NormalizeAlias(string name) =>
-        name switch
-        {
-            "integer" => "int",
-            "bool" => "boolean",
-            "numeric" or "dec" or "fixed" => "decimal",
-            "double precision" or "real" => "double",
-            _ => name,
-        };
 
     /// <summary>
     /// <c>tinyint</c> を解釈する。<c>tinyint(1)</c> は真偽値慣習として Boolean、

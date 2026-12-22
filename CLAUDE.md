@@ -150,6 +150,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 ### 型表記
 
 - **方言の型の上限と取込の表記**：上限の値・正規化の規則は方言の宣言。→ 各方言の CLAUDE.md「型表記」
+- **MySQL の型の別名と `float(p)` が倍精度になる精度は、正規化・型カタログ・型マッパーが `MySqlTypeNotation` の 1 か所から引く**：写すと 1 か所だけが知らず、同期しても消えない差分か、生成の型の違いが出る。→ `src/QuickER.Provider.MySql/CLAUDE.md`「型表記」
 
 ### 差分と同期
 

@@ -75,19 +75,11 @@ internal static class MySqlForeignKeyTypes
         return (name, suffix) switch
         {
             ("char" or "varchar", "") => Family.Character,
-            ("tinyint" or "smallint" or "mediumint" or "int" or "integer" or "bigint", "") =>
-                Family.Integer,
-            (
-                "tinyint"
-                    or "smallint"
-                    or "mediumint"
-                    or "int"
-                    or "integer"
-                    or "bigint",
-                "unsigned"
-            ) => Family.UnsignedInteger,
-            ("decimal" or "numeric", "") => Family.Decimal,
-            ("double" or "float" or "real", "") => Family.Float,
+            ("tinyint" or "smallint" or "mediumint" or "int" or "bigint", "") => Family.Integer,
+            ("tinyint" or "smallint" or "mediumint" or "int" or "bigint", "unsigned") =>
+                Family.UnsignedInteger,
+            ("decimal", "") => Family.Decimal,
+            ("double" or "float", "") => Family.Float,
             _ => Family.Unknown,
         };
     }

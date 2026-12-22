@@ -316,7 +316,7 @@ SQLite では、名前が `quicker_sync_` で始まるテーブル（[生成コ�
 | --- | --- | --- |
 | SQL Server | `datetime2(7)` / `datetime2(3)` | `datetime2` / `datetime2(3)` |
 | PostgreSQL | `character varying(50)` / `timestamp(3) with time zone` | `varchar(50)` / `timestamptz(3)` |
-| MySQL | `decimal(12)` | `decimal(12,0)` |
+| MySQL | `decimal(12)` / `fixed(10,2)` / `int(11)` | `decimal(12,0)` / `decimal(10,2)` / `int` |
 | Oracle | `INTEGER` / `SMALLINT` / `NUMBER(*,0)` | `NUMBER(*,0)` |
 | SQLite | `VARCHAR(50)`（宣言のまま） | `VARCHAR(50)` |
 
@@ -481,11 +481,11 @@ SQLite は親を子と同じデータベースの中で探し、ドットの無�
 | --- | --- | --- |
 | SQL Server | `numeric(18,0)` と `numeric(18)`、`datetime2(7)` と `datetime2`、`float(24)` と `real`、`float(53)` と `float`、`rowversion` と `timestamp` | `datetime2(3)` と `datetime2` |
 | PostgreSQL | `timestamp` と `timestamp(6)`、`numeric(18,0)` と `numeric(18)` | |
-| MySQL | `decimal(12)` と `decimal(12,0)`、`decimal` と `decimal(10,0)`、`datetime(0)` と `datetime` | |
+| MySQL | `decimal(12)` と `decimal(12,0)`、`decimal` と `decimal(10,0)`、`datetime(0)` と `datetime`、`fixed(10,2)` と `decimal(10,2)`、`boolean` と `tinyint(1)`、`int(11)` と `int` | `tinyint(1)` と `tinyint` |
 | Oracle | `TIMESTAMP` と `TIMESTAMP(6)`、`INTEGER` と `NUMBER(*,0)` | |
 | SQLite | （宣言のまま比べる） | |
 
-そろえるのは既定値の省略と、データベースが覚えていない別名だけで、意味の違う型（`datetime2(3)` と `datetime2`）は差分になります。
+そろえるのは既定値の省略と、データベースが覚えていない別名・表示幅だけで、意味の違う型（`datetime2(3)` と `datetime2`）は差分になります。
 
 #### 参照アクション
 

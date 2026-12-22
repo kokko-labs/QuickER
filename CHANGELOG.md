@@ -6,6 +6,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Breaking changes
+
+#### Generated code
+
+- **Some MySQL columns generate a different C# type** — `float(p)` with p from 25 to 53 now generates `double` instead of `float`, and `nchar(36)`, `national char(36)` and `character(36)` generate `Guid` instead of `string`. Change the code that uses those properties
+
 ### Added
 
 #### DB sync & DDL
@@ -17,6 +23,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Diagram editing
 
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
+
+### Fixed
+
+#### DB sync & DDL
+
+- **MySQL type aliases no longer show up as a difference after every sync** — Spellings MySQL rewrites, such as `fixed`, `boolean` and `int(11)`, now compare equal to the imported type. The `nchar`, `nvarchar` and `character` families are also read as strings with their length by code generation and dialect switching
 
 ## [0.10.0] - 2026-12-21
 

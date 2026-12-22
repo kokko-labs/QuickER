@@ -75,11 +75,36 @@ internal static partial class DialectTypeRows
             ("real", "Float64"),
             ("bool", "Boolean"),
             ("boolean", "Boolean"),
+            ("fixed", "Decimal"),
+            ("nchar(3)", "FixedString"),
+            ("national char(3)", "FixedString"),
+            ("character(3)", "FixedString"),
+            ("nvarchar(10)", "String"),
+            ("national varchar(10)", "String"),
+            ("character varying(10)", "String"),
         ];
 
         foreach (var (native, kind) in aliases)
         {
             yield return Parse($"parse-mysql-alias-{MySqlSlug(native)}", alias, native)
+                .Expect(DialectNames.MySql, $"ok kind={kind}");
+        }
+
+        (string Native, string Kind)[] floats =
+        [
+            ("float(24)", "Float32"),
+            ("float(25)", "Float64"),
+            ("float(53)", "Float64"),
+            ("float(30,2)", "Float32"),
+        ];
+
+        foreach (var (native, kind) in floats)
+        {
+            yield return Parse(
+                    $"parse-mysql-float-precision-{MySqlSlug(native)}",
+                    "float(p) は p が 25 以上なら倍精度、引数 2 つは単精度として解析される",
+                    native
+                )
                 .Expect(DialectNames.MySql, $"ok kind={kind}");
         }
 
@@ -614,6 +639,68 @@ internal static partial class DialectTypeRows
             ("timestamp(0)", "timestamp"),
             ("time(3)", "time(3)"),
             ("datetime", "datetime"),
+            // 型名の別名（MySqlTypeNotation.TypeNameAliases）
+            ("integer", "int"),
+            ("INTEGER", "int"),
+            ("integer unsigned", "int unsigned"),
+            ("bool", "tinyint(1)"),
+            ("BOOL", "tinyint(1)"),
+            ("boolean", "tinyint(1)"),
+            ("fixed", "decimal(10,0)"),
+            ("fixed(10)", "decimal(10,0)"),
+            ("fixed(10,2)", "decimal(10,2)"),
+            ("FIXED(10,2)", "decimal(10,2)"),
+            ("fixed(10,2) unsigned", "decimal(10,2) unsigned"),
+            ("dec", "decimal(10,0)"),
+            ("dec(10,2)", "decimal(10,2)"),
+            ("double precision", "double"),
+            ("double precision unsigned", "double unsigned"),
+            ("double precision(10,2)", "double(10,2)"),
+            ("real", "double"),
+            ("real(10,2)", "double(10,2)"),
+            ("nchar", "char(1)"),
+            ("nchar(3)", "char(3)"),
+            ("national char(3)", "char(3)"),
+            ("character", "char(1)"),
+            ("character(3)", "char(3)"),
+            ("nvarchar(10)", "varchar(10)"),
+            ("NVARCHAR( 10 )", "varchar(10)"),
+            ("national  varchar(10)", "varchar(10)"),
+            ("character varying(10)", "varchar(10)"),
+            // 整数の表示幅
+            ("int(11)", "int"),
+            ("INT(11)", "int"),
+            ("integer(11)", "int"),
+            ("int(11) unsigned", "int unsigned"),
+            ("tinyint(4)", "tinyint"),
+            ("tinyint(2)", "tinyint"),
+            ("tinyint(1) unsigned", "tinyint unsigned"),
+            ("smallint(6)", "smallint"),
+            ("mediumint(9)", "mediumint"),
+            ("bigint(20)", "bigint"),
+            ("bigint(20) unsigned", "bigint unsigned"),
+            // 数値の型の修飾語
+            ("int signed", "int"),
+            ("tinyint(1) signed", "tinyint(1)"),
+            ("decimal(10,2) signed", "decimal(10,2)"),
+            ("decimal(10,2) zerofill", "decimal(10,2) unsigned zerofill"),
+            ("decimal(10,2) zerofill unsigned", "decimal(10,2) unsigned zerofill"),
+            ("fixed(10,2) zerofill", "decimal(10,2) unsigned zerofill"),
+            ("int(5) zerofill", "int(5) unsigned zerofill"),
+            ("float zerofill", "float unsigned zerofill"),
+            ("double(10,2) zerofill", "double(10,2) unsigned zerofill"),
+            // 省いた引数の既定値
+            ("bit", "bit(1)"),
+            ("char", "char(1)"),
+            ("binary", "binary(1)"),
+            ("year(4)", "year"),
+            ("YEAR(4)", "year"),
+            ("float(10)", "float"),
+            ("float(24)", "float"),
+            ("float(25)", "double"),
+            ("float(53)", "double"),
+            ("float(25) unsigned", "double unsigned"),
+            ("float( 30 , 2 )", "float(30,2)"),
         ];
 
         foreach (var (input, expected) in rows)
@@ -632,6 +719,25 @@ internal static partial class DialectTypeRows
             "enum('a','b')",
             "datetime",
             "timestamp",
+            // 残す表示幅（符号つきの tinyint(1) と zerofill の列）・引数 2 つの float と double
+            "tinyint(1)",
+            "tinyint(1) unsigned zerofill",
+            "int(5) unsigned zerofill",
+            "int(10) unsigned zerofill",
+            "float(10,2)",
+            "double(10,2)",
+            // enum / set の値（中に型の綴りがあっても書き換えない）と、規則の無い表記（大文字はそのまま）
+            "enum('int(11)')",
+            "set('fixed','real')",
+            "VARCHAR(255)",
+            "ENUM('A')",
+            // 型の宣言として分けられないか、宣言できない形
+            "char(10) binary",
+            "boolean unsigned",
+            "varchar(10) unsigned",
+            "double(10)",
+            "float(54)",
+            "int(11,2)",
         ];
 
         foreach (var columnType in fixedPoints)
@@ -666,6 +772,34 @@ internal static partial class DialectTypeRows
                     "MySQL の capabilities は正規化を配線している",
                     "decimal(12)",
                     "decimal(12,2)"
+                )
+                .Expect(DialectNames.MySql, "different"),
+            SameType(
+                    "same-type-mysql-wires-alias-fixed",
+                    "MySQL の capabilities は正規化を配線している",
+                    "fixed(10,2)",
+                    "decimal(10,2)"
+                )
+                .Expect(DialectNames.MySql, "same"),
+            SameType(
+                    "same-type-mysql-wires-alias-boolean",
+                    "MySQL の capabilities は正規化を配線している",
+                    "boolean",
+                    "tinyint(1)"
+                )
+                .Expect(DialectNames.MySql, "same"),
+            SameType(
+                    "same-type-mysql-tinyint-1-differs-from-tinyint",
+                    "tinyint(1) の表示幅は型の違いとして残る",
+                    "tinyint(1)",
+                    "tinyint"
+                )
+                .Expect(DialectNames.MySql, "different"),
+            SameType(
+                    "same-type-mysql-zerofill-width-is-kept",
+                    "zerofill の列の表示幅は型の違いとして残る",
+                    "int(5) zerofill",
+                    "int(10) unsigned zerofill"
                 )
                 .Expect(DialectNames.MySql, "different"),
         ];
@@ -883,6 +1017,42 @@ internal static partial class DialectTypeRows
             ("char(37)", "ok type=string ref=1 maxlen=37 fallback=0"),
             ("varchar(36)", "ok type=string ref=1 maxlen=36 fallback=0"),
         ];
+
+        (string Native, string Spec)[] aliases =
+        [
+            ("integer", "ok type=int"),
+            ("bool", "ok type=bool"),
+            ("boolean", "ok type=bool"),
+            ("numeric", "ok type=decimal"),
+            ("dec", "ok type=decimal"),
+            ("fixed(10,2)", "ok type=decimal"),
+            ("double precision", "ok type=double"),
+            ("real", "ok type=double"),
+            ("nchar(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("national char(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("character(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("nchar(36)", "ok type=Guid ref=0"),
+            ("national char(36)", "ok type=Guid ref=0"),
+            ("character(36)", "ok type=Guid ref=0"),
+            ("nvarchar(36)", "ok type=string ref=1 maxlen=36 fallback=0"),
+            ("national varchar(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("character varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("float(24)", "ok type=float"),
+            ("float(25)", "ok type=double"),
+            ("FLOAT( 53 )", "ok type=double"),
+            ("float(25) unsigned", "ok type=double"),
+            ("float(30,2)", "ok type=float"),
+        ];
+
+        foreach (var (native, spec) in aliases)
+        {
+            yield return Map(
+                    $"map-mysql-alias-{MySqlSlug(native)}",
+                    "別名と float(p) は、取り込むと返る型と同じ C# の型へマップされる",
+                    native
+                )
+                .Expect(DialectNames.MySql, spec);
+        }
 
         foreach (var (native, spec) in guidBoundary)
         {
