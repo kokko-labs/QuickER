@@ -6,8 +6,8 @@
 #   ジョブの上限は 330 分で、1 ジョブ 4.5 時間未満を目安にし、2 回続けて 5 時間を超えた範囲は理由つきの休止を相談する
 #   （2026-11-28 の実績は 1:47〜4:55。範囲を割っても起動とカバレッジの取得の固定の段は減らないので、長い範囲は先に流すテストを絞る
 #   ＝同期の計画の 2 本・Model の 3 本・Provider のほかの 7 本・CodeGen のエスケープは絞った。
-#   実績と止める基準は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」）
-#   休止中（設定は stryker/ に残す。理由と再開の合図は同じ CLAUDE.md）：QuickER.CodeGen.CSharp の 3 部分（診断・クエリ・残り）
+#   実績と止める基準は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md の「変異テストの範囲と時間」）
+#   休止中（設定は stryker/ に残す。理由と再開の合図は同じファイル）：QuickER.CodeGen.CSharp の 3 部分（診断・クエリ・残り）
 # - workflow_dispatch の target で 1 つの範囲だけを手で流せる（休止中の範囲も。休止中の範囲の再開の合図の手段）
 # - 範囲・除外・点数で赤にしない設定（thresholds.break 0）・初回のテストの失敗で止める設定は stryker/*.json が持つ。
 #   Stryker は設定の solution を読まず、ソリューションの中の ../ のパスではテストを見つけないので、起動は scripts/run-mutation.ps1 に任せる

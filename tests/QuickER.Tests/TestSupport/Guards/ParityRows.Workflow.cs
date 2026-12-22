@@ -793,7 +793,7 @@ internal static partial class ParityRows
     /// <summary>
     /// 週 1 回・毎晩の一覧から外して休止中の範囲（stryker の設定のファイル名から拡張子を除いた名前 → 理由）。
     /// 設定のファイルは残し、照合の行 stryker-mutate-globs-match-files・stryker-configs-report-only には掛け続ける（再開のときにそのまま使える）。
-    /// 再開の合図は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」
+    /// 再開の合図は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md の「変異テストの範囲と時間」
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> PausedStrykerTargets =
         new Dictionary<string, string>(StringComparer.Ordinal)

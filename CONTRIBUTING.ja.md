@@ -61,7 +61,7 @@ Issue・Pull Request を歓迎しますが、対応は**ベストエフォート
     Unreleased の期間中に入れた機能をその期間中に直した場合は、利用者はその不具合を見ていないのでエントリにしません
   - **要点**：リリース時、欄の先頭に 3〜5 行の要点を置きます
 
-アーキテクチャと「壊すと静かに回帰する不変条件」は CLAUDE.md にまとまっています。ルートの [CLAUDE.md](CLAUDE.md) が索引で、詳細は領域のフォルダの CLAUDE.md（例：[src/QuickER.Provider/CLAUDE.md](src/QuickER.Provider/CLAUDE.md)）にあります。
+アーキテクチャと「壊すと静かに回帰する不変条件」は CLAUDE.md にまとまっています。ルートの [CLAUDE.md](CLAUDE.md) が索引で、詳細は領域のフォルダの CLAUDE.md（例：[src/QuickER.Provider/CLAUDE.md](src/QuickER.Provider/CLAUDE.md)）にあります。大きいフォルダの CLAUDE.md も索引で、触る作業の詳細のファイル（`CLAUDE.話題.md`）を「読む順」が指します。
 
 ## ライセンスと貢献時の権利処理
 

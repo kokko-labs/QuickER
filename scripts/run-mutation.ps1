@@ -117,7 +117,7 @@ function Get-TestServerStartFailureLineCount {
 #   そこだけが殺す変異は無い）。さらに QuickER.Tests.Provider の方言の型の表（3,798 行。そのクラスだけが殺した変異は 0）を除く。
 #   除く向きなので、名前空間に足したテストは自動で入り、除いたクラスにだけ殺せる変異ができても Survived として要約に出る。
 #   絞る前は 17,746 件を 1 件ずつカバレッジを取り、model-constraint-names が 2 回続けて 5 時間を超えた（12-08 は上限 330 分で取り消し）。
-#   選び直し方と合図は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。
+#   選び直し方と合図は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-filters.md の「変異テストの流すテストの絞り込み」。
 #   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）。3 つの範囲は同じ設定を指す
 # - Provider の 6 つの範囲（provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・
 #   provider-sql-type-text）：テストだけのソリューションで、環境の変数は立てない。Model と同じ仕組みで、流すテストを範囲ごとに、その範囲の変異を
@@ -129,7 +129,7 @@ function Get-TestServerStartFailureLineCount {
 #   選び直す合図は、static でない変異の Survived か NoCoverage が増え、その変異を手で当てて新しいプロセスで範囲の集合を流しても生き残るとき
 #   （要約の増減だけでは選び直さない。static の変異を持つ範囲は、テストサーバーに残った static の値で点数が回ごとに動く）・範囲のファイルの改名・
 #   名前空間の改名・殺すテストの移動・除いたクラスの改名と分割。
-#   選び直し方は tests/QuickER.Tests/TestSupport/CLAUDE.md の「変異テスト（Stryker.NET）」。-TestsOnly は持たない（Model と同じ理由）
+#   選び直し方は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-filters.md の「変異テストの流すテストの絞り込み」。-TestsOnly は持たない（Model と同じ理由）
 # - 型のトークンの範囲（provider-type-token）：型の表記の範囲（provider-sql-type-text）と同じ設定を指す（写しを作らない）。
 #   どちらも型の表記と型のトークンを読む QuickER.Tests.Provider のテストが殺す範囲で、Stryker 5.2.0 の手元の実行（2026-12-14・並列度 8）で、
 #   絞ると 11 分で点数は 99.09%（絞らない CI の 2026-11-28 と同じ・static の 26 件も全部 Killed）、NoCoverage の 1 件は集合の外のテストでも
@@ -138,13 +138,13 @@ function Get-TestServerStartFailureLineCount {
 #   名前空間（CodeGen.CSharp と生成フィクスチャの下・サンプル・公開 API・CLI・MCP）と、範囲のファイルの集合の外が覆う行を全部覆う
 #   形式の往復の名前空間に絞る（2026-12-14 に集合の外の名前空間ごとに coverlet で確かめた）。さらに計装の下で 1 件の取得が上限を超える
 #   重い 4 クラス（書式のカルチャ・簡易 DSL の総当たり・名前の総当たり・パラメータ名）を除く（除かないと取得の時間切れで Dubious になり、
-#   全部の変異の検査に足されて 1 件が上限まで延びる）。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.md の
+#   全部の変異の検査に足されて 1 件が上限まで延びる）。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md の
 #   「CodeGen の範囲」）。-TestsOnly は持たない
 # - CodeGen の診断の範囲（codegen-diagnostics・休止中）：エスケープの範囲と同じ形で、流すテストに CodeGen.UI を足す（範囲のファイルの
 #   集合の外が覆う行を、形式の往復と CodeGen.UI が全部覆う。2026-12-14 に coverlet で確かめた）。除くクラスはエスケープと同じ 4 つ
 # - CodeGen のクエリの範囲（codegen-queries・休止中）：エスケープの範囲と同じ形で、流すテストに MCP のツールを足す。除くクラスは
 #   簡易 DSL の総当たりを除いた 3 つ（簡易 DSL の総当たりは docs の意味をオラクルで照らしてクエリの範囲の変異を殺す網なので残す）。
-#   診断とクエリの範囲は休止中でも表に置く（再開のときにそのまま流せる。休止の理由と再開の合図は同じ CLAUDE.md の「CodeGen の範囲」）。
+#   診断とクエリの範囲は休止中でも表に置く（再開のときにそのまま流せる。休止の理由と再開の合図は同じ CLAUDE.mutation-scopes.md の「CodeGen の範囲」）。
 #   CodeGen の残りの範囲（codegen-rest・休止中）は表に置かない
 $modelSettings = @{
     Solution = 'stryker/QuickER.TestsOnly.slnx'

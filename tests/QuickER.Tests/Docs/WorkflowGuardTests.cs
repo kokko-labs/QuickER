@@ -137,11 +137,14 @@ public sealed class WorkflowGuardTests
 
     /// <summary>テストが読むファイルを CI の除外に入れない</summary>
     /// <remarks>
-    /// 文書のガード（docs の索引・CLAUDE.md・ライセンス文書のパリティ）は docs/ とルート直下のファイルを
-    /// 読む。それらを paths-ignore に入れると、文書だけの変更ではガードが走らずにマージできてしまう。
+    /// 文書のガード（docs の索引・CLAUDE.md・ライセンス文書のパリティ）は docs/ とルート直下のファイルと、
+    /// 領域のフォルダの CLAUDE.md とその詳細のファイル（<see cref="ClaudeMdReferenceTests.ClaudeMdFiles"/>）を読む。
+    /// それらを paths-ignore に入れると、文書だけの変更ではガードが走らずにマージできてしまう。
     /// GitHub Actions のパスの照合では <c>*</c> は <c>/</c> を越えず、<c>**</c> は越える。
     /// </remarks>
-    [Fact(DisplayName = "ci.yml の paths-ignore は docs/ とルート直下のファイルを除外しない")]
+    [Fact(
+        DisplayName = "ci.yml の paths-ignore は docs/ とルート直下のファイルと領域のフォルダの CLAUDE.md 群を除外しない"
+    )]
     public void PathsIgnore_DoesNotSkipFilesTheGuardsRead()
     {
         var lists = PathsIgnoreLists(ReadWorkflow("ci.yml"));
@@ -153,9 +156,17 @@ public sealed class WorkflowGuardTests
             .EnumerateFiles(Path.Combine(Root, "docs"), "*", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(Root))
             .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
+            .Concat(ClaudeMdReferenceTests.ClaudeMdFiles().Keys)
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        readByGuards.Should().Contain("CLAUDE.md");
+        readByGuards
+            .Should()
+            .Contain([
+                "CLAUDE.md",
+                "tests/CLAUDE.md",
+                "tests/QuickER.Tests/TestSupport/CLAUDE.engines.md",
+            ]);
 
         foreach (var pattern in lists[0])
         {

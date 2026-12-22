@@ -2,6 +2,7 @@
 
 生成テンプレートを変えたときに再生成する固定フィクスチャの用途と、同じ再生成のコマンドで書き直されるものを書く。
 再生成のコマンドと、照合のテスト（`ClaudeMdParityTests`）が見るフィクスチャとドリフトテストの名前の一覧は、ルートの `CLAUDE.md`「生成テンプレートと固定フィクスチャ」にある。
+差分の行が守る規則は、生成されたコードの実行時の振る舞いなら `src/QuickER.Runtime/CLAUDE.md` の「読む順」から、表ごとの出力の形なら `src/QuickER.CodeGen.CSharp/CLAUDE.md`、名前付きクエリなら `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`、部品ごとの注意は `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md` から入る。
 
 ## フィクスチャの一覧
 
