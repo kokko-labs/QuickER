@@ -75,6 +75,7 @@ internal static class AutoLayoutDimensions
             ],
             [
                 "src/QuickER.Gui/Services/AutoLayoutService.cs",
+                "src/QuickER.Gui/Services/TreeLayout.cs",
                 "src/QuickER.Gui/Services/LayoutGeometry.cs",
             ]
         );

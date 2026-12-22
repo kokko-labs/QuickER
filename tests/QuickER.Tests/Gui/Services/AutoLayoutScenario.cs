@@ -82,6 +82,31 @@ internal static class LayoutShapes
             ["star-with-isolated-8"] = (8, [(0, 1), (0, 2), (0, 3), (0, 4)]),
             ["random-50"] = (50, Random(50, 60, seed: 7)),
             ["tall-fixed-chain-5"] = (5, [(0, 1), (1, 2), (2, 3), (3, 4)]),
+            ["single-1"] = (1, []),
+            ["star-reversed-5"] = (5, [(1, 0), (2, 0), (3, 0), (4, 0)]),
+            ["skip-level-4"] = (4, [(0, 1), (1, 2), (2, 3), (0, 2), (0, 3)]),
+            ["cycle-2-with-tail"] = (3, [(0, 1), (1, 0), (1, 2)]),
+            ["cycle-3-with-entry"] = (4, [(3, 0), (0, 1), (1, 2), (2, 0)]),
+            ["self-reference-3"] = (3, [(0, 0), (0, 1), (1, 1), (1, 2)]),
+            ["same-pair-3"] = (3, [(0, 1), (0, 1), (1, 2)]),
+            ["many-to-many-4"] = (4, [(0, 1), (1, 2), (2, 0), (1, 3)]),
+            ["late-master-5"] = (5, [(0, 1), (1, 2), (2, 3), (4, 3)]),
+            ["masters-24"] = (24, [.. Enumerable.Range(1, 23).Select(i => (i, 0))]),
+            ["mixed-sizes-6"] = (6, [(0, 1), (0, 2), (1, 3), (2, 4), (0, 5), (3, 5)]),
+        };
+
+    /// <summary>多対多の線（形の名前 → <see cref="All"/> の組の番号。ほかの線は 1 対 多）</summary>
+    /// <remarks>
+    /// many-to-many-4 の 0→1 は外部キーの経路 1→2→0 と逆の向きで、外部キーより先に並ぶ。1→3 は何とも矛盾しない。
+    /// </remarks>
+    public static IReadOnlyDictionary<string, int[]> ManyToManyLines { get; } =
+        new Dictionary<string, int[]>(StringComparer.Ordinal) { ["many-to-many-4"] = [0, 3] };
+
+    /// <summary>表の大きさが違う形（形の名前 → 表ごとの幅と列の数。ほかの形はどの表も既定の幅で列が無い）</summary>
+    public static IReadOnlyDictionary<string, (double Width, int Columns)[]> TableSizes { get; } =
+        new Dictionary<string, (double, int)[]>(StringComparer.Ordinal)
+        {
+            ["mixed-sizes-6"] = [(220, 1), (220, 20), (400, 1), (180, 3), (300, 12), (220, 5)],
         };
 
     /// <summary>追記で固定の群の外形を変える形（固定の表の数・固定の表を並べる列の数）</summary>
@@ -102,9 +127,15 @@ internal static class LayoutShapes
     public static AppendPlacement AppendPlacementOf(string shape) =>
         shape switch
         {
-            "empty" => AppendPlacement.Nothing,
-            "isolated-4" or "crossing-diagonals-4" or "ring-chords-12" or "tall-fixed-chain-5" =>
-                AppendPlacement.Below,
+            "empty" or "single-1" => AppendPlacement.Nothing,
+            "isolated-4"
+            or "crossing-diagonals-4"
+            or "ring-chords-12"
+            or "tall-fixed-chain-5"
+            or "skip-level-4"
+            or "cycle-3-with-entry"
+            or "many-to-many-4"
+            or "masters-24" => AppendPlacement.Below,
             _ => AppendPlacement.Right,
         };
 
@@ -131,9 +162,27 @@ internal static class LayoutShapes
     public static LayoutDiagram Build(string shape, LayoutKind kind)
     {
         var (count, edges) = All[shape];
-        var entities = Enumerable.Range(0, count).Select(i => NewEntity($"E{i}")).ToList();
+        var sizes = TableSizes.GetValueOrDefault(shape);
+        var manyToMany = ManyToManyLines.GetValueOrDefault(shape, []);
+        var entities = Enumerable
+            .Range(0, count)
+            .Select(i =>
+                sizes is null
+                    ? NewEntity($"E{i}")
+                    : NewEntity($"E{i}", sizes[i].Width, sizes[i].Columns)
+            )
+            .ToList();
         var relationships = edges
-            .Select(edge => NewRelationship(entities[edge.From], entities[edge.To]))
+            .Select(
+                (edge, i) =>
+                    NewRelationship(
+                        entities[edge.From],
+                        entities[edge.To],
+                        manyToMany.Contains(i)
+                            ? RelationshipType.ManyToMany
+                            : RelationshipType.OneToMany
+                    )
+            )
             .ToList();
 
         if (kind != LayoutKind.Append)
@@ -159,13 +208,40 @@ internal static class LayoutShapes
     public static EntityViewModel NewEntity(string name) =>
         new(new Entity { TableName = name }, new EntityLayout { X = -999, Y = -999 });
 
+    /// <summary>幅と列の数（高さを決める）を指定した表</summary>
+    private static EntityViewModel NewEntity(string name, double width, int columns) =>
+        new(
+            new Entity
+            {
+                TableName = name,
+                Columns =
+                [
+                    .. Enumerable
+                        .Range(0, columns)
+                        .Select(i => new Column { Name = $"C{i}", DataType = "int" }),
+                ],
+            },
+            new EntityLayout
+            {
+                X = -999,
+                Y = -999,
+                Width = width,
+            }
+        );
+
     /// <summary>2 つの表の間のリレーション</summary>
     public static RelationshipViewModel NewRelationship(
         EntityViewModel source,
-        EntityViewModel target
+        EntityViewModel target,
+        RelationshipType type = RelationshipType.OneToMany
     ) =>
         new(
-            new Relationship { SourceEntityId = source.Id, TargetEntityId = target.Id },
+            new Relationship
+            {
+                SourceEntityId = source.Id,
+                TargetEntityId = target.Id,
+                Type = type,
+            },
             source,
             target
         );
@@ -248,6 +324,134 @@ internal static class LayoutMetrics
         return Math.Min(dx, dy) / Math.Max(Math.Max(dx, dy), 1e-9);
     }
 
+    /// <summary>両端でない表の矩形の上を、中心どうしを結ぶ線が通る組（線と表の名前）</summary>
+    public static List<string> LinesOverTables(LayoutDiagram diagram) =>
+        [
+            .. from line in diagram.Relationships
+            from table in diagram.Entities
+            where !ReferenceEquals(table, line.Source) && !ReferenceEquals(table, line.Target)
+            where PassesOver(Center(line.Source), Center(line.Target), table)
+            select $"{Name(line)} が {table.TableName} の上",
+        ];
+
+    /// <summary>線分が表の矩形の内側を通るか（縁に触れるだけは含めない）</summary>
+    private static bool PassesOver(
+        (double X, double Y) from,
+        (double X, double Y) to,
+        EntityViewModel table
+    )
+    {
+        var enter = 0.0;
+        var leave = 1.0;
+
+        return Clip(from.X, to.X, table.X, table.X + table.Width)
+            && Clip(from.Y, to.Y, table.Y, table.Y + table.DisplayHeight)
+            && leave - enter > 1e-9;
+
+        // 線分のうち、1 つの軸で矩形の幅に入る部分だけを残す（残らなければ偽）
+        bool Clip(double start, double end, double low, double high)
+        {
+            if (Math.Abs(end - start) < 1e-9)
+            {
+                return start > low && start < high;
+            }
+
+            var (a, b) = ((low - start) / (end - start), (high - start) / (end - start));
+            enter = Math.Max(enter, Math.Min(a, b));
+            leave = Math.Min(leave, Math.Max(a, b));
+
+            return enter < leave;
+        }
+    }
+
+    /// <summary>親（Source）の下端が子（Target）の上端より上にあるか</summary>
+    public static bool IsDownward(RelationshipViewModel line) =>
+        line.Source.Y + line.Source.DisplayHeight < line.Target.Y;
+
+    /// <summary>親（Source）の上端が子（Target）の下端より下にあるか</summary>
+    public static bool IsUpward(RelationshipViewModel line) =>
+        line.Target.Y + line.Target.DisplayHeight < line.Source.Y;
+
+    /// <summary>失敗の文に出す線の名前</summary>
+    public static string Name(RelationshipViewModel line) =>
+        $"{line.Source.TableName}→{line.Target.TableName}";
+
+    /// <summary>木の整列の向きの性質に合わない線</summary>
+    /// <remarks>
+    /// <para>自己参照を除き、次の 3 つを見る。循環の判定は製品の関数を呼ばず、図の線だけをたどる。</para>
+    /// <list type="number">
+    /// <item>外部キーの循環に入らない外部キーの線は、親が子より上にある</item>
+    /// <item>どの線の両端も、縦の範囲が重ならない（段が違う）</item>
+    /// <item>
+    /// 子が上に来た線は、上から下へ向いた線だけで子から親へ下りられる（その線を下へ向けると循環になる＝逆向きは必要な分だけ）。
+    /// 外部キーの線は、外部キーの線だけで下りられる（多対多を理由に逆向きにしない）
+    /// </item>
+    /// </list>
+    /// </remarks>
+    public static List<string> DirectionProblems(LayoutDiagram diagram)
+    {
+        var lines = diagram.Relationships.Where(line => line.Source != line.Target).ToList();
+        var foreignKeys = lines.Where(line => line.Type != RelationshipType.ManyToMany).ToList();
+        var problems = new List<string>();
+
+        foreach (var line in lines)
+        {
+            var isForeignKey = line.Type != RelationshipType.ManyToMany;
+
+            if (
+                isForeignKey
+                && !IsDownward(line)
+                && !Reaches(line.Target, line.Source, foreignKeys)
+            )
+            {
+                problems.Add($"循環に入らない線の親が子より上に無い: {Name(line)}");
+            }
+
+            if (!IsDownward(line) && !IsUpward(line))
+            {
+                problems.Add($"線の両端の縦の範囲が重なる: {Name(line)}");
+            }
+
+            if (
+                IsUpward(line)
+                && !Reaches(
+                    line.Target,
+                    line.Source,
+                    (isForeignKey ? foreignKeys : lines).Where(IsDownward).ToList()
+                )
+            )
+            {
+                problems.Add($"逆向きにしなくてよい線の子が上にある: {Name(line)}");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>線を親から子へたどって着けるか</summary>
+    private static bool Reaches(
+        EntityViewModel from,
+        EntityViewModel to,
+        IReadOnlyList<RelationshipViewModel> lines
+    )
+    {
+        var reached = new HashSet<EntityViewModel> { from };
+        var before = 0;
+
+        while (reached.Count > before)
+        {
+            before = reached.Count;
+            reached.UnionWith(
+                lines
+                    .Where(line => reached.Contains(line.Source))
+                    .Select(line => line.Target)
+                    .ToList()
+            );
+        }
+
+        return reached.Contains(to);
+    }
+
     /// <summary>表の中心から、ほかの表の中心までの最短距離</summary>
     public static double NearestCenterDistance(
         EntityViewModel entity,
@@ -298,7 +502,8 @@ internal static class LayoutRunner
 
     /// <summary>
     /// 形と種類によらない共通の性質を表明する：例外を出さない・2 回流して座標が同じ（決定的）・表の矩形が重ならない・
-    /// 置いた表は配置前の負の座標から動く（追記は新しい表）・追記は固定の表を動かさない
+    /// 置いた表は配置前の負の座標から動く（追記は新しい表）・追記は固定の表を動かさない・木は線の向きの性質
+    /// （<see cref="LayoutMetrics.DirectionProblems"/>）を満たす
     /// </summary>
     /// <param name="label">失敗の文に出す名前</param>
     /// <param name="build">図を作る（2 回呼ぶ）</param>
@@ -350,6 +555,11 @@ internal static class LayoutRunner
         foreach (var entity in placed.Where(entity => entity.X < 0 || entity.Y < 0))
         {
             problems.Add($"配置前の負の座標のまま: {entity.TableName} ({entity.X}, {entity.Y})");
+        }
+
+        if (kind == LayoutKind.Tree)
+        {
+            problems.AddRange(LayoutMetrics.DirectionProblems(first));
         }
 
         if (kind == LayoutKind.Append)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using QuickER.Model;
 using QuickER.ViewModels;
 
 namespace QuickER.Services;
@@ -9,7 +10,7 @@ namespace QuickER.Services;
 /// <list type="bullet">
 ///   <item><see cref="LayoutGrid(IList{EntityViewModel}, int)"/>: 格子状レイアウト（並び順のまま配置）</item>
 ///   <item><see cref="LayoutGrid(IList{EntityViewModel}, IList{RelationshipViewModel}, int)"/>: リレーション線の交差をできるだけ減らす格子状レイアウト</item>
-///   <item><see cref="LayoutTree"/>: リレーションを辺と見なした階層（BFS）レイアウト</item>
+///   <item><see cref="LayoutTree"/>: 親を子より上の段に置く階層レイアウト</item>
 ///   <item><see cref="LayoutForceDirected"/>: 力学モデル＋辺の軸整列で、リレーション線が水平/垂直に近づく自由レイアウト</item>
 /// </list>
 /// </remarks>
@@ -58,9 +59,6 @@ public static class AutoLayoutService
     /// </para>
     /// </remarks>
     private const long MaxOptimizeChecks = 250_000_000;
-
-    /// <summary>バリセンタ法スイープの最大反復回数（並びが変化しなくなれば早期終了）</summary>
-    private const int MaxBarycenterSweeps = 8;
 
     /// <summary>接続エンティティ間の理想間隔へ加える余白 (px)</summary>
     private const double FreeSpacing = 40.0;
@@ -144,110 +142,53 @@ public static class AutoLayoutService
         PlaceInGrid(order.Select(i => entities[i]).ToList(), cols);
     }
 
-    /// <summary>リレーションを辺と見なして BFS で階層レイアウトを行う</summary>
+    /// <summary>親を子より上の段に置く階層の配置を行う</summary>
     /// <remarks>
-    /// 連結成分ごとに最も次数の高いノードを起点とし、深さ順に各階層を縦へ配置する。
-    /// 各階層内の並び順はバリセンタ（重心）法で隣接階層の接続先に近づけ、リレーション線の交差を減らす。
-    /// 各階層は最も幅広い階層に対して中央寄せし、親子間の線の傾きを抑える。
+    /// <para>
+    /// 循環と自己参照を除き、親（参照される側）は必ず子（外部キーを持つ側）より上の段になる。多対多は親子が決まらないので、
+    /// 外部キーの線と矛盾しない範囲で Source を上に置く。
+    /// </para>
+    /// <para>計算は <see cref="TreeLayout"/> が持ち、ここは ViewModel との受け渡しだけを行う。</para>
     /// </remarks>
     /// <param name="entities">並べ替え対象のエンティティ一覧</param>
-    /// <param name="relationships">リレーション一覧（レイアウト上は無向として扱う）</param>
+    /// <param name="relationships">リレーション一覧（Source が親・Target が子）</param>
     public static void LayoutTree(
         IList<EntityViewModel> entities,
         IList<RelationshipViewModel> relationships
     )
     {
-        if (entities.Count == 0)
+        var indexOf = new Dictionary<EntityViewModel, int>();
+
+        for (var i = 0; i < entities.Count; i++)
         {
-            return;
+            indexOf[entities[i]] = i;
         }
 
-        // リレーションを無向グラフの隣接リストへ展開する
-        var adj = entities.ToDictionary(e => e, _ => new List<EntityViewModel>());
+        var lines = new List<TreeLine>();
 
         foreach (var r in relationships)
         {
-            if (adj.ContainsKey(r.Source) && adj.ContainsKey(r.Target))
+            if (
+                indexOf.TryGetValue(r.Source, out var parent)
+                && indexOf.TryGetValue(r.Target, out var child)
+            )
             {
-                adj[r.Source].Add(r.Target);
-                adj[r.Target].Add(r.Source);
+                lines.Add(new TreeLine(parent, child, r.Type != RelationshipType.ManyToMany));
             }
         }
 
-        // 次数の多いノードを起点に BFS を回し、未訪問成分も順次起点化して全件を配置する
-        var depthOf = new Dictionary<EntityViewModel, int>();
-        var levels = new Dictionary<int, List<EntityViewModel>>();
-
-        foreach (var root in entities.OrderByDescending(e => adj[e].Count))
-        {
-            if (depthOf.ContainsKey(root))
-            {
-                continue;
-            }
-
-            var queue = new Queue<(EntityViewModel node, int depth)>();
-            queue.Enqueue((root, 0));
-            depthOf[root] = 0;
-
-            while (queue.Count > 0)
-            {
-                var (node, depth) = queue.Dequeue();
-
-                if (!levels.TryGetValue(depth, out var list))
-                {
-                    levels[depth] = list = new List<EntityViewModel>();
-                }
-
-                list.Add(node);
-
-                foreach (var nb in adj[node])
-                {
-                    if (!depthOf.ContainsKey(nb))
-                    {
-                        depthOf[nb] = depth + 1;
-                        queue.Enqueue((nb, depth + 1));
-                    }
-                }
-            }
-        }
-
-        OrderLevelsByBarycenter(levels, adj, depthOf);
-
-        // 階層ごとの最大高さを求め、深い階層ほど下方へ配置するための縦オフセット基準とする
-        var depthHeight = new Dictionary<int, double>();
-
-        foreach (var (depth, list) in levels)
-        {
-            depthHeight[depth] = list.Max(e => e.DisplayHeight);
-        }
-
-        // 階層ごとの合計幅を求め、最も幅広い階層に対して中央寄せするための横オフセット基準とする
-        var levelWidth = levels.ToDictionary(
-            kv => kv.Key,
-            kv => kv.Value.Sum(e => e.Width + GapX) - GapX
+        var positions = TreeLayout.Compute(
+            entities.Select(e => (e.Width, e.DisplayHeight)).ToList(),
+            lines,
+            GapX,
+            GapY,
+            Margin
         );
-        var maxLevelWidth = levelWidth.Values.Max();
 
-        foreach (var (depth, list) in levels)
+        for (var i = 0; i < entities.Count; i++)
         {
-            var yOffset = Margin;
-
-            for (var d = 0; d < depth; d++)
-            {
-                if (depthHeight.TryGetValue(d, out var h))
-                {
-                    yOffset += h + GapY;
-                }
-            }
-
-            var xOffset = Margin + (maxLevelWidth - levelWidth[depth]) / 2;
-
-            for (var i = 0; i < list.Count; i++)
-            {
-                list[i].X = xOffset;
-                list[i].Y = yOffset;
-                xOffset += list[i].Width + GapX;
-            }
+            entities[i].X = positions[i].X;
+            entities[i].Y = positions[i].Y;
         }
     }
 
@@ -803,95 +744,6 @@ public static class AutoLayoutService
         }
 
         return pos;
-    }
-
-    /// <summary>バリセンタ（重心）法で各階層内の並び順を隣接階層の接続先に近づけ、線の交差を減らす</summary>
-    /// <remarks>
-    /// 上→下・下→上のスイープを交互に行い、各ノードを隣接階層の接続先の平均位置で安定ソートする。
-    /// 並びが変化しなくなれば早期終了する。乱数を使わないため結果は決定的。
-    /// </remarks>
-    private static void OrderLevelsByBarycenter(
-        Dictionary<int, List<EntityViewModel>> levels,
-        Dictionary<EntityViewModel, List<EntityViewModel>> adj,
-        Dictionary<EntityViewModel, int> depthOf
-    )
-    {
-        var maxDepth = levels.Keys.Max();
-
-        if (maxDepth == 0)
-        {
-            return;
-        }
-
-        // 階層内の現在位置の逆引き（ソートキー計算と「接続先なし」時の現状維持に使う）
-        var pos = new Dictionary<EntityViewModel, int>();
-
-        foreach (var list in levels.Values)
-        {
-            for (var i = 0; i < list.Count; i++)
-            {
-                pos[list[i]] = i;
-            }
-        }
-
-        // 隣接階層の接続先の平均位置（接続先が無ければ現在位置を維持する）
-        double Barycenter(EntityViewModel e, int neighborDepth)
-        {
-            var sum = 0.0;
-            var count = 0;
-
-            foreach (var nb in adj[e])
-            {
-                if (depthOf[nb] == neighborDepth)
-                {
-                    sum += pos[nb];
-                    count++;
-                }
-            }
-
-            return count > 0 ? sum / count : pos[e];
-        }
-
-        // 指定階層を隣接階層基準のバリセンタで安定ソートし、並びが変化したかを返す
-        bool SortLevel(int depth, int neighborDepth)
-        {
-            var list = levels[depth];
-            var sorted = list.OrderBy(e => Barycenter(e, neighborDepth)).ToList();
-            var changed = false;
-
-            for (var i = 0; i < sorted.Count; i++)
-            {
-                if (!ReferenceEquals(list[i], sorted[i]))
-                {
-                    changed = true;
-                }
-
-                list[i] = sorted[i];
-                pos[sorted[i]] = i;
-            }
-
-            return changed;
-        }
-
-        for (var sweep = 0; sweep < MaxBarycenterSweeps; sweep++)
-        {
-            var changed = false;
-
-            for (var d = 1; d <= maxDepth; d++)
-            {
-                changed |= SortLevel(d, d - 1);
-            }
-
-            for (var d = maxDepth - 1; d >= 0; d--)
-            {
-                changed |= SortLevel(d, d + 1);
-            }
-
-            if (!changed)
-            {
-                break;
-            }
-        }
     }
 
     /// <summary>列数指定が無効なら要素数の平方根から自動決定する</summary>
