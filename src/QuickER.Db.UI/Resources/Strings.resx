@@ -488,6 +488,30 @@ Do you want to run this against {0}?</value>
   <data name="SchemaSync_ExecuteError" xml:space="preserve">
     <value>Execution failed: {0}</value>
   </data>
+  <data name="SchemaSync_Save" xml:space="preserve">
+    <value>💾 Save SQL</value>
+  </data>
+  <data name="SchemaSync_SqlFileFilter" xml:space="preserve">
+    <value>SQL Script (*.sql)|*.sql</value>
+  </data>
+  <data name="SchemaSync_SaveConfirmRebuild" xml:space="preserve">
+    <value>The SQL to save synchronizes {0} table(s) by recreating the table and copying all rows (listed below).
+
+Do you want to save it to a file? This does not change the database.</value>
+  </data>
+  <data name="SchemaSync_SaveConfirmDestructive" xml:space="preserve">
+    <value>The SQL to save contains destructive changes (drops/type changes). Do you want to save it to a file? This does not change the database.</value>
+  </data>
+  <data name="SchemaSync_SaveConfirmWarnings" xml:space="preserve">
+    <value>There are warnings about the SQL to save (listed below). Do you want to save it to a file? This does not change the database.</value>
+  </data>
+  <data name="SchemaSync_SaveSucceeded" xml:space="preserve">
+    <value>Saved the SQL:
+{0}</value>
+  </data>
+  <data name="SchemaSync_SaveFailedMessage" xml:space="preserve">
+    <value>Failed to save the SQL:</value>
+  </data>
   <data name="Db_ImportTitle" xml:space="preserve">
     <value>Import from Database</value>
   </data>

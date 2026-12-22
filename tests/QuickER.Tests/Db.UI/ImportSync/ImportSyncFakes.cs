@@ -191,6 +191,8 @@ internal sealed class ImportSyncProvider(
     {
         public int Count { get; private set; }
 
+        public IReadOnlyList<string> ManualRunNotes => inner.ManualRunNotes;
+
         public string Build(SyncPlan plan)
         {
             Count++;

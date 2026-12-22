@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -31,6 +33,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>確認・通知ダイアログの表示先（テストではスタブへ差し替える）</summary>
     private readonly IDialogService _dialogs;
 
+    /// <summary>同期スクリプトの保存先を選ぶダイアログ（テストではスタブへ差し替える）</summary>
+    private readonly IFileDialogService _files;
+
     /// <summary>差分から方言中立の実行計画を組み立てるプランナー</summary>
     private readonly SyncPlanner _planner = new();
 
@@ -45,6 +50,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
     /// <summary>選択中の差分から生成した T-SQL プレビュー</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveScriptCommand))]
     private string _scriptPreview = string.Empty;
 
     /// <summary>状態メッセージ</summary>
@@ -53,7 +59,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
     /// <summary>差分計算・実行中かどうか</summary>
     /// <remarks>
-    /// 立っている間は再計算・実行・全選択・全解除を受け付けない。再計算中に実行すると古いスクリプトが流れ、
+    /// 立っている間は再計算・実行・全選択・全解除・保存を受け付けない。再計算中に実行すると古いスクリプトが流れ、
     /// 実行中に再計算すると実行中の DB を読み直すことになる。画面のボタンの無効化（CanExecute）に加えて、
     /// 各コマンドの先頭でも同じ条件で止める（直接 <c>ExecuteAsync</c> を呼ぶ経路は CanExecute を通らない）。
     /// </remarks>
@@ -62,6 +68,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(ExecuteCommand))]
     [NotifyCanExecuteChangedFor(nameof(SelectAllCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeselectAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveScriptCommand))]
     private bool _isBusy;
 
     /// <summary>同期スクリプトを DB に対して実行している最中か（このあいだはダイアログを閉じられない）</summary>
@@ -98,18 +105,27 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     private string SyncTargetDisplayName =>
         _provider.Name == SqliteProvider.ProviderName ? _settings.FilePath : _settings.Database;
 
+    /// <summary>保存するファイルに書く DB の名前（SQLite はフォルダを除いたファイル名）</summary>
+    /// <remarks>フルパスは利用者名を含みうるので、ほかの人へ渡すファイルには書かない。</remarks>
+    private string SavedDatabaseName =>
+        _provider.Name == SqliteProvider.ProviderName
+            ? Path.GetFileName(_settings.FilePath)
+            : _settings.Database;
+
     /// <summary>同期先プロバイダ・設定と目標スキーマを指定して ViewModel を生成する</summary>
     /// <param name="provider">同期先の DB プロバイダ</param>
     /// <param name="settings">同期先 DB の接続設定</param>
     /// <param name="targetEntities">同期の目標エンティティ</param>
     /// <param name="targetRelationships">同期の目標リレーション</param>
     /// <param name="dialogService">確認・通知ダイアログの表示先（省略時は MessageBox、テストではスタブを注入）</param>
+    /// <param name="fileDialogService">スクリプトの保存先を選ぶダイアログ（省略時は WPF のダイアログ、テストではスタブを注入）</param>
     public SchemaSyncDialogViewModel(
         IDatabaseProvider provider,
         DbConnectionSettings settings,
         IReadOnlyList<Entity> targetEntities,
         IReadOnlyList<Relationship> targetRelationships,
-        IDialogService? dialogService = null
+        IDialogService? dialogService = null,
+        IFileDialogService? fileDialogService = null
     )
     {
         _provider = provider;
@@ -117,10 +133,15 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         _targetEntities = targetEntities;
         _targetRelationships = targetRelationships;
         _dialogs = dialogService ?? new MessageBoxDialogService();
+        _files = fileDialogService ?? new WpfFileDialogService();
     }
 
     /// <summary>差分計算・実行中でないか（再計算・実行・全選択・全解除を受け付けるか）</summary>
     private bool CanOperate() => !IsBusy;
+
+    /// <summary>スクリプトを保存できるか（差分計算・実行中でなく、画面に SQL がある）</summary>
+    /// <remarks>差分の取り直しとプレビューの生成に失敗した後は SQL が空なので、ここで止まる。</remarks>
+    private bool CanSaveScript() => !IsBusy && !string.IsNullOrWhiteSpace(ScriptPreview);
 
     /// <summary>同期の実行中でないか（ダイアログを閉じてよいか）</summary>
     private bool CanClose() => !IsExecuting;
@@ -460,13 +481,10 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// </remarks>
     private bool ConfirmExecution()
     {
-        var rebuildTables = _currentPlan
-            .Rebuilds.Where(r => !r.CreateOnly)
-            .Select(r => r.TableName)
-            .ToList();
+        var rebuildTables = TablesToRebuild();
 
         // 削除・型変更など破壊的変更を含む場合は、確認文言を切り替えて誤実行を防ぐ
-        var destructive = DiffItems.Any(i => i.IsSelected && i.IsDestructive);
+        var destructive = HasDestructiveSelection();
 
         string summary;
 
@@ -497,12 +515,137 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             : _dialogs.ConfirmWarningDetails(summary, details, Strings.Common_Confirm);
     }
 
+    /// <summary>計画が作り直すテーブルの名前（新規テーブル作成のみは含まない）</summary>
+    private List<string> TablesToRebuild() =>
+        _currentPlan.Rebuilds.Where(r => !r.CreateOnly).Select(r => r.TableName).ToList();
+
+    /// <summary>選択中の差分が破壊的変更（削除・型変更など）を含むか</summary>
+    private bool HasDestructiveSelection() => DiffItems.Any(i => i.IsSelected && i.IsDestructive);
+
+    /// <summary>画面のスクリプトを、実行せずに <c>.sql</c> ファイルへ保存する</summary>
+    /// <remarks>
+    /// <para>
+    /// 実行器にも取込にも触れない。作り直し・破壊的変更・計画の警告のどれかがあれば、実行の確認と同じ詳細を
+    /// 見せて確かめてから保存先を選ぶ。どれも無ければ確認を出さない。
+    /// </para>
+    /// <para>
+    /// 書く内容（SQL・警告・破壊的変更の有無）は確認を出す前にまとめて決める。確認や保存先のダイアログが出ている間に
+    /// 選択や計画が変わっても、確かめたものと書くものが同じ組になる。
+    /// </para>
+    /// </remarks>
+    [RelayCommand(CanExecute = nameof(CanSaveScript))]
+    private void SaveScript()
+    {
+        if (!CanSaveScript())
+        {
+            return;
+        }
+
+        var rebuildTables = TablesToRebuild();
+        var details = BuildConfirmDetails(rebuildTables);
+        var content = new SyncScriptFileContent
+        {
+            Script = ScriptPreview,
+            DatabaseType = _provider.DisplayName,
+            DatabaseName = SavedDatabaseName,
+            ManualRunNotes = _provider.SyncScriptBuilder.ManualRunNotes,
+            ContainsDestructiveChanges = HasDestructiveSelection(),
+            Warnings = BuildEnglishDetails(rebuildTables),
+        };
+
+        if (!ConfirmSave(rebuildTables.Count, content.ContainsDestructiveChanges, details))
+        {
+            return;
+        }
+
+        var picked = _files.PickSaveFile(
+            Strings.SchemaSync_SqlFileFilter,
+            DdlScriptFile.Extension.TrimStart('.'),
+            SyncScriptFile.DefaultFileName
+        );
+
+        if (picked is null)
+        {
+            return;
+        }
+
+        try
+        {
+            SyncScriptFile.Write(content, picked.Path);
+        }
+        catch (Exception ex)
+        {
+            _dialogs.ShowError(
+                Strings.SchemaSync_SaveFailedMessage + "\n" + ex.Message,
+                Strings.Common_Error
+            );
+            return;
+        }
+
+        _dialogs.ShowInformation(
+            string.Format(Strings.SchemaSync_SaveSucceeded, picked.Path),
+            Strings.Common_Complete
+        );
+    }
+
+    /// <summary>保存の前の確認を出し、続けてよいかを返す（知らせることが無ければ確認を出さずに真）</summary>
+    /// <param name="rebuildCount">作り直すテーブルの数</param>
+    /// <param name="destructive">破壊的変更を含むか</param>
+    /// <param name="details">作り直すテーブルの一覧と計画の警告（<see cref="BuildConfirmDetails"/>）</param>
+    private bool ConfirmSave(int rebuildCount, bool destructive, string details)
+    {
+        string summary;
+
+        if (rebuildCount > 0)
+        {
+            summary = string.Format(Strings.SchemaSync_SaveConfirmRebuild, rebuildCount);
+        }
+        else if (destructive)
+        {
+            summary = Strings.SchemaSync_SaveConfirmDestructive;
+        }
+        else if (details.Length > 0)
+        {
+            summary = Strings.SchemaSync_SaveConfirmWarnings;
+        }
+        else
+        {
+            return true;
+        }
+
+        return details.Length == 0
+            ? _dialogs.ConfirmWarning(summary, Strings.Common_Confirm)
+            : _dialogs.ConfirmWarningDetails(summary, details, Strings.Common_Confirm);
+    }
+
+    /// <summary>確認の詳細と同じ内容を英語で組み立てる（保存するファイルに書く）</summary>
+    /// <remarks>
+    /// SQL の中の固定文は英語が正本なので、同じ図と DB からは表示言語に依らず同じファイルを書く。文言を写さずに
+    /// <see cref="BuildConfirmDetails"/> を通し、呼び出しの間だけ UI 言語を中立（resx の英語）にする。
+    /// 間に <c>await</c> やダイアログをはさまない。
+    /// </remarks>
+    private string BuildEnglishDetails(IReadOnlyList<string> rebuildTables)
+    {
+        var previousUICulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
+
+        try
+        {
+            return BuildConfirmDetails(rebuildTables);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUICulture;
+        }
+    }
+
     /// <summary>
     /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧と、計画の警告）を整形する
     /// </summary>
     /// <remarks>
     /// どちらも無ければ空文字を返す（＝単文の確認にする）。文言は UI 言語追従（resx）で、
     /// スクリプト内コメント（英語固定）とは別系統である点に注意。
+    /// 保存するファイルには <see cref="BuildEnglishDetails"/> が英語で書く。
     /// </remarks>
     private string BuildConfirmDetails(IReadOnlyList<string> rebuildTables)
     {

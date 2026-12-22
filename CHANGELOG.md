@@ -6,6 +6,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+
+#### DB sync & DDL
+
+- **You can save the diff sync SQL to a file without running it** — "Save SQL" in the "DB Schema Sync" dialog shows the tables to be rebuilt and the warnings, then writes the file. A comment at the top holds the same warnings and notes on how to run the script on that dialect
+
 ### Changed
 
 #### Diagram editing

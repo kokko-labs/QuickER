@@ -45,6 +45,19 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
     /// <inheritdoc/>
     protected override string DialectName => SqliteProvider.ProviderName;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>PRAGMA foreign_keys=OFF</c> はトランザクションの中では無視される。外部キーが有効な接続で全体を BEGIN で包むと、
+    /// 作り直しの <c>DROP TABLE</c> が参照元の行へ ON DELETE の動作を起こし、CASCADE では行が消え、SET NULL では参照が空になる
+    /// （どちらもエラーは出ない）。
+    /// </remarks>
+    public override IReadOnlyList<string> ManualRunNotes { get; } =
+    [
+        "Do not wrap this script in BEGIN and COMMIT. PRAGMA foreign_keys=OFF has no effect inside a transaction, so recreating a table can delete or clear the rows that reference it.",
+        "Back up the database file and stop at the first error (sqlite3: -bail); if copying the rows fails and the script goes on, the original table is dropped with its data.",
+        "QuickER's own checks (foreign keys, views and triggers) do not run with this file.",
+    ];
+
     /// <inheritdoc />
     public override string Build(SyncPlan plan)
     {

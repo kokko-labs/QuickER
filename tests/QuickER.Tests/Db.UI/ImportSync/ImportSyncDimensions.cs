@@ -46,8 +46,13 @@ internal static class ImportSyncDimensions
                         ImportSyncState.ImportClean,
                         ImportSyncState.ImportDirty,
                     ],
-                    [ImportSyncOp.Select, ImportSyncOp.Refresh, ImportSyncOp.Close],
-                    "DB 取込のコマンドは 1 回の取込（接続 → 取込 → 確認 → 置き換え → 通知）だけで、差分の選択・再計算・閉じるの手を持たない（src/QuickER.Db.UI/DbImportCommandService.cs:43-134）"
+                    [
+                        ImportSyncOp.Select,
+                        ImportSyncOp.Refresh,
+                        ImportSyncOp.Close,
+                        ImportSyncOp.Save,
+                    ],
+                    "DB 取込のコマンドは 1 回の取込（接続 → 取込 → 確認 → 置き換え → 通知）だけで、差分の選択・再計算・閉じる・スクリプトの保存の手を持たない（src/QuickER.Db.UI/DbImportCommandService.cs:43-134）"
                 ),
                 .. Accepted(
                     [ImportSyncState.ImportEmpty],
@@ -62,18 +67,19 @@ internal static class ImportSyncDimensions
                         ImportSyncOp.Select,
                         ImportSyncOp.Refresh,
                         ImportSyncOp.Close,
+                        ImportSyncOp.Save,
                     ],
                     "DB 同期のコマンドは接続ダイアログを開き、確定したら図を 1 回読んで同期のダイアログを開くだけで、確認・失敗の経路・差分の手を持たない（src/QuickER.Db.UI/DbSyncCommandService.cs:45-73）"
                 ),
                 .. Accepted(
                     [ImportSyncState.SyncFresh, ImportSyncState.SyncDiff, ImportSyncState.SyncBusy],
                     [ImportSyncOp.Pick],
-                    "同期のダイアログは接続を確定した後に開くので、接続ダイアログの手を持たない（接続は DbSyncCommandService の側。src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs:120-133 は確定した接続設定を受け取る）"
+                    "同期のダイアログは接続を確定した後に開くので、接続ダイアログの手を持たない（接続は DbSyncCommandService の側。src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs のコンストラクタは確定した接続設定を受け取る）"
                 ),
                 .. Accepted(
                     [ImportSyncState.SyncBusy],
                     [ImportSyncOp.Confirm],
-                    "再計算・実行の最中の実行は確認の前に抜ける（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs:359-362）。抜けることは sync-dialog-refresh-in-progress-disables-operations-but-not-close が見る"
+                    "再計算・実行の最中の実行は確認の前に抜ける（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs の ExecuteAsync）。抜けることは sync-dialog-refresh-in-progress-disables-operations-but-not-close が見る"
                 ),
             ]
         );
@@ -101,7 +107,7 @@ internal static class ImportSyncDimensions
         new(
             EngineIds.Ai,
             "DbImportSync",
-            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 14 個を見張る）",
+            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 18 個を見張る）",
             Table,
             ImportSyncRows.Table.Count,
             [
@@ -113,12 +119,14 @@ internal static class ImportSyncDimensions
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncCommand.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncExecute.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncPreview.cs",
+                "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncSave.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncTests.cs",
             ],
             [
                 "src/QuickER.Db.UI/DbImportCommandService.cs",
                 "src/QuickER.Db.UI/DbSyncCommandService.cs",
                 "src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs",
+                "src/QuickER.Provider/SyncScriptFile.cs",
             ]
         );
 

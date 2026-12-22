@@ -16,7 +16,7 @@ public sealed class RecordingFileDialogService : IFileDialogService
     public FileDialogResult? OpenResult { get; init; }
 
     /// <summary>PickSaveFile が返す結果（null ならキャンセル扱い）</summary>
-    public FileDialogResult? SaveResult { get; init; }
+    public FileDialogResult? SaveResult { get; set; }
 
     /// <summary>PickSaveFile が呼ばれた回数</summary>
     public int SaveDialogCallCount { get; private set; }

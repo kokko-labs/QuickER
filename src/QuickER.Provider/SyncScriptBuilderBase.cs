@@ -172,6 +172,9 @@ public abstract class SyncScriptBuilderBase : ISyncScriptBuilder
     /// </remarks>
     protected abstract string DialectName { get; }
 
+    /// <inheritdoc/>
+    public abstract IReadOnlyList<string> ManualRunNotes { get; }
+
     /// <summary>CREATE TABLE 文（主キー制約を含む）を書き出す</summary>
     protected abstract void AppendCreateTable(StringBuilder sb, CreateTableStep step);
 

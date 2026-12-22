@@ -124,12 +124,21 @@
       <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="#F3F4F6" />
 
       <DockPanel Grid.Column="2">
-        <TextBlock
-          DockPanel.Dock="Top"
-          Text="{x:Static resources:Strings.SchemaSync_SqlPreview}"
-          FontWeight="Bold"
-          Margin="0,0,0,4"
-        />
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+          <!-- 画面の SQL をそのまま保存するので、プレビューの見出しと同じ行に置く -->
+          <Button
+            DockPanel.Dock="Right"
+            Content="{x:Static resources:Strings.SchemaSync_Save}"
+            Padding="8,3"
+            Style="{StaticResource SecondaryButton}"
+            Command="{Binding SaveScriptCommand}"
+          />
+          <TextBlock
+            Text="{x:Static resources:Strings.SchemaSync_SqlPreview}"
+            FontWeight="Bold"
+            VerticalAlignment="Center"
+          />
+        </DockPanel>
         <TextBox
           Text="{Binding ScriptPreview, Mode=OneWay}"
           IsReadOnly="True"

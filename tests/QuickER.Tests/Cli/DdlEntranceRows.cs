@@ -51,6 +51,9 @@ public enum DdlExistingFile
 
     /// <summary>1 行目が目印で始まり、後ろに文字が続く</summary>
     HeaderWithTrailingText,
+
+    /// <summary>同期のダイアログが保存した同期スクリプト（QuickER が書いたが、DDL の目印ではない）</summary>
+    SavedSyncScript,
 }
 
 /// <summary>出力先の方針の行の終わり方（CLI は終了コードと標準エラーの文・MCP は成否と結果の文）</summary>
@@ -357,6 +360,7 @@ public static class DdlEntranceRows
                 (DdlExistingFile.HeaderOnSecondLine, DdlOutputOutcome.ExistsRefused),
                 (DdlExistingFile.HeaderInOtherCase, DdlOutputOutcome.ExistsRefused),
                 (DdlExistingFile.HeaderWithTrailingText, DdlOutputOutcome.ExistsRefused),
+                (DdlExistingFile.SavedSyncScript, DdlOutputOutcome.ExistsRefused),
             }
         )
         {

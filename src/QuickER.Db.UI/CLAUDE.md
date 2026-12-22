@@ -9,6 +9,16 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
   - `UpdatePreview` は差分の項目の `IsSelected` の購読から直接呼ばれるので、例外が抜けると WPF の未処理例外になる（名前・型の信頼境界の検査が、DDL・同期の入口で例外を投げるため）。
   - ガード：`ImportSyncTests`（行 `sync-dialog-preview-generation-failure-reports-status`・`sync-dialog-refresh-preview-failure-keeps-reason`）。mutation 実証済み。
 
+## 同期スクリプトの保存
+
+- 同期のダイアログの「SQL を保存」（`SaveScriptCommand`）は、画面のスクリプトを実行せずにファイルへ書く。実行器と取込を呼ばず、差分を変えず、ダイアログを閉じない。
+- 保存できるのは、再計算・実行の最中でなく、画面にスクリプトがあるときだけ（`CanSaveScript`）。コマンドの本体も同じ判定で断る。
+- 作り直す表・破壊的な変更・計画の警告のどれかがあれば、保存先を選ぶ前に警告つきで 1 回確かめる。詳細は実行の確認と同じ `BuildConfirmDetails` で組み、文言を写さない。
+- ファイルの先頭にも同じ警告を英語で書く（`BuildEnglishDetails`＝同じ関数を UI 言語だけ中立にして呼び、必ず元へ戻す。間に `await` やダイアログをはさまない）。
+- 書く内容（スクリプト・警告・破壊的な変更の有無）は、確認を出す前に 1 度に決める。確認の後に読み直すと、確認が出ている間の選択の変更で、確かめたものと違うスクリプトや、警告の抜けたスクリプトを書く。
+- 書き込みに失敗したらモーダルで知らせ、既存のファイルは元のまま残る（`src/QuickER.Provider/CLAUDE.ddl-names.md`「同期スクリプトのファイルの書き出し（SyncScriptFile）」）。
+- ガード：`ImportSyncTests`（組の不変条件 15〜18 と行 `sync-dialog-save-*`）・`SchemaSyncDialogViewTests`（ボタンの配線と有効・無効）。mutation 実証済み。
+
 ## 接続プロファイルの暗号ファイルの順序
 - 暗号ファイルは「消すのは JSON の書き込みの前・書くのは JSON の書き込みの後」の順で扱う。
   - 暗号ファイルのパスは接続先に依らない（前回接続は固定名 `last-connection.dat`・プロファイルは Id ごと）。「JSON → 暗号ファイル」の順で 2 段目だけが失敗すると、新しい接続先と古いパスワードの組が残り、そのまま接続すると前の接続先の資格情報を別のサーバーへ送る。

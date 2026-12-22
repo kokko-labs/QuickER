@@ -51,6 +51,9 @@ internal enum ImportSyncOp
 
     /// <summary>同期のダイアログを閉じる</summary>
     Close,
+
+    /// <summary>同期スクリプトを実行せずにファイルへ保存する（断る・取り消し・書き込みの失敗を含む）</summary>
+    Save,
 }
 
 /// <summary>取込と同期の表の行の入力（触る状態と手の種類・本体）</summary>
@@ -76,7 +79,13 @@ internal static partial class ImportSyncRows
     public static ScenarioTable<ImportSyncCase> Table =>
         new(
             EngineIds.Ai,
-            [.. ImportRows(), .. SyncCommandRows(), .. SyncPreviewRows(), .. SyncExecuteRows()]
+            [
+                .. ImportRows(),
+                .. SyncCommandRows(),
+                .. SyncPreviewRows(),
+                .. SyncExecuteRows(),
+                .. SyncSaveRows(),
+            ]
         );
 
     /// <summary>行を作る</summary>

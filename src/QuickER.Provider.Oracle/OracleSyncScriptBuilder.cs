@@ -38,6 +38,14 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     /// <summary>このスクリプトが対象とする方言の名前（図で表せない定義の扱いをこの方言のマスで引くのに使う）</summary>
     private const string DialectName = OracleProvider.ProviderName;
 
+    /// <inheritdoc/>
+    public IReadOnlyList<string> ManualRunNotes { get; } =
+    [
+        "Oracle commits each DDL statement on its own. If a statement fails, the statements before it stay applied; stop at the first error (SQL*Plus: WHENEVER SQLERROR EXIT FAILURE).",
+        "In SQL*Plus, run SET DEFINE OFF first; otherwise an ampersand in a name is read as a substitution variable.",
+        "SQL*Plus may report SP2-0734 for the first line because of the byte order mark. Only that comment line is ignored.",
+    ];
+
     /// <summary>実行計画を Oracle DDL へ変換する</summary>
     public string Build(SyncPlan plan)
     {

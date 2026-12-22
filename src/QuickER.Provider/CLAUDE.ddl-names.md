@@ -15,6 +15,17 @@
 - 写すと、入口ごとに文字コード・BOM・生成器の呼び方が割れ、同じ図の DDL のバイトが入口で変わる。目印の比べ方を緩めると、手で書いた SQL を CLI が黙って上書きする。
 - ガード：`table:DdlEntrances`（`DdlEntranceTests`）。
 
+### 同期スクリプトのファイルの書き出し（SyncScriptFile）
+
+- 同期のダイアログが保存する `.sql` は `SyncScriptFile.Write` だけが書く。形は「先頭のコメント → 空行 1 つ → 画面のスクリプトそのまま」で、どのコメントの行も `--` で始まるので、最初の空行が本文との境目になる。文字コードと書き方は `DdlScriptFile.Write` と同じ（BOM 付き UTF-8・原子的な書き込み）。
+- 書き手は画面の状態を読まず、`SyncScriptFileContent`（スクリプト・方言の表示名・DB の名前・方言の注意・破壊的な変更の有無・警告）だけを受け取る。
+- 1 行目（`SyncScriptFile.HeaderLine`）は DDL の目印（`DdlScriptFile.HeaderLine`）と違う文にする。同じにすると、CLI の `quicker ddl` が保存した同期スクリプトを自分の DDL とみなして黙って上書きする。
+- コメントは 1 行ずつ `SqlComment.Sanitize` を通す。DB の名前は 1 行に畳み、複数行の警告だけを行に分けて渡す（警告の中の改行を含む名前の続きにも `--` が付く）。固定文は英語で、サーバー名・利用者名・パスワード・フォルダのパスは書かない。
+- 方言の注意は `ISyncScriptBuilder.ManualRunNotes` に置く。既定の実装を持たないので、方言を足して書き忘れるとビルドで止まる。書くのは、実行器がスクリプトの外で行うこと（トランザクション・接続の設定・検査）が手で流すと抜けるための、流す前に知らないと危ないことだけで、手順は docs に書く。
+  - SQLite は「BEGIN で包まない」。`PRAGMA foreign_keys=OFF` はトランザクションの中では無視され、外部キーが有効な接続で包むと、作り直しの `DROP TABLE` が参照元の行を CASCADE で消し、SET NULL で空にする（SQLite 3.49.1 で実測・どちらもエラーは出ない）。
+  - 注意の文にアンパサンドを書かない（SQL*Plus はコメントの中も置換変数として読む）。
+- ガード：`ImportSyncTests`（組の不変条件 16・17 と行 `sync-dialog-save-writes-header-and-script-*`・`sync-dialog-save-database-name-with-line-breaks-stays-in-comment`）・`SchemaSyncWarningTextTests`（全種別の警告が英語でコメントに収まる）・`DdlEntranceTests`（行 `cli-existing-saved-sync-script`）。mutation 実証済み。
+
 ### 図と違う方言の DDL（DiagramDialectSwitch）
 
 - CLI の `quicker ddl` と MCP の `generate_ddl` は、図の対象 DBMS と違う方言を明示されると、`DiagramDialectSwitch.Switch` が作る図の写しを `DdlScriptFile.Write` で書く。図のファイルは変えない。

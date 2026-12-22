@@ -376,7 +376,7 @@ internal static partial class ImportSyncRows
 
                     h.Close(vm);
 
-                    // 未実行のスクリプトを捨てることを確認しない（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs:672-680 の Close は
+                    // 未実行のスクリプトを捨てることを確認しない（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs の Close は
                     // IsExecuting の門と CloseAction(true) だけ）。文書に定めができたら書き直す
                     h.Closes(vm).Should().Equal(true);
                     h.Dialogs.ConfirmMessages.Should().BeEmpty();
