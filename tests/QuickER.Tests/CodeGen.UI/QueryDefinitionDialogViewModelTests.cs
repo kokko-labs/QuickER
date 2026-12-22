@@ -430,7 +430,8 @@ public class QueryDefinitionDialogViewModelTests
     public static TheoryData<string> TypeProblemRowIds => QueryDialogTypeProblemRows.Ids;
 
     /// <summary>
-    /// 図の方言で使えない型を、欄を表示していて列から借りていないときだけ、欄の理由とフッタの文で知らせ、確定は止めないことを検証する
+    /// 図の方言で使えない型と、型に合わない「null・空なら外す」の印を、欄を表示しているときだけ、欄の理由とフッタの文で知らせ、
+    /// 確定は止めないことを検証する
     /// </summary>
     /// <remarks>
     /// 確定を止めると、方言を切り替えた図のクエリを直し終えるまで、ほかのクエリの編集も保存できない。
@@ -459,22 +460,31 @@ public class QueryDefinitionDialogViewModelTests
         after
             .Should()
             .BeEquivalentTo(
-                row.Shown is { } shown
-                    ? new Dictionary<QueryTypeField, string>
-                    {
-                        [shown] = QueryDialogTypeProblemRows.ExpectedReason,
-                    }
-                    : []
+                row.AllShown.ToDictionary(field => field, QueryDialogTypeProblemRows.ExpectedReason)
             );
 
-        if (!before.SequenceEqual(after))
+        // 理由の変わった欄は、その欄の束縛か、欄の表示の印の通知を出す（ほかの欄の通知では画面が追従しない）
+        foreach (
+            var field in Enum.GetValues<QueryTypeField>()
+                .Where(field => before.GetValueOrDefault(field) != after.GetValueOrDefault(field))
+        )
         {
-            notified
-                .Should()
-                .Contain(name =>
-                    name == nameof(QueryItemViewModel.ScalarTypeProblem)
-                    || name == nameof(QueryFieldViewModelBase.TypeProblem)
-                );
+            string[] bindings = field switch
+            {
+                QueryTypeField.Scalar => [nameof(QueryItemViewModel.ScalarTypeProblem)],
+                QueryTypeField.ProjectionField =>
+                [
+                    nameof(QueryFieldViewModelBase.TypeProblem),
+                    nameof(QueryItemViewModel.ShowProjection),
+                ],
+                QueryTypeField.Omission =>
+                [
+                    nameof(QueryParameterViewModel.OmissionProblem),
+                    nameof(QueryItemViewModel.ShowOmitWhen),
+                ],
+                _ => [nameof(QueryFieldViewModelBase.TypeProblem)],
+            };
+            notified.Should().Contain(name => bindings.Contains(name), field.ToString());
         }
 
         vm.OkCommand.CanExecute(null).Should().Be(row.CanOk);
@@ -495,6 +505,9 @@ public class QueryDefinitionDialogViewModelTests
                 ),
                 [QueryTypeField.ProjectionField] = query.ShowProjection
                     ? string.Concat(query.Fields.Select(field => field.TypeProblem))
+                    : string.Empty,
+                [QueryTypeField.Omission] = query.ShowOmitWhen
+                    ? string.Concat(query.Parameters.Select(parameter => parameter.OmissionProblem))
                     : string.Empty,
             };
 

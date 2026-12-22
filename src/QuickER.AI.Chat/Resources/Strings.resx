@@ -402,6 +402,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   <data name="QueryTool_Diag_ParameterTypeUnusable" xml:space="preserve">
     <value>Parameter '{0}': {1} The query was saved, but C# code generation stops with an error until the type is fixed.</value>
   </data>
+  <data name="QueryTool_Diag_ParameterEmptyOmissionUnusable" xml:space="preserve">
+    <value>Parameter '{0}': omit_when 'null_or_empty' works only for a string, but this parameter's C# type is '{1}'; use omit_when 'null'. The query was saved, but C# code generation skips it until this is fixed.</value>
+  </data>
   <data name="QueryTool_Diag_ProjectionFieldTypeUnusable" xml:space="preserve">
     <value>Projection field '{0}': {1} The query was saved, but C# code generation stops with an error until the type is fixed.</value>
   </data>

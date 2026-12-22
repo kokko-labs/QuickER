@@ -163,4 +163,12 @@ public interface IDatabaseProvider
 
     /// <summary>共通接続設定から接続文字列を構築する</summary>
     string BuildConnectionString(DbConnectionSettings settings);
+
+    /// <summary>共通接続設定がつなぐ DB の名前（画面と保存するファイルに出す。SQLite はファイルのパス）</summary>
+    /// <remarks>
+    /// <see cref="DbConnectionSettings"/> は方言横断の共用型で、使わない欄にほかの方言の値が残りうる。どの欄がつなぐ先を決めるかは方言だけが
+    /// 知っているので、<see cref="BuildConnectionString"/> が読む欄と同じものをここで答える（呼び出し側が方言の名前で欄を選ぶと、つなぐ先と
+    /// 違う名前を出す）。
+    /// </remarks>
+    string GetDatabaseName(DbConnectionSettings settings);
 }

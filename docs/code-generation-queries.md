@@ -426,9 +426,9 @@ The choice follows these rules.
 The query definition dialog and `set_query` refuse, before saving, an optional parameter used under `NOT` or in an `OR` group that breaks the rule above, and "Drop if null or empty" on a list.
 `set_query` refuses an optional parameter in a raw SQL or manual query before saving.
 The query definition dialog does not show the choice for a raw SQL or manual query, and does not save it.
-"Drop if null or empty" on a parameter that is not a string can be saved.
-The C# type of a parameter comes from the type mapping of the dialect being generated, so it is not known when the query is saved.
-Generation skips only that query with a warning that names it.
+"Drop if null or empty" on a parameter that is not a string can be saved, but generation skips only that query with a warning that names it.
+The query definition dialog shows the reason under the field, and `set_query` reports it as a warning.
+Both check the C# type for the diagram's target DBMS, so after you change the target DBMS, reopen the dialog or check the generation warnings.
 When the diagram changes later, or the file is edited by hand, an optional parameter in a raw SQL or manual query and "Drop if null or empty" on a list are generation errors, and an optional parameter used under `NOT` or in such an `OR` group skips only that query with a warning.
 
 With remote services, the request body can leave out the property of an optional parameter.

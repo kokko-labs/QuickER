@@ -350,7 +350,8 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     {
         var error = FindFirstError();
 
-        StatusMessage = error ?? FindFirstTypeProblem() ?? string.Empty;
+        StatusMessage =
+            error ?? FindFirstTypeProblem() ?? FindFirstOmissionProblem() ?? string.Empty;
         _canOk = error is null;
         OkCommand.NotifyCanExecuteChanged();
 
@@ -380,6 +381,34 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
                     Strings.QueryDialog_Status_TypeUnusable,
                     query.Name,
                     field.Name
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>「null・空なら外す」を使えないパラメータを持つ最初のクエリを名指しする文（なければ null）</summary>
+    /// <remarks>
+    /// 使えない型は生成の全体を止め、こちらはそのクエリだけを飛ばすので、<see cref="FindFirstTypeProblem"/> の後に見る。
+    /// 印の欄を表示していないクエリは印を書き出さないので知らせない。
+    /// </remarks>
+    private string? FindFirstOmissionProblem()
+    {
+        foreach (var query in Queries.Where(query => query.ShowOmitWhen))
+        {
+            if (
+                query.Parameters.FirstOrDefault(parameter =>
+                    parameter.OmissionProblem.Length > 0
+                ) is
+                { } parameter
+            )
+            {
+                return string.Format(
+                    Strings.QueryDialog_Status_EmptyOmissionUnusable,
+                    query.Name,
+                    parameter.Name,
+                    Strings.QueryDialog_ParamOmitWhenNullOrEmpty
                 );
             }
         }

@@ -89,4 +89,7 @@ public sealed class MySqlProvider : IDatabaseProvider
     /// <inheritdoc />
     public string BuildConnectionString(DbConnectionSettings settings) =>
         MySqlConnectionStringFactory.Build(settings);
+
+    /// <inheritdoc />
+    public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
 }

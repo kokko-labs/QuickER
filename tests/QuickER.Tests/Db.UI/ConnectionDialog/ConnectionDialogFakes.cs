@@ -39,6 +39,8 @@ internal sealed class ConnectionDialogProvider(IDatabaseProvider inner) : IDatab
     public IDdlGenerator DdlGenerator => inner.DdlGenerator;
 
     // 実接続はしない（偽のインポータが接続文字列を無視する）ため固定値を返す
+    public string GetDatabaseName(DbConnectionSettings settings) => inner.GetDatabaseName(settings);
+
     public string BuildConnectionString(DbConnectionSettings settings)
     {
         LastSettings = settings;

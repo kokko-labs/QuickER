@@ -186,6 +186,12 @@ public enum QueryToolDiagnosticCode
     ScalarTypeUnusable,
 
     /// <summary>
+    /// 文字列でない型のパラメータに omit_when の null_or_empty を付けた（警告。定義は保存し、直すまで生成がこのクエリを飛ばす）。
+    /// <see cref="QueryToolDiagnostic.Detail"/>＝C# の型の名前
+    /// </summary>
+    ParameterEmptyOmissionUnusable,
+
+    /// <summary>
     /// 生成で必ずエラーになる構造規則の違反（<see cref="QueryDefinitionRules"/>）。
     /// <see cref="QueryToolDiagnostic.Detail"/>＝規則の種別名（<see cref="QueryRuleKind"/>）・
     /// <see cref="QueryToolDiagnostic.DetailText"/>＝生成時診断と同じ文言（描画前）

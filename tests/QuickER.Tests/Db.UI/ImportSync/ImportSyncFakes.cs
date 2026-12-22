@@ -186,6 +186,8 @@ internal sealed class ImportSyncProvider(
     // 実接続はしない（偽のインポータが接続文字列を無視する）ため固定値を返す
     public string BuildConnectionString(DbConnectionSettings settings) => "fake";
 
+    public string GetDatabaseName(DbConnectionSettings settings) => inner.GetDatabaseName(settings);
+
     /// <summary>本物の組み立てへ委ねつつ回数を数える</summary>
     private sealed class CountingScriptBuilder(ISyncScriptBuilder inner) : ISyncScriptBuilder
     {
@@ -226,6 +228,8 @@ internal sealed class ImportOnlyDialect : IDatabaseProvider
     public IDdlGenerator DdlGenerator => null!;
 
     public string BuildConnectionString(DbConnectionSettings settings) => "fake";
+
+    public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
 }
 
 /// <summary>スキーマ取込の偽物（結果を差し替えられる・例外・止める・回数・タイムアウトの記録）</summary>

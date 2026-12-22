@@ -75,10 +75,38 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
                 scalar_type = "no_such_type",
             }
         );
+        // 型を引けないので、文字列でない型の null_or_empty も判定しない
+        var omittable = Exec(
+            "set_query",
+            new
+            {
+                table_name = longName,
+                query_name = "Y",
+                returns = "list",
+                condition = "id = @token AND id = @borrowed",
+                parameters = new object[]
+                {
+                    new
+                    {
+                        name = "token",
+                        type = "int32",
+                        omit_when = "null_or_empty",
+                    },
+                    new
+                    {
+                        name = "borrowed",
+                        source_column = "id",
+                        omit_when = "null_or_empty",
+                    },
+                },
+            }
+        );
         var summary = Exec("get_diagram_summary", new { });
 
         query.Success.Should().BeTrue(query.Result);
         query.Result.Should().NotContain("Warning", "方言が分からないので型が使えるかを判定しない");
+        omittable.Success.Should().BeTrue(omittable.Result);
+        omittable.Result.Should().NotContain("Warning", "方言が分からないので列の型を判定しない");
         added.Success.Should().BeTrue(added.Result);
         added.Result.Should().NotContain("would refuse", "方言が分からないので上限を検査しない");
         column.Success.Should().BeTrue(column.Result);

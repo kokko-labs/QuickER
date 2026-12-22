@@ -85,4 +85,7 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
     /// <inheritdoc />
     public string BuildConnectionString(DbConnectionSettings settings) =>
         PostgreSqlConnectionStringFactory.Build(settings);
+
+    /// <inheritdoc />
+    public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
 }

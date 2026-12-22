@@ -24,7 +24,8 @@ namespace QuickER.Mcp.Tools;
 /// 生成で必ずエラーになる構造規則（メソッド名・予約名・重複・識別子・戻り形と実装方式・ページングの整合）は
 /// 生成器と同じ <see cref="QueryDefinitionRules.Validate"/> を通し、違反があれば保存しない。
 /// 型トークンが図の方言で使えるかは、面が渡す <see cref="IQueryTypeTokenResolver"/> に聞いて警告だけを出す（保存は断らない。
-/// 確定を止めない GUI のクエリ定義ダイアログと同じ）。条件と列の型の整合は見ず、生成時の検証に任せる。
+/// 確定を止めない GUI のクエリ定義ダイアログと同じ）。文字列でない型の <c>null_or_empty</c> も、同じ口で型を引いて警告だけを出す。
+/// 条件と列の型の整合は見ず、生成時の検証に任せる。
 /// </para>
 /// </remarks>
 public static class QueryToolCore
@@ -292,6 +293,7 @@ public static class QueryToolCore
         }
 
         AddTypeTokenWarnings(diagram, definition, typeTokens, warnings);
+        AddEmptyOmissionWarnings(diagram, definition, typeTokens, warnings);
 
         bool wasUpdate;
 
@@ -349,6 +351,47 @@ public static class QueryToolCore
             if (typeTokens.Resolve(diagram.TargetDbms, token).Message is { } message)
             {
                 warnings.Add(new QueryToolDiagnostic(code, Name: name, DetailText: message));
+            }
+        }
+    }
+
+    /// <summary>文字列でない型のパラメータに付けた「null・空なら外す」の警告を積む</summary>
+    /// <remarks>
+    /// 型を引けないもの（使えない型トークン・図の方言を判定できない）は何も積まない。使えない型トークンは
+    /// <see cref="AddTypeTokenWarnings"/> が知らせるので、二重に出さない。
+    /// </remarks>
+    private static void AddEmptyOmissionWarnings(
+        ErDiagram diagram,
+        QueryDefinition definition,
+        IQueryTypeTokenResolver typeTokens,
+        List<QueryToolDiagnostic> warnings
+    )
+    {
+        foreach (
+            var parameter in definition.Parameters.Where(item =>
+                item.OmitWhen == QueryParameterOmission.WhenNullOrEmpty
+            )
+        )
+        {
+            var typeName = parameter.SourceColumnId is { } columnId
+                ? typeTokens.FindColumnTypeName(diagram, columnId)
+                : typeTokens.Resolve(diagram.TargetDbms, parameter.Type).Type?.TypeName;
+
+            if (
+                QueryDefinitionRules.IsEmptyOmissionUnusable(
+                    parameter.OmitWhen,
+                    parameter.IsList,
+                    typeName
+                )
+            )
+            {
+                warnings.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable,
+                        Name: parameter.Name,
+                        Detail: typeName
+                    )
+                );
             }
         }
     }

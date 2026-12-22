@@ -541,6 +541,7 @@
                                   <RowDefinition Height="Auto" />
                                   <RowDefinition Height="Auto" />
                                   <RowDefinition Height="Auto" />
+                                  <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBox
                                   Grid.Column="0"
@@ -636,6 +637,18 @@
                                   Text="{Binding TypeProblem}"
                                   AutomationProperties.AutomationId="QueryField_ParamTypeProblem"
                                 />
+                                <!-- 「null・空なら外す」を使えない理由（印の欄と同じく、簡易 DSL のときだけ） -->
+                                <Border
+                                  Grid.Row="3"
+                                  Grid.ColumnSpan="4"
+                                  Visibility="{Binding DataContext.ShowOmitWhen, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                >
+                                  <TextBlock
+                                    Style="{StaticResource TypeProblem}"
+                                    Text="{Binding OmissionProblem}"
+                                    AutomationProperties.AutomationId="QueryField_ParamOmissionProblem"
+                                  />
+                                </Border>
                               </Grid>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>

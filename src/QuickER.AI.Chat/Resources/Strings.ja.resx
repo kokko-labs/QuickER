@@ -402,6 +402,9 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Diag_ParameterTypeUnusable" xml:space="preserve">
     <value>パラメータ '{0}': {1}クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。</value>
   </data>
+  <data name="QueryTool_Diag_ParameterEmptyOmissionUnusable" xml:space="preserve">
+    <value>パラメータ '{0}': omit_when の 'null_or_empty' は文字列だけで使えます（このパラメータの C# の型は '{1}'）。omit_when を 'null' にしてください。クエリは保存しましたが、直すまで C# コードの生成はこのクエリを飛ばします。</value>
+  </data>
   <data name="QueryTool_Diag_ProjectionFieldTypeUnusable" xml:space="preserve">
     <value>射影フィールド '{0}': {1}クエリは保存しましたが、型を直すまで C# コードの生成がエラーで止まります。</value>
   </data>

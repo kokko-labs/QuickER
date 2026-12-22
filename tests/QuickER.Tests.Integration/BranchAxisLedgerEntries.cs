@@ -5075,7 +5075,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m6-own-write-excluded-blob",
-                "6 回目の効果測定の 6S2H15：EF Core 版 Repository の変わった代替キーを自分で書く段（WriteOwnColumnsAsync）は、書く行を今の State == Modified で選んでいた。リモートのサーバーでは除外した無制限バイナリ列を持つ行が KeepStoredUnboundedBinaries で Unchanged へ落ちるので、保存のやり直し（同じ保存のほかの行が消えていて insertWhenUpdateMissing で挿入へ切り替える試行）でその行の代替キーを書かず、子の行が新しい代替キーを参照できずに保存が断られた。書く行を登録（TrackedOperation の Update）で選ぶ（WritesOwnColumns(TrackedOperation)。腕：登録が Update の行・それ以外の登録・リモートの要求の中と外）",
+                "6 回目の効果測定の 6S2H15：EF Core 版 Repository の変わった代替キーを自分で書く段（WriteOwnColumnsAsync）は、書く行を今の State == Modified で選んでいた。リモートのサーバーでは除外した無制限バイナリ列を持つ行が KeepStoredUnboundedBinaries で Unchanged へ落ちるので、保存のやり直し（同じ保存のほかの行が消えていて insertWhenUpdateMissing で挿入へ切り替える試行）でその行の代替キーを書かず、子の行が新しい代替キーを参照できずに保存が断られた。書く行を登録（TrackedOperation の Update）で選ぶ（WritesOwnColumns(TrackedOperation)。腕：登録が Update の行・それ以外の登録・リモートの要求の中と外）。消えた行を挿入へ切り替えるか（ResolveConcurrencyFailureAsync）も同じ登録の判定（UpdatesRow）で決める（腕：Modified の行・前の試行で Unchanged へ落ちた行・削除・もう挿入へ切り替えた行・insertWhenUpdateMissing なし）",
                 EfCore,
                 [.. EfCoreTargets],
                 [],
@@ -5086,7 +5086,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "alternate-key-change",
                             BackendParityPending(
-                                "直した腕は、ConcurrencyFixture の表 manuals（代替キー code と除外した無制限バイナリ列 body を持ち、子 manual_pages が code を参照する）の SQL Server の own-write-alternate-key-and-excluded-blob-* のケース（子の行が消えた own-write-alternate-key-and-excluded-blob-child-gone-* を含む）が、リモートの EF Core と QuickER 版のサーバーで流す"
+                                "直した腕は、ConcurrencyFixture の表 manuals（代替キー code と除外した無制限バイナリ列 body を持ち、子 manual_pages が code を参照する）の SQL Server の own-write-alternate-key-and-excluded-blob-* のケース（子の行が消えた own-write-alternate-key-and-excluded-blob-child-gone-* と、試行の間に親の行も消えた own-write-alternate-key-and-excluded-blob-gone-between-attempts-*、試行の間に同じ保存が削除する行が消えた own-write-*-deleted-gone-between-attempts-* を含む）が、リモートの EF Core と QuickER 版のサーバーで流す"
                             )
                         ),
                         Out(

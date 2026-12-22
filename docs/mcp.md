@@ -248,6 +248,7 @@ Validation is strict about anything that would fail at runtime and lenient about
 | A problem in `sql` itself: an unknown dialect, a value that is not a string, or the same dialect given twice with keys that differ only in letter case | Refused with `implementation` = `sql`. With another implementation the SQL is not used, so the same problems are only warnings |
 | An unused parameter or a multi-statement SQL | Reported as a warning, and the save proceeds. With `implementation` = `dsl` and no `condition`, every declared parameter is reported as unused |
 | A type that the diagram's target DBMS cannot use, in a parameter, a projection field or `scalar_type` | Reported as a warning that names the place, the reason and, when it is clear, the type to use, and the save proceeds. Code generation stops with an error until the type is fixed |
+| `null_or_empty` on a parameter whose type is not a string | Reported as a warning that names the parameter and its C# type, and the save proceeds. Code generation skips only that query until it is fixed |
 | An input that the chosen `implementation` does not use: `sql` with `dsl` or `manual`, and `condition` with `sql` or `manual` | Reported as a warning, and not saved (for the SQL, as in the GUI's query definition dialog) |
 | `implementation` = `sql` with no SQL for any dialect | A warning says that the generated method is left to be written by hand in every dialect |
 | A `sql` value that is empty or only spaces | Counts as no SQL for that dialect and is not saved |

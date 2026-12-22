@@ -64,19 +64,26 @@ internal sealed class FakeCodexAppServerProcess : IAsyncDisposable
         new(() => (Path.Combine(AppContext.BaseDirectory, ExecutableFileName), $"\"{EmitPath}\""));
 
     /// <summary>
-    /// クライアントを起動する。偽サーバーが立ち上がらない（実行ファイルの不在など）ときは、
-    /// その旨と偽サーバーの標準エラー出力を添えてテストの失敗にする
+    /// クライアントを起動する。偽サーバーが立ち上がらない（実行ファイルの不在など）ときと、<c>initialize</c> の応答が
+    /// 上限までに来ないときは、その旨と偽サーバーの標準エラー出力を添えてテストの失敗にする
     /// </summary>
+    /// <remarks>
+    /// 要求のタイムアウトを外したクライアントでは、<c>initialize</c> の待ちに製品側の上限が無い。
+    /// </remarks>
     public async Task StartAsync(CodexAppServerClient client, CancellationToken cancellationToken)
     {
         try
         {
-            await client.StartAsync(
-                new CodexAppServerSettings(),
-                "quicker-tests",
-                "QuickER Tests",
-                "1.0.0",
-                cancellationToken
+            await NamedWait.ForAsync(
+                () =>
+                    client.StartAsync(
+                        new CodexAppServerSettings(),
+                        "quicker-tests",
+                        "QuickER Tests",
+                        "1.0.0",
+                        cancellationToken
+                    ),
+                "クライアントの起動（initialize の応答）"
             );
             TrackServerOf(client);
         }
@@ -141,9 +148,12 @@ internal sealed class FakeCodexAppServerProcess : IAsyncDisposable
             try
             {
                 process.Kill(entireProcessTree: true);
-                await process.WaitForExitAsync();
+                await NamedWait.ForAsync(
+                    process.WaitForExitAsync(),
+                    "残っていた偽サーバーの終わり"
+                );
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is not Xunit.Sdk.XunitException)
             {
                 // 既に終わっていれば何もしない
             }

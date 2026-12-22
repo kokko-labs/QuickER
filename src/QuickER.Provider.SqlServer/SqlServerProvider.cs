@@ -88,4 +88,7 @@ public sealed class SqlServerProvider : IDatabaseProvider
     /// <inheritdoc />
     public string BuildConnectionString(DbConnectionSettings settings) =>
         SqlServerConnectionStringFactory.Build(settings);
+
+    /// <inheritdoc />
+    public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
 }

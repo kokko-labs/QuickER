@@ -547,6 +547,7 @@ public class QueryDefinitionDialogViewTests
                     ("QueryField_ScalarTypeProblem", QueryTypeField.Scalar),
                     ("QueryField_FieldTypeProblem", QueryTypeField.ProjectionField),
                     ("QueryField_ParamTypeProblem", QueryTypeField.Parameter),
+                    ("QueryField_ParamOmissionProblem", QueryTypeField.Omission),
                 ];
 
                 foreach (var (automationId, field) in places)
@@ -560,7 +561,9 @@ public class QueryDefinitionDialogViewTests
                     visible
                         .Should()
                         .Equal(
-                            row.Shown == field ? [QueryDialogTypeProblemRows.ExpectedReason] : [],
+                            row.AllShown.Contains(field)
+                                ? [QueryDialogTypeProblemRows.ExpectedReason(field)]
+                                : [],
                             automationId
                         );
                 }

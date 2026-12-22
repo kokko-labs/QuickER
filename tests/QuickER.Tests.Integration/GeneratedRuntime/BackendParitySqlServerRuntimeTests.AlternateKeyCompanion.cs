@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedConcurrencyFixture;
 using QuickER.Tests.TestSupport;
@@ -82,6 +83,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests
 
         /// <summary>Before のフックが更新を飛ばす行</summary>
         HookSkipped,
+
+        /// <summary>
+        /// 保存が消すつもりで、Before のフックが削除を飛ばす行（code は変えない。TakenFromReleased では、書く行が取る code を
+        /// 手放さないまま残る）
+        /// </summary>
+        HookSkippedDelete,
     }
 
     /// <summary>代替キーの行と同じ保存のほかの行の組の 1 ケース</summary>
@@ -132,6 +139,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                     "gone-insert-when-missing-hooks",
                 AlternateKeyCompanion.Stale => "stale",
                 AlternateKeyCompanion.HookSkipped => "hook-skipped",
+                AlternateKeyCompanion.HookSkippedDelete => "hook-skipped-delete",
                 _ => throw new ArgumentOutOfRangeException(nameof(companion)),
             };
 
@@ -156,7 +164,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     /// </para>
     /// <para>
     /// 結果・代替キーを書いた行の手元の版が保存先と同じか・保存先を並べ、保存が成功したら、代替キーを書いた行の名前を変えて
-    /// もう一度 Optimistic で保存する（手元の版が古いと偽の競合になる）。
+    /// もう一度 Optimistic で保存する（手元の版が古いと偽の競合になる）。フックが飛ばした行は、手元の版が送ったときのままかも
+    /// 並べる（進むと、次の保存が競合にならず、読んだ後の他者の更新を黙って上書きする）。
     /// </para>
     /// </remarks>
     private async Task<IReadOnlyList<string>> AlternateKeyWithCompanionAsync(
@@ -175,7 +184,14 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         List<object> hooks = companionCase.Companion switch
         {
             AlternateKeyCompanion.GoneInsertWhenMissingHooks => [new NoOpKitHook()],
-            AlternateKeyCompanion.HookSkipped => [new SkipKitUpdate(companionId)],
+            AlternateKeyCompanion.HookSkipped =>
+            [
+                new SkipKitOperation(companionId, SaveOperation.Update),
+            ],
+            AlternateKeyCompanion.HookSkippedDelete =>
+            [
+                new SkipKitOperation(companionId, SaveOperation.Delete),
+            ],
             _ => [],
         };
         await using var host = remote is { } server
@@ -233,19 +249,27 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         writer.Code = CodeValue.Create(takenFromDeleted || takenFromReleased ? "K1" : "K9");
         writer.MarkUpdated();
 
-        if (takenFromDeleted)
+        if (companionCase.Companion == AlternateKeyCompanion.HookSkippedDelete)
         {
-            companion.Code = CodeValue.Create("K4");
+            companion.MarkRemoved();
+        }
+        else
+        {
+            if (takenFromDeleted)
+            {
+                companion.Code = CodeValue.Create("K4");
+            }
+
+            if (takenFromReleased)
+            {
+                companion.Code = CodeValue.Create("K9");
+            }
+
+            companion.Name = NameValue.Create("companion");
+            companion.MarkUpdated();
         }
 
-        if (takenFromReleased)
-        {
-            companion.Code = CodeValue.Create("K9");
-        }
-
-        companion.Name = NameValue.Create("companion");
-        companion.MarkUpdated();
-
+        var sentVersion = companion.RowVer.Value.ToArray();
         var mode = companionCase.Mode;
         KitEntity[] roots = takenFromReleased
             ? [companion, writer, .. deleted]
@@ -267,6 +291,17 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             $"version-matches-store={await VersionMatchesStoreAsync(writer)}",
             .. await KitsStateAsync(),
         ];
+
+        if (
+            companionCase.Companion
+            is AlternateKeyCompanion.HookSkipped
+                or AlternateKeyCompanion.HookSkippedDelete
+        )
+        {
+            lines.Add(
+                $"skipped version-as-sent={companion.RowVer.Value.SequenceEqual(sentVersion)}"
+            );
+        }
 
         if (outcome.StartsWith("rows=", StringComparison.Ordinal))
         {
@@ -318,7 +353,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         public static async Task<CompanionHost> RemoteAsync(
             RemoteServer kind,
             string connectionString,
-            IReadOnlyList<object> hooks
+            IReadOnlyList<object> hooks,
+            IInterceptor? interceptor = null
         )
         {
             var server = await InProcessRemoteServer.StartAsync(
@@ -327,7 +363,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                     _ = kind switch
                     {
                         RemoteServer.EfCore => services.AddGeneratedEfCoreRepositories(options =>
-                            options.UseSqlServer(connectionString).IgnoreServiceProviderCacheLimit()
+                            _ = interceptor is null
+                                ? options
+                                    .UseSqlServer(connectionString)
+                                    .IgnoreServiceProviderCacheLimit()
+                                : options.UseSqlServerWith(connectionString, interceptor)
                         ),
                         RemoteServer.Ado => services.AddGeneratedSqlServerRepositories(
                             connectionString
@@ -364,8 +404,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     /// <summary>何もしない kits の Save フック（EF Core の kits の保存をフックありの経路へ回す）</summary>
     private sealed class NoOpKitHook : ISaveHook<KitEntity>;
 
-    /// <summary>指定した kit の更新（Update）だけを Before で飛ばす</summary>
-    private sealed class SkipKitUpdate(int kitId) : ISaveHook<KitEntity>
+    /// <summary>指定した kit の指定した操作だけを Before で飛ばす</summary>
+    private sealed class SkipKitOperation(int kitId, SaveOperation skipped) : ISaveHook<KitEntity>
     {
         public Task<SaveHookDecision> BeforeSaveAsync(
             KitEntity entity,
@@ -373,7 +413,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             CancellationToken cancellationToken = default
         ) =>
             Task.FromResult(
-                !(operation == SaveOperation.Update && entity.KitId.Value == kitId)
+                !(operation == skipped && entity.KitId.Value == kitId)
                     ? SaveHookDecision.Proceed
                     : SaveHookDecision.Skip()
             );

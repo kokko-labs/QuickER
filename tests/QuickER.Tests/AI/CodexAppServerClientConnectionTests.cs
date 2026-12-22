@@ -13,9 +13,6 @@ namespace QuickER.Tests.AI;
 [Collection(RealProcessTestCollection.Name)]
 public class CodexAppServerClientConnectionTests
 {
-    /// <summary>並列実行でも揺れない待ちの上限（壊れたときだけ待つ。全件の実行の負荷でも揺れないよう 60 秒）</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
-
     /// <summary>パイプのバッファに収まらず、相手が読まなければ書き込みが詰まる大きさのプロンプト</summary>
     private static readonly string LargePrompt = new('x', 4 * 1024 * 1024);
 
@@ -41,20 +38,23 @@ public class CodexAppServerClientConnectionTests
             var request = async () =>
                 await client.StartTurnAsync("thread", LargePrompt, requestCts.Token);
 
-            await request
-                .Should()
-                .ThrowAsync<OperationCanceledException>()
-                .WaitAsync(Patience, TestContext.Current.CancellationToken);
-            await disconnected.Task.WaitAsync(Patience, TestContext.Current.CancellationToken);
+            await NamedWait.ForAsync(
+                request.Should().ThrowAsync<OperationCanceledException>(),
+                "取り消したリクエストの戻り"
+            );
+            await NamedWait.ForAsync(disconnected.Task, "接続断の通知");
             client.IsStarted.Should().BeFalse("書き込みの途中で止めた接続は捨てる");
 
             // 取り消しが先に戻っても、書き込みロックは書き込みが終わった（接続を捨てて失敗した）ときにちょうど 1 回手放す
             // （手放さないと次の接続の送信がすべて止まり、2 回手放すと上限を超えて SemaphoreFullException になる）
-            await WaitUntilAsync(() => GetWriteLock(client).CurrentCount == 1);
+            await NamedWait.UntilAsync(
+                () => GetWriteLock(client).CurrentCount == 1,
+                "書き込みロックの手放し"
+            );
         }
         finally
         {
-            await client.DisposeAsync();
+            await DisposeAsync(client);
         }
     }
 
@@ -92,11 +92,11 @@ public class CodexAppServerClientConnectionTests
             var request = async () =>
                 await client.StartTurnAsync("thread", LargePrompt, requestCts.Token);
 
-            await request
-                .Should()
-                .ThrowAsync<OperationCanceledException>()
-                .WaitAsync(Patience, TestContext.Current.CancellationToken);
-            await disconnected.Task.WaitAsync(Patience, TestContext.Current.CancellationToken);
+            await NamedWait.ForAsync(
+                request.Should().ThrowAsync<OperationCanceledException>(),
+                "取り消したリクエストの戻り"
+            );
+            await NamedWait.ForAsync(disconnected.Task, "接続断の通知");
             GetWriteLock(client)
                 .CurrentCount.Should()
                 .Be(0, "終わっていない書き込みの後ろに次の行を書かせない");
@@ -104,12 +104,15 @@ public class CodexAppServerClientConnectionTests
             writeEnds.SetResult();
 
             // 2 回手放すと SemaphoreSlim(1,1) の上限を超える。先に手放していれば上の 0 の表明が赤になる
-            await WaitUntilAsync(() => GetWriteLock(client).CurrentCount == 1);
+            await NamedWait.UntilAsync(
+                () => GetWriteLock(client).CurrentCount == 1,
+                "書き込みロックの手放し"
+            );
         }
         finally
         {
             writeEnds.TrySetResult();
-            await client.DisposeAsync();
+            await DisposeAsync(client);
         }
     }
 
@@ -131,26 +134,32 @@ public class CodexAppServerClientConnectionTests
 
             // 先のリクエストが書き込みロックを握ったまま詰まる（取り消さず、タイムアウトも無いので破棄まで握り続ける）
             stuck = client.StartTurnAsync("thread", LargePrompt, CancellationToken.None);
-            await WaitUntilAsync(() => GetWriteLock(client).CurrentCount == 0);
+            await NamedWait.UntilAsync(
+                () => GetWriteLock(client).CurrentCount == 0,
+                "先のリクエストによる書き込みロックの取得"
+            );
 
             using var requestCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
             var request = async () => await client.ReadAccountAsync(false, requestCts.Token);
 
-            await request
-                .Should()
-                .ThrowAsync<OperationCanceledException>()
-                .WaitAsync(Patience, TestContext.Current.CancellationToken);
+            await NamedWait.ForAsync(
+                request.Should().ThrowAsync<OperationCanceledException>(),
+                "取り消したリクエストの戻り"
+            );
             disconnected.Should().BeFalse("ロック待ちの取り消しでは何も書いていない");
             client.IsStarted.Should().BeTrue();
         }
         finally
         {
-            await client.DisposeAsync();
+            await DisposeAsync(client);
 
             if (stuck is not null)
             {
                 // 破棄で止めた書き込みの失敗を観測しておく（未観測の例外を残さない）
-                await stuck.ContinueWith(_ => { }, TaskScheduler.Default);
+                await NamedWait.ForAsync(
+                    stuck.ContinueWith(_ => { }, TaskScheduler.Default),
+                    "後始末での、詰まったリクエストの終わり"
+                );
             }
         }
     }
@@ -178,12 +187,17 @@ public class CodexAppServerClientConnectionTests
             await server.StartAsync(client, TestContext.Current.CancellationToken);
 
             stuck = client.StartTurnAsync("thread", LargePrompt, CancellationToken.None);
-            await WaitUntilAsync(() => GetWriteLock(client).CurrentCount == 0);
+            await NamedWait.UntilAsync(
+                () => GetWriteLock(client).CurrentCount == 0,
+                "先のリクエストによる書き込みロックの取得"
+            );
 
-            var dispose = async () => await client.DisposeAsync();
+            var dispose = () => DisposeAsync(client);
 
             await dispose.Should().NotThrowAsync();
-            (await server.WaitForServersToExitAsync(Patience)).Should().Be(0);
+            (await server.WaitForServersToExitAsync(NamedWait.Limit))
+                .Should()
+                .Be(0, "破棄が偽サーバーのプロセスを上限までに止める");
 
             // 相手を止めた書き込みは、パイプの切断（IOException）か停止の取り消し（接続断）のどちらかが先に起きて失敗で終わる
             var failure = await StuckRequestFailureAsync(stuck);
@@ -201,11 +215,14 @@ public class CodexAppServerClientConnectionTests
         }
         finally
         {
-            await client.DisposeAsync();
+            await DisposeAsync(client);
 
             if (stuck is not null)
             {
-                await stuck.ContinueWith(_ => { }, TaskScheduler.Default);
+                await NamedWait.ForAsync(
+                    stuck.ContinueWith(_ => { }, TaskScheduler.Default),
+                    "後始末での、詰まったリクエストの終わり"
+                );
             }
         }
     }
@@ -232,8 +249,9 @@ public class CodexAppServerClientConnectionTests
         try
         {
             await server.StartAsync(client, TestContext.Current.CancellationToken);
-            await WaitUntilAsync(() =>
-                client.BuildRecentStandardErrorSuffix().Contains("stdin-handle:")
+            await NamedWait.UntilAsync(
+                () => client.BuildRecentStandardErrorSuffix().Contains("stdin-handle:"),
+                "偽サーバーの標準入力のハンドルの知らせ"
             );
 
             // 偽サーバーの標準入力（パイプの読み口）をこのプロセスへ複製し、相手が止まっても読み口が残る状態にする
@@ -277,10 +295,15 @@ public class CodexAppServerClientConnectionTests
             }
 
             stuck = client.StartTurnAsync("thread", LargePrompt, CancellationToken.None);
-            await WaitUntilAsync(() => GetWriteLock(client).CurrentCount == 0);
+            await NamedWait.UntilAsync(
+                () => GetWriteLock(client).CurrentCount == 0,
+                "先のリクエストによる書き込みロックの取得"
+            );
 
-            await client.DisposeAsync();
-            (await server.WaitForServersToExitAsync(Patience)).Should().Be(0);
+            await DisposeAsync(client);
+            (await server.WaitForServersToExitAsync(NamedWait.Limit))
+                .Should()
+                .Be(0, "破棄が偽サーバーのプロセスを上限までに止める");
 
             // 読み口が残っているのでパイプは切れない。停止の取り消しだけが書き込みを終わらせる
             var failure = await StuckRequestFailureAsync(stuck);
@@ -294,7 +317,7 @@ public class CodexAppServerClientConnectionTests
         }
         finally
         {
-            await client.DisposeAsync();
+            await DisposeAsync(client);
 
             if (heldReadEnd != IntPtr.Zero)
             {
@@ -303,7 +326,10 @@ public class CodexAppServerClientConnectionTests
 
             if (stuck is not null)
             {
-                await stuck.ContinueWith(_ => { }, TaskScheduler.Default);
+                await NamedWait.ForAsync(
+                    stuck.ContinueWith(_ => { }, TaskScheduler.Default),
+                    "後始末での、詰まったリクエストの終わり"
+                );
             }
         }
     }
@@ -354,8 +380,11 @@ public class CodexAppServerClientConnectionTests
         try
         {
             await server.StartAsync(client, TestContext.Current.CancellationToken);
-            await WaitUntilAsync(() =>
-                !client.IsStarted && client.BuildRecentStandardErrorSuffix().Contains("OLD-STDERR")
+            await NamedWait.UntilAsync(
+                () =>
+                    !client.IsStarted
+                    && client.BuildRecentStandardErrorSuffix().Contains("OLD-STDERR"),
+                "前の接続の終わりと標準エラーの受け取り"
             );
 
             server.ReplaceServerMessages();
@@ -366,7 +395,7 @@ public class CodexAppServerClientConnectionTests
         }
         finally
         {
-            await client.DisposeAsync();
+            await DisposeAsync(client);
         }
     }
 
@@ -388,15 +417,14 @@ public class CodexAppServerClientConnectionTests
     /// <summary>詰まっていた要求が失敗で終わるのを待ち、その例外を返す（上限を過ぎたら失敗にする）</summary>
     private static async Task<Exception> StuckRequestFailureAsync(Task stuck)
     {
+        await NamedWait.ForAsync(
+            stuck.ContinueWith(_ => { }, TaskScheduler.Default),
+            "破棄の後の、詰まったリクエストの終わり"
+        );
+
         try
         {
-            await stuck.WaitAsync(Patience, TestContext.Current.CancellationToken);
-        }
-        catch (TimeoutException) when (!stuck.IsCompleted)
-        {
-            throw new Xunit.Sdk.XunitException(
-                "破棄の後も詰まった要求が上限時間内に終わりませんでした"
-            );
+            await stuck;
         }
         catch (Exception exception)
         {
@@ -406,21 +434,9 @@ public class CodexAppServerClientConnectionTests
         throw new Xunit.Sdk.XunitException("詰まっていた要求が失敗せずに終わりました");
     }
 
-    /// <summary>条件が成り立つまで待つ（上限を過ぎたら失敗にする）</summary>
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        var deadline = DateTime.UtcNow + Patience;
-
-        while (!condition())
-        {
-            if (DateTime.UtcNow >= deadline)
-            {
-                throw new Xunit.Sdk.XunitException("条件が上限時間内に成り立ちませんでした");
-            }
-
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-    }
+    /// <summary>クライアントを破棄する（受信ループと子プロセスの終わりを待つので、上限を付ける）</summary>
+    private static Task DisposeAsync(CodexAppServerClient client) =>
+        NamedWait.ForAsync(() => client.DisposeAsync().AsTask(), "クライアントの破棄");
 
     /// <summary>書き込みロック（private readonly フィールド）を取り出す</summary>
     private static SemaphoreSlim GetWriteLock(CodexAppServerClient client) =>

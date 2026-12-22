@@ -101,6 +101,8 @@ public class SchemaSyncDialogViewTests
         public IDdlGenerator DdlGenerator => _inner.DdlGenerator;
 
         public string BuildConnectionString(DbConnectionSettings settings) => "Offline";
+
+        public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
     }
 
     /// <summary>

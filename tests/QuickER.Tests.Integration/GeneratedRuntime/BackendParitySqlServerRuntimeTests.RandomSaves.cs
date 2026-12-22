@@ -153,9 +153,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     }
 
     /// <summary>
-    /// 1 つの乱数の保存を空のスキーマから流し、結果・書いた行の手元の版が保存先と同じか・保存先を並べる。保存が成功したら、
-    /// 消さなかった行の名前を変えて Optimistic でもう一度保存した結果と保存先も並べる
+    /// 1 つの乱数の保存を空のスキーマから流し、結果・消さなかった行の手元の版が保存先と同じか・フックが飛ばした行（削除を含む）の
+    /// 手元の版が送ったときのままか・保存先を並べる。保存が成功したら、消さなかった行の名前を変えて Optimistic でもう一度保存した
+    /// 結果と保存先も並べる
     /// </summary>
+    /// <remarks>
+    /// 飛ばした行の版が進むと、次の保存が競合にならず、読んだ後の他者の更新を黙って上書きする。
+    /// </remarks>
     private async Task<IReadOnlyList<string>> RunRandomSaveAsync(
         SqlServerSaveScenario scenario,
         RandomSaveBackend backend
@@ -337,6 +341,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             target.KitParts.Add(part);
         }
 
+        // フックが飛ばす、保存先にあった行の版（送ったときの値の写し）
+        var skippedVersions = existing
+            .Where(row => row.Skipped)
+            .OrderBy(row => row.KitId)
+            .Select(row => (row.KitId, Sent: entities[row.KitId].RowVer.Value.ToArray()))
+            .ToList();
+
         var outcome = await RandomSaveOutcomeAsync(() =>
             kits.SaveAsync(
                 roots,
@@ -361,6 +372,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             );
         }
 
+        lines.AddRange(
+            skippedVersions.Select(row =>
+                $"kit {row.KitId} skipped version-as-sent={entities[row.KitId].RowVer.Value.SequenceEqual(row.Sent)}"
+            )
+        );
         lines.AddRange(await KitsStateAsync());
 
         if (outcome.StartsWith("rows=", StringComparison.Ordinal))

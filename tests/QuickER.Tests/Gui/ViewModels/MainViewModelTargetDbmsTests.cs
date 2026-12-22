@@ -624,6 +624,8 @@ public class MainViewModelTargetDbmsTests
         public IDdlGenerator DdlGenerator { get; } = new NullDdlGenerator();
 
         public string BuildConnectionString(DbConnectionSettings settings) => "fake";
+
+        public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
     }
 
     /// <summary>int↔integer のみ相互変換する擬似カタログ</summary>

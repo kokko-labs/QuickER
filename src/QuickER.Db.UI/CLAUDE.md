@@ -19,6 +19,13 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
 - 書き込みに失敗したらモーダルで知らせ、既存のファイルは元のまま残る（`src/QuickER.Provider/CLAUDE.ddl-names.md`「同期スクリプトのファイルの書き出し（SyncScriptFile）」）。
 - ガード：`ImportSyncTests`（組の不変条件 15〜18 と行 `sync-dialog-save-*`）・`SchemaSyncDialogViewTests`（ボタンの配線と有効・無効）。mutation 実証済み。
 
+## 同期先の名前
+
+- 同期のダイアログが出す DB の名前（実行の確認・保存するファイルの先頭）は、`IDatabaseProvider.GetDatabaseName` で方言に聞く。接続設定（`DbConnectionSettings`）は方言をまたぐ共用の型で、使わない欄にほかの方言の値が残りうるので、画面が欄を選ばない。
+- Oracle は、接続文字列と同じ `OracleConnectionStringFactory.ServiceOf`（`ServiceName`。空か空白だけなら `Database`）を通す。別々に決めると、確認に出した名前と違うサービスへ DDL を流す。
+- 保存するファイルでは、SQLite はファイル名だけを書く（フルパスに利用者の名前が入りうる）。これは画面の側の都合なので、`SavedDatabaseName` に置く。
+- ガード：`OracleProviderTests.GetDatabaseName_MatchesServiceOfConnectionString`（接続文字列の中のサービス名との一致）・`ImportSyncTests`（行 `sync-dialog-execute-server-dialect-confirm-shows-database-oracle` など 4 方言・行 `sync-dialog-save-*`）。mutation 実証済み。
+
 ## 接続プロファイルの暗号ファイルの順序
 - 暗号ファイルは「消すのは JSON の書き込みの前・書くのは JSON の書き込みの後」の順で扱う。
   - 暗号ファイルのパスは接続先に依らない（前回接続は固定名 `last-connection.dat`・プロファイルは Id ごと）。「JSON → 暗号ファイル」の順で 2 段目だけが失敗すると、新しい接続先と古いパスワードの組が残り、そのまま接続すると前の接続先の資格情報を別のサーバーへ送る。
