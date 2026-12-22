@@ -87,7 +87,8 @@ public sealed class CultureInvariantToolOutputTests : IDisposable
                             data_type = "decimal(10,-2)",
                             is_nullable = true,
                         }
-                    )
+                    ),
+                    QueryTypeTokens.All
                 );
                 success.Should().BeTrue(result);
 
@@ -177,7 +178,8 @@ public sealed class CultureInvariantToolOutputTests : IDisposable
         var (result, success) = DocumentErDiagramToolHost.Execute(
             tool,
             file,
-            JsonSerializer.SerializeToElement(arguments)
+            JsonSerializer.SerializeToElement(arguments),
+            QueryTypeTokens.All
         );
         success.Should().BeTrue(result);
 

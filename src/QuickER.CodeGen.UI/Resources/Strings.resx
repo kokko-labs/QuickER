@@ -482,6 +482,12 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_Status_DanglingParameterColumn" xml:space="preserve">
     <value>Query '{0}', parameter '{1}': the source column no longer exists. Pick another column, or set it to "none" and give the parameter a type.</value>
   </data>
+  <data name="QueryDialog_Status_TypeUnusable" xml:space="preserve">
+    <value>Query '{0}': the type of '{1}' cannot be used in this diagram. You can click OK, but C# code generation stops with an error until you fix it.</value>
+  </data>
+  <data name="QueryDialog_Status_ScalarTypeUnusable" xml:space="preserve">
+    <value>Query '{0}': the scalar type cannot be used in this diagram. You can click OK, but C# code generation stops with an error until you fix it.</value>
+  </data>
   <data name="QueryDialog_Status_MissingInclude" xml:space="preserve">
     <value>Query '{0}': an include points to a relationship that is no longer available. Uncheck it before saving.</value>
   </data>

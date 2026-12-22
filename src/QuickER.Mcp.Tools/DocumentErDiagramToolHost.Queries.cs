@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Documents;
 
 namespace QuickER.Mcp.Tools;
@@ -30,9 +31,13 @@ public static partial class DocumentErDiagramToolHost
     public const string RemoveQueryToolName = QueryToolCore.RemoveQueryToolName;
 
     /// <summary>名前付きクエリ定義を 1 件 upsert する（コアで検証・変更、英語で整形）</summary>
-    private static (string, bool) SetQuery(DiagramDocument document, JsonElement args)
+    private static (string, bool) SetQuery(
+        DiagramDocument document,
+        JsonElement args,
+        IQueryTypeTokenResolver typeTokens
+    )
     {
-        var outcome = QueryToolCore.SetQuery(document.Schema, args);
+        var outcome = QueryToolCore.SetQuery(document.Schema, args, typeTokens);
 
         return (QueryToolEnglishFormatter.FormatSetQuery(outcome), outcome.Success);
     }

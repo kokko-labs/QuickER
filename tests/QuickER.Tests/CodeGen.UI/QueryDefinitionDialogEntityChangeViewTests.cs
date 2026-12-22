@@ -203,7 +203,10 @@ public class QueryDefinitionDialogEntityChangeViewTests
         {
             var row = QueryDialogOperationRows.Rows[id];
             var fixture = new QueryDialogOperationRows.Fixture(row);
-            var viewModel = new QueryDefinitionDialogViewModel(fixture.Diagram);
+            var viewModel = new QueryDefinitionDialogViewModel(
+                fixture.Diagram,
+                new QuickER.Provider.SqlServer.SqlServerProvider()
+            );
             var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
                 new QueryDefinitionDialog(viewModel)
                 {
@@ -249,12 +252,41 @@ public class QueryDefinitionDialogEntityChangeViewTests
                             setEntity.Table
                         );
                     }
+                    else if (op is QueryDialogOperationRows.MoveRow moveRow)
+                    {
+                        // 行のボタンを押す（一覧・向き・行の結び付けの取り違えは VM の行では見えない）
+                        var index = QueryDialogOperationRows
+                            .RowsOf(viewModel.EditingQuery!, moveRow.List)
+                            .IndexOf(
+                                QueryDialogOperationRows.FindRow(
+                                    viewModel.EditingQuery!,
+                                    moveRow.List,
+                                    moveRow.Label
+                                )
+                            );
+                        var button = RowMoveButtons(dialog, moveRow.List, moveRow.Up)[index];
+                        button.IsEnabled.Should().BeTrue($"{op}：ボタンを押せる");
+                        moveRow.Apply(
+                            viewModel,
+                            () =>
+                            {
+                                button.Command.Execute(button.CommandParameter);
+                                DoEvents();
+                            }
+                        );
+
+                        // 行の欄は作り直されず、押したボタンが行と一緒に動く（キーボードで続けて押せる）
+                        RowMoveButtons(dialog, moveRow.List, moveRow.Up)
+                            .Should()
+                            .Contain(button, $"{op}：押したボタンが残る");
+                    }
                     else
                     {
                         op.Apply(viewModel, fixture);
                     }
 
                     DoEvents();
+                    AssertRowMoveButtons(dialog, viewModel.EditingQuery, op.ToString());
                     list.SelectedItem.Should().BeSameAs(viewModel.SelectedQuery, op.ToString());
                     AssertForm(dialog, viewModel, op.ToString());
 
@@ -293,6 +325,55 @@ public class QueryDefinitionDialogEntityChangeViewTests
                 DoEvents();
             }
         });
+    }
+
+    /// <summary>右ペインの一覧の、表示中の上へか下へのボタン（行の表示の順）</summary>
+    private static List<Button> RowMoveButtons(
+        DependencyObject dialog,
+        QueryDialogOperationRows.RowList list,
+        bool up
+    ) =>
+        VisualDescendants<Button>(dialog)
+            .Where(button =>
+                button.IsVisible
+                && System.Windows.Automation.AutomationProperties.GetAutomationId(button)
+                    == $"QueryRow_{list}{(up ? "Up" : "Down")}"
+            )
+            .OrderBy(button => button.TranslatePoint(new Point(0, 0), (UIElement)dialog).Y)
+            .ToList();
+
+    /// <summary>射影のクエリの 3 つの一覧で、行ごとの上へ・下へのボタンが表示の位置どおりに押せることを見る</summary>
+    private static void AssertRowMoveButtons(
+        DependencyObject dialog,
+        QueryItemViewModel? query,
+        string step
+    )
+    {
+        if (query is not { ReturnsProjection: true })
+        {
+            return;
+        }
+
+        foreach (var list in Enum.GetValues<QueryDialogOperationRows.RowList>())
+        {
+            var rows = QueryDialogOperationRows.RowsOf(query, list);
+
+            foreach (var up in new[] { true, false })
+            {
+                var buttons = RowMoveButtons(dialog, list, up);
+                buttons
+                    .Select(button => button.DataContext)
+                    .Should()
+                    .Equal(rows, $"{step}：{list} の行の表示の順");
+                buttons
+                    .Select(button => button.IsEnabled)
+                    .Should()
+                    .Equal(
+                        rows.Select((_, index) => up ? index > 0 : index < rows.Count - 1),
+                        $"{step}：{list} の{(up ? "上へ" : "下へ")}のボタン"
+                    );
+            }
+        }
     }
 
     /// <summary>

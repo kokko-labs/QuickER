@@ -54,6 +54,18 @@
 - 固定は `LengthlessTypeTokenQueryGenerationTests`・`DialectTypeTableTests`（パラメータの書き出しの行 `format-param-*` と型解決の行 `param-*`）。mutation 実証済み。
 - ガード：`FormatRoundTripTests`（規則の行 `csharp-rule-lengthless-token-*`・`csharp-rule-token-with-length-*`）。
 
+### 型トークン 1 つの判定（QueryTypeTokenResolver）
+
+- `QueryTypeTokenResolver.Resolve` は、型トークン 1 つを図の方言で判定し、C# の型か、使えない理由（`QueryTypeTokenProblem`）と代わりのトークンと文を返す。`GetCandidates` は使える型の候補を返す。どちらも生成の型解決の本体（`QueryParameterTypeResolver.ResolveTokens`）へトークンを通して答え、方言ごとの一覧を持たない。クエリ定義ダイアログは直に、`set_query` は契約 `IQueryTypeTokenResolver` の実装 `RegistryQueryTypeTokenResolver` を通して使う。
+  - 一覧を写すと、型カタログかマッパーを直したときに画面だけが古い答えを返し、使えると見せた型で生成が止まる。
+- 使えるかは図の方言（`ErDiagram.TargetDbms`）で決まる。生成の対象の方言では決まらない。
+- 代わりのトークンは、小文字にすれば使えるときはそれ、そうでなければ図の DBMS の型として読んだトークン。次の 2 つは利用者のつもりと違う型になりうるので勧めない。
+  - C# の型名でもあり、DB の型として読むと C# の型が変わる綴り（SQL Server・PostgreSQL の `float`・Oracle の `int` と `long`）。
+  - 行バージョンになる綴り（SQL Server の `timestamp`）。
+- 候補は、正規型の種類ごとに引数なしのトークンを出し、引数が無いと使えない種類だけ引数つきの例（`decimal(18,2)`・`fixedstring(10)`）を出す。どの方言でも使えない種類は出さない。
+- 結果の形と文は DB に依存しない `QuickER.CodeGen.CSharp`（`QueryTypeTokenResolution`）に置く。理由は 5 つに分け、文は利用者の次の手（入力する・別の型を選ぶ・引数を直す）で共有する。
+- ガード：`DialectTypeTableTests`（行 `param-*`。理由・代わり・文の種類と、生成の型解決との一致の自動の照合）・`DialectTypeTableTests.QueryTypeCandidates_AreExactlyUsableKinds`（使えない型が候補に出ない・宣言で使える種類が抜けない）・`DialectDocsTableTests.QueryTypeTokensTable_MatchesResolver`（docs の型の名前の表）。mutation 実証済み。
+
 ### スケールの符号
 
 - スケール引数の符号許可は、型の引数を解析する 3 箇所で同時（`PostgreSqlTypeCatalog.TryParseScaleArg`・`OracleTypeCatalog.TryParseScaleArg`・`CanonicalTypeToken.TryParseScaleArg` だけが `NumberStyles.AllowLeadingSign`）。同期の精度を下げる判定（`SyncDialectCapabilities.DecreasesPrecision`）も、取り込んだ負のスケールを比べるために、型の表記のスケールを符号つきで読む（正規表現の `-?` と `AllowLeadingSign`。精度は `NumberStyles.None`）。長さ・精度を読む `TryParseTypeArg`／`TryParseArg` は `NumberStyles.None` のまま（`varchar(-5)`／`NUMBER(-5)` は変換不能）。

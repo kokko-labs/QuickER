@@ -66,7 +66,7 @@ public sealed class ToolArgumentShapeFuzzTests : IDisposable
     )]
     public void MalformedArguments_AreRefusedWithoutSideEffects()
     {
-        var toolSet = DocumentErDiagramToolSet.Create();
+        var toolSet = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
         var file = Path.Combine(_dir, "diagram.json");
         JsonStorageService.SaveAtomic(
             file,

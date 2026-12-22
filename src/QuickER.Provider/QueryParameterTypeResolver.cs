@@ -67,6 +67,23 @@ public static class QueryParameterTypeResolver
             }
         }
 
+        return ResolveTokens(tokens, typeMapper, typeCatalog);
+    }
+
+    /// <summary>型トークンの集まりを C# 型情報へ解決する（解決できないトークンは結果に含めない）</summary>
+    /// <remarks>
+    /// 生成の型解決と、トークン 1 つの判定（<see cref="QueryTypeTokenResolver"/>）が通る本体。
+    /// 別に書くと、画面やツールが使えると答えた型で生成が止まる。
+    /// </remarks>
+    /// <param name="tokens">型トークン（重複なし）</param>
+    /// <param name="typeMapper">図の方言の型マッパ</param>
+    /// <param name="typeCatalog">図の方言の型カタログ</param>
+    internal static IReadOnlyDictionary<string, CSharpTypeInfo> ResolveTokens(
+        IReadOnlyCollection<string> tokens,
+        IColumnTypeMapper typeMapper,
+        ITypeCatalog typeCatalog
+    )
+    {
         if (tokens.Count == 0)
         {
             return new Dictionary<string, CSharpTypeInfo>(StringComparer.Ordinal);

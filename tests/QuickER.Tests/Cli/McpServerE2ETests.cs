@@ -358,6 +358,27 @@ public class McpServerE2ETests
             // 複合主キーの並びは列宣言順と食い違うときだけ注記される
             summary.text.Should().Contain("Primary key order: CustomerId, OrderId");
 
+            // --- set_query: 図の方言で使えない型は、代わりを添えて警告し保存する（合成ルートが渡す型の判定） ---
+            var unusableType = await CallAsync(
+                client,
+                "set_query",
+                new()
+                {
+                    ["file"] = diagramFile,
+                    ["table_name"] = "Customer",
+                    ["query_name"] = "CountById",
+                    ["returns"] = "count",
+                    ["condition"] = "Id = @id",
+                    ["parameters"] = new object[]
+                    {
+                        new Dictionary<string, object?> { ["name"] = "id", ["type"] = "bigint" },
+                    },
+                },
+                cts.Token
+            );
+            unusableType.isError.Should().BeFalse(unusableType.text);
+            unusableType.text.Should().Contain("Warning").And.Contain("'int64'");
+
             // --- set_query: 名前付きクエリ定義（DSL・件数・パラメータ付き） ---
             var setQuery = await CallAsync(
                 client,
@@ -377,6 +398,7 @@ public class McpServerE2ETests
                 cts.Token
             );
             setQuery.isError.Should().BeFalse(setQuery.text);
+            setQuery.text.Should().NotContain("Warning");
 
             // --- list_queries: 定義したクエリが一覧に出る ---
             var listQueries = await CallAsync(

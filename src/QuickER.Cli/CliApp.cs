@@ -813,7 +813,7 @@ public static class CliApp
 
         var toolSets = new List<McpToolSet>
         {
-            DocumentErDiagramToolSet.Create(),
+            DocumentErDiagramToolSet.Create(GenerationExecutor.QueryTypeTokens),
             CodeGenToolSet.Create(),
         };
 

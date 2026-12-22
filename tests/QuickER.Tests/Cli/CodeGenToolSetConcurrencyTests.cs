@@ -3,6 +3,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using QuickER.Cli;
 using QuickER.Mcp.Tools;
+using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Cli;
 
@@ -51,7 +52,7 @@ public sealed class CodeGenToolSetConcurrencyTests : IDisposable
     [InlineData("generate_csharp")]
     public void GenerationTool_WaitsForDiagramFileGate(string toolName)
     {
-        var diagramTools = DocumentErDiagramToolSet.Create();
+        var diagramTools = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
         var codeGenTools = CodeGenToolSet.Create();
         var file = Path.Combine(_dir, "diagram.json");
 

@@ -487,7 +487,12 @@ public static class NameFuzzDiagrams
         {
             bool Exec(string tool, object args) =>
                 DocumentErDiagramToolHost
-                    .Execute(tool, file, JsonSerializer.SerializeToElement(args))
+                    .Execute(
+                        tool,
+                        file,
+                        JsonSerializer.SerializeToElement(args),
+                        QueryTypeTokens.All
+                    )
                     .Success;
 
             Exec(DocumentErDiagramToolHost.CreateDiagramToolName, new { target_dbms = dialect });

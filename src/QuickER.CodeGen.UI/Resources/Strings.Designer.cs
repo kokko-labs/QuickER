@@ -900,6 +900,18 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_Status_TypeUnusable {
+            get {
+                return ResourceManager.GetString("QueryDialog_Status_TypeUnusable", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_Status_ScalarTypeUnusable {
+            get {
+                return ResourceManager.GetString("QueryDialog_Status_ScalarTypeUnusable", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_Status_MissingInclude {
             get {
                 return ResourceManager.GetString("QueryDialog_Status_MissingInclude", resourceCulture);

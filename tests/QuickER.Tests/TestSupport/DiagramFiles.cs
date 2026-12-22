@@ -18,7 +18,8 @@ internal static class DiagramFiles
         var (result, success) = DocumentErDiagramToolHost.Execute(
             DocumentErDiagramToolHost.CreateDiagramToolName,
             file,
-            JsonSerializer.SerializeToElement(new { target_dbms = targetDbms })
+            JsonSerializer.SerializeToElement(new { target_dbms = targetDbms }),
+            QueryTypeTokens.All
         );
 
         success.Should().BeTrue($"前提の図ファイルを作れること: {result}");

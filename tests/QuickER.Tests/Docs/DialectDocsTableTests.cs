@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Db.UI;
 using QuickER.Dialects;
 using QuickER.Model;
@@ -128,6 +129,7 @@ public sealed class DialectDocsTableTests
             ["mysql-integers"] = ("docs/database.md", Orientation.NoDialects),
             ["connection-settings"] = ("docs/database.md", Orientation.DialectRows),
             ["csharp-types"] = ("docs/code-generation.md", Orientation.DialectRowGroups),
+            ["query-type-tokens"] = ("docs/code-generation-queries.md", Orientation.DialectColumns),
             ["unbounded-binary"] = ("docs/code-generation-columns.md", Orientation.DialectRows),
             ["database-numbering"] = ("docs/code-generation-columns.md", Orientation.DialectRows),
         };
@@ -1515,6 +1517,65 @@ public sealed class DialectDocsTableTests
                 .Be(TypeRange.Matches(en[1]).Count, where + "の範囲");
             ja[3].Should().Be(en[3] == "Left out" ? "外す" : "通常どおり", where + "の EditModel");
         }
+    }
+
+    [Fact(DisplayName = "振る舞い: 名前付きクエリの型の名前の表は型トークンの判定と一致する")]
+    public void QueryTypeTokensTable_MatchesResolver()
+    {
+        const string marker = "query-type-tokens";
+
+        foreach (var file in new[] { Tables[marker].File, JapaneseFile(Tables[marker].File) })
+        {
+            var ja = file.EndsWith(".ja.md", StringComparison.Ordinal);
+            var rows = ReadTable(file, marker).Rows;
+
+            rows.SelectMany(row => CodeSpans(row[0]))
+                .Should()
+                .BeEquivalentTo(
+                    Enum.GetValues<CanonicalTypeKind>()
+                        .Select(kind => CanonicalTypeToken.Format(new CanonicalType(kind))),
+                    $"{file} の {marker} は型の種類を 1 回ずつ挙げる"
+                );
+
+            foreach (var row in rows)
+            {
+                foreach (var token in CodeSpans(row[0]))
+                {
+                    row.Skip(1)
+                        .Should()
+                        .Equal(
+                            Providers.Select(provider => ExpectedTokenCell(provider, token, ja)),
+                            $"{file} の {marker} の `{token}`"
+                        );
+                }
+            }
+        }
+    }
+
+    /// <summary>型の名前の表の期待のセル（なる C# の型と、引数が要るときの注記。使えなければ —）</summary>
+    private static string ExpectedTokenCell(IDatabaseProvider provider, string token, bool ja)
+    {
+        var bare = QueryTypeTokenResolver.Resolve(provider, token);
+
+        if (bare.Type is { } type)
+        {
+            return $"`{type.TypeName}`";
+        }
+
+        if (bare.Problem != QueryTypeTokenProblem.ArgumentRequired)
+        {
+            return No;
+        }
+
+        var name = QueryTypeTokenResolver.Resolve(provider, bare.Alternative).Type!.TypeName;
+
+        return (token == "decimal", ja) switch
+        {
+            (true, false) => $"`{name}` (precision required)",
+            (true, true) => $"`{name}`（精度が必要）",
+            (false, false) => $"`{name}` (length required)",
+            (false, true) => $"`{name}`（長さが必要）",
+        };
     }
 
     [Fact(

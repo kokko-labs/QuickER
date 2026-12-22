@@ -40,7 +40,12 @@ public sealed class DocumentErDiagramUniqueConstraintToolsTests : IDisposable
 
     /// <summary>引数オブジェクトを JsonElement 化してツールを実行する</summary>
     private static (string Result, bool Success) Exec(string tool, string file, object args) =>
-        DocumentErDiagramToolHost.Execute(tool, file, JsonSerializer.SerializeToElement(args));
+        DocumentErDiagramToolHost.Execute(
+            tool,
+            file,
+            JsonSerializer.SerializeToElement(args),
+            QueryTypeTokens.All
+        );
 
     /// <summary>Customer(CustomerId PK / Email / TenantId / Code) を持つ図ファイルを用意する</summary>
     private string CreateCustomerFile()

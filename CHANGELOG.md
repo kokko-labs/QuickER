@@ -14,9 +14,18 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ### Added
 
+#### Code generation dialog
+
+- **The query definition dialog lists the types to choose from and reports a type you cannot use** — For a type the diagram's target DBMS cannot use, it shows the reason and the type to use instead under the field. The C# types in the preview now match the generated code
+- **"↑" and "↓" in the query definition dialog move parameters, projection fields and orderings** — The order of the parameters is the order of the generated method's arguments, so update the calling code when you change it
+
 #### DB sync & DDL
 
 - **You can save the diff sync SQL to a file without running it** — "Save SQL" in the "DB Schema Sync" dialog shows the tables to be rebuilt and the warnings, then writes the file. A comment at the top holds the same warnings and notes on how to run the script on that dialect
+
+#### AI chat & MCP
+
+- **`set_query` warns about a type the diagram's target DBMS cannot use** — The query is saved, and the response names the place, the reason and the type to use instead. Before, you found out only when code generation stopped with an error
 
 ### Changed
 

@@ -26,8 +26,8 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     /// <summary>Include の候補の解決に使う図のリレーション一覧（モデル）</summary>
     private readonly IReadOnlyList<Relationship> _relationships;
 
-    /// <summary>列の DB 型表記を中立の型トークンへ変換する関数（型カタログが無ければ null）</summary>
-    private readonly Func<string, string?>? _toCanonicalToken;
+    /// <summary>型を引く口（全部のクエリが共有する）</summary>
+    private readonly QueryDialogTypes _types;
 
     /// <summary>確定結果（OK 確定まで null。編集した定義の複製リスト）</summary>
     public List<QueryDefinition>? Result { get; private set; }
@@ -37,19 +37,12 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
 
     /// <summary>図からエンティティ一覧・既存クエリを取り込んで ViewModel を構築する</summary>
     /// <param name="diagram">エンティティと既存クエリを含む ER 図（この参照は変更しない）</param>
-    /// <param name="typeCatalog">
-    /// 図の方言の型カタログ（列で型付けした行を「なし」へ戻したとき、列の型を中立トークンへ変換するのに使う。null は変換しない）
-    /// </param>
-    public QueryDefinitionDialogViewModel(ErDiagram diagram, ITypeCatalog? typeCatalog = null)
+    /// <param name="provider">図の方言のプロバイダ（null は型を判定しない）</param>
+    public QueryDefinitionDialogViewModel(ErDiagram diagram, IDatabaseProvider? provider = null)
     {
         ArgumentNullException.ThrowIfNull(diagram);
 
-        _toCanonicalToken = typeCatalog is null
-            ? null
-            : dataType =>
-                typeCatalog.TryParse(dataType, out var canonical)
-                    ? CanonicalTypeToken.Format(canonical)
-                    : null;
+        _types = new QueryDialogTypes(diagram, provider);
         _entities = diagram.Entities.ToList();
         _relationships = diagram.Relationships.ToList();
 
@@ -68,13 +61,7 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
         foreach (var query in diagram.Queries)
         {
             Queries.Add(
-                new QueryItemViewModel(
-                    query,
-                    _entities,
-                    Revalidate,
-                    _toCanonicalToken,
-                    _relationships
-                )
+                new QueryItemViewModel(query, _entities, Revalidate, _types, _relationships)
             );
         }
 
@@ -298,7 +285,7 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
             new QueryDefinition { EntityId = Guid.Empty },
             _entities,
             Revalidate,
-            _toCanonicalToken,
+            _types,
             _relationships
         );
         SelectedQuery = null;
@@ -356,16 +343,48 @@ public partial class QueryDefinitionDialogViewModel : ObservableObject
     /// フォームとしての検証（名前必須・エンティティ必須・射影の DTO/フィールド・条件診断・同一エンティティ内の重複名）の後に、
     /// 生成で必ずエラーになる構造規則（予約名・識別子・メソッド名や DTO 型名の重複・戻り形と実装方式の整合）を
     /// 生成器と同じ <see cref="QueryDefinitionRules.Validate"/> で見る（文言も生成時診断と同じ）。
-    /// 型トークンの解決・条件式の型整合のような方言や列の型に依る検証は、生成時診断に委ねる。
+    /// 図の方言で使えない型は、確定を止めずに知らせる（型を直す前でも、ほかの編集を図へ残せる）。
+    /// 条件式の型整合のような列の型に依る検証は、生成時診断に委ねる。
     /// </remarks>
     public void Revalidate()
     {
-        StatusMessage = FindFirstError() ?? string.Empty;
-        _canOk = StatusMessage.Length == 0;
+        var error = FindFirstError();
+
+        StatusMessage = error ?? FindFirstTypeProblem() ?? string.Empty;
+        _canOk = error is null;
         OkCommand.NotifyCanExecuteChanged();
 
         // クエリの表の変更・追加・削除はどれもここを通る（同じ表の隣の有無が変わりうる）
         NotifyMoveCommands();
+    }
+
+    /// <summary>図の方言で使えない型を持つ最初のクエリを名指しする文（なければ null）</summary>
+    /// <remarks>理由と直し方は型の欄の下に出すので、ここでは場所と、直すまで生成が止まることだけを知らせる。</remarks>
+    private string? FindFirstTypeProblem()
+    {
+        foreach (var query in Queries)
+        {
+            if (query.ScalarTypeProblem.Length > 0)
+            {
+                return string.Format(Strings.QueryDialog_Status_ScalarTypeUnusable, query.Name);
+            }
+
+            // 射影の欄を表示していないときは書き出さないので、使えない型があっても知らせない
+            IEnumerable<QueryFieldViewModelBase> fields = query.ShowProjection
+                ? [.. query.Fields, .. query.Parameters]
+                : query.Parameters;
+
+            if (fields.FirstOrDefault(field => field.TypeProblem.Length > 0) is { } field)
+            {
+                return string.Format(
+                    Strings.QueryDialog_Status_TypeUnusable,
+                    query.Name,
+                    field.Name
+                );
+            }
+        }
+
+        return null;
     }
 
     /// <summary>最初に見つかったフォーム検証エラー（なければ null）を返す</summary>

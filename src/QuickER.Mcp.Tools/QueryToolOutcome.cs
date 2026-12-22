@@ -174,6 +174,18 @@ public enum QueryToolDiagnosticCode
     ParameterUnusedInCondition,
 
     /// <summary>
+    /// パラメータの type が図の方言で使えない（警告。定義は保存し、直すまで生成がエラーで止まる）。
+    /// <see cref="QueryToolDiagnostic.DetailText"/>＝理由と直し方（描画前）
+    /// </summary>
+    ParameterTypeUnusable,
+
+    /// <summary>射影フィールドの type が図の方言で使えない（警告。<see cref="ParameterTypeUnusable"/> と同じ）</summary>
+    ProjectionFieldTypeUnusable,
+
+    /// <summary>scalar_type が図の方言で使えない（警告。<see cref="ParameterTypeUnusable"/> と同じ）</summary>
+    ScalarTypeUnusable,
+
+    /// <summary>
     /// 生成で必ずエラーになる構造規則の違反（<see cref="QueryDefinitionRules"/>）。
     /// <see cref="QueryToolDiagnostic.Detail"/>＝規則の種別名（<see cref="QueryRuleKind"/>）・
     /// <see cref="QueryToolDiagnostic.DetailText"/>＝生成時診断と同じ文言（描画前）

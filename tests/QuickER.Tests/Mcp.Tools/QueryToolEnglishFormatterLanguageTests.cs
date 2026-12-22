@@ -4,6 +4,7 @@ using System.Text.Json;
 using AwesomeAssertions;
 using QuickER.Mcp.Tools;
 using QuickER.Model;
+using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Guards;
 using Xunit;
 
@@ -65,7 +66,8 @@ public class QueryToolEnglishFormatterLanguageTests
                                 returns = "list",
                                 condition = "no_such_column = 1",
                             }
-                        )
+                        ),
+                        QueryTypeTokens.All
                     )
                 )
         );
@@ -91,7 +93,8 @@ public class QueryToolEnglishFormatterLanguageTests
                                 },
                                 parameters = new[] { new { name = "unused", type = "int32" } },
                             }
-                        )
+                        ),
+                        QueryTypeTokens.All
                     )
                 )
         );

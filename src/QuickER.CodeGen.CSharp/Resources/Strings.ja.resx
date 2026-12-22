@@ -413,7 +413,19 @@
     <value>名前付きクエリ '{0}': パラメータ名 '{1}' は生成するコードで使えません（生成する async メソッドの中でキーワードになる、または生成するコードのメンバー〔リモートのリクエストの record・射影の選択式のフィールド〕とぶつかる）。</value>
   </data>
   <data name="CodeGen_Query_UnresolvedTypeToken" xml:space="preserve">
-    <value>名前付きクエリ '{0}': 型トークン '{1}' を解決できません。設定スキーマが挙げるトークンと綴りを見比べてください。固定長の文字列・バイナリ（fixedstring など）の場合は長さも必要です（例: 'fixedstring(10)'）。</value>
+    <value>名前付きクエリ '{0}': 型 '{1}' は、生成の対象の DBMS では使えません。クエリ定義ダイアログの型の一覧から選ぶか、ドキュメント「Repository とクエリ」の「型の名前」を参照してください。固定長の文字列・バイナリの型は、長さが要ることがあります（例: 'fixedstring(10)'）。</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenBlank" xml:space="preserve">
+    <value>型が空です。型を入力してください（例: 'int32'）。</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenUnusable" xml:space="preserve">
+    <value>'{0}' は {1} の図では使えない型です。別の型を選んでください。</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenUnusableWithAlternative" xml:space="preserve">
+    <value>'{0}' は {1} の図では使えない型です。'{2}' を使ってください。</value>
+  </data>
+  <data name="CodeGen_Query_TypeTokenArgument" xml:space="preserve">
+    <value>'{0}' は {1} の図ではこのままでは使えません。長さか精度を見直してください（例: '{2}'）。</value>
   </data>
   <data name="CodeGen_Query_ConditionInvalid" xml:space="preserve">
     <value>名前付きクエリ '{0}' は条件式が正しくないため、スキップしました: {1}</value>

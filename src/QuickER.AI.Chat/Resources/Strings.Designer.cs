@@ -677,6 +677,24 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_Diag_ParameterTypeUnusable {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ParameterTypeUnusable", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ProjectionFieldTypeUnusable {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ProjectionFieldTypeUnusable", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_ScalarTypeUnusable {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ScalarTypeUnusable", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Diag_ParameterUnusedInCondition {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_ParameterUnusedInCondition", resourceCulture);

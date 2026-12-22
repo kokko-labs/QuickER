@@ -5,6 +5,12 @@ using System.Windows.Media;
 using AwesomeAssertions;
 using QuickER.CodeGen.UI;
 using QuickER.Model;
+using QuickER.Provider;
+using QuickER.Provider.MySql;
+using QuickER.Provider.Oracle;
+using QuickER.Provider.PostgreSql;
+using QuickER.Provider.Sqlite;
+using QuickER.Provider.SqlServer;
 using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.CodeGen.UI;
@@ -342,6 +348,8 @@ public class QueryDefinitionDialogViewTests
         ["param-source-column-ja"] = ("QueryField_ParamSourceColumn", "ja-JP"),
         ["field-source-column-en"] = ("QueryField_FieldSourceColumn", "en-US"),
         ["field-source-column-ja"] = ("QueryField_FieldSourceColumn", "ja-JP"),
+        ["param-type"] = ("QueryField_ParamTypeInput", "en-US"),
+        ["field-type"] = ("QueryField_FieldTypeInput", "en-US"),
     };
 
     /// <summary>選択の欄の幅の行の Id</summary>
@@ -453,6 +461,16 @@ public class QueryDefinitionDialogViewTests
                             .SelectedQuery!.ParameterColumnChoices.Where(c => c.Id is not null)
                             .Select(c => c.Name),
                     ],
+                    // 型の候補はカルチャに依らない（5 方言の候補の全部を入れてみる）
+                    "QueryField_ParamTypeInput" or "QueryField_FieldTypeInput" =>
+                        new IDatabaseProvider[]
+                        {
+                            new SqlServerProvider(),
+                            new PostgreSqlProvider(),
+                            new MySqlProvider(),
+                            new OracleProvider(),
+                            new SqliteProvider(),
+                        }.SelectMany(QueryTypeTokenResolver.GetCandidates),
                     _ => [none, .. viewModel.SelectedQuery!.AvailableColumns.Select(c => c.Name)],
                 };
 
@@ -487,6 +505,124 @@ public class QueryDefinitionDialogViewTests
     /// <summary>クエリ一覧の下のボタンの並びの幅を見るカルチャ</summary>
     public static TheoryData<string> QueryListButtonCultures => ["en-US", "ja-JP"];
 
+    /// <summary>使えない型の表示の行の Id</summary>
+    public static TheoryData<string> TypeProblemRowIds => QueryDialogTypeProblemRows.Ids;
+
+    /// <summary>
+    /// 使えない型の理由が、その型の欄の下にだけ見え、理由が無い欄は場所を取らず、フッタの文が長くても確定と取消のボタンが
+    /// 切れないことを、最小の幅の実ウィンドウで検証する
+    /// </summary>
+    /// <remarks>
+    /// 判定は <c>QueryDefinitionDialogViewModelTests.TypeProblem_IsReportedWithoutBlockingOk</c> が同じ行で見て、ここは XAML の束縛
+    /// （欄の取り違え・空の理由の行の余白）と配置を見る。
+    /// </remarks>
+    [Theory(DisplayName = "使えない型の理由は、その型の欄の下にだけ見える")]
+    [MemberData(nameof(TypeProblemRowIds))]
+    public void TypeProblem_IsShownUnderField(string id)
+    {
+        var row = QueryDialogTypeProblemRows.Rows[id];
+
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var viewModel = QueryDialogTypeProblemRows.Open(row);
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new QueryDefinitionDialog(viewModel)
+            );
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = -4000;
+            dialog.Top = -4000;
+            dialog.Width = dialog.MinWidth;
+            dialog.ShowActivated = false;
+            dialog.ShowInTaskbar = false;
+            dialog.Show();
+
+            try
+            {
+                row.Switch?.Invoke(viewModel.Queries.Single());
+                dialog.UpdateLayout();
+                WpfApplicationTestSupport.DoEvents();
+
+                (string AutomationId, QueryTypeField Field)[] places =
+                [
+                    ("QueryField_ScalarTypeProblem", QueryTypeField.Scalar),
+                    ("QueryField_FieldTypeProblem", QueryTypeField.ProjectionField),
+                    ("QueryField_ParamTypeProblem", QueryTypeField.Parameter),
+                ];
+
+                foreach (var (automationId, field) in places)
+                {
+                    var visible = FindByAutomationId(dialog, automationId)
+                        .Cast<TextBlock>()
+                        .Where(text => text.IsVisible)
+                        .Select(text => text.Text)
+                        .ToList();
+
+                    visible
+                        .Should()
+                        .Equal(
+                            row.Shown == field ? [QueryDialogTypeProblemRows.ExpectedReason] : [],
+                            automationId
+                        );
+                }
+
+                var status = FindByAutomationId(dialog, "QueryDialog_Status")
+                    .Should()
+                    .ContainSingle()
+                    .Which.Should()
+                    .BeOfType<TextBlock>()
+                    .Subject;
+
+                if (row.CanOk)
+                {
+                    status.Text.Should().Be(QueryDialogTypeProblemRows.ExpectedStatus(row.Shown));
+                }
+
+                // 行：最小の幅でも、名前の欄に名前を読める幅が残る（残りの幅を受け取る欄なので、欄を広げるか足すと最初に潰れる）
+                foreach (
+                    var typeInput in FindByAutomationId(dialog, "QueryField_ParamTypeInput")
+                        .Concat(FindByAutomationId(dialog, "QueryField_FieldTypeInput"))
+                        .Where(input => input.IsVisible)
+                )
+                {
+                    ((Grid)VisualTreeHelper.GetParent(typeInput))
+                        .Children.OfType<TextBox>()
+                        .Should()
+                        .ContainSingle()
+                        .Which.ActualWidth.Should()
+                        .BeGreaterThan(150, "名前の欄の幅");
+                }
+
+                // フッタ：文は折り返し、ボタンは望む幅のまま右端に収まり、文と重ならない
+                var footer = (DockPanel)VisualTreeHelper.GetParent(status);
+                var buttons = footer.Children.OfType<StackPanel>().Single();
+                if (row.Shown is not null)
+                {
+                    status
+                        .ActualHeight.Should()
+                        .BeGreaterThan(status.FontSize * 2, "文が折り返す長さである前提");
+                }
+
+                buttons
+                    .ActualWidth.Should()
+                    .BeGreaterThanOrEqualTo(
+                        buttons.Children.OfType<Button>().Sum(button => button.DesiredSize.Width),
+                        "ボタンが切れない"
+                    );
+                var buttonsLeft = buttons.TranslatePoint(new Point(0, 0), footer).X;
+                (buttonsLeft + buttons.ActualWidth)
+                    .Should()
+                    .BeLessThanOrEqualTo(footer.ActualWidth + 0.5, "ボタンがフッタの中にある");
+                (status.TranslatePoint(new Point(0, 0), footer).X + status.ActualWidth)
+                    .Should()
+                    .BeLessThanOrEqualTo(buttonsLeft + 0.5, "文がボタンに重ならない");
+            }
+            finally
+            {
+                dialog.Close();
+            }
+        });
+    }
+
     /// <summary>
     /// クエリ一覧の下のボタンの並び（追加・削除・上へ・下へ）が、そのカルチャの文で左のペインの幅に収まることを検証する
     /// </summary>
@@ -494,7 +630,8 @@ public class QueryDefinitionDialogViewTests
     /// <para>
     /// ボタンの文は表示したウィンドウのカルチャで決まるので、追加と削除の文をカルチャの resx の文へ置き換えてから測る
     /// （上へ・下へは矢印で、カルチャの文は ToolTip と読み上げの名前にだけ出る）。
-    /// 横並びのパネルは子に無限の幅を渡すので、パネルの望む幅がボタンの幅の和になる。
+    /// 比べるのはボタンごとの望む幅（余白を含む）の和。パネルの望む幅は、渡された欄の幅で頭打ちになるので、切れていても
+    /// 欄の幅を超えない。
     /// </para>
     /// <para>
     /// ボタンを足すか文を長くしてペインの幅を超えると、下へのボタンが黙って切れて押せなくなる。
@@ -564,8 +701,9 @@ public class QueryDefinitionDialogViewTests
                 buttonList[1].Content = resources.GetString("QueryDialog_Remove", culture);
                 dialog.UpdateLayout();
 
-                buttons
-                    .DesiredSize.Width.Should()
+                buttonList
+                    .Sum(button => button.DesiredSize.Width)
+                    .Should()
                     .BeLessThanOrEqualTo(
                         pane.ActualWidth,
                         $"{cultureName} のボタンの並びが左のペインに収まる"

@@ -23,7 +23,8 @@ namespace QuickER.Mcp.Tools;
 /// <see cref="RawSqlAnalyzer"/> を用い、未宣言パラメータは保存拒否・未使用パラメータ／複文は警告のみ。
 /// 生成で必ずエラーになる構造規則（メソッド名・予約名・重複・識別子・戻り形と実装方式・ページングの整合）は
 /// 生成器と同じ <see cref="QueryDefinitionRules.Validate"/> を通し、違反があれば保存しない。
-/// 型トークンの内容検証（方言依存）は行わず、生成時検証に委ねる。
+/// 型トークンが図の方言で使えるかは、面が渡す <see cref="IQueryTypeTokenResolver"/> に聞いて警告だけを出す（保存は断らない。
+/// 確定を止めない GUI のクエリ定義ダイアログと同じ）。条件と列の型の整合は見ず、生成時の検証に任せる。
 /// </para>
 /// </remarks>
 public static class QueryToolCore
@@ -43,8 +44,17 @@ public static class QueryToolCore
     /// 名前付きクエリ定義を 1 件 upsert する。(<c>table_name</c>, <c>query_name</c>) で照合し、既存があれば
     /// 丸ごと置換（<see cref="QueryDefinition.Id"/> は温存）、なければ追加する。検証エラー時は図を変更しない
     /// </summary>
-    public static QueryToolOutcome SetQuery(ErDiagram diagram, JsonElement args)
+    /// <param name="diagram">更新する図</param>
+    /// <param name="args">ツールの引数</param>
+    /// <param name="typeTokens">型トークンの判定（省略できない。省略できる形にすると、渡し忘れた面だけ警告が黙って消える）</param>
+    public static QueryToolOutcome SetQuery(
+        ErDiagram diagram,
+        JsonElement args,
+        IQueryTypeTokenResolver typeTokens
+    )
     {
+        ArgumentNullException.ThrowIfNull(typeTokens);
+
         var tableName = GetString(args, "table_name");
         var queryName = GetString(args, "query_name");
 
@@ -281,6 +291,8 @@ public static class QueryToolCore
             };
         }
 
+        AddTypeTokenWarnings(diagram, definition, typeTokens, warnings);
+
         bool wasUpdate;
 
         if (existing is not null)
@@ -304,6 +316,41 @@ public static class QueryToolCore
             Implementation = implementation,
             Warnings = warnings,
         };
+    }
+
+    /// <summary>図の方言で使えない型トークンの警告を積む（パラメータ・射影のフィールド・スカラーの戻り値）</summary>
+    /// <remarks>
+    /// 列から型を借りるものは見ない。図の方言を判定できないときは、文が無いので何も積まない。
+    /// </remarks>
+    private static void AddTypeTokenWarnings(
+        ErDiagram diagram,
+        QueryDefinition definition,
+        IQueryTypeTokenResolver typeTokens,
+        List<QueryToolDiagnostic> warnings
+    )
+    {
+        foreach (var parameter in definition.Parameters.Where(item => item.SourceColumnId is null))
+        {
+            Add(QueryToolDiagnosticCode.ParameterTypeUnusable, parameter.Name, parameter.Type);
+        }
+
+        foreach (var field in definition.Fields.Where(item => item.SourceColumnId is null))
+        {
+            Add(QueryToolDiagnosticCode.ProjectionFieldTypeUnusable, field.Name, field.Type);
+        }
+
+        if (definition.ScalarType is { } scalarType)
+        {
+            Add(QueryToolDiagnosticCode.ScalarTypeUnusable, null, scalarType);
+        }
+
+        void Add(QueryToolDiagnosticCode code, string? name, string? token)
+        {
+            if (typeTokens.Resolve(diagram.TargetDbms, token).Message is { } message)
+            {
+                warnings.Add(new QueryToolDiagnostic(code, Name: name, DetailText: message));
+            }
+        }
     }
 
     /// <summary>簡易 DSL の条件の診断を積む（構文・参照のエラーと、条件で使わないパラメータの警告）</summary>

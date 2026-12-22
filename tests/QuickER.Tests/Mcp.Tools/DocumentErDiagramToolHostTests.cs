@@ -45,7 +45,12 @@ public sealed class DocumentErDiagramToolHostTests : IDisposable
 
     /// <summary>引数オブジェクトを JsonElement 化してツールを実行する</summary>
     private static (string Result, bool Success) Exec(string tool, string file, object args) =>
-        DocumentErDiagramToolHost.Execute(tool, file, JsonSerializer.SerializeToElement(args));
+        DocumentErDiagramToolHost.Execute(
+            tool,
+            file,
+            JsonSerializer.SerializeToElement(args),
+            QueryTypeTokens.All
+        );
 
     /// <summary>テスト用に「Customer(PK) と Order(PK+CustomerId)」を作成した図ファイルを用意する</summary>
     private string CreateParentChildFile()

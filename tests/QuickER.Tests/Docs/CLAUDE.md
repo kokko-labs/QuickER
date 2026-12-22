@@ -36,8 +36,9 @@ docs の方言ごとの違いの表は宣言と一致する。表の直前の HT
   - 「service name／サービス名」⇔ 接続文字列の組み立てが「データベース名」欄を EZConnect のサービス名に使う。認証方式の括弧の名前の並び ⇔ 接続ダイアログの認証方式の表示名（`DbConnectionDialogViewModel.AuthModes` の並び。英語の表は中立の resx、日本語の表は ja の resx の値）。既定のポートの数 ＝ `IDatabaseProvider.DefaultPort` ＝ ポートを空けた `BuildConnectionString` が使うポート（— ⇔ null）。
   - 「対応 DBMS」の版だけの表は、宣言で照合できないので目印を付けない（通信路の暗号化・取込の範囲の表と同じ）。
 
-### コード生成の説明書（docs/code-generation(.ja).md・docs/code-generation-columns(.ja).md）
+### コード生成の説明書（docs/code-generation(.ja).md・docs/code-generation-columns(.ja).md・docs/code-generation-queries(.ja).md）
 
+- `query-type-tokens`（`docs/code-generation-queries(.ja).md` の型の名前の節）：行は型の名前（同じ答えの名前は 1 行にまとめる。型の種類を 1 回ずつ全部挙げる）・列は 5 方言。セルは `QueryTypeTokenResolver` の答えと全文で一致する：なる C# の型のコードスパン、引数なしで使えない型は「length required／長さが必要」（`decimal` は「precision required／精度が必要」）、使えない型は —。`QueryTypeTokensTable_MatchesResolver`。
 - `csharp-types`（入口の `docs/code-generation(.ja).md` の DB 型と C# 型の対応の節）：行は方言ごとにまとまった行と最後のすべての方言の行（向き `DialectRowGroups`。方言は `DialectNames.All` の順に 1 つ残らず現れ、最後の行の見出しは「Any／共通」）。DB の型のセルの各コードスパンをその方言の型マッパー（`TypeMapper.ResolveColumnTypes`）に通し、C# の型のコードスパンが 1 つなら別名のすべてがその型へ写り、複数なら位置で組にする。「Left out／外す」⇔ `IsExcludedFromEditModel`。すべての方言の行は 5 方言とも `IsFallbackType` かつ `string`、ほかの行は代替の型でない。「`float(1)` to `float(24)`／〜」の範囲は端を照合し、範囲のすぐ外の型が同じ C# 型へ写らないことも確かめる。日本語のコードスパンと範囲の数は英語の同じ行と一致する。`CSharpTypesTable_MatchesTypeMappers`。
 - `unbounded-binary`（`docs/code-generation-columns(.ja).md` の無制限バイナリ列の除外の節）：行は方言。除外する列のコードスパン ⇔ `IsUnboundedBinary` が真、除外しない列 ⇔ 偽。`(n)` は数へ置き換え、`(MAX)` のように括弧だけのコードスパンは同じセルの各型の後ろに付けて試す。`UnboundedBinaryTable_MatchesTypeMappers`。
 - `database-numbering`（`docs/code-generation-columns(.ja).md` の DB が採番する列の節）：行は方言。`DatabaseNumberingTable_MatchesDeclarations`。

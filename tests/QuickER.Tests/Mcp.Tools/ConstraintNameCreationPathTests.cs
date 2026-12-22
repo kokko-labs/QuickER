@@ -210,7 +210,7 @@ public sealed class ConstraintNameCreationPathTests : IDisposable
             .Result.Should()
             .Contain(expected, "内蔵チャットの要約");
         DocumentErDiagramToolHost
-            .Execute("get_diagram_summary", file, Json(new { }))
+            .Execute("get_diagram_summary", file, Json(new { }), QueryTypeTokens.All)
             .Result.Should()
             .Contain(expected, "MCP の要約");
     }

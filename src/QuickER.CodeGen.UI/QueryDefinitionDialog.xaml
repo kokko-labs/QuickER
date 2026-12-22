@@ -40,19 +40,33 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Padding" Value="8,4" />
       </Style>
+
+      <!-- ── 型の欄（候補から選ぶか、長さや精度つきの型を手で入れる。補完は打った綴りを書き換えるので切る） ── -->
+      <Style x:Key="TypeInput" TargetType="ComboBox" BasedOn="{StaticResource FormComboBox}">
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="IsEditable" Value="True" />
+        <Setter Property="IsTextSearchEnabled" Value="False" />
+        <EventSetter Event="PreviewMouseWheel" Handler="OnTypeInputPreviewMouseWheel" />
+      </Style>
+
+      <!-- ── 型の欄の下に出す、使えない型の理由（無ければ場所を取らない） ── -->
+      <Style x:Key="TypeProblem" TargetType="TextBlock">
+        <Setter Property="Margin" Value="0,4,0,2" />
+        <Setter Property="Foreground" Value="{StaticResource ErrorText}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Style.Triggers>
+          <Trigger Property="Text" Value="">
+            <Setter Property="Visibility" Value="Collapsed" />
+          </Trigger>
+        </Style.Triggers>
+      </Style>
     </ResourceDictionary>
   </Window.Resources>
 
   <DockPanel Margin="18">
     <!-- フッタ -->
     <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-      <TextBlock
-        DockPanel.Dock="Left"
-        VerticalAlignment="Center"
-        Foreground="{StaticResource ErrorText}"
-        TextWrapping="Wrap"
-        Text="{Binding StatusMessage}"
-      />
+      <!-- ボタンを先に置く（長い文を先に測ると、文が幅を使い切ってボタンが切れる） -->
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
         <Button
           Margin="0,0,8,0"
@@ -68,6 +82,14 @@
           Command="{Binding CancelCommand}"
         />
       </StackPanel>
+      <TextBlock
+        Margin="0,0,12,0"
+        VerticalAlignment="Center"
+        Foreground="{StaticResource ErrorText}"
+        TextWrapping="Wrap"
+        Text="{Binding StatusMessage}"
+        AutomationProperties.AutomationId="QueryDialog_Status"
+      />
     </DockPanel>
 
     <Grid>
@@ -98,7 +120,7 @@
             />
             <!-- 同じ表のグループの中で並べ替える（グループの端では押せない） -->
             <Button
-              Margin="16,0,4,0"
+              Margin="10,0,4,0"
               Content="↑"
               Style="{StaticResource RowButton}"
               Command="{Binding MoveQueryUpCommand}"
@@ -345,15 +367,29 @@
                             <ColumnDefinition Width="96" />
                             <ColumnDefinition Width="*" />
                           </Grid.ColumnDefinitions>
+                          <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                          </Grid.RowDefinitions>
                           <TextBlock
                             Grid.Column="0"
                             Style="{StaticResource FieldLabel}"
                             Text="{x:Static res:Strings.QueryDialog_ScalarType}"
                           />
-                          <TextBox
+                          <ComboBox
                             Grid.Column="1"
-                            Style="{StaticResource FormInput}"
+                            Style="{StaticResource TypeInput}"
+                            DropDownOpened="OnTypeInputDropDownOpened"
+                            ItemsSource="{Binding TypeCandidates}"
                             Text="{Binding ScalarType, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.AutomationId="QueryField_ScalarTypeInput"
+                          />
+                          <TextBlock
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Style="{StaticResource TypeProblem}"
+                            Text="{Binding ScalarTypeProblem}"
+                            AutomationProperties.AutomationId="QueryField_ScalarTypeProblem"
                           />
                         </Grid>
                       </StackPanel>
@@ -401,9 +437,13 @@
                                 <Grid.ColumnDefinitions>
                                   <ColumnDefinition Width="*" />
                                   <ColumnDefinition Width="170" />
-                                  <ColumnDefinition Width="120" />
+                                  <ColumnDefinition Width="156" />
                                   <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                  <RowDefinition Height="Auto" />
+                                  <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <TextBox
                                   Grid.Column="0"
                                   Margin="0,0,6,0"
@@ -419,19 +459,50 @@
                                   ItemsSource="{Binding DataContext.AvailableColumnsWithNone, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                   AutomationProperties.AutomationId="QueryField_FieldSourceColumn"
                                 />
-                                <TextBox
+                                <ComboBox
                                   Grid.Column="2"
                                   Margin="0,0,6,0"
-                                  Style="{StaticResource FormInput}"
+                                  Style="{StaticResource TypeInput}"
+                                  DropDownOpened="OnTypeInputDropDownOpened"
                                   IsEnabled="{Binding IsTypeEditable}"
+                                  ItemsSource="{Binding DataContext.TypeCandidates, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                   Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
+                                  AutomationProperties.AutomationId="QueryField_FieldTypeInput"
                                 />
-                                <Button
-                                  Grid.Column="3"
-                                  Content="✕"
-                                  Style="{StaticResource RowButton}"
-                                  Command="{Binding DataContext.RemoveFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                  CommandParameter="{Binding}"
+                                <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                  <Button
+                                    Margin="0,0,4,0"
+                                    Content="↑"
+                                    Style="{StaticResource RowButton}"
+                                    CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.MoveFieldUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_MoveUp}"
+                                    AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveUp}"
+                                    AutomationProperties.AutomationId="QueryRow_FieldUp"
+                                  />
+                                  <Button
+                                    Margin="0,0,4,0"
+                                    Content="↓"
+                                    Style="{StaticResource RowButton}"
+                                    CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.MoveFieldDownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_MoveDown}"
+                                    AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveDown}"
+                                    AutomationProperties.AutomationId="QueryRow_FieldDown"
+                                  />
+                                  <Button
+                                    Content="✕"
+                                    Style="{StaticResource RowButton}"
+                                    Command="{Binding DataContext.RemoveFieldCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                  />
+                                </StackPanel>
+                                <TextBlock
+                                  Grid.Row="1"
+                                  Grid.ColumnSpan="4"
+                                  Style="{StaticResource TypeProblem}"
+                                  Text="{Binding TypeProblem}"
+                                  AutomationProperties.AutomationId="QueryField_FieldTypeProblem"
                                 />
                               </Grid>
                             </DataTemplate>
@@ -458,16 +529,19 @@
                         <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,6,0,0">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                              <Grid Margin="0,3">
+                              <!-- 1 段目は名前・参照元列・型と行の操作、2 段目は印。1 段では最小の幅で名前の欄が潰れる -->
+                              <Grid Margin="0,3,0,9">
                                 <Grid.ColumnDefinitions>
                                   <ColumnDefinition Width="*" />
                                   <ColumnDefinition Width="226" />
-                                  <ColumnDefinition Width="120" />
-                                  <ColumnDefinition Width="Auto" />
-                                  <ColumnDefinition Width="Auto" />
-                                  <ColumnDefinition Width="Auto" />
+                                  <ColumnDefinition Width="156" />
                                   <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                  <RowDefinition Height="Auto" />
+                                  <RowDefinition Height="Auto" />
+                                  <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <TextBox
                                   Grid.Column="0"
                                   Margin="0,0,6,0"
@@ -484,49 +558,83 @@
                                   ItemsSource="{Binding DataContext.ParameterColumnChoices, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                   AutomationProperties.AutomationId="QueryField_ParamSourceColumn"
                                 />
-                                <TextBox
+                                <ComboBox
                                   Grid.Column="2"
                                   Margin="0,0,6,0"
-                                  Style="{StaticResource FormInput}"
+                                  Style="{StaticResource TypeInput}"
+                                  DropDownOpened="OnTypeInputDropDownOpened"
                                   IsEnabled="{Binding IsTypeEditable}"
+                                  ItemsSource="{Binding DataContext.TypeCandidates, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                   Text="{Binding Type, UpdateSourceTrigger=PropertyChanged}"
+                                  AutomationProperties.AutomationId="QueryField_ParamTypeInput"
                                 />
-                                <CheckBox
-                                  Grid.Column="3"
-                                  Margin="0,0,6,0"
-                                  Content="{x:Static res:Strings.QueryDialog_ParamIsList}"
-                                  IsChecked="{Binding IsList}"
-                                />
-                                <!-- 省略できるパラメータの印（簡易 DSL のときだけ。null・空の引数でこのパラメータの項を外す。最も外側の AND の項だけ） -->
-                                <ComboBox
-                                  Grid.Column="4"
-                                  Margin="0,0,6,0"
-                                  Width="160"
-                                  DisplayMemberPath="Label"
-                                  SelectedValuePath="Value"
-                                  SelectedValue="{Binding OmitWhen}"
-                                  ItemsSource="{Binding OmissionOptions}"
-                                  ToolTip="{x:Static res:Strings.QueryDialog_ParamOmitToolTip}"
-                                  AutomationProperties.AutomationId="QueryField_ParamOmitWhen"
-                                  Visibility="{Binding DataContext.ShowOmitWhen, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                />
-                                <!-- null を許す印（生 SQL・手動実装のときだけ。null のときの扱いは SQL か手動実装が決める） -->
-                                <CheckBox
-                                  Grid.Column="5"
-                                  Margin="0,0,6,0"
-                                  VerticalAlignment="Center"
-                                  Content="{x:Static res:Strings.QueryDialog_ParamAllowNull}"
-                                  IsChecked="{Binding AllowNull}"
-                                  ToolTip="{x:Static res:Strings.QueryDialog_ParamAllowNullToolTip}"
-                                  AutomationProperties.AutomationId="QueryField_ParamAllowNull"
-                                  Visibility="{Binding DataContext.ShowAllowNull, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
-                                />
-                                <Button
-                                  Grid.Column="6"
-                                  Content="✕"
-                                  Style="{StaticResource RowButton}"
-                                  Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                  CommandParameter="{Binding}"
+                                <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                  <Button
+                                    Margin="0,0,4,0"
+                                    Content="↑"
+                                    Style="{StaticResource RowButton}"
+                                    CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.MoveParameterUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_MoveUp}"
+                                    AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveUp}"
+                                    AutomationProperties.AutomationId="QueryRow_ParamUp"
+                                  />
+                                  <Button
+                                    Margin="0,0,4,0"
+                                    Content="↓"
+                                    Style="{StaticResource RowButton}"
+                                    CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.MoveParameterDownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_MoveDown}"
+                                    AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveDown}"
+                                    AutomationProperties.AutomationId="QueryRow_ParamDown"
+                                  />
+                                  <Button
+                                    Content="✕"
+                                    Style="{StaticResource RowButton}"
+                                    Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                  />
+                                </StackPanel>
+                                <StackPanel
+                                  Grid.Row="1"
+                                  Grid.ColumnSpan="4"
+                                  Margin="2,5,0,0"
+                                  Orientation="Horizontal"
+                                >
+                                  <CheckBox
+                                    Margin="0,0,14,0"
+                                    VerticalAlignment="Center"
+                                    Content="{x:Static res:Strings.QueryDialog_ParamIsList}"
+                                    IsChecked="{Binding IsList}"
+                                  />
+                                  <!-- 省略できるパラメータの印（簡易 DSL のときだけ。null・空の引数でこのパラメータの項を外す。最も外側の AND の項だけ） -->
+                                  <ComboBox
+                                    Width="160"
+                                    DisplayMemberPath="Label"
+                                    SelectedValuePath="Value"
+                                    SelectedValue="{Binding OmitWhen}"
+                                    ItemsSource="{Binding OmissionOptions}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_ParamOmitToolTip}"
+                                    AutomationProperties.AutomationId="QueryField_ParamOmitWhen"
+                                    Visibility="{Binding DataContext.ShowOmitWhen, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                  />
+                                  <!-- null を許す印（生 SQL・手動実装のときだけ。null のときの扱いは SQL か手動実装が決める） -->
+                                  <CheckBox
+                                    VerticalAlignment="Center"
+                                    Content="{x:Static res:Strings.QueryDialog_ParamAllowNull}"
+                                    IsChecked="{Binding AllowNull}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_ParamAllowNullToolTip}"
+                                    AutomationProperties.AutomationId="QueryField_ParamAllowNull"
+                                    Visibility="{Binding DataContext.ShowAllowNull, RelativeSource={RelativeSource AncestorType=ItemsControl}, Converter={StaticResource BoolToVisibilityConverter}}"
+                                  />
+                                </StackPanel>
+                                <TextBlock
+                                  Grid.Row="2"
+                                  Grid.ColumnSpan="4"
+                                  Style="{StaticResource TypeProblem}"
+                                  Text="{Binding TypeProblem}"
+                                  AutomationProperties.AutomationId="QueryField_ParamTypeProblem"
                                 />
                               </Grid>
                             </DataTemplate>
@@ -613,13 +721,34 @@
                                   Content="{x:Static res:Strings.QueryDialog_Descending}"
                                   IsChecked="{Binding Descending}"
                                 />
-                                <Button
-                                  Grid.Column="2"
-                                  Content="✕"
-                                  Style="{StaticResource RowButton}"
-                                  Command="{Binding DataContext.RemoveOrderingCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                  CommandParameter="{Binding}"
-                                />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                  <Button
+                                    Margin="0,0,4,0"
+                                    Content="↑"
+                                    Style="{StaticResource RowButton}"
+                                    CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.MoveOrderingUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_MoveUp}"
+                                    AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveUp}"
+                                    AutomationProperties.AutomationId="QueryRow_OrderUp"
+                                  />
+                                  <Button
+                                    Margin="0,0,4,0"
+                                    Content="↓"
+                                    Style="{StaticResource RowButton}"
+                                    CommandParameter="{Binding}"
+                                    Command="{Binding DataContext.MoveOrderingDownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    ToolTip="{x:Static res:Strings.QueryDialog_MoveDown}"
+                                    AutomationProperties.Name="{x:Static res:Strings.QueryDialog_MoveDown}"
+                                    AutomationProperties.AutomationId="QueryRow_OrderDown"
+                                  />
+                                  <Button
+                                    Content="✕"
+                                    Style="{StaticResource RowButton}"
+                                    Command="{Binding DataContext.RemoveOrderingCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                  />
+                                </StackPanel>
                               </Grid>
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>

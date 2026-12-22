@@ -38,8 +38,8 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>親（ダイアログ VM）へ変更を通知するためのコールバック（OK 可否・重複名の再評価用）</summary>
     private readonly Action? _notifyParent;
 
-    /// <summary>列の DB 型表記を中立の型トークンへ変換する関数（変換できなければ null。null は変換しない）</summary>
-    private readonly Func<string, string?>? _toCanonicalToken;
+    /// <summary>型を引く口（型トークンの判定・列の C# の型・列の型から型トークンへの変換）</summary>
+    private readonly QueryDialogTypes _types;
 
     /// <summary>
     /// 読み込んだ定義の、この画面で編集しない方言（sqlserver / sqlite 以外）の自由 SQL。
@@ -54,15 +54,13 @@ public partial class QueryItemViewModel : ObservableObject
     /// <param name="source">複製元の定義（この参照は変更しない）</param>
     /// <param name="entities">図のエンティティ一覧（列・エンティティ名の解決先）</param>
     /// <param name="notifyParent">編集内容が変わったときに親へ知らせるコールバック</param>
-    /// <param name="toCanonicalToken">
-    /// 列の DB 型表記 → 中立の型トークンの変換（列で型付けした行を「なし」へ戻したときの既定値に使う。省略時は変換しない）
-    /// </param>
+    /// <param name="types">型を引く口（省略時は型を判定しない）</param>
     /// <param name="relationships">図のリレーション一覧（Include の候補の解決先。省略時は候補なし）</param>
     public QueryItemViewModel(
         QueryDefinition source,
         IReadOnlyList<Entity> entities,
         Action? notifyParent = null,
-        Func<string, string?>? toCanonicalToken = null,
+        QueryDialogTypes? types = null,
         IReadOnlyList<Relationship>? relationships = null
     )
     {
@@ -75,7 +73,7 @@ public partial class QueryItemViewModel : ObservableObject
         _parameterSources = QueryParameterSources.Of(entities);
         _relationships = relationships ?? [];
         _notifyParent = notifyParent;
-        _toCanonicalToken = toCanonicalToken;
+        _types = types ?? new QueryDialogTypes(new ErDiagram(), null);
         _otherDialectSql = source
             .Sql.Where(pair => !EditedSqlDialects.Contains(pair.Key))
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
@@ -103,7 +101,11 @@ public partial class QueryItemViewModel : ObservableObject
                 // 列参照（Type は保存されない）の表示用型トークンは SourceColumnId 設定時に列から導出される
                 Parameters.Add(
                     Track(
-                        new QueryParameterViewModel(DeriveParameterToken, DeriveCanonicalToken)
+                        new QueryParameterViewModel(
+                            DeriveParameterToken,
+                            DeriveCanonicalToken,
+                            _types.Resolve
+                        )
                         {
                             Name = parameter.Name,
                             Type = parameter.Type ?? string.Empty,
@@ -134,7 +136,11 @@ public partial class QueryItemViewModel : ObservableObject
                 // 列参照（Type は保存されない）の表示用型トークンは SourceColumnId 設定時に列から導出される
                 Fields.Add(
                     Track(
-                        new ProjectionFieldViewModel(DeriveFieldToken, DeriveCanonicalToken)
+                        new ProjectionFieldViewModel(
+                            DeriveFieldToken,
+                            DeriveCanonicalToken,
+                            _types.Resolve
+                        )
                         {
                             Name = field.Name,
                             Type = field.Type ?? string.Empty,
@@ -156,6 +162,23 @@ public partial class QueryItemViewModel : ObservableObject
 
         ValidateCondition();
         ValidateSql();
+
+        // 行の位置で決まる上へ・下への可否は、足す・消す・動かす・表の切り替えのどれで変わっても求め直す
+        Parameters.CollectionChanged += (_, _) =>
+        {
+            MoveParameterUpCommand.NotifyCanExecuteChanged();
+            MoveParameterDownCommand.NotifyCanExecuteChanged();
+        };
+        OrderBy.CollectionChanged += (_, _) =>
+        {
+            MoveOrderingUpCommand.NotifyCanExecuteChanged();
+            MoveOrderingDownCommand.NotifyCanExecuteChanged();
+        };
+        Fields.CollectionChanged += (_, _) =>
+        {
+            MoveFieldUpCommand.NotifyCanExecuteChanged();
+            MoveFieldDownCommand.NotifyCanExecuteChanged();
+        };
     }
 
     // ===== スカラー/基本プロパティ =====
@@ -178,6 +201,7 @@ public partial class QueryItemViewModel : ObservableObject
 
     /// <summary>戻り形がスカラーのときの型トークン（例: <c>decimal(10,2)</c>）</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ScalarTypeProblem))]
     private string _scalarType;
 
     /// <summary>検索条件（ミニ DSL）</summary>
@@ -269,21 +293,34 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>Include の選択肢が 1 つも無いか（表から直接たどれるリレーションが図に無い。空の欄の代わりに理由を出す）</summary>
     public bool HasNoIncludeOptions => IncludeOptions.Count == 0;
 
+    /// <summary>型の欄の候補（図の方言で使える型トークン。図の方言を解決できなければ空）</summary>
+    public IReadOnlyList<string> TypeCandidates => _types.Candidates;
+
     /// <summary>編集できる状態で、図に合わない保存済みの Include が選択されたままか（OK をブロックする）</summary>
     public bool HasMissingSelectedInclude =>
         IsIncludeEditable && IncludeOptions.Any(option => option.IsMissing && option.IsSelected);
 
-    /// <summary>生成されるメソッド名（Async 付与形）のプレビュー</summary>
+    /// <summary>生成されるメソッド名のプレビュー（空欄なら空・メソッド名にできない名前は入力のまま）</summary>
+    /// <remarks>名前の整え方は生成と同じ関数（<see cref="QueryDefinitionRules.ToMethodName"/>）が決める。</remarks>
     public string GeneratedMethodName =>
-        string.IsNullOrWhiteSpace(Name) ? string.Empty
-        : Name.EndsWith("Async", StringComparison.Ordinal) ? Name
-        : Name + "Async";
+        string.IsNullOrWhiteSpace(Name)
+            ? string.Empty
+            : QueryDefinitionRules.ToMethodName(Name) ?? Name;
 
     // 欄は使えるときだけ表示し、使えない形では書き出さない（画面の値は保つ）。表示（XAML）と書き出し（ToModel）と
     // プレビュー・生 SQL の検証は、下の判定だけを読む。判定の正本は保存の前の規則（QueryDefinitionRules・QueryIncludeRules）
 
     /// <summary>戻り形＝スカラーのときの型入力欄を表示するか</summary>
     public bool ShowScalarType => Returns == QueryReturnShape.Scalar;
+
+    /// <summary>スカラーの型を図の方言で使えない理由と直し方（使える・欄を表示していない・空欄・判定できないときは空）</summary>
+    /// <remarks>空欄は確定を止める構造規則（<see cref="QueryDefinitionRules.Validate"/>）が知らせるので、ここでは重ねない。</remarks>
+    public string ScalarTypeProblem =>
+        ShowScalarType
+        && !string.IsNullOrWhiteSpace(ScalarType)
+        && _types.Resolve(ScalarType).Message is { } message
+            ? message.Format(null)
+            : string.Empty;
 
     /// <summary>戻り形＝射影のときの射影設定を表示するか</summary>
     public bool ShowProjection => Returns == QueryReturnShape.Projection;
@@ -507,6 +544,7 @@ public partial class QueryItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ReturnsScalar));
         OnPropertyChanged(nameof(ReturnsProjection));
         OnPropertyChanged(nameof(ShowScalarType));
+        OnPropertyChanged(nameof(ScalarTypeProblem));
         OnPropertyChanged(nameof(ShowProjection));
         OnPropertyChanged(nameof(ShowPaging));
         OnPropertyChanged(nameof(ShowOrderBy));
@@ -588,14 +626,18 @@ public partial class QueryItemViewModel : ObservableObject
     {
         Parameters.Add(
             Track(
-                new QueryParameterViewModel(DeriveParameterToken, DeriveCanonicalToken)
+                new QueryParameterViewModel(
+                    DeriveParameterToken,
+                    DeriveCanonicalToken,
+                    _types.Resolve
+                )
                 {
                     Name = "param",
                     Type = "int32",
                 }
             )
         );
-        ValidateSql();
+        OnParametersChanged();
     }
 
     /// <summary>指定パラメータ行を削除する</summary>
@@ -604,11 +646,17 @@ public partial class QueryItemViewModel : ObservableObject
     {
         if (parameter is not null && Parameters.Remove(Untrack(parameter)))
         {
-            RaiseSignatureChanged();
-            ValidateCondition();
-            ValidateSql();
-            _notifyParent?.Invoke();
+            OnParametersChanged();
         }
+    }
+
+    /// <summary>パラメータの一覧か中身が変わったとき、プレビュー・条件と生 SQL の検証・OK 可否を更新する</summary>
+    private void OnParametersChanged()
+    {
+        RaiseSignatureChanged();
+        ValidateCondition();
+        ValidateSql();
+        _notifyParent?.Invoke();
     }
 
     /// <summary>並び順行を追加する（既定は先頭列・昇順）</summary>
@@ -645,7 +693,7 @@ public partial class QueryItemViewModel : ObservableObject
     {
         Fields.Add(
             Track(
-                new ProjectionFieldViewModel(DeriveFieldToken, DeriveCanonicalToken)
+                new ProjectionFieldViewModel(DeriveFieldToken, DeriveCanonicalToken, _types.Resolve)
                 {
                     Name = "Field",
                     Type = "int32",
@@ -663,6 +711,99 @@ public partial class QueryItemViewModel : ObservableObject
         {
             _notifyParent?.Invoke();
         }
+    }
+
+    // ===== 子行の上へ・下へ =====
+
+    /// <summary>指定パラメータ行を 1 つ上へ動かす（メソッドの引数の並びが変わる）</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveParameterUp))]
+    private void MoveParameterUp(QueryParameterViewModel? parameter) =>
+        MoveRow(Parameters, parameter, -1, OnParametersChanged);
+
+    /// <summary>指定パラメータ行を 1 つ下へ動かす（メソッドの引数の並びが変わる）</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveParameterDown))]
+    private void MoveParameterDown(QueryParameterViewModel? parameter) =>
+        MoveRow(Parameters, parameter, +1, OnParametersChanged);
+
+    /// <summary>指定並び順行を 1 つ上へ動かす（並べ替えの優先順位が変わる）</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveOrderingUp))]
+    private void MoveOrderingUp(QueryOrderingViewModel? ordering) => MoveRow(OrderBy, ordering, -1);
+
+    /// <summary>指定並び順行を 1 つ下へ動かす（並べ替えの優先順位が変わる）</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveOrderingDown))]
+    private void MoveOrderingDown(QueryOrderingViewModel? ordering) =>
+        MoveRow(OrderBy, ordering, +1);
+
+    /// <summary>指定射影フィールド行を 1 つ上へ動かす（射影の型のプロパティの並びが変わる）</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveFieldUp))]
+    private void MoveFieldUp(ProjectionFieldViewModel? field) =>
+        MoveRow(Fields, field, -1, _notifyParent);
+
+    /// <summary>指定射影フィールド行を 1 つ下へ動かす（射影の型のプロパティの並びが変わる）</summary>
+    [RelayCommand(CanExecute = nameof(CanMoveFieldDown))]
+    private void MoveFieldDown(ProjectionFieldViewModel? field) =>
+        MoveRow(Fields, field, +1, _notifyParent);
+
+    /// <summary>パラメータ行を上へ動かせるか</summary>
+    private bool CanMoveParameterUp(QueryParameterViewModel? parameter) =>
+        CanMoveRow(Parameters, parameter, -1);
+
+    /// <summary>パラメータ行を下へ動かせるか</summary>
+    private bool CanMoveParameterDown(QueryParameterViewModel? parameter) =>
+        CanMoveRow(Parameters, parameter, +1);
+
+    /// <summary>並び順行を上へ動かせるか</summary>
+    private bool CanMoveOrderingUp(QueryOrderingViewModel? ordering) =>
+        CanMoveRow(OrderBy, ordering, -1);
+
+    /// <summary>並び順行を下へ動かせるか</summary>
+    private bool CanMoveOrderingDown(QueryOrderingViewModel? ordering) =>
+        CanMoveRow(OrderBy, ordering, +1);
+
+    /// <summary>射影フィールド行を上へ動かせるか</summary>
+    private bool CanMoveFieldUp(ProjectionFieldViewModel? field) => CanMoveRow(Fields, field, -1);
+
+    /// <summary>射影フィールド行を下へ動かせるか</summary>
+    private bool CanMoveFieldDown(ProjectionFieldViewModel? field) => CanMoveRow(Fields, field, +1);
+
+    /// <summary>行を隣の位置へ動かせるか（一覧にあり、動かす先が端を越えない）</summary>
+    /// <param name="rows">行の一覧</param>
+    /// <param name="row">動かす行</param>
+    /// <param name="offset">動かす向き（-1 は上・+1 は下）</param>
+    private static bool CanMoveRow<T>(ObservableCollection<T> rows, T? row, int offset)
+        where T : class
+    {
+        var index = row is null ? -1 : rows.IndexOf(row);
+        return index >= 0 && index + offset >= 0 && index + offset < rows.Count;
+    }
+
+    /// <summary>行を隣の位置へ動かして、動いたことを知らせる（動かせなければ何もしない）</summary>
+    /// <remarks>
+    /// 1 回の <see cref="ObservableCollection{T}.Move"/> で動かし、同じインスタンスを残す。消して足すと、行の欄が作り直されて
+    /// 選択肢の書き戻しと購読の外し忘れを招く。
+    /// </remarks>
+    /// <param name="rows">行の一覧</param>
+    /// <param name="row">動かす行</param>
+    /// <param name="offset">動かす向き（-1 は上・+1 は下）</param>
+    /// <param name="moved">
+    /// 動かした後に呼ぶ処理（並び順は渡さない。プレビューにも、確定の可否とその文にも並びが出ない）
+    /// </param>
+    private static void MoveRow<T>(
+        ObservableCollection<T> rows,
+        T? row,
+        int offset,
+        Action? moved = null
+    )
+        where T : class
+    {
+        if (row is null || !CanMoveRow(rows, row, offset))
+        {
+            return;
+        }
+
+        var index = rows.IndexOf(row);
+        rows.Move(index, index + offset);
+        moved?.Invoke();
     }
 
     // ===== モデル化 =====
@@ -1162,26 +1303,25 @@ public partial class QueryItemViewModel : ObservableObject
     /// <summary>参照元列 ID から中立の型トークンを導出する（列で型付けした行を「なし」へ戻したときの既定値）</summary>
     /// <remarks>
     /// 列は図の全エンティティから探す（エンティティを切り替えたとき、外す列は切り替え前のエンティティの列のため）。
-    /// 変換関数が無い・列が見つからない・型を解析できないときは null。
+    /// 図の方言が無い・列が見つからない・型を解析できないときは null。
     /// </remarks>
     private string? DeriveCanonicalToken(Guid columnId)
     {
-        if (_toCanonicalToken is null)
-        {
-            return null;
-        }
-
         var column = _entities
             .SelectMany(entity => entity.Columns)
             .FirstOrDefault(c => c.Id == columnId);
 
-        return column is null ? null : _toCanonicalToken(column.DataType);
+        return column is null ? null : _types.ToTypeToken(column.DataType);
     }
 
     /// <summary>シグネチャプレビューの再計算を通知する</summary>
     private void RaiseSignatureChanged() => OnPropertyChanged(nameof(SignaturePreview));
 
-    /// <summary>戻り形とパラメータから近似シグネチャプレビューを組み立てる（表示専用の目安）</summary>
+    /// <summary>戻り形とパラメータから組み立てたシグネチャのプレビュー</summary>
+    /// <remarks>
+    /// 型は生成した宣言と同じ（<see cref="QueryDialogTypes"/>）。値オブジェクトを生成する構成の型・表の名前から作るエンティティの
+    /// クラス名（単数形にしない）は目安。
+    /// </remarks>
     public string SignaturePreview
     {
         get
@@ -1199,8 +1339,7 @@ public partial class QueryItemViewModel : ObservableObject
                 QueryReturnShape.List => $"Task<IReadOnlyList<{entityClassName}>>",
                 QueryReturnShape.Single => $"Task<{entityClassName}?>",
                 QueryReturnShape.Count => "Task<int>",
-                QueryReturnShape.Scalar =>
-                    $"Task<{QueryTypeTokenFormatter.ToCSharpType(ScalarType)}>",
+                QueryReturnShape.Scalar => $"Task<{DescribeTokenType(ScalarType)}?>",
                 QueryReturnShape.Projection =>
                     $"Task<IReadOnlyList<{(string.IsNullOrWhiteSpace(ResultTypeName) ? "Row" : ResultTypeName.Trim())}>>",
                 _ => "Task",
@@ -1210,6 +1349,28 @@ public partial class QueryItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>使えない型の、プレビューでの表示</summary>
+    private const string UnusableTypePlaceholder = "???";
+
+    /// <summary>型トークンの、プレビューに出す C# の型の名前（使えなければ <c>???</c>・判定できなければ入力のまま）</summary>
+    /// <param name="token">型トークン</param>
+    private string DescribeTokenType(string token)
+    {
+        var resolution = _types.Resolve(token);
+
+        return resolution.Type is { } type ? type.TypeName
+            : resolution.Problem is not null || string.IsNullOrWhiteSpace(token)
+                ? UnusableTypePlaceholder
+            : token.Trim();
+    }
+
+    /// <summary>借りた列の、プレビューに出す C# の型の名前（図の方言が無ければ列の宣言型・図に無い列は <c>???</c>）</summary>
+    /// <param name="columnId">列の Id</param>
+    private string DescribeColumnType(Guid columnId) =>
+        _types.FindColumnTypeName(columnId)
+        ?? DeriveParameterToken(columnId)
+        ?? UnusableTypePlaceholder;
+
     /// <summary>シグネチャプレビューの引数一覧（パラメータ・ページング・CancellationToken）を組み立てる</summary>
     private List<string> BuildArgumentList()
     {
@@ -1217,12 +1378,9 @@ public partial class QueryItemViewModel : ObservableObject
 
         foreach (var parameter in Parameters)
         {
-            // 列参照型付けは列の宣言型からの近似（VO 有効時の実際の型は生成時に確定する）
-            var type = QueryTypeTokenFormatter.ToCSharpType(
-                parameter.SourceColumnId is { } sourceColumnId
-                    ? DeriveParameterToken(sourceColumnId) ?? parameter.Type
-                    : parameter.Type
-            );
+            var type = parameter.SourceColumnId is { } sourceColumnId
+                ? DescribeColumnType(sourceColumnId)
+                : DescribeTokenType(parameter.Type);
             var name = string.IsNullOrWhiteSpace(parameter.Name)
                 ? "arg"
                 : SchemaNames.ToStoredForm(parameter.Name);
@@ -1275,10 +1433,7 @@ public partial class QueryItemViewModel : ObservableObject
 
         if (sender is QueryParameterViewModel)
         {
-            RaiseSignatureChanged();
-            ValidateCondition();
-            ValidateSql();
-            _notifyParent?.Invoke();
+            OnParametersChanged();
         }
         else if (sender is ProjectionFieldViewModel or QueryOrderingViewModel)
         {

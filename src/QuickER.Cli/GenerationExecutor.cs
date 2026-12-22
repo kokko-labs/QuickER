@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using QuickER.Cli.Resources;
 using QuickER.CodeGen.CSharp;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.MySql;
@@ -26,6 +27,10 @@ internal static class GenerationExecutor
         new OracleProvider(),
         new SqliteProvider(),
     ]);
+
+    /// <summary>名前付きクエリの型トークンの判定（MCP の <c>set_query</c> が、生成と同じプロバイダの登録で判定する）</summary>
+    internal static IQueryTypeTokenResolver QueryTypeTokens { get; } =
+        new RegistryQueryTypeTokenResolver(Providers);
 
     /// <summary>
     /// 書き込み先に生成後に手で編集された生成ファイルがあり、上書きの指定（<c>force</c>）も無かったため

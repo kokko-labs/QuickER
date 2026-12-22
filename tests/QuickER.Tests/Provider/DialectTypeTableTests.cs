@@ -178,6 +178,69 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
         registry.All.Should().HaveCount(DialectNames.All.Count);
     }
 
+    /// <summary>引数が無いと使えず、候補に引数つきの例を出す種類（方言ごと。書かない方言は無い）</summary>
+    private static readonly Dictionary<string, string[]> CandidatesWithArgument = new(
+        StringComparer.Ordinal
+    )
+    {
+        [DialectNames.SqlServer] =
+        [
+            "ansifixedstring(10)",
+            "decimal(18,2)",
+            "fixedbinary(10)",
+            "fixedstring(10)",
+        ],
+        [DialectNames.MySql] =
+        [
+            "ansifixedstring(10)",
+            "decimal(18,2)",
+            "fixedbinary(10)",
+            "fixedstring(10)",
+        ],
+        [DialectNames.Oracle] = ["ansifixedstring(10)", "fixedbinary(10)", "fixedstring(10)"],
+        [DialectNames.PostgreSql] = [],
+        [DialectNames.Sqlite] = [],
+    };
+
+    /// <summary>クエリの型トークンの候補は、使えない型を含まず、方言の宣言で使える種類を 1 つずつ全部含むことを検証する</summary>
+    /// <remarks>
+    /// 使える種類は方言の表の宣言のセルから取る（製品の判定から作ると、判定が狭まったときに候補と期待が一緒に減って見逃す）。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[方言の型] クエリの型の候補は、どれも使えて、使える種類を 1 つずつ全部含む"
+    )]
+    [MemberData(nameof(Dialects))]
+    public void QueryTypeCandidates_AreExactlyUsableKinds(string dialect)
+    {
+        var provider = DialectTypeAxis.Get(dialect).Provider;
+        var candidates = QueryTypeTokenResolver.GetCandidates(provider);
+
+        candidates
+            .Where(candidate => QueryTypeTokenResolver.Resolve(provider, candidate).Type is null)
+            .Should()
+            .BeEmpty("使えない型を候補に出さない");
+        candidates
+            .Select(candidate =>
+                CanonicalTypeToken.TryParse(candidate, out var canonical)
+                    ? canonical.Kind.ToString()
+                    : $"読めない候補 {candidate}"
+            )
+            .Should()
+            .BeEquivalentTo(
+                DialectTypeRows
+                    .DeclaredNatives(dialect)
+                    .Select(declared => declared.Kind.ToString()),
+                "使える種類が候補から抜けず、同じ種類が 2 つ出ない"
+            );
+        candidates
+            .Where(candidate => candidate.Contains('('))
+            .Should()
+            .BeEquivalentTo(
+                CandidatesWithArgument[dialect],
+                "引数は、無いと使えない種類にだけ付ける"
+            );
+    }
+
     /// <summary>
     /// 表が読む長さを要する種類の値の写し（<see cref="DialectTypeAxis.LengthKinds"/>）は、製品の分類
     /// （<see cref="CanonicalTypeToken.HasLengthArgument"/>）と一致する

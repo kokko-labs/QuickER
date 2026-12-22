@@ -1,4 +1,5 @@
 using System.Text.Json;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Dialects;
 
 namespace QuickER.Mcp.Tools;
@@ -43,9 +44,12 @@ public static class DocumentErDiagramToolSet
         };
 
     /// <summary>ファイルベースの ER 図操作ツールセットを生成する</summary>
+    /// <param name="typeTokens">名前付きクエリの型トークンの判定（<c>set_query</c> が使う）</param>
     /// <returns>公開ツール定義（<c>file</c> 注入済み）と実行デリゲートを対にした <see cref="McpToolSet"/></returns>
-    public static McpToolSet Create()
+    public static McpToolSet Create(IQueryTypeTokenResolver typeTokens)
     {
+        ArgumentNullException.ThrowIfNull(typeTokens);
+
         // 名前付きクエリ 3 ツールはカタログ（GUI チャット共有）へ統合済み。ファイルモード専用の
         // create_diagram だけを追加し、全ツールへ file 引数を注入する。
         var definitions = ErDiagramToolCatalog
@@ -54,11 +58,18 @@ public static class DocumentErDiagramToolSet
             .Select(FileParameterInjector.Inject)
             .ToList();
 
-        return new McpToolSet(definitions, Dispatch);
+        return new McpToolSet(
+            definitions,
+            (toolName, argumentsJson) => Dispatch(toolName, argumentsJson, typeTokens)
+        );
     }
 
     /// <summary>ツール名・引数 JSON を受け取り、<c>file</c> を取り出してホストへディスパッチする</summary>
-    private static (string Result, bool Success) Dispatch(string toolName, string argumentsJson)
+    private static (string Result, bool Success) Dispatch(
+        string toolName,
+        string argumentsJson,
+        IQueryTypeTokenResolver typeTokens
+    )
     {
         JsonElement args;
 
@@ -83,6 +94,6 @@ public static class DocumentErDiagramToolSet
             );
         }
 
-        return DocumentErDiagramToolHost.Execute(toolName, file, args);
+        return DocumentErDiagramToolHost.Execute(toolName, file, args, typeTokens);
     }
 }

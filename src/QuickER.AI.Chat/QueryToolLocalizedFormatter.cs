@@ -228,6 +228,23 @@ public static class QueryToolLocalizedFormatter
                 Strings.QueryTool_Diag_ParameterUnusedInCondition,
                 d.Name
             ),
+            QueryToolDiagnosticCode.ParameterTypeUnusable => ToolResponseText.ToSingleLine(
+                string.Format(
+                    Strings.QueryTool_Diag_ParameterTypeUnusable,
+                    d.Name,
+                    d.DetailText?.Format(null)
+                )
+            ),
+            QueryToolDiagnosticCode.ProjectionFieldTypeUnusable => ToolResponseText.ToSingleLine(
+                string.Format(
+                    Strings.QueryTool_Diag_ProjectionFieldTypeUnusable,
+                    d.Name,
+                    d.DetailText?.Format(null)
+                )
+            ),
+            QueryToolDiagnosticCode.ScalarTypeUnusable => ToolResponseText.ToSingleLine(
+                string.Format(Strings.QueryTool_Diag_ScalarTypeUnusable, d.DetailText?.Format(null))
+            ),
             // 生成時診断と同じ文言（規則と対象のクエリ名・名前を含む）を UI 言語で描画する
             QueryToolDiagnosticCode.GenerationRule => d.DetailText?.Format(null) ?? string.Empty,
             QueryToolDiagnosticCode.SqlIgnoredForImplementation => string.Format(

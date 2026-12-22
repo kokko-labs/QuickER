@@ -205,11 +205,10 @@ public class QueryDefinitionCommandServiceTests
     }
 
     /// <summary>
-    /// ダイアログへ図の方言の型カタログを渡し（列で型付けした行を「なし」へ戻したときの型トークンの変換に使う）、
-    /// 方言を解決できなければ null を渡すことを検証する
+    /// ダイアログへ図の方言のプロバイダを渡し（型の判定・プレビューに使う）、方言を解決できなければ null を渡すことを検証する
     /// </summary>
-    [Fact(DisplayName = "クエリ定義ダイアログへ図の方言の型カタログを渡す")]
-    public void Run_PassesTypeCatalogOfDiagramDialect()
+    [Fact(DisplayName = "クエリ定義ダイアログへ図の方言のプロバイダを渡す")]
+    public void Run_PassesProviderOfDiagramDialect()
     {
         var sqlServer = new SqlServerProvider();
         var host = new StubErDiagramHost
@@ -221,7 +220,7 @@ public class QueryDefinitionCommandServiceTests
 
         new QueryDefinitionCommandService(host, presenter, new StubDialogService()).Run();
 
-        presenter.LastTypeCatalog.Should().BeSameAs(sqlServer.TypeCatalog);
+        presenter.LastProvider.Should().BeSameAs(sqlServer);
 
         var unknown = new StubErDiagramHost
         {
@@ -231,7 +230,7 @@ public class QueryDefinitionCommandServiceTests
 
         new QueryDefinitionCommandService(unknown, presenter, new StubDialogService()).Run();
 
-        presenter.LastTypeCatalog.Should().BeNull();
+        presenter.LastProvider.Should().BeNull();
     }
 
     /// <summary>表 1 つとクエリ 2 つの図（条件の列名がその場の書き換えの対象になる）</summary>
@@ -286,17 +285,17 @@ public class QueryDefinitionCommandServiceTests
         /// <summary>直近の <see cref="Show"/> に渡された図</summary>
         public ErDiagram? LastDiagram { get; private set; }
 
-        /// <summary>直近の <see cref="Show"/> に渡された型カタログ</summary>
-        public ITypeCatalog? LastTypeCatalog { get; private set; }
+        /// <summary>直近の <see cref="Show"/> に渡されたプロバイダ</summary>
+        public IDatabaseProvider? LastProvider { get; private set; }
 
         /// <summary>直近の <see cref="Show"/> が返した一覧</summary>
         public List<QueryDefinition>? LastResult { get; private set; }
 
-        public List<QueryDefinition>? Show(ErDiagram diagram, ITypeCatalog? typeCatalog)
+        public List<QueryDefinition>? Show(ErDiagram diagram, IDatabaseProvider? provider)
         {
             ShowCallCount++;
             LastDiagram = diagram;
-            LastTypeCatalog = typeCatalog;
+            LastProvider = provider;
 
             // ダイアログは開いた時点の定義を写して編集する
             var copy = JsonSerializer.Deserialize<List<QueryDefinition>>(

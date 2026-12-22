@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using AwesomeAssertions;
 using QuickER.Mcp;
 using QuickER.Mcp.Tools;
+using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Mcp.Tools;
 
@@ -39,7 +40,7 @@ public sealed class DocumentErDiagramToolSetTests : IDisposable
     )]
     public void Create_ExposesAllTools()
     {
-        var toolSet = DocumentErDiagramToolSet.Create();
+        var toolSet = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
 
         // 名前付きクエリ 3 ツール（set_query / list_queries / remove_query）はカタログへ統合済みのため、
         // 公開集合はカタログ全体＋ファイルモード専用の create_diagram で構成される。
@@ -68,7 +69,7 @@ public sealed class DocumentErDiagramToolSetTests : IDisposable
     [Fact(DisplayName = "全ツール定義に file パラメータが注入されている")]
     public void Create_InjectsFileParameterIntoEveryTool()
     {
-        var toolSet = DocumentErDiagramToolSet.Create();
+        var toolSet = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
 
         foreach (var tool in toolSet.Tools)
         {
@@ -92,7 +93,7 @@ public sealed class DocumentErDiagramToolSetTests : IDisposable
     [Fact(DisplayName = "Execute は file 引数が無い場合エラーを返す")]
     public void Execute_MissingFile_ReturnsError()
     {
-        var toolSet = DocumentErDiagramToolSet.Create();
+        var toolSet = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
 
         var (result, success) = toolSet.Execute(
             "add_entity",
@@ -106,7 +107,7 @@ public sealed class DocumentErDiagramToolSetTests : IDisposable
     [Fact(DisplayName = "Execute は file を取り出してホストへディスパッチする")]
     public void Execute_DispatchesToHost()
     {
-        var toolSet = DocumentErDiagramToolSet.Create();
+        var toolSet = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
         var file = Path.Combine(_dir, "dispatched.json");
 
         var (result, success) = toolSet.Execute(
@@ -122,7 +123,7 @@ public sealed class DocumentErDiagramToolSetTests : IDisposable
     [Fact(DisplayName = "Execute は不正な引数 JSON をエラーにする")]
     public void Execute_InvalidJson_ReturnsError()
     {
-        var toolSet = DocumentErDiagramToolSet.Create();
+        var toolSet = DocumentErDiagramToolSet.Create(QueryTypeTokens.All);
 
         var (_, success) = toolSet.Execute("add_entity", "not json");
 

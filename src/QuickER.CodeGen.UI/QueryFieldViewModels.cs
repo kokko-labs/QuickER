@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.UI.Resources;
 using QuickER.Model;
 
@@ -23,6 +24,9 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
     /// <summary>参照元列 ID から中立の型トークンを導出する関数（「なし」へ戻したときの既定値。導出できなければ null）</summary>
     private readonly Func<Guid, string?> _deriveCanonicalToken;
 
+    /// <summary>型トークンを図の方言で判定する関数</summary>
+    private readonly Func<string, QueryTypeTokenResolution> _resolveType;
+
     /// <summary>列を選ぶ直前に入っていた型トークン（「なし」へ戻したときに戻す値）</summary>
     private string _manualType = string.Empty;
 
@@ -31,14 +35,17 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
     /// <param name="deriveCanonicalToken">
     /// 参照元列 ID → 中立の型トークンの導出関数（列を「なし」へ戻したとき、手入力値が無ければ使う。省略時は導出しない）
     /// </param>
+    /// <param name="resolveType">型トークンを図の方言で判定する関数（省略時は判定しない）</param>
     protected QueryFieldViewModelBase(
         Func<Guid?, string?> deriveToken,
-        Func<Guid, string?>? deriveCanonicalToken = null
+        Func<Guid, string?>? deriveCanonicalToken = null,
+        Func<string, QueryTypeTokenResolution>? resolveType = null
     )
     {
         ArgumentNullException.ThrowIfNull(deriveToken);
         _deriveToken = deriveToken;
         _deriveCanonicalToken = deriveCanonicalToken ?? (_ => null);
+        _resolveType = resolveType ?? (_ => QueryTypeTokenResolution.Unknown);
     }
 
     /// <summary>名前（パラメータ名・射影 DTO のプロパティ名）</summary>
@@ -47,6 +54,7 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
 
     /// <summary>型トークン（方言中立。例: <c>int32</c> / <c>string(50)</c>。列参照時は列由来・編集不可）</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TypeProblem))]
     private string _type = "int32";
 
     /// <summary>型付けの参照元列 ID（null＝型トークンで型付け）。列を選ぶと VO 有効の図では VO 型になる</summary>
@@ -55,6 +63,13 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
 
     /// <summary>型トークンを手入力できるか（列参照でないときのみ）</summary>
     public bool IsTypeEditable => SourceColumnId is null;
+
+    /// <summary>手入力した型トークンを図の方言で使えない理由と直し方（使える・列から借りている・判定できないときは空）</summary>
+    /// <remarks>列から借りている間の <see cref="Type"/> は列の DB の型の表記で、型トークンではないので判定しない。</remarks>
+    public string TypeProblem =>
+        IsTypeEditable && _resolveType(Type).Message is { } message
+            ? message.Format(null)
+            : string.Empty;
 
     partial void OnSourceColumnIdChanged(Guid? oldValue, Guid? newValue)
     {
@@ -81,6 +96,7 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
         }
 
         OnPropertyChanged(nameof(IsTypeEditable));
+        OnPropertyChanged(nameof(TypeProblem));
     }
 }
 
@@ -90,11 +106,13 @@ public partial class QueryParameterViewModel : QueryFieldViewModelBase
     /// <summary>型トークン導出関数を注入して構築する（既定の名前は <c>param</c>）</summary>
     /// <param name="deriveToken">参照元列 ID → 型の表示（列の宣言型）の導出関数</param>
     /// <param name="deriveCanonicalToken">参照元列 ID → 中立の型トークンの導出関数（省略時は導出しない）</param>
+    /// <param name="resolveType">型トークンを図の方言で判定する関数（省略時は判定しない）</param>
     public QueryParameterViewModel(
         Func<Guid?, string?> deriveToken,
-        Func<Guid, string?>? deriveCanonicalToken = null
+        Func<Guid, string?>? deriveCanonicalToken = null,
+        Func<string, QueryTypeTokenResolution>? resolveType = null
     )
-        : base(deriveToken, deriveCanonicalToken)
+        : base(deriveToken, deriveCanonicalToken, resolveType)
     {
         Name = "param";
     }
@@ -145,11 +163,13 @@ public partial class ProjectionFieldViewModel : QueryFieldViewModelBase
     /// <summary>型トークン導出関数を注入して構築する（既定の名前は <c>Field</c>）</summary>
     /// <param name="deriveToken">参照元列 ID → 型の表示（列の宣言型）の導出関数</param>
     /// <param name="deriveCanonicalToken">参照元列 ID → 中立の型トークンの導出関数（省略時は導出しない）</param>
+    /// <param name="resolveType">型トークンを図の方言で判定する関数（省略時は判定しない）</param>
     public ProjectionFieldViewModel(
         Func<Guid?, string?> deriveToken,
-        Func<Guid, string?>? deriveCanonicalToken = null
+        Func<Guid, string?>? deriveCanonicalToken = null,
+        Func<string, QueryTypeTokenResolution>? resolveType = null
     )
-        : base(deriveToken, deriveCanonicalToken)
+        : base(deriveToken, deriveCanonicalToken, resolveType)
     {
         Name = "Field";
     }
