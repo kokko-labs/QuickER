@@ -295,7 +295,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **再起動の要求と起動処理を分け、再起動の直前に単一インスタンスの座を手放す**：適用が失敗すると QuickER が閉じたまま戻らず、座を持ったままだと新しいインスタンスが黙って終わる。→ `src/QuickER.Gui/CLAUDE.md`「再起動と単一インスタンス」
 - **アプリ終了の連鎖は段ごとに `ShutdownSteps.Run` を通し、終了条件は `ShutdownMode` ＋ `MainWindow` の明示で紐づける**：前段の失敗で子プロセスが孤児になり、Hide されたウィンドウだけが残る。クラッシュ経路も同じ後始末を通す。→ `src/QuickER.Gui/CLAUDE.md`「終了の連鎖」
 - **モーダルは必ず `DialogOwner.Resolve()` のオーナー付きで出し、実行中フラグを落としてから出す**：モードレスの機能ウィンドウの背面へ回り込んで画面が固まって見える。`PasswordBoxBehavior` の DP 既定値は null 必須。→ `src/QuickER.Gui.Common/CLAUDE.md`「モーダルはオーナー付き」「PasswordBoxBehavior の DP 既定値」
-- **自動整列（格子・階層・力学・追記）は図の形に依らず、決定的で表を重ねず、追記は既存を動かさない**：同じ図の配置が開くたびに変わる・表が重なる・追記で既存が崩れる。→ `src/QuickER.Gui/Services/CLAUDE.md`「自動整列の共通の性質」
+- **自動整列（格子・階層・力学・追記）は図の形に依らず、決定的で表を重ねず、追記は既存を動かさず、階層は循環と自己参照を除いて親を子より上の段に置く**：同じ図の配置が開くたびに変わる・表が重なる・追記で既存が崩れる・親子の上下が線ごとに食い違う。→ `src/QuickER.Gui/Services/CLAUDE.md`「自動整列の共通の性質」
 
 ### GUI（ViewModel）
 

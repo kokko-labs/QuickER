@@ -61,28 +61,6 @@ public class AutoLayoutServiceTests
         }
     }
 
-    /// <summary>階層レイアウトで最も次数の多いノードを起点に深さ順で縦配置されることを検証する</summary>
-    [Fact(DisplayName = "LayoutTree: 接続されたエンティティが階層レイアウトされる")]
-    public void LayoutTree_ArrangesByDepth()
-    {
-        var a = NewEntity("A");
-        var b = NewEntity("B");
-        var c = NewEntity("C");
-        var entities = new List<EntityViewModel> { a, b, c };
-
-        var rels = new List<RelationshipViewModel>
-        {
-            new(new Relationship { SourceEntityId = a.Id, TargetEntityId = b.Id }, a, b),
-            new(new Relationship { SourceEntityId = b.Id, TargetEntityId = c.Id }, b, c),
-        };
-
-        AutoLayoutService.LayoutTree(entities, rels);
-
-        // ルート(最も次数が多い b)が上、a,cがその下
-        b.Y.Should().BeLessThan(a.Y);
-        b.Y.Should().BeLessThan(c.Y);
-    }
-
     /// <summary>ノード数の少ない階層が幅広の階層に対して中央寄せされることを検証する</summary>
     [Fact(DisplayName = "LayoutTree: 各階層が中央寄せされる")]
     public void LayoutTree_CentersEachLevel()

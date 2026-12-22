@@ -202,13 +202,19 @@ The popup stays open as you flip them and closes when you click outside it.
 | Button | What it does |
 |---|---|
 | Grid | Places entities in a grid, searching for an arrangement with fewer crossing relationship lines |
-| Tree | Places entities as a tree |
+| Tree | Places entities in rows, with each parent (the referenced table) above its children |
 | Free | Places entities with a force-directed model, arranging them so that relationship lines come close to horizontal or vertical |
 | Auto Width | Adjusts widths so column names and types do not overlap |
 
 The search in "Grid" has a cap on how many checks it may make and **stops early on large diagrams**, so that a diagram with hundreds of tables does not keep you waiting.
 The cap counts checks rather than time, so the same diagram always comes out the same way.
-At sizes where it stops early (measured from around 300 tables) more crossings remain, so move things by hand afterwards or try "Tree" if that bothers you.
+At sizes where it stops early (measured from around 300 tables) more crossings remain, so move things by hand afterwards if that bothers you.
+
+"Tree" puts every parent above its children, except where relationships form a cycle: there, one line has to point the other way.
+For a many-to-many relationship, the table you drew the line from goes above, unless that contradicts the other relationships.
+Tables with no relationships come last.
+Relationship lines are straight, so a line that skips a row can still pass over a table.
+"Grid" and "Free" ignore which table is the parent, so use "Tree" when you want to see tables in parent-child order.
 
 ## Multi-select and bulk operations
 

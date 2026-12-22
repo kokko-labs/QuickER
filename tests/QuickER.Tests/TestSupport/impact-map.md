@@ -187,6 +187,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Gui/Services/TableDefinitionDocumentImporter.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
 | `src/QuickER.Gui/Services/TableDefinitionHtmlExporter.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
 | `src/QuickER.Gui/Services/TableDefinitionMergePostProcessor.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
+| `src/QuickER.Gui/Services/TreeLayout.cs` | `DiagramEdit/Layout` |
 | `src/QuickER.Gui/Services/UpdateFeed.cs` | `OsBoundary/Lifecycle` |
 | `src/QuickER.Gui/Services/UpdateService.cs` | `OsBoundary/Lifecycle` |
 | `src/QuickER.Gui/UndoRedo` | `DiagramEdit/Undo`・`DiagramEdit/UndoOps` |
@@ -359,7 +360,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 - 名前：自動整列の全組の共通の性質と行の指標（図の形 × 整列の種類）
 - テストのソース：`tests/QuickER.Tests/Gui/Services/AutoLayoutScenario.cs`・`tests/QuickER.Tests/Gui/Services/AutoLayoutScenarioRows.cs`・`tests/QuickER.Tests/Gui/Services/AutoLayoutScenarioTests.cs`・`tests/QuickER.Tests/Gui/Services/AutoLayoutDimensions.cs`
-- 範囲：`src/QuickER.Gui/Services/AutoLayoutService.cs`・`src/QuickER.Gui/Services/LayoutGeometry.cs`
+- 範囲：`src/QuickER.Gui/Services/AutoLayoutService.cs`・`src/QuickER.Gui/Services/TreeLayout.cs`・`src/QuickER.Gui/Services/LayoutGeometry.cs`
 
 ### `DiagramEdit/CanvasInput`
 
