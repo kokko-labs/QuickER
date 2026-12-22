@@ -95,22 +95,15 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>ダイアログを閉じる際に呼ぶアクション（View が注入する）</summary>
     public Action<bool>? CloseAction { get; set; }
 
-    /// <summary>実行確認メッセージへ表示する同期先の名前（サーバー系はデータベース名・SQLite はファイルパス）</summary>
-    /// <remarks>
-    /// <see cref="DbConnectionSettings"/> は方言横断の共用型のため、SQLite 接続でも
-    /// <see cref="DbConnectionSettings.Database"/> に別方言で最後に使った値が残り得る
-    /// （対象 DB を切り替えても前回のデータベース名が表示される不具合の原因）。
-    /// 表示は方言が実際に使うフィールドから選ぶ（接続ダイアログの ShowFilePath と同じ判定）。
-    /// </remarks>
-    private string SyncTargetDisplayName =>
-        _provider.Name == SqliteProvider.ProviderName ? _settings.FilePath : _settings.Database;
+    /// <summary>実行の確認に出す同期先の名前（方言が答える、実際につなぐ DB の名前。SQLite はファイルのパス）</summary>
+    private string SyncTargetDisplayName => _provider.GetDatabaseName(_settings);
 
     /// <summary>保存するファイルに書く DB の名前（SQLite はフォルダを除いたファイル名）</summary>
     /// <remarks>フルパスは利用者名を含みうるので、ほかの人へ渡すファイルには書かない。</remarks>
     private string SavedDatabaseName =>
         _provider.Name == SqliteProvider.ProviderName
-            ? Path.GetFileName(_settings.FilePath)
-            : _settings.Database;
+            ? Path.GetFileName(SyncTargetDisplayName)
+            : SyncTargetDisplayName;
 
     /// <summary>同期先プロバイダ・設定と目標スキーマを指定して ViewModel を生成する</summary>
     /// <param name="provider">同期先の DB プロバイダ</param>

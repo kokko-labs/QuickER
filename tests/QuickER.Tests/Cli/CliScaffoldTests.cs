@@ -242,6 +242,8 @@ public class CliScaffoldTests
 
         public IDdlGenerator DdlGenerator => _inner.DdlGenerator;
 
+        public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
+
         public string BuildConnectionString(DbConnectionSettings settings) =>
             _inner.BuildConnectionString(settings);
     }

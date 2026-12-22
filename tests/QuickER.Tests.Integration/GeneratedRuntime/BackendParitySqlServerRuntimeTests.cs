@@ -438,7 +438,10 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             id => $"markers/{id}"
         ),
         ["own-write-alternate-key-and-excluded-blob-gone-graph-save-insert-when-missing-11-rows"] =
-            ManyGoneRowsSaved("n/a", id => $"manuals/{id} code={(id == 1 ? "M9" : $"M9-{id}")}"),
+            ManyGoneRowsSaved(
+                "n/a",
+                id => $"manuals/{id} code={(id == 1 ? "M9" : $"M9-{id}")} body="
+            ),
         // 新しい親の挿入を Before が飛ばし、新しい子を保存すると、外部キーに断られて全体が巻き戻る
         ["hook-skip-parent-child-fk"] =
         [

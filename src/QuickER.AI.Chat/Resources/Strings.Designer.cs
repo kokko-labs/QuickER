@@ -683,6 +683,12 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_Diag_ParameterEmptyOmissionUnusable {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_ParameterEmptyOmissionUnusable", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Diag_ProjectionFieldTypeUnusable {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_ProjectionFieldTypeUnusable", resourceCulture);

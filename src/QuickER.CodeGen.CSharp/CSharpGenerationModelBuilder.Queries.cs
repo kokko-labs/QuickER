@@ -541,8 +541,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             );
 
             // 省略の印のあるパラメータは null 許容の型にし（値型は T?）、値があるときだけ項を足す if の判定の形を決める。
-            // 「空」の印は文字列（文字列の値オブジェクトは中身）にだけ意味がある。型は方言の型マッパーで決まり、
-            // 方言を知らない保存の前の検証では分からないので、ここで Warning でこのクエリだけ飛ばす（条件の検証の失敗と同じ流儀）
+            // 「空」の印は文字列（文字列の値オブジェクトは中身）にだけ意味がある。使えない型は、保存のときは知らせるだけなので、
+            // ここで Warning でこのクエリだけ飛ばす（条件の検証の失敗と同じ流儀）
             var isOptional = parameter.OmitWhen != QueryParameterOmission.Never;
 
             if (isOptional)
@@ -550,9 +550,11 @@ internal sealed partial class CSharpGenerationModelBuilder
                 var isValueObject = parameterValueObjects.ContainsKey(parameter.Name);
 
                 if (
-                    parameter.OmitWhen == QueryParameterOmission.WhenNullOrEmpty
-                    && !parameter.IsList
-                    && underlyingTypeName != "string"
+                    QueryDefinitionRules.IsEmptyOmissionUnusable(
+                        parameter.OmitWhen,
+                        parameter.IsList,
+                        underlyingTypeName
+                    )
                 )
                 {
                     diagnostics.Add(

@@ -171,6 +171,8 @@ public static class QueryToolEnglishFormatter
             QueryToolDiagnosticCode.ScalarTypeUnusable => ToolResponseText.ToSingleLine(
                 $"scalar_type: {d.DetailText?.FormatEnglish()} {TypeUnusableConsequence}"
             ),
+            QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable =>
+                $"Parameter '{d.Name}': omit_when 'null_or_empty' works only for a string, but this parameter's C# type is '{d.Detail}'; use omit_when 'null'. The query was saved, but C# code generation skips it until this is fixed.",
             // 生成時診断と同じ文言（規則と対象のクエリ名・名前を含む）を中立言語（英語）で描画する
             QueryToolDiagnosticCode.GenerationRule => d.DetailText?.FormatEnglish() ?? string.Empty,
             QueryToolDiagnosticCode.SqlIgnoredForImplementation =>

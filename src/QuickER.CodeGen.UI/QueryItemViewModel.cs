@@ -104,7 +104,8 @@ public partial class QueryItemViewModel : ObservableObject
                         new QueryParameterViewModel(
                             DeriveParameterToken,
                             DeriveCanonicalToken,
-                            _types.Resolve
+                            _types.Resolve,
+                            _types.FindColumnTypeName
                         )
                         {
                             Name = parameter.Name,
@@ -629,7 +630,8 @@ public partial class QueryItemViewModel : ObservableObject
                 new QueryParameterViewModel(
                     DeriveParameterToken,
                     DeriveCanonicalToken,
-                    _types.Resolve
+                    _types.Resolve,
+                    _types.FindColumnTypeName
                 )
                 {
                     Name = "param",

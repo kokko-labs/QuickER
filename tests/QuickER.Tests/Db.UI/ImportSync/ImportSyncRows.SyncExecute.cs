@@ -222,31 +222,41 @@ internal static partial class ImportSyncRows
                     message.Should().NotContain("OldSqlServerDb");
                 }
             ),
-            Row(
-                "sync-dialog-execute-server-dialect-confirm-shows-database",
-                "サーバー系の方言の実行の確認は、接続設定に残った SQLite のファイルパスでなくデータベース名を出す",
-                [(SyncFresh, Confirm)],
-                async h =>
-                {
-                    h.Dialogs.ConfirmResult = false;
-                    var vm = h.CreateSync(
-                        ImportSyncHarness.SyncProvider(new SqlServerProvider()),
-                        new DbConnectionSettings
+            .. SaveDialects
+                .Where(dialect => dialect.Id != "sqlite")
+                .Select(dialect =>
+                    Row(
+                        $"sync-dialog-execute-server-dialect-confirm-shows-database-{dialect.Id}",
+                        "サーバー系の方言の実行の確認は、接続設定に残ったほかの方言の値でなく、実際につなぐ DB の名前を出す",
+                        [(SyncFresh, Confirm)],
+                        async h =>
                         {
-                            Database = "Shop",
-                            FilePath = @"C:\data\stale.db",
+                            h.Dialogs.ConfirmResult = false;
+                            var vm = h.CreateSync(
+                                ImportSyncHarness.SyncProvider(dialect.Create()),
+                                new DbConnectionSettings
+                                {
+                                    Database = "shop",
+                                    ServiceName = "SHOPPDB",
+                                    FilePath = @"C:\data\shop.db",
+                                }
+                            );
+                            vm.ScriptPreview = "ALTER TABLE X ADD Y int NULL;";
+
+                            await h.ExecuteAsync(vm);
+
+                            h.Dialogs.WarningConfirmMessages.Should()
+                                .ContainSingle()
+                                .Which.Should()
+                                .Be(
+                                    string.Format(
+                                        DbStrings.SchemaSync_ExecuteConfirm,
+                                        dialect.ConnectedName
+                                    )
+                                );
                         }
-                    );
-                    vm.ScriptPreview = "ALTER TABLE [X] ADD [Y] int NULL;";
-
-                    await h.ExecuteAsync(vm);
-
-                    h.Dialogs.WarningConfirmMessages.Should()
-                        .ContainSingle()
-                        .Which.Should()
-                        .Be(string.Format(DbStrings.SchemaSync_ExecuteConfirm, "Shop"));
-                }
-            ),
+                    )
+                ),
             Row(
                 "sync-dialog-execute-success-without-remaining-diff-closes",
                 "実行の成功の後に取り直した差分が 0 件なら、ダイアログを自動で閉じる",

@@ -97,6 +97,28 @@ public class OracleProviderTests
         connStr.Should().Contain("app");
     }
 
+    /// <summary>画面に出す DB の名前と接続文字列のサービス名が、同じ先を指すことを検証する</summary>
+    [Theory(DisplayName = "GetDatabaseName は接続文字列のサービス名と同じ名前を答える")]
+    [InlineData("FREEPDB1", "FREEPDB1")]
+    [InlineData("", "ORCL")]
+    [InlineData("  ", "ORCL")]
+    public void GetDatabaseName_MatchesServiceOfConnectionString(
+        string serviceName,
+        string expected
+    )
+    {
+        var provider = new OracleProvider();
+        var settings = new DbConnectionSettings
+        {
+            Host = "localhost",
+            Database = "ORCL",
+            ServiceName = serviceName,
+        };
+
+        provider.GetDatabaseName(settings).Should().Be(expected);
+        provider.BuildConnectionString(settings).Should().Contain($"localhost:1521/{expected};");
+    }
+
     /// <summary>ServiceName が空なら Database をサービス名に用い、ポート未指定なら 1521 を使うことを検証する</summary>
     [Fact(
         DisplayName = "BuildConnectionString はサービス名未指定時に Database、ポート未指定時に 1521 を用いる"

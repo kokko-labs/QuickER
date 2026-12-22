@@ -12,8 +12,7 @@ namespace QuickER.Provider.Oracle;
 /// </para>
 /// <para>
 /// <c>DataSource</c> は EZConnect 形式 <c>host:port/service</c> で組み立てる。ポート未指定時は
-/// 既定ポート（<see cref="DefaultPort"/>）を用いる。サービス名は <see cref="DbConnectionSettings.ServiceName"/> が
-/// 非空ならそれを、空なら <see cref="DbConnectionSettings.Database"/> を用いる。
+/// 既定ポート（<see cref="DefaultPort"/>）を用いる。サービス名は <see cref="ServiceOf"/> が決める。
 /// </para>
 /// <para>
 /// ODP.NET の文のキャッシュを使わない（<c>Self Tuning=false</c>。<c>Statement Cache Size</c> の既定は 0）。この接続文字列で開く接続
@@ -28,20 +27,26 @@ public static class OracleConnectionStringFactory
     /// <summary>ポートを指定しないときに使う Oracle の既定ポート（<see cref="IDatabaseProvider.DefaultPort"/> もこの値を指す）</summary>
     public const int DefaultPort = 1521;
 
+    /// <summary>
+    /// つなぐサービスの名前（<see cref="DbConnectionSettings.ServiceName"/>。空か空白だけなら <see cref="DbConnectionSettings.Database"/>）
+    /// </summary>
+    /// <remarks>
+    /// 接続文字列（<see cref="Build"/>）と画面に出す名前（<see cref="OracleProvider.GetDatabaseName"/>）が同じここを通す。
+    /// 別々に決めると、画面の名前と違うサービスへ DDL を流す。
+    /// </remarks>
+    internal static string ServiceOf(DbConnectionSettings settings) =>
+        string.IsNullOrWhiteSpace(settings.ServiceName) ? settings.Database : settings.ServiceName;
+
     /// <summary>共通接続設定から ADO.NET の接続文字列を構築する</summary>
     public static string Build(DbConnectionSettings settings)
     {
         var port = settings.Port ?? DefaultPort;
-        // サービス名は ServiceName 優先、空なら Database 名で代用する
-        var service = string.IsNullOrWhiteSpace(settings.ServiceName)
-            ? settings.Database
-            : settings.ServiceName;
 
         var b = new OracleConnectionStringBuilder
         {
             DataSource = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{settings.Host}:{port}/{service}"
+                $"{settings.Host}:{port}/{ServiceOf(settings)}"
             ),
             UserID = settings.UserId,
             Password = settings.Password,

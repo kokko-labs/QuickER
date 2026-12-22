@@ -265,7 +265,7 @@ internal static partial class ToolScenarioRows
                 );
         }
 
-        foreach (var row in QueryUnusableTypeRows())
+        foreach (var row in QueryUnusableTypeRows().Concat(QueryEmptyOmissionRows()))
         {
             yield return row;
         }
@@ -318,6 +318,119 @@ internal static partial class ToolScenarioRows
                         .Core.Warnings()
                         .Schema.Kind("qdef", "qdef orders.ListAll * sql=(sqlite=\"*\") *")
             );
+    }
+
+    /// <summary>
+    /// 文字列でない型のパラメータの omit_when の null_or_empty だけを警告で名指しし、印のまま保存する
+    /// （生成が飛ばすことは <c>CodegenConfig/Cases</c> の行 <c>diag-query-optional-empty-on-non-string-column-warns-and-skips</c> が見る）
+    /// </summary>
+    private static IEnumerable<ToolRow> QueryEmptyOmissionRows()
+    {
+        foreach (
+            var (dialect, unusable, integer) in new[]
+            {
+                ("sqlserver", "int", "int"),
+                ("sqlite", "String", "int"),
+                ("postgresql", "rowversion", "integer"),
+                ("mysql", "varchar(20)", "int"),
+                ("oracle", "time", "number(10)"),
+            }
+        )
+        {
+            // 1 つの呼び出しに知らせる形と知らせない形を並べ、知らせる形だけが名指しされること
+            yield return Row(
+                    $"query-set-empty-omission-on-non-string-warns-{dialect}",
+                    "SetQuery: 文字列でない型（型トークン・クエリの表の列・ほかの表の列）の null_or_empty だけを警告で名指しして保存する"
+                )
+                .Dialect(dialect)
+                .Base([
+                    .. OrdersWithLookups,
+                    OrdersColumn("quantity", integer),
+                    (
+                        "add_column",
+                        new
+                        {
+                            table_name = "customers",
+                            column_name = "points",
+                            data_type = integer,
+                        }
+                    ),
+                ])
+                .Call(
+                    QueryToolCore.SetQueryToolName,
+                    new
+                    {
+                        table_name = "orders",
+                        query_name = "X",
+                        returns = "list",
+                        condition = "quantity = @token AND quantity = @borrowed AND quantity = @other"
+                            + " AND amount = @onlyNull AND amount = @always"
+                            + " AND memo = @text AND memo = @memo AND memo = @region AND memo = @unusable",
+                        parameters = new object[]
+                        {
+                            Omit("token", "int32"),
+                            Borrow("borrowed", "quantity", "orders"),
+                            Borrow("other", "points", "customers"),
+                            new
+                            {
+                                name = "onlyNull",
+                                type = "decimal(10,2)",
+                                omit_when = "null",
+                            },
+                            new { name = "always", type = "decimal(10,2)" },
+                            Omit("text", "string(50)"),
+                            Borrow("memo", "memo", "orders"),
+                            Borrow("region", "region_code", "sales.regions"),
+                            // 使えない型は型の警告だけで、印の警告を重ねない
+                            Omit("unusable", unusable),
+                        },
+                    },
+                    e =>
+                        e.Ok()
+                            .Wrote()
+                            .Core.Warnings(
+                                QueryToolDiagnosticCode.ParameterTypeUnusable,
+                                QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable,
+                                QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable,
+                                QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable
+                            )
+                            .Core.Check(
+                                "警告の名前は unusable・token・borrowed・other",
+                                outcome =>
+                                    outcome
+                                        .Warnings.Select(warning => warning.Name)
+                                        .SequenceEqual(["unusable", "token", "borrowed", "other"])
+                                        ? null
+                                        : $"名前が {string.Join(", ", outcome.Warnings.Select(warning => warning.Name))}"
+                            )
+                            .ResultContainsByHost(
+                                gui: string.Format(
+                                    ChatStrings.QueryTool_Diag_ParameterEmptyOmissionUnusable,
+                                    "token",
+                                    "int"
+                                ),
+                                file: "Parameter 'token': omit_when 'null_or_empty' works only for a string, but this parameter's C# type is 'int'"
+                            )
+                            .Schema.Kind("qdef", "qdef orders.X *")
+                );
+        }
+
+        static object Omit(string name, string type) =>
+            new
+            {
+                name,
+                type,
+                omit_when = "null_or_empty",
+            };
+
+        static object Borrow(string name, string column, string table) =>
+            new
+            {
+                name,
+                source_column = column,
+                source_table = table,
+                omit_when = "null_or_empty",
+            };
     }
 
     /// <summary>

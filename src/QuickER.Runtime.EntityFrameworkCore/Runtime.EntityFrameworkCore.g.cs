@@ -4648,9 +4648,17 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     private static bool WritesOwnColumns(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType) =>
         AlternateKeyColumns(entityType).Length > 0 || !SaveChangesWritesColumn(entityType);
 
+    /// <summary>
+    /// Whether an operation updates a stored row, by the operation recorded for it. The state of its entry does not tell: it
+    /// becomes Unchanged when the row has nothing left for SaveChanges to write (an alternate key the save wrote itself, and
+    /// excluded columns a remote request leaves as they are stored), and a retry sees it that way.
+    /// </summary>
+    private static bool UpdatesRow(TrackedOperation op) =>
+        op.Operation == SaveOperation.Update && op.Entry is not null;
+
     /// <summary>Whether an operation updates a row the save writes itself (see <see cref="WriteOwnColumnsAsync"/>).</summary>
     private static bool WritesOwnColumns(TrackedOperation op) =>
-        op.Operation == SaveOperation.Update && op.Entry is not null && WritesOwnColumns(op.Entry.Metadata);
+        UpdatesRow(op) && WritesOwnColumns(op.Entry!.Metadata);
 
     /// <summary>
     /// Writes, before SaveChanges and within its transaction, what SaveChanges would not write for each updated entry: an
@@ -6612,8 +6620,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 continue;
             }
 
-            // The row is gone. Depending on the policy, switch to INSERT or report as a conflict
-            if (!insertWhenUpdateMissing || entry.State != EntityState.Modified)
+            // The row is gone. Depending on the policy, switch to INSERT or report as a conflict. The updates are told by the
+            // operation recorded for them, as when choosing the rows the save writes itself (see UpdatesRow)
+            var updates = tracked.Where(op => UpdatesRow(op) && ReferenceEquals(op.Entity, entry.Entity)).ToList();
+
+            if (!insertWhenUpdateMissing || updates.Count == 0)
             {
                 throw SaveConflictException.NotFound(
                     entry.Entity.GetType(),
@@ -6625,12 +6636,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             entry.State = EntityState.Added;
 
             // For nodes switched to INSERT on retry, the operation used when After fires is also updated to Insert (Before already fired as Update).
-            foreach (var op in tracked)
+            foreach (var op in updates)
             {
-                if (ReferenceEquals(op.Entity, entry.Entity))
-                {
-                    op.Operation = SaveOperation.Insert;
-                }
+                op.Operation = SaveOperation.Insert;
             }
         }
     }

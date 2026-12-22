@@ -900,6 +900,18 @@ namespace QuickER.CodeGen.UI.Resources {
             }
         }
 
+        public static string QueryDialog_ParamEmptyOmissionUnusable {
+            get {
+                return ResourceManager.GetString("QueryDialog_ParamEmptyOmissionUnusable", resourceCulture);
+            }
+        }
+
+        public static string QueryDialog_Status_EmptyOmissionUnusable {
+            get {
+                return ResourceManager.GetString("QueryDialog_Status_EmptyOmissionUnusable", resourceCulture);
+            }
+        }
+
         public static string QueryDialog_Status_TypeUnusable {
             get {
                 return ResourceManager.GetString("QueryDialog_Status_TypeUnusable", resourceCulture);

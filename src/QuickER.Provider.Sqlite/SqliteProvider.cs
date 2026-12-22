@@ -92,4 +92,7 @@ public sealed class SqliteProvider : IDatabaseProvider
     /// <inheritdoc />
     public string BuildConnectionString(DbConnectionSettings settings) =>
         SqliteConnectionStringFactory.Build(settings);
+
+    /// <inheritdoc />
+    public string GetDatabaseName(DbConnectionSettings settings) => settings.FilePath;
 }

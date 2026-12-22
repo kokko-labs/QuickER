@@ -235,6 +235,11 @@ public static class QueryToolLocalizedFormatter
                     d.DetailText?.Format(null)
                 )
             ),
+            QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable => string.Format(
+                Strings.QueryTool_Diag_ParameterEmptyOmissionUnusable,
+                d.Name,
+                d.Detail
+            ),
             QueryToolDiagnosticCode.ProjectionFieldTypeUnusable => ToolResponseText.ToSingleLine(
                 string.Format(
                     Strings.QueryTool_Diag_ProjectionFieldTypeUnusable,

@@ -24,6 +24,29 @@ namespace QuickER.CodeGen.CSharp.Queries;
 /// </remarks>
 public static class QueryDefinitionRules
 {
+    /// <summary>
+    /// 「null・空なら外す」の印を、このパラメータの C# の型では使えないか（空の値を持たない型＝文字列でない型）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 型は図の方言の型マッパーで決まるので <see cref="Validate"/> には入れず、型を引ける面が自分で通す。生成はそのクエリだけを
+    /// 飛ばし、クエリ定義ダイアログと <c>set_query</c> は知らせるだけで保存は止めない（使えない型トークンと同じ流儀）。
+    /// 面ごとに判定を写すと、保存のときに知らせず生成で初めて飛ぶ形ができる。
+    /// </para>
+    /// <para>リストの印は <see cref="Validate"/> が保存の前に断るので、ここでは数えない。</para>
+    /// </remarks>
+    /// <param name="omission">省略の印</param>
+    /// <param name="isList">リストのパラメータか</param>
+    /// <param name="typeName">C# の型の名前（値オブジェクトは中身の型。引けないときは null＝判定しない）</param>
+    public static bool IsEmptyOmissionUnusable(
+        QueryParameterOmission omission,
+        bool isList,
+        string? typeName
+    ) =>
+        omission == QueryParameterOmission.WhenNullOrEmpty
+        && !isList
+        && typeName is not (null or "string");
+
     /// <summary>クエリ名からメソッド名を作る変換器（生成器と同じ規則）</summary>
     private static readonly CSharpNameConverter NameConverter = new();
 

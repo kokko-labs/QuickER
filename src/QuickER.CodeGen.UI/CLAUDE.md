@@ -48,6 +48,7 @@ C# コード生成ダイアログの設定とオプションの往復の規則�
   - 画面に別の対応表を持つと、プレビューの型が生成した宣言と食い違う。借りた列は、型トークンへ読み替えずに列のまま型マッパーで解決する（読み替えると、PostgreSQL の `inet` や配列のように型トークンに無い DB の型の列を見せられない）
 - 使えない型の理由は、欄を表示していて、列から型を借りていないときだけ欄の下に出す。借りている間の型の欄は列の DB の型の表記を見せるだけで、型トークンではない
 - 使えない型は確定を止めない（フッタの文で場所と、直すまで生成が止まることを知らせる）。止めると、方言を切り替えた図で全部のクエリを直し終えるまで何も保存できない。スカラーの空欄だけは保存の前の規則（`QueryDefinitionRules`）が止める
+- 「null・空なら外す」の印を文字列でない型に付けたら、印の欄を表示しているときだけ、パラメータの行の下に理由を出し、フッタでクエリとパラメータを名指しする（`QueryParameterViewModel.OmissionProblem`。確定は止めない。判定は → `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」）。借りた列も C# の型で見る。フッタは、生成の全体を止める使えない型を先に出す
 - プレビューは、使えない型と空欄を `???` で見せ、図の方言を解決できないときは入力のまま見せる。メソッド名は生成と同じ関数（`QueryDefinitionRules.ToMethodName`）で整える。値オブジェクトの型とエンティティのクラス名は目安
 - フッタはボタンを文より先に置く（`DockPanel` は先の子から場所を取るので、後に置くと長い文がボタンを押し出す）
 - ガード：`QueryItemViewModelTests.SignaturePreview_MatchesGeneratedDeclaration`（5 方言 × 戻り形・候補の型の全部・列の型の全部で、プレビューの文が生成した契約の宣言と同じ）・`QueryItemViewModelTests.SignaturePreview_WhileIncomplete`・`QueryDefinitionDialogViewModelTests.TypeProblem_IsReportedWithoutBlockingOk` と `QueryDefinitionDialogViewTests.TypeProblem_IsShownUnderField`（同じ行の表 `QueryDialogTypeProblemRows` を VM と最小の幅の実ウィンドウで流す）・`QueryDefinitionCommandServiceTests.Run_PassesProviderOfDiagramDialect`。mutation 実証済み

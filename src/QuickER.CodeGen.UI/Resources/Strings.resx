@@ -482,6 +482,12 @@ You can pass this file directly to the CLI as --config.</value>
   <data name="QueryDialog_Status_DanglingParameterColumn" xml:space="preserve">
     <value>Query '{0}', parameter '{1}': the source column no longer exists. Pick another column, or set it to "none" and give the parameter a type.</value>
   </data>
+  <data name="QueryDialog_ParamEmptyOmissionUnusable" xml:space="preserve">
+    <value>The C# type '{0}' has no empty value, so "{1}" cannot be used. Choose "{2}".</value>
+  </data>
+  <data name="QueryDialog_Status_EmptyOmissionUnusable" xml:space="preserve">
+    <value>Query '{0}': "{2}" cannot be used for '{1}' because it is not a string. You can click OK, but C# code generation skips this query until you fix it.</value>
+  </data>
   <data name="QueryDialog_Status_TypeUnusable" xml:space="preserve">
     <value>Query '{0}': the type of '{1}' cannot be used in this diagram. You can click OK, but C# code generation stops with an error until you fix it.</value>
   </data>

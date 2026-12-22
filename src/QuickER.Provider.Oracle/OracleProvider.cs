@@ -87,4 +87,8 @@ public sealed class OracleProvider : IDatabaseProvider
     /// <inheritdoc />
     public string BuildConnectionString(DbConnectionSettings settings) =>
         OracleConnectionStringFactory.Build(settings);
+
+    /// <inheritdoc />
+    public string GetDatabaseName(DbConnectionSettings settings) =>
+        OracleConnectionStringFactory.ServiceOf(settings);
 }

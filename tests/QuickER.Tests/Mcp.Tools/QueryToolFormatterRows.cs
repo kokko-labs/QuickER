@@ -254,6 +254,55 @@ internal static class QueryToolFormatterRows
                 .Contains($"{parameter} 'p': 'a b'", $"{field} 'F': 'c d'", "scalar_type: 'e f'");
         }
 
+        foreach (
+            var (formatter, suffix, line) in new[]
+            {
+                (
+                    QueryToolFormatterKind.English,
+                    "english",
+                    "Parameter 'p': omit_when 'null_or_empty' works only for a string, but this parameter's C# type is 'int'; use omit_when 'null'. The query was saved, but C# code generation skips it until this is fixed."
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedEn,
+                    "localized-en",
+                    "Parameter 'p': omit_when 'null_or_empty' works only for a string, but this parameter's C# type is 'int'; use omit_when 'null'. The query was saved, but C# code generation skips it until this is fixed."
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedJa,
+                    "localized-ja",
+                    "パラメータ 'p': omit_when の 'null_or_empty' は文字列だけで使えます（このパラメータの C# の型は 'int'）。omit_when を 'null' にしてください。クエリは保存しましたが、直すまで C# コードの生成はこのクエリを飛ばします。"
+                ),
+            }
+        )
+        {
+            yield return Row(
+                    $"formatter-set-query-empty-omission-unusable-{suffix}",
+                    "文字列でない型の null_or_empty の警告を、場所・理由・直し方・保存したことの 1 行に整形する",
+                    formatter,
+                    f =>
+                        f.SetQuery(
+                            new QueryToolOutcome
+                            {
+                                Status = QueryToolStatus.Success,
+                                TableName = "Order",
+                                QueryName = "Search",
+                                Returns = QueryReturnShape.List,
+                                Implementation = QueryImplementationKind.Dsl,
+                                Warnings =
+                                [
+                                    new QueryToolDiagnostic(
+                                        QueryToolDiagnosticCode.ParameterEmptyOmissionUnusable,
+                                        Name: "p",
+                                        Detail: "int"
+                                    ),
+                                ],
+                            }
+                        ),
+                    QueryToolStatus.Success
+                )
+                .Contains(line);
+        }
+
         var validationFailed = new QueryToolOutcome
         {
             Status = QueryToolStatus.ValidationFailed,

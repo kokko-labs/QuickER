@@ -26,6 +26,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### AI chat & MCP
 
 - **`set_query` warns about a type the diagram's target DBMS cannot use** — The query is saved, and the response names the place, the reason and the type to use instead. Before, you found out only when code generation stopped with an error
+- **The query definition dialog and `set_query` report "Drop if null or empty" on a parameter that is not a string** — You can still save the query. Before, you found out only when code generation skipped the query with a warning
 
 ### Changed
 
@@ -35,9 +36,14 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 ### Fixed
 
+#### Generated code
+
+- **A remote save on an EF Core server no longer refuses a row deleted during the save with `NotFound` when `InsertWhenUpdateMissing` is set** — It happened to rows with only a unique column and an excluded unbounded binary column to write. The row is inserted, as the QuickER repositories do.
+
 #### DB sync & DDL
 
 - **MySQL type aliases no longer show up as a difference after every sync** — Spellings MySQL rewrites, such as `fixed`, `boolean` and `int(11)`, now compare equal to the imported type. The `nchar`, `nvarchar` and `character` families are also read as strings with their length by code generation and dialect switching
+- **"DB Schema Sync" for Oracle shows the name of the service it connects to** — With a `ServiceName` written in the connection profile file, the confirmation before running and the top of the saved SQL showed a different name
 
 ## [0.10.0] - 2026-12-21
 

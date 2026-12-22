@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.CodeGen.UI.Resources;
@@ -67,9 +68,12 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
     /// <summary>手入力した型トークンを図の方言で使えない理由と直し方（使える・列から借りている・判定できないときは空）</summary>
     /// <remarks>列から借りている間の <see cref="Type"/> は列の DB の型の表記で、型トークンではないので判定しない。</remarks>
     public string TypeProblem =>
-        IsTypeEditable && _resolveType(Type).Message is { } message
+        IsTypeEditable && ResolveTypeToken().Message is { } message
             ? message.Format(null)
             : string.Empty;
+
+    /// <summary>型の欄の型トークンを図の方言で判定する（列から借りている間の <see cref="Type"/> には使わない）</summary>
+    protected QueryTypeTokenResolution ResolveTypeToken() => _resolveType(Type);
 
     partial void OnSourceColumnIdChanged(Guid? oldValue, Guid? newValue)
     {
@@ -103,31 +107,75 @@ public abstract partial class QueryFieldViewModelBase : ObservableObject
 /// <summary>クエリパラメータ 1 件の編集用 ViewModel</summary>
 public partial class QueryParameterViewModel : QueryFieldViewModelBase
 {
+    /// <summary>参照元列 ID から C# の型の名前を引く関数（引けなければ null）</summary>
+    private readonly Func<Guid, string?> _findColumnTypeName;
+
     /// <summary>型トークン導出関数を注入して構築する（既定の名前は <c>param</c>）</summary>
     /// <param name="deriveToken">参照元列 ID → 型の表示（列の宣言型）の導出関数</param>
     /// <param name="deriveCanonicalToken">参照元列 ID → 中立の型トークンの導出関数（省略時は導出しない）</param>
     /// <param name="resolveType">型トークンを図の方言で判定する関数（省略時は判定しない）</param>
+    /// <param name="findColumnTypeName">参照元列 ID → C# の型の名前の関数（省略時は判定しない）</param>
     public QueryParameterViewModel(
         Func<Guid?, string?> deriveToken,
         Func<Guid, string?>? deriveCanonicalToken = null,
-        Func<string, QueryTypeTokenResolution>? resolveType = null
+        Func<string, QueryTypeTokenResolution>? resolveType = null,
+        Func<Guid, string?>? findColumnTypeName = null
     )
         : base(deriveToken, deriveCanonicalToken, resolveType)
     {
+        _findColumnTypeName = findColumnTypeName ?? (_ => null);
         Name = "param";
     }
 
     /// <summary>リスト型か（IN 条件用）</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OmissionProblem))]
     private bool _isList;
 
     /// <summary>引数が null（「空」の印なら空文字列も）のとき、このパラメータを使う条件の項を外すか</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OmissionProblem))]
     private QueryParameterOmission _omitWhen;
 
     /// <summary>生 SQL・手動実装のクエリで引数に null を渡せるか</summary>
     [ObservableProperty]
     private bool _allowNull;
+
+    /// <summary>「null・空なら外す」をこの型で使えない理由と直し方（使える・型を引けないときは空）</summary>
+    /// <remarks>
+    /// 印の欄を表示しているか（簡易 DSL か）は見ない。知らせる側が <see cref="QueryItemViewModel.ShowOmitWhen"/> と合わせて見る。
+    /// 使えない型トークンは <see cref="QueryFieldViewModelBase.TypeProblem"/> だけが知らせる（C# の型を引けないので、ここは空になる）。
+    /// </remarks>
+    public string OmissionProblem
+    {
+        get
+        {
+            var typeName = SourceColumnId is { } columnId
+                ? _findColumnTypeName(columnId)
+                : ResolveTypeToken().Type?.TypeName;
+
+            return QueryDefinitionRules.IsEmptyOmissionUnusable(OmitWhen, IsList, typeName)
+                ? string.Format(
+                    Strings.QueryDialog_ParamEmptyOmissionUnusable,
+                    typeName,
+                    Strings.QueryDialog_ParamOmitWhenNullOrEmpty,
+                    Strings.QueryDialog_ParamOmitWhenNull
+                )
+                : string.Empty;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // 型の入力と参照元列の変更は、どちらも TypeProblem の通知を出す（印を使えるかも同じ型で決まる）
+        if (e.PropertyName == nameof(TypeProblem))
+        {
+            OnPropertyChanged(nameof(OmissionProblem));
+        }
+    }
 
     /// <summary>印の選択肢（常に使う・null なら外す・null・空なら外す）</summary>
     public IReadOnlyList<QueryParameterOmissionOption> OmissionOptions => AllOmissionOptions;
