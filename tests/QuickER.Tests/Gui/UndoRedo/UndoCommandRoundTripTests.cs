@@ -10,6 +10,7 @@ using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.Sqlite;
 using QuickER.Provider.SqlServer;
+using QuickER.Services;
 using QuickER.UndoRedo;
 using QuickER.ViewModels;
 
@@ -76,6 +77,7 @@ public class UndoCommandRoundTripTests
             [typeof(SetPrimaryKeyCommand)] = BuildSetPrimaryKey,
             [typeof(ChangeRelationshipColumnPairsCommand)] = BuildChangeRelationshipColumnPairs,
             [typeof(ChangeTargetDbmsCommand)] = BuildChangeTargetDbms,
+            [typeof(RenameElementsCommand)] = BuildRenameElements,
         };
 
     /// <summary>QuickER.Gui アセンブリに実在する具象 <see cref="IUndoableCommand"/> 実装をすべて返す</summary>
@@ -362,6 +364,24 @@ public class UndoCommandRoundTripTests
         return new UndoScenario(
             new GroupChangeTitleColorCommand(changes, action => action()),
             () => Describe(first) + Describe(second)
+        );
+    }
+
+    private static UndoScenario BuildRenameElements()
+    {
+        var entity = NewEntity("Before");
+        var column = entity.Columns[0];
+
+        return new UndoScenario(
+            new RenameElementsCommand(
+                [
+                    new ElementRename(entity, null, entity.TableName, "After"),
+                    new ElementRename(entity, column, column.Name, "Renamed"),
+                ],
+                action => action(),
+                _ => { }
+            ),
+            () => Describe(entity)
         );
     }
 

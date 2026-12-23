@@ -34,6 +34,7 @@
     <KeyBinding Key="Escape" Command="{Binding ClearSelectionCommand}" />
     <KeyBinding Key="Delete" Command="{Binding DeleteSelectedCommand}" />
     <KeyBinding Key="F" Modifiers="Control" Command="{Binding OpenSearchCommand}" />
+    <KeyBinding Key="H" Modifiers="Control" Command="{Binding OpenReplaceCommand}" />
     <KeyBinding Key="P" Modifiers="Control" Command="{Binding PrintDiagramCommand}" />
 
     <!-- 左右パネルの表示切替（ER 図を広く見るために畳む） -->
@@ -353,6 +354,24 @@
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 検索のカードの文字のボタン（PropertyIconButton と同じ見た目で、幅を文字に合わせる） -->
+    <Style
+      x:Key="SearchCardButton"
+      TargetType="Button"
+      BasedOn="{StaticResource PropertyIconButton}"
+    >
+      <Setter Property="Width" Value="Auto" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Margin" Value="0,0,6,4" />
+      <Setter Property="ContentTemplate">
+        <Setter.Value>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" Margin="12,0" />
+          </DataTemplate>
         </Setter.Value>
       </Setter>
     </Style>
@@ -1899,15 +1918,26 @@
               <DropShadowEffect Color="#88AABB" BlurRadius="10" ShadowDepth="2" Opacity="0.35" />
             </Border.Effect>
             <StackPanel>
-              <!-- 入力行: 検索ボックス + 件数表示 + 閉じるボタン -->
+              <!-- 入力行: 置換の欄の開閉 + 検索ボックス + 大文字小文字の区別 + 件数表示 + 閉じるボタン -->
               <Grid>
                 <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBox
+                <ToggleButton
                   Grid.Column="0"
+                  Style="{StaticResource ZoomControlToggleButton}"
+                  Margin="0,0,4,0"
+                  IsChecked="{Binding IsReplaceVisible}"
+                  Content="⇄"
+                  ToolTip="{x:Static resources:Strings.Replace_ToggleTooltip}"
+                  AutomationProperties.Name="{x:Static resources:Strings.Replace_ToggleTooltip}"
+                />
+                <TextBox
+                  Grid.Column="1"
                   x:Name="SearchTextBox"
                   Style="{StaticResource PropertyInputTextBox}"
                   MinHeight="30"
@@ -1919,8 +1949,17 @@
                     <KeyBinding Key="Enter" Command="{Binding GoToNextMatchCommand}" />
                   </TextBox.InputBindings>
                 </TextBox>
+                <ToggleButton
+                  Grid.Column="2"
+                  Style="{StaticResource ZoomControlToggleButton}"
+                  Margin="4,0,0,0"
+                  IsChecked="{Binding IsSearchCaseSensitive}"
+                  Content="Aa"
+                  ToolTip="{x:Static resources:Strings.Search_CaseSensitiveTooltip}"
+                  AutomationProperties.Name="{x:Static resources:Strings.Search_CaseSensitiveTooltip}"
+                />
                 <TextBlock
-                  Grid.Column="1"
+                  Grid.Column="3"
                   Text="{Binding MatchCountText}"
                   VerticalAlignment="Center"
                   Margin="8,0,4,0"
@@ -1928,7 +1967,7 @@
                   FontSize="12"
                 />
                 <Button
-                  Grid.Column="2"
+                  Grid.Column="4"
                   Style="{StaticResource ZoomControlButton}"
                   Command="{Binding CloseSearchCommand}"
                   Content="✕"
@@ -1936,7 +1975,66 @@
                 />
               </Grid>
 
-              <!-- 候補リスト: DisplayText を表示。クリックで該当エンティティへジャンプ -->
+              <!-- 置換の欄: 置き換える文字 + 今の一致箇所の変更前後と置けない理由 + 1 件ずつ・次へ・一括 -->
+              <StackPanel
+                Margin="0,8,0,0"
+                Visibility="{Binding IsReplaceVisible, Converter={StaticResource BoolToVisibilityConverter}}"
+              >
+                <TextBlock
+                  Text="{x:Static resources:Strings.Replace_TextLabel}"
+                  Foreground="{StaticResource MutedText}"
+                  FontSize="12"
+                  Margin="0,0,0,2"
+                />
+                <TextBox
+                  x:Name="ReplacementTextBox"
+                  Style="{StaticResource PropertyInputTextBox}"
+                  MinHeight="30"
+                  Text="{Binding ReplacementText, UpdateSourceTrigger=PropertyChanged}"
+                  ToolTip="{x:Static resources:Strings.Replace_TextTooltip}"
+                  AutomationProperties.Name="{x:Static resources:Strings.Replace_TextLabel}"
+                  PreviewKeyDown="SearchTextBox_PreviewKeyDown"
+                >
+                  <TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding ReplaceCurrentMatchCommand}" />
+                  </TextBox.InputBindings>
+                </TextBox>
+                <TextBlock
+                  Text="{Binding ReplacePreview}"
+                  ToolTip="{Binding ReplacePreview}"
+                  TextWrapping="Wrap"
+                  Margin="0,6,0,0"
+                  FontSize="12"
+                  Visibility="{Binding ReplacePreview.Length, Converter={StaticResource CountToVisibilityConverter}}"
+                />
+                <TextBlock
+                  Text="{Binding ReplaceProblem}"
+                  TextWrapping="Wrap"
+                  Margin="0,2,0,0"
+                  FontSize="12"
+                  Foreground="#B91C1C"
+                  Visibility="{Binding ReplaceProblem.Length, Converter={StaticResource CountToVisibilityConverter}}"
+                />
+                <WrapPanel Margin="0,8,0,0">
+                  <Button
+                    Style="{StaticResource SearchCardButton}"
+                    Command="{Binding ReplaceCurrentMatchCommand}"
+                    Content="{x:Static resources:Strings.Replace_One}"
+                  />
+                  <Button
+                    Style="{StaticResource SearchCardButton}"
+                    Command="{Binding GoToNextMatchCommand}"
+                    Content="{x:Static resources:Strings.Replace_Next}"
+                  />
+                  <Button
+                    Style="{StaticResource SearchCardButton}"
+                    Command="{Binding ReplaceAllMatchesCommand}"
+                    Content="{x:Static resources:Strings.Replace_All}"
+                  />
+                </WrapPanel>
+              </StackPanel>
+
+              <!-- 候補リスト: 一致した箇所 1 つにつき 1 行。一致した部分を太字にする。クリックで該当エンティティへジャンプ -->
               <ListBox
                 Margin="0,8,0,0"
                 MaxHeight="200"
@@ -1944,10 +2042,22 @@
                 BorderThickness="1"
                 ItemsSource="{Binding SearchResults}"
                 SelectedItem="{Binding SelectedSearchResult, Mode=TwoWay}"
-                DisplayMemberPath="DisplayText"
+                TextSearch.TextPath="DisplayText"
+                SelectionChanged="SearchResultsListBox_SelectionChanged"
                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                 Visibility="{Binding SearchResults.Count, Converter={StaticResource CountToVisibilityConverter}}"
-              />
+              >
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <views:SearchMatchText
+                      BeforeMatch="{Binding BeforeMatch}"
+                      MatchedText="{Binding MatchedText}"
+                      AfterMatch="{Binding AfterMatch}"
+                      ToolTip="{Binding DisplayText}"
+                    />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
             </StackPanel>
           </Border>
 

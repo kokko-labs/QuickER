@@ -8,7 +8,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 /// </summary>
 /// <remarks>
 /// 不変条件: <c>SelectedEntity</c> は <c>Entities</c> の要素か null・<c>SelectedRelationship</c> は <c>Relationships</c> の要素か null・
-/// <c>SelectedColumn</c> は <c>SelectedEntity</c> の列か null・<c>SearchResults</c> の各エンティティは <c>Entities</c> の要素・
+/// <c>SelectedColumn</c> は <c>SelectedEntity</c> の列か null・<c>SearchResults</c> の各エンティティは <c>Entities</c> の要素で、列はそのエンティティの列か null・
 /// 作成中の始点は <c>Entities</c> の要素か null。選択の不変条件の表（<see cref="SelectionInvariantTests"/>）と
 /// 操作の往復の表（<see cref="UndoOperationTests"/>）の各段が使う。
 /// </remarks>
@@ -42,6 +42,13 @@ internal static class SelectionInvariant
         {
             vm.Entities.Should()
                 .Contain(result.Entity, "{0}: 検索結果は図に居るエンティティだけ", step);
+
+            if (result.Column is not null)
+            {
+                result
+                    .Entity.Columns.Should()
+                    .Contain(result.Column, "{0}: 検索結果の列は、そのエンティティの列", step);
+            }
         }
 
         if (vm.PendingRelationshipSource is not null)

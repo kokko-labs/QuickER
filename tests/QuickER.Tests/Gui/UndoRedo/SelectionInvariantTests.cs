@@ -17,7 +17,7 @@ namespace QuickER.Tests.Gui.UndoRedo;
 /// </para>
 /// <para>
 /// 不変条件: <c>SelectedEntity</c> は <c>Entities</c> の要素か null・<c>SelectedRelationship</c> は <c>Relationships</c> の要素か null・
-/// <c>SelectedColumn</c> は <c>SelectedEntity</c> の列か null・<c>SearchResults</c> の各エンティティは <c>Entities</c> の要素・
+/// <c>SelectedColumn</c> は <c>SelectedEntity</c> の列か null・<c>SearchResults</c> の各エンティティは <c>Entities</c> の要素で、列はそのエンティティの列か null・
 /// 作成中の始点は <c>Entities</c> の要素か null。
 /// </para>
 /// </remarks>

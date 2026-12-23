@@ -50,6 +50,7 @@ internal static class UndoOperationDimensions
         [nameof(SetPrimaryKeyCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(ChangeRelationshipColumnPairsCommand)] = [UndoEntry.Screen, UndoEntry.Tool],
         [nameof(ChangeTargetDbmsCommand)] = [UndoEntry.Screen],
+        [nameof(RenameElementsCommand)] = [UndoEntry.Screen],
     };
 
     /// <summary>次元表</summary>

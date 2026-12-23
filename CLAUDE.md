@@ -312,6 +312,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **確認ダイアログの前に図から作った結果は、確認の後で `DiagramRevision` を比べ、変わっていれば当てずに取りやめる**：自動再読込やチャットの編集を古い結果で上書きして捨てる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「確認の間に変わった図」
 - **図の一括置換は `ClearDiagramCollections` を通して解除は Clear の後、`RunBulkDiagramUpdate` で再取得を最外側の終了時 1 回にする**：追跡が漏れて幽霊コマンドが積まれ、所要時間が要素数の積で伸びる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「図の一括置換」
 - **選択・検索結果・作成中リレーションの始点は図から外れた時点で解く**：追跡の外れた要素を編集して履歴に残らず、古い検索結果から削除すると同じ Id の別の表のクエリまで消える。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択・検索結果・作成中リレーションの解除」
+- **検索からの名前の置換は、置けない名前を理由つきで断り、一括は履歴 1 件・改名の通知 1 回で当て、書き換えない制約名と生 SQL に残った古い名前を知らせる。理由と新しい名前の計算は `NameReplacement` だけが持つ**：1 件ずつ通知すると連鎖の改名（`a1 → a2`・`a2 → a3`）で名前付きクエリの条件が別の列を指し、計算を写すと 1 件ずつと一括で置ける名前が割れる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の置換」
 - **図の ViewModel の読み書きプロパティは「Undo で追跡する」か「履歴の外」のどちらかに宣言し、連動変更は 1 履歴に畳み、削除は `IndexedRemoval`**：表に無い新プロパティが履歴に残らず、連動変更が別履歴になる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「Undo の追跡宣言」
 - **選択候補コレクションは `CandidateListSync.SyncTo`（Move）で同期し、選択中の項目を ItemsSource から外さない／当て直しは「候補へ足す → 選択 → 絞る」の順**：ComboBox が null を書き戻して正本を変え、Undo/Redo 中にアプリが落ちる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択候補コレクションの同期」
 - **受け付けない名前（識別子の上限・表せない文字）は DDL の入口と同じ判定で、GUI の確定・ツール応答・方言切替の確認に知らせる**：判定の写しが食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の上限の通知と方言切替の確認」

@@ -92,6 +92,16 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "NameReplacement",
+            "名前の置換の判定の表（一括の一覧で選べる行と理由・古い名前が残った箇所）",
+            ["tests/QuickER.Tests/Gui/ViewModels/NameReplacementTests.cs"],
+            [
+                "src/QuickER.Gui/Services/NameReplacement.cs",
+                "src/QuickER.Gui/Services/RenameLeftovers.cs",
+                "src/QuickER.Gui/ViewModels/ReplaceNamesDialogViewModel.cs",
+            ]
+        ),
+        new(
             "Converters",
             "XAML の表示の値のコンバーターの表（反転のパラメーター・件数のしきい値・null の扱い）",
             [

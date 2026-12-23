@@ -4,6 +4,7 @@ using System.Windows;
 using AwesomeAssertions;
 using QuickER.Behaviors;
 using QuickER.Model;
+using QuickER.Tests.TestDoubles;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.UndoRedo;
@@ -92,7 +93,7 @@ public class LayoutRefreshCountTests
             );
         }
 
-        var vm = new MainViewModel();
+        var vm = new MainViewModel(new StubDialogService(), new StubAppDialogService());
         vm.ReplaceDiagramFromModule(diagram);
 
         return vm;
@@ -187,6 +188,18 @@ public class LayoutRefreshCountTests
             vm => DragBehavior.CancelActiveDrag(),
             false
         ),
+        ["一括更新の中で図の世代が 3 回進む"] = (
+            _ => { },
+            vm =>
+                vm.RunBulkDiagramUpdate(() =>
+                {
+                    for (var i = 0; i < 3; i++)
+                    {
+                        vm.UndoRedo.MarkChanged();
+                    }
+                }),
+            true
+        ),
         ["複数テーブルの削除"] = (
             vm => vm.SelectAllEntitiesCommand.Execute(null),
             vm => vm.DeleteSelectedCommand.Execute(null),
@@ -211,7 +224,25 @@ public class LayoutRefreshCountTests
             vm => vm.RedoCommand.Execute(null),
             true
         ),
+        ["一括の置換"] = (FindParentId, vm => vm.ReplaceAllMatchesCommand.Execute(null), true),
+        ["一括の置換の Undo"] = (
+            vm =>
+            {
+                FindParentId(vm);
+                vm.ReplaceAllMatchesCommand.Execute(null);
+            },
+            vm => vm.UndoCommand.Execute(null),
+            true
+        ),
     };
+
+    /// <summary>どのテーブルにもあるカラム名 ParentId を OwnerId へ置き換える用意をする</summary>
+    private static void FindParentId(MainViewModel vm)
+    {
+        vm.OpenReplaceCommand.Execute(null);
+        vm.SearchQuery = "Parent";
+        vm.ReplacementText = "Owner";
+    }
 
     public static TheoryData<string> OperationNames()
     {
@@ -275,6 +306,48 @@ public class LayoutRefreshCountTests
                             .Rules.Should()
                             .Be(1, "{0} テーブルの {1} で列ルールの適用は 1 回", tables, operation);
                     }
+                }
+            }
+        );
+
+    [Theory(
+        DisplayName = "検索を開いたままの操作で、検索結果の取り直しは操作の終わりの 1 回（ドラッグの途中は 0 回）、テーブル数に依らない"
+    )]
+    [MemberData(nameof(OperationNames))]
+    public void Operation_RescansOpenSearchOnce(string operation) =>
+        Known.Run(
+            nameof(Operation_RescansOpenSearchOnce) + "|" + operation,
+            () =>
+            {
+                var (prepare, operate, _) = Operations[operation];
+
+                // ドラッグの途中と取り消しは図の世代を進めない（世代が進むのは、離して履歴へ積むとき）
+                var expected = operation.StartsWith("グループのドラッグ", StringComparison.Ordinal)
+                    ? 0
+                    : 1;
+
+                foreach (var tables in new[] { 20, 40 })
+                {
+                    var vm = Build(tables);
+                    vm.OpenSearchCommand.Execute(null);
+                    vm.SearchQuery = "Id";
+                    int scans;
+
+                    try
+                    {
+                        prepare(vm);
+                        var before = vm.SearchScanCountForTests;
+                        operate(vm);
+                        scans = vm.SearchScanCountForTests - before;
+                    }
+                    finally
+                    {
+                        DragBehavior.CancelActiveDrag();
+                    }
+
+                    scans
+                        .Should()
+                        .Be(expected, "{0} テーブルの {1} での取り直しの回数", tables, operation);
                 }
             }
         );

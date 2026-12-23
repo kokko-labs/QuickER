@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using QuickER.CodeGen.UI;
+using QuickER.Extensibility;
 using QuickER.Model;
 using QuickER.Tests.TestDoubles;
 
@@ -116,6 +117,47 @@ public class QueryConditionRenameFollowerTests
 
         host.LastReplacedQueries.Should().NotBeNull();
         host.LastReplacedQueries!.Single().Condition.Should().Be("Total > @minAmount");
+    }
+
+    /// <summary>1 回の通知にまとまった改名は、並びの順に全部当て、差し替えは 1 回だけにする</summary>
+    [Fact(DisplayName = "まとめた改名は並びの順に当て、ReplaceQueries は 1 回だけ呼ぶ")]
+    public void ColumnsRenamedTogether_AppliesInOrderAndReplacesOnce()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var host = new StubErDiagramHost
+        {
+            DiagramToReturn = new ErDiagram
+            {
+                Queries =
+                {
+                    new QueryDefinition
+                    {
+                        EntityId = first,
+                        Name = "Chain",
+                        Condition = "a1 = @p AND a2 = @q",
+                    },
+                    new QueryDefinition
+                    {
+                        EntityId = second,
+                        Name = "Other",
+                        Condition = "a1 = @p AND a2 = @q",
+                    },
+                },
+            },
+        };
+        new QueryConditionRenameFollower(host).Attach();
+
+        host.RaiseColumnsRenamed(
+            new ColumnRename(first, "a2", "a3"),
+            new ColumnRename(second, "a1", "b1"),
+            new ColumnRename(first, "a1", "a2")
+        );
+
+        host.LastReplacedQueries!.Select(query => query.Condition)
+            .Should()
+            .Equal("a2 = @p AND a3 = @q", "b1 = @p AND a2 = @q");
+        host.ReplaceQueriesCount.Should().Be(1);
     }
 
     /// <summary>条件式が null のクエリしか無いエンティティのリネームでも差し替えを行わないことを検証する</summary>

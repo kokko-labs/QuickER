@@ -91,7 +91,7 @@ All scenarios succeeded.
 - NoAction / Cascade / SetNull / SetDefault
 - Undo / Redo
 - ズーム、パン、ミニマップ
-- エンティティ検索
+- テーブル名・カラム名の検索と置換
 - 関連のハイライト
 - 複数選択と一括操作
 - PK / FK のみを表示する簡易表示

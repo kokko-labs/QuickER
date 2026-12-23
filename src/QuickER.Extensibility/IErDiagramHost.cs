@@ -52,7 +52,7 @@ public interface IErDiagramHost
     /// <returns>結果テキストと、成功したかどうかのタプル</returns>
     (string Result, bool Success) ExecuteTool(string toolName, string argumentsJson);
 
-    /// <summary>カラム名がユーザー編集・その Undo / Redo で変わったときに発火する（名前付きクエリの条件式追従などに使用）</summary>
+    /// <summary>カラム名がユーザー編集・一括の置換・その Undo / Redo で変わったときに、1 回の操作につき 1 回発火する（名前付きクエリの条件式追従などに使用）</summary>
     event EventHandler<ColumnRenamedEventArgs>? ColumnRenamed;
 
     /// <summary>図の名前付きクエリ定義を丸ごと差し替える。差し替え後の自動保存はホスト実装の責務</summary>

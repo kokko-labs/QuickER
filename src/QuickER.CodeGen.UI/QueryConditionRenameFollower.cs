@@ -33,6 +33,7 @@ public sealed class QueryConditionRenameFollower
     /// リネームされた列を持つエンティティの名前付きクエリの条件式内の列参照を新名へ書き換える
     /// </summary>
     /// <remarks>
+    /// 1 回の操作のリネームは、図を 1 回読んで通知の並びの順に当て、まとめて 1 回だけ差し替える。
     /// 1 件も書き換えなければ <see cref="IErDiagramHost.ReplaceQueries"/> を呼ばない
     /// （無関係なリネームのたびに自動保存を走らせないため）。
     /// </remarks>
@@ -41,14 +42,21 @@ public sealed class QueryConditionRenameFollower
         var queries = _host.GetDiagram().Queries;
         var rewritten = false;
 
-        foreach (var query in queries.Where(query => query.EntityId == e.EntityId))
+        var renamesByEntity = e.Renames.ToLookup(rename => rename.EntityId);
+
+        foreach (var query in queries)
         {
             if (query.Condition is not { } condition)
             {
                 continue;
             }
 
-            var renamed = QueryConditionRenamer.RenameColumn(condition, e.OldName, e.NewName);
+            var renamed = renamesByEntity[query.EntityId]
+                .Aggregate(
+                    condition,
+                    (text, rename) =>
+                        QueryConditionRenamer.RenameColumn(text, rename.OldName, rename.NewName)
+                );
 
             if (!string.Equals(renamed, condition, StringComparison.Ordinal))
             {

@@ -167,14 +167,43 @@ The names kept in a diagram (tables, columns, constraints, named queries, their 
 
 The name is not a database identifier you have to match exactly: when you [sync](database.md) with a database, a table or column whose name differs only in letter case counts as the same element (see the sync notes).
 
+### Replacing part of a name
+
+The search can also replace the text it found in table and column names.
+Open the replacement box with Ctrl+H, or with "⇄" to the left of the search box, and type the new text into it.
+Leaving the box empty deletes the matched text.
+Descriptions, notes, types, constraint names, query names and SQL are not searched and not changed.
+
+| | One at a time | From a list |
+|---|---|---|
+| How | "Replace" replaces the current match and moves to the next one, and "Next" skips it | "Replace all..." lists the names before and after, and replaces the ones you leave checked |
+| What one step changes | One match (a name with two matches takes two steps) | Every match in the checked names |
+| Undo | One Undo per match | One Undo brings back every name |
+| Enter in the replacement box | Works as "Replace" | — |
+
+A name that cannot be used is never skipped silently.
+When the new name would be empty, would contain a line break or a control character, or would duplicate another table or a column of the same table, "Replace" leaves the name as it is and shows the reason, and the list shows the reason beside a name you cannot check.
+
+- **Schema sync treats a renamed table or column as a drop and an add.**
+  Synchronizing an existing database after replacing names can lose the data in the old table or column (see [Detected differences](database.md#detected-differences))
+- **Constraint names and the SQL of queries are not rewritten.**
+  Foreign key names, unique constraint names and query SQL where the old name may remain are reported after the replacement: on the status bar for one at a time, and in a dialog for the list
+- **Column names in the simple DSL conditions of queries follow the new name**, the same as when you rename a column in the properties panel.
+  When the new name cannot be written in a condition (a name that starts with a digit, for example), the condition is left as it is, and the old name in it is reported in the same way.
+  If another column in the same list would then take that old name, the condition would point to the wrong column, so the list does not let you check that column.
+  Neither way checks whether a condition already held the name of a column that no longer exists.
+  When you rename another column to that name, the condition points to that column from then on, and nothing is reported
+
 ## Display and navigation
 
 - **Zoom**: the "−" and "+" on the status bar, click the percentage for 100%, and "⛶" to fit the whole diagram.
   The shortcuts Ctrl+- / Ctrl++ / Ctrl+0 / Ctrl+Shift+0 also work
 - **Minimap**: enabled with the status-bar toggle.
   Shown at the bottom right when the diagram does not fit in the viewport; click / drag to move the view
-- **Search**: Ctrl+F searches table and column names by partial match (case-insensitive).
-  Enter moves to the next match, clicking a candidate jumps to it, and Esc closes the search
+- **Search**: Ctrl+F searches table and column names by partial match (case-insensitive unless you turn on "Aa").
+  A name that contains the text twice counts as two matches.
+  Enter moves to the next match, clicking a candidate jumps to it, and Esc closes the search.
+  Ctrl+H also opens the replacement box (see [Replacing part of a name](#replacing-part-of-a-name))
 - **Relationship highlighting**: selecting an entity or relationship emphasizes the connected elements and dims the unrelated ones
 
 ### Display toggles
@@ -273,6 +302,7 @@ Only when there are unsaved changes does it ask whether to reload (discarding th
 | Delete | Delete the selection |
 | Esc | Clear the entity selection / close the search |
 | Ctrl+F | Search |
+| Ctrl+H | Search and replace |
 | Ctrl+P | Print |
 | F9 / F10 | Show or hide the toolbox / property panel |
 | F11 | Toggle full screen |
@@ -280,6 +310,7 @@ Only when there are unsaved changes does it ask whether to reload (discarding th
 | Ctrl++ / Ctrl+- | Zoom in / zoom out |
 
 While a text box has focus, the control's standard behavior takes precedence.
+For example, Ctrl+Z in the search box or the replacement box undoes your typing, not the last change to the diagram.
 
 ## Related pages
 

@@ -42,6 +42,9 @@ internal sealed class StubErDiagramHost : IErDiagramHost
     /// <summary>直近の <see cref="ReplaceQueries"/> に渡されたクエリ一覧（未呼び出しなら null）</summary>
     public IReadOnlyList<QueryDefinition>? LastReplacedQueries { get; private set; }
 
+    /// <summary><see cref="ReplaceQueries"/> が呼ばれた回数</summary>
+    public int ReplaceQueriesCount { get; private set; }
+
     /// <summary>直近の <see cref="ReplaceDiagram"/> に渡された図（未呼び出しなら null）</summary>
     public ErDiagram? LastReplacedDiagram { get; private set; }
 
@@ -85,8 +88,11 @@ internal sealed class StubErDiagramHost : IErDiagramHost
     }
 
     /// <inheritdoc />
-    public void ReplaceQueries(IReadOnlyList<QueryDefinition> queries) =>
+    public void ReplaceQueries(IReadOnlyList<QueryDefinition> queries)
+    {
         LastReplacedQueries = queries;
+        ReplaceQueriesCount++;
+    }
 
     /// <inheritdoc />
     public string QueriesSavedForm(IReadOnlyList<QueryDefinition> queries) =>
@@ -100,7 +106,11 @@ internal sealed class StubErDiagramHost : IErDiagramHost
 
     /// <summary>テストから <see cref="ColumnRenamed"/> を発火させるためのヘルパー</summary>
     public void RaiseColumnRenamed(Guid entityId, string oldName, string newName) =>
-        ColumnRenamed?.Invoke(this, new ColumnRenamedEventArgs(entityId, oldName, newName));
+        RaiseColumnsRenamed(new ColumnRename(entityId, oldName, newName));
+
+    /// <summary>テストから、1 回の操作の改名をまとめた <see cref="ColumnRenamed"/> を発火させるためのヘルパー</summary>
+    public void RaiseColumnsRenamed(params ColumnRename[] renames) =>
+        ColumnRenamed?.Invoke(this, new ColumnRenamedEventArgs(renames));
 
     /// <summary>テストから <see cref="TargetDbmsChanged"/> を発火させるためのヘルパー</summary>
     public void RaiseTargetDbmsChanged() => TargetDbmsChanged?.Invoke(this, EventArgs.Empty);

@@ -780,6 +780,8 @@ public class DdlEntranceTests
         public PrintOptions? ShowPrintOptionsDialog(string? defaultTitle) => null;
 
         public void ShowAboutDialog(AboutInfo info) { }
+
+        public bool ShowReplaceNamesDialog(ReplaceNamesDialogViewModel viewModel) => false;
     }
 
     /// <summary>図を保存形式のファイルへ書く（新しい形式なら版を 1 つ上げる）</summary>

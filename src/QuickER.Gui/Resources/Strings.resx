@@ -437,8 +437,131 @@
   <data name="Toolbox_RelationshipModeHint" xml:space="preserve">
     <value>Creating relationship: click two entities in order. Click the same entity twice to create a self-referencing relationship.</value>
   </data>
+  <data name="Replace_ToggleTooltip" xml:space="preserve">
+    <value>Show or hide replace (Ctrl+H)</value>
+  </data>
+  <data name="Replace_TextLabel" xml:space="preserve">
+    <value>Replace with</value>
+  </data>
+  <data name="Replace_TextTooltip" xml:space="preserve">
+    <value>Leave empty to delete the matched text</value>
+  </data>
+  <data name="Replace_One" xml:space="preserve">
+    <value>Replace</value>
+  </data>
+  <data name="Replace_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Replace_All" xml:space="preserve">
+    <value>Replace all...</value>
+  </data>
+  <data name="Replace_Preview" xml:space="preserve">
+    <value>{0} → {1}</value>
+  </data>
+  <data name="Replace_RefusalEmpty" xml:space="preserve">
+    <value>The name would be empty.</value>
+  </data>
+  <data name="Replace_RefusalEmptyTablePart" xml:space="preserve">
+    <value>The schema part or the table part of the name would be empty.</value>
+  </data>
+  <data name="Replace_RefusalControlCharacter" xml:space="preserve">
+    <value>The name would contain a line break or a control character.</value>
+  </data>
+  <data name="Replace_RefusalDuplicateTable" xml:space="preserve">
+    <value>A table named '{0}' already exists.</value>
+  </data>
+  <data name="Replace_RefusalDuplicateColumn" xml:space="preserve">
+    <value>The table already has a column named '{0}'.</value>
+  </data>
+  <data name="Replace_RefusalSameAsSelected" xml:space="preserve">
+    <value>'{0}' would get the same name. Clear '{0}' to select this one.</value>
+  </data>
+  <data name="Replace_RefusalCondition" xml:space="preserve">
+    <value>The condition of query '{0}' keeps using '{1}', so it would point to this column.</value>
+  </data>
+  <data name="Replace_NoteTwin" xml:space="preserve">
+    <value>'{0}' would get the same name. You can select only one of them.</value>
+  </data>
+  <data name="Replace_DialogTitle" xml:space="preserve">
+    <value>Replace all</value>
+  </data>
+  <data name="Replace_Introduction" xml:space="preserve">
+    <value>Replace '{0}' with '{1}' in the selected names.</value>
+  </data>
+  <data name="Replace_IntroductionDelete" xml:space="preserve">
+    <value>Delete '{0}' from the selected names.</value>
+  </data>
+  <data name="Replace_SyncWarning" xml:space="preserve">
+    <value>Schema synchronization treats a renamed table or column as a removal and an addition. If you synchronize an existing database, the data in the old table or column can be lost.</value>
+  </data>
+  <data name="Replace_ColumnKind" xml:space="preserve">
+    <value>Kind</value>
+  </data>
+  <data name="Replace_ColumnTable" xml:space="preserve">
+    <value>Table</value>
+  </data>
+  <data name="Replace_ColumnBefore" xml:space="preserve">
+    <value>Before</value>
+  </data>
+  <data name="Replace_ColumnAfter" xml:space="preserve">
+    <value>After</value>
+  </data>
+  <data name="Replace_ColumnNote" xml:space="preserve">
+    <value>Note</value>
+  </data>
+  <data name="Replace_KindTable" xml:space="preserve">
+    <value>Table</value>
+  </data>
+  <data name="Replace_KindColumn" xml:space="preserve">
+    <value>Column</value>
+  </data>
+  <data name="Replace_SelectedCount" xml:space="preserve">
+    <value>{0} of {1} selected</value>
+  </data>
+  <data name="Replace_SelectAll" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="Replace_ClearAll" xml:space="preserve">
+    <value>Clear all</value>
+  </data>
+  <data name="Replace_NothingChanges" xml:space="preserve">
+    <value>No name would change.</value>
+  </data>
+  <data name="Replace_DiagramChanged" xml:space="preserve">
+    <value>The diagram changed while the list was open, so nothing was replaced. Open the list again.</value>
+  </data>
+  <data name="Replace_Done" xml:space="preserve">
+    <value>Names replaced: {0}</value>
+  </data>
+  <data name="Replace_DoneWithLeftovers" xml:space="preserve">
+    <value>Names replaced: {0}. The old names may remain in the following places, which were not changed.</value>
+  </data>
+  <data name="Replace_LeftoverForeignKey" xml:space="preserve">
+    <value>Foreign key name '{0}' ({1})</value>
+  </data>
+  <data name="Replace_LeftoverUniqueConstraint" xml:space="preserve">
+    <value>Unique constraint name '{0}' ({1})</value>
+  </data>
+  <data name="Replace_LeftoverRawSql" xml:space="preserve">
+    <value>SQL of query '{0}' ({1})</value>
+  </data>
+  <data name="Replace_LeftoverCondition" xml:space="preserve">
+    <value>Condition of query '{0}' ({1})</value>
+  </data>
+  <data name="Replace_LeftoverSeparator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="Status_RenameLeftovers" xml:space="preserve">
+    <value>The old name may remain in: {0}</value>
+  </data>
+  <data name="Undo_RenameElements" xml:space="preserve">
+    <value>Replace names: {0}</value>
+  </data>
   <data name="Search_Tooltip" xml:space="preserve">
-    <value>Search table and column names by partial match (case-insensitive)</value>
+    <value>Search table and column names by partial match</value>
+  </data>
+  <data name="Search_CaseSensitiveTooltip" xml:space="preserve">
+    <value>Match case</value>
   </data>
   <data name="Search_CloseTooltip" xml:space="preserve">
     <value>Close search (Esc)</value>

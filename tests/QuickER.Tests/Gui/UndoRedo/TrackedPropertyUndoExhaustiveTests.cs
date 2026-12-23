@@ -197,6 +197,9 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
         ),
         ["MainViewModel.IsSearchOverlayVisible"] = (Exclusion.OutsideHistory, "検索の表示状態"),
         ["MainViewModel.SearchQuery"] = (Exclusion.OutsideHistory, "検索の表示状態"),
+        ["MainViewModel.IsSearchCaseSensitive"] = (Exclusion.OutsideHistory, "検索の表示状態"),
+        ["MainViewModel.IsReplaceVisible"] = (Exclusion.OutsideHistory, "置換の欄の表示状態"),
+        ["MainViewModel.ReplacementText"] = (Exclusion.OutsideHistory, "置換の欄の表示状態"),
         ["MainViewModel.SelectedSearchResult"] = (Exclusion.OutsideHistory, "検索の表示状態"),
         ["MainViewModel.ViewportContentBounds"] = (
             Exclusion.OutsideHistory,

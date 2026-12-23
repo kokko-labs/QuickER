@@ -344,6 +344,24 @@ public partial class MainWindow : Window
             return;
         }
 
+        // 開いている検索のカードに置換の欄を出したら、置換の欄へフォーカスする（カードごと開いたときは検索ボックスが先）
+        if (e.PropertyName == nameof(MainViewModel.IsReplaceVisible))
+        {
+            if (_viewModel is { IsReplaceVisible: true, IsSearchOverlayVisible: true })
+            {
+                Dispatcher.BeginInvoke(
+                    DispatcherPriority.Loaded,
+                    new Action(() =>
+                    {
+                        ReplacementTextBox.Focus();
+                        ReplacementTextBox.SelectAll();
+                    })
+                );
+            }
+
+            return;
+        }
+
         if (e.PropertyName != nameof(MainViewModel.ZoomLevel))
         {
             return;
@@ -404,6 +422,16 @@ public partial class MainWindow : Window
         {
             _viewModel.CloseSearchCommand.Execute(null);
             e.Handled = true;
+        }
+    }
+
+    /// <summary>フォーカス中の検索結果が、候補リストの見える範囲に入るようにする</summary>
+    /// <remarks>一致した箇所 1 つにつき 1 行なので、Enter で進むと見える範囲をすぐに越える。</remarks>
+    private void SearchResultsListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: { } selected } listBox)
+        {
+            listBox.ScrollIntoView(selected);
         }
     }
 

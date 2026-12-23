@@ -87,5 +87,7 @@ public class MainViewModelDependencyInjectionTests
         public PrintOptions? ShowPrintOptionsDialog(string? defaultTitle) => null;
 
         public void ShowAboutDialog(AboutInfo info) => ShownAboutInfos.Add(info);
+
+        public bool ShowReplaceNamesDialog(ReplaceNamesDialogViewModel viewModel) => false;
     }
 }

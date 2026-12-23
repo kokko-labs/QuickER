@@ -476,18 +476,6 @@ internal static partial class SourceRules
                     "varcolumn=newColumn{Name=columnName,Description=GetCellText(worksheet,row,3),DataType=data",
                     1,
                     "照合ではない（キー欄の PK / FK の記号）"
-                ),
-                new(
-                    "src/QuickER.Gui/ViewModels/MainViewModel.Search.cs",
-                    "(entity.TableName??string.Empty).Contains(query,StringComparison.OrdinalIgnoreCase)",
-                    1,
-                    "部分一致の検索（同一性の判定ではない）"
-                ),
-                new(
-                    "src/QuickER.Gui/ViewModels/MainViewModel.Search.cs",
-                    "(column.Name??string.Empty).Contains(query,StringComparison.OrdinalIgnoreCase)",
-                    1,
-                    "部分一致の検索（同一性の判定ではない）"
                 )
             ),
             // 方言名の文字列は方言の宣言（QuickER.Dialects）に置き、機能は方言の宣言に問い合わせる（規則 1・3）。

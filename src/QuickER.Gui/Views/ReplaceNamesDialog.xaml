@@ -1,0 +1,161 @@
+<Window
+  x:Class="QuickER.Views.ReplaceNamesDialog"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:resources="clr-namespace:QuickER.Resources"
+  Title="{x:Static resources:Strings.Replace_DialogTitle}"
+  Width="900"
+  Height="560"
+  MinWidth="640"
+  MinHeight="360"
+  ShowInTaskbar="False"
+  WindowStartupLocation="CenterOwner"
+  FontFamily="Segoe UI, Yu Gothic UI, Meiryo"
+  FontSize="13"
+  Background="{DynamicResource WindowBackground}"
+>
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <!-- 配色・ボタンの共通スタイルは共有テーマ辞書から取り込む -->
+        <ResourceDictionary Source="pack://application:,,,/QuickER.Gui.Common;component/Themes/DialogTheme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- 一覧のセルの文字列: 幅に収まらない分は省き、全文をツールチップで見せる -->
+      <Style x:Key="CellText" TargetType="TextBlock">
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+      </Style>
+    </ResourceDictionary>
+  </Window.Resources>
+
+  <DockPanel Margin="14">
+    <StackPanel DockPanel.Dock="Top">
+      <TextBlock Text="{Binding Introduction}" TextWrapping="Wrap" />
+      <TextBlock
+        Text="{x:Static resources:Strings.Replace_SyncWarning}"
+        TextWrapping="Wrap"
+        Margin="0,6,0,0"
+        Foreground="{StaticResource ErrorText}"
+      />
+      <DockPanel Margin="0,12,0,6">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button
+            Content="{x:Static resources:Strings.Replace_SelectAll}"
+            Margin="0,0,8,0"
+            Style="{StaticResource SecondaryButton}"
+            Command="{Binding SelectAllCommand}"
+          />
+          <Button
+            Content="{x:Static resources:Strings.Replace_ClearAll}"
+            Style="{StaticResource SecondaryButton}"
+            Command="{Binding ClearAllCommand}"
+          />
+        </StackPanel>
+        <TextBlock Text="{Binding SelectedCountText}" VerticalAlignment="Center" />
+      </DockPanel>
+    </StackPanel>
+
+    <StackPanel
+      DockPanel.Dock="Bottom"
+      Orientation="Horizontal"
+      HorizontalAlignment="Right"
+      Margin="0,14,0,0"
+    >
+      <Button
+        Content="{x:Static resources:Strings.Replace_One}"
+        MinWidth="80"
+        Margin="0,0,8,0"
+        IsDefault="True"
+        IsEnabled="{Binding HasSelection}"
+        Style="{StaticResource PrimaryButton}"
+        Click="OnReplaceClick"
+      />
+      <Button
+        Content="{x:Static resources:Strings.Common_Cancel}"
+        MinWidth="80"
+        IsCancel="True"
+        Style="{StaticResource SecondaryButton}"
+      />
+    </StackPanel>
+
+    <!-- 数千件でも開けるように、見えている行だけを作る -->
+    <ListView
+      x:Name="RowsListView"
+      ItemsSource="{Binding Rows}"
+      BorderBrush="{StaticResource FieldBorder}"
+      VirtualizingPanel.IsVirtualizing="True"
+      VirtualizingPanel.VirtualizationMode="Recycling"
+      TextSearch.TextPath="OldName"
+      PreviewKeyDown="OnRowsPreviewKeyDown"
+      SizeChanged="OnRowsSizeChanged"
+    >
+      <ListView.ItemContainerStyle>
+        <Style TargetType="ListViewItem">
+          <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsSelectable}" Value="False">
+              <Setter Property="Foreground" Value="{StaticResource MutedText}" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ListView.ItemContainerStyle>
+      <ListView.View>
+        <!-- テーブル・変更前・変更後・注意の 4 列の幅は、残りの幅を分け合う比率（OnRowsSizeChanged） -->
+        <GridView AllowsColumnReorder="False">
+          <GridViewColumn Width="34">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <CheckBox
+                  IsChecked="{Binding IsSelected}"
+                  IsEnabled="{Binding IsSelectable}"
+                  AutomationProperties.Name="{Binding OldName}"
+                />
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+          <GridViewColumn Width="70" Header="{x:Static resources:Strings.Replace_ColumnKind}">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Style="{StaticResource CellText}" Text="{Binding KindText}" />
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+          <GridViewColumn Width="150" Header="{x:Static resources:Strings.Replace_ColumnTable}">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Style="{StaticResource CellText}" Text="{Binding TableName}" />
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+          <GridViewColumn Width="160" Header="{x:Static resources:Strings.Replace_ColumnBefore}">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Style="{StaticResource CellText}" Text="{Binding OldName}" />
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+          <GridViewColumn Width="160" Header="{x:Static resources:Strings.Replace_ColumnAfter}">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock Style="{StaticResource CellText}" Text="{Binding NewName}" />
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+          <GridViewColumn Width="265" Header="{x:Static resources:Strings.Replace_ColumnNote}">
+            <GridViewColumn.CellTemplate>
+              <DataTemplate>
+                <TextBlock
+                  Style="{StaticResource CellText}"
+                  Text="{Binding Note}"
+                  TextWrapping="Wrap"
+                />
+              </DataTemplate>
+            </GridViewColumn.CellTemplate>
+          </GridViewColumn>
+        </GridView>
+      </ListView.View>
+    </ListView>
+  </DockPanel>
+</Window>
