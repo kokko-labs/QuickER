@@ -11,7 +11,7 @@ public static class AiModelCatalog
     public const string DefaultOpenAiModel = "gpt-6.2-sol";
 
     /// <summary>
-    /// OpenAI の候補モデル一覧（2026-11 末時点。GPT-6 ファミリーの 6.2-astra=最上位・6.2-sol=バランス・
+    /// OpenAI の候補モデル一覧（2026-12 末時点。GPT-6 ファミリーの 6.3-astra=最上位・6.2-sol=バランス・
     /// 6.1-terra=視覚・コンピューター操作・文章向けの速く効率的な段・luna=低コスト大量処理向けで、
     /// 公式の一覧と同じく上位から順に並べる。既定を Sol とするのは、OpenAI のモデル一覧が
     /// 知能とコストの釣り合いを取るモデルとして Sol を挙げているため＝段の名前ではなく位置づけで選ぶ）。
@@ -21,25 +21,25 @@ public static class AiModelCatalog
     /// </summary>
     public static readonly IReadOnlyList<string> OpenAiModels =
     [
-        "gpt-6.2-astra",
+        "gpt-6.3-astra",
         "gpt-6.2-sol", // = DefaultOpenAiModel
         "gpt-6.1-terra",
         "gpt-6-luna",
     ];
 
     /// <summary>Anthropic (Claude) の既定モデル名（速度と知能のバランス型）</summary>
-    public const string DefaultClaudeModel = "claude-sonnet-5-5";
+    public const string DefaultClaudeModel = "claude-sonnet-5-6";
 
     /// <summary>
-    /// Anthropic (Claude) の候補モデル一覧（2026-11 末時点。fable-5-2=最上位・opus-5-5=長時間のエージェント作業と
-    /// コーディング向け・sonnet-5-5=速度と知能のバランス・haiku-5-5=最速で、上位から順に並べる）。
+    /// Anthropic (Claude) の候補モデル一覧（2026-12 末時点。fable-5-2=最上位・opus-5-6=長時間のエージェント作業と
+    /// コーディング向け・sonnet-5-6=速度と知能のバランス・haiku-5-5=最速で、上位から順に並べる）。
     /// 並び順と既定の関係・旧世代の扱いは <see cref="OpenAiModels"/> と同じ
     /// </summary>
     public static readonly IReadOnlyList<string> ClaudeModels =
     [
         "claude-fable-5-2",
-        "claude-opus-5-5",
-        "claude-sonnet-5-5", // = DefaultClaudeModel
+        "claude-opus-5-6",
+        "claude-sonnet-5-6", // = DefaultClaudeModel
         "claude-haiku-5-5",
     ];
 

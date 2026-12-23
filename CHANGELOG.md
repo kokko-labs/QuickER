@@ -44,6 +44,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
 
+#### AI chat & mock generation
+
+- **Three of the suggested AI models move to a newer generation** — OpenAI and Codex list `gpt-6.3-astra`, and Claude with an API key lists `claude-opus-5-6` and `claude-sonnet-5-6` (the default). You can still type the name of a model that left the list, and a model you saved for Codex stays as it is
+- **Some of the new models come with conditions set by their providers** — `gpt-6.3-astra` in the Codex CLI signed in with ChatGPT needs CLI version 0.177.1 or later. `claude-opus-5-6` requires 30-day data retention, unless your organization is eligible to use it with zero data retention, and the API returns an error for a request that doesn't meet this
+
 ### Fixed
 
 #### Generated code
