@@ -266,7 +266,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 固定メンバーのうち表示名解決ヘルパ（<see cref="GeneratedFixedMemberNames.EditModelDisplayNameHelpers"/>）だけは
     /// 列挙しない。衝突時は表示名機構ごと省略して生成を完走させる救済（Warning）が先に働くため、Error にすると
     /// 救済済みの図を誤って弾く。基底クラス（<c>EditModelBase</c>）にしかない名前も同様に対象外
-    /// （同名の列プロパティは CS0108 の警告でコンパイル可能なので、Error にすると正当な図を弾く）。
+    /// （同名の列プロパティは <c>new</c> を付けて宣言し、基底のメンバーは基底の型を通して読むので、Error にすると正当な図を弾く）。
     /// </para>
     /// </remarks>
     private static IEnumerable<GeneratedMemberName> CollectEditModelMemberNames(

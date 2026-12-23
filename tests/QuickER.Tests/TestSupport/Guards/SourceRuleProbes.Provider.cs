@@ -1424,6 +1424,43 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // カスケードの子を直に読む呼び出し（1 行・改行をはさむ書き方）を直前に宣言した型の名前で拾い、宣言・XmlDoc の cref・
+            // GraphSaveWalk の ChildrenOf は拾わない
+            new SourceRuleProbe(
+                "template-cascade-children-callers-forms",
+                "template-cascade-children-callers",
+                [
+                    new ProbeFile(
+                        "Probe.scriban",
+                        """
+                        public abstract class First
+                        {
+                            /// <summary>The class walks <see cref="First.EnumerateCascadeChildren"/> (once).</summary>
+                            public IEnumerable<First> EnumerateCascadeChildren()
+                            {
+                                foreach (var child in entity.EnumerateCascadeChildren())
+                                foreach (var other in walk.ChildrenOf(entity))
+                            }
+
+                            private sealed class Nested
+                            {
+                                private bool Any() => entity
+                                    .EnumerateCascadeChildren()
+                                    .Any();
+                            }
+                        }
+
+                        {{ infra_visibility }} static class Second
+                        {
+                            private static void Walk() => row.EnumerateCascadeChildren();
+                        }
+                        """,
+                        "First: EnumerateCascadeChildren",
+                        "Nested: EnumerateCascadeChildren",
+                        "Second: EnumerateCascadeChildren"
+                    ),
+                ]
+            ),
             // 文字列リテラル（普通・逐語・生・UTF-8）と補間の文字の部分の、前置きを大文字小文字を無視して含む値を拾い、コメント・XmlDoc・
             // 前置きの途中で切れた綴り・識別子は拾わない。.g.cs は読まない
             new SourceRuleProbe(

@@ -531,8 +531,8 @@ public enum WriteEnding
 /// <param name="Ending">結末</param>
 /// <param name="Shape">子のコレクションの形</param>
 /// <remarks>
-/// リモートの要求は循環を <c>null</c> で書くので（<c>IgnoreCycles</c>。説明書のスキーマに合わない）、リモートの実装先では子のコレクションに
-/// 自分自身を入れない。親参照は要求に載らない。
+/// リモートの 2 つの実装先では、要求の本文を通信の照合（<c>OpenApiWireCheck</c>）が説明書と照らす。1 行だけを扱う口が子の一覧を
+/// 送ると、自分自身の位置が <c>null</c> になってスキーマに合わず、赤になる。
 /// </remarks>
 public sealed record WriteFilledNavigationsOp(
     RowWrite Write,
@@ -545,39 +545,13 @@ public sealed record WriteFilledNavigationsOp(
 
     public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
     {
-        var row = SelfReferencingRow.New(
+        var row = FilledNavigations.Build(
             ForeignKey,
-            Write == RowWrite.Insert || Ending == WriteEnding.Gone ? 9 : 3
+            Write == RowWrite.Insert || Ending == WriteEnding.Gone ? 9 : 3,
+            Ending == WriteEnding.Refused,
+            Shape
         );
-        var before = SelfReferencingRow.New(ForeignKey, 4);
-        var after = SelfReferencingRow.New(ForeignKey, 5);
-        SelfReferencingRow.Point(row, ForeignKey, 4, row);
-        EntityBaseCore[] children = ParityBackendKinds.IsRemote(backend.Kind)
-            ? [before, after]
-            : [before, row, after];
-
-        if (row is CustomerEntity customer)
-        {
-            customer.Customers = Shaped<CustomerEntity>(children);
-
-            if (Ending == WriteEnding.Refused)
-            {
-                customer.Code = CodeValue.Create(CustomerRow.DefaultCode(1));
-            }
-        }
-        else
-        {
-            var employee = (EmployeeEntity)row;
-            employee.EmployeesByManager = Shaped<EmployeeEntity>(children);
-            employee.EmployeeBySuccessor = employee;
-            employee.Mentor = (EmployeeEntity)after;
-
-            // 後継は一意で、行 2 は行 6 の後継
-            employee.SuccessorId = IdValue.Create(Ending == WriteEnding.Refused ? 2 : 5);
-            employee.Successor = employee;
-        }
-
-        var held = Held(row);
+        var held = FilledNavigations.Held(row);
         string ending;
 
         try
@@ -599,6 +573,113 @@ public sealed record WriteFilledNavigationsOp(
             ending = "refused";
         }
 
+        return $"{ending} {SelfReferencingRow.Columns(row)} {FilledNavigations.Changed(row, held)}";
+    }
+}
+
+/// <summary>保存せずに 1 行を照会する口</summary>
+public enum RowCheck
+{
+    /// <summary><c>CheckUniquenessAsync</c></summary>
+    Uniqueness,
+
+    /// <summary><c>CheckReferencesAsync</c></summary>
+    References,
+}
+
+/// <summary>
+/// 自分自身を含む行を両端のナビゲーションに入れた行 3 を <c>CheckUniquenessAsync</c>・<c>CheckReferencesAsync</c> で照会する。戻り値は
+/// 照会の結果と、照会した後に元の形でなくなったナビゲーションの名前
+/// </summary>
+/// <param name="Check">照会</param>
+/// <param name="ForeignKey"><see cref="SelfForeignKey.Manager"/>（社員）か <see cref="SelfForeignKey.Referrer"/>（顧客）</param>
+/// <param name="Shape">子のコレクションの形</param>
+/// <remarks>要求の本文を通信の照合が説明書と照らすのは <see cref="WriteFilledNavigationsOp"/> と同じ。</remarks>
+public sealed record CheckFilledNavigationsOp(
+    RowCheck Check,
+    SelfForeignKey ForeignKey,
+    ParityCollectionShape Shape
+) : ParityOp
+{
+    public override string Name => $"CheckFilledNavigations:{ForeignKey}:{Check}";
+
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        var row = FilledNavigations.Build(ForeignKey, 3, takesUsedValue: true, Shape);
+        var held = FilledNavigations.Held(row);
+        var result = row is CustomerEntity customer
+            ? await CheckAsync(backend.Customers, customer, ct)
+            : await CheckAsync(
+                backend.Remote<IEmployeeRemoteRepository>(),
+                (EmployeeEntity)row,
+                ct
+            );
+
+        return $"{result} {FilledNavigations.Changed(row, held)}";
+    }
+
+    private async Task<string> CheckAsync<TEntity, TKey>(
+        IRemoteRepository<TEntity, TKey> repository,
+        TEntity row,
+        CancellationToken ct
+    )
+        where TEntity : EntityBaseCore, new() =>
+        Check == RowCheck.Uniqueness
+            ? CheckUniquenessOp.Format(await repository.CheckUniquenessAsync(row, ct))
+            : CheckReferencesOp.Format(await repository.CheckReferencesAsync(row, ct));
+}
+
+/// <summary>自分自身を含む行を両端のナビゲーションに入れた行の組み立てと、ナビゲーションの控え</summary>
+public static class FilledNavigations
+{
+    /// <summary>行を組む（子の一覧は行 4・自分・行 5）</summary>
+    /// <param name="foreignKey"><see cref="SelfForeignKey.Manager"/>（社員）か <see cref="SelfForeignKey.Referrer"/>（顧客）</param>
+    /// <param name="id">行の Id</param>
+    /// <param name="takesUsedValue">一意な列（顧客のコード・社員の後継）に、ほかの行の値を入れるか</param>
+    /// <param name="shape">子のコレクションの形</param>
+    public static EntityBaseCore Build(
+        SelfForeignKey foreignKey,
+        int id,
+        bool takesUsedValue,
+        ParityCollectionShape shape
+    )
+    {
+        var row = SelfReferencingRow.New(foreignKey, id);
+        var before = SelfReferencingRow.New(foreignKey, 4);
+        var after = SelfReferencingRow.New(foreignKey, 5);
+        SelfReferencingRow.Point(row, foreignKey, 4, row);
+        EntityBaseCore[] children = [before, row, after];
+
+        if (row is CustomerEntity customer)
+        {
+            customer.Customers = Shaped<CustomerEntity>(children, shape);
+
+            if (takesUsedValue)
+            {
+                customer.Code = CodeValue.Create(CustomerRow.DefaultCode(1));
+            }
+        }
+        else
+        {
+            var employee = (EmployeeEntity)row;
+            employee.EmployeesByManager = Shaped<EmployeeEntity>(children, shape);
+            employee.EmployeeBySuccessor = employee;
+            employee.Mentor = (EmployeeEntity)after;
+
+            // 後継は一意で、行 2 は行 6 の後継
+            employee.SuccessorId = IdValue.Create(takesUsedValue ? 2 : 5);
+            employee.Successor = employee;
+        }
+
+        return row;
+    }
+
+    /// <summary>控えた後に元の形でなくなったナビゲーションの名前（<c>changed=[…]</c>）</summary>
+    public static string Changed(
+        EntityBaseCore row,
+        IReadOnlyList<(string Name, object? Value, object[] Rows)> held
+    )
+    {
         var changed = Held(row)
             .Zip(held)
             .Where(pair =>
@@ -610,11 +691,13 @@ public sealed record WriteFilledNavigationsOp(
             )
             .Select(pair => pair.First.Name);
 
-        return $"{ending} {SelfReferencingRow.Columns(row)} changed=[{string.Join(",", changed)}]";
+        return $"changed=[{string.Join(",", changed)}]";
     }
 
     /// <summary>行のナビゲーションが持つインスタンスと、コレクションの中の行（持っている順）</summary>
-    private static List<(string Name, object? Value, object[] Rows)> Held(EntityBaseCore row) =>
+    public static IReadOnlyList<(string Name, object? Value, object[] Rows)> Held(
+        EntityBaseCore row
+    ) =>
         [
             .. row.GetType()
                 .GetProperties()
@@ -633,17 +716,20 @@ public sealed record WriteFilledNavigationsOp(
                 }),
         ];
 
-    private ICollection<TEntity> Shaped<TEntity>(EntityBaseCore[] rows)
+    private static ICollection<TEntity> Shaped<TEntity>(
+        EntityBaseCore[] rows,
+        ParityCollectionShape shape
+    )
         where TEntity : EntityBaseCore
     {
         var items = rows.Cast<TEntity>().ToArray();
 
-        return Shape switch
+        return shape switch
         {
             ParityCollectionShape.List => items.ToList(),
             ParityCollectionShape.Array => items,
             ParityCollectionShape.ReadOnly => items.ToList().AsReadOnly(),
-            _ => throw new ArgumentOutOfRangeException(nameof(Shape), Shape, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
         };
     }
 }

@@ -216,6 +216,13 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
   - 2.x・3.x の両対応のガード：`CodegenCaseTests` の行 `compile-single-option-generate-openapi`・`compile-query-include-remote-openapi` の段 `compile:openapi3`（生成物を net11.0 の参照パック・`Microsoft.AspNetCore.OpenApi` 11.0.0・Microsoft.OpenApi 3.11.0 でコンパイルし、エラーも警告も赤。判定役は `OpenApi3Compile`）・`CodegenCaseTests.OpenApiCompileRows_CarryOpenApi3Stage`（段を持つ行と、OpenAPI＋リモート・インライン・層別でないコンパイルの行がちょうど一致）・参照の組の自己検査（`OpenApi3ReferenceSet`。System.Runtime・AspNetCore.OpenApi が主版 11、Microsoft.OpenApi が主版 3 でなければ名指しの例外。版は `QuickER.Tests.csproj` のプロパティの 1 か所で、PackageDownload は lock ファイルに載らない）・`OpenApiDocumentDriftTests` の関係（NULL 許容の結果を `oneOf` で書くホストの形に書き換えても、null の選択肢を型の配列へ畳むと承認ファイルと同じ）。mutation 実証済み（3 か所の列挙と 200 の本文の取り方を 2.x の形へ戻すと段 `compile:openapi3` が赤・3.x だけの型名を書くと 2.x の段 `compile` が赤・版を 2.13.0 へ向けると自己検査が赤・行の段を外すと表の不変条件が赤・`oneOf` の選択肢の format を残すと承認テストが赤。`InlineMediaOf` の腕は上の確かめられない範囲）。
   - 通信の照合の JSON Schema の検証は JsonSchema.Net 8.0.5（MIT の最後の版）に固定する。9.0.0 から OSMF EULA になるので上げない（`Directory.Packages.props` のコメント）。
 
+## 1 行だけの要求は列だけを運ぶ
+
+- 生成クライアントの Insert・Update・CheckUniqueness・CheckReferences は、要求の本文を `RemoteJson.RowOnly`（`RemoteJson.Options` から作り、`[NavigationReference]` のプロパティを書かない設定）で書く。サーバーのこの 4 つの操作は行の列だけを読む。グラフ保存は子が保存の対象なので `RemoteJson.Options` のまま運ぶ（自分の下に自分を持つ行はその位置を外す。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「自分の下に自分を持つ行」）
+  - 理由：`ReferenceHandler.IgnoreCycles` は、書いている途中の先祖をもう一度書く位置を `null` にする。自己参照の表で行が自分自身を子の一覧に持つと、一覧の要素が `null` になり、説明書のスキーマに合わない。`IncludeJsonIgnoreOnParentNavigation` を無効にして親参照が本文に載る構成でも、同じ設定が親参照を書かない
+  - `RowOnly` は internal で、公開の面を増やさない（クライアントの固定部と同じアセンブリにある）。応答は `Options` のまま
+- ガード：実装先の一致のシナリオ `self-reference-filled-*`（子の一覧に自分自身を入れた行を、挿入・更新・一意と参照の照会へ、コレクションの 3 つの形で渡す。実装先 Remote の通信の照合が要求の本文を説明書と照らす）。mutation 実証済み（挿入・更新・2 つの照会のそれぞれで `RowOnly` を外す）
+
 ## Include の応答は読んだ親だけを運ぶ
 
 - 親参照のナビゲーションは `[JsonIgnore]` なので、`RemoteJson.Options` では運ばない。一緒に取るナビゲーションを持つ名前付きクエリの応答だけを、公開の設定 `RemoteJson.WithParentReferences`（`RemoteJson.Options` から作り、修飾子 `NavigationJson.IncludeNavigationProperties` を足したもの）で書き、生成クライアントも同じ設定で読む。汎用のエンドポイントと保存の要求は今のまま運ばない

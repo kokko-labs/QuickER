@@ -398,8 +398,7 @@ public static class EntityGraphSaver
 {
     /// <summary>Returns whether the entity itself, or (when cascading) any child, has changes.</summary>
     public static bool HasChanges(EntityBaseCore entity, bool cascade) =>
-        entity.HasChanges
-        || (cascade && entity.EnumerateCascadeChildren().Any(child => HasChanges(child, true)));
+        GraphSaveWalk.HasChanges(entity, cascade);
 
     /// <summary>Finalizes saved entities to Unchanged after commit.</summary>
     public static void AcceptChanges(EntityBaseCore entity, bool cascade) =>
@@ -415,6 +414,14 @@ public static class EntityGraphSaver
         EntityBaseCore entity,
         bool cascade,
         IReadOnlySet<EntityBaseCore>? skip
+    ) => AcceptChanges(entity, cascade, skip, new GraphSaveWalk());
+
+    /// <summary>Finalizes one row of the walk and the rows below it.</summary>
+    private static void AcceptChanges(
+        EntityBaseCore entity,
+        bool cascade,
+        IReadOnlySet<EntityBaseCore>? skip,
+        GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
@@ -430,9 +437,9 @@ public static class EntityGraphSaver
 
         if (cascade)
         {
-            foreach (var child in entity.EnumerateCascadeChildren())
+            foreach (var child in walk.ChildrenOf(entity))
             {
-                AcceptChanges(child, true, skip);
+                AcceptChanges(child, true, skip, walk);
             }
 
             // The children the save deleted leave the collection (they stay Removed themselves)
@@ -694,6 +701,12 @@ public static class InMemoryUniqueness
     private static IReadOnlyList<InMemoryUniqueConstraint> Build(Type entityType)
     {
         var constraints = new List<InMemoryUniqueConstraint>();
+        // Looked up among the columns: a column may share its name with a member of the base class, and looking the name up on
+        // the type is ambiguous when the two have different types
+        var columns = entityType
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.IsDefined(typeof(ColumnAttribute)))
+            .ToArray();
 
         foreach (var attribute in entityType.GetCustomAttributes<UniqueConstraintAttribute>())
         {
@@ -707,13 +720,7 @@ public static class InMemoryUniqueness
 
             foreach (var propertyName in attribute.PropertyNames)
             {
-                if (
-                    entityType.GetProperty(
-                        propertyName,
-                        BindingFlags.Public | BindingFlags.Instance
-                    )
-                        is { } property
-                )
+                if (Array.Find(columns, column => column.Name == propertyName) is { } property)
                 {
                     properties.Add(property);
                 }
@@ -2713,7 +2720,8 @@ internal static class InMemoryCascade
         List<(EntityBaseCore Entity, SaveOperation Operation)>? records = null,
         bool changesAlreadyVerified = false,
         GraphSaveOrder? order = null,
-        bool requireAllOperations = false
+        bool requireAllOperations = false,
+        GraphSaveWalk? walk = null
     )
     {
         // If the caller already verified HasChanges, skip the redundant graph traversal here (recursion into children keeps the default false so each branch is checked).
@@ -2722,6 +2730,7 @@ internal static class InMemoryCascade
             return 0;
         }
 
+        walk ??= new GraphSaveWalk();
         var rows = 0;
         var entityType = entity.GetType();
         var key = InMemoryDataStore.KeyOf(entity);
@@ -2730,9 +2739,9 @@ internal static class InMemoryCascade
         {
             if (cascadeDelete)
             {
-                foreach (var child in entity.EnumerateCascadeChildren())
+                foreach (var child in walk.ChildrenOf(entity))
                 {
-                    rows += DeleteGraph(child, scope, mode, hooks, records, requireAllOperations);
+                    rows += DeleteGraph(child, scope, mode, hooks, records, requireAllOperations, walk);
                 }
             }
 
@@ -2800,7 +2809,7 @@ internal static class InMemoryCascade
 
         if (cascadeSave)
         {
-            foreach (var child in entity.EnumerateCascadeChildren())
+            foreach (var child in walk.ChildrenOf(entity))
             {
                 // A deleted or held-back child starts a later stage (see GraphSaveOrder)
                 if (order is not null && order.Defers(child))
@@ -2818,7 +2827,8 @@ internal static class InMemoryCascade
                     hooks,
                     records,
                     order: order,
-                    requireAllOperations: requireAllOperations
+                    requireAllOperations: requireAllOperations,
+                    walk: walk
                 );
             }
         }
@@ -2836,7 +2846,8 @@ internal static class InMemoryCascade
         CancellationToken cancellationToken,
         bool changesAlreadyVerified = false,
         GraphSaveOrder? order = null,
-        GraphConsistency? consistency = null
+        GraphConsistency? consistency = null,
+        GraphSaveWalk? walk = null
     )
     {
         // If the caller already verified HasChanges, skip the redundant graph traversal here (recursion into children keeps the default false so each branch is checked).
@@ -2845,14 +2856,16 @@ internal static class InMemoryCascade
             return;
         }
 
+        walk ??= new GraphSaveWalk();
+
         if (entity.IsRemoved)
         {
             // For deletes, fire Before starting from the children (same order as Save / DeleteGraph).
             if (cascadeDelete)
             {
-                foreach (var child in entity.EnumerateCascadeChildren())
+                foreach (var child in walk.ChildrenOf(entity))
                 {
-                    await InvokeBeforeDeleteGraphAsync(child, hooks, cancellationToken).ConfigureAwait(false);
+                    await InvokeBeforeDeleteGraphAsync(child, hooks, cancellationToken, walk).ConfigureAwait(false);
                 }
             }
 
@@ -2875,7 +2888,7 @@ internal static class InMemoryCascade
 
         if (cascadeSave)
         {
-            foreach (var child in entity.EnumerateCascadeChildren())
+            foreach (var child in walk.ChildrenOf(entity))
             {
                 // The same stages as Save, so Before fires in the order the rows are written
                 if (order is not null && order.Defers(child))
@@ -2890,7 +2903,8 @@ internal static class InMemoryCascade
                     cascadeDelete,
                     cancellationToken,
                     order: order,
-                    consistency: consistency
+                    consistency: consistency,
+                    walk: walk
                 ).ConfigureAwait(false);
             }
         }
@@ -2900,12 +2914,13 @@ internal static class InMemoryCascade
     private static async Task InvokeBeforeDeleteGraphAsync(
         EntityBaseCore entity,
         SaveHookSession hooks,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        GraphSaveWalk walk
     )
     {
-        foreach (var child in entity.EnumerateCascadeChildren())
+        foreach (var child in walk.ChildrenOf(entity))
         {
-            await InvokeBeforeDeleteGraphAsync(child, hooks, cancellationToken).ConfigureAwait(false);
+            await InvokeBeforeDeleteGraphAsync(child, hooks, cancellationToken, walk).ConfigureAwait(false);
         }
 
         await hooks.InvokeBeforeAsync(entity, SaveOperation.Delete, cancellationToken).ConfigureAwait(false);
@@ -2916,16 +2931,17 @@ internal static class InMemoryCascade
         EntityBaseCore entity,
         InMemoryDataStore.InMemoryWriteScope scope,
         ConcurrencyMode mode,
-        SaveHookSession? hooks = null,
-        List<(EntityBaseCore Entity, SaveOperation Operation)>? records = null,
-        bool requireAllOperations = false
+        SaveHookSession? hooks,
+        List<(EntityBaseCore Entity, SaveOperation Operation)>? records,
+        bool requireAllOperations,
+        GraphSaveWalk walk
     )
     {
         var rows = 0;
 
-        foreach (var child in entity.EnumerateCascadeChildren())
+        foreach (var child in walk.ChildrenOf(entity))
         {
-            rows += DeleteGraph(child, scope, mode, hooks, records, requireAllOperations);
+            rows += DeleteGraph(child, scope, mode, hooks, records, requireAllOperations, walk);
         }
 
         // If Before(Delete) returned false (skip), do not delete the entity itself (children are already deleted).

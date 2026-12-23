@@ -30,7 +30,8 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   変えるのは、削除した子を、残した親のカスケードのコレクションから外すことだけです。
   EF Core は追跡したエンティティの参照とコレクションを書き換える（fix-up）ので、保存は成功しても失敗しても、それを元に戻します（保存の途中で Save フックが変えたナビゲーションも戻ります）。
   一括挿入もナビゲーションに触れず、各行が持つ外部キーのとおりに書きます（[QuickER 版 Repository](code-generation-queries.ja.md#quicker-版-repository) の `BulkInsertAsync` の契約）。
-  同じ行を持つ 2 つのナビゲーションを Include すると、両方のコレクションに同じインスタンスが入ります。
+  同じ行を持つ 2 つのナビゲーションをリポジトリの `Include` で読むと、QuickER 版と同じく、コレクションごとに別のインスタンスが入ります。
+  自分の `DbContext` の追跡ありのクエリでは、両方のコレクションに同じインスタンスが入ります。
   その行を変更して保存すると断られるので、先に片方のコレクションから外してください（[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)）
 - 生成する `DbContext` は `ON DELETE CASCADE` 以外のリレーションの削除の振る舞いを `ClientNoAction` にします。
   EF Core は消す親の追跡中の子に触れず、親の `DELETE` だけを送るので、結果は QuickER 版 Repository と同じく DB の参照アクションが決めます。
@@ -160,6 +161,9 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   `Optimistic` で行バージョンが古ければ書かずに保存が `SaveConflictException` で失敗し、`ForceOverwrite` ならそのまま書きます。
   ほかの行がまだ参照している値は DB が断り（`NO ACTION`）、保存は何も書きません。
   参照する行を同じ保存で別の行へ向け直す値も含みます（変わった値をその行より先に書くので、QuickER 版 Repository が通す保存を EF Core 版 Repository は断ります。[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)を参照）。
+  自己参照の表で自分自身の値を指す行は、同じ保存で外部キーも古い値から別の値へ変えれば、QuickER 版 Repository と同じくその値を変えられます。
+  EF Core 版だけが断る形が 1 つあります：外部キーの列が `NOT NULL` か一意で、別の外部キーも同じ列を使い、同じ保存で挿入する行を指す形です。
+  その行は、前の保存で挿入しておいてください。
   Save フックの Before が入れた値も同じように書きます。
   こうした表の `UpdateAsync` はグラフ保存と同じく実行戦略の中のトランザクションで走ります。
   同じ保存で削除する行の代替キーの値を取る行は、QuickER 版 Repository と同じく削除の後に書きます。

@@ -291,6 +291,12 @@ public sealed class QuickER.Runtime.GraphSaveOrder.StoredRow
     public System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> Properties { get; }
     public object[] Values { get; set; }
 
+public sealed class QuickER.Runtime.GraphSaveWalk
+    public .ctor()
+    public System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> ChildrenOf(QuickER.Runtime.EntityBaseCore entity)
+    public System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> ChildrenOf(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> children)
+    public static bool HasChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
+
 public abstract class QuickER.Runtime.HttpRemoteRepositoryCore<TEntity, TKey> : QuickER.Runtime.IRemoteRepositoryCore<TEntity, TKey>
     protected .ctor(System.Net.Http.HttpClient httpClient, string entityRoute)
     protected System.Threading.Tasks.Task<TResult> InvokeAsync<TResult>(string operation, object payload, System.Text.Json.JsonSerializerOptions responseOptions, System.Threading.CancellationToken cancellationToken)

@@ -6938,8 +6938,7 @@ public static class EntityGraphSaver
 {
     /// <summary>Returns whether the entity itself, or (when cascading) any child, has changes.</summary>
     public static bool HasChanges(EntityBaseCore entity, bool cascade) =>
-        entity.HasChanges
-        || (cascade && entity.EnumerateCascadeChildren().Any(child => HasChanges(child, true)));
+        GraphSaveWalk.HasChanges(entity, cascade);
 
     /// <summary>Saves the graph and returns the number of saved records (when <paramref name="hooks"/> is provided, fires the save hooks before and after each operation).</summary>
     /// <remarks>
@@ -6976,7 +6975,8 @@ public static class EntityGraphSaver
             consistency: null,
             mode,
             versions,
-            requireAllOperations: false
+            requireAllOperations: false,
+            new GraphSaveWalk()
         );
 
     /// <summary>
@@ -7014,6 +7014,7 @@ public static class EntityGraphSaver
         await ReadStoredRowsAsync(stored, connection, transaction, cancellationToken).ConfigureAwait(false);
 
         var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
+        var walk = new GraphSaveWalk();
         var rows = 0;
 
         // Each stage starts from its own points: the roots, then the deleted rows, then the rows held back
@@ -7033,7 +7034,8 @@ public static class EntityGraphSaver
                 consistency,
                 mode,
                 versions,
-                requireAllOperations: requireAllOperations
+                requireAllOperations,
+                walk
             ).ConfigureAwait(false);
         }
 
@@ -7081,7 +7083,8 @@ public static class EntityGraphSaver
         GraphConsistency? consistency,
         ConcurrencyMode mode,
         RowVersionCollector? versions,
-        bool requireAllOperations
+        bool requireAllOperations,
+        GraphSaveWalk walk
     )
     {
         if (!changesAlreadyVerified && !HasChanges(entity, cascadeSave))
@@ -7096,7 +7099,7 @@ public static class EntityGraphSaver
             // Deletion removes the children (subtree) first, then the entity itself (FK consistency)
             if (cascadeDelete)
             {
-                foreach (var child in entity.EnumerateCascadeChildren())
+                foreach (var child in walk.ChildrenOf(entity))
                 {
                     rows += await DeleteGraphAsync(
                         child,
@@ -7105,7 +7108,8 @@ public static class EntityGraphSaver
                         cancellationToken,
                         hooks,
                         mode,
-                        requireAllOperations: requireAllOperations
+                        requireAllOperations,
+                        walk
                     ).ConfigureAwait(false);
                 }
             }
@@ -7197,7 +7201,7 @@ public static class EntityGraphSaver
 
         if (cascadeSave)
         {
-            foreach (var child in entity.EnumerateCascadeChildren())
+            foreach (var child in walk.ChildrenOf(entity))
             {
                 // A deleted or held-back child starts a later stage (see GraphSaveOrder)
                 if (order is not null && order.Defers(child))
@@ -7219,7 +7223,8 @@ public static class EntityGraphSaver
                     consistency,
                     mode,
                     versions,
-                    requireAllOperations: requireAllOperations
+                    requireAllOperations,
+                    walk
                 ).ConfigureAwait(false);
             }
         }
@@ -7241,6 +7246,14 @@ public static class EntityGraphSaver
         EntityBaseCore entity,
         bool cascade,
         IReadOnlySet<EntityBaseCore>? skip
+    ) => AcceptChanges(entity, cascade, skip, new GraphSaveWalk());
+
+    /// <summary>Finalizes one row of the walk and the rows below it.</summary>
+    private static void AcceptChanges(
+        EntityBaseCore entity,
+        bool cascade,
+        IReadOnlySet<EntityBaseCore>? skip,
+        GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
@@ -7256,9 +7269,9 @@ public static class EntityGraphSaver
 
         if (cascade)
         {
-            foreach (var child in entity.EnumerateCascadeChildren())
+            foreach (var child in walk.ChildrenOf(entity))
             {
-                AcceptChanges(child, true, skip);
+                AcceptChanges(child, true, skip, walk);
             }
 
             // The children the save deleted leave the collection (they stay Removed themselves)
@@ -7272,14 +7285,15 @@ public static class EntityGraphSaver
         SqlConnection connection,
         SqlTransaction transaction,
         CancellationToken cancellationToken,
-        SaveHookSession? hooks = null,
-        ConcurrencyMode mode = ConcurrencyMode.Optimistic,
-        bool requireAllOperations = false
+        SaveHookSession? hooks,
+        ConcurrencyMode mode,
+        bool requireAllOperations,
+        GraphSaveWalk walk
     )
     {
         var rows = 0;
 
-        foreach (var child in entity.EnumerateCascadeChildren())
+        foreach (var child in walk.ChildrenOf(entity))
         {
             rows += await DeleteGraphAsync(
                 child,
@@ -7288,7 +7302,8 @@ public static class EntityGraphSaver
                 cancellationToken,
                 hooks,
                 mode,
-                requireAllOperations: requireAllOperations
+                requireAllOperations,
+                walk
             ).ConfigureAwait(false);
         }
 

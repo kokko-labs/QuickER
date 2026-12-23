@@ -6,7 +6,7 @@
 
 - `ChangeTracker.TrackGraph` を使わない。
   - `TrackGraph` は親への逆参照を含む全ナビゲーションを辿るため、親と一緒に読んだ子を 1 件削除すると親と兄弟まで Deleted になる。別インスタンスの同じ親を 2 つ持つグラフは追跡の衝突で失敗し、保存を頼んでいない親を書いて RowState も戻さない。
-  - 登録は `EntityBaseCore.EnumerateCascadeChildren` の閉包を `Entry(...).State` で 1 件ずつ行う（QuickER 版の `EntityGraphSaver` と同じ走査）。`Entry(...).State` はナビゲーションの先を追跡せず、追跡外の親は SaveChanges の変更検出でも拾われないことを実 DB で確認済み。
+  - 登録は `EntityBaseCore.EnumerateCascadeChildren` の閉包（歩きは `GraphSaveWalk`）を `Entry(...).State` で 1 件ずつ行う（QuickER 版の `EntityGraphSaver` と同じ走査）。`Entry(...).State` はナビゲーションの先を追跡せず、追跡外の親は SaveChanges の変更検出でも拾われないことを実 DB で確認済み。
   - 削除の根の子孫は、`cascadeDelete` のとき `cascadeSave` に依らず削除対象とする（ADO と同じ）。
   - 歩き（`TrackNode`・`TrackDeletedNode`）が辿る子は、登録の前のグラフの子（`NavigationSnapshot.ChildrenOf`＝保存の前に写した各エンティティの子の配列）で、生きたコレクションを辿らない。登録の fix-up は、外部キーだけで同じ保存の別の親を指す子をその親のコレクションへ足し、同じ親を 2 本の外部キーで指す子をもう 1 本のコレクションへ足すので、生きたコレクションを辿ると子に 2 回届いてフックが 2 回鳴り、外部キーの循環では歩きが終わらない。登録の後で読む・訪ねた集合で止めるだけでは、同じインスタンスに 2 本目の道で届いたときに fix-up の後の一覧を読む。
   - ガード：`GeneratedRuntime/Parity`（形の印 `ContactOtherParent`・`ContactSameParentTwice`・`ReferrerHeld`・`EmployeeOtherParent`・`EmployeeSameParentTwice` を次元表が必須の組として数える）。

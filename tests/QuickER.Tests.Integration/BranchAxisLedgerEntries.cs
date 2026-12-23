@@ -5030,6 +5030,132 @@ internal static class BranchAxisLedgerEntries
             .. M6ApiA1NavigationItems,
             .. M6SyncEngineItems,
             .. M6EfCoreItems,
+            .. SelfReferenceWriteItems,
+        ];
+
+    /// <summary>自分自身を指す行の書き込みの項目（区切り「生成コードの小さな直し」）</summary>
+    private static IEnumerable<BranchAxisItem> SelfReferenceWriteItems =>
+        [
+            AnswerOnly(
+                "own-alternate-key-reference",
+                "EF Core 版は変わった代替キーを SaveChanges の前に自分の UPDATE で書くので、自己参照の外部キーが自分の代替キーを指す行では、その UPDATE の時点で外部キーが無くなった値を指して断られた（1 つの UPDATE で書く QuickER 版は通す）。同じ UPDATE で外部キーも古いキーから外し、その間の値を列の形で選ぶ（腕：外部キーが 1 本の列は新しいキー・別の外部キーも使う列は NULL・その列が NOT NULL か一意なら保存する値・保存する値が古いキーのままなら外さない・外部キーの列自身も代替キーなら保存する値だけを書く・ほかの表の代替キーと自分の主キーを参照する外部キーは対象にしない）。残る差は、保存する値を先に書く列が同じ保存で挿入する行を指す形で、EF Core 版だけが断る（docs の EF Core モード）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        Out(
+                            "alternate-key-change",
+                            BackendParityPending(
+                                "直した腕と残る差は、シナリオ own-key-*（表 anchors。外部キーの列の形 7 つ × 前に指していた行 × 書いた後に指す行 × UpdateAsync・グラフ保存）が流す"
+                            )
+                        ),
+                        Out(
+                            "insert",
+                            BackendParityPending(
+                                "同じ保存で挿入する行を指す形は、シナリオ own-key-*-to-new-row-save-many が流す（共有の列が NOT NULL か一意の 2 形は EF Core 版だけが断ることを固定する）"
+                            )
+                        ),
+                        Out(
+                            "update",
+                            BackendParityPending(
+                                "代替キーを変えない更新は外部キーを外す腕に入らない。自分を指す行のほかの列の更新は、シナリオ self-reference-own-row-* が流す"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "外部キーを外す腕は、更新の登録の行の変わった代替キーがあるときだけ走り、削除する行は通らない"
+                                )
+                                .Within(EfCoreWholeScope),
+                            "delete"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "外部キーの保存する値は変更検出とフックの後の Entry の今の値で読み、誰が決めたかを読まない。自分の代替キーを指す行の外部キーかキーを、fix-up かフックが決める行は無い"
+                            ),
+                            "navigation-fixup",
+                            "hook-assigned-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "代替キーの UPDATE へ足す外部キーの列はモデルと保存先の値と今の値だけで決まり、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "self-reference",
+                            BackendParityPending(
+                                "直した腕は、anchors の自己参照の 1:N（near_code・home_code・link_code・base_code・tail_code）のシナリオ own-key-* が流す"
+                            )
+                        ),
+                        Out(
+                            "one-to-one",
+                            BackendParityPending(
+                                "1:1（一意な外部キー）の自己参照は、anchors の solo_code（別の外部キーも使う一意な列）と pair_code（代替キーでもある列）のシナリオ own-key-solo-*・own-key-pair-* が流す。別の表への 1:1 は、参照先の表が自分の表の外部キーだけを対象にするので、外部キーを外す腕を通らない"
+                            )
+                        ),
+                        Out(
+                            "two-fks-same-pair",
+                            BackendParityPending(
+                                "同じ表を指す外部キー 7 本は anchors が持ち、own-key-* の行 2 は pair_code と、軸の列のもう 1 本を同時に自分へ向ける（pair_code は代替キーでもある列）。代替キーでない 2 本を同時に自分へ向ける行は無い"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "外部キーを外す腕は、参照先の表が自分の表の外部キーだけを対象にし、別の表への関係は通らない"
+                                )
+                                .Within(EfCoreWholeScope),
+                            "one-to-many"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "remote-row-request-self-child",
+                "1 行だけを扱う 4 つの口（Insert・Update・CheckUniqueness・CheckReferences）の要求が子の一覧も運び、自分自身を子に持つ自己参照の行では一覧の要素が null になって、説明書のスキーマに合わなかった。4 つの口はナビゲーションを書かない設定（RemoteJson.RowOnly）で要求を書く（腕：4 つの口それぞれ・子を運ぶグラフ保存）",
+                OpenApi,
+                [OpenApiTarget],
+                [],
+                AxisAnswer.Irrelevant(
+                    "scalar-type",
+                    "要求の設定はナビゲーションのプロパティを外すかだけを決め、列の型を読まない",
+                    OpenApiWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "operation-kind",
+                    In(),
+                    [
+                        Out(
+                            "crud",
+                            BackendParityPending(
+                                "直した腕は、シナリオ self-reference-filled-*（挿入・更新・一意と参照の照会 × 子のコレクションの形）が、実装先 Remote の通信の照合で流す"
+                            )
+                        ),
+                        Out(
+                            "save",
+                            BackendParityPending(
+                                "子を運ぶ腕は、注文と明細のグラフ保存のシナリオが流す。自分の下に自分を持つグラフの保存は、本文の写し（RemoteEntityGraph.ToSend）をシナリオ ring-* が流す"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "名前付きクエリの要求は引数だけを、バイナリの転送はバイト列だけを運び、エンティティを運ばない"
+                                )
+                                .Within(OpenApiWholeScope),
+                            "named-query",
+                            "binary-transfer"
+                        ),
+                    ]
+                )
+            ),
         ];
 
     // ---- 答えだけの項目：6 回目の効果測定の EF Core（区切り「6 回目の修正：EF Core」）。照らす先は DB に接続しない
@@ -6024,6 +6150,35 @@ internal static class BranchAxisLedgerEntries
                             "one-to-one",
                             "self-reference-one-to-one",
                             "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "graph-save-row-below-itself",
+                "自己参照の表で、行の子の一覧の下に自分と同じ実体があるグラフ（GetAllAsync の一覧を外部キーでつないで木に組むとできる）の保存と MarkAdded(includeChildren: true) が、カスケードの子を直に読んで再帰し、スタックを使い切ってプロセスごと落ちていた。歩きは GraphSaveWalk を通し、今たどっている道の上にある行だけを飛ばす（腕：変更の有無・書く順の計画 3 つと一意な値の部品の歩き・QuickER 版とインメモリと EF Core の書く歩き・削除の部分木・代替キーを取る行の下・保存の後の受け入れ・リモートのクライアントとサーバーの行の並び・本文の写し・無制限バイナリ列の番・MarkAdded）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、社員（employees の上司・指導役・後継の自己参照）の一覧を木に組んで保存するシナリオ ring-*（輪の形 × 変えた行 × 保存の引数 × 保存の口）が流す"
+                            ),
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "歩きは行の実体だけを比べ、関係の形で分岐しないが、互いに参照する 2 つの表をまたいで自分の下に自分を持つシナリオは無い"
+                            ),
+                            "one-to-many",
+                            "one-to-one"
                         ),
                     ]
                 ),

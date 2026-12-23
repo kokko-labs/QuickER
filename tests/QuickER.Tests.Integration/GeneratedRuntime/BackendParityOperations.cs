@@ -266,6 +266,12 @@ public sealed record SeedOp(ParityRow Row) : ParityOp
             case CustomerProfileEntity p:
                 await backend.Outside.CustomerProfiles.InsertAsync(p, ct);
                 break;
+            case AnchorCodeEntity c:
+                await backend.Outside.AnchorCodes.InsertAsync(c, ct);
+                break;
+            case AnchorEntity a:
+                await backend.Outside.Anchors.InsertAsync(a, ct);
+                break;
             case var other:
                 throw new ArgumentException(
                     $"No seed path for {other.GetType().Name}.",

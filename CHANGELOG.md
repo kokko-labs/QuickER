@@ -60,6 +60,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **A remote save on an EF Core server no longer refuses a row deleted during the save with `NotFound` when `InsertWhenUpdateMissing` is set** — It happened to rows with only a unique column and an excluded unbounded binary column to write. The row is inserted, as the QuickER repositories do.
+- **The EF Core repositories can change a unique value that the row itself refers to** — In a self-referencing table whose foreign key refers to a unique column, a row pointing at itself was refused by the foreign key when that value changed. It is now saved, as the QuickER repositories do
+- **A remote insert, update or check no longer sends the row's children** — The server never read them, and a row that holds itself among its children sent a `null` element that did not match the OpenAPI document. `SaveAsync` still sends the children
+- **Saving a row that sits below itself in a self-referencing table no longer crashes the process** — Linking the rows of one `GetAllAsync` by their parent column gives such a graph, and `MarkAdded(includeChildren: true)` crashed on it as well. A changed row reached through two paths is still refused with an `InvalidOperationException`
+- **Columns and child tables named like a base class member of the generated code now work** — names such as `is_added`, `display_name` or `errors` caused build warnings or errors, runtime exceptions, a misread row state, or a column the EF Core version did not save. The property names stay the same
 
 #### DB sync & DDL
 

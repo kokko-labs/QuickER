@@ -634,8 +634,7 @@ public static class EntityGraphSaver
 {
     /// <summary>Returns whether the entity itself, or (when cascading) any child, has changes.</summary>
     public static bool HasChanges(EntityBaseCore entity, bool cascade) =>
-        entity.HasChanges
-        || (cascade && entity.EnumerateCascadeChildren().Any(child => HasChanges(child, true)));
+        GraphSaveWalk.HasChanges(entity, cascade);
 
     /// <summary>Finalizes saved entities to Unchanged after commit.</summary>
     public static void AcceptChanges(EntityBaseCore entity, bool cascade) =>
@@ -651,6 +650,14 @@ public static class EntityGraphSaver
         EntityBaseCore entity,
         bool cascade,
         IReadOnlySet<EntityBaseCore>? skip
+    ) => AcceptChanges(entity, cascade, skip, new GraphSaveWalk());
+
+    /// <summary>Finalizes one row of the walk and the rows below it.</summary>
+    private static void AcceptChanges(
+        EntityBaseCore entity,
+        bool cascade,
+        IReadOnlySet<EntityBaseCore>? skip,
+        GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
@@ -666,9 +673,9 @@ public static class EntityGraphSaver
 
         if (cascade)
         {
-            foreach (var child in entity.EnumerateCascadeChildren())
+            foreach (var child in walk.ChildrenOf(entity))
             {
-                AcceptChanges(child, true, skip);
+                AcceptChanges(child, true, skip, walk);
             }
 
             // The children the save deleted leave the collection (they stay Removed themselves)
@@ -4659,6 +4666,75 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         );
 
     /// <summary>
+    /// The value a foreign key column that refers to an alternate key of its own table holds between the UPDATE that changes
+    /// the key and the UPDATE of SaveChanges, which writes the value to save (see <see cref="OwnKeyReferences"/>).
+    /// </summary>
+    private enum OwnKeyInterim
+    {
+        /// <summary>The new alternate key of the row itself, which the same UPDATE writes</summary>
+        NewKey,
+
+        /// <summary>NULL</summary>
+        Null,
+
+        /// <summary>The value to save</summary>
+        SavedValue,
+    }
+
+    /// <summary>
+    /// A foreign key column that refers to an alternate key (<paramref name="Principal"/>) of its own table, and the value it
+    /// holds while the key of a row that refers to itself changes (<paramref name="Interim"/>).
+    /// </summary>
+    private sealed record OwnKeyReference((string Name, Type ClrType) Column, string Principal, OwnKeyInterim Interim);
+
+    /// <summary>Caches <see cref="OwnKeyReferences"/> of each entity type (empty when the type has none).</summary>
+    private static readonly ConcurrentDictionary<Type, OwnKeyReference[]> _ownKeyReferences = new();
+
+    /// <summary>
+    /// The foreign key columns that refer to an alternate key of their own table. A row that refers to itself through one of
+    /// them can change its alternate key only when the same UPDATE moves the column off the old key.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The new key of the row is valid for this foreign key, whether or not the column takes NULL. When another foreign key
+    /// uses the column too, that one may refuse the new key, so the column holds NULL, which no foreign key checks. A column
+    /// that does not take NULL, or that a unique index covers (SQL Server allows one NULL there), holds the value to save;
+    /// when that value is the key of a row SaveChanges has yet to insert, the database refuses the save.
+    /// </para>
+    /// <para>
+    /// A column that is itself an alternate key is written with the value to save, like the other keys: SaveChanges never
+    /// writes a key, so an interim value there would stay. The generated model has no foreign key of two or more columns.
+    /// </para>
+    /// </remarks>
+    private static OwnKeyReference[] OwnKeyReferences(Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType) =>
+        _ownKeyReferences.GetOrAdd(
+            entityType.ClrType,
+            _ =>
+                entityType
+                    .GetForeignKeys()
+                    .Where(foreignKey =>
+                        foreignKey.PrincipalEntityType == entityType
+                        && !foreignKey.PrincipalKey.IsPrimaryKey()
+                        && foreignKey.Properties.Count == 1
+                    )
+                    .Select(foreignKey =>
+                    {
+                        var column = foreignKey.Properties[0];
+                        var interim =
+                            column.GetContainingForeignKeys().Count() == 1 ? OwnKeyInterim.NewKey
+                            : column.IsNullable && !column.GetContainingIndexes().Any(index => index.IsUnique) ? OwnKeyInterim.Null
+                            : OwnKeyInterim.SavedValue;
+
+                        return new OwnKeyReference(
+                            (column.Name, column.ClrType),
+                            foreignKey.PrincipalKey.Properties[0].Name,
+                            interim
+                        );
+                    })
+                    .ToArray()
+        );
+
+    /// <summary>
     /// Whether SaveChanges writes a column of an updated row of the type. EF Core sends no UPDATE for a Modified entry whose
     /// every property is part of a key, generated by the database (a row version, a computed or an identity column) or,
     /// within a request of the generated remote endpoints, an excluded unbounded binary column (left as it is stored).
@@ -4705,7 +4781,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// while the save reports success, and an alternate key a save hook changes after the entity was registered makes the
     /// change detection throw ("part of a key"). The QuickER repositories write every column, so a changed alternate key is
     /// written there and a referenced one is refused by the foreign key. Here the key is written with ExecuteUpdate, which the
-    /// foreign key refuses in the same way; the database exception stops the save and the transaction rolls back.
+    /// foreign key refuses in the same way; the database exception stops the save and the transaction rolls back. A row that
+    /// refers to its own alternate key moves its foreign key in the same statement (see <see cref="OwnKeyReferences"/>).
     /// </para>
     /// <para>
     /// EF Core also sends no UPDATE for an entry without a column it writes (see <see cref="SaveChangesWritesColumn"/>): the
@@ -4864,10 +4941,15 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     {
         var (keys, keyValues) = KeyColumnsOf(entry);
         var token = TokenOf(entry.Metadata);
-        (string Name, Type ClrType)[] columns = token is null
-            ? alternateKeys
-            : [.. alternateKeys, (token.Name, token.ClrType)];
-        var stored = await ReadStoredValuesAsync<TRow>(context, keys, keyValues, columns, cancellationToken)
+        var ownReferences = OwnKeyReferences(entry.Metadata);
+        var columns = alternateKeys.Concat(ownReferences.Select(reference => reference.Column)).ToList();
+
+        if (token is not null)
+        {
+            columns.Add((token.Name, token.ClrType));
+        }
+
+        var stored = await ReadStoredValuesAsync<TRow>(context, keys, keyValues, [.. columns], cancellationToken)
             .ConfigureAwait(false);
 
         // A row that is gone is reported by the caller
@@ -4888,6 +4970,32 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             .Where((column, index) => !StoredValueEquals(stored[index], entry.Property(column.Name).CurrentValue))
             .Select(column => new ColumnSetter(column, entry.Property(column.Name).CurrentValue, ToItself: false))
             .ToList();
+
+        // A row that refers to its own alternate key: the statement that changes the key moves the reference off the old one.
+        // A reference the save leaves on the old key is not moved, so the foreign key refuses it, and a reference that is
+        // itself a changed key already has its setter
+        foreach (var (reference, index) in ownReferences.Select((reference, index) => (reference, alternateKeys.Length + index)))
+        {
+            var key = setters.Find(setter => setter.Column.Name == reference.Principal);
+            var oldKey = stored[Array.FindIndex(alternateKeys, column => column.Name == reference.Principal)];
+            var saved = entry.Property(reference.Column.Name).CurrentValue;
+
+            if (
+                key is not null
+                && StoredValueEquals(stored[index], oldKey)
+                && !StoredValueEquals(saved, oldKey)
+                && setters.TrueForAll(setter => setter.Column != reference.Column)
+            )
+            {
+                var interim = reference.Interim switch
+                {
+                    OwnKeyInterim.NewKey => key.Value,
+                    OwnKeyInterim.Null => null,
+                    _ => saved,
+                };
+                setters.Add(new ColumnSetter(reference.Column, interim, ToItself: false));
+            }
+        }
 
         if (setters.Count == 0)
         {
@@ -5507,12 +5615,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         foreach (var request in stored)
         {
             var type = request.Row.GetType();
-            var keys = context
-                .Model.FindEntityType(type)!
-                .FindPrimaryKey()!
-                .Properties.Select(property => (property.Name, property.ClrType))
-                .ToArray();
-            var keyValues = keys.Select(key => type.GetProperty(key.Name)!.GetValue(request.Row)).ToArray();
+            var keyProperties = context.Model.FindEntityType(type)!.FindPrimaryKey()!.Properties;
+            var keys = keyProperties.Select(property => (property.Name, property.ClrType)).ToArray();
+            // Read through the mapped property: looking a key up by its name is ambiguous when the base class has a member of
+            // the same name and another type
+            var keyValues = keyProperties.Select(property => property.PropertyInfo!.GetValue(request.Row)).ToArray();
             (string Name, Type ClrType)[] columns = [
                 .. request.Properties.Select(property => (property.Name, property.PropertyType)),
             ];
@@ -5823,6 +5930,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
                         // The held-back rows are the last starting points
                         var firstHeldBack = startingPoints.Count - (order?.HeldBack.Count ?? 0);
+                        var walk = new GraphSaveWalk();
 
                         for (var index = 0; index < startingPoints.Count; index++)
                         {
@@ -5835,7 +5943,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                                 tracked,
                                 order,
                                 consistency,
-                                navigations
+                                navigations,
+                                walk
                             );
                         }
 
@@ -5894,7 +6003,12 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         CancellationToken cancellationToken
     )
     {
-        if (order is null || !order.HeldBack.Any(row => TakesDeletedAlternateKey(context.Model, order, row, cascadeSave)))
+        if (
+            order is null
+            || !order.HeldBack.Any(row =>
+                TakesDeletedAlternateKey(context.Model, order, row, cascadeSave, new GraphSaveWalk())
+            )
+        )
         {
             return null;
         }
@@ -6066,7 +6180,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         Microsoft.EntityFrameworkCore.Metadata.IModel model,
         GraphSaveOrder order,
         EntityBaseCore entity,
-        bool cascadeSave
+        bool cascadeSave,
+        GraphSaveWalk walk
     )
     {
         if (entity.IsUpdated && model.FindEntityType(entity.GetType()) is { } entityType)
@@ -6084,9 +6199,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         // A deleted row below is saved by the second stage, not with the held-back row
         return cascadeSave
-            && entity
-                .EnumerateCascadeChildren()
-                .Any(child => !order.Defers(child) && TakesDeletedAlternateKey(model, order, child, cascadeSave));
+            && walk.ChildrenOf(entity)
+                .Any(child => !order.Defers(child) && TakesDeletedAlternateKey(model, order, child, cascadeSave, walk));
     }
 
     /// <summary>
@@ -6449,7 +6563,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         List<TrackedOperation> tracked,
         GraphSaveOrder? order,
         GraphConsistency consistency,
-        NavigationSnapshot navigations
+        NavigationSnapshot navigations,
+        GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
@@ -6457,9 +6572,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             // Children first, as the QuickER repositories delete them
             if (cascadeDelete)
             {
-                foreach (var child in navigations.ChildrenOf(entity))
+                foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
                 {
-                    TrackDeletedNode(context, child, tracked, navigations);
+                    TrackDeletedNode(context, child, tracked, navigations, walk);
                 }
             }
 
@@ -6495,7 +6610,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         // Unchanged entities are also registered (EntityState.Unchanged) so the walk reaches changed entities below them.
         // The children are the ones the graph held before the registrations fixed up the collections (see NavigationSnapshot.ChildrenOf)
-        foreach (var child in navigations.ChildrenOf(entity))
+        foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
         {
             // A deleted or held-back child starts a later stage (see GraphSaveOrder)
             if (order is not null && order.Defers(child))
@@ -6503,7 +6618,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 continue;
             }
 
-            TrackNode(context, child, cascadeSave, cascadeDelete, tracked, order, consistency, navigations);
+            TrackNode(context, child, cascadeSave, cascadeDelete, tracked, order, consistency, navigations, walk);
         }
     }
 
@@ -6517,12 +6632,13 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         TContext context,
         EntityBaseCore entity,
         List<TrackedOperation> tracked,
-        NavigationSnapshot navigations
+        NavigationSnapshot navigations,
+        GraphSaveWalk walk
     )
     {
-        foreach (var child in navigations.ChildrenOf(entity))
+        foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
         {
-            TrackDeletedNode(context, child, tracked, navigations);
+            TrackDeletedNode(context, child, tracked, navigations, walk);
         }
 
         if (entity.IsAdded)

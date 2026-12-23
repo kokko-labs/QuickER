@@ -117,6 +117,24 @@ internal static class BackendParityNotGenerated
                     )
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
+                    .Accepted(
+                        "own-alternate-key-reference",
+                        "自分の代替キーを参照する外部キーの表 anchors と、その 2 本目の外部キーの参照先 anchor_codes の書き込み・読み取り",
+                        "書いた後に指す行と列の形で、どの実装先も断るか・EF Core 版だけが断るか・通るかが決まり、値そのものを期待の手で書く必要がある。列の形 × 前後の行 × 経路の組は、決まった形のシナリオが軸から全部組む",
+                        Parity
+                            + "（行 `own-key-near-from-self-to-self-update-async` / `own-key-base-from-self-to-new-row-save-many`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Accepted(
+                        "graph-row-below-itself",
+                        "自己参照の表で、行の子の一覧の下に自分と同じ実体があるグラフの保存と MarkAdded",
+                        "変更のある行へ 2 つの道で届く形は、どの実装先も保存の前に断るので、乱数の列に混ぜると保存の手が断られるだけで後の列が何も比べなくなる。輪の形 × 変えた行 × 保存の引数 × 保存の口の組は、決まった形のシナリオが受け持つ",
+                        Parity
+                            + "（行 `ring-deep-changed-root` / `ring-none-deep-shared-row-changed`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
                     .Pending(
                         "unique-child-unfilled-foreign-key",
                         "外部キーを含む一意制約を持つカスケードの子の表で、親の値で埋める未設定の外部キーの新しい行が、同じ保存の削除する行の一意な値を取る形",

@@ -440,9 +440,167 @@ public static class BackendParityFixtureDefinition
         AddGraphSaveExcludedNoteTable(diagram);
         AddIncludeGraphQueries(diagram);
         AddCustomerProfileTable(diagram);
+        AddOwnAlternateKeyTables(diagram);
 
         return diagram;
     }
+
+    private static readonly Guid AnchorCodesId = new("ba800000-0000-0000-0000-000000000001");
+    private static readonly Guid AnchorCodesPkColId = new("ba800000-0000-0000-0000-000000000002");
+    private static readonly Guid AnchorId = new("ba800000-0000-0000-0000-000000000011");
+    private static readonly Guid AnchorPkColId = new("ba800000-0000-0000-0000-000000000012");
+    private static readonly Guid AnchorCodeColId = new("ba800000-0000-0000-0000-000000000013");
+    private static readonly Guid AnchorLabelColId = new("ba800000-0000-0000-0000-000000000014");
+    private static readonly Guid AnchorCodeUniqueId = new("ba800000-0000-0000-0000-000000000015");
+    private static readonly Guid AnchorSoloUniqueId = new("ba800000-0000-0000-0000-000000000016");
+    private static readonly Guid AnchorNearColId = new("ba800000-0000-0000-0000-000000000021");
+    private static readonly Guid AnchorHomeColId = new("ba800000-0000-0000-0000-000000000022");
+    private static readonly Guid AnchorLinkColId = new("ba800000-0000-0000-0000-000000000023");
+    private static readonly Guid AnchorBaseColId = new("ba800000-0000-0000-0000-000000000024");
+    private static readonly Guid AnchorSoloColId = new("ba800000-0000-0000-0000-000000000025");
+    private static readonly Guid AnchorPairColId = new("ba800000-0000-0000-0000-000000000026");
+    private static readonly Guid AnchorTailColId = new("ba800000-0000-0000-0000-000000000027");
+    private static readonly Guid AnchorPairUniqueId = new("ba800000-0000-0000-0000-000000000017");
+    private static readonly Guid AnchorCodesTagColId = new("ba800000-0000-0000-0000-000000000003");
+    private static readonly Guid AnchorCodesTagUniqueId = new(
+        "ba800000-0000-0000-0000-000000000004"
+    );
+    private static readonly Guid AnchorTagColId = new("ba800000-0000-0000-0000-000000000028");
+    private static readonly Guid RelCodesTag = new("ba800000-0000-0000-0000-000000000116");
+    private static readonly Guid RelAnchorPair = new("ba800000-0000-0000-0000-000000000106");
+    private static readonly Guid RelAnchorTail = new("ba800000-0000-0000-0000-000000000107");
+    private static readonly Guid RelAnchorNear = new("ba800000-0000-0000-0000-000000000101");
+    private static readonly Guid RelAnchorHome = new("ba800000-0000-0000-0000-000000000102");
+    private static readonly Guid RelAnchorLink = new("ba800000-0000-0000-0000-000000000103");
+    private static readonly Guid RelAnchorBase = new("ba800000-0000-0000-0000-000000000104");
+    private static readonly Guid RelAnchorSolo = new("ba800000-0000-0000-0000-000000000105");
+    private static readonly Guid RelCodesLink = new("ba800000-0000-0000-0000-000000000113");
+    private static readonly Guid RelCodesBase = new("ba800000-0000-0000-0000-000000000114");
+    private static readonly Guid RelCodesSolo = new("ba800000-0000-0000-0000-000000000115");
+
+    /// <summary>
+    /// 自分の代替キーを参照する外部キーを 7 本持つ表 <c>anchors</c> と、そのうち 3 本の列がもう 1 本の外部キーで参照する表
+    /// <c>anchor_codes</c>（主キーと一意な列だけの表）を足す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 6 本は <c>anchors.anchor_code</c>（一意制約＝EF Core の代替キー）を参照する。<c>near_code</c>（NULL 許容）と
+    /// <c>home_code</c>（NOT NULL）は外部キーが 1 本だけの列、<c>link_code</c>（NULL 許容）・<c>base_code</c>（NOT NULL）・
+    /// <c>solo_code</c>（NULL 許容・一意）は <c>anchor_codes.anchor_code</c> も参照する列。EF Core 版は代替キーを自分の UPDATE で先に
+    /// 書くので、自分を指す行ではその時点の外部キーの値が要り、書ける値が列ごとに違う（決まった形のシナリオ <c>own-key-*</c>）。
+    /// </para>
+    /// <para>
+    /// 残る 1 本の <c>tail_code</c>（NULL 許容）は <c>pair_code</c> を参照する。<c>pair_code</c>（NOT NULL・一意）は
+    /// <c>anchor_code</c> を参照する外部キーで、参照されるので代替キーでもある列。
+    /// </para>
+    /// <para>
+    /// <c>tag_code</c>（NULL 許容）は、ほかの表の代替キー <c>anchor_codes.code_tag</c> を参照する。自分の代替キーを参照する外部キー
+    /// だけを選ぶ判定が、ほかの表の代替キーを参照する外部キーを混ぜないことを見る列で、値は入れない。
+    /// </para>
+    /// <para>2 つの表のキーは同じ列名にして、値オブジェクトの型を共有する。ほかの列名はほかの表と重ねない。</para>
+    /// <para>
+    /// 列の幅は 36 文字以上にする。<c>anchor_codes</c> の主キーは GuidKey の値オブジェクトなので、幅が足りないとインメモリの
+    /// シード値（GUID の文字列）が長さの検証に断られ、既定のシードを入れる起動が例外になる。
+    /// </para>
+    /// </remarks>
+    private static void AddOwnAlternateKeyTables(ErDiagram diagram)
+    {
+        var codes = Table(
+            AnchorCodesId,
+            "anchor_codes",
+            Key(AnchorCodesPkColId, "anchor_code", CodeType),
+            CodeColumn(AnchorCodesTagColId, "code_tag", isForeignKey: false, isNullable: false)
+        );
+        codes.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Id = AnchorCodesTagUniqueId,
+                Name = "UQ_anchor_codes_tag",
+                ColumnIds = [AnchorCodesTagColId],
+            }
+        );
+        diagram.Entities.Add(codes);
+        var anchor = Table(
+            AnchorId,
+            "anchors",
+            Key(AnchorPkColId, "anchor_id", "int"),
+            CodeColumn(AnchorCodeColId, "anchor_code", isForeignKey: false, isNullable: false),
+            Text(AnchorLabelColId, "anchor_label"),
+            CodeColumn(AnchorNearColId, "near_code", isForeignKey: true, isNullable: true),
+            CodeColumn(AnchorHomeColId, "home_code", isForeignKey: true, isNullable: false),
+            CodeColumn(AnchorLinkColId, "link_code", isForeignKey: true, isNullable: true),
+            CodeColumn(AnchorBaseColId, "base_code", isForeignKey: true, isNullable: false),
+            CodeColumn(AnchorSoloColId, "solo_code", isForeignKey: true, isNullable: true),
+            CodeColumn(AnchorPairColId, "pair_code", isForeignKey: true, isNullable: false),
+            CodeColumn(AnchorTailColId, "tail_code", isForeignKey: true, isNullable: true),
+            CodeColumn(AnchorTagColId, "tag_code", isForeignKey: true, isNullable: true)
+        );
+        anchor.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Id = AnchorCodeUniqueId,
+                Name = "UQ_anchors_code",
+                ColumnIds = [AnchorCodeColId],
+            }
+        );
+        anchor.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Id = AnchorSoloUniqueId,
+                Name = "UQ_anchors_solo",
+                ColumnIds = [AnchorSoloColId],
+            }
+        );
+        anchor.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Id = AnchorPairUniqueId,
+                Name = "UQ_anchors_pair",
+                ColumnIds = [AnchorPairColId],
+            }
+        );
+        diagram.Entities.Add(anchor);
+
+        AddReference(RelAnchorNear, AnchorId, AnchorCodeColId, AnchorNearColId, "near_own");
+        AddReference(RelAnchorHome, AnchorId, AnchorCodeColId, AnchorHomeColId, "home_own");
+        AddReference(RelAnchorLink, AnchorId, AnchorCodeColId, AnchorLinkColId, "link_own");
+        AddReference(RelAnchorBase, AnchorId, AnchorCodeColId, AnchorBaseColId, "base_own");
+        AddReference(RelAnchorSolo, AnchorId, AnchorCodeColId, AnchorSoloColId, "solo_own");
+        AddReference(RelAnchorPair, AnchorId, AnchorCodeColId, AnchorPairColId, "pair_own");
+        AddReference(RelAnchorTail, AnchorId, AnchorPairColId, AnchorTailColId, "tail_own");
+        AddReference(RelCodesLink, AnchorCodesId, AnchorCodesPkColId, AnchorLinkColId, "link");
+        AddReference(RelCodesBase, AnchorCodesId, AnchorCodesPkColId, AnchorBaseColId, "base");
+        AddReference(RelCodesSolo, AnchorCodesId, AnchorCodesPkColId, AnchorSoloColId, "solo");
+        AddReference(RelCodesTag, AnchorCodesId, AnchorCodesTagColId, AnchorTagColId, "tag");
+
+        void AddReference(Guid id, Guid parent, Guid parentColumn, Guid column, string name) =>
+            diagram.Relationships.Add(
+                new Relationship
+                {
+                    Id = id,
+                    Type = RelationshipType.OneToMany,
+                    SourceEntityId = parent,
+                    TargetEntityId = AnchorId,
+                    ColumnPairs = [new(parentColumn, column)],
+                    ConstraintName = $"FK_anchors_{name}",
+                    OnDelete = ForeignKeyReferentialAction.NoAction,
+                    OnUpdate = ForeignKeyReferentialAction.NoAction,
+                }
+            );
+
+        static Column CodeColumn(Guid id, string name, bool isForeignKey, bool isNullable) =>
+            new()
+            {
+                Id = id,
+                Name = name,
+                DataType = CodeType,
+                IsForeignKey = isForeignKey,
+                IsNullable = isNullable,
+            };
+    }
+
+    /// <summary><c>anchors</c>・<c>anchor_codes</c> のキーの型</summary>
+    private const string CodeType = "nvarchar(40)";
 
     private static readonly Guid ProfileId = new("ba700000-0000-0000-0000-000000000001");
     private static readonly Guid ProfilePkColId = new("ba700000-0000-0000-0000-000000000002");

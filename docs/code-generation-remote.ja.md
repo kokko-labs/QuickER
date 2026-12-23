@@ -109,13 +109,17 @@ app.Run();
 
 直列化はエンティティの JSON 往復（`ToJson` / `Clone`）と同じ意味論です（VO は内包値・RowState 込み・親参照ナビは循環しない）。
 クライアントとサーバーが共有の `RemoteJson.Options` を使います。
+1 行だけを扱う要求（`InsertAsync`・`UpdateAsync`・`CheckUniquenessAsync`・`CheckReferencesAsync`）は行の列だけを運び、`SaveAsync` は子も一緒に送ります。
 
 **列挙は宣言どおりの名前だけで運びます。**
 通信を渡る列挙は `RowState` と `ConcurrencyMode` で、`"Added"` や `"Optimistic"` のように書きます。
 読むのは宣言どおりの名前だけで、数・大文字小文字の違う名前・前後に空白のある名前・カンマ区切りの組み合わせは HTTP 400 になります。
 `ToJson` と `Clone` は数で書きます。
 エンティティの計算で出すだけのメンバー（`IsAdded`・`IsUpdated`・`IsRemoved`・`HasChanges`・`DisplayName`）は通信に出ません。
-生成されるモデルでは親参照ナビが `[JsonIgnore]` を持つため循環は起こりませんが、それでも循環が生じたとき（`IncludeJsonIgnoreOnParentNavigation` を無効にした場合や、ループを閉じるナビゲーションを自分で足した場合）は、`RemoteJson.Options` の `ReferenceHandler.IgnoreCycles` が、例外を投げる代わりに循環が閉じる位置へ `null` を書きます。
+親参照ナビは `[JsonIgnore]` を持つので、リポジトリが読んだグラフは循環しません。
+自己参照の表の行は、それでも自分の下に自分を持てます（[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)を参照）。
+`SaveAsync` は、その位置を外して送ります。
+ほかの循環が生じたとき（`IncludeJsonIgnoreOnParentNavigation` を無効にした場合や、ループを閉じるナビゲーションを自分で足した場合）は、`RemoteJson.Options` の `ReferenceHandler.IgnoreCycles` が、例外を投げる代わりに循環が閉じる位置へ `null` を書きます。
 転送は成功し、受け取った側ではそのナビゲーションが気づかないうちに欠けた状態になります。
 
 **`DateTime` は Kind を落として運びます。**

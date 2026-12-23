@@ -13,8 +13,10 @@ namespace QuickER.CodeGen.CSharp;
 /// </para>
 /// <para>
 /// 収録するのは「派生クラス（生成クラス）自身が宣言する」名前だけに限る。基底クラス（<c>EditModelBase</c> /
-/// <c>EntityBase</c>）にしかないメンバー名（<c>Validate</c> / <c>AcceptChanges</c> / <c>SetProperty</c> 等）は、
-/// 同名の列プロパティが出ても CS0108 の警告になるだけでコンパイルは通る。名簿へ入れると正当な図を誤って弾くため入れない。
+/// <c>EntityBase</c>）にしかないメンバー名（<c>Validate</c> / <c>AcceptChanges</c> / <c>SetProperty</c> 等）は入れない。
+/// 同じ名前の列・ナビゲーションは、宣言に <c>new</c> を付け、生成コードが基底のメンバーを基底の型を通して読むので、警告 0 で
+/// コンパイルできて振る舞いも変わらない。断ると正当な図（<c>owner</c>・<c>is_removed</c> の列など）を弾く。基底の名前は別の名簿
+/// （<see cref="BaseMembers"/> と、その元の 4 つ）が持つ。
 /// </para>
 /// <para>
 /// 公開しているのはドリフトガードテストが参照するため（このアセンブリに <c>InternalsVisibleTo</c> は無く、
@@ -135,7 +137,7 @@ public static class GeneratedFixedMemberNames
     /// Mapper の状態転送 <c>entity.RowState = editModel.RowState;</c> が**名前で**束縛するため、列由来プロパティが
     /// この名前を取ると転送先が基底の状態から列プロパティへ静かに差し替わり、基底の <c>RowState</c> が更新されない
     /// （NULL 許容列・string 列は代入互換でコンパイルが通り、既存行の編集が「変更なし」として保存から抜け落ちる。
-    /// 非 NULL 値型だけが CS0266 で止まる）。CS0108 の警告どまりで済まない実害があるため衝突は生成エラーにする。
+    /// 非 NULL 値型だけが CS0266 で止まる）。<c>new</c> を付けて宣言するだけでは防げないので、衝突は生成エラーにする。
     /// 位置ヘルパーと同じく per-type の実宣言には出ない＝シンボル表検証にのみ登録し、名簿照合からは外す。
     /// </remarks>
     public static IReadOnlySet<string> StateTransferReserved { get; } = Create("RowState");
@@ -149,109 +151,110 @@ public static class GeneratedFixedMemberNames
     /// 大文字小文字を区別しないので、列 <c>rowstate</c> の <c>Rowstate</c> は基底の <c>RowState</c> とぶつかり、実行時に型の情報を
     /// 組み立てる時点で例外になる。計算で出すだけのプロパティ（<c>IsAdded</c>・<c>IsUpdated</c>・<c>IsRemoved</c>・<c>HasChanges</c>・
     /// <c>DisplayName</c>）は <c>[JsonIgnore]</c> で JSON に出ないので、大小だけ違う列とぶつからず、この集合に入れない。
-    /// 綴りまで同じ名前は従来どおり（<see cref="StateTransferReserved"/>・<see cref="EntityDisplayNameReserved"/>・CS0108 の警告）で、
+    /// 綴りまで同じ名前は <see cref="StateTransferReserved"/>・<see cref="EntityDisplayNameReserved"/>・<see cref="EntityBaseMembers"/> が扱い、
     /// この集合では見ない。基底の JSON に出る公開プロパティと一致し続けることは <c>GeneratedFixedMemberDriftTests</c> が固定する。
     /// </remarks>
     public static IReadOnlySet<string> EntityJsonVisibleBase { get; } = Create("RowState");
 
-    /// <summary>Entity と EditModel の基底（object まで）が宣言し、派生クラスから見えるメンバーの名前</summary>
+    /// <summary>Entity の基底（object まで）が宣言し、別のアセンブリの派生クラスからも見えるメンバーの名前（公開・プロテクト）</summary>
     /// <remarks>
     /// <para>
-    /// 自己参照の親参照の名前付けだけが避ける。列とほかのナビゲーションの検査には使わない（クラスの remarks のとおり、同じ名前でも
-    /// 警告どまりで、断ると正当な図を弾く）。親参照は名前を付け直せるので、断らずに避けられる。
-    /// </para>
-    /// <para>
-    /// 避けないと、自己参照の外部キー <c>owner_id</c> の親参照 <c>Owner</c> が基底を隠して CS0108 が出る。基底の入れ子の型と同じ名前
-    /// （<c>binding_conversion_id</c>）では、生成コードがその型を引けずコンパイルできない。実際の基底と一致し続けることは
-    /// <c>GeneratedFixedMemberDriftTests</c> が固定する。
+    /// 列・ナビゲーションのプロパティがこの名前になるとき、生成する宣言に <c>new</c> を付ける。
+    /// 付けないと基底を隠す CS0108 の警告が、基底に無い名前へ付けると CS0109 の警告が、利用者のビルドに出る。
+    /// 実際の基底と一致し続けることは <c>GeneratedFixedMemberDriftTests</c> が固定する（下の 3 つの名簿も同じ）。
     /// </para>
     /// </remarks>
-    public static IReadOnlySet<string> BaseMembers { get; } =
+    public static IReadOnlySet<string> EntityBaseMembers { get; } =
         Create([
-            "AbandonRowEdit",
+            "Clone",
+            "DefaultDisplayName",
+            "DisplayName",
+            "EnumerateCascadeChildren",
+            "Equals",
+            "GetHashCode",
+            "GetType",
+            "GetValueHashCode",
+            "HasChanges",
+            "HasSameValues",
+            "IsAdded",
+            "IsRemoved",
+            "IsUpdated",
+            "MarkAdded",
+            "MarkRemoved",
+            "MarkUnchanged",
+            "MarkUpdated",
+            "MemberwiseClone",
+            "ReferenceEquals",
+            "RowState",
+            "ToJson",
+            "ToString",
+        ]);
+
+    /// <summary>Entity の基底が宣言し、同じアセンブリの派生クラスからだけ見えるメンバーの名前（internal）</summary>
+    /// <remarks>
+    /// <para>
+    /// 宣言から見えるかは生成のオプションで決まらない（パッケージ参照では見えず、層別の出力は、層を別のプロジェクトへ置けば見えず、
+    /// 1 つのプロジェクトへ置けば見える）。<c>new</c> はどちらかで CS0109 か CS0108 の警告になるので付けず、宣言だけを
+    /// <c>#pragma warning disable</c> で囲む。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlySet<string> EntityBaseInternalMembers { get; } =
+        Create(["GetCascadeNavigations"]);
+
+    /// <summary>EditModel の基底（object まで）が宣言し、別のアセンブリの派生クラスからも見えるメンバーの名前（公開・プロテクト）</summary>
+    /// <remarks>使い方は <see cref="EntityBaseMembers"/> と同じ（列・画面の入力・ナビゲーションのプロパティが読む）。</remarks>
+    public static IReadOnlySet<string> EditModelBaseMembers { get; } =
+        Create([
             "AcceptBindingInput",
             "AcceptChanges",
             "AcceptConvertedInput",
-            "AcceptSaved",
-            "AcceptSavedApplied",
             "AddChild",
-            "AddChildren",
             "AfterConfirmedValueSet",
-            "AppliedEntity",
-            "AppliedRowWritten",
             "BeginEdit",
             "BeginEditCore",
             "BeginLoad",
             "BindingConversion",
             "CancelEdit",
             "CancelEditCore",
-            "CheckDatabaseUniquenessAsync",
-            "CheckStoredReferencesAsync",
             "ClearConversionError",
             "ClearDuplicateErrors",
             "ClearInputErrors",
-            "ClearRemainingInputErrors",
             "ClearRequiredError",
             "ClearValidationError",
-            "Clone",
             "CollectErrors",
             "CollectOwnErrors",
             "CombineErrorPath",
             "ComposeEditModelColumns",
             "ConvertBinaryInput",
-            "ConvertBinaryValueObjectInput",
-            "ConvertParsedInput",
-            "ConvertParsedValueObjectInput",
-            "ConvertValueObjectInput",
             "CustomizeInputNormalization",
-            "DatabaseCheckGeneration",
-            "DefaultDisplayName",
-            "DisplayChildren",
-            "DisplayName",
             "EditModelColumns",
-            "EditsMadeSinceApplied",
-            "EditsSinceApplied",
             "EndEdit",
             "EndEditCore",
             "EndLoad",
-            "EnumerateCascadeChildren",
             "Equals",
             "ErrorsChanged",
             "ExecuteLoad",
             "ExecuteRevert",
-            "Finalize",
-            "ForgetApplied",
-            "ForgetStoredValues",
-            "GetCascadeNavigations",
-            "GetChildren",
             "GetErrors",
             "GetHashCode",
             "GetNext",
             "GetPrevious",
             "GetType",
             "GetUniquenessValueComparer",
-            "GetValueHashCode",
             "HasChanges",
-            "HasConversionError",
             "HasErrors",
             "HasGraphChanges",
-            "HasSameValues",
-            "HasStoredValues",
             "IndexInParent",
             "IsAdded",
-            "IsDiscardedNewRow",
             "IsEditing",
             "IsFirstInParent",
             "IsLastInParent",
-            "IsLeftOutOfDisplay",
             "IsLoading",
             "IsRemoved",
             "IsReverting",
             "IsUpdated",
             "MarkAdded",
-            "MarkDescendantAdded",
             "MarkRemoved",
-            "MarkSubtreeAdded",
             "MarkUnchanged",
             "MarkUpdated",
             "MemberwiseClone",
@@ -261,7 +264,6 @@ public static class GeneratedFixedMemberNames
             "MoveToNext",
             "MoveToPrevious",
             "NormalizeInput",
-            "NotEditedSinceApplied",
             "OnCancelEditCore",
             "OnConfirmedValueChanged",
             "OnErrorsChanged",
@@ -270,47 +272,102 @@ public static class GeneratedFixedMemberNames
             "ParentCollection",
             "ParentModel",
             "PropertyChanged",
-            "RaiseParentCollectionChanged",
-            "RaisePositionChanged",
             "ReferenceEquals",
             "RegisterChildren",
             "RegisterDuplicateError",
             "RegisterExtraChildren",
-            "ReleaseSetAsideRows",
-            "RememberApplied",
-            "RememberStoredValues",
             "RemoveFromParent",
-            "ResolveUniquenessValueComparer",
-            "RestoreEditsMadeSinceApplied",
-            "RestoreSetAside",
             "RevertCore",
             "RevertInput",
-            "RevertLoadedCore",
-            "RevertLoadedInput",
             "RowState",
             "SetBinaryInput",
-            "SetBinaryValueObjectInput",
-            "SetChildren",
             "SetConversionError",
             "SetDuplicateError",
             "SetParentModel",
-            "SetParsedInput",
-            "SetParsedValueObjectInput",
-            "SetProperty",
             "SetRequiredError",
             "SetTextInput",
             "SetValidationError",
-            "SetValueObjectInput",
             "ShouldMarkUpdated",
-            "SnapshotAppliedValues",
-            "ToJson",
             "ToString",
             "TryConvertBase64Input",
-            "TryGetStoredValue",
-            "TryParseInput",
             "UniquenessConstraints",
             "Validate",
             "ValidateSelf",
+        ]);
+
+    /// <summary>EditModel の基底が宣言し、同じアセンブリの派生クラスからだけ見えるメンバーの名前（internal）</summary>
+    /// <remarks>扱いは <see cref="EntityBaseInternalMembers"/> と同じ。</remarks>
+    public static IReadOnlySet<string> EditModelBaseInternalMembers { get; } =
+        Create([
+            "AbandonRowEdit",
+            "AcceptSaved",
+            "AcceptSavedApplied",
+            "AppliedEntity",
+            "AppliedRowWritten",
+            "ClearRemainingInputErrors",
+            "DatabaseCheckGeneration",
+            "DisplayChildren",
+            "EditsMadeSinceApplied",
+            "EditsSinceApplied",
+            "ForgetApplied",
+            "ForgetStoredValues",
+            "HasConversionError",
+            "HasStoredValues",
+            "IsDiscardedNewRow",
+            "IsLeftOutOfDisplay",
+            "MarkDescendantAdded",
+            "MarkSubtreeAdded",
+            "NotEditedSinceApplied",
+            "RaiseParentCollectionChanged",
+            "RaisePositionChanged",
+            "ReleaseSetAsideRows",
+            "RememberApplied",
+            "RememberStoredValues",
+            "ResolveUniquenessValueComparer",
+            "RestoreEditsMadeSinceApplied",
+            "RestoreSetAside",
+            "RevertLoadedCore",
+            "RevertLoadedInput",
+            "SnapshotAppliedValues",
+        ]);
+
+    /// <summary>Entity か EditModel の基底が宣言するが、同じ名前のプロパティに隠されないメンバーの名前（ジェネリックのメソッドだけの名前と <c>Finalize</c>）</summary>
+    /// <remarks>プロパティは型引数を持つメソッドを隠さないので、宣言に <c>new</c> を付けると CS0109 の警告になる。</remarks>
+    public static IReadOnlySet<string> BaseMembersNotHiddenByProperties { get; } =
+        Create([
+            "AddChildren",
+            "CheckDatabaseUniquenessAsync",
+            "CheckStoredReferencesAsync",
+            "ConvertBinaryValueObjectInput",
+            "ConvertParsedInput",
+            "ConvertParsedValueObjectInput",
+            "ConvertValueObjectInput",
+            "Finalize",
+            "GetChildren",
+            "SetBinaryValueObjectInput",
+            "SetChildren",
+            "SetParsedInput",
+            "SetParsedValueObjectInput",
+            "SetProperty",
+            "SetValueObjectInput",
+            "TryGetStoredValue",
+            "TryParseInput",
+        ]);
+
+    /// <summary>Entity と EditModel の基底（object まで）が宣言し、派生クラスから見えるメンバーの名前（上の 5 つの和）</summary>
+    /// <remarks>
+    /// <para>
+    /// 自己参照の親参照の名前付けだけが避ける。親参照は名前を付け直せるので、断らずに避けられる。列とほかのナビゲーションの検査には
+    /// 使わない（クラスの remarks のとおり、同じ名前でも生成物は警告 0 でコンパイルでき、断ると正当な図を弾く）。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlySet<string> BaseMembers { get; } =
+        Create([
+            .. EntityBaseMembers,
+            .. EntityBaseInternalMembers,
+            .. EditModelBaseMembers,
+            .. EditModelBaseInternalMembers,
+            .. BaseMembersNotHiddenByProperties,
         ]);
 
     /// <summary>Entity と EditModel の固定メンバー名・予約名の全部（構成や表の形に依らない和）</summary>

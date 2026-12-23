@@ -1050,6 +1050,45 @@ internal static partial class SourceRules
                     "トランザクションを始める呼び出し"
                 ),
             },
+            // グラフ保存がカスケードの子をたどる所は GraphSaveWalk を通す。子を直に読んで再帰すると、自己参照の表で自分の下に自分を
+            // 持つ行（GetAllAsync の一覧を木に組むとできる）の保存が、スタックを使い切ってプロセスごと落ちる。リモートでは、
+            // クライアントが数えた行と本文の行の数もずれる
+            SourceRule.Forbid(
+                "template-cascade-children-callers",
+                "生成テンプレートでカスケードの子を直に読むのは、訪問済みの行を自分で数えるか 1 段しか見ない所だけ（ほかは GraphSaveWalk を通す）",
+                RuntimeTemplates,
+                GuardFinder.File(GuardReader.Text, FindTemplateCascadeChildrenCalls),
+                new(
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_02_Entities.scriban",
+                    "EntityBaseCore: EnumerateCascadeChildren",
+                    1,
+                    "MarkAdded（印を付けた行の集合を持つ）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_02_Entities.scriban",
+                    "GraphSaveWalk: EnumerateCascadeChildren",
+                    2,
+                    "歩きの正本（上にある行を飛ばす ChildrenOf と、見た行の集合を持つ HasChangesBelow）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_02_Entities.scriban",
+                    "GraphConsistency: EnumerateCascadeChildren",
+                    3,
+                    "Collect（着いた行の集合で止まる・2 か所）と WrittenOnBothPaths（1 段だけ見て GraphSaveWalk へ渡す）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban",
+                    "EditModelCollection: EnumerateCascadeChildren",
+                    1,
+                    "EditModel の受け入れが、親の子を 1 段だけ読む"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",
+                    "NavigationSnapshot: EnumerateCascadeChildren",
+                    2,
+                    "登録の前の子の並びの写し（写した行の集合で止まる Take と、1 段だけ答える ChildrenOf）"
+                )
+            ),
         ];
 
     /// <summary>生成コードの正本の Scriban の部品</summary>
@@ -1112,6 +1151,33 @@ internal static partial class SourceRules
         return findings
             .OrderBy(finding => finding.Index)
             .Select(finding => new GuardFinding(finding.What, file.LineAt(finding.Index)));
+    }
+
+    /// <summary>カスケードの子を直に読む呼び出し（宣言と cref は受け手の <c>.</c> が無いか括弧が続かないので当たらない）</summary>
+    private static readonly Regex TemplateCascadeChildrenCall = new(
+        @"\w\s*\.EnumerateCascadeChildren\(",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <summary>テンプレートの型の宣言（1 桁目か、型の中の 5 桁目から始まるもの）</summary>
+    private static readonly Regex TemplateClassDeclaration = new(
+        @"^(?:    )?(?! |//)[^\n(;""]*\bclass (\w+)",
+        RegexOptions.CultureInvariant | RegexOptions.Multiline
+    );
+
+    /// <summary>カスケードの子を直に読む呼び出し（何かは「直前に宣言した型: EnumerateCascadeChildren」）</summary>
+    private static IEnumerable<GuardFinding> FindTemplateCascadeChildrenCalls(GuardFile file)
+    {
+        var classes = TemplateClassDeclaration.Matches(file.Text);
+
+        foreach (Match match in TemplateCascadeChildrenCall.Matches(file.Text))
+        {
+            var owner = classes.LastOrDefault(declared => declared.Index < match.Index);
+            yield return new GuardFinding(
+                $"{owner?.Groups[1].Value}: EnumerateCascadeChildren",
+                file.LineAt(match.Index)
+            );
+        }
     }
 
     /// <summary>トランザクションを始める呼び出し（空振りの検知の候補）</summary>

@@ -187,6 +187,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **生成型名の名簿は実際の出力と一致し続ける**：DTO の型名がコンパイルできない出力になる。→ 同上「型名の名簿」
 - **テーブル・列から決まる型名のぶつかりは `GeneratedTypeNames.Analyze` が名指しで止める（型名は Ordinal・ルート名だけ大小無視）**：→ 同上「型名のぶつかりを生成時に止める」
 - **メンバー名の大文字小文字だけの違いは構成に依らず生成時エラー**：JSON の設定が大小無視のため実行時に型の情報が組めない。→ 同上「エンティティのメンバー名の大文字小文字」
+- **基底のメンバーと同じ名前になる列・ナビゲーションは、断らず名前も変えずに `new` か `#pragma` を付けて宣言し、基底のメンバーは基底の型を通して読み、反射は名前だけで引かず、EF Core の `Ignore` は表ごとに決める（`RowState` だけは生成時エラー）**：派生の型で読むと列 `is_added` の値で行の状態を判定して保存が黙って違う結果になり、名前だけで引くと実行時に `AmbiguousMatchException`、`Ignore` を全部の表へ出すとその列が保存されない。→ `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md`「基底のメンバーと同じ名前の宣言」
 - **同期を生成するとき、表の記述子のプロパティ名（リポジトリ名）が `GeneratedSyncTables` の固定のメンバー（`All`）か object から継ぐメンバーと同じになる表は生成時エラーで名指しする**：診断 0 のまま、表 `all`・`alls` は CS0102 でコンパイルできず、`to_string` などは CS0108 の警告を出す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「同期の記述子の一覧のメンバー名」
 - **ナビゲーション名は重なるときだけ役割名へ付け直し（自己参照の親参照はいつも外部キーの列の役割名で、重なるときだけ表の単数形を足す）、同じ列ペアの外部キー重複は生成前に止める**：付け直す範囲を広げると、利用者のコードが使っている名前が変わる。→ 同上「ナビゲーション名と外部キーの重複」
 - **参照チェック（`CheckReferencesAsync`）が数える外部キーは `ReferenceCheckForeignKeys.Resolve` の 1 か所で決め、4 実装先で同じ答えを出せない外部キー（子の主キーが 1 列でない・列の C# の型が違う）は外して警告で名指しし、親の値に NULL を含む外部キーは照会しない**：写すと記述子と警告が数える集合と食い違い、NULL の子を数えると実装先ごとに答えが割れる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「参照チェックが数える外部キー」
@@ -287,6 +288,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **バイナリ転送エンドポイント（404 の marker・411 / 413・`allowUnboundedUploads` のオプトイン）と、アップロードの要求は HttpClient の版の設定を写す**：設定ミスが「データなし」に化ける、413 がリセットで捨てられる、長さ違反の blob が保存される、HTTP/2 に設定しても blob のアップロードだけが HTTP/1.1 で出る。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「バイナリ転送エンドポイント」「クライアントのアップロード」
 - **リモートの DI 登録は非 keyed・keyed × ベースアドレス版・HttpClient ファクトリ版の 4 本**：keyed 版が無いとサーバー＝HTTP・ローカル＝SQLite の構成を組めない。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DI 登録」
 - **一緒に取るナビゲーションを持つ名前付きクエリの応答だけが `RemoteJson.WithParentReferences` で読んだ親参照を運び、null の親参照は書かない。汎用の口と保存の要求は運ばず、説明書は操作の行のコンポーネントで親参照を説明し、除外列の取り除きは読んだ親も歩く**：null を書くと子の行で「読んでいない」と「親が無い」が区別できず説明書のスキーマと食い違い、親を歩かないと EF Core のサーバーが Include のクエリでだけ blob を運ぶ。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「Include の応答は読んだ親だけを運ぶ」
+- **1 行だけを扱う 4 つの口（Insert・Update・CheckUniqueness・CheckReferences）の要求はナビゲーションを運ばず、グラフ保存だけが子を運ぶ（`RemoteJson.RowOnly`）**：子の一覧を載せると、自分自身を子に持つ自己参照の行が一覧の要素に `null` を書き、説明書のスキーマに合わない要求になる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「1 行だけの要求は列だけを運ぶ」
 
 ### 双方向同期
 
