@@ -151,7 +151,7 @@ internal static class FormatShapeFeatures
     /// <summary>形の行の網羅しない組（元のテストに無い形。フェーズ 2・3 の移し元に該当する図が無い）</summary>
     public static IReadOnlyList<CoverageGapEntry> Gaps { get; } =
     [
-        .. new[] { "table:none", "rel:self-reference" }.Select(feature =>
+        .. new[] { "table:none" }.Select(feature =>
             CoverageGap.Matching(
                 FormatRoundTripDimensions.Scope,
                 "P3-8",

@@ -119,7 +119,7 @@
     <value>テーブル '{0}' の列 '{1}' が主キーかつ無制限バイナリ列で、無制限バイナリ列の除外（ExcludeUnboundedBinaryColumns）が有効です。除外列はリポジトリが発行する SELECT の対象から外れるため、キーが読み戻されません。GetByIdAsync / GetAllAsync はキーが null のエンティティを返し、それを元にした保存は別の行を対象にしてしまいます。主キーには長さの定まった別の型を与えるか、除外オプションを無効にしてください。</value>
   </data>
   <data name="CodeGen_Error_GeneratedMemberNameCollision" xml:space="preserve">
-    <value>型 '{0}'（テーブル '{1}'）で生成されるメンバー名 '{2}' が重複します（由来: {3}）。同名メンバーが二重に宣言されるか（CS0102）、メンバー名が囲む型の名前と同じになり（CS0542）、コンパイルできません。生成されるメンバー名が一意で、かつ型の名前と違う名前になるよう列名を変更してください。列のプロパティ名が表の列のインターフェイスの名前と同じになる列（例: 'orders' テーブルの 'i_order_columns' 列。インターフェイスは IOrderColumns）は、そのインターフェイスと衝突します。EditModel は 1 列につき複数のメンバー（Name・_name・BindingName・_bindingName・OnNameChanging・OnNameChanged）を生成するため、'binding_id' という列は 'id' という列が生成するメンバーと衝突します。また列のプロパティ名がナビゲーションプロパティ名と一致する場合（例: 'customers' を参照するテーブルにある 'customer' 列）は、エンティティクラスでも衝突します。同じ 2 つのテーブルの間に 2 本以上のリレーションがあるときはナビゲーションを外部キー列から名付けるため（例: 'ship_customer_id' なら 'ShipCustomer'）、そのテーブルにある 'ship_customer' 列とも衝突します。</value>
+    <value>型 '{0}'（テーブル '{1}'）で生成されるメンバー名 '{2}' が重複します（由来: {3}）。同名メンバーが二重に宣言されるか（CS0102）、メンバー名が囲む型の名前と同じになり（CS0542）、コンパイルできません。生成されるメンバー名が一意で、かつ型の名前と違う名前になるよう列名を変更してください。列のプロパティ名が表の列のインターフェイスの名前と同じになる列（例: 'orders' テーブルの 'i_order_columns' 列。インターフェイスは IOrderColumns）は、そのインターフェイスと衝突します。EditModel は 1 列につき複数のメンバー（Name・_name・BindingName・_bindingName・OnNameChanging・OnNameChanged）を生成するため、'binding_id' という列は 'id' という列が生成するメンバーと衝突します。また列のプロパティ名がナビゲーションプロパティ名と一致する場合（例: 'customers' を参照するテーブルにある 'customer' 列）は、エンティティクラスでも衝突します。同じ 2 つのテーブルの間に 2 本以上のリレーションがあるときはナビゲーションを外部キー列から名付けるため（例: 'ship_customer_id' なら 'ShipCustomer'）、そのテーブルにある 'ship_customer' 列とも衝突します。自己参照の表の親の行へのナビゲーションは、いつも外部キー列から名付け（例: 'parent_id' なら 'Parent'）、その名前が使われていればテーブル名の単数形を足します（'ParentCategory'）。どちらも使われているときは、外部キー列か相手の列の名前を変更してください。</value>
   </data>
   <data name="CodeGen_Error_GeneratedMemberNamesDifferOnlyInCase" xml:space="preserve">
     <value>クラス '{0}'（テーブル '{1}'）で生成されるメンバー名 {2} は、大文字小文字だけが違います（由来: {3}）。コンパイルはできますが、エンティティを読み書きする JSON の設定（リモートサービス・SQL Server の Include の読み込み）がプロパティ名の大文字小文字を区別しないため、実行時にこのエンティティの設定を組み立てる時点で失敗します。リモートサービスを生成しない構成でも止めます。プロパティ名が大文字小文字のほかでも違うよう列名を変更してください。基底クラスはメンバー RowState・IsAdded・IsUpdated・IsRemoved・HasChanges・DisplayName を持つので、'isadded' という列は 'IsAdded' とぶつかります。列のプロパティ名がナビゲーションプロパティ名と大文字小文字だけ違う場合（例: 'order_lines' から参照されるテーブルにある 'orderlines' 列と、ナビゲーション 'OrderLines'）もぶつかります。</value>
@@ -141,6 +141,9 @@
   </data>
   <data name="CodeGen_Origin_Navigation" xml:space="preserve">
     <value>ナビゲーション '{0}'</value>
+  </data>
+  <data name="CodeGen_Origin_SelfReferenceParentNavigation" xml:space="preserve">
+    <value>親の行へのナビゲーション '{0}'（名前の元は自己参照の外部キーの列 '{1}'）</value>
   </data>
   <data name="CodeGen_Origin_FixedMember" xml:space="preserve">
     <value>生成インフラの固定メンバー '{0}'</value>

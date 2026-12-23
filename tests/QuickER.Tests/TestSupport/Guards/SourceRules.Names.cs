@@ -278,6 +278,12 @@ internal static partial class SourceRules
                     "例外 3: 生成する C# の識別子＝JSON の規則（大小無視）でまとめたメンバー名の綴りを数える（綴りが 2 つ以上ならエラー）"
                 ),
                 new(
+                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.NavigationNames.cs",
+                    "vartaken=newHashSet<string>(GeneratedFixedMemberNames.EntityAndEditModelMembers,StringComp",
+                    1,
+                    "例外 3: 生成する C# の識別子＝自己参照の親参照が避けるメンバー名の集合（エンティティを読み書きする JSON の規則と同じ大小無視）"
+                ),
+                new(
                     "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.ValueObjects.cs",
                     "!string.Equals(key,_nameConverter.ToColumnKey(column.Name),StringComparison.Ordinal)",
                     1,

@@ -243,6 +243,23 @@ public static class BackendParityKnownDifferences
             "4HB4 の新しい行と下の行",
             InMemoryUniqueEndStateReason
         ),
+        // 直前のナビゲーションの逆向きへ戻る 2 段の Include（受容・直さない）: 自己参照でもほかの表でも、EF Core だけが断る
+        .. new[]
+        {
+            "reports-then-manager",
+            "manager-then-reports",
+            "successor-then-predecessor",
+            "orders-then-customer",
+            "customer-then-orders",
+        }.Select(shape =>
+            Accepted(
+                $"two-level-include-{shape}",
+                EfCore,
+                "outcome",
+                "逆向きへ戻る Include",
+                InverseIncludeEfCoreReason
+            )
+        ),
     ];
 
     /// <summary>
@@ -333,6 +350,9 @@ public static class BackendParityKnownDifferences
         "インメモリはグラフ保存を保存が残す状態で一意制約を判定する（docs のインメモリの実 DB との既知の違いの UNIQUE の項）";
     private const string NewRowAboveReleaserEfCoreReason =
         "EF Core は新しい親と下の行の手放す一意な値の受け渡しを循環として InvalidOperationException で断る（docs のグラフ保存の書く順）";
+
+    private const string InverseIncludeEfCoreReason =
+        "EF Core の追跡しないクエリは、直前のナビゲーションの逆向きを辿る ThenInclude を循環として断る（docs の Include の節）";
 
     /// <summary>保存を通した実装先と断った基準で違う観点（戻り値・保存先・メモリ・フックの記録）</summary>
     private static string[] AllSaveAspects =>

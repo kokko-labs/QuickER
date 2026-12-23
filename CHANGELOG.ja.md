@@ -11,8 +11,13 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **MySQL の一部の列で、生成する C# の型が変わります** — p が 25 〜 53 の `float(p)` は `float` でなく `double` に、`nchar(36)`・`national char(36)`・`character(36)` は `string` でなく `Guid` になります。これらのプロパティを使うコードは直してください
+- **自己参照の表が、親参照も生成するようになりました** — `parent_id` なら Entity と EditModel に `Parent`（使われていれば `ParentCategory`）ができるので、自分の partial に同じ名前のメンバーがあれば名前を変えてください。表が両方の名前を使っていると生成がエラーで止まり、列の名前を変えれば直ります
 
 ### Added
+
+#### 生成コード
+
+- **名前付きクエリで、自己参照の表の親を読めるようになりました** — クエリ定義ダイアログの「Include」で親を選ぶか、MCP の `set_query` の `includes` に `end` = `parent` を指定します。`end` の無い指定は、今までどおり子を読みます
 
 #### コード生成ダイアログ
 
@@ -29,6 +34,10 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 - **文字列でないパラメータの「null・空なら外す」を、クエリ定義ダイアログと `set_query` が知らせるようになりました** — 保存は止めません。今までは、生成の警告でそのクエリが飛ばされて初めて分かりました
 
 ### Changed
+
+#### 生成コード
+
+- **EF Core 版の `InsertAsync`・`UpdateAsync` が、書いている間だけ行のナビゲーションを空にするようになりました** — 終わると、失敗しても元に戻ります。監査などで `order.Customer.Name` のように読む自前の `SaveChangesInterceptor` や `SaveChanges` の上書きには、`BulkInsertAsync` と同じく空に見えます
 
 #### 図の編集
 

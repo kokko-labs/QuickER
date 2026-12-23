@@ -84,6 +84,51 @@ public sealed class IncludeGraphSelfReferenceEfCoreSqliteRuntimeTests
 
     protected override int? ParentNodeIdOf(NodeEntity node) => node.ParentNodeId?.Value;
 
+    protected override async Task AddLinkedNodesAsync(
+        params (int NodeId, int ParentNodeId, string Label)[] nodes
+    )
+    {
+        foreach (var (nodeId, _, label) in nodes)
+        {
+            await Nodes().InsertAsync(NewNode(nodeId, null, label), Ct);
+        }
+
+        foreach (var (nodeId, parentNodeId, label) in nodes)
+        {
+            await Nodes().UpdateAsync(NewNode(nodeId, parentNodeId, label), cancellationToken: Ct);
+        }
+    }
+
+    protected override async Task<IReadOnlyList<NodeEntity>> FetchNodesAsync(
+        bool parent,
+        bool children
+    ) =>
+        (parent, children) switch
+        {
+            (false, false) => await Nodes().Query().OrderBy(node => node.NodeId).ToListAsync(Ct),
+            (true, false) => await Nodes()
+                .Query()
+                .Include(node => node.ParentNode)
+                .OrderBy(node => node.NodeId)
+                .ToListAsync(Ct),
+            (false, true) => await Nodes()
+                .Query()
+                .Include(node => node.Nodes)
+                .OrderBy(node => node.NodeId)
+                .ToListAsync(Ct),
+            (true, true) => await Nodes()
+                .Query()
+                .Include(node => node.ParentNode)
+                .Include(node => node.Nodes)
+                .OrderBy(node => node.NodeId)
+                .ToListAsync(Ct),
+        };
+
+    protected override NodeEntity? ParentNodeOf(NodeEntity node) => node.ParentNode;
+
+    protected override string Describe(NodeEntity node) =>
+        $"{node.NodeId.Value}:{node.Label.Value}";
+
     /// <summary>自己参照 FK と主キーが同じ VO 型を共有する（EF Core のモデル検証が通る前提そのもの）</summary>
     [Fact(DisplayName = "[IncludeGraph] 自己参照 FK は参照先の主キーと同じ VO 型を共有する")]
     public void SelfReferenceForeignKey_SharesPrimaryKeyValueObjectType()

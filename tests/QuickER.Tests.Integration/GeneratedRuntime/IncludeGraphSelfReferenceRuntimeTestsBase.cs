@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -68,5 +70,64 @@ public abstract class IncludeGraphSelfReferenceRuntimeTestsBase<TNode>
         ChildNodesOf(parent!)
             .Should()
             .BeEmpty("自己参照辺は閉包に含まれない（IncludeGraph は展開しない）");
+    }
+
+    /// <summary>行を親なしで足し、足し終えてから親を書く（自分自身・互いを指す行は、挿入の時点では相手の行が無い）</summary>
+    protected abstract Task AddLinkedNodesAsync(
+        params (int NodeId, int ParentNodeId, string Label)[] nodes
+    );
+
+    /// <summary><c>Query().Include</c> で全行をキーの順に取得する</summary>
+    /// <param name="parent">親参照を Include するか</param>
+    /// <param name="children">子コレクションを Include するか</param>
+    protected abstract Task<IReadOnlyList<TNode>> FetchNodesAsync(bool parent, bool children);
+
+    /// <summary>親参照を取り出す</summary>
+    protected abstract TNode? ParentNodeOf(TNode node);
+
+    /// <summary>主キーとラベル（着いた行を見分ける）</summary>
+    protected abstract string Describe(TNode node);
+
+    /// <summary>
+    /// 自己参照の Include は、指定した端だけを、根・子・自分が親の行・互いを指す行のどれでも埋める（着いた行の先は空）
+    /// </summary>
+    [Theory(DisplayName = "[Include] 自己参照の親参照・子コレクションは、指定した端だけが埋まる")]
+    [InlineData(false, false, "1:root|2:child|3:self|4:left|5:right")]
+    [InlineData(
+        true,
+        false,
+        "1:root|2:child ^1:root|3:self ^3:self|4:left ^5:right|5:right ^4:left"
+    )]
+    [InlineData(
+        false,
+        true,
+        "1:root >2:child|2:child|3:self >3:self|4:left >5:right|5:right >4:left"
+    )]
+    [InlineData(
+        true,
+        true,
+        "1:root >2:child|2:child ^1:root|3:self ^3:self >3:self|4:left ^5:right >5:right|5:right ^4:left >4:left"
+    )]
+    public async Task SelfReference_IncludeFillsOnlyTheIncludedEnds(
+        bool parent,
+        bool children,
+        string expected
+    )
+    {
+        await ResetAndSeedAsync();
+        await AddLinkedNodesAsync((3, 3, "self"), (4, 5, "left"), (5, 4, "right"));
+
+        var nodes = await FetchNodesAsync(parent, children);
+
+        string.Join("|", nodes.Select(node => Describe(node) + Ends(node, Reached)))
+            .Should()
+            .Be(expected);
+
+        string Ends(TNode node, Func<TNode, string> reached) =>
+            (ParentNodeOf(node) is { } parentNode ? $" ^{reached(parentNode)}" : string.Empty)
+            + string.Concat(ChildNodesOf(node).Select(child => $" >{reached(child)}"));
+
+        // 着いた行の先は Include の木の外なので、何か入っていれば続けて書き、期待と食い違わせる
+        string Reached(TNode node) => Describe(node) + Ends(node, Describe);
     }
 }

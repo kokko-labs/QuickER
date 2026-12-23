@@ -23,6 +23,7 @@ internal static partial class FormatShapeRows
             .. TableDefinitionRows(),
             .. CSharpReverseRows(),
             .. InjectionRows(),
+            .. SelfReferenceRows(),
             .. LogicalRows(),
             .. GraphSaveRows(),
             .. SyncExclusionRows(),

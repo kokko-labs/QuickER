@@ -51,4 +51,48 @@ public sealed class IncludeGraphSelfReferenceInMemoryRuntimeTests
         node.Nodes.ToList();
 
     protected override int? ParentNodeIdOf(NodeEntity node) => node.ParentNodeId;
+
+    protected override async Task AddLinkedNodesAsync(
+        params (int NodeId, int ParentNodeId, string Label)[] nodes
+    )
+    {
+        foreach (var (nodeId, _, label) in nodes)
+        {
+            await Nodes.InsertAsync(NewNode(nodeId, null, label), Ct);
+        }
+
+        foreach (var (nodeId, parentNodeId, label) in nodes)
+        {
+            await Nodes.UpdateAsync(NewNode(nodeId, parentNodeId, label), cancellationToken: Ct);
+        }
+    }
+
+    protected override async Task<IReadOnlyList<NodeEntity>> FetchNodesAsync(
+        bool parent,
+        bool children
+    ) =>
+        (parent, children) switch
+        {
+            (false, false) => await Nodes.Query().OrderBy(node => node.NodeId).ToListAsync(Ct),
+            (true, false) => await Nodes
+                .Query()
+                .Include(node => node.ParentNode)
+                .OrderBy(node => node.NodeId)
+                .ToListAsync(Ct),
+            (false, true) => await Nodes
+                .Query()
+                .Include(node => node.Nodes)
+                .OrderBy(node => node.NodeId)
+                .ToListAsync(Ct),
+            (true, true) => await Nodes
+                .Query()
+                .Include(node => node.ParentNode)
+                .Include(node => node.Nodes)
+                .OrderBy(node => node.NodeId)
+                .ToListAsync(Ct),
+        };
+
+    protected override NodeEntity? ParentNodeOf(NodeEntity node) => node.ParentNode;
+
+    protected override string Describe(NodeEntity node) => $"{node.NodeId}:{node.Label}";
 }

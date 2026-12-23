@@ -228,6 +228,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Origin_SelfReferenceParentNavigation {
+            get {
+                return ResourceManager.GetString("CodeGen_Origin_SelfReferenceParentNavigation", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Origin_FixedMember {
             get {
                 return ResourceManager.GetString("CodeGen_Origin_FixedMember", resourceCulture);

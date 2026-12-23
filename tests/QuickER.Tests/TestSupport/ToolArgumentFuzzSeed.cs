@@ -272,6 +272,7 @@ internal static class ToolArgumentFuzzSeed
                             {
                                 ["table"] = "Customer",
                                 ["constraint_name"] = "FK_Order_Customer",
+                                ["end"] = "parent",
                             }
                         ),
                     }

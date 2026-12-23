@@ -16,6 +16,7 @@ internal static partial class FormatRuleRows
 {
     private static IEnumerable<ScenarioRow<FormatRule>> CSharpDiagramOnlyFlagRules() =>
         [
+            .. SelfReferenceNavigationRules(),
             CSharpRule(
                     "csharp-rule-graph-save-cascade-false-on-child-navigation-is-excluded",
                     "子の側のナビゲーション（isParentReference が false）の cascade が false なら、グラフ保存の対象にしないリレーションとして読む"
@@ -251,6 +252,106 @@ internal static partial class FormatRuleRows
                     e.ImportedResult.Add(NoWarnings());
                 }),
         ];
+
+    /// <summary>
+    /// 自己参照のナビゲーションの規則の行。1 つのクラスが子の側と親参照の側の両方を持つので、端点の同じ 2 つの属性を
+    /// 1 本のリレーションにまとめ、子の側だけ・親参照の側だけのクラスも読む
+    /// </summary>
+    private static IEnumerable<ScenarioRow<FormatRule>> SelfReferenceNavigationRules() =>
+        new (
+            string Id,
+            string Description,
+            string? Child,
+            string? Parent,
+            string Type,
+            bool Excluded
+        )[]
+        {
+            (
+                "both-ends",
+                "子の一覧と親参照は 1 本の 1 対多",
+                "true, true, false",
+                "false, false, true",
+                "OneToMany",
+                false
+            ),
+            (
+                "both-ends-one-to-one",
+                "単一の子と親参照は 1 本の 1 対 1",
+                "false, true, false",
+                "false, false, true",
+                "OneToOne",
+                false
+            ),
+            (
+                "child-end-only",
+                "子の一覧だけ（親参照の無い版の生成物）でも 1 本の 1 対多",
+                "true, true, false",
+                null,
+                "OneToMany",
+                false
+            ),
+            (
+                "excluded-with-parent-reference",
+                "グラフ保存の対象にしない印は子の側だけから読み、親参照の側の cascade の false と混ざらない",
+                "true, false, false",
+                "false, false, true",
+                "OneToMany",
+                true
+            ),
+        }.Select(rule =>
+            CSharpRule(
+                    $"csharp-rule-self-reference-{rule.Id}",
+                    $"自己参照のナビゲーション: {rule.Description}として読む"
+                )
+                .Text(SelfReferenceNavigationSource(rule.Child, rule.Parent))
+                .Expect(e =>
+                {
+                    e.Imported.Count("Relationship *", 1)
+                        .Single($"RelationshipType employees->employees#0 = {rule.Type}")
+                        .Single("ConstraintName employees->employees#0 = FK_employees_manager")
+                        .Count("GraphSaveExcluded *", rule.Excluded ? 1 : 0);
+                    e.ImportedResult.Add(NoWarnings());
+                })
+                .Row()
+        );
+
+    /// <summary>employees の自己参照 1 本のソース（<see langword="null"/> の側はナビゲーションを書かない）</summary>
+    /// <param name="child">子の側の isCollection・cascade・isParentReference</param>
+    /// <param name="parent">親参照の側の isCollection・cascade・isParentReference</param>
+    private static string SelfReferenceNavigationSource(string? child, string? parent)
+    {
+        static string Navigation(string? arguments, string property) =>
+            arguments is null
+                ? string.Empty
+                : $$"""
+                        [NavigationReference("employees", "employee_id", "employees", "manager_id", {{arguments}}, ConstraintName = "FK_employees_manager")]
+                        public {{property}} { get; set; }
+                    """;
+
+        return $$"""
+            using System.Collections.Generic;
+
+            namespace Sample;
+
+            [Table("employees")]
+            public partial class EmployeeEntity
+            {
+                [Key]
+                [Column("employee_id")]
+                [DbColumnMeta("int32")]
+                public int EmployeeId { get; set; }
+
+                [Column("manager_id")]
+                [DbColumnMeta("int32")]
+                public int? ManagerId { get; set; }
+
+            {{Navigation(child, "ICollection<EmployeeEntity> Employees")}}
+
+            {{Navigation(parent, "EmployeeEntity? Manager")}}
+            }
+            """;
+    }
 
     /// <summary>
     /// customers と orders の外部キー 1 本のソース。子の側（customers が持つ orders への）と親参照の側（orders が持つ customers への）の

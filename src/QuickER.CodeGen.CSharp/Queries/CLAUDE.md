@@ -198,9 +198,10 @@ C# リテラルのエスケープの規則（`GeneratedLiteralText`）は `src/Q
 ## 一緒に取るナビゲーション（Include）
 
 - 名前付きクエリの `Includes`（リレーションの Id と端＝親参照か子の一覧）は、その表から直接たどれるナビゲーション（深さ 1）を結果の行と一緒に読む。使えるのはエンティティを返す `list`・`single` で簡易 DSL の実装のクエリだけ（生 SQL は、SQL Server の Include が QuickER の組み立てる 1 本の SQL なので組み合わせられない）
-- **判定の正本は `QueryIncludeRules`（このフォルダ）の 1 つで、生成器・クエリ定義ダイアログ（`QueryItemViewModel`）・MCP の `set_query`（`QueryToolCore`）が同じ関数を通す**。違反は 6 種（使えない形・図に無いリレーション・その端にナビゲーションが無い〔多対多・複合キー・列を解決できない・自己参照の親の端〕・クエリの表が相手の端にいないので辿れない・辿った先の表の主キーが 1 列でない・同じ指定の 2 回目）。ナビゲーションの有無は生成器のナビゲーション名の解決と同じ `NavigableRelationship.Classify` で決める（写しを作ると、ダイアログで選べるのに生成で外れる組ができる）
+- **判定の正本は `QueryIncludeRules`（このフォルダ）の 1 つで、生成器・クエリ定義ダイアログ（`QueryItemViewModel`）・MCP の `set_query`（`QueryToolCore`）が同じ関数を通す**。違反は 6 種（使えない形・図に無いリレーション・その端にナビゲーションが無い〔多対多・複合キー・列を解決できない〕・クエリの表が相手の端にいないので辿れない・辿った先の表の主キーが 1 列でない・同じ指定の 2 回目）。ナビゲーションの有無は生成器のナビゲーション名の解決と同じ `NavigableRelationship.Classify` で決める（写しを作ると、ダイアログで選べるのに生成で外れる組ができる）
   - 辿った先の表（子の端なら子の表、親の端なら親の表）の主キーが 1 列でない Include は違反 `RelatedKeyNotSingle`（判定は Repository を作る表の判定 `RepositoryEntity.HasSinglePrimaryKey` と共有）。QuickER 版 Repository とインメモリの Include の読み込みは辿った先の行を主キー 1 列で引く（`EntitySaveMetadata`）ので、通すと生成の診断なしに実行時に必ず例外になる。EF Core は複合主キーの表を読めるが、Include はどの実装先でも同じ答えを返す約束なので断る
   - ダイアログは候補（`Candidates`＝主キーが 1 列の表へのものだけ）を選ばせ、`set_query` は指定をナビゲーションの一覧（`Navigations`＝主キーの形を問わない）から引いてから `Resolve` の違反で名指しする（候補から引くと「リレーションが無い」に化ける）
+  - 自己参照は 1 本のリレーションが子と親の 2 つの候補を持つ。ダイアログは 2 つの選択肢を別々に選ばせ（ガード：`QueryDefinitionDialogViewModelTests.IncludeOptions_ListNavigableCandidatesOnly`・`QueryDefinitionDialogViewModelTests.Includes_SelfReference_SelectsEachEndSeparately`）、`set_query` は引数 `end` で選ぶ（→ `src/QuickER.Mcp/CLAUDE.md`「set_query」）
   - ダイアログは候補に当たらない保存済みの Include を選択済みの欠けた選択肢に残して OK を止め、その表示名を `Resolve` の違反の種類で書き分ける（`QueryItemViewModel.DescribeMissing`。図にあるリレーションを「図に無い」と書くと、利用者がなぜ OK できないか分からない）
   - 生成器は違反を Warning（`CodeGen_Query_Include*`。クエリ名と、制約名を添えたリレーション）でその Include だけ外し、クエリは生成する（使えない形はクエリにつき 1 件で全部外す）。Error にしないのは「条件の検証の失敗はそのクエリだけ飛ばす」と同じ理由（リレーション 1 本の削除で生成全体を止めない）。ダイアログと `set_query` は保存の前に断る
   - 本体は `this.Query()` の直後に `.Include(x => x.Nav)` を指定順に置く（`BuildDslImplMember`）。名前は生成したナビゲーション名（`_navigationNames`。親参照は子の表の、子の一覧は親の表の名前）

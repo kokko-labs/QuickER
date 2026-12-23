@@ -834,16 +834,23 @@ public static class BackendParityFixtureDefinition
     private static readonly Guid QueryEmployeesWithReports = new(
         "ba400000-0000-0000-0000-000000000201"
     );
+    private static readonly Guid QueryEmployeesWithSuperiors = new(
+        "ba400000-0000-0000-0000-000000000202"
+    );
+    private static readonly Guid QueryEmployeesWithBothEnds = new(
+        "ba400000-0000-0000-0000-000000000203"
+    );
+    private static readonly Guid QueryEmployeesPlain = new("ba400000-0000-0000-0000-000000000204");
 
     /// <summary>
-    /// 自己参照の表 <c>employees</c> と、その子の一覧と 1 対 1 の子を一緒に取る名前付きクエリを足す
+    /// 自己参照の表 <c>employees</c> と、その名前付きクエリ（子の端・親の端・両端の Include と、Include の無いもの）を足す
     /// </summary>
     /// <remarks>
     /// <para>
     /// <c>manager_id</c>・<c>mentor_id</c> は employees を参照する自己参照の 1 対多（NULL 許容）、<c>successor_id</c> は一意制約を持つ
     /// 自己参照の 1 対 1（NULL 許容）。どれも NO ACTION。同じ表への外部キーが 3 本あるので、ナビゲーションは役割名で名付く
-    /// （<c>EmployeesByManager</c>・<c>EmployeesByMentor</c>・<c>EmployeeBySuccessor</c>＝後継に自分を指名した社員）。自己参照なので子の側の
-    /// 親参照は作られない。
+    /// （<c>EmployeesByManager</c>・<c>EmployeesByMentor</c>・<c>EmployeeBySuccessor</c>＝後継に自分を指名した社員）。親参照は外部キーの列の
+    /// 役割名（<c>Manager</c>・<c>Mentor</c>・<c>Successor</c>）。
     /// </para>
     /// <para>
     /// 1 対 1 の自己参照は、EF Core の Fluent 構成で関係の向きを明示しないと主と依存を取り違える形（決まった形のシナリオ
@@ -913,34 +920,65 @@ public static class BackendParityFixtureDefinition
                 "FK_employees_successor"
             )
         );
-        diagram.Queries.Add(
-            new QueryDefinition
-            {
-                Id = QueryEmployeesWithReports,
-                EntityId = EmployeeId,
-                Name = "ListWithReportsAndPredecessor",
-                Returns = QueryReturnShape.List,
-                Parameters =
-                {
-                    new QueryParameter { Name = "minId", Type = "int32" },
-                },
-                Condition = "id >= @minId",
-                OrderBy = { new QueryOrdering { ColumnId = EmployeePkColId } },
-                Includes =
-                {
-                    new QueryInclude
-                    {
-                        RelationshipId = RelEmployeeManager,
-                        End = QueryIncludeEnd.Child,
-                    },
-                    new QueryInclude
-                    {
-                        RelationshipId = RelEmployeeSuccessor,
-                        End = QueryIncludeEnd.Child,
-                    },
-                },
-            }
+        AddEmployeeQuery(
+            diagram,
+            QueryEmployeesWithReports,
+            "ListWithReportsAndPredecessor",
+            (RelEmployeeManager, QueryIncludeEnd.Child),
+            (RelEmployeeSuccessor, QueryIncludeEnd.Child)
         );
+        AddEmployeeQuery(
+            diagram,
+            QueryEmployeesWithSuperiors,
+            "ListWithSuperiors",
+            (RelEmployeeManager, QueryIncludeEnd.Parent),
+            (RelEmployeeMentor, QueryIncludeEnd.Parent),
+            (RelEmployeeSuccessor, QueryIncludeEnd.Parent)
+        );
+        AddEmployeeQuery(
+            diagram,
+            QueryEmployeesWithBothEnds,
+            "ListWithBothEnds",
+            (RelEmployeeManager, QueryIncludeEnd.Parent),
+            (RelEmployeeManager, QueryIncludeEnd.Child),
+            (RelEmployeeSuccessor, QueryIncludeEnd.Parent),
+            (RelEmployeeSuccessor, QueryIncludeEnd.Child)
+        );
+        AddEmployeeQuery(diagram, QueryEmployeesPlain, "ListFrom");
+    }
+
+    /// <summary>employees の名前付きクエリ（Id の下限・Id の順の一覧）を足す</summary>
+    /// <param name="diagram">図</param>
+    /// <param name="id">クエリの Id</param>
+    /// <param name="name">クエリの名前</param>
+    /// <param name="includes">一緒に取る自己参照の関係と端</param>
+    private static void AddEmployeeQuery(
+        ErDiagram diagram,
+        Guid id,
+        string name,
+        params (Guid Relationship, QueryIncludeEnd End)[] includes
+    )
+    {
+        var query = new QueryDefinition
+        {
+            Id = id,
+            EntityId = EmployeeId,
+            Name = name,
+            Returns = QueryReturnShape.List,
+            Parameters =
+            {
+                new QueryParameter { Name = "minId", Type = "int32" },
+            },
+            Condition = "id >= @minId",
+            OrderBy = { new QueryOrdering { ColumnId = EmployeePkColId } },
+        };
+
+        foreach (var (relationship, end) in includes)
+        {
+            query.Includes.Add(new QueryInclude { RelationshipId = relationship, End = end });
+        }
+
+        diagram.Queries.Add(query);
     }
 
     /// <summary>employees から自分自身の主キーへの外部キーの列（int・NULL 許容）</summary>

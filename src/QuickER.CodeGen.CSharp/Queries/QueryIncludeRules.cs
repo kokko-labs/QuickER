@@ -15,7 +15,7 @@ namespace QuickER.CodeGen.CSharp.Queries;
 /// 使える形は、戻り形が一覧・単一で実装方式がミニ DSL のクエリだけ（<see cref="SupportsIncludes"/>）。生 SQL は
 /// SQL Server の Include が QuickER の組み立てる 1 本の SQL（FOR JSON）で、利用者の SQL と組み合わせられない。
 /// 指せるのは、クエリの表から直接たどれるナビゲーション（深さ 1）だけ。ナビゲーションを作るかの判定は生成器と
-/// 同じ <see cref="NavigableRelationship"/> を通し、自己参照は子の一覧だけ（親参照を作らない）。
+/// 同じ <see cref="NavigableRelationship"/> を通し、自己参照は子の端と親の端の両方を指せる。
 /// </para>
 /// <para>
 /// 辿った先の表は主キーが 1 列でなければならない（<see cref="RepositoryEntity.HasSinglePrimaryKey"/>）。QuickER 版
@@ -91,7 +91,7 @@ public static class QueryIncludeRules
                 );
             }
 
-            if (ends.Target.Id == entity.Id && NavigableRelationship.HasParentReference(ends))
+            if (ends.Target.Id == entity.Id)
             {
                 candidates.Add(
                     new QueryIncludeTarget(relationship, QueryIncludeEnd.Parent, ends.Source, false)
@@ -230,11 +230,6 @@ public static class QueryIncludeRules
                 NavigableRelationship.Classify(relationship, entitiesById, out var ends)
                     != NavigableRelationshipKind.Navigable
                 || ends is null
-                || (
-                    include.End == QueryIncludeEnd.Parent
-                    && ends.Target.Id == entity.Id
-                    && !NavigableRelationship.HasParentReference(ends)
-                )
             )
             {
                 violations.Add(
@@ -358,7 +353,7 @@ public enum QueryIncludeViolationKind
     /// <summary>図に無いリレーションを指す</summary>
     UnknownRelationship,
 
-    /// <summary>リレーションがナビゲーションを作らない（多対多・複合・列を解決できない・自己参照の親の端）</summary>
+    /// <summary>リレーションがナビゲーションを作らない（多対多・複合・列を解決できない）</summary>
     NotNavigable,
 
     /// <summary>クエリの表がリレーションの指定の端に無い</summary>

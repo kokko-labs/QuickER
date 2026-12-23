@@ -666,7 +666,7 @@ public static class ErDiagramToolCatalog
                         includes = new
                         {
                             type = "array",
-                            description = "Navigations to load together with the result rows (the generated method includes them; depth 1). Allowed only when returns is 'list' or 'single' and implementation is 'dsl'. Each entry names a table directly related to this table: a parent table (loads the parent reference) or a child table (loads the child collection, or the single child of a one-to-one). A self-referencing relationship has only the child collection, so naming this table itself loads its children. Give constraint_name when two or more relationships connect the same two tables.",
+                            description = "Navigations to load together with the result rows (the generated method includes them; depth 1). Allowed only when returns is 'list' or 'single' and implementation is 'dsl'. Each entry names a table directly related to this table: a parent table (loads the parent reference) or a child table (loads the child collection, or the single child of a one-to-one). For a self-referencing relationship, name this table itself: it loads the children by default, and end='parent' loads the parent reference (add two entries to load both). Give constraint_name when two or more relationships connect the same two tables.",
                             items = new
                             {
                                 type = "object",
@@ -681,6 +681,12 @@ public static class ErDiagramToolCatalog
                                     {
                                         type = "string",
                                         description = "Foreign key constraint name of the relationship, as shown by get_diagram_summary (needed only to choose among several relationships between the same two tables).",
+                                    },
+                                    end = new
+                                    {
+                                        type = "string",
+                                        @enum = new[] { "parent", "child" },
+                                        description = "Which end the related table is on: parent (loads the parent reference) or child (loads the child collection or single child). Needed only to load the parent of a self-referencing relationship; omitted, a self-reference loads the children and any other relationship uses the end the table is on. An end that does not match the relationship is refused.",
                                     },
                                 },
                                 required = new[] { "table" },

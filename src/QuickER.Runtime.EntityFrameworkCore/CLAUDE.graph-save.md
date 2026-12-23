@@ -26,8 +26,11 @@
 - ガード：`BackendParityRuntimeTests` の `graph-remove-child-through-root`・`graph-remove-children-one-skipped-by-hook`・`graph-remove-root-with-children`、`BackendParitySqlServerRuntimeTests.DeletedSingleChild_StaysOnItsNavigation`。mutation 実証済み。
 - 一括挿入（`BulkInsertAsync`）は、追跡する前にバッチの行だけのナビゲーションを写して空にし（`NavigationSnapshot.TakeRows`＋`Clear`。参照は null・コレクションは同じインスタンスを空にする）、保存の後に成功・失敗とも戻す。
   - 空にしないと、EF Core が同じバッチの行どうしのナビゲーションで外部キーを上書きして保存し（ナビゲーションが勝つ）、呼び出し側の外部キーも書き換える。戻さないと、登録の fix-up が親のコレクションへ子を足したまま残る。
-  - 単独の `InsertAsync` は 1 行だけを追跡するので fix-up の相手がいない（触らない）。
   - ガード：`BackendParityRuntimeTests` の `bulk-insert-self-reference-parent-first`（戻さないと親のコレクションに子が残る）・`bulk-insert-navigation-without-foreign-key`・`bulk-insert-navigation-other-foreign-key`（空にしないと外部キーが上書きされる）・`bulk-insert-navigation-rejected-keeps-navigations`（失敗の後に戻す）・`BackendParityRuntimeTests`（`bulk-insert-navigation-*` ほか）。mutation 実証済み。
+- 直接の `InsertAsync`・`UpdateAsync` も同じに囲む（1 行。追跡の前に 1 回写し、`UpdateAsync` は `SaveChanges` に書かせる経路と自分で書く経路の両方を外側の 1 か所で囲む）。
+  - 1 行だけを追跡しても、自己参照の表では行が自分自身を指せる。囲まないと、外部キーが自分の行で fix-up が自分を親参照と子のコレクションへ足し、親参照だけが自分の行では外部キーを自分のキーで上書きして保存する（QuickER 版・インメモリは外部キーのとおりに書く）。
+  - `DeleteAsync` はキーだけで消すので追跡しない（囲まない）。
+  - ガード：`BackendParityRuntimeTests` の `self-reference-own-row-{manager|successor|referrer}-*`（自分を指す行 × 書く経路。`referrer` の更新は自分で書く経路）・`self-reference-filled-{employees|customers}-*`（書けた・行が無い・保存先が断る・取り消しの後に、同じインスタンスと同じ行の並びへ戻る）。
 
 ## 削除の振る舞いとフックの順
 

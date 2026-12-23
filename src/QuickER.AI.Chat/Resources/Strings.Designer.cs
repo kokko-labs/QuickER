@@ -809,6 +809,18 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
+        public static string QueryTool_Diag_IncludeInvalidEnd {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeInvalidEnd", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_IncludeEndMismatch {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_IncludeEndMismatch", resourceCulture);
+            }
+        }
+
         public static string QueryTool_Diag_IncludeAmbiguous {
             get {
                 return ResourceManager.GetString("QueryTool_Diag_IncludeAmbiguous", resourceCulture);

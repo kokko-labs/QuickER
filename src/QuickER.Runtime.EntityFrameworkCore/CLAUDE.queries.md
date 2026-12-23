@@ -20,7 +20,7 @@
   - 理由：追跡しないクエリでも EF Core は同じ結果の中の行どうしを自分でつなぐ（読んだ親の子の一覧に子が入り、読んだ子の親参照が埋まる）。QuickER 版・インメモリはつながないので、戻さないと同じクエリの答えが実装先で割れ、リモートでは IgnoreCycles が循環を `[null]` で書く。
   - 親のインスタンスを行ごとに共有するかは揃えない（実装先で違う・docs に書いた）。
 - 持ち越し（きっかけ待ち）：この振る舞いを EF Core 版の SQL Server・PostgreSQL・MySQL・Oracle の実 DB で流すテストは無い（機能 × 実装先の行列の `NamedQueryInclude` の空き）。SQLite の EF Core 版は実装先どうしの一致が流す。
-- ガード：実装先の一致のシナリオ `named-query-include-parent-list`・`named-query-include-single-parent-and-children`・`named-query-include-children-and-self-reference`・`named-query-include-role-named-parents`（出力に読んだ親の子の一覧の数 `back=0` と、読んだ子の親参照 `up=none` を含む）・`GeneratedRuntime/Parity`。mutation 実証済み（戻しを外すと 4 シナリオとも赤）。
+- ガード：実装先の一致のシナリオ `named-query-include-parent-list`・`named-query-include-single-parent-and-children`・`named-query-include-children-and-self-reference`・`named-query-include-role-named-parents`（出力に読んだ親の子の一覧の数 `back=0` と、読んだ子の親参照 `up=none` を含む）・`self-reference-include-parents`・`self-reference-include-both-ends`・`self-reference-parents-stay-null-without-include`（自分が親の行と、互いを指す 2 行）・`GeneratedRuntime/Parity`。mutation 実証済み（戻しを外すと 4 シナリオとも赤）。
 
 ## 値オブジェクトの列と式の翻訳
 

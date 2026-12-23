@@ -158,7 +158,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         {
             yield return new GeneratedMemberName(
                 navigation.PropertyName,
-                FormatNavigationOrigin(navigation.PropertyName)
+                FormatNavigationOrigin(navigation)
             );
         }
 
@@ -204,7 +204,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         {
             yield return new GeneratedMemberName(
                 navigation.PropertyName,
-                FormatNavigationOrigin(navigation.PropertyName)
+                FormatNavigationOrigin(navigation)
             );
         }
 
@@ -212,6 +212,27 @@ internal sealed partial class CSharpGenerationModelBuilder
         {
             yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
         }
+    }
+
+    /// <summary>EditModel が 1 本の列について宣言するメンバー名（確定値・バインディング文字列・それぞれのフィールド・値変更フック）</summary>
+    /// <remarks>
+    /// <para>
+    /// メンバー名の検査と、自己参照の親参照の名前付け（<c>CollectNamesTakenFromSelfReferenceParents</c>）が同じ列挙を通す。
+    /// 値変更フックは Changing / Changed の 2 名だけを返す（各 2 本はシグネチャ違いのオーバーロードで、同名を 2 回返すと
+    /// 自分自身を重複と誤検知する）。
+    /// </para>
+    /// </remarks>
+    /// <param name="propertyName">列のプロパティ名</param>
+    private static IEnumerable<string> EditModelColumnMemberNames(string propertyName)
+    {
+        var bindingPropertyName = ToBindingPropertyName(propertyName);
+
+        yield return propertyName;
+        yield return ToFieldName(propertyName);
+        yield return bindingPropertyName;
+        yield return ToFieldName(bindingPropertyName);
+        yield return $"On{propertyName}Changing";
+        yield return $"On{propertyName}Changed";
     }
 
     /// <summary>
@@ -238,8 +259,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     ///   <item><description><c>RowState</c> ＝ <see cref="GeneratedFixedMemberNames.StateTransferReserved"/>（基底の状態管理メンバー。Mapper の状態転送が名前で束縛するため予約＝per-type には出ない）</description></item>
     /// </list>
     /// <para>
-    /// 値オブジェクト経路（<c>BuildValueObjectEditModelProperty</c>）も同じ派生名規則で組み立てるため、
-    /// モデル側の名前を読む本メソッドは VO の有無に依らず正しく列挙できる。
+    /// 列の派生名は <see cref="EditModelColumnMemberNames"/> が列挙する。値オブジェクト経路（<c>BuildValueObjectEditModelProperty</c>）も
+    /// 同じ派生名規則で組み立てるため、VO の有無に依らず正しく列挙できる。
     /// </para>
     /// <para>
     /// 固定メンバーのうち表示名解決ヘルパ（<see cref="GeneratedFixedMemberNames.EditModelDisplayNameHelpers"/>）だけは
@@ -256,20 +277,15 @@ internal sealed partial class CSharpGenerationModelBuilder
         {
             var origin = FormatColumnOrigin(property.ColumnName);
 
-            yield return new GeneratedMemberName(property.PropertyName, origin);
-            yield return new GeneratedMemberName(property.FieldName, origin);
-            yield return new GeneratedMemberName(property.BindingPropertyName, origin);
-            yield return new GeneratedMemberName(property.BindingFieldName, origin);
-
-            // 値変更フックは 1 プロパティにつき Changing / Changed の 2 名だけ登録する
-            // （各 2 本はシグネチャ違いのオーバーロードで、同名を 2 回入れると自分自身を重複と誤検知する）
-            yield return new GeneratedMemberName($"On{property.PropertyName}Changing", origin);
-            yield return new GeneratedMemberName($"On{property.PropertyName}Changed", origin);
+            foreach (var name in EditModelColumnMemberNames(property.PropertyName))
+            {
+                yield return new GeneratedMemberName(name, origin);
+            }
         }
 
         foreach (var navigation in editModel.Navigations)
         {
-            var origin = FormatNavigationOrigin(navigation.PropertyName);
+            var origin = FormatNavigationOrigin(navigation);
 
             yield return new GeneratedMemberName(navigation.PropertyName, origin);
 
@@ -445,9 +461,15 @@ internal sealed partial class CSharpGenerationModelBuilder
     private static string FormatColumnOrigin(string columnName) =>
         string.Format(Strings.CodeGen_Origin_Column, columnName);
 
-    /// <summary>診断メッセージ用に「ナビゲーション 'Xxx'」相当の由来表記を組み立てる</summary>
-    private static string FormatNavigationOrigin(string navigationName) =>
-        string.Format(Strings.CodeGen_Origin_Navigation, navigationName);
+    /// <summary>診断メッセージ用に「ナビゲーション 'Xxx'」相当の由来表記を組み立てる（自己参照の親参照は、名前の元の外部キーの列を添える）</summary>
+    private static string FormatNavigationOrigin(CSharpNavigationModel navigation) =>
+        navigation.SelfReferenceForeignKeyColumnName is { } columnName
+            ? string.Format(
+                Strings.CodeGen_Origin_SelfReferenceParentNavigation,
+                navigation.PropertyName,
+                columnName
+            )
+            : string.Format(Strings.CodeGen_Origin_Navigation, navigation.PropertyName);
 
     /// <summary>診断メッセージ用に「生成インフラの固定メンバー 'Xxx'」相当の由来表記を組み立てる</summary>
     private static string FormatFixedMemberOrigin(string memberName) =>

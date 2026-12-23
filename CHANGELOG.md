@@ -11,8 +11,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **Some MySQL columns generate a different C# type** — `float(p)` with p from 25 to 53 now generates `double` instead of `float`, and `nchar(36)`, `national char(36)` and `character(36)` generate `Guid` instead of `string`. Change the code that uses those properties
+- **A self-referencing table now also generates a parent reference** — `parent_id` gives the entity and the edit model `Parent`, or `ParentCategory` when `Parent` is taken, so rename any member of your own partial class that has the same name. When the table already uses both names, generation stops with an error, and renaming one of the columns fixes it
 
 ### Added
+
+#### Generated code
+
+- **A named query can load the parent of a self-referencing table** — Pick the parent under "Include" in the query definition dialog, or give `end` = `parent` in `includes` of the MCP `set_query`. An `includes` entry without `end` still loads the children
 
 #### Code generation dialog
 
@@ -29,6 +34,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The query definition dialog and `set_query` report "Drop if null or empty" on a parameter that is not a string** — You can still save the query. Before, you found out only when code generation skipped the query with a warning
 
 ### Changed
+
+#### Generated code
+
+- **`InsertAsync` and `UpdateAsync` of the EF Core repositories empty the row's navigation properties while they write** — They come back when the call ends, even if it fails. A `SaveChangesInterceptor` or a `SaveChanges` override of yours that reads one, such as `order.Customer.Name` for an audit log, now finds it empty, as it already does with `BulkInsertAsync`
 
 #### Diagram editing
 

@@ -93,22 +93,12 @@ internal static partial class CodegenCases
             ),
             QueryIncludeDiagRow(
                 "diag-query-include-not-navigable",
-                "ナビゲーションの無い端（自己参照の親の端・多対多）の Include は名指しして外す",
-                () =>
-                    QueryInclude_List(
-                        "ListWithParentOrderAndTags",
-                        QueryInclude_Parent(QueryIncludeParentOrder),
-                        QueryInclude_Child(QueryIncludeOrderTags)
-                    ),
+                "ナビゲーションの無い端（多対多）の Include は名指しして外す",
+                () => QueryInclude_List("ListWithTags", QueryInclude_Child(QueryIncludeOrderTags)),
                 [
                     ExpectedDiagnostic.Warning(
                         nameof(Strings.CodeGen_Query_IncludeNotNavigable),
-                        "ListWithParentOrderAndTags",
-                        "orders → orders (FK_orders_parent)"
-                    ),
-                    ExpectedDiagnostic.Warning(
-                        nameof(Strings.CodeGen_Query_IncludeNotNavigable),
-                        "ListWithParentOrderAndTags",
+                        "ListWithTags",
                         "orders → tags (orders_tags)"
                     ),
                 ]
@@ -194,7 +184,7 @@ internal static partial class CodegenCases
             new ScenarioRow<CodegenCase>(
                 "code-query-include-shapes-across-implementations",
                 null,
-                "親参照 2 本（役割名）・子の一覧と 1 対 1 の子と自己参照の子の一覧・親の表からの子の一覧が、QuickER 版・EF Core・インメモリの本体に同じ数だけ出て、Include の無いクエリには出ない",
+                "親参照 2 本（役割名）・子の一覧と 1 対 1 の子と自己参照の両方の端（子の一覧と親参照）・親の表からの子の一覧が、QuickER 版・EF Core・インメモリの本体に同じ数だけ出て、Include の無いクエリには出ない",
                 new CodegenCase(
                     QueryInclude_ShapesDiagram,
                     QueryInclude_Options(),
@@ -214,9 +204,9 @@ internal static partial class CodegenCases
                                 ),
                                 Calls(
                                     repository,
-                                    "FindWithLinesNoteAndChildrenAsync",
+                                    "FindWithLinesNoteChildrenAndParentAsync",
                                     "Include",
-                                    count: 3
+                                    count: 4
                                 ),
                                 Calls(repository, "ListPlainAsync", "Include", count: 0),
                             }
@@ -303,10 +293,10 @@ internal static partial class CodegenCases
                         ),
                         CallArguments(
                             "HttpOrderRemoteRepository",
-                            "FindWithLinesNoteAndChildrenAsync",
+                            "FindWithLinesNoteChildrenAndParentAsync",
                             "InvokeNullableAsync",
                             [
-                                "\"FindWithLinesNoteAndChildren\"",
+                                "\"FindWithLinesNoteChildrenAndParent\"",
                                 "?",
                                 "RemoteJson.WithParentReferences",
                                 "cancellationToken",
@@ -609,7 +599,7 @@ internal static partial class CodegenCases
     }
 
     /// <summary>
-    /// 形の図：使える Include のクエリ 3 本（orders の親参照 2 本・orders の子の 3 種・customers の子の一覧）と Include の無いクエリ
+    /// 形の図：使える Include のクエリ 3 本（orders の親参照 2 本・orders の子の 3 種と自己参照の親・customers の子の一覧）と Include の無いクエリ
     /// </summary>
     private static ErDiagram QueryInclude_ShapesDiagram() =>
         QueryInclude_Diagram(
@@ -623,7 +613,7 @@ internal static partial class CodegenCases
                 ),
                 new QueryDefinition
                 {
-                    Name = "FindWithLinesNoteAndChildren",
+                    Name = "FindWithLinesNoteChildrenAndParent",
                     Returns = QueryReturnShape.Single,
                     Parameters =
                     {
@@ -635,6 +625,7 @@ internal static partial class CodegenCases
                         QueryInclude_Child(QueryIncludeOrderLines),
                         QueryInclude_Child(QueryIncludeOrderNote),
                         QueryInclude_Child(QueryIncludeParentOrder),
+                        QueryInclude_Parent(QueryIncludeParentOrder),
                     },
                 },
                 QueryInclude_List("ListPlain"),

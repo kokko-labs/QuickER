@@ -385,7 +385,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             Properties = properties,
             Navigations = navigationModels,
             HasCascadeNavigations = navigationModels.Any(navigation => navigation.Cascade),
-            TypedParentModelTypeName = ResolveTypedParentModelTypeName(className, navigationModels),
+            TypedParentModelTypeName = ResolveTypedParentModelTypeName(navigationModels),
             HasDisplayNameCollision = hasDisplayNameCollision,
             HasNonValueObjectProperty = properties.Any(property => !property.IsValueObject),
             UniquenessConstraintsBlock = uniquenessBlocks.ConstraintsBlock,
@@ -432,8 +432,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>型付き ParentModel を生成できる場合の親 EditModel 型名を解決する（親候補型がちょうど 1 つのときのみ）</summary>
     /// <remarks>
     /// <para>
-    /// 親候補は (1) グラフ保存で自分を所有する親への参照（<see cref="CSharpNavigationModel.IsGraphSaveParent"/>）の参照先型、
-    /// (2) 自己参照（自身をカスケード子に持つ）の場合の自分自身の型。
+    /// 親候補は、グラフ保存で自分を所有する親への参照（<see cref="CSharpNavigationModel.IsGraphSaveParent"/>）の参照先型（自己参照なら自分自身の型）。
     /// 親候補型が 2 つ以上になる場合は型付き版を生成せず、基底の EditModelBase? のみとする。
     /// </para>
     /// <para>
@@ -444,7 +443,6 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </para>
     /// </remarks>
     private static string? ResolveTypedParentModelTypeName(
-        string className,
         IReadOnlyList<CSharpNavigationModel> navigationModels
     )
     {
@@ -452,18 +450,6 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Where(navigation => navigation.IsGraphSaveParent)
             .Select(navigation => navigation.TypeName)
             .ToHashSet(StringComparer.Ordinal);
-
-        // 自己参照（自分自身をカスケード子＝コレクション/単一参照で持つ）場合、親候補に自分自身を加える
-        if (
-            navigationModels.Any(navigation =>
-                navigation.Cascade
-                && !navigation.IsParentReference
-                && string.Equals(navigation.TypeName, className, StringComparison.Ordinal)
-            )
-        )
-        {
-            parentTypeNames.Add(className);
-        }
 
         return parentTypeNames.Count == 1 ? parentTypeNames.First() : null;
     }
@@ -846,7 +832,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         var propertyName = _nameConverter.ToPropertyName(column.Name);
         var fieldName = ToFieldName(propertyName);
-        var bindingPropertyName = "Binding" + propertyName;
+        var bindingPropertyName = ToBindingPropertyName(propertyName);
         var bindingFieldName = ToFieldName(bindingPropertyName);
 
         var needsParse = !typeInfo.IsReferenceType && !isBytes;
@@ -1010,6 +996,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsCollection = nav.IsCollection,
             IsNullable = nav.IsNullable,
             IsParentReference = nav.IsParentReference,
+            SelfReferenceForeignKeyColumnName = nav.IsSelfReferenceParent
+                ? nav.DependentColumnName
+                : null,
             // グラフ保存が辿る子（子方向で印の無いもの）だけをカスケード保存/削除の対象とする。
             // 印のある子方向は Cascade も IsParentReference も偽になり、Include だけが子として読む
             Cascade = nav.IsGraphSaveChild,
@@ -1087,6 +1076,9 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsCollection = nav.IsCollection,
             IsNullable = nav.IsNullable,
             IsParentReference = nav.IsParentReference,
+            SelfReferenceForeignKeyColumnName = nav.IsSelfReferenceParent
+                ? nav.DependentColumnName
+                : null,
             IsGraphSaveParent = nav.IsGraphSaveParent,
             // EditModelNavigations が印のある子方向を外した後なので、親参照でなければグラフ保存が辿る子
             Cascade = nav.IsGraphSaveChild,
@@ -1184,6 +1176,9 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         /// <summary>外部キーの列と親の側の列がどちらも EditModel に載るか（親参照だけが立てる。配列列・inet の列は載らない）</summary>
         public bool ForeignKeyOnEditModels { get; init; }
+
+        /// <summary>自己参照の親参照か（親参照で、相手が自分の表）</summary>
+        public bool IsSelfReferenceParent { get; init; }
     }
 
     /// <summary>診断メッセージ用のリレーション表示名を組み立てる</summary>
@@ -1287,40 +1282,37 @@ internal sealed partial class CSharpGenerationModelBuilder
                     )
                 );
 
-            // target 側（子）は親への単一参照ナビゲーションを持つ。
-            // 自己参照（source == target）の場合は子側ナビゲーションのみとし、重複を避ける
-            if (NavigableRelationship.HasParentReference(ends))
-            {
-                navigationsByEntity[target.Id]
-                    .Add(
-                        new NavigationInfo(
-                            PropertyName: navigationNames.Dependent,
-                            TargetTableName: source.TableName,
-                            TargetDescription: source.Description,
-                            IsCollection: false,
-                            IsNullable: dependentColumn.IsNullable,
-                            IsParentReference: true,
-                            IsGraphSaveChild: false,
-                            // 印のあるリレーションの親は子方向が EditModel に載らず、子の ParentModel を設定しない
-                            IsGraphSaveParent: !relationship.ExcludeFromGraphSave,
-                            IsLogical: relationship.IsLogical,
-                            PrincipalTableName: source.TableName,
-                            PrincipalColumnName: principalColumn.Name,
-                            DependentTableName: target.TableName,
-                            DependentColumnName: dependentColumn.Name,
-                            ConstraintName: relationship.ConstraintName,
-                            OnDelete: relationship.OnDelete,
-                            OnUpdate: relationship.OnUpdate,
-                            ParentKeyColumnName: ParentKeyColumnName(source, principalColumn)
-                        )
-                        {
-                            // 表示用の変換が外部キーと親の参照先の列を EditModel の確定値で比べるので、両方が EditModel に載るか
-                            ForeignKeyOnEditModels =
-                                !IsExcludedFromEditModelColumn(dependentColumn)
-                                && !IsExcludedFromEditModelColumn(principalColumn),
-                        }
-                    );
-            }
+            // target 側（子）は親への単一参照ナビゲーションを持つ（自己参照では、子へのナビゲーションと同じ表に並ぶ）
+            navigationsByEntity[target.Id]
+                .Add(
+                    new NavigationInfo(
+                        PropertyName: navigationNames.Dependent,
+                        TargetTableName: source.TableName,
+                        TargetDescription: source.Description,
+                        IsCollection: false,
+                        IsNullable: dependentColumn.IsNullable,
+                        IsParentReference: true,
+                        IsGraphSaveChild: false,
+                        // 印のあるリレーションの親は子方向が EditModel に載らず、子の ParentModel を設定しない
+                        IsGraphSaveParent: !relationship.ExcludeFromGraphSave,
+                        IsLogical: relationship.IsLogical,
+                        PrincipalTableName: source.TableName,
+                        PrincipalColumnName: principalColumn.Name,
+                        DependentTableName: target.TableName,
+                        DependentColumnName: dependentColumn.Name,
+                        ConstraintName: relationship.ConstraintName,
+                        OnDelete: relationship.OnDelete,
+                        OnUpdate: relationship.OnUpdate,
+                        ParentKeyColumnName: ParentKeyColumnName(source, principalColumn)
+                    )
+                    {
+                        // 表示用の変換が外部キーと親の参照先の列を EditModel の確定値で比べるので、両方が EditModel に載るか
+                        ForeignKeyOnEditModels =
+                            !IsExcludedFromEditModelColumn(dependentColumn)
+                            && !IsExcludedFromEditModelColumn(principalColumn),
+                        IsSelfReferenceParent = source.Id == target.Id,
+                    }
+                );
         }
 
         MarkSharedTargetTables(navigationsByEntity.Values);
@@ -1332,7 +1324,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <para>
     /// 数えるのは Entity に出る全部のナビゲーション（グラフ保存の対象にしない印のある子方向も含む）。EditModel は印のある子方向を
     /// 載せないので 1 つしか見えないことがあるが、同じプロパティの XmlDoc の外部キーの句が Entity と EditModel で割れないよう、
-    /// EditModel の側で数え直さない。自己参照（子方向だけを作る）2 本と、2 つの表の間の両方向の関係もここで数える。
+    /// EditModel の側で数え直さない。自己参照の子方向と親参照・2 つの表の間の両方向の関係もここで数える。
     /// </para>
     /// <para>
     /// 句は XmlDoc の summary で、同じ表を指すナビゲーションどうしを外部キーの列で見分けるためのもの
@@ -1401,6 +1393,9 @@ internal sealed partial class CSharpGenerationModelBuilder
         && !IsExcludedFromEditModelColumn(key)
             ? key
             : null;
+
+    /// <summary>列のプロパティ名から、EditModel のバインディング文字列のプロパティ名を導出する</summary>
+    private static string ToBindingPropertyName(string propertyName) => "Binding" + propertyName;
 
     /// <summary>プロパティ名から先頭小文字・アンダースコア始まりのフィールド名を導出する</summary>
     private static string ToFieldName(string propertyName)

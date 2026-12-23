@@ -505,7 +505,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         var needsParse = !isBinary && !isString; // 数値・日時・bool・Guid 等は文字列から TryParse
 
         var propertyName = _nameConverter.ToPropertyName(column.Name);
-        var bindingPropertyName = "Binding" + propertyName;
+        var bindingPropertyName = ToBindingPropertyName(propertyName);
 
         // 除外された無制限バイナリ列（オプション ON かつ無制限バイナリ）は通常フェッチで未取得のまま届くため、
         // 行バージョン列と同じく「必須にしない・入力があるときだけ実体へ書く」規則を適用する

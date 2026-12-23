@@ -5371,7 +5371,7 @@ internal static class BranchAxisLedgerEntries
                         .. OutEach(
                             LevelReason.Pending(
                                 CodegenRowsTargetSlice,
-                                "自己参照は子の端だけを持ち、クエリの表がいつも両端にいるので端が合わない警告に当たらないが、子の端の重複と辿った先の主キーの警告は端の語を通る。自己参照の Include の警告を流す生成の構成の行がまだ無い"
+                                "自己参照は親と子の両方の端を持ち、クエリの表がいつも両端にいるので端が合わない警告に当たらないが、同じ端の重複と辿った先の主キーの警告は端の語を通る。両方の端の Include が使える形は生成の構成の行が照らすが、自己参照の Include の警告を流す行はまだ無い"
                             ),
                             "self-reference",
                             "self-reference-one-to-one"

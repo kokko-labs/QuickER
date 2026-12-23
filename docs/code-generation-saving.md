@@ -360,6 +360,8 @@ Every backend behaves the same way, and so does an edit model when the mapper's 
 Before it writes anything or runs a save hook, a graph save checks the rows it saves: the roots, their cascade children, and every row below a deleted row when `CascadeDelete` is on.
 A child held in a parent's collection or single cascade child, and a child whose parent reference points at a row of the save, must carry that parent's key in its foreign key.
 A disagreement is refused with an `InvalidOperationException` that names the row, the navigation and both values, whatever the row's state, an unchanged row included, and nothing is written.
+For example, a save that holds two managers is refused when an employee was moved to the second manager's collection but its `Manager` still points at the first; point `Manager` at the new manager, or set it to null.
+This is the same for a self-referencing table and for a parent in another table.
 A deleted child is not checked.
 A new child (`Added`) whose foreign key is unset (null, zero, an empty string, or a value object holding one of them) takes its parent's key instead.
 The key is filled just before the child's Before hook, after the parent's, so a key a parent's hook assigns reaches the child.
