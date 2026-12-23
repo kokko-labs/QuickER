@@ -130,6 +130,31 @@ internal static partial class ConnectionSettingsRows
                 }
             ),
             Row(
+                "codex-saved-model-outside-catalog-is-kept",
+                "候補に無い保存済み Codex モデルは既定へ落とさずそのまま復元し、候補の一覧にも足さない",
+                [(Codex, Load)],
+                h =>
+                {
+                    // カタログの見直しで候補から外れたモデルを使い続けている状況を作る
+                    const string savedModel = "model-outside-catalog";
+                    var seeded = h.Store().Load();
+                    seeded.CodexAppServer = new CodexAppServerSettings
+                    {
+                        ModelProvider = "openai",
+                        Model = savedModel,
+                    };
+                    h.Store().Save(seeded);
+
+                    var vm = h.Create();
+                    vm.LoadSettings();
+
+                    vm.CodexModel.Should().Be(savedModel);
+                    vm.CodexModelCandidates.Select(c => c.Name)
+                        .Should()
+                        .Equal(AiModelCatalog.OpenAiModels);
+                }
+            ),
+            Row(
                 "codex-saved-provider-casing-normalized-to-candidate",
                 "保存済み Codex プロバイダーの表記ゆれは候補の表記へ正規化",
                 [(Codex, Load)],
