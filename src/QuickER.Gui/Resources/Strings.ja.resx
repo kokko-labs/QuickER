@@ -211,7 +211,7 @@
     <value>複製</value>
   </data>
   <data name="Toolbar_DuplicateTooltip" xml:space="preserve">
-    <value>選択中のエンティティを複製 (Ctrl+D)</value>
+    <value>選択中のテーブルを複製 (Ctrl+D)</value>
   </data>
   <data name="Toolbar_ShowDescriptions" xml:space="preserve">
     <value>説明表示</value>
@@ -367,7 +367,7 @@
     <value>{0} 文字（テーブル名はファイル名としても {1} バイトまで）</value>
   </data>
   <data name="Status_EntitiesLabel" xml:space="preserve">
-    <value>エンティティ:</value>
+    <value>テーブル:</value>
   </data>
   <data name="Status_RelationshipsLabel" xml:space="preserve">
     <value>   リレーション:</value>
@@ -418,22 +418,22 @@
     <value>ツールボックス</value>
   </data>
   <data name="Toolbox_EntitySection" xml:space="preserve">
-    <value>エンティティ</value>
+    <value>テーブル</value>
   </data>
   <data name="Toolbox_AddEntity" xml:space="preserve">
-    <value>エンティティ追加</value>
+    <value>テーブル追加</value>
   </data>
   <data name="Toolbox_AddEntityTooltip" xml:space="preserve">
-    <value>新しいエンティティを図に追加</value>
+    <value>新しいテーブルを図に追加</value>
   </data>
   <data name="Toolbox_RemoveEntity" xml:space="preserve">
-    <value>エンティティ削除</value>
+    <value>テーブル削除</value>
   </data>
   <data name="Toolbox_RemoveEntityTooltip" xml:space="preserve">
-    <value>選択中のエンティティを図から削除</value>
+    <value>選択中のテーブルを図から削除</value>
   </data>
   <data name="Toolbox_RelationshipSection" xml:space="preserve">
-    <value>リレーションシップ</value>
+    <value>リレーション</value>
   </data>
   <data name="Toolbox_OneToOne" xml:space="preserve">
     <value>1 対 1</value>
@@ -460,7 +460,52 @@
     <value>選択中のリレーションを削除</value>
   </data>
   <data name="Toolbox_RelationshipModeHint" xml:space="preserve">
-    <value>リレーション作成中: 2つのエンティティを順番にクリックしてください。同じエンティティを2回クリックすると自己参照リレーションを作成できます。</value>
+    <value>リレーション作成中: 2つのテーブルを順番にクリックしてください。同じテーブルを2回クリックすると自己参照リレーションを作成できます。</value>
+  </data>
+  <data name="Toolbox_TabTools" xml:space="preserve">
+    <value>ツール</value>
+  </data>
+  <data name="Toolbox_TabTables" xml:space="preserve">
+    <value>テーブル</value>
+  </data>
+  <data name="Toolbox_TabRelationships" xml:space="preserve">
+    <value>リレーション</value>
+  </data>
+  <data name="DiagramList_TablesFilterHint" xml:space="preserve">
+    <value>名前・説明で絞り込み</value>
+  </data>
+  <data name="DiagramList_RelationshipsFilterHint" xml:space="preserve">
+    <value>名前で絞り込み</value>
+  </data>
+  <data name="DiagramList_ClearFilterTooltip" xml:space="preserve">
+    <value>絞り込みを解除 (Esc)</value>
+  </data>
+  <data name="DiagramList_Count" xml:space="preserve">
+    <value>{0} 件</value>
+  </data>
+  <data name="DiagramList_FilteredCount" xml:space="preserve">
+    <value>{0} / {1} 件</value>
+  </data>
+  <data name="DiagramList_NoTables" xml:space="preserve">
+    <value>テーブルがありません</value>
+  </data>
+  <data name="DiagramList_NoRelationships" xml:space="preserve">
+    <value>リレーションがありません</value>
+  </data>
+  <data name="DiagramList_NoMatchingTables" xml:space="preserve">
+    <value>一致するテーブルがありません</value>
+  </data>
+  <data name="DiagramList_NoMatchingRelationships" xml:space="preserve">
+    <value>一致するリレーションがありません</value>
+  </data>
+  <data name="DiagramList_NoConstraintName" xml:space="preserve">
+    <value>(名前なし)</value>
+  </data>
+  <data name="DiagramList_DefaultNameTooltip" xml:space="preserve">
+    <value>DDL が付ける外部キーの名前です。図には名前を保存していません。</value>
+  </data>
+  <data name="DiagramList_LogicalMark" xml:space="preserve">
+    <value>論理</value>
   </data>
   <data name="Replace_ToggleTooltip" xml:space="preserve">
     <value>置換の欄を開く・閉じる (Ctrl+H)</value>
@@ -595,7 +640,7 @@
     <value>プロパティ</value>
   </data>
   <data name="Property_Placeholder" xml:space="preserve">
-    <value>エンティティまたはリレーションを選択すると、ここで詳細を編集できます。</value>
+    <value>テーブルまたはリレーションを選択すると、ここで詳細を編集できます。</value>
   </data>
   <data name="Property_TableName" xml:space="preserve">
     <value>テーブル名</value>
@@ -787,7 +832,7 @@
     <value>カラム追加: {0}</value>
   </data>
   <data name="Undo_AddEntity" xml:space="preserve">
-    <value>エンティティ追加: {0}</value>
+    <value>テーブル追加: {0}</value>
   </data>
   <data name="Undo_AddRelationship" xml:space="preserve">
     <value>リレーション追加</value>
@@ -820,7 +865,7 @@
     <value>グループ移動: {0} 個</value>
   </data>
   <data name="Undo_GroupRemoveEntities" xml:space="preserve">
-    <value>エンティティ一括削除: {0} 個</value>
+    <value>テーブル一括削除: {0} 個</value>
   </data>
   <data name="Undo_MoveColumnOrder" xml:space="preserve">
     <value>列順変更: {0}</value>
@@ -835,7 +880,7 @@
     <value>カラム削除: {0}</value>
   </data>
   <data name="Undo_RemoveEntity" xml:space="preserve">
-    <value>エンティティ削除: {0}</value>
+    <value>テーブル削除: {0}</value>
   </data>
   <data name="Undo_RemoveRelationship" xml:space="preserve">
     <value>リレーション削除</value>
@@ -1109,16 +1154,16 @@
     <value>DBML テキストが空です。</value>
   </data>
   <data name="Dbml_DuplicateEntity" xml:space="preserve">
-    <value>エンティティ '{0}' が重複しています。</value>
+    <value>テーブル '{0}' が重複しています。</value>
   </data>
   <data name="Dbml_DuplicateColumn" xml:space="preserve">
     <value>テーブル '{0}' のカラム '{1}' が重複しています（カラム名は大文字小文字と前後の空白を区別せずに比較します）。</value>
   </data>
   <data name="Dbml_MissingClosingBrace" xml:space="preserve">
-    <value>エンティティ '{0}' の閉じ括弧 '}}' がありません。</value>
+    <value>テーブル '{0}' の閉じ括弧 '}}' がありません。</value>
   </data>
   <data name="Dbml_NoEntities" xml:space="preserve">
-    <value>DBML テキストにエンティティ定義がありません。</value>
+    <value>DBML テキストにテーブル定義がありません。</value>
   </data>
   <data name="Dbml_ColumnParseError" xml:space="preserve">
     <value>テーブル '{0}' のカラム定義 '{1}' を解析できません。</value>

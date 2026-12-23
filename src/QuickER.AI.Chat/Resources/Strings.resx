@@ -271,7 +271,7 @@ Default to English for all responses (the language of the app UI). Switch only i
     <value>Queries: {0}</value>
   </data>
   <data name="QueryTool_UnknownEntity" xml:space="preserve">
-    <value>(unknown entity)</value>
+    <value>(unknown table)</value>
   </data>
   <data name="QueryTool_MissingArgument" xml:space="preserve">
     <value>table_name and query_name are required.</value>

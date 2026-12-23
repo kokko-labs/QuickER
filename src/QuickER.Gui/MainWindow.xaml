@@ -586,6 +586,262 @@
     <ItemsPanelTemplate x:Key="FeatureToolbarGroupPanel">
       <StackPanel Orientation="Horizontal" />
     </ItemsPanelTemplate>
+
+    <!-- 左のパネルのタブ -->
+    <conv:SingleLineTextConverter
+      x:Key="SingleLineTextConverter"
+      xmlns:conv="clr-namespace:QuickER.Converters"
+    />
+
+    <!-- 見出しは折り返さず横 1 列に並べる（既定の TabPanel は、幅が足りないと見出しを 2 段にする） -->
+    <Style x:Key="ToolboxTabControl" TargetType="TabControl">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TabControl">
+            <DockPanel KeyboardNavigation.TabNavigation="Local">
+              <Border
+                DockPanel.Dock="Top"
+                BorderBrush="{StaticResource DividerBrush}"
+                BorderThickness="0,0,0,1"
+              >
+                <StackPanel
+                  x:Name="HeaderPanel"
+                  Orientation="Horizontal"
+                  IsItemsHost="True"
+                  Margin="2,0"
+                  KeyboardNavigation.TabIndex="1"
+                />
+              </Border>
+              <ContentPresenter
+                x:Name="PART_SelectedContentHost"
+                ContentSource="SelectedContent"
+                KeyboardNavigation.TabNavigation="Local"
+                KeyboardNavigation.DirectionalNavigation="Contained"
+                KeyboardNavigation.TabIndex="2"
+              />
+            </DockPanel>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="ToolboxTabItem" TargetType="TabItem">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{StaticResource MutedText}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TabItem">
+            <Border
+              x:Name="Bd"
+              Background="Transparent"
+              BorderBrush="Transparent"
+              BorderThickness="0,0,0,2"
+              Padding="6,9,6,7"
+            >
+              <ContentPresenter ContentSource="Header" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#EEF2F7" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter
+                  TargetName="Bd"
+                  Property="BorderBrush"
+                  Value="{StaticResource EntityBorderSelected}"
+                />
+                <Setter Property="Foreground" Value="{StaticResource EntityBorderSelected}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- 一覧の上の部分（絞り込みの欄と件数）。欄が空のときの案内は Tag で受け取る -->
+    <ControlTemplate x:Key="DiagramListHeader" TargetType="ContentControl">
+      <StackPanel Margin="8,8,8,6">
+        <Grid>
+          <TextBox
+            x:Name="DiagramListFilterTextBox"
+            Style="{StaticResource PropertyInputTextBox}"
+            MinHeight="28"
+            Padding="6,3,22,3"
+            VerticalAlignment="Stretch"
+            Text="{Binding DiagramListFilter, UpdateSourceTrigger=PropertyChanged}"
+            AutomationProperties.Name="{TemplateBinding Tag}"
+            PreviewKeyDown="DiagramListFilter_PreviewKeyDown"
+          />
+          <TextBlock
+            x:Name="Hint"
+            Text="{TemplateBinding Tag}"
+            Margin="10,0,22,0"
+            VerticalAlignment="Center"
+            FontSize="12"
+            Foreground="#9CA3AF"
+            TextTrimming="CharacterEllipsis"
+            IsHitTestVisible="False"
+            Visibility="Collapsed"
+          />
+          <!-- フォーカスを取らない（押した後も欄で続けて打てる）。キーボードでは Esc で消す -->
+          <Button
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Width="20"
+            Height="20"
+            Margin="0,0,3,0"
+            Focusable="False"
+            Background="Transparent"
+            BorderThickness="0"
+            Content="×"
+            ToolTip="{x:Static resources:Strings.DiagramList_ClearFilterTooltip}"
+            AutomationProperties.Name="{x:Static resources:Strings.DiagramList_ClearFilterTooltip}"
+            Click="DiagramListClearFilter_Click"
+            Visibility="{Binding DiagramListFilter.Length, Converter={StaticResource CountToVisibilityConverter}}"
+          />
+        </Grid>
+        <TextBlock
+          Text="{Binding DiagramListCountText}"
+          Margin="2,6,0,0"
+          FontSize="11"
+          Foreground="{StaticResource MutedText}"
+        />
+      </StackPanel>
+      <ControlTemplate.Triggers>
+        <DataTrigger Binding="{Binding DiagramListFilter.Length}" Value="0">
+          <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
+        </DataTrigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="DiagramListBox" TargetType="ListBox">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
+      <Setter Property="BorderThickness" Value="0,1,0,0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+      <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+      <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+    </Style>
+
+    <!-- 一覧の行。濃い色は主選択の行、薄い色は図で選ばれているほかの行（派生のスタイルが付ける） -->
+    <Style x:Key="DiagramListRow" TargetType="ListBoxItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border
+              x:Name="Bd"
+              Background="{TemplateBinding Background}"
+              BorderBrush="Transparent"
+              BorderThickness="3,0,0,0"
+              Padding="7,4,8,4"
+            >
+              <ContentPresenter HorizontalAlignment="Stretch" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#CFE2FF" />
+                <Setter
+                  TargetName="Bd"
+                  Property="BorderBrush"
+                  Value="{StaticResource EntityBorderSelected}"
+                />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter Property="Background" Value="#EEF2F7" />
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TableListRow" TargetType="ListBoxItem" BasedOn="{StaticResource DiagramListRow}">
+      <Setter Property="AutomationProperties.Name" Value="{Binding TableName}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+          <Setter Property="Background" Value="#E8F0FE" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style
+      x:Key="RelationshipListRow"
+      TargetType="ListBoxItem"
+      BasedOn="{StaticResource DiagramListRow}"
+    >
+      <Setter Property="AutomationProperties.Name">
+        <Setter.Value>
+          <MultiBinding StringFormat="{}{0} → {1} {2}">
+            <Binding Path="Relationship.Source.TableName" />
+            <Binding Path="Relationship.Target.TableName" />
+            <Binding Path="Name" />
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="DiagramListPrimaryText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#111827" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <Style x:Key="DiagramListSecondaryText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{StaticResource MutedText}" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- 種別の記号（ツールのタブのボタンと同じ） -->
+    <Style x:Key="RelationshipListTypeText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource MutedText}" />
+      <Setter Property="Margin" Value="6,0" />
+      <Setter Property="Text" Value="│─≪" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Relationship.Type}" Value="OneToOne">
+          <Setter Property="Text" Value="│─│" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Relationship.Type}" Value="ManyToMany">
+          <Setter Property="Text" Value="≫─≪" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- 制約名。DDL が付ける名前は括弧と斜体で、保存した名前と見分ける -->
+    <Style x:Key="RelationshipListNameText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{StaticResource MutedText}" />
+      <Setter Property="Text" Value="{Binding Name}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsDefaultName}" Value="True">
+          <Setter Property="Text" Value="{Binding Name, StringFormat='({0})'}" />
+          <Setter Property="FontStyle" Value="Italic" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding HasName}" Value="False">
+          <Setter
+            Property="Text"
+            Value="{x:Static resources:Strings.DiagramList_NoConstraintName}"
+          />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="DiagramListEmptyText" TargetType="TextBlock">
+      <Setter Property="Text" Value="{Binding DiagramListEmptyText}" />
+      <Setter Property="Margin" Value="12,16" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="TextAlignment" Value="Center" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{StaticResource MutedText}" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
   </Window.Resources>
 
   <DockPanel>
@@ -1162,7 +1418,10 @@
       -->
       <Grid.ColumnDefinitions>
         <ColumnDefinition
+          x:Name="ToolboxColumnDefinition"
           Width="200"
+          MinWidth="{x:Static vm:MainViewModel.MinToolboxWidth}"
+          MaxWidth="{x:Static vm:MainViewModel.MaxToolboxWidth}"
           beh:CollapsibleColumnBehavior.IsExpanded="{Binding IsToolboxVisible}"
         />
         <ColumnDefinition Width="*" />
@@ -1187,174 +1446,357 @@
         Visibility="{Binding IsPropertyPanelVisible, Converter={StaticResource BoolToVisibilityConverter}}"
       />
 
-      <!-- 左: ツールボックス -->
+      <!-- 左: タブ（ツール・テーブルの一覧・リレーションの一覧） -->
       <Border
+        x:Name="ToolboxPanel"
         Grid.Column="0"
         Background="{StaticResource SidebarBg}"
         BorderBrush="{StaticResource DividerBrush}"
         BorderThickness="0,0,1,0"
         Visibility="{Binding IsToolboxVisible, Converter={StaticResource BoolToVisibilityConverter}}"
+        SizeChanged="ToolboxPanel_SizeChanged"
         IsVisibleChanged="CollapsiblePanel_IsVisibleChanged"
       >
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="12,10,12,12">
-            <TextBlock
-              Text="{x:Static resources:Strings.Toolbox_Title}"
-              FontWeight="Bold"
-              Foreground="{StaticResource HeaderText}"
-              Margin="0,0,0,10"
-            />
+        <DockPanel>
+          <!-- リレーション作成モードの案内。どのタブを開いていてもキャンセルできるよう、タブの外に置く -->
+          <Border
+            x:Name="RelationshipModeHintPanel"
+            DockPanel.Dock="Bottom"
+            Margin="8"
+            Padding="8"
+            CornerRadius="4"
+            Background="#FFF7E0"
+            Visibility="{Binding IsRelationshipMode, Converter={StaticResource BoolToVisibilityConverter}}"
+          >
+            <StackPanel>
+              <TextBlock
+                TextWrapping="Wrap"
+                Foreground="#7A5F00"
+                FontSize="11"
+                Text="{x:Static resources:Strings.Toolbox_RelationshipModeHint}"
+              />
+              <Button
+                Margin="0,6,0,0"
+                Content="{x:Static resources:Strings.Common_Cancel}"
+                Command="{Binding CancelRelationshipModeCommand}"
+              />
+            </StackPanel>
+          </Border>
 
-            <Border Style="{StaticResource ToolboxSectionCard}">
-              <StackPanel>
-                <TextBlock
-                  Text="{x:Static resources:Strings.Toolbox_EntitySection}"
-                  Style="{StaticResource ToolboxSectionTitle}"
-                />
-                <Button
-                  Style="{StaticResource ToolboxItemButton}"
-                  Command="{Binding AddEntityCommand}"
-                  ToolTip="{x:Static resources:Strings.Toolbox_AddEntityTooltip}"
-                >
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="▭" Style="{StaticResource ToolboxItemIcon}" />
-                    <TextBlock
-                      Text="{x:Static resources:Strings.Toolbox_AddEntity}"
-                      Style="{StaticResource ToolboxItemTitle}"
-                      VerticalAlignment="Center"
-                    />
-                  </StackPanel>
-                </Button>
-                <Button
-                  Style="{StaticResource ToolboxItemButton}"
-                  Command="{Binding RemoveSelectedEntityCommand}"
-                  ToolTip="{x:Static resources:Strings.Toolbox_RemoveEntityTooltip}"
-                >
-                  <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="🗑" Style="{StaticResource ToolboxItemIcon}" />
-                    <TextBlock
-                      Text="{x:Static resources:Strings.Toolbox_RemoveEntity}"
-                      Style="{StaticResource ToolboxItemTitle}"
-                      VerticalAlignment="Center"
-                    />
-                  </StackPanel>
-                </Button>
-              </StackPanel>
-            </Border>
-
-            <Border Style="{StaticResource ToolboxSectionCard}">
-              <StackPanel>
-                <TextBlock
-                  Text="{x:Static resources:Strings.Toolbox_RelationshipSection}"
-                  Style="{StaticResource ToolboxSectionTitle}"
-                />
-                <Button
-                  Style="{StaticResource ToolboxItemButton}"
-                  Command="{Binding StartAddOneToOneCommand}"
-                  ToolTip="{x:Static resources:Strings.Toolbox_OneToOneTooltip}"
-                >
-                  <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
-                  <DockPanel>
-                    <TextBlock
-                      Text="│─│"
-                      Style="{StaticResource ToolboxItemIcon}"
-                      DockPanel.Dock="Left"
-                    />
-                    <TextBlock
-                      Text="{x:Static resources:Strings.Toolbox_OneToOne}"
-                      Style="{StaticResource ToolboxItemTitle}"
-                      VerticalAlignment="Center"
-                      TextWrapping="Wrap"
-                    />
-                  </DockPanel>
-                </Button>
-                <Button
-                  Style="{StaticResource ToolboxItemButton}"
-                  Command="{Binding StartAddOneToManyCommand}"
-                  ToolTip="{x:Static resources:Strings.Toolbox_OneToManyTooltip}"
-                >
-                  <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
-                  <DockPanel>
-                    <TextBlock
-                      Text="│─≪"
-                      Style="{StaticResource ToolboxItemIcon}"
-                      DockPanel.Dock="Left"
-                    />
-                    <TextBlock
-                      Text="{x:Static resources:Strings.Toolbox_OneToMany}"
-                      Style="{StaticResource ToolboxItemTitle}"
-                      VerticalAlignment="Center"
-                      TextWrapping="Wrap"
-                    />
-                  </DockPanel>
-                </Button>
-                <Button
-                  Style="{StaticResource ToolboxItemButton}"
-                  Command="{Binding StartAddManyToManyCommand}"
-                  ToolTip="{x:Static resources:Strings.Toolbox_ManyToManyTooltip}"
-                >
-                  <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
-                  <DockPanel>
-                    <TextBlock
-                      Text="≫─≪"
-                      Style="{StaticResource ToolboxItemIcon}"
-                      DockPanel.Dock="Left"
-                    />
-                    <TextBlock
-                      Text="{x:Static resources:Strings.Toolbox_ManyToMany}"
-                      Style="{StaticResource ToolboxItemTitle}"
-                      VerticalAlignment="Center"
-                      TextWrapping="Wrap"
-                    />
-                  </DockPanel>
-                </Button>
-                <Button
-                  Style="{StaticResource ToolboxItemButton}"
-                  Command="{Binding RemoveSelectedRelationshipCommand}"
-                  ToolTip="{x:Static resources:Strings.Toolbox_RemoveRelationshipTooltip}"
-                >
-                  <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
-                  <DockPanel>
-                    <TextBlock
-                      Text="🗑"
-                      Style="{StaticResource ToolboxItemIcon}"
-                      DockPanel.Dock="Left"
-                    />
-                    <TextBlock
-                      Text="{x:Static resources:Strings.Toolbox_RemoveRelationship}"
-                      Style="{StaticResource ToolboxItemTitle}"
-                      VerticalAlignment="Center"
-                      TextWrapping="Wrap"
-                    />
-                  </DockPanel>
-                </Button>
-              </StackPanel>
-            </Border>
-
-            <Border
-              Margin="0,12,0,0"
-              Padding="8"
-              CornerRadius="4"
-              Background="#FFF7E0"
-              Visibility="{Binding IsRelationshipMode, Converter={StaticResource BoolToVisibilityConverter}}"
+          <TabControl
+            x:Name="ToolboxTabControl"
+            Style="{StaticResource ToolboxTabControl}"
+            ItemContainerStyle="{StaticResource ToolboxTabItem}"
+            AutomationProperties.Name="{x:Static resources:Strings.Toolbox_Title}"
+            SelectedValuePath="Tag"
+            SelectedValue="{Binding ToolboxTab, Mode=TwoWay}"
+          >
+            <TabItem
+              Tag="{x:Static vm:ToolboxTab.Tools}"
+              Header="{x:Static resources:Strings.Toolbox_TabTools}"
             >
-              <StackPanel>
-                <TextBlock
-                  TextWrapping="Wrap"
-                  Foreground="#7A5F00"
-                  FontSize="11"
-                  Text="{x:Static resources:Strings.Toolbox_RelationshipModeHint}"
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="12,10,12,12">
+                  <Border Style="{StaticResource ToolboxSectionCard}">
+                    <StackPanel>
+                      <TextBlock
+                        Text="{x:Static resources:Strings.Toolbox_EntitySection}"
+                        Style="{StaticResource ToolboxSectionTitle}"
+                      />
+                      <Button
+                        Style="{StaticResource ToolboxItemButton}"
+                        Command="{Binding AddEntityCommand}"
+                        ToolTip="{x:Static resources:Strings.Toolbox_AddEntityTooltip}"
+                      >
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="▭" Style="{StaticResource ToolboxItemIcon}" />
+                          <TextBlock
+                            Text="{x:Static resources:Strings.Toolbox_AddEntity}"
+                            Style="{StaticResource ToolboxItemTitle}"
+                            VerticalAlignment="Center"
+                          />
+                        </StackPanel>
+                      </Button>
+                      <Button
+                        Style="{StaticResource ToolboxItemButton}"
+                        Command="{Binding RemoveSelectedEntityCommand}"
+                        ToolTip="{x:Static resources:Strings.Toolbox_RemoveEntityTooltip}"
+                      >
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="🗑" Style="{StaticResource ToolboxItemIcon}" />
+                          <TextBlock
+                            Text="{x:Static resources:Strings.Toolbox_RemoveEntity}"
+                            Style="{StaticResource ToolboxItemTitle}"
+                            VerticalAlignment="Center"
+                          />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Style="{StaticResource ToolboxSectionCard}">
+                    <StackPanel>
+                      <TextBlock
+                        Text="{x:Static resources:Strings.Toolbox_RelationshipSection}"
+                        Style="{StaticResource ToolboxSectionTitle}"
+                      />
+                      <Button
+                        Style="{StaticResource ToolboxItemButton}"
+                        Command="{Binding StartAddOneToOneCommand}"
+                        ToolTip="{x:Static resources:Strings.Toolbox_OneToOneTooltip}"
+                      >
+                        <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
+                        <DockPanel>
+                          <TextBlock
+                            Text="│─│"
+                            Style="{StaticResource ToolboxItemIcon}"
+                            DockPanel.Dock="Left"
+                          />
+                          <TextBlock
+                            Text="{x:Static resources:Strings.Toolbox_OneToOne}"
+                            Style="{StaticResource ToolboxItemTitle}"
+                            VerticalAlignment="Center"
+                            TextWrapping="Wrap"
+                          />
+                        </DockPanel>
+                      </Button>
+                      <Button
+                        Style="{StaticResource ToolboxItemButton}"
+                        Command="{Binding StartAddOneToManyCommand}"
+                        ToolTip="{x:Static resources:Strings.Toolbox_OneToManyTooltip}"
+                      >
+                        <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
+                        <DockPanel>
+                          <TextBlock
+                            Text="│─≪"
+                            Style="{StaticResource ToolboxItemIcon}"
+                            DockPanel.Dock="Left"
+                          />
+                          <TextBlock
+                            Text="{x:Static resources:Strings.Toolbox_OneToMany}"
+                            Style="{StaticResource ToolboxItemTitle}"
+                            VerticalAlignment="Center"
+                            TextWrapping="Wrap"
+                          />
+                        </DockPanel>
+                      </Button>
+                      <Button
+                        Style="{StaticResource ToolboxItemButton}"
+                        Command="{Binding StartAddManyToManyCommand}"
+                        ToolTip="{x:Static resources:Strings.Toolbox_ManyToManyTooltip}"
+                      >
+                        <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
+                        <DockPanel>
+                          <TextBlock
+                            Text="≫─≪"
+                            Style="{StaticResource ToolboxItemIcon}"
+                            DockPanel.Dock="Left"
+                          />
+                          <TextBlock
+                            Text="{x:Static resources:Strings.Toolbox_ManyToMany}"
+                            Style="{StaticResource ToolboxItemTitle}"
+                            VerticalAlignment="Center"
+                            TextWrapping="Wrap"
+                          />
+                        </DockPanel>
+                      </Button>
+                      <Button
+                        Style="{StaticResource ToolboxItemButton}"
+                        Command="{Binding RemoveSelectedRelationshipCommand}"
+                        ToolTip="{x:Static resources:Strings.Toolbox_RemoveRelationshipTooltip}"
+                      >
+                        <!-- アイコンを左固定し、タイトルは残り幅で折り返す（英語など長いラベルの切れを防ぐ） -->
+                        <DockPanel>
+                          <TextBlock
+                            Text="🗑"
+                            Style="{StaticResource ToolboxItemIcon}"
+                            DockPanel.Dock="Left"
+                          />
+                          <TextBlock
+                            Text="{x:Static resources:Strings.Toolbox_RemoveRelationship}"
+                            Style="{StaticResource ToolboxItemTitle}"
+                            VerticalAlignment="Center"
+                            TextWrapping="Wrap"
+                          />
+                        </DockPanel>
+                      </Button>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+
+            <!--
+              一覧は ScrollViewer の中に置かない（高さが無限になって行の仮想化が止まり、全部の行を作る）。
+              一覧の選択は ViewModel へ結ばない（絞り込みで行が消えたときの null が図の選択を外す）。
+              図の選択との行き来は MainWindow.DiagramList.cs が受け持つ。
+            -->
+            <TabItem
+              Tag="{x:Static vm:ToolboxTab.Tables}"
+              Header="{x:Static resources:Strings.Toolbox_TabTables}"
+            >
+              <DockPanel>
+                <ContentControl
+                  DockPanel.Dock="Top"
+                  Template="{StaticResource DiagramListHeader}"
+                  Focusable="False"
+                  Tag="{x:Static resources:Strings.DiagramList_TablesFilterHint}"
                 />
-                <Button
-                  Margin="0,6,0,0"
-                  Content="{x:Static resources:Strings.Common_Cancel}"
-                  Command="{Binding CancelRelationshipModeCommand}"
+                <Grid>
+                  <ListBox
+                    x:Name="TableListBox"
+                    Style="{StaticResource DiagramListBox}"
+                    ItemContainerStyle="{StaticResource TableListRow}"
+                    ItemsSource="{Binding TableListItems}"
+                    TextSearch.TextPath="TableName"
+                    AutomationProperties.Name="{x:Static resources:Strings.Toolbox_TabTables}"
+                    SelectionChanged="DiagramList_SelectionChanged"
+                    PreviewMouseLeftButtonDown="DiagramList_PreviewMouseLeftButtonDown"
+                    PreviewKeyDown="DiagramList_PreviewKeyDown"
+                  >
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Background="Transparent">
+                          <StackPanel.ToolTip>
+                            <StackPanel MaxWidth="420">
+                              <TextBlock
+                                Text="{Binding TableName}"
+                                FontWeight="SemiBold"
+                                TextWrapping="Wrap"
+                              />
+                              <TextBlock
+                                Text="{Binding Description}"
+                                TextWrapping="Wrap"
+                                Visibility="{Binding Text.Length, RelativeSource={RelativeSource Self}, Converter={StaticResource CountToVisibilityConverter}}"
+                              />
+                            </StackPanel>
+                          </StackPanel.ToolTip>
+                          <TextBlock
+                            Text="{Binding TableName}"
+                            Style="{StaticResource DiagramListPrimaryText}"
+                          />
+                          <TextBlock
+                            Text="{Binding Description, Converter={StaticResource SingleLineTextConverter}}"
+                            Style="{StaticResource DiagramListSecondaryText}"
+                            Visibility="{Binding Text.Length, RelativeSource={RelativeSource Self}, Converter={StaticResource CountToVisibilityConverter}}"
+                          />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Style="{StaticResource DiagramListEmptyText}" />
+                </Grid>
+              </DockPanel>
+            </TabItem>
+
+            <TabItem
+              Tag="{x:Static vm:ToolboxTab.Relationships}"
+              Header="{x:Static resources:Strings.Toolbox_TabRelationships}"
+            >
+              <DockPanel>
+                <ContentControl
+                  DockPanel.Dock="Top"
+                  Template="{StaticResource DiagramListHeader}"
+                  Focusable="False"
+                  Tag="{x:Static resources:Strings.DiagramList_RelationshipsFilterHint}"
                 />
-              </StackPanel>
-            </Border>
-          </StackPanel>
-        </ScrollViewer>
+                <Grid>
+                  <ListBox
+                    x:Name="RelationshipListBox"
+                    Style="{StaticResource DiagramListBox}"
+                    ItemContainerStyle="{StaticResource RelationshipListRow}"
+                    ItemsSource="{Binding RelationshipListItems}"
+                    TextSearch.TextPath="Relationship.Source.TableName"
+                    AutomationProperties.Name="{x:Static resources:Strings.Toolbox_TabRelationships}"
+                    SelectionChanged="DiagramList_SelectionChanged"
+                    PreviewMouseLeftButtonDown="DiagramList_PreviewMouseLeftButtonDown"
+                    PreviewKeyDown="DiagramList_PreviewKeyDown"
+                  >
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Background="Transparent">
+                          <StackPanel.ToolTip>
+                            <StackPanel MaxWidth="420">
+                              <TextBlock FontWeight="SemiBold" TextWrapping="Wrap">
+                                <TextBlock.Text>
+                                  <MultiBinding StringFormat="{}{0} → {1}">
+                                    <Binding Path="Relationship.Source.TableName" />
+                                    <Binding Path="Relationship.Target.TableName" />
+                                  </MultiBinding>
+                                </TextBlock.Text>
+                              </TextBlock>
+                              <TextBlock
+                                Style="{StaticResource RelationshipListNameText}"
+                                TextWrapping="Wrap"
+                              />
+                              <TextBlock
+                                Text="{x:Static resources:Strings.DiagramList_DefaultNameTooltip}"
+                                TextWrapping="Wrap"
+                                Foreground="{StaticResource MutedText}"
+                                Visibility="{Binding IsDefaultName, Converter={StaticResource BoolToVisibilityConverter}}"
+                              />
+                            </StackPanel>
+                          </StackPanel.ToolTip>
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                              Text="{Binding Relationship.Source.TableName}"
+                              Style="{StaticResource DiagramListPrimaryText}"
+                            />
+                            <TextBlock
+                              Grid.Column="1"
+                              Style="{StaticResource RelationshipListTypeText}"
+                            />
+                            <TextBlock
+                              Grid.Column="2"
+                              Text="{Binding Relationship.Target.TableName}"
+                              Style="{StaticResource DiagramListPrimaryText}"
+                            />
+                          </Grid>
+                          <DockPanel>
+                            <TextBlock
+                              DockPanel.Dock="Right"
+                              Margin="6,0,0,0"
+                              Text="{x:Static resources:Strings.DiagramList_LogicalMark}"
+                              Style="{StaticResource DiagramListSecondaryText}"
+                              Visibility="{Binding Relationship.IsLogical, Converter={StaticResource BoolToVisibilityConverter}}"
+                            />
+                            <TextBlock
+                              Style="{StaticResource RelationshipListNameText}"
+                              TextTrimming="CharacterEllipsis"
+                            />
+                          </DockPanel>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock Style="{StaticResource DiagramListEmptyText}" />
+                </Grid>
+              </DockPanel>
+            </TabItem>
+          </TabControl>
+        </DockPanel>
       </Border>
+
+      <!--
+        左のパネルとキャンバスの境界のドラッグ。列を足さず、キャンバスの左端に重ねる
+        （パネルの右端に重ねると、一覧のスクロールバーの上に乗る）。
+      -->
+      <GridSplitter
+        x:Name="ToolboxSplitter"
+        Grid.Column="1"
+        Width="5"
+        Panel.ZIndex="1"
+        HorizontalAlignment="Left"
+        ResizeBehavior="PreviousAndCurrent"
+        Background="Transparent"
+        Cursor="SizeWE"
+        Visibility="{Binding IsToolboxVisible, Converter={StaticResource BoolToVisibilityConverter}}"
+      />
 
       <!-- 中央: キャンバス -->
       <Border Grid.Column="1" Background="#F2F4F8">

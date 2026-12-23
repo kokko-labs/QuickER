@@ -1,6 +1,7 @@
 using System.IO;
 using System.Reflection;
 using System.Resources;
+using System.Text.RegularExpressions;
 using QuickER.Tests.Resources;
 
 namespace QuickER.Tests.TestSupport.Guards;
@@ -69,6 +70,61 @@ internal static partial class ParityRows
                                 .Select(property => $"{type.FullName}: {property.Name}")
                         ),
                     ]
+            ),
+            new(
+                "resx-screen-entity-wording",
+                "画面の文は、図の上のテーブルを「テーブル」「table」と呼ぶ。「エンティティ」「entity」を含む文は、別の物を指す決まったキーだけ"
+                    + "（項目は中立 resx のパス: キー。生成するクラスを指す文が多いコード生成の診断は見ない）",
+                ParityCompare.Set,
+                () =>
+                    [
+                        // Mermaid の用語（Mermaid の文法は表を entity と呼ぶ）
+                        "src/QuickER.Gui/Resources/Strings.resx: Mermaid_DuplicateEntity",
+                        "src/QuickER.Gui/Resources/Strings.resx: Mermaid_MissingClosingBrace",
+                        "src/QuickER.Gui/Resources/Strings.resx: Mermaid_MissingEntityName",
+                        "src/QuickER.Gui/Resources/Strings.resx: Mermaid_NoEntities",
+                        // 生成する C# のクラス・型の名前
+                        "src/QuickER.CodeGen.UI/Resources/Strings.resx: CodeGen_LayeredOutputToolTip",
+                        "src/QuickER.CodeGen.UI/Resources/Strings.resx: CodeGen_NamespaceLabel_Entity",
+                        "src/QuickER.CodeGen.UI/Resources/Strings.resx: CodeGen_RemoteContractsToolTip",
+                        "src/QuickER.CodeGen.UI/Resources/Strings.resx: CodeGen_RemoteServicesToolTip",
+                    ],
+                ScreenKeysSayingEntity
+            ),
+        ];
+
+    /// <summary>「エンティティ」か、単語の entity / entities（大文字小文字を問わない）</summary>
+    /// <remarks>ツールの名前 <c>add_entity</c> と <c>identity</c> は、単語の途中なので当たらない。</remarks>
+    private static readonly Regex EntityWord = new(
+        @"エンティティ|\bentit(?:y|ies)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
+
+    /// <summary>画面の resx で、日英のどちらかの文に <see cref="EntityWord"/> を含むキー（中立 resx のパス: キー）</summary>
+    private static IReadOnlyList<string> ScreenKeysSayingEntity() =>
+        [
+            .. new[] { "QuickER.Gui", "QuickER.CodeGen.UI", "QuickER.AI.Chat" }.SelectMany(
+                project =>
+                {
+                    var neutral = Path.Combine(
+                        NeutralResxFiles.FindRepositoryRoot(),
+                        "src",
+                        project,
+                        "Resources",
+                        "Strings.resx"
+                    );
+
+                    return NeutralResxFiles
+                        .ReadEntries(neutral)
+                        .Concat(
+                            NeutralResxFiles.ReadEntries(
+                                NeutralResxFiles.ToJapaneseSatellitePath(neutral)
+                            )
+                        )
+                        .Where(entry => EntityWord.IsMatch(entry.Value))
+                        .Select(entry => $"{RepositoryRelative(neutral)}: {entry.Name}")
+                        .Distinct(StringComparer.Ordinal);
+                }
             ),
         ];
 

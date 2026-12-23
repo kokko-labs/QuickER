@@ -28,6 +28,7 @@ internal static partial class SelectionInvariantRows
             .. RelationshipModeRows(),
             .. DetachedWriteRows(),
             .. ReloadRows(),
+            .. DiagramListRows(),
         ];
 
     private static SelectionRow Row(string id, string description) => new(id, description);

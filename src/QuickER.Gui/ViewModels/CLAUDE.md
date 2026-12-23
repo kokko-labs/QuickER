@@ -111,6 +111,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - 選択（`SelectedEntity` / `SelectedColumn` / `SelectedRelationship`）と検索結果（`SearchResults`）も同じ解除の箇所で外す。図に居る要素だけを指す。
   - 列だけが外れる経路（列の追加の Undo）は `OnEntityColumnsChangedForSelection`。Reset は選択中の列が図のどのテーブルにも無くなったときだけ外す。並べ替え（Move）では外さない。
   - 外さないと、プロパティパネルが追跡の外れた要素を編集し（履歴にも未保存にもならない）、Redo で同じインスタンスが記録のない編集ごと戻る。古い検索結果から選んで削除すると、`EntityQueryRemoval` が Id で取り除くため同じ Id の生きている表の名前付きクエリまで消える。
+- 左のパネルの一覧（`TableListItems`・`RelationshipListItems`）の行も同じ箇所で外す。一覧の規則は `src/QuickER.Gui/Views/CLAUDE.md`「左のパネルの一覧（テーブルとリレーション）」。
 - 検索結果は一致 1 か所が 1 件で、名前の中の位置を持つ。取り除きはフォーカス位置を詰め（`PruneSearchResults`）、検索のカードを開いている間は図の世代が進むたびに取り直す（`RefreshVisibleSearchResults`。一括の更新は終わりに 1 回）。取り直さないと、改名や Undo の後に古い位置で置き換える。取り直しは選択と視点を動かさない。閉じている間は取り直さず、Enter が取り直してから進む（`RefreshSearchResults`）。`RemoveSelectedEntity` は図に居ない選択に何もせず履歴も積まない（防御の二重化）。
 - ガード：`SelectionInvariantTests`（不変条件を全コマンドの Undo / Redo・検索・置換の後に表明）・実ウィンドウの `PendingEditOnDetachTests`（入力途中の追加の Undo で、外れたテーブルへ確定待ちの入力が書き込まれない）・`DiagramEdit/Selection`。mutation 実証済み。
 

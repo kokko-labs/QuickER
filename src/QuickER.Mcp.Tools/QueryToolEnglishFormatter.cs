@@ -87,7 +87,7 @@ public static class QueryToolEnglishFormatter
         foreach (var group in listing.Groups)
         {
             sb.Append('\n');
-            sb.Append(ToolResponseText.ToSingleLine($"[{group.TableName ?? "(unknown entity)"}]"))
+            sb.Append(ToolResponseText.ToSingleLine($"[{group.TableName ?? "(unknown table)"}]"))
                 .Append('\n');
 
             foreach (var query in group.Queries)

@@ -19,6 +19,12 @@ internal enum SelectionPointer
     /// <summary>検索結果</summary>
     SearchResults,
 
+    /// <summary>左のパネルのテーブルの一覧</summary>
+    TableListItems,
+
+    /// <summary>左のパネルのリレーションの一覧</summary>
+    RelationshipListItems,
+
     /// <summary>作成中のリレーションの始点</summary>
     PendingRelationshipSource,
 

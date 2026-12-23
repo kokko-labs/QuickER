@@ -796,6 +796,96 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string Toolbox_TabTools {
+            get {
+                return ResourceManager.GetString("Toolbox_TabTools", resourceCulture);
+            }
+        }
+
+        public static string Toolbox_TabTables {
+            get {
+                return ResourceManager.GetString("Toolbox_TabTables", resourceCulture);
+            }
+        }
+
+        public static string Toolbox_TabRelationships {
+            get {
+                return ResourceManager.GetString("Toolbox_TabRelationships", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_TablesFilterHint {
+            get {
+                return ResourceManager.GetString("DiagramList_TablesFilterHint", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_RelationshipsFilterHint {
+            get {
+                return ResourceManager.GetString("DiagramList_RelationshipsFilterHint", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_ClearFilterTooltip {
+            get {
+                return ResourceManager.GetString("DiagramList_ClearFilterTooltip", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_Count {
+            get {
+                return ResourceManager.GetString("DiagramList_Count", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_FilteredCount {
+            get {
+                return ResourceManager.GetString("DiagramList_FilteredCount", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_NoTables {
+            get {
+                return ResourceManager.GetString("DiagramList_NoTables", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_NoRelationships {
+            get {
+                return ResourceManager.GetString("DiagramList_NoRelationships", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_NoMatchingTables {
+            get {
+                return ResourceManager.GetString("DiagramList_NoMatchingTables", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_NoMatchingRelationships {
+            get {
+                return ResourceManager.GetString("DiagramList_NoMatchingRelationships", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_NoConstraintName {
+            get {
+                return ResourceManager.GetString("DiagramList_NoConstraintName", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_DefaultNameTooltip {
+            get {
+                return ResourceManager.GetString("DiagramList_DefaultNameTooltip", resourceCulture);
+            }
+        }
+
+        public static string DiagramList_LogicalMark {
+            get {
+                return ResourceManager.GetString("DiagramList_LogicalMark", resourceCulture);
+            }
+        }
+
         public static string Toolbox_EntitySection {
             get {
                 return ResourceManager.GetString("Toolbox_EntitySection", resourceCulture);

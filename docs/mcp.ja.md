@@ -211,7 +211,7 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 |---|---|---|
 | `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅（`list` / `single` / `count` / `scalar` / `projection`）, `description`, `scalar_type`, `implementation`（`dsl` / `sql` / `manual`・既定 `dsl`）, `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes`, `include_graph` | テーブルにクエリを定義／置換（upsert）する。(`table_name`, `query_name`) で照合し、既にクエリがあれば丸ごと置換（Id は温存）、なければ追加する。保存前に検証し、エラー時はファイルを変更しない |
 | `list_queries` | — | 図のクエリをテーブル別に一覧する（戻り形・実装方式・条件／SQL の要約・パラメータ・一緒に読むナビゲーション付き） |
-| `remove_query` | `table_name` ✅, `query_name` ✅ | クエリを 1 件削除する。不在の場合は失敗する。属していたテーブルが図に無いクエリ（`list_queries` では `(unknown entity)` の下に出る）は、`table_name` がどのテーブルも指さないとき `query_name` で照合して削除する（その名前のものはすべて削除する） |
+| `remove_query` | `table_name` ✅, `query_name` ✅ | クエリを 1 件削除する。不在の場合は失敗する。属していたテーブルが図に無いクエリ（`list_queries` では `(unknown table)` の下に出る）は、`table_name` がどのテーブルも指さないとき `query_name` で照合して削除する（その名前のものはすべて削除する） |
 
 `set_query` のネスト引数は次のとおりです。
 

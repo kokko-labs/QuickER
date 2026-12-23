@@ -92,13 +92,14 @@ All scenarios succeeded.
 - Undo / Redo
 - ズーム、パン、ミニマップ
 - テーブル名・カラム名の検索と置換
+- テーブルとリレーションの一覧
 - 関連のハイライト
 - 複数選択と一括操作
 - PK / FK のみを表示する簡易表示
 
 詳しくは [ER 図の編集](docs/er-editor.ja.md) を参照してください。
 
-![編集操作のデモ（エンティティ追加 → 移動 → 1 対多の関連線 → Undo / Redo）](docs/images/er-editing.gif)
+![編集操作のデモ（テーブル追加 → 移動 → 1 対多の関連線 → Undo / Redo）](docs/images/er-editing.gif)
 
 ## 実データベースと往復する
 

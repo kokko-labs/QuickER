@@ -287,7 +287,7 @@ public static class CliApp
     /// <summary>保存形式の ER 図 JSON を読み込み、意味モデル（<see cref="ErDiagram"/>）を返す</summary>
     /// <remarks>
     /// 読込は形式検証込みの <see cref="JsonStorageService.TryLoad"/> を通す。無関係な JSON を「空図」として
-    /// 読むと「ER 図にエンティティがありません」という原因と噛み合わない診断で落ちるため、
+    /// 読むと「ER 図にテーブルがありません」という原因と噛み合わない診断で落ちるため、
     /// 失敗種別ごとの文言を出して <c>null</c>（＝呼び出し側で終了コード 1）を返す。
     /// 新しいフォーマットの文書は未知のプロパティを黙って無視するため、警告してから続行する。
     /// </remarks>

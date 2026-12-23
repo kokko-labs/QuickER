@@ -191,7 +191,17 @@ internal static class UndoHistory
 internal static class UndoOperationRunner
 {
     /// <summary>行を流す（合わなければ行の Id と段を添えて赤）</summary>
+    /// <remarks>
+    /// 左のパネルの 2 つの一覧は同時に開けないので、テーブルとリレーションの一覧を開いたままで 1 回ずつ、2 回流す
+    /// （一覧が今の図と一致するかを <see cref="DiagramListInvariant"/> が各段で見る）。
+    /// </remarks>
     public static void Run(ScenarioRow<UndoOperationScenario> row)
+    {
+        Run(row, ToolboxTab.Tables);
+        Run(row, ToolboxTab.Relationships);
+    }
+
+    private static void Run(ScenarioRow<UndoOperationScenario> row, ToolboxTab tab)
     {
         var scenario = row.Input;
         var vm = scenario.Build();
@@ -201,8 +211,12 @@ internal static class UndoOperationRunner
             apply(vm);
         }
 
+        // 準備は図へ直接書くことがある（図の世代が進まない）ので、一覧は準備の後に開く
+        vm.ToolboxTab = tab;
+
         LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（準備の直後）");
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（準備の直後）");
+        DiagramListInvariant.Assert(vm, $"{row.Id}（準備の直後）");
 
         var before = Snapshot(vm);
         var distinctConstraintNames = HasDistinctDdlConstraintNames(vm);
@@ -266,6 +280,7 @@ internal static class UndoOperationRunner
         SelectionInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
+        DiagramListInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
     }
 
     /// <summary>保存文書の JSON（並びを保つ図の写し）</summary>
@@ -295,6 +310,9 @@ internal static class UndoOperationRunner
 
         // 同じ 2 表の間の線の番号と本数は、どの操作・Undo・Redo の後も図の並びから求め直した値と一致する
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（{label}）");
+
+        // 開いている一覧は、どの操作・Undo・Redo の後も今の図から求め直した一覧と一致する
+        DiagramListInvariant.Assert(vm, $"{row.Id}（{label}）");
 
         // 操作・Undo・Redo は、制約名がすべて違う図から同じ名前の制約を 2 つ持つ図を作らない
         // （複製・貼り付けが一意制約の名前を写す・名前の欄が重複を受け付けると、DDL が同じ制約名を 2 回出して断られる）

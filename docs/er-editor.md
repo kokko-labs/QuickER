@@ -3,25 +3,26 @@
 *English | [日本語](er-editor.ja.md)*
 
 QuickER's main window has three panes.
-On the left is the "Toolbox" (creating entities and relationships), in the middle the canvas, and on the right the "Properties" panel (editing the selected element); drag the boundary between the middle and the right to resize them.
+On the left is the "Toolbox" (creating and listing tables and relationships), in the middle the canvas, and on the right the "Properties" panel (editing the selected element); drag the boundary on either side of the canvas to resize the panels.
+In QuickER, a "table" on the diagram is what ER modeling calls an entity.
 Editing an element opens no dialog: you select it and edit it in the properties panel.
 Both side panels collapse from the toolbar (F9 / F10), so you can hide them and keep only the canvas when you want a wide view of the diagram.
 
-## Entities
+## Tables
 
 ### Creating and deleting
 
-"Add Entity" in the toolbox adds a new table to the canvas (created as `NewTable` with a PK column `ID`, and selected).
-Delete with the "Delete Entity" button or the Delete key.
-With multiple entities selected, this becomes a bulk delete, and the connected relationships go with them.
-The named queries defined on a deleted entity are deleted with it, and undoing the delete brings them back.
+"Add Table" in the toolbox adds a new table to the canvas (created as `NewTable` with a PK column `ID`, and selected).
+Delete with the "Delete Table" button or the Delete key.
+With multiple tables selected, this becomes a bulk delete, and the connected relationships go with them.
+The named queries defined on a deleted table are deleted with it, and undoing the delete brings them back.
 
-Entities move by dragging.
+Tables move by dragging.
 Copy and paste with Ctrl+C / Ctrl+V, and duplicate with Ctrl+D (or "Duplicate" on the toolbar).
 
 ### Editing properties
 
-Select an entity and the properties panel lets you edit the following.
+Select a table and the properties panel lets you edit the following.
 
 | Item | Contents |
 |---|---|
@@ -93,8 +94,8 @@ Print and PNG / SVG export draw the same underline, and the card keeps its size.
 
 ### Creating
 
-Press "One-to-One," "One-to-Many," or "Many-to-Many" in the toolbox to enter creation mode, then click the two entities in turn to commit it.
-Clicking the same entity twice creates a self-referencing relationship.
+Press "One-to-One," "One-to-Many," or "Many-to-Many" in the toolbox to enter creation mode, then click the two tables in turn to commit it.
+Clicking the same table twice creates a self-referencing relationship.
 
 While creation mode is active the toolbox says so and offers a "Cancel" button for it.
 Collapsing the toolbox during creation mode also cancels the mode, because neither the notice nor the cancel button is visible once the panel is gone.
@@ -204,7 +205,33 @@ When the new name would be empty, would contain a line break or a control charac
   A name that contains the text twice counts as two matches.
   Enter moves to the next match, clicking a candidate jumps to it, and Esc closes the search.
   Ctrl+H also opens the replacement box (see [Replacing part of a name](#replacing-part-of-a-name))
-- **Relationship highlighting**: selecting an entity or relationship emphasizes the connected elements and dims the unrelated ones
+- **Relationship highlighting**: selecting a table or relationship emphasizes the connected elements and dims the unrelated ones
+- **Lists**: the "Tables" and "Relationships" tabs of the left panel list what is on the diagram (see the next section)
+
+### Table and relationship lists
+
+The left panel has three tabs: "Tools", "Tables" and "Relationships".
+The "Tables" and "Relationships" tabs list what is on the diagram in name order and show the count.
+
+| Tab | Shown in a row | Text the filter looks at |
+|---|---|---|
+| Tables | Table name, description | Table name, description |
+| Relationships | Parent and child table names, type symbol, logical mark, constraint name | Parent and child table names, constraint name |
+
+- **Navigating**: clicking a row selects the element on the diagram and centers the view on it.
+  Clicking the selected row again brings the view back to it.
+  Selecting an element on the diagram also selects its row
+- **Filtering**: only the rows that contain the text you type are shown (case-insensitive).
+  Both tabs share the text, and the "×" in the box or Esc clears it.
+  The selection on the diagram stays the same even when the filter hides its row
+- **Constraint names**: a relationship you have not named shows the name the DDL gives it, in parentheses.
+  An unnamed relationship for which the DDL creates no foreign key shows "(no name)"
+- **Keyboard**: in a list, the up and down keys move between rows, and Enter centers the view on the selected row again.
+  The down key in the filter box moves into the list
+
+The lists are for finding and jumping; you edit in the properties panel on the right.
+Pressing Delete on a row does not delete the table or relationship.
+Clicking a row while you are creating a relationship does not pick it as the start or the end.
 
 ### Display toggles
 
@@ -220,8 +247,9 @@ The popup stays open as you flip them and closes when you click outside it.
 | Compact | — | Collapses column rows other than PK / FK | Restored |
 | Full screen | F11 | Hides the window frame and fills the screen | Not restored |
 
-- **Panels**: the canvas takes over the space, and if you have resized the property panel by dragging, that width comes back when you show it again.
-  Selecting an entity while the panel is hidden does not reopen it
+- **Panels**: the canvas takes over the space, and if you have resized a panel by dragging, that width comes back when you show it again.
+  The left panel also restores its width and its open tab on the next launch.
+  Selecting a table while the panel is hidden does not reopen it
 - **Full screen**: the toolbar and status bar stay, so combining it with the panel toggles leaves you with just the canvas.
   Exit with F11 or the same toggle in the "View" group.
   Since the title bar is hidden, an "Exit" button appears at the right end of the toolbar in its place (it closes the app exactly as the title bar's close button does: no confirmation, auto-save first)
@@ -230,9 +258,9 @@ The popup stays open as you flip them and closes when you click outside it.
 
 | Button | What it does |
 |---|---|
-| Grid | Places entities in a grid, searching for an arrangement with fewer crossing relationship lines |
-| Tree | Places entities in rows, with each parent (the referenced table) above its children |
-| Free | Places entities with a force-directed model, arranging them so that relationship lines come close to horizontal or vertical |
+| Grid | Places tables in a grid, searching for an arrangement with fewer crossing relationship lines |
+| Tree | Places tables in rows, with each parent (the referenced table) above its children |
+| Free | Places tables with a force-directed model, arranging them so that relationship lines come close to horizontal or vertical |
 | Auto Width | Adjusts widths so column names and types do not overlap |
 
 The search in "Grid" has a cap on how many checks it may make and **stops early on large diagrams**, so that a diagram with hundreds of tables does not keep you waiting.
@@ -249,8 +277,8 @@ Relationship lines are straight, so a line that skips a row can still pass over 
 
 - **Ctrl+click**: toggles the selection.
 - **Dragging on the canvas**: makes a rubber-band selection (elements intersecting the rectangle).
-- **Ctrl+A**: selects all entities (any relationship selection is cleared).
-- **Esc**: clears the entity selection (a relationship selection, and a relationship creation still in progress, are kept).
+- **Ctrl+A**: selects all tables (any relationship selection is cleared).
+- **Esc**: clears the table selection (a relationship selection, and a relationship creation still in progress, are kept).
 
 With two or more elements selected, the properties panel switches to a bulk-operations card.
 
@@ -266,7 +294,7 @@ Ctrl+Z / Ctrl+Y ("Undo" and "Redo" on the toolbar) cover the individual editing 
 
 | Operation | History |
 |---|---|
-| Adding, deleting, and changing entities, columns, and relationships; moving; duplicating; color changes; switching the target DB; the AI chat's individual edits | Recorded, so Undo brings them back |
+| Adding, deleting, and changing tables, columns, and relationships; moving; duplicating; color changes; switching the target DB; the AI chat's individual edits | Recorded, so Undo brings them back |
 | Operations that swap out the whole diagram (importing a file, importing from a database, and having the AI generate an entire diagram) | Clear the history, so Undo cannot bring them back |
 | Operations that only change how things look (selection state, zoom and pan, minimap visibility) | Not recorded |
 
@@ -296,11 +324,11 @@ Only when there are unsaved changes does it ask whether to reload (discarding th
 | Ctrl+N / Ctrl+O / Ctrl+S | New / open / save |
 | Ctrl+Shift+S | Save as |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| Ctrl+C / Ctrl+V | Copy / paste an entity (on the column grid, copy / paste a column) |
-| Ctrl+D | Duplicate the entity |
-| Ctrl+A | Select all entities |
-| Delete | Delete the selection |
-| Esc | Clear the entity selection / close the search |
+| Ctrl+C / Ctrl+V | Copy / paste a table (on the column grid, copy / paste a column) |
+| Ctrl+D | Duplicate the table |
+| Ctrl+A | Select all tables |
+| Delete | Delete the selection (does nothing on the lists in the left panel) |
+| Esc | Clear the table selection / close the search |
 | Ctrl+F | Search |
 | Ctrl+H | Search and replace |
 | Ctrl+P | Print |

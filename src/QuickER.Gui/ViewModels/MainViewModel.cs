@@ -508,6 +508,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 置き換えは利用者の編集ではないので、使えなくなった Include を知らせない（終わりに控え直す）
         _usableIncludes = null;
 
+        // 前の図の行を先に空にする（要素を外すたびに一覧から 1 行ずつ探さない）。作り直しは終わりの 1 回だけ
+        _isReplacingDiagramForList = true;
+        TableListItems.Clear();
+        RelationshipListItems.Clear();
+
         try
         {
             ReplaceDiagramCore(entities, relationships, clearUndoHistory, layout, queries);
@@ -516,6 +521,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             // 置き換えが途中で失敗しても残った図で控え直す（null のまま残すと、以後の編集で Include の切れを知らせない）
             RecaptureUsableIncludes();
+            _isReplacingDiagramForList = false;
+            RequestDiagramListRefresh();
         }
 
         // 図全体が置き換わったので fit-to-window を要求する（開く・取込・DB取込・復元の共通点）。
@@ -802,6 +809,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             CancelRelationshipMode();
         }
+
+        // 畳んでいる間は一覧を計算せず、開いたときに作る
+        RefreshDiagramList();
     }
 
     /// <summary>左のツールボックスの表示・非表示を切り替える（F9）</summary>
@@ -2932,6 +2942,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         PruneSearchResults(result => ReferenceEquals(result.Entity, entity));
+        RemoveFromDiagramList(entity);
     }
 
     /// <summary>選択中の列が、所属するエンティティから外れたら選択を解く（列の追加の Undo など）</summary>
@@ -3310,6 +3321,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             SelectedRelationship = null;
         }
+
+        RemoveFromDiagramList(relationship);
     }
 
     /// <summary>エンティティ・リレーションを空にし、外れた全要素の購読解除・変更追跡の終了を行う</summary>
@@ -3443,6 +3456,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         UpdateRelatedHighlights();
         RecalculateMiniMap();
         RefreshSearchAfterBulkDiagramUpdate();
+        RefreshDiagramListAfterBulkDiagramUpdate();
     }
 
     /// <summary>位置・大きさの変更による再計算（キャンバスサイズ・ミニマップ）を、範囲の終わりの 1 回へまとめて実行する</summary>

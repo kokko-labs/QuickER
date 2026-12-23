@@ -480,9 +480,13 @@ public class MainViewModelTests
             // 既定は両方とも表示
             vm.IsToolboxVisible.Should().BeTrue();
             vm.IsPropertyPanelVisible.Should().BeTrue();
+            vm.ToolboxTab.Should().Be(ToolboxTab.Tools);
+            vm.ToolboxWidth.Should().Be(200);
 
             vm.IsToolboxVisible = false;
             vm.IsPropertyPanelVisible = false;
+            vm.ToolboxTab = ToolboxTab.Relationships;
+            vm.ToolboxWidth = 312.5;
             vm.AutoSave();
 
             var restored = CreateIsolatedPersistenceViewModel(folder);
@@ -490,6 +494,59 @@ public class MainViewModelTests
 
             restored.IsToolboxVisible.Should().BeFalse();
             restored.IsPropertyPanelVisible.Should().BeFalse();
+            restored.ToolboxTab.Should().Be(ToolboxTab.Relationships);
+            restored.ToolboxWidth.Should().Be(312.5);
+
+            restored.ToolboxWidth = double.NaN;
+            restored.ToolboxWidth.Should().Be(200, "有限でない幅は既定の幅にする");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch
+            {
+                // 後始末の失敗はテスト結果に影響させない
+            }
+        }
+    }
+
+    /// <summary>左のパネルのタブと幅は、無い・知らない・範囲の外の値でも読め、同じ節のほかの設定を失わないことを検証する</summary>
+    [Theory(DisplayName = "左のパネルのタブと幅は、設定に無い・知らない・範囲の外の値でも読める")]
+    [InlineData("", ToolboxTab.Tools, 200)]
+    [InlineData(", \"ToolboxTab\": \"Tables\", \"ToolboxWidth\": 260", ToolboxTab.Tables, 260)]
+    [InlineData(", \"ToolboxTab\": \"Columns\"", ToolboxTab.Tools, 200)]
+    [InlineData(", \"ToolboxTab\": \"1\"", ToolboxTab.Tools, 200)]
+    [InlineData(", \"ToolboxTab\": null", ToolboxTab.Tools, 200)]
+    [InlineData(", \"ToolboxWidth\": 10", ToolboxTab.Tools, 200)]
+    [InlineData(", \"ToolboxWidth\": 9000", ToolboxTab.Tools, 480)]
+    public void Initialize_ReadsToolboxTabAndWidthTolerantly(
+        string keys,
+        ToolboxTab expectedTab,
+        double expectedWidth
+    )
+    {
+        var folder = Path.Combine(
+            Path.GetTempPath(),
+            "quicker-mainvm-" + Guid.NewGuid().ToString("N")
+        );
+        Directory.CreateDirectory(folder);
+
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(folder, GuiAppSettingsStore.DefaultFileName),
+                "{ \"Panels\": { \"IsPropertyPanelVisible\": false" + keys + " } }"
+            );
+
+            var restored = CreateIsolatedPersistenceViewModel(folder);
+            restored.Initialize();
+
+            restored.ToolboxTab.Should().Be(expectedTab);
+            restored.ToolboxWidth.Should().Be(expectedWidth);
+            restored.IsPropertyPanelVisible.Should().BeFalse("設定のほかの値は失われない");
         }
         finally
         {

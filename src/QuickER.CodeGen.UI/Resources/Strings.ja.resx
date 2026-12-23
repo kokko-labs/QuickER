@@ -345,7 +345,7 @@
     <value>左のクエリを選択するか、新しく追加してください。</value>
   </data>
   <data name="QueryDialog_Entity" xml:space="preserve">
-    <value>エンティティ</value>
+    <value>テーブル</value>
   </data>
   <data name="QueryDialog_MethodName" xml:space="preserve">
     <value>メソッド名</value>
@@ -459,7 +459,7 @@
     <value>メソッド名は必須です。</value>
   </data>
   <data name="QueryDialog_Status_EntityRequired" xml:space="preserve">
-    <value>エンティティの選択は必須です。</value>
+    <value>テーブルの選択は必須です。</value>
   </data>
   <data name="QueryDialog_Status_ProjectionRequired" xml:space="preserve">
     <value>射影クエリには DTO 型名と 1 件以上のフィールドが必要です。</value>
@@ -468,7 +468,7 @@
     <value>クエリ '{0}': 条件のエラーを解消してください。</value>
   </data>
   <data name="QueryDialog_Status_DuplicateName" xml:space="preserve">
-    <value>メソッド名 '{0}' が同一エンティティ内で重複しています。</value>
+    <value>メソッド名 '{0}' が同一テーブル内で重複しています。</value>
   </data>
   <data name="QueryDialog_Status_RawSqlInvalid" xml:space="preserve">
     <value>生 SQL に未宣言のパラメータがあります。</value>
@@ -510,7 +510,7 @@
     <value>グラフ保存が書く子の一覧を、孫まで一緒に読みます。読んだ子の親は読みません。</value>
   </data>
   <data name="QueryDialog_IncludesNone" xml:space="preserve">
-    <value>このエンティティには、たどれるリレーションがありません。ER 図でこのエンティティにリレーションを引くと、ここで選べるようになります。</value>
+    <value>このテーブルには、たどれるリレーションがありません。ER 図でこのテーブルにリレーションを引くと、ここで選べるようになります。</value>
   </data>
   <data name="QueryDialog_IncludeParent" xml:space="preserve">
     <value>{0}（親）</value>

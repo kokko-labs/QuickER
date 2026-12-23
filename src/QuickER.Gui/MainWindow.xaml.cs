@@ -22,6 +22,9 @@ public partial class MainWindow : Window
     /// <summary>中央基準ズーム補正の直前に記録したズーム倍率（ボタン・キー由来のズーム用）</summary>
     private double _lastZoomLevel = 1.0;
 
+    /// <summary>ビューポートの中央へ据えるのを待っている点を求める処理（待っていなければ null）</summary>
+    private Func<Point>? _pendingCenterPoint;
+
     /// <summary>ミニマップ上でドラッグ追従中かどうか（押下でジャンプ→そのまま連続追従）</summary>
     private bool _isMiniMapDragging;
 
@@ -48,6 +51,7 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
         viewModel.Initialize();
+        InitializeDiagramList();
         Closing += MainWindow_Closing;
 
         // 全画面中に外部要因（Win+Down・システムメニュー）で最大化が解けたら全画面もやめる
@@ -127,8 +131,8 @@ public partial class MainWindow : Window
     /// ツールバー経由はボタンへフォーカスが移って先に確定するため、これが要るのは F9 / F10 の経路。
     /// </para>
     /// <para>
-    /// 入力欄を持たないツールボックス側にも同じ配線をしてあるのは、あとから入力欄を足したときに
-    /// 同じ取りこぼしが静かに復活しないようにするため。
+    /// 左のパネルにも同じ配線をする。入力欄は一覧の絞り込みだけで取りこぼしは起きないが、畳んだ一覧の行に
+    /// フォーカスが残ると、見えない行がキーを受ける。
     /// </para>
     /// </remarks>
     private void CollapsiblePanel_IsVisibleChanged(
@@ -436,18 +440,34 @@ public partial class MainWindow : Window
     }
 
     /// <summary>検索ジャンプ要求を受けて、現在の倍率を保ったまま該当エンティティを中央へ据える</summary>
-    private void OnScrollToEntityRequested(object? sender, EntityViewModel entity)
+    private void OnScrollToEntityRequested(object? sender, EntityViewModel entity) =>
+        RequestCenterOn(() =>
+            new Point(entity.X + entity.Width / 2, entity.Y + entity.DisplayHeight / 2)
+        );
+
+    /// <summary>点（論理座標）を、現在の倍率を保ったままビューポートの中央へ据えるよう頼む</summary>
+    /// <param name="getContentPoint">据える点を求める処理（レイアウトの確定した後に呼ぶ）</param>
+    /// <remarks>
+    /// 図の置換・整列の直後などレイアウトが確定していないときに備え、1 拍置いて実寸で計算する。
+    /// 入力より低い優先度で待つので、一覧で矢印キーを押し続けて頼みが重なったときは、最後の 1 回だけを当てる。
+    /// </remarks>
+    private void RequestCenterOn(Func<Point> getContentPoint)
     {
-        // 図置換・整列直後などレイアウト未確定のタイミングに備え、1 拍置いて実寸で計算する
+        var isQueued = _pendingCenterPoint is not null;
+        _pendingCenterPoint = getContentPoint;
+
+        if (isQueued)
+        {
+            return;
+        }
+
         Dispatcher.BeginInvoke(
-            DispatcherPriority.Loaded,
+            DispatcherPriority.Background,
             new Action(() =>
             {
-                // エンティティ中心（論理座標）を現在の倍率のままビューポート中央へ据える
-                var contentCenter = new Point(
-                    entity.X + entity.Width / 2,
-                    entity.Y + entity.DisplayHeight / 2
-                );
+                var getPoint = _pendingCenterPoint!;
+                _pendingCenterPoint = null;
+                var contentCenter = getPoint();
                 var viewport = new Size(
                     DiagramScrollViewer.ViewportWidth,
                     DiagramScrollViewer.ViewportHeight

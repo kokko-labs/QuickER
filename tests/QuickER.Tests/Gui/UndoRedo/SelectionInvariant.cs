@@ -4,12 +4,12 @@ using QuickER.ViewModels;
 namespace QuickER.Tests.Gui.UndoRedo;
 
 /// <summary>
-/// 選択・検索結果・作成中のリレーションの始点が、図に居る要素だけを指すことの表明（選択の不変条件の正本）
+/// 選択・検索結果・左のパネルの一覧・作成中のリレーションの始点が、図に居る要素だけを指すことの表明（選択の不変条件の正本）
 /// </summary>
 /// <remarks>
 /// 不変条件: <c>SelectedEntity</c> は <c>Entities</c> の要素か null・<c>SelectedRelationship</c> は <c>Relationships</c> の要素か null・
 /// <c>SelectedColumn</c> は <c>SelectedEntity</c> の列か null・<c>SearchResults</c> の各エンティティは <c>Entities</c> の要素で、列はそのエンティティの列か null・
-/// 作成中の始点は <c>Entities</c> の要素か null。選択の不変条件の表（<see cref="SelectionInvariantTests"/>）と
+/// 左のパネルの一覧の行は <c>Entities</c> か <c>Relationships</c> の要素・作成中の始点は <c>Entities</c> の要素か null。選択の不変条件の表（<see cref="SelectionInvariantTests"/>）と
 /// 操作の往復の表（<see cref="UndoOperationTests"/>）の各段が使う。
 /// </remarks>
 internal static class SelectionInvariant
@@ -50,6 +50,16 @@ internal static class SelectionInvariant
                     .Contain(result.Column, "{0}: 検索結果の列は、そのエンティティの列", step);
             }
         }
+
+        vm.TableListItems.Should()
+            .BeSubsetOf(vm.Entities, "{0}: テーブルの一覧は図に居るテーブルだけ", step);
+        vm.RelationshipListItems.Select(item => item.Relationship)
+            .Should()
+            .BeSubsetOf(
+                vm.Relationships,
+                "{0}: リレーションの一覧は図に居るリレーションだけ",
+                step
+            );
 
         if (vm.PendingRelationshipSource is not null)
         {

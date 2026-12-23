@@ -189,6 +189,9 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
         ),
         ["MainViewModel.IsMiniMapEnabled"] = (Exclusion.OutsideHistory, "ツールバーの表示設定"),
         ["MainViewModel.IsToolboxVisible"] = (Exclusion.OutsideHistory, "パネルの表示設定"),
+        ["MainViewModel.ToolboxTab"] = (Exclusion.OutsideHistory, "パネルの表示設定"),
+        ["MainViewModel.ToolboxWidth"] = (Exclusion.OutsideHistory, "パネルの表示設定"),
+        ["MainViewModel.DiagramListFilter"] = (Exclusion.OutsideHistory, "一覧の絞り込み"),
         ["MainViewModel.IsPropertyPanelVisible"] = (Exclusion.OutsideHistory, "パネルの表示設定"),
         ["MainViewModel.IsFullScreen"] = (Exclusion.OutsideHistory, "ウィンドウの表示設定"),
         ["MainViewModel.IsUniqueConstraintCardExpanded"] = (

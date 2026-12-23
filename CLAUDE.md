@@ -333,6 +333,8 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **押下の間の手：パン待機の間はカードを動かさずラバーバンドを始めない、キャンバスの外で離したラバーバンドの保留をウィンドウの監視で捨てる、列一覧の行ヘッダーのクリックの後にドラッグ元を残さない**：パンの見回しでカードが動く・外から持ち込んだドラッグで範囲選択や並べ替えが始まる。→ `src/QuickER.Gui/Behaviors/CLAUDE.md`「押下の間の手（パン待機・押下の外での解放・列一覧の行ヘッダー）」
 - **全画面表示は通常サイズを経由して最大化し、通常サイズへ戻されたら枠を戻す（最小化では解かない）**：タスクバーが前面に残る／掴めないウィンドウが残る。→ `src/QuickER.Gui/Views/CLAUDE.md`「全画面表示」
 - **パネルを畳むときは中の論理フォーカスをパネルの外へ出す**：`LostFocus` が発火せず入力途中の値が黙って消える。→ `src/QuickER.Gui/Views/CLAUDE.md`「パネルを畳むときは、その中に論理フォーカスを残さない」
+- **左のパネルの一覧の選択は ViewModel へ束縛せず、利用者が行を選んだときだけ図へ渡す。行を選んでも作成中のリレーションの始点・終点にせず、一覧の上の Delete は止める**：束縛すると絞り込みで行が消えたときに図の選択が外れ、図のクリックと同じ道を通すと行を選んだだけでリレーションができ、Delete を通すと選んだテーブルが図から消える。→ `src/QuickER.Gui/Views/CLAUDE.md`「一覧の選択は ViewModel へ束縛しない」
+- **左のパネルの一覧の作り直しは `RefreshDiagramList` の 1 か所で行い、見えていない一覧は計算しない**：入口ごとに作り直すと古い一覧が残り、見えていない一覧まで計算すると、一覧を開いていない編集まで図の大きさに応じて遅くなる。→ `src/QuickER.Gui/Views/CLAUDE.md`「一覧の作り直しは 1 か所で、見えている一覧だけ」
 - **DataGrid は行の追加・削除の既定を切り、列一覧の Delete は `RemoveColumnCommand` へ結ぶ**：列の削除が履歴にも未保存にも残らず後始末も通らない。→ `src/QuickER.Gui/Views/CLAUDE.md`「DataGrid の行の追加・削除」
 
 ### 取込・エクスポートの形式
@@ -434,6 +436,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **CLAUDE.md 群が書いた影響の地図の名前は地図に実在し、地図の名前とテストのクラスの名前に続けて書いた行 Id はその持ち主のテストのソースにある**：台帳の部分の改名・行の移し替えで、地図の名前で書いたガードが黙って古くなる。tests/ の全体だけで照合すると、組み立てる行 Id が別の表の文字列で偶然通り、行が消えても赤にならない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の照合」
 - **CLAUDE.md がバッククォートで裸に書いた Pascal_Pascal の形の語は、src と tests の C# か resx に識別子として実在する**：クラス名つきの形しか見ない照合では、消えたテストのメソッド名が名指しのまま古く残る。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の照合」
 - **CHANGELOG（英日）の Unreleased の項目は、種類の見出しの下の「- **要約** — 本文」の 1 行で、本文は 2 文以内、行は上限の字数（日本語 250 字・Breaking 280 字、英語 460 字・Breaking 520 字）に収まる**：文章だけの規則では、区切りごとに項目を書き足すうちに 1 項目の字数が 0.3.0 の約 2.4 倍に伸び、リリースの前に詰め直すことになった。太字で始めない項目や折り返した続きの行はガードを素通りする。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CHANGELOG の項目の長さ」
+- **画面の文（Gui・CodeGen.UI・AI.Chat）と `docs/er-editor` は、図の上のテーブルを「テーブル」「table」と呼び、「エンティティ」「entity」は別の物を指す決まったキーと行にだけ使う**：混ざると、利用者には同じ物が 2 つの名前で見える。コード生成の診断は照合しない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「図の上のテーブルの呼び名」
 - **Markdown のリンクと docs への名指し（「」の見出しと GitHub の URL を含む）は、実在するファイルと、GitHub と同じ規則で作るアンカー・見出しを指す**：docs を分けたり見出しを変えたりすると、docs・CLAUDE.md・src のコメント・生成物のリンクが黙って見出しに着かなくなる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「docs へのリンクと名指し」
 - **ルートとフォルダの索引の行は 1 行 600 字以内で、ガードの一覧を書かない**：文章だけの規則では、不変条件を足すたびに行が伸び、要求のたびに読まれるルートが重くなる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「ルートの索引の行の長さ」
 - **フォルダの `CLAUDE.md` は 40,000 字・詳細のファイル `CLAUDE.話題.md` は 30,000 字・ルートは 72,000 字に収め（超えているものは減るだけの既知の一覧）、詳細の見出しはフォルダの索引が、分けたフォルダの索引はルートの入口の行が指す**：超えると自動の読み込みで後ろの規則が切られ、どこからも指されない詳細のファイルは誰も読まない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の字数と分割」
