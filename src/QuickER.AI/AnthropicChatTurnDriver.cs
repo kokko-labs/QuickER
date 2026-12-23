@@ -111,9 +111,10 @@ public sealed class AnthropicChatTurnDriver : IChatTurnDriver
 
         var aggregator = new MessageContentAggregator();
 
+        // 取り消しは要求そのものへ渡す。列挙の側だけに渡すと、データの来ない間の読み取りが止まらない
         await foreach (
             var streamEvent in client
-                .Messages.CreateStreaming(parameters)
+                .Messages.CreateStreaming(parameters, cancellationToken)
                 .CollectAsync(aggregator)
                 .WithCancellation(cancellationToken)
                 .ConfigureAwait(false)

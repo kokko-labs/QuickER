@@ -575,6 +575,27 @@ internal static partial class ConnectionSettingsRows
                 }
             ),
             Row(
+                "apikey-driver-follows-provider",
+                "OpenAI は Responses、ローカル LLM は Chat Completions、Claude は Anthropic のドライバで送る（プロバイダーは送るたびに読む）",
+                [(ApiKey, Build), (ApiKey, Change)],
+                h =>
+                {
+                    var vm = h.Create();
+                    var driver = vm.CreateApiKeyDriver(
+                        QuickER.AI.Mock.MockDesignProfile.FolderMockDesign
+                    );
+
+                    vm.ApiProvider = AiProvider.OpenAI;
+                    driver.CurrentDriver.Should().BeOfType<OpenAiResponsesTurnDriver>();
+
+                    vm.ApiProvider = AiProvider.LocalLlm;
+                    driver.CurrentDriver.Should().BeOfType<ChatCompletionsTurnDriver>();
+
+                    vm.ApiProvider = AiProvider.Claude;
+                    driver.CurrentDriver.Should().BeOfType<AnthropicChatTurnDriver>();
+                }
+            ),
+            Row(
                 "apikey-engine-readiness-follows-current-input",
                 "API キー接続のエンジンは送信可否を現在の入力から判定する",
                 [(ApiKey, Build), (ApiKey, Change)],

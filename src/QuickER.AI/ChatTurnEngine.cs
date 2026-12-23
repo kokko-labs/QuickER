@@ -33,34 +33,43 @@ public sealed record ChatToolCallRequest(string Id, string Name, string Argument
 /// User 役割に同梱された添付（画像・PDF）。API キー接続では履歴に残り毎ターン再送されるため、
 /// ステートレス API でも添付付きメッセージが正しく再構築される。既定は空
 /// </param>
+/// <param name="ProviderItems">
+/// アシスタント役割の、プロバイダーへそのまま送り返す値（<see cref="ChatAssistantTurn.ProviderItems"/> の写し。任意）
+/// </param>
 public sealed record ChatHistoryItem(
     ChatHistoryRole Role,
     string Text,
     IReadOnlyList<ChatToolCallRequest>? ToolCalls = null,
     string? ToolCallId = null,
-    IReadOnlyList<ChatAttachment>? Attachments = null
+    IReadOnlyList<ChatAttachment>? Attachments = null,
+    object? ProviderItems = null
 );
 
 /// <summary>アシスタント 1 ターンの応答（テキストと要求されたツール呼び出し）</summary>
 /// <param name="Text">応答テキスト</param>
 /// <param name="ToolCalls">要求されたツール呼び出し（空なら応答完了）</param>
 /// <param name="End">応答の終わり方（ドライバが分からなければ null）</param>
+/// <param name="ProviderItems">
+/// 次の要求でプロバイダーへそのまま送り返す値（任意）。作ったドライバだけが読む。エンジンは履歴へ写すだけで、
+/// ほかのドライバは <paramref name="Text"/> と <paramref name="ToolCalls"/> を使う
+/// </param>
 public sealed record ChatAssistantTurn(
     string Text,
     IReadOnlyList<ChatToolCallRequest> ToolCalls,
-    ChatResponseEnd? End = null
+    ChatResponseEnd? End = null,
+    object? ProviderItems = null
 );
 
 /// <summary>LLM の応答が終わった理由の分類（プロバイダーの値を中立に読み替えたもの）</summary>
 public enum ChatStopKind
 {
-    /// <summary>応答を書き終えた・ツールを呼んだ（Anthropic の end_turn / tool_use / stop_sequence、OpenAI の stop / tool_calls）</summary>
+    /// <summary>応答を書き終えた・ツールを呼んだ（Anthropic の end_turn / tool_use / stop_sequence、OpenAI の completed、ローカル LLM の stop / tool_calls）</summary>
     Normal,
 
-    /// <summary>出力の上限で切れた（Anthropic の max_tokens、OpenAI の length）</summary>
+    /// <summary>出力の上限で切れた（Anthropic の max_tokens、OpenAI の max_output_tokens、ローカル LLM の length）</summary>
     OutputLimit,
 
-    /// <summary>応答を断った・止められた（Anthropic の refusal、OpenAI の content_filter）</summary>
+    /// <summary>応答を断った・止められた（Anthropic の refusal、OpenAI の拒否の部品と content_filter、ローカル LLM の content_filter）</summary>
     Refused,
 
     /// <summary>文脈の上限を超えた（Anthropic の model_context_window_exceeded）</summary>
@@ -369,7 +378,14 @@ public sealed class ChatTurnEngine : IErChatEngine
                 );
             }
 
-            _history.Add(new ChatHistoryItem(ChatHistoryRole.Assistant, turn.Text, turn.ToolCalls));
+            _history.Add(
+                new ChatHistoryItem(
+                    ChatHistoryRole.Assistant,
+                    turn.Text,
+                    turn.ToolCalls,
+                    ProviderItems: turn.ProviderItems
+                )
+            );
 
             if (turn.ToolCalls.Count == 0)
             {

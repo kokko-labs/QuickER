@@ -61,6 +61,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A sync that changes a column to a type alias keeps the collation and no longer fails** — SQL Server and PostgreSQL keep the collation for spellings such as `national character varying`. MySQL also keeps the current character set when a column changes to `nvarchar` and similar spellings
 - **"DB Schema Sync" for Oracle shows the name of the service it connects to** — With a `ServiceName` written in the connection profile file, the confirmation before running and the top of the saved SQL showed a different name
 
+#### AI chat & mock generation
+
+- **OpenAI with an API key now uses the Responses API** — This follows OpenAI's documentation, which requires the Responses API for tool calls with suggested models such as the default `gpt-6.2-sol`. Requests ask OpenAI not to store the conversation
+- **OpenAI with an API key now shows refusals and failures in the middle of a response** — Before, a refusal could look like an empty answer, and a response that was cut off could look like a success. Tool calls from a response that was cut off are not run
+- **Interrupting Claude with an API key now works right away even while no data is arriving** — Before, the response kept waiting until more data arrived or the request timed out, and could end with a failure message instead of as an interruption
+
 ## [0.10.0] - 2026-12-21
 
 Highlights of this release:

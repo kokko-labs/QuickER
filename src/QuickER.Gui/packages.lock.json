@@ -122,8 +122,8 @@
       },
       "Microsoft.Extensions.AI.Abstractions": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "UYZTudmTrGykWIRzcO/TKauTx/+L/h4MYpUBODCG7aIybRVkv2y6uhVwG6UHRS6uTzRqg0K8IJprC9/QhMZGsw=="
+        "resolved": "11.0.1",
+        "contentHash": "pG3n1nHRnVcYuMAiqhDPuKefXTtUGAhAtqhBUKpNsZXYef9Vm51iZhUAVfQ2EzYhechFaA5hCcgQgK18jTzuiw=="
       },
       "Microsoft.Extensions.Caching.Abstractions": {
         "type": "Transitive",
@@ -289,10 +289,11 @@
       },
       "Microsoft.Extensions.Logging.Abstractions": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "s5xzXGWqqlmmThMnQ1rnmL7QLwbluB2JqX9NaK8C9HPuHzN7kfmiddTRbwts5rQssATkh2B18RrofjeUD8g14A==",
+        "resolved": "11.0.0",
+        "contentHash": "MTMO2V1eT9Dm5VIpJGLNwIjAjoBErUlfuB+DEaZ0tb8J+Nf/Xlj8he5AztK9p1iOJPIyuBeOrVy2u/CSdsfzPw==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "System.Diagnostics.DiagnosticSource": "11.0.0"
         }
       },
       "Microsoft.Extensions.Logging.Configuration": {
@@ -489,6 +490,11 @@
           "System.Memory.Data": "10.0.10"
         }
       },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A=="
+      },
       "System.DirectoryServices.Protocols": {
         "type": "Transitive",
         "resolved": "8.0.2",
@@ -516,28 +522,28 @@
       "quicker.ai": {
         "type": "Project",
         "dependencies": {
-          "Anthropic": "[13.14.0, )",
-          "Microsoft.Copilot.SDK": "[2.0.4, )",
+          "Anthropic": "[13.25.0, )",
+          "Microsoft.Copilot.SDK": "[2.0.16, )",
           "ModelContextProtocol.AspNetCore": "[2.4.0, )",
           "OpenAI": "[2.15.0, )",
-          "QuickER.Mcp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )",
-          "QuickER.Settings": "[0.8.0, )"
+          "QuickER.Mcp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )",
+          "QuickER.Settings": "[0.10.0, )"
         }
       },
       "quicker.ai.chat": {
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "QuickER.AI": "[0.8.0, )",
-          "QuickER.AI.UI": "[0.8.0, )",
-          "QuickER.Extensibility": "[0.8.0, )",
-          "QuickER.Gui.Abstractions": "[0.8.0, )",
-          "QuickER.Gui.Common": "[0.8.0, )",
-          "QuickER.Mcp": "[0.8.0, )",
-          "QuickER.Mcp.Tools": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )"
+          "QuickER.AI": "[0.10.0, )",
+          "QuickER.AI.UI": "[0.10.0, )",
+          "QuickER.Extensibility": "[0.10.0, )",
+          "QuickER.Gui.Abstractions": "[0.10.0, )",
+          "QuickER.Gui.Common": "[0.10.0, )",
+          "QuickER.Mcp": "[0.10.0, )",
+          "QuickER.Mcp.Tools": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )"
         }
       },
       "quicker.ai.mock": {
@@ -545,15 +551,15 @@
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Microsoft.Web.WebView2": "[1.0.4370.26, )",
-          "QuickER.AI": "[0.8.0, )",
-          "QuickER.AI.UI": "[0.8.0, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Extensibility": "[0.8.0, )",
-          "QuickER.Gui.Abstractions": "[0.8.0, )",
-          "QuickER.Gui.Common": "[0.8.0, )",
-          "QuickER.Mcp": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.AI": "[0.10.0, )",
+          "QuickER.AI.UI": "[0.10.0, )",
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Extensibility": "[0.10.0, )",
+          "QuickER.Gui.Abstractions": "[0.10.0, )",
+          "QuickER.Gui.Common": "[0.10.0, )",
+          "QuickER.Mcp": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.ai.ui": {
@@ -561,16 +567,16 @@
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Markdig": "[1.6.0, )",
-          "QuickER.AI": "[0.8.0, )",
-          "QuickER.Gui.Abstractions": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )"
+          "QuickER.AI": "[0.10.0, )",
+          "QuickER.Gui.Abstractions": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )"
         }
       },
       "quicker.codegen.csharp": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )",
           "Scriban": "[7.6.1, )"
         }
       },
@@ -578,36 +584,36 @@
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.CodeReverse.CSharp": "[0.8.0, )",
-          "QuickER.Extensibility": "[0.8.0, )",
-          "QuickER.Gui.Abstractions": "[0.8.0, )",
-          "QuickER.Gui.Common": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )",
-          "QuickER.Provider.SqlServer": "[0.8.0, )",
-          "QuickER.Provider.Sqlite": "[0.8.0, )",
-          "QuickER.Settings": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.CodeReverse.CSharp": "[0.10.0, )",
+          "QuickER.Extensibility": "[0.10.0, )",
+          "QuickER.Gui.Abstractions": "[0.10.0, )",
+          "QuickER.Gui.Common": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )",
+          "QuickER.Provider.SqlServer": "[0.10.0, )",
+          "QuickER.Provider.Sqlite": "[0.10.0, )",
+          "QuickER.Settings": "[0.10.0, )"
         }
       },
       "quicker.codereverse.csharp": {
         "type": "Project",
         "dependencies": {
           "Microsoft.CodeAnalysis.CSharp": "[5.12.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.db.ui": {
         "type": "Project",
         "dependencies": {
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "QuickER.Extensibility": "[0.8.0, )",
-          "QuickER.Gui.Abstractions": "[0.8.0, )",
-          "QuickER.Gui.Common": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )",
-          "QuickER.Provider.SqlServer": "[0.8.0, )",
-          "QuickER.Provider.Sqlite": "[0.8.0, )"
+          "QuickER.Extensibility": "[0.10.0, )",
+          "QuickER.Gui.Abstractions": "[0.10.0, )",
+          "QuickER.Gui.Common": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )",
+          "QuickER.Provider.SqlServer": "[0.10.0, )",
+          "QuickER.Provider.Sqlite": "[0.10.0, )"
         }
       },
       "quicker.dialects": {
@@ -616,16 +622,16 @@
       "quicker.document": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )"
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )"
         }
       },
       "quicker.extensibility": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.15, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.gui.abstractions": {
@@ -634,7 +640,7 @@
       "quicker.gui.common": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Gui.Abstractions": "[0.8.0, )"
+          "QuickER.Gui.Abstractions": "[0.10.0, )"
         }
       },
       "quicker.mcp": {
@@ -642,22 +648,22 @@
         "dependencies": {
           "Microsoft.Extensions.Hosting": "[10.0.15, )",
           "ModelContextProtocol": "[2.4.0, )",
-          "QuickER.Dialects": "[0.8.0, )"
+          "QuickER.Dialects": "[0.10.0, )"
         }
       },
       "quicker.mcp.tools": {
         "type": "Project",
         "dependencies": {
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Document": "[0.8.0, )",
-          "QuickER.Mcp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Document": "[0.10.0, )",
+          "QuickER.Mcp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )"
         }
       },
       "quicker.model": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Dialects": "[0.8.0, )"
+          "QuickER.Dialects": "[0.10.0, )"
         }
       },
       "quicker.platform": {
@@ -666,45 +672,45 @@
       "quicker.provider": {
         "type": "Project",
         "dependencies": {
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Platform": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )"
         }
       },
       "quicker.provider.mysql": {
         "type": "Project",
         "dependencies": {
           "MySqlConnector": "[2.6.2, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.provider.oracle": {
         "type": "Project",
         "dependencies": {
           "Oracle.ManagedDataAccess.Core": "[23.26.401, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.provider.postgresql": {
         "type": "Project",
         "dependencies": {
           "Npgsql": "[10.0.4, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.provider.sqlite": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[10.0.15, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )",
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )",
           "SQLitePCLRaw.bundle_e_sqlite3": "[3.0.5, )"
         }
       },
@@ -712,22 +718,22 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.SqlClient": "[7.1.2, )",
-          "QuickER.CodeGen.CSharp": "[0.8.0, )",
-          "QuickER.Model": "[0.8.0, )",
-          "QuickER.Provider": "[0.8.0, )"
+          "QuickER.CodeGen.CSharp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Provider": "[0.10.0, )"
         }
       },
       "quicker.settings": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Platform": "[0.8.0, )"
+          "QuickER.Platform": "[0.10.0, )"
         }
       },
       "Anthropic": {
         "type": "CentralTransitive",
-        "requested": "[13.14.0, )",
-        "resolved": "13.14.0",
-        "contentHash": "dphTzq4C8yJg4IhLDQDD0USK5bAiL+TGXHFl3FsebWjl9x5++wtv52fmETBWYQiEf2e2lo8CvwKx47JoF6m1Wg==",
+        "requested": "[13.25.0, )",
+        "resolved": "13.25.0",
+        "contentHash": "Yev2OyKE2XROXyEjzpJreXgxS4q1rV13nx8lsKVwdPUqdTZyiQsz57qbDxtoc8UA/1bNY0/sIV+6LHu3iEOtMA==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
@@ -750,12 +756,12 @@
       },
       "Microsoft.Copilot.SDK": {
         "type": "CentralTransitive",
-        "requested": "[2.0.4, )",
-        "resolved": "2.0.4",
-        "contentHash": "4FOV7zSEudOixhEZAUOuouYylcSdghYau58p+yll0zdzbHaeJCByv4wG/Yxvo37u8k5OSo0Ynrmu7SQOJfzZaw==",
+        "requested": "[2.0.16, )",
+        "resolved": "2.0.16",
+        "contentHash": "b18KBsW4WJ9lx3Bo21UCZQtAxpvyi7SAxXk/IXiMpQNTxSIbZNWxGQwsq83myFUh3EtW0gWtBNie0bmr2jS0WA==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
+          "Microsoft.Extensions.AI.Abstractions": "11.0.1",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
         }
       },
       "Microsoft.Data.Sqlite": {
@@ -772,8 +778,8 @@
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "KczR2nV7ooeimtZxAawPht/FJUHnX+uoWy7y4pba+iaRQBwUM2NwtiqZg+/FpZDHUf2RkkzveGkhMTWDNzmDUA=="
+        "resolved": "11.0.0",
+        "contentHash": "a2c4Kp55miXT6G+DSb75pczXQJHgNMzPyZEyMxrrKxuQrgvctcDWJWD9fVe/uGbQdu4Z0c3B7AVKp1DXmD64nQ=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",

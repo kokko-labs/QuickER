@@ -497,7 +497,7 @@ public class ChatTurnEngineTests
     }
 
     /// <summary>
-    /// 同じ中断補完済み履歴を、今度は OpenAI 側の変換関数 <see cref="OpenAiTurnDriver.ToChatMessage"/>
+    /// 同じ中断補完済み履歴を、今度は OpenAI 側の変換関数 <see cref="ChatCompletionsTurnDriver.ToChatMessage"/>
     /// に通し、AssistantChatMessage.ToolCalls の ID 集合と ToolChatMessage.ToolCallId 集合が
     /// 1 対 1 で一致することを検証する（ToolChatMessage は ToolCallId を 1:1 で写す＝ToChatMessage 参照）
     /// </summary>
@@ -531,7 +531,7 @@ public class ChatTurnEngineTests
         await engine.SendAsync("再開して", TestContext.Current.CancellationToken);
 
         var history = driver.HistoriesAtCall[1];
-        var messages = history.Select(OpenAiTurnDriver.ToChatMessage).ToList();
+        var messages = history.Select(ChatCompletionsTurnDriver.ToChatMessage).ToList();
 
         var assistantMessage = messages
             .OfType<AssistantChatMessage>()
@@ -910,7 +910,7 @@ public class ChatTurnEngineTests
         ChatStopKind kind
     )
     {
-        var end = OpenAiTurnDriver.ToResponseEnd(finishReason, 12);
+        var end = ChatCompletionsTurnDriver.ToResponseEnd(finishReason, 12);
 
         end.StopReason.Should().Be(raw);
         end.Kind.Should().Be(kind);

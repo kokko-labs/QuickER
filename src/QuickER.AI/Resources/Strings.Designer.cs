@@ -90,6 +90,18 @@ namespace QuickER.AI.Resources {
             }
         }
 
+        public static string Ai_ResponseFailed {
+            get {
+                return ResourceManager.GetString("Ai_ResponseFailed", resourceCulture);
+            }
+        }
+
+        public static string Ai_ResponseInterrupted {
+            get {
+                return ResourceManager.GetString("Ai_ResponseInterrupted", resourceCulture);
+            }
+        }
+
         public static string Ai_Http_InsufficientQuota {
             get {
                 return ResourceManager.GetString("Ai_Http_InsufficientQuota", resourceCulture);

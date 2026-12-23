@@ -76,6 +76,12 @@
   <data name="Ai_Unexpected" xml:space="preserve">
     <value>An unexpected error occurred: </value>
   </data>
+  <data name="Ai_ResponseFailed" xml:space="preserve">
+    <value>The AI service returned an error partway through the response.</value>
+  </data>
+  <data name="Ai_ResponseInterrupted" xml:space="preserve">
+    <value>The response was cut off before it finished. Check your network connection and send your message again.</value>
+  </data>
   <data name="Ai_Http_InsufficientQuota" xml:space="preserve">
     <value> Insufficient quota: your OpenAI account is out of credit.</value>
   </data>

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using QuickER.AI;
+using QuickER.AI.Resources;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.AI.ChatEngines;
@@ -14,19 +15,27 @@ internal sealed record ChatDriverCase(
 );
 
 /// <summary>
-/// API キー接続のドライバの表：同じ利用者の発話（添付の形）とツールの往復を、Anthropic と OpenAI の両方のドライバへ流し、送る形の射影を照合する
+/// API キー接続のドライバの表：同じ利用者の発話（添付の形）と、偽のサーバーとの同じ会話を全ドライバへ流し、送る形と利用者から見た結末を照合する
 /// </summary>
 /// <remarks>
-/// 期待の違い（Anthropic は PDF を document で送る・OpenAI は PDF を送らない・Anthropic は添付の無い本文を文字列で送る）は
+/// <para>
+/// 期待の違い（Anthropic は PDF を document で送る・ほかは PDF を送らない・Anthropic は添付の無い本文を文字列で送る）は
 /// 製品の添付の範囲（<see cref="AttachmentSupportResolver.ForApiKeyProvider"/>）と SDK の形から来る。期待は要素の数と並びまで厳密に照合し、
-/// 元のテストが見ていない部分（本文の書式）だけを <c>*</c> にする。
-/// ツールの往復の行は、本物のエンジンとドライバを偽のサーバーへつないで 1 ターン流し（<see cref="ChatDriverToolRoundTrip"/>）、
-/// サーバーが付けたツールの呼び出しの ID が 2 回目の要求のアシスタントのツールの呼び出しとツールの結果の両方へ戻ることを照合する。
+/// 見ない部分だけを <c>*</c> にする。
+/// </para>
+/// <para>
+/// 会話の行は、本物のエンジンとドライバを偽のサーバーへつないで流す（<see cref="ChatDriverConversation"/>）。サーバーが付けた
+/// ツールの呼び出しの ID が次の要求の呼び出しと結果の両方へ戻ること・応答の終わり方ごとの結末・応答の途中の失敗・
+/// 接続先を替えて続けた会話の要求を照合する。
+/// </para>
 /// </remarks>
 internal static class ChatDriverRows
 {
     private const string Anthropic = nameof(AnthropicChatTurnDriver);
-    private const string OpenAi = nameof(OpenAiTurnDriver);
+    private const string Chat = nameof(ChatCompletionsTurnDriver);
+    private const string Responses = nameof(OpenAiResponsesTurnDriver);
+
+    private const string Prompt = "Book のテーブルを追加して";
 
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private static readonly byte[] Pdf = "%PDF-1.7"u8.ToArray();
@@ -41,28 +50,28 @@ internal static class ChatDriverRows
                     "添付の無い発話は本文だけで送る（Anthropic は文字列の content）",
                     User("こんにちは"),
                     anthropic: ["string:こんにちは"],
-                    openAi: ["text:こんにちは"]
+                    others: ["text:こんにちは"]
                 ),
                 Row(
                     "user-image",
                     "画像の添付は画像の部分（Base64・メディアの型）と本文で送る",
                     User("この図を参考に", Image("figure.png")),
                     anthropic: [$"image:ImagePng:{Base64(Png)}", "text:*"],
-                    openAi: [$"image:image/png:{Base64(Png)}", "text:*"]
+                    others: [$"image:image/png:{Base64(Png)}", "text:*"]
                 ),
                 Row(
                     "user-pdf",
-                    "PDF の添付は Anthropic では document の部分で送り、OpenAI では送らない（本文だけ）",
+                    "PDF の添付は Anthropic では document の部分で送り、ほかでは送らない（本文だけ）",
                     User("この仕様書に沿って", PdfOf("spec.pdf")),
                     anthropic: [$"document:{Base64(Pdf)}", "text:*"],
-                    openAi: ["text:*"]
+                    others: ["text:*"]
                 ),
                 Row(
                     "user-text-attachment",
                     "テキストの添付は本文へインラインで展開し、部分を作らない",
                     User("この要件で", Text("req.md", "要件A\n要件B")),
                     anthropic: ["string:*この要件で*Attached file: req.md*要件A*"],
-                    openAi: ["text:*この要件で*Attached file: req.md*要件A*"]
+                    others: ["text:*この要件で*Attached file: req.md*要件A*"]
                 ),
                 Row(
                     "user-image-and-text",
@@ -73,7 +82,7 @@ internal static class ChatDriverRows
                         $"image:ImagePng:{Base64(Png)}",
                         "text:*両方見て*Attached file: m.txt*メモ本文*",
                     ],
-                    openAi:
+                    others:
                     [
                         $"image:image/png:{Base64(Png)}",
                         "text:*両方見て*Attached file: m.txt*メモ本文*",
@@ -81,32 +90,184 @@ internal static class ChatDriverRows
                 ),
                 Row(
                     "user-pdf-and-text",
-                    "PDF とテキストの添付は、Anthropic では document の部分とインラインの本文、OpenAI ではインラインの本文だけで送る",
+                    "PDF とテキストの添付は、Anthropic では document の部分とインラインの本文、ほかではインラインの本文だけで送る",
                     User("両方参照", PdfOf("s.pdf"), Text("n.txt", "補足メモ")),
                     anthropic:
                     [
                         $"document:{Base64(Pdf)}",
                         "text:*両方参照*Attached file: n.txt*補足メモ*",
                     ],
-                    openAi: ["text:*両方参照*Attached file: n.txt*補足メモ*"]
+                    others: ["text:*両方参照*Attached file: n.txt*補足メモ*"]
                 ),
-                ToolRoundTripRow(
+                TalkRow(
                     "tool-call-id-round-trips",
                     "サーバーが付けたツールの呼び出しの ID を、ストリームから読み取り、ツールを実行した後の要求でアシスタントのツールの呼び出しと"
                         + "ツールの結果の両方へそのまま戻す（ID を落とすと、サーバーがツールの結果を呼び出しへ突き合わせられない）",
-                    new ToolRoundTrip(
-                        "Book のテーブルを追加して",
-                        "call_server_1",
-                        "add_entity",
-                        "{\"table_name\":\"Book\"}"
-                    ),
+                    [FakeResponse.Call(AddBook), FakeResponse.Text("done")],
+                    SecondRequest,
+                    all:
                     [
                         "user",
                         "tool_call:call_server_1:add_entity",
                         "tool_result:call_server_1",
                         "executed:add_entity:*Book*",
+                    ],
+                    responses:
+                    [
+                        "user",
+                        "tool_call:call_server_1:add_entity#fc_0",
+                        "tool_result:call_server_1",
+                        "executed:add_entity:*Book*",
                     ]
                 ),
+                TalkRow(
+                    "output-items-round-trip",
+                    "推論・途中の説明・2 つのツールの呼び出しを持つ応答は、Responses では項目を元の順のまま（暗号化した推論・本文の段階・項目の ID も）戻す",
+                    [
+                        new FakeResponse(["looking"], [AddBook, AddAuthor]) { Reasoning = ["ENC"] },
+                        FakeResponse.Text("done"),
+                    ],
+                    SecondRequest,
+                    all:
+                    [
+                        "user",
+                        "assistant",
+                        "tool_call:call_server_1:add_entity",
+                        "tool_call:call_server_2:add_entity",
+                        "tool_result:call_server_1",
+                        "tool_result:call_server_2",
+                        "executed:add_entity:*Book*",
+                        "executed:add_entity:*Author*",
+                    ],
+                    responses:
+                    [
+                        "user",
+                        "reasoning:ENC#rs_0",
+                        "assistant:commentary#msg_1",
+                        "tool_call:call_server_1:add_entity#fc_2",
+                        "tool_call:call_server_2:add_entity#fc_3",
+                        "tool_result:call_server_1",
+                        "tool_result:call_server_2",
+                        "executed:add_entity:*Book*",
+                        "executed:add_entity:*Author*",
+                    ]
+                ),
+                TalkRow(
+                    "reasoning-without-content-is-dropped",
+                    "暗号化した中身の無い推論の項目（値が null・欄なし）は戻さず、ほかの項目はそのまま戻す（会話を保存していないので、OpenAI の側でも復元できない）",
+                    [
+                        new FakeResponse([], [AddBook])
+                        {
+                            Reasoning = [null, FakeResponse.ReasoningWithoutField, "ENC"],
+                        },
+                        FakeResponse.Text("done"),
+                    ],
+                    SecondRequest,
+                    all:
+                    [
+                        "user",
+                        "tool_call:call_server_1:add_entity",
+                        "tool_result:call_server_1",
+                        "executed:*",
+                    ],
+                    responses:
+                    [
+                        "user",
+                        "reasoning:ENC#rs_2",
+                        "tool_call:call_server_1:add_entity#fc_3",
+                        "tool_result:call_server_1",
+                        "executed:*",
+                    ]
+                ),
+                TalkRow(
+                    "call-without-id",
+                    "ID の無いツールの呼び出しには ID を補う。Responses でも項目のままでは戻さず、補った ID で組み立てる",
+                    [
+                        FakeResponse.Call(AddBook with { CallId = string.Empty }),
+                        FakeResponse.Text("done"),
+                    ],
+                    SecondRequest,
+                    all:
+                    [
+                        "user",
+                        "tool_call:call_*:add_entity",
+                        "tool_result:call_*",
+                        "executed:add_entity:*Book*",
+                    ],
+                    // 空の ID をそのまま受け取って返す（今の振る舞い）
+                    anthropic:
+                    [
+                        "user",
+                        "tool_call::add_entity",
+                        "tool_result:",
+                        "executed:add_entity:*Book*",
+                    ]
+                ),
+                TalkRow(
+                    "call-without-name",
+                    "名前の無いツールの呼び出しは捨てる。Responses でも項目のままでは戻さず、残りの呼び出しだけで組み立てる（捨てた呼び出しを戻すと、結果と突き合わない）",
+                    [
+                        FakeResponse.Call(AddBook, AddAuthor with { ToolName = string.Empty }),
+                        FakeResponse.Text("done"),
+                    ],
+                    SecondRequest,
+                    all:
+                    [
+                        "user",
+                        "tool_call:call_server_1:add_entity",
+                        "tool_result:call_server_1",
+                        "executed:add_entity:*Book*",
+                    ],
+                    // 空の名前をそのまま受け取って実行する（今の振る舞い）
+                    anthropic:
+                    [
+                        "user",
+                        "tool_call:call_server_1:add_entity",
+                        "tool_call:call_server_2:",
+                        "tool_result:call_server_1",
+                        "tool_result:call_server_2",
+                        "executed:add_entity:*Book*",
+                        "executed::*Author*",
+                    ]
+                ),
+                TalkRow(
+                    "request-shape",
+                    "要求の道・最上位の欄・指示の置き場・ツールの厳密な扱い・ツールの引数の定義（Responses は保存しない指定と strict: false を明示し、"
+                        + "指示を先頭の developer のメッセージで送る）",
+                    [FakeResponse.Text("done")],
+                    (_, log) => ChatRequestShape.Project(log[0].Requests[0]),
+                    all: [],
+                    anthropic:
+                    [
+                        "path:/v1/messages",
+                        "keys:max_tokens,messages,model,stream,system,tools",
+                        "first:user",
+                        "store:-",
+                        "strict:-",
+                        "schemas:same",
+                    ],
+                    chat:
+                    [
+                        "path:/v1/chat/completions",
+                        "keys:messages,model,stream,stream_options,tools",
+                        "first:system",
+                        "store:-",
+                        "strict:-",
+                        "schemas:same",
+                    ],
+                    responses:
+                    [
+                        "path:/v1/responses",
+                        "keys:input,model,store,stream,tools",
+                        "first:developer",
+                        "store:false",
+                        "strict:false",
+                        "schemas:same",
+                    ]
+                ),
+                .. ContinueRows(),
+                .. EndRows(),
+                .. FailureRows(),
             ]
         );
 
@@ -130,28 +291,7 @@ internal static class ChatDriverRows
         string description,
         ChatHistoryItem item,
         IReadOnlyList<string> anthropic,
-        IReadOnlyList<string> openAi
-    ) =>
-        new(
-            id,
-            null,
-            description,
-            new ChatDriverCase(
-                (adapter, _) => Task.FromResult(adapter.ProjectUserMessage(item)),
-                new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
-                {
-                    [Anthropic] = anthropic,
-                    [OpenAi] = openAi,
-                }
-            )
-        );
-
-    /// <summary>ツールの往復の行（期待はどのドライバも同じ）</summary>
-    private static ScenarioRow<ChatDriverCase> ToolRoundTripRow(
-        string id,
-        string description,
-        ToolRoundTrip trip,
-        IReadOnlyList<string> expected
+        IReadOnlyList<string> others
     ) =>
         new(
             id,
@@ -159,14 +299,532 @@ internal static class ChatDriverRows
             description,
             new ChatDriverCase(
                 (adapter, cancellationToken) =>
-                    ChatDriverToolRoundTrip.RunAsync(adapter, trip, cancellationToken),
-                new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
-                {
-                    [Anthropic] = expected,
-                    [OpenAi] = expected,
-                }
+                    adapter.ProjectUserMessageAsync(item, cancellationToken),
+                Expect(others, anthropic: anthropic)
             )
         );
+
+    private static readonly FakeCall AddBook = new(
+        "call_server_1",
+        "add_entity",
+        "{\"table_name\":\"Book\"}"
+    );
+
+    private static readonly FakeCall AddAuthor = new(
+        "call_server_2",
+        "add_entity",
+        "{\"table_name\":\"Author\"}"
+    );
+
+    /// <summary>接続先を替えて続けた会話の行（始めたドライバごとに 1 行。同じドライバで続ける組も含む）</summary>
+    /// <remarks>
+    /// Responses で始めて Responses で続ける組だけが、サーバーの項目をそのまま戻す。ほかの組は本文とツールの呼び出しから組み立てる。
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<ChatDriverCase>> ContinueRows()
+    {
+        IReadOnlyList<string> rebuilt =
+        [
+            "user",
+            "assistant",
+            "tool_call:call_server_1:add_entity",
+            "tool_result:call_server_1",
+            "assistant",
+            "user",
+        ];
+        IReadOnlyList<string> returned =
+        [
+            "user",
+            "reasoning:ENC#rs_0",
+            "assistant:commentary#msg_1",
+            "tool_call:call_server_1:add_entity#fc_2",
+            "tool_result:call_server_1",
+            "assistant:final_answer#msg_0",
+            "user",
+        ];
+
+        foreach (var origin in new[] { Anthropic, Chat, Responses })
+        {
+            yield return new ScenarioRow<ChatDriverCase>(
+                $"continue-from-{origin}",
+                null,
+                $"{origin} でツールを使った会話を続ける要求は、本文・ツールの呼び出し・結果を元の順で送る",
+                new ChatDriverCase(
+                    async (adapter, cancellationToken) =>
+                    {
+                        var log = await ChatDriverConversation.RunAsync(
+                            [
+                                new FakeLeg(
+                                    ChatDriverAxis.Axis.Get(origin),
+                                    Prompt,
+                                    [
+                                        new FakeResponse(["looking"], [AddBook])
+                                        {
+                                            Reasoning = ["ENC"],
+                                        },
+                                        FakeResponse.Text("done"),
+                                    ]
+                                ),
+                                new FakeLeg(adapter, "続けて", [FakeResponse.Text("ok")]),
+                            ],
+                            cancellationToken
+                        );
+
+                        return adapter.ProjectRequest(log[1].Requests[0].Body);
+                    },
+                    Expect(rebuilt, responses: origin == Responses ? returned : rebuilt)
+                )
+            );
+        }
+    }
+
+    /// <summary>応答の終わり方の行</summary>
+    private static IEnumerable<ScenarioRow<ChatDriverCase>> EndRows()
+    {
+        var usage = ResponsesSse.OutputTokens;
+        var unexpected = $"{Strings.Ai_Unexpected}*";
+
+        yield return OutcomeRow(
+            "end-completed",
+            "書き終えた応答は成功で、出力のトークン数を控える",
+            FakeResponse.Text("hello"),
+            all: [],
+            anthropic: ["turn:Normal:end_turn:5", "shown:hello", "ok"],
+            chat: ["turn:Normal:stop:", "shown:hello", "ok"],
+            responses: [$"turn:Normal:completed:{usage}", "shown:hello", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-two-messages",
+            "1 つの応答に本文の項目が 2 つあるとき、Responses は間に空行を入れて両方見せる",
+            FakeResponse.Text("looking", "answer"),
+            all: [],
+            anthropic: ["turn:Normal:end_turn:5", "shown:lookinganswer", "ok"],
+            chat: ["turn:Normal:stop:", "shown:lookinganswer", "ok"],
+            responses: [$"turn:Normal:completed:{usage}", "shown:looking\n\nanswer", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-refusal",
+            "拒否の文は、Responses では回答として見せて Refused で控える",
+            FakeResponse.Text() with
+            {
+                Refusal = "I can't help",
+            },
+            all: [],
+            anthropic: ["turn:Refused:refusal:5", "shown:I can't help", "ok"],
+            chat: ["turn:Normal:stop:", "shown:", "ok"],
+            responses: [$"turn:Refused:refusal:{usage}", "shown:I can't help", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-output-limit",
+            "出力の上限で切れた本文は OutputLimit で控える",
+            new FakeResponse(["hel"], [], FakeEnd.OutputLimit),
+            all: [],
+            anthropic: ["turn:OutputLimit:max_tokens:5", "shown:hel", "ok"],
+            chat: ["turn:OutputLimit:length:", "shown:hel", "ok"],
+            responses: [$"turn:OutputLimit:max_output_tokens:{usage}", "shown:hel", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-output-limit-in-call",
+            "出力の上限でツールの呼び出しの途中に切れたら、どの呼び出しも実行せずに失敗にする",
+            new FakeResponse([], [AddBook, AddAuthor], FakeEnd.OutputLimit) { LastCallCut = true },
+            all: [],
+            anthropic:
+            [
+                "turn:OutputLimit:*",
+                "shown:",
+                $"failed:{Strings.Chat_ResponseCutAtOutputLimit}",
+            ],
+            chat:
+            [
+                "turn:OutputLimit:*",
+                "shown:",
+                $"failed:{Strings.Chat_ResponseCutAtOutputLimit}",
+            ],
+            responses:
+            [
+                "turn:OutputLimit:*",
+                "shown:",
+                $"failed:{Strings.Chat_ResponseCutAtOutputLimit}",
+            ]
+        );
+        yield return OutcomeRow(
+            "end-output-limit-in-only-call",
+            "1 つだけのツールの呼び出しの途中に出力の上限で切れても、呼び出しがあったことを落とさない",
+            new FakeResponse([], [AddBook], FakeEnd.OutputLimit) { LastCallCut = true },
+            all: ["turn:OutputLimit:*", "shown:", $"failed:{Strings.Chat_ResponseCutAtOutputLimit}"]
+        );
+        yield return OutcomeRow(
+            "end-output-limit-empty",
+            "何も書かずに出力の上限へ届いた応答は、理由を名指しして失敗にする",
+            new FakeResponse([], [], FakeEnd.OutputLimit),
+            all: [],
+            anthropic: ["turn:*", "shown:", "failed:*max_tokens*"],
+            chat: ["turn:*", "shown:", "failed:*length*"],
+            responses: ["turn:*", "shown:", "failed:*max_output_tokens*"]
+        );
+        yield return OutcomeRow(
+            "end-filtered",
+            "フィルターで止められた応答は Refused で控える",
+            new FakeResponse(["hel"], [], FakeEnd.Filtered),
+            all: [],
+            anthropic: ["turn:Refused:refusal:5", "shown:hel", "ok"],
+            chat: ["turn:Refused:content_filter:", "shown:hel", "ok"],
+            responses: [$"turn:Refused:content_filter:{usage}", "shown:hel", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-filtered-in-call",
+            "フィルターでツールの呼び出しの途中に止められたら、Responses は書き終えた呼び出しだけを実行する",
+            new FakeResponse([], [AddBook, AddAuthor], FakeEnd.Filtered) { LastCallCut = true },
+            all: [],
+            // 途中までの呼び出しも実行する（今の振る舞い）
+            anthropic:
+            [
+                "turn:Refused:*",
+                "turn:Normal:*",
+                "shown:done",
+                "executed:add_entity:*Book*",
+                "executed:add_entity:{}",
+                "ok",
+            ],
+            chat:
+            [
+                "turn:Refused:*",
+                "turn:Normal:*",
+                "shown:done",
+                "executed:add_entity:*Book*",
+                "executed:add_entity:*",
+                "ok",
+            ],
+            responses:
+            [
+                "turn:Refused:*",
+                "turn:Normal:*",
+                "shown:done",
+                "executed:add_entity:*Book*",
+                "ok",
+            ]
+        );
+        yield return OutcomeRow(
+            "end-other-reason",
+            "知らない理由は Other で、理由の値をそのまま控える",
+            new FakeResponse(["hel"], [], FakeEnd.OtherReason),
+            all: [],
+            // SDK が知らない値を断る（今の振る舞い）
+            chat: ["shown:hel", $"failed:{unexpected}"],
+            anthropic: ["turn:Other:pause_turn:5", "shown:hel", "ok"],
+            responses: [$"turn:Other:max_messages:{usage}", "shown:hel", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-no-reason",
+            "理由の無い終わり方",
+            new FakeResponse(["hel"], [], FakeEnd.NoReason),
+            all: [],
+            anthropic: ["turn:Normal::5", "shown:hel", "ok"],
+            chat: ["turn:Normal::", "shown:hel", "ok"],
+            responses: [$"turn:Other:incomplete:{usage}", "shown:hel", "ok"]
+        );
+    }
+
+    /// <summary>応答の途中の失敗・中断・HTTP のエラーの行</summary>
+    private static IEnumerable<ScenarioRow<ChatDriverCase>> FailureRows()
+    {
+        var quota =
+            Strings.Ai_Http_InsufficientQuota
+            + Environment.NewLine
+            + Strings.Ai_Http_InsufficientQuotaBilling;
+        var details = Environment.NewLine + Strings.Ai_DetailLabel + FakeResponse.ErrorMessage;
+        var interrupted = Strings.Ai_ResponseInterrupted;
+        var unexpected = $"{Strings.Ai_Unexpected}*";
+        // Chat Completions は、ストリームの中のエラーと終わりの合図の無い終わり方を見分けず、書き終えた応答として扱う（今の振る舞い）
+        IReadOnlyList<string> ignored = ["turn:Normal::", "shown:hel", "ok"];
+        IReadOnlyList<string> ignoredWithCall =
+        [
+            "turn:Normal::",
+            "turn:Normal:stop:",
+            "shown:heldone",
+            "executed:add_entity:*Book*",
+            "ok",
+        ];
+
+        foreach (
+            var (id, end) in new[]
+            {
+                ("stream-error", FakeEnd.ErrorEvent),
+                ("stream-failed", FakeEnd.FailedResponse),
+            }
+        )
+        {
+            yield return OutcomeRow(
+                $"{id}-known-code",
+                "応答の途中のエラーは、届き終えたツールの呼び出しを実行せずに失敗にし、Responses はコードの案内を出す",
+                new FakeResponse(["hel"], [AddBook], end) { ErrorCode = "insufficient_quota" },
+                all: [],
+                anthropic: ["shown:hel", $"failed:{unexpected}"],
+                chat: ignoredWithCall,
+                responses: ["shown:hel", $"failed:OpenAI{quota}"]
+            );
+            yield return OutcomeRow(
+                $"{id}-server-error",
+                "応答の途中のサーバーの不具合は、Responses ではサーバーエラーの案内とサーバーの文を出す",
+                new FakeResponse(["hel"], [], end) { ErrorCode = "server_error" },
+                all: [],
+                anthropic: ["shown:hel", $"failed:{unexpected}"],
+                chat: ignored,
+                responses: ["shown:hel", $"failed:OpenAI{Strings.Ai_Http_ServerError}{details}"]
+            );
+            yield return OutcomeRow(
+                $"{id}-unknown-code",
+                "応答の途中の知らないコードのエラーは、Responses では途中のエラーであることとサーバーの文を出す",
+                new FakeResponse(["hel"], [], end) { ErrorCode = "future_code" },
+                all: [],
+                anthropic: ["shown:hel", $"failed:{unexpected}"],
+                chat: ignored,
+                responses: ["shown:hel", $"failed:{Strings.Ai_ResponseFailed}{details}"]
+            );
+        }
+
+        yield return OutcomeRow(
+            "stream-error-without-code",
+            "コードの無い途中のエラーも、Responses では途中のエラーであることとサーバーの文を出す",
+            new FakeResponse(["hel"], [], FakeEnd.ErrorEvent),
+            all: [],
+            anthropic: ["shown:hel", $"failed:{unexpected}"],
+            chat: ignored,
+            responses: ["shown:hel", $"failed:{Strings.Ai_ResponseFailed}{details}"]
+        );
+        yield return OutcomeRow(
+            "stream-ends-without-signal",
+            "終わりの合図の無いまま閉じた応答は、Responses では届き終えたツールの呼び出しを実行せずに失敗にする",
+            new FakeResponse(["hel"], [AddBook], FakeEnd.NoSignal),
+            all: [],
+            anthropic: ["shown:hel", $"failed:{unexpected}"],
+            chat: ignoredWithCall,
+            responses: ["shown:hel", $"failed:{interrupted}"]
+        );
+        yield return OutcomeRow(
+            "stream-connection-cut",
+            "応答の途中で接続が切れたら、届き終えたツールの呼び出しを実行せずに失敗にする",
+            new FakeResponse(["hel"], [AddBook], FakeEnd.ConnectionCut),
+            all: [],
+            anthropic: ["shown:hel", $"failed:{Strings.Ai_ConnectionFailed}*"],
+            chat: ["shown:hel", $"failed:{unexpected}"],
+            responses: ["shown:hel", $"failed:{interrupted}*"]
+        );
+
+        foreach (
+            var (id, end) in new[]
+            {
+                ("interrupt-while-waiting", FakeEnd.Hold),
+                ("interrupt-then-connection-cut", FakeEnd.ConnectionCut),
+                ("interrupt-then-stream-ends", FakeEnd.NoSignal),
+            }
+        )
+        {
+            yield return TalkRow(
+                id,
+                "利用者の中断は、応答がどう途切れても失敗の案内を出さず、届き終えたツールの呼び出しも実行しない",
+                [new FakeResponse(["hel"], [AddBook], end)],
+                (_, log) => log[0].ProjectOutcome(),
+                all: ["shown:h*", "canceled"],
+                interrupt: true
+            );
+        }
+
+        yield return TalkRow(
+            "interrupt-then-continue",
+            "本文の途中で中断した後も、同じ会話で次の発話を送れる（途中までの応答と、実行しなかったツールの呼び出しは送らない）",
+            [new FakeResponse(["hel"], [AddBook], FakeEnd.Hold)],
+            (adapter, log) =>
+                [
+                    .. adapter.ProjectRequest(log[1].Requests[0].Body),
+                    .. log[1].ProjectOutcome()[^2..],
+                ],
+            all: ["user", "user", "shown:ok", "ok"],
+            interrupt: true,
+            next: "続けて"
+        );
+        yield return TalkRow(
+            "interrupt-after-tool-then-continue",
+            "ツールを実行した後の応答で中断しても、次の要求は実行済みの呼び出しと結果を対のまま送る",
+            [FakeResponse.Call(AddBook), new FakeResponse(["hel"], [AddAuthor], FakeEnd.Hold)],
+            (adapter, log) =>
+                [
+                    .. adapter.ProjectRequest(log[1].Requests[0].Body),
+                    .. log[1].ProjectOutcome()[^2..],
+                ],
+            all:
+            [
+                "user",
+                "tool_call:call_server_1:add_entity",
+                "tool_result:call_server_1",
+                "user",
+                "shown:ok",
+                "ok",
+            ],
+            responses:
+            [
+                "user",
+                "tool_call:call_server_1:add_entity#fc_0",
+                "tool_result:call_server_1",
+                "user",
+                "shown:ok",
+                "ok",
+            ],
+            interrupt: true,
+            next: "続けて"
+        );
+
+        foreach (
+            var (status, code, text) in new[]
+            {
+                (401, "invalid_api_key", Strings.Ai_Http_InvalidApiKey),
+                (429, "insufficient_quota", quota),
+                (404, "model_not_found", Strings.Ai_Http_ModelNotFound),
+                (400, "context_length_exceeded", Strings.Ai_Http_ContextLengthExceeded),
+            }
+        )
+        {
+            yield return OutcomeRow(
+                $"http-{status}",
+                "要求そのものが断られたら、コードの案内（コードを持たない Anthropic は HTTP の番号の案内）を出す",
+                FakeResponse.Text() with
+                {
+                    Status = status,
+                    ErrorCode = code,
+                },
+                all: ["shown:", $"failed:HTTP {status}{text}"],
+                anthropic:
+                [
+                    "shown:",
+                    status switch
+                    {
+                        401 => $"failed:HTTP 401{Strings.Ai_Http_401}",
+                        429 => $"failed:HTTP 429{Strings.Ai_Http_429}",
+                        404 => $"failed:HTTP 404{Strings.Ai_Http_404}",
+                        _ => $"failed:HTTP {status}: {FakeResponse.ErrorMessage}",
+                    },
+                ]
+            );
+        }
+
+        yield return TalkRow(
+            "refusal-then-continue",
+            "拒否された応答の後に続ける要求は、拒否の文を本文として送る（Responses でも項目のままでは戻さない）",
+            [FakeResponse.Text() with { Refusal = "I can't help" }],
+            (adapter, log) => adapter.ProjectRequest(log[1].Requests[0].Body),
+            all: ["user", "assistant", "user"],
+            // 拒否の文を読まないので、応答が空になる（今の振る舞い）
+            chat: ["user", "user"],
+            next: "続けて"
+        );
+        yield return TalkRow(
+            "output-limit-then-continue",
+            "上限で切れた応答の後に続ける要求は、届いた本文だけを送る（Responses は、後ろの切れた項目と推論を戻さない）",
+            [new FakeResponse(["hel"], [], FakeEnd.OutputLimit) { Reasoning = ["ENC"] }],
+            (adapter, log) => adapter.ProjectRequest(log[1].Requests[0].Body),
+            all: ["user", "assistant", "user"],
+            next: "続けて"
+        );
+        yield return TalkRow(
+            "empty-response-then-continue",
+            "中身の無い応答の後も会話を続けられる（推論だけの応答は、Responses では推論だけを戻さない）",
+            [new FakeResponse([], []) { Reasoning = ["ENC"] }],
+            (adapter, log) => adapter.ProjectRequest(log[1].Requests[0].Body),
+            all: [],
+            anthropic: ["user", "user"],
+            chat: ["user", "user"],
+            responses: ["user", "user"],
+            next: "続けて"
+        );
+    }
+
+    /// <summary>応答 1 つの結末の行（ツールを実行する応答の後の要求には「done」で答える）</summary>
+    private static ScenarioRow<ChatDriverCase> OutcomeRow(
+        string id,
+        string description,
+        FakeResponse response,
+        IReadOnlyList<string> all,
+        IReadOnlyList<string>? anthropic = null,
+        IReadOnlyList<string>? chat = null,
+        IReadOnlyList<string>? responses = null
+    ) =>
+        TalkRow(
+            id,
+            description,
+            response.Status == 200 ? [response, FakeResponse.Text("done")] : [response],
+            (_, log) => log[0].ProjectOutcome(),
+            all,
+            anthropic,
+            chat,
+            responses
+        );
+
+    /// <summary>2 回目の要求のメッセージ列と、実行したツールの射影（要求が 2 回でなければ、照合に理由が出るよう結末を返す）</summary>
+    private static IReadOnlyList<string> SecondRequest(
+        ChatDriverAdapter adapter,
+        IReadOnlyList<FakeLegLog> log
+    ) =>
+        log[0].Requests.Count == 2
+            ? [.. adapter.ProjectRequest(log[0].Requests[1].Body), .. log[0].ProjectExecuted()]
+            : [$"requests:{log[0].Requests.Count}", .. log[0].ProjectOutcome()];
+
+    /// <summary>偽のサーバーと会話する行</summary>
+    /// <param name="id">行の Id</param>
+    /// <param name="description">説明</param>
+    /// <param name="replies">サーバーが順に返す応答</param>
+    /// <param name="project">会話の結果の射影</param>
+    /// <param name="all">個別の期待を持たないドライバの期待</param>
+    /// <param name="anthropic">Anthropic のドライバの期待</param>
+    /// <param name="chat">Chat Completions のドライバの期待</param>
+    /// <param name="responses">Responses のドライバの期待</param>
+    /// <param name="interrupt">本文の断片が最初に届いた時点で、利用者が中断するか</param>
+    /// <param name="next">続けて送る発話（無ければ 1 つの発話で終わる）</param>
+    private static ScenarioRow<ChatDriverCase> TalkRow(
+        string id,
+        string description,
+        IReadOnlyList<FakeResponse> replies,
+        Func<ChatDriverAdapter, IReadOnlyList<FakeLegLog>, IReadOnlyList<string>> project,
+        IReadOnlyList<string> all,
+        IReadOnlyList<string>? anthropic = null,
+        IReadOnlyList<string>? chat = null,
+        IReadOnlyList<string>? responses = null,
+        bool interrupt = false,
+        string? next = null
+    ) =>
+        new(
+            id,
+            null,
+            description,
+            new ChatDriverCase(
+                async (adapter, cancellationToken) =>
+                    project(
+                        adapter,
+                        await ChatDriverConversation.RunAsync(
+                            [
+                                new FakeLeg(adapter, Prompt, replies, interrupt),
+                                .. next is null
+                                    ? Array.Empty<FakeLeg>()
+                                    : [new FakeLeg(adapter, next, [FakeResponse.Text("ok")])],
+                            ],
+                            cancellationToken
+                        )
+                    ),
+                Expect(all, anthropic, chat, responses)
+            )
+        );
+
+    /// <summary>ドライバごとの期待（個別の期待の無いドライバは <paramref name="all"/>）</summary>
+    private static Dictionary<string, IReadOnlyList<string>> Expect(
+        IReadOnlyList<string> all,
+        IReadOnlyList<string>? anthropic = null,
+        IReadOnlyList<string>? chat = null,
+        IReadOnlyList<string>? responses = null
+    ) =>
+        new(StringComparer.Ordinal)
+        {
+            [Anthropic] = anthropic ?? all,
+            [Chat] = chat ?? all,
+            [Responses] = responses ?? all,
+        };
 
     private static ChatHistoryItem User(string text, params ChatAttachment[] attachments) =>
         new(ChatHistoryRole.User, text, Attachments: attachments.Length > 0 ? attachments : null);

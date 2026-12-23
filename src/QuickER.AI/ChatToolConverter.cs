@@ -10,7 +10,8 @@ namespace QuickER.AI;
 /// </summary>
 /// <remarks>
 /// 用途に依存しない純粋な形式変換のみを担う（ER 図操作ツールの具体定義は機能側 QuickER.AI.Chat が持つ）。
-/// OpenAI 系ドライバ（<see cref="OpenAiTurnDriver"/>）・Anthropic ドライバ（<see cref="AnthropicChatTurnDriver"/>）が使用する。
+/// Chat Completions のドライバ（<see cref="ChatCompletionsTurnDriver"/>）・Anthropic ドライバ（<see cref="AnthropicChatTurnDriver"/>）が使用する。
+/// Responses API の形への変換は <see cref="OpenAiResponsesTurnDriver"/> が自分で持つ（SDK の評価目的の印の抑制を 1 ファイルに閉じ込めるため）。
 /// </remarks>
 public static class ChatToolConverter
 {
