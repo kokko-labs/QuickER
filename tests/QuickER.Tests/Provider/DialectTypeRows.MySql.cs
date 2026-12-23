@@ -82,6 +82,31 @@ internal static partial class DialectTypeRows
             ("nvarchar(10)", "String"),
             ("national varchar(10)", "String"),
             ("character varying(10)", "String"),
+            // 数字つきの整数・浮動小数点数の同義語
+            ("int1", "SmallInt"),
+            ("int1(1)", "Boolean"),
+            ("int2", "SmallInt"),
+            ("int3", "Int32"),
+            ("middleint", "Int32"),
+            ("int4", "Int32"),
+            ("int8", "Int64"),
+            ("float4", "Float32"),
+            ("float8", "Float64"),
+            // long は整数でなく mediumtext / mediumblob
+            ("long", "String"),
+            ("long varchar", "String"),
+            ("long varbinary", "Binary"),
+            ("char byte", "FixedBinary"),
+            ("national character(10)", "FixedString"),
+            ("national character varying(10)", "String"),
+            ("national char varying(10)", "String"),
+            ("nchar varchar(10)", "String"),
+            ("nchar varying(10)", "String"),
+            ("char varying(10)", "String"),
+            ("varcharacter(10)", "String"),
+            ("national varcharacter(10)", "String"),
+            ("long char varying", "String"),
+            ("long varcharacter", "String"),
         ];
 
         foreach (var (native, kind) in aliases)
@@ -709,6 +734,77 @@ internal static partial class DialectTypeRows
                 .Expect(DialectNames.MySql, $"ok {expected}");
         }
 
+        // 同義語（期待は実 MySQL 8.4 の取込の表記）
+        (string Input, string Expected)[] synonyms =
+        [
+            ("int1", "tinyint"),
+            ("int1(1)", "tinyint(1)"),
+            ("int1(4)", "tinyint"),
+            ("int2", "smallint"),
+            ("int3", "mediumint"),
+            ("middleint", "mediumint"),
+            ("int4", "int"),
+            ("INT4(11)", "int"),
+            ("int8", "bigint"),
+            ("int8 unsigned", "bigint unsigned"),
+            ("float4", "float"),
+            ("float8", "double"),
+            ("float8 unsigned", "double unsigned"),
+            ("long", "mediumtext"),
+            ("long varchar", "mediumtext"),
+            ("long  varbinary", "mediumblob"),
+            ("char byte", "binary(1)"),
+            ("national character(10)", "char(10)"),
+            ("national character varying(10)", "varchar(10)"),
+            ("national char varying(10)", "varchar(10)"),
+            ("nchar varchar(10)", "varchar(10)"),
+            ("nchar varying(10)", "varchar(10)"),
+            ("char varying(10)", "varchar(10)"),
+            ("varcharacter(10)", "varchar(10)"),
+            ("national varcharacter(10)", "varchar(10)"),
+            ("long char varying", "mediumtext"),
+            ("long varcharacter", "mediumtext"),
+        ];
+
+        foreach (var (input, expected) in synonyms)
+        {
+            yield return Normalize(
+                    $"normalize-mysql-synonym-{SpellingSlug(input)}",
+                    "Normalize: 同義語を取込の表記へ寄せる",
+                    input
+                )
+                .Expect(DialectNames.MySql, $"ok {expected}");
+        }
+
+        // 空白（語の間は 1 つ・括弧の前後とカンマの前後は無し。値リストの引用符の中は変えない）
+        (string Input, string Expected)[] spaced =
+        [
+            ("varchar (10)", "varchar(10)"),
+            ("varchar( 10 )", "varchar(10)"),
+            ("VARCHAR (10)", "VARCHAR(10)"),
+            ("varbinary (16)", "varbinary(16)"),
+            ("nvarchar (10)", "varchar(10)"),
+            ("decimal (10, 2)", "decimal(10,2)"),
+            ("int  unsigned", "int unsigned"),
+            ("enum( 'a' , 'b' )", "enum('a','b')"),
+            ("set ('a', 'b')", "set('a','b')"),
+            ("enum('a , b' , '( c')", "enum('a , b','( c')"),
+            ("enum('it''s' , 'b')", "enum('it''s','b')"),
+            // 逆斜線のある値リストは、引用符の終わりが sql_mode で変わるので触らない
+            ("enum('a\\'' , 'b')", "enum('a\\'' , 'b')"),
+            ("char (10) binary", "char (10) binary"),
+        ];
+
+        foreach (var (input, expected) in spaced)
+        {
+            yield return Normalize(
+                    $"normalize-mysql-spacing-{SpellingSlug(input)}",
+                    "Normalize: 空白だけが違う表記を 1 つにそろえる",
+                    input
+                )
+                .Expect(DialectNames.MySql, $"ok {expected}");
+        }
+
         // 取込の出力（COLUMN_TYPE の実際の形）は不動点：入力そのものが期待（冪等は自動の照合も見る）
         string[] fixedPoints =
         [
@@ -1016,6 +1112,11 @@ internal static partial class DialectTypeRows
             ("char(35)", "ok type=string ref=1 maxlen=35 fallback=0"),
             ("char(37)", "ok type=string ref=1 maxlen=37 fallback=0"),
             ("varchar(36)", "ok type=string ref=1 maxlen=36 fallback=0"),
+            // 同義語も、Guid になるのは固定長でちょうど 36 文字のものだけ
+            ("national character(35)", "ok type=string ref=1 maxlen=35 fallback=0"),
+            ("national character(36)", "ok type=Guid ref=0 maxlen=- fallback=0"),
+            ("national character(37)", "ok type=string ref=1 maxlen=37 fallback=0"),
+            ("national character varying(36)", "ok type=string ref=1 maxlen=36 fallback=0"),
         ];
 
         (string Native, string Spec)[] aliases =
@@ -1037,6 +1138,37 @@ internal static partial class DialectTypeRows
             ("nvarchar(36)", "ok type=string ref=1 maxlen=36 fallback=0"),
             ("national varchar(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
             ("character varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            // 括弧の内側の空白（長さで型の変わる綴りも、取り込んだ表記と同じ型になる）
+            ("varchar( 10 )", "ok type=string ref=1 maxlen=10 fallback=0"),
+            // int1(1) は tinyint(1) と同じく真偽値。幅の無い int1 は sbyte
+            ("int1", "ok type=sbyte fallback=0"),
+            ("int1(1)", "ok type=bool fallback=0"),
+            ("int1(1) unsigned", "ok type=byte fallback=0"),
+            ("int2", "ok type=short fallback=0"),
+            ("int3", "ok type=int fallback=0"),
+            ("middleint", "ok type=int fallback=0"),
+            ("int4", "ok type=int fallback=0"),
+            ("int8", "ok type=long fallback=0"),
+            ("int8 unsigned", "ok type=ulong fallback=0"),
+            ("float4", "ok type=float fallback=0"),
+            ("float8", "ok type=double fallback=0"),
+            ("float8 unsigned", "ok type=double fallback=0"),
+            ("long", "ok type=string ref=1 maxlen=- fallback=0"),
+            ("long varchar", "ok type=string ref=1 maxlen=- fallback=0"),
+            ("long varbinary", "ok type=byte[] unbounded=1 fallback=0"),
+            ("char byte", "ok type=byte[] unbounded=0 fallback=0"),
+            ("national character", "ok type=string ref=1 maxlen=- fallback=0"),
+            ("national character(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("national character varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("national char varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("nchar varchar(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("nchar varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("char varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("varcharacter(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("national varcharacter(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
+            ("long char varying", "ok type=string ref=1 maxlen=- fallback=0"),
+            ("long varcharacter", "ok type=string ref=1 maxlen=- fallback=0"),
+            ("int4 unsigned", "ok type=uint fallback=0"),
             ("float(24)", "ok type=float"),
             ("float(25)", "ok type=double"),
             ("FLOAT( 53 )", "ok type=double"),
@@ -1049,6 +1181,24 @@ internal static partial class DialectTypeRows
             yield return Map(
                     $"map-mysql-alias-{MySqlSlug(native)}",
                     "別名と float(p) は、取り込むと返る型と同じ C# の型へマップされる",
+                    native
+                )
+                .Expect(DialectNames.MySql, spec);
+        }
+
+        (string Native, string Spec)[] spacedLengths =
+        [
+            ("char( 36 )", "ok type=Guid"),
+            ("tinyint( 1 )", "ok type=bool"),
+            ("bit( 1 )", "ok type=bool"),
+            ("bit( 8 )", "ok type=ulong"),
+        ];
+
+        foreach (var (native, spec) in spacedLengths)
+        {
+            yield return Map(
+                    $"map-mysql-length-{SpellingSlug(native)}",
+                    "括弧の内側に空白のある長さも、長さで決まる C# の型に数える",
                     native
                 )
                 .Expect(DialectNames.MySql, spec);

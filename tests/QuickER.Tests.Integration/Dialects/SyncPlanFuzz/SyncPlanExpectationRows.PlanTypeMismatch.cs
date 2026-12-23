@@ -64,6 +64,7 @@ internal static partial class SyncPlanExpectationRows
                                     )
                             )
             ),
+            .. RespelledForeignKeyRows(),
             Row(
                     "plan-type-mismatch-equivalent-notation-uses-dialect-normalization",
                     "型の食い違い: 綴りだけ違う同じ型は方言の正規化を通して一致とみなす",
@@ -1089,4 +1090,75 @@ internal static partial class SyncPlanExpectationRows
             );
         }
     }
+
+    /// <summary>
+    /// 片端の綴りだけが違う同じ型の列への外部キーの追加（方言, 行の形, DB の両端の型, 図の子の列の綴り）。どれも取り込むと同じ表記になる
+    /// </summary>
+    private static (
+        string Dialect,
+        string Shape,
+        string Type,
+        string Spelled
+    )[] RespelledForeignKeyShapes =>
+        [
+            (DialectNames.PostgreSql, "pg-numeric-spaced", "numeric(10,2)", "numeric(10, 2)"),
+            (DialectNames.PostgreSql, "pg-char-bpchar", "char(10)", "bpchar(10)"),
+            (DialectNames.PostgreSql, "pg-integer-int4", "integer", "int4"),
+            (DialectNames.MySql, "mysql-binary-spaced", "binary(16)", "binary (16)"),
+            (DialectNames.MySql, "mysql-varchar-spaced", "varchar(10)", "varchar( 10 )"),
+            (DialectNames.MySql, "mysql-int-int4", "int", "int4"),
+            (DialectNames.Oracle, "oracle-number-scale-zero", "NUMBER(10)", "NUMBER(10,0)"),
+            (DialectNames.Oracle, "oracle-varchar2-byte", "VARCHAR2(50)", "VARCHAR2(50 BYTE)"),
+            (DialectNames.Oracle, "oracle-number-decimal", "NUMBER(10)", "DECIMAL(10)"),
+            (DialectNames.SqlServer, "sqlserver-varchar-bare", "varchar(1)", "varchar"),
+            (DialectNames.SqlServer, "sqlserver-varchar-spaced", "varchar(10)", "varchar (10)"),
+            (DialectNames.SqlServer, "sqlserver-int-integer", "int", "integer"),
+            (DialectNames.SqlServer, "sqlserver-decimal-dec", "decimal(10,2)", "dec(10,2)"),
+        ];
+
+    /// <summary>綴りだけ違う同じ型の両端へは、列を変えず警告も出さずに外部キーを張る</summary>
+    private static IEnumerable<ExpectationRow> RespelledForeignKeyRows() =>
+        RespelledForeignKeyShapes.Select(shape =>
+            Row(
+                    $"realdb-fk-add-respelled-type-{shape.Shape}",
+                    "型の食い違い: 綴りだけ違う同じ型の両端は一致とみなし、外部キーを外さずに張る",
+                    shape.Dialect
+                )
+                .Live(s =>
+                {
+                    s.Table("tn_p", S.Pk("id", shape.Type));
+                    s.Table("tn_c", S.Pk("id", "int"), S.Nullable("p_id", shape.Type));
+                })
+                .TargetFromLive(s =>
+                {
+                    s.Col("tn_c", "p_id").DataType = shape.Spelled;
+                    s.Fk("tn_p", "tn_c", "fk_tn_c", ("id", "p_id"));
+                })
+                .Select(SelectAll)
+                .OnRealDatabase(r =>
+                    r.Expect(e =>
+                    {
+                        e.Diff.Absent("AlterColumn *");
+                        e.Diff.Single("AddForeignKey *");
+                        e.Warnings.Empty();
+                        e.Outcome.Exact("committed");
+                        e.After.Single("fk tn_c fk_tn_c (p_id) -> tn_p(id) *");
+                    })
+                )
+                .Tagged(RespelledTypeTag(shape.Dialect))
+        );
+
+    /// <summary>型の別の綴りの行の札（綴りの規則は方言ごとに違うので、行は 1 つの方言の綴りだけを流す）</summary>
+    /// <param name="dialect">行が流す方言</param>
+    private static RowTag RespelledTypeTag(string dialect) =>
+        DialectNames
+            .All.Where(other => other != dialect)
+            .Aggregate(
+                RowTag.Ledger("tn-type-spelling"),
+                (tag, other) =>
+                    tag.Except(
+                        other,
+                        "型の別名と綴りの規則は方言ごとに違う（行は 1 つの方言の綴りだけを流し、ほかの方言の綴りは型の表の正規化の行と閉包が流す）"
+                    )
+            );
 }

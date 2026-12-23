@@ -37,19 +37,11 @@ internal static class DialectTypeMultiTarget
             .. new[] { "real", "REAL", "REAL(10)" }.Select(name =>
                 (name, DialectNames.Sqlite, SqliteRealReason)
             ),
-            .. new[]
-            {
-                "BLOB",
-                "blob",
-                "blob(1000)",
-                "BOOLEAN",
-                "INTEGER",
-                "DOUBLE",
-                "DOUBLE PRECISION",
-                "DOUBLE  PRECISION",
-                "double precision",
-                "FLOAT8",
-            }.Select(name => (name, DialectNames.Sqlite, SqliteOnlySpellingReason)),
+            .. new[] { "BLOB", "blob", "blob(1000)", "BOOLEAN", "DOUBLE", "FLOAT8" }.Select(name =>
+                (name, DialectNames.Sqlite, SqliteOnlySpellingReason)
+            ),
+            ("INTEGER", DialectNames.Sqlite, IntegerReason),
+            ("integer", DialectNames.SqlServer, IntegerReason),
         ];
 
     /// <summary>SQL Server の図の単精度（real・float(1)〜float(24)）</summary>
@@ -68,6 +60,11 @@ internal static class DialectTypeMultiTarget
     private const string SqliteOnlySpellingReason =
         "SQLite の綴りで SQL Server の型ではなく（SQL Server のマッパーは代替の string へ倒す）、SQL Server の DDL にも出せない。"
         + "SQL Server のマッパーに足さず、生成を断るのが正しい";
+
+    /// <summary>両方の方言にある整数の綴り（SQL Server では 4 バイト、SQLite では最大 8 バイト）</summary>
+    private const string IntegerReason =
+        "INTEGER は、SQL Server では int の別名で 4 バイトの int、SQLite では最大 8 バイトの long。同じ綴りで大きさが違い、"
+        + "どちらかへ寄せると片方の方言だけの図を壊すので、生成を断るのが正しい（マルチターゲットでは int か bigint を使う）";
 
     /// <summary>食い違い 1 件（図の方言・型の名前・製品の診断の文）</summary>
     public sealed record Mismatch(string DiagramDialect, string Name, string Message);

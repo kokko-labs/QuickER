@@ -284,10 +284,12 @@ var local   = provider.GetRequiredKeyedService<ICustomerRepository>("local");
 
 The shared Entity can only have one type, so each column type must map to the same C# type on both SQL Server and SQLite; when they differ, generation stops with an error that names the column.
 SQLite treats the SQL Server types `smalldatetime`, `smallmoney`, and `image` the same as `datetime`, `money`, and `blob` (SQLite keeps `smalldatetime` values without rounding them to the minute).
+It also reads `dec` as `decimal` and `binary varying` as `varbinary`.
 Generation refuses single-precision `real` and `float(1)` to `float(24)` columns in a multi-target build.
 They are `float` on SQL Server, but SQLite's `REAL` is a double-precision `double`.
 Use `float(53)` (`FLOAT` in a SQLite diagram) for a multi-target build.
-SQLite-only type names such as `BLOB`, `BOOLEAN`, `INTEGER`, and `DOUBLE` are refused too, because they aren't SQL Server types.
+SQLite-only type names such as `BLOB`, `BOOLEAN`, and `DOUBLE` are refused too, because they aren't SQL Server types.
+`INTEGER` is refused as well, because it is a 4-byte `int` on SQL Server and an integer of up to 8 bytes on SQLite.
 
 ### Row version columns in a multi-target build
 

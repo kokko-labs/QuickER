@@ -93,6 +93,49 @@ public class SqlServerSyncScriptBuilderTests
         order.Should().NotContain("@default_schema");
     }
 
+    /// <summary>
+    /// 文字列型への列の変更が、別名・省いた長さ・空白の綴りでも照合順序を読み直すこと、文字列型でない型への変更は読まないことを検証する
+    /// </summary>
+    /// <remarks>
+    /// 照合順序を書かない <c>ALTER COLUMN</c> は DB の既定へ戻すので、綴りを文字列型と見分けられないと照合順序が黙って消える。長さを変える
+    /// 綴りは実 DB の期待の行（<c>realdb-column-alter-respelled-type-keeps-collation</c>）が流す。
+    /// </remarks>
+    [Theory(DisplayName = "AlterColumn は文字列型への変更で、綴りに依らず照合順序を読み直す")]
+    [InlineData("varchar(20)", true)]
+    [InlineData("nvarchar", true)]
+    [InlineData("character varying(20)", true)]
+    [InlineData("Char  Varying (20)", true)]
+    [InlineData("character(10)", true)]
+    [InlineData("national character(10)", true)]
+    [InlineData("national char varying(max)", true)]
+    [InlineData("national text", true)]
+    [InlineData("integer", false)]
+    [InlineData("double precision", false)]
+    [InlineData("binary varying(16)", false)]
+    public void AlterColumn_StringType_ReadsBackCollation(string type, bool readsBack)
+    {
+        var sql = BuildScript(
+            new SqlServerSyncScriptBuilder(),
+            new SchemaDiffItem
+            {
+                Kind = SchemaDiffKind.AlterColumn,
+                TableName = "Customer",
+                ColumnName = "Name",
+                Column = new Column
+                {
+                    Name = "Name",
+                    DataType = type,
+                    IsNullable = true,
+                },
+                IsSelected = true,
+            }
+        );
+
+        sql.Contains("SELECT @coll = c.collation_name", StringComparison.Ordinal)
+            .Should()
+            .Be(readsBack);
+    }
+
     // ---------------- 主キー変更（AlterPrimaryKey） ----------------
 
     /// <summary>指定の主キー列を持つ target エンティティを組み立てる</summary>

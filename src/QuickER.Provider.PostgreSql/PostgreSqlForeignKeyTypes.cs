@@ -35,7 +35,7 @@ internal static class PostgreSqlForeignKeyTypes
         };
     }
 
-    /// <summary>型の系統（括弧より前の基本の名前で見分ける）</summary>
+    /// <summary>型の系統（括弧より前の基本の名前で見分ける。別名は正規化で解けている）</summary>
     private static Family FamilyOf(string type)
     {
         if (type.Contains('[', System.StringComparison.Ordinal))
@@ -48,12 +48,10 @@ internal static class PostgreSqlForeignKeyTypes
 
         return name switch
         {
-            "smallint" or "integer" or "int" or "bigint" or "int2" or "int4" or "int8" =>
-                Family.Integer,
-            "numeric" or "decimal" => Family.Decimal,
-            "real" or "double precision" or "float4" or "float8" or "float" => Family.Float,
-            "char" or "character" or "bpchar" or "varchar" or "character varying" or "text" =>
-                Family.String,
+            "smallint" or "integer" or "bigint" => Family.Integer,
+            "numeric" => Family.Decimal,
+            "real" or "double precision" => Family.Float,
+            "char" or "bpchar" or "varchar" or "text" => Family.String,
             _ => Family.Unknown,
         };
     }

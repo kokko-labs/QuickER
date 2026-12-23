@@ -473,13 +473,14 @@ Two spellings of the same type are therefore not a difference.
 
 | Dialect | Treated as the same type | Still a difference |
 | --- | --- | --- |
-| SQL Server | `numeric(18,0)` = `numeric(18)`, `datetime2(7)` = `datetime2`, `float(24)` = `real`, `float(53)` = `float`, `rowversion` = `timestamp` | `datetime2(3)` and `datetime2` |
-| PostgreSQL | `timestamp` = `timestamp(6)`, `numeric(18,0)` = `numeric(18)` | |
-| MySQL | `decimal(12)` = `decimal(12,0)`, `decimal` = `decimal(10,0)`, `datetime(0)` = `datetime`, `fixed(10,2)` = `decimal(10,2)`, `boolean` = `tinyint(1)`, `int(11)` = `int` | `tinyint(1)` and `tinyint` |
-| Oracle | `TIMESTAMP` = `TIMESTAMP(6)`, `INTEGER` = `NUMBER(*,0)` | |
+| SQL Server | `numeric(18,0)` = `numeric(18)`, `datetime2(7)` = `datetime2`, `float(24)` = `real`, `float(53)` = `float`, `rowversion` = `timestamp`, `integer` = `int`, `dec(10,2)` = `decimal(10,2)`, `national character varying(50)` = `nvarchar(50)` | `datetime2(3)` and `datetime2` |
+| PostgreSQL | `timestamp` = `timestamp(6)`, `timestamp(7)` = `timestamp(6)`, `numeric(18,0)` = `numeric(18)`, `int4` = `integer`, `float` = `double precision`, `character varying(50)` = `varchar(50)` | `bpchar` and `char` |
+| MySQL | `decimal(12)` = `decimal(12,0)`, `decimal` = `decimal(10,0)`, `datetime(0)` = `datetime`, `fixed(10,2)` = `decimal(10,2)`, `boolean` = `tinyint(1)`, `int(11)` = `int`, `int8` = `bigint`, `national character(10)` = `char(10)` | `tinyint(1)` and `tinyint` |
+| Oracle | `TIMESTAMP` = `TIMESTAMP(6)`, `INTEGER` = `NUMBER(*,0)`, `DECIMAL(10,2)` = `NUMBER(10,2)`, `DOUBLE PRECISION` = `FLOAT(126)`, `VARCHAR(50)` = `VARCHAR2(50)` | `NUMBER` and `NUMBER(*,0)` |
 | SQLite | (compared as declared) | |
 
-Only omitted defaults, and aliases and display widths the database does not remember, are aligned; types that differ in meaning (`datetime2(3)` and `datetime2`) are a difference.
+Only omitted defaults, and aliases, display widths and spacing the database does not remember, are aligned; types that differ in meaning (`datetime2(3)` and `datetime2`) are a difference.
+PostgreSQL accepts more than 6 fractional-second digits and stores 6, so those declarations compare equal to 6 digits.
 
 #### Referential actions
 
@@ -859,6 +860,7 @@ QuickER therefore rebuilds the definition from `information_schema.COLUMNS` at e
   Everything the diagram does not model is carried over untouched: `DEFAULT` (literal and expression, `BIT` and binary literals included), `AUTO_INCREMENT`, the collation and with it the character set, `ON UPDATE CURRENT_TIMESTAMP`, `INVISIBLE`, a spatial `SRID`, and generated (`VIRTUAL` / `STORED`) columns.
   Column-order sync and altering a column preserve the column's existing comment as well (changing it is the job of the description sync item).
 - **Altering a column** writes the collation only when the new type is a string type (`JSON` and some other types do not accept `COLLATE`).
+  Changing a string column to an `nchar` or `nvarchar` spelling keeps its current character set, although those spellings stand for `utf8mb3` when the column is created.
   When a kept attribute does not fit the new type (a default of `'abc'` kept while changing to `int`, for example), the change fails with a MySQL error.
   Such diffs are unselected by default.
 - **Changing the primary key** removes `AUTO_INCREMENT` from an old primary key column before dropping the key, because MySQL refuses to drop it otherwise (error 1075).

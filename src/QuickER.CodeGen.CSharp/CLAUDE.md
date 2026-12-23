@@ -138,15 +138,16 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 
 - マルチターゲット（QuickER 版 Repository の方言が sqlserver と sqlite）では、図の型の名前が 2 つの方言の型マッパーの両方に通る（SQL Server の図の名前は SQLite のマッパーへ、SQLite の図の名前は SQL Server のマッパーへ）。共有 Entity は 1 つの型なので、C# の型（型名と参照型か）が食い違うと `MultiDialectTypeReconciler.DiagnoseTypeMismatches` が生成時エラー `CodeGen_Error_TypeMismatch` で止める（黙って片方へ寄せない）。
 - どちらかの方言の図に書ける型の名前は、行バージョンの統一（上の節）と両方が代替の string になる組を除き、両方のマッパーで同じ C# 型へ写す。
-  - SQL Server の `smalldatetime`・`smallmoney`・`image` は、SQLite の別名表（`SqliteTypeAlias`）で `datetime`・`money`・`blob` と同じに扱う（SQLite で同じ振る舞い＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「型表記」）。
-  - 受け入れた食い違いは 2 系統で、製品は生成を断ったまま（docs のマルチターゲットの節）。
+  - SQL Server の `smalldatetime`・`smallmoney`・`image`・`dec`・`binary varying` は、SQLite の別名表（`SqliteTypeAlias`）で `datetime`・`money`・`blob`・`decimal`・`varbinary` と同じに扱う（SQLite で同じ振る舞い＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「型表記」）。
+  - 受け入れた食い違いは次の系統で、製品は生成を断ったまま（docs のマルチターゲットの節）。
     - SQL Server の単精度（`real`・`float(1)`〜`float(24)`）と SQLite の図の `REAL`：SQL Server は float、SQLite は REAL アフィニティの倍精度の double。SQLite のマッパーは SQL Server の real と SQLite の REAL を見分けられず、float へ寄せると SQLite だけの図の倍精度の列を壊す。
-    - SQLite の綴りで SQL Server の型でないもの（`BLOB`・`BOOLEAN`・`INTEGER`・`DOUBLE`・`DOUBLE PRECISION`・`FLOAT8`）：SQL Server のマッパーは代替の string へ倒し、SQL Server の DDL にも出せない。SQL Server のマッパーに足さない。
-- 壊すと：型を足したときに片方のマッパーだけが知っている名前が増え、その型の列を持つ図のマルチターゲットの生成が `CodeGen_Error_TypeMismatch` で断られる（SQL Server の図で `smalldatetime`・`smallmoney`・`image` の列があると断られていた）。
-- ガード：`DialectTypeTableTests.MultiTargetDialects_MapEveryTypeNameToSameCSharpType`（部品は `tests/QuickER.Tests/Provider/DialectTypeMultiTarget.cs`）・`Dialect/Types`（行 `map-sqlite-smalldatetime-datetime`・`map-sqlite-smallmoney-decimal`・`map-sqlite-image-unbounded-byte-array`）。
+    - SQLite の綴りで SQL Server の型でないもの（`BLOB`・`BOOLEAN`・`DOUBLE`・`FLOAT8`）：SQL Server のマッパーは代替の string へ倒し、SQL Server の DDL にも出せない。SQL Server のマッパーに足さない。
+    - `INTEGER`：SQL Server は 4 バイトの int、SQLite は最大 8 バイトの long。寄せると片方の方言だけの図を壊す。
+- 壊すと：型を足したときに片方のマッパーだけが知っている名前が増え、その型の列を持つ図のマルチターゲットの生成が `CodeGen_Error_TypeMismatch` で断られる。
+- ガード：`DialectTypeTableTests.MultiTargetDialects_MapEveryTypeNameToSameCSharpType`（部品は `tests/QuickER.Tests/Provider/DialectTypeMultiTarget.cs`）・`Dialect/Types`（行は `src/QuickER.Provider.Sqlite/CLAUDE.import.md`「型表記」）。
   - 名前の集合は手で書かず、`CodeGenerationOptions.SupportedRepositoryDialects` の各方言の型カタログの選択肢（`DataTypes`）と、方言の型の表のその方言の型マッパーの行・解析が通る行の入力から作る。
   - 判定は製品の入口 `DiagramCodeGenerator.Generate` を図の方言ごとに 1 回流し（名前ごとに 1 表）、診断の種類と名指す表・列を resx の書式で取り出す（`DiagnosticMatcher`。診断はコードを持たない）。型の食い違い以外の生成のエラーも赤にする。
-  - 診断の文は UI カルチャの言語で出て、書式の引数の並びは言語で違う（英語の型の食い違いは列が先）。表・列は番号 `{n}` の順の `Arguments` で引き（文の中の順の `Items` を位置で読まない）、守りは ja-JP と en-US の両方で流す（結果を覚えない）。日本語の開発機だけで流すと英語の CI でだけ赤になった（2026-11-25）。mutation 実証済み（`Items` を位置で読む・`{n}` の番号を無視して文の中の順にする、のどちらも en-US の行だけが赤）。
+  - 診断の文は UI カルチャの言語で出て、書式の引数の並びは言語で違う（英語の型の食い違いは列が先）。表・列は番号 `{n}` の順の `Arguments` で引き（文の中の順の `Items` を位置で読まない）、守りは ja-JP と en-US の両方で流す（結果を覚えない）。mutation 実証済み（`Items` を位置で読む・`{n}` の番号を無視して文の中の順にする、のどちらも en-US の行だけが赤）。
   - 受け入れた食い違いは理由つきの一覧（`DialectTypeMultiTarget.Accepted`）で、一覧にあるのに起きない組も赤にする（陳腐化）。
   - mutation 実証済み（別名を 1 つずつ外すとその名前を名指しして赤・一覧の名前を 1 つ外すと赤・名前の出どころから解析の行を外すと、その行だけから来る名前の宣言が陳腐化して赤）。
 

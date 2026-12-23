@@ -31,7 +31,7 @@
 - **rowid 表の、rowid の別名でない主キー列（複合主キーの INTEGER の列・列の制約の `INTEGER PRIMARY KEY DESC` を含む）は NOT NULL へ補正して `PrimaryKeyNullabilityAdjusted` で列ごとに告げる。告げないのは `WITHOUT ROWID` 表・rowid の別名の主キー・元々 `NOT NULL` と宣言された列だけ**：補正を外すとモデル・GUI が表せない図になり、形だけで判定すると各列 `NOT NULL` のごく普通の表で毎回鳴って警告の意味が失われる。→ `src/QuickER.Provider.Sqlite/CLAUDE.import.md`「NULL を許す主キーの補正」
 
 ### 型表記
-- **型表記の正規化は恒等で、別名表 `SqliteTypeAlias`（`smalldatetime`・`smallmoney`・`image` を `datetime`・`money`・`blob` と同じに扱う）を正規化へ漏らさない（宣言の綴りが違えば SQLite は別の宣言として保存し、図との差分は正しい差分）。REAL アフィニティは `double`、判定は `SqliteTypeAffinity.IsReal` を型カタログと型マッパーが共有する**：`float` で受けると読み書きのたびに下位の桁が落ちる。→ `src/QuickER.Provider.Sqlite/CLAUDE.import.md`「型表記」
+- **型表記の正規化は恒等で、別名表 `SqliteTypeAlias`（`smalldatetime`・`smallmoney`・`image`・`dec`・`binary varying` を `datetime`・`money`・`blob`・`decimal`・`varbinary` と同じに扱う）を正規化へ漏らさない（宣言の綴りが違えば SQLite は別の宣言として保存し、図との差分は正しい差分）。REAL アフィニティは `double`、判定は `SqliteTypeAffinity.IsReal` を型カタログと型マッパーが共有する**：`float` で受けると読み書きのたびに下位の桁が落ちる。→ `src/QuickER.Provider.Sqlite/CLAUDE.import.md`「型表記」
 
 ### 同期
 

@@ -13,7 +13,7 @@ namespace QuickER.Provider.MySql;
 /// <c>COLUMN_TYPE</c> はすでにこの形なので不動点）。
 /// </para>
 /// <para>
-/// 表記を型名・引数・後ろの修飾語（<c>unsigned</c> / <c>zerofill</c> / <c>signed</c>）へ 1 回だけ分けてから、次の規則を当てる。
+/// 表記を型名・引数・後ろの修飾語（<c>unsigned</c> / <c>zerofill</c> / <c>signed</c>）へ 1 回だけ分けてから（分け方と空白のそろえ方は <see cref="TypeNotationParts"/>）、次の規則を当てる。
 /// </para>
 /// <list type="bullet">
 ///   <item>型名の別名は <see cref="TypeNameAliases"/> の名前にする。<c>boolean</c> は <c>tinyint(1)</c></item>
@@ -25,8 +25,8 @@ namespace QuickER.Provider.MySql;
 ///   <c>year(4)</c> は引数を落とす</item>
 /// </list>
 /// <para>
-/// 照合は大文字小文字を区別しない。数値の型と、規則で書き換えた表記は小文字で組み直し、ほかの表記と、型名・引数・修飾語へ
-/// 分けられない表記（引用符の中に括弧がある <c>enum</c> / <c>set</c>・<c>char(10) binary</c> など）は前後の空白を落とすだけにする。
+/// 照合は大文字小文字を区別しない。数値の型と、規則で書き換えた表記は小文字で組み直し、ほかの表記は綴りを変えずに空白だけをそろえる
+/// （値リストの引用符の中は変えない）。型名・引数・修飾語へ分けられない表記（<c>char(10) binary</c> など）は前後の空白を落とすだけにする。
 /// </para>
 /// <para>
 /// 選択肢・<c>TryFormat</c>・別名の表記が取込と一致することは <c>MySqlTypeNotationIntegrationTests</c> が実 DB で固定する。
@@ -42,19 +42,42 @@ public static partial class MySqlTypeNotation
     public static IReadOnlyDictionary<string, string> TypeNameAliases { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["int1"] = "tinyint",
+            ["int2"] = "smallint",
+            ["int3"] = "mediumint",
+            ["middleint"] = "mediumint",
+            ["int4"] = "int",
             ["integer"] = "int",
+            ["int8"] = "bigint",
             ["bool"] = "boolean",
             ["numeric"] = "decimal",
             ["dec"] = "decimal",
             ["fixed"] = "decimal",
+            ["float4"] = "float",
             ["double precision"] = "double",
+            ["float8"] = "double",
             ["real"] = "double",
             ["nchar"] = "char",
             ["national char"] = "char",
+            ["national character"] = "char",
             ["character"] = "char",
             ["nvarchar"] = "varchar",
+            ["nchar varchar"] = "varchar",
+            ["nchar varying"] = "varchar",
             ["national varchar"] = "varchar",
+            ["national varcharacter"] = "varchar",
+            ["national char varying"] = "varchar",
+            ["national character varying"] = "varchar",
+            ["varcharacter"] = "varchar",
+            ["char varying"] = "varchar",
             ["character varying"] = "varchar",
+            ["char byte"] = "binary",
+            // long は整数でなく、中くらいの長さの文字列・バイナリ
+            ["long"] = "mediumtext",
+            ["long varchar"] = "mediumtext",
+            ["long varcharacter"] = "mediumtext",
+            ["long char varying"] = "mediumtext",
+            ["long varbinary"] = "mediumblob",
         };
 
     /// <summary>型名の別名を解決する（別名でなければそのまま）</summary>
@@ -72,23 +95,28 @@ public static partial class MySqlTypeNotation
     public static string Normalize(string dataType)
     {
         var text = dataType.Trim();
-        var match = TypePattern().Match(text);
 
-        if (!match.Success)
+        if (TypeNotationParts.Split(text) is not { } parts)
         {
             return text;
         }
 
-        var spelledName = string.Join(
-                ' ',
-                match
-                    .Groups["name"]
-                    .Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            )
-            .ToLowerInvariant();
+        // 修飾語は括弧の後ろに付く（括弧が無ければ型名の語の並びの終わりに続く）
+        var words = parts.Name.ToLowerInvariant();
+        var spelledName = parts.Args is null
+            ? TrailingModifiersPattern().Replace(words, string.Empty)
+            : words;
+        var modifiers = parts.Args is null
+            ? words[spelledName.Length..]
+            : parts.Tail.ToLowerInvariant();
+
+        if (!ModifiersPattern().IsMatch(modifiers))
+        {
+            return text;
+        }
+
         var name = ResolveAlias(spelledName);
-        var args = match.Groups["args"].Success ? match.Groups["args"].Value.Trim() : null;
-        var modifiers = match.Groups["mods"].Value.ToLowerInvariant();
+        var args = parts.Args;
 
         return name switch
         {
@@ -105,8 +133,8 @@ public static partial class MySqlTypeNotation
             "bit" or "char" or "binary" when args is null => $"{name}(1)",
             "datetime" or "time" or "timestamp" when args == "0" => name,
             "year" when args == "4" => name,
-            _ when name != spelledName => Compose(name, args, string.Empty),
-            _ => text,
+            _ when name != spelledName => TypeNotationParts.Compose(name, args),
+            _ => parts.Compose(),
         };
     }
 
@@ -122,7 +150,11 @@ public static partial class MySqlTypeNotation
         var unsigned = zerofill || HasUnsigned(modifiers);
         var keepsWidth = zerofill || (name == "tinyint" && args == "1" && !unsigned);
 
-        return Compose(name, keepsWidth ? args : null, NumericSuffix(unsigned, zerofill));
+        return TypeNotationParts.Compose(
+            name,
+            keepsWidth ? args : null,
+            NumericSuffix(unsigned, zerofill)
+        );
     }
 
     /// <summary><c>decimal</c> / <c>float</c> / <c>double</c> の引数と修飾語を取込の形にする</summary>
@@ -140,7 +172,7 @@ public static partial class MySqlTypeNotation
         {
             var defaults = name == "decimal" ? $"{DefaultDecimalPrecision},0" : null;
 
-            return Compose(name, defaults, suffix);
+            return TypeNotationParts.Compose(name, defaults, suffix);
         }
 
         var numbers = NumberPairPattern().Match(args);
@@ -154,13 +186,17 @@ public static partial class MySqlTypeNotation
 
         if (numbers.Groups["s"].Success)
         {
-            return Compose(name, $"{precision},{numbers.Groups["s"].Value}", suffix);
+            return TypeNotationParts.Compose(
+                name,
+                $"{precision},{numbers.Groups["s"].Value}",
+                suffix
+            );
         }
 
         // 引数 1 つを取るのは decimal と float だけ（double(p) は宣言できない）
         return name switch
         {
-            "decimal" => Compose(name, $"{precision},0", suffix),
+            "decimal" => TypeNotationParts.Compose(name, $"{precision},0", suffix),
             "float" => FromFloatPrecision(
                 text,
                 int.Parse(precision, CultureInfo.InvariantCulture),
@@ -175,10 +211,12 @@ public static partial class MySqlTypeNotation
     {
         if (precision <= 24)
         {
-            return "float" + suffix;
+            return TypeNotationParts.Compose("float", null, suffix);
         }
 
-        return IsDoublePrecisionFloat(precision) ? "double" + suffix : text;
+        return IsDoublePrecisionFloat(precision)
+            ? TypeNotationParts.Compose("double", null, suffix)
+            : text;
     }
 
     /// <summary>修飾語に <c>zerofill</c> があるか</summary>
@@ -193,21 +231,18 @@ public static partial class MySqlTypeNotation
     private static string NumericSuffix(bool unsigned, bool zerofill) =>
         (unsigned, zerofill) switch
         {
-            (_, true) => " unsigned zerofill",
-            (true, false) => " unsigned",
+            (_, true) => "unsigned zerofill",
+            (true, false) => "unsigned",
             _ => string.Empty,
         };
 
-    /// <summary>型名・引数・修飾語を表記へ組み立てる</summary>
-    private static string Compose(string name, string? args, string suffix) =>
-        args is null ? name + suffix : $"{name}({args}){suffix}";
+    // 型名の語の並びの終わりに続く修飾語（1 語目は型名）
+    [GeneratedRegex(@"(?: (?:unsigned|zerofill|signed))+$", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailingModifiersPattern();
 
-    // 型名（語の並び）・括弧の中の引数（中に括弧があれば分けない）・後ろの修飾語
-    [GeneratedRegex(
-        @"^(?<name>[a-z]+(?:\s+[a-z]+)*?)(?:\s*\((?<args>[^()]*)\))?(?<mods>(?:\s+(?:unsigned|zerofill|signed))*)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-    )]
-    private static partial Regex TypePattern();
+    // 修飾語だけの並び（空を含む）
+    [GeneratedRegex(@"^ ?(?:(?:unsigned|zerofill|signed)(?: |$))*$", RegexOptions.CultureInvariant)]
+    private static partial Regex ModifiersPattern();
 
     // 整数型の表示幅
     [GeneratedRegex(@"^[0-9]{1,9}$", RegexOptions.CultureInvariant)]

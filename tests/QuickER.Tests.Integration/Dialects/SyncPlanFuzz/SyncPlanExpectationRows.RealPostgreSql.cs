@@ -543,6 +543,7 @@ internal static partial class SyncPlanExpectationRows
                         })
                 ),
             CollationRow(),
+            RespelledCollationRow(),
             Row(
                     "realdb-pg-column-type-kind-change-with-default-warns",
                     "[Integration] PostgreSQL 同期: 既定値のある列の型の種類の変更は事前に警告される",
@@ -644,6 +645,62 @@ internal static partial class SyncPlanExpectationRows
                             );
                     })
             );
+
+    /// <summary>別の綴りの文字列型（配列を含む）へ長さを変えても、型の既定と違う照合順序を保つ</summary>
+    private static ExpectationRow RespelledCollationRow()
+    {
+        (string Column, string LiveType, string Spelled, string FormatType)[] columns =
+        [
+            ("a", "varchar(20)", "character  varying(40)", "character varying(40)"),
+            ("b", "varchar(20)", "varchar (40)", "character varying(40)"),
+            ("c", "char(5)", "CHARACTER (10)", "character(10)"),
+            ("d", "char(5)", "bpchar( 10 )", "character(10)"),
+            ("e", "varchar(20)[]", "character  varying(40)[]", "character varying(40)[]"),
+            ("f", "varchar(20)", "char varying(40)", "character varying(40)"),
+            ("g", "varchar(20)", "national character varying(40)", "character varying(40)"),
+            ("h", "char(5)", "national character(10)", "character(10)"),
+            ("i", "char(5)", "nchar(10)", "character(10)"),
+        ];
+
+        return Row(
+                "realdb-pg-column-alter-respelled-type-keeps-collation",
+                "[Integration] PostgreSQL 同期: 別の綴りの文字列型への列の変更は型の既定と違う照合順序を保つ",
+                DialectNames.PostgreSql
+            )
+            .TargetFromLive(s =>
+            {
+                foreach (var column in columns)
+                {
+                    s.Col("cl", column.Column).DataType = column.Spelled;
+                }
+            })
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE \"cl\" (\"id\" integer NOT NULL PRIMARY KEY, "
+                            + string.Join(
+                                ", ",
+                                columns.Select(c =>
+                                    $"\"{c.Column}\" {c.LiveType} COLLATE \"C\" NOT NULL"
+                                )
+                            )
+                            + ");"
+                    )
+                    .Probe("columns")
+                    .Expect(e =>
+                    {
+                        e.Diff.Count("AlterColumn *", columns.Length);
+                        e.Outcome.Exact("committed");
+                        e.Probe("columns")
+                            .Single([
+                                .. columns.Select(c =>
+                                    $"columns public.cl.{c.Column} collation=C type={c.FormatType}"
+                                ),
+                            ]);
+                    })
+            )
+            .Tagged(RespelledTypeTag(DialectNames.PostgreSql));
+    }
 
     /// <summary>説明（表と列の COMMENT ON）の設定・更新・削除</summary>
     private static IEnumerable<

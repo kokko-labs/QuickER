@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQLite の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqliteRowCount = 136;
+    private const int RealSqliteRowCount = 137;
 
     /// <summary>実 DB の段：SQLite の同期（テーブル再構築・外部キー・主キー・一意制約・ビュー）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRows() =>
@@ -1423,6 +1423,41 @@ internal static partial class SyncPlanExpectationRows
                                 );
                         })
                 ),
+            Row(
+                    "realdb-rebuild-keeps-type-alias-spellings",
+                    "[Integration] SQLite 同期: 型の別名で宣言した列は差分に出ず、ほかの列の型変更で作り直しても宣言の綴りと値を保つ",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s => s.Col("tn_alias", "note").DataType = "VARCHAR(200)")
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(
+                            "CREATE TABLE \"tn_alias\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"amount\" dec(10,2) NULL, "
+                                + "\"rate\" DEC NULL, \"hash\" binary varying(16) NULL, \"body\" \"BINARY VARYING(MAX)\" NULL, \"note\" TEXT NULL);"
+                                + "INSERT INTO \"tn_alias\" VALUES (1, 12.34, '5.5', X'0100', X'00FF', 'n');"
+                        )
+                        .Query(
+                            "rows",
+                            "SELECT \"id\", \"amount\", typeof(\"amount\") AS \"ta\", \"rate\", typeof(\"rate\") AS \"tr\", "
+                                + "hex(\"hash\") AS \"h\", typeof(\"hash\") AS \"th\", hex(\"body\") AS \"b\", \"note\" FROM \"tn_alias\";"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Diff.Exact("AlterColumn tn_alias.note *");
+                            e.Warnings.Empty();
+                            e.Outcome.Exact("committed");
+                            e.After.Single("col tn_alias.amount dec(10,2) *");
+                            e.After.Single("col tn_alias.rate DEC *");
+                            e.After.Single("col tn_alias.hash binary varying(16) *");
+                            e.After.Single("col tn_alias.body BINARY VARYING(MAX) *");
+                            e.After.Single("col tn_alias.note VARCHAR(200) *");
+                            e.Probe("rows")
+                                .Unordered(
+                                    "1 amount=12.34 ta=real rate=5.5 tr=real h=0100 th=blob b=00FF note=n"
+                                );
+                        })
+                )
+                .Tagged(RespelledTypeTag(DialectNames.Sqlite)),
             Row(
                     "realdb-rebuild-keeps-non-constraint-unique-indexes",
                     "[Integration] SQLite 同期: 再構築で制約でない一意索引（式・条件付き）を温存",

@@ -10,6 +10,11 @@
   - 型の選択肢と `TryFormat` の綴りは変えない（UI と変換結果の表記を変えない）。SQLite は宣言を verbatim に返すので恒等。
 - 差分（`SchemaDiffService`）と同期計画（外部キー両端の型照合＝`PlanFacts.HasPostSyncTypeMismatch`）は `SyncDialectCapabilities.AreSameType`（`NormalizeTypeNotation` を両側へ通して `DbTypeText.AreEquivalent`）で比べる。
   - 差分・同期計画から `DbTypeText.AreEquivalent` を直接呼ばない。素の比較だと消えない ALTER COLUMN が戻り、外部キーでは綴りだけ違う同じ型を「食い違う」と判定して外し直しを止める。
+- 型名の別名は方言ごとの `*TypeNotation.TypeNameAliases` の 1 つだけに置き、正規化・型カタログ・型マッパー・同期スクリプトの照合順序の判定が同じ表（`ResolveAlias`）を引く。
+  - 写すと 1 か所だけが別名を知らず、同期しても消えない差分・代替の `string`・列の変更で消える照合順序のどれかが出る。
+- 表記を型名・引数・括弧の後ろの語へ分けるのと空白のそろえは、方言横断の `TypeNotationParts` だけが持つ。分けられない表記（区切り識別子・閉じない引用符・全角の数字）は前後の空白を落とすだけにする。
+  - 別名と規則の意味は持たせない（方言の側が持つ）。
+- 別名を足すときは閉包のテストで実 DB へ流す（閉包は別名の表の全部を自動で流す）。DB が断る綴りは表に載せない。
 - 方言ごとの規則は各方言の CLAUDE.md「型表記」。
 - 固定は 4 方言の `*TypeNotationIntegrationTests`（共有の `TypeNotationClosure`＝選択肢・`TryFormat` の代表出力・指摘で食い違った綴りで同期→再取込→「正規化した図の表記＝取込の表記」→AlterColumn 0）と各 `*TypeNotationTests`、同期計画の期待の行 `diff-type-normalized-per-dialect-*`・`diff-type-different-after-normalization-is-alter-column-*`・`plan-type-mismatch-equivalent-notation-uses-dialect-normalization`。mutation 実証済み。
 - ガード：`{SqlServer,PostgreSql,MySql,Oracle}TypeNotationIntegrationTests`・`Dialect/Types`（正規化と同じ型の判定の行）。

@@ -15,6 +15,7 @@ internal static partial class DialectTypeRows
             .. SqlServerRoundTripRows,
             .. SqlServerMapRows,
             .. SqlServerNotationRows,
+            .. SqlServerSpellingRows(),
             SameType(
                     "same-type-sqlserver-numeric-default-scale",
                     "SQL Server の capabilities は正規化を配線している",
@@ -889,6 +890,206 @@ internal static partial class DialectTypeRows
                     )
                     .Expect(DialectNames.SqlServer, "ok fixed=1");
             }
+        }
+    }
+
+    /// <summary>図に書ける綴りと、その綴りで宣言した列を取り込むと返る表記（実 SQL Server 2022 の実測）</summary>
+    private static IEnumerable<DialectTypeRow> SqlServerSpellingRows()
+    {
+        const string wired = "SQL Server の capabilities は正規化を配線している";
+
+        (string Input, string Expected)[] rows =
+        [
+            // 型名の別名（SqlServerTypeNotation.TypeNameAliases）
+            ("integer", "int"),
+            ("INTEGER", "int"),
+            ("dec", "decimal(18)"),
+            ("dec(10)", "decimal(10)"),
+            ("dec(10,0)", "decimal(10)"),
+            ("dec(10,2)", "decimal(10,2)"),
+            ("double precision", "float"),
+            ("double  precision", "float"),
+            ("character(10)", "char(10)"),
+            ("character varying(10)", "varchar(10)"),
+            ("character varying(max)", "varchar(max)"),
+            ("char varying(10)", "varchar(10)"),
+            ("national character(10)", "nchar(10)"),
+            ("national char(10)", "nchar(10)"),
+            ("national character varying(10)", "nvarchar(10)"),
+            ("national char varying(10)", "nvarchar(10)"),
+            ("National  Character  Varying ( 10 )", "nvarchar(10)"),
+            ("national text", "ntext"),
+            ("binary varying(16)", "varbinary(16)"),
+            // 長さを省いた文字列・バイナリは 1
+            ("char", "char(1)"),
+            ("nchar", "nchar(1)"),
+            ("varchar", "varchar(1)"),
+            ("VARCHAR", "varchar(1)"),
+            ("nvarchar", "nvarchar(1)"),
+            ("binary", "binary(1)"),
+            ("varbinary", "varbinary(1)"),
+            ("character", "char(1)"),
+            ("character varying", "varchar(1)"),
+            // 空白（語の間は 1 つ・括弧の前後とカンマの前後は無し）
+            ("varchar (10)", "varchar(10)"),
+            ("varchar( 10 )", "varchar(10)"),
+            ("nvarchar ( max )", "nvarchar(max)"),
+            ("varbinary (16)", "varbinary(16)"),
+            ("datetime2 (3)", "datetime2(3)"),
+            ("numeric( 10 , 2 )", "numeric(10,2)"),
+            // numeric は decimal と別の型名でカタログに残る。規則の無い表記は綴りを変えない
+            ("numeric(10,2)", "numeric(10,2)"),
+            // 括弧の後ろに語のある表記は、型だけの表記でないので空白だけをそろえる
+            ("decimal(18,0)  SPARSE", "decimal(18,0) SPARSE"),
+            ("varchar(max)", "varchar(max)"),
+            ("NVARCHAR(50)", "NVARCHAR(50)"),
+            ("text", "text"),
+            ("money", "money"),
+            ("sales.MyType", "sales.MyType"),
+            ("[My  Type]", "[My  Type]"),
+        ];
+
+        foreach (var (input, expected) in rows)
+        {
+            yield return Normalize(
+                    $"normalize-sqlserver-spelling-{SpellingSlug(input).Replace("[", "bracket-", StringComparison.Ordinal)}",
+                    "Normalize: 取込が返す表記へ寄せる",
+                    input
+                )
+                .Expect(DialectNames.SqlServer, $"ok {expected}");
+        }
+
+        // 外部キーの両端に並べられる組か（同じ型の別の綴り）。違う型の組は対照
+        (string Left, string Right, string Spec)[] pairs =
+        [
+            ("varchar(1)", "varchar", "same"),
+            ("varchar(10)", "varchar (10)", "same"),
+            ("int", "integer", "same"),
+            ("dec(10,2)", "decimal(10,2)", "same"),
+            ("numeric(10,2)", "decimal(10,2)", "different"),
+            ("varchar", "varchar(max)", "different"),
+            ("double precision", "real", "different"),
+            ("national character(10)", "character(10)", "different"),
+        ];
+
+        foreach (var (left, right, spec) in pairs)
+        {
+            yield return SameType(
+                    $"same-type-sqlserver-spelling-{SpellingSlug(left)}-vs-{SpellingSlug(right)}",
+                    wired,
+                    left,
+                    right
+                )
+                .Expect(DialectNames.SqlServer, spec);
+        }
+
+        // 同義語も、取り込んだ表記と同じ型・同じ正規型として読む（長さを省いた文字列・バイナリには長さ 1 を読ませない）
+        (string Native, string Map, string Parse)[] synonyms =
+        [
+            ("integer", "ok type=int sqldb=Int fallback=0", "ok kind=Int32"),
+            ("dec", "ok type=decimal sqldb=Decimal fallback=0", "ok kind=Decimal p=18 s=0"),
+            (
+                "dec(10,2)",
+                "ok type=decimal p=10 s=2 sqldb=Decimal fallback=0",
+                "ok kind=Decimal p=10 s=2"
+            ),
+            ("double precision", "ok type=double sqldb=Float fallback=0", "ok kind=Float64"),
+            ("Double  Precision", "ok type=double sqldb=Float fallback=0", "ok kind=Float64"),
+            (
+                "character",
+                "ok type=string maxlen=- declen=0 sqldb=Char fallback=0",
+                "ok kind=AnsiFixedString len=-"
+            ),
+            (
+                "character(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=Char fallback=0",
+                "ok kind=AnsiFixedString len=10"
+            ),
+            (
+                "character varying(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=VarChar fallback=0",
+                "ok kind=AnsiString len=10"
+            ),
+            (
+                "character varying(max)",
+                "ok type=string maxlen=- declen=-1 sqldb=VarChar fallback=0",
+                "ok kind=AnsiString len=-1"
+            ),
+            (
+                "char varying(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=VarChar fallback=0",
+                "ok kind=AnsiString len=10"
+            ),
+            (
+                "national character(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=NChar fallback=0",
+                "ok kind=FixedString len=10"
+            ),
+            (
+                "national char(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=NChar fallback=0",
+                "ok kind=FixedString len=10"
+            ),
+            (
+                "national character varying(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=NVarChar fallback=0",
+                "ok kind=String len=10"
+            ),
+            (
+                "national char varying(10)",
+                "ok type=string maxlen=10 declen=10 sqldb=NVarChar fallback=0",
+                "ok kind=String len=10"
+            ),
+            (
+                "national text",
+                "ok type=string maxlen=- declen=0 sqldb=NText fallback=0",
+                "ok kind=String len=-1"
+            ),
+            (
+                "binary varying(16)",
+                "ok type=byte[] declen=16 sqldb=VarBinary unbounded=0 fallback=0",
+                "ok kind=Binary len=16"
+            ),
+            (
+                "binary varying(max)",
+                "ok type=byte[] declen=-1 sqldb=VarBinary unbounded=1 fallback=0",
+                "ok kind=Binary len=-1"
+            ),
+        ];
+
+        foreach (var (native, map, parse) in synonyms)
+        {
+            yield return SqlServerMap(
+                $"synonym-{SpellingSlug(native)}",
+                "同義語は、取り込むと返る型と同じ C# の型へマップされる",
+                native,
+                map
+            );
+            yield return SqlServerParse(
+                $"synonym-{SpellingSlug(native)}",
+                "同義語を、取り込むと返る型と同じ正規型へ解析できる",
+                native,
+                parse
+            );
+        }
+
+        // 型マッパーは括弧の内側の空白を長さの一部として読む
+        (string Native, string Map)[] spaced =
+        [
+            ("varchar( 10 )", "ok type=string maxlen=10 declen=10 fallback=0"),
+            ("nvarchar ( max )", "ok type=string maxlen=- declen=-1 fallback=0"),
+            ("varbinary( 16 )", "ok type=byte[] declen=16 unbounded=0 fallback=0"),
+            ("varbinary( max )", "ok type=byte[] declen=-1 unbounded=1 fallback=0"),
+        ];
+
+        foreach (var (native, map) in spaced)
+        {
+            yield return SqlServerMap(
+                $"length-spaced-inside-{SpellingSlug(native)}",
+                "括弧の内側に空白のある長さも読む",
+                native,
+                map
+            );
         }
     }
 }

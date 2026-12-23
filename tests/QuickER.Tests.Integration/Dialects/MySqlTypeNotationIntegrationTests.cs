@@ -62,6 +62,18 @@ public sealed class MySqlTypeNotationIntegrationTests(MySqlContainerFixture fixt
                 "national char(3)",
                 "character(3)",
                 "nchar(36)",
+                "national character(10)",
+                "national character(36)",
+                "national character varying(36)",
+                "int4 unsigned",
+                "int1(1)",
+                "int1(4)",
+                "int1 unsigned",
+                "int4(11)",
+                "int8 unsigned",
+                "float4(24)",
+                "float4(25)",
+                "float8 unsigned",
                 "int(11)",
                 "int(11) unsigned",
                 "int(10) unsigned",
@@ -98,6 +110,16 @@ public sealed class MySqlTypeNotationIntegrationTests(MySqlContainerFixture fixt
                 // enum / set の値の中に型の綴りがあっても変えないこと
                 "enum('int(11)')",
                 "set('fixed','real')",
+                // 空白だけが違う別表記（値の中の空白とカンマは変えないこと）
+                "varchar (10)",
+                "varchar( 10 )",
+                "nvarchar (10)",
+                "varbinary (16)",
+                "decimal (10, 2)",
+                "int  unsigned",
+                "enum( 'a' , 'b' )",
+                "enum('a , b' , 'c')",
+                "set ('it''s', 'b')",
             ])
             // 方言切替が Oracle の INTEGER から書く型も閉じること
             .Append(TypeNotationClosure.ConvertedOracleInteger(provider))

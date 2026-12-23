@@ -50,6 +50,20 @@ internal static partial class DialectTypeRows
                     "blob"
                 )
                 .Expect(DialectNames.Sqlite, "different"),
+            SameType(
+                    "same-type-sqlite-dec-vs-decimal-differs",
+                    "DEC(10,2) と decimal(10,2) は別名表で同じ C# 型でも、宣言の綴りが違うので別の型",
+                    "DEC(10,2)",
+                    "decimal(10,2)"
+                )
+                .Expect(DialectNames.Sqlite, "different"),
+            SameType(
+                    "same-type-sqlite-binary-varying-vs-varbinary-differs",
+                    "BINARY VARYING(16) と varbinary(16) は別名表で同じ C# 型でも、宣言の綴りが違うので別の型",
+                    "BINARY VARYING(16)",
+                    "varbinary(16)"
+                )
+                .Expect(DialectNames.Sqlite, "different"),
         ];
 
     private static IEnumerable<DialectTypeRow> SqliteCatalogRows =>
@@ -102,6 +116,10 @@ internal static partial class DialectTypeRows
                 ("smalldatetime", "SMALLDATETIME", "DateTime"),
                 ("smallmoney", "SMALLMONEY", "Money"),
                 ("image", "IMAGE", "Binary len=-1"),
+                ("dec", "DEC", "Decimal p=- s=-"),
+                ("dec-precision-scale", "dec(10,2)", "Decimal p=10 s=2"),
+                ("binary-varying", "BINARY VARYING", "Binary len=-"),
+                ("binary-varying-max", "binary varying(max)", "Binary len=-1"),
             ];
 
             foreach (var (slug, native, kind) in aliases)
@@ -124,6 +142,8 @@ internal static partial class DialectTypeRows
                 ("character-varying-two-spaces", "character  varying(20)", "AnsiString", "20"),
                 ("character-varying-tab", "character\tvarying(20)", "AnsiString", "20"),
                 ("character-space-paren", "CHARACTER (5)", "AnsiFixedString", "5"),
+                ("binary-varying", "binary varying(16)", "Binary", "16"),
+                ("binary-varying-two-spaces", "BINARY  VARYING (16)", "Binary", "16"),
             ];
 
             foreach (var (slug, native, kind, length) in multiWord)
@@ -534,6 +554,15 @@ internal static partial class DialectTypeRows
                     .Expect(DialectNames.Sqlite, "ok fallback=0")
             );
 
+            rows.Add(
+                Map(
+                        "map-sqlite-spaced-length-varchar-50",
+                        "括弧の内側に空白のある長さも読む（型カタログと同じ表記を受ける）",
+                        "varchar( 50 )"
+                    )
+                    .Expect(DialectNames.Sqlite, "ok type=string maxlen=50 fallback=0")
+            );
+
             string[] realAffinity =
             [
                 "REAL",
@@ -598,6 +627,33 @@ internal static partial class DialectTypeRows
                 );
             }
 
+            // SQL Server の別名 dec・binary varying は別名表で decimal・varbinary と同じに扱う（引数の読み方も同じ）
+            (string Slug, string Native, string Spec)[] standardAliases =
+            [
+                ("dec", "DEC", "type=decimal ref=0 p=- s=-"),
+                ("dec-10-2", "dec(10,2)", "type=decimal ref=0 p=10 s=2"),
+                ("binary-varying", "BINARY VARYING", "type=byte[] ref=1 unbounded=1"),
+                ("binary-varying-16", "binary varying(16)", "type=byte[] ref=1 unbounded=0"),
+                (
+                    "binary-varying-16-two-spaces",
+                    "BINARY  VARYING (16)",
+                    "type=byte[] ref=1 unbounded=0"
+                ),
+                ("binary-varying-max", "binary varying(max)", "type=byte[] ref=1 unbounded=1"),
+            ];
+
+            foreach (var (slug, native, spec) in standardAliases)
+            {
+                rows.Add(
+                    Map(
+                            $"map-sqlite-alias-{slug}",
+                            "DEC は DECIMAL、BINARY VARYING は VARBINARY と同じ C# の型へ写す（代替の string にしない）",
+                            native
+                        )
+                        .Expect(DialectNames.Sqlite, $"ok {spec} fallback=0")
+                );
+            }
+
             // 先のアフィニティ規則（INT → TEXT 系 → BLOB → REAL）に当たる名前は double にしない（元の表明は否定だけ）
             foreach (var native in new[] { "FLOATINT", "REALCHAR", "DOUBLEBLOB" })
             {
@@ -638,6 +694,8 @@ internal static partial class DialectTypeRows
                 ("smalldatetime", "DATETIME2"),
                 ("smallmoney", "MONEY"),
                 ("image", "VARBINARY(MAX)"),
+                ("dec(10,2)", "DECIMAL(10,2)"),
+                ("binary varying(16)", "VARBINARY(16)"),
                 ("datetimeoffset", "DATETIMEOFFSET"),
                 ("varbinary(max)", "VARBINARY(MAX)"),
             ];
@@ -667,6 +725,8 @@ internal static partial class DialectTypeRows
                 ("SMALLDATETIME", "datetime2"),
                 ("SMALLMONEY", "money"),
                 ("IMAGE", "varbinary(max)"),
+                ("DEC(10,2)", "decimal(10,2)"),
+                ("BINARY VARYING(16)", "varbinary(16)"),
                 ("VARBINARY(MAX)", "varbinary(max)"),
                 ("TEXT", "nvarchar(max)"),
                 ("BLOB", "varbinary(max)"),
@@ -772,5 +832,10 @@ internal static partial class DialectTypeRows
     }
 
     private static string SqliteSlug(string native) =>
-        native.ToLowerInvariant().Replace("(", "-").Replace(")", "").Replace(",", "-");
+        native
+            .ToLowerInvariant()
+            .Replace("(", "-")
+            .Replace(")", "")
+            .Replace(",", "-")
+            .Replace(" ", "-");
 }

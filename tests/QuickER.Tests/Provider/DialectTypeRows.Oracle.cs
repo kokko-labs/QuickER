@@ -8,6 +8,7 @@ internal static partial class DialectTypeRows
 {
     private static IEnumerable<DialectTypeRow> OracleRows() =>
         [
+            .. OracleSpellingRows(),
             Parse(
                     "parse-oracle-number-p1-integer-kind",
                     "NUMBER(p) は精度により整数型へ振り分けられる",
@@ -1338,4 +1339,211 @@ internal static partial class DialectTypeRows
                 )
                 .Expect(DialectNames.SqlServer, "unconverted"),
         ];
+
+    /// <summary>図に書ける綴りと、その綴りで宣言した列を取り込むと返る表記（実 Oracle の実測）</summary>
+    private static IEnumerable<DialectTypeRow> OracleSpellingRows()
+    {
+        const string wired =
+            "Oracle の capabilities は正規化と参照アクションの畳み込みを配線している";
+
+        (string Input, string Expected)[] rows =
+        [
+            // 数値の別名（OracleTypeNotation.TypeNameAliases）。精度を省いた DECIMAL の仲間はスケール 0
+            ("DECIMAL", "NUMBER(*,0)"),
+            ("NUMERIC", "NUMBER(*,0)"),
+            ("DEC", "NUMBER(*,0)"),
+            ("dec", "NUMBER(*,0)"),
+            // NUMBER(*) は小数を持てるが、DECIMAL(*) はスケール 0
+            ("DECIMAL(*)", "NUMBER(*,0)"),
+            ("numeric( * )", "NUMBER(*,0)"),
+            ("DECIMAL(*,0)", "NUMBER(*,0)"),
+            ("DEC(*,2)", "NUMBER(*,2)"),
+            ("DECIMAL(10)", "NUMBER(10)"),
+            ("DECIMAL(10,0)", "NUMBER(10)"),
+            ("DECIMAL(10,2)", "NUMBER(10,2)"),
+            ("NUMERIC(10,2)", "NUMBER(10,2)"),
+            ("DEC( 10 , 2 )", "NUMBER(10,2)"),
+            ("DECIMAL(10,-2)", "NUMBER(10,-2)"),
+            ("REAL", "FLOAT(63)"),
+            ("DOUBLE PRECISION", "FLOAT(126)"),
+            ("double  precision", "FLOAT(126)"),
+            // 文字列の別名
+            ("VARCHAR(10)", "VARCHAR2(10)"),
+            ("varchar(10)", "VARCHAR2(10)"),
+            ("VARCHAR(10 CHAR)", "VARCHAR2(10 CHAR)"),
+            ("CHARACTER VARYING(10)", "VARCHAR2(10)"),
+            ("CHAR VARYING(10)", "VARCHAR2(10)"),
+            ("CHARACTER(10)", "CHAR(10)"),
+            ("NATIONAL CHARACTER(10)", "NCHAR(10)"),
+            ("NATIONAL CHAR(10)", "NCHAR(10)"),
+            ("NATIONAL CHARACTER VARYING(10)", "NVARCHAR2(10)"),
+            ("NATIONAL CHAR VARYING(10)", "NVARCHAR2(10)"),
+            ("NCHAR VARYING(10)", "NVARCHAR2(10)"),
+            ("LONG VARCHAR", "LONG"),
+            // 長さを省いた固定長は 1
+            ("CHAR", "CHAR(1)"),
+            ("char", "CHAR(1)"),
+            ("NCHAR", "NCHAR(1)"),
+            ("CHARACTER", "CHAR(1)"),
+            // 単位語：BYTE は既定なので落とし、CHAR は残す
+            ("VARCHAR2(50 BYTE)", "VARCHAR2(50)"),
+            ("varchar2(50 byte)", "VARCHAR2(50)"),
+            ("CHAR(10 BYTE)", "CHAR(10)"),
+            ("CHAR(10 CHAR)", "CHAR(10 CHAR)"),
+            ("VARCHAR2( 50 CHAR )", "VARCHAR2(50 CHAR)"),
+            ("VARCHAR2(50  CHAR)", "VARCHAR2(50 CHAR)"),
+            // 空白（語の間は 1 つ・括弧の前後は無し）
+            ("VARCHAR2 (50)", "VARCHAR2(50)"),
+            ("VARCHAR2( 50 )", "VARCHAR2(50)"),
+            ("RAW (16)", "RAW(16)"),
+            ("FLOAT ( 63 )", "FLOAT(63)"),
+            ("LONG  RAW", "LONG RAW"),
+            // 区間の桁の既定（年・日は 2、秒は 6）
+            ("INTERVAL DAY TO SECOND", "INTERVAL DAY(2) TO SECOND(6)"),
+            ("interval  day  to  second", "INTERVAL DAY(2) TO SECOND(6)"),
+            ("INTERVAL DAY(3) TO SECOND", "INTERVAL DAY(3) TO SECOND(6)"),
+            ("INTERVAL DAY TO SECOND(3)", "INTERVAL DAY(2) TO SECOND(3)"),
+            ("INTERVAL DAY (3) TO SECOND ( 0 )", "INTERVAL DAY(3) TO SECOND(0)"),
+            ("INTERVAL YEAR TO MONTH", "INTERVAL YEAR(2) TO MONTH"),
+            ("INTERVAL YEAR ( 4 ) TO MONTH", "INTERVAL YEAR(4) TO MONTH"),
+            // 規則の無い表記は綴りを変えない
+            ("varchar2(50)", "varchar2(50)"),
+            ("NUMBER", "NUMBER"),
+            ("BINARY_DOUBLE", "BINARY_DOUBLE"),
+            ("UROWID(100)", "UROWID(100)"),
+            ("SDO_GEOMETRY", "SDO_GEOMETRY"),
+            ("\"MDSYS\".\"SDO_GEOMETRY\"", "\"MDSYS\".\"SDO_GEOMETRY\""),
+        ];
+
+        foreach (var (input, expected) in rows)
+        {
+            yield return Normalize(
+                    $"normalize-oracle-spelling-{OracleSlug(input)}",
+                    "Normalize: 取込が返す表記へ寄せる",
+                    input
+                )
+                .Expect(DialectNames.Oracle, $"ok {expected}");
+        }
+
+        // 外部キーの両端に並べられる組か（同じ型の別の綴り）。違う型の組は対照
+        (string Left, string Right, string Spec)[] pairs =
+        [
+            ("VARCHAR2(50)", "VARCHAR2(50 BYTE)", "same"),
+            ("NUMBER(10)", "DECIMAL(10)", "same"),
+            ("INTEGER", "NUMERIC", "same"),
+            ("VARCHAR2(50 CHAR)", "VARCHAR2(50 BYTE)", "different"),
+            ("REAL", "DOUBLE PRECISION", "different"),
+            ("NUMBER", "DECIMAL", "different"),
+            ("CHAR", "CHAR(1 CHAR)", "different"),
+        ];
+
+        foreach (var (left, right, spec) in pairs)
+        {
+            yield return SameType(
+                    $"same-type-oracle-spelling-{OracleSlug(left)}-vs-{OracleSlug(right)}",
+                    wired,
+                    left,
+                    right
+                )
+                .Expect(DialectNames.Oracle, spec);
+        }
+
+        // 同義語も、取り込んだ表記と同じ型・同じ正規型として読む（長さを省いた固定長には長さ 1 を読ませない）
+        (string Native, string Map, string Parse)[] synonyms =
+        [
+            ("INT", "ok type=decimal p=- s=- fallback=0", "ok kind=Decimal p=- s=0"),
+            ("DECIMAL", "ok type=decimal p=- s=- fallback=0", "ok kind=Decimal p=- s=0"),
+            ("numeric", "ok type=decimal p=- s=- fallback=0", "ok kind=Decimal p=- s=0"),
+            ("DEC", "ok type=decimal p=- s=- fallback=0", "ok kind=Decimal p=- s=0"),
+            ("DECIMAL(*)", "ok type=decimal p=- s=- fallback=0", "ok kind=Decimal p=- s=0"),
+            ("DECIMAL(1)", "ok type=bool fallback=0", "ok kind=Boolean"),
+            ("DECIMAL(3)", "ok type=byte fallback=0", "ok kind=TinyInt"),
+            ("DECIMAL(5)", "ok type=short fallback=0", "ok kind=SmallInt"),
+            ("DECIMAL(10)", "ok type=int fallback=0", "ok kind=Int32"),
+            ("NUMERIC(19,0)", "ok type=long fallback=0", "ok kind=Int64"),
+            ("DECIMAL(10,2)", "ok type=decimal p=10 s=2 fallback=0", "ok kind=Decimal p=10 s=2"),
+            ("DEC( 10 , 2 )", "ok type=decimal p=10 s=2 fallback=0", "ok kind=Decimal p=10 s=2"),
+            ("REAL", "ok type=double fallback=0", "ok kind=Float64"),
+            ("DOUBLE PRECISION", "ok type=double fallback=0", "ok kind=Float64"),
+            ("double  precision", "ok type=double fallback=0", "ok kind=Float64"),
+            ("VARCHAR(10)", "ok type=string maxlen=10 fallback=0", "ok kind=AnsiString len=10"),
+            (
+                "CHARACTER VARYING(10)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=AnsiString len=10"
+            ),
+            (
+                "CHAR VARYING(10 CHAR)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=AnsiString len=10"
+            ),
+            ("CHARACTER", "ok type=string maxlen=- fallback=0", "ok kind=AnsiFixedString len=-"),
+            (
+                "CHARACTER(10)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=AnsiFixedString len=10"
+            ),
+            (
+                "NATIONAL CHARACTER(10)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=FixedString len=10"
+            ),
+            (
+                "NATIONAL CHAR(10)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=FixedString len=10"
+            ),
+            (
+                "NATIONAL CHARACTER VARYING(10)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=String len=10"
+            ),
+            (
+                "NATIONAL CHAR VARYING(10)",
+                "ok type=string maxlen=10 fallback=0",
+                "ok kind=String len=10"
+            ),
+            ("NCHAR VARYING(10)", "ok type=string maxlen=10 fallback=0", "ok kind=String len=10"),
+            ("LONG VARCHAR", "ok type=string maxlen=- fallback=0", "ok kind=AnsiString len=-1"),
+            // 読めないままの型（代替の string）
+            ("INTERVAL DAY TO SECOND", "ok type=string fallback=1", ""),
+            ("UROWID(100)", "ok type=string fallback=1", ""),
+        ];
+
+        foreach (var (native, map, parse) in synonyms)
+        {
+            yield return Map(
+                    $"map-oracle-synonym-{OracleSlug(native)}",
+                    "同義語は、取り込むと返る型と同じ C# の型へマップされる",
+                    native
+                )
+                .Expect(DialectNames.Oracle, map);
+
+            if (parse.Length > 0)
+            {
+                yield return Parse(
+                        $"parse-oracle-synonym-{OracleSlug(native)}",
+                        "同義語を、取り込むと返る型と同じ正規型へ解析できる",
+                        native
+                    )
+                    .Expect(DialectNames.Oracle, parse);
+            }
+        }
+
+        // 型マッパーは括弧の内側の空白と単位語を長さの一部として読む
+        foreach (var native in new[] { "VARCHAR2( 50 )", "VARCHAR2( 50 CHAR )" })
+        {
+            yield return Map(
+                    $"map-oracle-length-spaced-inside-{OracleSlug(native)}",
+                    "括弧の内側に空白のある長さも読む",
+                    native
+                )
+                .Expect(DialectNames.Oracle, "ok type=string maxlen=50 fallback=0");
+        }
+    }
+
+    /// <summary>Oracle の綴りから行 Id の部分を作る（大文字の綴りを既定とし、小文字を含む綴りにだけ印を付ける）</summary>
+    private static string OracleSlug(string text) =>
+        SpellingSlug(text.ToLowerInvariant())
+        + (text.Any(char.IsAsciiLetterLower) ? "-lowercase" : string.Empty);
 }

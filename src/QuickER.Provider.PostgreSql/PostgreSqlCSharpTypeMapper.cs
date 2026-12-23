@@ -67,12 +67,19 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
 
         // 配列型（integer[] / varchar(20)[] / 多次元表記）は要素型へ解決してから [] を足す。
         // PostgreSQL の多次元配列は 1 次元と同じ型（Npgsql も要素型の 1 次元配列を返す）ため [] は 1 つへ畳む
-        if (ArraySuffixRegex().Match(normalized) is { Success: true } suffix)
+        if (
+            PostgreSqlTypeNotation.ArraySuffixPattern().Match(normalized) is
+            { Success: true } suffix
+        )
         {
             return Array(Map(normalized[..suffix.Index]));
         }
 
-        var baseType = ResolveAlias(GetBaseType(normalized));
+        var arguments = TypeArgumentsRegex().Match(normalized);
+        var baseType = ResolveBaseType(
+            GetBaseType(normalized),
+            arguments.Success ? arguments.Value.Trim('(', ')', ' ') : null
+        );
         var maxLength = TryGetLength(normalized);
         var (precision, scale) = TryGetPrecisionScale(normalized);
 
@@ -100,10 +107,13 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
             // 黙って落とす（1.01:00 は 01:00、-01:00 は 23:00 で保存される）。time の列にだけ列の型を教え、範囲（0〜24:00:00）の外の
             // 値の書き込みを DB に断らせる（範囲の外の値との比較は PostgreSqlQueryParameterInterceptor が interval で束縛し直す）
             "time" => Value("TimeSpan") with { EfCoreColumnType = "time" },
-            // timetz は「時刻＋オフセット」。Npgsql が返す CLR 型は DateTimeOffset で、
+            // time with time zone は「時刻＋オフセット」。Npgsql が返す CLR 型は DateTimeOffset で、
             // TimeSpan で受けると読み取り自体が InvalidCastException になる（実 PG で実測）。
             // DateTimeOffset の既定の対応は timestamp with time zone で、UTC 以外のオフセットを断るので列の型を教える
-            "timetz" => Value("DateTimeOffset") with { EfCoreColumnType = "time with time zone" },
+            "time with time zone" => Value("DateTimeOffset") with
+            {
+                EfCoreColumnType = "time with time zone",
+            },
             "uuid" => Value("Guid"),
             // interval / inet / cidr は Npgsql が文字列として読めない（GetFieldValue<string> が InvalidCastException＝
             // その列を持つ表の行の組み立てが丸ごと失敗する）。Npgsql 10 が返す CLR 型へ写す（実 PostgreSQL 16 で実測。
@@ -203,34 +213,20 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
     /// 括弧より後ろを切り捨てるのではなく<b>括弧の部分だけを取り除く</b>。PostgreSQL は
     /// <c>timestamp(6) with time zone</c> / <c>time(3) with time zone</c> のように<b>括弧の後ろへ</b>
     /// 時間帯の語を置くため、切り捨てると時間帯の情報ごと落ちて <c>timestamp</c> / <c>time</c> に見え、
-    /// 別名解決（<see cref="ResolveAlias"/>）が <c>timestamptz</c> / <c>timetz</c> へ到達できない。
+    /// 別名の解決が <c>timestamptz</c> / <c>time with time zone</c> へ到達できない。
     /// </remarks>
     private static string GetBaseType(string normalizedDataType) =>
         WhitespaceRegex()
             .Replace(TypeArgumentsRegex().Replace(normalizedDataType, " "), " ")
             .Trim();
 
-    /// <summary>PostgreSQL の型別名を代表表記へ解決する（例: <c>int4</c> → <c>integer</c>）</summary>
-    private static string ResolveAlias(string baseType) =>
-        baseType switch
-        {
-            "character varying" => "varchar",
-            "character" or "bpchar" => "char",
-            "int" or "int4" => "integer",
-            "int2" => "smallint",
-            "int8" => "bigint",
-            "bool" => "boolean",
-            "float4" => "real",
-            "float8" => "double precision",
-            "decimal" => "numeric",
-            "timestamp without time zone" => "timestamp",
-            "timestamp with time zone" => "timestamptz",
-            "time without time zone" => "time",
-            "time with time zone" => "timetz",
-            // 範囲の修飾つき（interval day to second(3) 等）も同じ interval 型
-            _ when baseType.StartsWith("interval ", StringComparison.Ordinal) => "interval",
-            _ => baseType,
-        };
+    /// <summary>基本型名の別名を解決する（範囲の修飾つきの <c>interval day to second</c> などは <c>interval</c>）</summary>
+    /// <param name="baseType">括弧の部分を除いた型名</param>
+    /// <param name="args">括弧の中の文字列（括弧が無ければ null）</param>
+    private static string ResolveBaseType(string baseType, string? args) =>
+        baseType.StartsWith("interval ", StringComparison.Ordinal)
+            ? "interval"
+            : PostgreSqlTypeNotation.ResolveAlias(baseType, args);
 
     /// <summary>
     /// 長さ指定から最大長を抽出する
@@ -287,10 +283,6 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
         return (precision, scale);
     }
 
-    /// <summary>型表記の末尾に続く配列の角括弧（多次元表記を含む）に一致する正規表現を生成する</summary>
-    [GeneratedRegex(@"(\s*\[\s*\])+\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex ArraySuffixRegex();
-
     /// <summary>括弧の引数部（長さ・精度・空間型のパラメータ）を検出する正規表現</summary>
     [GeneratedRegex(@"\([^)]*\)", RegexOptions.CultureInvariant)]
     private static partial Regex TypeArgumentsRegex();
@@ -300,7 +292,7 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
     private static partial Regex WhitespaceRegex();
 
     /// <summary>長さ指定 "(数値)" を検出する正規表現</summary>
-    [GeneratedRegex(@"\(([0-9]+)\)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\(\s*([0-9]+)\s*\)", RegexOptions.CultureInvariant)]
     private static partial Regex LengthRegex();
 
     /// <summary>numeric の "(精度)" または "(精度,スケール)" を検出する正規表現</summary>

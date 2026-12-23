@@ -112,13 +112,11 @@ internal static class FormatRoundTripKnownFailures
                 .. new[]
                 {
                     "dbml-quoted-array-type",
-                    "dbml-quoted-type-with-spaces-double-precision",
                     "dbml-quoted-type-with-spaces-timestamp",
                     "dbml-type-with-double-quote-my-type",
                     "dbml-type-with-double-quote-mytype",
                     "dbml-type-with-double-quote-od-d-10",
                     "mermaid-empty-data-type",
-                    "mermaid-data-type-token-double-precision",
                     "mermaid-data-type-token-enum-a-b",
                     "mermaid-data-type-token-integer-array",
                     "mermaid-data-type-token-quoted-mytype",

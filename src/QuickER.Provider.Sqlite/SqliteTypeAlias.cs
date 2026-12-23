@@ -38,6 +38,9 @@ internal static partial class SqliteTypeAlias
             "smallmoney" => "money",
             // image は blob と同じ無制限バイナリ（byte[] で書く値は blob のまま保存される）
             "image" => "blob",
+            // dec と binary varying は SQL Server の decimal・varbinary の別名で、SQLite でも代表名と同じ NUMERIC アフィニティ
+            "dec" => "decimal",
+            "binary varying" => "varbinary",
             var name => name,
         };
 

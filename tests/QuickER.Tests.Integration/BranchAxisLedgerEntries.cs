@@ -4899,6 +4899,9 @@ internal static class BranchAxisLedgerEntries
             ["fix-g1a"] = DirectionPositionIrrelevant(
                 "前後の名指しは文の並びを歩いた制約の身元で外す文と付ける文を組み、外部キーのどちらの端の変更か・キーの中の列の位置で分岐しない"
             ),
+            ["tn-type-spelling"] = DirectionPositionIrrelevant(
+                "型の比較は両側へ同じ正規化を当てる対称な判定で、外部キーのどちらの端の綴りかとキーの中の列の位置を読まない"
+            ),
             ["fix-el"] = DirectionPositionIrrelevant(
                 "除外の周は規則の表を順に回して取り下げを当てるだけで、外部キーの向きとキーの中の列の位置を読まない"
             ),
@@ -12266,6 +12269,96 @@ internal static class BranchAxisLedgerEntries
     /// <summary>同期の計画の領域の答えだけの項目</summary>
     private static IEnumerable<BranchAxisItem> SyncPlanAnswerOnlyItems =>
         [
+            AnswerOnly(
+                "tn-type-spelling",
+                "図に書いた型の別名・省いた長さ・空白が取込の表記と一致せず、同期しても差分が残り、片端だけの別の綴りで外部キーが張られず、長さを変えると MySQL の national 系の綴りが断られるか照合順序が消えた",
+                SyncPlan,
+                Dialects,
+                [],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Decl(
+                        "SyncDialectCapabilities.NormalizeTypeNotation",
+                        "方言ごとの正規化が型の別名・省いた引数・空白を取込の表記へ寄せ、差分・外部キーの両端の型の比較・外部キーの型の組の判定がこの宣言だけを通して比べる。どの方言の綴りも、型の表の正規化の行と実 DB の閉包（*TypeNotationIntegrationTests）が照らす"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    In("selected"),
+                    [
+                        Out(
+                            "table-rebuild",
+                            Accept(
+                                    "再構築は図の綴りのまま新しい表を作り、型の比較は差分の段で済んでいる"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept("型の比較は 2 つの表記だけを読み、文の由来を読まない")
+                                .Within(SyncPlanWholeScope),
+                            "implicit-fk",
+                            "implicit-pk",
+                            "implicit-unique",
+                            "collateral-fk",
+                            "fk-alter-columns",
+                            "fk-alter-action",
+                            "fk-alter-parent",
+                            "unique-alter-renamed"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "型の比較も書く型の選び方も、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "型の比較は参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-kind",
+                    "型の比較は 2 つの表記だけを読み、列がどのキーに入るかを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith(
+                            "type-spelling-only",
+                            Expect("realdb-fk-add-respelled-type-pg-integer-int4"),
+                            Expect("realdb-fk-add-respelled-type-mysql-int-int4"),
+                            Expect("realdb-fk-add-respelled-type-oracle-number-scale-zero"),
+                            Expect("realdb-fk-add-respelled-type-sqlserver-int-integer")
+                        ),
+                        .. In("string-length", "type-kind"),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "綴りをそろえた後の比較は一致か不一致かだけで、数値の幅・精度の違いで分岐しない（照合順序を保つ枝は文字列型だけを通る）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "integer-width",
+                            "fixed-variable-swap",
+                            "precision-scale"
+                        ),
+                        .. OutEach(
+                            Accept("型の表記を読まない変更").Within(SyncPlanWholeScope),
+                            "nullability",
+                            "not-null",
+                            "drop-column",
+                            "drop-column-read-by-generated"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "name-scope",
+                    "型の比較は制約の名前を読まない",
+                    SyncPlanWholeScope
+                )
+            ),
             AnswerOnly(
                 "pb1",
                 "Oracle で、新しい主キーと同じ列集合になって暗黙に外す live の一意制約を残る制約に数え、同じ名前の一意制約の追加を偽の理由で外した（review-measure3 v4）",

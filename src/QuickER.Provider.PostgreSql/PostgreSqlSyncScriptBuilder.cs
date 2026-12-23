@@ -170,16 +170,21 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     }
 
     /// <summary>型の表記が照合順序を持つ文字列型（配列を含む）か</summary>
-    private static bool IsCollatableType(string type) =>
-        type.Split('(')[0].Replace("[]", string.Empty).Trim().ToLowerInvariant()
+    /// <remarks>
+    /// 判定は括弧と <c>[]</c> より前の基本の名前を、空白をそろえて別名（<see cref="PostgreSqlTypeNotation.TypeNameAliases"/>）を
+    /// 解いてから行う。
+    /// </remarks>
+    private static bool IsCollatableType(string type)
+    {
+        var name = TypeNotationParts.NormalizeSpacing(type.Split('(', '[')[0]).ToLowerInvariant();
+
+        return PostgreSqlTypeNotation.ResolveAlias(name)
             is "text"
                 or "varchar"
-                or "character varying"
                 or "char"
-                or "character"
-                or "bpchar"
                 or "citext"
                 or "name";
+    }
 
     /// <summary>主キー変更の解除フェーズ（旧主キー制約の DROP）文を生成する</summary>
     /// <remarks>
