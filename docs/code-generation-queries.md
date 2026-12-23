@@ -517,7 +517,7 @@ A named query can name navigations to load together with its rows: "Include (loa
 Each one is a relationship of the query's table and one of its ends.
 The parent end loads the parent reference of each row (`order.Customer`).
 The child end loads the child collection (`order.OrderLines`), or the single child of a one-to-one relationship.
-A self-referencing relationship has only the child end.
+A self-referencing relationship has both ends on the query's table: the parent end loads `employee.Manager`, the child end loads `employee.Employees`, and a query can name both.
 The depth is one: the navigations of the loaded rows are not followed further.
 Write the chain yourself on `Query()` (`Include(...).ThenInclude(...)`) when you need more.
 
@@ -533,7 +533,7 @@ The generated method calls `.Include(x => x.Navigation)` right after `Query()`, 
 The SQL Server repository still reads them in one statement.
 
 A navigation the generator cannot use is left out with a warning that names the query and the relationship, and the rest of the query is generated.
-That covers a relationship no longer in the diagram, an end without a navigation (many-to-many, a composite key, unresolved columns, or the parent end of a self-reference), an end that cannot be reached because the query's table is not at the other end of the relationship, and the same navigation given twice.
+That covers a relationship no longer in the diagram, an end without a navigation (many-to-many, a composite key, or unresolved columns), an end that cannot be reached because the query's table is not at the other end of the relationship, and the same navigation given twice.
 It also covers an end whose table (the child table of a child end, the parent table of a parent end) does not have a single-column primary key: the generated repositories and the in-memory store read the rows a navigation reaches by a single key.
 A query of another shape (a count, a projection, raw SQL, and so on) gets one warning and none of its navigations.
 The dialog and `set_query` refuse these before saving, so the warnings come from a diagram that changed later or a file edited by hand.
@@ -559,8 +559,9 @@ Each call builds new entities from the confirmed values.
 A parent reference is set when the edit model holds a parent edit model and the row's foreign key matches the parent's key; otherwise it is null.
 Parents of parents are converted the same way (an order line's order, and that order's customer).
 The children a graph save follows are converted as rows of their own, but a parent's own children are not.
-A self-referencing relationship generates no parent reference, so a tree is built in the child direction only.
 Within one conversion, one parent row becomes one entity: the same instance, or, for a row that is not new, the same single-column primary key.
+In a self-referencing table the same row can be both a row of the list and the parent another row holds, as two edit models.
+The entity then takes its columns and parent references from the row of the list, so an edit to a manager's row shows on every employee under that manager, wherever the manager stands in the list.
 Pass the same `DisplayEntityContext` to several calls to share parents across them.
 The collection form leaves out rows marked for removal and rows taken out with `Remove`; a removed row passed on its own is converted.
 The mapper's `OnDisplayEntityApplied` hook runs once for each entity a conversion builds, and `OnEntityApplied` does not run.

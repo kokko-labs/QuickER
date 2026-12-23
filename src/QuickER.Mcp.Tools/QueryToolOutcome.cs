@@ -250,10 +250,22 @@ public enum QueryToolDiagnosticCode
     IncludeTableNotFound,
 
     /// <summary>
-    /// includes の table へクエリの表から直接たどれるナビゲーションが無い（多対多・複合・自己参照の親の端を含む）。
+    /// includes の table へクエリの表から直接たどれるナビゲーションが無い（多対多・複合を含む）。
     /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名・<see cref="QueryToolDiagnostic.Detail"/>＝指定した制約名（無ければ null）
     /// </summary>
     IncludeRelationshipNotFound,
+
+    /// <summary>
+    /// includes の end が受け付ける値（parent・child）でない。
+    /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名・<see cref="QueryToolDiagnostic.Detail"/>＝入力の end
+    /// </summary>
+    IncludeInvalidEnd,
+
+    /// <summary>
+    /// includes の table へのリレーションはあるが、相手の表が指定した end の側に無い（自己参照でないリレーションに合わない端を付けた）。
+    /// <see cref="QueryToolDiagnostic.Table"/>＝相手の表名・<see cref="QueryToolDiagnostic.Detail"/>＝指定した端（parent・child）
+    /// </summary>
+    IncludeEndMismatch,
 
     /// <summary>
     /// includes の table へのリレーションが 2 本以上あり、constraint_name で選ぶ必要がある。

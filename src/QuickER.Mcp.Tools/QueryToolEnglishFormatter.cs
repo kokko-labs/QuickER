@@ -196,8 +196,12 @@ public static class QueryToolEnglishFormatter
             QueryToolDiagnosticCode.IncludeTableNotFound =>
                 $"includes table '{d.Table}' not found in the diagram.",
             QueryToolDiagnosticCode.IncludeRelationshipNotFound => d.Detail is null
-                ? $"includes table '{d.Table}' is not directly related to this table by a relationship that has a navigation (many-to-many, composite-key, and the parent end of a self-reference have none)."
+                ? $"includes table '{d.Table}' is not directly related to this table by a relationship that has a navigation (many-to-many and composite-key relationships have none)."
                 : $"includes table '{d.Table}' has no relationship with constraint name '{d.Detail}' that this table can navigate.",
+            QueryToolDiagnosticCode.IncludeInvalidEnd =>
+                $"includes table '{d.Table}': end must be 'parent' or 'child' (got '{d.Detail}').",
+            QueryToolDiagnosticCode.IncludeEndMismatch =>
+                $"includes table '{d.Table}' is not a {d.Detail} of this table (the relationship runs the other way); omit 'end' or give the other value.",
             QueryToolDiagnosticCode.IncludeAmbiguous =>
                 $"includes table '{d.Table}' is related to this table by more than one relationship ({d.Detail}); give 'constraint_name' to choose one.",
             QueryToolDiagnosticCode.IncludeUnsupportedShape =>

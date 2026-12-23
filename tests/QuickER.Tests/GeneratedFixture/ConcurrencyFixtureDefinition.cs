@@ -64,6 +64,10 @@ namespace QuickER.Tests.GeneratedConcurrencyFixture;
 /// （<see cref="AddIdNamedColumnTables"/>）。
 /// </para>
 /// <para>
+/// あわせて、自分の表への外部キーと行バージョンを持つ 2 表（<c>folders</c>・<c>racks</c>）を置く
+/// （<see cref="AddSelfReferenceVersionTables"/>）。
+/// </para>
+/// <para>
 /// あわせて「DB 採番列は EditModel の入力必須にしない」も本図で固定する。VO 有無に依らず rowversion 列は
 /// <c>IsRequired=false</c>／Mapper は「入力があるときだけ代入」になり、新規行の EditModel 保存が成立する。
 /// </para>
@@ -468,6 +472,7 @@ public static class ConcurrencyFixtureDefinition
         AddExcludedBlobAlternateKeyTables(diagram);
         AddHookRereadKeyTables(diagram);
         AddIdNamedColumnTables(diagram);
+        AddSelfReferenceVersionTables(diagram);
 
         return diagram;
     }
@@ -995,4 +1000,147 @@ public static class ConcurrencyFixtureDefinition
             DataType = "nvarchar(30)",
             IsNullable = false,
         };
+
+    private static readonly Guid FolderId = new("d1000000-0000-0000-0000-000000000001");
+    private static readonly Guid FolderPkColId = new("d1000000-0000-0000-0000-000000000002");
+    private static readonly Guid FolderNameColId = new("d1000000-0000-0000-0000-000000000003");
+    private static readonly Guid FolderParentColId = new("d1000000-0000-0000-0000-000000000004");
+    private static readonly Guid FolderRowVerColId = new("d1000000-0000-0000-0000-000000000005");
+    private static readonly Guid RelFolderParent = new("d1000000-0000-0000-0000-000000000101");
+    private static readonly Guid RackId = new("d2000000-0000-0000-0000-000000000001");
+    private static readonly Guid RackPkColId = new("d2000000-0000-0000-0000-000000000002");
+    private static readonly Guid RackNameColId = new("d2000000-0000-0000-0000-000000000003");
+    private static readonly Guid RackParentColId = new("d2000000-0000-0000-0000-000000000004");
+    private static readonly Guid RackRowVerColId = new("d2000000-0000-0000-0000-000000000005");
+    private static readonly Guid RackCodeColId = new("d2000000-0000-0000-0000-000000000006");
+    private static readonly Guid RackTwinColId = new("d2000000-0000-0000-0000-000000000007");
+    private static readonly Guid RackCodeUniqueId = new("d2000000-0000-0000-0000-000000000008");
+    private static readonly Guid RelRackParent = new("d2000000-0000-0000-0000-000000000101");
+    private static readonly Guid RelRackTwin = new("d2000000-0000-0000-0000-000000000102");
+
+    /// <summary>
+    /// 自分の表への外部キーと行バージョンを持つ 2 表を足す（<c>BackendParitySqlServerRuntimeTests</c> のケース
+    /// <c>self-reference-version-*</c>）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>folders</c>: <c>folder_id</c>（int・PK）／<c>name</c>（nvarchar(50)・NOT NULL）／<c>parent_id</c>（int・NULL 許容・
+    /// <c>folders.folder_id</c> への FK）／<c>row_ver</c>（rowversion・NOT NULL）。更新は SaveChanges だけが書く。
+    /// </para>
+    /// <para>
+    /// <c>racks</c>: 同じ 4 列（<c>rack_id</c>・<c>name</c>・<c>parent_id</c>・<c>row_ver</c>）と、<c>code</c>（nvarchar(20)・NOT NULL・
+    /// 一意制約）／<c>twin_code</c>（nvarchar(20)・NULL 許容・<c>racks.code</c> への FK）。<c>code</c> が代替キーになるので、EF Core 版の
+    /// 更新は代替キーを自分で書く経路を通る。
+    /// </para>
+    /// </remarks>
+    private static void AddSelfReferenceVersionTables(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            KeyShapeTable(
+                FolderId,
+                "folders",
+                KeyShapeKey(FolderPkColId, "folder_id", "int"),
+                NameColumn(FolderNameColId),
+                SelfForeignKey(FolderParentColId, "parent_id", "int"),
+                RowVersion(FolderRowVerColId)
+            )
+        );
+
+        var rack = KeyShapeTable(
+            RackId,
+            "racks",
+            KeyShapeKey(RackPkColId, "rack_id", "int"),
+            new Column
+            {
+                Id = RackCodeColId,
+                Name = "code",
+                DataType = "nvarchar(20)",
+                IsNullable = false,
+            },
+            NameColumn(RackNameColId),
+            SelfForeignKey(RackParentColId, "parent_id", "int"),
+            SelfForeignKey(RackTwinColId, "twin_code", "nvarchar(20)"),
+            RowVersion(RackRowVerColId)
+        );
+        rack.UniqueConstraints.Add(
+            new UniqueConstraint
+            {
+                Id = RackCodeUniqueId,
+                Name = "UQ_racks_code",
+                ColumnIds = [RackCodeColId],
+            }
+        );
+        diagram.Entities.Add(rack);
+
+        diagram.Relationships.Add(
+            SelfRelationship(
+                RelFolderParent,
+                FolderId,
+                new(FolderPkColId, FolderParentColId),
+                "FK_folders_parent"
+            )
+        );
+        diagram.Relationships.Add(
+            SelfRelationship(
+                RelRackParent,
+                RackId,
+                new(RackPkColId, RackParentColId),
+                "FK_racks_parent"
+            )
+        );
+        diagram.Relationships.Add(
+            SelfRelationship(
+                RelRackTwin,
+                RackId,
+                new(RackCodeColId, RackTwinColId),
+                "FK_racks_twin"
+            )
+        );
+
+        static Column NameColumn(Guid id) =>
+            new()
+            {
+                Id = id,
+                Name = "name",
+                DataType = "nvarchar(50)",
+                IsNullable = false,
+            };
+
+        static Column SelfForeignKey(Guid id, string name, string type) =>
+            new()
+            {
+                Id = id,
+                Name = name,
+                DataType = type,
+                IsForeignKey = true,
+                IsNullable = true,
+            };
+
+        static Column RowVersion(Guid id) =>
+            new()
+            {
+                Id = id,
+                Name = "row_ver",
+                DataType = "rowversion",
+                IsNullable = false,
+            };
+
+        static Relationship SelfRelationship(
+            Guid id,
+            Guid table,
+            RelationshipColumnPair pair,
+            string name
+        ) =>
+            new()
+            {
+                Id = id,
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = table,
+                TargetEntityId = table,
+                ColumnPairs = [pair],
+                ConstraintName = name,
+                OnDelete = ForeignKeyReferentialAction.NoAction,
+                OnUpdate = ForeignKeyReferentialAction.NoAction,
+            };
+    }
 }

@@ -34,7 +34,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// （<c>ShipCustomer</c>）、親側は <c>{子の複数形}By{役割名}</c>（1 対 1 は <c>{子の単数形}By{役割名}</c>）。
     /// テーブル名だけで作ると同じ名前のメンバーが 2 つできてコンパイルできない（列名を変えても解消しない）。
     /// 1 本だけの組は従来の名前のまま（既存の生成物を変えない）で、組の全リレーションを同じ規則で名付けるので
-    /// リレーションの並び順に依らない。自己参照（親表＝子表）も同じ規則で、子側のナビゲーションは作られない。
+    /// リレーションの並び順に依らない。自己参照（親表＝子表）の親側（子へのナビゲーション）も
+    /// 同じ規則で、子側（親参照）だけは <see cref="NameSelfReferenceParents"/> が最後に役割名で決める。
     /// </para>
     /// <para>
     /// 2 つのテーブルの間に両方向のリレーションがあると、向きごとの組の規則だけでは名前がぶつかることがある
@@ -106,7 +107,144 @@ internal sealed partial class CSharpGenerationModelBuilder
             }
         }
 
+        NameSelfReferenceParents(diagram, navigable, names);
         return names;
+    }
+
+    /// <summary>自己参照（親表＝子表）のリレーションの親参照の名前を、ほかの名前が全部決まった後に決める</summary>
+    /// <remarks>
+    /// <para>
+    /// 名前は 1 本だけでも外部キーの列の役割名（<c>parent_id</c> なら <c>Parent</c>）。親の単数形にすると、クラスと同じ語が
+    /// 「自分」と「親」のどちらを指すか読めない。
+    /// </para>
+    /// <para>
+    /// 役割名が同じ表のほかのメンバー（基底から見えるメンバーを含む）とぶつかるときだけ <c>{役割名}{表の単数形}</c>（<c>ParentCategory</c>）にする。動かすのは
+    /// 自己参照の親参照だけで、子へのナビゲーションとほかの表への親参照の名前は変えない。それでもぶつかる名前は
+    /// メンバー名の検査（<c>ValidateGeneratedMemberNames</c>）が Error で名指しする。
+    /// </para>
+    /// <para>
+    /// ぶつかりは大文字小文字を区別せずに、生成の構成に依らず全部のメンバーと比べる（オプションを切り替えても名前が
+    /// 変わらないため）。自己参照どうしのぶつかりは両方を動かすので、リレーションの並び順に依らない。
+    /// </para>
+    /// </remarks>
+    /// <param name="diagram">図</param>
+    /// <param name="navigable">ナビゲーションを作る全リレーション</param>
+    /// <param name="names">決まった名前（自己参照の親参照だけを書き換える）</param>
+    private void NameSelfReferenceParents(
+        ErDiagram diagram,
+        IReadOnlyList<(
+            Relationship Relationship,
+            Entity Source,
+            Entity Target,
+            Column Dependent
+        )> navigable,
+        Dictionary<Guid, RelationshipNavigationNames> names
+    )
+    {
+        foreach (var entity in diagram.Entities)
+        {
+            var parents = navigable
+                .Where(item => item.Source.Id == entity.Id && item.Target.Id == entity.Id)
+                .ToList();
+
+            if (parents.Count == 0)
+            {
+                continue;
+            }
+
+            var taken = CollectNamesTakenFromSelfReferenceParents(entity, navigable, names);
+            var singular = _nameConverter.ToNavigationName(entity.TableName, collection: false);
+            var current = parents.ToDictionary(
+                item => item.Relationship.Id,
+                item => _nameConverter.ToRoleName(item.Dependent.Name, entity.TableName)
+            );
+            var extended = new HashSet<Guid>();
+
+            // 動かした名前が別の自己参照の役割名とぶつかることがあるので、動かすものが無くなるまで繰り返す（動かすのは 1 本につき 1 回）
+            while (true)
+            {
+                var colliding = current
+                    .Where(pair =>
+                        !extended.Contains(pair.Key)
+                        && (
+                            taken.Contains(pair.Value)
+                            || current.Any(other =>
+                                other.Key != pair.Key
+                                && string.Equals(
+                                    other.Value,
+                                    pair.Value,
+                                    StringComparison.OrdinalIgnoreCase
+                                )
+                            )
+                        )
+                    )
+                    .Select(pair => pair.Key)
+                    .ToList();
+
+                if (colliding.Count == 0)
+                {
+                    break;
+                }
+
+                foreach (var id in colliding)
+                {
+                    current[id] += singular;
+                    extended.Add(id);
+                }
+            }
+
+            foreach (var (id, name) in current)
+            {
+                names[id] = names[id] with { Dependent = name };
+            }
+        }
+    }
+
+    /// <summary>自己参照の親参照が避ける名前（同じ表の列のメンバー・自己参照の親参照を除くナビゲーション・クラス名・固定メンバー）を集める</summary>
+    /// <remarks>EditModel がナビゲーションに添える裏のフィールド（<c>_parent</c>）は比べない。フィールドを宣言するメンバーはどれも本体の名前を並べて宣言するので、本体の名前だけで足りる。</remarks>
+    /// <param name="entity">自己参照を持つ表</param>
+    /// <param name="navigable">ナビゲーションを作る全リレーション</param>
+    /// <param name="names">決まった名前</param>
+    private HashSet<string> CollectNamesTakenFromSelfReferenceParents(
+        Entity entity,
+        IReadOnlyList<(
+            Relationship Relationship,
+            Entity Source,
+            Entity Target,
+            Column Dependent
+        )> navigable,
+        IReadOnlyDictionary<Guid, RelationshipNavigationNames> names
+    )
+    {
+        // 生成する識別子どうしを、エンティティを読み書きする JSON の規則（大文字小文字を区別しない）で比べる。図の名前の同一性ではない
+        var taken = new HashSet<string>(
+            GeneratedFixedMemberNames.EntityAndEditModelMembers,
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            _nameConverter.ToEntityClassName(entity.TableName),
+            _nameConverter.ToEditModelClassName(entity.TableName),
+        };
+
+        foreach (var column in entity.Columns)
+        {
+            taken.UnionWith(EditModelColumnMemberNames(_nameConverter.ToPropertyName(column.Name)));
+        }
+
+        foreach (var (relationship, source, target, _) in navigable)
+        {
+            if (source.Id == entity.Id)
+            {
+                taken.Add(names[relationship.Id].Principal);
+            }
+
+            if (target.Id == entity.Id && source.Id != entity.Id)
+            {
+                taken.Add(names[relationship.Id].Dependent);
+            }
+        }
+
+        return taken;
     }
 
     /// <summary>1 本のリレーションの親側・子側のナビゲーション名（役割名を使うかを指定する）</summary>
@@ -132,7 +270,8 @@ internal sealed partial class CSharpGenerationModelBuilder
 
     /// <summary>
     /// 2 つのテーブルの間のリレーションに付けた名前が、同じクラスで重なるか（大文字小文字を区別して）。
-    /// 親側の名前は親表のクラスに、子側の名前は子表のクラスに付く（自己参照は子側のナビゲーションを作らない）
+    /// 親側の名前は親表のクラスに、子側の名前は子表のクラスに付く（自己参照の子側は、
+    /// ほかの名前が決まった後にぶつからない名前を決めるので数えない）
     /// </summary>
     private static bool HasCollidingNavigations(
         IEnumerable<(

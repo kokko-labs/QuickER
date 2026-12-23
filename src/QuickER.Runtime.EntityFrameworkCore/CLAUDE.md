@@ -26,7 +26,7 @@ EF Core モード（`GenerateEfCoreRepositories`）の固定ランタイムと�
 - **EF Core 版の Include のある取得は、Include の木の外のナビゲーションを初期状態へ戻す**：戻さないと EF Core が同じ結果の行どうしを自分でつなぎ、同じクエリの答えが実装先で割れ、リモートでは循環が `[null]` で書かれる。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.queries.md`「Include の木の外のナビゲーションを戻す」
 
 ### 渡したエンティティのナビゲーションを変えない
-- **EF Core の保存と一括挿入は渡したエンティティのナビゲーションを変えない（`NavigationSnapshot`）。生成 DbContext の削除は `ClientNoAction`**：fix-up で子が消える・一括挿入の外部キーがナビゲーションで上書きされる・DB が断る削除が UPDATE で通る。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.graph-save.md`「渡したエンティティのナビゲーションを変えない」「削除の振る舞いとフックの順」
+- **EF Core のグラフ保存・一括挿入・直接の `InsertAsync`・`UpdateAsync` は渡したエンティティのナビゲーションを変えない（`NavigationSnapshot`）。生成 DbContext の削除は `ClientNoAction`**：fix-up で子が消える・一括挿入と自分自身を指す行の外部キーがナビゲーションで上書きされる・DB が断る削除が UPDATE で通る。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.graph-save.md`「渡したエンティティのナビゲーションを変えない」「削除の振る舞いとフックの順」
 
 ### 削除の振る舞いとフックの順
 - **Before のフックが false を返した行は、Entry の元の値を今の値にそろえてから Unchanged にする（新しい行は登録の前なので登録しないだけ）**：素の Unchanged だと、飛ばした削除・挿入を変更検出が UPDATE にし、Detached だと EF Core が飛ばした子を親のコレクションから外す。→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.graph-save.md`「削除の振る舞いとフックの順」

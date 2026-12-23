@@ -546,12 +546,12 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
 ### ナビゲーション名と外部キーの重複
 
 - `ResolveNavigationNames` は、2 つのテーブルの間の全リレーション（向きを問わない）ごとに、まず向きごとの規則（同じ（親表, 子表）に 2 本以上なら役割名）で名付ける
-  - その名前が同じクラスで重なる（Ordinal。親側の名前は親表、子側の名前は子表のクラス。自己参照は子側を作らない＝`HasCollidingNavigations`）ときだけ、その全リレーションを役割名で名付け直す
-  - 例：customers→profiles の 1 対 1 と profiles→customers の 1 対 1 は、customers に `Profile` を 2 つ作ってしまう
-- **重ならない組の名前は変えない**。名前が変わるのは、従来メンバー名の重複で生成エラーになっていた図だけ
+  - その名前が同じクラスで重なる（Ordinal・`HasCollidingNavigations`）ときだけ、その全リレーションを役割名で名付け直す
+- 自己参照の親参照だけは最後に決める（`NameSelfReferenceParents`）。いつも役割名で、同じ表か基底（`BaseMembers`）のメンバーと重なるときだけ表の単数形を足す（`ParentCategory`）。それも重なれば Error
+- **重ならない組の名前は変えない**
 - 同じ親・子・列ペアの外部キーが 2 本以上（単一列の列ペア・多対多でない＝ナビゲーションを作るもの）は、役割名でも区別できない
   - 生成前の検証 `ValidateDuplicateForeignKeys` が、DDL と同じ実効名（`ConstraintNames.ResolveForeignKeyNames`）で両方の制約名と列を名指しする `CodeGen_Error_DuplicateForeignKey` で止める（ビルダーへ届かないので、メンバー名の重複のエラーは出ない）
-- ガード：`NavigationNameCollisionTests`。mutation 実証済み
+- ガード：`NavigationNameCollisionTests`・`GeneratedFixedMemberDriftTests`。mutation 実証済み
 
 ## 同期の対象の判定
 

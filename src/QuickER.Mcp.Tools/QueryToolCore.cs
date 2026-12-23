@@ -716,6 +716,11 @@ public static class QueryToolCore
     /// 候補は生成器と同じ <see cref="QueryIncludeRules.Navigations"/>（クエリの表から直接たどれるナビゲーション。辿った先の
     /// 表の主キーの形を問わない＝主キーが 1 列でない表への指定は <see cref="QueryIncludeRules.Resolve"/> の違反で名指しする）。相手の表の名前で引き、同じ 2 表の間に候補が 2 つ以上あれば <c>constraint_name</c> で
     /// 絞る。制約名は要約が見せる名前（保存された名前、無ければ DDL が付ける名前）で照合する。
+    /// <para>
+    /// 自己参照は 1 本のリレーションが親と子の 2 つの候補を持つので、<c>end</c>（<c>parent</c> / <c>child</c>）で端を選ぶ。
+    /// 省けば自己参照は子の端、ほかのリレーションは表の名前で決まる端になる。自己参照でない相手に合わない端を付けた指定は、
+    /// 黙って読み替えずに断る。
+    /// </para>
     /// </remarks>
     private static List<QueryInclude> BuildIncludes(
         JsonElement args,
@@ -766,8 +771,22 @@ public static class QueryToolCore
                 continue;
             }
 
+            var endInput = GetString(item, "end");
+
+            if (!TryParseIncludeEnd(endInput, out var end))
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.IncludeInvalidEnd,
+                        Table: tableName,
+                        Detail: endInput
+                    )
+                );
+                continue;
+            }
+
             var constraintName = GetString(item, "constraint_name");
-            var matches = candidates
+            var reachable = candidates
                 .Where(candidate =>
                     SchemaNames.AreSame(candidate.Related.TableName, tableName)
                     && (
@@ -779,6 +798,23 @@ public static class QueryToolCore
                     )
                 )
                 .ToList();
+            var matches = reachable
+                .Where(candidate =>
+                    end is { } chosen ? candidate.End == chosen : !IsSelfReferenceParent(candidate)
+                )
+                .ToList();
+
+            if (matches.Count == 0 && reachable.Count > 0)
+            {
+                errors.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.IncludeEndMismatch,
+                        Table: tableName,
+                        Detail: end == QueryIncludeEnd.Parent ? "parent" : "child"
+                    )
+                );
+                continue;
+            }
 
             if (matches.Count == 0)
             {
@@ -819,6 +855,34 @@ public static class QueryToolCore
         }
 
         return includes;
+    }
+
+    /// <summary>自己参照の親の端か（<c>end</c> を省いた指定が選ばない端）</summary>
+    private static bool IsSelfReferenceParent(QueryIncludeTarget target) =>
+        target.End == QueryIncludeEnd.Parent
+        && target.Relationship.SourceEntityId == target.Relationship.TargetEntityId;
+
+    /// <summary>includes の要素の end の入力（parent / child）を端へ解釈する（未指定・空は null）</summary>
+    private static bool TryParseIncludeEnd(string? value, out QueryIncludeEnd? end)
+    {
+        end = null;
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case "parent":
+                end = QueryIncludeEnd.Parent;
+                return true;
+            case "child":
+                end = QueryIncludeEnd.Child;
+                return true;
+            default:
+                return false;
+        }
     }
 
     /// <summary>

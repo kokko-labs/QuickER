@@ -38,8 +38,8 @@ internal sealed record NavigableRelationshipEnds(
 /// （<c>ResolveNavigationNames</c>）・名前付きクエリの Include の判定（<see cref="Queries.QueryIncludeRules"/>）が
 /// 同じ規則を通す（写しを作ると、Include が指せるナビゲーションと生成されるナビゲーションが食い違う）。
 /// 判定の順は多対多 → 両端の表 → 複合 → 列の解決で、生成の警告の種類を決める。
-/// 自己参照（親と子が同じ表）は子の一覧のナビゲーションだけを作る（親参照を作らない）。それは
-/// <see cref="HasParentReference"/> が答える。
+/// ナビゲーションを作れるリレーションは、親の表に子へのナビゲーション、子の表に親参照を作る。自己参照（親と子が
+/// 同じ表）では、その 2 つが同じクラスに並ぶ。
 /// </para>
 /// </remarks>
 internal static class NavigableRelationship
@@ -92,8 +92,4 @@ internal static class NavigableRelationship
         ends = new NavigableRelationshipEnds(source, target, principalColumn, dependentColumn);
         return NavigableRelationshipKind.Navigable;
     }
-
-    /// <summary>ナビゲーションを作れるリレーションが、子の表に親参照のナビゲーションを作るか（自己参照は作らない）</summary>
-    public static bool HasParentReference(NavigableRelationshipEnds ends) =>
-        ends.Source.Id != ends.Target.Id;
 }

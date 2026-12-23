@@ -460,10 +460,16 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
     <value>includes のテーブル '{0}' が図にありません。</value>
   </data>
   <data name="QueryTool_Diag_IncludeRelationshipNotFound" xml:space="preserve">
-    <value>includes のテーブル '{0}' は、このテーブルからナビゲーションでたどれるリレーションで直接つながっていません（多対多・複合キー・自己参照の親の端はナビゲーションを持ちません）。</value>
+    <value>includes のテーブル '{0}' は、このテーブルからナビゲーションでたどれるリレーションで直接つながっていません（多対多・複合キーのリレーションはナビゲーションを持ちません）。</value>
   </data>
   <data name="QueryTool_Diag_IncludeRelationshipNotFoundByName" xml:space="preserve">
     <value>includes のテーブル '{0}' には、このテーブルからたどれる制約名 '{1}' のリレーションがありません。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeInvalidEnd" xml:space="preserve">
+    <value>includes のテーブル '{0}' の 'end' は 'parent' か 'child' で指定してください（指定は '{1}'）。</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeEndMismatch" xml:space="preserve">
+    <value>includes のテーブル '{0}' は、このテーブルから見て '{1}' の端にありません（リレーションの向きが逆です）。'end' を省くか、もう一方の値を指定してください。</value>
   </data>
   <data name="QueryTool_Diag_IncludeAmbiguous" xml:space="preserve">
     <value>includes のテーブル '{0}' は、このテーブルと複数のリレーション（{1}）でつながっています。'constraint_name' で 1 つを選んでください。</value>

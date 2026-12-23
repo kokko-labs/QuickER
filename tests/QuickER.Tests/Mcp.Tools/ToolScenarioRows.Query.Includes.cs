@@ -1,5 +1,6 @@
 using QuickER.Mcp.Tools;
 using QuickER.Model;
+using ChatStrings = QuickER.AI.Chat.Resources.Strings;
 
 namespace QuickER.Tests.Mcp.Tools;
 
@@ -76,7 +77,7 @@ internal static partial class ToolScenarioRows
     {
         yield return IncludeRow(
             "query-set-includes-self-reference-is-child-collection-saves-sqlite",
-            "set_query: 自己参照の表は自分の名前で子の一覧の端になり、保存する（自己参照は親参照を作らない）",
+            "set_query: 自己参照の表は自分の名前で子の一覧の端になり、保存する",
             "customers",
             new object[]
             {
@@ -93,6 +94,11 @@ internal static partial class ToolScenarioRows
                         "qdef customers.Find List id=* impl=Dsl scalar=- result=- cond=- params=() order=() paging=False fields=() sql=() desc=\"\" include=(customers->orders:Child,customers->customers:Child)"
                     )
         );
+
+        foreach (var row in QueryIncludeEndRows())
+        {
+            yield return row;
+        }
 
         yield return IncludeRow(
             "query-set-includes-chooses-relationship-by-constraint-name-sqlite",
@@ -408,6 +414,301 @@ internal static partial class ToolScenarioRows
                         )
             );
     }
+
+    /// <summary>
+    /// set_query の includes の end（親・子の端の選び方）。自己参照は end で端を選び、省けば子になる。
+    /// ほかのリレーションに合わない端を付けた指定と、知らない値は断る
+    /// </summary>
+    private static IEnumerable<ToolRow> QueryIncludeEndRows()
+    {
+        foreach (
+            var (name, summary, includes, expected) in new (string, string, object[], string)[]
+            {
+                (
+                    "parent",
+                    "end=parent は親参照",
+                    [new { table = "customers", end = "parent" }],
+                    "customers->customers:Parent"
+                ),
+                (
+                    "child",
+                    "end=child は省いたときと同じ子の一覧",
+                    [new { table = "customers", end = "child" }],
+                    "customers->customers:Child"
+                ),
+                (
+                    "both-ends",
+                    "2 件で両方の端を指定順に",
+                    [new { table = "customers", end = "parent" }, new { table = "customers" }],
+                    "customers->customers:Parent,customers->customers:Child"
+                ),
+                (
+                    "letter-case-and-spaces",
+                    "end の大文字小文字と前後の空白は見ない",
+                    [new { table = "customers", end = " Parent " }],
+                    "customers->customers:Parent"
+                ),
+                (
+                    "blank",
+                    "空の end は省いたときと同じ",
+                    [new { table = "customers", end = " " }],
+                    "customers->customers:Child"
+                ),
+            }
+        )
+        {
+            yield return IncludeRow(
+                $"query-set-includes-end-self-reference-{name}-saves-sqlite",
+                $"set_query: 自己参照の includes は、{summary}として保存する",
+                "customers",
+                includes,
+                e => e.Ok().Wrote().Core.Errors().Schema.Kind("qdef", IncludeQuery(expected))
+            );
+        }
+
+        yield return IncludeRow(
+            "query-set-includes-end-matching-other-table-child-saves-sqlite",
+            "set_query: 自己参照でない相手に合う端（child）を付けた includes は、省いたときと同じに保存する",
+            "customers",
+            [
+                new
+                {
+                    table = "orders",
+                    constraint_name = "FK_orders_customers",
+                    end = "child",
+                },
+            ],
+            e =>
+                e.Ok()
+                    .Wrote()
+                    .Core.Errors()
+                    .Schema.Kind("qdef", IncludeQuery("customers->orders:Child"))
+        );
+
+        yield return IncludeRow(
+            "query-set-includes-end-matching-other-table-parent-saves-sqlite",
+            "set_query: 自己参照でない相手に合う端（parent）を付けた includes は、省いたときと同じに保存する",
+            "orders",
+            [
+                new
+                {
+                    table = "customers",
+                    constraint_name = "FK_orders_customers",
+                    end = "parent",
+                },
+            ],
+            e =>
+                e.Ok()
+                    .Wrote()
+                    .Core.Errors()
+                    .Schema.Kind(
+                        "qdef",
+                        IncludeQuery("customers->orders:Parent")
+                            .Replace("customers.Find", "orders.Find")
+                    )
+        );
+
+        foreach (
+            var (table, related, end) in new[]
+            {
+                ("customers", "orders", "parent"),
+                ("orders", "customers", "child"),
+            }
+        )
+        {
+            yield return IncludeRow(
+                $"query-set-includes-end-mismatch-{end}-fails-sqlite",
+                $"set_query: 自己参照でない相手に合わない端（{end}）を付けた includes は、表と端を名指しして断る（2 本あっても曖昧とは言わない）",
+                table,
+                [new { table = related, end }],
+                e =>
+                    e.Fails()
+                        .Unchanged()
+                        .Core.Status(QueryToolStatus.ValidationFailed)
+                        .Core.Errors(QueryToolDiagnosticCode.IncludeEndMismatch)
+                        .ResultContainsByHost(
+                            gui: string.Format(
+                                ChatStrings.QueryTool_Diag_IncludeEndMismatch,
+                                related,
+                                end
+                            ),
+                            file: $"includes table '{related}' is not a {end} of this table"
+                        )
+            );
+        }
+
+        // 形の検査（ToolArgumentShape）は enum の値を見ないので、知らない値はツールが自分で断る
+        foreach (
+            var (table, related) in new[] { ("customers", "customers"), ("orders", "customers") }
+        )
+        {
+            yield return IncludeRow(
+                $"query-set-includes-end-unknown-value-on-{table}-fails-sqlite",
+                "set_query: includes の end が parent・child のどちらでもなければ、自己参照かに依らず値を名指しして断る",
+                table,
+                [
+                    new
+                    {
+                        table = related,
+                        constraint_name = table == "orders"
+                            ? "FK_orders_customers"
+                            : "FK_customers_referrer",
+                        end = "parents",
+                    },
+                ],
+                e =>
+                    e.Fails()
+                        .Unchanged()
+                        .Core.Status(QueryToolStatus.ValidationFailed)
+                        .Core.Errors(QueryToolDiagnosticCode.IncludeInvalidEnd)
+                        .ResultContainsByHost(
+                            gui: string.Format(
+                                ChatStrings.QueryTool_Diag_IncludeInvalidEnd,
+                                related,
+                                "parents"
+                            ),
+                            file: "end must be 'parent' or 'child' (got 'parents')"
+                        )
+            );
+        }
+
+        (string Tool, object Args)[] twoSelfReferences =
+        [
+            .. CustomersOrdersRelated,
+            (
+                "add_column",
+                new
+                {
+                    table_name = "customers",
+                    column_name = "billing_id",
+                    data_type = "int",
+                    is_primary_key = false,
+                    is_nullable = true,
+                }
+            ),
+            Relate("customers", "customers", "customer_id", "billing_id", "FK_customers_billing"),
+        ];
+
+        yield return Row(
+                "query-set-includes-end-two-self-references-need-constraint-name-sqlite",
+                "set_query: 自己参照が 2 本あれば、end を付けても constraint_name が要る"
+            )
+            .Dialect("sqlite")
+            .Base(twoSelfReferences)
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "customers",
+                    query_name = "Find",
+                    returns = "list",
+                    includes = new[] { new { table = "customers", end = "parent" } },
+                },
+                e => e.Fails().Unchanged().Core.Errors(QueryToolDiagnosticCode.IncludeAmbiguous)
+            );
+
+        yield return Row(
+                "query-set-includes-end-two-self-references-chosen-by-constraint-name-sqlite",
+                "set_query: 2 本の自己参照は constraint_name と end の組で選び、一覧に端と制約名が出る"
+            )
+            .Dialect("sqlite")
+            .Base(twoSelfReferences)
+            .Arrange(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "customers",
+                    query_name = "Find",
+                    returns = "list",
+                    includes = new[]
+                    {
+                        new
+                        {
+                            table = "customers",
+                            constraint_name = "FK_customers_billing",
+                            end = "parent",
+                        },
+                        new
+                        {
+                            table = "customers",
+                            constraint_name = "FK_customers_referrer",
+                            end = "child",
+                        },
+                    },
+                }
+            )
+            .Call(
+                QueryToolCore.ListQueriesToolName,
+                new { },
+                e =>
+                    e.Ok()
+                        .Core.Check(
+                            "Find の Include は billing の親・referrer の子の順",
+                            outcome =>
+                                outcome.Listing?.Groups.SelectMany(g => g.Queries).Single().Includes
+                                    is [
+                                        {
+                                            TableName: "customers",
+                                            End: QueryIncludeEnd.Parent,
+                                            ConstraintName: "FK_customers_billing",
+                                        },
+                                        {
+                                            TableName: "customers",
+                                            End: QueryIncludeEnd.Child,
+                                            ConstraintName: "FK_customers_referrer",
+                                        },
+                                    ]
+                                    ? null
+                                    : "Include の要約が違う"
+                        )
+            );
+
+        yield return Row(
+                "query-set-includes-end-chooses-between-opposite-relationships-sqlite",
+                "set_query: 同じ 2 表の間に向きの違うリレーションがあれば、end だけで選べる"
+            )
+            .Dialect("sqlite")
+            .Base([
+                .. CustomersOrdersRelated,
+                (
+                    "add_column",
+                    new
+                    {
+                        table_name = "customers",
+                        column_name = "last_order_id",
+                        data_type = "int",
+                        is_primary_key = false,
+                        is_nullable = true,
+                    }
+                ),
+                Relate(
+                    "orders",
+                    "customers",
+                    "order_id",
+                    "last_order_id",
+                    "FK_customers_last_order"
+                ),
+            ])
+            .Call(
+                QueryToolCore.SetQueryToolName,
+                new
+                {
+                    table_name = "customers",
+                    query_name = "Find",
+                    returns = "list",
+                    includes = new[] { new { table = "orders", end = "parent" } },
+                },
+                e =>
+                    e.Ok()
+                        .Wrote()
+                        .Core.Errors()
+                        .Schema.Kind("qdef", IncludeQuery("orders->customers:Parent"))
+            );
+    }
+
+    /// <summary>customers の一覧の簡易 DSL のクエリ Find が、<paramref name="includes"/> の Include だけを持つ図の写し</summary>
+    private static string IncludeQuery(string includes) =>
+        $"qdef customers.Find List id=* impl=Dsl scalar=- result=- cond=- params=() order=() paging=False fields=() sql=() desc=\"\" include=({includes})";
 
     /// <summary>表 <paramref name="table"/> へ主キーの int の列を足す呼び出し</summary>
     private static (string Tool, object Args) KeyColumn(string table, string column) =>

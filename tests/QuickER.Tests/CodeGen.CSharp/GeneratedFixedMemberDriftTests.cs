@@ -338,6 +338,142 @@ public sealed class GeneratedFixedMemberDriftTests
         GeneratedFixedMemberNames.SyncTablesInherited.Should().BeEquivalentTo(methods);
     }
 
+    /// <summary>
+    /// 自己参照の親参照が避ける名前（<see cref="GeneratedFixedMemberNames.EntityAndEditModelMembers"/>）が、Entity と EditModel の
+    /// 名簿の全部の和と一致することを表明する（名簿は型の公開プロパティから拾うので、足した名簿の入れ忘れも赤になる）
+    /// </summary>
+    [Fact(
+        DisplayName = "自己参照の親参照が避ける固定メンバーは、同期の一覧のものを除く全部の名簿の和と一致する"
+    )]
+    public void EntityAndEditModelMembers_ShouldBeUnionOfRosters()
+    {
+        var rosters = typeof(GeneratedFixedMemberNames)
+            .GetProperties()
+            .Where(property =>
+                property.PropertyType == typeof(IReadOnlySet<string>)
+                && property.Name != nameof(GeneratedFixedMemberNames.EntityAndEditModelMembers)
+                && property.Name != nameof(GeneratedFixedMemberNames.SyncTablesFixed)
+                && property.Name != nameof(GeneratedFixedMemberNames.SyncTablesInherited)
+            )
+            .SelectMany(property => (IReadOnlySet<string>)property.GetValue(null)!)
+            .Distinct();
+
+        GeneratedFixedMemberNames.EntityAndEditModelMembers.Should().BeEquivalentTo(rosters);
+    }
+
+    /// <summary>
+    /// 自己参照の親参照だけが避ける基底の名簿（<see cref="GeneratedFixedMemberNames.BaseMembers"/>）が、Entity と EditModel の基底から
+    /// 派生クラスに見えるメンバー（object まで。private を除く）と完全一致することを表明する
+    /// </summary>
+    /// <remarks>
+    /// 基底にメンバーが増えたのに名簿へ足し忘れると、その名前の自己参照（<c>owner_id</c>）の親参照が基底を隠し、利用者のビルドに CS0108 が出る。
+    /// </remarks>
+    [Fact(
+        DisplayName = "自己参照の親参照が避ける基底の名簿は、Entity と EditModel の基底から見えるメンバーと完全一致する"
+    )]
+    public void BaseMembers_ShouldMatchMembersVisibleFromBases() =>
+        GeneratedFixedMemberNames.BaseMembers.Should().BeEquivalentTo(MembersVisibleFromBases());
+
+    /// <summary>基底から見えるメンバーの全部の名前で自己参照の外部キーを作っても、親参照が基底を隠す警告が出ないことを表明する</summary>
+    [Fact(
+        DisplayName = "自己参照の親参照は、基底から見えるどのメンバーの名前の外部キーでも、基底を隠す警告を出さない"
+    )]
+    public void SelfReferenceParents_ShouldNotHideBaseMembers()
+    {
+        var parent = new Column
+        {
+            Name = "row_no",
+            DataType = "int",
+            IsPrimaryKey = true,
+            IsNullable = false,
+        };
+        var table = new Entity { TableName = "categories", Columns = [parent] };
+        var diagram = new ErDiagram { Entities = [table] };
+
+        foreach (var name in MembersVisibleFromBases())
+        {
+            var snake = System
+                .Text.RegularExpressions.Regex.Replace(name, "(?<=.)([A-Z])", "_$1")
+                .ToLowerInvariant();
+            var column = new Column { Name = snake + "_id", DataType = "int" };
+            table.Columns.Add(column);
+            diagram.Relationships.Add(
+                new Relationship
+                {
+                    Type = RelationshipType.OneToMany,
+                    SourceEntityId = table.Id,
+                    TargetEntityId = table.Id,
+                    ColumnPairs = [new(parent.Id, column.Id)],
+                }
+            );
+        }
+
+        var result = new CSharpCodeGenerationService().Generate(
+            diagram,
+            new CodeGenerationOptions { RootNamespace = "Sample.Domain" }
+        );
+
+        result.HasErrors.Should().BeFalse();
+        GeneratedCodeCompiler
+            .CreateCompilation(
+                result.Files.Select(file => (file.FileName, file.Content)),
+                "QuickER.SelfReferenceBaseMembers"
+            )
+            .GetDiagnostics(TestContext.Current.CancellationToken)
+            .Where(diagnostic =>
+                diagnostic.Severity >= Microsoft.CodeAnalysis.DiagnosticSeverity.Warning
+            )
+            .Select(diagnostic => diagnostic.Id + " " + diagnostic.GetMessage(null))
+            .Should()
+            .BeEmpty();
+    }
+
+    /// <summary>Entity と EditModel の基底（object まで）が宣言し、派生クラスから見えるメンバーの名前（private・アクセサ・コンストラクターを除く）</summary>
+    /// <remarks>インラインの出力では基底が同じアセンブリにあるので、internal も見えるものに数える。</remarks>
+    private static SortedSet<string> MembersVisibleFromBases()
+    {
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+
+        foreach (
+            var start in new[]
+            {
+                typeof(QuickER.Runtime.EntityBaseCore),
+                typeof(QuickER.Runtime.EditModelBaseCore<>),
+            }
+        )
+        {
+            for (var type = start; type is not null; type = type.BaseType)
+            {
+                names.UnionWith(
+                    type.GetMembers(
+                            System.Reflection.BindingFlags.Public
+                                | System.Reflection.BindingFlags.NonPublic
+                                | System.Reflection.BindingFlags.Instance
+                                | System.Reflection.BindingFlags.Static
+                                | System.Reflection.BindingFlags.DeclaredOnly
+                        )
+                        .Where(IsVisible)
+                        .Select(member => member.Name)
+                );
+            }
+        }
+
+        return names;
+
+        static bool IsVisible(System.Reflection.MemberInfo member) =>
+            member switch
+            {
+                System.Reflection.MethodInfo method => !method.IsPrivate && !method.IsSpecialName,
+                System.Reflection.FieldInfo field => !field.IsPrivate,
+                System.Reflection.PropertyInfo property => property
+                    .GetAccessors(nonPublic: true)
+                    .Any(accessor => !accessor.IsPrivate),
+                System.Reflection.EventInfo @event => @event.AddMethod is { IsPrivate: false },
+                Type nested => !nested.IsNestedPrivate,
+                _ => false,
+            };
+    }
+
     [Fact(DisplayName = "検証用の図の派生名は固定メンバー名と重ならない")]
     public void DerivedMemberNames_ShouldNotOverlapFixedMemberRoster()
     {

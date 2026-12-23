@@ -156,8 +156,14 @@ The role name is the foreign-key column in PascalCase without its trailing `Id`,
 A column that does not end in `Id`, or is `id` itself, gets the parent table's singular appended, so `shipper` becomes `ShipperCustomer`.
 The child side is the role name (`order.ShipCustomer`).
 The parent side is `{child plural}By{role}` (`customer.OrdersByShipCustomer`), or `{child singular}By{role}` for a one-to-one relationship.
-A table that references itself twice follows the same rule and gets only the parent-side navigations, such as `NodesByParent` and `NodesByOrigin`.
 Adding a second relationship between two tables therefore renames the navigations of the first one.
+
+A relationship from a table to itself gets both navigations on the same class.
+The children follow the rules above: the plural of the table (`category.Categories`), or `NodesByParent` and `NodesByOrigin` when the table references itself twice.
+The parent reference is always named after its foreign-key column, even with a single relationship, so `parent_id` becomes `category.Parent`.
+When the class already has a member with that name, the table's singular is appended (`ParentCategory`).
+A member inherited from a generated base class counts too, so `owner_id` becomes `OwnerCategory` rather than `Owner`.
+When both names are taken, generation stops with an error that names the foreign-key column; rename that column or the one it clashes with.
 
 Relationships in both directions between two tables keep their table-based names unless those names would clash in one class.
 For example, a one-to-one relationship from `customers` to `profiles` and another from `profiles` to `customers` would both give `customers` a member `Profile`.

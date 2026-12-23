@@ -929,7 +929,7 @@ public class QueryDefinitionDialogViewModelTests
         }
     }
 
-    /// <summary>子の表は親参照、親の表は子の一覧を候補に出し、自己参照は子の一覧だけ、多対多・複合・辿った先の主キーが 1 列でないものは出さないことを検証する</summary>
+    /// <summary>子の表は親参照、親の表は子の一覧を候補に出し、自己参照は両方の端を候補に出し、多対多・複合・辿った先の主キーが 1 列でないものは出さないことを検証する</summary>
     [Fact(DisplayName = "Include の候補は表から直接たどれるナビゲーションだけ")]
     public void IncludeOptions_ListNavigableCandidatesOnly()
     {
@@ -961,8 +961,13 @@ public class QueryDefinitionDialogViewModelTests
         customer.IncludeOptions[0].DisplayName.Should().Contain("Order");
 
         var employee = vm.Queries.Single(q => q.Name == "EmployeeQ");
-        employee.IncludeOptions.Should().ContainSingle();
-        employee.IncludeOptions[0].End.Should().Be(QueryIncludeEnd.Child);
+        employee
+            .IncludeOptions.Select(option => (option.End, option.DisplayName))
+            .Should()
+            .Equal(
+                (QueryIncludeEnd.Child, string.Format(Ui.QueryDialog_IncludeChildren, "Employee")),
+                (QueryIncludeEnd.Parent, string.Format(Ui.QueryDialog_IncludeParent, "Employee"))
+            );
 
         // 複合主キーの表のクエリでも、辿った先（Order）の主キーが 1 列なら親参照は候補に出る
         var line = vm.Queries.Single(q => q.Name == "LineQ");
@@ -1021,6 +1026,36 @@ public class QueryDefinitionDialogViewModelTests
             .Should()
             .Equal(second.Id, fixture.CustomerOrder.Id);
         vm.OkCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    /// <summary>自己参照の 2 つの端は、同じリレーションでも別々に選べて、選んだ端のまま往復することを検証する</summary>
+    /// <param name="stored">保存済みの端</param>
+    /// <param name="added">ダイアログで足して選ぶ端</param>
+    [Theory(DisplayName = "自己参照の Include は親と子の端を別々に選べる")]
+    [InlineData(QueryIncludeEnd.Parent, QueryIncludeEnd.Child)]
+    [InlineData(QueryIncludeEnd.Child, QueryIncludeEnd.Parent)]
+    public void Includes_SelfReference_SelectsEachEndSeparately(
+        QueryIncludeEnd stored,
+        QueryIncludeEnd added
+    )
+    {
+        var fixture = new IncludeFixture();
+        var query = fixture.AddQuery(fixture.Employee, "EmployeeQ");
+        query.Includes.Add(
+            new QueryInclude { RelationshipId = fixture.EmployeeManager.Id, End = stored }
+        );
+        var vm = new QueryDefinitionDialogViewModel(fixture.Diagram);
+        var item = vm.SelectedQuery!;
+
+        item.IncludeOptions.Single(option => option.IsSelected).End.Should().Be(stored);
+        item.ToModel().Includes.Select(include => include.End).Should().Equal(stored);
+
+        item.IncludeOptions.Single(option => option.End == added).IsSelected = true;
+        item.ToModel().Includes.Select(include => include.End).Should().Equal(stored, added);
+        vm.OkCommand.CanExecute(null).Should().BeTrue();
+
+        item.IncludeOptions.Single(option => option.End == stored).IsSelected = false;
+        item.ToModel().Includes.Select(include => include.End).Should().Equal(added);
     }
 
     /// <summary>一覧・単一の簡易 DSL だけ編集でき、それ以外では ToModel が Includes を空にしつつ画面の選択は保つことを検証する</summary>

@@ -1781,18 +1781,27 @@ public static class ParityFormat
         + $"discount={Number(l.Discount?.Value)}";
 
     /// <summary>
-    /// 呼び出し側のグラフ（根から子への方向）を、行ごとの RowState と列の値で整える。除外 blob は含めない
+    /// 呼び出し側のグラフ（根から子への方向）を、行ごとの RowState・列の値・入っている親参照（名前と行のキー）で整える。除外 blob は含めない
     /// （EF Core の取得は除外列も読むが、それは docs に書いてある違いで、比べたいのは保存先の値のほう）
     /// </summary>
     public static IReadOnlyList<string> Graph(EntityBaseCore root)
     {
         var lines = new List<string>();
+        var path = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
         Walk(root, 0);
 
         return lines;
 
         void Walk(EntityBaseCore entity, int depth)
         {
+            // 子の向きに自分の祖先へ戻る輪（EF Core の fix-up が作りうる）は、たどり続けずに 1 行で書く
+            if (!path.Add(entity))
+            {
+                lines.Add($"{new string(' ', depth * 2)}cycle to {KeyOf(entity)}");
+
+                return;
+            }
+
             var columns = entity switch
             {
                 CustomerEntity c => Customer(c),
@@ -1806,7 +1815,9 @@ public static class ParityFormat
                 CustomerProfileEntity p => CustomerProfile(p),
                 _ => entity.GetType().Name,
             };
-            lines.Add($"{new string(' ', depth * 2)}{entity.RowState} {columns}");
+            lines.Add(
+                $"{new string(' ', depth * 2)}{entity.RowState} {columns}{ParentReferences(entity)}"
+            );
 
             // 子はキーの順に並べる（Include が返す子の並びは、SQL でも ORDER BY が無ければ決まらない。比べたいのは
             // どの子がどの状態で居るかで、並びではない）
@@ -1819,8 +1830,58 @@ public static class ParityFormat
             {
                 Walk(child, depth + 1);
             }
+
+            path.Remove(entity);
         }
     }
+
+    /// <summary>入っている親参照（<c> ^Manager=employees/1</c> の形をプロパティ名の順に並べる。どれも空なら空文字列）</summary>
+    /// <remarks>EF Core の fix-up が、読んでいない親や保存した行どうしをつないだまま返すと、ここに実装先の違いとして出る。</remarks>
+    private static string ParentReferences(EntityBaseCore entity) =>
+        string.Concat(
+            Navigations(entity)
+                .Where(navigation => navigation.IsParent)
+                .SelectMany(navigation =>
+                    navigation.Rows.Select(row => $" ^{navigation.Name}={KeyOf(row)}")
+                )
+        );
+
+    /// <summary>行のナビゲーション（名前の順）と、いま入っている行（キーの順。空なら 0 行）</summary>
+    public static IEnumerable<(
+        string Name,
+        bool IsParent,
+        IReadOnlyList<EntityBaseCore> Rows
+    )> Navigations(EntityBaseCore entity) =>
+        entity
+            .GetType()
+            .GetProperties()
+            .Select(property =>
+                (
+                    Property: property,
+                    Reference: (NavigationReferenceAttribute?)
+                        Attribute.GetCustomAttribute(property, typeof(NavigationReferenceAttribute))
+                )
+            )
+            .Where(navigation => navigation.Reference is not null)
+            .OrderBy(navigation => navigation.Property.Name, StringComparer.Ordinal)
+            .Select(navigation =>
+                (
+                    navigation.Property.Name,
+                    navigation.Reference!.IsParentReference,
+                    (IReadOnlyList<EntityBaseCore>)(
+                        navigation.Property.GetValue(entity) switch
+                        {
+                            null => [],
+                            EntityBaseCore row => [row],
+                            IEnumerable<EntityBaseCore> rows =>
+                            [
+                                .. rows.OrderBy(KeyOf, StringComparer.Ordinal),
+                            ],
+                            var other => throw new InvalidOperationException(other.GetType().Name),
+                        }
+                    )
+                )
+            );
 
     /// <summary>
     /// 例外を、型・保存の競合の理由・引数名で整える（文言は比べない。リモートの <c>RemoteRepositoryException</c> は

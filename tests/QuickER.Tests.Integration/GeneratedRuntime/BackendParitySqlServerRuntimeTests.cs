@@ -29,7 +29,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// 今わかっている違いは <see cref="Known"/> が名指しし、厳格に扱う（載っているケースが一致したら失敗＝直したら外す）。
 /// </para>
 /// <para>
-/// リモートで流す系統（代替キーの行と同じ保存のほかの行・書く列を持たない表・代替キーの手放しと取り・キーと表名の形〔全機能面を除く〕）は、
+/// リモートで流す系統（代替キーの行と同じ保存のほかの行・書く列を持たない表・代替キーの手放しと取り・キーと表名の形〔全機能面を除く〕・
+/// 自分自身を指す行）は、
 /// サーバーが EF Core 版 Repository のリモートと QuickER 版 Repository（SQL Server）のリモートの両方でも流す。リモートの担当は
 /// この系統の機能（実装先どうしの一致・グラフ保存・Save フック）だけで、CRUD の照合のシナリオの群（<c>RemoteServiceRuntimeTestsBase</c>）は
 /// SQL Server のサーバーで流していない（行列の CrudParity × リモートの空き）。
@@ -187,6 +188,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         foreach (var triggerCase in SqlServerTriggerCase.All)
         {
             cases.Add(triggerCase.Name);
+        }
+
+        foreach (var selfReferenceCase in SelfReferenceCase.All)
+        {
+            cases.Add(selfReferenceCase.Name);
         }
 
         return cases;
@@ -518,6 +524,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             baseline.Should().Equal(TriggerExpectedLines(expectedTrigger), report);
         }
 
+        // 自分自身を指す行のケースも、基準の行の値を固定する（表と書き方から組み立てる）
+        if (SelfReferenceCase.Find(name) is { } expectedSelfReference)
+        {
+            baseline.Should().Equal(SelfReferenceExpectedLines(expectedSelfReference), report);
+        }
+
         // 受け入れた差のケースは、EF Core とリモート（EF Core のサーバー）の値も固定する
         if (ExpectedEfCoreLines.TryGetValue(name, out var expectedEfCore))
         {
@@ -575,6 +587,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             )
         : SqlServerTriggerCase.Find(name) is { RunsOnRemote: true } triggerCase
             ? await TriggerAsync(triggerCase, efCore: true, server)
+        : SelfReferenceCase.Find(name) is { } selfReferenceCase
+            ? await SelfReferenceAsync(efCore: true, selfReferenceCase, server)
         : null;
 
     /// <summary>リモートのサーバーが持つ Repository</summary>
@@ -637,6 +651,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "[Parity/SqlServer] トリガーの種類と手の形の組",
             cases,
             SqlServerTriggerCase.All.Select(triggerCase => triggerCase.Name)
+        );
+
+        // 自分自身を指す行の表 × 書き方 × 親参照の組も、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] 自分自身を指す行の書き込みの組",
+            cases,
+            SelfReferenceCase.All.Select(selfReferenceCase => selfReferenceCase.Name)
         );
     }
 
@@ -1097,6 +1118,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 triggerCase,
                 efCore
             ),
+            _ when SelfReferenceCase.Find(name) is { } selfReferenceCase =>
+                await SelfReferenceAsync(efCore, selfReferenceCase),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }

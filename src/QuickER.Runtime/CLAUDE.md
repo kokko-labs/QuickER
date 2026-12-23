@@ -74,7 +74,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - **EditModel の親参照の共有の表は呼び出しの引数の `EditModelLoadContext` だけが持ち（静的な場所に置かない）、親は主キーが 1 列なら主キーで鍵の列の名前ごと引き、子の保存は親を書かない**：静的に置くと例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。鍵の列の名前を外すと、違う列の値が偶然等しい別の親が 1 つの EditModel になる。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「親参照の EditModel」
 
 #### 表示用の変換
-- **Mapper の表示用の変換（`CreateDisplayEntity`）は、外部キーが親のキーと合う親参照だけを書き、共有の表は引数の `DisplayEntityContext` だけが持ち、子はインスタンスと鍵のどちらで見つかった行にも組む。保存の変換と共有するのは列の写し `ApplyColumns` だけ**：保存の変換が親参照を書くと親の編集が子の保存で書かれ、外部キーを比べないと編集した行に古い親が出て、片方の分岐で子を組まないと先に親として組んだ行の子が空になる。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「表示用の変換」
+- **Mapper の表示用の変換（`CreateDisplayEntity`）は、外部キーが親のキーと合う親参照だけを書き、共有の表は引数の `DisplayEntityContext` だけが持ち、同じキーなら変換する行を親参照の写しより先に採り、子はインスタンスと鍵のどちらで見つかった行にも組む。保存の変換と共有するのは列の写し `ApplyColumns` だけ**：保存の変換が親参照を書くと親の編集が子の保存で書かれ、外部キーを比べないと編集した行に古い親が出て、写しを先に採ると自己参照の一覧が並び順で変わり、片方の分岐で子を組まないと先に親として組んだ行の子が空になる。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「表示用の変換」
 
 #### 行の編集の打ち切り
 - **行の編集（IEditableObject）の写しを古くする入口（Mapper の読み込み・書いた行と削除を取り消した行の `AcceptSaved`・`AcceptChanges`・コレクションからの取り外し）は値を戻さずに行の編集を打ち切り、印は読み取り専用の `IsEditing` で、変わったときだけ手の後に通知する**：打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態・削除の印を写しへ戻す。`BeginLoad` で打ち切ると取り消しが壊れる。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「行の編集の打ち切り」

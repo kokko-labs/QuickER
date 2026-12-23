@@ -246,11 +246,12 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
   `returns` = `projection` のときだけ使え、`scalar_type` は `returns` = `scalar` のときだけ使える。
   `fields` は `{ name` ✅ `, type, source_column, is_nullable }` の配列（`type` / `source_column` はどちらか一方）。
   フィールドはこのテーブルの列を写すので、`source_table` を受け付けない。
-- `includes`：結果の行と一緒に読むナビゲーションを指定する `{ table` ✅ `, constraint_name }` の配列。
+- `includes`：結果の行と一緒に読むナビゲーションを指定する `{ table` ✅ `, constraint_name, end }` の配列。
   深さは 1（[名前付きクエリで一緒に読むナビゲーション](code-generation-queries.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
   `returns` = `list` か `single` で、`implementation` = `dsl` のときだけ使える。
   `table` はこの表と直接つながる表を名指しし、親の表なら親参照を、子の表なら子の一覧（1 対 1 のリレーションなら 1 つの子）を読む。
-  自己参照のリレーションは子の端だけを持つので、この表自身を名指しすると子を読む。
+  自己参照のリレーションはこの表自身を名指しする。`end` を省略すると子を読み、`end` = `parent` なら代わりに親参照を読む（両方を読むには 2 つ指定する）。
+  `end` は名指しした表がいる側で、`parent` か `child`。ほかのリレーションでは省略できる。
   同じ 2 つの表を 2 本以上のリレーションがつなぐときは `constraint_name` を指定する。
   図を変えるツールの呼び出しで使えていた Include が使えなくなると（辿るリレーションやテーブルの削除・列ペアの列の削除・辿った先のテーブルの主キーを 1 列でなくす変更など）、Include は書き換えず、応答の最後にクエリ・Include・理由を名指しする（`set_query` で直す）。
 - `include_graph`：真偽値。真のとき、生成するメソッドはグラフ保存が書く集約も孫まで読み、`includes` はそれに足される（[名前付きクエリで一緒に読むナビゲーション](code-generation-queries.ja.md#名前付きクエリで一緒に読むナビゲーション)）。
@@ -265,7 +266,7 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 | `implementation` = `sql` か `manual` での `order_by`・`returns` が `scalar` でないときの `scalar_type`・`returns` が `projection` でないときの `fields` か `result_type_name` | 保存を拒否する |
 | `null`・`null_or_empty` でない `omit_when`・`NOT` の下か、選択肢の規則に合わない `OR` の群で使った `omit_when` のパラメータ・`dsl` でないクエリの `omit_when`・リストのパラメータの `null_or_empty` | 保存を拒否する |
 | `dsl` のクエリの `allow_null`・リストのパラメータの `allow_null` | 保存を拒否する |
-| 表の無い `includes` の指定・存在しないかこの表とつながらない表の指定・`constraint_name` なしで 2 本以上のリレーションに当たる指定・同じ指定の繰り返しと、ほかの `returns`・`implementation` での `includes`・`include_graph` | 保存を拒否する |
+| 表の無い `includes` の指定・存在しないかこの表とつながらない表の指定・`parent` と `child` 以外の `end` か、その表では選べない側の `end`・`constraint_name` なしで 2 本以上のリレーションに当たる指定・同じ指定の繰り返しと、ほかの `returns`・`implementation` での `includes`・`include_graph` | 保存を拒否する |
 | `sql` そのものの不備（未知の方言、文字列でない値、大文字小文字だけ違うキーで同じ方言を 2 回指定） | `implementation` = `sql` では拒否する。ほかの実装方式では SQL を使わないので、警告にとどめる |
 | 未使用パラメータ・複文の SQL | 警告として報告し、保存は続行する。`implementation` = `dsl` で `condition` が無いときは、宣言したパラメータをすべて未使用として報告する |
 | パラメータ・射影フィールド・`scalar_type` の、図の対象 DBMS で使えない型 | 場所と理由と、分かるときは代わりに使う型を警告で知らせ、保存は続行する。型を直すまでコード生成はエラーで止まる |

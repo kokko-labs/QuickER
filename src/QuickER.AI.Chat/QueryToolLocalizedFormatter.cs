@@ -297,6 +297,16 @@ public static class QueryToolLocalizedFormatter
                     d.Table,
                     d.Detail
                 ),
+            QueryToolDiagnosticCode.IncludeInvalidEnd => string.Format(
+                Strings.QueryTool_Diag_IncludeInvalidEnd,
+                d.Table,
+                d.Detail
+            ),
+            QueryToolDiagnosticCode.IncludeEndMismatch => string.Format(
+                Strings.QueryTool_Diag_IncludeEndMismatch,
+                d.Table,
+                d.Detail
+            ),
             QueryToolDiagnosticCode.IncludeAmbiguous => string.Format(
                 Strings.QueryTool_Diag_IncludeAmbiguous,
                 d.Table,

@@ -460,10 +460,16 @@ Default to English for all responses (the language of the app UI). Switch only i
     <value>includes table '{0}' not found in the diagram.</value>
   </data>
   <data name="QueryTool_Diag_IncludeRelationshipNotFound" xml:space="preserve">
-    <value>includes table '{0}' is not directly related to this table by a relationship that has a navigation (many-to-many, composite-key, and the parent end of a self-reference have none).</value>
+    <value>includes table '{0}' is not directly related to this table by a relationship that has a navigation (many-to-many and composite-key relationships have none).</value>
   </data>
   <data name="QueryTool_Diag_IncludeRelationshipNotFoundByName" xml:space="preserve">
     <value>includes table '{0}' has no relationship with constraint name '{1}' that this table can navigate.</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeInvalidEnd" xml:space="preserve">
+    <value>includes table '{0}': end must be 'parent' or 'child' (got '{1}').</value>
+  </data>
+  <data name="QueryTool_Diag_IncludeEndMismatch" xml:space="preserve">
+    <value>includes table '{0}' is not a {1} of this table (the relationship runs the other way); omit 'end' or give the other value.</value>
   </data>
   <data name="QueryTool_Diag_IncludeAmbiguous" xml:space="preserve">
     <value>includes table '{0}' is related to this table by more than one relationship ({1}); give 'constraint_name' to choose one.</value>

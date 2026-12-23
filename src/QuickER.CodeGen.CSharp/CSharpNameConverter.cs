@@ -12,7 +12,7 @@ namespace QuickER.CodeGen.CSharp;
 /// <list type="bullet">
 /// <item><description>クラス名: テーブル名を単数形化 → PascalCase 化 → 用途別サフィックス（Entity / EditModel / Mapper）を付与。既に同サフィックスで終わる場合は重複付与しない</description></item>
 /// <item><description>プロパティ名: カラム名を PascalCase 化する。生成識別子は先頭が必ず大文字（または <c>_</c>）になるため、小文字綴りしかない C# キーワードとは構造的に衝突せず、<c>@</c> エスケープ機構は持たない</description></item>
-/// <item><description>ナビゲーション名: コレクションは複数形、単一参照は単数形のテーブル名を PascalCase 化する。同じ 2 表の間に複数のリレーションがあるときは外部キー列由来の役割名を使う（<see cref="ToRoleName"/>。組み立ては <c>CSharpGenerationModelBuilder.ResolveNavigationNames</c>）</description></item>
+/// <item><description>ナビゲーション名: コレクションは複数形、単一参照は単数形のテーブル名を PascalCase 化する。同じ 2 表の間に複数のリレーションがあるときと、自己参照の表の親参照は外部キー列由来の役割名を使う（<see cref="ToRoleName"/>。組み立ては <c>CSharpGenerationModelBuilder.ResolveNavigationNames</c>）</description></item>
 /// <item><description>PascalCase 化: 単語分割（区切り文字・大小文字境界・数字境界・大文字小文字の無い文字の並びの境界）後、各単語を先頭大文字化して連結。漢字・かな等はそのまま残す（例: "顧客ID" → "顧客Id"）。空になる場合は "Generated"、先頭が数字の場合は <c>_</c> を前置する</description></item>
 /// <item><description>単数形化・複数形化: 英語の簡易規則のみ対応（ies⇔y、末尾 s の増減）。不規則変化は対象外</description></item>
 /// </list>
@@ -73,7 +73,7 @@ internal sealed partial class CSharpNameConverter
     /// <remarks>
     /// 列名の PascalCase から末尾の語 <c>Id</c> を除いたもの。末尾が <c>Id</c> でない列・除くと空になる列は
     /// 「列名＋親の単数形」にする（例: "shipper" → "ShipperCustomer"）。列名そのままにすると、子側の
-    /// 列プロパティと同じ名前になるため。同じ 2 表の間に複数のリレーションがあるときだけ使う。
+    /// 列プロパティと同じ名前になるため。同じ 2 表の間に複数のリレーションがあるときと、自己参照の表の親参照に使う。
     /// </remarks>
     public string ToRoleName(string foreignKeyColumnName, string principalTableName)
     {

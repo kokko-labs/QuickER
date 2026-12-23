@@ -34,7 +34,7 @@ internal static partial class CodegenCases
                 $"exec-mapper-display-entity-key-shapes{(valueObjects ? "-vo" : "")}",
                 null,
                 MapperDisplayClass
-                    + $".KeyShapes（VO={valueObjects}）：幅の違う整数・NULL の外部キー・バイナリのキー・木の外から木の節を指す親参照で、親参照の一致と共有と保存の変換",
+                    + $".KeyShapes（VO={valueObjects}）：幅の違う整数・NULL の外部キー・バイナリのキー・木の外から木の節を指す親参照・子の一覧を 2 つ持つ単独の根で、親参照の一致と共有と保存の変換",
                 new CodegenCase(
                     MapperDisplay_Diagram,
                     new CodeGenerationOptions
@@ -71,6 +71,7 @@ internal static partial class CodegenCases
                         MapperDisplay_IntegerWidths(),
                         MapperDisplay_BinaryKey(),
                         MapperDisplay_TreeNodeFromOtherTable(),
+                        MapperDisplay_SingleRootWithTwoChildLists(),
                     ]
                 )
             )),
@@ -135,7 +136,7 @@ internal static partial class CodegenCases
     /// <summary>表示用の変換の鍵の形の図</summary>
     /// <remarks>
     /// categories（主キー INTEGER＝long）← products（主キー INT・NULL 許容の category_ref INT）← order_lines（product_id INT）。
-    /// blobs（主キー BLOB）← blob_notes。自己参照の nodes（parent_id）と、木の節を指す node_tags。
+    /// blobs（主キー BLOB）← blob_notes。自己参照の nodes（parent_id）と、木の節を指す node_tags。自分を 2 本の外部キー（manager_id・mentor_id）で指す members。
     /// </remarks>
     private static ErDiagram MapperDisplay_Diagram()
     {
@@ -169,9 +170,15 @@ internal static partial class CodegenCases
         MapperDisplay_Column(tags, "tag_id", "INT", key: true);
         var tagNode = MapperDisplay_Column(tags, "node_id", "INT");
 
+        var members = new Entity { TableName = "members" };
+        var memberId = MapperDisplay_Column(members, "member_id", "INT", key: true);
+        var memberManager = MapperDisplay_Column(members, "manager_id", "INT", nullable: true);
+        var memberMentor = MapperDisplay_Column(members, "mentor_id", "INT", nullable: true);
+        MapperDisplay_Column(members, "name", "TEXT");
+
         return new ErDiagram
         {
-            Entities = { categories, products, lines, blobs, notes, nodes, tags },
+            Entities = { categories, products, lines, blobs, notes, nodes, tags, members },
             Relationships =
             {
                 MapperDisplay_Relationship(categories, categoryId, products, productCategory),
@@ -179,6 +186,8 @@ internal static partial class CodegenCases
                 MapperDisplay_Relationship(blobs, blobKey, notes, noteBlob),
                 MapperDisplay_Relationship(nodes, nodeId, nodes, nodeParent),
                 MapperDisplay_Relationship(nodes, nodeId, tags, tagNode),
+                MapperDisplay_Relationship(members, memberId, members, memberManager),
+                MapperDisplay_Relationship(members, memberId, members, memberMentor),
             },
         };
     }
@@ -489,6 +498,54 @@ internal static partial class CodegenCases
                 }
 
                 return problems;
+            }
+        );
+
+    /// <summary>
+    /// 自分を 2 本の外部キーで参照する表の、単独の根の変換：根の先の子の一覧（部下）の行が、後の子の一覧（弟子）の行を、同じキーの別の
+    /// インスタンスで親参照（師）に持つ。親参照は写しでなく弟子の行（編集した値）の Entity になる
+    /// </summary>
+    private static ExecCheck MapperDisplay_SingleRootWithTwoChildLists() =>
+        new(
+            "display-single-root-two-child-lists",
+            assembly =>
+            {
+                var problems = new List<string>();
+                var root = Member("1", "", "", "root");
+                var subordinate = Member("2", "1", "3", "subordinate");
+                var apprentice = Member("3", "", "1", "edited");
+                ProbeKit.Set(subordinate, "Mentor", Member("3", "", "1", "as read"));
+                ProbeKit.Call(ProbeKit.Get(root, "MembersByManager")!, "Add", subordinate);
+                ProbeKit.Call(ProbeKit.Get(root, "MembersByMentor")!, "Add", apprentice);
+
+                var entity = ProbeKit.Call(
+                    Text_New(assembly, "MemberMapper"),
+                    "CreateDisplayEntity",
+                    root
+                )!;
+                var mentor = ProbeKit.Get(Only(entity, "MembersByManager"), "Mentor");
+                Text_Expect(
+                    problems,
+                    mentor is not null
+                        && ReferenceEquals(mentor, Only(entity, "MembersByMentor"))
+                        && MapperDisplay_Raw(ProbeKit.Get(mentor, "Name")) is "edited",
+                    "部下の師が、根の弟子の一覧の行の Entity でない"
+                );
+
+                return problems;
+
+                object Member(string id, string manager, string mentor, string name) =>
+                    MapperDisplay_Loaded(
+                        assembly,
+                        "Member",
+                        ("MemberId", id),
+                        ("ManagerId", manager),
+                        ("MentorId", mentor),
+                        ("Name", name)
+                    );
+
+                static object Only(object entity, string list) =>
+                    ((IEnumerable)ProbeKit.Get(entity, list)!).Cast<object>().Single();
             }
         );
 

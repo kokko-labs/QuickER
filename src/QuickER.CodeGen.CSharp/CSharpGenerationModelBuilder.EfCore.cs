@@ -291,12 +291,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                 DependentClassName = _nameConverter.ToEntityClassName(target.TableName),
                 // 親側ナビゲーション名（エンティティのナビゲーションと同じ正本＝ResolveNavigationNames）
                 PrincipalNavigationName = _navigationNames[relationship.Id].Principal,
-                // 子側ナビゲーション名: 親への単一参照。ただし自己参照では子（親参照）ナビゲーションを
-                // 生成しない（ResolveAllNavigations と同じ規則）ため空にする。1 対多はテンプレートで WithOne() を無引数にし、
-                // 1 対 1 は IsSelfReference で HasOne<子>().WithOne(親側ナビゲーション) と向きを明示する
-                DependentNavigationName = isSelfReference
-                    ? string.Empty
-                    : _navigationNames[relationship.Id].Dependent,
+                // 子側ナビゲーション名（親への単一参照。同じ正本）
+                DependentNavigationName = _navigationNames[relationship.Id].Dependent,
                 IsCollection = isCollection,
                 IsSelfReference = isSelfReference,
                 ForeignKeyPropertyNames = [_nameConverter.ToPropertyName(dependentColumn.Name)],

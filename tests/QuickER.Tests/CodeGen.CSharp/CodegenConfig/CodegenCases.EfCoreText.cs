@@ -506,7 +506,7 @@ internal static partial class CodegenCases
     /// <param name="dependentClass">子のエンティティの型名</param>
     /// <param name="foreignKeyProperty">外部キーのプロパティ名</param>
     /// <param name="principalToDependent">親→子のナビゲーション名</param>
-    /// <param name="dependentToPrincipal">子→親のナビゲーション名（無ければ空）</param>
+    /// <param name="dependentToPrincipal">子→親のナビゲーション名</param>
     private static ScenarioRow<CodegenCase> EfCoreText_RelationshipShapeRow(
         string id,
         string description,
@@ -522,16 +522,19 @@ internal static partial class CodegenCases
         var within = $"Entity<{principalClass}>";
         var start = type == RelationshipType.OneToMany ? "HasMany" : "HasOne";
 
-        // 自己参照の 1 対 1 は HasOne<Self>() を引数なしで起こし、親の側のナビゲーションを WithOne へ渡す
-        // （起点にナビゲーションを渡すと、そのナビゲーションを持つ側が依存の側になり、向きが逆になる）
-        var explicitDirection = selfReference && type == RelationshipType.OneToOne;
-        IReadOnlyList<string> startMembers = explicitDirection
-            ? []
-            : [$"{principalClass}.{principalToDependent}"];
+        // 自己参照の 1 対 1 は、子の側の親参照から始める（両端の型が同じなので、起点のナビゲーションを持つ側が依存の側になる。
+        // 親の側から始めると向きが逆になる）
+        var startsFromDependent = selfReference && type == RelationshipType.OneToOne;
+        var principalMember = $"{principalClass}.{principalToDependent}";
+        var dependentMember = $"{dependentClass}.{dependentToPrincipal}";
+        IReadOnlyList<string> startMembers =
+        [
+            startsFromDependent ? dependentMember : principalMember,
+        ];
         IReadOnlyList<string> withOneMembers =
-            explicitDirection ? [$"{principalClass}.{principalToDependent}"]
-            : dependentToPrincipal == "" ? []
-            : [$"{dependentClass}.{dependentToPrincipal}"];
+        [
+            startsFromDependent ? principalMember : dependentMember,
+        ];
 
         return EfCoreTextRow(
             id,
@@ -615,25 +618,25 @@ internal static partial class CodegenCases
             ),
             EfCoreText_RelationshipShapeRow(
                 "model-efcore-relationship-one-to-many-self-reference",
-                "自己参照の 1 対多は HasMany(親のナビゲーション).WithOne()（子の側の親参照を作らない）",
+                "自己参照の 1 対多は HasMany(親のナビゲーション).WithOne(子の側の親参照)",
                 selfReference: true,
                 RelationshipType.OneToMany,
                 "EmployeeEntity",
                 "EmployeeEntity",
                 "ManagerId",
                 principalToDependent: "Employees",
-                dependentToPrincipal: ""
+                dependentToPrincipal: "Manager"
             ),
             EfCoreText_RelationshipShapeRow(
                 "model-efcore-relationship-one-to-one-self-reference",
-                "自己参照の 1 対 1 は HasOne<自分>().WithOne(親のナビゲーション).HasForeignKey<自分> で向きを明示する",
+                "自己参照の 1 対 1 は HasOne(子の側の親参照).WithOne(親のナビゲーション).HasForeignKey<自分> で、依存の側から始める",
                 selfReference: true,
                 RelationshipType.OneToOne,
                 "EmployeeEntity",
                 "EmployeeEntity",
                 "SuccessorId",
                 principalToDependent: "Employee",
-                dependentToPrincipal: ""
+                dependentToPrincipal: "Successor"
             ),
         ];
 

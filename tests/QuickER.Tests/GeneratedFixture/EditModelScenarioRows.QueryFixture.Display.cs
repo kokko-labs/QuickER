@@ -318,7 +318,7 @@ internal static partial class EditModelScenarioRows
             ),
             DisplayRow(
                 "display-self-reference-tree-children",
-                "自己参照の木（節 → 子の節 → 孫の節）は子の方向に全段を組む（自己参照は親参照を持たない）",
+                "自己参照の木（節 → 子の節 → 孫の節）は子の方向に全段を組む（親を読んでいないので親参照は null）",
                 () =>
                 {
                     var root = Node(1, null, Node(2, 1, Node(3, 2)), Node(4, 1));
@@ -333,8 +333,10 @@ internal static partial class EditModelScenarioRows
                         .ContainSingle()
                         .Which.NodeId.Value.Should()
                         .Be(3);
+                    entity.Nodes.First().ParentNode.Should().BeNull();
                 }
             ),
+            .. SelfReferenceDisplayRows(),
         ];
 
     private static ScenarioRow<EditModelParentCase> DisplayRow(

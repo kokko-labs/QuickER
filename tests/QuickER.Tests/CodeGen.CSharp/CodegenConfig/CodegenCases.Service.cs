@@ -1181,6 +1181,7 @@ internal static partial class CodegenCases
             .. Service_ControlCharacterRows(),
             .. Service_TypeNameRows(),
             .. Service_MemberNameCaseRows(),
+            .. Service_SelfReferenceParentNameRows(),
             .. SyncMemberNameRows(),
             .. ColumnsInterfaceRows(),
         ];
@@ -1629,6 +1630,84 @@ internal static partial class CodegenCases
                 );
             }
         }
+    }
+
+    /// <summary>
+    /// 自己参照の親参照の名前が付け直してもぶつかる図の診断の行（表 categories。外部キー <c>parent_id</c> の役割名 <c>Parent</c> と、
+    /// 表の単数形を足した <c>ParentCategory</c> の両方を列が使っている）
+    /// </summary>
+    /// <remarks>診断は、相手の列と、直す手がかりになる外部キーの列の両方を名指しする。ぶつからない形と付け直しで避けられる形は <c>NavigationNameCollisionTests</c>。</remarks>
+    private static IEnumerable<ScenarioRow<CodegenCase>> Service_SelfReferenceParentNameRows()
+    {
+        foreach (
+            var (shape, column, key, names) in new[]
+            {
+                (
+                    "both-taken",
+                    "parent_category",
+                    nameof(Strings.CodeGen_Error_GeneratedMemberNameCollision),
+                    new[] { "'ParentCategory'", "'parent_id'", "'parent_category'" }
+                ),
+                (
+                    "both-taken-case-only",
+                    "parentcategory",
+                    nameof(Strings.CodeGen_Error_GeneratedMemberNamesDifferOnlyInCase),
+                    new[] { "'ParentCategory'", "'parent_id'", "'parentcategory'" }
+                ),
+            }
+        )
+        {
+            yield return Service_NameRow(
+                $"diag-member-name-self-reference-parent-{shape}",
+                $"自己参照の親参照: 役割名も表の単数形を足した名前も列（parent と {column}）が使っている図は、外部キーの列と相手の列を名指しするエラーになる",
+                () =>
+                {
+                    var categories = Service_IdTable(
+                        "categories",
+                        Service_IntColumn("parent_id"),
+                        Service_IntColumn("parent"),
+                        Service_IntColumn(column)
+                    );
+                    var diagram = Service_SqlServerDiagram(categories);
+                    diagram.Relationships.Add(
+                        Service_Reference(categories, categories, "parent_id")
+                    );
+                    return diagram;
+                },
+                Service_TypeNameOptions("single"),
+                DiagnosticExpectation.Contains(
+                    ExpectedDiagnostic.ErrorMentioning(key, ["categories", .. names])
+                )
+            );
+        }
+
+        yield return Service_NameRow(
+            "diag-member-name-self-reference-parents-same-role",
+            "自己参照の親参照どうし: 2 本の外部キー（boss の 1 対 1 と boss_category_id の 1 対多）の役割名が同じなら、両方の外部キーの列を名指しするエラーになる（片方だけを付け直さない）",
+            () =>
+            {
+                var categories = Service_IdTable(
+                    "categories",
+                    Service_IntColumn("boss"),
+                    Service_IntColumn("boss_category_id")
+                );
+                var diagram = Service_SqlServerDiagram(categories);
+                var single = Service_Reference(categories, categories, "boss");
+                single.Type = RelationshipType.OneToOne;
+                diagram.Relationships.Add(single);
+                diagram.Relationships.Add(
+                    Service_Reference(categories, categories, "boss_category_id")
+                );
+                return diagram;
+            },
+            Service_TypeNameOptions("single"),
+            DiagnosticExpectation.Contains(
+                ExpectedDiagnostic.ErrorMentioning(
+                    nameof(Strings.CodeGen_Error_GeneratedMemberNameCollision),
+                    ["categories", "'BossCategoryCategory'", "'boss'", "'boss_category_id'"]
+                )
+            )
+        );
     }
 
     /// <summary>形ごとの図（GeneratedMemberNameCaseTests.DiagramFor。どれも表 orders に大小だけ違う名前を置く）</summary>

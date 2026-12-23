@@ -393,9 +393,9 @@ internal sealed class CSharpEfCoreRelationshipConfigModel
     /// <summary>自己参照のリレーションか（親と子が同じ表）</summary>
     /// <remarks>
     /// <para>
-    /// 自己参照の 1 対 1 は、テンプレートが <c>HasOne&lt;子&gt;().WithOne(e =&gt; e.親側ナビゲーション)</c> と向きを明示する。
-    /// 自己参照では子側の親参照ナビゲーションを作らないので、ほかの 1 対 1 と同じ <c>HasOne(e =&gt; e.親側ナビゲーション).WithOne()</c> と書くと、
-    /// EF Core はそのナビゲーションを持つ側を依存の側とみなし、親側ナビゲーションが子→親の向きになる（Include と保存が逆の行を指す）。
+    /// 自己参照の 1 対 1 は、テンプレートが親参照から始めて <c>HasOne(e =&gt; e.親参照).WithOne(e =&gt; e.子へのナビゲーション)</c> と書く。
+    /// 両端の型が同じなので、<c>HasForeignKey&lt;子&gt;</c> の型引数では依存の側が決まらず、EF Core は <c>HasOne</c> に渡したナビゲーションを持つ側を
+    /// 依存の側とみなす。ほかの 1 対 1 と同じく子へのナビゲーションから始めると、向きが逆になる（Include と保存が逆の行を指す）。
     /// </para>
     /// <para>1 対多（<see cref="IsCollection"/>）はコレクションで向きが決まるので、この印を読まない。</para>
     /// </remarks>
@@ -734,6 +734,9 @@ internal sealed class CSharpNavigationModel
 
     /// <summary>親（参照される側）への参照かどうか</summary>
     public required bool IsParentReference { get; init; }
+
+    /// <summary>自己参照の親参照の名前の元にした外部キーの列の名前（自己参照の親参照でなければ null。診断の文だけが読むのでエスケープしない）</summary>
+    public string? SelfReferenceForeignKeyColumnName { get; init; }
 
     /// <summary>グラフ保存で自分を所有する親への参照か（親参照で、リレーションにグラフ保存の対象にしない印が無い。EditModel のナビゲーションでだけ設定）</summary>
     /// <remarks>

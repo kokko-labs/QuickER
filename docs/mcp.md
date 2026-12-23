@@ -226,10 +226,11 @@ Entities and columns are referenced by name and resolved when the tool runs.
   They are allowed only with `returns` = `projection`, and `scalar_type` only with `returns` = `scalar`.
   `fields` is an array of `{ name` ✅ `, type, source_column, is_nullable }` (again, exactly one of `type` or `source_column`).
   A field projects a column of this table, so it does not accept `source_table`.
-- `includes`: an array of `{ table` ✅ `, constraint_name }` naming navigations to load together with the result rows, at depth 1 (see [Navigations loaded with a named query](code-generation-queries.md#navigations-loaded-with-a-named-query)).
+- `includes`: an array of `{ table` ✅ `, constraint_name, end }` naming navigations to load together with the result rows, at depth 1 (see [Navigations loaded with a named query](code-generation-queries.md#navigations-loaded-with-a-named-query)).
   It is allowed only with `returns` = `list` or `single` and `implementation` = `dsl`.
   `table` names a table directly related to this one: a parent table loads the parent reference, and a child table loads the child collection (or the single child of a one-to-one relationship).
-  A self-referencing relationship has only the child end, so naming this table itself loads its children.
+  For a self-referencing relationship, name this table itself: it loads the children, and `end` = `parent` loads the parent reference instead (give two entries to load both).
+  `end` is `parent` or `child`, the side the named table is on, and can be left out for every other relationship.
   Give `constraint_name` when two or more relationships connect the same two tables.
   When a tool call that changes the diagram makes a usable include unusable (removing the relationship or table it follows, removing a column of its column pair, giving the table it reaches a primary key that is not a single column, and so on), the include is not changed and the end of the response names the query, the include and the reason (fix it with `set_query`).
 - `include_graph`: a boolean; when true, the generated method also loads the aggregate that graph save writes, down to the grandchildren, and `includes` adds to it (see [Navigations loaded with a named query](code-generation-queries.md#navigations-loaded-with-a-named-query)).
@@ -244,7 +245,7 @@ Validation is strict about anything that would fail at runtime and lenient about
 | `order_by` with `implementation` = `sql` or `manual`, `scalar_type` with a `returns` other than `scalar`, or `fields` or `result_type_name` with a `returns` other than `projection` | Refuses the save |
 | An `omit_when` other than `null` or `null_or_empty`, a parameter with `omit_when` used under `NOT` or in an `OR` group that breaks the rule for alternatives, `omit_when` in a query that is not `dsl`, or `null_or_empty` on a list parameter | Refuses the save |
 | `allow_null` in a `dsl` query, or `allow_null` on a list parameter | Refuses the save |
-| An `includes` entry without a table, with a table that does not exist or is not related to this table, that matches two or more relationships without `constraint_name`, or that repeats another entry, and `includes` or `include_graph` with another `returns` or `implementation` | Refuses the save |
+| An `includes` entry without a table, with a table that does not exist or is not related to this table, with an `end` other than `parent` and `child` or one the relationship does not have for that table, that matches two or more relationships without `constraint_name`, or that repeats another entry, and `includes` or `include_graph` with another `returns` or `implementation` | Refuses the save |
 | A problem in `sql` itself: an unknown dialect, a value that is not a string, or the same dialect given twice with keys that differ only in letter case | Refused with `implementation` = `sql`. With another implementation the SQL is not used, so the same problems are only warnings |
 | An unused parameter or a multi-statement SQL | Reported as a warning, and the save proceeds. With `implementation` = `dsl` and no `condition`, every declared parameter is reported as unused |
 | A type that the diagram's target DBMS cannot use, in a parameter, a projection field or `scalar_type` | Reported as a warning that names the place, the reason and, when it is clear, the type to use, and the save proceeds. Code generation stops with an error until the type is fixed |
