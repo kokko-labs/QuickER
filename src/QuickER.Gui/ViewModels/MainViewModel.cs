@@ -94,11 +94,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         return groups;
     }
 
-    /// <summary>カラム名がユーザー編集・その Undo / Redo で変わったときに発火する（フィーチャーモジュールの条件式追従などに使用）</summary>
+    /// <summary>カラム名がユーザー編集・一括の置換・その Undo / Redo で変わったときに、1 回の操作につき 1 回発火する（フィーチャーモジュールの条件式追従などに使用）</summary>
     /// <remarks>
-    /// <see cref="OnColumnRenamed"/> から、列を保持するエンティティを解決できたときにのみ発火する。
+    /// <see cref="NotifyColumnsRenamed"/> から、名前の変わった列があるときにのみ発火する。
     /// Undo / Redo ではカラム名が戻る・進む向きの新旧名で発火する（名前付きクエリの条件式を列名と一緒に戻すため）。
-    /// 一括置換では発火しない（<see cref="DiagramChangeTracker"/> がその経路を通らない）。
+    /// 図の丸ごとの置き換えでは発火しない（列の ViewModel ごと作り直す）。
     /// </remarks>
     public event EventHandler<ColumnRenamedEventArgs>? ColumnRenamed;
 
@@ -596,7 +596,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// （<see cref="DiagramChangeTracker"/> から通知される）
     /// </summary>
     /// <remarks>
-    /// 通知するのはエンティティ単位（<see cref="ColumnRenamedEventArgs.EntityId"/>）で、名前付きクエリの
+    /// 通知するのはエンティティ単位（<see cref="ColumnRename.EntityId"/>）で、名前付きクエリの
     /// 条件式（ミニ DSL）の追従書き換えはコード生成フィーチャーモジュール側（QueryConditionRenameFollower）が担う。
     /// この VM は列参照の書き換えロジックを持たない。
     /// </remarks>
@@ -610,8 +610,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // フィーチャーモジュールへ通知する（名前付きクエリの条件式追従などに使用）
-        ColumnRenamed?.Invoke(this, new ColumnRenamedEventArgs(owner.Id, oldName, newName));
+        NotifyColumnsRenamed([new ElementRename(owner, column, oldName, newName)]);
+    }
+
+    /// <summary>1 回の操作で変わったカラム名を、フィーチャーモジュールへまとめて通知する（テーブル名の変更は含めない）</summary>
+    /// <param name="renames">改名（条件へ当てる順）</param>
+    private void NotifyColumnsRenamed(IReadOnlyList<ElementRename> renames)
+    {
+        var columns = renames
+            .Where(rename => rename.Column is not null)
+            .Select(rename => new ColumnRename(rename.Entity.Id, rename.OldName, rename.NewName))
+            .ToList();
+
+        if (columns.Count > 0)
+        {
+            ColumnRenamed?.Invoke(this, new ColumnRenamedEventArgs(columns));
+        }
     }
 
     /// <summary>名前付きクエリ定義を丸ごと差し替え、未保存変更として記録したうえで自動保存へ反映する</summary>
@@ -2853,6 +2867,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     OnUniqueConstraintMemberSelectionEdited;
                 entity.IsDetachedFromDiagram = false;
                 entity.Columns.CollectionChanged += OnEntityColumnsChangedForSelection;
+                entity.Columns.CollectionChanged += OnEntityColumnsChangedForSearch;
                 entity.Columns.CollectionChanged += OnEntityColumnsChangedForQueryReferences;
                 _changeTracker.AttachEntity(entity);
             }
@@ -2898,6 +2913,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         entity.UniqueConstraintMemberSelectionEdited -= OnUniqueConstraintMemberSelectionEdited;
         entity.IsDetachedFromDiagram = true;
         entity.Columns.CollectionChanged -= OnEntityColumnsChangedForSelection;
+        entity.Columns.CollectionChanged -= OnEntityColumnsChangedForSearch;
         entity.Columns.CollectionChanged -= OnEntityColumnsChangedForQueryReferences;
         _changeTracker.DetachEntity(entity);
 
@@ -2915,7 +2931,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             SelectedEntity = null;
         }
 
-        PruneSearchResults(entity);
+        PruneSearchResults(result => ReferenceEquals(result.Entity, entity));
     }
 
     /// <summary>選択中の列が、所属するエンティティから外れたら選択を解く（列の追加の Undo など）</summary>
@@ -2943,6 +2959,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (removed)
         {
             SelectedColumn = null;
+        }
+    }
+
+    /// <summary>テーブルから外れた列の検索結果を取り除く（列の削除・列の追加の Undo など）</summary>
+    /// <remarks>
+    /// 並べ替え（<see cref="NotifyCollectionChangedAction.Move"/>）は列が外れないので何もしない。
+    /// Reset は外れた要素の一覧を持たないので、列を持つテーブルに居なくなった列の結果を取り除く。
+    /// </remarks>
+    private void OnEntityColumnsChangedForSearch(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            PruneSearchResults(result =>
+                result.Column is not null && !result.Entity.Columns.Contains(result.Column)
+            );
+        }
+        else if (e.Action != NotifyCollectionChangedAction.Move && e.OldItems is { } removed)
+        {
+            PruneSearchResults(result =>
+                result.Column is not null && removed.Contains(result.Column)
+            );
         }
     }
 
@@ -3176,26 +3213,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </remarks>
     private void OnNameEdited(object target, string name)
     {
+        if (DescribeNameLimitViolation(name, target is EntityViewModel) is { } violation)
+        {
+            NotifyStatus(violation);
+        }
+    }
+
+    /// <summary>対象 DBMS がその名前を受け付けないことの、UI 言語の説明（受け付けるなら null）</summary>
+    /// <param name="name">名前</param>
+    /// <param name="isTable">テーブル名か</param>
+    private string? DescribeNameLimitViolation(string name, bool isTable)
+    {
         var limit = CurrentIdentifierLimit();
-        var isTable = target is EntityViewModel;
 
         if (limit.DescribeViolation(name, isTable) is null)
         {
-            return;
+            return null;
         }
 
         var dbms = _currentProvider.Name;
 
-        NotifyStatus(
-            !limit.CanRepresent(name)
-                ? string.Format(Strings.Status_NameNotRepresentable, name, dbms)
-                : string.Format(
-                    Strings.Status_NameTooLong,
-                    name,
-                    DescribeIdentifierLimit(limit),
-                    dbms
-                )
-        );
+        return !limit.CanRepresent(name)
+            ? string.Format(Strings.Status_NameNotRepresentable, name, dbms)
+            : string.Format(Strings.Status_NameTooLong, name, DescribeIdentifierLimit(limit), dbms);
     }
 
     /// <summary>識別子の長さの上限を、UI 言語で表記する</summary>
@@ -3402,6 +3442,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshCanvasSizeCore();
         UpdateRelatedHighlights();
         RecalculateMiniMap();
+        RefreshSearchAfterBulkDiagramUpdate();
     }
 
     /// <summary>位置・大きさの変更による再計算（キャンバスサイズ・ミニマップ）を、範囲の終わりの 1 回へまとめて実行する</summary>

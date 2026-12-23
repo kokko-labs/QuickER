@@ -462,8 +462,131 @@
   <data name="Toolbox_RelationshipModeHint" xml:space="preserve">
     <value>リレーション作成中: 2つのエンティティを順番にクリックしてください。同じエンティティを2回クリックすると自己参照リレーションを作成できます。</value>
   </data>
+  <data name="Replace_ToggleTooltip" xml:space="preserve">
+    <value>置換の欄を開く・閉じる (Ctrl+H)</value>
+  </data>
+  <data name="Replace_TextLabel" xml:space="preserve">
+    <value>置き換える文字</value>
+  </data>
+  <data name="Replace_TextTooltip" xml:space="preserve">
+    <value>空にすると、一致した部分を消します</value>
+  </data>
+  <data name="Replace_One" xml:space="preserve">
+    <value>置換</value>
+  </data>
+  <data name="Replace_Next" xml:space="preserve">
+    <value>次へ</value>
+  </data>
+  <data name="Replace_All" xml:space="preserve">
+    <value>一括置換...</value>
+  </data>
+  <data name="Replace_Preview" xml:space="preserve">
+    <value>{0} → {1}</value>
+  </data>
+  <data name="Replace_RefusalEmpty" xml:space="preserve">
+    <value>名前が空になります。</value>
+  </data>
+  <data name="Replace_RefusalEmptyTablePart" xml:space="preserve">
+    <value>名前のスキーマの部分かテーブルの部分が空になります。</value>
+  </data>
+  <data name="Replace_RefusalControlCharacter" xml:space="preserve">
+    <value>名前に改行などの制御文字が入ります。</value>
+  </data>
+  <data name="Replace_RefusalDuplicateTable" xml:space="preserve">
+    <value>「{0}」というテーブルがすでにあります。</value>
+  </data>
+  <data name="Replace_RefusalDuplicateColumn" xml:space="preserve">
+    <value>同じテーブルに「{0}」というカラムがすでにあります。</value>
+  </data>
+  <data name="Replace_RefusalSameAsSelected" xml:space="preserve">
+    <value>「{0}」と同じ名前になります。「{0}」のチェックを外すと選べます。</value>
+  </data>
+  <data name="Replace_RefusalCondition" xml:space="preserve">
+    <value>クエリ「{0}」の条件に「{1}」が残り、このカラムを指すようになります。</value>
+  </data>
+  <data name="Replace_NoteTwin" xml:space="preserve">
+    <value>「{0}」と同じ名前になります。どちらか 1 つだけ選べます。</value>
+  </data>
+  <data name="Replace_DialogTitle" xml:space="preserve">
+    <value>一括置換</value>
+  </data>
+  <data name="Replace_Introduction" xml:space="preserve">
+    <value>チェックした名前の「{0}」を「{1}」に置き換えます。</value>
+  </data>
+  <data name="Replace_IntroductionDelete" xml:space="preserve">
+    <value>チェックした名前から「{0}」を消します。</value>
+  </data>
+  <data name="Replace_SyncWarning" xml:space="preserve">
+    <value>DB との同期では、名前を変えたテーブルとカラムは削除と追加になります。既存の DB に同期すると、古いテーブルやカラムのデータが失われることがあります。</value>
+  </data>
+  <data name="Replace_ColumnKind" xml:space="preserve">
+    <value>種類</value>
+  </data>
+  <data name="Replace_ColumnTable" xml:space="preserve">
+    <value>テーブル</value>
+  </data>
+  <data name="Replace_ColumnBefore" xml:space="preserve">
+    <value>変更前</value>
+  </data>
+  <data name="Replace_ColumnAfter" xml:space="preserve">
+    <value>変更後</value>
+  </data>
+  <data name="Replace_ColumnNote" xml:space="preserve">
+    <value>注意</value>
+  </data>
+  <data name="Replace_KindTable" xml:space="preserve">
+    <value>テーブル</value>
+  </data>
+  <data name="Replace_KindColumn" xml:space="preserve">
+    <value>カラム</value>
+  </data>
+  <data name="Replace_SelectedCount" xml:space="preserve">
+    <value>{1} 件のうち {0} 件を選択</value>
+  </data>
+  <data name="Replace_SelectAll" xml:space="preserve">
+    <value>すべて選択</value>
+  </data>
+  <data name="Replace_ClearAll" xml:space="preserve">
+    <value>すべて解除</value>
+  </data>
+  <data name="Replace_NothingChanges" xml:space="preserve">
+    <value>変わる名前がありません。</value>
+  </data>
+  <data name="Replace_DiagramChanged" xml:space="preserve">
+    <value>一覧を開いている間に図が変わったため、置き換えませんでした。もう一度一覧を開いてください。</value>
+  </data>
+  <data name="Replace_Done" xml:space="preserve">
+    <value>{0} 件の名前を置き換えました。</value>
+  </data>
+  <data name="Replace_DoneWithLeftovers" xml:space="preserve">
+    <value>{0} 件の名前を置き換えました。次の箇所には、古い名前が残っているかもしれません（書き換えていません）。</value>
+  </data>
+  <data name="Replace_LeftoverForeignKey" xml:space="preserve">
+    <value>外部キー名「{0}」（{1}）</value>
+  </data>
+  <data name="Replace_LeftoverUniqueConstraint" xml:space="preserve">
+    <value>一意制約名「{0}」（{1}）</value>
+  </data>
+  <data name="Replace_LeftoverRawSql" xml:space="preserve">
+    <value>クエリ「{0}」の SQL（{1}）</value>
+  </data>
+  <data name="Replace_LeftoverCondition" xml:space="preserve">
+    <value>クエリ「{0}」の条件（{1}）</value>
+  </data>
+  <data name="Replace_LeftoverSeparator" xml:space="preserve">
+    <value>、</value>
+  </data>
+  <data name="Status_RenameLeftovers" xml:space="preserve">
+    <value>古い名前が残っているかもしれません：{0}</value>
+  </data>
+  <data name="Undo_RenameElements" xml:space="preserve">
+    <value>名前の一括置換: {0} 件</value>
+  </data>
   <data name="Search_Tooltip" xml:space="preserve">
-    <value>テーブル名・カラム名を部分一致で検索（大文字小文字は無視）</value>
+    <value>テーブル名・カラム名を部分一致で検索</value>
+  </data>
+  <data name="Search_CaseSensitiveTooltip" xml:space="preserve">
+    <value>大文字と小文字を区別する</value>
   </data>
   <data name="Search_CloseTooltip" xml:space="preserve">
     <value>検索を閉じる (Esc)</value>

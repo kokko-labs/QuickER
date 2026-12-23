@@ -91,7 +91,7 @@ Design tables, columns, primary keys, foreign keys, unique constraints, and rela
 - NoAction / Cascade / SetNull / SetDefault
 - Undo / Redo
 - Zoom, pan, and minimap
-- Entity search
+- Search and replace in table and column names
 - Relationship highlighting
 - Multi-select with bulk operations
 - A compact view showing PK / FK columns only

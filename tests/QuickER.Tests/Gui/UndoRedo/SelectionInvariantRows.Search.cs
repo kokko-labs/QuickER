@@ -152,7 +152,7 @@ internal static partial class SelectionInvariantRows
                 "検索結果の表が図から外れると、その結果だけが取り除かれ、フォーカスは同じ結果を指し続ける"
             )
             .Diagram(SelectionInvariantTests.Build)
-            .Step("「r」で検索する", (MainViewModel vm) => vm.SearchQuery = "r")
+            .Step("「rs」で検索する", (MainViewModel vm) => vm.SearchQuery = "rs")
             .Expect(
                 "検索結果は Customers・Orders の順",
                 (MainViewModel vm) =>

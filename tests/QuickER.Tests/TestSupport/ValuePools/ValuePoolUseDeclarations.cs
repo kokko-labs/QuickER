@@ -784,6 +784,7 @@ public static class ValuePoolUseDeclarations
             "table:RelationshipLaneHitTest",
             "キャンバスの表の位置・線の向きと本数・選ぶ線の番号を受け、DB の比較・束縛・書き込みの分岐へ型の値を渡さない"
         ),
+        ValuePoolSubject.NotReceiving("table:NameReplacement", NamesAndText),
         ValuePoolSubject.NotReceiving("table:Converters", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("table:QueryToolFormatter", NamesAndText),
         ValuePoolSubject.NotReceiving("table:FreshContextStatics", NamesAndText),

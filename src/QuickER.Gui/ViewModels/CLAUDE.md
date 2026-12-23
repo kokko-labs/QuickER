@@ -73,13 +73,14 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 確認は入れ子のメッセージループを回すので、その間に外部変更の自動再読込（`ReplaceDiagram`）や内蔵チャットのツールの編集が走り得る。
   - 確認の前に読んだ図から作った結果をそのまま当てると、対象 DBMS の切替は置き換わった図の方言だけを変えて列を古い方言の型のまま残す。取込は古い図から作ったマージ結果で新しい図を置き換え、その間の変更を捨てる（自動再読込の後なら、ディスクとの照合も通るので次の上書き保存が外部の変更を消す）。
 - 世代は `MainViewModel.DiagramRevision`（`UndoRedoManager.ChangeGeneration` が動くたびと `ReplaceDiagram` のたびに進む。値に意味は無い）。機能モジュールは `IErDiagramHost.DiagramRevision`、ファイルの取込は `IDiagramTransferHost.DiagramRevision` から読む。世代は図を読む直前に控える（DB 取込は非同期の取得の後）。
-- 比べる入口は 6 つ。
+- 比べる入口は 7 つ。
   - 対象 DBMS の切替（`ChangeTargetDbms`。取りやめはステータスバー `TypeConversion_DiagramChangedDuringConfirm`）。
   - ファイルの丸ごと置換とマージ取込（`DiagramImportService.AbandonIfChangedDuringConfirm`）。
   - DB 取込（`DbImportCommandService`）。
   - C# コード取込（`CodeReverseCommandService`）。取込の取りやめはダイアログで知らせる。
   - クエリ定義ダイアログ（`QueryDefinitionCommandService`。取りやめはダイアログ `QueryDialog_DiagramChangedWhileOpen`）。比べる前に、クエリの保存の形がダイアログを開く前と同じかを見て、同じなら図が変わっていても何もせず知らせない（何も変えない OK は当てる物が無い。保存の形の比べ方は `src/QuickER.Extensibility/CLAUDE.md`「クエリの差し替えは変わったときだけ」）。
-- ガード：`MainViewModelTargetDbmsTests` の `ChangeDbms_DiagramReplacedDuringConfirm_IsAbandoned` / `ChangeDbms_DiagramEditedDuringConfirm_IsAbandoned`・`DiagramImportServiceTests` の `ImportExcel_` / `ImportDbml_DiagramChangedDuringConfirm_IsAbandoned`・`ImportSyncTests`（行 `import-diagram-changed-during-confirm-is-abandoned`・`import-dirty-diagram-changed-during-confirm-is-abandoned`。どの取込の行でも組が世代の一致を見張る）・`CodeReverseCommandServiceTests.Run_DiagramChangedDuringConfirm_IsAbandoned`・`QueryDefinitionCommandServiceTests`（行 `changed-ok-revision-advances`・`changed-ok-rewritten-in-place`・`unchanged-ok-revision-advances`。ダイアログの手 × 開いている間の図の変化の全部の組）・`MainViewModelErDiagramHostTests.DiagramRevision_ChangesWithEveryDiagramChange`。確認の中の処理は `StubDialogService` の `OnConfirm` / `OnConfirmWarning` / `OnConfirmWarningDetails` で模す。mutation 実証済み。
+  - 検索の一括置換（`ReplaceAllMatches`。取りやめはダイアログ `Replace_DiagramChanged`）。
+- ガード：`MainViewModelTargetDbmsTests` の `ChangeDbms_DiagramReplacedDuringConfirm_IsAbandoned` / `ChangeDbms_DiagramEditedDuringConfirm_IsAbandoned`・`DiagramImportServiceTests` の `ImportExcel_` / `ImportDbml_DiagramChangedDuringConfirm_IsAbandoned`・`ImportSyncTests`（行 `import-diagram-changed-during-confirm-is-abandoned`・`import-dirty-diagram-changed-during-confirm-is-abandoned`。どの取込の行でも組が世代の一致を見張る）・`CodeReverseCommandServiceTests.Run_DiagramChangedDuringConfirm_IsAbandoned`・`QueryDefinitionCommandServiceTests`（行 `changed-ok-revision-advances`・`changed-ok-rewritten-in-place`・`unchanged-ok-revision-advances`。ダイアログの手 × 開いている間の図の変化の全部の組）・`DiagramEdit/UndoOps`（行 `replace-all-diagram-changed-while-open-is-abandoned`）・`MainViewModelErDiagramHostTests.DiagramRevision_ChangesWithEveryDiagramChange`。確認の中の処理は `StubDialogService` の `OnConfirm` / `OnConfirmWarning` / `OnConfirmWarningDetails` で模す。mutation 実証済み。
 - `ReplaceDiagram` での加算は外しても緑のまま。置き換えの呼び出しはすべて履歴を消して世代も進むので、二重の守りになっている。
 
 ## 図の一括置換
@@ -110,8 +111,20 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - 選択（`SelectedEntity` / `SelectedColumn` / `SelectedRelationship`）と検索結果（`SearchResults`）も同じ解除の箇所で外す。図に居る要素だけを指す。
   - 列だけが外れる経路（列の追加の Undo）は `OnEntityColumnsChangedForSelection`。Reset は選択中の列が図のどのテーブルにも無くなったときだけ外す。並べ替え（Move）では外さない。
   - 外さないと、プロパティパネルが追跡の外れた要素を編集し（履歴にも未保存にもならない）、Redo で同じインスタンスが記録のない編集ごと戻る。古い検索結果から選んで削除すると、`EntityQueryRemoval` が Id で取り除くため同じ Id の生きている表の名前付きクエリまで消える。
-- 検索結果の取り除きはフォーカス位置を詰め（`PruneSearchResults`）、Enter は現在の図で結果を取り直してから進む（`RefreshSearchResults`）。`RemoveSelectedEntity` は図に居ない選択に何もせず履歴も積まない（防御の二重化）。
+- 検索結果は一致 1 か所が 1 件で、名前の中の位置を持つ。取り除きはフォーカス位置を詰め（`PruneSearchResults`）、検索のカードを開いている間は図の世代が進むたびに取り直す（`RefreshVisibleSearchResults`。一括の更新は終わりに 1 回）。取り直さないと、改名や Undo の後に古い位置で置き換える。取り直しは選択と視点を動かさない。閉じている間は取り直さず、Enter が取り直してから進む（`RefreshSearchResults`）。`RemoveSelectedEntity` は図に居ない選択に何もせず履歴も積まない（防御の二重化）。
 - ガード：`SelectionInvariantTests`（不変条件を全コマンドの Undo / Redo・検索・置換の後に表明）・実ウィンドウの `PendingEditOnDetachTests`（入力途中の追加の Undo で、外れたテーブルへ確定待ちの入力が書き込まれない）・`DiagramEdit/Selection`。mutation 実証済み。
+
+## 名前の置換
+- 検索の「置換」（1 件ずつ・`ReplaceCurrentMatch`）と「一括置換」（`ReplaceAllMatches`）は、テーブル名とカラム名だけを変える。置けない名前は、理由を出して断る（黙って飛ばさない）。
+- 新しい名前の計算と、空・制御文字の理由は `NameReplacement` だけが持つ。写すと 1 件ずつと一括で置ける名前が割れる。名前が変わらない一致には理由を出さない（`ElementRename.ChangesName`）。
+- 一括は `RenameElementsCommand` 1 つで履歴 1 件にする。
+  - 名前は重複の検査を通さずに当てる（検査を通すと、`a1 → a2` と `a2 → a3` の連鎖が途中の形で断られる）。最後の形に重複が無いことは、一覧（`ReplaceNamesDialogViewModel`）が選択の変わるたびに確かめる。
+  - 改名の通知は全部の名前を当てた後に 1 回だけ、`NameReplacement.InConditionOrder` の順で出す（Undo は逆の順・逆の向き）。1 件ずつ出すと、連鎖で書き換えた条件の列名がもう一度書き換わる。
+- 改名で条件が別の列を指す形のうち、断るのは同じ一括の中で起きるものだけ（`ab1 → 1` は条件で読めず `ab1` が残り、別の行が `ab1` になる。後の行を選べなくする）。同じ 1 回の操作の中で QuickER 自身が別の列を指させることになるため。
+  - 前から条件に残っていた、もう無い列の名前へ変える改名は、一括・1 件ずつ・プロパティパネルのどれも断らず、知らせもしない（`RenameLeftovers` が探すのは、いま変えた列の古い名前だけ）。切れた参照の名前へ列を戻す正しい直し方でもあるため。
+  - その改名を元に戻すと、条件は操作の前の綴りへ戻らず、列名と一緒に変わる（クエリは Undo の履歴の外）。
+- 書き換えない所（保存した外部キー名・一意制約名・生 SQL・新しい名前を読めない条件）に古い名前が残れば、`RenameLeftovers` が探して知らせる。生 SQL は語の一致で探し、カラムの改名ではそのテーブルのクエリと、SQL にテーブルの名前が現れるクエリだけを見る（`Id` のような名前で関係の無いクエリを並べない）。
+- ガード：`DiagramEdit/UndoOps`（行 `replace-*`）・`NameReplacementTests`（一覧の理由と選択・残った箇所）・`LayoutRefreshCountTests`（取り直しの回数）・`ReplaceNamesDialogTests`（画面）。mutation 実証済み。
 
 ## Undo の追跡宣言
 ### 全プロパティの宣言

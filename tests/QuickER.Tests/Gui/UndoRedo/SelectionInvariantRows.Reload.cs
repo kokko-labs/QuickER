@@ -14,7 +14,7 @@ internal static partial class SelectionInvariantRows
     /// <remarks>
     /// 読み直しは同じ Id の図を <c>ReplaceDiagramFromModule</c> で置き換える形で表す（旧 ViewModel は図から外れ、同じ Id の新しい ViewModel ができる）。
     /// 期待は <c>src/QuickER.Gui/ViewModels/CLAUDE.md</c> の「選択・検索結果・作成中リレーションの解除」「選択を当て直す順」。
-    /// 検索結果の Reset の行は、製品で結果の一覧を空にする経路が <c>FillSearchResults</c>（<c>SearchResults.Clear()</c> して足し直す）だけのため、検索のし直しで表す。
+    /// 検索結果の Reset の行は、製品が結果の一覧を丸ごと差し替える（<c>SetSearchResults</c>）ため、検索のし直しで表す。
     /// </remarks>
     private static IEnumerable<SelectionRow> ReloadRows()
     {
@@ -219,10 +219,10 @@ internal static partial class SelectionInvariantRows
 
         yield return Row(
                 "reset-search-results-rebuilt-from-live-entities",
-                "検索のたびに結果の一覧は作り直され（Clear してから足す）、そのとき図に居るテーブルだけを指す。図から外したテーブルは、同じ語で取り直した結果にも現れない"
+                "検索のたびに結果の一覧は丸ごと差し替わり、そのとき図に居るテーブルだけを指す。図から外したテーブルは、同じ語で取り直した結果にも現れない"
             )
             .Diagram(SelectionInvariantTests.Build)
-            .Step("「r」で検索する", (MainViewModel vm) => vm.SearchQuery = "r")
+            .Step("「rs」で検索する", (MainViewModel vm) => vm.SearchQuery = "rs")
             .Expect(
                 "結果は Customers・Orders の順",
                 (MainViewModel vm) =>
@@ -242,7 +242,7 @@ internal static partial class SelectionInvariantRows
                 }
             )
             .Step(
-                "同じ語のまま次の候補へ進む（現在の図で結果を取り直す＝FillSearchResults）",
+                "同じ語のまま次の候補へ進む（現在の図で結果を取り直す＝RefreshSearchResults）",
                 (MainViewModel vm) => vm.GoToNextMatchCommand.Execute(null)
             )
             .Expect(
@@ -260,7 +260,7 @@ internal static partial class SelectionInvariantRows
                 }
             )
             .Step("Undo で Orders を図へ戻す", (MainViewModel vm) => vm.UndoCommand.Execute(null))
-            .Step("「r」から「Or」へ検索し直す", (MainViewModel vm) => vm.SearchQuery = "Or")
+            .Step("「rs」から「Or」へ検索し直す", (MainViewModel vm) => vm.SearchQuery = "Or")
             .Expect(
                 "結果は図へ戻った Orders を指す",
                 (MainViewModel vm) =>

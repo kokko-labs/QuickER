@@ -701,6 +701,8 @@ public class MainViewModelTargetDbmsTests
         public PrintOptions? ShowPrintOptionsDialog(string? defaultTitle) => null;
 
         public void ShowAboutDialog(AboutInfo info) { }
+
+        public bool ShowReplaceNamesDialog(ReplaceNamesDialogViewModel viewModel) => false;
     }
 
     private sealed class NoopFileDialogService : IFileDialogService

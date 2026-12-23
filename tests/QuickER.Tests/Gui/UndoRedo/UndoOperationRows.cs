@@ -41,6 +41,7 @@ internal static partial class UndoOperationRows
             .. ToolRows(),
             .. ToolSetRelationshipRows(),
             .. TargetDbmsRows(),
+            .. ReplaceRows(),
         ];
 
     private static UndoRow Row(string id, string description) => new(id, description);

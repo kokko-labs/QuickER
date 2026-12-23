@@ -1,4 +1,5 @@
 using System.Windows;
+using QuickER.Gui.Common;
 
 namespace QuickER.Services;
 
@@ -9,7 +10,7 @@ namespace QuickER.Services;
 public sealed record PrintOptions(PrintSizeMode SizeMode, string Title, bool IncludeTimestamp);
 
 /// <summary>
-/// アプリ固有のモーダルダイアログ（印刷オプション・バージョン情報）の表示を抽象化するインターフェイス
+/// アプリ固有のモーダルダイアログ（印刷オプション・バージョン情報・一括の置換）の表示を抽象化するインターフェイス
 /// </summary>
 /// <remarks>
 /// メッセージボックスは <see cref="Gui.Abstractions.IDialogService"/>、ファイル選択は
@@ -26,6 +27,10 @@ public interface IAppDialogService
     /// <summary>バージョン情報ダイアログを表示する（閉じるまで戻らない）</summary>
     /// <param name="info">表示する版・実行環境・著作権・リポジトリ</param>
     void ShowAboutDialog(AboutInfo info);
+
+    /// <summary>一括の置換の一覧を表示する（置換を確定したら true・キャンセルなら false。選択は一覧に残る）</summary>
+    /// <param name="viewModel">変更前後の名前の一覧</param>
+    bool ShowReplaceNamesDialog(ViewModels.ReplaceNamesDialogViewModel viewModel);
 }
 
 /// <summary>WPF の <c>Views.*</c> ウィンドウを用いた <see cref="IAppDialogService"/> の既定実装</summary>
@@ -48,5 +53,13 @@ public sealed class WpfAppDialogService : IAppDialogService
         var dialog = new Views.AboutDialog(info) { Owner = Application.Current?.MainWindow };
 
         dialog.ShowDialog();
+    }
+
+    /// <inheritdoc />
+    public bool ShowReplaceNamesDialog(ViewModels.ReplaceNamesDialogViewModel viewModel)
+    {
+        var dialog = new Views.ReplaceNamesDialog(viewModel) { Owner = DialogOwner.Resolve() };
+
+        return dialog.ShowDialog() == true;
     }
 }

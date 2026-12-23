@@ -25,6 +25,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The query definition dialog lists the types to choose from and reports a type you cannot use** — For a type the diagram's target DBMS cannot use, it shows the reason and the type to use instead under the field. The C# types in the preview now match the generated code
 - **"↑" and "↓" in the query definition dialog move parameters, projection fields and orderings** — The order of the parameters is the order of the generated method's arguments, so update the calling code when you change it
 
+#### Diagram editing
+
+- **The search can replace part of the table and column names it finds** — Press Ctrl+H to replace one match at a time, or pick names from a before-and-after list, where one Undo brings them all back. Schema sync treats a renamed table or column as a drop and an add, and constraint names and query SQL are not rewritten but reported when the old name remains
+- **The search can match case** — Turn it on with "Aa" in the search box
+
 #### DB sync & DDL
 
 - **You can save the diff sync SQL to a file without running it** — "Save SQL" in the "DB Schema Sync" dialog shows the tables to be rebuilt and the warnings, then writes the file. A comment at the top holds the same warnings and notes on how to run the script on that dialect
@@ -42,6 +47,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Diagram editing
 
+- **The search counts each place that matches** — A name that contains the text twice now gives two matches, and the candidates show the matched part in bold
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
 
 #### AI chat & mock generation

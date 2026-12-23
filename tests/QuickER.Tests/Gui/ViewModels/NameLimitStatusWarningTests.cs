@@ -54,6 +54,8 @@ public class NameLimitStatusWarningTests
         public PrintOptions? ShowPrintOptionsDialog(string? defaultTitle) => null;
 
         public void ShowAboutDialog(AboutInfo info) { }
+
+        public bool ShowReplaceNamesDialog(ReplaceNamesDialogViewModel viewModel) => false;
     }
 
     /// <summary>親 p・子 c（外部キー 1 本・一意制約 1 つ）を対象 DBMS の図として載せた VM</summary>

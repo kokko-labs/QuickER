@@ -265,9 +265,7 @@ public class MainViewModelErDiagramHostTests : IDisposable
         column.Name = "RenamedId";
 
         received.Should().NotBeNull();
-        received!.EntityId.Should().Be(owner.Id);
-        received.OldName.Should().Be(oldName);
-        received.NewName.Should().Be("RenamedId");
+        received!.Renames.Should().Equal(new ColumnRename(owner.Id, oldName, "RenamedId"));
     }
 
     /// <summary>
@@ -289,7 +287,8 @@ public class MainViewModelErDiagramHostTests : IDisposable
         var follower = new QuickER.CodeGen.UI.QueryConditionRenameFollower(host);
         follower.Attach();
         var received = new List<(string Old, string New)>();
-        host.ColumnRenamed += (_, e) => received.Add((e.OldName, e.NewName));
+        host.ColumnRenamed += (_, e) =>
+            received.AddRange(e.Renames.Select(r => (r.OldName, r.NewName)));
 
         vm.ReplaceQueries([
             new QueryDefinition

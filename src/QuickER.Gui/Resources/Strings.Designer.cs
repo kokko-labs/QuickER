@@ -886,9 +886,255 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string Replace_ToggleTooltip {
+            get {
+                return ResourceManager.GetString("Replace_ToggleTooltip", resourceCulture);
+            }
+        }
+        
+        public static string Replace_TextLabel {
+            get {
+                return ResourceManager.GetString("Replace_TextLabel", resourceCulture);
+            }
+        }
+        
+        public static string Replace_TextTooltip {
+            get {
+                return ResourceManager.GetString("Replace_TextTooltip", resourceCulture);
+            }
+        }
+        
+        public static string Replace_One {
+            get {
+                return ResourceManager.GetString("Replace_One", resourceCulture);
+            }
+        }
+        
+        public static string Replace_Next {
+            get {
+                return ResourceManager.GetString("Replace_Next", resourceCulture);
+            }
+        }
+        
+        public static string Replace_All {
+            get {
+                return ResourceManager.GetString("Replace_All", resourceCulture);
+            }
+        }
+        
+        public static string Replace_Preview {
+            get {
+                return ResourceManager.GetString("Replace_Preview", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalEmpty {
+            get {
+                return ResourceManager.GetString("Replace_RefusalEmpty", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalEmptyTablePart {
+            get {
+                return ResourceManager.GetString("Replace_RefusalEmptyTablePart", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalControlCharacter {
+            get {
+                return ResourceManager.GetString("Replace_RefusalControlCharacter", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalDuplicateTable {
+            get {
+                return ResourceManager.GetString("Replace_RefusalDuplicateTable", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalDuplicateColumn {
+            get {
+                return ResourceManager.GetString("Replace_RefusalDuplicateColumn", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalSameAsSelected {
+            get {
+                return ResourceManager.GetString("Replace_RefusalSameAsSelected", resourceCulture);
+            }
+        }
+        
+        public static string Replace_RefusalCondition {
+            get {
+                return ResourceManager.GetString("Replace_RefusalCondition", resourceCulture);
+            }
+        }
+        
+        public static string Replace_NoteTwin {
+            get {
+                return ResourceManager.GetString("Replace_NoteTwin", resourceCulture);
+            }
+        }
+        
+        public static string Replace_DialogTitle {
+            get {
+                return ResourceManager.GetString("Replace_DialogTitle", resourceCulture);
+            }
+        }
+        
+        public static string Replace_Introduction {
+            get {
+                return ResourceManager.GetString("Replace_Introduction", resourceCulture);
+            }
+        }
+        
+        public static string Replace_IntroductionDelete {
+            get {
+                return ResourceManager.GetString("Replace_IntroductionDelete", resourceCulture);
+            }
+        }
+        
+        public static string Replace_SyncWarning {
+            get {
+                return ResourceManager.GetString("Replace_SyncWarning", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ColumnKind {
+            get {
+                return ResourceManager.GetString("Replace_ColumnKind", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ColumnTable {
+            get {
+                return ResourceManager.GetString("Replace_ColumnTable", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ColumnBefore {
+            get {
+                return ResourceManager.GetString("Replace_ColumnBefore", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ColumnAfter {
+            get {
+                return ResourceManager.GetString("Replace_ColumnAfter", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ColumnNote {
+            get {
+                return ResourceManager.GetString("Replace_ColumnNote", resourceCulture);
+            }
+        }
+        
+        public static string Replace_KindTable {
+            get {
+                return ResourceManager.GetString("Replace_KindTable", resourceCulture);
+            }
+        }
+        
+        public static string Replace_KindColumn {
+            get {
+                return ResourceManager.GetString("Replace_KindColumn", resourceCulture);
+            }
+        }
+        
+        public static string Replace_SelectedCount {
+            get {
+                return ResourceManager.GetString("Replace_SelectedCount", resourceCulture);
+            }
+        }
+        
+        public static string Replace_SelectAll {
+            get {
+                return ResourceManager.GetString("Replace_SelectAll", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ClearAll {
+            get {
+                return ResourceManager.GetString("Replace_ClearAll", resourceCulture);
+            }
+        }
+        
+        public static string Replace_NothingChanges {
+            get {
+                return ResourceManager.GetString("Replace_NothingChanges", resourceCulture);
+            }
+        }
+        
+        public static string Replace_DiagramChanged {
+            get {
+                return ResourceManager.GetString("Replace_DiagramChanged", resourceCulture);
+            }
+        }
+        
+        public static string Replace_Done {
+            get {
+                return ResourceManager.GetString("Replace_Done", resourceCulture);
+            }
+        }
+        
+        public static string Replace_DoneWithLeftovers {
+            get {
+                return ResourceManager.GetString("Replace_DoneWithLeftovers", resourceCulture);
+            }
+        }
+        
+        public static string Replace_LeftoverForeignKey {
+            get {
+                return ResourceManager.GetString("Replace_LeftoverForeignKey", resourceCulture);
+            }
+        }
+        
+        public static string Replace_LeftoverUniqueConstraint {
+            get {
+                return ResourceManager.GetString("Replace_LeftoverUniqueConstraint", resourceCulture);
+            }
+        }
+        
+        public static string Replace_LeftoverRawSql {
+            get {
+                return ResourceManager.GetString("Replace_LeftoverRawSql", resourceCulture);
+            }
+        }
+        
+        public static string Replace_LeftoverCondition {
+            get {
+                return ResourceManager.GetString("Replace_LeftoverCondition", resourceCulture);
+            }
+        }
+        
+        public static string Replace_LeftoverSeparator {
+            get {
+                return ResourceManager.GetString("Replace_LeftoverSeparator", resourceCulture);
+            }
+        }
+        
+        public static string Status_RenameLeftovers {
+            get {
+                return ResourceManager.GetString("Status_RenameLeftovers", resourceCulture);
+            }
+        }
+        
+        public static string Undo_RenameElements {
+            get {
+                return ResourceManager.GetString("Undo_RenameElements", resourceCulture);
+            }
+        }
+        
         public static string Search_Tooltip {
             get {
                 return ResourceManager.GetString("Search_Tooltip", resourceCulture);
+            }
+        }
+        
+        public static string Search_CaseSensitiveTooltip {
+            get {
+                return ResourceManager.GetString("Search_CaseSensitiveTooltip", resourceCulture);
             }
         }
         

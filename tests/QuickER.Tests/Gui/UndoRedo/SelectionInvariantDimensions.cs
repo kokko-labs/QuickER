@@ -46,7 +46,7 @@ internal static class SelectionInvariantDimensions
     /// 経路で行がある。素の <c>Clear()</c> を使わないことは <c>src/QuickER.Gui/ViewModels/CLAUDE.md</c>「Clear と購読解除の順序」の決まり
     /// （Reset 通知は OldItems を持たず自動の解除が効かない）。行の選択候補は <c>CandidateListSync.SyncTo</c> が RemoveAt / Move / Insert
     /// だけで合わせ、Clear も差し替えもしない。ObservableCollection としては起こり得るので isValid にはしない。
-    /// 検索結果の Reset（<c>FillSearchResults</c> の <c>SearchResults.Clear()</c>）は行 <c>reset-search-results-rebuilt-from-live-entities</c> が見る。
+    /// 検索結果の Reset（一覧の差し替え＝<c>SetSearchResults</c>）は行 <c>reset-search-results-rebuilt-from-live-entities</c> が見る。
     /// </remarks>
     public static CoverageGapSet Gaps { get; } =
         CoverageGap.Set(
