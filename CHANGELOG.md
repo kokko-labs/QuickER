@@ -29,6 +29,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **The search can replace part of the table and column names it finds** — Press Ctrl+H to replace one match at a time, or pick names from a before-and-after list, where one Undo brings them all back. Schema sync treats a renamed table or column as a drop and an add, and constraint names and query SQL are not rewritten but reported when the old name remains
 - **The search can match case** — Turn it on with "Aa" in the search box
+- **The left panel lists the tables and relationships on the diagram** — Click a row to select the element and jump to it, and filter by name, description or constraint name. You can also resize the left panel by dragging, and its width and open tab come back on the next launch
 
 #### DB sync & DDL
 
@@ -49,6 +50,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **The search counts each place that matches** — A name that contains the text twice now gives two matches, and the candidates show the matched part in bold
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
+- **The UI and error messages now call the tables on a diagram "tables"** — "Entity" remains the name of the generated C# classes. The MCP tool `list_queries` lists queries whose table is not on the diagram under `(unknown table)`
 
 #### AI chat & mock generation
 

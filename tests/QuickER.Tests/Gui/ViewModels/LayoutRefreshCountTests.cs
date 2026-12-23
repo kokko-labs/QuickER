@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using AwesomeAssertions;
@@ -349,6 +350,87 @@ public class LayoutRefreshCountTests
                         .Should()
                         .Be(expected, "{0} テーブルの {1} での取り直しの回数", tables, operation);
                 }
+            }
+        );
+
+    [Theory(
+        DisplayName = "左の一覧を開いたままの操作で、一覧の作り直しは操作の終わりの 1 回（ドラッグの途中と見えていない間は 0 回）、テーブル数に依らない"
+    )]
+    [MemberData(nameof(OperationNames))]
+    public void Operation_RefreshesVisibleDiagramListOnce(string operation) =>
+        Known.Run(
+            nameof(Operation_RefreshesVisibleDiagramListOnce) + "|" + operation,
+            () =>
+            {
+                var (prepare, operate, _) = Operations[operation];
+                var isDrag = operation.StartsWith("グループのドラッグ", StringComparison.Ordinal);
+
+                foreach (var tables in new[] { 20, 40 })
+                {
+                    foreach (
+                        var (tab, isPanelVisible) in new[]
+                        {
+                            (ToolboxTab.Tables, true),
+                            (ToolboxTab.Relationships, true),
+                            (ToolboxTab.Tools, true),
+                            (ToolboxTab.Tables, false),
+                            (ToolboxTab.Relationships, false),
+                        }
+                    )
+                    {
+                        var vm = Build(tables);
+                        vm.ToolboxTab = tab;
+                        vm.IsToolboxVisible = isPanelVisible;
+                        int refreshes;
+
+                        try
+                        {
+                            prepare(vm);
+                            var before = vm.DiagramListRefreshCountForTests;
+                            operate(vm);
+                            refreshes = vm.DiagramListRefreshCountForTests - before;
+                        }
+                        finally
+                        {
+                            DragBehavior.CancelActiveDrag();
+                        }
+
+                        var isShown = isPanelVisible && tab != ToolboxTab.Tools;
+
+                        refreshes
+                            .Should()
+                            .Be(
+                                isShown && !isDrag ? 1 : 0,
+                                "{0} テーブルの {1} での一覧の作り直しの回数（タブ {2}・パネル {3}）",
+                                tables,
+                                operation,
+                                tab,
+                                isPanelVisible
+                            );
+                    }
+                }
+            }
+        );
+
+    [Fact(DisplayName = "図を丸ごと置き換えると、左の一覧の作り直しは終わりの 1 回だけ")]
+    public void ReplaceDiagram_RefreshesVisibleDiagramListOnce() =>
+        Known.Run(
+            nameof(ReplaceDiagram_RefreshesVisibleDiagramListOnce),
+            () =>
+            {
+                var vm = Build(20);
+                vm.ToolboxTab = ToolboxTab.Relationships;
+                var diagram = vm.ToDiagramModel();
+                var before = vm.DiagramListRefreshCountForTests;
+                var removals = 0;
+                vm.RelationshipListItems.CollectionChanged += (_, e) =>
+                    removals += e.Action == NotifyCollectionChangedAction.Remove ? 1 : 0;
+
+                vm.ReplaceDiagramFromModule(diagram);
+
+                (vm.DiagramListRefreshCountForTests - before).Should().Be(1);
+                removals.Should().Be(0, "前の図の行は、1 行ずつでなくまとめて空にする");
+                vm.RelationshipListItems.Should().HaveCount(19);
             }
         );
 

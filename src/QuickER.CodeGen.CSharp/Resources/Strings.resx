@@ -80,10 +80,10 @@
     <value>The OpenAPI description transforms (GenerateOpenApi) describe the generated HTTP server, so nothing is produced without one. Enable GenerateRemoteServices, or turn GenerateOpenApi off.</value>
   </data>
   <data name="CodeGen_Error_NoEntities" xml:space="preserve">
-    <value>The ER diagram has no entities.</value>
+    <value>The ER diagram has no tables.</value>
   </data>
   <data name="CodeGen_Error_EmptyTableName" xml:space="preserve">
-    <value>There is an entity with an empty table name.</value>
+    <value>There is a table with an empty name.</value>
   </data>
   <data name="CodeGen_Error_NameContainsControlCharacter" xml:space="preserve">
     <value>These names contain a line break or a control character: {0}. Such a character breaks the generated C# string literals and the comment lines the DDL writes, and no database accepts it inside an identifier. Remove it from the names in the diagram.</value>
@@ -266,7 +266,7 @@
     <value>Many-to-many relationship '{0}' is out of scope for C# generation and was skipped.</value>
   </data>
   <data name="CodeGen_Warning_RelationshipTargetNotFound" xml:space="preserve">
-    <value>Relationship '{0}' was skipped because its referenced entity was not found.</value>
+    <value>Relationship '{0}' was skipped because its referenced table was not found.</value>
   </data>
   <data name="CodeGen_Warning_RelationshipKeyUnknown" xml:space="preserve">
     <value>Relationship '{0}' was skipped for navigation generation because its keys are unknown.</value>
@@ -344,7 +344,7 @@
     <value>The LIKE pattern '{0}' cannot be expressed in the simple DSL (only a leading/trailing % is supported; _ is not). Use raw SQL or a manual implementation (partial class) instead.</value>
   </data>
   <data name="CodeGen_Query_UnknownColumn" xml:space="preserve">
-    <value>The condition references column '{0}', which does not exist on entity '{1}'.</value>
+    <value>The condition references column '{0}', which does not exist in table '{1}'.</value>
   </data>
   <data name="CodeGen_Query_UnknownParameter" xml:space="preserve">
     <value>The condition references parameter '@{0}', which is not defined on the query.</value>
@@ -383,16 +383,16 @@
     <value>IS NULL / IS NOT NULL cannot be used on column '{0}' because it does not allow NULL.</value>
   </data>
   <data name="CodeGen_Query_UnknownEntity" xml:space="preserve">
-    <value>Named query '{0}' was skipped because its target entity was not found.</value>
+    <value>Named query '{0}' was skipped because its target table was not found.</value>
   </data>
   <data name="CodeGen_Query_DanglingParameterColumn" xml:space="preserve">
     <value>Named query '{0}' was skipped because the source column of parameter '{1}' is not in the diagram.</value>
   </data>
   <data name="CodeGen_Query_DanglingFieldColumn" xml:space="preserve">
-    <value>Named query '{0}' was skipped because the source column of projection field '{1}' was not found in the target entity.</value>
+    <value>Named query '{0}' was skipped because the source column of projection field '{1}' was not found in the target table.</value>
   </data>
   <data name="CodeGen_Query_DanglingOrderByColumn" xml:space="preserve">
-    <value>Named query '{0}' was skipped because an ORDER BY column was not found in the target entity.</value>
+    <value>Named query '{0}' was skipped because an ORDER BY column was not found in the target table.</value>
   </data>
   <data name="CodeGen_Query_SkippedWithoutRepository" xml:space="preserve">
     <value>Named query '{0}' was skipped because the Repository for table '{1}' is not generated (Repositories support single primary keys only).</value>
@@ -404,7 +404,7 @@
     <value>Named query '{0}': method name '{1}' conflicts with a standard repository member.</value>
   </data>
   <data name="CodeGen_Query_DuplicateMethodName" xml:space="preserve">
-    <value>Named query '{0}': method name '{1}' duplicates that of another query on entity '{2}'.</value>
+    <value>Named query '{0}': method name '{1}' duplicates that of another query on table '{2}'.</value>
   </data>
   <data name="CodeGen_Query_InvalidParameterName" xml:space="preserve">
     <value>Named query '{0}': parameter name '{1}' is not a valid C# identifier.</value>
@@ -500,7 +500,7 @@
     <value>Named query '{0}': the ordering is ignored because the implementation is raw SQL or manual; write the ORDER BY clause in the SQL or the implementation.</value>
   </data>
   <data name="CodeGen_Query_OrderByColumnNotFound" xml:space="preserve">
-    <value>Named query '{0}': an ordering references a column that does not exist on the entity.</value>
+    <value>Named query '{0}': an ordering references a column that does not exist in the table.</value>
   </data>
   <data name="CodeGen_Query_UnknownSqlDialect" xml:space="preserve">
     <value>Named query '{0}': the SQL dialect key '{1}' is not supported and will be ignored.</value>
@@ -512,7 +512,7 @@
     <value>Named query '{0}': field name '{1}' is the same as the result type name (C# forbids a member named after its enclosing type).</value>
   </data>
   <data name="CodeGen_Query_FieldColumnNotFound" xml:space="preserve">
-    <value>Named query '{0}': the source column referenced by field '{1}' does not exist on the entity.</value>
+    <value>Named query '{0}': the source column referenced by field '{1}' does not exist in the table.</value>
   </data>
   <data name="CodeGen_Query_ParameterColumnNotFound" xml:space="preserve">
     <value>Named query '{0}': the source column referenced by parameter '{1}' does not exist in the diagram.</value>

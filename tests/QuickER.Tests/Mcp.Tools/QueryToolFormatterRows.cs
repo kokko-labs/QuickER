@@ -377,9 +377,7 @@ internal static class QueryToolFormatterRows
                 f => f.SetQuery(BrokenConditionOutcome()),
                 QueryToolStatus.ValidationFailed
             )
-            .Contains(
-                "条件式が参照する列 'no_such_column' はエンティティ 'orders' に存在しません。"
-            );
+            .Contains("条件式が参照する列 'no_such_column' はテーブル 'orders' に存在しません。");
     }
 
     /// <summary>SQL Server で使えない型を 3 つの置き場所に置いた結果（判定は本物を通す）</summary>

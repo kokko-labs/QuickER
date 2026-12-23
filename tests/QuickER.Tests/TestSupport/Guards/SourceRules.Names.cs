@@ -454,6 +454,18 @@ internal static partial class SourceRules
                     "照合ではない（定義書の表示の並び）"
                 ),
                 new(
+                    "src/QuickER.Gui/ViewModels/MainViewModel.DiagramList.cs",
+                    "privateIEnumerable<EntityViewModel>CollectTableListItems(stringfilter)=>Entities.Where(ent",
+                    1,
+                    "照合ではない（左のパネルの一覧の表示の並び）"
+                ),
+                new(
+                    "src/QuickER.Gui/ViewModels/MainViewModel.DiagramList.cs",
+                    "varordered=Relationships.OrderBy(relationship=>relationship.Source.TableName,StringCompare",
+                    1,
+                    "照合ではない（左のパネルの一覧の表示の並び）"
+                ),
+                new(
                     "src/QuickER.Gui/Services/TableDefinitionDocumentExporter.cs",
                     "varsanitized=newstring(tableName.Where(ch=>!InvalidWorksheetNameChars.Contains(ch)).ToArra",
                     1,

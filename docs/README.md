@@ -16,7 +16,7 @@ The two documents under "Start here" cover what QuickER is for and what one full
 ## Working with diagrams
 
 - [ER diagram editing](er-editor.md): the editor itself.
-  Entities and columns, relationships, the naming rules, display and navigation, multi-select and bulk edits, undo/redo, switching the target DB, file operations and auto-save, keyboard shortcuts.
+  Tables and columns, relationships, the naming rules, display and navigation, multi-select and bulk edits, undo/redo, switching the target DB, file operations and auto-save, keyboard shortcuts.
 - [Database round-tripping](database.md): importing the schema of a live database, syncing the differences back to it, switching dialects, generating DDL, and the checks run before DDL and sync output, across the five supported dialects.
   Includes how faithfully each dialect is modeled.
 - [Import and export](import-export.md): the other formats, namely DBML, Mermaid, Excel and HTML definition documents, images, and generated C#.

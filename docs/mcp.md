@@ -194,7 +194,7 @@ Entities and columns are referenced by name and resolved when the tool runs.
 |---|---|---|
 | `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅ (`list` / `single` / `count` / `scalar` / `projection`), `description`, `scalar_type`, `implementation` (`dsl` / `sql` / `manual`, default `dsl`), `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes`, `include_graph` | Define or replace (upsert) a query on a table. Matched by (`table_name`, `query_name`): if a query already exists it is replaced wholesale (its id is preserved); otherwise a new one is added. The definition is validated before saving; on any error the file is left unchanged |
 | `list_queries` | — | List the queries in the diagram, grouped by table, with each query's return shape, implementation, condition/SQL summary, parameters, and the navigations it loads |
-| `remove_query` | `table_name` ✅, `query_name` ✅ | Remove a single query. Fails if no such query exists. A query whose table is no longer in the diagram (`list_queries` shows it under `(unknown entity)`) is removed by its `query_name` when `table_name` names no table; every such query with that name is removed |
+| `remove_query` | `table_name` ✅, `query_name` ✅ | Remove a single query. Fails if no such query exists. A query whose table is no longer in the diagram (`list_queries` shows it under `(unknown table)`) is removed by its `query_name` when `table_name` names no table; every such query with that name is removed |
 
 `set_query`'s nested arguments:
 

@@ -271,7 +271,7 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
     <value>クエリ数: {0}</value>
   </data>
   <data name="QueryTool_UnknownEntity" xml:space="preserve">
-    <value>(不明なエンティティ)</value>
+    <value>(不明なテーブル)</value>
   </data>
   <data name="QueryTool_MissingArgument" xml:space="preserve">
     <value>table_name と query_name は必須です。</value>

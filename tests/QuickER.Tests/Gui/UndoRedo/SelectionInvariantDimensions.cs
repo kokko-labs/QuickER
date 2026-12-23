@@ -129,8 +129,12 @@ internal static class SelectionInvariantDimensions
             return true;
         }
 
-        // パネルを畳む・モードを抜けるのは表示とモードだけを変え、図の要素を外さない。外れるのは作成モードの始点だけ
+        // パネルを畳む・モードを抜けるのは表示とモードだけを変え、図の要素を外さない。外れるのは、作成モードの始点と、
+        // パネルの中の一覧だけ
         return detach != nameof(SelectionDetach.CollapsePanel)
-            || pointer == nameof(SelectionPointer.PendingRelationshipSource);
+            || pointer
+                is nameof(SelectionPointer.PendingRelationshipSource)
+                    or nameof(SelectionPointer.TableListItems)
+                    or nameof(SelectionPointer.RelationshipListItems);
     }
 }

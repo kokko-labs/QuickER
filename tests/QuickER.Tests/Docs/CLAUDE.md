@@ -214,6 +214,16 @@ CHANGELOG（英日）の Unreleased の項目は、CONTRIBUTING の「書き方�
   - 話題の名前は短くする。索引の行はパスの字数も数えるので、長い名前は 600 字の上限に当たる。
 - ガード：`ParityTests`（行 `claude-md-files-within-limits`・`claude-md-file-limits-probe`・`claude-md-split-headings-match-index`・`claude-md-split-headings-probe`）・`parity:claude-md-files-within-limits`・`parity:claude-md-file-limits-probe`・`parity:claude-md-split-headings-match-index`・`parity:claude-md-split-headings-probe`。
 
+## 図の上のテーブルの呼び名
+
+画面とエラーの文・`docs/er-editor` の英日は、図の上のテーブルを「テーブル」「table」と呼ぶ。「エンティティ」「entity」は、生成する C# のクラスなど別の物の名前にだけ使う。混ざると、利用者には同じ物が 2 つの名前で見える。
+
+- 画面の文：Gui・CodeGen.UI・AI.Chat の resx で、日英のどちらかに「エンティティ」か単語の entity / entities を含むキーは、照合の行が並べたものだけ（Mermaid の文法の用語・生成するクラスを指す文）。新しく正しい使い方を足したら、行の一覧へ理由と一緒に足す。
+- docs：`docs/er-editor` の英日で同じ語を含む行は、ER 図の用語との対応を説明する一文だけ。文を言い直したら行も直す。
+- 見ないもの：コード生成の診断（`src/QuickER.CodeGen.CSharp` の resx。生成するクラスを指す正しい「エンティティ」が多い）・モックの設計書・MCP のツールの名前と引数（`add_entity` など）・resx のキー。診断の文で図のテーブルを指すときは、手で「テーブル」と書く。
+- 置き場所は `tests/QuickER.Tests/TestSupport/Guards/ParityRows.Resources.cs`（語の判定 `EntityWord` もここ）と `ParityRows.Docs.cs`。
+- ガード：`ParityTests`（行 `resx-screen-entity-wording`・`docs-er-editor-entity-wording`）・`parity:resx-screen-entity-wording`・`parity:docs-er-editor-entity-wording`。mutation 実証済み。
+
 ## docs へのリンクと名指し
 
 Markdown のリンクと docs への名指しは、実在するファイルと見出しを指す。docs を分けたり見出しを変えたりすると、リンクと名指しが黙って見出しに着かなくなるので、照合の表で機械で守る。

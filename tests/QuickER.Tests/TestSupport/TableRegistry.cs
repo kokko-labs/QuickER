@@ -92,6 +92,21 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "DiagramList",
+            "左のパネルのテーブルとリレーションの一覧の表（並び・絞り込み・出す制約名）",
+            ["tests/QuickER.Tests/Gui/ViewModels/DiagramListRowTests.cs"],
+            [
+                "src/QuickER.Gui/ViewModels/MainViewModel.DiagramList.cs",
+                "src/QuickER.Gui/ViewModels/RelationshipListItem.cs",
+            ]
+        ),
+        new(
+            "DiagramListWindow",
+            "左のパネルのテーブルとリレーションの一覧を実ウィンドウで見る表（選択・キー・視点・入力途中の値・仮想化）",
+            ["tests/QuickER.Tests/Gui/Views/DiagramListWindowTests.cs"],
+            ["src/QuickER.Gui/MainWindow.DiagramList.cs", "src/QuickER.Gui/MainWindow.xaml"]
+        ),
+        new(
             "NameReplacement",
             "名前の置換の判定の表（一括の一覧で選べる行と理由・古い名前が残った箇所）",
             ["tests/QuickER.Tests/Gui/ViewModels/NameReplacementTests.cs"],

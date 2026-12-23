@@ -80,10 +80,10 @@
     <value>OpenAPI の説明書の変換（GenerateOpenApi）は生成した HTTP サーバーを説明するものなので、HTTP サーバーを生成しない構成では何も生成されません。GenerateRemoteServices を有効にするか、GenerateOpenApi を無効にしてください。</value>
   </data>
   <data name="CodeGen_Error_NoEntities" xml:space="preserve">
-    <value>ER 図にエンティティがありません。</value>
+    <value>ER 図にテーブルがありません。</value>
   </data>
   <data name="CodeGen_Error_EmptyTableName" xml:space="preserve">
-    <value>テーブル名が空のエンティティがあります。</value>
+    <value>名前が空のテーブルがあります。</value>
   </data>
   <data name="CodeGen_Error_NameContainsControlCharacter" xml:space="preserve">
     <value>次の名前に改行または制御文字が含まれています: {0}。これらの文字は生成される C# の文字列リテラルと DDL が書き出すコメント行を壊し、識別子として受け付ける DB もありません。図の名前から取り除いてください。</value>
@@ -266,7 +266,7 @@
     <value>多対多リレーション '{0}' は C# 生成対象外のためスキップしました。</value>
   </data>
   <data name="CodeGen_Warning_RelationshipTargetNotFound" xml:space="preserve">
-    <value>リレーション '{0}' は参照先エンティティが見つからないためスキップしました。</value>
+    <value>リレーション '{0}' は参照先のテーブルが見つからないためスキップしました。</value>
   </data>
   <data name="CodeGen_Warning_RelationshipKeyUnknown" xml:space="preserve">
     <value>リレーション '{0}' はキーが不明なためナビゲーション生成をスキップしました。</value>
@@ -344,7 +344,7 @@
     <value>LIKE パターン '{0}' は簡易 DSL では表現できません（先頭・末尾の % のみ対応。_ は不可）。生 SQL か手動実装 (partial クラス) を使ってください。</value>
   </data>
   <data name="CodeGen_Query_UnknownColumn" xml:space="preserve">
-    <value>条件式が参照する列 '{0}' はエンティティ '{1}' に存在しません。</value>
+    <value>条件式が参照する列 '{0}' はテーブル '{1}' に存在しません。</value>
   </data>
   <data name="CodeGen_Query_UnknownParameter" xml:space="preserve">
     <value>条件式が参照するパラメータ '@{0}' はクエリに定義されていません。</value>
@@ -383,16 +383,16 @@
     <value>列 '{0}' は NULL を許容しないため、IS NULL / IS NOT NULL は使えません。</value>
   </data>
   <data name="CodeGen_Query_UnknownEntity" xml:space="preserve">
-    <value>名前付きクエリ '{0}' は対象エンティティが見つからないためスキップしました。</value>
+    <value>名前付きクエリ '{0}' は対象のテーブルが見つからないためスキップしました。</value>
   </data>
   <data name="CodeGen_Query_DanglingParameterColumn" xml:space="preserve">
     <value>名前付きクエリ '{0}' はパラメータ '{1}' の参照元列が図に無いためスキップしました。</value>
   </data>
   <data name="CodeGen_Query_DanglingFieldColumn" xml:space="preserve">
-    <value>名前付きクエリ '{0}' は射影フィールド '{1}' の参照元列が対象エンティティに見つからないためスキップしました。</value>
+    <value>名前付きクエリ '{0}' は射影フィールド '{1}' の参照元列が対象のテーブルに見つからないためスキップしました。</value>
   </data>
   <data name="CodeGen_Query_DanglingOrderByColumn" xml:space="preserve">
-    <value>名前付きクエリ '{0}' は並び順の参照列が対象エンティティに見つからないためスキップしました。</value>
+    <value>名前付きクエリ '{0}' は並び順の参照列が対象のテーブルに見つからないためスキップしました。</value>
   </data>
   <data name="CodeGen_Query_SkippedWithoutRepository" xml:space="preserve">
     <value>名前付きクエリ '{0}' はテーブル '{1}' の Repository が生成されない（Repository は単一主キーのみ対応）ためスキップしました。</value>
@@ -404,7 +404,7 @@
     <value>名前付きクエリ '{0}': メソッド名 '{1}' は標準の Repository メンバーと衝突します。</value>
   </data>
   <data name="CodeGen_Query_DuplicateMethodName" xml:space="preserve">
-    <value>名前付きクエリ '{0}': メソッド名 '{1}' がエンティティ '{2}' の別クエリと重複しています。</value>
+    <value>名前付きクエリ '{0}': メソッド名 '{1}' がテーブル '{2}' の別クエリと重複しています。</value>
   </data>
   <data name="CodeGen_Query_InvalidParameterName" xml:space="preserve">
     <value>名前付きクエリ '{0}': パラメータ名 '{1}' は有効な C# 識別子ではありません。</value>
@@ -500,7 +500,7 @@
     <value>名前付きクエリ '{0}': 実装方式が生 SQL / 手動実装のため、並び順は無視されます。並び替えは SQL または実装側の ORDER BY 句へ書いてください。</value>
   </data>
   <data name="CodeGen_Query_OrderByColumnNotFound" xml:space="preserve">
-    <value>名前付きクエリ '{0}': 並び順が参照する列がエンティティに存在しません。</value>
+    <value>名前付きクエリ '{0}': 並び順が参照する列がテーブルに存在しません。</value>
   </data>
   <data name="CodeGen_Query_UnknownSqlDialect" xml:space="preserve">
     <value>名前付きクエリ '{0}': SQL 辞書の方言キー '{1}' は未対応のため無視されます。</value>
@@ -512,7 +512,7 @@
     <value>名前付きクエリ '{0}': フィールド名 '{1}' が結果型名と同じです（C# はメンバー名を外側の型名と同じにできません）。</value>
   </data>
   <data name="CodeGen_Query_FieldColumnNotFound" xml:space="preserve">
-    <value>名前付きクエリ '{0}': フィールド '{1}' が参照する列がエンティティに存在しません。</value>
+    <value>名前付きクエリ '{0}': フィールド '{1}' が参照する列がテーブルに存在しません。</value>
   </data>
   <data name="CodeGen_Query_ParameterColumnNotFound" xml:space="preserve">
     <value>名前付きクエリ '{0}': パラメータ '{1}' が参照する列が図に存在しません。</value>

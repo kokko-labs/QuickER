@@ -107,6 +107,38 @@ public class PanelVisibilityTests
         );
     }
 
+    /// <summary>左のパネルの幅は、畳んだまま起動しても復元され、開いたときにその幅になる</summary>
+    /// <param name="isVisible">左のパネルを開いたまま終わったか</param>
+    [Theory(DisplayName = "左のパネルの前回の幅は、畳んだ起動でも復元される")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ToolboxWidth_IsRestoredOnStartup(bool isVisible)
+    {
+        RunInIsolatedWindow(
+            (vm, window) =>
+            {
+                var grid = (Grid)window.FindName("MainContentGrid")!;
+                ColumnWidth(grid, ToolboxColumn).Should().Be(isVisible ? 320 : 0);
+
+                vm.IsToolboxVisible = true;
+                window.UpdateLayout();
+                ColumnWidth(grid, ToolboxColumn).Should().Be(320);
+                vm.ToolboxWidth.Should().Be(320);
+            },
+            seed: folder =>
+                new GuiAppSettingsStore(folder).Save(
+                    new GuiAppSettings
+                    {
+                        Panels = new PanelVisibilitySettings
+                        {
+                            IsToolboxVisible = isVisible,
+                            ToolboxWidth = 320,
+                        },
+                    }
+                )
+        );
+    }
+
     /// <summary>
     /// 入力途中（LostFocus 待ち）のままプロパティパネルを畳んでも、入力がモデルへ確定することを検証する
     /// </summary>

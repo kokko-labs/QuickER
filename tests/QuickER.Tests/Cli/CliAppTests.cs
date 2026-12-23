@@ -185,7 +185,7 @@ public class CliAppTests
     /// </summary>
     /// <remarks>
     /// 形式検証なしで <see cref="JsonStorageService.Load"/> を通すと、欠落キーが既定値で補われて
-    /// エンティティ 0 件の図になり、原因と噛み合わない「ER 図にエンティティがありません」で落ちていた。
+    /// エンティティ 0 件の図になり、原因と噛み合わない「ER 図にテーブルがありません」で落ちていた。
     /// 誤誘導が戻らないよう、その診断が出ないことも併せて固定する。
     /// </remarks>
     [Fact(DisplayName = "--schema が非 ER 図の JSON は終了コード 1（形式違いのメッセージ）")]

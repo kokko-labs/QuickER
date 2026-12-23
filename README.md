@@ -92,13 +92,14 @@ Design tables, columns, primary keys, foreign keys, unique constraints, and rela
 - Undo / Redo
 - Zoom, pan, and minimap
 - Search and replace in table and column names
+- Lists of tables and relationships
 - Relationship highlighting
 - Multi-select with bulk operations
 - A compact view showing PK / FK columns only
 
 See [ER diagram editing](docs/er-editor.md) for details.
 
-![Editing demo (add entities → move → one-to-many relationship → undo / redo)](docs/images/er-editing.gif)
+![Editing demo (add tables → move → one-to-many relationship → undo / redo)](docs/images/er-editing.gif)
 
 ## Round-trip with live databases
 

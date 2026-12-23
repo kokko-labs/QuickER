@@ -186,7 +186,7 @@
     <value>Duplicate</value>
   </data>
   <data name="Toolbar_DuplicateTooltip" xml:space="preserve">
-    <value>Duplicate the selected entity (Ctrl+D)</value>
+    <value>Duplicate the selected table (Ctrl+D)</value>
   </data>
   <data name="Toolbar_ShowDescriptions" xml:space="preserve">
     <value>Descriptions</value>
@@ -342,7 +342,7 @@
     <value>{0} characters (a table name is also limited to {1} bytes as a file name)</value>
   </data>
   <data name="Status_EntitiesLabel" xml:space="preserve">
-    <value>Entities:</value>
+    <value>Tables:</value>
   </data>
   <data name="Status_RelationshipsLabel" xml:space="preserve">
     <value>   Relationships:</value>
@@ -393,19 +393,19 @@
     <value>Toolbox</value>
   </data>
   <data name="Toolbox_EntitySection" xml:space="preserve">
-    <value>Entities</value>
+    <value>Tables</value>
   </data>
   <data name="Toolbox_AddEntity" xml:space="preserve">
-    <value>Add Entity</value>
+    <value>Add Table</value>
   </data>
   <data name="Toolbox_AddEntityTooltip" xml:space="preserve">
-    <value>Add a new entity to the diagram</value>
+    <value>Add a new table to the diagram</value>
   </data>
   <data name="Toolbox_RemoveEntity" xml:space="preserve">
-    <value>Delete Entity</value>
+    <value>Delete Table</value>
   </data>
   <data name="Toolbox_RemoveEntityTooltip" xml:space="preserve">
-    <value>Delete the selected entity from the diagram</value>
+    <value>Delete the selected table from the diagram</value>
   </data>
   <data name="Toolbox_RelationshipSection" xml:space="preserve">
     <value>Relationships</value>
@@ -435,7 +435,52 @@
     <value>Delete the selected relationship</value>
   </data>
   <data name="Toolbox_RelationshipModeHint" xml:space="preserve">
-    <value>Creating relationship: click two entities in order. Click the same entity twice to create a self-referencing relationship.</value>
+    <value>Creating relationship: click two tables in order. Click the same table twice to create a self-referencing relationship.</value>
+  </data>
+  <data name="Toolbox_TabTools" xml:space="preserve">
+    <value>Tools</value>
+  </data>
+  <data name="Toolbox_TabTables" xml:space="preserve">
+    <value>Tables</value>
+  </data>
+  <data name="Toolbox_TabRelationships" xml:space="preserve">
+    <value>Relationships</value>
+  </data>
+  <data name="DiagramList_TablesFilterHint" xml:space="preserve">
+    <value>Filter name or description</value>
+  </data>
+  <data name="DiagramList_RelationshipsFilterHint" xml:space="preserve">
+    <value>Filter by name</value>
+  </data>
+  <data name="DiagramList_ClearFilterTooltip" xml:space="preserve">
+    <value>Clear the filter (Esc)</value>
+  </data>
+  <data name="DiagramList_Count" xml:space="preserve">
+    <value>Total: {0}</value>
+  </data>
+  <data name="DiagramList_FilteredCount" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="DiagramList_NoTables" xml:space="preserve">
+    <value>No tables</value>
+  </data>
+  <data name="DiagramList_NoRelationships" xml:space="preserve">
+    <value>No relationships</value>
+  </data>
+  <data name="DiagramList_NoMatchingTables" xml:space="preserve">
+    <value>No matching tables</value>
+  </data>
+  <data name="DiagramList_NoMatchingRelationships" xml:space="preserve">
+    <value>No matching relationships</value>
+  </data>
+  <data name="DiagramList_NoConstraintName" xml:space="preserve">
+    <value>(no name)</value>
+  </data>
+  <data name="DiagramList_DefaultNameTooltip" xml:space="preserve">
+    <value>The name that DDL gives this foreign key. The diagram does not store a name for it.</value>
+  </data>
+  <data name="DiagramList_LogicalMark" xml:space="preserve">
+    <value>Logical</value>
   </data>
   <data name="Replace_ToggleTooltip" xml:space="preserve">
     <value>Show or hide replace (Ctrl+H)</value>
@@ -570,7 +615,7 @@
     <value>Properties</value>
   </data>
   <data name="Property_Placeholder" xml:space="preserve">
-    <value>Select an entity or relationship to edit its details here.</value>
+    <value>Select a table or relationship to edit its details here.</value>
   </data>
   <data name="Property_TableName" xml:space="preserve">
     <value>Table Name</value>
@@ -762,7 +807,7 @@
     <value>Add column: {0}</value>
   </data>
   <data name="Undo_AddEntity" xml:space="preserve">
-    <value>Add entity: {0}</value>
+    <value>Add table: {0}</value>
   </data>
   <data name="Undo_AddRelationship" xml:space="preserve">
     <value>Add relationship</value>
@@ -795,7 +840,7 @@
     <value>Group move: {0}</value>
   </data>
   <data name="Undo_GroupRemoveEntities" xml:space="preserve">
-    <value>Bulk delete entities: {0}</value>
+    <value>Bulk delete tables: {0}</value>
   </data>
   <data name="Undo_MoveColumnOrder" xml:space="preserve">
     <value>Reorder column: {0}</value>
@@ -810,7 +855,7 @@
     <value>Delete column: {0}</value>
   </data>
   <data name="Undo_RemoveEntity" xml:space="preserve">
-    <value>Delete entity: {0}</value>
+    <value>Delete table: {0}</value>
   </data>
   <data name="Undo_RemoveRelationship" xml:space="preserve">
     <value>Delete relationship</value>
@@ -1084,16 +1129,16 @@
     <value>The DBML text is empty.</value>
   </data>
   <data name="Dbml_DuplicateEntity" xml:space="preserve">
-    <value>Entity '{0}' is duplicated.</value>
+    <value>Table '{0}' is duplicated.</value>
   </data>
   <data name="Dbml_DuplicateColumn" xml:space="preserve">
     <value>Column '{1}' is duplicated in table '{0}' (column names are compared ignoring case and surrounding spaces).</value>
   </data>
   <data name="Dbml_MissingClosingBrace" xml:space="preserve">
-    <value>Entity '{0}' is missing its closing brace '}}'.</value>
+    <value>Table '{0}' is missing its closing brace '}}'.</value>
   </data>
   <data name="Dbml_NoEntities" xml:space="preserve">
-    <value>The DBML text contains no entity definitions.</value>
+    <value>The DBML text contains no table definitions.</value>
   </data>
   <data name="Dbml_ColumnParseError" xml:space="preserve">
     <value>Cannot parse column definition '{1}' of table '{0}'.</value>

@@ -47,6 +47,25 @@ internal static partial class ParityRows
                 },
                 NcScopeDirectories
             ),
+            new(
+                "docs-er-editor-entity-wording",
+                "docs/er-editor の英日は、図の上のテーブルを「テーブル」「table」と呼ぶ。「エンティティ」「entity」を含む行は、"
+                    + "ER 図の用語との対応を説明する一文の 1 行ずつだけ（言い直すときはここも直す。項目はファイル: 行の全文）",
+                ParityCompare.Multiset,
+                () =>
+                    [
+                        "docs/er-editor.md: In QuickER, a \"table\" on the diagram is what ER modeling calls an entity.",
+                        "docs/er-editor.ja.md: QuickER の図では、ER 図の用語でいうエンティティを「テーブル」と呼びます。",
+                    ],
+                () =>
+                    [
+                        .. new[] { "docs/er-editor.md", "docs/er-editor.ja.md" }.SelectMany(file =>
+                            File.ReadLines(Path.Combine(LicenseDocumentParityTests.Root, file))
+                                .Where(line => EntityWord.IsMatch(line))
+                                .Select(line => $"{file}: {line}")
+                        ),
+                    ]
+            ),
         ];
 
     /// <summary>LICENSING の MIT 行の照合（正本は MIT で公開する公開パッケージ）</summary>

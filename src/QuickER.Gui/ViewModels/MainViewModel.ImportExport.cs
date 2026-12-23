@@ -618,6 +618,7 @@ public partial class MainViewModel : IDiagramTransferHost
             OnUniqueConstraintNamesMayHaveChanged();
             NotifyQueryIncludesBrokenByChange();
             RefreshVisibleSearchResults();
+            RequestDiagramListRefresh();
             OnPropertyChanged(nameof(IsDirty));
             OnPropertyChanged(nameof(WindowTitle));
         }
@@ -680,6 +681,8 @@ public partial class MainViewModel : IDiagramTransferHost
             {
                 IsToolboxVisible = IsToolboxVisible,
                 IsPropertyPanelVisible = IsPropertyPanelVisible,
+                ToolboxTab = ToolboxTabNames.ToName(ToolboxTab),
+                ToolboxWidth = ToolboxWidth,
             };
             settings.CurrentDocument = new CurrentDocumentSettings
             {
@@ -717,6 +720,8 @@ public partial class MainViewModel : IDiagramTransferHost
         var panels = settings.Panels;
         IsToolboxVisible = panels.IsToolboxVisible;
         IsPropertyPanelVisible = panels.IsPropertyPanelVisible;
+        ToolboxTab = ToolboxTabNames.Parse(panels.ToolboxTab);
+        ToolboxWidth = panels.ToolboxWidth;
 
         if (!File.Exists(_autoSavePath))
         {

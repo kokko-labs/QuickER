@@ -22,9 +22,30 @@ MainWindow などの View の規則：全画面表示、パネルを畳むとき
 ## パネルを畳むときは、その中に論理フォーカスを残さない
 - プロパティパネルの入力欄 7 本は `UpdateSourceTrigger=LostFocus` で、確定はフォーカスが外れた瞬間に起きる。ところが `Visibility=Collapsed` にしても、キーボードフォーカスがウィンドウへ移るだけで論理フォーカス（`FocusManager.GetFocusedElement`）は入力欄に残る。`LostFocus` が発火せず、入力途中の値が束縛へ渡らない。畳んで戻すと「パネルには打ち替えた文字列・モデルは旧値」の食い違いが残り、別のエンティティを選んだ時点で入力が黙って消える（保存されるのは旧値）。
 - 左右パネルの Border は `MainWindow.CollapsiblePanel_IsVisibleChanged` を配線し、非表示化のときに論理フォーカスが自分の配下なら `Keyboard.Focus(DiagramScrollViewer)` でパネルの外へ出す。
-- 入力欄を持たないツールボックス側にも同じ配線をする（後から入力欄を足したときに静かに復活させないため）。ツールバー経由の畳みはボタンへフォーカスが移って先に確定するので、これが要るのは F9 / F10 の経路だけだが、経路で分岐しない。
+- 左のパネルにも同じ配線をする（一覧の行と絞り込みの欄がフォーカスを持つため）。ツールバー経由の畳みはボタンへフォーカスが移って先に確定するので、これが要るのは F9 / F10 の経路だけだが、経路で分岐しない。
 - `UpdateSourceTrigger=PropertyChanged` へ逃げてはいけない。Undo の粒度が 1 打鍵単位に化ける。
 - ガード：`PanelVisibilityTests` の `CollapsingPropertyPanel_CommitsPendingEdit`（単票の入力欄）・`CollapsingPropertyPanel_CommitsPendingCellEdit`（列グリッドのセル編集中。`DataGrid` 自身のセル確定も噛む経路）。mutation 実証済み。
+
+## 左のパネルの一覧（テーブルとリレーション）
+一覧は探して移るためのもので、図を変えない。一覧の中身は `src/QuickER.Gui/ViewModels/MainViewModel.DiagramList.cs`、選択・キー・幅は `src/QuickER.Gui/MainWindow.DiagramList.cs` が持つ。
+
+### 一覧の選択は ViewModel へ束縛しない
+- 図 → 一覧は `MirrorSelectionToList` が主選択を映すだけ。一覧 → 図は、利用者が行を選んだときだけ `ChooseListItem` を呼ぶ。双方向に結ぶと、絞り込み・並び替えで選択中の行が一覧から消えたときの null が、図の選択を外す。
+- 映している間（`_isMirroringSelectionToList`）の `SelectionChanged` は、行を選んだことにしない。数えると、図で選ぶたびに視点が動き、複数選択が 1 つに減る。
+- 行のクリックは `ListBox` の既定に任せず、押した行を控え、フォーカスを移してから選ぶ。フォーカスが移ると入力途中の改名が確定して一覧が並び替わるので、任せると押した行と違う行を選びうる。
+- 一覧で行を選ぶ処理（`ChooseTableFromList`）は `OnEntityClicked` を通さない。通すと、リレーションの作成モードの間は行を選んだだけで始点・終点が確定し、リレーションができる。
+- 行の上の Delete は `DiagramList_PreviewKeyDown` が止める。止めないと、窓のショートカットが選んだテーブルを図から消す。Ctrl+A は、1 行だけを選ぶ `ListBox` が自分で受け止めるので、止める処理を持たない。
+- 視点の移動の頼み（`RequestCenterOn`）は 1 つにまとめ、最後の 1 回だけを当てる。
+- ガード：`table:DiagramListWindow`・`DiagramListRowTests`（行を選んだときの選択・作成モード・履歴）・`PanelVisibilityTests`（畳んだ起動での幅の復元）。mutation 実証済み。
+
+### 一覧の作り直しは 1 か所で、見えている一覧だけ
+- 作り直しは `RefreshDiagramList` だけが行い、図の世代が進んだとき・タブとパネルの表示・絞り込みが変わったときに呼ぶ。編集の入口ごとに呼ぶと、入口を足したときに古い一覧が残る。
+- 見えていない一覧は空にして計算しない。計算すると、一覧を開いていない編集まで、テーブルとリレーションの数だけ遅くなる。
+- 図の一括更新と丸ごとの置き換えの中では作り直さず、終わりに 1 回だけ作り直す。
+- 並べ直しは `CandidateListSync.SyncTo` で違いだけを当てる。一覧ごと差し替えると、1 か所の改名でスクロールの位置と行のフォーカスが失われる。
+- 図から外れた要素は、解除の箇所（`DetachEntityViewModel`・`DetachRelationshipViewModel`）で一覧からも外す。
+- 名前の無いリレーションの既定名は `ConstraintNames.ResolveForeignKeyNamesById` から引き、組み立てを写さない（写すと DDL の名前と食い違う）。
+- ガード：`table:DiagramList`・`LayoutRefreshCountTests`（`Operation_RefreshesVisibleDiagramListOnce`・`ReplaceDiagram_RefreshesVisibleDiagramListOnce`）・`UndoOperationTests`（どの操作・Undo・Redo の後も、開いている一覧が今の図と一致する）・`SelectionInvariantTests`。mutation 実証済み。
 
 ## DataGrid の行の追加・削除
 - DataGrid は既定で利用者の行の追加・削除を受け付け、Delete キーで ItemsSource のコレクションから行を直接取り除く。QuickER の DataGrid は正本の ViewModel のコレクション（列一覧＝`SelectedEntity.Columns`）を ItemsSource にするので、既定のままだと列の削除が履歴にも未保存の判定にも残らず（外部変更の自動再読込で確認なしに失われる）、`RemoveColumnCommand` の後始末（その列を含む一意制約の削除・列ペアのクリア）も通らない。
