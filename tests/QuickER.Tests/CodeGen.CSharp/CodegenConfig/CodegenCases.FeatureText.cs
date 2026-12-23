@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.Builder;
@@ -3701,6 +3702,180 @@ internal static partial class CodegenCases
             }
         );
 
+    /// <summary>
+    /// 表 nodes（主キー id）に、自分への外部キーを 2 本（グラフ保存がたどる parent_id と、対象にしない印の reviewer_id）持つ図
+    /// </summary>
+    private static ErDiagram FeatureText_TwoSelfReferencesDiagram()
+    {
+        var node = new Entity { TableName = "nodes" };
+        var id = new Column
+        {
+            Name = "id",
+            DataType = "int",
+            IsPrimaryKey = true,
+            IsNullable = false,
+        };
+        var parent = new Column { Name = "parent_id", DataType = "int" };
+        var reviewer = new Column { Name = "reviewer_id", DataType = "int" };
+        node.Columns.AddRange([id, parent, reviewer]);
+
+        Relationship SelfReference(Column column, bool excluded) =>
+            new()
+            {
+                Type = RelationshipType.OneToMany,
+                SourceEntityId = node.Id,
+                TargetEntityId = node.Id,
+                ColumnPairs = [new(id.Id, column.Id)],
+                ExcludeFromGraphSave = excluded,
+            };
+
+        return new ErDiagram
+        {
+            Entities = { node },
+            Relationships =
+            {
+                SelfReference(parent, excluded: false),
+                SelfReference(reviewer, excluded: true),
+            },
+        };
+    }
+
+    /// <summary>
+    /// 生成クライアントの <c>SaveAsync</c> の要求の本文は、上にある行を持つ位置を外して運ぶ（一覧の要素の <c>null</c> にしない）。グラフ保存の
+    /// 対象にしない子の一覧も本文に載るので、同じに外す。渡したグラフは変えない
+    /// </summary>
+    private static ExecCheck FeatureText_RemoteSaveBodyLeavesOutRowsAbove() =>
+        new(
+            "remote-save-body-leaves-out-rows-above",
+            assembly =>
+            {
+                var problems = new List<string>();
+                var type = ProbeKit.Type(assembly, "NodeEntity");
+
+                object Node(int id, int? parent, int? reviewer)
+                {
+                    var node = ProbeKit.Create(type);
+                    ProbeKit.Set(node, "Id", id);
+                    ProbeKit.Set(node, "ParentId", parent);
+                    ProbeKit.Set(node, "ReviewerId", reviewer);
+                    ProbeKit.Call(node, "MarkUnchanged");
+                    return node;
+                }
+
+                static System.Collections.IList Children(object node, string navigation) =>
+                    (System.Collections.IList)ProbeKit.Get(node, navigation)!;
+
+                // 1 は自分を査読者に持ち、2 は 1 の部下で 1 が査読者、3 は 1 が査読者で、3 の査読する一覧に 1 がいる
+                var root = Node(1, parent: null, reviewer: 1);
+                var below = Node(2, parent: 1, reviewer: 1);
+                var reviewed = Node(3, parent: null, reviewer: 1);
+                ProbeKit.Set(root, "Reviewer", root);
+                ProbeKit.Set(below, "Parent", root);
+                Children(root, "NodesByParent").Add(below);
+
+                foreach (var node in new[] { root, below, reviewed })
+                {
+                    Children(root, "NodesByReviewer").Add(node);
+                }
+
+                Children(reviewed, "NodesByReviewer").Add(root);
+                ProbeKit.Call(root, "MarkUpdated");
+
+                var handler = new BodyRecorder();
+                using var http = new HttpClient(handler)
+                {
+                    BaseAddress = new Uri("http://localhost/quicker/"),
+                };
+                var repository = ProbeKit.Create(
+                    ProbeKit.Type(assembly, "HttpNodeRemoteRepository"),
+                    http
+                );
+
+                static string Shape(System.Text.Json.JsonElement element) =>
+                    element.ValueKind != System.Text.Json.JsonValueKind.Object
+                        ? element.ToString() is { Length: > 0 } text
+                            ? text
+                            : "null"
+                        : $"{element.GetProperty("Id")}(p:{Rows(element, "NodesByParent")} r:{Rows(element, "NodesByReviewer")})";
+
+                static string Rows(System.Text.Json.JsonElement element, string navigation) =>
+                    string.Join(
+                        ",",
+                        element.GetProperty(navigation).EnumerateArray().Select(Shape)
+                    );
+
+                var roots = Array.CreateInstance(type, 1);
+                roots.SetValue(root, 0);
+
+                foreach (var (label, argument) in new[] { ("Entity", root), ("Entities", roots) })
+                {
+                    try
+                    {
+                        // 応答は 500（本文だけを見る）
+                        ProbeKit.Await(
+                            ProbeKit.Call(
+                                repository,
+                                "SaveAsync",
+                                argument,
+                                null,
+                                CancellationToken.None
+                            )
+                        );
+                        problems.Add($"{label}: 500 の応答で例外にならなかった");
+                    }
+                    catch (Exception exception)
+                        when (exception.GetType().Name == "RemoteRepositoryException")
+                    {
+                        // 本文は送り終えている
+                    }
+
+                    using var body = System.Text.Json.JsonDocument.Parse(handler.Body!);
+                    var sent = body
+                        .RootElement.EnumerateObject()
+                        .Single(property =>
+                            property.Name.StartsWith("Entit", StringComparison.Ordinal)
+                        )
+                        .Value;
+                    var shape = Shape(
+                        sent.ValueKind == System.Text.Json.JsonValueKind.Array ? sent[0] : sent
+                    );
+
+                    if (shape != "1(p:2(p: r:) r:2(p: r:),3(p: r:))")
+                    {
+                        problems.Add($"{label}: 本文の形が違う（{shape}）");
+                    }
+                }
+
+                if (
+                    Children(root, "NodesByReviewer").Count != 3
+                    || Children(reviewed, "NodesByReviewer").Count != 1
+                    || !ReferenceEquals(ProbeKit.Get(root, "Reviewer"), root)
+                    || !ReferenceEquals(ProbeKit.Get(below, "Parent"), root)
+                )
+                {
+                    problems.Add("渡したグラフのナビゲーションが変わった");
+                }
+
+                return problems;
+            }
+        );
+
+    /// <summary>要求の本文を控え、500 を返す送信口</summary>
+    private sealed class BodyRecorder : HttpMessageHandler
+    {
+        /// <summary>最後の要求の本文</summary>
+        public string? Body { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            Body = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.InternalServerError);
+        }
+    }
+
     /// <summary>リモートサービスの標準の入力（Order に名前付きクエリ 2 件）で、出力名を指定するもの</summary>
     private static CodeGenerationOptions FeatureText_RemoteOptions(string? outputFileName = null) =>
         new()
@@ -3783,6 +3958,22 @@ internal static partial class CodegenCases
                     FeatureText_OpenApiDateFormats(valueObjects: true),
                     FeatureText_OpenApiEveryOperationFixed(valueObjects: true),
                 ]
+            ),
+            .. new[] { true, false }.Select(ignored =>
+                FeatureTextRow(
+                    ignored
+                        ? "exec-remote-save-body-leaves-out-rows-above"
+                        : "exec-remote-save-body-leaves-out-rows-above-parents-in-json",
+                    RemoteClass,
+                    "リモートの保存の本文は、自分の下に自分を持つ行の、その位置を外して運ぶ"
+                        + (ignored ? "" : "（親参照が JSON に載る構成）"),
+                    FeatureText_TwoSelfReferencesDiagram,
+                    FeatureText_RemoteOptions() with
+                    {
+                        IncludeJsonIgnoreOnParentNavigation = ignored,
+                    },
+                    exec: [FeatureText_RemoteSaveBodyLeavesOutRowsAbove()]
+                )
             ),
             FeatureTextRow(
                 "code-remote-service-main-client-and-server-engine-declarations",

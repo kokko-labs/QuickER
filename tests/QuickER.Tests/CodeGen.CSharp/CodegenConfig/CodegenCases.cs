@@ -258,6 +258,8 @@ internal static partial class CodegenCases
                 .. QueryParameterBorrowRows(),
                 .. ReferenceCheckRows(),
                 .. MapperDisplayRows(),
+                .. BaseMemberNameRows(),
+                .. BaseMemberNameStoreRows(),
             ]
         );
 

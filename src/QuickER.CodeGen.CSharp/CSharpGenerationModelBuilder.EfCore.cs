@@ -39,6 +39,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </remarks>
     private CSharpEfCoreModel? BuildEfCoreModel(
         ErDiagram diagram,
+        IReadOnlyList<CSharpClassModel> entityClasses,
         CodeGenerationOptions options,
         ICollection<GenerationDiagnostic> diagnostics
     )
@@ -74,6 +75,11 @@ internal sealed partial class CSharpGenerationModelBuilder
         // principal（親）エンティティ ID → その親が持つリレーション構成の対応を先に組み立てる
         var relationshipsByPrincipal = BuildEfCoreRelationships(diagram, diagnostics);
 
+        var classesByName = entityClasses.ToDictionary(
+            entityClass => entityClass.ClassName,
+            StringComparer.Ordinal
+        );
+
         var entities = mappedEntities
             .Select(entity => new CSharpEfCoreEntityConfigModel
             {
@@ -92,6 +98,9 @@ internal sealed partial class CSharpGenerationModelBuilder
                     .GetPrimaryKeyColumnsInOrder()
                     .Select(column => _nameConverter.ToPropertyName(column.Name))
                     .ToList(),
+                IgnoredBaseMembers = ListIgnoredBaseMembers(
+                    classesByName[_nameConverter.ToEntityClassName(entity.TableName)]
+                ),
                 Properties = entity
                     .Columns.Select(column => BuildEfCorePropertyConfig(entity, column))
                     .ToList(),
@@ -112,8 +121,22 @@ internal sealed partial class CSharpGenerationModelBuilder
             IgnoredEntityClassNames = keylessEntities
                 .Select(entity => _nameConverter.ToEntityClassName(entity.TableName))
                 .ToList(),
-            IgnoredBaseMembers = EntityBaseIgnoredMembers,
         };
+    }
+
+    /// <summary>表ごとに Ignore する EntityBase のメンバーの名前（列・ナビゲーションが同じ名前で隠すものを除く）</summary>
+    /// <remarks>
+    /// <c>Ignore(e =&gt; e.IsAdded)</c> は名前で効くので、列 <c>is_added</c> のある表へ出すと、基底のメンバーでなくその列を
+    /// モデルから外す。隠された基底のメンバーは、EF Core も派生クラスの宣言だけを見るので、Ignore が要らない。
+    /// </remarks>
+    private static IReadOnlyList<string> ListIgnoredBaseMembers(CSharpClassModel entityClass)
+    {
+        var declared = entityClass
+            .Properties.Select(property => property.PropertyName)
+            .Concat(entityClass.Navigations.Select(navigation => navigation.PropertyName))
+            .ToHashSet(StringComparer.Ordinal);
+
+        return EntityBaseIgnoredMembers.Where(name => !declared.Contains(name)).ToList();
     }
 
     /// <summary>一意制約ごとの EF Core の一意インデックス（構成列のプロパティ名を制約の列の並びで・制約の宣言の並びで返す）</summary>

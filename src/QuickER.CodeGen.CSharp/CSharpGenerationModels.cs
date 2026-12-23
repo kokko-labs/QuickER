@@ -283,9 +283,6 @@ internal sealed class CSharpEfCoreModel
     /// ナビゲーションプロパティ経由の自動発見でモデルへ混入するため、Ignore の明示が必要。
     /// </remarks>
     public required IReadOnlyList<string> IgnoredEntityClassNames { get; init; }
-
-    /// <summary>EntityBase の永続化対象外メンバー（Ignore する get/set 可能な公開プロパティ名）一覧</summary>
-    public required IReadOnlyList<string> IgnoredBaseMembers { get; init; }
 }
 
 /// <summary>DbContext の 1 つの DbSet プロパティに対応する生成モデル</summary>
@@ -312,6 +309,9 @@ internal sealed class CSharpEfCoreEntityConfigModel
 
     /// <summary>主キーを構成するプロパティ名一覧（HasKey 用。単一・複合の両方に対応）</summary>
     public required IReadOnlyList<string> KeyPropertyNames { get; init; }
+
+    /// <summary>Ignore する EntityBase の永続化対象外メンバーの名前（この表の列・ナビゲーションが隠す名前は入らない）</summary>
+    public required IReadOnlyList<string> IgnoredBaseMembers { get; init; }
 
     /// <summary>スカラープロパティの構成一覧</summary>
     public required IReadOnlyList<CSharpEfCorePropertyConfigModel> Properties { get; init; }

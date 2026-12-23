@@ -426,7 +426,9 @@ public sealed class ParityBackend : IAsyncDisposable
                 new InMemoryDepotRepository(store),
                 new InMemoryDepotVisitRepository(store),
                 new InMemoryCustomerNoteRepository(store),
-                new InMemoryCustomerProfileRepository(store)
+                new InMemoryCustomerProfileRepository(store),
+                new InMemoryAnchorCodeRepository(store),
+                new InMemoryAnchorRepository(store)
             );
 
             return new ParityBackend(kind, provider, outside, hooks, null, null);
@@ -455,7 +457,9 @@ public sealed class ParityBackend : IAsyncDisposable
             outsideProvider.GetRequiredService<IDepotRepository>(),
             outsideProvider.GetRequiredService<IDepotVisitRepository>(),
             outsideProvider.GetRequiredService<ICustomerNoteRepository>(),
-            outsideProvider.GetRequiredService<ICustomerProfileRepository>()
+            outsideProvider.GetRequiredService<ICustomerProfileRepository>(),
+            outsideProvider.GetRequiredService<IAnchorCodeRepository>(),
+            outsideProvider.GetRequiredService<IAnchorRepository>()
         );
         var storage = new CompositeDisposable(outsideProvider, db);
 
@@ -680,6 +684,14 @@ public sealed class ParityBackend : IAsyncDisposable
         )
         {
             rows.Add(ParityFormat.DepotVisit(visit));
+        }
+
+        // 自分の代替キーを参照する外部キーの表（anchor_codes は手が書かないので含めない）
+        foreach (
+            var anchor in (await Outside.Anchors.GetAllAsync(ct)).OrderBy(a => a.AnchorId.Value)
+        )
+        {
+            rows.Add(ParityFormat.Anchor(anchor));
         }
 
         // グラフ保存の外の子（論理の外部キー・論理の一意制約。除外 blob の attachment は 16 進で含める）
@@ -1703,7 +1715,9 @@ public sealed record ParityRepositories(
     IDepotRepository Depots,
     IDepotVisitRepository DepotVisits,
     ICustomerNoteRepository CustomerNotes,
-    ICustomerProfileRepository CustomerProfiles
+    ICustomerProfileRepository CustomerProfiles,
+    IAnchorCodeRepository AnchorCodes,
+    IAnchorRepository Anchors
 );
 
 /// <summary>エンティティ・例外を、実装先に依らない文字列へ整える</summary>
@@ -1722,6 +1736,7 @@ public static class ParityFormat
             DepotVisitEntity v => $"depot_visits/{v.VisitId?.Value}",
             CustomerNoteEntity n => $"customer_notes/{n.NoteId?.Value}",
             CustomerProfileEntity p => $"customer_profiles/{p.ProfileId?.Value}",
+            AnchorEntity a => $"anchors/{a.AnchorId?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -1741,6 +1756,13 @@ public static class ParityFormat
     public static string Employee(EmployeeEntity e) =>
         $"{KeyOf(e)} name={e.EmployeeName?.Value} manager={Id(e.ManagerId?.Value)} "
         + $"mentor={Id(e.MentorId?.Value)} successor={Id(e.SuccessorId?.Value)}";
+
+    /// <summary>自分の代替キーを参照する外部キーの表の列</summary>
+    public static string Anchor(AnchorEntity a) =>
+        $"{KeyOf(a)} code={Text(a.AnchorCode?.Value)} label={Text(a.AnchorLabel?.Value)} "
+        + $"near={Text(a.NearCode?.Value)} home={Text(a.HomeCode?.Value)} "
+        + $"link={Text(a.LinkCode?.Value)} base={Text(a.BaseCode?.Value)} "
+        + $"solo={Text(a.SoloCode?.Value)} pair={Text(a.PairCode?.Value)} tail={Text(a.TailCode?.Value)}";
 
     /// <summary>拠点の列（複合の外部キーの親）</summary>
     public static string Depot(DepotEntity d) =>

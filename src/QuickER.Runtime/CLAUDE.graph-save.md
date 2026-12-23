@@ -66,12 +66,25 @@
   - どのインスタンスも変更を持たなければ、2 つめ以降を EF Core が追跡しない（`IsUntracked`。追跡すると同じキーの 2 つのインスタンスで EF Core が断る）。キーが未設定の行は数えない。
 - 同じインスタンスに 2 つの道で届く：保存の 2 つのコレクションに持った同じインスタンスや、複数のルートの保存の一覧に 2 回渡した同じ根が、自分の変更（新しい行・更新・削除）を持てば、`Collect` が 2 度目に届いたところで断る（キーが未設定の新しい行も）。
   - 変更の無いインスタンスへの 2 度目は通す。ただし、2 つの道がどちらもインスタンスを削除するか、下に変更を持つ行（削除の道が消し、ほかの道が書くか、両方の道が書く）があれば同じく断る（`WrittenOnBothPaths`。道の順に依らない）。削除の道と保存の道で届き、下に変更の無い行だけなら、消すのは削除の道 1 回だけなので通す。変更の無いインスタンスに 2 度届く道はどちらも必ずその下を歩くので（子として届くのは親の道が子を歩くとき＝保存の道は `cascadeSave`・削除の道は `cascadeDelete`、根として届くのは `cascadeSave` で下に変更があるときだけ）、カスケードの指定は見ない。道ごとに下を歩き直すので、QuickER 版は下の新しい行を 2 回挿入して主キーで断られ、EF Core は 1 回書いて After のフックを道の数だけ鳴らしていた（3 回目の効果測定の HB8）。ガード：`BackendParityRuntimeTests` のシナリオ `n3-unchanged-instance-*`（道の数 2・3 × 単数の SaveAsync の紹介先のコレクション・複数形の SaveAsync の根 × 変更の位置＝子・孫・下に変更の無い対照）と `n3-unchanged-instance-{deleted-twice|deleted-then-saved|saved-then-deleted}-{none|unchanged|added}`（削除の道を含む組 × 下の行）。
-  - 外すと、QuickER 版とインメモリは道ごとに書き（2 回の INSERT は主キーで断られ、2 回の UPDATE は 2 行と数える）、EF Core は 1 回だけ書き、リモートのクライアントは 2 回送ってサーバーに断られる。EF Core で同じ行を持つ 2 つのナビゲーションを Include して編集したグラフがこの形になる（docs のグラフ保存と EF Core モード・CHANGELOG の Breaking）。
+  - 外すと、QuickER 版とインメモリは道ごとに書き（2 回の INSERT は主キーで断られ、2 回の UPDATE は 2 行と数える）、EF Core は 1 回だけ書き、リモートのクライアントは 2 回送ってサーバーに断られる。`GetAllAsync` の一覧を外部キーでつないだグラフと、追跡ありの DbContext のクエリで読んだグラフがこの形になる（生成した Repository の Include は置き場所ごとに別の実体を返す。docs のグラフ保存と EF Core モード）。
   - ガード：`BackendParityRuntimeTests` のシナリオ `n3-same-instance-two-collections-new`・`-update`・`-delete`・`n3-same-instance-twice-in-roots`（5 実装先とも書く前に断り、フックは鳴らない）。mutation 実証済み。
 - 残す行のカスケードのコレクションが削除の印の子を持ち、保存の後にその子を外せない（`ICollection<T>` でない・`IsReadOnly`＝配列・`ReadOnlyCollection<T>`。判定は `CascadeCollections.CanRemoveFrom`）なら、書く前に名指しの `InvalidOperationException` で断る（Save フックが飛ばす子も数える）。削除の道で 2 度目に届いた変更の無いインスタンスは削除する行に数え、`cascadeDelete` なら下を歩き直す（道の順に依らない）。同じ行・未設定のキー・名指しの文の行のキーは全部の `[Key]` の組（`CompositeKey`）。外すと、外せないコレクションは保存の後に例外になるか子を残して次の保存がもう一度消し、保存の道が先の並びでだけ同じキーの別のインスタンスの変更と組まずに通り、複合主キーの別々の行（EF Core だけが届く）を同じ行として断る。ガード：`BackendParityRuntimeTests` のシナリオ `graph-readonly-collection-*`・`n3-unchanged-instance-*-other-*`、`GraphSaveOrderTests.SameRows_CompareTheWholeKey`（行 `composite-key-same-rows-*`）。
 - 外すと、実装先ごとに保存の結果が割れる（QuickER 版とインメモリはナビゲーションを無視して外部キーで書き、EF Core は fix-up でナビゲーションを採り、同じ行の 2 回の書き込みは後勝ちか追跡の衝突になる）。
 - 乱数の列では食い違うグラフを作らない（どの実装先も断るので、後の列が何も比べなくなる）。
 - ガード：`BackendParityRuntimeTests` のシナリオ `n2-navigation-overrides-foreign-key`・`n2-unchanged-child-foreign-key-differs`・`n2-parent-reference-differs`・`n2-new-children-take-parent-keys`・`n2-hook-assigned-keys-reach-new-children`・`n3-same-row-one-instance-changed`・`n3-same-row-both-instances-changed`、`RemoteSaveResponseClientTests.Save_InconsistentGraph_IsRejectedBeforeSending`・実装先の一致の `n2-*` / `n3-*`（`n3-unchanged-instance-*` を含む）。mutation 実証済み。
+
+### 自分の下に自分を持つ行
+
+- 自己参照の表の行は、自分の下に自分と同じ実体を持つことがある（`GetAllAsync` の一覧を外部キーでつないで木に組んだとき、自分か自分の下の行を親に持つ行がなる。追跡ありの DbContext のクエリでもなる。生成した Repository の Include は置き場所ごとに別の実体を返すのでならない）。グラフ保存は、上にある行へ戻らずに歩く。
+  - 行を集める・書く・印を戻す歩きは、`GraphSaveWalk.ChildrenOf` を通す（QuickER 版の `EntityGraphSaver`・インメモリの `InMemoryCascade`・EF Core の `TrackNode` ほか・書く順の `GraphSaveOrder`・リモートの `RemoteEntityGraph` とクライアント）。飛ばすのは今たどっている道の上にある行だけで、2 つのコレクションに入った同じ実体は 2 回たどる。
+  - 訪問済みの集合で飛ばす形にすると、変更の無い同じ実体が 2 つのコレクションに入ったグラフで、クライアントが 1 回・サーバー（本文では別の 2 行）が 2 回と数え、保存の応答の突き合わせが断る。
+  - 有無だけを見る `GraphSaveWalk.HasChanges` と、印を付けるだけの `MarkAdded(includeChildren: true)` は、数に意味が無いので訪問済みの集合で止まる。`HasChanges` は、保存が階層ごとに呼ぶので、子を持つ行を 1,000 行見るまでは集合に入れない（始めから入れると、深いグラフの保存が目に見えて遅くなる）。
+  - 上にある行は、16 行までは 1 つずつ比べ、超えたら集合で引く（浅いグラフの保存で集合を作らない）。
+  - リモートの保存の本文は、`RemoteEntityGraph.ToSend` が、上にある行の位置を外した写しに替える（上にある行を持つグラフのときだけ。利用者のグラフは変えない）。数える側と同じ `ChildrenOf` を通すので、数えた行と本文の行が一致する。グラフ保存の対象にしない子の一覧も本文に載るので、写しはそれも歩く。
+- 輪の行か、その下の行が変更を持てば、2 つの道で届くので整合の検査が断る（上の「整合の検査」の、同じインスタンスに 2 つの道で届く形と同じ文）。
+- 外すと、保存・`MarkAdded` がスタックを使い切ってプロセスごと落ちる（例外にならないので、利用者は捕まえられない）。本文の写しを外すと、一覧の要素に `null` が載り、説明書のスキーマに合わない。
+- EditModel と Mapper の歩き（`HasGraphChanges`・`CreateEntity` ほか）は対象外（輪を持つ EditModel は今も落ちる）。
+- ガード：`BackendParityRuntimeTests` のシナリオ `ring-*`（`BackendParityScenarios.Rings.cs`）・`rule:template-cascade-children-callers`（テンプレートでカスケードの子を直に読む所の一覧）。
 
 ### AcceptSaved
 

@@ -376,10 +376,15 @@ When only one instance carries changes, the save writes that one, and EF Core le
 **One instance with changes reached through two paths is refused.**
 The same instance can sit in two collections of the save, or be passed twice in the list of a save of many roots.
 When that instance carries changes of its own (new, updated or deleted), the save is refused with an `InvalidOperationException` that names the row, since it would write the row once per path.
-In EF Core mode this is the shape a graph takes when two navigations that hold the same row are both included: EF Core resolves the row to one instance in both collections.
+Linking the rows of one `GetAllAsync` by their foreign keys can give this shape, and so can a tracking query of your own `DbContext` (the `Include` of a generated repository returns a separate instance per place).
 Take the row out of one of the collections before you save it.
 An instance without changes reached twice goes on, unless a row below it carries changes: each path walks below the instance again and would write that row once per path, so the save is refused the same way.
 When both paths delete the instance (it sits, for example, in a collection of a deleted parent twice), the save is refused as well, since it would write the deletion twice.
+
+**A row of a self-referencing table can sit below itself.**
+Linking the rows of one `GetAllAsync` by their foreign keys puts a row below itself when its parent is the row itself, or a row below it.
+A graph save and `MarkAdded(includeChildren: true)` do not go back to a row they are below, so such a graph is saved like any other as long as the row and the rows below it have no changes.
+When one of them does, the save reaches it through two paths and is refused as above; take the row out of the collection below it before you save it, or save the row alone with `CascadeSave = false`.
 
 Every backend runs these checks; a remote client runs them before it sends the graph.
 

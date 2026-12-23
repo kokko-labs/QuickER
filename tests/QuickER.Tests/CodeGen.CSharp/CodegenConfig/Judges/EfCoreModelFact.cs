@@ -19,6 +19,9 @@ internal abstract record EfCoreModelFact
     /// <param name="entityClass">エンティティの型名</param>
     public static EfCoreModelFact Absent(string entityClass) => new AbsentFact(entityClass);
 
+    /// <summary>モデルにあるエンティティ型の全部で、列（<c>[Column]</c>）とナビゲーション（<c>[NavigationReference]</c>）のプロパティがモデルに載っている</summary>
+    public static EfCoreModelFact EveryMemberMapped() => new EveryMemberMappedFact();
+
     /// <summary>エンティティ型がナビゲーションを 1 つも持たない（除外した型への自動発見の経路が無い）</summary>
     /// <param name="entityClass">エンティティの型名</param>
     public static EfCoreModelFact NoNavigations(string entityClass) =>
@@ -168,6 +171,31 @@ internal abstract record EfCoreModelFact
             Find(model, EntityClass) is null
                 ? []
                 : [$"探針（EF Core のモデル）: {EntityClass} がモデルにある（除外されるはず）"];
+    }
+
+    private sealed record EveryMemberMappedFact : EfCoreModelFact
+    {
+        public override IEnumerable<string> Check(IModel model) =>
+            from entity in model.GetEntityTypes()
+            from property in entity.ClrType.GetProperties(
+                System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly
+            )
+            let attributes = property
+                .GetCustomAttributesData()
+                .Select(attribute => attribute.AttributeType.Name)
+                .ToList()
+            where
+                (
+                    attributes.Contains("ColumnAttribute")
+                    && entity.FindProperty(property.Name) is null
+                )
+                || (
+                    attributes.Contains("NavigationReferenceAttribute")
+                    && entity.FindNavigation(property.Name) is null
+                )
+            select $"探針（EF Core のモデル）: {entity.ClrType.Name}.{property.Name} がモデルに無い";
     }
 
     private sealed record NoNavigationsFact(string EntityClass) : EfCoreModelFact

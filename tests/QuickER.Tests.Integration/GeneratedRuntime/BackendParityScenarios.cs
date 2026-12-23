@@ -1104,6 +1104,10 @@ public static partial class BackendParityScenarios
         // 自己参照の 1 対 1 の EF Core の構成（6S2H01）
         .. SelfReferenceScenarios(),
         .. SelfReferenceParentScenarios(),
+        // 自分の代替キーを参照する外部キーを持つ行の、代替キーを変える更新
+        .. OwnAlternateKeyScenarios(),
+        // 一覧を木に組んだグラフ（自分の下に自分と同じ実体を持つ輪を含む）の保存
+        .. RingScenarios(),
         // 別の表への 1 対 1（顧客のプロフィール）
         .. OneToOneScenarios(),
         .. ReferenceCheckScenarios(),

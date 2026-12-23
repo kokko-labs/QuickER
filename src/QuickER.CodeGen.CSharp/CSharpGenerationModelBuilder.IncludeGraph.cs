@@ -283,7 +283,14 @@ internal sealed partial class CSharpGenerationModelBuilder
                 .Append(node.OwnerClassName)
                 .Append('.')
                 .Append(node.PropertyName)
-                .Append("))!);\n");
+                .Append(')')
+                // 基底に型の違う同名のプロパティがあると、名前だけでは 1 つに決まらない
+                .Append(
+                    GeneratedFixedMemberNames.EntityBaseMembers.Contains(node.PropertyName)
+                        ? ", System.Reflection.BindingFlags.DeclaredOnly | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance"
+                        : ""
+                )
+                .Append(")!);\n");
         }
 
         for (var index = 0; index < nodes.Count; index++)

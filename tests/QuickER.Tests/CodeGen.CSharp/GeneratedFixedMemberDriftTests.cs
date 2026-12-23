@@ -5,6 +5,7 @@ using AwesomeAssertions;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using QuickER.CodeGen.CSharp;
+using QuickER.CodeGen.CSharp.Resources;
 using QuickER.Model;
 using Xunit;
 
@@ -249,22 +250,22 @@ public sealed class GeneratedFixedMemberDriftTests
     /// <summary>
     /// 大文字小文字だけ違う名前の検査に使う基底の名簿（<see cref="GeneratedFixedMemberNames.EntityJsonVisibleBase"/>）が、
     /// エンティティの基底の公開インスタンスプロパティのうち <c>[JsonIgnore]</c> の無いもの（JSON に出る基底のメンバー）と
-    /// 完全一致することを表明する
+    /// 完全一致し、その検査の診断の文（英日）が名指しする基底のメンバーも名簿と同じであることを表明する
     /// </summary>
     /// <remarks>
     /// 基底に JSON に出る公開プロパティが増えたのに名簿へ足し忘れると、その名前と大小だけ違う列が生成時に止まらず、
     /// JSON の設定を組み立てる時点で実行時に失敗する。逆に <c>[JsonIgnore]</c> の計算プロパティを名簿に残すと、ぶつからない列を
-    /// 理由なく断る。
+    /// 理由なく断る。文だけが名簿とずれると、止めない列の名前を例に挙げて、利用者に要らない列名の変更をさせる。
     /// </remarks>
     [Fact(
-        DisplayName = "大小違いの検査に使う基底の名簿は、エンティティの基底の JSON に出る公開プロパティと完全一致する"
+        DisplayName = "大小違いの検査に使う基底の名簿は、エンティティの基底の JSON に出る公開プロパティと診断の文（英日）が名指しする基底のメンバーに完全一致する"
     )]
     public void EntityJsonVisibleBase_ShouldMatchBasePublicProperties()
     {
-        var properties = typeof(QuickER.Runtime.EntityBaseCore)
-            .GetProperties(
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
-            )
+        var baseProperties = typeof(QuickER.Runtime.EntityBaseCore).GetProperties(
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+        );
+        var properties = baseProperties
             .Where(property =>
                 !property.IsDefined(
                     typeof(System.Text.Json.Serialization.JsonIgnoreAttribute),
@@ -274,6 +275,24 @@ public sealed class GeneratedFixedMemberDriftTests
             .Select(property => property.Name);
 
         GeneratedFixedMemberNames.EntityJsonVisibleBase.Should().BeEquivalentTo(properties);
+
+        foreach (var culture in new[] { "en", "ja" })
+        {
+            var message = Strings.ResourceManager.GetString(
+                nameof(Strings.CodeGen_Error_GeneratedMemberNamesDifferOnlyInCase),
+                System.Globalization.CultureInfo.GetCultureInfo(culture)
+            )!;
+            var named = baseProperties
+                .Select(property => property.Name)
+                .Where(name => message.Contains(name, StringComparison.OrdinalIgnoreCase));
+
+            named
+                .Should()
+                .BeEquivalentTo(
+                    GeneratedFixedMemberNames.EntityJsonVisibleBase,
+                    $"診断の文（{culture}）が挙げる基底のメンバーは、止める名前だけであること"
+                );
+        }
     }
 
     /// <summary>
@@ -362,17 +381,45 @@ public sealed class GeneratedFixedMemberDriftTests
     }
 
     /// <summary>
-    /// 自己参照の親参照だけが避ける基底の名簿（<see cref="GeneratedFixedMemberNames.BaseMembers"/>）が、Entity と EditModel の基底から
-    /// 派生クラスに見えるメンバー（object まで。private を除く）と完全一致することを表明する
+    /// 基底の 5 つの名簿（<see cref="GeneratedFixedMemberNames.BaseMembers"/> の元）が、Entity と EditModel の基底から派生クラスに見える
+    /// メンバー（object まで。private を除く）を、見える範囲とプロパティに隠されるかで分けたものと完全一致することを表明する
     /// </summary>
     /// <remarks>
-    /// 基底にメンバーが増えたのに名簿へ足し忘れると、その名前の自己参照（<c>owner_id</c>）の親参照が基底を隠し、利用者のビルドに CS0108 が出る。
+    /// 基底にメンバーが増えたのに名簿へ足し忘れると、その名前の列・ナビゲーションの宣言が基底を隠し、利用者のビルドに CS0108 が出る。
+    /// 違う名簿へ足すと、<c>new</c> が余って CS0109 が出るか、層を別のプロジェクトへ置いた利用者のビルドにだけ警告が出る。
     /// </remarks>
     [Fact(
-        DisplayName = "自己参照の親参照が避ける基底の名簿は、Entity と EditModel の基底から見えるメンバーと完全一致する"
+        DisplayName = "基底の名簿は、Entity と EditModel の基底から見えるメンバーを、見える範囲とプロパティに隠されるかで分けたものと完全一致する"
     )]
-    public void BaseMembers_ShouldMatchMembersVisibleFromBases() =>
-        GeneratedFixedMemberNames.BaseMembers.Should().BeEquivalentTo(MembersVisibleFromBases());
+    public void BaseMembers_ShouldMatchMembersVisibleFromBases()
+    {
+        var entity = MembersVisibleFrom(typeof(QuickER.Runtime.EntityBaseCore));
+        var editModel = MembersVisibleFrom(typeof(QuickER.Runtime.EditModelBaseCore<>));
+
+        using (new AwesomeAssertions.Execution.AssertionScope())
+        {
+            GeneratedFixedMemberNames.EntityBaseMembers.Should().BeEquivalentTo(entity.Outside);
+            GeneratedFixedMemberNames
+                .EntityBaseInternalMembers.Should()
+                .BeEquivalentTo(entity.Internal);
+            GeneratedFixedMemberNames
+                .EditModelBaseMembers.Should()
+                .BeEquivalentTo(editModel.Outside);
+            GeneratedFixedMemberNames
+                .EditModelBaseInternalMembers.Should()
+                .BeEquivalentTo(editModel.Internal);
+            GeneratedFixedMemberNames
+                .BaseMembersNotHiddenByProperties.Should()
+                .BeEquivalentTo(
+                    entity
+                        .NotHidden.Union(editModel.NotHidden)
+                        .Except(entity.Outside)
+                        .Except(entity.Internal)
+                        .Except(editModel.Outside)
+                        .Except(editModel.Internal)
+                );
+        }
+    }
 
     /// <summary>基底から見えるメンバーの全部の名前で自己参照の外部キーを作っても、親参照が基底を隠す警告が出ないことを表明する</summary>
     [Fact(
@@ -390,7 +437,16 @@ public sealed class GeneratedFixedMemberDriftTests
         var table = new Entity { TableName = "categories", Columns = [parent] };
         var diagram = new ErDiagram { Entities = [table] };
 
-        foreach (var name in MembersVisibleFromBases())
+        foreach (
+            var name in new[]
+            {
+                typeof(QuickER.Runtime.EntityBaseCore),
+                typeof(QuickER.Runtime.EditModelBaseCore<>),
+            }
+                .Select(MembersVisibleFrom)
+                .SelectMany(names => names.Outside.Concat(names.Internal).Concat(names.NotHidden))
+                .Distinct()
+        )
         {
             var snake = System
                 .Text.RegularExpressions.Regex.Replace(name, "(?<=.)([A-Z])", "_$1")
@@ -428,50 +484,86 @@ public sealed class GeneratedFixedMemberDriftTests
             .BeEmpty();
     }
 
-    /// <summary>Entity と EditModel の基底（object まで）が宣言し、派生クラスから見えるメンバーの名前（private・アクセサ・コンストラクターを除く）</summary>
-    /// <remarks>インラインの出力では基底が同じアセンブリにあるので、internal も見えるものに数える。</remarks>
-    private static SortedSet<string> MembersVisibleFromBases()
+    /// <summary>基底（object まで）が宣言し、派生クラスから見えるメンバーの名前（private・アクセサ・コンストラクターを除く）</summary>
+    /// <returns>
+    /// <c>Outside</c> は同じ名前のプロパティに隠され、別のアセンブリからも見える名前（多重定義は 1 つでも見えれば入る）、<c>Internal</c> は
+    /// 隠されるが同じアセンブリからだけ見える名前、<c>NotHidden</c> はプロパティに隠されない名前（ジェネリックのメソッドだけの名前と
+    /// <c>Finalize</c>）
+    /// </returns>
+    private static (
+        SortedSet<string> Outside,
+        SortedSet<string> Internal,
+        SortedSet<string> NotHidden
+    ) MembersVisibleFrom(Type start)
     {
-        var names = new SortedSet<string>(StringComparer.Ordinal);
+        var outside = new SortedSet<string>(StringComparer.Ordinal);
+        var internals = new SortedSet<string>(StringComparer.Ordinal);
+        var notHidden = new SortedSet<string>(StringComparer.Ordinal);
 
-        foreach (
-            var start in new[]
-            {
-                typeof(QuickER.Runtime.EntityBaseCore),
-                typeof(QuickER.Runtime.EditModelBaseCore<>),
-            }
-        )
+        for (var type = start; type is not null; type = type.BaseType)
         {
-            for (var type = start; type is not null; type = type.BaseType)
+            foreach (
+                var member in type.GetMembers(
+                    System.Reflection.BindingFlags.Public
+                        | System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Instance
+                        | System.Reflection.BindingFlags.Static
+                        | System.Reflection.BindingFlags.DeclaredOnly
+                )
+            )
             {
-                names.UnionWith(
-                    type.GetMembers(
-                            System.Reflection.BindingFlags.Public
-                                | System.Reflection.BindingFlags.NonPublic
-                                | System.Reflection.BindingFlags.Instance
-                                | System.Reflection.BindingFlags.Static
-                                | System.Reflection.BindingFlags.DeclaredOnly
-                        )
-                        .Where(IsVisible)
-                        .Select(member => member.Name)
-                );
+                var (visible, visibleOutside) = Visibility(member);
+
+                if (!visible)
+                {
+                    continue;
+                }
+
+                var hidden =
+                    member
+                    is not (
+                        System.Reflection.MethodInfo { IsGenericMethodDefinition: true }
+                        or System.Reflection.MethodInfo { Name: "Finalize" }
+                    );
+
+                (
+                    hidden
+                        ? visibleOutside
+                            ? outside
+                            : internals
+                        : notHidden
+                ).Add(member.Name);
             }
         }
 
-        return names;
+        internals.ExceptWith(outside);
+        notHidden.ExceptWith(outside);
+        notHidden.ExceptWith(internals);
 
-        static bool IsVisible(System.Reflection.MemberInfo member) =>
+        return (outside, internals, notHidden);
+
+        static (bool Visible, bool Outside) Visibility(System.Reflection.MemberInfo member) =>
             member switch
             {
-                System.Reflection.MethodInfo method => !method.IsPrivate && !method.IsSpecialName,
-                System.Reflection.FieldInfo field => !field.IsPrivate,
+                System.Reflection.MethodInfo { IsSpecialName: false } method => OfMethod(method),
+                System.Reflection.FieldInfo field => (
+                    !field.IsPrivate,
+                    field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly
+                ),
                 System.Reflection.PropertyInfo property => property
                     .GetAccessors(nonPublic: true)
-                    .Any(accessor => !accessor.IsPrivate),
-                System.Reflection.EventInfo @event => @event.AddMethod is { IsPrivate: false },
-                Type nested => !nested.IsNestedPrivate,
-                _ => false,
+                    .Select(OfMethod)
+                    .Aggregate((a, b) => (a.Visible || b.Visible, a.Outside || b.Outside)),
+                System.Reflection.EventInfo { AddMethod: { } add } => OfMethod(add),
+                Type nested => (
+                    !nested.IsNestedPrivate,
+                    nested.IsNestedPublic || nested.IsNestedFamily || nested.IsNestedFamORAssem
+                ),
+                _ => (false, false),
             };
+
+        static (bool Visible, bool Outside) OfMethod(System.Reflection.MethodInfo method) =>
+            (!method.IsPrivate, method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly);
     }
 
     [Fact(DisplayName = "検証用の図の派生名は固定メンバー名と重ならない")]

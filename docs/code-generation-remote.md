@@ -111,14 +111,16 @@ Further policies can be layered onto the returned `RouteGroupBuilder`.
 
 Serialization uses the same semantics as the entity's JSON round trip (`ToJson` / `Clone`): a value object as the wrapped value, RowState included, and parent-reference navigation that does not cycle.
 The client and server share `RemoteJson.Options`.
+The requests that concern one row (`InsertAsync`, `UpdateAsync`, `CheckUniquenessAsync` and `CheckReferencesAsync`) carry the row's columns only; `SaveAsync` sends the children with it.
 
 **An enum travels by its declared name only.**
 `RowState` and `ConcurrencyMode` are the enums on the wire, written as `"Added"` or `"Optimistic"`.
 Only the exact declared name is read: a number, a name in another case, a name with surrounding spaces and a comma-separated combination are answered with HTTP 400.
 `ToJson` and `Clone` write the number.
 The computed members of an entity (`IsAdded`, `IsUpdated`, `IsRemoved`, `HasChanges` and `DisplayName`) are not on the wire.
-A cycle cannot arise in the generated model, since parent-reference navigations carry `[JsonIgnore]`.
-Should one arise anyway, with `IncludeJsonIgnoreOnParentNavigation` turned off or a navigation of your own that closes a loop, `RemoteJson.Options` sets `ReferenceHandler.IgnoreCycles`, which writes `null` where the cycle closes rather than throwing.
+Parent-reference navigations carry `[JsonIgnore]`, so the graphs the repositories read have no cycle.
+A row of a self-referencing table can still sit below itself (see [Graph save](code-generation-saving.md#graph-save-save-parent-and-children-in-one-call)); `SaveAsync` leaves that place out of the request.
+Should another cycle arise, with `IncludeJsonIgnoreOnParentNavigation` turned off or a navigation of your own that closes a loop, `RemoteJson.Options` sets `ReferenceHandler.IgnoreCycles`, which writes `null` where the cycle closes rather than throwing.
 The transfer then succeeds with that navigation silently missing on the receiving side.
 
 **A `DateTime` travels without its kind.**

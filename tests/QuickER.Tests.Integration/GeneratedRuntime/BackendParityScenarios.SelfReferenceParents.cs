@@ -492,6 +492,34 @@ public static partial class BackendParityScenarios
     {
         foreach (var foreignKey in new[] { SelfForeignKey.Manager, SelfForeignKey.Referrer })
         {
+            // 照会の口も同じ行を渡す（顧客 3 は顧客 1 のコードを、社員 3 は社員 6 の後継を取る。どちらも子を持たない行）
+            foreach (var check in System.Enum.GetValues<RowCheck>())
+            {
+                foreach (var shape in System.Enum.GetValues<ParityCollectionShape>())
+                {
+                    var name =
+                        $"self-reference-filled-{Table(foreignKey)}-check-{check}-{shape}".ToLowerInvariant();
+                    var result =
+                        check == RowCheck.References ? "refs=[]"
+                        : foreignKey == SelfForeignKey.Referrer
+                            ? "violations=[UQ_customers_code:(Code)]"
+                        : "violations=[UQ_employees_successor:(SuccessorId)]";
+
+                    yield return new(
+                        name,
+                        Seeds(foreignKey),
+                        [
+                            new CheckFilledNavigationsOp(check, foreignKey, shape),
+                            ParityExpect.Outcome(
+                                $"{name}-navigations-kept",
+                                $"{result} changed=[]"
+                            ),
+                            ParityExpect.StateRows($"{name}-rows", 6),
+                        ]
+                    );
+                }
+            }
+
             foreach (var write in new[] { RowWrite.Update, RowWrite.Insert })
             {
                 foreach (var ending in System.Enum.GetValues<WriteEnding>())

@@ -107,16 +107,18 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         var syncTables = BuildSyncTables(diagram, options, repositoryClasses);
 
+        // Entity は全カテゴリの前提のため常に生成する（EF Core の構成も、Ignore する基底のメンバーを決めるのに読む）
+        var entityClasses = diagram
+            .Entities.Select(entity =>
+                BuildEntityClass(entity, navigationsByEntity[entity.Id], options, diagnostics)
+            )
+            .ToList();
+
         var model = new CSharpGenerationModel
         {
             // API リファレンス（.g.md）の見出しに使う。既定値の規則は計画と共有する
             NamespaceName = GeneratedFilePlanner.ResolveRootNamespace(options),
-            // Entity は全カテゴリの前提のため常に生成する
-            EntityClasses = diagram
-                .Entities.Select(entity =>
-                    BuildEntityClass(entity, navigationsByEntity[entity.Id], options, diagnostics)
-                )
-                .ToList(),
+            EntityClasses = entityClasses,
             EditModelClasses = options.GenerateEditModels
                 ? diagram
                     .Entities.Select(entity =>
@@ -144,7 +146,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             ValueObjectClasses = _valueObjects
                 .Values.OrderBy(vo => vo.ClassName, StringComparer.Ordinal)
                 .ToList(),
-            EfCore = BuildEfCoreModel(diagram, options, diagnostics),
+            EfCore = BuildEfCoreModel(diagram, entityClasses, options, diagnostics),
             // 同期対象テーブルは「行バージョン列を持ち Repository 契約が生成されるテーブル」で、FK トポロジカル順に並べる
             // （ダウンロードの適用は親→子・削除は子→親でなければ FK 制約に触れるため、順序そのものが生成物の一部）
             SyncTables = syncTables,
@@ -556,7 +558,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                     "string",
                     StringComparison.Ordinal
                 )
-                ? $"entity.IsAdded && entity.{propertyName} is \"\" ? null : entity.{propertyName}"
+                ? $"((EntityBaseCore)entity).IsAdded && entity.{propertyName} is \"\" ? null : entity.{propertyName}"
                 : $"entity.{propertyName}";
         }
 
@@ -569,7 +571,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         return editModelProperty.IsExcludedUnboundedBinary || editModelProperty.IsRowVersion
             ? $"(byte[]?)entity.{propertyName}?.Clone()"
-            : $"entity.IsAdded && entity.{propertyName} is [] ? null : (byte[]?)entity.{propertyName}?.Clone()";
+            : $"((EntityBaseCore)entity).IsAdded && entity.{propertyName} is [] ? null : (byte[]?)entity.{propertyName}?.Clone()";
     }
 
     /// <summary>

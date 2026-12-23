@@ -151,7 +151,6 @@ public sealed class RuntimePackageSourceRenderer
                 DbSets = [],
                 Entities = [],
                 IgnoredEntityClassNames = [],
-                IgnoredBaseMembers = [],
             },
         };
 

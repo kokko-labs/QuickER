@@ -1085,6 +1085,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:sync-step-planner-callers` | src/**/*.cs |
 | `rule:diagram-type-conversion-apply-callers` | src/**/*.cs |
 | `rule:template-transaction-using` | src/**/*.scriban |
+| `rule:template-cascade-children-callers` | src/**/*.scriban |
 | `rule:source-invisible-characters-src` | src/**/*.cs |
 | `rule:source-invisible-characters-tests` | tests/**/*.cs |
 | `rule:cjk-range-copies` | tests/**/*.cs |
