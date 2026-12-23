@@ -16,8 +16,8 @@
       },
       "Microsoft.Extensions.AI.Abstractions": {
         "type": "Transitive",
-        "resolved": "11.0.0",
-        "contentHash": "UYZTudmTrGykWIRzcO/TKauTx/+L/h4MYpUBODCG7aIybRVkv2y6uhVwG6UHRS6uTzRqg0K8IJprC9/QhMZGsw=="
+        "resolved": "11.0.1",
+        "contentHash": "pG3n1nHRnVcYuMAiqhDPuKefXTtUGAhAtqhBUKpNsZXYef9Vm51iZhUAVfQ2EzYhechFaA5hCcgQgK18jTzuiw=="
       },
       "Microsoft.Extensions.Caching.Abstractions": {
         "type": "Transitive",
@@ -171,10 +171,11 @@
       },
       "Microsoft.Extensions.Logging.Abstractions": {
         "type": "Transitive",
-        "resolved": "10.0.15",
-        "contentHash": "s5xzXGWqqlmmThMnQ1rnmL7QLwbluB2JqX9NaK8C9HPuHzN7kfmiddTRbwts5rQssATkh2B18RrofjeUD8g14A==",
+        "resolved": "11.0.0",
+        "contentHash": "MTMO2V1eT9Dm5VIpJGLNwIjAjoBErUlfuB+DEaZ0tb8J+Nf/Xlj8he5AztK9p1iOJPIyuBeOrVy2u/CSdsfzPw==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.0",
+          "System.Diagnostics.DiagnosticSource": "11.0.0"
         }
       },
       "Microsoft.Extensions.Logging.Configuration": {
@@ -283,6 +284,11 @@
           "System.Memory.Data": "10.0.10"
         }
       },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "11.0.0",
+        "contentHash": "+boRR9uSKiIPtFeRLGwO5xylhDF80xpwM+dmk5jgIqqeUKLbujGkGICMTKqQrBzKO6fIp8BU8DV6YZkQukqo3A=="
+      },
       "System.Memory.Data": {
         "type": "Transitive",
         "resolved": "10.0.10",
@@ -291,14 +297,14 @@
       "quicker.ai": {
         "type": "Project",
         "dependencies": {
-          "Anthropic": "[13.14.0, )",
-          "Microsoft.Copilot.SDK": "[2.0.4, )",
+          "Anthropic": "[13.25.0, )",
+          "Microsoft.Copilot.SDK": "[2.0.16, )",
           "ModelContextProtocol.AspNetCore": "[2.4.0, )",
           "OpenAI": "[2.15.0, )",
-          "QuickER.Mcp": "[0.5.0, )",
-          "QuickER.Model": "[0.5.0, )",
-          "QuickER.Platform": "[0.5.0, )",
-          "QuickER.Settings": "[0.5.0, )"
+          "QuickER.Mcp": "[0.10.0, )",
+          "QuickER.Model": "[0.10.0, )",
+          "QuickER.Platform": "[0.10.0, )",
+          "QuickER.Settings": "[0.10.0, )"
         }
       },
       "quicker.dialects": {
@@ -312,13 +318,13 @@
         "dependencies": {
           "Microsoft.Extensions.Hosting": "[10.0.15, )",
           "ModelContextProtocol": "[2.4.0, )",
-          "QuickER.Dialects": "[0.5.0, )"
+          "QuickER.Dialects": "[0.10.0, )"
         }
       },
       "quicker.model": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Dialects": "[0.5.0, )"
+          "QuickER.Dialects": "[0.10.0, )"
         }
       },
       "quicker.platform": {
@@ -327,26 +333,26 @@
       "quicker.settings": {
         "type": "Project",
         "dependencies": {
-          "QuickER.Platform": "[0.5.0, )"
+          "QuickER.Platform": "[0.10.0, )"
         }
       },
       "Anthropic": {
         "type": "CentralTransitive",
-        "requested": "[13.14.0, )",
-        "resolved": "13.14.0",
-        "contentHash": "dphTzq4C8yJg4IhLDQDD0USK5bAiL+TGXHFl3FsebWjl9x5++wtv52fmETBWYQiEf2e2lo8CvwKx47JoF6m1Wg==",
+        "requested": "[13.25.0, )",
+        "resolved": "13.25.0",
+        "contentHash": "Yev2OyKE2XROXyEjzpJreXgxS4q1rV13nx8lsKVwdPUqdTZyiQsz57qbDxtoc8UA/1bNY0/sIV+6LHu3iEOtMA==",
         "dependencies": {
           "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
       },
       "Microsoft.Copilot.SDK": {
         "type": "CentralTransitive",
-        "requested": "[2.0.4, )",
-        "resolved": "2.0.4",
-        "contentHash": "4FOV7zSEudOixhEZAUOuouYylcSdghYau58p+yll0zdzbHaeJCByv4wG/Yxvo37u8k5OSo0Ynrmu7SQOJfzZaw==",
+        "requested": "[2.0.16, )",
+        "resolved": "2.0.16",
+        "contentHash": "b18KBsW4WJ9lx3Bo21UCZQtAxpvyi7SAxXk/IXiMpQNTxSIbZNWxGQwsq83myFUh3EtW0gWtBNie0bmr2jS0WA==",
         "dependencies": {
-          "Microsoft.Extensions.AI.Abstractions": "11.0.0",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
+          "Microsoft.Extensions.AI.Abstractions": "11.0.1",
+          "Microsoft.Extensions.Logging.Abstractions": "11.0.0"
         }
       },
       "Microsoft.Extensions.DependencyInjection": {
@@ -361,8 +367,8 @@
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "CentralTransitive",
         "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "KczR2nV7ooeimtZxAawPht/FJUHnX+uoWy7y4pba+iaRQBwUM2NwtiqZg+/FpZDHUf2RkkzveGkhMTWDNzmDUA=="
+        "resolved": "11.0.0",
+        "contentHash": "a2c4Kp55miXT6G+DSb75pczXQJHgNMzPyZEyMxrrKxuQrgvctcDWJWD9fVe/uGbQdu4Z0c3B7AVKp1DXmD64nQ=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",

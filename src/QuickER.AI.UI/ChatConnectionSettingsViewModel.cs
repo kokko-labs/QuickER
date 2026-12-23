@@ -359,8 +359,18 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// <summary>Anthropic (Claude) の接続設定を現在の入力から組み立てる</summary>
     public AnthropicChatConnection BuildAnthropicConnection() => new(ApiKey, ApiModel);
 
+    /// <summary>API キー接続のドライバ（プロバイダーで OpenAI・ローカル LLM・Anthropic を振り分ける）を組み立てる</summary>
+    /// <param name="profile">会話のプロファイル（ツール定義・指示文）</param>
+    internal ProviderRoutingTurnDriver CreateApiKeyDriver(ErChatProfile profile) =>
+        new(
+            () => ApiProvider,
+            openAiDriver: new OpenAiResponsesTurnDriver(BuildOpenAiConnection, profile),
+            localLlmDriver: new ChatCompletionsTurnDriver(BuildOpenAiConnection, profile),
+            anthropicDriver: new AnthropicChatTurnDriver(BuildAnthropicConnection, profile)
+        );
+
     /// <summary>
-    /// API キー接続のエンジン（プロバイダーで OpenAI 互換と Anthropic を振り分ける）を組み立てる
+    /// API キー接続のエンジン（プロバイダーで OpenAI・ローカル LLM・Anthropic を振り分ける）を組み立てる
     /// </summary>
     /// <remarks>
     /// プロバイダー・キー・モデル・エンドポイントは毎ターンこの VM から読む（組み立てた時点の値を閉じ込めない）。
@@ -375,11 +385,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
         IUiDispatcher dispatcher
     ) =>
         new(
-            new ProviderRoutingTurnDriver(
-                () => ApiProvider,
-                new OpenAiTurnDriver(BuildOpenAiConnection, profile),
-                new AnthropicChatTurnDriver(BuildAnthropicConnection, profile)
-            ),
+            CreateApiKeyDriver(profile),
             toolHost,
             dispatcher,
             () => IsApiKeyConnectionReady,

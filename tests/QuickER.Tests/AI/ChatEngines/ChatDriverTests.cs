@@ -3,7 +3,7 @@ using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.AI.ChatEngines;
 
-/// <summary>API キー接続のドライバの表（同じ発話とツールの往復を全ドライバへ流し、送る形の射影を照合する）</summary>
+/// <summary>API キー接続のドライバの表（同じ発話と会話を全ドライバへ流し、送る形と結末の射影を照合する）</summary>
 public sealed class ChatDriverTests
 {
     /// <summary>行 × ドライバ</summary>
@@ -19,7 +19,7 @@ public sealed class ChatDriverTests
         return data;
     }
 
-    [Theory(DisplayName = "ドライバの表：同じ発話をドライバごとの送る形へ変える")]
+    [Theory(DisplayName = "ドライバの表：同じ発話と会話が、ドライバごとの期待の形と結末になる")]
     [MemberData(nameof(Cases))]
     public async Task Row_Matches(string id, string driver)
     {

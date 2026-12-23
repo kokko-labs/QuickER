@@ -369,6 +369,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### AI チャット
 
+- **API キー方式の OpenAI は Responses API（`OpenAiResponsesTurnDriver`）、ローカル LLM は Chat Completions で送る。OpenAI へは `store: false` を明示し、完了した応答の出力の項目を元の順のまま書き換えずに次の要求へ戻し、終わりの合図が来ない応答のツールは実行しない**：`store` を省くと会話が OpenAI に保存され、項目を落とすとモデルが前の推論を使えなくなり、合図を見ないと途中で切れた応答が成功に化けて図を変える。→ `src/QuickER.AI/CLAUDE.md`「OpenAI は Responses API・ローカル LLM は Chat Completions」
 - **Copilot のシェル許可は、パスが取れないなら全要素が許可リスト（`dotnet` のみ）のときだけ承認し、URL 参照・書き込みリダイレクトは両方の枝で拒否する**：緩めると `dotnet build && curl … | sh` のような連結が通る。`dotnet` 自体が外へ出る経路は塞げない（残余）。→ `src/QuickER.AI/CLAUDE.md`「Copilot のシェル許可」
 - **Copilot の接続は SDK 2.x で利用者が入れた copilot をパスで起動し、版の合わない CLI の起動の失敗は `CopilotRuntimeClient.TranslateStartFailure` が CLI か QuickER の更新の案内へ訳す**：訳さないと SDK の生の英語の文言が出て、何を更新すればよいか分からない。SDK の文言・起動の契約が変わると訳が黙って止まり、パスを渡さないと同梱していないランタイムを探して起動できない。→ `src/QuickER.AI/CLAUDE.md`「Copilot の SDK プロトコル」
 - **内蔵チャットの CLI バックエンドは作業フォルダを一時フォルダへ隔離し、Codex は read-only を明示する**：実行フォルダが承認なしで読まれる。モック生成側は出力先へ書くので workspace-write。→ `src/QuickER.AI/CLAUDE.md`「CLI バックエンドの作業フォルダ」

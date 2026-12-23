@@ -7,7 +7,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ToolArgumentJson"/>（ツール引数 JSON の緩和修復・履歴サニタイズ）と、
-/// <see cref="OpenAiTurnDriver.ToAssistantMessage"/> の履歴サニタイズ適用を検証するテストクラス
+/// <see cref="ChatCompletionsTurnDriver.ToAssistantMessage"/> の履歴サニタイズ適用を検証するテストクラス
 /// </summary>
 /// <remarks>
 /// ローカル LLM が壊れた引数 JSON を出したとき、(1) 直せる壊れ方はツール実行前に修復され、
@@ -118,7 +118,7 @@ public class ToolArgumentJsonTests
         doc.RootElement.GetProperty("name").GetString().Should().Be("StockMovement");
     }
 
-    // ── OpenAiTurnDriver の履歴サニタイズ適用 ──
+    // ── ChatCompletionsTurnDriver の履歴サニタイズ適用 ──
 
     /// <summary>壊れた引数のツール呼び出しが、履歴メッセージでは空オブジェクトに置換されることを検証する</summary>
     [Fact(DisplayName = "履歴のアシスタントメッセージで壊れた引数が {} になる")]
@@ -134,7 +134,7 @@ public class ToolArgumentJsonTests
             ]
         );
 
-        var message = OpenAiTurnDriver.ToAssistantMessage(item);
+        var message = ChatCompletionsTurnDriver.ToAssistantMessage(item);
 
         var arguments = message.ToolCalls.Select(tc => tc.FunctionArguments.ToString()).ToList();
 

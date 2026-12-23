@@ -107,6 +107,8 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI.UI/ShellChatLinkOpener.cs` | `OsBoundary/ProcessLaunch` |
 | `src/QuickER.AI/AnthropicChatTurnDriver.cs` | `Ai/Drivers` |
 | `src/QuickER.AI/ChatAttachment.cs` | `Ai/Attachments` |
+| `src/QuickER.AI/ChatCompletionsTurnDriver.cs` | `Ai/Drivers` |
+| `src/QuickER.AI/ChatResponseFailures.cs` | `Ai/Drivers` |
 | `src/QuickER.AI/ChatTurnEngine.cs` | `rule:chat-engine-tool-invocation-copies`・`rule:chat-engine-tool-invocation-uses` |
 | `src/QuickER.AI/ClaudeCodeChatEngine.cs` | `rule:chat-engine-tool-invocation-copies`・`rule:chat-engine-tool-invocation-uses` |
 | `src/QuickER.AI/ClaudeCodeClient.cs` | `OsBoundary/ProcessLaunch` |
@@ -116,7 +118,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI/CopilotChatEngine.cs` | `rule:chat-engine-tool-invocation-copies`・`rule:chat-engine-tool-invocation-uses` |
 | `src/QuickER.AI/CopilotCliLocator.cs` | `OsBoundary/ProcessLaunch` |
 | `src/QuickER.AI/CopilotWorkspacePermissionPolicy.cs` | `OsBoundary/Containment`・`OsBoundary/ShellPermission` |
-| `src/QuickER.AI/OpenAiTurnDriver.cs` | `Ai/Drivers` |
+| `src/QuickER.AI/OpenAiResponsesTurnDriver.cs` | `Ai/Drivers` |
 | `src/QuickER.Cli/CliApp.cs` | `table:DdlEntrances` |
 | `src/QuickER.Cli/CodeGenToolSet.cs` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`DiagramEdit/ToolArgument`・`table:DdlEntrances` |
 | `src/QuickER.Cli/DdlDialectSwitchOutput.cs` | `table:DdlEntrances` |
@@ -425,9 +427,9 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `Ai/Drivers`
 
-- 名前：API キー接続のドライバの表（ドライバ 2 つ × 送る形〔発話の添付の組み合わせ・ツールの呼び出しの ID の往復〕）
-- テストのソース：`tests/QuickER.Tests/AI/ChatEngines/ChatDriverAdapters.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverDimensions.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverRows.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverTests.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverToolRoundTrip.cs`
-- 範囲：`src/QuickER.AI/AnthropicChatTurnDriver.cs`・`src/QuickER.AI/OpenAiTurnDriver.cs`
+- 名前：API キー接続のドライバの表（ドライバ 3 つ × 形〔発話の添付の組み合わせ・ツールの往復・要求の形・接続先の切り替え・応答の終わり方・途中の失敗と中断・HTTP のエラー〕）
+- テストのソース：`tests/QuickER.Tests/AI/ChatEngines/ChatDriverAdapters.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverConversation.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverDimensions.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverRows.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverSse.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatDriverTests.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatRequestShape.cs`
+- 範囲：`src/QuickER.AI/AnthropicChatTurnDriver.cs`・`src/QuickER.AI/ChatCompletionsTurnDriver.cs`・`src/QuickER.AI/ChatResponseFailures.cs`・`src/QuickER.AI/OpenAiResponsesTurnDriver.cs`
 
 ### `Ai/Attachments`
 

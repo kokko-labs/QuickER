@@ -11,6 +11,9 @@ namespace QuickER.AI;
 /// </summary>
 public static class AiErrorMessageLocalizer
 {
+    /// <summary>応答の途中のエラーの案内の前に置く、サービスの名前</summary>
+    private const string OpenAiServiceName = "OpenAI";
+
     /// <summary>例外を表示言語の表示用メッセージへ変換する</summary>
     /// <param name="ex">AI 呼び出しで発生した例外</param>
     /// <returns>ユーザーへ表示するメッセージ（表示言語は OS カルチャに従う）</returns>
@@ -23,9 +26,19 @@ public static class AiErrorMessageLocalizer
 
         if (ex is AnthropicApiException aae)
         {
-            // Message は「Status Code: …」と本文の連結なので、本文の error.message を優先して取り出す
+            // Message は番号・要求の ID・道を連ねた文なので、本文の error.message を優先して取り出す
             var (_, detail) = ParseErrorBody(aae.ResponseBody, aae.ResponseBody);
             return TranslateStatus((int)aae.StatusCode, detail);
+        }
+
+        if (ex is ChatResponseFailedException failed)
+        {
+            return TranslateResponseFailure(failed);
+        }
+
+        if (ex is ChatResponseInterruptedException)
+        {
+            return WithDetail(Strings.Ai_ResponseInterrupted, ex.InnerException?.Message);
         }
 
         if (ex is AnthropicIOException)
@@ -71,34 +84,40 @@ public static class AiErrorMessageLocalizer
         var (code, message) = ParseOpenAiError(ex);
         var status = ex.Status;
 
-        var prefix = $"HTTP {status}";
+        return DescribeOpenAiCode(code) is { } description
+            ? $"HTTP {status}" + description
+            : TranslateStatus(status, message);
+    }
 
-        switch (code)
+    /// <summary>応答の途中のエラー（<see cref="ChatResponseFailedException"/>）を表示用メッセージへ変換する</summary>
+    /// <remarks>コードの案内は HTTP のエラーと同じ文を使う。HTTP の番号が無いので、代わりにサービスの名前を前に置く。</remarks>
+    private static string TranslateResponseFailure(ChatResponseFailedException ex)
+    {
+        if (DescribeOpenAiCode(ex.Code) is { } description)
         {
-            case "insufficient_quota":
-                return prefix
-                    + Strings.Ai_Http_InsufficientQuota
-                    + Environment.NewLine
-                    + Strings.Ai_Http_InsufficientQuotaBilling;
-
-            case "invalid_api_key":
-                return prefix + Strings.Ai_Http_InvalidApiKey;
-
-            case "model_not_found":
-                return prefix + Strings.Ai_Http_ModelNotFound;
-
-            case "context_length_exceeded":
-                return prefix + Strings.Ai_Http_ContextLengthExceeded;
-
-            case "rate_limit_exceeded":
-                return prefix + Strings.Ai_Http_RateLimitExceeded;
-
-            case "billing_hard_limit_reached":
-                return prefix + Strings.Ai_Http_BillingHardLimit;
+            return OpenAiServiceName + description;
         }
 
-        return TranslateStatus(status, message);
+        return ex.Code == "server_error"
+            ? WithDetail(OpenAiServiceName + Strings.Ai_Http_ServerError, ex.ServiceMessage)
+            : WithDetail(Strings.Ai_ResponseFailed, ex.ServiceMessage ?? ex.Code);
     }
+
+    /// <summary>OpenAI のエラーコードごとの対処の案内（先頭に空白を持ち、前置きに続けて使う。案内の無いコードは null）</summary>
+    /// <remarks>HTTP のエラーと応答の途中のエラーの両方が通す。</remarks>
+    private static string? DescribeOpenAiCode(string? code) =>
+        code switch
+        {
+            "insufficient_quota" => Strings.Ai_Http_InsufficientQuota
+                + Environment.NewLine
+                + Strings.Ai_Http_InsufficientQuotaBilling,
+            "invalid_api_key" => Strings.Ai_Http_InvalidApiKey,
+            "model_not_found" => Strings.Ai_Http_ModelNotFound,
+            "context_length_exceeded" => Strings.Ai_Http_ContextLengthExceeded,
+            "rate_limit_exceeded" => Strings.Ai_Http_RateLimitExceeded,
+            "billing_hard_limit_reached" => Strings.Ai_Http_BillingHardLimit,
+            _ => null,
+        };
 
     /// <summary>HTTP ステータスに基づく表示用メッセージへ変換する（OpenAI・Anthropic の両 SDK の HTTP エラーで共有する）</summary>
     /// <param name="status">HTTP ステータスコード</param>

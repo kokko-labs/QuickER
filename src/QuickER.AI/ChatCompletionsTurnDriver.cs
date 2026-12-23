@@ -38,10 +38,10 @@ public sealed record OpenAiChatConnection(
 }
 
 /// <summary>
-/// OpenAI SDK のストリーミング Function Calling を呼び出す本番ドライバ。
+/// OpenAI 互換の Chat Completions API をストリームで呼び出すドライバ（ローカル LLM の接続。OpenAI は <see cref="OpenAiResponsesTurnDriver"/>）。
 /// 中立な会話履歴を SDK の <see cref="ChatMessage"/> へ変換し、ツール定義を付けてストリーム実行する
 /// </summary>
-public sealed class OpenAiTurnDriver : IChatTurnDriver
+public sealed class ChatCompletionsTurnDriver : IChatTurnDriver
 {
     private readonly Func<OpenAiChatConnection> _connectionProvider;
     private readonly IReadOnlyList<ChatTool> _tools;
@@ -49,7 +49,10 @@ public sealed class OpenAiTurnDriver : IChatTurnDriver
     /// <summary>接続設定プロバイダからドライバを生成する（設定変更を毎ターン反映するため遅延取得する）</summary>
     /// <param name="connectionProvider">接続設定を返す関数</param>
     /// <param name="profile">用途プロファイル（ツール定義セット。合成ルートが明示的に指定する）</param>
-    public OpenAiTurnDriver(Func<OpenAiChatConnection> connectionProvider, ErChatProfile profile)
+    public ChatCompletionsTurnDriver(
+        Func<OpenAiChatConnection> connectionProvider,
+        ErChatProfile profile
+    )
     {
         _connectionProvider = connectionProvider;
         _tools = ChatToolConverter.ToOpenAiTools(profile.Tools);
@@ -198,7 +201,7 @@ public sealed class OpenAiTurnDriver : IChatTurnDriver
     /// （バイト列 + MIME）として積み、テキスト添付は本文末尾へインライン展開する
     /// </summary>
     /// <remarks>
-    /// PDF は添付対象外（<see cref="OpenAiTurnDriver"/> の AttachmentSupport に Pdf を含めない）。
+    /// PDF は添付対象外（<see cref="ChatCompletionsTurnDriver"/> の AttachmentSupport に Pdf を含めない）。
     /// 根拠: OpenAI .NET SDK 2.10.0 の <c>ChatMessageContentPart.CreateFilePart</c> は実験的属性
     /// （OPENAI001＝「評価目的のみ・将来変更/削除の可能性」）でコンパイルエラーになる不安定 API のため、
     /// PDF ファイル入力は本フェーズでは組み立てない。画像パート（CreateImagePart(bytes, mediaType)）は安定 API。

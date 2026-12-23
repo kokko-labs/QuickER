@@ -12,7 +12,7 @@ internal static class ChatDriverDimensions
     /// <summary>ドライバ</summary>
     public const string Driver = "Driver";
 
-    /// <summary>送る形（利用者の発話の添付の組み合わせ・ツールの往復）</summary>
+    /// <summary>形（利用者の発話の添付の組み合わせ・会話の台本）</summary>
     public const string Shape = "Shape";
 
     /// <summary>次元表</summary>
@@ -30,7 +30,7 @@ internal static class ChatDriverDimensions
                 new Factor(
                     Shape,
                     ChatDriverRows.Table.Select(row => new Level(row.Id)).ToList(),
-                    "送る形（利用者の発話の添付の組み合わせ・ツールの往復）"
+                    "形（利用者の発話の添付の組み合わせ・会話の台本）"
                 ),
             ]
         );
@@ -58,16 +58,23 @@ internal static class ChatDriverDimensions
         new(
             EngineIds.Ai,
             "Drivers",
-            "API キー接続のドライバの表（ドライバ 2 つ × 送る形〔発話の添付の組み合わせ・ツールの呼び出しの ID の往復〕）",
+            "API キー接続のドライバの表（ドライバ 3 つ × 形〔発話の添付の組み合わせ・ツールの往復・要求の形・接続先の切り替え・応答の終わり方・途中の失敗と中断・HTTP のエラー〕）",
             Table,
             ChatDriverRows.Table.Count,
             [
                 "tests/QuickER.Tests/AI/ChatEngines/ChatDriverAdapters.cs",
+                "tests/QuickER.Tests/AI/ChatEngines/ChatDriverConversation.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatDriverDimensions.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatDriverRows.cs",
+                "tests/QuickER.Tests/AI/ChatEngines/ChatDriverSse.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatDriverTests.cs",
-                "tests/QuickER.Tests/AI/ChatEngines/ChatDriverToolRoundTrip.cs",
+                "tests/QuickER.Tests/AI/ChatEngines/ChatRequestShape.cs",
             ],
-            ["src/QuickER.AI/AnthropicChatTurnDriver.cs", "src/QuickER.AI/OpenAiTurnDriver.cs"]
+            [
+                "src/QuickER.AI/AnthropicChatTurnDriver.cs",
+                "src/QuickER.AI/ChatCompletionsTurnDriver.cs",
+                "src/QuickER.AI/ChatResponseFailures.cs",
+                "src/QuickER.AI/OpenAiResponsesTurnDriver.cs",
+            ]
         );
 }

@@ -76,6 +76,12 @@
   <data name="Ai_Unexpected" xml:space="preserve">
     <value>予期しないエラーが発生しました: </value>
   </data>
+  <data name="Ai_ResponseFailed" xml:space="preserve">
+    <value>応答の途中で、AI サービスからエラーが返りました。</value>
+  </data>
+  <data name="Ai_ResponseInterrupted" xml:space="preserve">
+    <value>応答が途中で切れました。ネットワーク接続を確認して、もう一度送信してください。</value>
+  </data>
   <data name="Ai_Http_InsufficientQuota" xml:space="preserve">
     <value> 利用枠不足: OpenAI アカウントのクレジット残高が不足しています。</value>
   </data>

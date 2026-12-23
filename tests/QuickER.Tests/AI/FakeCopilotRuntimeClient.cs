@@ -288,21 +288,22 @@ internal sealed class FakeCopilotRuntimeClient : ICopilotRuntimeClient
     private static IOException CreateConnectionLostException() => ConnectionLostError();
 
     /// <summary>
-    /// SDK（Microsoft.Copilot.SDK 2.0.4）が接続断で投げる形の例外を作る（型がちょうど <see cref="IOException"/> で、
+    /// SDK（Microsoft.Copilot.SDK 2.0.16）が接続断で投げる形の例外を作る（型がちょうど <see cref="IOException"/> で、
     /// 内側が SDK 内部の接続断の例外）
     /// </summary>
     public static IOException ConnectionLostError()
     {
+        // 引数は接続断の元になった読み取りの失敗（無ければ null）
         var inner = (Exception)
             Activator.CreateInstance(
                 CopilotRuntimeClient.ConnectionLostExceptionType!,
-                nonPublic: true
+                args: [null]
             )!;
         return new IOException("Communication error with Copilot CLI: " + inner.Message, inner);
     }
 
     /// <summary>
-    /// SDK（Microsoft.Copilot.SDK 2.0.4）が、ランタイムが返した通常のエラー応答で投げる形の例外を作る
+    /// SDK（Microsoft.Copilot.SDK 2.0.16）が、ランタイムが返した通常のエラー応答で投げる形の例外を作る
     /// （<see cref="IOException"/> に包まない <see cref="RemoteRpcException"/>）
     /// </summary>
     /// <param name="message">ランタイムが返したエラーの文言</param>

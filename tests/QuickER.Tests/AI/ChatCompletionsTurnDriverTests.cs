@@ -5,15 +5,18 @@ using QuickER.AI;
 namespace QuickER.Tests.AI;
 
 /// <summary>
-/// <see cref="OpenAiTurnDriver"/> の User 履歴 → UserChatMessage 変換（画像コンテンツパートの組み立て・
+/// <see cref="ChatCompletionsTurnDriver"/> の User 履歴 → UserChatMessage 変換（画像コンテンツパートの組み立て・
 /// PDF 除外・添付なし時の挙動不変）を検証するテストクラス
 /// </summary>
-public class OpenAiTurnDriverTests
+public class ChatCompletionsTurnDriverTests
 {
     /// <summary>ストリームで組み立てたツール呼び出しの作業用データを作る</summary>
-    private static OpenAiTurnDriver.ToolCallAccumulator Accumulator(string? id, string? name)
+    private static ChatCompletionsTurnDriver.ToolCallAccumulator Accumulator(
+        string? id,
+        string? name
+    )
     {
-        var acc = new OpenAiTurnDriver.ToolCallAccumulator { Id = id, Name = name };
+        var acc = new ChatCompletionsTurnDriver.ToolCallAccumulator { Id = id, Name = name };
         acc.Arguments.Append("{}");
         return acc;
     }
@@ -25,7 +28,7 @@ public class OpenAiTurnDriverTests
     [Fact(DisplayName = "ID の無いツール呼び出しは ID を合成し、名前の無いものだけ捨てる")]
     public void BuildToolCalls_SynthesizesMissingIdsAndDropsNameless()
     {
-        var calls = OpenAiTurnDriver.BuildToolCalls(
+        var calls = ChatCompletionsTurnDriver.BuildToolCalls(
             new[]
             {
                 Accumulator("call_given", "add_entity"),

@@ -5,8 +5,7 @@ namespace QuickER.Tests.AI;
 
 /// <summary>
 /// <see cref="ProviderRoutingTurnDriver"/> のプロバイダ種別 → 委譲先ドライバ選択（ルーティング）を
-/// 全分岐で検証するテストクラス。Claude のみ Anthropic ドライバ・それ以外（OpenAI/ローカル LLM/未知）は
-/// OpenAI ドライバへ振り分けられること、選択関数が毎ターン評価されることを確認する
+/// 全分岐で検証するテストクラス。未知の値は OpenAI のドライバへ振り分けられること、選択関数が毎ターン評価されることも確認する
 /// </summary>
 public class ProviderRoutingTurnDriverTests
 {
@@ -51,66 +50,31 @@ public class ProviderRoutingTurnDriverTests
     private static (
         ProviderRoutingTurnDriver Router,
         RecordingDriver OpenAi,
+        RecordingDriver LocalLlm,
         RecordingDriver Anthropic
     ) BuildRouter(AiProvider provider)
     {
         var openAi = new RecordingDriver("openai");
+        var localLlm = new RecordingDriver("local");
         var anthropic = new RecordingDriver("anthropic");
-        var router = new ProviderRoutingTurnDriver(() => provider, openAi, anthropic);
+        var router = new ProviderRoutingTurnDriver(() => provider, openAi, localLlm, anthropic);
 
-        return (router, openAi, anthropic);
+        return (router, openAi, localLlm, anthropic);
     }
 
-    /// <summary>Claude プロバイダでは Anthropic ドライバへ振り分けられることを検証する</summary>
-    [Fact(DisplayName = "Claude は Anthropic ドライバへ振り分ける")]
-    public async Task Claude_RoutesToAnthropicDriver()
+    [Theory(DisplayName = "プロバイダごとに決まった 1 つのドライバへ振り分ける")]
+    [InlineData(AiProvider.OpenAI, "openai")]
+    [InlineData(AiProvider.LocalLlm, "local")]
+    [InlineData(AiProvider.Claude, "anthropic")]
+    [InlineData((AiProvider)999, "openai")]
+    public async Task Provider_RoutesToSingleDriver(AiProvider provider, string expected)
     {
-        var (router, openAi, anthropic) = BuildRouter(AiProvider.Claude);
+        var (router, openAi, localLlm, anthropic) = BuildRouter(provider);
 
         var turn = await router.RunAsync(History, _ => { }, CancellationToken.None);
 
-        turn.Text.Should().Be("anthropic");
-        anthropic.CallCount.Should().Be(1);
-        openAi.CallCount.Should().Be(0);
-    }
-
-    /// <summary>OpenAI プロバイダでは OpenAI ドライバへ振り分けられることを検証する</summary>
-    [Fact(DisplayName = "OpenAI は OpenAI ドライバへ振り分ける")]
-    public async Task OpenAi_RoutesToOpenAiDriver()
-    {
-        var (router, openAi, anthropic) = BuildRouter(AiProvider.OpenAI);
-
-        var turn = await router.RunAsync(History, _ => { }, CancellationToken.None);
-
-        turn.Text.Should().Be("openai");
-        openAi.CallCount.Should().Be(1);
-        anthropic.CallCount.Should().Be(0);
-    }
-
-    /// <summary>ローカル LLM プロバイダは（非 Claude なので）OpenAI ドライバへ振り分けられることを検証する</summary>
-    [Fact(DisplayName = "ローカル LLM は OpenAI ドライバへ振り分ける")]
-    public async Task LocalLlm_RoutesToOpenAiDriver()
-    {
-        var (router, openAi, anthropic) = BuildRouter(AiProvider.LocalLlm);
-
-        var turn = await router.RunAsync(History, _ => { }, CancellationToken.None);
-
-        turn.Text.Should().Be("openai");
-        openAi.CallCount.Should().Be(1);
-        anthropic.CallCount.Should().Be(0);
-    }
-
-    /// <summary>未定義のプロバイダ値でも（Claude 以外の既定分岐で）OpenAI ドライバへ振り分けられることを検証する</summary>
-    [Fact(DisplayName = "未知のプロバイダ値は OpenAI ドライバへ振り分ける")]
-    public async Task UnknownProvider_RoutesToOpenAiDriver()
-    {
-        var (router, openAi, anthropic) = BuildRouter((AiProvider)999);
-
-        var turn = await router.RunAsync(History, _ => { }, CancellationToken.None);
-
-        turn.Text.Should().Be("openai");
-        openAi.CallCount.Should().Be(1);
-        anthropic.CallCount.Should().Be(0);
+        turn.Text.Should().Be(expected);
+        (openAi.CallCount + localLlm.CallCount + anthropic.CallCount).Should().Be(1);
     }
 
     /// <summary>選択関数が毎ターン評価され、ターンごとに振り分け先が切り替わることを検証する</summary>
@@ -119,8 +83,9 @@ public class ProviderRoutingTurnDriverTests
     {
         var provider = AiProvider.OpenAI;
         var openAi = new RecordingDriver("openai");
+        var localLlm = new RecordingDriver("local");
         var anthropic = new RecordingDriver("anthropic");
-        var router = new ProviderRoutingTurnDriver(() => provider, openAi, anthropic);
+        var router = new ProviderRoutingTurnDriver(() => provider, openAi, localLlm, anthropic);
 
         // 1 ターン目は OpenAI
         var first = await router.RunAsync(History, _ => { }, CancellationToken.None);
@@ -139,7 +104,7 @@ public class ProviderRoutingTurnDriverTests
     [Fact(DisplayName = "履歴とキャンセルトークンは委譲先へそのまま渡る")]
     public async Task Arguments_ArePassedThroughToDelegate()
     {
-        var (router, _, anthropic) = BuildRouter(AiProvider.Claude);
+        var (router, _, _, anthropic) = BuildRouter(AiProvider.Claude);
         using var cts = new CancellationTokenSource();
 
         await router.RunAsync(History, _ => { }, cts.Token);
