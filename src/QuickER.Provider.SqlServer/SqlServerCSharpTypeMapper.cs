@@ -110,13 +110,13 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
                 SqlFractionalSecondsScale = precision ?? DefaultFractionalSecondsScale,
             },
             "uniqueidentifier" => Value("Guid", sqlDbTypeName),
-            "binary" or "varbinary" or "image" or "rowversion" or "timestamp" => Reference(
+            "binary" or "varbinary" or "image" or "timestamp" => Reference(
                 "byte[]",
                 sqlDbTypeName,
                 maxLength: null,
                 declaredLength: TryGetDeclaredLength(normalized),
                 // rowversion / timestamp は行バージョン列。EF Core の IsRowVersion() 構成対象にする
-                isRowVersion: baseType is "rowversion" or "timestamp",
+                isRowVersion: baseType is "timestamp",
                 // image・varbinary(max) は宣言で上限が分からない無制限バイナリ。binary(n)/varbinary(n)/rowversion/timestamp は有界
                 isUnboundedBinary: baseType is "image"
                     || (baseType is "varbinary" && TryGetDeclaredLength(normalized) == -1)
@@ -170,7 +170,7 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
             "binary" => "Binary",
             "varbinary" => "VarBinary",
             "image" => "Image",
-            "rowversion" or "timestamp" => "Timestamp",
+            "timestamp" => "Timestamp",
             _ => null,
         };
 
@@ -253,12 +253,9 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
     /// <summary>データ型表記を前後空白除去と小文字化で正規化する</summary>
     private static string Normalize(string dataType) => dataType.Trim().ToLowerInvariant();
 
-    /// <summary>長さ指定の括弧を除いた基本型名を取り出す（例: "nvarchar(50)" → "nvarchar"）</summary>
-    private static string GetBaseType(string normalizedDataType)
-    {
-        var parenIndex = normalizedDataType.IndexOf('(', StringComparison.Ordinal);
-        return parenIndex < 0 ? normalizedDataType : normalizedDataType[..parenIndex].Trim();
-    }
+    /// <summary>長さ指定の括弧を除いた基本型名を、別名を解いて取り出す（例: "nvarchar(50)" → "nvarchar"、"integer" → "int"）</summary>
+    private static string GetBaseType(string normalizedDataType) =>
+        SqlServerTypeNotation.ResolveAlias(normalizedDataType.Split('(')[0]);
 
     /// <summary>
     /// 長さ指定から最大長を抽出する
@@ -319,7 +316,10 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
     }
 
     /// <summary>長さ指定 "(数値)" または "(max)" を検出する正規表現</summary>
-    [GeneratedRegex(@"\((max|[0-9]+)\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(
+        @"\(\s*(max|[0-9]+)\s*\)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     private static partial Regex LengthRegex();
 
     /// <summary>decimal/numeric の "(精度)" または "(精度,スケール)" を検出する正規表現</summary>

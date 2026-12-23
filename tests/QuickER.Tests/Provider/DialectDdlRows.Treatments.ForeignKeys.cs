@@ -297,6 +297,22 @@ internal static partial class DialectDdlRows
                 .TreatsGroups(K.ForeignKeyTypeMismatch, Ft.Ddl, (Tm.Annotation, [Ss])),
             DialectDdlRow
                 .Ddl(
+                    "ddl-fk-type-mismatch-spacing-only-no-note",
+                    "DDL: 空白だけが違う型の外部キーには長さの注記を付けない",
+                    E.ForeignKey,
+                    F.Note,
+                    _ =>
+                        TrFkDiagram(
+                            "varchar(10)",
+                            "varchar ( 10 )",
+                            childNullable: false,
+                            onUpdateSetDefault: false
+                        ).Diagram
+                )
+                .Expect(Ss, e => e.NoText("*differ in length*"))
+                .TreatsGroups(K.ForeignKeyTypeMismatch, Ft.Ddl, (Tm.Annotation, [Ss])),
+            DialectDdlRow
+                .Ddl(
                     "ddl-fk-type-mismatch-varchar-nvarchar-no-note",
                     "DDL: 長さ以外（文字列の種類）が違う型の外部キーには長さの注記を付けない",
                     E.ForeignKey,

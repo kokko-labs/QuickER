@@ -707,9 +707,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         sb.AppendLine("SET @def = NULL;");
         sb.AppendLine("SELECT CONCAT(");
         sb.AppendLine(
-            typeOverride is null
-                ? "c.COLUMN_TYPE,"
-                : $"'{MySqlIdentifier.EscapeStringLiteral(typeOverride)}',"
+            typeOverride is null ? "c.COLUMN_TYPE," : TypeOverrideExpression(typeOverride)
         );
         // 照合順序は文字列型にだけ付く（非文字列型は COLLATION_NAME が NULL）。型を変えるときは、新しい型が
         // 文字列型のときだけ書き添える（JSON 型などへ変えるときに COLLATE を付けると文が通らない）
@@ -870,13 +868,46 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         }
     }
 
+    /// <summary>列の変更で書く新しい型の式（<c>CONCAT</c> の 1 引数）</summary>
+    /// <remarks>
+    /// <para>
+    /// 図の綴りをそのまま書く。national 系の綴り（<c>nchar</c>・<c>nvarchar</c>・<c>national char</c>・<c>national varchar</c>）だけは、
+    /// 照合順序を持つ列（文字列の列）なら national の付かない同じ型（<see cref="MySqlTypeNotation.Normalize"/>）で書く。
+    /// national 系は文字集合 utf8mb3 の指定を兼ねるので、続けて書く列の今の照合順序が utf8mb3 のものでなければ MySQL が文を断る。
+    /// 文字集合は照合順序から決まるので、utf8mb4 の列は utf8mb4、utf8mb3 の列は utf8mb3 のまま残る。
+    /// </para>
+    /// <para>
+    /// 照合順序を持たない列（数値など）を変えるときは、保つ文字集合が無い。図の綴りのまま書き、同じ綴りで列を作ったときと同じ
+    /// utf8mb3 になる。
+    /// </para>
+    /// </remarks>
+    private static string TypeOverrideExpression(string type)
+    {
+        var literal = $"'{MySqlIdentifier.EscapeStringLiteral(type)}'";
+        var plain = MySqlTypeNotation.Normalize(type);
+
+        return IsNationalType(type) && IsStringType(plain)
+            ? $"IF(c.COLLATION_NAME IS NULL, {literal}, '{MySqlIdentifier.EscapeStringLiteral(plain)}'),"
+            : $"{literal},";
+    }
+
+    /// <summary>文字集合の指定を兼ねる national 系の綴りか（1 語目で見分ける）</summary>
+    private static bool IsNationalType(string type) =>
+        TypeNotationParts.NormalizeSpacing(type).Split(' ', '(')[0].ToLowerInvariant()
+            is "national"
+                or "nchar"
+                or "nvarchar";
+
     /// <summary>型の表記が文字列型（照合順序を持てる型）か</summary>
-    /// <remarks>判定は括弧より前の基本の名前で行う（<c>varchar(20)</c> / <c>enum('a','b')</c> / <c>national char(3)</c>）。</remarks>
+    /// <remarks>
+    /// 判定は括弧より前の基本の名前を、空白をそろえて別名（<see cref="MySqlTypeNotation.TypeNameAliases"/>）を解いてから行う
+    /// （<c>varchar(20)</c> / <c>enum('a','b')</c> / <c>national char(3)</c>）。
+    /// </remarks>
     private static bool IsStringType(string type)
     {
-        var name = type.Split('(')[0].Trim().ToLowerInvariant();
+        var name = TypeNotationParts.NormalizeSpacing(type.Split('(')[0]).ToLowerInvariant();
 
-        return name
+        return MySqlTypeNotation.ResolveAlias(name)
             is "char"
                 or "varchar"
                 or "tinytext"
@@ -884,13 +915,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
                 or "mediumtext"
                 or "longtext"
                 or "enum"
-                or "set"
-                or "nchar"
-                or "nvarchar"
-                or "national char"
-                or "national varchar"
-                or "character"
-                or "character varying";
+                or "set";
     }
 
     /// <summary>モデルを正とした列定義（型・NULL 制約）を組み立てる</summary>

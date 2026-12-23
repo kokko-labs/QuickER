@@ -187,23 +187,47 @@ internal static partial class DialectTypeRows
         (string Slug, string Token, string[] Alternatives)[] rows =
         [
             ("int", "int", ["int32", "int32", "int32", "-", "int32"]),
-            ("integer", "integer", ["-", "int32", "int32", "decimal(*,0)", "int64"]),
+            ("integer", "integer", ["int32", "int32", "int32", "decimal(*,0)", "int64"]),
             ("bigint", "bigint", ["int64", "int64", "int64", "-", "int64"]),
             ("long", "long", ["-", "-", "-", "-", "-"]),
             ("text", "text", ["ansistring(max)", "string(max)", "string(max)", "-", "string(max)"]),
             (
                 "varchar",
                 "varchar(100)",
-                ["ansistring(100)", "string(100)", "string(100)", "-", "ansistring(100)"]
+                [
+                    "ansistring(100)",
+                    "string(100)",
+                    "string(100)",
+                    "ansistring(100)",
+                    "ansistring(100)",
+                ]
             ),
             ("nvarchar", "nvarchar(100)", ["string(100)", "-", "string(100)", "-", "string(100)"]),
             ("number", "number", ["-", "-", "-", "decimal", "-"]),
             ("float", "float", ["-", "-", "float32", "-", "float64"]),
-            ("real", "real", ["float32", "float32", "float64", "-", "float64"]),
+            ("real", "real", ["float32", "float32", "float64", "float64", "float64"]),
             ("timestamp", "timestamp", ["-", "datetime", "datetimeoffset", "datetime", "datetime"]),
             ("bit", "bit", ["boolean", "-", "boolean", "-", "boolean"]),
             ("bool", "bool", ["-", "boolean", "boolean", "-", "boolean"]),
             ("uuid", "uuid", ["-", "guid", "-", "-", "-"]),
+            ("int8", "int8", ["-", "int64", "int64", "-", "int64"]),
+            ("float8", "float8", ["-", "float64", "float64", "-", "float64"]),
+            (
+                "char-varying",
+                "char varying(10)",
+                ["ansistring(10)", "string(10)", "string(10)", "ansistring(10)", "-"]
+            ),
+            (
+                "nchar",
+                "nchar(10)",
+                [
+                    "fixedstring(10)",
+                    "fixedstring(10)",
+                    "fixedstring(10)",
+                    "fixedstring(10)",
+                    "fixedstring(10)",
+                ]
+            ),
             (
                 "upper-string",
                 "String(100)",

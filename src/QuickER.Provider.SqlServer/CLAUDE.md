@@ -36,8 +36,11 @@
 - `SqlServerTypeNotation.Normalize` が正本（規則は `src/QuickER.Provider/CLAUDE.md`「型表記の比較は取込の表記へ寄せる」）。`numeric(18,0)` は `numeric(18)` で返る。
 - `float(1)`〜`float(24)` は `real`、`float(25)`〜`float(53)` は `float` へ寄せる（DB は n を覚えない）。型マッパー・型カタログも同じ判定（`SqlServerTypeNotation.IsSinglePrecisionFloat`）で単精度（C# は `float`・正規型 Float32）とする。
   - `double` にすると速い読み取りの `GetDouble` も EF Core も `InvalidCastException`（`SqlServerDialectTypeRealDbTests`）。
+- 型名の別名は `SqlServerTypeNotation.TypeNameAliases` の 1 つだけに置く（`integer`・`dec`・`national …`・`binary varying`・`rowversion` など）。正規化・型カタログ・型マッパー・列の変更の照合順序の判定がこれを引く。
+  - `numeric` は載せない（DB が `decimal` と別の名前で返す）。長さを省いた `char`・`varchar`・`binary` などは長さ 1、`decimal`・`numeric` は精度 18 を補う。
+  - 括弧の後ろに語がある表記（`SPARSE` など）は空白だけをそろえる。
 - 取込は `DATETIME_PRECISION` を読み、既定の 7 は括弧を省く（読まないと `datetime2(3)` が `datetime2` で入り、同期が精度を黙って 7 へ変える）。
-- 固定は `SqlServerTypeNotationIntegrationTests`・`SqlServerDdlRoundTripIntegrationTests`（起点 DDL の表記との照合）。
+- 固定は `SqlServerTypeNotationIntegrationTests`（別名の表の全部を実 DB で流す）・`DialectTypeTableTests` の行（`normalize-sqlserver-*`）・`SqlServerSyncScriptBuilderTests.AlterColumn_StringType_ReadsBackCollation`・`SqlServerDdlRoundTripIntegrationTests`（起点 DDL の表記との照合）。mutation 実証済み。
 
 ### 型マッパーの EF Core に教える列の型
 

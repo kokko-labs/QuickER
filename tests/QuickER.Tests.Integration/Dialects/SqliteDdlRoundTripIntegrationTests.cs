@@ -231,6 +231,11 @@ public sealed class SqliteDdlRoundTripIntegrationTests
             "XML",
             "FLOAT",
             "REAL",
+            // 別名表が代表の名前へ読む綴りも、取込は宣言のまま返す
+            "dec",
+            "DEC(10,2)",
+            "binary varying(16)",
+            "BINARY VARYING(MAX)",
         };
 
         // 各代表型を 1 列ずつ持つテーブルの図を組み立てる（列名は c0, c1, ... で決定的）

@@ -386,6 +386,24 @@ internal static partial class SourceRules
                     "変更の検知（綴りの違いも変更として数える署名）＝リレーションの並びを序数の全順序で決める"
                 ),
                 new(
+                    "src/QuickER.Provider.MySql/MySqlTypeNotation.cs",
+                    "varwords=parts.Name.ToLowerInvariant();",
+                    1,
+                    "モデルの名前ではない（型の表記の型名）"
+                ),
+                new(
+                    "src/QuickER.Provider.PostgreSql/PostgreSqlTypeNotation.cs",
+                    "varspelledName=TypeNotationParts.Compose(parts.Name,null,parts.Tail).ToLowerInvariant();",
+                    1,
+                    "モデルの名前ではない（型の表記の型名）"
+                ),
+                new(
+                    "src/QuickER.Provider.Oracle/OracleTypeNotation.cs",
+                    "varname=TypeNotationParts.Compose(parts.Name,null,parts.Tail).ToUpperInvariant();",
+                    1,
+                    "モデルの名前ではない（型の表記の型名）"
+                ),
+                new(
                     "src/QuickER.Provider/SqlTypeText.cs",
                     "varoffenders=columns.Where(pair=>!IsSafe(pair.Column.DataType)).Select(pair=>$\"{SqlComment",
                     1,

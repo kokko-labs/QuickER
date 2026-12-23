@@ -29,10 +29,14 @@
 - 取込の表記は `PostgreSqlTypeNotation.Normalize` が正本で、取込の `PostgreSqlSchemaImporter.NormalizeFormatType` は 1 行の委譲。差分の比較も同じ関数を通す。
 - 規則：`character varying(n)`→`varchar(n)`・`character(n)`→`char(n)`・`timestamp[(n)] without time zone`→`timestamp(n|6)`・`timestamp[(n)] with time zone`→`timestamptz(n|6)`・`time[(n)] without time zone`→`time(n|6)`・`numeric(p,0)`→`numeric(p)`、と配列の要素型への再帰。`time with time zone` 側は従来語彙のまま。
   - 図の短縮語彙（素の `timestamp`／`timestamptz`／`time`→`(6)`・`numeric(18,0)`→`numeric(18)`）もここで寄せる。
+- 型名の別名は `PostgreSqlTypeNotation.TypeNameAliases` の 1 つだけに置き、引数で型が変わる `float(p)`（24 まで `real`・53 まで `double precision`）は `ResolveAlias(名前, 引数)` が決める。正規化・型カタログ・型マッパー・列の変更の照合順序の判定がこれを引く。
+  - 長さの無い `bpchar` は長さの上限の無い別の型なので `char(1)` にしない（`bpchar(n)` は `char(n)`）。
+- `timestamp`／`timestamptz`／`time`／`timetz`／`interval`（秒で終わる範囲の修飾つきも）の 6 を超える小数秒の桁は 6 にする。PostgreSQL は `int` に入る桁なら警告だけで 6 へ丸め、入らない桁は構文エラーで断る（実 PG 16）。
+  - 寄せるのは正規化だけで、DDL には図の綴りのまま書き、型カタログは 7 以上を書き出さない。
 - 正準表記を素通しにしてはいけない（既存図の `varchar(50)` と live の `character varying(50)` が食い違う）。`ALTER TABLE ... TYPE character varying(50)` を当てても `format_type` の出力は変わらないので、実行しても消えない偽 AlterColumn になる（実 PG 16 で確認）。規則を 1 本でも外すと、その型の列だけが正準表記のまま図へ入る。
 - 規則が「同じ意味の別表記」であることと、正規化後の表記が DDL として通り再取込で同じ表記へ戻る（不動点）ことを固定する。
   - 分類表は「正規型へ往復する／verbatim 併記でしか保てない」を明示列挙するので、新しい型が「解析はできるが別の表記へ化ける」状態で静かに入り込めない。
-- 固定は `PostgreSqlSchemaImporterTests`（表記の表＋冪等性）・`PostgreSqlImportFidelityIntegrationTests.TypeClosure_ImportedNotationsMatchTableAndClassification`・`ImportedNotations_AreSafeForDdl`（実取込の表記が `SqlTypeText` を通る）・`PostgreSqlTypeNotationIntegrationTests`。mutation 実証済み。
+- 固定は `PostgreSqlSchemaImporterTests`（表記の表＋冪等性）・`PostgreSqlImportFidelityIntegrationTests.TypeClosure_ImportedNotationsMatchTableAndClassification`・`ImportedNotations_AreSafeForDdl`（実取込の表記が `SqlTypeText` を通る）・`PostgreSqlTypeNotationIntegrationTests`（別名の表の全部と 6 を超える桁を実 DB で流す）・`DialectTypeTableTests` の行（`normalize-postgresql-*`）。mutation 実証済み。
 
 ### 型カタログ
 

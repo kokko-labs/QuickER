@@ -61,13 +61,24 @@ public class PostgreSqlSyncScriptBuilderTests
 
     /// <summary>
     /// 文字列型への列の変更の照合順序の読み直しが、ドット付きの表名をスキーマごと <c>to_regclass</c> へ渡して
-    /// ALTER TABLE と同じ表に絞ること、文字列型でない型への変更は照合順序を読まないことを検証する
+    /// ALTER TABLE と同じ表に絞ること（別名・空白・配列の綴りも文字列型とみなす）、文字列型でない型への変更は照合順序を読まないことを検証する
     /// </summary>
-    [Fact(DisplayName = "AlterColumn は文字列型への変更で、型の既定と違う照合順序だけを書き添える")]
-    public void AlterColumn_StringType_ReadsBackNonDefaultCollation()
+    [Theory(
+        DisplayName = "AlterColumn は文字列型への変更で、型の既定と違う照合順序だけを書き添える"
+    )]
+    [InlineData("text", true)]
+    [InlineData("char varying(20)", true)]
+    [InlineData("national  character (10)", true)]
+    [InlineData("character  varying(20)[]", true)]
+    [InlineData("nchar[]", true)]
+    [InlineData("bpchar", true)]
+    [InlineData("integer", false)]
+    [InlineData("float(24)", false)]
+    [InlineData("varbit(8)", false)]
+    public void AlterColumn_StringType_ReadsBackNonDefaultCollation(string type, bool readsBack)
     {
-        SchemaDiffItem Alter(string type) =>
-            new()
+        var sql = Build(
+            new SchemaDiffItem
             {
                 Kind = SchemaDiffKind.AlterColumn,
                 TableName = "sales.orders",
@@ -79,10 +90,13 @@ public class PostgreSqlSyncScriptBuilderTests
                     IsNullable = true,
                 },
                 IsSelected = true,
-            };
+            }
+        );
 
-        Build(Alter("text")).Should().Contain("a.attrelid = to_regclass('\"sales\".\"orders\"')");
-        Build(Alter("integer")).Should().NotContain("attcollation");
+        sql.Contains("attcollation", StringComparison.Ordinal).Should().Be(readsBack);
+        sql.Contains("a.attrelid = to_regclass('\"sales\".\"orders\"')", StringComparison.Ordinal)
+            .Should()
+            .Be(readsBack);
     }
 
     /// <summary>制約名不明時に DO ブロックでカタログ逆引き削除を生成することを検証する</summary>

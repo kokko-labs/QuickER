@@ -1,3 +1,4 @@
+using System.Text;
 using QuickER.Dialects;
 using QuickER.Provider;
 using static QuickER.Tests.Provider.DialectTypeRow;
@@ -674,6 +675,8 @@ internal static partial class DialectTypeRows
                     "character varying(20)[]"
                 )
                 .Expect(DialectNames.PostgreSql, "ok"),
+            // ---- 正規化：別名・省いた長さ・空白・配列（期待は実 PostgreSQL 16 の取込の表記） ----
+            .. PgSpellingRows(),
             // ---- 取込の正規化は同じ関数を通す ----
             PgImport("timestamp-without-time-zone", "timestamp without time zone"),
             PgImport("numeric-18-0", "numeric(18,0)"),
@@ -882,4 +885,236 @@ internal static partial class DialectTypeRows
                 )
                 .Expect(DialectNames.SqlServer, "unconverted"),
         ];
+
+    /// <summary>図に書ける綴りと、その綴りで宣言した列を取り込むと返る表記（実 PostgreSQL 16 の実測）</summary>
+    private static IEnumerable<DialectTypeRow> PgSpellingRows()
+    {
+        (string Input, string Expected)[] rows =
+        [
+            // 型名の別名（PostgreSqlTypeNotation.TypeNameAliases）
+            ("int", "integer"),
+            ("INT", "integer"),
+            ("int4", "integer"),
+            ("int2", "smallint"),
+            ("int8", "bigint"),
+            ("bool", "boolean"),
+            ("float4", "real"),
+            ("float8", "double precision"),
+            ("decimal", "numeric"),
+            ("decimal(10)", "numeric(10)"),
+            ("decimal(10,0)", "numeric(10)"),
+            ("decimal(10,2)", "numeric(10,2)"),
+            ("decimal(10,-2)", "numeric(10,-2)"),
+            ("dec", "numeric"),
+            ("dec(10,2)", "numeric(10,2)"),
+            ("nchar(10)", "char(10)"),
+            ("national character(10)", "char(10)"),
+            ("national character varying(10)", "varchar(10)"),
+            ("char varying(10)", "varchar(10)"),
+            ("national char(10)", "char(10)"),
+            ("national char varying(10)", "varchar(10)"),
+            ("nchar varying(10)", "varchar(10)"),
+            // float(p) は 1〜24 が単精度・25〜53 と引数なしが倍精度（範囲の外は DB が断るので変えない）
+            ("float", "double precision"),
+            ("float(1)", "real"),
+            ("FLOAT ( 24 )", "real"),
+            ("float(25)", "double precision"),
+            ("float(53)", "double precision"),
+            ("float(0)", "float(0)"),
+            ("float(54)", "float(54)"),
+            ("float(24)[]", "real[]"),
+            ("varbit(8)", "bit varying(8)"),
+            ("varbit", "bit varying"),
+            // 長さを省いた固定長は 1。長さの無い bpchar は長さの上限の無い別の型なので、char(1) にしない
+            ("char", "char(1)"),
+            ("character", "char(1)"),
+            ("bit", "bit(1)"),
+            ("nchar", "char(1)"),
+            ("bpchar", "bpchar"),
+            ("BPCHAR", "bpchar"),
+            ("bpchar(10)", "char(10)"),
+            ("character(10)", "char(10)"),
+            // 時間帯つきの時刻は time with time zone（時間帯の無い time と混ぜない）
+            ("timetz", "time with time zone"),
+            ("timetz(3)", "time(3) with time zone"),
+            ("time ( 3 )  with  time zone", "time(3) with time zone"),
+            ("time(3) without time zone", "time(3)"),
+            ("timestamp (3) with time zone", "timestamptz(3)"),
+            // 小数秒の桁は 6 まで（7 以上は DB が断らずに 6 へ丸める。数として読めない大きさと負の桁は DB が断るので変えない）
+            ("timestamp(6)", "timestamp(6)"),
+            ("timestamp(7)", "timestamp(6)"),
+            ("TIMESTAMP(10)", "timestamp(6)"),
+            ("timestamp(2147483647)", "timestamp(6)"),
+            ("timestamp(2147483648)", "timestamp(2147483648)"),
+            ("timestamp(7) without time zone", "timestamp(6)"),
+            ("timestamptz(7)", "timestamptz(6)"),
+            ("timestamp(9) with time zone", "timestamptz(6)"),
+            ("time(7)", "time(6)"),
+            ("timetz(7)", "time(6) with time zone"),
+            ("time(9) with time zone", "time(6) with time zone"),
+            ("interval(7)", "interval(6)"),
+            ("interval(6)", "interval(6)"),
+            ("INTERVAL(3)", "INTERVAL(3)"),
+            ("interval second(7)", "interval second(6)"),
+            ("Interval Day  To Second(10)", "interval day to second(6)"),
+            ("interval(7) day to second", "interval(7) day to second"),
+            ("timestamp(7)[]", "timestamp(6)[]"),
+            ("timetz(9)[]", "time(6) with time zone[]"),
+            ("interval day to second(7)[]", "interval day to second(6)[]"),
+            // 小数秒を持たない型の引数は桁でない
+            ("varchar(7)", "varchar(7)"),
+            ("intervals(7)", "intervals(7)"),
+            // 空白（語の間は 1 つ・括弧の前後とカンマの前後は無し）
+            ("varchar (10)", "varchar(10)"),
+            ("varchar( 10 )", "varchar(10)"),
+            ("character varying (10)", "varchar(10)"),
+            ("character  varying(10)", "varchar(10)"),
+            ("numeric(10, 2)", "numeric(10,2)"),
+            ("numeric( 10 , 2 )", "numeric(10,2)"),
+            ("numeric( 10 , -2 )", "numeric(10,-2)"),
+            ("double  precision", "double precision"),
+            ("bit varying (16)", "bit varying(16)"),
+            ("geometry(Point, 4326)", "geometry(Point,4326)"),
+            // 配列（要素へ同じ規則を当てる。DB は次元の数を覚えない）
+            ("int[]", "integer[]"),
+            ("bool[]", "boolean[]"),
+            ("decimal(10,2)[]", "numeric(10,2)[]"),
+            ("char[]", "char(1)[]"),
+            ("bpchar[]", "bpchar[]"),
+            ("timetz[]", "time with time zone[]"),
+            ("varchar (10)[]", "varchar(10)[]"),
+            ("integer[][]", "integer[]"),
+            ("integer [] []", "integer[]"),
+            // 規則の無い表記は綴りを変えない（大文字小文字・区切り識別子・修飾子の位置）
+            ("integer", "integer"),
+            ("numeric", "numeric"),
+            ("varchar", "varchar"),
+            ("bit varying(16)", "bit varying(16)"),
+            ("interval day to second(3)", "interval day to second(3)"),
+            ("MyType", "MyType"),
+            ("sales.MyType", "sales.MyType"),
+            ("\"char\"", "\"char\""),
+            ("\"My  Type\"", "\"My  Type\""),
+        ];
+
+        foreach (var (input, expected) in rows)
+        {
+            yield return PgNorm($"spelling-{SpellingSlug(input)}", PgNormalize, input, expected);
+        }
+
+        // 外部キーの両端に並べられる組か（同じ型の別の綴り）。違う型の組は対照
+        (string Left, string Right, string Spec)[] pairs =
+        [
+            ("numeric(10,2)", "numeric(10, 2)", "same"),
+            ("bpchar(10)", "char(10)", "same"),
+            ("int", "integer", "same"),
+            ("int4", "bigint", "different"),
+            ("bpchar", "char", "different"),
+            ("timetz", "time", "different"),
+            ("varchar", "varchar(1)", "different"),
+            ("timestamp(7)", "timestamp", "same"),
+            ("timestamp(5)", "timestamp(6)", "different"),
+        ];
+
+        foreach (var (left, right, spec) in pairs)
+        {
+            yield return PgSame(
+                $"spelling-{SpellingSlug(left)}-vs-{SpellingSlug(right)}",
+                left,
+                right,
+                spec
+            );
+        }
+
+        // 同義語も、取り込んだ表記と同じ型・同じ正規型として読む（長さを省いた固定長には長さ 1 を読ませない）
+        (string Native, string Map, string Kind)[] synonyms =
+        [
+            ("float", "ok type=double fallback=0", "Float64"),
+            ("float(24)", "ok type=float fallback=0", "Float32"),
+            ("float( 25 )", "ok type=double fallback=0", "Float64"),
+            ("dec(10,2)", "ok type=decimal p=10 s=2 fallback=0", "Decimal"),
+            ("nchar", "ok type=string ref=1 maxlen=- fallback=0", "FixedString"),
+            ("nchar(10)", "ok type=string ref=1 maxlen=10 fallback=0", "FixedString"),
+            ("national character(10)", "ok type=string ref=1 maxlen=10 fallback=0", "FixedString"),
+            (
+                "national character varying(10)",
+                "ok type=string ref=1 maxlen=10 fallback=0",
+                "String"
+            ),
+            ("char varying(10)", "ok type=string ref=1 maxlen=10 fallback=0", "String"),
+            ("national char(10)", "ok type=string ref=1 maxlen=10 fallback=0", "FixedString"),
+            ("national char varying(10)", "ok type=string ref=1 maxlen=10 fallback=0", "String"),
+            ("nchar varying(10)", "ok type=string ref=1 maxlen=10 fallback=0", "String"),
+            ("dec(10,2)[]", "ok type=decimal[] array=1 fallback=0", ""),
+            // 小数秒の桁が 6 を超えても、C# の型は変わらない
+            ("timestamp(7)", "ok type=DateTime fallback=0", "DateTime p=7"),
+            ("timestamptz(7)", "ok type=DateTimeOffset fallback=0", "DateTimeOffset p=7"),
+            ("time(7)", "ok type=TimeSpan fallback=0", "Time p=7"),
+            ("timetz(7)", "ok type=DateTimeOffset fallback=0", ""),
+            ("interval(7)", "ok type=TimeSpan fallback=0", ""),
+            // 読めないままの型（代替の string）
+            ("bit", "ok type=string fallback=1", ""),
+            ("varbit(8)", "ok type=string fallback=1", ""),
+            ("float(54)", "ok type=string fallback=1", ""),
+        ];
+
+        foreach (var (native, map, kind) in synonyms)
+        {
+            yield return PgMap(
+                $"synonym-{SpellingSlug(native)}",
+                "同義語は、取り込むと返る型と同じ C# の型へマップされる",
+                native,
+                map
+            );
+
+            if (kind.Length > 0)
+            {
+                yield return PgParse(
+                    $"synonym-{SpellingSlug(native)}",
+                    PgAlias,
+                    native,
+                    $"ok kind={kind}"
+                );
+            }
+        }
+
+        // 型マッパーは括弧の内側の空白を長さの一部として読む
+        yield return PgMap(
+            "length-spaced-inside",
+            "括弧の内側に空白のある長さも読む",
+            "varchar( 10 )",
+            "ok type=string ref=1 maxlen=10 fallback=0"
+        );
+    }
+
+    /// <summary>綴りから行 Id の部分を作る（空白・括弧・大文字の違いを Id に残す）</summary>
+    private static string SpellingSlug(string text)
+    {
+        var builder = new StringBuilder();
+
+        foreach (var c in text)
+        {
+            builder.Append(
+                c switch
+                {
+                    ' ' => "-sp",
+                    '(' => "-",
+                    ')' => "",
+                    ',' => "-",
+                    '*' => "star",
+                    '-' => "-minus",
+                    '[' => "-array",
+                    ']' => "",
+                    '"' => "-quoted-",
+                    '\'' => "-q-",
+                    '\\' => "-backslash-",
+                    '.' => "-dot-",
+                    _ when char.IsAsciiLetterUpper(c) => $"-up{char.ToLowerInvariant(c)}",
+                    _ => c.ToString(),
+                }
+            );
+        }
+
+        return builder.ToString().Trim('-').Replace("--", "-", StringComparison.Ordinal);
+    }
 }

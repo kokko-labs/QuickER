@@ -78,9 +78,10 @@
 - 列の変更（`MODIFY`）は型（`typeOverride`）と NULL 許容（`nullableOverride`）だけを図の値へ差し替え、DEFAULT・AUTO_INCREMENT・照合順序と文字集合・ON UPDATE・INVISIBLE・SRID・生成列の式と種別・COMMENT を保つ。
   - 照合順序は新しい型が文字列型のときだけ書く（`IsStringType`。JSON は `COLLATE` を断り、数値型は黙って無視する＝実測）。
   - 保った属性が新しい型に合わないと失敗する（暗黙コミットで前の文は残る）。合わない既定値はエラー 1067 なので、計画が型の種類の変更を警告する。
+  - national 系の綴り（`nchar`・`nvarchar`・`national …`）は文字集合 utf8mb3 の指定を兼ねるので、照合順序を持つ列では national の付かない同じ型で書く（`TypeOverrideExpression`。そのまま書くと、utf8mb4 の照合順序と合わず MySQL が文を断る）。照合順序を持たない列（数値など）は図の綴りのまま書く。
   - 生成列は式と種別（`VIRTUAL`／`STORED`）を書き直すので、生成列の型の変更を選べる（式を書かない MODIFY なら `STORED` は普通の列になり、`VIRTUAL` は 3106 で断られる）。
 - 列順の同期はネイティブの `ALTER TABLE ... MODIFY ... AFTER`（`SyncPlan.Reorders`／`TableReorderPlan`・最長増加部分列を不動として移動列を最小化）。
-- 固定は `MySqlColumnAttributeSyncIntegrationTests` の `AlterColumn_ChangesOnlyTypeAndNullability`／`AlterColumn_MissingColumn_Fails` と実 MySQL の行（`realdb-mysql-generated-column-alter-keeps-expression`・`realdb-mysql-column-type-kind-change-incompatible-default-warns-and-fails`・`realdb-mysql-computed-column-type-change-from-diff-keeps-expression-and-kind`・`realdb-mysql-computed-fk-column-type-change-rebuilds-fk`）。mutation 実証済み。
+- 固定は `MySqlColumnAttributeSyncIntegrationTests` の `AlterColumn_ChangesOnlyTypeAndNullability`／`AlterColumn_MissingColumn_Fails` と実 MySQL の行（`realdb-mysql-generated-column-alter-keeps-expression`・`realdb-mysql-column-type-kind-change-incompatible-default-warns-and-fails`・`realdb-mysql-computed-column-type-change-from-diff-keeps-expression-and-kind`・`realdb-mysql-computed-fk-column-type-change-rebuilds-fk`・`realdb-mysql-alter-column-respelled-type-*`）。mutation 実証済み。
 
 ### 外部キーと索引
 

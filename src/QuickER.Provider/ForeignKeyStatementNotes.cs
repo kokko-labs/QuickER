@@ -134,8 +134,12 @@ public static class ForeignKeyStatementNotes
         {
             foreach (var (parentColumn, childColumn) in pairs)
             {
+                // 空白だけの違い（varchar(10) と varchar (10)）は同じ長さなので、空白をそろえてから比べる
                 if (
-                    !DbTypeText.AreEquivalent(parentColumn.DataType, childColumn.DataType)
+                    !DbTypeText.AreEquivalent(
+                        TypeNotationParts.NormalizeSpacing(parentColumn.DataType),
+                        TypeNotationParts.NormalizeSpacing(childColumn.DataType)
+                    )
                     && SyncDialectCapabilities.DiffersOnlyInStringLength(
                         parentColumn.DataType,
                         childColumn.DataType

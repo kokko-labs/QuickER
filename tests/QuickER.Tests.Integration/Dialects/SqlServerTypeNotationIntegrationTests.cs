@@ -50,6 +50,39 @@ public sealed class SqlServerTypeNotationIntegrationTests(SqlServerContainerFixt
                 "float(25)",
                 "float(53)",
             ])
+            // 型名の別名の全部（長さを省いた形。表に別名を足せば実 DB でも確かめる）
+            .Concat(SqlServerTypeNotation.TypeNameAliases.Keys)
+            // 引数を付けるか省いた別表記・空白だけが違う別表記
+            .Concat([
+                "char",
+                "nchar",
+                "varchar",
+                "nvarchar",
+                "binary",
+                "varbinary",
+                "dec(10)",
+                "dec(10,0)",
+                "dec(10,2)",
+                "character(10)",
+                "character varying(10)",
+                "character varying(max)",
+                "char varying(10)",
+                "national character(10)",
+                "national char(10)",
+                "national character varying(10)",
+                "national character varying(max)",
+                "national char varying(10)",
+                "binary varying(16)",
+                "binary varying(max)",
+                "National  Character  Varying ( 10 )",
+                "double  precision",
+                "varchar (10)",
+                "varchar( 10 )",
+                "nvarchar ( max )",
+                "varbinary (16)",
+                "datetime2 (3)",
+                "numeric( 10 , 2 )",
+            ])
             // 方言切替が Oracle の INTEGER から書く型も閉じること
             .Append(TypeNotationClosure.ConvertedOracleInteger(provider))
             .Distinct(StringComparer.OrdinalIgnoreCase)

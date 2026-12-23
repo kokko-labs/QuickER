@@ -873,8 +873,8 @@ internal static class DialectTypeRealDbRows
 
     /// <summary>
     /// SQLite の EF Core の経路（REAL アフィニティの倍精度・BIT の真偽値と、SQL Server の型の名前の別名＝SMALLDATETIME・
-    /// SMALLMONEY・IMAGE。SMALLDATETIME は DATETIME と同じく文字列で持ち、分へ丸めずに tick まで読み書きする。SMALLMONEY は
-    /// MONEY と同じ数、IMAGE は BLOB と同じバイト列）
+    /// SMALLMONEY・IMAGE・DEC・BINARY VARYING。SMALLDATETIME は DATETIME と同じく文字列で持ち、分へ丸めずに tick まで読み書きする。
+    /// SMALLMONEY は MONEY、DEC は DECIMAL と同じ数、IMAGE は BLOB、BINARY VARYING は VARBINARY と同じバイト列）
     /// </summary>
     private static IEnumerable<DialectTypeRealDbProbe> SqliteEfCore() =>
         [
@@ -894,6 +894,14 @@ internal static class DialectTypeRealDbRows
             ),
             EfCore(
                 "map-sqlite-image-unbounded-byte-array",
+                DialectNames.Sqlite,
+                "X'01020003'",
+                new byte[] { 1, 2, 0, 3 },
+                new byte[] { 0xFF, 0x00 }
+            ),
+            EfCore("map-sqlite-alias-dec-10-2", DialectNames.Sqlite, "12.34", 12.34m, -9876.5m),
+            EfCore(
+                "map-sqlite-alias-binary-varying-16",
                 DialectNames.Sqlite,
                 "X'01020003'",
                 new byte[] { 1, 2, 0, 3 },

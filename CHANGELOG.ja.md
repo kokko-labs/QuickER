@@ -11,6 +11,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **MySQL の一部の列で、生成する C# の型が変わります** — p が 25 〜 53 の `float(p)` は `float` でなく `double` に、`nchar(36)`・`national char(36)`・`character(36)` は `string` でなく `Guid` になります。これらのプロパティを使うコードは直してください
+- **型を別名で書いた列で、生成する C# の型が `string` から本来の型に変わります** — 例：SQL Server の `integer`・`dec`、PostgreSQL の `float`、MySQL の `int8`、Oracle の `DECIMAL(10,2)`、SQLite の `dec` は数値の型に、SQLite の `binary varying` は `byte[]` に、MySQL の `national character(36)` は `Guid` になります。これらのプロパティを使うコードは直してください
 - **自己参照の表が、親参照も生成するようになりました** — `parent_id` なら Entity と EditModel に `Parent`（使われていれば `ParentCategory`）ができるので、自分の partial に同じ名前のメンバーがあれば名前を変えてください。表が両方の名前を使っていると生成がエラーで止まり、列の名前を変えれば直ります
 
 ### Added
@@ -51,7 +52,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 #### DB 同期・DDL
 
-- **MySQL の型の別名が、同期しても差分に残り続けないようにしました** — `fixed`・`boolean`・`int(11)` など MySQL が書き換える表記は、取込の型と同じとみなします。`nchar`・`nvarchar`・`character` 系は、生成と方言の切り替えでも長さのある文字列として読みます
+- **型の別名や省いた書き方が、同期しても差分に残り続けないようにしました** — SQL Server の `integer`、PostgreSQL の `timestamp(7)`、MySQL の `int(11)`、Oracle の `VARCHAR(50)` など DB が書き換える表記は、取込の型と同じとみなします。生成・C# コードの取込・方言の切り替えも、別名を同じ型として読みます
+- **列の型を別名で変える同期で、照合順序が消えたり失敗したりしないようにしました** — SQL Server と PostgreSQL の `national character varying` などで、列の照合順序を保ちます。MySQL で `nvarchar` などへ変えるときは、今の文字集合も保ちます
 - **Oracle の「DB スキーマ同期」が、実際につなぐサービスの名前を表示するようにしました** — 接続プロファイルのファイルに `ServiceName` を書いていると、実行の確認と保存する SQL の先頭に、つなぐ先と違う名前が出ていました
 
 ## [0.10.0] - 2026-12-21

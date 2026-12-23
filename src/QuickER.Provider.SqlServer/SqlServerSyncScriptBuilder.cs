@@ -194,8 +194,11 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     }
 
     /// <summary>型の表記が照合順序を持つ文字列型（<c>char</c> / <c>varchar</c> / <c>nchar</c> / <c>nvarchar</c> / <c>text</c> / <c>ntext</c>）か</summary>
+    /// <remarks>
+    /// 判定は括弧より前の基本の名前の別名（<see cref="SqlServerTypeNotation.TypeNameAliases"/>）を解いてから行う。
+    /// </remarks>
     private static bool IsCollatableType(string type) =>
-        type.Split('(')[0].Trim().ToLowerInvariant()
+        SqlServerTypeNotation.ResolveAlias(type.Split('(')[0])
             is "char"
                 or "varchar"
                 or "nchar"

@@ -46,11 +46,47 @@ public class MySqlSyncScriptBuilderTests
     [Theory(DisplayName = "AlterColumn は新しい型が文字列型のときだけ照合順序を書き添える")]
     [InlineData("int")]
     [InlineData("decimal(5,2)")]
+    [InlineData("char byte")]
+    [InlineData("long varbinary")]
     public void AlterColumn_KeepsCollationOnlyForStringTypes(string type)
     {
         Build(AlterColumn("name", type, nullable: true))
             .Should()
             .NotContain("CONCAT(' COLLATE ', c.COLLATION_NAME)");
+    }
+
+    /// <summary>
+    /// 列の変更で書く型の式を検証する（national 系の綴りだけは照合順序を持つ列で national の付かない同じ型を書き、ほかの綴りは図のまま）
+    /// </summary>
+    [Theory(
+        DisplayName = "AlterColumn は national 系の綴りだけを、照合順序を持つ列では同じ型の別の綴りで書く"
+    )]
+    [InlineData("nvarchar(20)", "IF(c.COLLATION_NAME IS NULL, 'nvarchar(20)', 'varchar(20)'),")]
+    [InlineData("NCHAR (3)", "IF(c.COLLATION_NAME IS NULL, 'NCHAR (3)', 'char(3)'),")]
+    [InlineData(
+        "national  varchar(20)",
+        "IF(c.COLLATION_NAME IS NULL, 'national  varchar(20)', 'varchar(20)'),"
+    )]
+    [InlineData("national char", "IF(c.COLLATION_NAME IS NULL, 'national char', 'char(1)'),")]
+    [InlineData(
+        "national character varying(20)",
+        "IF(c.COLLATION_NAME IS NULL, 'national character varying(20)', 'varchar(20)'),"
+    )]
+    [InlineData(
+        "nchar varchar(20)",
+        "IF(c.COLLATION_NAME IS NULL, 'nchar varchar(20)', 'varchar(20)'),"
+    )]
+    [InlineData("char varying(20)", "'char varying(20)',")]
+    [InlineData("long", "'long',")]
+    [InlineData("varchar (20)", "'varchar (20)',")]
+    [InlineData("character  varying(20)", "'character  varying(20)',")]
+    [InlineData("enum('a','b')", "'enum(''a'',''b'')',")]
+    public void AlterColumn_WritesPlainTypeOnlyForNationalSpellings(string type, string expected)
+    {
+        var lines = Build(AlterColumn("name", type, nullable: true)).Split('\n');
+
+        lines.Select(line => line.TrimEnd('\r')).Should().Contain(expected);
+        lines.Should().Contain(line => line.Contains("CONCAT(' COLLATE ', c.COLLATION_NAME)"));
     }
 
     /// <summary>説明の同期は、実行時に列が無ければ何もしない（列の変更とは分かれる）ことを検証する</summary>

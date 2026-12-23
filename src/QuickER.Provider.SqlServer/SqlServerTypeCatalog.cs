@@ -26,7 +26,7 @@ public sealed partial class SqlServerTypeCatalog : ITypeCatalog
     public string DefaultDataType => "int";
 
     [GeneratedRegex(
-        @"^\s*(?<name>[a-zA-Z_][a-zA-Z0-9_]*)\s*(\(\s*(?<arg1>max|-?[0-9]+)\s*(,\s*(?<arg2>-?[0-9]+)\s*)?\))?\s*$",
+        @"^\s*(?<name>[a-zA-Z_][a-zA-Z0-9_]*(?:\s+[a-zA-Z_][a-zA-Z0-9_]*)*)\s*(\(\s*(?<arg1>max|-?[0-9]+)\s*(,\s*(?<arg2>-?[0-9]+)\s*)?\))?\s*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex TypePattern();
@@ -48,7 +48,7 @@ public sealed partial class SqlServerTypeCatalog : ITypeCatalog
             return false;
         }
 
-        var name = match.Groups["name"].Value.ToLowerInvariant();
+        var name = SqlServerTypeNotation.ResolveAlias(match.Groups["name"].Value);
         string? arg1 = match.Groups["arg1"].Success ? match.Groups["arg1"].Value : null;
         string? arg2 = match.Groups["arg2"].Success ? match.Groups["arg2"].Value : null;
 
@@ -160,7 +160,6 @@ public sealed partial class SqlServerTypeCatalog : ITypeCatalog
 
             // rowversion（別名 timestamp）は DB が採番する行バージョン列。他方言には同じ概念が無いが、
             // 「ミラー用のバイナリ列として持ち出せる」ようにするため正規型として解析する（変換先が持てない方言は TryFormat が false）
-            case "rowversion":
             case "timestamp":
                 canonical = new CanonicalType(CanonicalTypeKind.RowVersion);
                 return true;

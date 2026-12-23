@@ -64,9 +64,12 @@ public sealed partial class PostgreSqlTypeCatalog : ITypeCatalog
         var rawName = WhitespacePattern()
             .Replace((namePart + " " + suffixPart).Trim(), " ")
             .ToLowerInvariant();
-        var name = NormalizeAlias(rawName);
         string? arg1 = match.Groups["arg1"].Success ? match.Groups["arg1"].Value : null;
         string? arg2 = match.Groups["arg2"].Success ? match.Groups["arg2"].Value : null;
+        var name = PostgreSqlTypeNotation.ResolveAlias(
+            rawName,
+            arg2 is null ? arg1 : $"{arg1},{arg2}"
+        );
 
         switch (name)
         {
@@ -120,7 +123,9 @@ public sealed partial class PostgreSqlTypeCatalog : ITypeCatalog
                 canonical = new CanonicalType(CanonicalTypeKind.Date);
                 return true;
 
+            // 正規型は時間帯つきの時刻を持たないので、時刻として読む（TryFormat では扱わない）
             case "time":
+            case "time with time zone":
                 return TryParsePrecisionOnly(arg1, CanonicalTypeKind.Time, out canonical);
 
             case "timestamp":
@@ -267,28 +272,6 @@ public sealed partial class PostgreSqlTypeCatalog : ITypeCatalog
                 return false;
         }
     }
-
-    /// <summary>PostgreSQL の型別名を正規表記へ解決する（例: <c>character varying</c> → <c>varchar</c>）</summary>
-    private static string NormalizeAlias(string name) =>
-        name switch
-        {
-            "character varying" => "varchar",
-            "character" => "char",
-            "bpchar" => "char",
-            "int" or "int4" => "integer",
-            "int2" => "smallint",
-            "int8" => "bigint",
-            "bool" => "boolean",
-            "float4" => "real",
-            "float8" => "double precision",
-            "decimal" => "numeric",
-            "timestamp without time zone" => "timestamp",
-            "timestamp with time zone" => "timestamptz",
-            "time without time zone" => "time",
-            // time with time zone / timetz は Time として解釈する（TryFormat では扱わない）
-            "time with time zone" or "timetz" => "time",
-            _ => name,
-        };
 
     private static bool TryParseLength(
         string? arg1,

@@ -50,11 +50,15 @@
 - 長さの単位語：`char_used = 'C'` のとき `VARCHAR2(50 CHAR)` を出す。N 系は常に文字単位だが、構文が単位語を受けないので付けない。
   - 正規型に単位のスロットが無いので、保存は `CanonicalTypeTokenAttacher` の verbatim 併記が担う（`NLS_LENGTH_SEMANTICS=CHAR` の DB では全文字列列に verbatim が付く）。
 - 取込は精度なし・スケール 0（`INTEGER`／`SMALLINT`／`NUMBER(*,0)`）を `NUMBER(*,0)` で書く（素の `NUMBER` にすると作り直した列が小数を受ける）。型カタログと型マッパーも `INTEGER`／`SMALLINT` を `NUMBER(*,0)` と同じ型として読む。
+- 型名の別名は `OracleTypeNotation.TypeNameAliases` の 1 つだけに置く。値は指す型の名前と、引数を省いたときの引数の組（`DECIMAL` は `NUMBER(*,0)`・`REAL` は `FLOAT(63)`・`DOUBLE PRECISION` は `FLOAT(126)`）。
+  - 別名の精度の `*` は省いたのと同じに読む：`DECIMAL(*)` は `NUMBER(*,0)`、別名でない `NUMBER(*)` は小数を持てる `NUMBER`（実 Oracle）。
+  - 長さの単位語は `BYTE` だけを落とす（`CHAR` は意味が違う）。長さを省いた `CHAR`・`NCHAR` は長さ 1。
+  - `NLS_LENGTH_SEMANTICS=CHAR` の DB の単位の省略と `UROWID(n)` は寄せない。
 - `TIMESTAMP` は `TIMESTAMP(6)` で返る（`OracleTypeNotation.Normalize`）。
 - `OracleTypeCatalog.TryParseScaleArg` は符号を許す 3 箇所の 1 つ（`src/QuickER.Provider/CLAUDE.md`「スケールの符号」）。`OracleTypeCatalog.TryParseNumber` は `scale is not null and not 0` で Decimal 側へ倒す（`is > 0` だと `NUMBER(10,-2)` が Int32 に化ける）。
 - 精度なし・スケールありの `NUMBER(*,s)` を書き出せるのは Oracle だけ。`*` は 38 ではない（実 Oracle で `NUMBER(*,2)` が 39 桁の整数を受けた）。
 - `TryFormat` の上限：`MAX_STRING_SIZE = STANDARD` の値（NVARCHAR2 2000・VARCHAR2 4000・NCHAR 1000・CHAR／RAW 2000）・NUMBER の精度 38・スケール -84〜127・TIMESTAMP の精度 9。接続先の設定を知らないので EXTENDED の DB でも同じ上限（安全側）。長さ無しの長さを要する型は書き出さない（構文エラー）。パラメータの型解決でも上限を外さない。
-- 固定は `Dialect/Types`・`DialectTypeTableTests`（上限の対・負のスケールの往復・正規化の行 `normalize-oracle-*`）・`OracleTypeNotationIntegrationTests`・`OracleDialectTypeRealDbTests`（上限の対を実 DB〔コンテナの既定の STANDARD〕で適用して取り込み直し、1 つ超えを DB が断る）。
+- 固定は `Dialect/Types`・`DialectTypeTableTests`（上限の対・負のスケールの往復・正規化の行 `normalize-oracle-*`）・`OracleTypeNotationIntegrationTests`（別名の表の全部を実 DB で流す）・`OracleDialectTypeRealDbTests`（上限の対を実 DB〔コンテナの既定の STANDARD〕で適用して取り込み直し、1 つ超えを DB が断る）。
 
 ### 型マッパー
 

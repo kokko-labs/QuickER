@@ -1988,6 +1988,7 @@ internal static partial class SyncPlanExpectationRows
             MySqlAlterColumnKeepsCollationRow("varchar", "varchar(100)"),
             MySqlAlterColumnKeepsCollationRow("enum", "enum('a','b')"),
             MySqlAlterColumnKeepsCollationRow("longtext", "longtext"),
+            .. MySqlRespelledAlterColumnRows(),
         ];
 
     /// <summary>
@@ -2124,6 +2125,108 @@ internal static partial class SyncPlanExpectationRows
                             );
                     })
             );
+
+    /// <summary>
+    /// 別の綴りの文字列型へ長さを変える列の変更と、変更の後の列の型・文字集合・照合順序
+    /// （行の形, DB の列, 図の綴り, 変更の後の型, 文字集合, 照合順序）
+    /// </summary>
+    /// <remarks>
+    /// national 系の綴りは文字集合 utf8mb3 の指定を兼ねる。文字列の列は今の文字集合と照合順序を保ち（utf8mb3 の列を utf8mb4 へ上げない）、
+    /// 照合順序を持たない列（数値）は保つものが無いので、綴りの指定する utf8mb3 になる。
+    /// </remarks>
+    private static (
+        string Shape,
+        string LiveColumn,
+        string Type,
+        string Plain,
+        string CharacterSet,
+        string Collation
+    )[] MySqlRespelledAlterColumnShapes =>
+        [
+            .. new (string Shape, string LiveType, string Type, string Plain)[]
+            {
+                ("nvarchar-longer", "varchar(50)", "nvarchar(100)", "varchar(100)"),
+                ("nvarchar-shorter", "varchar(50)", "nvarchar(20)", "varchar(20)"),
+                ("national-varchar", "varchar(50)", "NATIONAL  VARCHAR (100)", "varchar(100)"),
+                ("nchar", "char(5)", "nchar(10)", "char(10)"),
+                ("national-char", "char(5)", "national char(10)", "char(10)"),
+                (
+                    "national-character-varying",
+                    "varchar(50)",
+                    "national character varying(100)",
+                    "varchar(100)"
+                ),
+                ("nchar-varchar", "varchar(50)", "nchar varchar(100)", "varchar(100)"),
+                ("char-varying", "varchar(50)", "char varying(100)", "varchar(100)"),
+                ("long", "varchar(50)", "long", "mediumtext"),
+                ("varchar-spaced", "varchar(50)", "varchar (100)", "varchar(100)"),
+                (
+                    "character-varying-spaced",
+                    "varchar(50)",
+                    "character  varying(100)",
+                    "varchar(100)"
+                ),
+            }.Select(shape =>
+                (
+                    shape.Shape,
+                    $"{shape.LiveType} COLLATE utf8mb4_bin",
+                    shape.Type,
+                    shape.Plain,
+                    "utf8mb4",
+                    "utf8mb4_bin"
+                )
+            ),
+            (
+                "nvarchar-from-utf8mb3",
+                "varchar(50) CHARACTER SET utf8mb3 COLLATE utf8mb3_bin",
+                "nvarchar(100)",
+                "varchar(100)",
+                "utf8mb3",
+                "utf8mb3_bin"
+            ),
+            (
+                "nvarchar-from-int",
+                "int",
+                "nvarchar(100)",
+                "varchar(100)",
+                "utf8mb3",
+                "utf8mb3_general_ci"
+            ),
+        ];
+
+    /// <summary>別の綴りの文字列型への列の変更は、文字列の列の文字集合と照合順序を保つ</summary>
+    private static IEnumerable<ExpectationRow> MySqlRespelledAlterColumnRows() =>
+        MySqlRespelledAlterColumnShapes.Select(shape =>
+            Row(
+                    $"realdb-mysql-alter-column-respelled-type-{shape.Shape}",
+                    "[Integration] MySQL 同期: 別の綴りの文字列型への列の変更は文字集合と照合順序を保つ",
+                    DialectNames.MySql
+                )
+                .TargetFromLive(s => s.Col("cl", "v").DataType = shape.Type)
+                .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+                .OnRealDatabase(r =>
+                    r.LiveSql(
+                            // `w` は、既定と違う照合順序の列が初めからある表にするための列。`v` が int の行だけ、変更で初めて
+                            // 取込の警告（ColumnCollationLost。表ごと）が出て、汎用の表明 5 が新しい警告として断るため
+                            $"CREATE TABLE `cl` (`id` int NOT NULL, `v` {shape.LiveColumn} NULL, "
+                                + "`w` varchar(10) COLLATE utf8mb4_bin NULL, PRIMARY KEY (`id`));"
+                        )
+                        .Probe("columns")
+                        .Expect(e =>
+                        {
+                            e.Diff.Single("AlterColumn *");
+                            e.Outcome.Exact("committed");
+                            e.After.Single($"col cl.v {shape.Plain} null");
+                            e.Probe("columns")
+                                .Single(
+                                    $"columns cl.v.COLUMN_TYPE value={shape.Plain}",
+                                    $"columns cl.v.CHARACTER_SET_NAME value={shape.CharacterSet}",
+                                    $"columns cl.v.COLLATION_NAME value={shape.Collation}"
+                                );
+                        })
+                )
+                .Tagged(RespelledTypeTag(DialectNames.MySql))
+        );
 
     /// <summary>外部キーの追加（参照アクション・SET DEFAULT の省略）・表と列の追加と外部キーの並び・説明の文</summary>
     private static IEnumerable<

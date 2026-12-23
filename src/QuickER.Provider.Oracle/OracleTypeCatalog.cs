@@ -68,7 +68,8 @@ public sealed partial class OracleTypeCatalog : ITypeCatalog
             return false;
         }
 
-        var match = TypePattern().Match(nativeType);
+        // 別名（INTEGER・VARCHAR など）は、取り込むと返る型の名前へ解いてから読む
+        var match = TypePattern().Match(OracleTypeNotation.ResolveAlias(nativeType));
 
         if (!match.Success)
         {
@@ -88,12 +89,6 @@ public sealed partial class OracleTypeCatalog : ITypeCatalog
         {
             case "number":
                 return TryParseNumber(arg1, arg2, out canonical);
-
-            // ANSI の INTEGER / SMALLINT は、Oracle では精度なし・スケール 0 の NUMBER（NUMBER(*,0)）として作られる
-            // （取込も NUMBER(*,0) で書き、差分の正規化も同じとみなす）
-            case "integer":
-            case "smallint":
-                return TryParseNumber("*", "0", out canonical);
 
             case "binary_float":
                 canonical = new CanonicalType(CanonicalTypeKind.Float32);

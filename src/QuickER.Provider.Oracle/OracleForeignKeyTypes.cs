@@ -14,8 +14,8 @@ namespace QuickER.Provider.Oracle;
 /// 測っていない向きの組と、測っていない系統を含む組は <see cref="ForeignKeyTypeVerdict.Unknown"/> とする。
 /// </para>
 /// <para>
-/// NUMBER の系統は DECIMAL・NUMERIC・DEC・FLOAT・REAL・DOUBLE PRECISION を含む（Oracle が NUMBER として持つ）。文字列は固定長（CHAR・NCHAR）と
-/// 可変長（VARCHAR・VARCHAR2・NVARCHAR2）の 2 系統で、N 付きの型と N の無い型の組は同じ系統に数える（外部キーの追加は ORA-02267 で断るが、
+/// NUMBER の系統は FLOAT を含む（Oracle が NUMBER として持つ）。DECIMAL・VARCHAR などの別名は、正規化で解けている。文字列は固定長（CHAR・NCHAR）と
+/// 可変長（VARCHAR2・NVARCHAR2）の 2 系統で、N 付きの型と N の無い型の組は同じ系統に数える（外部キーの追加は ORA-02267 で断るが、
 /// Oracle は列の変更で文字集合の違いを検査し直さない）。日時は DATE・TIMESTAMP・TIMESTAMP WITH TIME ZONE・TIMESTAMP WITH LOCAL TIME ZONE を別の系統に、
 /// 区間は INTERVAL YEAR TO MONTH と INTERVAL DAY TO SECOND を別の系統に数える（括弧の後ろの語で見分ける）。
 /// </para>
@@ -127,15 +127,9 @@ internal static class OracleForeignKeyTypes
 
         return name switch
         {
-            "NUMBER"
-            or "DECIMAL"
-            or "NUMERIC"
-            or "DEC"
-            or "FLOAT"
-            or "REAL"
-            or "DOUBLE PRECISION" => Family.Number,
+            "NUMBER" or "FLOAT" => Family.Number,
             "CHAR" or "NCHAR" => Family.FixedString,
-            "VARCHAR" or "VARCHAR2" or "NVARCHAR2" => Family.VariableString,
+            "VARCHAR2" or "NVARCHAR2" => Family.VariableString,
             "DATE" => Family.Date,
             "BINARY_FLOAT" => Family.BinaryFloat,
             "BINARY_DOUBLE" => Family.BinaryDouble,

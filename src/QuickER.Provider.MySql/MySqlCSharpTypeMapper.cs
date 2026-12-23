@@ -252,7 +252,7 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
     private static partial Regex WhitespaceRegex();
 
     /// <summary>長さ指定 "(数値)" を検出する正規表現</summary>
-    [GeneratedRegex(@"\(([0-9]+)\)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\(\s*([0-9]+)\s*\)", RegexOptions.CultureInvariant)]
     private static partial Regex LengthRegex();
 
     /// <summary>decimal の "(精度)" または "(精度,スケール)" を検出する正規表現</summary>

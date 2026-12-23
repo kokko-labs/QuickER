@@ -615,6 +615,64 @@ internal static partial class SyncPlanExpectationRows
                     })
             );
 
+    /// <summary>別の綴りの文字列型へ長さを変えても、DB の既定と違う照合順序を保つ</summary>
+    private static ExpectationRow RespelledSqlServerCollationRow()
+    {
+        (string Column, string LiveType, string Spelled, string Imported)[] columns =
+        [
+            ("a", "varchar(20)", "character varying(40)", "type=varchar len=40"),
+            ("b", "varchar(20)", "varchar (40)", "type=varchar len=40"),
+            ("c", "varchar(20)", "char  varying(40)", "type=varchar len=40"),
+            ("d", "char(5)", "CHARACTER (10)", "type=char len=10"),
+            ("e", "nvarchar(20)", "national character varying(40)", "type=nvarchar len=40"),
+            ("f", "nvarchar(20)", "national char varying(40)", "type=nvarchar len=40"),
+            ("g", "nchar(5)", "national character(10)", "type=nchar len=10"),
+            ("h", "nchar(5)", "national char(10)", "type=nchar len=10"),
+            ("i", "varchar(20)", "character varying(max)", "type=varchar len=-1"),
+        ];
+
+        return Row(
+                "realdb-column-alter-respelled-type-keeps-collation",
+                "[Integration] SQL Server 同期: 別の綴りの文字列型への列の変更は DB の既定と違う照合順序を保つ",
+                DialectNames.SqlServer
+            )
+            .TargetFromLive(s =>
+            {
+                foreach (var column in columns)
+                {
+                    s.Col("cl", column.Column).DataType = column.Spelled;
+                }
+            })
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE [cl] ([id] int NOT NULL PRIMARY KEY, "
+                            + string.Join(
+                                ", ",
+                                columns.Select(c =>
+                                    $"[{c.Column}] {c.LiveType} COLLATE Japanese_CI_AS NOT NULL"
+                                )
+                            )
+                            + ");"
+                    )
+                    .Probe("columns")
+                    .Expect(e =>
+                    {
+                        e.Diff.Count("AlterColumn *", columns.Length);
+                        e.Outcome.Exact("committed");
+
+                        foreach (var column in columns)
+                        {
+                            e.Probe("columns")
+                                .Single(
+                                    $"columns dbo.cl.{column.Column} {column.Imported} nullable=False collation=Japanese_CI_AS *"
+                                );
+                        }
+                    })
+            )
+            .Tagged(RespelledTypeTag(DialectNames.SqlServer));
+    }
+
     /// <summary>列の変更・削除が図に無い列属性（照合順序・DEFAULT 制約）を保つ</summary>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
@@ -648,6 +706,7 @@ internal static partial class SyncPlanExpectationRows
                                 );
                         })
                 ),
+            RespelledSqlServerCollationRow(),
             AlterColumnWithDefaultRow(
                 "varchar-to-nvarchar",
                 "varchar(20)",

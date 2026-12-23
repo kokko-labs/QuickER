@@ -38,6 +38,71 @@ public sealed class PostgreSqlTypeNotationIntegrationTests(PostgreSqlContainerFi
         var types = TypeNotationClosure
             .CandidateTypes(provider.TypeCatalog, TypeNotationClosure.DefaultSamples)
             .Concat(["timestamp", "timestamptz", "time", "numeric(18,0)", "timestamp(3)"])
+            // 型名の別名の全部（表に別名を足せば実 DB でも確かめる）と、その配列
+            .Concat(PostgreSqlTypeNotation.TypeNameAliases.Keys)
+            .Concat(PostgreSqlTypeNotation.TypeNameAliases.Keys.Select(alias => $"{alias}[]"))
+            // 引数を付けるか省いた別表記・空白だけが違う別表記・配列の次元
+            .Concat([
+                "decimal(10)",
+                "decimal(10,0)",
+                "decimal(10,2)",
+                "decimal(10,-2)",
+                "char",
+                "bit",
+                "bit(8)",
+                "varbit(8)",
+                "bit varying (16)",
+                "character(10)",
+                "bpchar(10)",
+                "nchar(10)",
+                "national character(10)",
+                "national character varying(10)",
+                "char varying(10)",
+                "national char(10)",
+                "national char varying(10)",
+                "nchar varying(10)",
+                "dec(10,2)[]",
+                "dec(10,2)",
+                "float(1)",
+                "float(24)",
+                "float(25)",
+                "float(53)",
+                "float(24)[]",
+                "timetz(3)",
+                "time(3) with time zone",
+                "time ( 3 )  with  time zone",
+                "time(3) without time zone",
+                "timestamp (3) with time zone",
+                "varchar (10)",
+                "varchar( 10 )",
+                "character  varying(10)",
+                "numeric(10, 2)",
+                "numeric( 10 , -2 )",
+                "double  precision",
+                "interval day to second(3)",
+                "varchar (10)[]",
+                "decimal(10,2)[]",
+                "integer[][]",
+                "integer [] []",
+                // 小数秒の桁が 6 を超える宣言（DB が 6 へ丸める）
+                "timestamp(7)",
+                "timestamp(10)",
+                "timestamp(7) without time zone",
+                "timestamptz(7)",
+                "timestamp(9) with time zone",
+                "time(7)",
+                "timetz(7)",
+                "time(9) with time zone",
+                "interval(7)",
+                "interval second(7)",
+                "interval day to second(10)",
+                "timestamp(7)[]",
+                "timestamptz(10)[]",
+                "time(7)[]",
+                "timetz(9)[]",
+                "interval(7)[]",
+                "interval day to second(7)[]",
+            ])
             // 方言切替が Oracle の INTEGER から書く型も閉じること
             .Append(TypeNotationClosure.ConvertedOracleInteger(provider))
             .Distinct(StringComparer.OrdinalIgnoreCase)

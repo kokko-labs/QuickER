@@ -11,6 +11,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **Some MySQL columns generate a different C# type** — `float(p)` with p from 25 to 53 now generates `double` instead of `float`, and `nchar(36)`, `national char(36)` and `character(36)` generate `Guid` instead of `string`. Change the code that uses those properties
+- **Columns declared with a type alias generate the real C# type instead of `string`** — For example, SQL Server `integer` and `dec`, PostgreSQL `float`, MySQL `int8`, Oracle `DECIMAL(10,2)` and SQLite `dec` become numeric types, SQLite `binary varying` becomes `byte[]`, and MySQL `national character(36)` becomes `Guid`. The type changes when you regenerate, so change the code that uses those properties
 - **A self-referencing table now also generates a parent reference** — `parent_id` gives the entity and the edit model `Parent`, or `ParentCategory` when `Parent` is taken, so rename any member of your own partial class that has the same name. When the table already uses both names, generation stops with an error, and renaming one of the columns fixes it
 
 ### Added
@@ -51,7 +52,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### DB sync & DDL
 
-- **MySQL type aliases no longer show up as a difference after every sync** — Spellings MySQL rewrites, such as `fixed`, `boolean` and `int(11)`, now compare equal to the imported type. The `nchar`, `nvarchar` and `character` families are also read as strings with their length by code generation and dialect switching
+- **Type aliases and shortened spellings no longer show up as a difference after every sync** — Spellings the database rewrites, such as SQL Server `integer`, PostgreSQL `timestamp(7)`, MySQL `int(11)` and Oracle `VARCHAR(50)`, now compare equal to the imported type. Code generation, importing C# code and dialect switching read an alias as the same type too
+- **A sync that changes a column to a type alias keeps the collation and no longer fails** — SQL Server and PostgreSQL keep the collation for spellings such as `national character varying`. MySQL also keeps the current character set when a column changes to `nvarchar` and similar spellings
 - **"DB Schema Sync" for Oracle shows the name of the service it connects to** — With a `ServiceName` written in the connection profile file, the confirmation before running and the top of the saved SQL showed a different name
 
 ## [0.10.0] - 2026-12-21

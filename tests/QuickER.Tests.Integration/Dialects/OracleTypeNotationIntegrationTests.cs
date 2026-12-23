@@ -48,6 +48,49 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
                 "LONG",
                 "LONG RAW",
             ])
+            // 型名の別名の全部（表に別名を足せば実 DB でも確かめる）。長さを省いた可変長の文字列は Oracle が断るので、長さを付ける
+            .Concat(
+                OracleTypeNotation.TypeNameAliases.Select(alias =>
+                    alias.Value.Name is "VARCHAR2" or "NVARCHAR2" ? $"{alias.Key}(10)" : alias.Key
+                )
+            )
+            // 引数を付けるか省いた別表記・単位語・空白だけが違う別表記・区間の桁
+            .Concat([
+                "DECIMAL(10)",
+                "DECIMAL(10,0)",
+                "DECIMAL(10,2)",
+                "DECIMAL(10,-2)",
+                "DECIMAL(*)",
+                "DECIMAL(*,0)",
+                "DEC(*,2)",
+                "NUMERIC(10,2)",
+                "DEC( 10 , 2 )",
+                "double  precision",
+                "CHAR",
+                "NCHAR",
+                "CHARACTER(10)",
+                "NATIONAL CHARACTER(10)",
+                "NATIONAL CHAR(10)",
+                "VARCHAR(10 CHAR)",
+                "CHARACTER VARYING(10 BYTE)",
+                "VARCHAR2(50 BYTE)",
+                "VARCHAR2(50 CHAR)",
+                "VARCHAR2( 50 CHAR )",
+                "VARCHAR2(50  CHAR)",
+                "CHAR(10 BYTE)",
+                "CHAR(10 CHAR)",
+                "VARCHAR2 (50)",
+                "VARCHAR2( 50 )",
+                "RAW (16)",
+                "FLOAT ( 63 )",
+                "LONG  RAW",
+                "INTERVAL DAY TO SECOND",
+                "INTERVAL DAY(3) TO SECOND",
+                "INTERVAL DAY TO SECOND(3)",
+                "INTERVAL DAY (3) TO SECOND ( 0 )",
+                "INTERVAL YEAR TO MONTH",
+                "INTERVAL YEAR ( 4 ) TO MONTH",
+            ])
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 

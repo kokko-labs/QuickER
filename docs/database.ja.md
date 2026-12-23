@@ -479,13 +479,14 @@ SQLite は親を子と同じデータベースの中で探し、ドットの無�
 
 | 方言 | 同じ型とみなす | 差分のまま |
 | --- | --- | --- |
-| SQL Server | `numeric(18,0)` と `numeric(18)`、`datetime2(7)` と `datetime2`、`float(24)` と `real`、`float(53)` と `float`、`rowversion` と `timestamp` | `datetime2(3)` と `datetime2` |
-| PostgreSQL | `timestamp` と `timestamp(6)`、`numeric(18,0)` と `numeric(18)` | |
-| MySQL | `decimal(12)` と `decimal(12,0)`、`decimal` と `decimal(10,0)`、`datetime(0)` と `datetime`、`fixed(10,2)` と `decimal(10,2)`、`boolean` と `tinyint(1)`、`int(11)` と `int` | `tinyint(1)` と `tinyint` |
-| Oracle | `TIMESTAMP` と `TIMESTAMP(6)`、`INTEGER` と `NUMBER(*,0)` | |
+| SQL Server | `numeric(18,0)` と `numeric(18)`、`datetime2(7)` と `datetime2`、`float(24)` と `real`、`float(53)` と `float`、`rowversion` と `timestamp`、`integer` と `int`、`dec(10,2)` と `decimal(10,2)`、`national character varying(50)` と `nvarchar(50)` | `datetime2(3)` と `datetime2` |
+| PostgreSQL | `timestamp` と `timestamp(6)`、`timestamp(7)` と `timestamp(6)`、`numeric(18,0)` と `numeric(18)`、`int4` と `integer`、`float` と `double precision`、`character varying(50)` と `varchar(50)` | `bpchar` と `char` |
+| MySQL | `decimal(12)` と `decimal(12,0)`、`decimal` と `decimal(10,0)`、`datetime(0)` と `datetime`、`fixed(10,2)` と `decimal(10,2)`、`boolean` と `tinyint(1)`、`int(11)` と `int`、`int8` と `bigint`、`national character(10)` と `char(10)` | `tinyint(1)` と `tinyint` |
+| Oracle | `TIMESTAMP` と `TIMESTAMP(6)`、`INTEGER` と `NUMBER(*,0)`、`DECIMAL(10,2)` と `NUMBER(10,2)`、`DOUBLE PRECISION` と `FLOAT(126)`、`VARCHAR(50)` と `VARCHAR2(50)` | `NUMBER` と `NUMBER(*,0)` |
 | SQLite | （宣言のまま比べる） | |
 
-そろえるのは既定値の省略と、データベースが覚えていない別名・表示幅だけで、意味の違う型（`datetime2(3)` と `datetime2`）は差分になります。
+そろえるのは既定値の省略と、データベースが覚えていない別名・表示幅・空白だけで、意味の違う型（`datetime2(3)` と `datetime2`）は差分になります。
+PostgreSQL は 6 桁を超える小数秒の宣言を断らずに 6 桁で作るので、6 桁の宣言と同じとみなします。
 
 #### 参照アクション
 
@@ -873,6 +874,7 @@ MySQL の DDL は暗黙にコミットされるため、取り消しもできま
   図が表現しないもの（`DEFAULT`〔リテラル・式の両方。`BIT` とバイナリ系のリテラルを含む〕、`AUTO_INCREMENT`、照合順序とそれに伴う文字集合、`ON UPDATE CURRENT_TIMESTAMP`、`INVISIBLE`、空間参照系の `SRID`、生成列〔`VIRTUAL` / `STORED`〕）はそのまま引き継がれます。
   列順の同期と列定義の変更では、その列に付いている説明も保たれます（説明を変えるのは説明の同期の項目です）。
 - **列定義の変更**で、照合順序は新しい型が文字列型のときだけ書き添えます（`JSON` 型などは `COLLATE` を受け付けないためです）。
+  文字列の列を `nchar`・`nvarchar` などの綴りへ変えても、今の文字集合を保ちます（列を作るときは、これらの綴りは `utf8mb3` を指します）。
   保った属性が新しい型に合わない（既定値 `'abc'` のまま `int` へ変える等）と、その変更は MySQL のエラーで失敗します。
   この差分は既定で未選択です。
 - **主キーの変更**では、旧主キーの列に `AUTO_INCREMENT` があると主キーを外せない（エラー 1075）ため、その列から `AUTO_INCREMENT` だけを外してから主キーを外します。

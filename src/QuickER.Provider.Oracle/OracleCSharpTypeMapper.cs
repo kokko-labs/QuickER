@@ -20,6 +20,7 @@ namespace QuickER.Provider.Oracle;
 /// <item><description>DATE / TIMESTAMP → DateTime、TIMESTAMP WITH TIME ZONE → DateTimeOffset</description></item>
 /// <item><description>未知の型 → string（生成失敗を避けるための安全側フォールバック。<c>CSharpTypeInfo.IsFallbackType</c> に true を刻む）</description></item>
 /// </list>
+/// 型名の別名（INTEGER・DECIMAL・VARCHAR など）は <see cref="OracleTypeNotation.TypeNameAliases"/> で解いてから読む。
 /// 型名は大文字小文字を区別せず、"NUMBER(10,2)" のような指定付き表記や "TIMESTAMP WITH TIME ZONE" 等の複数語型名を受け付ける。
 /// </remarks>
 public sealed partial class OracleCSharpTypeMapper : IColumnTypeMapper
@@ -59,7 +60,8 @@ public sealed partial class OracleCSharpTypeMapper : IColumnTypeMapper
     /// <returns>C# 型名・参照型区分・最大長を持つ型情報。未知の型は string にフォールバックする</returns>
     public CSharpTypeInfo Map(string dataType)
     {
-        var normalized = Normalize(dataType);
+        // 別名（INTEGER・VARCHAR など）は、取り込むと返る型の名前へ解いてから読む
+        var normalized = Normalize(OracleTypeNotation.ResolveAlias(dataType));
         var baseType = GetBaseType(normalized);
         var maxLength = TryGetLength(normalized);
         var (precision, scale) = TryGetPrecisionScale(normalized);
@@ -67,9 +69,6 @@ public sealed partial class OracleCSharpTypeMapper : IColumnTypeMapper
         return baseType switch
         {
             "number" => MapNumber(precision, scale),
-            // ANSI の INTEGER / SMALLINT は NUMBER(*,0)（精度なし・スケール 0）として作られる。型カタログ・取込と同じく
-            // NUMBER(*,0) と同じ写し方にする（ODP.NET が返す CLR 型も decimal）
-            "integer" or "smallint" => Map("NUMBER(*,0)"),
             "binary_float" => Value("float"),
             "binary_double" or "float" => Value("double"),
             // 日付時刻: WITH TIME ZONE のみ DateTimeOffset、それ以外は DateTime。
