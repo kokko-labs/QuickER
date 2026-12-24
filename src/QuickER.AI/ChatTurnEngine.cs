@@ -53,11 +53,15 @@ public sealed record ChatHistoryItem(
 /// 次の要求でプロバイダーへそのまま送り返す値（任意）。作ったドライバだけが読む。エンジンは履歴へ写すだけで、
 /// ほかのドライバは <paramref name="Text"/> と <paramref name="ToolCalls"/> を使う
 /// </param>
+/// <param name="ToolCallsComplete">
+/// 正常でない終わり方でも、<paramref name="ToolCalls"/> の引数が全部届いているとドライバが確かめたか（確かめられない接続先では偽のまま）
+/// </param>
 public sealed record ChatAssistantTurn(
     string Text,
     IReadOnlyList<ChatToolCallRequest> ToolCalls,
     ChatResponseEnd? End = null,
-    object? ProviderItems = null
+    object? ProviderItems = null,
+    bool ToolCallsComplete = false
 );
 
 /// <summary>LLM の応答が終わった理由の分類（プロバイダーの値を中立に読み替えたもの）</summary>
@@ -356,11 +360,26 @@ public sealed class ChatTurnEngine : IErChatEngine
                 .ConfigureAwait(false);
             _responseEnds.Add(turn.End);
 
-            // 出力の上限で切れた応答のツール呼び出しは、最後の引数が途中までしか届いていない。
-            // 実行すると不完全な引数で動くので、履歴へ積まずにターンを失敗にする（履歴は直前の整合した状態のまま）
-            if (turn.End is { Kind: ChatStopKind.OutputLimit } && turn.ToolCalls.Count > 0)
+            // 正常でない理由（上限・フィルターなど。知らない値も含む）で止まった応答のツール呼び出しは、最後の引数が途中までしか
+            // 届いていないことがある。実行すると不完全な引数で動くので、書き終えているとドライバが確かめた呼び出しでなければ、
+            // 履歴へ積まずにターンを失敗にする（履歴は直前の整合した状態のまま）
+            if (
+                turn is
+                {
+                    ToolCalls.Count: > 0,
+                    ToolCallsComplete: false,
+                    End: { Kind: not ChatStopKind.Normal } stopped
+                }
+            )
             {
-                throw new TurnAbortedException(Strings.Chat_ResponseCutAtOutputLimit);
+                throw new TurnAbortedException(
+                    stopped.Kind == ChatStopKind.OutputLimit
+                        ? Strings.Chat_ResponseCutAtOutputLimit
+                        : string.Format(
+                            Strings.Chat_ResponseStoppedInToolCallFormat,
+                            stopped.StopReason ?? stopped.Kind.ToString()
+                        )
+                );
             }
 
             // テキストもツール呼び出しも無い応答が正常でない理由（上限・拒否など）で終わったら、成功として扱わずに理由を名指しする

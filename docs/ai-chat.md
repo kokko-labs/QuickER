@@ -37,6 +37,9 @@ DPAPI CurrentUser protection is tied to your Windows user account, so how well t
 
 Under "Local LLM" you give the endpoint URL of your server in the endpoint field, including the `/v1` part (the default is Ollama's `http://localhost:11434/v1`).
 The API key is optional there: leave it empty for a server that requires no authentication, or enter one for a server that does.
+The server must send a finish reason (`finish_reason`) at the end of each response.
+A response that ends without one is treated as cut off: it fails, and its tool calls are not run.
+If you see "The response ended before it was complete" every time, check the server log and whether the server sends a finish reason.
 The provider and endpoint you chose are remembered and restored the next time you start.
 
 ### 2. Codex (the "Codex" tab)

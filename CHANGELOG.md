@@ -86,6 +86,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **OpenAI with an API key now uses the Responses API** — This follows OpenAI's documentation, which requires the Responses API for tool calls with suggested models such as the default `gpt-6.2-sol`. Requests ask OpenAI not to store the conversation
 - **OpenAI with an API key now shows refusals and failures in the middle of a response** — Before, a refusal could look like an empty answer, and a response that was cut off could look like a success. Tool calls from a response that was cut off are not run
+- **Local LLM connections now report a failure when a response is cut off or the server returns an error partway through** — Before, these looked like a success, and QuickER could change the diagram using incomplete arguments. If your server does not send a finish reason (`finish_reason`), conversations that used to work now fail
+- **Claude with an API key and local LLMs no longer run tools from a response that was stopped partway through, for example by a content filter** — Before, a tool could run with incomplete arguments. The response now fails and shows the stop reason
 - **Interrupting Claude with an API key now works right away even while no data is arriving** — Before, the response kept waiting until more data arrived or the request timed out, and could end with a failure message instead of as an interruption
 
 ## [0.10.0] - 2026-12-21

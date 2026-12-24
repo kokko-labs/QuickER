@@ -24,6 +24,9 @@ internal enum FakeEnd
     /// <summary>出力の上限で切れた</summary>
     OutputLimit,
 
+    /// <summary>文脈の上限で切れた（専用の理由を持つのは Anthropic だけ。ほかは出力の上限と同じ理由で伝える）</summary>
+    ContextWindow,
+
     /// <summary>フィルターで止められた</summary>
     Filtered,
 
@@ -44,6 +47,9 @@ internal enum FakeEnd
 
     /// <summary>終わりの合図の前に、接続が切れた</summary>
     ConnectionCut,
+
+    /// <summary>終わりの理由（Responses では完了のイベント）まで送った後、ストリームを閉じる前に接続が切れた</summary>
+    CutAfterReason,
 
     /// <summary>終わりの合図を送らずに黙り、クライアントが切るか <see cref="LoopbackSseServer.HoldLimit"/> が過ぎたら閉じる</summary>
     Hold,
@@ -76,6 +82,15 @@ internal sealed record FakeResponse(
 
     /// <summary>エラーのコード（<see cref="FakeEnd.ErrorEvent"/>・<see cref="FakeEnd.FailedResponse"/>・HTTP のエラー）</summary>
     public string? ErrorCode { get; init; }
+
+    /// <summary>
+    /// 途中のエラーを伝える SSE の行（<see cref="ChatCompletionsSse.ServerErrors"/>。null なら OpenAI と同じ形）。
+    /// 形がサーバーごとに違うのは Chat Completions の互換のサーバーだけなので、ほかの通信の形では自分の形を送る
+    /// </summary>
+    public string? LocalErrorSse { get; init; }
+
+    /// <summary>普通のチャンクにも値が null の <c>error</c> の欄を付けるか（Chat Completions の通信の形だけが使う）</summary>
+    public bool NullErrorField { get; init; }
 
     /// <summary>HTTP の番号（200 以外なら、本文の代わりに HTTP のエラーを返す）</summary>
     public int Status { get; init; } = StatusCodes.Status200OK;
@@ -371,7 +386,15 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
         }
 
         context.Response.ContentType = "text/event-stream";
-        await context.Response.WriteAsync(_leg.Adapter.Render(response), context.RequestAborted);
+        var rendered = _leg.Adapter.Render(response);
+
+        if (response.End == FakeEnd.CutAfterReason)
+        {
+            // 送る量より長い長さを宣言すると、サーバーは書いた分を届けてから接続を閉じ、クライアントには途中の切断に見える
+            context.Response.ContentLength = Encoding.UTF8.GetByteCount(rendered) + 1;
+        }
+
+        await context.Response.WriteAsync(rendered, context.RequestAborted);
         await context.Response.Body.FlushAsync(context.RequestAborted);
 
         switch (response.End)

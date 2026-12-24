@@ -102,6 +102,12 @@ namespace QuickER.AI.Resources {
             }
         }
 
+        public static string Ai_LocalResponseInterrupted {
+            get {
+                return ResourceManager.GetString("Ai_LocalResponseInterrupted", resourceCulture);
+            }
+        }
+
         public static string Ai_Http_InsufficientQuota {
             get {
                 return ResourceManager.GetString("Ai_Http_InsufficientQuota", resourceCulture);
@@ -266,6 +272,12 @@ namespace QuickER.AI.Resources {
         public static string Chat_ResponseCutAtOutputLimit {
             get {
                 return ResourceManager.GetString("Chat_ResponseCutAtOutputLimit", resourceCulture);
+            }
+        }
+
+        public static string Chat_ResponseStoppedInToolCallFormat {
+            get {
+                return ResourceManager.GetString("Chat_ResponseStoppedInToolCallFormat", resourceCulture);
             }
         }
 

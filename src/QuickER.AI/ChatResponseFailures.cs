@@ -20,5 +20,12 @@ internal sealed class ChatResponseFailedException(string? code, string? serviceM
 /// <summary>応答の終わりの合図が届かないまま、ストリームが終わったか接続が切れたことを表す例外</summary>
 /// <remarks>届いた分を回答として扱うと、途中で切れた文や、続きのあるツールの呼び出しを完成したものと取り違える。</remarks>
 /// <param name="innerException">接続の切断の例外（例外なしに終わったときは null）</param>
-internal sealed class ChatResponseInterruptedException(Exception? innerException = null)
-    : Exception("The response ended before it was complete.", innerException);
+/// <param name="fromLocalServer">ローカル LLM のサーバーの応答か</param>
+internal sealed class ChatResponseInterruptedException(
+    Exception? innerException = null,
+    bool fromLocalServer = false
+) : Exception("The response ended before it was complete.", innerException)
+{
+    /// <summary>ローカル LLM のサーバーの応答か（案内する確かめ先が、ネットワークでなくサーバーのログになる）</summary>
+    public bool FromLocalServer { get; } = fromLocalServer;
+}

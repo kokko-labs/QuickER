@@ -82,6 +82,9 @@
   <data name="Ai_ResponseInterrupted" xml:space="preserve">
     <value>The response was cut off before it finished. Check your network connection and send your message again.</value>
   </data>
+  <data name="Ai_LocalResponseInterrupted" xml:space="preserve">
+    <value>The response ended before it was complete. Check the log of your local LLM server and send your message again.</value>
+  </data>
   <data name="Ai_Http_InsufficientQuota" xml:space="preserve">
     <value> Insufficient quota: your OpenAI account is out of credit.</value>
   </data>
@@ -165,6 +168,9 @@
   </data>
   <data name="Chat_ResponseCutAtOutputLimit" xml:space="preserve">
     <value>The response reached the output limit before its tool call was complete, so the tool was not run.</value>
+  </data>
+  <data name="Chat_ResponseStoppedInToolCallFormat" xml:space="preserve">
+    <value>The AI service stopped the response partway through, so the tool was not run (stop reason: {0}).</value>
   </data>
   <data name="Chat_EmptyResponseFormat" xml:space="preserve">
     <value>The AI ended its response without any text or tool call (stop reason: {0}).</value>

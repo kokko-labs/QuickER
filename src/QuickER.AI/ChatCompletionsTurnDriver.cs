@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.Text;
+using System.Text.Json;
 using OpenAI;
 using OpenAI.Chat;
 
@@ -79,65 +80,123 @@ public sealed class ChatCompletionsTurnDriver : IChatTurnDriver
         var toolCalls = new SortedDictionary<int, ToolCallAccumulator>();
         ChatFinishReason? finishReason = null;
         long? outputTokens = null;
+        IOException? cut = null;
 
-        await foreach (
-            var update in client
-                .CompleteChatStreamingAsync(messages, options, cancellationToken)
-                .ConfigureAwait(false)
-        )
+        try
         {
-            // 終了理由は最後のチャンクに、使用量はサーバーが返すときだけ最後のチャンクに載る
-            finishReason = update.FinishReason ?? finishReason;
-            outputTokens = update.Usage?.OutputTokenCount ?? outputTokens;
-
-            foreach (var part in update.ContentUpdate)
+            await foreach (
+                var update in client
+                    .CompleteChatStreamingAsync(messages, options, cancellationToken)
+                    .ConfigureAwait(false)
+            )
             {
-                if (!string.IsNullOrEmpty(part.Text))
+                ThrowIfServerError(update);
+
+                // 終了理由は最後のチャンクに、使用量はサーバーが返すときだけ最後のチャンクに載る
+                finishReason = update.FinishReason ?? finishReason;
+                outputTokens = update.Usage?.OutputTokenCount ?? outputTokens;
+
+                foreach (var part in update.ContentUpdate)
                 {
-                    textBuilder.Append(part.Text);
-                    onTextDelta(part.Text);
+                    if (!string.IsNullOrEmpty(part.Text))
+                    {
+                        textBuilder.Append(part.Text);
+                        onTextDelta(part.Text);
+                    }
+                }
+
+                foreach (var toolUpdate in update.ToolCallUpdates)
+                {
+                    if (!toolCalls.TryGetValue(toolUpdate.Index, out var acc))
+                    {
+                        acc = new ToolCallAccumulator();
+                        toolCalls[toolUpdate.Index] = acc;
+                    }
+
+                    if (!string.IsNullOrEmpty(toolUpdate.ToolCallId))
+                    {
+                        acc.Id = toolUpdate.ToolCallId;
+                    }
+
+                    if (!string.IsNullOrEmpty(toolUpdate.FunctionName))
+                    {
+                        acc.Name = toolUpdate.FunctionName;
+                    }
+
+                    if (toolUpdate.FunctionArgumentsUpdate is { } argsUpdate)
+                    {
+                        acc.Arguments.Append(argsUpdate.ToString());
+                    }
                 }
             }
+        }
+        catch (IOException ex)
+        {
+            cut = ex;
+        }
 
-            foreach (var toolUpdate in update.ToolCallUpdates)
-            {
-                if (!toolCalls.TryGetValue(toolUpdate.Index, out var acc))
-                {
-                    acc = new ToolCallAccumulator();
-                    toolCalls[toolUpdate.Index] = acc;
-                }
-
-                if (!string.IsNullOrEmpty(toolUpdate.ToolCallId))
-                {
-                    acc.Id = toolUpdate.ToolCallId;
-                }
-
-                if (!string.IsNullOrEmpty(toolUpdate.FunctionName))
-                {
-                    acc.Name = toolUpdate.FunctionName;
-                }
-
-                if (toolUpdate.FunctionArgumentsUpdate is { } argsUpdate)
-                {
-                    acc.Arguments.Append(argsUpdate.ToString());
-                }
-            }
+        // 書き終えた目印は終了理由だけ：[DONE] はエラーの後にも送るサーバーがあり、接続を閉じて終わりを示すサーバーでは
+        // 途中の切断が例外にならない。終了理由の後に来るのは使用量だけなので、届いていれば後の切断は構わない
+        if (finishReason is not { } reason)
+        {
+            // 利用者の中断で接続が閉じた場合は、失敗でなく中断として扱う（ふつうは SDK が先に中断を知らせる。
+            // 失敗と中断が重なる一瞬への備えで、確かに起こす手が無いのでテストは守っていない）
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new ChatResponseInterruptedException(cut, fromLocalServer: true);
         }
 
         return new ChatAssistantTurn(
             textBuilder.ToString(),
             BuildToolCalls(toolCalls.Values),
-            ToResponseEnd(finishReason, outputTokens)
+            ToResponseEnd(reason, outputTokens)
+        );
+    }
+
+    /// <summary>チャンクが互換のサーバーのエラーを運んでいれば <see cref="ChatResponseFailedException"/> を投げる</summary>
+    /// <remarks>
+    /// <para>
+    /// 途中のエラーは HTTP 200 のストリームの中を <c>{"error":…}</c> の形で流れ、SDK は例外にせず中身の無い更新として渡す。
+    /// 読まないと、途中で止まった応答が成功に見える。
+    /// </para>
+    /// <para>
+    /// 値が null の <c>error</c> の欄は、普通のチャンクにも付くことがあるのでエラーと読まない。コードは渡さない
+    /// （案内の文が OpenAI のコードとして読み、接続先を取り違えて見せる）。
+    /// </para>
+    /// </remarks>
+    private static void ThrowIfServerError(StreamingChatCompletionUpdate update)
+    {
+        // SDK の型に無い欄を読む口は、SDK が評価目的の印を付けている。使うのはここだけにする
+#pragma warning disable SCME0001
+        if (!update.Patch.TryGetJson("$.error"u8, out var json))
+        {
+            return;
+        }
+#pragma warning restore SCME0001
+
+        using var document = JsonDocument.Parse(json);
+        var error = document.RootElement;
+
+        if (error.ValueKind == JsonValueKind.Null)
+        {
+            return;
+        }
+
+        var text =
+            error.ValueKind == JsonValueKind.Object
+            && error.TryGetProperty("message", out var value)
+                ? value
+                : error;
+
+        throw new ChatResponseFailedException(
+            code: null,
+            text.ValueKind == JsonValueKind.String ? text.GetString() : null
         );
     }
 
     /// <summary>
-    /// OpenAI の finish_reason を中立な終わり方へ読み替える（値が無いときは正常とみなし、応答を止める理由にしない）
+    /// OpenAI の finish_reason を中立な終わり方へ読み替える
     /// </summary>
-    internal static ChatResponseEnd ToResponseEnd(
-        ChatFinishReason? finishReason,
-        long? outputTokens
-    )
+    internal static ChatResponseEnd ToResponseEnd(ChatFinishReason finishReason, long? outputTokens)
     {
         var (raw, kind) = finishReason switch
         {
@@ -146,7 +205,6 @@ public sealed class ChatCompletionsTurnDriver : IChatTurnDriver
             ChatFinishReason.FunctionCall => ("function_call", ChatStopKind.Normal),
             ChatFinishReason.Length => ("length", ChatStopKind.OutputLimit),
             ChatFinishReason.ContentFilter => ("content_filter", ChatStopKind.Refused),
-            null => ((string?)null, ChatStopKind.Normal),
             _ => (finishReason.ToString(), ChatStopKind.Other),
         };
 
