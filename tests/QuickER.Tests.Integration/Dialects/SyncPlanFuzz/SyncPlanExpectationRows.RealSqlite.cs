@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQLite の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqliteRowCount = 137;
+    private const int RealSqliteRowCount = 139;
 
     /// <summary>実 DB の段：SQLite の同期（テーブル再構築・外部キー・主キー・一意制約・ビュー）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRows() =>
@@ -290,6 +290,98 @@ internal static partial class SyncPlanExpectationRows
             )
             .Tagged(ProtectedTableDependentTag());
 
+        // 同じ形で、作り直しの理由を、同じ定義の外部キーを外す項目と作る項目の組の規則（ExcludeSplitForeignKeyReplacements）だけが外す行。kc の
+        // 2 本の外部キーの作り直しは互い違いに組まれ（取込は宣言と逆の並びで返す）、t への作り直しは選ばない主キーの変更を前提にするので外れ、
+        // p への作り直しは組の相手を失って外れる。組の規則を先回りの並びに入れないと、p への作り直しを理由に kc を作り直しの形で試し、列 x の
+        // 追加を外す。t は守る表なので、一意制約の削除も外れて同期はコミットする
+        yield return Row(
+                "realdb-split-fk-replacement-add-column-is-not-judged-as-rebuilt",
+                "[Integration] SQLite 同期: 互い違いに組まれた外部キーの作り直しの片方が外れ、もう片方も外す表に列を足す同期は、作り直しの形で試さず列を足す",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                s["kc"].Columns.Add(ExpectationSchema.Nullable("x", "TEXT"));
+                s.Col("t", "k").IsPrimaryKey = false;
+                s.Col("t", "id").IsPrimaryKey = true;
+                s["t"].UniqueConstraints.Clear();
+                s.Relationships.ForEach(r => r.OnDelete = ForeignKeyReferentialAction.Cascade);
+                s.Relationships.Reverse();
+            })
+            .Select(items =>
+            {
+                foreach (var item in items)
+                {
+                    item.IsSelected = item.Kind != SchemaDiffKind.AlterPrimaryKey;
+                }
+            })
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        string.Format(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            collatedUpsertTable,
+                            ", \"tb\" INTEGER NULL, FOREIGN KEY (\"tb\") REFERENCES \"t\" (\"id\"), FOREIGN KEY (\"tb\") REFERENCES \"p\" (\"id\")"
+                        )
+                            + "CREATE TABLE \"p\" (\"id\" INTEGER NOT NULL PRIMARY KEY);"
+                            + "CREATE TABLE \"t\" (\"k\" INTEGER NOT NULL, \"id\" INTEGER NOT NULL, \"zid\" INTEGER NULL, "
+                            + "CONSTRAINT \"PK_t\" PRIMARY KEY (\"k\"), CONSTRAINT \"uq_t_id\" UNIQUE (\"id\"), "
+                            + "CONSTRAINT \"FK_t_zz\" FOREIGN KEY (\"zid\") REFERENCES \"zz\" (\"id\"));"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Excluded.Unordered(
+                            "AlterForeignKey kc.tb*",
+                            "AlterForeignKey kc.tb*",
+                            "DropUniqueConstraint t*"
+                        );
+                        e.Warnings.Count("ForeignKeyReplacementWithdrawn(kc)*", 2);
+                        e.After.Contains("col kc.x *");
+                        e.After.Count("fk kc *", 2);
+                    })
+            )
+            .Tagged(RebuildOnlyTag("e53-fk-replacement"));
+
+        // 一意制約の作り直しどうしが互いの列の集合を作る表を、表ごとの除外（ExcludeRebuildsBlockedByExternalDefinition）が外す行。外す側と作る側は
+        // 同じ表の項目なので必ず一緒に外れ、一意性を残す規則（ExcludeRemovalsLosingPromisedKeys）は何も外さず名指しもしない
+        yield return Row(
+                "realdb-externally-blocked-unique-rebuilds-keep-both-keys",
+                "[Integration] SQLite 同期: DB の外の物で作り直せない表の一意制約 2 本の並びの変更は、両方とも外れて一意性が残り、外さない一意制約の名指しは出ない",
+                DialectNames.Sqlite
+            )
+            .TargetFromLive(s =>
+            {
+                var uniques = s["ub"].UniqueConstraints;
+                uniques[0].ColumnIds = [.. uniques[0].ColumnIds.AsEnumerable().Reverse()];
+                uniques[1].ColumnIds = [.. uniques[1].ColumnIds.AsEnumerable().Reverse()];
+            })
+            .Select(RealScenarios.SelectAll)
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE \"ub\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"a\" INTEGER NOT NULL, \"b\" INTEGER NOT NULL, "
+                            + "\"c\" INTEGER NOT NULL, \"memo\" TEXT NULL, UNIQUE (\"a\", \"b\", \"c\"), UNIQUE (\"b\", \"a\", \"c\"));"
+                    )
+                    .RawSetup(
+                        "CREATE INDEX \"xi_ub_memo\" ON \"ub\" (\"memo\" COLLATE "
+                            + SqliteSyncPlanFuzzDialect.TestCollation
+                            + ");"
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.Excluded.Unordered(
+                            "AlterUniqueConstraint ub*",
+                            "AlterUniqueConstraint ub*"
+                        );
+                        e.Warnings.Single(
+                            "TableRebuildBlockedByExternalDefinition(ub): INDEX xi_ub_memo COLLATE *"
+                        );
+                        e.Warnings.Absent("KeyRemovalWithdrawn*");
+                        e.After.Count("uq ub *", 2);
+                    })
+            )
+            .Tagged(RebuildOnlyTag("e59-unique-replacement"));
+
         // 残る限界（受け入れ）：ビューの規則が外す列の追加の列への外部キーが、その表を作り直す唯一の理由のとき。列を足して外部キーも張ると
         // 作り直しでトリガーが壊れるので両方は流せず、列の追加をトリガーで、外部キーを前提の欠けで名指しする（最終の計画は kc を作り直さないが、
         // 列だけを流すか外部キーごと外すかは決められない）
@@ -327,13 +419,17 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>作り直さない表のトリガーの判定の行の札（SQLite だけ）</summary>
-    private static RowTag ProtectedTableDependentTag()
+    private static RowTag ProtectedTableDependentTag() => RebuildOnlyTag("m4-pc1");
+
+    /// <summary>テーブルの再構築を要る行の札（再構築を持たない方言に流さない）</summary>
+    /// <param name="ledger">台帳の項目の Id</param>
+    private static RowTag RebuildOnlyTag(string ledger)
     {
         const string why =
             "テーブル再構築と計画の段のビュー・トリガー・索引の判定器（ILiveDependentCheck）を持つのは SQLite だけ（src/QuickER.Provider.Sqlite/CLAUDE.md「計画の段のビュー・トリガー・索引の判定」）";
 
         return RowTag
-            .Ledger("m4-pc1")
+            .Ledger(ledger)
             .Except(DialectNames.SqlServer, why)
             .Except(DialectNames.PostgreSql, why)
             .Except(DialectNames.MySql, why)

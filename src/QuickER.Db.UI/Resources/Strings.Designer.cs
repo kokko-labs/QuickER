@@ -800,6 +800,18 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string SchemaSync_ExecuteConfirmForeignKeyReplacementWithdrawn {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyReplacementWithdrawn", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmKeyRemovalWithdrawn {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmKeyRemovalWithdrawn", resourceCulture);
+            }
+        }
+
         public static string SchemaSync_ExecuteConfirmDescriptionCharactersReplaced {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmDescriptionCharactersReplaced", resourceCulture);

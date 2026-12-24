@@ -638,6 +638,15 @@ SQLite rebuilds tables and uses its own order.
   On Oracle, a foreign key you add also needs dropping a foreign key in the database with the same columns and referenced table (for example, you only rename a foreign key and select only the addition).
   Name clashes with constraints the diagram does not show, such as primary keys, are checked as described in [Tables and columns with the same name](#tables-and-columns-with-the-same-name).
   QuickER does not select the needed change for you
+- When you select both a change that drops a foreign key and one that creates a foreign key with the same columns and referenced table (for example, you only rename a foreign key), leaving one of them out of the script leaves out the other too.
+  Running only one of them would remove the foreign key from the database or leave two copies of it.
+  The confirmation names the table and the foreign key
+- When you select both a change that drops a unique constraint or primary key and one that creates a unique constraint or primary key on the same columns, leaving out the one that creates it leaves out the drop too (for example, you move a named unique constraint to other columns and add one with a new name on its old columns, or swap the columns of the primary key and a unique constraint).
+  Running only the drop would leave the database without uniqueness on those columns.
+  The confirmation names the unique constraint or primary key that stays in the database.
+  The drop still runs when another unique constraint or primary key on the same columns remains
+- In both cases, another note in the confirmation gives the reason the other change was left out, so fix the diagram and sync again.
+  When you select only the drop, it runs as selected
 - When the selected column drops would leave a table without any column, those column drops are left out of the script, and the confirmation names the table and the columns.
   A database table needs at least one column (SQL Server, MySQL and Oracle refuse to drop the last one, and a PostgreSQL table without columns cannot be imported back), so delete the table from the diagram and select dropping the table instead.
   Removing the primary key and dropping unique constraints of that table still run
@@ -1215,7 +1224,8 @@ A constraint that is rebuilt under the same name is kept even when it is created
 When names clash within one added table, that table is not added.
 A change that needs what was left out, such as a foreign key that refers to the new primary key, is left out with it.
 Renaming a foreign key gives two differences: dropping the old name and adding the new one.
-A selected drop still runs when the addition is left out, so fix the name clash in the diagram and sync again to add the foreign key.
+When you select both and the addition is left out, the drop is left out too and the database keeps the foreign key (see [Changes that depend on each other](#changes-that-depend-on-each-other)).
+Fix the name clash in the diagram and sync again.
 Unlike DDL generation, the sync also pairs a schema-qualified name with an unqualified one in the default schema (`dbo.Orders` and `dbo_Orders` on SQL Server, `public.Orders` and `public_Orders` on PostgreSQL).
 On Oracle, the diagram does not hold the name of the connected schema, so an unqualified name is also paired with a qualified one in any schema (`sa.Orders` and `sa_Orders`).
 On MySQL, when only a non-unique index supports the foreign key columns, the sync treats the foreign key as clashing with a unique constraint of the same name and leaves it out, although the database would accept it.

@@ -67,10 +67,11 @@ internal static class StepPlanner
     {
         var all = items.ToList();
         var live = LiveSchema.From(context);
+        var promisedKeys = PromisedKeys.Of([.. all.Where(i => i.IsSelected)], live);
 
         if (TableRebuildDialects.Requires(capabilities))
         {
-            return PlanTableRebuilds(all, capabilities, context, live);
+            return PlanTableRebuilds(all, capabilities, context, live, promisedKeys);
         }
 
         var carried = new List<WithdrawnRebuild>();
@@ -90,6 +91,7 @@ internal static class StepPlanner
                 capabilities,
                 context,
                 live,
+                promisedKeys,
                 warnings,
                 excluded
             );
@@ -183,7 +185,8 @@ internal static class StepPlanner
         List<SchemaDiffItem> all,
         SyncDialectCapabilities capabilities,
         SyncPlanContext? context,
-        LiveSchema? live
+        LiveSchema? live,
+        IReadOnlySet<KeyColumnsId> promisedKeys
     )
     {
         var warnings = new List<SyncPlanWarning>();
@@ -194,6 +197,7 @@ internal static class StepPlanner
             capabilities,
             context,
             live,
+            promisedKeys,
             warnings,
             excluded
         );

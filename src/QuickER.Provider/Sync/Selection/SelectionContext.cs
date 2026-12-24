@@ -3,14 +3,15 @@ using QuickER.Provider.Sync.State;
 
 namespace QuickER.Provider.Sync.Selection;
 
-/// <summary>計画が選んだ項目を外す規則（<see cref="SelectionRule"/>）が読む、選んだ項目に依らない文脈</summary>
+/// <summary>計画が選んだ項目を外す規則（<see cref="SelectionRule"/>）が読む、除外の周で変わらない文脈</summary>
 /// <remarks>
 /// <para>
 /// 計画の選択の前半（<see cref="PlanSelection.PrepareSelection"/>）が、選んだ項目を外す段の前に 1 回だけ作り、すべての規則へ同じものを渡す。
 /// 中身は作った後に変わらない。
 /// </para>
 /// <para>
-/// 選んだ項目から決まる事実（同期後の主キー・残る制約など）は持たない。規則は周の状態（<see cref="SelectionState"/>）から読み、自分で求め直さない。
+/// 選んだ項目から決まり、周で変わる事実（同期後の主キー・残る制約など）は持たない。規則は周の状態（<see cref="SelectionState"/>）から読み、自分で
+/// 求め直さない。周の前の選んだ項目から 1 回だけ決め、周で変えないもの（<see cref="ForeignKeyReplacements"/>・<see cref="PromisedKeys"/>）は持つ（先回りの並びも同じものを読む）。
 /// </para>
 /// </remarks>
 internal sealed record SelectionContext
@@ -49,4 +50,21 @@ internal sealed record SelectionContext
         string,
         IReadOnlyList<string>
     > RebuildBlockedTables { get; init; }
+
+    /// <summary>
+    /// 利用者が選んだ項目のうち、同じ定義の外部キーを外す項目と作る項目の組（<see cref="Selection.ForeignKeyReplacements.Of"/>）
+    /// </summary>
+    /// <remarks>
+    /// 除外の周の前の選んだ項目から決める。周の途中の並びから決めると、片方が既に外れた組が見えない。
+    /// </remarks>
+    public required IReadOnlyList<ForeignKeyReplacement> ForeignKeyReplacements { get; init; }
+
+    /// <summary>
+    /// 利用者が選んだ項目が作るはずだったキー（一意制約か主キー）の列の集合（<see cref="Selection.PromisedKeys.Of"/>）
+    /// </summary>
+    /// <remarks>
+    /// 利用者が選んだ項目の全部から決める。<see cref="ForeignKeyReplacements"/> と違い、計画器が選択の前に取り下げた作り直し
+    /// （<see cref="UniqueRebuildWithdrawal"/>）が作るはずだった集合も含む。
+    /// </remarks>
+    public required IReadOnlySet<KeyColumnsId> PromisedKeys { get; init; }
 }

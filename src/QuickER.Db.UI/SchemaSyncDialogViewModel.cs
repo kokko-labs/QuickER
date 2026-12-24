@@ -856,6 +856,18 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
+            // 同じ定義の外部キーを外す変更と作る変更（名前の変更など）は、片方だけを流すと外部キーが消えるか 2 本になるので、片方が計画から外れたら
+            // もう片方も外した（Detail は「外す外部キーの名前 → 作る外部キーの名前」。同じ名前なら名前だけ）
+            SyncPlanWarningKind.ForeignKeyReplacementWithdrawn => string.Format(
+                Strings.SchemaSync_ExecuteConfirmForeignKeyReplacementWithdrawn,
+                BulletList(warnings.Select(w => $"{w.TableName}: {w.Detail}"))
+            ),
+            // 同じ列の集合の一意制約を作る変更が計画から外れ、外す変更だけを流すと一意性が消えるので、外す変更も外した
+            // （Detail は「外さない一意制約の名前 (構成列, …)」）
+            SyncPlanWarningKind.KeyRemovalWithdrawn => string.Format(
+                Strings.SchemaSync_ExecuteConfirmKeyRemovalWithdrawn,
+                BulletList(warnings.Select(w => $"{w.TableName}: {w.Detail}"))
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 

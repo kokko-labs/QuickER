@@ -20,6 +20,8 @@
       "**/ColumnReorders.cs",
       "**/PlanSelection.cs",
       "**/PostSyncDifferenceItems.cs",
+      "**/ForeignKeyReplacements.cs",
+      "**/PromisedKeys.cs",
       "**/SelectionContext.cs",
       "**/SelectionRule.cs",
       "**/SelectionWithdrawals.cs",

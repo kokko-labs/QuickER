@@ -392,6 +392,8 @@ internal static partial class SyncPlanExpectationRows
             .. PlanConstraintNameCasingRows(),
             .. PlanHeldConstraintNameRows(),
             .. PlanDiagramConstraintNameRows(),
+            .. PlanForeignKeyReplacementRows(),
+            .. PlanUniqueReplacementRows(),
             .. PlanSelectionOrderRows(),
             .. PlanWarningOrderRows(),
             .. ReviewFindingRows(),

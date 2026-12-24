@@ -45,6 +45,22 @@ internal sealed record ForeignKeyPairId(ColumnId Child, ColumnId Parent)
     ) => new(ColumnId.Of(childTable, childColumn), ColumnId.Of(parentTable, parentColumn));
 }
 
+/// <summary>同期計画が、表のキー（一意制約か主キー）の列の集合を照合する識別</summary>
+/// <remarks>
+/// 等値は、<see cref="SchemaNames.Key"/> で畳んだ表の名前と、<see cref="UniqueConstraintNaming.ColumnSetSignature"/> の署名の序数一致で決まる
+/// （制約の名前・列の並び・一意制約か主キーかを見ない）。
+/// </remarks>
+/// <param name="Table">畳んだ表の名前</param>
+/// <param name="Columns">列の集合の署名</param>
+internal sealed record KeyColumnsId(string Table, string Columns)
+{
+    /// <summary>表と列の名前から識別を作る</summary>
+    /// <param name="table">表の名前</param>
+    /// <param name="columnNames">列の名前（並びは見ない）</param>
+    public static KeyColumnsId Of(string table, IEnumerable<string> columnNames) =>
+        new(SchemaNames.Key(table), UniqueConstraintNaming.ColumnSetSignature(columnNames));
+}
+
 /// <summary>同期計画が DB の一意制約を照合する識別（表・DB の名前・構成列）</summary>
 /// <remarks>
 /// <para>等値は次の 3 つの成分の序数一致で決まる。</para>

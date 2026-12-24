@@ -43,7 +43,7 @@ internal sealed class SelectionState
 
     /// <summary>いま選んでいる項目の並びから状態を作る</summary>
     /// <param name="items">いま選んでいる項目の並び（作り直しは展開前。作った後に書き換えない）</param>
-    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="context">除外の周で変わらない文脈</param>
     public static SelectionState Of(
         IReadOnlyList<SchemaDiffItem> items,
         SelectionContext context

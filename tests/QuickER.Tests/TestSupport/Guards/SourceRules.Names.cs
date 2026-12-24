@@ -212,6 +212,24 @@ internal static partial class SourceRules
                     "同一性の判定ではない（比べる組を SchemaNames.Key で絞るだけ。重なるかは ConstraintNamesCollide が決める）。残る素の比較は、名指しに出す綴りの重複を除くもの"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/Selection/ForeignKeyReplacements.cs",
+                    "created.OrderBy(s=>s.Name,StringComparer.Ordinal)",
+                    1,
+                    "同一性の判定ではない（作る側の外部キーを名前の序数の順に並べて、組の決まりを項目の並びに依らなくする）"
+                ),
+                new(
+                    "src/QuickER.Provider/Sync/Selection/ForeignKeyReplacements.cs",
+                    "varremoving=removed.Where(s=>s.Definition==creating.Definition&&(!sameActions||s.Actions==",
+                    1,
+                    "同一性の判定ではない（定義は SchemaNames.Key で畳んだ鍵で比べる）。残る素の比較は、同じ定義の外部キーを名前の序数の順に並べるもの"
+                ),
+                new(
+                    "src/QuickER.Provider/Sync/Selection/SelectionRules.RemovalsLosingPromisedKeys.cs",
+                    "varkept=state.Items.Select(item=>RemovedKeyOf(item,context)).OfType<RemovedKey>().Where(r=",
+                    1,
+                    "同一性の判定ではない（列の集合は KeyColumnsId で畳んだ鍵で比べる）。残る素の比較は、同じ集合を外す項目を、一意制約・主キーの順と名前の序数の順に並べるもの"
+                ),
+                new(
                     "src/QuickER.Model/ForeignKeyColumnResolver.cs",
                     "varranks=new(Func<CandidateColumn,bool>Matches,boolAllowPrimaryKey)[]{(column=>expectedNam",
                     1,
