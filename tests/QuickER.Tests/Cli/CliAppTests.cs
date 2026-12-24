@@ -979,7 +979,7 @@ public class CliAppTests
             exit.Should().Be(0);
             var files = Directory.GetFiles(outDir, "*.g.cs");
             var code = string.Join("\n", files.Select(File.ReadAllText));
-            code.Should().Contain("Microsoft.Data.Sqlite");
+            code.Should().Contain("using Microsoft.Data.Sqlite;");
         }
         finally
         {
@@ -1020,8 +1020,8 @@ public class CliAppTests
             exit.Should().Be(0);
             var files = Directory.GetFiles(outDir, "*.g.cs");
             var code = string.Join("\n", files.Select(File.ReadAllText));
-            code.Should().Contain("Microsoft.Data.SqlClient");
-            code.Should().Contain("Microsoft.Data.Sqlite");
+            code.Should().Contain("using Microsoft.Data.SqlClient;");
+            code.Should().Contain("using Microsoft.Data.Sqlite;");
         }
         finally
         {
@@ -1151,8 +1151,8 @@ public class CliAppTests
             exit.Should().Be(0);
             var files = Directory.GetFiles(outDir, "*.g.cs");
             var code = string.Join("\n", files.Select(File.ReadAllText));
-            code.Should().Contain("Microsoft.Data.SqlClient");
-            code.Should().NotContain("Microsoft.Data.Sqlite");
+            code.Should().Contain("using Microsoft.Data.SqlClient;");
+            code.Should().NotContain("using Microsoft.Data.Sqlite;");
         }
         finally
         {
@@ -1829,7 +1829,7 @@ public class CliAppTests
             exit.Should().Be(0);
             var files = Directory.GetFiles(outDir, "*.g.cs");
             var code = string.Join("\n", files.Select(File.ReadAllText));
-            code.Should().Contain("Microsoft.Data.Sqlite");
+            code.Should().Contain("using Microsoft.Data.Sqlite;");
         }
         finally
         {

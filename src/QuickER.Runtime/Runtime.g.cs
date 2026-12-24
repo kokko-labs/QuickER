@@ -11530,6 +11530,15 @@ public static class SqlValueObjectActivator
         return factory is null ? value : factory(value);
     }
 
+    /// <summary>The underlying value type (TValue) of a value object type, read from its IValueObject&lt;,&gt; (null when not a VO)</summary>
+    internal static Type? UnderlyingValueType(Type type) =>
+        Array
+            .Find(
+                type.GetInterfaces(),
+                i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+            )
+            ?.GetGenericArguments()[1];
+
     /// <summary>Resolves TValue and Create(TValue) from the target type's IValueObject&lt;,&gt; and builds the converter (null when not a VO).</summary>
     /// <remarks>
     /// The dialect and EF Core engines resolve <c>Create</c> again for their compiled row readers (in
@@ -11540,16 +11549,11 @@ public static class SqlValueObjectActivator
     /// </remarks>
     private static Func<object, object>? ResolveFactory(Type targetType)
     {
-        var iface = Array.Find(
-            targetType.GetInterfaces(),
-            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
-        );
-        if (iface is null)
+        var valueType = UnderlyingValueType(targetType);
+        if (valueType is null)
         {
             return null;
         }
-
-        var valueType = iface.GetGenericArguments()[1];
 
         // FlattenHierarchy: without it reflection never returns a static member declared on a base class, and Create
         // lives on ValueObjectBaseCore (a hand-written value object inheriting it included). A same-signature Create declared
@@ -11613,10 +11617,30 @@ public static class RawSqlMapper
         _parameterPropertyCache.GetOrAdd(
             type,
             static t =>
-                t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(property => property.CanRead && property.GetIndexParameters().Length == 0)
+                WithoutHidden(
+                        t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                            .Where(property =>
+                                property.CanRead && property.GetIndexParameters().Length == 0
+                            )
+                    )
                     .ToArray()
         );
+
+    /// <summary>Keeps one property per name (ordinal): the one declared on the most derived type.</summary>
+    /// <remarks>
+    /// Reflection returns both properties when a derived type hides one with <c>new</c> under another type (an override is
+    /// returned once). Callers filter by readable or writable first, so a hiding property that cannot be used gives way to the
+    /// hidden one.
+    /// </remarks>
+    private static IEnumerable<PropertyInfo> WithoutHidden(IEnumerable<PropertyInfo> properties) =>
+        properties
+            .GroupBy(property => property.Name, StringComparer.Ordinal)
+            .Select(sameName =>
+                sameName.Aggregate(
+                    (kept, next) =>
+                        next.DeclaringType!.IsSubclassOf(kept.DeclaringType!) ? next : kept
+                )
+            );
 
     /// <summary>
     /// A parameter token in the command text: <c>@</c> followed by identifier characters (letters of any script, combining
@@ -11624,12 +11648,33 @@ public static class RawSqlMapper
     /// <c>@</c> (so the <c>name</c> of a system variable <c>@@name</c> is not a token).
     /// </summary>
     private static readonly Regex ParameterToken = new(
-        @"(?<![\p{L}\p{M}\p{Nd}\p{Pc}$#@])@([\p{L}\p{M}\p{Nd}\p{Pc}$#]+)",
+        @"(?<![\p{L}\p{M}\p{Nd}\p{Pc}$#@])@(?<name>[\p{L}\p{M}\p{Nd}\p{Pc}$#]+)",
         RegexOptions.CultureInvariant
     );
 
-    /// <summary>The full name of SqlClient's parameter type (SQL Server is recognised by name: this class references no DB client)</summary>
+    /// <summary>
+    /// A parameter token in Oracle's command text: <c>:</c> followed by identifier characters. The other alternatives consume
+    /// a quoted string (<c>q'[...]'</c> included), a quoted identifier or a comment, up to the end of the text when it is not
+    /// closed, so a <c>:</c> inside one of them is never read as a token; only a match with the group <c>name</c> is a token.
+    /// </summary>
+    private static readonly Regex OracleParameterToken = new(
+        @"(?<![\p{L}\p{M}\p{Nd}\p{Pc}$#])[nN]?[qQ]'(?:\[.*?(?:\]'|\z)|\{.*?(?:\}'|\z)|\(.*?(?:\)'|\z)|<.*?(?:>'|\z)|(?<quote>[^\[\{\(<]).*?(?:\k<quote>'|\z))"
+            + @"|'[^']*(?:'|\z)"
+            + @"|""[^""]*(?:""|\z)"
+            + @"|--[^\r\n]*"
+            + @"|/\*.*?(?:\*/|\z)"
+            + @"|:(?<name>[\p{L}\p{M}\p{Nd}\p{Pc}$#]+)",
+        RegexOptions.CultureInvariant | RegexOptions.Singleline
+    );
+
+    /// <summary>The full name of SqlClient's parameter type (each DB is recognised by name: this class references no DB client)</summary>
     private const string SqlServerParameterTypeName = "Microsoft.Data.SqlClient.SqlParameter";
+
+    /// <summary>The full name of Microsoft.Data.Sqlite's parameter type</summary>
+    private const string SqliteParameterTypeName = "Microsoft.Data.Sqlite.SqliteParameter";
+
+    /// <summary>The full name of ODP.NET's command type</summary>
+    private const string OracleCommandTypeName = "Oracle.ManagedDataAccess.Client.OracleCommand";
 
     /// <summary>
     /// Provider-agnostic <see cref="DbCommand"/> parameter binding (the single binder for raw SQL of every executor). Binds
@@ -11643,7 +11688,20 @@ public static class RawSqlMapper
     /// decimal beyond bigint's range (SqlClient refuses these types). The rule is the same as the one the SQL Server query
     /// binder applies to a value compared with no column. A datetime2 value compared with a datetime column is compared at
     /// datetime2's precision, so a value read back from a datetime column (such as 23:59:59.997) may not equal the stored
-    /// value; write the comparison against a converted column or a value of the column's own precision.
+    /// value; write the comparison against a converted column or a value of the column's own precision. A null declared as
+    /// <see cref="byte"/>[] (or as a value object wrapping one) goes as varbinary(max): a NULL without a type is sent as nvarchar, which SQL Server
+    /// does not convert to a binary column.
+    /// </para>
+    /// <para>
+    /// On SQLite an unsigned value beyond long's range is refused with <see cref="NotSupportedException"/>: the driver would
+    /// bind it as the negative number of the same bits.
+    /// </para>
+    /// <para>
+    /// On Oracle the marker is <c>:name</c>. ODP.NET binds by position unless told otherwise, so the command is switched to
+    /// binding by name, and a property whose name the SQL does not mention is not sent (ODP.NET refuses a surplus name;
+    /// the other drivers ignore it). Names are compared ignoring case. A quoted placeholder (<c>:"name"</c>) is not read, so
+    /// Oracle reports it as not bound. Everything below about <c>@name</c> applies to <c>:name</c>, except that string
+    /// literals, quoted identifiers and comments are left alone, and <c>@name</c> (a database link) is never a marker.
     /// </para>
     /// <para>
     /// A collection value (any <see cref="System.Collections.IEnumerable"/> but <see cref="string"/> and
@@ -11674,7 +11732,18 @@ public static class RawSqlMapper
             return;
         }
 
+        var isOracle = command.GetType().FullName == OracleCommandTypeName;
+        var marker = isOracle ? ":" : "@";
         var properties = GetBindableProperties(parameters.GetType());
+        HashSet<string>? written = null;
+
+        if (isOracle)
+        {
+            command.GetType().GetProperty("BindByName")!.SetValue(command, true);
+            written = WrittenNames(OracleParameterToken, command.CommandText);
+            properties = Array.FindAll(properties, property => written.Contains(property.Name));
+        }
+
         var values = new object?[properties.Length];
         var hasCollection = false;
 
@@ -11691,19 +11760,16 @@ public static class RawSqlMapper
 
         if (hasCollection)
         {
-            taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            taken = written ?? WrittenNames(ParameterToken, command.CommandText);
 
             foreach (var property in properties)
             {
                 taken.Add(property.Name);
             }
 
-            foreach (Match token in ParameterToken.Matches(command.CommandText))
-            {
-                taken.Add(token.Groups[1].Value);
-            }
-
-            expansions = new Dictionary<string, string>(StringComparer.Ordinal);
+            expansions = new Dictionary<string, string>(
+                isOracle ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal
+            );
         }
 
         for (var index = 0; index < properties.Length; index++)
@@ -11712,10 +11778,11 @@ public static class RawSqlMapper
 
             if (!IsCollectionParameter(values[index]))
             {
-                AddParameter(command, name, values[index]);
+                AddParameter(command, marker, name, values[index], properties[index].PropertyType);
                 continue;
             }
 
+            var elementType = CollectionElementType(values[index]!.GetType());
             var elements = new List<object?>();
 
             foreach (var item in (System.Collections.IEnumerable)values[index]!)
@@ -11730,24 +11797,51 @@ public static class RawSqlMapper
             {
                 names[element] = $"{prefix}{element}";
                 taken!.Add(names[element]);
-                AddParameter(command, names[element], elements[element]);
+                AddParameter(command, marker, names[element], elements[element], elementType);
             }
 
             expansions![name] =
-                names.Length == 0 ? "NULL" : string.Join(", ", names.Select(element => $"@{element}"));
+                names.Length == 0
+                    ? "NULL"
+                    : string.Join(", ", names.Select(element => marker + element));
         }
 
         if (expansions is { Count: > 0 })
         {
-            command.CommandText = ParameterToken.Replace(
+            command.CommandText = (isOracle ? OracleParameterToken : ParameterToken).Replace(
                 command.CommandText,
                 token =>
-                    expansions.TryGetValue(token.Groups[1].Value, out var replacement)
+                    expansions.TryGetValue(token.Groups["name"].Value, out var replacement)
                         ? replacement
                         : token.Value
             );
         }
     }
+
+    /// <summary>The names of the parameter tokens written in the SQL (compared ignoring case)</summary>
+    private static HashSet<string> WrittenNames(Regex tokens, string sql)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (Match token in tokens.Matches(sql))
+        {
+            if (token.Groups["name"].Success)
+            {
+                names.Add(token.Groups["name"].Value);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>The element type a collection declares (object when it declares none)</summary>
+    private static Type CollectionElementType(Type collectionType) =>
+        Array
+            .Find(
+                collectionType.GetInterfaces(),
+                i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+            )
+            ?.GetGenericArguments()[0] ?? typeof(object);
 
     /// <summary>Whether the value is a collection subject to IN expansion (string / byte[] are treated as single values)</summary>
     private static bool IsCollectionParameter(object? value) =>
@@ -11769,19 +11863,43 @@ public static class RawSqlMapper
         return prefix;
     }
 
-    /// <summary>Adds one parameter, giving a SqlClient parameter the type rule the remarks of <see cref="BindParameters"/> describe</summary>
-    private static void AddParameter(DbCommand command, string name, object? value)
+    /// <summary>Adds one parameter by the rule of its driver that the remarks of <see cref="BindParameters"/> describe</summary>
+    /// <param name="command">The command.</param>
+    /// <param name="marker">The marker the SQL writes before the name (ODP.NET takes the name without it).</param>
+    /// <param name="name">The parameter name without the marker.</param>
+    /// <param name="value">The value, unwrapped from its value object.</param>
+    /// <param name="declaredType">The type the value is declared as (all that is left of the type of a null).</param>
+    private static void AddParameter(
+        DbCommand command,
+        string marker,
+        string name,
+        object? value,
+        Type declaredType
+    )
     {
         var parameter = command.CreateParameter();
-        parameter.ParameterName = $"@{name}";
+        parameter.ParameterName = marker == ":" ? name : marker + name;
+        var driver = parameter.GetType().FullName;
 
-        if (parameter.GetType().FullName == SqlServerParameterTypeName)
+        if (driver == SqliteParameterTypeName)
         {
-            if (value is DateTime)
+            RefuseUnsignedBeyondLong(parameter.ParameterName, value);
+        }
+        else if (driver == SqlServerParameterTypeName)
+        {
+            if (value is null)
+            {
+                if (IsDeclaredAsBytes(declaredType))
+                {
+                    parameter.DbType = DbType.Binary;
+                    parameter.Size = -1;
+                }
+            }
+            else if (value is DateTime)
             {
                 parameter.DbType = DbType.DateTime2;
             }
-            else if (value is sbyte or ushort or uint or ulong)
+            else if (IsUnsignedOrSByte(value.GetType()))
             {
                 // The same rule as the SQL Server query binder's UnsignedAsSigned (this class references no SQL Server type)
                 var whole = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
@@ -11791,6 +11909,36 @@ public static class RawSqlMapper
 
         parameter.Value = value ?? DBNull.Value;
         command.Parameters.Add(parameter);
+    }
+
+    /// <summary>Whether the type is (or is an enum over) an integer type SqlClient refuses: sbyte, ushort, uint or ulong</summary>
+    private static bool IsUnsignedOrSByte(Type type) =>
+        Type.GetTypeCode(type) is TypeCode.SByte or TypeCode.UInt16 or TypeCode.UInt32 or TypeCode.UInt64;
+
+    /// <summary>Whether the declared type is byte[] or a value object wrapping one</summary>
+    private static bool IsDeclaredAsBytes(Type declaredType) =>
+        declaredType == typeof(byte[])
+        || SqlValueObjectActivator.UnderlyingValueType(declaredType) == typeof(byte[]);
+
+    /// <summary>Refuses a ulong (or an enum over one) beyond long's range, which Microsoft.Data.Sqlite would bind as the negative long of the same bits</summary>
+    private static void RefuseUnsignedBeyondLong(string parameterName, object? value)
+    {
+        // An enum reports the type code of its underlying type
+        if (value is null || Type.GetTypeCode(value.GetType()) != TypeCode.UInt64)
+        {
+            return;
+        }
+
+        ulong unsigned = Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+
+        if (unsigned > long.MaxValue)
+        {
+            throw new NotSupportedException(
+                $"The raw SQL parameter {parameterName} holds the ulong value {unsigned.ToString(CultureInfo.InvariantCulture)}, which is beyond long's range: "
+                    + "SQLite would bind it as a negative number. For a column that stores a ulong as the long of the same bits, pass unchecked((long)value); "
+                    + "for any other column, pass the value as a string or a decimal and CAST it in the SQL"
+            );
+        }
     }
 
     /// <summary>
@@ -11822,26 +11970,27 @@ public static class RawSqlMapper
         // DTO mode: cache the per-type resolver (column name → property setter) and match by column name per result set
         var accessor = _projectionAccessorCache.GetOrAdd(resultType, BuildProjectionAccessor);
 
-        // Match result set column names to setters (matching properties only). If no column matches, throw via the typo guard
-        var setters = new Action<object, object?>?[reader.FieldCount];
-        var matched = false;
-        for (var i = 0; i < reader.FieldCount; i++)
+        var columnNames = new string[reader.FieldCount];
+        for (var i = 0; i < columnNames.Length; i++)
         {
-            if (accessor.SettersByColumn.TryGetValue(reader.GetName(i), out var setter))
+            columnNames[i] = reader.GetName(i);
+        }
+
+        // Match each property to one result set column. If no column matches, throw via the typo guard
+        var setters = new Action<object, object?>?[columnNames.Length];
+        var matched = false;
+        foreach (var (propertyName, setter) in accessor.SettersByColumn)
+        {
+            var ordinal = FirstOrdinal(columnNames, propertyName);
+            if (ordinal >= 0)
             {
-                setters[i] = setter;
+                setters[ordinal] = setter;
                 matched = true;
             }
         }
 
         if (!matched)
         {
-            var columnNames = new string[reader.FieldCount];
-            for (var i = 0; i < reader.FieldCount; i++)
-            {
-                columnNames[i] = reader.GetName(i);
-            }
-
             throw new InvalidOperationException(
                 $"No column in the result set matches a writable property of projection target {resultType.Name}. "
                     + $"Result set columns: [{string.Join(", ", columnNames)}]. "
@@ -11869,6 +12018,23 @@ public static class RawSqlMapper
         }
 
         return items;
+    }
+
+    /// <summary>Finds a column of the result set: the first one spelled exactly like the property, or else the first one that differs only in case (-1 when there is none).</summary>
+    /// <remarks>
+    /// The raw SQL entity mapping resolves its columns by this same rule (<c>EntitySaveMetadata</c>): never change the rule in
+    /// one place only.
+    /// </remarks>
+    private static int FirstOrdinal(string[] columnNames, string propertyName)
+    {
+        var exact = Array.IndexOf(columnNames, propertyName);
+
+        return exact >= 0
+            ? exact
+            : Array.FindIndex(
+                columnNames,
+                name => string.Equals(name, propertyName, StringComparison.OrdinalIgnoreCase)
+            );
     }
 
     /// <summary>Value conversion shared by the scalar and single-value modes (DBNull/null becomes default; best-effort conversion via Nullable-aware ChangeType).</summary>
@@ -11963,17 +12129,15 @@ public static class RawSqlMapper
         // Init-only properties can also be set via PropertyInfo.SetValue, so include any property with a SetMethod, whether set or init
         var setters = new Dictionary<string, Action<object, object?>>(StringComparer.OrdinalIgnoreCase);
         foreach (
-            var property in resultType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            var property in WithoutHidden(
+                resultType
+                    .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(property =>
+                        property.SetMethod is not null && property.GetIndexParameters().Length == 0
+                    )
+            )
         )
         {
-            if (
-                property.SetMethod is null
-                || property.GetIndexParameters().Length != 0
-            )
-            {
-                continue;
-            }
-
             // The raw type returned by the driver differs by dialect (e.g. SQLite's INTEGER is long),
             // so coerce to the property's underlying type (Nullable uses its underlying type) before setting
             var underlyingType =
@@ -12259,6 +12423,15 @@ public static class QueryValueEvaluator
                     _ => CompileAndInvoke(expression),
                 };
 
+            // EF.Parameter / EF.Constant / EF.MultipleParameters only mark how EF Core sends the value, and throw when they are called
+            case MethodCallExpression marker when IsValueMarker(marker):
+                return Evaluate(marker.Arguments[0]);
+
+            // A span cannot be boxed, so reflection can neither call a method on one nor take one as an argument: the whole call is
+            // compiled (C# binds roles.Contains(role) on an array to MemoryExtensions.Contains over a ReadOnlySpan)
+            case MethodCallExpression spanCall when UsesRefStruct(spanCall):
+                return CompileAndInvoke(spanCall);
+
             // Method calls - the value object factory a generated query puts in value position above all - are dispatched
             // reflectively over recursively evaluated operands
             case MethodCallExpression call:
@@ -12422,6 +12595,40 @@ public static class QueryValueEvaluator
         }
     }
 
+    /// <summary>Whether the call takes a ref struct as its receiver or an argument (a call that returns one is only ever compiled as part of the call that takes it).</summary>
+    private static bool UsesRefStruct(MethodCallExpression call)
+    {
+        if (call.Object is { Type.IsByRefLike: true })
+        {
+            return true;
+        }
+
+        foreach (var argument in call.Arguments)
+        {
+            if (argument.Type.IsByRefLike)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the call is EF Core's EF.Parameter(value), EF.Constant(value) or EF.MultipleParameters(values) (matched by name: this class references no EF Core type).</summary>
+    private static bool IsValueMarker(MethodCallExpression call) =>
+        call.Method.Name is "Parameter" or "Constant" or "MultipleParameters"
+        && call.Arguments.Count == 1
+        && call.Method.DeclaringType?.FullName
+            is "Microsoft.EntityFrameworkCore.EF"
+                or "Microsoft.EntityFrameworkCore.EFExtensions";
+
+    /// <summary>Replaces every <see cref="IsValueMarker"/> call with the value it marks, so that the rest can be compiled and run.</summary>
+    private sealed class ValueMarkerRemover : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node) =>
+            IsValueMarker(node) ? Visit(node.Arguments[0]) : base.VisitMethodCall(node);
+    }
+
     /// <summary>Calls the method reflectively over recursively evaluated receiver and arguments.</summary>
     /// <remarks>
     /// <c>DoNotWrapExceptions</c> is what keeps a failure inside the method observationally identical to the compiled path:
@@ -12552,9 +12759,10 @@ public static class QueryValueEvaluator
     private static object? CompileAndInvoke(Expression expression)
     {
         FallbackCompileCount++;
+        var body = new ValueMarkerRemover().Visit(expression);
 
         return Expression
-            .Lambda<Func<object?>>(Expression.Convert(expression, typeof(object)))
+            .Lambda<Func<object?>>(Expression.Convert(body, typeof(object)))
             .Compile()();
     }
 }

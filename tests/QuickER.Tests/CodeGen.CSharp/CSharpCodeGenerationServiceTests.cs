@@ -458,13 +458,9 @@ public class CSharpCodeGenerationServiceTests
                 "private readonly ISqlExecutor _sqlExecutor = sqlExecutor ?? new SqlExecutor(connectionFactory);"
             );
         content.Should().Contain("RawSqlMapper.BindParameters(command, parameters);");
-        // 厳密マッピング（列不足は全列を含む例外でラップ）
-        content
-            .Should()
-            .Contain(
-                "catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentOutOfRangeException)"
-            );
+        // 厳密マッピング（列不足は、全列と足りない列の名前を書いて断る）
         content.Should().Contain("columns ({ColumnList})");
+        content.Should().Contain("The result set is missing a column: {columnName}");
     }
 
     /// <summary>
@@ -568,8 +564,12 @@ public class CSharpCodeGenerationServiceTests
         content
             .Should()
             .Contain("public SqlColumnTypeAttribute(SqlDbType dbType) => DbType = dbType;");
-        // ランタイムは属性から明示 SqlParameter を組み立て、Size 安全ガードで超過時は値長を使う
-        content.Should().Contain("var parameter = new SqlParameter(name, dbType);");
+        // ランタイムは属性から明示 SqlParameter を組み立て（コードページの列へ送る ASCII の外の文字は nvarchar）、Size 安全ガードで超過時は値長を使う
+        content
+            .Should()
+            .Contain(
+                "var parameter = new SqlParameter(name, asUnicode ? SqlDbType.NVarChar : dbType);"
+            );
         content
             .Should()
             .Contain(

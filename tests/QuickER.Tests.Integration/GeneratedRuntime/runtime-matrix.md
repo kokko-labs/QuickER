@@ -56,6 +56,7 @@
 | `NamedQueryInclude` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `NamedQueryOptionalParameter` | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
 | `NamedQueryRawSql` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：QuickER 版 SQLite・EF Core SQLite） |
+| `RawSqlBinding` | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 担当 | 非該当 | 非該当 |
 | `TranslatorOperator` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 | `ValueObjectStringMatch` | 担当 | 担当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 担当 | 非該当 |
 | `TranslatorParity` | 担当（作らない形 13・Pending 9） | 担当（作らない形 11・Pending 7） | 担当（作らない形 13・Pending 9） | 担当（作らない形 11・Pending 7） | 担当（作らない形 11・Pending 7） | 担当（作らない形 12・Pending 7） | 担当（作らない形 12・Pending 7） | 担当（作らない形 11・Pending 7） | 非該当 |
@@ -76,7 +77,7 @@
 | `SqlExecutorInjection` | 割り切り | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 非該当 |
 | `ForeignKeyDefault` | 非該当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 | `BusyTimeoutDefault` | 非該当 | 担当 | 非該当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
-| `ValueConversion` | 非該当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
+| `ValueConversion` | 非該当 | 担当 | 非該当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 |
 
 ## 機能ごとの詳細
 
@@ -84,7 +85,7 @@
 
 CRUD・グラフ保存・Query() の共通シナリオ（パリティ基底が同一シナリオを各実装へ掛ける）
 
-- QuickER 版 SQL Server：担当＝`CrudParityAdoSqlServerPlainQueryRuntimeTests`・`CrudParityAdoSqlServerQueryPipelineRuntimeTests`・`CrudParityAdoSqlServerRuntimeTests`・`CrudParitySchemaQualifiedTableRuntimeTests`
+- QuickER 版 SQL Server：担当＝`CrudParityAdoSqlServerCodePageTextRuntimeTests`・`CrudParityAdoSqlServerPlainQueryRuntimeTests`・`CrudParityAdoSqlServerQueryPipelineRuntimeTests`・`CrudParityAdoSqlServerRuntimeTests`・`CrudParityAdoSqlServerTextParameterRuntimeTests`・`CrudParitySchemaQualifiedTableRuntimeTests`
 - QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 CrudParityRemote）・`CrudParityAdoSqliteRuntimeTests`
 - EF Core SQL Server：担当＝`CrudParityEfCoreSqlServerCommandTimeoutRuntimeTests`・`CrudParityEfCoreSqlServerRuntimeTests`・`CrudParityEfCoreSqlServerSpecificRuntimeTests`・`CrudParitySchemaQualifiedTableRuntimeTests`
 - EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 CrudParityRemote）・`CrudParityEfCoreSqliteExecuteDeleteRuntimeTests`・`CrudParityEfCoreSqliteKeyParameterRuntimeTests`・`CrudParityEfCoreSqliteRuntimeTests`
@@ -389,6 +390,20 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 - インメモリ：非該当＝生 SQL の実装先を持たないインメモリでは契約宣言のみが生成され、実装は利用者の partial 実装になる（「SQL が与えられていない実装先は手動実装」の統一規則）
 - リモート：担当＝`CrudParityRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）・`CrudParityRemoteEfCoreSqliteRuntimeTests`（サーバー：EF Core SQLite）
 
+### `RawSqlBinding`
+
+生 SQL の引数の束縛（名前・一覧の展開・null の型）と結果の読み取り（エンティティ・射影・単一値・実行・保存のフックの文脈）
+
+- QuickER 版 SQL Server：担当＝`RawSqlBindingAdoSqlServerRuntimeTests`・`RawSqlBindingCommandRuntimeTests`
+- QuickER 版 SQLite：担当＝`RawSqlBindingAdoSqliteRuntimeTests`・`RawSqlBindingCommandRuntimeTests`
+- EF Core SQL Server：担当＝`RawSqlBindingEfCoreSqlServerRuntimeTests`
+- EF Core SQLite：担当＝`RawSqlBindingEfCoreSqliteRuntimeTests`
+- EF Core PostgreSQL：担当＝`RawSqlBindingCommandRuntimeTests`・`RawSqlBindingEfCorePostgreSqlRuntimeTests`
+- EF Core MySQL：担当＝`RawSqlBindingCommandRuntimeTests`・`RawSqlBindingEfCoreMySqlRuntimeTests`
+- EF Core Oracle：担当＝`RawSqlBindingCommandRuntimeTests`・`RawSqlBindingEfCoreOracleRuntimeTests`
+- インメモリ：非該当＝インメモリに生 SQL 経路が無い
+- リモート：非該当＝生 SQL はリモート面に無い
+
 ### `TranslatorOperator`
 
 式木 → SQL 翻訳の演算子分岐（NULL 意味論の補償・bool 列の短縮形）
@@ -671,12 +686,12 @@ SQLite の接続を開くたびに busy timeout を待ち時間（Default Timeou
 
 ### `ValueConversion`
 
-SQLite の TEXT 値から IConvertible でない CLR 型（TimeSpan 等）への変換
+SQLite の格納値から列の型への変換（TEXT から TimeSpan 等・REAL から decimal・long から ulong）
 
 - QuickER 版 SQL Server：非該当＝SQL Server は対応する SQL 型を持ち、この変換経路を通らない
-- QuickER 版 SQLite：担当＝`ValueConversionAdoSqliteRuntimeTests`
-- EF Core SQL Server：非該当＝値変換は EF Core の ValueConverter の責務
-- EF Core SQLite：非該当＝値変換は EF Core の ValueConverter の責務
+- QuickER 版 SQLite：担当＝`ValueConversionAdoSqliteColumnEdgePlainRuntimeTests`・`ValueConversionAdoSqliteColumnEdgeRuntimeTests`・`ValueConversionAdoSqliteRuntimeTests`
+- EF Core SQL Server：非該当＝SQL Server は対応する SQL 型を持ち、この変換経路を通らない
+- EF Core SQLite：担当＝`ValueConversionEfCoreSqliteColumnEdgeRuntimeTests`
 - EF Core PostgreSQL：非該当＝値変換は EF Core の ValueConverter の責務
 - EF Core MySQL：非該当＝値変換は EF Core の ValueConverter の責務
 - EF Core Oracle：非該当＝値変換は EF Core の ValueConverter の責務
@@ -723,6 +738,7 @@ SQLite の TEXT 値から IConvertible でない CLR 型（TimeSpan 等）への
 - 台帳の Pending `ha4/value-shape/comparer-set`
 - 台帳の Pending `m6-json-collection/column-shape/value-object`
 - 台帳の Pending `m6api-a2-efcore-culture-comparison/query-path/execute-update`
+- 台帳の Pending `m7-sm3-sqlserver-code-page-text/range/EfCoreSqlServer`
 - 台帳の Pending `old-758cbbf/column-shape/value-object`
 - 台帳の Pending `old-758cbbf/value-pool/null-value`
 - 台帳の Pending `old-758cbbf/value-shape/boxed`

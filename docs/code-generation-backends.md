@@ -54,6 +54,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
 - A value-object column carries its length and precision (`HasMaxLength` / `HasPrecision`) like any other column, so a value that fits it is sent with the column's own type, and a condition on `.Value` casts to that type, rather than to EF Core's defaults (`nvarchar(max)`, `decimal(18,2)`).
 - A non-Unicode string column (`varchar`, `char` or `text` on SQL Server, `VARCHAR2`, `CHAR` or `CLOB` on Oracle) is configured with `IsUnicode(false)`, so its parameters are sent as non-Unicode text and the database can compare the column without converting it.
   The configuration follows the diagram's dialect, so a diagram meant to run on several databases keeps its string columns Unicode (`nvarchar` and the like).
+  On SQL Server, such a parameter goes through the code page of the database's default collation, so a column with another collation stores a character outside that code page as `?`; declare the column as `nvarchar` to keep such characters.
 - On SQL Server and Oracle, the generated `QuickErDbContext` makes EF Core convert an expression to `decimal(38,19)` (`NUMBER(38,19)` on Oracle) when the conversion has no column to take its type from.
   C# widens an integer to `decimal` when it is compared with one (`x.Id > 1.5m`), and EF Core writes that as `CAST([id] AS decimal(…))`.
   With EF Core's default `decimal(18,2)`, a `bigint` value with more than 16 integral digits overflows the cast, and the whole query fails with an overflow error (an arithmetic overflow on SQL Server, ORA-01438 on Oracle), whatever value it is compared with.
@@ -170,6 +171,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
 - The raw-SQL APIs are at full parity, including the conversion of the values a driver returns in its own storage type (SQLite returns an `int` column as `long`, Oracle a `NUMBER` as `decimal`).
   One rule is stricter: with [unbounded binary columns excluded](code-generation-columns.md#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns), a raw SQL entity query (`QueryBySqlAsync`) must select the excluded columns too.
   EF Core writes every column when it saves an entity, so an entity read without them would have the stored values overwritten by its next save; a result set that leaves one out is refused with `InvalidOperationException` naming the column.
+- On Oracle, write the parameters as `:name` (see [Raw SQL escape hatch](code-generation-queries.md#raw-sql-escape-hatch)).
 
 **Connections and retries**
 

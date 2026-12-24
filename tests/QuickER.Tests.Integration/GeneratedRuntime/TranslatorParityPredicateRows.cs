@@ -410,6 +410,8 @@ public static class TranslatorParityPredicateRows
         object sameNameBoxed = name;
         object otherNameBoxed = new string(name.AsSpan());
         object boxedInt = 5;
+        const int outsideNumber = -1;
+        var boxedNumber = outsideNumber;
         var names = new List<string?> { "Alice", "label" };
         var namesWithNull = new List<string?> { "Alice", null };
         var onlyNulls = new List<string?> { null, null };
@@ -2425,6 +2427,48 @@ public static class TranslatorParityPredicateRows
                     x => x.Name == (object)name
                 ),
                 "4xt5"
+            ),
+            // ---- 7QF1：列を読まない配列の Contains（C# 14 では ReadOnlySpan への変換と MemoryExtensions.Contains の呼び出しになる）を、
+            //      条件の && の左・|| の左・! の中・条件演算子で畳む ----
+            Ledgered(
+                Probe(
+                    "value-only-array-contains-and",
+                    "列を読まない配列の Contains が && の左で真なら、右の列の条件だけで行が決まる",
+                    x => names.ToArray().Contains(name) && x.ProbeId >= 2
+                ),
+                "m7-qf1-value-only-span"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-array-contains-or",
+                    "列を読まない配列の Contains が || の左で偽なら、右の列の条件だけで行が決まる",
+                    x => ids.Contains(boxedNumber) || x.ProbeId == 1
+                ),
+                "m7-qf1-value-only-span"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-array-contains-not",
+                    "列を読まない配列の Contains の ! が真なら、右の列の条件だけで行が決まる",
+                    x => !ids.Contains(boxedNumber) && x.ProbeId == 1
+                ),
+                "m7-qf1-value-only-span"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-array-contains-conditional",
+                    "列を読まない配列の Contains で値を選ぶ条件演算子は、選んだ値で列と比べる",
+                    x => x.ProbeId == (ids.Contains(boxedNumber) ? 1 : 2)
+                ),
+                "m7-qf1-value-only-span"
+            ),
+            Ledgered(
+                Probe(
+                    "value-only-list-contains-and",
+                    "列を読まない List の Contains（span を使わない形）が && の左で真なら、右の列の条件だけで行が決まる（対照）",
+                    x => names.Contains(name) && x.ProbeId >= 2
+                ),
+                "m7-qf1-value-only-span"
             ),
             Ledgered(
                 Probe(

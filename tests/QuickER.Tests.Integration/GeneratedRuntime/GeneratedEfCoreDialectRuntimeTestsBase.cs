@@ -321,88 +321,6 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
         (await orders.GetAllAsync(Ct)).Should().BeEmpty();
     }
 
-    /// <summary>
-    /// 6. 生 SQL 4 系統（Repository の QueryBySqlAsync 厳密／SqlExecutor の QueryProjectionBySqlAsync 寛容＋単一値／
-    /// ExecuteSqlAsync／匿名オブジェクトパラメータ）。SQL は方言に合わせて識別子引用・プレースホルダを切り替える
-    /// </summary>
-    [Fact(
-        DisplayName = "[Dialect] 6: 生 SQL（厳密全列・寛容射影・単一値・影響行数・匿名パラメータ）が機能する"
-    )]
-    public virtual async Task RawSql_AllModes()
-    {
-        await ResetAndCreateSchemaAsync();
-
-        var repo = CreateCustomerRepository();
-        var orders = CreateOrderRepository();
-        await repo.InsertAsync(NewCustomer(1, "Alice", balance: 100m), Ct);
-        await repo.InsertAsync(NewCustomer(2, "Bob", balance: 200m), Ct);
-        await orders.InsertAsync(NewOrder(10, 1, 100m, null), Ct);
-        await orders.InsertAsync(NewOrder(11, 1, 50m, null), Ct);
-        await orders.InsertAsync(NewOrder(12, 2, 200m, null), Ct);
-
-        var customers = Quote("customers");
-        var ordersT = Quote("orders");
-        var customerId = Quote("customer_id");
-        var name = Quote("name");
-        var balance = Quote("balance");
-        var amount = Quote("amount");
-
-        // (a) Repository.QueryBySqlAsync（厳密全列・VO 復元・匿名パラメータ）
-        var rows = await repo.QueryBySqlAsync(
-            $"SELECT * FROM {customers} WHERE {balance} >= {Param("minBalance")} ORDER BY {customerId}",
-            new { minBalance = 150m },
-            Ct
-        );
-        rows.Select(c => c.Name.Value).Should().BeEquivalentTo(["Bob"]);
-        rows.Single().RowState.Should().Be(RowState.Unchanged);
-
-        // (b) SqlExecutor.QueryProjectionBySqlAsync（JOIN + 集計を DTO へ寛容射影）
-        var executor = CreateSqlExecutor();
-        var totals = await executor.QueryProjectionBySqlAsync<CustomerTotal>(
-            $"SELECT c.{name} AS Name, SUM(o.{amount}) AS Total "
-                + $"FROM {customers} c JOIN {ordersT} o ON o.{customerId} = c.{customerId} "
-                + $"GROUP BY c.{name} ORDER BY c.{name}",
-            null,
-            Ct
-        );
-        totals.Should().HaveCount(2);
-        totals[0].Name.Should().Be("Alice");
-        totals[0].Total.Should().Be(150m);
-        totals[1].Name.Should().Be("Bob");
-        totals[1].Total.Should().Be(200m);
-
-        // (c) QueryProjectionBySqlAsync（単一値モード: string と VO 型）
-        var names = await executor.QueryProjectionBySqlAsync<string>(
-            $"SELECT {name} FROM {customers} ORDER BY {customerId}",
-            null,
-            Ct
-        );
-        names.Should().BeEquivalentTo(["Alice", "Bob"], o => o.WithStrictOrdering());
-
-        var voNames = await executor.QueryProjectionBySqlAsync<NameValue>(
-            $"SELECT {name} FROM {customers} ORDER BY {customerId}",
-            null,
-            Ct
-        );
-        voNames.Select(v => v.Value).Should().Equal("Alice", "Bob");
-
-        // (d) ExecuteSqlAsync（UPDATE 影響行数・匿名パラメータ束縛）
-        var affected = await repo.ExecuteSqlAsync(
-            $"UPDATE {customers} SET {balance} = {Param("v")} WHERE {balance} >= {Param("min")}",
-            new { v = 0m, min = 150m },
-            Ct
-        );
-        affected.Should().Be(1);
-
-        // (e) ExecuteScalarSqlAsync（COUNT を int）
-        var count = await repo.ExecuteScalarSqlAsync<int>(
-            $"SELECT COUNT(*) FROM {customers}",
-            null,
-            Ct
-        );
-        count.Should().Be(2);
-    }
-
     /// <summary>7. SqlExecutor.QueryBySqlAsync&lt;TEntity&gt;（厳密全列マップ・VO 復元・匿名パラメータ）</summary>
     [Fact(
         DisplayName = "[Dialect] 7: SqlExecutor.QueryBySqlAsync<TEntity>（厳密全列・VO 復元・匿名パラメータ）"
@@ -529,12 +447,5 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
                     + "orders:I:10,orders:I:11,orders:I:12,orders:U:10",
                 "トリガーは書いた行ごとに 1 回動く"
             );
-    }
-
-    /// <summary>射影 DTO（JOIN + 集計を寛容マップで受ける先）</summary>
-    private sealed class CustomerTotal
-    {
-        public string Name { get; set; } = string.Empty;
-        public decimal Total { get; set; }
     }
 }

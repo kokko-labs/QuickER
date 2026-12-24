@@ -9,6 +9,13 @@
   - 右の境界が無いと `@名Min` を、左の境界が無いと `@@ROWCOUNT` のようなシステム変数の末尾を置換して SQL が壊れる。境界を ASCII に限ると、`@状態名` のように非 ASCII の文字が続く名前の先頭を置換して壊れる。
   - 展開の名前は、プロパティ名・SQL に書いたトークン（`DECLARE @名0` の変数）・先に決めたほかの展開の名前のどれとも重ならない前置き（`名`・`名_`・`名__`…・大文字小文字を区別せずに比べる＝`ExpansionPrefix`）で作る。重ねると、兄弟のコレクション `@名1` の展開・同じ名前のスカラー・SQL の変数を展開が上書きするか、同じ名前のパラメータが 2 つになる（11 要素以上で `@名10` が別の展開とぶつかる）。
   - ガード：`table:NamedQueryRawSql`（行 `raw-sql-in-expansion-keeps-prefixed-names-and-system-variables`・`raw-sql-in-expansion-keeps-sibling-expansion-names`・`raw-sql-in-expansion-with-non-ascii-name`・`raw-sql-in-expansion-scalar-shares-expansion-name`・`raw-sql-in-expansion-avoids-sql-local-variable`）。境界の行は SQL Server の生成物だけが持つクエリ `GetByIdsBoundaryRaw`（`UniquenessSqlServerFixture`・`... IN (@rowcount) AND [order_id] >= @rowcountMin AND @@rowcount >= 0 ...`）を実 SQL Server で流し、左右どちらの境界を外しても SQL Server が SQL を断ってその行だけが赤になる。前置きの回避を外すと兄弟とスカラーの行、境界を ASCII に戻すと非 ASCII の行、SQL のトークンを予約から外すと SQL の変数の行が赤（mutation 実証済み）。
+- 方言ごとの違いは、コアの型がドライバを参照できないので、コマンドとパラメータの型の名前で見分ける。
+  - Oracle（`OracleCommand`）：`BindByName` を真にし、パラメータの名前に目印を付けず、SQL に名前が現れない引数は渡さない（大小無視）。目印は `:名前`（`OracleParameterToken`）で、`'…'`・`q'[…]'`・`"…"`・`--`・`/* */` は飛ばす。`@` は読まない（データベースリンク）。位置で結ぶ既定へ戻すと、引数の順が SQL と違うだけで黙って違う行を返すか更新し、現れない引数を渡すと ORA-01006 で断られる。
+  - SQL Server：null の値の宣言の型が `byte[]`（値オブジェクトの中の型・一覧の要素の型も）なら `varbinary(max)` で束縛する（`IsDeclaredAsBytes`）。外すと null が `nvarchar` になり、バイナリの列へ暗黙に変換できずに断られる。
+  - SQLite：`long` を超える `ulong`（元の型が `ulong` の列挙も）は `NotSupportedException` で断る（`RefuseUnsignedBeyondLong`）。渡すと負の数として比べる。
+- 引数と射影のプロパティは、引数は読めるもの・射影は書けるものに絞ってから、同じ名前は最も派生した側だけを使う（`WithoutHidden`）。絞る前に選ぶと、読み取り専用で隠した基底の書けるプロパティが空のまま残る。
+- 結果に同じ名前の列が 2 つあれば先の列を使い、綴りがちょうど同じ列を大小だけ違う列より優先する（`FirstOrdinal`）。射影の `RawSqlMapper` とエンティティの `EntitySaveMetadata` は別のアセンブリなので写しを持つ（片方だけ変えない）。割れると、同じ SQL の答えがエンティティと射影・方言で違う。
+- ガード：`RawSqlBinding*RuntimeTests` が行の表 `RawSqlBindingRows`（影響の地図の名前 `table:RawSqlBinding`）を 7 つの実装先で流す・`table:RawSqlCommand`（ドライバのコマンドの形。Docker なし）・`BackendParityRuntimeTests` のシナリオ `blob-raw-sql-entity-retrieval`（除外した列の同じ名前）。
 - SQL Server の値の型は `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」の生 SQL の項。
 - テキスト置換なので、文字列リテラル / コメント内の同名も置換される（docs に明記）。
 - 空リストは `(NULL)` 展開で、`IN` は不一致（正）、`NOT IN` は全行 UNKNOWN で「全件除外」になる。空なら SQL を分岐する（docs に明記）。

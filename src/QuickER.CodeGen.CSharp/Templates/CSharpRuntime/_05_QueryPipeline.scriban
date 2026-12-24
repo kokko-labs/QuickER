@@ -229,6 +229,15 @@
                     _ => CompileAndInvoke(expression),
                 };
 
+            // EF.Parameter / EF.Constant / EF.MultipleParameters only mark how EF Core sends the value, and throw when they are called
+            case MethodCallExpression marker when IsValueMarker(marker):
+                return Evaluate(marker.Arguments[0]);
+
+            // A span cannot be boxed, so reflection can neither call a method on one nor take one as an argument: the whole call is
+            // compiled (C# binds roles.Contains(role) on an array to MemoryExtensions.Contains over a ReadOnlySpan)
+            case MethodCallExpression spanCall when UsesRefStruct(spanCall):
+                return CompileAndInvoke(spanCall);
+
             // Method calls - the value object factory a generated query puts in value position above all - are dispatched
             // reflectively over recursively evaluated operands
             case MethodCallExpression call:
@@ -392,6 +401,40 @@
         }
     }
 
+    /// <summary>Whether the call takes a ref struct as its receiver or an argument (a call that returns one is only ever compiled as part of the call that takes it).</summary>
+    private static bool UsesRefStruct(MethodCallExpression call)
+    {
+        if (call.Object is { Type.IsByRefLike: true })
+        {
+            return true;
+        }
+
+        foreach (var argument in call.Arguments)
+        {
+            if (argument.Type.IsByRefLike)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the call is EF Core's EF.Parameter(value), EF.Constant(value) or EF.MultipleParameters(values) (matched by name: this class references no EF Core type).</summary>
+    private static bool IsValueMarker(MethodCallExpression call) =>
+        call.Method.Name is "Parameter" or "Constant" or "MultipleParameters"
+        && call.Arguments.Count == 1
+        && call.Method.DeclaringType?.FullName
+            is "Microsoft.EntityFrameworkCore.EF"
+                or "Microsoft.EntityFrameworkCore.EFExtensions";
+
+    /// <summary>Replaces every <see cref="IsValueMarker"/> call with the value it marks, so that the rest can be compiled and run.</summary>
+    private sealed class ValueMarkerRemover : ExpressionVisitor
+    {
+        protected override Expression VisitMethodCall(MethodCallExpression node) =>
+            IsValueMarker(node) ? Visit(node.Arguments[0]) : base.VisitMethodCall(node);
+    }
+
     /// <summary>Calls the method reflectively over recursively evaluated receiver and arguments.</summary>
     /// <remarks>
     /// <c>DoNotWrapExceptions</c> is what keeps a failure inside the method observationally identical to the compiled path:
@@ -522,9 +565,10 @@
     private static object? CompileAndInvoke(Expression expression)
     {
         FallbackCompileCount++;
+        var body = new ValueMarkerRemover().Visit(expression);
 
         return Expression
-            .Lambda<Func<object?>>(Expression.Convert(expression, typeof(object)))
+            .Lambda<Func<object?>>(Expression.Convert(body, typeof(object)))
             .Compile()();
     }
 }

@@ -828,6 +828,26 @@ public static class ValuePoolUseDeclarations
             "table:NamedQueryRawSql",
             "自由 SQL の戻り形（スカラー・単一・件数・射影・IN の展開の名前と置換の境界）を受け、シードは決まった代表の値で値の端の水準を選ばない。生 SQL の型の行は値のプールの値を 1 つずつ使う（1 tick の端数・1753 年より前・符号なしの型の最大）が、値の端を水準として受けない"
         ),
+        ValuePoolSubject.NotReceiving(
+            "table:RawSqlBinding",
+            "引数の並び・使われ方・型ごとの null・引数と射影の型の形・結果の列の名前を受け、値は結ばれた引数と行を見分ける代表の値（ulong の列へ渡す引数だけは long の上限の両側）で、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:RawSqlCommand",
+            "文の書き換えの境界とドライバごとの引数の名前・型を受け、接続を開かないので列の値を 1 つも書かない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:SqliteColumnEdge",
+            "読む口と値オブジェクトの有無を受け、値は口ごとに読み方が割れる境目（decimal の 15 桁・ulong の long の上限）の両側に固定し、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:SqlServerTextParameter",
+            "文字列の列の型と、値が ASCII だけか・nvarchar の上限の 4,000 字を超えるかを受け、値はその 2 つの境目の両側に固定し、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:SqlServerCodePageText",
+            "列の照合順序と書く口を受け、値はその照合順序のコードページにあってクライアントのコードページに無い代表の文字か、列のコードページに無い文字・長さを超えた全角の空白に固定し、値の端の水準を選ばない"
+        ),
         ValuePoolSubject.Deferred(
             "table:SyncTriggerRecording",
             SyncModelOutOfScope,

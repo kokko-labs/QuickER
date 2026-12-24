@@ -119,7 +119,8 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - **生成ランタイムの識別子は `QuoteIdentifier` / `QuoteTableName` で引用し、テーブル名は最初の `.` で分割して引用する（SQL Server の FOR JSON も同じヘルパーを通す。例外は EF Core 単独のスコープで、`ColumnList` は引用しない）**：テーブル名をまとめて引用すると、dbo 以外のスキーマの図で全 CRUD が実行時エラーになる。→ `src/QuickER.Runtime/CLAUDE.expressions.md`「識別子の引用（生成ランタイム）」
 
 ### 生 SQL バインダ
-- **生 SQL の束縛は `RawSqlMapper.BindParameters` の 1 つで、IN 展開はトークンを 1 回で置き換え（Unicode の識別子の文字で境界）、展開の名前は既にある名前と重ならない前置きで作り、SQL Server では DateTime を datetime2・符号なし整数を bigint で束縛する**：境界が欠けると `@@ROWCOUNT`・`@idsMin`・`@状態名` を置換し、名前が重なると兄弟の展開・SQL の変数を上書きし、型を任せると DateTime が丸まる。→ `src/QuickER.Runtime/CLAUDE.binary-columns.md`「生 SQL バインダ」
+- **生 SQL の束縛は `RawSqlMapper.BindParameters` の 1 つで、IN 展開はトークンを 1 回で置き換え（Unicode の識別子の文字で境界）、展開の名前は既にある名前と重ならない前置きで作り、SQL Server では DateTime を datetime2・符号なし整数を bigint・null の `byte[]` を varbinary で束縛し、Oracle では `:名前` を名前で結ぶ**：境界が欠けると `@@ROWCOUNT`・`@idsMin`・`@状態名` を置換し、名前が重なると兄弟の展開・SQL の変数を上書きし、型を任せると DateTime が丸まり、Oracle は位置で結んで黙って違う行を返す。→ `src/QuickER.Runtime/CLAUDE.binary-columns.md`「生 SQL バインダ」
+- **生 SQL の結果に同じ名前の列が 2 つあれば先の列を使い（綴りがちょうど同じ列を優先）、エンティティと射影で同じ規則にする**：割れると、同じ SQL の答えが読み方と方言で違う。→ `src/QuickER.Runtime/CLAUDE.binary-columns.md`「生 SQL バインダ」
 
 ### 無制限バイナリ列の除外
 - **無制限バイナリ列の除外：INSERT は全列・SELECT / UPDATE は縮小列、除外列に値を残したままの更新は `InvalidOperationException`。列を名前で受ける書き込み（フックの `WriteBinaryColumnAsync` など）は `ExcludedColumnByPropertyName` で除外列だけから引く**：blob を黙って取りこぼす。除外列でない列を通すと、保存の UPDATE が書く列を生の文で書き換え、インメモリは版を進めずに値を変える。→ `src/QuickER.Runtime/CLAUDE.binary-columns.md`「無制限バイナリ列の除外」

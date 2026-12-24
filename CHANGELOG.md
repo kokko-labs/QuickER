@@ -47,6 +47,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **`InsertAsync` and `UpdateAsync` of the EF Core repositories empty the row's navigation properties while they write** — They come back when the call ends, even if it fails. A `SaveChangesInterceptor` or a `SaveChanges` override of yours that reads one, such as `order.Customer.Name` for an audit log, now finds it empty, as it already does with `BulkInsertAsync`
 - **`RegisterExtraChildren` of an edit model can now be called as soon as the row is put below another one** — The values of the row may not be set yet, so call `AddChild` and `AddChildren` without a condition and return null from the accessor while there is no child
+- **When a raw SQL result has two columns with the same name, the first one is used** — Which one was used depended on the database and on whether you read an entity or a projection. Give the columns different names with `AS` to choose one yourself
+- **Raw SQL on Oracle fails when a `:name` in the SQL has no property of that name** — Values were bound by position, so `WHERE k = :p0` with `new { id = 1 }` and the quoted `:"name"` happened to work. Use the same name on both sides and leave the marker unquoted
+- **The QuickER repositories refuse a string whose excess over a `varchar` or `char` column is full-width spaces, when the column's collation has that character** — On SQL Server, every write but `BulkInsertAsync` dropped the excess without telling you. A column of code page 1252 still stores the value without the excess
+- **Raw SQL on SQLite refuses a `ulong` argument beyond the range of `long`** — It was sent as a negative number and silently matched the wrong rows or none. The message gives the two ways to pass such a value
 
 #### Diagram editing
 
@@ -75,6 +79,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Edit models of a self-referencing table no longer crash the process when a row sits below itself** — A load does not show the row again below itself, and putting a row below itself throws an `InvalidOperationException`. To swap a parent and a child, load all the rows into one collection and change their foreign keys
 - **Edit models no longer miss the parent of a parent after an `Include` of two or more levels** — When the same parent arrived both with and without its own parent, only the one that came first was used
 - **The default in-memory registration no longer throws at startup when a string primary key narrower than 36 characters gets generated GUIDs** — The sample keys are now short strings that fit the column. The same goes for sample strings of columns of different lengths that share one value object
+- **Raw SQL on Oracle binds its arguments by name** — Arguments in a different order from the SQL gave wrong answers without an error, and an argument the SQL did not use was refused. A collection in `IN (:ids)` now expands as well
+- **Raw SQL accepts a `null` `byte[]` on SQL Server and a property redeclared with `new`** — The first was sent as text and refused, and the second was sent twice or left empty in a projection
+- **The SQLite repositories read `ulong` and long `decimal` columns alike in every method** — An entity with a `ulong` beyond the range of `long` could not be read, and some methods rounded a `decimal` to 15 digits while `GetByIdAsync` did not
+- **The QuickER repositories keep the characters of a `varchar`, `char` or `text` column whose collation differs from the SQL Server database's** — All but `BulkInsertAsync` stored `日本` as `??`. A row whose key is stored as `??` is no longer found by the original text, so correct such keys, and declare the column as `nvarchar` if it has to hold characters outside its code page
+- **A condition of a QuickER repository can call `Contains` on a captured array in a part that reads no column** — `x => roles.Contains(role) && x.Id > 1` threw an exception when compiled with C# 14, and so did other calls that take a span, and `EF.Parameter`
 
 #### Diagram editing
 

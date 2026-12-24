@@ -22,6 +22,24 @@ namespace QuickER.Tests.Integration;
 /// </remarks>
 internal static class BranchAxisLedgerEntries
 {
+    /// <summary>領域の標準の軸の一覧の Id：生 SQL の引数と結果</summary>
+    public const string RawSql = "raw-sql";
+
+    /// <summary>札の対象の表の名前：生 SQL の引数と結果の行（実 DB の答え）</summary>
+    public const string RawSqlRows = "RawSqlBindingRows";
+
+    /// <summary>札の対象の表の名前：生 SQL のドライバのコマンドの形の行</summary>
+    public const string RawSqlCommands = "RawSqlCommandRows";
+
+    /// <summary>札の対象の表の名前：SQLite の列の端の値の行（読む口ごとの答え）</summary>
+    public const string SqliteColumnEdge = "SqliteColumnEdgeRows";
+
+    /// <summary>札の対象の表の名前：SQL Server の文字列の列の値を送るパラメータの型の行</summary>
+    public const string SqlServerTextParameter = "SqlServerTextParameterRows";
+
+    /// <summary>札の対象の表の名前：SQL Server の照合順序ごとの文字列の書き込みの行（実 DB の答え）</summary>
+    public const string SqlServerCodePageText = "SqlServerCodePageTextRows";
+
     /// <summary>領域の標準の軸の一覧の Id：値の束縛</summary>
     public const string ValueBinding = "value-binding";
 
@@ -575,6 +593,37 @@ internal static class BranchAxisLedgerEntries
         ],
         []
     );
+
+    /// <summary>生 SQL の口を持つ実装先（インメモリとリモートは生 SQL を受けない）</summary>
+    private static readonly string[] RawSqlTargets =
+    [
+        "AdoSqlServer",
+        "AdoSqlite",
+        "EfCoreSqlServer",
+        "EfCoreSqlite",
+        "EfCorePostgreSql",
+        "EfCoreMySql",
+        "EfCoreOracle",
+    ];
+
+    /// <summary>生 SQL の領域の範囲の全体（実装先 × 引数の結びと結果の読み取り）</summary>
+    private static readonly ScopeUniverse RawSqlUniverse = new(
+        [
+            new("target", "実装先", RawSqlTargets) { Canonical = "RuntimeTarget.RawSql" },
+            new("side", "面", ["arguments", "results"])
+            {
+                NoCanonicalReason =
+                    "面は RawSqlMapper の 2 つの仕事（引数をコマンドへ結ぶ・結果の行を読む）の区分で、製品に列挙は無い",
+            },
+        ],
+        []
+    );
+
+    /// <summary>生 SQL の領域の全体で確かめた範囲（どの実装先も同じ <c>RawSqlMapper</c> を通る）</summary>
+    private static EvidenceScope RawSqlWholeScope =>
+        EvidenceScope.All(
+            ScopeBox.Of(("target", RawSqlTargets), ("side", ["arguments", "results"]))
+        );
 
     /// <summary>領域の標準の軸の一覧</summary>
     public static IReadOnlyList<StandardAxisArea> Areas { get; } =
@@ -2584,6 +2633,220 @@ internal static class BranchAxisLedgerEntries
         )
         {
             Universe = NavigationUniverse,
+        },
+        new(
+            RawSql,
+            "生 SQL の引数と結果・列の値の読み書き（RawSqlMapper・EntitySaveMetadata）",
+            [
+                new(
+                    "entry",
+                    "口",
+                    "引数を受ける口（エンティティの取得・射影・単一値・実行・Repository の口・保存のフックの中）のどれで同じ結び方になるか",
+                    [
+                        Level("entity", "エンティティの取得", RawRow("arguments-reversed-entity")),
+                        Level("projection", "射影", RawRow("arguments-reversed-projection")),
+                        Level("scalar", "単一値", RawRow("arguments-reversed-scalar")),
+                        Level("execute", "実行", RawRow("arguments-reversed-execute")),
+                        Level(
+                            "repository",
+                            "Repository の口",
+                            RawRow("arguments-reversed-repository")
+                        ),
+                        Level(
+                            "save-hook",
+                            "保存のフックの中の実行",
+                            RawRow("arguments-reversed-save-hook")
+                        ),
+                    ]
+                ),
+                new(
+                    "argument-use",
+                    "引数の使われ方",
+                    "引数が SQL に現れる形（宣言と逆の順・同じ名前を 2 回・現れない・一覧・空の一覧・展開した名前のぶつかり）のどれで同じ答えになるか",
+                    [
+                        Level("reversed", "宣言と逆の順", RawRow("arguments-reversed-entity")),
+                        Level("repeated", "同じ名前を 2 回", RawRow("arguments-same-name-twice")),
+                        Level(
+                            "unused",
+                            "SQL に現れない",
+                            RawRow("arguments-not-in-sql-are-ignored")
+                        ),
+                        Level("list", "一覧", RawRow("list-expands-in-parentheses")),
+                        Level("empty-list", "空の一覧", RawRow("list-empty-matches-nothing")),
+                        Level(
+                            "name-collision",
+                            "展開した名前のぶつかり",
+                            RawRow("list-names-do-not-collide")
+                        ),
+                    ]
+                ),
+                new(
+                    "argument-value",
+                    "引数の値",
+                    "引数の値（値あり・型ごとの null・バイト列の null・値オブジェクトの null・一覧の要素の null・ulong の範囲の端）のどれで答えが変わるか",
+                    [
+                        Level("value", "値あり", RawRow("arguments-in-sql-order")),
+                        Level(
+                            "null-scalar",
+                            "バイト列でない型の null",
+                            RawRow("null-string-argument"),
+                            RawRow("null-int-argument"),
+                            RawRow("null-long-argument"),
+                            RawRow("null-decimal-argument"),
+                            RawRow("null-double-argument"),
+                            RawRow("null-datetime-argument")
+                        ),
+                        Level("null-binary", "バイト列の null", RawRow("null-binary-argument")),
+                        Level(
+                            "null-value-object",
+                            "バイト列の値オブジェクトの null",
+                            RawRow("null-binary-value-object")
+                        ),
+                        Level(
+                            "null-list-element",
+                            "バイト列の一覧の null の要素",
+                            RawRow("null-binary-list-element")
+                        ),
+                        Level(
+                            "ulong-beyond-long",
+                            "long を超える ulong",
+                            RawRow("sqlite-ulong-beyond-long-is-refused"),
+                            RawCommand("sqlserver-ulong-beyond-long-is-decimal"),
+                            RawCommand("mysql-ulong-beyond-long-is-sent-as-is")
+                        ),
+                        Level(
+                            "ulong-within-long",
+                            "long に入る ulong",
+                            RawRow("sqlite-ulong-within-long-is-bound")
+                        ),
+                    ]
+                ),
+                new(
+                    "member-shape",
+                    "引数と射影の型の形",
+                    "引数と射影の型のプロパティの形（1 つだけ・型を変えて隠した・隠した側に書けない・上書きした）のどれで同じプロパティを選ぶか",
+                    [
+                        Level("plain", "同じ名前が 1 つだけ", RawRow("arguments-in-sql-order")),
+                        Level(
+                            "hidden-argument",
+                            "引数の型を変えて隠した（new）",
+                            RawRow("shape-hidden-argument-uses-derived")
+                        ),
+                        Level(
+                            "overridden-argument",
+                            "引数を上書きした（override）",
+                            RawRow("shape-overridden-argument")
+                        ),
+                        Level(
+                            "hidden-projection",
+                            "射影の型を変えて隠した（new）",
+                            RawRow("shape-hidden-projection-fills-derived")
+                        ),
+                        Level(
+                            "read-only-hiding",
+                            "隠した派生の側に書けない射影",
+                            RawRow("shape-read-only-hiding-projection-fills-base")
+                        ),
+                    ]
+                ),
+                new(
+                    "result-column",
+                    "結果の列の名前",
+                    "結果の列の名前（同じ名前が 2 つ・大文字小文字だけ違う列と綴りの同じ列・大文字小文字だけ違う 2 つ）のどれで同じ列を選ぶか",
+                    [
+                        Level(
+                            "same-spelling-twice",
+                            "同じ名前が 2 つ",
+                            RawRow("shape-duplicate-column-entity-same-spelling"),
+                            RawRow("shape-duplicate-column-projection-same-spelling")
+                        ),
+                        Level(
+                            "exact-after-case-variant",
+                            "大文字小文字だけ違う列の後に綴りの同じ列",
+                            RawRow("shape-duplicate-column-entity-exact-spelling-wins"),
+                            RawRow("shape-duplicate-column-projection-exact-spelling-wins")
+                        ),
+                        Level(
+                            "case-variants-only",
+                            "大文字小文字だけ違う 2 つ",
+                            RawRow("shape-duplicate-column-entity-no-exact-spelling"),
+                            RawRow("shape-duplicate-column-projection-no-exact-spelling")
+                        ),
+                    ]
+                ),
+                new(
+                    "column-value",
+                    "列の値",
+                    "列へ書いて読み戻す値（ulong・decimal・コードページの文字列の、範囲の中と外）のどれで値が変わるか",
+                    [
+                        Level(
+                            "ulong-within-long",
+                            "long に入る ulong",
+                            EdgeRowTarget("ulong-zero"),
+                            EdgeRowTarget("ulong-long-max")
+                        ),
+                        Level(
+                            "ulong-beyond-long",
+                            "long を超える ulong（主キー・列・値オブジェクト・列挙）",
+                            EdgeRowTarget("ulong-beyond-long"),
+                            EdgeRowTarget("ulong-ulong-max")
+                        ),
+                        Level(
+                            "decimal-within-15-digits",
+                            "15 桁までの decimal",
+                            EdgeRowTarget("decimal-one-digit"),
+                            EdgeRowTarget("decimal-fifteen-digits")
+                        ),
+                        Level(
+                            "decimal-beyond-15-digits",
+                            "15 桁を超える decimal",
+                            EdgeRowTarget("decimal-sixteen-digits"),
+                            EdgeRowTarget("decimal-seventeen-digits"),
+                            EdgeRowTarget("decimal-longer-than-round-trip")
+                        ),
+                        Level(
+                            "computed-number",
+                            "列でない式の数（集計・引き算）",
+                            EdgeRowTarget("projection-and-scalar-round-decimal"),
+                            EdgeRowTarget("projection-and-scalar-refuse-negative-as-ulong")
+                        ),
+                        Level("null", "NULL", EdgeRowTarget("null-columns")),
+                        Level(
+                            "ascii-text",
+                            "コードページの文字列の列の ASCII だけの値",
+                            TextParameterTarget("varchar-ascii"),
+                            TextParameterTarget("char-ascii"),
+                            TextParameterTarget("text-ascii")
+                        ),
+                        Level(
+                            "non-ascii-text",
+                            "コードページの文字列の列の ASCII の外の文字",
+                            TextParameterTarget("varchar-non-ascii"),
+                            TextParameterTarget("char-non-ascii"),
+                            TextParameterTarget("text-non-ascii"),
+                            CodePageTarget("japanese-insert"),
+                            CodePageTarget("utf8-insert")
+                        ),
+                        Level(
+                            "non-ascii-text-over-4000",
+                            "nvarchar の上限を超える ASCII の外の文字",
+                            TextParameterTarget("varchar-8000-at-4000"),
+                            TextParameterTarget("varchar-8000-over-4000")
+                        ),
+                    ]
+                ),
+                new(
+                    "backend",
+                    "実装先",
+                    "QuickER 版の 2 つと EF Core 版の 5 方言のどれが同じ分岐を持つか",
+                    [],
+                    LevelsFromTargets: true
+                ),
+            ],
+            RawSqlTargets
+        )
+        {
+            Universe = RawSqlUniverse,
         },
     ];
 
@@ -5088,7 +5351,452 @@ internal static class BranchAxisLedgerEntries
             .. M6SyncEngineItems,
             .. M6EfCoreItems,
             .. SelfReferenceWriteItems,
+            .. RawSqlItems,
+            .. ColumnValueItems,
         ];
+
+    /// <summary>生 SQL の引数と結果の項目（区切り「生 SQL と値の読み書き」）</summary>
+    private static IEnumerable<BranchAxisItem> RawSqlItems =>
+        [
+            RawSqlAnswerOnly(
+                "m7-cb1-oracle-bind-by-name",
+                "7 回目の効果測定の 7CB1：生 SQL の引数を ODP.NET の既定（位置で結ぶ）のまま渡していたので、Oracle だけ、宣言の順が SQL に現れる順と違うと値が入れ替わり、現れない引数と 2 回現れる名前で断られていた。OracleCommand なら名前で結び、SQL に現れる引数だけを渡すように直した",
+                ["EfCoreOracle"],
+                "名前の結び方を切り替えるのは OracleCommand だけで、ほかのドライバは既定で名前で結び、余分な引数を断らない（対照の行 arguments-* が同じ入力を流す）",
+                AxisAnswer.Cross("entry", In(RawSqlEntries), []),
+                AxisAnswer.Cross(
+                    "argument-use",
+                    In("reversed", "repeated", "unused", "list", "empty-list", "name-collision"),
+                    []
+                ),
+                AxisAnswer.Cross(
+                    "argument-value",
+                    In(
+                        "value",
+                        "null-scalar",
+                        "null-binary",
+                        "null-value-object",
+                        "null-list-element"
+                    ),
+                    RawSqlOut(
+                        "結ぶ相手は引数の名前だけで決まり、値の大きさを読まない",
+                        "ulong-beyond-long",
+                        "ulong-within-long"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "member-shape",
+                    In("plain", "hidden-argument", "overridden-argument"),
+                    RawSqlOut(
+                        "射影の型は結果の読み取りの側で、引数の結び方を通らない",
+                        "hidden-projection",
+                        "read-only-hiding"
+                    )
+                )
+            ),
+            RawSqlAnswerOnly(
+                "m7-cb4-oracle-colon-marker",
+                "7 回目の効果測定の 7CB4：一覧の引数の展開と使われた名前の判定が @ の目印だけを読み、Oracle の :名前 の一覧を展開しなかった。Oracle だけ :名前 を読み、文字列・q の引用・引用識別子・コメントの中は読まない（@ は DB リンクなので読まない）",
+                ["EfCoreOracle"],
+                "目印に : を使うドライバは OracleCommand だけで、ほかの方言の目印 @ の読み方は変えていない（コマンドの形の行 *-list-expands-with-at-marker が対照）",
+                AxisAnswer.Irrelevant(
+                    "entry",
+                    "目印を読むのはどの口も通る RawSqlMapper の 1 か所で、口ごとの分岐は無い",
+                    RawSqlWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "argument-use",
+                    [
+                        new("list", [RawCommand("oracle-literals-and-comments-are-kept")]),
+                        .. In("reversed", "repeated", "unused", "empty-list", "name-collision"),
+                    ],
+                    []
+                ),
+                AxisAnswer.Cross(
+                    "argument-value",
+                    In("value", "null-list-element"),
+                    RawSqlOut(
+                        "目印の読み方は SQL の文と、値が一覧かどうかだけを読み、単一の値の中身を読まない",
+                        "null-scalar",
+                        "null-binary",
+                        "null-value-object",
+                        "ulong-beyond-long",
+                        "ulong-within-long"
+                    )
+                ),
+                AxisAnswer.Irrelevant(
+                    "member-shape",
+                    "目印は選んだ後のプロパティの名前とだけ比べ、どの型が宣言したかを読まない",
+                    RawSqlWholeScope
+                )
+            ),
+            RawSqlAnswerOnly(
+                "m7-cb5-sqlserver-null-binary",
+                "7 回目の効果測定の 7CB5：SQL Server の生 SQL に byte[] の null を渡すと、型の無い null が nvarchar で送られ、varbinary の列への書き込みが暗黙の変換で断られていた。宣言した型が byte[]（値オブジェクトの中身・一覧の要素も）の null は varbinary(max) で送るように直した",
+                ["AdoSqlServer", "EfCoreSqlServer"],
+                "型の無い null を nvarchar で送るのは SqlClient だけで、ほかのドライバはバイト列の列へ型の無い null を書ける（対照の行 null-binary-argument が同じ入力を流す）",
+                AxisAnswer.Irrelevant(
+                    "entry",
+                    "null の型を付けるのはどの口も通る RawSqlMapper の 1 か所で、口ごとの分岐は無い",
+                    RawSqlWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "argument-use",
+                    In("reversed", "list"),
+                    RawSqlOut(
+                        "null の型は引数の宣言の型だけで決まり、SQL に何回現れるか・現れるかを読まない",
+                        "repeated",
+                        "unused",
+                        "empty-list",
+                        "name-collision"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "argument-value",
+                    In(
+                        "value",
+                        "null-scalar",
+                        "null-binary",
+                        "null-value-object",
+                        "null-list-element",
+                        "ulong-beyond-long"
+                    ),
+                    RawSqlOut(
+                        "null でない値は型を付け直す腕を通らず、long に入る ulong は decimal で送る（ulong-beyond-long と同じ腕）",
+                        "ulong-within-long"
+                    )
+                ),
+                AxisAnswer.Irrelevant(
+                    "member-shape",
+                    "型は選んだ後のプロパティの宣言の型で決まり、どの型が宣言したかを読まない",
+                    RawSqlWholeScope
+                )
+            ),
+            RawSqlAnswerOnly(
+                "m7-cb8-hidden-member",
+                "7 回目の効果測定の 7CB8：引数と射影の型が基底のプロパティを型を変えて隠す（new）と、同じ名前が 2 つ取れて、引数は同じ名前のパラメータが 2 つになり、射影は基底の側へ書いて派生の側が空のままだった。読める／書けるものに絞ってから、最も派生した型の宣言だけを使うように直した",
+                RawSqlTargets,
+                null,
+                AxisAnswer.Irrelevant(
+                    "entry",
+                    "引数のプロパティの一覧はどの口も同じ GetBindableProperties から取り、射影の側は射影の口だけが通る",
+                    RawSqlWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "argument-use",
+                    "プロパティを選ぶのは SQL を読む前で、SQL に現れる形を読まない",
+                    RawSqlWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "argument-value",
+                    "プロパティは型の宣言だけで選び、値を読まない",
+                    RawSqlWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "member-shape",
+                    In(
+                        "plain",
+                        "hidden-argument",
+                        "overridden-argument",
+                        "hidden-projection",
+                        "read-only-hiding"
+                    ),
+                    []
+                )
+            ),
+            RawSqlAnswerOnly(
+                "m7-cb9-sqlite-ulong-beyond-long",
+                "7 回目の効果測定の 7CB9：SQLite の生 SQL に long を超える ulong を渡すと、ドライバが同じビットの負の整数で送り、比べる条件が黙って違う答えになっていた。値と逃げ道を書いた NotSupportedException で断るように直した",
+                ["AdoSqlite", "EfCoreSqlite"],
+                "ulong を同じビットの long で送るのは Microsoft.Data.Sqlite だけで、SQL Server は decimal、MySQL はそのまま送る（コマンドの形の行 sqlserver-ulong-beyond-long-is-decimal・mysql-ulong-beyond-long-is-sent-as-is が対照）",
+                AxisAnswer.Irrelevant(
+                    "entry",
+                    "ulong を断るのはどの口も通る RawSqlMapper の 1 か所で、口ごとの分岐は無い",
+                    RawSqlWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "argument-use",
+                    In("reversed", "list"),
+                    RawSqlOut(
+                        "断るかは値だけで決まり、SQL に何回現れるか・現れるかを読まない",
+                        "repeated",
+                        "unused",
+                        "empty-list",
+                        "name-collision"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "argument-value",
+                    In("ulong-beyond-long", "ulong-within-long"),
+                    RawSqlOut(
+                        "元の型が ulong の値だけが腕に入り、null とほかの型の値は入らない",
+                        "value",
+                        "null-scalar",
+                        "null-binary",
+                        "null-value-object",
+                        "null-list-element"
+                    )
+                ),
+                AxisAnswer.Irrelevant(
+                    "member-shape",
+                    "断るかは選んだ後のプロパティの値だけで決まり、どの型が宣言したかを読まない",
+                    RawSqlWholeScope
+                )
+            ),
+        ];
+
+    /// <summary>列の値の読み書きの項目（区切り「生 SQL と値の読み書き」）</summary>
+    private static IEnumerable<BranchAxisItem> ColumnValueItems =>
+        [
+            RawSqlAnswerOnly(
+                "m7-sm1-sqlite-ulong-column",
+                "7 回目の効果測定の 7SM1：SQLite の ulong の列に long を超える値を保存すると、ドライバが同じビットの負の long で書き、読み戻しの変換が範囲の外として断るので、その行を二度と読めなかった。エンティティの列と主キーの一覧の読み戻しで、同じビットの ulong に戻すように直した（射影と単一値は、列か式かが分からないので断るまま）",
+                ["AdoSqlite", "EfCoreSqlite"],
+                "ulong を同じビットの long で書くのは Microsoft.Data.Sqlite だけで、ほかのドライバの ulong の列は符号なしか decimal で返る",
+                [
+                    AxisAnswer.Cross(
+                        "entry",
+                        In("entity", "projection", "scalar"),
+                        RawSqlOut(
+                            "Repository の口はエンティティの取得と同じ行の読み取りで、実行と保存のフックは行を読まない",
+                            "execute",
+                            "repository",
+                            "save-hook"
+                        )
+                    ),
+                    AxisAnswer.Cross(
+                        "column-value",
+                        In("ulong-within-long", "ulong-beyond-long", "computed-number", "null"),
+                        RawSqlOut(
+                            "戻すのは負の long を読んだ ulong の列だけで、ほかの型の列は腕に入らない",
+                            "decimal-within-15-digits",
+                            "decimal-beyond-15-digits",
+                            "ascii-text",
+                            "non-ascii-text",
+                            "non-ascii-text-over-4000"
+                        )
+                    ),
+                    AxisAnswer.Irrelevant(
+                        "result-column",
+                        "戻すのは列を選んだ後の値で、列の名前を読まない",
+                        RawSqlWholeScope
+                    ),
+                    .. NoRawSqlArguments("読み戻しの変換だけを直し、引数の結び方を通らない"),
+                ]
+            ),
+            RawSqlAnswerOnly(
+                "m7-sm2-sqlite-decimal-digits",
+                "7 回目の効果測定の 7SM2：SQLite の decimal の列を、GetById と GetAll はドライバの GetDecimal（17 桁）で、値オブジェクトありの Query・Include と生 SQL のエンティティ取得は double からの変換（15 桁に丸める）で読み、同じ行の値が口ごとに違った。Query・Include は同じ行の読み取りへ揃え、生 SQL のエンティティの列は GetDecimal で読むように直した（射影と単一値は 15 桁に丸めるまま）",
+                ["AdoSqlite", "EfCoreSqlite"],
+                "decimal の列を double で返すのは Microsoft.Data.Sqlite だけで、ほかのドライバは decimal の列を decimal で返す",
+                [
+                    AxisAnswer.Cross(
+                        "entry",
+                        In("entity", "projection", "scalar"),
+                        RawSqlOut(
+                            "Repository の口はエンティティの取得と同じ行の読み取りで、実行と保存のフックは行を読まない",
+                            "execute",
+                            "repository",
+                            "save-hook"
+                        )
+                    ),
+                    AxisAnswer.Cross(
+                        "column-value",
+                        In(
+                            "decimal-within-15-digits",
+                            "decimal-beyond-15-digits",
+                            "computed-number",
+                            "null"
+                        ),
+                        RawSqlOut(
+                            "GetDecimal で読むのは double を読んだ decimal の列だけで、ほかの型の列は腕に入らない",
+                            "ulong-within-long",
+                            "ulong-beyond-long",
+                            "ascii-text",
+                            "non-ascii-text",
+                            "non-ascii-text-over-4000"
+                        )
+                    ),
+                    AxisAnswer.Irrelevant(
+                        "result-column",
+                        "読み直すのは列を選んだ後の値で、列の名前を読まない",
+                        RawSqlWholeScope
+                    ),
+                    .. NoRawSqlArguments("読み戻しの変換だけを直し、引数の結び方を通らない"),
+                ]
+            ),
+            AnswerOnly(
+                "m7-sm3-sqlserver-code-page-text",
+                "7 回目の効果測定の 7SM3：QuickER 版の SQL Server は varchar・char・text の列の値をクライアントのコードページで送るので、日本語や UTF-8 の照合順序の列が表せる文字も、サーバーに届く前に ? へ置き換わって保存され、その文字のキーで引けなかった。ASCII の外の文字を含む値だけ nvarchar で送り、4,000 字を超えるなら nvarchar(max) にするように直した（書き込みとキーの条件。ASCII だけの値は列の型のまま）",
+                RawSql,
+                ["AdoSqlServer"],
+                [
+                    new(
+                        "EfCoreSqlServer",
+                        LevelReason.Pending(
+                            EfCoreTriggerSlice,
+                            "EF Core の SQL Server のプロバイダも Unicode でない列の値を SaveChanges で varchar として送り、同じ文字が ? になる。QuickER 版を先に直し、EF Core 版は docs で知らせる"
+                        )
+                    ),
+                    .. RawSqlTargets
+                        .Except(["AdoSqlServer", "EfCoreSqlServer"])
+                        .Select(target => new RangeExclusion(
+                            target,
+                            Accept(
+                                    "文字列をクライアントのコードページで送るのは SqlClient の varchar・char・text のパラメータだけで、ほかのドライバは Unicode で送る"
+                                )
+                                .Within(RawSqlWholeScope)
+                        )),
+                ],
+                [
+                    AxisAnswer.Irrelevant(
+                        "entry",
+                        "直したのは生成の書き込みとキーの条件のパラメータで、利用者の書いた SQL の文字列の引数は前から nvarchar で送る",
+                        RawSqlWholeScope
+                    ),
+                    AxisAnswer.Cross(
+                        "column-value",
+                        In("ascii-text", "non-ascii-text", "non-ascii-text-over-4000"),
+                        RawSqlOut(
+                            "型を替えるのは varchar・char・text の列の文字列だけで、数の列と NULL は列の型のまま送る（NULL の対照は行 varchar-null）",
+                            "ulong-within-long",
+                            "ulong-beyond-long",
+                            "decimal-within-15-digits",
+                            "decimal-beyond-15-digits",
+                            "computed-number",
+                            "null"
+                        )
+                    ),
+                    AxisAnswer.Irrelevant(
+                        "result-column",
+                        "書き込みとキーの条件のパラメータだけを直し、結果の列を読まない",
+                        RawSqlWholeScope
+                    ),
+                    .. NoRawSqlArguments(
+                        "直したのは列の値のパラメータで、利用者の書いた SQL の引数の結び方を通らない"
+                    ),
+                    AxisAnswer.Range("backend"),
+                ]
+            ),
+            RawSqlAnswerOnly(
+                "m7-sm9-duplicate-column",
+                "7 回目の効果測定の 7SM9：生 SQL の結果に同じ名前の列が 2 つあると、エンティティの列はドライバの GetOrdinal に任せて、方言ごとに先の列・後の列・例外に割れ、射影は後の列で上書きしていた。どちらも、綴りの同じ先の列を採り、無ければ大文字小文字だけ違う先の列を採るように直した",
+                RawSqlTargets,
+                null,
+                [
+                    AxisAnswer.Cross(
+                        "entry",
+                        In("entity", "projection"),
+                        RawSqlOut(
+                            "単一値は最初の列だけを読み、Repository の口はエンティティの取得と同じ行の読み取りで、実行と保存のフックは結果を読まない",
+                            "scalar",
+                            "execute",
+                            "repository",
+                            "save-hook"
+                        )
+                    ),
+                    AxisAnswer.Cross(
+                        "result-column",
+                        In("same-spelling-twice", "exact-after-case-variant", "case-variants-only"),
+                        []
+                    ),
+                    AxisAnswer.Irrelevant(
+                        "column-value",
+                        "列は名前だけで選び、値を読まない",
+                        RawSqlWholeScope
+                    ),
+                    .. NoRawSqlArguments("結果の列の選び方だけを直し、引数の結び方を通らない"),
+                ]
+            ),
+        ];
+
+    /// <summary>生 SQL の口の軸の水準の全部</summary>
+    private static string[] RawSqlEntries =>
+        ["entity", "projection", "scalar", "execute", "repository", "save-hook"];
+
+    /// <summary>生 SQL の領域の答えだけの項目（範囲に入れない実装先はどれも同じ理由）</summary>
+    /// <param name="id">項目の Id</param>
+    /// <param name="finding">指摘の文</param>
+    /// <param name="range">照らす実装先</param>
+    /// <param name="outside">範囲に入れない理由（範囲が全部のときは null）</param>
+    /// <param name="answers">実装先の軸を除く軸の答え</param>
+    private static BranchAxisItem RawSqlAnswerOnly(
+        string id,
+        string finding,
+        string[] range,
+        string? outside,
+        params AxisAnswer[] answers
+    ) =>
+        AnswerOnly(
+            id,
+            finding,
+            RawSql,
+            range,
+            [
+                .. RawSqlTargets
+                    .Except(range)
+                    .Select(target => new RangeExclusion(
+                        target,
+                        Accept(outside!).Within(RawSqlWholeScope),
+                        "tests/QuickER.Tests.Integration/GeneratedRuntime/runtime-matrix.md「`RawSqlBinding`」"
+                    )),
+            ],
+            [
+                .. answers,
+                .. RawSqlArgumentDefaults.Where(answer =>
+                    answers.All(given => given.Axis != answer.Axis)
+                ),
+                AxisAnswer.Range("backend"),
+            ]
+        );
+
+    /// <summary>引数だけを直した項目の、結果の列と列の値の軸の答え（項目が自分で答えた軸には当てない）</summary>
+    private static AxisAnswer[] RawSqlArgumentDefaults =>
+        [
+            AxisAnswer.Irrelevant(
+                "result-column",
+                "直したのは引数か射影のプロパティの選び方で、結果の列の名前の引き方を通らない",
+                RawSqlWholeScope
+            ),
+            AxisAnswer.Irrelevant(
+                "column-value",
+                "直したのは利用者の書いた SQL へ渡す引数か射影のプロパティの選び方で、列の値の読み書きを通らない",
+                RawSqlWholeScope
+            ),
+        ];
+
+    /// <summary>引数を持たない直しの、引数の軸 3 つの答え</summary>
+    /// <param name="reason">引数の軸に関係ない理由</param>
+    private static AxisAnswer[] NoRawSqlArguments(string reason) =>
+        [
+            AxisAnswer.Irrelevant("argument-use", reason, RawSqlWholeScope),
+            AxisAnswer.Irrelevant("argument-value", reason, RawSqlWholeScope),
+            AxisAnswer.Irrelevant("member-shape", reason, RawSqlWholeScope),
+        ];
+
+    /// <summary>照らす先：SQLite の列の端の値の行</summary>
+    private static LevelTarget EdgeRowTarget(string rowId) =>
+        LevelTarget.Row(SqliteColumnEdge, rowId);
+
+    /// <summary>照らす先：SQL Server の文字列の列の値を送るパラメータの型の行</summary>
+    private static LevelTarget TextParameterTarget(string rowId) =>
+        LevelTarget.Row(SqlServerTextParameter, rowId);
+
+    /// <summary>照らす先：SQL Server の照合順序ごとの文字列の書き込みの行</summary>
+    private static LevelTarget CodePageTarget(string rowId) =>
+        LevelTarget.Row(SqlServerCodePageText, rowId);
+
+    /// <summary>生 SQL の領域の全体で確かめた、事実で入れない水準</summary>
+    /// <param name="reason">入れない理由</param>
+    /// <param name="levels">水準の Id</param>
+    private static IReadOnlyList<LevelExclusion> RawSqlOut(string reason, params string[] levels) =>
+        [.. OutEach(Accept(reason).Within(RawSqlWholeScope), levels)];
+
+    /// <summary>照らす先：生 SQL の引数と結果の行</summary>
+    private static LevelTarget RawRow(string rowId) => LevelTarget.Row(RawSqlRows, rowId);
+
+    /// <summary>照らす先：生 SQL のコマンドの形の行</summary>
+    private static LevelTarget RawCommand(string rowId) => LevelTarget.Row(RawSqlCommands, rowId);
 
     /// <summary>自分自身を指す行の書き込みの項目（区切り「生成コードの小さな直し」）</summary>
     private static IEnumerable<BranchAxisItem> SelfReferenceWriteItems =>
@@ -18229,6 +18937,109 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Range("backend")
             ),
             ScopedBindingAnswerOnly(
+                "m7-qf1-value-only-span",
+                "7 回目の効果測定の 7QF1：行に依らない条件の畳み（QueryValueEvaluator）が、配列の Contains（C# 14 は ReadOnlySpan の拡張メソッドに解決する）を反射で呼び、ref 構造体を箱に入れられずに NotSupportedException になった（公開版からの退行）。ref 構造体を受け渡す呼び出しは式ごとコンパイルして評価し、EF.Parameter・EF.Constant・EF.MultipleParameters は印の中の値を読むように直した。確かめた箱は述語の表の行 value-only-array-contains-*（&&・||・!・? : の中の配列の Contains）と対照の List の行を QuickER 版・インメモリ・EF Core 版で流し、EF の印の形は単体の表 QueryValueEvaluatorTests が流す",
+                ScopedIrrelevant(
+                    "column-type",
+                    "畳むのは列を読まない条件で、一緒に書いた列の条件の型を読まない"
+                ),
+                ScopedIrrelevant(
+                    "value-pool",
+                    "評価の経路は呼び出しの型（ref 構造体を受け渡すか）だけで決まり、値の中身を読まない"
+                ),
+                ScopedIrrelevant(
+                    "value-count",
+                    "並びの要素の数は、コンパイルした C# の Contains がそのまま数え、評価の経路を変えない"
+                ),
+                AxisAnswer.Cross(
+                    "value-shape",
+                    [InRows("captured", ValueOnlySpanRows)],
+                    [
+                        .. ScopedOutEach(
+                            "経路を変えたのは ref 構造体を受け渡す呼び出しと EF の印だけで、ほかの形の値は前と同じ評価の部品を通る（EF の印は EF Core だけの関数で、単体の表 QueryValueEvaluatorTests が流す）",
+                            "constant",
+                            "method-call",
+                            "lambda",
+                            "narrowing-cast",
+                            "implicit-char",
+                            "immutable-array",
+                            "comparer-set",
+                            "boxed",
+                            "user-contains-receiver",
+                            "json-collection"
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "column-shape",
+                    "直したのは列を読まない条件の評価で、列の側を持たない"
+                ),
+                AxisAnswer.Cross(
+                    "comparison",
+                    [InRows("in", ValueOnlySpanRows)],
+                    [
+                        ScopedOut(
+                            "not-in",
+                            "否定は畳んだ真偽を反転するだけで、Contains の評価は同じ腕（行 value-only-array-contains-not）"
+                        ),
+                        .. ScopedOutEach(
+                            "ref 構造体を受け渡すのは配列の Contains で、ほかの比較の値の側は前と同じ評価の部品を通る",
+                            "equal",
+                            "not-equal",
+                            "ordering",
+                            "string-match",
+                            "equals-method",
+                            "equals-object"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "query-path",
+                    [InRows("query", ValueOnlySpanRows)],
+                    [
+                        ScopedOut(
+                            "execute-delete",
+                            "ExecuteDeleteAsync も Query() と同じ BuildWhereClause〔_05_QueryPipeline.scriban〕で条件を畳むので、経路で畳みの答えが変わらない"
+                        ),
+                        Out(
+                            "execute-update",
+                            LevelReason.Pending(
+                                EfCorePendingReleaseSlice,
+                                "ExecuteUpdate は EF Core 版だけの経路で、列を読まない配列の Contains を EF Core 版の ExecuteUpdate の WHERE で流す行が無い"
+                            )
+                        ),
+                        ScopedOut("query-include", IncludeKeepsWhereReason),
+                        ScopedOut("save-changes", "SaveChanges は条件を持たず、畳まない"),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "condition-source",
+                    In("hand-written-linq"),
+                    [
+                        ScopedOut(
+                            "dsl-emitter",
+                            "簡易 DSL の条件はどの項も列を読み、列を読まない Contains を書かない"
+                        ),
+                    ]
+                ),
+                ScopedIrrelevant(
+                    "writer",
+                    "経路は呼び出しの型だけで決まり、誰の書いたメソッドかを読まない"
+                ),
+                ScopedIrrelevant(
+                    "negation",
+                    "否定と短絡は畳んだ真偽を組み合わせるだけで、Contains の評価は同じ腕（行 value-only-array-contains-and・-or・-not・-conditional）"
+                ),
+                ConfigDefaultsPending(
+                    "列を読まない配列の Contains を EF Core の構成の既定を変えて流す行が無い"
+                ),
+                ScopedIrrelevant(
+                    "driver",
+                    "畳みは SQL を書く前に C# で真偽を決めて定数を書き、値を束縛せずドライバの性質を読まない"
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            ScopedBindingAnswerOnly(
                 "m6api-a2-value-only-string-reference",
                 "QuickER 版の翻訳器の行に依らない条件の畳み（QueryValueEvaluator.TryFoldCondition）が、片側だけ object の文字列の == / !=（name == (object)other）を、C# が演算子のメソッドの無い参照の比較で答えるのに、文字列の値の等値として畳み、内容の同じ別のインスタンスどうしを等しいとみなして全行を返す（API レビューの指摘 D23）。区切り F-a2 のフェーズ 2 で、演算子のメソッドが無く左が string の比較は object の参照の比較で畳むようにして直した（string どうしの == は文字列の値の等値のまま）。確かめた箱は QuickER 版の SQL Server・SQLite とインメモリと EF Core 版の 5 方言の述語の表の行 value-only-*（同じインスタンス・別のインスタンス・左右の入れ替え・箱に入れた int）",
                 AxisAnswer.Cross(
@@ -19727,6 +20538,16 @@ internal static class BranchAxisLedgerEntries
             "binary-fixed-equals-method-short-value",
             "binary-equals-method-zero-excess-value",
             "binary-value-equals-method-column",
+        ];
+
+    /// <summary>項目 m7-qf1-value-only-span が照らす述語の表の行</summary>
+    private static string[] ValueOnlySpanRows =>
+        [
+            "value-only-array-contains-and",
+            "value-only-array-contains-or",
+            "value-only-array-contains-not",
+            "value-only-array-contains-conditional",
+            "value-only-list-contains-and",
         ];
 
     /// <summary>項目 m6api-a2-value-only-string-reference が照らす述語の表の行</summary>

@@ -282,7 +282,7 @@ public static partial class BackendParityScenarios
             CompareWithBaseline: false
         );
 
-        // 生 SQL のエンティティ取得（QuickER 版と EF Core だけ）：SELECT * は除外列も取り込み、除外列を選ばない取得は QuickER 版では
+        // 生 SQL のエンティティ取得（QuickER 版と EF Core だけ）：SELECT * は除外列も取り込み（同じ名前が 2 つなら、綴りの同じ先の列）、除外列を選ばない取得は QuickER 版では
         // 未取得のまま読め（EF Core は除外列を必須にして断る＝#36）、必須の列の足りない取得は断る
         yield return new(
             "blob-raw-sql-entity-retrieval",
@@ -309,6 +309,16 @@ public static partial class BackendParityScenarios
                         "memo='first'"
                     )
                 ),
+                new QueryOrdersBySqlOp(
+                    "D",
+                    "SELECT orders.*, thumb AS payload, payload AS thumb FROM orders WHERE order_id = 10"
+                ),
+                ParityExpect.SlotBlobs("raw-sql-first-blob-of-a-name-wins", "D", 10, Order10Blobs),
+                new QueryOrdersBySqlOp(
+                    "E",
+                    "SELECT thumb AS PAYLOAD, payload AS THUMB, orders.* FROM orders WHERE order_id = 10"
+                ),
+                ParityExpect.SlotBlobs("raw-sql-exact-blob-name-wins", "E", 10, Order10Blobs),
                 new QueryOrdersBySqlOp("C", "SELECT order_id FROM orders"),
                 ParityExpect.Throws(
                     "raw-sql-missing-required-columns-is-refused",

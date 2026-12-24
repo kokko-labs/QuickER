@@ -114,7 +114,7 @@ public class CodeGenToolSetTests
                 Directory.GetFiles(outDir, "*.g.cs").Select(File.ReadAllText)
             );
             // sqlite 図＋GenerateRepositories で QuickER 版 Repository（ADO=Microsoft.Data.Sqlite）が出る
-            code.Should().Contain("Microsoft.Data.Sqlite");
+            code.Should().Contain("using Microsoft.Data.Sqlite;");
         }
         finally
         {

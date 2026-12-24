@@ -65,6 +65,8 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
 - Unicode でない文字列の列（SQL Server の `varchar`・`char`・`text`、Oracle の `VARCHAR2`・`CHAR`・`CLOB`）は、`IsUnicode(false)` で構成します。
   パラメータは Unicode でない文字列で送られ、DB は列を変換せずに比べられます。
   この構成は図の方言の型で決まるので、複数の DB で使う図は、文字列の列を Unicode（`nvarchar` など）にそろえてください
+  SQL Server では、このパラメータはデータベースの既定の照合順序のコードページを通るので、照合順序の違う列では、そのコードページに無い文字が `?` で保存されます。
+  そうした文字を保つには、列を `nvarchar` にしてください
 - SQL Server と Oracle では、生成する `QuickErDbContext` が、型を取る列の無い変換で EF Core が式を `decimal(38,19)`（Oracle では `NUMBER(38,19)`）へ変換するようにします。
   C# は整数を decimal と比べるとき decimal へ広げ（`x.Id > 1.5m`）、EF Core はそれを `CAST([id] AS decimal(…))` と書きます。
   EF Core の既定の `decimal(18,2)` では、整数部が 16 桁を超える `bigint` の値が CAST で桁あふれし、比べる値に依らずクエリ全体が桁あふれのエラー（SQL Server では算術オーバーフロー、Oracle では ORA-01438）で失敗します。
@@ -199,6 +201,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   EF Core はエンティティを保存するとき全列を書くので、除外した列を読まずに取得したエンティティは、次の保存で保存先の値を上書きしてしまいます。
   除外した列が欠けた結果は、列を名指しした `InvalidOperationException` で断ります
   ドライバが自分の格納型で返す値（SQLite は `int` 列を `long` で、Oracle は `NUMBER` を `decimal` で返す）もプロパティの型へ変換します
+- Oracle では、パラメータを `:名前` と書きます（[生 SQL の逃げ道](code-generation-queries.ja.md#生-sql-の逃げ道)を参照）
 
 **接続と再試行**
 

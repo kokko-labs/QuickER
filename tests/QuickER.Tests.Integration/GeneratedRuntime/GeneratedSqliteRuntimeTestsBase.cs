@@ -30,14 +30,14 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// （<c>BackendParityRuntimeTests</c> の <c>crud-basic</c>・<c>query-*</c>・<c>include-children-and-parents</c>・
 /// <c>graph-save-added-tree-then-mixed-changes</c>・<c>bulk-insert-*</c>・<c>execute-delete-cascade-column-predicate</c> の
 /// シナリオ）が同じ入力をインメモリも含めて流して見る。ここに残すのは、インメモリが C# の意味で評価して比べられない自列参照の
-/// Contains（NULL の行で NullReferenceException）・EF Core の追跡しないクエリが断る親→子→親の ThenInclude・生 SQL の 5 系統。
+/// Contains（NULL の行で NullReferenceException）と、EF Core の追跡しないクエリが断る親→子→親の ThenInclude。生 SQL は
+/// <see cref="RawSqlBindingRows"/> の表が、ほかの方言と同じ行で見る。
 /// </para>
 /// <para>
 /// EF Core Sqlite は <c>decimal</c> を TEXT として格納しサーバー側の <c>ORDER BY</c> / 比較 / 集計を直接は
 /// サポートしないため（"SQLite does not support expressions of type 'decimal'"）、両バックエンドで同一に走る
 /// シナリオは並び替え・ページングを <b>整数キー</b>で行う。decimal に依存する検証は少量データのクライアント評価
-/// （EF Core）で成立する範囲に限る。生 SQL の集計はQuickER／EF Core 双方で <c>ExecuteScalarSqlAsync&lt;decimal&gt;</c>
-/// （<c>Convert.ChangeType</c> 経路）を用いる。
+/// （EF Core）で成立する範囲に限る。
 /// </para>
 /// </remarks>
 [Trait("Category", "Integration")]
@@ -65,9 +65,6 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
 
     /// <summary>SQLite は二重引用符で識別子を引用する</summary>
     protected static string Quote(string identifier) => $"\"{identifier}\"";
-
-    /// <summary>SQLite（Microsoft.Data.Sqlite）は @ プレフィックスのプレースホルダを用いる</summary>
-    protected static string Param(string name) => $"@{name}";
 
     /// <summary>スキーマを初期化し、SQLite の DdlGenerator が生成した DDL でテーブルを作成する</summary>
     /// <remarks>既存テーブルを全 DROP してから作り直す。EF Core Migrations は使わない。</remarks>
@@ -207,84 +204,6 @@ public abstract class GeneratedSqliteRuntimeTestsBase : IDisposable
         recursive
             .Orders.Should()
             .OnlyContain(o => o.Customer != null && o.Customer.CustomerId.Value == 1);
-    }
-
-    /// <summary>
-    /// 5. 生 SQL 4 系統（厳密全列・射影・単一値・影響行数・匿名パラメータ）が機能する。
-    /// SQLite の decimal 制約に合わせ、JOIN 集計は <c>ExecuteScalarSqlAsync&lt;decimal&gt;</c>（数値変換経路）で検証する
-    /// </summary>
-    [Fact(
-        DisplayName = "[SQLite] 5: 生 SQL（厳密全列・射影・単一値・影響行数・匿名パラメータ）が機能する"
-    )]
-    public async Task RawSql_AllModes()
-    {
-        await ResetAndCreateSchemaAsync();
-
-        var repo = CreateCustomerRepository();
-        var orders = CreateOrderRepository();
-        await repo.InsertAsync(NewCustomer(1, "Alice", balance: 100m), Ct);
-        await repo.InsertAsync(NewCustomer(2, "Bob", balance: 200m), Ct);
-        await orders.InsertAsync(NewOrder(10, 1, 100m, null), Ct);
-        await orders.InsertAsync(NewOrder(11, 1, 50m, null), Ct);
-        await orders.InsertAsync(NewOrder(12, 2, 200m, null), Ct);
-
-        var customers = Quote("customers");
-        var ordersT = Quote("orders");
-        var customerId = Quote("customer_id");
-        var name = Quote("name");
-        var balance = Quote("balance");
-        var amount = Quote("amount");
-
-        // (a) Repository.QueryBySqlAsync（厳密全列・VO 復元・匿名パラメータ）
-        var rows = await repo.QueryBySqlAsync(
-            $"SELECT * FROM {customers} WHERE {balance} >= {Param("minBalance")} ORDER BY {customerId}",
-            new { minBalance = 150m },
-            Ct
-        );
-        rows.Select(c => c.Name.Value).Should().BeEquivalentTo(["Bob"]);
-        rows.Single().RowState.Should().Be(RowState.Unchanged);
-
-        // (b) JOIN + 集計（SQLite の decimal 制約＋厳密射影マッパのため ExecuteScalarSqlAsync<decimal> で顧客ごとの合計を検証）
-        var aliceTotal = await repo.ExecuteScalarSqlAsync<decimal>(
-            $"SELECT SUM(o.{amount}) FROM {customers} c "
-                + $"JOIN {ordersT} o ON o.{customerId} = c.{customerId} "
-                + $"WHERE c.{name} = {Param("n")}",
-            new { n = "Alice" },
-            Ct
-        );
-        aliceTotal.Should().Be(150m);
-
-        // (c) QueryProjectionBySqlAsync（単一値モード: string と VO 型）
-        var executor = CreateSqlExecutor();
-        var names = await executor.QueryProjectionBySqlAsync<string>(
-            $"SELECT {name} FROM {customers} ORDER BY {customerId}",
-            null,
-            Ct
-        );
-        names.Should().BeEquivalentTo(["Alice", "Bob"], o => o.WithStrictOrdering());
-
-        var voNames = await executor.QueryProjectionBySqlAsync<NameValue>(
-            $"SELECT {name} FROM {customers} ORDER BY {customerId}",
-            null,
-            Ct
-        );
-        voNames.Select(v => v.Value).Should().Equal("Alice", "Bob");
-
-        // (d) ExecuteSqlAsync（UPDATE 影響行数・匿名パラメータ束縛）
-        var affected = await repo.ExecuteSqlAsync(
-            $"UPDATE {customers} SET {balance} = {Param("v")} WHERE {balance} >= {Param("min")}",
-            new { v = 0m, min = 150m },
-            Ct
-        );
-        affected.Should().Be(1);
-
-        // (e) ExecuteScalarSqlAsync（COUNT を int）
-        var count = await repo.ExecuteScalarSqlAsync<int>(
-            $"SELECT COUNT(*) FROM {customers}",
-            null,
-            Ct
-        );
-        count.Should().Be(2);
     }
 
     /// <summary>使い終えた一時 DB を破棄する（派生の DI コンテナ破棄は派生側で行う）</summary>
