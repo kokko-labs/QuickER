@@ -83,7 +83,7 @@
   - リモートの保存の本文は、`RemoteEntityGraph.ToSend` が、上にある行の位置を外した写しに替える（上にある行を持つグラフのときだけ。利用者のグラフは変えない）。数える側と同じ `ChildrenOf` を通すので、数えた行と本文の行が一致する。グラフ保存の対象にしない子の一覧も本文に載るので、写しはそれも歩く。
 - 輪の行か、その下の行が変更を持てば、2 つの道で届くので整合の検査が断る（上の「整合の検査」の、同じインスタンスに 2 つの道で届く形と同じ文）。
 - 外すと、保存・`MarkAdded` がスタックを使い切ってプロセスごと落ちる（例外にならないので、利用者は捕まえられない）。本文の写しを外すと、一覧の要素に `null` が載り、説明書のスキーマに合わない。
-- EditModel と Mapper の歩き（`HasGraphChanges`・`CreateEntity` ほか）は対象外（輪を持つ EditModel は今も落ちる）。
+- EditModel と Mapper の歩き（`HasGraphChanges`・`CreateEntity` ほか）は対象外。輪を持つ EditModel は作れない（→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「自己参照の輪と親の親」）。
 - ガード：`BackendParityRuntimeTests` のシナリオ `ring-*`（`BackendParityScenarios.Rings.cs`）・`rule:template-cascade-children-callers`（テンプレートでカスケードの子を直に読む所の一覧）。
 
 ### AcceptSaved

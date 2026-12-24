@@ -38,9 +38,11 @@
   - 基底の internal のメンバーと同じ名前は、`new` でなく宣言だけを `#pragma warning disable CS0108, CS0114` で囲む。見えるかは基底と同じアセンブリへ置くかで変わり、層別の出力は利用者が 1 つのプロジェクトにも別々のプロジェクトにも置けるので、生成の時点では決まらない
   - 変更フック `On{列}Changed` は `partial void` で `new` を付けられないので、基底の名前と同じなら同じ `#pragma` で囲む
   - ジェネリックのメソッドと `Finalize` は、同じ名前のプロパティを置いても隠した扱いにならないので、何も付けない
+  - DbContext の DbSet も、名前が DbContext か object のメンバーと同じなら `new` を付ける（表 `saved_changes` の `SavedChanges` など。名前の正本は `GeneratedFixedMemberNames.DbContextBaseMembers`）
+- **基底に `…Entity`・`…EditModel`・`…Mapper` で終わる名前のメンバーを置かない**（internal も）：その名前のクラスになる表（`applied_entity` など）で、生成コードの `nameof(AppliedEntity.Id)` がクラスでなく基底のメンバーに束縛され、コンパイルできない（CS1061）
 - **読む側**：表ごとの生成コードが基底のメンバーを読むときは、基底の型を通す（`((EntityBaseCore)entity).IsAdded`・`((EditModelBaseCore)editModel).IsRemoved`・`EditModelBaseCore.BindingConversion.…`・`base.OnPropertyChanged(…)`）。派生の型で読むと、列 `is_added` の値で行の状態を判定する。型が合えばコンパイルは通り、読み込みと保存だけが黙って違う結果になる
 - **反射で引く側**：列・ナビゲーションを `Type.GetProperty(名前)` で引かない。型の違う同名のプロパティが基底にあると `AmbiguousMatchException` になる。インメモリの一意制約は `[Column]` の付いたプロパティから、EF Core の主キーはモデルの `PropertyInfo` から、`IncludeGraph()` の木は `DeclaredOnly` で引く
 - **EF Core のモデル**：基底のプロパティを外す `Ignore` は表ごとに決め、その表の列・ナビゲーションと同じ名前は外さない（`ListIgnoredBaseMembers`）。外すと、その列が保存も読み取りもされない
 - **`RowState` だけは断る**：Mapper の状態の転送が名前で束縛するので、同じ名前の列は生成時エラーにする（`GeneratedFixedMemberNames.StateTransferReserved`）
-- 基底の名前の正本は `GeneratedFixedMemberNames` の 5 つの名簿（Entity と EditModel それぞれの外から見えるもの・internal のもの、プロパティが隠さないもの）。基底にメンバーを足したら、名簿も足す
+- 基底の名前の正本は `GeneratedFixedMemberNames` の 5 つの名簿（Entity と EditModel それぞれの外から見えるもの・internal のもの、プロパティが隠さないもの）。基底にメンバーを足したら、名簿も足す。DbSet の名簿は EF Core の版を上げたときにも見直す
 - ガード：`CodegenCaseTests` の行 `compile-base-member-names-*`（警告 0 のコンパイル・別プロジェクトの層別・パッケージ参照・EF Core のモデル）・`exec-base-member-names-state-read-from-base*`（行の状態の読み方）・`exec-base-member-names-stores*`（SQLite・インメモリ・EF Core の保存と読み取り）、`GeneratedFixedMemberDriftTests`（名簿と実際の基底の照合）

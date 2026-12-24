@@ -286,6 +286,7 @@ internal static partial class EditModelScenarioRows
             {
                 Tag = ParentNotifyTag,
             },
+            .. ParentFillRows(),
         ];
 
     /// <summary>親参照の通知の行の札（台帳の答えだけの項目）</summary>

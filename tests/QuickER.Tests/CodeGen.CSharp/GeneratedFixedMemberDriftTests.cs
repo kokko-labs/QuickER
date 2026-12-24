@@ -373,6 +373,7 @@ public sealed class GeneratedFixedMemberDriftTests
                 && property.Name != nameof(GeneratedFixedMemberNames.EntityAndEditModelMembers)
                 && property.Name != nameof(GeneratedFixedMemberNames.SyncTablesFixed)
                 && property.Name != nameof(GeneratedFixedMemberNames.SyncTablesInherited)
+                && property.Name != nameof(GeneratedFixedMemberNames.DbContextBaseMembers)
             )
             .SelectMany(property => (IReadOnlySet<string>)property.GetValue(null)!)
             .Distinct();
@@ -382,19 +383,21 @@ public sealed class GeneratedFixedMemberDriftTests
 
     /// <summary>
     /// 基底の 5 つの名簿（<see cref="GeneratedFixedMemberNames.BaseMembers"/> の元）が、Entity と EditModel の基底から派生クラスに見える
-    /// メンバー（object まで。private を除く）を、見える範囲とプロパティに隠されるかで分けたものと完全一致することを表明する
+    /// メンバー（object まで。private を除く）を、見える範囲とプロパティに隠されるかで分けたものと完全一致し、DbContext の名簿も
+    /// EF Core の DbContext から同じ読み方で得たものと完全一致することを表明する
     /// </summary>
     /// <remarks>
     /// 基底にメンバーが増えたのに名簿へ足し忘れると、その名前の列・ナビゲーションの宣言が基底を隠し、利用者のビルドに CS0108 が出る。
     /// 違う名簿へ足すと、<c>new</c> が余って CS0109 が出るか、層を別のプロジェクトへ置いた利用者のビルドにだけ警告が出る。
     /// </remarks>
     [Fact(
-        DisplayName = "基底の名簿は、Entity と EditModel の基底から見えるメンバーを、見える範囲とプロパティに隠されるかで分けたものと完全一致する"
+        DisplayName = "基底の名簿は、Entity・EditModel・DbContext の基底から見えるメンバーを、見える範囲とプロパティに隠されるかで分けたものと完全一致する"
     )]
     public void BaseMembers_ShouldMatchMembersVisibleFromBases()
     {
         var entity = MembersVisibleFrom(typeof(QuickER.Runtime.EntityBaseCore));
         var editModel = MembersVisibleFrom(typeof(QuickER.Runtime.EditModelBaseCore<>));
+        var dbContext = MembersVisibleFrom(typeof(Microsoft.EntityFrameworkCore.DbContext));
 
         using (new AwesomeAssertions.Execution.AssertionScope())
         {
@@ -418,6 +421,9 @@ public sealed class GeneratedFixedMemberDriftTests
                         .Except(editModel.Outside)
                         .Except(editModel.Internal)
                 );
+            GeneratedFixedMemberNames
+                .DbContextBaseMembers.Should()
+                .BeEquivalentTo(dbContext.Outside);
         }
     }
 

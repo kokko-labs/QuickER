@@ -249,7 +249,7 @@ internal static partial class EditModelScenarioRows
     }
 }
 
-/// <summary>表示用の変換のフックの呼び出しを記録する NodeMapper の手書き部分</summary>
+/// <summary>表示用の変換と読み込みのフックの呼び出しを記録する NodeMapper の手書き部分</summary>
 public sealed partial class NodeMapper
 {
     /// <summary>記録中の呼び出し（変換は親と子の Mapper を別に作るので、インスタンスでなくスレッドに置く）</summary>
@@ -279,4 +279,29 @@ public sealed partial class NodeMapper
 
     partial void OnDisplayEntityApplied(NodeEditModel editModel, NodeEntity entity) =>
         _displayApplied?.Add((editModel, entity));
+
+    /// <summary>記録中の読み込みの呼び出し（置き場所の理由は <see cref="_displayApplied"/> と同じ）</summary>
+    [ThreadStatic]
+    private static List<NodeEditModel>? _loaded;
+
+    /// <summary>読み込みの間に呼ばれた <c>OnEditModelLoaded</c> の EditModel を、呼ばれた順に返す</summary>
+    internal static IReadOnlyList<NodeEditModel> RecordLoaded(Action load)
+    {
+        var calls = new List<NodeEditModel>();
+        _loaded = calls;
+
+        try
+        {
+            load();
+        }
+        finally
+        {
+            _loaded = null;
+        }
+
+        return calls;
+    }
+
+    partial void OnEditModelLoaded(NodeEntity entity, NodeEditModel editModel) =>
+        _loaded?.Add(editModel);
 }

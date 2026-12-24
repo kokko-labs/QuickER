@@ -127,6 +127,16 @@ internal static class EditModelOpSequenceNotGenerated
                     .Within(WholeScope),
                 NotGenerated
                     .Accepted(
+                        "self-reference-rows",
+                        "自己参照の表の行（行が、同じ型の行の子の一覧に入る世界）と、行を自分の下へ入れる手",
+                        "3 つの世界の表は型の違う親子だけで、行が自分の下に来る形を作れない。輪になる手は入れる時点で例外になり、列はそこで"
+                            + "終わるので、手を重ねても新しい状態に届かない（src/QuickER.Runtime/CLAUDE.edit-model.md「自己参照の輪と親の親」）。輪にならない"
+                            + "自己参照の行の手は、親子の型が違う行と同じ枝を通る。入口ごとの断りと断られた後の戻し・保存は決まった形の行が受け持つ",
+                        "`table:EditModelScenarios`"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
                         "binary-edit-after-build",
                         "組み立ての後・受け入れの前にバイナリ（byte[]）の列を編集する",
                         "組み立ての後に編集した列かの判定は setter と同じ比べ方（object.Equals）で、値オブジェクトは値・配列は参照で比べる。エンジンの"

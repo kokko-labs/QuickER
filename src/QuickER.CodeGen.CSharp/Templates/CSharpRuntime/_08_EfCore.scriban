@@ -76,7 +76,7 @@ public partial class QuickErDbContext : DbContext
 {{~ for db_set in ef_core.db_sets ~}}
 
     /// <summary>DbSet for {{ db_set.entity_class_name }}.</summary>
-    public DbSet<{{ db_set.entity_class_name }}> {{ db_set.property_name }} => Set<{{ db_set.entity_class_name }}>();
+    public {{ hiding_modifier db_set.property_name db_context_base_members }}DbSet<{{ db_set.entity_class_name }}> {{ db_set.property_name }} => Set<{{ db_set.entity_class_name }}>();
 {{~ end ~}}
 
     /// <summary>The model annotation that SQL Server's <c>UseSqlOutputClause</c> sets on an entity type (Microsoft.EntityFrameworkCore.SqlServer is not referenced).</summary>

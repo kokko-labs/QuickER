@@ -550,7 +550,11 @@ The parent reference property raises a change notification when a different pare
 Within one load (one call of `CreateEditModels`, `CreateEditModel` or `ApplyToEditModel`), rows that share a parent share one parent edit model.
 A parent table with a single-column primary key is matched by that key, whichever column the relationship references, so two relationships that point at the same parent row give one parent edit model.
 A parent table without a single-column primary key is matched by the column the relationship references, so two relationships that point at the same row give one parent edit model each.
+Parents of parents (an order line's order, and that order's customer) are loaded the same way.
+When the same parent arrives both with and without its own parent loaded, the missing one is filled in from the one that has it.
 Pass the same `EditModelLoadContext` to several calls to share parents across them.
+When entities linked by their foreign keys put a row below itself (a self-referencing table), the load does not show that row again below itself.
+Column values are never changed, so foreign keys that form a ring load as they are, and you can correct them by editing the foreign key.
 The parent edit model is for display alongside the row.
 Saving the row does not write it: `ApplyToEntity` leaves the entity's parent reference alone, and an edit to the parent is saved only through the parent's own repository.
 

@@ -302,7 +302,7 @@ public static class GeneratedFixedMemberNames
             "AbandonRowEdit",
             "AcceptSaved",
             "AcceptSavedApplied",
-            "AppliedEntity",
+            "AppliedRow",
             "AppliedRowWritten",
             "ClearRemainingInputErrors",
             "DatabaseCheckGeneration",
@@ -318,8 +318,10 @@ public static class GeneratedFixedMemberNames
             "MarkDescendantAdded",
             "MarkSubtreeAdded",
             "NotEditedSinceApplied",
+            "NoteRowsBelow",
             "RaiseParentCollectionChanged",
             "RaisePositionChanged",
+            "RefuseRowAbove",
             "ReleaseSetAsideRows",
             "RememberApplied",
             "RememberStoredValues",
@@ -345,6 +347,7 @@ public static class GeneratedFixedMemberNames
             "Finalize",
             "GetChildren",
             "SetBinaryValueObjectInput",
+            "SetChild",
             "SetChildren",
             "SetParsedInput",
             "SetParsedValueObjectInput",
@@ -391,6 +394,54 @@ public static class GeneratedFixedMemberNames
             .. StateTransferReserved,
             .. EntityJsonVisibleBase,
             .. BaseMembers,
+        ]);
+
+    /// <summary>EF Core の DbContext の基底（object まで）が宣言し、同じ名前のプロパティに隠され、派生クラスから見えるメンバーの名前</summary>
+    /// <remarks>
+    /// <para>
+    /// DbSet の名前がこの名簿にあれば、テンプレート <c>_08_EfCore.scriban</c> の宣言に <c>new</c> を付ける（表 <c>saved_changes</c> の
+    /// <c>SavedChanges</c> など）。DbSet の名前は複数形なので、当たるのは s で終わる名前だけ。当たる名前（<c>Equals</c>・
+    /// <c>ReferenceEquals</c>・<c>SaveChanges</c>・<c>SavedChanges</c>・<c>SavingChanges</c>）は EF Core 5 からある。
+    /// </para>
+    /// <para>
+    /// Entity と EditModel のメンバーではないので、<see cref="EntityAndEditModelMembers"/> には入れない。
+    /// </para>
+    /// </remarks>
+    public static IReadOnlySet<string> DbContextBaseMembers { get; } =
+        Create([
+            "Add",
+            "AddAsync",
+            "AddRange",
+            "AddRangeAsync",
+            "Attach",
+            "AttachRange",
+            "ChangeTracker",
+            "ConfigureConventions",
+            "ContextId",
+            "Database",
+            "Dispose",
+            "DisposeAsync",
+            "Entry",
+            "Equals",
+            "Find",
+            "FindAsync",
+            "GetHashCode",
+            "GetType",
+            "MemberwiseClone",
+            "Model",
+            "OnConfiguring",
+            "OnModelCreating",
+            "ReferenceEquals",
+            "Remove",
+            "RemoveRange",
+            "SaveChanges",
+            "SaveChangesAsync",
+            "SaveChangesFailed",
+            "SavedChanges",
+            "SavingChanges",
+            "ToString",
+            "Update",
+            "UpdateRange",
         ]);
 
     /// <summary>

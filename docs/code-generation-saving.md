@@ -164,6 +164,14 @@ Adding an instance it already holds, or assigning one to another position, throw
 `AddRange`, `InsertRange` and the constructor check the whole list first, and refuse it without inserting anything when one of its instances is already held or listed twice.
 An edit made while the row was out counts as it would on screen, here and in `Clear()`: a row that comes back `Unchanged` comes back `Updated` instead, so the next save writes the edit.
 
+**A row of a self-referencing table cannot be put below itself.**
+Making a row a child of itself, or of a row below it, throws an `InvalidOperationException` and changes nothing.
+This holds for adding to a child collection, replacing an element, assigning a whole collection, and assigning a one-to-one child.
+A row taken out with `Remove()` and not saved yet still counts as below its old parent, because the next save deletes it there, so swapping the two by removing the child and then putting the parent under it is refused as well.
+After the refusal, the row you removed still waits to be deleted.
+Adding the same instance back to its old collection cancels the deletion; saving without adding it back deletes the row and the rows below it.
+To change a row's parent, load all the rows into one collection (`mapper.CreateEditModels(await repository.GetAllAsync())`), change the foreign key column, and save.
+
 `Clear()` is the exception: it is a wipe of the display, not a delete, so it also **drops the deletions that were pending**.
 Rows set aside by an earlier `Remove()` no longer reach the save.
 Releasing the tracking list without restoring them would be worse: they would stay marked `Removed` with nothing left to undo it, and adding such an instance back would put a silent deletion target into the collection.

@@ -353,13 +353,14 @@ internal sealed class ScribanCSharpRenderer
             ["edit_model_classes"] = model.EditModelClasses,
             ["mapper_classes"] = model.MapperClasses,
             ["repository_classes"] = model.RepositoryClasses,
-            // 列・ナビゲーションの宣言が隠す基底のメンバーの名前。外から見えるものはテンプレートの関数 hiding_modifier が new を付け、
+            // 列・ナビゲーション・DbSet の宣言が隠す基底のメンバーの名前。外から見えるものはテンプレートの関数 hiding_modifier が new を付け、
             // internal のものは、見えるかが利用者のプロジェクトの分け方で変わるので hiding_warning_off / _on が警告を止める
             ["entity_base_members"] = GeneratedFixedMemberNames.EntityBaseMembers,
             ["entity_base_internal_members"] = GeneratedFixedMemberNames.EntityBaseInternalMembers,
             ["edit_model_base_members"] = GeneratedFixedMemberNames.EditModelBaseMembers,
             ["edit_model_base_internal_members"] =
                 GeneratedFixedMemberNames.EditModelBaseInternalMembers,
+            ["db_context_base_members"] = GeneratedFixedMemberNames.DbContextBaseMembers,
             ["include_data_annotations"] = options.IncludeDataAnnotations,
             ["include_json_ignore_on_parent_navigation"] =
                 options.IncludeJsonIgnoreOnParentNavigation,
