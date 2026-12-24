@@ -1182,22 +1182,24 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// DDL が普通の列で作った表 pk_calc を、計算列 calc を持つ表へ作り直して 1 行（id, base は <paramref name="values"/>）入れる文。
-    /// 主キーは <paramref name="primaryKey"/> の列（既定は id だけ）
+    /// 主キーは <paramref name="primaryKey"/> の列（既定は id だけ）。<paramref name="uniqueName"/> があれば、その名前の一意制約を calc に張る
     /// </summary>
     private static string RecreateComputedPrimaryKeyTableSql(
         string dialect,
         string shape,
         string values = "1, 1",
-        string[]? primaryKey = null
+        string[]? primaryKey = null,
+        string? uniqueName = null
     )
     {
         var type = X.IntType(dialect);
         var q = (string identifier) => X.Quote(dialect, identifier);
+        var unique = uniqueName is null ? "" : $", CONSTRAINT {q(uniqueName)} UNIQUE ({q("calc")})";
         var key = string.Join(", ", (primaryKey ?? ["id"]).Select(q));
 
         return $"DROP TABLE {q("pk_calc")};\n"
             + $"CREATE TABLE {q("pk_calc")} ({q("id")} {type} NOT NULL, {q("base")} {type} NULL, "
-            + $"{ComputedColumnDefinition(dialect, shape)}, CONSTRAINT {q("PK_pk_calc")} PRIMARY KEY ({key}));\n"
+            + $"{ComputedColumnDefinition(dialect, shape)}, CONSTRAINT {q("PK_pk_calc")} PRIMARY KEY ({key}){unique});\n"
             + X.Insert(dialect, "pk_calc", ["id", "base"], values);
     }
 

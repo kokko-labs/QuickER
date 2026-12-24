@@ -2895,6 +2895,197 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 W4・W5: 同じ名前で外した一意制約が 2 つあっても、組の列の集合と並びが合うときだけ違反にしない"
+    )]
+    // DB の n(v, w) を外す作り直しと、同じ名前で v, w の一意性を作るはずだった追加の組だけが W5 の例外
+    [InlineData("n:v,w>v,w,x + n:v,w", false, false)]
+    // 集合が同じなら W5 は並びを見ないが、W4 は残る一意制約と同じ並びの項目を求める
+    [InlineData("n:v,w>v,w,x + n:w,v", true, false)]
+    // 作り直しだけ・列の集合が違う追加・名前が違う追加は、作り直しの外しすぎ
+    [InlineData("n:v,w>v,w,x", true, true)]
+    [InlineData("n:v,w>v,w,x + n:v,x", true, true)]
+    [InlineData("n:v,w>v,w,x + m:v,w", true, true)]
+    // 組に入らない 3 つ目の項目は、組が隠さない
+    [InlineData("n:v,w>v,w,x + n:v,w + n:x", false, true)]
+    // 作り直しの無い追加だけの組は、例外に入らない
+    [InlineData("n:v,w + n:v,x", false, true)]
+    // 組があっても、重なる相手として名指しした表が別なら例外に入らない
+    [InlineData("n:v,w>v,w,x + n:v,w", false, true, "u")]
+    public void SameNameUniqueExclusions_AreJudgedByColumns(
+        string excluded,
+        bool remainingViolation,
+        bool collisionViolation,
+        string collidingTable = "t"
+    )
+    {
+        var live = new ExpectationSchema();
+        live.Table(
+            "t",
+            ExpectationSchema.Pk("id", "NUMBER(10)"),
+            ExpectationSchema.NotNull("v", "NUMBER(10)"),
+            ExpectationSchema.NotNull("w", "NUMBER(10)"),
+            ExpectationSchema.NotNull("x", "NUMBER(10)")
+        );
+        live.Unique("t", "n", "v", "w");
+
+        static SchemaDiffItem Unique(
+            SchemaDiffKind kind,
+            string name,
+            string columns,
+            SchemaDiffItem? replaced = null
+        ) =>
+            new()
+            {
+                Kind = kind,
+                TableName = "t",
+                UniqueConstraintName = name,
+                UniqueConstraintColumns = columns.Split(','),
+                ReplacedUniqueConstraint = replaced,
+                Description = $"{kind} {name} ({columns})",
+            };
+
+        // 「名前:列」は追加、「名前:DB の列>新しい列」は作り直し
+        static SchemaDiffItem Item(string text)
+        {
+            var (name, columns) = (text.Split(':')[0], text.Split(':')[1].Split('>'));
+
+            return columns.Length == 1
+                ? Unique(SchemaDiffKind.AddUniqueConstraint, name, columns[0])
+                : Unique(
+                    SchemaDiffKind.AlterUniqueConstraint,
+                    name,
+                    columns[1],
+                    Unique(SchemaDiffKind.DropUniqueConstraint, name, columns[0])
+                );
+        }
+
+        SchemaDiffItem[] items = [.. excluded.Split(" + ").Select(Item)];
+        var verdict = SyncPlanStaticRules.Evaluate(
+            DialectNames.Oracle,
+            live.Entities,
+            live.Relationships,
+            items,
+            new SyncPlan
+            {
+                Steps = [],
+                ExcludedItems = items,
+                Warnings =
+                [
+                    new SyncPlanWarning(
+                        SyncPlanWarningKind.ConstraintNameCollision,
+                        "t",
+                        $"n ({collidingTable})"
+                    ),
+                    new SyncPlanWarning(
+                        SyncPlanWarningKind.SelectedItemRequiresUnselectedItem,
+                        "t",
+                        "n (n)"
+                    ),
+                ],
+            },
+            SyncPlanExpectationCapabilities.Get(DialectNames.Oracle)
+        );
+
+        bool Violates(string prefix) =>
+            verdict.Violations.Any(v => v.StartsWith(prefix, StringComparison.Ordinal));
+
+        (Violates(SyncPlanStaticRules.W4Prefix), Violates(SyncPlanStaticRules.W5Prefix))
+            .Should()
+            .Be(
+                (remainingViolation, collisionViolation),
+                $"{excluded}: {string.Join(" / ", verdict.Violations)}"
+            );
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 W1: 作り直しと同じ名前の型の食い違いの警告は、作り直しの新しい組か、計画が外して DB に残る古い組が食い違うときだけ正しい"
+    )]
+    // 計画が外した作り直し：DB に残る古い組（c.w → p2.id）か、新しい組（c.v → p.id）のどちらかが食い違えば正しい
+    [InlineData("excluded", "w", false)]
+    [InlineData("excluded", "v", false)]
+    // どちらの組も食い違わない名指しは、外した作り直しでも偽の警告
+    [InlineData("excluded", "x", true)]
+    // 計画に残る作り直しは古い組を DB に残さないので、古い組だけの食い違いは偽の警告
+    [InlineData("kept", "w", true)]
+    [InlineData("kept", "v", false)]
+    public void SpuriousTypeMismatchWarnings_JudgeBothSidesOnlyOfExcludedAlters(
+        string alter,
+        string changedColumn,
+        bool violation
+    )
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(DialectNames.Oracle);
+
+        static ExpectationSchema Schema()
+        {
+            var schema = new ExpectationSchema();
+            schema.Table("p", ExpectationSchema.Pk("id", "NUMBER(10)"));
+            schema.Table("p2", ExpectationSchema.Pk("id", "NUMBER(10)"));
+            schema.Table(
+                "c",
+                ExpectationSchema.Pk("id", "NUMBER(10)"),
+                ExpectationSchema.Nullable("v", "NUMBER(10)"),
+                ExpectationSchema.Nullable("w", "NUMBER(10)"),
+                ExpectationSchema.Nullable("x", "NUMBER(10)")
+            );
+
+            return schema;
+        }
+
+        var live = Schema();
+        live.Fk("p2", "c", "fk_b", ("id", "w"));
+        var target = Schema();
+        target.Fk("p", "c", "fk_b", ("id", "v"));
+        target.Col("c", changedColumn).DataType = "VARCHAR2(10)";
+        var items = new SchemaDiffService()
+            .Compute(
+                live.Entities,
+                live.Relationships,
+                target.Entities,
+                target.Relationships,
+                capabilities
+            )
+            .Items;
+        var foreignKey = items.Single(i => i.Kind == SchemaDiffKind.AlterForeignKey);
+        var column = items.Single(i => i.Kind == SchemaDiffKind.AlterColumn);
+        var verdict = SyncPlanStaticRules.Evaluate(
+            DialectNames.Oracle,
+            live.Entities,
+            live.Relationships,
+            [foreignKey, column],
+            new SyncPlan
+            {
+                Steps =
+                [
+                    new AlterColumnStep(
+                        new SelectedOrigin(column),
+                        "c",
+                        column.Column!,
+                        column.OldColumn!
+                    ),
+                ],
+                ExcludedItems = alter == "excluded" ? [foreignKey] : [],
+                Warnings =
+                [
+                    new SyncPlanWarning(
+                        SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
+                        "c",
+                        "fk_b"
+                    ),
+                ],
+            },
+            capabilities
+        );
+
+        verdict
+            .Violations.Any(v =>
+                v.StartsWith(SyncPlanStaticRules.W1Prefix, StringComparison.Ordinal)
+            )
+            .Should()
+            .Be(violation, $"{alter} {changedColumn}: {string.Join(" / ", verdict.Violations)}");
+    }
+
+    [Theory(
         DisplayName = "[Integration] 同期計画の静的な規則 R2: 外し直しの方言の DB が外部キーを張ったまま受ける列の型の変更だけを予言から外す（測った事実）"
     )]
     // MySQL：可変長の型を伸ばし、長さの頭のバイト数が変わらない変更だけを受ける（utf8mb4 は 1 文字 4 バイト）

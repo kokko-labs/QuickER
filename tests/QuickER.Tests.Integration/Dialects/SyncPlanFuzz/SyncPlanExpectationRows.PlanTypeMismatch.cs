@@ -631,8 +631,8 @@ internal static partial class SyncPlanExpectationRows
                     })
                 ),
             // 型の食い違いで外す外部キーの作り直し（古い外部キーが DB に残る）と、その古い外部キーと同じ定義の外部キーの追加。同じ定義の
-            // 外部キーを 2 本持てない方言（Oracle の ORA-02275）では、作り直しが外れると古い外部キーが残るので、追加も古い外部キーの削除を
-            // 前提にする項目として外す
+            // 外部キーを 2 本持てない方言（Oracle の ORA-02275）では、作り直しが外れると古い外部キーが残る。作り直しの古い側と追加は同じ定義の
+            // 外部キーを外す項目と作る項目の組なので、追加も外す
             Row(
                     "plan-type-mismatch-excluded-alter-keeps-live-fk-with-same-definition-as-added-fk",
                     "型の食い違い: 作り直しを外した外部キーと同じ定義の外部キーの追加は、同じ定義を 2 本持てない方言では外して名指しする",
@@ -658,7 +658,7 @@ internal static partial class SyncPlanExpectationRows
                     e.Excluded.Contains("AlterForeignKey *")
                         .Excluded.Contains("AddForeignKey *")
                         .Warnings.Contains("ForeignKeyColumnTypeMismatch(c): fk_x")
-                        .Warnings.Contains("SelectedItemRequiresUnselectedItem(c): fk_y (c.fk_x)")
+                        .Warnings.Contains("ForeignKeyReplacementWithdrawn(c): fk_x → fk_y")
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
@@ -669,10 +669,10 @@ internal static partial class SyncPlanExpectationRows
                     })
                 ),
             // 上と同じ形で、足す外部キーが SET NULL・子の列が NOT NULL。SET NULL を作れる方言（Oracle）は外さずに警告だけを出すが、
-            // 外部キーの追加が同じ定義の重なりで外れたら、計画に無い外部キーの SET NULL の警告は残さない（警告は外し終えた項目で 1 回だけ決める）
+            // 外部キーの追加が組の相手と一緒に外れたら、計画に無い外部キーの SET NULL の警告は残さない（警告は外し終えた項目で 1 回だけ決める）
             Row(
                     "plan-type-mismatch-excluded-add-with-same-definition-is-not-warned-for-set-null",
-                    "型の食い違い: 同じ定義の重なりで外した SET NULL の外部キーの追加には、SET NULL の警告を残さない",
+                    "型の食い違い: 同じ定義の外部キーの作り直しと一緒に外した SET NULL の外部キーの追加には、SET NULL の警告を残さない",
                     DialectNames.Oracle
                 )
                 .Live(s =>
@@ -695,7 +695,7 @@ internal static partial class SyncPlanExpectationRows
                 .Expect(e =>
                     e.Excluded.Contains("AlterForeignKey *")
                         .Excluded.Contains("AddForeignKey *")
-                        .Warnings.Contains("SelectedItemRequiresUnselectedItem(c): fk_y (c.fk_x)")
+                        .Warnings.Contains("ForeignKeyReplacementWithdrawn(c): fk_x → fk_y")
                         .Warnings.Absent("SetNullOnNotNullColumn*")
                 )
                 .OnRealDatabase(r =>

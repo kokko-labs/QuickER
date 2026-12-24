@@ -8,7 +8,7 @@ namespace QuickER.Provider.Sync.Selection;
 /// <param name="state">
 /// いま選んでいる項目の並び（前の規則の取り下げを当てた後の並び）と、その並びの同期後の事実
 /// </param>
-/// <param name="context">選んだ項目に依らない文脈</param>
+/// <param name="context">除外の周で変わらない文脈</param>
 /// <returns>
 /// 取り下げの並び（当てる順。外す項目が無ければ空）。警告の並びと外した項目の並びは、この並びで決まる
 /// </returns>

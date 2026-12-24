@@ -23,6 +23,9 @@ internal static class PlanSelection
     /// <param name="capabilities">対象方言の同期ケーパビリティ</param>
     /// <param name="context">計画の入力（無ければ <c>null</c>）</param>
     /// <param name="liveSchema">DB の今の図（<paramref name="context"/> から作ったもの）</param>
+    /// <param name="promisedKeys">
+    /// 利用者が選んだ項目が作るはずだったキー（一意制約か主キー）の列の集合（<see cref="PromisedKeys.Of"/>。計画器が取り下げる前の項目から決める）
+    /// </param>
     /// <param name="warnings">外した項目の名指しの警告を積む先</param>
     /// <param name="excluded">外した項目を積む先</param>
     /// <returns>
@@ -37,6 +40,7 @@ internal static class PlanSelection
         SyncDialectCapabilities capabilities,
         SyncPlanContext? context,
         LiveSchema? liveSchema,
+        IReadOnlySet<KeyColumnsId> promisedKeys,
         List<SyncPlanWarning> warnings,
         List<SchemaDiffItem> excluded
     )
@@ -44,9 +48,10 @@ internal static class PlanSelection
         // ALTER COLUMN か FK の後付けのどちらかができない方言はテーブル再構築が必要になる
         var isRebuildDialect = TableRebuildDialects.Requires(capabilities);
 
-        // 選んだ項目を外す規則が読む文脈（選んだ項目に依らないので、除外の周の前に 1 回だけ作る）。テーブル再構築の方言では、
+        // 選んだ項目を外す規則が読む文脈（除外の周で変わらないので、周の前に 1 回だけ作る）。テーブル再構築の方言では、
         // 作り直さない表も求める：取込が捨てた表の中の物（図に無い列・外部キー）がある表（作り直すと捨てた物がデータごと黙って
         // 消える）と、DB の外で登録した照合順序・関数を使う物があって作り直せない表（QuickER の接続では作り直しが必ず巻き戻る）
+        List<SchemaDiffItem> chosen = [.. items.Where(i => i.IsSelected)];
         var selectionContext = new SelectionContext
         {
             Capabilities = capabilities,
@@ -59,13 +64,15 @@ internal static class PlanSelection
             RebuildBlockedTables = isRebuildDialect
                 ? AsReadOnlyTables(CollectRebuildBlockedTables(context, liveSchema))
                 : EmptyTables,
+            ForeignKeyReplacements = ForeignKeyReplacements.Of(chosen, capabilities),
+            PromisedKeys = promisedKeys,
         };
 
         // 選択済みの項目のみを対象にする（未選択は完全に除外）。計画に載せられない項目を、何も外れなくなるまで繰り返して外し、
         // 名指しする（ExcludeUntilStable）。外部キー・一意制約の作り直しはその後で DROP と ADD の 2 項目へ展開し、以降は通常の差分
         // として扱う（展開の前に判定する＝作り直しを外すときは削除と追加をまとめて外し、削除だけが走って制約が消えたまま残らない）
         var (settled, projections) = ExcludeUntilStable(
-            [.. items.Where(i => i.IsSelected)],
+            chosen,
             selectionContext,
             warnings,
             excluded
@@ -238,7 +245,7 @@ internal static class PlanSelection
     /// ここだけ（除外の関数をこの周の外から呼ばない）
     /// </summary>
     /// <param name="selected">選択済みの項目（外部キー・一意制約の作り直しは展開前）</param>
-    /// <param name="context">選んだ項目に依らない文脈（選んだ項目に依らないので呼び出し側が 1 回だけ作る）</param>
+    /// <param name="context">除外の周で変わらない文脈（周の前に呼び出し側が 1 回だけ作る）</param>
     /// <param name="warnings">名指しの警告を積む先</param>
     /// <param name="excluded">外した項目を積む先</param>
     /// <returns>周が止まったときの状態（残す項目と、その並びの同期後の事実）</returns>
@@ -271,7 +278,10 @@ internal static class PlanSelection
     /// DB の外の物で作り直せない表＝<see cref="SelectionRules.ExcludeRebuildsBlockedByExternalDefinition"/>。再構築の方言だけ）・同期後に両端の型が
     /// 食い違う外部キーの追加・作り直し（<see cref="SelectionRules.ExcludeForeignKeysWithPostSyncTypeMismatch"/>。逐次 DDL の方言だけ）・
     /// 子の列が同期後に NOT NULL になる SET NULL の外部キーの追加・作り直し
-    /// （<see cref="SelectionRules.ExcludeSetNullForeignKeysOnNotNullColumns"/>。作れない方言だけ）。
+    /// （<see cref="SelectionRules.ExcludeSetNullForeignKeysOnNotNullColumns"/>。作れない方言だけ）・作り直さない表が断る型の列の追加
+    /// （<see cref="SelectionRules.ExcludeAddColumnsRefusedByTableTypes"/>）・流すと、選んだ項目が作るはずだった列の集合の一意性が DB から消える、一意制約の
+    /// 削除・作り直しと主キーの変更（<see cref="SelectionRules.ExcludeRemovalsLosingPromisedKeys"/>）・同じ定義の外部キーを外す項目と作る項目の、もう片方が外れた項目
+    /// （<see cref="SelectionRules.ExcludeSplitForeignKeyReplacements"/>）。後ろの 2 つは、どの規則が作る側を外しても見えるように最後に置く。
     /// </para>
     /// <para>
     /// 繰り返す理由：どの除外の判定も、ほかの選んだ項目を材料にする。名前の重なりの判定（<see cref="RemainingLiveConstraints"/>）は
@@ -338,7 +348,7 @@ internal static class PlanSelection
     /// 先回りの並び：いま選んでいる項目に、周の規則のうち <see cref="SelectionRules.MonotoneRounds"/> を何も外れなくなるまで当てた並びの状態
     /// </summary>
     /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
-    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="context">除外の周で変わらない文脈</param>
     /// <remarks>
     /// <para>
     /// 最終の計画の並びの見込みで、最終の計画の並びを含むとは限らない。例：SQL Server で、既定の主キー名が重なる主キーの変更 2 つと、
@@ -366,7 +376,7 @@ internal static class PlanSelection
     /// 先回りの並び（<see cref="SettleMonotoneRules"/>）の、作り直す表の集合（<see cref="TableRebuildSynthesis.RebuiltTables"/>）
     /// </summary>
     /// <param name="items">いま選んでいる項目の並び（作り直しは展開前）</param>
-    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="context">除外の周で変わらない文脈</param>
     /// <param name="liveSchema">DB の今の図</param>
     /// <remarks>
     /// <para>
@@ -376,10 +386,22 @@ internal static class PlanSelection
     /// 作り直さない表を作り直しの形で試して、列の追加を偽の警告つきで外したまま残す。
     /// </para>
     /// <para>
-    /// この集合は、最終の計画の作り直す表を含む（作り直す表を計画する方言は SQLite だけ）。先回りの規則のうち単調でない 2 つが崩さないため。
+    /// この集合は、最終の計画の作り直す表を含む（作り直す表を計画する方言は SQLite だけ）。先回りの規則のうち単調でない 3 つが崩さないため。
     /// 列が残らない表の規則：先回りから除いた規則のうち列の削除を外すのはビューの規則と位置の規則で、どちらも原因の表の列の削除を全部外すので、
     /// 先回りが外した列の削除が最終の計画に残ることは無い。SET NULL の規則：SQLite では何も外さない
     /// （<see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/> が <c>false</c>）。
+    /// </para>
+    /// <para>
+    /// 外部キーを外す項目と作る項目の組の規則（<see cref="SelectionRules.ExcludeSplitForeignKeyReplacements"/>）も崩さない。組は周の前に決めて変わらず、
+    /// この規則が外すのは、組の相手が並びに無い項目だけ。先回りで相手を外したのは、相手を最終の計画からも外す規則（列が残らない表の規則と SET NULL の規則は SQLite で外部キーの項目を
+    /// 外さず、作るはずだった列の集合の規則は SQLite では何も外さない）なので、この規則が先回りで外した項目は、最終の計画でも相手が無く、同じ規則が外す。
+    /// </para>
+    /// <para>
+    /// 作るはずだった列の集合のキーを外す項目の規則（<see cref="SelectionRules.ExcludeRemovalsLosingPromisedKeys"/>）は、SQLite では
+    /// 何も外さないので、作り直す表を減らさない：この規則が見る集合の列は DB に
+    /// 在り、図にも在るので、集合を作る項目を外すのは、表の作り直しをまるごと外す規則（取込が捨てた物のある表・DB の外の物で作り直せない表）だけで、
+    /// 同じ表のキーを外す項目も同じ規則が一緒に外す（制約の名前の規則は、名前の範囲の無い SQLite では掛からず、計算列を主キーへ入れる変更も
+    /// SQLite では外れない）。
     /// </para>
     /// </remarks>
     internal static IReadOnlySet<string> RebuiltTablesAfterMonotoneRules(
@@ -395,7 +417,7 @@ internal static class PlanSelection
 
     /// <summary>除外の周の本体：規則を流して取り下げを当て、並びが変わるたびに状態を作り直す</summary>
     /// <param name="selected">最初の並び</param>
-    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="context">除外の周で変わらない文脈</param>
     /// <param name="warnings">外した項目の名指しを積む先</param>
     /// <param name="excluded">外した項目を積む先</param>
     private sealed class Rounds(

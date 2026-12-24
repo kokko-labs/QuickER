@@ -45,6 +45,7 @@
   - 予告の警告があれば合格にする上の判定は警告そのものの正しさを見ないので、偽の警告が「予言された失敗」として通っていた（P5-2 の試運転の L4）。W1 は、警告が DB にある別の外部キーの名前を名指しする誤り（足す外部キーの名前の取り違え）も捕まえた。
   - 警告が名指しする選んだ追加・作り直しは、計画が外した項目（`SyncPlan.ExcludedItems`）からも探す。実 DB のランナーは外した項目を選んだ項目から除いて規則へ渡すので、親の表だけを変える作り直しを型の食い違いで外すと、DB にある同じ名前の外部キー（古い親）の組で判定して偽の違反にしていた（制約の形の水準の MySQL の 1500 種の種 645 で見つかった。期待の行 `plan-type-mismatch-parent-retargeted-alter-is-excluded-and-named` が実 DB で固定する）。
   - 実 DB の総当たりも、DB に依らないこの規則の違反（頭 `static W1:`）だけは結果へ加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）。
+  - 計画が外した作り直しは、DB に同じ名前の古い定義の外部キーを残し、警告はその外部キーも名指しする。そこで、新しい組か DB に残る古い組のどちらかが食い違えば正しい。計画に残る作り直しは新しい組だけで見る（境目は `SyncPlanFuzzOracleTests` の表）。
 - 警告の正しさの規則 W2（`SyncPlanStaticRules.ReplacedUniquesNotDropped`・違反の頭 `static W2:`）も、予言の有無に依らず掛ける：`UniqueConstraintReplacedByPrimaryKey` が名指しした一意制約は、計画の文の列で、その表の主キーの付与より前に外されている。
   - 警告は「新しい主キーが置き換えるので外す」と告げる。外す文が計画に無いと、Oracle で主キーの付与が ORA-02261 で断られる。警告は失敗を予告しない種類で、文を順に当てる規則（R9 は足す一意制約の側だけ）は主キーの付与と残る一意制約の重なりを見ないので、警告と文の食い違いを直接見る。
   - 照合は、警告の表の一意制約の削除の文のうち、警告の Detail の末尾が文の構成列の並び（`(列, …)`）と同じもの。Detail を列へ分けて読まない（括弧・カンマを含む列名で取り違えない）。
@@ -55,15 +56,18 @@
   - 名前の重なりの欄は Detail の「名前 (表.名前, …)」の、「.名前」で終わり前の部分が DB 側の図にあるその名前の外部キーか一意制約の表である欄。外す理由がほかにもある項目（列・表・主キーの欄）と、名前に「 (」「, 」「)」を含む制約は判定しない（生成器と期待の行は作らない）。
   - 実 DB の結果にも加える（W1 と同じ）。
 - 警告の正しさの規則 W4（`SyncPlanStaticRules.RemainingUniqueOverExclusions`・違反の頭 `static W4:`）も、予言の有無に依らず掛ける：計画が同期後も残る DB の一意制約を前提に外して `SelectedItemRequiresUnselectedItem`（Detail「追加する制約の名前 (残る一意制約の名前, …)」）で名指しした一意制約の追加・作り直しは、名指しした DB の一意制約と同じ列の並びを持つ。並びが違えば、DB が別の制約として持てる追加を外しすぎている（5 方言とも並び違いの一意制約を別の制約として持つ＝`src/QuickER.Provider/CLAUDE.md`「一意制約の差分」）。
-  - 欄に「.」を含むもの（名前の重なり＝W3・足りない列）と「PRIMARY KEY」がある項目と、名指しした一意制約が DB 側の図に無い欄は判定しない。比べ方は列名の並びを `SchemaNames.AreSame` で 1 つずつ（製品の比べ方を呼ばない）。
+  - 欄に「.」を含むもの（名前の重なり＝W3・足りない列）と「PRIMARY KEY」がある項目と、名指しした一意制約が DB 側の図に無い欄は判定しない。比べ方は列名の並びを `SchemaNames.AreSame` で 1 つずつ（製品の比べ方を呼ばない）。同じ名前の外した項目が 2 つ以上あれば、どれか 1 つの並びが同じならよい（警告は名前だけで項目を指す）。
   - 製品が残る一意制約の重なりを列集合で比べていた間は、残る (c, d) を前提に (d, c) の追加を外しても、静的な規則は外した項目を見ないので予言にも D9 にも現れなかった。生成器の水準 `reordered-unique-twin-add`（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」の 13 本目の列）と組んで網が DB なしに捕まえる。実 DB の結果にも加える（W1 と同じ）。
 - 警告の正しさの規則 W5（`SyncPlanStaticRules.CollidingNameOverExclusions`・違反の頭 `static W5:`）も、予言の有無に依らず掛ける：計画が作る制約どうしの名前の重なりで外して `ConstraintNameCollision`（Detail「重なる制約名 (その名前の制約を作る表, …)」）で名指しした項目は、その名前の制約を本当に作り、名指しした表の、計画が作る制約（か、外した項目自身のほかの制約）と、方言の名前の範囲（R4 と同じ `NameScopeCollides`）と名前の比べ方（`SameConstraintName`）で重なる。
   - 項目が作る制約の名前は W6 と同じ `CreatedNames`（既定の主キー名は製品の `ConstraintNames.PrimaryKey`・識別子の上限で縮めた実効名）。MySQL の主キーは数えず、MySQL の同じ表の外部キーと一意制約は製品の保守側（除外）を許す（外しすぎは期待の行 `plan-diagram-constraint-name-unique-and-foreign-key-on-its-index` が見る）。
   - 名指しした重なる表がほかの規則で外れると、外した項目は重なる相手を失ったまま残る（外しすぎ。`src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」の残余）。静的な規則は外した項目を見ないので、外しすぎは予言にも D9 にも現れない。重なる制約を計画が作らない名指しを違反にして、この形を名指しする。生成器の水準 `default-pk-name-collision`・`diagram-constraint-name`（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」の 14・16 本目の列）と期待の行 `plan-default-pk-name-collision-*`・`plan-diagram-constraint-name-*` と組んで見る。実 DB の結果にも加える（W1 と同じ）。
-  - 製品が項目の順で最初の項目を残すだけだった間は、期待の行の 4 つの形（残した表の追加が後の周の名前の重なりで外れる・Oracle で主キーが置き換える一意制約に頼る表の追加・組をまたぐ取り下げ・どの候補も先回りに残らない組）で W5 が赤になった（2026-12-21。製品が先回りに残る候補だけを数え、戻す段を持つと 4 つとも緑）。
+  - 例外は 1 つだけ（`KeepsKeyRecreatedUnderSameName`）：目標の図が同じ表に同じ名前の一意制約を 2 本持ち、片方の作り直しがもう片方の追加と同じ列の集合を DB から外す形は、どちらも外して DB の一意制約を残すのが正しい。同じ名前で外した項目の全部がこの組に入り、重なる相手がその表自身のときだけ認める。例外の境目は `SyncPlanFuzzOracleTests` の表、製品の答えは期待の行 `plan-unique-replacement-same-name-twice-in-table` が固定する。
 - 警告の正しさの規則 W6（`SyncPlanStaticRules.HeldNameOverExclusions`・違反の頭 `static W6:`）も、予言の有無に依らず掛ける：計画が DB にある制約の名前との重なりで外して `ConstraintNameHeldInDatabase`・`ConstraintNameFreedByThisSync`（Detail「制約名 (その名前の制約を持つ表, …)」）で名指しした項目は、名指しした表の DB の制約（図の制約と、図に入らない制約の名前）と、方言の名前の範囲（R4 と同じ `NameScopeCollides`）と名前の比べ方（`SameConstraintName`）で本当に重なり、種類が最後の計画と合う（反映の後に名前が空くのは、計画がその主キーを外し、同じ名前を付け直さないときだけ）。
   - R4 が読む DB の制約の名前にも、図に入らない制約の名前（主キーの実際の名前・取込が図へ入れない制約）を入れる。名前の無い主キーは既定名とみなす。
   - 2 つの警告は、DB が断る文の予告に数えない（`NonPredictingWarnings`。外した後の計画は断られないため）。
+- 外部キーの改名の規則 W7（`SyncPlanStaticRules.SplitForeignKeyReplacements`・違反の頭 `static W7:`）も、予言の有無に依らず掛ける：選んだ項目に、同じ定義（子の表・親の表・列の組の集合）の外部キーを外す側と作る側の両方があるなら、計画はその定義の外部キーを DB から減らしすぎず、増やしすぎない。SQLite にも掛ける（作り直す表の外部キーの一覧で見る）。
+- 一意性の規則 W8（`SyncPlanStaticRules.LostPromisedKeys`・違反の頭 `static W8:`）も、予言の有無に依らず掛ける：選んだ項目が外して作り直す列の集合は、計画の後も一意制約か主キーのまま残る。`KeyRemovalWithdrawn` が名指しした一意制約・主キーは、計画へ戻すとその集合のキーが無くなる（無くならなければ外しすぎ）。
+  - SQLite にも掛ける。キーを外す項目の取り下げが 1 件でもあれば違反（SQLite では外す側と作る側が一緒に外れる）。
 - 選んでいない列の変更の規則 U1（`SyncPlanStaticRules.UnselectedColumnChanges`・違反の頭 `static U1:`）も、予言の有無に依らず掛ける：計画の列の変更の文（テスト側の写しのセクション `AlterColumn` の項目）は、DB の列の型と実効の NULL 許容（`ColumnNullability.AllowsNull`）を、選んだ項目が述べた変更と主キーの変更の NOT NULL 化のほかに変えない。
   - NULL 許容の変更を述べたとみなすのは、選んだ列の変更（計画が外した項目を除く）が、DB の列が計算列でなく（DB の計算列の NULL 許容は差分に出さない）実効の NULL 許容の違いを述べ、文がその値を書くときと、選んだ主キーの変更（外した項目を除く）の新しい主キーにその列が入り、文が NOT NULL にするとき。型は、選んだ列の変更（NULL 許容化だけを外して型の変更を残す代わりの項目の元の項目を含む）が DB と違う型を述べ、文がその型を書くとき。
   - 判定は製品の項目の列の複製を読まず、選んだ項目の宣言（変更前の列が計算列か・図の列の実効の値）と DB 側の図から独立に決める。実 DB の表明 4（取り込み直した DB の列の属性の差）を、計画の文と DB 側の図だけで DB なしに写したもの。

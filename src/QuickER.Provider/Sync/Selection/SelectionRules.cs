@@ -8,7 +8,7 @@ namespace QuickER.Provider.Sync.Selection;
 /// <remarks>
 /// <para>
 /// 規則は 1 つ 1 ファイル（<c>SelectionRules.{規則}.cs</c>）に置く。どれも、いま選んでいる項目とその同期後の事実
-/// （<see cref="SelectionState"/>）と、選んだ項目に依らない文脈（<see cref="SelectionContext"/>）を受け取り、取り下げ
+/// （<see cref="SelectionState"/>）と、除外の周で変わらない文脈（<see cref="SelectionContext"/>）を受け取り、取り下げ
 /// （<see cref="Withdrawal"/>）を返すだけで、受け取った並びも警告・外した項目の一覧も書き換えない。同期後の事実は状態から読み、
 /// 規則が自分で求め直さない。
 /// </para>
@@ -54,6 +54,8 @@ internal static partial class SelectionRules
         ExcludeForeignKeysWithPostSyncTypeMismatch,
         ExcludeSetNullForeignKeysOnNotNullColumns,
         ExcludeAddColumnsRefusedByTableTypes,
+        ExcludeRemovalsLosingPromisedKeys,
+        ExcludeSplitForeignKeyReplacements,
     ];
 
     /// <summary>
@@ -74,9 +76,11 @@ internal static partial class SelectionRules
     /// 入れると周が自分を呼び返す。
     /// </para>
     /// <para>
-    /// 残る規則にも、単調でないものが 2 つある。列が残らない表の規則（<see cref="ExcludeDropsLeavingNoColumns"/>）は、列の削除が 1 つ外れると
+    /// 残る規則にも、単調でないものが 3 つある。列が残らない表の規則（<see cref="ExcludeDropsLeavingNoColumns"/>）は、列の削除が 1 つ外れると
     /// 残りを外さなくなり、SET NULL の規則（<see cref="ExcludeSetNullForeignKeysOnNotNullColumns"/>）は、子の列を NOT NULL にする主キーの変更が
-    /// 外れると外部キーを外さなくなる。だから、この表を何も外れなくなるまで当てた並びは、最終の計画の並びを含むとは限らない。読む側が何に頼れるかは
+    /// 外れると外部キーを外さなくなり、作るはずだった列の集合の規則（<see cref="ExcludeRemovalsLosingPromisedKeys"/>）は、同じ集合を外す別の項目が
+    /// 先に外れてキーが残ると外さなくなる。最後の 1 つを除くと、この規則が後で外す主キーの変更を名前の重なりの規則が「残る」と数え、その既定の
+    /// 主キー名を使う別の表の制約を余計に外す。だから、この表を何も外れなくなるまで当てた並びは、最終の計画の並びを含むとは限らない。読む側が何に頼れるかは
     /// <see cref="PlanSelection.SettleMonotoneRules"/> に書く。
     /// </para>
     /// <para>

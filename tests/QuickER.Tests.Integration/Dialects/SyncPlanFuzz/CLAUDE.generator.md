@@ -102,6 +102,12 @@
 - 計画が作る制約どうしの名前の重なりの水準は、16 本目の乱数の列（`DiagramNameSeed`＝`HeldNameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.DiagramNames.cs`・網でだけ作る＝実 DB の種では作らず、種の指紋は変わらない）。
   - 因子は、作る側の種類 2 つ（表の追加の既定の主キー・表の追加の一意制約・主キーの付与・主キーの付け直し・一意制約と外部キーの追加と作り直し）× 同じ表か × 名前の関係 × 図の並び × 外部キーの列を先頭に持つキーの有無。どれも必須の形 `diagram-constraint-name`。作らない形はファイルの remarks に書く。
   - 外し足りない形は R4、外しすぎは W5 が見る。MySQL の同じ表の外部キーと一意制約は R4 が数えないので、期待の行 `plan-diagram-constraint-name-*` が受け持つ（実 DB の段も）。
+- 外す外部キーと作る外部キーが同じ定義を持つ変更の水準は、17 本目の乱数の列（`ForeignKeyRenameSeed`＝`DiagramNameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.ForeignKeyRenames.cs`・種の 6 分の 1・網でだけ作る＝実 DB の種では作らず、種の指紋は変わらない）。
+  - 因子は、形（1 本の改名・2 本の名前をずらす・入れ替える・2 本を 1 本へ・2 本の片方だけ・名前を保存しない方言の 2 つの形）× 作る側が外れる理由（無し・子の型・親の型・足す一意制約の名前・残る一意制約の名前）× 理由を掛ける側 × 参照アクション × 図の並び。必須の形は `fk-replacement` と、片方が外れた計画の `fk-replacement-split`。
+  - 片方だけが残る形は W7 が見る。実 DB は期待の行 `plan-fk-replacement-*` の実 DB の段が受け持つ。
+- 外す一意制約と作る一意制約（主キーを含む）が同じ列の集合を持つ変更の水準は、18 本目の乱数の列（`UniqueRenameSeed`＝`ForeignKeyRenameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.UniqueRenames.cs`・種の 6 分の 1・網でだけ作る＝同じく種の指紋は変わらない）。SQLite では作らない（差分が名前を見ず列の集合で組むので、組が差分に出ない）。
+  - 因子は、形（ずらす・鎖・列の並びも変える・同じ列の 2 本・主キーが同じ列を覆う・主キーと一意制約の間の 3 つの形）× 作る側が外れる理由 × 既定の主キー名の取り合い（`UsesDefaultKeyName`）。必須の形は `unique-replacement`・`primary-key-replacement` と、それぞれの `-split`・`withdrawn-key-name-reused`。
+  - 一意性を失う形と外しすぎは W8、空いたままの既定の主キー名を理由にした外しすぎは W5 が見る。実 DB は期待の行 `plan-unique-replacement-*` の実 DB の段が受け持つ。
 
 - 2026-11-29 に 3 つの水準（行の水準 `computed-source-drop` と 11・12 本目の列）を足したときの種の指紋の書き直しで変わった種は、SQL Server 10／100（種 1・4・17・23・24・38・44・47・54・71＝12 本目の列が DB 側の図に部品の表を足した種）だけで、ほかの方言は 0（12 本目の列を止めると全方言で記録と全種一致することを確かめた）。
 - 指紋の要約（`EngineFingerprintDriftTests.SyncPlanSummary`）は取込の代わりに生成器の DB 側の図を使う。DDL の後に生の文で足す計算列（と同じ文で足す列）は、網と同じ関数（`SyncPlanCapabilityNetRunner.AddComputedColumns`）で取込の結果の形で図に足してから、目標の図の変更を引く。どの表のどの列が計算列か・NULL 許容は図の行、式が読む列と仮想か永続かは足す文と列の情報が書く。

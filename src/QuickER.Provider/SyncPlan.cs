@@ -389,6 +389,25 @@ public enum SyncPlanWarningKind
     /// 同期全体が巻き戻る。DB の側でキーの照合順序を直すか、照合順序を外してから取り込み直す。外部キーごとに 1 件。
     /// </remarks>
     ForeignKeyToUncheckableParentKey,
+
+    /// <summary>
+    /// 同じ定義（子の表・親の表・列の組）の外部キーを外す変更と作る変更（外部キーの名前の変更など）を両方選んだが、片方が別の理由で計画から外れたので、
+    /// もう片方も計画から外した
+    /// </summary>
+    /// <remarks>
+    /// 片方だけを流すと、DB から外部キーが消えるか、同じ定義の外部キーが 2 本になる。片方が外れた理由は別の警告が名指しする。組ごとに 1 件。
+    /// </remarks>
+    ForeignKeyReplacementWithdrawn,
+
+    /// <summary>
+    /// 同じ列の集合のキー（一意制約か主キー）を外す変更と作る変更（一意制約の名前の変更・主キーと一意制約の列の入れ替えなど）を両方選んだが、
+    /// 作る変更が別の理由で計画から外れたので、外す変更も計画から外した
+    /// </summary>
+    /// <remarks>
+    /// 外す変更だけを流すと、列の値の一意性が DB から消える。同期の後に同じ列の集合の一意制約か主キーが残るなら外さない。
+    /// 作る変更が外れた理由は別の警告が名指しする。残すキーごとに 1 件。
+    /// </remarks>
+    KeyRemovalWithdrawn,
 }
 
 /// <summary>
@@ -432,7 +451,11 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/> と <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/> では
 /// 制約を作る項目を外した表（Detail は「重なる制約名 (DB でその名前の制約を持つ表)」）、
 /// <see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (親の表: 親のキーの名指し)」
-/// ＝名指しは <see cref="UncheckableParentKey.Detail"/>）
+/// ＝名指しは <see cref="UncheckableParentKey.Detail"/>）、
+/// <see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/> では外部キーを保有する子テーブル（Detail は「外す外部キーの名前 → 作る外部キーの名前」。
+/// 同じ名前なら名前だけ）、
+/// <see cref="SyncPlanWarningKind.KeyRemovalWithdrawn"/> では一意制約か主キーを持つ表（Detail は「外さない一意制約の名前 (構成列, …)」か
+/// 「PRIMARY KEY (主キーの列, …)」）
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
@@ -533,6 +556,10 @@ public sealed class SyncPlan
     /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。</item>
     /// <item>DB の外の照合順序を使う親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。</item>
+    /// <item>同じ定義の外部キーを外す項目と作る項目の、もう片方が外れた項目
+    /// （<see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/>）。</item>
+    /// <item>同じ列の集合のキーを作る項目が外れ、流すと列の値の一意性が消える、一意制約の削除・作り直しと主キーの変更
+    /// （<see cref="SyncPlanWarningKind.KeyRemovalWithdrawn"/>）。</item>
     /// </list>
     /// 型の変更も含む列の変更で NULL 許容化だけを外した項目もここに入る（型の変更は計画に残る）。警告と一覧は同じ箇所で必ず一緒に積む。
     /// </remarks>

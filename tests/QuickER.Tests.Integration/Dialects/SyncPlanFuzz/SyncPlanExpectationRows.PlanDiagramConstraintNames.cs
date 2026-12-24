@@ -20,8 +20,8 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </para>
 /// <para>
 /// 名前を保った作り直しと、その名前を使う項目の組では、作り直しを外すと DB の古い制約が残って相手も足せない。段の順が後でも作り直しを残す。
-/// 外部キーの名前の変更は、古い名前の削除と新しい名前の追加の 2 項目になる（一意制約の名前だけの違いは差分にしない）。外すのは追加だけで、
-/// 選んだ削除は流れるので、その外部キーは DB から無くなる（決めた仕様。削除は既定で選ばれず、外部キーの追加を外すほかの規則とも同じ）。
+/// 外部キーの名前の変更は、古い名前の削除と新しい名前の追加の 2 項目になる（一意制約の名前だけの違いは差分にしない）。追加が外れたら、選んだ削除も
+/// 外して外部キーを残す（組の決め方は <c>plan-fk-replacement-*</c> の行）。
 /// </para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
@@ -336,7 +336,7 @@ internal static partial class SyncPlanExpectationRows
                         ForeignKeyNameSchemaScopedDialects,
                         "AddForeignKey dn_a*",
                         "dn_a): dn_n (dn_b)",
-                        kept: "DropForeignKey > * fk=dn_old *"
+                        replaced: "dn_a fk=dn_old"
                     ),
                     // ---- 名前の変更（一意制約は差分にならず、外部キーは削除と追加の 2 項目になる） ----
                     DiagramNameRows(
@@ -354,7 +354,7 @@ internal static partial class SyncPlanExpectationRows
                     ),
                     DiagramNameRows(
                         "renamed-foreign-key-and-new-table",
-                        "dn_old から dn_n へ名前を変える dn_a の外部キーと、足す表 dn_b の一意制約 dn_n（表の追加を残して外部キーの追加だけを外して名指しする。選んだ dn_old の削除は流れる＝決めた仕様）",
+                        "dn_old から dn_n へ名前を変える dn_a の外部キーと、足す表 dn_b の一意制約 dn_n（表の追加を残して外部キーの追加を外して名指しし、選んだ dn_old の削除も外す）",
                         s => s.Table("dn_a").Fk("dn_a", "dn_old", "v"),
                         s =>
                         {
@@ -364,7 +364,7 @@ internal static partial class SyncPlanExpectationRows
                         AnyNameSchemaScopedDialects,
                         "AddForeignKey dn_a*",
                         "dn_a): dn_n (dn_b)",
-                        kept: "DropForeignKey > * fk=dn_old *"
+                        replaced: "dn_a fk=dn_old"
                     ),
                     // ---- 同じ列の別の外部キーが先に索引を作る形（MySQL は、その索引を後の外部キーの名前の索引へ置き換える） ----
                     DiagramNameRows(
@@ -513,10 +513,11 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="live">DB の形</param>
     /// <param name="target">図の形</param>
     /// <param name="colliding">名前が重なって項目を外す方言</param>
-    /// <param name="excluded">重なる方言で外す項目（ちょうど 1 つ）</param>
+    /// <param name="excluded">重なる方言で、重なりを理由に外す項目（ちょうど 1 つ）</param>
     /// <param name="warning">重なる方言の名指しの、種類と開きかっこの後ろ</param>
     /// <param name="planOnly">計画の段だけで流すか</param>
     /// <param name="kept">重なる方言で計画に残る項目（外した項目の書式だけでは、どちらを残したか見分けられない形で書く）</param>
+    /// <param name="replaced">外す項目が作る外部キーと入れ替わる、選んだ削除（重なる方言で一緒に外す。項目の鍵の種類の後ろ）</param>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> DiagramNameRows(
         string shape,
         string description,
@@ -526,7 +527,8 @@ internal static partial class SyncPlanExpectationRows
         string excluded,
         string warning,
         bool planOnly = false,
-        string? kept = null
+        string? kept = null,
+        string? replaced = null
     )
     {
         foreach (var reversed in (bool[])[false, true])
@@ -559,9 +561,17 @@ internal static partial class SyncPlanExpectationRows
                             {
                                 if (colliding.Contains(dialect))
                                 {
-                                    x.Excluded.Exact(excluded)
+                                    x.Excluded.Exact(
+                                            replaced is null
+                                                ? [excluded]
+                                                : [excluded, $"DropForeignKey {replaced}"]
+                                        )
                                         .Warnings.Single($"ConstraintNameCollision({warning}")
-                                        .Warnings.Count("ConstraintName*", 1);
+                                        .Warnings.Count("ConstraintName*", 1)
+                                        .Warnings.Count(
+                                            "ForeignKeyReplacementWithdrawn*",
+                                            replaced is null ? 0 : 1
+                                        );
 
                                     if (kept is not null)
                                     {

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Tests.TestSupport.Engines;
@@ -236,6 +237,8 @@ internal sealed class ExpectationRealCase(
 ) : ISyncPlanFuzzCase
 {
     private readonly RealStageInput _real = input.Real!;
+    private readonly List<(string Table, string Name, string[] Columns)> _uniquesOnFreedKeyNames =
+    [];
     private SchemaImportResult? _before;
 
     public List<string> Mutations { get; } = [];
@@ -270,11 +273,18 @@ internal sealed class ExpectationRealCase(
             input.Live(world);
         }
 
+        DeferUniquesOnFreedKeyNames(world.Live);
         live.Diagram.Entities.AddRange(world.Live.Entities);
         live.Diagram.Relationships.AddRange(world.Live.Relationships);
         live.UnimportedIndexes.AddRange(world.Live.UnimportedIndexes);
         live.InsertStatements.AddRange(
             dialect.RenamePrimaryKeyStatements(world.Live.PrimaryKeyNames)
+        );
+        live.InsertStatements.AddRange(
+            _uniquesOnFreedKeyNames.Select(unique =>
+                $"ALTER TABLE {dialect.Quote(unique.Table)} ADD CONSTRAINT {dialect.Quote(unique.Name)} "
+                + $"UNIQUE ({string.Join(", ", unique.Columns.Select(dialect.Quote))});"
+            )
         );
         live.AdminStatements.AddRange(RealStageInput.For(_real.AdminSetup, dialect.Name));
         live.PrepareStatements.AddRange(RealStageInput.For(_real.Prepare, dialect.Name));
@@ -300,6 +310,46 @@ internal sealed class ExpectationRealCase(
         return live;
     }
 
+    /// <summary>
+    /// 主キーに別名を付けて空く既定の主キー名を持つ一意制約を DDL の図から外し、別名を付けた後に足す一覧へ移す
+    /// </summary>
+    /// <param name="live">DB 側の図</param>
+    /// <remarks>
+    /// DDL の図は主キーの別名を持たないので、製品の DDL の入口は、既定の主キー名と同じ名前の一意制約がある図を断る。DB には、別名を付けた後なら
+    /// 作れる。主キーが名前を持たない方言では、名前が重ならないので DDL のまま作る。
+    /// </remarks>
+    private void DeferUniquesOnFreedKeyNames(ExpectationSchema live)
+    {
+        if (!dialect.RenamePrimaryKeyStatements(live.PrimaryKeyNames).Any())
+        {
+            return;
+        }
+
+        var freed = live
+            .PrimaryKeyNames.Keys.Select(table =>
+                ConstraintNames.PrimaryKey(table, IdentifierLengthLimits.ForDbms(dialect.Name))
+            )
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var entity in live.Entities)
+        {
+            foreach (
+                var unique in entity
+                    .UniqueConstraints.Where(u => u.Name is { } name && freed.Contains(name))
+                    .ToList()
+            )
+            {
+                _uniquesOnFreedKeyNames.Add(
+                    (entity.TableName, unique.Name!, ColumnNames(entity, unique))
+                );
+                entity.UniqueConstraints.Remove(unique);
+            }
+        }
+    }
+
+    private static string[] ColumnNames(Entity entity, UniqueConstraint unique) =>
+        [.. unique.ColumnIds.Select(id => entity.Columns.Single(c => c.Id == id).Name)];
+
     public async Task OnImportedAsync(
         SyncPlanFuzzDialect dialect,
         SchemaImportResult before,
@@ -307,6 +357,23 @@ internal sealed class ExpectationRealCase(
     )
     {
         _before = before;
+
+        // 取込が落とすと、名前の重なりの無い DB の行になって別の理由で緑になる
+        foreach (var (table, name, columns) in _uniquesOnFreedKeyNames)
+        {
+            var entity = before.Entities.Single(e => e.TableName == table);
+
+            if (
+                !entity.UniqueConstraints.Any(u =>
+                    u.Name == name && ColumnNames(entity, u).SequenceEqual(columns)
+                )
+            )
+            {
+                throw new InvalidOperationException(
+                    $"[{dialect.Name}] the import lost the unique constraint {name} of {table}"
+                );
+            }
+        }
 
         foreach (var name in _real.Probes)
         {

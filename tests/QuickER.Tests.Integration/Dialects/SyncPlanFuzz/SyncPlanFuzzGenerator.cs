@@ -293,6 +293,35 @@ internal static class FuzzShape
     /// <summary>目標の図の中の、同じ同期が作る制約 2 つの名前の関係。網でだけ</summary>
     public const string DiagramConstraintName = "diagram-constraint-name";
 
+    /// <summary>外す外部キーと作る外部キーが同じ定義（子の表・親の表・列の組）を持つ変更（改名・名前の入れ替え・同じ列の組の 2 本）。網でだけ</summary>
+    public const string ForeignKeyReplacement = "fk-replacement";
+
+    /// <summary>
+    /// <see cref="ForeignKeyReplacement"/> の組の片方が計画から外れ、もう片方も外した計画（計画の警告で決める。網でだけ）
+    /// </summary>
+    public const string ForeignKeyReplacementSplit = "fk-replacement-split";
+
+    /// <summary>外すキーと作るキー（一意制約か主キー）が同じ列の集合を持つ変更（名前をずらす変更・主キーとの入れ替わり）。網でだけ</summary>
+    public const string UniqueReplacement = "unique-replacement";
+
+    /// <summary>
+    /// <see cref="UniqueReplacement"/> の作る側が計画から外れ、外す側も外した計画（計画の警告で決める。網でだけ）
+    /// </summary>
+    public const string UniqueReplacementSplit = "unique-replacement-split";
+
+    /// <summary><see cref="UniqueReplacement"/> のうち、主キーの変更が外す側か作る側になる変更。網でだけ</summary>
+    public const string PrimaryKeyReplacement = "primary-key-replacement";
+
+    /// <summary>
+    /// <see cref="PrimaryKeyReplacement"/> の作る側が計画から外れ、主キーの変更も外した計画（計画の警告で決める。網でだけ）
+    /// </summary>
+    public const string PrimaryKeyReplacementSplit = "primary-key-replacement-split";
+
+    /// <summary>
+    /// <see cref="PrimaryKeyReplacementSplit"/> の計画に、外した主キーの変更が使うはずだった既定の主キー名の一意制約の追加が残る（計画で決める。網でだけ）
+    /// </summary>
+    public const string WithdrawnKeyNameReused = "withdrawn-key-name-reused";
+
     /// <summary>種の集合全体で必ず出ていなければならない形（方言が作れない形は除く＝<see cref="RequiredFor"/>）</summary>
     public static readonly IReadOnlyList<string> Required =
     [
@@ -378,6 +407,13 @@ internal static class FuzzShape
         ConstraintNameCollision,
         HeldConstraintName,
         DiagramConstraintName,
+        ForeignKeyReplacement,
+        ForeignKeyReplacementSplit,
+        UniqueReplacement,
+        UniqueReplacementSplit,
+        PrimaryKeyReplacement,
+        PrimaryKeyReplacementSplit,
+        WithdrawnKeyNameReused,
     ];
 
     /// <summary>
@@ -508,6 +544,15 @@ internal static class FuzzShape
                     HeldConstraintName => !realDatabase,
                     // 目標の図の中の重なりも網でだけ作る（実 DB は期待の行 plan-diagram-constraint-name-* が受け持つ）
                     DiagramConstraintName => !realDatabase,
+                    // 外す外部キーと作る外部キーの組も網でだけ作る（実 DB は期待の行 plan-fk-replacement-* が受け持つ）
+                    ForeignKeyReplacement or ForeignKeyReplacementSplit => !realDatabase,
+                    // 外すキーと作るキーの組も網でだけ作る（実 DB は期待の行 plan-unique-replacement-* が受け持つ）。SQLite は一意制約の
+                    // 名前を保存せず、組が差分に出ない
+                    UniqueReplacement
+                    or UniqueReplacementSplit
+                    or PrimaryKeyReplacement
+                    or PrimaryKeyReplacementSplit
+                    or WithdrawnKeyNameReused => !realDatabase && !dialect.PlansTableRebuilds,
                     _ => true,
                 }
             )
@@ -770,6 +815,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
     Random? primaryKeyNameRng,
     Random? heldNameRng,
     Random? diagramNameRng,
+    Random? foreignKeyRenameRng,
+    Random? uniqueRenameRng,
     SyncPlanFuzzDialect dialect,
     bool realDatabase
 ) : ISyncPlanFuzzCase
@@ -815,6 +862,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
             levels ? new Random(PrimaryKeyNameSeed(seed)) : null,
             levels ? new Random(HeldNameSeed(seed)) : null,
             levels ? new Random(DiagramNameSeed(seed)) : null,
+            levels ? new Random(ForeignKeyRenameSeed(seed)) : null,
+            levels ? new Random(UniqueRenameSeed(seed)) : null,
             dialect,
             realDatabase
         );
@@ -1003,6 +1052,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
         AddPrimaryKeyNameLive(live);
         AddHeldNameLive(live);
         AddDiagramNameLive(live);
+        AddForeignKeyRenameLive(live);
+        AddUniqueRenameLive(live);
         BuildInserts(live, dialect);
         AddComputedColumn(live);
 
@@ -1715,6 +1766,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
         ApplyPrimaryKeyNameLevel(entities, relationships, live);
         ApplyHeldNameLevel(entities, relationships, live);
         ApplyDiagramNameLevel(entities, relationships, live);
+        ApplyForeignKeyRenameLevel(entities, relationships, live);
+        ApplyUniqueRenameLevel(entities, relationships, live);
         DeclareEmptyColumnChanges(entities, live);
         CheckDeclaredTargetShapes(entities, live);
     }
@@ -3691,6 +3744,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
         var selection = (FuzzSelection)rng.Next(5);
         ApplySelection(rng, selection, items);
         LeaveSetNullChildNullable(items);
+        SelectForeignKeyRename(items);
+        SelectUniqueRename(items);
         return selection;
     }
 

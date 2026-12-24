@@ -67,6 +67,27 @@ internal static class SyncPlanFuzzNotGenerated
         []
     );
 
+    /// <summary>
+    /// 外部キー・一意制約の外す側と作る側の組の形のうち、生成器で作らない形の根拠の範囲（確かめたのは、期待の行
+    /// <c>plan-fk-replacement-*</c>・<c>plan-unique-replacement-*</c> の 5 方言の網と実 DB の段）
+    /// </summary>
+    /// <remarks>
+    /// 2 つの規則（<c>ExcludeSplitForeignKeyReplacements</c>・<c>ExcludeRemovalsLosingPromisedKeys</c>）は、選んだ項目の表と列の名前・計画に
+    /// 残ったか・同期の後のキーだけを読む。型の系統・外部キーの端・断られるとみなす文の数は読まないので、どの値でも主張は同じになる
+    /// （覆わない箱は無い）。
+    /// </remarks>
+    private static readonly EvidenceScope ReplacementFormScope = new(
+        [
+            ScopeBox.Of(
+                ("dialect", ["sqlite", "sqlserver", "postgresql", "mysql", "oracle"]),
+                ("type-family", ["measured", "unmeasured"]),
+                ("position", ["parent", "child"]),
+                ("presumed", ["at-most-one", "two-or-more"])
+            ),
+        ],
+        []
+    );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -247,6 +268,22 @@ internal static class SyncPlanFuzzNotGenerated
                     "乱数の偶然でだけ出る組で、依存の並びは決まった形の行が受け持つ",
                     Expectations + " の行 `plan-dependency-*`"
                 ),
+                NotGenerated
+                    .Accepted(
+                        "fk-replacement-composite-and-key-loss",
+                        "名前を変える外部キー（必須の形 fk-replacement）のうち、複合の列の組・SET NULL の子の列の NOT NULL 化・親のキーが無くなる形",
+                        "組は列の組の集合だけで決め、作る側がどの規則で外れたかと残した外部キーを DB が断るかを読まない。決まった形の行で足りる",
+                        Expectations + " の行 `plan-fk-replacement-*`"
+                    )
+                    .Within(ReplacementFormScope),
+                NotGenerated
+                    .Accepted(
+                        "unique-replacement-withdrawn-rebuild-and-references",
+                        "一意制約の名前をずらす変更（必須の形 unique-replacement）のうち、外す側か作る側を外部キーが参照する形・計画器が作り直しを取り下げて作る側が無くなる形・同じ列の一意制約と主キーを両方とも別の列へ移す形・外した主キーの変更をほかの項目が前提にする形",
+                        "規則は作るはずだった列の集合と同期の後のキーだけを読み、外部キーと作る側が外れた理由を読まない。前提にする項目は既存の依存の規則が外す。決まった形の行で足りる",
+                        Expectations + " の行 `plan-unique-replacement-*`"
+                    )
+                    .Within(ReplacementFormScope),
                 NotGenerated.Accepted(
                     "mysql-long-varchar-with-key",
                     "MySQL の可変長の文字列の上限（varchar(16383)）の列",

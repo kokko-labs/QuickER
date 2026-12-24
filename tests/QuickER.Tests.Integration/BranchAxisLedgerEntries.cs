@@ -4971,6 +4971,26 @@ internal static class BranchAxisLedgerEntries
                     ),
                 ]
             ),
+            ["e53-fk-replacement"] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith("parent-side", Expect("plan-fk-replacement-parent-type-changed")),
+                    InWith("child-side", Expect("plan-fk-replacement-child-type-changed")),
+                ],
+                [
+                    .. OutEach(
+                        Accept(
+                                "組は列の組の対応の集合で決め、キーの中の列の位置を読まない（並びの違いは plan-fk-replacement-composite-pairs-in-other-order が受ける）"
+                            )
+                            .Within(SyncPlanWholeScope),
+                        "key-head",
+                        "key-middle"
+                    ),
+                ]
+            ),
+            ["e59-unique-replacement"] = DirectionPositionIrrelevant(
+                "一意性は列の集合の全体で比べ、外部キーの向きとキーの中の列の位置を読まない"
+            ),
             ["m4-pb1"] = DirectionPositionIrrelevant(
                 "主キーへ入れる列の判定は列が計算列か・NULL 許容かだけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
             ),
@@ -14551,6 +14571,423 @@ internal static class BranchAxisLedgerEntries
                         .. OutEach(
                             Accept(
                                     "スキーマの比べ方は名前の重なりの判定（ConstraintNamesCollide）の入口の 1 か所で、制約の種類に依らない（別のスキーマは m4-pb2 と g2-default-pk-name の行が受ける）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "other-schema",
+                            "other-schema-named-constraint",
+                            "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "e53-fk-replacement",
+                "同じ定義の外部キーを外す項目と作る項目（名前の変更・入れ替え・2 本を 1 本へ）を両方選び、作る側だけを除外の規則が外すと、選んだ削除が流れて DB から外部キーが消える。外す側だけが外れると同じ定義の外部キーが 2 本になる（区切り E53）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"],
+                [],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Reads(
+                        "SyncDialectCapabilities.PersistsForeignKeyConstraintNames",
+                        "真の方言は名前だけの違いが削除と追加になる。偽の方言（SQLite）は名前だけの違いが差分に出ず、2 本の作り直しか削除と作り直しが互い違いに組まれる。規則はどちらも同じ組の定義で判定する",
+                        ExpectRow("plan-fk-replacement-unnamed-crossed-rebuilds")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions",
+                        "真の方言だけが同じ定義の 2 本を持て、1 対 1 の組が要る。偽の方言（Oracle）は 1 本ずつで、作り直しの古い側が残るときの追加をこの規則が先に外す",
+                        ExpectRow("plan-fk-replacement-two-to-one")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.SupportsOnUpdateAction",
+                        "真の方言は ON UPDATE だけが違う 2 本を参照アクションで見分ける。偽の方言（Oracle）は同じ定義の 2 本を持てない",
+                        ExpectRow("plan-fk-replacement-two-to-one-prefers-same-update-action")
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.SupportsSetDefaultAction",
+                        "偽の方言（MySQL・Oracle）は SET DEFAULT を NO ACTION へ畳んだ値で比べる。差分の比べ方と同じ EffectiveOnDelete・EffectiveOnUpdate を通し、変わるのは同じ定義の 2 本のどちらを組にするかだけ"
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.IdentifierLengthLimit",
+                        "組の順と名指しは上限で縮めた実効名（PlanIdentity.SelectedForeignKeyName）を読み、同期が付ける名前と同じにする"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-fk-replacement-name-taken-in-diagram"),
+                            Expect("plan-fk-replacement-drop-only"),
+                            Expect("plan-fk-replacement-both-applied"),
+                            Fuzz("fk-replacement"),
+                            Fuzz("fk-replacement-split")
+                        ),
+                        InWith(
+                            "table-rebuild",
+                            Expect("plan-fk-replacement-unnamed-crossed-rebuilds"),
+                            Expect("plan-fk-replacement-unnamed-drop-and-rebuild"),
+                            Expect(
+                                "realdb-split-fk-replacement-add-column-is-not-judged-as-rebuilt"
+                            )
+                        ),
+                        InWith(
+                            "fk-alter-columns",
+                            Expect("plan-fk-replacement-shifted-names-create-withdrawn"),
+                            Expect("plan-fk-replacement-shifted-names-rebuild-withdrawn")
+                        ),
+                        InWith(
+                            "fk-alter-parent",
+                            Expect("plan-fk-replacement-swapped-names-rebuild-withdrawn")
+                        ),
+                        // 参照アクションだけの作り直しは 1 つの項目が同じ定義の外部キーを外して作るので、組に入れない
+                        InWith(
+                            "fk-alter-action",
+                            Expect("plan-fk-replacement-one-of-two-beside-action-rebuild")
+                        ),
+                        // 組の両方を外して残した外部キーは、親のキーと両端の型の変更の前後で外して付け直す
+                        InWith(
+                            "implicit-fk",
+                            Expect("plan-fk-replacement-parent-key-rebuilt"),
+                            Expect("plan-fk-replacement-both-ends-change-type"),
+                            Expect("plan-fk-replacement-parent-key-lost")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "組は選んだ外部キーの項目だけから決め、組み立てが足す文と一意制約・主キーの項目を読まない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "implicit-pk",
+                            "implicit-unique",
+                            "collateral-fk",
+                            "unique-alter-renamed"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "組は図の定義と項目が残っているかだけで決め、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "referential-action",
+                    [
+                        InWith("no-action", Expect("plan-fk-replacement-two-to-one")),
+                        InWith(
+                            "cascade",
+                            Expect("plan-fk-replacement-action-changed-too"),
+                            Expect("plan-fk-replacement-two-to-one-prefers-same-action")
+                        ),
+                        InWith(
+                            "set-null",
+                            Expect("plan-fk-replacement-set-null-on-not-null-column")
+                        ),
+                        InWith(
+                            "on-update",
+                            Expect("plan-fk-replacement-two-to-one-prefers-same-update-action")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "set-default",
+                            Accept(
+                                    "参照アクションは畳んだ値が同じかだけを比べ、値の種類で分岐しない"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect("plan-fk-replacement-name-taken-in-diagram"),
+                            Expect("plan-fk-replacement-parent-key-rebuilt")
+                        ),
+                        InWith("unique", Expect("plan-fk-replacement-parent-unique-dropped")),
+                        InWith(
+                            "no-key",
+                            Expect("plan-fk-replacement-parent-key-lost"),
+                            Expect("plan-fk-replacement-type-changed-and-parent-key-dropped")
+                        ),
+                        InWith(
+                            "composite",
+                            Expect("plan-fk-replacement-composite-pairs-in-other-order")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "組は子の表・親の表・列の組の集合だけで決め、参照先のキーの宣言の形を読まない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid",
+                            "unnamed-unique-twin",
+                            "computed-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith(
+                            "type-kind",
+                            Expect("plan-fk-replacement-child-type-changed"),
+                            Expect("plan-fk-replacement-parent-type-changed")
+                        ),
+                        InWith(
+                            "integer-width",
+                            Expect("plan-fk-replacement-both-ends-change-type")
+                        ),
+                        InWith(
+                            "not-null",
+                            Expect("plan-fk-replacement-set-null-on-not-null-column")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "この規則は作る側が外れたことだけを見て、外した規則と列の変更の種類を読まない（どの変更で外れるかは、外した規則の行が受ける）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale",
+                            "nullability",
+                            "drop-column",
+                            "drop-column-read-by-generated",
+                            "type-spelling-only"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "same-table",
+                            Expect("plan-fk-replacement-name-taken-in-diagram"),
+                            Expect("plan-fk-replacement-name-held-by-primary-key")
+                        ),
+                        InWith(
+                            "other-table",
+                            Expect("plan-fk-replacement-old-name-used-by-other-table"),
+                            Expect("plan-diagram-constraint-name-renamed-foreign-key-and-new-table")
+                        ),
+                        InWith(
+                            "dialect-scope",
+                            Expect("plan-fk-replacement-old-name-used-by-other-table")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "組の表は差分と同じ正規化した名前の全体で比べ、列の組は長さつきの鍵で比べる（区切り文字を含む名前は fk-pair-set の行が受ける）。名前の範囲を読むのは、作る側を外した規則"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "other-schema",
+                            "other-schema-named-constraint",
+                            "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "e59-unique-replacement",
+                "一意制約の名前をずらす変更（uq_a(v) を uq_a(w)・n(v) へ）を全部選び、元の列の集合を作る側だけが計画から外れると、選んだ作り直しか削除が流れて、図が求めている列の一意性が DB から消える。主キーと一意制約の列の入れ替わりも同じ（区切り E59）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"],
+                [],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Reads(
+                        "SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey",
+                        "真の方言だけが、主キーと同じ列の一意制約を外す側と作る側に持てる。規則はどの方言でも、主キーが同じ集合を持てば一意性が残るとみなす",
+                        ExpectRow("plan-unique-replacement-primary-key-covers")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.ConstraintNameScope",
+                        "作る側が名前の重なりで外れる範囲。表の中だけの方言（MySQL）では同じ表の外部キーとの重なりと作り直しの取り下げだけが外し、範囲の無い方言（SQLite）では外れない",
+                        ExpectRow("plan-unique-replacement-name-held-by-primary-key")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.ForeignKeySupportAfterKeyDrop",
+                        "計画器が選択の前に作り直しを取り下げる方言（MySQL・Oracle）では、取り下げた作り直しも作るはずだった列の集合に数える",
+                        ExpectRow("plan-unique-replacement-rebuild-kept-for-foreign-key")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.ComputedColumnInPrimaryKey",
+                        "計算列を主キーへ入れられない方言（MySQL と、NULL 許容の計算列の SQL Server）では、一意制約から主キーへ替える変更の作る側が外れる",
+                        ExpectRow("plan-unique-replacement-unique-to-computed-key")
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.IdentifierLengthLimit",
+                        "残す 1 本の順と名指しは上限で縮めた実効名（UniqueConstraintNaming.Resolve）を読み、同期が付ける名前と同じにする"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-unique-replacement-name-held-by-primary-key"),
+                            Expect("plan-unique-replacement-remove-only"),
+                            Expect("plan-unique-replacement-both-applied"),
+                            Expect("plan-unique-replacement-chained"),
+                            Expect("plan-unique-replacement-rebuild-kept-for-foreign-key"),
+                            Expect("plan-unique-replacement-rebuild-kept-beside-primary-key"),
+                            Expect("plan-unique-replacement-key-to-unique"),
+                            Expect("plan-unique-replacement-unique-to-key"),
+                            Expect("plan-unique-replacement-key-kept-unique-kept"),
+                            Expect("plan-unique-replacement-key-change-only"),
+                            Fuzz("unique-replacement"),
+                            Fuzz("unique-replacement-split"),
+                            Fuzz("primary-key-replacement"),
+                            Fuzz("primary-key-replacement-split"),
+                            Fuzz("withdrawn-key-name-reused")
+                        ),
+                        // 再構築の方言は、外す側と作る側が同じ表の作り直しに入り、必ず一緒に外れる
+                        InWith(
+                            "table-rebuild",
+                            Expect("plan-unique-replacement-order-only-changed"),
+                            Expect("realdb-externally-blocked-unique-rebuilds-keep-both-keys")
+                        ),
+                        InWith(
+                            "unique-alter-renamed",
+                            Expect("plan-unique-replacement-unnamed-rebuild-withdrawn")
+                        ),
+                        // 残した一意制約を参照する外部キーは支えを失わない
+                        InWith(
+                            "implicit-fk",
+                            Expect("plan-unique-replacement-referenced-key-kept")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "規則は選んだ一意制約と主キーの項目、同期の後の一意制約・主キーの列の集合だけを読む。外部キーの項目と、前後で外して付け直す文は、列の集合を変えない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "fk-alter-columns",
+                            "fk-alter-parent",
+                            "fk-alter-action",
+                            "implicit-pk",
+                            "implicit-unique",
+                            "collateral-fk"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "残すかは図の定義と計画に残った項目だけで決め、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "外部キーの項目を読まないので、参照アクションで分岐しない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect("plan-unique-replacement-primary-key-covers"),
+                            Expect("plan-unique-replacement-primary-key-moved-away"),
+                            Expect("plan-unique-replacement-key-to-unique-held-by-foreign-key"),
+                            Expect("plan-unique-replacement-key-columns-in-other-order")
+                        ),
+                        InWith("unique", Expect("plan-unique-replacement-twins-both-moved")),
+                        InWith(
+                            "no-key",
+                            Expect("plan-unique-replacement-twin-moved-and-new-column-referenced"),
+                            Expect(
+                                "plan-unique-replacement-twin-moved-and-new-column-referenced-held-by-foreign-key"
+                            )
+                        ),
+                        InWith(
+                            "composite",
+                            Expect("plan-unique-replacement-columns-in-other-order")
+                        ),
+                        InWith(
+                            "unnamed-unique-twin",
+                            Expect("plan-unique-replacement-order-only-changed")
+                        ),
+                        InWith(
+                            "computed-key",
+                            Expect("plan-unique-replacement-unique-to-computed-key")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "一意性は列の集合だけで比べ、キーの宣言の形を読まない（SQLite だけの形は、この規則が何も外さない）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith(
+                            "type-kind",
+                            Expect("plan-unique-replacement-rebuild-kept-beside-primary-key")
+                        ),
+                        InWith(
+                            "nullability",
+                            Expect("plan-unique-replacement-key-kept-columns-change-nullability")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "規則は作る側が外れた後の列の集合だけを見て、外した規則と列の変更の種類を読まない。削除する列を持つ集合は、図が作り直せないので作るはずだった集合に入らない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "integer-width",
+                            "not-null",
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale",
+                            "drop-column",
+                            "drop-column-read-by-generated",
+                            "type-spelling-only"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "same-table",
+                            Expect("plan-unique-replacement-name-held-by-unselected-foreign-key")
+                        ),
+                        InWith(
+                            "other-table",
+                            Expect("plan-unique-replacement-name-held-by-unselected-unique"),
+                            Expect("plan-unique-replacement-name-taken-in-diagram"),
+                            Expect("plan-unique-replacement-key-kept-default-name-used"),
+                            Expect(
+                                "plan-unique-replacement-key-kept-default-name-used-held-by-foreign-key"
+                            )
+                        ),
+                        InWith(
+                            "dialect-scope",
+                            Expect("plan-unique-replacement-name-held-by-primary-key")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "表は差分と同じ正規化した名前の全体で比べ、列の集合は長さつきの鍵（UniqueConstraintNaming.ColumnSetSignature）で比べる。名前の範囲を読むのは、作る側を外した規則"
                                 )
                                 .Within(SyncPlanWholeScope),
                             "other-schema",

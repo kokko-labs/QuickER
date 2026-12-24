@@ -435,6 +435,14 @@
     <value>注意: 以下の外部キーは追加しません（追加する表の外部キーなら、その表も追加しません）。参照先の親のキー（外部キーごとに後ろへ示します）が DB の外（アプリなど）で登録した照合順序を使うため、同期の後の外部キーの検査が QuickER の接続では断られ、同期が巻き戻されます。追加するには、先に DB 側でそのキーを組み込みの照合順序を使う形に直すか、照合順序を外してから、もう一度取り込んでください:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmForeignKeyReplacementWithdrawn" xml:space="preserve">
+    <value>注意: 以下の外部キーの変更は適用しません。外す変更と作る変更の片方しか適用できず、片方だけを適用すると、データベースから外部キーが消えるか、同じ外部キーが 2 本になるためです。もう片方を適用できない理由は、この確認の別の注意に示しています:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmKeyRemovalWithdrawn" xml:space="preserve">
+    <value>注意: 以下の一意制約・主キーは、外さず、変更もしません。代わりになる制約を作れず、外すと、その列の値の一意性がデータベースから消えるためです。代わりの制約を作れない理由は、この確認の別の注意に示しています:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
     <value>注意: 以下の外部キーは、同期後の参照先の列が主キーにも一意制約にもちょうど一致しません。追加は失敗する可能性が高く、既存の外部キーの作り直しでは、MySQL / Oracle で外部キーが外れたまま残り得ます:
 {0}</value>

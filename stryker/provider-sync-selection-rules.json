@@ -22,7 +22,9 @@
       "**/SelectionRules.ItemsWithHeldConstraintNames.cs",
       "**/SelectionRules.ItemsWithCollidingConstraintNames.cs",
       "**/SelectionRules.RebuildsOfProtectedTables.cs",
+      "**/SelectionRules.RemovalsLosingPromisedKeys.cs",
       "**/SelectionRules.SetNullForeignKeysOnNotNullColumns.cs",
+      "**/SelectionRules.SplitForeignKeyReplacements.cs",
       "**/SelectionRules.TablesWithCollidingConstraintNames.cs",
       "**/SelectionRules.TablesWithoutColumns.cs"
     ]

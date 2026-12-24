@@ -89,7 +89,7 @@ internal static partial class SelectionRules
     /// </summary>
     /// <param name="withdrawals">周が当てた取り下げ</param>
     /// <param name="settled">周が止まったときの状態</param>
-    /// <param name="context">選んだ項目に依らない文脈</param>
+    /// <param name="context">除外の周で変わらない文脈</param>
     /// <param name="warnings">周が積んだ名指し（置き換える）</param>
     /// <remarks>
     /// 主キーの変更は、表の追加を外した後の規則に外されることがある。周の中で種類を決めると、「反映の後に名前が空く」という名指しが

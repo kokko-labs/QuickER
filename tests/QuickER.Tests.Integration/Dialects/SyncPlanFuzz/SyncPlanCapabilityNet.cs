@@ -571,6 +571,44 @@ internal static class SyncPlanCapabilityNetRunner
 
         outcome.Plan = plan;
         outcome.Warnings.AddRange(plan.Warnings.Select(w => $"{w.Kind}({w.TableName})"));
+
+        if (plan.Warnings.Any(w => w.Kind == SyncPlanWarningKind.ForeignKeyReplacementWithdrawn))
+        {
+            outcome.Shapes.Add(FuzzShape.ForeignKeyReplacementSplit);
+        }
+
+        if (plan.Warnings.Any(w => w.Kind == SyncPlanWarningKind.KeyRemovalWithdrawn))
+        {
+            outcome.Shapes.Add(FuzzShape.UniqueReplacementSplit);
+        }
+
+        var keptPrimaryKeys = plan
+            .Warnings.Where(w =>
+                w.Kind == SyncPlanWarningKind.KeyRemovalWithdrawn
+                && w.Detail.StartsWith("PRIMARY KEY (", StringComparison.Ordinal)
+            )
+            .Select(w =>
+                ConstraintNames.PrimaryKey(w.TableName, capabilities.IdentifierLengthLimit)
+            )
+            .ToHashSet(StringComparer.Ordinal);
+
+        if (keptPrimaryKeys.Count > 0)
+        {
+            outcome.Shapes.Add(FuzzShape.PrimaryKeyReplacementSplit);
+        }
+
+        if (
+            selected.Any(i =>
+                i.Kind == SchemaDiffKind.AddUniqueConstraint
+                && i.UniqueConstraintName is { } name
+                && keptPrimaryKeys.Contains(name)
+                && !plan.ExcludedItems.Contains(i, ReferenceEqualityComparer.Instance)
+            )
+        )
+        {
+            outcome.Shapes.Add(FuzzShape.WithdrawnKeyNameReused);
+        }
+
         var verdict = SyncPlanStaticRules.Evaluate(
             dialect.Name,
             before.Entities,
@@ -1446,9 +1484,10 @@ internal static class SyncPlanCapabilityNetRunner
     )
     {
         var noTables = new Dictionary<string, IReadOnlyList<string>>();
+        List<SchemaDiffItem> chosen = [.. items.Where(i => i.IsSelected)];
         var projected = PlanSelection
             .SettleMonotoneRules(
-                [.. items.Where(i => i.IsSelected)],
+                chosen,
                 new SelectionContext
                 {
                     Capabilities = capabilities,
@@ -1457,6 +1496,8 @@ internal static class SyncPlanCapabilityNetRunner
                     IsRebuildDialect = false,
                     ImportDiscardedTables = noTables,
                     RebuildBlockedTables = noTables,
+                    ForeignKeyReplacements = ForeignKeyReplacements.Of(chosen, capabilities),
+                    PromisedKeys = PromisedKeys.Of(chosen, facts.Live),
                 }
             )
             .Items.Select(KeyOf)
