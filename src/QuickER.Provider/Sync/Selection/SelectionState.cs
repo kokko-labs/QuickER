@@ -95,7 +95,7 @@ internal sealed class SelectionState
     /// <param name="withdrawn">先に除く項目（この並びの項目。並びの順は問わない）</param>
     /// <remarks>
     /// <para>
-    /// 既定の主キー名の規則（<see cref="SelectionRules.ExcludePrimaryKeysWithCollidingDefaultNames"/>）が、候補を外すかを決めるときに読む。
+    /// 計画が作る制約どうしの名前の規則（<see cref="SelectionRules.ExcludeItemsWithCollidingConstraintNames"/>）が、候補を外すかを決めるときに読む。
     /// 除いた後の並びから周が作る最終の計画の見込みで、ここに残らない項目が最終の計画に残ることもある。
     /// </para>
     /// <para>

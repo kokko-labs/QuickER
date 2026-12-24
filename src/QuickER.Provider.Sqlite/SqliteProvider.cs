@@ -74,6 +74,7 @@ public sealed class SqliteProvider : IDatabaseProvider
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Accepts,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.None,
+            ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = null,
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = true,

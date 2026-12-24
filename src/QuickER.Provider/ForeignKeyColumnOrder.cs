@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using QuickER.Dialects;
 using QuickER.Model;
 
 namespace QuickER.Provider;
@@ -28,6 +29,23 @@ namespace QuickER.Provider;
 /// </remarks>
 public static class ForeignKeyColumnOrder
 {
+    /// <summary>DDL の外部キーの文に書く列ペアの並び（扱いの表の DDL のマスが「並べ替え」の方言だけ、参照先のキーの並びへ並べ替える）</summary>
+    /// <param name="pairs">宣言順の列ペア</param>
+    /// <param name="parent">参照先（親）の表</param>
+    /// <param name="dialect">DDL の方言名（<see cref="DialectNames"/>）</param>
+    public static List<ForeignKeyColumnNamePair> ArrangeForDdl(
+        IReadOnlyList<ForeignKeyColumnNamePair> pairs,
+        Entity parent,
+        string dialect
+    ) =>
+        UnsupportedTreatments.For(
+            UnsupportedDefinitionKind.CompositeForeignKeyColumnOrder,
+            UnsupportedFeature.Ddl,
+            dialect
+        ) == UnsupportedTreatment.Reorder
+            ? ArrangeToReferencedKey(pairs, parent)
+            : [.. pairs];
+
     /// <summary>列ペアを参照先のキーの並びへ並べ替える（キーが決まらなければそのまま返す）</summary>
     /// <param name="pairs">宣言順の列ペア</param>
     /// <param name="parent">参照先（親）の表</param>

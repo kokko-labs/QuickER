@@ -283,6 +283,7 @@ internal static partial class SyncPlanExpectationRows
         var declared = real
             .Probes.Concat(real.Queries.Select(q => q.Name))
             .Concat(real.AdminQueries.Select(q => q.Name))
+            .Concat(real.SyncsAgain ? ["again"] : [])
             .ToHashSet(StringComparer.Ordinal);
 
         foreach (
@@ -388,6 +389,9 @@ internal static partial class SyncPlanExpectationRows
             .. PlanDefaultRows(),
             .. PlanNameCollisionRows(),
             .. PlanDefaultPrimaryKeyNameRows(),
+            .. PlanConstraintNameCasingRows(),
+            .. PlanHeldConstraintNameRows(),
+            .. PlanDiagramConstraintNameRows(),
             .. PlanSelectionOrderRows(),
             .. PlanWarningOrderRows(),
             .. ReviewFindingRows(),

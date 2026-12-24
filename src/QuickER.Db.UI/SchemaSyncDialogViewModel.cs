@@ -40,7 +40,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     private readonly SyncPlanner _planner = new();
 
     /// <summary>直近の取込の結果（計画の入力＝<see cref="SyncPlanContext.FromImport"/> の材料。取り込む前と取り直しに失敗した後は空）</summary>
-    private SchemaImportResult _live = new();
+    private SchemaImportResult _live = new() { PrimaryKeyNames = [] };
 
     /// <summary>直近の <see cref="UpdatePreview"/> で組み立てた実行計画（実行確認の文言分岐に用いる）</summary>
     private SyncPlan _currentPlan = new();
@@ -262,7 +262,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     {
         DiffItems.Clear();
         HasDiff = false;
-        _live = new SchemaImportResult();
+        _live = new SchemaImportResult { PrimaryKeyNames = [] };
         _currentPlan = new SyncPlan();
         ScriptPreview = string.Empty;
     }
@@ -834,10 +834,20 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable,
                 BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
             ),
-            // 既定の主キー名が前の表の主キーと重なる表の主キーを作る項目は、付与が名前の重複で断られるので計画から外した
-            // （SQL Server・PostgreSQL・Oracle。Detail は「既定の主キー名 (残した表)」）
-            SyncPlanWarningKind.DefaultPrimaryKeyNameCollision => string.Format(
-                Strings.SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision,
+            // 計画が作る制約どうしの名前が重なる項目は、2 つ目を作る文が名前の重複で断られるので計画から外した
+            // （Detail は「重なる制約名 (その名前の制約を作る表)」。1 つの表の中で重なれば、その表自身の名前になる）
+            SyncPlanWarningKind.ConstraintNameCollision => string.Format(
+                Strings.SchemaSync_ExecuteConfirmConstraintNameCollision,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
+            // DB に残る制約と名前が重なる制約を作る項目は、名前の重複で断られるので計画から外した（Detail は「制約名 (DB でその名前の制約を持つ表)」）
+            SyncPlanWarningKind.ConstraintNameHeldInDatabase => string.Format(
+                Strings.SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
+            // この同期が外す主キーと名前が重なる表の追加は、表の追加のほうが先に流れるので計画から外した（Detail は同上）
+            SyncPlanWarningKind.ConstraintNameFreedByThisSync => string.Format(
+                Strings.SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             // DB の外の照合順序を使う親のキーへの外部キーは、同期の後の外部キーの検査が断られるので計画から外した

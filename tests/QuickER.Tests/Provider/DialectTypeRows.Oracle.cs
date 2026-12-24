@@ -979,6 +979,42 @@ internal static partial class DialectTypeRows
                     )
                 )
                 .Expect(DialectNames.Oracle, "ok fixed=1"),
+            ImportSpelling(
+                    "import-spelling-oracle-urowid-1",
+                    "UROWID の長さは data_length から書く（最小）",
+                    new ImportedType("UROWID", Length: 0, DataLength: 1)
+                )
+                .Expect(DialectNames.Oracle, "ok text=\"UROWID(1)\" fixed=1"),
+            ImportSpelling(
+                    "import-spelling-oracle-urowid-100",
+                    "UROWID の長さは data_length から書く",
+                    new ImportedType("UROWID", Length: 0, DataLength: 100)
+                )
+                .Expect(DialectNames.Oracle, "ok text=\"UROWID(100)\" fixed=1"),
+            ImportSpelling(
+                    "import-spelling-oracle-urowid-3999",
+                    "UROWID の長さは data_length から書く（既定の 1 つ下）",
+                    new ImportedType("UROWID", Length: 0, DataLength: 3999)
+                )
+                .Expect(DialectNames.Oracle, "ok text=\"UROWID(3999)\" fixed=1"),
+            ImportSpelling(
+                    "import-spelling-oracle-urowid-4000-is-the-default",
+                    "UROWID の長さ 4000 は省いたときの既定なので書かない",
+                    new ImportedType("UROWID", Length: 0, DataLength: 4000)
+                )
+                .Expect(DialectNames.Oracle, "ok text=\"UROWID\" fixed=1"),
+            ImportSpelling(
+                    "import-spelling-oracle-urowid-without-data-length",
+                    "data_length の無い UROWID は型名のみ",
+                    new ImportedType("UROWID", Length: 0)
+                )
+                .Expect(DialectNames.Oracle, "ok text=\"UROWID\" fixed=1"),
+            ImportSpelling(
+                    "import-spelling-oracle-rowid-has-no-length",
+                    "ROWID は data_length（10）を持つが、構文が長さを受けないので書かない",
+                    new ImportedType("ROWID", Length: 0, DataLength: 10)
+                )
+                .Expect(DialectNames.Oracle, "ok text=\"ROWID\" fixed=1"),
             SameType(
                     "same-type-oracle-timestamp-default-precision",
                     "Oracle の capabilities は正規化と参照アクションの畳み込みを配線している",

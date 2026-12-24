@@ -80,9 +80,85 @@ internal sealed class NameLookup<T>
     }
 }
 
+/// <summary>制約どうしを名前で組にするときの照合の鍵</summary>
+/// <param name="Exact">綴りまで区別する鍵</param>
+/// <param name="Folded">同じ名前とみなす鍵（<see cref="SchemaNames.Key"/> で作る）</param>
+internal readonly record struct ConstraintPairingKey(string Exact, string Folded);
+
 /// <summary>2 つの集まりの要素を名前で組にする（規則は <see cref="NameLookup{T}"/>）</summary>
 internal static class NameMatching
 {
+    /// <summary>名前で制約を 1 つ引く（綴りまで一致するものを先に、無ければ <see cref="SchemaNames"/> で同じ名前のもの。無ければ既定値）</summary>
+    /// <param name="items">引き当ての対象（並びの先のものを選ぶ）</param>
+    /// <param name="nameOf">制約の名前（無ければ <c>null</c>）</param>
+    /// <param name="name">引く名前</param>
+    /// <remarks>
+    /// 同じ表に大文字小文字だけが違う 2 つの制約を持つ DB（PostgreSQL・Oracle）で、外す文・事実が名指す制約を取り違えないための
+    /// 引き方。図の綴りが DB と違うときのために、大文字小文字を無視した段を残す。
+    /// </remarks>
+    public static T? FindConstraint<T>(
+        IReadOnlyCollection<T> items,
+        Func<T, string?> nameOf,
+        string name
+    )
+    {
+        var stored = SchemaNames.ToStoredForm(name);
+        var exact = items.Where(i =>
+            nameOf(i) is { } candidate
+            && string.Equals(SchemaNames.ToStoredForm(candidate), stored, StringComparison.Ordinal)
+        );
+        var folded = items.Where(i =>
+            nameOf(i) is { } candidate && SchemaNames.AreSame(candidate, name)
+        );
+        return exact.Concat(folded).FirstOrDefault();
+    }
+
+    /// <summary>図の制約と DB の制約を、名前の鍵で 1 対 1 に組む（綴りまで一致する相手を先に組み、残りを同じ名前の相手と組む）</summary>
+    /// <param name="left">片側の鍵（<c>null</c> の要素は組まない）</param>
+    /// <param name="right">もう片側の鍵（<c>null</c> の要素は組まない）</param>
+    /// <returns><paramref name="left"/> の要素ごとの、組になった <paramref name="right"/> の位置（組が無ければ -1）</returns>
+    /// <remarks>
+    /// 制約名の大文字小文字を区別する DB（PostgreSQL・Oracle）は、<c>UQ_A</c> と <c>uq_a</c> を同じ表に持てる。綴りを先に
+    /// 見ないと、並び順で取り違えて、変えていない制約まで作り直しの差分に出る。表・列の引き当て（<see cref="NameLookup{T}"/>）と
+    /// 違い、同じ鍵の要素が複数あるときは先に並ぶものから組む（組まずに残すと、同じ名前の追加と削除の 2 項目に分かれる）。
+    /// </remarks>
+    public static int[] PairOneToOne(
+        IReadOnlyList<ConstraintPairingKey?> left,
+        IReadOnlyList<ConstraintPairingKey?> right
+    )
+    {
+        var pairs = new int[left.Count];
+        Array.Fill(pairs, -1);
+        var taken = new bool[right.Count];
+
+        PairStage(key => key.Exact);
+        PairStage(key => key.Folded);
+        return pairs;
+
+        void PairStage(Func<ConstraintPairingKey, string> keyOf)
+        {
+            var candidates = Enumerable
+                .Range(0, right.Count)
+                .Where(i => !taken[i] && right[i] is not null)
+                .GroupBy(i => keyOf(right[i]!.Value), StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => new Queue<int>(g), StringComparer.Ordinal);
+
+            for (var i = 0; i < left.Count; i++)
+            {
+                if (
+                    pairs[i] < 0
+                    && left[i] is { } key
+                    && candidates.TryGetValue(keyOf(key), out var queue)
+                    && queue.TryDequeue(out var match)
+                )
+                {
+                    pairs[i] = match;
+                    taken[match] = true;
+                }
+            }
+        }
+    }
+
     /// <summary>名前で引き当てた組を返す</summary>
     /// <param name="left">片側の要素（組は この並び順で返す）</param>
     /// <param name="right">もう片側の要素</param>

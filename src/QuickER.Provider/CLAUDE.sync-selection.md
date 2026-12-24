@@ -11,10 +11,10 @@
 - 外部キーの作り直しは展開する前に判定する（削除と追加をまとめて外す＝削除だけが走らない）。
 - 型の変更も含む列の NULL 許容化は、NULL 許容化だけを外して型の変更は残す。
 - 外した選んだ項目は警告と一緒に `SyncPlan.ExcludedItems` へ積む（積むのは取り下げを当てる `SelectionWithdrawals.Apply` と、前寄せの組から取り下げた項目を末尾に足す計画器）。同期計画の総当たりは外した項目をこの一覧で引く。
-- 選んだ外部キー・一意制約の追加・作り直しの名前が、同期後も残る DB の制約（選んだ削除・作り直しで外れず、表・構成列も消えないもの）と、方言の名前の範囲（`SyncDialectCapabilities.ConstraintNameScope`＝`ConstraintNamesCollide`）で同じ（`SchemaNames` の規則）なら、その制約の削除を前提にするものとして外す。同じ定義の外部キーを 2 本持てない方言（`AllowsDuplicateForeignKeyDefinitions` が偽＝Oracle の ORA-02275）では、子の表・親の表・列の組の集合が同じ残る外部キーも前提にする。Detail の括弧は「残る制約の表.名前」。判定は `RemainingLiveConstraints` の 1 か所で、一意制約の列集合の重なり（`RemainingLiveUniquesOn`）と同じ流れに置く。
+- 選んだ外部キー・一意制約の追加・作り直しの名前が、同期後も残る DB の制約（選んだ削除・作り直しで外れず、表・構成列も消えないもの）と、方言の名前の範囲と大文字小文字の扱いで重なる（`SyncDialectCapabilities.ConstraintNamesCollide`。比べ方は `src/QuickER.Dialects/CLAUDE.md`「制約名の大文字小文字（ConstraintNameCasing）」）なら、その制約の削除を前提にするものとして外す。同じ定義の外部キーを 2 本持てない方言（`AllowsDuplicateForeignKeyDefinitions` が偽＝Oracle の ORA-02275）では、子の表・親の表・列の組の集合が同じ残る外部キーも前提にする。Detail の括弧は「残る制約の表.名前」。判定は `RemainingLiveConstraints` の 1 か所で、一意制約の列集合の重なり（`RemainingLiveUniquesOn`）と同じ流れに置く。
   - 差分の既定の選び方は追加を選び、削除を選ばない。名前を保って制約を別の表へ移した図（Oracle では名前だけを変えた外部キー）をそのまま流すと、追加が名前の重なり（SQL Server 2714・MySQL 1826・PostgreSQL 42P07・Oracle ORA-02264）か定義の重なり（ORA-02275）で断られ、暗黙コミットの方言では前の文が適用されたまま残る。
   - 追加する表の一意制約も同じ判定で数え、重なれば表の追加を外す（`SelectionRules.ExcludeTablesWithCollidingConstraintNames`＝列の無い表の追加の除外と同じく依存の除外より前の段。外した表を前提にする項目は依存の除外が外す。主キーと同じ列の一意制約を持てない方言で表の作成が省く一意制約は数えない）。表の名前を変えて古い表の一意制約の名前を引き継ぐ図を、古い表の削除を選ばずに流す形。
-  - 主キーの名前は取り込まない（同期は実行時に逆引きする）ので数えない。
+  - 主キーなど、図に入らない制約の名前はここでは数えない（「DB にある制約の名前との重なり」）。
   - 名前の範囲はどの方言もスキーマの中だけなので、足す制約の表と残る制約の表のスキーマ（最初の `.` で分けた部分＝`SchemaQualifiedName`・比べ方は `SchemaNames`）が違えば重ならない（`ConstraintNamesCollide` の入口の 1 か所で、範囲の 4 つの腕と同じ表の判定より前）。修飾の無い名前は既定値なしの宣言 `UnqualifiedTableSchema` のスキーマ（SQL Server は `dbo`・PostgreSQL は `public`）とみなし、宣言が null の方言（Oracle・MySQL＝接続先のスキーマの名前を図が持たない・SQLite）は修飾の無い名前をどのスキーマとも同じとみなす（修飾した名前どうしだけをスキーマの名前で比べる）。
     - 壊すと：別のスキーマの表にある同じ名前の一意制約・外部キーとの重なりを理由に、DB が受ける外部キー・一意制約の追加と作り直し、表の追加を外して名指しする（4 回目の効果測定の 4PB2）。
     - ガード：期待の行 `plan-name-collision-*-other-schema-*`（網・5 方言の能力）・`plan-name-collision-uq-moved-within-schema-spelled-in-other-case-*`（スキーマの名前は `SchemaNames` の規則で比べる）・`realdb-name-collision-*-in-other-schema-*`（実 SQL Server）・証人の `realdb-name-collision-same-names-in-other-schema-are-accepted`（PostgreSQL・MySQL・Oracle の実 DB）・静的な規則 W3 と生成器の水準 `other-schema-named-constraint`・`SyncDialectCapabilitiesNoDefaultsTests`。
@@ -24,6 +24,24 @@
   - ガード：期待の行 `plan-name-collision-*`（網・5 方言の能力）・`realdb-name-collision-*`（5 方言の実 DB）・静的な規則 R4・R12（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・生成器の水準（必須の形 `fk-moved-to-other-child`・`fk-rename`・`unique-moved-to-other-table`・`new-table-takes-released-name`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`・期待の行 `plan-name-collision-*`（`plan-name-collision-unique-named-like-unique-replaced-by-pk-*`・`plan-name-collision-*-other-schema-*` を含む）。
 - 固定は期待の行 `plan-dependency-*`・`plan-rebuild-fk-to-unselected-new-table-is-excluded-with-warning`・実 DB の行（`realdb-fk-add-on-unselected-new-column-skipped-with-warning`・SQLite の `realdb-pk-on-new-column-without-add-column-is-excluded`／`realdb-pk-on-new-column-with-add-column-applies`・`realdb-fk-to-unselected-new-table-skipped-with-warning`）・`SchemaSyncWarningTextTests`（警告の全種別に実行確認の文言がある）。mutation 実証済み。
 
+### DB にある制約の名前との重なり
+
+- 図に入らない DB の制約の名前を取込が持ち帰り、同じ名前の制約を作る項目を計画から外して名指しする（`SelectionRules.ExcludeItemsWithHeldConstraintNames`。`EachRound` の `ExcludeTablesWithCollidingConstraintNames` の直後）。重なるかは `SyncDialectCapabilities.ConstraintNamesCollide` だけが決める。
+- 相手は `SyncPlanContext.UnmodeledConstraintNames`＝次の 2 つの和。`SyncPlanContext.FromImport` だけが作る。
+  - 主キーの実際の名前（`SchemaImportResult.PrimaryKeyNames`。`required` なので、方言が書き忘れるとビルドで止まる）。名前を持たない MySQL・SQLite は空を明示する。
+  - 取込が図へ入れなかった制約（無効化された制約・範囲の外か取り込まない表を参照する外部キー）。取込の警告から `SchemaImportWarnings.ExcludedConstraintNames` で引き、方言ごとに別の一覧を持たない。
+- 足す既定の主キー名は、同期の後も残る図の一意制約・外部キー（`RemainingLiveConstraints.Colliding`）とも比べる。足す一意制約・外部キーと、残る一意制約・外部キーの重なりは、上の節「選んでいない変更を前提にする項目」が外す（削除を選べば足せるので、名指しが違う）。
+- 列の変更でキーの制約の外し直しを要する方言（`AlterColumnRequiresKeyConstraintRebuild`＝SQL Server）では、主キーの列の変更も主キーを作る項目に数える：計画が主キーを外して既定名で付け直すので、別名の主キーは名前が変わる。自分の表の主キーは数えない（先に外れる）。主キーの変更も選んだ表は、その変更が名前を作る。
+- いつの DB と比べるかは文の順で決まる。選んだ削除で消える表の制約は数えない（表の削除が先頭の側にある）。選んだ主キーの変更が外す主キーは、表の追加にだけ数える（表の追加 → 主キーを外す → 主キー・一意制約・外部キーを付ける、の順に流れる）。図の表が主キーの列を持たない主キー（Oracle の無効化された主キー）は、主キーの変更が外さないので数える。
+- 名指しは 2 種類で、Detail は「重なる制約名 (DB でその名前の制約を持つ表, …)」。周が止まった後に `SettleHeldConstraintNameWarnings` が決め直す（周の中で決めると、主キーの変更が後の周で外れたときに、最後の計画と食い違う）。
+  - `ConstraintNameFreedByThisSync`：表の追加で、相手がどれもこの同期の外す主キーで、同じ名前を付け直す項目が無い（次の同期で足せる見込み）。
+  - `ConstraintNameHeldInDatabase`：それ以外。
+- 主キーの実際の名前は、名指しのほかに使わない。図に保存せず、差分に出さず、DDL と同期スクリプトに書かない（主キーを外す文は実行時にカタログから名前を引く）。
+- 壊すと：SQL Server・PostgreSQL・Oracle の主キー、MySQL を含む 4 方言の外部キーで、名前の重なりを DB が断る。暗黙コミットの方言（MySQL・Oracle）では前の文が適用されたまま残る。表の追加に外す主キーを数えないと、同じ同期の中で必ず断られる。
+- 残余：付け直しで空く古い名前を使う項目は、DB が受けるが外して名指しする（保守側）。
+- 残余：取り込まない表の制約・索引・CHECK 制約・既定値の制約の名前は比べない。Oracle で主キーを外しても同じ名前の索引が残る形は、次の同期も断られる。
+- ガード：期待の行 `plan-held-constraint-name-*`（網・5 方言の能力と実 DB の段）・生成器の水準（必須の形 `held-constraint-name`）・静的な規則 R4（外し足りない）と W6（外しすぎと種類の誤り。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」）。
+
 ### 除外の周
 
 - 計画が選んだ項目を外す規則（`Sync/Selection/` の partial クラス `SelectionRules` の `Exclude*`・1 規則 1 ファイル＝`SelectionRules.{規則}.cs` が原則。作り直さない表を守る 2 規則〔取込が捨てた物・DB の外の定義〕は本体を共有するので `SelectionRules.RebuildsOfProtectedTables.cs` の 1 ファイル）は、何も外れなくなるまで繰り返す周（`PlanSelection.ExcludeUntilStable`）の中からだけ流す。
@@ -32,7 +50,7 @@
   - 当て方は `SelectionWithdrawals.Apply` の 1 か所：取り下げの順に、警告を並びの順に積み（同じ値の警告が既に積まれていれば積まない）、項目を外した項目の一覧へ積み、並びからその項目を落とす（代わりの項目があれば元の位置へ入れる）。警告の並びと外した項目の並びは、規則が返した取り下げの並びで決まる（列が残らない表の規則だけ表ごとにまとめた順・ほかは項目の順）。警告の無い取り下げは断る。
   - 代わりの項目を返すのは、選んでいない変更を前提にする項目の規則の 1 か所だけ（型の変更も含む列の変更は、元の項目を外し、NULL 許容化だけを外した複製を元の位置に残す）。
   - 列の無い表の追加（`ExcludeTablesWithoutColumns`）と、DB が主キーへ入れられない計算列を入れる主キーの変更（`ExcludePrimaryKeyChangesOntoComputedColumns`・「主キーの同期」）は、項目と DB の今の図だけで決まるので、周の前にこの順に 1 回だけ外す（`SelectionRules.BeforeRounds`）。
-  - 周の中の順（`SelectionRules.EachRound`）：名前の重なる表の追加 → 既定の主キー名が重なる主キーを作る項目（`ExcludePrimaryKeysWithCollidingDefaultNames`。名前の範囲のある方言だけ＝「同じ名前の表と列」） → 選んでいない変更を前提にする項目 → DB のビュー・トリガー・索引を壊す変更 → 位置で読み書きするビュー・トリガーの列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`。判定器のある方言＝再構築の方言だけ）→ 列が残らない表の列の削除 → 取込が捨てた物のある表の作り直し → DB の外の物で作り直せない表の作り直し（この 2 つは再構築の方言だけ。本体は `ExcludeRebuildsOfProtectedTables`）→ 検査できない親のキーへの外部キー（`ExcludeForeignKeysToUncheckableParentKeys`。取込の事実 `SyncPlanContext.UncheckableParentKeys` のある方言＝SQLite だけ＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「同期実行器」）→ 同期後に両端の型が食い違う外部キー（逐次 DDL の方言だけ）→ NOT NULL の列への SET NULL（作れない方言だけ） → 作り直さない表が断る型の列の追加（`ExcludeAddColumnsRefusedByTableTypes`。取込の事実 `SyncPlanContext.ColumnTypeRestrictions` のある方言＝SQLite の STRICT の表だけ＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「STRICT の表への列の追加」）。
+  - 周の中の順（`SelectionRules.EachRound`）：名前の重なる表の追加 → DB にある制約と名前が重なる項目（`ExcludeItemsWithHeldConstraintNames`＝「DB にある制約の名前との重なり」） → 計画が作る制約どうしの名前が重なる項目（`ExcludeItemsWithCollidingConstraintNames`。どちらも名前の範囲のある方言だけ＝`src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」） → 選んでいない変更を前提にする項目 → DB のビュー・トリガー・索引を壊す変更 → 位置で読み書きするビュー・トリガーの列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`。判定器のある方言＝再構築の方言だけ）→ 列が残らない表の列の削除 → 取込が捨てた物のある表の作り直し → DB の外の物で作り直せない表の作り直し（この 2 つは再構築の方言だけ。本体は `ExcludeRebuildsOfProtectedTables`）→ 検査できない親のキーへの外部キー（`ExcludeForeignKeysToUncheckableParentKeys`。取込の事実 `SyncPlanContext.UncheckableParentKeys` のある方言＝SQLite だけ＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「同期実行器」）→ 同期後に両端の型が食い違う外部キー（逐次 DDL の方言だけ）→ NOT NULL の列への SET NULL（作れない方言だけ） → 作り直さない表が断る型の列の追加（`ExcludeAddColumnsRefusedByTableTypes`。取込の事実 `SyncPlanContext.ColumnTypeRestrictions` のある方言＝SQLite の STRICT の表だけ＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「STRICT の表への列の追加」）。
   - 同期後の事実は、周が状態（`SelectionState`）として規則へ渡し、規則は自分で求め直さない（`PostSyncSchema.From` を呼ばない）。状態は 1 つの並びに 1 つで、作り直しを展開しない並びの事実（`PostSync`＝`PlanStage.ExclusionRound`）・削除と追加へ展開した並びの事実（`ExpandedPostSync`＝`PlanStage.ExclusionRoundExpanded`）・同期後も残る DB の制約（`RemainingConstraints`＝展開した並びから）を、初めて読まれたときに作って覚える。周は、取り下げを当てて並びが変わるたびに状態を作り直す（取り下げが無ければ次の規則も同じ状態を読む）。周が止まったときの状態は、周の後の警告（`WarnSetNullForeignKeysOnNotNullColumns`）も読む。周ごとに 1 つへ寄せない（同じ周の後ろの規則が、前の規則が外す前の並びか事実で判定すると、外す項目が変わる。普段の網の 25,996 ケースのうち 20 ケースで計画が変わった）。取り下げのたびに表の先頭へ戻る形にもしない（名指しの理由が入れ替わるケースが出る）。
   - 規則の並びは仕様。1 つの項目が 2 つの規則に当たるときは、規則の表で前の規則が名指しし、後ろの規則はその項目を外した後の並びを受ける。警告と外した項目は、項目の並びではなく規則の表の順に並ぶ。
     - 前提の欠け → 列が残らない表：主キーの列ともう 1 本の列だけの表で両方の列の削除を選び、主キーの変更を選ばないと、主キーの列の削除だけが前提の欠けで外れ、もう 1 本の列の削除は残る（入れ替えると両方が「列が残らない表」で外れる）。
@@ -46,18 +64,18 @@
   - 作り直さない表の主キーの変更が外れた後の、その新しい主キーを参照する別の表の外部キーの追加（SQLite の `foreign key mismatch`）。
   - 型の食い違いで外れた外部キーの作り直しの古い外部キーと、同じ定義の外部キーの追加（Oracle ORA-02275）。
 - 止まる理由：どの除外も項目を外すだけで戻さない。周ごとに少なくとも 1 つ外したときだけ次の周へ進み、外すほど残る制約と足りない前提は増えるだけ。除外を足すときは、前の周の判定が後の周の除外で「外さなくてよかった」に変わらないことを確かめる。
-- 先回りの並び（`PlanSelection.SettleMonotoneRules`）は、今の並びに、次の 3 つを除いた周の規則（`SelectionRules.MonotoneRounds`＝表の隣の 1 か所。表を書き下さない）を、周の本体（`PlanSelection.Rounds`）で何も外れなくなるまで当てた並び。除くのは、DB のビュー・トリガー・索引を壊す変更（`ExcludeChangesBreakingLiveDependents`）と、位置で読み書きする物の列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`）と、既定の主キー名が重なる主キーを作る項目（`ExcludePrimaryKeysWithCollidingDefaultNames`＝重なる相手が外れると外さなくなる）。
+- 先回りの並び（`PlanSelection.SettleMonotoneRules`）は、今の並びに、次の 3 つを除いた周の規則（`SelectionRules.MonotoneRounds`＝表の隣の 1 か所。表を書き下さない）を、周の本体（`PlanSelection.Rounds`）で何も外れなくなるまで当てた並び。除くのは、DB のビュー・トリガー・索引を壊す変更（`ExcludeChangesBreakingLiveDependents`）と、位置で読み書きする物の列の位置を動かす変更（`ExcludeChangesShiftingPositionalDependents`）と、計画が作る制約どうしの名前が重なる項目（`ExcludeItemsWithCollidingConstraintNames`＝重なる相手が外れると外さなくなる）。
   - 最終の計画の見込みで、最終の計画の並びを含むとは限らない。単調（選んだ項目が減るほど外す項目が増えるだけ）でない規則は 5 つで、除く 3 つのほかに、列が残らない表の規則（`ExcludeDropsLeavingNoColumns`＝列の削除が 1 つ外れると残りを外さなくなる）と、SET NULL の規則（`ExcludeSetNullForeignKeysOnNotNullColumns`＝子の列を NOT NULL にする主キーの変更が外れると外さなくなる）が先回りの規則に残るため。
-  - 含まない例（SQL Server）：既定の主キー名が重なる主キーの変更 2 つと、その新しい主キーの列を子に持つ SET NULL の外部キーの作り直し。先回りでは外部キーが外れ、周では主キーの変更が重なりで外れて外部キーが残る。その外部キーの今の名前と同じ名前の一意制約を持つ表の追加（図に同じ制約名が 2 つある形）も、先回りにだけ残らない。
+  - 含まない例（SQL Server）：既定の主キー名が重なる主キーの変更 2 つと、その新しい主キーの列を子に持つ SET NULL の外部キーの作り直し。先回りでは外部キーが外れ、周では主キーの変更が重なりで外れて外部キーが残る。主キーを作りうる項目（表の追加・主キーの変更・列の変更）に限れば、総当たりでは最終の計画に残る項目が全部先回りに残る（網の関係 N4 が確かめる。証明ではなく、規則はこれに頼らない）。
   - ビューの規則と位置の規則は、判定器へ渡す作り直す表をほかの選んだ項目から求めるので、ほかの項目が外れると「外さなくてよかった」に変わりうる。そこで作り直す表だけを先回りの並びの作り直す表（`SelectionState.ProjectedRebuiltTables`＝`PlanSelection.RebuiltTablesAfterMonotoneRules`）で決める。試す項目・外す項目・名指しの順は今の並びのまま（規則の表と警告の並びの仕様を変えない）。
-  - 既定の主キー名の規則は、候補を外したときに生き残るかを、候補を除いた並びの先回り（`SelectionState.SurvivorsOfMonotoneRules`＝除く項目の集合ごとに 1 回だけ求めて状態が覚える）で試す（「同じ名前の表と列」）。この規則は先回りを読むので、表に入れると周が自分を呼び返す。先回りが最終の計画を含むことには頼らない：止まった並びではどの規則も何も外さず、その並びの先回りは並び自身と同じなので、最後の周は残る候補を全部数える。途中の周で欠けた候補の重なりは、後の周が拾う。
+  - 作る制約どうしの名前の規則は、候補を外したときに生き残るかを、候補を除いた並びの先回り（`SelectionState.SurvivorsOfMonotoneRules`＝除く項目の集合ごとに 1 回だけ求めて状態が覚える）で試す（`src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」）。どの候補も先回りに残らない組では、重なる相手を全部外した並びの先回りも試し、残る候補があれば相手を外す。外した候補は、戻した並びの先回りで重なる組ができず、残っていた候補も消えないときだけ戻す。この規則は先回りを読むので、表に入れると周が自分を呼び返す。先回りが最終の計画を含むことには頼らない：止まった並びではどの規則も何も外さず、その並びの先回りは並び自身と同じなので、最後の周は残る候補を全部数える。途中の周で欠けた候補の重なりは、後の周が拾う。
   - ビューの規則と位置の規則が読む作り直す表（SQLite だけ）は、最終の計画の作り直す表を含む。列が残らない表の規則は、ビューの規則と位置の規則が原因の表の列の削除を全部外すので、同じ表の項目を取り合わない。SET NULL の規則は SQLite では何も外さない（`SetNullRequiresNullableChildColumn` が偽）。
   - ほかの規則は単調。作り直さない表が断る型の列の追加の規則は、作り直す表が減るほど外す列の追加が増え、外すのは作り直しにならない列の追加だけなので作り直す表を変えない。守る表の 2 規則は項目の種類だけで外し、ほかの項目に依るのは表の削除だけ（減ると外す項目が増える向き）。検査できない親のキーへの外部キーの規則は、取込の事実と項目そのものと DB の今の外部キーだけで外す（ほかの項目に依らない）ので、先回りの規則（`SelectionRules.MonotoneRounds`）に入る。
   - 写しの周は外した項目の名指しと外した項目を捨て、状態の決まり（状態は並びごとに 1 つ）を守る（遅延の事実として状態に置き、並びが変われば作り直される）。重さ：まず今の並びの作り直す表で判定器を試し、何も壊れなければ先回りの並びを作らない（作り直す表を減らしても壊れる物は増えない）。
   - 直さなかったため、守る表の主キーの変更（同じ周の後ろの規則が外す）を前提にする別の表の外部キー（次の周の前提の欠けが外す）がその表を作り直す唯一の理由のとき、1 周目に作り直しの形で試して列の追加を偽のトリガーの警告で外し、戻さなかった。
   - 残る限界（受け入れ）：ビューの規則が外す列の追加の列への外部キーが、その表を作り直す唯一の理由のとき。両方は流せず、列の追加をトリガーで・外部キーを前提の欠けで名指しする今の説明が成り立つ。
   - 周が止まったときの状態の作り直す表を、先回りの集合がどれも含むことを、実 SQLite の汎用の表明（`SyncPlanFuzzRunner.ProjectedRebuildProblems`・事実 `AssessmentFacts.LiveDependentRebuildProjections`）が確かめる。
-  - ガード：期待の行 `realdb-protected-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt`・`realdb-externally-blocked-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt`・`realdb-fk-on-column-withdrawn-by-trigger-check-is-named-as-missing-column`（実 SQLite）・`SourceRuleTests`（規則 `sync-exclusions-inside-stable-loop`・自己検査の行 `sync-exclusions-inside-stable-loop-monotone-rounds`）。mutation 実証済み（先回りをやめる・写しから守る表の規則を外す・写しから前提の欠けを外す・先回りの集合を空にする）。
+  - ガード：期待の行 `realdb-protected-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt`・`realdb-externally-blocked-pk-change-prerequisite-fk-add-column-is-not-judged-as-rebuilt`・`realdb-fk-on-column-withdrawn-by-trigger-check-is-named-as-missing-column`（実 SQLite）・`SourceRuleTests`（規則 `sync-exclusions-inside-stable-loop`・自己検査の行 `sync-exclusions-inside-stable-loop-monotone-rounds`）・名前の規則が読む先回りは期待の行 `plan-default-pk-name-collision-returns-set-null-foreign-key`・`plan-diagram-constraint-name-set-null-foreign-key-and-foreign-key`・`plan-diagram-constraint-name-mismatched-foreign-key-and-foreign-key` と、網の関係 N4（先回りが主キーを作りうる項目を落とさない）。mutation 実証済み（先回りをやめる・写しから守る表の規則を外す・写しから前提の欠けを外す・先回りの集合を空にする）。
 - 周の中で積む警告は、外した項目の名指し（取り下げの警告）だけにする。項目を外さずに積む警告は、周の後に、外し終えた項目で 1 回だけ決める。
   - NOT NULL の列への SET NULL は関数を 2 つに分ける。作れない方言（`SetNullRequiresNullableChildColumn`）で外す `ExcludeSetNullForeignKeysOnNotNullColumns` は周の中、作れる方言で警告だけを積む `WarnSetNullForeignKeysOnNotNullColumns` は周の後（展開の前）。判定の本体は `FindSetNullForeignKeysOnNotNullColumns` の 1 か所。
   - 警告だけの側を周の中へ置くと、警告した外部キーが後の周で別の理由で外れたとき、計画に無い外部キーの警告が残る。

@@ -421,6 +421,8 @@ internal static partial class DialectDdlRows
             .. TableWithoutColumnsRows(),
             // ---- 既定の主キー名のぶつかり（主キーの名前がスキーマで重なってはいけない方言の DDL は断る） ----
             .. DefaultPrimaryKeyNameCollisionRows(),
+            // ---- 制約どうしの名前の重なり（種類の組 × 同じ表か × 方言） ----
+            .. ConstraintNameCollisionRows(),
             // ---- 外部キー・主キーの既定名（安全化・一意化・予約） ----
             .. ForeignKeyNameRows(),
             // ---- 方言の上限を超える既定名を縮める ----
@@ -432,8 +434,9 @@ internal static partial class DialectDdlRows
     /// 重なってはいけない SQL Server・PostgreSQL・Oracle の DDL は両方の表を名指しして図全体を止め、MySQL・SQLite は両方の表を作る）
     /// </summary>
     /// <remarks>
-    /// 判定は Model の <c>ConstraintNames.CollidingDefaultPrimaryKeyNames</c>、掛けるかは生成器の宣言 <c>PrimaryKeyNamesShareSchema</c>。
-    /// 違うスキーマの表（<c>a_b.c</c> と <c>a.b_c</c> はどちらも <c>PK_a_b_c</c>）は断らない。
+    /// 判定は <see cref="ConstraintNameCollisions.Collide"/>、名前の範囲は生成器の宣言（<see cref="DdlGeneratorBase.ConstraintNameScope"/>）。
+    /// 違うスキーマの表（<c>a_b.c</c> と <c>a.b_c</c> はどちらも <c>PK_a_b_c</c>）は断らない。修飾した名前と修飾の無い名前（<c>dbo.Orders</c> と
+    /// <c>dbo_Orders</c>）も、修飾の無い名前のスキーマを DDL が知らないので断らない（残余。SQL Server の DB は断る）。
     /// </remarks>
     private static IEnumerable<DialectDdlRow> DefaultPrimaryKeyNameCollisionRows() =>
         [
@@ -453,7 +456,7 @@ internal static partial class DialectDdlRows
                     [Ss, Pg, Or],
                     e =>
                         e.Throws(
-                            "InvalidOperationException: *same default primary key name*PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and TABLE 'Order_Items'*"
+                            "InvalidOperationException: *have the same name: PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and PRIMARY KEY 'PK_Order_Items' of TABLE 'Order_Items'.*rename the table instead."
                         )
                 )
                 .Expect(
@@ -473,6 +476,35 @@ internal static partial class DialectDdlRows
                 ),
             DialectDdlRow
                 .Ddl(
+                    "ddl-default-primary-key-name-differing-only-in-case-is-rejected-where-case-is-ignored",
+                    "既定の主キー名が大文字小文字だけ違う表は、制約名の大文字小文字を区別しない方言（SQL Server）だけが断る（PostgreSQL・Oracle は別の名前として持つ）",
+                    E.PrimaryKey,
+                    F.ConstraintName,
+                    _ =>
+                        DdlModel.Diagram(
+                            NnMinimal("Order Items", "memo").Entities[0],
+                            NnMinimal("order_items", "memo").Entities[0]
+                        )
+                )
+                .Expect(
+                    Ss,
+                    e =>
+                        e.Throws(
+                            "InvalidOperationException: *have the same name: PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and PRIMARY KEY 'PK_order_items' of TABLE 'order_items'.*"
+                        )
+                )
+                .Expect(
+                    [Pg, Or],
+                    e =>
+                        e.NoException()
+                            .Lines(
+                                "pk Order Items PK_Order_Items (id)*",
+                                "pk order_items PK_order_items (id)*"
+                            )
+                )
+                .Expect([My, Sl], e => e.NoException()),
+            DialectDdlRow
+                .Ddl(
                     "ddl-default-primary-key-name-in-other-schemas-is-accepted",
                     "違うスキーマの表は、既定の主キー名が同じ形になっても断らない（制約名が重なってはいけないのはスキーマの中だけ）",
                     E.PrimaryKey,
@@ -484,7 +516,408 @@ internal static partial class DialectDdlRows
                         )
                 )
                 .ExpectAll(e => e.NoException()),
+            DialectDdlRow
+                .Ddl(
+                    "ddl-default-primary-key-name-in-one-qualified-schema-is-rejected",
+                    "同じスキーマで修飾した表の既定の主キー名が同じになれば、修飾の無い表どうしと同じく断る",
+                    E.PrimaryKey,
+                    F.ConstraintName,
+                    _ =>
+                        DdlModel.Diagram(
+                            NnMinimal("sales.Order Items", "memo").Entities[0],
+                            NnMinimal("sales.Order_Items", "memo").Entities[0]
+                        )
+                )
+                .Expect(
+                    [Ss, Pg, Or],
+                    e =>
+                        e.Throws(
+                            "InvalidOperationException: *PRIMARY KEY 'PK_sales_Order_Items' of TABLE 'sales.Order Items' and PRIMARY KEY 'PK_sales_Order_Items' of TABLE 'sales.Order_Items'.*"
+                        )
+                )
+                .Expect([My, Sl], e => e.NoException()),
+            // 修飾した名前と修飾の無い名前（残余）・主キーの無い表・上限で縮めた名前（ハッシュで分かれる）は組にしない
+            .. new (string Id, string Name, Func<ErDiagram> Build)[]
+            {
+                (
+                    "ddl-default-primary-key-name-of-qualified-and-unqualified-table-is-accepted",
+                    "修飾した表と修飾の無い表",
+                    () =>
+                        DdlModel.Diagram(
+                            NnMinimal("dbo.Orders", "memo").Entities[0],
+                            NnMinimal("dbo_Orders", "memo").Entities[0]
+                        )
+                ),
+                (
+                    "ddl-default-primary-key-name-of-table-without-key-is-accepted",
+                    "主キーの無い表と主キーのある表",
+                    () =>
+                        DdlModel.Diagram(
+                            DdlModel.Table("Order Items", DdlModel.Col("id", "int")),
+                            NnMinimal("Order_Items", "memo").Entities[0]
+                        )
+                ),
+                (
+                    "ddl-default-primary-key-name-shortened-to-limit-is-accepted",
+                    "末尾だけが違い、既定の主キー名を上限へ縮める 2 つの表",
+                    () =>
+                        DdlModel.Diagram(
+                            NnMinimal(new string('t', 62) + "a", "memo").Entities[0],
+                            NnMinimal(new string('t', 62) + "b", "memo").Entities[0]
+                        )
+                ),
+            }.Select(row =>
+                DialectDdlRow
+                    .Ddl(
+                        row.Id,
+                        $"既定の主キー名のぶつかり: {row.Name}は断らない",
+                        E.PrimaryKey,
+                        F.ConstraintName,
+                        _ => row.Build()
+                    )
+                    .ExpectAll(e => e.NoException())
+            ),
         ];
+
+    /// <summary>
+    /// DDL が作る制約どうしの名前の重なりの行（種類の組 × 同じ表か × 方言）。DB が 2 つ目の制約を断る方言の DDL は、重なる制約と表を全部名指しして
+    /// 図全体を止め、受ける方言の DDL は止めない
+    /// </summary>
+    /// <remarks>
+    /// 断る方言は DB の事実（SQL Server 2714・PostgreSQL 42P07 と 42710・MySQL 1061 と 1826・Oracle ORA-02264）。受ける方言の証人は
+    /// 同期の期待の行 <c>plan-diagram-constraint-name-*</c> の実 DB の段。どちらも判定は同じ <see cref="ConstraintNameCollisions.Collide"/>。
+    /// </remarks>
+    private static IEnumerable<DialectDdlRow> ConstraintNameCollisionRows() =>
+        [
+            NameRow(
+                "unique-unique-same-table",
+                "同じ表の 2 つの一意制約",
+                [Ss, Pg, My, Or],
+                "UNIQUE 'n' of TABLE 'a' and UNIQUE 'n' of TABLE 'a'",
+                d => d.Unique("a", "n", "x").Unique("a", "n", "y")
+            ),
+            NameRow(
+                "unique-unique-other-table",
+                "別の表の一意制約（MySQL は索引の名前が表ごと）",
+                [Ss, Pg, Or],
+                "UNIQUE 'n' of TABLE 'a' and UNIQUE 'n' of TABLE 'b'",
+                d => d.Unique("a", "n", "x").Unique("b", "n", "x")
+            ),
+            NameRow(
+                "foreign-key-foreign-key-same-table",
+                "同じ表の 2 つの外部キー",
+                [Ss, Pg, My, Or],
+                "FOREIGN KEY 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d => d.ForeignKey("a", "n", "x").ForeignKey("a", "n", "y")
+            ),
+            NameRow(
+                "foreign-key-foreign-key-other-table",
+                "別の表の外部キー（PostgreSQL は外部キーの名前が表ごと）",
+                [Ss, My, Or],
+                "FOREIGN KEY 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'b'",
+                d => d.ForeignKey("a", "n", "x").ForeignKey("b", "n", "x")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table",
+                "同じ表の外部キーと一意制約（MySQL は外部キーの列に索引が無いので、同じ名前の索引を作って重なる）",
+                [Ss, Pg, My, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d => d.Unique("a", "n", "y").ForeignKey("a", "n", "x")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table-on-unique-index",
+                "同じ表の外部キーと一意制約で、一意制約が外部キーの列を先頭に持つ（MySQL は外部キーの索引を作らない）",
+                [Ss, Pg, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d => d.Unique("a", "n", "x", "y").ForeignKey("a", "n", "x")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table-on-second-column",
+                "同じ表の外部キーと一意制約で、一意制約が外部キーの列を 2 番目に持つ（先頭でないので MySQL も重なる）",
+                [Ss, Pg, My, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d => d.Unique("a", "n", "y", "x").ForeignKey("a", "n", "x")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table-on-primary-key",
+                "同じ表の外部キーと一意制約で、主キーが外部キーの列を先頭に持つ（MySQL は外部キーの索引を作らない）",
+                [Ss, Pg, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d => d.Unique("a", "n", "y").ForeignKey("a", "n", "id")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table-on-earlier-foreign-key",
+                "同じ表の外部キーと一意制約で、図の並びで前の外部キーが同じ列の索引を作る（MySQL はその索引を後の外部キーの名前の索引へ置き換えるので重なる）",
+                [Ss, Pg, My, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d =>
+                    d.Unique("a", "n", "y")
+                        .ForeignKey("a", "first", "x")
+                        .ForeignKey("a", "n", "x", parent: "q")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table-on-longer-earlier-foreign-key",
+                "同じ表の外部キーと一意制約で、図の並びで前の外部キーが列のより多い索引を作る（MySQL は 2 本目の索引を作らない）",
+                [Ss, Pg, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d =>
+                    d.Unique("a", "n", "y")
+                        .ForeignKey("a", "longer", "x", parent: "q", second: "y")
+                        .ForeignKey("a", "n", "x")
+            ),
+            NameRow(
+                "foreign-key-unique-same-table-before-other-foreign-key",
+                "同じ表の外部キーと一意制約で、同じ列の外部キーが図の並びで後ろにある（索引はまだ無いので MySQL も重なる）",
+                [Ss, Pg, My, Or],
+                "UNIQUE 'n' of TABLE 'a' and FOREIGN KEY 'n' of TABLE 'a'",
+                d =>
+                    d.Unique("a", "n", "y")
+                        .ForeignKey("a", "n", "x")
+                        .ForeignKey("a", "last", "x", parent: "q")
+            ),
+            NameRow(
+                "foreign-key-unique-other-table",
+                "別の表の外部キーと一意制約（PostgreSQL・MySQL は受ける）",
+                [Ss, Or],
+                "UNIQUE 'n' of TABLE 'b' and FOREIGN KEY 'n' of TABLE 'a'",
+                d => d.Unique("b", "n", "x").ForeignKey("a", "n", "x")
+            ),
+            NameRow(
+                "primary-key-unique-same-table",
+                "同じ表の既定の主キー名と一意制約（MySQL の主キーの名前はいつも PRIMARY）",
+                [Ss, Pg, Or],
+                "PRIMARY KEY 'PK_a' of TABLE 'a' and UNIQUE 'PK_a' of TABLE 'a'",
+                d => d.Unique("a", "PK_a", "x")
+            ),
+            NameRow(
+                "primary-key-unique-other-table",
+                "別の表の既定の主キー名と一意制約",
+                [Ss, Pg, Or],
+                "PRIMARY KEY 'PK_a' of TABLE 'a' and UNIQUE 'PK_a' of TABLE 'b'",
+                d => d.Table("a").Unique("b", "PK_a", "x")
+            ),
+            NameRow(
+                "primary-key-foreign-key-same-table",
+                "同じ表の既定の主キー名と外部キー",
+                [Ss, Pg, Or],
+                "PRIMARY KEY 'PK_a' of TABLE 'a' and FOREIGN KEY 'PK_a' of TABLE 'a'",
+                d => d.ForeignKey("a", "PK_a", "x")
+            ),
+            NameRow(
+                "primary-key-foreign-key-other-table",
+                "別の表の既定の主キー名と外部キー（PostgreSQL は外部キーの名前が表ごと）",
+                [Ss, Or],
+                "PRIMARY KEY 'PK_a' of TABLE 'a' and FOREIGN KEY 'PK_a' of TABLE 'b'",
+                d => d.Table("a").ForeignKey("b", "PK_a", "x")
+            ),
+            NameRow(
+                "differing-only-in-case",
+                "大文字小文字だけ違う名前（区別する PostgreSQL・Oracle は別の名前として持つ）",
+                [Ss, My],
+                "UNIQUE 'N' of TABLE 'a' and UNIQUE 'n' of TABLE 'a'",
+                d => d.Unique("a", "N", "x").Unique("a", "n", "y")
+            ),
+            NameRow(
+                "names-only-colliding-constraints",
+                "別の 3 つの表の一意制約 2 つと外部キー（PostgreSQL は外部キーが重ならないので名指ししない）",
+                [Ss, Or],
+                "UNIQUE 'n' of TABLE 'a' and UNIQUE 'n' of TABLE 'b' and FOREIGN KEY 'n' of TABLE 'c'",
+                d => d.Unique("a", "n", "x").Unique("b", "n", "x").ForeignKey("c", "n", "x"),
+                (Pg, "UNIQUE 'n' of TABLE 'a' and UNIQUE 'n' of TABLE 'b'.")
+            ),
+            NameRow(
+                "unique-on-primary-key-columns",
+                "主キーと同じ列の一意制約と、別の表の一意制約（Oracle は主キーと同じ列の一意制約を省くので重ならない）",
+                [Ss, Pg],
+                "UNIQUE 'n' of TABLE 'a' and UNIQUE 'n' of TABLE 'b'",
+                d => d.Unique("a", "n", "id").Unique("b", "n", "x")
+            ),
+            NameRow(
+                "in-other-schemas",
+                "違うスキーマの表の一意制約と外部キー",
+                [],
+                null,
+                d =>
+                    d.Unique("s1.a", "n", "x")
+                        .Unique("s2.a", "n", "x")
+                        .ForeignKey("s1.a", "f", "y")
+                        .ForeignKey("s2.a", "f", "y")
+            ),
+            NameRow(
+                "of-logical-constraints",
+                "論理の一意制約と外部キー（DB に作らないので数えない）",
+                [],
+                null,
+                d =>
+                    d.Unique("a", "n", "x")
+                        .Unique("a", "n", "y", logical: true)
+                        .ForeignKey("a", "f", "x")
+                        .ForeignKey("a", "f", "y", logical: true)
+            ),
+        ];
+
+    /// <summary>制約名の重なりの行 1 つ</summary>
+    /// <param name="id">行 Id の後ろの部分</param>
+    /// <param name="description">行の説明（制約の組）</param>
+    /// <param name="refused">DB が断るので DDL が図全体を止める方言</param>
+    /// <param name="named">例外が名指しする制約と表</param>
+    /// <param name="build">図を組む</param>
+    /// <param name="others">名指しの違う方言と、その名指し</param>
+    private static DialectDdlRow NameRow(
+        string id,
+        string description,
+        string[] refused,
+        string? named,
+        Action<NameDiagram> build,
+        params (string Dialect, string Named)[] others
+    )
+    {
+        var row = DialectDdlRow.Ddl(
+            $"ddl-constraint-name-collision-{id}",
+            $"同じ名前の制約: {description}。断る方言の DDL は両方を名指しして止める",
+            E.Table,
+            F.ConstraintName,
+            dialect =>
+            {
+                var diagram = new NameDiagram(dialect);
+                build(diagram);
+                return diagram.Build();
+            }
+        );
+
+        foreach (var dialect in (string[])[Ss, Pg, My, Or, Sl])
+        {
+            var text = others.FirstOrDefault(o => o.Dialect == dialect).Named;
+            text ??= refused.Contains(dialect) ? named : null;
+            row = row.Expect(
+                dialect,
+                e =>
+                {
+                    if (text is null)
+                    {
+                        e.NoException();
+                        return;
+                    }
+
+                    e.Throws(
+                        $"InvalidOperationException: The following constraints have the same name: {text}*refuses a second constraint*"
+                    );
+                }
+            );
+        }
+
+        return row;
+    }
+
+    /// <summary>
+    /// 制約名の重なりの行の図（親の表 p・q〔主キー id〕と、名指した子の表〔主キー id と列 x・y〕。表は最初に名指した順）
+    /// </summary>
+    private sealed class NameDiagram(string dialect)
+    {
+        private readonly ErDiagram _diagram = new();
+
+        /// <summary>制約を足さない表を足す</summary>
+        public NameDiagram Table(string table)
+        {
+            TableOf(table);
+            return this;
+        }
+
+        /// <summary>表に一意制約を足す</summary>
+        public NameDiagram Unique(
+            string table,
+            string name,
+            string first,
+            string? second = null,
+            bool logical = false
+        )
+        {
+            var entity = TableOf(table);
+            entity.UniqueConstraints.Add(
+                new UniqueConstraint
+                {
+                    Name = name,
+                    IsLogical = logical,
+                    ColumnIds =
+                    [
+                        ColumnOf(entity, first),
+                        .. second is null ? (Guid[])[] : [ColumnOf(entity, second)],
+                    ],
+                }
+            );
+            return this;
+        }
+
+        /// <summary>子の表から親の表の主キーへの外部キーを足す（2 列目を渡すと、親の表の主キーを id と x の 2 列にする）</summary>
+        public NameDiagram ForeignKey(
+            string table,
+            string name,
+            string column,
+            string parent = "p",
+            string? second = null,
+            bool logical = false
+        )
+        {
+            var child = TableOf(table);
+            var owner = TableOf(parent);
+            List<RelationshipColumnPair> pairs = [PairOf(owner, "id", child, column)];
+
+            if (second is not null)
+            {
+                owner.Columns.First(c => c.Name == "x").IsPrimaryKey = true;
+                pairs.Add(PairOf(owner, "x", child, second));
+            }
+
+            _diagram.Relationships.Add(
+                new Relationship
+                {
+                    SourceEntityId = owner.Id,
+                    TargetEntityId = child.Id,
+                    Type = RelationshipType.OneToMany,
+                    ConstraintName = name,
+                    IsLogical = logical,
+                    ColumnPairs = pairs,
+                }
+            );
+            return this;
+        }
+
+        /// <summary>組んだ図</summary>
+        public ErDiagram Build() => _diagram;
+
+        private Entity TableOf(string name)
+        {
+            if (_diagram.Entities.FirstOrDefault(e => e.TableName == name) is { } found)
+            {
+                return found;
+            }
+
+            var type = DdlModel.IntType[dialect];
+            var table = DdlModel.Table(
+                name,
+                DdlModel.Pk("id", type),
+                DdlModel.Col("x", type, nullable: false),
+                DdlModel.Col("y", type, nullable: false)
+            );
+            _diagram.Entities.Add(table);
+            return table;
+        }
+
+        private static RelationshipColumnPair PairOf(
+            Entity owner,
+            string ownerColumn,
+            Entity child,
+            string childColumn
+        ) =>
+            new()
+            {
+                SourceColumnId = ColumnOf(owner, ownerColumn),
+                TargetColumnId = ColumnOf(child, childColumn),
+            };
+
+        private static Guid ColumnOf(Entity entity, string name) =>
+            entity.Columns.First(c => c.Name == name).Id;
+    }
 
     /// <summary>主キー列 id と、指定した名前の列を 1 本ずつ持つ最小の表の図（型は 5 方言とも int）</summary>
     private static ErDiagram NnMinimal(string tableName, string columnName) =>

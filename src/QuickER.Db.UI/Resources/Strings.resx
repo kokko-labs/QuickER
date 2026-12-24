@@ -419,8 +419,16 @@ Do you want to run this against {0}?</value>
     <value>Note: the columns below are not added. The table accepts only certain column types (a SQLite STRICT table accepts only INT, INTEGER, REAL, TEXT, BLOB and ANY), and it refuses the type written for the column, listed after each column, so the sync would be rolled back. To add these columns, change their type in the diagram to one the table accepts:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision" xml:space="preserve">
-    <value>Note: the primary keys of the tables below are not created. Their default primary key name (PK_ followed by the table name with dots and spaces replaced by underscores), listed after each table with the table that keeps it, is the same as that of a table listed earlier, and the database would refuse the second one. To create them, give one of the tables a different name in the diagram, then sync again:
+  <data name="SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync" xml:space="preserve">
+    <value>Note: the tables below are not added this time. A constraint name each one uses (listed after each table with the table whose primary key has that name in the database) is still taken by a primary key that this sync drops. After applying the sync, compare again:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase" xml:space="preserve">
+    <value>Note: the changes that create or re-create a constraint on the tables below are not applied (when the constraint belongs to a table being added, that table is not added either). The database already has a constraint with the same name (listed after each table with the table that has it) and would refuse the new one. To apply them, rename the table or constraint in the diagram, or rename the constraint in the database, then compare again:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintNameCollision" xml:space="preserve">
+    <value>Note: the changes to the tables below that create a constraint are not applied. The diagram gives the same name to two constraints, and the database would refuse the second one. The name is listed after each table, with the table of the other constraint in parentheses (the same table when both constraints belong to it). To apply the changes, rename one of the constraints in the diagram, then sync again. A primary key is named PK_ followed by the table name with dots and spaces replaced by underscores, so rename the table instead:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">

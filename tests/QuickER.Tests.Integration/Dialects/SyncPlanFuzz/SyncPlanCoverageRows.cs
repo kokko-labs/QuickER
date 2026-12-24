@@ -70,6 +70,7 @@ internal static class SyncPlanCoverageRows
             [
                 .. SqlServerReferentialActionRows(),
                 .. ComputedSourceDropCollateralRows(),
+                MySqlOnUpdateNoActionRow(),
                 // ---- SQL Server の変更の種類と選び方の組（SyncPlanFuzzDimensions の SamplingGaps に書いていた 52 組）。種は実 DB の
                 // 総当たりを夜間の 1000 種で流した記録から貪欲に選んだ（2026-11-02・行の並びは埋める組の多い順）。行の変更の種類が
                 // 埋める組で、選び方との組になる ----
@@ -788,6 +789,56 @@ internal static class SyncPlanCoverageRows
             );
         }
     }
+
+    /// <summary>
+    /// MySQL の ON UPDATE を NO ACTION へ変える変更を、選び方 Random で流す行（網でだけ）
+    /// </summary>
+    /// <remarks>
+    /// 生成器はこの変更を 5000 種に 12 件ほどしか作らず、選び方 Random との組は 0〜2 件で、水準を足すだけで欠ける。
+    /// </remarks>
+    private static ScenarioRow<SyncPlanCoverageInput> MySqlOnUpdateNoActionRow() =>
+        new(
+            $"{IdPrefix}{DialectNames.MySql}-on-update-no-action-Random",
+            null,
+            "MySQL の外部キーの ON UPDATE を CASCADE から NO ACTION へ変える変更を、選び方 Random で流す",
+            new SyncPlanCoverageInput(
+                DialectNames.MySql,
+                dialect => new SyncPlanScenarioCase(
+                    dialect,
+                    live =>
+                    {
+                        var parent = live.Table("ou_parents");
+                        live.Int(parent, "id", pk: true);
+                        var child = live.Table("ou_children");
+                        live.Int(child, "id", pk: true);
+                        live.Ref(
+                            child,
+                            parent,
+                            "parent_id",
+                            "fk_ou",
+                            nullable: true,
+                            onUpdate: ForeignKeyReferentialAction.Cascade
+                        );
+                    },
+                    target =>
+                        target.SetOnUpdate(
+                            target.ForeignKey("ou_children", "parent_id"),
+                            ForeignKeyReferentialAction.NoAction
+                        ),
+                    select: null
+                ),
+                FuzzSelection.Random,
+                ["fk action"],
+                RealDatabase: false,
+                Net: true
+            )
+        )
+        {
+            Tag = RowTag.Control(
+                $"{IdPrefix}{DialectNames.SqlServer}-fk-actions-Random",
+                "網の種では 0〜2 件しか出ない組（MySQL の ON UPDATE の NO ACTION × 選び方 Random）を、水準を足しても欠けないように決まった形で流す（答えは変わらない）"
+            ),
+        };
 
     /// <summary>
     /// 計算列の式が読む列の削除（既存の行とモデルの外の依存で断られうる文 <see cref="FuzzDataFailureKind.DropComputedSource"/>）と、その文の前で外して

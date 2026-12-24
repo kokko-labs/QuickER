@@ -59,6 +59,15 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<SchemaColumnByteLength> ColumnByteLengths { get; init; } = [];
 
+    /// <summary>取り込んだ表の主キーの、DB での制約名の事実（図には保存しない）</summary>
+    /// <remarks>
+    /// 意味モデルは主キーの名前を持たない（DDL と同期は既定名で付ける）。同期の計画が、足す制約の名前と DB の主キーの名前が
+    /// 重なるかを判定するための材料として、ここにだけ持つ（<see cref="SyncPlanContext.UnmodeledConstraintNames"/>）。省略できない
+    /// 項目にして、方言が書き忘れたらビルドで止まる形にする。名前を持たない方言は空を明示する（MySQL の主キーの名前はいつも
+    /// <c>PRIMARY</c>、SQLite は名前を取り込まない）。
+    /// </remarks>
+    public required IReadOnlyList<ConstraintNameUse> PrimaryKeyNames { get; init; }
+
     /// <summary>取り込んだ外部キーが結び付いた親のキーの事実（図には保存しない・Oracle だけが埋める）</summary>
     /// <remarks>
     /// 同期の計画が、残す外部キーを支えうる親のキーを外す文が、ほかのキーが残っても断られるか（そのキーに結び付いているか）を

@@ -59,7 +59,8 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
             .ConfigureAwait(false);
         await LoadColumnsAsync(conn, tables, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
-        await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
+        var primaryKeyNames = await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct)
+            .ConfigureAwait(false);
         await LoadDescriptionsAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
         // 一意制約は FK の 1 対 1 判定の材料になるため、外部キーより先にモデルへ載せる
         await LoadUniqueConstraintsAsync(conn, tables, commandTimeoutSeconds, ct)
@@ -101,6 +102,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
             Relationships = rels,
             Warnings = warnings,
             ColumnDefaults = defaults,
+            PrimaryKeyNames = primaryKeyNames,
         };
     }
 
@@ -242,7 +244,7 @@ ORDER BY c.relname, a.attnum;";
     /// <remarks>conkey は列番号の配列のため、unnest ... WITH ORDINALITY で行展開しつつ構成順序 n を保持する。</remarks>
     private const string PrimaryKeysSql =
         @"
-SELECT c.relname AS table_name, a.attname AS column_name, k.n AS ordinal
+SELECT c.relname AS table_name, a.attname AS column_name, k.n AS ordinal, con.conname AS constraint_name
 FROM pg_catalog.pg_constraint con
 JOIN pg_catalog.pg_class c ON con.conrelid = c.oid
 JOIN pg_catalog.pg_namespace ns ON c.relnamespace = ns.oid
@@ -459,13 +461,15 @@ WHERE "
     /// <remarks>
     /// 構成順はクエリの <c>ORDER BY</c>（<c>conkey</c> の序数昇順）に任せ、到着順でそのまま積む。
     /// </remarks>
-    private static async Task LoadPrimaryKeysAsync(
+    /// <returns>表ごとの主キーの制約名（図には入れない）</returns>
+    private static async Task<IReadOnlyList<ConstraintNameUse>> LoadPrimaryKeysAsync(
         NpgsqlConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
     {
+        var names = new HashSet<ConstraintNameUse>();
         await using var cmd = DbCommands.Create(conn, PrimaryKeysSql, commandTimeoutSeconds);
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
@@ -476,6 +480,14 @@ WHERE "
                 continue;
             }
 
+            names.Add(
+                new ConstraintNameUse(
+                    reader.GetString(3),
+                    entry.Entity.TableName,
+                    ConstraintNameKind.PrimaryKey
+                )
+            );
+
             if (entry.TryGetColumnExact(reader.GetString(1), out var col))
             {
                 col.IsPrimaryKey = true;
@@ -483,6 +495,8 @@ WHERE "
                 entry.Entity.PrimaryKeyColumnIds.Add(col.Id);
             }
         }
+
+        return [.. names];
     }
 
     /// <summary>テーブル・カラムのコメントを取得し、エンティティ・カラムの説明へ反映する</summary>

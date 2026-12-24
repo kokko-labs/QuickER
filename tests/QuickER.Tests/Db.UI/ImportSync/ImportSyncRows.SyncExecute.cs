@@ -18,6 +18,7 @@ internal static partial class ImportSyncRows
         (
             new SchemaImportResult
             {
+                PrimaryKeyNames = [],
                 Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
             },
             [TableOf("Customer", Col("Id", "INTEGER", pk: true), Col("Name", "TEXT"))]
@@ -116,6 +117,7 @@ internal static partial class ImportSyncRows
                 {
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities =
                         [
                             TableOf(
@@ -197,6 +199,7 @@ internal static partial class ImportSyncRows
                 {
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
                     };
                     h.Dialogs.ConfirmResult = false;
@@ -276,6 +279,7 @@ internal static partial class ImportSyncRows
                     // 実行の後の取込は「適用済み＝目標と同じ」の live を返す
                     provider.Importer.Result = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities =
                         [
                             TableOf(
@@ -367,6 +371,7 @@ internal static partial class ImportSyncRows
                     );
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities = [parent, child],
                         Relationships =
                         [
@@ -439,6 +444,7 @@ internal static partial class ImportSyncRows
                 {
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities =
                         [
                             TableOf("item", Col("id", "int", pk: true), Col("v", "varchar(20)")),
@@ -485,6 +491,7 @@ internal static partial class ImportSyncRows
                     );
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities = [orders, orderLine],
                         Relationships =
                         [
@@ -563,6 +570,7 @@ internal static partial class ImportSyncRows
                         () =>
                             provider.Importer.Result = new SchemaImportResult
                             {
+                                PrimaryKeyNames = [],
                                 Entities =
                                 [
                                     TableOf(

@@ -260,8 +260,9 @@ internal static class PlanSelection
     /// </para>
     /// <para>
     /// 残りの除外は、この順で何も外れなくなるまで繰り返す：名前の重なる表の追加
-    /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・既定の主キー名が重なる主キーを作る項目
-    /// （<see cref="SelectionRules.ExcludePrimaryKeysWithCollidingDefaultNames"/>。名前の範囲のある方言だけ）・選んでいない変更を前提にする項目
+    /// （<see cref="SelectionRules.ExcludeTablesWithCollidingConstraintNames"/>）・DB にある制約と名前が重なる制約を作る項目
+    /// （<see cref="SelectionRules.ExcludeItemsWithHeldConstraintNames"/>。名前の範囲のある方言だけ）・計画の中で名前が重なる制約を作る項目
+    /// （<see cref="SelectionRules.ExcludeItemsWithCollidingConstraintNames"/>。名前の範囲のある方言だけ）・選んでいない変更を前提にする項目
     /// （<see cref="SelectionRules.ExcludeItemsRequiringUnselected"/>）・DB のビュー・トリガー・索引を壊す変更
     /// （<see cref="SelectionRules.ExcludeChangesBreakingLiveDependents"/>）・位置で読み書きするビュー・トリガーの列の位置を動かす変更
     /// （<see cref="SelectionRules.ExcludeChangesShiftingPositionalDependents"/>。判定器のある方言だけ）・同期後に列が 1 本も残らない表の列の削除
@@ -292,7 +293,8 @@ internal static class PlanSelection
     /// </para>
     /// <para>
     /// 周の中で積む警告は、規則が返した取り下げの名指し（<see cref="SelectionWithdrawals.Apply"/>）だけにする。外した項目は戻らないので、その名指しは
-    /// 古くならない。項目を外さずに積む警告（<see cref="AssessmentRules.WarnSetNullForeignKeysOnNotNullColumns"/> など）は、後の周で外れた項目の
+    /// 古くならない。ただし「外した表の追加の名前を、この同期が空けるか」は残った項目で決まるので、周が止まった後に 1 回だけ決め直す
+    /// （<see cref="SelectionRules.SettleHeldConstraintNameWarnings"/>）。項目を外さずに積む警告（<see cref="AssessmentRules.WarnSetNullForeignKeysOnNotNullColumns"/> など）は、後の周で外れた項目の
     /// 警告が残るので、周の後に、外し終えた項目で 1 回だけ決める。
     /// </para>
     /// </remarks>
@@ -314,6 +316,12 @@ internal static class PlanSelection
         }
 
         var settled = rounds.RunUntilStable(SelectionRules.EachRound);
+        SelectionRules.SettleHeldConstraintNameWarnings(
+            rounds.Withdrawals,
+            settled,
+            context,
+            warnings
+        );
 
         // ビューの規則か位置の規則が先回りの並びを求めた状態の、作り直す表の集合（計画には使わず、事実として渡す）
         return (
@@ -335,15 +343,14 @@ internal static class PlanSelection
     /// <para>
     /// 最終の計画の並びの見込みで、最終の計画の並びを含むとは限らない。例：SQL Server で、既定の主キー名が重なる主キーの変更 2 つと、
     /// その新しい主キーの列を子に持つ SET NULL の外部キーの作り直しを選ぶと、先回りでは外部キーが外れるが、周では主キーの変更が重なりで外れて
-    /// 列が NULL 許容のまま残り、外部キーが残る。その外部キーの今の名前と同じ名前の一意制約を持つ表の追加（図に同じ制約名が
-    /// 2 つある形）も、同じ理由で先回りにだけ残らない。
+    /// 列が NULL 許容のまま残り、外部キーが残る。
     /// </para>
     /// <para>
     /// 読む側は 2 つで、それぞれ別の理由でこの並びに頼れる。
     /// </para>
     /// <list type="bullet">
     /// <item>作り直す表の先回り（<see cref="RebuiltTablesAfterMonotoneRules"/>。SQLite だけ）：作り直す表は、最終の計画の作り直す表を含む</item>
-    /// <item>既定の主キー名の規則が候補の生き残りを試す並び（<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）：含むことに頼らない。
+    /// <item>計画が作る制約どうしの名前の規則が候補の生き残りを試す並び（<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）：含むことに頼らない。
     /// 途中の周で候補が欠けても、後の周が拾う</item>
     /// </list>
     /// <para>
@@ -401,9 +408,13 @@ internal static class PlanSelection
         private readonly int _roundLimit = selected.Count;
         private List<SchemaDiffItem> _current = selected;
         private readonly List<SelectionState> _states = [SelectionState.Of(selected, context)];
+        private readonly List<Withdrawal> _withdrawals = [];
 
         /// <summary>作った状態の並び（最初の並びの状態から、取り下げを当てるたびに 1 つ）</summary>
         public IReadOnlyList<SelectionState> States => _states;
+
+        /// <summary>当てた取り下げ（当てた順）</summary>
+        public IReadOnlyList<Withdrawal> Withdrawals => _withdrawals;
 
         /// <summary>
         /// 規則を 1 つ流す。取り下げがあれば当て、変わった並びから状態を作り直す（次の規則は、外した後の並びとその同期後の事実を読む）。
@@ -418,6 +429,7 @@ internal static class PlanSelection
                 return;
             }
 
+            _withdrawals.AddRange(withdrawals);
             _current = SelectionWithdrawals.Apply(_current, withdrawals, warnings, excluded);
             _states.Add(SelectionState.Of(_current, context));
         }

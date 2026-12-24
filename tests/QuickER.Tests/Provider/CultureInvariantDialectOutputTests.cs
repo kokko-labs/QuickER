@@ -168,6 +168,7 @@ public sealed class CultureInvariantDialectOutputTests
                 "NVARCHAR2",
                 "NCHAR",
                 "RAW",
+                "UROWID",
                 "FLOAT",
                 "TIMESTAMP(6) WITH TIME ZONE",
                 "DATE",

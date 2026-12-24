@@ -47,6 +47,12 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
                 // 型カタログが解析する非推奨の型も、取込の表記のまま閉じること（LONG は 1 表に 1 列までで、表は型ごとに作る）
                 "LONG",
                 "LONG RAW",
+                // 型カタログが解析しない行の番号の型。既定の長さを書いた UROWID(4000) は正規化が UROWID へ寄せないので入れない
+                "ROWID",
+                "UROWID",
+                "UROWID(1)",
+                "UROWID(100)",
+                "UROWID(3999)",
             ])
             // 型名の別名の全部（表に別名を足せば実 DB でも確かめる）。長さを省いた可変長の文字列は Oracle が断るので、長さを付ける
             .Concat(

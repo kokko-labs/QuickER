@@ -71,6 +71,7 @@ public sealed class SqlServerProvider : IDatabaseProvider
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.Schema,
+            ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = "dbo",
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = true,

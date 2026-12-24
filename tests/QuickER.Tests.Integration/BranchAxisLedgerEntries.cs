@@ -4935,6 +4935,42 @@ internal static class BranchAxisLedgerEntries
             ["g2-default-pk-name"] = DirectionPositionIrrelevant(
                 "既定の主キー名は表名だけから作り、外部キーの向きとキーの中の列の位置を読まない"
             ),
+            ["a1-name-casing"] = DirectionPositionIrrelevant(
+                "制約名が重なるかは名前の綴りと表・種類だけで決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["a1-held-names"] = DirectionPositionIrrelevant(
+                "DB にある名前との重なりは制約の名前・表・種類と文の順だけで決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+            ["e16-diagram-names"] = AxisAnswer.Cross(
+                "direction-position",
+                // MySQL は、子の列を先頭に持つキーがある外部キーに自分の名前の索引を作らない
+                [
+                    InWith(
+                        "child-side",
+                        Expect("plan-diagram-constraint-name-unique-and-foreign-key-same-table")
+                    ),
+                    InWith(
+                        "key-head",
+                        Expect("plan-diagram-constraint-name-unique-and-foreign-key-on-its-index")
+                    ),
+                ],
+                [
+                    Out(
+                        "parent-side",
+                        Accept(
+                                "重なりは制約を作る子の表の名前とキーだけで決め、親の表のキーを読まない"
+                            )
+                            .Within(SyncPlanWholeScope)
+                    ),
+                    Out(
+                        "key-middle",
+                        Accept(
+                                "キーの途中にある列は外部キーの索引の代わりにならず、キーの無い列と同じ腕（UniqueConstraintNaming.LeadsWith が偽）を通る"
+                            )
+                            .Within(SyncPlanWholeScope)
+                    ),
+                ]
+            ),
             ["m4-pb1"] = DirectionPositionIrrelevant(
                 "主キーへ入れる列の判定は列が計算列か・NULL 許容かだけを読み、外部キーの向きとキーの中の列の位置で分岐しない"
             ),
@@ -13787,8 +13823,9 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "primary-key",
                             Accept(
-                                "名前の重なりは残る外部キーと一意制約だけを数え、主キーの名前を読まない（src/QuickER.Provider/Sync/Selection/RemainingLiveConstraints.cs）"
-                            )
+                                    "この規則が比べるのは残る外部キーと一意制約だけ（src/QuickER.Provider/Sync/Selection/RemainingLiveConstraints.cs）。DB の主キーの名前との重なりは項目 a1-held-names の規則が受け持つ"
+                                )
+                                .Within(SyncPlanWholeScope)
                         ),
                         Out(
                             "no-key",
@@ -13856,6 +13893,525 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
             AnswerOnly(
+                "a1-name-casing",
+                "名前の重なりの判定が、どの方言でも大文字小文字を区別せずに制約名を比べ、制約名の大文字小文字を区別する DB（PostgreSQL・Oracle）が受ける追加を偽の重なりで外す（DDL の入口の既定の主キー名の判定も同じ比べ方で図全体を断る。区切り A1）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle"],
+                [
+                    new(
+                        "sqlite",
+                        Accept("制約名を保存しないので名前の重なりが無い（名前の範囲 None）")
+                            .Within(SyncPlanWholeScope),
+                        "SyncDialectCapabilities.ConstraintNameScope"
+                    ),
+                ],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Reads(
+                        "SyncDialectCapabilities.ConstraintNamesDistinguishCase",
+                        "真（PostgreSQL・Oracle）は綴りが一致する名前だけを重なるとみなし、偽（SQL Server・MySQL）は大文字小文字だけの違いも重なるとみなす。値の正本は方言名で引く宣言 ConstraintNameCasing で、DDL の入口も同じ正本を引く。判定役の R4・W3・W5 は宣言を読まず、方言名で分けた独立の写し（SyncPlanStaticRules.SameConstraintName）で比べる",
+                        ExpectRow("plan-constraint-name-casing-unique-like-unique-of-other-table")
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.ConstraintNameScope",
+                        "名前が同じときだけ範囲の腕へ進む。範囲の腕ごとの行は、別の表の一意制約（Schema・KeysInSchemaForeignKeysInTable）・別の表の外部キー（Schema・ForeignKeysInSchemaAnyInTable）・同じ表の種類違い（4 方言）"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-constraint-name-casing-unique-like-unique-of-other-table"),
+                            Expect("plan-constraint-name-casing-new-table-unique-like-unique"),
+                            Expect("plan-constraint-name-casing-two-default-primary-keys")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "作り直しは追加と同じ腕（AddForeignKey or AlterForeignKey・AddUniqueConstraint or AlterUniqueConstraint）で同じ判定を通り、比べ方を種類で分けない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "fk-alter-columns",
+                            "fk-alter-action",
+                            "fk-alter-parent",
+                            "unique-alter-renamed"
+                        ),
+                        .. OutEach(
+                            Accept("暗黙の付け直しは名前の重なりの判定を通らない（m4-pb2 と同じ）")
+                                .Within(SyncPlanWholeScope),
+                            "implicit-fk",
+                            "implicit-pk",
+                            "implicit-unique",
+                            "collateral-fk"
+                        ),
+                        Out(
+                            "table-rebuild",
+                            Accept(
+                                    "再構築の方言（SQLite）は名前の範囲を持たない（宣言 ConstraintNameScope が None）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "名前の比べ方は名前だけを読み、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "名前の比べ方は参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "unique",
+                            Expect("plan-constraint-name-casing-unique-like-unique-of-other-table")
+                        ),
+                        InWith(
+                            "primary-key",
+                            Expect("plan-constraint-name-casing-two-default-primary-keys")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "名前の比べ方は制約名の綴りだけを読み、キーの列の数・計算列か・キーの有無を読まない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "computed-key",
+                            "composite",
+                            "no-key"
+                        ),
+                        .. OutEach(
+                            Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外")
+                                .Within(SyncPlanWholeScope),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            Accept("名前の無い制約は合成名の番号で重なりを避ける")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "名前の比べ方は列の変更を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "other-table",
+                            Expect("plan-constraint-name-casing-unique-like-unique-of-other-table"),
+                            Expect("plan-constraint-name-casing-fk-like-fk-of-other-table")
+                        ),
+                        InWith(
+                            "same-table",
+                            Expect("plan-constraint-name-casing-unique-like-unique-of-same-table"),
+                            Expect("plan-constraint-name-casing-fk-like-unique-of-same-table")
+                        ),
+                        InWith(
+                            "dialect-scope",
+                            Expect("plan-constraint-name-casing-fk-like-fk-of-other-table")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "スキーマの比べ方は変えず、名前の比べ方と独立に掛かる（別のスキーマは m4-pb2 の行が受ける）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "other-schema",
+                            "other-schema-named-constraint",
+                            "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "a1-held-names",
+                "同期が作る制約の名前が、図に入らない DB の制約（主キーの実際の名前・無効化された制約・範囲の外か取り込まない表を参照する外部キー）と重なると、計画が名指しせずに流して DB が断り、暗黙コミットの方言では前の文が適用されたまま残る。同じ同期が外す主キーの名前を使う表の追加も、主キーを外す文より前に流れるので断られる（区切り A1）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle"],
+                [
+                    new(
+                        "sqlite",
+                        Accept("制約名を保存しないので名前の重なりが無い（名前の範囲 None）")
+                            .Within(SyncPlanWholeScope),
+                        "SyncDialectCapabilities.ConstraintNameScope"
+                    ),
+                ],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Reads(
+                        "SyncDialectCapabilities.ConstraintNameScope",
+                        "None（SQLite）は規則の門で何も外さない。Schema（SQL Server・Oracle）は種類に依らず重なり、KeysInSchemaForeignKeysInTable（PostgreSQL）は別の表の主キーと外部キーは重ならず、ForeignKeysInSchemaAnyInTable（MySQL）は主キーの名前がいつも PRIMARY なので主キーと重ならず、図に入らない外部キーとだけ重なる。判定役の R4・W6 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する",
+                        ExpectRow("plan-held-constraint-name-fk-like-unchanged-pk-of-other-table")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.ConstraintNamesDistinguishCase",
+                        "大文字小文字だけ違う主キーの別名は、SQL Server だけが重なる",
+                        ExpectRow(
+                            "plan-held-constraint-name-new-table-like-unchanged-pk-in-other-case"
+                        )
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.IdentifierLengthLimit",
+                        "作る制約の名前は上限で縮めた実効名（ConstraintNames.PrimaryKey・UniqueConstraintNaming.Resolve・PlanIdentity.SelectedForeignKeyName）で比べ、同期が作る名前と同じにする"
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.AlterColumnRequiresKeyConstraintRebuild",
+                        "真の方言（SQL Server）だけ、主キーの列の変更を主キーを作る項目に数える",
+                        ExpectRow(
+                            "plan-held-constraint-name-re-added-pk-like-unchanged-pk-of-other-table"
+                        )
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-held-constraint-name-new-table-like-unchanged-default-pk"),
+                            Expect("plan-held-constraint-name-new-table-like-dropped-default-pk"),
+                            Expect("plan-held-constraint-name-fk-like-unchanged-pk-of-same-table"),
+                            Fuzz("held-constraint-name")
+                        ),
+                        // SQL Server の主キーの列の変更は、変えない主キーを外して既定名で付け直す（別名の主キーは名前が変わる）
+                        InWith(
+                            "implicit-pk",
+                            Expect(
+                                "plan-held-constraint-name-re-added-pk-like-unchanged-pk-of-other-table"
+                            ),
+                            Expect("plan-held-constraint-name-re-added-pk-like-remaining-unique"),
+                            Fuzz("held-constraint-name")
+                        ),
+                        InWith(
+                            "fk-alter-action",
+                            Expect("plan-held-constraint-name-respelled-fk-like-unchanged-pk")
+                        ),
+                        InWith(
+                            "unique-alter-renamed",
+                            Expect("plan-held-constraint-name-renamed-unique-like-unchanged-pk")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "暗黙の付け直しは、同じ同期が外した外部キー・一意制約を同じ表へ同じ名前で付け直すので、ほかの DB の制約と新しく重ならない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "implicit-fk",
+                            "implicit-unique",
+                            "collateral-fk"
+                        ),
+                        Out(
+                            "table-rebuild",
+                            Accept(
+                                    "再構築の方言（SQLite）は名前の範囲を持たない（宣言 ConstraintNameScope が None）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "作り直しは追加と同じ腕（AddForeignKey or AlterForeignKey・AddUniqueConstraint or AlterUniqueConstraint）で名前を作り、同じ判定を通る"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "fk-alter-columns",
+                            "fk-alter-parent"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "名前の重なりは名前だけを読み、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "名前の重なりは参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect("plan-held-constraint-name-new-table-like-unchanged-aliased-pk")
+                        ),
+                        InWith(
+                            "unique",
+                            Expect(
+                                "plan-held-constraint-name-unique-like-disabled-unique-of-same-table"
+                            )
+                        ),
+                        // 図の表が主キーの列を持たない主キー（無効化された主キー）は、主キーの変更が外さない
+                        InWith(
+                            "no-key",
+                            Expect("plan-held-constraint-name-new-table-like-disabled-pk"),
+                            Expect(
+                                "plan-held-constraint-name-new-table-like-disabled-pk-of-table-gaining-pk"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "名前の重なりは制約名の綴りと種類だけを読み、キーの列の数・計算列かを読まない"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "computed-key",
+                            "composite"
+                        ),
+                        .. OutEach(
+                            Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外")
+                                .Within(SyncPlanWholeScope),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            Accept("名前の無い制約は合成名の番号で重なりを避ける")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "名前の重なりは列の変更を読まない（主キーの列の変更による付け直しは step-origin の implicit-pk が受ける）",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "other-table",
+                            Expect(
+                                "plan-held-constraint-name-added-pk-like-unchanged-pk-of-other-table"
+                            ),
+                            Expect("plan-held-constraint-name-fk-like-unimported-fk-of-other-table")
+                        ),
+                        InWith(
+                            "same-table",
+                            Expect("plan-held-constraint-name-fk-like-disabled-fk-of-same-table"),
+                            Expect("plan-held-constraint-name-fk-like-unimported-fk-of-same-table")
+                        ),
+                        InWith(
+                            "dialect-scope",
+                            Expect("plan-held-constraint-name-fk-like-unchanged-pk-of-other-table")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "スキーマの比べ方は名前の重なりの判定（ConstraintNamesCollide）の入口の 1 か所で、相手の種類に依らない（別のスキーマは m4-pb2 の行が受ける）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "other-schema",
+                            "other-schema-named-constraint",
+                            "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "e16-diagram-names",
+                "図の 2 つの制約（一意制約・外部キー・既定名の主キー）が同じ名前で、同じ同期が両方を作ると、計画が名指しせずに流して DB が 2 つ目を断り、暗黙コミットの方言では前の文が適用されたまま残る。DDL の入口も既定の主キー名どうしの組しか断らなかった（区切り E16）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle"],
+                [
+                    new(
+                        "sqlite",
+                        Accept("制約名を保存しないので名前の重なりが無い（名前の範囲 None）")
+                            .Within(SyncPlanWholeScope),
+                        "SyncDialectCapabilities.ConstraintNameScope"
+                    ),
+                ],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Reads(
+                        "SyncDialectCapabilities.ConstraintNameScope",
+                        "None（SQLite）は規則の門で何も外さない。Schema（SQL Server・Oracle）は種類に依らず重なり、KeysInSchemaForeignKeysInTable（PostgreSQL）は別の表の外部キーが重ならず、ForeignKeysInSchemaAnyInTable（MySQL）は別の表の一意制約と重ならない。判定の式（ConstraintNameCollisions.Collide）は DDL の入口と同じ 1 か所。判定役の R4・W5 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する",
+                        ExpectRow("plan-diagram-constraint-name-unique-and-foreign-key-other-table")
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.ConstraintNamesDistinguishCase",
+                        "大文字小文字だけ違う名前は SQL Server・MySQL だけが重なる",
+                        ExpectRow(
+                            "plan-diagram-constraint-name-uniques-same-table-differing-only-in-case"
+                        )
+                    ),
+                    Decl(
+                        "SyncDialectCapabilities.IdentifierLengthLimit",
+                        "作る制約の名前は上限で縮めた実効名（ConstraintNames.PrimaryKey・UniqueConstraintNaming.Resolve・PlanIdentity.SelectedForeignKeyName）で比べ、同期が作る名前と同じにする"
+                    ),
+                    Reads(
+                        "SyncDialectCapabilities.AlterColumnRequiresKeyConstraintRebuild",
+                        "真の方言（SQL Server）だけ、主キーの列の変更を主キーを作る項目に数える",
+                        ExpectRow("plan-diagram-constraint-name-re-added-primary-key-and-new-table")
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-diagram-constraint-name-new-tables-with-same-unique"),
+                            Expect("plan-diagram-constraint-name-new-table-and-unique"),
+                            Expect("plan-diagram-constraint-name-foreign-keys-other-table"),
+                            // 名前を変える外部キー（古い名前の削除と新しい名前の追加）
+                            Expect(
+                                "plan-diagram-constraint-name-renamed-foreign-key-and-new-table"
+                            ),
+                            Fuzz("diagram-constraint-name")
+                        ),
+                        // SQL Server の主キーの列の変更は、別名の主キーを外して既定名で付け直す
+                        InWith(
+                            "implicit-pk",
+                            Expect("plan-diagram-constraint-name-re-added-primary-keys"),
+                            Fuzz("diagram-constraint-name")
+                        ),
+                        // 名前を保った作り直しは、段が後でも残す（外すと DB の古い制約が残って相手も足せない）
+                        InWith(
+                            "fk-alter-columns",
+                            Expect(
+                                "plan-diagram-constraint-name-rebuilt-foreign-key-and-new-table"
+                            ),
+                            Fuzz("diagram-constraint-name")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "暗黙の付け直しは、同じ同期が外した外部キー・一意制約を同じ表へ同じ名前で付け直す。その名前は同期の後も残る DB の制約の名前で、使う項目は m4-pb2 の規則（RemainingLiveConstraints）が外す"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "implicit-fk",
+                            "implicit-unique",
+                            "collateral-fk"
+                        ),
+                        Out(
+                            "table-rebuild",
+                            Accept(
+                                    "再構築の方言（SQLite）は名前の範囲を持たない（宣言 ConstraintNameScope が None）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "作り直しは列の変更と同じ腕（AddForeignKey or AlterForeignKey・AddUniqueConstraint or AlterUniqueConstraint）で名前を作り、参照アクション・参照先・前の名前に依らず同じ判定を通る"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "fk-alter-action",
+                            "fk-alter-parent",
+                            "unique-alter-renamed"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "名前の重なりは名前だけを読み、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "名前の重なりは参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect(
+                                "plan-diagram-constraint-name-new-table-own-primary-key-and-unique"
+                            )
+                        ),
+                        InWith(
+                            "unique",
+                            Expect("plan-diagram-constraint-name-uniques-same-table"),
+                            Expect("plan-diagram-constraint-name-uniques-other-table")
+                        ),
+                        InWith(
+                            "no-key",
+                            Expect("plan-diagram-constraint-name-primary-key-and-unique")
+                        ),
+                        InWith(
+                            "composite",
+                            Expect(
+                                "plan-diagram-constraint-name-unique-and-foreign-key-on-its-index"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "computed-key",
+                            Accept("名前の重なりは制約名の綴りと種類だけを読み、計算列かを読まない")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                        .. OutEach(
+                            Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外")
+                                .Within(SyncPlanWholeScope),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            Accept("名前の無い制約は合成名の番号で重なりを避ける")
+                                .Within(SyncPlanWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "名前の重なりは列の変更を読まない（主キーの列の変更による付け直しは step-origin の implicit-pk が受ける）",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "same-table",
+                            Expect("plan-diagram-constraint-name-foreign-keys-same-table"),
+                            Expect("plan-diagram-constraint-name-unique-and-foreign-key-same-table")
+                        ),
+                        InWith(
+                            "other-table",
+                            Expect("plan-diagram-constraint-name-uniques-other-table"),
+                            Expect("plan-diagram-constraint-name-foreign-keys-other-table")
+                        ),
+                        InWith(
+                            "dialect-scope",
+                            Expect(
+                                "plan-diagram-constraint-name-unique-and-foreign-key-other-table"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "スキーマの比べ方は名前の重なりの判定（ConstraintNamesCollide）の入口の 1 か所で、制約の種類に依らない（別のスキーマは m4-pb2 と g2-default-pk-name の行が受ける）"
+                                )
+                                .Within(SyncPlanWholeScope),
+                            "other-schema",
+                            "other-schema-named-constraint",
+                            "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
                 "g2-default-pk-name",
                 "既定の主キー名（PK_{SafeName(表)}）が同じになる 2 つの主キー（表の追加どうしか、主キーの付与と表の追加）を同じ同期で作ると、主キーの名前がスキーマで重なれない方言で 2 つ目の付与が断られ、暗黙コミットの方言では前の文が適用されたまま残る（DDL の入口は断るが同期は断らなかった。区切り G2）",
                 SyncPlan,
@@ -13880,7 +14436,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Decl(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "None（SQLite）は規則の門で何も外さない。ほかの範囲は ConstraintNamesCollide（主キーは外部キーでない制約）で決め、Schema・KeysInSchemaForeignKeysInTable（SQL Server・Oracle・PostgreSQL）は別の表の主キーと重なり、ForeignKeysInSchemaAnyInTable（MySQL）は重ならない。DDL の入口の宣言 PrimaryKeyNamesShareSchema の門を写さない。判定役の W5 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する"
+                        "None（SQLite）は規則の門で何も外さない。ほかの範囲は ConstraintNamesCollide（主キーは外部キーでない制約）で決め、Schema・KeysInSchemaForeignKeysInTable（SQL Server・Oracle・PostgreSQL）は別の表の主キーと重なり、ForeignKeysInSchemaAnyInTable（MySQL）は重ならない。DDL の入口は生成器の同名の宣言（DdlGeneratorBase.ConstraintNameScope）を読み、一致は IdentifierLengthLimitDeclarationTests が照合する。判定役の W5 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する"
                     ),
                     Reads(
                         "SyncDialectCapabilities.UnqualifiedTableSchema",
@@ -13901,18 +14457,21 @@ internal static class BranchAxisLedgerEntries
                             "selected",
                             Expect("plan-default-pk-name-collision-two-added-tables-keeps-first"),
                             Expect(
-                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-first"
+                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-table"
                             )
+                        ),
+                        InWith(
+                            "implicit-pk",
+                            Expect("plan-diagram-constraint-name-re-added-primary-keys")
                         ),
                     ],
                     [
                         .. OutEach(
                             Accept(
-                                    "暗黙の付け直しは同じ表へ同じ主キーか外部キー・一意制約を付け直し、新しい既定の主キー名を作らない（規則は選んだ表の追加と主キーの変更の腕だけ）"
+                                    "暗黙の付け直しは同じ表へ同じ外部キー・一意制約を付け直し、既定の主キー名を作らない"
                                 )
                                 .Within(SyncPlanWholeScope),
                             "implicit-fk",
-                            "implicit-pk",
                             "implicit-unique",
                             "collateral-fk"
                         ),
@@ -13933,7 +14492,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique-alter-renamed",
                             Accept(
-                                    "一意制約の名前の重なりは m4-pb2 の規則（RemainingLiveConstraints）の範囲で、この規則は主キーだけを数える"
+                                    "一意制約の名前の重なりは、残る DB の制約との組を m4-pb2 が、計画が作る制約どうしの組を e16-diagram-names が答える"
                                 )
                                 .Within(SyncPlanWholeScope)
                         ),
@@ -13954,16 +14513,15 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. In("primary-key"),
                         // 主キーの無い表の追加は主キーの名前を作らないので数えない（CreatesPrimaryKey の HasNewPrimaryKeyColumns の腕）。
-                        // DB の主キーの無い表に主キーを付ける側は pk-change の行が受ける。主キーの解除の腕は行を持たない：解除する DB の
-                        // 主キーは既定の名前を持ち、同じ名前の表の追加は、解除より前に流れる表の追加が DB の主キーと重なる（DB にある主キーの
-                        // 名前とのぶつかりの残余＝src/QuickER.Provider/CLAUDE.md「同じ名前の表と列」）
+                        // DB の主キーの無い表に主キーを付ける側は pk-change の行が受ける。主キーの解除と、解除する主キーと同じ名前の表の追加は
+                        // 項目 a1-held-names の規則（ExcludeItemsWithHeldConstraintNames）が先に外す
                         InWith(
                             "no-key",
                             Expect(
                                 "plan-default-pk-name-collision-ignores-items-creating-no-primary-key"
                             ),
                             Expect(
-                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-first"
+                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-table"
                             )
                         ),
                     ],
@@ -13971,7 +14529,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique",
                             Accept(
-                                    "一意制約の既定名（UQ_…）の重なりは合成名の番号で避ける（UniqueConstraintNaming）。この規則は主キーだけを数える"
+                                    "一意制約の既定名（UQ_…）の重なりは合成名の番号で避ける（UniqueConstraintNaming）。名前つきの一意制約との重なりは e16-diagram-names が答える"
                                 )
                                 .Within(SyncPlanWholeScope)
                         ),
@@ -13989,7 +14547,9 @@ internal static class BranchAxisLedgerEntries
                         ),
                         Out(
                             "unnamed-unique-twin",
-                            Accept("一意制約の形で、この規則は主キーだけを数える")
+                            Accept(
+                                    "一意制約の形で、一意制約の名前の重なりは e16-diagram-names が答える"
+                                )
                                 .Within(SyncPlanWholeScope)
                         ),
                         Out(

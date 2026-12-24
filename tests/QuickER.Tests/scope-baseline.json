@@ -875,7 +875,6 @@
       "ledger/m4-pb2/key-kind/computed-key#42db89eb",
       "ledger/m4-pb2/key-kind/desc-key#6f325624",
       "ledger/m4-pb2/key-kind/no-key#74b906a0",
-      "ledger/m4-pb2/key-kind/primary-key#1a81cf25",
       "ledger/m4-pb2/key-kind/rowid-alias#6f325624",
       "ledger/m4-pb2/key-kind/unnamed-unique-twin#9460e337",
       "ledger/m4-pb2/key-kind/without-rowid#6f325624",

@@ -8,6 +8,7 @@ using QuickER.Provider;
 using QuickER.Provider.Sync;
 using QuickER.Provider.Sync.Assessment;
 using QuickER.Provider.Sync.Scheduling;
+using QuickER.Provider.Sync.Selection;
 using QuickER.Provider.Sync.Steps;
 using QuickER.Tests.TestSupport.Engines;
 using Xunit.Sdk;
@@ -63,6 +64,7 @@ internal static class SyncPlanCapabilityNetDimensions
         nameof(SyncDialectCapabilities.UniqueConstraintComparesPartiallyNullKeys),
         nameof(SyncDialectCapabilities.TransactionalDdl),
         nameof(SyncDialectCapabilities.ConstraintNameScope),
+        nameof(SyncDialectCapabilities.ConstraintNamesDistinguishCase),
         nameof(SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions),
         nameof(SyncDialectCapabilities.SupportsOnUpdateAction),
         nameof(SyncDialectCapabilities.SupportsSetDefaultAction),
@@ -112,6 +114,7 @@ internal static class SyncPlanCapabilityNetDimensions
                 "None",
             ]
         ),
+        ("ConstraintNamesDistinguishCase", ["False", "True", "False", "True", "False"]),
         ("AllowsDuplicateForeignKeyDefinitions", ["True", "True", "True", "False", "True"]),
         ("SupportsOnUpdateAction", ["True", "True", "True", "False", "True"]),
         ("SupportsSetDefaultAction", ["True", "True", "False", "False", "True"]),
@@ -511,6 +514,11 @@ internal static class SyncPlanCapabilityNetRunner
         AddComputedColumns(live, dialect);
         var before = new SchemaImportResult
         {
+            PrimaryKeyNames = SyncPlanFuzzDialect.PrimaryKeyNames(
+                dialect.Name,
+                live.Diagram.Entities,
+                live.PrimaryKeyNames
+            ),
             Entities = [.. live.Diagram.Entities],
             Relationships = [.. live.Diagram.Relationships],
             ColumnDefaults = [.. live.ColumnDefaults],
@@ -573,7 +581,8 @@ internal static class SyncPlanCapabilityNetRunner
             live.DataFailures,
             live.ColumnDefaults,
             before.ColumnByteLengths,
-            before.ForeignKeyBindings
+            before.ForeignKeyBindings,
+            unmodeledNames: context.UnmodeledConstraintNames
         );
         outcome.Violations.AddRange(verdict.Violations);
         outcome.Violations.AddRange(
@@ -710,6 +719,9 @@ internal static class SyncPlanCapabilityNetRunner
                     ColumnDefaults = before.ColumnDefaults,
                     ColumnByteLengths = before.ColumnByteLengths,
                     ForeignKeyBindings = before.ForeignKeyBindings,
+                    UnmodeledConstraintNames = SyncPlanContext
+                        .FromImport(before)
+                        .UnmodeledConstraintNames,
                     ImportWarnings = before.Warnings,
                 }
             );
@@ -1080,6 +1092,14 @@ internal static class SyncPlanCapabilityNetRunner
 
         var problems = new List<string>(StepShapeProblems(steps));
 
+        // 名前の重なりの規則が候補を数える先回りの並びが、最終の計画の、主キーを作りうる項目を落とさない
+        if (!rebuildDialect)
+        {
+            problems.AddRange(
+                ProjectedPrimaryKeyProblems(items, capabilities, context, planned.Facts)
+            );
+        }
+
         // 歩きの終わりの状態（文の並びだけを読む）。テーブル再構築の方言の計画には掛けない（位置の状態は再構築の文を当てない。
         // 再構築の結果が同期後の図と合うことは実 SQLite の総当たりが確かめる）
         var endState =
@@ -1402,10 +1422,67 @@ internal static class SyncPlanCapabilityNetRunner
             index < source.Count ? source[index].Trim() : "(end)";
     }
 
+    /// <summary>
+    /// 選んだ項目の先回りの並び（<see cref="PlanSelection.SettleMonotoneRules"/>）に、最終の計画に残った主キーを作りうる項目（表の追加・主キーの変更・
+    /// 列の変更）が無い違反（関係 N4 の先回りの並び）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 計画が作る制約どうしの名前の規則は、先回りの並びに残る候補だけを数える。残るはずの主キーを先回りが落とすと、途中の周で重なりを数え損ね、
+    /// 相手のいない項目を外すか、残す側を取り違える。最終の計画の誤りは静的な規則 R4・W5 が見るので、ここは誤りが計画に出る前の
+    /// 先回りの側を名指しする。
+    /// </para>
+    /// <para>
+    /// 主キー以外の項目は確かめない：SET NULL の外部キーは、子の列を NOT NULL にする主キーの変更が重なりで外れると最終の計画へ戻る。
+    /// 列の変更は項目の一部だけを外すと別の実体になるので、項目は種類・表・列の名前で比べる。テーブル再構築の方言には制約名の範囲が無く、
+    /// 規則が先回りを読まないので掛けない（作り直す表の先回りは <c>ProjectedRebuildProblems</c> が見る）。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> ProjectedPrimaryKeyProblems(
+        IReadOnlyList<SchemaDiffItem> items,
+        SyncDialectCapabilities capabilities,
+        SyncPlanContext? context,
+        AssessmentFacts facts
+    )
+    {
+        var noTables = new Dictionary<string, IReadOnlyList<string>>();
+        var projected = PlanSelection
+            .SettleMonotoneRules(
+                [.. items.Where(i => i.IsSelected)],
+                new SelectionContext
+                {
+                    Capabilities = capabilities,
+                    PlanContext = context,
+                    LiveSchema = facts.Live,
+                    IsRebuildDialect = false,
+                    ImportDiscardedTables = noTables,
+                    RebuildBlockedTables = noTables,
+                }
+            )
+            .Items.Select(KeyOf)
+            .ToHashSet();
+
+        return facts
+            .Settled.Items.Where(i =>
+                i.Kind
+                    is SchemaDiffKind.AddTable
+                        or SchemaDiffKind.AlterPrimaryKey
+                        or SchemaDiffKind.AlterColumn
+                && !projected.Contains(KeyOf(i))
+            )
+            .Select(i =>
+                $"{StepPlanRelationPrefix}the look-ahead misses a planned item that can create a primary key: {i.Kind} {i.TableName}"
+            );
+
+        static (SchemaDiffKind, string, string?) KeyOf(SchemaDiffItem item) =>
+            (item.Kind, item.TableName, item.Column?.Name);
+    }
+
     /// <summary>外した制約と同じ身元を後ろで付ける文が、外す文と同じ対を持たない違反（関係 N4 の付け直しの対）</summary>
     /// <remarks>
     /// <para>
-    /// 文の並びを DB の今の図から歩き、外す文ごとに、同じ身元（<see cref="ConstraintIdentity.Key"/>）を付ける後ろの最初の文を探す。在れば、
+    /// 文の並びを DB の今の図から歩き、外す文ごとに、同じ身元（<see cref="ConstraintIdentity.Key"/>。制約名の大文字小文字を区別する方言では
+    /// 名前の綴りも同じもの）を付ける後ろの最初の文を探す。在れば、
     /// 外す文が対を持ち、付ける文がその対を持つ。計画器の付け直しの判定（前寄せの組の並び・断られうる文の名指しの範囲）は対だけを読むので、
     /// 対の無い同じ身元の付け直しがあると、その付け直しを付け直さない削除として扱う。
     /// </para>
@@ -1423,7 +1500,14 @@ internal static class SyncPlanCapabilityNetRunner
 
             var readd = positions
                 .Skip(drop.Index + 1)
-                .FirstOrDefault(p => p.Adds?.Key == dropped.Key);
+                .FirstOrDefault(p =>
+                    p.Adds is { } added
+                    && added.Key == dropped.Key
+                    && (
+                        !facts.Capabilities.ConstraintNamesDistinguishCase
+                        || added.Name == dropped.Name
+                    )
+                );
 
             if (
                 readd is not null
@@ -2074,6 +2158,13 @@ internal static class SyncPlanCapabilityNetRunner
                                 ChildTableName = Fold(b.ChildTableName),
                             }
                         ),
+                    ],
+                    // 制約名の綴りは畳まない（外部キー・一意制約の名前と同じ）
+                    UnmodeledConstraintNames =
+                    [
+                        .. SyncPlanContext
+                            .FromImport(before)
+                            .UnmodeledConstraintNames.Select(n => n with { Table = Fold(n.Table) }),
                     ],
                     ImportWarnings =
                     [

@@ -471,11 +471,23 @@ internal static class DialectTypeAxis
             );
 
         // user_tab_cols の data_type と精度・スケール・char_length・data_length・char_used
-        // （OracleSchemaImporter.FormatDataType の XmlDoc：TIMESTAMP 系は data_type が精度・修飾を含む・RAW の char_length は 0）
+        // （OracleSchemaImporter.FormatDataType の XmlDoc：TIMESTAMP 系は data_type が精度・修飾を含む・RAW と UROWID の char_length は 0）
         public override ImportedType CatalogValueOf(string nativeType)
         {
             var (name, arguments, _) = SplitType(nativeType);
             name = name.ToUpperInvariant();
+
+            // 長さを省いた UROWID は 4000、ROWID はいつも 10 を data_length に持つ（実 Oracle）
+            if (name is "UROWID" or "ROWID")
+            {
+                return new ImportedType(
+                    name,
+                    Length: 0,
+                    DataLength: arguments.Count > 0 ? Argument(arguments[0])
+                        : name is "UROWID" ? 4000
+                        : 10
+                );
+            }
 
             if (name.StartsWith("TIMESTAMP", StringComparison.Ordinal) || arguments.Count == 0)
             {

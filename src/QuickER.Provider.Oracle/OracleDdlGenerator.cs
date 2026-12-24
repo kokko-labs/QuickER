@@ -24,7 +24,7 @@ public sealed class OracleDdlGenerator : DdlGeneratorBase
     protected override IdentifierLengthLimit IdentifierLimit => OracleIdentifier.Limit;
 
     /// <inheritdoc/>
-    protected override bool PrimaryKeyNamesShareSchema => true;
+    protected override ConstraintNameScope ConstraintNameScope => ConstraintNameScope.Schema;
 
     /// <inheritdoc/>
     protected override string DialectName => OracleProvider.ProviderName;

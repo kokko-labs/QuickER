@@ -106,16 +106,26 @@
   - DB の側の同じ名前（引用識別子で共存する `Dup` と `dup`）は断らず、`NameLookup` が綴りまで一致する 1 件を選ぶ。
 - 図には手で編集したファイル（読込検査は名前の重複を断らない）と、同じ名前の表を警告つきで受け入れる C# リバースから入り得る。図の側の入口では知らせず、DDL と差分の入口で名指しする（列の無い表と同じ）。
 - 固定は名前の総当たりの入口 `NameIdentityDdlFuzzTests`（`ddl:{方言}:table`・`ddl:{方言}:column`・`diff:{方言}:table`・`diff:{方言}:column`＝同じ名前の組を受け付けたら `duplicate-accepted`、違う名前の組を断ったら `distinct-rejected`）。mutation 実証済み（3 つの入口・列の判定・比べ方）。
-- 既定の主キー名（`ConstraintNames.PrimaryKey`＝`PK_{SafeName(表)}`）が同じになる表（`Order Items` と `Order_Items`）も、主キーの名前がスキーマで重なってはいけない方言の DDL の入口（基底と SQLite の `Build`・同じ名前の判定の直後）が名指しして図全体を断る（判定は Model の `ConstraintNames.CollidingDefaultPrimaryKeyNames`・例外文は `SqlNameDuplicates.ValidateDefaultPrimaryKeyNames`）。
-  - 掛けるかは生成器の抽象の宣言 `DdlGeneratorBase.PrimaryKeyNamesShareSchema`（既定値なし。SQL Server・PostgreSQL・Oracle は真、主キーの名前がいつも PRIMARY の MySQL と制約名を保存しない SQLite は偽）。生成器はプロバイダーを知らないので、同期の宣言 `ConstraintNameScope` の写しを生成器が持ち、一致を照合で固定する。
-  - 組にするのは名前のスキーマの部分が同じ表だけ。修飾した名前と修飾の無い名前（SQL Server の `dbo.Orders` と `dbo_Orders`）は、修飾の無い名前のスキーマを生成器が知らないので断らない（断らない側＝DB が 2 つ目の表を断る）。
-  - 壊すと：DDL を流すと 2 つ目の表の作成が DB に断られ、前の表だけが作られて止まる。
-  - 同期は計画が外して名指しする：計画が作る主キー（追加する表の主キー・新しい主キーの列を持つ主キーの変更）どうしで既定の主キー名が同じになり、方言の名前の範囲（`ConstraintNamesCollide`。主キーは外部キーでない制約として渡す）で重なるときは、除外の周の規則 `ExcludePrimaryKeysWithCollidingDefaultNames`（`EachRound` の `ExcludeTablesWithCollidingConstraintNames` の直後）が重ならない組になるまで外して `DefaultPrimaryKeyNameCollision`（Detail「既定の主キー名 (重なる表, …)」）で名指しする。外した項目を前提にする項目（新しい主キーを参照する外部キー）は同じ周の依存の除外が外す。
-    - 候補の選び方：数えるのは、外した候補を除いた並びの先回り（`SelectionState.SurvivorsOfMonotoneRules`。「除外の周」）に残る候補だけ。先回りに残らない候補は、ほかの規則が本当の理由で外して名指しする見込みなので外さない（どの候補も残らない組では 1 つも外さない。見込みが外れて残った候補の重なりは後の周が拾う＝「除外の周」）。残る候補が重なれば、項目の順で最初に重なる候補の組から、項目の順で、ほかの候補を外したときに生き残る最初の候補を残し、それと重なる残る候補を外す（どれも生き残らなければ組の最初を残す）。重なる組が無くなるまで繰り返した後、外した候補を項目の順に戻してみて、戻しても重なる組ができなければ戻す（後の組の取り下げで前に残した候補が外れたときの外しすぎを戻す）。
-    - 壊すと：項目の順で最初の項目を残すだけにすると、残した項目がほかの規則で外れたとき（選ばない主キーの変更を前提にする列の削除で一意制約が残り、名前の重なりで表の追加が外れる形・Oracle で主キーが置き換える一意制約に頼る表の追加の形）、外した項目が重なる相手を失ったまま外れて残る（外しすぎ）。
-    - 同期は宣言 `UnqualifiedTableSchema` で修飾の無い名前のスキーマを知るので、DDL の入口が組まない修飾した名前と修飾の無い名前（SQL Server の `dbo.Orders` と `dbo_Orders`・PostgreSQL の `public.Orders` と `public_Orders`）も組む。修飾の無い名前のスキーマを持たない Oracle は、別のスキーマで修飾した名前（`sa.Orders` と `sa_Orders`）とも組む（保守側）。重なるかは宣言だけで決め、DDL の入口の宣言 `PrimaryKeyNamesShareSchema` の門を写さない（MySQL・SQLite は主キーどうしで重ならない）。
-    - 名前の比べ方は名前の重なりのほかの判定と同じ `SchemaNames` の規則（大文字小文字だけ違う名前も重なるとみなす保守側）。
-    - 残余：DB にある主キーの名前とのぶつかりは名指しせず、実行中に DB が断る。主キーの名前は取り込まない（同期は実行時に逆引きする）ので、計画から見えない。同じ同期が DB の主キーを外す（主キーの解除・移動）ときも、表の追加は主キーを外す文より前に流れる（「セクションの順序」）ので、外す主キーの既定の名前と同じ名前の表の追加は断られる。候補の選び方は組ごとの欲張りなので、組どうしが互いの結果に依る形では、外す必要の無い候補を外したまま残しうる（保守側（除外）。DB が受ける項目を名指しして外すだけで、DB は壊さない）。外しすぎのうち、名指しした重なる表の主キーを計画が作らないものは、静的な規則 W5（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）が名指しする。組をまたぐ形（期待の行 `plan-default-pk-name-collision-puts-back-withdrawal-of-other-group`）は戻す段で外しすぎにならず、外しすぎの残る形は組み立てられていない（相手の表が後で外れるかは先回りで判定済みなので、外しすぎが残るには、どの候補を外すかで相手の生き残りが変わる 3 段以上の連鎖が要る）。
-    - 根拠の範囲：DDL の入口の断り方は 5 方言の DDL の表で確かめた。同期の除外は能力の組の網の期待の行（5 方言）で確かめ、表の追加どうし・主キーの付与と表の追加の 2 行は実 DB の段（5 方言）を持つ。SQL Server・PostgreSQL・Oracle で主キーの名前がスキーマで重なれないことは `ConstraintNameScope` の宣言（キーの名前の範囲をコンテナで確認）から導いた。
-  - ガード：`DialectDdlTableTests`（行 `ddl-default-primary-key-name-collision-is-rejected-where-names-share-schema`・`ddl-default-primary-key-name-in-other-schemas-is-accepted`）・`IdentifierLengthLimitDeclarationTests.PrimaryKeyNamesShareSchema_MatchesSyncDeclaration`（5 方言の生成器の値が同期の宣言から導いた値と一致する）・`ConstraintNamesTests.CollidingDefaultPrimaryKeyNames_GroupsTablesSharingDefaultName`・`Dialect/DdlText`（行 `ddl-default-primary-key-name-*`）。mutation 実証済み（入口の呼び出しを外す・SQL Server・MySQL・SQLite の値の反転・スキーマで組まない）。
-  - 同期のガード：`table:SyncPlanExpectations`（行 `plan-default-pk-name-collision-two-added-tables-keeps-first`・`plan-default-pk-name-collision-pk-change-and-added-table-keeps-first`・`plan-default-pk-name-collision-excluded-table-takes-its-dependents`・`plan-default-pk-name-collision-qualified-and-unqualified-in-default-schema`・`plan-default-pk-name-in-other-schema-collides-only-where-schema-is-unknown`・`plan-default-pk-name-collision-ignores-items-creating-no-primary-key`・`plan-default-pk-name-collision-keeps-candidate-surviving-the-dropped-column`・`plan-default-pk-name-collision-puts-back-withdrawal-of-other-group`・`plan-default-pk-name-collision-oracle-keeps-candidate-replacing-the-unique`・`plan-default-pk-name-collision-without-surviving-candidate-is-named-by-other-rules`。初めの 2 行と道の 2 行は実 DB の段を含む）・`SyncPlan/CapabilityNet`（必須の形 `default-pk-name-collision`・静的な規則 W5）。mutation 実証済み（門の反転・名前の比べ方と名前の範囲の判定を外す・主キーの変更の腕を外す・新しい主キーの列の判定を外す・先回りをやめる・いつも組の最初を残す・戻す段をやめる）。
+
+### 図の中の制約名の重なり
+
+図の 2 つの制約（既定名 `ConstraintNames.PrimaryKey` の主キー・一意制約・外部キー。論理の制約は数えない）を DB が同じ名前で持てない組を、DDL は図全体を断り、同期は片方の項目を外して名指しする。`Order Items` と `Order_Items` の既定の主キー名（どちらも `PK_Order_Items`）も同じ判定。
+
+- 重なるかの式は `ConstraintNameCollisions.Collide` の 1 か所。材料は、名前の範囲（`ConstraintNameScope`）・大文字小文字（`ConstraintNameCasing`＝`src/QuickER.Dialects/CLAUDE.md`「制約名の大文字小文字（ConstraintNameCasing）」）・スキーマが同じか（呼び出し側が渡す）・外部キーが既にある索引を使うか（`ConstraintNameUse.UsesExistingIndex`）。
+  - MySQL の主キーはいつも PRIMARY なのでどの制約とも重ならない。同じ表の外部キーと一意制約は、外部キーが自分の名前の索引を作るときだけ重なる（子の列を先頭に持つ主キー・一意制約か、列がより多い先の外部キーの索引があれば作らない。先の外部キーの列が同じなら、DB がその索引を後の外部キーの名前の索引へ置き換えるので重なる。2026-12-24 の実測・mysql:8.4）。
+  - SQLite は制約名を保存しないので比べない。
+- DDL：`SqlNameDuplicates.ValidateConstraintNames` を `DdlGeneratorBase.Build` が同じ名前の表・列の判定の後に呼び、重なる名前と持つ表を名指しして断る。GUI・CLI・MCP の 3 つの入口は同じ `DdlScriptFile.Write` を通るので、判定も文も同じ。
+  - 名前の範囲は生成器の抽象の宣言 `DdlGeneratorBase.ConstraintNameScope`（既定値なし）。生成器はプロバイダーを知らないので同期の宣言の写しを持ち、一致を照合で固定する。
+  - 組にするのは名前のスキーマの部分が同じ表だけ。残余：修飾した名前と修飾の無い名前（SQL Server の `dbo.Orders` と `dbo_Orders`）は、修飾の無い名前のスキーマを生成器が知らないので断らず、DB が 2 つ目を断る。
+- 同期：除外の周の規則 `ExcludeItemsWithCollidingConstraintNames`（`EachRound` の `ExcludeItemsWithHeldConstraintNames` の直後）が、計画が作る制約どうしの重なりが無くなるまで項目を外し、`ConstraintNameCollision`（Detail「重なる制約名 (その名前の制約を作る表, …)」）で名指しする。
+  - 残す側の順：制約を作る文の段（`StepStage`。表の追加 → 主キー → 一意制約 → 外部キー）→ 表の名前（`SchemaNames.Key` の序数）→ 同じ表では一意制約は列の並び・外部キーは参照先の表と列の組。図の並びと選んだ順に依らない。1 つの表の追加の中で重なれば、その表の追加を外す。
+  - 残すのは、ほかの候補を外したときに計画に残る見込み（`SelectionState.SurvivorsOfMonotoneRules`。「除外の周」）の候補だけ。名前を保った作り直しは、外すと DB の古い制約が残って相手も足せないので、段が後でも残る。
+  - どの候補も残る見込みの無い組は、ほかの規則に任せて外さない。ただし、重なる相手を全部外せば残る候補があれば、その相手を外す（SQL Server で、主キーを既定名 `PK_{表}` で付け直させる列の型の変更と、その名前を持つ外部キーの作り直し。列の変更が外部キーの型を食い違わせ、外れた外部キーが残す名前が列の変更を外すので、任せると両方が外れ、外部キーの名指しは当てはまらない理由になる）。
+  - 外し終えたら、戻しても重なる組ができず、残っていた候補が消えない候補を戻す。
+  - SQL Server の、主キーを既定名で付け直させる主キーの列の変更も、主キーを作る項目に数える。
+  - 外部キーの名前の変更は、差分では古い名前の削除と新しい名前の追加の 2 項目。外すのは追加だけで、選んだ削除は流れる（決めた仕様。削除は既定で選ばれない。外部キーの追加を外すほかの規則も、削除を一緒に外さない）。一意制約の名前だけの違いは差分にしない。
+  - 同期は宣言 `UnqualifiedTableSchema` で修飾の無い名前のスキーマを知るので、DDL の入口が組まない `dbo.Orders` と `dbo_Orders` も組む。Oracle は宣言が無いので、別のスキーマで修飾した名前とも組む（保守側）。
+  - 残余（どれも保守側（除外）＝DB が受ける項目を外して名指しするだけ）：候補の選び方は組ごとの欲張りなので、組どうしが互いの結果に依る形で外しすぎうる。MySQL で、取込が持ち帰らない一意でない索引か、同じ計画の別の外部キーの索引だけが外部キーを支える形は、重なるとみなす。
+- 壊すと：2 つ目の制約の文が DB に断られ（SQL Server 2714・PostgreSQL 42P07 / 42710・MySQL 1061 / 1826・Oracle ORA-02264）、暗黙コミットの方言では前の文が適用されたまま残る。項目の順で最初を残すだけにすると、残した項目がほかの規則で外れたときに外しすぎる。
+- 根拠の範囲：重なる組は 4 方言の実 DB で、制約の種類の組 × 同じ表か別の表かで測った。
+- ガード：`DialectDdlTableTests`（行 `ddl-constraint-name-collision-*`・`ddl-default-primary-key-name-*`）・`DdlEntranceTests`（行 `refused-constraint-names-keeps-output-*`＝3 つの入口が理由を出して出力先を変えない）・`IdentifierLengthLimitDeclarationTests.ConstraintNameScope_MatchesSyncDeclaration`・`table:SyncPlanExpectations`（行 `plan-diagram-constraint-name-*`・`realdb-diagram-constraint-name-*`・`plan-default-pk-name-*`）・`SyncPlan/CapabilityNet`（必須の形 `diagram-constraint-name`・`default-pk-name-collision`、静的な規則 R4〔外し足りない〕・W5〔外しすぎ〕）。

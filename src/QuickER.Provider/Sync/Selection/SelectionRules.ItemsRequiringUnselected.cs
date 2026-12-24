@@ -191,7 +191,10 @@ internal static partial class SelectionRules
                     if (missing.Count == 0)
                     {
                         missing.AddRange(
-                            remaining.NamedLike(name, child, isForeignKey: true, capabilities)
+                            remaining.NamedLike(
+                                new ConstraintNameUse(name, child, ConstraintNameKind.ForeignKey),
+                                capabilities
+                            )
                         );
                         missing.AddRange(
                             remaining.SameDefinitionAs(child, parent, pairs, capabilities)
@@ -248,9 +251,11 @@ internal static partial class SelectionRules
                     {
                         missing.AddRange(
                             remaining.NamedLike(
-                                uniqueName,
-                                table,
-                                isForeignKey: false,
+                                new ConstraintNameUse(
+                                    uniqueName,
+                                    table,
+                                    ConstraintNameKind.UniqueConstraint
+                                ),
                                 capabilities
                             )
                         );

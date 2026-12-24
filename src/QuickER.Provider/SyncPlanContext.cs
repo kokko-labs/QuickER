@@ -13,7 +13,7 @@ public sealed class SyncPlanContext
 {
     /// <summary>取込の結果から、計画の入力（live のスキーマと図の外の情報）を作る</summary>
     /// <remarks>
-    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー）は
+    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー）は
     /// ここで 1 回だけ写す。呼び出し側（同期の画面・同期計画の総当たり）ごとに写すと、項目を足したときに写し忘れた側だけが
     /// 黙ってその入力の無い計画を作る（警告・除外が画面とテストで割れる）。
     /// </remarks>
@@ -31,6 +31,11 @@ public sealed class SyncPlanContext
             ColumnDefaults = live.ColumnDefaults,
             ColumnByteLengths = live.ColumnByteLengths,
             ForeignKeyBindings = live.ForeignKeyBindings,
+            UnmodeledConstraintNames =
+            [
+                .. live.PrimaryKeyNames,
+                .. SchemaImportWarnings.ExcludedConstraintNames(live.Warnings),
+            ],
             ImportWarnings = live.Warnings,
             LiveDependentCheck = live.LiveDependentCheck,
             RebuildBlockers = live.RebuildBlockers,
@@ -87,6 +92,17 @@ public sealed class SyncPlanContext
     /// （<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>。事実の無い外部キーは、ほかのキーが残っても断られると数える）。
     /// </remarks>
     public IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings { get; init; } = [];
+
+    /// <summary>
+    /// 図に入らない DB の制約の名前（主キーの名前＝<see cref="SchemaImportResult.PrimaryKeyNames"/> と、取込が図へ入れなかった外部キー・
+    /// 無効化された制約の名前＝<see cref="SchemaImportWarnings.ExcludedConstraintNames"/>）
+    /// </summary>
+    /// <remarks>
+    /// 合成にも差分にも使わない（主キーの名前を図・差分・DDL・同期スクリプトへ出さない）。足す制約の名前が DB で重なる項目を外して
+    /// 名指しするためだけに参照する（<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・
+    /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。
+    /// </remarks>
+    public IReadOnlyList<ConstraintNameUse> UnmodeledConstraintNames { get; init; } = [];
 
     /// <summary>DB の取込の警告（取込の結果＝<see cref="SchemaImportResult.Warnings"/>）</summary>
     /// <remarks>

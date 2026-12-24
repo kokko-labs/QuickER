@@ -35,8 +35,6 @@ internal static class ForeignKeyPairOrder
         LiveSchema? live
     )
     {
-        var postSyncUniques = postSync.UniqueKeys;
-
         return [.. steps.Select(ArrangeOne)];
 
         ScheduledStep ArrangeOne(ScheduledStep scheduled)
@@ -50,14 +48,7 @@ internal static class ForeignKeyPairOrder
                 return scheduled;
             }
 
-            var parentTable = SchemaNames.ToStoredForm(add.ParentTable);
-            var postSyncKey = live is null ? null : postSync.PrimaryKeyOf(parentTable);
-            var arranged = postSyncKey is not null
-                ? ForeignKeyColumnOrder.ArrangeToKey(
-                    add.ColumnPairs,
-                    PostSyncKeys(parentTable, postSyncKey)
-                )
-                : ForeignKeyColumnOrder.ArrangeToReferencedKey(add.ColumnPairs, parent);
+            var arranged = ArrangePairs(add.ColumnPairs, add.ParentTable, parent, postSync, live);
 
             return arranged.SequenceEqual(add.ColumnPairs)
                 ? scheduled
@@ -66,23 +57,49 @@ internal static class ForeignKeyPairOrder
                     Step = add with { ColumnPairs = arranged },
                 };
         }
+    }
 
-        IEnumerable<IReadOnlyList<string>> PostSyncKeys(
-            string parentTable,
-            IReadOnlyList<string> postSyncKey
-        )
+    /// <summary>外部キーの列の組を、参照先の同期後のキーの並びへ並べ替える（分からなければ参照先の表の定義のキーの並び）</summary>
+    /// <param name="pairs">列の組（宣言の順）</param>
+    /// <param name="parentTable">参照先の表名</param>
+    /// <param name="parent">参照先の表の定義</param>
+    /// <param name="postSync">同期後の事実</param>
+    /// <param name="live">DB の今の図（無ければ null）</param>
+    public static List<ForeignKeyColumnNamePair> ArrangePairs(
+        IReadOnlyList<ForeignKeyColumnNamePair> pairs,
+        string parentTable,
+        Entity parent,
+        PostSyncSchema postSync,
+        LiveSchema? live
+    )
+    {
+        var table = SchemaNames.ToStoredForm(parentTable);
+
+        return live is not null && postSync.PrimaryKeyOf(table) is { } postSyncKey
+            ? ForeignKeyColumnOrder.ArrangeToKey(pairs, PostSyncKeys(table, postSyncKey, postSync))
+            : ForeignKeyColumnOrder.ArrangeToReferencedKey(pairs, parent);
+    }
+
+    /// <summary>表の同期後のキーの列の並び（主キー、続いて一意制約）</summary>
+    /// <param name="table">表名（保存する形）</param>
+    /// <param name="primaryKey">同期後の主キー（無ければ空）</param>
+    /// <param name="postSync">同期後の事実</param>
+    public static IEnumerable<IReadOnlyList<string>> PostSyncKeys(
+        string table,
+        IReadOnlyList<string> primaryKey,
+        PostSyncSchema postSync
+    )
+    {
+        if (primaryKey.Count > 0)
         {
-            if (postSyncKey.Count > 0)
-            {
-                yield return postSyncKey;
-            }
+            yield return primaryKey;
+        }
 
-            if (postSyncUniques.TryGetValue(parentTable, out var uniques))
+        if (postSync.UniqueKeys.TryGetValue(table, out var uniques))
+        {
+            foreach (var unique in uniques)
             {
-                foreach (var unique in uniques)
-                {
-                    yield return unique;
-                }
+                yield return unique;
             }
         }
     }

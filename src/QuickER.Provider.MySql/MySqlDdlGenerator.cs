@@ -23,7 +23,8 @@ public sealed class MySqlDdlGenerator : DdlGeneratorBase
     protected override IdentifierLengthLimit IdentifierLimit => MySqlIdentifier.Limit;
 
     /// <inheritdoc/>
-    protected override bool PrimaryKeyNamesShareSchema => false;
+    protected override ConstraintNameScope ConstraintNameScope =>
+        ConstraintNameScope.ForeignKeysInSchemaAnyInTable;
 
     /// <inheritdoc/>
     protected override string DialectName => MySqlProvider.ProviderName;

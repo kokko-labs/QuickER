@@ -146,6 +146,13 @@ public static class UniqueConstraintNaming
             ColumnListSignature(right),
             StringComparison.Ordinal
         );
+
+    /// <summary>キーの構成列が、列の並びを同じ並びで先頭に持つか（外部キーがそのキーの索引を使えるか）</summary>
+    /// <param name="keyColumns">キーの構成列名（並びのとおり）</param>
+    /// <param name="leading">先頭にあるかを見る列名の並び</param>
+    public static bool LeadsWith(IReadOnlyList<string> keyColumns, IReadOnlyList<string> leading) =>
+        keyColumns.Count >= leading.Count
+        && keyColumns.Take(leading.Count).SequenceEqual(leading, SchemaNames.Comparer);
 }
 
 /// <summary>DDL 出力用に解決済みの一意制約 1 件</summary>

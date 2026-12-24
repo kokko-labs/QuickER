@@ -68,6 +68,7 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             IncompatibleForeignKeyTypeVerdict = PostgreSqlForeignKeyTypes.Verdict,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.KeysInSchemaForeignKeysInTable,
+            ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = "public",
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = true,

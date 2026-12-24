@@ -195,9 +195,10 @@ internal sealed class ConstraintState
         // 名前のある文は、同期スクリプトがその名前で外す（子の表の、実効名が同じ外部キー）
         if (drop.Name is not null)
         {
-            var name = SchemaNames.Key(drop.Name);
-            return ForeignKeys.FirstOrDefault(fk =>
-                SchemaNames.AreSame(fk.ChildTable, child) && fk.Id.Name == name
+            return NameMatching.FindConstraint(
+                [.. ForeignKeys.Where(fk => SchemaNames.AreSame(fk.ChildTable, child))],
+                fk => string.IsNullOrWhiteSpace(fk.Name) ? fk.Id.Name : fk.Name,
+                drop.Name
             );
         }
 
