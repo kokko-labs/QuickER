@@ -45,6 +45,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **`InsertAsync` and `UpdateAsync` of the EF Core repositories empty the row's navigation properties while they write** — They come back when the call ends, even if it fails. A `SaveChangesInterceptor` or a `SaveChanges` override of yours that reads one, such as `order.Customer.Name` for an audit log, now finds it empty, as it already does with `BulkInsertAsync`
+- **`RegisterExtraChildren` of an edit model can now be called as soon as the row is put below another one** — The values of the row may not be set yet, so call `AddChild` and `AddChildren` without a condition and return null from the accessor while there is no child
 
 #### Diagram editing
 
@@ -66,6 +67,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A remote insert, update or check no longer sends the row's children** — The server never read them, and a row that holds itself among its children sent a `null` element that did not match the OpenAPI document. `SaveAsync` still sends the children
 - **Saving a row that sits below itself in a self-referencing table no longer crashes the process** — Linking the rows of one `GetAllAsync` by their parent column gives such a graph, and `MarkAdded(includeChildren: true)` crashed on it as well. A changed row reached through two paths is still refused with an `InvalidOperationException`
 - **Columns and child tables named like a base class member of the generated code now work** — names such as `is_added`, `display_name` or `errors` caused build warnings or errors, runtime exceptions, a misread row state, or a column the EF Core version did not save. The property names stay the same
+- **Tables named `applied_entity`, `saved_changes` and the like now compile without errors or warnings** — the entity class shared its name with an internal member of the generated code, or the `DbSet` shared its name with a `DbContext` member
+- **Edit models of a self-referencing table no longer crash the process when a row sits below itself** — A load does not show the row again below itself, and putting a row below itself throws an `InvalidOperationException`. To swap a parent and a child, load all the rows into one collection and change their foreign keys
+- **Edit models no longer miss the parent of a parent after an `Include` of two or more levels** — When the same parent arrived both with and without its own parent, only the one that came first was used
+- **The default in-memory registration no longer throws at startup when a string primary key narrower than 36 characters gets generated GUIDs** — The sample keys are now short strings that fit the column. The same goes for sample strings of columns of different lengths that share one value object
 
 #### DB sync & DDL
 

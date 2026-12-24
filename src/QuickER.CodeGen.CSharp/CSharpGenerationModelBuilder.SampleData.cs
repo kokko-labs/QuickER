@@ -252,18 +252,28 @@ internal sealed partial class CSharpGenerationModelBuilder
             ? rootType
             : typeInfo;
 
-        // 値オブジェクトは内包値を作ってから Create で包む（GuidKey は無引数生成の代わりに決定的 GUID を渡す）
+        // 値オブジェクトは内包値を作ってから Create で包む
         if (valueObject is not null)
         {
-            var innerExpr = valueObject.IsGuidKey
-                ? SampleGuidLiteral() + ".ToString()"
-                : BuildSampleScalarExpression(
+            var innerExpr = valueObject switch
+            {
+                // GUID が入らない幅の GuidKey は、ほかの文字列のキーと同じ短い値にする（GUID では Create の長さの検証に落ちる）
+                { IsGuidKey: true, MaxLength: > 0 and < GuidKeyValueLength } =>
+                    BuildSampleStringExpression(
+                        source,
+                        ShorterLength(valueObject.MaxLength, sourceType.MaxLength)
+                    ),
+                // GuidKey は無引数生成の代わりに決定的 GUID を渡す
+                { IsGuidKey: true } => SampleGuidLiteral() + ".ToString()",
+                // 文字列の幅は、幅の違う列が共有する値オブジェクトの検証と、列の宣言の両方に収める（小数の桁は列の宣言のまま）
+                _ => BuildSampleScalarExpression(
                     source,
                     valueObject.ValueTypeName,
-                    sourceType.MaxLength,
+                    ShorterLength(valueObject.MaxLength, sourceType.MaxLength),
                     sourceType.Precision,
                     sourceType.Scale
-                );
+                ),
+            };
 
             // 失敗文脈（"{クラス}.{プロパティ}"）を添えたガード経由で Create する
             var propertyName = _nameConverter.ToPropertyName(column.Name);
@@ -289,6 +299,15 @@ internal sealed partial class CSharpGenerationModelBuilder
         // NULL 可列は 3 件中 1 件（index == 3）を null にする（プロパティ型は T?・target-typed conditional で解決）
         return column.IsNullable ? $"index == 3 ? null : {scalar}" : scalar;
     }
+
+    /// <summary>2 つの最大長の短いほう（指定なし＝null と 0 以下は、上限が無いとみなす）</summary>
+    private static int? ShorterLength(int? first, int? second) =>
+        (first, second) switch
+        {
+            (> 0, > 0) => Math.Min(first.Value, second.Value),
+            (> 0, _) => first,
+            _ => second,
+        };
 
     /// <summary>シーダーが行ごとに違う値を作れる型か（<see cref="BuildSampleScalarExpression"/> が専用の式を持つ型）</summary>
     private static bool IsKnownSampleType(string baseType) =>

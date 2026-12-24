@@ -29,6 +29,9 @@ public sealed class EditModelSaveInMemoryRuntimeTests
     protected override IGadgetNoteRemoteRepository Notes =>
         _provider.GetRequiredService<IGadgetNoteRemoteRepository>();
 
+    protected override IFolderRemoteRepository Folders =>
+        _provider.GetRequiredService<IFolderRemoteRepository>();
+
     /// <summary>コンテナはテストごとに作り直すので、ストアは最初から空</summary>
     protected override Task ResetAsync() => SeedAsync();
 

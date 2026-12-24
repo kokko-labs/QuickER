@@ -48,6 +48,9 @@ public sealed class EditModelSaveEfCoreSqlServerRuntimeTests(SqlServerContainerF
     protected override IGadgetNoteRemoteRepository Notes =>
         _provider.GetRequiredService<IGadgetNoteRemoteRepository>();
 
+    protected override IFolderRemoteRepository Folders =>
+        _provider.GetRequiredService<IFolderRemoteRepository>();
+
     protected override async Task ResetAsync()
     {
         await _fixture.ResetSchemaAsync(Ct);

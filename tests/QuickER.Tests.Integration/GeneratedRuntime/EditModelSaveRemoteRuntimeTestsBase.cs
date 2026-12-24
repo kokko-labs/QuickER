@@ -64,6 +64,9 @@ public abstract class EditModelSaveRemoteRuntimeTestsBase
     protected override IGadgetNoteRemoteRepository Notes =>
         _clientProvider!.GetRequiredService<IGadgetNoteRemoteRepository>();
 
+    protected override IFolderRemoteRepository Folders =>
+        _clientProvider!.GetRequiredService<IFolderRemoteRepository>();
+
     /// <summary>保存先を空にしてから種を入れる</summary>
     protected override async Task ResetAsync()
     {

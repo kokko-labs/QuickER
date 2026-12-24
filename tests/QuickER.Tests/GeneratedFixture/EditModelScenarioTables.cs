@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>EditModel のシナリオの表の全部の行（札の対象の表 <c>EditModelScenarios</c> と、台帳の照らす先の決まった形の行の表）</summary>
 /// <remarks>
 /// <para>
-/// シナリオの表は 4 つのフィクスチャ（GeneratedFixture・InMemoryFixture・QueryFixture・BinaryVoFixture）の名前空間に分かれた 26 本で、どれも
+/// シナリオの表は 4 つのフィクスチャ（GeneratedFixture・InMemoryFixture・QueryFixture・BinaryVoFixture）の名前空間に分かれた 27 本で、どれも
 /// <see cref="EditModelScenarioRows"/> の名前のクラスに置く。札の写しと台帳の行は表を分けずに 1 つにまとめ、Id は全部の表で一意にする
 /// （<see cref="ScenarioRowBaseline.Check"/> が重複を断る）。
 /// </para>
@@ -47,6 +47,7 @@ internal static class EditModelScenarioTables
             .. Of(QueryRows.Siblings),
             .. Of(QueryRows.DbErrors),
             .. Of(QueryRows.Parents),
+            .. Of(QueryRows.Rings),
             .. Of(QueryRows.Displays),
             .. Of(QueryRows.Notifications),
             .. Of(QueryRows.RepositoryChecks),

@@ -3586,8 +3586,12 @@ internal static partial class CodegenCases
                         "ProfileEditModel? _profile",
                         modifiers: "private"
                     ),
-                    CallArguments("ProfileOwnerEditModel", "Profile", "SetParentModel", ["null"]),
-                    CallArguments("ProfileOwnerEditModel", "Profile", "SetParentModel", ["this"]),
+                    CallArguments(
+                        "ProfileOwnerEditModel",
+                        "Profile",
+                        "SetChild",
+                        ["_profile", "value", "\"Profile\""]
+                    ),
                     Member(
                         "ProfileEditModel",
                         "ParentModel",

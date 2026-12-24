@@ -33,7 +33,7 @@ internal static partial class ParityRows
             new(
                 "doc-links-probe",
                 "自己検査の行：合成のファイルの組で、無いファイル・無いアンカー（重なった見出しの番号の外・大文字・コードの囲みの中の見出し）・"
-                    + "無い見出しの「」（ほかの docs への名指しも）・無い URL を名指しし、記号・矢印・バッククォート・全角の括弧と中黒の見出しの"
+                    + "無い見出しの「」（ほかの docs への名指しも）・無い URL・逆斜線でリンクにならない形を名指しし、記号・矢印・バッククォート・全角の括弧と中黒の見出しの"
                     + "アンカー・重なった見出しの番号・# だけのリンク・上の階層へのリンク・外の URL・インラインのコードとコードの囲みの中の"
                     + "リンク・生成物の .g.md と上の階層からの名指しを通す",
                 ParityCompare.Sequence,
@@ -56,7 +56,7 @@ internal sealed record DocFileSet(IReadOnlySet<string> Paths, Func<string, strin
 /// <param name="Line">行（1 始まり）</param>
 /// <param name="Kind">種類（link・mention・url）</param>
 /// <param name="Target">指す先（書いたまま。「」の見出しがあれば添える）</param>
-/// <param name="Problem">指す先が無い理由（file・anchor・heading。指す先があれば null）</param>
+/// <param name="Problem">指す先に着かない理由（file・anchor・heading が無い・escaped＝逆斜線でリンクにならない。着けば null）</param>
 internal sealed record DocLinkFinding(
     string Source,
     int Line,
@@ -67,16 +67,19 @@ internal sealed record DocLinkFinding(
 {
     /// <summary>照合の報告に出す名指し</summary>
     public string Describe() =>
-        Problem is null
-            ? $"{Source}:{Line} {Kind} {Target}"
-            : $"{Source}:{Line} {Kind} {Target}（{Problem} が無い）";
+        Problem switch
+        {
+            null => $"{Source}:{Line} {Kind} {Target}",
+            "escaped" => $"{Source}:{Line} {Kind} {Target}（逆斜線でリンクにならない）",
+            _ => $"{Source}:{Line} {Kind} {Target}（{Problem} が無い）",
+        };
 }
 
 /// <summary>Markdown のリンクと docs への名指しを読み、指す先のファイル・アンカー・見出しと照らす</summary>
 /// <remarks>
 /// <para>
 /// 読むのは 3 つ。Markdown のファイルのインラインのリンクのうち、相対パスの <c>.md</c> と <c>#</c> だけのもの（コードの囲みと
-/// インラインのコードの中は読まない）。Markdown・C#・Scriban・ワークフロー・PowerShell の本文の、ルートからのパスで書いた
+/// インラインのコードの中は読まない）と、角括弧か丸括弧の前の逆斜線でリンクにならない形（指す先に依らず断る）。Markdown・C#・Scriban・ワークフロー・PowerShell の本文の、ルートからのパスで書いた
 /// docs のファイルへの名指し（直前が英数字・<c>/</c>・<c>.</c>・<c>-</c> のものと、生成物の <c>.g.md</c> は読まない）。
 /// 同じ本文の GitHub の main の <c>.md</c> への URL。
 /// </para>
@@ -128,8 +131,9 @@ internal static class DocLinkChecks
 
     private static readonly Regex InlineCode = new("`[^`]*`", RegexOptions.CultureInvariant);
 
+    /// <summary>リンクの <c>](</c>（括弧の前に逆斜線があれば <c>escaped</c>。GitHub はリンクにせず、書いた文字のまま出す）</summary>
     private static readonly Regex MarkdownLink = new(
-        @"\]\(([^)\s]+)\)",
+        @"(?<escaped>\\)?\](?<escaped>\\)?\((?<target>[^)\s]+)\)",
         RegexOptions.CultureInvariant
     );
 
@@ -263,7 +267,8 @@ internal static class DocLinkChecks
                             anchors,
                             source,
                             lineNumber,
-                            link.Groups[1].Value
+                            link.Groups["target"].Value,
+                            link.Groups["escaped"].Success
                         );
 
                         if (finding is not null)
@@ -293,15 +298,21 @@ internal static class DocLinkChecks
         return result;
     }
 
-    /// <summary>Markdown のリンク 1 つを照らす（相対パスの .md と # だけのもののほかは null）</summary>
+    /// <summary>Markdown のリンク 1 つを照らす（逆斜線でリンクにならないものは、指す先に依らず断る。ほかは、相対パスの .md と # だけのもののほかは null）</summary>
     private static DocLinkFinding? CheckLink(
         DocFileSet files,
         Dictionary<string, Heading> anchors,
         string source,
         int line,
-        string target
+        string target,
+        bool escaped
     )
     {
+        if (escaped)
+        {
+            return new(source, line, "link", target, "escaped");
+        }
+
         if (Scheme.IsMatch(target))
         {
             return null;
@@ -482,6 +493,10 @@ internal static class DocLinkProbes
         Docs + "b.md:9:anchor",
         Docs + "b.md:10:file",
         Docs + "b.md:11:file",
+        Docs + "b.md:17:escaped",
+        Docs + "b.md:18:escaped",
+        Docs + "b.md:19:escaped",
+        Docs + "b.md:20:escaped",
         "src/X.cs:2:heading",
         "src/X.cs:4:anchor",
         "src/X.cs:5:file",
@@ -524,6 +539,14 @@ internal static class DocLinkProbes
                 "`[ignored](missing.md)`",
                 "```",
                 "[ignored](missing.md)",
+                "```",
+                @"[bad\]\(a.md)",
+                @"[bad\](a.md)",
+                @"[bad]\(#b)",
+                @"[bad\]\(https://example.com/x)",
+                @"`[ignored\]\(a.md)`",
+                "```",
+                @"[ignored\]\(a.md)",
                 "```"
             ),
             ["src/X.cs"] = Lines(

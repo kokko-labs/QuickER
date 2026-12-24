@@ -5060,6 +5060,7 @@ internal static class BranchAxisLedgerEntries
             .. M6EditModelItems,
             .. M6ApiA1EditModelItems,
             .. EditModelParentReferenceItems,
+            .. EditModelRingItems,
             .. M6OpenApiItems,
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
@@ -5967,6 +5968,154 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Irrelevant(
                     "crossing",
                     "親参照の setter は代入の前後の参照だけを比べ、組み立て・受け入れ・戻しのどれを跨いだかを読まない（組み立てと受け入れは親参照を書かない）",
+                    EditModelWholeScope
+                )
+            ),
+        ];
+
+    /// <summary>自己参照の輪と、2 段以上の親参照の項目（区切り「EditModel の輪と生成コードの残り」）</summary>
+    private static IEnumerable<BranchAxisItem> EditModelRingItems =>
+        [
+            EditModelAnswerOnly(
+                "editmodel-load-ring",
+                "自分か自分の上の行を子に持つ実体（自己参照の外部キーが輪になった行を外部キーでつないだグラフ）を読み込むと、子の読み込みが終わらずプロセスごと落ちた。読み込みの文脈（EditModelLoadContext）が今読んでいる行までの道の実体を持ち、道の上の実体を子として読まないようにした（腕：子の一覧の CreateEditModels・1 対 1 の子の LoadChildEditModel・親参照の下で道を新しく始める LoadParentEditModel・例外で終わったときに道から外す finally。行は em-ring の load-*。1 対 1 と値オブジェクトなしは CodegenCases の exec-edit-model-rings*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("load"),
+                    [
+                        Out(
+                            "edit",
+                            Accept("行の編集は列の確定値と入力だけを書き、子を実体から読まない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の写し（EditModelColumns）は列だけを持ち、子を実体から読まない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "accept-saved",
+                            Accept(
+                                    "保存の受け入れは列だけを読み戻し（LoadSavedColumns）、CompleteLoad を通らないので、子を実体から読まない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "remove",
+                            Accept("取り外しは行の状態と所有者だけを変え、子を実体から読まない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "組み立て（ApplyToEntity・CreateDisplayEntity）は EditModel を読むだけで、子を実体から読まない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "crossing",
+                    "読み込みの道は 1 回の読み込みの引数だけが持ち、組み立ての記録・受け入れ・戻しのどれも読まない",
+                    EditModelWholeScope
+                )
+            ),
+            EditModelAnswerOnly(
+                "editmodel-refuse-ring",
+                "行を自分の下へ入れる手が通り、できた輪の上で検証・変更の判定・組み立て・受け入れが終わらずプロセスごと落ちた。Remove で外した行も次の保存が削除する行として歩かれるので、上下の入れ替え（外して、外した行の下へ入れる）でも輪になる。入れる時点で、入れる行の下（外した行と、足した子を含む）を辿って断るようにした（腕：InsertItem・SetItem・範囲の挿入の前の確かめ・SetChildren・SetChild の入口 5 つと、RefuseRowAbove の自分自身・どこにも入っていない行の近道・足した子の使用中の印、HoldsBelow の外した行・子を持てない行。行は em-ring の ring-*。SetChild と足した子は CodegenCases の exec-edit-model-rings*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("remove", "accept-saved"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは新しい EditModel だけを組み、入れる行の下に読み先の EditModel が居ることは無い（実体の輪は項目 editmodel-load-ring が木にする）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "edit",
+                            Accept(
+                                    "断りは EditModel の持ち方（一覧の要素・外した行・1 対 1 の子・足した子）だけを読み、列の値と外部キーを読まない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の取り消しは列の値と行の状態だけを戻し、一覧の要素と外した行を変えない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "保存が投げた後の組み立て直しは一覧の要素と外した行を変えない（外した新しい行を残すかは組み立ての記録が決め、crossing の across-build が照らす）"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build"),
+                    [
+                        Out(
+                            "across-restore",
+                            Accept(
+                                    "受け入れの後に戻した行は一覧の要素で、戻す前と同じ枝（一覧の要素を辿る）で見る"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                )
+            ),
+            EditModelAnswerOnly(
+                "editmodel-parent-fill",
+                "1 回の読み込みで同じ親が、親の親を持つ実体と持たない実体の両方で届くと（2 段以上の Include）、共有する EditModel が先に着いた実体だけから組まれ、親の親が欠けた。共有に当たったとき、実体ごとに 1 回、まだ null の親参照だけを外部キーが合うときに補うようにした（腕：LoadParentEditModel の共有に当たった枝と実体ごとに 1 回の印、生成の FillParents の外部キーの確かめと null の確かめ。行は em-parent の parent-grandparent-*・parent-children-stay-first。2 本の外部キーと実装先の Include は CodegenCases の exec-edit-model-rings*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("load"),
+                    [
+                        Out(
+                            "edit",
+                            Accept("行の編集は列の確定値と入力だけを書き、親参照を書かない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の写し（EditModelColumns）は列だけを持ち、親参照を書かない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "accept-saved",
+                            Accept(
+                                    "保存の受け入れは列だけを読み戻し（LoadSavedColumns）、CompleteLoad を通らないので、親参照を書かない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "remove",
+                            Accept("取り外しは行の状態と所有者だけを変え、親参照を書かない")
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "rebuild",
+                            Accept(
+                                    "組み立て（ApplyToEntity・CreateDisplayEntity）は EditModel を読むだけで、親参照を書かない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "crossing",
+                    "補いは 1 回の読み込みの表（EditModelLoadContext）と親の外部キーだけを読む（組み立てと受け入れは親参照を書かない）",
                     EditModelWholeScope
                 )
             ),

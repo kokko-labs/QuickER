@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using AwesomeAssertions;
 using Xunit;
 
@@ -13,7 +14,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// <remarks>
 /// <para>
 /// 表は 2 つ＝em-sibling（コレクション内の重複の検出と、行と列ごとのエラーの件数。比較子を差し替えた行を含む）・
-/// em-db-error（確定値の編集で DB 照合の重複エラーが取り下げられる）。ほかに em-parent（一緒に読んだ親参照の共有）と
+/// em-db-error（確定値の編集で DB 照合の重複エラーが取り下げられる）。ほかに em-parent（一緒に読んだ親参照の共有）・em-ring（自己参照の輪の読み込みと断り）と
 /// em-repository-check（Repository へ問い合わせる参照チェックの保存先の値と照会しない行）の手順の行を流す。
 /// 手順のシナリオは <see cref="EditModelUniquenessTests"/> に残している。
 /// </para>
@@ -108,6 +109,15 @@ public sealed class EditModelScenarioTests
     )]
     [MemberData(nameof(ParentIds))]
     public void Parent(string id) => EditModelScenarioRows.Parents[id].Input.Run();
+
+    /// <summary>em-ring の行の Id</summary>
+    public static TheoryData<string> RingIds => EditModelScenarioRows.Rings.Ids();
+
+    [Theory(
+        DisplayName = "[EM] 自己参照の輪は木で止まるように読み込み、行を自分の下へ入れる手は入れる時点で断る"
+    )]
+    [MemberData(nameof(RingIds))]
+    public Task Ring(string id) => EditModelScenarioRows.Rings[id].Input.Run();
 
     /// <summary>em-notify の行の Id</summary>
     public static TheoryData<string> NotificationIds => EditModelScenarioRows.Notifications.Ids();

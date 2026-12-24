@@ -394,14 +394,23 @@ internal static partial class CodegenCases
 
     /// <summary>子の側のナビゲーションとしてぶつける名前（子を持つ表が宣言する <c>RegisterChildren</c> は診断が断る）</summary>
     /// <remarks>
-    /// 表の名前から決まるほかの宣言がぶつかる 3 つも除く。どれも Entity と EditModel のプロパティの宣言の外の話で、この行は見ない。
-    /// <c>Equals</c>・<c>ReferenceEquals</c> は DbContext の DbSet が object のメンバーを隠し（CS0108）、<c>AppliedEntity</c> は、その名前の
-    /// 1 対 1 の子を書き戻す Mapper が基底の internal のメンバーを読む（CS1061）。
+    /// 同じ名前の表を作るので、表の名前から決まるクラス名と DbSet の名前もぶつける。<c>…Entity</c> などのクラス名で終わる基底のメンバーが
+    /// 増えると、生成コードの <c>nameof(…Entity.Id)</c> がクラスでなく基底のメンバーに束縛されて、この行がコンパイルできない（CS1061）。
     /// </remarks>
     private static IEnumerable<string> BaseMember_ChildNames =>
         BaseMember_Names
             .Except(GeneratedFixedMemberNames.EditModelWithCascadeNavigations)
-            .Except(["Equals", "ReferenceEquals", "AppliedEntity"]);
+            .Union(BaseMember_DbSetNames);
+
+    /// <summary>DbContext の基底のメンバーと同じ名前の DbSet になる名前（DbSet の名前は複数形なので、s で終わる名前）</summary>
+    /// <remarks>
+    /// <c>ConfigureConventions</c> は、生成する DbContext 自身が宣言するメンバーと重なり、<c>new</c> を付けてもコンパイルできない
+    /// （CS0102）ので除く。
+    /// </remarks>
+    private static IEnumerable<string> BaseMember_DbSetNames =>
+        GeneratedFixedMemberNames
+            .DbContextBaseMembers.Where(name => name.EndsWith('s'))
+            .Except(["ConfigureConventions"]);
 
     /// <summary>Pascal 形の名前を、同じ名前のプロパティになる列・表の名前へ直す</summary>
     private static string BaseMember_Snake(string name) =>
@@ -472,7 +481,8 @@ internal static partial class CodegenCases
         var centerKey = MapperDisplay_Column(center, "row_no", "int", key: true);
         diagram.Entities.Add(center);
 
-        foreach (var name in BaseMember_ChildNames)
+        // AppliedEntity は基底のメンバーではない。基底の AppliedRow が、このクラスと同じ名前に戻らないように置く
+        foreach (var name in BaseMember_ChildNames.Union(["AppliedEntity"]))
         {
             var child = new Entity { TableName = BaseMember_Snake(name) };
             MapperDisplay_Column(child, "row_no", "int", key: true);

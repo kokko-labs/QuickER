@@ -37,6 +37,9 @@ public abstract class EditModelSaveRuntimeTestsBase
     /// <summary>メモのリポジトリ（リモート面）</summary>
     protected abstract IGadgetNoteRemoteRepository Notes { get; }
 
+    /// <summary>フォルダのリポジトリ（リモート面。自分の表への外部キーと行バージョンを持つ）</summary>
+    protected abstract IFolderRemoteRepository Folders { get; }
+
     /// <summary>保存先を空にして、種を入れる（<see cref="SeedAsync"/> を呼ぶ）</summary>
     protected abstract Task ResetAsync();
 
@@ -102,6 +105,63 @@ public abstract class EditModelSaveRuntimeTestsBase
         await Gadgets.SaveAsync(entity, cancellationToken: Ct);
 
         (await ReadNameAsync(1)).Should().Be("second edit");
+    }
+
+    [Fact(
+        DisplayName = "EditModel の保存: 外部キーが輪になった自己参照の行を木で読み、続けて 2 回保存できる"
+    )]
+    public async Task SelfReferenceRing_LoadsAsTree_AndSavesTwice()
+    {
+        await ResetAsync();
+        var mapper = new FolderMapper();
+
+        for (var id = 1; id <= 3; id++)
+        {
+            await Folders.InsertAsync(
+                new FolderEntity
+                {
+                    FolderId = FolderIdValue.Create(id),
+                    Name = NameValue.Create("folder" + id),
+                },
+                Ct
+            );
+        }
+
+        // 1 → 2 → 3 → 1 の輪を、外部キーの更新で作る
+        for (var id = 1; id <= 3; id++)
+        {
+            var folder = (await Folders.GetByIdAsync(FolderIdValue.Create(id), Ct))!;
+            folder.ParentId = FolderIdValue.Create(id == 1 ? 3 : id - 1);
+            await Folders.UpdateAsync(folder, cancellationToken: Ct);
+        }
+
+        var rows = (await Folders.GetAllAsync(Ct)).ToDictionary(folder => folder.FolderId.Value);
+
+        foreach (var row in rows.Values)
+        {
+            rows[row.ParentId!.Value].Folders.Add(row);
+        }
+
+        var root = mapper.CreateEditModel(rows[1]);
+        root.Folders.Single().Folders.Single().Folders.Should().BeEmpty("輪は木で止まる");
+
+        foreach (var round in new[] { "a", "b" })
+        {
+            root.BindingName = "first-" + round;
+            root.Folders.Single().Folders.Single().BindingName = "last-" + round;
+            var entity = mapper.CreateEntity(root, includeRemoved: true);
+            await Folders.SaveAsync(entity, cancellationToken: Ct);
+            mapper.AcceptSaved(root, entity);
+
+            root.HasGraphChanges().Should().BeFalse("保存した行を受け入れた");
+            (await Folders.GetAllAsync(Ct))
+                .OrderBy(folder => folder.FolderId.Value)
+                .Select(folder =>
+                    $"{folder.FolderId.Value}<{folder.ParentId!.Value}:{folder.Name.Value}"
+                )
+                .Should()
+                .Equal("1<3:first-" + round, "2<1:folder2", "3<2:last-" + round);
+        }
     }
 
     [Fact(

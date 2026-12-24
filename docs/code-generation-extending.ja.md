@@ -512,6 +512,8 @@ EditModelMessages.ParseFailed = static (propertyName, displayName, inputValue, t
 
 個別の partial フックは、値オブジェクト側が `OnValidate`（ほかに前述の `GetDefinedInstance` / `ConvertCustomInput`）、EditModel 側は意味系のみ（`OnValidate` / `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit` / `On{Property}Changing` / `Changed`・画面専用の項目の `CollectViewOnlyColumns`）です。
 文言と表示名は中央リゾルバで解決するため、EditModel には文言系のフックがありません。
+値オブジェクトを使わない構成で `property` という文字列の列があると、その列のフックが `OnPropertyChanged(string? value)` になり、自分の partial に書いた `OnPropertyChanged("Total")` はフックの呼び出しになって、変更の通知が出ません。
+この EditModel では、`base.OnPropertyChanged("Total")` と書いて通知を出してください。
 Entity 側は同じ理由でフックそのものがありません。
 
 Entity の `DisplayName` は `GeneratedDisplayNames.Resolve`（実行時クラス名とテーブル説明を受け取ります）が解決するので、差し替えはそこでクラス名を分岐してください（`static (memberName, description) => memberName == nameof(CustomerEntity) ? "顧客" : description ?? memberName;`）。

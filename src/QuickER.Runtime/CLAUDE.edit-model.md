@@ -119,9 +119,24 @@
   - 親の EditModel は表示用で、子の `ApplyToEntity` は実体の親参照に触らない（親の編集は親の Repository でだけ保存する）。子の `HasChanges` に親の編集は数えない。
 - ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-equal-values-of-different-key-columns-not-shared`・`parent-same-key-column-shared`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）・`code-editmodel-parent-key-by-primary-key`（主キーへの 2 本の関係と一意な列への関係の 3 本とも主キーの名前で引き、主キーが 1 列でない親は関係の列で引く）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する・表のキーから鍵の列の名前を外す・主キーでなく関係の列を選ぶ、の各回で赤）。
 
+### 自己参照の輪と親の親
+
+- EditModel は木に保ち、行を自分の下に持つ形を作らせない。歩き（検証・変更の判定・組み立て・受け入れ）は訪問済みの集合を持たない。
+  - 読み込み：`EditModelLoadContext` が、今読んでいる行までの道の実体を参照で持つ（`Enter`・`Leave`。例外でも `finally` で外す）。道の上の実体は子として読まない（一覧は `CreateEditModels`・1 対 1 は `LoadChildEditModel`）。列の値は変えない。道の外で 2 か所に入った同じ実体は 2 回読む。
+  - 親参照の下では道を新しく始める（`StartAnew`・`ReturnTo`）。親は表示用で、親の下の子の一覧に読んでいる行が居るのは普通の形なので、道を続けると親の子の一覧から行が欠ける。
+  - 入れる手：コレクションの `InsertItem`・`SetItem`・範囲の挿入（入れる前に全部）・一覧ごとの代入（`SetChildren`。古い一覧を放す前）・1 対 1 の代入（`SetChild`）が `RefuseRowAbove` を通す。入れる行の下に、入れ先の行が居れば `InvalidOperationException`。
+  - 下とみなすのは、一覧の要素・`Remove` で外してまだ保存していない行・1 対 1 の子・利用者の partial が `RegisterExtraChildren` で足した子。外した行も保存用の組み立てが歩くので、外すと上下の入れ替えで輪ができる。
+  - 近道：入れ先がどの一覧・どの 1 対 1 の子にも入ったことが無ければ（`_everHeld` が偽）下を辿らない。足した子（`AddChild`・`AddChildren`）は入った印を残さないので、足した子を 1 度でも登録したプロセスでは近道を使わない（`_extraChildrenInUse`）。
+  - 足した子の登録（`RegisterExtraChildren`）は、行をほかの行の下へ入れるときに、生成の子の登録より先に呼ばれうる。つながりの入れ先は `AddLink` の 1 か所で決め、生成の登録が済むまでは `_extraChildLinks` に控え、済んだ後は `_childLinks` へ直に足す。登録の途中で利用者のコードが自分の子を読むと、その時点で合流する。`_childLinks` を差し替えて登録を受けると、途中で読んだ行の子が全部つながりから落ち、子の変更が黙って保存されない。
+  - 断る前に何も変えない。先に `Remove` した行は削除待ちのままなので、例外の文が、戻し方と外部キーでの移し方を書く。
+- 親の親：1 回の読み込みで共有した親の EditModel へ、別の実体が届いたとき、実体ごとに 1 回（`BeginFill`）、生成の `FillParents` が、まだ null の親参照だけを、外部キーが親のキーと合うときに補う（`ForeignKeyMatches`）。列の値・親の子の一覧は最初の実体のまま。
+- 壊すと：輪を持つ EditModel の歩きがスタックを使い切ってプロセスごと落ちる（例外にならないので、利用者は捕まえられない）。補いを外すと、親の親の有無が行の並び順で変わり、外部キーを比べないと外部キーの違う古い親の親を出す。
+- 守っていない形：バッキングフィールドへ直に足した行、自分の上の行を足した子として返す partial、同じ一覧のインスタンスを 2 つの行に持たせる代入。
+- ガード：`table:EditModelScenarios` の em-ring の行（`load-ring-*`・`load-shared-row-not-ring`・`load-parent-returns-to-root`・`ring-*`）と em-parent の行（`parent-grandparent-*`・`parent-children-stay-first`）、`CodegenCaseTests` の行 `exec-edit-model-rings*`（1 対 1 の子・足した子・2 本の外部キー・実装先ごとの往復）。mutation 実証済み（入れる口 5 つの断り・手放す前の順・近道・外した行・足した子の登録 2 種・つながりの入れ先と合流・読み込みの道の出入り・補いの条件）。
+
 ### 表示用の変換
 
-- Mapper の `CreateDisplayEntity`・`CreateDisplayEntities` は、EditModel を親参照つきの新しい Entity へ変換する。保存の変換（`ApplyToEntity`・`CreateEntity`）と共有するのは列の写し `ApplyColumns`（列と RowState）だけで、保存の変換は親参照を書かず、表示用の変換は保存の組み立ての記録（`AppliedEntity`）を置き換えない。
+- Mapper の `CreateDisplayEntity`・`CreateDisplayEntities` は、EditModel を親参照つきの新しい Entity へ変換する。保存の変換（`ApplyToEntity`・`CreateEntity`）と共有するのは列の写し `ApplyColumns`（列と RowState）だけで、保存の変換は親参照を書かず、表示用の変換は保存の組み立ての記録（`AppliedRow`）を置き換えない。
   - 親参照は、EditModel が親の EditModel を持ち、外部キーが親のキーと合うとき（`ForeignKeyMatches`＝`IncludeKeys.Normalize` で比べる）だけ書き、それ以外は null。親の側は `CreateDisplayParentEntity` で子を組まずに上へだけ辿り、子の方向はグラフ保存が辿る子（`IsGraphSaveChild`）だけを辿る。外部キーか親の側の列が EditModel に載らない関係（`NavigationInfo.ForeignKeyOnEditModels` が偽）は書かない。
   - 共有の表は **呼び出しの引数の `DisplayEntityContext` だけが持つ**（静的な場所に置かない）。同じインスタンスか、新しい行でなければ（型・鍵の列の名前・`IncludeKeys.Normalize` したキー）が同じ行は 1 つの Entity になる。鍵は主キーが 1 列のときだけ（`DisplayKey`）。Entity は辿る前に表へ登録する（循環をそこで止める）。
   - 同じキーのインスタンスが 2 つあれば、列と親参照は、変換する行（根と、その下のグラフ保存が辿る子の全段）を、親参照としてだけ持つ写しより先に採る。どちらに先に着いても同じ答えにするため、変換の前に全部の行を context へ控え（`AddRow`。渡された列挙を回すのは 1 回）、親参照は控えた行を鍵で引く（`FindRow`）。一覧から外す行は控えず、新しい行は鍵で引かせない。行どうし・親参照どうしは先に変換した方

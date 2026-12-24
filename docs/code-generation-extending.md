@@ -497,6 +497,8 @@ In package-reference mode, all three ship inside the `QuickER.Runtime` package.
 
 The per-type partials are `OnValidate` on a value object, plus `GetDefinedInstance` / `ConvertCustomInput` covered above.
 An edit model has the semantic hooks only (`OnValidate`, `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit`, `On{Property}Changing` / `Changed`, and `CollectViewOnlyColumns` for [view-only items](code-generation-saving.md#view-only-items)), since wording and display names are resolved centrally.
+Without value objects, a string column named `property` gets a hook called `OnPropertyChanged(string? value)`, so `OnPropertyChanged("Total")` in your partial calls that hook and raises no change notification.
+In such an edit model, write `base.OnPropertyChanged("Total")` to raise it.
 An entity has none, for the same reason.
 
 An entity's `DisplayName` is resolved through `GeneratedDisplayNames.Resolve`, which receives the runtime class name and the table description, so branch on the class name there to substitute one (`static (memberName, description) => memberName == nameof(CustomerEntity) ? "Customer" : description ?? memberName;`).
