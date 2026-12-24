@@ -28,6 +28,9 @@ internal enum SelectionPointer
     /// <summary>作成中のリレーションの始点</summary>
     PendingRelationshipSource,
 
+    /// <summary>リレーションの作成モードそのもの（始点を選ぶ前。図の要素は指さないが、前の図の操作の続きである）</summary>
+    IsRelationshipMode,
+
     /// <summary>行の ViewModel の選択候補（列ペア・一意制約の構成列などのコンボボックス）</summary>
     Candidate,
 }

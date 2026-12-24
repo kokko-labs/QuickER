@@ -5,6 +5,60 @@ internal static partial class SourceRuleProbes
 {
     private static IEnumerable<SourceRuleProbe> Platform() =>
         [
+            // 保存先の差し替えの、呼び出し・メソッドの参照を渡す形を拾う。宣言・コメント・文字列・名前の違うものは拾わない
+            new SourceRuleProbe(
+                "app-data-redirect-in-product-forms",
+                "app-data-redirect-in-product",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using System;
+                        using QuickER.Platform;
+
+                        internal static class Probe
+                        {
+                            public static void Hits(string root)
+                            {
+                                AppDataPaths.RedirectLocalRootForTests(root);
+                                Action<string> redirect = AppDataPaths.RedirectLocalRootForTests;
+                            }
+
+                            // RedirectLocalRootForTests is for tests only
+                            internal static void RedirectLocalRootForTests(string root)
+                            {
+                                Console.WriteLine("RedirectLocalRootForTests" + AppDataPaths.LocalRoot);
+                                RedirectLocalRoot(root);
+                            }
+
+                            private static void RedirectLocalRoot(string root) { }
+                        }
+                        """,
+                        "RedirectLocalRootForTests",
+                        "RedirectLocalRootForTests"
+                    ),
+                ]
+            ),
+            // フィクスチャの登録だけを拾う。ほかの型の登録・コメントは拾わない
+            new SourceRuleProbe(
+                "app-data-isolation-fixture-forms",
+                "app-data-isolation-fixture",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using QuickER.Tests.TestSupport;
+
+                        [assembly: AssemblyFixture(typeof(AppDataIsolationFixture))]
+                        [assembly: AssemblyFixture(typeof(OtherFixture))]
+                        // [assembly: AssemblyFixture(typeof(AppDataIsolationFixture))]
+
+                        public sealed class OtherFixture;
+                        """,
+                        "AppDataIsolationFixture"
+                    ),
+                ]
+            ),
             // 保存先になりうるフォルダの GetFolderPath と GetTempPath を拾い、表示フォルダ・別の型の同名でない呼び出しは拾わない
             new SourceRuleProbe(
                 "app-data-path-lookups-forms",

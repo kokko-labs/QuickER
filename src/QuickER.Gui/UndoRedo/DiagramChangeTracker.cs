@@ -173,13 +173,13 @@ public sealed class DiagramChangeTracker
     private readonly Action<ColumnViewModel, string, string> _onColumnRenamed;
 
     /// <summary>
-    /// ユーザー編集で名前（テーブル名・カラム名・外部キーの制約名・一意制約の名前）が確定したときに発火する（対象・新しい名前）
+    /// ユーザー編集で名前（テーブル名・カラム名・外部キーの制約名・一意制約の名前）が確定したときに発火する（対象・元の名前・新しい名前）
     /// </summary>
     /// <remarks>
     /// 履歴へ積んだ編集だけで発火する＝Undo / Redo の適用・一括置換など追跡停止中の変更では発火しない
-    /// （名前の長さの警告を、利用者が名前を確定した瞬間にだけ出すため）。
+    /// （名前の長さの警告などを、利用者が名前を確定した瞬間にだけ出すため）。カラム名では、名前付きクエリの条件が追従するより前に発火する。
     /// </remarks>
-    public event Action<object, string>? NameEdited;
+    public event Action<object, string?, string>? NameEdited;
 
     /// <summary>対象オブジェクトごとの直近スナップショット（プロパティ名 → 値）</summary>
     /// <remarks>変更前後の差分算出に用いる。</remarks>
@@ -627,7 +627,7 @@ public sealed class DiagramChangeTracker
 
         if (newValue is string editedName && IsNameProperty(sender, property.Name))
         {
-            NameEdited?.Invoke(sender, editedName);
+            NameEdited?.Invoke(sender, oldValue as string, editedName);
         }
 
         // カラム名のユーザー編集は、名前付きクエリ条件の列参照書き換えのため所有側へ通知する

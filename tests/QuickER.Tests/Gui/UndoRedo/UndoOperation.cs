@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using QuickER.Documents;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
@@ -47,6 +48,8 @@ internal enum UndoStage
 /// <param name="Operation">操作</param>
 /// <param name="Commands">操作が積む履歴の型（積む順）。空なら履歴を積まず、図も変えない</param>
 /// <param name="Checks">段ごとの追加の表明（元のテストの表明だけ）</param>
+/// <param name="ConditionsAfterUndo">Undo の後に、操作の前と違う綴りになる名前付きクエリの条件（空なら前の図とまったく同じに戻る）</param>
+/// <param name="ConditionsAfterRedo">Redo の後に、操作の直後と違う綴りになる名前付きクエリの条件（空なら操作の直後とまったく同じ）</param>
 internal sealed record UndoOperationScenario(
     Func<MainViewModel> Build,
     IReadOnlyList<(string Description, Action<MainViewModel> Apply)> Prepare,
@@ -54,7 +57,9 @@ internal sealed record UndoOperationScenario(
     string OperationDescription,
     Action<MainViewModel> Operation,
     IReadOnlyList<Type> Commands,
-    IReadOnlyList<UndoStageCheck> Checks
+    IReadOnlyList<UndoStageCheck> Checks,
+    IReadOnlyList<(string Query, string Condition)> ConditionsAfterUndo,
+    IReadOnlyList<(string Query, string Condition)> ConditionsAfterRedo
 );
 
 /// <summary>段ごとの追加の表明 1 つ</summary>
@@ -77,6 +82,8 @@ internal sealed class UndoRow(string id, string description)
     private Func<MainViewModel>? _build;
     private (UndoEntry Entry, string Description, Action<MainViewModel> Apply)? _operation;
     private Type[]? _commands;
+    private (string Query, string Condition)[] _conditionsAfterUndo = [];
+    private (string Query, string Condition)[] _conditionsAfterRedo = [];
 
     /// <summary>図を作る</summary>
     public UndoRow Diagram(Func<MainViewModel> build)
@@ -132,6 +139,27 @@ internal sealed class UndoRow(string id, string description)
         return this;
     }
 
+    /// <summary>
+    /// Undo の後に、操作の前と違う綴りになる条件を宣言する（クエリは履歴の外で、条件はカラム名の Undo に追従するだけなので、
+    /// 前から新しい名前を使っていた条件は元の綴りへ戻らない）
+    /// </summary>
+    /// <remarks>宣言した条件のほかは、前の図とまったく同じに戻ることを見る。前の図と同じ綴りの宣言は空振りとして赤にする。</remarks>
+    public UndoRow ConditionsAfterUndo(params (string Query, string Condition)[] conditions)
+    {
+        _conditionsAfterUndo = conditions;
+        return this;
+    }
+
+    /// <summary>
+    /// Redo の後に、操作の直後と違う綴りになる条件を宣言する（Undo で追従した条件を、Redo が新しい名前の綴りで書く）
+    /// </summary>
+    /// <remarks>操作の直後と同じ綴りの宣言は空振りとして赤にする。</remarks>
+    public UndoRow ConditionsAfterRedo(params (string Query, string Condition)[] conditions)
+    {
+        _conditionsAfterRedo = conditions;
+        return this;
+    }
+
     /// <summary>表の行にする</summary>
     public ScenarioRow<UndoOperationScenario> Build()
     {
@@ -153,7 +181,9 @@ internal sealed class UndoRow(string id, string description)
                 operation.Description,
                 operation.Apply,
                 _commands,
-                [.. _checks]
+                [.. _checks],
+                _conditionsAfterUndo,
+                _conditionsAfterRedo
             )
         );
     }
@@ -219,6 +249,7 @@ internal static class UndoOperationRunner
         DiagramListInvariant.Assert(vm, $"{row.Id}（準備の直後）");
 
         var before = Snapshot(vm);
+        var undone = WithConditions(row, before, scenario.ConditionsAfterUndo);
         var distinctConstraintNames = HasDistinctDdlConstraintNames(vm);
         var historyBefore = UndoHistory.Types(vm.UndoRedo).Count;
         var dirtyBefore = vm.IsDirty;
@@ -259,6 +290,7 @@ internal static class UndoOperationRunner
         }
 
         var after = Snapshot(vm);
+        var redone = WithConditions(row, after, scenario.ConditionsAfterRedo);
 
         if (after == before)
         {
@@ -268,19 +300,67 @@ internal static class UndoOperationRunner
         Stage(row, vm, distinctConstraintNames, UndoStage.Operated, "操作の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
-        Expect(row, "Undo の直後", before, Snapshot(vm));
+        Expect(row, "Undo の直後", undone, Snapshot(vm));
         Stage(row, vm, distinctConstraintNames, UndoStage.Undone, "Undo の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Redo);
-        Expect(row, "Redo の直後", after, Snapshot(vm));
+        Expect(row, "Redo の直後", redone, Snapshot(vm));
         Stage(row, vm, distinctConstraintNames, UndoStage.Redone, "Redo の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
-        Expect(row, "2 回目の Undo の直後", before, Snapshot(vm));
+        Expect(row, "2 回目の Undo の直後", undone, Snapshot(vm));
         SelectionInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         DiagramListInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
+    }
+
+    /// <summary>図の写しの、名前付きクエリの条件だけを置き換える（写しと同じ綴りの宣言は赤）</summary>
+    private static string WithConditions(
+        ScenarioRow<UndoOperationScenario> row,
+        string snapshot,
+        IReadOnlyList<(string Query, string Condition)> conditions
+    )
+    {
+        foreach (var (query, condition) in conditions)
+        {
+            var lines = snapshot.Split('\n');
+            var name = Array.FindIndex(
+                lines,
+                line => line.Trim() == $"\"Name\": {JsonSerializer.Serialize(query)},"
+            );
+            var index =
+                name < 0
+                    ? -1
+                    : Array.FindIndex(
+                        lines,
+                        name,
+                        line =>
+                            line.TrimStart().StartsWith("\"Condition\": ", StringComparison.Ordinal)
+                    );
+
+            if (index < 0)
+            {
+                Fail(row, "宣言", $"条件を持つクエリ {query} が図に無い");
+            }
+
+            var start = lines[index].IndexOf(": ", StringComparison.Ordinal) + 2;
+            var replaced = $"{lines[index][..start]}\"{condition}\",";
+
+            if (lines[index].TrimEnd() == replaced)
+            {
+                Fail(
+                    row,
+                    "宣言",
+                    $"クエリ {query} の Undo か Redo の後の条件の宣言が、宣言の無い形と同じ"
+                );
+            }
+
+            lines[index] = replaced + (lines[index].EndsWith('\r') ? "\r" : "");
+            snapshot = string.Join('\n', lines);
+        }
+
+        return snapshot;
     }
 
     /// <summary>保存文書の JSON（並びを保つ図の写し）</summary>

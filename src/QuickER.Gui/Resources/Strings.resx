@@ -305,6 +305,12 @@
   <data name="KeyMark_LogicalUnique_ToolTip" xml:space="preserve">
     <value>Unique constraint not created in the database (logical only)</value>
   </data>
+  <data name="Status_TableNameRefused" xml:space="preserve">
+    <value>{0} The table name was not changed.</value>
+  </data>
+  <data name="Status_ColumnNameRefused" xml:space="preserve">
+    <value>{0} The name of column '{2}' in table '{1}' was not changed.</value>
+  </data>
   <data name="Status_ConstraintNameRejected" xml:space="preserve">
     <value>The constraint name '{0}' is already used by a primary key, unique constraint, or foreign key in the diagram (compared ignoring case and surrounding spaces). The constraint name was not changed.</value>
   </data>
@@ -592,6 +598,18 @@
   </data>
   <data name="Replace_LeftoverCondition" xml:space="preserve">
     <value>Condition of query '{0}' ({1})</value>
+  </data>
+  <data name="Replace_ConditionNowRefers" xml:space="preserve">
+    <value>'{1}' was already used in query conditions ({0}). They now refer to this column in table '{2}'.</value>
+  </data>
+  <data name="Replace_ConditionNowRefersHeading" xml:space="preserve">
+    <value>These names were already used in query conditions, which now refer to the columns.</value>
+  </data>
+  <data name="Replace_ConditionNowRefersItem" xml:space="preserve">
+    <value>'{1}' → '{2}' in table '{0}' ({3})</value>
+  </data>
+  <data name="Replace_DoneWithConditionNotes" xml:space="preserve">
+    <value>Names replaced: {0}. Some query conditions now refer to a renamed column.</value>
   </data>
   <data name="Replace_LeftoverSeparator" xml:space="preserve">
     <value>, </value>

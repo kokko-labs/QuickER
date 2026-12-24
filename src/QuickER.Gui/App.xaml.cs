@@ -273,16 +273,27 @@ namespace QuickER
                 copyButtonText: Strings.Crash_CopyDetails
             );
 
-            var owner = Application.Current?.MainWindow;
-
-            // 未表示のウィンドウを Owner にすると WPF が例外を投げるため、表示済みのときだけ紐付ける
-            // （起動最初期のクラッシュでは Owner なしで中央に出す）
-            if (owner is not null && owner.IsLoaded)
-            {
-                dialog.Owner = owner;
-            }
-
+            AttachCrashDialogOwner(dialog, () => DialogOwner.Resolve());
             dialog.ShowDialog();
+        }
+
+        /// <summary>報告ダイアログにオーナーを付ける（付けられなければオーナーなしのままにする）</summary>
+        /// <remarks>
+        /// 親の解決（UI スレッドの外）と代入（未表示・閉じたウィンドウ）は例外を投げうる。クラッシュの報告は
+        /// 必ず出すので、どちらで失敗しても例外を外へ出さない。
+        /// </remarks>
+        /// <param name="dialog">報告ダイアログ</param>
+        /// <param name="resolveOwner">親にするウィンドウの解決</param>
+        internal static void AttachCrashDialogOwner(Window dialog, Func<Window?> resolveOwner)
+        {
+            try
+            {
+                dialog.Owner = resolveOwner();
+            }
+            catch (Exception)
+            {
+                // オーナーなしで報告を出す
+            }
         }
 
         /// <summary>

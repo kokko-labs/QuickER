@@ -683,6 +683,7 @@ public partial class MainViewModel : IDiagramTransferHost
                 IsPropertyPanelVisible = IsPropertyPanelVisible,
                 ToolboxTab = ToolboxTabNames.ToName(ToolboxTab),
                 ToolboxWidth = ToolboxWidth,
+                PropertyPanelWidth = PropertyPanelWidth,
             };
             settings.CurrentDocument = new CurrentDocumentSettings
             {
@@ -722,6 +723,7 @@ public partial class MainViewModel : IDiagramTransferHost
         IsPropertyPanelVisible = panels.IsPropertyPanelVisible;
         ToolboxTab = ToolboxTabNames.Parse(panels.ToolboxTab);
         ToolboxWidth = panels.ToolboxWidth;
+        PropertyPanelWidth = panels.PropertyPanelWidth;
 
         if (!File.Exists(_autoSavePath))
         {

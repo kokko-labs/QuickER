@@ -70,7 +70,7 @@ public static class ErDiagramToolCatalog
             {
                 Name = ErDiagramToolNames.AddEntity,
                 Description =
-                    "Adds a new entity (table) to the ER diagram. No columns are created, so after adding, first define exactly one primary key column with add_column, then define the remaining columns. Unless the user requests a different convention, use PascalCase singular table names (e.g., Customer, OrderItem); if the diagram already has tables, match their existing naming style. The name must not be empty, and must not match an existing table's name ignoring case.",
+                    "Adds a new entity (table) to the ER diagram. No columns are created, so after adding, first define exactly one primary key column with add_column, then define the remaining columns. Unless the user requests a different convention, use PascalCase singular table names (e.g., Customer, OrderItem); if the diagram already has tables, match their existing naming style. The name must not be empty, must not have an empty part before or after its first '.' (as in 'dbo.' or '.Order'), and must not match an existing table's name ignoring case.",
                 DeferLoading = false,
                 InputSchema = new
                 {
@@ -169,7 +169,7 @@ public static class ErDiagramToolCatalog
             {
                 Name = ErDiagramToolNames.SetEntityProperty,
                 Description =
-                    "Changes an entity's properties (table name, memo, description, exclusion from sync). A new table name must not be empty, and must not match another table's name ignoring case (changing only the case of the table's own name is allowed). When the call is rejected, none of the given properties is changed.",
+                    "Changes an entity's properties (table name, memo, description, exclusion from sync). A new table name must not be empty, must not have an empty part before or after its first '.' (as in 'dbo.' or '.Order'), and must not match another table's name ignoring case (changing only the case of the table's own name is allowed). When the call is rejected, none of the given properties is changed.",
                 DeferLoading = false,
                 InputSchema = new
                 {

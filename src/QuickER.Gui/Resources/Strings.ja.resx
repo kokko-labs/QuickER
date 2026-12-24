@@ -330,6 +330,12 @@
   <data name="KeyMark_LogicalUnique_ToolTip" xml:space="preserve">
     <value>DB に作らない一意制約（論理のみ）</value>
   </data>
+  <data name="Status_TableNameRefused" xml:space="preserve">
+    <value>{0}テーブル名は変更しませんでした。</value>
+  </data>
+  <data name="Status_ColumnNameRefused" xml:space="preserve">
+    <value>{0}テーブル '{1}' のカラム '{2}' の名前は変更しませんでした。</value>
+  </data>
   <data name="Status_ConstraintNameRejected" xml:space="preserve">
     <value>制約名 '{0}' は図の中の主キー・一意制約・外部キーで既に使われています（大文字小文字と前後の空白を区別せずに比較します）。制約名は変更しませんでした。</value>
   </data>
@@ -617,6 +623,18 @@
   </data>
   <data name="Replace_LeftoverCondition" xml:space="preserve">
     <value>クエリ「{0}」の条件（{1}）</value>
+  </data>
+  <data name="Replace_ConditionNowRefers" xml:space="preserve">
+    <value>「{1}」は、前からクエリの条件（{0}）にある名前です。条件は、テーブル「{2}」のこのカラムを指すようになりました。</value>
+  </data>
+  <data name="Replace_ConditionNowRefersHeading" xml:space="preserve">
+    <value>次の名前は前からクエリの条件にあり、条件がこのカラムを指すようになりました。</value>
+  </data>
+  <data name="Replace_ConditionNowRefersItem" xml:space="preserve">
+    <value>テーブル「{0}」の「{1}」→「{2}」（{3}）</value>
+  </data>
+  <data name="Replace_DoneWithConditionNotes" xml:space="preserve">
+    <value>{0} 件の名前を置き換えました。クエリの条件に、名前を変えたカラムを指すようになった箇所があります。</value>
   </data>
   <data name="Replace_LeftoverSeparator" xml:space="preserve">
     <value>、</value>

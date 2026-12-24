@@ -1,9 +1,7 @@
 using AwesomeAssertions;
-using QuickER.CodeGen.UI;
 using QuickER.Model;
 using QuickER.Resources;
 using QuickER.Services;
-using QuickER.Tests.TestDoubles;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.ViewModels;
 
@@ -543,73 +541,6 @@ public class NameReplacementTests
             .Should()
             .OnlyContain(row => row.IsSelectable, "選んだ行はいつも選べる行");
         AssertNoNewDuplicate(entities, dialog);
-    }
-
-    /// <summary>
-    /// もう無いカラムの名前が条件に残っているとき（<c>ab1 = @p</c>）、別のカラムをその名前へ変える入口は、どれも断らず、
-    /// 条件のことを知らせず、同じ結果になる
-    /// </summary>
-    /// <remarks>
-    /// 変えた後の条件はそのカラムを指すので、元に戻すと条件もカラム名と一緒に <c>x1</c> へ変わり、操作の前の綴りへは戻らない
-    /// （クエリは Undo の履歴の外）。図が元へ戻ることを求める操作の往復の表には置けないので、ここに入口を並べる。
-    /// </remarks>
-    [Theory(
-        DisplayName = "条件に残った、もう無いカラムの名前へ変える置換は、プロパティパネルの改名と同じ結果になる"
-    )]
-    [InlineData("panel")]
-    [InlineData("one")]
-    [InlineData("all")]
-    public void RenameOntoNameLeftInCondition_BehavesTheSameFromEveryEntrance(string entrance)
-    {
-        var table = new Entity { TableName = "T", Columns = { new Column { Name = "x1" } } };
-        var dialogs = new StubDialogService();
-        var vm = new MainViewModel(dialogs, new StubAppDialogService());
-        new QueryConditionRenameFollower(new MainViewModelErDiagramHost(vm)).Attach();
-        vm.ReplaceDiagramFromModule(
-            new ErDiagram
-            {
-                Entities = { table },
-                Queries =
-                {
-                    new QueryDefinition
-                    {
-                        EntityId = table.Id,
-                        Name = "ByName",
-                        Condition = "ab1 = @p",
-                    },
-                },
-            }
-        );
-        vm.OpenReplaceCommand.Execute(null);
-        vm.SearchQuery = "x";
-        vm.ReplacementText = "ab";
-
-        switch (entrance)
-        {
-            case "panel":
-                vm.Entities[0].Columns[0].Name = "ab1";
-                break;
-            case "one":
-                vm.ReplaceProblem.Should().BeEmpty();
-                vm.ReplaceCurrentMatchCommand.Execute(null);
-                break;
-            default:
-                vm.ReplaceAllMatchesCommand.Execute(null);
-                break;
-        }
-
-        State().Should().Be(("ab1", "ab1 = @p"));
-        (vm.StatusMessage ?? "").Should().NotContain("ByName");
-        dialogs.InformationDetailsMessages.Should().BeEmpty();
-
-        vm.UndoRedo.Undo();
-        State().Should().Be(("x1", "x1 = @p"));
-
-        vm.UndoRedo.Redo();
-        State().Should().Be(("ab1", "ab1 = @p"));
-
-        (string Column, string? Condition) State() =>
-            (vm.Entities[0].Columns[0].Name, vm.Queries.Single().Condition);
     }
 
     [Theory(

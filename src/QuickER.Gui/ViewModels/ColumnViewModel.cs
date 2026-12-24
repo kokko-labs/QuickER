@@ -18,7 +18,8 @@ public partial class ColumnViewModel : ObservableObject
 
     /// <summary>カラム名（前後の空白を除いた形で保持する）</summary>
     /// <remarks>
-    /// 同じテーブルにすでに同じ名前（<see cref="SchemaNames.AreSame"/> の規則）の列があるときは、書き換えを受け付けず
+    /// 置けない名前（<see cref="NameRefusals.Find"/>）へ変えるときと、同じテーブルにすでに同じ名前
+    /// （<see cref="SchemaNames.AreSame"/> の規則）の列があるときは、書き換えを受け付けず
     /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
     /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない。
     /// </remarks>
@@ -28,6 +29,20 @@ public partial class ColumnViewModel : ObservableObject
         set
         {
             var stored = SchemaNames.ToStoredForm(value);
+
+            if (
+                !string.Equals(stored, _name, StringComparison.Ordinal)
+                && NameRefusals.Find(_name, stored, isTable: false) is { } refusal
+            )
+            {
+                NameChangeRejected?.Invoke(
+                    this,
+                    NameChangeRejectedEventArgs.ForRefusal(stored, _name, refusal)
+                );
+                OnPropertyChanged();
+
+                return;
+            }
 
             if (
                 NameScope?.FirstOrDefault(other =>
@@ -52,7 +67,7 @@ public partial class ColumnViewModel : ObservableObject
         }
     }
 
-    /// <summary>カラム名を重複の検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
+    /// <summary>カラム名を検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
     /// <param name="name">前後の空白を除いたカラム名</param>
     /// <param name="notifyAlways">値が変わらなくても入力欄へ通知する（入力された空白を取り除いた形へ戻すため）</param>
     internal void ApplyName(string name, bool notifyAlways = false)
@@ -63,10 +78,10 @@ public partial class ColumnViewModel : ObservableObject
         }
     }
 
-    /// <summary>カラム名の重複を検査する相手（同じテーブルの列の一覧。テーブルに載っていなければ <c>null</c>＝検査しない）</summary>
+    /// <summary>カラム名を検査するときの重複の相手（同じテーブルの列の一覧。テーブルに載っていなければ <c>null</c>＝検査しない）</summary>
     internal IReadOnlyCollection<ColumnViewModel>? NameScope { get; set; }
 
-    /// <summary>カラム名の書き換えを、重複のため受け付けなかったときに発火する（所有するテーブルが転送する）</summary>
+    /// <summary>カラム名の書き換えを受け付けなかったときに発火する（所有するテーブルが転送する）</summary>
     internal event EventHandler<NameChangeRejectedEventArgs>? NameChangeRejected;
 
     /// <summary>データ型（例: int, varchar(100)）</summary>

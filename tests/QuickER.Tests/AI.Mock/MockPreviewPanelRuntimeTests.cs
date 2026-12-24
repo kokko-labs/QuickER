@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Threading;
 using AwesomeAssertions;
 using QuickER.AI.Mock;
+using QuickER.Platform;
 using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.AI.Mock;
@@ -17,106 +18,15 @@ namespace QuickER.Tests.AI.Mock;
 /// ランタイムが無い環境では、黙ってスキップせずに失敗させる（CI の windows-latest にはランタイムが入っている。
 /// スキップに化けると、プレビューの遮断が効いているかを誰も確かめない状態になる）。
 /// </remarks>
-public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
+public sealed class MockPreviewPanelRuntimeTests : IAsyncDisposable
 {
-    /// <summary>テストごとの一時フォルダ（ブラウザプロセスの終了を待ってから消すので、後始末は <see cref="DisposeAsync"/> が行う）</summary>
-    private readonly TestTempFolder _temp = new();
+    /// <summary>テストごとの一時フォルダと、ブラウザプロセスの後始末</summary>
+    private readonly PreviewTestFolder _temp = new();
 
     private string _folder => _temp.Path;
 
-    /// <summary>このテストが起こした WebView2 のブラウザプロセス（後片付けで終了を待ってからユーザーデータを消す）</summary>
-    private readonly List<Process> _browsers = [];
-
-    public ValueTask InitializeAsync() => ValueTask.CompletedTask;
-
-    /// <summary>ブラウザプロセスの終了を待ってから一時フォルダを消す（どちらも非同期に待ち、テストのスレッドを止めない）</summary>
-    public async ValueTask DisposeAsync()
-    {
-        // ブラウザプロセスはユーザーデータを掴んでいる（テストごとに別のユーザーデータなので、コントロールを破棄すれば終わる）
-        foreach (var browser in _browsers)
-        {
-            using (browser)
-            {
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-
-                try
-                {
-                    await browser.WaitForExitAsync(timeout.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                    // 上限を過ぎたら待つのをやめる（下の削除は残せば残すだけ）
-                }
-            }
-        }
-
-        await DeleteFolderWithRetryAsync();
-        _temp.Dispose();
-    }
-
-    /// <summary>一時フォルダを、掴んでいるプロセスが手放すまで短く何度か試して消す</summary>
-    private async Task DeleteFolderWithRetryAsync()
-    {
-        // 描画・GPU の子プロセスがユーザーデータを手放すのは少し遅れることがあるので、短く何度か試す
-        var watch = Stopwatch.StartNew();
-
-        while (true)
-        {
-            try
-            {
-                Directory.Delete(_folder, recursive: true);
-                return;
-            }
-            catch (DirectoryNotFoundException)
-            {
-                return;
-            }
-            catch (Exception ex)
-                when ((ex is IOException or UnauthorizedAccessException)
-                    && watch.Elapsed < TimeSpan.FromSeconds(10)
-                )
-            {
-                await Task.Delay(100);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // 後始末はベストエフォート（上限を過ぎても消せなければ残す）
-                return;
-            }
-        }
-    }
-
-    /// <summary>
-    /// WebView2 のコントロールを破棄してからウィンドウを閉じ、ブラウザプロセスを後片付けへ渡す（STA の中で呼ぶ）
-    /// </summary>
-    /// <remarks>
-    /// ウィンドウを閉じるだけではコントロールは破棄されず、ブラウザプロセスがユーザーデータを掴んだまま残る。
-    /// STA の中では待たない（終了は <see cref="DisposeAsync"/> が非同期に待つ）。
-    /// プロセスは破棄の前に開いておく（ID の再利用で別のプロセスを待たない）。
-    /// </remarks>
-    private void CloseAndRelease(MockPreviewPanel panel, Window window)
-    {
-        try
-        {
-            if (panel.WebView.CoreWebView2 is { } core)
-            {
-                _browsers.Add(Process.GetProcessById((int)core.BrowserProcessId));
-            }
-        }
-        catch (Exception ex)
-            when (ex
-                    is InvalidOperationException
-                        or ArgumentException
-                        or System.Runtime.InteropServices.COMException
-            )
-        {
-            // 初期化に失敗した・止めた後のコアは ID を読めないことがある（もう終わっていれば待つ相手が無い）
-        }
-
-        panel.WebView.Dispose();
-        window.Close();
-        WpfApplicationTestSupport.DoEvents();
-    }
+    /// <inheritdoc />
+    public ValueTask DisposeAsync() => _temp.DisposeAsync();
 
     /// <summary>
     /// 既定の置き場所（実行ファイルの隣）は、インストール先が更新のたびに入れ替わる・書き込めない場所になる。
@@ -125,7 +35,7 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
     [Fact(DisplayName = "プレビューは、指定したユーザーデータの置き場所で WebView2 を初期化する")]
     public void Preview_UsesConfiguredUserDataFolder()
     {
-        var userData = Path.Combine(_folder, "userdata");
+        var userData = _temp.UserData;
         var available = false;
 
         WpfApplicationTestSupport.RunSta(() =>
@@ -136,10 +46,10 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
             var window = ShowOffscreen(panel);
 
             var init = panel.EnsureWebViewAsync();
-            Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
+            PreviewTestFolder.Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
             available = init.IsCompletedSuccessfully && panel.IsPreviewAvailable;
 
-            CloseAndRelease(panel, window);
+            _temp.CloseAndRelease(panel, window);
         });
 
         available
@@ -151,7 +61,7 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
             .NotBeEmpty("ユーザーデータは指定した置き場所に作られる");
         MockPreviewPanel
             .DefaultUserDataFolder.Should()
-            .EndWith(Path.Combine("QuickER", "WebView2"));
+            .Be(Path.Combine(AppDataPaths.LocalRoot, "WebView2"));
     }
 
     /// <summary>
@@ -183,7 +93,7 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
 
         WpfApplicationTestSupport.RunSta(() =>
         {
-            var (panel, window) = ShowPanel(Path.Combine(_folder, "userdata"));
+            var (panel, window) = ShowPanel(_temp.UserData);
             available = panel.IsPreviewAvailable;
 
             if (available)
@@ -195,11 +105,11 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
                     e.ResultFilePath = Path.Combine(downloads, "run.bat");
                 };
                 panel.Navigate(new Uri(Path.Combine(mock, "A.html")), mock);
-                Pump(() => observed.Count > 0, TimeSpan.FromSeconds(30));
-                Pump(() => false, TimeSpan.FromSeconds(2));
+                PreviewTestFolder.Pump(() => observed.Count > 0, TimeSpan.FromSeconds(30));
+                PreviewTestFolder.Pump(() => false, TimeSpan.FromSeconds(2));
             }
 
-            CloseAndRelease(panel, window);
+            _temp.CloseAndRelease(panel, window);
         });
 
         available
@@ -267,7 +177,7 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
         {
             WpfApplicationTestSupport.RunSta(() =>
             {
-                var (panel, window) = ShowPanel(Path.Combine(_folder, "userdata"));
+                var (panel, window) = ShowPanel(_temp.UserData);
                 available = panel.IsPreviewAvailable;
 
                 if (available)
@@ -281,12 +191,12 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
                         }
                     };
                     panel.Navigate(new Uri(Path.Combine(mock, "A.html")), mock);
-                    Pump(() => answered.Count >= 6, TimeSpan.FromSeconds(30));
-                    Pump(() => false, TimeSpan.FromSeconds(2));
+                    PreviewTestFolder.Pump(() => answered.Count >= 6, TimeSpan.FromSeconds(30));
+                    PreviewTestFolder.Pump(() => false, TimeSpan.FromSeconds(2));
                     stillAvailable = panel.IsPreviewAvailable;
                 }
 
-                CloseAndRelease(panel, window);
+                _temp.CloseAndRelease(panel, window);
             });
         }
         finally
@@ -315,15 +225,15 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
         {
             WpfApplicationTestSupport.EnsureApplicationResources();
             var panel = WpfApplicationTestSupport.LoadXamlComponent(() => new MockPreviewPanel());
-            panel.UserDataFolder = Path.Combine(_folder, "userdata");
+            panel.UserDataFolder = _temp.UserData;
             panel.BlockedResponseFactory = _ => throw new InvalidOperationException("injected");
             var window = ShowOffscreen(panel);
 
             var init = panel.EnsureWebViewAsync();
-            Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
+            PreviewTestFolder.Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
             available = panel.IsPreviewAvailable;
 
-            CloseAndRelease(panel, window);
+            _temp.CloseAndRelease(panel, window);
         });
 
         available.Should().BeFalse();
@@ -375,18 +285,18 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
         {
             WpfApplicationTestSupport.EnsureApplicationResources();
             var panel = WpfApplicationTestSupport.LoadXamlComponent(() => new MockPreviewPanel());
-            panel.UserDataFolder = Path.Combine(_folder, "userdata");
+            panel.UserDataFolder = _temp.UserData;
             panel.BlockedResponseFactory = _ => null!;
             var window = ShowOffscreen(panel);
 
             var init = panel.EnsureWebViewAsync();
-            Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
+            PreviewTestFolder.Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
             initialized = init.IsCompletedSuccessfully && panel.IsPreviewAvailable;
 
             if (initialized)
             {
                 panel.Navigate(new Uri(pageA), mock);
-                Pump(() => !panel.IsPreviewAvailable, TimeSpan.FromSeconds(30));
+                PreviewTestFolder.Pump(() => !panel.IsPreviewAvailable, TimeSpan.FromSeconds(30));
                 stopped = !panel.IsPreviewAvailable;
                 webViewVisibility = panel.WebView.Visibility;
                 placeholderVisibility = panel.EmptyPlaceholder.Visibility;
@@ -395,12 +305,12 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
                 // 止めた後の表示の要求は無視される（遷移も現在ファイルの通知も起きない）
                 panel.CurrentFileChanged += (_, name) => fileChangesAfterStop.Add(name);
                 panel.Navigate(new Uri(Path.Combine(mock, "B.html")), mock);
-                Pump(() => false, TimeSpan.FromSeconds(1));
+                PreviewTestFolder.Pump(() => false, TimeSpan.FromSeconds(1));
                 sourceAfterLaterNavigate = panel.CurrentSource;
                 webViewVisibilityAfterLaterNavigate = panel.WebView.Visibility;
             }
 
-            CloseAndRelease(panel, window);
+            _temp.CloseAndRelease(panel, window);
         });
 
         initialized
@@ -425,7 +335,7 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
         panel.UserDataFolder = userData;
         var window = ShowOffscreen(panel);
         var init = panel.EnsureWebViewAsync();
-        Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
+        PreviewTestFolder.Pump(() => init.IsCompleted, TimeSpan.FromSeconds(60));
         return (panel, window);
     }
 
@@ -445,28 +355,5 @@ public sealed class MockPreviewPanelRuntimeTests : IAsyncLifetime
         };
         window.Show();
         return window;
-    }
-
-    /// <summary>ディスパッチャを回しながら条件を待つ</summary>
-    private static void Pump(Func<bool> done, TimeSpan timeout)
-    {
-        var watch = Stopwatch.StartNew();
-
-        while (!done() && watch.Elapsed < timeout)
-        {
-            var frame = new DispatcherFrame();
-            var timer = new DispatcherTimer(
-                TimeSpan.FromMilliseconds(50),
-                DispatcherPriority.Background,
-                (sender, _) =>
-                {
-                    ((DispatcherTimer)sender!).Stop();
-                    frame.Continue = false;
-                },
-                Dispatcher.CurrentDispatcher
-            );
-            timer.Start();
-            Dispatcher.PushFrame(frame);
-        }
     }
 }

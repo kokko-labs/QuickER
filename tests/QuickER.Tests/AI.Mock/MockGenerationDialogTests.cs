@@ -25,13 +25,13 @@ namespace QuickER.Tests.AI.Mock;
 /// 奪われないよう並列に走らせない（<see cref="WindowActivationTestCollection"/>）。
 /// </remarks>
 [Collection(WindowActivationTestCollection.Name)]
-public class MockGenerationDialogTests : IDisposable
+public class MockGenerationDialogTests : IAsyncDisposable
 {
-    /// <summary>テストごとの一時フォルダ（STA スレッドの処理より後まで残り、破棄で中身ごと消す）</summary>
-    private readonly TestTempFolder _temp = new();
+    /// <summary>テストごとの一時フォルダと、表示したダイアログのプレビューの後始末</summary>
+    private readonly PreviewTestFolder _temp = new();
 
     /// <inheritdoc />
-    public void Dispose() => _temp.Dispose();
+    public ValueTask DisposeAsync() => _temp.DisposeAsync();
 
     /// <summary>同期実行のディスパッチャスタブ</summary>
     private sealed class SyncUiDispatcher : IUiDispatcher
@@ -504,12 +504,14 @@ public class MockGenerationDialogTests : IDisposable
                 )
             );
 
+            dialog.Preview.UserDataFolder = _temp.UserData;
             dialog.WindowStartupLocation = WindowStartupLocation.Manual;
             dialog.Left = -4000;
             dialog.Top = -4000;
             dialog.ShowActivated = false;
             dialog.ShowInTaskbar = false;
             dialog.Show();
+            WaitForPreview(dialog);
 
             try
             {
@@ -527,7 +529,9 @@ public class MockGenerationDialogTests : IDisposable
             }
             finally
             {
+                _temp.TrackBrowser(dialog.Preview);
                 dialog.ForceClose();
+                dialog.Preview.WebView.Dispose();
             }
         });
 
@@ -588,8 +592,15 @@ public class MockGenerationDialogTests : IDisposable
         return viewModel;
     }
 
+    /// <summary>表示したダイアログのプレビューが、使えるようになるか使えないと分かるまで待つ</summary>
+    private static void WaitForPreview(MockGenerationDialog dialog)
+    {
+        var initialization = dialog.Preview.EnsureWebViewAsync();
+        PreviewTestFolder.Pump(() => initialization.IsCompleted, TimeSpan.FromSeconds(60));
+    }
+
     /// <summary>ダイアログを画面外・非アクティブで表示して検証を実行し、最後に閉じる</summary>
-    private static void WithShownDialog(
+    private void WithShownDialog(
         MockGenerationDialogViewModel viewModel,
         Action<MockGenerationDialog> assert
     )
@@ -605,12 +616,14 @@ public class MockGenerationDialogTests : IDisposable
                 new FakeCopilotRuntimeClient()
             )
         );
+        dialog.Preview.UserDataFolder = _temp.UserData;
         dialog.WindowStartupLocation = WindowStartupLocation.Manual;
         dialog.Left = -4000;
         dialog.Top = -4000;
         dialog.ShowActivated = false;
         dialog.ShowInTaskbar = false;
         dialog.Show();
+        WaitForPreview(dialog);
 
         try
         {
@@ -620,7 +633,9 @@ public class MockGenerationDialogTests : IDisposable
         }
         finally
         {
+            _temp.TrackBrowser(dialog.Preview);
             dialog.ForceClose();
+            dialog.Preview.WebView.Dispose();
         }
     }
 

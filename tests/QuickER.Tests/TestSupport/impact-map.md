@@ -26,18 +26,18 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.CodeGen.CSharp` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/EditModelOps`・`GeneratedRuntime/Parity`・`GeneratedRuntime/TranslatorParityBindings`・`Name/Entrances`・`OsBoundary/Segments`・`SyncModel/Config`・`SyncModel/Random`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:ConnectivityFailure`・`table:DatabaseConnectivity`・`table:DatabaseStatement`・`table:EditModelRepositoryCheck`・`table:EditModelScenarios`・`table:HeldBackOwnership`・`table:NamedQueryRawSql`・`table:PostgreSqlQueryParameters`・`table:SqlServerQueryParameters`・`table:SqlServerTriggerCommands`・`table:StringMatchGuard`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording`・`table:TranslatorConversions`・`table:TranslatorParityPredicates`・`table:ValueObjectScenarios` |
 | `src/QuickER.CodeGen.CSharp/Queries` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`Name/Entrances`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls` |
 | `src/QuickER.CodeGen.CSharp/Templates` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/EditModelOps`・`GeneratedRuntime/Parity`・`GeneratedRuntime/TranslatorParityBindings`・`Name/Entrances`・`SyncModel/Config`・`SyncModel/Random`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:ConnectivityFailure`・`table:DatabaseConnectivity`・`table:DatabaseStatement`・`table:EditModelRepositoryCheck`・`table:EditModelScenarios`・`table:HeldBackOwnership`・`table:NamedQueryRawSql`・`table:PostgreSqlQueryParameters`・`table:SqlServerQueryParameters`・`table:SqlServerTriggerCommands`・`table:StringMatchGuard`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording`・`table:TranslatorConversions`・`table:TranslatorParityPredicates`・`table:ValueObjectScenarios` |
-| `src/QuickER.CodeGen.UI` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances`・`OsBoundary/FeatureModules` |
+| `src/QuickER.CodeGen.UI` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances`・`OsBoundary/FeatureModules`・`rule:dialog-owner-resolve-uses` |
 | `src/QuickER.CodeReverse.CSharp` | 全体 | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
-| `src/QuickER.Db.UI` | 一部 | `Ai/DbConnectionDialog`・`Ai/DbImportSync`・`OsBoundary/FeatureModules`・`OsBoundary/ProfileStore` |
+| `src/QuickER.Db.UI` | 一部 | `Ai/DbConnectionDialog`・`Ai/DbImportSync`・`OsBoundary/FeatureModules`・`OsBoundary/ProfileStore`・`rule:dialog-owner-resolve-uses` |
 | `src/QuickER.Dialects` | 全体 | `Dialect/Identifiers`・`Name/DdlRoundTrip`・`rule:dialects-project-references` |
 | `src/QuickER.Document` | 全体 | `DocumentFile/Format`・`DocumentFile/Random`・`DocumentFile/Scenarios` |
 | `src/QuickER.Extensibility` | 一部 | `OsBoundary/FeatureModules` |
-| `src/QuickER.Gui` | 一部 | `DiagramEdit/CanvasInput`・`DiagramEdit/Layout`・`DiagramEdit/Selection`・`DiagramEdit/Tools`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`rule:app-feature-module-shutdown-bypasses`・`rule:app-feature-module-shutdown-uses`・`rule:app-main-window-assignment`・`rule:app-shutdown-mode-declaration`・`rule:app-shutdown-mode-overrides`・`rule:app-ui-crash-handler-bypasses`・`rule:app-ui-crash-handler-uses`・`rule:program-single-instance-bypasses`・`rule:program-single-instance-uses`・`table:Converters`・`table:DdlEntrances`・`table:DiagramList`・`table:DiagramListWindow`・`table:NameReplacement`・`table:RelationshipLaneGeometry`・`table:RelationshipLaneHitTest` |
+| `src/QuickER.Gui` | 一部 | `DiagramEdit/CanvasInput`・`DiagramEdit/Layout`・`DiagramEdit/Selection`・`DiagramEdit/Tools`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`rule:app-feature-module-shutdown-bypasses`・`rule:app-feature-module-shutdown-uses`・`rule:app-main-window-assignment`・`rule:app-shutdown-mode-declaration`・`rule:app-shutdown-mode-overrides`・`rule:app-ui-crash-handler-bypasses`・`rule:app-ui-crash-handler-uses`・`rule:dialog-owner-resolve-uses`・`rule:program-single-instance-bypasses`・`rule:program-single-instance-uses`・`table:Converters`・`table:DdlEntrances`・`table:DiagramList`・`table:DiagramListWindow`・`table:NameReplacement`・`table:RelationshipLaneGeometry`・`table:RelationshipLaneHitTest` |
 | `src/QuickER.Gui.Abstractions` | 一部 | `OsBoundary/Lifecycle`・`OsBoundary/ShutdownChainExhaustive` |
 | `src/QuickER.Gui.Common` | 一部 | `rule:dialog-owner-resolve-uses`・`rule:file-dialog-ownerless-shows`・`rule:message-box-owner-resolver-copies` |
 | `src/QuickER.Gui/Behaviors` | 一部 | `DiagramEdit/CanvasInput` |
 | `src/QuickER.Gui/Converters` | 一部 | `table:Converters` |
-| `src/QuickER.Gui/Services` | 全体 | `DiagramEdit/Layout`・`DiagramEdit/Tools`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`table:DdlEntrances`・`table:NameReplacement` |
+| `src/QuickER.Gui/Services` | 全体 | `DiagramEdit/Layout`・`DiagramEdit/Tools`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/Entrances`・`OsBoundary/Lifecycle`・`OsBoundary/PostExitExhaustive`・`rule:dialog-owner-resolve-uses`・`table:DdlEntrances`・`table:NameReplacement` |
 | `src/QuickER.Gui/UndoRedo` | 全体 | `DiagramEdit/Undo`・`DiagramEdit/UndoOps` |
 | `src/QuickER.Gui/ViewModels` | 全体 | `DiagramEdit/Selection`・`DiagramEdit/Undo`・`DiagramEdit/UndoOps`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`Name/Entrances`・`OsBoundary/Lifecycle`・`table:DiagramList`・`table:NameReplacement`・`table:RelationshipLaneGeometry`・`table:RelationshipLaneHitTest` |
 | `src/QuickER.Gui/Views` | 守りの無い領域（Accepted） | （なし） |
@@ -140,11 +140,15 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_10_Sync.scriban` | `SyncModel/Config`・`SyncModel/Random`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording` |
 | `src/QuickER.CodeGen.UI` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances` |
 | `src/QuickER.CodeGen.UI/CodeGenerationFeatureModule.cs` | `OsBoundary/FeatureModules` |
+| `src/QuickER.CodeGen.UI/ICSharpGenerationDialogPresenter.cs` | `rule:dialog-owner-resolve-uses` |
+| `src/QuickER.CodeGen.UI/IQueryDefinitionDialogPresenter.cs` | `rule:dialog-owner-resolve-uses` |
 | `src/QuickER.CodeReverse.CSharp` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
 | `src/QuickER.Db.UI/DbConnectionDialogViewModel.cs` | `Ai/DbConnectionDialog` |
 | `src/QuickER.Db.UI/DbImportCommandService.cs` | `Ai/DbImportSync` |
 | `src/QuickER.Db.UI/DbSyncCommandService.cs` | `Ai/DbImportSync` |
 | `src/QuickER.Db.UI/DbToolsFeatureModule.cs` | `OsBoundary/FeatureModules` |
+| `src/QuickER.Db.UI/IDbConnectionDialogPresenter.cs` | `rule:dialog-owner-resolve-uses` |
+| `src/QuickER.Db.UI/ISchemaSyncDialogPresenter.cs` | `rule:dialog-owner-resolve-uses` |
 | `src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs` | `Ai/DbImportSync` |
 | `src/QuickER.Db.UI/SqlConnectionProfileStore.cs` | `OsBoundary/ProfileStore` |
 | `src/QuickER.Dialects` | `Dialect/Identifiers` |
@@ -157,7 +161,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Gui.Common/MessageBoxDialogService.cs` | `rule:dialog-owner-resolve-uses`・`rule:message-box-owner-resolver-copies` |
 | `src/QuickER.Gui.Common/WpfFileDialogService.cs` | `rule:dialog-owner-resolve-uses`・`rule:file-dialog-ownerless-shows` |
 | `src/QuickER.Gui/App.xaml` | `rule:app-shutdown-mode-declaration` |
-| `src/QuickER.Gui/App.xaml.cs` | `rule:app-feature-module-shutdown-bypasses`・`rule:app-feature-module-shutdown-uses`・`rule:app-main-window-assignment`・`rule:app-shutdown-mode-overrides`・`rule:app-ui-crash-handler-bypasses`・`rule:app-ui-crash-handler-uses` |
+| `src/QuickER.Gui/App.xaml.cs` | `rule:app-feature-module-shutdown-bypasses`・`rule:app-feature-module-shutdown-uses`・`rule:app-main-window-assignment`・`rule:app-shutdown-mode-overrides`・`rule:app-ui-crash-handler-bypasses`・`rule:app-ui-crash-handler-uses`・`rule:dialog-owner-resolve-uses` |
 | `src/QuickER.Gui/Behaviors/BehaviorInput.cs` | `DiagramEdit/CanvasInput` |
 | `src/QuickER.Gui/Behaviors/CanvasViewportBehavior.cs` | `DiagramEdit/CanvasInput` |
 | `src/QuickER.Gui/Behaviors/DataGridRowReorderBehavior.cs` | `DiagramEdit/CanvasInput` |
@@ -182,6 +186,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Gui/Services/ErDiagramDynamicTools.cs` | `DiagramEdit/Tools` |
 | `src/QuickER.Gui/Services/ExportTextSanitizer.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
 | `src/QuickER.Gui/Services/FeatureModuleShutdown.cs` | `OsBoundary/Lifecycle` |
+| `src/QuickER.Gui/Services/IAppDialogService.cs` | `rule:dialog-owner-resolve-uses` |
 | `src/QuickER.Gui/Services/LayoutGeometry.cs` | `DiagramEdit/Layout` |
 | `src/QuickER.Gui/Services/MermaidExporter.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
 | `src/QuickER.Gui/Services/MermaidImporter.cs` | `FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
@@ -1005,7 +1010,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `rule:dialog-owner-resolve-uses`
 
-- 範囲：`src/QuickER.Gui.Common/WpfFileDialogService.cs`・`src/QuickER.Gui.Common/MessageBoxDialogService.cs`
+- 範囲：`src/QuickER.Gui.Common/WpfFileDialogService.cs`・`src/QuickER.Gui.Common/MessageBoxDialogService.cs`・`src/QuickER.Gui/Services/IAppDialogService.cs`・`src/QuickER.CodeGen.UI/ICSharpGenerationDialogPresenter.cs`・`src/QuickER.CodeGen.UI/IQueryDefinitionDialogPresenter.cs`・`src/QuickER.Db.UI/IDbConnectionDialogPresenter.cs`・`src/QuickER.Db.UI/ISchemaSyncDialogPresenter.cs`・`src/QuickER.Gui/App.xaml.cs`
 
 ### `rule:file-dialog-ownerless-shows`
 
@@ -1076,6 +1081,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `Guard/SourceRules` | src・tests |
 | `Guard/Parity` | docs・CHANGELOG.md・CHANGELOG.ja.md・.github/workflows・src |
 | `Guard/Phrases` | src・samples |
+| `rule:app-data-redirect-in-product` | src/**/*.cs |
+| `rule:app-data-isolation-fixture` | tests/QuickER.Tests/**/*.cs |
 | `rule:app-data-path-lookups` | src/**/*.cs（除外 1 件） |
 | `rule:path-name-checks` | src/**/*.cs（除外 1 件） |
 | `rule:utf8-encoding-creations` | src/**/*.cs（除外 1 件） |
@@ -1122,6 +1129,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:datagrid-row-edits` | src/**/*.xaml |
 | `rule:behavior-input-reads` | src/**/*.cs（除外 1 件） |
 | `rule:behavior-visual-ancestor-copies` | src/**/*.cs（除外 1 件） |
+| `rule:application-main-window-reads` | src/**/*.cs（除外 20 件） |
 | `rule:tool-argument-parsing-copies` | src/**/*.cs |
 | `rule:newer-format-warning-text` | src/**/*.cs |
 | `rule:comment-test-names-src` | src/**/*.cs |

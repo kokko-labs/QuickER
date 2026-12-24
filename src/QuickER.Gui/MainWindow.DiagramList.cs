@@ -7,7 +7,7 @@ using QuickER.ViewModels;
 
 namespace QuickER;
 
-/// <summary>左のパネルの幅と、テーブルとリレーションの一覧の選択・キーを担う partial</summary>
+/// <summary>左右のパネルの幅と、テーブルとリレーションの一覧の選択・キーを担う partial</summary>
 /// <remarks>
 /// <para>
 /// 一覧の選択は ViewModel へ束縛しない。図 → 一覧は <see cref="MirrorSelectionToList"/> が映すだけで、
@@ -20,11 +20,12 @@ public partial class MainWindow
     /// <summary>図の選択を一覧へ映している途中か（利用者が行を選んだのではない）</summary>
     private bool _isMirroringSelectionToList;
 
-    /// <summary>左のパネルの幅を復元し、図の選択を一覧へ映す購読を張る</summary>
+    /// <summary>左右のパネルの幅を復元し、図の選択を一覧へ映す購読を張る</summary>
     private void InitializeDiagramList()
     {
         // 列を畳む束縛（IsExpanded）はこの後に当たる。畳んだ起動では、ここで書いた幅が退避され、開いたときに戻る
         ToolboxColumnDefinition.Width = new GridLength(_viewModel.ToolboxWidth);
+        PropertyPanelColumnDefinition.Width = new GridLength(_viewModel.PropertyPanelWidth);
 
         _viewModel.PropertyChanged += OnDiagramSelectionChanged;
         _viewModel.DiagramListRefreshed += (_, _) => MirrorSelectionToList();
@@ -33,13 +34,23 @@ public partial class MainWindow
         MirrorSelectionToList();
     }
 
-    /// <summary>境界のドラッグ（と矢印キー）で変わったパネルの幅を、次の起動へ残す</summary>
+    /// <summary>境界のドラッグ（と矢印キー）で変わった左のパネルの幅を、次の起動へ残す</summary>
     /// <remarks>畳むときはパネルを隠すだけで大きさは変わらないので、幅 0 は残らない。</remarks>
     private void ToolboxPanel_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.WidthChanged && _viewModel.IsToolboxVisible)
         {
             _viewModel.ToolboxWidth = e.NewSize.Width;
+        }
+    }
+
+    /// <summary>境界のドラッグ（と矢印キー）で変わった右のプロパティパネルの幅を、次の起動へ残す</summary>
+    /// <remarks>畳んだ幅 0 を残さない理由は <see cref="ToolboxPanel_SizeChanged"/> と同じ。</remarks>
+    private void PropertyPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged && _viewModel.IsPropertyPanelVisible)
+        {
+            _viewModel.PropertyPanelWidth = e.NewSize.Width;
         }
     }
 

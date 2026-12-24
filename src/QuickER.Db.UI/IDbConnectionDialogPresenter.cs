@@ -1,5 +1,5 @@
-using System.Windows;
 using QuickER.Gui.Abstractions;
+using QuickER.Gui.Common;
 using QuickER.Provider;
 
 namespace QuickER.Db.UI;
@@ -57,7 +57,7 @@ public sealed class DbConnectionDialogPresenter : IDbConnectionDialogPresenter
             fileDialogService: _files,
             allowSqliteFileCreation: allowSqliteFileCreation
         );
-        var dialog = new DbConnectionDialog(viewModel) { Owner = Application.Current?.MainWindow };
+        var dialog = new DbConnectionDialog(viewModel) { Owner = DialogOwner.Resolve() };
 
         if (title is not null)
         {

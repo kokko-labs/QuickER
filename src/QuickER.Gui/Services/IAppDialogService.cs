@@ -39,10 +39,7 @@ public sealed class WpfAppDialogService : IAppDialogService
     /// <inheritdoc />
     public PrintOptions? ShowPrintOptionsDialog(string? defaultTitle)
     {
-        var dialog = new Views.PrintOptionsDialog(defaultTitle)
-        {
-            Owner = Application.Current?.MainWindow,
-        };
+        var dialog = new Views.PrintOptionsDialog(defaultTitle) { Owner = DialogOwner.Resolve() };
 
         return dialog.ShowDialog() == true ? dialog.Result : null;
     }
@@ -50,7 +47,7 @@ public sealed class WpfAppDialogService : IAppDialogService
     /// <inheritdoc />
     public void ShowAboutDialog(AboutInfo info)
     {
-        var dialog = new Views.AboutDialog(info) { Owner = Application.Current?.MainWindow };
+        var dialog = new Views.AboutDialog(info) { Owner = DialogOwner.Resolve() };
 
         dialog.ShowDialog();
     }

@@ -53,6 +53,76 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // 受け手の書き方を問わず読み取りを 1 出現 1 件拾う（変数に取ってから親にする形・別の変数の受け手・裸の名前・パターン）。
+            // 代入の左辺・同じ名前の型・コメントと文字列の中・名前の一部は拾わない
+            new SourceRuleProbe(
+                "application-main-window-reads-forms",
+                "application-main-window-reads",
+                [
+                    new ProbeFile(
+                        "Direct.cs",
+                        """
+                        internal static class Probe
+                        {
+                            public static object A() => new Dialog { Owner = Application.Current?.MainWindow };
+                            public static void B(Dialog dialog) => dialog.Owner = Application.Current!.MainWindow;
+                            public static object C() => Create<MainWindow>() ?? (object)typeof(MainWindow);
+                            public static bool D(object value) => value is MainWindow;
+                            // Owner = Application.Current?.MainWindow
+                            public static string E() => "Application.Current.MainWindow";
+                            public static object F(Shell shell) => shell.OldMainWindow;
+                        }
+                        """,
+                        "Application.MainWindow の読み取り",
+                        "Application.MainWindow の読み取り"
+                    ),
+                    new ProbeFile(
+                        "ThroughVariable.cs",
+                        """
+                        internal sealed class Probe : Application
+                        {
+                            public void A(Dialog dialog)
+                            {
+                                var owner = Application.Current?.MainWindow;
+
+                                if (owner is not null && owner.IsLoaded)
+                                {
+                                    dialog.Owner = owner;
+                                }
+                            }
+
+                            public void B(Application app, Dialog dialog)
+                            {
+                                var owner = app.MainWindow;
+                                dialog.Owner = owner;
+                            }
+
+                            public void C(Dialog dialog)
+                            {
+                                var owner = MainWindow;
+                                dialog.Owner = owner;
+                            }
+
+                            public void D(Dialog dialog)
+                            {
+                                if (Application.Current is { MainWindow: { } owner })
+                                {
+                                    dialog.Owner = owner;
+                                }
+                            }
+
+                            public void E(Window window) => MainWindow = window;
+
+                            public void F(Window window) => this.MainWindow = window;
+                        }
+                        """,
+                        "Application.MainWindow の読み取り",
+                        "Application.MainWindow の読み取り",
+                        "Application.MainWindow の読み取り",
+                        "Application.MainWindow の読み取り"
+                    ),
+                ]
+            ),
             // オーナーなしの表示（== の前の空白・改行を問わない）を拾い、オーナーを渡す表示と条件演算子の分岐は拾わない
             new SourceRuleProbe(
                 "file-dialog-ownerless-shows-forms",

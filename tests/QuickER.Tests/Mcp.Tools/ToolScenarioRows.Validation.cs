@@ -81,6 +81,105 @@ internal static partial class ToolScenarioRows
                 e => e.Ok().Schema.Kind("table", "table Customer *", "table ORDER *")
             );
 
+        // 判定と文は Model の NameRefusals（プロパティパネル・検索の置換と同じ判定）。改名は、同時に渡したほかの
+        // プロパティも変えない
+        foreach (
+            var (shape, name) in new[]
+            {
+                ("empty-table-part", "dbo."),
+                ("empty-schema-part", ".Invoice"),
+                ("both-parts-empty", "."),
+                ("blank-table-part", " dbo.  "),
+            }
+        )
+        {
+            yield return Row(
+                    $"validation-add-entity-{shape}-is-rejected",
+                    "add_entity は、スキーマの部分かテーブルの部分が空になる名前を拒否する"
+                )
+                .Base(CustomerOrder)
+                .Call(
+                    "add_entity",
+                    new { table_name = name, description = "must not be added" },
+                    e =>
+                        e.Fails()
+                            .Result.Contains(
+                                "The table_name argument",
+                                "the schema part or the table part",
+                                "nothing was changed"
+                            )
+                            .Unchanged()
+                );
+
+            yield return Row(
+                    $"validation-rename-entity-{shape}-is-rejected-without-partial-change",
+                    "set_entity_property は、スキーマの部分かテーブルの部分が空になる改名を拒否し、同時に指定した変更も反映しない"
+                )
+                .Base(CustomerOrder)
+                .Call(
+                    "set_entity_property",
+                    new
+                    {
+                        table_name = "Order",
+                        new_table_name = name,
+                        memo = "must not be applied",
+                        description = "must not be applied",
+                        exclude_from_sync = true,
+                    },
+                    e =>
+                        e.Fails()
+                            .Result.Contains(
+                                "The new_table_name argument",
+                                "the schema part or the table part",
+                                "nothing was changed"
+                            )
+                            .Unchanged()
+                );
+        }
+
+        yield return Row(
+                "validation-entity-names-with-both-parts-are-allowed",
+                "add_entity と set_entity_property は、両側に名前のあるスキーマ付きの名前と、2 つ目からの . を含む名前を受け付ける"
+            )
+            .Base(CustomerOrder)
+            .Call("add_entity", new { table_name = "dbo.Invoice" }, e => e.Ok())
+            .Call(
+                "set_entity_property",
+                new { table_name = "Order", new_table_name = "sales.Order." },
+                e =>
+                    e.Ok()
+                        .Schema.Kind(
+                            "table",
+                            "table Customer *",
+                            "table sales.Order. *",
+                            "table dbo.Invoice *"
+                        )
+            );
+
+        yield return Row(
+                "validation-rename-entity-part-empty-before-is-not-a-reason",
+                "set_entity_property は、前から空だった部分を理由に断らず、新しく空になる部分だけを断る"
+            )
+            .Base(CustomerOrder)
+            .Seed(
+                "Order を、手で編集した図のファイルにだけ現れる名前 dbo. にする",
+                session =>
+                    session.EditSchema(schema =>
+                        schema.Entities.Single(entity => entity.TableName == "Order").TableName =
+                            "dbo."
+                    )
+            )
+            .Call(
+                "set_entity_property",
+                new { table_name = "dbo.", new_table_name = "sales." },
+                e => e.Ok().Schema.Kind("table", "table Customer *", "table sales. *")
+            )
+            .Call(
+                "set_entity_property",
+                new { table_name = "sales.", new_table_name = "." },
+                e => e.Fails().Unchanged()
+            );
+
         // ---------------- 列名・データ型 ----------------
 
         yield return Row(

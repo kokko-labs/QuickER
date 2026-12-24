@@ -4,14 +4,15 @@ using System.Windows.Data;
 using System.Windows.Media;
 using AwesomeAssertions;
 using QuickER.Model;
+using QuickER.Resources;
 using QuickER.ViewModels;
 using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
 
 namespace QuickER.Tests.Gui.Views;
 
 /// <summary>
-/// プロパティパネルのテーブル名欄が、同じ名前（<see cref="SchemaNames.AreSame"/> の規則）のテーブルがある書き換えを
-/// 受け付けず、入力欄へ元の名前を戻してステータスバーで知らせる（変更履歴には残さない）ことを検証するテストクラス
+/// プロパティパネルのテーブル名欄と列一覧のカラム名が、同じ名前（<see cref="SchemaNames.AreSame"/> の規則）がある書き換えと
+/// 置けない名前を受け付けず、欄へ元の名前を戻してステータスバーで知らせる（変更履歴には残さない）ことを検証するテストクラス
 /// </summary>
 /// <remarks>
 /// 入力欄の再表示は束縛の挙動（ソースが値を拒否したあとに入力欄が元の値へ戻るか）に依るため、実ウィンドウで確かめる
@@ -52,10 +53,14 @@ public class PropertyPanelNameEditTests
         DoEvents();
     }
 
-    [Fact(
-        DisplayName = "テーブル名欄: 同じ名前（大文字小文字・前後の空白違い）のテーブルがあれば書き換えず、欄を元に戻して通知する"
+    [Theory(
+        DisplayName = "テーブル名欄: 同じ名前のテーブルがある名前と置けない名前は書き換えず、欄を元に戻して通知する"
     )]
-    public void TableNameEdit_DuplicateIsRejectedAndRestored()
+    [InlineData("  orders ", "'Orders'")]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("dbo.", null)]
+    public void TableNameEdit_RefusedIsRestored(string input, string? duplicate)
     {
         RunInIsolatedWindow(
             (vm, window) =>
@@ -67,14 +72,64 @@ public class PropertyPanelNameEditTests
                 tableNameBox.Focus();
                 DoEvents();
 
-                tableNameBox.Text = "  orders ";
+                tableNameBox.Text = input;
                 memoBox.Focus();
                 DoEvents();
 
-                vm.SelectedEntity!.TableName.Should().Be("Items", "重複する名前は受け付けない");
-                tableNameBox.Text.Should().Be("Items", "拒否したら入力欄は元の名前へ戻る");
-                vm.StatusMessage.Should().Contain("Orders", "どのテーブルと重複したかを知らせる");
-                vm.UndoRedo.CanUndo.Should().BeFalse("拒否した書き換えは履歴に残さない");
+                vm.SelectedEntity!.TableName.Should().Be("Items", "断る名前は受け付けない");
+                tableNameBox.Text.Should().Be("Items", "断ったら入力欄は元の名前へ戻る");
+                vm.StatusMessage.Should()
+                    .Contain(
+                        duplicate
+                            ?? string.Format(Strings.Status_TableNameRefused, string.Empty).Trim(),
+                        "どのテーブルと重複したか、変更しなかったことを知らせる"
+                    );
+                vm.UndoRedo.CanUndo.Should().BeFalse("断った書き換えは履歴に残さない");
+            }
+        );
+    }
+
+    [Theory(
+        DisplayName = "列一覧のカラム名: 置けない名前は書き換えず、セルを元の表示に戻して通知する"
+    )]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ColumnNameCellEdit_RefusedIsRestored(string input)
+    {
+        RunInIsolatedWindow(
+            (vm, window) =>
+            {
+                SelectItems(vm, window);
+
+                var dataGrid = (DataGrid)window.FindName("ColumnsDataGrid")!;
+                var nameColumn = dataGrid
+                    .Columns.OfType<DataGridTextColumn>()
+                    .Single(column =>
+                        (column.Binding as Binding)?.Path.Path == nameof(ColumnViewModel.Name)
+                    );
+                dataGrid.CurrentCell = new DataGridCellInfo(dataGrid.Items[0], nameColumn);
+                dataGrid.BeginEdit();
+                DoEvents();
+
+                var editor = FindVisualChildren<TextBox>(dataGrid).Single(box => box.IsVisible);
+                editor.Text = input;
+                dataGrid.CommitEdit(DataGridEditingUnit.Row, exitEditingMode: true);
+                DoEvents();
+
+                vm.SelectedEntity!.Columns[0].Name.Should().Be("Id", "断る名前は受け付けない");
+                ((TextBlock)nameColumn.GetCellContent(dataGrid.Items[0])!)
+                    .Text.Should()
+                    .Be("Id", "断ったらセルの表示は元の名前へ戻る");
+                vm.StatusMessage.Should()
+                    .Be(
+                        string.Format(
+                            Strings.Status_ColumnNameRefused,
+                            Strings.Replace_RefusalEmpty,
+                            "Items",
+                            "Id"
+                        )
+                    );
+                vm.UndoRedo.CanUndo.Should().BeFalse("断った書き換えは履歴に残さない");
             }
         );
     }

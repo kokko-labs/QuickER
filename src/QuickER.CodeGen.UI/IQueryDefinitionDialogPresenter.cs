@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using System.Windows;
+using QuickER.Gui.Common;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -27,10 +27,7 @@ public sealed class QueryDefinitionDialogPresenter : IQueryDefinitionDialogPrese
     public List<QueryDefinition>? Show(ErDiagram diagram, IDatabaseProvider? provider)
     {
         var viewModel = new QueryDefinitionDialogViewModel(diagram, provider);
-        var dialog = new QueryDefinitionDialog(viewModel)
-        {
-            Owner = Application.Current?.MainWindow,
-        };
+        var dialog = new QueryDefinitionDialog(viewModel) { Owner = DialogOwner.Resolve() };
 
         return dialog.ShowDialog() == true ? dialog.ViewModel.Result : null;
     }

@@ -11,7 +11,8 @@ Platform の外はここの入口を通す。通さない出現は各ガード�
 - ローミング（`%APPDATA%`）へ置かない。ここにあるのが機械固有の作業状態と DPAPI（CurrentUser）で保護した秘密で、ドメインのローミングプロファイルで他端末へ複製されても復号できず、別端末のパスを運ぶだけになるため。
 - モックのプレビューの WebView2 のユーザーデータも `AppDataPaths.LocalRoot\WebView2`（`MockPreviewPanel.DefaultUserDataFolder`）。既定の実行ファイルの隣は、インストール版では Velopack が更新のたびに入れ替える `current` の中、ポータブル版では書き込めないことのある場所。
 - 移行処理は書かない。ローミング側の旧ファイルは読まず、既存ユーザーの設定は一度リセットされる（CHANGELOG に明記済み）。
-- ガード：`AppDataPathsTests`（`LocalRoot` が LocalApplicationData 配下でローミングの配下でないこと）・`SourceRuleTests` の規則 `app-data-path-lookups`（`Environment.GetFolderPath` の LocalApplicationData / ApplicationData / UserProfile と `Path.GetTempPath` の呼び出しが Platform の外では理由つきの一覧だけであること。構文木で数え、一覧に無い出現も無くなった出現も赤）・`MockPreviewPanelRuntimeTests`（実ランタイムで指定した置き場所にデータができる。ランタイムが無ければスキップせずに失敗）・`rule:app-data-path-lookups`。mutation 実証済み。
+- 保存先は、テストのプロセスだけが `AppDataPaths.RedirectLocalRootForTests`（internal）で差し替える。環境変数・設定・引数から差し替える口は作らない（保存した秘密を読む場所を外から選べる）。最初に読んだ後と 2 回目の差し替えは例外にする（自動保存と API キーは場所を静的なフィールドに控えるので、後からの差し替えが届かない）。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「テストの保存先の差し替え」
+- ガード：`AppDataPathsTests`（`LocalRoot` が LocalApplicationData 配下でローミングの配下でないこと・差し替えが最初に読む前の 1 回だけ効くこと）・`SourceRuleTests` の規則 `app-data-path-lookups`（`Environment.GetFolderPath` の LocalApplicationData / ApplicationData / UserProfile と `Path.GetTempPath` の呼び出しが Platform の外では理由つきの一覧だけであること。構文木で数え、一覧に無い出現も無くなった出現も赤）・`MockPreviewPanelRuntimeTests`（実ランタイムで指定した置き場所にデータができる。ランタイムが無ければスキップせずに失敗）・`rule:app-data-path-lookups`・`rule:app-data-redirect-in-product`。mutation 実証済み。
 
 ## .cmd / .bat シムの起動
 

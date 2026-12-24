@@ -1430,8 +1430,9 @@
           beh:CollapsibleColumnBehavior.IsExpanded="{Binding IsPropertyPanelVisible}"
         />
         <ColumnDefinition
+          x:Name="PropertyPanelColumnDefinition"
           Width="560"
-          MinWidth="300"
+          MinWidth="{x:Static vm:MainViewModel.MinPropertyPanelWidth}"
           beh:CollapsibleColumnBehavior.IsExpanded="{Binding IsPropertyPanelVisible}"
         />
       </Grid.ColumnDefinitions>
@@ -2611,6 +2612,7 @@
         BorderBrush="{StaticResource DividerBrush}"
         BorderThickness="1,0,0,0"
         Visibility="{Binding IsPropertyPanelVisible, Converter={StaticResource BoolToVisibilityConverter}}"
+        SizeChanged="PropertyPanel_SizeChanged"
         IsVisibleChanged="CollapsiblePanel_IsVisibleChanged"
       >
         <ScrollViewer VerticalScrollBarVisibility="Auto">

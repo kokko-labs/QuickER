@@ -76,16 +76,19 @@ public class DiagramViewSettings
     public bool IsCompactView { get; set; }
 }
 
-/// <summary>メイン画面の左右パネルの表示状態と、左のパネルのタブと幅（次回起動時に復元する自動保存対象）</summary>
+/// <summary>メイン画面の左右パネルの表示状態と幅、左のパネルのタブ（次回起動時に復元する自動保存対象）</summary>
 /// <remarks>
 /// 図の描き方を変える <see cref="DiagramViewSettings"/> とは別概念（画面の広さの話）のため、
-/// セクションを分けている。キーを持たない設定ファイルは、両パネルが出て、左のパネルが作成のボタンのタブ・
-/// 既定の幅の状態で読み込まれる。
+/// セクションを分けている。キーを持たない設定ファイルは、両パネルが既定の幅で出て、左のパネルが
+/// 作成のボタンのタブの状態で読み込まれる。
 /// </remarks>
 public class PanelVisibilitySettings
 {
     /// <summary>左のパネルの既定の幅</summary>
     public const double DefaultToolboxWidth = 200;
+
+    /// <summary>右のプロパティパネルの既定の幅</summary>
+    public const double DefaultPropertyPanelWidth = 560;
 
     /// <summary>左のツールボックスを表示するかどうか</summary>
     public bool IsToolboxVisible { get; set; } = true;
@@ -99,6 +102,9 @@ public class PanelVisibilitySettings
 
     /// <summary>左のパネルの幅（範囲の外の値は、画面が範囲に収めて使う）</summary>
     public double ToolboxWidth { get; set; } = DefaultToolboxWidth;
+
+    /// <summary>右のプロパティパネルの幅（下限に満たない値は、画面が下限に収めて使う）</summary>
+    public double PropertyPanelWidth { get; set; } = DefaultPropertyPanelWidth;
 }
 
 /// <summary>

@@ -191,7 +191,7 @@ public static class ErDiagramDynamicTools
 
     /// <summary>エンティティを追加する（初期座標は重なり回避のため件数に応じてずらす）</summary>
     /// <remarks>
-    /// 空・空白だけの名前と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（MCP のツールと同じ規則）。
+    /// 空・空白だけの名前・スキーマの部分かテーブルの部分が空の名前（<see cref="NameRefusals"/>）と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（MCP のツールと同じ規則）。
     /// </remarks>
     private static (string, bool) AddEntity(JsonElement args, MainViewModel vm)
     {
@@ -201,6 +201,11 @@ public static class ErDiagramDynamicTools
         if (string.IsNullOrWhiteSpace(tableName))
         {
             return (Strings.Tool_TableNameRequired, false);
+        }
+
+        if (NameRefusals.DescribeTableArgument("table_name", null, tableName) is { } refusal)
+        {
+            return (refusal, false);
         }
 
         if (FindEntity(vm, tableName) is { } existing)
@@ -416,6 +421,18 @@ public static class ErDiagramDynamicTools
             if (string.IsNullOrWhiteSpace(newTableName))
             {
                 return (Strings.Tool_NewTableNameEmpty, false);
+            }
+
+            if (
+                NameRefusals.DescribeTableArgument(
+                    "new_table_name",
+                    entity.TableName,
+                    newTableName
+                ) is
+                { } refusal
+            )
+            {
+                return (refusal, false);
             }
 
             // 自分自身の大文字小文字だけを変える改名は許す

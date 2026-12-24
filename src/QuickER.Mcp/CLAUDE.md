@@ -24,7 +24,7 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 - 意味論は GUI 側 `ErDiagramDynamicTools` のミラー。パリティテストが結果 ErDiagram の一致を検証する。
 - 方言の名前の正本は `DialectNames`（QuickER.Dialects）、ツール名の正本は `ErDiagramToolNames`。ツールの説明の enum・説明文と検証・振り分けが同じ定数を読む。ガード：`McpToolStructureGuardTests`。
 - 入力検証と応答の注意文は両ホスト共通。
-  - 入力検証：空・大小無視で重複するテーブル名／同じテーブル内の列名・空の型・未知の `relationship_type`・同じ親子で同じ列ペア集合の FK の重複・図へ書く名前と型の表記の改行と制御文字（引数の一覧は `ToolNameArguments`、判定と文は Model の `NameControlCharacters.DescribeArguments`＝`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」。ガード：`ToolScenarioTests` の行 `validation-name-control-character-*`）。
+  - 入力検証：空・片側が空（`dbo.`・`.T`。`add_entity` と `set_entity_property` の改名。判定と文は Model の `NameRefusals`＝`src/QuickER.Model/CLAUDE.md`「名前を受け付けない理由（NameRefusals）」）・大小無視で重複するテーブル名／同じテーブル内の列名・空の型・未知の `relationship_type`・同じ親子で同じ列ペア集合の FK の重複・図へ書く名前と型の表記の改行と制御文字（引数の一覧は `ToolNameArguments`、判定と文は Model の `NameControlCharacters.DescribeArguments`＝`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」。ガード：`ToolScenarioTests` の行 `validation-name-control-character-*`）。
   - 応答の注意文：要約先頭の対象 DBMS・主キー列への `is_nullable=true` の無視・列ペア推論の不足。
   - **検証はどの変更よりも前に置く**。GUI 側は変更をその場で VM へ反映するので、途中で弾くと一部だけ反映されて MCP と食い違う。
   - ガード：`ToolScenarioTests`（`ToolScenarioRows` の行＝入力の検証 `validation-*`・注意文 `note-*` ほか。1 行を両ホストのセッションで流し、拒否した呼び出しが図を変えないことも見る）。

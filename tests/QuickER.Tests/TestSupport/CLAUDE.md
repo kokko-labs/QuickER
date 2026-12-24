@@ -17,7 +17,7 @@
 - GUI のテストを書く・直す（フォーカス・キー・マウスの入力・ウィンドウ）：`tests/QuickER.Tests/TestSupport/CLAUDE.gui-tests.md`
 - 外部変更の監視・アクティブ化の合図・エンジンの破棄を待つテストを書く：`tests/QuickER.Tests/TestSupport/CLAUDE.gui-tests.md`
 - 簡易 DSL の総当たりを直す：`tests/QuickER.Tests/TestSupport/CLAUDE.dsl-fuzz.md`
-- テストの一時フォルダ・生成コードのコンパイル・2 つのツールホスト・DbContext・SQLite や Oracle の DB を使う：`tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`
+- テストの一時フォルダ・保存先の差し替え・生成コードのコンパイル・2 つのツールホスト・DbContext・SQLite や Oracle の DB を使う：`tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`
 - ソースの規則・照合の表・文言の表に行を足す・影響の地図を書き直す：`tests/QuickER.Tests/TestSupport/CLAUDE.source-guards.md`
 - 文字列を書き出す src を直す（カルチャ）：`tests/QuickER.Tests/TestSupport/CLAUDE.source-guards.md`
 - ワークフローのテストの手順・夜間の種の数や時間を直す：`tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`
@@ -73,6 +73,7 @@
 - **テストに「既知の乖離」「既知の割り切り」「既知の制限」と書く塊は docs の節か台帳の Accepted を名指しし、「保守側」は「保守側（判断）」の形で書く。製品の誤りは作らない形の宣言の Pending に書く**：製品の誤りを既知の乖離と書くと、修正の区切りが正しい振る舞いと読んで見落とす。→ `tests/QuickER.Tests/TestSupport/CLAUDE.branch-ledger.md`「テストが書く既知の乖離と保守側の名指し」
 
 ### 共有の土台
+- **テストのプロセスの保存先は、最初のテストの前に作れない場所へ差し替え、効いていなければ全部のテストを本体の前に止める**：外すと、流した PC の QuickER の自動保存と設定に書く。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「テストの保存先の差し替え」
 - **テストホストはサーバー GC で動かす（`QuickER.Tests` の csproj の `ServerGarbageCollection`）**：外すと並列の全件実行が GC の待ちでおよそ倍に伸びる（結果は変わらない）。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「共有の土台」
 - **`ToolHostKind` を引数に取る Theory は、どの引数の組にも GUI と File の両方の行を持つ**：片方だけだと、その引数の組がもう一方のホストで流れない。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「共有の土台」
 

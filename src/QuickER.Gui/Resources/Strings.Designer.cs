@@ -610,6 +610,18 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string Status_TableNameRefused {
+            get {
+                return ResourceManager.GetString("Status_TableNameRefused", resourceCulture);
+            }
+        }
+        
+        public static string Status_ColumnNameRefused {
+            get {
+                return ResourceManager.GetString("Status_ColumnNameRefused", resourceCulture);
+            }
+        }
+        
         public static string KeyMark_LogicalForeignKey_ToolTip {
             get {
                 return ResourceManager.GetString("KeyMark_LogicalForeignKey_ToolTip", resourceCulture);
@@ -1195,6 +1207,30 @@ namespace QuickER.Resources {
         public static string Replace_LeftoverCondition {
             get {
                 return ResourceManager.GetString("Replace_LeftoverCondition", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ConditionNowRefers {
+            get {
+                return ResourceManager.GetString("Replace_ConditionNowRefers", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ConditionNowRefersHeading {
+            get {
+                return ResourceManager.GetString("Replace_ConditionNowRefersHeading", resourceCulture);
+            }
+        }
+        
+        public static string Replace_ConditionNowRefersItem {
+            get {
+                return ResourceManager.GetString("Replace_ConditionNowRefersItem", resourceCulture);
+            }
+        }
+        
+        public static string Replace_DoneWithConditionNotes {
+            get {
+                return ResourceManager.GetString("Replace_DoneWithConditionNotes", resourceCulture);
             }
         }
         

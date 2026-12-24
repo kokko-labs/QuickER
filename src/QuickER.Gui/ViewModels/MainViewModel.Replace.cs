@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 using QuickER.Resources;
 using QuickER.Services;
@@ -9,8 +10,8 @@ namespace QuickER.ViewModels;
 /// <summary>MainViewModel のテーブル名・カラム名の置換の部分</summary>
 public partial class MainViewModel
 {
-    /// <summary>ステータスバーの 1 文に並べる、古い名前が残った箇所の数の上限</summary>
-    private const int LeftoversInStatus = 3;
+    /// <summary>ステータスバーの 1 文に並べる箇所（古い名前が残った箇所・条件のクエリ）の数の上限</summary>
+    private const int PlacesInStatus = 3;
 
     private bool _isReplaceVisible;
 
@@ -121,6 +122,13 @@ public partial class MainViewModel
 
         var replacedEnd = ReplaceAt(match).ReplacedEnd;
 
+        // 名前を変えると条件が追従するので、知らせる文は変える前に組む
+        var editNote = DescribeNameEdit(
+            rename.NewName,
+            rename.Column is null,
+            rename.Column is null ? null : rename
+        );
+
         _isReplacingMatch = true;
 
         try
@@ -139,7 +147,7 @@ public partial class MainViewModel
             _isReplacingMatch = false;
         }
 
-        NotifyLeftoversInStatus(rename);
+        NotifyLeftoversInStatus(rename, editNote);
 
         var results = CollectSearchResults();
         var next = FindFirstAtOrAfter(results, rename.Entity, rename.Column, replacedEnd);
@@ -197,6 +205,9 @@ public partial class MainViewModel
             return;
         }
 
+        // 条件が追従する前に探す
+        var newReferences = ConditionNewReferences.Find(renames, Queries);
+
         RunBulkDiagramUpdate(() =>
             UndoRedo.Execute(
                 new RenameElementsCommand(
@@ -209,16 +220,35 @@ public partial class MainViewModel
 
         var leftovers = RenameLeftovers.Find(renames, ToDiagramModel());
 
-        if (leftovers.Count == 0)
+        if (leftovers.Count == 0 && newReferences.Count == 0)
         {
             NotifyStatus(string.Format(Strings.Replace_Done, renames.Count));
 
             return;
         }
 
+        // 要約の「次の箇所」は古い名前が残った箇所を指すので先に並べ、条件の文は空行で分ける
+        List<string> lines = [.. leftovers.Select(DescribeLeftover)];
+
+        if (leftovers.Count > 0 && newReferences.Count > 0)
+        {
+            lines.Add("");
+        }
+
+        if (newReferences.Count > 0)
+        {
+            lines.Add(Strings.Replace_ConditionNowRefersHeading);
+            lines.AddRange(newReferences.Select(DescribeConditionNewReferenceItem));
+        }
+
         _dialogs.ShowInformationDetails(
-            string.Format(Strings.Replace_DoneWithLeftovers, renames.Count),
-            string.Join(Environment.NewLine, leftovers.Select(DescribeLeftover)),
+            string.Format(
+                leftovers.Count > 0
+                    ? Strings.Replace_DoneWithLeftovers
+                    : Strings.Replace_DoneWithConditionNotes,
+                renames.Count
+            ),
+            string.Join(Environment.NewLine, lines),
             Strings.Replace_DialogTitle
         );
     }
@@ -232,7 +262,7 @@ public partial class MainViewModel
     {
         var isTable = rename.Column is null;
 
-        if (NameReplacement.FindRefusal(rename.OldName, rename.NewName, isTable) is { } refusal)
+        if (NameRefusals.Find(rename.OldName, rename.NewName, isTable) is { } refusal)
         {
             return ReplaceNamesDialogViewModel.Describe(refusal);
         }
@@ -252,8 +282,10 @@ public partial class MainViewModel
         return clash is null ? null : ReplaceNamesDialogViewModel.DescribeDuplicate(clash, isTable);
     }
 
-    /// <summary>1 件の改名の後、古い名前が残った箇所をステータスバーで知らせる（名前の上限の警告があれば続ける）</summary>
-    private void NotifyLeftoversInStatus(ElementRename rename)
+    /// <summary>1 件の改名の後、古い名前が残った箇所をステータスバーで知らせる</summary>
+    /// <param name="rename">当てた改名</param>
+    /// <param name="editNote">名前の確定で先に知らせた文（<see cref="DescribeNameEdit"/>。無ければ null）</param>
+    private void NotifyLeftoversInStatus(ElementRename rename, string? editNote)
     {
         var leftovers = RenameLeftovers.Find([rename], ToDiagramModel());
 
@@ -262,13 +294,11 @@ public partial class MainViewModel
             return;
         }
 
-        var places = leftovers.Take(LeftoversInStatus).Select(DescribeLeftover).ToList();
+        var places = leftovers.Take(PlacesInStatus).Select(DescribeLeftover).ToList();
 
-        if (leftovers.Count > LeftoversInStatus)
+        if (leftovers.Count > PlacesInStatus)
         {
-            places.Add(
-                string.Format(Strings.Common_MoreItems, leftovers.Count - LeftoversInStatus)
-            );
+            places.Add(string.Format(Strings.Common_MoreItems, leftovers.Count - PlacesInStatus));
         }
 
         var message = string.Format(
@@ -276,13 +306,48 @@ public partial class MainViewModel
             string.Join(Strings.Replace_LeftoverSeparator, places)
         );
 
-        // 上限の警告は改名の確定で先に出ているので、消さずに 1 つの文へまとめる
-        NotifyStatus(
-            DescribeNameLimitViolation(rename.NewName, rename.Column is null) is { } violation
-                ? message + " " + violation
-                : message
+        // 名前の確定の文は先に出ているので、消さずに 1 つの文へまとめる
+        NotifyStatus(editNote is null ? message : message + " " + editNote);
+    }
+
+    /// <summary>条件が、改名したカラムを指すようになったことの、ステータスバーの文</summary>
+    /// <remarks>名前を並べるクエリは <see cref="PlacesInStatus"/> 件までで、超えた分は件数にする。</remarks>
+    private string DescribeConditionNewReference(ConditionNewReference reference)
+    {
+        var places = reference.Queries.Take(PlacesInStatus).Select(QualifiedQueryName).ToList();
+
+        if (reference.Queries.Count > PlacesInStatus)
+        {
+            places.Add(
+                string.Format(Strings.Common_MoreItems, reference.Queries.Count - PlacesInStatus)
+            );
+        }
+
+        return string.Format(
+            Strings.Replace_ConditionNowRefers,
+            string.Join(Strings.Replace_LeftoverSeparator, places),
+            reference.Rename.NewName,
+            reference.Rename.Entity.TableName
         );
     }
+
+    /// <summary>条件が、改名したカラムを指すようになったことの、完了の一覧の 1 行（クエリは全部並べる）</summary>
+    /// <remarks>テーブル名は、同じ一括で変わった後のもの。一覧の幅に収まりにくいクエリの名前は、行の終わりに置く。</remarks>
+    private string DescribeConditionNewReferenceItem(ConditionNewReference reference) =>
+        string.Format(
+            Strings.Replace_ConditionNowRefersItem,
+            reference.Rename.Entity.TableName,
+            reference.Rename.OldName,
+            reference.Rename.NewName,
+            string.Join(
+                Strings.Replace_LeftoverSeparator,
+                reference.Queries.Select(QualifiedQueryName)
+            )
+        );
+
+    /// <summary>クエリの「テーブル.クエリ」の形の名前（テーブル名は今の図のもの）</summary>
+    private string QualifiedQueryName(QueryDefinition query) =>
+        QueryColumnReferences.QualifiedName(query, TableNameOf);
 
     /// <summary>古い名前が残った箇所 1 件の文</summary>
     private static string DescribeLeftover(RenameLeftover leftover) =>
