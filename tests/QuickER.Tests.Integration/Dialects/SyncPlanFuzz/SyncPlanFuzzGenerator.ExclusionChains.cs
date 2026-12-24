@@ -82,7 +82,12 @@ internal sealed partial class SyncPlanFuzzGenerator
         var forms = new List<ExclusionChainForm>();
 
         // 一意制約の名前が別の表の一意制約の名前とぶつかる方言（列が残らない表の列の削除が外れると、残る一意制約と名前が重なる）
-        if (capabilities.ConstraintNamesCollide(false, "a", false, "b"))
+        if (
+            capabilities.ConstraintNamesCollide(
+                new ConstraintNameUse("n", "a", ConstraintNameKind.UniqueConstraint),
+                new ConstraintNameUse("n", "b", ConstraintNameKind.UniqueConstraint)
+            )
+        )
         {
             forms.Add(ExclusionChainForm.LastColumnUnique);
         }

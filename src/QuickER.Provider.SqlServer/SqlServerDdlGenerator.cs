@@ -22,7 +22,7 @@ public sealed class SqlServerDdlGenerator : DdlGeneratorBase
     protected override IdentifierLengthLimit IdentifierLimit => SqlIdentifier.Limit;
 
     /// <inheritdoc/>
-    protected override bool PrimaryKeyNamesShareSchema => true;
+    protected override ConstraintNameScope ConstraintNameScope => ConstraintNameScope.Schema;
 
     /// <inheritdoc/>
     protected override string DialectName => SqlServerProvider.ProviderName;

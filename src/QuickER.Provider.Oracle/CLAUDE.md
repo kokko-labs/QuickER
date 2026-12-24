@@ -54,6 +54,9 @@
   - 別名の精度の `*` は省いたのと同じに読む：`DECIMAL(*)` は `NUMBER(*,0)`、別名でない `NUMBER(*)` は小数を持てる `NUMBER`（実 Oracle）。
   - 長さの単位語は `BYTE` だけを落とす（`CHAR` は意味が違う）。長さを省いた `CHAR`・`NCHAR` は長さ 1。
   - `NLS_LENGTH_SEMANTICS=CHAR` の DB の単位の省略と `UROWID(n)` は寄せない。
+- 取込は `UROWID` の長さを `data_length` から `UROWID(100)` と書き、既定の 4000 だけは `UROWID` と書く（カタログでは、省いたのと `UROWID(4000)` を区別できない）。長さを落とすと、図の `UROWID(100)` が同期しても消えない差分になり、取り込んだ図から作り直した列が 4000 に広がる。
+  - 既知の残件：図に `UROWID(4000)` と書くと、DB と同じなのに差分が消えない（正規化が寄せないため）。
+  - 固定は `DialectTypeTableTests` の行 `import-spelling-oracle-urowid-*`・`import-spelling-oracle-rowid-has-no-length` と `OracleTypeNotationIntegrationTests`（`UROWID`・1・100・3999・`ROWID` を実 DB で往復する）。
 - `TIMESTAMP` は `TIMESTAMP(6)` で返る（`OracleTypeNotation.Normalize`）。
 - `OracleTypeCatalog.TryParseScaleArg` は符号を許す 3 箇所の 1 つ（`src/QuickER.Provider/CLAUDE.md`「スケールの符号」）。`OracleTypeCatalog.TryParseNumber` は `scale is not null and not 0` で Decimal 側へ倒す（`is > 0` だと `NUMBER(10,-2)` が Int32 に化ける）。
 - 精度なし・スケールありの `NUMBER(*,s)` を書き出せるのは Oracle だけ。`*` は 38 ではない（実 Oracle で `NUMBER(*,2)` が 39 桁の整数を受けた）。

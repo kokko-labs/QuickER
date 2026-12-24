@@ -61,13 +61,17 @@ public class DdlEntranceTests
         // 比べる相手：共有の書き方を直接呼んだバイト（断る図では例外）
         var expectedPath = Path.Combine(folder.Path, "expected.sql");
         byte[]? expected = null;
+        var refusal = string.Empty;
 
         try
         {
             DdlScriptFile.Write(provider, diagram, expectedPath);
             expected = File.ReadAllBytes(expectedPath);
         }
-        catch (InvalidOperationException) when (row.Refused) { }
+        catch (InvalidOperationException ex) when (row.Refused)
+        {
+            refusal = ex.Message;
+        }
 
         if (row.Refused)
         {
@@ -123,6 +127,7 @@ public class DdlEntranceTests
 
             if (row.Refused)
             {
+                message.Should().Contain(refusal, $"{entrance} は断る理由を出す");
                 File.ReadAllBytes(outPath)
                     .Should()
                     .Equal(before!, $"{entrance} は出力先を変えない");
@@ -581,7 +586,11 @@ public class DdlEntranceTests
                     ImageExportService.DefaultMaxTotalPixels
                 ).Export(null);
 
-                return (dialogs.ErrorMessages.Count > 0, false, string.Empty);
+                return (
+                    dialogs.ErrorMessages.Count > 0,
+                    false,
+                    string.Join('\n', dialogs.ErrorMessages)
+                );
             }
 
             case DdlEntrance.Cli:
@@ -599,7 +608,11 @@ public class DdlEntranceTests
                 var exit = await CliApp.InvokeAsync([.. args], stdout, stderr);
 
                 // 書けたときに標準エラーへ出るのは警告だけ（失敗の文は書けなかったときだけ出る）
-                return (exit != 0, exit == 0 && stderr.ToString().Length > 0, stdout.ToString());
+                return (
+                    exit != 0,
+                    exit == 0 && stderr.ToString().Length > 0,
+                    (exit == 0 ? stdout : stderr).ToString()
+                );
             }
 
             case DdlEntrance.Mcp:

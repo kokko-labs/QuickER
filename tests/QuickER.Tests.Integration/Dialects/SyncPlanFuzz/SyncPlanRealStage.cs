@@ -67,6 +67,12 @@ internal sealed class RealStageInput
     /// <summary>行が持つデータの問い合わせ（名前・方言 null は全方言・SQL）。面は <c>probe:{名前}</c></summary>
     public List<(string Name, string? Dialect, string Sql)> Queries { get; } = [];
 
+    /// <summary>
+    /// コミットした後に、残った差分の選べる項目を全部選んでもう一度同期するか（面は <c>probe:again</c>＝
+    /// <see cref="SyncPlanFuzzRunner.SyncAgainAsync"/>）
+    /// </summary>
+    public bool SyncsAgain { get; set; }
+
     /// <summary>実 DB の段の期待</summary>
     public ExpectationBuilder Expect { get; } = new();
 
@@ -202,6 +208,13 @@ internal sealed class RealStage(RealStageInput input)
         return this;
     }
 
+    /// <summary>コミットした後に、残った差分をもう一度同期する（<see cref="RealStageInput.SyncsAgain"/>）</summary>
+    public RealStage SyncAgain()
+    {
+        input.SyncsAgain = true;
+        return this;
+    }
+
     /// <summary>実 DB の段の期待を書く</summary>
     public RealStage Expect(Action<ExpectationBuilder> expect)
     {
@@ -260,6 +273,9 @@ internal sealed class ExpectationRealCase(
         live.Diagram.Entities.AddRange(world.Live.Entities);
         live.Diagram.Relationships.AddRange(world.Live.Relationships);
         live.UnimportedIndexes.AddRange(world.Live.UnimportedIndexes);
+        live.InsertStatements.AddRange(
+            dialect.RenamePrimaryKeyStatements(world.Live.PrimaryKeyNames)
+        );
         live.AdminStatements.AddRange(RealStageInput.For(_real.AdminSetup, dialect.Name));
         live.PrepareStatements.AddRange(RealStageInput.For(_real.Prepare, dialect.Name));
         live.InsertStatements.AddRange(RealStageInput.For(_real.LiveSql, dialect.Name));
@@ -399,6 +415,13 @@ internal static class SyncPlanRealRunner
             {
                 facets[ExpectationFacet.ProbePrefix + name] = await SyncPlanCatalogProbes
                     .QueryAsync(dialect, sql, ct)
+                    .ConfigureAwait(false);
+            }
+
+            if (real.SyncsAgain && outcome.Committed)
+            {
+                facets[ExpectationFacet.ProbePrefix + "again"] = await SyncPlanFuzzRunner
+                    .SyncAgainAsync(dialect, outcome, ct)
                     .ConfigureAwait(false);
             }
 

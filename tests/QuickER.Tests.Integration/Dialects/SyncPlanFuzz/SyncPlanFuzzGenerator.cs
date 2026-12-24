@@ -285,7 +285,13 @@ internal static class FuzzShape
     public const string UniqueReorderedFromPrimaryKey = "unique-reordered-from-pk";
 
     /// <summary>既定の主キー名が同じになる 2 つの主キー（表の追加どうしか、主キーの付与と表の追加）。網でだけ</summary>
-    public const string DefaultPrimaryKeyNameCollision = "default-pk-name-collision";
+    public const string ConstraintNameCollision = "default-pk-name-collision";
+
+    /// <summary>DB にある制約（主キー・取込が図へ入れない制約・一意制約・外部キー）と、足す制約の名前の関係。網でだけ</summary>
+    public const string HeldConstraintName = "held-constraint-name";
+
+    /// <summary>目標の図の中の、同じ同期が作る制約 2 つの名前の関係。網でだけ</summary>
+    public const string DiagramConstraintName = "diagram-constraint-name";
 
     /// <summary>種の集合全体で必ず出ていなければならない形（方言が作れない形は除く＝<see cref="RequiredFor"/>）</summary>
     public static readonly IReadOnlyList<string> Required =
@@ -369,7 +375,9 @@ internal static class FuzzShape
         UniqueReorderUnnamed,
         ReorderedUniqueTwinAdd,
         UniqueReorderedFromPrimaryKey,
-        DefaultPrimaryKeyNameCollision,
+        ConstraintNameCollision,
+        HeldConstraintName,
+        DiagramConstraintName,
     ];
 
     /// <summary>
@@ -465,10 +473,8 @@ internal static class FuzzShape
                     // どの方言で組むかは生成器（SyncPlanFuzzGenerator.ExclusionChainForms）と同じ宣言で決める
                     ExclusionChainLastColumnUnique => !realDatabase
                         && dialect.Provider.SyncCapabilities.ConstraintNamesCollide(
-                            false,
-                            "a",
-                            false,
-                            "b"
+                            new ConstraintNameUse("n", "a", ConstraintNameKind.UniqueConstraint),
+                            new ConstraintNameUse("n", "b", ConstraintNameKind.UniqueConstraint)
                         ),
                     ExclusionChainUnrebuiltPrimaryKey => !realDatabase
                         && (
@@ -493,13 +499,15 @@ internal static class FuzzShape
                     or UniqueReorderedFromPrimaryKey => !realDatabase,
                     // 既定の主キー名の重なりは網でだけ作り、主キーの名前がスキーマで重なれない方言でだけ求める（実 DB は期待の行
                     // plan-default-pk-name-collision-* が受け持つ）
-                    DefaultPrimaryKeyNameCollision => !realDatabase
+                    ConstraintNameCollision => !realDatabase
                         && dialect.Provider.SyncCapabilities.ConstraintNamesCollide(
-                            false,
-                            "a",
-                            false,
-                            "b"
+                            new ConstraintNameUse("n", "a", ConstraintNameKind.PrimaryKey),
+                            new ConstraintNameUse("n", "b", ConstraintNameKind.PrimaryKey)
                         ),
+                    // DB にある名前との重なりは網でだけ作る（実 DB は期待の行 plan-held-constraint-name-* が受け持つ）
+                    HeldConstraintName => !realDatabase,
+                    // 目標の図の中の重なりも網でだけ作る（実 DB は期待の行 plan-diagram-constraint-name-* が受け持つ）
+                    DiagramConstraintName => !realDatabase,
                     _ => true,
                 }
             )
@@ -665,6 +673,13 @@ internal sealed class FuzzLiveSchema
     /// </summary>
     public List<(string Table, IReadOnlyList<string> Columns)> UnimportedIndexes { get; } = [];
 
+    /// <summary>
+    /// QuickER の DDL が付ける既定名と違う名前を持つ DB の主キー（キーは表名・大文字小文字非依存。網は取込の代わりにこれを計画の文脈へ渡し、
+    /// 実 DB では DDL の後に名前を変える＝<see cref="SyncPlanFuzzDialect.RenamePrimaryKeyStatements"/>）
+    /// </summary>
+    public Dictionary<string, string> PrimaryKeyNames { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>この種に出た図の形（<see cref="FuzzShape"/>）</summary>
     public HashSet<string> Shapes { get; } = [];
 
@@ -753,6 +768,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
     Random? otherSchemaConstraintRng,
     Random? uniqueOrderRng,
     Random? primaryKeyNameRng,
+    Random? heldNameRng,
+    Random? diagramNameRng,
     SyncPlanFuzzDialect dialect,
     bool realDatabase
 ) : ISyncPlanFuzzCase
@@ -796,6 +813,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
             levels ? new Random(OtherSchemaConstraintSeed(seed)) : null,
             levels ? new Random(UniqueOrderSeed(seed)) : null,
             levels ? new Random(PrimaryKeyNameSeed(seed)) : null,
+            levels ? new Random(HeldNameSeed(seed)) : null,
+            levels ? new Random(DiagramNameSeed(seed)) : null,
             dialect,
             realDatabase
         );
@@ -982,6 +1001,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
         AddOtherSchemaConstraintLive(live);
         AddUniqueOrderLive(live);
         AddPrimaryKeyNameLive(live);
+        AddHeldNameLive(live);
+        AddDiagramNameLive(live);
         BuildInserts(live, dialect);
         AddComputedColumn(live);
 
@@ -1692,6 +1713,8 @@ internal sealed partial class SyncPlanFuzzGenerator(
         ApplyOtherSchemaConstraintLevel(entities, relationships, live);
         ApplyUniqueOrderLevel(entities, relationships, live);
         ApplyPrimaryKeyNameLevel(entities, relationships, live);
+        ApplyHeldNameLevel(entities, relationships, live);
+        ApplyDiagramNameLevel(entities, relationships, live);
         DeclareEmptyColumnChanges(entities, live);
         CheckDeclaredTargetShapes(entities, live);
     }
@@ -3667,6 +3690,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     {
         var selection = (FuzzSelection)rng.Next(5);
         ApplySelection(rng, selection, items);
+        LeaveSetNullChildNullable(items);
         return selection;
     }
 

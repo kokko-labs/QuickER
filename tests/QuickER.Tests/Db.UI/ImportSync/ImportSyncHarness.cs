@@ -106,7 +106,12 @@ internal sealed class ImportSyncHarness
         new(
             new ImportOnlyDialect(),
             new ImportSyncImporter(
-                new SchemaImportResult { Entities = entities, Warnings = warnings ?? [] }
+                new SchemaImportResult
+                {
+                    PrimaryKeyNames = [],
+                    Entities = entities,
+                    Warnings = warnings ?? [],
+                }
             ),
             new ImportSyncExecutor()
         );
@@ -367,7 +372,7 @@ internal sealed class ImportSyncHarness
     ) =>
         new(
             dialect,
-            new ImportSyncImporter(live ?? new SchemaImportResult()),
+            new ImportSyncImporter(live ?? new SchemaImportResult { PrimaryKeyNames = [] }),
             new ImportSyncExecutor()
         );
 

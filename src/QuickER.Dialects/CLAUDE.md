@@ -56,6 +56,16 @@
 - SQLite の外部キーの句（`REFERENCES`）は表名にスキーマを書けないので、親の表名は `SqliteIdentifier.QuoteReferencedTable`（子と親の DB 名をこの分け方で取る）が決める（`src/QuickER.Provider.Sqlite/CLAUDE.md`「スキーマをまたぐ外部キー」）。
 - ガード：`SourceRuleTests` の規則 `schema-qualified-name-dot-splits`（Dialects・Model・Provider*・CodeGen.CSharp の .cs〔.g.cs を除く〕で、第 1 引数が `.` の `Split` / `IndexOf` / `LastIndexOf` / `Contains` を構文木で数え、理由つきの既知の一覧と厳密に一致させる）・`DialectIdentifierTableTests` の行 `split-*`（規則の表）と `runtime-quote-*`（SQL Server・SQLite の生成ランタイムの引用が方言の識別子クラスと同じ値になること。多ドット・空の部分・終端の引用符を含む名前）・`EfCoreSchemaQualifiedTableTests`（生成テキスト・両引数のエスケープ・SQL Server プロバイダの `ToQueryString`）・実 SQL Server の `CrudParitySchemaQualifiedTableRuntimeTests`（EF Core 版と QuickER 版 Repository が同じ `[sales].[orders]` を読み書きする）・`DialectDdlTableTests` の行 `sync-rebuild-schema-qualified-table-stays-in-its-schema`（SQLite の再構築の一時表の CREATE・移送・DROP・RENAME が同じ表を指す）・`rule:schema-qualified-name-dot-splits`・`Dialect/Identifiers`・`Dialect/DdlText`。mutation 実証済み。
 
+## 制約名の大文字小文字（ConstraintNameCasing）
+
+DB が大文字小文字だけの違う 2 つの制約名を別の名前として持てるかは、方言名で引く宣言 `ConstraintNameCasing.DistinguishesCase` だけが持つ（既定値なし。PostgreSQL・Oracle は真、SQL Server・MySQL は偽。制約名を保存しない SQLite は偽と書くが、判定に届かない）。
+
+- 読むのは制約名が重なるかの判定だけ：同期の `SyncDialectCapabilities.ConstraintNamesCollide`（宣言 `ConstraintNamesDistinguishCase` がこの値を引く）と、DDL の入口の `SqlNameDuplicates.ValidateConstraintNames`（方言名を省略できない引数で受ける）。比べる式は Model の `ConstraintNames.AreSame` の 1 か所。
+- 図の中の名前の同一性・図の制約と DB の制約を組にする判定・名前の入口の判定（`ConstraintNames.IsTaken`・`IsForeignKeyNameTaken`）は読まない（方言に依らず `SchemaNames`）。
+- 壊すと：区別する方言を偽にすると、DB が受ける制約の追加と表の追加を偽の重なりで外し、DDL は通る図を断る。区別しない方言を真にすると、同期と DDL が途中で名前の重なりで断られる。
+- 限界：SQL Server は DB の照合順序で決まる。区別する照合順序の DB では、受ける組も重なるとみなす（保守側）。
+- ガード：期待の行 `plan-constraint-name-casing-*`（計画の段は 5 方言の能力・実 DB の段は 5 方言）・`DialectDdlTableTests`（行 `ddl-default-primary-key-name-differing-only-in-case-is-rejected-where-case-is-ignored`・`ddl-constraint-name-collision-differing-only-in-case*`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`。
+
 ## 双方向同期の補助の物の名前（SyncAuxiliaryNames）
 
 生成コードの双方向同期が端末の DB に作る物（表・索引・トリガー）の名前の前置き `quicker_sync_` の正本は `SyncAuxiliaryNames.Prefix`。判定は `SyncAuxiliaryNames.IsAuxiliary`（ASCII の大文字小文字を無視する前方一致＝SQLite の名前の規則）。

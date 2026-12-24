@@ -332,6 +332,44 @@ public sealed record SchemaImportWarning(
 /// <summary>5 方言の取込が共通して行う検査（方言に依らない警告の作り手）</summary>
 public static class SchemaImportWarnings
 {
+    /// <summary>取込が図へ入れなかったが、DB には残っている制約の名前（取込の警告が名指しした制約）</summary>
+    /// <param name="warnings">取込の警告</param>
+    /// <remarks>
+    /// 範囲の外・取り込まなかった表を参照する外部キーと、無効化された制約。どの方言も制約ごとに 1 件の警告で名指しするので、
+    /// 名前の一覧を方言ごとに別に持たない（別に持つと、書き忘れた方言だけ、同じ名前の制約を足す文が事前の名指し無しに断られる）。
+    /// </remarks>
+    public static IEnumerable<ConstraintNameUse> ExcludedConstraintNames(
+        IEnumerable<SchemaImportWarning> warnings
+    ) =>
+        warnings
+            .Where(w =>
+                w.Kind
+                    is SchemaImportWarningKind.ForeignKeyOutsideScope
+                        or SchemaImportWarningKind.ForeignKeyToExcludedTable
+                        or SchemaImportWarningKind.DisabledConstraintExcluded
+            )
+            .Select(w => new ConstraintNameUse(
+                w.Subject,
+                w.TableName,
+                w.Kind == SchemaImportWarningKind.DisabledConstraintExcluded
+                    ? DisabledConstraintKind(w.Detail)
+                    : ConstraintNameKind.ForeignKey
+            ));
+
+    /// <summary>無効化された制約の警告が書く種類の名前（<see cref="SchemaImportWarning.Detail"/>）が指す制約の種類</summary>
+    private static ConstraintNameKind DisabledConstraintKind(string detail) =>
+        detail switch
+        {
+            "PRIMARY KEY" => ConstraintNameKind.PrimaryKey,
+            "UNIQUE" => ConstraintNameKind.UniqueConstraint,
+            "FOREIGN KEY" => ConstraintNameKind.ForeignKey,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(detail),
+                detail,
+                "Unknown kind of a disabled constraint."
+            ),
+        };
+
     /// <summary>
     /// 前後に空白のある DB の名前（テーブル名・列名・外部キー名・一意制約名）を、空白を除いて取り込んだことを告げる
     /// </summary>

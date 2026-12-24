@@ -70,6 +70,7 @@ public sealed class OracleProvider : IDatabaseProvider
             IncompatibleForeignKeyTypeVerdict = OracleForeignKeyTypes.Verdict,
             UniqueConstraintComparesPartiallyNullKeys = true,
             ConstraintNameScope = ConstraintNameScope.Schema,
+            ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = null,
             AllowsDuplicateForeignKeyDefinitions = false,
             TransactionalDdl = false,

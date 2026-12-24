@@ -82,7 +82,8 @@ public class SqlServerSchemaImporter : ISchemaImporter
             .ConfigureAwait(false);
         await LoadColumnsAsync(conn, tables, warnings, commandTimeoutSeconds, ct)
             .ConfigureAwait(false);
-        await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
+        var primaryKeyNames = await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct)
+            .ConfigureAwait(false);
         await LoadDescriptionsAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
         // 一意制約は FK の 1 対 1 判定の材料になるため、外部キーより先にモデルへ載せる
         await LoadUniqueConstraintsAsync(conn, tables, commandTimeoutSeconds, ct)
@@ -125,6 +126,7 @@ public class SqlServerSchemaImporter : ISchemaImporter
             Relationships = rels,
             Warnings = warnings,
             ColumnDefaults = defaults,
+            PrimaryKeyNames = primaryKeyNames,
         };
     }
 
@@ -241,7 +243,7 @@ ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION;";
     /// <summary>主キー制約の構成列を序数順に取得するクエリ</summary>
     private const string PrimaryKeysSql =
         @"
-SELECT kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.COLUMN_NAME, kcu.ORDINAL_POSITION
+SELECT kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.COLUMN_NAME, kcu.ORDINAL_POSITION, tc.CONSTRAINT_NAME
 FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
 JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
   ON tc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
@@ -686,13 +688,15 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
     /// <remarks>
     /// 構成順はクエリの <c>ORDER BY</c>（<c>ORDINAL_POSITION</c> 昇順）に任せ、到着順でそのまま積む。
     /// </remarks>
-    private static async Task LoadPrimaryKeysAsync(
+    /// <returns>表ごとの主キーの制約名（図には入れない）</returns>
+    private static async Task<IReadOnlyList<ConstraintNameUse>> LoadPrimaryKeysAsync(
         SqlConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
     {
+        var names = new HashSet<ConstraintNameUse>();
         await using var cmd = DbCommands.Create(conn, PrimaryKeysSql, commandTimeoutSeconds);
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
@@ -709,6 +713,14 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
                 continue;
             }
 
+            names.Add(
+                new ConstraintNameUse(
+                    reader.GetString(4),
+                    entry.Entity.TableName,
+                    ConstraintNameKind.PrimaryKey
+                )
+            );
+
             if (entry.TryGetColumnExact(reader.GetString(2), out var col))
             {
                 col.IsPrimaryKey = true;
@@ -716,6 +728,8 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
                 entry.Entity.PrimaryKeyColumnIds.Add(col.Id);
             }
         }
+
+        return [.. names];
     }
 
     /// <summary>

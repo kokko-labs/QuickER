@@ -127,6 +127,85 @@ internal static partial class SyncPlanExpectationRows
                         .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
                 )
                 .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
+            // 同じ子の表に FK_C と fk_c がある（Oracle は大文字小文字だけ違う名前を両方持てる）。fk_c の結びを FK_C の事実から引くと、
+            // 主キーに結んでいるとみなして解除を前寄せする
+            Row(
+                    "plan-key-drop-binding-of-foreign-key-is-found-by-spelling-oracle",
+                    "前寄せ: Oracle で大文字小文字だけ違う外部キーが主キーに結んでいても、一意制約に結んだ外部キーは主キーの解除を前寄せさせない",
+                    DialectNames.Oracle
+                )
+                .Live(s =>
+                {
+                    BoundKeyTables(s);
+                    s.Tbl("kb_q", ("id", "NUMBER(10)", true));
+                    s["kb_ch"].Columns.Add(ExpectationSchema.Nullable("q", "NUMBER(10)"));
+                    s.Relationships.Insert(0, s.Fk("kb_q", "kb_ch", "FK_C", ("id", "q")));
+                    s.Relationships.RemoveAt(s.Relationships.Count - 1);
+                })
+                .TargetFromLive(s =>
+                {
+                    SyncPlanFuzzGenerator.SetPrimaryKey(
+                        s["kb_p"],
+                        [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
+                    );
+                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                })
+                .Select(RealScenarios.SelectAll)
+                .Context(w => new SyncPlanContext
+                {
+                    LiveEntities = w.Live.Entities,
+                    LiveRelationships = w.Live.Relationships,
+                    ForeignKeyBindings =
+                    [
+                        new SchemaForeignKeyBinding("kb_ch", "FK_C", true, null),
+                        new SchemaForeignKeyBinding("kb_ch", "fk_c", false, "uq_ba"),
+                        new SchemaForeignKeyBinding("kb_d", "fk_d", false, "uq_ba"),
+                    ],
+                })
+                .Expect(e =>
+                    e.Sections.Exact(
+                            "DropForeignKey: *",
+                            "AlterPrimaryKey/Drop: *",
+                            "AlterColumn: *",
+                            "AlterPrimaryKey/Add: *",
+                            "AddForeignKey: *"
+                        )
+                        .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
+                )
+                .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
+            // 親に UQ_BA (c) と uq_ba (b, a) がある。結んだ一意制約を UQ_BA と取り違えると、uq_ba の削除が断られることを見逃し、fk_d を
+            // 外した後に断られる
+            Row(
+                    "plan-key-drop-binding-of-unique-is-found-by-spelling-oracle",
+                    "前寄せ: Oracle で外部キーが結んだ一意制約 uq_ba の削除は、大文字小文字だけ違う UQ_BA があっても先頭へ移す",
+                    DialectNames.Oracle
+                )
+                .Live(s =>
+                {
+                    BoundKeyTables(s);
+                    var bound = s["kb_p"].UniqueConstraints.Single();
+                    s["kb_p"].UniqueConstraints.Clear();
+                    s.Unique("kb_p", "UQ_BA", "c");
+                    s["kb_p"].UniqueConstraints.Add(bound);
+                })
+                .TargetFromLive(s =>
+                {
+                    s["kb_p"].UniqueConstraints.RemoveAll(u => u.Name == "uq_ba");
+                    s.Relationships.RemoveAll(r => r.ConstraintName == "fk_d");
+                })
+                .Select(RealScenarios.SelectAll)
+                .Context(w => new SyncPlanContext
+                {
+                    LiveEntities = w.Live.Entities,
+                    LiveRelationships = w.Live.Relationships,
+                    ForeignKeyBindings =
+                    [
+                        new SchemaForeignKeyBinding("kb_ch", "fk_c", false, "uq_ba"),
+                        new SchemaForeignKeyBinding("kb_d", "fk_d", false, "uq_ba"),
+                    ],
+                })
+                .Expect(e => e.Sections.Exact("DropUniqueConstraint: *", "DropForeignKey: *"))
+                .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
             // 結びの事実が無い（取込が持ち帰らなかった）ときは、外部キーが外すキーに結んでいるとみなして主キーの解除を前寄せする（保守側（前寄せ））。
             // 一意制約へ結ぶ形でも、事実が無ければ前寄せして何も変えずに失敗させる（前寄せしないと、主キーに結んでいた場合に fk_d が
             // 消えたまま残る）

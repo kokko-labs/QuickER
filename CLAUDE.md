@@ -137,6 +137,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 ### 方言の宣言
 - **方言の違いは方言の宣言だけが持ち、宣言は既定値を持たない**：既定値を足すと能力を足したとき書き忘れた方言が旧来の値で黙って動く。→ `src/QuickER.Dialects/CLAUDE.md`「宣言は既定値を持たない」
 - **図のテーブル名を最初の `.` でスキーマと表に分ける規則は `SchemaQualifiedName` だけが持つ**：別々の規則で分けると `a.b.c` のような名前で DDL と CRUD が別の表を指す。→ `src/QuickER.Dialects/CLAUDE.md`「スキーマ修飾名の分け方（SchemaQualifiedName）」
+- **DB が制約名の大文字小文字を区別するかは方言名で引く `ConstraintNameCasing` だけが持ち、制約名が重なるかの判定（同期の計画・DDL の入口）だけが読む**：図の名前の同一性（`SchemaNames`）で比べると、PostgreSQL・Oracle が受ける制約の追加を同期が外し、通る図を DDL が断る。→ `src/QuickER.Dialects/CLAUDE.md`「制約名の大文字小文字（ConstraintNameCasing）」
 
 ### 図ファイル
 - **Version 1 のまま足すフィールドは、読み手が欠落を無害に扱える形に限り、無害でなければ Version を上げる**：古い版で保存すると新しいフィールドが消える。ガードなし（設計判断）。→ `src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」

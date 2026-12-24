@@ -50,6 +50,7 @@ public static class TestDialectCapabilities
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.None,
+            ConstraintNamesDistinguishCase = false,
             UnqualifiedTableSchema = null,
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = true,

@@ -361,14 +361,48 @@ public sealed class DialectDocsTableTests
         ["A single-column `INTEGER` primary key turns NULL into a row number"] = c =>
             c.SingleColumnPrimaryKeyReplacesNull("INTEGER"),
         ["Foreign key names are unique across the schema"] = c =>
-            c.ConstraintNamesCollide(true, "a", true, "b"),
+            NamesCollide(c, ConstraintNameKind.ForeignKey, "a", ConstraintNameKind.ForeignKey, "b"),
         ["Primary key and unique constraint names are unique across the schema"] = c =>
-            c.ConstraintNamesCollide(false, "a", false, "b"),
+            NamesCollide(
+                c,
+                ConstraintNameKind.UniqueConstraint,
+                "a",
+                ConstraintNameKind.UniqueConstraint,
+                "b"
+            )
+            && NamesCollide(
+                c,
+                ConstraintNameKind.PrimaryKey,
+                "a",
+                ConstraintNameKind.UniqueConstraint,
+                "b"
+            ),
         ["A foreign key and a unique constraint of the same table cannot share a name"] = c =>
-            c.ConstraintNamesCollide(true, "a", false, "a"),
+            NamesCollide(
+                c,
+                ConstraintNameKind.ForeignKey,
+                "a",
+                ConstraintNameKind.UniqueConstraint,
+                "a"
+            ),
+        ["Constraint names that differ only in letter case are different names"] = c =>
+            c.ConstraintNamesDistinguishCase,
         ["Two foreign keys with the same columns and referenced table can be kept"] = c =>
             c.AllowsDuplicateForeignKeyDefinitions,
     };
+
+    /// <summary>同じ綴りの名前の 2 つの制約が、種類と表の組で重なるか</summary>
+    private static bool NamesCollide(
+        SyncDialectCapabilities capabilities,
+        ConstraintNameKind firstKind,
+        string firstTable,
+        ConstraintNameKind secondKind,
+        string secondTable
+    ) =>
+        capabilities.ConstraintNamesCollide(
+            new ConstraintNameUse("n", firstTable, firstKind),
+            new ConstraintNameUse("n", secondTable, secondKind)
+        );
 
     /// <summary>T-M：外部キーの外し直しと付け直し（英語の行見出し → 宣言）</summary>
     private static readonly IReadOnlyDictionary<

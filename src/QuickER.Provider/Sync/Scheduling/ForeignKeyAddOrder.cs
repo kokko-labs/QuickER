@@ -87,9 +87,10 @@ internal static class ForeignKeyAddOrder
 
             var child = SchemaNames.ToStoredForm(add.ChildTable);
             var name = ForeignKeyStepNames.Added(add, limit);
-            var drop = drops.FirstOrDefault(d =>
-                SchemaNames.AreSame(SchemaNames.ToStoredForm(d.Step.ChildTable), child)
-                && SchemaNames.AreSame(d.Name, name)
+            var drop = NameMatching.FindConstraint(
+                [.. drops.Where(d => SchemaNames.AreSame(d.Step.ChildTable, child))],
+                d => d.Name,
+                name
             );
 
             if (drop.Step is null)

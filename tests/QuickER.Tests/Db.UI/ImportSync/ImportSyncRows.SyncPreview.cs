@@ -144,6 +144,7 @@ internal static partial class ImportSyncRows
                 {
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
                     };
                     var targetTable = TableOf("Customer", Col("Id", "INTEGER", pk: true));
@@ -307,6 +308,7 @@ internal static partial class ImportSyncRows
                 {
                     var live = new SchemaImportResult
                     {
+                        PrimaryKeyNames = [],
                         Entities =
                         [
                             TableOf(
@@ -406,6 +408,7 @@ internal static partial class ImportSyncRows
             {
                 var live = new SchemaImportResult
                 {
+                    PrimaryKeyNames = [],
                     Entities =
                     [
                         TableOf(
@@ -499,7 +502,12 @@ internal static partial class ImportSyncRows
             ],
             ConstraintName = "FK_child_parent",
         };
-        var live = new SchemaImportResult { Entities = [parent, child], Relationships = [rel] };
+        var live = new SchemaImportResult
+        {
+            PrimaryKeyNames = [],
+            Entities = [parent, child],
+            Relationships = [rel],
+        };
         var target = new[] { parent.Clone(preserveId: true), child.Clone(preserveId: true) };
         return (live, target);
     }
@@ -532,7 +540,12 @@ internal static partial class ImportSyncRows
             ],
             ConstraintName = "FK_child_parent",
         };
-        var live = new SchemaImportResult { Entities = [parent, child], Relationships = [rel] };
+        var live = new SchemaImportResult
+        {
+            PrimaryKeyNames = [],
+            Entities = [parent, child],
+            Relationships = [rel],
+        };
 
         // 目標：親の主キーを id → (id, code) へ広げ、子の parent_id の型を変え、無関係な列を 1 本足す
         var parentTarget = parent.Clone(preserveId: true);

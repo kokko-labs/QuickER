@@ -666,7 +666,7 @@ public class MainViewModelTargetDbmsTests
             string connectionString,
             int commandTimeoutSeconds,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(new SchemaImportResult());
+        ) => Task.FromResult(new SchemaImportResult { PrimaryKeyNames = [] });
     }
 
     private sealed class NullTypeMapper : IColumnTypeMapper

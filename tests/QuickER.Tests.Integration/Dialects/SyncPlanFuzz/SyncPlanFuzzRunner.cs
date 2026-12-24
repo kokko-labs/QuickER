@@ -81,6 +81,12 @@ internal sealed class FuzzSeedOutcome
     /// <summary>同期の後に取り込み直した図と目標の図の差分の項目（コミットしたときだけ）</summary>
     public IReadOnlyList<SchemaDiffItem>? AfterDiffItems { get; set; }
 
+    /// <summary>目標の図（コミットしたときだけ。期待の行の 2 回目の同期が読む）</summary>
+    public (
+        IReadOnlyList<Entity> Entities,
+        IReadOnlyList<Relationship> Relationships
+    )? Target { get; set; }
+
     /// <summary>報告用の 1 件分の文</summary>
     public string Describe()
     {
@@ -193,6 +199,57 @@ internal static class SyncPlanFuzzRunner
             );
             return outcome;
         }
+    }
+
+    /// <summary>
+    /// コミットした同期の後に、残った差分の選べる項目を全部選んでもう一度同期し、結果の行（<c>committed</c> か <c>failed: {1 行目}</c>）・
+    /// 計画の警告の種類・同期の後に残る差分の行を返す
+    /// </summary>
+    /// <param name="dialect">方言</param>
+    /// <param name="outcome">1 回目の結果（コミットしたもの）</param>
+    /// <param name="ct">取り消し</param>
+    /// <remarks>「反映した後に、もう一度比べてください」と名指しした項目が、次の同期で本当に反映できるかを確かめる。</remarks>
+    internal static async Task<IReadOnlyList<string>> SyncAgainAsync(
+        SyncPlanFuzzDialect dialect,
+        FuzzSeedOutcome outcome,
+        CancellationToken ct
+    )
+    {
+        var capabilities = dialect.Provider.SyncCapabilities;
+        var items = outcome.AfterDiffItems!;
+
+        foreach (var item in items)
+        {
+            item.IsSelected = item.IsSelectable;
+        }
+
+        var plan = new SyncPlanner().BuildPlan(
+            items,
+            capabilities,
+            SyncPlanContext.FromImport(outcome.After!)
+        );
+        var result = await dialect
+            .Provider.SyncExecutor.ExecuteAsync(
+                dialect.Settings,
+                dialect.Provider.SyncScriptBuilder.Build(plan),
+                ct
+            )
+            .ConfigureAwait(false);
+        var after = await ImportAsync(dialect, ct).ConfigureAwait(false);
+        var (entities, relationships) = outcome.Target!.Value;
+        var remaining = new SchemaDiffService().Compute(
+            after.Entities,
+            after.Relationships,
+            entities,
+            relationships,
+            capabilities
+        );
+        return
+        [
+            result.Committed ? "committed" : $"failed: {FirstLine(result.Error)}",
+            .. plan.Warnings.Select(w => $"warning {w.Kind}({w.TableName})"),
+            .. remaining.Items.Select(i => $"remains {i.Kind} {i.TableName}"),
+        ];
     }
 
     /// <summary>1 つの種を流して結果を返す（表明の違反は <see cref="FuzzSeedOutcome.Violations"/> に入る）</summary>
@@ -364,10 +421,11 @@ internal static class SyncPlanFuzzRunner
             before.ColumnDefaults,
             before.ColumnByteLengths,
             before.ForeignKeyBindings,
-            liveSchema.UnimportedIndexes
+            liveSchema.UnimportedIndexes,
+            SyncPlanContext.FromImport(before).UnmodeledConstraintNames
         );
 
-        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・既定の主キー名の外しすぎ W5・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
+        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・既定の主キー名の外しすぎ W5・DB にある名前との重なりの外しすぎと種類 W6・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
         // 結果にも加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）
         outcome.Violations.AddRange(
             staticVerdict.Violations.Where(v =>
@@ -376,6 +434,7 @@ internal static class SyncPlanFuzzRunner
                 || v.StartsWith(SyncPlanStaticRules.W3Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W4Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W5Prefix, StringComparison.Ordinal)
+                || v.StartsWith(SyncPlanStaticRules.W6Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.M1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.D9OrderPrefix, StringComparison.Ordinal)
             )
@@ -485,6 +544,7 @@ internal static class SyncPlanFuzzRunner
             capabilities
         );
         outcome.AfterDiffItems = afterDiff.Items;
+        outcome.Target = (targetEntities, targetRelationships);
         // 選択できない案内項目（同期できない差分を知らせるだけ）は差分として数えない。
         // キーは件数で数える＝名前も参照アクションも同じ外部キーが 2 本ある表（SQLite）では同じキーの項目が 2 つ出て、
         // その片方だけを選ぶと 1 本だけ消えるのが正しい（集合で比べると「選んだ項目が残った」と区別できない）

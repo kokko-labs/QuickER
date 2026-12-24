@@ -776,9 +776,21 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision {
+        public static string SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync {
             get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision", resourceCulture);
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmConstraintNameCollision {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintNameCollision", resourceCulture);
             }
         }
 

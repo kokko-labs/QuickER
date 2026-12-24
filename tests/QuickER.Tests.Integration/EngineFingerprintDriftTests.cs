@@ -370,6 +370,7 @@ public sealed class EngineFingerprintDriftTests
 
         var before = new SchemaImportResult
         {
+            PrimaryKeyNames = [],
             Entities = [.. live.Diagram.Entities],
             Relationships = [.. live.Diagram.Relationships],
         };

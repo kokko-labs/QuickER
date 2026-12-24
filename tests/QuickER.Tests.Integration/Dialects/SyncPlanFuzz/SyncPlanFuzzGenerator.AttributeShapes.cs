@@ -59,15 +59,19 @@ internal sealed partial class SyncPlanFuzzGenerator
     }
 
     /// <summary>
-    /// DB 側の図：表と列に BMP の中の説明を付ける（種の 16 分の 1・説明を同期する方言だけ。BMP の外の文字は付けない＝MySQL は保存の
-    /// 時点で置き換え、網と取込が食い違う）
+    /// DB 側の図：表と列に BMP の中の説明を付ける（種の 16 分の 1・網の種では 4 分の 1・説明を同期する方言だけ。BMP の外の文字は
+    /// 付けない＝MySQL は保存の時点で置き換え、網と取込が食い違う）
     /// </summary>
+    /// <remarks>
+    /// 網で多く作るのは、説明を消す形（<see cref="FuzzShape.DescriptionRemove"/>）が 16 分の 1 だと 5000 種に数件しか出ず、ほかの水準を
+    /// 足すだけで 0 件になるため。実 DB の種の割合は変えない（種の指紋を保つ）。
+    /// </remarks>
     private void AddLiveDescriptions(FuzzLiveSchema live)
     {
         if (
             attributeShapeRng is null
             || !dialect.Provider.SyncCapabilities.SupportsDescriptions
-            || attributeShapeRng.Next(16) != 0
+            || attributeShapeRng.Next(16) >= (realDatabase ? 1 : 4)
         )
         {
             return;

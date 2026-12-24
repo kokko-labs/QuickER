@@ -198,7 +198,12 @@ public sealed class MySqlSchemaSyncIntegrationTests(MySqlContainerFixture fixtur
     {
         await using var conn = await fixture.OpenConnectionAsync(Ct);
         var r = await _importer.ImportAsync(conn, Ct);
-        return new SchemaImportResult { Entities = r.Entities, Relationships = r.Relationships };
+        return new SchemaImportResult
+        {
+            PrimaryKeyNames = r.PrimaryKeyNames,
+            Entities = r.Entities,
+            Relationships = r.Relationships,
+        };
     }
 
     private async Task ApplyAsync(DbConnectionSettings settings, IEnumerable<SchemaDiffItem> items)

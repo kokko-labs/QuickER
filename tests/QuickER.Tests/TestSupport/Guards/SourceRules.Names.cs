@@ -200,6 +200,18 @@ internal static partial class SourceRules
                     "同一性の判定ではなく、SchemaNames が同じとみなして組んだ相手と綴りまで一致するかを見る判定（違えば DB の綴りへ揃える）。同一性は SchemaNames が決める"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
+                    "varwarning=newSyncPlanWarning(SyncPlanWarningKind.ConstraintNameCollision,candidates[candi",
+                    1,
+                    "照合ではない（重なると決まった制約名を、名指しの文で綴りごとにまとめる）"
+                ),
+                new(
+                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
+                    "privatestaticDictionary<(int,int),IReadOnlyList<string>>CollisionsOf(List<ConstraintNameCa",
+                    1,
+                    "同一性の判定ではない（比べる組を SchemaNames.Key で絞るだけ。重なるかは ConstraintNamesCollide が決める）。残る素の比較は、名指しに出す綴りの重複を除くもの"
+                ),
+                new(
                     "src/QuickER.Model/ForeignKeyColumnResolver.cs",
                     "varranks=new(Func<CandidateColumn,bool>Matches,boolAllowPrimaryKey)[]{(column=>expectedNam",
                     1,

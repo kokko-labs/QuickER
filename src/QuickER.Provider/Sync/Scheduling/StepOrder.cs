@@ -4,6 +4,53 @@ using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Provider.Sync.Scheduling;
 
+/// <summary>計画の文の段（宣言の順が、文を流す種類の固定の順）</summary>
+/// <remarks>
+/// 順の理由は <see cref="StepOrder"/>。計画の作る制約どうしの名前が重なるときにどちらを外すかも、この順で決める
+/// （<c>SelectionRules.ExcludeItemsWithCollidingConstraintNames</c>＝後の段が作る側を外す）。並びをここのほかに書き写さない。
+/// </remarks>
+internal enum StepStage
+{
+    /// <summary>外部キーを外す</summary>
+    DropForeignKey,
+
+    /// <summary>一意制約を外す</summary>
+    DropUniqueConstraint,
+
+    /// <summary>表の削除</summary>
+    DropTable,
+
+    /// <summary>表の追加</summary>
+    CreateTable,
+
+    /// <summary>列の追加</summary>
+    AddColumn,
+
+    /// <summary>主キーを外す</summary>
+    DropPrimaryKey,
+
+    /// <summary>列の変更</summary>
+    AlterColumn,
+
+    /// <summary>主キーを付ける</summary>
+    AddPrimaryKey,
+
+    /// <summary>列の削除</summary>
+    DropColumn,
+
+    /// <summary>一意制約を付ける</summary>
+    AddUniqueConstraint,
+
+    /// <summary>外部キーを付ける</summary>
+    AddForeignKey,
+
+    /// <summary>表の説明</summary>
+    SetTableDescription,
+
+    /// <summary>列の説明</summary>
+    SetColumnDescription,
+}
+
 /// <summary>文を種類の固定の順に並べる（同じ種類の文は、受けた並びの順のまま）</summary>
 /// <remarks>
 /// <para>
@@ -22,25 +69,25 @@ internal static class StepOrder
     /// <param name="steps">文の並び</param>
     /// <returns>種類の固定の順に並べた文（同じ種類の中は受けた順）</returns>
     public static List<ScheduledStep> Arrange(IEnumerable<ScheduledStep> steps) =>
-        [.. steps.OrderBy(s => RankOf(s.Step))];
+        [.. steps.OrderBy(s => StageOf(s.Step))];
 
-    /// <summary>文の種類の順位</summary>
-    private static int RankOf(SyncStep step) =>
+    /// <summary>文の段</summary>
+    private static StepStage StageOf(SyncStep step) =>
         step switch
         {
-            DropForeignKeyStep => 0,
-            DropUniqueConstraintStep => 1,
-            DropTableStep => 2,
-            CreateTableStep => 3,
-            AddColumnStep => 4,
-            DropPrimaryKeyStep => 5,
-            AlterColumnStep => 6,
-            AddPrimaryKeyStep => 7,
-            DropColumnStep => 8,
-            AddUniqueConstraintStep => 9,
-            AddForeignKeyStep => 10,
-            SetTableDescriptionStep => 11,
-            SetColumnDescriptionStep => 12,
+            DropForeignKeyStep => StepStage.DropForeignKey,
+            DropUniqueConstraintStep => StepStage.DropUniqueConstraint,
+            DropTableStep => StepStage.DropTable,
+            CreateTableStep => StepStage.CreateTable,
+            AddColumnStep => StepStage.AddColumn,
+            DropPrimaryKeyStep => StepStage.DropPrimaryKey,
+            AlterColumnStep => StepStage.AlterColumn,
+            AddPrimaryKeyStep => StepStage.AddPrimaryKey,
+            DropColumnStep => StepStage.DropColumn,
+            AddUniqueConstraintStep => StepStage.AddUniqueConstraint,
+            AddForeignKeyStep => StepStage.AddForeignKey,
+            SetTableDescriptionStep => StepStage.SetTableDescription,
+            SetColumnDescriptionStep => StepStage.SetColumnDescription,
             _ => throw new System.InvalidOperationException(
                 $"The step {step.GetType().Name} has no place in the fixed order."
             ),

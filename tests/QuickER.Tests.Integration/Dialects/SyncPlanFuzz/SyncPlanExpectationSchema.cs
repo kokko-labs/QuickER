@@ -32,6 +32,21 @@ internal sealed class ExpectationSchema
     public void UnimportedIndex(string table, params string[] columns) =>
         UnimportedIndexes.Add((table, columns));
 
+    /// <summary>
+    /// QuickER の DDL が付ける既定名と違う名前を持つ DB の主キー（キーは表名。計画の段は文脈へ渡し、実 DB の段は DDL の後に名前を変える）
+    /// </summary>
+    public Dictionary<string, string> PrimaryKeyNames { get; } =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 取込が図へ入れない DB の制約（無効化された制約・範囲の外を参照する外部キー）を名指しする取込の警告
+    /// </summary>
+    /// <remarks>
+    /// 計画の段は、製品と同じ変換（<see cref="SyncPlanContext.FromImport"/>）で名前を引いて文脈へ渡す。実 DB の段は制約を生の文で作り、
+    /// 警告は取込が出す。
+    /// </remarks>
+    public List<SchemaImportWarning> ExcludedConstraints { get; } = [];
+
     /// <summary>取り込んだ図の表・リレーションをそのまま自分の中身にする（オブジェクトを写さない）</summary>
     public void Adopt(IEnumerable<Entity> entities, IEnumerable<Relationship> relationships)
     {
@@ -276,6 +291,19 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                 Live.Entities,
                 Live.Relationships
             ),
+            UnmodeledConstraintNames = SyncPlanContext
+                .FromImport(
+                    new SchemaImportResult
+                    {
+                        PrimaryKeyNames = SyncPlanFuzzDialect.PrimaryKeyNames(
+                            Capability,
+                            Live.Entities,
+                            Live.PrimaryKeyNames
+                        ),
+                        Warnings = Live.ExcludedConstraints,
+                    }
+                )
+                .UnmodeledConstraintNames,
         };
 }
 

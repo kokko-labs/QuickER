@@ -184,6 +184,7 @@ public class SqliteSchemaImporter : ISchemaImporter
             LiveDependentCheck = liveDependentCheck,
             RebuildBlockers = rebuildBlockers,
             UncheckableParentKeys = uncheckableParentKeys,
+            PrimaryKeyNames = [],
             ColumnTypeRestrictions = strictTables
                 .Select(table => (ITableColumnTypeRestriction)new SqliteStrictTable(table))
                 .ToList(),

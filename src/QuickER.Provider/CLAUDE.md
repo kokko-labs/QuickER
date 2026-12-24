@@ -192,7 +192,10 @@
 
 #### 同じ名前の表と列
 - **同じ名前（`SchemaNames` の規則）の表・表の中で同じ名前の列を持つ図は、Model の `DiagramNameDuplicates` の 1 つの判定で、DDL 生成と差分同期の入口（`SchemaDiffService.Compute`）が名指しして図全体を断る（5 方言同じ・DB の側の同じ名前は断らない）**：通すと DDL が同じ表・列を 2 回作って DB に途中で断られ、差分は名前で表を組めずに同じ表の追加を 2 つ出す。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「同じ名前の表と列」
-- **既定の主キー名（`PK_{SafeName(表)}`）が同じになる表は、主キーの名前がスキーマで重なれない方言（SQL Server・PostgreSQL・Oracle）の DDL が図全体を断り（宣言 `PrimaryKeyNamesShareSchema`）、同期は計画に残る主キーが重ならなくなるまで外して名指しする（`ConstraintNamesCollide`）**：通すと 2 つ目の主キーの付与が DB に断られる。DDL の宣言が同期の制約名の範囲と割れると、断るべき方言で通すか、作れる方言で断る。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「同じ名前の表と列」
+
+#### 図の中の制約名の重なり
+- **図の 2 つの制約（既定名の主キー・一意制約・外部キー）を DB が同じ名前で持てない組は、式の 1 か所（`ConstraintNameCollisions.Collide`）で決め、DDL は図全体を断り、同期は後から作る側を外して名指しする（名前を保った作り直しは残す）**：通すと 2 つ目の文が DB に断られ、暗黙コミットの方言では前の文が残る。DDL の名前の範囲の宣言が同期の宣言と割れると、断るべき方言で通すか、作れる方言で断る。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」
+- **取込は主キーの実際の名前と、図へ入れなかった制約の名前を計画の文脈へだけ持ち帰り（`required`）、足す制約の名前がその名前と重なる項目を外して名指しする。主キーの実際の名前は図・差分・DDL・同期スクリプトへ出さない**：方言が持ち帰りを忘れるか数えないと、暗黙コミットの方言で前の文が適用されたまま名前の重なりで止まる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
 
 #### セクションの順序
 - **同期スクリプトのセクションは固定順で、表の削除を追加より前に置く**：追加が先だと引き継いだ一意制約の名前がぶつかる。→ `src/QuickER.Provider/CLAUDE.sync-plan.md`「セクションの順序」

@@ -31,7 +31,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     protected override IdentifierLengthLimit IdentifierLimit => SqliteIdentifier.Limit;
 
     /// <inheritdoc/>
-    protected override bool PrimaryKeyNamesShareSchema => false;
+    protected override ConstraintNameScope ConstraintNameScope => ConstraintNameScope.None;
 
     /// <inheritdoc/>
     protected override string DialectName => SqliteProvider.ProviderName;
@@ -72,11 +72,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
         // 同じ名前の表・表の中で同じ名前の列は同じものを 2 回作ることになる（名指しして図全体を止める）
         SqlNameDuplicates.Validate(diagram.Entities);
 
-        // 基底の入口と同じ（SQLite は制約名を保存しないので偽で、名前のぶつかりを断らない）
-        if (PrimaryKeyNamesShareSchema)
-        {
-            SqlNameDuplicates.ValidateDefaultPrimaryKeyNames(diagram.Entities, IdentifierLimit);
-        }
+        // 基底の入口が見る制約名の重なりは見ない（SQLite は制約名を保存しない＝宣言 ConstraintNameScope が None）
 
         var sb = new StringBuilder();
         // ヘッダは他方言と揃える（1 行目は QuickER の DDL の目印。生成の日時は書かない）

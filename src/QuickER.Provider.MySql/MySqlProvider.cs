@@ -72,6 +72,7 @@ public sealed class MySqlProvider : IDatabaseProvider
             IncompatibleForeignKeyTypeVerdict = MySqlForeignKeyTypes.Verdict,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.ForeignKeysInSchemaAnyInTable,
+            ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = null,
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = false,

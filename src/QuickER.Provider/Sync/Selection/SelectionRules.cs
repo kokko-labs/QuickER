@@ -42,7 +42,8 @@ internal static partial class SelectionRules
     internal static readonly SelectionRule[] EachRound =
     [
         ExcludeTablesWithCollidingConstraintNames,
-        ExcludePrimaryKeysWithCollidingDefaultNames,
+        ExcludeItemsWithHeldConstraintNames,
+        ExcludeItemsWithCollidingConstraintNames,
         ExcludeItemsRequiringUnselected,
         ExcludeChangesBreakingLiveDependents,
         ExcludeChangesShiftingPositionalDependents,
@@ -58,18 +59,18 @@ internal static partial class SelectionRules
     /// <summary>
     /// 周ごとに流す規則の表から、先回りの並びに使えない 3 つの規則（DB のビュー・トリガー・索引を壊す変更の規則
     /// <see cref="ExcludeChangesBreakingLiveDependents"/>・位置で読み書きする物の表の列の位置を動かす変更の規則
-    /// <see cref="ExcludeChangesShiftingPositionalDependents"/>・既定の主キー名が重なる主キーを作る項目の規則
-    /// <see cref="ExcludePrimaryKeysWithCollidingDefaultNames"/>）を除いた並び（表の順のまま）
+    /// <see cref="ExcludeChangesShiftingPositionalDependents"/>・計画が作る制約どうしの名前の重なりの規則
+    /// <see cref="ExcludeItemsWithCollidingConstraintNames"/>）を除いた並び（表の順のまま）
     /// </summary>
     /// <remarks>
     /// <para>
     /// 先回りの並び（<see cref="PlanSelection.SettleMonotoneRules"/>）だけが使う。読むのは、ビューの規則と位置の規則が判定器へ渡す作り直す表の集合
-    /// （<see cref="SelectionState.ProjectedRebuiltTables"/>）と、既定の主キー名の規則が候補の生き残りを試す並び
+    /// （<see cref="SelectionState.ProjectedRebuiltTables"/>）と、計画が作る制約どうしの規則が候補の生き残りを試す並び
     /// （<see cref="SelectionState.SurvivorsOfMonotoneRules"/>）。
     /// </para>
     /// <para>
     /// 除く 3 つは単調でない（単調＝選んだ項目が減るほど外す項目が増えるだけ）。ビューの規則と位置の規則は、その表自身の項目が外れると
-    /// 壊れなくなりうる。既定の主キー名の規則は、重なる相手の項目が外れると外さなくなる（候補が 1 つに減る）うえ、この並びを読むので、表に
+    /// 壊れなくなりうる。計画が作る制約どうしの規則は、重なる相手の項目が外れると外さなくなる（候補が 1 つに減る）うえ、この並びを読むので、表に
     /// 入れると周が自分を呼び返す。
     /// </para>
     /// <para>
@@ -87,7 +88,7 @@ internal static partial class SelectionRules
         .. EachRound.Where(rule =>
             rule != (SelectionRule)ExcludeChangesBreakingLiveDependents
             && rule != (SelectionRule)ExcludeChangesShiftingPositionalDependents
-            && rule != (SelectionRule)ExcludePrimaryKeysWithCollidingDefaultNames
+            && rule != (SelectionRule)ExcludeItemsWithCollidingConstraintNames
         ),
     ];
 }

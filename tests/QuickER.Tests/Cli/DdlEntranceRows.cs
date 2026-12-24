@@ -1,4 +1,5 @@
 using System.IO;
+using QuickER.Dialects;
 using QuickER.Model;
 
 namespace QuickER.Tests.Cli;
@@ -218,6 +219,19 @@ public static class DdlEntranceRows
                 All,
                 Refused: true
             );
+
+            // SQLite は制約名を比べないので、制約名の重なる図を断らない
+            if (dialect != DialectNames.Sqlite)
+            {
+                yield return new(
+                    $"refused-constraint-names-keeps-output-{dialect}",
+                    "制約名の重なる図（同じ表の一意制約 2 つ）でも、どの入口も重なる名前と表を名指しして失敗を報告し、既にある出力先を変えない",
+                    dialect,
+                    WithCollidingConstraintNames,
+                    All,
+                    Refused: true
+                );
+            }
 
             // 図と同じ方言を、大文字と前後の空白を混ぜて明示しても、省いたときと 1 バイトも変わらず警告もしない
             yield return new(
@@ -627,6 +641,31 @@ public static class DdlEntranceRows
     {
         var diagram = TwoTables(dialect);
         diagram.Entities.Add(Table("empty"));
+
+        return diagram;
+    }
+
+    /// <summary>同じ表の 2 つの一意制約が同じ名前の図</summary>
+    private static ErDiagram WithCollidingConstraintNames(string dialect)
+    {
+        var diagram = TwoTables(dialect);
+        var type = diagram.Entities[0].Columns[0].DataType;
+        var table = Table(
+            "twins",
+            Column("id", type, key: true),
+            Column("a", type),
+            Column("b", type)
+        );
+        table.UniqueConstraints.AddRange(
+            table
+                .Columns.Skip(1)
+                .Select(column => new UniqueConstraint
+                {
+                    Name = "uq_twin",
+                    ColumnIds = [column.Id],
+                })
+        );
+        diagram.Entities.Add(table);
 
         return diagram;
     }

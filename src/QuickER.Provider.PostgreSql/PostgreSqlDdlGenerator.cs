@@ -22,7 +22,8 @@ public sealed class PostgreSqlDdlGenerator : DdlGeneratorBase
     protected override IdentifierLengthLimit IdentifierLimit => PgIdentifier.Limit;
 
     /// <inheritdoc/>
-    protected override bool PrimaryKeyNamesShareSchema => true;
+    protected override ConstraintNameScope ConstraintNameScope =>
+        ConstraintNameScope.KeysInSchemaForeignKeysInTable;
 
     /// <inheritdoc/>
     protected override string DialectName => PostgreSqlProvider.ProviderName;

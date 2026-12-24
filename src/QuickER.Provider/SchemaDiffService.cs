@@ -693,7 +693,7 @@ public class SchemaDiffService
     /// <remarks>
     /// <para>
     /// 照合は 2 段で行う。先に、図で名前を付けた一意制約を、DB の同じ名前の一意制約と組む（名前の段。名前の照合は前後の
-    /// 空白を除き大文字小文字を区別しない。DB 側に名前が無い制約＝SQLite の自動名は組まない）。列の並びが同じなら差分なし、
+    /// 空白を除き大文字小文字を区別しないが、綴りまで一致する相手を先に組む＝<see cref="NameMatching.PairOneToOne"/>。DB 側に名前が無い制約＝SQLite の自動名は組まない）。列の並びが同じなら差分なし、
     /// 違えば（並びだけが違うときも）<see cref="SchemaDiffKind.AlterUniqueConstraint"/> にする。名前の段は図の名前だけを使い、名前の無い制約の
     /// 合成名では組まない（名前の無い制約は名前を問わないので、同じ列の並びの DB の制約で満たされる）。
     /// 残りは <see cref="UniqueConstraintNaming.ColumnListSignature"/>（大文字小文字を無視した列の並び）で組み、
@@ -719,7 +719,7 @@ public class SchemaDiffService
     /// 名前の段で組まなかった、同じ実効名（追加側は図の名前か合成名、削除側は DB の実名）の追加候補と削除候補は、
     /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/>（既定で未選択）の 1 項目へ畳む。2 項目のままだと、既定どおり
     /// 追加だけを選んで実行したときに同じ名前の制約を足そうとして失敗する。DB 側に名前が無い制約（SQLite の自動名）は
-    /// 組まない。名前の照合は前後の空白を除き大文字小文字を区別しない。
+    /// 組まない。名前の照合は名前の段と同じ。
     /// 名前で組めなかった追加候補と削除候補のうち、列の並びだけが違う（列集合が同じ）組も 1 項目へ畳む（DB 側に名前の無い制約も
     /// 組む）。名前の段の並び違いと同じ扱いで、既定の選択では何もしない（2 項目のままだと、既定どおり追加だけを選んで実行したときに
     /// 並びの違う同じ一意性の索引が 2 つ並ぶ）。
@@ -754,7 +754,6 @@ public class SchemaDiffService
             && string.Equals(signature, targetKeySignature, StringComparison.Ordinal);
 
         var limit = dialect.IdentifierLengthLimit;
-        var remainingLive = liveConstraints.ToList();
         var remainingTarget =
             new List<(
                 UniqueConstraint Constraint,
@@ -767,25 +766,27 @@ public class SchemaDiffService
         var adds = new List<SchemaDiffItem>();
 
         // 名前の段: 図で名前を付けた制約を、DB の同じ名前の制約と組む（合成名は使わない）
-        foreach (var constraint in targetConstraints)
-        {
-            var paired =
-                string.IsNullOrWhiteSpace(constraint.Name)
-                || ExcludedAsPrimaryKey(constraint.Signature)
-                    ? -1
-                    : remainingLive.FindIndex(l =>
-                        !string.IsNullOrWhiteSpace(l.Name)
-                        && NameKey(l.Name) == NameKey(constraint.Name)
-                    );
+        var pairs = NameMatching.PairOneToOne(
+            [
+                .. targetConstraints.Select(c =>
+                    ExcludedAsPrimaryKey(c.Signature) ? null : NamePairingKey(c.Name)
+                ),
+            ],
+            [.. liveConstraints.Select(c => NamePairingKey(c.Name))]
+        );
+        var remainingLive = liveConstraints.Where((_, i) => !pairs.Contains(i)).ToList();
 
-            if (paired < 0)
+        for (var i = 0; i < targetConstraints.Count; i++)
+        {
+            var constraint = targetConstraints[i];
+
+            if (pairs[i] < 0)
             {
                 remainingTarget.Add(constraint);
                 continue;
             }
 
-            var liveConstraint = remainingLive[paired];
-            remainingLive.RemoveAt(paired);
+            var liveConstraint = liveConstraints[pairs[i]];
 
             if (
                 !string.Equals(
@@ -937,38 +938,32 @@ public class SchemaDiffService
         IdentifierLengthLimit limit
     )
     {
-        var remainingDrops = new List<SchemaDiffItem>(drops);
-        var result = new List<SchemaDiffItem>();
-
-        foreach (var add in adds)
-        {
-            // 名前の段で作り直しにした項目はそのまま並べる
-            if (add.Kind != SchemaDiffKind.AddUniqueConstraint)
-            {
-                result.Add(add);
-                continue;
-            }
-
-            var name = UniqueConstraintNaming.Resolve(
-                add.UniqueConstraintName,
-                tableName,
-                add.UniqueConstraintColumns,
-                limit
-            );
-            var drop = remainingDrops.FirstOrDefault(d =>
-                !string.IsNullOrWhiteSpace(d.UniqueConstraintName)
-                && NameKey(d.UniqueConstraintName) == NameKey(name)
-            );
-
-            if (drop is null)
-            {
-                result.Add(add);
-                continue;
-            }
-
-            remainingDrops.Remove(drop);
-            result.Add(AlterUniqueConstraintItem(tableName, add, drop, limit));
-        }
+        // 名前の段で作り直しにした項目は組まず、そのまま並べる
+        var pairs = NameMatching.PairOneToOne(
+            [
+                .. adds.Select(add =>
+                    add.Kind != SchemaDiffKind.AddUniqueConstraint
+                        ? null
+                        : NamePairingKey(
+                            UniqueConstraintNaming.Resolve(
+                                add.UniqueConstraintName,
+                                tableName,
+                                add.UniqueConstraintColumns,
+                                limit
+                            )
+                        )
+                ),
+            ],
+            [.. drops.Select(d => NamePairingKey(d.UniqueConstraintName))]
+        );
+        var remainingDrops = drops.Where((_, i) => !pairs.Contains(i)).ToList();
+        var result = adds.Select(
+                (add, i) =>
+                    pairs[i] < 0
+                        ? add
+                        : AlterUniqueConstraintItem(tableName, add, drops[pairs[i]], limit)
+            )
+            .ToList();
 
         // 列の並びだけが違う組（名前で組めなかった追加と削除のうち、列集合が同じもの）も作り直しへ畳む。名前の段の並び違い
         // （同じ名前で並びだけを変えた図）と同じ扱いにし、既定の選択で並びの違う索引を 2 つ並べない
@@ -1245,6 +1240,12 @@ public class SchemaDiffService
     /// <summary>制約の名前を照合用のキー（<see cref="SchemaNames.Key"/>）にする（外部キーと一意制約の作り直しの対応づけが使う）</summary>
     private static string NameKey(string name) => SchemaNames.Key(name);
 
+    /// <summary>一意制約の名前の照合の鍵（名前の無い制約は組まないので <c>null</c>）</summary>
+    private static ConstraintPairingKey? NamePairingKey(string? name) =>
+        string.IsNullOrWhiteSpace(name)
+            ? null
+            : new ConstraintPairingKey(SchemaNames.ToStoredForm(name), NameKey(name));
+
     /// <summary>
     /// 揃える前の図の一意制約の名前を、組にした複製の表の一意制約（Id を保った別のオブジェクト）へ写す（組にしなかった表は同じ
     /// オブジェクトなのでそのまま）
@@ -1295,7 +1296,8 @@ public class SchemaDiffService
     /// </para>
     /// <para>
     /// 対応づけは、名前を保存する方言では「子表と実効名」、保存しない方言（SQLite）では「子表と子列の集合」
-    /// （同じ列に張る外部キー。参照先だけを変えた外部キーもまとまる）で行う。1 対 1 で、先に見つかったものと組む。
+    /// （同じ列に張る外部キー。参照先だけを変えた外部キーもまとまる）で行う。1 対 1 で、綴りまで一致する名前の相手を先に組む
+    /// （<see cref="NameMatching.PairOneToOne"/>）。
     /// 外部キー名が一意な範囲は方言で違い（PostgreSQL はテーブル単位、SQL Server・MySQL・Oracle はスキーマ単位）、
     /// 「子表と実効名」は同じ子表の中の衝突を拾う。同じ名前のまま別の子表へ移す外部キーは組まない（稀な形。スキーマ単位の
     /// 方言では、既定どおり追加だけを選ぶと名前の衝突で失敗しうる）。
@@ -1309,67 +1311,49 @@ public class SchemaDiffService
         SyncDialectCapabilities dialect
     )
     {
-        // 削除候補をキーごとに並べておき、追加候補ごとに先頭から 1 つずつ取る（総当たりにしない）
-        var dropsByKey = new Dictionary<string, Queue<SchemaDiffItem>>(StringComparer.Ordinal);
-
-        foreach (var drop in drops)
-        {
-            var key = ForeignKeyPairingKey(
-                drop,
-                liveForeignKeyNames.TryGetValue(drop.Relationship!, out var liveName)
-                    ? liveName
-                    : drop.ForeignKeyName,
-                includeConstraintName,
-                dialect.IdentifierLengthLimit
-            );
-
-            if (!dropsByKey.TryGetValue(key, out var queue))
-            {
-                queue = new Queue<SchemaDiffItem>();
-                dropsByKey[key] = queue;
-            }
-
-            queue.Enqueue(drop);
-        }
-
-        var paired = new HashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
-        var result = new List<SchemaDiffItem>();
-
-        foreach (var add in adds)
-        {
-            if (
-                dropsByKey.TryGetValue(
+        var pairs = NameMatching.PairOneToOne(
+            [
+                .. adds.Select(add =>
                     ForeignKeyPairingKey(
                         add,
                         add.ForeignKeyName,
                         includeConstraintName,
                         dialect.IdentifierLengthLimit
-                    ),
-                    out var candidates
-                ) && candidates.TryDequeue(out var drop)
-            )
-            {
-                paired.Add(drop);
-                result.Add(BuildForeignKeyAlter(add, drop, dialect));
-            }
-            else
-            {
-                result.Add(add);
-            }
-        }
+                    )
+                ),
+            ],
+            [
+                .. drops.Select(drop =>
+                    ForeignKeyPairingKey(
+                        drop,
+                        liveForeignKeyNames.TryGetValue(drop.Relationship!, out var liveName)
+                            ? liveName
+                            : drop.ForeignKeyName,
+                        includeConstraintName,
+                        dialect.IdentifierLengthLimit
+                    )
+                ),
+            ]
+        );
+        var paired = pairs.ToHashSet();
 
-        result.AddRange(drops.Where(d => !paired.Contains(d)));
-        return result;
+        return
+        [
+            .. adds.Select(
+                (add, i) => pairs[i] < 0 ? add : BuildForeignKeyAlter(add, drops[pairs[i]], dialect)
+            ),
+            .. drops.Where((_, i) => !paired.Contains(i)),
+        ];
     }
 
-    /// <summary>削除候補と追加候補を対応づけるキー（<see cref="PairForeignKeyAlters"/> の規則）</summary>
+    /// <summary>削除候補と追加候補を対応づける鍵（<see cref="PairForeignKeyAlters"/> の規則）</summary>
     /// <param name="item">候補</param>
     /// <param name="name">
     /// 照合に使う外部キー名（追加候補は差分が求めた名前、削除候補は DB 側の図の名前を DDL と同じ規則で求めたもの）
     /// </param>
     /// <param name="includeConstraintName">外部キー名を DB に保存する方言か</param>
     /// <param name="limit">既定名を縮める識別子の長さの上限</param>
-    private static string ForeignKeyPairingKey(
+    private static ConstraintPairingKey? ForeignKeyPairingKey(
         SchemaDiffItem item,
         string? name,
         bool includeConstraintName,
@@ -1389,7 +1373,10 @@ public class SchemaDiffService
                 limit
             );
 
-            return SignaturePart(child) + SignaturePart(NameKey(effective));
+            return new ConstraintPairingKey(
+                SignaturePart(child) + SignaturePart(SchemaNames.ToStoredForm(effective)),
+                SignaturePart(child) + SignaturePart(NameKey(effective))
+            );
         }
 
         var childColumns = string.Concat(
@@ -1399,7 +1386,8 @@ public class SchemaDiffService
                 .Order(StringComparer.Ordinal)
         );
 
-        return SignaturePart(child) + childColumns;
+        var key = SignaturePart(child) + childColumns;
+        return new ConstraintPairingKey(key, key);
     }
 
     /// <summary>対応づいた追加候補（新しい定義）と削除候補（DB の定義）から外部キー変更の項目を作る</summary>

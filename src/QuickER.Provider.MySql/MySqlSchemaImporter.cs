@@ -117,6 +117,7 @@ public class MySqlSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             ColumnByteLengths = byteLengths,
+            PrimaryKeyNames = [],
         };
     }
 

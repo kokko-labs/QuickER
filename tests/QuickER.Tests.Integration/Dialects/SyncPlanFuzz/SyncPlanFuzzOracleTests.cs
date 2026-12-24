@@ -1084,8 +1084,8 @@ public sealed class SyncPlanFuzzOracleTests
             "t",
             warningKind == "ColumnNameCollision" ? "name " : "note"
         );
-        var before = new SchemaImportResult { Warnings = [warning] };
-        var after = new SchemaImportResult();
+        var before = new SchemaImportResult { PrimaryKeyNames = [], Warnings = [warning] };
+        var after = new SchemaImportResult { PrimaryKeyNames = [] };
         var selected = new List<SchemaDiffItem>
         {
             new()
@@ -1505,7 +1505,12 @@ public sealed class SyncPlanFuzzOracleTests
             }
         }
 
-        return new SchemaImportResult { Entities = entities, Relationships = relationships };
+        return new SchemaImportResult
+        {
+            PrimaryKeyNames = [],
+            Entities = entities,
+            Relationships = relationships,
+        };
     }
 
     private static Entity Table(string name, string[] columns, string[] primaryKey)
@@ -3319,6 +3324,7 @@ public sealed class SyncPlanFuzzOracleTests
         static SchemaImportResult State(string type) =>
             new()
             {
+                PrimaryKeyNames = [],
                 Entities =
                 [
                     new Entity

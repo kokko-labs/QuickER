@@ -72,7 +72,8 @@ public class OracleSchemaImporter : ISchemaImporter
             .ConfigureAwait(false);
         await LoadColumnsAsync(conn, tables, warnings, commandTimeoutSeconds, ct)
             .ConfigureAwait(false);
-        await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
+        var primaryKeyNames = await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct)
+            .ConfigureAwait(false);
         await LoadDescriptionsAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
         // 一意制約は FK の 1 対 1 判定の材料になるため、外部キーより先にモデルへ載せる
         await LoadUniqueConstraintsAsync(conn, tables, commandTimeoutSeconds, ct)
@@ -127,6 +128,7 @@ public class OracleSchemaImporter : ISchemaImporter
             Relationships = rels,
             Warnings = warnings,
             ColumnDefaults = defaults,
+            PrimaryKeyNames = primaryKeyNames,
             ForeignKeyBindings = bindings,
         };
     }
@@ -243,7 +245,7 @@ ORDER BY table_name, column_id, internal_column_id";
     /// PK / UNIQUE / FK の 3 クエリで同じ規則を用いる。
     /// </remarks>
     private const string PrimaryKeysSql =
-        @"SELECT cc.table_name, cc.column_name, cc.position
+        @"SELECT cc.table_name, cc.column_name, cc.position, c.constraint_name
 FROM user_constraints c
 JOIN user_cons_columns cc ON c.constraint_name = cc.constraint_name
 WHERE c.constraint_type = 'P' AND c.status = 'ENABLED'
@@ -715,13 +717,15 @@ ORDER BY constraint_name";
     /// <remarks>
     /// 構成順はクエリの <c>ORDER BY</c>（<c>cc.position</c> 昇順）に任せ、到着順でそのまま積む。
     /// </remarks>
-    private static async Task LoadPrimaryKeysAsync(
+    /// <returns>表ごとの主キーの制約名（図には入れない）</returns>
+    private static async Task<IReadOnlyList<ConstraintNameUse>> LoadPrimaryKeysAsync(
         OracleConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
     {
+        var names = new HashSet<ConstraintNameUse>();
         await using var cmd = DbCommands.Create(conn, PrimaryKeysSql, commandTimeoutSeconds);
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
@@ -732,6 +736,14 @@ ORDER BY constraint_name";
                 continue;
             }
 
+            names.Add(
+                new ConstraintNameUse(
+                    reader.GetString(3),
+                    entry.Entity.TableName,
+                    ConstraintNameKind.PrimaryKey
+                )
+            );
+
             if (entry.TryGetColumnExact(reader.GetString(1), out var col))
             {
                 col.IsPrimaryKey = true;
@@ -739,6 +751,8 @@ ORDER BY constraint_name";
                 entry.Entity.PrimaryKeyColumnIds.Add(col.Id);
             }
         }
+
+        return [.. names];
     }
 
     /// <summary>テーブル・カラムのコメントを取得し、エンティティ・カラムの説明へ反映する</summary>
@@ -919,6 +933,9 @@ ORDER BY constraint_name";
     private static ForeignKeyReferentialAction MapReferentialAction(string? rule) =>
         ForeignKeyReferentialActionHelper.Parse(rule);
 
+    /// <summary>長さを省いた <c>UROWID</c> の長さ（バイト）</summary>
+    private const int DefaultUrowidLength = 4000;
+
     /// <summary>Oracle の型情報を <c>NUMBER(10,2)</c> / <c>VARCHAR2(50)</c> / <c>TIMESTAMP(6)</c> 等の表示形式へ整形する</summary>
     /// <remarks>
     /// <para>
@@ -941,7 +958,8 @@ ORDER BY constraint_name";
     /// </para>
     /// <para>
     /// <c>char_length</c> は CHAR / VARCHAR2 / NCHAR / NVARCHAR2 系のみ有効な文字数で、
-    /// <c>RAW</c> 等のバイト列型では常に 0 を返すため、そちらは <paramref name="dataLength"/>（バイト長）を用いる。
+    /// <c>RAW</c> 等のバイト列型と <c>UROWID</c> では常に 0 を返すため、そちらは <paramref name="dataLength"/>（バイト長）を用いる。
+    /// <c>UROWID</c> の既定の長さ（<see cref="DefaultUrowidLength"/>）は書かない。<c>ROWID</c> は構文が長さを受けないので型名のみ。
     /// </para>
     /// <para>
     /// <paramref name="charUsed"/> が <c>'C'</c>（文字単位）のとき <c>VARCHAR2</c> / <c>CHAR</c> には単位語を
@@ -1011,6 +1029,12 @@ ORDER BY constraint_name";
                 return dataLength is null or 0
                     ? "RAW"
                     : string.Create(CultureInfo.InvariantCulture, $"RAW({dataLength})");
+
+            case "UROWID":
+                // カタログは省いた長さも 4000 で返し、書いた 4000 と区別できないので、既定の長さは書かない
+                return dataLength is null or DefaultUrowidLength
+                    ? "UROWID"
+                    : string.Create(CultureInfo.InvariantCulture, $"UROWID({dataLength})");
 
             case "FLOAT":
                 // FLOAT(b) は 2 進精度。精度があれば付与する（正規型では Float64 として解釈される）

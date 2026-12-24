@@ -23,8 +23,9 @@ public enum ColumnReorderMode
 /// 制約名（外部キー・主キー・一意制約）が DB のどの範囲で重なってはいけないかの区分
 /// </summary>
 /// <remarks>
-/// 判定は <see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>。主キーの名前は取り込まない（同期は実行時に逆引きする）ので、
-/// 判定は外部キーと一意制約だけに掛ける。
+/// 判定は <see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>。足す制約の名前を、同期の後も残る図の外部キー・一意制約、図に入らない
+/// DB の制約（主キーの実際の名前・取込が図へ入れなかった制約＝<see cref="SyncPlanContext.UnmodeledConstraintNames"/>）、同じ計画が作る
+/// ほかの制約の名前と比べる。DDL の入口（<see cref="SqlNameDuplicates.ValidateConstraintNames"/>）は、図の制約どうしを同じ範囲で比べる。
 /// </remarks>
 public enum ConstraintNameScope
 {
@@ -45,8 +46,10 @@ public enum ConstraintNameScope
     /// 無ければ、DB が外部キーと同じ名前の索引を作り、一意制約の索引の名前とぶつかる）。別の表の一意制約どうしは重なってよい（MySQL）
     /// </summary>
     /// <remarks>
-    /// 外部キーの列を先頭に持つ索引が既にあれば DB は索引を作らず、同じ表の一意制約と名前を共有できる。取込は一意でない索引を
-    /// 持たないので判定できず、重なるとみなす（保守側）。
+    /// 外部キーの列を先頭に持つ索引が既にあれば DB は索引を作らず、同じ表の一意制約と名前を共有できる。図のキー（主キー・一意制約）が
+    /// 先頭に持つと分かる外部キーだけを重ならないとみなす（<see cref="ConstraintNameUse.UsesExistingIndex"/>）。取込は一意でない索引を
+    /// 持たないので、それだけが支える外部キーは重なるとみなす（保守側）。同じ列の別の外部キーが自動で作った索引は、後の外部キーの名前の
+    /// 索引に置き換わるので、支えに数えない。
     /// </remarks>
     ForeignKeysInSchemaAnyInTable,
 }
@@ -538,11 +541,18 @@ public sealed partial record SyncDialectCapabilities
     /// <remarks>
     /// SQL Server（2714）・Oracle（ORA-02264）はスキーマの全制約で、PostgreSQL は主キー・一意制約をスキーマ（42P07）・外部キーを表で、MySQL は
     /// 外部キーをスキーマ（1826）・一意制約を表で名前を重ねられない。SQLite は制約名を保存しない（いずれもコンテナ・実ファイルで確認）。
-    /// <see cref="SyncPlanner"/> は、選んだ外部キー・一意制約の追加のうち、同期後も残る DB の制約とこの範囲で同じ名前（<see cref="SchemaNames"/> の規則）
-    /// になるものを、その制約の削除を前提にする項目として外し、<see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/> で名指しする
+    /// <see cref="SyncPlanner"/> は、選んだ外部キー・一意制約の追加のうち、同期後も残る DB の制約とこの範囲で同じ名前
+    /// （<see cref="ConstraintNamesDistinguishCase"/> の比べ方）になるものを、その制約の削除を前提にする項目として外し、<see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/> で名指しする
     /// （差分の既定の選び方は追加を選び、削除を選ばない。名前を保って制約を別の表へ移した図をそのまま流すと、追加が名前の重なりで断られる）。
     /// </remarks>
     public required ConstraintNameScope ConstraintNameScope { get; init; }
+
+    /// <summary>DB が制約名の大文字小文字を区別するか（値の正本は <see cref="ConstraintNameCasing"/>）</summary>
+    /// <remarks>
+    /// 読むのは <see cref="ConstraintNamesCollide"/> だけ。DDL の入口（<see cref="SqlNameDuplicates.ValidateConstraintNames"/>）は、
+    /// 同じ正本を方言名で引く。
+    /// </remarks>
+    public required bool ConstraintNamesDistinguishCase { get; init; }
 
     /// <summary>
     /// スキーマで修飾していない表名（<see cref="SchemaQualifiedName"/>）が属するスキーマの名前（SQL Server は <c>dbo</c>・PostgreSQL は
@@ -1033,40 +1043,24 @@ public sealed partial record SyncDialectCapabilities
     private string BaseTypeName(string? type) =>
         NormalizeTypeNotation(type ?? string.Empty).Split('(')[0];
 
-    /// <summary>
-    /// 足す制約の名前と DB の制約の名前が同じとき、この方言の名前の範囲（<see cref="ConstraintNameScope"/>）で重なるか
-    /// </summary>
-    /// <param name="addedIsForeignKey">足す制約が外部キーか（偽なら一意制約）</param>
-    /// <param name="addedTable">足す制約の表（外部キーは子の表）</param>
-    /// <param name="liveIsForeignKey">DB の制約が外部キーか（偽なら一意制約）</param>
-    /// <param name="liveTable">DB の制約の表（外部キーは子の表）</param>
+    /// <summary>2 つの制約の名前が、この方言の DB で重なるか（同じ名前で、名前の範囲も同じか）</summary>
+    /// <param name="first">制約</param>
+    /// <param name="second">もう一方の制約（<paramref name="first"/> とは別の制約）</param>
     /// <remarks>
-    /// 範囲はどれもスキーマの中だけなので、2 つの表のスキーマが違えば重ならない（<see cref="InSameSchema"/>）。
+    /// <para>
+    /// 名前の比べ方（<see cref="ConstraintNamesDistinguishCase"/>）・名前の範囲（<see cref="ConstraintNameScope"/>）・スキーマ
+    /// （<see cref="InSameSchema"/>）を全部ここで見る。呼び出し側が名前を先に比べると、比べ方が呼び出し側ごとに割れる。範囲ごとの判定は、
+    /// DDL の入口と共有する <see cref="ConstraintNameCollisions.Collide"/>。
+    /// </para>
     /// </remarks>
-    public bool ConstraintNamesCollide(
-        bool addedIsForeignKey,
-        string addedTable,
-        bool liveIsForeignKey,
-        string liveTable
-    )
-    {
-        if (!InSameSchema(addedTable, liveTable))
-        {
-            return false;
-        }
-
-        var sameTable = SchemaNames.AreSame(addedTable, liveTable);
-
-        return ConstraintNameScope switch
-        {
-            ConstraintNameScope.Schema => true,
-            ConstraintNameScope.KeysInSchemaForeignKeysInTable => sameTable
-                || !addedIsForeignKey && !liveIsForeignKey,
-            ConstraintNameScope.ForeignKeysInSchemaAnyInTable => sameTable
-                || addedIsForeignKey && liveIsForeignKey,
-            _ => false,
-        };
-    }
+    public bool ConstraintNamesCollide(ConstraintNameUse first, ConstraintNameUse second) =>
+        ConstraintNameCollisions.Collide(
+            ConstraintNameScope,
+            ConstraintNamesDistinguishCase,
+            InSameSchema,
+            first,
+            second
+        );
 
     /// <summary>
     /// 2 つの表が同じスキーマにあるか（スキーマの部分は <see cref="SchemaQualifiedName.Split"/>・比べ方は <see cref="SchemaNames"/> の規則）。

@@ -344,16 +344,41 @@ public enum SyncPlanWarningKind
     AddColumnTypeRefusedByTable,
 
     /// <summary>
-    /// 選んだ主キーを作る項目（表の追加・主キーの変更）の既定の主キー名が、項目の並びで前にある別の表の主キーを作る項目の既定の主キー名と
-    /// 方言の名前の範囲（<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、後ろの項目を計画から外した
+    /// 選んだ制約を作る項目（表の追加・主キーの変更・一意制約と外部キーの追加と作り直し）の制約名が、同じ計画が作るほかの制約の名前と
+    /// 方言の名前の範囲（<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、その項目を計画から外した。
+    /// 図の表か制約の名前を変えるまで、両方は作れない
     /// </summary>
     /// <remarks>
-    /// 既定の主キー名は <c>PK_</c> に安全化した表名を付けたもので、<c>a b</c> と <c>a_b</c>、<c>dbo.Orders</c> と <c>dbo_Orders</c> のように
-    /// 違う表で同じになる。主キーの名前がスキーマで重なれない方言（SQL Server・PostgreSQL・Oracle）では 2 つ目の主キーの付与が名前の重複で断られ、
-    /// 暗黙コミットの方言では前の文が適用されたまま残る。最初の項目は残し、2 つ目以降を外す。外した項目を前提にする項目も外れる。
-    /// 外した項目ごとに 1 件。
+    /// 2 つ目の制約を作る文は名前の重複で断られ、暗黙コミットの方言では前の文が適用されたまま残る。残すのは、制約を作る文が先に流れるほう
+    /// （同じ種類の文では表の名前の順で先のほう）で、選んだ順と図の並びには依らない。既定の主キー名は <c>PK_</c> に安全化した表名を付けたもので、
+    /// <c>a b</c> と <c>a_b</c> のように違う表で同じになる。1 つの表の追加の中で名前が重なるときは、その表の追加を外す（Detail の表は外した表自身）。
+    /// 外した項目を前提にする項目も外れる。外した項目ごとに 1 件（主キーを既定名で付け直させる主キーの列の変更は、同じ表の分を 1 件にまとめる）。
     /// </remarks>
-    DefaultPrimaryKeyNameCollision,
+    ConstraintNameCollision,
+
+    /// <summary>
+    /// 選んだ制約を作る項目（表の追加・主キーの変更・一意制約と外部キーの追加と作り直し）の制約名が、DB にある制約の名前と方言の名前の範囲
+    /// （<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、その項目を計画から外した。
+    /// 図の表か制約の名前、または DB の制約の名前を変えるまで足せない
+    /// </summary>
+    /// <remarks>
+    /// 相手は、図に入らない制約（主キー・取込が図へ入れなかった外部キー・無効化された制約＝
+    /// <see cref="SyncPlanContext.UnmodeledConstraintNames"/>）と、既定の主キー名に対しては同期の後も残る一意制約・外部キー。
+    /// 足す一意制約・外部キーが、同期の後も残る一意制約・外部キーと重なるときは
+    /// <see cref="SelectedItemRequiresUnselectedItem"/> で名指しする。外した項目を前提にする項目も外れる。外した項目ごとに 1 件
+    /// （主キーを既定名で付け直させる主キーの列の変更は、同じ表の分を 1 件にまとめる）。
+    /// </remarks>
+    ConstraintNameHeldInDatabase,
+
+    /// <summary>
+    /// 選んだ表の追加の制約名が、この同期が外す DB の主キーの名前だけと重なるので、その表の追加を計画から外した
+    /// </summary>
+    /// <remarks>
+    /// 表の追加は主キーを外す文より前に流れるので、同じ同期では名前がまだ空いていない。反映の後にもう一度比べると、名前が空いていれば
+    /// 足せる（Oracle では主キーの索引が同じ名前で残ることがある）。相手の主キーを外す変更が最後の計画に残るときだけ、この種類で名指しする
+    /// （ほかの理由で外れたら <see cref="ConstraintNameHeldInDatabase"/>）。外した項目ごとに 1 件。
+    /// </remarks>
+    ConstraintNameFreedByThisSync,
 
     /// <summary>
     /// 選んだ外部キーの参照先の親のキーが DB の外で登録した照合順序を使い、同期の後の外部キーの検査が断られるので、その外部キーの追加・作り直し
@@ -403,7 +428,9 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
 /// カンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/> では列の追加を外した表（Detail は「列名 (表が断る型)」）、
-/// <see cref="SyncPlanWarningKind.DefaultPrimaryKeyNameCollision"/> では主キーを作る項目を外した表（Detail は「既定の主キー名 (残した表)」）、
+/// <see cref="SyncPlanWarningKind.ConstraintNameCollision"/> では制約を作る項目を外した表（Detail は「重なる制約名 (その名前の制約を作る表)」）、
+/// <see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/> と <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/> では
+/// 制約を作る項目を外した表（Detail は「重なる制約名 (DB でその名前の制約を持つ表)」）、
 /// <see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (親の表: 親のキーの名指し)」
 /// ＝名指しは <see cref="UncheckableParentKey.Detail"/>）
 /// </param>
@@ -501,7 +528,9 @@ public sealed class SyncPlan
     /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更
     /// （<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/>）。</item>
     /// <item>作り直さない表へ、その表が断る型の列を足す項目（<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。</item>
-    /// <item>既定の主キー名が前の項目の主キーと重なる、主キーを作る項目（<see cref="SyncPlanWarningKind.DefaultPrimaryKeyNameCollision"/>）。</item>
+    /// <item>計画のほかの項目が作る制約（か、項目自身のほかの制約）と名前が重なる制約を作る項目（<see cref="SyncPlanWarningKind.ConstraintNameCollision"/>）。</item>
+    /// <item>DB にある制約と名前が重なる制約を作る項目（<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・
+    /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。</item>
     /// <item>DB の外の照合順序を使う親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。</item>
     /// </list>

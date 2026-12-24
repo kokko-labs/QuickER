@@ -82,7 +82,10 @@ public class CliScaffoldTests
             }
         );
         var provider = new FakeImportProvider(
-            (_, _) => Task.FromResult(new SchemaImportResult { Entities = [entity] })
+            (_, _) =>
+                Task.FromResult(
+                    new SchemaImportResult { PrimaryKeyNames = [], Entities = [entity] }
+                )
         );
 
         var diagram = await CliApp.ImportDiagramAsync(
@@ -114,7 +117,14 @@ public class CliScaffoldTests
         ];
         var provider = new FakeImportProvider(
             (_, _) =>
-                Task.FromResult(new SchemaImportResult { Entities = [entity], Warnings = warnings })
+                Task.FromResult(
+                    new SchemaImportResult
+                    {
+                        PrimaryKeyNames = [],
+                        Entities = [entity],
+                        Warnings = warnings,
+                    }
+                )
         );
         var stderr = new StringWriter();
 

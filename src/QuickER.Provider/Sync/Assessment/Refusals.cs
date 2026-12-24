@@ -365,13 +365,13 @@ internal static class Refusals
             {
                 var childColumns = fk.Relationship.ColumnPairs.Select(p => p.ChildColumn).ToList();
 
-                if (!LeadsWith(keys[droppedKey].Columns, childColumns))
+                if (!UniqueConstraintNaming.LeadsWith(keys[droppedKey].Columns, childColumns))
                 {
                     continue;
                 }
 
                 var remains = keys.Any(k =>
-                    LeadsWith(k.Columns, childColumns)
+                    UniqueConstraintNaming.LeadsWith(k.Columns, childColumns)
                     && (
                         k.Primary
                             ? !droppedPrimaryKeys.Contains(ownerTable)
@@ -392,14 +392,18 @@ internal static class Refusals
                             DropPrimaryKeyStep drop => SchemaNames.AreSame(
                                 SchemaNames.ToStoredForm(drop.TableName),
                                 ownerTable
-                            ) && keys.Any(k => k.Primary && LeadsWith(k.Columns, childColumns)),
+                            )
+                                && keys.Any(k =>
+                                    k.Primary
+                                    && UniqueConstraintNaming.LeadsWith(k.Columns, childColumns)
+                                ),
                             DropUniqueConstraintStep drop => SchemaNames.AreSame(
                                 SchemaNames.ToStoredForm(drop.TableName),
                                 ownerTable
                             )
                                 && keys.Any(k =>
                                     k.UniqueKey == UniqueIdOf(drop)
-                                    && LeadsWith(k.Columns, childColumns)
+                                    && UniqueConstraintNaming.LeadsWith(k.Columns, childColumns)
                                 ),
                             _ => false,
                         }
@@ -444,9 +448,14 @@ internal static class Refusals
                 return null;
             }
 
-            var binding = facts.Context.ForeignKeyBindings.FirstOrDefault(b =>
-                SchemaNames.AreSame(b.ChildTableName, fk.Child)
-                && SchemaNames.AreSame(b.ForeignKeyName, name)
+            var binding = NameMatching.FindConstraint(
+                [
+                    .. facts.Context.ForeignKeyBindings.Where(b =>
+                        SchemaNames.AreSame(b.ChildTableName, fk.Child)
+                    ),
+                ],
+                b => b.ForeignKeyName,
+                name
             );
 
             if (binding is null)
@@ -454,16 +463,17 @@ internal static class Refusals
                 return null;
             }
 
-            var index = binding.BoundToPrimaryKey
-                ? keys.FindIndex(k => k.Primary)
-                : keys.FindIndex(k =>
-                    !k.Primary
-                    && k.Name is { } keyName
-                    && binding.UniqueConstraintName is { } boundName
-                    && SchemaNames.AreSame(keyName, boundName)
-                );
+            var bound =
+                binding.BoundToPrimaryKey ? keys.Find(k => k.Primary)
+                : binding.UniqueConstraintName is { } boundName
+                    ? NameMatching.FindConstraint(
+                        [.. keys.Where(k => !k.Primary)],
+                        k => k.Name,
+                        boundName
+                    )
+                : null;
 
-            return index < 0 ? null : index;
+            return bound is null ? null : keys.IndexOf(bound);
         }
 
         // 列を変える文が、残す外部キーに阻まれて必ず断られるなら、その 1 文
@@ -704,14 +714,14 @@ internal static class Refusals
         var emptyColumnChanges = new List<RefusableChange>();
         var rowDependentChanges = new List<RefusableChange>();
 
-        // 前の位置で外した外部キー（身元 → 外す文。付ける文が定義を変える作り直しかを、外す文と比べて決める）
-        var droppedForeignKeys = new Dictionary<string, DropForeignKeyStep>(StringComparer.Ordinal);
+        // 前の位置で外した外部キー（付ける文が定義を変える作り直しかを、外す文と比べて決める）
+        var droppedForeignKeys = new List<(ConstraintIdentity Identity, DropForeignKeyStep Step)>();
 
         foreach (var position in walk.Positions)
         {
             if (position.Step is DropForeignKeyStep foreignKeyDrop && position.Drops is { } dropped)
             {
-                droppedForeignKeys[dropped.Key] = foreignKeyDrop;
+                droppedForeignKeys.Add((dropped, foreignKeyDrop));
             }
 
             var table = SchemaNames.ToStoredForm(TableOf(position.Step));
@@ -740,7 +750,18 @@ internal static class Refusals
         // 数えない：参照アクションは行のデータで断られず、新しい外部キーは断られても失うものが無い）
         string? ChangedDefinitionReadd(AddForeignKeyStep add, ConstraintIdentity? identity) =>
             identity is not null
-            && droppedForeignKeys.TryGetValue(identity.Key, out var drop)
+            && NameMatching
+                .FindConstraint(
+                    [
+                        .. droppedForeignKeys.Where(d =>
+                            SchemaNames.AreSame(d.Identity.Table, identity.Table)
+                        ),
+                    ],
+                    d => d.Identity.Name,
+                    identity.Name
+                )
+                .Step
+                is { } drop
             && !ForeignKeyStepDefinitions.HaveSameParentAndPairs(drop, add)
                 ? $"FOREIGN KEY {SchemaNames.ToStoredForm(add.ChildTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ChildColumn))})"
                     + $" REFERENCES {SchemaNames.ToStoredForm(add.ParentTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ParentColumn))})"
@@ -918,14 +939,6 @@ internal static class Refusals
 
         return keys;
     }
-
-    /// <summary>キーの構成列が、列の並びを同じ並びで先頭に持つか</summary>
-    private static bool LeadsWith(
-        IReadOnlyList<string> keyColumns,
-        IReadOnlyList<string> leading
-    ) =>
-        keyColumns.Count >= leading.Count
-        && keyColumns.Take(leading.Count).SequenceEqual(leading, SchemaNames.Comparer);
 
     /// <summary>外部キーがこの列を端に持つか</summary>
     private static bool Touches(RetainedForeignKey fk, ColumnId column) =>

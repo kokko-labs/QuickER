@@ -450,6 +450,7 @@ The following table summarizes how the dialects differ, and the subsections belo
 | Foreign key names are unique across the schema | ✅ | — (within the table) | ✅ | ✅ | — (names are not stored) |
 | Primary key and unique constraint names are unique across the schema | ✅ | ✅ | — (within the table) | ✅ | — (names are not stored) |
 | A foreign key and a unique constraint of the same table cannot share a name | ✅ | ✅ | ✅ (the foreign key's index takes the name) | ✅ | — |
+| Constraint names that differ only in letter case are different names | — | ✅ | — | ✅ | — (names are not stored) |
 | Two foreign keys with the same columns and referenced table can be kept | ✅ | ✅ | ✅ | — (ORA-02275) | ✅ |
 
 #### Comparing names and types
@@ -629,12 +630,13 @@ SQLite rebuilds tables and uses its own order.
   A foreign key you add or change needs the primary key change when it refers to the parent's new primary key, and that key is neither the primary key nor a unique constraint without the change.
   A unique constraint you add or change needs the change of a unique constraint in the database when both have the same columns in the same order and you selected neither dropping nor changing the one in the database (for example, you move a named unique constraint to other columns, add an unnamed one on its old columns, and select only the addition).
   A foreign key or unique constraint you add, including a unique constraint of a table you add, needs dropping a foreign key or unique constraint in the database that keeps the same name, where the table in [Detected differences](#detected-differences) says such names are unique (for example, you move a named constraint to another table, or rename a table that keeps the names of its unique constraints, and select only the addition).
+  Names that differ only in letter case count as the same name on SQL Server and MySQL, and as different names on PostgreSQL and Oracle.
   Those names are unique only within a schema, so a constraint with the same name in another schema is not counted.
   A table name without a schema is in `dbo` on SQL Server and in `public` on PostgreSQL.
   On MySQL and Oracle the diagram does not hold the name of the connected schema, so a table name without a schema counts as being in every schema.
   Schema names are compared ignoring case, so on PostgreSQL two schemas whose quoted names differ only in case count as one schema, and the addition is left out (a conservative choice).
   On Oracle, a foreign key you add also needs dropping a foreign key in the database with the same columns and referenced table (for example, you only rename a foreign key and select only the addition).
-  Primary key names are not compared, because QuickER does not import them.
+  Name clashes with constraints the diagram does not show, such as primary keys, are checked as described in [Tables and columns with the same name](#tables-and-columns-with-the-same-name).
   QuickER does not select the needed change for you
 - When the selected column drops would leave a table without any column, those column drops are left out of the script, and the confirmation names the table and the columns.
   A database table needs at least one column (SQL Server, MySQL and Oracle refuse to drop the last one, and a PostgreSQL table without columns cannot be imported back), so delete the table from the diagram and select dropping the table instead.
@@ -792,6 +794,7 @@ Foreign keys that rely on the changed primary key (they refer to the same column
 | A wider unique constraint can be refused by rows that are NULL in an existing unique constraint | — (NULLs count as equal) | — | — | ✅ (ORA-02299) | — |
 
 A primary key dropped and re-added by a key column change (see the table above) is named `PK_{table}`.
+When another constraint in the database has that name, the column change is left out of the script and named (see [Tables and columns with the same name](#tables-and-columns-with-the-same-name)).
 On MySQL, a foreign key of the table whose primary key changes is also dropped and re-created when its columns lead the old primary key, because the primary key cannot be dropped while it is the only index supporting that foreign key.
 The same applies when dropping a unique constraint whose index is the only one supporting a foreign key (MySQL refuses with error 1553 otherwise).
 When a change leaves the two ends of a foreign key with different types after the sync (altering the type of only one side, for example), the foreign key is not dropped and re-added, and the column change fails as it is (the database stays unchanged).
@@ -1189,19 +1192,43 @@ Names that differ only in letter case or in leading and trailing spaces count as
 The editor, the tools and the importers refuse such names, so only a hand-edited diagram file can hold them (C# reverse import accepts two tables with the same name and warns).
 Rename one of them in the diagram before generating DDL or syncing.
 
-DDL generation on SQL Server, PostgreSQL and Oracle also refuses tables that get the same default primary key name, because these databases need a primary key name to be unique in its schema.
-The diagram does not store primary key names, and DDL names each primary key `PK_{table}` with spaces and `.` turned into `_`, so `Order Items` and `Order_Items` both get `PK_Order_Items`.
-DDL generation names the primary key and the tables (`PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and TABLE 'Order_Items'`) and produces nothing, so rename one of the tables.
-MySQL, whose primary keys are always named `PRIMARY`, and SQLite, which does not store constraint names, create both tables.
+DDL generation and diff sync also check the constraints of the diagram for names that clash with each other.
+They compare the names of primary keys, unique constraints and foreign keys (logical constraints are not compared, because they are not created in the database).
+The table in [Detected differences](#detected-differences) shows the scope in which a name must be unique.
+Names that differ only in letter case count as the same name on SQL Server and MySQL, and as different names on PostgreSQL and Oracle.
+The diagram does not store primary key names, and each primary key is named `PK_{table}` with spaces and `.` turned into `_`, so `Order Items` and `Order_Items` both get `PK_Order_Items`.
+Primary key names are not compared on MySQL, where they are always `PRIMARY`, and no names are compared on SQLite, which does not store constraint names.
+On MySQL, a foreign key and a unique constraint of the same table clash only when the foreign key creates an index with its own name.
+When a primary key or unique constraint starts with the foreign key columns, MySQL uses that index and the names do not clash.
+Another foreign key on the same columns does not prevent the clash, because MySQL recreates the index with the name of the later foreign key.
+
+DDL generation names the clashing constraints and their tables (`PRIMARY KEY 'PK_Order_Items' of TABLE 'Order Items' and PRIMARY KEY 'PK_Order_Items' of TABLE 'Order_Items'`) and produces nothing.
+Rename the unique constraint or foreign key, or rename the table for a primary key.
 Only tables whose names have the same schema part are compared.
 A schema-qualified name and an unqualified one (`dbo.Orders` and `dbo_Orders` on SQL Server) are not refused, and the database refuses the second table when you run the DDL.
-Diff sync on these three dialects checks the default names of the primary keys it creates (those of the tables it adds and of primary key changes that put new columns in the key).
-When two of them get the same name, the sync leaves out adding the table or changing the primary key until no two share a name, and the confirmation names each table left out together with the table that keeps the name.
+
+When constraints that the same sync creates have clashing names, diff sync leaves changes out of the script until no two clash.
+The confirmation names the table of each change left out and the table whose constraint gets the name.
+The sync keeps the constraint it creates first, in the order of added tables, primary keys, unique constraints and foreign keys.
+Within the same kind, it keeps the one whose table name comes first.
+A constraint that is rebuilt under the same name is kept even when it is created later, because leaving it out would leave the old constraint in the database.
+When names clash within one added table, that table is not added.
 A change that needs what was left out, such as a foreign key that refers to the new primary key, is left out with it.
+Renaming a foreign key gives two differences: dropping the old name and adding the new one.
+A selected drop still runs when the addition is left out, so fix the name clash in the diagram and sync again to add the foreign key.
 Unlike DDL generation, the sync also pairs a schema-qualified name with an unqualified one in the default schema (`dbo.Orders` and `dbo_Orders` on SQL Server, `public.Orders` and `public_Orders` on PostgreSQL).
 On Oracle, the diagram does not hold the name of the connected schema, so an unqualified name is also paired with a qualified one in any schema (`sa.Orders` and `sa_Orders`).
-The sync does not compare these names with the primary keys already in the database, because QuickER does not import primary key names.
-When a new primary key gets the name of one in the database, the database refuses that statement while the script runs.
+On MySQL, when only a non-unique index supports the foreign key columns, the sync treats the foreign key as clashing with a unique constraint of the same name and leaves it out, although the database would accept it.
+
+Diff sync also compares the names of the constraints it creates with those of the constraints in the database that the diagram does not show.
+These are primary keys (the diagram does not store their names), disabled constraints, and foreign keys that refer to tables that are not imported.
+When a constraint with the same name stays within the scope shown in [Detected differences](#detected-differences), the sync leaves out adding the table, changing the primary key, or adding the unique constraint or foreign key, and the confirmation names the constraint and the database table that has it.
+On SQL Server, a column change that drops and re-adds the primary key is left out in the same way.
+Rename the table or constraint in the diagram, or rename the constraint in the database, then compare again.
+A table being added is also left out of a sync that drops the primary key whose name it uses, because tables are added before primary keys are dropped.
+Compare again after applying the sync, and add the table then.
+On Oracle, if an index with that name remains after the primary key is dropped, the database refuses the table in the next sync too.
+The names of indexes, CHECK constraints and default constraints, and those of constraints on tables that are not imported, are not compared, so the database refuses such a statement while the script runs.
 
 ### Identifier length limits
 

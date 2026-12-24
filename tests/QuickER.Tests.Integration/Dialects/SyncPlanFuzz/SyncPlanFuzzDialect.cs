@@ -402,6 +402,69 @@ internal abstract partial class SyncPlanFuzzDialect
     }
 
     /// <summary>
+    /// DB の主キーの制約名（取込が読む事実の代わり。主キーが名前を持つ SQL Server・PostgreSQL・Oracle だけ・ほかの方言は空）
+    /// </summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="entities">DB 側の図の表</param>
+    /// <param name="names">QuickER の DDL が付ける既定名と違う名前を持つ主キー（キーは表名・大文字小文字非依存）</param>
+    /// <remarks>製品の宣言を読まない（判定役と網の入力が製品と独立であることが守りの意味）。</remarks>
+    public static IReadOnlyList<ConstraintNameUse> PrimaryKeyNames(
+        string dialect,
+        IReadOnlyList<Entity> entities,
+        IReadOnlyDictionary<string, string> names
+    ) =>
+        dialect is DialectNames.SqlServer or DialectNames.PostgreSql or DialectNames.Oracle
+            ?
+            [
+                .. entities
+                    .Where(e => e.GetPrimaryKeyColumnsInOrder().Count > 0)
+                    .Select(e => new ConstraintNameUse(
+                        names.TryGetValue(e.TableName, out var name)
+                            ? name
+                            : ConstraintNames.PrimaryKey(
+                                e.TableName,
+                                IdentifierLengthLimits.ForDbms(dialect)
+                            ),
+                        e.TableName,
+                        ConstraintNameKind.PrimaryKey
+                    )),
+            ]
+            : [];
+
+    /// <summary>
+    /// QuickER の DDL が作った主キーの名前を <paramref name="names"/> の名前へ変える文（Oracle は主キーの索引の名前も変える。主キーの名前を持たない
+    /// 方言は空）
+    /// </summary>
+    /// <param name="names">変える主キー（キーは表名）</param>
+    public IEnumerable<string> RenamePrimaryKeyStatements(
+        IReadOnlyDictionary<string, string> names
+    ) =>
+        names.SelectMany(pair =>
+        {
+            var current = ConstraintNames.PrimaryKey(
+                pair.Key,
+                IdentifierLengthLimits.ForDbms(Name)
+            );
+            return Name switch
+            {
+                DialectNames.SqlServer =>
+                [
+                    $"EXEC sp_rename N'{Quote(current)}', N'{pair.Value}', N'OBJECT';",
+                ],
+                DialectNames.PostgreSql =>
+                [
+                    $"ALTER TABLE {Quote(pair.Key)} RENAME CONSTRAINT {Quote(current)} TO {Quote(pair.Value)};",
+                ],
+                DialectNames.Oracle => new[]
+                {
+                    $"ALTER TABLE {Quote(pair.Key)} RENAME CONSTRAINT {Quote(current)} TO {Quote(pair.Value)};",
+                    $"ALTER INDEX {Quote(current)} RENAME TO {Quote(pair.Value)};",
+                },
+                _ => [],
+            };
+        });
+
+    /// <summary>
     /// MySQL の DB の文字列の列の最大バイト数と文字集合（取込が読む information_schema の事実の代わり。MySQL だけ・ほかの方言は空）
     /// </summary>
     /// <param name="dialect">方言名</param>

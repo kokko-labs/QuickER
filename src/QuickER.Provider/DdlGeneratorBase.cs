@@ -46,23 +46,34 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         // 同じ名前の表・表の中で同じ名前の列は同じものを 2 回作ることになる（名指しして図全体を止める）
         SqlNameDuplicates.Validate(diagram.Entities);
 
-        // 既定の主キー名が同じになる表は、主キーの名前がスキーマで重なってはいけない方言で 2 つ目の表の作成が断られる
-        if (PrimaryKeyNamesShareSchema)
-        {
-            SqlNameDuplicates.ValidateDefaultPrimaryKeyNames(diagram.Entities, IdentifierLimit);
-        }
-
-        var sb = new StringBuilder();
-        // 1 行目は QuickER の DDL の目印（上書きの判定が読む）。生成の日時は書かない（同じ図から同じバイトを出す）
-        sb.AppendLine(DdlScriptFile.HeaderLine);
-        sb.AppendLine();
-
         // 一意制約の名前を図全体で 1 回だけ決める（名前の無い制約の合成名がほかの制約とぶつかれば番号つき）
         var uniqueConstraintNames = ConstraintNames.ResolveUniqueConstraintNames(
             diagram.Entities,
             diagram.Relationships,
             IdentifierLimit
         );
+
+        // 外部キー名は同期の差分・スクリプトと同じ規則で求める（名前の無い同じ組の 2 本目は一意化される）
+        var foreignKeyNames = ConstraintNames.ResolveForeignKeyNames(
+            diagram.Entities,
+            diagram.Relationships,
+            IdentifierLimit
+        );
+
+        // 作る制約の名前が DB の範囲で重なれば、2 つ目を作る文が断られて前の文だけが適用される（名指しして図全体を止める）
+        SqlNameDuplicates.ValidateConstraintNames(
+            diagram,
+            uniqueConstraintNames,
+            foreignKeyNames,
+            IdentifierLimit,
+            ConstraintNameScope,
+            DialectName
+        );
+
+        var sb = new StringBuilder();
+        // 1 行目は QuickER の DDL の目印（上書きの判定が読む）。生成の日時は書かない（同じ図から同じバイトを出す）
+        sb.AppendLine(DdlScriptFile.HeaderLine);
+        sb.AppendLine();
 
         // 先に全テーブルを作成し、FOREIGN KEY は後段で ALTER TABLE 追加する
         // （テーブル定義順に依存せず参照整合性制約を張れるようにするため）
@@ -130,13 +141,6 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
         var entitiesById = diagram.Entities.ToDictionary(entity => entity.Id);
 
-        // 外部キー名は同期の差分・スクリプトと同じ規則で求める（名前の無い同じ組の 2 本目は一意化される）
-        var foreignKeyNames = ConstraintNames.ResolveForeignKeyNames(
-            diagram.Entities,
-            diagram.Relationships,
-            IdentifierLimit
-        );
-
         foreach (var rel in diagram.Relationships)
         {
             // 1対多 / 1対1 とも、親 (Source) の PK を子 (Target) が外部キーとして参照する。
@@ -172,16 +176,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
             }
 
             // 参照先のキーの並びを求める方言（SQL Server・MySQL）では、扱いの表のマスに従ってキーの並びへ並べ替える
-            if (
-                UnsupportedTreatments.For(
-                    UnsupportedDefinitionKind.CompositeForeignKeyColumnOrder,
-                    UnsupportedFeature.Ddl,
-                    DialectName
-                ) == UnsupportedTreatment.Reorder
-            )
-            {
-                columnPairs = ForeignKeyColumnOrder.ArrangeToReferencedKey(columnPairs, pkEntity);
-            }
+            columnPairs = ForeignKeyColumnOrder.ArrangeForDdl(columnPairs, pkEntity, DialectName);
 
             var fkTable = fkEntity.TableName;
             var pkTable = pkEntity.TableName;
@@ -226,20 +221,20 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     /// </remarks>
     protected abstract IdentifierLengthLimit IdentifierLimit { get; }
 
-    /// <summary>主キーの名前がスキーマの中で重なってはいけない方言か（SQL Server・PostgreSQL・Oracle は真、主キーの名前が表ごとの MySQL〔いつも PRIMARY〕と制約名を保存しない SQLite は偽）</summary>
+    /// <summary>この方言の DB で、制約名（主キー・一意制約・外部キー）がどの範囲で重なってはいけないか</summary>
     /// <remarks>
     /// <para>
-    /// 真の方言では、DDL の入口が既定の主キー名の同じになる表（<see cref="ConstraintNames.CollidingDefaultPrimaryKeyNames"/>）を名指しして図全体を止める
-    /// （<see cref="SqlNameDuplicates.ValidateDefaultPrimaryKeyNames"/>）。止めないと、DDL を流したときに 2 つ目の表の作成が DB に断られ、前の表だけが作られて止まる。
+    /// DDL の入口が、作る制約の名前がこの範囲で重なる図を、制約と表を名指しして止める（<see cref="SqlNameDuplicates.ValidateConstraintNames"/>）。
+    /// 止めないと、DDL を流したときに 2 つ目の制約を作る文が DB に断られ、前の文だけが適用されて止まる。
     /// </para>
     /// <para>
-    /// 同じ事実はプロバイダーの同期の宣言（<c>SyncDialectCapabilities.ConstraintNameScope</c>）も持つが、生成器はプロバイダーを知らない
-    /// （<see cref="IdentifierLimit"/> と同じく生成器が自分の方言の値を持つ）。5 方言の値が同期の宣言から導いた値（別の表のキーどうしの名前が
-    /// 重なるか）と一致することは <c>IdentifierLengthLimitDeclarationTests</c> の <c>PrimaryKeyNamesShareSchema_MatchesSyncDeclaration</c> が固定する。
+    /// 同じ事実はプロバイダーの同期の宣言（<see cref="SyncDialectCapabilities.ConstraintNameScope"/>）も持つが、生成器はプロバイダーを知らない
+    /// （<see cref="IdentifierLimit"/> と同じく生成器が自分の方言の値を持つ）。5 方言の値が同期の宣言と一致することは
+    /// <c>IdentifierLengthLimitDeclarationTests</c> の <c>ConstraintNameScope_MatchesSyncDeclaration</c> が固定する。
     /// 抽象にして、方言が宣言を忘れたらビルドで止まる形にする。
     /// </para>
     /// </remarks>
-    protected internal abstract bool PrimaryKeyNamesShareSchema { get; }
+    protected internal abstract ConstraintNameScope ConstraintNameScope { get; }
 
     /// <summary>この生成器が出力する方言の名前（<see cref="DialectNames"/>）</summary>
     /// <remarks>

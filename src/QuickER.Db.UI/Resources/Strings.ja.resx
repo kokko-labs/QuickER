@@ -419,8 +419,16 @@
     <value>注意: 以下の列は追加しません。表が受ける列の型が決まっていて（SQLite の STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY だけを受けます）、列に書く型（列ごとに後ろへ示します）を断るため、同期が巻き戻されます。これらの列を追加するには、図で列の型を表が受ける型に変えてください:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmDefaultPrimaryKeyNameCollision" xml:space="preserve">
-    <value>注意: 以下の表の主キーは作成しません。既定の主キー名（PK_ の後ろに、表名のドットと空白を下線に変えた名前を付けたもの。表ごとに、名前を残した表と一緒に後ろへ示します）が前の表のものと同じで、DB が 2 つ目を断るためです。作成するには、図でどちらかの表の名前を変えてから、もう一度同期してください:
+  <data name="SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync" xml:space="preserve">
+    <value>注意: 以下の表は、今回は追加しません。表が使う制約の名前（表ごとに、DB でその名前の主キーを持つ表と一緒に後ろへ示します）を、この同期が外す主キーがまだ使っているためです。反映した後に、もう一度比べてください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase" xml:space="preserve">
+    <value>注意: 以下の表の、制約を作るか付け直す変更は反映しません（追加する表の制約なら、その表も追加しません）。同じ名前の制約（名前と、DB でその制約を持つ表を後ろへ示します）が DB にあり、DB が断るためです。反映するには、図の表か制約の名前を変えるか、DB の制約の名前を変えてから、もう一度比べてください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintNameCollision" xml:space="preserve">
+    <value>注意: 以下の表の、制約を作る変更は適用しません。図の 2 つの制約が同じ名前で、DB が 2 つ目を断るためです。表ごとに、その名前と、もう一方の制約の表をかっこの中に示します（2 つとも同じ表の制約なら、同じ表の名前になります）。適用するには、図でどちらかの制約の名前を変えてから、もう一度同期してください。主キーの名前は、PK_ の後ろに表名のドットと空白を下線に変えた名前を付けたものなので、表の名前を変えてください:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
