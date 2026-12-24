@@ -80,6 +80,14 @@ SQLite 方言エンジン（QuickER 版 Repository の ADO 実装）の固定コ
 - 子の IN 句へ束縛するのは元の値にする。`binary` のキーだけはバイト列、それ以外は従来どおり正規化した値。正規化後の 16 進文字列を束縛すると、列のどの値にも一致しない。
 - ガード：`TranslatorParityAdoSqliteRuntimeTests` の `IncludeAcrossKeyTypes_AssemblesRelations`、`BinaryKeyExecutionTests`（binary(4) の主キーの実ファイル SQLite）。mutation 実証済み。
 
+## 列の値の読み戻し（ulong と decimal）
+
+- Microsoft.Data.Sqlite は `ulong` を同じビットの `long` で書くので、エンティティの列（値オブジェクト・列挙・NULL 許容も）と主キーの一覧（`SqliteLocalRowStore`）は、負の `long` を同じビットの `ulong` へ戻して読む（`RestoreUnsigned`）。戻さないと、書けた行が `long` の上限を超えただけで読めない。
+- 射影と単一値は戻さず、負の数を `ulong` で読むと断る。列か式かが分からず、`SELECT a - b` の負の答えが大きな正の数に化けるため。
+- エンティティの `decimal` の列は、どの口もドライバの `GetDecimal`（17 桁）で読む（`ReadStoredValue`・`SelectMaterializer`）。`double` から直に変換する口があると、その口だけ 15 桁に丸まり、読んだ行を保存すると値が変わる。射影と単一値は 15 桁の丸めのまま（docs の `database`）。
+- `GetDecimal` が読めない値（範囲の外・無限大）は、生 SQL の口では変換の失敗の `InvalidOperationException` で断る。
+- ガード：`ValueConversion*ColumnEdge*RuntimeTests` が行の表 `SqliteColumnEdgeRows`（影響の地図の名前 `table:SqliteColumnEdge`）を、値オブジェクトなし・あり・EF Core の 3 構成で全部の読む口へ流す。生成したエンティティは `ValueConversionAdoSqliteRuntimeTests.GeneratedUnsignedColumns_ReadTheSameOnEveryPath`（GetById・Include・名前付きクエリ・生 SQL）。
+
 ## 式の翻訳（SQLite）
 
 共通の NULL 補償などは `src/QuickER.Runtime/CLAUDE.md`「式の翻訳と NULL 補償」。

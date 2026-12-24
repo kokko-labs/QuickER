@@ -27,6 +27,7 @@ public static class RuntimeFeatures
     public const string NamedQueryInclude = nameof(NamedQueryInclude);
     public const string NamedQueryOptionalParameter = nameof(NamedQueryOptionalParameter);
     public const string NamedQueryRawSql = nameof(NamedQueryRawSql);
+    public const string RawSqlBinding = nameof(RawSqlBinding);
     public const string TranslatorOperator = nameof(TranslatorOperator);
     public const string ValueObjectStringMatch = nameof(ValueObjectStringMatch);
     public const string TranslatorParity = nameof(TranslatorParity);
@@ -343,6 +344,12 @@ public static class RuntimeMatrixRows
             )
         ),
         Row(
+            RuntimeFeatures.RawSqlBinding,
+            "生 SQL の引数の束縛（名前・一覧の展開・null の型）と結果の読み取り（エンティティ・射影・単一値・実行・保存のフックの文脈）",
+            On(NotApplicable("インメモリに生 SQL 経路が無い"), RuntimeTarget.InMemory),
+            On(NotApplicable("生 SQL はリモート面に無い"), RuntimeTarget.Remote)
+        ),
+        Row(
             RuntimeFeatures.TranslatorOperator,
             "式木 → SQL 翻訳の演算子分岐（NULL 意味論の補償・bool 列の短縮形）",
             On(
@@ -654,12 +661,16 @@ public static class RuntimeMatrixRows
         ),
         Row(
             RuntimeFeatures.ValueConversion,
-            "SQLite の TEXT 値から IConvertible でない CLR 型（TimeSpan 等）への変換",
+            "SQLite の格納値から列の型への変換（TEXT から TimeSpan 等・REAL から decimal・long から ulong）",
             On(
                 NotApplicable("SQL Server は対応する SQL 型を持ち、この変換経路を通らない"),
                 RuntimeTarget.AdoSqlServer
             ),
-            On(NotApplicable("値変換は EF Core の ValueConverter の責務"), EfCoreAll),
+            On(NotApplicable("値変換は EF Core の ValueConverter の責務"), EfCoreOthers),
+            On(
+                NotApplicable("SQL Server は対応する SQL 型を持ち、この変換経路を通らない"),
+                RuntimeTarget.EfCoreSqlServer
+            ),
             On(NotApplicable("インメモリは CLR 値をそのまま保持する"), RuntimeTarget.InMemory),
             On(NotApplicable("転送は JSON で、SQLite の格納表現に依らない"), RuntimeTarget.Remote)
         ),

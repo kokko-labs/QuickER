@@ -4,6 +4,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using QueryFixtureCustomerId = QuickER.Tests.GeneratedQueryFixture.CustomerIdValue;
 using QueryFixtureEvaluator = QuickER.Tests.GeneratedQueryFixture.QueryValueEvaluator;
@@ -348,6 +349,64 @@ public sealed class QueryValueEvaluatorTests
 
         act.Should().Throw<NullReferenceException>();
         (QueryFixtureEvaluator.FallbackCompileCount - before).Should().Be(1);
+    }
+
+    /// <summary>列を読まない条件の、EF Core の値の印（<c>EF.Parameter</c> など）と span の形</summary>
+    /// <param name="shape">形の名前</param>
+    /// <returns>どの形も C# の意味では真になる条件</returns>
+    private static Expression ValueOnlyCondition(string shape)
+    {
+        var role = "admin";
+        var number = 2;
+        var roles = new[] { "admin", "editor" };
+        var rolesList = new List<string> { "admin", "editor" };
+        Expression<Func<Probe, bool>> predicate = shape switch
+        {
+            "array-contains" => p => roles.Contains(role),
+            "array-of-numbers-contains" => p => new[] { 1, 2 }.Contains(number),
+            "span-receiver" => p => role.AsSpan().ToString() == "admin",
+            "ef-parameter" => p => EF.Parameter(role) == "admin",
+            "ef-constant" => p => EF.Constant(role) == "admin",
+            "ef-parameter-array-contains" => p => EF.Parameter(roles).Contains(role),
+            "ef-parameter-list-contains" => p => EF.Parameter(rolesList).Contains(role),
+            "ef-multiple-parameters-list-contains" => p =>
+                EF.MultipleParameters(rolesList).Contains(role),
+            "ef-parameter-in-arithmetic" => p => EF.Parameter(number) + 1 == 3,
+            _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
+        };
+
+        return predicate.Body;
+    }
+
+    /// <summary>
+    /// 列を読まない条件は、EF Core の値の印を中の値として読み、span を引数か受け手に取る呼び出しをまとめてコンパイルして、C# の真偽へ畳む
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 印のメソッドは呼ぶと必ず投げ、span は箱に入れられないので、どちらもリフレクションの呼び出しへ回せない。
+    /// 印の行は C# の答えをコンパイルで作れないため、述語の表でなくここで真になることを直に表明する。
+    /// </para>
+    /// </remarks>
+    /// <param name="shape">形の名前</param>
+    [Theory(DisplayName = "列を読まない条件の EF Core の値の印と span の形は、C# の真偽へ畳む")]
+    [InlineData("array-contains")]
+    [InlineData("array-of-numbers-contains")]
+    [InlineData("span-receiver")]
+    [InlineData("ef-parameter")]
+    [InlineData("ef-constant")]
+    [InlineData("ef-parameter-array-contains")]
+    [InlineData("ef-parameter-list-contains")]
+    [InlineData("ef-multiple-parameters-list-contains")]
+    [InlineData("ef-parameter-in-arithmetic")]
+    public void TryFoldCondition_ValueOnlyCondition_FoldsToItsValue(string shape)
+    {
+        var folds = QueryFixtureEvaluator.TryFoldCondition(
+            ValueOnlyCondition(shape),
+            out var value
+        );
+
+        folds.Should().BeTrue();
+        value.Should().BeTrue();
     }
 
     /// <summary>

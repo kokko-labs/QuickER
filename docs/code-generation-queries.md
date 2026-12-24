@@ -91,9 +91,16 @@ The server fits each value of a row-at-a-time `InsertAsync` to its column, while
 Fractional seconds beyond the scale of a `datetime2(n)`, `time(n)`, or `datetimeoffset(n)` column are rounded, a half rounding up and the date carrying over.
 A value that would round past the end of the type's range stops at the last value at that scale (`DateTime.MaxValue` is stored as 9999-12-31 23:59:59.99 in a `datetime2(2)` column).
 A string longer than its column whose excess is only spaces (U+0020), and a binary value whose excess is only `0x00` bytes, are cut to the column's length, as the server does on an `InsertAsync`.
-A non-Unicode column converts a character to its code page before the server looks at the trailing spaces, so a value whose excess the code page turns into spaces (an ideographic space, for one) is stored by `InsertAsync` and refused by `BulkInsertAsync` alone.
+A non-Unicode column converts a character to its code page before the server looks at the trailing spaces, so a value whose excess the column's code page turns into spaces (an ideographic space in a column of code page 1252, for one) is stored by `InsertAsync` and refused by `BulkInsertAsync` alone.
+A column whose code page has that character, such as one with a Japanese collation, refuses the value on both paths.
 A value outside the column's range, such as a string with other characters in its excess or a `decimal` too large for its precision, is refused on every path.
 The type and message of the exception differ by path (`SqlBulkCopy` checks lengths on the client and throws an `InvalidOperationException`, for one), so do not branch on the exception type.
+
+On SQL Server, a string with a character outside ASCII is sent as Unicode text (`nvarchar`) even to a `varchar`, `char` or `text` column, and the server converts it to the column's own code page.
+This keeps the characters that the column can hold even when its collation differs from the database's default one; a character that the column's code page does not have is still stored as `?` or a similar character.
+A key in a `WHERE` is sent the same way, so a key stored with `?` in place of a character is not found by its original text.
+Declare the column as `nvarchar` to store such keys, and correct the keys of rows that are already stored that way.
+On a `varchar` key column whose collation name starts with `SQL_`, looking up such a key may scan the index instead of seeking in it.
 
 ## Queries (expression tree → SQL)
 
@@ -785,6 +792,7 @@ A cast on a column that only changes the sign of a signed integer of 32 bits or 
 A negative value is wrapped around by adding 2^n of the target type (`CASE WHEN [Id] < 0 THEN CAST([Id] AS bigint) + 4294967296 ELSE [Id] END`), and a NULL column stays NULL.
 On SQL Server, an unsigned value compared with such a column is sent as a `bigint`.
 On SQLite, which stores a hand-written `ulong` property marked `[Column]` (or a value object holding a `ulong`) as the `long` of the same bits, the QuickER Repository compares such a column for equality as it is stored.
+Reading the entity or its key turns the stored value back into the same `ulong`, while a raw SQL projection or single value read as a `ulong` refuses a value stored as a negative number.
 It refuses an ordering comparison (`x.Huge > value`) and a comparison or `Contains` that C# makes in `float` or `double` (`x.Huge > 0.5`) with a `NotSupportedException`.
 Sorting by such a column (`OrderBy(x => x.Huge)`) orders the rows by the unsigned value, as C# does.
 A `ulong` value beyond the range of `long` compared with a `decimal` column is sent as that `decimal`, which SQLite compares as a `REAL`, so values near 2^64 that differ only in their last digits compare as equal.
@@ -902,6 +910,20 @@ Raw SQL has no column context, so each value (and each element of a collection) 
 On SQL Server, a `DateTime` is bound as `datetime2`, and an `sbyte` or an unsigned integer as `bigint` (as `decimal` beyond the range of `bigint`), because SqlClient would round a `DateTime` to 1/300 of a second and refuses the unsigned types.
 A `datetime2` parameter compared with a `datetime` column is compared at the precision of `datetime2`, so a value read back from a `datetime` column, such as `23:59:59.997`, may not equal the stored value.
 To compare at the column's precision, convert the parameter in the SQL, as in `at = CAST(@at AS datetime)`.
+A `null` is bound by the declared type of its property, so on SQL Server declare a `null` for a binary column as `byte[]`; one declared as `object` is sent as text and refused.
+On SQLite, a `ulong` beyond the range of `long` is refused with `NotSupportedException`, because SQLite would bind it as a negative number.
+For a column that stores a `ulong` as the `long` of the same bits, pass `unchecked((long)value)`; for any other column, pass the value as a string or a `decimal` and `CAST` it in the SQL.
+
+**On Oracle, write the parameters as `:name`.**
+The raw SQL of the EF Core repositories on Oracle uses Oracle's own marker, and `@name` is left as it is (it is a database link there).
+A parameter is bound by its name, ignoring case, so the order of the properties does not matter and the same name can appear more than once.
+A property whose name does not appear in the SQL is not sent, and a name in the SQL that has no property fails with an Oracle error.
+A collection expands the same way inside `IN (:ids)`, but string literals, quoted identifiers and comments are left alone.
+A quoted marker (`:"name"`) is not supported.
+
+**When a result has two columns with the same name, the first one is used.**
+This happens with `SELECT a.*, b.*`, for example, and holds for entities and projections alike.
+A column spelled exactly as the mapped name wins over one that differs only in letter case; give the columns different names with `AS` to choose one yourself.
 
 **The SQLite executor can run several statements as one transaction.**
 It also implements `ISqlBatchExecutor`, whose `ExecuteSqlBatchAsync(statements)` runs fixed statements in order on one connection inside one transaction.

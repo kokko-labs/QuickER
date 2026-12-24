@@ -235,6 +235,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 ### SQL Server
 
 - **SqlParameter は `[SqlColumnType]` 由来の明示型にし（文字列 Size は固定にしない）、WHERE の値は列の型に入るときだけ列の型で束縛する（`QueryValueFits`）**：サイレントなデータ破損。入らない値を列の型で束縛すると、整数・decimal・money・date・datetime・smalldatetime・varchar の列で、切り捨て・丸め・`?` で誤った行を返すか例外になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
+- **SQL Server の保存とキーの WHERE は、Unicode でない列（varchar・char・text）へ ASCII の外の文字を含む値を送るときだけ `nvarchar` で束縛する**：列の型のままだと SqlClient がデータベースの既定のコードページで書き、照合順序の違う列が持てる文字まで `??` で保存されてキーも引けない。いつも `nvarchar` にすると `SQL_` の照合順序の索引が scan になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
 - **SQL Server の BulkInsert は `CheckConstraints` と `KeepNulls` を常時付け、`BulkCopyTimeout` に接続の `CommandTimeout` を渡す**：FK / CHECK を通す非対称、NULL へ既定値が入る差、常に 30 秒で打ち切られる差。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「BulkInsert のオプション」
 - **SQL Server の BulkInsert は SqlBulkCopy へ渡す値をサーバーの形へ直し（小数秒の丸め・超えた分の切り詰め）、小数秒の桁は datetime2・time・datetimeoffset の列にいつも出す（パラメータの束縛には当てない）**：外すと SqlBulkCopy が小数秒を切り捨てて InsertAsync と違う値を保存し、空白だけの超過でコピー全体を断る。桁を出さない列は `datetime2(0)` と区別できない。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlBulkCopy へ渡す値をサーバーの形へ合わせる」
 - **版は `OUTPUT` 句でなく書き込みと同じトランザクションの SELECT で読み戻し、行数は出力パラメータの `@@ROWCOUNT` で読み、自分でコミットする呼び出しだけを `XACT_ABORT` の TRY で包み、`RowVersionCollector` がコミット後に適用する**：OUTPUT 句はトリガーのある表で Msg 334 で断られ、`RecordsAffected` はトリガーの行まで数え、包まないと読み戻しの前に他者が版を進め、コミット前に適用するとロールバック時に幻の版が残る。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの読み戻しと版の回収」
@@ -253,6 +254,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **SQLite の Stream は単独 Read を 1 つの読み取りトランザクションで行い、参加モードの書き込みはセーブポイントで囲む**：rowid の再利用で別の行の blob を返す、失敗した Stream の途中バイトがコミットされる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
 - **SQLite の Stream アクセサは `SqliteBlob` へ DB と表を分けて渡す（分け方は `EntitySaveMetadata.SplitTableName`）**：分けない名前ではドットを含む表で no such table になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
 - **`IncludeLoader` の 3 か所（親キー収集・子の辞書・親からの引き当て）は正規化を必ずそろえ、IN 句へは元の値を束縛する**：1 か所だけ戻すと Include が全部空になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「Include のローダ（IncludeLoader）」
+- **SQLite のエンティティの列と主キーは、負の `long` を同じビットの `ulong` へ戻し、`decimal` をドライバの `GetDecimal` で読む。射影と単一値は戻さず断り、15 桁の丸めのまま**：戻さないと書けた行が読めず、口ごとに読み方が違うと同じ列が 15 桁と 17 桁に割れて、読んだ行の保存で値が変わる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「列の値の読み戻し（ulong と decimal）」
 - **日付部品は `datetime(date(col))`、`DateTimeOffset` は格納文字列の位置から取り出す**：strftime が UTC へ換算する。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
 - **C# が浮動小数点へ変換して比べる整数の列は `CAST(col AS REAL)` で比べ（`AsFloatingColumn`）、整数の値は値の側の変換を書いたとおりに評価して double で束縛する（`EvaluateValue`）**：SQLite は INTEGER と REAL を丸めずに比べるので、2^53 を超える整数の行・値が C# と違う答えになる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
 - **C# が decimal へ広げて比べる整数の列と比べる decimal の値は、列の元の整数の型の範囲の中の整数なら long で束縛し、範囲の外と小数は SQL へ渡す前に C# の答えへ畳む（`IntegralDecimalComparison`）**：Microsoft.Data.Sqlite は decimal を TEXT で束縛し、SQLite は小数部つき・範囲の外の綴りを REAL として丸めずに比べるので、外すと long の下限の 1 つ下との `!=` が long の下限の行を落とし、2^53 を超える整数の間の値が隣の行に当たる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」

@@ -57,6 +57,81 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "RawSqlBinding",
+            "生 SQL の引数の束縛と結果の読み取りの表（QuickER 版の SQL Server・SQLite と EF Core 版の 5 方言が、目印・引用・型だけを差し替えて同じ行を流す）",
+            [
+                Runtime + "RawSqlBindingRows.cs",
+                Runtime + "RawSqlBindingSqliteBackend.cs",
+                Runtime + "RawSqlBindingSqlServerBackend.cs",
+                Runtime + "RawSqlBindingPortableBackend.cs",
+                Runtime + "RawSqlBindingAdoSqlServerRuntimeTests.cs",
+                Runtime + "RawSqlBindingAdoSqliteRuntimeTests.cs",
+                Runtime + "RawSqlBindingEfCoreSqlServerRuntimeTests.cs",
+                Runtime + "RawSqlBindingEfCoreSqliteRuntimeTests.cs",
+                Runtime + "RawSqlBindingEfCorePostgreSqlRuntimeTests.cs",
+                Runtime + "RawSqlBindingEfCoreMySqlRuntimeTests.cs",
+                Runtime + "RawSqlBindingEfCoreOracleRuntimeTests.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",
+                "src/QuickER.Runtime",
+                "src/QuickER.Runtime.Sqlite",
+                "src/QuickER.Runtime.SqlServer",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+            ]
+        ),
+        new(
+            "RawSqlCommand",
+            "生 SQL の引数がドライバのコマンドになる形の表（文の書き換えの境界と、ドライバごとの名前・型。接続を開かない）",
+            [Runtime + "RawSqlCommandRows.cs", Runtime + "RawSqlBindingCommandRuntimeTests.cs"],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
+                "src/QuickER.Runtime",
+            ]
+        ),
+        new(
+            "SqliteColumnEdge",
+            "SQLite の列の端の値の表（15 桁を超える decimal と long を超える ulong を、GetById・GetAll・Query・主キーの一覧・生 SQL のどの口でも同じ値に読む。QuickER 版の値オブジェクトあり・なしと EF Core 版が同じ行を流す）",
+            [
+                Runtime + "SqliteColumnEdgeRows.cs",
+                Runtime + "ValueConversionAdoSqliteColumnEdgePlainRuntimeTests.cs",
+                Runtime + "ValueConversionAdoSqliteColumnEdgeRuntimeTests.cs",
+                Runtime + "ValueConversionEfCoreSqliteColumnEdgeRuntimeTests.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.Runtime.Sqlite",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+            ]
+        ),
+        new(
+            "SqlServerTextParameter",
+            "SQL Server の文字列の列の値を送るパラメータの型の表（ASCII の外の文字を含む値だけ nvarchar で送る。接続を開かない）",
+            [
+                Runtime + "SqlServerCodePageTextRows.cs",
+                Runtime + "CrudParityAdoSqlServerTextParameterRuntimeTests.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.Runtime.SqlServer",
+            ]
+        ),
+        new(
+            "SqlServerCodePageText",
+            "SQL Server の照合順序ごとの文字列の書き込みの表（日本語と UTF-8 の照合順序の列へ、書く口ごとに書いた文字がそのまま残り、その文字のキーで引ける）",
+            [
+                Runtime + "SqlServerCodePageTextRows.cs",
+                Runtime + "CrudParityAdoSqlServerCodePageTextRuntimeTests.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.Runtime.SqlServer",
+            ]
+        ),
+        new(
             "SyncTriggerRecording",
             "同期のトリガーの記録の表（ローカルの SQLite のトリガーが、書き込みの道ごとに行の状態の表へ何を残すか）",
             [

@@ -65,6 +65,7 @@ public sealed class BranchAxisLedgerTests
             [BranchAxisLedgerEntries.EfCore] = EfCoreTargetNames,
             [BranchAxisLedgerEntries.OpenApi] = [nameof(RuntimeTarget.Remote)],
             [BranchAxisLedgerEntries.Navigation] = Enum.GetNames<RuntimeTarget>(),
+            [BranchAxisLedgerEntries.RawSql] = RawSqlTargetNames,
             // EditModel は実装先に依らないので製品の列挙は無く、領域の名前の定数 1 つだけを持つことを照らす
             [BranchAxisLedgerEntries.EditModel] = [BranchAxisLedgerEntries.EditModelTarget],
         };
@@ -95,7 +96,19 @@ public sealed class BranchAxisLedgerTests
         ["SyncModelTransport"] = Enum.GetNames<SyncModelTransport>(),
         ["DialectNames.All"] = DialectNames.All,
         ["RuntimeTarget.EfCore"] = EfCoreTargetNames,
+        ["RuntimeTarget.RawSql"] = RawSqlTargetNames,
     };
+
+    /// <summary>生 SQL の口を持つ実装先の名前（機能 × 実装先の行列で <c>RawSqlBinding</c> を担当する実装先）</summary>
+    private static string[] RawSqlTargetNames =>
+        [
+            .. typeof(BranchAxisLedgerTests)
+                .Assembly.GetTypes()
+                .SelectMany(type => type.GetCustomAttributes<RuntimeCellAttribute>(false))
+                .Where(cell => cell.Feature == RuntimeFeatures.RawSqlBinding)
+                .Select(cell => cell.Target.ToString())
+                .Distinct(StringComparer.Ordinal),
+        ];
 
     /// <summary>実装先の正本のうち EF Core 版のもの（RuntimeTargets の性質から引く）</summary>
     private static string[] EfCoreTargetNames =>
@@ -947,7 +960,39 @@ public sealed class BranchAxisLedgerTests
                 ),
             // 2 つめの文脈の接続の持ち主の表は、行がドライバの実装先で流れ、ドライバに依らない形の Id がその形の行の実装先の和をまとめて名指す
             [BranchAxisLedgerEntries.HeldBackRows] = HeldBackOwnershipRows.LedgerTargets,
+            // 生 SQL の行は、流す方言の実装先で流れる（コマンドの形の行は、行のドライバを使う実装先）
+            [BranchAxisLedgerEntries.RawSqlRows] = RawSqlBindingRows.LedgerTargets,
+            [BranchAxisLedgerEntries.RawSqlCommands] = RawSqlCommandRows.LedgerTargets,
+            // 列の値の読み書きの行は、表ごとに決まった実装先で流れる
+            [BranchAxisLedgerEntries.SqliteColumnEdge] = RunsOn(
+                SqliteColumnEdgeRows.Table.Select(row => row.Id),
+                RuntimeTarget.AdoSqlite,
+                RuntimeTarget.EfCoreSqlite
+            ),
+            [BranchAxisLedgerEntries.SqlServerTextParameter] = RunsOn(
+                SqlServerTextParameterRows.Table.Select(row => row.Id),
+                RuntimeTarget.AdoSqlServer
+            ),
+            [BranchAxisLedgerEntries.SqlServerCodePageText] = RunsOn(
+                CrudParityAdoSqlServerCodePageTextRuntimeTests.Table.Select(row => row.Id),
+                RuntimeTarget.AdoSqlServer
+            ),
         };
+
+    /// <summary>どの行も同じ実装先で流れる表</summary>
+    /// <param name="ids">行の Id</param>
+    /// <param name="targets">流れる実装先</param>
+    private static IReadOnlyDictionary<string, IReadOnlySet<string>> RunsOn(
+        IEnumerable<string> ids,
+        params RuntimeTarget[] targets
+    ) =>
+        ids.ToDictionary(
+            id => id,
+            _ =>
+                (IReadOnlySet<string>)
+                    targets.Select(target => target.ToString()).ToHashSet(StringComparer.Ordinal),
+            StringComparer.Ordinal
+        );
 
     /// <summary>直結の SQLite の端末だけで流れる行の表</summary>
     private static IReadOnlyDictionary<string, IReadOnlySet<string>> DirectOnly(

@@ -7,6 +7,13 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 
 - 生成ランタイムの SqlParameter は `[SqlColumnType]` 属性由来の明示型にする。
 - 文字列 Size の「宣言長超過なら値長」ガードを固定 Size にしてはいけない。サイレントなデータ破損を招く。
+- 保存とキーの WHERE の値（`AddColumnParameter`）は、Unicode でない列（varchar・char・text）へ ASCII の外の文字を含む値を送るときだけ `nvarchar` で束縛する（4,000 字を超えれば max。判定は `QueryValueFits` と同じ `HasNonAsciiText`）。
+  - 理由：SqlClient は varchar の値を接続（データベース）の既定の照合順序のコードページで書くので、照合順序の違う列（Japanese_CI_AS・UTF-8 など）が持てる文字まで `??` で保存され、キーも引けない。`nvarchar` ならサーバーが列のコードページへ変換する。
+  - ASCII だけの値を列の型のまま送るのは、索引の seek を保つため。`SQL_` で始まる照合順序の varchar の列は、`nvarchar` の値と比べると列の側が変換されて scan になる（Windows の照合順序は seek のまま）。
+  - 列のコードページに無い文字のキーは `?` で保存され、`nvarchar` の WHERE では元の文字で引けない（決めた仕様）。varchar で比べると、同じく `??` になる別のキー（日本と中国）が同じ行に当たる。
+  - 列の長さを超えた分が全角の空白の値は、列のコードページで半角の空白になる列（1252）でだけ落ちて保存され、その文字を持つ列（Japanese_CI_AS）では断られる。BulkInsert はどちらでも断る。
+  - EF Core 版は `IsUnicode(false)` の列へ既定のコードページで送るまま（docs の `code-generation-backends`。台帳の Pending）。
+  - ガード：`table:SqlServerTextParameter`（パラメータの形。Docker なし）・`table:SqlServerCodePageText`（書く口とキーの引き当て。実 SQL Server）。
 - 式の翻訳の WHERE の値（`EntitySaveMetadata.AddQueryParameter` → `AddQueryColumnParameter`）は、値が列の SQL の型にそのまま入るときだけ列の型で束縛し、入らないときは値の型で束縛する（判定は `QueryValueFits` の 1 か所・値そのもので見る）。
   - 入らない値：整数の列（tinyint・smallint・int・bigint）と整数でない数・範囲の外の整数、整数の列とすべての float・double の値（整数ちょうどでも入らない）、real の列と単精度で正確でない double（float へ変換して戻すと値が変わるもの＝0.1・float の範囲の外・非正規化数）、decimal(p,s) の列と末尾の 0 を除いた小数の桁が s を超える値・整数部の桁が p−s を超える値、money・smallmoney の列と型の範囲（money は ±922,337,203,685,477.5807〔下限は .5808〕、smallmoney は ±214,748.3647〔下限は .3648〕）の外の値・小数が 4 桁を超える値、date の列と時刻つきの DateTime、datetime の列と列が読み戻せない値（下の datetime・smalldatetime の項）、smalldatetime の列と分ちょうどでない値・範囲（1900-01-01 00:00〜2079-06-06 23:59）の外の値、Unicode でない文字列の列（varchar・char・text）と ASCII の外の文字を含む値。ほかの型と null は列の型のまま。
   - 理由：比較の値が列の型に入らないことがある（C# は整数の列を double・long へ拡大して比べる。手書きの LINQ の `x.Tiny < 300`・簡易 DSL の `qty < 1.5`・int の列と long のリストの IN）。列の型で束縛すると SqlClient かサーバーが値を先に変換し（切り捨て・丸め・`?` への置き換え）、C#・EF Core・インメモリと違う行を返すか、オーバーフローの例外になる。値の型で束縛すると、サーバーが列の側を変換して値のまま比べる。

@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using QuickER.CodeGen.CSharp;
 using QuickER.Tests.GeneratedFixture;
 using Xunit;
 
@@ -24,8 +27,16 @@ public sealed class SqliteValueConversionFixtureDriftTests
     )]
     public void CommittedSqliteValueConversionFixture_MatchesRegeneratedOutput()
     {
+        var diagram = SqliteValueConversionFixtureDefinition.Build();
+        var columnTypes = SqliteValueConversionFixtureDefinition.ResolveColumnTypes(diagram);
+
         FixtureDriftHarness.VerifyOrRegenerate(
-            SqliteValueConversionFixtureDefinition.Build(),
+            diagram,
+            columnTypes,
+            new Dictionary<string, IReadOnlyDictionary<Guid, CSharpTypeInfo>>
+            {
+                ["sqlite"] = columnTypes,
+            },
             SqliteValueConversionFixtureDefinition.Options,
             SqliteValueConversionFixtureDefinition.OutputFileName,
             "コミット済み SQLite 値変換フィクスチャが現在のテンプレート出力と乖離しています。"

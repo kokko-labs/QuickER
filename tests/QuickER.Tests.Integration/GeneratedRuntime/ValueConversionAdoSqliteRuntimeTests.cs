@@ -403,6 +403,116 @@ public sealed class ValueConversionAdoSqliteRuntimeTests : IAsyncLifetime
         }
     }
 
+    /// <summary>
+    /// 生成したエンティティの ulong の列（主キー・外部キー・列・NULL 許容の列）は、取得の口・Include・名前付きクエリの
+    /// どれで読んでも、書いた値になることを検証する
+    /// </summary>
+    /// <remarks>
+    /// Microsoft.Data.Sqlite は long を超える ulong を同じビットの負の long で書くので、戻さずに変換すると範囲の外として断り、
+    /// 書いた行を二度と読めない。値の水準は手書きのエンティティの表（<see cref="SqliteColumnEdgeRows"/>）と同じもの。
+    /// </remarks>
+    /// <param name="name">値の名前</param>
+    [Theory(
+        DisplayName = "[SQLite/値変換] 生成したエンティティの ulong の列は、Include と名前付きクエリでも書いた値に読む"
+    )]
+    [MemberData(
+        nameof(SqliteColumnEdgeRows.UnsignedNames),
+        MemberType = typeof(SqliteColumnEdgeRows)
+    )]
+    public async Task GeneratedUnsignedColumns_ReadTheSameOnEveryPath(string name)
+    {
+        var value = SqliteColumnEdgeRows.UnsignedValues[name];
+        var meters = _provider.GetRequiredService<IMeterRepository>();
+        var readings = _provider.GetRequiredService<IReadingRepository>();
+        var key = MeterIdValue.Create(value);
+        var written = new MeterEntity
+        {
+            MeterId = key,
+            Total = TotalValue.Create(value),
+            Peak = PeakValue.Create(value),
+            Readings =
+            {
+                new ReadingEntity { ReadingId = ReadingIdValue.Create(1), MeterId = key },
+            },
+        };
+        written.MarkAdded(true);
+        (await meters.SaveAsync(written, cancellationToken: Ct)).Count.Should().Be(2);
+
+        foreach (
+            var (path, readAsync) in new (string, Func<Task<MeterEntity?>>)[]
+            {
+                ("GetById", () => meters.GetByIdAsync(key, Ct)),
+                ("GetAll", async () => (await meters.GetAllAsync(Ct)).Single()),
+                (
+                    "Query",
+                    async () =>
+                        (
+                            await meters
+                                .Query()
+                                .Where(meter => meter.MeterId == key)
+                                .ToListAsync(Ct)
+                        ).Single()
+                ),
+                (
+                    "Include の親",
+                    async () =>
+                        (
+                            await meters.Query().Include(meter => meter.Readings).ToListAsync(Ct)
+                        ).Single()
+                ),
+                (
+                    "名前付きクエリ",
+                    async () =>
+                        (await meters.GetByTotalAsync(TotalValue.Create(value), Ct)).Single()
+                ),
+                (
+                    "名前付きクエリの Include の親",
+                    async () => (await readings.GetWithMeterAsync(Ct)).Single().Meter
+                ),
+                (
+                    "生 SQL",
+                    async () =>
+                        (
+                            await meters.QueryBySqlAsync(
+                                "SELECT * FROM \"meters\"",
+                                cancellationToken: Ct
+                            )
+                        ).Single()
+                ),
+            }
+        )
+        {
+            var read = (await readAsync())!;
+            (read.MeterId.Value, read.Total.Value, read.Peak?.Value)
+                .Should()
+                .Be((value, value, (ulong?)value), path);
+        }
+
+        foreach (
+            var (path, readAsync) in new (string, Func<Task<ReadingEntity>>)[]
+            {
+                (
+                    "Include の子",
+                    async () =>
+                        (await meters.Query().Include(meter => meter.Readings).ToListAsync(Ct))
+                            .Single()
+                            .Readings.Single()
+                ),
+                (
+                    "名前付きクエリの Include の子",
+                    async () =>
+                        (await meters.GetByTotalAsync(TotalValue.Create(value), Ct))
+                            .Single()
+                            .Readings.Single()
+                ),
+                ("名前付きクエリの行", async () => (await readings.GetWithMeterAsync(Ct)).Single()),
+            }
+        )
+        {
+            (await readAsync()).MeterId.Value.Should().Be(value, path);
+        }
+    }
+
     /// <summary>生 SQL 射影の受け皿 DTO（素の CLR 型で受ける）</summary>
     private sealed class ProbeProjection
     {

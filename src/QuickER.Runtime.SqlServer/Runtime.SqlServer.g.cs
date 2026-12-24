@@ -5167,10 +5167,7 @@ public sealed class EntitySaveMetadata
         Type propertyType
     )
     {
-        var iface = Array.Find(
-            propertyType.GetInterfaces(),
-            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
-        );
+        var iface = ValueObjectInterface(propertyType);
 
         if (iface is null)
         {
@@ -5373,21 +5370,27 @@ public sealed class EntitySaveMetadata
     /// <exception cref="InvalidOperationException">A required SELECT column is missing from the result set.</exception>
     public RawSqlRowPlan CreateRawSqlRowPlan(SqlDataReader reader)
     {
-        int[] selectOrdinals;
+        var names = new string[reader.FieldCount];
 
-        // The exception thrown for an unknown column reference differs by data reader implementation
-        // (IndexOutOfRangeException vs ArgumentOutOfRangeException), so both are caught
-        try
+        for (var i = 0; i < names.Length; i++)
         {
-            selectOrdinals = SelectOrdinals(reader);
+            names[i] = reader.GetName(i);
         }
-        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentOutOfRangeException)
+
+        var selectOrdinals = new int[SelectColumns.Count];
+
+        for (var i = 0; i < selectOrdinals.Length; i++)
         {
-            throw new InvalidOperationException(
-                $"The raw SQL SELECT must include the {KeyProperty.ReflectedType?.Name} columns ({ColumnList}); use SELECT * or list all columns. "
-                    + $"The result set is missing a column: {ex.Message}",
-                ex
-            );
+            var columnName = SelectColumns[i].ColumnName;
+            selectOrdinals[i] = FirstOrdinal(names, columnName);
+
+            if (selectOrdinals[i] < 0)
+            {
+                throw new InvalidOperationException(
+                    $"The raw SQL SELECT must include the {KeyProperty.ReflectedType?.Name} columns ({ColumnList}); use SELECT * or list all columns. "
+                        + $"The result set is missing a column: {columnName}"
+                );
+            }
         }
 
         if (ExcludedProperties.Count == 0)
@@ -5400,12 +5403,13 @@ public sealed class EntitySaveMetadata
         }
 
         // Excluded (unbounded binary) columns are optional, so they are matched against the reader's own column names
-        var ordinalsByName = RawReaderOrdinals(reader);
         var excluded = new List<(PropertyInfo Property, int Ordinal)>();
 
         foreach (var property in ExcludedProperties)
         {
-            if (ordinalsByName.TryGetValue(ColumnNameByProperty[property], out var ordinal))
+            var ordinal = FirstOrdinal(names, ColumnNameByProperty[property]);
+
+            if (ordinal >= 0)
             {
                 excluded.Add((property, ordinal));
             }
@@ -5441,6 +5445,13 @@ public sealed class EntitySaveMetadata
         entity.RowState = RowState.Unchanged;
         return entity;
     }
+
+    /// <summary>The <c>IValueObject&lt;TSelf, TValue&gt;</c> interface of a value object type (<c>null</c> for any other type)</summary>
+    private static Type? ValueObjectInterface(Type type) =>
+        Array.Find(
+            type.GetInterfaces(),
+            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+        );
 
     /// <summary>
     /// Sets a column value read from the reader onto the target property (the shared row-mapping step). <c>DBNull</c>
@@ -5525,21 +5536,22 @@ public sealed class EntitySaveMetadata
         where TEntity : EntityBaseCore, new() =>
         MapEntityFromRawSql<TEntity>(reader, CreateRawSqlRowPlan(reader));
 
-    /// <summary>Enumerates the data reader's column name to ordinal map once, case-insensitively (used to detect excluded columns in raw SQL results).</summary>
-    /// <remarks>A name that appears twice keeps its first ordinal, which is what <c>GetOrdinal</c> - and therefore the previous name-based lookup - resolves it to.</remarks>
-    private static Dictionary<string, int> RawReaderOrdinals(SqlDataReader reader)
+    /// <summary>Finds a column of a raw SQL result set: the first one spelled exactly like the name, or else the first one that differs only in case (-1 when there is none).</summary>
+    /// <remarks>
+    /// The drivers' <c>GetOrdinal</c> does not agree on a name that appears twice (the first one, the last one, or an error), so
+    /// it is not used for a statement the user wrote. The raw SQL projection resolves its columns by this same rule
+    /// (<c>RawSqlMapper</c>): never change the rule in one place only.
+    /// </remarks>
+    private static int FirstOrdinal(string[] names, string columnName)
     {
-        var ordinals = new Dictionary<string, int>(
-            reader.FieldCount,
-            StringComparer.OrdinalIgnoreCase
-        );
+        var exact = Array.IndexOf(names, columnName);
 
-        for (var i = 0; i < reader.FieldCount; i++)
-        {
-            ordinals.TryAdd(reader.GetName(i), i);
-        }
-
-        return ordinals;
+        return exact >= 0
+            ? exact
+            : Array.FindIndex(
+                names,
+                name => string.Equals(name, columnName, StringComparison.OrdinalIgnoreCase)
+            );
     }
 
     /// <summary>
@@ -5800,6 +5812,12 @@ public sealed class EntitySaveMetadata
     /// [SqlColumnType] attribute. When the attribute is absent (hand-written entities, unknown types), falls back to
     /// AddWithValue.
     /// </summary>
+    /// <remarks>
+    /// Text with a character outside ASCII goes to a non-Unicode column (varchar, char, text) as nvarchar: SqlClient encodes a
+    /// varchar parameter before sending it and turns a character it cannot encode into '?', while the server converts nvarchar
+    /// with the column's own collation. ASCII-only text keeps the column's type, so a key lookup can still seek the index
+    /// whatever the collation.
+    /// </remarks>
     /// <param name="command">The command to add the parameter to</param>
     /// <param name="name">The parameter name (with the @ prefix)</param>
     /// <param name="property">The property corresponding to the target column (the basis for typing)</param>
@@ -5833,7 +5851,8 @@ public sealed class EntitySaveMetadata
                 var other => other,
             }
             : attribute.DbType;
-        var parameter = new SqlParameter(name, dbType);
+        var asUnicode = IsNonUnicodeText(attribute.DbType) && HasNonAsciiText(rawValue);
+        var parameter = new SqlParameter(name, asUnicode ? SqlDbType.NVarChar : dbType);
 
         // String/binary Size safety guard: when the declared length is positive and the value length is within it,
         // use the declared length; when the value exceeds the declared length, use the value length as Size
@@ -5853,6 +5872,12 @@ public sealed class EntitySaveMetadata
                 _ => 0,
             };
             parameter.Size = valueLength > attribute.Size ? valueLength : attribute.Size;
+
+            // varchar declares up to 8,000 characters, nvarchar up to 4,000 (beyond that it is nvarchar(max))
+            if (asUnicode && parameter.Size > 4000)
+            {
+                parameter.Size = valueLength > 4000 ? -1 : 4000;
+            }
         }
 
         if (attribute.Precision > 0)
@@ -5996,10 +6021,17 @@ public sealed class EntitySaveMetadata
             SqlDbType.Date => value is not DateTime dateTime || dateTime.TimeOfDay == TimeSpan.Zero,
             SqlDbType.DateTime => value is not DateTime legacy || FitsDateTime(legacy),
             SqlDbType.SmallDateTime => value is not DateTime small || FitsSmallDateTime(small),
-            SqlDbType.VarChar or SqlDbType.Char or SqlDbType.Text => value is not string text
-                || text.All(char.IsAscii),
+            SqlDbType.VarChar or SqlDbType.Char or SqlDbType.Text => !HasNonAsciiText(value),
             _ => true,
         };
+
+    /// <summary>Whether the type holds text in the code page of the column's collation (varchar, char, text)</summary>
+    private static bool IsNonUnicodeText(SqlDbType dbType) =>
+        dbType is SqlDbType.VarChar or SqlDbType.Char or SqlDbType.Text;
+
+    /// <summary>Whether the value is text with a character outside ASCII (the one judgment writes, key lookups, and conditions share)</summary>
+    private static bool HasNonAsciiText(object? value) =>
+        value is string text && text.AsSpan().ContainsAnyExceptInRange((char)0x00, (char)0x7F);
 
     /// <summary>The first value of a datetime column (1753-01-01)</summary>
     private static readonly DateTime DateTimeMin = new(1753, 1, 1);

@@ -68,6 +68,19 @@ internal static class RowBaselineTables
             BaselineTable.Of(SyncModelCoverage, SyncModelCoverageRows.Table),
             // EF Core 版の 2 つめの文脈を戻した後の接続の持ち主（ef-core の領域）
             BaselineTable.Of(HeldBackOwnership, HeldBackOwnershipRows.Table),
+            // 生 SQL の引数と結果・コマンドの形（raw-sql の領域）
+            BaselineTable.Of(BranchAxisLedgerEntries.RawSqlRows, RawSqlBindingRows.Table),
+            BaselineTable.Of(BranchAxisLedgerEntries.RawSqlCommands, RawSqlCommandRows.Table),
+            // 列の値の読み書き（raw-sql の領域）
+            BaselineTable.Of(BranchAxisLedgerEntries.SqliteColumnEdge, SqliteColumnEdgeRows.Table),
+            BaselineTable.Of(
+                BranchAxisLedgerEntries.SqlServerTextParameter,
+                SqlServerTextParameterRows.Table
+            ),
+            BaselineTable.Of(
+                BranchAxisLedgerEntries.SqlServerCodePageText,
+                CrudParityAdoSqlServerCodePageTextRuntimeTests.Table
+            ),
             // EditModel の照会の実装先ごとの答え（editmodel の領域）
             BaselineTable.Of(EditModelRepositoryCheck, EditModelRepositoryCheckRows.Table),
             // サーバーに届かない判定と結果不明の包み（remote の領域）

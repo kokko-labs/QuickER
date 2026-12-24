@@ -399,9 +399,10 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
 
         try
         {
+            var value = EntitySaveMetadata.RestoreUnsigned(rawKey, keyType);
             return typeof(IValueObjectCore).IsAssignableFrom(keyType)
-                ? SqlValueObjectActivator.Wrap(rawKey, keyType)!
-                : RawValueConverter.ConvertRaw(rawKey, keyType);
+                ? SqlValueObjectActivator.Wrap(value, keyType)!
+                : RawValueConverter.ConvertRaw(value, keyType);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -5749,10 +5750,10 @@ public sealed class EntitySaveMetadata
         new[] { typeof(int) }
     )!;
 
-    /// <summary>Resolved <see cref="MethodInfo"/> of <see cref="DbDataReader.GetValue(int)"/> (used as the fallback for columns that cannot be type-specialized).</summary>
-    private static readonly MethodInfo _getValueMethod = typeof(DbDataReader).GetMethod(
-        nameof(DbDataReader.GetValue),
-        new[] { typeof(int) }
+    /// <summary>Resolved <see cref="MethodInfo"/> of <see cref="ReadStoredValue"/> (used as the fallback for columns that cannot be type-specialized).</summary>
+    private static readonly MethodInfo _readStoredValueMethod = typeof(EntitySaveMetadata).GetMethod(
+        nameof(ReadStoredValue),
+        BindingFlags.NonPublic | BindingFlags.Static
     )!;
 
     /// <summary>Resolved <see cref="MethodInfo"/> of <see cref="SetColumnValue"/> (called as the fallback for columns that cannot be type-specialized).</summary>
@@ -5833,10 +5834,7 @@ public sealed class EntitySaveMetadata
         Type propertyType
     )
     {
-        var iface = Array.Find(
-            propertyType.GetInterfaces(),
-            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
-        );
+        var iface = ValueObjectInterface(propertyType);
 
         if (iface is null)
         {
@@ -5989,7 +5987,12 @@ public sealed class EntitySaveMetadata
             _setColumnValueMethod,
             Expression.Convert(entityExpr, typeof(EntityBaseCore)),
             Expression.Constant(property, typeof(PropertyInfo)),
-            Expression.Call(readerParam, _getValueMethod, ordinal)
+            Expression.Call(
+                _readStoredValueMethod,
+                readerParam,
+                ordinal,
+                Expression.Constant(propertyType, typeof(Type))
+            )
         );
     }
 
@@ -6039,21 +6042,27 @@ public sealed class EntitySaveMetadata
     /// <exception cref="InvalidOperationException">A required SELECT column is missing from the result set.</exception>
     public RawSqlRowPlan CreateRawSqlRowPlan(SqliteDataReader reader)
     {
-        int[] selectOrdinals;
+        var names = new string[reader.FieldCount];
 
-        // The exception thrown for an unknown column reference differs by data reader implementation
-        // (IndexOutOfRangeException vs ArgumentOutOfRangeException), so both are caught
-        try
+        for (var i = 0; i < names.Length; i++)
         {
-            selectOrdinals = SelectOrdinals(reader);
+            names[i] = reader.GetName(i);
         }
-        catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentOutOfRangeException)
+
+        var selectOrdinals = new int[SelectColumns.Count];
+
+        for (var i = 0; i < selectOrdinals.Length; i++)
         {
-            throw new InvalidOperationException(
-                $"The raw SQL SELECT must include the {KeyProperty.ReflectedType?.Name} columns ({ColumnList}); use SELECT * or list all columns. "
-                    + $"The result set is missing a column: {ex.Message}",
-                ex
-            );
+            var columnName = SelectColumns[i].ColumnName;
+            selectOrdinals[i] = FirstOrdinal(names, columnName);
+
+            if (selectOrdinals[i] < 0)
+            {
+                throw new InvalidOperationException(
+                    $"The raw SQL SELECT must include the {KeyProperty.ReflectedType?.Name} columns ({ColumnList}); use SELECT * or list all columns. "
+                        + $"The result set is missing a column: {columnName}"
+                );
+            }
         }
 
         if (ExcludedProperties.Count == 0)
@@ -6066,12 +6075,13 @@ public sealed class EntitySaveMetadata
         }
 
         // Excluded (unbounded binary) columns are optional, so they are matched against the reader's own column names
-        var ordinalsByName = RawReaderOrdinals(reader);
         var excluded = new List<(PropertyInfo Property, int Ordinal)>();
 
         foreach (var property in ExcludedProperties)
         {
-            if (ordinalsByName.TryGetValue(ColumnNameByProperty[property], out var ordinal))
+            var ordinal = FirstOrdinal(names, ColumnNameByProperty[property]);
+
+            if (ordinal >= 0)
             {
                 excluded.Add((property, ordinal));
             }
@@ -6100,13 +6110,81 @@ public sealed class EntitySaveMetadata
         // (the pre-resolved pairs of SelectProperties) are mapped
         for (var i = 0; i < plan.SelectOrdinals.Length; i++)
         {
-            SetColumnValue(entity, SelectColumns[i].Property, reader.GetValue(plan.SelectOrdinals[i]));
+            var property = SelectColumns[i].Property;
+            SetColumnValue(
+                entity,
+                property,
+                ReadStoredValue(reader, plan.SelectOrdinals[i], property.PropertyType)
+            );
         }
 
         // Rows read from the database are treated as unchanged (later edits transition them to Updated)
         entity.RowState = RowState.Unchanged;
         return entity;
     }
+
+    /// <summary>Reads the value of an entity column, undoing the two storage forms of SQLite that lose the property's value when converted from what <c>GetValue</c> returns.</summary>
+    /// <remarks>
+    /// <para>
+    /// A decimal in a REAL column comes back as a double, and converting a double to decimal rounds it to 15 digits. The
+    /// driver's <c>GetDecimal</c> keeps the 17 digits SQLite writes, and it is what <c>GetByIdAsync</c> reads through. A value
+    /// it cannot read is left as the double, so that the conversion after this reports it with the column's name.
+    /// </para>
+    /// <para>
+    /// A ulong beyond long's range is stored as the long of the same bits (see <see cref="RestoreUnsigned"/>).
+    /// </para>
+    /// <para>
+    /// Only an entity's column is read this way. A raw SQL scalar or projection may be an expression, whose digits beyond the
+    /// 15th are the noise of the calculation and whose negative result is a negative number.
+    /// </para>
+    /// </remarks>
+    /// <param name="reader">The reader positioned on the row</param>
+    /// <param name="ordinal">The ordinal of the column</param>
+    /// <param name="propertyType">The type of the property the column maps to</param>
+    private static object ReadStoredValue(DbDataReader reader, int ordinal, Type propertyType)
+    {
+        var value = reader.GetValue(ordinal);
+
+        if (value is double && StoredValueType(propertyType) == typeof(decimal))
+        {
+            try
+            {
+                return reader.GetDecimal(ordinal);
+            }
+            catch (Exception ex) when (ex is OverflowException or FormatException)
+            {
+                return value;
+            }
+        }
+
+        return RestoreUnsigned(value, propertyType);
+    }
+
+    /// <summary>Restores a ulong beyond long's range from the negative long of the same bits, the form Microsoft.Data.Sqlite binds it in. Any other value is returned as is.</summary>
+    /// <param name="value">The value read from SQLite</param>
+    /// <param name="propertyType">The type of the property the value maps to (an enum over ulong included)</param>
+    internal static object RestoreUnsigned(object value, Type propertyType) =>
+        value is long and < 0 && Type.GetTypeCode(StoredValueType(propertyType)) == TypeCode.UInt64
+            ? unchecked((ulong)(long)value)
+            : value;
+
+    /// <summary>The type of the value a property stores: without the nullable wrapper, and the underlying type of a value object</summary>
+    private static Type StoredValueType(Type propertyType) =>
+        _storedValueTypeCache.GetOrAdd(
+            propertyType,
+            static type =>
+                Nullable.GetUnderlyingType(type) ?? ValueObjectInterface(type)?.GetGenericArguments()[1] ?? type
+        );
+
+    /// <summary>Caches <see cref="StoredValueType"/> per property type.</summary>
+    private static readonly ConcurrentDictionary<Type, Type> _storedValueTypeCache = new();
+
+    /// <summary>The <c>IValueObject&lt;TSelf, TValue&gt;</c> interface of a value object type (<c>null</c> for any other type)</summary>
+    private static Type? ValueObjectInterface(Type type) =>
+        Array.Find(
+            type.GetInterfaces(),
+            i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+        );
 
     /// <summary>
     /// Sets a column value read from the reader onto the target property (the shared row-mapping step). <c>DBNull</c>
@@ -6200,21 +6278,22 @@ public sealed class EntitySaveMetadata
         where TEntity : EntityBaseCore, new() =>
         MapEntityFromRawSql<TEntity>(reader, CreateRawSqlRowPlan(reader));
 
-    /// <summary>Enumerates the data reader's column name to ordinal map once, case-insensitively (used to detect excluded columns in raw SQL results).</summary>
-    /// <remarks>A name that appears twice keeps its first ordinal, which is what <c>GetOrdinal</c> - and therefore the previous name-based lookup - resolves it to.</remarks>
-    private static Dictionary<string, int> RawReaderOrdinals(SqliteDataReader reader)
+    /// <summary>Finds a column of a raw SQL result set: the first one spelled exactly like the name, or else the first one that differs only in case (-1 when there is none).</summary>
+    /// <remarks>
+    /// The drivers' <c>GetOrdinal</c> does not agree on a name that appears twice (the first one, the last one, or an error), so
+    /// it is not used for a statement the user wrote. The raw SQL projection resolves its columns by this same rule
+    /// (<c>RawSqlMapper</c>): never change the rule in one place only.
+    /// </remarks>
+    private static int FirstOrdinal(string[] names, string columnName)
     {
-        var ordinals = new Dictionary<string, int>(
-            reader.FieldCount,
-            StringComparer.OrdinalIgnoreCase
-        );
+        var exact = Array.IndexOf(names, columnName);
 
-        for (var i = 0; i < reader.FieldCount; i++)
-        {
-            ordinals.TryAdd(reader.GetName(i), i);
-        }
-
-        return ordinals;
+        return exact >= 0
+            ? exact
+            : Array.FindIndex(
+                names,
+                name => string.Equals(name, columnName, StringComparison.OrdinalIgnoreCase)
+            );
     }
 
     /// <summary>
@@ -6342,26 +6421,12 @@ public sealed class EntitySaveMetadata
 
     /// <summary>Maps one data reader row to an entity (without a type argument) (pre-resolved ordinal variant). Used to materialize entities for multi-query Include.</summary>
     /// <remarks>
-    /// Same column-to-property binding as <c>MapEntity</c>, but created without a generic constraint because the Include
-    /// loader works with runtime <see cref="Type"/> values. <paramref name="ordinals"/> is resolved once before the row loop via <see cref="SelectOrdinals"/>.
+    /// Same materializer as <c>MapEntity</c>, so a row reads the same from <c>Query()</c> and from <c>GetByIdAsync</c>,
+    /// but created without a generic constraint because the Include loader works with runtime <see cref="Type"/> values.
+    /// <paramref name="ordinals"/> is resolved once before the row loop via <see cref="SelectOrdinals"/>.
     /// </remarks>
-    public EntityBaseCore MapEntityObject(DbDataReader reader, int[] ordinals)
-    {
-        var entity = (EntityBaseCore)Activator.CreateInstance(EntityType)!;
-
-        // Unbounded binary columns are excluded from SELECT by default, so only SelectColumns
-        // (the pre-resolved pairs of SelectProperties) are mapped
-        // SetColumnValue re-wraps a value object and coerces a plain column from the SQLite storage type, and names the
-        // column when the stored value cannot be mapped (a value object that rejects it, a text that is not a date)
-        for (var i = 0; i < SelectColumns.Count; i++)
-        {
-            SetColumnValue(entity, SelectColumns[i].Property, reader.GetValue(ordinals[i]));
-        }
-
-        // Rows read from the database are treated as unchanged (later edits transition them to Updated)
-        entity.RowState = RowState.Unchanged;
-        return entity;
-    }
+    public EntityBaseCore MapEntityObject(DbDataReader reader, int[] ordinals) =>
+        SelectMaterializer(reader, ordinals);
 
     /// <summary>Maps one data reader row to an entity (without a type argument) (single-row variant that resolves the SelectColumns ordinals on each call).</summary>
     public EntityBaseCore MapEntityObject(DbDataReader reader) =>
