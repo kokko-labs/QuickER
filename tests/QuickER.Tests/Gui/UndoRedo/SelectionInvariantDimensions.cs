@@ -40,7 +40,7 @@ internal static class SelectionInvariantDimensions
 
     /// <summary>網羅しない組の一覧</summary>
     /// <remarks>
-    /// 受け入れ（製品の事実）の 4 組だけ：一覧の Reset × {選択中のテーブル・選択中のリレーション・作成中の始点・行の選択候補}。
+    /// 受け入れ（製品の事実）の 5 組だけ：一覧の Reset × {選択中のテーブル・選択中のリレーション・作成中の始点・作成モード・行の選択候補}。
     /// 製品はこれらの一覧を Reset しない。<c>Entities</c> / <c>Relationships</c> を <c>Clear()</c> するのは
     /// <c>MainViewModel.ClearDiagramCollections</c>（MainViewModel.cs:2654）だけで、これは図の置換（<see cref="SelectionDetach.Replace"/>）の
     /// 経路で行がある。素の <c>Clear()</c> を使わないことは <c>src/QuickER.Gui/ViewModels/CLAUDE.md</c>「Clear と購読解除の順序」の決まり
@@ -66,6 +66,7 @@ internal static class SelectionInvariantDimensions
                             is nameof(SelectionPointer.SelectedEntity)
                                 or nameof(SelectionPointer.SelectedRelationship)
                                 or nameof(SelectionPointer.PendingRelationshipSource)
+                                or nameof(SelectionPointer.IsRelationshipMode)
                                 or nameof(SelectionPointer.Candidate)
                 ),
             ]
@@ -129,11 +130,12 @@ internal static class SelectionInvariantDimensions
             return true;
         }
 
-        // パネルを畳む・モードを抜けるのは表示とモードだけを変え、図の要素を外さない。外れるのは、作成モードの始点と、
+        // パネルを畳む・モードを抜けるのは表示とモードだけを変え、図の要素を外さない。外れるのは、作成モードとその始点・
         // パネルの中の一覧だけ
         return detach != nameof(SelectionDetach.CollapsePanel)
             || pointer
                 is nameof(SelectionPointer.PendingRelationshipSource)
+                    or nameof(SelectionPointer.IsRelationshipMode)
                     or nameof(SelectionPointer.TableListItems)
                     or nameof(SelectionPointer.RelationshipListItems);
     }

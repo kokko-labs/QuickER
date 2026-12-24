@@ -1,11 +1,10 @@
 using System.Text;
-using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.ViewModels;
 
 namespace QuickER.Services;
 
-/// <summary>テーブル名・カラム名の中の検索語を探し、置き換えた名前を作って、置けるかを判定する</summary>
+/// <summary>テーブル名・カラム名の中の検索語を探し、置き換えた名前を作る（置けるかは <see cref="NameRefusals"/> が決める）</summary>
 /// <remarks>
 /// 探すのは部分一致で、名前の同一性の判定ではない（同一性は <see cref="SchemaNames"/> が決める）。
 /// </remarks>
@@ -85,51 +84,6 @@ internal static class NameReplacement
             start + replacement.Length
         );
 
-    /// <summary>置き換えた後の名前を、ほかの名前に依らず置けない理由（置けるなら null）</summary>
-    /// <param name="oldName">置き換える前の名前</param>
-    /// <param name="newName">置き換えた後の名前（前後の空白を除いた形）</param>
-    /// <param name="isTable">テーブル名か（カラム名なら偽）</param>
-    /// <remarks>
-    /// <para>
-    /// 名前の設定口（<see cref="ViewModels.EntityViewModel.TableName"/>・<see cref="ViewModels.ColumnViewModel.Name"/>）は
-    /// 重複だけを断るので、ここを先に通さないと DDL の入口が断る名前が図に入る。1 件ずつの置換と一括の置換が同じ判定を通す。
-    /// </para>
-    /// <para>
-    /// 置き換える前から空だったスキーマ・テーブルの部分は理由にしない（この置換が空にしたのではないため）。
-    /// 識別子の長さの上限と表せない文字も理由にしない（プロパティパネルと同じく、受け付けて知らせる）。
-    /// </para>
-    /// </remarks>
-    public static NameReplacementRefusal? FindRefusal(string oldName, string newName, bool isTable)
-    {
-        if (newName.Length == 0)
-        {
-            return NameReplacementRefusal.Empty;
-        }
-
-        if (NameControlCharacters.Contains(newName))
-        {
-            return NameReplacementRefusal.ControlCharacter;
-        }
-
-        if (!isTable)
-        {
-            return null;
-        }
-
-        var (oldSchema, oldTable) = SchemaQualifiedName.Split(oldName);
-        var (newSchema, newTable) = SchemaQualifiedName.Split(newName);
-
-        return BecomesEmpty(oldSchema, newSchema) || BecomesEmpty(oldTable, newTable)
-            ? NameReplacementRefusal.EmptyTablePart
-            : null;
-
-        // スキーマの部分が無い（null）のは空ではない。無かった所に空の部分ができるのは、この置換が作った空
-        static bool BecomesEmpty(string? before, string? after) =>
-            after is not null
-            && string.IsNullOrWhiteSpace(after)
-            && (before is null || !string.IsNullOrWhiteSpace(before));
-    }
-
     /// <summary>改名を、名前付きクエリの条件へ当ててよい順に並べる</summary>
     /// <param name="renames">まとめて当てる改名</param>
     /// <remarks>
@@ -175,19 +129,6 @@ internal static class NameReplacement
 
         return ordered;
     }
-}
-
-/// <summary>置き換えた後の名前を置けない理由</summary>
-internal enum NameReplacementRefusal
-{
-    /// <summary>名前が空になる</summary>
-    Empty,
-
-    /// <summary>テーブル名のスキーマの部分か、テーブルの部分が空になる</summary>
-    EmptyTablePart,
-
-    /// <summary>改行などの、名前に置けない文字が入る</summary>
-    ControlCharacter,
 }
 
 /// <summary>テーブルかカラムの改名 1 件</summary>

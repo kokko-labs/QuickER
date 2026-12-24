@@ -194,6 +194,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isPropertyPanelVisible = true;
 
+    /// <summary>右のプロパティパネルの幅の下限</summary>
+    public const double MinPropertyPanelWidth = 300;
+
+    /// <summary>右のプロパティパネルの幅のバッキングフィールド（setter で下限に収める）</summary>
+    private double _propertyPanelWidth = PanelVisibilitySettings.DefaultPropertyPanelWidth;
+
+    /// <summary>右のプロパティパネルの幅（<see cref="MinPropertyPanelWidth"/> 以上）</summary>
+    /// <remarks>
+    /// 状態は GUI 設定へ永続化し、次回起動時に復元する。上限は無い。窓に収まらない幅でも境界は窓の中に残るので、
+    /// 利用者がドラッグで戻せる。
+    /// </remarks>
+    public double PropertyPanelWidth
+    {
+        get => _propertyPanelWidth;
+        set =>
+            SetProperty(
+                ref _propertyPanelWidth,
+                double.IsFinite(value)
+                    ? Math.Max(value, MinPropertyPanelWidth)
+                    : PanelVisibilitySettings.DefaultPropertyPanelWidth
+            );
+    }
+
     /// <summary>全画面表示（ウィンドウの枠を隠して画面いっぱいに広げる）かどうか（ツールバー・F11 から切替）</summary>
     /// <remarks>
     /// 隠すのはウィンドウの枠だけで、ツールバーとステータスバーは残す。パネルの表示切替（F9 / F10）と
@@ -530,7 +553,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RequestFitToWindow();
     }
 
-    /// <summary><see cref="ReplaceDiagram"/> の本体（クエリと要素の差し替え・履歴の破棄・一意制約の名前の決め直し）</summary>
+    /// <summary><see cref="ReplaceDiagram"/> の本体（クエリと要素の差し替え・選択と作成モードの解除・履歴の破棄・一意制約の名前の決め直し）</summary>
     private void ReplaceDiagramCore(
         IEnumerable<Entity> entities,
         IEnumerable<Relationship> relationships,
@@ -579,6 +602,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             SelectedEntity = null;
             SelectedRelationship = null;
             SelectedColumn = null;
+
+            // 作成モードは前の図の操作の続きなので、始点を選ぶ前でも解く（始点があれば、図から外れた時点で先に解けている）
+            CancelRelationshipMode();
         });
 
         if (clearUndoHistory)
@@ -1399,7 +1425,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // （Undo / Redo はスナップショットを当てるだけで、ここを通らない）
         if (nameChanged)
         {
-            OnNameEdited(constraint, name);
+            OnNameEdited(constraint, oldName: null, name);
         }
     }
 
@@ -1520,7 +1546,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 追跡を止めて当てたので DiagramChangeTracker.NameEdited は発火しない。名前の確定と同じ通知を初回の実行でだけ通す
         if (nameChanged && !string.IsNullOrEmpty(after.ConstraintName))
         {
-            OnNameEdited(relationship, after.ConstraintName);
+            OnNameEdited(relationship, oldName: null, after.ConstraintName);
         }
     }
 
@@ -3215,19 +3241,55 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Entities.FirstOrDefault(entity => entity.Id == entityId)?.TableName;
 
     /// <summary>
-    /// 利用者が名前を確定したとき、対象 DBMS の識別子の長さの上限を超えるか、表せない文字を含むなら、ステータスバーの一時通知で警告する
+    /// 利用者が名前を確定したとき、対象 DBMS が受け付けない名前であることと、名前付きクエリの条件が改名したカラムを
+    /// 指すようになったことを、ステータスバーの一時通知で知らせる
     /// </summary>
     /// <remarks>
-    /// 値は受け付ける（DDL・同期の入口が断る）。判定は入口と同じ <see cref="IdentifierLengthLimit.DescribeViolation"/> の
+    /// 値は受け付ける（上限は DDL・同期の入口が断る）。上限の判定は入口と同じ <see cref="IdentifierLengthLimit.DescribeViolation"/> の
     /// 条件（<see cref="IdentifierLengthLimit.CanRepresent"/> / <see cref="IdentifierLengthLimit.Fits"/> 系）を使い、写しを作らない。
     /// Undo / Redo・一括置換では発火しない（<see cref="DiagramChangeTracker.NameEdited"/>）。
     /// </remarks>
-    private void OnNameEdited(object target, string name)
+    /// <param name="target">名前を変えた要素（テーブル・カラム・リレーション・一意制約）</param>
+    /// <param name="oldName">元の名前（カラムの改名だけが使う。制約名では null でよい）</param>
+    /// <param name="name">新しい名前</param>
+    private void OnNameEdited(object target, string? oldName, string name)
     {
-        if (DescribeNameLimitViolation(name, target is EntityViewModel) is { } violation)
+        var rename =
+            target is ColumnViewModel column
+            && oldName is not null
+            && Entities.FirstOrDefault(entity => entity.Columns.Contains(column)) is { } owner
+                ? new ElementRename(owner, column, oldName, name)
+                : null;
+
+        if (DescribeNameEdit(name, target is EntityViewModel, rename) is { } message)
         {
-            NotifyStatus(violation);
+            NotifyStatus(message);
         }
+    }
+
+    /// <summary>名前の確定で知らせる文（上限の警告、条件が指すようになったことの順。どちらも無ければ null）</summary>
+    /// <param name="name">新しい名前</param>
+    /// <param name="isTable">テーブル名か</param>
+    /// <param name="columnRename">カラムの改名（カラムでなければ null）。条件が追従する前に呼ぶ</param>
+    private string? DescribeNameEdit(string name, bool isTable, ElementRename? columnRename)
+    {
+        List<string> sentences = [];
+
+        if (DescribeNameLimitViolation(name, isTable) is { } violation)
+        {
+            sentences.Add(violation);
+        }
+
+        if (columnRename is not null)
+        {
+            sentences.AddRange(
+                ConditionNewReferences
+                    .Find([columnRename], Queries)
+                    .Select(DescribeConditionNewReference)
+            );
+        }
+
+        return sentences.Count == 0 ? null : string.Join(" ", sentences);
     }
 
     /// <summary>対象 DBMS がその名前を受け付けないことの、UI 言語の説明（受け付けるなら null）</summary>
@@ -3271,16 +3333,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
 
     /// <summary>
-    /// プロパティパネルの名前（テーブル名・列名・一意制約の名前・外部キーの制約名）の書き換えを重複のため受け付けなかったことを、
+    /// プロパティパネルの名前（テーブル名・列名・一意制約の名前・外部キーの制約名）の書き換えを受け付けなかったことを、
     /// ステータスバーの一時通知で知らせる
     /// </summary>
     private void OnEntityNameChangeRejected(object? sender, NameChangeRejectedEventArgs e) =>
         NotifyStatus(
-            e.IsConstraintName
+            e.Refusal is { } refusal ? DescribeRefusedName(e, refusal)
+            : e.IsConstraintName
                 ? string.Format(Strings.Status_ConstraintNameRejected, e.RequestedName)
             : e.TableName is null ? string.Format(Strings.Status_TableNameRejected, e.ExistingName)
             : string.Format(Strings.Status_ColumnNameRejected, e.TableName, e.ExistingName)
         );
+
+    /// <summary>置けない名前の書き換えを受け付けなかったことの文（理由の文は検索の置換と同じ）</summary>
+    private static string DescribeRefusedName(NameChangeRejectedEventArgs e, NameRefusal refusal)
+    {
+        var reason = ReplaceNamesDialogViewModel.Describe(refusal);
+
+        return e.TableName is null
+            ? string.Format(Strings.Status_TableNameRefused, reason)
+            : string.Format(Strings.Status_ColumnNameRefused, reason, e.TableName, e.ExistingName);
+    }
 
     /// <summary>
     /// 一意制約へ付けようとする名前が、図の中のほかの制約名（外部キー・主キー・一意制約）とぶつかるか

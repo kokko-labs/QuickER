@@ -107,7 +107,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - ガード：`LayoutRefreshCountTests`（整列 3 種・整列の Undo / Redo・幅の自動調整・グループのドラッグの移動と取り消し・複数テーブルの削除とその Undo / Redo で「ミニマップの作り直し 1 回・キャンバスの通知 1 回」を 20 と 40 テーブルで、列ルールの適用回数、範囲が例外でも閉じること、NULL 許容の表示の切り替え・列名の変更・列の追加・KeyMark・追跡の割り当て）。mutation 実証済み。
 
 ### 選択・検索結果・作成中リレーションの解除
-- 作成中のリレーションの始点は `DetachEntityViewModel` が解く（始点が図から外れたら作成モードを解除。削除・Undo・一括置換・ツールボックスを畳むの全経路）。ガード：`SelectionInvariantTests`（行 `relationship-mode-*`・`selection-pending-relationship-source-*`）。
+- 作成中のリレーションの始点は `DetachEntityViewModel` が解く（始点が図から外れたら作成モードを解除。削除・Undo・一括置換・ツールボックスを畳むの全経路）。始点を選ぶ前のモードは図の要素を指さず、この解除に掛からないので、図の置き換え（`ReplaceDiagramCore`＝新規作成・取込・開く・自動再読込）が始点の有無に依らず解く。残すと、新しい図でテーブルを 2 回クリックしただけでリレーションができる。図の中の編集（始点でないテーブルの削除・追加の Undo）では解かない。ガード：`SelectionInvariantTests`（行 `relationship-mode-*`・`selection-pending-relationship-source-*`）。
 - 選択（`SelectedEntity` / `SelectedColumn` / `SelectedRelationship`）と検索結果（`SearchResults`）も同じ解除の箇所で外す。図に居る要素だけを指す。
   - 列だけが外れる経路（列の追加の Undo）は `OnEntityColumnsChangedForSelection`。Reset は選択中の列が図のどのテーブルにも無くなったときだけ外す。並べ替え（Move）では外さない。
   - 外さないと、プロパティパネルが追跡の外れた要素を編集し（履歴にも未保存にもならない）、Redo で同じインスタンスが記録のない編集ごと戻る。古い検索結果から選んで削除すると、`EntityQueryRemoval` が Id で取り除くため同じ Id の生きている表の名前付きクエリまで消える。
@@ -117,15 +117,18 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 
 ## 名前の置換
 - 検索の「置換」（1 件ずつ・`ReplaceCurrentMatch`）と「一括置換」（`ReplaceAllMatches`）は、テーブル名とカラム名だけを変える。置けない名前は、理由を出して断る（黙って飛ばさない）。
-- 新しい名前の計算と、空・制御文字の理由は `NameReplacement` だけが持つ。写すと 1 件ずつと一括で置ける名前が割れる。名前が変わらない一致には理由を出さない（`ElementRename.ChangesName`）。
+- 新しい名前の計算は `NameReplacement`、空・制御文字の理由は Model の `NameRefusals`（名前の欄・ツールと同じ判定）だけが持つ。写すと 1 件ずつと一括で置ける名前が割れる。名前が変わらない一致には理由を出さない（`ElementRename.ChangesName`）。
 - 一括は `RenameElementsCommand` 1 つで履歴 1 件にする。
   - 名前は重複の検査を通さずに当てる（検査を通すと、`a1 → a2` と `a2 → a3` の連鎖が途中の形で断られる）。最後の形に重複が無いことは、一覧（`ReplaceNamesDialogViewModel`）が選択の変わるたびに確かめる。
   - 改名の通知は全部の名前を当てた後に 1 回だけ、`NameReplacement.InConditionOrder` の順で出す（Undo は逆の順・逆の向き）。1 件ずつ出すと、連鎖で書き換えた条件の列名がもう一度書き換わる。
 - 改名で条件が別の列を指す形のうち、断るのは同じ一括の中で起きるものだけ（`ab1 → 1` は条件で読めず `ab1` が残り、別の行が `ab1` になる。後の行を選べなくする）。同じ 1 回の操作の中で QuickER 自身が別の列を指させることになるため。
-  - 前から条件に残っていた、もう無い列の名前へ変える改名は、一括・1 件ずつ・プロパティパネルのどれも断らず、知らせもしない（`RenameLeftovers` が探すのは、いま変えた列の古い名前だけ）。切れた参照の名前へ列を戻す正しい直し方でもあるため。
+  - 前から条件に残っていた、もう無い列の名前へ変える改名は、断らずに知らせる。切れた参照の名前へ列を戻す正しい直し方でもあり、図からは見分けられないため。
+    - 判定は `ConditionNewReferences` だけが持ち、条件が追従する前に呼ぶ（後では、前から在った名前と、追従で書いた名前を見分けられず、普通の改名でも知らせる）。改名の前に在った名前（大文字小文字だけの改名・一括の連鎖）は数えない。
+    - 名前の欄と 1 件の置換は `OnNameEdited` がステータスバーに出す（残った古い名前も知らせるときは、上限の警告と合わせて 1 つの文にする）。一括は完了の一覧に、見出しとカラムごとの 1 行で並べる。Undo / Redo では出さない。
+    - 内蔵チャットと MCP には列の改名の口が無い（足すときは同じ判定を通す）。
   - その改名を元に戻すと、条件は操作の前の綴りへ戻らず、列名と一緒に変わる（クエリは Undo の履歴の外）。
 - 書き換えない所（保存した外部キー名・一意制約名・生 SQL・新しい名前を読めない条件）に古い名前が残れば、`RenameLeftovers` が探して知らせる。生 SQL は語の一致で探し、カラムの改名ではそのテーブルのクエリと、SQL にテーブルの名前が現れるクエリだけを見る（`Id` のような名前で関係の無いクエリを並べない）。
-- ガード：`DiagramEdit/UndoOps`（行 `replace-*`）・`NameReplacementTests`（一覧の理由と選択・残った箇所）・`LayoutRefreshCountTests`（取り直しの回数）・`ReplaceNamesDialogTests`（画面）。mutation 実証済み。
+- ガード：`DiagramEdit/UndoOps`（行 `replace-*`・`condition-now-refers-*`）・`NameReplacementTests`（一覧の理由と選択・残った箇所）・`LayoutRefreshCountTests`（取り直しの回数）・`ReplaceNamesDialogTests`（画面）。mutation 実証済み。
 
 ## Undo の追跡宣言
 ### 全プロパティの宣言
@@ -201,7 +204,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 ## 名前の上限の通知と方言切替の確認
 受け付けない名前は、DDL・同期の入口と同じ `IdentifierLengthLimit.DescribeViolation` で知らせる（判定の写しを作らない）。置き場所は 3 つ。
 
-- GUI の名前の確定：`DiagramChangeTracker.NameEdited`（履歴へ積んだ編集でだけ発火。Undo / Redo・一括置換では発火しない。対象はテーブル名・カラム名・外部キー名・一意制約名）を `MainViewModel.OnNameEdited` が受け、図の対象 DBMS の上限を超えたら `NotifyStatus` で警告する（値は受け付ける）。
+- GUI の名前の確定：`DiagramChangeTracker.NameEdited`（履歴へ積んだ編集でだけ発火。Undo / Redo・一括置換では発火しない。対象はテーブル名・カラム名・外部キー名・一意制約名）を `MainViewModel.OnNameEdited` が受け、図の対象 DBMS の上限を超えたら `NotifyStatus` で警告する（値は受け付ける）。カラムでは、条件が改名した列を指すようになったことも同じ文で知らせる（「名前の置換」）。
 - ツールの応答：`NameLimitNotes`（Model）が変更の前後の違反を比べ、**その呼び出しで新しく生じたもの**だけを英語の注意文にする。MCP のツールホストは `Mutate`、内蔵チャットのツールは `ErDiagramDynamicTools.Execute` が同じ関数を通す（`src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」を参照）。
 - 対象 DBMS の切替：`MainViewModel.CollectNamesRejectedBy` が切替先の上限で保存された名前を判定し、型の変換と同じ `ConfirmWarningDetails` に場所と理由つきで全件並べる（これだけでも確認のトリガーになる）。
 

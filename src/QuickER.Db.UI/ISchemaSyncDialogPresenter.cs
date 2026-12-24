@@ -1,4 +1,4 @@
-using System.Windows;
+using QuickER.Gui.Common;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -34,7 +34,7 @@ public sealed class SchemaSyncDialogPresenter : ISchemaSyncDialogPresenter
     )
     {
         var viewModel = new SchemaSyncDialogViewModel(provider, settings, entities, relationships);
-        var dialog = new SchemaSyncDialog(viewModel) { Owner = Application.Current?.MainWindow };
+        var dialog = new SchemaSyncDialog(viewModel) { Owner = DialogOwner.Resolve() };
 
         dialog.ShowDialog();
     }

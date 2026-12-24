@@ -48,8 +48,74 @@ internal static partial class SourceRules
         nameof(Path.IsPathRooted),
     ];
 
+    /// <summary>保存先の差し替えの口の名前</summary>
+    private const string AppDataRedirectName = "RedirectLocalRootForTests";
+
+    /// <summary>保存先が差し替わっていることを確かめるフィクスチャの名前</summary>
+    private const string AppDataIsolationFixtureName = nameof(AppDataIsolationFixture);
+
+    /// <summary>節が保存先の差し替えの口の参照（宣言でないもの）なら、その名前</summary>
+    private static string? DescribeAppDataRedirect(SyntaxNode node) =>
+        node is IdentifierNameSyntax { Identifier.ValueText: AppDataRedirectName }
+            ? AppDataRedirectName
+            : null;
+
     private static IEnumerable<SourceRule> Platform() =>
         [
+            // テストのプロセスの保存先の差し替え。呼ぶのはテストの入口の 1 か所だけで、製品からは呼ばない（製品が呼ぶと、利用者の自動保存と
+            // 秘密を読む場所が変わる）。名前の参照を構文木で数えるので、メソッドの参照を渡す形も拾う。空振りの検知：テストの入口の 1 か所
+            SourceRule.Forbid(
+                "app-data-redirect-in-product",
+                "保存先の差し替え AppDataPaths.RedirectLocalRootForTests を製品から呼ばない（呼ぶのはテストの入口の 1 か所だけ）",
+                Src,
+                GuardFinder.Nodes(DescribeAppDataRedirect)
+            ) with
+            {
+                Witness = new(
+                    SourceScope.Under("tests"),
+                    [
+                        new(
+                            "tests/QuickER.Tests/TestSupport/AppDataIsolation.cs",
+                            AppDataRedirectName,
+                            1,
+                            "テストのプロセスの入口（消えると、保存先を渡し忘れたテストがこの PC の自動保存と設定に書く）"
+                        ),
+                    ]
+                ),
+            },
+            // 差し替えが効いているかを、テストの本体が動く前に確かめるアセンブリのフィクスチャの登録。登録が無くても、差し替えが効いて
+            // いる間はどのテストも赤にならない
+            SourceRule.Require(
+                "app-data-isolation-fixture",
+                "保存先が差し替わっていることを確かめるフィクスチャを、テストのアセンブリに登録する",
+                SourceScope.Under("tests/QuickER.Tests"),
+                GuardFinder.Nodes(node =>
+                    node
+                        is AttributeSyntax
+                        {
+                            Name: IdentifierNameSyntax { Identifier.ValueText: "AssemblyFixture" },
+                            ArgumentList.Arguments: [
+                                {
+                                    Expression: TypeOfExpressionSyntax
+                                    {
+                                        Type: IdentifierNameSyntax
+                                        {
+                                            Identifier.ValueText: AppDataIsolationFixtureName
+                                        }
+                                    }
+                                },
+                            ]
+                        }
+                        ? AppDataIsolationFixtureName
+                        : null
+                ),
+                new GuardKnown(
+                    "tests/QuickER.Tests/TestSupport/AppDataIsolationFixture.cs",
+                    AppDataIsolationFixtureName,
+                    1,
+                    "登録（全部のテストの前に確かめる）"
+                )
+            ),
             // アプリ設定・作業状態と一時ファイルの置き場所は AppDataPaths だけが決める。置き場所の算出が呼び出し側に写されると、
             // 1 か所だけローミング（%APPDATA%）へ戻る・フォルダ名が変わる食い違いが、どのテストにも引っかからずに入る
             // （保存先を差し替えるテストの経路は、既定の保存先を通らない）。GetFolderPath は保存先になりうるフォルダだけを数え

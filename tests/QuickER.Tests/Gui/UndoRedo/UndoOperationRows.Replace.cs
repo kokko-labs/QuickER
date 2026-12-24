@@ -533,7 +533,7 @@ internal static partial class UndoOperationRows
                 vm => vm.Entities[1].Columns[2].Name.Should().Be("NOTE")
             );
 
-        // 置けない理由は、名前の設定口へ代入する前に置換の判定が断る（設定口は重複のほかを受け付けてしまう）
+        // 置けない理由は、名前の設定口へ代入する前に置換の側が同じ判定（NameRefusals）で断り、置換の欄に出す
         foreach (
             var (id, table, column, query, replacement, problem) in new[]
             {
@@ -728,15 +728,23 @@ internal static partial class UndoOperationRows
         );
     }
 
-    /// <summary>ダイアログを差し替え、列名の条件の追従をつないだ ViewModel へ図を載せる</summary>
-    private static MainViewModel ReplaceDiagram(ErDiagram diagram)
+    /// <summary>ダイアログを差し替えた ViewModel へ図を載せる</summary>
+    /// <param name="diagram">図</param>
+    /// <param name="followsRenames">列名の条件の追従をつなぐか（コード生成のモジュールを外した構成では偽）</param>
+    private static MainViewModel ReplaceDiagram(ErDiagram diagram, bool followsRenames = true)
     {
         var dialogs = new StubDialogService();
         var appDialogs = new StubAppDialogService();
         var vm = new MainViewModel(dialogs, appDialogs);
+
         Remember(vm, "dialogs", dialogs);
         Remember(vm, "app-dialogs", appDialogs);
-        new QueryConditionRenameFollower(new MainViewModelErDiagramHost(vm)).Attach();
+
+        if (followsRenames)
+        {
+            new QueryConditionRenameFollower(new MainViewModelErDiagramHost(vm)).Attach();
+        }
+
         vm.ReplaceDiagramFromModule(diagram);
 
         return vm;

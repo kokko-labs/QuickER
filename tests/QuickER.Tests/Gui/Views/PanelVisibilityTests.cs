@@ -107,35 +107,111 @@ public class PanelVisibilityTests
         );
     }
 
-    /// <summary>左のパネルの幅は、畳んだまま起動しても復元され、開いたときにその幅になる</summary>
-    /// <param name="isVisible">左のパネルを開いたまま終わったか</param>
-    [Theory(DisplayName = "左のパネルの前回の幅は、畳んだ起動でも復元される")]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ToolboxWidth_IsRestoredOnStartup(bool isVisible)
+    /// <summary>
+    /// 左右のパネルの幅は、畳んだまま起動しても復元され、開いたときにその幅になり、境界を動かした幅だけが次の起動へ残る
+    /// </summary>
+    /// <remarks>右のパネルの幅には上限が無い。窓に収まらない幅を戻しても、境界は窓の中に残り、狭い幅へ戻せる。</remarks>
+    /// <param name="isToolbox">左のパネルか（偽なら右のプロパティパネル）</param>
+    /// <param name="isVisible">パネルを開いたまま終わったか</param>
+    /// <param name="width">前回の幅</param>
+    /// <param name="windowWidth">窓の幅</param>
+    [Theory(
+        DisplayName = "左右のパネルの前回の幅は、畳んだ起動でも復元され、動かした幅だけが次の起動へ残る"
+    )]
+    [InlineData(true, true, 320, 1880)]
+    [InlineData(true, false, 320, 1880)]
+    [InlineData(false, true, 720, 1880)]
+    [InlineData(false, false, 720, 1880)]
+    [InlineData(false, true, 2400, 1880)]
+    [InlineData(false, false, 1400, 900)]
+    public void PanelWidth_IsRestoredOnStartup(
+        bool isToolbox,
+        bool isVisible,
+        double width,
+        double windowWidth
+    )
     {
+        var column = isToolbox ? ToolboxColumn : PropertyPanelColumn;
+
         RunInIsolatedWindow(
             (vm, window) =>
             {
-                var grid = (Grid)window.FindName("MainContentGrid")!;
-                ColumnWidth(grid, ToolboxColumn).Should().Be(isVisible ? 320 : 0);
+                double Saved() => isToolbox ? vm.ToolboxWidth : vm.PropertyPanelWidth;
 
-                vm.IsToolboxVisible = true;
+                void Show(bool visible)
+                {
+                    if (isToolbox)
+                    {
+                        vm.IsToolboxVisible = visible;
+                    }
+                    else
+                    {
+                        vm.IsPropertyPanelVisible = visible;
+                    }
+
+                    window.UpdateLayout();
+                }
+
+                window.Width = windowWidth;
                 window.UpdateLayout();
-                ColumnWidth(grid, ToolboxColumn).Should().Be(320);
-                vm.ToolboxWidth.Should().Be(320);
+                var grid = (Grid)window.FindName("MainContentGrid")!;
+                ColumnWidth(grid, column).Should().Be(isVisible ? width : 0);
+                Saved().Should().Be(width, "起動しただけでは変わらない");
+
+                Show(true);
+                ColumnWidth(grid, column).Should().Be(width);
+                Saved().Should().Be(width);
+
+                // 境界は窓の中に残っているので、狭い幅へ戻せる
+                var splitter = grid
+                    .Children.OfType<GridSplitter>()
+                    .Single(candidate =>
+                        Grid.GetColumn(candidate) == (isToolbox ? CanvasColumn : SplitterColumn)
+                    );
+                splitter
+                    .TranslatePoint(new Point(splitter.ActualWidth, 0), grid)
+                    .X.Should()
+                    .BeLessThan(window.ActualWidth);
+                DragSplitter(splitter, isToolbox ? -40 : 40);
+                window.UpdateLayout();
+                ColumnWidth(grid, column).Should().Be(width - 40);
+                Saved().Should().Be(width - 40);
+
+                Show(false);
+                ColumnWidth(grid, column).Should().Be(0);
+                Saved().Should().Be(width - 40, "畳んだ幅 0 は残さない");
+
+                Show(true);
+                ColumnWidth(grid, column).Should().Be(width - 40);
+                Saved().Should().Be(width - 40);
+
+                DragSplitter(splitter, isToolbox ? -5000 : 5000);
+                window.UpdateLayout();
+                var minimum = isToolbox
+                    ? MainViewModel.MinToolboxWidth
+                    : MainViewModel.MinPropertyPanelWidth;
+                ColumnWidth(grid, column).Should().Be(minimum, "境界は下限で止まる");
+                Saved().Should().Be(minimum);
             },
             seed: folder =>
-                new GuiAppSettingsStore(folder).Save(
-                    new GuiAppSettings
-                    {
-                        Panels = new PanelVisibilitySettings
-                        {
-                            IsToolboxVisible = isVisible,
-                            ToolboxWidth = 320,
-                        },
-                    }
-                )
+            {
+                var panels = new PanelVisibilitySettings
+                {
+                    IsToolboxVisible = !isToolbox || isVisible,
+                    IsPropertyPanelVisible = isToolbox || isVisible,
+                };
+
+                if (isToolbox)
+                {
+                    panels.ToolboxWidth = width;
+                }
+                else
+                {
+                    panels.PropertyPanelWidth = width;
+                }
+
+                new GuiAppSettingsStore(folder).Save(new GuiAppSettings { Panels = panels });
+            }
         );
     }
 
@@ -529,6 +605,14 @@ public class PanelVisibilityTests
                 window.WindowState.Should().Be(WindowState.Maximized);
             }
         );
+    }
+
+    /// <summary>境界をマウスで横へ動かしたのと同じ Thumb のイベントを流す</summary>
+    private static void DragSplitter(GridSplitter splitter, double delta)
+    {
+        splitter.RaiseEvent(new DragStartedEventArgs(0, 0));
+        splitter.RaiseEvent(new DragDeltaEventArgs(delta, 0));
+        splitter.RaiseEvent(new DragCompletedEventArgs(delta, 0, false));
     }
 
     /// <summary>指定列の実幅</summary>

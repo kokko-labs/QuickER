@@ -1,6 +1,8 @@
 ﻿using System.IO;
+using System.Windows;
 using AwesomeAssertions;
 using QuickER.Services;
+using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Gui.Services;
 
@@ -11,7 +13,8 @@ namespace QuickER.Tests.Gui.Services;
 /// 緊急保存・ログ・後始末・ダイアログの段の順と失敗の隔離・再入・ログの書き出しの行は
 /// <c>Gui/Services/Lifecycle/LifecycleRows.Crash.cs</c> へ移した。App.xaml.cs の配線のソースの検査は
 /// <c>SourceRuleTests</c> の規則 <c>app-ui-crash-handler-uses</c>・<c>app-ui-crash-handler-bypasses</c> へ移した。
-/// ここに残すのは整形の純関数・同じ時刻の並行の書き込み（OS の排他）・アセンブリ属性。
+/// ここに残すのは整形の純関数・同じ時刻の並行の書き込み（OS の排他）・アセンブリ属性・報告ダイアログのオーナー
+/// （WPF のウィンドウの状態が入力なので、ウィンドウを作らない段の表には置けない）。
 /// 実ファイル書き込みは一時フォルダへ隔離し、ユーザーの <c>%LOCALAPPDATA%\QuickER</c> を汚さない。
 /// </remarks>
 public class CrashHandlingServiceTests
@@ -131,6 +134,80 @@ public class CrashHandlingServiceTests
     {
         CrashHandlingService.ResolveAppVersion().Should().NotBeNullOrWhiteSpace();
     }
+
+    /// <summary>報告ダイアログのオーナーを付けられない形</summary>
+    public enum CrashOwner
+    {
+        /// <summary>親の解決が例外を投げる（UI スレッドの外）</summary>
+        ResolveThrows,
+
+        /// <summary>親にするウィンドウが無い（起動最初期）</summary>
+        None,
+
+        /// <summary>まだ表示していないウィンドウ</summary>
+        NotShown,
+
+        /// <summary>閉じたウィンドウ</summary>
+        Closed,
+
+        /// <summary>表示中のウィンドウ</summary>
+        Shown,
+    }
+
+    /// <summary>クラッシュの報告は、親を解決できない・親にできないウィンドウでも例外を投げず、オーナーなしになることを検証する</summary>
+    [Theory(DisplayName = "AttachCrashDialogOwner: 親にできなければ例外を投げずオーナーなしにする")]
+    [InlineData(CrashOwner.ResolveThrows)]
+    [InlineData(CrashOwner.None)]
+    [InlineData(CrashOwner.NotShown)]
+    [InlineData(CrashOwner.Closed)]
+    [InlineData(CrashOwner.Shown)]
+    public void AttachCrashDialogOwner_NeverThrows(CrashOwner kind) =>
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var owner = new Window
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -4000,
+                Top = -4000,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+            };
+
+            if (kind is CrashOwner.Closed or CrashOwner.Shown)
+            {
+                owner.Show();
+            }
+
+            if (kind == CrashOwner.Closed)
+            {
+                owner.Close();
+            }
+
+            var dialog = new Window();
+
+            try
+            {
+                App.AttachCrashDialogOwner(
+                    dialog,
+                    () =>
+                        kind switch
+                        {
+                            CrashOwner.ResolveThrows => throw new InvalidOperationException(
+                                "別のスレッドが所有している"
+                            ),
+                            CrashOwner.None => null,
+                            _ => owner,
+                        }
+                );
+
+                dialog.Owner.Should().BeSameAs(kind == CrashOwner.Shown ? owner : null);
+            }
+            finally
+            {
+                dialog.Close();
+                owner.Close();
+            }
+        });
 
     /// <summary>テスト隔離用の一時フォルダを作成する</summary>
     private static string CreateTempFolder()

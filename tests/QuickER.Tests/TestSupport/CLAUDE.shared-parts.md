@@ -26,7 +26,7 @@
    - TEMP を空のフォルダへ向けた全件の実行で、残るのは次のものだけ（中身のある残りは 0）。
      - 空の親フォルダ（`TestTempFolder.Root` ほか、テストが固定名で作る親）。並列の実行が共有する根なので、テストの側で消すと他の実行の作成と競う。
      - dotnet CLI が `dotnet test` のたびに書くワークロードのログ（`Microsoft.NET.Workload_<pid>_<時刻>.log`）。テストのものではない。
-     - まれに `MockPreviewPanelRuntimeTests` の WebView2 のユーザーデータ（`userdata\EBWebView`）。ブラウザプロセスの終了を最大 30 秒待ち、削除を 10 秒やり直しても、負荷の高い全件の中では描画・GPU の子プロセスがまだ掴んでいることがある。上限を延ばしても負荷しだいで超える点は変わらず、テストの終わりが遅れるだけなので、消せないものとして残す。
+     - まれに `MockPreviewPanelRuntimeTests`・`MockGenerationDialogTests` の WebView2 のユーザーデータ（`userdata\EBWebView`）。ブラウザプロセスの終了を最大 30 秒待ち、削除を 10 秒やり直しても、負荷の高い全件の中では描画・GPU の子プロセスがまだ掴んでいることがある。上限を延ばしても負荷しだいで超える点は変わらず、テストの終わりが遅れるだけなので、消せないものとして残す。
    - 古い版のコードを流した実行（計測で直す前の版を流すなど）は、その版の残りを本物の %TEMP% に残す。古い版は直せないので、次の実行の始めに古い残りを消す掃除は入れていない（消すかどうかは利用者が決める）。
 7. ソースの走査のガード：`TestSupport/GuardKnownList.AssertMatches`（見つかった出現と理由つきの既知の一覧を件数まで 2 方向で照合する。Integration も機能 × 実装先の行列の名前の規則で同じ 1 ファイルを Compile のリンクで使う）と `TestSupport/SourceFiles`（ガードが読むファイルの列挙と、bin / obj の判定 `IsBuildOutput` と src・tests のプロジェクトの集め方 `ProjectFiles` の唯一の場所。パースはしない）。ソースの規則は規則の表（`TestSupport/Guards/`・「ソースを走査するガード」）の行にし、走査・照合・報告は表の 1 か所が持つ。表へ移していないガードは、条件コンパイルの全分岐を読む `ConditionalSourceParse` / `SourceSymbolScan` を自分で呼ぶ。
 
@@ -36,6 +36,22 @@
    - ガード：`SourceRuleTests`（規則 `test-host-server-gc`）・`rule:test-host-server-gc`・`rule:test-temp-folder-root-copies`。csproj を XML として読み、コメントの中の表記・条件つきの設定・true でない値は数えない（自己検査の行 `test-host-server-gc-forms`）。設定を消しても false にしても赤になる。
 
 統合の前後で、該当テストのケースの数と合否は同じ（`-list full -preEnumerateTheories` と実行結果の照合）。mutation 実証済み（obj に置いた禁止の呼び出しは bin / obj の判定を外したときだけ赤）。
+
+## テストの保存先の差し替え
+テストのプロセスは、本物の保存先（`%LOCALAPPDATA%\QuickER`＝自動保存・設定・接続・API キー・ログ・WebView2 のデータ）を読みも書きもしない。
+
+- `TestSupport/AppDataIsolation` のモジュールの初期化が、テストが 1 件も始まる前に `AppDataPaths.RedirectLocalRootForTests` で差し替える。
+  - 差し替え先は、テストの DLL のファイルをフォルダに見立てた作れない場所。読むと「無い」（初めて起動した PC と同じ。「読めない」ではない）、書くと必ず失敗する。
+  - 一時フォルダにしないのは、保存先を渡していないテストどうしが、並列で同じファイルを読み書きするため。
+- 効いていなければ、本物へ書く前に止まる。
+  - 初期化の中の確かめが例外を投げ、テストは 1 件も始まらない。ほかのモジュールの初期化が先に保存先を読んでいたときも、差し替えが例外を投げて同じく始まらない（初期化どうしの順に頼らない）。
+  - 初期化のファイルごと消えても、アセンブリのフィクスチャ `AppDataIsolationFixture` が全部のテストを本体の前に失敗させる。
+  - 静的な初期化を調べる子のプロセスは同じ DLL を動かすので、探針の読み込みの文脈も含めて差し替わる。
+- 保存先を渡し忘れても、保存に関係のないテストは緑のまま（本物にも、ほかのテストにも影響しない）。保存した中身を確かめるテストは、何も保存されないので赤になる。
+- WebView2 だけは、作れない場所を渡すとエラーの窓を画面に出し、閉じられるまで初期化が終わらない。
+  - プレビュー（`MockPreviewPanel`）を画面に出すテストは、`AI.Mock/PreviewTestFolder` の `UserData` をユーザーデータの置き場所に渡す。ブラウザのプロセスの終了を待って消すのも、この部品が受け持つ。
+- Integration・CLI・MCP サーバーは、この保存先を使わない。
+- ガード：`AppDataPathsTests`（製品の値・差し替えが最初に読む前の 1 回だけ効くこと・テストの既定の保存先が「無い」と読めて書くと失敗すること）・`rule:app-data-redirect-in-product`（製品から差し替えを呼ばない・呼ぶのはテストの入口の 1 か所）・`rule:app-data-isolation-fixture`（フィクスチャの登録）。プレビューへの渡し忘れはガードなし。mutation 実証済み。
 
 ## EF Core のテストの構成
 

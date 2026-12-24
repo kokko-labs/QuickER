@@ -9,6 +9,7 @@
 ### どのテストにも当たる規則
 - **テストの土台は共有の部品（`GeneratedCodeCompiler`・`RuntimeReferenceSet`・`TwoHostToolHarness` ほか）を通す**：写しを作ると 1 か所だけ取り残される。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「共有の土台」
 - **テストの一時フォルダは `TestTempFolder` で作り、親の名前のリテラルと `Directory.CreateTempSubdirectory` を書かない**：写すと消し忘れと失敗の経路での消し損ねが写り、%TEMP% に残りが溜まる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「共有の土台」
+- **テストのプロセスの保存先（`AppDataPaths.LocalRoot`）は、入口の `AppDataIsolation` が作れない場所へ差し替える。保存した中身を確かめるテストは自分の一時フォルダを、プレビューを画面に出すテストは `PreviewTestFolder` を渡す**：差し替えないと、`new MainViewModel()` だけのテストが、流した PC の QuickER の自動保存と設定を上書きする。プレビューに渡し忘れると、WebView2 がエラーの窓を出して待ち続ける。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「テストの保存先の差し替え」
 - **テストで DbContext のプロバイダを指定する呼び出しの直後には `.IgnoreServiceProviderCacheLimit()` を続ける**：EF Core のサービスプロバイダが 20 を超えると関係の無いテストが全件実行で落ちる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「EF Core のテストの構成」
 - **テストが作る同期・実装先の一致・翻訳パリティの SQLite の DB は `SqliteLightJournal`（MEMORY・synchronous=OFF）で開く。`PERSIST` にしない**：Windows で既定の接続との混在が `disk I/O error` になる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「SQLite のテストの DB」
 - **ソースを走査するガードは条件コンパイルのどの分岐も読む（`ConditionalSourceParse`・`SourceSymbolScan`）。Roslyn のパースを直接呼ぶのは理由つきの一覧だけ**：1 通りのパースだと外れる分岐の禁止呼び出しを見落とす。→ `tests/QuickER.Tests/TestSupport/CLAUDE.source-guards.md`「ソースを走査するガード」

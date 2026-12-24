@@ -13,7 +13,7 @@ namespace QuickER.Tests.TestDoubles;
 public sealed class RecordingFileDialogService : IFileDialogService
 {
     /// <summary>PickOpenFile が返す結果（null ならキャンセル扱い）</summary>
-    public FileDialogResult? OpenResult { get; init; }
+    public FileDialogResult? OpenResult { get; set; }
 
     /// <summary>PickSaveFile が返す結果（null ならキャンセル扱い）</summary>
     public FileDialogResult? SaveResult { get; set; }

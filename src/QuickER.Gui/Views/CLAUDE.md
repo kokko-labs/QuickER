@@ -26,6 +26,13 @@ MainWindow などの View の規則：全画面表示、パネルを畳むとき
 - `UpdateSourceTrigger=PropertyChanged` へ逃げてはいけない。Undo の粒度が 1 打鍵単位に化ける。
 - ガード：`PanelVisibilityTests` の `CollapsingPropertyPanel_CommitsPendingEdit`（単票の入力欄）・`CollapsingPropertyPanel_CommitsPendingCellEdit`（列グリッドのセル編集中。`DataGrid` 自身のセル確定も噛む経路）。mutation 実証済み。
 
+## 左右のパネルの幅
+- 境界を動かした幅は GUI 設定（`PanelVisibilitySettings` の `ToolboxWidth`・`PropertyPanelWidth`）へ保存し、次の起動で戻す。
+- 起動時の幅は `InitializeDiagramList` が、列を畳む束縛（`CollapsibleColumnBehavior.IsExpanded`）が当たる前に列へ書く。畳んだまま起動しても書いた幅が退避され、開いたときにその幅になる。表示の後（`Loaded`）に書くと、先に既定の幅の大きさの通知が来て保存した幅を上書きし、畳んだ起動では畳んだ列が開いて空の帯が残る。畳んだ幅 0 は保存しない。
+- 範囲は ViewModel の setter だけが決める。左は `MinToolboxWidth`〜`MaxToolboxWidth`、右は `MinPropertyPanelWidth` 以上で上限なし。列の `MinWidth` は同じ定数を `x:Static` で引く（写すと、画面の幅と保存する幅が下限で食い違う）。右の有限でない値とキーの無い設定は既定の幅にする。
+- 右の幅が窓に収まらないと、キャンバスの幅が 0 になりパネルの右端が窓の外へ出るが、境界は窓の中に残るのでドラッグで戻せる。起動時に窓へ合わせて縮めない（縮めた幅を保存すると、広い画面で選んだ幅を失う）。
+- ガード：`PanelVisibilityTests.PanelWidth_IsRestoredOnStartup`（左右・畳んだ起動・窓に収まらない幅・下限）・`MainViewModelTests.Initialize_ReadsPanelTabAndWidthsTolerantly`・`MainViewModelTests.Initialize_RestoresPanelVisibility`。mutation 実証済み。
+
 ## 左のパネルの一覧（テーブルとリレーション）
 一覧は探して移るためのもので、図を変えない。一覧の中身は `src/QuickER.Gui/ViewModels/MainViewModel.DiagramList.cs`、選択・キー・幅は `src/QuickER.Gui/MainWindow.DiagramList.cs` が持つ。
 

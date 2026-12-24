@@ -30,6 +30,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The search can replace part of the table and column names it finds** — Press Ctrl+H to replace one match at a time, or pick names from a before-and-after list, where one Undo brings them all back. Schema sync treats a renamed table or column as a drop and an add, and constraint names and query SQL are not rewritten but reported when the old name remains
 - **The search can match case** — Turn it on with "Aa" in the search box
 - **The left panel lists the tables and relationships on the diagram** — Click a row to select the element and jump to it, and filter by name, description or constraint name. You can also resize the left panel by dragging, and its width and open tab come back on the next launch
+- **The right property panel keeps its width on the next launch** — Before, it went back to its original width at every launch
 
 #### DB sync & DDL
 
@@ -51,11 +52,14 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **The search counts each place that matches** — A name that contains the text twice now gives two matches, and the candidates show the matched part in bold
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
+- **The properties panel refuses an empty name, and a table name with an empty part before or after its first `.`, such as `dbo.`** — The name goes back to what it was, and the status bar gives the reason. A diagram that already has such a name still opens as before
+- **Renaming a column tells you when query conditions still had that name from a column that no longer exists** — Those conditions refer to the renamed column from then on, and the new name is accepted. Replacing names from the search reports it too
 - **The UI and error messages now call the tables on a diagram "tables"** — "Entity" remains the name of the generated C# classes. The MCP tool `list_queries` lists queries whose table is not on the diagram under `(unknown table)`
 
 #### AI chat & mock generation
 
 - **Three of the suggested AI models move to a newer generation** — OpenAI and Codex list `gpt-6.3-astra`, and Claude with an API key lists `claude-opus-5-6` and `claude-sonnet-5-6` (the default). You can still type the name of a model that left the list, and a model you saved for Codex stays as it is
+- **`add_entity` and `set_entity_property` refuse a table name with an empty part before or after its first `.`, such as `dbo.`** — A refused call doesn't change the memo or the description given with it either
 - **Some of the new models come with conditions set by their providers** — `gpt-6.3-astra` in the Codex CLI signed in with ChatGPT needs CLI version 0.177.1 or later. `claude-opus-5-6` requires 30-day data retention, unless your organization is eligible to use it with zero data retention, and the API returns an error for a request that doesn't meet this
 
 ### Fixed
@@ -71,6 +75,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Edit models of a self-referencing table no longer crash the process when a row sits below itself** — A load does not show the row again below itself, and putting a row below itself throws an `InvalidOperationException`. To swap a parent and a child, load all the rows into one collection and change their foreign keys
 - **Edit models no longer miss the parent of a parent after an `Include` of two or more levels** — When the same parent arrived both with and without its own parent, only the one that came first was used
 - **The default in-memory registration no longer throws at startup when a string primary key narrower than 36 characters gets generated GUIDs** — The sample keys are now short strings that fit the column. The same goes for sample strings of columns of different lengths that share one value object
+
+#### Diagram editing
+
+- **Replacing the diagram while you are adding a relationship no longer leaves you in that mode** — It happened when a new diagram, an import, opening a file or an automatic reload replaced the diagram before you picked the first table
+- **Dialogs such as the crash report now open in front of the window you are using** — While you used a window such as AI mock generation, they could open behind it
 
 #### DB sync & DDL
 

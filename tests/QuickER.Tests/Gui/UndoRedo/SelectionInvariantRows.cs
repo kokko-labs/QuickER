@@ -26,6 +26,7 @@ internal static partial class SelectionInvariantRows
             .. SearchBulkFailureRows(),
             .. ColumnRows(),
             .. RelationshipModeRows(),
+            .. RelationshipModeRouteRows(),
             .. DetachedWriteRows(),
             .. ReloadRows(),
             .. DiagramListRows(),

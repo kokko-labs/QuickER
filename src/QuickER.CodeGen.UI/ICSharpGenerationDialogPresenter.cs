@@ -1,5 +1,5 @@
-using System.Windows;
 using QuickER.Gui.Abstractions;
+using QuickER.Gui.Common;
 using QuickER.Provider;
 
 namespace QuickER.CodeGen.UI;
@@ -44,10 +44,7 @@ public sealed class CSharpGenerationDialogPresenter : ICSharpGenerationDialogPre
             currentProvider: currentProvider,
             dialogs: _dialogs
         );
-        var dialog = new CSharpGenerationDialog(viewModel)
-        {
-            Owner = Application.Current?.MainWindow,
-        };
+        var dialog = new CSharpGenerationDialog(viewModel) { Owner = DialogOwner.Resolve() };
 
         return dialog.ShowDialog() == true ? dialog.ViewModel.Result : null;
     }

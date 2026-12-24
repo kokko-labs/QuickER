@@ -69,6 +69,15 @@
 - 手で編集した図のファイルと取込は入口を通らないので、要約は名前・型の改行を畳む（`src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」）。
 - ガード：`SourceRuleTests` の規則 `name-control-character-copies`（src の `||` の式で C0 の上限と DEL のリテラルを並べた形を数え、正本の式 1 件だけを既知に持つ。自己検査の行 `name-control-character-copies-forms`）・`ToolScenarioTests`（行 `validation-name-control-character-*`＝名前を運ぶ引数 8 つ × 文字 7 つを両ホストで断り図を変えない・説明と条件の改行の対照）・`DialectDdlTableTests`（行 `ddl-*-name-with-newline-is-rejected`）・`CodegenCaseTests` の行 `diag-name-control-character-*`・`rule:name-control-character-copies`・`DiagramEdit/Tools`・`CodegenConfig/Cases`。
 
+## 名前を受け付けない理由（NameRefusals）
+
+- テーブル名・カラム名を、ほかの名前に依らず受け付けない理由（空・テーブル名の片側が空・置けない文字）の判定は `NameRefusals.Find` だけが持つ。
+- 通す所：プロパティパネルと列一覧の名前の設定口（`EntityViewModel.TableName`・`ColumnViewModel.Name`）、検索の置換（1 件ずつと一括）、ツールの `add_entity` と `set_entity_property` の `new_table_name`（両ホストが `DescribeTableArgument` の英語の 1 文で断る）。
+  - ツールの側が先に断らないと、内蔵チャットは設定口が断った名前を「更新した」と答え、同時に渡したメモなどだけが変わる。
+- 前から空だった部分は理由にしない（`dbo.` を `sales.` へは変えられる）。名前を変えない確定は断る文を出さない（設定口が先に除く）。
+- 図のファイルの読込・取込・Undo / Redo は通さない。前からこうした名前を持つ図も開ける。
+- ガード：`UndoOperationTests`（行 `name-refused-*`・`name-refusal-*`・`name-column-with-dot-is-allowed`・`replace-one-refused-*`）・`PropertyPanelNameEditTests`（実ウィンドウで欄と列一覧のセルが元の名前へ戻る）・`NameReplacementTests`・`ToolScenarioTests`（行 `validation-add-entity-*-is-rejected`・`validation-rename-entity-*-is-rejected-without-partial-change`・`validation-entity-names-with-both-parts-are-allowed`＝両ホスト）。mutation 実証済み。
+
 ## 制約名の組み立て（ConstraintNames）
 
 制約名の安全化と、名前を持たない制約の既定名の組み立ては `ConstraintNames` だけで行う。

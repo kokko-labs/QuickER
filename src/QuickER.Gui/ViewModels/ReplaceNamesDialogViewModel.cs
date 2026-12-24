@@ -94,7 +94,7 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
 
             var row = new ReplaceNamesRowViewModel(
                 new ElementRename(entity, column, name, newName),
-                NameReplacement.FindRefusal(name, newName, column is null) is { } refusal
+                NameRefusals.Find(name, newName, column is null) is { } refusal
                     ? Describe(refusal)
                     : null,
                 describeLimitViolation(newName, column is null),
@@ -148,12 +148,12 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
     }
 
     /// <summary>置けない理由の文</summary>
-    internal static string Describe(NameReplacementRefusal refusal) =>
+    internal static string Describe(NameRefusal refusal) =>
         refusal switch
         {
-            NameReplacementRefusal.Empty => Strings.Replace_RefusalEmpty,
-            NameReplacementRefusal.EmptyTablePart => Strings.Replace_RefusalEmptyTablePart,
-            NameReplacementRefusal.ControlCharacter => Strings.Replace_RefusalControlCharacter,
+            NameRefusal.Empty => Strings.Replace_RefusalEmpty,
+            NameRefusal.EmptyTablePart => Strings.Replace_RefusalEmptyTablePart,
+            NameRefusal.ControlCharacter => Strings.Replace_RefusalControlCharacter,
             _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, null),
         };
 

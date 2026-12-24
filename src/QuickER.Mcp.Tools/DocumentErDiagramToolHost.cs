@@ -439,7 +439,7 @@ public static partial class DocumentErDiagramToolHost
 
     /// <summary>エンティティを追加する（列は自動生成しない・レイアウトも作らない）</summary>
     /// <remarks>
-    /// 空・空白だけの名前と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（どちらも、テーブル名で
+    /// 空・空白だけの名前・スキーマの部分かテーブルの部分が空の名前（<see cref="NameRefusals"/>）と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（どちらも、テーブル名で
     /// 照合する他のツールから触れないテーブルになるため）。GUI 側ツールと同じ規則。
     /// </remarks>
     private static (string, bool) AddEntity(DiagramDocument document, JsonElement args)
@@ -450,6 +450,11 @@ public static partial class DocumentErDiagramToolHost
         if (string.IsNullOrWhiteSpace(tableName))
         {
             return (TableNameRequiredMessage, false);
+        }
+
+        if (NameRefusals.DescribeTableArgument("table_name", null, tableName) is { } refusal)
+        {
+            return (refusal, false);
         }
 
         if (FindEntity(document.Schema, tableName) is { } existing)
@@ -692,6 +697,18 @@ public static partial class DocumentErDiagramToolHost
             if (string.IsNullOrWhiteSpace(newTableName))
             {
                 return ("new_table_name must not be empty.", false);
+            }
+
+            if (
+                NameRefusals.DescribeTableArgument(
+                    "new_table_name",
+                    entity.TableName,
+                    newTableName
+                ) is
+                { } refusal
+            )
+            {
+                return (refusal, false);
             }
 
             // 自分自身の大文字小文字だけを変える改名は許す

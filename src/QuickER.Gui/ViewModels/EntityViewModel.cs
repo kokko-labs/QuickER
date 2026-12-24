@@ -21,9 +21,10 @@ public partial class EntityViewModel : ObservableObject
 
     /// <summary>テーブル名（前後の空白を除いた形で保持する）</summary>
     /// <remarks>
-    /// 図の中にすでに同じ名前（<see cref="SchemaNames.AreSame"/> の規則）のテーブルがあるときは、書き換えを受け付けず
+    /// 置けない名前（<see cref="NameRefusals.Find"/>）へ変えるときと、図の中にすでに同じ名前
+    /// （<see cref="SchemaNames.AreSame"/> の規則）のテーブルがあるときは、書き換えを受け付けず
     /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
-    /// 検査の対象は <see cref="NameScope"/> が設定されているとき（図に載っているとき）だけ。
+    /// 重複を調べるのは <see cref="NameScope"/> が設定されているとき（図に載っているとき）だけ。
     /// 元に戻す・やり直すは <see cref="ApplyTableName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
     public string TableName
@@ -32,6 +33,20 @@ public partial class EntityViewModel : ObservableObject
         set
         {
             var stored = SchemaNames.ToStoredForm(value);
+
+            if (
+                !string.Equals(stored, _tableName, StringComparison.Ordinal)
+                && NameRefusals.Find(_tableName, stored, isTable: true) is { } refusal
+            )
+            {
+                NameChangeRejected?.Invoke(
+                    this,
+                    NameChangeRejectedEventArgs.ForRefusal(stored, _tableName, refusal)
+                );
+                OnPropertyChanged();
+
+                return;
+            }
 
             if (
                 NameScope?.FirstOrDefault(other =>
@@ -56,7 +71,7 @@ public partial class EntityViewModel : ObservableObject
         }
     }
 
-    /// <summary>テーブル名を重複の検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
+    /// <summary>テーブル名を検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
     /// <param name="name">前後の空白を除いたテーブル名</param>
     /// <param name="notifyAlways">値が変わらなくても入力欄へ通知する（入力された空白を取り除いた形へ戻すため）</param>
     internal void ApplyTableName(string name, bool notifyAlways = false)
@@ -71,7 +86,7 @@ public partial class EntityViewModel : ObservableObject
         }
     }
 
-    /// <summary>テーブル名の重複を検査する相手（図に載っているエンティティの一覧。載っていなければ <c>null</c>＝検査しない）</summary>
+    /// <summary>テーブル名を検査するときの重複の相手（図に載っているエンティティの一覧。載っていなければ <c>null</c>＝検査しない）</summary>
     internal IReadOnlyCollection<EntityViewModel>? NameScope { get; set; }
 
     /// <summary>
@@ -141,10 +156,7 @@ public partial class EntityViewModel : ObservableObject
 
     /// <summary>列の名前の書き換えが拒否されたことを、このテーブル名を添えて転送する</summary>
     private void OnColumnNameChangeRejected(object? sender, NameChangeRejectedEventArgs e) =>
-        NameChangeRejected?.Invoke(
-            this,
-            new NameChangeRejectedEventArgs(e.RequestedName, e.ExistingName, TableName)
-        );
+        NameChangeRejected?.Invoke(this, e.InTable(TableName));
 
     /// <summary>キャンバス上の X 座標 (px)（ドラッグで更新する）</summary>
     [ObservableProperty]

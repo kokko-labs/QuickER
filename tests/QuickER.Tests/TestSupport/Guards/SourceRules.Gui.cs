@@ -26,6 +26,27 @@ internal static partial class SourceRules
     private const string MessageBoxDialogServiceCode =
         "src/QuickER.Gui.Common/MessageBoxDialogService.cs";
 
+    private const string DialogOwnerCode = "src/QuickER.Gui.Common/DialogOwner.cs";
+
+    private const string AppDialogServiceCode = "src/QuickER.Gui/Services/IAppDialogService.cs";
+
+    private const string ApplicationExitCode = "src/QuickER.Gui/Services/WpfApplicationExit.cs";
+
+    private const string GenerationDialogPresenterCode =
+        "src/QuickER.CodeGen.UI/ICSharpGenerationDialogPresenter.cs";
+
+    private const string QueryDialogPresenterCode =
+        "src/QuickER.CodeGen.UI/IQueryDefinitionDialogPresenter.cs";
+
+    private const string ConnectionDialogPresenterCode =
+        "src/QuickER.Db.UI/IDbConnectionDialogPresenter.cs";
+
+    private const string SyncDialogPresenterCode =
+        "src/QuickER.Db.UI/ISchemaSyncDialogPresenter.cs";
+
+    /// <summary>規則 <c>application-main-window-reads</c> が返す、見つけた形の名前</summary>
+    private const string MainWindowRead = "Application.MainWindow の読み取り";
+
     private const string BehaviorInputArea = "QuickER.Gui/Behaviors/BehaviorInput.cs";
 
     private const string BehaviorInputCode = "src/" + BehaviorInputArea;
@@ -191,13 +212,23 @@ internal static partial class SourceRules
                     ]
                 ),
             },
-            // モーダルの親ウィンドウの解決は、2 つのダイアログサービスが DialogOwner.Resolve() を共有する（オーナーの無いモーダルは
+            // モーダルの親ウィンドウの解決は、ダイアログを出す所がどれも DialogOwner.Resolve() を共有する（オーナーの無いモーダルは
             // モードレスの機能ウィンドウの背面へ回り込み、呼び出し元が応答待ちのまま止まる。解決そのものは UI スレッドの持ち物で
-            // テストから実行できないので、両者が同じ解決を通すことだけを見張る）
+            // テストから実行できないので、どれも同じ解決を通すことだけを見張る。MainWindow を親にする形は次の規則が断る）
             SourceRule.Require(
                 "dialog-owner-resolve-uses",
-                "ファイル選択とメッセージボックスは共有のオーナー解決 DialogOwner.Resolve() を通す",
-                SourceScope.Files("src", FileDialogServiceCode, MessageBoxDialogServiceCode),
+                "モーダルを出す所は、どれも共有のオーナー解決 DialogOwner.Resolve() を通す",
+                SourceScope.Files(
+                    "src",
+                    FileDialogServiceCode,
+                    MessageBoxDialogServiceCode,
+                    AppDialogServiceCode,
+                    GenerationDialogPresenterCode,
+                    QueryDialogPresenterCode,
+                    ConnectionDialogPresenterCode,
+                    SyncDialogPresenterCode,
+                    AppCode
+                ),
                 GuardFinder.File(
                     GuardReader.Text,
                     file => FindForms(file, DialogOwnerResolveForms)
@@ -213,11 +244,68 @@ internal static partial class SourceRules
                     "DialogOwner.Resolve()",
                     3,
                     "警告の確認の詳細つきダイアログ・情報とエラーの詳細つきダイアログ・MessageBox の 3 つの表示の入口のオーナー"
-                )
+                ),
+                new(
+                    AppDialogServiceCode,
+                    "DialogOwner.Resolve()",
+                    3,
+                    "印刷の設定・バージョン情報・一括の置換の一覧のオーナー"
+                ),
+                new(
+                    GenerationDialogPresenterCode,
+                    "DialogOwner.Resolve()",
+                    1,
+                    "C# コード生成ダイアログのオーナー"
+                ),
+                new(
+                    QueryDialogPresenterCode,
+                    "DialogOwner.Resolve()",
+                    1,
+                    "クエリ定義ダイアログのオーナー"
+                ),
+                new(
+                    ConnectionDialogPresenterCode,
+                    "DialogOwner.Resolve()",
+                    1,
+                    "DB 接続ダイアログのオーナー"
+                ),
+                new(
+                    SyncDialogPresenterCode,
+                    "DialogOwner.Resolve()",
+                    1,
+                    "DB 同期ダイアログのオーナー"
+                ),
+                new(AppCode, "DialogOwner.Resolve()", 1, "クラッシュの報告のオーナー")
             ) with
             {
-                MinimumFiles = 2,
+                MinimumFiles = 8,
             },
+            // モーダルの親に Application.MainWindow を使わない（モードレスの機能ウィンドウがアクティブなとき、その背面へ回り込む）。
+            // 変数に取ってから渡す形も逃さないよう、渡し先でなく読み取りそのものを拾う。読んでよいのは一覧の所だけ
+            SourceRule.Forbid(
+                "application-main-window-reads",
+                "モーダルの親は DialogOwner.Resolve() で決め、Application.MainWindow を読まない（親にしない読み取りは理由つきで一覧に載せる）",
+                ExceptGenerated(Src),
+                GuardFinder.Nodes(DescribeMainWindowRead),
+                new(
+                    DialogOwnerCode,
+                    MainWindowRead,
+                    1,
+                    "共有のオーナー解決そのもの（アクティブなウィンドウが無いときに倒れる先）"
+                ),
+                new(
+                    ProgramCode,
+                    MainWindowRead,
+                    1,
+                    "2 つ目の起動の合図でメインウィンドウを前面へ出す（オーナーにはしない）"
+                ),
+                new(
+                    ApplicationExitCode,
+                    MainWindowRead,
+                    2,
+                    "メインウィンドウを閉じて通常の終了経路を通す（オーナーにはしない）"
+                )
+            ),
             // ファイル選択は、オーナーなしの表示（dialog.ShowDialog() == …）を残さない
             SourceRule.Forbid(
                 "file-dialog-ownerless-shows",
@@ -406,6 +494,28 @@ internal static partial class SourceRules
         }
 
         return null;
+    }
+
+    /// <summary>節が Application.MainWindow の読み取りなら <see cref="MainWindowRead"/></summary>
+    /// <remarks>
+    /// 受け手の書き方（<c>Application.Current?.</c>・変数・<c>this</c>・Application の派生の中の裸の名前・プロパティのパターン）を
+    /// 問わず、MainWindow という名前の式を拾う。代入の左辺と、同じ名前の型（メインウィンドウのクラス）は拾わない。
+    /// </remarks>
+    private static string? DescribeMainWindowRead(SyntaxNode node)
+    {
+        if (node is not IdentifierNameSyntax { Identifier.ValueText: "MainWindow" } name)
+        {
+            return null;
+        }
+
+        ExpressionSyntax target =
+            name.Parent is MemberAccessExpressionSyntax access && access.Name == name
+                ? access
+                : name;
+        var isAssigned =
+            target.Parent is AssignmentExpressionSyntax assignment && assignment.Left == target;
+
+        return isAssigned || SyntaxFacts.IsInTypeOnlyContext(name) ? null : MainWindowRead;
     }
 
     /// <summary>単一インスタンスの配線の必須の呼び出しと比較の節なら、その表記を返す</summary>

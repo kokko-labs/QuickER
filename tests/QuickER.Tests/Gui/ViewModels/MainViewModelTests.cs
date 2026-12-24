@@ -482,11 +482,13 @@ public class MainViewModelTests
             vm.IsPropertyPanelVisible.Should().BeTrue();
             vm.ToolboxTab.Should().Be(ToolboxTab.Tools);
             vm.ToolboxWidth.Should().Be(200);
+            vm.PropertyPanelWidth.Should().Be(560);
 
             vm.IsToolboxVisible = false;
             vm.IsPropertyPanelVisible = false;
             vm.ToolboxTab = ToolboxTab.Relationships;
             vm.ToolboxWidth = 312.5;
+            vm.PropertyPanelWidth = 812.5;
             vm.AutoSave();
 
             var restored = CreateIsolatedPersistenceViewModel(folder);
@@ -496,9 +498,14 @@ public class MainViewModelTests
             restored.IsPropertyPanelVisible.Should().BeFalse();
             restored.ToolboxTab.Should().Be(ToolboxTab.Relationships);
             restored.ToolboxWidth.Should().Be(312.5);
+            restored.PropertyPanelWidth.Should().Be(812.5);
 
             restored.ToolboxWidth = double.NaN;
             restored.ToolboxWidth.Should().Be(200, "有限でない幅は既定の幅にする");
+            restored.PropertyPanelWidth = double.PositiveInfinity;
+            restored.PropertyPanelWidth.Should().Be(560, "有限でない幅は既定の幅にする");
+            restored.PropertyPanelWidth = double.NaN;
+            restored.PropertyPanelWidth.Should().Be(560, "有限でない幅は既定の幅にする");
         }
         finally
         {
@@ -513,19 +520,24 @@ public class MainViewModelTests
         }
     }
 
-    /// <summary>左のパネルのタブと幅は、無い・知らない・範囲の外の値でも読め、同じ節のほかの設定を失わないことを検証する</summary>
-    [Theory(DisplayName = "左のパネルのタブと幅は、設定に無い・知らない・範囲の外の値でも読める")]
-    [InlineData("", ToolboxTab.Tools, 200)]
-    [InlineData(", \"ToolboxTab\": \"Tables\", \"ToolboxWidth\": 260", ToolboxTab.Tables, 260)]
-    [InlineData(", \"ToolboxTab\": \"Columns\"", ToolboxTab.Tools, 200)]
-    [InlineData(", \"ToolboxTab\": \"1\"", ToolboxTab.Tools, 200)]
-    [InlineData(", \"ToolboxTab\": null", ToolboxTab.Tools, 200)]
-    [InlineData(", \"ToolboxWidth\": 10", ToolboxTab.Tools, 200)]
-    [InlineData(", \"ToolboxWidth\": 9000", ToolboxTab.Tools, 480)]
-    public void Initialize_ReadsToolboxTabAndWidthTolerantly(
+    /// <summary>左右のパネルのタブと幅は、無い・知らない・範囲の外の値でも読め、同じ節のほかの設定を失わないことを検証する</summary>
+    [Theory(DisplayName = "左右のパネルのタブと幅は、設定に無い・知らない・範囲の外の値でも読める")]
+    [InlineData("", ToolboxTab.Tools, 200, 560)]
+    [InlineData(", \"ToolboxTab\": \"Tables\", \"ToolboxWidth\": 260", ToolboxTab.Tables, 260, 560)]
+    [InlineData(", \"ToolboxTab\": \"Columns\"", ToolboxTab.Tools, 200, 560)]
+    [InlineData(", \"ToolboxTab\": \"1\"", ToolboxTab.Tools, 200, 560)]
+    [InlineData(", \"ToolboxTab\": null", ToolboxTab.Tools, 200, 560)]
+    [InlineData(", \"ToolboxWidth\": 10", ToolboxTab.Tools, 200, 560)]
+    [InlineData(", \"ToolboxWidth\": 9000", ToolboxTab.Tools, 480, 560)]
+    [InlineData(", \"PropertyPanelWidth\": 700", ToolboxTab.Tools, 200, 700)]
+    [InlineData(", \"PropertyPanelWidth\": 10", ToolboxTab.Tools, 200, 300)]
+    [InlineData(", \"PropertyPanelWidth\": -700", ToolboxTab.Tools, 200, 300)]
+    [InlineData(", \"PropertyPanelWidth\": 9000", ToolboxTab.Tools, 200, 9000)]
+    public void Initialize_ReadsPanelTabAndWidthsTolerantly(
         string keys,
         ToolboxTab expectedTab,
-        double expectedWidth
+        double expectedToolboxWidth,
+        double expectedPropertyPanelWidth
     )
     {
         var folder = Path.Combine(
@@ -545,7 +557,8 @@ public class MainViewModelTests
             restored.Initialize();
 
             restored.ToolboxTab.Should().Be(expectedTab);
-            restored.ToolboxWidth.Should().Be(expectedWidth);
+            restored.ToolboxWidth.Should().Be(expectedToolboxWidth);
+            restored.PropertyPanelWidth.Should().Be(expectedPropertyPanelWidth);
             restored.IsPropertyPanelVisible.Should().BeFalse("設定のほかの値は失われない");
         }
         finally

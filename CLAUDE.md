@@ -121,6 +121,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **既定の制約名は識別子の長さの上限に収め、上限は省略できない引数で受ける（経路は 2 つだけ）**：省略可能にすると黙って縮めない呼び出しが残り、DDL の適用が断られるか PostgreSQL で別の名前に切り詰められる。→ `src/QuickER.Model/CLAUDE.md`「識別子の長さの上限」
 - **表の複製・貼り付け（`MainViewModel.CreateEntityCopy`）は、写した一意制約の名前が図の制約名とぶつかるときだけ名前を外し、GUI の一意制約名とリレーションの制約名の欄はツールと同じ判定（`ConstraintNames.IsTaken`・`IsForeignKeyNameTaken`）で重複を断る**：写したまま・素通しすると DDL に同じ制約名が 2 回出て、SQL Server・PostgreSQL・Oracle で断られる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
 - **図の名前・型の表記に置けない文字の判定は Model の `NameControlCharacters` だけが持ち、DDL・同期の入口・C# 生成の診断とリテラルのエスケープ・ツールの入口が通す**：写しが割れると 1 か所だけ集合が変わり、ツールが改行入りの名前を図へ入れて DDL・生成の入口で初めて断られる。→ `src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」
+- **名前を受け付けない理由（空・`dbo.` のような片側が空・置けない文字）の判定は `NameRefusals` だけが持ち、名前の欄・検索の置換・両ホストの追加と改名が通す**：写すと、画面で断る名前をツールが図へ入れるか、内蔵チャットが断られた改名を「更新した」と答える。→ `src/QuickER.Model/CLAUDE.md`「名前を受け付けない理由（NameRefusals）」
 - **名前の入力・ツール・方言切替は、受け付けない名前を入口と同じ判定（`DescribeViolation`）で知らせる**：判定を写すと入口ごとに食い違う。→ `src/QuickER.Model/CLAUDE.md`「名前の上限の通知（NameLimitNotes）」
 
 ### モデル
@@ -301,7 +302,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **更新フィードの環境変数による差し替えは `#if DEBUG` 限定、更新の適用は通常の終了経路の後（`PostExitActions`）だけ**：配布ビルドで任意フィードが更新の受け口になり、Closing を飛ばすと自動保存が走らない。→ `src/QuickER.Gui/CLAUDE.md`「配布と自動更新」
 - **再起動の要求と起動処理を分け、再起動の直前に単一インスタンスの座を手放す**：適用が失敗すると QuickER が閉じたまま戻らず、座を持ったままだと新しいインスタンスが黙って終わる。→ `src/QuickER.Gui/CLAUDE.md`「再起動と単一インスタンス」
 - **アプリ終了の連鎖は段ごとに `ShutdownSteps.Run` を通し、終了条件は `ShutdownMode` ＋ `MainWindow` の明示で紐づける**：前段の失敗で子プロセスが孤児になり、Hide されたウィンドウだけが残る。クラッシュ経路も同じ後始末を通す。→ `src/QuickER.Gui/CLAUDE.md`「終了の連鎖」
-- **モーダルは必ず `DialogOwner.Resolve()` のオーナー付きで出し、実行中フラグを落としてから出す**：モードレスの機能ウィンドウの背面へ回り込んで画面が固まって見える。`PasswordBoxBehavior` の DP 既定値は null 必須。→ `src/QuickER.Gui.Common/CLAUDE.md`「モーダルはオーナー付き」「PasswordBoxBehavior の DP 既定値」
+- **モーダルは必ず `DialogOwner.Resolve()` のオーナー付きで出し（`Application.MainWindow` を親にしない）、実行中フラグを落としてから出す**：モードレスの機能ウィンドウの背面へ回り込んで画面が固まって見える。`PasswordBoxBehavior` の DP 既定値は null 必須。→ `src/QuickER.Gui.Common/CLAUDE.md`「モーダルはオーナー付き」「PasswordBoxBehavior の DP 既定値」
 - **自動整列（格子・階層・力学・追記）は図の形に依らず、決定的で表を重ねず、追記は既存を動かさず、階層は循環と自己参照を除いて親を子より上の段に置く**：同じ図の配置が開くたびに変わる・表が重なる・追記で既存が崩れる・親子の上下が線ごとに食い違う。→ `src/QuickER.Gui/Services/CLAUDE.md`「自動整列の共通の性質」
 
 ### GUI（ViewModel）
@@ -314,8 +315,8 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **読み込んだ図（開く・再読込・外部変更の自動再読込・起動時の復元）は、配置を持つ表を保存した位置と幅のまま戻し、配置の欠けた表だけを既存を動かさずに追記する（配置が無い・空なら全体を自動整列）**：崩すと、外部で書いた図を開くたびに位置が変わるか、欠けた表が原点に重なる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「文書と外部変更検知」
 - **確認ダイアログの前に図から作った結果は、確認の後で `DiagramRevision` を比べ、変わっていれば当てずに取りやめる**：自動再読込やチャットの編集を古い結果で上書きして捨てる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「確認の間に変わった図」
 - **図の一括置換は `ClearDiagramCollections` を通して解除は Clear の後、`RunBulkDiagramUpdate` で再取得を最外側の終了時 1 回にする**：追跡が漏れて幽霊コマンドが積まれ、所要時間が要素数の積で伸びる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「図の一括置換」
-- **選択・検索結果・作成中リレーションの始点は図から外れた時点で解く**：追跡の外れた要素を編集して履歴に残らず、古い検索結果から削除すると同じ Id の別の表のクエリまで消える。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択・検索結果・作成中リレーションの解除」
-- **検索からの名前の置換は、置けない名前を理由つきで断り、一括は履歴 1 件・改名の通知 1 回で当て、書き換えない制約名と生 SQL に残った古い名前を知らせる。理由と新しい名前の計算は `NameReplacement` だけが持つ**：1 件ずつ通知すると連鎖の改名（`a1 → a2`・`a2 → a3`）で名前付きクエリの条件が別の列を指し、計算を写すと 1 件ずつと一括で置ける名前が割れる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の置換」
+- **選択・検索結果・作成中リレーションの始点は図から外れた時点で解き、リレーションの作成モードは図を置き換えたら始点の有無に依らず解く**：追跡の外れた要素を編集して履歴に残らず、古い検索結果から削除すると同じ Id の別の表のクエリまで消え、残ったモードは新しい図のクリックでリレーションを作る。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択・検索結果・作成中リレーションの解除」
+- **検索からの名前の置換は、置けない名前を理由つきで断り、一括は履歴 1 件・改名の通知 1 回で当て、書き換えない制約名と生 SQL に残った古い名前と、条件に残っていたもう無い列の名前への改名を知らせる（断らない）。新しい名前の計算は `NameReplacement`、理由は `NameRefusals` だけが持つ**：1 件ずつ通知すると連鎖の改名（`a1 → a2`・`a2 → a3`）で名前付きクエリの条件が別の列を指し、計算を写すと 1 件ずつと一括で置ける名前が割れる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の置換」
 - **図の ViewModel の読み書きプロパティは「Undo で追跡する」か「履歴の外」のどちらかに宣言し、連動変更は 1 履歴に畳み、削除は `IndexedRemoval`**：表に無い新プロパティが履歴に残らず、連動変更が別履歴になる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「Undo の追跡宣言」
 - **選択候補コレクションは `CandidateListSync.SyncTo`（Move）で同期し、選択中の項目を ItemsSource から外さない／当て直しは「候補へ足す → 選択 → 絞る」の順**：ComboBox が null を書き戻して正本を変え、Undo/Redo 中にアプリが落ちる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択候補コレクションの同期」
 - **受け付けない名前（識別子の上限・表せない文字）は DDL の入口と同じ判定で、GUI の確定・ツール応答・方言切替の確認に知らせる**：判定の写しが食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の上限の通知と方言切替の確認」
@@ -334,6 +335,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **押下の間の手：パン待機の間はカードを動かさずラバーバンドを始めない、キャンバスの外で離したラバーバンドの保留をウィンドウの監視で捨てる、列一覧の行ヘッダーのクリックの後にドラッグ元を残さない**：パンの見回しでカードが動く・外から持ち込んだドラッグで範囲選択や並べ替えが始まる。→ `src/QuickER.Gui/Behaviors/CLAUDE.md`「押下の間の手（パン待機・押下の外での解放・列一覧の行ヘッダー）」
 - **全画面表示は通常サイズを経由して最大化し、通常サイズへ戻されたら枠を戻す（最小化では解かない）**：タスクバーが前面に残る／掴めないウィンドウが残る。→ `src/QuickER.Gui/Views/CLAUDE.md`「全画面表示」
 - **パネルを畳むときは中の論理フォーカスをパネルの外へ出す**：`LostFocus` が発火せず入力途中の値が黙って消える。→ `src/QuickER.Gui/Views/CLAUDE.md`「パネルを畳むときは、その中に論理フォーカスを残さない」
+- **左右のパネルの幅は、列を畳む束縛が当たる前に戻し、畳んだ幅は保存せず、窓に合わせて縮めない**：後から書くと、保存した幅が既定の幅で上書きされ、畳んだ起動でも列が開いて空の帯が残る。縮めた幅を保存すると広い画面で選んだ幅を失う。→ `src/QuickER.Gui/Views/CLAUDE.md`「左右のパネルの幅」
 - **左のパネルの一覧の選択は ViewModel へ束縛せず、利用者が行を選んだときだけ図へ渡す。行を選んでも作成中のリレーションの始点・終点にせず、一覧の上の Delete は止める**：束縛すると絞り込みで行が消えたときに図の選択が外れ、図のクリックと同じ道を通すと行を選んだだけでリレーションができ、Delete を通すと選んだテーブルが図から消える。→ `src/QuickER.Gui/Views/CLAUDE.md`「一覧の選択は ViewModel へ束縛しない」
 - **左のパネルの一覧の作り直しは `RefreshDiagramList` の 1 か所で行い、見えていない一覧は計算しない**：入口ごとに作り直すと古い一覧が残り、見えていない一覧まで計算すると、一覧を開いていない編集まで図の大きさに応じて遅くなる。→ `src/QuickER.Gui/Views/CLAUDE.md`「一覧の作り直しは 1 か所で、見えている一覧だけ」
 - **DataGrid は行の追加・削除の既定を切り、列一覧の Delete は `RemoveColumnCommand` へ結ぶ**：列の削除が履歴にも未保存にも残らず後始末も通らない。→ `src/QuickER.Gui/Views/CLAUDE.md`「DataGrid の行の追加・削除」

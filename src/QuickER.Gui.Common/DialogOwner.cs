@@ -3,7 +3,7 @@ using System.Windows;
 
 namespace QuickER.Gui.Common;
 
-/// <summary>モーダル（メッセージボックス・ファイル選択）の親にするウィンドウを解決する共有ヘルパー</summary>
+/// <summary>モーダル（メッセージボックス・ファイル選択・各機能のダイアログ）の親にするウィンドウを解決する共有ヘルパー</summary>
 /// <remarks>
 /// <para>
 /// モーダルは必ずオーナー付きで表示する。オーナーを与えないと、モードレスで開いた機能ウィンドウ
@@ -11,9 +11,9 @@ namespace QuickER.Gui.Common;
 /// （src/QuickER.Gui.Common/CLAUDE.md「モーダルはオーナー付き」）。
 /// </para>
 /// <para>
-/// 解決を 1 箇所へ集約するのは、<see cref="MessageBoxDialogService"/> と
-/// <see cref="WpfFileDialogService"/> が別々に持つと片方だけ直し忘れて同じ症状が戻るため。
-/// Z 順は実行時の挙動でテストからは守れないので、守れるのは「両者が同じ解決を通すこと」だけになる。
+/// ダイアログを出す所は、どれもここを通す。<see cref="Application.MainWindow"/> を直に親にすると、モードレスの機能
+/// ウィンドウから開いたダイアログがその背面へ出る。Z 順は実行時の挙動でテストからは守れないので、守れるのは
+/// 「どれも同じ解決を通すこと」と「<see cref="Application.MainWindow"/> を読まないこと」だけになる。
 /// </para>
 /// </remarks>
 public static class DialogOwner
