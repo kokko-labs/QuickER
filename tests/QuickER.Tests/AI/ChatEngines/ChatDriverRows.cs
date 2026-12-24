@@ -393,6 +393,36 @@ internal static class ChatDriverRows
             responses: [$"turn:Normal:completed:{usage}", "shown:hello", "ok"]
         );
         yield return OutcomeRow(
+            "end-completed-with-null-error",
+            "普通のチャンクに値が null の error の欄が付いていても、エラーと読まずにツールを実行する",
+            new FakeResponse(["hel"], [AddBook]) { NullErrorField = true },
+            all: [],
+            anthropic:
+            [
+                "turn:Normal:tool_use:5",
+                "turn:Normal:*",
+                "shown:heldone",
+                "executed:add_entity:*Book*",
+                "ok",
+            ],
+            chat:
+            [
+                "turn:Normal:tool_calls:",
+                "turn:Normal:*",
+                "shown:heldone",
+                "executed:add_entity:*Book*",
+                "ok",
+            ],
+            responses:
+            [
+                $"turn:Normal:completed:{usage}",
+                "turn:Normal:*",
+                "shown:heldone",
+                "executed:add_entity:*Book*",
+                "ok",
+            ]
+        );
+        yield return OutcomeRow(
             "end-two-messages",
             "1 つの応答に本文の項目が 2 つあるとき、Responses は間に空行を入れて両方見せる",
             FakeResponse.Text("looking", "answer"),
@@ -412,6 +442,29 @@ internal static class ChatDriverRows
             anthropic: ["turn:Refused:refusal:5", "shown:I can't help", "ok"],
             chat: ["turn:Normal:stop:", "shown:", "ok"],
             responses: [$"turn:Refused:refusal:{usage}", "shown:I can't help", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-refusal-with-call",
+            "拒否の文とツールの呼び出しが同じ応答にあれば、最後まで書き終えたと分かる接続先だけが実行する",
+            new FakeResponse([], [AddBook]) { Refusal = "I can't help" },
+            all: [],
+            anthropic: ["turn:Refused:*", "shown:I can't help", Stopped("refusal")],
+            chat:
+            [
+                "turn:Normal:*",
+                "turn:Normal:*",
+                "shown:done",
+                "executed:add_entity:*Book*",
+                "ok",
+            ],
+            responses:
+            [
+                "turn:Refused:*",
+                "turn:Normal:*",
+                "shown:I can't helpdone",
+                "executed:add_entity:*Book*",
+                "ok",
+            ]
         );
         yield return OutcomeRow(
             "end-output-limit",
@@ -472,31 +525,95 @@ internal static class ChatDriverRows
         );
         yield return OutcomeRow(
             "end-filtered-in-call",
-            "フィルターでツールの呼び出しの途中に止められたら、Responses は書き終えた呼び出しだけを実行する",
+            "フィルターでツールの呼び出しの途中に止められたら、どの呼び出しも実行せずに失敗にする（書き終えた呼び出しを見分けられる Responses は、それだけを実行する）",
             new FakeResponse([], [AddBook, AddAuthor], FakeEnd.Filtered) { LastCallCut = true },
             all: [],
-            // 途中までの呼び出しも実行する（今の振る舞い）
-            anthropic:
-            [
-                "turn:Refused:*",
-                "turn:Normal:*",
-                "shown:done",
-                "executed:add_entity:*Book*",
-                "executed:add_entity:{}",
-                "ok",
-            ],
-            chat:
-            [
-                "turn:Refused:*",
-                "turn:Normal:*",
-                "shown:done",
-                "executed:add_entity:*Book*",
-                "executed:add_entity:*",
-                "ok",
-            ],
+            anthropic: ["turn:Refused:*", "shown:", Stopped("refusal")],
+            chat: ["turn:Refused:*", "shown:", Stopped("content_filter")],
             responses:
             [
                 "turn:Refused:*",
+                "turn:Normal:*",
+                "shown:done",
+                "executed:add_entity:*Book*",
+                "ok",
+            ]
+        );
+        yield return OutcomeRow(
+            "end-filtered-in-only-call",
+            "1 つだけのツールの呼び出しの途中にフィルターで止められたら、理由を名指しして失敗にする（Responses では空の応答になる）",
+            new FakeResponse([], [AddBook], FakeEnd.Filtered) { LastCallCut = true },
+            all: [],
+            anthropic: ["turn:Refused:*", "shown:", Stopped("refusal")],
+            chat: ["turn:Refused:*", "shown:", Stopped("content_filter")],
+            responses:
+            [
+                "turn:Refused:*",
+                "shown:",
+                $"failed:{string.Format(Strings.Chat_EmptyResponseFormat, "content_filter")}",
+            ]
+        );
+        yield return OutcomeRow(
+            "end-filtered-after-call",
+            "ツールの呼び出しの後でフィルターに止められたときも、書き終えたと確かめられない接続先では実行しない",
+            new FakeResponse(["hel"], [AddBook], FakeEnd.Filtered),
+            all: [],
+            anthropic: ["turn:Refused:*", "shown:hel", Stopped("refusal")],
+            chat: ["turn:Refused:*", "shown:hel", Stopped("content_filter")],
+            responses:
+            [
+                "turn:Refused:*",
+                "turn:Normal:*",
+                "shown:heldone",
+                "executed:add_entity:*Book*",
+                "ok",
+            ]
+        );
+        yield return OutcomeRow(
+            "end-context-window",
+            "文脈の上限で切れた本文は、出力の上限と同じく届いた分を見せる",
+            new FakeResponse(["hel"], [], FakeEnd.ContextWindow),
+            all: [],
+            anthropic:
+            [
+                "turn:ContextWindowExceeded:model_context_window_exceeded:5",
+                "shown:hel",
+                "ok",
+            ],
+            chat: ["turn:OutputLimit:length:", "shown:hel", "ok"],
+            responses: [$"turn:OutputLimit:max_output_tokens:{usage}", "shown:hel", "ok"]
+        );
+        yield return OutcomeRow(
+            "end-context-window-in-call",
+            "文脈の上限でツールの呼び出しの途中に切れたら、どの呼び出しも実行せずに失敗にする",
+            new FakeResponse([], [AddBook, AddAuthor], FakeEnd.ContextWindow)
+            {
+                LastCallCut = true,
+            },
+            all:
+            [
+                "turn:OutputLimit:*",
+                "shown:",
+                $"failed:{Strings.Chat_ResponseCutAtOutputLimit}",
+            ],
+            anthropic:
+            [
+                "turn:ContextWindowExceeded:*",
+                "shown:",
+                Stopped("model_context_window_exceeded"),
+            ]
+        );
+        yield return OutcomeRow(
+            "end-other-reason-in-call",
+            "知らない理由でツールの呼び出しの途中に止まったら、引数が届き終えたと言えないので実行しない（Responses は書き終えた呼び出しだけを実行する）",
+            new FakeResponse([], [AddBook, AddAuthor], FakeEnd.OtherReason) { LastCallCut = true },
+            all: [],
+            anthropic: ["turn:Other:*", "shown:", Stopped("pause_turn")],
+            // SDK が知らない値を断る（今の振る舞い）
+            chat: ["shown:", $"failed:{unexpected}"],
+            responses:
+            [
+                "turn:Other:*",
                 "turn:Normal:*",
                 "shown:done",
                 "executed:add_entity:*Book*",
@@ -515,14 +632,18 @@ internal static class ChatDriverRows
         );
         yield return OutcomeRow(
             "end-no-reason",
-            "理由の無い終わり方",
+            "理由の無い終わり方（ローカル LLM では、[DONE] があっても途中で切れた応答として失敗にする）",
             new FakeResponse(["hel"], [], FakeEnd.NoReason),
             all: [],
             anthropic: ["turn:Normal::5", "shown:hel", "ok"],
-            chat: ["turn:Normal::", "shown:hel", "ok"],
+            chat: ["shown:hel", $"failed:{Strings.Ai_LocalResponseInterrupted}"],
             responses: [$"turn:Other:incomplete:{usage}", "shown:hel", "ok"]
         );
     }
+
+    /// <summary>上限のほかの理由でツールの呼び出しの途中に止まった失敗の案内</summary>
+    private static string Stopped(string reason) =>
+        $"failed:{string.Format(Strings.Chat_ResponseStoppedInToolCallFormat, reason)}";
 
     /// <summary>応答の途中の失敗・中断・HTTP のエラーの行</summary>
     private static IEnumerable<ScenarioRow<ChatDriverCase>> FailureRows()
@@ -531,19 +652,12 @@ internal static class ChatDriverRows
             Strings.Ai_Http_InsufficientQuota
             + Environment.NewLine
             + Strings.Ai_Http_InsufficientQuotaBilling;
-        var details = Environment.NewLine + Strings.Ai_DetailLabel + FakeResponse.ErrorMessage;
+        var detailLine = Environment.NewLine + Strings.Ai_DetailLabel;
+        var details = detailLine + FakeResponse.ErrorMessage;
+        var failed = $"failed:{Strings.Ai_ResponseFailed}{details}";
         var interrupted = Strings.Ai_ResponseInterrupted;
         var unexpected = $"{Strings.Ai_Unexpected}*";
-        // Chat Completions は、ストリームの中のエラーと終わりの合図の無い終わり方を見分けず、書き終えた応答として扱う（今の振る舞い）
-        IReadOnlyList<string> ignored = ["turn:Normal::", "shown:hel", "ok"];
-        IReadOnlyList<string> ignoredWithCall =
-        [
-            "turn:Normal::",
-            "turn:Normal:stop:",
-            "shown:heldone",
-            "executed:add_entity:*Book*",
-            "ok",
-        ];
+        var localInterrupted = $"failed:{Strings.Ai_LocalResponseInterrupted}";
 
         foreach (
             var (id, end) in new[]
@@ -555,11 +669,12 @@ internal static class ChatDriverRows
         {
             yield return OutcomeRow(
                 $"{id}-known-code",
-                "応答の途中のエラーは、届き終えたツールの呼び出しを実行せずに失敗にし、Responses はコードの案内を出す",
+                "応答の途中のエラーは、届き終えたツールの呼び出しを実行せずに失敗にし、Responses はコードの案内を出す（ローカル LLM は、"
+                    + "OpenAI のコードの案内を出すと接続先を取り違えて見えるので、サーバーの文だけを出す）",
                 new FakeResponse(["hel"], [AddBook], end) { ErrorCode = "insufficient_quota" },
                 all: [],
                 anthropic: ["shown:hel", $"failed:{unexpected}"],
-                chat: ignoredWithCall,
+                chat: ["shown:hel", failed],
                 responses: ["shown:hel", $"failed:OpenAI{quota}"]
             );
             yield return OutcomeRow(
@@ -568,7 +683,7 @@ internal static class ChatDriverRows
                 new FakeResponse(["hel"], [], end) { ErrorCode = "server_error" },
                 all: [],
                 anthropic: ["shown:hel", $"failed:{unexpected}"],
-                chat: ignored,
+                chat: ["shown:hel", failed],
                 responses: ["shown:hel", $"failed:OpenAI{Strings.Ai_Http_ServerError}{details}"]
             );
             yield return OutcomeRow(
@@ -577,8 +692,35 @@ internal static class ChatDriverRows
                 new FakeResponse(["hel"], [], end) { ErrorCode = "future_code" },
                 all: [],
                 anthropic: ["shown:hel", $"failed:{unexpected}"],
-                chat: ignored,
-                responses: ["shown:hel", $"failed:{Strings.Ai_ResponseFailed}{details}"]
+                chat: ["shown:hel", failed],
+                responses: ["shown:hel", failed]
+            );
+        }
+
+        foreach (var shape in ChatCompletionsSse.ServerErrors)
+        {
+            var shown = shape.BeforeText ? "shown:" : "shown:hel";
+            yield return OutcomeRow(
+                $"stream-error-shape-{shape.Id}",
+                "互換のサーバーが途中のエラーをどの形で伝えても、届き終えたツールの呼び出しを実行せずに失敗にし、サーバーの文があれば添える",
+                new FakeResponse(
+                    shape.BeforeText ? [] : ["hel"],
+                    shape.BeforeText ? [] : [AddBook],
+                    FakeEnd.ErrorEvent
+                )
+                {
+                    LocalErrorSse = shape.Sse,
+                },
+                all: [],
+                anthropic: [shown, $"failed:{unexpected}"],
+                chat:
+                [
+                    shown,
+                    !shape.Readable ? localInterrupted
+                    : shape.HasMessage ? failed
+                    : $"failed:{Strings.Ai_ResponseFailed}",
+                ],
+                responses: [shown, failed]
             );
         }
 
@@ -588,27 +730,79 @@ internal static class ChatDriverRows
             new FakeResponse(["hel"], [], FakeEnd.ErrorEvent),
             all: [],
             anthropic: ["shown:hel", $"failed:{unexpected}"],
-            chat: ignored,
-            responses: ["shown:hel", $"failed:{Strings.Ai_ResponseFailed}{details}"]
+            chat: ["shown:hel", failed],
+            responses: ["shown:hel", failed]
         );
-        yield return OutcomeRow(
-            "stream-ends-without-signal",
-            "終わりの合図の無いまま閉じた応答は、Responses では届き終えたツールの呼び出しを実行せずに失敗にする",
-            new FakeResponse(["hel"], [AddBook], FakeEnd.NoSignal),
-            all: [],
-            anthropic: ["shown:hel", $"failed:{unexpected}"],
-            chat: ignoredWithCall,
-            responses: ["shown:hel", $"failed:{interrupted}"]
-        );
+
+        foreach (
+            var (id, texts, calls) in new (string, IReadOnlyList<string>, IReadOnlyList<FakeCall>)[]
+            {
+                ("stream-ends-without-signal", ["hel"], [AddBook]),
+                ("stream-ends-without-signal-text-only", ["hel"], []),
+                ("stream-ends-without-signal-call-only", [], [AddBook]),
+                ("stream-ends-without-signal-empty", [], []),
+            }
+        )
+        {
+            var shown = $"shown:{string.Concat(texts)}";
+            yield return OutcomeRow(
+                id,
+                "終わりの合図の無いまま閉じた応答は、何が届いていても失敗にし、届き終えたツールの呼び出しも実行しない",
+                new FakeResponse(texts, calls, FakeEnd.NoSignal),
+                all: [],
+                anthropic: [shown, $"failed:{unexpected}"],
+                chat: [shown, localInterrupted],
+                responses: [shown, $"failed:{interrupted}"]
+            );
+        }
+
         yield return OutcomeRow(
             "stream-connection-cut",
             "応答の途中で接続が切れたら、届き終えたツールの呼び出しを実行せずに失敗にする",
             new FakeResponse(["hel"], [AddBook], FakeEnd.ConnectionCut),
             all: [],
             anthropic: ["shown:hel", $"failed:{Strings.Ai_ConnectionFailed}*"],
-            chat: ["shown:hel", $"failed:{unexpected}"],
+            chat: ["shown:hel", $"failed:{Strings.Ai_LocalResponseInterrupted}{detailLine}*"],
             responses: ["shown:hel", $"failed:{interrupted}*"]
         );
+        yield return OutcomeRow(
+            "stream-connection-cut-after-reason",
+            "終わりの理由が届いた後の切断は、書き終えた応答として扱い、ツールを実行する（後に来るのは使用量だけ）",
+            new FakeResponse(["hel"], [AddBook], FakeEnd.CutAfterReason),
+            all:
+            [
+                "turn:Normal:*",
+                "turn:Normal:*",
+                "shown:heldone",
+                "executed:add_entity:*Book*",
+                "ok",
+            ],
+            // 終わりの合図は理由の後の message_stop なので、そこまで届かなければ途中の切断として扱う
+            anthropic: ["shown:hel", $"failed:{Strings.Ai_ConnectionFailed}*"]
+        );
+
+        foreach (
+            var (id, end) in new[]
+            {
+                ("stream-error-then-continue", FakeEnd.ErrorEvent),
+                ("stream-ends-without-signal-then-continue", FakeEnd.NoSignal),
+                ("stream-connection-cut-then-continue", FakeEnd.ConnectionCut),
+            }
+        )
+        {
+            yield return TalkRow(
+                id,
+                "応答の途中で失敗した後も、同じ会話で次の発話を送れる（途中までの応答と、実行しなかったツールの呼び出しは送らない）",
+                [new FakeResponse(["hel"], [AddBook], end)],
+                (adapter, log) =>
+                    [
+                        .. adapter.ProjectRequest(log[1].Requests[0].Body),
+                        .. log[1].ProjectOutcome()[^2..],
+                    ],
+                all: ["user", "user", "shown:ok", "ok"],
+                next: "続けて"
+            );
+        }
 
         foreach (
             var (id, end) in new[]

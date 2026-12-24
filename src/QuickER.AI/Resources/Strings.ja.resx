@@ -82,6 +82,9 @@
   <data name="Ai_ResponseInterrupted" xml:space="preserve">
     <value>応答が途中で切れました。ネットワーク接続を確認して、もう一度送信してください。</value>
   </data>
+  <data name="Ai_LocalResponseInterrupted" xml:space="preserve">
+    <value>応答が終わりまで届かずに切れました。ローカル LLM のサーバーのログを確認して、もう一度送信してください。</value>
+  </data>
   <data name="Ai_Http_InsufficientQuota" xml:space="preserve">
     <value> 利用枠不足: OpenAI アカウントのクレジット残高が不足しています。</value>
   </data>
@@ -165,6 +168,9 @@
   </data>
   <data name="Chat_ResponseCutAtOutputLimit" xml:space="preserve">
     <value>ツールの呼び出しを書き終える前に応答が出力の上限に達したため、ツールを実行しませんでした。</value>
+  </data>
+  <data name="Chat_ResponseStoppedInToolCallFormat" xml:space="preserve">
+    <value>AI サービスが応答を途中で止めたため、ツールを実行しませんでした（終了理由: {0}）。</value>
   </data>
   <data name="Chat_EmptyResponseFormat" xml:space="preserve">
     <value>AI がテキストもツールの呼び出しも無い応答で終わりました（終了理由: {0}）。</value>

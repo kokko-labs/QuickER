@@ -36,9 +36,14 @@ public static class AiErrorMessageLocalizer
             return TranslateResponseFailure(failed);
         }
 
-        if (ex is ChatResponseInterruptedException)
+        if (ex is ChatResponseInterruptedException interrupted)
         {
-            return WithDetail(Strings.Ai_ResponseInterrupted, ex.InnerException?.Message);
+            return WithDetail(
+                interrupted.FromLocalServer
+                    ? Strings.Ai_LocalResponseInterrupted
+                    : Strings.Ai_ResponseInterrupted,
+                interrupted.InnerException?.Message
+            );
         }
 
         if (ex is AnthropicIOException)

@@ -23,7 +23,29 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
 - 残余
   - 本物の OpenAI では確かめていない（偽のサーバーは公式の OpenAPI の定義から作った）。
   - 切断と合図なしの後で中断を先に見る検査は、外しても赤にならない。SDK が先に中断を知らせるので、両者が重なる一瞬を確かに起こせない。
-  - `ChatCompletionsTurnDriver` は、ストリームの中のエラーと合図なしの終わりを成功として扱う（今の振る舞いを同じ表の期待で固定している）。
+
+## 書き終えたと確かめられない応答
+
+途中で止まった応答のツールの呼び出しは、引数が途中までのことがある。実行すると不完全な引数で図を変えるので、書き終えたと確かめられなければ、届き終えて見える呼び出しも実行せず、履歴に積まずにターンを失敗にする。
+
+- エンジン（`ChatTurnEngine`）の判定は 1 つ：終わり方が `ChatStopKind.Normal` でなく、ツールの呼び出しがあり、`ChatAssistantTurn.ToolCallsComplete` が偽なら止める。止める種類を並べない（種類を足したときに並べ忘れると、黙って実行する）。文脈の上限・フィルター・知らない理由も止まる。
+  - 案内の文は、出力の上限なら `Chat_ResponseCutAtOutputLimit`、ほかは終了理由つきの `Chat_ResponseStoppedInToolCallFormat`。本文だけの応答は、届いた分を見せて成功のまま。
+  - `ToolCallsComplete` を真にしてよいのは、返す呼び出しの引数が全部届いたことを、呼び出しごとの書き終わりの合図で確かめたドライバだけ。今は `OpenAiResponsesTurnDriver` だけが、出力の上限のほかで真にする（書き終えた項目だけを返す）。Claude とローカル LLM は、フィルターの前に書き終えた呼び出しと途中の呼び出しを区別しないので、偽のままにする。
+- ローカル LLM（`ChatCompletionsTurnDriver`）で応答を書き終えた目印は、終了理由（`finish_reason`）だけ。届かないまま終わったら `ChatResponseInterruptedException`（`fromLocalServer: true`。案内はサーバーのログを確かめる文）にする。
+  - `[DONE]` では足りない。エラーの後にも送るサーバーがある。
+  - 例外が出ないことでも足りない。接続を閉じて終わりを示すサーバーでは、途中で落ちても SDK は例外を出さずに終わる（SDK 2.15.0 で実測）。
+  - 終了理由が届いた後の切断は成功にする。後に来るのは使用量だけで、終了理由をツールの呼び出しより先に送るサーバーは無い（Ollama・llama.cpp・vLLM・LocalAI・mlx-lm・KoboldCpp・text-generation-webui のソースで確認。LM Studio は非公開で未確認）。
+- ローカル LLM のストリームの中のエラー（HTTP 200 の `{"error":…}`）は、SDK が例外にせず中身の無い更新として渡すので、`ThrowIfServerError` が読んで `ChatResponseFailedException` にする。終了理由と同じチャンクでもエラーが勝つ。
+  - 値が null の `error` は普通のチャンクにも付くので、エラーと読まない。欄の有無だけで決めると、普通の応答が失敗になる。
+  - エラーのコードは案内へ渡さない（OpenAI のコードとして読まれ、接続先を取り違えた案内になる）。
+  - `error` の欄で包まない古い版の形は、終了理由が無いことで失敗になる。
+  - SDK の型に無い欄を読む `Patch` は評価目的の印（SCME0001）が付いているので、抑制は `ThrowIfServerError` の外へ出さない。
+- ガード：`ChatDriverTests`（行 `end-no-reason`・`end-filtered-in-call`・`end-filtered-in-only-call`・`end-filtered-after-call`・`end-context-window-in-call`・`end-other-reason-in-call`・`end-refusal-with-call`・`end-output-limit-in-call`・`end-completed-with-null-error`・`stream-ends-without-signal`・`stream-connection-cut`・`stream-connection-cut-after-reason`・`stream-error-then-continue`）・`Ai/Drivers`。mutation 実証済み。
+- 残余
+  - 本物のローカルのサーバーでは確かめていない（偽のサーバーの形は各サーバーのソースから作った）。
+  - 終了理由が無いときに中断を先に見る検査は、上の節の残余と同じ理由でテストが守っていない。
+  - 案内に終了理由の代わりに種類の名前を出す予備（`StopReason ?? Kind`）は、今のドライバでは届かない。
+  - SDK が知らない終了理由（vLLM の `abort` など）は、SDK の例外のまま「予期しないエラー」になる。
 
 ## Copilot のシェル許可
 

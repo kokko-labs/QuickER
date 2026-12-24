@@ -50,6 +50,7 @@ internal static class AnthropicSse
                 {
                     { Refusal: not null } or { End: FakeEnd.Filtered } => "refusal",
                     { End: FakeEnd.OutputLimit } => "max_tokens",
+                    { End: FakeEnd.ContextWindow } => "model_context_window_exceeded",
                     { End: FakeEnd.OtherReason } => "pause_turn",
                     { End: FakeEnd.NoReason } => null,
                     { Calls.Count: > 0 } => "tool_use",
@@ -61,7 +62,12 @@ internal static class AnthropicSse
                         $$$"""{"type":"message_delta","delta":{"stop_reason":{{{Json(reason)}}},"stop_sequence":null},"usage":{"output_tokens":5}}"""
                     )
                 );
-                body.Append(Event("message_stop", """{"type":"message_stop"}"""));
+
+                if (response.End != FakeEnd.CutAfterReason)
+                {
+                    body.Append(Event("message_stop", """{"type":"message_stop"}"""));
+                }
+
                 break;
         }
 
@@ -116,9 +122,100 @@ internal static class AnthropicSse
     private static string Json(string? value) => JsonSerializer.Serialize(value);
 }
 
+/// <summary>互換のサーバーが、HTTP 200 のストリームの中でエラーを伝える形</summary>
+/// <param name="Id">形の名前（行の Id に使う）</param>
+/// <param name="Sse">エラーの SSE の行（後に <c>[DONE]</c> を送るサーバーでは、それも含む）</param>
+/// <param name="HasMessage">利用者へ見せるサーバーの文を持つか</param>
+/// <param name="BeforeText">本文より前に来るか</param>
+/// <param name="Readable"><c>error</c> の欄を持つか（持たない形は、終了理由が無いことだけで失敗と分かる）</param>
+internal sealed record FakeServerError(
+    string Id,
+    string Sse,
+    bool HasMessage = true,
+    bool BeforeText = false,
+    bool Readable = true
+);
+
 /// <summary>Chat Completions API（ローカル LLM）のストリーミングの応答（SSE）を組む</summary>
 internal static class ChatCompletionsSse
 {
+    private const string Done = "data: [DONE]\n\n";
+
+    /// <summary>途中のエラーの形（実在するサーバーの形と、<c>error</c> の値の形の残りの水準）</summary>
+    /// <remarks>
+    /// <para>
+    /// 実在する形の出典は、Ollama v0.40.25 の <c>middleware/openai.go</c>、llama.cpp v1.2.0 の <c>tools/server/server-context.cpp</c>、
+    /// vLLM v0.35.0 の <c>vllm/entrypoints/openai/chat_completion/serving.py</c>、LocalAI の <c>core/http/endpoints/openai/chat.go</c>、
+    /// LM Studio は公開の報告の通信の記録（https://github.com/lmstudio-ai/lmstudio-bug-tracker/issues/2322）。
+    /// </para>
+    /// <para>エラーの後にも <c>[DONE]</c> を送るサーバーがあるので、<c>[DONE]</c> は成功の目印にならない。</para>
+    /// </remarks>
+    public static IReadOnlyList<FakeServerError> ServerErrors { get; } =
+    [
+        new(
+            "ollama",
+            $$$"""data: {"error":{"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"api_error","param":null,"code":null}}"""
+                + "\n\n"
+                + Done
+        ),
+        new(
+            "llama-cpp",
+            $$$"""data: {"error":{"code":500,"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"server_error"}}"""
+                + "\n\n"
+        ),
+        new(
+            "vllm",
+            $$$"""data: {"error":{"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"InternalServerError","param":null,"code":500}}"""
+                + "\n\n"
+                + Done
+        ),
+        new(
+            "lm-studio",
+            "event: error\n"
+                + $$$"""data: {"error":{"message":{{{Json(FakeResponse.ErrorMessage)}}}},"message":{{{Json(FakeResponse.ErrorMessage)}}}}"""
+                + "\n\n",
+            BeforeText: true
+        ),
+        new(
+            "localai",
+            $$$"""data: {"error":{"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"server_error","code":"server_error"}}"""
+                + "\n\n"
+                + Done
+        ),
+        new(
+            "string",
+            $$$"""data: {"error":{{{Json(FakeResponse.ErrorMessage)}}}}""" + "\n\n" + Done
+        ),
+        new("no-message", """data: {"error":{}}""" + "\n\n" + Done, HasMessage: false),
+        new(
+            "message-not-string",
+            """data: {"error":{"message":42}}""" + "\n\n" + Done,
+            HasMessage: false
+        ),
+        new("not-object", """data: {"error":["x"]}""" + "\n\n" + Done, HasMessage: false),
+        new("with-reason", Chunk("{}", "stop", HttpErrorValue(null)) + Done),
+        // error の欄を持たない古い版の形（Ollama v0.40.19 以前・vLLM v0.10.0 以前・llama.cpp b6000）
+        new(
+            "ollama-old",
+            Chunk("""{"role":"assistant","content":""}""", null, null),
+            Readable: false
+        ),
+        new(
+            "vllm-old",
+            $$$"""data: {"object":"error","message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"BadRequestError","param":null,"code":400}"""
+                + "\n\n"
+                + Done,
+            Readable: false
+        ),
+        new(
+            "llama-cpp-old",
+            $$$"""error: {"code":500,"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"server_error"}"""
+                + "\n\n"
+                + Done,
+            Readable: false
+        ),
+    ];
+
     /// <summary>台本を通信の形へ組む</summary>
     public static string Render(FakeResponse response)
     {
@@ -153,14 +250,14 @@ internal static class ChatCompletionsSse
         switch (response.End)
         {
             case FakeEnd.ErrorEvent or FakeEnd.FailedResponse:
-                body.Append($"data: {HttpError(response.ErrorCode)}\n\n");
+                body.Append(response.LocalErrorSse ?? $"data: {HttpError(response.ErrorCode)}\n\n");
                 break;
             case FakeEnd.NoSignal or FakeEnd.ConnectionCut or FakeEnd.Hold:
                 break;
             default:
                 var reason = response switch
                 {
-                    { End: FakeEnd.OutputLimit } => "length",
+                    { End: FakeEnd.OutputLimit or FakeEnd.ContextWindow } => "length",
                     { End: FakeEnd.Filtered } => "content_filter",
                     { End: FakeEnd.OtherReason } => "future_reason",
                     { End: FakeEnd.NoReason } => null,
@@ -168,11 +265,19 @@ internal static class ChatCompletionsSse
                     _ => "stop",
                 };
                 body.Append(Chunk("{}", reason));
-                body.Append("data: [DONE]\n\n");
+
+                if (response.End != FakeEnd.CutAfterReason)
+                {
+                    body.Append(Done);
+                }
+
                 break;
         }
 
         return body.ToString();
+
+        string Chunk(string delta, string? finishReason = null) =>
+            ChatCompletionsSse.Chunk(delta, finishReason, response.NullErrorField ? "null" : null);
 
         void AppendTexts()
         {
@@ -191,12 +296,19 @@ internal static class ChatCompletionsSse
     }
 
     /// <summary>エラーの本文（HTTP のエラーとストリームの中のエラーで同じ形）</summary>
-    public static string HttpError(string? code) =>
-        $$$"""{"error":{"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"invalid_request_error","param":null,"code":{{{Json(code)}}} } }""";
+    public static string HttpError(string? code) => $"{{\"error\":{HttpErrorValue(code)}}}";
 
-    private static string Chunk(string delta, string? finishReason = null) =>
-        $$$"""data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{{{delta}}},"finish_reason":{{{Json(finishReason)}}} }]}"""
-        + "\n\n";
+    private static string HttpErrorValue(string? code) =>
+        $$$"""{"message":{{{Json(FakeResponse.ErrorMessage)}}},"type":"invalid_request_error","param":null,"code":{{{Json(code)}}}}""";
+
+    /// <summary>チャンク 1 つ</summary>
+    /// <param name="delta">差分（JSON）</param>
+    /// <param name="finishReason">終了理由（まだ終わらないなら null）</param>
+    /// <param name="error"><c>error</c> の欄の値（JSON。欄を付けないなら null）</param>
+    private static string Chunk(string delta, string? finishReason, string? error) =>
+        $$$"""data: {"id":"chatcmpl-1","object":"chat.completion.chunk","created":1,"model":"test-model","choices":[{"index":0,"delta":{{{delta}}},"finish_reason":{{{Json(finishReason)}}} }]"""
+        + (error is null ? string.Empty : $",\"error\":{error}")
+        + "}\n\n";
 
     private static string Json(string? value) => JsonSerializer.Serialize(value);
 }
@@ -258,7 +370,7 @@ internal static class ResponsesSse
                     }
                 },
                 // 上限で切れた呼び出しは書き終わりのイベントが来ない形、ほかの理由では未完の印で書き終わる形を流す
-                cut && response.End == FakeEnd.OutputLimit
+                cut && response.End is FakeEnd.OutputLimit or FakeEnd.ContextWindow
                     ? null
                     : FunctionCall(id, cut ? "incomplete" : "completed", call, arguments)
             );
@@ -271,10 +383,10 @@ internal static class ResponsesSse
 
         switch (response.End)
         {
-            case FakeEnd.Normal:
+            case FakeEnd.Normal or FakeEnd.CutAfterReason:
                 Append("response.completed", $"\"response\":{Response("completed")}");
                 break;
-            case FakeEnd.OutputLimit:
+            case FakeEnd.OutputLimit or FakeEnd.ContextWindow:
                 AppendIncomplete("""{"reason":"max_output_tokens"}""");
                 break;
             case FakeEnd.Filtered:

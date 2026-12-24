@@ -806,7 +806,7 @@ public class ChatTurnEngineTests
     }
 
     /// <summary>
-    /// 空でも正常に終わった応答と、テキストを持つ上限で切れた応答は、従来どおり成功として扱うことを検証する
+    /// 空でも正常に終わった応答と、テキストを持つ上限で切れた応答は、成功として扱うことを検証する
     /// （上限で切れたテキストは画面に途中まで出ているので、そのまま会話を続ける）
     /// </summary>
     [Theory(DisplayName = "空の正常な終わりと、テキストつきの上限の終わりは成功のまま")]
@@ -896,17 +896,16 @@ public class ChatTurnEngineTests
             .BeEquivalentTo(new ErChatTurnDiagnostics(1, null, null, Array.Empty<string>()));
     }
 
-    /// <summary>OpenAI の finish_reason の読み替えを表で検証する（値が無いときは正常）</summary>
+    /// <summary>OpenAI の finish_reason の読み替えを表で検証する（値が無い応答は <c>ChatDriverTests</c> の行 <c>end-no-reason</c> が失敗として見る）</summary>
     [Theory(DisplayName = "OpenAI の finish_reason は中立な分類へ読み替える")]
     [InlineData(ChatFinishReason.Stop, "stop", ChatStopKind.Normal)]
     [InlineData(ChatFinishReason.ToolCalls, "tool_calls", ChatStopKind.Normal)]
     [InlineData(ChatFinishReason.FunctionCall, "function_call", ChatStopKind.Normal)]
     [InlineData(ChatFinishReason.Length, "length", ChatStopKind.OutputLimit)]
     [InlineData(ChatFinishReason.ContentFilter, "content_filter", ChatStopKind.Refused)]
-    [InlineData(null, null, ChatStopKind.Normal)]
     public void OpenAiToResponseEnd_MapsFinishReasons(
-        ChatFinishReason? finishReason,
-        string? raw,
+        ChatFinishReason finishReason,
+        string raw,
         ChatStopKind kind
     )
     {

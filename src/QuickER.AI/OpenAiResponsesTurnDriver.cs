@@ -291,7 +291,8 @@ public sealed class OpenAiResponsesTurnDriver : IChatTurnDriver
                 _refused
                     ? End("refusal", ChatStopKind.Refused, response)
                     : End("completed", ChatStopKind.Normal, response),
-                _refused ? null : ToOutputItems(calls)
+                _refused ? null : ToOutputItems(calls),
+                ToolCallsComplete: true
             );
         }
 
@@ -319,7 +320,8 @@ public sealed class OpenAiResponsesTurnDriver : IChatTurnDriver
             return new ChatAssistantTurn(
                 _text.ToString(),
                 BuildToolCalls(calls),
-                End(reason ?? "incomplete", kind, response)
+                End(reason ?? "incomplete", kind, response),
+                ToolCallsComplete: kind != ChatStopKind.OutputLimit
             );
         }
 
