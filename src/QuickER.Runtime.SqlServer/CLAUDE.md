@@ -3,6 +3,24 @@
 SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固定コードの規則。
 方言に依らない共通の規則は `src/QuickER.Runtime/CLAUDE.md` にある。
 
+## 設計判断と不変条件の索引
+
+各行は「何を守るか：壊すと何が起きるか。→ 詳細の場所」。詳細はこのファイルの下の節にあり、ガードも詳細の側に書く。
+
+### パラメータと書き込み
+- **SqlParameter は `[SqlColumnType]` 由来の明示型にし（文字列 Size は固定にしない）、WHERE の値は列の型に入るときだけ列の型で束縛する（`QueryValueFits`）**：サイレントなデータ破損。入らない値を列の型で束縛すると、整数・decimal・money・date・datetime・smalldatetime・varchar の列で、切り捨て・丸め・`?` で誤った行を返すか例外になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
+- **SQL Server の保存とキーの WHERE は、Unicode でない列（varchar・char・text）へ ASCII の外の文字を含む値を送るときだけ `nvarchar` で束縛する**：列の型のままだと SqlClient がデータベースの既定のコードページで書き、照合順序の違う列が持てる文字まで `??` で保存されてキーも引けない。いつも `nvarchar` にすると `SQL_` の照合順序の索引が scan になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
+- **SQL Server の BulkInsert は `CheckConstraints` と `KeepNulls` を常時付け、`BulkCopyTimeout` に接続の `CommandTimeout` を渡す**：FK / CHECK を通す非対称、NULL へ既定値が入る差、常に 30 秒で打ち切られる差。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「BulkInsert のオプション」
+- **SQL Server の BulkInsert は SqlBulkCopy へ渡す値をサーバーの形へ直し（小数秒の丸め・超えた分の切り詰め）、小数秒の桁は datetime2・time・datetimeoffset の列にいつも出す（パラメータの束縛には当てない）**：外すと SqlBulkCopy が小数秒を切り捨てて InsertAsync と違う値を保存し、空白だけの超過でコピー全体を断る。桁を出さない列は `datetime2(0)` と区別できない。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlBulkCopy へ渡す値をサーバーの形へ合わせる」
+- **版は `OUTPUT` 句でなく書き込みと同じトランザクションの SELECT で読み戻し、行数は出力パラメータの `@@ROWCOUNT` で読み、自分でコミットする呼び出しだけを `XACT_ABORT` の TRY で包み、`RowVersionCollector` がコミット後に適用する**：OUTPUT 句はトリガーのある表で Msg 334 で断られ、`RecordsAffected` はトリガーの行まで数え、包まないと読み戻しの前に他者が版を進め、コミット前に適用するとロールバック時に幻の版が残る。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの読み戻しと版の回収」
+
+### 読み取りと条件の比較
+- **Include の無い取得は FOR JSON でなく `MaterializeRootsAsync` で読む。Include のある取得の float / real は `CONVERT(…, 3)` で書き、NULL は resolver modifier で既定値へ戻す**：FOR JSON は float を 16 桁に丸め NULL をキーごと落とし、`GetAllAsync` と値が食い違う。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「Include の無い取得と FOR JSON」
+- **Include のある取得（FOR JSON）の ORDER BY の素の列名は `JsonQueryPlanner.RootAlias` で修飾し、SqlBulkCopy の列の対応付けは `[` で始まる列名だけをもう一度角括弧で包む**：修飾しないと ORDER BY が選択リストの別名に結び付いて float の列を文字列の順に並べ（Take・Skip で違う行）、包まないと `[memo` の列の一括挿入が対応付けを外して失敗する。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「Include の無い取得と FOR JSON」「BulkInsert のオプション」
+- **空・空白は `DATALENGTH` と `NOT LIKE` で判定し、LIKE パターンは可変長形で束縛する**：`= ''` が末尾の空白を無視し、固定長で束縛するとパターンが空白で詰められる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「式の翻訳（SQL Server）」
+- **バイナリの `==`・`!=`・IN は長さ（`DATALENGTH`）も比べて翻訳し、比べる値を可変長（`varbinary`）で束縛し、長さを宣言した列と比べる値は束縛の前にその列へ保存したときの値へ直す**：SQL Server は末尾の 0x00 だけ違う値を等しいとみなすので、外すと `0x01` の条件が `0x0100` の行に当たる。固定長の型で束縛すると値が 0x00 で詰められて長さの比較が効かない。保存したときの値へ直さないと、`binary(n)` の列へ書いた短い値（キーを含む）と、`varbinary(n)` の列へ書いた超えた分が 0x00 だけの値が書いた値で見つからない。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「バイナリの比較」
+- **`time` の列と範囲の外の TimeSpan（負の値・1 日以上）の比較は、翻訳器が C# の答えの条件へ畳む。範囲の中の値は `col op @p` のまま**：外すと SqlClient が `time` のパラメータを送れず `OverflowException` になり、C#・インメモリ・ほかの DB と割れる（SQL Server に `time` の列とそのまま比べられるほかの型は無く、束縛では直らない）。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「time の列と範囲の外の TimeSpan」
+
 ## SqlParameter の明示型
 
 - 生成ランタイムの SqlParameter は `[SqlColumnType]` 属性由来の明示型にする。

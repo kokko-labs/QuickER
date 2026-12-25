@@ -3,6 +3,29 @@
 SQLite 方言エンジン（QuickER 版 Repository の ADO 実装）の固定コードの規則。
 方言に依らない共通の規則は `src/QuickER.Runtime/CLAUDE.md` にある。
 
+## 設計判断と不変条件の索引
+
+各行は「何を守るか：壊すと何が起きるか。→ 詳細の場所」。詳細はこのファイルの下の節にあり、ガードも詳細の側に書く。
+
+### 接続と実行の口
+- **生成 `SqlConnectionFactory` は `Foreign Keys` が未指定のときだけ `True` を補う**：SQLite は既定で FK を検査せず、DDL が宣言した FK が黙って無効になる。サンプルと統合テストがこの既定に依存。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリ（外部キーと busy_timeout）」
+- **接続を開くたびに `PRAGMA busy_timeout` を `Default Timeout` に合わせる（プールから戻った接続も）**：自動コミットの `RETURNING` が、別の接続の読み取りだけで即座に「database is locked」になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリ（外部キーと busy_timeout）」
+- **複数の文を 1 つのトランザクションで流す口 `ISqlBatchExecutor`（SQLite の `SqlExecutor.ExecuteSqlBatchAsync`）は、プロバイダのトランザクションで張り、どれかの文かコミットが失敗したら全部を巻き戻してから投げ直す（生の `BEGIN … COMMIT` を流す形にしない）**：生の `BEGIN … COMMIT` で流すと、失敗の後に接続がトランザクションとロックを持ったままプールへ戻ってほかの接続の書き込みが `database is locked` になり、catch で巻き戻さずにコミットすると前の文の書き込みが残る。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「複数の文を 1 つのトランザクションで流す口（ISqlBatchExecutor）」
+- **ドライバの型を名指しする接続ファクトリの包み（`ObservedSqlConnectionFactory`）は SQLite の固定の側に置き、同期の固定のエンジンは ADO のドライバに依存しない**：同期の側へ置くとパッケージ参照の形の生成コードが ADO のドライバを直接参照する。出す条件は `sync_support || runtime_package_export`。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリを包む型（ObservedSqlConnectionFactory）」
+- **同期のエンジンがローカルの行を読み書きする口は Core の契約 `ILocalRowStore` で、SQLite の実装 `SqliteLocalRowStore` は `EntitySaveMetadata` の SQL と束縛をそのまま使う。エンジン用の接続は、接続ファクトリが返した開く前の接続を `Pooling=False` に書き換えて作る**：ファクトリの外で作ると `busy_timeout`・開くたびの確認が掛からず、プールすると閉じた後もファイルを掴む。一意な値の重なりは SQLite の拡張のエラーコード（主キー 1555・一意制約 2067）でしか見分けられない。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「ローカルの行を読み書きする口（SqliteLocalRowStore）」
+
+### 書き込みとストリーム
+- **SQLite 版 BulkInsert はコマンドを 1 回だけ用意して値だけ差し替える（`RebindInsertParameters`）**：行ごとの `new SqliteCommand` は毎行 parse / plan になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「INSERT コマンドの使い回し」
+- **SQLite の Stream は単独 Read を 1 つの読み取りトランザクションで行い、参加モードの書き込みはセーブポイントで囲む**：rowid の再利用で別の行の blob を返す、失敗した Stream の途中バイトがコミットされる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
+- **SQLite の Stream アクセサは `SqliteBlob` へ DB と表を分けて渡す（分け方は `EntitySaveMetadata.SplitTableName`）**：分けない名前ではドットを含む表で no such table になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
+
+### 読み取りと条件の比較
+- **`IncludeLoader` の 3 か所（親キー収集・子の辞書・親からの引き当て）は正規化を必ずそろえ、IN 句へは元の値を束縛する**：1 か所だけ戻すと Include が全部空になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「Include のローダ（IncludeLoader）」
+- **SQLite のエンティティの列と主キーは、負の `long` を同じビットの `ulong` へ戻し、`decimal` をドライバの `GetDecimal` で読む。射影と単一値は戻さず断り、15 桁の丸めのまま**：戻さないと書けた行が読めず、口ごとに読み方が違うと同じ列が 15 桁と 17 桁に割れて、読んだ行の保存で値が変わる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「列の値の読み戻し（ulong と decimal）」
+- **日付部品は `datetime(date(col))`、`DateTimeOffset` は格納文字列の位置から取り出す**：strftime が UTC へ換算する。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
+- **C# が浮動小数点へ変換して比べる整数の列は `CAST(col AS REAL)` で比べ（`AsFloatingColumn`）、整数の値は値の側の変換を書いたとおりに評価して double で束縛する（`EvaluateValue`）**：SQLite は INTEGER と REAL を丸めずに比べるので、2^53 を超える整数の行・値が C# と違う答えになる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
+- **C# が decimal へ広げて比べる整数の列と比べる decimal の値は、列の元の整数の型の範囲の中の整数なら long で束縛し、範囲の外と小数は SQL へ渡す前に C# の答えへ畳む（`IntegralDecimalComparison`）**：Microsoft.Data.Sqlite は decimal を TEXT で束縛し、SQLite は小数部つき・範囲の外の綴りを REAL として丸めずに比べるので、外すと long の下限の 1 つ下との `!=` が long の下限の行を落とし、2^53 を超える整数の間の値が隣の行に当たる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
+
 ## 接続ファクトリ（外部キーと busy_timeout）
 
 ### Foreign Keys
