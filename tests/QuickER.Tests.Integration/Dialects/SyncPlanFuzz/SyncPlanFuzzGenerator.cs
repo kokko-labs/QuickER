@@ -765,6 +765,18 @@ internal interface ISyncPlanFuzzCase
     /// <param name="items">差分の項目</param>
     FuzzSelection Select(IReadOnlyList<SchemaDiffItem> items);
 
+    /// <summary>DB に流すスクリプト（既定は計画から作ったスクリプトそのまま）</summary>
+    /// <param name="script">計画から作ったスクリプト</param>
+    string ScriptToRun(string script) => script;
+
+    /// <summary>取込が読まない表の項目か（同期が正しく反映しても、取り込み直した図との差分には残る）</summary>
+    /// <param name="item">選んだ差分の項目</param>
+    bool IsOutsideImport(SchemaDiffItem item) => false;
+
+    /// <summary>取込が読まない表を指すことを告げる取込の警告か（同期が正しく反映した外部キーにも出る）</summary>
+    /// <param name="warning">同期の後の取込の警告</param>
+    bool IsOutsideImport(SchemaImportWarning warning) => false;
+
     /// <summary>同期の実行器へ渡す接続設定（既定は方言の接続設定。期待の行の実 DB の段が、つなぐ利用者を替えるのに使う）</summary>
     /// <param name="dialect">方言</param>
     DbConnectionSettings ConnectionSettings(SyncPlanFuzzDialect dialect) => dialect.Settings;

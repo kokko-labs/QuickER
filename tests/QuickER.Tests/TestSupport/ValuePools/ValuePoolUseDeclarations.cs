@@ -818,6 +818,7 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving("SyncPlan/CapabilityNet", SyncPlanShapes),
         ValuePoolSubject.NotReceiving("SyncPlan/ShapeRows", SyncPlanShapes),
         ValuePoolSubject.NotReceiving("SyncPlan/HistoryRows", SyncPlanShapes),
+        ValuePoolSubject.NotReceiving("SyncPlan/ColumnChanges", SyncPlanShapes),
         ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/Parity",
             "本流の操作の列（手の種類・対象の行・順）を受ける。書く値の幅は同じ生成器の別の乱数の列で、値の列の部分 GeneratedRuntime/ParityValues が受ける"

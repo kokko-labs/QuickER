@@ -41,7 +41,8 @@ internal static class Refusals
     /// 判定は確かさ（<see cref="RefusalGrade"/>）を持つ。DB が必ず断ると分かる文は <see cref="RefusalGrade.Certain"/>、測っていない事実のために
     /// 断られるとみなす文は <see cref="RefusalGrade.Presumed"/>。選ぶ順は、必ず断られる 1 文（下の 1〜3 を並びの順）→ 必ず断られる両端の変更の組（4）→
     /// 断られるとみなす 1 文 → 断られるとみなす組。断られるとみなす文を先に移すと、それが DB で通ったときに、後ろの必ず断られる文の前で外した
-    /// 制約が消えたまま残るため。
+    /// 制約が消えたまま残るため。断られるとみなす文は、前提（元の並びで前にある、同じキー・同じ列に触る制約を外す文）を連れて移し、連れられない
+    /// 前提を持つ文は移さずに次の候補を見る（<see cref="MoveFirstPrerequisites"/>）。どれも移せなければ何も移さない。
     /// </para>
     /// <para>断られる文：</para>
     /// <list type="number">
@@ -83,13 +84,17 @@ internal static class Refusals
     public static CertainRefusal? FindCertain(PlanWalk walk, AssessmentFacts facts)
     {
         // 必ず断られる 1 文があればそれを、無ければ必ず断られる両端の変更の組、断られるとみなす 1 文、断られるとみなす組の順に選ぶ
-        // （断られるとみなす文を先に移すと、それが DB で通ったときに後ろの必ず断られる文の前で外した制約が消えたまま残る）
+        // （断られるとみなす文を先に移すと、それが DB で通ったときに後ろの必ず断られる文の前で外した制約が消えたまま残る）。断られるとみなす
+        // 文は、前提の制約を外す文を連れて移せるものだけを選ぶ
         var candidates = Candidates(walk, facts);
 
         return candidates.Singles.FirstOrDefault(r => r.Grade == RefusalGrade.Certain)
             ?? candidates.Pairs.FirstOrDefault(r => r.Grade == RefusalGrade.Certain)
-            ?? candidates.Singles.FirstOrDefault(r => r.Grade == RefusalGrade.Presumed)
-            ?? candidates.Pairs.FirstOrDefault(r => r.Grade == RefusalGrade.Presumed);
+            ?? candidates
+                .Singles.Concat(candidates.Pairs)
+                .Where(r => r.Grade == RefusalGrade.Presumed)
+                .Select(r => MoveFirstPrerequisites.Carry(r, walk, facts))
+                .FirstOrDefault(r => r is not null);
     }
 
     /// <summary>
@@ -1012,7 +1017,7 @@ internal static class Refusals
     /// 支えうるかの判定（<see cref="PlanFacts.CanSupportForeignKey"/>）より狭い。支えうるかを多めに数えても余分な警告・外し直しが出るだけ。
     /// </para>
     /// </remarks>
-    private static bool SupportsAfterKeyDrop(
+    internal static bool SupportsAfterKeyDrop(
         ForeignKeySupportAfterKeyDrop support,
         IReadOnlyList<string> keyColumns,
         IReadOnlyList<string> referencedColumns,
@@ -1068,7 +1073,7 @@ internal enum RefusalGrade
 
     /// <summary>
     /// 断られるとみなす（測っていない型の組・結びの事実の無い外部キー・取込が持ち帰らない索引が支えうる子の端のキー。前寄せした文が DB で
-    /// 通っても、その前に外れる制約は無い）
+    /// 通っても、その前に外れる制約は、利用者が選んだ付け直しの無い削除だけ）
     /// </summary>
     Presumed,
 }

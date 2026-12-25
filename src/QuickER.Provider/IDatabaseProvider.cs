@@ -104,6 +104,13 @@ public sealed class SchemaImportResult
     /// <see cref="SyncPlanContext.ColumnTypeRestrictions"/> へ渡し、計画がその表が断る型の列の追加を外す。
     /// </remarks>
     public IReadOnlyList<ITableColumnTypeRestriction> ColumnTypeRestrictions { get; init; } = [];
+
+    /// <summary>DB の列の定義を、カタログから読んで書き直せるかを判定する入口（図の外の情報）</summary>
+    /// <remarks>
+    /// 現状は MySQL だけが埋める（カタログは、基本多言語面の外の文字を含む選択肢と、一部の式を正しく返さない）。この同期が書く型の選択肢も
+    /// 判定に要るので、読めない列の無い DB でも埋める。ほかの方言は <c>null</c>。同期の画面が <see cref="SyncPlanContext.ColumnRewriteCheck"/> へ渡し、計画がその列を壊す変更を外す。
+    /// </remarks>
+    public IColumnRewriteCheck? ColumnRewriteCheck { get; init; }
 }
 
 /// <summary>接続文字列から DB スキーマを取得して意味モデルへ変換するインポーター（DB 方言ごとに実装）</summary>

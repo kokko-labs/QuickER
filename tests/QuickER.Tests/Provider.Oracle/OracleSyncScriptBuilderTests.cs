@@ -45,9 +45,21 @@ public class OracleSyncScriptBuilderTests
         sql.Should().Contain("ALTER TABLE \"customer\" ADD (\"note\" VARCHAR2(200));");
     }
 
-    /// <summary>変更前の列があっても、NULL 許容が変わるときは句を付けることを検証する（主キーの列は NOT NULL とみなす）</summary>
-    [Fact(DisplayName = "AlterColumn は NULL 許容が変わるときだけ句を付ける")]
-    public void AlterColumn_NullabilityChange_KeepsClause()
+    /// <summary>型と NULL の句のうち変わるものだけを書くことを検証する（同じ型の別の綴りは変わらないとみなし、主キーの列は NOT NULL とみなす）</summary>
+    /// <param name="oldType">変更前の列の型（変更前の列が分からない文は <c>null</c>）</param>
+    /// <param name="oldInPrimaryKey">変更前の列が主キーに入っていたか（入っていれば NULL を許さない）</param>
+    /// <param name="modified">期待する <c>MODIFY</c> の括弧の中</param>
+    [Theory(DisplayName = "AlterColumn は型と NULL の句のうち、変わるものだけを書く")]
+    [InlineData("VARCHAR2(50)", true, "\"name\" NULL")]
+    [InlineData("VARCHAR(50)", true, "\"name\" NULL")]
+    [InlineData("VARCHAR2(20)", true, "\"name\" VARCHAR2(50) NULL")]
+    [InlineData("VARCHAR2(20)", false, "\"name\" VARCHAR2(50)")]
+    [InlineData(null, false, "\"name\" VARCHAR2(50) NULL")]
+    public void AlterColumn_WritesOnlyWhatChanges(
+        string? oldType,
+        bool oldInPrimaryKey,
+        string modified
+    )
     {
         var sql = Build(
             new SchemaDiffItem
@@ -61,18 +73,20 @@ public class OracleSyncScriptBuilderTests
                     DataType = "VARCHAR2(50)",
                     IsNullable = true,
                 },
-                OldColumn = new Column
-                {
-                    Name = "name",
-                    DataType = "VARCHAR2(50)",
-                    IsNullable = true,
-                    IsPrimaryKey = true,
-                },
+                OldColumn = oldType is null
+                    ? null
+                    : new Column
+                    {
+                        Name = "name",
+                        DataType = oldType,
+                        IsNullable = true,
+                        IsPrimaryKey = oldInPrimaryKey,
+                    },
                 IsSelected = true,
             }
         );
 
-        sql.Should().Contain("ALTER TABLE \"customer\" MODIFY (\"name\" VARCHAR2(50) NULL);");
+        sql.Should().Contain($"ALTER TABLE \"customer\" MODIFY ({modified});");
     }
 
     /// <summary>制約名不明時に PL/SQL 無名ブロックでカタログ逆引き削除を生成することを検証する</summary>

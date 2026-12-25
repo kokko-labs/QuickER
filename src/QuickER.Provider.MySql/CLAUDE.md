@@ -68,6 +68,7 @@
 - `information_schema` を引くスキーマは操作対象と一致させる（`MySqlIdentifier.SchemaNameOnly` が非 null ならその名前・null なら `DATABASE()`＝`SchemaPredicate`）。`DATABASE()` 固定だと、修飾名 `other.t` の説明・列順の同期がカレント DB の同名テーブルの定義を焼き付ける。
 - 実行器 `MySqlSchemaSyncExecutor` はスクリプトの前にセッションの `sql_mode` から `NO_BACKSLASH_ESCAPES` を外す（`EscapeStringLiteral` 全体がバックスラッシュエスケープ前提。外さないと説明の `\` が無言で二重化され、`'` を含む生成列式は構文エラーで部分適用になる）。
 - 動的 SQL の名前は `MySqlIdentifier.QuoteForDynamicSql`（`'` に加えて `\` も二重化）を通す。主キーの解除は information_schema の逆引き＋プリペアド文（素の `DROP PRIMARY KEY` は PK が無いとエラー）。
+- `@sql` を流す 3 文は `MySqlPreparedStatement.AppendExecute` だけが書く（DDL と共有）。`PREPARE` は文を接続の文字集合へ変換してから読み、表せない文字を黙って `?` に替える。QuickER の接続は UTF-8 で開き、保存した同期スクリプトは先頭の `SET NAMES utf8mb4;` でそろえる（`src/QuickER.Provider/CLAUDE.ddl-names.md`「同期スクリプトのファイルの書き出し（SyncScriptFile）」）。
 
 ### ライブの再構成
 
@@ -80,8 +81,23 @@
   - 保った属性が新しい型に合わないと失敗する（暗黙コミットで前の文は残る）。合わない既定値はエラー 1067 なので、計画が型の種類の変更を警告する。
   - national 系の綴り（`nchar`・`nvarchar`・`national …`）は文字集合 utf8mb3 の指定を兼ねるので、照合順序を持つ列では national の付かない同じ型で書く（`TypeOverrideExpression`。そのまま書くと、utf8mb4 の照合順序と合わず MySQL が文を断る）。照合順序を持たない列（数値など）は図の綴りのまま書く。
   - 生成列は式と種別（`VIRTUAL`／`STORED`）を書き直すので、生成列の型の変更を選べる（式を書かない MODIFY なら `STORED` は普通の列になり、`VIRTUAL` は 3106 で断られる）。
+  - 日時の型へ変えるときは、`CURRENT_TIMESTAMP` の既定値と ON UPDATE を新しい型の小数秒の桁で書く（桁が違うと MySQL が断る）。型の表記が文字集合か照合順序を書いていれば、今の照合順序は書き添えない（`SpecifiesCharacterSet`。選択肢の文字列の中は見ない）。
 - 列順の同期はネイティブの `ALTER TABLE ... MODIFY ... AFTER`（`SyncPlan.Reorders`／`TableReorderPlan`・最長増加部分列を不動として移動列を最小化）。
 - 固定は `MySqlColumnAttributeSyncIntegrationTests` の `AlterColumn_ChangesOnlyTypeAndNullability`／`AlterColumn_MissingColumn_Fails` と実 MySQL の行（`realdb-mysql-generated-column-alter-keeps-expression`・`realdb-mysql-column-type-kind-change-incompatible-default-warns-and-fails`・`realdb-mysql-computed-column-type-change-from-diff-keeps-expression-and-kind`・`realdb-mysql-computed-fk-column-type-change-rebuilds-fk`・`realdb-mysql-alter-column-respelled-type-*`）。mutation 実証済み。
+
+### カタログが正しく返さない定義
+
+`information_schema` は列の定義の一部を別の文字で返す（`SHOW CREATE TABLE` も同じ）。そのまま書き直すと、変えていない定義が壊れる。
+
+- リテラルの既定値：バイト列は最初の 0x00 で切れ、文字列は基本多言語面の外の文字が `?` になる。当たりうる既定値（`MySqlSyncScriptBuilder` の `UnreadableLiteralDefault`）だけを、列から `HEX(DEFAULT(列))` で読み、16 進で書く（文字列には列の文字集合を添える）。表への SELECT の権限が要り、無ければ書き直す文の前で止まる（docs に明記）。
+- 式（`DEFAULT_GENERATED` の付く既定値と生成列の式）：UTF-8 の 1 バイトが 1 文字になって返る。文字をバイトへ戻して読み直す（`AppendRestoreExpression`・取込は `MySqlColumnRewriteCheck.RestoreExpression`）。
+  - リテラルの既定値には当てない（本当に `Ã©` と書いた既定値を変えてしまう）。
+  - 1 バイトに収まらない文字があるか UTF-8 で読めなければ戻せない。スクリプトは定義の全体を NULL にして失敗で止まる。
+- enum・set の選択肢：基本多言語面の外の文字が `?` になり、元の文字を読む手段が無い。本当の `?` とも区別できない。
+- 戻せない式と `?` を含む選択肢の列は、取込が事実（`SchemaImportResult.ColumnRewriteCheck`）と取込警告（`ColumnDefinitionUnreadable`）で持ち帰り、その定義を書き直す変更（型・説明・列順）を計画が外して名指しする（`src/QuickER.Provider/CLAUDE.sync-selection.md`「除外の周」）。
+  - 図に本当の選択肢を書いた型の変更は流す。流した後も、取り込み直した図は `?` を返すので差分が残る（docs に明記）。
+  - 読めない列が 1 つも無い DB でも事実を渡す（同じ同期で絵文字の選択肢を足してから説明を書き直す形があるため）。
+- 固定は列の変更の総当たりの行（形の名前が `enum-emoji-member`・`varchar-mojibake`・`varchar-expression-unreadable` など。`SyncColumnChangeRows.MySql.cs`）と期待の行 `plan-unreadable-column-*`・`realdb-mysql-unreadable-column-*`。台帳の項目 `m7-ub8`。
 
 ### 外部キーと索引
 
@@ -89,10 +105,15 @@
 - 外部キーは子列を先頭に持つ索引を要する（`ForeignKeyRequiresLeadingIndex`）。削除する一意制約・旧主キーの索引に乗る外部キーは外して付け直す（外さないと `DROP INDEX` がエラー 1553）。
 - 外部キーの両端の型の変更は拒否される（`AlterColumnRequiresForeignKeyRebuild`）。同じ文字列型の長さだけの違いは許す（許さないと 255 バイトの境界を越える `MODIFY` がエラー 1832）。
 - 参照する列の並びは参照先のキーの並びと一致させる（`ReferencedKeyRequiresSameColumnOrder`）。
-- 外部キーの削除は、MySQL が外部キーのために作った同じ名前の索引が残っていれば続けて外す（`MySqlSyncScriptBuilder.AppendDropForeignKeyIndex`＝一意でなく、ほかの外部キーが先頭の列に使っていない索引だけ）。
-  - 同じ列の外部キー 2 本は自動索引を共有し、名前を後に張ったほうへ付け替えるので NOT EXISTS の条件が要る。残すと同じ名前の外部キーの付け直しがエラー 1061 で外部キーが消えたまま残る。
+- 外部キーの削除は、MySQL が外部キーのために作った同じ名前の索引（一意でないもの）が残っていれば続けて片付ける（`MySqlSyncScriptBuilder.AppendDropForeignKeyIndex`）。外すと支えを失う外部キーが無ければ外し、あれば名前だけを付け替えて残す。
+  - 支えを失うのは、列の全部が索引の先頭に入り、同じ並びで先頭に持つほかの索引が無い外部キー。この表が子のものと、この表が参照される親のものの両方を見る。
+  - 先頭の列だけが同じ外部キーまで数えると、残した索引の名前とぶつかって付け直しがエラー 1061 になる。親の側を見ないと索引の削除がエラー 1553 になる。どちらも外した外部キーが消えたまま残る。
   - 手で作った同じ名前の索引も区別できず外れる（docs に明記）。
   - 同じ子表の外部キーを続けて外すときは、先に外した外部キーの名前の索引を、外部キーを外すセクションの終わりにもう一度確かめる（`MySqlSyncScriptBuilder.AppendSectionEnd`）。
+- 主キーの解除は、`AUTO_INCREMENT` の列で始まる別の索引が在れば `AUTO_INCREMENT` を残す（無ければエラー 1075 になるので、同じ `ALTER` で外す）。
+- 参照先の表の名前に修飾が無いと、MySQL は接続先の DB でなく子の表の DB から探す。子の表だけが修飾された組は、DDL・同期とも、実行時の `DATABASE()` を親に付ける動的 SQL で流す（`MySqlForeignKeyStatement`）。ほかの組は 1 文の `ALTER TABLE` のまま。
+  - 付けないと、別の DB に同じ名前の表が在ればその表を黙って参照する。DB を選んでいない接続では必ず失敗させる。
+- 固定はほかに、実 MySQL の行 `realdb-mysql-support-index-*`・`realdb-mysql-pk-move-auto-increment-under-*`（台帳の項目 `m7-su1`）と `realdb-mysql-other-database-*`・DDL の表の行 `ddl-fk-only-child-schema-qualified-mysql`・`ddl-fk-other-schema-qualified-pairs-stay-plain-mysql`（台帳の項目 `m7-ub7`）。
 - 固定は `MySqlSyncScriptBuilderTests`（`DropForeignKey_RechecksLeftoverIndexAfterLaterDropOnSameTable` ほか）と実 MySQL の行（`realdb-mysql-fk-two-on-same-columns-reorder-referenced-pk-rebuilds-both`・`realdb-mysql-fk-drop-keeps-index-used-by-other-fk`・`realdb-mysql-uq-drop-supporting-fk-keeps-fk`・`realdb-mysql-fk-string-length-change-one-end-keeps-fk`）。mutation 実証済み。
 
 ### SET DEFAULT

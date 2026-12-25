@@ -201,9 +201,15 @@ internal static partial class SourceRules
                 ),
                 new(
                     "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
-                    "varwarning=newSyncPlanWarning(SyncPlanWarningKind.ConstraintNameCollision,candidates[candi",
+                    "SyncPlanWarningNameCollisionWarning(intcandidate,List<int>partners)=>new(SyncPlanWarningKi",
                     1,
                     "照合ではない（重なると決まった制約名を、名指しの文で綴りごとにまとめる）"
+                ),
+                new(
+                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
+                    "return[..candidates.OrderBy(c=>c.Stage).ThenBy(c=>SchemaNames.Key(c.Table),StringComparer.",
+                    1,
+                    "同一性の判定ではない（残す側の順を決めるため、SchemaNames.Key で畳んだ表と制約の名前を序数の順に並べる）"
                 ),
                 new(
                     "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",

@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>MySQL の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealMySqlRowCount = 80;
+    private const int RealMySqlRowCount = 91;
 
     /// <summary>実 DB の段：MySQL の同期（外部キー・主キー・一意制約・列の属性・説明・列順・参照アクション）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealMySqlRows() =>
@@ -346,9 +346,7 @@ internal static partial class SyncPlanExpectationRows
                                 "*s.INDEX_NAME = 'fk_a'*",
                                 "*s.TABLE_SCHEMA = DATABASE()*",
                                 "*s.NON_UNIQUE = 1*",
-                                // 付け替える先は、索引の先頭の列を先頭に使うほかの外部キーの名前（名前順で最初）
-                                "*k.REFERENCED_TABLE_NAME IS NOT NULL AND k.ORDINAL_POSITION = 1 AND k.COLUMN_NAME = s.COLUMN_NAME ORDER BY k.CONSTRAINT_NAME LIMIT 1) INTO @ix, @to*",
-                                "*SET @sql = CASE WHEN @ix IS NULL THEN 'DO 0' WHEN @to IS NULL THEN CONCAT('ALTER TABLE `md_child` DROP INDEX `', REPLACE(@ix, '`', '``'), '`') WHEN EXISTS (SELECT 1 FROM information_schema.STATISTICS x WHERE x.TABLE_SCHEMA = DATABASE() AND x.TABLE_NAME = 'md_child' AND x.INDEX_NAME = @to) THEN 'DO 0' ELSE CONCAT('ALTER TABLE `md_child` RENAME INDEX `', REPLACE(@ix, '`', '``'), '` TO `', REPLACE(@to, '`', '``'), '`') END;*"
+                                "*SET @sql = CASE WHEN @ix IS NULL THEN 'DO 0' WHEN @needed = 0 THEN CONCAT('ALTER TABLE `md_child` DROP INDEX `', REPLACE(@ix, '`', '``'), '`') WHEN EXISTS (SELECT 1 FROM information_schema.STATISTICS x WHERE x.TABLE_SCHEMA = DATABASE() AND x.TABLE_NAME = 'md_child' AND x.INDEX_NAME = @to) THEN 'DO 0' ELSE CONCAT('ALTER TABLE `md_child` RENAME INDEX `', REPLACE(@ix, '`', '``'), '` TO `', REPLACE(@to, '`', '``'), '`') END;*"
                             );
                             // 索引は外部キーを外した後に探す（外す前だと外部キーが使っていて DROP INDEX が断られる）＝コミットが並びを示す
                             e.Outcome.Exact("committed");
@@ -507,7 +505,7 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// 同じ列の外部キー 2 本の片方（MySQL が共有の索引に名前を付けた fk_second）を、同じ名前のまま別の列へ付け直す
-    /// （<paramref name="renameTargetTaken"/> が真なら、付け替える先の名前 fk_first の索引を手で作っておく）
+    /// （<paramref name="renameTargetTaken"/> が真なら、残る外部キーの名前 fk_first の索引を手で作っておく）
     /// </summary>
     private static ExpectationRow MySqlSharedIndexAlterRow(bool renameTargetTaken) =>
         Row(
@@ -515,7 +513,7 @@ internal static partial class SyncPlanExpectationRows
                     ? "realdb-mysql-fk-sharing-index-alter-rename-target-taken"
                     : "realdb-mysql-fk-sharing-index-alter-to-other-column",
                 renameTargetTaken
-                    ? "[Integration] MySQL 同期: 共有の索引を付け替える先の名前の索引が既にあれば、付け替えずに付け直す"
+                    ? "[Integration] MySQL 同期: 共有の索引を使って残る外部キーの名前の索引が既にあっても、別の名前へ付け替えて付け直す"
                     : "[Integration] MySQL 同期: 同じ列の外部キー 2 本の片方を、同じ名前のまま別の列へ付け直せる",
                 DialectNames.MySql
             )
@@ -613,6 +611,13 @@ internal static partial class SyncPlanExpectationRows
                                 );
                         })
                 ),
+            .. new[]
+            {
+                (Shape: "unique", Index: "UNIQUE KEY `uq_ai` (`id`)", Kept: true),
+                (Shape: "leading-index", Index: "KEY `ix_ai` (`id`, `code`)", Kept: true),
+                // 索引の先頭でない列は AUTO_INCREMENT を持てない（1075）
+                (Shape: "trailing-index", Index: "KEY `ix_ai` (`code`, `id`)", Kept: false),
+            }.Select(AutoIncrementUnderOtherIndexRow),
             MySqlDropReferencedEndRow(SchemaDiffKind.DropTable),
             MySqlDropReferencedEndRow(SchemaDiffKind.DropColumn),
             Row(
@@ -879,6 +884,41 @@ internal static partial class SyncPlanExpectationRows
             .Except(
                 DialectNames.Sqlite,
                 "再構築の方言で前寄せの組を作らず、同じ列の並びの UNIQUE を 1 つの索引にまとめて取り込む"
+            );
+
+    /// <summary>主キーの <c>AUTO_INCREMENT</c> の列に別の索引がある表の、主キーの付け替え（その列で始まる索引が在れば残す）</summary>
+    private static ExpectationRow AutoIncrementUnderOtherIndexRow(
+        (string Shape, string Index, bool Kept) shape
+    ) =>
+        Row(
+                $"realdb-mysql-pk-move-auto-increment-under-{shape.Shape}",
+                $"[Integration] MySQL 同期: AUTO_INCREMENT の主キーの列に別の索引があるときの付け替えで、AUTO_INCREMENT は{(shape.Kept ? "残る" : "外れる")}",
+                DialectNames.MySql
+            )
+            .TargetFromLive(s => RealScenarios.MovePrimaryKeyToCode(s, "md_ai"))
+            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterPrimaryKey))
+            .OnRealDatabase(r =>
+                r.LiveSql(
+                        "CREATE TABLE `md_ai` (`id` int NOT NULL AUTO_INCREMENT, `code` varchar(20) NOT NULL, "
+                            + $"PRIMARY KEY (`id`), {shape.Index});"
+                    )
+                    .Setup("INSERT INTO `md_ai` (`code`) VALUES ('A');")
+                    .Probe("columns")
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Single("pk md_ai (code)");
+                        e.Probe("columns")
+                            .Single(
+                                $"columns md_ai.id.EXTRA value={(shape.Kept ? "auto_increment" : "")}"
+                            );
+                    })
+            )
+            .Tagged(
+                OnlyMySqlTag(
+                    "m7-su1",
+                    "索引の無い AUTO_INCREMENT の列を断るのは MySQL だけで、ほかの方言の主キーの解除は列の定義を変えない"
+                )
             );
 
     /// <summary>参照される親の表だけ・外部キーの子列だけを消す（外部キーの削除は選ばない）</summary>
@@ -2045,7 +2085,8 @@ internal static partial class SyncPlanExpectationRows
                             "*' COMMENT ', QUOTE(@cmt)*",
                             "*IF(@exists = 0, 'QuickER sync: ac.name does not exist'*"
                         );
-                        e.Script.Absent("*図の説明*", "*'DO 0'*");
+                        // 組み直せない定義を、何もしない文に替えない
+                        e.Script.Absent("*図の説明*", "*IF(@def IS NOT NULL*'DO 0'*");
                         e.Outcome.Exact("committed");
                         e.Probe("columns")
                             .Single(
@@ -2929,11 +2970,12 @@ internal static class RealMySqlScenarios
             // NULL 制約・空間参照系
             "*IF(c.IS_NULLABLE = 'YES', ' NULL', ' NOT NULL'),*",
             "*IF(c.SRS_ID IS NULL, '', CONCAT(' SRID ', c.SRS_ID)),*",
-            // DEFAULT の 4 分岐（なし / CURRENT_TIMESTAMP / 式既定 / リテラル。BIT・BINARY・VARBINARY は生出力）
+            // DEFAULT の 4 分岐（なし / CURRENT_TIMESTAMP / 式既定 / リテラル。カタログが正しく返さないリテラルは列から読んだ 16 進、BIT は生出力）
             "*IF(c.COLUMN_DEFAULT IS NULL, '',*",
             "*IF(c.DATA_TYPE IN ('timestamp', 'datetime') AND (UPPER(c.COLUMN_DEFAULT) = 'CURRENT_TIMESTAMP' OR UPPER(c.COLUMN_DEFAULT) LIKE 'CURRENT\\_TIMESTAMP(%)'), CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),*",
             "*IF(INSTR(c.EXTRA, 'DEFAULT_GENERATED') > 0, CONCAT(' DEFAULT (', @dfx, ')'),*",
-            "*IF(c.DATA_TYPE IN ('bit', 'binary', 'varbinary'), CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),*",
+            "*IF(@lit = 1, CONCAT(' DEFAULT ', IF(c.CHARACTER_SET_NAME IS NULL, '', CONCAT('_', c.CHARACTER_SET_NAME, ' ')), 'x''', @dfb, ''''),*",
+            "*IF(c.DATA_TYPE = 'bit', CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),*",
             "*CONCAT(' DEFAULT ', QUOTE(c.COLUMN_DEFAULT))*",
             // EXTRA 由来の属性（ON UPDATE は精度込みで切り出し、続く INVISIBLE を巻き込まない）
             "*IF(INSTR(c.EXTRA, 'INVISIBLE') > 0, ' INVISIBLE', ''),*",

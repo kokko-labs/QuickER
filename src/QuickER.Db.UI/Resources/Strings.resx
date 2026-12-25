@@ -437,6 +437,10 @@ Do you want to save it to a file? This does not change the database.</value>
     <value>Note: the columns below are not added. The table accepts only certain column types (a SQLite STRICT table accepts only INT, INTEGER, REAL, TEXT, BLOB and ANY), and it refuses the type written for the column, listed after each column, so the sync would be rolled back. To add these columns, change their type in the diagram to one the table accepts:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmColumnDefinitionUnreadable" xml:space="preserve">
+    <value>Note: the changes to the type, nullability, description or order of the columns below are skipped. MySQL rewrites the whole column definition for these changes, and the database does not report these definitions correctly (it returns the text listed after each column), so the enum or set members or the expression would be damaged. MySQL reports characters such as emoji as "?", and a real "?" cannot be told apart. To change the type or nullability of an enum or set column, write the real members in the diagram and sync again. Make the other changes directly in the database:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync" xml:space="preserve">
     <value>Note: the tables below are not added this time. A constraint name each one uses (listed after each table with the table whose primary key has that name in the database) is still taken by a primary key that this sync drops. After applying the sync, compare again:
 {0}</value>
@@ -447,6 +451,10 @@ Do you want to save it to a file? This does not change the database.</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintNameCollision" xml:space="preserve">
     <value>Note: the changes to the tables below that create a constraint are not applied. The diagram gives the same name to two constraints, and the database would refuse the second one. The name is listed after each table, with the table of the other constraint in parentheses (the same table when both constraints belong to it). To apply the changes, rename one of the constraints in the diagram, then sync again. A primary key is named PK_ followed by the table name with dots and spaces replaced by underscores, so rename the table instead:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition" xml:space="preserve">
+    <value>Note: the foreign keys below are not created. After each table is the foreign key of that table that is left out, with the foreign key of the same table that is kept in parentheses. Both connect the same columns to the same columns of the same table, and this database cannot hold two such foreign keys. The one left out keeps showing up as a difference. To settle it, delete one of the two relationships in the diagram, or set the one left out to "Logical only (not created in the database)", then sync again. If the one that is kept already exists in the database, change the other one in the diagram; nothing needs to be deleted from the database:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">

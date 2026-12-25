@@ -13,7 +13,7 @@ public sealed class SyncPlanContext
 {
     /// <summary>取込の結果から、計画の入力（live のスキーマと図の外の情報）を作る</summary>
     /// <remarks>
-    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー）は
+    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・列の定義を書き直せるかの判定）は
     /// ここで 1 回だけ写す。呼び出し側（同期の画面・同期計画の総当たり）ごとに写すと、項目を足したときに写し忘れた側だけが
     /// 黙ってその入力の無い計画を作る（警告・除外が画面とテストで割れる）。
     /// </remarks>
@@ -41,6 +41,7 @@ public sealed class SyncPlanContext
             RebuildBlockers = live.RebuildBlockers,
             ColumnTypeRestrictions = live.ColumnTypeRestrictions,
             UncheckableParentKeys = live.UncheckableParentKeys,
+            ColumnRewriteCheck = live.ColumnRewriteCheck,
         };
     }
 
@@ -89,7 +90,9 @@ public sealed class SyncPlanContext
     /// </summary>
     /// <remarks>
     /// 合成には使わない。残す外部キーを支えうる親のキーを外す文が断られるかを判定するためだけに参照する
-    /// （<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>。事実の無い外部キーは、ほかのキーが残っても断られると数える）。
+    /// （<see cref="ForeignKeySupportAfterKeyDrop.BoundKey"/>）。事実の無い外部キーは、外すキーに結んでいるとみなし、ほかのキーが残っても
+    /// 削除を断られるとみなす文に数える（必ず断られる文には数えない＝付け直す外部キーが同じキーを使うなら、先頭へ移さずに名指しする）。
+    /// Oracle の取込は、図に入れた外部キーの全部に事実を付ける。
     /// </remarks>
     public IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings { get; init; } = [];
 
@@ -141,4 +144,11 @@ public sealed class SyncPlanContext
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。空なら何もしない。
     /// </remarks>
     public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];
+
+    /// <summary>DB の列の定義を、カタログから読んで書き直せるかを判定する入口（取込の結果＝<see cref="SchemaImportResult.ColumnRewriteCheck"/>）</summary>
+    /// <remarks>
+    /// 合成には使わない。書き直すと選択肢か式を壊す列の変更・説明・列順を外すためだけに参照する
+    /// （<see cref="SyncPlanWarningKind.ColumnDefinitionUnreadable"/>）。<c>null</c> なら何もしない。
+    /// </remarks>
+    public IColumnRewriteCheck? ColumnRewriteCheck { get; init; }
 }

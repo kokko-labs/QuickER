@@ -39,12 +39,17 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     private const string DialectName = OracleProvider.ProviderName;
 
     /// <inheritdoc/>
-    public IReadOnlyList<string> ManualRunNotes { get; } =
-    [
-        "Oracle commits each DDL statement on its own. If a statement fails, the statements before it stay applied; stop at the first error (SQL*Plus: WHENEVER SQLERROR EXIT FAILURE).",
-        "In SQL*Plus, run SET DEFINE OFF first; otherwise an ampersand in a name is read as a substitution variable.",
-        "SQL*Plus may report SP2-0734 for the first line because of the byte order mark. Only that comment line is ignored.",
-    ];
+    public ManualRunNotes ManualRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "Oracle commits each DDL statement on its own. If a statement fails, the statements before it stay applied; stop at the first error (SQL*Plus: WHENEVER SQLERROR EXIT FAILURE).",
+                "In SQL*Plus, run SET DEFINE OFF first; otherwise an ampersand in a name is read as a substitution variable.",
+                "SQL*Plus may report SP2-0734 for the first line because of the byte order mark. Only that comment line is ignored.",
+            ],
+            SetupStatement = null,
+        };
 
     /// <summary>実行計画を Oracle DDL へ変換する</summary>
     public string Build(SyncPlan plan)
@@ -215,7 +220,11 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     /// 常に付けると型だけの変更が必ず失敗する。
     /// </para>
     /// <para>
-    /// 変更前の列（<see cref="AlterColumnStep.OldColumn"/>）が無い文では NULL 許容の差が分からないため、従来どおり句を付ける。
+    /// 型は、NULL 許容だけが変わるときには書かない。LOB の列（CLOB・NCLOB・BLOB・BFILE）は、今と同じ型でも型を書いた <c>MODIFY</c> を
+    /// 行の有無に依らず断る（ORA-22296・ORA-22859）。型が同じかは差分と同じ比べ方（<see cref="SyncDialectCapabilities.AreSameType"/>）で決める。
+    /// </para>
+    /// <para>
+    /// 変更前の列（<see cref="AlterColumnStep.OldColumn"/>）が無い文では差が分からないため、型と句の両方を書く。
     /// </para>
     /// </remarks>
     private static string AppendAlterColumn(AlterColumnStep step)
@@ -224,9 +233,14 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
         var nullable = ColumnNullability.AllowsNull(col);
         var nullabilityChanged =
             step.OldColumn is not { } old || ColumnNullability.AllowsNull(old) != nullable;
+        var onlyNullabilityChanged =
+            nullabilityChanged
+            && step.OldColumn is { } same
+            && OracleProvider.Capabilities.AreSameType(same.DataType, col.DataType);
+        var typeClause = onlyNullabilityChanged ? string.Empty : $" {col.DataType}";
         var nullClause = nullabilityChanged ? (nullable ? " NULL" : " NOT NULL") : string.Empty;
         return $"ALTER TABLE {OracleIdentifier.Quote(step.TableName)} "
-            + $"MODIFY ({OracleIdentifier.QuoteSimple(col.Name)} {col.DataType}{nullClause});";
+            + $"MODIFY ({OracleIdentifier.QuoteSimple(col.Name)}{typeClause}{nullClause});";
     }
 
     /// <summary>主キー変更の解除フェーズ（旧主キー制約の DROP）を PL/SQL 無名ブロックとして生成する</summary>

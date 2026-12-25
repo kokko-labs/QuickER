@@ -206,12 +206,13 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Expect(e => e.Sections.Exact("DropUniqueConstraint: *", "DropForeignKey: *"))
                 .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
-            // 結びの事実が無い（取込が持ち帰らなかった）ときは、外部キーが外すキーに結んでいるとみなして主キーの解除を前寄せする（保守側（前寄せ））。
-            // 一意制約へ結ぶ形でも、事実が無ければ前寄せして何も変えずに失敗させる（前寄せしないと、主キーに結んでいた場合に fk_d が
-            // 消えたまま残る）
+            // 結びの事実が無いときは、外部キーが外すキーに結んでいるとみなして、主キーの解除を断られるとみなす文に数える。解除の前に外して
+            // 後ろで付け直す fk_d も同じキーを使うので、解除だけを先頭へは移せない（fk_d に阻まれて必ず断られる）。元の並びのまま、断られると
+            // 外れたまま残る fk_d を名指しする。Oracle の取込は外部キーの全部に事実を付ける（総当たりのランナーの表明）ので、DB との同期では
+            // 起きない
             Row(
                     "plan-move-first-key-drop-without-binding-fact-assumes-bound-oracle",
-                    "前寄せ: Oracle で外部キーの結びの事実が無いときは、同じ列集合の一意制約が残っても主キーの解除を先頭へ移す",
+                    "前寄せ: Oracle で外部キーの結びの事実が無いときは、同じ列集合の一意制約が残っても主キーの解除を断られるとみなし、前後で外して付け直す外部キーを名指しする",
                     DialectNames.Oracle
                 )
                 .Live(BoundKeyTables)
@@ -231,13 +232,57 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Expect(e =>
                     e.Sections.Exact(
+                            "DropForeignKey: *",
+                            "AlterPrimaryKey/Drop: *",
+                            "AlterColumn: *",
+                            "AlterPrimaryKey/Add: *",
+                            "AddForeignKey: *"
+                        )
+                        .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
+                        .Warnings.Contains(
+                            "ConstraintRebuildAroundPresumedRefusal(kb_d): fk_d (PRIMARY KEY kb_p: DROP)"
+                        )
+                )
+                .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
+            // Oracle は外部キーの子の列に索引を要求しないので、主キーの列を子の端に使う fk_q の作り直しは、主キーの解除の前提にならない
+            Row(
+                    "plan-move-first-key-drop-without-binding-fact-ignores-child-side-fk-oracle",
+                    "前寄せ: Oracle で外す主キーの列を子の端に使う外部キーを付け直すときも、断られるとみなす主キーの解除を先頭へ移す",
+                    DialectNames.Oracle
+                )
+                .Live(s =>
+                {
+                    BoundKeyTables(s);
+                    s.Relationships.RemoveAll(r => r.ConstraintName == "fk_d");
+                    s.Tbl("kb_q", ("a", "NUMBER(10)", true), ("b", "NUMBER(10,2)", true));
+                    s.PrimaryKeyOrder("kb_q", "a", "b");
+                    s.Fk("kb_q", "kb_p", "fk_q", ("a", "a"), ("b", "b"));
+                })
+                .TargetFromLive(s =>
+                {
+                    SyncPlanFuzzGenerator.SetPrimaryKey(
+                        s["kb_p"],
+                        [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
+                    );
+                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Relationships.Single(r => r.ConstraintName == "fk_q").OnDelete =
+                        ForeignKeyReferentialAction.Cascade;
+                })
+                .Select(RealScenarios.SelectAll)
+                .Context(w => new SyncPlanContext
+                {
+                    LiveEntities = w.Live.Entities,
+                    LiveRelationships = w.Live.Relationships,
+                })
+                .Expect(e =>
+                    e.Sections.Exact(
                             "AlterPrimaryKey/Drop: *",
                             "DropForeignKey: *",
                             "AlterColumn: *",
                             "AlterPrimaryKey/Add: *",
                             "AddForeignKey: *"
                         )
-                        .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
+                        .Warnings.Count("ConstraintRebuildAroundPresumedRefusal*", 0)
                 )
                 .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
             // MySQL は外部キーを、参照する列と列も並びも同じ一意キーで支える。fk_c (a, b) を支えるのは uq_p_ab だけで、同じ列集合の

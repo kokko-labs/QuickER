@@ -21,8 +21,8 @@ public sealed record SyncScriptFileContent
     /// <summary>比べた DB の名前（ファイル型の DB はフォルダを含まないファイル名。サーバー名・利用者名は渡さない）</summary>
     public required string DatabaseName { get; init; }
 
-    /// <summary>手で流す前に知らないと危ないことの注意（<see cref="ISyncScriptBuilder.ManualRunNotes"/>）</summary>
-    public required IReadOnlyList<string> ManualRunNotes { get; init; }
+    /// <summary>手で流す人への注意と接続を整える文（<see cref="ISyncScriptBuilder.ManualRunNotes"/>）</summary>
+    public required ManualRunNotes ManualRunNotes { get; init; }
 
     /// <summary>選んだ差分が破壊的な変更（削除・型の変更など）を含むか</summary>
     public required bool ContainsDestructiveChanges { get; init; }
@@ -35,7 +35,8 @@ public sealed record SyncScriptFileContent
 /// <remarks>
 /// <para>
 /// ファイルは「先頭のコメント → 空行 1 つ → <see cref="SyncScriptFileContent.Script"/> そのまま」の形。先頭のコメントは
-/// どの行も <c>--</c> で始まるので、最初の空行が本文との境目になる。
+/// どの行も <c>--</c> で始まるので、最初の空行が SQL との境目になる。方言が接続を整える文
+/// （<see cref="ManualRunNotes.SetupStatement"/>）を持てば、その空行の後に文を 1 行で書き、もう 1 つ空行を置く。
 /// </para>
 /// <para>
 /// 1 行目は DDL の目印（<see cref="DdlScriptFile.HeaderLine"/>）と違う文にする。同じにすると、CLI の <c>quicker ddl</c> が
@@ -69,7 +70,7 @@ public static class SyncScriptFile
             "This script fits only the definition of the database it was compared with. If that definition has changed, compare again."
         );
 
-        foreach (var note in content.ManualRunNotes)
+        foreach (var note in content.ManualRunNotes.Comments)
         {
             AppendComment(sb, note);
         }
@@ -90,8 +91,15 @@ public static class SyncScriptFile
             }
         }
 
-        // 最初の空行が本文との境目
+        // 最初の空行が SQL との境目
         sb.AppendLine();
+
+        if (content.ManualRunNotes.SetupStatement is { } setup)
+        {
+            sb.AppendLine(setup);
+            sb.AppendLine();
+        }
+
         sb.Append(content.Script);
 
         return sb.ToString();

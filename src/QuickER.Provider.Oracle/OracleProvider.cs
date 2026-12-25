@@ -37,7 +37,10 @@ public sealed class OracleProvider : IDatabaseProvider
     /// 出続ける（既定どおり追加だけを選ぶと同じ名前の外部キーで ORA-02275）。型表記の比較は
     /// <see cref="OracleTypeNotation.Normalize"/>（取込が返す表記）へ寄せてから行う。
     /// </remarks>
-    public SyncDialectCapabilities SyncCapabilities { get; } =
+    public SyncDialectCapabilities SyncCapabilities => Capabilities;
+
+    /// <summary>同期の方言の宣言（<see cref="SyncCapabilities"/> の値。同期スクリプトの組み立ても型の比べ方をここから引く）</summary>
+    internal static SyncDialectCapabilities Capabilities { get; } =
         new()
         {
             SupportsAlterColumn = true,

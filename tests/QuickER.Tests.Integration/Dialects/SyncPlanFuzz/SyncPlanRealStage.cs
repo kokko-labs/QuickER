@@ -53,6 +53,12 @@ internal sealed class RealStageInput
     /// <summary>探針の後に必ず流す後片付けの文（方言 null は全方言。失敗は問題にする）</summary>
     public List<(string? Dialect, string Sql)> Teardown { get; } = [];
 
+    /// <summary>
+    /// 取込が読まない別の DB の名前（null なら無い）。この名前で修飾した表と、その表に触る外部キーの項目は、汎用の表明 2
+    /// （選んだ項目は消える）で見ない。範囲の外の表への外部キーを告げる取込の警告も、新しい警告に数えない
+    /// </summary>
+    public string? UnimportedDatabase { get; set; }
+
     /// <summary>目標の図を、取り込んだ図と同じ Guid のまま写す（理由。null なら別の Guid＝ランナーと同じ）</summary>
     public string? PreserveIdsReason { get; set; }
 
@@ -78,6 +84,12 @@ internal sealed class RealStageInput
     /// <see cref="SyncPlanFuzzRunner.SyncAgainAsync"/>）
     /// </summary>
     public bool SyncsAgain { get; set; }
+
+    /// <summary>
+    /// 保存したファイル（<see cref="SyncScriptFile"/>）の中身を、この文の後に続けて流す（null なら、画面のスクリプトをそのまま流す）。
+    /// ほかのクライアントが開いた、設定の違う接続で、保存したファイルを流したときの答えを見る
+    /// </summary>
+    public string? SavedFileSession { get; set; }
 
     /// <summary>実 DB の段の期待</summary>
     public ExpectationBuilder Expect { get; } = new();
@@ -181,6 +193,15 @@ internal sealed class RealStage(RealStageInput input)
         return this;
     }
 
+    /// <summary>
+    /// 目標の図が、取込が読まない別の DB の表を持つ（<see cref="RealStageInput.UnimportedDatabase"/>。反映されたことは行の問い合わせで見る）
+    /// </summary>
+    public RealStage UnimportedDatabase(string name)
+    {
+        input.UnimportedDatabase = name;
+        return this;
+    }
+
     /// <summary>目標の図を取り込んだ図と同じ Guid のまま写す（同じ Guid であること自体を確かめる行だけ。理由は必須）</summary>
     public RealStage PreserveIds(string reason)
     {
@@ -220,6 +241,14 @@ internal sealed class RealStage(RealStageInput input)
     public RealStage Query(string name, string sql, string? dialect = null)
     {
         input.Queries.Add((name, dialect, sql));
+        return this;
+    }
+
+    /// <summary>保存したファイルの中身を、接続の設定を変える文の後に流す（<see cref="RealStageInput.SavedFileSession"/>）</summary>
+    /// <param name="session">接続の設定を変える文（終端の <c>;</c> まで）</param>
+    public RealStage RunSavedFileAfter(string session)
+    {
+        input.SavedFileSession = session;
         return this;
     }
 
@@ -445,6 +474,33 @@ internal sealed class ExpectationRealCase(
         input.Select?.Invoke(items);
         return input.Select is null ? FuzzSelection.Default : FuzzSelection.ByKinds;
     }
+
+    public string ScriptToRun(string script) =>
+        _real.SavedFileSession is not { } session
+            ? script
+            : session
+                + "\n"
+                + SyncScriptFile.Compose(
+                    new SyncScriptFileContent
+                    {
+                        Script = script,
+                        DatabaseType = dialect.Provider.DisplayName,
+                        DatabaseName = "saved",
+                        ManualRunNotes = dialect.Provider.SyncScriptBuilder.ManualRunNotes,
+                        ContainsDestructiveChanges = false,
+                        Warnings = string.Empty,
+                    }
+                );
+
+    public bool IsOutsideImport(SchemaDiffItem item) =>
+        _real.UnimportedDatabase is { } database
+        && new[] { item.TableName, item.ParentEntity?.TableName, item.ChildEntity?.TableName }.Any(
+            table => table?.StartsWith(database + ".", StringComparison.OrdinalIgnoreCase) == true
+        );
+
+    public bool IsOutsideImport(SchemaImportWarning warning) =>
+        _real.UnimportedDatabase is not null
+        && warning.Kind == SchemaImportWarningKind.ForeignKeyOutsideScope;
 
     private ExpectationWorld NewWorld() => new(dialect.Name, dialect.Provider.SyncCapabilities);
 }

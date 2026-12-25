@@ -11,20 +11,24 @@
 ### DDL のスクリプトファイルの書き出し（DdlScriptFile）
 
 - DDL をファイルへ書く入口（GUI の書き出しの SQL・CLI の `quicker ddl`・MCP の `generate_ddl`）は、どれも `DdlScriptFile.Write` を通す。書き方（方言の生成器・BOM 付き UTF-8・`AtomicFile` の原子的な書き込み）はこの 1 か所だけが持ち、同じ図・方言・OS から 3 つの入口が同じバイトを書く。生成器が図を断れば何も書かない（既にある出力先は元のまま）。
+- 方言が接続を整える文（`ISyncScriptBuilder.ManualRunNotes` の `SetupStatement`。MySQL の `SET NAMES utf8mb4;` だけ）を持てば、1 行目の目印の後・最初の表の前に書く。文字列の出どころは同期スクリプトのファイルと同じ宣言で、生成器の出力には入れない。
+  - 書かないと、MySQL のファイルを cp932 や latin1 の接続で流したとき、説明・`enum` の選択肢・表の名前がエラーなしで別の文字になる（MySQL 8.4 で実測。バイトの並びによってはエラー 1064 で止まる）。
+  - 目印より前に書くと、CLI が自分の DDL を上書きできなくなる。
 - 入口ごとの方針は入口が持つ。拡張子は 3 つとも `.sql` だけ（判定は `DdlScriptFile.HasScriptExtension`）。親フォルダは CLI だけが作り、MCP は無ければ断る。既にあるファイルは、CLI は 1 行目が目印（`DdlScriptFile.HeaderLine`。前後の空白を除いて序数で一致・BOM は読み飛ばす・判定は `DdlScriptFile.IsGeneratedScript`）のときだけ上書きし、そうでなければ終了コード 2 で断る（`--force` で上書き）。GUI は保存ダイアログの確認、MCP は上書きする。
 - 写すと、入口ごとに文字コード・BOM・生成器の呼び方が割れ、同じ図の DDL のバイトが入口で変わる。目印の比べ方を緩めると、手で書いた SQL を CLI が黙って上書きする。
-- ガード：`table:DdlEntrances`（`DdlEntranceTests`）。
+- ガード：`table:DdlEntrances`（`DdlEntranceTests`。行 `same-bytes-*` はファイルを生成器の出力そのものと比べ、行 `*-mysql-over-*` は文の有る DDL と無い DDL への上書きを見る）・`MySqlDdlRoundTripIntegrationTests.DdlToImport_RoundTrips`（cp932 と latin1 の接続でファイルを流す行）。
 
 ### 同期スクリプトのファイルの書き出し（SyncScriptFile）
 
-- 同期のダイアログが保存する `.sql` は `SyncScriptFile.Write` だけが書く。形は「先頭のコメント → 空行 1 つ → 画面のスクリプトそのまま」で、どのコメントの行も `--` で始まるので、最初の空行が本文との境目になる。文字コードと書き方は `DdlScriptFile.Write` と同じ（BOM 付き UTF-8・原子的な書き込み）。
+- 同期のダイアログが保存する `.sql` は `SyncScriptFile.Write` だけが書く。形は「先頭のコメント → 空行 1 つ → 画面のスクリプトそのまま」で、どのコメントの行も `--` で始まるので、最初の空行が SQL との境目になる。方言が接続を整える文（`ManualRunNotes.SetupStatement`）を持てば、最初の空行の後にその文と空行を 1 つ置く。文字コードと書き方は `DdlScriptFile.Write` と同じ（BOM 付き UTF-8・原子的な書き込み）。
 - 書き手は画面の状態を読まず、`SyncScriptFileContent`（スクリプト・方言の表示名・DB の名前・方言の注意・破壊的な変更の有無・警告）だけを受け取る。
 - 1 行目（`SyncScriptFile.HeaderLine`）は DDL の目印（`DdlScriptFile.HeaderLine`）と違う文にする。同じにすると、CLI の `quicker ddl` が保存した同期スクリプトを自分の DDL とみなして黙って上書きする。
 - コメントは 1 行ずつ `SqlComment.Sanitize` を通す。DB の名前は 1 行に畳み、複数行の警告だけを行に分けて渡す（警告の中の改行を含む名前の続きにも `--` が付く）。固定文は英語で、サーバー名・利用者名・パスワード・フォルダのパスは書かない。
-- 方言の注意は `ISyncScriptBuilder.ManualRunNotes` に置く。既定の実装を持たないので、方言を足して書き忘れるとビルドで止まる。書くのは、実行器がスクリプトの外で行うこと（トランザクション・接続の設定・検査）が手で流すと抜けるための、流す前に知らないと危ないことだけで、手順は docs に書く。
+- 方言の注意（`Comments`）と接続を整える文（`SetupStatement`。要らない方言は null）は `ISyncScriptBuilder.ManualRunNotes` に置く。既定の実装を持たないので、方言を足して書き忘れるとビルドで止まる。書くのは、実行器がスクリプトの外で行うこと（トランザクション・接続の設定・検査）が手で流すと抜けるための、流す前に知らないと危ないことだけで、手順は docs に書く。
   - SQLite は「BEGIN で包まない」。`PRAGMA foreign_keys=OFF` はトランザクションの中では無視され、外部キーが有効な接続で包むと、作り直しの `DROP TABLE` が参照元の行を CASCADE で消し、SET NULL で空にする（SQLite 3.49.1 で実測・どちらもエラーは出ない）。
+  - MySQL は `SET NAMES utf8mb4;`。列の定義を組み立て直す文は `PREPARE` を通り、`PREPARE` は文を接続の文字集合へ変換してから読む。cp932 の接続で流すと、既定値の式の `日本` が `??????` になり、エラーは出ない（MySQL 8.4 で実測）。この文は保存したファイルにだけ書く。QuickER が自分で流す SQL に入れると、接続の照合順序が変わる。
   - 注意の文にアンパサンドを書かない（SQL*Plus はコメントの中も置換変数として読む）。
-- ガード：`ImportSyncTests`（組の不変条件 16・17 と行 `sync-dialog-save-writes-header-and-script-*`・`sync-dialog-save-database-name-with-line-breaks-stays-in-comment`）・`SchemaSyncWarningTextTests`（全種別の警告が英語でコメントに収まる）・`DdlEntranceTests`（行 `cli-existing-saved-sync-script`）。mutation 実証済み。
+- ガード：`ImportSyncTests`（組の不変条件 16・17。接続を整える文が MySQL のファイルに 1 回だけあり、画面のスクリプトに無いことも 17 が見る。行 `sync-dialog-save-writes-header-and-script-*`・`sync-dialog-save-database-name-with-line-breaks-stays-in-comment`）・`SchemaSyncWarningTextTests`（全種別の警告が英語でコメントに収まる）・`DdlEntranceTests`（行 `cli-existing-saved-sync-script`）・実 DB の期待の行 `realdb-mysql-saved-file-in-cp932-session-keeps-expression-default`（`MySqlSyncPlanFuzzTests`）。mutation 実証済み。
 
 ### 図と違う方言の DDL（DiagramDialectSwitch）
 

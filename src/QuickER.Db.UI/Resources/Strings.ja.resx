@@ -437,6 +437,10 @@
     <value>注意: 以下の列は追加しません。表が受ける列の型が決まっていて（SQLite の STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY だけを受けます）、列に書く型（列ごとに後ろへ示します）を断るため、同期が巻き戻されます。これらの列を追加するには、図で列の型を表が受ける型に変えてください:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmColumnDefinitionUnreadable" xml:space="preserve">
+    <value>注意: 以下の列の、型・NULL の可否・説明・列順の変更は実行しません。MySQL はこれらの変更で列の定義の全部を書き直しますが、この列の定義は DB が正しく返さず（返った表記を列ごとに後ろへ示します）、書き直すと enum・set の選択肢や式が壊れるためです。MySQL は絵文字などを「?」で返すので、本当の「?」とも区別できません。enum・set の列の型か NULL の可否を変えるには、図に本当の選択肢を書いてから、もう一度同期してください。ほかの変更は DB で直接行ってください:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync" xml:space="preserve">
     <value>注意: 以下の表は、今回は追加しません。表が使う制約の名前（表ごとに、DB でその名前の主キーを持つ表と一緒に後ろへ示します）を、この同期が外す主キーがまだ使っているためです。反映した後に、もう一度比べてください:
 {0}</value>
@@ -447,6 +451,10 @@
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintNameCollision" xml:space="preserve">
     <value>注意: 以下の表の、制約を作る変更は適用しません。図の 2 つの制約が同じ名前で、DB が 2 つ目を断るためです。表ごとに、その名前と、もう一方の制約の表をかっこの中に示します（2 つとも同じ表の制約なら、同じ表の名前になります）。適用するには、図でどちらかの制約の名前を変えてから、もう一度同期してください。主キーの名前は、PK_ の後ろに表名のドットと空白を下線に変えた名前を付けたものなので、表の名前を変えてください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition" xml:space="preserve">
+    <value>注意: 以下の外部キーは作りません。表ごとに、その表の作らない外部キーと、かっこの中に同じ表の残すほうの外部キーを示します。2 本は同じ列から同じ表の同じ列を参照していて、この DB はそのような外部キーを 2 本持てません。作らないほうは、この後も差分に出ます。解消するには、図でどちらかのリレーションを消すか、作らないほうを「DB に作らない（論理のみ）」にしてから、もう一度同期してください。残すほうがすでに DB にあるなら、図でもう一方を直してください。DB の外部キーを消す必要はありません:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">

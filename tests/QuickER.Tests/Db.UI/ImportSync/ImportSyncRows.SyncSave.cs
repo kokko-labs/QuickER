@@ -178,7 +178,7 @@ internal static partial class ImportSyncRows
                         h.Dialogs.InformationMessages.Should()
                             .Equal(string.Format(DbStrings.SchemaSync_SaveSucceeded, path));
                         var header = SavedHeader(path);
-                        var notes = provider.SyncScriptBuilder.ManualRunNotes;
+                        var notes = provider.SyncScriptBuilder.ManualRunNotes.Comments;
                         header
                             .Should()
                             .Equal([

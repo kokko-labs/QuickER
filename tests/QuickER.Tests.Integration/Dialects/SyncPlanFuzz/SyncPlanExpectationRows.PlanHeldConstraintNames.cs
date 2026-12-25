@@ -498,7 +498,7 @@ internal static partial class SyncPlanExpectationRows
             ),
             HeldNameRow(
                 "new-table-like-disabled-pk-of-table-gaining-pk",
-                "hn_a の無効化された主キー PK_hn_new は、hn_a へ主キーを付ける変更を選んでも外れない（図の表が主キーを持たないので、変更は外す文を流さない）",
+                "hn_a の無効化された主キー PK_hn_new を、hn_a へ主キーを付ける変更が外す（表の追加のほうが先に流れるので、反映の後に空く）",
                 (s, type) =>
                 {
                     HeldNameKeylessTable(s, type, "hn_a");
@@ -518,11 +518,15 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)",
+                "ConstraintNameFreedByThisSync(hn_new): PK_hn_new (hn_a)",
                 selectAll: true,
+                again: true,
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleDisablesKeys,
-                planOnly: true
+                setup: r =>
+                    r.Setup(
+                        "ALTER TABLE \"hn_a\" ADD CONSTRAINT \"PK_hn_new\" PRIMARY KEY (\"id\") DISABLE;"
+                    )
             ),
             HeldNameRow(
                 "unique-like-disabled-unique-of-same-table",
@@ -553,6 +557,35 @@ internal static partial class SyncPlanExpectationRows
                     r.Setup(
                         "ALTER TABLE \"hn_a\" ADD CONSTRAINT \"uq_hn\" UNIQUE (\"id\", \"v\") DISABLE;"
                     )
+            ),
+            HeldNameRow(
+                "unique-like-disabled-unique-of-table-changing-pk",
+                "hn_a の主キーの変更は主キーだけを外すので、hn_a の無効化された一意制約 uq_hn（列 v）と同じ名前の一意制約は、主キーの変更を一緒に選んでも足せない",
+                (s, type) =>
+                {
+                    HeldNameTable(s, type, "hn_a");
+                    s.ExcludedConstraints.Add(
+                        new SchemaImportWarning(
+                            SchemaImportWarningKind.DisabledConstraintExcluded,
+                            "hn_a",
+                            "uq_hn",
+                            "UNIQUE"
+                        )
+                    );
+                },
+                (s, type) =>
+                {
+                    s.Table("hn_a", S.Pk("id", type), S.Pk("v", type));
+                    s.Unique("hn_a", "uq_hn", "v");
+                },
+                [DialectNames.Oracle],
+                "AddUniqueConstraint hn_a*",
+                "ConstraintNameHeldInDatabase(hn_a): uq_hn (hn_a)",
+                selectAll: true,
+                dialects: [DialectNames.Oracle],
+                notApplicable: OnlyOracleDisablesKeys,
+                setup: r =>
+                    r.Setup("ALTER TABLE \"hn_a\" ADD CONSTRAINT \"uq_hn\" UNIQUE (\"v\") DISABLE;")
             ),
             HeldNameRow(
                 "fk-like-disabled-fk-of-same-table",

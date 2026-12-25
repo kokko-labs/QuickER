@@ -344,6 +344,16 @@ public enum SyncPlanWarningKind
     AddColumnTypeRefusedByTable,
 
     /// <summary>
+    /// 選んだ列の変更・列の説明・列順の変更が、DB のカタログが正しく返さない列の定義を書き直して壊すので、その項目を計画から外した
+    /// （<see cref="SyncPlanContext.ColumnRewriteCheck"/>＝MySQL）
+    /// </summary>
+    /// <remarks>
+    /// MySQL の列の変更は定義の全部を書き直す。enum・set の選択肢の中の基本多言語面の外の文字（絵文字など）はカタログが <c>?</c> で返すので、
+    /// 書き直すと選択肢が <c>?</c> に変わる。図に本当の選択肢を書いた型の変更は外さない。壊れる列ごとに 1 件。
+    /// </remarks>
+    ColumnDefinitionUnreadable,
+
+    /// <summary>
     /// 選んだ制約を作る項目（表の追加・主キーの変更・一意制約と外部キーの追加と作り直し）の制約名が、同じ計画が作るほかの制約の名前と
     /// 方言の名前の範囲（<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、その項目を計画から外した。
     /// 図の表か制約の名前を変えるまで、両方は作れない
@@ -379,6 +389,17 @@ public enum SyncPlanWarningKind
     /// （ほかの理由で外れたら <see cref="ConstraintNameHeldInDatabase"/>）。外した項目ごとに 1 件。
     /// </remarks>
     ConstraintNameFreedByThisSync,
+
+    /// <summary>
+    /// 選んだ外部キーの追加・作り直しの定義（子の表・親の表・列の組の集合）が、同じ計画が作るほかの外部キーと同じで、方言が同じ定義の外部キーを
+    /// 2 本持てない（<see cref="SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions"/>＝Oracle）ので、その項目を計画から外した
+    /// </summary>
+    /// <remarks>
+    /// 2 本目を付ける文は断られ（ORA-02275）、暗黙コミットの方言では前の文が適用されたまま残る。残すのは作り直しのほう、どちらも同じ種類なら
+    /// 制約名の順で先のほう。DB に残る外部キーと同じ定義のときは <see cref="SelectedItemRequiresUnselectedItem"/> で名指しする。外した項目
+    /// ごとに 1 件。
+    /// </remarks>
+    DuplicateForeignKeyDefinition,
 
     /// <summary>
     /// 選んだ外部キーの参照先の親のキーが DB の外で登録した照合順序を使い、同期の後の外部キーの検査が断られるので、その外部キーの追加・作り直し
@@ -447,9 +468,12 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
 /// カンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/> では列の追加を外した表（Detail は「列名 (表が断る型)」）、
+/// <see cref="SyncPlanWarningKind.ColumnDefinitionUnreadable"/> では列の変更・説明・列順を外した表（Detail は「列名 (カタログが返した定義)」）、
 /// <see cref="SyncPlanWarningKind.ConstraintNameCollision"/> では制約を作る項目を外した表（Detail は「重なる制約名 (その名前の制約を作る表)」）、
 /// <see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/> と <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/> では
 /// 制約を作る項目を外した表（Detail は「重なる制約名 (DB でその名前の制約を持つ表)」）、
+/// <see cref="SyncPlanWarningKind.DuplicateForeignKeyDefinition"/> では外部キーを保有する子テーブル（Detail は「外した外部キーの名前
+/// (計画に残る同じ定義の外部キーの名前)」）、
 /// <see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (親の表: 親のキーの名指し)」
 /// ＝名指しは <see cref="UncheckableParentKey.Detail"/>）、
 /// <see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/> では外部キーを保有する子テーブル（Detail は「外す外部キーの名前 → 作る外部キーの名前」。
@@ -551,9 +575,12 @@ public sealed class SyncPlan
     /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更
     /// （<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/>）。</item>
     /// <item>作り直さない表へ、その表が断る型の列を足す項目（<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。</item>
+    /// <item>カタログが正しく返さない列の定義を書き直して壊す列の変更・説明・列順（<see cref="SyncPlanWarningKind.ColumnDefinitionUnreadable"/>）。</item>
     /// <item>計画のほかの項目が作る制約（か、項目自身のほかの制約）と名前が重なる制約を作る項目（<see cref="SyncPlanWarningKind.ConstraintNameCollision"/>）。</item>
     /// <item>DB にある制約と名前が重なる制約を作る項目（<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・
     /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。</item>
+    /// <item>計画のほかの外部キーと定義が同じ外部キーの追加・作り直し
+    /// （<see cref="SyncPlanWarningKind.DuplicateForeignKeyDefinition"/>）。</item>
     /// <item>DB の外の照合順序を使う親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。</item>
     /// <item>同じ定義の外部キーを外す項目と作る項目の、もう片方が外れた項目

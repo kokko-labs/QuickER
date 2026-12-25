@@ -60,6 +60,7 @@
       "**/ForeignKeyStepNames.cs",
       "**/Refusals.cs",
       "**/MoveFirst.cs",
+      "**/MoveFirstPrerequisites.cs",
       "**/RefusableChangeNaming.cs",
       "**/UniqueRebuildWithdrawal.cs",
       "**/TableRebuildSynthesis.cs",
@@ -71,6 +72,7 @@
       "**/AssessmentRules.TableRebuildsDroppingColumnAttributes.cs",
       "**/AssessmentRules.ForeignKeysLosingCandidateKeyByTableRebuild.cs",
       "**/SelectionRules.AddColumnsRefusedByTableTypes.cs",
+      "**/SelectionRules.ChangesRewritingUnreadableColumns.cs",
       "**/SelectionRules.ChangesShiftingPositionalDependents.cs",
       "**/SelectionRules.PrimaryKeyChangesOntoComputedColumns.cs",
       "**/ForeignKeyStepDefinitions.cs"

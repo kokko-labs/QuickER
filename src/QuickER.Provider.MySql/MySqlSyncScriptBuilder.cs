@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
@@ -59,11 +61,21 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override string DialectName => MySqlProvider.ProviderName;
 
     /// <inheritdoc/>
-    public override IReadOnlyList<string> ManualRunNotes { get; } =
-    [
-        "MySQL commits each DDL statement on its own. If a statement fails, the statements before it stay applied.",
-        "Remove NO_BACKSLASH_ESCAPES from the sql_mode of the session first; with it on, text that contains backslashes or quotes is stored wrong or refused.",
-    ];
+    /// <remarks>
+    /// 列の定義を組み立て直す文は <c>PREPARE</c> で流す。<c>PREPARE</c> は文を接続の文字集合へ変換してから読むので、UTF-8 でない接続では、
+    /// その文字集合に無い文字が <c>?</c> に替わったまま、エラーなしで既定値に書き込まれる。接続を UTF-8 にする文を、ファイルの SQL の先頭に置く。
+    /// DDL のファイルでは、同じ接続の違いで、表と列の名前・説明・<c>enum</c> の選択肢がエラーなしで別の文字になる。
+    /// </remarks>
+    public override ManualRunNotes ManualRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "MySQL commits each DDL statement on its own. If a statement fails, the statements before it stay applied.",
+                "Remove NO_BACKSLASH_ESCAPES from the sql_mode of the session first; with it on, text that contains backslashes or quotes is stored wrong or refused.",
+            ],
+            SetupStatement = "SET NAMES utf8mb4;",
+        };
 
     /// <summary>
     /// <c>information_schema</c> 検索のスキーマ絞り込み述語を組み立てる
@@ -178,7 +190,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         AppendLiveColumnDefinitionLookup(
             sb,
             step.TableName,
-            $"'{MySqlIdentifier.EscapeStringLiteral(col.Name)}'",
+            col.Name,
             includeAutoIncrement: true,
             typeOverride: col.DataType,
             nullableOverride: ColumnNullability.AllowsNull(col)
@@ -201,8 +213,9 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     /// </para>
     /// <para>
     /// 主キーの列に <c>AUTO_INCREMENT</c> があると、主キーを外した瞬間にその列が索引を失い、素の
-    /// <c>DROP PRIMARY KEY</c> はエラー 1075 になる。そこで実行時にその列を探し、在れば実定義から
-    /// <c>AUTO_INCREMENT</c> だけを除いた <c>MODIFY</c> と <c>DROP PRIMARY KEY</c> を 1 つの <c>ALTER</c> で実行する。
+    /// <c>DROP PRIMARY KEY</c> はエラー 1075 になる。そこで実行時にその列を探し、その列で始まる別の索引が無ければ、実定義から
+    /// <c>AUTO_INCREMENT</c> だけを除いた <c>MODIFY</c> と <c>DROP PRIMARY KEY</c> を 1 つの <c>ALTER</c> で実行する
+    /// （別の索引が在れば断られないので、<c>AUTO_INCREMENT</c> を残して素の <c>DROP PRIMARY KEY</c> を流す）。
     /// <c>AUTO_INCREMENT</c> は図が持たない属性なので付け直さない（列定義変更の <c>MODIFY</c> が図に無い属性を
     /// 落とすのと同じ扱い。スクリプトに英語の注記を出す）。
     /// </para>
@@ -230,7 +243,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         // 旧主キーの AUTO_INCREMENT 列を探し、在れば AUTO_INCREMENT を除いた実定義を再構成する
         sb.AppendLine(
             "-- Note: AUTO_INCREMENT on an old primary key column is removed so that the primary key can be "
-                + "dropped (the diagram does not model AUTO_INCREMENT)."
+                + "dropped, unless another index starts with the column (the diagram does not model AUTO_INCREMENT)."
         );
         sb.AppendLine("SET @ai = NULL;");
         sb.AppendLine("SELECT c.COLUMN_NAME INTO @ai");
@@ -238,9 +251,14 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         sb.AppendLine(
             $"WHERE {SchemaPredicate("c.TABLE_SCHEMA", step.TableName)} "
                 + $"AND c.TABLE_NAME = '{tableName}' "
-                + "AND c.COLUMN_KEY = 'PRI' AND INSTR(c.EXTRA, 'auto_increment') > 0 LIMIT 1;"
+                + "AND c.COLUMN_KEY = 'PRI' AND INSTR(c.EXTRA, 'auto_increment') > 0"
         );
-        AppendLiveColumnDefinitionLookup(sb, step.TableName, "@ai", includeAutoIncrement: false);
+        sb.AppendLine(
+            "  AND NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS s "
+                + "WHERE s.TABLE_SCHEMA = c.TABLE_SCHEMA AND s.TABLE_NAME = c.TABLE_NAME "
+                + "AND s.COLUMN_NAME = c.COLUMN_NAME AND s.SEQ_IN_INDEX = 1 AND s.INDEX_NAME <> 'PRIMARY') LIMIT 1;"
+        );
+        AppendLiveColumnDefinitionLookup(sb, step.TableName, null, includeAutoIncrement: false);
 
         // 主キーが無ければ無害な DO 0。AUTO_INCREMENT の列が無ければ素の DROP PRIMARY KEY。
         // 在れば AUTO_INCREMENT を外す MODIFY と同じ ALTER で外す（列名は実行時の値なので終端の ` を二重化して埋める）
@@ -249,7 +267,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
                 + $"CONCAT('ALTER TABLE {table} MODIFY COLUMN `', REPLACE(@ai, '`', '``'), '` ', @def, "
                 + "' COMMENT ', QUOTE(@cmt), ', DROP PRIMARY KEY')));"
         );
-        AppendExecutePrepared(sb);
+        MySqlPreparedStatement.AppendExecute(sb);
     }
 
     /// <summary>主キー変更の付与フェーズ（新主キー制約の ADD）文を生成する</summary>
@@ -373,10 +391,14 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
                 .Select(MySqlIdentifier.QuoteSimple)
         );
 
-        sb.AppendLine(
-            $"ALTER TABLE {MySqlIdentifier.Quote(childTbl)} ADD CONSTRAINT `{MySqlIdentifier.Escape(fkName)}` "
-                + $"FOREIGN KEY ({childColumnList}) "
-                + $"REFERENCES {MySqlIdentifier.Quote(parentTbl)} ({parentColumnList}){referentialActions};"
+        MySqlForeignKeyStatement.Append(
+            sb,
+            childTbl,
+            fkName,
+            childColumnList,
+            parentTbl,
+            parentColumnList,
+            referentialActions
         );
     }
 
@@ -440,9 +462,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             $"SET @sql = IF(@fk IS NULL, 'DO 0', CONCAT('ALTER TABLE {childQuoted} "
                 + "DROP FOREIGN KEY `', REPLACE(@fk, '`', '``'), '`'));"
         );
-        sb.AppendLine("PREPARE stmt FROM @sql;");
-        sb.AppendLine("EXECUTE stmt;");
-        sb.AppendLine("DEALLOCATE PREPARE stmt;");
+        MySqlPreparedStatement.AppendExecute(sb);
         AppendDropForeignKeyIndex(sb, childTbl, "@fk");
     }
 
@@ -499,7 +519,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>
     /// 外部キーを外した後に、MySQL がその外部キーのために作った同じ名前の索引が残っていれば、外すか、
-    /// その索引を使うほかの外部キーの名前へ付け替える文を書き出す
+    /// その索引に支えられている外部キーがあれば別の名前へ付け替える文を書き出す
     /// </summary>
     /// <param name="sb">書き出し先</param>
     /// <param name="childTbl">子テーブル</param>
@@ -511,14 +531,19 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     /// 作ろうとしてエラー 1061 になり、DDL が暗黙コミットされるので外部キーが消えたまま残った。
     /// </para>
     /// <para>
-    /// 対象は、外部キーと同じ名前で一意でない索引だけ（一意制約の索引は残す）。先頭の列をほかの外部キーが先頭に
-    /// 使っていなければ外す。同じ列へ付け直す場合は付け直しのときに MySQL が索引を作り直す。
+    /// 対象は、外部キーと同じ名前で一意でない索引だけ（一意制約の索引は残す）。外すと支えを失う外部キーが無ければ外す。同じ列へ付け直す
+    /// 場合は付け直しのときに MySQL が索引を作り直す。
     /// </para>
     /// <para>
-    /// 先頭の列をほかの外部キーが使っていれば、索引はその外部キーを支えているので外さず、その外部キーの名前へ付け替える
-    /// （名前順で最初の外部キー。その名前の索引が子表に既にあれば何もしない）。同じ列の外部キー 2 本は MySQL が 1 つの
-    /// 索引を共有させ、名前を後に張ったほうへ付け替えるので、その外部キーを外すと索引が外した外部キーの名前で残る。
-    /// そのままだと同じ名前の外部キーを別の列へ付け直すときエラー 1061 になる。
+    /// 支えを失う外部キーは、残っている外部キーのうち、列の全部が索引の先頭に入り（<see cref="ForeignKeysUsingIndex"/>）、同じ列を同じ並びで
+    /// 先頭に持つほかの索引が無いもの（<see cref="NoOtherIndexSupports"/>）。この表が子の外部キーと、この表が参照される親の外部キー（ほかの表・
+    /// 自己参照）の両方を見る。先頭の列だけが同じ外部キーは自分の索引を持つので数えない：数えると要らない索引を残して、付け直しがエラー 1061 になる。
+    /// 支えを失う外部キーがあるのに索引を外す文は、エラー 1553 で断られる。
+    /// </para>
+    /// <para>
+    /// 支えを失う外部キーがあれば、名前だけを空ける（同じ名前の外部キーを別の列へ付け直せる）。付け替える名前は、この表が子の外部キーで、その名前の
+    /// 索引がまだ無いものの名前（名前順で最初。同じ列の外部キー 2 本は MySQL が 1 つの索引を共有させ、外部キーの名前を付けるので、残る 1 本の名前へ戻す）。
+    /// 無ければ、表の名前と索引の列から決まる名前（<c>ix_表_ハッシュ</c>。表の名前は 40 文字までにして、名前の上限に収める）。その名前の索引も既にあれば何もしない。
     /// </para>
     /// <para>
     /// 外部キーのために作った索引と手で作った索引はカタログでは区別できないので、手で作った同じ名前の索引も外すか
@@ -536,41 +561,95 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         );
         var childQuoted = MySqlIdentifier.QuoteForDynamicSql(childTbl);
 
-        // SELECT ... INTO は該当行が無いとユーザー変数を書き換えないため、事前に NULL で初期化する。
-        // @to は、索引の先頭の列を先頭に使うほかの外部キーの名前（無ければ NULL）
+        string IndexesOf(string alias) =>
+            $"information_schema.STATISTICS {alias} WHERE {SchemaPredicate($"{alias}.TABLE_SCHEMA", childTbl)} "
+            + $"AND {alias}.TABLE_NAME = '{childName}'";
+
+        // SELECT ... INTO は該当行が無いとユーザー変数を書き換えないため、事前に初期化する。
+        // @needed は索引を外すと支えを失う外部キーがあるか、@to は索引を残すときに付け替える名前
         sb.AppendLine("SET @ix = NULL;");
         sb.AppendLine("SET @to = NULL;");
-        sb.AppendLine("SELECT s.INDEX_NAME,");
+        sb.AppendLine("SET @needed = 0;");
         sb.AppendLine(
-            "(SELECT k.CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE k "
-                + "WHERE k.TABLE_SCHEMA = s.TABLE_SCHEMA AND k.TABLE_NAME = s.TABLE_NAME "
-                + "AND k.REFERENCED_TABLE_NAME IS NOT NULL AND k.ORDINAL_POSITION = 1 "
-                + "AND k.COLUMN_NAME = s.COLUMN_NAME "
-                + "ORDER BY k.CONSTRAINT_NAME LIMIT 1) INTO @ix, @to"
+            $"SELECT s.INDEX_NAME, CONCAT('ix_', LEFT('{childName}', 40), '_', "
+                + "LEFT(SHA2(GROUP_CONCAT(s.COLUMN_NAME ORDER BY s.SEQ_IN_INDEX), 256), 8)) INTO @ix, @to"
         );
-        sb.AppendLine("FROM information_schema.STATISTICS s");
         sb.AppendLine(
-            $"WHERE {SchemaPredicate("s.TABLE_SCHEMA", childTbl)} "
-                + $"AND s.TABLE_NAME = '{childName}' "
-                + $"AND s.INDEX_NAME = {nameExpression} "
-                + "AND s.SEQ_IN_INDEX = 1 AND s.NON_UNIQUE = 1 "
-                + "LIMIT 1;"
+            $"FROM {IndexesOf("s")} AND s.INDEX_NAME = {nameExpression} AND s.NON_UNIQUE = 1 GROUP BY s.INDEX_NAME;"
+        );
+        // この表が参照される親の外部キー（名前は付け替えに使わない）
+        sb.AppendLine("SELECT 1 INTO @needed FROM (");
+        sb.AppendLine(
+            ForeignKeysUsingIndex(
+                IndexesOf("s"),
+                $"{SchemaPredicate("k.REFERENCED_TABLE_SCHEMA", childTbl)} AND k.REFERENCED_TABLE_NAME = '{childName}'",
+                "k.REFERENCED_COLUMN_NAME"
+            )
+        );
+        sb.AppendLine(
+            $") f WHERE {NoOtherIndexSupports(IndexesOf("o"), "k.REFERENCED_COLUMN_NAME")} LIMIT 1;"
+        );
+        // この表が子の外部キー。まだ索引の無い名前を先に選ぶ
+        sb.AppendLine(
+            $"SELECT 1, IF(EXISTS (SELECT 1 FROM {IndexesOf("x")} AND x.INDEX_NAME = f.CONSTRAINT_NAME), @to, f.CONSTRAINT_NAME) "
+                + "INTO @needed, @to FROM ("
+        );
+        sb.AppendLine(
+            ForeignKeysUsingIndex(
+                IndexesOf("s"),
+                $"{SchemaPredicate("k.TABLE_SCHEMA", childTbl)} AND k.TABLE_NAME = '{childName}' AND k.REFERENCED_TABLE_NAME IS NOT NULL",
+                "k.COLUMN_NAME"
+            )
+        );
+        sb.AppendLine(
+            $") f WHERE {NoOtherIndexSupports(IndexesOf("o"), "k.COLUMN_NAME")} "
+                + $"ORDER BY EXISTS (SELECT 1 FROM {IndexesOf("x")} AND x.INDEX_NAME = f.CONSTRAINT_NAME), f.CONSTRAINT_NAME LIMIT 1;"
         );
         // 付け替える先の名前の索引が子表に既にあれば、付け替えずに何もしない
         sb.AppendLine(
             "SET @sql = CASE WHEN @ix IS NULL THEN 'DO 0' "
-                + $"WHEN @to IS NULL THEN CONCAT('ALTER TABLE {childQuoted} "
+                + $"WHEN @needed = 0 THEN CONCAT('ALTER TABLE {childQuoted} "
                 + "DROP INDEX `', REPLACE(@ix, '`', '``'), '`') "
-                + "WHEN EXISTS (SELECT 1 FROM information_schema.STATISTICS x "
-                + $"WHERE {SchemaPredicate("x.TABLE_SCHEMA", childTbl)} "
-                + $"AND x.TABLE_NAME = '{childName}' AND x.INDEX_NAME = @to) THEN 'DO 0' "
+                + $"WHEN EXISTS (SELECT 1 FROM {IndexesOf("x")} AND x.INDEX_NAME = @to) THEN 'DO 0' "
                 + $"ELSE CONCAT('ALTER TABLE {childQuoted} RENAME INDEX `', "
                 + "REPLACE(@ix, '`', '``'), '` TO `', REPLACE(@to, '`', '``'), '`') END;"
         );
-        sb.AppendLine("PREPARE stmt FROM @sql;");
-        sb.AppendLine("EXECUTE stmt;");
-        sb.AppendLine("DEALLOCATE PREPARE stmt;");
+        MySqlPreparedStatement.AppendExecute(sb);
     }
+
+    /// <summary>列の全部が、片付ける索引の先頭に入る外部キーを引く問い合わせ（列の並びは問わない）</summary>
+    /// <param name="indexes">索引の表（<c>s</c>）と、その表の絞り込み</param>
+    /// <param name="foreignKeys">外部キー（<c>k</c>）の絞り込み</param>
+    /// <param name="column">外部キーの、この表の側の列</param>
+    /// <remarks>
+    /// 索引の列は重ならないので、外部キーの列がどれも索引に在り、その位置の最大が列の数と同じなら、索引の先頭をちょうど占める。列名は、
+    /// 子の側と親の側で照合順序が違いうるので、同じ文字集合へそろえて比べる。
+    /// </remarks>
+    private static string ForeignKeysUsingIndex(
+        string indexes,
+        string foreignKeys,
+        string column
+    ) =>
+        "SELECT k.CONSTRAINT_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, COUNT(*) AS n "
+        + $"FROM information_schema.KEY_COLUMN_USAGE k LEFT JOIN (SELECT s.COLUMN_NAME, s.SEQ_IN_INDEX FROM {indexes} "
+        + $"AND s.INDEX_NAME = @ix) i ON {SameColumn("i.COLUMN_NAME", column)} "
+        + $"WHERE {foreignKeys} GROUP BY k.CONSTRAINT_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME "
+        + "HAVING COUNT(i.SEQ_IN_INDEX) = COUNT(*) AND MAX(i.SEQ_IN_INDEX) = COUNT(*)";
+
+    /// <summary>外部キー（<c>f</c>）の列を、同じ並びで先頭に持つほかの索引が無いか</summary>
+    /// <param name="indexes">索引の表（<c>o</c>）と、その表の絞り込み</param>
+    /// <param name="column">外部キーの、この表の側の列</param>
+    /// <remarks>外部キーを支えるのは、列の全体を並べる索引だけ（列の頭だけの索引・全文索引・空間索引は支えない）。</remarks>
+    private static string NoOtherIndexSupports(string indexes, string column) =>
+        "NOT EXISTS (SELECT o.INDEX_NAME FROM information_schema.KEY_COLUMN_USAGE k "
+        + $"JOIN (SELECT o.INDEX_NAME, o.COLUMN_NAME, o.SEQ_IN_INDEX FROM {indexes} AND o.INDEX_NAME <> @ix "
+        + $"AND o.SUB_PART IS NULL AND o.INDEX_TYPE = 'BTREE') o ON o.SEQ_IN_INDEX = k.ORDINAL_POSITION AND {SameColumn("o.COLUMN_NAME", column)} "
+        + "WHERE k.CONSTRAINT_SCHEMA = f.CONSTRAINT_SCHEMA AND k.TABLE_NAME = f.TABLE_NAME AND k.CONSTRAINT_NAME = f.CONSTRAINT_NAME "
+        + "AND k.REFERENCED_TABLE_NAME IS NOT NULL GROUP BY o.INDEX_NAME HAVING COUNT(*) = f.n)";
+
+    /// <summary>2 つの列名が同じか（文字集合をそろえて比べる）</summary>
+    private static string SameColumn(string left, string right) =>
+        $"CONVERT({left} USING utf8mb4) = CONVERT({right} USING utf8mb4)";
 
     // ---------------- 説明 (COMMENT) ----------------
 
@@ -642,20 +721,18 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         StringBuilder sb,
         string tableName,
         string columnName
-    ) =>
-        // カタログ検索は素の名前を文字列リテラルとして渡す（クォートではなくリテラルエスケープ）
-        AppendLiveColumnDefinitionLookup(
-            sb,
-            tableName,
-            $"'{MySqlIdentifier.EscapeStringLiteral(columnName)}'",
-            includeAutoIncrement: true
-        );
+    ) => AppendLiveColumnDefinitionLookup(sb, tableName, columnName, includeAutoIncrement: true);
 
     /// <summary>
-    /// <see cref="AppendLiveColumnDefinitionLookup(StringBuilder, string, string)"/> の本体。
-    /// 列名を SQL の式（文字列リテラルかユーザー変数）で受ける
+    /// <see cref="AppendLiveColumnDefinitionLookup(StringBuilder, string, string)"/> の本体
     /// </summary>
-    /// <param name="columnNameExpression">列名を表す SQL の式（<c>'col'</c> / <c>@ai</c>）</param>
+    /// <remarks>
+    /// カタログが正しく返さない既定値（<c>@lit</c>）は、カタログの表記でなく列から読んだ値（<see cref="AppendLiteralDefaultLookup"/>）で書く。
+    /// 式は、カタログが返した文字の並びを元の式へ戻してから書く（<see cref="AppendRestoreExpression"/>）。
+    /// </remarks>
+    /// <param name="columnName">
+    /// 列名。<c>null</c> なら実行時に引いた <c>AUTO_INCREMENT</c> の列（<c>@ai</c>。既定値を持てない列なので、既定値の読み直しは書かない）
+    /// </param>
     /// <param name="includeAutoIncrement">
     /// 再構成した定義に <c>AUTO_INCREMENT</c> を残すか。主キーを外す前にその列から外したいときだけ <c>false</c>
     /// </param>
@@ -667,13 +744,17 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     private static void AppendLiveColumnDefinitionLookup(
         StringBuilder sb,
         string tableName,
-        string columnNameExpression,
+        string? columnName,
         bool includeAutoIncrement,
         string? typeOverride = null,
         bool? nullableOverride = null
     )
     {
         var table = MySqlIdentifier.EscapeStringLiteral(MySqlIdentifier.TableNameOnly(tableName));
+        // カタログ検索は素の名前を文字列リテラルとして渡す（クォートではなくリテラルエスケープ）
+        var columnNameExpression = columnName is null
+            ? "@ai"
+            : $"'{MySqlIdentifier.EscapeStringLiteral(columnName)}'";
         var where =
             $"WHERE {SchemaPredicate("c.TABLE_SCHEMA", tableName)} AND c.TABLE_NAME = '{table}' "
             + $"AND c.COLUMN_NAME = {columnNameExpression} LIMIT 1;";
@@ -685,14 +766,15 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         sb.AppendLine("SET @dfx = '';");
         sb.AppendLine("SET @cmt = '';");
         sb.AppendLine("SET @exists = 0;");
+        sb.AppendLine("SET @lit = 0;");
 
         // 1 段目: エスケープ済みで格納されている生成列の式・式既定と、現在のコメントを取り出す
         sb.AppendLine(
             "SELECT 1, c.GENERATION_EXPRESSION, "
                 + "IF(INSTR(c.EXTRA, 'DEFAULT_GENERATED') > 0, IFNULL(c.COLUMN_DEFAULT, ''), ''), "
-                + "c.COLUMN_COMMENT"
+                + $"c.COLUMN_COMMENT, {UnreadableLiteralDefault}"
         );
-        sb.AppendLine("INTO @exists, @gen, @dfx, @cmt");
+        sb.AppendLine("INTO @exists, @gen, @dfx, @cmt, @lit");
         sb.AppendLine("FROM information_schema.COLUMNS c");
         sb.AppendLine(where);
 
@@ -701,7 +783,14 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             "SET @sql = CONCAT('SELECT ''', IFNULL(@gen, ''), ''', ''', "
                 + "IFNULL(@dfx, ''), ''' INTO @gen, @dfx');"
         );
-        AppendExecutePrepared(sb);
+        MySqlPreparedStatement.AppendExecute(sb);
+        AppendRestoreExpression(sb, "@gen");
+        AppendRestoreExpression(sb, "@dfx");
+
+        if (columnName is not null)
+        {
+            AppendLiteralDefaultLookup(sb, tableName, columnName);
+        }
 
         // 2 段目: 復元した式を織り込みつつ列定義（COMMENT を除く）を組み立てる
         sb.AppendLine("SET @def = NULL;");
@@ -710,9 +799,11 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             typeOverride is null ? "c.COLUMN_TYPE," : TypeOverrideExpression(typeOverride)
         );
         // 照合順序は文字列型にだけ付く（非文字列型は COLLATION_NAME が NULL）。型を変えるときは、新しい型が
-        // 文字列型のときだけ書き添える（JSON 型などへ変えるときに COLLATE を付けると文が通らない）
+        // 文字列型のときだけ書き添える（JSON 型などへ変えるときに COLLATE を付けると文が通らない）。新しい型の表記が
+        // 文字集合か照合順序を書いていれば、今の照合順序はその文字集合の物と限らないので書き添えない
         sb.AppendLine(
-            typeOverride is null || IsStringType(typeOverride)
+            typeOverride is null
+            || (IsStringType(typeOverride) && !SpecifiesCharacterSet(typeOverride))
                 ? "IF(c.COLLATION_NAME IS NULL, '', CONCAT(' COLLATE ', c.COLLATION_NAME)),"
                 : "'',"
         );
@@ -734,27 +825,36 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         // DEFAULT は 4 分岐。CURRENT_TIMESTAMP の判定を DEFAULT_GENERATED より先に置くのは、
         // DEFAULT CURRENT_TIMESTAMP にも EXTRA へ DEFAULT_GENERATED が付くため（実測: 8.0.46 / 8.4）。
         // 先に判定しないと式既定として ' DEFAULT (CURRENT_TIMESTAMP(6))' の括弧付きで出力され、
-        // MySQL がこれを now(6) へ正規化してカタログ上の既定表記が黙って変わる
+        // MySQL がこれを now(6) へ正規化してカタログ上の既定表記が黙って変わる。
+        // 小数秒の桁は列の型と同じでないと DB が断るので、型を変えるときは新しい型の桁で書く（式の既定値の桁は違ってよい）
+        var currentTimestamp = CurrentTimestampOf(typeOverride);
         sb.AppendLine("IF(c.COLUMN_DEFAULT IS NULL, '',");
         sb.AppendLine(
             "IF(c.DATA_TYPE IN ('timestamp', 'datetime') "
                 + "AND (UPPER(c.COLUMN_DEFAULT) = 'CURRENT_TIMESTAMP' "
                 + "OR UPPER(c.COLUMN_DEFAULT) LIKE 'CURRENT\\_TIMESTAMP(%)'), "
-                + "CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),"
+                + (
+                    currentTimestamp is null
+                        ? "CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),"
+                        : $"' DEFAULT {currentTimestamp}',"
+                )
         );
         sb.AppendLine(
             "IF(INSTR(c.EXTRA, 'DEFAULT_GENERATED') > 0, CONCAT(' DEFAULT (', @dfx, ')'),"
         );
-        // リテラル既定がそのままでは文字列リテラルにならない型は生出力する。
-        // BIT は b'1' 形、BINARY / VARBINARY は 16 進テキスト 0x6162 形で格納されており、
-        // QUOTE すると前者は文字列 "b'1'"、後者は文字列 "0x6162" に化ける
-        // （varbinary は黙って既定値が変わり、binary(n) は ERROR 1067 でスクリプトが中断する）。
-        // BLOB / TEXT / GEOMETRY / JSON はリテラル既定を持てず（ERROR 1101）式既定のみなので、
-        // DEFAULT_GENERATED の分岐で足りる＝この一覧に含めない
+        // カタログが正しく返さないリテラルは、列から読んだバイト列を 16 進で書く。文字列には列の文字集合を添える
+        // （添えないとバイト列になり、数値の列へ変えるときに別の値と読まれる）。binary(n) へ変えるときは、
+        // 0x00 で詰めた分を落とす（詰めたまま短い型へ書くと、既定値が長すぎるとして断られる）
+        var bytes = IsFixedBinary(typeOverride) ? "TRIM(TRAILING '00' FROM @dfb)" : "@dfb";
         sb.AppendLine(
-            "IF(c.DATA_TYPE IN ('bit', 'binary', 'varbinary'), CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),"
+            "IF(@lit = 1, CONCAT(' DEFAULT ', IF(c.CHARACTER_SET_NAME IS NULL, '', CONCAT('_', c.CHARACTER_SET_NAME, ' ')), "
+                + $"'x''', {bytes}, ''''),"
         );
-        sb.AppendLine("CONCAT(' DEFAULT ', QUOTE(c.COLUMN_DEFAULT)))))),");
+        // BIT は b'1' 形で格納されているので生出力する（QUOTE すると文字列 "b'1'" に化ける）。
+        // BLOB / TEXT / GEOMETRY / JSON はリテラル既定を持てず（ERROR 1101）式既定のみなので、
+        // DEFAULT_GENERATED の分岐で足りる
+        sb.AppendLine("IF(c.DATA_TYPE = 'bit', CONCAT(' DEFAULT ', c.COLUMN_DEFAULT),");
+        sb.AppendLine("CONCAT(' DEFAULT ', QUOTE(c.COLUMN_DEFAULT))))))),");
         sb.AppendLine("IF(INSTR(c.EXTRA, 'INVISIBLE') > 0, ' INVISIBLE', ''),");
         sb.AppendLine(
             includeAutoIncrement
@@ -764,12 +864,78 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         // ON UPDATE は精度込みで EXTRA から取る。EXTRA には後続の属性（INVISIBLE）が並び得るため
         // 最初の空白までで切る（ON UPDATE の値そのものは空白を含まない）
         sb.AppendLine(
-            "IF(INSTR(c.EXTRA, 'on update ') > 0, CONCAT(' ON UPDATE ', "
-                + "SUBSTRING_INDEX(SUBSTRING(c.EXTRA, INSTR(c.EXTRA, 'on update ') + 10), ' ', 1)), '')"
+            currentTimestamp is null
+                ? "IF(INSTR(c.EXTRA, 'on update ') > 0, CONCAT(' ON UPDATE ', "
+                    + "SUBSTRING_INDEX(SUBSTRING(c.EXTRA, INSTR(c.EXTRA, 'on update ') + 10), ' ', 1)), '')"
+                : $"IF(INSTR(c.EXTRA, 'on update ') > 0, ' ON UPDATE {currentTimestamp}', '')"
         );
         sb.AppendLine(") INTO @def");
         sb.AppendLine("FROM information_schema.COLUMNS c");
         sb.AppendLine(where);
+    }
+
+    /// <summary>
+    /// カタログが正しく返さないリテラルの既定値か（1 か 0。<c>information_schema.COLUMNS c</c> の行で評価する）
+    /// </summary>
+    /// <remarks>
+    /// バイト列の既定値は最初の 0x00 で切れて返る。文字列の既定値は、基本多言語面の外の文字が <c>?</c> で返る。本当の <c>?</c> と
+    /// 区別できないので、<c>?</c> を含むものは全部、列から読み直す。ほかのリテラルはカタログの表記のまま正しい。
+    /// </remarks>
+    private const string UnreadableLiteralDefault =
+        "c.COLUMN_DEFAULT IS NOT NULL AND INSTR(c.EXTRA, 'DEFAULT_GENERATED') = 0 "
+        + "AND (c.DATA_TYPE IN ('binary', 'varbinary') "
+        + "OR (c.DATA_TYPE IN ('char', 'varchar', 'enum', 'set') AND INSTR(c.COLUMN_DEFAULT, '?') > 0))";
+
+    /// <summary>カタログが返した式（ユーザー変数）を、元の式へ戻す文を書き出す</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>information_schema</c> は、既定値の式と生成列の式の UTF-8 のバイト列を、1 バイト 1 文字にして返す（<c>é</c> は 2 文字、
+    /// 列名も同じ）。文字をバイトへ戻し、UTF-8 として読み直すと元の式になる。リテラルの既定値は 1 文字ずつ正しく返るので、これを通さない
+    /// （本当に <c>Ã©</c> と書いた既定値を変えてしまう）。
+    /// </para>
+    /// <para>
+    /// 1 バイトに収まらない文字があるか、UTF-8 として読めなければ NULL にする。列の定義の全体が NULL になり、書き直す文は失敗して止まる
+    /// （化けた式を書き込まない）。バイト列を比べ直すのは、<c>sql_mode</c> が厳格でない接続では、読めないバイト列の変換が NULL でなく
+    /// 途中で切れた文字列を返すため（切れた式の文が断られることは、実 DB で流して確かめていない）。この条件に当たる列の変更は、取込の事実から計画が前もって外す。
+    /// </para>
+    /// </remarks>
+    /// <param name="sb">書き出し先</param>
+    /// <param name="variable">式を持つユーザー変数（<c>@gen</c> / <c>@dfx</c>）</param>
+    private static void AppendRestoreExpression(StringBuilder sb, string variable)
+    {
+        sb.AppendLine($"SET @hex = HEX(CONVERT({variable} USING utf16));");
+        sb.AppendLine("SET @raw = REGEXP_REPLACE(@hex, '00(..)', '$1');");
+        // どの文字も 1 バイトに収まるときだけ、長さがちょうど半分になる
+        sb.AppendLine(
+            $"SET {variable} = IF(LENGTH(@raw) * 2 = LENGTH(@hex), CONVERT(UNHEX(@raw) USING utf8mb4), NULL);"
+        );
+        sb.AppendLine($"SET {variable} = IF(HEX({variable}) = @raw, {variable}, NULL);");
+    }
+
+    /// <summary>カタログが正しく返さないリテラルの既定値（<c>@lit</c>）を、列から 16 進（<c>@dfb</c>）で読む文を書き出す</summary>
+    /// <remarks>
+    /// 読む形が 2 つ要るのは、行のある表と空の表の両方で正しく、行の多い表で全行を数えないため：行があれば 1 行目で読み、
+    /// 無ければ（<c>@dfb</c> が NULL のまま）集計で 1 行を作って読む。
+    /// </remarks>
+    private static void AppendLiteralDefaultLookup(
+        StringBuilder sb,
+        string tableName,
+        string columnName
+    )
+    {
+        var table = MySqlIdentifier.QuoteForDynamicSql(tableName);
+        var column = MySqlIdentifier.QuoteSimpleForDynamicSql(columnName);
+
+        sb.AppendLine("SET @dfb = NULL;");
+        sb.AppendLine(
+            $"SET @sql = IF(@lit = 1, 'SELECT HEX(DEFAULT({column})) INTO @dfb FROM {table} LIMIT 1', 'DO 0');"
+        );
+        MySqlPreparedStatement.AppendExecute(sb);
+        sb.AppendLine(
+            "SET @sql = IF(@lit = 1 AND @dfb IS NULL, "
+                + $"'SELECT HEX(ANY_VALUE(DEFAULT({column}))), COUNT(*) INTO @dfb, @n FROM {table}', 'DO 0');"
+        );
+        MySqlPreparedStatement.AppendExecute(sb);
     }
 
     /// <summary>
@@ -817,15 +983,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
                 + $"MODIFY COLUMN {column} ', @def, ' COMMENT ', QUOTE(@cmt){positionArg}), "
                 + $"IF(@exists = 0, {missing}, '{failure}'));"
         );
-        AppendExecutePrepared(sb);
-    }
-
-    /// <summary><c>@sql</c> に組み立てた文をプリペアド実行して解放する 3 文を書き出す</summary>
-    private static void AppendExecutePrepared(StringBuilder sb)
-    {
-        sb.AppendLine("PREPARE stmt FROM @sql;");
-        sb.AppendLine("EXECUTE stmt;");
-        sb.AppendLine("DEALLOCATE PREPARE stmt;");
+        MySqlPreparedStatement.AppendExecute(sb);
     }
 
     // ---------------- 列順変更 (MODIFY ... AFTER) ----------------
@@ -917,6 +1075,48 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
                 or "enum"
                 or "set";
     }
+
+    /// <summary>新しい型が日時の型なら、その小数秒の桁で書いた今の時刻（ほかの型・型を変えないときは <c>null</c>）</summary>
+    private static string? CurrentTimestampOf(string? type)
+    {
+        if (type is null || DateTimeTypePattern.Match(type) is not { Success: true } match)
+        {
+            return null;
+        }
+
+        var precision = match.Groups[1].Value.TrimStart('0');
+
+        return precision.Length == 0 ? "CURRENT_TIMESTAMP" : $"CURRENT_TIMESTAMP({precision})";
+    }
+
+    /// <summary>新しい型が、短い値を 0x00 で詰めるバイト列（<c>binary(n)</c>）か</summary>
+    private static bool IsFixedBinary(string? type) =>
+        type is not null
+        && TypeNotationParts
+            .NormalizeSpacing(type.Split('(')[0])
+            .Equals("binary", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>文字列型の表記が、文字集合か照合順序を書いているか（選択肢の文字列の中は見ない）</summary>
+    private static bool SpecifiesCharacterSet(string type) =>
+        CharacterSetPattern.IsMatch(QuotedTextPattern.Replace(type, "''"));
+
+    /// <summary>日時の型（1 つめの組が小数秒の桁）</summary>
+    private static readonly Regex DateTimeTypePattern = new(
+        @"^\s*(?:datetime|timestamp)\s*(?:\(\s*([0-9]+)\s*\))?\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
+
+    /// <summary>文字集合か照合順序の指定（<c>ascii</c>・<c>unicode</c>・<c>byte</c>・<c>binary</c> は文字集合の短い書き方）</summary>
+    private static readonly Regex CharacterSetPattern = new(
+        @"\b(?:character\s+set|char\s+set|charset|collate|ascii|unicode|byte|binary)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
+
+    /// <summary>引用符で囲んだ文字列（選択肢）</summary>
+    private static readonly Regex QuotedTextPattern = new(
+        "'(?:[^'\\\\]|\\\\.|'')*'|\"(?:[^\"\\\\]|\\\\.|\"\")*\"",
+        RegexOptions.Singleline | RegexOptions.CultureInvariant
+    );
 
     /// <summary>モデルを正とした列定義（型・NULL 制約）を組み立てる</summary>
     /// <remarks>

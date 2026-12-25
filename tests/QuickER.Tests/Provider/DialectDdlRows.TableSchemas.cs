@@ -144,11 +144,22 @@ internal static partial class DialectDdlRows
                 .ExpectWithDialect(
                     [Ss, Pg, My, Or],
                     (d, e) =>
-                        e.Lines($"fk app.c FK_x (v) -> {TsWritten(d, "p")} (id)*")
-                            .Text(
-                                $"ALTER TABLE {TsWrittenQuoted(d, "c")} ADD *own*",
-                                $"ALTER TABLE {CvQuote(d, "app")}.{CvQuote(d, "c")} ADD *other*"
-                            )
+                        e.Text(
+                            $"ALTER TABLE {TsWrittenQuoted(d, "c")} ADD *own*",
+                            $"ALTER TABLE {CvQuote(d, "app")}.{CvQuote(d, "c")} ADD *other*"
+                        )
+                )
+                .ExpectWithDialect(
+                    [Ss, Pg, Or],
+                    (d, e) => e.Lines($"fk app.c FK_x (v) -> {TsWritten(d, "p")} (id)*")
+                )
+                // MySQL は修飾の無い親の表を子の表の DB から探すので、親には流すときの接続先の DB の名前を付ける
+                .Expect(
+                    My,
+                    e =>
+                        e.Text(
+                            "SET @sql = IFNULL(CONCAT('ALTER TABLE `app`.`c` ADD CONSTRAINT `FK_x` FOREIGN KEY (`v`) REFERENCES `', REPLACE(DATABASE(), '`', '``'), '`.`p` (`id`)'), 'QuickER: select the database of p first');"
+                        )
                 ),
             DialectDdlRow
                 .SyncDiff(

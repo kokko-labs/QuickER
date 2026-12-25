@@ -338,6 +338,85 @@ internal static partial class DialectDdlRows
                         )
                 )
                 .Expect(Ss, e => e.Lines("fk dbo.C FK_dbo_C_dbo_P (ParentId) -> dbo.P (Id) alter")),
+            // MySQL は修飾の無い参照先を子の表の DB から探すので、子だけが修飾された組は、流すときの DB の名前を親に付ける。
+            // 名前の ' と ` と \ が、文字列リテラルの中でも名前のまま残る
+            DialectDdlRow
+                .Ddl(
+                    "ddl-fk-only-child-schema-qualified-mysql",
+                    "Build: 子の表だけが修飾された外部キーは、参照先に接続先の DB の名前を付けて流す（MySQL）",
+                    E.SchemaQualified,
+                    F.StatementShape,
+                    _ =>
+                        OneToMany(
+                            Table("p'`q", PkDefault("id", "int")),
+                            Table("other.c\\d", PkDefault("id", "int"), Col("p_id", "int")),
+                            1,
+                            r =>
+                            {
+                                r.ConstraintName = "fk_cp";
+                                r.OnDelete = ForeignKeyReferentialAction.Cascade;
+                            }
+                        )
+                )
+                .Expect(
+                    My,
+                    e =>
+                        e.Sequence(
+                                O.Text,
+                                @"SET @sql = IFNULL(CONCAT('ALTER TABLE `other`.`c\\d` ADD CONSTRAINT `fk_cp` FOREIGN KEY (`p_id`) REFERENCES `', REPLACE(DATABASE(), '`', '``'), '`.`p''``q` (`id`) ON DELETE CASCADE'), 'QuickER: select the database of p''`q first');",
+                                "PREPARE stmt FROM @sql;",
+                                "EXECUTE stmt;",
+                                "DEALLOCATE PREPARE stmt;"
+                            )
+                            .NoText("ALTER TABLE*")
+                ),
+            DialectDdlRow
+                .Ddl(
+                    "ddl-fk-other-schema-qualified-pairs-stay-plain-mysql",
+                    "Build: 子の表だけが修飾された組のほかの外部キーは、ただの ALTER TABLE 1 文のまま（MySQL）",
+                    E.SchemaQualified,
+                    F.StatementShape,
+                    _ =>
+                    {
+                        var parent = Table("p", PkDefault("id", "int"));
+                        var otherParent = Table("other.p", PkDefault("id", "int"));
+                        var plain = Table(
+                            "c",
+                            PkDefault("id", "int"),
+                            Col("a", "int"),
+                            Col("b", "int")
+                        );
+                        var qualified = Table("other.c", PkDefault("id", "int"), Col("a", "int"));
+                        var diagram = Diagram(parent, otherParent, plain, qualified);
+                        diagram.Relationships.AddRange([
+                            Fk(parent, plain, 1, "fk_1"),
+                            Fk(otherParent, plain, 2, "fk_2"),
+                            Fk(otherParent, qualified, 1, "fk_3"),
+                        ]);
+                        return diagram;
+
+                        static Relationship Fk(Entity from, Entity to, int column, string name) =>
+                            new()
+                            {
+                                SourceEntityId = from.Id,
+                                TargetEntityId = to.Id,
+                                Type = RelationshipType.OneToMany,
+                                ConstraintName = name,
+                                ColumnPairs = [new(from.Columns[0].Id, to.Columns[column].Id)],
+                            };
+                    }
+                )
+                .Expect(
+                    My,
+                    e =>
+                        e.Sequence(
+                                O.Text,
+                                "ALTER TABLE `c` ADD CONSTRAINT `fk_1` FOREIGN KEY (`a`) REFERENCES `p` (`id`);",
+                                "ALTER TABLE `c` ADD CONSTRAINT `fk_2` FOREIGN KEY (`b`) REFERENCES `other`.`p` (`id`);",
+                                "ALTER TABLE `other`.`c` ADD CONSTRAINT `fk_3` FOREIGN KEY (`a`) REFERENCES `other`.`p` (`id`);"
+                            )
+                            .NoText("*@sql*")
+                ),
             DialectDdlRow
                 .Ddl(
                     "ddl-fk-set-default-omitted-with-note-mysql",

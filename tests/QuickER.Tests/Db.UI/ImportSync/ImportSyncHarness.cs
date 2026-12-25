@@ -4,6 +4,7 @@ using System.Text;
 using AwesomeAssertions;
 using QuickER.Db.UI;
 using QuickER.Db.UI.Resources;
+using QuickER.Dialects;
 using QuickER.Gui.Abstractions;
 using QuickER.Model;
 using QuickER.Provider;
@@ -45,7 +46,7 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <item>再計算・実行の最中（IsBusy）に始めた再計算は、取込を呼ばない（再計算中の実行・実行中の再計算を作らない。RefreshAsync）。</item>
 /// <item>保存は、どの結果でも実行器と取込を呼ばず、差分の項目を変えず、ダイアログを閉じない。スクリプトが空か最中なら、確認も保存先の選択も書き込みもしない（SaveScript）。</item>
 /// <item>保存の確認は、作り直す表・破壊的変更・計画の警告のどれかがあるときだけ警告つき（詳細があれば詳細つき）で 1 回出し、断ったら保存先を選ばせない。確認の詳細に出した項目と段落は、ファイルの先頭のコメントにもそろっている（ConfirmSave・BuildEnglishDetails）。</item>
-/// <item>保存したファイルは BOM 付き UTF-8 で、最初の空行より前はどの行も <c>--</c> で始まり、後ろは保存を始めた時点のスクリプトと 1 字も違わない（src/QuickER.Provider/SyncScriptFile.cs）。</item>
+/// <item>保存したファイルは BOM 付き UTF-8 で、最初の空行より前はどの行も <c>--</c> で始まり、後ろは、接続を整える文（MySQL だけの <c>SET NAMES</c>。画面のスクリプトには入らない）を除いて、保存を始めた時点のスクリプトと 1 字も違わない（src/QuickER.Provider/SyncScriptFile.cs）。</item>
 /// <item>保存の終端の通知は、書けたら ShowInformation 1 件・書けなければ ShowError 1 件・断るか取り消したら 0 件。書けなかったとき・断ったとき・取り消したときは、選んだ場所のファイルが元のまま（SaveScript）。</item>
 /// <item>取り直した直後の選択は、既定の選択から、利用者がこのダイアログで外した変更（全解除を含む）を引いたものと同じ。入れ直した変更は外したと数えず、既定で外れている変更を利用者が入れても引き継がない（RefreshCoreAsync）。</item>
 /// <item>スクリプトに破壊的な変更が残る実行・保存の確認は、作り直す表の有無に依らず要約でそう知らせ、消える表・列を詳細で名指しする。残らなければ知らせない（ConfirmExecution・ConfirmSave）。</item>
@@ -542,13 +543,34 @@ internal sealed partial class ImportSyncHarness
 
         var details =
             warningDetails == 1 ? Dialogs.WarningConfirmDetailsMessages[^1].Details : string.Empty;
-        CheckSavedFile(ReadOrNull(path)!, script, warnings + warningDetails == 1, details);
+        CheckSavedFile(
+            ReadOrNull(path)!,
+            script,
+            SavedSetup(provider.Name),
+            warnings + warningDetails == 1,
+            details
+        );
         return true;
     }
 
+    /// <summary>保存したファイルだけに、スクリプトの前に 1 回入る文（後ろの空行まで。MySQL のほかは無い）</summary>
+    private static string SavedSetup(string dialect) =>
+        dialect == DialectNames.MySql ? "SET NAMES utf8mb4;\r\n\r\n" : string.Empty;
+
     /// <summary>不変条件 16・17（保存したファイルの先頭のコメントと本文）</summary>
-    private void CheckSavedFile(byte[] file, string script, bool confirmed, string details)
+    private void CheckSavedFile(
+        byte[] file,
+        string script,
+        string setup,
+        bool confirmed,
+        string details
+    )
     {
+        if (script.Contains("SET NAMES", StringComparison.OrdinalIgnoreCase))
+        {
+            Violate("不変条件 17：画面のスクリプトに、保存したファイルだけの文が入っている");
+        }
+
         var preamble = Encoding.UTF8.GetPreamble();
 
         if (!file.AsSpan().StartsWith(preamble))
@@ -560,7 +582,7 @@ internal sealed partial class ImportSyncHarness
         var text = Encoding.UTF8.GetString(file, preamble.Length, file.Length - preamble.Length);
         var boundary = text.IndexOf("\r\n\r\n", StringComparison.Ordinal);
 
-        if (boundary < 0 || text[(boundary + 4)..] != script)
+        if (boundary < 0 || text[(boundary + 4)..] != setup + script)
         {
             Violate(
                 "不変条件 17：先頭のコメントを除いた本文が、保存を始めた時点のスクリプトと違う"

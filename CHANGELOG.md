@@ -44,6 +44,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### DB sync & DDL
 
 - **You can save the diff sync SQL to a file without running it** — "Save SQL" in the "DB Schema Sync" dialog shows the tables to be rebuilt and the warnings, then writes the file. A comment at the top holds the same warnings and notes on how to run the script on that dialect
+- **DDL files and saved sync SQL for MySQL start by switching the connection to UTF-8** — With `SET NAMES utf8mb4;` at the top, non-ASCII names, descriptions, `enum` members and expression defaults no longer turn into other characters when the client connects with another encoding
 
 #### AI chat & MCP
 
@@ -128,6 +129,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Renaming a foreign key in a schema sync no longer risks losing it** — When a name clash or a type mismatch keeps the new foreign key from being created, the old one is no longer dropped, and the confirmation tells you. When you select only the drop, it still runs
 - **Moving a unique constraint to other columns, or swapping its columns with the primary key, no longer loses uniqueness in a schema sync** — When the replacing constraint or key cannot be created, the current one stays and the confirmation tells you. Before, only the new one was left out, and the old one was still dropped or changed
 - **Oracle columns such as `UROWID(100)` are imported with their length** — The length used to be dropped, so the column showed up as a difference after every sync. A diagram imported with an earlier version now shows the length as a difference, so import it again or write the length in the diagram
+- **On MySQL, column changes no longer damage defaults, expressions and members that the database returns wrongly** — Changing only the description or order could turn an emoji in a default into `?` or garble a non-ASCII generated column. Emoji in `enum` and `set` members cannot be read back, so such changes are left out and named, and import warns too
+- **On MySQL, changing a column to `datetime(3)` or to `varchar(30) CHARACTER SET latin1` no longer fails** — A `CURRENT_TIMESTAMP` default now follows the new number of digits, and the old collation is not added to a type that names its own character set
+- **On MySQL, dropping or re-creating a foreign key no longer fails on an index another foreign key uses** — The sync stopped with error 1061 or 1553 and the dropped foreign key stayed missing. The index is now renamed when it is still needed
+- **On MySQL, a foreign key from a table in another database refers to the table in the connected database** — When only the child table's name had a database name, DDL and sync failed or pointed the key at a table with the same name in the other database
+- **On Oracle, changing only whether a LOB column allows NULL no longer fails** — The sync wrote the type as well, which Oracle refuses for `CLOB`, `NCLOB` and `BLOB` columns, and the changes before it stayed applied
+- **On Oracle, two foreign keys with the same columns and referenced table no longer stop a sync partway** — One of the two is left out, and the confirmation names both
+- **On MySQL and Oracle, a sync no longer stops because a drop you selected came too late** — A key or column change that the sync moves to the front now takes the foreign key drops it needs with it
 - **Schema sync no longer changes a table of the same name in the connecting user's default schema** — On SQL Server and PostgreSQL, the sync SQL now writes `dbo` or `public`. On SQL Server, syncing descriptions is no longer refused in this case either
 - **A table written as `dbo.Orders` or `public.orders` in the diagram is compared with the same table in the database** — It used to show up as one table to add and another to drop. When the diagram also has the table without the schema, schema sync names the two and refuses the diagram
 - **Importing a database again no longer removes what only the diagram holds** — Many-to-many relationships, relationships without column pairs, one-to-one relationships based on a logical unique constraint, and descriptions and constraint names on SQLite now stay. The confirmation names each relationship removed because its table or column is gone

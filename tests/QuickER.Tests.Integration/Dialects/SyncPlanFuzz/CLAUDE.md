@@ -20,7 +20,7 @@
 各行は「何を守るか：壊すと何が起きるか。→ 詳細の場所」。ガードは詳細の側に書く。
 
 ### 静的な規則
-- **同期計画の総当たりは、実 DB の総当たりに静的な規則（R1〜R13・前寄せの M1）と警告の正しさの規則 W1・W2 などを足し、同じランナーと既知の失敗の一覧で照合する**：実 DB が断る形を予言できない規則や、網羅の行を夜間だけに回すと、普段の実行で偽の欠け・見逃しが出る。W1 が無いと、偽の警告が予言された失敗として合格する。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「網羅の行」
+- **同期計画の総当たりは、実 DB の総当たりに静的な規則（R1〜R13・前寄せの M1・M2）と警告の正しさの規則 W1・W2 などを足し、同じランナーと既知の失敗の一覧で照合する**：実 DB が断る形を予言できない規則や、網羅の行を夜間だけに回すと、普段の実行で偽の欠け・見逃しが出る。W1 が無いと、偽の警告が予言された失敗として合格する。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「網羅の行」
 
 ### 能力の組の網
 - **能力の組の網は、計画が外した項目を最初から選ばずに計画を作り直しても、新しく外れる項目が無く同期スクリプトが同じこと（関係 N3＝除外の不動点）を表明する。除外の連鎖の形は生成器の 9 本目の乱数の列が組み、起きた形を網で必須にする**：外すと、除外を周の外へ出す退行のうち、静的な規則が判定しない SQLite の形と、予告の警告があって静的な規則が通す Oracle の形が、種からは赤にならない（期待の行とソースの規則だけが残る）。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」

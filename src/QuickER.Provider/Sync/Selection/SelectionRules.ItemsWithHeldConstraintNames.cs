@@ -27,7 +27,7 @@ internal static partial class SelectionRules
     /// <para>
     /// 選んだ削除で消える表の制約は数えない（表の削除は、制約を作るどの文よりも前に流れる）。選んだ主キーの変更が外す主キーは、表の追加にだけ
     /// 数える（主キーを外す文は、表の追加より後で、主キー・一意制約・外部キーを付ける文より前に流れる）。DB の図の表が主キーの列を持たない
-    /// 主キー（Oracle の無効化された主キー）は、主キーの変更が外さないので数える。
+    /// 主キー（Oracle の無効化された主キー）も、主キーの変更が外すので同じに数える。
     /// </para>
     /// <para>
     /// 列の変更でキーの制約の外し直しを要する方言（SQL Server）は、主キーの列を変えるときに主キーを外して既定名で付け直す。別名の主キーは名前が
@@ -115,7 +115,7 @@ internal static partial class SelectionRules
 
             var collisions = HeldNameCollisions(withdrawal.Item, settled, context);
             var freed = collisions.All(c =>
-                c.Holders.All(h => IsFreedBySelectedPrimaryKeyChange(h, settled, context))
+                c.Holders.All(h => IsFreedBySelectedPrimaryKeyChange(h, settled))
                 && !settled.Items.Any(i => CreatesDefaultPrimaryKeyNamed(i, c.Added, context))
             );
 
@@ -162,7 +162,7 @@ internal static partial class SelectionRules
                     )
                     && !(
                         item.Kind != SchemaDiffKind.AddTable
-                        && IsFreedBySelectedPrimaryKeyChange(held, state, context)
+                        && IsFreedBySelectedPrimaryKeyChange(held, state)
                     )
                 )
                 .ToList();
@@ -313,15 +313,16 @@ internal static partial class SelectionRules
             && SchemaNames.AreSame(i.TableName, item.TableName)
         );
 
-    /// <summary>選んだ主キーの変更が外す主キーか（DB の図の表が主キーの列を持つ＝有効な主キーだけ）</summary>
+    /// <summary>選んだ主キーの変更が外す主キーか（無効化された主キーを含む）</summary>
+    /// <remarks>
+    /// 主キーの変更の項目は DB に在る表にだけ出る。主キーの変更は、DB の図の表が主キーの列を持つかに依らず主キーを外す文を先に流し、その文は
+    /// DB から引いた主キーを状態を見ずに外す。
+    /// </remarks>
     private static bool IsFreedBySelectedPrimaryKeyChange(
         ConstraintNameUse held,
-        SelectionState state,
-        SelectionContext context
+        SelectionState state
     ) =>
         held.Kind == ConstraintNameKind.PrimaryKey
-        && context.LiveSchema!.Tables.TryGet(held.Table, out var live)
-        && live.Columns.Any(c => c.IsPrimaryKey)
         && state.Items.Any(i =>
             i.Kind == SchemaDiffKind.AlterPrimaryKey && SchemaNames.AreSame(i.TableName, held.Table)
         );

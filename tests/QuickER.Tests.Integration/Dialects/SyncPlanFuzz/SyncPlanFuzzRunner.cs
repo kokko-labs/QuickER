@@ -334,6 +334,7 @@ internal static class SyncPlanFuzzRunner
         var importFrom = generator.ImportConnectionString(dialect);
         var before = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
         outcome.Before = before;
+        outcome.Violations.AddRange(ForeignKeysWithoutBinding(dialect.Name, before));
         await generator.OnImportedAsync(dialect, before, ct).ConfigureAwait(false);
         var beforeRows = await ProfileRowsAsync(dialect, before, ct).ConfigureAwait(false);
 
@@ -426,7 +427,7 @@ internal static class SyncPlanFuzzRunner
             SyncPlanContext.FromImport(before).UnmodeledConstraintNames
         );
 
-        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・既定の主キー名の外しすぎ W5・DB にある名前との重なりの外しすぎと種類 W6・外部キーの改名の片方だけの残り W7・作り直す一意性の消失 W8・前寄せ M1・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
+        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・既定の主キー名の外しすぎ W5・DB にある名前との重なりの外しすぎと種類 W6・外部キーの改名の片方だけの残り W7・作り直す一意性の消失 W8・前寄せ M1・M2・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
         // 結果にも加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）
         outcome.Violations.AddRange(
             staticVerdict.Violations.Where(v =>
@@ -439,6 +440,7 @@ internal static class SyncPlanFuzzRunner
                 || v.StartsWith(SyncPlanStaticRules.W7Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W8Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.M1Prefix, StringComparison.Ordinal)
+                || v.StartsWith(SyncPlanStaticRules.M2Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.D9OrderPrefix, StringComparison.Ordinal)
             )
         );
@@ -449,7 +451,11 @@ internal static class SyncPlanFuzzRunner
         );
 
         var result = await provider
-            .SyncExecutor.ExecuteAsync(generator.ConnectionSettings(dialect), outcome.Script, ct)
+            .SyncExecutor.ExecuteAsync(
+                generator.ConnectionSettings(dialect),
+                generator.ScriptToRun(outcome.Script),
+                ct
+            )
             .ConfigureAwait(false);
         outcome.Committed = result.Committed;
         outcome.Error = result.Error;
@@ -564,10 +570,10 @@ internal static class SyncPlanFuzzRunner
         );
         var beforeCounts = CountKeys(diff.Items.Where(i => i.IsSelectable), capabilities);
 
-        // 表明 2: 選んだ項目は消えている（同じキーの項目は選んだ数だけ減っている）
+        // 表明 2: 選んだ項目は消えている（同じキーの項目は選んだ数だけ減っている）。取込が読まない表の項目は判定できない
         foreach (
             var (key, count) in CountKeys(
-                selected.Where(i => !allowedToRemain.Contains(i)),
+                selected.Where(i => !allowedToRemain.Contains(i) && !generator.IsOutsideImport(i)),
                 capabilities
             )
         )
@@ -684,7 +690,8 @@ internal static class SyncPlanFuzzRunner
 
         foreach (
             var warning in after
-                .Warnings.Select(w => $"{w.Kind}|{w.TableName.ToLowerInvariant()}")
+                .Warnings.Where(w => !generator.IsOutsideImport(w))
+                .Select(w => $"{w.Kind}|{w.TableName.ToLowerInvariant()}")
                 .Distinct()
                 .Where(w => !beforeWarnings.Contains(w))
         )
@@ -693,6 +700,7 @@ internal static class SyncPlanFuzzRunner
         }
 
         outcome.Violations.AddRange(LostImportWarnings(before, after, selected, plan.Warnings));
+        outcome.Violations.AddRange(ForeignKeysWithoutBinding(dialect.Name, after));
         return outcome;
     }
 
@@ -900,6 +908,54 @@ internal static class SyncPlanFuzzRunner
     /// <summary>違反の文の頭（表明 5 の消えた取込警告）</summary>
     public const string LostImportWarningPrefix = "import warning lost:";
 
+    /// <summary>結びの事実の無い外部キーの違反の文の頭</summary>
+    public const string UnboundForeignKeyPrefix = "foreign key without binding:";
+
+    /// <summary>
+    /// Oracle の取込が図に入れた外部キーのうち、結び付いた親のキーの事実（<see cref="SchemaImportResult.ForeignKeyBindings"/>）が無いか、
+    /// 事実の名指すキーが図の親の表に無いもの（ほかの方言では空）
+    /// </summary>
+    /// <remarks>
+    /// 同期の計画は、事実の無い外部キーが外すキーに結んでいるとみなし、断られるとみなす文に数える。取込が事実を落とすと、断られるキーの
+    /// 削除を先頭へ移さずに名指しで済ませ、通るキーの削除の前後を余分に名指しする。
+    /// </remarks>
+    internal static IEnumerable<string> ForeignKeysWithoutBinding(
+        string dialect,
+        SchemaImportResult imported
+    )
+    {
+        if (dialect != DialectNames.Oracle)
+        {
+            yield break;
+        }
+
+        foreach (var relationship in imported.Relationships)
+        {
+            var child = imported.Entities.Single(e => e.Id == relationship.TargetEntityId);
+            var parent = imported.Entities.Single(e => e.Id == relationship.SourceEntityId);
+            var bindings = imported
+                .ForeignKeyBindings.Where(b =>
+                    b.ChildTableName == child.TableName
+                    && b.ForeignKeyName == relationship.ConstraintName
+                )
+                .ToList();
+            var resolved =
+                bindings.Count == 1
+                && (
+                    bindings[0].BoundToPrimaryKey
+                        ? parent.Columns.Any(c => c.IsPrimaryKey)
+                        : parent.UniqueConstraints.Any(u =>
+                            u.Name == bindings[0].UniqueConstraintName
+                        )
+                );
+
+            if (!resolved)
+            {
+                yield return $"{UnboundForeignKeyPrefix} {child.TableName}.{relationship.ConstraintName} ({bindings.Count})";
+            }
+        }
+    }
+
     /// <summary>
     /// 表明 5（消えた取込警告）：同期の前の取込警告のうち、選んだ項目で説明できないものが同期の後に消えていたら違反の文にする
     /// </summary>
@@ -907,7 +963,8 @@ internal static class SyncPlanFuzzRunner
     /// <para>
     /// 取込が捨てた表の中の物（<see cref="SchemaImportWarningKinds.RebuildLosesTableContent"/> が真の種別＝図に無い列・外部キー）は、
     /// 同期の後の取込でも警告が残るはず。消えたなら、捨てた物そのものが DB から消えている（テーブル再構築が live の図から表を作り直して
-    /// データごと消した形）。説明できるのは、その表の削除か、警告が名指しした列（Subject）の削除を選んだときだけ。
+    /// データごと消した形）。説明できるのは、その表の削除か、警告が名指しした列（Subject）の削除を選んだときと、無効化された主キー
+    /// （<see cref="SchemaImportWarningKind.DisabledConstraintExcluded"/>）のある表の主キーの変更を選んだときだけ（変更が先に外す）。
     /// </para>
     /// <para>
     /// ほかの種別（列の属性・取込で補正した物など）は、その表に触れる選んだ項目があるか、作り直しで列の属性を落とすと計画が警告した
@@ -956,6 +1013,9 @@ internal static class SyncPlanFuzzRunner
                     i.Kind == SchemaDiffKind.DropTable
                     || i.Kind == SchemaDiffKind.DropColumn
                         && i.ColumnName?.Trim().ToLowerInvariant() == subject
+                    || i.Kind == SchemaDiffKind.AlterPrimaryKey
+                        && warning.Kind == SchemaImportWarningKind.DisabledConstraintExcluded
+                        && warning.Detail == "PRIMARY KEY"
                 )
                 : tableItems.Count > 0 || attributeDroppedTables.Contains(table);
 

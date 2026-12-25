@@ -198,9 +198,14 @@ public abstract class DdlGeneratorBase : IDdlGenerator
                 ForeignKeyColumnPairResolver.ParentColumns(columnPairs).Select(QuoteSimpleName)
             );
 
-            sb.AppendLine(
-                $"ALTER TABLE {QuoteQualifiedName(fkTable)} ADD CONSTRAINT {QuoteConstraintName(constraintName)} "
-                    + $"FOREIGN KEY ({fkColumnList}) REFERENCES {QuoteQualifiedName(pkTable)} ({pkColumnList}){referentialActions};"
+            AppendForeignKeyStatement(
+                sb,
+                fkTable,
+                constraintName,
+                fkColumnList,
+                pkTable,
+                pkColumnList,
+                referentialActions
             );
         }
 
@@ -255,6 +260,29 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         ForeignKeyReferentialActionHelper.BuildReferentialActionClause(
             relationship.OnDelete,
             relationship.OnUpdate
+        );
+
+    /// <summary>外部キーを足す文を出力する</summary>
+    /// <remarks>参照先の表の名前の引き方が違う方言（MySQL）だけが上書きする。</remarks>
+    /// <param name="sb">出力先</param>
+    /// <param name="childTable">子の表の名前（スキーマで修飾されうる）</param>
+    /// <param name="constraintName">外部キーの名前</param>
+    /// <param name="childColumns">子の列の並び（クォート済み）</param>
+    /// <param name="parentTable">親の表の名前（スキーマで修飾されうる）</param>
+    /// <param name="parentColumns">親の列の並び（クォート済み）</param>
+    /// <param name="referentialActions">参照アクションの句（前置スペース込み。無ければ空）</param>
+    protected virtual void AppendForeignKeyStatement(
+        StringBuilder sb,
+        string childTable,
+        string constraintName,
+        string childColumns,
+        string parentTable,
+        string parentColumns,
+        string referentialActions
+    ) =>
+        sb.AppendLine(
+            $"ALTER TABLE {QuoteQualifiedName(childTable)} ADD CONSTRAINT {QuoteConstraintName(constraintName)} "
+                + $"FOREIGN KEY ({childColumns}) REFERENCES {QuoteQualifiedName(parentTable)} ({parentColumns}){referentialActions};"
         );
 
     /// <summary>FK の <c>ALTER TABLE</c> 文を出力する直前に追加行を出力するフック（既定は何もしない）</summary>

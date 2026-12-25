@@ -818,6 +818,18 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string SchemaSync_ExecuteConfirmColumnDefinitionUnreadable {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmColumnDefinitionUnreadable", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition", resourceCulture);
+            }
+        }
+
         public static string SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey", resourceCulture);

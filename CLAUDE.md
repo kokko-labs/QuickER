@@ -157,6 +157,9 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 ### 差分と同期
 
 - **DB の取込・型表記・DDL の生成・差分と同期の計画の、方言をまたぐ規則は Provider の索引にある。`src/QuickER.Provider`・各方言の `src/QuickER.Provider.*`・`src/QuickER.Db.UI`・`src/QuickER.CodeReverse.CSharp`（取込と名前の規則を通すのに `CLAUDE.md` を持たない）・DDL を書く CLI と MCP を触るときに、索引の「読む順」から入る**：Provider の外のフォルダを読んでも索引は自動で読まれず、判定の写しや、暗黙コミットの方言で制約が消えたまま残る計画ができる。→ `src/QuickER.Provider/CLAUDE.md`
+- **MySQL の同期スクリプトは、列の定義を書き直すとき、カタログが化かして返す既定値を列から読み直し、式を元の文字へ戻す。戻せない定義（絵文字の選択肢・UTF-8 で読めない式）を書き直す変更は、計画が外して名指しする**：カタログのまま書くと、説明や列順を変えただけで選択肢・既定値・生成列の式が別の値に変わる。→ `src/QuickER.Provider.MySql/CLAUDE.md`「カタログが正しく返さない定義」
+- **MySQL で外部キーと主キーを外す文は、索引を外すと支えを失う外部キー・`AUTO_INCREMENT` があるかを DB の索引で確かめ、子の表だけが修飾された外部キーは親に接続先の DB の名前を付ける**：決め打つと付け直しが断られて外部キーが消えたまま残り、付けないと別の DB の同じ名前の表を黙って参照する。→ `src/QuickER.Provider.MySql/CLAUDE.md`「外部キーと索引」
+- **Oracle の列の変更は、NULL の可否だけが変わるときは型を書かない**：書くと LOB の列が同じ型でも断られ、暗黙のコミットで途中まで適用されたまま残る。→ `src/QuickER.Provider.Oracle/CLAUDE.md`「同期スクリプト」
 - **SQLite の取込・再構築の同期・同期実行器・ファイルを開く接続の規則は、SQLite の索引にある**：DB の定義の原文を流す所・再構築・SQLite のファイルを開く所を、索引を読まずに直すと、取込・同期だけで利用者の DB の外を書き換える・行やビューやトリガーを黙って壊す・閉じた後も掴んだファイルを利用者が移動や削除できない。→ `src/QuickER.Provider.Sqlite/CLAUDE.md`
 
 ### C# 生成

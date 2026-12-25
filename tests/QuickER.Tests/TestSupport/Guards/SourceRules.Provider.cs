@@ -326,6 +326,12 @@ internal static partial class SourceRules
                     "ApplyColumnChanges",
                     1,
                     "再構築の合成で、選んだ列の変更の型を live の列へ写す（照合ではなく合成）"
+                ),
+                new(
+                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ChangesRewritingUnreadableColumns.cs",
+                    "WrittenType",
+                    1,
+                    "列の変更・追加の文が書く型の表記そのもの（選択肢の文字）を見る（型が同じかの照合ではない。型の表記は同期後の事実が持たない）"
                 )
             ),
             // 選んだ外部キーの追加・作り直しを警告で名指しする名前は、スクリプトが付ける名前（SelectedForeignKeyName＝

@@ -926,6 +926,19 @@ public sealed class BranchAxisLedgerTests
                             new HashSet<string>([row.Input.Dialect], StringComparer.Ordinal),
                     StringComparer.Ordinal
                 ),
+            // 手で書いた決定的な行（形の行・来歴の行は、それぞれの表の名前で照らす）
+            [BranchAxisLedgerEntries.ScenarioRows] = SyncPlanScenarios
+                .Table.Where(row =>
+                    !row.Id.StartsWith(SyncPlanShapeRows.IdPrefix, StringComparison.Ordinal)
+                    && !row.Id.StartsWith(SyncPlanHistoryRows.IdPrefix, StringComparison.Ordinal)
+                )
+                .ToDictionary(
+                    row => row.Id,
+                    row =>
+                        (IReadOnlySet<string>)
+                            new HashSet<string>([row.Input.Dialect], StringComparer.Ordinal),
+                    StringComparer.Ordinal
+                ),
             // 同期のエンジンの決まった形の行・トリガーの 2 表・同期のモデルの網羅の行は直結の SQLite の端末で流れる（SQL Server の派生の Fact は数えない）
             [BranchAxisLedgerEntries.EngineFixedRows] = DirectOnly(
                 SyncEngineFixedRows.Table.Select(row => row.Id)

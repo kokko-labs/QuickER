@@ -421,6 +421,14 @@ internal static partial class SyncPlanExpectationRows
                         ]
                     )
                 )
+                .OnRealDatabase(r =>
+                    r.Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.After.Single("pk rd_pku (u,x)");
+                        e.AfterDiff.Empty();
+                    })
+                )
                 .Tagged(RowTag.Ledger("pa1")),
             Row(
                     "plan-row-dependent-change-add-not-null-column-names-collateral-fk",
