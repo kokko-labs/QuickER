@@ -300,6 +300,16 @@ public static partial class BackendParityScenarios
             "graph-updated-row-takes-deleted-unique-value-removed-first",
             ["B", "A"]
         ),
+        // 消す行の一意な値は、手元の値でなく保存先の値で比べる
+        TakesStoredUniqueValues(afterGoneRow: false),
+        TakesStoredUniqueValues(afterGoneRow: true),
+        TakesStoredUniqueValueOfMovedOffParent(added: true),
+        TakesStoredUniqueValueOfMovedOffParent(added: false),
+        RowSharedWithDeleted(cascadeDelete: false),
+        RowSharedWithDeleted(cascadeDelete: true),
+        TakesStoredUniqueValueInCycle(UniqueValueTaker.MovedChild),
+        TakesStoredUniqueValueInCycle(UniqueValueTaker.NewParentOfMovedChild),
+        TakesStoredUniqueValueInCycle(UniqueValueTaker.ReleasesNameToMovedChild),
         // 区切り 43（外1）: Count・Any は Take・Skip を、取得と同じ意味で当てる（取得の件数とそろう）。Take・Skip つきの
         // ExecuteDelete は NotSupportedException で断り、何も消さない
         new(
@@ -1086,6 +1096,13 @@ public static partial class BackendParityScenarios
         .. GraphSaveRuntimeScenarios(),
         .. SaveHookRuntimeScenarios(),
         .. RequireAllScenarios(),
+        // Save フックが同じ保存のほかの行を書き換える（段 × 書き換える先 × その行の状態）
+        .. HookEditScenarios(),
+        .. ResponseStateScenarios(),
+        // 保存の応答を待つ間に行を変えて、もう 1 度保存する
+        .. WaitingEditScenarios(),
+        // 失敗した保存は、自動で入れた外部キーを未設定へ戻す
+        .. FailedSaveKeyScenarios(),
         .. BlobRuntimeScenarios(),
         .. NullIntoNotNullScenarios(),
         .. RemoteRuntimeScenarios(),
@@ -1546,6 +1563,199 @@ public static partial class BackendParityScenarios
                 new LoadOp("C", "order_lines", 100),
             ]
         );
+
+    /// <summary>
+    /// 手元では顧客 5 の行で、保存先では顧客 1 の行であるプロフィール 505 を消し、顧客 1 の新しいプロフィール 510 を同じ保存で入れる
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 保存は、顧客に続けて別の表のプロフィールを読む。読む表やどの行の値かを取り違えると、510 が先に入って一意制約に断られる。
+    /// </para>
+    /// <para>
+    /// EF Core 版では流さない。消す行の一意な値を手元の値で並べるので、510 の挿入が先に走って断られる。
+    /// </para>
+    /// </remarks>
+    /// <param name="afterGoneRow">
+    /// 消す行の最初が、既に保存先に無い顧客 4 か（後ろの行を読み続けることを見る）
+    /// </param>
+    private static ParityScenario TakesStoredUniqueValues(bool afterGoneRow)
+    {
+        return new(
+            afterGoneRow
+                ? "graph-rows-take-stored-unique-values-of-deleted-rows-after-gone-row"
+                : "graph-rows-take-stored-unique-values-of-deleted-rows",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new CustomerProfileRow(505, 1, "tea")),
+            ],
+            [
+                // 顧客 6 は顧客 5 の名前を取って後回しになる。顧客 1 は何も取らないので、下の 510 は自分の値だけで後回しになる
+                new NewRootOp("D", new CustomerRow(6, "Eve"), RowState.Added),
+                new NewRootOp("C", new CustomerRow(1, "Alice", "vip"), RowState.Updated),
+                new NewProfileOp("C", new CustomerProfileRow(510, 1, "jazz")),
+                new NewRootOp("A", new CustomerRow(4, "Dan"), RowState.Removed),
+                new NewRootOp("B", new CustomerRow(5, "Eva"), RowState.Removed),
+                new NewProfileOp("B", new CustomerProfileRow(505, 5, "tea"))
+                {
+                    State = RowState.Removed,
+                },
+                // もう無い行の削除を、EF Core 版は競合として報告する（docs の「行の削除」に書いた違い）
+                afterGoneRow
+                    ? new WithoutEfCoreOp(new SaveManyCustomersOp(["D", "C", "A", "B"]))
+                    : new SaveManyCustomersOp(["D", "C", "B"]),
+                ParityExpect.Outcome("stored-unique-values-saves-five-rows", "rows=5"),
+                ParityExpect.StateRow("stored-unique-values-name", "customers/6", "name=Eve"),
+                ParityExpect.StateRow(
+                    "stored-unique-values-profile",
+                    "customer_profiles/510",
+                    "customer=1"
+                ),
+                ParityExpect.NoStateRow("stored-unique-values-deleted", "customer_profiles/505"),
+            ]
+        );
+    }
+
+    /// <summary>
+    /// 新しい顧客 6（<paramref name="added"/>）か更新する顧客 2 が、消す顧客 4 の保存先の名前を取る。顧客 4 の注文 20 は同じ保存で顧客 5 へ移るので、顧客 4 は注文 20 の更新の後に
+    /// しか消せない。手元の顧客 4 の名前は保存先と違うので、保存先の値を読まないと、名前を取る行が先に並んで一意制約で断られる
+    /// </summary>
+    /// <param name="added">名前を取るのが新しい行か（偽なら更新する行）</param>
+    private static ParityScenario TakesStoredUniqueValueOfMovedOffParent(bool added) =>
+        new(
+            added
+                ? "graph-added-row-takes-stored-unique-value-of-row-deleted-after-its-child-moved"
+                : "graph-updated-row-takes-stored-unique-value-of-row-deleted-after-its-child-moved",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new OrderRow(20, 4, 20m, UnsetBlobs: true)),
+            ],
+            [
+                new NewRootOp(
+                    "A",
+                    new CustomerRow(added ? 6 : 2, "Dan"),
+                    added ? RowState.Added : RowState.Updated
+                ),
+                new NewRootOp("B", new CustomerRow(4, "Don"), RowState.Removed),
+                new NewRootOp("C", new CustomerRow(5, "Eve"), RowState.Unchanged),
+                new AddChildOp(
+                    "C",
+                    "customers/5",
+                    new OrderRow(20, 5, 20m, UnsetBlobs: true),
+                    RowState.Updated
+                ),
+                new SaveManyCustomersOp(["A", "B", "C"]),
+                ParityExpect.Outcome("moved-off-parent-saves-three-rows", "rows=3"),
+                ParityExpect.StateRow(
+                    "moved-off-parent-name-taken",
+                    added ? "customers/6" : "customers/2",
+                    "name=Dan"
+                ),
+                ParityExpect.StateRow("moved-off-parent-order-moved", "orders/20", "customer=5"),
+                ParityExpect.NoStateRow("moved-off-parent-deleted", "customers/4"),
+            ]
+        );
+
+    /// <summary>
+    /// 残す行と消す行の両方の下にある変更の無い行。削除が下へ及ばなければ残した行として、及べば消した行として、どの実装先でも同じ印になる
+    /// </summary>
+    /// <param name="cascadeDelete">削除を下の行へ及ぼすか</param>
+    private static ParityScenario RowSharedWithDeleted(bool cascadeDelete)
+    {
+        var name = cascadeDelete
+            ? "graph-kept-mark-of-row-shared-with-cascading-deletion"
+            : "graph-kept-mark-of-row-shared-with-deletion";
+
+        return new(
+            name,
+            [
+                new SeedOp(new EmployeeRow(1, "a")),
+                new SeedOp(new EmployeeRow(2, "b")),
+                new SeedOp(new EmployeeRow(3, "c", Manager: 1)),
+            ],
+            [
+                new SaveRowSharedWithDeletedOp(cascadeDelete),
+                ParityExpect.Outcome(name, cascadeDelete ? "saved=3 1+ 2- 3-" : "saved=2 1+ 2- 3+"),
+            ]
+        );
+    }
+
+    /// <summary>消す顧客 4 の名前を取る行（どれも、顧客 4 から移る顧客 5 のために顧客 4 より先に書くしかない）</summary>
+    private enum UniqueValueTaker
+    {
+        /// <summary>移る顧客 5 そのもの</summary>
+        MovedChild,
+
+        /// <summary>移る顧客 5 の新しい紹介者（同じ保存で挿入する顧客 6）</summary>
+        NewParentOfMovedChild,
+
+        /// <summary>自分の名前を、移る顧客 5 へ渡す顧客 3</summary>
+        ReleasesNameToMovedChild,
+    }
+
+    /// <summary>
+    /// 消す顧客 4 の保存先の名前を、顧客 4 より先に書くしかない行が取る。外部キーは移る顧客 5 を先に、一意制約は削除を先に求めるので、
+    /// どの順でも書けない。どの実装先でも保存先が断り、EF Core 版も書く前の循環の例外にしない
+    /// </summary>
+    /// <param name="taker">名前を取る行</param>
+    private static ParityScenario TakesStoredUniqueValueInCycle(UniqueValueTaker taker)
+    {
+        var deleted = new NewRootOp("B", new CustomerRow(4, "Don"), RowState.Removed);
+        var (name, roots) = taker switch
+        {
+            UniqueValueTaker.MovedChild => (
+                "graph-moved-child-takes-stored-unique-value-of-deleted-row",
+                new ParityOp[]
+                {
+                    new NewRootOp("A", new CustomerRow(5, "Dan", Referrer: 1), RowState.Updated),
+                    deleted,
+                }
+            ),
+            UniqueValueTaker.NewParentOfMovedChild => (
+                "graph-new-parent-of-moved-child-takes-stored-unique-value-of-deleted-row",
+                [
+                    new NewRootOp("A", new CustomerRow(6, "Dan"), RowState.Added),
+                    deleted,
+                    new NewRootOp("C", new CustomerRow(5, "Eve", Referrer: 6), RowState.Updated),
+                ]
+            ),
+            _ => (
+                "graph-row-releasing-name-to-moved-child-takes-stored-unique-value-of-deleted-row",
+                [
+                    new NewRootOp("A", new CustomerRow(3, "Dan"), RowState.Updated),
+                    deleted,
+                    new NewRootOp("C", new CustomerRow(5, "Cid", Referrer: 1), RowState.Updated),
+                ]
+            ),
+        };
+
+        return new(
+            name,
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(3, "Cid")),
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve", Referrer: 4)),
+            ],
+            [
+                .. roots,
+                // 顧客 4 を先に消す順の形は、外部キーを検査しないインメモリだけが保存できる
+                new DeviatingOp(
+                    new SaveManyCustomersOp([.. roots.Select(root => ((NewRootOp)root).Slot)]),
+                    ParityDeviation.DependentHeldParentDelete
+                ),
+                ParityExpect.Outcome("unique-value-cycle-refused", "throws store-rejected"),
+                ParityExpect.StateRow(
+                    "unique-value-cycle-deleted-row-left",
+                    "customers/4",
+                    "name=Dan"
+                ),
+                ParityExpect.StateRow("unique-value-cycle-child-left", "customers/5", "name=Eve"),
+            ]
+        );
+    }
 
     /// <summary>
     /// 顧客 5 の名前を、消す顧客 4 の名前（一意制約）に変える。根の並びは <paramref name="roots"/>（A＝更新する顧客・B＝消す顧客）。

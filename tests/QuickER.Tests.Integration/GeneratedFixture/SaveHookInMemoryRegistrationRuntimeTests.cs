@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -32,8 +33,9 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
     /// <summary>発火した Before / After を記録するだけのフック（対象は 1 エンティティ型）</summary>
-    private sealed class LoggingHook<TEntity>(string name, List<string> log) : ISaveHook<TEntity>
-        where TEntity : EntityBase
+    private sealed class LoggingHook<TEntity>(string name, List<string> log, bool skips = false)
+        : ISaveHook<TEntity>
+        where TEntity : EntityBaseCore
     {
         public Task<SaveHookDecision> BeforeSaveAsync(
             TEntity entity,
@@ -42,7 +44,7 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
         )
         {
             log.Add($"{name}:before:{operation}");
-            return Task.FromResult(SaveHookDecision.Proceed);
+            return Task.FromResult(skips ? SaveHookDecision.Skip() : SaveHookDecision.Proceed);
         }
 
         public Task AfterSaveAsync(
@@ -79,6 +81,32 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
         )
         {
             log.Add($"order:{operation}");
+            return Task.FromResult(SaveHookDecision.Proceed);
+        }
+    }
+
+    /// <summary>表の型と基底の型の両方を対象とするフック</summary>
+    private sealed class TableAndBaseHook(List<string> log)
+        : ISaveHook<CustomerEntity>,
+            ISaveHook<EntityBase>
+    {
+        Task<SaveHookDecision> ISaveHook<CustomerEntity>.BeforeSaveAsync(
+            CustomerEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken
+        )
+        {
+            log.Add("both-table");
+            return Task.FromResult(SaveHookDecision.Proceed);
+        }
+
+        Task<SaveHookDecision> ISaveHook<EntityBase>.BeforeSaveAsync(
+            EntityBase entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken
+        )
+        {
+            log.Add("both-base");
             return Task.FromResult(SaveHookDecision.Proceed);
         }
     }
@@ -167,6 +195,177 @@ public sealed class SaveHookInMemoryRegistrationRuntimeTests
         await new InMemoryOrderRepository(store, registry).SaveAsync(order, cancellationToken: Ct);
 
         log.Should().BeEmpty();
+    }
+
+    // ── 基底の型のフック（登録の入口 2 つ） ──
+
+    /// <summary>
+    /// 基底の型のフックの行：名前・登録するフック（登録の順のまま）・顧客を挿入したときの記録（<c>null</c> は呼び出しの面が無い）
+    /// </summary>
+    private static readonly (
+        string Name,
+        Func<List<string>, object[]> Hooks,
+        string[]? Expected
+    )[] BaseTypeRows =
+    [
+        (
+            "entity-base",
+            log => [new LoggingHook<EntityBase>("base", log)],
+            ["base:before:Insert", "base:after:Insert"]
+        ),
+        (
+            "entity-base-core",
+            log => [new LoggingHook<EntityBaseCore>("core", log)],
+            ["core:before:Insert", "core:after:Insert"]
+        ),
+        (
+            "table-then-base-then-core",
+            log =>
+                [
+                    new LoggingHook<EntityBaseCore>("core", log),
+                    new LoggingHook<EntityBase>("base", log),
+                    new LoggingHook<CustomerEntity>("table", log),
+                ],
+            [
+                "table:before:Insert",
+                "base:before:Insert",
+                "core:before:Insert",
+                "table:after:Insert",
+                "base:after:Insert",
+                "core:after:Insert",
+            ]
+        ),
+        (
+            "table-hook-skips",
+            log =>
+                [
+                    new LoggingHook<EntityBase>("base", log),
+                    new LoggingHook<CustomerEntity>("table", log, skips: true),
+                ],
+            ["table:before:Insert"]
+        ),
+        (
+            "base-hook-skips",
+            log =>
+                [
+                    new LoggingHook<CustomerEntity>("table", log),
+                    new LoggingHook<EntityBase>("base", log, skips: true),
+                    new LoggingHook<EntityBaseCore>("core", log),
+                ],
+            ["table:before:Insert", "base:before:Insert"]
+        ),
+        (
+            "one-hook-on-table-and-base",
+            log => [new TableAndBaseHook(log)],
+            ["both-table", "both-base"]
+        ),
+        ("another-table-only", log => [new LoggingHook<OrderEntity>("order", log)], null),
+        ("no-hook", _ => [], null),
+    ];
+
+    /// <summary>行 × 登録の入口（DI なしの登録簿・DI）</summary>
+    public static TheoryData<string, bool> BaseTypeCases()
+    {
+        var data = new TheoryData<string, bool>();
+
+        foreach (var row in BaseTypeRows)
+        {
+            data.Add(row.Name, false);
+            data.Add(row.Name, true);
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 基底の型（<see cref="EntityBase"/>・<see cref="EntityBaseCore"/>）のフックは表のフックの後に呼ばれ、先のフックが飛ばすと呼ばれない。
+    /// 呼ぶフックが 1 つも無い型の呼び出しの面は null
+    /// </summary>
+    [Theory(DisplayName = "[SaveHookRegistry] 基底の型のフックは表のフックの後に呼ばれる")]
+    [MemberData(nameof(BaseTypeCases))]
+    public async Task BaseTypeHooks_FollowTheTableHooks(string name, bool fromServices)
+    {
+        var row = BaseTypeRows.Single(candidate => candidate.Name == name);
+        var log = new List<string>();
+        var services = new ServiceCollection();
+        var added = new SaveHookRegistry();
+
+        foreach (var hook in row.Hooks(log))
+        {
+            services.AddSaveHook(hook);
+            AddTo(added, hook);
+        }
+
+        using var provider = services.BuildServiceProvider();
+        ISaveHookRegistry registry = fromServices
+            ? new ServiceProviderSaveHookRegistry(provider)
+            : added;
+
+        await new InMemoryCustomerRepository(new InMemoryDataStore(), registry).SaveAsync(
+            NewCustomer(1, "Alice"),
+            cancellationToken: Ct
+        );
+
+        log.Should().Equal(row.Expected ?? []);
+        (registry.GetInvoker(typeof(CustomerEntity)) is null).Should().Be(row.Expected is null);
+    }
+
+    /// <summary>登録簿へ、フックが実装する面ごとに足す</summary>
+    private static void AddTo(SaveHookRegistry registry, object hook)
+    {
+        if (hook is ISaveHook<EntityBaseCore> core)
+        {
+            registry.Add(core);
+        }
+
+        if (hook is ISaveHook<EntityBase> entityBase)
+        {
+            registry.Add(entityBase);
+        }
+
+        if (hook is ISaveHook<CustomerEntity> customer)
+        {
+            registry.Add(customer);
+        }
+
+        if (hook is ISaveHook<OrderEntity> order)
+        {
+            registry.Add(order);
+        }
+    }
+
+    /// <summary>登録簿を使った後に足した基底の型のフックも、次の保存から呼ばれる（表のフックの有無に依らない）</summary>
+    [Theory(DisplayName = "[SaveHookRegistry] 使った後に足した基底の型のフックも呼ばれる")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaveHookRegistry_BaseTypeHookAddedAfterUse_Fires(bool withTableHook)
+    {
+        var log = new List<string>();
+        var registry = new SaveHookRegistry();
+
+        if (withTableHook)
+        {
+            registry.Add(new LoggingHook<CustomerEntity>("table", log));
+        }
+
+        var customers = new InMemoryCustomerRepository(new InMemoryDataStore(), registry);
+        await customers.SaveAsync(NewCustomer(1, "Alice"), cancellationToken: Ct);
+        log.Clear();
+        registry.Add(new LoggingHook<EntityBase>("base", log));
+        await customers.SaveAsync(NewCustomer(2, "Bob"), cancellationToken: Ct);
+
+        log.Should()
+            .Equal(
+                withTableHook
+                    ?
+                    [
+                        "table:before:Insert",
+                        "base:before:Insert",
+                        "table:after:Insert",
+                        "base:after:Insert",
+                    ]
+                    : new[] { "base:before:Insert", "base:after:Insert" }
+            );
     }
 
     /// <summary>null のフックは追加できない</summary>

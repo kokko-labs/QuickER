@@ -393,22 +393,16 @@ public sealed partial class BackendParityRuntimeTests
             .AllSatisfy(s => s.Backends.Should().Contain(ParityBackendKind.Ado, s.Name));
     }
 
-    /// <summary>
-    /// 比べ方の前提：インメモリの Save フックは、保存のすべての Before を走らせてから After をまとめて走らせ、QuickER 版は
-    /// 行ごとに Before と After を並べる
-    /// </summary>
+    /// <summary>比べ方の前提：どの実装先も、保存のすべての Before を走らせてから行を書き、After を走らせる</summary>
     /// <remarks>
-    /// インメモリは保存の段で書き込みをステージングし、After の段を後から流す作りなので、Before と After の混ざり方は実装先の
-    /// 違いとして持つ（決定 2026-10-13＝docs の Save フック節に書く）。比べ方は Before と After を別々の列にしてこの違いを
-    /// 吸収しているので、前提が変わったら（インメモリが行ごとに並べるようになったら）ここで気づいて、正規化と docs を見直す。
+    /// Before と After を別々の列にして比べるので、混ざり方はここだけが見る。After の時機（QuickER 版は行ごとに書いた直後、EF Core と
+    /// インメモリは全部書いた後）は実装先の違いとして残る（docs の Save フックの実装先ごとの違い）。
     /// </remarks>
-    [Fact(
-        DisplayName = "[Parity] 前提: インメモリは Before をすべて走らせてから After をまとめ、QuickER 版は行ごとに並べる"
-    )]
-    public async Task Premise_InMemoryRunsAllBeforeHooksFirst()
+    [Fact(DisplayName = "[Parity] 前提: どの実装先も Before をすべて走らせてから After を走らせる")]
+    public async Task Premise_EveryBackendRunsAllBeforeHooksFirst()
     {
         var scenario = BackendParityScenarios.Get("graph-edit-through-root");
-        var result = await scenario.RunAsync(Ct, [ParityBackendKind.InMemory]);
+        var result = await scenario.RunAsync(Ct);
 
         static IReadOnlyList<string> SaveHooks(IReadOnlyList<ParityStep> trace) =>
             trace.Single(s => s.OpName == "Save").RawHooks;
@@ -418,12 +412,14 @@ public sealed partial class BackendParityRuntimeTests
                 .SkipWhile(h => h.StartsWith("Before:", StringComparison.Ordinal))
                 .All(h => h.StartsWith("After:", StringComparison.Ordinal));
 
-        var inMemory = SaveHooks(result.Traces[ParityBackendKind.InMemory]);
-        var ado = SaveHooks(result.Traces[ParityBackendKind.Ado]);
+        result.Traces.Should().HaveCountGreaterThan(3);
 
-        inMemory.Count.Should().BeGreaterThan(2);
-        AllBeforeFirst(inMemory).Should().BeTrue(string.Join(", ", inMemory));
-        AllBeforeFirst(ado).Should().BeFalse(string.Join(", ", ado));
+        foreach (var (backend, trace) in result.Traces)
+        {
+            var hooks = SaveHooks(trace);
+            hooks.Count.Should().BeGreaterThan(2, $"{backend}");
+            AllBeforeFirst(hooks).Should().BeTrue($"{backend}: {string.Join(", ", hooks)}");
+        }
     }
 
     /// <summary>
@@ -530,60 +526,35 @@ public sealed partial class BackendParityRuntimeTests
             .Equal("outcome");
     }
 
-    /// <summary>
-    /// 比べ方の例外 (2)：フックの規則が投げて終わった保存の Before の列は、基準の列が実際の列の先頭とちょうど一致し、後ろが基準に
-    /// 無い別々の呼び出しなら同じとみなす。順序の入れ替え・重複・空の基準と、制約違反で終わった保存は違いのまま
-    /// </summary>
-    [Fact(
-        DisplayName = "[Parity] 比べ方: フックが投げた保存の Before の列だけ、基準が先頭と一致すれば同じとみなす"
-    )]
-    public void HookFailure_BeforeHooks_MatchOnlyAsPrefixOfAHookFailure()
+    /// <summary>フックが投げた保存でも制約違反で終わった保存でも、Before の列は全実装先で等しいことを求める</summary>
+    [Fact(DisplayName = "[Parity] 比べ方: 投げた保存の Before の列も、基準と等しいことを求める")]
+    public void FailedSave_BeforeHooks_MustBeEqual()
     {
         string[] head = ["Before:Update:customers/3"];
         string[] longer = ["Before:Update:customers/3", "Before:Update:customers/4"];
-        var baseline = Step(ParityStep.HookFailure, head, threw: true);
 
-        Groups(
-                baseline,
-                Step(ParityStep.HookFailure, longer, threw: true),
-                ParityBackendKind.EfCore
-            )
-            .Should()
-            .BeEmpty();
-        Groups(
-                baseline,
-                Step(ParityStep.HookFailure, [.. longer.Reverse()], threw: true),
-                ParityBackendKind.EfCore
-            )
-            .Should()
-            .Equal("hooks-before");
-        Groups(
-                baseline,
-                Step(ParityStep.HookFailure, [.. head, .. head], threw: true),
-                ParityBackendKind.EfCore
-            )
-            .Should()
-            .Equal("hooks-before");
-        Groups(
-                Step(ParityStep.HookFailure, [], threw: true),
-                Step(ParityStep.HookFailure, longer, threw: true),
-                ParityBackendKind.EfCore
-            )
-            .Should()
-            .Equal("hooks-before");
-
-        // 制約違反で終わった保存（フックは投げていない）は、Before の列が等しいことを求めたまま
-        Groups(
-                Step(ParityStep.StoreRejected, head, threw: false),
-                Step(ParityStep.StoreRejected, longer, threw: false),
-                ParityBackendKind.EfCore
-            )
-            .Should()
-            .Equal("hooks-before");
+        foreach (
+            var (outcome, threw) in new[]
+            {
+                (ParityStep.HookFailure, true),
+                (ParityStep.StoreRejected, false),
+            }
+        )
+        {
+            foreach (var backend in new[] { ParityBackendKind.EfCore, ParityBackendKind.InMemory })
+            {
+                Groups(Step(outcome, head, threw), Step(outcome, head, threw), backend)
+                    .Should()
+                    .BeEmpty();
+                Groups(Step(outcome, head, threw), Step(outcome, longer, threw), backend)
+                    .Should()
+                    .Equal("hooks-before");
+            }
+        }
     }
 
     /// <summary>
-    /// 比べ方の例外 (3)：リモートの実装先の飛ばした操作は、フックの型の名前の欄だけを比べない（応答が運ばないため）。実際の欄が
+    /// 比べ方の例外 (2)：リモートの実装先の飛ばした操作は、フックの型の名前の欄だけを比べない（応答が運ばないため）。実際の欄が
     /// null でない値・ほかの欄（理由・並び）の違い・リモートでない実装先は違いのまま
     /// </summary>
     [Fact(

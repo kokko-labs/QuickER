@@ -16,11 +16,12 @@ namespace QuickER.Tests.GeneratedIdentityColumnFixture;
 /// 自動採番列は DB が値を決めて明示の値を拒むため、普通の列として扱うとそのテーブルへの全書き込みが失敗する。
 /// </para>
 /// <para>
-/// 図は 1 テーブルの最小構成:
+/// 図は、自分を参照する 1 テーブルの最小構成:
 /// </para>
 /// <list type="bullet">
 ///   <item><c>identity_items</c>: <c>item_id</c>（int・PK・アプリ側採番）／
-///   <c>seq</c>（int・NOT NULL・<b>非主キーの自動採番列</b>）／<c>name</c>（nvarchar(50)・NOT NULL）</item>
+///   <c>seq</c>（int・NOT NULL・<b>非主キーの自動採番列</b>）／<c>name</c>（nvarchar(50)・NOT NULL）／
+///   <c>parent_id</c>（int・NULL 許容・自分の表の <c>item_id</c> への外部キー。採番列を持つ子のグラフ保存に使う）</item>
 /// </list>
 /// <para>
 /// リモートサービスは、EF Core のサーバーが書き戻した採番値がリモートのクライアントへ戻ることの検証用に生成する
@@ -65,6 +66,9 @@ public static class IdentityColumnFixtureDefinition
     private static readonly Guid ItemSeqColId = new("c1000000-0000-0000-0000-000000000003");
     private static readonly Guid ItemNameColId = new("c1000000-0000-0000-0000-000000000004");
 
+    private static readonly Guid ItemParentColId = new("c1000000-0000-0000-0000-000000000005");
+    private static readonly Guid ItemParentRelationId = new("c1000000-0000-0000-0000-000000000006");
+
     /// <summary>自動採番列の検証用 ER 図を決定的に構築する（型は SQL Server 表記）</summary>
     public static ErDiagram Build()
     {
@@ -99,9 +103,31 @@ public static class IdentityColumnFixtureDefinition
                     DataType = "nvarchar(50)",
                     IsNullable = false,
                 },
+                new Column
+                {
+                    Id = ItemParentColId,
+                    Name = "parent_id",
+                    DataType = "int",
+                    IsNullable = true,
+                },
             },
         };
 
-        return new ErDiagram { TargetDbms = "sqlserver", Entities = { item } };
+        return new ErDiagram
+        {
+            TargetDbms = "sqlserver",
+            Entities = { item },
+            Relationships =
+            {
+                new Relationship
+                {
+                    Id = ItemParentRelationId,
+                    SourceEntityId = ItemEntityId,
+                    TargetEntityId = ItemEntityId,
+                    Type = RelationshipType.OneToMany,
+                    ColumnPairs = [new RelationshipColumnPair(ItemPkColId, ItemParentColId)],
+                },
+            },
+        };
     }
 }

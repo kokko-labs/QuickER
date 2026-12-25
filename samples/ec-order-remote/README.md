@@ -7,7 +7,7 @@ The subject is the same e-commerce order domain as [ec-order](../ec-order/README
 This sample's scenarios are limited to the points where going over HTTP actually matters.
 
 - **Switching with a single DI line**: the client's calling code stays on exactly the same interfaces (`I{Entity}RemoteRepository`) as the DB-direct case; the only difference is that DI registration becomes a single `AddGeneratedHttpRemoteRepositories` line
-- **RowState settles after save**: once a graph save succeeds, the local `HasChanges` settles on the client too, with the same semantics as `EntityGraphSaver.AcceptChanges` in the DB-direct case
+- **RowState settles after save**: once a graph save succeeds, the local `HasChanges` settles on the client too, with the same semantics as in the DB-direct case
 - **Remote transfer of named queries**: a projection DTO (`OrderSummaryRow`) reaches the client as JSON
 - **Type restoration of `SaveConflictException`**: an optimistic conflict on the server is restored on the client as the same exception type via an HTTP 409 plus structured JSON, so you can write exactly the same `catch` as in the DB-direct case.
   Its details (`Reason` / `EntityTypeName` / `Key`) stay intact

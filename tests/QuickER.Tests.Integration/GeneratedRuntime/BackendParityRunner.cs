@@ -188,6 +188,7 @@ public sealed record ParityScenario(
             var op = Ops[i];
             backend.Hooks.Clear();
             backend.Skipped.Clear();
+            backend.Deleted.Clear();
             string outcome;
 
             try
@@ -248,6 +249,9 @@ public sealed record ParityStep(
     IReadOnlyList<ParitySkip> Skipped
 )
 {
+    /// <summary>保存の結果が報告した、保存が消した行のキー（<see cref="ParityBackend.Deleted"/>）</summary>
+    public IReadOnlyList<string> Deleted { get; init; } = [];
+
     /// <summary>期待（<see cref="ExpectOp"/>）を満たしたときの戻り値</summary>
     public const string ExpectationMet = "ok";
 
@@ -279,6 +283,7 @@ public sealed record ParityStep(
         "hooks-before",
         "hooks-after",
         "skipped",
+        "deleted",
     ];
 
     /// <summary>今の観測を取る</summary>
@@ -329,7 +334,10 @@ public sealed record ParityStep(
             after,
             hooks,
             [.. backend.Skipped]
-        );
+        )
+        {
+            Deleted = [.. backend.Deleted],
+        };
     }
 
     /// <summary>観点ごとの値（比べる単位）</summary>
@@ -342,6 +350,7 @@ public sealed record ParityStep(
             "hooks-before" => string.Join("\n", BeforeHooks),
             "hooks-after" => string.Join("\n", AfterHooks),
             "skipped" => string.Join("\n", Skipped.Select(s => s.Format())),
+            "deleted" => string.Join("\n", Deleted),
             _ => throw new ArgumentOutOfRangeException(nameof(aspect)),
         };
 
@@ -429,23 +438,13 @@ public sealed record ParityStep(
     }
 
     /// <summary>
-    /// Save フックの規則が投げた例外で終わった保存を、実装先の作りの違いを除いて同じとみなすか（比べ方の 2 つの例外）
+    /// Save フックの規則が投げた例外で終わった保存の戻り値を、リモートの包みを除いて同じとみなすか（比べ方の例外）
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// (1) 戻り値：リモートはサーバーの例外を 500 で包むので型を区別できない。基準が <see cref="ParityStep.HookFailure"/> で、
+    /// リモートはサーバーの例外を 500 で包むので型を区別できない。基準が <see cref="ParityStep.HookFailure"/> で、
     /// リモートの手でフックの規則が実際に投げた（<see cref="ParityStep.HookThrew"/>）ときだけ、リモートの
     /// <see cref="ParityStep.StoreRejected"/> を同じとみなす。ほかの実装先・制約違反の比較は変えない。
-    /// </para>
-    /// <para>
-    /// (2) Before の列：QuickER 版は行ごとに Before→DML→After を並べ、EF Core は Before をすべて走らせてから SaveChanges の後に
-    /// After をまとめ、インメモリは Before をすべて走らせてから After をまとめる（src/QuickER.Runtime/CLAUDE.crud.md「Save フック」の
-    /// 実装先の差と docs の「実装先ごとの差分」の表）。そのため After で投げた保存では、QuickER 版の Before の列が投げた行で止まり、ほかの
-    /// 実装先は残りの行の Before まで走らせる。両方の手でフックの規則が投げて終わった保存だけ、基準の列が空でなく、実際の列の
-    /// 先頭とちょうど一致し、先頭より後ろの呼び出しが基準に無い別々の呼び出しなら同じとみなす（順序の入れ替え・余計な重複は
-    /// 違いのまま）。実際の列が「同じ保存を成功させたときの Before の列」の先頭であることまでは見ない（規則を外した保存を
-    /// 実装先ごとにもう一度流す必要があり、比べる仕組みの外に出るため）。
-    /// </para>
+    /// Before の列はどの実装先でも、行を書く前に全部走るので、投げた保存でも等しいことを求める。
     /// </remarks>
     internal static bool SameHookFailure(
         ParityStep baseline,
@@ -454,38 +453,12 @@ public sealed record ParityStep(
         string aspect
     )
     {
-        var actualFailed =
-            actual.HookThrew
-            && (
-                actual.Outcome == ParityStep.HookFailure
-                || (
-                    ParityBackendKinds.IsRemote(backend)
-                    && actual.Outcome == ParityStep.StoreRejected
-                )
-            );
-
-        if (baseline.Outcome != ParityStep.HookFailure || !baseline.HookThrew || !actualFailed)
-        {
-            return false;
-        }
-
-        switch (aspect)
-        {
-            case "outcome":
-                return ParityBackendKinds.IsRemote(backend);
-            case "hooks-before":
-                var head = baseline.BeforeHooks;
-                var all = actual.BeforeHooks;
-                var tail = all.Skip(head.Count).ToList();
-
-                return head.Count > 0
-                    && all.Count >= head.Count
-                    && all.Take(head.Count).SequenceEqual(head, StringComparer.Ordinal)
-                    && tail.Distinct(StringComparer.Ordinal).Count() == tail.Count
-                    && !tail.Intersect(head, StringComparer.Ordinal).Any();
-            default:
-                return false;
-        }
+        return aspect == "outcome"
+            && ParityBackendKinds.IsRemote(backend)
+            && baseline.Outcome == ParityStep.HookFailure
+            && baseline.HookThrew
+            && actual.HookThrew
+            && actual.Outcome is ParityStep.HookFailure or ParityStep.StoreRejected;
     }
 }
 

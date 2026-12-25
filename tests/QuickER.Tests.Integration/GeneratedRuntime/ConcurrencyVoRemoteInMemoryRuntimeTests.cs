@@ -17,7 +17,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 public sealed class ConcurrencyVoRemoteInMemoryRuntimeTests : ConcurrencyVoRemoteRuntimeTestsBase
 {
     /// <summary>サーバー実体はインメモリ Repository（サンプルデータなし）</summary>
-    protected override void RegisterServerServices(IServiceCollection services) =>
+    protected override void RegisterRepositories(IServiceCollection services) =>
         services.AddGeneratedInMemoryRepositories(seedSampleData: false);
 
     /// <summary>サーバーはテストごとに空で起動するため何もしない</summary>

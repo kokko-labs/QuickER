@@ -2722,6 +2722,22 @@ public abstract class EntityBaseCore
     /// <summary>Change tracking state of this entity. Defaults to Unchanged; restoring from the database or JSON keeps it Unchanged.</summary>
     public RowState RowState { get; set; } = RowState.Unchanged;
 
+    /// <summary>What the saves did with the row since an edit model last built this entity: true when one kept the row (it reached the row, and neither deleted nor skipped it), false when one deleted the row, and null when none has settled it.</summary>
+    /// <remarks>
+    /// <para>
+    /// A row that had nothing to write counts as kept as well, so true is not "the save wrote the row". Once a save has settled
+    /// the row, the state the entity has now is one it was given after the save had dealt with the row, or one the save left as
+    /// it was, so it does not tell what the save did. A deleted row stays deleted until a save writes it again.
+    /// </para>
+    /// <para>
+    /// Only <c>GraphConsistency.SettleRow</c> assigns it for a save, once the save has committed: a save that fails, skips
+    /// the row or does not reach it leaves the mark as it is, since what an earlier save did still holds. Building the entity
+    /// for another save clears it. Assigning <see cref="RowState"/> leaves it alone: accepting the save has to tell a row
+    /// marked again after the save from one a save hook skipped.
+    /// </para>
+    /// </remarks>
+    internal bool? IsKeptBySave { get; set; }
+
     /// <summary>Gets whether this entity is marked for insert.</summary>
     /// <remarks>Computed from <see cref="RowState"/>, so it is not part of the JSON (the transport and ToJson carry RowState itself).</remarks>
     [JsonIgnore]
@@ -3169,17 +3185,22 @@ public sealed class GraphSaveWalk
 /// of its single SaveChanges itself.
 /// </para>
 /// <para>
+/// The unique values of a deleted row are those its stored row holds, whatever its properties were changed to before the
+/// deletion. The backend reads them before planning (<see cref="StoredRowsToRead"/>) and hands them to <see cref="For"/>,
+/// with the stored values of the updated rows.
+/// </para>
+/// <para>
 /// Within the first stage (the whole save when it deletes no row), and within the third, a new or updated row that takes a unique
 /// value (other than the primary key) another updated row of the same stage gives up is written after that row, whatever
 /// order the walk reaches them in (a row of the first stage taking a value a held-back row gives up is not moved past the
-/// deletions, and the database refuses it on the QuickER repositories). The values a row gives up are those its stored row holds and it no longer does: the backend reads them before
-/// planning (<see cref="StoredRowsToRead"/>) and hands them to <see cref="For"/>. A row the walk reaches too early is moved,
-/// with the rows below it, to start a walk of its own right after the walk that writes the row giving the value up. When
-/// the row giving the value up is below the row taking it, the child on the way down to it is moved instead, to start a
-/// walk of its own right before the walk of the taking row (an updated row is in the database already, so the rows below
-/// it may be written first; a new row is written before the rows below it, so such a pair keeps the walk's order). Rows taking each other's values (two rows swapping their values, a rotation) keep the walk's
-/// order: no order writes them, and the database refuses the first update on every backend. A save the walk already
-/// writes in a fitting order keeps its order.
+/// deletions, and the database refuses it on the QuickER repositories). The values an updated row gives up are those its
+/// stored row holds and it no longer does. A row the walk reaches too early starts a walk of its own, with the rows below
+/// it, once the rows it waits for are written. When every row left waits, the row waited for starts a walk of its own
+/// before the row above it (an updated row is in the database already, so the rows below it may be written first). A new
+/// row is always written before the rows below it and before the rows whose foreign key names it. Rows taking each other's
+/// values (two rows swapping their values, a rotation, a new row taking the value of a row below it) keep the walk's order:
+/// no order writes them, and the database refuses the save on every backend. A save the walk already writes in a fitting
+/// order keeps its order.
 /// </para>
 /// <para>
 /// A walk starts from each of <see cref="StartingPoints"/> in turn and skips a child for which <see cref="Defers"/> returns
@@ -3219,23 +3240,30 @@ public sealed class GraphSaveOrder
     public IReadOnlyList<EntityBaseCore> HeldBack => _heldBack;
 
     /// <summary>
-    /// Lists the updated rows whose stored values <see cref="For"/> needs (the updated rows of an entity type with a unique
-    /// value other than the primary key, when the save writes two rows of that type or more), with the properties to read
+    /// Lists the rows whose stored values <see cref="For"/> needs, with the properties to read: of the entity types with a
+    /// unique value other than the primary key, the updated rows when the save writes two rows of the type or more, and the
+    /// deleted rows when the save has a new or updated row of the type to take a value of theirs
     /// </summary>
     /// <remarks>
     /// The backend reads each listed row by its primary key, sets <see cref="StoredRow.Values"/> (left null for a row that
-    /// is gone) and passes the list to <see cref="For"/>. A save with no such pair of rows lists nothing and reads nothing.
+    /// is gone) and passes the list to <see cref="For"/>. A save with no such rows lists nothing and reads nothing.
     /// </remarks>
     /// <param name="roots">The roots the save walks.</param>
     /// <param name="cascadeSave">Whether the save walks the cascade children.</param>
-    public static IReadOnlyList<StoredRow> StoredRowsToRead(IEnumerable<EntityBaseCore> roots, bool cascadeSave)
+    /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
+    public static IReadOnlyList<StoredRow> StoredRowsToRead(
+        IEnumerable<EntityBaseCore> roots,
+        bool cascadeSave,
+        bool cascadeDelete
+    )
     {
         var written = new List<EntityBaseCore>();
+        var deleted = new List<EntityBaseCore>();
         var walk = new GraphSaveWalk();
 
         foreach (var root in roots)
         {
-            CollectWritten(root, cascadeSave, written, walk);
+            CollectRows(root, cascadeSave, cascadeDelete, written, deleted, walk);
         }
 
         var shared = written
@@ -3243,9 +3271,22 @@ public sealed class GraphSaveOrder
             .Where(rows => rows.Count() > 1)
             .Select(rows => rows.Key)
             .ToHashSet();
+        var taking = written.Where(row => row.IsAdded || row.IsUpdated).Select(row => row.GetType()).ToHashSet();
         var requests = new List<StoredRow>();
 
         foreach (var row in written.Where(row => row.IsUpdated && shared.Contains(row.GetType())))
+        {
+            Request(row, isDeleted: false);
+        }
+
+        foreach (var row in deleted.Where(row => taking.Contains(row.GetType())))
+        {
+            Request(row, isDeleted: true);
+        }
+
+        return requests;
+
+        void Request(EntityBaseCore row, bool isDeleted)
         {
             var resolved = _uniqueGroups.GetOrAdd(row.GetType(), ResolveUniqueGroups);
             var properties = resolved
@@ -3256,11 +3297,9 @@ public sealed class GraphSaveOrder
 
             if (properties.Length > 0)
             {
-                requests.Add(new StoredRow(row, properties));
+                requests.Add(new StoredRow(row, properties, isDeleted));
             }
         }
-
-        return requests;
     }
 
     /// <summary>
@@ -3283,10 +3322,16 @@ public sealed class GraphSaveOrder
         var deleted = new HashSet<UniqueValue>();
         var deletes = false;
         var walk = new GraphSaveWalk();
+        var storedDeletions = new Dictionary<EntityBaseCore, StoredRow>(ReferenceEqualityComparer.Instance);
+
+        foreach (var stored in storedRows.Where(stored => stored.IsDeleted))
+        {
+            storedDeletions[stored.Row] = stored;
+        }
 
         foreach (var root in rootList)
         {
-            deletes |= CollectDeleted(root, cascadeSave, cascadeDelete, deleted, walk);
+            deletes |= CollectDeleted(root, cascadeSave, cascadeDelete, deleted, storedDeletions, walk);
         }
 
         var released = ReleasedValues(storedRows);
@@ -3371,16 +3416,22 @@ public sealed class GraphSaveOrder
         }
     }
 
-    /// <summary>Collects the rows the walk from <paramref name="entity"/> writes or passes (not a deleted row, nor anything below one)</summary>
-    private static void CollectWritten(
+    /// <summary>
+    /// Collects the rows the walk from <paramref name="entity"/> writes or passes, and the stored rows it deletes (the rows
+    /// below a deleted row too, when deleting cascades; a new row there has no stored row)
+    /// </summary>
+    private static void CollectRows(
         EntityBaseCore entity,
         bool cascadeSave,
+        bool cascadeDelete,
         List<EntityBaseCore> written,
+        List<EntityBaseCore> deleted,
         GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
         {
+            Delete(entity);
             return;
         }
 
@@ -3393,7 +3444,25 @@ public sealed class GraphSaveOrder
 
         foreach (var child in walk.ChildrenOf(entity))
         {
-            CollectWritten(child, cascadeSave, written, walk);
+            CollectRows(child, cascadeSave, cascadeDelete, written, deleted, walk);
+        }
+
+        void Delete(EntityBaseCore row)
+        {
+            if (!row.IsAdded)
+            {
+                deleted.Add(row);
+            }
+
+            if (!cascadeDelete)
+            {
+                return;
+            }
+
+            foreach (var child in walk.ChildrenOf(row))
+            {
+                Delete(child);
+            }
         }
     }
 
@@ -3407,16 +3476,13 @@ public sealed class GraphSaveOrder
 
         foreach (var stored in storedRows)
         {
-            if (stored.Values is not { } values || !stored.Row.IsUpdated)
+            if (stored.Values is null || stored.IsDeleted)
             {
                 continue;
             }
 
             var current = ValuesOf(stored.Row, includeKey: false).ToHashSet();
-            var read = stored.Properties.Select((property, index) => (property, index)).ToDictionary(
-                pair => pair.property,
-                pair => values[pair.index]
-            );
+            var read = stored.ReadValues();
 
             foreach (var value in ValuesOf(stored.Row.GetType(), includeKey: false, null, property => read.GetValueOrDefault(property)))
             {
@@ -3439,20 +3505,19 @@ public sealed class GraphSaveOrder
     }
 
     /// <summary>
-    /// Moves the walks of one stage so that a new or updated row taking a value an updated row of the stage gives up
+    /// Orders the walks of one stage so that a new or updated row taking a value an updated row of the stage gives up
     /// comes after it, and returns whether anything moved
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Each round walks <paramref name="units"/> as the save will, takes the first taking row the walk reaches before the
-    /// row giving its value up, and moves one walk: the taking row (with the rows below it) right after the walk that writes
-    /// the row giving the value up, or, when that row is below the taking one, the child on the way down to it right before
-    /// the walk of the taking row. A move can put a row before a row whose value it takes, which a later round moves in
-    /// turn; the rounds are bounded, so a plan that cannot fit every pair ends in a fixed order all the same.
+    /// A row waits for the rows giving up the values it takes, for the new row above it, and for the new rows its foreign keys
+    /// name (when the walk reaches those first). The walks start in the walk's order, and each leaves out the children that
+    /// still wait: such a child starts a walk of its own as soon as nothing is left to wait for. When every row left waits,
+    /// the first of them is followed to a row that does not wait, which starts a walk of its own ahead of the row above it.
     /// </para>
     /// <para>
-    /// A pair is left out when the taking row reaches the row giving its value up through other pairs (a swap or a rotation),
-    /// or when a new row would have to be written after a row below it.
+    /// The rows that wait for each other in a ring (a swap, a rotation) fit no order. The values handed over between them are
+    /// left out, which keeps them in the walk's order.
     /// </para>
     /// </remarks>
     private bool OrderByReleases(
@@ -3461,107 +3526,147 @@ public sealed class GraphSaveOrder
         bool cascadeSave
     )
     {
-        var walked = WalkUnits(units, cascadeSave);
-        var pairs = new List<(EntityBaseCore Releaser, EntityBaseCore Taker)>();
+        var rows = WalkUnits(units, cascadeSave);
+        var handovers = HandoversOf(rows, released);
 
-        foreach (var taker in walked.Keys.Where(row => row.IsUpdated || row.IsAdded))
+        if (handovers.All(IsInOrder))
         {
-            foreach (var value in ValuesOf(taker, includeKey: false, consistency: _consistency))
+            return false;
+        }
+
+        var parents = NewParentsOf(rows);
+        Link(rows, [.. handovers, .. parents]);
+        var ring = RowsInRings(rows);
+        handovers.RemoveAll(pair => ring.Contains(pair.Before) && ring.Contains(pair.After));
+
+        if (handovers.All(IsInOrder))
+        {
+            return false;
+        }
+
+        Link(rows, [.. handovers, .. parents]);
+        units.Clear();
+        // The positions of the rows a walk can start from next: nothing to wait for, and nothing above them left to write
+        var ready = new SortedSet<int>(
+            rows.Where(row => row.Above is null && row.Waiting == 0).Select(row => row.Position)
+        );
+        var followed = new Stack<WalkedRow>();
+        var first = 0;
+
+        while (true)
+        {
+            if (ready.Count > 0)
             {
-                if (!released.TryGetValue(value, out var releasers))
+                var next = rows[ready.Min];
+                ready.Remove(next.Position);
+                Start(next);
+                continue;
+            }
+
+            while (followed.TryPeek(out var top) && top.Written)
+            {
+                followed.Pop();
+            }
+
+            if (followed.Count == 0)
+            {
+                while (first < rows.Count && rows[first].Written)
                 {
-                    continue;
+                    first++;
                 }
 
-                foreach (var releaser in releasers)
+                if (first == rows.Count)
                 {
-                    if (!ReferenceEquals(releaser, taker) && walked.ContainsKey(releaser))
-                    {
-                        pairs.Add((releaser, taker));
-                    }
+                    return true;
+                }
+
+                followed.Push(rows[first]);
+            }
+
+            var row = followed.Peek();
+
+            while (row.Waiting > 0)
+            {
+                while (row.Before[row.Passed].Written)
+                {
+                    row.Passed++;
+                }
+
+                row = row.Before[row.Passed];
+                followed.Push(row);
+            }
+
+            Start(row);
+        }
+
+        static bool IsInOrder((WalkedRow Before, WalkedRow After) pair) => pair.Before.Position < pair.After.Position;
+
+        void Start(WalkedRow row)
+        {
+            // A row can become ready while a walk goes on that reaches it afterwards
+            if (row.Written)
+            {
+                return;
+            }
+
+            units.Add(row.Entity);
+
+            if (row.Above is not null)
+            {
+                _deferred.Add(row.Entity);
+            }
+
+            Write(row);
+        }
+
+        void Write(WalkedRow row)
+        {
+            row.Written = true;
+
+            foreach (var after in row.After)
+            {
+                if (--after.Waiting == 0 && (after.Above is null || after.Above.Written))
+                {
+                    ready.Add(after.Position);
+                }
+            }
+
+            foreach (var child in row.Below)
+            {
+                // A child that still waits starts a walk of its own later, which leaves it out here
+                if (!child.Written && child.Waiting == 0)
+                {
+                    Write(child);
                 }
             }
         }
-
-        // A swap or a rotation keeps the walk's order (no order writes it)
-        pairs = [.. pairs.Where(pair => !Reaches(pair.Taker, pair.Releaser, pairs))];
-
-        var reordered = false;
-        var rounds = pairs.Count * (walked.Count + 1);
-
-        for (var round = 0; round < rounds; round++)
-        {
-            var rows = WalkUnits(units, cascadeSave);
-            var late = pairs
-                .Where(pair => rows[pair.Taker].Position < rows[pair.Releaser].Position)
-                .OrderBy(pair => rows[pair.Taker].Position)
-                .ThenBy(pair => rows[pair.Releaser].Position)
-                .ToList();
-
-            if (late.Count == 0)
-            {
-                break;
-            }
-
-            var (releaser, taker) = late[0];
-            var takerUnit = rows[taker].Unit;
-
-            if (ChildOnTheWayDown(taker, releaser, rows) is { } child)
-            {
-                // A new row is written before the rows below it, so the pair cannot fit
-                if (taker.IsAdded)
-                {
-                    pairs.Remove(late[0]);
-                    continue;
-                }
-
-                _deferred.Add(child);
-                units.Insert(takerUnit, child);
-            }
-            else
-            {
-                var after = rows[releaser].Unit + 1;
-
-                if (ReferenceEquals(units[takerUnit], taker))
-                {
-                    units.RemoveAt(takerUnit);
-                    after--;
-                }
-                else
-                {
-                    _deferred.Add(taker);
-                }
-
-                units.Insert(after, taker);
-            }
-
-            reordered = true;
-        }
-
-        return reordered;
     }
 
-    /// <summary>Walks <paramref name="units"/> as the save will and returns each row reached with its position, its walk and the row above it.</summary>
-    private Dictionary<EntityBaseCore, (int Position, int Unit, EntityBaseCore? Above)> WalkUnits(
-        List<EntityBaseCore> units,
-        bool cascadeSave
-    )
+    /// <summary>Walks <paramref name="units"/> as the save will and returns the rows reached, each once, in the walk's order.</summary>
+    private List<WalkedRow> WalkUnits(List<EntityBaseCore> units, bool cascadeSave)
     {
-        var rows = new Dictionary<EntityBaseCore, (int Position, int Unit, EntityBaseCore? Above)>(
-            ReferenceEqualityComparer.Instance
-        );
+        var rows = new List<WalkedRow>();
+        var reached = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
         var walk = new GraphSaveWalk();
 
-        for (var unit = 0; unit < units.Count; unit++)
+        foreach (var unit in units)
         {
-            Walk(units[unit], above: null, unit);
+            Walk(unit, above: null);
         }
 
         return rows;
 
-        void Walk(EntityBaseCore entity, EntityBaseCore? above, int unit)
+        void Walk(EntityBaseCore entity, WalkedRow? above)
         {
-            rows[entity] = (rows.Count, unit, above);
+            // Only an instance without changes at and below it is reached twice (GraphConsistency.Check)
+            if (!reached.Add(entity))
+            {
+                return;
+            }
+
+            var row = new WalkedRow(entity, rows.Count, above);
+            rows.Add(row);
+            above?.Below.Add(row);
 
             if (!cascadeSave)
             {
@@ -3572,57 +3677,175 @@ public sealed class GraphSaveOrder
             {
                 if (!_deferred.Contains(child))
                 {
-                    Walk(child, entity, unit);
+                    Walk(child, row);
                 }
             }
         }
     }
 
-    /// <summary>Returns the child of <paramref name="upper"/> the walk goes through to reach <paramref name="lower"/> (null when <paramref name="lower"/> is not below it)</summary>
-    private static EntityBaseCore? ChildOnTheWayDown(
-        EntityBaseCore upper,
-        EntityBaseCore lower,
-        Dictionary<EntityBaseCore, (int Position, int Unit, EntityBaseCore? Above)> rows
+    /// <summary>Returns the pairs of a row that gives a unique value up and the row that takes it.</summary>
+    private List<(WalkedRow Before, WalkedRow After)> HandoversOf(
+        List<WalkedRow> rows,
+        Dictionary<UniqueValue, List<EntityBaseCore>> released
     )
     {
-        for (var row = lower; rows[row].Above is { } above; row = above)
+        var byEntity = new Dictionary<EntityBaseCore, WalkedRow>(ReferenceEqualityComparer.Instance);
+
+        foreach (var row in rows)
         {
-            if (ReferenceEquals(above, upper))
+            byEntity.Add(row.Entity, row);
+        }
+
+        var handovers = new List<(WalkedRow Before, WalkedRow After)>();
+
+        foreach (var taker in rows.Where(row => row.Entity.IsUpdated || row.Entity.IsAdded))
+        {
+            foreach (var value in ValuesOf(taker.Entity, includeKey: false, consistency: _consistency))
             {
-                return row;
+                foreach (var entity in released.GetValueOrDefault(value) ?? [])
+                {
+                    if (byEntity.TryGetValue(entity, out var releaser) && releaser != taker)
+                    {
+                        handovers.Add((releaser, taker));
+                    }
+                }
             }
         }
 
-        return null;
+        return handovers;
     }
 
-    /// <summary>Returns whether following the pairs from a row that gives a value up to the row taking it leads from <paramref name="from"/> to <paramref name="to"/></summary>
-    private static bool Reaches(
-        EntityBaseCore from,
-        EntityBaseCore to,
-        List<(EntityBaseCore Releaser, EntityBaseCore Taker)> pairs
-    )
+    /// <summary>
+    /// Returns the pairs of a new row and a row that has to be written after it: the rows right below it, and the rows whose
+    /// foreign key names it or is filled from it (when the walk reaches the new row first)
+    /// </summary>
+    private List<(WalkedRow Before, WalkedRow After)> NewParentsOf(List<WalkedRow> rows)
     {
-        var seen = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance) { from };
-        var next = new Queue<EntityBaseCore>([from]);
+        var newRows = new Dictionary<EntityBaseCore, WalkedRow>(ReferenceEqualityComparer.Instance);
 
-        while (next.TryDequeue(out var row))
+        foreach (var row in rows.Where(row => row.Entity.IsAdded))
         {
-            foreach (var pair in pairs.Where(pair => ReferenceEquals(pair.Releaser, row)))
+            newRows.Add(row.Entity, row);
+        }
+
+        var pairs = new List<(WalkedRow Before, WalkedRow After)>();
+
+        if (newRows.Count == 0)
+        {
+            return pairs;
+        }
+
+        // The new rows of an entity type by the value of a column foreign keys reference. A value keeps every row that has it:
+        // values are compared without regard to case, so two rows a database tells apart can share one
+        var referenced = new Dictionary<(Type Parent, string Column), Dictionary<object, List<WalkedRow>>>();
+
+        foreach (var row in rows)
+        {
+            if (row.Above is { Entity.IsAdded: true } above)
             {
-                if (ReferenceEquals(pair.Taker, to))
+                pairs.Add((above, row));
+            }
+
+            if (!row.Entity.IsAdded && !row.Entity.IsUpdated)
+            {
+                continue;
+            }
+
+            foreach (var entity in _consistency.ParentsFilling(row.Entity))
+            {
+                AddParent(newRows.GetValueOrDefault(entity), row);
+            }
+
+            foreach (var (parent, column, value) in GraphConsistency.ReferencesOf(row.Entity))
+            {
+                if (!referenced.TryGetValue((parent, column), out var byValue))
                 {
-                    return true;
+                    byValue = [];
+                    referenced.Add((parent, column), byValue);
+
+                    foreach (var newRow in newRows.Values.Where(newRow => newRow.Entity.GetType() == parent))
+                    {
+                        if (_consistency.ReferencedValueOf(newRow.Entity, column) is { } key)
+                        {
+                            if (!byValue.TryGetValue(key, out var sameValue))
+                            {
+                                sameValue = [];
+                                byValue.Add(key, sameValue);
+                            }
+
+                            sameValue.Add(newRow);
+                        }
+                    }
                 }
 
-                if (seen.Add(pair.Taker))
+                foreach (var parentRow in byValue.GetValueOrDefault(value) ?? [])
                 {
-                    next.Enqueue(pair.Taker);
+                    AddParent(parentRow, row);
                 }
             }
         }
 
-        return false;
+        return pairs;
+
+        void AddParent(WalkedRow? parent, WalkedRow row)
+        {
+            if (parent is not null && parent != row.Above && parent.Position < row.Position)
+            {
+                pairs.Add((parent, row));
+            }
+        }
+    }
+
+    /// <summary>Sets which rows wait for which from <paramref name="pairs"/>, replacing what was set before.</summary>
+    private static void Link(List<WalkedRow> rows, List<(WalkedRow Before, WalkedRow After)> pairs)
+    {
+        foreach (var row in rows)
+        {
+            row.Before.Clear();
+            row.After.Clear();
+        }
+
+        foreach (var (before, after) in pairs)
+        {
+            before.After.Add(after);
+            after.Before.Add(before);
+        }
+
+        foreach (var row in rows)
+        {
+            row.Waiting = row.Before.Count;
+        }
+    }
+
+    /// <summary>Returns the rows that wait for each other in a ring, and the rows between two such rings.</summary>
+    private static HashSet<WalkedRow> RowsInRings(List<WalkedRow> rows)
+    {
+        var left = rows.ToHashSet();
+
+        // What is left after taking away, again and again, the rows that wait for no row left, then the rows no row left
+        // waits for
+        TakeAway(row => row.Before, row => row.After);
+        TakeAway(row => row.After, row => row.Before);
+        return left;
+
+        void TakeAway(Func<WalkedRow, List<WalkedRow>> waitedFor, Func<WalkedRow, List<WalkedRow>> waiting)
+        {
+            var counts = left.ToDictionary(row => row, row => waitedFor(row).Count(left.Contains));
+            var free = new Queue<WalkedRow>(left.Where(row => counts[row] == 0));
+
+            while (free.TryDequeue(out var row))
+            {
+                left.Remove(row);
+
+                foreach (var other in waiting(row))
+                {
+                    if (left.Contains(other) && --counts[other] == 0)
+                    {
+                        free.Enqueue(other);
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -3659,18 +3882,19 @@ public sealed class GraphSaveOrder
         bool cascadeSave,
         bool cascadeDelete,
         HashSet<UniqueValue> deleted,
+        IReadOnlyDictionary<EntityBaseCore, StoredRow> storedDeletions,
         GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
         {
-            AddValues(entity, deleted);
+            AddValues(entity, deleted, storedDeletions);
 
             if (cascadeDelete)
             {
                 foreach (var child in walk.ChildrenOf(entity))
                 {
-                    CollectSubtree(child, deleted, walk);
+                    CollectSubtree(child, deleted, storedDeletions, walk);
                 }
             }
 
@@ -3683,7 +3907,7 @@ public sealed class GraphSaveOrder
         {
             foreach (var child in walk.ChildrenOf(entity))
             {
-                deletes |= CollectDeleted(child, true, cascadeDelete, deleted, walk);
+                deletes |= CollectDeleted(child, true, cascadeDelete, deleted, storedDeletions, walk);
             }
         }
 
@@ -3691,25 +3915,53 @@ public sealed class GraphSaveOrder
     }
 
     /// <summary>Collects the values of a subtree a deletion takes with it (a new row there has no stored row to free).</summary>
-    private static void CollectSubtree(EntityBaseCore entity, HashSet<UniqueValue> deleted, GraphSaveWalk walk)
+    private static void CollectSubtree(
+        EntityBaseCore entity,
+        HashSet<UniqueValue> deleted,
+        IReadOnlyDictionary<EntityBaseCore, StoredRow> storedDeletions,
+        GraphSaveWalk walk
+    )
     {
         if (!entity.IsAdded)
         {
-            AddValues(entity, deleted);
+            AddValues(entity, deleted, storedDeletions);
         }
 
         foreach (var child in walk.ChildrenOf(entity))
         {
-            CollectSubtree(child, deleted, walk);
+            CollectSubtree(child, deleted, storedDeletions, walk);
         }
     }
 
-    private static void AddValues(EntityBaseCore entity, HashSet<UniqueValue> deleted)
+    /// <summary>
+    /// Adds the values a deleted row holds until its deletion: its primary key, and its other unique values as its stored row
+    /// holds them (none when the stored row is gone; the values of the entity when they were not read)
+    /// </summary>
+    private static void AddValues(
+        EntityBaseCore entity,
+        HashSet<UniqueValue> deleted,
+        IReadOnlyDictionary<EntityBaseCore, StoredRow> storedDeletions
+    )
     {
-        foreach (var value in ValuesOf(entity, includeKey: true))
+        var values = ValuesOf(entity, includeKey: true);
+
+        if (storedDeletions.TryGetValue(entity, out var stored))
         {
-            deleted.Add(value);
+            // The deletion names the row by its primary key, so the key counts even when the stored row is gone (a new row
+            // written with the same key before the deletion would be deleted by it)
+            var read = stored.ReadValues();
+            values = ValuesOf(
+                entity.GetType(),
+                includeKey: true,
+                null,
+                property =>
+                    property.GetCustomAttribute<KeyAttribute>() is not null
+                        ? property.GetValue(entity)
+                        : read.GetValueOrDefault(property)
+            );
         }
+
+        deleted.UnionWith(values);
     }
 
     /// <summary>
@@ -3803,16 +4055,20 @@ public sealed class GraphSaveOrder
         return new UniqueGroups([.. groups], keys.Length > 0);
     }
 
-    /// <summary>One updated row whose stored values the plan needs: the row, the properties to read and the values read.</summary>
+    /// <summary>One updated or deleted row whose stored values the plan needs: the row, the properties to read and the values read.</summary>
     public sealed class StoredRow
     {
-        internal StoredRow(EntityBaseCore row, PropertyInfo[] properties)
+        internal StoredRow(EntityBaseCore row, PropertyInfo[] properties, bool isDeleted)
         {
             Row = row;
             Properties = properties;
+            IsDeleted = isDeleted;
         }
 
-        /// <summary>Gets the updated row of the save to read by its primary key.</summary>
+        /// <summary>Whether the save deletes the row (on its own, or below a deleted row).</summary>
+        internal bool IsDeleted { get; }
+
+        /// <summary>Gets the row of the save to read by its primary key.</summary>
         public EntityBaseCore Row { get; }
 
         /// <summary>Gets the properties to read, in the order <see cref="Values"/> holds them.</summary>
@@ -3820,6 +4076,41 @@ public sealed class GraphSaveOrder
 
         /// <summary>Gets or sets the stored values of <see cref="Properties"/>, in their order (null while unread, and for a row that is gone).</summary>
         public object?[]? Values { get; set; }
+
+        /// <summary>Returns the values read by property (empty while unread, and for a row that is gone).</summary>
+        internal Dictionary<PropertyInfo, object?> ReadValues() =>
+            Values is not { } values
+                ? []
+                : Properties
+                    .Select((property, index) => (property, index))
+                    .ToDictionary(pair => pair.property, pair => values[pair.index]);
+    }
+
+    /// <summary>One row a stage writes or passes, in the walk's order, with the rows that have to be written before it.</summary>
+    private sealed class WalkedRow(EntityBaseCore entity, int position, WalkedRow? above)
+    {
+        public EntityBaseCore Entity { get; } = entity;
+
+        /// <summary>The place in the order the walk reaches the rows of the stage.</summary>
+        public int Position { get; } = position;
+
+        public WalkedRow? Above { get; } = above;
+
+        public List<WalkedRow> Below { get; } = [];
+
+        /// <summary>The rows that have to be written before this one.</summary>
+        public List<WalkedRow> Before { get; } = [];
+
+        /// <summary>The rows this one has to be written before.</summary>
+        public List<WalkedRow> After { get; } = [];
+
+        /// <summary>The number of rows in <see cref="Before"/> not written yet.</summary>
+        public int Waiting { get; set; }
+
+        /// <summary>The number of rows at the head of <see cref="Before"/> known to be written.</summary>
+        public int Passed { get; set; }
+
+        public bool Written { get; set; }
     }
 
     /// <summary>The property groups of an entity type whose values must be unique, and whether the first is the primary key.</summary>
@@ -3887,7 +4178,9 @@ public sealed class GraphSaveOrder
 /// deleted row when <c>cascadeDelete</c> is <c>true</c> (the rows the QuickER repositories write and EF Core tracks). Between
 /// two of those rows, a navigation and the foreign key must name the same parent: a child held by a parent's collection or
 /// single cascade child, and a child whose parent reference points at a row of the save, carries the parent's referenced key
-/// in its foreign key. The values are compared in the form <see cref="IncludeKeys.Normalize"/> gives them. A row the save
+/// in its foreign key. The values are compared in the form <see cref="IncludeKeys.Normalize"/> gives them; the text foreign key
+/// of a row that is not new may differ in case and in trailing spaces (a collation that sees both as the same value accepted
+/// it), and keeps its own spelling. A row the save
 /// deletes is not checked (a deletion does not use the foreign key), and a new row whose foreign key is unset (null, zero,
 /// an empty string) is filled from the parent just before its Before hook (<see cref="Fill"/>), so a key a parent's hook
 /// assigns reaches it. Any other disagreement is refused whatever the row's state, an unchanged row included: EF Core would
@@ -3895,7 +4188,8 @@ public sealed class GraphSaveOrder
 /// </para>
 /// <para>
 /// A row reached through two instances (two Includes of the same row) is refused when two of them carry changes that would
-/// write it twice; deleting one instance and adding another is a replacement and goes on. Otherwise the save goes on, and
+/// write it twice; deleting one instance and adding another is a replacement and goes on. A new row below a deleted one is
+/// not written, so it does not count as a change. Otherwise the save goes on, and
 /// EF Core does not track the unchanged instances (<see cref="IsUntracked"/>): it walks below them, but registering a
 /// second instance of a tracked row fails.
 /// </para>
@@ -3921,8 +4215,8 @@ public sealed class GraphConsistency
     private static readonly ConcurrentDictionary<Type, object?> _defaults = new();
 
     private readonly Dictionary<EntityBaseCore, List<KeyFill>> _fills = new(ReferenceEqualityComparer.Instance);
-    private readonly List<EntityBaseCore> _fillOrder = [];
     private readonly HashSet<EntityBaseCore> _untracked = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(EntityBaseCore Owner, PropertyInfo Navigation, EntityBaseCore Held)> _spelledApart = [];
 
     private GraphConsistency() { }
 
@@ -3967,8 +4261,8 @@ public sealed class GraphConsistency
     }
 
     /// <summary>
-    /// Reads the value an unset foreign key of a new row will be filled with (one level: the parent's referenced value as it
-    /// stands now)
+    /// Reads the value an unset foreign key of a new row will be filled with (the parent's referenced value as it stands now
+    /// or, when that is an unset foreign key of a new row itself, the value it will be filled with)
     /// </summary>
     /// <param name="entity">A row of the save.</param>
     /// <param name="property">A property of <paramref name="entity"/>.</param>
@@ -3991,13 +4285,83 @@ public sealed class GraphConsistency
             }
 
             // A parent key its own Before hook assigns is not known yet; the value stays unknown
-            var principalValue = fill.Principal.GetValue(fill.Parent);
+            var principalValue = PrincipalValueOf(fill);
             value = IsUnset(principalValue) ? null : ConvertKey(principalValue, fill.Dependent.PropertyType);
             return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Reads the value a fill writes: the parent's referenced value or, while that is an unset foreign key the save fills as
+    /// well (a primary key that is a foreign key at the same time), the value it is filled with, however many parents up
+    /// </summary>
+    /// <remarks>
+    /// The parent itself is left as it is: it is filled just before its own Before hook. Parents that fill each other in a ring
+    /// have no value to give, and the unset value is returned.
+    /// </remarks>
+    private object? PrincipalValueOf(KeyFill fill)
+    {
+        var value = fill.Principal.GetValue(fill.Parent);
+        HashSet<KeyFill>? passed = null;
+
+        while (
+            IsUnset(value)
+            && _fills.TryGetValue(fill.Parent, out var fills)
+            && fills.FirstOrDefault(upper => upper.Dependent.Name == fill.Principal.Name) is { } next
+            && (passed ??= new(ReferenceEqualityComparer.Instance)).Add(next)
+        )
+        {
+            fill = next;
+            value = fill.Principal.GetValue(fill.Parent);
+        }
+
+        return value;
+    }
+
+    /// <summary>Returns the parents that fill the unset foreign keys of <paramref name="entity"/>.</summary>
+    internal IEnumerable<EntityBaseCore> ParentsFilling(EntityBaseCore entity) =>
+        _fills.TryGetValue(entity, out var fills) ? fills.Select(fill => fill.Parent) : [];
+
+    /// <summary>
+    /// Returns the rows the set foreign keys of <paramref name="entity"/> name, each by its entity type, the referenced column
+    /// and the value (a logical relationship is left out: the database does not check it)
+    /// </summary>
+    internal static IEnumerable<(Type Parent, string Column, object Value)> ReferencesOf(EntityBaseCore entity)
+    {
+        var shape = ShapeOf(entity.GetType());
+
+        foreach (var (property, attribute) in shape.Navigations)
+        {
+            if (
+                attribute.IsParentReference
+                && !attribute.IsLogical
+                && shape.Columns.TryGetValue(attribute.DependentColumn, out var foreignKey)
+                && foreignKey.GetValue(entity) is { } value
+                && !IsUnset(value)
+            )
+            {
+                yield return (property.PropertyType, attribute.PrincipalColumn, ReferenceValueOf(value));
+            }
+        }
+    }
+
+    /// <summary>Returns the value of <paramref name="column"/> of a new row, in the form <see cref="ReferencesOf"/> gives (null when it is unset or no column of the row).</summary>
+    internal object? ReferencedValueOf(EntityBaseCore entity, string column)
+    {
+        if (!ShapeOf(entity.GetType()).Columns.TryGetValue(column, out var property))
+        {
+            return null;
+        }
+
+        var value = TryGetFilledValue(entity, property, out var filled) ? filled : property.GetValue(entity);
+        return value is null || IsUnset(value) ? null : ReferenceValueOf(value);
+    }
+
+    /// <summary>Text is matched without regard to case, as the unique values of <see cref="GraphSaveOrder"/> are.</summary>
+    private static object ReferenceValueOf(object value) =>
+        IncludeKeys.Normalize(value) is string text ? text.ToUpperInvariant() : IncludeKeys.Normalize(value)!;
 
     /// <summary>Fills the unset foreign keys of a new row from its parents (call it just before the row's Before hook).</summary>
     /// <param name="entity">A row the save is about to insert.</param>
@@ -4010,25 +4374,65 @@ public sealed class GraphConsistency
 
         foreach (var fill in fills)
         {
-            fill.Dependent.SetValue(
-                entity,
-                ConvertKey(fill.Principal.GetValue(fill.Parent), fill.Dependent.PropertyType)
-            );
+            fill.Write(entity, ConvertKey(PrincipalValueOf(fill), fill.Dependent.PropertyType));
         }
     }
 
-    /// <summary>Fills every unset foreign key, parents first (for a save that runs no Before hook).</summary>
-    public void FillAll()
+    /// <summary>Records on an entity whether a save kept its row or deleted it. The generated code and the backend packages call it once the save has committed; it is not meant to be called from application code.</summary>
+    /// <remarks>
+    /// <para>
+    /// Every backend settles its rows through here, and accepting the save into an edit model reads the answer, so a row marked
+    /// again since is not taken for one a save hook skipped. It is not called for a row the save skipped or did not reach.
+    /// </para>
+    /// <para>
+    /// A save that passes over a row without writing it does not know whether the row is stored. So a row an earlier save
+    /// deleted counts as kept again only once a save writes it.
+    /// </para>
+    /// </remarks>
+    /// <param name="row">A row the save reached.</param>
+    /// <param name="isKept">Whether the save kept the row, written or not (false: it deleted the row).</param>
+    /// <param name="isWritten">Whether the save inserted or updated the row it kept (not read for a deleted row).</param>
+    public static void SettleRow(EntityBaseCore row, bool isKept, bool isWritten)
     {
-        foreach (var entity in _fillOrder)
+        if (!isKept)
         {
-            Fill(entity);
+            row.IsKeptBySave = false;
+        }
+        else if (isWritten || row.IsKeptBySave is null)
+        {
+            row.IsKeptBySave = true;
+        }
+    }
+
+    /// <summary>
+    /// Puts the foreign keys <see cref="Fill"/> set back to the unset values they held, for a save that failed (a key that
+    /// no longer holds the value it was filled with is left as it is: someone else set it)
+    /// </summary>
+    /// <remarks>
+    /// The new rows of a failed save are saved again after the caller has corrected them. A key left filled would keep
+    /// naming the parent by the key it had in the failed save: once the caller gives the parent another key, the save would
+    /// be refused, or the row would go under whichever row holds the old key.
+    /// </remarks>
+    public void RestoreFilled()
+    {
+        foreach (var (entity, fills) in _fills)
+        {
+            foreach (var fill in fills)
+            {
+                fill.Restore(entity);
+            }
         }
     }
 
     /// <summary>Returns whether <paramref name="entity"/> is an unchanged second instance of a row that EF Core must not track.</summary>
     /// <param name="entity">A row of the save.</param>
     public bool IsUntracked(EntityBaseCore entity) => _untracked.Contains(entity);
+
+    /// <summary>
+    /// The navigations that hold a row whose foreign key is spelled differently from the parent's referenced value, each with
+    /// the row it holds. EF Core must not see them: it would overwrite the foreign key with the parent's spelling
+    /// </summary>
+    public IReadOnlyList<(EntityBaseCore Owner, PropertyInfo Navigation, EntityBaseCore Held)> SpelledApart => _spelledApart;
 
     /// <summary>
     /// Collects the rows the save looks at, each once, and the rows it deletes; an instance with changes of its own that the
@@ -4165,8 +4569,8 @@ public sealed class GraphConsistency
             }
 
             // Deleting one instance and adding another replaces the row (the save writes the deletion first); any other
-            // pair of changes would write the row twice
-            var removals = list.Count(deleted.Contains);
+            // pair of changes would write the row twice. A new row below a deleted one is neither inserted nor deleted
+            var removals = list.Count(row => deleted.Contains(row) && !row.IsAdded);
             var updates = list.Count(row => row.IsUpdated && !deleted.Contains(row));
             var writes = updates + list.Count(row => row.IsAdded && !deleted.Contains(row));
 
@@ -4177,15 +4581,12 @@ public sealed class GraphConsistency
                 );
             }
 
-            // The unchanged instances stay out of the change tracker; when none has changes, the first one is tracked
-            var keep = writes + removals == 0 ? list[0] : null;
+            // The unchanged instances stay out of the change tracker; when no instance is written, the first of them is tracked
+            var unchanged = list.Where(row => !row.HasChanges && !deleted.Contains(row));
 
-            foreach (var row in list)
+            foreach (var row in unchanged.Skip(writes + removals == 0 ? 1 : 0))
             {
-                if (!row.HasChanges && !deleted.Contains(row) && !ReferenceEquals(row, keep))
-                {
-                    _untracked.Add(row);
-                }
+                _untracked.Add(row);
             }
         }
     }
@@ -4262,7 +4663,6 @@ public sealed class GraphConsistency
             {
                 fills = [];
                 _fills[dependent] = fills;
-                _fillOrder.Add(dependent);
             }
 
             // Two parents filling the same foreign key would leave it to whichever runs last
@@ -4283,9 +4683,17 @@ public sealed class GraphConsistency
         }
 
         var principalValue = principal.GetValue(parent);
+        var foreignKeyKey = IncludeKeys.Normalize(foreignKeyValue);
+        var principalKey = IncludeKeys.Normalize(principalValue);
 
-        if (Equals(IncludeKeys.Normalize(foreignKeyValue), IncludeKeys.Normalize(principalValue)))
+        if (Equals(foreignKeyKey, principalKey))
         {
+            return;
+        }
+
+        if (!dependent.IsAdded && DifferOnlyInSpelling(foreignKeyKey, principalKey))
+        {
+            _spelledApart.Add((owner, navigation, ReferenceEquals(owner, parent) ? dependent : parent));
             return;
         }
 
@@ -4295,6 +4703,15 @@ public sealed class GraphConsistency
             $"The graph cannot be saved: {dependent.GetType().Name} with key {Describe(dependentKey)} is held by {owner.GetType().Name}.{navigation.Name}, but its {foreignKey.Name} is {Describe(foreignKeyValue)} while {parent.GetType().Name}.{principal.Name} is {Describe(principalValue)}. Make the foreign key name the row the navigation holds (or leave it unset on a new row to have it filled in)."
         );
     }
+
+    /// <summary>
+    /// Returns whether a text foreign key and the parent's referenced value (both normalized) differ only in case and in
+    /// trailing spaces: a database whose collation sees such text as equal accepts the foreign key of a stored row
+    /// </summary>
+    private static bool DifferOnlyInSpelling(object? foreignKey, object? principal) =>
+        foreignKey is string foreignKeyText
+        && principal is string principalText
+        && string.Equals(foreignKeyText.TrimEnd(' '), principalText.TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Returns whether a key value is unset: null, the default of its type, or an empty string (for a composite key, any of its parts).</summary>
     private static bool IsUnset(object? value)
@@ -4425,7 +4842,45 @@ public sealed class GraphConsistency
     }
 
     /// <summary>One foreign key to fill: the parent, its referenced property and the child's foreign key property.</summary>
-    private sealed record KeyFill(EntityBaseCore Parent, PropertyInfo Principal, PropertyInfo Dependent);
+    private sealed class KeyFill(EntityBaseCore parent, PropertyInfo principal, PropertyInfo dependent)
+    {
+        private bool _isWritten;
+
+        private object? _unset;
+
+        private object? _written;
+
+        public EntityBaseCore Parent { get; } = parent;
+
+        public PropertyInfo Principal { get; } = principal;
+
+        public PropertyInfo Dependent { get; } = dependent;
+
+        /// <summary>Sets the foreign key, keeping the unset value it held before the first write (an attempt that is retried writes it again).</summary>
+        public void Write(EntityBaseCore entity, object? value)
+        {
+            if (!_isWritten)
+            {
+                _isWritten = true;
+                _unset = Dependent.GetValue(entity);
+            }
+
+            _written = value;
+            Dependent.SetValue(entity, value);
+        }
+
+        /// <summary>Puts the unset value back when the foreign key still holds the value written last.</summary>
+        public void Restore(EntityBaseCore entity)
+        {
+            if (
+                _isWritten
+                && Equals(IncludeKeys.Normalize(Dependent.GetValue(entity)), IncludeKeys.Normalize(_written))
+            )
+            {
+                Dependent.SetValue(entity, _unset);
+            }
+        }
+    }
 
     /// <summary>The parts of a composite primary key, in the order of the [Key] properties (equal when every part is equal)</summary>
     private sealed class CompositeKey(object?[] parts) : IEquatable<CompositeKey>
@@ -4807,6 +5262,9 @@ public abstract class EditModelBaseCore
     internal void RememberApplied(EntityBaseCore entity, Action readBack)
     {
         _appliedEntity = entity;
+
+        // What an earlier save did with the entity says nothing about the values it holds from here on
+        entity.IsKeptBySave = null;
         _readBackApplied = readBack;
         BuiltIn = null;
         LeftOutOfLastBuild = false;
@@ -4896,14 +5354,36 @@ public abstract class EditModelBaseCore
             _ => null,
         };
 
-    /// <summary>Whether the save wrote the row of the entity recorded for this model (an entity is recorded, and the save left it Unchanged)</summary>
-    /// <remarks>A save writes a row it inserts or updates and leaves the entity Unchanged; one a save hook skipped keeps its state, and a deleted one stays Removed.</remarks>
-    internal bool AppliedRowWritten => IsWritten(_appliedEntity);
+    /// <summary>Whether the save kept the row of the entity recorded for this model (see <see cref="IsKept"/>)</summary>
+    internal bool AppliedRowKept => IsKept(_appliedEntity);
 
-    /// <summary>Whether the save wrote the row of <paramref name="entity"/> (the one place that reads it from the entity's state; see <see cref="AppliedRowWritten"/>)</summary>
-    /// <param name="entity">The saved entity (null reads as not written).</param>
-    private static bool IsWritten(EntityBaseCore? entity) =>
-        entity is { IsRemoved: false, HasChanges: false };
+    /// <summary>Whether the entity recorded for this model went through the save as a deletion (see <see cref="IsSavedDeletion"/>)</summary>
+    internal bool AppliedRowDeletion => IsSavedDeletion(_appliedEntity);
+
+    /// <summary>Whether the save kept the row of <paramref name="entity"/>: it reached the row, and neither deleted nor skipped it (the one place that decides it)</summary>
+    /// <remarks>
+    /// <para>
+    /// The save leaves a row it inserts or updates Unchanged, but a save hook or the caller can mark the entity again before the
+    /// save is accepted, so the state alone cannot tell such a row from one a save hook skipped: the save says which rows it
+    /// kept (<see cref="EntityBaseCore.IsKeptBySave"/>). An entity without changes reads as kept unless a save deleted its row.
+    /// </para>
+    /// <para>
+    /// A kept row need not have been written. A hook can take the mark off a row before the save reaches it and mark the row
+    /// again afterwards: the model takes the state the entity has, so a row left Added is still inserted by the next save.
+    /// </para>
+    /// </remarks>
+    /// <param name="entity">The saved entity (null reads as not kept).</param>
+    private static bool IsKept(EntityBaseCore? entity) =>
+        entity is { IsKeptBySave: true } or { HasChanges: false, IsKeptBySave: null };
+
+    /// <summary>Whether <paramref name="entity"/> went through the save as a deletion, which the save carried out or a save hook skipped (the one place that decides it)</summary>
+    /// <remarks>
+    /// An entity marked removed after the save had kept its row is not one: the next save deletes the row. One whose row the save
+    /// deleted is, whatever state it was given since: the row is gone.
+    /// </remarks>
+    /// <param name="entity">The saved entity (null reads as no deletion).</param>
+    private static bool IsSavedDeletion(EntityBaseCore? entity) =>
+        entity is { IsKeptBySave: false } or { IsRemoved: true, IsKeptBySave: null };
 
     /// <summary>Takes the snapshot of the confirmed values and the input strings the mapper has just built an entity from (<see cref="EditModelBaseCore{TSelf}"/> walks its column table; a model without one takes none)</summary>
     private protected virtual void SnapshotAppliedValues() { }
@@ -4926,9 +5406,10 @@ public abstract class EditModelBaseCore
     /// <summary>Accepts the outcome of saving <paramref name="entity"/>, the entity built from this model, for this model and its cascade children.</summary>
     /// <remarks>
     /// <para>
-    /// The entity's state after the save tells what happened to it: Unchanged means the row was written, so its values (a new
-    /// version, values the database or a save hook set) are read back. Added or Updated means a save hook skipped it, so the
-    /// model keeps its state and the next save tries it again. Removed means the row was deleted, so the model stays Removed
+    /// The entity tells what the save did to it. A row the save kept (<see cref="IsKept"/>) has its values (a new
+    /// version, values the database or a save hook set) read back. One left Added or Updated without being kept was skipped
+    /// by a save hook, so the model keeps its state and the next save tries it again. One saved as a deletion
+    /// (<see cref="IsSavedDeletion"/>) was deleted, so the model stays Removed
     /// and the rows below it keep their states (the deletion took the subtree with it), except the rows set aside below it:
     /// the deletion took their stored rows too, so every one of them leaves its deletion tracking and becomes an insertion
     /// target, subtree and all (see <see cref="ReleaseSetAsideRows"/>). A row edit in progress on the deleted row is abandoned
@@ -4945,7 +5426,7 @@ public abstract class EditModelBaseCore
     /// A deletion a hook skipped left the row in place, so the model keeps its state then.
     /// </para>
     /// <para>
-    /// For a written row the read-back runs first - it abandons a row edit in progress without restoring it - and the
+    /// For a kept row the read-back runs first - it abandons a row edit in progress without restoring it - and the
     /// confirmed values edited after the build, which the save did not write, are then put back over the read-back, followed
     /// by the input strings typed after the build and the inputs that could not be converted at the build and still hold their
     /// conversion error (an input that could not be converted comes back with its conversion error, and one that converts to
@@ -4956,20 +5437,25 @@ public abstract class EditModelBaseCore
     /// is a value that differs from the snapshot taken at the build by the comparison the confirmed-value setter uses to
     /// decide that a value changed, or an input string that differs from the one at the build.
     /// </para>
+    /// <para>
+    /// The entity of a kept row can carry changes of its own, made after the save had dealt with it. The read-back takes its values,
+    /// and the model takes its state, so the next save writes them: Added, Updated, or Removed. A deletion mark on either side
+    /// wins, and the state behind it is Updated, so putting the row back does not lose what was edited.
+    /// </para>
     /// </remarks>
     /// <param name="entity">The entity that was saved.</param>
     /// <param name="readBack">Reads the entity back into this model (null reads nothing).</param>
     /// <param name="deletionSkipped">Whether a save hook skipped the deletion of <paramref name="entity"/>.</param>
-    /// <returns>For a written row, the state it settles to apart from a deletion mark (Updated or Unchanged); otherwise null</returns>
+    /// <returns>For a kept row, the state it settles to apart from a deletion mark (Added, Updated or Unchanged); otherwise null</returns>
     internal RowState? AcceptSaved(EntityBaseCore entity, Action? readBack, bool deletionSkipped = false)
     {
         // The snapshot belongs to the record, so the edits are taken before the record is forgotten
-        var written = IsWritten(entity);
+        var kept = IsKept(entity);
         var edits =
-            written && ReferenceEquals(entity, _appliedEntity) ? EditsMadeSinceApplied() : null;
+            kept && ReferenceEquals(entity, _appliedEntity) ? EditsMadeSinceApplied() : null;
         ForgetApplied();
 
-        if (entity.IsRemoved)
+        if (IsSavedDeletion(entity))
         {
             if (deletionSkipped)
             {
@@ -4996,11 +5482,16 @@ public abstract class EditModelBaseCore
 
         RowState? settled = null;
 
-        if (written)
+        if (kept)
         {
             readBack?.Invoke();
             var promotes = edits is not null && RestoreEditsMadeSinceApplied(edits);
-            settled = promotes ? RowState.Updated : RowState.Unchanged;
+            settled = entity.RowState switch
+            {
+                RowState.Added => RowState.Added,
+                RowState.Unchanged when !promotes => RowState.Unchanged,
+                _ => RowState.Updated,
+            };
 
             if (IsRemoved)
             {
@@ -5013,6 +5504,12 @@ public abstract class EditModelBaseCore
             else
             {
                 RowState = settled.Value;
+
+                if (entity.IsRemoved)
+                {
+                    // Marked on the entity after the save had dealt with the row, so the next save deletes it
+                    MarkRemoved();
+                }
             }
 
             // Putting a tracked row back restores the state before the removal, and the save has just settled what that is
@@ -5085,7 +5582,7 @@ public abstract class EditModelBaseCore
     /// <param name="deletionSkipped">Whether a save hook skipped the deletion of the recorded entity.</param>
     internal void SettleMovedRow(bool deletionSkipped)
     {
-        if (_appliedEntity is { IsRemoved: true } && !deletionSkipped)
+        if (AppliedRowDeletion && !deletionSkipped)
         {
             SettleTakenRow();
         }
@@ -6412,7 +6909,7 @@ public abstract class EditModelBaseCore
                     if (
                         accessor() is { } child
                         && (child.BuiltIn is null || ReferenceEquals(child.BuiltIn, place))
-                        && (!child.IsDiscardedNewRow || child.AppliedRowWritten)
+                        && (!child.IsDiscardedNewRow || child.AppliedRowKept)
                     )
                     {
                         child.AcceptSavedApplied();
@@ -9484,10 +9981,14 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     {
         bool Saved(T item) => item.AppliedRow is not null && isSaved(item);
 
-        bool DeletionSaved(T item) =>
-            Saved(item) && item.AppliedRow!.IsRemoved && !deletionSkipped(item.AppliedRow);
+        // The caller goes by where the entity is, and a deleted child can be added back to the entity it left, so the save's own
+        // answer that it deleted the row comes first
+        bool Skipped(T item) =>
+            item.AppliedRow is not { IsKeptBySave: false } && deletionSkipped(item.AppliedRow!);
 
-        bool Written(T item) => Saved(item) && item.AppliedRowWritten;
+        bool DeletionSaved(T item) => Saved(item) && item.AppliedRowDeletion && !Skipped(item);
+
+        bool Written(T item) => Saved(item) && item.AppliedRowKept;
 
         // A new row built for a save that is not this one may have been stored by it, so it waits for that acceptance
         bool Discarded(T item) =>
@@ -9500,15 +10001,15 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         var leaving = this.Where(Leaves).ToList();
         var accepting = this.Where(item => !Leaves(item) && Saved(item)).ToList();
         var skippedDeletions = accepting
-            .Where(item => item.AppliedRow!.IsRemoved && deletionSkipped(item.AppliedRow))
+            .Where(item => item.AppliedRowDeletion && Skipped(item))
             .ToHashSet(ReferenceEqualityComparer.Instance);
         var tracked = RemovedItems;
         var untracked = tracked.Where(Leaves).ToList();
         var acceptingTracked = tracked
-            .Where(item => !Leaves(item) && Saved(item) && !item.AppliedRow!.IsRemoved)
+            .Where(item => !Leaves(item) && Saved(item) && !item.AppliedRowDeletion)
             .ToList();
         var skippedTracked = tracked
-            .Where(item => !Leaves(item) && Saved(item) && item.AppliedRow!.IsRemoved)
+            .Where(item => !Leaves(item) && Saved(item) && item.AppliedRowDeletion)
             .ToList();
 
         TakeOutDeparted(leaving);
@@ -9533,7 +10034,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
             item.AcceptSavedApplied();
         }
 
-        SettleMovedRows(isSaved, item => item.SettleMovedRow(deletionSkipped(item.AppliedRow!)));
+        SettleMovedRows(isSaved, item => item.SettleMovedRow(Skipped(item)));
     }
 
     /// <summary>Settles an element leaving the collection because its deletion was saved: a discarded new row forgets its records, and any other row becomes a discarded row whose subtree is marked the way <see cref="EditModelBaseCore.MarkDescendantAdded"/> marks it</summary>
@@ -11219,7 +11720,7 @@ public interface IRemoteRepositoryCore<TEntity, TKey>
     /// <param name="entity">The entity to save (the aggregate root).</param>
     /// <param name="options">How the save cascades and handles a missing row or a concurrent modification (<c>null</c> uses <see cref="SaveOptions.Default"/>).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The number of records saved and the operations a save hook skipped.</returns>
+    /// <returns>The number of records saved, the operations a save hook skipped, and the entities deleted.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="SaveOptions.Mode"/> is not a defined member.</exception>
     Task<SaveResult> SaveAsync(
         TEntity entity,
@@ -11231,7 +11732,7 @@ public interface IRemoteRepositoryCore<TEntity, TKey>
     /// <param name="entities">The list of entities to save (the aggregate roots).</param>
     /// <param name="options">How the save cascades and handles a missing row or a concurrent modification (<c>null</c> uses <see cref="SaveOptions.Default"/>).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The number of records saved and the operations a save hook skipped.</returns>
+    /// <returns>The number of records saved, the operations a save hook skipped, and the entities deleted.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="SaveOptions.Mode"/> is not a defined member.</exception>
     Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
@@ -11806,28 +12307,47 @@ public sealed class SkippedOperation
     public string? HookTypeName { get; }
 }
 
-/// <summary>The outcome of a graph save (<c>SaveAsync</c>): the number of records saved and the operations a save hook skipped.</summary>
+/// <summary>The outcome of a graph save (<c>SaveAsync</c>): the number of records saved, the operations a save hook skipped, and the entities deleted.</summary>
 public sealed class SaveResult
 {
     /// <summary>Initializes a new instance.</summary>
     /// <param name="count">The number of records saved.</param>
     /// <param name="skipped">The operations a save hook skipped, in the order the hooks were called.</param>
-    public SaveResult(int count, IReadOnlyList<SkippedOperation> skipped)
+    /// <param name="deleted">The entities the save deleted (see <see cref="Deleted"/>).</param>
+    public SaveResult(int count, IReadOnlyList<SkippedOperation> skipped, IReadOnlyList<EntityBaseCore> deleted)
     {
         ArgumentNullException.ThrowIfNull(skipped);
+        ArgumentNullException.ThrowIfNull(deleted);
 
         Count = count;
         Skipped = skipped;
+        Deleted = deleted;
     }
 
     /// <summary>Gets the result of a save that had nothing to write.</summary>
-    public static SaveResult Empty { get; } = new(0, []);
+    public static SaveResult Empty { get; } = new(0, [], []);
 
     /// <summary>Gets the number of records saved.</summary>
     public int Count { get; }
 
     /// <summary>Gets the operations a save hook skipped, in the order the hooks were called (empty when every operation ran).</summary>
     public IReadOnlyList<SkippedOperation> Skipped { get; }
+
+    /// <summary>Gets the entities the save deleted, each once and in no particular order (empty when it deleted none).</summary>
+    /// <remarks>
+    /// <para>
+    /// These are the instances handed to the save, or added to its graph by a save hook: the ones marked
+    /// <see cref="RowState.Removed"/>, and with <see cref="SaveOptions.CascadeDelete"/> the ones below them, whatever their
+    /// RowState - a new row that was never stored and one whose row was gone already included. A row the database deleted on its own, through a foreign key's
+    /// ON DELETE or a trigger, is not among them.
+    /// </para>
+    /// <para>
+    /// A remote server tells its client which rows were deleted from this list, and the client takes the ones marked
+    /// <see cref="RowState.Removed"/> out of their parents' collections, so a repository that implements <c>SaveAsync</c>
+    /// itself must fill it.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<EntityBaseCore> Deleted { get; }
 }
 
 /// <summary>The exception a graph save throws when <see cref="SaveOptions.RequireAllOperations"/> is set and a save hook's Before declines an operation.</summary>
@@ -11962,10 +12482,21 @@ public static class SqlTransactions
 /// <remarks>
 /// <para>
 /// Both methods have default implementations, so implement only the one you need. <see cref="BeforeSaveAsync"/> is called
-/// immediately before each entity's operation (Insert/Update/Delete); returning <see cref="SaveHookDecision.Skip"/> skips just
-/// that single operation (other rows continue) and reports it in <see cref="SaveResult.Skipped"/>. <see cref="AfterSaveAsync"/> is called immediately after the operation, before commit,
+/// once for each operation (Insert/Update/Delete), for every row of the save before the first row is written; returning
+/// <see cref="SaveHookDecision.Skip"/> skips just that single operation (other rows continue) and reports it in
+/// <see cref="SaveResult.Skipped"/>. <see cref="AfterSaveAsync"/> is called after the operation, before commit,
 /// together with an <see cref="ISaveHookContext"/> that participates in the same transaction (throwing an exception rolls
 /// back the entire save).
+/// </para>
+/// <para>
+/// A hook can edit any row of the graph; mark the row with <c>MarkUpdated()</c> as code outside a hook does. What
+/// <see cref="BeforeSaveAsync"/> changes is saved by the same save, a row that was unchanged until then included (its own
+/// hooks are called for it). What <see cref="AfterSaveAsync"/> changes in a row the save writes is written once more before
+/// the commit, without calling the hooks again; a row the save does not write stays updated for the next save.
+/// </para>
+/// <para>
+/// A hook for a base type (<c>ISaveHook&lt;EntityBase&gt;</c>) is called for the rows of every table, after the hooks of the
+/// table itself. When a hook of the table skips the operation, the hooks of the base types are not called.
 /// </para>
 /// <para>
 /// Hooks fire only for <c>SaveAsync</c> (graph save, both overloads); direct calls to <c>InsertAsync</c> / <c>UpdateAsync</c> /
@@ -11974,18 +12505,16 @@ public static class SqlTransactions
 /// safe via a DB constraint error followed by a full rollback.
 /// </para>
 /// </remarks>
-/// <typeparam name="TEntity">The entity type the hook targets.</typeparam>
+/// <typeparam name="TEntity">The entity type the hook targets (a base type of the entities targets all of them).</typeparam>
 public interface ISaveHook<TEntity>
     where TEntity : EntityBaseCore
 {
-    /// <summary>Called immediately before the operation (<see cref="SaveHookDecision.Skip"/> skips that single operation; the default proceeds).</summary>
+    /// <summary>Called before the save writes its first row (<see cref="SaveHookDecision.Skip"/> skips that single operation; the default proceeds).</summary>
     /// <param name="entity">The entity being saved.</param>
     /// <param name="operation">
     /// The operation about to be performed (Insert/Update/Delete), decided from the entity's RowState before the hook is
-    /// called. Rewriting that RowState from inside the hook is not a supported way to redirect the save: whether the change
-    /// is picked up is not guaranteed and differs between the backends. Returning <see cref="SaveHookDecision.Skip"/> is the supported way to stop
-    /// an operation - it is what <see cref="AfterSaveAsync"/> reflects, since that one reports the operation actually
-    /// performed.
+    /// called. Rewriting the RowState of a row whose hook was called already does not redirect its operation: a removal
+    /// marked that way is left for the next save. Return <see cref="SaveHookDecision.Skip"/> to stop an operation.
     /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see cref="SaveHookDecision.Proceed"/> to proceed with the operation, <see cref="SaveHookDecision.Skip"/> to skip it.</returns>
@@ -11995,8 +12524,10 @@ public interface ISaveHook<TEntity>
         CancellationToken cancellationToken = default
     ) => Task.FromResult(SaveHookDecision.Proceed);
 
-    /// <summary>Called immediately after the operation, before commit (the default does nothing; <paramref name="context"/> participates in the same transaction).</summary>
+    /// <summary>Called after the operation, before commit (the default does nothing; <paramref name="context"/> participates in the same transaction).</summary>
     /// <remarks>
+    /// The primary key of a row the save writes must not be changed here: the save then fails and rolls back, as it cannot
+    /// tell which row the entity stands for.
     /// Because this runs before the commit, a rowversion (concurrency token) property still holds the value the entity was
     /// read with: the version the database assigned during this save is written back only after the commit succeeds.
     /// </remarks>
@@ -12136,8 +12667,11 @@ public sealed class ServiceProviderSaveHookRegistry(IServiceProvider serviceProv
     public ISaveHookInvoker? GetInvoker(Type entityType) =>
         _invokers.GetOrAdd(entityType, BuildInvoker);
 
+    /// <summary>Builds the invoker surface of a type from the hooks registered for it and for its base types (null when there are none).</summary>
+    private ISaveHookInvoker? BuildInvoker(Type entityType) => SaveHookInvokers.Combine(entityType, BuildOwnInvoker);
+
     /// <summary>Resolves <c>IEnumerable&lt;ISaveHook&lt;entityType&gt;&gt;</c> and builds the invoker surface when at least one hook exists (null otherwise).</summary>
-    private ISaveHookInvoker? BuildInvoker(Type entityType)
+    private ISaveHookInvoker? BuildOwnInvoker(Type entityType)
     {
         var hookType = typeof(ISaveHook<>).MakeGenericType(entityType);
         var enumerableType = typeof(IEnumerable<>).MakeGenericType(hookType);
@@ -12176,8 +12710,11 @@ public sealed class SaveHookRegistry : ISaveHookRegistry
     private readonly Dictionary<Type, object> _hooks = new();
     private readonly Dictionary<Type, ISaveHookInvoker> _invokers = new();
 
+    /// <summary>The invokers resolved so far, each with the hooks of the base types.</summary>
+    private readonly ConcurrentDictionary<Type, ISaveHookInvoker?> _resolved = new();
+
     /// <summary>Adds a hook for <typeparamref name="TEntity"/> and returns this registry so that calls can be chained.</summary>
-    /// <typeparam name="TEntity">The entity type the hook targets.</typeparam>
+    /// <typeparam name="TEntity">The entity type the hook targets (a base type of the entities targets all of them).</typeparam>
     /// <param name="hook">The hook to add (hooks for the same type fire in the order they were added).</param>
     public SaveHookRegistry Add<TEntity>(ISaveHook<TEntity> hook)
         where TEntity : EntityBaseCore
@@ -12193,14 +12730,89 @@ public sealed class SaveHookRegistry : ISaveHookRegistry
         var hooks = (List<ISaveHook<TEntity>>)registered;
         hooks.Add(hook);
 
-        // Rebuild the invoker so that a hook added after the registry was already used still takes effect
+        // Rebuild the invoker, and forget the ones resolved with it, so that a hook added after the registry was already
+        // used still takes effect
         _invokers[typeof(TEntity)] = new SaveHookInvoker<TEntity>(hooks);
+        _resolved.Clear();
         return this;
     }
 
-    /// <summary>Returns the invoker surface for the given type (<c>null</c> when no hook was added for it).</summary>
+    /// <summary>Returns the invoker surface for the given type (<c>null</c> when no hook was added for it or a base type of it).</summary>
     public ISaveHookInvoker? GetInvoker(Type entityType) =>
-        _invokers.TryGetValue(entityType, out var invoker) ? invoker : null;
+        _resolved.GetOrAdd(entityType, type => SaveHookInvokers.Combine(type, _invokers.GetValueOrDefault));
+}
+
+/// <summary>Puts the hooks of an entity type and those of its base types together.</summary>
+/// <remarks>
+/// A hook registered for a base type (<c>ISaveHook&lt;EntityBase&gt;</c>) runs for the rows of every table. The hooks of the
+/// table come first, then those of the base types from the nearest to <see cref="EntityBaseCore"/>.
+/// </remarks>
+internal static class SaveHookInvokers
+{
+    /// <summary>Combines the invokers <paramref name="ownInvokerOf"/> gives for the type and each of its base types (null when it gives none).</summary>
+    public static ISaveHookInvoker? Combine(Type entityType, Func<Type, ISaveHookInvoker?> ownInvokerOf)
+    {
+        var invokers = new List<ISaveHookInvoker>();
+
+        for (
+            var type = entityType;
+            type is not null && typeof(EntityBaseCore).IsAssignableFrom(type);
+            type = type.BaseType
+        )
+        {
+            if (ownInvokerOf(type) is { } invoker)
+            {
+                invokers.Add(invoker);
+            }
+        }
+
+        return invokers.Count switch
+        {
+            0 => null,
+            1 => invokers[0],
+            _ => new CombinedInvoker(invokers),
+        };
+    }
+
+    /// <summary>Calls the hooks of several types in turn, as one row of hooks.</summary>
+    private sealed class CombinedInvoker(IReadOnlyList<ISaveHookInvoker> invokers) : ISaveHookInvoker
+    {
+        /// <summary>Calls Before, short-circuiting on the first skip (the hooks of the types that follow are not called).</summary>
+        public async Task<(SaveHookDecision Decision, Type? DecliningHook)> InvokeBeforeAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken
+        )
+        {
+            foreach (var invoker in invokers)
+            {
+                var answer = await invoker
+                    .InvokeBeforeAsync(entity, operation, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (!answer.Decision.Proceeds)
+                {
+                    return answer;
+                }
+            }
+
+            return (SaveHookDecision.Proceed, null);
+        }
+
+        /// <summary>Calls After of every type in turn.</summary>
+        public async Task InvokeAfterAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken
+        )
+        {
+            foreach (var invoker in invokers)
+            {
+                await invoker.InvokeAfterAsync(entity, operation, context, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 }
 
 /// <summary>Typed implementation that invokes the hooks for <typeparamref name="TEntity"/> in registration order (the concrete <see cref="ISaveHookInvoker"/>).</summary>
@@ -12254,6 +12866,35 @@ public sealed class SaveHookInvoker<TEntity>(IEnumerable<ISaveHook<TEntity>> hoo
             await hook.AfterSaveAsync(typed, operation, context, cancellationToken).ConfigureAwait(false);
         }
     }
+}
+
+/// <summary>Keeps the value a column property holds and tells whether the property still holds it (what a save wrote, or what a request sent).</summary>
+public static class ColumnValueComparison
+{
+    /// <summary>
+    /// Compares two values as a column holds them: an array by its content, and a <see cref="DateTimeOffset"/> by its instant
+    /// and its offset (a value object by the value inside it).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DateTimeOffset.Equals(DateTimeOffset)"/> compares the instants only, so a value that changes nothing but
+    /// the offset would count as unchanged and never be written, while the column stores the offset.
+    /// </remarks>
+    public static bool AreEqual(object? left, object? right)
+    {
+        left = SqlParameterValue.Unwrap(left);
+        right = SqlParameterValue.Unwrap(right);
+
+        return (left, right) switch
+        {
+            (DateTimeOffset leftOffset, DateTimeOffset rightOffset) => leftOffset.EqualsExact(rightOffset),
+            (Array, Array) => StructuralComparisons.StructuralEqualityComparer.Equals(left, right),
+            _ => Equals(left, right),
+        };
+    }
+
+    /// <summary>Takes a value apart from the entity (an array is copied, as the caller's code can write into it).</summary>
+    public static object? Copy(object? value) =>
+        SqlParameterValue.Unwrap(value) is Array array ? array.Clone() : value;
 }
 
 /// <summary>Helper that unwraps values passed to SQL parameters into raw values (converts value objects to their underlying values, into types SqlClient can handle).</summary>
@@ -14883,14 +15524,13 @@ public sealed record RemoteInsertResult(Dictionary<string, JsonElement>? Values)
 /// <remarks><paramref name="Values"/> is carried for a successful update only, as in <see cref="RemoteInsertResult"/>; a client refuses a successful update without it.</remarks>
 public sealed record RemoteUpdateResult(bool Updated, Dictionary<string, JsonElement>? Values);
 
-/// <summary>Response body of a graph save (the affected row count, the operations a save hook skipped, and the column values of the rows the save wrote).</summary>
+/// <summary>Response body of a graph save (the affected row count, the operations a save hook skipped, and the state and the column values each row ends up with).</summary>
 /// <remarks>
 /// <para>
 /// <paramref name="SkippedRows"/> lists the operations the server's save hooks skipped, in the order the hooks were called
 /// (<see cref="SaveResult.Skipped"/>), each told by the position of its row (<see cref="RemoteSkippedRow"/>). The client
-/// builds its own <see cref="SaveResult.Skipped"/> from it, leaves those rows' states alone and keeps a deleted child whose
-/// delete was skipped in its parent's collection, exactly as on a direct connection. A client refuses a response without
-/// it, or with a position outside the rows it sent or named twice.
+/// builds its own <see cref="SaveResult.Skipped"/> from it. A client refuses a response without it, or with a position
+/// outside the rows it sent or named twice.
 /// </para>
 /// <para>
 /// <paramref name="Saved"/> carries, for every row that is not deleted, in the order <see cref="RemoteEntityGraph.CollectSaveRows"/>
@@ -14902,7 +15542,12 @@ public sealed record RemoteUpdateResult(bool Updated, Dictionary<string, JsonEle
 /// <para>
 /// <see cref="Unsaved"/> carries the values of the rows the save leaves with their changes - the deleted rows and the rows
 /// a hook skipped - so that what a server-side hook's Before wrote to them reaches the client, as it reaches the entity on a
-/// direct connection.
+/// direct connection. It also carries the ones of the rows the save kept although they were sent for deletion, or below a row
+/// that was, because a hook took the mark off: <paramref name="Saved"/> lists the graph as it was received, without them.
+/// </para>
+/// <para>
+/// <see cref="States"/> and <see cref="Deleted"/> are told apart because neither follows from the other: a row a hook marked
+/// removed after the save had written it is Removed and still stored, and a row deleted below its parent keeps its own state.
 /// </para>
 /// </remarks>
 public sealed record RemoteSaveResult(
@@ -14914,19 +15559,36 @@ public sealed record RemoteSaveResult(
     /// <summary>
     /// For every row <see cref="RemoteEntityGraph.CollectAllRows"/> lists in the graph the server received (before the save),
     /// the column values the server's entity holds after the save when the row still carries its changes (a deleted row, or
-    /// one a hook skipped), and <c>null</c> for the rest.
+    /// one a hook skipped) or when <see cref="Saved"/> has no place for it although the save kept it (one sent for deletion, or
+    /// below a row that was, after a hook took the mark off), and <c>null</c> for the rest.
     /// </summary>
     /// <remarks>
     /// Matched by position, like <see cref="Saved"/>, and refused the same way when it is missing or its number does not
     /// match the rows the client sent.
     /// </remarks>
     public List<Dictionary<string, JsonElement>?>? Unsaved { get; init; }
+
+    /// <summary>The RowState every row <see cref="RemoteEntityGraph.CollectAllRows"/> lists holds after the save, the unchanged ones included.</summary>
+    /// <remarks>
+    /// Matched by position and refused like <see cref="Unsaved"/>. It carries what the server's save hooks did to the states:
+    /// a row a hook edited or marked removed without the save writing it still has its changes on the client, for the next save.
+    /// </remarks>
+    public List<RowState>? States { get; init; }
+
+    /// <summary>The positions, among the rows <see cref="RemoteEntityGraph.CollectAllRows"/> lists, of the rows the save deleted.</summary>
+    /// <remarks>
+    /// The client takes the ones that end up Removed out of the collections of the parents the save kept, as a save on a direct
+    /// connection does; one deleted below its parent while it was Unchanged stays in the other collections that hold it. With
+    /// the skipped deletions, the list also tells the client which rows the save reached. A client refuses a response without
+    /// the list, or with a position outside the rows it sent or named twice.
+    /// </remarks>
+    public List<int>? Deleted { get; init; }
 }
 
 /// <summary>
 /// Shared reflection over an entity graph for remote transport: the tables the server collects after a save for the client
-/// to act on - the positions of the rows (<see cref="RemoteSkippedRow"/>) a save hook skipped, and the column values of the
-/// rows the save wrote and of the rows it left unsaved.
+/// to act on - the positions of the rows (<see cref="RemoteSkippedRow"/>) a save hook skipped and of the rows the save
+/// deleted, the state of every row, and the column values of the rows the save wrote and of the rows it left unsaved.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -14972,15 +15634,46 @@ public static class RemoteEntityGraph
         return values;
     }
 
+    /// <summary>Keeps the column values an entity is sent with, for <see cref="ColumnsChangedSince"/> (client side).</summary>
+    /// <remarks>An array is copied, as the caller can write into it while the response is on its way.</remarks>
+    internal static object?[] KeepColumnValues(EntityBaseCore entity) =>
+        [.. ColumnProperties(entity.GetType()).Select(property => ColumnValueComparison.Copy(property.GetValue(entity)))];
+
+    /// <summary>Names the columns that no longer hold the value <see cref="KeepColumnValues"/> kept (client side).</summary>
+    /// <remarks>A <see cref="DateTime"/> of another kind with the same ticks is no change: the transport does not carry the kind.</remarks>
+    internal static IReadOnlySet<string> ColumnsChangedSince(EntityBaseCore entity, object?[] sent)
+    {
+        var properties = ColumnProperties(entity.GetType());
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var index = 0; index < properties.Length; index++)
+        {
+            if (!ColumnValueComparison.AreEqual(sent[index], properties[index].GetValue(entity)))
+            {
+                changed.Add(properties[index].Name);
+            }
+        }
+
+        return changed;
+    }
+
     /// <summary>Writes column values a save response carried back to the entity (client side; a name the entity does not have as a column is ignored).</summary>
-    public static void WriteColumnValues(EntityBaseCore entity, Dictionary<string, JsonElement> values)
+    /// <param name="entity">The entity the values belong to.</param>
+    /// <param name="values">The values the response carried, keyed by property name.</param>
+    /// <param name="keep">The columns that keep the value they have: the caller changed them after the request was sent.</param>
+    public static void WriteColumnValues(
+        EntityBaseCore entity,
+        Dictionary<string, JsonElement> values,
+        IReadOnlySet<string> keep
+    )
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(values);
+        ArgumentNullException.ThrowIfNull(keep);
 
         foreach (var property in ColumnProperties(entity.GetType()))
         {
-            if (values.TryGetValue(property.Name, out var value))
+            if (!keep.Contains(property.Name) && values.TryGetValue(property.Name, out var value))
             {
                 property.SetValue(
                     entity,
@@ -14988,6 +15681,55 @@ public static class RemoteEntityGraph
                 );
             }
         }
+    }
+
+    /// <summary>
+    /// Merges the column values the response carries for one entity the graph holds in several places, which the server read
+    /// as separate rows (client side)
+    /// </summary>
+    /// <remarks>
+    /// A column takes the first value that differs from the one sent: a save hook that edited one of the server's rows left the
+    /// others at the values they were sent with.
+    /// </remarks>
+    /// <param name="entity">The entity the values belong to.</param>
+    /// <param name="sent">The values <see cref="KeepColumnValues"/> kept.</param>
+    /// <param name="values">The values per place, the one to prefer first.</param>
+    internal static Dictionary<string, JsonElement> MergeColumnValues(
+        EntityBaseCore entity,
+        object?[] sent,
+        IReadOnlyList<Dictionary<string, JsonElement>> values
+    )
+    {
+        var properties = ColumnProperties(entity.GetType());
+        var merged = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+
+        for (var index = 0; index < properties.Length; index++)
+        {
+            var property = properties[index];
+
+            foreach (var candidate in values)
+            {
+                if (!candidate.TryGetValue(property.Name, out var value))
+                {
+                    continue;
+                }
+
+                merged.TryAdd(property.Name, value);
+
+                if (
+                    !ColumnValueComparison.AreEqual(
+                        sent[index],
+                        value.Deserialize(property.PropertyType, RemoteJson.Options)
+                    )
+                )
+                {
+                    merged[property.Name] = value;
+                    break;
+                }
+            }
+        }
+
+        return merged;
     }
 
     /// <summary>Lists the rows of the graphs to be saved that are not deleted, in cascade order, so that the save's values can be matched with them by position.</summary>
@@ -15038,21 +15780,19 @@ public static class RemoteEntityGraph
 
     /// <summary>Pairs the rows of the saved graphs with the values a save response carried, by position (client side).</summary>
     /// <remarks>
-    /// The rows are listed by <see cref="CollectSaveRows"/>, as the server lists them. A response without the values, or
+    /// The rows are the ones <see cref="CollectSaveRows"/> listed before sending, as the server lists them. A response without the values, or
     /// with a number of values that does not match the number of rows, comes from a server generated by another version of
     /// QuickER and is refused with <see cref="InvalidOperationException"/>: the save has committed on the server, but the
     /// values - the row versions among them - cannot be written back to the rows they belong to.
     /// </remarks>
-    /// <param name="roots">The roots that were saved, in the order they were sent (null elements are passed over).</param>
-    /// <param name="cascade">Whether the save cascaded to the children.</param>
+    /// <param name="rows">The rows <see cref="CollectSaveRows"/> listed before the request was sent.</param>
     /// <param name="saved">The values the response carried.</param>
     public static List<(EntityBaseCore Entity, Dictionary<string, JsonElement>? Values)> MatchSavedValues(
-        IEnumerable<EntityBaseCore?> roots,
-        bool cascade,
+        IReadOnlyList<EntityBaseCore> rows,
         List<Dictionary<string, JsonElement>?>? saved
     )
     {
-        var rows = CollectSaveRows(roots, cascade);
+        ArgumentNullException.ThrowIfNull(rows);
 
         if (saved is null || rows.Count != saved.Count)
         {
@@ -15233,18 +15973,35 @@ public static class RemoteEntityGraph
     private static extern object MemberwiseCloneOf(object row);
 
     /// <summary>
-    /// Reads, after the save, the column values of the rows <see cref="CollectAllRows"/> listed before it that still carry
-    /// their changes - a deleted row, or one a hook skipped - and <c>null</c> for the rest (server side).
+    /// Reads, after the save, the column values <see cref="RemoteSaveResult.Unsaved"/> carries: the ones of the rows that still
+    /// carry their changes, and of the rows the save kept although <see cref="CollectSaveRows"/> did not list them (server side).
     /// </summary>
-    public static List<Dictionary<string, JsonElement>?> ReadUnsavedValues(IReadOnlyList<EntityBaseCore> rows)
+    /// <remarks>
+    /// A row deleted while it was Unchanged, along with the parent above it, is <c>null</c>, so a deletion does not make the
+    /// response carry the rows below it.
+    /// </remarks>
+    /// <param name="graph">The graphs as they stood before the save.</param>
+    /// <param name="deleted">The positions <see cref="DeletedRowsOf"/> tells.</param>
+    /// <param name="skippedRows">The skipped operations <see cref="SkippedRowsOf"/> tells.</param>
+    public static List<Dictionary<string, JsonElement>?> ReadUnsavedValues(
+        RemoteGraphShape graph,
+        IReadOnlyList<int> deleted,
+        IReadOnlyList<RemoteSkippedRow> skippedRows
+    )
     {
-        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(deleted);
+        ArgumentNullException.ThrowIfNull(skippedRows);
 
-        var values = new List<Dictionary<string, JsonElement>?>(rows.Count);
+        var (isWalked, isDeletion) = graph.ReachedPlaces(deleted, skippedRows);
+        var values = new List<Dictionary<string, JsonElement>?>(graph.AllRows.Count);
 
-        foreach (var row in rows)
+        for (var place = 0; place < graph.AllRows.Count; place++)
         {
-            values.Add(row.HasChanges ? ReadColumnValues(row) : null);
+            var row = graph.AllRows[place];
+            // Sent for deletion, or below a row that was, but kept because a hook took the mark off
+            var isKeptAfterAll = !graph.IsSaved(place) && isWalked[place] && !isDeletion[place];
+            values.Add(row.HasChanges || isKeptAfterAll ? ReadColumnValues(row) : null);
         }
 
         return values;
@@ -15255,14 +16012,14 @@ public static class RemoteEntityGraph
     /// A response without these values, or with a number of them that does not match the number of rows, is refused as in
     /// <see cref="MatchSavedValues"/>.
     /// </remarks>
-    /// <param name="roots">The roots that were saved, in the order they were sent (null elements are passed over).</param>
+    /// <param name="rows">The rows <see cref="CollectAllRows"/> listed before the request was sent.</param>
     /// <param name="unsaved">The values the response carried.</param>
     public static List<(EntityBaseCore Entity, Dictionary<string, JsonElement>? Values)> MatchUnsavedValues(
-        IEnumerable<EntityBaseCore?> roots,
+        IReadOnlyList<EntityBaseCore> rows,
         List<Dictionary<string, JsonElement>?>? unsaved
     )
     {
-        var rows = CollectAllRows(roots);
+        ArgumentNullException.ThrowIfNull(rows);
 
         if (unsaved is null || rows.Count != unsaved.Count)
         {
@@ -15277,6 +16034,47 @@ public static class RemoteEntityGraph
         }
 
         return matches;
+    }
+
+    /// <summary>Reads, after the save, the states of the rows <see cref="CollectAllRows"/> listed before it (server side).</summary>
+    /// <param name="rows">The rows <see cref="CollectAllRows"/> listed before the save.</param>
+    public static List<RowState> ReadStates(IReadOnlyList<EntityBaseCore> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        return rows.Select(row => row.RowState).ToList();
+    }
+
+    /// <summary>Tells the rows a save deleted by their positions in the rows <see cref="CollectAllRows"/> listed before the save (server side; in ascending order)</summary>
+    /// <remarks>
+    /// A deleted entity that is not among the listed rows is left out: a server-side hook added it, so the client holds no row
+    /// to take out of a collection.
+    /// </remarks>
+    /// <param name="rows">The rows <see cref="CollectAllRows"/> listed before the save.</param>
+    /// <param name="result">The result of the save.</param>
+    public static List<int> DeletedRowsOf(IReadOnlyList<EntityBaseCore> rows, SaveResult result)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(result);
+
+        var positions = new List<int>(result.Deleted.Count);
+
+        if (result.Deleted.Count == 0)
+        {
+            return positions;
+        }
+
+        var deleted = new HashSet<EntityBaseCore>(result.Deleted, ReferenceEqualityComparer.Instance);
+
+        for (var position = 0; position < rows.Count; position++)
+        {
+            if (deleted.Contains(rows[position]))
+            {
+                positions.Add(position);
+            }
+        }
+
+        return positions;
     }
 
     /// <summary>Tells the operations a save skipped by the positions of their rows in the rows <see cref="CollectAllRows"/> listed before the save (server side; in the order of <see cref="SaveResult.Skipped"/>)</summary>
@@ -15319,24 +16117,25 @@ public static class RemoteEntityGraph
 
     /// <summary>Finds the rows of the saved graphs that the skipped operations a save response carried name by position (client side; in the order the response lists them)</summary>
     /// <remarks>
-    /// The rows are listed by <see cref="CollectAllRows"/>, as the server lists them. A response without the list, or with a
+    /// The rows are the ones <see cref="CollectAllRows"/> listed before sending, as the server lists them. A response without the list, or with a
     /// position outside the rows or one that names a row twice, comes from a server generated by another version of QuickER
     /// and is refused with <see cref="InvalidOperationException"/>: the save has committed on the server, but which rows it
     /// left unsaved cannot be told.
     /// </remarks>
-    /// <param name="roots">The roots that were saved, in the order they were sent (null elements are passed over).</param>
+    /// <param name="rows">The rows <see cref="CollectAllRows"/> listed before the request was sent.</param>
     /// <param name="skippedRows">The skipped operations the response carried.</param>
     public static List<(EntityBaseCore Entity, RemoteSkippedRow Row)> MatchSkippedRows(
-        IEnumerable<EntityBaseCore?> roots,
+        IReadOnlyList<EntityBaseCore> rows,
         List<RemoteSkippedRow>? skippedRows
     )
     {
+        ArgumentNullException.ThrowIfNull(rows);
+
         if (skippedRows is null)
         {
             throw MismatchedResponse(nameof(RemoteSaveResult.SkippedRows), 0, null);
         }
 
-        var rows = CollectAllRows(roots);
         var seen = new HashSet<int>();
         var matches = new List<(EntityBaseCore Entity, RemoteSkippedRow Row)>(skippedRows.Count);
 
@@ -15344,12 +16143,7 @@ public static class RemoteEntityGraph
         {
             if (row is null || row.Position < 0 || row.Position >= rows.Count || !seen.Add(row.Position))
             {
-                throw new InvalidOperationException(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"The server's response names the skipped row at position {row?.Position.ToString(CultureInfo.InvariantCulture) ?? "null"}, which is not one of the {rows.Count} rows sent or is named twice. The server and the client were generated by different versions of QuickER; regenerate both from the same version."
-                    )
-                );
+                throw MismatchedPosition("skipped", row?.Position, rows.Count);
             }
 
             matches.Add((rows[row.Position], row));
@@ -15357,6 +16151,45 @@ public static class RemoteEntityGraph
 
         return matches;
     }
+
+    /// <summary>Finds the rows of the saved graphs that a save response names as deleted by position (client side; each entity once)</summary>
+    /// <remarks>
+    /// A response without the list, or with a position outside the rows or one named twice, is refused as in
+    /// <see cref="MatchSkippedRows"/>.
+    /// </remarks>
+    /// <param name="rows">The rows <see cref="CollectAllRows"/> listed before the request was sent.</param>
+    /// <param name="deleted">The positions the response carried.</param>
+    internal static HashSet<EntityBaseCore> MatchDeletedRows(IReadOnlyList<EntityBaseCore> rows, List<int>? deleted)
+    {
+        if (deleted is null)
+        {
+            throw MismatchedResponse(nameof(RemoteSaveResult.Deleted), 0, null);
+        }
+
+        var seen = new HashSet<int>();
+        var matches = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
+
+        foreach (var position in deleted)
+        {
+            if (position < 0 || position >= rows.Count || !seen.Add(position))
+            {
+                throw MismatchedPosition("deleted", position, rows.Count);
+            }
+
+            matches.Add(rows[position]);
+        }
+
+        return matches;
+    }
+
+    /// <summary>The exception for a save response that names a row by a position this client did not send, or twice (client side).</summary>
+    private static InvalidOperationException MismatchedPosition(string kind, int? position, int count) =>
+        new(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"The server's response names the {kind} row at position {position?.ToString(CultureInfo.InvariantCulture) ?? "null"}, which is not one of the {count} rows sent or is named twice. The server and the client were generated by different versions of QuickER; regenerate both from the same version."
+            )
+        );
 
     /// <summary>
     /// The exception for a save or write response that does not carry what this client reads (client side): the response
@@ -15417,6 +16250,310 @@ public static class RemoteEntityGraph
 }
 
 /// <summary>
+/// The shape of the graphs a remote save handles, as they stood before the save: the rows in the order both sides count
+/// them, and where each of them hangs. Both sides build it, so they tell the rows the save reached the same way.
+/// </summary>
+/// <remarks>
+/// It works with places, not entities: an entity the caller's graph holds in several places is a separate row in each of
+/// them on the server, and the save may reach one of them and not another.
+/// </remarks>
+public sealed class RemoteGraphShape
+{
+    private readonly bool _cascadeSave;
+    private readonly bool _cascadeDelete;
+
+    /// <summary>One entry for each place of <see cref="AllRows"/>.</summary>
+    private readonly List<Place> _places = [];
+
+    /// <summary>Whether the graph of the root being listed has changes.</summary>
+    private bool _isInChangedGraph;
+
+    /// <summary>Lists the rows of the graphs to be saved.</summary>
+    /// <param name="roots">The roots to be saved, in the order they are sent (null elements are passed over).</param>
+    /// <param name="cascadeSave">Whether the save cascades to the children.</param>
+    /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
+    public RemoteGraphShape(IReadOnlyCollection<EntityBaseCore?> roots, bool cascadeSave, bool cascadeDelete)
+    {
+        ArgumentNullException.ThrowIfNull(roots);
+        _cascadeSave = cascadeSave;
+        _cascadeDelete = cascadeDelete;
+        AllRows = RemoteEntityGraph.CollectAllRows(roots);
+
+        var walk = new GraphSaveWalk();
+
+        foreach (var root in roots)
+        {
+            if (root is not null)
+            {
+                _isInChangedGraph = GraphSaveWalk.HasChanges(root, cascadeSave);
+                ListPlaces(root, parent: -1, isSaved: !root.IsRemoved, walk);
+            }
+        }
+    }
+
+    /// <summary>Every row of the graphs, in the order <see cref="RemoteEntityGraph.CollectAllRows"/> lists them.</summary>
+    public IReadOnlyList<EntityBaseCore> AllRows { get; }
+
+    /// <summary>Tells whether <see cref="RemoteEntityGraph.CollectSaveRows"/> lists the row at a place.</summary>
+    internal bool IsSaved(int place) => _places[place].IsSaved;
+
+    /// <summary>Tells whether the row at a place belongs to a root the save took up (it passes over a root whose graph has no changes).</summary>
+    internal bool IsInChangedGraph(int place) => _places[place].IsInChangedGraph;
+
+    /// <summary>Tells the places the save reached, and the ones where it deleted the row or a hook skipped the deletion.</summary>
+    /// <remarks>
+    /// The outcome of the save decides, not the states before it: a server-side hook may have marked a row for deletion, or
+    /// taken the mark off, before the save reached the rows below it.
+    /// </remarks>
+    /// <param name="deleted">The positions of the rows the save deleted.</param>
+    /// <param name="skippedRows">The operations the save skipped.</param>
+    internal (bool[] IsWalked, bool[] IsDeletion) ReachedPlaces(
+        IReadOnlyList<int> deleted,
+        IReadOnlyList<RemoteSkippedRow> skippedRows
+    )
+    {
+        var isDeletion = new bool[_places.Count];
+
+        foreach (var position in deleted)
+        {
+            isDeletion[position] = true;
+        }
+
+        foreach (var skip in skippedRows)
+        {
+            isDeletion[skip.Position] |= skip.Operation == SaveOperation.Delete;
+        }
+
+        var isWalked = new bool[_places.Count];
+
+        for (var place = 0; place < _places.Count; place++)
+        {
+            // A parent comes before the rows below it. A deletion takes them along only when it cascades
+            var parent = _places[place].Parent;
+            isWalked[place] = parent < 0 || (isWalked[parent] && (isDeletion[parent] ? _cascadeDelete : _cascadeSave));
+        }
+
+        return (isWalked, isDeletion);
+    }
+
+    /// <summary>Lists <paramref name="entity"/> and every row below it, in the order of <see cref="AllRows"/>.</summary>
+    private void ListPlaces(EntityBaseCore entity, int parent, bool isSaved, GraphSaveWalk walk)
+    {
+        var place = _places.Count;
+        _places.Add(new Place(parent, isSaved, _isInChangedGraph));
+
+        foreach (var child in walk.ChildrenOf(entity))
+        {
+            ListPlaces(child, place, isSaved && _cascadeSave && !child.IsRemoved, walk);
+        }
+    }
+
+    /// <param name="Parent">The place of the parent, or -1 for a root.</param>
+    /// <param name="IsSaved">Whether <see cref="RemoteEntityGraph.CollectSaveRows"/> lists the row here.</param>
+    /// <param name="IsInChangedGraph">Whether the graph of its root had changes, so that the save did not pass over the root.</param>
+    private readonly record struct Place(int Parent, bool IsSaved, bool IsInChangedGraph);
+}
+
+/// <summary>
+/// The graphs a remote save sends, as they stood when the request was built: the rows in the order the server counts them,
+/// each row's state, and its column values. <see cref="Accept"/> finalizes exactly these rows.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The caller can go on editing the graph while the response is on its way. The response answers the graph that was sent, so
+/// its values go to the rows that were sent, wherever they are now, and what the caller did meanwhile stays: a column
+/// changed since keeps its value and leaves the row Updated, a row marked for deletion stays Removed, and a row added since
+/// is none of these rows, so it stays Added for the next save.
+/// </para>
+/// <para>
+/// Only the rows the save walked are finalized. The rows below a kept row without the cascade save, and the ones below a row
+/// sent as Removed without the cascade delete, keep the state and the values they have.
+/// </para>
+/// </remarks>
+internal sealed class RemoteSentGraph
+{
+    private readonly bool _cascadeSave;
+    private readonly RemoteGraphShape _shape;
+    private readonly List<EntityBaseCore> _saveRows;
+
+    private readonly Dictionary<EntityBaseCore, SentRow> _sent = new(ReferenceEqualityComparer.Instance);
+
+    /// <param name="roots">The roots to be saved, in the order they are sent (null elements are passed over).</param>
+    /// <param name="cascadeSave">Whether the save cascades to the children.</param>
+    /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
+    public RemoteSentGraph(IReadOnlyCollection<EntityBaseCore?> roots, bool cascadeSave, bool cascadeDelete)
+    {
+        _cascadeSave = cascadeSave;
+        _shape = new RemoteGraphShape(roots, cascadeSave, cascadeDelete);
+        _saveRows = RemoteEntityGraph.CollectSaveRows(roots, cascadeSave);
+
+        for (var place = 0; place < AllRows.Count; place++)
+        {
+            var row = AllRows[place];
+
+            if (_sent.TryGetValue(row, out var sent))
+            {
+                sent.Places.Add(place);
+            }
+            else
+            {
+                _sent.Add(row, new SentRow(row.RowState, RemoteEntityGraph.KeepColumnValues(row), [place]));
+            }
+        }
+    }
+
+    /// <summary>Every row sent, in the order <see cref="RemoteEntityGraph.CollectAllRows"/> lists them.</summary>
+    public IReadOnlyList<EntityBaseCore> AllRows => _shape.AllRows;
+
+    /// <summary>
+    /// Finalizes the rows after a successful save (as GraphSaveOperations.Settle does on a direct connection) and writes the
+    /// values the response carried back to them.
+    /// </summary>
+    /// <remarks>
+    /// A row takes the state the response carries unless the caller gave it another one since. A deleted child that ends
+    /// up Removed leaves the collections of the parents the save kept; one marked for deletion since was not deleted, so it
+    /// stays.
+    /// </remarks>
+    /// <param name="result">The response. One that does not match the rows sent is refused before anything changes.</param>
+    /// <returns>The skipped operations with their rows, in the order the response lists them, and the deleted rows.</returns>
+    /// <exception cref="InvalidOperationException">The response comes from a server generated by another version of QuickER.</exception>
+    public (List<(EntityBaseCore Entity, RemoteSkippedRow Row)> Skipped, List<EntityBaseCore> Deleted) Accept(
+        RemoteSaveResult result
+    )
+    {
+        var saved = RemoteEntityGraph.MatchSavedValues(_saveRows, result.Saved);
+        var unsaved = RemoteEntityGraph.MatchUnsavedValues(AllRows, result.Unsaved);
+        var skipped = RemoteEntityGraph.MatchSkippedRows(AllRows, result.SkippedRows);
+        var deleted = RemoteEntityGraph.MatchDeletedRows(AllRows, result.Deleted);
+        var states = result.States;
+
+        if (states is null || states.Count != AllRows.Count)
+        {
+            throw RemoteEntityGraph.MismatchedResponse(nameof(RemoteSaveResult.States), AllRows.Count, states?.Count);
+        }
+
+        var skippedRows = new Dictionary<EntityBaseCore, SaveOperation>(ReferenceEqualityComparer.Instance);
+
+        foreach (var (row, skip) in skipped)
+        {
+            skippedRows.TryAdd(row, skip.Operation);
+        }
+
+        var values = new List<Dictionary<string, JsonElement>?>(AllRows.Count);
+        var nextSaved = 0;
+
+        for (var place = 0; place < AllRows.Count; place++)
+        {
+            // A row carries its values in one of the two lists
+            var savedValues = _shape.IsSaved(place) ? saved[nextSaved++].Values : null;
+            values.Add(savedValues ?? unsaved[place].Values);
+        }
+
+        var (walkedPlaces, _) = _shape.ReachedPlaces(result.Deleted!, result.SkippedRows!);
+
+        foreach (var (row, sent) in _sent)
+        {
+            // The server read an entity held in several places as separate rows, and a save hook may have changed one of them
+            var walked = sent
+                .Places.Where(place => walkedPlaces[place])
+                .OrderByDescending(place => StrengthOf(states[place]))
+                .ToList();
+
+            if (walked.Count == 0)
+            {
+                continue;
+            }
+
+            var changed = RemoteEntityGraph.ColumnsChangedSince(row, sent.Values);
+            var state = states[walked[0]];
+            SettleState(row, sent.State, state, changed.Count > 0, deleted.Contains(row));
+
+            // As GraphSaveOperations.Settle marks the rows on a direct connection: a skipped row keeps the mark an earlier save
+            // gave it, and the save passes over a root whose graph has no changes. The response does not tell which rows the
+            // server wrote, so a row sent with changes counts as written
+            if (deleted.Contains(row))
+            {
+                GraphConsistency.SettleRow(row, isKept: false, isWritten: false);
+            }
+            else if (!skippedRows.ContainsKey(row) && walked.Any(_shape.IsInChangedGraph))
+            {
+                GraphConsistency.SettleRow(row, isKept: true, isWritten: sent.State is RowState.Added or RowState.Updated);
+            }
+
+            // The deleted and the skipped rows get theirs too, so what a server-side hook's Before wrote to them reaches the client
+            var carried = walked.Select(place => values[place]).OfType<Dictionary<string, JsonElement>>().ToList();
+
+            if (carried.Count > 0)
+            {
+                RemoteEntityGraph.WriteColumnValues(
+                    row,
+                    carried.Count == 1 ? carried[0] : RemoteEntityGraph.MergeColumnValues(row, sent.Values, carried),
+                    changed
+                );
+            }
+        }
+
+        if (_cascadeSave && deleted.Count > 0)
+        {
+            foreach (var (row, sent) in _sent)
+            {
+                // The parents the save kept: not deleted, nor kept only because a hook skipped the deletion
+                if (
+                    sent.Places.Any(place => walkedPlaces[place])
+                    && !deleted.Contains(row)
+                    && !(skippedRows.TryGetValue(row, out var operation) && operation == SaveOperation.Delete)
+                )
+                {
+                    CascadeCollections.RemoveDeletedChildren(row, child => !deleted.Contains(child));
+                }
+            }
+        }
+
+        return (skipped, [.. deleted]);
+    }
+
+    /// <summary>
+    /// Gives a row the state the save left it with, or Updated when the save left it Unchanged and a column changed since;
+    /// another state the caller gave it since stays, except Unchanged on a row whose columns changed
+    /// </summary>
+    private static void SettleState(
+        EntityBaseCore row,
+        RowState sentState,
+        RowState state,
+        bool hasChangedColumns,
+        bool isDeleted
+    )
+    {
+        if (row.RowState == sentState)
+        {
+            row.RowState =
+                state == RowState.Unchanged && hasChangedColumns && !isDeleted ? RowState.Updated : state;
+        }
+        else if (row.RowState == RowState.Unchanged && hasChangedColumns)
+        {
+            // Marked Unchanged since, but no longer holding what was saved: the next save has to write it, or to report that
+            // the row is gone
+            row.RowState = RowState.Updated;
+        }
+    }
+
+    /// <summary>Orders the states the server's rows of one entity ended up with: the one that leaves the most to the next save wins.</summary>
+    private static int StrengthOf(RowState state) =>
+        state switch
+        {
+            RowState.Removed => 3,
+            RowState.Updated => 2,
+            RowState.Added => 1,
+            _ => 0,
+        };
+
+    /// <param name="State">The state the row was sent with.</param>
+    /// <param name="Values">The column values it was sent with.</param>
+    /// <param name="Places">Its positions in <see cref="AllRows"/>.</param>
+    private sealed record SentRow(RowState State, object?[] Values, List<int> Places);
+}
+
+/// <summary>
 /// Common base class for client implementations that call the remote surface (<see cref="IRemoteRepositoryCore{TEntity, TKey}"/>) over HTTP + JSON.
 /// </summary>
 /// <remarks>
@@ -15428,10 +16565,10 @@ public static class RemoteEntityGraph
 /// </para>
 /// <para>
 /// After a successful graph save (Save), the local entities' RowState is finalized with the same semantics as a direct
-/// connection (<c>EntityGraphSaver.AcceptChanges</c>), so swapping direct and remote implementations does not change
-/// the post-save state transitions. A row whose save a server-side hook declined (<c>ISaveHook</c>'s Before returning
-/// <c>false</c>) travels back in the response and keeps its state, so it is still pending on the next save just as it
-/// would be on a direct connection.
+/// connection (<c>GraphSaveOperations.Settle</c>), so swapping direct and remote implementations does not change
+/// the post-save state transitions. The response carries the state each row holds on the server after the save, so a row
+/// whose save a server-side hook declined (<c>ISaveHook</c>'s Before returning <c>false</c>), or one a hook edited without
+/// the save writing it, is still pending on the next save just as it would be on a direct connection.
 /// </para>
 /// <para>
 /// The concurrency policy (<see cref="ConcurrencyMode"/>) travels with the request, and Update / Save responses carry the
@@ -15901,6 +17038,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     {
         ArgumentNullException.ThrowIfNull(entity);
 
+        var sent = RemoteEntityGraph.KeepColumnValues(entity);
         var result = await InvokeMutatingAsync<RemoteInsertResult>(
             "Insert",
             new RemoteEntityRequest<TEntity>(entity),
@@ -15911,7 +17049,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         // The values the server's entity holds after the insert, the row version among them
         var values =
             result.Values ?? throw RemoteEntityGraph.MismatchedResponse(nameof(RemoteInsertResult.Values), 1, null);
-        RemoteEntityGraph.WriteColumnValues(entity, values);
+        RemoteEntityGraph.WriteColumnValues(entity, values, RemoteEntityGraph.ColumnsChangedSince(entity, sent));
     }
 
     /// <summary>Updates an entity (returns true when a matching row was updated).</summary>
@@ -15932,6 +17070,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         // (they are excluded from the server-side UPDATE and would be lost silently)
         UnboundedBinaryColumns.ThrowIfExcludedAssigned(entity);
 
+        var sent = RemoteEntityGraph.KeepColumnValues(entity);
         var result = await InvokeMutatingAsync<RemoteUpdateResult>(
             "Update",
             new RemoteUpdateRequest<TEntity>(entity, mode),
@@ -15943,7 +17082,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         {
             var values =
                 result.Values ?? throw RemoteEntityGraph.MismatchedResponse(nameof(RemoteUpdateResult.Values), 1, null);
-            RemoteEntityGraph.WriteColumnValues(entity, values);
+            RemoteEntityGraph.WriteColumnValues(entity, values, RemoteEntityGraph.ColumnsChangedSince(entity, sent));
         }
 
         return result.Updated;
@@ -15984,26 +17123,18 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         GuardUnboundedBinaryOnSave(entity, cascadeSave, new GraphSaveWalk());
 
         // The rows are listed before sending, so a "SaveRejected" error can name the declined row by its position
+        var sent = new RemoteSentGraph([entity], cascadeSave, cascadeDelete);
         var result = await InvokeMutatingAsync<RemoteSaveResult>(
             "Save",
             new RemoteSaveRequest<TEntity>(RemoteEntityGraph.ToSend(entity), cascadeSave, cascadeDelete, insertWhenUpdateMissing, mode, options.RequireAllOperations),
             cancellationToken,
-            RemoteEntityGraph.CollectAllRows([entity])
+            sent.AllRows
         ).ConfigureAwait(false);
 
-        // As with a direct connection (EntityGraphSaver), finalize the local RowState after a successful save,
-        // leaving the rows it reported as skipped alone.
-        // The saved values and the skipped rows are paired with the rows before anything changes, and the saved values
-        // are written back last (the row versions among them); the values of the rows the save left with their changes
-        // (deleted, or skipped by a hook) follow, so what a server-side hook wrote to them reaches the client too, without
-        // touching their RowState
-        var matches = RemoteEntityGraph.MatchSavedValues([entity], cascadeSave, result.Saved);
-        var unsaved = RemoteEntityGraph.MatchUnsavedValues([entity], result.Unsaved);
-        var skipped = RemoteEntityGraph.MatchSkippedRows([entity], result.SkippedRows);
-        AcceptChanges(entity, cascadeSave, SkippedEntities(skipped), new GraphSaveWalk());
-        WriteBackSavedValues(matches);
-        WriteBackSavedValues(unsaved);
-        return ResultOf(result.Affected, skipped);
+        // The rows are the ones listed before sending, so what the caller did to the graph while the response was on its way
+        // neither shifts a value to another row nor is lost (see RemoteSentGraph)
+        var (skipped, deleted) = sent.Accept(result);
+        return ResultOf(result.Affected, skipped, deleted);
     }
 
     /// <summary>Saves multiple aggregate roots together in a single transaction (atomic: all succeed or all roll back).</summary>
@@ -16037,6 +17168,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             }
         }
 
+        var sent = new RemoteSentGraph(list, cascadeSave, cascadeDelete);
         var result = await InvokeMutatingAsync<RemoteSaveResult>(
             "SaveMany",
             new RemoteSaveManyRequest<TEntity>(
@@ -16048,26 +17180,13 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                 options.RequireAllOperations
             ),
             cancellationToken,
-            RemoteEntityGraph.CollectAllRows(list)
+            sent.AllRows
         ).ConfigureAwait(false);
 
-        var matches = RemoteEntityGraph.MatchSavedValues(list, cascadeSave, result.Saved);
-        var unsaved = RemoteEntityGraph.MatchUnsavedValues(list, result.Unsaved);
-        var skipped = RemoteEntityGraph.MatchSkippedRows(list, result.SkippedRows);
-        var skippedEntities = SkippedEntities(skipped);
-
-        foreach (var entity in list)
-        {
-            if (entity is not null)
-            {
-                AcceptChanges(entity, cascadeSave, skippedEntities, new GraphSaveWalk());
-            }
-        }
-
-        WriteBackSavedValues(matches);
-        WriteBackSavedValues(unsaved);
-
-        return ResultOf(result.Affected, skipped);
+        // The rows are the ones listed before sending, so what the caller did to the graph while the response was on its way
+        // neither shifts a value to another row nor is lost (see RemoteSentGraph)
+        var (skipped, deleted) = sent.Accept(result);
+        return ResultOf(result.Affected, skipped, deleted);
     }
 
     /// <summary>Verifies that no updated (Updated) entity in the graph to save still carries values in unbounded binary columns (same child-direction traversal as AcceptChanges).</summary>
@@ -16095,27 +17214,16 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         }
     }
 
-    /// <summary>Gets the rows the response named as skipped by a hook (reference equality)</summary>
-    private static HashSet<EntityBaseCore> SkippedEntities(
-        List<(EntityBaseCore Entity, RemoteSkippedRow Row)> skipped
-    )
-    {
-        var rows = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
-
-        foreach (var (entity, _) in skipped)
-        {
-            rows.Add(entity);
-        }
-
-        return rows;
-    }
-
-    /// <summary>Builds the result of a remote save from the row count and the skipped rows the response carried</summary>
+    /// <summary>Builds the result of a remote save from the row count, the skipped rows and the deleted rows the response carried</summary>
     /// <remarks>
     /// Called after the saved values are written back, so the key each skipped row reports is the one it holds after the
     /// save, as on a direct connection. The type of the declining hook stays on the server (<c>null</c>).
     /// </remarks>
-    private static SaveResult ResultOf(int affected, List<(EntityBaseCore Entity, RemoteSkippedRow Row)> skipped) =>
+    private static SaveResult ResultOf(
+        int affected,
+        List<(EntityBaseCore Entity, RemoteSkippedRow Row)> skipped,
+        List<EntityBaseCore> deleted
+    ) =>
         new(
             affected,
             skipped
@@ -16126,63 +17234,9 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
                     match.Row.Reason,
                     hookTypeName: null
                 ))
-                .ToList()
+                .ToList(),
+            deleted
         );
-
-    /// <summary>Writes back the column values the response carried (<see cref="RemoteSaveResult.Saved"/> or <see cref="RemoteSaveResult.Unsaved"/>), leaving RowState alone.</summary>
-    /// <remarks>The values are matched by position, so a key a server-side hook changed does not stop them reaching their row.</remarks>
-    private static void WriteBackSavedValues(
-        List<(EntityBaseCore Entity, Dictionary<string, JsonElement>? Values)> matches
-    )
-    {
-        foreach (var (entity, values) in matches)
-        {
-            if (values is not null)
-            {
-                RemoteEntityGraph.WriteColumnValues(entity, values);
-            }
-        }
-    }
-
-    /// <summary>Finalizes saved entities to Unchanged after commit (same semantics as the direct-connection EntityGraphSaver.AcceptChanges).</summary>
-    /// <remarks>
-    /// Deleted (Removed) entities keep their state. Rows the response reported as skipped - a save hook's Before declined
-    /// them on the server, so no INSERT or UPDATE was performed - keep their state as well, exactly as they do on a direct
-    /// connection, and a deleted child whose delete was skipped stays in its parent's collection. Both are told by
-    /// <paramref name="skippedRows"/>, the rows the response named by position. When cascading, the child-direction
-    /// [NavigationReference] navigations are finalized recursively.
-    /// </remarks>
-    private static void AcceptChanges(
-        EntityBaseCore entity,
-        bool cascade,
-        HashSet<EntityBaseCore> skippedRows,
-        GraphSaveWalk walk
-    )
-    {
-        if (entity.IsRemoved)
-        {
-            return;
-        }
-
-        // A skipped row had no INSERT / UPDATE performed on the server, so its RowState is left untouched
-        if (!skippedRows.Contains(entity))
-        {
-            entity.MarkUnchanged();
-        }
-
-        if (!cascade)
-        {
-            return;
-        }
-
-        foreach (var child in walk.ChildrenOf(entity))
-        {
-            AcceptChanges(child, true, skippedRows, walk);
-        }
-
-        // The children the save deleted leave the collection (they stay Removed themselves), as with a direct connection
-        CascadeCollections.RemoveDeletedChildren(entity, skippedRows.Contains);
-    }
 
     /// <summary>Serializes the primary key into a string for the URL query (<c>?id=</c>) using the same JSON rules as the envelopes (value objects use their wrapped value, numbers as-is, strings/Guids quoted).</summary>
     /// <remarks>Carries the URL-encoded JSON representation of the key value. The server restores it with the same settings (<c>RemoteJson.Options</c>), so it round-trips regardless of dialect or value objects.</remarks>

@@ -49,6 +49,12 @@ public interface ISqliteColumnEdgeBackend
     /// <summary>読む口の名前と、その口で 1 行を読む手（どの口も同じ 1 行を読む）</summary>
     IReadOnlyList<(string Path, Func<Task<EdgeRow>> ReadAsync)> Paths(ulong id);
 
+    /// <summary>1 行をグラフ保存し、After フックで <c>flags</c> の列だけを変える</summary>
+    /// <param name="row">保存する行</param>
+    /// <param name="stored">保存先にある行か（真なら読んだ行の更新、偽なら挿入）</param>
+    /// <param name="flags">After フックが <c>flags</c> へ入れる値</param>
+    Task SaveWithAfterHookAsync(EdgeRow row, bool stored, EdgeFlags flags);
+
     /// <summary>単一値（<c>ExecuteScalarSqlAsync</c>）</summary>
     Task<TResult?> ScalarAsync<TResult>(string sql);
 
@@ -67,7 +73,7 @@ public interface ISqliteColumnEdgeBackend
 /// </remarks>
 public static class SqliteColumnEdgeRows
 {
-    /// <summary>表の DDL（decimal の列は REAL の親和性を持つ綴り）</summary>
+    /// <summary>表の DDL（decimal の列は REAL の親和性を持つ綴り）と、UPDATE の文が触った列の記録</summary>
     public const string Ddl = """
         CREATE TABLE "column_edges" (
             "id" INTEGER NOT NULL PRIMARY KEY,
@@ -77,6 +83,16 @@ public static class SqliteColumnEdgeRows
             "wrapped_counter" INTEGER NULL,
             "flags" INTEGER NOT NULL
         );
+        CREATE TABLE "edge_updates" ("kind" TEXT NOT NULL);
+        CREATE TRIGGER "edge_values_updated"
+            AFTER UPDATE OF "amount", "wrapped_amount", "counter", "wrapped_counter" ON "column_edges"
+        BEGIN
+            INSERT INTO "edge_updates" ("kind") VALUES ('values');
+        END;
+        CREATE TRIGGER "edge_flags_updated" AFTER UPDATE OF "flags" ON "column_edges"
+        BEGIN
+            INSERT INTO "edge_updates" ("kind") VALUES ('flags');
+        END;
         """;
 
     /// <summary>生 SQL のエンティティ取得の口の名前</summary>
@@ -111,6 +127,8 @@ public static class SqliteColumnEdgeRows
                     read: -89682580614258.578m
                 ),
                 .. UnsignedValues.Select(value => UnsignedRow(value.Key, value.Value)),
+                AfterHookRow("insert", stored: false),
+                AfterHookRow("update", stored: true),
                 UnreadableDecimalRow("beyond-decimal", "1e300"),
                 UnreadableDecimalRow("infinity", "9e999"),
                 Row(
@@ -220,6 +238,58 @@ public static class SqliteColumnEdgeRows
                 await AssertEveryPathAsync(backend, written);
             }
         );
+
+    /// <summary>端の値を持つ行の保存で、After フックがほかの列だけを変える行</summary>
+    /// <param name="name">行の名前</param>
+    /// <param name="stored">保存先にある行の更新か（偽なら挿入）</param>
+    private static ScenarioRow<Func<ISqliteColumnEdgeBackend, Task>> AfterHookRow(
+        string name,
+        bool stored
+    ) =>
+        Row(
+            $"after-hook-edits-another-column-{name}",
+            "15 桁を超える decimal と long を超える ulong を持つ行の保存で After フックがほかの列だけを変えると、その列だけをもう 1 度書く（変えていない端の値を「変わった」と読まない）",
+            async backend =>
+            {
+                var row = new EdgeRow(
+                    ulong.MaxValue,
+                    1234567890123456.8m,
+                    12345678901234.56m,
+                    ulong.MaxValue,
+                    1UL << 63,
+                    EdgeFlags.None
+                );
+
+                if (stored)
+                {
+                    await backend.InsertAsync(row);
+                }
+
+                await backend.SaveWithAfterHookAsync(row, stored, EdgeFlags.All);
+
+                // 更新の保存は、行の全部の列を書く 1 文が先に付く
+                (await CountAsync("values"))
+                    .Should()
+                    .Be(stored ? 1 : 0);
+                (await CountAsync("flags")).Should().Be(stored ? 2 : 1);
+                await AssertEveryPathAsync(
+                    backend,
+                    row with
+                    {
+                        WrappedAmount = 12345678901234.561m,
+                        Flags = EdgeFlags.All,
+                    }
+                );
+
+                Task<int> CountAsync(string kind) =>
+                    backend.ScalarAsync<int>(
+                        $"SELECT COUNT(*) FROM \"edge_updates\" WHERE \"kind\" = '{kind}'"
+                    );
+            }
+        ) with
+        {
+            Tag = RowTag.Ledger("m7-hook-edits-written-row"),
+        };
 
     /// <summary>decimal に入らない実数を持つ列を、全部の口で読む行</summary>
     /// <param name="name">値の名前</param>

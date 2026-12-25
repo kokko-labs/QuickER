@@ -47,18 +47,59 @@ public sealed class ValueConversionAdoSqliteColumnEdgePlainRuntimeTests
     public Task ColumnEdgeRow_Holds(string id) => SqliteColumnEdgeRows.RunAsync(this, id);
 
     async Task ISqliteColumnEdgeBackend.InsertAsync(EdgeRow row) =>
-        await Edges.InsertAsync(
-            new PlainEdgeEntity
-            {
-                Id = row.Id,
-                Amount = row.Amount,
-                WrappedAmount = row.WrappedAmount,
-                Counter = row.Counter,
-                WrappedCounter = row.WrappedCounter,
-                Flags = row.Flags,
-            },
-            Ct
+        await Edges.InsertAsync(New(row), Ct);
+
+    async Task ISqliteColumnEdgeBackend.SaveWithAfterHookAsync(
+        EdgeRow row,
+        bool stored,
+        EdgeFlags flags
+    )
+    {
+        var repository = new PlainEdgeRepository(
+            Connections,
+            new SaveHookRegistry().Add(new FlagsOnAfter(flags))
         );
+
+        if (stored)
+        {
+            var read = (await repository.GetByIdAsync(row.Id, Ct))!;
+            read.MarkUpdated();
+            await repository.SaveAsync(read, cancellationToken: Ct);
+
+            return;
+        }
+
+        var added = New(row);
+        added.MarkAdded();
+        await repository.SaveAsync(added, cancellationToken: Ct);
+    }
+
+    /// <summary>書いた後に <c>flags</c> の列だけを変えるフック</summary>
+    private sealed class FlagsOnAfter(EdgeFlags flags) : ISaveHook<PlainEdgeEntity>
+    {
+        public Task AfterSaveAsync(
+            PlainEdgeEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            entity.Flags = flags;
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private static PlainEdgeEntity New(EdgeRow row) =>
+        new()
+        {
+            Id = row.Id,
+            Amount = row.Amount,
+            WrappedAmount = row.WrappedAmount,
+            Counter = row.Counter,
+            WrappedCounter = row.WrappedCounter,
+            Flags = row.Flags,
+        };
 
     IReadOnlyList<(string Path, Func<Task<EdgeRow>> ReadAsync)> ISqliteColumnEdgeBackend.Paths(
         ulong id
@@ -147,5 +188,7 @@ public sealed class PlainEdgeEntity : EntityBase
 }
 
 /// <summary>手書きのエンティティのリポジトリ</summary>
-public sealed class PlainEdgeRepository(ISqlConnectionFactory connectionFactory)
-    : SqliteRepository<PlainEdgeEntity, ulong>(connectionFactory);
+public sealed class PlainEdgeRepository(
+    ISqlConnectionFactory connectionFactory,
+    ISaveHookRegistry? saveHooks = null
+) : SqliteRepository<PlainEdgeEntity, ulong>(connectionFactory, saveHooks);

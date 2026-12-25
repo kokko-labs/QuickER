@@ -544,9 +544,8 @@ public sealed class EntitySaveMetadata
 /// </para>
 /// <para>
 /// A skip is recorded in exactly one place, <see cref="InvokeBeforeAsync"/>, as the Before hooks answer: the backends only
-/// act on its answer. The skipped entities (<see cref="Skipped"/>, by reference equality) tell the post-commit
-/// <c>AcceptChanges</c> which states to leave untouched, and the skipped operations, in the order the hooks were called,
-/// become <see cref="SaveResult.Skipped"/> (<see cref="ResultOf"/>).
+/// act on its answer. The skipped operations, in the order the hooks were called, become
+/// <see cref="SaveResult.Skipped"/> (<see cref="ResultOf"/>).
 /// </para>
 /// <para>
 /// A save that requires every operation to run (<see cref="SaveOptions.RequireAllOperations"/>) is stopped in the same
@@ -564,11 +563,25 @@ public sealed class SaveHookSession(
     private readonly ISaveHookRegistry _registry = registry;
     private readonly Func<EntityBaseCore, ISaveHookContext> _contextFactory = contextFactory;
     private readonly bool _requireAllOperations = requireAllOperations;
-    private readonly HashSet<EntityBaseCore> _skipped = new(ReferenceEqualityComparer.Instance);
     private readonly List<(EntityBaseCore Entity, SaveOperation Operation, string? Reason, string? HookTypeName)> _skips = new();
 
-    /// <summary>Gets the set of entities whose operation a Before hook skipped (reference equality). Used by AcceptChanges to leave states untouched.</summary>
-    public IReadOnlySet<EntityBaseCore> Skipped => _skipped;
+    /// <summary>Returns whether any of the rows a save writes has a save hook of its type.</summary>
+    public bool HasHooksFor(GraphSaveOperations operations)
+    {
+        var types = new HashSet<Type>();
+
+        foreach (var operation in operations.Operations)
+        {
+            var type = operation.Entity.GetType();
+
+            if (types.Add(type) && _registry.GetInvoker(type) is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Builds the result of a save from the rows it wrote and the operations the session's hooks skipped (none without a session).</summary>
     /// <remarks>
@@ -577,9 +590,10 @@ public sealed class SaveHookSession(
     /// </remarks>
     /// <param name="hooks">The session of the save (<c>null</c> when no hook was registered).</param>
     /// <param name="rows">The number of records saved.</param>
-    public static SaveResult ResultOf(SaveHookSession? hooks, int rows) =>
+    /// <param name="operations">The operations the save ran.</param>
+    public static SaveResult ResultOf(SaveHookSession? hooks, int rows, GraphSaveOperations operations) =>
         hooks is null || hooks._skips.Count == 0
-            ? new SaveResult(rows, [])
+            ? new SaveResult(rows, [], operations.DeletedRows)
             : new SaveResult(
                 rows,
                 hooks
@@ -590,7 +604,8 @@ public sealed class SaveHookSession(
                         skip.Reason,
                         skip.HookTypeName
                     ))
-                    .ToList()
+                    .ToList(),
+                operations.DeletedRows
             );
 
     private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
@@ -642,7 +657,6 @@ public sealed class SaveHookSession(
             return true;
         }
 
-        _skipped.Add(entity);
         _skips.Add((entity, operation, decision.Reason, decliningHook?.Name));
 
         if (_requireAllOperations)
@@ -713,59 +727,399 @@ public sealed class SaveHookSession(
     }
 }
 
+/// <summary>One row a graph save writes, and what the save does to it.</summary>
+/// <param name="entity">The row.</param>
+/// <param name="operation">The operation its Before hook was asked about.</param>
+/// <param name="hasStoredRow">Whether a deletion has a stored row to delete (false for a new row below a deleted one).</param>
+public sealed class GraphSaveOperation(
+    EntityBaseCore entity,
+    SaveOperation operation,
+    bool hasStoredRow
+)
+{
+    /// <summary>Gets the row.</summary>
+    public EntityBaseCore Entity { get; } = entity;
+
+    /// <summary>Gets or sets the operation: the one the Before hook was asked about, until the save sets the one it performed (an update switched to an insert).</summary>
+    public SaveOperation Operation { get; set; } = operation;
+
+    /// <summary>Gets whether a deletion has a stored row to delete. A new row was never stored: a DELETE by its key would remove another row holding the same key.</summary>
+    public bool HasStoredRow { get; } = hasStoredRow;
+}
+
+/// <summary>The rows a graph save writes, in the order it writes them, settled before the first of them is written.</summary>
+/// <remarks>
+/// <para>
+/// Every backend lists the operations here and then writes them, so all of them call the Before hooks in one sequence, with
+/// no row written yet, and agree on which rows a hook's edits reach.
+/// </para>
+/// <para>
+/// A Before hook can edit any row of the save. A row that was unchanged when the walk passed it and that a hook marked
+/// updated afterwards joins the save at its own place, after its own Before hook was asked: a value the save does not write
+/// must not be settled as saved. A row marked removed or added after the walk passed it keeps the mark for the next save,
+/// and a row whose Before hook was asked already is written with the values it holds when it is written.
+/// </para>
+/// </remarks>
+public sealed class GraphSaveOperations
+{
+    private readonly bool _cascadeSave;
+    private readonly bool _cascadeDelete;
+    private readonly GraphSaveOrder? _order;
+    private readonly GraphConsistency _consistency;
+    private readonly SaveHookSession? _hooks;
+    private readonly Func<EntityBaseCore, IEnumerable<EntityBaseCore>> _childrenOf;
+    private readonly CancellationToken _cancellationToken;
+    private readonly GraphSaveWalk _walk = new();
+
+    /// <summary>The places of the rows the walk reached, in the order they are written.</summary>
+    private readonly List<Place> _places = [];
+
+    private readonly HashSet<EntityBaseCore> _kept = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<EntityBaseCore> _deleted = new(ReferenceEqualityComparer.Instance);
+
+    private GraphSaveOperations(
+        bool cascadeSave,
+        bool cascadeDelete,
+        GraphSaveOrder? order,
+        GraphConsistency consistency,
+        SaveHookSession? hooks,
+        Func<EntityBaseCore, IEnumerable<EntityBaseCore>> childrenOf,
+        CancellationToken cancellationToken
+    )
+    {
+        _cascadeSave = cascadeSave;
+        _cascadeDelete = cascadeDelete;
+        _order = order;
+        _consistency = consistency;
+        _hooks = hooks;
+        _childrenOf = childrenOf;
+        _cancellationToken = cancellationToken;
+    }
+
+    /// <summary>Gets the operations to run, in order (a row a hook skipped is not among them).</summary>
+    public IReadOnlyList<GraphSaveOperation> Operations { get; private set; } = [];
+
+    /// <summary>Gets the rows the save deletes (a new row below a deleted one included, although it has no stored row).</summary>
+    public IReadOnlyList<EntityBaseCore> DeletedRows =>
+        [
+            .. Operations
+                .Where(operation => operation.Operation == SaveOperation.Delete)
+                .Select(operation => operation.Entity),
+        ];
+
+    /// <summary>Lists the operations of a save, filling the unset foreign keys and calling every Before hook on the way.</summary>
+    /// <param name="roots">The roots of the save, already known to have changes.</param>
+    /// <param name="cascadeSave">Whether the save walks the cascade children.</param>
+    /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
+    /// <param name="order">The stages the rows are written in (null when the save deletes nothing).</param>
+    /// <param name="consistency">The foreign keys to fill.</param>
+    /// <param name="hooks">The session of the save (null when no hook is registered).</param>
+    /// <param name="cancellationToken">The cancellation token handed to the hooks.</param>
+    /// <param name="childrenOf">Reads the cascade children of a row (null reads them off its navigations).</param>
+    public static async Task<GraphSaveOperations> CollectAsync(
+        IReadOnlyList<EntityBaseCore> roots,
+        bool cascadeSave,
+        bool cascadeDelete,
+        GraphSaveOrder? order,
+        GraphConsistency consistency,
+        SaveHookSession? hooks,
+        CancellationToken cancellationToken,
+        Func<EntityBaseCore, IEnumerable<EntityBaseCore>>? childrenOf = null
+    )
+    {
+        var operations = new GraphSaveOperations(
+            cascadeSave,
+            cascadeDelete,
+            order,
+            consistency,
+            hooks,
+            childrenOf ?? (static entity => entity.EnumerateCascadeChildren()),
+            cancellationToken
+        );
+
+        // Each stage starts from its own points: the roots, then the deleted rows, then the rows held back
+        foreach (var start in order?.StartingPoints ?? roots)
+        {
+            await operations.VisitAsync(start).ConfigureAwait(false);
+        }
+
+        if (hooks is not null)
+        {
+            await operations.AskEditedRowsAsync().ConfigureAwait(false);
+        }
+
+        operations.Operations =
+        [
+            .. operations._places.Where(place => place.Operation is not null).Select(place => place.Operation!),
+        ];
+        return operations;
+    }
+
+    /// <summary>
+    /// Settles the rows after the commit: the inserted and updated rows become <see cref="RowState.Unchanged"/>, and (when
+    /// cascading) the rows this save deleted leave the collections of the rows it kept
+    /// </summary>
+    /// <remarks>
+    /// Only what the save wrote is settled. A row it left alone keeps the state a hook gave it, and so does a written row a
+    /// hook marked removed: the next save deletes it.
+    /// </remarks>
+    public void Settle()
+    {
+        var deleted = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
+        var skipped = new HashSet<EntityBaseCore>(
+            _places.Where(place => place.IsSkipped).Select(place => place.Entity),
+            ReferenceEqualityComparer.Instance
+        );
+
+        foreach (var operation in Operations)
+        {
+            if (operation.Operation == SaveOperation.Delete)
+            {
+                deleted.Add(operation.Entity);
+            }
+            else if (!operation.Entity.IsRemoved)
+            {
+                operation.Entity.MarkUnchanged();
+            }
+        }
+
+        foreach (var place in _places)
+        {
+            // A row without anything to write is kept as well, and a skipped one keeps the mark an earlier save gave it
+            if (deleted.Contains(place.Entity))
+            {
+                GraphConsistency.SettleRow(place.Entity, isKept: false, isWritten: false);
+            }
+            else if (!skipped.Contains(place.Entity))
+            {
+                GraphConsistency.SettleRow(place.Entity, isKept: true, isWritten: place.Operation is not null);
+            }
+        }
+
+        if (!_cascadeSave || deleted.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var kept in _kept)
+        {
+            CascadeCollections.RemoveDeletedChildren(kept, child => !deleted.Contains(child));
+        }
+    }
+
+    /// <summary>Lists one row and the rows below it (a row the walk reached already is passed over).</summary>
+    private async Task VisitAsync(EntityBaseCore entity)
+    {
+        // An unchanged second instance of a row the save holds elsewhere is not written, whatever a hook does to it: the walk
+        // only goes below it
+        var isSecondInstance = _consistency.IsUntracked(entity);
+
+        if (entity.IsRemoved && !isSecondInstance)
+        {
+            await DeleteAsync(entity, _cascadeDelete).ConfigureAwait(false);
+            return;
+        }
+
+        if (_deleted.Contains(entity) || !_kept.Add(entity))
+        {
+            return;
+        }
+
+        // Inserts and updates write the row itself first, then the rows below it (their foreign keys reference its key)
+        var place = new Place(entity);
+        _places.Add(place);
+
+        if (isSecondInstance)
+        {
+            place.IsAsked = true;
+        }
+        else if (entity.IsAdded)
+        {
+            // An unset foreign key takes the parent's key as it stands now, after the parent's own Before hook
+            _consistency.Fill(entity);
+            await AskAsync(place, SaveOperation.Insert, hasStoredRow: false).ConfigureAwait(false);
+        }
+        else if (entity.IsUpdated)
+        {
+            await AskAsync(place, SaveOperation.Update, hasStoredRow: true).ConfigureAwait(false);
+        }
+
+        if (!_cascadeSave)
+        {
+            return;
+        }
+
+        foreach (var child in _walk.ChildrenOf(entity, _childrenOf(entity)))
+        {
+            // A deleted or held-back child starts a later stage (see GraphSaveOrder)
+            if (_order is null || !_order.Defers(child))
+            {
+                await VisitAsync(child).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>Lists the deletion of a row, after those of the rows below it when the deletion cascades.</summary>
+    private async Task DeleteAsync(EntityBaseCore entity, bool cascade)
+    {
+        if (!_deleted.Add(entity))
+        {
+            return;
+        }
+
+        if (cascade)
+        {
+            foreach (var child in _walk.ChildrenOf(entity, _childrenOf(entity)))
+            {
+                await DeleteAsync(child, cascade: true).ConfigureAwait(false);
+            }
+        }
+
+        // A skip leaves this row alone in place: the rows below it are deleted all the same
+        var place = new Place(entity);
+        _places.Add(place);
+        await AskAsync(place, SaveOperation.Delete, hasStoredRow: !entity.IsAdded).ConfigureAwait(false);
+    }
+
+    /// <summary>Asks the Before hooks of the rows a hook marked updated after the walk had passed them, until no such row is left (a hook asked here can edit further rows).</summary>
+    private async Task AskEditedRowsAsync()
+    {
+        bool asked;
+
+        do
+        {
+            asked = false;
+
+            foreach (var place in _places)
+            {
+                if (!place.IsAsked && place.Entity.IsUpdated && !_deleted.Contains(place.Entity))
+                {
+                    await AskAsync(place, SaveOperation.Update, hasStoredRow: true).ConfigureAwait(false);
+                    asked = true;
+                }
+            }
+        } while (asked);
+    }
+
+    /// <summary>Asks the Before hooks of a row once and lists its operation unless one of them skips it.</summary>
+    private async Task AskAsync(Place place, SaveOperation operation, bool hasStoredRow)
+    {
+        place.IsAsked = true;
+
+        if (
+            _hooks is null
+            || await _hooks.InvokeBeforeAsync(place.Entity, operation, _cancellationToken).ConfigureAwait(false)
+        )
+        {
+            place.Operation = new GraphSaveOperation(place.Entity, operation, hasStoredRow);
+        }
+        else
+        {
+            place.IsSkipped = true;
+        }
+    }
+
+    /// <summary>Where the walk reached a row: the operation goes here even when it is settled after the walk has passed.</summary>
+    private sealed class Place(EntityBaseCore entity)
+    {
+        public EntityBaseCore Entity { get; } = entity;
+
+        /// <summary>Whether the Before hooks were asked (once per row, whatever they answered).</summary>
+        public bool IsAsked { get; set; }
+
+        /// <summary>Whether a Before hook skipped the operation.</summary>
+        public bool IsSkipped { get; set; }
+
+        /// <summary>The operation to run (null for a row without changes and for a skipped one).</summary>
+        public GraphSaveOperation? Operation { get; set; }
+    }
+}
+
+/// <summary>The keys and the column values a save wrote, kept while the After hooks run so that the save can write once more what they change.</summary>
+/// <remarks>
+/// <para>
+/// An After hook can edit a row the save has written already. Settling such a row as saved without writing it would lose the
+/// edit: the next save sees no change. So the columns that differ from what was written are written again before the commit.
+/// The After hooks are not called for that write, and it does not count as a saved record.
+/// </para>
+/// <para>
+/// Which columns count is the backend's to say: the ones an UPDATE writes, which leaves out the primary key, the columns the
+/// database assigns and the excluded binary columns.
+/// </para>
+/// </remarks>
+public sealed class WrittenRowValues
+{
+    private readonly List<WrittenRow> _rows = [];
+    private readonly Dictionary<EntityBaseCore, WrittenRow> _rowOf = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Keeps the primary key of a row the save is going to insert or update.</summary>
+    public void KeepKey(EntityBaseCore entity, IReadOnlyList<PropertyInfo> key)
+    {
+        var row = new WrittenRow(entity, key);
+        _rows.Add(row);
+        _rowOf[entity] = row;
+    }
+
+    /// <summary>Keeps the values of <paramref name="columns"/> as the save writes them (call <see cref="KeepKey"/> first).</summary>
+    public void Keep(EntityBaseCore entity, IReadOnlyList<PropertyInfo> columns) => _rowOf[entity].Keep(columns);
+
+    /// <summary>Lists the rows whose columns no longer hold the values written, with those columns.</summary>
+    /// <exception cref="InvalidOperationException">The primary key of a row was changed after the save began to write.</exception>
+    public IReadOnlyList<(EntityBaseCore Entity, IReadOnlyList<PropertyInfo> Columns)> ChangedRows()
+    {
+        var changed = new List<(EntityBaseCore Entity, IReadOnlyList<PropertyInfo> Columns)>();
+
+        foreach (var row in _rows)
+        {
+            row.ThrowIfKeyChanged();
+
+            if (row.ChangedColumns() is { Count: > 0 } columns)
+            {
+                changed.Add((row.Entity, columns));
+            }
+        }
+
+        return changed;
+    }
+
+    private sealed class WrittenRow(EntityBaseCore entity, IReadOnlyList<PropertyInfo> key)
+    {
+        private readonly object?[] _keyValues = [.. key.Select(property => ColumnValueComparison.Copy(property.GetValue(entity)))];
+        private IReadOnlyList<PropertyInfo> _columns = [];
+        private object?[] _values = [];
+
+        public EntityBaseCore Entity { get; } = entity;
+
+        public void Keep(IReadOnlyList<PropertyInfo> columns)
+        {
+            _columns = columns;
+            _values = [.. columns.Select(property => ColumnValueComparison.Copy(property.GetValue(Entity)))];
+        }
+
+        public IReadOnlyList<PropertyInfo> ChangedColumns() =>
+            [.. _columns.Where((property, index) => !ColumnValueComparison.AreEqual(_values[index], property.GetValue(Entity)))];
+
+        public void ThrowIfKeyChanged()
+        {
+            for (var index = 0; index < _keyValues.Length; index++)
+            {
+                if (!ColumnValueComparison.AreEqual(_keyValues[index], key[index].GetValue(Entity)))
+                {
+                    throw new InvalidOperationException(
+                        $"The save cannot be completed: the primary key {Entity.GetType().Name}.{key[index].Name} was changed after the save began to write its rows (by a save hook's AfterSaveAsync, for example), so the save cannot tell which row the entity stands for. Change a key in BeforeSaveAsync, or before the save."
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// <summary>Internal engine that saves an entity graph in a single transaction according to RowState.</summary>
 public static class EntityGraphSaver
 {
     /// <summary>Returns whether the entity itself, or (when cascading) any child, has changes.</summary>
     public static bool HasChanges(EntityBaseCore entity, bool cascade) =>
         GraphSaveWalk.HasChanges(entity, cascade);
-
-    /// <summary>Finalizes saved entities to Unchanged after commit.</summary>
-    public static void AcceptChanges(EntityBaseCore entity, bool cascade) =>
-        AcceptChanges(entity, cascade, null);
-
-    /// <summary>
-    /// Finalizes saved entities to Unchanged after commit. Entities contained in <paramref name="skip"/> (rows skipped
-    /// because a save hook's Before returned <c>false</c>) were not operated on, so their state is left untouched. With
-    /// <paramref name="cascade"/>, the children the save deleted leave their parent's collection and stay <c>Removed</c>
-    /// (see <see cref="CascadeCollections.RemoveDeletedChildren"/>).
-    /// </summary>
-    public static void AcceptChanges(
-        EntityBaseCore entity,
-        bool cascade,
-        IReadOnlySet<EntityBaseCore>? skip
-    ) => AcceptChanges(entity, cascade, skip, new GraphSaveWalk());
-
-    /// <summary>Finalizes one row of the walk and the rows below it.</summary>
-    private static void AcceptChanges(
-        EntityBaseCore entity,
-        bool cascade,
-        IReadOnlySet<EntityBaseCore>? skip,
-        GraphSaveWalk walk
-    )
-    {
-        if (entity.IsRemoved)
-        {
-            return;
-        }
-
-        // Skipped entities had no INSERT / UPDATE performed, so their RowState is left untouched
-        if (skip is null || !skip.Contains(entity))
-        {
-            entity.MarkUnchanged();
-        }
-
-        if (cascade)
-        {
-            foreach (var child in walk.ChildrenOf(entity))
-            {
-                AcceptChanges(child, true, skip, walk);
-            }
-
-            // The children the save deleted leave the collection (they stay Removed themselves)
-            CascadeCollections.RemoveDeletedChildren(entity, child => skip is not null && skip.Contains(child));
-        }
-    }
 
 }
 
@@ -4210,19 +4564,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         /// <summary>The operation actually performed (updated from Update to Insert when <c>insertWhenUpdateMissing</c> switches it).</summary>
         public SaveOperation Operation { get; set; } = operation;
-
-        /// <summary>
-        /// Registers a recorded insert with EF Core as Added. An insert is recorded without being registered, and is registered
-        /// once its Before hook has run (or right away when no Before hook can run), so that the hook can still assign the key;
-        /// an insert the hook skips is never registered. The other operations are registered when they are recorded.
-        /// </summary>
-        public void RegisterInsert()
-        {
-            if (Operation == SaveOperation.Insert && Entry is { State: EntityState.Detached } entry)
-            {
-                entry.State = EntityState.Added;
-            }
-        }
     }
 
     /// <summary>
@@ -4247,6 +4588,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         /// <summary>The cascade children of each entity <see cref="Take"/> walked, in the order the graph gave them.</summary>
         private readonly Dictionary<EntityBaseCore, EntityBaseCore[]> _children = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The recorded navigations the After hooks changed: the value they gave one, or the rows they left in its collection.</summary>
+        private List<(int Index, object? Value, List<object?>? Rows)> _changedByHooks = [];
 
         private NavigationSnapshot() { }
 
@@ -4329,6 +4673,65 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             }
         }
 
+        /// <summary>
+        /// Takes rows out of recorded navigations (a reference becomes null, a collection is replaced with a copy without the
+        /// rows), so that EF Core leaves the foreign keys between the rows as they are; <see cref="Restore"/> puts the navigations back.
+        /// </summary>
+        /// <remarks>A collection is copied once however many of its rows are taken out.</remarks>
+        public static void Detach(IEnumerable<(EntityBaseCore Owner, PropertyInfo Navigation, EntityBaseCore Held)> rows)
+        {
+            var heldRows = new Dictionary<EntityBaseCore, Dictionary<PropertyInfo, HashSet<EntityBaseCore>>>(
+                ReferenceEqualityComparer.Instance
+            );
+
+            foreach (var (owner, navigation, held) in rows)
+            {
+                if (!heldRows.TryGetValue(owner, out var navigations))
+                {
+                    navigations = [];
+                    heldRows.Add(owner, navigations);
+                }
+
+                if (!navigations.TryGetValue(navigation, out var rowsHeld))
+                {
+                    rowsHeld = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
+                    navigations.Add(navigation, rowsHeld);
+                }
+
+                rowsHeld.Add(held);
+            }
+
+            foreach (var (owner, navigations) in heldRows)
+            {
+                foreach (var (navigation, held) in navigations)
+                {
+                    Detach(owner, navigation, held);
+                }
+            }
+        }
+
+        private static void Detach(EntityBaseCore owner, PropertyInfo navigation, HashSet<EntityBaseCore> held)
+        {
+            if (navigation.GetValue(owner) is not IEnumerable<EntityBaseCore> collection)
+            {
+                navigation.SetValue(owner, null);
+                return;
+            }
+
+            var copy = (System.Collections.IList)
+                Activator.CreateInstance(typeof(List<>).MakeGenericType(navigation.PropertyType.GetGenericArguments()))!;
+
+            foreach (var item in collection)
+            {
+                if (!held.Contains(item))
+                {
+                    copy.Add(item);
+                }
+            }
+
+            navigation.SetValue(owner, copy);
+        }
+
         private void Record(EntityBaseCore entity)
         {
             foreach (var navigation in NavigationsOf(entity.GetType()))
@@ -4339,8 +4742,39 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             }
         }
 
-        /// <summary>Puts every recorded navigation back: the same reference, and a collection with the same items in the same order.</summary>
+        /// <summary>Puts every recorded navigation back: the same reference, and a collection with the same items in the same order. What the After hooks changed is forgotten.</summary>
         public void Restore()
+        {
+            _changedByHooks = [];
+            PutBack();
+        }
+
+        /// <summary>
+        /// Puts every recorded navigation back and then does to it what the After hooks did, so that nothing of EF Core's fix-up
+        /// is left and nothing of the caller's code is lost, whether the save succeeded or not. A collection of a fixed size
+        /// is left as it was recorded.
+        /// </summary>
+        public void RestoreKeepingHookChanges()
+        {
+            PutBack();
+
+            foreach (var (index, value, rows) in _changedByHooks)
+            {
+                var (entity, navigation, recorded, _) = _values[index];
+
+                if (rows is null || recorded is null)
+                {
+                    navigation.SetValue(entity, value);
+                }
+
+                if (rows is not null && (recorded ?? value) is { } collection and not System.Collections.IList { IsFixedSize: true })
+                {
+                    CollectionEditor.Fill(collection, rows);
+                }
+            }
+        }
+
+        private void PutBack()
         {
             foreach (var (entity, navigation, value, items) in _values)
             {
@@ -4351,15 +4785,62 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
                 if (items is not null && !SameItems((System.Collections.IEnumerable)value!, items))
                 {
-                    var editor = CollectionEditor.For(value!);
-                    editor.Clear(value!);
-
-                    foreach (var item in items)
-                    {
-                        editor.Add(value!, item);
-                    }
+                    CollectionEditor.Fill(value!, items);
                 }
             }
+        }
+
+        /// <summary>Reads the recorded navigations as they are now, for <see cref="KeepHookChanges"/>.</summary>
+        public List<(object? Value, object?[] Items)> Current() =>
+            [.. _values.Select(recorded => ReadNow(recorded.Entity, recorded.Navigation))];
+
+        /// <summary>
+        /// Keeps what the After hooks did to the recorded navigations since <paramref name="before"/> was read, for
+        /// <see cref="RestoreKeepingHookChanges"/>: the value they gave one, or the rows they left in its collection, in their order.
+        /// </summary>
+        public void KeepHookChanges(List<(object? Value, object?[] Items)> before)
+        {
+            for (var index = 0; index < _values.Count; index++)
+            {
+                var (value, items) = ReadNow(_values[index].Entity, _values[index].Navigation);
+
+                if (!ReferenceEquals(value, before[index].Value))
+                {
+                    _changedByHooks.Add((index, value, null));
+                }
+                else if (!SameItems(before[index].Items, items))
+                {
+                    _changedByHooks.Add((index, value, WithoutFixUp(items, before[index].Items, _values[index].Items ?? [])));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Undoes in the rows the hooks left what the save itself had done to the collection before they ran: a row EF Core
+        /// added goes, and a row that was taken out comes back behind the one it followed.
+        /// </summary>
+        private static List<object?> WithoutFixUp(object?[] left, object?[] before, object?[] recorded)
+        {
+            var fixedUp = before.Except(recorded, ReferenceEqualityComparer.Instance).ToHashSet(ReferenceEqualityComparer.Instance);
+            var seen = before.ToHashSet(ReferenceEqualityComparer.Instance);
+            List<object?> rows = [.. left.Where(row => !fixedUp.Contains(row))];
+
+            for (var index = 0; index < recorded.Length; index++)
+            {
+                if (!seen.Contains(recorded[index]))
+                {
+                    var previous = index == 0 ? -1 : rows.FindLastIndex(row => ReferenceEquals(row, recorded[index - 1]));
+                    rows.Insert(previous + 1, recorded[index]);
+                }
+            }
+
+            return rows;
+        }
+
+        private static (object? Value, object?[] Items) ReadNow(EntityBaseCore entity, PropertyInfo navigation)
+        {
+            var value = navigation.GetValue(entity);
+            return (value, value is IEnumerable<EntityBaseCore> collection ? collection.ToArray<object?>() : []);
         }
 
         private static bool SameItems(System.Collections.IEnumerable collection, object?[] items)
@@ -4404,12 +4885,24 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 _add = collection.GetMethod(nameof(ICollection<object>.Add));
             }
 
+            /// <summary>Makes the collection hold <paramref name="items"/>, in that order, in place of what it holds.</summary>
+            public static void Fill(object collection, IEnumerable<object?> items)
+            {
+                var editor = For(collection);
+                editor.Clear(collection);
+
+                foreach (var item in items)
+                {
+                    editor.Add(collection, item);
+                }
+            }
+
             /// <summary>The editor of the collection's type.</summary>
-            public static CollectionEditor For(object collection) =>
+            private static CollectionEditor For(object collection) =>
                 _editors.GetOrAdd(collection.GetType(), static type => new CollectionEditor(type));
 
             /// <summary>Empties the collection.</summary>
-            public void Clear(object collection)
+            private void Clear(object collection)
             {
                 if (_clear is null)
                 {
@@ -4422,7 +4915,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             }
 
             /// <summary>Adds an item at the end of the collection.</summary>
-            public void Add(object collection, object? item)
+            private void Add(object collection, object? item)
             {
                 if (_add is null)
                 {
@@ -5045,13 +5538,13 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         var guarded = token is not null && mode == ConcurrencyMode.Optimistic;
 
         // A row whose version moved on is reported the same way, as a conflict
-        if (guarded && !StoredValueEquals(stored[^1], entry.Property(token!.Name).OriginalValue))
+        if (guarded && !ColumnValueComparison.AreEqual(stored[^1], entry.Property(token!.Name).OriginalValue))
         {
             return OwnWriteOutcome.Missed;
         }
 
         var setters = alternateKeys
-            .Where((column, index) => !StoredValueEquals(stored[index], entry.Property(column.Name).CurrentValue))
+            .Where((column, index) => !ColumnValueComparison.AreEqual(stored[index], entry.Property(column.Name).CurrentValue))
             .Select(column => new ColumnSetter(column, entry.Property(column.Name).CurrentValue, ToItself: false))
             .ToList();
 
@@ -5066,8 +5559,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
             if (
                 key is not null
-                && StoredValueEquals(stored[index], oldKey)
-                && !StoredValueEquals(saved, oldKey)
+                && ColumnValueComparison.AreEqual(stored[index], oldKey)
+                && !ColumnValueComparison.AreEqual(saved, oldKey)
                 && setters.TrueForAll(setter => setter.Column != reference.Column)
             )
             {
@@ -5275,30 +5768,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 builder.SetProperty(property, ParameterValue(setter.Value, setter.Column.ClrType));
             }
         }
-    }
-
-    /// <summary>
-    /// Compares a stored value with an entity's value as the column holds it: a byte array by its content, and a
-    /// <see cref="DateTimeOffset"/> (also inside a value object) by its instant and its offset.
-    /// </summary>
-    /// <remarks>
-    /// <see cref="DateTimeOffset.Equals(DateTimeOffset)"/> compares the instants only, so a value that changes nothing but
-    /// the offset would count as unchanged and never be written, while the column stores the offset and the QuickER
-    /// repositories write it.
-    /// </remarks>
-    private static bool StoredValueEquals(object? stored, object? value)
-    {
-        var storedRaw = SqlParameterValue.Unwrap(stored);
-        var valueRaw = SqlParameterValue.Unwrap(value);
-
-        if (storedRaw is DateTimeOffset storedOffset && valueRaw is DateTimeOffset valueOffset)
-        {
-            return storedOffset.EqualsExact(valueOffset);
-        }
-
-        return stored is byte[] || value is byte[]
-            ? System.Collections.StructuralComparisons.StructuralEqualityComparer.Equals(stored, value)
-            : Equals(stored, value);
     }
 
     /// <summary>How many times one entry is attempted while its statement keeps matching no row although the stored values were adopted.</summary>
@@ -5646,7 +6115,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             index.Properties.Select(property => entry.Property(property.Name).CurrentValue).ToArray();
 
         static bool ValuesEqual(object?[] left, object?[] right) =>
-            left.Zip(right).All(pair => StoredValueEquals(pair.First, pair.Second));
+            left.Zip(right).All(pair => ColumnValueComparison.AreEqual(pair.First, pair.Second));
 
         static bool Reaches(
             EntityEntry from,
@@ -5679,6 +6148,155 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
             return false;
         }
+    }
+
+    /// <summary>
+    /// Gives a deleted entry whose stored unique value (outside the keys) another entry of the save takes the stored values as
+    /// the original values of that unique index, so that EF Core deletes the row first
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// It is <see cref="AdoptReleasedUniqueValuesAsync"/> for the deleted rows: an entity can hold another value than the row it
+    /// deletes, and EF Core orders the statements by the value the entity holds. It reads nothing: the values are the ones
+    /// <see cref="ReadStoredRowsAsync"/> read to order the save, on every attempt. They only order the statements, so a row
+    /// changed since then can make the database refuse the save, as without them, and never makes it write another row.
+    /// </para>
+    /// <para>
+    /// A value is not adopted when the row that takes it has to be written before the deletion for another reason (it was
+    /// moved off the deleted row, for example): no order satisfies both, so the database refuses the first statement, as it
+    /// does on the other repositories, where adopting the value would make EF Core refuse the cycle before writing anything.
+    /// </para>
+    /// <para>
+    /// It runs last of the adoptions, right before the SaveChanges: the cycle is looked for among the original values the
+    /// others gave, and an original value that differs from the current one would make the change detection turn an entry
+    /// that is not deleted yet into an update.
+    /// </para>
+    /// <para>
+    /// A save that only inserts and deletes does not need it: EF Core writes the deletions of a table before its insertions.
+    /// </para>
+    /// </remarks>
+    /// <param name="context">The context whose SaveChanges is about to run.</param>
+    /// <param name="storedRows">The stored values read for the plan.</param>
+    private static void AdoptUniqueValuesOfDeletedRows(
+        DbContext context,
+        IReadOnlyList<GraphSaveOrder.StoredRow> storedRows
+    )
+    {
+        var writes = context
+            .ChangeTracker.Entries()
+            .Where(entry => entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .ToDictionary(entry => entry.Entity, ReferenceEqualityComparer.Instance);
+
+        foreach (var stored in storedRows)
+        {
+            if (
+                stored.Values is not { } read
+                || !writes.TryGetValue(stored.Row, out var deleted)
+                || deleted.State != EntityState.Deleted
+            )
+            {
+                continue;
+            }
+
+            var names = stored.Properties.Select(property => property.Name).ToList();
+
+            foreach (var index in ReleasableUniqueIndexes(deleted.Metadata))
+            {
+                var values = index.Properties.Select(property => read[names.IndexOf(property.Name)]).ToArray();
+                var takers = writes.Values.Where(entry => Takes(entry, index, values)).ToList();
+
+                if (takers.Count == 0 || takers.Any(taker => IsWrittenBefore(taker, deleted, writes.Values)))
+                {
+                    continue;
+                }
+
+                for (var column = 0; column < values.Length; column++)
+                {
+                    deleted.Property(index.Properties[column].Name).OriginalValue = values[column];
+                }
+            }
+        }
+
+        // Whether an entry ends up with the values of a unique index (two nulls are not the same unique value)
+        static bool Takes(EntityEntry entry, Microsoft.EntityFrameworkCore.Metadata.IIndex index, object?[] values) =>
+            entry.State != EntityState.Deleted
+            && entry.Metadata == index.DeclaringEntityType
+            && AreSame(values, Values(entry, index.Properties, original: false));
+
+        // Whether the keys and the unique values make one entry wait for another, through any number of entries between them
+        static bool IsWrittenBefore(EntityEntry first, EntityEntry last, IReadOnlyCollection<EntityEntry> writes)
+        {
+            var visited = new HashSet<EntityEntry>(ReferenceEqualityComparer.Instance) { first };
+            var pending = new Stack<EntityEntry>([first]);
+
+            while (pending.Count > 0)
+            {
+                var entry = pending.Pop();
+
+                if (ReferenceEquals(entry, last))
+                {
+                    return true;
+                }
+
+                foreach (var next in writes)
+                {
+                    if (!visited.Contains(next) && Precedes(entry, next))
+                    {
+                        visited.Add(next);
+                        pending.Push(next);
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        // The three reasons EF Core orders two statements by: a parent is inserted before the rows that name it, a row leaves
+        // its parent before the parent is deleted, and a unique value is released before it is taken
+        static bool Precedes(EntityEntry first, EntityEntry second) =>
+            (
+                first.State == EntityState.Added
+                && second.State != EntityState.Deleted
+                && Names(second, first, original: false)
+            )
+            || (
+                first.State != EntityState.Added
+                && second.State == EntityState.Deleted
+                && Names(first, second, original: true)
+            )
+            || (
+                first.State != EntityState.Added
+                && ReleasableUniqueIndexes(first.Metadata)
+                    .Any(index =>
+                    {
+                        var released = Values(first, index.Properties, original: true);
+                        return Takes(second, index, released) && !Takes(first, index, released);
+                    })
+            );
+
+        static bool Names(EntityEntry dependent, EntityEntry principal, bool original) =>
+            dependent
+                .Metadata.GetForeignKeys()
+                .Any(foreignKey =>
+                    foreignKey.PrincipalEntityType == principal.Metadata
+                    && AreSame(
+                        Values(dependent, foreignKey.Properties, original),
+                        Values(principal, foreignKey.PrincipalKey.Properties, original)
+                    )
+                );
+
+        static object?[] Values(
+            EntityEntry entry,
+            IReadOnlyList<Microsoft.EntityFrameworkCore.Metadata.IProperty> properties,
+            bool original
+        ) =>
+            properties
+                .Select(property => entry.Property(property.Name))
+                .Select(property => original ? property.OriginalValue : property.CurrentValue)
+                .ToArray();
+
+        static bool AreSame(object?[] left, object?[] right) =>
+            left.Zip(right).All(pair => pair.First is not null && ColumnValueComparison.AreEqual(pair.First, pair.Second));
     }
 
     /// <summary>
@@ -5997,11 +6615,12 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                         navigations.Restore();
 
                         var tracked = new List<TrackedOperation>();
+                        var entries = new Dictionary<EntityBaseCore, EntityEntry>(ReferenceEqualityComparer.Instance);
 
                         // The same stages as the QuickER repositories (GraphSaveOrder), so the save hooks fire in the same
                         // sequence; EF Core still orders the statements of its SaveChanges itself. The unique values the
-                        // updated rows give up are read on every attempt, as the plan is
-                        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave);
+                        // updated rows give up and the deleted rows hold are read on every attempt, as the plan is
+                        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave, cascadeDelete);
                         await ReadStoredRowsAsync(context, stored, attemptToken).ConfigureAwait(false);
 
                         var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
@@ -6011,6 +6630,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                         // after the deletions (see HeldBackContextAsync)
                         await using var heldBack = await HeldBackContextAsync(context, order, cascadeSave, attemptToken)
                             .ConfigureAwait(false);
+
+                        // A foreign key the database accepted in another spelling than the parent's keeps that spelling
+                        NavigationSnapshot.Detach(consistency.SpelledApart);
 
                         // The held-back rows are the last starting points
                         var firstHeldBack = startingPoints.Count - (order?.HeldBack.Count ?? 0);
@@ -6025,6 +6647,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                                 cascadeSave,
                                 cascadeDelete,
                                 tracked,
+                                entries,
                                 order,
                                 consistency,
                                 navigations,
@@ -6038,9 +6661,13 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                             heldBack?.Context,
                             roots,
                             tracked,
+                            entries,
                             navigations,
+                            order,
+                            stored,
                             consistency,
                             cascadeSave,
+                            cascadeDelete,
                             insertWhenUpdateMissing,
                             mode,
                             requireAllOperations,
@@ -6053,7 +6680,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         }
         catch
         {
-            navigations.Restore();
+            // What the After hooks did to the graph stays, as on a direct write; what they wrote to the database rolled back
+            navigations.RestoreKeepingHookChanges();
+
+            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset
+            consistency.RestoreFilled();
             throw;
         }
     }
@@ -6308,9 +6939,13 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         TContext? heldBack,
         IReadOnlyList<TEntity> roots,
         List<TrackedOperation> tracked,
+        IReadOnlyDictionary<EntityBaseCore, EntityEntry> entries,
         NavigationSnapshot navigations,
+        GraphSaveOrder? order,
+        IReadOnlyList<GraphSaveOrder.StoredRow> stored,
         GraphConsistency consistency,
         bool cascadeSave,
+        bool cascadeDelete,
         bool insertWhenUpdateMissing,
         ConcurrencyMode mode,
         bool requireAllOperations,
@@ -6336,13 +6971,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         if (!hasHooks && !readsStoredForeignKeys && !writesOwnColumns && !readsStoredUniqueValues && heldBack is null)
         {
-            // No Before hook can assign a parent's key, so the unset foreign keys are filled at once and the inserts registered
-            consistency.FillAll();
-
-            foreach (var op in tracked)
-            {
-                op.RegisterInsert();
-            }
+            // Lists the operations as the hook path does, which fills the unset foreign keys, and registers the inserts
+            var plain = await CollectAsync(null).ConfigureAwait(false);
+            RegisterOperations(tracked);
 
             // No hooks: SaveChanges without an explicit transaction (executed internally as a single transaction), on the
             // connection opened for it, so that a lost answer is told apart from a connection that could not be opened
@@ -6354,13 +6985,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
             // The navigations EF Core fixed up go back first, so only the deleted children leave the collections
             navigations.Restore();
-
-            foreach (var root in roots)
-            {
-                EntityGraphSaver.AcceptChanges(root, cascadeSave);
-            }
-
-            return SaveHookSession.ResultOf(null, rowsWithoutHooks);
+            plain.Settle();
+            return SaveHookSession.ResultOf(null, rowsWithoutHooks, plain);
         }
 
         // Hook path: a session that supplies After with a context enclosing the in-progress context (and its CurrentTransaction).
@@ -6368,44 +6994,43 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             ? new SaveHookSession(_saveHooks!, _ => new EfCoreSaveHookContext(context), requireAllOperations)
             : null;
 
-        // Before pass (prior to SaveChanges): fires in recorded order; false demotes the Entry to Unchanged and removes it from
-        // the save targets. The original values are made the current ones first, so the values a hook wrote before declining
-        // stay on the entity, as they do in the QuickER repositories: demoting a Modified entry resets its modified values to
-        // the originals, and the change detection of SaveChanges would write a skipped delete or insert as an UPDATE of the
-        // values the hook wrote. The entry is not detached, which would take a skipped child out of its parent's collection.
-        // An insert is registered only after its Before hook (so the hook can assign its key), and one the hook skips is never
-        // registered.
-        var survivors = new List<TrackedOperation>(tracked.Count);
+        // Before pass (prior to SaveChanges): the hooks can still assign the key of a new row, which is not registered yet
+        var operations = await CollectAsync(hooks).ConfigureAwait(false);
+        var survivors = operations
+            .Operations.Select(op => new TrackedOperation(op.Entity, EntryOf(op), op.Operation))
+            .ToList();
 
-        foreach (var op in tracked)
+        // Every registered row the save does not write (a skipped one, and one a hook edited without marking it) is taken out
+        // of the save. The original values are made the current ones first, so the values a hook wrote stay on the entity, as
+        // they do in the QuickER repositories: demoting a Modified entry resets its modified values to the originals, and the
+        // change detection of SaveChanges would write the values as an UPDATE. The entry is not detached, which would take a
+        // skipped child out of its parent's collection
+        if (hooks is not null)
         {
-            // An unset foreign key takes the parent's key as it stands now, after the parent's own Before hook
-            if (op.Operation == SaveOperation.Insert)
-            {
-                consistency.Fill(op.Entity);
-            }
+            var writtenEntities = survivors.Select(op => op.Entity).ToHashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
 
-            if (
-                hooks is null
-                || await hooks.InvokeBeforeAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false)
-            )
+            foreach (var (entity, entry) in entries)
             {
-                op.RegisterInsert();
-                survivors.Add(op);
-            }
-            else
-            {
-                if (op.Entry is { State: not EntityState.Detached })
+                if (entry.State != EntityState.Detached && !writtenEntities.Contains(entity))
                 {
-                    op.Entry.OriginalValues.SetValues(op.Entry.CurrentValues);
-                    op.Entry.State = EntityState.Unchanged;
+                    entry.OriginalValues.SetValues(entry.CurrentValues);
+                    entry.State = EntityState.Unchanged;
                 }
             }
         }
 
+        RegisterOperations(survivors);
+
+        // A hook can add rows to the save, so what the save has to read is decided again
+        readsStoredForeignKeys |= DeletesAndUpdates(survivors);
+        readsStoredUniqueValues |= UpdatesUniqueValues(survivors);
+
         var rows = 0;
         var adoptions = NewAdoptions();
         var attempt = new OwnWriteAttempt();
+        var movedVersions = new List<(PropertyEntry Version, object? Value)>();
+
+        // What the After hooks did to the navigations (the rows they added to a collection, for example)
 
         // SaveChanges runs with acceptAllChangesOnSuccess=false, so the values the database generated (a row version, a
         // computed column) stay inside the change tracker and reach the entities only through AcceptAllChanges, after the
@@ -6483,9 +7108,35 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 // After pass (pre-commit): fires in recorded order with the operation actually performed (Insert when switched).
                 if (hooks is not null)
                 {
-                    foreach (var op in survivors)
+                    var hooksApply = hooks.HasHooksFor(operations);
+                    var written = hooksApply ? KeepWrittenValues(survivors) : null;
+                    var beforeHooks = hooksApply ? navigations.Current() : null;
+
+                    try
                     {
-                        await hooks.InvokeAfterAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false);
+                        foreach (var op in survivors)
+                        {
+                            await hooks.InvokeAfterAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    finally
+                    {
+                        if (beforeHooks is not null)
+                        {
+                            navigations.KeepHookChanges(beforeHooks);
+                        }
+                    }
+
+                    // What the After hooks changed in the rows written is written once more, within the same transaction
+                    foreach (var (entity, columns) in written?.ChangedRows() ?? [])
+                    {
+                        var op = survivors.First(candidate => ReferenceEquals(candidate.Entity, entity));
+                        var rewrite = CloseOver(_rewriteRowDefinition, _rewriteRow, op.Entry!.Metadata.ClrType);
+
+                        if (await rewrite(op, columns, cancellationToken).ConfigureAwait(false) is { } moved)
+                        {
+                            movedVersions.Add(moved);
+                        }
                     }
                 }
 
@@ -6503,16 +7154,37 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         context.ChangeTracker.AcceptAllChanges();
         heldBack?.ChangeTracker.AcceptAllChanges();
 
-        // The navigations EF Core fixed up go back first, so only the deleted children leave the collections
-        navigations.Restore();
+        // The navigations EF Core fixed up go back first, so only the deleted children leave the collections. What the After
+        // hooks did to them stays: a row they added was not written, and is still there, Added, for the next save
+        navigations.RestoreKeepingHookChanges();
 
-        // After a successful save, finalize the state (Added/Updated → Unchanged), leaving skipped rows as-is.
-        foreach (var root in roots)
+        // The versions the last write moved on reach the entities after the ones SaveChanges read back
+        foreach (var (version, value) in movedVersions)
         {
-            EntityGraphSaver.AcceptChanges(root, cascadeSave, hooks?.Skipped);
+            version.CurrentValue = value;
         }
 
-        return SaveHookSession.ResultOf(hooks, rows);
+        // After a successful save, settle the state of the rows written (Added/Updated → Unchanged)
+        operations.Settle();
+        return SaveHookSession.ResultOf(hooks, rows, operations);
+
+        // The entry of a row (null for a new row below a deleted one, which has no row to delete)
+        EntityEntry? EntryOf(GraphSaveOperation op) =>
+            op.Operation == SaveOperation.Delete && !op.HasStoredRow
+                ? null
+                : entries.TryGetValue(op.Entity, out var entry) ? entry : context.Entry(op.Entity);
+
+        Task<GraphSaveOperations> CollectAsync(SaveHookSession? session) =>
+            GraphSaveOperations.CollectAsync(
+                roots,
+                cascadeSave,
+                cascadeDelete,
+                order,
+                consistency,
+                session,
+                cancellationToken,
+                navigations.ChildrenOf
+            );
 
         // Writes what SaveChanges would not write for the surviving entries one context tracks, then runs its SaveChanges
         // (the rows written here that SaveChanges does not write count among the rows of the save)
@@ -6542,6 +7214,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             {
                 await AdoptReleasedUniqueValuesAsync(target, cancellationToken).ConfigureAwait(false);
             }
+
+            AdoptUniqueValuesOfDeletedRows(target, stored);
 
             return ownRows
                 + await target.SaveChangesAsync(
@@ -6617,8 +7291,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <summary>
     /// Registers one entity of the cascade closure with the DbContext via RowState → EntityState conversion, records it as a
     /// save target (when not Unchanged) into <paramref name="tracked"/>, and walks on to its children (pre-save processing for
-    /// the disconnected pattern; called once per root). An Added entity is recorded here and registered after its Before hook
-    /// (<see cref="TrackedOperation.RegisterInsert"/>).
+    /// the disconnected pattern; called once per root). An Added entity is recorded here and registered after the Before hooks
+    /// (<see cref="RegisterOperations"/>).
     /// </summary>
     /// <remarks>
     /// <para>
@@ -6645,6 +7319,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         bool cascadeSave,
         bool cascadeDelete,
         List<TrackedOperation> tracked,
+        Dictionary<EntityBaseCore, EntityEntry> entries,
         GraphSaveOrder? order,
         GraphConsistency consistency,
         NavigationSnapshot navigations,
@@ -6658,12 +7333,13 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             {
                 foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
                 {
-                    TrackDeletedNode(context, child, tracked, navigations, walk);
+                    TrackDeletedNode(context, child, tracked, entries, navigations, walk);
                 }
             }
 
             var removedEntry = context.Entry(entity);
             removedEntry.State = EntityState.Deleted;
+            entries[entity] = removedEntry;
             RecordOperation(tracked, entity, removedEntry);
 
             return;
@@ -6673,10 +7349,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         if (!consistency.IsUntracked(entity))
         {
             var entry = context.Entry(entity);
+            entries.TryAdd(entity, entry);
 
             if (entity.IsAdded)
             {
-                // Recorded now and registered after its Before hook (TrackedOperation.RegisterInsert), so that the hook can still
+                // Recorded now and registered after the Before hooks (RegisterOperations), so that the hook can still
                 // assign its key: two new rows whose keys are unset would otherwise collide in the change tracker
                 tracked.Add(new TrackedOperation(entity, entry, SaveOperation.Insert));
             }
@@ -6702,7 +7379,18 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 continue;
             }
 
-            TrackNode(context, child, cascadeSave, cascadeDelete, tracked, order, consistency, navigations, walk);
+            TrackNode(
+                context,
+                child,
+                cascadeSave,
+                cascadeDelete,
+                tracked,
+                entries,
+                order,
+                consistency,
+                navigations,
+                walk
+            );
         }
     }
 
@@ -6716,13 +7404,14 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         TContext context,
         EntityBaseCore entity,
         List<TrackedOperation> tracked,
+        Dictionary<EntityBaseCore, EntityEntry> entries,
         NavigationSnapshot navigations,
         GraphSaveWalk walk
     )
     {
         foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
         {
-            TrackDeletedNode(context, child, tracked, navigations, walk);
+            TrackDeletedNode(context, child, tracked, entries, navigations, walk);
         }
 
         if (entity.IsAdded)
@@ -6733,7 +7422,173 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         var entry = context.Entry(entity);
         entry.State = EntityState.Deleted;
+        entries[entity] = entry;
         RecordOperation(tracked, entity, entry);
+    }
+
+    /// <summary>Gives the entry of every operation the state that makes SaveChanges run it.</summary>
+    private static void RegisterOperations(IReadOnlyList<TrackedOperation> operations)
+    {
+        foreach (var op in operations)
+        {
+            var state = op.Operation switch
+            {
+                SaveOperation.Insert => EntityState.Added,
+                SaveOperation.Update => EntityState.Modified,
+                _ => EntityState.Deleted,
+            };
+
+            if (op.Entry is { } entry && entry.State != state)
+            {
+                entry.State = state;
+            }
+        }
+    }
+
+    /// <summary>Keeps the keys and the column values of the rows SaveChanges wrote, before the After hooks run (see <see cref="WrittenRowValues"/>).</summary>
+    private static WrittenRowValues KeepWrittenValues(IReadOnlyList<TrackedOperation> operations)
+    {
+        var written = new WrittenRowValues();
+
+        foreach (var op in operations)
+        {
+            if (op.Operation != SaveOperation.Delete)
+            {
+                var (keys, columns) = _writtenProperties.GetOrAdd(op.Entry!.Metadata, WrittenPropertiesOf);
+                written.KeepKey(op.Entity, keys);
+                written.Keep(op.Entity, columns);
+            }
+        }
+
+        return written;
+    }
+
+    /// <summary>Caches the primary key properties of an entity type and the ones an After hook can change after the row was written.</summary>
+    private static readonly ConcurrentDictionary<
+        Microsoft.EntityFrameworkCore.Metadata.IEntityType,
+        (IReadOnlyList<PropertyInfo> Keys, IReadOnlyList<PropertyInfo> Columns)
+    > _writtenProperties = new();
+
+    /// <summary>Lists the properties <see cref="_writtenProperties"/> caches: the columns leave out the ones the database assigns and the excluded binary columns.</summary>
+    private static (IReadOnlyList<PropertyInfo> Keys, IReadOnlyList<PropertyInfo> Columns) WrittenPropertiesOf(
+        Microsoft.EntityFrameworkCore.Metadata.IEntityType entityType
+    )
+    {
+        var excluded = UnboundedBinaryColumns.For(entityType.ClrType).Select(column => column.Name).ToHashSet(StringComparer.Ordinal);
+
+        return (
+            [.. entityType.FindPrimaryKey()!.Properties.Select(property => property.PropertyInfo!)],
+            [
+                .. entityType
+                    .GetProperties()
+                    .Where(property =>
+                        !property.IsPrimaryKey()
+                        && (
+                            property.IsKey()
+                            || property.GetAfterSaveBehavior() == Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Save
+                        )
+                        && property.PropertyInfo is not null
+                        && !excluded.Contains(property.Name)
+                    )
+                    .Select(property => property.PropertyInfo!),
+            ]
+        );
+    }
+
+    /// <summary>Writes the columns an After hook changed in a row the save has written already (see <see cref="RewriteRowAsync{TRow}"/>).</summary>
+    private delegate Task<(PropertyEntry Version, object? Value)?> RowRewriter(
+        TrackedOperation op,
+        IReadOnlyList<PropertyInfo> columns,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>The open definition of <see cref="RewriteRowAsync{TRow}"/>.</summary>
+    private static readonly MethodInfo _rewriteRowDefinition = typeof(EfCoreRepositoryCore<TEntity, TKey, TContext>).GetMethod(
+        nameof(RewriteRowAsync),
+        BindingFlags.NonPublic | BindingFlags.Static
+    )!;
+
+    /// <summary>Caches <see cref="RewriteRowAsync{TRow}"/> closed over each entity type.</summary>
+    private static readonly ConcurrentDictionary<Type, RowRewriter> _rewriteRow = new();
+
+    /// <summary>
+    /// Writes the columns an After hook changed in a row the save has written already, leaving alone the ones the stored row
+    /// holds by now (the hook wrote them itself). Returns the row version the write moved on, for the entity to take after the
+    /// commit, or null when it keeps the one the save returned
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The row was written in this transaction, so it is addressed by its key alone. When it is gone (a hook's SQL deleted it),
+    /// the save fails whatever the options say: putting it back would undo what the hook did.
+    /// </para>
+    /// <para>
+    /// The entity takes the new version only when the row held the version the save returned just before the write: otherwise
+    /// something else (a hook's raw SQL, a trigger) changed the row since, and its next save reports the conflict. The version
+    /// the save returned is the current value of the token when SaveChanges wrote the row, and the original value when the save
+    /// wrote the row itself (see <see cref="WriteOwnColumnsAsync"/>).
+    /// </para>
+    /// </remarks>
+    private static async Task<(PropertyEntry Version, object? Value)?> RewriteRowAsync<TRow>(
+        TrackedOperation op,
+        IReadOnlyList<PropertyInfo> columns,
+        CancellationToken cancellationToken
+    )
+        where TRow : class
+    {
+        var entry = op.Entry!;
+        var (keys, keyValues) = KeyColumnsOf(entry);
+        var token = TokenOf(entry.Metadata);
+        (string Name, Type ClrType)[] changed = [.. columns.Select(column => (column.Name, column.PropertyType))];
+        (string Name, Type ClrType)[] read = token is null ? changed : [.. changed, (token.Name, token.ClrType)];
+        var stored =
+            await ReadStoredValuesAsync<TRow>(entry.Context, keys, keyValues, read, cancellationToken).ConfigureAwait(false)
+            ?? throw SaveConflictException.NotFound(op.Entity.GetType(), KeyOf(op.Entity));
+        var setters = changed
+            .Select((column, index) => (Column: column, Stored: stored[index], Value: columns[index].GetValue(op.Entity)))
+            .Where(column => !ColumnValueComparison.AreEqual(column.Stored, column.Value))
+            .Select(column => new ColumnSetter(column.Column, column.Value, ToItself: false))
+            .ToList();
+
+        if (setters.Count == 0)
+        {
+            return null;
+        }
+
+        var row = Expression.Parameter(typeof(TRow), "row");
+        var affected = await entry
+            .Context.Set<TRow>()
+            .Where(Expression.Lambda<Func<TRow, bool>>(MatchColumns(row, keys, keyValues), row))
+            .ExecuteUpdateAsync(builder => SetColumns(builder, setters), cancellationToken)
+            .ConfigureAwait(false);
+
+        if (affected == 0)
+        {
+            throw SaveConflictException.NotFound(op.Entity.GetType(), KeyOf(op.Entity));
+        }
+
+        if (token is null)
+        {
+            return null;
+        }
+
+        var version = entry.Property(token.Name);
+        var returned = op.Operation == SaveOperation.Update && !SaveChangesWritesColumn(entry.Metadata)
+            ? version.OriginalValue
+            : version.CurrentValue;
+
+        if (!ColumnValueComparison.AreEqual(stored[^1], returned))
+        {
+            return null;
+        }
+
+        var moved = await ReadStoredValuesAsync<TRow>(
+            entry.Context,
+            keys,
+            keyValues,
+            [(token.Name, token.ClrType)],
+            cancellationToken
+        ).ConfigureAwait(false);
+        return (version, moved![0]);
     }
 
     /// <summary>Adds a record for hook firing when the EntityState is a save target (Added/Modified/Deleted); Unchanged is ignored.</summary>

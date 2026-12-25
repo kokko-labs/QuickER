@@ -10,9 +10,9 @@
   - 削除の根の子孫は、`cascadeDelete` のとき `cascadeSave` に依らず削除対象とする（ADO と同じ）。
   - 歩き（`TrackNode`・`TrackDeletedNode`）が辿る子は、登録の前のグラフの子（`NavigationSnapshot.ChildrenOf`＝保存の前に写した各エンティティの子の配列）で、生きたコレクションを辿らない。登録の fix-up は、外部キーだけで同じ保存の別の親を指す子をその親のコレクションへ足し、同じ親を 2 本の外部キーで指す子をもう 1 本のコレクションへ足すので、生きたコレクションを辿ると子に 2 回届いてフックが 2 回鳴り、外部キーの循環では歩きが終わらない。登録の後で読む・訪ねた集合で止めるだけでは、同じインスタンスに 2 本目の道で届いたときに fix-up の後の一覧を読む。
   - ガード：`GeneratedRuntime/Parity`（形の印 `ContactOtherParent`・`ContactSameParentTwice`・`ReferrerHeld`・`EmployeeOtherParent`・`EmployeeSameParentTwice` を次元表が必須の組として数える）。
-- 新しい行（Added）は、歩きで記録だけを取り（`TrackNode`。エントリは取るが状態は付けない＝Detached のまま）、Before のフックの後に `TrackedOperation.RegisterInsert` が Added にする。フックの無い保存は、外部キーを埋めた（`FillAll`）直後にまとめて登録する。Before が false を返した新しい行は登録しない（追跡に入らないので書かれない）。ほかの操作（更新・削除・変更なし）は歩きで登録する。
+- 新しい行（Added）は、歩きで記録だけを取り（`TrackNode`。エントリは取るが状態は付けない＝Detached のまま）、操作の一覧（`GraphSaveOperations.CollectAsync`）を作り終えた後に `RegisterOperations` が Added にする。フックの無い保存も同じ。Before が飛ばした新しい行は一覧に無いので登録しない（追跡に入らないので書かれない）。ほかの操作（更新・削除・変更なし）は歩きで登録し、一覧に無い行（飛ばした行・フックが印なしで直した行）は Unchanged に戻す。
   - 理由：Before のフックが新しい行のキーを決める保存で、キーが未設定（既定値）の同じ型の新しい行が 2 つ以上あると、フックより前に Added で登録した時点で EF Core の追跡がキーの重複で `InvalidOperationException` を出す（QuickER 版・インメモリは通る）。
-  - フックの順（記録の順）・飛ばし・例外・外部キーを親の今のキーで埋める順（`consistency.Fill` → Before → 登録）は変えない。登録の順だけが変わり、fix-up の差は `NavigationSnapshot` が戻す。
+  - フックの順（記録の順）・飛ばし・例外・外部キーを親の今のキーで埋める順（`GraphSaveOperations` の Fill → Before → 登録）は、QuickER 版と同じ。登録の順だけが変わり、fix-up の差は `NavigationSnapshot` が戻す。
   - 飛ばした新しい行を Unchanged で登録しない：キーが未設定の飛ばした行が 2 つあると、登録でぶつかる。追跡に入らない行は、親のコレクションに残っても変更検出が足さない（親の登録の時点の写しに含まれる）。
 - ガード：`BackendParityRuntimeTests` の `graph-include-*`・`graph-delete-root-without-cascade-save-attached`、`BackendParitySqlServerRuntimeTests` の `include-child-delete-keeps-parent-and-siblings`。新しい行の登録の順は `BackendParityRuntimeTests` の `n2-hook-assigned-keys-*`（新しい行の数・型・置き場所・保存の経路の軸＝`BackendParityScenarios.HookAssignedKeys.cs`）・`n2-hook-skipped-new-rows-*`（フックが飛ばすキーの未設定の新しい行が同じ型に 2 つ）・`h3-edit-then-skip-insert`・`graph-remove-children-one-skipped-by-hook`。mutation 実証済み。
 
@@ -21,8 +21,12 @@
 - EF Core は追跡したエンティティの参照とコレクションを書き換える（fix-up）。削除したエントリを外すときに単一の子のナビゲーションを null にし、別の親に持った子を消す親のコレクションへ足す。
 - そのためグラフ保存は、追跡する前にカスケードの閉包の全ナビゲーション（両方向）を `NavigationSnapshot` に写し、試行の初め・成功の後（`RemoveDeletedChildren` の前）・失敗の後に戻す。
   - 試行の初めに戻さないと、実行戦略のやり直しが前の試行の fix-up で足された行を子としてたどり、消す親の下なら消す。
-- 既知の制限：保存の途中で Save フックが変えたナビゲーションも戻る（fix-up とフックの変更を見分けられない。QuickER 版では残る）。docs の EF Core モードの「保存」に明記。
-- 削除した子を残った親のカスケードのコレクションから外す共通規則は `src/QuickER.Runtime/CLAUDE.md`「削除した子の外れ方」を参照する（EF Core は `EntityGraphSaver.AcceptChanges` から呼ぶ）。
+- 外部キーと親のキーの綴りだけが違う組（`GraphConsistency.SpelledApart`）は、登録の前にそのナビゲーションだけを外す（`NavigationSnapshot.Detach`。コレクションはその行を除いた写しに差し替え、呼び出し側の一覧は触らない）。外さないと、登録の fix-up が外部キーを親の綴りで書き換え、変更の無い行のメモリの値と更新する行の保存先が QuickER 版と割れる。
+- After が変えたナビゲーションは、After の前後で読み比べて、代入した値か、コレクションに残した行の並びそのもの（順と重なりを保ち、fix-up が足した行を除き、綴り違いで登録の前に外した行を元の位置へ戻した並び）を控える（`NavigationSnapshot.Current`・`KeepHookChanges`。After の間に fix-up は走らない）。
+  - 控えは、成功した保存でも失敗した保存でも、戻した後に当て直す（`RestoreKeepingHookChanges`）。After が投げたときも、それまでの変更を控える。QuickER 版は戻さないので、当て直さないと答えが割れ、After が足した行は次の保存でも書かれない。
+  - 試行の初めの `Restore` は控えを忘れる（やり直しの試行が、前の試行の After の変更を持ち越さない）。
+- 既知の制限：Before が変えたナビゲーションは戻る（登録の fix-up と見分けられない。QuickER 版では残る）。docs の EF Core モードの「保存」に明記。
+- 削除した子を残った親のカスケードのコレクションから外す共通規則は `src/QuickER.Runtime/CLAUDE.md`「削除した子の外れ方」を参照する（EF Core は `GraphSaveOperations.Settle` から呼ぶ）。
 - ガード：`BackendParityRuntimeTests` の `graph-remove-child-through-root`・`graph-remove-children-one-skipped-by-hook`・`graph-remove-root-with-children`、`BackendParitySqlServerRuntimeTests.DeletedSingleChild_StaysOnItsNavigation`。mutation 実証済み。
 - 一括挿入（`BulkInsertAsync`）は、追跡する前にバッチの行だけのナビゲーションを写して空にし（`NavigationSnapshot.TakeRows`＋`Clear`。参照は null・コレクションは同じインスタンスを空にする）、保存の後に成功・失敗とも戻す。
   - 空にしないと、EF Core が同じバッチの行どうしのナビゲーションで外部キーを上書きして保存し（ナビゲーションが勝つ）、呼び出し側の外部キーも書き換える。戻さないと、登録の fix-up が親のコレクションへ子を足したまま残る。
@@ -41,7 +45,11 @@
 - Before が false を返した行は、Entry の元の値を今の値にそろえてから Unchanged にする（新しい行は登録の前なので登録しないだけ＝上の「グラフ保存の追跡」）。
   - 素の Unchanged は書き換えを元の値へ戻し、飛ばした削除・挿入を変更検出が UPDATE にする（挿入は NotFound）。Detached にすると、EF Core が飛ばした子を親のコレクションから外す。
   - ガード：`BackendParityRuntimeTests` の `h3-edit-then-skip-{update,delete,insert}`（EfCore・RemoteEfCoreOnly）・`graph-remove-children-one-skipped-by-hook`。mutation 実証済み。
-- EF Core の削除フックは子孫から順に走り、Added の子孫にも走る。`TrackDeletedNode` が後順で記録し、Added の子孫はエントリを持たないフックだけの記録とする（QuickER 版の DELETE が 0 行で走らせるのと同じ）。
+- EF Core の削除フックは子孫から順に走り、Added の子孫にも走る（順は `GraphSaveOperations` が決める）。Added の子孫は、エントリを持たないフックだけの記録とする（`HasStoredRow` が偽）。
+- フックが行を保存に加えることがあるので、自分で読む・自分で書くかの判定（`DeletesAndUpdates`・`WritesOwnColumns`・`UpdatesUniqueValues`）は、Before の後にもう 1 度行う。
+- After が直した行の書き直し（共通の規則は `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」）は `RewriteRowAsync` が `ExecuteUpdateAsync` で流す。追跡を通すと、確定していない版と元の値が混ざる。
+  - 「保存が返した版」の置き場所は 2 つある：SaveChanges が書いた行はトークンの今の値、保存が自分で書いた行（`WriteOwnColumnsAsync`）は元の値。取り違えると、書き直した行の次の保存が偽の競合になるか、フックの生 SQL の変更を上書きする。
+  - 進んだ版は `movedVersions` に控え、コミットと `AcceptAllChanges` の後に入れる。
 
 ## 書く順への対応
 
@@ -57,6 +65,11 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
   - 連鎖（値を取って別の値を手放す行）はどの段も入れ、EF Core の並べ替えが段の順に流す。互いの値を取り合う循環（2 行の入れ替え）は入れない（入れると EF Core が書く前に循環の例外で断る。入れなければ DB が最初の更新で断り、ほかの実装先と同じ）。NULL を含む値は手放しに数えない。
   - 2 つめの文脈（削除する行の値を取る行）に分けず、1 回の SaveChanges の並べ替えで解く。2 つめの文脈に回すと、連鎖の後ろの段どうしを EF Core がキーの順に並べて断られるため。記録の順（＝フックの順）は `GraphSaveOrder` が手放す行を先に並べたもので、ほかの実装先と同じ（`src/QuickER.Runtime/CLAUDE.md`「書く順」）。SaveChanges の文の順は EF Core が一意の索引の元の値から決めるので、記録の順に依らない。
   - ガード：`GeneratedRuntime/Parity`（乱数の列の手 `TakeReleasedName`＝形の印 `TakesReleasedName` を次元表が必須の組として数える）・`BackendParityRuntimeTests` の `graph-updated-rows-take-unique-values-released-in-chain-against-keys`（連鎖の 2 段目が手放す行よりキーの小さい行で取る形。乱数の列ではまれ）。
+- 消す行の保存先の一意な値（`AdoptUniqueValuesOfDeletedRows`）。消す行の手元の値は保存先と違いうるので、同じ保存のほかの行がその値を取るときだけ、消す行のその索引の `OriginalValue` へ保存先の値を入れる（取る行が無ければ入れず、普通の保存の文の順を変えない。NULL を含む値は除く）。値は順番の計画のために試行ごとに読んだもの（`ReadStoredRowsAsync`）で、照会は増えない。
+  - フックの無い、挿入と削除だけの保存（明示のトランザクションを張らない道）では入れない。EF Core は同じ表の削除を挿入より先に書くので、取る行が挿入だけなら順は変わらない（文の並びの行 `insert-takes-stored-value-of-deleted` が見る）。
+  - 値は文の順にだけ使う。読んだ後にほかの人が変えていれば、入れないときと同じく DB が断るだけで、違う行を書かない。
+  - SaveChanges の直前（外部キーと手放す値の `OriginalValue` を入れた後）に、取る行が消す行より先に書くしかないか（EF Core の並べ方と同じ 3 つの理由＝親の挿入・親を離れる更新・一意な値の手放し。間に何行あってもたどる）を見て、そうなら入れない。入れると、ほかの実装先では DB が断る輪が、EF Core 版だけ書く前の循環の例外になる。
+  - ガード：`BackendParityRuntimeTests` の `graph-added-row-takes-stored-unique-value-of-row-deleted-after-its-child-moved`・`graph-updated-row-takes-stored-unique-value-of-row-deleted-after-its-child-moved`・`graph-moved-child-takes-stored-unique-value-of-deleted-row`・`graph-new-parent-of-moved-child-takes-stored-unique-value-of-deleted-row`・`graph-row-releasing-name-to-moved-child-takes-stored-unique-value-of-deleted-row`（輪の 3 つの理由）、`GraphSaveEfCoreSqliteStatementsRuntimeTests`（保存の形ごとの文の並び）。
 - 一意制約ごとの `HasIndex(…).IsUnique()`。Fluent が出す。EF Core はモデルの一意インデックスを見て、一意な値を手放す削除を、その値を取る更新・挿入より先に流す（無いと、削除する行が子を持つときなどに更新が先に走り、一意制約に断られる）。DB には何も作らない（スキーマは DDL 生成が作り、Migrations / EnsureCreated を使わない前提）。
   - 名前（`HasDatabaseName`）は付けない（文の並べ方に名前は関係しない）。構成列は制約の列の並び。構成列を引き当てられない制約は出さない
   - NULL の値どうしは並べ方に影響しない（EF Core は NULL を同じ値とみなさない）。2 行の一意な値の入れ替えは DB が断る（EF Core の循環の例外にはならない）

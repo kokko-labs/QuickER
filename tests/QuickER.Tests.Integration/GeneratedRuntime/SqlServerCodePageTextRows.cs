@@ -13,6 +13,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 
 /// <summary>列の型のバリエーションを持つ手書きのエンティティ（主キーと、Unicode でない文字列の型の全部・対照の nvarchar）</summary>
 [Table("code_page_texts")]
+[UniqueConstraint(nameof(Label), Name = "UQ_code_page_texts_label")]
 public sealed class CodePageTextEntity : EntityBase
 {
     /// <summary><c>code varchar(20)</c> の主キー</summary>

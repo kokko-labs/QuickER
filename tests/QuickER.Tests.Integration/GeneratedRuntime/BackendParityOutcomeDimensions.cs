@@ -76,21 +76,9 @@ internal static class BackendParityOutcomeDimensions
                 ),
                 new Factor(
                     Behavior,
-                    // AssignKey・EditKeyThenContinue・AfterWriteBlob・AfterWriteNonExcludedColumn・AfterWriteUnknownColumn・AfterExecuteSql・EditBlobsThenContinue は決まった形のシナリオだけが使い、
                     // この表は乱数の列だけを数える
-                    Enum.GetValues<ParityHookBehavior>()
-                        .Where(value =>
-                            value
-                                is not (
-                                    ParityHookBehavior.AssignKey
-                                    or ParityHookBehavior.EditKeyThenContinue
-                                    or ParityHookBehavior.AfterWriteBlob
-                                    or ParityHookBehavior.AfterWriteNonExcludedColumn
-                                    or ParityHookBehavior.AfterWriteUnknownColumn
-                                    or ParityHookBehavior.AfterExecuteSql
-                                    or ParityHookBehavior.EditBlobsThenContinue
-                                )
-                        )
+                    BackendParityDimensions
+                        .RandomHookBehaviors()
                         .Select(value => new Level(value.ToString()))
                         .ToList(),
                     "その呼び出しに当たった Save フックの規則の振る舞い（規則の無い呼び出しは Record）"

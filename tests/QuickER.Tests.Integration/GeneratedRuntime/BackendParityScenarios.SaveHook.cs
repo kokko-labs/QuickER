@@ -555,8 +555,7 @@ public static partial class ParityExpect
 {
     /// <summary>
     /// 直前の手の Save フックの呼び出し（Before と After を混ぜた発火順・畳まない）が、指定の呼び出しごとに Before と After を
-    /// ちょうど 1 回ずつ、Before を自分の After より先に持ち、ほかの呼び出しを持たない（行をまたいだ順序は見ない＝QuickER 版は
-    /// 行ごとに Before→After、EF Core とインメモリは Before を先に全部）
+    /// ちょうど 1 回ずつ、Before を自分の After より先に持ち、ほかの呼び出しを持たない（行をまたいだ順序は見ない）
     /// </summary>
     public static ExpectOp HooksOncePerEntity(string label, params string[] calls) =>
         new(

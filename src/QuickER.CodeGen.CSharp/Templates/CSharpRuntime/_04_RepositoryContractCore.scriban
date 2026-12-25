@@ -349,7 +349,7 @@ public interface IRemoteRepositoryCore<TEntity, TKey>
     /// <param name="entity">The entity to save (the aggregate root).</param>
     /// <param name="options">How the save cascades and handles a missing row or a concurrent modification (<c>null</c> uses <see cref="SaveOptions.Default"/>).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The number of records saved and the operations a save hook skipped.</returns>
+    /// <returns>The number of records saved, the operations a save hook skipped, and the entities deleted.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="SaveOptions.Mode"/> is not a defined member.</exception>
     Task<SaveResult> SaveAsync(
         TEntity entity,
@@ -361,7 +361,7 @@ public interface IRemoteRepositoryCore<TEntity, TKey>
     /// <param name="entities">The list of entities to save (the aggregate roots).</param>
     /// <param name="options">How the save cascades and handles a missing row or a concurrent modification (<c>null</c> uses <see cref="SaveOptions.Default"/>).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The number of records saved and the operations a save hook skipped.</returns>
+    /// <returns>The number of records saved, the operations a save hook skipped, and the entities deleted.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="SaveOptions.Mode"/> is not a defined member.</exception>
     Task<SaveResult> SaveAsync(
         IEnumerable<TEntity> entities,
@@ -944,28 +944,47 @@ public sealed class SkippedOperation
     public string? HookTypeName { get; }
 }
 
-/// <summary>The outcome of a graph save (<c>SaveAsync</c>): the number of records saved and the operations a save hook skipped.</summary>
+/// <summary>The outcome of a graph save (<c>SaveAsync</c>): the number of records saved, the operations a save hook skipped, and the entities deleted.</summary>
 public sealed class SaveResult
 {
     /// <summary>Initializes a new instance.</summary>
     /// <param name="count">The number of records saved.</param>
     /// <param name="skipped">The operations a save hook skipped, in the order the hooks were called.</param>
-    public SaveResult(int count, IReadOnlyList<SkippedOperation> skipped)
+    /// <param name="deleted">The entities the save deleted (see <see cref="Deleted"/>).</param>
+    public SaveResult(int count, IReadOnlyList<SkippedOperation> skipped, IReadOnlyList<EntityBaseCore> deleted)
     {
         ArgumentNullException.ThrowIfNull(skipped);
+        ArgumentNullException.ThrowIfNull(deleted);
 
         Count = count;
         Skipped = skipped;
+        Deleted = deleted;
     }
 
     /// <summary>Gets the result of a save that had nothing to write.</summary>
-    public static SaveResult Empty { get; } = new(0, []);
+    public static SaveResult Empty { get; } = new(0, [], []);
 
     /// <summary>Gets the number of records saved.</summary>
     public int Count { get; }
 
     /// <summary>Gets the operations a save hook skipped, in the order the hooks were called (empty when every operation ran).</summary>
     public IReadOnlyList<SkippedOperation> Skipped { get; }
+
+    /// <summary>Gets the entities the save deleted, each once and in no particular order (empty when it deleted none).</summary>
+    /// <remarks>
+    /// <para>
+    /// These are the instances handed to the save, or added to its graph by a save hook: the ones marked
+    /// <see cref="RowState.Removed"/>, and with <see cref="SaveOptions.CascadeDelete"/> the ones below them, whatever their
+    /// RowState - a new row that was never stored and one whose row was gone already included. A row the database deleted on its own, through a foreign key's
+    /// ON DELETE or a trigger, is not among them.
+    /// </para>
+    /// <para>
+    /// A remote server tells its client which rows were deleted from this list, and the client takes the ones marked
+    /// <see cref="RowState.Removed"/> out of their parents' collections, so a repository that implements <c>SaveAsync</c>
+    /// itself must fill it.
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<EntityBaseCore> Deleted { get; }
 }
 
 /// <summary>The exception a graph save throws when <see cref="SaveOptions.RequireAllOperations"/> is set and a save hook's Before declines an operation.</summary>
@@ -1106,10 +1125,21 @@ public enum ConcurrencyMode
 /// <remarks>
 /// <para>
 /// Both methods have default implementations, so implement only the one you need. <see cref="BeforeSaveAsync"/> is called
-/// immediately before each entity's operation (Insert/Update/Delete); returning <see cref="SaveHookDecision.Skip"/> skips just
-/// that single operation (other rows continue) and reports it in <see cref="SaveResult.Skipped"/>. <see cref="AfterSaveAsync"/> is called immediately after the operation, before commit,
+/// once for each operation (Insert/Update/Delete), for every row of the save before the first row is written; returning
+/// <see cref="SaveHookDecision.Skip"/> skips just that single operation (other rows continue) and reports it in
+/// <see cref="SaveResult.Skipped"/>. <see cref="AfterSaveAsync"/> is called after the operation, before commit,
 /// together with an <see cref="ISaveHookContext"/> that participates in the same transaction (throwing an exception rolls
 /// back the entire save).
+/// </para>
+/// <para>
+/// A hook can edit any row of the graph; mark the row with <c>MarkUpdated()</c> as code outside a hook does. What
+/// <see cref="BeforeSaveAsync"/> changes is saved by the same save, a row that was unchanged until then included (its own
+/// hooks are called for it). What <see cref="AfterSaveAsync"/> changes in a row the save writes is written once more before
+/// the commit, without calling the hooks again; a row the save does not write stays updated for the next save.
+/// </para>
+/// <para>
+/// A hook for a base type (<c>ISaveHook&lt;EntityBase&gt;</c>) is called for the rows of every table, after the hooks of the
+/// table itself. When a hook of the table skips the operation, the hooks of the base types are not called.
 /// </para>
 /// <para>
 /// Hooks fire only for <c>SaveAsync</c> (graph save, both overloads); direct calls to <c>InsertAsync</c> / <c>UpdateAsync</c> /
@@ -1118,18 +1148,16 @@ public enum ConcurrencyMode
 /// safe via a DB constraint error followed by a full rollback.
 /// </para>
 /// </remarks>
-/// <typeparam name="TEntity">The entity type the hook targets.</typeparam>
+/// <typeparam name="TEntity">The entity type the hook targets (a base type of the entities targets all of them).</typeparam>
 public interface ISaveHook<TEntity>
     where TEntity : EntityBaseCore
 {
-    /// <summary>Called immediately before the operation (<see cref="SaveHookDecision.Skip"/> skips that single operation; the default proceeds).</summary>
+    /// <summary>Called before the save writes its first row (<see cref="SaveHookDecision.Skip"/> skips that single operation; the default proceeds).</summary>
     /// <param name="entity">The entity being saved.</param>
     /// <param name="operation">
     /// The operation about to be performed (Insert/Update/Delete), decided from the entity's RowState before the hook is
-    /// called. Rewriting that RowState from inside the hook is not a supported way to redirect the save: whether the change
-    /// is picked up is not guaranteed and differs between the backends. Returning <see cref="SaveHookDecision.Skip"/> is the supported way to stop
-    /// an operation - it is what <see cref="AfterSaveAsync"/> reflects, since that one reports the operation actually
-    /// performed.
+    /// called. Rewriting the RowState of a row whose hook was called already does not redirect its operation: a removal
+    /// marked that way is left for the next save. Return <see cref="SaveHookDecision.Skip"/> to stop an operation.
     /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><see cref="SaveHookDecision.Proceed"/> to proceed with the operation, <see cref="SaveHookDecision.Skip"/> to skip it.</returns>
@@ -1139,8 +1167,10 @@ public interface ISaveHook<TEntity>
         CancellationToken cancellationToken = default
     ) => Task.FromResult(SaveHookDecision.Proceed);
 
-    /// <summary>Called immediately after the operation, before commit (the default does nothing; <paramref name="context"/> participates in the same transaction).</summary>
+    /// <summary>Called after the operation, before commit (the default does nothing; <paramref name="context"/> participates in the same transaction).</summary>
     /// <remarks>
+    /// The primary key of a row the save writes must not be changed here: the save then fails and rolls back, as it cannot
+    /// tell which row the entity stands for.
     /// Because this runs before the commit, a rowversion (concurrency token) property still holds the value the entity was
     /// read with: the version the database assigned during this save is written back only after the commit succeeds.
     /// </remarks>
@@ -1280,8 +1310,11 @@ public interface ISaveHookRegistry
     public ISaveHookInvoker? GetInvoker(Type entityType) =>
         _invokers.GetOrAdd(entityType, BuildInvoker);
 
+    /// <summary>Builds the invoker surface of a type from the hooks registered for it and for its base types (null when there are none).</summary>
+    private ISaveHookInvoker? BuildInvoker(Type entityType) => SaveHookInvokers.Combine(entityType, BuildOwnInvoker);
+
     /// <summary>Resolves <c>IEnumerable&lt;ISaveHook&lt;entityType&gt;&gt;</c> and builds the invoker surface when at least one hook exists (null otherwise).</summary>
-    private ISaveHookInvoker? BuildInvoker(Type entityType)
+    private ISaveHookInvoker? BuildOwnInvoker(Type entityType)
     {
         var hookType = typeof(ISaveHook<>).MakeGenericType(entityType);
         var enumerableType = typeof(IEnumerable<>).MakeGenericType(hookType);
@@ -1320,8 +1353,11 @@ public interface ISaveHookRegistry
     private readonly Dictionary<Type, object> _hooks = new();
     private readonly Dictionary<Type, ISaveHookInvoker> _invokers = new();
 
+    /// <summary>The invokers resolved so far, each with the hooks of the base types.</summary>
+    private readonly ConcurrentDictionary<Type, ISaveHookInvoker?> _resolved = new();
+
     /// <summary>Adds a hook for <typeparamref name="TEntity"/> and returns this registry so that calls can be chained.</summary>
-    /// <typeparam name="TEntity">The entity type the hook targets.</typeparam>
+    /// <typeparam name="TEntity">The entity type the hook targets (a base type of the entities targets all of them).</typeparam>
     /// <param name="hook">The hook to add (hooks for the same type fire in the order they were added).</param>
     public SaveHookRegistry Add<TEntity>(ISaveHook<TEntity> hook)
         where TEntity : EntityBaseCore
@@ -1337,14 +1373,89 @@ public interface ISaveHookRegistry
         var hooks = (List<ISaveHook<TEntity>>)registered;
         hooks.Add(hook);
 
-        // Rebuild the invoker so that a hook added after the registry was already used still takes effect
+        // Rebuild the invoker, and forget the ones resolved with it, so that a hook added after the registry was already
+        // used still takes effect
         _invokers[typeof(TEntity)] = new SaveHookInvoker<TEntity>(hooks);
+        _resolved.Clear();
         return this;
     }
 
-    /// <summary>Returns the invoker surface for the given type (<c>null</c> when no hook was added for it).</summary>
+    /// <summary>Returns the invoker surface for the given type (<c>null</c> when no hook was added for it or a base type of it).</summary>
     public ISaveHookInvoker? GetInvoker(Type entityType) =>
-        _invokers.TryGetValue(entityType, out var invoker) ? invoker : null;
+        _resolved.GetOrAdd(entityType, type => SaveHookInvokers.Combine(type, _invokers.GetValueOrDefault));
+}
+
+/// <summary>Puts the hooks of an entity type and those of its base types together.</summary>
+/// <remarks>
+/// A hook registered for a base type (<c>ISaveHook&lt;EntityBase&gt;</c>) runs for the rows of every table. The hooks of the
+/// table come first, then those of the base types from the nearest to <see cref="EntityBaseCore"/>.
+/// </remarks>
+internal static class SaveHookInvokers
+{
+    /// <summary>Combines the invokers <paramref name="ownInvokerOf"/> gives for the type and each of its base types (null when it gives none).</summary>
+    public static ISaveHookInvoker? Combine(Type entityType, Func<Type, ISaveHookInvoker?> ownInvokerOf)
+    {
+        var invokers = new List<ISaveHookInvoker>();
+
+        for (
+            var type = entityType;
+            type is not null && typeof(EntityBaseCore).IsAssignableFrom(type);
+            type = type.BaseType
+        )
+        {
+            if (ownInvokerOf(type) is { } invoker)
+            {
+                invokers.Add(invoker);
+            }
+        }
+
+        return invokers.Count switch
+        {
+            0 => null,
+            1 => invokers[0],
+            _ => new CombinedInvoker(invokers),
+        };
+    }
+
+    /// <summary>Calls the hooks of several types in turn, as one row of hooks.</summary>
+    private sealed class CombinedInvoker(IReadOnlyList<ISaveHookInvoker> invokers) : ISaveHookInvoker
+    {
+        /// <summary>Calls Before, short-circuiting on the first skip (the hooks of the types that follow are not called).</summary>
+        public async Task<(SaveHookDecision Decision, Type? DecliningHook)> InvokeBeforeAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken
+        )
+        {
+            foreach (var invoker in invokers)
+            {
+                var answer = await invoker
+                    .InvokeBeforeAsync(entity, operation, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (!answer.Decision.Proceeds)
+                {
+                    return answer;
+                }
+            }
+
+            return (SaveHookDecision.Proceed, null);
+        }
+
+        /// <summary>Calls After of every type in turn.</summary>
+        public async Task InvokeAfterAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken
+        )
+        {
+            foreach (var invoker in invokers)
+            {
+                await invoker.InvokeAfterAsync(entity, operation, context, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 }
 
 /// <summary>Typed implementation that invokes the hooks for <typeparamref name="TEntity"/> in registration order (the concrete <see cref="ISaveHookInvoker"/>).</summary>
@@ -2213,6 +2324,37 @@ public static class SqlServerSchemaBootstrap
 {{~ end ~}}
 {{~ end ~}}
 {{~ if render_contract && emit_shared_infra ~}}
+
+/// <summary>Keeps the value a column property holds and tells whether the property still holds it (what a save wrote, or what a request sent).</summary>
+{{ infra_visibility }} static class ColumnValueComparison
+{
+    /// <summary>
+    /// Compares two values as a column holds them: an array by its content, and a <see cref="DateTimeOffset"/> by its instant
+    /// and its offset{{ if generate_value_objects }} (a value object by the value inside it){{ end }}.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="DateTimeOffset.Equals(DateTimeOffset)"/> compares the instants only, so a value that changes nothing but
+    /// the offset would count as unchanged and never be written, while the column stores the offset.
+    /// </remarks>
+    public static bool AreEqual(object? left, object? right)
+    {
+{{~ if generate_value_objects ~}}
+        left = SqlParameterValue.Unwrap(left);
+        right = SqlParameterValue.Unwrap(right);
+
+{{~ end ~}}
+        return (left, right) switch
+        {
+            (DateTimeOffset leftOffset, DateTimeOffset rightOffset) => leftOffset.EqualsExact(rightOffset),
+            (Array, Array) => StructuralComparisons.StructuralEqualityComparer.Equals(left, right),
+            _ => Equals(left, right),
+        };
+    }
+
+    /// <summary>Takes a value apart from the entity (an array is copied, as the caller's code can write into it).</summary>
+    public static object? Copy(object? value) =>
+        {{ if generate_value_objects }}SqlParameterValue.Unwrap(value){{ else }}value{{ end }} is Array array ? array.Clone() : value;
+}
 {{~ if generate_value_objects ~}}
 
 /// <summary>Helper that unwraps values passed to SQL parameters into raw values (converts value objects to their underlying values, into types SqlClient can handle).</summary>
@@ -3789,21 +3931,69 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
     {
         ArgumentNullException.ThrowIfNull(entity);
         options ??= SaveOptions.Default;
-        var mode = ConcurrencyModes.Validated(options.Mode);
-        var cascadeSave = options.CascadeSave;
-        var cascadeDelete = options.CascadeDelete;
-        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
+        ConcurrencyModes.Validated(options.Mode);
 
         // If the entire graph has no changes, return without even opening a connection
-        if (!EntityGraphSaver.HasChanges(entity, cascadeSave))
+        if (!EntityGraphSaver.HasChanges(entity, options.CascadeSave))
         {
             return SaveResult.Empty;
         }
 
+        return await SaveRootsAsync("Save", [entity], options, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Saves multiple aggregate roots together in a single transaction (an atomic all-succeed-or-all-rollback operation).</summary>
+{{~ if repository_dialect == "sqlserver" ~}}
+    /// <remarks>
+    /// Entities whose table has a rowversion column take part in optimistic concurrency: their updates and deletes are
+    /// guarded by the version they were read with unless <see cref="SaveOptions.Mode"/> says otherwise, and the versions the
+    /// database assigns are written back to the entities once the transaction commits.
+    /// </remarks>
+{{~ end ~}}
+    public async Task<SaveResult> SaveAsync(
+        IEnumerable<TEntity> entities,
+        SaveOptions? options = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+        options ??= SaveOptions.Default;
+        ConcurrencyModes.Validated(options.Mode);
+
+        // Target only graphs with changes (filter before opening the connection and transaction)
+        var targets = entities
+            .Where(entity => entity is not null && EntityGraphSaver.HasChanges(entity, options.CascadeSave))
+            .ToList();
+
+        if (targets.Count == 0)
+        {
+            return SaveResult.Empty;
+        }
+
+        return await SaveRootsAsync("SaveMany", targets, options, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Saves the graphs both <c>SaveAsync</c> overloads hand over, already known to have changes, in one transaction over one connection.</summary>
+    /// <param name="operation">The name the operation has in a message about an unknown outcome.</param>
+    /// <param name="roots">The roots. All of them go through one call, so a new root can take a unique value a deleted root held.</param>
+    /// <param name="options">The save options.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    private async Task<SaveResult> SaveRootsAsync(
+        string operation,
+        IReadOnlyList<TEntity> roots,
+        SaveOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
+        var consistency = GraphConsistency.Check(roots, options.CascadeSave, options.CascadeDelete);
+
         await using var connection = _connectionFactory.CreateConnection();
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
-        // Save the entire graph, cascades included, over a single connection and transaction (avoids MSDTC promotion)
+        // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
         var transaction = ({{ sql_transaction_type }})
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
@@ -3823,35 +4013,34 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
 
 {{~ end ~}}
         int rows;
+        GraphSaveOperations operations;
 
         try
         {
-            // HasChanges was already checked before this call, so the graph is known to have changes
-            rows = await EntityGraphSaver.SaveGraphsAsync(
-                [entity],
+            (rows, operations) = await EntityGraphSaver.SaveGraphsAsync(
+                roots,
+                consistency,
                 connection,
                 transaction,
-                cascadeSave,
-                cascadeDelete,
-                insertWhenUpdateMissing,
-                cancellationToken,
-                hooks{{ if repository_dialect == "sqlserver" }},
-                mode: mode,
-                versions: versions{{ end }},
-                requireAllOperations: options.RequireAllOperations
+                options.CascadeSave,
+                options.CascadeDelete,
+                options.InsertWhenUpdateMissing,
+                hooks,{{ if repository_dialect == "sqlserver" }}
+                options.Mode,
+                versions,{{ end }}
+                options.RequireAllOperations,
+                cancellationToken
             ).ConfigureAwait(false);
-{{~ if repository_dialect == "sqlserver" ~}}
 
-            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
-            await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
-
-{{~ end ~}}
-            await DirectWriteOutcome.RunAsync("Save", ownsOutcome, () => transaction.CommitAsync(cancellationToken))
+            await DirectWriteOutcome.RunAsync(operation, ownsOutcome, () => transaction.CommitAsync(cancellationToken))
                 .ConfigureAwait(false);
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
+
+            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset
+            consistency.RestoreFilled();
             throw;
         }
         finally
@@ -3868,119 +4057,9 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         versions.Apply();
 {{~ end ~}}
 
-        // After a successful commit, settle the state (Added/Updated → Unchanged) to prevent double-processing on a re-save.
-        // Skipped rows (where a hook's Before returned false) are left as they are
-        EntityGraphSaver.AcceptChanges(entity, cascadeSave, hooks?.Skipped);
-        return SaveHookSession.ResultOf(hooks, rows);
-    }
-
-    /// <summary>Saves multiple aggregate roots together in a single transaction (an atomic all-succeed-or-all-rollback operation).</summary>
-{{~ if repository_dialect == "sqlserver" ~}}
-    /// <remarks>
-    /// Entities whose table has a rowversion column take part in optimistic concurrency: their updates and deletes are
-    /// guarded by the version they were read with unless <see cref="SaveOptions.Mode"/> says otherwise, and the versions the
-    /// database assigns are written back to the entities once the transaction commits.
-    /// </remarks>
-{{~ end ~}}
-    public async Task<SaveResult> SaveAsync(
-        IEnumerable<TEntity> entities,
-        SaveOptions? options = null,
-        CancellationToken cancellationToken = default
-    )
-    {
-        ArgumentNullException.ThrowIfNull(entities);
-        options ??= SaveOptions.Default;
-        var mode = ConcurrencyModes.Validated(options.Mode);
-        var cascadeSave = options.CascadeSave;
-        var cascadeDelete = options.CascadeDelete;
-        var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
-
-        // Target only graphs with changes (filter before opening the connection and transaction)
-        var targets = entities
-            .Where(entity => entity is not null && EntityGraphSaver.HasChanges(entity, cascadeSave))
-            .ToList();
-        if (targets.Count == 0)
-        {
-            return SaveResult.Empty;
-        }
-
-        await using var connection = _connectionFactory.CreateConnection();
-        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
-
-        // Save the graphs of all entities over a single connection and transaction (a mid-way failure rolls back everything)
-        var transaction = ({{ sql_transaction_type }})
-            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
-        var hooks =
-            _saveHooks is null
-                ? null
-                : new SaveHookSession(
-                    _saveHooks,
-                    e => new SqlSaveHookContext(connection, transaction, e.GetType()),
-                    options.RequireAllOperations
-                );
-
-{{~ if repository_dialect == "sqlserver" ~}}
-        // Row versions the database assigns are collected during the transaction and applied only after it commits
-        var versions = new RowVersionCollector();
-
-{{~ end ~}}
-        var rows = 0;
-
-        try
-        {
-            // targets is already filtered by HasChanges. All the roots go through one call, so the subtrees of new rows
-            // are saved after the deletions of every root (a new root can take a unique value a deleted root held)
-            rows = await EntityGraphSaver.SaveGraphsAsync(
-                targets,
-                connection,
-                transaction,
-                cascadeSave,
-                cascadeDelete,
-                insertWhenUpdateMissing,
-                cancellationToken,
-                hooks{{ if repository_dialect == "sqlserver" }},
-                mode: mode,
-                versions: versions{{ end }},
-                requireAllOperations: options.RequireAllOperations
-            ).ConfigureAwait(false);
-{{~ if repository_dialect == "sqlserver" ~}}
-
-            // A hook that wrote an unbounded binary column through its context may have moved on the version of a row the save wrote: read the versions of those rows again
-            await versions.RereadAsync(hooks, connection, transaction, cancellationToken).ConfigureAwait(false);
-{{~ end ~}}
-
-            await DirectWriteOutcome.RunAsync("SaveMany", ownsOutcome, () => transaction.CommitAsync(cancellationToken))
-                .ConfigureAwait(false);
-        }
-        catch
-        {
-            await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
-            throw;
-        }
-        finally
-        {
-            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
-        }
-
-        // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
-        // has already committed, so there is nothing left to roll back, and routing a failure here through the catch
-        // would trade the real exception for a rollback error.
-{{~ if repository_dialect == "sqlserver" ~}}
-
-        // The commit made the new row versions visible, so settle them on the entities
-        versions.Apply();
-{{~ end ~}}
-
-        // After a successful commit, settle the state of every graph (Added/Updated → Unchanged) to prevent double-processing on a re-save.
-        // Skipped rows (where a hook's Before returned false) are left as they are
-        foreach (var entity in targets)
-        {
-            EntityGraphSaver.AcceptChanges(entity, cascadeSave, hooks?.Skipped);
-        }
-
-        return SaveHookSession.ResultOf(hooks, rows);
+        // Settle the state of the rows written (Added/Updated → Unchanged) so that saving the graph again does not write them again
+        operations.Settle();
+        return SaveHookSession.ResultOf(hooks, rows, operations);
     }
 
     /// <summary>Executes a raw SQL SELECT and maps the result rows to {TEntity}.</summary>

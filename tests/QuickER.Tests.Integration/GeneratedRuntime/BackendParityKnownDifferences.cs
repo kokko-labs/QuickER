@@ -93,22 +93,15 @@ public static class BackendParityKnownDifferences
     [
         // F4 の決定で残した差（受容・直さない）: 外した子への参照を持ったまま、その子を直接もう一度保存すると、QuickER 版・
         // インメモリ・リモートは 0 行の削除を黙認し、EF Core は行なしとして NotFound にする（「行なし削除」の既知の非対称）
-        Accepted("save-removed-child-again", EfCore, "outcome", "F4", RowlessDeleteReason),
-        Accepted("save-removed-child-again", EfCore, "hooks-after", "F4", RowlessDeleteReason),
         // 同じ差を、EF Core 単独で生成したサーバーのリモートも持つ（サーバーの EF Core 版 Repository の振る舞い）
-        Accepted(
-            "save-removed-child-again",
-            RemoteEfCoreOnly,
-            "outcome",
-            "F4",
-            RowlessDeleteReason
-        ),
-        Accepted(
-            "save-removed-child-again",
-            RemoteEfCoreOnly,
-            "hooks-after",
-            "F4",
-            RowlessDeleteReason
+        .. new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+            AcceptedAspects(
+                "save-removed-child-again",
+                backend,
+                ["outcome", "hooks-after", "deleted"],
+                "F4",
+                RowlessDeleteReason
+            )
         ),
         // 区切り 39 の決定（受容・直さない）: DB にある行を消し、同じキーの新しい行を足す保存は、どの実装先も同じく
         // 置き換わる（保存先・フックは一致）。EF Core は同じキーの削除と挿入を 1 つの UPDATE に畳むので、戻り値の行数だけが 1 になる
@@ -154,23 +147,6 @@ public static class BackendParityKnownDifferences
             "区切り 39",
             SameKeyReplaceReason
         ),
-        // Save フックの段の並び（受容・直さない）: 保存が制約で断られたとき、QuickER 版は行ごとに Before→文なので、断られた行より
-        // 後の行の Before は走らない。EF Core は Before を全部走らせてから文を流すので、同じ保存の後の行（編集した連絡先）の
-        // Before も記録に残る。断られた保存なので、ほかの観点（戻り値・保存先・メモリ）はそろう
-        Accepted(
-            "h1-hook-rewrites-referenced-alternate-key",
-            EfCore,
-            "hooks-before",
-            "Save フックの段",
-            HookStageOrderReason
-        ),
-        Accepted(
-            "h1-hook-rewrites-referenced-alternate-key",
-            RemoteEfCoreOnly,
-            "hooks-before",
-            "Save フックの段",
-            HookStageOrderReason
-        ),
         // リモートの断られた保存（受容・直さない）: リモートの Save フックはサーバーのエンティティで走り、書き換えた値は保存の
         // 応答が運ぶ。断られた保存は値を運ばないので、Before のフックが書き換えた顧客の code はクライアントのメモリに戻らない
         // （保存先と戻り値はそろう）
@@ -188,53 +164,114 @@ public static class BackendParityKnownDifferences
             "リモートの断られた保存",
             RemoteRejectedSaveReason
         ),
+        // After が SQL で消した行を直した保存も断られるので、After が書き換えた値は同じ理由でクライアントに届かない
+        .. new[] { "default", "force-overwrite", "insert-when-missing" }.SelectMany(name =>
+            new[] { Remote, RemoteEfCoreOnly }.Select(backend =>
+                Accepted(
+                    $"hook-after-deletes-row-then-edits-{name}",
+                    backend,
+                    "slots",
+                    "リモートの断られた保存",
+                    RemoteRejectedSaveReason
+                )
+            )
+        ),
+        // 自分の削除の連鎖で消えた行（直す区切りは EF Core の保存の 2 回目）: 明細の削除のトリガーが兄弟の明細を消すと、
+        // EF Core は兄弟の DELETE が 0 件なのを DbUpdateConcurrencyException で知らせ、全件必須でなくても NotFound の競合になる
+        // （実測：どちらの行も SaveConflictException reason=NotFound key=101。QuickER 版とインメモリは消して rows=1）
+        .. new[]
+        {
+            "user-trigger-deletes-sibling-require-all",
+            "user-trigger-deletes-sibling-without-require-all",
+        }.SelectMany(scenario =>
+            new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+                new[] { "outcome", "state", "slots", "expect", "deleted" }.Select(aspect =>
+                    Pending(scenario, backend, aspect, "7SV2", "EF Core の保存の 2 回目")
+                )
+            )
+        ),
+        // Before が削除の印つきで足した行（直す区切りは EF Core の保存の 2 回目）: 保存先にある明細 1905 を注文のコレクションへ足すと、
+        // EF Core は印に依らず挿入しようとして、保存先が主キーの重複で断る（実測：DbUpdateException、中は SqliteException の
+        // UNIQUE constraint failed: order_lines.line_id。QuickER 版とインメモリは消して rows=3）
+        .. new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+            new[] { "outcome", "state", "slots", "hooks-before", "hooks-after", "expect" }.Select(
+                aspect =>
+                    Pending(
+                        "response-states-hook-adds-deleted-line",
+                        backend,
+                        aspect,
+                        "Before が削除の印つきで足した行",
+                        "EF Core の保存の 2 回目"
+                    )
+            )
+        ),
+        // 1 つの実体を 2 か所に置いた保存（受容・直さない）: サーバーでは場所ごとに別の実体になり、削除の印の親の下の写しは、その親を
+        // 書いた後に書かれる。1 つの実体のままの直接の接続は、先に歩いた親の下で書く。保存先・戻り値・手元の値と状態はそろう
+        Accepted(
+            "response-states-hook-keeps-deleted-holder",
+            Remote,
+            "hooks-after",
+            "2 か所に置いた実体",
+            RemoteTwoPlacesReason
+        ),
+        Accepted(
+            "response-states-hook-keeps-deleted-holder",
+            RemoteEfCoreOnly,
+            "hooks-after",
+            "2 か所に置いた実体",
+            RemoteTwoPlacesReason
+        ),
+        Accepted(
+            "response-states-hook-keeps-deleted-holder-no-cascade-delete",
+            Remote,
+            "hooks-after",
+            "2 か所に置いた実体",
+            RemoteTwoPlacesReason
+        ),
+        // 同じ行の 2 つの実体の片方を Before が書き換える（直す区切りは EF Core の保存の 2 回目）: 子へ削除を広げない保存は、削除の印の
+        // 親の下の写しを始めに登録しないので、残る親の下の変更なしの写しだけを追跡する。Before が印を外した親の下の写しを書き換えると、
+        // 同じキーの 2 つめの登録を EF Core が断る（実測：InvalidOperationException の cannot be tracked。QuickER 版は書いて rows=4）
+        .. new[] { "outcome", "state", "slots", "hooks-after", "expect" }.Select(aspect =>
+            Pending(
+                "response-states-hook-keeps-deleted-holder-no-cascade-delete",
+                RemoteEfCoreOnly,
+                aspect,
+                "Before が書き換えた 2 つめの実体",
+                "EF Core の保存の 2 回目"
+            )
+        ),
         // 段をまたぐ一意な値の受け渡し（受容・直さない）: 削除の前に書く行が、削除の後まで後回しにする行の手放す名前を取る。
         // QuickER 版は段をまたいで並べ替えないので断る。EF Core は代替キーでない一意な値を 1 回の SaveChanges の中で並べて
         // 通し、インメモリは保存が残す状態で判定して通す。通した保存なので戻り値・保存先・メモリ・フックの記録が基準と違う
         .. AcceptedAspects(
             "graph-row-takes-unique-value-released-in-held-back-stage",
             EfCore,
-            AllSaveAspects,
+            [.. AllSaveAspects, "deleted"],
             "4HB4 の段をまたぐ組",
             CrossStageEfCoreReason
         ),
         .. AcceptedAspects(
             "graph-row-takes-unique-value-released-in-held-back-stage",
             RemoteEfCoreOnly,
-            AllSaveAspects,
+            [.. AllSaveAspects, "deleted"],
             "4HB4 の段をまたぐ組",
             CrossStageEfCoreReason
         ),
         .. AcceptedAspects(
             "graph-row-takes-unique-value-released-in-held-back-stage",
             InMemory,
-            AllSaveAspects,
+            [.. AllSaveAspects, "deleted"],
             "4HB4 の段をまたぐ組",
             InMemoryUniqueEndStateReason
         ),
         // 下の行が手放す値を新しい行が取る（受容・直さない）: 新しい行は下の行より先に書くので、QuickER 版は断る。EF Core も
-        // 外部キーと一意な値の受け渡しの循環として断る（例外の型が違う。Before は全部走らせてから断るので、下の行の Before
-        // も記録に残る）。インメモリは保存が残す状態で判定して通す
+        // 外部キーと一意な値の受け渡しの循環として断る（例外の型が違う）。インメモリは保存が残す状態で判定して通す
         Accepted(
             "graph-new-row-takes-unique-value-released-below-it",
             EfCore,
             "outcome",
             "4HB4 の新しい行と下の行",
             NewRowAboveReleaserEfCoreReason
-        ),
-        Accepted(
-            "graph-new-row-takes-unique-value-released-below-it",
-            EfCore,
-            "hooks-before",
-            "Save フックの段",
-            HookStageOrderReason
-        ),
-        Accepted(
-            "graph-new-row-takes-unique-value-released-below-it",
-            RemoteEfCoreOnly,
-            "hooks-before",
-            "Save フックの段",
-            HookStageOrderReason
         ),
         .. AcceptedAspects(
             "graph-new-row-takes-unique-value-released-below-it",
@@ -336,10 +373,10 @@ public static class BackendParityKnownDifferences
     private const string RowlessDeleteReason = "行なし削除の非対称（F4 の決定で直さない）";
     private const string SameKeyReplaceReason =
         "同じキーの削除と挿入の行数（区切り 39 の決定で直さない）";
-    private const string HookStageOrderReason =
-        "EF Core は Before を全部走らせてから文を流す（docs の Save フックの実装先ごとの違い）";
     private const string RemoteRejectedSaveReason =
         "リモートの Save フックの書き換えは保存の応答が運び、断られた保存は値を運ばない（docs のリモートサービスの「サーバーが入れた値も戻ります」）";
+    private const string RemoteTwoPlacesReason =
+        "リモートのサーバーでは 1 つの実体が場所ごとに別の実体になり、After の順番だけが変わる";
     private const string InMemoryForeignKeyReason =
         "インメモリは外部キーと参照動作を再現しない（決定 2026-10-13・docs の実 DB との既知の違い）";
     private const string InMemoryNotNullReason =
@@ -354,9 +391,10 @@ public static class BackendParityKnownDifferences
     private const string InverseIncludeEfCoreReason =
         "EF Core の追跡しないクエリは、直前のナビゲーションの逆向きを辿る ThenInclude を循環として断る（docs の Include の節）";
 
-    /// <summary>保存を通した実装先と断った基準で違う観点（戻り値・保存先・メモリ・フックの記録）</summary>
-    private static string[] AllSaveAspects =>
-        ["outcome", "state", "slots", "hooks-before", "hooks-after"];
+    /// <summary>
+    /// 保存を通した実装先と断った基準で違う観点（戻り値・保存先・メモリ・After の記録。行を消す保存では、消した行も。Before は書く前に全部呼ぶので、断られた保存でも同じ）
+    /// </summary>
+    private static string[] AllSaveAspects => ["outcome", "state", "slots", "hooks-after"];
 
     /// <summary>1 つのシナリオ・実装先の、同じ理由の観点をまとめて受け入れる項目を作る</summary>
     private static IEnumerable<KnownEntry> AcceptedAspects(

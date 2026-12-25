@@ -27,6 +27,7 @@ public static class GeneratedFixedTypeNames
             "CascadeDeletePlanner",
             "CascadeNavigation",
             "ColumnNamingValueObjectConverter",
+            "ColumnValueComparison",
             "ComputedColumnAttribute",
             "ConcurrencyMode",
             "ConcurrencyModes",
@@ -68,6 +69,8 @@ public static class GeneratedFixedTypeNames
             "ForeignKeyReference",
             "GeneratedDisplayNames",
             "GraphConsistency",
+            "GraphSaveOperation",
+            "GraphSaveOperations",
             "GraphSaveOrder",
             "GraphSaveWalk",
             "HeldBackConnectionInterceptor",
@@ -134,6 +137,8 @@ public static class GeneratedFixedTypeNames
             "RemoteBadRequestException",
             "RemoteConnectivity",
             "RemoteEntityGraph",
+            "RemoteGraphShape",
+            "RemoteSentGraph",
             "RemoteEntityRequest",
             "RemoteError",
             "RemoteErrorDetailPolicy",
@@ -166,6 +171,7 @@ public static class GeneratedFixedTypeNames
             "SaveConflictReason",
             "SaveHookDecision",
             "SaveHookInvoker",
+            "SaveHookInvokers",
             "SaveHookRegistry",
             "SaveHookSession",
             "SaveOperation",
@@ -276,7 +282,8 @@ public static class GeneratedFixedTypeNames
             "ValueObjectValueMemberTranslator",
             "VersionlessDirectSyncSource",
             "WriteOutcomeUnknownException",
-            "WriteResults"
+            "WriteResults",
+            "WrittenRowValues"
         );
 
     /// <summary>テーブルや列に依らない、スキーマ依存側の生成物が宣言する固定の型名（DbContext・DI 登録拡張など）</summary>

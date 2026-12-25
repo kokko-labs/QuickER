@@ -5349,6 +5349,7 @@ internal static class BranchAxisLedgerEntries
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
             .. M6ApiA1NavigationItems,
+            .. M7GraphSaveNavigationItems,
             .. M6SyncEngineItems,
             .. M6EfCoreItems,
             .. SelfReferenceWriteItems,
@@ -6876,6 +6877,35 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
             EditModelAnswerOnly(
+                "editmodel-accept-changed-after-save",
+                "7 回目の効果測定の 7SV7・7RM3 の受け入れで見つけた形：EditModel の受け入れは、保存が何をしたかを Entity の状態だけで決め、保存が書いた行に After フックか応答を待つ間のコードが印を付け直すと、飛ばした行か消した行として受け入れた。次の保存は行を挿入し直すか、古い版で偽の競合になった。反対に、保存が消した行の Entity の印を外すと、残った行として受け入れ、画面へ戻した行が知らせなしに失われた。保存が残したか消したかの印（EntityBaseCore.IsKeptBySave）を確定の 1 か所で付け、残したか・消したか・飛ばした削除かの 3 つの判定が読む（腕：Entity の状態 4 つ × 画面の編集・削除の印・外して戻す、消した行・飛ばした行・歩かない行・変更の無い根、2 回の保存、消した行の印を外す・もう 1 度保存する、組み立て直し。EditModelSaveRuntimeTestsBase の表 TouchedAfterSave・SavedTwice・HookMarks・MarkedAgain・KeptShapes・UndoneDeletions・SavesAfterDeletion・SkippedDeletions・TakenOffRows・WaysToSendDeletedRowAgain が流す。判定を 1 か所に寄せるために残し、今の道では答えを変えない腕が 4 つある：残したかの判定が変更の無い行の「消した」の印を除く腕（受け入れは消したかの判定を先に見て抜ける。先に見ない単一の子の捨てた新しい行でも、どちらに読んでも削除の印のまま残り、次の保存は書かない）、画面の行の飛ばした削除・追跡中の行の受け入れ・追跡中の飛ばした削除が、消したかを印でなく Entity の状態で決める腕（飛ばしたかの判定が消した行を先に除き、受け入れから漏れた追跡中の行は最後の SettleMovedRows が同じ形に決着させ、同じ行の 2 度目の受け入れは記録が無いので何もしない）。リモートの応答はどの行を書いたかを運ばないので、消した行を送り直してサーバーの Before が印を外した形だけは、直結と答えが違う）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "accept-saved", "remove", "rebuild"),
+                    [
+                        Out(
+                            "cancel-edit",
+                            Accept(
+                                    "行の編集の取り消しは画面の値と状態を写しへ戻すだけで、受け入れは戻した後の画面の値と状態を見る。Entity の状態と印を見る枝は、取り消しの有無で分かれない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは組み立ての記録を消して行を保存済みか新しい行にする入口で、記録の Entity の印で分かれる受け入れの枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build", "across-restore"),
+                    []
+                )
+            ),
+            EditModelAnswerOnly(
                 "editmodel-saved-deletion-settled",
                 "削除を保存して画面に残る根・単一の子は、開いた行の編集を打ち切らず、後の CancelEdit が店に無い行を変更なしで画面へ戻し、MarkAdded は自分だけを新しい行にして下の行を更新のまま残し、次の保存が競合で失敗した。親の AcceptChanges は消えた行の保存先の値を覚えたままで、参照チェックが店に無い行を照会した。残る行の決着を 1 か所（SettleSavedDeletion）にし、行の編集の打ち切り・保存先の値と記録の忘却・下の追跡の解放をそろえ、後の MarkAdded が下の行ごと挿入するようにした（腕：AcceptSaved の削除の 4 つの枝＝飛ばした・追跡中・Removed のまま・取り消し済み、単一の子の AcceptChanges、RowState の setter と MarkAdded の印の有無、読み直し・ほかの状態で印を忘れる枝。列は root-saved・profile-saved の段 4 の CE・MT、行は deleted-root-*・single-deleted-*・accept-changes-on-deleted-root-forgets）",
                 AxisAnswer.Cross(
@@ -7247,6 +7277,401 @@ internal static class BranchAxisLedgerEntries
                             "self-reference",
                             "self-reference-one-to-one",
                             "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+        ];
+
+    /// <summary>7 回目の効果測定のグラフ保存の項目（修正の区切り「保存の行の取り違えと、正しい保存を断る形」）</summary>
+    private static IEnumerable<BranchAxisItem> M7GraphSaveNavigationItems =>
+        [
+            AnswerOnly(
+                "m7-fill-through-filled-key",
+                "7 回目の効果測定の 7EN10：整合の検査の埋めの一覧（GraphConsistency.PrincipalValueOf）は、新しい行の未設定の外部キーを親の今のキーで読み、主キーが外部キーを兼ねる 1 対 1 の子が親のとき、そのキー自体が同じ保存で埋まるので既定値で埋めるか、書く順の判定で値を見落とした。埋まる元の行まで上の親を辿って読む（腕：親のキーが埋まる・埋まらない・2 段・親の Before のフックが決めたキー・親参照だけの輪で止まる）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                BackendParityWorldSlice,
+                                "直した腕は手書きのエンティティの行 GraphSaveOrderTests.Fill_ReadsAParentKeyThatIsFilledItself（親の段 1・2 × 根の順）・Fill_KeepsAKeyTheParentHookAssigned_AndStopsAtARing が受け持つが、その行は台帳の照らす表に無い。BackendParity の世界に、主キーが外部キーを兼ねる 1 対 1 の子を参照する表が無い"
+                            ),
+                            "one-to-one"
+                        ),
+                        .. OutEach(
+                            LevelReason.Pending(
+                                BackendParityWorldSlice,
+                                "親のキーが埋まるかは親の主キーが外部キーを兼ねるかだけで決まり、主キーが外部キーを兼ねる子は 1 対 1 だけ。この関係の形でその子を親に持つ表は BackendParity の世界に無い"
+                            ),
+                            "one-to-many",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-added-below-removed-not-a-change",
+                "7 回目の効果測定の 7EN6：同じ行の 2 つのインスタンスの検査（GraphConsistency.CheckSameRows）は、削除する行の下の新しい行も書き込みに数え、同じキーの既存の行を別の親の下で更新・削除する保存を断った。その新しい行は挿入も削除も送らないので数えない（腕：削除する行の下の新しい行 × ほかのインスタンスの変更なし・更新・削除・新しい行、主キーが 1 列・複数列）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、注文の下の明細（orders・order_lines の 1:N）で組むシナリオ graph-delete-added-under-removed-other-parent-*（別の親の下の行の変更なし・更新・削除・新しい行 × 根の順）がフックの列まで比べて流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "数えるかは行の状態と削除の道だけを読み、関係の形で分岐しないが、この関係の形の削除する親の下に、既存の行と同じキーの新しい行を置くシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-foreign-key-spelling",
+                "7 回目の効果測定の 7EN1：整合の検査（GraphConsistency.CheckPair）は文字列の外部キーと親のキーを序数で比べ、DB の照合順序が同じとみなして受けた綴りの違い（大文字小文字・末尾の空白）を持つ保存済みの行のグラフを、変更が無くても断った。Added でない行の、その 2 つだけの違いは断らない。EF Core 版は登録の fix-up が外部キーを親の代替キーの綴りへ書き換えるので、その組のナビゲーションを登録の前に外す（NavigationSnapshot.Detach）（腕：大文字小文字・末尾の空白・両方・ほかの違い・新しい行・EF Core の参照とコレクション）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、顧客の code を参照する連絡先（contacts）のシナリオ graph-foreign-key-spelled-as-stored-*（連絡先の変更なし・更新 × 顧客のコレクション・連絡先の親参照だけ × フックの有無。customers.code を大文字小文字を区別しない照合順序にする）が流す。末尾の空白は SQL Server の BackendParitySqlServerRuntimeTests のケース foreign-key-spelled-with-trailing-space が流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "綴りの比較は外部キーの列ペアの値だけを読み、関係の形で分岐しないが、この関係の形で文字列の外部キーを持つ表は BackendParity の世界に無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-deleted-row-stored-value",
+                "7 回目の効果測定の 7EN3：書く順（GraphSaveOrder）は、削除する行が手放す一意な値を行の今の値で読み、値を変えてから削除の印を付けた行の元の値を取る行を後回しにせず、一意制約に断られた。同じ型の新しい行か更新する行がある保存では、削除する行の保存先の値も読む（腕：根の削除・カスケードの下の削除・新しい行と更新する行が取る・保存先に行が無い・主キーは行の値のまま）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、顧客の紹介先（customers の referrer の自己参照）のシナリオ graph-edited-then-deleted-*（削除する根・消す根の下 × 取る行の新規・更新 × 根の順）と、乱数の列の形の印 TakesDeletedName が流す"
+                            ),
+                            "self-reference"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "読む行は型と状態だけで決まり、関係の形で分岐しないが、この関係の形の子の一意な値を変えてから消し、同じ保存の別の行が元の値を取るシナリオは無い"
+                            ),
+                            "one-to-many",
+                            "one-to-one",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-release-order-over-tree",
+                "7 回目の効果測定の 7EN2（7EN5 の計算量も）：更新する行どうしの一意な値の受け渡しの順（GraphSaveOrder.OrderByReleases）は、組ごとに木の部分を動かし、連鎖が取る行の下にある形と、2 本の木に交差する形で、正しい順があるのに見つけられず DB に断られ、行の数の 3 乗の時間がかかった。手放す行 → 取る行と、新しい行 → その下の行・参照する行を辺にして、元の並びにいちばん近い順を行ごとに決め、輪に入る辺だけを捨てる（腕：連鎖・交差・取る行が祖先・新しい行の下・参照する新しい行・輪・計算量）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、顧客の紹介先（customers の referrer の自己参照）のシナリオ graph-updated-root-takes-unique-value-released-in-chain-below・graph-updated-roots-take-unique-values-released-below-each-other が流し、4 行までの木と受け渡しの総当たりと計算量は手書きのエンティティの行 GraphSaveOrderTests.Releases_FindAnOrderWheneverOneExists・Releases_WalkEachRowAFixedNumberOfTimes が受け持つ"
+                            ),
+                            "self-reference"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "順は行の木の形と値だけで決まり、関係の形で分岐しないが、この関係の形の子どうしで値を連鎖・交差して受け渡すシナリオは無い"
+                            ),
+                            "one-to-many",
+                            "one-to-one",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-failed-save-keeps-filled-key",
+                "7 回目の効果測定の 7SV6：失敗したグラフ保存が、保存の埋めた外部キーをエンティティに残し、親のキーを変えてからのやり直しが食い違いとして断られた。コミットまでの失敗で未設定へ戻し、埋めた値から変わっていれば触らない（腕：保存先が断る・取り消し・Before と After の例外・埋めた後にフックが変えた値・成功した保存は残す）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、顧客・注文・明細の 1:N のシナリオ failed-save-restores-keys-*（主キーの重複・Before の例外・After の例外 × 深さ × 保存の経路）と、親の番号を変えてやり直すシナリオが流す。自己参照は self-reference-filled-* が流す"
+                            ),
+                            "self-reference",
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "戻すのは埋めた一覧だけで、関係の形で分岐しないが、この関係の形で外部キーを埋めてから失敗する保存のシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-hook-edits-written-row",
+                "7 回目の効果測定の 7SV7：Save フックが、保存の書き終えた行を直すと、直した値が書かれないまま Unchanged になり、知らせなしに失われた。操作の一覧と Before を最初の行を書く前に済ませ、After が直した列はコミットの前にもう 1 度書く（腕：段 × 書き換える先 × 行の状態・フックが SQL で消した行・主キーを変える・版の採り方・直さない保存の文の数・保存 → 受け入れ → もう 1 度保存）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、顧客・注文・明細の 1:N で組むシナリオ hook-edit-{before|after}-{自分・親・子・先の兄弟・後の兄弟}-{行の状態} と hook-after-changes-key-rejected が、フックの列と保存先の値まで比べて流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "控えと比較は行の列だけを読み、関係の形で分岐しないが、この関係の形の行をフックが直すシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-base-type-hook-never-called",
+                "7 回目の効果測定の 7SV3：基底の型で登録した Save フック（ISaveHook<EntityBase>）は、登録できるのに一度も呼ばれなかった。表のフックの後に、基底の型を近い順に呼ぶ（腕：DI の登録簿・手で組む登録簿・表のフックが飛ばしたら呼ばない・EntityBase と EntityBaseCore の順）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、顧客・注文の 1:N のグラフを実装先の派生ごとに保存する SaveHookRuntimeTestsBase.BaseTypeHooks_FireForEveryTable と、登録の形の行 SaveHookInMemoryRegistrationRuntimeTests.BaseTypeHooks_FollowTheTableHooks が流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "どのフックを呼ぶかは行の型だけで決まり、関係の形で分岐しないが、この関係の形の行で基底の型のフックを数えるシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-own-trigger-taken-for-conflict",
+                "7 回目の効果測定の 7SV2・7SV4：QuickER 版のグラフ保存は、自分の削除が動かした DB のトリガーが、これから消す行の版を進めるか行を先に消すと、他者との競合として断った。削除する行の有無と版を最初の行を書く前に読み、始めにあった行は版で守らずに消す（腕：版が進む・先に消える・トリガーが止める・保存の前に無い・版が古い・ForceOverwrite・Before の後にキーが変わる）",
+                Navigation,
+                ["AdoSqlServer", "AdoSqlite", "Remote"],
+                [
+                    .. EfCoreTargets.Select(target => new RangeExclusion(
+                        target,
+                        LevelReason.Pending(
+                            "EF Core の保存の 2 回目",
+                            "EF Core 版は 1 回の SaveChanges の文が 0 行に当たると競合にするので、同じ保存のトリガーが先に消した行も競合になる。一致のシナリオの既知の違いに Pending で載せてある"
+                        )
+                    )),
+                    new(
+                        "InMemory",
+                        Accept(
+                                "インメモリのストアはトリガーを持たず、保存が書いていない行を動かすものが無いので、この腕に届かない"
+                            )
+                            .Within(NavigationWholeScope)
+                    ),
+                ],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、注文と明細の 1:N のシナリオ user-trigger-deletes-sibling-*・user-trigger-ignores-delete-require-all・user-trigger-row-gone-before-save-require-all と、SQL Server のトリガーの組 touch-parent が流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "読むのは削除する行のキーと版だけで、関係の形で分岐しないが、この関係の形の表にトリガーを張るシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-cascade-delete-condition-rewritten",
+                "7 回目の効果測定の 7SV1：カスケードする条件つきの一括削除は、子孫と対象の文ごとに条件を評価し直し、子孫の削除のトリガーが条件の列を書き換えると、子孫だけを消して対象の行を残した。始めに条件へ合った行のキーを一時表へ取り、全部の文をその表で絞る（腕：条件から外れる・途中で条件に合う・途中の失敗で全部戻る・子の無い表は 1 文のまま）",
+                Navigation,
+                RuntimeTargets,
+                [],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、注文と明細の 1:N のシナリオ user-trigger-condition-column-cascade-delete・user-trigger-condition-column-cascade-delete-fails が流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "一時表は対象の表の主キーだけを持ち、子孫の文は計画（CascadeDeletePlanner）が今までどおり組むので、関係の形で新しい分岐は無いが、この関係の形のトリガーのシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-remote-save-changed-while-waiting",
+                "7 回目の効果測定の 7RM3：リモートのクライアントは、応答が届いた後にグラフを歩き直して値を書き戻し、状態を確定した。待つ間に並べ替えた・足した・外した行があると、別の行へ値を書くか、受け取った応答を版の違いとして断り、待つ間に変えた値と削除の印は失われた。送る前に行・状態・値を控え、送った行の実体だけを確定する（腕：並べ替え・足す・外す・値を変える・キーを変える・印だけを付ける・変更なしへ戻す・削除の印を足す・送った削除・飛ばした行・子へ及ばない保存・1 行の挿入と更新）",
+                Navigation,
+                ["Remote"],
+                [
+                    .. RuntimeTargets
+                        .Where(target => target != "Remote")
+                        .Select(target => new RangeExclusion(
+                            target,
+                            Accept(
+                                    "直結の実装先は、保存の値を応答でなく書いた行の実体へ直に戻す。保存の間に別のスレッドが同じグラフを変える使い方は、どの実装先も受けない"
+                                )
+                                .Within(NavigationWholeScope)
+                        )),
+                ],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、RemoteSaveResponseClientTests の表 WaitingEdits が、部品を持つ kit の 1:N のグラフを単一と複数の入口で保存して流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "確定は送る前に控えた行の一覧を歩き、関係の形で分岐しないが、この関係の形のグラフを待つ間に変える行は無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one",
+                            "two-fks-same-pair"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "m7-after-hook-navigation-undone",
+                "7 回目の効果測定の 7SV7 の受け入れで見つけた形：EF Core 版のグラフ保存は、fix-up を消すために保存の後のナビゲーションを渡されたときの形へ戻し、After フックが足した行もグラフから消した。After の後の形を控え、保存が成功しても失敗しても、戻した後に当て直す（腕：足した行・外した行・差し替えたコレクション・並べ替えと重なり・保存が足していた行・保存が外していた行・投げた After）",
+                Navigation,
+                [.. EfCoreTargets],
+                [
+                    .. RuntimeTargets
+                        .Except(EfCoreTargets)
+                        .Select(target => new RangeExclusion(
+                            target,
+                            Accept(
+                                    "ナビゲーションを写して戻すのは EF Core 版だけで、ほかの実装先は After が変えた形をそのまま残す（同じシナリオの基準）"
+                                )
+                                .Within(NavigationWholeScope)
+                        )),
+                ],
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        .. OutEach(
+                            BackendParityPending(
+                                "直した腕は、注文と明細の 1:N のシナリオ hook-after-adds-line・hook-after-takes-lines-out・hook-after-replaces-lines と、その成否の組 hook-after-{変更}-{in-order|then-fails} が流す"
+                            ),
+                            "one-to-many"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "保存が足していた行と外していた行の腕は、顧客と連絡先の 5 本の外部キーで組むシナリオ hook-after-adds-contact-{形}-{in-order|then-fails} が流す"
+                            ),
+                            "two-fks-same-pair"
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "控えと当て直しはナビゲーションの種類（参照かコレクションか）だけを見るが、この関係の形のナビゲーションを After が変えるシナリオは無い"
+                            ),
+                            "one-to-one",
+                            "self-reference",
+                            "self-reference-one-to-one"
                         ),
                     ]
                 ),

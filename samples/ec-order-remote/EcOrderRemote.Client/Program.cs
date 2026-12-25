@@ -112,7 +112,7 @@ Console.WriteLine(
 );
 Check(savedCount, 4, "graph-saved record count");
 
-// Just like the DB-direct case (EntityGraphSaver.AcceptChanges), the local RowState settles to Unchanged once
+// Just like the DB-direct case, the local RowState settles to Unchanged once
 // the save succeeds. That this settling also holds over HTTP is the point of this sample (the caller-side
 // semantics do not change from the DB-direct case).
 Check(order1000.HasChanges, false, "RowState of order 1000 settled after save");

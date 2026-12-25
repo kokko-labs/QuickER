@@ -42,7 +42,8 @@ public sealed class IdentityColumnSqlServerRuntimeTests(SqlServerContainerFixtur
         CREATE TABLE identity_items (
             item_id int NOT NULL PRIMARY KEY,
             seq int IDENTITY(1,1) NOT NULL,
-            name nvarchar(50) NOT NULL
+            name nvarchar(50) NOT NULL,
+            parent_id int NULL REFERENCES identity_items (item_id)
         );
         """;
 

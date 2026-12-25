@@ -212,6 +212,25 @@ internal static partial class EditModelScenarioRows
                         return Task.CompletedTask;
                     }
                 ),
+                Single(
+                    "single-new-touched-after-save-then-marked-deletes",
+                    "保存が挿入した単一の子の Entity に印を付け直し、画面では削除の印を付けても、保存先にある行として次の保存が消す",
+                    SavedDeletionTag,
+                    async desk =>
+                    {
+                        var profile = desk.AddProfile(desk.Second, 20);
+                        var entity = desk.Mapper.CreateEntity(desk.Second, includeRemoved: true);
+                        await desk.SaveEntityAsync(entity);
+                        (await desk.ProfilesAsync()).Should().Be("10>1 20>2");
+
+                        entity.CustomerProfile!.MarkUpdated();
+                        profile.MarkRemoved();
+                        desk.Mapper.AcceptSaved(desk.Second, entity);
+
+                        await desk.SaveAndAcceptAsync(desk.Second);
+                        (await desk.ProfilesAsync()).Should().Be("10>1");
+                    }
+                ),
                 RootDeletedRow(
                     "single-moved-after-build-of-root-deletion-inserts",
                     "根の削除を組み立てた後に単一の子を別の根へ移すと、店から消えた子は新しい行になり、移した先の保存が挿入する",

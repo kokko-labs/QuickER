@@ -1587,6 +1587,17 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     }
 
     /// <summary>Bulk-deletes the rows matching the conditions. When cascadeDelete=true, descendants are also deleted along FK chains.</summary>
+    /// <remarks>
+    /// A cascading delete first puts the keys of the matching rows in a temporary table, and every statement deletes by those
+    /// keys: the conditions are evaluated once, so a trigger that writes a column they look at while the descendants are
+    /// deleted does not leave a row behind without them.
+{{~ if repository_dialect == "sqlserver" ~}}
+    /// The whole delete is one command, whose temporary table SQL Server drops when the command ends; the keys are read with
+    /// an update lock, so no other connection changes the rows before they are deleted.
+{{~ else ~}}
+    /// The temporary table lives inside the transaction, so a rollback removes it as the last statement does.
+{{~ end ~}}
+    /// </remarks>
     public async Task<int> ExecuteDeleteAsync(
         SqlQueryPlan<TEntity> plan,
         bool cascadeDelete,
@@ -1595,11 +1606,12 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     {
         var parameters = new List<SqlQueryParameter>();
         var whereClause = BuildWhereClause(plan, parameters);
+        var metadata = EntitySaveMetadata.For(typeof(TEntity));
 
         await using var connection = _connectionFactory.CreateConnection();
         var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
 
-        if (!cascadeDelete)
+        if (!cascadeDelete || metadata.CascadeNavigations.Count == 0)
         {
             await using var command = CreateCommand(
                 connection,
@@ -1613,26 +1625,56 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
             ).ConfigureAwait(false);
         }
 
-        // Cascade: execute the DELETE statements ordered descendants-first, then the target, in a single transaction
+        // Cascade: take the keys of the matching rows, then run the DELETE statements ordered descendants-first, then the
+        // target, in a single transaction
+        const string keysTable = "{{ if repository_dialect == "sqlserver" }}#quicker_deleted_keys{{ else }}temp.quicker_deleted_keys{{ end }}";
+        var key = EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName);
+        var deletes = CascadeDeletePlanner.BuildDeleteStatements(
+            typeof(TEntity),
+            TableName,
+            $" WHERE {key} IN (SELECT {key} FROM {keysTable})"
+        );
         var transaction = ({{ sql_transaction_type }})
             await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            var rows = 0;
-
-            foreach (
-                var sql in CascadeDeletePlanner.BuildDeleteStatements(
-                    typeof(TEntity),
-                    TableName,
-                    whereClause
+{{~ if repository_dialect == "sqlserver" ~}}
+            await using var command = new {{ sql_command_type }}(
+                $"SELECT {key} INTO {keysTable} FROM {TableName} WITH (UPDLOCK){whereClause}; SET @quicker_row_count = 0; "
+                    + string.Join(' ', deletes.Select(sql => $"{sql} SET @quicker_row_count += @@ROWCOUNT;")),
+                connection,
+                transaction
+            );
+            AddParameters(command, parameters);
+            var rows = await WriteResults.ExecuteCountAsync(command, cancellationToken).ConfigureAwait(false);
+{{~ else ~}}
+            await using (
+                var command = new {{ sql_command_type }}(
+                    $"CREATE TABLE {keysTable} AS SELECT {key} FROM {TableName}{whereClause};",
+                    connection,
+                    transaction
                 )
             )
             {
-                await using var command = new {{ sql_command_type }}({{ if repository_dialect == "sqlserver" }}$"{sql} SET @quicker_row_count = @@ROWCOUNT;"{{ else }}sql{{ end }}, connection, transaction);
                 AddParameters(command, parameters);
-                rows += await {{ if repository_dialect == "sqlserver" }}WriteResults.ExecuteCountAsync(command, cancellationToken){{ else }}command.ExecuteNonQueryAsync(cancellationToken){{ end }}.ConfigureAwait(false);
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
+
+            var rows = 0;
+
+            foreach (var sql in deletes)
+            {
+                await using var command = new {{ sql_command_type }}(sql, connection, transaction);
+                rows += await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            // The connection goes back to the pool, so the table must not outlive the call
+            await using (var command = new {{ sql_command_type }}($"DROP TABLE {keysTable};", connection, transaction))
+            {
+                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+{{~ end ~}}
 
             await DirectWriteOutcome.RunAsync(
                 "ExecuteDelete",

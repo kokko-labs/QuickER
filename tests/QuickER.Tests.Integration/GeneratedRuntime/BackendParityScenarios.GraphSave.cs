@@ -74,22 +74,35 @@ public static partial class BackendParityScenarios
     }
 
     /// <summary>
-    /// 削除する親の下の新しい行と同じキーの行の在りか（別の親の下の新しい行・グラフの外の既存の行・無し＝対照）
+    /// 削除する親の下の新しい行と同じキーの行の在りか（別の親の下の新しい行・グラフの外の既存の行・無し＝対照・別の親の下の
+    /// 既存の行〔変更なし・更新・削除〕）
     /// </summary>
     internal static IReadOnlyList<string> DeleteAddedUnderRemovedPlaces =>
-        ["other-parent-added", "existing-outside-graph", "none"];
+        [
+            "other-parent-added",
+            "existing-outside-graph",
+            "none",
+            "other-parent-unchanged",
+            "other-parent-updated",
+            "other-parent-removed",
+        ];
 
     /// <summary>
-    /// 注文 10（明細 100・101）に新しい明細を足してから削除の印を付け、注文 11 のメモを書き換えて、2 つの根を 1 回で保存する。
+    /// 注文 10（明細 100・101）に新しい明細を足してから削除の印を付け、別の注文のメモを書き換えて、2 つの根を 1 回で保存する。
     /// 新しい明細は保存先に行を持たないので、削除の歩きは DELETE を送らず（フックは Before・After とも鳴る）、同じキーの行
-    /// （注文 11 の下の新しい明細 104・グラフの外の既存の明細 102）を消さない。<paramref name="removedFirst"/> は削除する根を
+    /// （注文 11 の下の新しい明細 104・グラフの外の既存の明細 102・注文 12 の下の既存の明細 102）を消さない。注文 12 の下の明細に
+    /// 変更があっても、同じ行を 2 回書く保存とは数えず、その変更だけを書く。<paramref name="removedFirst"/> は削除する根を
     /// 先に渡すか（分岐の軸の台帳の項目 m6api-a1-delete-added-under-removed が照らす行）
     /// </summary>
     private static ParityScenario DeleteAddedUnderRemoved(string place, bool removedFirst)
     {
         var name =
             $"graph-delete-added-under-removed-{place}-{(removedFirst ? "removed-first" : "removed-last")}";
-        var key = place == "existing-outside-graph" ? 102 : 104;
+        // 同じキーの行が既存の行なら、明細 102（注文 12 の下）を指す
+        var held =
+            place is "other-parent-unchanged" or "other-parent-updated" or "other-parent-removed";
+        var key = held || place == "existing-outside-graph" ? 102 : 104;
+        var other = held ? 12 : 11;
         List<ParityOp> ops =
         [
             new LoadOp(S, "orders", 10),
@@ -97,13 +110,27 @@ public static partial class BackendParityScenarios
             new AttachLineOp(S, 101),
             new AddLineOp(S, new LineRow(key, 10, "new", 1)),
             new MarkRemovedOp(S, "orders/10"),
-            new LoadOp("B", "orders", 11),
-            new EditMemoOp("B", 11, "kept"),
+            new LoadOp("B", "orders", other),
+            new EditMemoOp("B", other, "kept"),
         ];
 
         if (place == "other-parent-added")
         {
             ops.Add(new AddLineOp("B", new LineRow(104, 11, "kept", 2)));
+        }
+
+        if (held)
+        {
+            ops.Add(new AttachLineOp("B", 102));
+        }
+
+        if (place == "other-parent-updated")
+        {
+            ops.Add(new EditQuantityOp("B", 102, 77));
+        }
+        else if (place == "other-parent-removed")
+        {
+            ops.Add(new MarkRemovedOp("B", "order_lines/102"));
         }
 
         ops.Add(new SaveManyOrdersOp(removedFirst ? [S, "B"] : ["B", S]));
@@ -116,7 +143,9 @@ public static partial class BackendParityScenarios
                     "customers/2",
                     "orders/11",
                     "orders/12",
-                    "order_lines/102",
+                    .. place == "other-parent-removed"
+                        ? System.Array.Empty<string>()
+                        : new[] { "order_lines/102" },
                     .. place == "other-parent-added"
                         ? new[] { "order_lines/104" }
                         : System.Array.Empty<string>(),
@@ -134,34 +163,55 @@ public static partial class BackendParityScenarios
                     ParityExpect.StateRow($"{name}-existing-row", "order_lines/102", "order=12")
                 );
                 break;
+            case "other-parent-unchanged":
+                ops.Add(ParityExpect.StateRow($"{name}-held-row", "order_lines/102", "order=12"));
+                break;
+            case "other-parent-updated":
+                ops.Add(ParityExpect.StateRow($"{name}-held-row", "order_lines/102", "qty=77"));
+                break;
         }
 
-        ops.Add(HooksBeforeAndAfter($"{name}-hooks", DeleteAddedUnderRemovedHooks(place, key)));
+        ops.Add(
+            HooksBeforeAndAfter(
+                $"{name}-hooks",
+                DeleteAddedUnderRemovedHooks(place, key, removedFirst)
+            )
+        );
 
         return new ParityScenario(name, Basic, ops);
     }
 
     /// <summary>
     /// 削除する親の下の新しい行の保存の Save フックの呼び出し（Before の列と After の列のそれぞれの順）。削除の歩きが新しい
-    /// 行の DELETE を送らなくても変わらない（新しい行の Before・After の Delete は鳴る）。根を渡す順に依らない（削除しない根が
-    /// 先に、削除が後に走る）
+    /// 行の DELETE を送らなくても変わらない（新しい行の Before・After の Delete は鳴る）。削除しない根が先に、削除が後に走る。
+    /// 根を渡す順が変えるのは、2 つの根の下の削除の前後だけ
     /// </summary>
-    private static string[] DeleteAddedUnderRemovedHooks(string place, int key) =>
+    private static string[] DeleteAddedUnderRemovedHooks(string place, int key, bool removedFirst)
+    {
+        string[] writes = place switch
+        {
+            "other-parent-added" => ["Update:orders/11", "Insert:order_lines/104"],
+            "other-parent-updated" => ["Update:orders/12", "Update:order_lines/102"],
+            "other-parent-unchanged" or "other-parent-removed" => ["Update:orders/12"],
+            _ => ["Update:orders/11"],
+        };
+        string[] rootDeletion =
         [
-            "Update:orders/11",
-            .. place == "other-parent-added"
-                ? new[] { "Insert:order_lines/104" }
-                : System.Array.Empty<string>(),
             "Delete:order_lines/100",
             "Delete:order_lines/101",
             $"Delete:order_lines/{key}",
             "Delete:orders/10",
         ];
+        string[] otherDeletion = place == "other-parent-removed" ? ["Delete:order_lines/102"] : [];
+
+        return removedFirst
+            ? [.. writes, .. rootDeletion, .. otherDeletion]
+            : [.. writes, .. otherDeletion, .. rootDeletion];
+    }
 
     /// <summary>
     /// 直前の手の Save フックの Before の列と After の列が、どちらも <paramref name="calls"/> の順と回数にちょうど一致する
-    /// （Before と After の混ざり方は見ない＝QuickER 版とリモートの QuickER 版のサーバーは行ごとに Before→After、EF Core と
-    /// インメモリは Before を先に全部）
+    /// （Before と After の混ざり方は、比べ方の前提のテストが見る）
     /// </summary>
     private static ExpectOp HooksBeforeAndAfter(string label, string[] calls) =>
         new(
@@ -232,6 +282,72 @@ public static partial class BackendParityScenarios
         }
 
         return new ParityScenario(name, Basic, ops);
+    }
+
+    /// <summary>
+    /// 顧客 Eve(5) の名前を Zoe に書き換えてから削除し（<paramref name="below"/> のときは紹介者 Dan(4) の根ごと削除する）、
+    /// 別の根（新しい Gil(7) か、保存済みの Fay(6)）が Eve の名前を取る。保存先の Eve は削除まで元の名前を持つので、
+    /// どの実装先も取る行を削除の後に書く
+    /// </summary>
+    private static ParityScenario TakesStoredValueOfEditedDeletedRow(
+        bool below,
+        RowState taker,
+        bool takerFirst
+    )
+    {
+        var name =
+            $"graph-edited-then-deleted-{(below ? "child" : "root")}-value-taken-by-{(taker == RowState.Added ? "new" : "updated")}-{(takerFirst ? "taker-first" : "deleted-first")}";
+        var takerId = taker == RowState.Added ? 7 : 6;
+        List<ParityOp> ops = [];
+
+        if (below)
+        {
+            ops.Add(new NewRootOp("D", new CustomerRow(4, "Dan"), RowState.Unchanged));
+            ops.Add(
+                new AddChildOp(
+                    "D",
+                    "customers/4",
+                    new CustomerRow(5, "Eve", Referrer: 4),
+                    RowState.Unchanged
+                )
+            );
+            ops.Add(new EditCustomerOp("D", 5, NewName: "Zoe"));
+            ops.Add(new MarkRemovedOp("D", "customers/4"));
+        }
+        else
+        {
+            ops.Add(new NewRootOp("D", new CustomerRow(5, "Eve", Referrer: 4), RowState.Unchanged));
+            ops.Add(new EditCustomerOp("D", 5, NewName: "Zoe"));
+            ops.Add(new MarkRemovedOp("D", "customers/5"));
+        }
+
+        ops.Add(new NewRootOp("T", new CustomerRow(takerId, "Eve"), taker));
+        ops.Add(new SaveManyCustomersOp(takerFirst ? ["T", "D"] : ["D", "T"]));
+        ops.Add(ParityExpect.Succeeds($"{name}-succeeds"));
+        ops.Add(
+            ParityExpect.StateKeys(
+                $"{name}-rows",
+                (below, taker) switch
+                {
+                    (true, RowState.Added) => KeysWithCustomers(1, 2, 6, 7),
+                    (true, _) => KeysWithCustomers(1, 2, 6),
+                    (false, RowState.Added) => KeysWithCustomers(1, 2, 4, 6, 7),
+                    (false, _) => KeysWithCustomers(1, 2, 4, 6),
+                }
+            )
+        );
+        ops.Add(ParityExpect.StateRow($"{name}-taken", $"customers/{takerId}", "name=Eve"));
+
+        return new ParityScenario(
+            name,
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve", Referrer: 4)),
+                new SeedOp(new CustomerRow(6, "Fay")),
+            ],
+            ops
+        );
     }
 
     /// <summary>付け替えのシナリオの種（<see cref="Basic"/>＋Dan(4)・Eve(5)・Dan を紹介者に持つ Fay(6)）</summary>
@@ -519,6 +635,84 @@ public static partial class BackendParityScenarios
                 ParityExpect.StateRow("taker-first-chain-third", "customers/5", "name=Fay"),
             ]
         );
+
+        // 7EN2：根が紹介先の手放す名前を、その紹介先が別の紹介先の手放す名前を取る（連鎖が取る行の下にある）
+        yield return new(
+            "graph-updated-root-takes-unique-value-released-in-chain-below",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve", Referrer: 4)),
+                new SeedOp(new CustomerRow(6, "Fay", Referrer: 4)),
+            ],
+            [
+                new NewRootOp("A", new CustomerRow(4, "Eve"), RowState.Updated),
+                new AddChildOp(
+                    "A",
+                    "customers/4",
+                    new CustomerRow(5, "Fay", Referrer: 4),
+                    RowState.Updated
+                ),
+                new AddChildOp(
+                    "A",
+                    "customers/4",
+                    new CustomerRow(6, "Gil", Referrer: 4),
+                    RowState.Updated
+                ),
+                new SaveOp("A"),
+                ParityExpect.Succeeds("chain-below-taker-succeeds"),
+                ParityExpect.Outcome("chain-below-taker-rows", "rows=3"),
+                ParityExpect.StateRow("chain-below-taker-root", "customers/4", "name=Eve"),
+                ParityExpect.StateRow("chain-below-taker-middle", "customers/5", "name=Fay"),
+                ParityExpect.StateRow("chain-below-taker-last", "customers/6", "name=Gil"),
+            ]
+        );
+
+        // 7EN2：2 つの根が、互いに相手の紹介先の手放す名前を取る（取る行と手放す行が 2 本の木に交差する）
+        yield return new(
+            "graph-updated-roots-take-unique-values-released-below-each-other",
+            [
+                .. Basic,
+                new SeedOp(new CustomerRow(4, "Dan")),
+                new SeedOp(new CustomerRow(5, "Eve")),
+                new SeedOp(new CustomerRow(6, "Fay", Referrer: 4)),
+                new SeedOp(new CustomerRow(7, "Gus", Referrer: 5)),
+            ],
+            [
+                new NewRootOp("A", new CustomerRow(4, "Gus"), RowState.Updated),
+                new AddChildOp(
+                    "A",
+                    "customers/4",
+                    new CustomerRow(6, "Hal", Referrer: 4),
+                    RowState.Updated
+                ),
+                new NewRootOp("B", new CustomerRow(5, "Fay"), RowState.Updated),
+                new AddChildOp(
+                    "B",
+                    "customers/5",
+                    new CustomerRow(7, "Ivy", Referrer: 5),
+                    RowState.Updated
+                ),
+                new SaveManyCustomersOp(["A", "B"]),
+                ParityExpect.Succeeds("crossed-roots-succeeds"),
+                ParityExpect.Outcome("crossed-roots-rows", "rows=4"),
+                ParityExpect.StateRow("crossed-roots-first", "customers/4", "name=Gus"),
+                ParityExpect.StateRow("crossed-roots-second", "customers/5", "name=Fay"),
+            ]
+        );
+
+        // 7EN3：一意な値（顧客の name）を書き換えてから削除した行の、保存先に残る元の値を、同じ保存の別の行が取る。
+        // 消す行の置き場所（根・消す根の下）× 取る行（新しい行・更新する行）× 根の順
+        foreach (var below in new[] { false, true })
+        {
+            foreach (var taker in new[] { RowState.Added, RowState.Updated })
+            {
+                foreach (var takerFirst in new[] { true, false })
+                {
+                    yield return TakesStoredValueOfEditedDeletedRow(below, taker, takerFirst);
+                }
+            }
+        }
 
         // 4HB4：根が自分の紹介先の手放す名前を取る（取る行が手放す行の祖先）。どの実装先も紹介先を先に書き、根を後に書く
         yield return new(
@@ -815,6 +1009,67 @@ public static partial class BackendParityScenarios
                 ),
             ],
             new ParityBackendOptions(WithHooks: false)
+        );
+
+        foreach (var contactUpdated in new[] { false, true })
+        {
+            foreach (var withHooks in new[] { true, false })
+            {
+                yield return SavesForeignKeySpelledAsStored(
+                    contactUpdated,
+                    withHooks,
+                    byReference: false
+                );
+                yield return SavesForeignKeySpelledAsStored(
+                    contactUpdated,
+                    withHooks,
+                    byReference: true
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// 照合順序が同じとみなす綴り（K1 と k1）で参照する連絡先を、読んだままの綴りで親の下に置いて保存する（DB が受け入れた行なので
+    /// 断らず、綴りも書き換えない）。軸：連絡先の状態（変更なし・更新）× Save フックの有無（EF Core では保存の経路が変わる）×
+    /// 綴りの違う関係の持ち方（顧客のコレクション・連絡先の親参照だけ＝連絡先は別の関係のコレクションに置く）
+    /// </summary>
+    private static ParityScenario SavesForeignKeySpelledAsStored(
+        bool contactUpdated,
+        bool withHooks,
+        bool byReference
+    )
+    {
+        var name =
+            $"graph-foreign-key-spelled-as-stored-{(contactUpdated ? "updated" : "unchanged")}{(byReference ? "-by-reference" : "")}{(withHooks ? "" : "-no-hooks")}";
+
+        return new(
+            name,
+            [.. Basic, new SeedOp(new ContactRow(700, "old", 1, CustomerCode: "k1"))],
+            [
+                new LoadOp("A", "customers", 1),
+                new AttachContactOp(
+                    "A",
+                    "customers/1",
+                    700,
+                    byReference ? ParityContactRelation.Owner : ParityContactRelation.CustomerCode
+                ),
+                .. byReference
+                    ? [new PointContactAtOp("A", 700, ParityContactRelation.CustomerCode, 1)]
+                    : (ParityOp[])[],
+                new EditCustomerOp("A", 1, NewName: "Alice2"),
+                .. contactUpdated ? [new EditContactOp("A", 700, Label: "new")] : (ParityOp[])[],
+                new SaveOp("A"),
+                ParityExpect.Outcome($"{name}-saves", contactUpdated ? "rows=2" : "rows=1"),
+                ParityExpect.StateRow($"{name}-customer-written", "customers/1", "name=Alice2"),
+                ParityExpect.StateRow(
+                    $"{name}-keeps-spelling",
+                    "contacts/700",
+                    contactUpdated ? "label='new'" : "label='old'",
+                    "customer_code='k1'"
+                ),
+            ],
+            new ParityBackendOptions(WithHooks: withHooks, CaseInsensitiveCustomerCode: true)
         );
     }
 

@@ -42,6 +42,8 @@ public sealed class EditModelSaveEfCoreSqlServerRuntimeTests(SqlServerContainerF
         return ValueTask.CompletedTask;
     }
 
+    protected override bool RefusesMissingDeletion => true;
+
     protected override IGadgetRemoteRepository Gadgets =>
         _provider.GetRequiredService<IGadgetRemoteRepository>();
 

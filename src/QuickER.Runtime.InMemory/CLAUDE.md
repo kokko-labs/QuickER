@@ -54,7 +54,7 @@
   - (a)「ベース null＝この保存が挿入した行なのに現在は存在」は、mode に依らず `DuplicateKeyError`。
   - (b) は mode にも rowversion の有無にも依らず適用する。
   - (c) は残っている行にだけ効く。rowversion を持つ型かつ Optimistic のときだけ `SaveConflictException.Modified`（版なし型と ForceOverwrite は検証なしで後勝ち）。
-- 後勝ちは復活までは含まない。更新として開始した行を他者が削除していれば `SaveConflictException.NotFound` で失敗する。さもなければ削除済みの行を UPDATE が蘇らせる。黙って捨てるのも不可で、rows は保存フェーズで計上済み・`AcceptChanges` も無条件なので、「戻り値 1 件・RowState=Unchanged・ストアに行なし」になる（実測）。
+- 後勝ちは復活までは含まない。更新として開始した行を他者が削除していれば `SaveConflictException.NotFound` で失敗する。さもなければ削除済みの行を UPDATE が蘇らせる。黙って捨てるのも不可で、rows は保存フェーズで計上済み・`GraphSaveOperations.Settle` も無条件なので、「戻り値 1 件・RowState=Unchanged・ストアに行なし」になる（実測）。
 - staged が削除マークなら競合にしない（既に無い行の削除は実 DB でも no-op。版の有無に依らない）。
 - 取り込み時に行が無かった削除（基準 null・staged 削除）は、検証も適用もしない。公開時にそのキーにある行は After 待機中に他者が入れた行で、この保存が見た行ではない。適用すると他者の行を消し、版あり×Optimistic では偽の Modified になる。判定は `InMemorySaveStaging.StartedWithoutRow`。
   - 同じ保存で同じキーを削除して足すと、削除が先に走る（`GraphSaveOrder`：削除する行のキーを取る新しい行は削除の後に書く）。取り込み時に行が無ければ削除は何もせず、新しい行が残る。並びに依らない。
@@ -97,6 +97,7 @@
 - インメモリは擬似実装：バイナリはストアに書き、`ExecuteSql` は NotSupported。
 - After 例外時もストアの変更は残らない。実トランザクションはないが、`InMemorySaveStaging` の copy-on-write で保存単位を all-or-nothing にする（全書き込みをステージングし、全フェーズ成功後に `Store.Publish` が一括公開するので、失敗した保存は一度もストアへ届かない）。
 - After の `WriteBinaryColumnAsync` はステージング済みの行の上に積む。保存フェーズの更新と blob が同じ単位で公開される。
+- After が直した行は、公開の前に `InMemorySaveStaging.Rewrite` がステージの行へ、変わった列だけを入れる（版は公開のときに 1 つだけ進む。After が blob を書いた行の blob は残す）。
 - Save フックが書いた blob の版は、元から公開後のスナップショットから読み直す（`src/QuickER.Runtime/CLAUDE.md`「Save フックが無制限バイナリ列を書いたとき」）。
 
 ## 無制限バイナリ列（インメモリ）

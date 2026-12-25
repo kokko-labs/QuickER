@@ -96,6 +96,17 @@ public sealed class CrudParityAdoSqlServerCodePageTextRuntimeTests(
                             tests => tests.CheckWrittenTextAsync(collation, entry)
                         ))
                 ),
+                .. Collations.Keys.Select(collation => new ScenarioRow<
+                    Func<CrudParityAdoSqlServerCodePageTextRuntimeTests, Task>
+                >(
+                    $"{collation}-saveremoved-many",
+                    null,
+                    $"{Collations[collation].Collation} の列へ書いた文字をキーに持つ行を、一意な値を取る新しい行と同じ保存でまとめて消せる（消す行の保存先の値を、そのキーでまとめて読む）",
+                    tests => tests.CheckRemovedTogetherAsync(collation)
+                )
+                {
+                    Tag = RowTag.Ledger("m7-own-trigger-taken-for-conflict"),
+                }),
                 ExcessRow("excess-ideographic-space-default-insert", DefaultCollation, false, null),
                 ExcessRow(
                     "excess-ideographic-space-default-bulkinsert",
@@ -218,6 +229,45 @@ public sealed class CrudParityAdoSqlServerCodePageTextRuntimeTests(
         (await repository.GetByIdAsync(SqlServerTextParameterRows.Kanji, Ct)).Should().BeNull();
         (await repository.GetByIdAsync("\u4E2D\u56FD", Ct)).Should().BeNull();
         (await repository.GetByIdAsync("??", Ct)).Should().NotBeNull("保存された値では引けるべき");
+    }
+
+    /// <summary>
+    /// 消す 3 行の最後が保存先に持つ一意な値を、先に並ぶ新しい行が取る。手元の値は古いので、保存先の値をキーで読めなければ、
+    /// 新しい行の挿入が先に出て一意制約で断られる
+    /// </summary>
+    private async Task CheckRemovedTogetherAsync(string key)
+    {
+        var (collation, hasText, before, _) = Collations[key];
+        await CreateTableAsync(collation, hasText);
+        await fixture.ExecuteAsync(
+            $"""
+            CREATE UNIQUE INDEX [UQ_code_page_texts_label] ON [code_page_texts] ([label]) WHERE [label] IS NOT NULL;
+            INSERT INTO [code_page_texts] ([code], [label]) VALUES
+                (N'{before}1', N'one'), (N'{before}2', N'two'), (N'{before}3', N'three');
+            """,
+            Ct
+        );
+        var repository = CreateRepository();
+        var added = new CodePageTextEntity { Code = "added", Label = "three" };
+        added.MarkAdded();
+        var removed = Enumerable
+            .Range(1, 3)
+            .Select(number => new CodePageTextEntity
+            {
+                Code = $"{before}{number}",
+                Label = $"stale{number}",
+            })
+            .ToList();
+        removed.ForEach(row => row.MarkRemoved());
+
+        (await repository.SaveAsync([added, .. removed], cancellationToken: Ct))
+            .Count.Should()
+            .Be(4);
+
+        (await repository.GetAllAsync(Ct))
+            .Select(row => row.Code)
+            .Should()
+            .BeEquivalentTo("other", "added");
     }
 
     private CodePageTextRepository CreateRepository() =>

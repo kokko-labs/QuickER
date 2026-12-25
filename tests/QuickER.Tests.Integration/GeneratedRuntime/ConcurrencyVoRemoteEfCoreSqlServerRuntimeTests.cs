@@ -42,7 +42,7 @@ public sealed class ConcurrencyVoRemoteEfCoreSqlServerRuntimeTests(
         Assert.SkipUnless(_fixture.IsAvailable, _fixture.UnavailableReason);
 
     /// <summary>サーバー実体は EF Core 版 Repository（SQL Server プロバイダ）</summary>
-    protected override void RegisterServerServices(IServiceCollection services) =>
+    protected override void RegisterRepositories(IServiceCollection services) =>
         services.AddGeneratedEfCoreRepositories(options =>
             options.UseSqlServer(_fixture.ConnectionString).IgnoreServiceProviderCacheLimit()
         );

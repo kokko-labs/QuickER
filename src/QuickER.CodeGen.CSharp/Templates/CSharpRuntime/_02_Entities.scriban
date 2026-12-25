@@ -23,6 +23,22 @@ public abstract class EntityBaseCore
     /// <summary>Change tracking state of this entity. Defaults to Unchanged; restoring from the database or JSON keeps it Unchanged.</summary>
     public RowState RowState { get; set; } = RowState.Unchanged;
 
+    /// <summary>What the saves did with the row since an edit model last built this entity: true when one kept the row (it reached the row, and neither deleted nor skipped it), false when one deleted the row, and null when none has settled it.</summary>
+    /// <remarks>
+    /// <para>
+    /// A row that had nothing to write counts as kept as well, so true is not "the save wrote the row". Once a save has settled
+    /// the row, the state the entity has now is one it was given after the save had dealt with the row, or one the save left as
+    /// it was, so it does not tell what the save did. A deleted row stays deleted until a save writes it again.
+    /// </para>
+    /// <para>
+    /// Only <c>GraphConsistency.SettleRow</c> assigns it for a save, once the save has committed: a save that fails, skips
+    /// the row or does not reach it leaves the mark as it is, since what an earlier save did still holds. Building the entity
+    /// for another save clears it. Assigning <see cref="RowState"/> leaves it alone: accepting the save has to tell a row
+    /// marked again after the save from one a save hook skipped.
+    /// </para>
+    /// </remarks>
+    internal bool? IsKeptBySave { get; set; }
+
     /// <summary>Gets whether this entity is marked for insert.</summary>
     /// <remarks>Computed from <see cref="RowState"/>, so it is not part of the JSON (the transport and ToJson carry RowState itself).</remarks>
     [JsonIgnore]
@@ -475,17 +491,22 @@ public static class GeneratedDisplayNames
 /// of its single SaveChanges itself.
 /// </para>
 /// <para>
+/// The unique values of a deleted row are those its stored row holds, whatever its properties were changed to before the
+/// deletion. The backend reads them before planning (<see cref="StoredRowsToRead"/>) and hands them to <see cref="For"/>,
+/// with the stored values of the updated rows.
+/// </para>
+/// <para>
 /// Within the first stage (the whole save when it deletes no row), and within the third, a new or updated row that takes a unique
 /// value (other than the primary key) another updated row of the same stage gives up is written after that row, whatever
 /// order the walk reaches them in (a row of the first stage taking a value a held-back row gives up is not moved past the
-/// deletions, and the database refuses it on the QuickER repositories). The values a row gives up are those its stored row holds and it no longer does: the backend reads them before
-/// planning (<see cref="StoredRowsToRead"/>) and hands them to <see cref="For"/>. A row the walk reaches too early is moved,
-/// with the rows below it, to start a walk of its own right after the walk that writes the row giving the value up. When
-/// the row giving the value up is below the row taking it, the child on the way down to it is moved instead, to start a
-/// walk of its own right before the walk of the taking row (an updated row is in the database already, so the rows below
-/// it may be written first; a new row is written before the rows below it, so such a pair keeps the walk's order). Rows taking each other's values (two rows swapping their values, a rotation) keep the walk's
-/// order: no order writes them, and the database refuses the first update on every backend. A save the walk already
-/// writes in a fitting order keeps its order.
+/// deletions, and the database refuses it on the QuickER repositories). The values an updated row gives up are those its
+/// stored row holds and it no longer does. A row the walk reaches too early starts a walk of its own, with the rows below
+/// it, once the rows it waits for are written. When every row left waits, the row waited for starts a walk of its own
+/// before the row above it (an updated row is in the database already, so the rows below it may be written first). A new
+/// row is always written before the rows below it and before the rows whose foreign key names it. Rows taking each other's
+/// values (two rows swapping their values, a rotation, a new row taking the value of a row below it) keep the walk's order:
+/// no order writes them, and the database refuses the save on every backend. A save the walk already writes in a fitting
+/// order keeps its order.
 /// </para>
 /// <para>
 /// A walk starts from each of <see cref="StartingPoints"/> in turn and skips a child for which <see cref="Defers"/> returns
@@ -525,23 +546,30 @@ public static class GeneratedDisplayNames
     public IReadOnlyList<EntityBaseCore> HeldBack => _heldBack;
 
     /// <summary>
-    /// Lists the updated rows whose stored values <see cref="For"/> needs (the updated rows of an entity type with a unique
-    /// value other than the primary key, when the save writes two rows of that type or more), with the properties to read
+    /// Lists the rows whose stored values <see cref="For"/> needs, with the properties to read: of the entity types with a
+    /// unique value other than the primary key, the updated rows when the save writes two rows of the type or more, and the
+    /// deleted rows when the save has a new or updated row of the type to take a value of theirs
     /// </summary>
     /// <remarks>
     /// The backend reads each listed row by its primary key, sets <see cref="StoredRow.Values"/> (left null for a row that
-    /// is gone) and passes the list to <see cref="For"/>. A save with no such pair of rows lists nothing and reads nothing.
+    /// is gone) and passes the list to <see cref="For"/>. A save with no such rows lists nothing and reads nothing.
     /// </remarks>
     /// <param name="roots">The roots the save walks.</param>
     /// <param name="cascadeSave">Whether the save walks the cascade children.</param>
-    public static IReadOnlyList<StoredRow> StoredRowsToRead(IEnumerable<EntityBaseCore> roots, bool cascadeSave)
+    /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
+    public static IReadOnlyList<StoredRow> StoredRowsToRead(
+        IEnumerable<EntityBaseCore> roots,
+        bool cascadeSave,
+        bool cascadeDelete
+    )
     {
         var written = new List<EntityBaseCore>();
+        var deleted = new List<EntityBaseCore>();
         var walk = new GraphSaveWalk();
 
         foreach (var root in roots)
         {
-            CollectWritten(root, cascadeSave, written, walk);
+            CollectRows(root, cascadeSave, cascadeDelete, written, deleted, walk);
         }
 
         var shared = written
@@ -549,9 +577,22 @@ public static class GeneratedDisplayNames
             .Where(rows => rows.Count() > 1)
             .Select(rows => rows.Key)
             .ToHashSet();
+        var taking = written.Where(row => row.IsAdded || row.IsUpdated).Select(row => row.GetType()).ToHashSet();
         var requests = new List<StoredRow>();
 
         foreach (var row in written.Where(row => row.IsUpdated && shared.Contains(row.GetType())))
+        {
+            Request(row, isDeleted: false);
+        }
+
+        foreach (var row in deleted.Where(row => taking.Contains(row.GetType())))
+        {
+            Request(row, isDeleted: true);
+        }
+
+        return requests;
+
+        void Request(EntityBaseCore row, bool isDeleted)
         {
             var resolved = _uniqueGroups.GetOrAdd(row.GetType(), ResolveUniqueGroups);
             var properties = resolved
@@ -562,11 +603,9 @@ public static class GeneratedDisplayNames
 
             if (properties.Length > 0)
             {
-                requests.Add(new StoredRow(row, properties));
+                requests.Add(new StoredRow(row, properties, isDeleted));
             }
         }
-
-        return requests;
     }
 
     /// <summary>
@@ -589,10 +628,16 @@ public static class GeneratedDisplayNames
         var deleted = new HashSet<UniqueValue>();
         var deletes = false;
         var walk = new GraphSaveWalk();
+        var storedDeletions = new Dictionary<EntityBaseCore, StoredRow>(ReferenceEqualityComparer.Instance);
+
+        foreach (var stored in storedRows.Where(stored => stored.IsDeleted))
+        {
+            storedDeletions[stored.Row] = stored;
+        }
 
         foreach (var root in rootList)
         {
-            deletes |= CollectDeleted(root, cascadeSave, cascadeDelete, deleted, walk);
+            deletes |= CollectDeleted(root, cascadeSave, cascadeDelete, deleted, storedDeletions, walk);
         }
 
         var released = ReleasedValues(storedRows);
@@ -677,16 +722,22 @@ public static class GeneratedDisplayNames
         }
     }
 
-    /// <summary>Collects the rows the walk from <paramref name="entity"/> writes or passes (not a deleted row, nor anything below one)</summary>
-    private static void CollectWritten(
+    /// <summary>
+    /// Collects the rows the walk from <paramref name="entity"/> writes or passes, and the stored rows it deletes (the rows
+    /// below a deleted row too, when deleting cascades; a new row there has no stored row)
+    /// </summary>
+    private static void CollectRows(
         EntityBaseCore entity,
         bool cascadeSave,
+        bool cascadeDelete,
         List<EntityBaseCore> written,
+        List<EntityBaseCore> deleted,
         GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
         {
+            Delete(entity);
             return;
         }
 
@@ -699,7 +750,25 @@ public static class GeneratedDisplayNames
 
         foreach (var child in walk.ChildrenOf(entity))
         {
-            CollectWritten(child, cascadeSave, written, walk);
+            CollectRows(child, cascadeSave, cascadeDelete, written, deleted, walk);
+        }
+
+        void Delete(EntityBaseCore row)
+        {
+            if (!row.IsAdded)
+            {
+                deleted.Add(row);
+            }
+
+            if (!cascadeDelete)
+            {
+                return;
+            }
+
+            foreach (var child in walk.ChildrenOf(row))
+            {
+                Delete(child);
+            }
         }
     }
 
@@ -713,16 +782,13 @@ public static class GeneratedDisplayNames
 
         foreach (var stored in storedRows)
         {
-            if (stored.Values is not { } values || !stored.Row.IsUpdated)
+            if (stored.Values is null || stored.IsDeleted)
             {
                 continue;
             }
 
             var current = ValuesOf(stored.Row, includeKey: false).ToHashSet();
-            var read = stored.Properties.Select((property, index) => (property, index)).ToDictionary(
-                pair => pair.property,
-                pair => values[pair.index]
-            );
+            var read = stored.ReadValues();
 
             foreach (var value in ValuesOf(stored.Row.GetType(), includeKey: false, null, property => read.GetValueOrDefault(property)))
             {
@@ -745,20 +811,19 @@ public static class GeneratedDisplayNames
     }
 
     /// <summary>
-    /// Moves the walks of one stage so that a new or updated row taking a value an updated row of the stage gives up
+    /// Orders the walks of one stage so that a new or updated row taking a value an updated row of the stage gives up
     /// comes after it, and returns whether anything moved
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Each round walks <paramref name="units"/> as the save will, takes the first taking row the walk reaches before the
-    /// row giving its value up, and moves one walk: the taking row (with the rows below it) right after the walk that writes
-    /// the row giving the value up, or, when that row is below the taking one, the child on the way down to it right before
-    /// the walk of the taking row. A move can put a row before a row whose value it takes, which a later round moves in
-    /// turn; the rounds are bounded, so a plan that cannot fit every pair ends in a fixed order all the same.
+    /// A row waits for the rows giving up the values it takes, for the new row above it, and for the new rows its foreign keys
+    /// name (when the walk reaches those first). The walks start in the walk's order, and each leaves out the children that
+    /// still wait: such a child starts a walk of its own as soon as nothing is left to wait for. When every row left waits,
+    /// the first of them is followed to a row that does not wait, which starts a walk of its own ahead of the row above it.
     /// </para>
     /// <para>
-    /// A pair is left out when the taking row reaches the row giving its value up through other pairs (a swap or a rotation),
-    /// or when a new row would have to be written after a row below it.
+    /// The rows that wait for each other in a ring (a swap, a rotation) fit no order. The values handed over between them are
+    /// left out, which keeps them in the walk's order.
     /// </para>
     /// </remarks>
     private bool OrderByReleases(
@@ -767,107 +832,147 @@ public static class GeneratedDisplayNames
         bool cascadeSave
     )
     {
-        var walked = WalkUnits(units, cascadeSave);
-        var pairs = new List<(EntityBaseCore Releaser, EntityBaseCore Taker)>();
+        var rows = WalkUnits(units, cascadeSave);
+        var handovers = HandoversOf(rows, released);
 
-        foreach (var taker in walked.Keys.Where(row => row.IsUpdated || row.IsAdded))
+        if (handovers.All(IsInOrder))
         {
-            foreach (var value in ValuesOf(taker, includeKey: false, consistency: _consistency))
+            return false;
+        }
+
+        var parents = NewParentsOf(rows);
+        Link(rows, [.. handovers, .. parents]);
+        var ring = RowsInRings(rows);
+        handovers.RemoveAll(pair => ring.Contains(pair.Before) && ring.Contains(pair.After));
+
+        if (handovers.All(IsInOrder))
+        {
+            return false;
+        }
+
+        Link(rows, [.. handovers, .. parents]);
+        units.Clear();
+        // The positions of the rows a walk can start from next: nothing to wait for, and nothing above them left to write
+        var ready = new SortedSet<int>(
+            rows.Where(row => row.Above is null && row.Waiting == 0).Select(row => row.Position)
+        );
+        var followed = new Stack<WalkedRow>();
+        var first = 0;
+
+        while (true)
+        {
+            if (ready.Count > 0)
             {
-                if (!released.TryGetValue(value, out var releasers))
+                var next = rows[ready.Min];
+                ready.Remove(next.Position);
+                Start(next);
+                continue;
+            }
+
+            while (followed.TryPeek(out var top) && top.Written)
+            {
+                followed.Pop();
+            }
+
+            if (followed.Count == 0)
+            {
+                while (first < rows.Count && rows[first].Written)
                 {
-                    continue;
+                    first++;
                 }
 
-                foreach (var releaser in releasers)
+                if (first == rows.Count)
                 {
-                    if (!ReferenceEquals(releaser, taker) && walked.ContainsKey(releaser))
-                    {
-                        pairs.Add((releaser, taker));
-                    }
+                    return true;
+                }
+
+                followed.Push(rows[first]);
+            }
+
+            var row = followed.Peek();
+
+            while (row.Waiting > 0)
+            {
+                while (row.Before[row.Passed].Written)
+                {
+                    row.Passed++;
+                }
+
+                row = row.Before[row.Passed];
+                followed.Push(row);
+            }
+
+            Start(row);
+        }
+
+        static bool IsInOrder((WalkedRow Before, WalkedRow After) pair) => pair.Before.Position < pair.After.Position;
+
+        void Start(WalkedRow row)
+        {
+            // A row can become ready while a walk goes on that reaches it afterwards
+            if (row.Written)
+            {
+                return;
+            }
+
+            units.Add(row.Entity);
+
+            if (row.Above is not null)
+            {
+                _deferred.Add(row.Entity);
+            }
+
+            Write(row);
+        }
+
+        void Write(WalkedRow row)
+        {
+            row.Written = true;
+
+            foreach (var after in row.After)
+            {
+                if (--after.Waiting == 0 && (after.Above is null || after.Above.Written))
+                {
+                    ready.Add(after.Position);
+                }
+            }
+
+            foreach (var child in row.Below)
+            {
+                // A child that still waits starts a walk of its own later, which leaves it out here
+                if (!child.Written && child.Waiting == 0)
+                {
+                    Write(child);
                 }
             }
         }
-
-        // A swap or a rotation keeps the walk's order (no order writes it)
-        pairs = [.. pairs.Where(pair => !Reaches(pair.Taker, pair.Releaser, pairs))];
-
-        var reordered = false;
-        var rounds = pairs.Count * (walked.Count + 1);
-
-        for (var round = 0; round < rounds; round++)
-        {
-            var rows = WalkUnits(units, cascadeSave);
-            var late = pairs
-                .Where(pair => rows[pair.Taker].Position < rows[pair.Releaser].Position)
-                .OrderBy(pair => rows[pair.Taker].Position)
-                .ThenBy(pair => rows[pair.Releaser].Position)
-                .ToList();
-
-            if (late.Count == 0)
-            {
-                break;
-            }
-
-            var (releaser, taker) = late[0];
-            var takerUnit = rows[taker].Unit;
-
-            if (ChildOnTheWayDown(taker, releaser, rows) is { } child)
-            {
-                // A new row is written before the rows below it, so the pair cannot fit
-                if (taker.IsAdded)
-                {
-                    pairs.Remove(late[0]);
-                    continue;
-                }
-
-                _deferred.Add(child);
-                units.Insert(takerUnit, child);
-            }
-            else
-            {
-                var after = rows[releaser].Unit + 1;
-
-                if (ReferenceEquals(units[takerUnit], taker))
-                {
-                    units.RemoveAt(takerUnit);
-                    after--;
-                }
-                else
-                {
-                    _deferred.Add(taker);
-                }
-
-                units.Insert(after, taker);
-            }
-
-            reordered = true;
-        }
-
-        return reordered;
     }
 
-    /// <summary>Walks <paramref name="units"/> as the save will and returns each row reached with its position, its walk and the row above it.</summary>
-    private Dictionary<EntityBaseCore, (int Position, int Unit, EntityBaseCore? Above)> WalkUnits(
-        List<EntityBaseCore> units,
-        bool cascadeSave
-    )
+    /// <summary>Walks <paramref name="units"/> as the save will and returns the rows reached, each once, in the walk's order.</summary>
+    private List<WalkedRow> WalkUnits(List<EntityBaseCore> units, bool cascadeSave)
     {
-        var rows = new Dictionary<EntityBaseCore, (int Position, int Unit, EntityBaseCore? Above)>(
-            ReferenceEqualityComparer.Instance
-        );
+        var rows = new List<WalkedRow>();
+        var reached = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
         var walk = new GraphSaveWalk();
 
-        for (var unit = 0; unit < units.Count; unit++)
+        foreach (var unit in units)
         {
-            Walk(units[unit], above: null, unit);
+            Walk(unit, above: null);
         }
 
         return rows;
 
-        void Walk(EntityBaseCore entity, EntityBaseCore? above, int unit)
+        void Walk(EntityBaseCore entity, WalkedRow? above)
         {
-            rows[entity] = (rows.Count, unit, above);
+            // Only an instance without changes at and below it is reached twice (GraphConsistency.Check)
+            if (!reached.Add(entity))
+            {
+                return;
+            }
+
+            var row = new WalkedRow(entity, rows.Count, above);
+            rows.Add(row);
+            above?.Below.Add(row);
 
             if (!cascadeSave)
             {
@@ -878,57 +983,175 @@ public static class GeneratedDisplayNames
             {
                 if (!_deferred.Contains(child))
                 {
-                    Walk(child, entity, unit);
+                    Walk(child, row);
                 }
             }
         }
     }
 
-    /// <summary>Returns the child of <paramref name="upper"/> the walk goes through to reach <paramref name="lower"/> (null when <paramref name="lower"/> is not below it)</summary>
-    private static EntityBaseCore? ChildOnTheWayDown(
-        EntityBaseCore upper,
-        EntityBaseCore lower,
-        Dictionary<EntityBaseCore, (int Position, int Unit, EntityBaseCore? Above)> rows
+    /// <summary>Returns the pairs of a row that gives a unique value up and the row that takes it.</summary>
+    private List<(WalkedRow Before, WalkedRow After)> HandoversOf(
+        List<WalkedRow> rows,
+        Dictionary<UniqueValue, List<EntityBaseCore>> released
     )
     {
-        for (var row = lower; rows[row].Above is { } above; row = above)
+        var byEntity = new Dictionary<EntityBaseCore, WalkedRow>(ReferenceEqualityComparer.Instance);
+
+        foreach (var row in rows)
         {
-            if (ReferenceEquals(above, upper))
+            byEntity.Add(row.Entity, row);
+        }
+
+        var handovers = new List<(WalkedRow Before, WalkedRow After)>();
+
+        foreach (var taker in rows.Where(row => row.Entity.IsUpdated || row.Entity.IsAdded))
+        {
+            foreach (var value in ValuesOf(taker.Entity, includeKey: false, consistency: _consistency))
             {
-                return row;
+                foreach (var entity in released.GetValueOrDefault(value) ?? [])
+                {
+                    if (byEntity.TryGetValue(entity, out var releaser) && releaser != taker)
+                    {
+                        handovers.Add((releaser, taker));
+                    }
+                }
             }
         }
 
-        return null;
+        return handovers;
     }
 
-    /// <summary>Returns whether following the pairs from a row that gives a value up to the row taking it leads from <paramref name="from"/> to <paramref name="to"/></summary>
-    private static bool Reaches(
-        EntityBaseCore from,
-        EntityBaseCore to,
-        List<(EntityBaseCore Releaser, EntityBaseCore Taker)> pairs
-    )
+    /// <summary>
+    /// Returns the pairs of a new row and a row that has to be written after it: the rows right below it, and the rows whose
+    /// foreign key names it or is filled from it (when the walk reaches the new row first)
+    /// </summary>
+    private List<(WalkedRow Before, WalkedRow After)> NewParentsOf(List<WalkedRow> rows)
     {
-        var seen = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance) { from };
-        var next = new Queue<EntityBaseCore>([from]);
+        var newRows = new Dictionary<EntityBaseCore, WalkedRow>(ReferenceEqualityComparer.Instance);
 
-        while (next.TryDequeue(out var row))
+        foreach (var row in rows.Where(row => row.Entity.IsAdded))
         {
-            foreach (var pair in pairs.Where(pair => ReferenceEquals(pair.Releaser, row)))
+            newRows.Add(row.Entity, row);
+        }
+
+        var pairs = new List<(WalkedRow Before, WalkedRow After)>();
+
+        if (newRows.Count == 0)
+        {
+            return pairs;
+        }
+
+        // The new rows of an entity type by the value of a column foreign keys reference. A value keeps every row that has it:
+        // values are compared without regard to case, so two rows a database tells apart can share one
+        var referenced = new Dictionary<(Type Parent, string Column), Dictionary<object, List<WalkedRow>>>();
+
+        foreach (var row in rows)
+        {
+            if (row.Above is { Entity.IsAdded: true } above)
             {
-                if (ReferenceEquals(pair.Taker, to))
+                pairs.Add((above, row));
+            }
+
+            if (!row.Entity.IsAdded && !row.Entity.IsUpdated)
+            {
+                continue;
+            }
+
+            foreach (var entity in _consistency.ParentsFilling(row.Entity))
+            {
+                AddParent(newRows.GetValueOrDefault(entity), row);
+            }
+
+            foreach (var (parent, column, value) in GraphConsistency.ReferencesOf(row.Entity))
+            {
+                if (!referenced.TryGetValue((parent, column), out var byValue))
                 {
-                    return true;
+                    byValue = [];
+                    referenced.Add((parent, column), byValue);
+
+                    foreach (var newRow in newRows.Values.Where(newRow => newRow.Entity.GetType() == parent))
+                    {
+                        if (_consistency.ReferencedValueOf(newRow.Entity, column) is { } key)
+                        {
+                            if (!byValue.TryGetValue(key, out var sameValue))
+                            {
+                                sameValue = [];
+                                byValue.Add(key, sameValue);
+                            }
+
+                            sameValue.Add(newRow);
+                        }
+                    }
                 }
 
-                if (seen.Add(pair.Taker))
+                foreach (var parentRow in byValue.GetValueOrDefault(value) ?? [])
                 {
-                    next.Enqueue(pair.Taker);
+                    AddParent(parentRow, row);
                 }
             }
         }
 
-        return false;
+        return pairs;
+
+        void AddParent(WalkedRow? parent, WalkedRow row)
+        {
+            if (parent is not null && parent != row.Above && parent.Position < row.Position)
+            {
+                pairs.Add((parent, row));
+            }
+        }
+    }
+
+    /// <summary>Sets which rows wait for which from <paramref name="pairs"/>, replacing what was set before.</summary>
+    private static void Link(List<WalkedRow> rows, List<(WalkedRow Before, WalkedRow After)> pairs)
+    {
+        foreach (var row in rows)
+        {
+            row.Before.Clear();
+            row.After.Clear();
+        }
+
+        foreach (var (before, after) in pairs)
+        {
+            before.After.Add(after);
+            after.Before.Add(before);
+        }
+
+        foreach (var row in rows)
+        {
+            row.Waiting = row.Before.Count;
+        }
+    }
+
+    /// <summary>Returns the rows that wait for each other in a ring, and the rows between two such rings.</summary>
+    private static HashSet<WalkedRow> RowsInRings(List<WalkedRow> rows)
+    {
+        var left = rows.ToHashSet();
+
+        // What is left after taking away, again and again, the rows that wait for no row left, then the rows no row left
+        // waits for
+        TakeAway(row => row.Before, row => row.After);
+        TakeAway(row => row.After, row => row.Before);
+        return left;
+
+        void TakeAway(Func<WalkedRow, List<WalkedRow>> waitedFor, Func<WalkedRow, List<WalkedRow>> waiting)
+        {
+            var counts = left.ToDictionary(row => row, row => waitedFor(row).Count(left.Contains));
+            var free = new Queue<WalkedRow>(left.Where(row => counts[row] == 0));
+
+            while (free.TryDequeue(out var row))
+            {
+                left.Remove(row);
+
+                foreach (var other in waiting(row))
+                {
+                    if (left.Contains(other) && --counts[other] == 0)
+                    {
+                        free.Enqueue(other);
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -965,18 +1188,19 @@ public static class GeneratedDisplayNames
         bool cascadeSave,
         bool cascadeDelete,
         HashSet<UniqueValue> deleted,
+        IReadOnlyDictionary<EntityBaseCore, StoredRow> storedDeletions,
         GraphSaveWalk walk
     )
     {
         if (entity.IsRemoved)
         {
-            AddValues(entity, deleted);
+            AddValues(entity, deleted, storedDeletions);
 
             if (cascadeDelete)
             {
                 foreach (var child in walk.ChildrenOf(entity))
                 {
-                    CollectSubtree(child, deleted, walk);
+                    CollectSubtree(child, deleted, storedDeletions, walk);
                 }
             }
 
@@ -989,7 +1213,7 @@ public static class GeneratedDisplayNames
         {
             foreach (var child in walk.ChildrenOf(entity))
             {
-                deletes |= CollectDeleted(child, true, cascadeDelete, deleted, walk);
+                deletes |= CollectDeleted(child, true, cascadeDelete, deleted, storedDeletions, walk);
             }
         }
 
@@ -997,25 +1221,53 @@ public static class GeneratedDisplayNames
     }
 
     /// <summary>Collects the values of a subtree a deletion takes with it (a new row there has no stored row to free).</summary>
-    private static void CollectSubtree(EntityBaseCore entity, HashSet<UniqueValue> deleted, GraphSaveWalk walk)
+    private static void CollectSubtree(
+        EntityBaseCore entity,
+        HashSet<UniqueValue> deleted,
+        IReadOnlyDictionary<EntityBaseCore, StoredRow> storedDeletions,
+        GraphSaveWalk walk
+    )
     {
         if (!entity.IsAdded)
         {
-            AddValues(entity, deleted);
+            AddValues(entity, deleted, storedDeletions);
         }
 
         foreach (var child in walk.ChildrenOf(entity))
         {
-            CollectSubtree(child, deleted, walk);
+            CollectSubtree(child, deleted, storedDeletions, walk);
         }
     }
 
-    private static void AddValues(EntityBaseCore entity, HashSet<UniqueValue> deleted)
+    /// <summary>
+    /// Adds the values a deleted row holds until its deletion: its primary key, and its other unique values as its stored row
+    /// holds them (none when the stored row is gone; the values of the entity when they were not read)
+    /// </summary>
+    private static void AddValues(
+        EntityBaseCore entity,
+        HashSet<UniqueValue> deleted,
+        IReadOnlyDictionary<EntityBaseCore, StoredRow> storedDeletions
+    )
     {
-        foreach (var value in ValuesOf(entity, includeKey: true))
+        var values = ValuesOf(entity, includeKey: true);
+
+        if (storedDeletions.TryGetValue(entity, out var stored))
         {
-            deleted.Add(value);
+            // The deletion names the row by its primary key, so the key counts even when the stored row is gone (a new row
+            // written with the same key before the deletion would be deleted by it)
+            var read = stored.ReadValues();
+            values = ValuesOf(
+                entity.GetType(),
+                includeKey: true,
+                null,
+                property =>
+                    property.GetCustomAttribute<KeyAttribute>() is not null
+                        ? property.GetValue(entity)
+                        : read.GetValueOrDefault(property)
+            );
         }
+
+        deleted.UnionWith(values);
     }
 
     /// <summary>
@@ -1111,16 +1363,20 @@ public static class GeneratedDisplayNames
         return new UniqueGroups([.. groups], keys.Length > 0);
     }
 
-    /// <summary>One updated row whose stored values the plan needs: the row, the properties to read and the values read.</summary>
+    /// <summary>One updated or deleted row whose stored values the plan needs: the row, the properties to read and the values read.</summary>
     public sealed class StoredRow
     {
-        internal StoredRow(EntityBaseCore row, PropertyInfo[] properties)
+        internal StoredRow(EntityBaseCore row, PropertyInfo[] properties, bool isDeleted)
         {
             Row = row;
             Properties = properties;
+            IsDeleted = isDeleted;
         }
 
-        /// <summary>Gets the updated row of the save to read by its primary key.</summary>
+        /// <summary>Whether the save deletes the row (on its own, or below a deleted row).</summary>
+        internal bool IsDeleted { get; }
+
+        /// <summary>Gets the row of the save to read by its primary key.</summary>
         public EntityBaseCore Row { get; }
 
         /// <summary>Gets the properties to read, in the order <see cref="Values"/> holds them.</summary>
@@ -1128,6 +1384,41 @@ public static class GeneratedDisplayNames
 
         /// <summary>Gets or sets the stored values of <see cref="Properties"/>, in their order (null while unread, and for a row that is gone).</summary>
         public object?[]? Values { get; set; }
+
+        /// <summary>Returns the values read by property (empty while unread, and for a row that is gone).</summary>
+        internal Dictionary<PropertyInfo, object?> ReadValues() =>
+            Values is not { } values
+                ? []
+                : Properties
+                    .Select((property, index) => (property, index))
+                    .ToDictionary(pair => pair.property, pair => values[pair.index]);
+    }
+
+    /// <summary>One row a stage writes or passes, in the walk's order, with the rows that have to be written before it.</summary>
+    private sealed class WalkedRow(EntityBaseCore entity, int position, WalkedRow? above)
+    {
+        public EntityBaseCore Entity { get; } = entity;
+
+        /// <summary>The place in the order the walk reaches the rows of the stage.</summary>
+        public int Position { get; } = position;
+
+        public WalkedRow? Above { get; } = above;
+
+        public List<WalkedRow> Below { get; } = [];
+
+        /// <summary>The rows that have to be written before this one.</summary>
+        public List<WalkedRow> Before { get; } = [];
+
+        /// <summary>The rows this one has to be written before.</summary>
+        public List<WalkedRow> After { get; } = [];
+
+        /// <summary>The number of rows in <see cref="Before"/> not written yet.</summary>
+        public int Waiting { get; set; }
+
+        /// <summary>The number of rows at the head of <see cref="Before"/> known to be written.</summary>
+        public int Passed { get; set; }
+
+        public bool Written { get; set; }
     }
 
     /// <summary>The property groups of an entity type whose values must be unique, and whether the first is the primary key.</summary>
@@ -1195,7 +1486,9 @@ public static class GeneratedDisplayNames
 /// deleted row when <c>cascadeDelete</c> is <c>true</c> (the rows the QuickER repositories write and EF Core tracks). Between
 /// two of those rows, a navigation and the foreign key must name the same parent: a child held by a parent's collection or
 /// single cascade child, and a child whose parent reference points at a row of the save, carries the parent's referenced key
-/// in its foreign key. The values are compared in the form <see cref="IncludeKeys.Normalize"/> gives them. A row the save
+/// in its foreign key. The values are compared in the form <see cref="IncludeKeys.Normalize"/> gives them; the text foreign key
+/// of a row that is not new may differ in case and in trailing spaces (a collation that sees both as the same value accepted
+/// it), and keeps its own spelling. A row the save
 /// deletes is not checked (a deletion does not use the foreign key), and a new row whose foreign key is unset (null, zero,
 /// an empty string) is filled from the parent just before its Before hook (<see cref="Fill"/>), so a key a parent's hook
 /// assigns reaches it. Any other disagreement is refused whatever the row's state, an unchanged row included: EF Core would
@@ -1203,7 +1496,8 @@ public static class GeneratedDisplayNames
 /// </para>
 /// <para>
 /// A row reached through two instances (two Includes of the same row) is refused when two of them carry changes that would
-/// write it twice; deleting one instance and adding another is a replacement and goes on. Otherwise the save goes on, and
+/// write it twice; deleting one instance and adding another is a replacement and goes on. A new row below a deleted one is
+/// not written, so it does not count as a change. Otherwise the save goes on, and
 /// EF Core does not track the unchanged instances (<see cref="IsUntracked"/>): it walks below them, but registering a
 /// second instance of a tracked row fails.
 /// </para>
@@ -1229,8 +1523,8 @@ public static class GeneratedDisplayNames
     private static readonly ConcurrentDictionary<Type, object?> _defaults = new();
 
     private readonly Dictionary<EntityBaseCore, List<KeyFill>> _fills = new(ReferenceEqualityComparer.Instance);
-    private readonly List<EntityBaseCore> _fillOrder = [];
     private readonly HashSet<EntityBaseCore> _untracked = new(ReferenceEqualityComparer.Instance);
+    private readonly List<(EntityBaseCore Owner, PropertyInfo Navigation, EntityBaseCore Held)> _spelledApart = [];
 
     private GraphConsistency() { }
 
@@ -1275,8 +1569,8 @@ public static class GeneratedDisplayNames
     }
 
     /// <summary>
-    /// Reads the value an unset foreign key of a new row will be filled with (one level: the parent's referenced value as it
-    /// stands now)
+    /// Reads the value an unset foreign key of a new row will be filled with (the parent's referenced value as it stands now
+    /// or, when that is an unset foreign key of a new row itself, the value it will be filled with)
     /// </summary>
     /// <param name="entity">A row of the save.</param>
     /// <param name="property">A property of <paramref name="entity"/>.</param>
@@ -1299,13 +1593,83 @@ public static class GeneratedDisplayNames
             }
 
             // A parent key its own Before hook assigns is not known yet; the value stays unknown
-            var principalValue = fill.Principal.GetValue(fill.Parent);
+            var principalValue = PrincipalValueOf(fill);
             value = IsUnset(principalValue) ? null : ConvertKey(principalValue, fill.Dependent.PropertyType);
             return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Reads the value a fill writes: the parent's referenced value or, while that is an unset foreign key the save fills as
+    /// well (a primary key that is a foreign key at the same time), the value it is filled with, however many parents up
+    /// </summary>
+    /// <remarks>
+    /// The parent itself is left as it is: it is filled just before its own Before hook. Parents that fill each other in a ring
+    /// have no value to give, and the unset value is returned.
+    /// </remarks>
+    private object? PrincipalValueOf(KeyFill fill)
+    {
+        var value = fill.Principal.GetValue(fill.Parent);
+        HashSet<KeyFill>? passed = null;
+
+        while (
+            IsUnset(value)
+            && _fills.TryGetValue(fill.Parent, out var fills)
+            && fills.FirstOrDefault(upper => upper.Dependent.Name == fill.Principal.Name) is { } next
+            && (passed ??= new(ReferenceEqualityComparer.Instance)).Add(next)
+        )
+        {
+            fill = next;
+            value = fill.Principal.GetValue(fill.Parent);
+        }
+
+        return value;
+    }
+
+    /// <summary>Returns the parents that fill the unset foreign keys of <paramref name="entity"/>.</summary>
+    internal IEnumerable<EntityBaseCore> ParentsFilling(EntityBaseCore entity) =>
+        _fills.TryGetValue(entity, out var fills) ? fills.Select(fill => fill.Parent) : [];
+
+    /// <summary>
+    /// Returns the rows the set foreign keys of <paramref name="entity"/> name, each by its entity type, the referenced column
+    /// and the value (a logical relationship is left out: the database does not check it)
+    /// </summary>
+    internal static IEnumerable<(Type Parent, string Column, object Value)> ReferencesOf(EntityBaseCore entity)
+    {
+        var shape = ShapeOf(entity.GetType());
+
+        foreach (var (property, attribute) in shape.Navigations)
+        {
+            if (
+                attribute.IsParentReference
+                && !attribute.IsLogical
+                && shape.Columns.TryGetValue(attribute.DependentColumn, out var foreignKey)
+                && foreignKey.GetValue(entity) is { } value
+                && !IsUnset(value)
+            )
+            {
+                yield return (property.PropertyType, attribute.PrincipalColumn, ReferenceValueOf(value));
+            }
+        }
+    }
+
+    /// <summary>Returns the value of <paramref name="column"/> of a new row, in the form <see cref="ReferencesOf"/> gives (null when it is unset or no column of the row).</summary>
+    internal object? ReferencedValueOf(EntityBaseCore entity, string column)
+    {
+        if (!ShapeOf(entity.GetType()).Columns.TryGetValue(column, out var property))
+        {
+            return null;
+        }
+
+        var value = TryGetFilledValue(entity, property, out var filled) ? filled : property.GetValue(entity);
+        return value is null || IsUnset(value) ? null : ReferenceValueOf(value);
+    }
+
+    /// <summary>Text is matched without regard to case, as the unique values of <see cref="GraphSaveOrder"/> are.</summary>
+    private static object ReferenceValueOf(object value) =>
+        IncludeKeys.Normalize(value) is string text ? text.ToUpperInvariant() : IncludeKeys.Normalize(value)!;
 
     /// <summary>Fills the unset foreign keys of a new row from its parents (call it just before the row's Before hook).</summary>
     /// <param name="entity">A row the save is about to insert.</param>
@@ -1318,25 +1682,65 @@ public static class GeneratedDisplayNames
 
         foreach (var fill in fills)
         {
-            fill.Dependent.SetValue(
-                entity,
-                ConvertKey(fill.Principal.GetValue(fill.Parent), fill.Dependent.PropertyType)
-            );
+            fill.Write(entity, ConvertKey(PrincipalValueOf(fill), fill.Dependent.PropertyType));
         }
     }
 
-    /// <summary>Fills every unset foreign key, parents first (for a save that runs no Before hook).</summary>
-    public void FillAll()
+    /// <summary>Records on an entity whether a save kept its row or deleted it. The generated code and the backend packages call it once the save has committed; it is not meant to be called from application code.</summary>
+    /// <remarks>
+    /// <para>
+    /// Every backend settles its rows through here, and accepting the save into an edit model reads the answer, so a row marked
+    /// again since is not taken for one a save hook skipped. It is not called for a row the save skipped or did not reach.
+    /// </para>
+    /// <para>
+    /// A save that passes over a row without writing it does not know whether the row is stored. So a row an earlier save
+    /// deleted counts as kept again only once a save writes it.
+    /// </para>
+    /// </remarks>
+    /// <param name="row">A row the save reached.</param>
+    /// <param name="isKept">Whether the save kept the row, written or not (false: it deleted the row).</param>
+    /// <param name="isWritten">Whether the save inserted or updated the row it kept (not read for a deleted row).</param>
+    public static void SettleRow(EntityBaseCore row, bool isKept, bool isWritten)
     {
-        foreach (var entity in _fillOrder)
+        if (!isKept)
         {
-            Fill(entity);
+            row.IsKeptBySave = false;
+        }
+        else if (isWritten || row.IsKeptBySave is null)
+        {
+            row.IsKeptBySave = true;
+        }
+    }
+
+    /// <summary>
+    /// Puts the foreign keys <see cref="Fill"/> set back to the unset values they held, for a save that failed (a key that
+    /// no longer holds the value it was filled with is left as it is: someone else set it)
+    /// </summary>
+    /// <remarks>
+    /// The new rows of a failed save are saved again after the caller has corrected them. A key left filled would keep
+    /// naming the parent by the key it had in the failed save: once the caller gives the parent another key, the save would
+    /// be refused, or the row would go under whichever row holds the old key.
+    /// </remarks>
+    public void RestoreFilled()
+    {
+        foreach (var (entity, fills) in _fills)
+        {
+            foreach (var fill in fills)
+            {
+                fill.Restore(entity);
+            }
         }
     }
 
     /// <summary>Returns whether <paramref name="entity"/> is an unchanged second instance of a row that EF Core must not track.</summary>
     /// <param name="entity">A row of the save.</param>
     public bool IsUntracked(EntityBaseCore entity) => _untracked.Contains(entity);
+
+    /// <summary>
+    /// The navigations that hold a row whose foreign key is spelled differently from the parent's referenced value, each with
+    /// the row it holds. EF Core must not see them: it would overwrite the foreign key with the parent's spelling
+    /// </summary>
+    public IReadOnlyList<(EntityBaseCore Owner, PropertyInfo Navigation, EntityBaseCore Held)> SpelledApart => _spelledApart;
 
     /// <summary>
     /// Collects the rows the save looks at, each once, and the rows it deletes; an instance with changes of its own that the
@@ -1473,8 +1877,8 @@ public static class GeneratedDisplayNames
             }
 
             // Deleting one instance and adding another replaces the row (the save writes the deletion first); any other
-            // pair of changes would write the row twice
-            var removals = list.Count(deleted.Contains);
+            // pair of changes would write the row twice. A new row below a deleted one is neither inserted nor deleted
+            var removals = list.Count(row => deleted.Contains(row) && !row.IsAdded);
             var updates = list.Count(row => row.IsUpdated && !deleted.Contains(row));
             var writes = updates + list.Count(row => row.IsAdded && !deleted.Contains(row));
 
@@ -1485,15 +1889,12 @@ public static class GeneratedDisplayNames
                 );
             }
 
-            // The unchanged instances stay out of the change tracker; when none has changes, the first one is tracked
-            var keep = writes + removals == 0 ? list[0] : null;
+            // The unchanged instances stay out of the change tracker; when no instance is written, the first of them is tracked
+            var unchanged = list.Where(row => !row.HasChanges && !deleted.Contains(row));
 
-            foreach (var row in list)
+            foreach (var row in unchanged.Skip(writes + removals == 0 ? 1 : 0))
             {
-                if (!row.HasChanges && !deleted.Contains(row) && !ReferenceEquals(row, keep))
-                {
-                    _untracked.Add(row);
-                }
+                _untracked.Add(row);
             }
         }
     }
@@ -1570,7 +1971,6 @@ public static class GeneratedDisplayNames
             {
                 fills = [];
                 _fills[dependent] = fills;
-                _fillOrder.Add(dependent);
             }
 
             // Two parents filling the same foreign key would leave it to whichever runs last
@@ -1591,9 +1991,17 @@ public static class GeneratedDisplayNames
         }
 
         var principalValue = principal.GetValue(parent);
+        var foreignKeyKey = IncludeKeys.Normalize(foreignKeyValue);
+        var principalKey = IncludeKeys.Normalize(principalValue);
 
-        if (Equals(IncludeKeys.Normalize(foreignKeyValue), IncludeKeys.Normalize(principalValue)))
+        if (Equals(foreignKeyKey, principalKey))
         {
+            return;
+        }
+
+        if (!dependent.IsAdded && DifferOnlyInSpelling(foreignKeyKey, principalKey))
+        {
+            _spelledApart.Add((owner, navigation, ReferenceEquals(owner, parent) ? dependent : parent));
             return;
         }
 
@@ -1603,6 +2011,15 @@ public static class GeneratedDisplayNames
             $"The graph cannot be saved: {dependent.GetType().Name} with key {Describe(dependentKey)} is held by {owner.GetType().Name}.{navigation.Name}, but its {foreignKey.Name} is {Describe(foreignKeyValue)} while {parent.GetType().Name}.{principal.Name} is {Describe(principalValue)}. Make the foreign key name the row the navigation holds (or leave it unset on a new row to have it filled in)."
         );
     }
+
+    /// <summary>
+    /// Returns whether a text foreign key and the parent's referenced value (both normalized) differ only in case and in
+    /// trailing spaces: a database whose collation sees such text as equal accepts the foreign key of a stored row
+    /// </summary>
+    private static bool DifferOnlyInSpelling(object? foreignKey, object? principal) =>
+        foreignKey is string foreignKeyText
+        && principal is string principalText
+        && string.Equals(foreignKeyText.TrimEnd(' '), principalText.TrimEnd(' '), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Returns whether a key value is unset: null, the default of its type, or an empty string (for a composite key, any of its parts).</summary>
     private static bool IsUnset(object? value)
@@ -1739,7 +2156,45 @@ public static class GeneratedDisplayNames
     }
 
     /// <summary>One foreign key to fill: the parent, its referenced property and the child's foreign key property.</summary>
-    private sealed record KeyFill(EntityBaseCore Parent, PropertyInfo Principal, PropertyInfo Dependent);
+    private sealed class KeyFill(EntityBaseCore parent, PropertyInfo principal, PropertyInfo dependent)
+    {
+        private bool _isWritten;
+
+        private object? _unset;
+
+        private object? _written;
+
+        public EntityBaseCore Parent { get; } = parent;
+
+        public PropertyInfo Principal { get; } = principal;
+
+        public PropertyInfo Dependent { get; } = dependent;
+
+        /// <summary>Sets the foreign key, keeping the unset value it held before the first write (an attempt that is retried writes it again).</summary>
+        public void Write(EntityBaseCore entity, object? value)
+        {
+            if (!_isWritten)
+            {
+                _isWritten = true;
+                _unset = Dependent.GetValue(entity);
+            }
+
+            _written = value;
+            Dependent.SetValue(entity, value);
+        }
+
+        /// <summary>Puts the unset value back when the foreign key still holds the value written last.</summary>
+        public void Restore(EntityBaseCore entity)
+        {
+            if (
+                _isWritten
+                && Equals(IncludeKeys.Normalize(Dependent.GetValue(entity)), IncludeKeys.Normalize(_written))
+            )
+            {
+                Dependent.SetValue(entity, _unset);
+            }
+        }
+    }
 
     /// <summary>The parts of a composite primary key, in the order of the [Key] properties (equal when every part is equal)</summary>
     private sealed class CompositeKey(object?[] parts) : IEquatable<CompositeKey>

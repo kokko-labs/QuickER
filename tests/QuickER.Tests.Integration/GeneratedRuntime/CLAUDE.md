@@ -41,7 +41,7 @@
 - **PostgreSQL・MySQL・Oracle の簡易 DSL の総当たりは、`DslFuzzBackend.Exclusive` で開いてから閉じるまでを 1 本にする**：実装先は単位ごとにコンテナの 1 つのスキーマを空にして DDL を当てる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.value-binding.md`「簡易 DSL の総当たりの EF Core だけの方言」
 
 ### 実装先どうしの一致
-- **実装先どうしの一致は、生成器の手・結果の表・値の表・網羅の行・決まった形のシナリオ・比べ方の例外 3 つで固定し、外部キーとナビゲーションが食い違うグラフは乱数の列で作らない。値の幅は本流と別の乱数の列で重ね、日時は tick・decimal は値で比べる**：作ると保存の手が断られるだけで後の列が何も比べない。値の幅を本流の列で引くと操作の列が変わり、既知の失敗の一覧と網羅の行の種が別の形になる。例外を観測した結果から決めると、K1 のような偽の競合まで吸い込む。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.backend-parity.md`「実装先どうしの一致」
+- **実装先どうしの一致は、生成器の手・結果の表・値の表・網羅の行・決まった形のシナリオ・比べ方の例外で固定し、外部キーとナビゲーションが食い違うグラフは乱数の列で作らない。値の幅は本流と別の乱数の列で重ね、日時は tick・decimal は値で比べる**：作ると保存の手が断られるだけで後の列が何も比べない。値の幅を本流の列で引くと操作の列が変わり、既知の失敗の一覧と網羅の行の種が別の形になる。例外を観測した結果から決めると、K1 のような偽の競合まで吸い込む。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.backend-parity.md`「実装先どうしの一致」
 
 #### 実装先
 - **実装先どうしの一致の RemoteEfCoreOnly では全機能面（Include・一括削除・生 SQL）と除外 blob の Stream を流さず、EF Core 単独で生成物が変わる生 SQL のエンティティ取得の変換は単発のテストが持つ**：EF Core 単独のサーバーは全機能面と Stream を持たず、実装先どうしの一致はその変換の枝に届かない。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.backend-parity.md`「実装先」

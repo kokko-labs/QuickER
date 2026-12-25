@@ -9,12 +9,14 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using QuickER.Provider.Sqlite;
 using QuickER.Tests.GeneratedBackendParityFixture;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.ValuePools;
@@ -65,12 +67,17 @@ public static class ParityBackendKinds
 /// EF Core に再試行する実行戦略を設定し、DbContext ごとに最初のコミットを一時的な失敗にするか（グラフ保存を 2 回目の試行で
 /// 成立させる＝試行をまたいで持ち越すものを見る）
 /// </param>
+/// <param name="CaseInsensitiveCustomerCode">
+/// 保存先の <c>customers.code</c> を <c>COLLATE NOCASE</c> で作るか（参照する外部キー <c>contacts.customer_code</c> に、大文字小文字だけが
+/// 違う綴りを保存できる。SQL Server の既定の照合順序と同じ状態を SQLite で作る）
+/// </param>
 public sealed record ParityBackendOptions(
     bool WithHooks = true,
     bool DisableEfCoreSavepoints = false,
     IReadOnlyList<string>? SkipBefore = null,
     IReadOnlyList<ParityHookRule>? HookRules = null,
-    bool RetryEfCoreFirstCommit = false
+    bool RetryEfCoreFirstCommit = false,
+    bool CaseInsensitiveCustomerCode = false
 );
 
 /// <summary>Save フックの振る舞い</summary>
@@ -143,6 +150,73 @@ public enum ParityHookBehavior
     /// 決まった形のシナリオだけが見る。乱数の列は作らない）
     /// </summary>
     EditBlobsThenContinue,
+
+    /// <summary>
+    /// Before が、同じ保存の中で見えた別の行（<see cref="ParityHookRule.Row"/>。自分でもよい）の値を書き換えて更新の印を付け、続ける
+    /// （決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    EditRowThenContinue,
+
+    /// <summary>
+    /// Before が、同じ保存の中で見えた別の行（<see cref="ParityHookRule.Row"/>）に削除の印を付けて続ける（決まった形のシナリオだけが使い、
+    /// 乱数の列は作らない）
+    /// </summary>
+    RemoveRowThenContinue,
+
+    /// <summary>
+    /// Before が、同じ保存の中で見えた別の行（<see cref="ParityHookRule.Row"/>）の削除の印を更新の印へ戻して続ける（決まった形のシナリオだけが
+    /// 使い、乱数の列は作らない）
+    /// </summary>
+    KeepRowThenContinue,
+
+    /// <summary>
+    /// Before が、同じ保存の中で見えた注文（<see cref="ParityHookRule.Row"/>）に、保存先にある明細
+    /// （<see cref="ParityHookRowValues.StoredLineKey"/>）を削除の印つきで足して続ける（決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AddRemovedLineThenContinue,
+
+    /// <summary>
+    /// After が、同じ保存の中で見えた行（<see cref="ParityHookRule.Row"/>。自分でもよい）の値を書き換えて更新の印を付ける（決まった形の
+    /// シナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterEditRow,
+
+    /// <summary>
+    /// After が、同じ保存の中で見えた行（<see cref="ParityHookRule.Row"/>）の主キーを書き換える（決まった形のシナリオだけが使い、乱数の列は
+    /// 作らない）
+    /// </summary>
+    AfterChangeRowKey,
+
+    /// <summary>
+    /// After が context の <c>ExecuteSqlAsync</c> で同じ保存の中で見えた注文（<see cref="ParityHookRule.Row"/>）の行を消してから、その
+    /// エンティティの値を書き換える（注文にだけ当てる。インメモリの context は NotSupported。決まった形のシナリオだけが使い、乱数の列は
+    /// 作らない）
+    /// </summary>
+    AfterDeleteRowThenEdit,
+
+    /// <summary>
+    /// After が、同じ保存の中で見えた行（<see cref="ParityHookRule.Row"/>）に新しい子を足す（注文なら明細、顧客なら 顧客コードの連絡先。
+    /// 決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterAddLine,
+
+    /// <summary>
+    /// After が、同じ保存の中で見えた注文（<see cref="ParityHookRule.Row"/>）のコレクションから明細を全部外す（印は付けない。決まった形の
+    /// シナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterTakeLinesOut,
+
+    /// <summary>
+    /// After が、同じ保存の中で見えた注文（<see cref="ParityHookRule.Row"/>）の明細のコレクションを、空の新しいコレクションへ差し替える
+    /// （決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterReplaceLines,
+
+    /// <summary>
+    /// After が、同じ保存の中で見えた注文（<see cref="ParityHookRule.Row"/>）の明細を逆の順に並べ替え、先頭の明細をもう 1 度足す（決まった形の
+    /// シナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    AfterReorderLines,
 }
 
 /// <summary>
@@ -165,6 +239,14 @@ public sealed record ParityHookRule(
     bool FirstCallOnly = false
 )
 {
+    /// <summary>
+    /// 書き換える先の行のキー（<c>orders/10</c> の形。<see cref="ParityHookBehavior.EditRowThenContinue"/>・
+    /// <see cref="ParityHookBehavior.RemoveRowThenContinue"/>・<see cref="ParityHookBehavior.AfterEditRow"/>・
+    /// <see cref="ParityHookBehavior.AfterChangeRowKey"/>・<see cref="ParityHookBehavior.AfterDeleteRowThenEdit"/> だけが使う）
+    /// </summary>
+    /// <remarks>公開のプロパティにしないのは、種の指紋の要約（公開のプロパティを名前の順に書く）を変えないため。</remarks>
+    internal string? Row { get; init; }
+
     /// <summary>規則が呼び出し（<c>操作:表/キー</c>）に当たるか</summary>
     public bool Matches(string call) =>
         call == Target || call.StartsWith(Target + "/", StringComparison.Ordinal);
@@ -220,6 +302,7 @@ public sealed class ParityBackend : IAsyncDisposable
     private readonly InProcessRemoteServer? _server;
     private readonly OpenApiWireCheck? _wire;
     private readonly HttpClient? _wireClient;
+    private readonly ParityWaitingHandler? _waiting;
 
     private ParityBackend(
         ParityBackendKind kind,
@@ -229,7 +312,8 @@ public sealed class ParityBackend : IAsyncDisposable
         IDisposable? storage,
         InProcessRemoteServer? server,
         OpenApiWireCheck? wire = null,
-        HttpClient? wireClient = null
+        HttpClient? wireClient = null,
+        ParityWaitingHandler? waiting = null
     )
     {
         Kind = kind;
@@ -241,6 +325,7 @@ public sealed class ParityBackend : IAsyncDisposable
         _server = server;
         _wire = wire;
         _wireClient = wireClient;
+        _waiting = waiting;
     }
 
     /// <summary>実装先の種類</summary>
@@ -255,12 +340,58 @@ public sealed class ParityBackend : IAsyncDisposable
     /// <summary>直前の保存の結果が報告した、フックが飛ばした操作（流す仕組みが手ごとに空にする）</summary>
     public List<ParitySkip> Skipped { get; } = [];
 
-    /// <summary>保存の結果の飛ばした操作を記録し、保存した行の数を返す</summary>
+    /// <summary>直前の保存の結果が報告した、保存が消した行のキー（流す仕組みが手ごとに空にする）</summary>
+    /// <remarks>
+    /// 並びは決まっていないので、キーの順にそろえる。フックがサーバーのグラフに足した行（<see cref="ParityHookRowValues.StoredLineKey"/>）は、
+    /// リモートのクライアントが名指せる実体を持たないので、どの実装先でも除く。
+    /// </remarks>
+    public List<string> Deleted { get; } = [];
+
+    /// <summary>
+    /// 保存を流し、応答を待つ間に変更をする。応答を待たない直結の実装先では、保存の直後にする（どちらも、次の保存から見れば同じ変更になる）
+    /// </summary>
+    /// <param name="save">保存</param>
+    /// <param name="edit">待つ間の変更</param>
+    public async Task<string> EditWhileWaitingAsync(Func<Task<string>> save, Action edit)
+    {
+        if (_waiting is null)
+        {
+            if (_server is not null)
+            {
+                throw new InvalidOperationException(
+                    $"{Kind} has no {nameof(ParityWaitingHandler)}, so the edit would not run while the save waits."
+                );
+            }
+
+            var saved = await save();
+            edit();
+
+            return saved;
+        }
+
+        _waiting.BeforeNextResponse = edit;
+        var outcome = await save();
+
+        return _waiting.BeforeNextResponse is null
+            ? outcome
+            : throw new InvalidOperationException(
+                $"{Kind} got no response while the save waited, so the edit did not run."
+            );
+    }
+
+    /// <summary>保存の結果の飛ばした操作と消した行を記録し、保存した行の数を返す</summary>
     /// <param name="result">保存の結果</param>
     public int Record(SaveResult result)
     {
         Skipped.Clear();
         Skipped.AddRange(ParitySkip.Of(result));
+        Deleted.Clear();
+        Deleted.AddRange(
+            result
+                .Deleted.Select(ParityFormat.KeyOf)
+                .Where(key => key != $"order_lines/{ParityHookRowValues.StoredLineKey}")
+                .Order(StringComparer.Ordinal)
+        );
 
         return result.Count;
     }
@@ -370,6 +501,23 @@ public sealed class ParityBackend : IAsyncDisposable
             )
             : _scope.ServiceProvider.GetRequiredService<TRepository>();
 
+    /// <summary>SQLite の保存先の DDL（<see cref="ParityBackendOptions.CaseInsensitiveCustomerCode"/> のときは customers.code だけ照合順序を変える）</summary>
+    private static string BuildDdl(ParityBackendOptions options)
+    {
+        const string code = "\"code\" nvarchar(20) NOT NULL";
+        var ddl = new SqliteDdlGenerator().Build(BackendParityFixtureDefinition.Build());
+
+        if (!options.CaseInsensitiveCustomerCode)
+        {
+            return ddl;
+        }
+
+        // 置き換えが空振りすると、外部キーが綴り違いを断って種の行を入れられない（列は図の中で customers にだけある）
+        ddl.Split(code).Should().HaveCount(2);
+
+        return ddl.Replace(code, $"{code} COLLATE NOCASE", StringComparison.Ordinal);
+    }
+
     /// <summary>実装先を組み立てる（保存先は空のスキーマ）</summary>
     /// <param name="kind">実装先の種類</param>
     /// <param name="options">シナリオが求める条件</param>
@@ -436,7 +584,7 @@ public sealed class ParityBackend : IAsyncDisposable
 
         var db = SqliteTempDatabase.Create();
         await db.ResetSchemaAsync(ct);
-        await db.ApplyDdlAsync(BackendParityFixtureDefinition.Build(), ct);
+        await db.ApplyDdlAsync(BuildDdl(options), ct);
         var connectionString = db.ReadWriteCreateConnectionString;
         var outsideProvider = new ServiceCollection()
             .AddGeneratedSqliteRepositories(connectionString)
@@ -567,7 +715,8 @@ public sealed class ParityBackend : IAsyncDisposable
 
                 // 生成クライアントの通信を記録し、手を流し終えた後に説明書のスキーマと照らす（VerifyWireAsync）
                 var wire = new OpenApiWireCheck(nameof(BackendParityFixtureDefinition));
-                var wireClient = wire.CreateClient(server.BaseAddress(RemotePaths.DefaultPrefix));
+                var waiting = new ParityWaitingHandler(wire.Handler);
+                var wireClient = waiting.CreateClient(server);
                 var client = new ServiceCollection()
                     .AddGeneratedHttpRemoteRepositories(_ => wireClient)
                     .BuildServiceProvider();
@@ -580,7 +729,8 @@ public sealed class ParityBackend : IAsyncDisposable
                     storage,
                     server,
                     wire,
-                    wireClient
+                    wireClient,
+                    waiting
                 );
             }
 
@@ -613,13 +763,22 @@ public sealed class ParityBackend : IAsyncDisposable
                         ),
                     ct
                 );
+                var waiting = new ParityWaitingHandler(new SocketsHttpHandler());
+                var waitingClient = waiting.CreateClient(server);
                 var client = new ServiceCollection()
-                    .AddGeneratedHttpRemoteRepositories(
-                        server.BaseAddress(RemotePaths.DefaultPrefix)
-                    )
+                    .AddGeneratedHttpRemoteRepositories(_ => waitingClient)
                     .BuildServiceProvider();
 
-                return new ParityBackend(kind, client, sqliteOutside, hooks, storage, server);
+                return new ParityBackend(
+                    kind,
+                    client,
+                    sqliteOutside,
+                    hooks,
+                    storage,
+                    server,
+                    wireClient: waitingClient,
+                    waiting: waiting
+                );
             }
 
             default:
@@ -970,12 +1129,116 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHook<EmployeeEntity>,
             ISaveHook<CustomerProfileEntity>
     {
+        /// <summary>行と、ナビゲーションでつながる行（親も子も）を記録役へ見せる</summary>
+        private ParityHookRecorder Seen(EntityBaseCore entity)
+        {
+            var seen = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance) { entity };
+            var waiting = new Queue<EntityBaseCore>([entity]);
+
+            while (waiting.TryDequeue(out var row))
+            {
+                recorder.See(ParityFormat.KeyOf(row), change => Change(row, change));
+
+                foreach (var next in ParityFormat.Navigations(row).SelectMany(n => n.Rows))
+                {
+                    if (seen.Add(next))
+                    {
+                        waiting.Enqueue(next);
+                    }
+                }
+            }
+
+            return recorder;
+        }
+
+        /// <summary>名指しされた行を書き換える</summary>
+        private static void Change(EntityBaseCore entity, ParityHookRowChange change)
+        {
+            switch (change, entity)
+            {
+                case (ParityHookRowChange.Remove, _):
+                    entity.MarkRemoved();
+                    return;
+                case (ParityHookRowChange.Keep, _):
+                    entity.RowState = RowState.Updated;
+                    return;
+                case (ParityHookRowChange.AddRemovedLine, OrderEntity order):
+                    var stored = new OrderLineEntity
+                    {
+                        LineId = LineIdValue.Create(ParityHookRowValues.StoredLineKey),
+                        OrderId = order.OrderId,
+                        Item = ItemValue.Create("stored"),
+                        Quantity = QuantityValue.Create(1),
+                    };
+                    stored.MarkRemoved();
+                    order.OrderLines.Add(stored);
+                    return;
+                case (ParityHookRowChange.ChangeKey, OrderEntity order):
+                    order.OrderId = OrderIdValue.Create(ParityHookRowValues.ChangedKey);
+                    return;
+                case (ParityHookRowChange.TakeLinesOut, OrderEntity order):
+                    order.OrderLines.Clear();
+                    return;
+                case (ParityHookRowChange.ReplaceLines, OrderEntity order):
+                    order.OrderLines = [];
+                    return;
+                case (ParityHookRowChange.ReorderLines, OrderEntity order):
+                    OrderLineEntity[] reversed = [.. order.OrderLines.Reverse()];
+                    order.OrderLines.Clear();
+
+                    foreach (var line in reversed.Append(reversed[0]))
+                    {
+                        order.OrderLines.Add(line);
+                    }
+
+                    return;
+                case (ParityHookRowChange.AddLine, OrderEntity order):
+                    var added = new OrderLineEntity
+                    {
+                        LineId = LineIdValue.Create(ParityHookRowValues.AddedLineKey),
+                        OrderId = order.OrderId,
+                        Item = ItemValue.Create("added"),
+                        Quantity = QuantityValue.Create(1),
+                    };
+                    added.MarkAdded();
+                    order.OrderLines.Add(added);
+                    return;
+                case (ParityHookRowChange.AddLine, CustomerEntity customer):
+                    var coded = new ContactEntity
+                    {
+                        ContactId = ContactIdValue.Create(ParityHookRowValues.AddedLineKey),
+                        Label = LabelValue.Create("added"),
+                        OwnerId = customer.CustomerId,
+                        CustomerCode = customer.Code,
+                    };
+                    coded.MarkAdded();
+                    customer.ContactsByCustomerCodeCustomer.Add(coded);
+                    return;
+                case (_, CustomerEntity customer):
+                    customer.Note = NoteValue.Create(ParityHookRowValues.Text(change));
+                    break;
+                case (_, OrderEntity order):
+                    order.Memo = MemoValue.Create(ParityHookRowValues.Text(change));
+                    break;
+                case (_, OrderLineEntity line):
+                    line.Discount = DiscountValue.Create(ParityHookRowValues.Number(change));
+                    break;
+                case (_, ContactEntity contact):
+                    contact.Label = LabelValue.Create(ParityHookRowValues.Text(change));
+                    break;
+                default:
+                    throw new InvalidOperationException($"No rewrite for {entity.GetType().Name}.");
+            }
+
+            entity.MarkUpdated();
+        }
+
         public Task<SaveHookDecision> BeforeSaveAsync(
             CustomerEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     () => entity.Note = NoteValue.Create($"hook-{operation}"),
@@ -1002,14 +1265,14 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+        ) => Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
         public Task<SaveHookDecision> BeforeSaveAsync(
             OrderEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     () => entity.Memo = MemoValue.Create($"hook-{operation}"),
@@ -1038,31 +1301,32 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.After(
-                $"{operation}:{ParityFormat.KeyOf(entity)}",
-                (property, source) =>
-                    context.WriteBinaryColumnAsync(
-                        property,
-                        entity.OrderId.Value,
-                        source,
-                        cancellationToken: cancellationToken
-                    ),
-                (property, path) =>
-                    context.WriteBinaryColumnFromFileAsync(
-                        property,
-                        entity.OrderId.Value,
-                        path,
-                        cancellationToken
-                    ),
-                () => context.ExecuteSqlAsync(ParityHookRecorder.AuditSql, null, cancellationToken)
-            );
+            Seen(entity)
+                .After(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    (property, source) =>
+                        context.WriteBinaryColumnAsync(
+                            property,
+                            entity.OrderId.Value,
+                            source,
+                            cancellationToken: cancellationToken
+                        ),
+                    (property, path) =>
+                        context.WriteBinaryColumnFromFileAsync(
+                            property,
+                            entity.OrderId.Value,
+                            path,
+                            cancellationToken
+                        ),
+                    sql => context.ExecuteSqlAsync(sql, null, cancellationToken)
+                );
 
         public Task<SaveHookDecision> BeforeSaveAsync(
             OrderLineEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     () => entity.Discount = DiscountValue.Create((int)operation + 0.5m),
@@ -1085,14 +1349,14 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+        ) => Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
         public Task<SaveHookDecision> BeforeSaveAsync(
             ContactEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     () => entity.Label = LabelValue.Create($"hook-{operation}"),
@@ -1115,7 +1379,7 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+        ) => Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
         // 社員は記録だけで、列を書き換えずキーも決めない（グラフ保存のフックの回数と順を比べるため）
         public Task<SaveHookDecision> BeforeSaveAsync(
@@ -1123,7 +1387,7 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     () => { },
@@ -1136,7 +1400,7 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+        ) => Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
 
         // 顧客のプロフィール（1 対 1 の子）も記録だけで、列を書き換えずキーも決めない
         public Task<SaveHookDecision> BeforeSaveAsync(
@@ -1144,7 +1408,7 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     () => { },
@@ -1157,7 +1421,7 @@ public sealed class ParityBackend : IAsyncDisposable
             SaveOperation operation,
             ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:{ParityFormat.KeyOf(entity)}");
+        ) => Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
     }
 
     /// <summary>
@@ -1172,12 +1436,134 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHook<EfOnly.EmployeeEntity>,
             EfOnly.ISaveHook<EfOnly.CustomerProfileEntity>
     {
+        /// <summary>
+        /// 行とカスケードの下の行を 1 度ずつ記録役へ見せる（サーバーが受け取ったグラフの行は親への参照を持たない。自己参照の行は輪になる）
+        /// </summary>
+        private ParityHookRecorder Seen(EfOnly.EntityBaseCore entity)
+        {
+            var seen = new HashSet<EfOnly.EntityBaseCore>(ReferenceEqualityComparer.Instance)
+            {
+                entity,
+            };
+            var waiting = new Queue<EfOnly.EntityBaseCore>([entity]);
+
+            while (waiting.TryDequeue(out var row))
+            {
+                var key = row switch
+                {
+                    EfOnly.CustomerEntity c => $"customers/{c.CustomerId?.Value}",
+                    EfOnly.OrderEntity o => $"orders/{o.OrderId?.Value}",
+                    EfOnly.OrderLineEntity l => $"order_lines/{l.LineId?.Value}",
+                    EfOnly.ContactEntity c => $"contacts/{c.ContactId?.Value}",
+                    _ => null,
+                };
+
+                if (key is not null)
+                {
+                    var target = row;
+                    recorder.See(key, change => Change(target, change));
+                }
+
+                foreach (var child in row.EnumerateCascadeChildren())
+                {
+                    if (seen.Add(child))
+                    {
+                        waiting.Enqueue(child);
+                    }
+                }
+            }
+
+            return recorder;
+        }
+
+        /// <summary>名指しされた行を書き換える</summary>
+        private static void Change(EfOnly.EntityBaseCore entity, ParityHookRowChange change)
+        {
+            switch (change, entity)
+            {
+                case (ParityHookRowChange.Remove, _):
+                    entity.MarkRemoved();
+                    return;
+                case (ParityHookRowChange.Keep, _):
+                    entity.RowState = EfOnly.RowState.Updated;
+                    return;
+                case (ParityHookRowChange.AddRemovedLine, EfOnly.OrderEntity order):
+                    var stored = new EfOnly.OrderLineEntity
+                    {
+                        LineId = EfOnly.LineIdValue.Create(ParityHookRowValues.StoredLineKey),
+                        OrderId = order.OrderId,
+                        Item = EfOnly.ItemValue.Create("stored"),
+                        Quantity = EfOnly.QuantityValue.Create(1),
+                    };
+                    stored.MarkRemoved();
+                    order.OrderLines.Add(stored);
+                    return;
+                case (ParityHookRowChange.ChangeKey, EfOnly.OrderEntity order):
+                    order.OrderId = EfOnly.OrderIdValue.Create(ParityHookRowValues.ChangedKey);
+                    return;
+                case (ParityHookRowChange.TakeLinesOut, EfOnly.OrderEntity order):
+                    order.OrderLines.Clear();
+                    return;
+                case (ParityHookRowChange.ReplaceLines, EfOnly.OrderEntity order):
+                    order.OrderLines = [];
+                    return;
+                case (ParityHookRowChange.ReorderLines, EfOnly.OrderEntity order):
+                    EfOnly.OrderLineEntity[] reversed = [.. order.OrderLines.Reverse()];
+                    order.OrderLines.Clear();
+
+                    foreach (var line in reversed.Append(reversed[0]))
+                    {
+                        order.OrderLines.Add(line);
+                    }
+
+                    return;
+                case (ParityHookRowChange.AddLine, EfOnly.OrderEntity order):
+                    var added = new EfOnly.OrderLineEntity
+                    {
+                        LineId = EfOnly.LineIdValue.Create(ParityHookRowValues.AddedLineKey),
+                        OrderId = order.OrderId,
+                        Item = EfOnly.ItemValue.Create("added"),
+                        Quantity = EfOnly.QuantityValue.Create(1),
+                    };
+                    added.MarkAdded();
+                    order.OrderLines.Add(added);
+                    return;
+                case (ParityHookRowChange.AddLine, EfOnly.CustomerEntity customer):
+                    var coded = new EfOnly.ContactEntity
+                    {
+                        ContactId = EfOnly.ContactIdValue.Create(ParityHookRowValues.AddedLineKey),
+                        Label = EfOnly.LabelValue.Create("added"),
+                        OwnerId = customer.CustomerId,
+                        CustomerCode = customer.Code,
+                    };
+                    coded.MarkAdded();
+                    customer.ContactsByCustomerCodeCustomer.Add(coded);
+                    return;
+                case (_, EfOnly.CustomerEntity customer):
+                    customer.Note = EfOnly.NoteValue.Create(ParityHookRowValues.Text(change));
+                    break;
+                case (_, EfOnly.OrderEntity order):
+                    order.Memo = EfOnly.MemoValue.Create(ParityHookRowValues.Text(change));
+                    break;
+                case (_, EfOnly.OrderLineEntity line):
+                    line.Discount = EfOnly.DiscountValue.Create(ParityHookRowValues.Number(change));
+                    break;
+                case (_, EfOnly.ContactEntity contact):
+                    contact.Label = EfOnly.LabelValue.Create(ParityHookRowValues.Text(change));
+                    break;
+                default:
+                    throw new InvalidOperationException($"No rewrite for {entity.GetType().Name}.");
+            }
+
+            entity.MarkUpdated();
+        }
+
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.CustomerEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:customers/{entity.CustomerId?.Value}",
                     () => entity.Note = EfOnly.NoteValue.Create($"hook-{operation}"),
@@ -1204,14 +1590,14 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.SaveOperation operation,
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:customers/{entity.CustomerId?.Value}");
+        ) => Seen(entity).After($"{operation}:customers/{entity.CustomerId?.Value}");
 
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.OrderEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:orders/{entity.OrderId?.Value}",
                     () => entity.Memo = EfOnly.MemoValue.Create($"hook-{operation}"),
@@ -1240,31 +1626,32 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) =>
-            recorder.After(
-                $"{operation}:orders/{entity.OrderId?.Value}",
-                (property, source) =>
-                    context.WriteBinaryColumnAsync(
-                        property,
-                        entity.OrderId!.Value,
-                        source,
-                        cancellationToken: cancellationToken
-                    ),
-                (property, path) =>
-                    context.WriteBinaryColumnFromFileAsync(
-                        property,
-                        entity.OrderId!.Value,
-                        path,
-                        cancellationToken
-                    ),
-                () => context.ExecuteSqlAsync(ParityHookRecorder.AuditSql, null, cancellationToken)
-            );
+            Seen(entity)
+                .After(
+                    $"{operation}:orders/{entity.OrderId?.Value}",
+                    (property, source) =>
+                        context.WriteBinaryColumnAsync(
+                            property,
+                            entity.OrderId!.Value,
+                            source,
+                            cancellationToken: cancellationToken
+                        ),
+                    (property, path) =>
+                        context.WriteBinaryColumnFromFileAsync(
+                            property,
+                            entity.OrderId!.Value,
+                            path,
+                            cancellationToken
+                        ),
+                    sql => context.ExecuteSqlAsync(sql, null, cancellationToken)
+                );
 
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.OrderLineEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:order_lines/{entity.LineId?.Value}",
                     () => entity.Discount = EfOnly.DiscountValue.Create((int)operation + 0.5m),
@@ -1287,14 +1674,14 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.SaveOperation operation,
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:order_lines/{entity.LineId?.Value}");
+        ) => Seen(entity).After($"{operation}:order_lines/{entity.LineId?.Value}");
 
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.ContactEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:contacts/{entity.ContactId?.Value}",
                     () => entity.Label = EfOnly.LabelValue.Create($"hook-{operation}"),
@@ -1317,14 +1704,14 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.SaveOperation operation,
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:contacts/{entity.ContactId?.Value}");
+        ) => Seen(entity).After($"{operation}:contacts/{entity.ContactId?.Value}");
 
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.EmployeeEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:employees/{entity.Id?.Value}",
                     () => { },
@@ -1337,14 +1724,14 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.SaveOperation operation,
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:employees/{entity.Id?.Value}");
+        ) => Seen(entity).After($"{operation}:employees/{entity.Id?.Value}");
 
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.CustomerProfileEntity entity,
             EfOnly.SaveOperation operation,
             CancellationToken cancellationToken = default
         ) =>
-            recorder
+            Seen(entity)
                 .Before(
                     $"{operation}:customer_profiles/{entity.ProfileId?.Value}",
                     () => { },
@@ -1357,7 +1744,7 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.SaveOperation operation,
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) => recorder.After($"{operation}:customer_profiles/{entity.ProfileId?.Value}");
+        ) => Seen(entity).After($"{operation}:customer_profiles/{entity.ProfileId?.Value}");
     }
 }
 
@@ -1396,6 +1783,69 @@ internal static class ParityHookDecisionExtensions
             : EfOnly.SaveHookDecision.Proceed;
 }
 
+/// <summary>規則が名指しした行の書き換え（<see cref="ParityHookRecorder.See"/>）</summary>
+public enum ParityHookRowChange
+{
+    /// <summary>Before が値を書き換えて更新の印を付ける（<see cref="ParityHookRowValues.Before"/>）</summary>
+    EditBefore,
+
+    /// <summary>After が値を書き換えて更新の印を付ける（<see cref="ParityHookRowValues.After"/>）</summary>
+    EditAfter,
+
+    /// <summary>削除の印を付ける</summary>
+    Remove,
+
+    /// <summary>更新の印へ付け直す</summary>
+    Keep,
+
+    /// <summary>注文に、保存先にある明細（<see cref="ParityHookRowValues.StoredLineKey"/>）を削除の印つきで足す</summary>
+    AddRemovedLine,
+
+    /// <summary>主キーを <see cref="ParityHookRowValues.ChangedKey"/> へ書き換える</summary>
+    ChangeKey,
+
+    /// <summary>注文に新しい明細、顧客に 顧客コードの新しい連絡先（キーは <see cref="ParityHookRowValues.AddedLineKey"/>）を足す</summary>
+    AddLine,
+
+    /// <summary>注文のコレクションから明細を全部外す（印は付けない）</summary>
+    TakeLinesOut,
+
+    /// <summary>注文の明細のコレクションを、空の新しいコレクションへ差し替える</summary>
+    ReplaceLines,
+
+    /// <summary>注文の明細を逆の順に並べ替え、先頭の明細をもう 1 度足す（コレクションはそのまま）</summary>
+    ReorderLines,
+}
+
+/// <summary>行の書き換えが入れる値（顧客の note・注文の memo・連絡先の label は文字列、明細の discount は数）</summary>
+public static class ParityHookRowValues
+{
+    /// <summary>Before が入れる文字列</summary>
+    public const string Before = "before-edit";
+
+    /// <summary>After が入れる文字列</summary>
+    public const string After = "after-edit";
+
+    /// <summary>書き換えた後の主キー（保存先のどの行のキーでもない）</summary>
+    public const int ChangedKey = 777;
+
+    /// <summary>足す明細と連絡先のキー（保存先のどの行のキーでもない）</summary>
+    public const int AddedLineKey = 304;
+
+    /// <summary>削除の印つきで足す明細のキー（シナリオが種まきで置く行）</summary>
+    public const int StoredLineKey = 1905;
+
+    /// <summary>書き換えが入れる文字列</summary>
+    /// <param name="change">書き換え</param>
+    public static string Text(ParityHookRowChange change) =>
+        change == ParityHookRowChange.EditBefore ? Before : After;
+
+    /// <summary>書き換えが明細の discount へ入れる数</summary>
+    /// <param name="change">書き換え</param>
+    public static decimal Number(ParityHookRowChange change) =>
+        change == ParityHookRowChange.EditBefore ? 41.5m : 42.5m;
+}
+
 /// <summary>
 /// Save フックの呼び出しを記録し、<see cref="ParityHookRule"/> の最初に当たった規則の振る舞いをする（当たらなければ記録だけして
 /// 続ける）。呼び出しは <c>操作:表/キー</c> の形
@@ -1418,12 +1868,26 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
     public const string RewrittenCode = "HOOKED";
 
     /// <summary>
+    /// <see cref="ParityHookRule.Row"/> のキーに続けて、同じキーの行のうち先に見えたものを名指す（2 か所に置いた 1 つの実体は、リモートの
+    /// サーバーでは別々の 2 つになる）
+    /// </summary>
+    internal const string FirstCopy = "#first";
+
+    /// <summary>
     /// 記録の並び（実装先ごとに 1 つ・リモートのサーバーのフックも同じ並びへ書く）→ 保存ごとの表ごとの <see cref="ParityHookBehavior.AssignKey"/> の回数
     /// </summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
         List<string>,
         Dictionary<string, int>
     > AssignedCounts = new();
+
+    /// <summary>
+    /// 記録の並び → 今の保存でフックに見えた行のキーごとの書き換え（<see cref="See"/>）
+    /// </summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+        List<string>,
+        Dictionary<string, Action<ParityHookRowChange>>
+    > SeenRows = new();
 
     /// <summary>
     /// 保存を始める（その実装先の <see cref="ParityHookBehavior.AssignKey"/> の通し番号を表ごとに 0 へ戻す。グラフ保存の手が保存の前に呼ぶ）
@@ -1437,6 +1901,51 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
         {
             counts.Clear();
         }
+
+        var seen = SeenRows.GetOrCreateValue(log);
+
+        lock (seen)
+        {
+            seen.Clear();
+        }
+    }
+
+    /// <summary>
+    /// フックに見えた行を覚える（同じ保存の後の呼び出しが <see cref="ParityHookRule.Row"/> で名指しして書き換えるため。同じキーは後の行が勝ち、
+    /// 先に見えた行は <see cref="FirstCopy"/> を付けて名指す）
+    /// </summary>
+    /// <param name="key">行のキー（<c>orders/10</c> の形）</param>
+    /// <param name="change">その行を書き換える</param>
+    public void See(string key, Action<ParityHookRowChange> change)
+    {
+        var seen = SeenRows.GetOrCreateValue(log);
+
+        lock (seen)
+        {
+            seen[key] = change;
+            seen.TryAdd(key + FirstCopy, change);
+        }
+    }
+
+    /// <summary>規則が名指しした、同じ保存の中で見えた行を書き換える（見えていない行を名指したら規則の書き誤り）</summary>
+    /// <param name="rule">規則</param>
+    /// <param name="change">書き換え</param>
+    private void ChangeRow(ParityHookRule rule, ParityHookRowChange change)
+    {
+        var seen = SeenRows.GetOrCreateValue(log);
+        Action<ParityHookRowChange>? apply;
+
+        lock (seen)
+        {
+            seen.TryGetValue(rule.Row ?? "", out apply);
+        }
+
+        (
+            apply
+            ?? throw new InvalidOperationException(
+                $"The rule on {rule.Target} rewrites '{rule.Row}', which no hook call of this save has seen."
+            )
+        )(change);
     }
 
     /// <summary>
@@ -1513,6 +2022,18 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                     )
                 )();
                 return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.EditRowThenContinue:
+                ChangeRow(rule!, ParityHookRowChange.EditBefore);
+                return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.RemoveRowThenContinue:
+                ChangeRow(rule!, ParityHookRowChange.Remove);
+                return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.KeepRowThenContinue:
+                ChangeRow(rule!, ParityHookRowChange.Keep);
+                return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.AddRemovedLineThenContinue:
+                ChangeRow(rule!, ParityHookRowChange.AddRemovedLine);
+                return Task.FromResult(ParityHookAnswer.Continue);
             default:
                 return Task.FromResult(ParityHookAnswer.Continue);
         }
@@ -1541,12 +2062,12 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
     /// <param name="call">呼び出し（<c>操作:表/キー</c>）</param>
     /// <param name="writeStream">プロパティ名と Stream で書く（context の <c>WriteBinaryColumnAsync</c>。注文だけが渡す）</param>
     /// <param name="writeFile">プロパティ名とファイルのパスで書く（context の <c>WriteBinaryColumnFromFileAsync</c>。注文だけが渡す）</param>
-    /// <param name="executeSql">context で <see cref="AuditSql"/> を流す（注文だけが渡す）</param>
+    /// <param name="executeSql">context で SQL を流す（注文だけが渡す）</param>
     public async Task After(
         string call,
         Func<string, Stream, Task<bool>>? writeStream = null,
         Func<string, string, Task<bool>>? writeFile = null,
-        Func<Task<int>>? executeSql = null
+        Func<string, Task<int>>? executeSql = null
     )
     {
         Record("After", call);
@@ -1569,7 +2090,32 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                 await WriteOneAsync(writeStream ?? throw NotOnOrders(call), UnknownColumn);
                 break;
             case ParityHookBehavior.AfterExecuteSql:
-                await (executeSql ?? throw NotOnOrders(call))();
+                await (executeSql ?? throw NotOnOrders(call))(AuditSql);
+                break;
+            case ParityHookBehavior.AfterEditRow:
+                ChangeRow(RuleOf(call)!, ParityHookRowChange.EditAfter);
+                break;
+            case ParityHookBehavior.AfterChangeRowKey:
+                ChangeRow(RuleOf(call)!, ParityHookRowChange.ChangeKey);
+                break;
+            case ParityHookBehavior.AfterAddLine:
+                ChangeRow(RuleOf(call)!, ParityHookRowChange.AddLine);
+                break;
+            case ParityHookBehavior.AfterReplaceLines:
+                ChangeRow(RuleOf(call)!, ParityHookRowChange.ReplaceLines);
+                break;
+            case ParityHookBehavior.AfterReorderLines:
+                ChangeRow(RuleOf(call)!, ParityHookRowChange.ReorderLines);
+                break;
+            case ParityHookBehavior.AfterTakeLinesOut:
+                ChangeRow(RuleOf(call)!, ParityHookRowChange.TakeLinesOut);
+                break;
+            case ParityHookBehavior.AfterDeleteRowThenEdit:
+                var row = RuleOf(call)!;
+                await (executeSql ?? throw NotOnOrders(call))(
+                    $"DELETE FROM orders WHERE order_id = {row.Row!.Split('/')[1]}"
+                );
+                ChangeRow(row, ParityHookRowChange.EditAfter);
                 break;
         }
     }
@@ -1737,6 +2283,7 @@ public static class ParityFormat
             CustomerNoteEntity n => $"customer_notes/{n.NoteId?.Value}",
             CustomerProfileEntity p => $"customer_profiles/{p.ProfileId?.Value}",
             AnchorEntity a => $"anchors/{a.AnchorId?.Value}",
+            AnchorCodeEntity a => $"anchor_codes/{a.AnchorCode?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -1802,6 +2349,23 @@ public static class ParityFormat
         $"{KeyOf(l)} order={l.OrderId?.Value} item={l.Item?.Value} qty={l.Quantity?.Value} "
         + $"discount={Number(l.Discount?.Value)}";
 
+    /// <summary>グラフの行の列（除外 blob は含めない。保存先の行の書式の、除外 blob より前の部分と同じ）</summary>
+    /// <param name="entity">行</param>
+    public static string Columns(EntityBaseCore entity) =>
+        entity switch
+        {
+            CustomerEntity c => Customer(c),
+            OrderEntity o => Order(o, includeBlobs: false),
+            OrderLineEntity l => Line(l),
+            ContactEntity c => Contact(c),
+            EmployeeEntity e => Employee(e),
+            DepotEntity d => Depot(d),
+            DepotVisitEntity v => DepotVisit(v),
+            CustomerNoteEntity n => CustomerNote(n, includeBlob: false),
+            CustomerProfileEntity p => CustomerProfile(p),
+            _ => entity.GetType().Name,
+        };
+
     /// <summary>
     /// 呼び出し側のグラフ（根から子への方向）を、行ごとの RowState・列の値・入っている親参照（名前と行のキー）で整える。除外 blob は含めない
     /// （EF Core の取得は除外列も読むが、それは docs に書いてある違いで、比べたいのは保存先の値のほう）
@@ -1824,21 +2388,8 @@ public static class ParityFormat
                 return;
             }
 
-            var columns = entity switch
-            {
-                CustomerEntity c => Customer(c),
-                OrderEntity o => Order(o, includeBlobs: false),
-                OrderLineEntity l => Line(l),
-                ContactEntity c => Contact(c),
-                EmployeeEntity e => Employee(e),
-                DepotEntity d => Depot(d),
-                DepotVisitEntity v => DepotVisit(v),
-                CustomerNoteEntity n => CustomerNote(n, includeBlob: false),
-                CustomerProfileEntity p => CustomerProfile(p),
-                _ => entity.GetType().Name,
-            };
             lines.Add(
-                $"{new string(' ', depth * 2)}{entity.RowState} {columns}{ParentReferences(entity)}"
+                $"{new string(' ', depth * 2)}{entity.RowState} {Columns(entity)}{ParentReferences(entity)}"
             );
 
             // 子はキーの順に並べる（Include が返す子の並びは、SQL でも ORDER BY が無ければ決まらない。比べたいのは
@@ -1972,11 +2523,11 @@ public static class ParityFormat
         };
     }
 
-    private static string Text(string? value) => value is null ? "null" : $"'{value}'";
+    internal static string Text(string? value) => value is null ? "null" : $"'{value}'";
 
     private static string Id(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "null";
 
-    private static string Number(decimal? value) =>
+    internal static string Number(decimal? value) =>
         value?.ToString("0.############################", CultureInfo.InvariantCulture) ?? "null";
 
     private static string Time(DateTime? value) =>

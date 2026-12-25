@@ -263,6 +263,7 @@ internal static partial class CodegenCases
                 .. EditModelRingRows(),
                 .. EditModelStoredValueRows(),
                 .. SampleKeyRows(),
+                .. WriteStatementRows(),
             ]
         );
 

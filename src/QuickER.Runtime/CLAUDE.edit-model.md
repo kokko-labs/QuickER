@@ -42,7 +42,7 @@
 - 先に別の親へ入れてから元の一覧で外す順も移動にする。一覧から出る口は全部 `IsHeldElsewhere`（持ち主が自分でなく、親を持つ）を先に聞き、当たれば手放すだけで、追跡も、今の持ち主と親の消去もしない（`StaysElsewhere`・`LetGo`）。1 対 1 の子も、親がまだ自分のときだけ親を消す。
 - 親を持たない一覧へ入れても移動とみなさない（追跡を残す）。外した行をごみ箱の一覧に並べる画面で、並べただけで削除が取り消されるのを防ぐ。
 - 親が変わった行は Updated にする（`CancelRemoval`・`SetParentModel`・`StaysElsewhere`）。印を付けないと、外部キーを直し忘れたとき、ほかに変更の無い保存は整合の検査の前に終わり、画面だけが移って何も知らされない。元の親へ戻した行は外す前の状態のまま。
-- 組み立ての後に移した行は、組み立てた場所の受け入れが決着させる（`src/QuickER.Runtime/CLAUDE.graph-save.md`「AcceptSaved」）。
+- 組み立ての後に移した行は、組み立てた場所の受け入れが決着させる（`src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」）。
 - 守っていない形：先に 1 対 1 の子の側を null にしてから別の親へ付けた行と、同じ親の 2 つの一覧の間の移動には Updated の印が付かない（外部キーを直せば、その編集で付く）。
 - ガード：`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`。mutation 実証済み。
 

@@ -100,6 +100,35 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             KnownMatch.ExactSignature,
             signature
         )),
+        .. new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
+            "no-row-delete",
+            KnownKind.Accepted,
+            null,
+            "全件必須でない保存の行の無い削除を、QuickER 版は黙認し、EF Core 版は断る（docs のグラフ保存の「行なし削除」の既知の非対称。値は DeletedRowReadExpectedLines と ExpectedEfCoreLines が固定する）",
+            "deleted-rows-read-101-taker-after-gone",
+            KnownMatch.ExactSignature,
+            signature
+        )),
+        // 自分の削除が動かした行（直す区切りは EF Core の保存の 2 回目）: EF Core は消す行の版と有無を前もって読まず、DELETE が 0 件なのを
+        // DbUpdateConcurrencyException で知らせる
+        .. new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
+            "7SV2-touch-parent",
+            KnownKind.Pending,
+            "EF Core の保存の 2 回目",
+            "明細の削除のトリガーが親の行を書いて版を進めると、EF Core 版は同じ保存の親の DELETE を他者との競合として断る（実測：delete は reason=Modified、強制上書きの delete-stale-forced は reason=Unknown で、どちらも保存全体が戻る。QuickER 版は rows=3）",
+            "user-trigger-sqlserver-touch-parent-delete-graph",
+            KnownMatch.ExactSignature,
+            signature
+        )),
+        .. new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
+            "7SV2-same-row-twice",
+            KnownKind.Pending,
+            "EF Core の保存の 2 回目",
+            "同じ行を、キーの綴りだけが違う 2 つの実体で消す全件必須の保存を、EF Core 版は 2 つ目の DELETE が 0 件なので他者との競合として断る（実測：reason=Modified key=folio-b で、2 行とも残る。QuickER 版は rows=2 で、どちらも消える）",
+            "deleted-rows-read-same-row-twice",
+            KnownMatch.ExactSignature,
+            signature
+        )),
         new(
             "KF-binary-padding",
             KnownKind.Accepted,
@@ -125,6 +154,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
                 "kits/1 code=K1 name=k1",
                 "kits/2 code=K2 name=k2",
                 "kit_parts/10 kit_code=K1",
+            ],
+            // 消す kit 50 が既に無いので断り、残りの 100 行はそのまま残る
+            ["deleted-rows-read-101-taker-after-gone"] =
+            [
+                "throws SaveConflictException reason=NotFound key=50",
+                "left=100",
             ],
             // 部品の更新より先に、入れ替える代替キーを書くので、一意制約の断りを報告する
             ["alternate-key-gone-part-then-swap"] =
@@ -178,6 +213,21 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         foreach (var offsetOnlyCase in OffsetOnlyAlternateKeyCaseNames)
         {
             cases.Add(offsetOnlyCase);
+        }
+
+        foreach (var spellingCase in ForeignKeySpellingCaseNames)
+        {
+            cases.Add(spellingCase);
+        }
+
+        foreach (var hookEditCase in HookEditCase.All)
+        {
+            cases.Add(hookEditCase.Name);
+        }
+
+        foreach (var readCase in DeletedRowReadCase.All)
+        {
+            cases.Add(readCase.Name);
         }
 
         foreach (var keyShapeCase in SqlServerKeyShapeCase.All)
@@ -530,6 +580,24 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             baseline.Should().Equal(SelfReferenceExpectedLines(expectedSelfReference), report);
         }
 
+        // 綴り違いの外部キーのケースも、基準の行の値を固定する（綴りから組み立てる）
+        if (FindForeignKeySpelling(name) is { } expectedSpelling)
+        {
+            baseline.Should().Equal(ForeignKeySpellingExpectedLines(expectedSpelling), report);
+        }
+
+        // After フックが行を直すケースも、基準の行の値を固定する（フックの SQL の有無から組み立てる）
+        if (HookEditCase.Find(name) is { } expectedHookEdit)
+        {
+            baseline.Should().Equal(HookEditExpectedLines(expectedHookEdit), report);
+        }
+
+        // 消す行をまとめて読むケースも、基準の行の値を固定する（形と行の数から組み立てる）
+        if (DeletedRowReadCase.Find(name) is { } expectedRead)
+        {
+            baseline.Should().Equal(DeletedRowReadExpectedLines(expectedRead), report);
+        }
+
         // 受け入れた差のケースは、EF Core とリモート（EF Core のサーバー）の値も固定する
         if (ExpectedEfCoreLines.TryGetValue(name, out var expectedEfCore))
         {
@@ -579,6 +647,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             ? await OwnWriteAsync(efCore: true, ownWriteCase, server)
         : HandoffCase.Find(name) is { } handoffCase
             ? await HandoffAsync(efCore: true, handoffCase, server)
+        : FindForeignKeySpelling(name) is { } spelling
+            ? await ForeignKeySpellingAsync(efCore: true, spelling, server)
+        : HookEditCase.Find(name) is { } hookEditCase
+            ? await HookEditAsync(efCore: true, hookEditCase, server)
+        : DeletedRowReadCase.Find(name) is { } readCase
+            ? await DeletedRowReadAsync(efCore: true, readCase, server)
         : SqlServerKeyShapeCase.Find(name)
             is { Surface: not SqlServerKeyShapeSurface.Full } keyShapeCase
             ? await KeyShapeAsync(
@@ -609,7 +683,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         var cases = Cases().Select(row => (string)row.Data).ToHashSet();
         KnownSet.Entries.Select(entry => entry.Scope).Should().BeSubsetOf(cases);
         ExpectedLines.Keys.Should().BeSubsetOf(cases);
-        ExpectedEfCoreLines.Keys.Should().BeSubsetOf(ExpectedLines.Keys);
+        // EF Core の値を固定する行は、基準の行の値も固定する（消す行をまとめて読むケースは、形と行の数から組み立てて固定する）
+        ExpectedEfCoreLines
+            .Keys.Should()
+            .BeSubsetOf([
+                .. ExpectedLines.Keys,
+                .. DeletedRowReadCase.All.Select(readCase => readCase.Name),
+            ]);
 
         // 代替キーの行の形 × 同じ保存のほかの行 × 並行性の扱いの組は、どれもケースとして流れる
         CoverageGuard.ContainsAll(
@@ -630,6 +710,27 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "[Parity/SqlServer] 代替キーの手放しと取りの組",
             cases,
             HandoffCase.All.Select(handoffCase => handoffCase.Name)
+        );
+
+        // 綴り違いの外部キーの綴りも、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] 綴り違いの外部キー",
+            cases,
+            ForeignKeySpellingCaseNames
+        );
+
+        // After フックが行を直すケースの軸の組も、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] After フックが行を直す保存",
+            cases,
+            HookEditCase.All.Select(hookEditCase => hookEditCase.Name)
+        );
+
+        // 消す行をまとめて読むケースも、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] 消す行をまとめて読む保存",
+            cases,
+            DeletedRowReadCase.All.Select(readCase => readCase.Name)
         );
 
         // DbContext のファクトリの作り方の各値も、どれもケースとして流れる
@@ -1113,6 +1214,18 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             _ when HandoffCase.Find(name) is { } handoffCase => await HandoffAsync(
                 efCore,
                 handoffCase
+            ),
+            _ when FindForeignKeySpelling(name) is { } spelling => await ForeignKeySpellingAsync(
+                efCore,
+                spelling
+            ),
+            _ when HookEditCase.Find(name) is { } hookEditCase => await HookEditAsync(
+                efCore,
+                hookEditCase
+            ),
+            _ when DeletedRowReadCase.Find(name) is { } readCase => await DeletedRowReadAsync(
+                efCore,
+                readCase
             ),
             _ when SqlServerTriggerCase.Find(name) is { } triggerCase => await TriggerAsync(
                 triggerCase,

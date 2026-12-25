@@ -7,7 +7,7 @@ QuickER の「リモートサービス生成（GenerateRemoteServices）」で E
 本サンプルのシナリオは、HTTP 越しであることが意味を持つ次の点だけに絞っています。
 
 - **DI 登録 1 行での切り替え**：クライアントの呼び出しコードは DB 直結時と同一のインターフェイス（`I{Entity}RemoteRepository`）のままで、DI 登録が `AddGeneratedHttpRemoteRepositories` の 1 行に変わっているだけです
-- **保存後の RowState 確定**：グラフ保存が成功すると、クライアント側でも `HasChanges` が直結時（`EntityGraphSaver.AcceptChanges`）と同じ意味論で確定します
+- **保存後の RowState 確定**：グラフ保存が成功すると、クライアント側でも `HasChanges` が直結時と同じ意味論で確定します
 - **名前付きクエリのリモート転送**：射影 DTO（`OrderSummaryRow`）が JSON でクライアントまで届きます
 - **`SaveConflictException` の型復元**：サーバー側の楽観的競合が HTTP 409＋構造化 JSON を経て、クライアント側でも同じ例外型で catch できます（直結時とまったく同じ `catch` が書けます）。
   詳細（`Reason` / `EntityTypeName` / `Key`）もそのまま復元されます

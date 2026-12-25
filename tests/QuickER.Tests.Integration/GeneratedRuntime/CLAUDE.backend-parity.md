@@ -20,7 +20,7 @@
 - 注文のスロットに加えて顧客のスロット（根の顧客と、根を指す外部キーで持つ連絡先・紹介先）と社員のスロット（社員の根と、根を指す `manager_id`・`mentor_id` で部下・指導の一覧に置いた社員）を持つ。
 - 手の種類：連絡先の挿入・紹介者の付け替えと外し・連絡先の外部キーの付け替えと外し・顧客の名前の変更（`EditCustomerName`。半分は前に書く行が手放す名前を取る）・参照されていない根の削除・顧客の単数と複数のグラフ保存・UpdateAsync・Full の範囲で顧客を連絡先と紹介先ごと Include して読む（保存しない）。社員の挿入・読み込み・一覧への追加・外部キーの付け替え・グラフ保存。
 - 複合の手：`TakeReleasedName`（同じ保存の 2〜3 行の顧客の名前を、ある行が手放す名前を別の行が取る連鎖で変えて、単数か複数形のグラフ保存で保存する＝4HB4。取る行を手放す行の前に置くか後ろに置くかは、本流と別の乱数の列 `_releases` が混ぜる。入れ替え〔循環〕は作らない）・`LinkCustomers`（根の紹介者か連絡先の外部キーを同じ保存の別の顧客へ向けて保存する）・`LinkEmployees`（根か置いた社員の外部キーを同じ保存の別の社員か同じ根へ向けて保存する）。
-- 保存の手は形の印（`ParityGraphShape`＝`ContactOtherParent`・`ContactSameParentTwice`・`ReferrerHeld`・`TakesReleasedName`（取る行が手放す行より書く順の後ろ）・`TakesReleasedNameEarly`（前）・`EmployeeOtherParent`・`EmployeeSameParentTwice`・`OneToOneChild`（顧客の根が 1 対 1 の子を置いている））を持ち、次元表の因子 GraphShape が数える（起きた形の組は網羅の照合で必須）。
+- 保存の手は形の印（`ParityGraphShape`＝`ContactOtherParent`・`ContactSameParentTwice`・`ReferrerHeld`・`TakesReleasedName`（取る行が手放す行より書く順の後ろ）・`TakesReleasedNameEarly`（前）・`TakesDeletedName`（変えてから消す行の元の名前）・`EmployeeOtherParent`・`EmployeeSameParentTwice`・`OneToOneChild`（顧客の根が 1 対 1 の子を置いている））を持ち、次元表の因子 GraphShape が数える（起きた形の組は網羅の照合で必須）。
 - 外部キーとナビゲーションが食い違うグラフ（製品の `GraphConsistency` が書く前に断る形）は乱数の列で作らない。どの実装先も保存の前に断るので、作ると保存の手が断られるだけで後の列が何も比べなくなる。製品が受ける形（外部キーだけで同じ保存の別の行や同じ親を指す行）は作る。
   - 顧客の保存の直前に `Consistent()` を通し、満たさなければ保存の手を出さない。
   - `Consistent()` の条件：スロットどうしで行を共有しない／外部キーが消えた顧客を指さない／新しい名前が重ならず、新しい名前の今の持ち主は書く順でその行より前に名前を変える行だけ。置いた関係の外部キーは根から外さない（食い違いを作らない）。
@@ -30,7 +30,7 @@
   - 参照されている顧客のグラフ削除（依存行を同じ保存に持ち、編集すれば `DependentHeldParentDelete`）。
   - 代替キー（customers.code）の更新（参照あり `ReferencedKeyUpdate`・なし `AlternateKeyUpdate`）。
   - Save フックの規則：新しい顧客の更新・削除・挿入に Skip / EditThenSkip / EditThenContinue / ThrowBefore / ThrowAfter を当てる（`HookEditsSkippedRow` / `HookEditsDeletedRow`）。保存の全件必須（`SaveOptions.RequireAllOperations`）と飛ばす理由は、本流と別の乱数の列（`HookSeed`）で引く（全件必須は半分・理由は半分で無し、残りを値のプール `ParitySkipReasons` から）。全件必須で EditThenSkip を当てた保存は、サーバーが断るのでフックの書き換えがリモートのクライアントへ届かず、受け入れた手の差 `HookEditsRefusedSave`（Remote・RemoteEfCoreOnly）で打ち切る。全件必須をフックの手の保存のほかの保存に渡す形と行の無い削除は作らず、決まった形のシナリオ `hook-require-all-*` が持つ（作らない形の宣言 require-all-outside-hook-tail）。
-- 1 対 1 の子の列（`BackendParityGenerator.Profiles.cs`・`AppendProfileTail`）：種の半分で、本流の手と列の末尾の手を引き終えた後（NOT NULL の手の前）に、本流と別の乱数の列（`ProfileSeed`）だけで、顧客のプロフィール（`customer_profiles`＝顧客を一意な外部キーで指す 1 対 1 の子・ON DELETE CASCADE・グラフ保存の子）の手を 4〜8 回引く。手は顧客のスロットへの読み込み・直接の挿入・保存先のプロフィールを根へ置く・新しいプロフィールを根へ置く・列の書き換え・削除の印・単数と複数形のグラフ保存で、保存は本流がスロットに残した編集も一緒に書く。本流の操作の列は変えず、列を置かない種の列は足す前と同じ。`Consistent()` を守り（一意な外部キーを重ねない・スロットのプロフィールは保存先と同じ）、削除の印の根と Save フックの規則が当たる顧客を持つスロットは保存しない。プロフィールを持つ顧客の削除・ほかの顧客への付け替え・外部キーを書かない新しいプロフィールは作らず、決まった形のシナリオ `one-to-one-*` が持つ（作らない形の宣言 one-to-one-child-outside-profile-tail）。
+- 1 対 1 の子の列（`BackendParityGenerator.Profiles.cs`・`AppendProfileTail`）：種の半分で、本流の手と列の末尾の手を引き終えた後（NOT NULL の手の前）に、本流と別の乱数の列（`ProfileSeed`）だけで、顧客のプロフィール（`customer_profiles`＝顧客を一意な外部キーで指す 1 対 1 の子・ON DELETE CASCADE・グラフ保存の子）の手を 4〜8 回引く。手は顧客のスロットへの読み込み・直接の挿入・保存先のプロフィールを根へ置く・新しいプロフィールを根へ置く・列の書き換え・削除の印・単数と複数形のグラフ保存で、保存は本流がスロットに残した編集も一緒に書く。本流の操作の列は変えず、列を置かない種の列は足す前と同じ。`Consistent()` を守り、削除の印の根と Save フックの規則が当たる顧客を持つスロットは保存しない。プロフィールを持つ顧客の削除・ほかの顧客への付け替え・外部キーを書かない新しいプロフィールは作らず、決まった形のシナリオ `one-to-one-*` が持つ（作らない形の宣言 one-to-one-child-outside-profile-tail）。名前を変えてから消す顧客の元の名前を取る手（`AppendDeletedNameTail`）も、種の半分でこの列の後に別の乱数の列で 1 回置く。
 - 列の最後にだけ置く NOT NULL の手（`AppendNullIntoNotNullTail`・受け入れた手の差 `NullIntoNotNull`）：種の 4 分の 1 で、値の幅と同じ別の乱数の列（`ValueSeed`）から、本流の列を引き終えた後に引く。除外 blob の thumb への Stream の SET NULL（Blob の範囲だけ）・thumb が null の注文の挿入・金額が null の注文の挿入（NOT NULL の普通の列）のどれか。DB は断り、インメモリは書く（docs のインメモリの節「実 DB との既知の乖離」）ので、インメモリだけをその手から後の比較から外し、ほかの実装先は `store-rejected` の一致を比べ続ける。決まった形の行 `not-null-stream-set-null-excluded-blob-is-refused`・`not-null-insert-null-thumb-is-refused`・`not-null-insert-null-amount-is-refused` も持つ。
 - 決定的な用途だけの手とフックの振る舞い（`AfterWriteBlob`・`AfterExecuteSql`・`EditBlobsThenContinue`）は乱数の生成器に混ぜず、次元表の水準から外す（`AssignKey` と同じ）。
 - 値の幅（`BackendParityGenerator.Values.cs`）：本流の乱数の列が引いた値を、別の乱数の列（`ValueSeed`）で低い確率で端の値に置き換える（操作の列は変えない）。日時の Kind（Unspecified・Utc・Local）と端数（7 桁の tick）・decimal の精度の上下限と最小の正の値と 0・blob の空と 4 KB・文字列の非 ASCII とサロゲートペア。一意な列（顧客の名前・code）は置き換えない。比べ方は今のまま（日時は tick・decimal は値）で、Kind と decimal のスケールは比べない（実装先ごとの返し方は docs のインメモリの節「実 DB との既知の乖離」）。
@@ -52,14 +52,12 @@
 
 ### 比べ方の例外
 
-`ParityStep.SameHookFailure` が次の 2 つだけを同じとみなす。制約違反で終わった保存の比較は等しいことを求めたまま。
+`ParityStep.SameHookFailure` は次の 1 つだけを同じとみなす。Before の列と、制約違反で終わった保存の比較は等しいことを求める（どの実装先も Before を全部走らせてから書く。前提は `Premise_EveryBackendRunsAllBeforeHooksFirst`）。
 
 - 戻り値：基準が `throws ParityHookException` でフックが投げ、実装先がリモート（Remote・RemoteEfCoreOnly）で `throws store-rejected`（500）かつその手でもフックが投げたとき。
-- Before の列：両方の手でフックが投げて終わった保存だけ。基準の列が空でなく実際の列の先頭とちょうど一致し、後ろが基準に無い別々の呼び出しなら同じとみなす。
-  - QuickER 版は行ごとに Before→DML→After、EF Core・インメモリは Before を先に全部流す（実装先差分は Save フックの節に書いてある）。
-- 固定は `HookFailure_RemoteOutcome_IsMatchedOnlyWhenTheHookThrew` / `HookFailure_BeforeHooks_MatchOnlyAsPrefixOfAHookFailure`。
+- 固定は `HookFailure_RemoteOutcome_IsMatchedOnlyWhenTheHookThrew` / `FailedSave_BeforeHooks_MustBeEqual`。
 
-3 つ目は SQL Server の系統の乱数の保存（下の節）の `BackendParitySqlServerSaveComparison` が持つ。
+もう 1 つは SQL Server の系統の乱数の保存（下の節）の `BackendParitySqlServerSaveComparison` が持つ。
 
 - 結果の行（先頭）の競合の理由とキーが、基準も実装先も「単独でも競合になる行」（候補）のどれかとその行の役に合う理由の組なら同じとみなす。候補は生成器が引いた行の役だけから決める（Before のフックが飛ばさない行のうち、insertWhenUpdateMissing なしで消えた行＝NotFound と、Optimistic で版の古い行＝Modified）。観測した結果からは決めない（決めると K1 のような偽の競合まで吸い込む）。
 - 違う組が両方とも候補に入るのは候補が 2 つ以上ある保存だけなので、例外が効くのはその保存に限られる（候補の数の条件は照らし合わせがあれば冗長で、置かない）。結果の行の後ろ（行ごとの版・保存先）は等しさを求めたまま。
@@ -91,8 +89,9 @@
 
 ### 結果の表
 
-- `BackendParityOutcomeDimensions`（登録簿の部分 GeneratedRuntime/ParityOutcomes）は、基準の記録で Save フックが受けた段（Before / After）× 操作（`SaveOperation` の 3 値。因子の棚卸しの Source）× 当たった規則の振る舞い（After × 飛ばす系）を持つ。Before で投げるのは原理的に起きない組。保存の全件必須（RequireAll）と、飛ばした操作の理由の有無（Reason＝NotApplicable・Absent・Present。飛ばす規則の当たらない呼び出しは NotApplicable）も持ち、3 因子の組 (RequireAll, Operation, Reason) を数える。
+- `BackendParityOutcomeDimensions`（登録簿の部分 GeneratedRuntime/ParityOutcomes）は、基準の記録で Save フックが受けた段（Before / After）× 操作（`SaveOperation` の 3 値。因子の棚卸しの Source）× 当たった規則の振る舞い（After × 飛ばす系）を持つ。保存の全件必須（RequireAll）と、飛ばした操作の理由の有無（Reason＝NotApplicable・Absent・Present。飛ばす規則の当たらない呼び出しは NotApplicable）も持ち、3 因子の組 (RequireAll, Operation, Reason) を数える。
 - mutation 実証済み（紹介者の付け替え・代替キーの更新・連絡先の customer_code・Save フックの規則の末尾の手・EF Core 単独のサーバーのフック登録・比べ方の条件）。
+- 観点 `deleted` は `SaveResult.Deleted` のキーを並びに依らず比べる。フックがサーバーで足した行（`StoredLineKey`）だけは、リモートが名指せないので除く。
 
 ### 値の表
 

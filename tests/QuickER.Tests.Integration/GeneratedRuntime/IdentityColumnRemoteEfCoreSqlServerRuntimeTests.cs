@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -34,7 +35,8 @@ public sealed class IdentityColumnRemoteEfCoreSqlServerRuntimeTests(
         CREATE TABLE identity_items (
             item_id int NOT NULL PRIMARY KEY,
             seq int IDENTITY(1,1) NOT NULL,
-            name nvarchar(50) NOT NULL
+            name nvarchar(50) NOT NULL,
+            parent_id int NULL REFERENCES identity_items (item_id)
         );
         """;
 
@@ -55,11 +57,13 @@ public sealed class IdentityColumnRemoteEfCoreSqlServerRuntimeTests(
 
         _server = await InProcessRemoteServer.StartAsync(
             services =>
-                services.AddGeneratedEfCoreRepositories(options =>
-                    options
-                        .UseSqlServer(_fixture.ConnectionString)
-                        .IgnoreServiceProviderCacheLimit()
-                ),
+                services
+                    .AddGeneratedEfCoreRepositories(options =>
+                        options
+                            .UseSqlServer(_fixture.ConnectionString)
+                            .IgnoreServiceProviderCacheLimit()
+                    )
+                    .AddSingleton<ISaveHook<IdentityItemEntity>, KeepRemovedChildren>(),
             app => app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous),
             Ct
         );
@@ -117,6 +121,69 @@ public sealed class IdentityColumnRemoteEfCoreSqlServerRuntimeTests(
 
         first.Seq.Should().Be(1);
         second.Seq.Should().Be(2);
+    }
+
+    /// <summary>
+    /// 行 1（更新）→ 行 2（削除の印）→ 行 3（更新）と行 4（新しい）。行 1 の Before が行 2 の印を外すので、サーバーは 4 行とも書く
+    /// </summary>
+    [Theory(
+        DisplayName = "[Remote/EF Core] サーバーのフックが削除の印を外した行の下でも、DB が採番した値がクライアントへ戻る"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Save_BelowRowKeptByHook_WritesBackGeneratedValue(bool cascadeDelete)
+    {
+        var root = NewItem(1, "alpha");
+        var middle = NewChild(2, root);
+        var leaf = NewChild(3, middle);
+        await Items().SaveAsync(root, cancellationToken: Ct);
+        root.Name = KeepRemovedChildren.ItemName;
+        root.MarkUpdated();
+        middle.MarkRemoved();
+        leaf.Name = "edited";
+        leaf.Seq = ExplicitSeq;
+        leaf.MarkUpdated();
+        var added = NewChild(4, middle);
+
+        var result = await Items()
+            .SaveAsync(root, new SaveOptions { CascadeDelete = cascadeDelete }, Ct);
+
+        result.Count.Should().Be(4);
+        leaf.Seq.Should().Be(3, "更新した行は、DB にある採番値へ戻る");
+        added.Seq.Should().Be(4, "新しい行は、DB が今採番した値になる");
+    }
+
+    /// <summary>親のコレクションへ足した新しい子の行を組み立てる</summary>
+    private static IdentityItemEntity NewChild(int id, IdentityItemEntity parent)
+    {
+        var child = NewItem(id, "child");
+        child.ParentId = parent.ItemId;
+        parent.IdentityItems.Add(child);
+        return child;
+    }
+
+    /// <summary>名前が <see cref="ItemName"/> の行を更新するとき、削除の印のある子を更新へ戻すフック</summary>
+    private sealed class KeepRemovedChildren : ISaveHook<IdentityItemEntity>
+    {
+        /// <summary>印を外す行の名前</summary>
+        public const string ItemName = "keep-children";
+
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            IdentityItemEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (operation == SaveOperation.Update && entity.Name == ItemName)
+            {
+                foreach (var child in entity.IdentityItems.Where(child => child.IsRemoved))
+                {
+                    child.RowState = RowState.Updated;
+                }
+            }
+
+            return Task.FromResult(SaveHookDecision.Proceed);
+        }
     }
 
     [Fact(
