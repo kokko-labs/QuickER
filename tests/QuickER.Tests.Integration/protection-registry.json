@@ -421,6 +421,32 @@
         "src/QuickER.Provider.Oracle",
         "src/QuickER.Provider.Sqlite"
       ]
+    },
+    {
+      "id": "GeneratedRuntime",
+      "part": "ColumnTypeRole",
+      "title": "列の型 × 列の役割の総当たりを保存先で動かす（保存・取得・並べ替え・事前チェック・複製・転送の往復・EditModel・無制限バイナリの Stream）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleCells.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleValues.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleSchema.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleScenario.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleKnownFailures.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleNotGenerated.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleRuntimeTestsBase.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleInMemoryRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleAdoSqliteRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ColumnTypeRoleEfCorePostgreSqlRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/ColumnTypeRoleGridTests.cs",
+        "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/ColumnRoles/ColumnRoleGrid.cs"
+      ],
+      "covers": [
+        "src/QuickER.CodeGen.CSharp",
+        "src/QuickER.Runtime",
+        "src/QuickER.Runtime.Sqlite",
+        "src/QuickER.Runtime.EntityFrameworkCore",
+        "src/QuickER.Runtime.InMemory"
+      ]
     }
   ],
   "tables": [

@@ -36,6 +36,7 @@ public static class RuntimeFeatures
     public const string MultiTargetRowVersion = nameof(MultiTargetRowVersion);
     public const string ComputedColumn = nameof(ComputedColumn);
     public const string IdentityColumn = nameof(IdentityColumn);
+    public const string ColumnTypeRole = nameof(ColumnTypeRole);
     public const string SyncSupport = nameof(SyncSupport);
     public const string SyncRefresh = nameof(SyncRefresh);
     public const string DialectPortability = nameof(DialectPortability);
@@ -482,6 +483,37 @@ public static class RuntimeMatrixRows
                     "インメモリは採番を行わない＝自動採番列も普通のプロパティとして値を保つ（意図的な割り切り）"
                 ),
                 RuntimeTarget.InMemory
+            )
+        ),
+        Row(
+            RuntimeFeatures.ColumnTypeRole,
+            "列の型 × 列の役割（主キー・一意・参照される列・採番・計算と、その重なり）の総当たりで、保存・取得・並べ替え・事前チェック・複製・転送の往復・EditModel・無制限バイナリの Stream が期待どおりに動くこと",
+            On(
+                Gap(
+                    Trigger,
+                    "組の生成とコンパイルは SQL Server の方言の出力で確かめるが、実 DB では流していない。"
+                        + "ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる"
+                ),
+                RuntimeTarget.AdoSqlServer
+            ),
+            On(
+                Gap(
+                    Trigger,
+                    "組の EF Core のモデルは図の方言のプロバイダで接続なしに組むが、実 DB では PostgreSQL だけを流す。"
+                        + "ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる"
+                ),
+                RuntimeTarget.EfCoreSqlServer,
+                RuntimeTarget.EfCoreSqlite,
+                RuntimeTarget.EfCoreMySql,
+                RuntimeTarget.EfCoreOracle
+            ),
+            On(
+                Gap(
+                    Trigger,
+                    "転送の形（RemoteJson の往復）はどの組でも確かめるが、HTTP のサーバーとクライアントを通した操作は流していない。"
+                        + "組ごとにサーバーを立てる派生が要る"
+                ),
+                RuntimeTarget.Remote
             )
         ),
         Row(

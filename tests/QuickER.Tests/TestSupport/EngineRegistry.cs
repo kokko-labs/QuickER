@@ -27,6 +27,8 @@ internal static class EngineRegistry
         CodeGen.CSharp.CodegenConfig.CodegenConfigDimensions.ErrorsDescriptor,
         CodeGen.CSharp.CodegenConfig.CodegenConfigDimensions.SuccessDescriptor,
         CodeGen.CSharp.CodegenConfig.CodegenConfigDimensions.CasesDescriptor,
+        CodeGen.CSharp.CodegenConfig.ColumnRoles.ColumnRoleDimensions.Descriptor,
+        CodeGen.CSharp.CodegenConfig.FixedNames.FixedNameDimensions.Descriptor,
         ToolScenarioDimensions.Descriptor,
         UndoOperationDimensions.Descriptor,
         SelectionInvariantDimensions.Descriptor,

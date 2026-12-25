@@ -50,3 +50,17 @@
 - 運用：
   - テストのクラスを足すときは属性を書き、そのセルの空きの宣言を消して生成物を書き直す。空きの宣言を残したまま属性を付けると、その列は空きと担当の両方で赤になり、`RuntimeMatrixRows` の宣言を消すと緑になる（続けて生成物を書き直す）。
   - ガード：`RuntimeTestMatrixTests`（`Targets_MatchProductDialects`・`EveryRuntimeTestClass_ShouldAppearInMatrix`・`EveryMatrixCell_ShouldBeCoveredOrDeclaredAsGap`・`Matrix_ShouldBeMostlyCovered`・`RuntimeMatrixDrift_MatchesRecord`・`NewRuntimeTestClasses_FollowNamingRule`・`Checks_NameEveryProblemShape`）。
+
+## 列の型 × 列の役割を動かす段
+
+QuickER.Tests の生成の段（`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CLAUDE.md`「列の型 × 列の役割（ColumnRoles）」）がコンパイルした組を、保存先で動かす。行列の機能は `ColumnTypeRole`。
+
+- 組と図は `ColumnRoleGrid` から引く（Compile のリンク）。実装先への割り当ては `ColumnTypeRoleCells`。PostgreSQL は、その型の PostgreSQL の綴りの組があればそれを使う。
+- 操作は `ColumnTypeRoleScenario` の手順（保存・取得・並べ替え・一意と参照の事前チェック・複製・転送の往復・EditModel・Stream・NULL の行・削除）。1 つの手順が失敗しても残りの手順を流し、手順ごとに 1 つの失敗として数える。
+- 値は `ColumnTypeRoleValues` に、型の水準ごとに互いに違う値を書く。値の端は値の束縛の生成の表と実装先どうしの一致が受けるので、ここには普通の値を置く。
+- 実装先を足すとき：基底 `ColumnTypeRoleRuntimeTestsBase` の派生を 1 つ書き（保存先の作り方と `ColumnTypeRoleStoreTraits`）、属性を付け、`RuntimeMatrixRows` の空きを消す。
+- 流さない組は `ColumnTypeRoleNotGenerated` に、実装先ごとのセルと理由を書く。割り当てが外す組と 2 方向に照合する。
+- DB が値を作る列（採番・計算）の組は、製品の DDL の対象の列の 1 行だけを、採番か式の定義へ書き換えて流す（`ColumnTypeRoleSchema`）。図は式と採番の定義を持たないため。書き換える実装先も宣言と照合する。
+- 既知の失敗は `ColumnTypeRoleKnownFailures` に、原因ごとに実装先・手順・組の条件・失敗の文の断片を書く。外し方は生成の段と同じ（`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CLAUDE.md`「2 つの総当たりの共通の決まり」）。
+- 夜間は値オブジェクトありと除外なしの構成を足す（`QUICKER_COLUMN_TYPE_ROLE_NIGHTLY_CELLS`）。足すのは SQLite とインメモリだけで、PostgreSQL は普段の組だけを流す。
+- ガード：`ColumnTypeRoleGridTests`（網羅・外す組・書き換える DDL・宣言の空振り・値の表）・`ColumnTypeRoleInMemoryRuntimeTests`・`ColumnTypeRoleAdoSqliteRuntimeTests`・`ColumnTypeRoleEfCorePostgreSqlRuntimeTests`・`GeneratedRuntime/ColumnTypeRole`。
