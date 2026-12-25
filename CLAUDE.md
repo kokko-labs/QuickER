@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - このファイル（ルート）は、要求のたびに読まれる索引。概要・コマンド・アーキテクチャ・固定フィクスチャ・設計判断と不変条件の索引・規約・ワークフローを持つ
 - 詳細は領域のフォルダの `CLAUDE.md` にある。Claude Code はそのフォルダのファイルを読んだときに自動で読み込む。索引の各行の「→」の先が詳細の場所
-- 大きいフォルダの `CLAUDE.md` は、このファイルと同じ形の索引（「設計判断と不変条件の索引」の見出しを持つ）で、本文は同じフォルダの詳細のファイル `CLAUDE.話題.md` にある。詳細のファイルは自動では読まれないので、触る前に索引の「読む順」か行の「→」から開く。分けたフォルダの索引の行はフォルダの側に置き、ルートにはその領域の入口の行（見出しを付けずにフォルダの `CLAUDE.md` を指す行）だけを置く
+- 大きいフォルダの `CLAUDE.md` は、このファイルと同じ形の索引（「設計判断と不変条件の索引」の見出しを持つ）で、本文は同じフォルダの詳細のファイル `CLAUDE.話題.md` にある。詳細のファイルは自動では読まれないので、触る前に索引の「読む順」か行の「→」から開く。小さいフォルダは、索引と本文を同じファイルに置く。分けたフォルダの索引の行はフォルダの側に置き、ルートにはその領域の入口の行（見出しを付けずにフォルダの `CLAUDE.md` を指す行）だけを置く
 - Codex・Copilot などサブフォルダの CLAUDE.md を自動で読まないエージェントは、触る領域のフォルダの CLAUDE.md を先に読む（`tests/` では `tests/CLAUDE.md` も）
 - 一覧の照合：依存図・プロジェクトの網羅・テストのフォルダ一覧・固定フィクスチャの一覧はこのファイルを `ClaudeMdParityTests` が、全 CLAUDE.md と詳細のファイルが名指すテスト名と CLAUDE.md のパス・見出しは `ClaudeMdReferenceTests` が照合する（書式の契約は `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の照合」）
 - 索引の行はガードを書かない。ガード（守るテスト）は「→」の先の詳細の節の「ガード：」に書く
@@ -164,61 +164,11 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### C# 生成
 
-- **CodeGen.CSharp は DB 非依存（型解決はプロバイダ側・`CSharpTypeInfo` の辞書を入力に受ける）**：Provider が CodeGen.CSharp を参照する契約が崩れる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「DB 非依存」
-- **生成 DbContext の `HasColumnType` は、型マッパーが `EfCoreColumnType` を入れた列（PostgreSQL と SQL Server の、プロバイダの既定の対応で正しく書けない列）にだけ出し、値はマッパーの固定の綴り**：出さないと EF Core で書けないか（SQL Server の money は小数を 2 桁へ丸めて保存し、datetime・smalldatetime は datetime2 で送られてサーバーが変換し、smalldatetime の 29.999 秒を切り下げ・datetime の範囲の外へ丸まる値を 23:59:59.997 で保存して QuickER 版と食い違い、PostgreSQL の money は条件を断られ、PostgreSQL の time は interval で送られて範囲の外の値の日の部分を黙って落として保存する）、全列に出すと可搬図の出力が方言ごとに割れ代替の string の列でモデルが組めない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「EF Core に教える列の型」
-- **生成の単発オプションのケースは「既定へ戻した比較用」と照合して空振りを検出する**：オプションが出力を変えない空振りが見えなくなる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「生成の単発オプションのケース」
-- **DB が値を作る列（rowversion・計算列・採番列）は別々のマーカーで書き込みから外し、共用しない**：共用すると版の解決が計算列を版と誤認し、主キーの採番列を外すとキー無しの INSERT になる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「DB が値を作る列の書き込み除外」
-- **rowversion の書き込み除外は `dialect_assigns_store_generated` ＋ `repositories` のときだけ**：方言を持たないスコープでフラグを単独で読むと意味が崩れる。→ 同上「行バージョン列（store-generated）」
-- **計算列は `[ComputedColumn]`・採番列は `[IdentityColumn]` で方言に依らず外し、DDL・同期の注記は単一の正本から出す**：注記が方言名の分岐に散る。→ 同上「計算列・生成列」「DB が値を拒む採番列」
-- **マルチターゲット（sqlserver と sqlite）の 2 方言の型マッパーは、どちらかの方言の図に書ける型の名前を同じ C# 型へ写す（食い違いは理由つきの一覧だけ）**：片方のマッパーだけが知る名前が増えると、その型の列を持つ図のマルチターゲットの生成が `CodeGen_Error_TypeMismatch` で断られる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「マルチターゲットの 2 方言の型の一致」
-- **マルチターゲット × rowversion は型統合・NULL 許容化・トークン不刻印で成り立つ**：版ガードがリバースで黙って消える。→ 同上「マルチターゲット × rowversion」
-- **FK 列は親側列の値オブジェクト型を共有し、列名→VO 型の独自解決を下流に作らない**：EF Core のモデル検証が FK と PK の CLR 型不一致で落ちる。→ 同上「FK 列の値オブジェクト型統一」
-- **`[Column]` は常時付与で、生成ランタイムの列判定は `[Column]` を許可リストとして読む**：手書きプロパティが実在しない SQL 列に化ける。→ 同上「Column 属性は常時付与」
-- **同義の型表記は verbatim 併記（`NativeType`）で保存し、大小だけの違いは刻まずマージ取込が現在図の綴りへ戻す**：リバースで型表記が変わり、次の同期が全列へ `ALTER COLUMN` を出す／SQLite の図で取り込むたびに `int` が `INT` へ変わり置換の確認が出る。→ 同上「同義の型表記の保存（verbatim 併記）」
-- **層別フォルダ出力は層判定の正本 `LayerOf`・名前空間の出所の記録・固定 infra の public 化で成り立つ**：層分けの ON / OFF で生成テキストが食い違う。→ 同上「層別フォルダ出力と出力先」
-- **`CodeSubdirectory` は名前空間に追随せず、合流点は `GeneratedFilePlanner.Plan` の出口 1 箇所**：非分割で素通りするか、手書き partial が `.Generated.` 名前空間になる。→ 同上「出力先のサブフォルダ」
-- **ランタイム配布は 7 パッケージ（`QuickER.Runtime` / `.SqlServer` / `.Sqlite` / `.EntityFrameworkCore` / `.InMemory` / `.AspNetCore` / `.Sync`）と分割生成が 1:1 対称**：パッケージの型集合と Runtime 系ファイルがずれる。→ 同上「ランタイム配布」
-- **リモート契約生成は契約が無い構成を生成時エラーで止める**：診断ゼロで何も生成されない。→ 同上「リモート契約生成」
-- **QuickER 版 Repository と EF Core は排他の単独出力で、ADO 依存が方言間・EF Core 単独に漏れない**：→ 同上「DB アクセスの排他と単独出力」
-- **固定 infra は図の主キーの形に依らずオプションだけで出し、DI の登録のローカル関数は Repository があるときだけ出す**：主キーが 1 列の表が無い図で共通契約だけが抜け、生成の診断がエラー 0 のまま QuickER 版・EF Core 版・インメモリのどれもコンパイルできない。→ 同上「Repository を作れる表が無い図」
-- **C# 生成は主キーの列を図の NULL 許容に依らず NOT NULL とみなす（判定は Model の `ColumnNullability.AllowsNull`、読み替えは生成の入口の 1 か所）**：外すと同期の記述子がコンパイルできず（CS0266 / CS8603）、インメモリのシードが既定の構成で起動時に投げる。どちらも診断はエラー 0。→ 同上「主キーの列の NULL 許容」
-- **生成 `.g.cs` のヘッダー（版・内容ハッシュ）は生成サービスの 1 箇所で刻み、正規化は `GeneratedContentHash` だけが持つ**：生成直後のファイルが「手編集」と判定される。→ 同上「生成コードのヘッダー」
-- **新しい行の EditModel は値オブジェクトでない列の空文字列・空バイト配列を未入力として読む**：空欄の新しい行が必須チェックを素通りする。→ 同上「新しい行の空の値」
-- **Mapper の 4 分岐は値型のとき `.Value` で取り出す（参照型へ広げない）**：CS0266 でコンパイルできない。→ 同上「Mapper の 4 分岐の Value」
-- **配列列と inet の列は EditModel・Mapper・VO に載せない（`IsExcludedFromEditModel`）**：既定の構成で CS0029、VO の等値が参照比較になる。→ 同上「配列列と inet の列」
-- **EditModel を生成するとき表ごとに出す `I{表}Columns` は EditModel に載る列だけを持ち、Entity は NOT NULL の値型の列だけを公開でなく `[Column]` の無い明示的な実装で満たす**：公開か `[Column]` 付きにすると EF Core・JSON・ランタイムの列の集合に同じ列が 2 つ入る。名前は型の名簿に入るので、`sync_binary`・`sync_binaries` の表は構成に依らず断る。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「列のインターフェイス（I{表}Columns）」
-- **インメモリのシード値は列の型でなく役割から作り、主キーが 1 列でない表とそれを直接・間接に参照する表には入れない**：一意制約が重複したストアができて更新が必ず失敗し、複合主キーの表で既定の `AddGeneratedInMemoryRepositories()` が起動時に投げる。→ 同上「インメモリのシード値」
-- **GuidKey 値オブジェクトの長さ検証は素通しした MaxLength が駆動し、36 未満は Warning（Error にしない）**：検証がスタックから消える。→ 同上「GuidKey 値オブジェクトの長さ検証」
-- **生成型名の名簿は実際の出力と一致し続ける**：DTO の型名がコンパイルできない出力になる。→ 同上「型名の名簿」
-- **テーブル・列から決まる型名のぶつかりは `GeneratedTypeNames.Analyze` が名指しで止める（型名は Ordinal・ルート名だけ大小無視）**：→ 同上「型名のぶつかりを生成時に止める」
-- **メンバー名の大文字小文字だけの違いは構成に依らず生成時エラー**：JSON の設定が大小無視のため実行時に型の情報が組めない。→ 同上「エンティティのメンバー名の大文字小文字」
-- **基底のメンバーと同じ名前になる列・ナビゲーションは、断らず名前も変えずに `new` か `#pragma` を付けて宣言し、基底のメンバーは基底の型を通して読み、反射は名前だけで引かず、EF Core の `Ignore` は表ごとに決める（`RowState` だけは生成時エラー）**：派生の型で読むと列 `is_added` の値で行の状態を判定して保存が黙って違う結果になり、名前だけで引くと実行時に `AmbiguousMatchException`、`Ignore` を全部の表へ出すとその列が保存されない。→ `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md`「基底のメンバーと同じ名前の宣言」
-- **同期を生成するとき、表の記述子のプロパティ名（リポジトリ名）が `GeneratedSyncTables` の固定のメンバー（`All`）か object から継ぐメンバーと同じになる表は生成時エラーで名指しする**：診断 0 のまま、表 `all`・`alls` は CS0102 でコンパイルできず、`to_string` などは CS0108 の警告を出す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「同期の記述子の一覧のメンバー名」
-- **ナビゲーション名は重なるときだけ役割名へ付け直し（自己参照の親参照はいつも外部キーの列の役割名で、重なるときだけ表の単数形を足す）、同じ列ペアの外部キー重複は生成前に止める**：付け直す範囲を広げると、利用者のコードが使っている名前が変わる。→ 同上「ナビゲーション名と外部キーの重複」
-- **参照チェック（`CheckReferencesAsync`）が数える外部キーは `ReferenceCheckForeignKeys.Resolve` の 1 か所で決め、4 実装先で同じ答えを出せない外部キー（子の主キーが 1 列でない・列の C# の型が違う）は外して警告で名指しし、親の値に NULL を含む外部キーは照会しない**：写すと記述子と警告が数える集合と食い違い、NULL の子を数えると実装先ごとに答えが割れる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「参照チェックが数える外部キー」
-- **グラフ保存が辿る子かは `NavigationInfo.IsGraphSaveChild` の 1 か所だけが決め（属性の `Cascade`・EditModel・`IncludeGraph()` の閉包・OpenAPI の子が読む）、型付き `ParentModel` が数える親はその親の側の `IsGraphSaveParent` で決め、論理の制約は属性の `IsLogical = true` で書き、C# リバースは両方の印をリテラルだけから読み戻す**：写すと EditModel が保存しない子を編集できるように見せるか、`IncludeGraph()` が保存しない子を読み、印のある親を数えると所有する親とマスタ参照を持つ子に型付き版が出ず、リバースが印を落とすと取り込み直すたびに印が消える。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「グラフ保存が辿る子と論理の制約の印」
-- **文字列リテラルへ書く規則の正本は `GeneratedLiteralText`、XmlDoc の名前は専用の `*XmlDoc` フィールドで XML エスケープする**：リテラル・XmlDoc 経由でコード注入や行またぎが起きる。→ 同上「名前・型文字列の信頼境界（C# 生成側）」
-- **同期の支援の生成が同期する表は `IsSyncEligibleTable` の 1 つで決め（主キーが 1 列・スキーマ修飾でない・図の同期の対象にしない印が無い）、印の表は記述子もトリガーも持たないが参照元には数え、同期する表が DB の外部キーで印の表を参照すれば Warning で名指しする**：判定を写すと記述子の無い表を数えて検査が通り、同期の無い生成物ができる。参照元に数えないと、洗い替えが範囲の外の行を巻き添えで消す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`「同期の対象の判定」
+- **C# 生成の規則（列の型と DB が値を作る列・名前のぶつかりとエスケープ・EditModel と Mapper・出力の分け方・同期とグラフ保存の対象）は CodeGen.CSharp の索引にある。`src/QuickER.CodeGen.CSharp`・方言の型マッパー・`src/QuickER.CodeGen.UI`・`src/QuickER.CodeReverse.CSharp`・固定フィクスチャ・生成のテストを触るときに、索引の「読む順」から入る**：読まずに直すと、診断がエラー 0 のまま生成物がコンパイルできず、利用者が使っている型や名前が黙って変わる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.md`
 
 ### 名前付きクエリ
 
-- **簡易 DSL は単一の C# ラムダへエミットし、NULL 許容列の文字列一致は「列が NULL でない」を AND する**：インメモリが NULL 行で `NullReferenceException` になり実装先が割れる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「NULL 許容列の文字列一致」
-- **float の列の数値のリテラルは、文字列のリテラルと同じく局所変数へ持ち上げる（double の列は定数のまま）**：定数のままだと PostgreSQL の EF Core 版が倍精度の数として書いて列を倍精度へ広げ、`f = 0.1` が `0.1f` の行に当たらない。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「文字列のリテラルの持ち上げ」
-- **NOT は原子まで押し下げる（ド・モルガン・NULL 許容列の順序比較の否定に `== null ||`）**：`NOT (UNKNOWN)` で NULL 行が落ちる。→ 同上「NOT の押し下げ」
-- **型整合検査は整数リテラルの範囲も見る・GuidKey VO への文字列一致は警告で飛ばす・整数の列と小数のリテラルは素の列なら数として比べ VO の列は飛ばす**：→ 同上「型整合検査」
-- **DateTime と DateTimeOffset の混在は、コンパイルが通っても型整合検査が Warning でそのクエリだけ飛ばす（判定は `QueryConditionTypeChecker.MixesDateTimeAndOffset` の 1 か所・暗黙変換の表に DateTime → DateTimeOffset を載せない）**：通すと C# の暗黙変換が DateTime を実行する機械の時間帯で DateTimeOffset にし、同じクエリの答えが機械で変わる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「型整合検査」
-- **生 SQL は改行を含むときだけ行ごとの逐語リテラル＋エスケープの連結で埋め込み、生成前に静的検証する（未宣言＝該当クエリのみスキップ）**：→ 同上「生 SQL の埋め込みと静的検証」
-- **Repository を作らない表（主キーが 1 列でない）の名前付きクエリは、表の警告の直後にクエリごとの警告で名指しする（契約を生成しない構成では表の警告と同じく出さない）**：外すとクエリが黙って消え、利用者には表の警告しか見えない。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「Repository の無い表のクエリ」
-- **パラメータ名の予約は「外すとコンパイルできない名前だけ」、生成本体が呼ぶメンバーは `this.` で修飾する**：予約が増え続けるか、同名パラメータがメンバーを隠す。→ 同上「パラメータ名の予約と this 修飾」
-- **名前付きクエリのパラメータは図のどの表の列からも型を借りられ、借りられる範囲は `QueryParameterSources` の 1 か所が決める（生成の検証と型付け・マージ取込・クエリ定義ダイアログが通す。射影フィールドと並び順はクエリの表の列だけ）**：写すと 1 か所だけクエリの表へ戻り、マージ取込が借りたクエリを壊れたとして捨てるか、生成が借りたクエリを飛ばす。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「パラメータが型を借りる列」
-- **列・表の削除は名前付きクエリを書き換えず、削除した列を参照するクエリと、削除した列・表から型を借りるほかの表のクエリを名指しする。判定は `QueryColumnReferences` だけで、条件の列名の読み方は名前の変更の追従と共有する**：消すと契約や条件の意味が黙って変わり、知らせないと切れた参照がダイアログ・生成で初めて見つかる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「列の削除とクエリの参照」
-- **図の編集は名前付きクエリの Include を書き換えず、編集の前は使えて後で使えなくなった Include を名指しする。判定は `QueryIncludeBreaks` だけで（使えるかは `QueryIncludeRules.Resolve`）、ツールは呼び出しの前後、GUI は履歴の世代が進むたびに比べる**：入口ごとにつなぐと主キーの編集のようにリレーションに触らない編集が漏れ、利用者はクエリ定義ダイアログや生成の警告で初めて切れた Include に気づく。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「使えなくなった Include の名指し」
-- **簡易 DSL の条件の検証に失敗したクエリは Warning でそのクエリだけ飛ばす（Error にしない・`hasError` は必ず立てる）**：Error だと列 1 本の削除で生成全体が止まり、飛ばさずに続けると壊れた条件が全件取得のメソッドになる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「条件の検証の失敗はそのクエリだけ飛ばす」
-- **名前付きクエリの Include は判定の正本 `QueryIncludeRules` 1 つを生成器・クエリ定義ダイアログ・`set_query` が通し（集約をまとめて読む印 `IncludeGraph` も同じ）、生成は使えない Include（辿った先の表の主キーが 1 列でないものを含む）だけを警告で外す。マージ取込は見つけ直したリレーションの Id を保つ**：写しを作るとダイアログで選べるのに生成で外れる組ができ、Error にするとリレーション 1 本の削除で生成全体が止まり、主キーが 1 列でない表を通すと QuickER 版とインメモリが実行時に必ず投げ、Id を保たないと取り込み直すたびに Include が切れた参照になる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「一緒に取るナビゲーション（Include）」
-- **省略できるパラメータ（`QueryParameter.OmitWhen`）は一番外側の AND の項か、項になっている OR 群の選択肢（どれも印のあるパラメータちょうど 1 つを使う）にだけ置け、判定は `QueryConditionParser.ValidateOmittablePlacement` の 1 か所で、ダイアログ・`set_query`・生成が通す**：NOT の下や印の無い選択肢と並べて外すと条件の意味が変わり（`a OR b` の `b` を外すと `a` だけになる）、入口ごとに判定を写すと保存できて生成で飛ぶ形ができる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
-- **生成は印のあるパラメータの項をパラメータごとの `if` で足し、値オブジェクトのリストの持ち上げを `if` の中に置き、印のあるパラメータが無いクエリの出力を変えない**：持ち上げを外へ出すと null のリストで例外になり、印を使わない利用者の生成物が変わる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
-- **「null・空なら外す」を型で使えるかの判定は `QueryDefinitionRules.IsEmptyOmissionUnusable` だけで、生成は警告でそのクエリだけ飛ばし、クエリ定義ダイアログと `set_query` は知らせて保存する**：写すと、保存のときに知らせず生成で初めて飛ぶ形ができる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「省略できるパラメータ」
-- **null を許す印（`QueryParameter.AllowNull`）は生 SQL・手動実装のスカラーのパラメータにだけ置け（判定は `QueryDefinitionRules` の 1 か所）、引数とリモートの要求の形は省略できるパラメータと同じ判定（`acceptsNull`）で作る**：簡易 DSL では `OmitWhen` と役目が重なり、リストは生 SQL が null を判定できず、形を写すとサーバーが省いたプロパティを 400 で断る。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`「null を許すパラメータ（生 SQL・手動実装）」
+- **名前付きクエリの規則（条件の簡易 DSL・型の整合・生 SQL・パラメータ・Include・図の編集で切れる参照）は Queries の索引にある。`src/QuickER.CodeGen.CSharp/Queries`・クエリ定義ダイアログ・`set_query`・列や表の改名と削除・`QueryFixture` を触るときに、索引の「読む順」から入る**：判定を入口ごとに写すと、保存できたクエリが生成で飛び、壊れた条件が全件取得のメソッドになる。→ `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md`
 
 ### 生成ダイアログ
 
@@ -237,32 +187,11 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### SQL Server
 
-- **SqlParameter は `[SqlColumnType]` 由来の明示型にし（文字列 Size は固定にしない）、WHERE の値は列の型に入るときだけ列の型で束縛する（`QueryValueFits`）**：サイレントなデータ破損。入らない値を列の型で束縛すると、整数・decimal・money・date・datetime・smalldatetime・varchar の列で、切り捨て・丸め・`?` で誤った行を返すか例外になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
-- **SQL Server の保存とキーの WHERE は、Unicode でない列（varchar・char・text）へ ASCII の外の文字を含む値を送るときだけ `nvarchar` で束縛する**：列の型のままだと SqlClient がデータベースの既定のコードページで書き、照合順序の違う列が持てる文字まで `??` で保存されてキーも引けない。いつも `nvarchar` にすると `SQL_` の照合順序の索引が scan になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
-- **SQL Server の BulkInsert は `CheckConstraints` と `KeepNulls` を常時付け、`BulkCopyTimeout` に接続の `CommandTimeout` を渡す**：FK / CHECK を通す非対称、NULL へ既定値が入る差、常に 30 秒で打ち切られる差。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「BulkInsert のオプション」
-- **SQL Server の BulkInsert は SqlBulkCopy へ渡す値をサーバーの形へ直し（小数秒の丸め・超えた分の切り詰め）、小数秒の桁は datetime2・time・datetimeoffset の列にいつも出す（パラメータの束縛には当てない）**：外すと SqlBulkCopy が小数秒を切り捨てて InsertAsync と違う値を保存し、空白だけの超過でコピー全体を断る。桁を出さない列は `datetime2(0)` と区別できない。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlBulkCopy へ渡す値をサーバーの形へ合わせる」
-- **版は `OUTPUT` 句でなく書き込みと同じトランザクションの SELECT で読み戻し、行数は出力パラメータの `@@ROWCOUNT` で読み、自分でコミットする呼び出しだけを `XACT_ABORT` の TRY で包み、`RowVersionCollector` がコミット後に適用する**：OUTPUT 句はトリガーのある表で Msg 334 で断られ、`RecordsAffected` はトリガーの行まで数え、包まないと読み戻しの前に他者が版を進め、コミット前に適用するとロールバック時に幻の版が残る。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの読み戻しと版の回収」
-- **Include の無い取得は FOR JSON でなく `MaterializeRootsAsync` で読む。Include のある取得の float / real は `CONVERT(…, 3)` で書き、NULL は resolver modifier で既定値へ戻す**：FOR JSON は float を 16 桁に丸め NULL をキーごと落とし、`GetAllAsync` と値が食い違う。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「Include の無い取得と FOR JSON」
-- **Include のある取得（FOR JSON）の ORDER BY の素の列名は `JsonQueryPlanner.RootAlias` で修飾し、SqlBulkCopy の列の対応付けは `[` で始まる列名だけをもう一度角括弧で包む**：修飾しないと ORDER BY が選択リストの別名に結び付いて float の列を文字列の順に並べ（Take・Skip で違う行）、包まないと `[memo` の列の一括挿入が対応付けを外して失敗する。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「Include の無い取得と FOR JSON」「BulkInsert のオプション」
-- **空・空白は `DATALENGTH` と `NOT LIKE` で判定し、LIKE パターンは可変長形で束縛する**：`= ''` が末尾の空白を無視し、固定長で束縛するとパターンが空白で詰められる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「式の翻訳（SQL Server）」
-- **バイナリの `==`・`!=`・IN は長さ（`DATALENGTH`）も比べて翻訳し、比べる値を可変長（`varbinary`）で束縛し、長さを宣言した列と比べる値は束縛の前にその列へ保存したときの値へ直す**：SQL Server は末尾の 0x00 だけ違う値を等しいとみなすので、外すと `0x01` の条件が `0x0100` の行に当たる。固定長の型で束縛すると値が 0x00 で詰められて長さの比較が効かない。保存したときの値へ直さないと、`binary(n)` の列へ書いた短い値（キーを含む）と、`varbinary(n)` の列へ書いた超えた分が 0x00 だけの値が書いた値で見つからない。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「バイナリの比較」
-- **`time` の列と範囲の外の TimeSpan（負の値・1 日以上）の比較は、翻訳器が C# の答えの条件へ畳む。範囲の中の値は `col op @p` のまま**：外すと SqlClient が `time` のパラメータを送れず `OverflowException` になり、C#・インメモリ・ほかの DB と割れる（SQL Server に `time` の列とそのまま比べられるほかの型は無く、束縛では直らない）。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「time の列と範囲の外の TimeSpan」
+- **SQL Server だけの実行時の規則（パラメータの型・一括挿入・版の読み戻し・FOR JSON・空白とバイナリと time の比較）は SQL Server のランタイムの索引にある。`src/QuickER.Runtime.SqlServer` と、生成テンプレートの部品 `_04`〜`_06` の SQL Server の側を触るときに入る**：読まずに直すと、値が黙って丸められるか `?` に化けて保存され、条件が違う行に当たる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`
 
 ### SQLite
 
-- **生成 `SqlConnectionFactory` は `Foreign Keys` が未指定のときだけ `True` を補う**：SQLite は既定で FK を検査せず、DDL が宣言した FK が黙って無効になる。サンプルと統合テストがこの既定に依存。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリ（外部キーと busy_timeout）」
-- **接続を開くたびに `PRAGMA busy_timeout` を `Default Timeout` に合わせる（プールから戻った接続も）**：自動コミットの `RETURNING` が、別の接続の読み取りだけで即座に「database is locked」になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリ（外部キーと busy_timeout）」
-- **複数の文を 1 つのトランザクションで流す口 `ISqlBatchExecutor`（SQLite の `SqlExecutor.ExecuteSqlBatchAsync`）は、プロバイダのトランザクションで張り、どれかの文かコミットが失敗したら全部を巻き戻してから投げ直す（生の `BEGIN … COMMIT` を流す形にしない）**：生の `BEGIN … COMMIT` で流すと、失敗の後に接続がトランザクションとロックを持ったままプールへ戻ってほかの接続の書き込みが `database is locked` になり、catch で巻き戻さずにコミットすると前の文の書き込みが残る。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「複数の文を 1 つのトランザクションで流す口（ISqlBatchExecutor）」
-- **SQLite 版 BulkInsert はコマンドを 1 回だけ用意して値だけ差し替える（`RebindInsertParameters`）**：行ごとの `new SqliteCommand` は毎行 parse / plan になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「INSERT コマンドの使い回し」
-- **SQLite の Stream は単独 Read を 1 つの読み取りトランザクションで行い、参加モードの書き込みはセーブポイントで囲む**：rowid の再利用で別の行の blob を返す、失敗した Stream の途中バイトがコミットされる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
-- **SQLite の Stream アクセサは `SqliteBlob` へ DB と表を分けて渡す（分け方は `EntitySaveMetadata.SplitTableName`）**：分けない名前ではドットを含む表で no such table になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
-- **`IncludeLoader` の 3 か所（親キー収集・子の辞書・親からの引き当て）は正規化を必ずそろえ、IN 句へは元の値を束縛する**：1 か所だけ戻すと Include が全部空になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「Include のローダ（IncludeLoader）」
-- **SQLite のエンティティの列と主キーは、負の `long` を同じビットの `ulong` へ戻し、`decimal` をドライバの `GetDecimal` で読む。射影と単一値は戻さず断り、15 桁の丸めのまま**：戻さないと書けた行が読めず、口ごとに読み方が違うと同じ列が 15 桁と 17 桁に割れて、読んだ行の保存で値が変わる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「列の値の読み戻し（ulong と decimal）」
-- **日付部品は `datetime(date(col))`、`DateTimeOffset` は格納文字列の位置から取り出す**：strftime が UTC へ換算する。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
-- **C# が浮動小数点へ変換して比べる整数の列は `CAST(col AS REAL)` で比べ（`AsFloatingColumn`）、整数の値は値の側の変換を書いたとおりに評価して double で束縛する（`EvaluateValue`）**：SQLite は INTEGER と REAL を丸めずに比べるので、2^53 を超える整数の行・値が C# と違う答えになる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
-- **C# が decimal へ広げて比べる整数の列と比べる decimal の値は、列の元の整数の型の範囲の中の整数なら long で束縛し、範囲の外と小数は SQL へ渡す前に C# の答えへ畳む（`IntegralDecimalComparison`）**：Microsoft.Data.Sqlite は decimal を TEXT で束縛し、SQLite は小数部つき・範囲の外の綴りを REAL として丸めずに比べるので、外すと long の下限の 1 つ下との `!=` が long の下限の行を落とし、2^53 を超える整数の間の値が隣の行に当たる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「式の翻訳（SQLite）」
-- **ドライバの型を名指しする接続ファクトリの包み（`ObservedSqlConnectionFactory`）は SQLite の固定の側に置き、同期の固定のエンジンは ADO のドライバに依存しない**：同期の側へ置くとパッケージ参照の形の生成コードが ADO のドライバを直接参照する。出す条件は `sync_support || runtime_package_export`。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「接続ファクトリを包む型（ObservedSqlConnectionFactory）」
-- **同期のエンジンがローカルの行を読み書きする口は Core の契約 `ILocalRowStore` で、SQLite の実装 `SqliteLocalRowStore` は `EntitySaveMetadata` の SQL と束縛をそのまま使う。エンジン用の接続は、接続ファクトリが返した開く前の接続を `Pooling=False` に書き換えて作る**：ファクトリの外で作ると `busy_timeout`・開くたびの確認が掛からず、プールすると閉じた後もファイルを掴む。一意な値の重なりは SQLite の拡張のエラーコード（主キー 1555・一意制約 2067）でしか見分けられない。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「ローカルの行を読み書きする口（SqliteLocalRowStore）」
+- **SQLite だけの実行時の規則（接続の既定・複数の文のトランザクション・blob のストリーム・Include のローダ・値の読み戻し・式の翻訳・ローカルの行の口）は SQLite のランタイムの索引にある。`src/QuickER.Runtime.Sqlite` と、生成テンプレートの部品 `_04`〜`_06` の SQLite の側を触るときに入る**：読まずに直すと、外部キーが黙って無効になり、ロックが残ってほかの接続が書けず、大きい整数の条件が違う行に当たる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`
 
 ### インメモリ
 
@@ -280,22 +209,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### リモート
 
-- **リモートサービスの構成と配布（クライアント固定部は Core パッケージ、サーバー固定部は `RemoteServerEngine`、per-entity 出力はモード間で不変）**：置き場を崩すとパッケージ参照モードで出力が変わる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「構成と配布」
-- **`RemoteAccess` は既定値なしの必須**：全行の読み書き削除面の開放/保護を既定値に決めさせない。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「認可」
-- **エンドポイントのマップはエンジンのジェネリックメソッドへ集約し、`OnServerError` と 500 の詳細非公開はグループのメタデータで繋ぐ**：アセンブリを跨ぐ partial 契約が使えず、署名を変えるとワイヤ互換が崩れる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「エンドポイントのマップ」「500 の詳細非公開とサーバーエラーのフック」
-- **クライアントの失敗分類（JSON でない 200・VO 検証違反・本文を読めなかった理由・バイナリ転送の 2xx 判定）**：プロキシの 200 を成功と読んで別物の HTML を blob に書く。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「クライアントの分類」
-- **400 の分類は `ClassifyFailuresAsync` の 1 か所・必須フィールド欠落とページング引数と未定義の `ConcurrencyMode` は 400**：リポジトリ奥の例外が 500＋ログ＋フックに化ける、版チェックが無効化される。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「400 の分類」
-- **切断はタイミングに依存せず無応答で扱い、要求のタイムアウトは 504 にする**：混んだ機械で切断が 400 / 500 に化ける、タイムアウトが空の 200 になる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「切断とタイムアウト」
-- **生成サーバーは DB を使えなかった失敗（DB の例外を含み届かない判定が真・自分のリポジトリの結果不明の包み）だけを 503 で答え、ログ・`OnServerError`・詳細の非公開は 500 と同じにし、クライアントは 503 を答えの来ない失敗として読み取りは届かない・書き込みは結果不明にする。双方向同期は包みを外して内側の失敗を報告する**：DB の例外を含まない網の失敗まで 503 にするとサーバーの不具合が一時的な停止に見え、同期が包みを報告すると届かない判定が偽になる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DB を使えない失敗の 503」
-- **保存の応答は保存した行の列の値を運び、クライアントは位置で突き合わせて書き戻す（`Saved` / `Unsaved`）。行の状態と消した行は `States`・`Deleted` が運び、版は列の値だけが運び、欄が無い・数が合わない応答は名指しの例外で断る**：Save フックが書いた値と印・採番列・計算列がクライアントへ届かない。列の値が版を運ばないと版がクライアントへ届かず（次の保存が偽の競合）、値の無い応答を断らずに確定すると同じく版が書き戻らない。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」
-- **リモートの転送（`RemoteJson.Options`）は DateTime を時差も `Z` も付けない往復書式で書き、tick を保って Unspecified で読む（DateTimeOffset には当てない）**：外すと Local の値がクライアントとサーバーの時差の違いだけずれて保存され、暦の両端の Local の値は 400 になる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DateTime は Kind を落として運ぶ」
-- **リモートの転送（`RemoteJson.Options`）は列挙を宣言どおりの名前だけで書いて読み（序数で一致・数も大小違いもカンマ区切りも断る）、エンティティの計算で出すだけのプロパティ（`IsAdded` など）を運ばない**：数で運ぶと並び順が契約になり、標準の文字列の変換器は `"Unchanged, Updated"` を `Removed` と読んで打ち間違いが削除になる。計算プロパティは説明書に載ると書けるように見える。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「列挙は宣言どおりの名前だけで運び、計算プロパティは運ばない」
-- **生成サーバーの OpenAPI の説明書は、変換（`AddGeneratedRemoteOpenApi`）を足すと通信の形（CLR 名・値オブジェクトの中身・列挙の名前・結果の型）と一致し、同期と生存確認の路を載せない。操作は `WithName` でなく `RemoteOperationMetadata` で名指す。同じ変換が Microsoft.OpenApi 2.x（net10.0）と 3.x（net11.0）の両方でコンパイルできる**：ずれると説明書から作ったクライアントの要求が通らないか応答を読めず、エンドポイント名は同じ名前がアプリにあると全要求が 500 になる。変換なしの説明書のスキーマは通信と合わない。片方の版の型名を書くと、もう片方の版のサーバーがコンパイルできない。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「OpenAPI の説明書」
-- **除外した無制限バイナリ列は JSON の通信で値として運ばない（`EnterRemoteRequest` の印・`StripExcludedFromResult`・EF Core の `KeepStoredUnboundedBinaries`）**：全列を書く EF Core のサーバーが保存済みの blob を NULL や空で上書きする。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「除外した無制限バイナリ列を値として運ばない」
-- **バイナリ転送エンドポイント（404 の marker・411 / 413・`allowUnboundedUploads` のオプトイン）と、アップロードの要求は HttpClient の版の設定を写す**：設定ミスが「データなし」に化ける、413 がリセットで捨てられる、長さ違反の blob が保存される、HTTP/2 に設定しても blob のアップロードだけが HTTP/1.1 で出る。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「バイナリ転送エンドポイント」「クライアントのアップロード」
-- **リモートの DI 登録は非 keyed・keyed × ベースアドレス版・HttpClient ファクトリ版の 4 本**：keyed 版が無いとサーバー＝HTTP・ローカル＝SQLite の構成を組めない。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「DI 登録」
-- **一緒に取るナビゲーションを持つ名前付きクエリの応答だけが `RemoteJson.WithParentReferences` で読んだ親参照を運び、null の親参照は書かない。汎用の口と保存の要求は運ばず、説明書は操作の行のコンポーネントで親参照を説明し、除外列の取り除きは読んだ親も歩く**：null を書くと子の行で「読んでいない」と「親が無い」が区別できず説明書のスキーマと食い違い、親を歩かないと EF Core のサーバーが Include のクエリでだけ blob を運ぶ。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「Include の応答は読んだ親だけを運ぶ」
-- **1 行だけを扱う 4 つの口（Insert・Update・CheckUniqueness・CheckReferences）の要求はナビゲーションを運ばず、グラフ保存だけが子を運ぶ（`RemoteJson.RowOnly`）**：子の一覧を載せると、自分自身を子に持つ自己参照の行が一覧の要素に `null` を書き、説明書のスキーマに合わない要求になる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「1 行だけの要求は列だけを運ぶ」
+- **リモートサービスの規則（認可・エラーの分類・切断・保存の応答・JSON で運ぶ値・OpenAPI の説明書・バイナリ転送）は AspNetCore の索引にある。`src/QuickER.Runtime.AspNetCore` と、生成テンプレートの部品 `_06`（クライアントと JSON）・`_09`・`_10`（HTTP の同期の口）・`_11`、`RemoteServiceFixture` を触るときに、索引の「読む順」から入る**：読まずに直すと、プロキシの 200 が成功に化け、時刻がずれて保存され、blob が NULL で上書きされる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.md`
 
 ### 双方向同期
 
@@ -312,25 +226,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### GUI（ViewModel）
 
-- **保存・読込直後の最終既知ハッシュは書き出した／読み取った内容そのものから採る（ディスクを読み直さない）**：隙間に書いた外部内容を自分の内容と誤認し、次の Ctrl+S が照合を素通りする。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「最終既知ハッシュ」
-- **上書き保存は書き込み前にディスクの現状を見て確認する**：外部の内容や将来版のデータを黙って消す。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「上書き保存の確認」
-- **自動保存の文書メタは図の内容のハッシュを持ち、起動時に照合する**：落ちた後に別の図が前のファイルのパスつきで復元され、確認なしに上書きする。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「自動保存の文書メタ」
-- **外部変更の内容変更の通知は照合を読み始めた順に届け、後から読み始めた照合が決着した後に届く古い照合の通知と、削除・リネームより前に読み始めた照合の通知は捨てる（判定と発火は `DocumentFileWatcher` の専用のロックの中で 1 つ）**：捨てないと古い内容の通知が最終の内容か削除の通知の後に届き、余分な再読込か古い内容についての確認が出る。読めなかった照合を決着に数えると、ほかのプロセスが共有なしで開いている間の外部変更が通知されない。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「文書と外部変更検知」
-- **文書の外部変更検知（クリーンは自動再読込・ダーティは確認）と、処理前のドラッグの打ち切り（開始時点へ復元）**：コミットすると自動再読込が確認ダイアログへ化け、素のリセットは履歴に無い変更を残す。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「文書と外部変更検知」「外部変更の処理とドラッグの打ち切り」
-- **読み込んだ図（開く・再読込・外部変更の自動再読込・起動時の復元）は、配置を持つ表を保存した位置と幅のまま戻し、配置の欠けた表だけを既存を動かさずに追記する（配置が無い・空なら全体を自動整列）**：崩すと、外部で書いた図を開くたびに位置が変わるか、欠けた表が原点に重なる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「文書と外部変更検知」
-- **確認ダイアログの前に図から作った結果は、確認の後で `DiagramRevision` を比べ、変わっていれば当てずに取りやめる**：自動再読込やチャットの編集を古い結果で上書きして捨てる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「確認の間に変わった図」
-- **図の一括置換は `ClearDiagramCollections` を通して解除は Clear の後、`RunBulkDiagramUpdate` で再取得を最外側の終了時 1 回にする**：追跡が漏れて幽霊コマンドが積まれ、所要時間が要素数の積で伸びる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「図の一括置換」
-- **選択・検索結果・作成中リレーションの始点は図から外れた時点で解き、リレーションの作成モードは図を置き換えたら始点の有無に依らず解く**：追跡の外れた要素を編集して履歴に残らず、古い検索結果から削除すると同じ Id の別の表のクエリまで消え、残ったモードは新しい図のクリックでリレーションを作る。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択・検索結果・作成中リレーションの解除」
-- **検索からの名前の置換は、置けない名前を理由つきで断り、一括は履歴 1 件・改名の通知 1 回で当て、書き換えない制約名と生 SQL に残った古い名前と、条件に残っていたもう無い列の名前への改名を知らせる（断らない）。新しい名前の計算は `NameReplacement`、理由は `NameRefusals` だけが持つ**：1 件ずつ通知すると連鎖の改名（`a1 → a2`・`a2 → a3`）で名前付きクエリの条件が別の列を指し、計算を写すと 1 件ずつと一括で置ける名前が割れる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の置換」
-- **図の ViewModel の読み書きプロパティは「Undo で追跡する」か「履歴の外」のどちらかに宣言し、連動変更は 1 履歴に畳み、削除は `IndexedRemoval`**：表に無い新プロパティが履歴に残らず、連動変更が別履歴になる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「Undo の追跡宣言」
-- **選択候補コレクションは `CandidateListSync.SyncTo`（Move）で同期し、選択中の項目を ItemsSource から外さない／当て直しは「候補へ足す → 選択 → 絞る」の順**：ComboBox が null を書き戻して正本を変え、Undo/Redo 中にアプリが落ちる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「選択候補コレクションの同期」
-- **受け付けない名前（識別子の上限・表せない文字）は DDL の入口と同じ判定で、GUI の確定・ツール応答・方言切替の確認に知らせる**：判定の写しが食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「名前の上限の通知と方言切替の確認」
-- **一意制約カード（行リストの構成列編集・UQ マーク・列削除でカスケード・名前の欄は図の制約名との重複を断る）**：重複選択や制約の変質、DDL の制約名の重複を防ぐ。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
-- **カードのキー標識の論理の装い（破線の下線）は見えている標識の制約の状態だけで決め（`ColumnKeyMarkPalette.IsLogical`）、列の派生の状態 2 つは VM の論理の印の通知と列のルールの終わりで求め直す**：変更追跡で拾うとツール・Undo の書き込みを取りこぼし、下線が図の制約と食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
-- **主キーの順序の GUI（`EntityViewModel` の保持とミラー、`SetPrimaryKeyCommand` で 1 履歴）**：取込→保存で順序が消え、ロックを迂回する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「主キーの順序の GUI」
-- **リレーションの GUI（ペア行エディタ・親 PK 全列の自動ペア化・列削除で全ペアクリア・追加中の行の消えた列の選択を外す）**：自動ペア化が単独の `id` を誤爆する。消えた列を選んだままの行から組むと、保存した図を開けなくなる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
-- **同じ親子の 2 本目のリレーションは作れ、列ペアの編集は同じ親子のほかのリレーションと同じ列ペアの集合になるときだけ断る（判定はツールと同じ `Relationship.FindSameForeignKey` の 1 か所・断ったら行の選択を正本へ戻す）**：判定を写すとツールと GUI で通る形が割れ、当てると DDL に同じ外部キーが 2 本出て DB に断られ、選択を戻さないと行の通知の後段が重複を正本へ書く。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
-- **同じ 2 表の間の線は番号ごとに平行にずらし（自己参照は同心のループ・本数 1 の座標は変えない）、番号は図の並びから、リレーションの増減の後と一括更新の終わりの 2 か所だけで振り直す**：振り直しを外すと作成・削除・Undo の後に線が重なったまま残り、後ろの線を画面で選べない。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「同じ 2 表の間の線」
+- **図の編集の規則（文書の保存と外部変更・一括置換・Undo の追跡・名前の置換・選択候補・一意制約と主キーとリレーション）は ViewModels の索引にある。`src/QuickER.Gui/ViewModels`・`src/QuickER.Gui/UndoRedo`・`src/QuickER.Gui/Services` の `ErDiagramDynamicTools`・`MainViewModelErDiagramHost`・`DocumentFileWatcher`・`NameReplacement`・`ColumnKeyMark` を触るときに、索引の「読む順」から入る**：読まずに直すと、外部の変更を確認なしに上書きし、変更が Undo で戻らず、保存した図を開けなくなる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`
 
 ### GUI（ビヘイビア・ビュー）
 
@@ -400,19 +296,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 ### AI モック生成
 
-- **モックフォルダの書き込みは `AtomicFile` で、ファイル → `mock.json` の順に成功してからマニフェストを差し替える**：書けなかった変更が次の保存へ紛れ込む。→ `src/QuickER.AI.Mock/CLAUDE.md`「保存単位とフォルダ」
-- **手で書いた `mock.json` に同じ画面のファイル（`OrdinalIgnoreCase`）が 2 回あれば、`Open` が破損として断る**：開くと保存が先頭だけを更新し、削除が両方を消し、単一 HTML・設計書に 2 回出る。→ `src/QuickER.AI.Mock/CLAUDE.md`「保存単位とフォルダ」
-- **画面の `entities` は、保存の経路と手で書いた `mock.json` の `Open` が同じ `NormalizeEntities` に通し、同じ名前は操作の和で 1 つにまとめる**：直さないと設計書の CRUD 表の綴り違いの列に別の宣言の操作が入り、再開のプロンプトに壊れた宣言が届く。→ `src/QuickER.AI.Mock/CLAUDE.md`「保存単位とフォルダ」「ツールと検証」
-- **モックのツールの応答の改行は LF だけで組む**：ER 図のツールと流儀が割れる。→ `src/QuickER.AI.Mock/CLAUDE.md`「ツールと検証」
-- **初回ターンは成功で終わったときだけ済みにする**：失敗を済みにすると開始プロンプトが届かず、次の再開が「変更なし」になる。→ `src/QuickER.AI.Mock/CLAUDE.md`「初回ターン」
-- **モック生成のダイアログは、ターン中に接続方式とモックフォルダを変えず、作ったエンジンをちょうど 1 回破棄し、生成の可否と無効の理由を食い違わせず、押せない手は本体も同じ判定で断る**：変えるとセッションを切り離して完了が届かずダイアログが固まり、破棄が漏れると常駐の子プロセスが残り、本体が断らないと使えないフォルダへ mock.json を作る。→ `src/QuickER.AI.Mock/CLAUDE.md`「ダイアログの状態の不変条件」
-- **モックのプレビューは遷移をフォルダ直下の html に限り、サブリソースを既定拒否し、ダウンロードを取り消す**：AI の HTML が外部へ通信・ファイルを置く。→ `src/QuickER.AI.Mock/CLAUDE.md`「プレビュー」
-- **最終 `dotnet build` は自分の `.sln` を明示し、MSBuild の自動 import を無効化し、直前に `obj` / `bin` を削除する**：AI が書いた obj のターゲットや rsp がビルドで実行される。祖先の global.json / NuGet.Config は無効化しない。→ `src/QuickER.AI.Mock/CLAUDE.md`「最終ビルド」
-- **成果物の探索はプロジェクトフォルダ配下だけを、アクセス拒否を無視して `MockProjectFiles` で走査する**：権限のないサブフォルダ 1 つでランが落ちる。→ `src/QuickER.AI.Mock/CLAUDE.md`「成果物の探索」
-- **上書きの走査は、中を列挙できない出力フォルダを例外にせず `.\` の 1 件として確認に出し、隠し・システム属性の別ソリューションも出す**：投げると生成コマンドの未処理例外になり、黙って空にすると中の別プロジェクトを見落として確認なしに進む。→ `src/QuickER.AI.Mock/CLAUDE.md`「モックプロジェクト生成」
-- **最終ビルド前の変更検知は、ホワイトリスト差分と内容 SHA-256 で行い、読めないフォルダ・リンクは毎回「変更」に出す**：サンドボックス外のビルドで AI のコードが走る。確認手段が null ならビルドしない。→ `src/QuickER.AI.Mock/CLAUDE.md`「最終ビルド前の変更検知」
-- **API キー方式の提出パス（`ResolveEmitPath`）は拡張子ホワイトリストのまま保ち、保護フォルダは綴りの別名にも負けない形で照合する**：拒否リストに戻すと自動 import でビルドが任意コード実行になる。→ `src/QuickER.AI.Mock/CLAUDE.md`「提出パスの判定」
-- **モックプロジェクト生成の実行器 4 種は権限を QuickER 側で絞らない（API キーだけ境界あり）**：権限差の正本は docs/ai-chat.ja.md の「注意」節。起動の設定と最終ビルドの境界越えの宣言は実行器の網がアダプタの宣言（出典つき）と照合する。→ `src/QuickER.AI.Mock/CLAUDE.md`「実行器 4 種」
+- **AI モック生成の規則（モックフォルダの保存単位・ツールと検証・ターンとダイアログの状態・プレビュー・モックプロジェクトの生成と最終ビルド）は AI.Mock の索引にある。`src/QuickER.AI.Mock` とそのテストを触るときに入る**：読まずに直すと、AI の書いたコードが確認なしにサンドボックスの外のビルドで走り、書けなかった変更が次の保存へ紛れ込む。→ `src/QuickER.AI.Mock/CLAUDE.md`
 
 ### OS との境界
 - **アプリ設定・作業状態の保存先はローカル（`AppDataPaths.LocalRoot`）の 1 つだけで、ローミングへ置かない**：DPAPI の秘密が他端末へ複製されても復号できない。→ `src/QuickER.Platform/CLAUDE.md`「保存先」
@@ -450,7 +334,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **画面の文（Gui・CodeGen.UI・AI.Chat）と `docs/er-editor` は、図の上のテーブルを「テーブル」「table」と呼び、「エンティティ」「entity」は別の物を指す決まったキーと行にだけ使う**：混ざると、利用者には同じ物が 2 つの名前で見える。コード生成の診断は照合しない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「図の上のテーブルの呼び名」
 - **Markdown のリンクと docs への名指し（「」の見出しと GitHub の URL を含む）は、実在するファイルと、GitHub と同じ規則で作るアンカー・見出しを指す**：docs を分けたり見出しを変えたりすると、docs・CLAUDE.md・src のコメント・生成物のリンクが黙って見出しに着かなくなる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「docs へのリンクと名指し」
 - **ルートとフォルダの索引の行は 1 行 600 字以内で、ガードの一覧を書かない**：文章だけの規則では、不変条件を足すたびに行が伸び、要求のたびに読まれるルートが重くなる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「ルートの索引の行の長さ」
-- **フォルダの `CLAUDE.md` は 40,000 字・詳細のファイル `CLAUDE.話題.md` は 30,000 字・ルートは 72,000 字に収め（超えているものは減るだけの既知の一覧）、詳細の見出しはフォルダの索引が、分けたフォルダの索引はルートの入口の行が指す**：超えると自動の読み込みで後ろの規則が切られ、どこからも指されない詳細のファイルは誰も読まない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の字数と分割」
+- **フォルダの `CLAUDE.md` は 40,000 字・詳細のファイル `CLAUDE.話題.md` は 30,000 字・ルートは 50,000 字に収め（超えているものは減るだけの既知の一覧）、詳細の見出しはフォルダの索引が、分けたフォルダの索引はルートの入口の行が指す**：超えると自動の読み込みで後ろの規則が切られ、どこからも指されない詳細のファイルは誰も読まない。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の字数と分割」
 
 ## コーディング規約
 
@@ -473,7 +357,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **コミットメッセージは「件名 70 字前後の要約＋空行＋本文に詳細」**。設計判断・検証結果の全文は本文へ書く（情報量は減らさない）。件名は切り詰めでなく要約として完結させ、履歴から識別できる固有性（機能名・対象コンポーネント名）を持たせる。Co-Authored-By トレーラは本文末尾
 - 計画・教訓は `tasks/todo.md` / `tasks/lessons.md` に記録する運用。**tasks/ はリポジトリに含めない**（メンテナのローカルで非公開管理・.gitignore 済み）。tasks/ が存在する環境では、セッション開始時に lessons.md を確認する
 - レイアウト等ビジュアルに直結する機能は、機能テストに加えて見た目の品質指標（占有面積・充填率・交差数・線長）を実測してから完了とする（lessons.md 参照）
-- **不変条件を足すときは、その不変条件を壊すと赤になるガードテストを同時に足し、索引に 1 行（何を守るか・壊すと何が起きるか・詳細の場所）、詳細をその領域のフォルダに書く**（索引の行は 600 字以内。ガードテスト名と影響の地図の名前は詳細の側の「ガード：」に書き、索引には書かない）。書く場所は領域のフォルダの `CLAUDE.md` で決まる：「設計判断と不変条件の索引」の見出しがあれば（分けたフォルダ）、1 行はその索引に、詳細は「→」の先の `CLAUDE.話題.md` に書き、ルートには足さない。見出しが無ければ、1 行はこのファイルの索引に、詳細はそのフォルダの `CLAUDE.md` に書く（無い領域なら新しく作る）。字数の上限を超えたら詳細のファイルへ分ける（`tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の字数と分割」）。文章だけの不変条件は静かに嘘になる——記述と実装が食い違ったまま残っていた例（性能の doc・ServerWins の docs 乖離）があったための運用。書いたテスト名・CLAUDE.md のパスと見出しは `ClaudeMdReferenceTests` が実在を照合する
+- **不変条件を足すときは、その不変条件を壊すと赤になるガードテストを同時に足し、索引に 1 行（何を守るか・壊すと何が起きるか・詳細の場所）、詳細をその領域のフォルダに書く**（索引の行は 600 字以内。ガードテスト名と影響の地図の名前は詳細の側の「ガード：」に書き、索引には書かない）。書く場所は領域のフォルダの `CLAUDE.md` で決まる：「設計判断と不変条件の索引」の見出しがあれば（分けたフォルダ）、1 行はその索引に、詳細は「→」の先（`CLAUDE.話題.md` か、同じファイルの節）に書き、ルートには足さない。見出しが無ければ、1 行はこのファイルの索引に、詳細はそのフォルダの `CLAUDE.md` に書く（無い領域なら新しく作る）。字数の上限を超えたら詳細のファイルへ分ける（`tests/QuickER.Tests/Docs/CLAUDE.md`「CLAUDE.md の字数と分割」）。文章だけの不変条件は静かに嘘になる——記述と実装が食い違ったまま残っていた例（性能の doc・ServerWins の docs 乖離）があったための運用。書いたテスト名・CLAUDE.md のパスと見出しは `ClaudeMdReferenceTests` が実在を照合する
 - **GitHub Actions のアクションは commit SHA でピンする**（`uses: owner/action@<sha> # vX.Y.Z`）。タグは可変で、上流のタグ付け替え・乗っ取りで実行内容が黙って差し替わる（公式アクションも例外にしない）。更新は `.github/dependabot.yml`（github-actions・weekly）が SHA とバージョンコメントを両方書き換える PR として持ってくるので、手で追わない。NuGet は Directory.Packages.props の中央管理＋ロックファイルで別管理のため Dependabot の監視対象に入れていない
 - **公開する NuGet パッケージの一覧は `scripts/pack-packages.ps1` の 1 か所だけに置く**（ci.yml・publish.yml はこのスクリプトを呼ぶだけで一覧を写さない。スクリプトは pack を 1 本ずつ終了コードで検査し、続けて `verify-packages.ps1` を一覧の本数で呼ぶ。LicenseDocumentParityTests もこの一覧を公開パッケージの正本として読む）
   - **ci.yml の paths-ignore にテストが読むファイル（docs/・ルート直下の *.md・LICENSE・各フォルダの CLAUDE.md と詳細のファイル）・ワークフロー・スクリプトを入れない**（文書だけの変更でガードが走らなくなる）。項目は 1 行に 1 つの文字列で書く（`[ ]` の一覧・別名などの照合が読めない書き方は赤）

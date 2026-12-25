@@ -97,16 +97,10 @@ internal static class ClaudeMdFileLimits
     internal const int DetailLimit = 30_000;
 
     /// <summary>ルートの CLAUDE.md の字数の上限（切られないが、要求のたびに読まれる）</summary>
-    internal const int RootLimit = 72_000;
-
-    private const string NotSplitYet =
-        "索引と詳細のファイルにまだ分けていない。分けたらこの行を消す";
+    internal const int RootLimit = 50_000;
 
     /// <summary>上限を超えている既知のファイル（パス・天井・理由）</summary>
-    internal static readonly IReadOnlyList<ClaudeMdKnownLimit> Known =
-    [
-        new("src/QuickER.CodeGen.CSharp/CLAUDE.md", 64_780, NotSplitYet),
-    ];
+    internal static readonly IReadOnlyList<ClaudeMdKnownLimit> Known = [];
 
     private static readonly Regex DetailName = new(
         "^CLAUDE\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.md$",
@@ -420,7 +414,7 @@ internal static class ClaudeMdSplitProbes
     internal static IReadOnlyDictionary<string, string> LimitFiles() =>
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["CLAUDE.md"] = Sized(72_001),
+            ["CLAUDE.md"] = Sized(50_001),
             ["CLAUDE.topic.md"] = Sized(10),
             ["at/CLAUDE.md"] = Sized(40_000),
             ["at/CLAUDE.topic-2.md"] = Sized(30_000),
