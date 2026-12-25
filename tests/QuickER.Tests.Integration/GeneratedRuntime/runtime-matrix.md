@@ -65,6 +65,7 @@
 | `MultiTargetRowVersion` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） |
 | `ComputedColumn` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 空き（きっかけ待ち） |
 | `IdentityColumn` | 担当 | 非該当 | 担当 | 非該当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：EF Core SQL Server） |
+| `ColumnTypeRole` | 空き（きっかけ待ち） | 担当（作らない形 3） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 4） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 1） | 空き（きっかけ待ち） |
 | `SyncSupport` | 担当（作らない形 21・Pending 2） | 担当（作らない形 18・Pending 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・リポジトリなし／作らない形 19・Pending 2） |
 | `SyncRefresh` | 担当（作らない形 2） | 担当（作らない形 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQLite／作らない形 2） |
 | `DialectPortability` | 非該当 | 非該当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 非該当 | 非該当 |
@@ -515,6 +516,20 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 - EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - インメモリ：非該当＝インメモリは採番を行わない＝自動採番列も普通のプロパティとして値を保つ（意図的な割り切り）
 - リモート：担当＝`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（サーバー：EF Core SQL Server）
+
+### `ColumnTypeRole`
+
+列の型 × 列の役割（主キー・一意・参照される列・採番・計算と、その重なり）の総当たりで、保存・取得・並べ替え・事前チェック・複製・転送の往復・EditModel・無制限バイナリの Stream が期待どおりに動くこと
+
+- QuickER 版 SQL Server：空き（きっかけ待ち）＝組の生成とコンパイルは SQL Server の方言の出力で確かめるが、実 DB では流していない。ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる
+- QuickER 版 SQLite：担当＝`ColumnTypeRoleAdoSqliteRuntimeTests`。作らない形＝`ColumnTypeRoleCells/database-made-column-from-diagram-ddl`（Accepted）・`ColumnTypeRoleCells/refused-by-generator`（Accepted）・`ColumnTypeRoleCells/sqlite-non-key-identity`（Accepted）
+- EF Core SQL Server：空き（きっかけ待ち）＝組の EF Core のモデルは図の方言のプロバイダで接続なしに組むが、実 DB では PostgreSQL だけを流す。ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる
+- EF Core SQLite：空き（きっかけ待ち）＝組の EF Core のモデルは図の方言のプロバイダで接続なしに組むが、実 DB では PostgreSQL だけを流す。ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる
+- EF Core PostgreSQL：担当＝`ColumnTypeRoleEfCorePostgreSqlRuntimeTests`。作らない形＝`ColumnTypeRoleCells/database-made-column-from-diagram-ddl`（Accepted）・`ColumnTypeRoleCells/postgresql-missing-type`（Accepted）・`ColumnTypeRoleCells/postgresql-non-integer-identity`（Accepted）・`ColumnTypeRoleCells/refused-by-generator`（Accepted）
+- EF Core MySQL：空き（きっかけ待ち）＝組の EF Core のモデルは図の方言のプロバイダで接続なしに組むが、実 DB では PostgreSQL だけを流す。ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる
+- EF Core Oracle：空き（きっかけ待ち）＝組の EF Core のモデルは図の方言のプロバイダで接続なしに組むが、実 DB では PostgreSQL だけを流す。ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる
+- インメモリ：担当＝`ColumnTypeRoleInMemoryRuntimeTests`。作らない形＝`ColumnTypeRoleCells/refused-by-generator`（Accepted）
+- リモート：空き（きっかけ待ち）＝転送の形（RemoteJson の往復）はどの組でも確かめるが、HTTP のサーバーとクライアントを通した操作は流していない。組ごとにサーバーを立てる派生が要る
 
 ### `SyncSupport`
 

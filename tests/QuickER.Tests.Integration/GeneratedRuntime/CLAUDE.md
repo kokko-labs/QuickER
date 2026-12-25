@@ -8,7 +8,7 @@
 
 ## 読む順（作業 → 読むファイル）
 
-- テストのクラスを足す・機能 × 実装先の空きを直す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md`
+- テストのクラスを足す・機能 × 実装先の空きを直す・列の型 × 列の役割を動かす段を直す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md`
 - 条件式・値の束縛の行を足す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.value-binding.md`
 - 保存・取得の実装先どうしの一致（手・水準・シナリオ・比べ方の例外）を直す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.backend-parity.md`
 - 同期のシナリオ・操作・割り込みの点・構成の行列・差分ソースの固有のテスト（版なしの表のキー順ページングなど）を足す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-scenarios.md` → 期待と網羅は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-model.md`、判定の照合は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`
@@ -27,6 +27,9 @@
 
 ### 機能 × 実装先の行列
 - **生成コードのランタイムのテストは、テストのクラスの属性 `RuntimeCell`（機能・実装先の正本 `RuntimeTarget`）とエンジンの実装先の軸から担当を導き、どの機能 × 実装先も担当か行の表 `RuntimeMatrixRows` の宣言のちょうど一方にして、行列を生成物 `runtime-matrix.md` で固定する**：手書きの行列だと実装先の解像度が足りず（EF Core のプロバイダ・リモートのサーバー）空きが見えず、宣言が実態とずれても気づかない。実装先を足しても空きが名指しされない。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md`「機能 × 実装先の行列」
+
+### 列の型 × 列の役割を動かす段
+- **列の型 × 列の役割の組は、生成の段と同じ表（`ColumnRoleGrid`）から引いて実装先ごとに全部の操作を流し、流さない組は実装先ごとに作らない形の宣言へ理由つきで載せ、DB が値を作る列だけを試験用の定義へ書き換える**：組の表を写すと、コンパイルだけ確かめて動かしていない型が黙って残る。ほかの列の定義まで書き換えると、製品の DDL で作った表では動かない形が緑になる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md`「列の型 × 列の役割を動かす段」
 
 ### 述語の表の EF Core の派生
 - **述語の表の EF Core 版の派生は、`Known` に EF Core の答えが C# と割れる行を docs の割り切りを出典にして宣言し、`NotApplicable` は付け替えられない行の集合とちょうど同じにする**：`Known` の行は一致したら赤、`NotApplicable` は集合と違えば赤になる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.value-binding.md`「述語の表の EF Core の派生」

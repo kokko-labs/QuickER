@@ -427,6 +427,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 - **テストを書く・直すときに必ず当たる規則（一時フォルダ・GUI とスレッドプールのコレクション・DbContext と SQLite の構成・札と台帳・値の端・静的な初期化・MTP）は `tests/` の索引にある**：読まずに書くと、単独では緑で全件や変異テストでだけ落ちるテストや、照合から外れた行ができる。→ `tests/CLAUDE.md`
 - **テストの土台（エンジン・次元表・台帳・ソースと照合の表・影響の地図・GUI のハーネス）と、フォルダの外にある `.github/workflows` のテストの手順・`stryker/`・`scripts/run-mutation.ps1` を直すときは、土台の索引の「読む順」から入る**：外のファイルを読んでも索引は自動で読まれず、対になる絞り込みや範囲の一覧を片方だけ変える。→ `tests/QuickER.Tests/TestSupport/CLAUDE.md`
+- **列の型 × 役割・名前 × 出どころの総当たり（`CodegenConfig/ColumnRoles`・`CodegenConfig/FixedNames`）は、断るのが正しい組を理由つきで宣言して 2 方向に照合し、組を間引かず、型は型マッパー・名前は名簿と 2 方向にそろえ、いま動かない組は直す区切りつきの既知の失敗に載せる**：「断るかコンパイルできる」を期待にすると、使えるはずの列名を断る誤りが緑になる。組を外すと、型か予約の名前を足したときに生成物がコンパイルできない形が黙って残る。→ `tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CLAUDE.md`「2 つの総当たりの共通の決まり」
 
 ### テストの土台（Integration）
 

@@ -665,7 +665,9 @@ public sealed class SyncModelRuntimeTests : ISyncModelTransportTests
     {
         // この名前空間の Theory の MemberData のうち、SyncModelScenarioParts.Names を呼ぶものを集める（分けたクラスと
         // 転送の本体のクラス）。分ける数を変えてクラスを足し忘れる・クラスを消す・同じ番号を 2 つ書く・コンテナの分を同じ
-        // コレクションに置く、のどれでも赤になる
+        // コレクションに置く、のどれでも赤になる。
+        // 夜間の目印のある Theory の行は、呼ぶ側のテストの目印で種を決める（SeedSource.Resolve）ので、ここからは呼ばない。
+        // シナリオの行に目印を付けると、どのクラスも流さないシナリオとして赤になる
         var parts = typeof(SyncModelRuntimeTests)
             .Assembly.GetTypes()
             .Where(type =>
@@ -674,7 +676,18 @@ public sealed class SyncModelRuntimeTests : ISyncModelTransportTests
             )
             .SelectMany(type =>
                 type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
-                    .Where(method => method.GetCustomAttribute<TheoryAttribute>() is not null)
+                    .Where(method =>
+                        method.GetCustomAttribute<TheoryAttribute>() is not null
+                        && !method
+                            .GetCustomAttributes<TraitAttribute>()
+                            .Any(trait =>
+                                trait
+                                    is {
+                                        Name: NightlyEngineTrait.Name,
+                                        Value: NightlyEngineTrait.Selected
+                                    }
+                            )
+                    )
                     .SelectMany(method => method.GetCustomAttributes<MemberDataAttribute>())
                     .Select(data =>
                         (data.MemberType ?? type).GetMethod(

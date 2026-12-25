@@ -31,5 +31,6 @@ internal static class EngineRegistry
         DslFuzzDimensions.OracleDescriptor,
         NameFuzzDdlRoundTripDimensions.Descriptor,
         DialectTypeRealDbDimensions.Descriptor,
+        ColumnTypeRoleDimensions.Descriptor,
     ];
 }

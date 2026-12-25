@@ -41,6 +41,27 @@ internal static class GeneratedCodeCompiler
     ) => CompileProject(result.Files, assemblyName, projectReferences: [], out _);
 
     /// <summary>
+    /// <see cref="Compile"/> と同じ参照集合・同じ判定で診断だけを返す（アセンブリは作らない。大きい図を何度も調べる総当たり用）
+    /// </summary>
+    /// <param name="result">検証対象の生成結果</param>
+    /// <param name="assemblyName">アセンブリ名</param>
+    /// <remarks>
+    /// 構文・宣言・メソッドの本体・XmlDoc の診断は <see cref="Compile"/> と同じに出る。アセンブリを書き出す段だけが出す診断は出ない。
+    /// 結果の <see cref="GeneratedCodeCompilationResult.Image"/> はいつも null。
+    /// </remarks>
+    public static GeneratedCodeCompilationResult Diagnose(
+        CodeGenerationResult result,
+        string assemblyName
+    ) =>
+        CompileWithExtraSourcesCore(
+            result.Files,
+            extraSources: [],
+            assemblyName,
+            MetadataReferences,
+            emit: false
+        );
+
+    /// <summary>
     /// ファイル群を 1 プロジェクト（1 アセンブリ）としてコンパイルし、成功時は他プロジェクトから参照できる
     /// メタデータ参照も返す（層別出力の「別アセンブリに分けても参照グラフだけでビルドが通る」検証用）
     /// </summary>
@@ -93,7 +114,8 @@ internal static class GeneratedCodeCompiler
         IEnumerable<GeneratedFile> files,
         IReadOnlyList<string> extraSources,
         string assemblyName,
-        IEnumerable<MetadataReference> references
+        IEnumerable<MetadataReference> references,
+        bool emit = true
     )
     {
         // DocumentationMode.Diagnose: XmlDoc の整合診断（CS1573=param 欠落・CS1574=cref 解決不能・
@@ -114,19 +136,20 @@ internal static class GeneratedCodeCompiler
         );
 
         using var peStream = new MemoryStream();
-        var emitResult = compilation.Emit(peStream);
+        var emitted = emit ? compilation.Emit(peStream) : null;
+        var found = emitted?.Diagnostics ?? compilation.GetDiagnostics();
 
         bool InExtraSource(Diagnostic diagnostic) =>
             diagnostic.Location.SourceTree is { } tree && extraTrees.Contains(tree);
 
-        var extraErrors = emitResult
-            .Diagnostics.Where(diagnostic =>
+        var extraErrors = found
+            .Where(diagnostic =>
                 diagnostic.Severity == DiagnosticSeverity.Error && InExtraSource(diagnostic)
             )
             .ToArray();
 
-        var diagnostics = emitResult
-            .Diagnostics.Where(diagnostic =>
+        var diagnostics = found
+            .Where(diagnostic =>
                 diagnostic.Severity >= DiagnosticSeverity.Warning && !InExtraSource(diagnostic)
             )
             .ToArray();
@@ -147,11 +170,11 @@ internal static class GeneratedCodeCompiler
 
         return new GeneratedCodeCompilationResult
         {
-            Success = emitResult.Success && errors.Length == 0,
+            Success = emitted is not { Success: false } && errors.Length == 0,
             Errors = errors,
             Warnings = warnings,
             ExtraSourceErrors = extraErrors,
-            Image = emitResult.Success ? peStream.ToArray() : null,
+            Image = emitted is { Success: true } ? peStream.ToArray() : null,
         };
     }
 

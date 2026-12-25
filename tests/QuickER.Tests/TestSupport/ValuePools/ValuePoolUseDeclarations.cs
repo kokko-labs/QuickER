@@ -701,6 +701,14 @@ public static class ValuePoolUseDeclarations
             "CodegenConfig/Cases",
             "生成の構成の決まった行（図・オプション・期待の構造）を受け、探針の実行は形を確かめる代表の値だけで値の端の水準を選ばない"
         ),
+        ValuePoolSubject.NotReceiving(
+            "CodegenConfig/ColumnRoles",
+            "列の型と役割（図とオプション）を受け、生成・コンパイル・接続なしの EF Core のモデルまでで、生成コードへ型の値を渡して実行しない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "CodegenConfig/FixedNames",
+            "名前（表・列・ナビゲーション・クエリ）とオプションを受け、生成とコンパイルまでで、生成コードへ型の値を渡して実行しない"
+        ),
         ValuePoolSubject.NotReceiving("DiagramEdit/Tools", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("DiagramEdit/UndoOps", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("DiagramEdit/Selection", GuiOrOsOperations),
@@ -813,6 +821,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/Parity",
             "本流の操作の列（手の種類・対象の行・順）を受ける。書く値の幅は同じ生成器の別の乱数の列で、値の列の部分 GeneratedRuntime/ParityValues が受ける"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/ColumnTypeRole",
+            "列の型と役割の組を受け、値は型ごとに決まった普通の 3 つだけを使う。型ごとの値の端は GeneratedRuntime/ParityValues と GeneratedRuntime/TranslatorParityBindings が受ける"
         ),
         ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/ParityOutcomes",
