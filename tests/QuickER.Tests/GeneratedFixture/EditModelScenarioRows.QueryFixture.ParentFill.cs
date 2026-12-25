@@ -76,6 +76,68 @@ internal static partial class EditModelScenarioRows
                 }
             ),
             ParentFillRow(
+                "parent-unkeyed-rings-end",
+                "キーがまだ無い新しい親と子を両方向につないだ実体も、親どうしの輪も、読み込みは終わり、同じ実体は 1 つの EditModel になる",
+                () =>
+                {
+                    var order = new OrderEntity { Amount = AmountValue.Create(1m) };
+                    var line = new OrderLineEntity { Order = order };
+                    order.OrderLines.Add(line);
+
+                    var fromLine = new OrderLineMapper().CreateEditModel(line);
+                    fromLine.Order!.OrderLines.Should().ContainSingle();
+                    fromLine.Order.OrderLines[0].Order.Should().BeSameAs(fromLine.Order);
+                    new OrderMapper().CreateEditModel(order).OrderLines.Should().ContainSingle();
+
+                    var (first, second) = (
+                        new NodeEntity { Label = LabelValue.Create("a") },
+                        new NodeEntity { Label = LabelValue.Create("b") }
+                    );
+                    (first.ParentNode, second.ParentNode) = (second, first);
+
+                    var node = new NodeMapper().CreateEditModel(first);
+                    node.ParentNode!.Label!.Value.Should().Be("b");
+                    node.ParentNode.ParentNode!.Label!.Value.Should().Be("a");
+                    node.ParentNode.ParentNode.ParentNode.Should().BeSameAs(node.ParentNode);
+                }
+            ),
+            ParentFillRow(
+                "parent-unkeyed-shared-by-instance",
+                "キーがまだ無い親は実体ごとに共有する：同じ実体を指す行は同じ親、違う実体を指す行は別の親を見る",
+                () =>
+                {
+                    var shared = new OrderEntity { Amount = AmountValue.Create(1m) };
+                    var other = new OrderEntity { Amount = AmountValue.Create(1m) };
+                    var models = new OrderLineMapper().CreateEditModels([
+                        new OrderLineEntity { Order = shared },
+                        new OrderLineEntity { Order = shared },
+                        new OrderLineEntity { Order = other },
+                    ]);
+
+                    models[0].Order.Should().BeSameAs(models[1].Order);
+                    models[2].Order.Should().NotBeNull().And.NotBeSameAs(models[0].Order);
+                }
+            ),
+            ParentFillRow(
+                "parent-grandparent-filled-during-own-load",
+                "共有する親を読んでいる途中（子の一覧の読み込みの中）で補った親の親は、その親の読み込みの残りが null で消さない。読み直した行の古い親参照は消える",
+                () =>
+                {
+                    var mapper = new NodeMapper();
+                    var start = Node(10, 4);
+                    var sibling = Node(20, 4);
+                    sibling.ParentNode = Node(4, 3);
+                    sibling.ParentNode.ParentNode = Node(3, null);
+                    start.ParentNode = Node(4, 3, sibling);
+
+                    var model = mapper.CreateEditModel(start);
+                    Ancestors(model).Should().Be("4 3");
+
+                    mapper.ApplyToEditModel(Node(10, 4), model);
+                    model.ParentNode.Should().BeNull("読み直した実体は親を持たない");
+                }
+            ),
+            ParentFillRow(
                 "parent-grandparent-foreign-key-changed",
                 "共有する親の外部キーを変えた後は、前の親の親を補わない（外部キーの指す先と親参照が食い違わない）",
                 () =>

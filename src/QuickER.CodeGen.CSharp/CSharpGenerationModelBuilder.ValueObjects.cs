@@ -541,6 +541,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 && !column.IsComputed
                 && !IsWriteExcludedIdentity(column)
                 && !isExcludedUnboundedBinary,
+            IsPrimaryKey = column.IsPrimaryKey,
             IsRowVersion = _columnTypes[column.Id].IsRowVersion,
             IsComputed = column.IsComputed,
             IsIdentity = IsWriteExcludedIdentity(column),

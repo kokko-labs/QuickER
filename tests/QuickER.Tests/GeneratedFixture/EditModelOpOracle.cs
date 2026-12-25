@@ -62,15 +62,25 @@ internal sealed record EmSeedRow(
 /// <param name="ComparedTables">店と比べる表</param>
 /// <param name="ChildId">子への手が当たる行の Id（子孫への手を持つ群は対象の子・根の群は根の注文。子への手を持たない群は null）</param>
 /// <param name="GrandchildId">子孫への手が当たる対象の子の子の行の Id（子孫への手を持たない群は null）</param>
+/// <param name="ParentComparedTable">店の値に親のキー（外部キー）を添えて比べる表（<see cref="ValueUnder"/>。無ければ null）</param>
+/// <param name="MoveParentIds">対象を移す手が行き来する 2 つの親の行の Id（移す手を持たない群は null）</param>
 internal sealed record EmLayout(
     IReadOnlyList<EmSeedRow> Rows,
     string TargetId,
     string FreshTable,
     IReadOnlyList<string> ComparedTables,
     string? ChildId = null,
-    string? GrandchildId = null
+    string? GrandchildId = null,
+    string? ParentComparedTable = null,
+    IReadOnlyList<string>? MoveParentIds = null
 )
 {
+    /// <summary>親のキーを添えた値（親の間の移動を店の値の違いとして比べる）</summary>
+    /// <param name="value">比べる列の値</param>
+    /// <param name="parentKey">親のキー（外部キー）</param>
+    public static string ValueUnder(string value, int parentKey) =>
+        value + "@" + parentKey.ToString(CultureInfo.InvariantCulture);
+
     /// <summary>行の Id</summary>
     public static string IdOf(string table, int key) =>
         table + ":" + key.ToString(CultureInfo.InvariantCulture);
@@ -88,8 +98,8 @@ internal sealed class EmRow
     /// <summary>主キー</summary>
     public required int Key { get; init; }
 
-    /// <summary>親の行の Id（根は null）</summary>
-    public required string? ParentId { get; init; }
+    /// <summary>親の行の Id（根は null。移す手が付け替える）</summary>
+    public required string? ParentId { get; set; }
 
     /// <summary>形</summary>
     public required EmRowKind Kind { get; init; }
@@ -102,6 +112,9 @@ internal sealed class EmRow
 
     /// <summary>削除の印を付けたか</summary>
     public bool Marked { get; set; }
+
+    /// <summary>親の間を移してから、保存がまだ書いていないか</summary>
+    public bool MovedUnsaved { get; set; }
 
     /// <summary>画面から外したときの削除の印（戻すとこれに戻る）</summary>
     public bool MarkedBeforeRemoval { get; set; }
@@ -130,6 +143,7 @@ internal sealed class EmRow
 }
 
 /// <summary>保存の時点の行の判定（保存した実体が組み立てたときの画面の意図）</summary>
+/// <param name="ParentId">組み立てたときの親の行の Id（根は null）</param>
 /// <param name="Place">組み立てたときの場所</param>
 /// <param name="Marked">組み立てたときの削除の印</param>
 /// <param name="InGraph">組み立てた実体のグラフに入ったか（画面にあり、親もグラフに入った）</param>
@@ -137,6 +151,7 @@ internal sealed class EmRow
 /// <param name="WasStored">保存の前に店にあったか</param>
 /// <param name="DeletionSkipped">保存の Before フックが行の削除を飛ばしたか（消す意図の行を削除を飛ばす保存で保存し、その行を含む消す部分木の頂の行が店にあった）</param>
 internal sealed record EmSnapshotRow(
+    string? ParentId,
     EmPlace Place,
     bool Marked,
     bool InGraph,
@@ -159,6 +174,7 @@ internal sealed record EmSnapshotRow(
 /// 保存が書く（docs の Add し直しの段落）。BeginEdit…CancelEdit は間の編集を取り消し、間の取り外しは取り外しのまま残る。BeginEdit の後に
 /// 開いたまま残した行の編集は、CancelEdit が BeginEdit の時点の値と印へ戻す（コレクションから外すと行の編集は手放され、取り消せなくなる）。開いた行の編集が無いときの CancelEdit は何もしない。
 /// 単一の子の null は外すだけで削除しない。親を外すと子孫ごと削除の意図になる。根の削除の印は子孫ごと削除の意図になる。
+/// もう一方の親へ移す手（外部キーを直して移した先へ Add する）は行の付け替えで、移した先で外す前の印へ戻り、元の親の下には削除の意図を残さない。
 /// </para>
 /// <para>
 /// 保存（グラフ保存）：グラフに入った行のうち、削除の印の行と、画面から外して削除の意図が残る行と、削除する親の子孫を消す。
@@ -177,6 +193,12 @@ internal sealed record EmSnapshotRow(
 /// 受け入れの前のまま残り、その下で外していた保存済みの行も削除の意図を残したまま追跡される。削除を保存に入れた行（フックが飛ばした行も）の下で外した新しい行は、店に無いので削除の意図を持たない
 /// （画面の外の新しい行のまま、戻すと挿入）。ただし単一の子は親の実体から飛ばしたかが分からないので削除されたとみなされ、下で外していた行の
 /// 追跡も解かれ、削除を取り消していれば次の保存が店に残る行の挿入を試みて主キーで断られる。保存の後に加えた手は受け入れの後も残る。
+/// 1 回の組み立てを 2 回に分けて保存して受け入れても、受け入れは渡された保存に入った行だけを決着させるので、1 回で保存したときと同じになる。
+/// </para>
+/// <para>
+/// 開いた行の編集は、行を書いた保存・行の削除を保存した保存の受け入れで手放され、後の CancelEdit は何もしない（DB の行より前の値と状態へ
+/// 戻さない）。削除をフックが飛ばした要素と、保存に入らなかった行（足して消した新しい行を含む）の編集は開いたまま残り、CancelEdit が戻す。
+/// 削除を保存して付いたまま残る根・単一の子は、MarkAdded すると、去った要素を戻して MarkAdded したときと同じく、下の印の無い行ごと挿入する。
 /// </para>
 /// <para>
 /// 入力の手（変換できない入力・昇格させない列の編集）は、確定値か行の状態を変えないので、画面の意図を変えない（保存の外の同じ入力と同じ）。
@@ -200,6 +222,14 @@ internal sealed class EmOracle
 
     /// <summary>対象の行の編集が開いているか（BeginMark が開いたまま残した）</summary>
     private bool _editOpen;
+
+    /// <summary>最後の受け入れの直前に、対象の行の編集が開いていたか（受け入れの後の CancelEdit を当てる列を決める）</summary>
+    private bool _editOpenBeforeAccept;
+
+    /// <summary>
+    /// 開いている行の編集を、対象を画面から外している間に始めたか（受け入れの後の CancelEdit は作らない形 cancel-edit-begun-while-set-aside）
+    /// </summary>
+    private bool _editBegunOffScreen;
 
     /// <summary>行の編集を開いた時点の対象の値（CancelEdit がこれへ戻す）</summary>
     private string _editValue = "";
@@ -231,10 +261,16 @@ internal sealed class EmOracle
 
             if (seed.Stored)
             {
-                Store[seed.Id] = seed.Value;
+                Store[seed.Id] = StoredForm(_rows[seed.Id]);
             }
         }
     }
+
+    /// <summary>行を保存したときの店の値（親のキーを添えて比べる表は <see cref="EmLayout.ValueUnder"/>、ほかは値のまま）</summary>
+    private string StoredForm(EmRow row) =>
+        row.Table == _layout.ParentComparedTable
+            ? EmLayout.ValueUnder(row.Value, _rows[row.ParentId!].Key)
+            : row.Value;
 
     /// <summary>店にあるべき行（行の Id → 値。根も含む）</summary>
     public Dictionary<string, string> Store { get; }
@@ -251,8 +287,8 @@ internal sealed class EmOracle
     public static EmRestore RestoreAfterAccept(EmRun run) => AfterAccept(run).Restorable();
 
     /// <summary>
-    /// 段 4 の戻しの後に当てられる手（捨てる行として戻ったコレクションの要素の対象の MarkAdded と、子孫への手を持つ群の、捨てる新しい行の
-    /// 子の MarkAdded と画面にある子の取り外し）
+    /// 段 4 の戻しの後（戻しなしなら受け入れの後）に当てられる手（行の編集が開いたままか、受け入れの前に開いていた対象の CancelEdit・
+    /// 画面にある店に無い印の対象の MarkAdded と、戻した対象に、子孫への手を持つ群の、捨てる新しい行の子の MarkAdded と画面にある子の取り外し）
     /// </summary>
     /// <param name="run">列（段 4 の戻しまでを当てる。戻しの後の手は見ない）</param>
     public static IReadOnlyList<EmMove> MovesAfterRestore(EmRun run)
@@ -261,12 +297,17 @@ internal sealed class EmOracle
         oracle.Restore(run.Restore);
         var moves = new List<EmMove>();
 
+        if (oracle._editOpenBeforeAccept && !oracle._editBegunOffScreen)
+        {
+            moves.Add(EmMove.CancelEdit);
+        }
+
         if (oracle.IsDiscardedOnScreen(oracle.Target))
         {
             moves.Add(EmMove.MarkTargetAdded);
         }
 
-        if (!run.Group.HasDescendantMoves)
+        if (!run.Group.HasDescendantMoves || run.Restore != EmRestore.Target)
         {
             return moves;
         }
@@ -286,12 +327,52 @@ internal sealed class EmOracle
         return moves;
     }
 
-    /// <summary>行が画面にある捨てる行か（コレクションの要素で、削除の印があり店に無い）</summary>
+    /// <summary>
+    /// 列の組み立てに対象の実体が入るか（画面にあって足して消した新しい行でないか、削除の意図を残して外してある。2 回に分ける保存は、
+    /// 2 回目に保存する対象の実体がある列にだけ作る）
+    /// </summary>
+    /// <param name="run">列（段 1 と、失敗した保存の後の手だけを見る）</param>
+    public static bool BuildsTarget(EmRun run)
+    {
+        var oracle = Start(run.Group.Layout);
+
+        foreach (var move in run.Stage1)
+        {
+            oracle.Apply(move);
+        }
+
+        if (EditModelOpVocabulary.AfterFailure(run.Point) && run.Stage2Move != EmMove.None)
+        {
+            oracle.Apply(run.Stage2Move);
+        }
+
+        var target = oracle.Target;
+        return target.Place == EmPlace.Tracked
+            || (oracle.InGraph(target) && !oracle.IsDiscardedOnScreen(target));
+    }
+
+    /// <summary>どの世界の店にも画面にも無いキー（表明 13 の打ち直し）</summary>
+    public const int AbsentKey = 777777;
+
+    /// <summary>対象と同じ表のほかの行のキー（表明 13 の打ち直し。ほかの行が無い表は根のキーと重ならない 1）</summary>
+    public int OtherKey() =>
+        _rows
+            .Values.Where(row => row.Table == Target.Table && row.Id != Target.Id)
+            .Select(row => row.Key)
+            .FirstOrDefault(Target.Key + 1);
+
+    /// <summary>
+    /// 対象のキーの打ち直しを保存が断るべきか：店にある行で、次の保存に入る（グラフに入るか、消す意図がある）。受け入れが削除された
+    /// とみなした行は、店に残っていても次の保存が挿入する新しい行なので断らない
+    /// </summary>
+    public bool KeepsStoredKey() =>
+        Store.ContainsKey(Target.Id)
+        && !Target.TakenAsDeleted
+        && (InGraph(Target) || Deleting(Target));
+
+    /// <summary>行が画面にある捨てる行か（削除の印があり店に無い。削除を保存して付いたまま残る根・単一の子を含む）</summary>
     private bool IsDiscardedOnScreen(EmRow row) =>
-        row.Kind == EmRowKind.Element
-        && row.Place == EmPlace.OnScreen
-        && row.Marked
-        && !Store.ContainsKey(row.Id);
+        row.Place == EmPlace.OnScreen && row.Marked && !Store.ContainsKey(row.Id);
 
     /// <summary>列の段 1〜3 を当てた判定役（段 4 は当てない）</summary>
     private static EmOracle AfterAccept(EmRun run)
@@ -376,6 +457,7 @@ internal sealed class EmOracle
                 if (!_editOpen)
                 {
                     _editOpen = true;
+                    _editBegunOffScreen = target.Place != EmPlace.OnScreen;
                     _editValue = target.Value;
                     _editMarked = target.Marked;
                 }
@@ -487,6 +569,22 @@ internal sealed class EmOracle
                 TakeOffScreen(target);
                 RestoreRow(target);
                 return new EmStep(move);
+            case EmMove.MoveToOtherParent:
+            case EmMove.AddToOtherParentThenRemove:
+            {
+                // コレクションにあれば外し、もう一方の親へ外部キーを直して入れる（開いていた行の編集は確定する）。移した行は外す前の印へ戻る
+                _editOpen = false;
+
+                if (target.Place == EmPlace.OnScreen)
+                {
+                    TakeOffScreen(target);
+                }
+
+                target.ParentId = _layout.MoveParentIds!.Single(id => id != target.ParentId);
+                target.MovedUnsaved = true;
+                RestoreRow(target);
+                return new EmStep(move, Value: KeyText(_rows[target.ParentId]));
+            }
             case EmMove.MarkTargetAdded:
                 if (!IsDiscardedOnScreen(target))
                 {
@@ -524,7 +622,8 @@ internal sealed class EmOracle
                 return new EmStep(move);
             case EmMove.RemoveParent:
             {
-                var parent = _rows[target.ParentId!];
+                // 外すのは最初の親（注文 100）。もう一方の親へ移した対象は画面に残る
+                var parent = _rows[_layout.MoveParentIds![0]];
 
                 if (parent.Place == EmPlace.OnScreen)
                 {
@@ -581,6 +680,7 @@ internal sealed class EmOracle
         {
             var deleting = Deleting(row);
             snapshot[row.Id] = new EmSnapshotRow(
+                row.ParentId,
                 row.Place,
                 row.Marked,
                 InGraph(row),
@@ -603,7 +703,7 @@ internal sealed class EmOracle
             }
             else if (at.InGraph)
             {
-                Store[row.Id] = row.Value;
+                Store[row.Id] = StoredForm(row);
             }
         }
 
@@ -620,10 +720,24 @@ internal sealed class EmOracle
     /// <param name="snapshot">保存した実体を組み立てた時点の判定</param>
     public void Accept(IReadOnlyDictionary<string, EmSnapshotRow> snapshot)
     {
+        _editOpenBeforeAccept = _editOpen;
+
+        if (EndsRowEdit(snapshot))
+        {
+            _editOpen = false;
+        }
+
         foreach (var row in _rows.Values)
         {
-            if (!snapshot.TryGetValue(row.Id, out var at) || !at.Deleting)
+            if (!snapshot.TryGetValue(row.Id, out var at))
             {
+                continue;
+            }
+
+            if (!at.Deleting)
+            {
+                // 書いた行の変更の残りは、値の違いだけで決まる（保存の後の移動は、外部キーの違いとして残る）
+                row.MovedUnsaved &= !at.InGraph;
                 continue;
             }
 
@@ -672,7 +786,7 @@ internal sealed class EmOracle
                     {
                         // 組み立ての後に印を取り消した要素は画面に残り、子孫ごと新しい行になる。印のままの要素は、自分の削除を
                         // 保存したなら画面から去り、削除した親の下で消えたなら捨てる新しい行としてコレクションに残る（下の行も店に無い）
-                        if (row.Marked && !snapshot[row.ParentId!].Deleting)
+                        if (row.Marked && !snapshot[at.ParentId!].Deleting)
                         {
                             row.Place = EmPlace.Departed;
                         }
@@ -710,6 +824,26 @@ internal sealed class EmOracle
         }
     }
 
+    /// <summary>
+    /// 受け入れが対象の行の編集を手放すか（保存が行を書いたか、行の削除を保存した。単一の子は、フックが飛ばした削除も保存したとみなす）
+    /// </summary>
+    private bool EndsRowEdit(IReadOnlyDictionary<string, EmSnapshotRow> snapshot)
+    {
+        if (!snapshot.TryGetValue(_layout.TargetId, out var at))
+        {
+            return false;
+        }
+
+        if (!at.Deleting)
+        {
+            return at.InGraph;
+        }
+
+        // 印の新しい行は保存に入らない（消した親の下にあれば、親と一緒に新しい行になる）
+        var saved = at.WasStored || (at.ParentId is { } parentId && snapshot[parentId].Deleting);
+        return saved && (!at.DeletionSkipped || Target.Kind == EmRowKind.Single);
+    }
+
     /// <summary>行の祖先に、保存が消す意図だった単一の子があるか（受け入れはその削除を、フックが飛ばしたときも削除されたとみなす）</summary>
     private bool UnderDeletedSingle(EmRow row, IReadOnlyDictionary<string, EmSnapshotRow> snapshot)
     {
@@ -745,6 +879,8 @@ internal sealed class EmOracle
     /// </para>
     /// <para>
     /// 受け入れが削除されたとみなした店に残る行（<see cref="EmRow.TakenAsDeleted"/>）は、店と値が同じでも次の保存が挿入する行として残る。
+    /// 移した後に保存が書いていない行（<see cref="EmRow.MovedUnsaved"/>）は、元の親へ戻って店と値が同じになっても変更した行として残る
+    /// （値を元の値へ打ち直しても Unchanged に戻らないのと同じ）。
     /// </para>
     /// </remarks>
     public bool Pending =>
@@ -755,7 +891,7 @@ internal sealed class EmOracle
                 && row.Marked
             )
             || DiffersFromStore(row)
-            || (row.TakenAsDeleted && InGraph(row) && !Deleting(row))
+            || ((row.TakenAsDeleted || row.MovedUnsaved) && InGraph(row) && !Deleting(row))
         );
 
     /// <summary>行の画面の意図が店と違うか（消す意図で店にある・グラフに入り消す意図が無く、店に無いか値が違う。根のコレクションは店の行を持たない）</summary>
@@ -773,7 +909,7 @@ internal sealed class EmOracle
             return stored;
         }
 
-        return InGraph(row) && (!stored || value != row.Value);
+        return InGraph(row) && (!stored || value != StoredForm(row));
     }
 
     /// <summary>画面の外にある戻せる行（外していた行・手放した行・受け入れで去った行）</summary>
@@ -829,6 +965,9 @@ internal sealed class EmOracle
 
         return result;
     }
+
+    /// <summary>行のキーの文字列</summary>
+    private static string KeyText(EmRow row) => row.Key.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>グラフに入るか（根か根のコレクションか、画面にあり親もグラフに入る）</summary>
     private bool InGraph(EmRow row) =>
@@ -936,7 +1075,7 @@ internal sealed class EmOracle
 
 /// <summary>判定役が手に添えて製品の世界へ渡す値</summary>
 /// <param name="Move">手</param>
-/// <param name="Value">編集・新しい行の値（無ければ null）</param>
+/// <param name="Value">編集・新しい行の値、移す手の移した先の親のキー（無ければ null）</param>
 /// <param name="FreshKey">置き換えの新しい行のキー（無ければ null）</param>
 /// <param name="Refused">
 /// 製品が断るべき手か（コレクションにある要素を同じインスタンスで戻す Add。世界の手は <see cref="InvalidOperationException"/> を投げ、

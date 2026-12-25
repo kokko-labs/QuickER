@@ -1228,6 +1228,10 @@ internal sealed record CSharpEditModelPropertyModel
     /// </remarks>
     public required bool IsRequired { get; init; }
 
+    /// <summary>主キー列かどうか</summary>
+    /// <remarks>列の表へ載せる。保存済みの行のキーの打ち直しを、検証と保存用の組み立てが断るための印。</remarks>
+    public required bool IsPrimaryKey { get; init; }
+
     /// <summary>
     /// DB が値を生成する行バージョン列（rowversion / timestamp）かどうか
     /// </summary>

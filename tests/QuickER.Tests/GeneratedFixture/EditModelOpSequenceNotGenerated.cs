@@ -3,7 +3,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// EditModel の操作の列の生成器（<see cref="EditModelOpSequence"/>）が作らない形の宣言。Id のうち段 1〜3 の因子で表せる 3 つは、
+/// EditModel の操作の列の生成器（<see cref="EditModelOpSequence"/>）が作らない形の宣言。Id のうち段 1〜3 の因子で表せる 4 つは、
 /// 次元表の作らない形の規則（<see cref="EditModelOpDimensions.ExclusionOf"/>）が同じ Id で外し、網羅しない組の一覧もその Id から作る
 /// </summary>
 /// <remarks>純粋なデータ（Engines の型と BCL だけを参照する）。</remarks>
@@ -38,7 +38,7 @@ internal static class EditModelOpSequenceNotGenerated
                 NotGenerated
                     .Accepted(
                         "accept-changes-after-later-change",
-                        "保存用の組み立ての後に行を変える段 2 の手（編集・Removed・コレクションから外す・戻す・行の編集の取り消し）の後に AcceptChanges で受け入れる",
+                        "保存用の組み立ての後に行を変える段 2 の手（編集・Removed・コレクションから外す・戻す・もう一方の親へ移す・行の編集の取り消し）の後に AcceptChanges で受け入れる",
                         "AcceptChanges は保存の結果を見ずに全部を受け入れる別物（src/QuickER.Runtime/CLAUDE.md「AcceptSaved」）で、保存に入っていない"
                             + "変更も確定する。店と画面の食い違いは仕様どおりで、判定役が表明する性質（店が画面の意図と一致する）が成り立たない",
                         NotGenerated.Unguarded
@@ -57,9 +57,30 @@ internal static class EditModelOpSequenceNotGenerated
                 NotGenerated
                     .Accepted(
                         "moves-on-other-rows",
-                        "対象と親のほかの行（兄弟の要素）への個別の手",
-                        "コレクションは要素ごとに独立に追跡し（削除の追跡は要素ごと）、兄弟への手は対象の行の状態を変えない。兄弟を巻き込む Clear は手に入れている",
-                        NotGenerated.Unguarded
+                        "対象と親のほかの行（兄弟の要素）への個別の手（編集・印・取り外し）",
+                        "編集・印・取り外しは手を当てた行の値と状態と追跡だけを変え、兄弟の行を読み書きしない。兄弟の行の状態に届く操作は、一覧全体の手（Clear）と、"
+                            + "一覧全体を歩く保存の受け入れの 2 つで、Clear は手に、兄弟の実体だけを渡した受け入れは段 3 の 2 回に分ける保存"
+                            + "（AcceptSavedInTwoSaves）に入れている",
+                        "`GeneratedRuntime/EditModelOps`"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "two-saves-without-target",
+                        "2 回に分ける保存（AcceptSavedInTwoSaves）で、組み立てに対象の実体が無い列（足して消した新しい行・外した新しい行・Clear で手放した行）",
+                        "2 回目に保存する実体が無いので、1 回目の保存と受け入れだけの列になり、1 回で保存する列（AcceptSaved）と同じ呼び出しになる。"
+                            + "投げた保存の記録が残ったまま組み立て直しが外した新しい行（組み立ての記録があり、最後の組み立てに居ない）は、"
+                            + "ほかの行の受け入れで去ることを決まった形の行が見る",
+                        "`table:EditModelScenarios`（行 `rebuild-left-out-new-row-leaves` / `rebuild-left-out-tracked-new-row-leaves`）"
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "moves-across-roots",
+                        "別々に保存する 2 つの根の間で行を移す・子の一覧ごと差し替える手",
+                        "世界は 1 つの根（か根のコレクション）を 1 回で組み立てるので、移した行の元の親と先の親はいつも同じ保存に入る。元と先を別々に保存"
+                            + "して受け入れる順番と、行を入れる 6 つの入口は、決まった形の行が受け持つ",
+                        "`table:EditModelScenarios`（行 `move-saved-target-first` / `move-saved-source-first` / `move-after-build-other-parent-accept-waits` / `list-replaced-after-build-settles`）"
                     )
                     .Within(WholeScope),
                 NotGenerated
@@ -104,13 +125,23 @@ internal static class EditModelOpSequenceNotGenerated
                     NotGenerated.Unguarded
                 ),
                 NotGenerated.Pending(
-                    "cancel-edit-after-accept-and-hook-rewrite",
-                    "受け入れの後の行の編集の取り消し（CancelEdit）と、Save フックが保存の中で列の値を書き換える保存",
+                    "hook-rewrites-saved-values",
+                    "Save フックが保存の中で列の値を書き換える保存と、開いた行の編集を残したまま組み立ての後に削除を取り消す列の、受け入れの後の CancelEdit",
                     "後の区切り（EditModel の生成器の手）",
-                    "エンジンの手は受け入れの後に CancelEdit を呼ばず、世界の Save フックは値を書き換えない。だから削除を保存した行を挿入し直す"
-                        + "受け入れが行の編集を打ち切る腕（MarkSubtreeAdded の先頭・MarkDescendantAdded の削除の印の枝）と、受け入れが組み立ての"
-                        + "後の入力を戻すときの、確定値が勝つ腕・同じ値の別の綴りを残す腕は、エンジンの列では赤にならない。決まった形の行が受け持つ",
+                    "世界の Save フックは値を書き換えないので、受け入れが組み立ての後の入力を戻すときの、確定値が勝つ腕・同じ値の別の綴りを残す"
+                        + "腕は、エンジンの列では赤にならない。受け入れの後の CancelEdit（段 4 の CE）は、受け入れの直前に対象の行の編集が開いていた"
+                        + "列にだけ作り、開いた編集を持つ行の削除は印で付けるので、削除を CancelEdit で取り消した後に始めた 2 つ目の行の編集"
+                        + "は持たない。どちらも決まった形の行が受け持つ",
                     "`table:EditModelScenarios`（行 `undo-delete-root-abandons` / `undo-delete-child-abandons` / `undo-delete-set-aside-abandons` / `undo-delete-descendant-abandons` / `accept-saved-input-same-value-hook-rewrites` / `accept-saved-input-derived-value` / `accept-saved-input-same-value-keeps-spelling`）"
+                ),
+                NotGenerated.Pending(
+                    "cancel-edit-begun-while-set-aside",
+                    "対象を画面から外している間に行の編集を始め、戻すか移した後の、受け入れの後の CancelEdit",
+                    "後の区切り（外している間の行の編集の写しの扱いを決める区切り）",
+                    "行の編集の写しは外した行の状態（Removed）を持ち、行を戻しても写しは変わらないので、戻した後の CancelEdit が行を Removed へ戻し、"
+                        + "次の保存が消す。外している間に始めた編集の CancelEdit が何へ戻すべきかを docs が決めていないので、判定役が期待を"
+                        + "言えない",
+                    NotGenerated.Unguarded
                 ),
                 NotGenerated
                     .Accepted(
@@ -139,9 +170,9 @@ internal static class EditModelOpSequenceNotGenerated
                     .Accepted(
                         "binary-edit-after-build",
                         "組み立ての後・受け入れの前にバイナリ（byte[]）の列を編集する",
-                        "組み立ての後に編集した列かの判定は setter と同じ比べ方（object.Equals）で、値オブジェクトは値・配列は参照で比べる。エンジンの"
+                        "組み立ての後に編集した列かの判定は setter と同じ比べ方（ConfirmedValueEquals）で、値オブジェクトは値・配列は参照で比べる。エンジンの"
                             + "編集は文字列と値オブジェクト（ConcurrencyFixture の Note）の列で、判定の形は型に依らず 1 つ（列の表 EditModelColumns の"
-                            + "値を写しと比べる）。配列は新しい配列の代入だけが setter を通るので、参照の比較で setter が変わったとみなす値と食い違わない",
+                            + "値を写しと比べる）。時差だけの違いは CodegenCases の exec-edit-model-stored-values* が見る。配列は新しい配列の代入だけが setter を通るので、参照の比較で setter が変わったとみなす値と食い違わない",
                         NotGenerated.Unguarded
                     )
                     .Within(WholeScope),

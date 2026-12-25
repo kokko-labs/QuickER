@@ -285,6 +285,32 @@ internal static partial class EditModelScenarioRows
                 Tag = RepositoryCheckTag,
             },
             new(
+                "accept-changes-on-deleted-root-forgets",
+                null,
+                "削除の印の根の AcceptChanges の後は、根も、その下の行（一覧の要素と孫）も照会しない（保存先の行が無い）",
+                new(async world =>
+                {
+                    var customer = world.Mapper.CreateEditModel(world.Graph(1));
+                    var order = customer.Orders.Single();
+                    customer.MarkRemoved();
+                    customer.AcceptChanges();
+
+                    await world.ExpectNotAskedAsync(customer);
+                    (
+                        await order.CheckReferencesAsync(
+                            world.Orders,
+                            TestContext.Current.CancellationToken
+                        )
+                    )
+                        .Should()
+                        .BeEmpty();
+                    world.OrderAsked.Should().Be(0, "子の注文も保存先の行を持たない");
+                })
+            )
+            {
+                Tag = RowTag.Ledger("editmodel-saved-deletion-settled"),
+            },
+            new(
                 "accept-changes-on-never-loaded-remembers",
                 null,
                 "読み込んでいない EditModel も、AcceptChanges の後は今の確定値で照会する",

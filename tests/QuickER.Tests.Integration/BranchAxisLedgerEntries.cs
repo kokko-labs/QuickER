@@ -5344,6 +5344,7 @@ internal static class BranchAxisLedgerEntries
             .. M6ApiA1EditModelItems,
             .. EditModelParentReferenceItems,
             .. EditModelRingItems,
+            .. EditModelSavedRowsItems,
             .. M6OpenApiItems,
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
@@ -6803,7 +6804,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelAnswerOnly(
                 "editmodel-parent-fill",
-                "1 回の読み込みで同じ親が、親の親を持つ実体と持たない実体の両方で届くと（2 段以上の Include）、共有する EditModel が先に着いた実体だけから組まれ、親の親が欠けた。共有に当たったとき、実体ごとに 1 回、まだ null の親参照だけを外部キーが合うときに補うようにした（腕：LoadParentEditModel の共有に当たった枝と実体ごとに 1 回の印、生成の FillParents の外部キーの確かめと null の確かめ。行は em-parent の parent-grandparent-*・parent-children-stay-first。2 本の外部キーと実装先の Include は CodegenCases の exec-edit-model-rings*）",
+                "1 回の読み込みで同じ親が、親の親を持つ実体と持たない実体の両方で届くと（2 段以上の Include）、共有する EditModel が先に着いた実体だけから組まれ、親の親が欠けた。共有に当たったとき、実体ごとに 1 回、まだ null の親参照だけを外部キーが合うときに補うようにした（腕：LoadParentEditModel の共有に当たった枝と実体ごとに 1 回の印、生成の FillParents の外部キーの確かめと null の確かめ。キーがまだ無い親は表に載らず、新しい親子を両方向につないだ実体の読み込みが終わらずプロセスごと落ちたので、実体の参照で載せて共有するようにした。親を読んでいる途中で補った親の親を、その親の読み込みの残りが null で消したのも、先に消してから読む順にした。行は em-parent の parent-grandparent-*・parent-unkeyed-*・parent-children-stay-first。2 本の外部キーと実装先の Include は CodegenCases の exec-edit-model-rings*）",
                 AxisAnswer.Cross(
                     "operation-sequence",
                     In("load"),
@@ -6845,6 +6846,83 @@ internal static class BranchAxisLedgerEntries
                     "crossing",
                     "補いは 1 回の読み込みの表（EditModelLoadContext）と親の外部キーだけを読む（組み立てと受け入れは親参照を書かない）",
                     EditModelWholeScope
+                )
+            ),
+        ];
+
+    /// <summary>保存に入った行だけの受け入れ・削除を保存した行・親の間の移動の項目（区切り「EditModel の保存済みの行」）</summary>
+    private static IEnumerable<BranchAxisItem> EditModelSavedRowsItems =>
+        [
+            EditModelAnswerOnly(
+                "editmodel-accept-only-saved-rows",
+                "1 回で組み立てた行を 1 件ずつ保存して受け入れると、まだ保存していない新しい行を間に外すか削除の印を付けたとき、ほかの行の受け入れがその行を捨て、後から保存した行が店に残って画面から消えた。捨てる新しい行として去るのを、組み立ての記録が無い・最後の組み立てが外した・渡された保存に入ったのどれかのときだけにした（腕：コレクションの AcceptSaved の Discarded の 3 つの条件、受け入れの後の記録が残る行・残らない行、印のまま削除を飛ばされた行の受け入れ。列は customer-collection-* の AcceptSavedInTwoSaves、行は em-saved-rows の one-by-one-*・rebuild-left-out-*・skipped-*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "cancel-edit", "accept-saved", "remove", "rebuild"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは組み立ての記録を消して行を保存済みか新しい行にする入口で、記録の有無で分かれる受け入れの枝を通らない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build", "across-restore"),
+                    []
+                )
+            ),
+            EditModelAnswerOnly(
+                "editmodel-saved-deletion-settled",
+                "削除を保存して画面に残る根・単一の子は、開いた行の編集を打ち切らず、後の CancelEdit が店に無い行を変更なしで画面へ戻し、MarkAdded は自分だけを新しい行にして下の行を更新のまま残し、次の保存が競合で失敗した。親の AcceptChanges は消えた行の保存先の値を覚えたままで、参照チェックが店に無い行を照会した。残る行の決着を 1 か所（SettleSavedDeletion）にし、行の編集の打ち切り・保存先の値と記録の忘却・下の追跡の解放をそろえ、後の MarkAdded が下の行ごと挿入するようにした（腕：AcceptSaved の削除の 4 つの枝＝飛ばした・追跡中・Removed のまま・取り消し済み、単一の子の AcceptChanges、RowState の setter と MarkAdded の印の有無、読み直し・ほかの状態で印を忘れる枝。列は root-saved・profile-saved の段 4 の CE・MT、行は deleted-root-*・single-deleted-*・accept-changes-on-deleted-root-forgets）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("load", "edit", "cancel-edit", "accept-saved", "remove", "rebuild"),
+                    []
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build", "across-restore"),
+                    []
+                )
+            ),
+            EditModelAnswerOnly(
+                "editmodel-move-between-parents",
+                "一覧から外した行を別の親の一覧へ入れても、元の一覧の削除の追跡と Removed の状態が残り、移した先も元も行を削除として組み立てて行が消えた。行が自分を追跡する一覧を知り、親を持つ場所へ入れるときに追跡を全部解いて外す前の状態へ戻すようにした。組み立ての後に移した行は、組み立てた場所（一覧か単一の子の印）を覚え、その場所の受け入れだけが決着させる。単一の子を先に移してから元の親を null にすると、移した先の親まで消えていたのも直した。先に移した先へ足してから元の一覧から外すと、移した行が削除として消えたのも、元の一覧が別の場所へ移った行を手放すだけにして直し、外部キーを直さない移動は行を更新の印にして保存が名指しで断るようにした（腕：IsHeldElsewhere の別の親・同じ親の別の一覧・親の無い一覧に見せただけの行、SetChildren の外れる一覧がもう別の親の下にある枝、外し方 5 つ＝Remove・置き換え・Clear・一覧の差し替え・追跡しない外し方、StaysElsewhere と SetParentModel の更新の印。CancelRemovals を呼ぶ入口＝InsertItem・SetItem・親を得た一覧・SetChild、親の無い一覧、SettleMovedRows を呼ぶ 4 か所＝受け入れ・差し替えた一覧・削除した親・下の追跡の解放、SettleTakenRow の追跡中・画面の行・捨てる行。列は line-* の MV・MF、行は move-*・shown-in-*・list-replaced-*・single-moved-*・single-taken-* と、CodegenCases の exec-edit-model-rings* の edit-model-two-lists-of-one-parent）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("edit", "cancel-edit", "accept-saved", "remove", "rebuild"),
+                    [
+                        Out(
+                            "load",
+                            Accept(
+                                    "読み込みは新しい一覧へ新しい EditModel を入れるか、親を組み直すだけで、ほかの一覧が追跡している行を入れない"
+                                )
+                                .Within(EditModelWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build", "across-restore"),
+                    []
+                )
+            ),
+            EditModelAnswerOnly(
+                "editmodel-stored-key-edited",
+                "保存済みの行の主キーを画面でほかの行のキーへ打ち直すと、保存がほかの行を黙って書き換えるか消した。主キーは UPDATE の SET に入らず行を探すのに使われるので、保存用の組み立てが型・列・元の値・今の値を名指して断り、Validate が同じ列の入力欄のエラーにするようにした。値が変わったかの判定を ConfirmedValueEquals の 1 か所にし、DateTimeOffset の時差だけの編集が捨てられていたのも直した（腕：HasStoredRow の新しい行・MarkAdded の行・捨てる新しい行、IsEditedKey の主キーでない列・バイナリの内容・時差、RefuseEditedKey の削除の印の行と複数の列、ValidateSelf の必須のエラーが先の枝、ConfirmedValueEquals を呼ぶ setter・EditsMadeSinceApplied・RestoreEditsMadeSinceApplied の 3 か所と値オブジェクトの中、AcceptBindingInput の画面に出ていた文字列〔FindStoredKeyInput の保存済みでない行・キーでない列・正規化の後に違う入力・読み込みと RevertInput の間〕。画面に出ていた文字列は、前後の空白や 2 桁の年のように変換が元の値を作れなくても、保存済みのキーそのものへ戻す。列は全部の群の表明 13、行は em-saved-rows の key-edited-* と CodegenCases の exec-edit-model-stored-values*）",
+                AxisAnswer.Cross(
+                    "operation-sequence",
+                    In("load", "edit", "cancel-edit", "accept-saved", "remove", "rebuild"),
+                    []
+                ),
+                AxisAnswer.Cross(
+                    "crossing",
+                    In("within-build", "across-build", "across-restore"),
+                    []
                 )
             ),
         ];

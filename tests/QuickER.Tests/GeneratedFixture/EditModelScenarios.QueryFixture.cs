@@ -119,6 +119,15 @@ public sealed class EditModelScenarioTests
     [MemberData(nameof(RingIds))]
     public Task Ring(string id) => EditModelScenarioRows.Rings[id].Input.Run();
 
+    /// <summary>em-saved-rows の行の Id</summary>
+    public static TheoryData<string> SavedRowsIds => EditModelScenarioRows.SavedRows.Ids();
+
+    [Theory(
+        DisplayName = "[EM] 受け入れは保存に入った行だけを決着させ、親の間を移した行は消さずに更新する"
+    )]
+    [MemberData(nameof(SavedRowsIds))]
+    public Task SavedRows(string id) => EditModelScenarioRows.SavedRows[id].Input.Run();
+
     /// <summary>em-notify の行の Id</summary>
     public static TheoryData<string> NotificationIds => EditModelScenarioRows.Notifications.Ids();
 

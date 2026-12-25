@@ -492,7 +492,7 @@ In package-reference mode, all three ship inside the `QuickER.Runtime` package.
 | Static class | Members | First argument |
 |---|---|---|
 | `ValueObjectValidationMessages` | `MaxLengthExceeded` / `ScaleExceeded` / `PrecisionExceeded` / `ValueRequired` / `DigitsExceeded` / `OutOfRange` / `InvalidCharacters` / `InvalidEmailAddress` / `InputNotConvertible` / `ValueNotDeclared` | The display name |
-| `EditModelMessages` | `Required` / `ParseFailed` / `DuplicateValue` / `JoinValueObjectErrors` | The confirmed-value property name, or the list of them, on the first three |
+| `EditModelMessages` | `Required` / `StoredKeyEdited` / `ParseFailed` / `DuplicateValue` / `JoinValueObjectErrors` | The confirmed-value property name, or the list of them, on the first four |
 | `GeneratedDisplayNames` | `Resolve` | The member name (it resolves the display name of entities, edit-model properties, and value objects alike) |
 
 The per-type partials are `OnValidate` on a value object, plus `GetDefinedInstance` / `ConvertCustomInput` covered above.

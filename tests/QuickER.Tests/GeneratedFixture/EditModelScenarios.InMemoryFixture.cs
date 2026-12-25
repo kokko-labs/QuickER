@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using AwesomeAssertions;
 using AwesomeAssertions.Execution;
 using Xunit;
@@ -45,6 +46,13 @@ public sealed class EditModelScenarioTests
 
     /// <summary>em-helper-parity（値オブジェクトでない変換）の行の Id</summary>
     public static TheoryData<string> HelperParityIds => EditModelScenarioRows.HelperParities.Ids();
+
+    /// <summary>em-saved-single-rows の行の Id</summary>
+    public static TheoryData<string> SavedSingleIds => EditModelScenarioRows.SavedSingles.Ids();
+
+    [Theory(DisplayName = "[EM] 削除を保存した単一の子と、親の間を移した単一の子の決着")]
+    [MemberData(nameof(SavedSingleIds))]
+    public Task SavedSingle(string id) => EditModelScenarioRows.SavedSingles[id].Input.Run();
 
     [Theory(
         DisplayName = "[EM] setter の助けは同じ列の生成の setter と同じ結果を作る（値オブジェクトでない変換）"
