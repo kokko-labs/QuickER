@@ -11,6 +11,7 @@
 - 流れたテストが 0 件なら MTP は終了コード 8 で失敗にする（スキップは流れた数に入る）。ワークフロー・スクリプトの `dotnet test` はどれも 0 件にならない絞り込みだけを使い、0 件を許す `--ignore-exit-code 8` は付けない（0 件は絞り込みの誤り）。
 - ワークフローは最上位の env に `TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"` を持つ（MTP は既定で利用状況を送る。`dotnet stryker` も中で MTP のテストを流すので同じ）。
 - CI の Windows のテストは 3 つのジョブに分ける：build-and-test が QuickER.Tests を（全体のビルドの後・`--no-build`）、integration-tests-windows-sync と integration-tests-windows-rest が Integration を（どちらも Integration の csproj だけをビルドした後・`--no-build`）並走で流す。1 つのジョブで `QuickER.slnx` を流すと 2 つのプロジェクトが同時に始まって 4 コアを取り合い、遅いランナーではジョブの上限 30 分に収まらなかった（2026-11-21）。Integration を 1 つのジョブにしても、遅いランナーでテストの段が 27 分で打ち切られた（2026-11-22・4,300 件中 4,049 件）ので、さらに 2 つに分けた。
+  - build-and-test の上限は 45 分（ほかの 4 つのジョブは 30 分）：ビルド・QuickER.Tests・パッケージの確認を 1 つのジョブで流すので、遅いランナーでは 25〜26 分かかり、テストが全部通った後のパッケージの確認の途中で 30 分の打ち切りになった（2026-12-26・テストの段 22 分）。遅いランナーで 40 分に近づいたら、上限を延ばさずにジョブを分ける。
   - Integration は QuickER.Tests を参照せず（共有の部品はソースを Compile のリンクで取り込む）、ほかのプロジェクトの出力も読まない（`QuickER.slnx` はリポジトリの根を探す目印に使うだけ）ので、Integration だけのビルドで流せる。`-TestsOnly` の手順は build-and-test の全体のビルドに入る Integration を使う。
   - 2 つのジョブの絞り込みは同じ 1 つの項の肯定と否定（`FullyQualifiedName~QuickER.Tests.Integration.GeneratedRuntime.Sync` とその `!~`）で、どのテストもちょうど 1 回流れる。テストのクラス・名前空間の名前が変わっても抜けも重なりも出ず、崩れるのは 2 つのジョブの釣り合いだけ。式を変えるときは両方を同時に変える。行列（matrix）にしないのは、ガードが 2 つの式をジョブの本体から読むため。
   - 見込み（2026-11-21〜22 の TRX の和から。ジョブ＝準備＋Integration だけのビルド＋テスト＋保存。テストの段＝和 ÷ 実効の並列度 3.6 か、いちばん長いクラスの直列のどちらか長い方。遅いランナーはテストの時間の和が速いランナーの約 3 倍）：
