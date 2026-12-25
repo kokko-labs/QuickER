@@ -13,11 +13,26 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
 
 - 同期のダイアログの「SQL を保存」（`SaveScriptCommand`）は、画面のスクリプトを実行せずにファイルへ書く。実行器と取込を呼ばず、差分を変えず、ダイアログを閉じない。
 - 保存できるのは、再計算・実行の最中でなく、画面にスクリプトがあるときだけ（`CanSaveScript`）。コマンドの本体も同じ判定で断る。
-- 作り直す表・破壊的な変更・計画の警告のどれかがあれば、保存先を選ぶ前に警告つきで 1 回確かめる。詳細は実行の確認と同じ `BuildConfirmDetails` で組み、文言を写さない。
+- 作り直す表・破壊的な変更・計画の警告のどれかがあれば、保存先を選ぶ前に警告つきで 1 回確かめる。詳細は実行の確認と同じ `BuildConfirmDetails` で組み、文言を写さない（破壊的な変更の数え方は「破壊的な変更の知らせ」）。
 - ファイルの先頭にも同じ警告を英語で書く（`BuildEnglishDetails`＝同じ関数を UI 言語だけ中立にして呼び、必ず元へ戻す。間に `await` やダイアログをはさまない）。
 - 書く内容（スクリプト・警告・破壊的な変更の有無）は、確認を出す前に 1 度に決める。確認の後に読み直すと、確認が出ている間の選択の変更で、確かめたものと違うスクリプトや、警告の抜けたスクリプトを書く。
 - 書き込みに失敗したらモーダルで知らせ、既存のファイルは元のまま残る（`src/QuickER.Provider/CLAUDE.ddl-names.md`「同期スクリプトのファイルの書き出し（SyncScriptFile）」）。
 - ガード：`ImportSyncTests`（組の不変条件 15〜18 と行 `sync-dialog-save-*`）・`SchemaSyncDialogViewTests`（ボタンの配線と有効・無効）。mutation 実証済み。
+
+## 破壊的な変更の知らせ
+
+- 実行と保存の確認は、流すスクリプトに破壊的な変更（削除・型の変更）が残れば、作り直す表の有無に依らず要約でそう知らせ、消える表と列を詳細で名指しする。作り直しの文だけを出すと、SQLite で表や列の削除が知らされずに流れる。
+- 数えるのは、選んだ破壊的な変更のうち計画に残ったもの（`PlannedDestructiveItems`）。計画が外した変更は流れないので数えない。列の変更は、計画が NULL 許容化だけを外して型の変更を代わりの項目で流すことがあるので、同じ列の変更が文に残っていれば数える。
+- 計画が選んだ変更を全部外して流すスクリプトが無いときは、外した変更と理由をステータス行に続ける（`DescribeEmptyScript`）。
+- ガード：`ImportSyncTests`（組の不変条件 20 と行 `sync-dialog-destructive-*`・`sync-dialog-execute-column-drops-excluded-by-plan-are-not-listed-as-losses`・`sync-dialog-execute-with-every-change-excluded-tells-why`）。mutation 実証済み。
+
+## 外した変更の引き継ぎ
+
+- 利用者が選択を外した変更（全解除を含む）は、ダイアログを閉じるまで、差分の取り直しをまたいで外れたままにする（`DeselectedChanges`）。取り直しは差分の項目を作り直すので、控えないと、外した変更が次の実行で知らないうちに流れる。
+- 控えは変更の種類・表・列・制約の名前の鍵で持ち、型や説明の中身を入れない（取り直しの間に中身だけが変わっても、外したままにする）。入れ直した変更は控えから消す。
+- 引き継ぐのは外す向きだけ。既定で外れている変更（破壊的な変更・列の並べ替え）は、利用者が入れていても取り直しで外れる（黙って選ばない）。
+- 控えは選択の購読より先に当てる（当てるたびにプレビューを作り直さない）。
+- ガード：`ImportSyncTests`（組の不変条件 19 と行 `sync-dialog-deselected-*`・`sync-dialog-select-all-clears-deselected-changes`・`sync-dialog-change-off-by-default-is-not-counted-as-deselected`・`sync-dialog-each-change-deselected-alone-stays-alone`）。mutation 実証済み。
 
 ## 同期先の名前
 
@@ -68,7 +83,7 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
   - 「参照」「新規作成」のコマンドは、画面でボタンが出ているときだけ実行できる（参照は `ShowFilePath`＝SQLite・新規作成は `ShowCreateNewFile`。方言の切り替えで両方の CanExecute を通知する）。実行できると、画面に出ていない方言の接続設定にファイルのパスを書く。組の不変条件 15。
   - 確定して閉じるのは結果が入ったときだけ。SQLite の新規作成のファイルは OK で確定するまで作らず、作った後に掴まない（`src/QuickER.Provider.Sqlite/CLAUDE.md`「ファイルを掴まない接続」）。
 - DB 取込（`DbImportCommandService`）は、図を高々 1 回だけ、取込が成功し・確認が要らないか承認され・図を読んだ時点と置き換える時点の世代が同じときだけ置き換える。終端の通知はちょうど 1 件（取り消し・確認を断ったときは 0 件）で、失敗はモーダル。確認は未保存なら警告つき。
-  - 確認が要らないのは `DiagramReplacementCheck.CanSkipConfirmation` が真のとき（失うものが無いか構造が同じで、壊れるクエリも説明の上書きも無い）。未保存の変更があっても、構造が同じならこの判定で確認を省く（未保存かどうかは「失うものが無い」の枝だけが見る）。行 `import-dirty-same-structure-skips-confirmation-and-replaces`。
+  - 確認が要らないのは `DiagramReplacementCheck.CanSkipConfirmation` が真のとき（失うものが無いか構造が同じで、壊れるクエリ・説明の上書き・落ちる線と表・種類の変わる線のどれも無い。名指しする物は `src/QuickER.Provider/CLAUDE.sync-diff.md`「DB の取り直しのマージ」）。未保存の変更があっても、構造が同じならこの判定で確認を省く（未保存かどうかは「失うものが無い」の枝だけが見る）。行 `import-dirty-same-structure-skips-confirmation-and-replaces`。
 - DB 同期は接続を確定した時点の図を目標にし、世代は比べない（確認を挟まずに図を 1 回読むだけ。「確認の間に変わった図」は取込だけ）。
 - 同期のダイアログ（`SchemaSyncDialogViewModel`）は、実行中は閉じられず、最中は操作を受け付けない（最中に始めた再計算は DB を読み直さない）。確認を断ったら実行器を呼ばず、実行の結果はモーダル 1 件で知らせてから差分を取り直す。取り直しに失敗したら差分とスクリプトを残さない（古いスクリプトを流さない）。
   - 自動で閉じるのは、コミットし、取り直しが成功し、差分が 0 件のときだけ。取り直しの失敗も差分を空にするので、件数だけで閉じると、成功のモーダルの直後に失敗の理由（ステータス行）ごと黙って閉じる。コミットの後の取り直しの失敗は閉じずに `ShowError`（`SchemaSync_RefreshAfterCommitFailedMessage`）で知らせる（`RefreshCoreAsync` が失敗の例外を返す）。

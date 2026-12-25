@@ -85,6 +85,10 @@ internal static partial class ImportSyncRows
                 .. SyncPreviewRows(),
                 .. SyncExecuteRows(),
                 .. SyncSaveRows(),
+                .. SyncSelectionRows(),
+                .. SyncDestructiveRows(),
+                .. SyncDefaultSchemaRows(),
+                .. ImportLossRows(),
             ]
         );
 

@@ -19,6 +19,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A graph save of the QuickER Repository calls every Before save hook before it writes the first row** — It used to run Before, the write and After row by row. Change a Before hook that relies on an earlier row of the same save being in the database
 - **A save hook registered for the base type (`ISaveHook<EntityBase>`) is called for the rows of every table** — You could register one before, but it was never called. If your code still registers one, check that it may run
 
+#### DB sync & DDL
+
+- **"DB Schema Sync" on SQL Server and PostgreSQL now always creates a table without a schema in `dbo` or `public`** — It used to go to the default schema of the connecting user. You need permission to create tables in `dbo` or `public`, which ordinary users do not have by default in a database created on PostgreSQL 15 or later (DDL generation is unchanged)
+
 ### Added
 
 #### Generated code
@@ -110,6 +114,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **Replacing the diagram while you are adding a relationship no longer leaves you in that mode** — It happened when a new diagram, an import, opening a file or an automatic reload replaced the diagram before you picked the first table
 - **Dialogs such as the crash report now open in front of the window you are using** — While you used a window such as AI mock generation, they could open behind it
+- **A diagram saved after deleting a column you had picked for a new column pair can be opened again** — The deleted column is now cleared from the unfinished pair, so no pair refers to a column that is not in the diagram
+- **Editing column pairs no longer fails with an error next to an unnamed logical relationship with the same pairs** — It happened while QuickER was refusing the edit. The status bar now shows the reason
 
 #### DB sync & DDL
 
@@ -122,6 +128,19 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Renaming a foreign key in a schema sync no longer risks losing it** — When a name clash or a type mismatch keeps the new foreign key from being created, the old one is no longer dropped, and the confirmation tells you. When you select only the drop, it still runs
 - **Moving a unique constraint to other columns, or swapping its columns with the primary key, no longer loses uniqueness in a schema sync** — When the replacing constraint or key cannot be created, the current one stays and the confirmation tells you. Before, only the new one was left out, and the old one was still dropped or changed
 - **Oracle columns such as `UROWID(100)` are imported with their length** — The length used to be dropped, so the column showed up as a difference after every sync. A diagram imported with an earlier version now shows the length as a difference, so import it again or write the length in the diagram
+- **Schema sync no longer changes a table of the same name in the connecting user's default schema** — On SQL Server and PostgreSQL, the sync SQL now writes `dbo` or `public`. On SQL Server, syncing descriptions is no longer refused in this case either
+- **A table written as `dbo.Orders` or `public.orders` in the diagram is compared with the same table in the database** — It used to show up as one table to add and another to drop. When the diagram also has the table without the schema, schema sync names the two and refuses the diagram
+- **Importing a database again no longer removes what only the diagram holds** — Many-to-many relationships, relationships without column pairs, one-to-one relationships based on a logical unique constraint, and descriptions and constraint names on SQLite now stay. The confirmation names each relationship removed because its table or column is gone
+- **A change you deselect in "DB Schema Sync" is no longer selected again when the diff is refreshed** — It stays deselected until you close the dialog. The selection cannot be changed while a diff or a sync is running
+- **The "DB Schema Sync" confirmation now names the tables and columns to drop** — A sync that rebuilds tables on SQLite did not say that it also included drops or type changes. When every selected change is left out and there is no SQL to run, the dialog now shows the reasons
+
+#### Import and export
+
+- **Tables, relationships and columns below a row with an empty name in an Excel definition document no longer disappear silently** — The import now refuses a workbook with values left in or below such a row, and names the sheet and the row. To remove a row, delete the whole row
+
+#### Diagram files
+
+- **You can overwrite a file in a folder where you cannot change file permissions** — Saving was refused in places such as a shared folder that grants only the Modify permission. If the original file is lost partway through a save, QuickER keeps the new contents in a temporary file and tells you where it is
 
 #### AI chat & mock generation
 

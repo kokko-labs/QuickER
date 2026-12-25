@@ -159,8 +159,8 @@ internal static partial class ParityRows
                     ]
             )
             {
-                // いまの文の型は 15（セクションに入るのは 13）× 振り分ける所 4。拾い方が外れて正本が減ったら赤にする
-                MinimumCanon = 52,
+                // いまの文の型は 15（セクションに入るのは 13）× 振り分ける所 5。拾い方が外れて正本が減ったら赤にする
+                MinimumCanon = 65,
             },
             new(
                 "sync-step-switches-declarations-probe",
@@ -299,6 +299,7 @@ internal static partial class ParityRows
             "AppendStep"
         ),
         new("name-text", "src/QuickER.Provider/SqlNameText.cs", "PlanNames"),
+        new("table-schemas", "src/QuickER.Provider/Sync/StepPlanner.cs", "WithTableSchemas"),
     ];
 
     /// <summary>セクションに入らない文の型と、その理由（振り分ける所のどこにも現れない）</summary>

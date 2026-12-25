@@ -97,13 +97,13 @@
 モデルの規則は `src/QuickER.Model/CLAUDE.md`「グラフ保存の対象にしない印（ExcludeFromGraphSave）」。Excel 定義書は印を運ぶ。
 - リレーション一覧：グラフ保存の列（`TableDefinitionDocumentLayout.RelationshipGraphSaveColumn`＝11 列目・見出しは resx の `TableDoc_Header_GraphSave`）に、言語に依らない語でグラフ保存の対象にしないリレーションは `Excluded`（`GraphSaveExcludedCellValue`）、対象にするものは `Included`（`GraphSaveIncludedCellValue`）を書き、多対多は空欄で書く（多対多では印が効かない。`TableDefinitionContentBuilder.GetGraphSaveCellText`。HTML 定義書も同じ）。取込は空欄と `Included` を偽・`Excluded` を真で読み（大文字小文字を区別しない・多対多でも読む）、ほかの値は行を名指しして断る（`TableDoc_RelUnknownGraphSave`）。
 - 多対多のリレーションが保つ印は Excel の往復で消える（形式の往復のエンジンの面 `GraphSaveExcludedManyToMany`。Excel のアダプタが運ばない面として宣言し、DBML・Mermaid はグラフ保存の印の告知で説明する）。
-- マージ取込は図だけの印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`＝`importCarriesDiagramOnlyFlags: true`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。C# リバースも印を運ぶ（子の側のナビゲーションの cascade の `false`。`src/QuickER.CodeGen.CSharp/CLAUDE.md`「グラフ保存が辿る子と論理の制約の印」）。
+- マージ取込は図だけの印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`＝引数 `database` が `null`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。C# リバースも印を運ぶ（子の側のナビゲーションの cascade の `false`。`src/QuickER.CodeGen.CSharp/CLAUDE.md`「グラフ保存が辿る子と論理の制約の印」）。
 - ガード：`FormatRoundTripTests`（形の行 `graph-save-exclusion-carried-by-excel-reported-by-dbml-mermaid`＝11 列目に `Excluded`・`Included`、見出しの最後の列が備考・`graph-save-exclusion-on-many-to-many-is-blank-in-excel`／規則の行 `excel-rule-graph-save-cell-is-read-ignoring-case`・`excel-rule-cleared-graph-save-cell-reads-included-relationship`・`excel-rule-hand-written-excluded-on-many-to-many-is-read`・`excel-rule-unknown-graph-save-value-is-rejected`）・`FormatMergeTests`（行 `merge-excel-graph-save-flag-carried-by-workbook-is-kept`・`merge-excel-graph-save-flag-cleared-in-workbook-replaces-current`）。
 
 ### 同期の対象にしない印（Excel 定義書）
 モデルの規則は `src/QuickER.Model/CLAUDE.md`「同期の対象にしない印（ExcludeFromSync）」。Excel 定義書は印を運ぶ。
 - テーブル一覧：同期の列（`TableDefinitionDocumentLayout.SummarySyncColumn`＝4 列目・備考の前・見出しは resx の `TableDoc_Header_Sync`）に、言語に依らない語で同期の対象にしない表は `Excluded`（`SyncExcludedCellValue`）、対象にする表は `Included`（`SyncIncludedCellValue`）を書く（`TableDefinitionContentBuilder.GetSyncCellText` の 1 か所。HTML 定義書のテーブル一覧も同じ関数で書く）。取込は空欄と `Included` を偽・`Excluded` を真で読み（大文字小文字を区別しない）、ほかの値は行を名指しして断る（`TableDoc_SummaryUnknownSync`。読み捨てると同期の対象にしないつもりの表を同期する）。列を足したので書式バージョンを 3 へ上げた。
-- マージ取込は図だけの印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`＝`importCarriesDiagramOnlyFlags: true`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。C# リバースも印を運ぶ（クラスの `[ExcludedFromSync]`。読み方は規則の行 `csharp-rule-sync-exclusion-*`）。
+- マージ取込は図だけの印を運ぶ取込として取込の印を採る（`DiagramImportService.MergeTableDefinition`＝引数 `database` が `null`。`src/QuickER.Provider/CLAUDE.md`「論理の制約と差分」）。C# リバースも印を運ぶ（クラスの `[ExcludedFromSync]`。読み方は規則の行 `csharp-rule-sync-exclusion-*`）。
 - ガード：`FormatRoundTripTests`（形の行 `sync-exclusion-carried-by-excel-reported-by-dbml-mermaid`＝D 列に `Excluded`・`Included`、見出しの最後の列が備考、HTML の見出しの並び／規則の行 `excel-rule-sync-cell-is-read-ignoring-case`・`excel-rule-cleared-sync-cell-reads-included-table`・`excel-rule-unknown-sync-value-is-rejected`）・`FormatMergeTests`（行 `merge-excel-sync-exclusion-carried-by-workbook-is-kept`・`merge-excel-sync-exclusion-cleared-in-workbook-replaces-current`・`merge-excel-sync-exclusion-set-in-workbook-is-taken`・`merge-csharp-sync-exclusion-carried-by-code-is-kept`・`merge-csharp-sync-exclusion-cleared-in-code-replaces-current`・`merge-csharp-sync-exclusion-set-in-code-is-taken`）。
 
 ### 主キーの順序
@@ -131,10 +131,11 @@
 - ガード：`FormatRoundTripTests`（形の行 `dbml-keyword-column-names`／規則の行 `dbml-rule-single-line-skippable-block-is-not-a-column-*`）。mutation 実証済み。
 
 ## Excel 定義書の取込：名前が空の行
-- `TableDefinitionDocumentImporter.ReadColumns` は、カラム名が空の行で、説明・データ型・必須・キー・参照先・備考（3 列目〜`TableDefinitionDocumentLayout.DetailColumnCount`）のどれかに値があれば `TableDoc_ColumnMissingName`（テーブルとシートの行番号）で断る。すべて空なら表の終わりにする。No. の列は数えない（行の番号を振っただけ）。
-- 確かめずに終わりにすると、名前を消した行・カラムの下に名前なしで入力した行で、その行と後ろのカラムが黙って消える（出力は変えない）。
-- 列数の定数は出力の表の列数と同じでなければならない。列を足して定数を直し忘れると、足した列だけの行を見落とす。
-- ガード：`FormatRoundTripTests` の規則の行 `excel-rule-row-without-column-name-but-other-content-*`（3〜8 列目の 6 行）・`excel-rule-middle-row-without-column-name`・`excel-rule-row-with-only-number-ends-table` / `excel-rule-empty-row-ends-table`（No. だけの行とすべて空の行・その下の行は読まない）と、形の行 `excel-exported-workbook` の Excel の出力の期待（出力の見出しの最後の列が定数と一致）。mutation 実証済み。
+- テーブル一覧・リレーション一覧・詳細シートは、名前の無い最初の行を表の終わりとし、`TableDefinitionDocumentImporter.EnsureTableEndsAt` の 1 か所が、その行とそれより下の行の、表の列の範囲に値が無いことを確かめる。その行に値があれば名前が無いこと（`TableDoc_SummaryMissingTableName`・`TableDoc_RelMissingTableName`・`TableDoc_ColumnMissingName`）、下の行にあれば空の行の下に値があること（`TableDoc_ValuesBelowEmptyRow`＝シートと 2 つの行番号）で断る。
+- No. の列（行の番号を振っただけ）・空白だけのセル・表の列より右の値は数えない。空の行を読み飛ばして続けることもしない（消した行が意図した削除かを決められない）。
+- 確かめずに終わりにすると、中身だけを消した 1 行より下のテーブル・リレーション・カラムが黙って図から消える（出力は変えない）。
+- 列数の定数（`TableDefinitionDocumentLayout` の `SummaryColumnCount`・`RelationshipColumnCount`・`DetailColumnCount`）は出力の表の列数と同じでなければならない。列を足して定数を直し忘れると、足した列だけの行を見落とす。
+- ガード：`FormatRoundTripTests` の規則の行 `excel-rule-row-without-column-name-but-other-content-*`（3〜8 列目の 6 行）・`excel-rule-middle-row-without-column-name`・`excel-rule-row-with-only-number-ends-table` / `excel-rule-empty-row-ends-table`（No. だけの行とすべて空の行）と、`FormatRuleRows.ExcelRows.cs` の行（3 種類のシート × 消し方 × 消した行の位置、表の下と右に書いた値）と、形の行 `excel-exported-workbook` の Excel の出力の期待（出力の見出しの最後の列が定数と一致）。mutation 実証済み。
 
 ## 取込は主キーの列を NOT NULL で読む（Excel 定義書・C# リバース）
 - Excel 定義書の取込（`TableDefinitionDocumentImporter.ReadColumns`）と C# リバース（`CSharpReverseParser`）は、列を組んだ直後に `column.IsNullable = ColumnNullability.AllowsNull(column)` で NULL 許容の印を決め直す。必須のセルが空の主キーの行・型に `?` の付いた主キーのプロパティ（`[Key] int?`。生成コードは出さず、手書きのコードだけが持つ）も NOT NULL になる。

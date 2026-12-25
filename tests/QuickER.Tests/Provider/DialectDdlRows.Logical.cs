@@ -1,3 +1,4 @@
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using static QuickER.Tests.Provider.DdlModel;
@@ -58,14 +59,19 @@ internal static partial class DialectDdlRows
         };
 
     /// <summary>実の制約は出し、論理の外部キー・一意制約はどの方言も出さない</summary>
-    private static DialectDdlRow LgOrdersExpect(this DialectDdlRow row) =>
-        row.ExpectAll(e =>
-            e.Lines(
-                    "fk orders FK_orders_customers (customer_id) -> customers (id)*",
-                    "uq orders UQ_orders_customer (customer_id)*"
-                )
-                .NoLines("fk orders * (ref_id) *", "uq orders * (ref_id)*")
-                .NoText("*FK_orders_ref*", "*UQ_orders_ref_id*")
+    private static DialectDdlRow LgOrdersExpect(this DialectDdlRow row, bool sync) =>
+        row.ExpectWithDialect(
+            DialectNames.All,
+            (d, e) =>
+                e.Lines(
+                        $"fk {TsName(sync, d, "orders")} FK_orders_customers (customer_id) -> {TsName(sync, d, "customers")} (id)*",
+                        $"uq {TsName(sync, d, "orders")} UQ_orders_customer (customer_id)*"
+                    )
+                    .NoLines(
+                        $"fk {TsName(sync, d, "orders")} * (ref_id) *",
+                        $"uq {TsName(sync, d, "orders")} * (ref_id)*"
+                    )
+                    .NoText("*FK_orders_ref*", "*UQ_orders_ref_id*")
         );
 
     private static IEnumerable<DialectDdlRow> LogicalRows() =>
@@ -82,7 +88,7 @@ internal static partial class DialectDdlRows
                         return new ErDiagram { Entities = tables, Relationships = links };
                     }
                 )
-                .LgOrdersExpect(),
+                .LgOrdersExpect(sync: false),
             DialectDdlRow
                 .Ddl(
                     "ddl-logical-names-do-not-shift-real-names",
@@ -144,6 +150,6 @@ internal static partial class DialectDdlRows
                         return new DdlSyncDiff([], [], tables, links);
                     }
                 )
-                .LgOrdersExpect(),
+                .LgOrdersExpect(sync: true),
         ];
 }

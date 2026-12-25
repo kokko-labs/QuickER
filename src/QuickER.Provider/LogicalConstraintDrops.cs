@@ -39,13 +39,15 @@ internal sealed class LogicalConstraintDrops
     /// <summary>図の論理の制約から照合のキーを集める</summary>
     /// <param name="entities">図の表（論理の制約を取り除く前）</param>
     /// <param name="relationships">図のリレーション（論理の制約を取り除く前）</param>
+    /// <param name="defaultSchema">DB の取込が表の名前から省く既定のスキーマ（宣言しない方言は <c>null</c>。差分の項目は DB の綴りで表を書く）</param>
     /// <remarks>
     /// 親子・列を解決できない論理のリレーション（多対多・列ペア 0 件を含む）と、構成列を解決できない論理の一意制約は数えない
     /// （DB の外部キー・一意制約と同じ列を持つと言えない）。
     /// </remarks>
     public static LogicalConstraintDrops Collect(
         IReadOnlyList<Entity> entities,
-        IReadOnlyList<Relationship> relationships
+        IReadOnlyList<Relationship> relationships,
+        string? defaultSchema
     )
     {
         // 鍵は SchemaNames.Key で正規化した名前から組むので、集合は序数で比べる
@@ -59,7 +61,13 @@ internal sealed class LogicalConstraintDrops
             )
         )
         {
-            foreignKeys.Add(ForeignKeyKey(fk.Child.TableName, fk.Parent.TableName, fk.ColumnPairs));
+            foreignKeys.Add(
+                ForeignKeyKey(
+                    DefaultSchemaTables.WithoutDefaultSchema(fk.Child.TableName, defaultSchema),
+                    DefaultSchemaTables.WithoutDefaultSchema(fk.Parent.TableName, defaultSchema),
+                    fk.ColumnPairs
+                )
+            );
         }
 
         foreach (var entity in entities)
@@ -71,7 +79,15 @@ internal sealed class LogicalConstraintDrops
                     && constraint.TryResolveColumnNames(entity, out var columns)
                 )
                 {
-                    uniqueConstraints.Add(UniqueConstraintKey(entity.TableName, columns));
+                    uniqueConstraints.Add(
+                        UniqueConstraintKey(
+                            DefaultSchemaTables.WithoutDefaultSchema(
+                                entity.TableName,
+                                defaultSchema
+                            ),
+                            columns
+                        )
+                    );
                 }
             }
         }

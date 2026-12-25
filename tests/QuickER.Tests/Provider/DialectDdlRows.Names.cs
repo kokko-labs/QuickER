@@ -974,11 +974,13 @@ internal static partial class DialectDdlRows
                         new SyncPlanContext { LiveEntities = [], LiveRelationships = [] }
                     )
                 )
-                .ExpectAll(e =>
-                    e.NoException()
-                        .Exact(DialectDdlOutputs.Warnings, "TableWithoutColumns empty")
-                        .Lines("table orders")
-                        .NoLines("table empty")
+                .ExpectWithDialect(
+                    DialectNames.All,
+                    (d, e) =>
+                        e.NoException()
+                            .Exact(DialectDdlOutputs.Warnings, "TableWithoutColumns empty")
+                            .Lines($"table {TsWritten(d, "orders")}")
+                            .NoLines("table *empty")
                 ),
             DialectDdlRow
                 .SyncPlan(
@@ -1598,7 +1600,7 @@ internal static partial class DialectDdlRows
     /// 既定の制約名が方言の上限を超える図の期待：主キー 2・一意制約 1・外部キー 2 が方言の上限に収めた既定名（ConstraintNames で求める）で
     /// 現れ、上限のある方言では縮める前の名前がどこにも現れない
     /// </summary>
-    private static void LnExpect(string dialect, DdlExpect e)
+    private static void LnExpect(bool sync, string dialect, DdlExpect e)
     {
         var limit = IdentifierLengthLimits.ForDbms(dialect);
         var unlimited = IdentifierLengthLimit.Unlimited;
@@ -1627,11 +1629,11 @@ internal static partial class DialectDdlRows
         var unique = UniqueConstraint.SynthesizeName(child, ["bill_id", "ship_id"], limit);
 
         e.Lines(
-            $"pk {parent} {ConstraintNames.PrimaryKey(parent, limit)} (id)*",
-            $"pk {child} {ConstraintNames.PrimaryKey(child, limit)} (id)*",
-            $"uq {child} {unique} (bill_id, ship_id)*",
-            $"fk {child} {bill.Name} (bill_id) -> {parent} (id)*",
-            $"fk {child} {ship.Name} (ship_id) -> {parent} (id)*"
+            $"pk {TsName(sync, dialect, parent)} {ConstraintNames.PrimaryKey(parent, limit)} (id)*",
+            $"pk {TsName(sync, dialect, child)} {ConstraintNames.PrimaryKey(child, limit)} (id)*",
+            $"uq {TsName(sync, dialect, child)} {unique} (bill_id, ship_id)*",
+            $"fk {TsName(sync, dialect, child)} {bill.Name} (bill_id) -> {TsName(sync, dialect, parent)} (id)*",
+            $"fk {TsName(sync, dialect, child)} {ship.Name} (ship_id) -> {TsName(sync, dialect, parent)} (id)*"
         );
 
         if (!limit.IsUnlimited)
@@ -1657,7 +1659,10 @@ internal static partial class DialectDdlRows
                     F.ConstraintName,
                     LnDiagram
                 )
-                .ExpectWithDialect([.. LnLimitedDialects, Sl], LnExpect),
+                .ExpectWithDialect(
+                    [.. LnLimitedDialects, Sl],
+                    (d, e) => LnExpect(sync: false, d, e)
+                ),
             DialectDdlRow
                 .SyncDiff(
                     "sync-add-table-long-default-names-are-shortened",
@@ -1672,7 +1677,7 @@ internal static partial class DialectDdlRows
                         return new DdlSyncDiff([], [], diagram.Entities, diagram.Relationships);
                     }
                 )
-                .ExpectWithDialect(LnLimitedDialects, LnExpect),
+                .ExpectWithDialect(LnLimitedDialects, (d, e) => LnExpect(sync: true, d, e)),
         ];
 
     /// <summary>形ごとの行（9 形・SQL Server だけ）</summary>

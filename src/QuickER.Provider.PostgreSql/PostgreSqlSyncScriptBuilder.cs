@@ -42,6 +42,19 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         "This file is encoded in UTF-8. Set the client encoding to UTF8 (psql: PGCLIENTENCODING=UTF8); with another encoding the script can be refused.",
     ];
 
+    // ---------------- 表の名前 ----------------
+
+    /// <summary>SQL に書く表の名前（修飾の無い名前の表は、既定のスキーマを付けて書く）</summary>
+    /// <remarks>
+    /// 表を書く文は、どれもこれか <see cref="TableInLiteral"/> を通す。理由は <see cref="SyncStep.TableSchema"/>。
+    /// </remarks>
+    private static string Table(string? schema, string tableName) =>
+        PgIdentifier.Quote(SyncStep.WrittenTableName(schema, tableName));
+
+    /// <summary>動的 SQL の文字列リテラルの中へ書く表の名前（名前は <see cref="Table"/> と同じ）</summary>
+    private static string TableInLiteral(string? schema, string tableName) =>
+        PgIdentifier.QuoteForDynamicSql(SyncStep.WrittenTableName(schema, tableName));
+
     // ---------------- 各種 DDL ----------------
 
     /// <summary>CREATE TABLE 文（主キー制約・一意制約を含む）を生成する</summary>
@@ -52,13 +65,14 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendCreateTable(StringBuilder sb, CreateTableStep step)
     {
         var e = step.Definition;
-        sb.AppendLine($"CREATE TABLE {PgIdentifier.Quote(step.TableName)} (");
+        var table = Table(step.TableSchema, step.TableName);
+        sb.AppendLine($"CREATE TABLE {table} (");
 
         // 列定義の末尾カンマ判定に「後続制約行の有無」が必要なため、制約行を先に組み立てる
         var constraintLines = TableConstraintLineBuilder.Build(
             e,
             step.TableName,
-            PgIdentifier.Quote(step.TableName),
+            table,
             PgIdentifier.QuoteSimple,
             name => $"\"{PgIdentifier.Escape(name)}\"",
             step.UniqueConstraintNames,
@@ -105,7 +119,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         // 採番の定義は図に無い＝ここで足すのは普通の列。扱いの表が注記とする方言だけ書き添える
         IdentityColumnComment.Append(sb, col, string.Empty, DialectName, UnsupportedFeature.Sync);
         sb.AppendLine(
-            $"ALTER TABLE {PgIdentifier.Quote(step.TableName)} "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                 + $"ADD COLUMN {PgIdentifier.QuoteSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)};"
         );
     }
@@ -122,7 +136,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendAlterColumn(StringBuilder sb, AlterColumnStep step)
     {
         var col = step.Column;
-        var table = PgIdentifier.Quote(step.TableName);
+        var table = Table(step.TableSchema, step.TableName);
         var column = PgIdentifier.QuoteSimple(col.Name);
         var usingClause = NeedsUsingCast(step.OldColumn?.DataType, col.DataType)
             ? $" USING {column}::{col.DataType}"
@@ -133,7 +147,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
             // ALTER COLUMN … TYPE は COLLATE を書かなければ照合順序を新しい型の既定へ戻す。実行時に列の照合順序を読み、
             // 型の既定と違うときだけ書き添える（表は ALTER TABLE と同じ 1 つの表に to_regclass で絞る）。
             // COLLATE は USING より前に書く構文
-            var dynamicTable = PgIdentifier.QuoteForDynamicSql(step.TableName);
+            var dynamicTable = TableInLiteral(step.TableSchema, step.TableName);
             var body = new StringBuilder();
             body.AppendLine("DECLARE coll text;");
             body.AppendLine("BEGIN");
@@ -198,7 +212,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendDropPrimaryKey(StringBuilder sb, DropPrimaryKeyStep step)
     {
         // クォートした名前を EXECUTE の文字列リテラルへ埋めるため、リテラルエスケープ込みのヘルパーを通す
-        var table = PgIdentifier.QuoteForDynamicSql(step.TableName);
+        var table = TableInLiteral(step.TableSchema, step.TableName);
 
         // 旧主キーの制約名はシステムカタログを逆引きして特定し、見つかったときだけ DROP する
         var body = new StringBuilder();
@@ -250,7 +264,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
 
         var pkCols = string.Join(", ", pks.Select(PgIdentifier.QuoteSimple));
         sb.AppendLine(
-            $"ALTER TABLE {PgIdentifier.Quote(step.TableName)} ADD CONSTRAINT \"{PgIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, IdentifierLimit))}\" "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT \"{PgIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, IdentifierLimit))}\" "
                 + $"PRIMARY KEY ({pkCols});"
         );
     }
@@ -275,7 +289,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         );
         var cols = string.Join(", ", step.Columns.Select(PgIdentifier.QuoteSimple));
         sb.AppendLine(
-            $"ALTER TABLE {PgIdentifier.Quote(step.TableName)} ADD CONSTRAINT \"{PgIdentifier.Escape(name)}\" "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT \"{PgIdentifier.Escape(name)}\" "
                 + $"UNIQUE ({cols});"
         );
     }
@@ -293,7 +307,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
             IdentifierLimit
         );
         sb.AppendLine(
-            $"ALTER TABLE {PgIdentifier.Quote(step.TableName)} "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                 + $"DROP CONSTRAINT \"{PgIdentifier.Escape(name)}\";"
         );
     }
@@ -302,7 +316,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendDropColumn(StringBuilder sb, DropColumnStep step)
     {
         sb.AppendLine(
-            $"ALTER TABLE {PgIdentifier.Quote(step.TableName)} "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                 + $"DROP COLUMN {PgIdentifier.QuoteSimple(step.ColumnName)};"
         );
     }
@@ -310,7 +324,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     /// <summary>DROP TABLE（テーブル削除）文を生成する</summary>
     protected override void AppendDropTable(StringBuilder sb, DropTableStep step)
     {
-        sb.AppendLine($"DROP TABLE {PgIdentifier.Quote(step.TableName)};");
+        sb.AppendLine($"DROP TABLE {Table(step.TableSchema, step.TableName)};");
     }
 
     /// <summary>外部キー制約を追加する ALTER TABLE 文を生成する</summary>
@@ -340,9 +354,9 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         );
 
         sb.AppendLine(
-            $"ALTER TABLE {PgIdentifier.Quote(childTbl)} ADD CONSTRAINT \"{PgIdentifier.Escape(fkName)}\" "
+            $"ALTER TABLE {Table(step.TableSchema, childTbl)} ADD CONSTRAINT \"{PgIdentifier.Escape(fkName)}\" "
                 + $"FOREIGN KEY ({childColumnList}) "
-                + $"REFERENCES {PgIdentifier.Quote(parentTbl)} ({parentColumnList}){referentialActions};"
+                + $"REFERENCES {Table(step.ParentTableSchema, parentTbl)} ({parentColumnList}){referentialActions};"
         );
     }
 
@@ -360,7 +374,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         if (!string.IsNullOrWhiteSpace(step.Name))
         {
             sb.AppendLine(
-                $"ALTER TABLE {PgIdentifier.Quote(childTbl)} "
+                $"ALTER TABLE {Table(step.TableSchema, childTbl)} "
                     + $"DROP CONSTRAINT IF EXISTS \"{PgIdentifier.Escape(step.Name)}\";"
             );
             return;
@@ -374,15 +388,15 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         body.AppendLine("    FROM pg_constraint con");
         // 親子とも ALTER TABLE と同じ 1 つの表に絞る（別スキーマの同名の表を取り違えない・表が無ければ NULL で何もしない）
         body.AppendLine(
-            $"    WHERE con.contype = 'f' AND con.conrelid = to_regclass('{PgIdentifier.QuoteForDynamicSql(childTbl)}')"
+            $"    WHERE con.contype = 'f' AND con.conrelid = to_regclass('{TableInLiteral(step.TableSchema, childTbl)}')"
         );
         body.AppendLine(
-            $"        AND con.confrelid = to_regclass('{PgIdentifier.QuoteForDynamicSql(parentTbl)}');"
+            $"        AND con.confrelid = to_regclass('{TableInLiteral(step.ParentTableSchema, parentTbl)}');"
         );
         body.AppendLine("    IF fk_name IS NOT NULL THEN");
         body.AppendLine(
             // クォートした名前を EXECUTE の文字列リテラルへ埋めるため、リテラルエスケープ込みのヘルパーを通す
-            $"        EXECUTE 'ALTER TABLE {PgIdentifier.QuoteForDynamicSql(childTbl)} DROP CONSTRAINT ' || quote_ident(fk_name);"
+            $"        EXECUTE 'ALTER TABLE {TableInLiteral(step.TableSchema, childTbl)} DROP CONSTRAINT ' || quote_ident(fk_name);"
         );
         body.AppendLine("    END IF;");
 
@@ -398,7 +412,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     )
     {
         var newVal = DescriptionText.Normalize(step.NewDescription);
-        var target = PgIdentifier.Quote(step.TableName);
+        var target = Table(step.TableSchema, step.TableName);
         // 新値が空なら IS NULL で説明を削除、それ以外は文字列リテラルで設定する
         var isClause = !DescriptionText.IsPresent(newVal)
             ? "NULL"
@@ -414,7 +428,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     {
         var newVal = DescriptionText.Normalize(step.NewDescription);
         var target =
-            $"{PgIdentifier.Quote(step.TableName)}.{PgIdentifier.QuoteSimple(step.ColumnName)}";
+            $"{Table(step.TableSchema, step.TableName)}.{PgIdentifier.QuoteSimple(step.ColumnName)}";
         var isClause = !DescriptionText.IsPresent(newVal)
             ? "NULL"
             : $"'{PgIdentifier.EscapeStringLiteral(newVal)}'";

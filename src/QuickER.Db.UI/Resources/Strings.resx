@@ -345,6 +345,24 @@
 
 Do you want to run this against {0}?</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmRebuildDestructive" xml:space="preserve">
+    <value>{1} table(s) will be synchronized by recreating the table and copying all rows (listed below).
+The script also contains destructive changes (drops/type changes).
+
+Do you want to run this against {0}?</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmDroppedTablesHeader" xml:space="preserve">
+    <value>Tables to drop (their rows are deleted too):</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmDroppedColumnsHeader" xml:space="preserve">
+    <value>Columns to drop (their values are deleted too):</value>
+  </data>
+  <data name="SchemaSync_SaveConfirmRebuildDestructive" xml:space="preserve">
+    <value>The SQL to save synchronizes {0} table(s) by recreating the table and copying all rows (listed below).
+It also contains destructive changes (drops/type changes).
+
+Do you want to save it to a file? This does not change the database.</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmRebuildTablesHeader" xml:space="preserve">
     <value>Tables to recreate:</value>
   </data>
@@ -543,6 +561,18 @@ Do you want to save it to a file? This does not change the database.</value>
   </data>
   <data name="Db_ImportDescriptionOverwriteWarning" xml:space="preserve">
     <value>The descriptions of {0} tables/columns will be overwritten by the imported content.</value>
+  </data>
+  <data name="Db_ImportDroppedRelationshipsWarning" xml:space="preserve">
+    <value>The following relationships will be removed because their table or column no longer exists in the database:
+{0}</value>
+  </data>
+  <data name="Db_ImportDuplicateTablesWarning" xml:space="preserve">
+    <value>The following tables will be removed because another table in the diagram is the same table in the database:
+{0}</value>
+  </data>
+  <data name="Db_ImportRetypedRelationshipsWarning" xml:space="preserve">
+    <value>The following relationships will switch between one-to-one and one-to-many to match the keys in the database:
+{0}</value>
   </data>
   <data name="Db_ImportFailed" xml:space="preserve">
     <value>Failed to import: {0}</value>

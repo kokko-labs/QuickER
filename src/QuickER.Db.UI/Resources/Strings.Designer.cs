@@ -630,6 +630,30 @@ namespace QuickER.Db.UI.Resources {
             }
         }
         
+        public static string SchemaSync_ExecuteConfirmRebuildDestructive {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmRebuildDestructive", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmDroppedTablesHeader {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmDroppedTablesHeader", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmDroppedColumnsHeader {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmDroppedColumnsHeader", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveConfirmRebuildDestructive {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveConfirmRebuildDestructive", resourceCulture);
+            }
+        }
+
         public static string SchemaSync_ExecuteConfirmRebuildTablesHeader {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmRebuildTablesHeader", resourceCulture);
@@ -953,6 +977,24 @@ namespace QuickER.Db.UI.Resources {
         public static string Db_ImportDescriptionOverwriteWarning {
             get {
                 return ResourceManager.GetString("Db_ImportDescriptionOverwriteWarning", resourceCulture);
+            }
+        }
+
+        public static string Db_ImportDroppedRelationshipsWarning {
+            get {
+                return ResourceManager.GetString("Db_ImportDroppedRelationshipsWarning", resourceCulture);
+            }
+        }
+
+        public static string Db_ImportDuplicateTablesWarning {
+            get {
+                return ResourceManager.GetString("Db_ImportDuplicateTablesWarning", resourceCulture);
+            }
+        }
+
+        public static string Db_ImportRetypedRelationshipsWarning {
+            get {
+                return ResourceManager.GetString("Db_ImportRetypedRelationshipsWarning", resourceCulture);
             }
         }
 

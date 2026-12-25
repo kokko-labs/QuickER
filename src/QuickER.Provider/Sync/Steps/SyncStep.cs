@@ -20,6 +20,29 @@ public abstract record SyncStep(StepOrigin Origin)
 {
     /// <summary>外して付け直す対（制約を外す文と付け直す文だけが持つ。対の無い文は <c>null</c>）</summary>
     public ReaddPair? Pair { get; init; }
+
+    /// <summary>
+    /// この文が変える表（外部キーの文は子の表）を SQL に書くときに付けるスキーマ。図の表名のまま書くなら <c>null</c>
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 入れるのは計画器（<see cref="StepPlanner"/>）が計画を返す直前の 1 か所で、値は、修飾の無い名前の表のスキーマ（
+    /// <see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/>＝取込が修飾の無い名前で返す表のスキーマ）。修飾の無い名前のまま書くと、
+    /// 接続の利用者の既定のスキーマがほかにあるとき、DB にもうある表では比べた表でなくそのスキーマの同じ名前の表に着き、作る表は
+    /// そのスキーマにできて、取り込み直すと図に無い表になる。修飾した名前の表・既定のスキーマの名前を宣言しない方言では <c>null</c>。
+    /// </para>
+    /// <para>
+    /// 表名（<c>TableName</c>・<c>ChildTable</c>）は図の表名のまま変えない（制約の既定名は表名から作るので、スキーマを足すと名前が変わる）。
+    /// SQL に書く名前は <see cref="WrittenTableName"/> で作る。
+    /// </para>
+    /// </remarks>
+    public string? TableSchema { get; init; }
+
+    /// <summary>SQL に書く表の名前（スキーマがあれば前に付けた、図の表名と同じ形の名前）</summary>
+    /// <param name="schema">付けるスキーマ（<see cref="TableSchema"/> か外部キーの文の <c>ParentTableSchema</c>）</param>
+    /// <param name="tableName">図の表名</param>
+    public static string WrittenTableName(string? schema, string tableName) =>
+        schema is null ? tableName : $"{schema}.{tableName}";
 }
 
 /// <summary>表を作る</summary>
@@ -122,7 +145,11 @@ public sealed record DropForeignKeyStep(
     IReadOnlyList<ForeignKeyColumnNamePair> ColumnPairs,
     ForeignKeyReferentialAction OnDelete,
     ForeignKeyReferentialAction OnUpdate
-) : SyncStep(Origin);
+) : SyncStep(Origin)
+{
+    /// <summary>親の表を SQL に書くときに付けるスキーマ（決まりは子の表の <see cref="SyncStep.TableSchema"/> と同じ）</summary>
+    public string? ParentTableSchema { get; init; }
+}
 
 /// <summary>外部キーを付ける</summary>
 /// <param name="Origin">この文がどこから来たか</param>
@@ -140,7 +167,11 @@ public sealed record AddForeignKeyStep(
     IReadOnlyList<ForeignKeyColumnNamePair> ColumnPairs,
     ForeignKeyReferentialAction OnDelete,
     ForeignKeyReferentialAction OnUpdate
-) : SyncStep(Origin);
+) : SyncStep(Origin)
+{
+    /// <summary>親の表を SQL に書くときに付けるスキーマ（決まりは子の表の <see cref="SyncStep.TableSchema"/> と同じ）</summary>
+    public string? ParentTableSchema { get; init; }
+}
 
 /// <summary>表の説明を設定・更新・削除する</summary>
 /// <param name="Origin">この文がどこから来たか</param>

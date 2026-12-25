@@ -62,6 +62,11 @@ internal sealed class RealStageInput
     /// </summary>
     public string? UnwarnedFailureReason { get; set; }
 
+    /// <summary>
+    /// 製品の取込と同期の実行器がつなぐ利用者（null なら方言の接続設定のまま）。前提の文・探針・問い合わせは方言の接続設定で流す
+    /// </summary>
+    public (string UserId, string Password)? ConnectionUser { get; set; }
+
     /// <summary>流すカタログの探針の名前（<see cref="SyncPlanCatalogProbes"/>）</summary>
     public List<string> Probes { get; } = [];
 
@@ -192,6 +197,15 @@ internal sealed class RealStage(RealStageInput input)
     public RealStage ExpectsUnwarnedFailure(string reason)
     {
         input.UnwarnedFailureReason = reason;
+        return this;
+    }
+
+    /// <summary>
+    /// 製品の取込と同期の実行器を、別の利用者でつなぐ（既定のスキーマがほかにある接続など。利用者は <see cref="Setup"/> で作る）
+    /// </summary>
+    public RealStage ConnectAs(string userId, string password)
+    {
+        input.ConnectionUser = (userId, password);
         return this;
     }
 
@@ -349,6 +363,24 @@ internal sealed class ExpectationRealCase(
 
     private static string[] ColumnNames(Entity entity, UniqueConstraint unique) =>
         [.. unique.ColumnIds.Select(id => entity.Columns.Single(c => c.Id == id).Name)];
+
+    public DbConnectionSettings ConnectionSettings(SyncPlanFuzzDialect target)
+    {
+        var settings = target.Settings;
+
+        if (_real.ConnectionUser is var (userId, password))
+        {
+            settings.UserId = userId;
+            settings.Password = password;
+        }
+
+        return settings;
+    }
+
+    public string ImportConnectionString(SyncPlanFuzzDialect target) =>
+        _real.ConnectionUser is null
+            ? target.ImportConnectionString
+            : target.Provider.BuildConnectionString(ConnectionSettings(target));
 
     public async Task OnImportedAsync(
         SyncPlanFuzzDialect dialect,

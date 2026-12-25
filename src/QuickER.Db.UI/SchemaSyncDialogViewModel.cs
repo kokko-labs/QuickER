@@ -12,6 +12,7 @@ using QuickER.Gui.Common;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.Sqlite;
+using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Db.UI;
 
@@ -44,6 +45,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
     /// <summary>直近の <see cref="UpdatePreview"/> で組み立てた実行計画（実行確認の文言分岐に用いる）</summary>
     private SyncPlan _currentPlan = new();
+
+    /// <summary>利用者が外した変更（ダイアログを閉じるまで、差分の取り直しをまたいで残す）</summary>
+    private readonly DeselectedChanges _deselected = new();
 
     /// <summary>差分項目一覧（UI のチェックボックスツリー用）</summary>
     public ObservableCollection<SchemaDiffItem> DiffItems { get; } = new();
@@ -201,7 +205,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             {
                 var orderChangedTables = SchemaDiffService.DetectColumnOrderChanges(
                     live.Entities,
-                    _targetEntities
+                    _targetEntities,
+                    _provider.SyncCapabilities
                 );
 
                 foreach (var tableName in orderChangedTables)
@@ -226,6 +231,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
             foreach (var entry in diff.Items)
             {
+                // 選択の購読より先に当てる（当てるたびにプレビューを作り直さない）
+                _deselected.Track(entry);
+
                 entry.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName == nameof(SchemaDiffItem.IsSelected) && !_bulkSelecting)
@@ -348,7 +356,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(ScriptPreview))
         {
-            StatusMessage = Strings.SchemaSync_NoScript;
+            StatusMessage = DescribeEmptyScript();
             return;
         }
 
@@ -458,11 +466,21 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         }
     }
 
+    /// <summary>流すスクリプトが無いことの知らせ（選んだ変更を計画が全部外したときは、外した変更と理由を続ける）</summary>
+    private string DescribeEmptyScript()
+    {
+        var reasons = BuildConfirmDetails(TablesToRebuild());
+
+        return reasons.Length == 0
+            ? Strings.SchemaSync_NoScript
+            : Strings.SchemaSync_NoScript + Environment.NewLine + reasons;
+    }
+
     /// <summary>実行前の確認を出し、続行してよいかを返す</summary>
     /// <remarks>
     /// <para>
-    /// 本文は要約（再構築あり ＞ 破壊的変更あり ＞ 通常 の優先順で文言を選ぶ）。再構築するテーブルの一覧と
-    /// 計画の警告は判断材料なので、あるときは <see cref="IDialogService.ConfirmWarningDetails"/> の
+    /// 本文は要約（再構築の有無と破壊的変更の有無の組で文言を選ぶ。両方あれば両方を知らせる）。再構築するテーブルの一覧・
+    /// 消えるテーブルと列の一覧・計画の警告は判断材料なので、あるときは <see cref="IDialogService.ConfirmWarningDetails"/> の
     /// スクロールできる詳細領域へ畳まずに全件載せる。標準 MessageBox へ連結すると、件数が多いときに
     /// OK / キャンセルが画面の外へ出る（もっとも破壊的な確認でそれが起きる）。
     /// 一覧が無い確認は従来どおり単文の <see cref="IDialogService.ConfirmWarning"/>。
@@ -477,14 +495,16 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         var rebuildTables = TablesToRebuild();
 
         // 削除・型変更など破壊的変更を含む場合は、確認文言を切り替えて誤実行を防ぐ
-        var destructive = HasDestructiveSelection();
+        var destructive = PlannedDestructiveItems().Count > 0;
 
         string summary;
 
         if (rebuildTables.Count > 0)
         {
             summary = string.Format(
-                Strings.SchemaSync_ExecuteConfirmRebuild,
+                destructive
+                    ? Strings.SchemaSync_ExecuteConfirmRebuildDestructive
+                    : Strings.SchemaSync_ExecuteConfirmRebuild,
                 SyncTargetDisplayName,
                 rebuildTables.Count
             );
@@ -512,8 +532,40 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     private List<string> TablesToRebuild() =>
         _currentPlan.Rebuilds.Where(r => !r.CreateOnly).Select(r => r.TableName).ToList();
 
-    /// <summary>選択中の差分が破壊的変更（削除・型変更など）を含むか</summary>
-    private bool HasDestructiveSelection() => DiffItems.Any(i => i.IsSelected && i.IsDestructive);
+    /// <summary>選んだ破壊的変更（削除・型変更など）のうち、計画に残ったもの（差分の順）</summary>
+    /// <remarks>
+    /// 計画が外した変更は流れないので数えない（外した理由は計画の警告が名指しする）。列の変更は、計画が NULL 許容化だけを外して
+    /// 型の変更を代わりの項目で流すことがあるので、同じ列の変更が文に残っていれば、外した項目でも残ったとみなす。
+    /// </remarks>
+    private List<SchemaDiffItem> PlannedDestructiveItems()
+    {
+        var excluded = new HashSet<SchemaDiffItem>(
+            _currentPlan.ExcludedItems,
+            ReferenceEqualityComparer.Instance
+        );
+        var alteredColumns = _currentPlan
+            .Steps.SelectMany(step =>
+                step.Origin switch
+                {
+                    SelectedOrigin selected => [selected.Item],
+                    MergedOrigin merged => merged.Items,
+                    _ => Enumerable.Empty<SchemaDiffItem>(),
+                }
+            )
+            .Where(item => item.Kind == SchemaDiffKind.AlterColumn)
+            .ToList();
+        excluded.RemoveWhere(item =>
+            item.Kind == SchemaDiffKind.AlterColumn
+            && alteredColumns.Any(altered =>
+                SchemaNames.AreSame(altered.TableName, item.TableName)
+                && SchemaNames.AreSame(altered.ColumnName, item.ColumnName)
+            )
+        );
+
+        return DiffItems
+            .Where(item => item.IsSelected && item.IsDestructive && !excluded.Contains(item))
+            .ToList();
+    }
 
     /// <summary>画面のスクリプトを、実行せずに <c>.sql</c> ファイルへ保存する</summary>
     /// <remarks>
@@ -542,7 +594,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             DatabaseType = _provider.DisplayName,
             DatabaseName = SavedDatabaseName,
             ManualRunNotes = _provider.SyncScriptBuilder.ManualRunNotes,
-            ContainsDestructiveChanges = HasDestructiveSelection(),
+            ContainsDestructiveChanges = PlannedDestructiveItems().Count > 0,
             Warnings = BuildEnglishDetails(rebuildTables),
         };
 
@@ -584,14 +636,19 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>保存の前の確認を出し、続けてよいかを返す（知らせることが無ければ確認を出さずに真）</summary>
     /// <param name="rebuildCount">作り直すテーブルの数</param>
     /// <param name="destructive">破壊的変更を含むか</param>
-    /// <param name="details">作り直すテーブルの一覧と計画の警告（<see cref="BuildConfirmDetails"/>）</param>
+    /// <param name="details">作り直すテーブル・消えるテーブルと列の一覧と計画の警告（<see cref="BuildConfirmDetails"/>）</param>
     private bool ConfirmSave(int rebuildCount, bool destructive, string details)
     {
         string summary;
 
         if (rebuildCount > 0)
         {
-            summary = string.Format(Strings.SchemaSync_SaveConfirmRebuild, rebuildCount);
+            summary = string.Format(
+                destructive
+                    ? Strings.SchemaSync_SaveConfirmRebuildDestructive
+                    : Strings.SchemaSync_SaveConfirmRebuild,
+                rebuildCount
+            );
         }
         else if (destructive)
         {
@@ -633,10 +690,10 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧と、計画の警告）を整形する
+    /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧・消えるテーブルと列の一覧・計画の警告）を整形する
     /// </summary>
     /// <remarks>
-    /// どちらも無ければ空文字を返す（＝単文の確認にする）。文言は UI 言語追従（resx）で、
+    /// どれも無ければ空文字を返す（＝単文の確認にする）。文言は UI 言語追従（resx）で、
     /// スクリプト内コメント（英語固定）とは別系統である点に注意。
     /// 保存するファイルには <see cref="BuildEnglishDetails"/> が英語で書く。
     /// </remarks>
@@ -654,6 +711,20 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             );
         }
 
+        var destructive = PlannedDestructiveItems();
+        AddLosses(
+            Strings.SchemaSync_ExecuteConfirmDroppedTablesHeader,
+            destructive
+                .Where(item => item.Kind == SchemaDiffKind.DropTable)
+                .Select(item => item.TableName)
+        );
+        AddLosses(
+            Strings.SchemaSync_ExecuteConfirmDroppedColumnsHeader,
+            destructive
+                .Where(item => item.Kind == SchemaDiffKind.DropColumn)
+                .Select(item => $"{item.TableName} / {item.ColumnName}")
+        );
+
         // 種別を宣言順に回して網羅 switch で文言化する。個別に拾う形だと、将来 SyncPlanWarningKind へ
         // 足した種別が黙って落ちる（取込警告の文言化と同じ規則＝未知の種別は例外にする）
         foreach (var kind in Enum.GetValues<SyncPlanWarningKind>())
@@ -667,6 +738,16 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         }
 
         return string.Join(Environment.NewLine + Environment.NewLine, sections);
+
+        void AddLosses(string header, IEnumerable<string> names)
+        {
+            var bullets = BulletList(names);
+
+            if (bullets.Length > 0)
+            {
+                sections.Add(header + Environment.NewLine + bullets);
+            }
+        }
     }
 
     /// <summary>1 種別ぶんの警告を、実行確認へ追記する文言へ整形する</summary>

@@ -60,4 +60,24 @@ public class ReplacementLossMessageTests
 
         message.Should().Contain("- q30").And.NotContain("- q31").And.EndWith("+5 more");
     }
+
+    /// <summary>ほかに失うか変わるものは、説明の上書きの前に組ごとの一覧で付け、名前の無い組は書かない</summary>
+    [Fact(DisplayName = "ほかに失うものは名前のある組だけを一覧で付ける")]
+    public void Build_LostItems_AppendsOnlyNamedGroups()
+    {
+        var nl = Environment.NewLine;
+
+        ReplacementLossMessage
+            .Build(
+                "Replace?",
+                [],
+                2,
+                Texts,
+                ("Lines:\n{0}", ["A → B"]),
+                ("Tables:\n{0}", []),
+                ("Types:\n{0}", ["C → D"])
+            )
+            .Should()
+            .Be($"Replace?{nl}{nl}Lines:\n- A → B{nl}{nl}Types:\n- C → D{nl}{nl}Overwrite 2");
+    }
 }

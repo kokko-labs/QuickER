@@ -8,8 +8,11 @@
 ### スキーマの畳み方と既定スキーマ
 
 - 取込の範囲は全スキーマで、`dbo` だけを素の名前へ畳む（`DisplayTableName`）。
-- スキーマ修飾の無い表名は接続ユーザーの既定スキーマを指す（`CREATE TABLE [Widget]` と同じ。説明の文も `SqlServerExtendedProperty` が `SCHEMA_NAME()` で同じ表を指す＝`SqlServerDefaultSchemaDescriptionIntegrationTests`）。
-- 既知の残件：既定スキーマが `dbo` でないユーザーが修飾の無い図を使うと、`Widget` と `app.Widget` が別の表になる。取込を既定スキーマで畳むと、そうしたユーザーの保存済みの図が全表の追加＋削除に化けるので見送る（`docs/database.md` の説明の同期の節で案内）。
+- スキーマ修飾の無い表名の行き先は、同期と DDL で違う。
+  - 同期の SQL は、作る表も含めて `[dbo].[Widget]` と書く（`src/QuickER.Provider/CLAUDE.sync-plan.md`「SQL に書く表のスキーマ」）。説明の文も、計画がスキーマを付けた名前を受け取る。
+  - DDL は `CREATE TABLE [Widget]` と書き、流す接続ユーザーの既定スキーマにできる。説明の文も `SqlServerExtendedProperty` が `SCHEMA_NAME()` で同じ表を指す（`SqlServerDefaultSchemaDescriptionIntegrationTests`）。
+- 図の `dbo.Widget` は取込が返す `Widget` と同じ表（`src/QuickER.Provider/CLAUDE.sync-diff.md`「既定のスキーマの表」）。
+- 既知の残件（DDL だけ）：既定スキーマが `dbo` でないユーザーが修飾の無い図の DDL を流すと、表がそのユーザーのスキーマにでき、次の差分で `Widget` の追加と `app.Widget` の削除になる。取込を既定スキーマで畳むと、同じ DB の図が接続ユーザーごとに変わるので見送る（`docs/database.md` で図に `app.Widget` と書くよう案内）。
 - ドットを含む名前で外すのは `dbo` のテーブル名の `.` とスキーマ名の `.` だけ。`dbo` 以外のスキーマのテーブル名の `.` は読み戻せるので取り込む（`a.b.t`＝スキーマ `a` の `b.t`）（判定は `src/QuickER.Provider/CLAUDE.md`「ドットを含むテーブル名」）。
 
 ### 大文字小文字だけ違うテーブル名

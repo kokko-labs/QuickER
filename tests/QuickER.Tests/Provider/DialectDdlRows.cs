@@ -57,6 +57,7 @@ internal static partial class DialectDdlRows
             .. TreatmentRows(),
             .. CoverageRows(),
             .. LogicalRows(),
+            .. TableSchemaRows(),
         ];
 }
 

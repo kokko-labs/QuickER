@@ -391,8 +391,8 @@ public class CodeReverseCommandServiceTests
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 生成コードは印を属性に刻むので、製品の取込は印を運ぶ取込として <c>DiagramMergeReconciler.Reconcile</c> を呼ぶ
-    /// （<c>importCarriesDiagramOnlyFlags: true</c>）。運ばない取込として呼ぶと、印を消したコードを取り込んでも
+    /// 生成コードは印を属性に刻むので、製品の取込はDB でない取込として <c>DiagramMergeReconciler.Reconcile</c> を呼ぶ
+    /// （<c>database: null</c>）。DB の取込として呼ぶと、印を消したコードを取り込んでも
     /// 現在の図の印が残る（印を外す向きが赤になる）。
     /// </para>
     /// <para>

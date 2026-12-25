@@ -213,7 +213,9 @@ internal static partial class ImportSyncRows
                         .Dialogs.WarningConfirmDetailsMessages.Should()
                         .ContainSingle()
                         .Subject;
-                    message.Should().Be(string.Format(DbStrings.SchemaSync_SaveConfirmRebuild, 1));
+                    message
+                        .Should()
+                        .Be(string.Format(DbStrings.SchemaSync_SaveConfirmRebuildDestructive, 1));
                     details
                         .Should()
                         .StartWith(DbStrings.SchemaSync_ExecuteConfirmRebuildTablesHeader);

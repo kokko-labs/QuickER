@@ -15,6 +15,7 @@ internal static partial class FormatRuleRows
             .. ExcelFormatVersionRules(),
             .. ExcelWorkbookStructureRules(),
             .. ExcelColumnRowRules(),
+            .. ExcelBlankedRowRules(),
             .. ExcelRelationshipRowRules(),
             .. ExcelLogicalRules(),
             .. ExcelGraphSaveRules(),
@@ -217,7 +218,7 @@ internal static partial class FormatRuleRows
                         )
                     )
                 ),
-            // すべてが空の行より下の行は読まない
+            // 表の終わりの行（下に値のある行が続く形は ExcelBlankedRowRules が受ける）
             .. new[] { true, false }.Select(numberOnly =>
                 ExcelRule(
                         numberOnly
@@ -236,10 +237,6 @@ internal static partial class FormatRuleRows
                             {
                                 category.Cell(row, 1).Value = 3;
                             }
-
-                            // 表の終わりより下の行は読まない
-                            category.Cell(row + 1, 2).Value = "Ignored";
-                            category.Cell(row + 1, 4).Value = "int";
                         })
                     )
                     .Expect(e =>

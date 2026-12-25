@@ -14,6 +14,30 @@
   - ガード：期待の行 `diff-long-default-fk-name-with-case-folded-live-matches-ddl`（上限のある 4 方言）と、能力の組の網の関係 N2（DB 側の図の名前を ASCII の小文字へ畳んでも差分・警告・外した項目が変わらない＝`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）。
 - 固定は期待の行 `diff-case-only-matched-names-use-live-spelling`・`SchemaDiffServiceTests.Items_CarryDiagramObjects`・実 DB の行 `realdb-oracle-case-only-names-sync-to-uppercase-table`／`realdb-pg-case-only-names-sync-to-lowercase-table`。mutation 実証済み。
 
+### 既定のスキーマの表
+
+DB の取込は、既定のスキーマ（既定値なしの宣言 `UnqualifiedTableSchema`＝SQL Server は `dbo`・PostgreSQL は `public`・ほかは null）の表をスキーマなしの名前で返す。図に `dbo.Orders` と書いた表は DB の `Orders` と同じ表なので、`DefaultSchemaTables` の 1 つの規則で組む。
+
+- 組むのは差分（`SchemaDiffService.MatchSchemas`）と取り直しのマージ（`DiagramMergeReconciler.Reconcile`）。論理の制約の鍵（`LogicalConstraintDrops.Collect`）も同じ読み替えを通す（差分の項目は DB の綴りで表を書くため）。
+- 組み方は 2 段（`Match`）：書いたとおりの名前で先に組み、残りだけを既定のスキーマを外した名前で組む。1 段で比べると、図に `Orders` と `dbo.Orders` の両方があるときにどちらも組まない。
+- 読み替えるのは図の名前だけ。DB の側の名前に付いたスキーマは、既定でないスキーマか、名前に `.` を含む表なので外さない。外した残りに `.` がある名前（`dbo.a.b`）も外さない（スキーマ `a` の表 `b` に読める）。
+- 差分は組んだ表を DB の綴りへ揃える（「差分の名前の綴り」）。マージは図の綴りを残す（`NameInDiagram`＝付けたスキーマを DB の表の名前の前に戻す）。
+- 付けた名前と付けない名前の両方がある図は、差分の入口の `SqlNameDuplicates.ValidateDefaultSchema` が名指しして断る。どちらを DB の表と比べるかを決められず、残った側が、もうある表の追加になる。DDL の生成は断らない（修飾の無い表のスキーマは、スクリプトを流す接続が決める）。
+- 取込元が DB でないマージ（Excel 定義書・C# リバース）は読み替えない（書いたとおりの名前を運ぶ）。
+- ガード：期待の行 `plan-default-schema-name-*`・`realdb-default-schema-name-*`・`ImportSyncTests`（行 `sync-dialog-default-schema-name-*`）・`FormatMergeTests`（行 `same-db-qualified-*`・`merge-reconcile-sqlserver-both-qualified-and-plain-name-plain-first`・`merge-excel-default-schema-in-name-is-not-read-through`）。mutation 実証済み。
+
+### DB の取り直しのマージ
+
+`DiagramMergeReconciler.Reconcile` に取込元の DB の宣言（引数 `database`）を渡すと、DB が持てないものを現在の図から保つ。Excel 定義書と C# リバースは `null` を渡し、取込の値をそのまま採る（どちらも図だけの印を自分で運ぶ）。引数は省略できない。
+
+- 線（`KeepDiagramOnlyRelationships`）：論理のリレーション・多対多・列ペアの無い線を保つ。両端の表か列ペアの列が取込に無い線だけを落とす。列ペアの無い線は、同じ親子の外部キーが取込に新しく現れていれば足さない（列を決めていなかった線が DB で外部キーになった形。足すと線が 2 本になる）。現在の図に前からある外部キーは別の線なので、隣にあっても残す。
+- 1 対 1 か 1 対多か（`ResolveOneToOne`）：取込は DB のキーだけで決めるので、論理の一意制約を戻した後に、取込と同じ判定（`Entity.IsCandidateKey`）で決め直す。戻す前に決めると、論理の一意制約を根拠にした 1 対 1 が取り直すたびに 1 対多になる。
+- 説明：説明を持てない DB（宣言 `SupportsDescriptions` が偽＝SQLite）の取込では、現在の図の説明を保つ。
+- 制約の名前：取込が名前を返さない一意制約には、同じ列の並びの現在の図の名前を順に 1 つずつ付ける（`KeepUniqueConstraintNames`）。外部キーの名前を保存しない DB（宣言 `PersistsForeignKeyConstraintNames` が偽）では、Id を引き継いだリレーションに現在の図の名前を付け、重なる取込側の組み立てた名前を付け直す（`KeepForeignKeyNames`。重なったままだと DDL の生成が断る）。
+- 名指し：結果の `DroppedRelationships`（落ちた線）・`DroppedDuplicateTables`（同じ DB の表を指す別の名前の表が残って落ちた表）・`RetypedRelationships`（種類の変わる線）を、DB 取込の確認が名前で出す。どれかがあれば確認を省かない（`DiagramReplacementCheck.CanSkipConfirmation`）。DB から消えた普通の表と外部キーは DB が決めるので数えない。
+- 図だけの印と論理の制約の保ち方は「論理の制約と差分」。
+- ガード：`FormatMergeTests`（共通の表明＝図と同じ中身の DB を取り直した図は前の図と同じ。`FormatSameDatabase` が当て、外す行は理由を宣言する。行 `same-db-*`・`merge-reconcile-sqlite-twin-unique-constraints-keep-both-names`・`merge-reconcile-sqlite-composed-name-gives-way-to-kept-foreign-key-name`）・`FormatSameDatabaseTests`（方言が持てない面の宣言と、SQLite の実ファイルの取込の一致）・`ImportSyncTests`（行 `import-confirm-*`）。mutation 実証済み。
+
 ### 主キーの列の NULL 許容
 
 - DDL・同期スクリプト・差分・同期計画が列を NOT NULL とみなすかは、Model の `ColumnNullability.AllowsNull`（NULL 許容の印があり、主キーの列でない）だけで決める。方言の DDL・同期スクリプトに `IsPrimaryKey || !IsNullable` の写しを置かない。
@@ -82,9 +106,9 @@ DB に作らない論理の外部キー・一意制約（`Relationship.IsLogical
   - 論理の制約は DB の制約を作らないが、DB にある同じ列の制約を消す理由にもしない（「DB と連動しない」）。名前だけ合う別の列の論理の制約は削除を止めない。
   - 外すのは畳み込みの後：DB の制約の名前を引き継いだ本物の制約への作り直し（`AlterForeignKey`・`AlterUniqueConstraint`）は、同じ列の論理の制約があっても残す。畳み込みの前に外すと、作り直しの片方（削除）が消えて追加だけが残り、同じ名前の追加が DB で断られる。
   - 名前の無い一意制約を列の並びで名前の段に組まない実 SQLite の取込では、同じ列の DB の一意制約の削除も論理の一意制約が止める（期待の行の実 SQLite の段）。
-- 取込のマージ（`DiagramMergeReconciler.Reconcile`）は、論理の印を運ばない取込（DB 取込）では現在の図の論理の制約を保つ：同じ列の並びの一意制約・Id を引き継いだ同じリレーションに印を付け、取込に無ければ、構成列・両端の表と列ペアの列がそろうときだけ足し戻す。グラフ保存の対象にしない印（`Relationship.ExcludeFromGraphSave`。DB と関わらない図だけの印）も同じ取込では現在の図の印を保つ：Id を引き継いだ同じリレーションに印を付け（`KeepGraphSaveExclusions`）、足し戻す論理のリレーションの複製も印を写す。図だけの印を運ぶ取込（Excel 定義書の `DiagramImportService.MergeTableDefinition` と C# リバースの `CodeReverseCommandService`＝`importCarriesDiagramOnlyFlags: true`）は両方の印とも取込の印を採る（生成コードは印を属性に刻む＝論理の制約は `IsLogical = true`、グラフ保存の対象にしない印は子の側のナビゲーションの cascade の `false`）。
+- 取込のマージ（`DiagramMergeReconciler.Reconcile`）は、論理の印を運ばない取込（DB 取込）では現在の図の論理の制約を保つ：同じ列の並びの一意制約・Id を引き継いだ同じリレーションに印を付け、取込に無ければ、構成列・両端の表と列ペアの列がそろうときだけ足し戻す。グラフ保存の対象にしない印（`Relationship.ExcludeFromGraphSave`。DB と関わらない図だけの印）も同じ取込では現在の図の印を保つ：Id を引き継いだ同じリレーションに印を付け（`KeepGraphSaveExclusions`）、足し戻す論理のリレーションの複製も印を写す。図だけの印を運ぶ取込（Excel 定義書の `DiagramImportService.MergeTableDefinition` と C# リバースの `CodeReverseCommandService`＝引数 `database` が `null`）は両方の印とも取込の印を採る（生成コードは印を属性に刻む＝論理の制約は `IsLogical = true`、グラフ保存の対象にしない印は子の側のナビゲーションの cascade の `false`）。
   - 壊すと：DB を取り込み直すたびに論理の制約が消えるか本物の制約に戻り、次の DDL・同期が DB に制約を作る。印を運ぶ取込を運ばない取込として呼ぶと、印を外したブック・コードを取り込んでも現在の図の印が残る。
-- テーブルの同期の対象にしない印（`Entity.ExcludeFromSync`）も図だけの印として同じ引数 `importCarriesDiagramOnlyFlags` で扱う。偽の取込（DB 取込）は、Id を引き継いだ同じ表に現在の図の印を付け（`KeepSyncExclusions`）、真の取込（Excel 定義書と C# リバース。生成コードは印をクラスの `[ExcludedFromSync]` に刻む）は取込の印を採る。既定を偽にするのは、引数を渡し忘れた取込が印を消さない側に倒れるため。
+- テーブルの同期の対象にしない印（`Entity.ExcludeFromSync`）も図だけの印として同じ引数 `database` で扱う。宣言を渡す取込（DB 取込）は、Id を引き継いだ同じ表に現在の図の印を付け（`KeepSyncExclusions`）、`null` を渡す取込（Excel 定義書と C# リバース。生成コードは印をクラスの `[ExcludedFromSync]` に刻む）は取込の印を採る。
   - 壊すと：DB を取り込み直すたびに同期の対象にしない印が消え、次の生成で同期しないはずの表が同期される。C# リバースを運ばない取込として呼ぶと、コードで外した印が図に残る。
 - 図の構造の指紋（`SchemaSignature.Compute`）は論理の印・グラフ保存の対象にしない印・同期の対象にしない印（`:NOSYNC`）を数える（印だけを変えた取込でも置き換えの確認を出す）。
 - ガード：期待の行 `logical-constraints-are-not-added`・`logical-constraints-keep-live-constraints-on-same-columns`・`logical-constraint-named-like-live-on-other-columns-still-drops`・`logical-constraint-on-same-columns-keeps-alter-of-real-constraint`・`logical-unique-on-same-columns-keeps-alter-by-synthesized-name`（網と 5 方言の実 DB）・`DialectDdlTableTests`（行 `ddl-logical-constraints-omitted`・`sync-add-table-logical-constraints-omitted`・`ddl-logical-names-do-not-shift-real-names`）・`FormatMergeTests`（行 `merge-reconcile-logical-*`・`merge-excel-logical-flags-*`・`merge-reconcile-graph-save-*`・`merge-excel-graph-save-*`・`merge-csharp-diagram-only-flags-*`・`merge-csharp-graph-save-flag-without-logical-is-taken-alone`・`merge-csharp-logical-flag-without-graph-save-is-taken-alone`）・`CodeReverseCommandServiceTests.Run_DiagramOnlyFlags_TakeFlagsFromCode`（製品の C# リバースが印を運ぶ取込として呼ぶ）・`FormatMergeTests`（行 `merge-reconcile-sync-exclusion-*`・`merge-excel-sync-exclusion-*`・`merge-csharp-sync-exclusion-*`）・`rule:logical-constraint-reads`（`QuickER.Provider*` が論理の印を読むのは、差分の入口の鍵・取込のマージ・構造の指紋の 6 か所だけ。自己検査の行 `logical-constraint-reads-forms`）。

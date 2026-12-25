@@ -80,7 +80,8 @@ public sealed class DbImportCommandService
                 current,
                 result.Entities,
                 result.Relationships,
-                preserveExistingMemo: true
+                preserveExistingMemo: true,
+                picked.Provider.SyncCapabilities
             );
 
             // 構造差分がある場合のみ置換確認を行う（壊れクエリがあれば削除対象名を確認メッセージへ付加する）
@@ -165,11 +166,38 @@ public sealed class DbImportCommandService
                 Strings.Db_ImportBrokenQueriesWarning,
                 Strings.Db_ImportDescriptionOverwriteWarning,
                 Strings.Common_MoreItems
+            ),
+            (
+                Strings.Db_ImportDroppedRelationshipsWarning,
+                DescribeRelationships(current, merged.DroppedRelationships)
+            ),
+            (
+                Strings.Db_ImportDuplicateTablesWarning,
+                merged.DroppedDuplicateTables.Select(table => table.TableName).ToList()
+            ),
+            (
+                Strings.Db_ImportRetypedRelationshipsWarning,
+                DescribeRelationships(current, merged.RetypedRelationships)
             )
         );
 
         // 未保存変更があるときは置換で編集内容が失われるため警告水準（Warning）で確認する
         return _dialogs.ConfirmDiscard(_host.IsDirty, fullMessage, Strings.Common_Confirm);
+    }
+
+    /// <summary>確認の一覧に出すリレーションの名前（「親 → 子」。現在の図の表の名前で書く）</summary>
+    private static List<string> DescribeRelationships(
+        ErDiagram current,
+        IReadOnlyList<Relationship> relationships
+    )
+    {
+        return relationships
+            .Select(relationship =>
+                $"{NameOf(relationship.SourceEntityId)} → {NameOf(relationship.TargetEntityId)}"
+            )
+            .ToList();
+
+        string? NameOf(Guid id) => current.Entities.Find(entity => entity.Id == id)?.TableName;
     }
 
     /// <summary>取込の完了を知らせる。宣言どおりに写し取れなかった箇所があれば内訳を添える</summary>

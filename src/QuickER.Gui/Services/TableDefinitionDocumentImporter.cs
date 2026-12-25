@@ -187,6 +187,13 @@ public static partial class TableDefinitionDocumentImporter
 
             if (string.IsNullOrWhiteSpace(tableName))
             {
+                EnsureTableEndsAt(
+                    worksheet,
+                    row,
+                    TableDefinitionDocumentLayout.SummaryColumnCount,
+                    string.Format(Strings.TableDoc_SummaryMissingTableName, row)
+                );
+
                 break;
             }
 
@@ -327,14 +334,12 @@ public static partial class TableDefinitionDocumentImporter
 
             if (string.IsNullOrWhiteSpace(columnName))
             {
-                // カラム名の無い行は、ほかのセル（No. を除く）も空なら表の終わり、値があれば断る
-                // （表の終わりとみなすと、その行と後ろの行のカラムが黙って消える）
-                if (HasColumnRowContent(worksheet, row))
-                {
-                    throw new InvalidDataException(
-                        string.Format(Strings.TableDoc_ColumnMissingName, entity.TableName, row)
-                    );
-                }
+                EnsureTableEndsAt(
+                    worksheet,
+                    row,
+                    TableDefinitionDocumentLayout.DetailColumnCount,
+                    string.Format(Strings.TableDoc_ColumnMissingName, entity.TableName, row)
+                );
 
                 break;
             }
@@ -410,21 +415,51 @@ public static partial class TableDefinitionDocumentImporter
         }
     }
 
-    /// <summary>
-    /// カラムの行の、カラム名の後ろのセル（説明・データ型・必須・キー・参照先・備考）のどれかに値があるか。
-    /// No. の列は行の番号を振っただけなので数えない
-    /// </summary>
-    private static bool HasColumnRowContent(IXLWorksheet worksheet, int row)
+    /// <summary>名前の無い行が表の終わりであることを確かめる（3 種類のシートが共有する）</summary>
+    /// <param name="worksheet">読んでいるシート</param>
+    /// <param name="row">名前の無い行</param>
+    /// <param name="columnCount">表の列の数</param>
+    /// <param name="missingNameMessage">その行のほかのセルに値があるときの断りの文</param>
+    /// <remarks>
+    /// <para>
+    /// その行か、それより下の行の、表の列の範囲に値があれば断る。表の終わりとみなすと、中身を消した 1 行より下のテーブル・カラム・
+    /// リレーションが黙って図から消える。空の行を読み飛ばして続けることもしない（消した行が意図した削除かを決められない）。
+    /// </para>
+    /// <para>No. の列は行の番号を振っただけなので数えない。表の列より右に書いた値も、表の行ではないので数えない。</para>
+    /// </remarks>
+    /// <exception cref="InvalidDataException">名前の無い行か、それより下の行に値がある場合</exception>
+    private static void EnsureTableEndsAt(
+        IXLWorksheet worksheet,
+        int row,
+        int columnCount,
+        string missingNameMessage
+    )
     {
-        for (var column = 3; column <= TableDefinitionDocumentLayout.DetailColumnCount; column++)
+        var lastRow = worksheet.LastRowUsed(XLCellsUsedOptions.Contents)?.RowNumber() ?? row;
+
+        if (lastRow < row)
         {
-            if (!string.IsNullOrWhiteSpace(GetCellText(worksheet, row, column)))
-            {
-                return true;
-            }
+            return;
         }
 
-        return false;
+        var filledRow = worksheet
+            .Range(row, 2, lastRow, columnCount)
+            .CellsUsed(XLCellsUsedOptions.Contents)
+            .Where(cell => !string.IsNullOrWhiteSpace(cell.GetString()))
+            .Select(cell => (int?)cell.Address.RowNumber)
+            .Min();
+
+        if (filledRow == row)
+        {
+            throw new InvalidDataException(missingNameMessage);
+        }
+
+        if (filledRow is { } below)
+        {
+            throw new InvalidDataException(
+                string.Format(Strings.TableDoc_ValuesBelowEmptyRow, worksheet.Name, row, below)
+            );
+        }
     }
 
     /// <summary>キー表記から一意制約のラベル（<c>UQ{n}</c> / <c>LUQ{n}</c> の n と、DB に作らない制約か）を抽出する</summary>
@@ -558,6 +593,13 @@ public static partial class TableDefinitionDocumentImporter
                 && string.IsNullOrWhiteSpace(parentTableName)
             )
             {
+                EnsureTableEndsAt(
+                    worksheet,
+                    row,
+                    TableDefinitionDocumentLayout.RelationshipColumnCount,
+                    string.Format(Strings.TableDoc_RelMissingTableName, row)
+                );
+
                 break;
             }
 

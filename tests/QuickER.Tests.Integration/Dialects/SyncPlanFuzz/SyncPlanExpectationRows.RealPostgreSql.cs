@@ -95,9 +95,9 @@ internal static partial class SyncPlanExpectationRows
                         );
                         // 型の変更（照合順序を読み直す DO ブロックの中・同じ系統なので USING なし）と NOT NULL は別の文
                         e.Script.Contains(
-                            "*EXECUTE 'ALTER TABLE \"child\" ALTER COLUMN \"to_alter\" TYPE varchar(100)' || COALESCE(' COLLATE ' || coll, '') || '';",
-                            "ALTER TABLE \"child\" ALTER COLUMN \"to_alter\" SET NOT NULL;",
-                            "ALTER TABLE \"child\" DROP COLUMN \"to_drop\";"
+                            "*EXECUTE 'ALTER TABLE \"public\".\"child\" ALTER COLUMN \"to_alter\" TYPE varchar(100)' || COALESCE(' COLLATE ' || coll, '') || '';",
+                            "ALTER TABLE \"public\".\"child\" ALTER COLUMN \"to_alter\" SET NOT NULL;",
+                            "ALTER TABLE \"public\".\"child\" DROP COLUMN \"to_drop\";"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Contains("col child.added *");
@@ -121,7 +121,7 @@ internal static partial class SyncPlanExpectationRows
                             "DropForeignKey child fk=FK_child_parent *"
                         );
                         e.Script.Contains(
-                            "ALTER TABLE \"child\" DROP CONSTRAINT IF EXISTS \"FK_child_parent\";"
+                            "ALTER TABLE \"public\".\"child\" DROP CONSTRAINT IF EXISTS \"FK_child_parent\";"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Absent("fk *");
@@ -139,7 +139,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Diff.Single("DropTable parent *");
-                        e.Script.Contains("DROP TABLE \"parent\";");
+                        e.Script.Contains("DROP TABLE \"public\".\"parent\";");
                         e.Outcome.Exact("committed");
                         e.After.Count("table *", 1);
                         e.After.Single("table child");
@@ -480,7 +480,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // USING で '42' を integer へ変換できる
                             e.Script.Contains(
-                                "ALTER TABLE \"u\" ALTER COLUMN \"qty\" TYPE integer USING \"qty\"::integer;"
+                                "ALTER TABLE \"public\".\"u\" ALTER COLUMN \"qty\" TYPE integer USING \"qty\"::integer;"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("col u.qty integer *");
@@ -506,7 +506,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // 長すぎる値は切り詰めずにエラーにする（USING を付けない）
                             e.Script.Contains(
-                                "*EXECUTE 'ALTER TABLE \"u\" ALTER COLUMN \"name\" TYPE varchar(5)' || COALESCE(' COLLATE ' || coll, '') || '';"
+                                "*EXECUTE 'ALTER TABLE \"public\".\"u\" ALTER COLUMN \"name\" TYPE varchar(5)' || COALESCE(' COLLATE ' || coll, '') || '';"
                             );
                             e.Script.Absent("*USING*");
                             e.Outcome.Exact(RealPostgreSqlScenarios.RolledBack("*value too long*"));
@@ -635,7 +635,7 @@ internal static partial class SyncPlanExpectationRows
                         e.Script.Contains(
                             "*SELECT CASE WHEN a.attcollation = 0 OR a.attcollation = t.typcollation THEN NULL",
                             "*ELSE quote_ident(n.nspname) || '.' || quote_ident(co.collname) END INTO coll",
-                            "*WHERE a.attrelid = to_regclass('\"cl\"') AND a.attname = 'c' AND NOT a.attisdropped;"
+                            "*WHERE a.attrelid = to_regclass('\"public\".\"cl\"') AND a.attname = 'c' AND NOT a.attisdropped;"
                         );
                         e.Outcome.Exact("committed");
                         e.Probe("columns")
@@ -750,8 +750,8 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // 説明は COMMENT ON の文字列リテラルで書き、' を二重化する
                             e.Script.Contains(
-                                $"COMMENT ON TABLE \"items\" IS '{table.Replace("'", "''", StringComparison.Ordinal)}';",
-                                $"COMMENT ON COLUMN \"items\".\"name\" IS '{column.Replace("'", "''", StringComparison.Ordinal)}';"
+                                $"COMMENT ON TABLE \"public\".\"items\" IS '{table.Replace("'", "''", StringComparison.Ordinal)}';",
+                                $"COMMENT ON COLUMN \"public\".\"items\".\"name\" IS '{column.Replace("'", "''", StringComparison.Ordinal)}';"
                             );
                             e.After.Single(
                                 $"desc items \"{table}\"",
@@ -762,8 +762,8 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // 空の説明は IS NULL で消す
                             e.Script.Contains(
-                                "COMMENT ON TABLE \"items\" IS NULL;",
-                                "COMMENT ON COLUMN \"items\".\"name\" IS NULL;"
+                                "COMMENT ON TABLE \"public\".\"items\" IS NULL;",
+                                "COMMENT ON COLUMN \"public\".\"items\".\"name\" IS NULL;"
                             );
                             e.After.Absent("desc *");
                         }
@@ -803,7 +803,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "CREATE TABLE \"customer\" (",
+                            "CREATE TABLE \"public\".\"customer\" (",
                             "*\"id\" integer NOT NULL,",
                             "*CONSTRAINT \"PK_customer\" PRIMARY KEY (\"id\")"
                         );
@@ -878,7 +878,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "ALTER TABLE \"customer\" ADD COLUMN \"email\" varchar(200) NOT NULL;"
+                            "ALTER TABLE \"public\".\"customer\" ADD COLUMN \"email\" varchar(200) NOT NULL;"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single("col customer.email varchar(200) notnull");
@@ -921,7 +921,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "ALTER TABLE \"customer\" ALTER COLUMN \"note\" DROP NOT NULL;"
+                            "ALTER TABLE \"public\".\"customer\" ALTER COLUMN \"note\" DROP NOT NULL;"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single("col customer.note text null");
@@ -961,7 +961,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // 文字列系への変更には USING を付けない（明示キャストは長すぎる値を黙って切り詰める）
                             e.Script.Contains(
-                                "*EXECUTE 'ALTER TABLE \"uc\" ALTER COLUMN \"v\" TYPE varchar(10)' || COALESCE(' COLLATE ' || coll, '') || '';"
+                                "*EXECUTE 'ALTER TABLE \"public\".\"uc\" ALTER COLUMN \"v\" TYPE varchar(10)' || COALESCE(' COLLATE ' || coll, '') || '';"
                             );
                             e.Script.Absent("*USING*");
                             e.Outcome.Exact(RealPostgreSqlScenarios.RolledBack("*value too long*"));
@@ -1002,7 +1002,7 @@ internal static partial class SyncPlanExpectationRows
                     .Expect(e =>
                     {
                         e.Script.Contains(
-                            $"ALTER TABLE \"uc\" ALTER COLUMN \"v\" TYPE {newType} USING \"v\"::{newType};"
+                            $"ALTER TABLE \"public\".\"uc\" ALTER COLUMN \"v\" TYPE {newType} USING \"v\"::{newType};"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single($"col uc.v {newType} null");
@@ -1036,7 +1036,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*ALTER TABLE \"order\" ADD CONSTRAINT \"FK_order_customer\" FOREIGN KEY (\"customer_id\") REFERENCES \"customer\" (\"id\")*",
+                            "*ALTER TABLE \"public\".\"order\" ADD CONSTRAINT \"FK_order_customer\" FOREIGN KEY (\"customer_id\") REFERENCES \"public\".\"customer\" (\"id\")*",
                             "*ON DELETE CASCADE*",
                             "*ON UPDATE SET DEFAULT*"
                         );
@@ -1072,9 +1072,9 @@ internal static partial class SyncPlanExpectationRows
                     {
                         // 外部キーが表・列より前に流れると断られる＝コミットが並びを示す
                         e.Script.Contains(
-                            "CREATE TABLE \"customer\" (",
-                            "ALTER TABLE \"t\" ADD COLUMN \"customer_id\" integer NULL;",
-                            "ALTER TABLE \"t\" ADD CONSTRAINT \"FK_t_customer\" FOREIGN KEY (\"customer_id\")*"
+                            "CREATE TABLE \"public\".\"customer\" (",
+                            "ALTER TABLE \"public\".\"t\" ADD COLUMN \"customer_id\" integer NULL;",
+                            "ALTER TABLE \"public\".\"t\" ADD CONSTRAINT \"FK_t_customer\" FOREIGN KEY (\"customer_id\")*"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single(
@@ -1114,10 +1114,10 @@ internal static partial class SyncPlanExpectationRows
                             e.Script.Contains(
                                 "DO $$",
                                 "*FROM pg_constraint con",
-                                "*WHERE con.contype = 'p' AND con.conrelid = to_regclass('\"orders\"');",
+                                "*WHERE con.contype = 'p' AND con.conrelid = to_regclass('\"public\".\"orders\"');",
                                 "*IF pk_name IS NOT NULL THEN",
-                                "*EXECUTE 'ALTER TABLE \"orders\" DROP CONSTRAINT ' || quote_ident(pk_name);",
-                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\", \"line_no\");"
+                                "*EXECUTE 'ALTER TABLE \"public\".\"orders\" DROP CONSTRAINT ' || quote_ident(pk_name);",
+                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\", \"line_no\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk orders (order_id,line_no)");
@@ -1144,7 +1144,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Before.Absent("pk *");
                             e.Script.Contains(
                                 "*IF pk_name IS NOT NULL THEN",
-                                "ALTER TABLE \"customer\" ADD CONSTRAINT \"PK_customer\" PRIMARY KEY (\"id\");"
+                                "ALTER TABLE \"public\".\"customer\" ADD CONSTRAINT \"PK_customer\" PRIMARY KEY (\"id\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk customer (id)");
@@ -1208,9 +1208,9 @@ internal static partial class SyncPlanExpectationRows
                             // 主キーが残ったままの DROP NOT NULL は断られる（主キーの列）＝コミットが並びを示す
                             e.Script.Contains(
                                 "DO $$",
-                                "ALTER TABLE \"orders\" ALTER COLUMN \"old_id\" TYPE integer;",
-                                "ALTER TABLE \"orders\" ALTER COLUMN \"old_id\" DROP NOT NULL;",
-                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\");"
+                                "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"old_id\" TYPE integer;",
+                                "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"old_id\" DROP NOT NULL;",
+                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single(
@@ -1236,7 +1236,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             e.Diff.Single("AlterPrimaryKey orders *");
                             e.Script.Contains(
-                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"line_no\", \"order_id\");"
+                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"line_no\", \"order_id\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk orders (line_no,order_id)");
@@ -1259,10 +1259,10 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // EXECUTE '…' の中身は文字列リテラル＝クォートした名前の ' も二重化する
                             e.Script.Contains(
-                                "*WHERE con.contype = 'p' AND con.conrelid = to_regclass('\"o''rders\"');",
-                                "*EXECUTE 'ALTER TABLE \"o''rders\" DROP CONSTRAINT ' || quote_ident(pk_name);"
+                                "*WHERE con.contype = 'p' AND con.conrelid = to_regclass('\"public\".\"o''rders\"');",
+                                "*EXECUTE 'ALTER TABLE \"public\".\"o''rders\" DROP CONSTRAINT ' || quote_ident(pk_name);"
                             );
-                            e.Script.Absent("*EXECUTE 'ALTER TABLE \"o'rders\"*");
+                            e.Script.Absent("*EXECUTE 'ALTER TABLE \"public\".\"o'rders\"*");
                             e.Outcome.Exact("committed");
                             e.After.Single("pk o'rders (code)");
                             e.Probe("keys")
@@ -1290,7 +1290,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             // タグが $$ のままなら、本文の名前の $$ でブロックが閉じて構文エラーになる＝コミットが示す
                             e.Script.Contains(
-                                "*EXECUTE 'ALTER TABLE \"o$$rders\" DROP CONSTRAINT ' || quote_ident(pk_name);"
+                                "*EXECUTE 'ALTER TABLE \"public\".\"o$$rders\" DROP CONSTRAINT ' || quote_ident(pk_name);"
                             );
                             e.Script.Absent("DO $$", "END $$;");
                             e.Outcome.Exact("committed");
@@ -1320,7 +1320,7 @@ internal static partial class SyncPlanExpectationRows
                     {
                         // 制約名は未設定のため UQ_{テーブル}_{列…} を合成する
                         e.Script.Contains(
-                            "ALTER TABLE \"customer\" ADD CONSTRAINT \"UQ_customer_code_kind\" UNIQUE (\"code\", \"kind\");"
+                            "ALTER TABLE \"public\".\"customer\" ADD CONSTRAINT \"UQ_customer_code_kind\" UNIQUE (\"code\", \"kind\");"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single("uq customer UQ_customer_code_kind (code,kind)");
@@ -1350,7 +1350,7 @@ internal static partial class SyncPlanExpectationRows
                         e.Before.Single("uq customer uq_legacy (code)");
                         // 合成名（UQ_customer_code）でなく DB の実名で外す（名前を違えると断られる）
                         e.Script.Contains(
-                            "ALTER TABLE \"customer\" DROP CONSTRAINT \"uq_legacy\";"
+                            "ALTER TABLE \"public\".\"customer\" DROP CONSTRAINT \"uq_legacy\";"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Absent("uq *");

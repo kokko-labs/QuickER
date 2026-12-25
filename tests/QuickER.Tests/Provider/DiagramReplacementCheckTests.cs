@@ -29,23 +29,26 @@ public class DiagramReplacementCheckTests
         return new ErDiagram { Entities = [entity] };
     }
 
-    /// <summary>取込結果を作る（壊れるクエリと説明の上書き件数を指定する）</summary>
-    private static DiagramMergeResult Merged(
-        ErDiagram imported,
-        int brokenQueries = 0,
-        int descriptionOverwrites = 0
-    ) =>
+    /// <summary>取込結果を作る（失うものを 1 種類だけ持たせられる）</summary>
+    private static DiagramMergeResult Merged(ErDiagram imported, string? loss = null) =>
         new()
         {
             Entities = imported.Entities,
             Relationships = imported.Relationships,
             RelationshipIdMap = new Dictionary<Guid, Guid>(),
             SurvivingQueries = [],
-            BrokenQueries = Enumerable
-                .Range(0, brokenQueries)
-                .Select(n => new QueryDefinition { Name = $"q{n}" })
-                .ToList(),
-            DescriptionOverwriteCount = descriptionOverwrites,
+            BrokenQueries =
+                loss == nameof(DiagramMergeResult.BrokenQueries)
+                    ? [new QueryDefinition { Name = "q" }]
+                    : [],
+            DescriptionOverwriteCount =
+                loss == nameof(DiagramMergeResult.DescriptionOverwriteCount) ? 1 : 0,
+            DroppedRelationships =
+                loss == nameof(DiagramMergeResult.DroppedRelationships) ? [new Relationship()] : [],
+            DroppedDuplicateTables =
+                loss == nameof(DiagramMergeResult.DroppedDuplicateTables) ? [new Entity()] : [],
+            RetypedRelationships =
+                loss == nameof(DiagramMergeResult.RetypedRelationships) ? [new Relationship()] : [],
         };
 
     /// <summary>失うものが無いのは、エンティティ・クエリ・未保存変更のどれも無いときだけ</summary>
@@ -95,20 +98,20 @@ public class DiagramReplacementCheckTests
     }
 
     /// <summary>
-    /// 構造が同じでも、壊れるクエリや説明の上書きがあれば確認する（構造署名はどちらも見ないため）
+    /// 構造が同じでも、失うものが 1 種類でもあれば確認する（構造署名はクエリと説明を見ないため）
     /// </summary>
-    [Theory(
-        DisplayName = "CanSkipConfirmation: 壊れるクエリ・説明の上書きがあれば構造が同じでも確認する"
-    )]
-    [InlineData(1, 0, false)]
-    [InlineData(0, 1, false)]
-    [InlineData(1, 0, true)]
-    [InlineData(0, 1, true)]
-    public void CanSkipConfirmation_LossOverridesSameStructure(
-        int brokenQueries,
-        int descriptionOverwrites,
-        bool hasNothingToLose
-    )
+    [Theory(DisplayName = "CanSkipConfirmation: 失うものがあれば構造が同じでも確認する")]
+    [InlineData(nameof(DiagramMergeResult.BrokenQueries), false)]
+    [InlineData(nameof(DiagramMergeResult.BrokenQueries), true)]
+    [InlineData(nameof(DiagramMergeResult.DescriptionOverwriteCount), false)]
+    [InlineData(nameof(DiagramMergeResult.DescriptionOverwriteCount), true)]
+    [InlineData(nameof(DiagramMergeResult.DroppedRelationships), false)]
+    [InlineData(nameof(DiagramMergeResult.DroppedRelationships), true)]
+    [InlineData(nameof(DiagramMergeResult.DroppedDuplicateTables), false)]
+    [InlineData(nameof(DiagramMergeResult.DroppedDuplicateTables), true)]
+    [InlineData(nameof(DiagramMergeResult.RetypedRelationships), false)]
+    [InlineData(nameof(DiagramMergeResult.RetypedRelationships), true)]
+    public void CanSkipConfirmation_LossOverridesSameStructure(string loss, bool hasNothingToLose)
     {
         var current = Diagram();
         var imported = Diagram();
@@ -117,7 +120,7 @@ public class DiagramReplacementCheckTests
             .CanSkipConfirmation(
                 hasNothingToLose,
                 current,
-                Merged(imported, brokenQueries, descriptionOverwrites),
+                Merged(imported, loss),
                 imported.Relationships
             )
             .Should()

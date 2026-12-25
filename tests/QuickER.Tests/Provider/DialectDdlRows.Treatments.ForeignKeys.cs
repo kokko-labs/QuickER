@@ -454,13 +454,21 @@ internal static partial class DialectDdlRows
                         );
                     }
                 )
-                .Expect(
+                .ExpectWithDialect(
                     [Ss, My],
-                    e => e.Exact(O.Warnings).Lines("fk child * (x, y) -> parent (a, b)*")
+                    (d, e) =>
+                        e.Exact(O.Warnings)
+                            .Lines(
+                                $"fk {TsWritten(d, "child")} * (x, y) -> {TsWritten(d, "parent")} (a, b)*"
+                            )
                 )
-                .Expect(
+                .ExpectWithDialect(
                     [Pg, Or],
-                    e => e.Exact(O.Warnings).Lines("fk child * (y, x) -> parent (b, a)*")
+                    (d, e) =>
+                        e.Exact(O.Warnings)
+                            .Lines(
+                                $"fk {TsWritten(d, "child")} * (y, x) -> {TsWritten(d, "parent")} (b, a)*"
+                            )
                 )
                 .TreatsGroups(
                     K.CompositeForeignKeyColumnOrder,

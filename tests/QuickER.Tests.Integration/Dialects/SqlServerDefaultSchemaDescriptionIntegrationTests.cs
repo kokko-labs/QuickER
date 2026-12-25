@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.Data.SqlClient;
 using QuickER.Model;
-using QuickER.Provider;
 using QuickER.Provider.SqlServer;
 using QuickER.Tests.Integration;
 
@@ -16,9 +15,9 @@ namespace QuickER.Tests.Integration.Dialects;
 /// </summary>
 /// <remarks>
 /// 既定スキーマが <c>app</c> のユーザーで接続すると、<c>CREATE TABLE [Widget]</c> は <c>app.Widget</c> を作る。
-/// 説明の文（<c>sp_addextendedproperty</c> / <c>sp_updateextendedproperty</c>）も既定スキーマを
-/// <c>SCHEMA_NAME()</c> で求めて同じ表を指すこと（<see cref="SqlServerExtendedProperty"/>）を、DDL と同期スクリプトの
-/// 両方で確かめる。Docker 必須（<see cref="SqlServerContainerFixture"/>）。
+/// 説明の文（<c>sp_addextendedproperty</c>）も既定スキーマを
+/// <c>SCHEMA_NAME()</c> で求めて同じ表を指すこと（<see cref="SqlServerExtendedProperty"/>）を、DDL で確かめる。同期スクリプトは
+/// 修飾の無い表も <c>dbo</c> で書くので、期待の行（<c>realdb-default-schema-user-*</c>）が受け持つ。Docker 必須（<see cref="SqlServerContainerFixture"/>）。
 /// </remarks>
 [Trait("Category", "Integration")]
 [Collection(SqlServerContainerCollection.Name)]
@@ -34,9 +33,9 @@ public sealed class SqlServerDefaultSchemaDescriptionIntegrationTests(
 
     private const string LoginPassword = "Qer_app#2026!";
 
-    /// <summary>既定スキーマが dbo でないユーザーで、修飾の無い表の説明が DDL・同期とも既定スキーマの表に付く</summary>
+    /// <summary>既定スキーマが dbo でないユーザーで、DDL の修飾の無い表の説明が既定スキーマの表に付く</summary>
     [Fact(
-        DisplayName = "[Integration] SQL Server: 修飾の無い表の説明は DDL・同期とも既定スキーマの表に付く"
+        DisplayName = "[Integration] SQL Server: DDL の修飾の無い表の説明は既定スキーマの表に付く"
     )]
     public async Task Description_OfUnqualifiedTable_FollowsDefaultSchema()
     {
@@ -51,64 +50,12 @@ public sealed class SqlServerDefaultSchemaDescriptionIntegrationTests(
             var ddl = new SqlServerDdlGenerator().Build(new ErDiagram { Entities = { widget } });
             await ExecuteAsAppUserAsync(ddl);
 
-            // 同期: 新しい表の追加と説明、既存の表の説明の更新（存在確認の OBJECT_ID も既定スキーマで引く）
-            var gadget = Table("Gadget", "gadget table", "gadget name");
-            var items = new List<SchemaDiffItem>
-            {
-                new()
-                {
-                    Kind = SchemaDiffKind.AddTable,
-                    TableName = "Gadget",
-                    Entity = gadget,
-                    IsSelected = true,
-                },
-                new()
-                {
-                    Kind = SchemaDiffKind.SetTableDescription,
-                    TableName = "Gadget",
-                    Entity = gadget,
-                    NewDescription = "gadget table",
-                    IsSelected = true,
-                },
-                new()
-                {
-                    Kind = SchemaDiffKind.SetColumnDescription,
-                    TableName = "Gadget",
-                    ColumnName = "name",
-                    Entity = gadget,
-                    Column = gadget.Columns[1],
-                    NewDescription = "gadget name",
-                    IsSelected = true,
-                },
-                new()
-                {
-                    Kind = SchemaDiffKind.SetTableDescription,
-                    TableName = "Widget",
-                    Entity = widget,
-                    NewDescription = "widget table (updated)",
-                    OldDescription = "widget table",
-                    IsSelected = true,
-                },
-            };
-            var caps = new SqlServerProvider().SyncCapabilities;
-            var script = new SqlServerSyncScriptBuilder().Build(
-                new SyncPlanner().BuildPlan(items, caps)
-            );
-            var result = await new SqlServerSchemaSyncExecutor().ExecuteAsync(
-                AppUserSettings(),
-                script,
-                Ct
-            );
-            result.Committed.Should().BeTrue($"{result.Error}\n{script}");
-
             var descriptions = await ReadDescriptionsAsync();
             descriptions
                 .Should()
                 .BeEquivalentTo([
-                    ("app", "Widget", "", "widget table (updated)"),
+                    ("app", "Widget", "", "widget table"),
                     ("app", "Widget", "name", "widget name"),
-                    ("app", "Gadget", "", "gadget table"),
-                    ("app", "Gadget", "name", "gadget name"),
                 ]);
         }
         finally
@@ -141,15 +88,6 @@ public sealed class SqlServerDefaultSchemaDescriptionIntegrationTests(
             """,
             Ct
         );
-
-    /// <summary>既定スキーマが app のユーザーの接続設定</summary>
-    private DbConnectionSettings AppUserSettings()
-    {
-        var settings = fixture.ToDbConnectionSettings();
-        settings.UserId = Login;
-        settings.Password = LoginPassword;
-        return settings;
-    }
 
     /// <summary>既定スキーマが app のユーザーで SQL を実行する</summary>
     private async Task ExecuteAsAppUserAsync(string sql)

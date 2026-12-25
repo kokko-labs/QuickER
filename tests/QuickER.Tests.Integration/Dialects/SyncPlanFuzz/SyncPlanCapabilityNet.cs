@@ -624,6 +624,9 @@ internal static class SyncPlanCapabilityNetRunner
         );
         outcome.Violations.AddRange(verdict.Violations);
         outcome.Violations.AddRange(
+            SyncPlanTableQualification.Problems(dialect.Name, outcome.Script, before.Entities, plan)
+        );
+        outcome.Violations.AddRange(
             PrimaryKeyNullableFlagProblems(
                 provider,
                 before,

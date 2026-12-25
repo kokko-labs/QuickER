@@ -325,8 +325,19 @@ The import result is merged into the current diagram.
 Tables and columns are matched by name, and matching elements take over the identity of the current diagram's elements, so their layout, width, color, and notes are preserved, along with the named queries that reference them.
 A name that differs only in letter case also matches, as long as it is unique on both sides ignoring case (MySQL on Windows, for example, returns table names in lower case); the imported spelling then replaces the diagram's.
 When names differing only in case exist side by side, an exact match is taken first, and a name that stays ambiguous is treated as a new table or column.
+A table written with `dbo` on SQL Server or `public` on PostgreSQL (`dbo.Orders`) is the same table as `Orders` in the database, and the diagram keeps the schema you wrote.
 Only newly imported tables are placed in free space; the whole diagram is auto-arranged only when nothing in the current diagram matches (a completely new import).
+
+What the database does not hold is kept from the current diagram.
+
+- **Many-to-many relationships, relationships without column pairs, and logical constraints** stay as they are.
+  Only a relationship whose table or column is not in the database is removed.
+  A relationship without column pairs is replaced by the foreign key when the database has a new one between the same parent and child
+- **Whether a relationship is one-to-one or one-to-many** is decided again from the keys in the database and the diagram's logical unique constraints
+- **SQLite** returns neither descriptions nor constraint names, so the current diagram's descriptions and the names you gave to foreign keys and unique constraints stay
+
 A confirmation appears when the current diagram differs structurally, and also when the import would break named queries, in which case the queries to be removed are listed by name.
+It also names the relationships to be removed, the relationships whose type changes, and a table to be removed because another one in the diagram is the same table (one of `dbo.Orders` and `Orders`).
 
 For how to pair your existing entity assets with the generated code after importing, see ["Coexisting with an existing codebase" in Using the generated code](code-generation.md#coexisting-with-an-existing-codebase).
 
@@ -483,6 +494,30 @@ Two spellings of the same type are therefore not a difference.
 
 Only omitted defaults, and aliases, display widths and spacing the database does not remember, are aligned; types that differ in meaning (`datetime2(3)` and `datetime2`) are a difference.
 PostgreSQL accepts more than 6 fractional-second digits and stores 6, so those declarations compare equal to 6 digits.
+
+#### Table names without a schema
+
+On SQL Server and PostgreSQL, a table name without a schema in the diagram goes to a different place in diff sync and in DDL generation.
+
+- **Diff sync** compares it with the table in `dbo` on SQL Server and in `public` on PostgreSQL, and writes that schema in the sync SQL.
+  A new table the sync creates also goes to `dbo` or `public`, whatever the default schema of the connecting user is
+- **DDL generation** writes the table name as it is in the diagram, without a schema.
+  The table goes to the default schema of the user who runs the DDL
+
+To create a table with diff sync, you need permission to create tables in `dbo` or `public`.
+Without it, the database refuses the statement and the whole sync is rolled back.
+In a database created on PostgreSQL 15 or later, ordinary users have no permission to create tables in `public` by default.
+
+To create a table in a schema other than `dbo` on SQL Server, write the schema in the diagram's table name, as in `app.Orders`.
+The import writes tables outside `dbo` the same way, so the next diff sees the same table.
+Write the schema as well when a user whose default schema is not `dbo` runs the DDL; otherwise the table goes to that user's schema, and the next diff adds the diagram's `Orders` and drops `app.Orders`.
+
+On PostgreSQL, diff sync cannot be used for schemas other than `public`.
+The import reads only `public`, so a table written as `app.Orders` would be added again in the next diff.
+To create a table outside `public`, generate the DDL from a diagram that says `app.Orders` and run it.
+
+A table written as `dbo.Orders` (`public.Orders` on PostgreSQL) is the same table as `Orders` for diff sync.
+When the diagram has both `dbo.Orders` and `Orders`, diff sync names the two and refuses the diagram (see [Tables and columns with the same name](#tables-and-columns-with-the-same-name)).
 
 #### Referential actions
 
@@ -693,14 +728,19 @@ SQLite rebuilds tables and uses its own order.
 
 #### How the dialog behaves
 
-- **Destructive differences (drops and type changes) are unselected by default**, and executing them shows a confirmation stating that destructive changes are included
+- **Destructive differences (drops and type changes) are unselected by default**, and executing them shows a confirmation stating that destructive changes are included.
+  The names of the tables and columns to drop appear in full in a scrollable details area of the confirmation
 - A SQLite run that involves rebuilds shows a dedicated confirmation listing the tables to be rebuilt.
-  The list of tables to rebuild and notes such as recreated foreign keys appear in full in a scrollable details area of the confirmation
+  When the run also includes destructive differences, the same confirmation says so.
+  The list of tables to rebuild and notes such as recreated foreign keys appear in full in the details area too
+- A change you deselect stays deselected until you close the dialog, even when the diff is recalculated or re-read after a run.
+  A difference that is unselected by default is unselected again after a re-read, even if you had selected it
+- When every selected change is left out of the script and there is no SQL to run, the status line shows the changes left out and the reasons
 - When the initial diff detection finds no differences at all, the dialog reports that and stays open.
   Once a sync has been applied, it re-reads the diff and closes automatically if no differences remain.
   After a failed run the diff is also re-read automatically, so the list reflects any partially applied changes (relevant on MySQL / Oracle).
   If re-reading the diff itself fails (for example, the connection drops), the diff and the script are cleared and nothing can be run until a recalculation succeeds, so a stale script is never run
-- While the diff is being recalculated or the script is running, Recalculate Diff, Execute, Save SQL, Select All, and Deselect All are disabled.
+- While the diff is being recalculated or the script is running, Recalculate Diff, Execute, Save SQL, Select All, and Deselect All are disabled, and the selection in the list cannot be changed.
   While the sync script is running the dialog cannot be closed either, because the run would carry on outside the dialog.
   It can be closed during a recalculation
 
@@ -858,8 +898,8 @@ A description is written only by its own description item, so adding a column do
 Where the table shows a character outside the Basic Multilingual Plane (such as an emoji) is saved as `?`, the comparison turns those characters in the diagram's description into `?` first, so syncing or applying the DDL does not leave a difference behind.
 The sync confirmation names each such description, and the DDL writes a note before it.
 
-On SQL Server, a table name without a schema refers to the connecting login's default schema, as it does in `CREATE TABLE`, and its description goes to the same table (the schema is taken from `SCHEMA_NAME()`).
-The import writes tables outside `dbo` with their schema (`app.Widget`), so when your login's default schema is not `dbo`, write the schema into the diagram's table names as well; otherwise the next diff sees `Widget` and `app.Widget` as two different tables.
+On SQL Server, the description of a table without a schema goes to the schema the table itself goes to.
+That is `dbo` in diff sync, and in the DDL the default schema of the user who runs it (taken from `SCHEMA_NAME()`); see [Table names without a schema](#table-names-without-a-schema).
 
 ### What MySQL's `MODIFY COLUMN` re-specifies
 
@@ -1123,6 +1163,8 @@ A `tinyint(1)` is read as a Boolean, since that is how MySQL usually declares on
 Choose SQL DDL from "Export" on the toolbar to output the full set of CREATE statements in the diagram's target dialect.
 Table and column descriptions are included in the DDL as well.
 The mechanism differs per dialect: sp_addextendedproperty on SQL Server, COMMENT ON for PostgreSQL and Oracle, COMMENT clauses on MySQL, and comment lines on SQLite.
+On SQL Server and PostgreSQL, a table without a schema goes to the default schema of the user who runs the DDL.
+Diff sync puts it elsewhere (see [Table names without a schema](#table-names-without-a-schema)).
 For export operations in general, see [Import and export](import-export.md).
 
 ## Checks before output (DDL and sync)
@@ -1201,6 +1243,11 @@ QuickER therefore refuses such a diagram the same way on all five dialects.
 Names that differ only in letter case or in leading and trailing spaces count as the same name, as everywhere else in a diagram.
 The editor, the tools and the importers refuse such names, so only a hand-edited diagram file can hold them (C# reverse import accepts two tables with the same name and warns).
 Rename one of them in the diagram before generating DDL or syncing.
+
+`dbo.Orders` and `Orders` on SQL Server, and `public.Orders` and `Orders` on PostgreSQL, are the same table for diff sync.
+When the diagram has both, diff sync names the two and does not compute the diff.
+DDL generation does not refuse them, because the connection that runs the DDL decides where the table without a schema goes.
+Keep only one of them in the diagram.
 
 DDL generation and diff sync also check the constraints of the diagram for names that clash with each other.
 They compare the names of primary keys, unique constraints and foreign keys (logical constraints are not compared, because they are not created in the database).

@@ -91,6 +91,7 @@
 - `Setup`：取込の後の行の投入。
   - 網の図（計算列の印 `Column.IsComputed` を持つ列）と実 DB の計算列をそろえる行は、`Setup` で DDL が普通の列で作った表を生の SQL で作り直す（`SyncPlanExpectationRows.RealComputedColumns.cs`。SQLite の `ALTER TABLE ADD COLUMN` は STORED の生成列を足せない）。網でも計算列のある表の計画を照らせる。
 - 主キーの別名（`ExpectationSchema.PrimaryKeyNames`）で空く既定の主キー名を持つ一意制約は、DDL の図から外し、別名を付けた後に生の SQL で足す（`ExpectationRealCase` の 1 か所。製品の DDL の入口は、その図を名前の重なりとして断る）。取り込んだ図がその一意制約を名前と列つきで持たなければ、行を失敗にする。
+- `ConnectAs`：製品の取込と同期の実行器だけを、別の利用者でつなぐ（既定のスキーマがほかにある利用者・表を作る権限の無い利用者。利用者は `Setup` で作る）。
 - `RawSetup`：実行器の検査を通さない文。SQLite で孤児行やビューを作る行が自分で `PRAGMA foreign_keys` を切り替える。
 - `Teardown`。
 - 管理者の接続：`AdminSetup` / `AdminTeardown` / `AdminQuery`（Oracle の SYSTEM・MySQL の root。使う行は Oracle の 1 行）。

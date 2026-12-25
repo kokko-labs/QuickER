@@ -47,10 +47,12 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <item>保存の確認は、作り直す表・破壊的変更・計画の警告のどれかがあるときだけ警告つき（詳細があれば詳細つき）で 1 回出し、断ったら保存先を選ばせない。確認の詳細に出した項目と段落は、ファイルの先頭のコメントにもそろっている（ConfirmSave・BuildEnglishDetails）。</item>
 /// <item>保存したファイルは BOM 付き UTF-8 で、最初の空行より前はどの行も <c>--</c> で始まり、後ろは保存を始めた時点のスクリプトと 1 字も違わない（src/QuickER.Provider/SyncScriptFile.cs）。</item>
 /// <item>保存の終端の通知は、書けたら ShowInformation 1 件・書けなければ ShowError 1 件・断るか取り消したら 0 件。書けなかったとき・断ったとき・取り消したときは、選んだ場所のファイルが元のまま（SaveScript）。</item>
+/// <item>取り直した直後の選択は、既定の選択から、利用者がこのダイアログで外した変更（全解除を含む）を引いたものと同じ。入れ直した変更は外したと数えず、既定で外れている変更を利用者が入れても引き継がない（RefreshCoreAsync）。</item>
+/// <item>スクリプトに破壊的な変更が残る実行・保存の確認は、作り直す表の有無に依らず要約でそう知らせ、消える表・列を詳細で名指しする。残らなければ知らせない（ConfirmExecution・ConfirmSave）。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
-internal sealed class ImportSyncHarness
+internal sealed partial class ImportSyncHarness
 {
     private readonly object _lock = new();
     private readonly List<string> _violations = [];
@@ -402,6 +404,7 @@ internal sealed class ImportSyncHarness
             _closes[vm] = closes;
         }
 
+        WatchSelection(vm);
         vm.PropertyChanged += (_, e) => OnSyncPropertyChanged(vm, e);
         return vm;
     }
@@ -457,6 +460,7 @@ internal sealed class ImportSyncHarness
         var blocked = vm.IsBusy || string.IsNullOrWhiteSpace(script);
         var picks = Files.SaveDialogCallCount;
         var bytes = ReadOrNull(path);
+        var destructive = DestructiveInScript(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
         Files.SaveResult = path is null ? null : new FileDialogResult(path, 1);
 
@@ -494,6 +498,25 @@ internal sealed class ImportSyncHarness
         if (picked != (blocked || declined ? 0 : 1))
         {
             Violate("不変条件 16：保存先を選ばせた回数が、確認の答えと食い違う");
+        }
+
+        // 不変条件 20
+        if (warnings + warningDetails == 1)
+        {
+            CheckDestructiveNotice(
+                destructive,
+                warningDetails == 1
+                    ? Dialogs.WarningConfirmDetailsMessages[^1].Message
+                    : Dialogs.WarningConfirmMessages[^1],
+                warningDetails == 1
+                    ? Dialogs.WarningConfirmDetailsMessages[^1].Details
+                    : string.Empty,
+                "保存"
+            );
+        }
+        else if (!blocked && destructive.Count > 0)
+        {
+            Violate("不変条件 20：破壊的な変更が残る保存で、確認を出さなかった");
         }
 
         // 不変条件 18
@@ -678,6 +701,11 @@ internal sealed class ImportSyncHarness
         }
 
         CheckClearedAfterFailedRefresh(vm, "再計算");
+
+        if (importer.Calls != importCalls)
+        {
+            CheckSelectionKept(vm, "再計算");
+        }
     }
 
     private async Task ExecuteCoreAsync(SchemaSyncDialogViewModel vm)
@@ -688,6 +716,7 @@ internal sealed class ImportSyncHarness
         var importCalls = provider.Importer.Calls;
         var closes = _closes[vm].Count;
         var blocked = string.IsNullOrWhiteSpace(vm.ScriptPreview) || vm.IsBusy;
+        var destructive = DestructiveInScript(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
 
         await vm.ExecuteCommand.ExecuteAsync(null);
@@ -711,6 +740,22 @@ internal sealed class ImportSyncHarness
         if (confirms == 1 && !confirmAnswer && executed != 0)
         {
             Violate("不変条件 10：確認を断ったのに実行器を呼んだ");
+        }
+
+        // 不変条件 20
+        if (confirms == 1)
+        {
+            var detailed = after.WarningDetails > before.WarningDetails;
+            CheckDestructiveNotice(
+                destructive,
+                detailed
+                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Message
+                    : Dialogs.WarningConfirmMessages[before.Warning],
+                detailed
+                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
+                    : string.Empty,
+                "実行"
+            );
         }
 
         // 不変条件 11
@@ -757,6 +802,11 @@ internal sealed class ImportSyncHarness
         }
 
         CheckClearedAfterFailedRefresh(vm, "実行");
+
+        if (provider.Importer.Calls != importCalls)
+        {
+            CheckSelectionKept(vm, "実行");
+        }
     }
 
     /// <summary>不変条件 12（取り直しが失敗したら差分・スクリプトを残さない）</summary>

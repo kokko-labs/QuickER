@@ -229,6 +229,8 @@ internal static class FormatMergeRunner
                 importedDiagram.Relationships,
                 merge.PreserveMemo,
                 merge.ImportCarriesDiagramOnlyFlags
+                    ? null
+                    : FormatSameDatabase.CapabilitiesOf(merge.TargetDbms)
             );
             outcome = new FormatMergeOutcome(
                 new ErDiagram

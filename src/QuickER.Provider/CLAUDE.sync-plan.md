@@ -65,6 +65,17 @@
 - 理由：由来と対は作った側しか知らないので、作る所で記録する（後から識別の型の集合・参照の等価・名前・後ろの項目の走査で推定すると、段ごとに推定が割れる）。方言ビルダーが文のほかの形を読むと、計画器の作った文と違う物から SQL を組む経路ができる。印を付け忘れると計画器が足した項目が利用者の選んだ項目に見え、計画・画面が印に頼ると印を持たない項目と振る舞いが割れる。
 - ガード：能力の組の網の関係 N4（`SyncPlanCapabilityNetRunner.StepPlanProblems`＝由来と対の形・前寄せの印・テスト側の写しの形の自己検査ほか。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）・期待の行 `plan-implicit-unique-rebuild-on-dropped-table-drops-only`（外すだけの暗黙の一意制約の外し直しは対を持たない）・`SourceRuleTests` の規則 `sync-plan-mark-owners`（`src/QuickER.Provider` の `PlanMark` の参照を「含むメソッド: init / read」で集め、付ける所と読む所の一覧と件数まで照合する。付ける所の下限 8・読みは `SelectedSteps` の 2 か所だけ。自己検査の行 `sync-plan-mark-owners-forms`・`sync-plan-mark-owners-inactive-branch`）・`rule:sync-plan-mark-owners`。
 
+### SQL に書く表のスキーマ
+
+SQL Server と PostgreSQL の同期の SQL は、修飾の無い表を既定のスキーマ（宣言 `UnqualifiedTableSchema`）付きで書く。
+
+- 修飾の無い名前は、流す接続の利用者の既定のスキーマ（PostgreSQL は `search_path`）に先に着く。取込が修飾の無い名前で返すのは `dbo`・`public` の表だけなので、付けないと、既定のスキーマがほかにある利用者の同期が、比べた表でなく自分のスキーマの同じ名前の表を変える。作る表も自分のスキーマにでき、次の差分で図と合わない（SQL Server ではその表の削除が出る。PostgreSQL では取込がその表を返さず、同じ追加がまた出る）。
+- 付けるのは `StepPlanner.WithTableSchemas` の 1 か所で、計画を返す直前に、文の `TableSchema`（外部キーの文は `ParentTableSchema` も）へ入れる。DB にある表も、この計画が作る表も同じ。修飾した名前の表（`app.Orders`）と、宣言が null の方言（MySQL・Oracle・SQLite）には付けない。計画の前の段は表名で表を照らすので、この欄を読まない。
+- 文の表名（`TableName`・`ChildTable`・`ParentTable`）は図の表名のまま変えない（制約の既定名は表名から作るので、スキーマを足すと名前が変わる）。SQL に書く名前は `SyncStep.WrittenTableName` で作り、方言ビルダーは表を書く所をどれも `Table`・`TableInLiteral`（動的 SQL の文字列の中）に通す。
+- DDL の生成は付けない（図の名前のまま書き、表は流す接続の利用者の既定のスキーマにできる）。同期と DDL で行き先が違うことは `docs/database.md`（.ja）に書く。
+- 引き換え：`dbo`・`public` に表を作る権限の無い利用者の同期は、DB に断られて全体が巻き戻る（PostgreSQL 15 以降で作った DB は、一般の利用者に `public` へ作る権限を既定で与えない）。
+- ガード：静的な規則 Q1（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」）・期待の行 `realdb-default-schema-user-*`（既定のスキーマがほかにある利用者の実 DB。`realdb-default-schema-user-new-plain-table-refused-without-create-right` は権限の無い利用者）・`DialectDdlTableTests`（行 `sync-existing-table-schema-*`）。mutation 実証済み。
+
 ### 文を読む方言ビルダー
 
 - 方言ビルダー（基底 `SyncScriptBuilderBase` と 5 方言）と入口の検証 3 つ（`SqlTypeText`・`SqlNameText`・`SqlTableShape` の `Validate(SyncPlan)`）は、計画の文（`SyncPlan.Steps`）だけを読む。差分の項目は読まない。

@@ -36,10 +36,9 @@ public static class DiagramMergeReconciler
     /// <param name="importedEntities">取込結果のエンティティ（Id・Memo をその場で書き換える）</param>
     /// <param name="importedRelationships">取込結果のリレーション（参照 Id をその場で書き換える）</param>
     /// <param name="preserveExistingMemo">一致エンティティの Memo に現在図の値を温存するか（DB=true / Excel=false）</param>
-    /// <param name="importCarriesDiagramOnlyFlags">
-    /// 取込側が図だけの印（論理の制約の印 <see cref="Relationship.IsLogical"/>・<see cref="UniqueConstraint.IsLogical"/>・
-    /// グラフ保存の対象にしない印 <see cref="Relationship.ExcludeFromGraphSave"/>・テーブルの同期の対象にしない印
-    /// <see cref="Entity.ExcludeFromSync"/>）を運ぶか（Excel 定義書と C# リバース=true。DB=false＝現在図の印を保つ）
+    /// <param name="database">
+    /// 取込元の DB の宣言。DB の取込でなければ <c>null</c>（Excel 定義書と C# リバースは、図だけの印〔論理の制約・グラフ保存と同期の対象に
+    /// しない印〕も書いたとおりの表の名前も自分で運ぶので、取込の値をそのまま採る）。DB の取込では、その DB が持てないものを現在図から保つ
     /// </param>
     /// <returns>Id 書換え済みのエンティティ・リレーションと、生存クエリ・壊れクエリの一覧・説明上書き件数</returns>
     public static DiagramMergeResult Reconcile(
@@ -47,7 +46,7 @@ public static class DiagramMergeReconciler
         IReadOnlyList<Entity> importedEntities,
         IReadOnlyList<Relationship> importedRelationships,
         bool preserveExistingMemo,
-        bool importCarriesDiagramOnlyFlags = false
+        SyncDialectCapabilities? database
     )
     {
         // 取込結果 Id → 現在図 Id の対応表（エンティティ・列）と、Memo 温存用の現在図エンティティ参照
@@ -58,19 +57,33 @@ public static class DiagramMergeReconciler
         // 一致要素のうち、説明（および Memo 上書きが有効な経路では Memo）が取込値で実際に変わる件数
         var descriptionOverwriteCount = 0;
 
-        // 名前照合（序数一致を優先し、無ければ大文字小文字を無視して双方で一意なものだけを組む）
-        var entityPairs = NameMatching.Match(
-            importedEntities,
+        // 名前照合（序数一致を優先し、無ければ大文字小文字を無視して双方で一意なものだけを組む。DB の取込では既定のスキーマを読み替える）
+        var entityPairs = DefaultSchemaTables.Match(
             current.Entities,
-            entity => entity.TableName,
-            entity => entity.TableName
+            importedEntities,
+            database?.UnqualifiedTableSchema
         );
 
-        foreach (var (importedEntity, currentEntity) in entityPairs)
+        foreach (var (currentEntity, importedEntity) in entityPairs)
         {
             // エンティティ一致: 取込結果の Id を現在図の Guid へ寄せる
             entityIdMap[importedEntity.Id] = currentEntity.Id;
             matchedCurrentEntities[importedEntity.Id] = currentEntity;
+
+            if (database is not null)
+            {
+                importedEntity.TableName = DefaultSchemaTables.NameInDiagram(
+                    currentEntity.TableName,
+                    importedEntity.TableName,
+                    database.UnqualifiedTableSchema
+                );
+            }
+
+            // 説明を持てない DB の取込は、説明が無いのでなく知らないだけなので、現在図の説明を保つ
+            if (database is { SupportsDescriptions: false })
+            {
+                importedEntity.Description = currentEntity.Description;
+            }
 
             // 説明（と Memo）が無言で書き換わるエンティティを数える（Id 書換えより前＝現在図の値が残っている間に比較する）
             if (IsEntityTextOverwritten(currentEntity, importedEntity, preserveExistingMemo))
@@ -89,6 +102,11 @@ public static class DiagramMergeReconciler
             foreach (var (importedColumn, currentColumn) in columnPairs)
             {
                 columnIdMap[importedColumn.Id] = currentColumn.Id;
+
+                if (database is { SupportsDescriptions: false })
+                {
+                    importedColumn.Description = currentColumn.Description;
+                }
 
                 // 列の説明も取込値が正のため、実際に変わるものを数える
                 if (
@@ -166,21 +184,33 @@ public static class DiagramMergeReconciler
         // 同じリレーションは現在図の Id を引き継ぐ（名前付きクエリの Include がリレーションの Id で指すため）
         var relationshipIdMap = MapRelationshipIds(current.Relationships, importedRelationships);
 
-        // 論理の制約は DB に作らないので、DB の取込には現れない。現在図の論理の制約を保つ。
-        // グラフ保存の対象にしない印・同期の対象にしない印も DB は運ばないので、現在図の印を保つ
-        // （Excel 定義書と C# リバースはどの印も書くので、取込側の印をそのまま採る）
+        // 論理の制約・多対多・列ペアの無い線・図だけの印は DB に作らないので、DB の取込には現れない。現在図のものを保つ
+        // （Excel 定義書と C# リバースは自分で運ぶ・後処理で補うので、取込側をそのまま採る）
         var mergedRelationships = importedRelationships;
+        IReadOnlyList<Relationship> droppedRelationships = [];
+        IReadOnlyList<Entity> droppedDuplicateTables = [];
+        IReadOnlyList<Relationship> retypedRelationships = [];
 
-        if (!importCarriesDiagramOnlyFlags)
+        if (database is not null)
         {
             KeepGraphSaveExclusions(current, importedRelationships);
             KeepSyncExclusions(current, importedEntities);
             KeepLogicalUniqueConstraints(current, importedEntities);
-            mergedRelationships = KeepLogicalRelationships(
+            KeepUniqueConstraintNames(current, importedEntities);
+            KeepForeignKeyNames(current, importedEntities, importedRelationships, database);
+            (mergedRelationships, droppedRelationships) = KeepDiagramOnlyRelationships(
                 current,
                 importedEntities,
                 importedRelationships
             );
+            KeepLogicalForeignKeyMarks(current, importedEntities, mergedRelationships);
+            ResolveOneToOne(importedEntities, importedRelationships);
+            droppedDuplicateTables = DroppedDuplicateTables(
+                current,
+                importedEntities,
+                database.UnqualifiedTableSchema
+            );
+            retypedRelationships = RetypedRelationships(current, mergedRelationships);
         }
 
         // 現在図のクエリを、マージ後の図で Guid 参照が解決できるかで生存/壊れに振り分ける
@@ -194,6 +224,9 @@ public static class DiagramMergeReconciler
             SurvivingQueries = surviving,
             BrokenQueries = broken,
             DescriptionOverwriteCount = descriptionOverwriteCount,
+            DroppedRelationships = droppedRelationships,
+            DroppedDuplicateTables = droppedDuplicateTables,
+            RetypedRelationships = retypedRelationships,
         };
     }
 
@@ -354,34 +387,133 @@ public static class DiagramMergeReconciler
         }
     }
 
+    /// <summary>名前の無い取込の一意制約に、同じ列の並びの現在図の一意制約の名前を付ける（一意制約の名前を返さない DB のため）</summary>
+    /// <remarks>同じ列の並びの一意制約が複数あれば、並びの順に 1 つずつ使う（同じ名前を 2 つに付けない）。</remarks>
+    private static void KeepUniqueConstraintNames(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities
+    )
+    {
+        var currentById = CurrentById(current);
+
+        foreach (var imported in importedEntities)
+        {
+            if (!currentById.TryGetValue(imported.Id, out var currentEntity))
+            {
+                continue;
+            }
+
+            var named = currentEntity
+                .UniqueConstraints.Where(u => !u.IsLogical && !string.IsNullOrWhiteSpace(u.Name))
+                .ToList();
+
+            foreach (
+                var constraint in imported.UniqueConstraints.Where(u =>
+                    !u.IsLogical && string.IsNullOrWhiteSpace(u.Name)
+                )
+            )
+            {
+                var same = named.Find(u => u.ColumnIds.SequenceEqual(constraint.ColumnIds));
+
+                if (same is not null)
+                {
+                    constraint.Name = same.Name;
+                    named.Remove(same);
+                }
+            }
+        }
+    }
+
+    /// <summary>外部キーの名前を返さない DB の取込で、Id を引き継いだリレーションに現在図の名前を付ける</summary>
+    /// <remarks>
+    /// その方言の取込が付けた名前は DB の名前でなく組み立てた名前なので、利用者が付けた名前と重なれば組み立てた側を付け直す
+    /// （重なったままだと、DDL の生成が同じ名前の制約として断る）。
+    /// </remarks>
+    private static void KeepForeignKeyNames(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities,
+        IReadOnlyList<Relationship> importedRelationships,
+        SyncDialectCapabilities database
+    )
+    {
+        if (database.PersistsForeignKeyConstraintNames)
+        {
+            return;
+        }
+
+        var names = new Dictionary<Guid, string>();
+
+        foreach (var relationship in current.Relationships)
+        {
+            if (!string.IsNullOrWhiteSpace(relationship.ConstraintName))
+            {
+                names.TryAdd(relationship.Id, relationship.ConstraintName);
+            }
+        }
+
+        var kept = importedRelationships.Where(r => names.ContainsKey(r.Id)).ToList();
+
+        foreach (var relationship in kept)
+        {
+            relationship.ConstraintName = names[relationship.Id];
+        }
+
+        var keptNames = kept.Select(r => r.ConstraintName!).ToHashSet(SchemaNames.Comparer);
+
+        foreach (
+            var relationship in importedRelationships.Where(r =>
+                !names.ContainsKey(r.Id) && r.ConstraintName is { } name && keptNames.Contains(name)
+            )
+        )
+        {
+            relationship.ConstraintName = null;
+        }
+
+        ConstraintNames.NameUnnamedForeignKeys(
+            importedEntities,
+            importedRelationships,
+            database.IdentifierLengthLimit
+        );
+    }
+
     /// <summary>
-    /// 現在図の論理のリレーションを取込側へ保ち、保った後のリレーションの並びを返す（論理が無ければ取込の並びのまま）
+    /// DB に作らない現在図の線（論理のリレーション・多対多・列ペアの無い線）を取込側へ保ち、保った後の並びと、保てなかった線を返す
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 同じリレーションの判定は Id の引き継ぎ（<see cref="MapRelationshipIds"/>）と同じ規則で、現在図の論理の
-    /// リレーションの Id を引き継いだ取込のリレーションを論理にする（DB に同じ列の外部キーが残っていた形）。
-    /// 引き継がれなかった論理のリレーションは、複製を末尾に足す。
+    /// 論理のリレーションと同じ列の外部キーが DB に残っていれば（<see cref="MapRelationshipIds"/> が Id を引き継いだ取込のリレーション）、
+    /// それを論理にする。引き継がれなかった線は、複製を現在図の並びで末尾に足す。
     /// </para>
     /// <para>
-    /// 両端の表か列ペアの列のどれかが取込側に無いリレーションは落とす（取込が消した表・列を指すリレーションを残さない）。
+    /// 列ペアの無い線は、同じ親子の外部キーが取込に新しく現れていれば足さない（まだ列を決めていなかった線が、DB で外部キーになった形。
+    /// 足すと線が 2 本になる）。現在図に前からある外部キーは別の線なので、隣にあっても残す。
     /// </para>
+    /// <para>両端の表か列ペアの列のどれかが取込側に無い線は落とす（取込が消した表・列を指すリレーションを残さない）。</para>
     /// </remarks>
-    private static IReadOnlyList<Relationship> KeepLogicalRelationships(
+    private static (
+        IReadOnlyList<Relationship> Merged,
+        IReadOnlyList<Relationship> Dropped
+    ) KeepDiagramOnlyRelationships(
         ErDiagram current,
         IReadOnlyList<Entity> importedEntities,
         IReadOnlyList<Relationship> importedRelationships
     )
     {
-        var logicalRelationships = current.Relationships.Where(r => r.IsLogical).ToList();
+        var diagramOnly = current
+            .Relationships.Where(r =>
+                r.IsLogical || r.Type == RelationshipType.ManyToMany || r.ColumnPairs.Count == 0
+            )
+            .ToList();
 
-        if (logicalRelationships.Count == 0)
+        if (diagramOnly.Count == 0)
         {
-            return importedRelationships;
+            return (importedRelationships, []);
         }
 
-        var logicalIds = logicalRelationships.Select(r => r.Id).ToHashSet();
+        var logicalIds = diagramOnly.Where(r => r.IsLogical).Select(r => r.Id).ToHashSet();
+        var currentIds = current.Relationships.Select(r => r.Id).ToHashSet();
         var importedIds = new HashSet<Guid>();
+        var newForeignKeys = new HashSet<(Guid Parent, Guid Child)>();
 
         foreach (var imported in importedRelationships)
         {
@@ -390,6 +522,11 @@ public static class DiagramMergeReconciler
             if (logicalIds.Contains(imported.Id))
             {
                 imported.IsLogical = true;
+            }
+
+            if (!currentIds.Contains(imported.Id))
+            {
+                newForeignKeys.Add((imported.SourceEntityId, imported.TargetEntityId));
             }
         }
 
@@ -404,24 +541,160 @@ public static class DiagramMergeReconciler
         }
 
         var merged = importedRelationships.ToList();
+        var dropped = new List<Relationship>();
 
-        foreach (var logical in logicalRelationships)
+        foreach (var line in diagramOnly.Where(r => !importedIds.Contains(r.Id)))
         {
             if (
-                !importedIds.Contains(logical.Id)
-                && columnsByEntity.TryGetValue(logical.SourceEntityId, out var sourceColumns)
-                && columnsByEntity.TryGetValue(logical.TargetEntityId, out var targetColumns)
-                && logical.ColumnPairs.All(pair =>
+                !columnsByEntity.TryGetValue(line.SourceEntityId, out var sourceColumns)
+                || !columnsByEntity.TryGetValue(line.TargetEntityId, out var targetColumns)
+                || !line.ColumnPairs.All(pair =>
                     sourceColumns.Contains(pair.SourceColumnId)
                     && targetColumns.Contains(pair.TargetColumnId)
                 )
             )
             {
-                merged.Add(CopyRelationship(logical));
+                dropped.Add(line);
+                continue;
+            }
+
+            var becameForeignKey =
+                !line.IsLogical
+                && line.Type != RelationshipType.ManyToMany
+                && newForeignKeys.Contains((line.SourceEntityId, line.TargetEntityId));
+
+            if (!becameForeignKey)
+            {
+                merged.Add(CopyRelationship(line));
             }
         }
 
-        return merged;
+        return (merged, dropped);
+    }
+
+    /// <summary>論理のリレーションの子の列に、現在図の外部キーの印を付ける（印は DB の外部キーの列にだけ取込が付ける）</summary>
+    private static void KeepLogicalForeignKeyMarks(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities,
+        IReadOnlyList<Relationship> mergedRelationships
+    )
+    {
+        var marked = current
+            .Entities.SelectMany(entity => entity.Columns)
+            .Where(column => column.IsForeignKey)
+            .Select(column => column.Id)
+            .ToHashSet();
+        marked.IntersectWith(
+            mergedRelationships
+                .Where(relationship => relationship.IsLogical)
+                .SelectMany(relationship => relationship.ColumnPairs)
+                .Select(pair => pair.TargetColumnId)
+        );
+
+        foreach (
+            var column in importedEntities
+                .SelectMany(entity => entity.Columns)
+                .Where(column => marked.Contains(column.Id))
+        )
+        {
+            column.IsForeignKey = true;
+        }
+    }
+
+    /// <summary>取込の 1 対多のうち、保った論理の一意制約で子の列が一意になるものを 1 対 1 にする</summary>
+    /// <remarks>
+    /// 取込は DB にあるキーだけで種類を決めるので（<c>ForeignKeyRelationshipBuilder</c>）、図の論理の一意制約を根拠にした 1 対 1 は
+    /// 1 対多で返る。判定は取込と同じ <see cref="Entity.IsCandidateKey"/> で、論理の一意制約を保った後に当てる。
+    /// </remarks>
+    private static void ResolveOneToOne(
+        IReadOnlyList<Entity> importedEntities,
+        IReadOnlyList<Relationship> importedRelationships
+    )
+    {
+        var importedById = new Dictionary<Guid, Entity>();
+
+        foreach (var entity in importedEntities)
+        {
+            importedById.TryAdd(entity.Id, entity);
+        }
+
+        foreach (
+            var relationship in importedRelationships.Where(r =>
+                r.Type == RelationshipType.OneToMany
+            )
+        )
+        {
+            if (
+                importedById.TryGetValue(relationship.TargetEntityId, out var child)
+                && child.IsCandidateKey(
+                    relationship.ColumnPairs.Select(pair => pair.TargetColumnId).ToList()
+                )
+            )
+            {
+                relationship.Type = RelationshipType.OneToOne;
+            }
+        }
+    }
+
+    /// <summary>現在図の表のうち、同じ DB の表を指す別の名前の表が残ったために消えるもの</summary>
+    private static List<Entity> DroppedDuplicateTables(
+        ErDiagram current,
+        IReadOnlyList<Entity> importedEntities,
+        string? defaultSchema
+    )
+    {
+        if (defaultSchema is null)
+        {
+            return [];
+        }
+
+        var remainingIds = importedEntities.Select(entity => entity.Id).ToHashSet();
+        var remainingTables = importedEntities
+            .Select(entity =>
+                DefaultSchemaTables.WithoutDefaultSchema(entity.TableName, defaultSchema)
+            )
+            .ToHashSet(SchemaNames.Comparer);
+
+        return current
+            .Entities.Where(entity =>
+                !remainingIds.Contains(entity.Id)
+                && remainingTables.Contains(
+                    DefaultSchemaTables.WithoutDefaultSchema(entity.TableName, defaultSchema)
+                )
+            )
+            .ToList();
+    }
+
+    /// <summary>種類が 1 対 1 と 1 対多の間で変わる現在図の線（同じ Id の線どうしを比べる）</summary>
+    private static List<Relationship> RetypedRelationships(
+        ErDiagram current,
+        IReadOnlyList<Relationship> mergedRelationships
+    )
+    {
+        var typeById = new Dictionary<Guid, RelationshipType>();
+
+        foreach (var merged in mergedRelationships)
+        {
+            typeById.TryAdd(merged.Id, merged.Type);
+        }
+
+        return current
+            .Relationships.Where(relationship =>
+                typeById.TryGetValue(relationship.Id, out var type) && type != relationship.Type
+            )
+            .ToList();
+    }
+
+    private static Dictionary<Guid, Entity> CurrentById(ErDiagram current)
+    {
+        var byId = new Dictionary<Guid, Entity>();
+
+        foreach (var entity in current.Entities)
+        {
+            byId.TryAdd(entity.Id, entity);
+        }
+
+        return byId;
     }
 
     /// <summary>リレーションの複製（同じ Id・列ペアは複製）</summary>
@@ -447,7 +720,7 @@ public static class DiagramMergeReconciler
     /// <para>
     /// 印は DB に現れない（DB 取込は印を運ばない）ので、取り込み直すたびに
     /// 印が消えないよう、同じリレーション（<see cref="MapRelationshipIds"/> が現在図の Id へ寄せた取込のリレーション）へ
-    /// 現在図の印を写す。論理のリレーションの足し戻しで足した複製は <see cref="CopyRelationship"/> が印を写す。
+    /// 現在図の印を写す。足し戻した複製は <see cref="CopyRelationship"/> が印を写す。
     /// </para>
     /// <para>
     /// 現在図に印の無いリレーションには触らない（取込が印を運ばないので、取込の側は常に偽）。
@@ -611,4 +884,18 @@ public sealed class DiagramMergeResult
     /// 構造署名はこれらを見ないため、呼び出し側は「構造同一かつ本件数 0」を無確認続行の条件にする。
     /// </remarks>
     public required int DescriptionOverwriteCount { get; init; }
+
+    /// <summary>現在図にあり、DB の取込の後に残せなかった線（多対多・列ペアの無い線・論理のリレーション。現在図のインスタンス）</summary>
+    /// <remarks>
+    /// 両端の表か列が DB から消えた線だけ。DB の外部キーは DB が決めるので数えない。同じ親子の外部キーが新しくできて代わった
+    /// 列ペアの無い線も、失われていないので数えない。DB の取込でなければ空。
+    /// </remarks>
+    public required IReadOnlyList<Relationship> DroppedRelationships { get; init; }
+
+    /// <summary>同じ DB の表を指す別の名前の表が残ったために、図から消える表（<c>dbo.Orders</c> と <c>Orders</c> の片方。現在図のインスタンス）</summary>
+    /// <remarks>DB から消えた表は DB が決めるので数えない。DB の取込でなければ空。</remarks>
+    public required IReadOnlyList<Entity> DroppedDuplicateTables { get; init; }
+
+    /// <summary>種類（1 対 1・1 対多）が DB のキーに合わせて変わる線（現在図のインスタンス）。DB の取込でなければ空</summary>
+    public required IReadOnlyList<Relationship> RetypedRelationships { get; init; }
 }

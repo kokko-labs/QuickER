@@ -16,9 +16,9 @@ namespace QuickER.Tests.Provider.SqlServer;
 /// </remarks>
 public class SqlServerSyncScriptBuilderTests
 {
-    /// <summary>差分項目からプランナー経由で同期スクリプトを生成する（新 API へのアダプタ）</summary>
+    /// <summary>差分項目からプランナー経由で同期スクリプトを生成する</summary>
     private static string BuildScript(ISyncScriptBuilder builder, params SchemaDiffItem[] items) =>
-        builder.Build(new SyncPlanner().BuildPlan(items, TestDialectCapabilities.Neutral));
+        builder.Build(new SyncPlanner().BuildPlan(items, new SqlServerProvider().SyncCapabilities));
 
     /// <summary>AddTable が文の区切りの GO を出すことを検証する（実行器はこの行でバッチを分ける）</summary>
     [Fact(DisplayName = "AddTable は CREATE TABLE と PK を含む")]
@@ -55,16 +55,16 @@ public class SqlServerSyncScriptBuilderTests
     }
 
     /// <summary>
-    /// 修飾の無い表の説明は、表と同じ既定スキーマを <c>SCHEMA_NAME()</c> で求めて指す（文ごとに GO で区切るので
-    /// 文ごとに宣言する）。修飾つきの表は既定スキーマの変数を使わない（対照）
+    /// 修飾の無い表の説明は、表と同じ <c>dbo</c> を指し（取込が修飾の無い名前で返すのは <c>dbo</c> の表だけ）、修飾つきの表は図の
+    /// スキーマ名を指す（対照）
     /// </summary>
     /// <remarks>
     /// 既定スキーマが dbo の接続では <c>SCHEMA_NAME()</c> と <c>N'dbo'</c> の違いが結果に出ないので、文字列で見る。
     /// </remarks>
     [Fact(
-        DisplayName = "修飾の無い表の説明は既定スキーマ（SCHEMA_NAME()）を指し、修飾つきはスキーマ名を書く"
+        DisplayName = "修飾の無い表の説明は dbo を、修飾つきは図のスキーマ名を書き、接続の既定スキーマ（SCHEMA_NAME()）を使わない"
     )]
-    public void Description_OfUnqualifiedTable_UsesDefaultSchema()
+    public void Description_OfUnqualifiedTable_WritesDbo()
     {
         var unqualified = new SchemaDiffItem
         {
@@ -87,10 +87,10 @@ public class SqlServerSyncScriptBuilderTests
         var customer = batches.Single(b => b.Contains("@level1name=N'Customer'"));
         var order = batches.Single(b => b.Contains("@level1name=N'Order'"));
 
-        customer.Should().Contain("DECLARE @default_schema sysname = SCHEMA_NAME();");
-        customer.Should().Contain("@level0name=@default_schema");
-        customer.Should().NotContain("N'dbo'");
-        order.Should().NotContain("@default_schema");
+        customer.Should().Contain("@level0name=N'dbo'");
+        customer.Should().Contain("OBJECT_ID(N'[dbo].[Customer]')");
+        order.Should().Contain("@level0name=N'sales'");
+        sql.Should().NotContain("@default_schema").And.NotContain("SCHEMA_NAME()");
     }
 
     /// <summary>
@@ -206,11 +206,11 @@ public class SqlServerSyncScriptBuilderTests
 
         sql.Should()
             .Contain(
-                "DECLARE @sql nvarchar(max) = N'ALTER TABLE [o''rders] DROP CONSTRAINT ' + QUOTENAME(@fk);"
+                "DECLARE @sql nvarchar(max) = N'ALTER TABLE [dbo].[o''rders] DROP CONSTRAINT ' + QUOTENAME(@fk);"
             );
-        sql.Should().Contain("OBJECT_ID(N'[o''rders]')");
-        sql.Should().NotContain("N'ALTER TABLE [o'rders]");
-        sql.Should().NotContain("OBJECT_ID(N'[o'rders]')");
+        sql.Should().Contain("OBJECT_ID(N'[dbo].[o''rders]')");
+        sql.Should().NotContain("N'ALTER TABLE [dbo].[o'rders]");
+        sql.Should().NotContain("OBJECT_ID(N'[dbo].[o'rders]')");
     }
 
     // ---------------- 実行時にカタログから読んだ制約名の埋め込み ----------------

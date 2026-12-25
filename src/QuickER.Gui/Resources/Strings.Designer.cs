@@ -646,6 +646,12 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string Status_RelationshipColumnPairsRejectedUnnamed {
+            get {
+                return ResourceManager.GetString("Status_RelationshipColumnPairsRejectedUnnamed", resourceCulture);
+            }
+        }
+
         public static string Status_NameTooLong {
             get {
                 return ResourceManager.GetString("Status_NameTooLong", resourceCulture);
@@ -2732,6 +2738,18 @@ namespace QuickER.Resources {
         public static string TableDoc_SummaryNoTables {
             get {
                 return ResourceManager.GetString("TableDoc_SummaryNoTables", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_SummaryMissingTableName {
+            get {
+                return ResourceManager.GetString("TableDoc_SummaryMissingTableName", resourceCulture);
+            }
+        }
+
+        public static string TableDoc_ValuesBelowEmptyRow {
+            get {
+                return ResourceManager.GetString("TableDoc_ValuesBelowEmptyRow", resourceCulture);
             }
         }
         

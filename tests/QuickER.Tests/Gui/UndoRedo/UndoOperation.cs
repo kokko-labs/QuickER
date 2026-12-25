@@ -248,7 +248,7 @@ internal static class UndoOperationRunner
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（準備の直後）");
         DiagramListInvariant.Assert(vm, $"{row.Id}（準備の直後）");
 
-        var before = Snapshot(vm);
+        var before = SavedSnapshot(row, vm, "準備の直後");
         var undone = WithConditions(row, before, scenario.ConditionsAfterUndo);
         var distinctConstraintNames = HasDistinctDdlConstraintNames(vm);
         var historyBefore = UndoHistory.Types(vm.UndoRedo).Count;
@@ -275,7 +275,7 @@ internal static class UndoOperationRunner
                 Fail(row, "操作の直後", "履歴を積まない操作が履歴の世代か未保存の状態を変えた");
             }
 
-            if (Snapshot(vm) != before)
+            if (SavedSnapshot(row, vm, "操作の直後") != before)
             {
                 Fail(row, "操作の直後", "履歴を積まない操作が図を変えた");
             }
@@ -289,7 +289,7 @@ internal static class UndoOperationRunner
             Fail(row, "操作の直後", "履歴を積んだのに未保存になっていない");
         }
 
-        var after = Snapshot(vm);
+        var after = SavedSnapshot(row, vm, "操作の直後");
         var redone = WithConditions(row, after, scenario.ConditionsAfterRedo);
 
         if (after == before)
@@ -300,15 +300,15 @@ internal static class UndoOperationRunner
         Stage(row, vm, distinctConstraintNames, UndoStage.Operated, "操作の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
-        Expect(row, "Undo の直後", undone, Snapshot(vm));
+        Expect(row, "Undo の直後", undone, SavedSnapshot(row, vm, "Undo の直後"));
         Stage(row, vm, distinctConstraintNames, UndoStage.Undone, "Undo の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Redo);
-        Expect(row, "Redo の直後", redone, Snapshot(vm));
+        Expect(row, "Redo の直後", redone, SavedSnapshot(row, vm, "Redo の直後"));
         Stage(row, vm, distinctConstraintNames, UndoStage.Redone, "Redo の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
-        Expect(row, "2 回目の Undo の直後", undone, Snapshot(vm));
+        Expect(row, "2 回目の Undo の直後", undone, SavedSnapshot(row, vm, "2 回目の Undo の直後"));
         SelectionInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
@@ -365,6 +365,18 @@ internal static class UndoOperationRunner
 
     /// <summary>保存文書の JSON（並びを保つ図の写し）</summary>
     public static string Snapshot(MainViewModel vm) => JsonStorageService.ToJson(vm.ToDocument());
+
+    /// <summary>写しを取り、その図を保存したファイルを開けることを確かめる</summary>
+    private static string SavedSnapshot(
+        ScenarioRow<UndoOperationScenario> row,
+        MainViewModel vm,
+        string label
+    )
+    {
+        SavedDocumentInvariant.Assert(vm, $"{row.Id}（{label}）");
+
+        return Snapshot(vm);
+    }
 
     /// <summary>図の SQL Server の DDL の制約名がすべて違うか（DDL を作れない図は偽＝段の表明の対象外）</summary>
     private static bool HasDistinctDdlConstraintNames(MainViewModel vm) =>

@@ -765,6 +765,14 @@ internal interface ISyncPlanFuzzCase
     /// <param name="items">差分の項目</param>
     FuzzSelection Select(IReadOnlyList<SchemaDiffItem> items);
 
+    /// <summary>同期の実行器へ渡す接続設定（既定は方言の接続設定。期待の行の実 DB の段が、つなぐ利用者を替えるのに使う）</summary>
+    /// <param name="dialect">方言</param>
+    DbConnectionSettings ConnectionSettings(SyncPlanFuzzDialect dialect) => dialect.Settings;
+
+    /// <summary>取込に使う接続文字列（既定は方言の接続文字列。<see cref="ConnectionSettings"/> と同じ利用者でつなぐ）</summary>
+    /// <param name="dialect">方言</param>
+    string ImportConnectionString(SyncPlanFuzzDialect dialect) => dialect.ImportConnectionString;
+
     /// <summary>
     /// 同期の前に DB を取り込んだ直後に呼ばれる（<see cref="Mutate"/> より前）。既定は何もしない（生成器と決定的な行は使わない。
     /// 期待の行の実 DB の段が、取り込んだ図とカタログの探針を同期の前に読むのに使う）

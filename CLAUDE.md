@@ -325,7 +325,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **一意制約カード（行リストの構成列編集・UQ マーク・列削除でカスケード・名前の欄は図の制約名との重複を断る）**：重複選択や制約の変質、DDL の制約名の重複を防ぐ。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
 - **カードのキー標識の論理の装い（破線の下線）は見えている標識の制約の状態だけで決め（`ColumnKeyMarkPalette.IsLogical`）、列の派生の状態 2 つは VM の論理の印の通知と列のルールの終わりで求め直す**：変更追跡で拾うとツール・Undo の書き込みを取りこぼし、下線が図の制約と食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
 - **主キーの順序の GUI（`EntityViewModel` の保持とミラー、`SetPrimaryKeyCommand` で 1 履歴）**：取込→保存で順序が消え、ロックを迂回する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「主キーの順序の GUI」
-- **リレーションの GUI（ペア行エディタ・親 PK 全列の自動ペア化・列削除で全ペアクリア）**：自動ペア化が単独の `id` を誤爆する。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
+- **リレーションの GUI（ペア行エディタ・親 PK 全列の自動ペア化・列削除で全ペアクリア・追加中の行の消えた列の選択を外す）**：自動ペア化が単独の `id` を誤爆する。消えた列を選んだままの行から組むと、保存した図を開けなくなる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
 - **同じ親子の 2 本目のリレーションは作れ、列ペアの編集は同じ親子のほかのリレーションと同じ列ペアの集合になるときだけ断る（判定はツールと同じ `Relationship.FindSameForeignKey` の 1 か所・断ったら行の選択を正本へ戻す）**：判定を写すとツールと GUI で通る形が割れ、当てると DDL に同じ外部キーが 2 本出て DB に断られ、選択を戻さないと行の通知の後段が重複を正本へ書く。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「リレーションの GUI」
 - **同じ 2 表の間の線は番号ごとに平行にずらし（自己参照は同心のループ・本数 1 の座標は変えない）、番号は図の並びから、リレーションの増減の後と一括更新の終わりの 2 か所だけで振り直す**：振り直しを外すと作成・削除・Undo の後に線が重なったまま残り、後ろの線を画面で選べない。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「同じ 2 表の間の線」
 
@@ -350,7 +350,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **一意制約・主キーの順序・複合外部キー・制約名の形式ごとの扱いと、名前の無い関係の既定名は `NameUnnamedForeignKeys` 共有**：形式間で図が食い違う。→ `src/QuickER.Gui/Services/CLAUDE.md`「一意制約・主キーの順序・列ペアの入出力」
 - **DBML の取込はテーブルブロック内の行をキーワードだけでブロックと判定しない**：`records` などの列が消え、`note` で取込全体が失敗し自分の出力を読み戻せない。→ `src/QuickER.Gui/Services/CLAUDE.md`「DBML の取込：テーブルブロック内の行をキーワードだけでブロックと判定しない」
 - **Excel 定義書の取込は書式のバージョンが今の値のときだけ読み、リレーション一覧の列は `TableDefinitionDocumentLayout` の定数だけで指し、ON DELETE・ON UPDATE・DB の制約・グラフ保存の読めない値は断る**：古い書式を読むと列の位置が違い、ON DELETE の列を関係として読むなど黙って別の意味になり、打ち間違いを既定の値で読むと CASCADE のつもりの外部キーが NO ACTION になる。→ `src/QuickER.Gui/Services/CLAUDE.md`「リレーション一覧の列と書式バージョン（Excel 定義書）」
-- **Excel 定義書の取込は、カラム名が空でほかのセルに値がある行を断る（表の終わりとみなさない）**：行と後ろのカラムが黙って消える。→ `src/QuickER.Gui/Services/CLAUDE.md`「Excel 定義書の取込：名前が空の行」
+- **Excel 定義書の取込は、名前が空の行かそれより下の行に値が残る表を、3 種類のシートのどれでも断る（表の終わりとみなさない）**：中身だけを消した行より下のテーブル・リレーション・カラムが黙って消える。→ `src/QuickER.Gui/Services/CLAUDE.md`「Excel 定義書の取込：名前が空の行」
 - **Excel 定義書の取込と C# リバースは、主キーの列を `ColumnNullability.AllowsNull` で NOT NULL として読む**：図だけが NULL 許容の主キーを持ち、DDL と生成コードと食い違う。→ `src/QuickER.Gui/Services/CLAUDE.md`「取込は主キーの列を NOT NULL で読む（Excel 定義書・C# リバース）」
 - **Mermaid / DBML の識別子・ラベルは `ExportTextSanitizer.Sanitize`、DBML のリテラルは `DbmlLiteral.Escape` / `Unescape` の対**：名前による注入と二重の復元。→ `src/QuickER.Gui/Services/CLAUDE.md`「出力のエスケープ」
 
@@ -361,6 +361,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **`ReplaceQueries` は、クエリの一覧が変わったときだけ呼ぶ（クエリ定義ダイアログと内蔵チャットの `set_query` は保存の形＝`IErDiagramHost.QueriesSavedForm`、正本は `JsonStorageService.QueriesToJson` の前後で比べ、列リネームの追従は条件を書き換えたときだけ）**：何も変えない OK・同じ定義の `set_query` が図を未保存にし、ファイルを書かない MCP と答えが割れる。比べ方を写すと保存の項目を足したときに 1 か所だけ取り残される。→ `src/QuickER.Extensibility/CLAUDE.md`「クエリの差し替えは変わったときだけ」
 - **同梱構成は `IncludeDbToolModules` / `IncludeAiModules` / `IncludeCodeGenModules` で独立に外せる**：外した構成で依存が残る。→ `src/QuickER.Extensibility/CLAUDE.md`「同梱構成」
 - **同期のダイアログの「SQL を保存」は実行器と取込を呼ばず、書くスクリプト・警告・破壊的な変更の有無を確認の前に 1 度に決め、同じ警告を確認の画面とファイルの先頭の両方に出す**：確認の後に読み直すと、確かめたものと違うスクリプトや警告の抜けたスクリプトを書く。→ `src/QuickER.Db.UI/CLAUDE.md`「同期スクリプトの保存」
+- **同期のダイアログは、利用者が外した変更を閉じるまで外れたままにし、流すスクリプトに残る破壊的な変更を作り直しの有無に依らず確認で知らせる**：差分の取り直しで外した変更が選ばれ直して流れるか、SQLite で消える表・列が知らされない。→ `src/QuickER.Db.UI/CLAUDE.md`「外した変更の引き継ぎ」「破壊的な変更の知らせ」
 - **同期のダイアログに出す DB の名前は `IDatabaseProvider.GetDatabaseName` で方言に聞き、Oracle は接続文字列と同じ関数を通す**：画面が欄を選ぶと、確認に出した名前と違う DB へ DDL を流す。→ `src/QuickER.Db.UI/CLAUDE.md`「同期先の名前」
 - **接続プロファイルの暗号ファイルは「消すのは JSON の書き込みの前・書くのは後」**：新しい接続先と古いパスワードの組が残り、前の接続先の資格情報を別のサーバーへ送る。→ `src/QuickER.Db.UI/CLAUDE.md`「接続プロファイルの暗号ファイルの順序」
 - **接続ダイアログは同期モードで方言を固定して一覧も固定の方言だけにし、接続テスト中は確定できず、ストアの失敗で一覧をディスクの実体どおりに保つ。DB 取込は世代が同じときだけ図を置き換え、同期のダイアログは確認を断ったら実行器を呼ばない**：固定した方言と違う接続先へ DDL を流す・画面に出ていない別方言のプロファイルの名前を変える・読めなかった一覧や開いた後にほかのプロセスが保存した同名から同じ名前のプロファイルを 2 つ作る・壊れたファイルを黙って空で出す・確認の間の変更を古い取込結果で上書きする・取り直せなかった古いスクリプトを流す・取り直せなかった同期を一致したと見せて閉じる。→ `src/QuickER.Db.UI/CLAUDE.md`「ダイアログとコマンドの状態の不変条件」
