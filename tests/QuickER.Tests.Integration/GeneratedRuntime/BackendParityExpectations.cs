@@ -86,6 +86,51 @@ public static partial class ParityExpect
             }
         );
 
+    /// <summary>直前の手の後の保存先に、キーが <paramref name="key"/> の行が無い</summary>
+    public static ExpectOp NoStateRow(string label, string key) =>
+        new(
+            label,
+            e =>
+                e.Previous.State.Any(row => row.StartsWith(key + " ", StringComparison.Ordinal))
+                    ? $"{key} is still stored"
+                    : null
+        );
+
+    /// <summary>
+    /// 直前の手の後、スロットのグラフ（根から子への方向）の <see cref="RowState.Unchanged"/> の行は、どれも保存先に 1 行あり、列の値（除外
+    /// blob は除く）が保存先の行と同じ（保存済みの印が付いた行に、保存していない変更が残っていない）
+    /// </summary>
+    public static ExpectOp UnchangedRowsMatchStore(string label, string slot) =>
+        new(
+            label,
+            e =>
+            {
+                var different = Walk(e.Backend.Slots[slot])
+                    .Where(row => row.RowState == RowState.Unchanged)
+                    .Select(ParityFormat.Columns)
+                    .Where(columns =>
+                        !e.Previous.State.Any(stored =>
+                            (stored + " ").StartsWith(columns + " ", StringComparison.Ordinal)
+                        )
+                    )
+                    .ToList();
+
+                return different.Count == 0
+                    ? null
+                    : $"Unchanged rows differ from the store: [{string.Join(" | ", different)}]";
+            }
+        );
+
+    /// <summary>直前の手が例外で終わる（例外の型は見ない。リモートはサーバーの例外を 500 で包む）</summary>
+    public static ExpectOp ThrowsAnything(string label) =>
+        new(
+            label,
+            e =>
+                e.Previous.Outcome.StartsWith("throws ", StringComparison.Ordinal)
+                    ? null
+                    : $"outcome {e.Previous.Outcome}, expected an exception"
+        );
+
     /// <summary>
     /// 直前の手の Save フックの呼び出しを、Before と After を混ぜた発火順のまま、繰り返しも畳まずにちょうど表明する
     /// （<c>Before:Insert:orders/13</c> の形。EF Core だけ違う列にするときは <paramref name="efCore"/>＝再試行の回数だけ走る）
@@ -210,6 +255,47 @@ public static partial class ParityExpect
                 return missing.Count == 0
                     ? null
                     : $"row {rows[0]} lacks [{string.Join(", ", missing)}]";
+            }
+        );
+
+    /// <summary>スロットのグラフの注文（<paramref name="key"/>）のコレクションが持つ明細のキーが、この並びでちょうど一致する（重なりも数える）</summary>
+    public static ExpectOp LineOrder(string label, string slot, string key, params int[] lines) =>
+        new(
+            label,
+            e =>
+            {
+                var actual = Walk(e.Backend.Slots[slot])
+                    .OfType<OrderEntity>()
+                    .First(order => ParityFormat.KeyOf(order) == key)
+                    .OrderLines.Select(line => line.LineId.Value)
+                    .ToList();
+
+                return actual.SequenceEqual(lines)
+                    ? null
+                    : $"lines [{string.Join(", ", actual)}], expected [{string.Join(", ", lines)}]";
+            }
+        );
+
+    /// <summary>スロットのグラフの顧客 <paramref name="key"/> が、顧客コードの関係に、連絡先をこの並びで持つ（重なりも数える）</summary>
+    public static ExpectOp CodeContactOrder(
+        string label,
+        string slot,
+        string key,
+        params int[] contacts
+    ) =>
+        new(
+            label,
+            e =>
+            {
+                var actual = Walk(e.Backend.Slots[slot])
+                    .OfType<CustomerEntity>()
+                    .First(customer => ParityFormat.KeyOf(customer) == key)
+                    .ContactsByCustomerCodeCustomer.Select(contact => contact.ContactId.Value)
+                    .ToList();
+
+                return actual.SequenceEqual(contacts)
+                    ? null
+                    : $"contacts [{string.Join(", ", actual)}], expected [{string.Join(", ", contacts)}]";
             }
         );
 

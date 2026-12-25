@@ -25,6 +25,11 @@ public enum SqlServerTriggerKind
 
     /// <summary>同じ文を流し直し、行ごとに監査の表へ書く INSTEAD OF トリガー（gadgets だけ・NOCOUNT なし＝文の件数に監査の行が混ざる）</summary>
     InsteadOf,
+
+    /// <summary>
+    /// メモの削除で、その gadget を書く（値は変えない）AFTER トリガー（gadget の版が、同じ保存の先の削除で動く。子ごと消すグラフ保存だけで流す）
+    /// </summary>
+    TouchParent,
 }
 
 /// <summary>トリガーの下で流す手の形</summary>
@@ -35,6 +40,11 @@ public enum SqlServerTriggerShape
 
     /// <summary>親子のグラフ保存（挿入 → 更新・削除・挿入の混ざった保存 → 保存し直し → 古い版の保存）</summary>
     Graph,
+
+    /// <summary>
+    /// 子ごと消すグラフ保存（普通の削除・他者が変えた根の削除・その強制上書き・他者が消したメモを含む全件必須の削除）
+    /// </summary>
+    DeleteGraph,
 
     /// <summary>一括挿入とカスケードの ExecuteDelete と、行に当たらない ExecuteDelete（リモートには無い）</summary>
     Bulk,
@@ -58,12 +68,14 @@ public sealed record SqlServerTriggerCase(SqlServerTriggerKind Kind, SqlServerTr
             SqlServerTriggerKind.AfterRewrite => "after-rewrite",
             SqlServerTriggerKind.StatementLog => "statement-log",
             SqlServerTriggerKind.InsteadOf => "instead-of",
+            SqlServerTriggerKind.TouchParent => "touch-parent",
             _ => throw new ArgumentOutOfRangeException(nameof(Kind)),
         }
         + Shape switch
         {
             SqlServerTriggerShape.Direct => "-direct",
             SqlServerTriggerShape.Graph => "-graph",
+            SqlServerTriggerShape.DeleteGraph => "-delete-graph",
             SqlServerTriggerShape.Bulk => "-bulk",
             SqlServerTriggerShape.AlternateKey => "-alternate-key",
             _ => throw new ArgumentOutOfRangeException(nameof(Shape)),
@@ -71,9 +83,15 @@ public sealed record SqlServerTriggerCase(SqlServerTriggerKind Kind, SqlServerTr
 
     /// <summary>リモート（サーバーが EF Core 版と QuickER 版の Repository）でも流すか（リモートの面にある手だけの形）</summary>
     public bool RunsOnRemote =>
-        Shape is SqlServerTriggerShape.Direct or SqlServerTriggerShape.Graph;
+        Shape
+            is SqlServerTriggerShape.Direct
+                or SqlServerTriggerShape.Graph
+                or SqlServerTriggerShape.DeleteGraph;
 
-    /// <summary>流す組（INSTEAD OF は gadgets だけに張るので、kits だけを書く代替キーの形はトリガーなしと同じになり外す）</summary>
+    /// <summary>
+    /// 流す組（INSTEAD OF は gadgets だけに張るので、kits だけを書く代替キーの形はトリガーなしと同じになり外す。親を書くトリガーは、
+    /// メモを先に消す形でだけ働く）
+    /// </summary>
     public static IReadOnlyList<SqlServerTriggerCase> All { get; } =
     [
         .. Enum.GetValues<SqlServerTriggerKind>()
@@ -85,6 +103,10 @@ public sealed record SqlServerTriggerCase(SqlServerTriggerKind Kind, SqlServerTr
                 !(
                     triggerCase.Kind == SqlServerTriggerKind.InsteadOf
                     && triggerCase.Shape == SqlServerTriggerShape.AlternateKey
+                )
+                && (
+                    triggerCase.Kind != SqlServerTriggerKind.TouchParent
+                    || triggerCase.Shape == SqlServerTriggerShape.DeleteGraph
                 )
             ),
     ];
@@ -180,6 +202,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                     + "INSERT INTO trigger_audit (tbl, op, row_id) SELECT N'gadgets', N'D', gadget_id FROM deleted; END";
                 break;
 
+            case SqlServerTriggerKind.TouchParent:
+                yield return "CREATE TRIGGER user_gadget_notes_touch_parent ON gadget_notes AFTER DELETE AS BEGIN SET NOCOUNT ON; "
+                    + "UPDATE g SET name = g.name FROM gadgets g WHERE g.gadget_id IN (SELECT gadget_id FROM deleted); END";
+                break;
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
@@ -235,6 +262,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests
         {
             SqlServerTriggerShape.Direct => await TriggerDirectAsync(host),
             SqlServerTriggerShape.Graph => await TriggerGraphAsync(host),
+            SqlServerTriggerShape.DeleteGraph => await TriggerDeleteGraphAsync(host),
             SqlServerTriggerShape.Bulk => await TriggerBulkAsync(triggerCase.Kind, host),
             _ => throw new ArgumentOutOfRangeException(nameof(triggerCase)),
         };
@@ -363,6 +391,69 @@ public sealed partial class BackendParitySqlServerRuntimeTests
     }
 
     /// <summary>
+    /// 子ごと消すグラフ保存：gadget 1〜4 とメモを 2 件ずつ入れ、読み直した gadget とメモを全部消す保存を、そのまま（1）・他者が名前を
+    /// 変えた後（2）・同じく変えた後の強制上書き（3）・他者がメモ 41 を消した後の全件必須（4）で流す
+    /// </summary>
+    private async Task<List<string>> TriggerDeleteGraphAsync(CompanionHost host)
+    {
+        var gadgets = host.Client.GetRequiredService<IGadgetRemoteRepository>();
+        var notes = host.Client.GetRequiredService<IGadgetNoteRemoteRepository>();
+        List<string> lines = [];
+
+        foreach (var id in new[] { 1, 2, 3, 4 })
+        {
+            await gadgets.InsertAsync(NewGadget(id, $"g{id}"), Ct);
+            await notes.InsertAsync(NewNote(id * 10, id, $"n{id}0"), Ct);
+            await notes.InsertAsync(NewNote(id * 10 + 1, id, $"n{id}1"), Ct);
+        }
+
+        foreach (
+            var (id, label, others, options) in new (int, string, string?, SaveOptions)[]
+            {
+                (1, "delete", null, new SaveOptions()),
+                (
+                    2,
+                    "delete-stale",
+                    "UPDATE gadgets SET name = N'other' WHERE gadget_id = 2",
+                    new SaveOptions()
+                ),
+                (
+                    3,
+                    "delete-stale-forced",
+                    "UPDATE gadgets SET name = N'other' WHERE gadget_id = 3",
+                    new SaveOptions { Mode = ConcurrencyMode.ForceOverwrite }
+                ),
+                (
+                    4,
+                    "delete-gone-note",
+                    "DELETE FROM gadget_notes WHERE note_id = 41",
+                    new SaveOptions { RequireAllOperations = true }
+                ),
+            }
+        )
+        {
+            var root = (await gadgets.GetByIdAsync(GadgetIdValue.Create(id), Ct))!;
+            root.MarkRemoved();
+
+            foreach (var noteId in new[] { id * 10, id * 10 + 1 })
+            {
+                var note = (await notes.GetByIdAsync(NoteIdValue.Create(noteId), Ct))!;
+                note.MarkRemoved();
+                root.GadgetNotes.Add(note);
+            }
+
+            if (others is not null)
+            {
+                await _fixture.ExecuteAsync(others, Ct);
+            }
+
+            lines.Add($"{label} " + await OutcomeAsync(() => gadgets.SaveAsync(root, options, Ct)));
+        }
+
+        return lines;
+    }
+
+    /// <summary>
     /// 一括：gadget 1〜3 とメモ 10・11 を一括挿入して監査の表を読み、2 以上をカスケードで消し、行に当たらない削除をカスケードなしで流す
     /// </summary>
     private async Task<List<string>> TriggerBulkAsync(SqlServerTriggerKind kind, CompanionHost host)
@@ -460,6 +551,18 @@ public sealed partial class BackendParitySqlServerRuntimeTests
                 "gadget_notes/10 gadget=1 note=e10",
                 "gadget_notes/12 gadget=1 note=n12",
             ],
+            SqlServerTriggerShape.DeleteGraph =>
+            [
+                "delete rows=3",
+                "delete-stale throws SaveConflictException reason=Modified",
+                "delete-stale-forced rows=3",
+                "delete-gone-note throws SaveConflictException reason=NotFound",
+                $"gadgets/2 name={Name("other")}",
+                $"gadgets/4 name={Name("g4")}",
+                "gadget_notes/20 gadget=2 note=n20",
+                "gadget_notes/21 gadget=2 note=n21",
+                "gadget_notes/40 gadget=4 note=n40",
+            ],
             SqlServerTriggerShape.Bulk =>
             [
                 "inserted=3",
@@ -494,6 +597,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests
             ),
             SqlServerTriggerShape.Graph => Audit(
                 "audit=gadget_notes:D:11,gadget_notes:I:10,gadget_notes:I:11,gadget_notes:I:12,gadget_notes:U:10,gadgets:I:1,gadgets:U:1",
+                "audit=gadget_notes:S:,gadgets:S:"
+            ),
+            SqlServerTriggerShape.DeleteGraph => Audit(
+                "audit=gadget_notes:D:10,gadget_notes:D:11,gadget_notes:D:30,gadget_notes:D:31,gadget_notes:D:41,"
+                    + "gadget_notes:I:10,gadget_notes:I:11,gadget_notes:I:20,gadget_notes:I:21,gadget_notes:I:30,"
+                    + "gadget_notes:I:31,gadget_notes:I:40,gadget_notes:I:41,gadgets:D:1,gadgets:D:3,"
+                    + "gadgets:I:1,gadgets:I:2,gadgets:I:3,gadgets:I:4,gadgets:U:2,gadgets:U:3",
                 "audit=gadget_notes:S:,gadgets:S:"
             ),
             SqlServerTriggerShape.Bulk => Audit(

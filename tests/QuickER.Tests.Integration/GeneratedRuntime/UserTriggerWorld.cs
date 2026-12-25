@@ -93,6 +93,29 @@ public static class UserTriggerWorld
     private const string RewriteStatement =
         "UPDATE orders SET memo = COALESCE(NEW.memo, '') || '+' WHERE order_id = NEW.order_id; END;";
 
+    /// <summary>明細の削除で、その注文の金額（一括削除の条件の列）を 0 にする SQLite の AFTER トリガー</summary>
+    public const string SqliteConditionColumnDdl =
+        "CREATE TRIGGER user_order_lines_zero_amount AFTER DELETE ON order_lines BEGIN "
+        + "UPDATE orders SET amount = 0 WHERE order_id = OLD.order_id; END;";
+
+    /// <summary>注文の削除を断る（制約違反のエラーで文を止める）SQLite の BEFORE トリガー</summary>
+    public const string SqliteRefuseOrderDeleteDdl =
+        "CREATE TRIGGER user_orders_refuse_delete BEFORE DELETE ON orders BEGIN "
+        + "SELECT RAISE(ABORT, 'orders are kept'); END;";
+
+    /// <summary><see cref="SqliteRefuseOrderDeleteDdl"/> のトリガーを外す文</summary>
+    public const string SqliteAllowOrderDeleteDdl = "DROP TRIGGER user_orders_refuse_delete;";
+
+    /// <summary>明細 100 の削除で、同じ注文のほかの明細も消す SQLite の AFTER トリガー</summary>
+    public const string SqliteDeleteSiblingLineDdl =
+        "CREATE TRIGGER user_order_lines_delete_sibling AFTER DELETE ON order_lines WHEN OLD.line_id = 100 BEGIN "
+        + "DELETE FROM order_lines WHERE order_id = OLD.order_id; END;";
+
+    /// <summary>明細 101 の削除を、エラーにせずに行わない SQLite の BEFORE トリガー（文は 0 件で終わり、行は残る）</summary>
+    public const string SqliteIgnoreLineDeleteDdl =
+        "CREATE TRIGGER user_order_lines_ignore_delete BEFORE DELETE ON order_lines WHEN OLD.line_id = 101 BEGIN "
+        + "SELECT RAISE(IGNORE); END;";
+
     /// <summary>監査の表と、注文・明細の挿入・更新・削除の監査のトリガー 6 つを作る SQLite の DDL の文</summary>
     private static IReadOnlyList<string> SqliteAuditDdl(string timing)
     {

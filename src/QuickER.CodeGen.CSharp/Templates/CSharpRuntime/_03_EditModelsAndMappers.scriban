@@ -250,6 +250,9 @@ public abstract class EditModelBaseCore
     internal void RememberApplied(EntityBaseCore entity, Action readBack)
     {
         _appliedEntity = entity;
+
+        // What an earlier save did with the entity says nothing about the values it holds from here on
+        entity.IsKeptBySave = null;
         _readBackApplied = readBack;
         BuiltIn = null;
         LeftOutOfLastBuild = false;
@@ -341,14 +344,36 @@ public abstract class EditModelBaseCore
             _ => null,
         };
 
-    /// <summary>Whether the save wrote the row of the entity recorded for this model (an entity is recorded, and the save left it Unchanged)</summary>
-    /// <remarks>A save writes a row it inserts or updates and leaves the entity Unchanged; one a save hook skipped keeps its state, and a deleted one stays Removed.</remarks>
-    internal bool AppliedRowWritten => IsWritten(_appliedEntity);
+    /// <summary>Whether the save kept the row of the entity recorded for this model (see <see cref="IsKept"/>)</summary>
+    internal bool AppliedRowKept => IsKept(_appliedEntity);
 
-    /// <summary>Whether the save wrote the row of <paramref name="entity"/> (the one place that reads it from the entity's state; see <see cref="AppliedRowWritten"/>)</summary>
-    /// <param name="entity">The saved entity (null reads as not written).</param>
-    private static bool IsWritten(EntityBaseCore? entity) =>
-        entity is { IsRemoved: false, HasChanges: false };
+    /// <summary>Whether the entity recorded for this model went through the save as a deletion (see <see cref="IsSavedDeletion"/>)</summary>
+    internal bool AppliedRowDeletion => IsSavedDeletion(_appliedEntity);
+
+    /// <summary>Whether the save kept the row of <paramref name="entity"/>: it reached the row, and neither deleted nor skipped it (the one place that decides it)</summary>
+    /// <remarks>
+    /// <para>
+    /// The save leaves a row it inserts or updates Unchanged, but a save hook or the caller can mark the entity again before the
+    /// save is accepted, so the state alone cannot tell such a row from one a save hook skipped: the save says which rows it
+    /// kept (<see cref="EntityBaseCore.IsKeptBySave"/>). An entity without changes reads as kept unless a save deleted its row.
+    /// </para>
+    /// <para>
+    /// A kept row need not have been written. A hook can take the mark off a row before the save reaches it and mark the row
+    /// again afterwards: the model takes the state the entity has, so a row left Added is still inserted by the next save.
+    /// </para>
+    /// </remarks>
+    /// <param name="entity">The saved entity (null reads as not kept).</param>
+    private static bool IsKept(EntityBaseCore? entity) =>
+        entity is { IsKeptBySave: true } or { HasChanges: false, IsKeptBySave: null };
+
+    /// <summary>Whether <paramref name="entity"/> went through the save as a deletion, which the save carried out or a save hook skipped (the one place that decides it)</summary>
+    /// <remarks>
+    /// An entity marked removed after the save had kept its row is not one: the next save deletes the row. One whose row the save
+    /// deleted is, whatever state it was given since: the row is gone.
+    /// </remarks>
+    /// <param name="entity">The saved entity (null reads as no deletion).</param>
+    private static bool IsSavedDeletion(EntityBaseCore? entity) =>
+        entity is { IsKeptBySave: false } or { IsRemoved: true, IsKeptBySave: null };
 
     /// <summary>Takes the snapshot of the confirmed values and the input strings the mapper has just built an entity from (<see cref="EditModelBaseCore{TSelf}"/> walks its column table; a model without one takes none)</summary>
     private protected virtual void SnapshotAppliedValues() { }
@@ -371,9 +396,10 @@ public abstract class EditModelBaseCore
     /// <summary>Accepts the outcome of saving <paramref name="entity"/>, the entity built from this model, for this model and its cascade children.</summary>
     /// <remarks>
     /// <para>
-    /// The entity's state after the save tells what happened to it: Unchanged means the row was written, so its values (a new
-    /// version, values the database or a save hook set) are read back. Added or Updated means a save hook skipped it, so the
-    /// model keeps its state and the next save tries it again. Removed means the row was deleted, so the model stays Removed
+    /// The entity tells what the save did to it. A row the save kept (<see cref="IsKept"/>) has its values (a new
+    /// version, values the database or a save hook set) read back. One left Added or Updated without being kept was skipped
+    /// by a save hook, so the model keeps its state and the next save tries it again. One saved as a deletion
+    /// (<see cref="IsSavedDeletion"/>) was deleted, so the model stays Removed
     /// and the rows below it keep their states (the deletion took the subtree with it), except the rows set aside below it:
     /// the deletion took their stored rows too, so every one of them leaves its deletion tracking and becomes an insertion
     /// target, subtree and all (see <see cref="ReleaseSetAsideRows"/>). A row edit in progress on the deleted row is abandoned
@@ -390,7 +416,7 @@ public abstract class EditModelBaseCore
     /// A deletion a hook skipped left the row in place, so the model keeps its state then.
     /// </para>
     /// <para>
-    /// For a written row the read-back runs first - it abandons a row edit in progress without restoring it - and the
+    /// For a kept row the read-back runs first - it abandons a row edit in progress without restoring it - and the
     /// confirmed values edited after the build, which the save did not write, are then put back over the read-back, followed
     /// by the input strings typed after the build and the inputs that could not be converted at the build and still hold their
     /// conversion error (an input that could not be converted comes back with its conversion error, and one that converts to
@@ -401,20 +427,25 @@ public abstract class EditModelBaseCore
     /// is a value that differs from the snapshot taken at the build by the comparison the confirmed-value setter uses to
     /// decide that a value changed, or an input string that differs from the one at the build.
     /// </para>
+    /// <para>
+    /// The entity of a kept row can carry changes of its own, made after the save had dealt with it. The read-back takes its values,
+    /// and the model takes its state, so the next save writes them: Added, Updated, or Removed. A deletion mark on either side
+    /// wins, and the state behind it is Updated, so putting the row back does not lose what was edited.
+    /// </para>
     /// </remarks>
     /// <param name="entity">The entity that was saved.</param>
     /// <param name="readBack">Reads the entity back into this model (null reads nothing).</param>
     /// <param name="deletionSkipped">Whether a save hook skipped the deletion of <paramref name="entity"/>.</param>
-    /// <returns>For a written row, the state it settles to apart from a deletion mark (Updated or Unchanged); otherwise null</returns>
+    /// <returns>For a kept row, the state it settles to apart from a deletion mark (Added, Updated or Unchanged); otherwise null</returns>
     internal RowState? AcceptSaved(EntityBaseCore entity, Action? readBack, bool deletionSkipped = false)
     {
         // The snapshot belongs to the record, so the edits are taken before the record is forgotten
-        var written = IsWritten(entity);
+        var kept = IsKept(entity);
         var edits =
-            written && ReferenceEquals(entity, _appliedEntity) ? EditsMadeSinceApplied() : null;
+            kept && ReferenceEquals(entity, _appliedEntity) ? EditsMadeSinceApplied() : null;
         ForgetApplied();
 
-        if (entity.IsRemoved)
+        if (IsSavedDeletion(entity))
         {
             if (deletionSkipped)
             {
@@ -441,11 +472,16 @@ public abstract class EditModelBaseCore
 
         RowState? settled = null;
 
-        if (written)
+        if (kept)
         {
             readBack?.Invoke();
             var promotes = edits is not null && RestoreEditsMadeSinceApplied(edits);
-            settled = promotes ? RowState.Updated : RowState.Unchanged;
+            settled = entity.RowState switch
+            {
+                RowState.Added => RowState.Added,
+                RowState.Unchanged when !promotes => RowState.Unchanged,
+                _ => RowState.Updated,
+            };
 
             if (IsRemoved)
             {
@@ -458,6 +494,12 @@ public abstract class EditModelBaseCore
             else
             {
                 RowState = settled.Value;
+
+                if (entity.IsRemoved)
+                {
+                    // Marked on the entity after the save had dealt with the row, so the next save deletes it
+                    MarkRemoved();
+                }
             }
 
             // Putting a tracked row back restores the state before the removal, and the save has just settled what that is
@@ -530,7 +572,7 @@ public abstract class EditModelBaseCore
     /// <param name="deletionSkipped">Whether a save hook skipped the deletion of the recorded entity.</param>
     internal void SettleMovedRow(bool deletionSkipped)
     {
-        if (_appliedEntity is { IsRemoved: true } && !deletionSkipped)
+        if (AppliedRowDeletion && !deletionSkipped)
         {
             SettleTakenRow();
         }
@@ -1859,7 +1901,7 @@ public abstract class EditModelBaseCore
                     if (
                         accessor() is { } child
                         && (child.BuiltIn is null || ReferenceEquals(child.BuiltIn, place))
-                        && (!child.IsDiscardedNewRow || child.AppliedRowWritten)
+                        && (!child.IsDiscardedNewRow || child.AppliedRowKept)
                     )
                     {
                         child.AcceptSavedApplied();
@@ -4946,10 +4988,14 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     {
         bool Saved(T item) => item.AppliedRow is not null && isSaved(item);
 
-        bool DeletionSaved(T item) =>
-            Saved(item) && item.AppliedRow!.IsRemoved && !deletionSkipped(item.AppliedRow);
+        // The caller goes by where the entity is, and a deleted child can be added back to the entity it left, so the save's own
+        // answer that it deleted the row comes first
+        bool Skipped(T item) =>
+            item.AppliedRow is not { IsKeptBySave: false } && deletionSkipped(item.AppliedRow!);
 
-        bool Written(T item) => Saved(item) && item.AppliedRowWritten;
+        bool DeletionSaved(T item) => Saved(item) && item.AppliedRowDeletion && !Skipped(item);
+
+        bool Written(T item) => Saved(item) && item.AppliedRowKept;
 
         // A new row built for a save that is not this one may have been stored by it, so it waits for that acceptance
         bool Discarded(T item) =>
@@ -4962,15 +5008,15 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         var leaving = this.Where(Leaves).ToList();
         var accepting = this.Where(item => !Leaves(item) && Saved(item)).ToList();
         var skippedDeletions = accepting
-            .Where(item => item.AppliedRow!.IsRemoved && deletionSkipped(item.AppliedRow))
+            .Where(item => item.AppliedRowDeletion && Skipped(item))
             .ToHashSet(ReferenceEqualityComparer.Instance);
         var tracked = RemovedItems;
         var untracked = tracked.Where(Leaves).ToList();
         var acceptingTracked = tracked
-            .Where(item => !Leaves(item) && Saved(item) && !item.AppliedRow!.IsRemoved)
+            .Where(item => !Leaves(item) && Saved(item) && !item.AppliedRowDeletion)
             .ToList();
         var skippedTracked = tracked
-            .Where(item => !Leaves(item) && Saved(item) && item.AppliedRow!.IsRemoved)
+            .Where(item => !Leaves(item) && Saved(item) && item.AppliedRowDeletion)
             .ToList();
 
         TakeOutDeparted(leaving);
@@ -4995,7 +5041,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
             item.AcceptSavedApplied();
         }
 
-        SettleMovedRows(isSaved, item => item.SettleMovedRow(deletionSkipped(item.AppliedRow!)));
+        SettleMovedRows(isSaved, item => item.SettleMovedRow(Skipped(item)));
     }
 
     /// <summary>Settles an element leaving the collection because its deletion was saved: a discarded new row forgets its records, and any other row becomes a discarded row whose subtree is marked the way <see cref="EditModelBaseCore.MarkDescendantAdded"/> marks it</summary>

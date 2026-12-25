@@ -321,7 +321,7 @@
         "tags": [
           "Customer"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Customer_Save",
         "requestBody": {
           "content": {
@@ -402,7 +402,7 @@
         "tags": [
           "Customer"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Customer_SaveMany",
         "requestBody": {
           "content": {
@@ -920,7 +920,7 @@
         "tags": [
           "Order"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Order_Save",
         "requestBody": {
           "content": {
@@ -1001,7 +1001,7 @@
         "tags": [
           "Order"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Order_SaveMany",
         "requestBody": {
           "content": {
@@ -2574,7 +2574,7 @@
         "tags": [
           "OrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "OrderLine_Save",
         "requestBody": {
           "content": {
@@ -2655,7 +2655,7 @@
         "tags": [
           "OrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "OrderLine_SaveMany",
         "requestBody": {
           "content": {
@@ -3173,7 +3173,7 @@
         "tags": [
           "Node"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Node_Save",
         "requestBody": {
           "content": {
@@ -3254,7 +3254,7 @@
         "tags": [
           "Node"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
         "operationId": "Node_SaveMany",
         "requestBody": {
           "content": {
@@ -3590,6 +3590,25 @@
                 }
               ]
             }
+          },
+          "States": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowState"
+            }
+          },
+          "Deleted": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         },
         "additionalProperties": false
@@ -3815,6 +3834,25 @@
                   "$ref": "#/components/schemas/NodeEntityValues"
                 }
               ]
+            }
+          },
+          "States": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowState"
+            }
+          },
+          "Deleted": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         },
@@ -4350,6 +4388,25 @@
                 }
               ]
             }
+          },
+          "States": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowState"
+            }
+          },
+          "Deleted": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         },
         "additionalProperties": false
@@ -4513,6 +4570,25 @@
                   "$ref": "#/components/schemas/OrderLineEntityValues"
                 }
               ]
+            }
+          },
+          "States": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowState"
+            }
+          },
+          "Deleted": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         },
@@ -5185,6 +5261,25 @@
             ],
             "items": {
               "type": "object"
+            }
+          },
+          "States": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RowState"
+            }
+          },
+          "Deleted": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
             }
           }
         },

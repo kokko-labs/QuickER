@@ -118,6 +118,14 @@ internal static class BackendParityNotGenerated
                     .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
                 NotGenerated
                     .Accepted(
+                        "foreign-key-spelled-apart",
+                        "外部キーと親のキーの綴りだけが違う（大文字小文字・末尾の空白）保存済みの行を、親の下に置いた保存",
+                        "その行を DB が受けるのは参照される列が大文字小文字を区別しない照合順序のときだけで、乱数の列の保存先は既定の照合順序で作る。照合順序を変えると、乱数の列のほかの値の比較まで変わる。綴りを書き換えないことは決まった形のシナリオが受け持ち、末尾の空白は SQL Server のケースが受け持つ",
+                        Parity + "（行 `graph-foreign-key-spelled-as-stored-*`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Accepted(
                         "own-alternate-key-reference",
                         "自分の代替キーを参照する外部キーの表 anchors と、その 2 本目の外部キーの参照先 anchor_codes の書き込み・読み取り",
                         "書いた後に指す行と列の形で、どの実装先も断るか・EF Core 版だけが断るか・通るかが決まり、値そのものを期待の手で書く必要がある。列の形 × 前後の行 × 経路の組は、決まった形のシナリオが軸から全部組む",

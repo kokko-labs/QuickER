@@ -91,6 +91,13 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
     [InlineData("gadgets-int-other-row-sql")]
     [InlineData("gadgets-int-other-type-sql")]
     [InlineData("gadgets-int-same-row-blob-and-sql")]
+    [InlineData("gadgets-int-same-row-nothing")]
+    [InlineData("gadgets-int-same-row-edit")]
+    [InlineData("gadgets-int-same-row-blob-and-edit")]
+    [InlineData("gadgets-int-same-row-sql-and-edit")]
+    [InlineData("gadgets-int-same-row-blob-sql-and-edit")]
+    [InlineData("folios-string-same-row-edit")]
+    [InlineData("seals-binary-same-row-blob-and-edit")]
     [InlineData("folios-string-same-row-blob")]
     [InlineData("folios-string-other-row-sql")]
     [InlineData("seals-binary-same-row-blob")]
@@ -113,8 +120,27 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
             "gadgets-int-other-type-sql" => await GadgetsOtherTypeSqlAsync(),
             "gadgets-int-same-row-blob-and-sql" => await RunConcurrencyAsync(
                 Gadgets,
-                new() { [1] = HookAct.BlobAndSql },
+                new() { [1] = HookAct.Blob | HookAct.Sql },
                 saveBoth: false
+            ),
+            "gadgets-int-same-row-nothing" => await RunEditAsync(Gadgets, HookAct.None),
+            "gadgets-int-same-row-edit" => await RunEditAsync(Gadgets, HookAct.Edit),
+            "gadgets-int-same-row-blob-and-edit" => await RunEditAsync(
+                Gadgets,
+                HookAct.Blob | HookAct.Edit
+            ),
+            "gadgets-int-same-row-sql-and-edit" => await RunEditAsync(
+                Gadgets,
+                HookAct.Sql | HookAct.Edit
+            ),
+            "gadgets-int-same-row-blob-sql-and-edit" => await RunEditAsync(
+                Gadgets,
+                HookAct.Blob | HookAct.Sql | HookAct.Edit
+            ),
+            "folios-string-same-row-edit" => await RunEditAsync(Folios, HookAct.Edit),
+            "seals-binary-same-row-blob-and-edit" => await RunEditAsync(
+                Seals,
+                HookAct.Blob | HookAct.Edit
             ),
             "folios-string-same-row-blob" => await RunConcurrencyAsync(
                 Folios,
@@ -156,6 +182,46 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
                 "gadgets/1 stored-version=True update=updated=True",
                 // 同じ行の生 SQL の値（hooked）は読み直しに隠れ、次の更新が上書きする（制限）
                 "gadgets/1 text=c1",
+            ],
+            // After が何も直さない保存は、書いた行へ文を足さない
+            "gadgets-int-same-row-nothing" =>
+            [
+                "gadgets/1 updates=1 saved-text=b1",
+                "gadgets/1 stored-version=True update=updated=True",
+                "gadgets/1 text=c1",
+            ],
+            // blob を書いて手元の行の blob の列も直した形は、blob の列を書き直しに含めない
+            "gadgets-int-same-row-edit" or "gadgets-int-same-row-blob-and-edit" =>
+            [
+                "gadgets/1 updates=2 saved-text=edited",
+                "gadgets/1 stored-version=True update=updated=True",
+                "gadgets/1 text=c1",
+            ],
+            // 生 SQL が版を進めた行は、書き直した後も保存が返した版のまま（次の保存が競合を知らせる）
+            "gadgets-int-same-row-sql-and-edit" =>
+            [
+                "gadgets/1 updates=3 saved-text=edited",
+                "gadgets/1 stored-version=False update=throws SaveConflictException(Modified)",
+                "gadgets/1 text=edited",
+            ],
+            // 同じ行に blob も書くと、版の読み直しが生 SQL の変更を隠す（制限は、行を直さない形と同じ）
+            "gadgets-int-same-row-blob-sql-and-edit" =>
+            [
+                "gadgets/1 updates=3 saved-text=edited",
+                "gadgets/1 stored-version=True update=updated=True",
+                "gadgets/1 text=c1",
+            ],
+            "folios-string-same-row-edit" =>
+            [
+                "folios/1 updates=2 saved-text=edited",
+                "folios/1 stored-version=True update=updated=True",
+                "folios/1 text=c1",
+            ],
+            "seals-binary-same-row-blob-and-edit" =>
+            [
+                "seals/1 updates=2 saved-text=edited",
+                "seals/1 stored-version=True update=updated=True",
+                "seals/1 text=c1",
             ],
             "gadgets-int-other-row-sql" =>
             [
@@ -272,6 +338,51 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
     }
 
     /// <summary>
+    /// 行 1 を更新する保存を、After が行 1 に <paramref name="act"/> をするフックの下で流し、行の表への UPDATE の数と保存の直後の値、
+    /// 続けて同じインスタンスで更新した結果を並べる
+    /// </summary>
+    /// <remarks>
+    /// UPDATE の数は表の値の列（<c>SET</c> の先）を書く文だけを数える（blob の書き込みは入れない）。フックが手元の行に持たせた blob は、
+    /// 保存の後に外す（除外する列に値を持つ更新は、版を比べる前に断られる）。
+    /// </remarks>
+    private async Task<List<string>> RunEditAsync<TEntity, TKey>(
+        RereadTable<TEntity, TKey> table,
+        HookAct act
+    )
+        where TEntity : Conc.EntityBaseCore, new()
+    {
+        await ResetToConcurrencyAsync();
+        _provider = ConcurrencyProvider(table.HookWith(new() { [1] = act }));
+        var repository = table.Repository(_provider);
+        await repository.InsertAsync(table.New(1), Ct);
+        var entity = (await repository.GetByIdAsync(table.Key(1), Ct))!;
+        table.SetText(entity, "b1");
+        entity.MarkUpdated();
+        int updates;
+
+        using (var observer = new SqlCommandObserver(table.Name))
+        {
+            await repository.SaveAsync(entity, cancellationToken: Ct);
+            updates = observer.Commands.Count(text =>
+                System.Text.RegularExpressions.Regex.IsMatch(
+                    text,
+                    $@"UPDATE \[?{table.Name}\]? SET \[?{table.TextColumn}\]? ="
+                )
+            );
+        }
+
+        table.SetBlob?.Invoke(entity, false);
+        var saved = table.Text((await repository.GetByIdAsync(table.Key(1), Ct))!);
+
+        return
+        [
+            $"{table.Name}/1 updates={updates} saved-text={saved}",
+            await NextUpdateLineAsync(table, repository, entity, 1),
+            $"{table.Name}/1 text={table.Text((await repository.GetByIdAsync(table.Key(1), Ct))!)}",
+        ];
+    }
+
+    /// <summary>
     /// <c>gadgets</c> の行 1 と子 <c>gadget_notes</c> の行 10 を 1 回のグラフ保存で更新し、フックが gadget に blob を・note に生 SQL を書く
     /// </summary>
     private async Task<List<string>> GadgetsOtherTypeSqlAsync()
@@ -364,13 +475,20 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
         await _fixture.ApplyDdlAsync(Conc.ConcurrencyFixtureDefinition.Build(), Ct);
     }
 
-    /// <summary>フックが 1 行に書くもの</summary>
+    /// <summary>フックが 1 行に書くもの（組にしたときは、blob・生 SQL・手元の行の順に書く）</summary>
+    [Flags]
     private enum HookAct
     {
-        None,
-        Blob,
-        Sql,
-        BlobAndSql,
+        None = 0,
+
+        /// <summary>文脈で blob を書く</summary>
+        Blob = 1,
+
+        /// <summary>文脈の生 SQL で行の値の列を書く</summary>
+        Sql = 2,
+
+        /// <summary>手元の行の値の列を直して更新の印を付ける（blob も書いたときは、手元の行の blob の列にも同じ値を持たせる）</summary>
+        Edit = 4,
     }
 
     /// <summary>フックの形の行が使う ConcurrencyFixture の 1 つの表（行の作り方・キー・フックが書く blob の列と生 SQL）</summary>
@@ -392,6 +510,12 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
         public required Func<TEntity, string?> Text { get; init; }
         public required Func<TEntity, byte[]> Version { get; init; }
 
+        /// <summary><see cref="SetText"/> が書く列の名前</summary>
+        public required string TextColumn { get; init; }
+
+        /// <summary>手元の行の blob の列に、フックが書いた値を持たせる（true）か、未取得に戻す（false）（blob の列が無い表は null）</summary>
+        public Action<TEntity, bool>? SetBlob { get; init; }
+
         public Conc.ISaveHook<TEntity> HookWith(Dictionary<int, HookAct> acts) =>
             new ActingHook(this, acts);
 
@@ -409,7 +533,7 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
             {
                 var act = acts.GetValueOrDefault(table.IndexOf(entity));
 
-                if (act is HookAct.Blob or HookAct.BlobAndSql)
+                if (act.HasFlag(HookAct.Blob))
                 {
                     await context.WriteBinaryColumnAsync(
                         table.BlobProperty!,
@@ -419,10 +543,21 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
                     );
                 }
 
-                if (act is HookAct.Sql or HookAct.BlobAndSql)
+                if (act.HasFlag(HookAct.Sql))
                 {
                     var (sql, parameters) = table.Stamp(entity);
                     await context.ExecuteSqlAsync(sql, parameters, cancellationToken);
+                }
+
+                if (act.HasFlag(HookAct.Edit))
+                {
+                    table.SetText(entity, "edited");
+                    entity.MarkUpdated();
+
+                    if (act.HasFlag(HookAct.Blob))
+                    {
+                        table.SetBlob!(entity, true);
+                    }
                 }
             }
         }
@@ -448,6 +583,9 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
             ),
         SetText = (e, text) => e.Name = Conc.NameValue.Create(text),
         Text = e => e.Name?.Value,
+        TextColumn = "name",
+        SetBlob = (e, written) =>
+            e.Attachment = written ? Conc.AttachmentValue.Create([4, 4, 4]) : null,
         Version = e => e.RowVer.Value,
     };
 
@@ -472,6 +610,7 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
             ),
         SetText = (e, text) => e.Note = Conc.NoteValue.Create(text),
         Text = e => e.Note?.Value,
+        TextColumn = "note",
         Version = e => e.RowVer.Value,
     };
 
@@ -499,6 +638,9 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
             ),
         SetText = (e, text) => e.FolioTitle = Conc.FolioTitleValue.Create(text),
         Text = e => e.FolioTitle?.Value,
+        TextColumn = "folio_title",
+        SetBlob = (e, written) =>
+            e.FolioScan = written ? Conc.FolioScanValue.Create([4, 4, 4]) : null,
         Version = e => e.RowVer.Value,
     };
 
@@ -524,6 +666,9 @@ public sealed class SaveHookAdoSqlServerBinaryWriteRuntimeTests(SqlServerContain
             ),
         SetText = (e, text) => e.SealTitle = Conc.SealTitleValue.Create(text),
         Text = e => e.SealTitle?.Value,
+        TextColumn = "seal_title",
+        SetBlob = (e, written) =>
+            e.SealImage = written ? Conc.SealImageValue.Create([4, 4, 4]) : null,
         Version = e => e.RowVer.Value,
     };
 

@@ -25,7 +25,7 @@ internal sealed class RecordingHook<TEntity>(
     Func<TEntity, object> keySelector,
     string? name = null
 ) : ISaveHook<TEntity>
-    where TEntity : EntityBase
+    where TEntity : EntityBaseCore
 {
     /// <summary>ログ行の接頭辞（名前なしなら空文字）</summary>
     private readonly string _prefix = name is null ? string.Empty : $"{name}:";

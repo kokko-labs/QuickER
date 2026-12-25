@@ -28,7 +28,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   親への逆参照（`line.Order` など）は辿らないので、`Include` で一緒に読んだ親は書き込みも削除もされません。
   QuickER 版 Repository と同じく、保存はエンティティのナビゲーションを変えません。
   変えるのは、削除した子を、残した親のカスケードのコレクションから外すことだけです。
-  EF Core は追跡したエンティティの参照とコレクションを書き換える（fix-up）ので、保存は成功しても失敗しても、それを元に戻します（保存の途中で Save フックが変えたナビゲーションも戻ります）。
+  EF Core は追跡したエンティティの参照とコレクションを書き換える（fix-up）ので、保存は成功しても失敗しても、それを元に戻します（Save フックの Before が変えたナビゲーションも戻り、After が変えたものは残ります）。
   一括挿入もナビゲーションに触れず、各行が持つ外部キーのとおりに書きます（[QuickER 版 Repository](code-generation-queries.ja.md#quicker-版-repository) の `BulkInsertAsync` の契約）。
   同じ行を持つ 2 つのナビゲーションをリポジトリの `Include` で読むと、QuickER 版と同じく、コレクションごとに別のインスタンスが入ります。
   自分の `DbContext` の追跡ありのクエリでは、両方のコレクションに同じインスタンスが入ります。
@@ -267,10 +267,6 @@ DB なしでユニットテストするためのインメモリ実装を追加�
   除外した無制限バイナリ列の Stream アクセサで `null` を書く（`Write{列}Async(id, null)`）と、NOT NULL の列でも `null` を保存し、その後の読み取りは値なしを返します。
   実 DB はどれも断ります。
   NOT NULL の列へ `null` を書けることに依存するテストは、実 DB の裏付けにはなりません。
-- **Before フックで RowState を書き換えると、インメモリでだけ操作が変わります。**
-  このバックエンドは操作を実行する時点で RowState を読み直すため、`BeforeSaveAsync` が `Modified` を `Added` へ変えると実際の操作も変わります。
-  QuickER 版 Repository と EF Core はその時点で発行する文を決め終えているため、書き換えは無視されます。
-  フック契約はどちらの挙動も保証していないので、フックから RowState を書き換えないでください（その行だけ飛ばしたい場合は `SaveHookDecision.Skip` を返します）。
 - **After フックの実行後に `SaveConflictException` が出ることがあります。**
   書き込みはステージングされて一括公開され、公開時に保存の起点となった行を再検証します。
   フックはストアのロック外で走るため、この再検証は `AfterSaveAsync` より後です。

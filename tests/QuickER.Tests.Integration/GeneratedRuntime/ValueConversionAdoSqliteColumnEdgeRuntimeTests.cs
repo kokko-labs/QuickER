@@ -47,22 +47,63 @@ public sealed class ValueConversionAdoSqliteColumnEdgeRuntimeTests
     public Task ColumnEdgeRow_Holds(string id) => SqliteColumnEdgeRows.RunAsync(this, id);
 
     async Task ISqliteColumnEdgeBackend.InsertAsync(EdgeRow row) =>
-        await Edges.InsertAsync(
-            new ValueObjectEdgeEntity
-            {
-                Id = row.Id,
-                Amount = row.Amount,
-                WrappedAmount = row.WrappedAmount is { } amount
-                    ? ValueObjectEdgeAmount.Create(amount)
-                    : null,
-                Counter = row.Counter,
-                WrappedCounter = row.WrappedCounter is { } counter
-                    ? ValueObjectEdgeCounter.Create(counter)
-                    : null,
-                Flags = row.Flags,
-            },
-            Ct
+        await Edges.InsertAsync(New(row), Ct);
+
+    async Task ISqliteColumnEdgeBackend.SaveWithAfterHookAsync(
+        EdgeRow row,
+        bool stored,
+        EdgeFlags flags
+    )
+    {
+        var repository = new ValueObjectEdgeRepository(
+            Connections,
+            new SaveHookRegistry().Add(new FlagsOnAfter(flags))
         );
+
+        if (stored)
+        {
+            var read = (await repository.GetByIdAsync(row.Id, Ct))!;
+            read.MarkUpdated();
+            await repository.SaveAsync(read, cancellationToken: Ct);
+
+            return;
+        }
+
+        var added = New(row);
+        added.MarkAdded();
+        await repository.SaveAsync(added, cancellationToken: Ct);
+    }
+
+    /// <summary>書いた後に <c>flags</c> の列だけを変えるフック</summary>
+    private sealed class FlagsOnAfter(EdgeFlags flags) : ISaveHook<ValueObjectEdgeEntity>
+    {
+        public Task AfterSaveAsync(
+            ValueObjectEdgeEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            entity.Flags = flags;
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private static ValueObjectEdgeEntity New(EdgeRow row) =>
+        new()
+        {
+            Id = row.Id,
+            Amount = row.Amount,
+            WrappedAmount = row.WrappedAmount is { } amount
+                ? ValueObjectEdgeAmount.Create(amount)
+                : null,
+            Counter = row.Counter,
+            WrappedCounter = row.WrappedCounter is { } counter
+                ? ValueObjectEdgeCounter.Create(counter)
+                : null,
+            Flags = row.Flags,
+        };
 
     IReadOnlyList<(string Path, Func<Task<EdgeRow>> ReadAsync)> ISqliteColumnEdgeBackend.Paths(
         ulong id
@@ -153,8 +194,10 @@ public sealed class ValueObjectEdgeEntity : EntityBase
 }
 
 /// <summary>手書きのエンティティのリポジトリ</summary>
-public sealed class ValueObjectEdgeRepository(ISqlConnectionFactory connectionFactory)
-    : SqliteRepository<ValueObjectEdgeEntity, ulong>(connectionFactory);
+public sealed class ValueObjectEdgeRepository(
+    ISqlConnectionFactory connectionFactory,
+    ISaveHookRegistry? saveHooks = null
+) : SqliteRepository<ValueObjectEdgeEntity, ulong>(connectionFactory, saveHooks);
 
 /// <summary>decimal を包む手書きの値オブジェクト</summary>
 public sealed class ValueObjectEdgeAmount

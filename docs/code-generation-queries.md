@@ -160,6 +160,10 @@ The remote surface has no `Query()`, and a named query's count takes no paging, 
 
 **`ExecuteDeleteAsync` deletes the rows the conditions match.**
 With `cascadeDelete: true` it deletes their descendants along the cascade first, and the number it returns counts every row it deleted, the matching rows and their descendants together.
+The rows it deletes are the ones the conditions match at the start.
+When a database trigger rewrites a column of the condition as the descendants are deleted, the rows matched at the start are still deleted, and a row that comes to match later is not.
+The QuickER Repository keeps their keys in a temporary table, `quicker_deleted_keys`, and drops it afterwards; a table whose cascade reaches no child does not use it.
+On SQL Server the whole cascade runs as one command, so `CommandTimeout` covers the entire deletion.
 A cyclic cascade is refused with `NotSupportedException` before any statement runs.
 Every table the cascade reaches needs a single-column primary key: a child table with a composite primary key, or with none, makes the cascading delete fail with `InvalidOperationException` on every backend.
 A graph save that writes or deletes such a child fails the same way on the QuickER and in-memory repositories, which handle only rows with a single-column primary key.

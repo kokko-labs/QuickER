@@ -200,6 +200,38 @@ public sealed record SaveTagAboveRingOp(bool TakesDeletedTag) : ParityOp
 }
 
 /// <summary>
+/// 変更の無い社員 3 を、名前を変えた社員 1 の部下と、削除する社員 2 の弟子の両方に置いて、1 と 2 を一緒に保存する。戻り値は保存した件数と、
+/// 社員ごとの「保存が残した」の印（<c>+</c> は残した・<c>-</c> は印なし）
+/// </summary>
+/// <param name="CascadeDelete">削除を下の行へ及ぼすか</param>
+public sealed record SaveRowSharedWithDeletedOp(bool CascadeDelete) : ParityOp
+{
+    public override string Name => "SaveRowSharedWithDeleted";
+
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        var repository = backend.Remote<IEmployeeRemoteRepository>();
+        var rows = await EmployeeTree.ReadAsync(repository, descending: false, ct);
+        rows[1].EmployeeName = EmployeeNameValue.Create("edited");
+        rows[1].MarkUpdated();
+        rows[3].MentorId = rows[2].Id;
+        rows[2].EmployeesByMentor.Add(rows[3]);
+        rows[2].MarkRemoved();
+
+        ParityHookRecorder.BeginSave(backend.Hooks);
+        var saved = backend.Record(
+            await repository.SaveAsync(
+                [rows[1], rows[2]],
+                new SaveOptions { CascadeDelete = CascadeDelete },
+                ct
+            )
+        );
+
+        return $"saved={saved} {string.Join(" ", rows.Values.Select(e => $"{e.Id.Value}{e.IsKeptBySave switch { true => "+", false => "-", null => "?" }}"))}";
+    }
+}
+
+/// <summary>
 /// 輪（自分を指導役に持つ社員 2）を下に持つ社員 1 が、同じ保存で削除する社員 3 の後継（一意だが代替キーではない列）を取る。
 /// 戻り値は保存した件数と、保存先の社員ごとの後継
 /// </summary>

@@ -48,23 +48,65 @@ public sealed class ValueConversionEfCoreSqliteColumnEdgeRuntimeTests
     async Task ISqliteColumnEdgeBackend.InsertAsync(EdgeRow row)
     {
         await using var context = Contexts.CreateDbContext();
-        context.Edges.Add(
-            new EfCoreEdgeEntity
-            {
-                Id = row.Id,
-                Amount = row.Amount,
-                WrappedAmount = row.WrappedAmount is { } amount
-                    ? EfCoreEdgeAmount.Create(amount)
-                    : null,
-                Counter = row.Counter,
-                WrappedCounter = row.WrappedCounter is { } counter
-                    ? EfCoreEdgeCounter.Create(counter)
-                    : null,
-                Flags = row.Flags,
-            }
-        );
+        context.Edges.Add(New(row));
         await context.SaveChangesAsync(Ct);
     }
+
+    async Task ISqliteColumnEdgeBackend.SaveWithAfterHookAsync(
+        EdgeRow row,
+        bool stored,
+        EdgeFlags flags
+    )
+    {
+        var repository = new EfCoreEdgeRepository(
+            Contexts,
+            new SaveHookRegistry().Add(new FlagsOnAfter(flags))
+        );
+
+        if (stored)
+        {
+            var read = (await repository.GetByIdAsync(row.Id, Ct))!;
+            read.MarkUpdated();
+            await repository.SaveAsync(read, cancellationToken: Ct);
+
+            return;
+        }
+
+        var added = New(row);
+        added.MarkAdded();
+        await repository.SaveAsync(added, cancellationToken: Ct);
+    }
+
+    /// <summary>書いた後に <c>flags</c> の列だけを変えるフック</summary>
+    private sealed class FlagsOnAfter(EdgeFlags flags) : ISaveHook<EfCoreEdgeEntity>
+    {
+        public Task AfterSaveAsync(
+            EfCoreEdgeEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            entity.Flags = flags;
+
+            return Task.CompletedTask;
+        }
+    }
+
+    private static EfCoreEdgeEntity New(EdgeRow row) =>
+        new()
+        {
+            Id = row.Id,
+            Amount = row.Amount,
+            WrappedAmount = row.WrappedAmount is { } amount
+                ? EfCoreEdgeAmount.Create(amount)
+                : null,
+            Counter = row.Counter,
+            WrappedCounter = row.WrappedCounter is { } counter
+                ? EfCoreEdgeCounter.Create(counter)
+                : null,
+            Flags = row.Flags,
+        };
 
     IReadOnlyList<(string Path, Func<Task<EdgeRow>> ReadAsync)> ISqliteColumnEdgeBackend.Paths(
         ulong id
@@ -170,6 +212,12 @@ public sealed class EfCoreEdgeContextFactory(string connectionString)
                 .Options
         );
 }
+
+/// <summary>手書きのエンティティのリポジトリ</summary>
+public sealed class EfCoreEdgeRepository(
+    IDbContextFactory<EfCoreEdgeContext> contextFactory,
+    ISaveHookRegistry? saveHooks = null
+) : EfCoreRepository<EfCoreEdgeEntity, ulong, EfCoreEdgeContext>(contextFactory, saveHooks);
 
 /// <summary>decimal を包む手書きの値オブジェクト</summary>
 public sealed class EfCoreEdgeAmount

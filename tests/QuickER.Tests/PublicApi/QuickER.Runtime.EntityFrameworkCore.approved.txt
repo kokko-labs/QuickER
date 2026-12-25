@@ -45,8 +45,6 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.EfCoreSqlQueryExecutor<T
 
 public static class QuickER.Runtime.EntityFrameworkCore.EntityGraphSaver
     public static bool HasChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
-    public static void AcceptChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
-    public static void AcceptChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade, System.Collections.Generic.IReadOnlySet<QuickER.Runtime.EntityBaseCore> skip)
 
 public sealed class QuickER.Runtime.EntityFrameworkCore.EntitySaveMetadata
     public .ctor()
@@ -75,6 +73,18 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.EntitySaveMetadata.RawSq
     public System.ValueTuple<System.Reflection.PropertyInfo, int>[] ExcludedOrdinals { get; init; }
     public int[] SelectOrdinals { get; init; }
 
+public sealed class QuickER.Runtime.EntityFrameworkCore.GraphSaveOperation
+    public .ctor(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, bool hasStoredRow)
+    public QuickER.Runtime.EntityBaseCore Entity { get; }
+    public QuickER.Runtime.SaveOperation Operation { get; set; }
+    public bool HasStoredRow { get; }
+
+public sealed class QuickER.Runtime.EntityFrameworkCore.GraphSaveOperations
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> DeletedRows { get; }
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityFrameworkCore.GraphSaveOperation> Operations { get; }
+    public static System.Threading.Tasks.Task<QuickER.Runtime.EntityFrameworkCore.GraphSaveOperations> CollectAsync(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, QuickER.Runtime.GraphSaveOrder order, QuickER.Runtime.GraphConsistency consistency, QuickER.Runtime.EntityFrameworkCore.SaveHookSession hooks, System.Threading.CancellationToken cancellationToken, System.Func<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore>> childrenOf = null)
+    public void Settle()
+
 public sealed class QuickER.Runtime.EntityFrameworkCore.HeldBackConnectionInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbConnectionInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IDbConnectionInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor
     public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult ConnectionDisposing(System.Data.Common.DbConnection connection, Microsoft.EntityFrameworkCore.Diagnostics.ConnectionEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result)
     public override System.Threading.Tasks.ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> ConnectionDisposingAsync(System.Data.Common.DbConnection connection, Microsoft.EntityFrameworkCore.Diagnostics.ConnectionEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result)
@@ -100,11 +110,11 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.PostgreSqlQueryParameter
 public sealed class QuickER.Runtime.EntityFrameworkCore.SaveHookSession
     public .ctor(QuickER.Runtime.ISaveHookRegistry registry, System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory, bool requireAllOperations)
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
-    public System.Collections.Generic.IReadOnlySet<QuickER.Runtime.EntityBaseCore> Skipped { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public bool BinaryColumnWritten { get; }
-    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.EntityFrameworkCore.SaveHookSession hooks, int rows)
+    public bool HasHooksFor(QuickER.Runtime.EntityFrameworkCore.GraphSaveOperations operations)
+    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.EntityFrameworkCore.SaveHookSession hooks, int rows, QuickER.Runtime.EntityFrameworkCore.GraphSaveOperations operations)
 
 public sealed class QuickER.Runtime.EntityFrameworkCore.SqlServerQueryParameterInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IDbCommandInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor
     public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> ReaderExecuting(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result)
@@ -146,4 +156,10 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.ValueObjectTranslatorPlu
 public sealed class QuickER.Runtime.EntityFrameworkCore.ValueObjectValueMemberTranslator : Microsoft.EntityFrameworkCore.Query.IMemberTranslator
     public .ctor(Microsoft.EntityFrameworkCore.Query.ISqlExpressionFactory sqlExpressionFactory, Microsoft.EntityFrameworkCore.Storage.IRelationalTypeMappingSource typeMappingSource, bool rereadsColumnWithoutCast)
     public Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression Translate(Microsoft.EntityFrameworkCore.Query.SqlExpressions.SqlExpression instance, System.Reflection.MemberInfo member, System.Type returnType, Microsoft.EntityFrameworkCore.Diagnostics.IDiagnosticsLogger<Microsoft.EntityFrameworkCore.DbLoggerCategory.Query> logger)
+
+public sealed class QuickER.Runtime.EntityFrameworkCore.WrittenRowValues
+    public .ctor()
+    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> ChangedRows()
+    public void Keep(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> columns)
+    public void KeepKey(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> key)
 

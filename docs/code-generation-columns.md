@@ -119,6 +119,7 @@ Reload-and-reapply is the honest answer when the two edits can be merged.
 - **The new version is written back.**
   After a successful insert, update, or graph save, the entity holds the version the database assigned, so the same instance can be saved again without being re-read.
   A save hook's `AfterSaveAsync` runs before the commit and therefore still sees the old version.
+  When an After hook changes a value of a saved row and the save writes that row once more, the entity gets the version of that last write (see [Changing row values in a hook](code-generation-saving.md#changing-row-values-in-a-hook)).
   When an After hook writes an unbounded binary column through its context, the write moves on the version of the row it touches, so the QuickER Repository for SQL Server reads the versions of the rows the save wrote again before the commit and writes those back after it.
   Only the rows the save wrote are read again: a row of the graph the save left alone keeps the version it was read with, so read it again before saving it if a hook wrote it.
   Of those, only the rows a hook wrote a blob to are read again when the table has an integer or `Guid` key; for a text or binary key, which SQL Server compares by collation or pads, every row of that type the save wrote is read again.

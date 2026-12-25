@@ -27,7 +27,7 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   Like the QuickER repositories, it registers only the entities the cascade reaches from the root.
   A parent reference (such as `line.Order`) is not followed, so a parent loaded with `Include` is neither written nor deleted.
   The save leaves the navigations of the entities as it found them, as the QuickER repositories do: the one change is that the children it deleted leave the cascade collections of a parent it kept.
-  EF Core fixes up the references and collections of the entities it tracks, and the save puts them back afterwards, whether it succeeds or fails (a navigation a save hook changes during the save is put back as well).
+  EF Core fixes up the references and collections of the entities it tracks, and the save puts them back afterwards, whether it succeeds or fails (a navigation a save hook changes in Before is put back as well, and one it changes in After stays).
   A bulk insert leaves the navigations alone as well and writes each row's own foreign keys (see the `BulkInsertAsync` contract under [QuickER Repository](code-generation-queries.md#quicker-repository)).
   The `Include` of a repository gives a separate instance per collection when two navigations hold the same row, as in the QuickER repositories.
   A tracking query of your own `DbContext` gives one instance in both collections, and a save of that graph with the row changed is refused; take the row out of one of the collections first (see [Graph save](code-generation-saving.md#graph-save-save-parent-and-children-in-one-call)).
@@ -234,10 +234,6 @@ They are worth knowing when a test passes in memory and fails against the real t
   Writing `null` through the Stream accessor of an excluded unbounded binary column (`Write{Column}Async(id, null)`) stores `null` even in a NOT NULL column, and a later read returns no data.
   A real database refuses all of these.
   A test that depends on writing `null` to a NOT NULL column is not evidence about the database.
-- **Changing an entity's RowState from a Before hook takes effect here and nowhere else.**
-  This backend reads the state again when it carries the operation out, so a `BeforeSaveAsync` that turns `Modified` into `Added` changes what happens.
-  The QuickER Repository and EF Core have chosen the statement by then, and the change is ignored.
-  The hook contract promises neither behaviour, so do not rewrite RowState from a hook; return `SaveHookDecision.Skip` to skip the row instead.
 - **A `SaveConflictException` can surface after the After hooks have already run.**
   Writes are staged and published as one unit, and the publish re-verifies the rows the save started from.
   That happens after `AfterSaveAsync`, since the hooks run outside the store lock.

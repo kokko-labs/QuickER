@@ -61,6 +61,7 @@ public sealed partial class BackendParityGenerator
         _edges = new Random(EdgeSeed(seed));
         _hooks = new Random(HookSeed(seed));
         _releases = new Random(ReleaseSeed(seed));
+        _deletedNames = new Random(DeletedNameSeed(seed));
         _profileRandom = new Random(ProfileSeed(seed));
         _mode = (ParityGeneratorMode)(seed % 3);
     }
@@ -80,6 +81,8 @@ public sealed partial class BackendParityGenerator
         generator.AppendTail();
         // 1 対 1 の子の列は、本流（_random）を引き終えた後に別の乱数の列だけで引く（本流の操作の列を変えない）
         generator.AppendProfileTail();
+        // 変えてから消す顧客の名前の手も同じ（自分だけが使う顧客で組むので、後ろの NOT NULL の手が選ぶ行も変えない）
+        generator.AppendDeletedNameTail();
         generator.AppendNullIntoNotNullTail();
 
         return new ParityScenario(

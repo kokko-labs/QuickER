@@ -284,10 +284,14 @@ public sealed record AttachProfileOp(string Slot, int ProfileId) : ParityOp
 /// <summary>新しいプロフィール（外部キーを書いた行）を、スロットの根の顧客の 1 対 1 のナビゲーションへ置く（乱数の列の手）</summary>
 public sealed record NewProfileOp(string Slot, CustomerProfileRow Row) : ParityOp
 {
+    /// <summary>置く行の状態</summary>
+    /// <remarks>公開のプロパティにしないのは、種の指紋の要約（公開のプロパティを名前の順に書く）を変えないため。</remarks>
+    internal RowState State { get; init; } = RowState.Added;
+
     public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
     {
         var profile = Row.Build();
-        profile.MarkAdded();
+        NewRootOp.ApplyState(profile, State);
         ((CustomerEntity)Root(backend, Slot)).CustomerProfile = (CustomerProfileEntity)profile;
 
         return Task.FromResult("added");

@@ -22,10 +22,10 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 ## 読む順（作業 → 読むファイル）
 
 - 保存の SQL（INSERT・UPDATE・DELETE とその WHERE）・版と競合・Save フック・一括挿入・トランザクションの失敗・届かない失敗の分類・重複の事前チェック・接続を指定した行の読み書き（`ILocalRowStore`）を直す：`src/QuickER.Runtime/CLAUDE.crud.md` → グラフ保存は `src/QuickER.Runtime/CLAUDE.graph-save.md`、識別子の引用は `src/QuickER.Runtime/CLAUDE.expressions.md`、除外した無制限バイナリ列は `src/QuickER.Runtime/CLAUDE.binary-columns.md`、書き込みから外す計算列・採番列は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「DB が値を作る列の書き込み除外」
-- グラフ取得（Include）・グラフ保存・カスケード削除・保存の後の受け入れ（`AcceptSaved`）を直す：`src/QuickER.Runtime/CLAUDE.graph-save.md` → `src/QuickER.Runtime/CLAUDE.crud.md`
-- EditModel・Mapper・行の編集・一意性の検証・参照チェックを直す：`src/QuickER.Runtime/CLAUDE.edit-model.md` → 値オブジェクトの入力は `src/QuickER.Runtime/CLAUDE.value-objects.md`、保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.graph-save.md`、除外した無制限バイナリ列の扱いは `src/QuickER.Runtime/CLAUDE.binary-columns.md`
+- グラフ取得（Include）・グラフ保存・カスケード削除を直す：`src/QuickER.Runtime/CLAUDE.graph-save.md` → 保存の後の受け入れ（`AcceptSaved`）は `src/QuickER.Runtime/CLAUDE.accept-saved.md`、保存の SQL は `src/QuickER.Runtime/CLAUDE.crud.md`
+- EditModel・Mapper・行の編集・一意性の検証・参照チェックを直す：`src/QuickER.Runtime/CLAUDE.edit-model.md` → 値オブジェクトの入力は `src/QuickER.Runtime/CLAUDE.value-objects.md`、保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.accept-saved.md`、除外した無制限バイナリ列の扱いは `src/QuickER.Runtime/CLAUDE.binary-columns.md`
 - 条件式・並び替えの SQL への翻訳を直す：`src/QuickER.Runtime/CLAUDE.expressions.md` → 文字列一致の翻訳の判定は `src/QuickER.Runtime/CLAUDE.extension-shims.md`、方言の側は `src/QuickER.Runtime.SqlServer/CLAUDE.md` と `src/QuickER.Runtime.Sqlite/CLAUDE.md`、EF Core 版は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`
-- 生 SQL の束縛・無制限バイナリ列・Stream アクセサ・ドライバが返した値の型変換を直す：`src/QuickER.Runtime/CLAUDE.binary-columns.md` → Save フックの blob の書き込みと保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.graph-save.md`
+- 生 SQL の束縛・無制限バイナリ列・Stream アクセサ・ドライバが返した値の型変換を直す：`src/QuickER.Runtime/CLAUDE.binary-columns.md` → Save フックの blob の書き込みは `src/QuickER.Runtime/CLAUDE.graph-save.md`、保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.accept-saved.md`
 - 値オブジェクトの生成・検証・型独自の入力を直す：`src/QuickER.Runtime/CLAUDE.value-objects.md` → 基底と生成側の分け方は `src/QuickER.Runtime/CLAUDE.extension-shims.md`、外から来た値の型変換は `src/QuickER.Runtime/CLAUDE.binary-columns.md`
 - 拡張面（`*Core` と生成 partial）・Repository の契約シム・パッケージの依存と公開 API 面を変える：`src/QuickER.Runtime/CLAUDE.extension-shims.md`
 - どの変更でも、実装先のフォルダの CLAUDE.md（上の「ランタイムの CLAUDE.md 一覧」）と、確かめるテストの `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md`
@@ -93,7 +93,9 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - **rowversion の有無がそのまま楽観排他のポリシー。`ConcurrencyMode` の未定義値は入口で fail-fast、「行なし」と「版が古い」は実在確認で区別**：未定義値が黙って強制上書きになる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「rowversion による楽観排他」
 
 ### Save フック
-- **Save フックはグラフ保存の 2 形態だけで発火する。Before の `false` はその 1 件を単独スキップ、After はコミット前・同一トランザクション**：直接 CRUD に発火させると契約が崩れ、整合の責任が曖昧になる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
+- **Save フックはグラフ保存の 2 形態だけで発火し、操作の一覧と Before は、どの実装先も最初の行を書く前に `GraphSaveOperations.CollectAsync` で済ませる。Before の `Skip` はその 1 件だけを飛ばし、After はコミット前・同一トランザクション。基底の型の登録も全部の表で呼ぶ**：実装先ごとにたどるか、書き込みと交互に呼ぶと、フックが直した値が失われ、答えが実装先で割れる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
+- **After が書き終えた行の値を直したら、コミットの前に変わった列だけをもう 1 度書く（フックは呼び直さない・行が無ければ NotFound で全体を失敗させる・版は自分の返した版から進んだときだけ採る）**：書かないと、直した値が Unchanged になって失われる。版をいつも採ると、フックの生 SQL の変更を次の保存が黙って上書きする。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
+- **QuickER 版は、削除する行の有無と版を最初の行を書く前に（Before の後に）読み、自分の削除が動かしたトリガーを競合にしない**：読まないと、正しい保存が他者との競合として断られる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
 - **Save フックが飛ばした操作は `SaveHookSession.InvokeBeforeAsync` の 1 か所で記録して `SaveResult.Skipped` に返し、全件必須（`SaveOptions.RequireAllOperations`）はそこで `SaveOperationRejectedException` にして断る（リモートは 422）。全件必須の行の無い削除はどの実装先も NotFound の競合**：実装先ごとに記録すると飛ばした操作の報告が割れ、断る所を写すと 1 実装先だけが飛ばしたまま書き続けて全件必須の保存が部分的に残る。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
 
 ### グラフ取得（IncludeGraph）
@@ -157,23 +159,24 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 ### グラフ保存
 
 #### 書く順
-- **グラフ保存の書く順は `GraphSaveOrder` の 1 つで、フックの順は 4 実装先で同じ・文の順は QuickER 版とインメモリが同じで、EF Core は SaveChanges が決める。新しい行の未設定の外部キーは整合の検査が埋める親のキーで読む**：子を別の親へ移して元の親を消す保存や、削除した一意な値の再利用が実装先ごとに割れる。埋める前の値で読むと、親の外部キーを含む一意制約を持つ新しい子の保存が断られる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く順」
+- **グラフ保存の書く順は `GraphSaveOrder` の 1 つで、フックの順は 4 実装先で同じ・文の順は QuickER 版とインメモリが同じで、EF Core は SaveChanges が決める。新しい行の未設定の外部キーは整合の検査が埋めるキー（親のキーも埋まるなら上の親まで辿る）、手放す行と削除する行の一意な値は保存先の値で読む**：子を別の親へ移して元の親を消す保存や、削除した一意な値の再利用が実装先ごとに割れる。埋める前の値・変えた後の値で読むと、通る保存が断られる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く順」
 
 #### 削除した子の外れ方
 - **グラフ保存が成功したら削除した子は親のコレクションから外れる（`CascadeCollections.RemoveDeletedChildren`）。削除する行の下の新しい行には DELETE を送らない**：外れないと再保存で削除済みの子が残る。新しい行のキーで DELETE を送ると、同じキーの既存の行を消す。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「削除した子の外れ方」
 
 #### グラフ保存の外の子
 - **`cascade` が偽の子方向（グラフ保存の対象にしない子）は、4 実装先ともグラフ保存・`MarkAdded(includeChildren: true)`・根の削除が書かず消さず、子の `RowState` も変えず、Include では読む**：辿ると、利用者が保存の対象から外した子を親の保存が書き換え、根の削除が消す。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「グラフ保存の外の子」
+- **グラフ保存の後始末は保存の前に控えた行だけを確定し、リモートの応答の値は送った行の実体へ、待つ間に変えていない列だけを書き戻す**：グラフを歩き直すと、保存の間に足した行を書かないまま変更なしにし、並べ替えた行へ別の行の値を書く。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「保存の間に変わったグラフ」
 
 #### 整合の検査
-- **外部キーとナビゲーションが食い違うグラフと、同じ行を 2 回書くグラフ（道の順に依らない）と、削除の印の子を外せないコレクションは `GraphConsistency.Check` で書く前に断る**：実装先ごとに保存結果が割れる（下に変更のある形は、QuickER 版が主キーで失敗し EF Core 版が After のフックを道の数だけ鳴らしていた）。外せないコレクションを通すと、コミットの後に例外になる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「整合の検査」
+- **外部キーとナビゲーションが食い違うグラフと、同じ行を 2 回書くグラフ（道の順に依らない）と、削除の印の子を外せないコレクションは `GraphConsistency.Check` で書く前に断る。保存済みの行の文字列の外部キーの綴りだけの違い（大文字小文字・末尾の空白）は断らず、書き換えない**：照合順序が受けた行を持つグラフが保存できない。実装先ごとに保存結果が割れる（下に変更のある形は、QuickER 版が主キーで失敗し EF Core 版が After のフックを道の数だけ鳴らしていた）。外せないコレクションを通すと、コミットの後に例外になる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「整合の検査」
 
 #### 自分の下に自分を持つ行
 - **グラフ保存がカスケードの子をたどる所は `GraphSaveWalk` を通し、今たどっている道の上にある行だけを飛ばす（リモートの要求の本文も同じ判定で外す）**：直に再帰すると、自己参照の表の一覧を木に組んだグラフの保存がスタックを使い切ってプロセスごと落ち、訪問済みの集合で飛ばすと、クライアントとサーバーの行の数がずれて保存の応答を断る。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「自分の下に自分を持つ行」
 
 #### AcceptSaved
-- **EditModel は保存後の Entity の状態を 1 行ずつ見て `AcceptSaved` で受け入れ（`AcceptChanges()` は全部受け入れる別物）、受け入れが見る組み立ての記録は保存用の組み立てだけが置き換え、最後の組み立てでない Entity は断る。組み立ての後の編集・印・`Remove()` は受け入れが残し（入力は、変換した値が読み戻した値と違えば読み戻した値に負ける）、削除を保存した子を戻しても印の付いた子孫は挿入しない**：版が古いままの 2 回目の保存が偽の競合になり、飛ばした行まで確定する。表示用の組み立てが記録を置き換えると、保存した変更が受け入れられずに残り、断らないと根と子が違う組み立てを見る。後の変更を残さないと保存の間の編集が読み戻しで消えるか次の保存が同じ主キーを挿入し、子孫を Added にすると利用者が消した行を挿入する。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「AcceptSaved」
-- **受け入れは渡された保存に入った行だけを決着させ、組み立ての後に移した行は組み立てた場所の受け入れが、削除を保存した根と 1 対 1 の子は `SettleSavedDeletion` の 1 か所が決着させる**：広げると、ほかの保存を待つ新しい行の削除の予定を忘れて行が店に残り、決着を外すと、店から消えた行が保存済みの状態へ戻るか、`MarkAdded()` で下の行が失われる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「AcceptSaved」
+- **EditModel は保存後の Entity の状態を 1 行ずつ見て `AcceptSaved` で受け入れ（`AcceptChanges()` は全部受け入れる別物）、受け入れが見る組み立ての記録は保存用の組み立てだけが置き換え、最後の組み立てでない Entity は断る。組み立ての後の編集・印・`Remove()` は受け入れが残し（入力は、変換した値が読み戻した値と違えば読み戻した値に負ける）、削除を保存した子を戻しても印の付いた子孫は挿入しない**：版が古いままの 2 回目の保存が偽の競合になり、飛ばした行まで確定する。表示用の組み立てが記録を置き換えると、保存した変更が受け入れられずに残り、断らないと根と子が違う組み立てを見る。後の変更を残さないと保存の間の編集が読み戻しで消えるか次の保存が同じ主キーを挿入し、子孫を Added にすると利用者が消した行を挿入する。→ `src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」
+- **受け入れは渡された保存に入った行だけを決着させ、組み立ての後に移した行は組み立てた場所の受け入れが、削除を保存した根と 1 対 1 の子は `SettleSavedDeletion` の 1 か所が決着させる**：広げると、ほかの保存を待つ新しい行の削除の予定を忘れて行が店に残り、決着を外すと、店から消えた行が保存済みの状態へ戻るか、`MarkAdded()` で下の行が失われる。→ `src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」
 
 #### Save フックが無制限バイナリ列を書いたとき
 - **Save フックが blob を書いたら、保存が書いた行のうちフックが blob を書いた行の版だけをコミット前に読み直しコミット後に反映する（文字列・`byte[]` のキーの型は書いた行を全部・`ExecuteSqlAsync` では立てない・変更のない行は読み直さない）**：読み直さないと次の保存が偽の競合になる。ほかの行まで読み直すと、フックが生 SQL で変えた行の変更を次の保存が黙って上書きする。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「Save フックが無制限バイナリ列を書いたとき」
@@ -183,6 +186,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 ### Include とカスケード削除のキー照合
 - **Include とカスケード削除の CLR 側のキー照合は `IncludeKeys.Normalize` を通す**：型の違う主キーと外部キーで、ナビゲーションがエラーなしに空になり、子が消し残される。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「Include とカスケード削除のキー照合」
+- **カスケードする一括削除は、条件に合った行のキーを始めに一時表へ取り、子孫も対象もその表で絞る**：文ごとに条件を評価し直すと、トリガーが条件の列を書き換えたとき、子孫だけが消えて親が残る。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「Include とカスケード削除のキー照合」
 
 ### 更新できる列が無い表の UPDATE
 - **更新できる列が無い表の UPDATE は、キー列を自分自身へ代入する**：`UPDATE t SET WHERE` の構文エラーになる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「更新できる列が無い表の UPDATE」

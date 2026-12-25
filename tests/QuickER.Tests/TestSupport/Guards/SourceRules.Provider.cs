@@ -1043,10 +1043,10 @@ internal static partial class SourceRules
                 GuardFinder.File(GuardReader.Text, FindTemplateTransactionDisposals)
             ) with
             {
-                // 範囲が生成テンプレートの部品を読んでいること（トランザクションを始める所は部品 04・05・08 に 10 か所）
+                // 範囲が生成テンプレートの部品を読んでいること（トランザクションを始める所は部品 04・05・08 に 9 か所）
                 Floor = new(
                     GuardFinder.File(GuardReader.Text, FindTemplateTransactionBegins),
-                    10,
+                    9,
                     "トランザクションを始める呼び出し"
                 ),
             },
@@ -1081,6 +1081,12 @@ internal static partial class SourceRules
                     "EditModelCollection: EnumerateCascadeChildren",
                     1,
                     "EditModel の受け入れが、親の子を 1 段だけ読む"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                    "GraphSaveOperations: EnumerateCascadeChildren",
+                    1,
+                    "子の読み方の既定（1 段だけ読んで GraphSaveWalk.ChildrenOf へ渡す。EF Core 版だけが写しを渡す）"
                 ),
                 new(
                     "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_08_EfCore.scriban",

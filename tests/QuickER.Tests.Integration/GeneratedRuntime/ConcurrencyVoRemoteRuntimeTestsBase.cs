@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Microsoft.AspNetCore.Builder;
@@ -29,6 +31,16 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 public abstract class ConcurrencyVoRemoteRuntimeTestsBase
     : ConcurrencyRemoteRuntimeTestsBase<GadgetEntity, SaveConflictException>
 {
+    /// <summary>サーバー側の DI に、リモート面を転送するリポジトリを登録する</summary>
+    protected abstract void RegisterRepositories(IServiceCollection services);
+
+    /// <summary>リポジトリと、削除の印を外すフックを登録する</summary>
+    protected sealed override void RegisterServerServices(IServiceCollection services)
+    {
+        RegisterRepositories(services);
+        services.AddSingleton<ISaveHook<FolderEntity>, KeepRemovedChildren>();
+    }
+
     /// <summary>保存先を空にする（テストごとに空で起動するサーバーなら何もしない）</summary>
     protected abstract Task ClearStoreAsync();
 
@@ -47,6 +59,9 @@ public abstract class ConcurrencyVoRemoteRuntimeTestsBase
 
     /// <summary>クライアント側のメモリモート面を解決する</summary>
     private IGadgetNoteRemoteRepository Notes => Client<IGadgetNoteRemoteRepository>();
+
+    /// <summary>クライアント側のフォルダのリモート面を解決する</summary>
+    private IFolderRemoteRepository Folders => Client<IFolderRemoteRepository>();
 
     /// <summary>中立表現の楽観排他ポリシーを、このフィクスチャの <c>ConcurrencyMode</c> へ翻訳する</summary>
     private static ConcurrencyMode Translate(ConcurrencyChoice choice) =>
@@ -179,4 +194,131 @@ public abstract class ConcurrencyVoRemoteRuntimeTestsBase
 
     protected override async Task<string?> ReadChildNoteAsync(int noteId) =>
         (await Notes.GetByIdAsync(NoteIdValue.Create(noteId), Ct))?.Note.Value;
+
+    /// <summary>
+    /// 削除の印で送った行をサーバーの Before が更新へ戻しても、その下の書かれた行は状態も版も手元へ届き、次の保存が偽の競合にならない
+    /// </summary>
+    /// <remarks>
+    /// フォルダ 1（更新）→ フォルダ 2（削除の印）→ フォルダ 3（更新）。フォルダ 1 の Before がフォルダ 2 の印を外す
+    /// （<see cref="KeepRemovedChildren"/>）ので、削除が子へ広がらない保存でも、サーバーはフォルダ 3 まで書く。
+    /// </remarks>
+    [Theory(
+        DisplayName = "リモート: サーバーのフックが削除の印を外した行の下も、書かれた行の版が届き、次の保存が競合しない"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Save_HookKeepsRemovedParent_NextSaveDoesNotConflict(bool cascadeDelete)
+    {
+        await ClearStoreAsync();
+        var leaf = NewFolder(3, 2);
+        var middle = NewFolder(2, 1, leaf);
+        var root = NewFolder(1, null, middle);
+        (await Folders.SaveAsync(root, cancellationToken: Ct)).Count.Should().Be(3);
+        root.Name = NameValue.Create(KeepRemovedChildren.FolderName);
+        root.MarkUpdated();
+        middle.MarkRemoved();
+        leaf.Name = NameValue.Create("first");
+        leaf.MarkUpdated();
+
+        var result = await Folders.SaveAsync(
+            root,
+            new SaveOptions { CascadeDelete = cascadeDelete },
+            cancellationToken: Ct
+        );
+
+        result.Count.Should().Be(3);
+        leaf.RowState.Should().Be(RowState.Unchanged);
+
+        leaf.Name = NameValue.Create("second");
+        leaf.MarkUpdated();
+        (await Folders.SaveAsync(root, cancellationToken: Ct)).Count.Should().Be(1);
+        (await Folders.GetByIdAsync(FolderIdValue.Create(3), Ct))!.Name.Value.Should().Be("second");
+    }
+
+    /// <summary>
+    /// 変更なしの子 2 段を連れた削除の応答は、子の値を運ばない：消えた子（印のある根だけが値を持つ）も、フックが根の削除を飛ばして
+    /// 保存が届かなかった子も、クライアントの結果には出ないので応答の本文で見る
+    /// </summary>
+    /// <param name="skip">フックが根の削除を飛ばすか（子へ広げない削除にする）</param>
+    [Theory(DisplayName = "リモート: 削除の応答は、触っていない子の値を運ばない")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Save_DeletionResponse_LeavesOutUntouchedChildren(bool skip)
+    {
+        await ClearStoreAsync();
+        var root = NewFolder(1, null, NewFolder(2, 1, NewFolder(3, 2)));
+        root.Name = NameValue.Create(skip ? KeepRemovedChildren.SkippedName : "plain");
+        (await Folders.SaveAsync(root, cancellationToken: Ct)).Count.Should().Be(3);
+        root.MarkRemoved();
+        using var http = new HttpClient();
+
+        using var response = await http.PostAsJsonAsync(
+            $"{BaseUrl}{RemotePathPrefix}/Folder/Save",
+            new RemoteSaveRequest<FolderEntity>(
+                root,
+                CascadeSave: true,
+                CascadeDelete: !skip,
+                InsertWhenUpdateMissing: false
+            ),
+            RemoteJson.Options,
+            Ct
+        );
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<RemoteSaveResult>(
+            RemoteJson.Options,
+            Ct
+        );
+        result!.Affected.Should().Be(skip ? 0 : 3);
+        result.Deleted!.Should().HaveCount(skip ? 0 : 3);
+        result.Unsaved!.Select(values => values is not null).Should().Equal(true, false, false);
+    }
+
+    /// <summary>新しいフォルダを組み立てる</summary>
+    private static FolderEntity NewFolder(int id, int? parentId, params FolderEntity[] children)
+    {
+        var folder = new FolderEntity
+        {
+            FolderId = FolderIdValue.Create(id),
+            Name = NameValue.Create("seed"),
+            ParentId = parentId is { } parent ? FolderIdValue.Create(parent) : null,
+            Folders = new List<FolderEntity>(children),
+        };
+        folder.MarkAdded();
+        return folder;
+    }
+
+    /// <summary>
+    /// 名前が <see cref="FolderName"/> のフォルダを更新するとき、削除の印のある子を更新へ戻し、名前が <see cref="SkippedName"/> の
+    /// フォルダの削除を飛ばすフック
+    /// </summary>
+    private sealed class KeepRemovedChildren : ISaveHook<FolderEntity>
+    {
+        /// <summary>印を外すフォルダの名前</summary>
+        public const string FolderName = "keep-children";
+
+        /// <summary>削除を飛ばすフォルダの名前</summary>
+        public const string SkippedName = "skip-deletion";
+
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            FolderEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (operation == SaveOperation.Update && entity.Name.Value == FolderName)
+            {
+                foreach (var child in entity.Folders.Where(child => child.IsRemoved))
+                {
+                    child.RowState = RowState.Updated;
+                }
+            }
+
+            return Task.FromResult(
+                operation == SaveOperation.Delete && entity.Name.Value == SkippedName
+                    ? SaveHookDecision.Skip("kept")
+                    : SaveHookDecision.Proceed
+            );
+        }
+    }
 }

@@ -26,6 +26,9 @@ public abstract class EditModelSaveRemoteRuntimeTestsBase
     /// <summary>サーバー側の DI に、リモート面を転送するリポジトリを登録する（Save フックは共通部が足す）</summary>
     protected abstract void RegisterServerServices(IServiceCollection services);
 
+    /// <inheritdoc />
+    protected override bool KnowsWrittenRows => false;
+
     /// <summary>保存先を空にする（テストごとに空で起動するサーバーなら何もしない）</summary>
     protected abstract Task ClearStoreAsync();
 
@@ -73,6 +76,35 @@ public abstract class EditModelSaveRemoteRuntimeTestsBase
         await ClearStoreAsync();
         await SeedAsync();
     }
+
+    /// <summary>応答を待つ間に触る形：新しい行か保存済みの行か × 根か子か × Entity の触り方 × 画面の側の触り方（送った状態のままになる印だけの形は、待つ間は何も変えないので除く。新しい行の更新の印も、挿入の印のまま変わらない）</summary>
+    public static TheoryData<bool, bool, RowTouch, ScreenEdit> TouchedWhileWaiting()
+    {
+        var rows = new TheoryData<bool, bool, RowTouch, ScreenEdit>();
+
+        foreach (var row in TouchedAfterSave())
+        {
+            var (newRow, asChild, touch, screen) = row.Data;
+
+            if (touch != RowTouch.MarkUpdated && !(newRow && touch == RowTouch.MarkAdded))
+            {
+                rows.Add(newRow, asChild, touch, screen);
+            }
+        }
+
+        return rows;
+    }
+
+    [Theory(
+        DisplayName = "EditModel の保存: 応答を待つ間に触った Entity も、サーバーが書いた行として受け入れ、次の保存が触った分だけを書く"
+    )]
+    [MemberData(nameof(TouchedWhileWaiting))]
+    public Task RowTouchedWhileWaiting_IsAcceptedAsWritten(
+        bool newRow,
+        bool asChild,
+        RowTouch touch,
+        ScreenEdit screen
+    ) => SaveTouchAcceptAndSaveAgainAsync(newRow, asChild, touch, screen, whileSaving: true);
 
     /// <summary>リモート面は <c>Query()</c> を持たないので、親とメモを別々に取得して組み立てる</summary>
     protected override async Task<GadgetEntity?> GetWithNotesAsync(int id)

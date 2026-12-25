@@ -164,7 +164,7 @@ internal sealed class SyncModelServerRepository<TEntity, TKey>(
             await inner.DeleteAsync(key, cancellationToken).ConfigureAwait(false);
             entity.MarkUnchanged();
 
-            return new SaveResult(1, []);
+            return new SaveResult(1, [], []);
         }
 
         if (entity.RowState == RowState.Added)

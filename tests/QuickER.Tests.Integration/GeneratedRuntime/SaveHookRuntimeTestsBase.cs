@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -20,7 +21,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <para>
 /// ほかの Save フックの意味論（スキップ・After 例外での巻き戻り・insertWhenUpdateMissing・サブツリー削除・直接の書き込みの素通り・
 /// 未登録・複数形の保存・After の context の書き込み）は、実装先の一致のシナリオ（<c>BackendParityScenarios.SaveHook.cs</c>）が
-/// 5 つの実装先で持つ。複数のフックの登録順と短絡は、実装先の一致の記録フックが 1 つだけなので、ここに残す。
+/// 5 つの実装先で持つ。複数のフックの登録順と短絡・基底の型のフックは、実装先の一致の記録フックが 1 つだけなので、ここに残す。
+/// After が配列の中身を書き換える形は、実装先の一致の図に値オブジェクトでない有界の <c>byte[]</c> の列が無いので、ここに置く。
 /// </para>
 /// </remarks>
 [Trait("Category", "Integration")]
@@ -116,5 +118,87 @@ public abstract class SaveHookRuntimeTestsBase
                 "o2:after:Insert:21",
                 "o3:after:Insert:21"
             );
+    }
+
+    // ── 6. 基底の型のフック ──
+
+    /// <summary>
+    /// 6. <see cref="EntityBase"/> と <see cref="EntityBaseCore"/> を対象にしたフックは、グラフのどの表の行でも呼ばれる。順は登録順に依らず、
+    /// 表のフック → <see cref="EntityBase"/> → <see cref="EntityBaseCore"/>。表のフックが飛ばした行では、基底の型のフックを呼ばない
+    /// </summary>
+    [Fact(DisplayName = "[SaveHook] 6: 基底の型のフックは全部の表の行で、表のフックの後に呼ばれる")]
+    public async Task BaseTypeHooks_FireForEveryTable()
+    {
+        await ResetAndSeedAsync();
+        var log = new List<string>();
+        var core = new RecordingHook<EntityBaseCore>(log, KeyOf, "core");
+        var all = new RecordingHook<EntityBase>(log, KeyOf, "all");
+        var table = new RecordingHook<DocumentEntity>(log, KeyOf, "table");
+
+        var document = NewDocument(30, "with note", null, [1]);
+        document.MarkAdded();
+        var note = NewNote(300, 30, "child");
+        note.MarkAdded();
+        document.DocumentNotes.Add(note);
+        await Documents(core, all, table).SaveAsync(document, cancellationToken: Ct);
+
+        foreach (var phase in new[] { "before", "after" })
+        {
+            log.Where(line => line.Contains($":{phase}:", StringComparison.Ordinal))
+                .Should()
+                .Equal(
+                    $"table:{phase}:Insert:document 30",
+                    $"all:{phase}:Insert:document 30",
+                    $"core:{phase}:Insert:document 30",
+                    $"all:{phase}:Insert:note 300",
+                    $"core:{phase}:Insert:note 300"
+                );
+        }
+
+        log.Clear();
+        table.BeforePredicate = (_, _) => false;
+        document.Title = "skipped";
+        document.MarkUpdated();
+        note.MarkUpdated();
+        await Documents(core, all, table).SaveAsync(document, cancellationToken: Ct);
+        log.Should()
+            .Equal(
+                "table:before:Update:document 30",
+                "all:before:Update:note 300",
+                "core:before:Update:note 300",
+                "all:after:Update:note 300",
+                "core:after:Update:note 300"
+            );
+
+        static object KeyOf(EntityBaseCore entity) =>
+            entity is DocumentEntity document
+                ? $"document {document.DocumentId}"
+                : $"note {((DocumentNoteEntity)entity).NoteId}";
+    }
+
+    // ── 7. After が配列の中身を書き換える ──
+
+    /// <summary>7. After が <c>byte[]</c> の列の中身をその場で書き換えても、書いた値と違うとわかり、コミットの前にもう 1 度書かれる</summary>
+    [Fact(DisplayName = "[SaveHook] 7: After がその場で書き換えた配列の中身も保存される")]
+    public async Task AfterRewritesBytesInPlace_IsWritten()
+    {
+        await ResetAndSeedAsync();
+        var hook = new RecordingHook<DocumentEntity>([], e => e.DocumentId)
+        {
+            AfterAction = (entity, _, _) =>
+            {
+                entity.Checksum![0] = 99;
+                return Task.CompletedTask;
+            },
+        };
+        var document = NewDocument(40, "bytes", null, [1]);
+        document.Checksum = [1, 2, 3];
+        document.MarkAdded();
+
+        await Documents(hook).SaveAsync(document, cancellationToken: Ct);
+
+        document.RowState.Should().Be(RowState.Unchanged);
+        document.Checksum.Should().Equal(99, 2, 3);
+        (await Documents().GetByIdAsync(40, Ct))!.Checksum.Should().Equal(99, 2, 3);
     }
 }

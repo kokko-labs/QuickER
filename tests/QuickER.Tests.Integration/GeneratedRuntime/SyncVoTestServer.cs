@@ -103,7 +103,7 @@ internal sealed class SyncVoTestServerWriter(ISyncvoOrderRepository inner)
         if (entity.RowState == RowState.Removed)
         {
             return await inner.DeleteAsync(entity.OrderId, cancellationToken)
-                ? new SaveResult(1, [])
+                ? new SaveResult(1, [], [])
                 : SaveResult.Empty;
         }
 

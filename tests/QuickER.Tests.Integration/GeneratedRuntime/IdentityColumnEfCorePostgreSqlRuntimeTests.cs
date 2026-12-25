@@ -38,7 +38,8 @@ public sealed class IdentityColumnEfCorePostgreSqlRuntimeTests(PostgreSqlContain
         CREATE TABLE identity_items (
             item_id integer NOT NULL PRIMARY KEY,
             seq integer GENERATED ALWAYS AS IDENTITY NOT NULL,
-            name varchar(50) NOT NULL
+            name varchar(50) NOT NULL,
+            parent_id integer NULL REFERENCES identity_items (item_id)
         );
         """;
 

@@ -638,6 +638,9 @@ public enum ParityGraphShape
 
     /// <summary>顧客の根が 1 対 1 の子（プロフィール）をナビゲーションに置いている（新しい行・変更なし・変更・削除の印のどれも）</summary>
     OneToOneChild = 128,
+
+    /// <summary>顧客（新しい行か名前を変える行）が、同じ保存で名前を変えてから削除の印を付けた顧客の、保存先にまだある一意な名前を取る</summary>
+    TakesDeletedName = 256,
 }
 
 /// <summary>スロットの根を、根の型のリポジトリでグラフ保存する</summary>
@@ -648,6 +651,73 @@ public sealed record SaveOp(string Slot, ParitySaveOptions? Options = null) : Pa
 
     public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
         $"rows={await SaveRootAsync(backend, Root(backend, Slot), Options ?? new(), ct)}";
+}
+
+/// <summary>保存の応答を待つ間に、スロットの中の 1 行にすること</summary>
+public enum ParityWaitingEdit
+{
+    /// <summary>明細の数量を変えて、更新にする</summary>
+    Quantity,
+
+    /// <summary>明細の数量を変え、変更なしのときだけ更新にする（新しい行は新しい行のまま）</summary>
+    QuantityKeepingState,
+
+    /// <summary>明細の主キーを変えて、更新にする</summary>
+    Key,
+
+    /// <summary>消す印を付ける</summary>
+    Remove,
+
+    /// <summary>送った消す印を外して、更新にする</summary>
+    RemovedToUpdated,
+
+    /// <summary>送った消す印を外して、変更なしにする</summary>
+    RemovedToUnchanged,
+}
+
+/// <summary>スロットの根をグラフ保存し、応答を待つ間に中の 1 行を変える（<see cref="ParityBackend.EditWhileWaitingAsync"/>）</summary>
+public sealed record SaveEditedWhileWaitingOp(string Slot, string Key, ParityWaitingEdit Edit)
+    : ParityOp
+{
+    public override string Name => $"SaveEditedWhileWaiting:{Edit}";
+
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        // 直結の保存は、消した行をコレクションから外す
+        var row = Find(backend, Slot, Key);
+
+        return await backend.EditWhileWaitingAsync(
+            async () => $"rows={await SaveRootAsync(backend, Root(backend, Slot), new(), ct)}",
+            () => Apply(row)
+        );
+    }
+
+    private void Apply(EntityBaseCore row)
+    {
+        switch (Edit)
+        {
+            case ParityWaitingEdit.Quantity:
+                ((OrderLineEntity)row).Quantity = QuantityValue.Create(9);
+                break;
+            case ParityWaitingEdit.QuantityKeepingState:
+                ((OrderLineEntity)row).Quantity = QuantityValue.Create(9);
+                row.MarkUpdated();
+                return;
+            case ParityWaitingEdit.Key:
+                ((OrderLineEntity)row).LineId = LineIdValue.Create(903);
+                break;
+            case ParityWaitingEdit.Remove:
+                row.MarkRemoved();
+                return;
+        }
+
+        row.MarkUnchanged();
+
+        if (Edit != ParityWaitingEdit.RemovedToUnchanged)
+        {
+            row.MarkUpdated();
+        }
+    }
 }
 
 /// <summary>スロットの中の 1 行（根でなくてよい）を、その型のリポジトリから直接グラフ保存する</summary>
@@ -723,6 +793,47 @@ public sealed record DeviatingOp(ParityOp Inner, ParityDeviation Deviation) : Pa
     public override string Name => Inner.Name;
 
     public override bool Supports(ParityBackendKind kind) => Inner.Supports(kind);
+
+    public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
+        Inner.RunAsync(backend, ct);
+}
+
+/// <summary>
+/// 中の手を直接の接続の実装先（QuickER 版・インメモリ・EF Core 版）だけで流す（リモートの応答が運ばない違いの上に立つシナリオ）。名前は
+/// 中の手のもの
+/// </summary>
+public sealed record DirectOnlyOp(ParityOp Inner) : ParityOp
+{
+    public override string Name => Inner.Name;
+
+    public override bool Supports(ParityBackendKind kind) =>
+        kind is not (ParityBackendKind.Remote or ParityBackendKind.RemoteEfCoreOnly)
+        && Inner.Supports(kind);
+
+    public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
+        Inner.RunAsync(backend, ct);
+}
+
+/// <summary>中の手を EF Core のサーバーと直結以外で流す（EF Core 版だけが断る保存）。名前は中の手のもの</summary>
+public sealed record WithoutEfCoreOp(ParityOp Inner) : ParityOp
+{
+    public override string Name => Inner.Name;
+
+    public override bool Supports(ParityBackendKind kind) =>
+        kind is not (ParityBackendKind.EfCore or ParityBackendKind.RemoteEfCoreOnly)
+        && Inner.Supports(kind);
+
+    public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
+        Inner.RunAsync(backend, ct);
+}
+
+/// <summary>中の手をインメモリ以外で流す（フックの context の生 SQL を使うシナリオ。docs に書いてある違い）。名前は中の手のもの</summary>
+public sealed record WithoutInMemoryOp(ParityOp Inner) : ParityOp
+{
+    public override string Name => Inner.Name;
+
+    public override bool Supports(ParityBackendKind kind) =>
+        kind != ParityBackendKind.InMemory && Inner.Supports(kind);
 
     public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct) =>
         Inner.RunAsync(backend, ct);
@@ -1134,6 +1245,26 @@ public sealed record LinkContactOp(
 }
 
 /// <summary>
+/// 別のスロット（<paramref name="FromSlot"/>）のグラフの連絡先（同じインスタンス）を、スロットのグラフの顧客の owner のコレクションへも足す
+/// （2 つの根のグラフが 1 つの実体を持つ形。外部キーは変えない）
+/// </summary>
+public sealed record LinkContactFromOp(
+    string Slot,
+    string ParentKey,
+    string FromSlot,
+    string ContactKey
+) : ParityOp
+{
+    public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        var parent = (CustomerEntity)Find(backend, Slot, ParentKey);
+        parent.ContactsByOwner.Add((ContactEntity)Find(backend, FromSlot, ContactKey));
+
+        return Task.FromResult("linked");
+    }
+}
+
+/// <summary>
 /// スロットのグラフの顧客（同じインスタンス）を、同じグラフの顧客の紹介先のコレクションへもう一度足す（保存が同じインスタンスに
 /// 2 つの道で届くグラフを作る。外部キーは変えない）
 /// </summary>
@@ -1439,6 +1570,54 @@ public sealed record MessageOp(ParityOp Inner) : ParityOp
             backend.LastExceptionMessage = ex.Message;
             throw;
         }
+    }
+}
+
+/// <summary>スロットのグラフの行（<paramref name="Key"/>）の主キーを書き換える（保存に失敗した新しい行の番号を変えてやり直す形）</summary>
+public sealed record RekeyOp(string Slot, string Key, int NewId) : ParityOp
+{
+    public override Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        switch (Find(backend, Slot, Key))
+        {
+            case OrderEntity order:
+                order.OrderId = OrderIdValue.Create(NewId);
+                break;
+            case OrderLineEntity line:
+                line.LineId = LineIdValue.Create(NewId);
+                break;
+            case var row:
+                throw new InvalidOperationException($"No rekey for {row.GetType().Name}.");
+        }
+
+        return Task.FromResult("rekeyed");
+    }
+}
+
+/// <summary>
+/// 注文をリモート面で 1 行読み、指定の状態にして、スロットのグラフの顧客（<paramref name="ParentKey"/>）の注文のコレクションへ足す
+/// （除外 blob は読んだときのまま保存へ回る）
+/// </summary>
+public sealed record AttachOrderOp(string Slot, string ParentKey, int OrderId, RowState State)
+    : ParityOp
+{
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        var order = await backend.Orders.GetByIdAsync(OrderIdValue.Create(OrderId), ct);
+
+        if (order is null)
+        {
+            return "null";
+        }
+
+        NewRootOp.ApplyState(order, State);
+        var parent = (CustomerEntity)Find(backend, Slot, ParentKey);
+        parent.Orders.Add(order);
+
+        // Include で読んだときと同じく、子から親への参照も入れる（直接の接続のフックは、これで親の行へ届く）
+        order.Customer = parent;
+
+        return "attached";
     }
 }
 

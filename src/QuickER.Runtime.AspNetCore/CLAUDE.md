@@ -40,7 +40,6 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
   - `{E}CheckUniquenessRequest` record は、既存 `RemoteEntityRequest<TEntity>` と完全同型のため持たない（private record なので公開 API 非破壊・ワイヤ互換）。
   - `RequireSyncSources` は `(Type, string)[]` の表と固定 foreach で書く。素の `Type[]` にしないのは、例外メッセージの型名表記（`int` 等の C# キーワード形）をテストが固定しており、実行時導出だと `Int32` に化けるため。報告名は生成時に書き下ろす。
 - DI 解決も per-entity 側は `RemoteServerEngine.Repository<T>(context)` 経由に統一する。
-- mutation 実証済み。
 
 ## 500 の詳細非公開とサーバーエラーのフック
 
@@ -73,14 +72,14 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 
 ## クライアントの分類
 
-- `SaveConflictException` はリモートでも復元する。409 の `RemoteError` へ `Reason` / `EntityType` / `Key` を載せ（この 3 つは SaveConflict 以外では null。欠落した旧ボディは `Unknown` へ退化）、クライアントが同じプロパティを持つ例外を組み直す。楽観排他の共通の骨格は `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
-- リクエストは `ConcurrencyMode` を運ぶ（Mode の欠けた旧エンベロープは既定の Optimistic へ落ちる）。Insert / Update / Save の応答は書き込んだ行の列の値（版を含む）を運び、クライアントが共有ヘルパー `RemoteEntityGraph` で書き戻す（次の節「保存の応答は列の値を運び位置で突き合わせる」）
-- フックが飛ばした行は、保存の応答の `RemoteSaveResult.SkippedRows`（次の項目）が送ったグラフの位置で名指しする（削除でない行も、削除を飛ばした子も同じ）。削除でない飛ばした行は `Saved` の位置も null にし、変更の残った行（削除した行・飛ばした行）の値は `Unsaved` が運ぶ。クライアントの `AcceptChanges` は `SkippedRows` が名指した行（`SkippedEntities`）を `MarkUnchanged` せず、削除を飛ばした子をコレクションに残す（直結と同じく未保存のまま残る）。`Saved` の null は値を書き戻さないだけで、行の状態の判定には使わない
-  - キーでなく位置で名指すのは、同じキーの子を削除して足し直し、挿入だけをフックが飛ばした保存で、削除した古い子と足した子をキーで見分けられないため（キーで名指すと、削除した古い子までコレクションに残る。直結は外す）。
+- `SaveConflictException` はリモートでも復元する。409 の `RemoteError` へ `Reason` / `EntityType` / `Key` を載せ（SaveConflict 以外では null。欠落した旧ボディは `Unknown` へ退化）、クライアントが同じプロパティを持つ例外を組み直す。楽観排他の共通の骨格は `src/QuickER.Runtime/CLAUDE.md`「rowversion による楽観排他」
+- リクエストは `ConcurrencyMode` を運ぶ（Mode の欠けた旧エンベロープは既定の Optimistic へ落ちる）。応答が運ぶ値は「保存の応答は列の値を運び位置で突き合わせる」
+- フックが飛ばした行は、保存の応答の `RemoteSaveResult.SkippedRows`（次の項目）が送ったグラフの位置で名指しする（削除でない行も、削除を飛ばした子も同じ）。クライアントの確定（`RemoteSentGraph.Accept`）は `Deleted` の行だけを外すので、削除を飛ばした子は残る（直結と同じ）
+  - キーでなく位置で名指すのは、同じキーの子を削除して足し直し、挿入だけをフックが飛ばした保存で、削除した古い子と足した子をキーで見分けられないため（削除した古い子まで残る）。
   - ガード：`BackendParityRuntimeTests` のシナリオ `remote-replace-same-key-insert-skipped-drops-deleted-child`・`remote-replace-same-key-both-skipped-keeps-deleted-child`・`remote-replace-same-key-none-skipped-inserts-new-child`・`graph-remove-children-one-skipped-by-hook`・`remote-write-back-by-position`
-- フックが飛ばした操作の報告（`SaveResult.Skipped`）は、保存の応答の `RemoteSaveResult.SkippedRows`（`RemoteSkippedRow`＝送ったグラフの `CollectAllRows` の並びの位置・操作・理由）が運ぶ。サーバーは `RemoteEntityGraph.SkippedRowsOf` で直結の `SaveResult` の飛ばしをグラフの位置へ写し、クライアントは `MatchSkippedRows` で自分のエンティティへ戻す（`HookTypeName` は運ばず null）。欄が無い応答と、位置が送った行の外か 2 回名指す応答は、名指しの `InvalidOperationException`（生成し直す案内）で断る。
+- フックが飛ばした操作の報告（`SaveResult.Skipped`）は、保存の応答の `RemoteSaveResult.SkippedRows`（`RemoteSkippedRow`＝送ったグラフの `CollectAllRows` の並びの位置・操作・理由）が運ぶ。サーバーは `RemoteEntityGraph.SkippedRowsOf` で直結の `SaveResult` の飛ばしをグラフの位置へ写し、クライアントは `MatchSkippedRows` で自分のエンティティへ戻す（`HookTypeName` は運ばず null）。
 - 全件必須の保存（`SaveOptions.RequireAllOperations`）でフックが操作を断ったら、サーバーは `SaveNamingRejectedRowAsync` が断った行を送ったグラフの位置で名指しし、HTTP 422 の `RemoteError`（Type `SaveRejected`・`Operation`・`Position`・理由）で答える。409 と同じく想定内の答えなので、ログにも `OnServerError` にも渡さない。クライアントは同じ位置の自分のエンティティを名指す `SaveOperationRejectedException` を組み直す（形が合わない 422 は `RemoteRepositoryException` のまま）。OpenAPI の説明書は Save と SaveMany に 422 を宣言する。
-  - ガード：実装先の一致のシナリオ `hook-require-all-*`（Remote・RemoteEfCoreOnly）・`RemoteSaveResponseClientTests`（`Save_SkippedRows_ReportsTheSkipAndKeepsTheRow`・`Save_MismatchedSkippedRows_IsRefused`）・`OpenApiDocumentDriftTests`（422 の宣言）。
+  - ガード：実装先の一致のシナリオ `hook-require-all-*`（Remote・RemoteEfCoreOnly）・`RemoteSaveResponseClientTests`（`Save_SkippedRows_ReportsTheSkipAndKeepsTheRow`・`Save_MismatchedRows_IsRefused`）・`OpenApiDocumentDriftTests`（422 の宣言）。
 
 クライアントの失敗分類で落としやすい 4 点。
 
@@ -94,7 +93,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
   - GET は 200 かつ Content-Type のメディア型が `application/octet-stream`（パラメータを除き大文字小文字を無視）。PUT / DELETE は 204。それ以外の 2xx は `RemoteRepositoryException`（ステータスと Content-Type を名指し）で、GET は宛先へ何も書かない。エンドポイントの答えでない 2xx は答えの来ない失敗なので、PUT / DELETE はそれを `WriteOutcomeUnknownException` に包んで投げる（下の「届かない判定と結果不明の包み（クライアント）」）。
   - エンドポイントの手前の別物（セッション切れをサインインページへ転送する認証プロキシ・何にでも 200 を返す中継）の 2xx を成功と読むと、GET はその HTML を blob として書いて true、PUT / DELETE はサーバーに届いていない書き込みで true になる。JSON と同じ理由。
   - HTTP の同期の blob のコピー（`HttpSyncServerSource` の `ISyncBinaryColumns`）も同じヘルパーを通る。
-  - ガード：`BinaryColumnRemoteTransferResponseRuntimeTests`（転送するプロキシ・200 で答える中継 × GET / PUT / DELETE と JSON の対照）、`SyncSupportRemoteBinaryTransferResponseRuntimeTests`。mutation 実証済み。
+  - ガード：`BinaryColumnRemoteTransferResponseRuntimeTests`（転送するプロキシ・200 で答える中継 × GET / PUT / DELETE と JSON の対照）、`SyncSupportRemoteBinaryTransferResponseRuntimeTests`。
 
 ## 400 の分類
 
@@ -104,7 +103,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
   - エンベロープは positional record のため `{}` は Entity / Entities / 参照型キーが既定の null のまま通り、リポジトリ奥の null 引数例外＝500＋ログ＋フックに化けるため。
   - 共有ヘルパー `Required<T>(T? value, string name)`（無制約ジェネリック＝値型キーは素通し）を、Insert / Update / Save / SaveMany の Entity・SaveMany の Entities・GetById / Delete の Id へ適用する。
   - per-entity のマップを組み立てるモデルビルダー側（`CSharpGenerationModelBuilder.Remote.cs`）も同じ規則で、重複事前チェック（CheckUniqueness）の entity と名前付きクエリの参照型パラメータ（VO・string・`IReadOnlyList<T>`）を包む。判定は `QueryPayloadParameter.IsReferenceType`（列由来は `IsUnderlyingReferenceType`、VO・トークン由来は `CSharpTypeInfo.IsReferenceType`）。
-- リスト内 null 要素は 400 にしない。3 実装先の SaveAsync がいずれも `entity is not null` で除外しており、直結の契約どおり黙って無視するのが正。応答収集側（`CollectSkipped`）の null ガードで NRE→500 を塞ぐ。
+- リスト内 null 要素は 400 にしない。3 実装先の SaveAsync がいずれも `entity is not null` で除外しており、直結の契約どおり黙って無視するのが正。応答収集側（`CollectAllRows`）の null ガードで NRE→500 を塞ぐ。
 - 未定義の `ConcurrencyMode` 値も 400 にする。enum は JSON で任意の数値を受けるため、Update / Save / SaveMany の 3 ハンドラが `ValidatedMode` で `Enum.IsDefined` 検証する（素通しすると版チェックが黙って無効化される）。
 - 名前付きクエリのページング引数も 400 にする（`ValidatedPaging(take, skip)`）。`take<=0` / `skip<0` はクエリパイプラインが `ArgumentOutOfRangeException` で拒否する値で、素通しすると呼び出し側の不備が 500＋ログ＋フックに化ける。2 つは常に対で出るので、まとめて 1 回検証する。
   - 生成クライアントはこの 400 を出さない。ページング付きの転送メソッドは先頭で直結と同じ例外（`ArgumentOutOfRangeException`・順序は Skip→Take・ParamName は `SqlQuery.Skip/Take` の引数名 `count`・文言も同一）で弾き、HTTP を投げない。
@@ -141,7 +140,7 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
 3. 分類した応答の書き込みは catch の外で 1 回だけ行い、切断で失敗したら黙って終える（書いている最中にトークンが立つと `WriteAsJsonAsync` が `OperationCanceledException` を投げる）。`ReadRequestAsync` も切断（同じ判定）なら `RemoteBadRequestException` に包まない。
 
 - 既知の残余：`ConnectionResetException` を使わないホスト（HTTP.sys 等）では、トークンより先に別の `IOException` が届くと 400 / 500 になり得る（Kestrel と IIS は `ConnectionResetException`）。HTTP/2 のストリームのリセットは型を持たない `IOException`（InnerException なし）で来るので、HTTP/2 では時期への依存が残る。見送りで、docs の既知の限界に書く。
-- ガード：`RemoteTransportRemoteServerEngineRuntimeTests` の `Json_` / `Upload_ClientDisconnectsMidBody_IsNotAnsweredAsFault`（生ソケットで FIN / RST × JSON / アップロード × トークンの時期。要求の寿命の機能を差し替えて「分類まで立たない」〔Late〕「分類の前に立ちホストも知っている」〔Early〕を決め、実 Kestrel のままの 2 通りを持つ。全ケースで回線 0 バイト・Error のログ 0・OnServerError のフック 0 を厳密に表明する）。`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests` の HTTP/2 のケースは、トークンが立っている間の緑を固定するだけで、決定的な赤は作らない。mutation 実証済み。
+- ガード：`RemoteTransportRemoteServerEngineRuntimeTests` の `Json_` / `Upload_ClientDisconnectsMidBody_IsNotAnsweredAsFault`（生ソケットで FIN / RST × JSON / アップロード × トークンの時期。要求の寿命の機能を差し替えて「分類まで立たない」〔Late〕「分類の前に立ちホストも知っている」〔Early〕を決め、実 Kestrel のままの 2 通りを持つ。全ケースで回線 0 バイト・Error のログ 0・OnServerError のフック 0 を厳密に表明する）。`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests` の HTTP/2 のケースは、トークンが立っている間の緑を固定するだけで、決定的な赤は作らない。
 
 ### 要求のタイムアウト
 
@@ -152,31 +151,33 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
 - 要求のトークンが立った後の DB の例外（`System.Data.Common.DbException`）も切断に数える。SqlClient は取り消しを `SqlException` で報告するため。それ以外の型は、クライアントがいなくなっていても 500＋ログ＋フックのままにする（遅い経路の本物の不具合を隠さない）。
 - アップロードの本文は前進専用の包み（`ForwardOnlyRequestBody`）で渡す。`EnableBuffering` のホストでは本文がシーク可能になり、バッファした分だけの長さが宣言長と食い違ってすべて 500 になるため。
 - バイナリの PUT は `?id=` のキーを 411 / 413 の検査より先に読む。
-- ガード：`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests`（RequestTimeouts の止まった PUT・遅い Save の 504・EnableBuffering 3 通り・投げるフック・キーの 2 件・HTTP/2）、`RemoteTransportRemoteAdoSqlServerRuntimeTests`（実 SQL Server でクエリ中の取り消し＝Debug 1 件だけ。対照＝取り消しと重なった DB でない失敗、取り消していない DB のエラーは Error＋フック）、`RemoteTransportRemoteServerEngineRuntimeTests` の「サーバーのタイムアウトは、要求のトークンが立っていなくても…」、`BinaryColumnRemoteAdoSqliteRuntimeTests` の 9c（上限超え＋読めないキーは 400）。mutation 実証済み。
+- ガード：`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests`（RequestTimeouts の止まった PUT・遅い Save の 504・EnableBuffering 3 通り・投げるフック・キーの 2 件・HTTP/2）、`RemoteTransportRemoteAdoSqlServerRuntimeTests`（実 SQL Server でクエリ中の取り消し＝Debug 1 件だけ。対照＝取り消しと重なった DB でない失敗、取り消していない DB のエラーは Error＋フック）、`RemoteTransportRemoteServerEngineRuntimeTests` の「サーバーのタイムアウトは、要求のトークンが立っていなくても…」、`BinaryColumnRemoteAdoSqliteRuntimeTests` の 9c（上限超え＋読めないキーは 400）。
 
 ## 保存の応答は列の値を運び位置で突き合わせる
 
 - Insert / Update の応答（`RemoteInsertResult` / `RemoteUpdateResult` の `Values`）と Save / SaveMany の応答（`RemoteSaveResult.Saved`）が、サーバーのエンティティが保存の後に持つ `[Column]` の値を運ぶ（`RemoteEntityGraph.ReadColumnValues` / `WriteColumnValues`、`RemoteJson.Options`）。
   - 主キー・版を含み、`[UnboundedBinaryColumn]` は除く（クライアントの更新のガードと整合する）。
-  - これで、サーバー側の Save フックが書いた値と、EF Core のサーバーが読み戻した値（採番列・計算列）がクライアントへ届く。
+  - サーバーの Save フックが書いた値と、EF Core が読み戻した値（採番列・計算列）が届く。
 - Save の値はキーでなく位置で照合する。
-  - 並びは `RemoteEntityGraph.CollectSaveRows`（削除されていない行と null の要素を飛ばしてカスケードの順にたどる）1 つが決める。
-  - サーバーは、リポジトリを呼ぶ前に受け取ったグラフで一覧を作り、保存の後に `ReadSavedValues` で読む。クライアントの `MatchSavedValues` は送ったグラフで同じ一覧を作る。
-  - 保存の後にたどると、保存がコレクションを変える分（削除した子を外す・EF Core の fix-up が追跡中の子を親のコレクションへ入れる）だけ数がずれる。自己参照の親と子を別々の根で保存すると、EF Core のサーバーで値が 1 行も戻らなかった。
-  - フックが飛ばした行は null で、クライアントはその行を飛ばした行として扱う。
-- 飛ばした行と削除した行の値は `RemoteSaveResult.Unsaved`（位置でない init プロパティ＝コンストラクタの署名を変えない）が運ぶ。
-  - 並びは `RemoteEntityGraph.CollectAllRows`（行の状態と保存のカスケードの指定に依らず、カスケードの子をすべてたどる）で、保存の後も変更を持つ行（削除した行・フックが飛ばした行）だけ値、ほかは null。
-  - 削除した子を残った親のコレクションから外す共通規則と、サーバーが残った Removed の子を「飛ばした行」として応答に載せる処理（`RemoteEntityGraph.CollectSkipped`）は `src/QuickER.Runtime/CLAUDE.md`「削除した子の外れ方」を参照する。
-- クライアントは `Saved` の値の後に `Unsaved` の値を、`RowState` を変えずに書き戻す。
-- 版は列の値（`Values`・`Saved`）だけが運ぶ（版だけを運ぶ別の欄は持たない）。位置で照合するので、フックが主キーを変えた行にも版が届く。
-- 値の欄が無い応答（Insert の `Values`・成功した Update の `Values`・Save の `Saved`・`Unsaved`）と、`Saved`・`Unsaved` の数が送った行の数と合わない応答は、別の版の QuickER で生成したサーバーの応答として、名指しの `InvalidOperationException`（`RemoteEntityGraph.MismatchedResponse`＝生成し直す案内の英文）で断る。保存はサーバーでコミット済みだが、値を捨てて確定すると版が書き戻らず、次の保存が偽の競合になる。サーバーとクライアントは同じ版の QuickER で生成する（以前の版との互換の経路は持たない）。
-  - ガード：基底の版の書き戻しのシナリオ（`ConcurrencyRuntimeTestsBase` のテスト 1・10・11）をリモートの派生 5 つ（サーバーはインメモリ・QuickER 版 SQL Server・EF Core SQL Server）が流す（列の値から版を抜くと赤）。断る形は `RemoteSaveResponseClientTests`（`Responses_WithoutValues_AreRefused`・`Save_MismatchedValueCount_IsRefused`・`Save_MismatchedUnsavedCount_IsRefused`）。
-- ガード：実装先の一致のシナリオ `remote-save-writes-back-hook-values`・`remote-write-back-by-position`（Remote・RemoteEfCoreOnly）、`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（EF Core のサーバー・実 SQL Server の採番列が Insert / Save / Update で戻る・Docker）、`RemoteSaveResponseClientTests`（応答を差し替えた HTTP）、`EditModelSaveRuntimeTestsBase` の Before フックのシナリオ（リモートの派生でも流す）、`h3-edit-then-skip-*`・`hook-edit-then-continue-delete`（Remote・RemoteEfCoreOnly の slots）。mutation 実証済み。
-- `CollectSaveRows` が削除行を飛ばさないようにしても緑のまま（両側が同じ関数で並びを作るので食い違わない）。サーバーの一覧を保存の後に作っても緑のまま（EF Core の保存が渡したエンティティのナビゲーションを元へ戻すため）。保存の前に作る形は二重の守りとして残す。
+  - 並びは `RemoteEntityGraph.CollectSaveRows`（削除の印の行と null の要素を飛ばしてカスケードの順にたどる）1 つが決める。
+  - サーバーは保存の前に一覧を作り、保存の後に `ReadSavedValues` で読む。クライアントは送る前に同じ一覧を控える（`RemoteSentGraph`）。保存の後にたどると、保存が変えたコレクションの分だけずれる。
+  - 保存の後も変更を持つ行（フックが飛ばした行・印を付け直した行）は null で、値は `Unsaved` が運ぶ。行の状態の判定には使わない。
+- `Saved` に載らない行の値は `RemoteSaveResult.Unsaved`（init プロパティ）が運ぶ。
+  - 並びは `RemoteEntityGraph.CollectAllRows`（状態と指定に依らず、カスケードの子をすべてたどる）。値を持つのは、保存の後も変更を持つ行と、削除の印の下で送ったのに保存が残した行（フックが印を外した行とその下。運ばないと次の保存が偽の競合になる）。変更なしで親と消えた行は null（大きい削除で応答が膨らむ）。
+  - ガード：`RemoteSaveResponseClientTests.ReadUnsavedValues_CarriesRowsSavedLeavesOut`・`ConcurrencyVoRemoteRuntimeTestsBase`（版・運ばない行）・`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（採番列）・`response-states-hook-keeps-deleted-*`（列の値）。
+- 行の状態と消した行は、値と別の欄が運ぶ。
+  - `States`（`CollectAllRows` の並び）は、サーバーの行が保存の後に持つ `RowState`。`Deleted`（位置の一覧）は `SaveResult.Deleted` の行で、フックがサーバーで足した行は載せない。
+  - クライアントは、保存が歩いた場所の行だけを、利用者が状態を変えていなければ `States` の値にする（待つ間に列の変わった行は `Updated`。列を変えて「変更なし」へ戻した行も）。歩いた場所は `RemoteGraphShape.ReachedPlaces`（サーバーの `Unsaved` と共用）が `Deleted` と `SkippedRows` の番号で決める（送った状態では、フックが印を付け外しした下を取り違える）。`Deleted` のうち `Removed` で終わる行だけを、保存が残した親から外す。
+  - 1 つの実体が 2 か所にあると、サーバーでは別の行になる。状態は次の保存に多くを残すほう（Removed・Updated・Added・Unchanged の順）、列は送った値と違うほうを採る。
+  - ガード：シナリオ `response-states-*`・`hook-edit-*`・`hook-before-removes-row-already-asked`（Remote・RemoteEfCoreOnly）、`RemoteSaveResponseClientTests`（`Save_ServerStateMeetsWaitingEdit`・`Save_SameRowTwice`・`Save_OneOfTwoPlacesDeleted`）。
+- 版は列の値（`Values`・`Saved`）だけが運ぶ。位置で照合するので、フックが主キーを変えた行にも版が届く。
+- 値の欄が無い応答（Insert の `Values`・成功した Update の `Values`・Save の `Saved`・`Unsaved`・`States`・`Deleted`・`SkippedRows`）と、`Saved`・`Unsaved`・`States` の数が合わない応答、`Deleted`・`SkippedRows` の位置が範囲の外か重なる応答は、別の版の QuickER のサーバーの応答として、名指しの `InvalidOperationException`（`RemoteEntityGraph.MismatchedResponse`）で断る。値を捨てて確定すると版が書き戻らず、次の保存が偽の競合になる。
+  - ガード：版の書き戻しのシナリオ（`ConcurrencyRuntimeTestsBase` のテスト 1・10・11）をリモートの派生 5 つが流す（列の値から版を抜くと赤）。断る形は `RemoteSaveResponseClientTests`（`Responses_WithoutValues_AreRefused`・`Save_MismatchedValueCount_IsRefused`・`Save_MismatchedUnsavedCount_IsRefused`・`Save_MismatchedRows_IsRefused`）。
+- ガード：実装先の一致のシナリオ `remote-save-writes-back-hook-values`・`remote-write-back-by-position`（Remote・RemoteEfCoreOnly）、`IdentityColumnRemoteEfCoreSqlServerRuntimeTests`（採番列が Insert / Save / Update で戻る・Docker）、`RemoteSaveResponseClientTests`（応答を差し替えた HTTP）、`EditModelSaveRuntimeTestsBase` の Before フックのシナリオ（リモートの派生でも流す）、`h3-edit-then-skip-*`・`hook-edit-then-continue-delete`（Remote・RemoteEfCoreOnly の slots）。
 
 ## DateTime は Kind を落として運ぶ
 
-- `RemoteJson.Options` は、入れ子の非公開の変換器 `KindlessDateTimeConverter` で DateTime を時差も `Z` も付けない往復書式で書き、tick を保って `DateTimeKind.Unspecified` で読む。DateTime? と配列は System.Text.Json が同じ変換器で扱い、値オブジェクトの中の DateTime は `ValueObjectJsonConverter` が同じ設定で書くので同じに運ぶ。DateTimeOffset には当てない（時差ごと運ぶ）。登録は値オブジェクトの有無の 2 つの枝（`_06_RemoteSaveInfraAndDI.scriban`）の両方にある。公開 API の面は変えない。
+- `RemoteJson.Options` は、入れ子の非公開の変換器 `KindlessDateTimeConverter` で DateTime を時差も `Z` も付けない往復書式で書き、tick を保って `DateTimeKind.Unspecified` で読む。DateTime? と配列は System.Text.Json が同じ変換器で扱い、値オブジェクトの中の DateTime は `ValueObjectJsonConverter` が同じ設定で書くので同じに運ぶ。DateTimeOffset には当てない（時差ごと運ぶ）。登録は値オブジェクトの有無の 2 つの枝（`_06_RemoteSaveInfraAndDI.scriban`）の両方にある。
   - CRUD・保存の応答・URL のキー・名前付きクエリの引数・双方向同期の HTTP の差分ソース（`HttpSyncServerSource` は `HttpRemoteRepositoryCore` を継ぐ）が、どれもこの設定を通る。
   - 理由：System.Text.Json の既定は Local の値を書いた側の時差つきで書き、読む側の時差の Local へ換算して読む。クライアントとサーバーの時差が違うと保存される時刻がずれ、暦の両端の Local の値は範囲の外へ出て 400 になる（値のプールの正本の区切りで、実装先どうしの一致の値の幅＝暦の最初の Local がリモートで 400 になって見つけた）。DB の実装先は DateTime を Unspecified で読み戻す（docs のインメモリの節）ので、転送も同じ形にそろえた。
   - 変換器は時差つきの文字列を書かない。読むときに時差つきの文字列（この変換器が書かない形）が来たら既定の規則で読み、`Z` つきの文字列は tick を保って Unspecified で読む。
@@ -239,11 +240,11 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
 - サーバーのエンジン（`RemoteServerEngine.ExecuteAsync`＝JSON のエンドポイントがすべて通る 1 か所）は次の 2 つを行う。
   - 処理の間、`UnboundedBinaryColumns.EnterRemoteRequest()` の印（Core・AsyncLocal）を立てる。同時に走る別の要求と呼び出し元には見えず、入れ子は破棄で外の状態へ戻る。
   - 処理が返したエンティティ（単体か列・`[NavigationReference]` のナビゲーションで一緒に読んだエンティティの全部）の除外列を `UnboundedBinaryColumns.StripExcludedFromResult` で未取得の値へ戻してから書く。射影の DTO・件数・応答の封筒はエンティティでないので触らない（除外列を参照する射影は値を運ぶ）。戻すのは返すエンティティそのもので、要求の中で後に保存が無く、リポジトリは変更の追跡が持たないエンティティを返すため（EF Core は読み取りの前に作り読み取りの後に破棄する DbContext、インメモリは複製）。
-    - 歩きは子方向・親参照の区別なく全部のナビゲーションを辿る（参照の等値の訪問済みの集合で循環を止める）。カスケードの子だけを辿ると、グラフ保存の対象にしない印のナビゲーションで Include した子の除外列が値のまま届く。ガード：`CodegenCaseTests` の行 `code-navigation-excluded-from-graph-save`（exec `strip-walks-excluded-children`）。mutation 実証済み。
+    - 歩きは子方向・親参照の区別なく全部のナビゲーションを辿る（参照の等値の訪問済みの集合で循環を止める）。カスケードの子だけを辿ると、グラフ保存の対象にしない印のナビゲーションで Include した子の除外列が値のまま届く。ガード：`CodegenCaseTests` の行 `code-navigation-excluded-from-graph-save`（exec `strip-walks-excluded-children`）。
 - EF Core のリポジトリは、印が立っている間だけ、SaveChanges の前に毎回 `KeepStoredUnboundedBinaries`（更新する行の除外列の元の値を今の値にして未変更にする）を通す。送られてくる除外列は未取得なので、全列を書くと保存済みの blob が NULL や空になるため。
   - 毎回通すのは、後勝ちのやり直しで保存先の値を元の値として取り込む（`OriginalValues.SetValues`）と元の値が blob に戻り、次の変更の検出が除外列を書き換えた列として扱うため。
   - 挿入は送られた値を書く。直結の EF Core は全列を読み書きする（印が無い）。
-- ガード：実装先の一致のシナリオ `blob-excluded-columns-read-and-write-guard`・`blob-unset-update-from-new-entity-keeps-blobs`・`remote-crud-round-trip`（EF Core のサーバー〔RemoteEfCoreOnly〕）、`BinaryColumnRemoteEfCoreSqliteRuntimeTests`（BinaryFixture・SQLite の EF Core のサーバー）、`BinaryColumnRemoteEfCoreSqlServerRuntimeTests`（ConcurrencyFixture の gadgets.attachment・実 SQL Server で版の古い ForceOverwrite の単一の更新とグラフ保存）、`BinaryColumnRemoteRequestMarkRuntimeTests`（破棄・入れ子・例外・非同期のメソッドから呼び出し元へ戻らない・並行の流れに見えない）。mutation 実証済み。
+- ガード：実装先の一致のシナリオ `blob-excluded-columns-read-and-write-guard`・`blob-unset-update-from-new-entity-keeps-blobs`・`remote-crud-round-trip`（EF Core のサーバー〔RemoteEfCoreOnly〕）、`BinaryColumnRemoteEfCoreSqliteRuntimeTests`（BinaryFixture・SQLite の EF Core のサーバー）、`BinaryColumnRemoteEfCoreSqlServerRuntimeTests`（ConcurrencyFixture の gadgets.attachment・実 SQL Server で版の古い ForceOverwrite の単一の更新とグラフ保存）、`BinaryColumnRemoteRequestMarkRuntimeTests`（破棄・入れ子・例外・非同期のメソッドから呼び出し元へ戻らない・並行の流れに見えない）。
 
 ## バイナリ転送エンドポイント
 
@@ -292,7 +293,7 @@ JSON エンベロープ（POST+Base64）とは意図的に別形式の、第 2 �
 - 渡された Stream の所有権は呼び出し側にあり、閉じも破棄もしない（直結エンジンと同じ）。本文 `ExactLengthContent` は Stream を破棄しない。`StreamContent` へ呼び出し側の Stream を渡すための非クローズのラッパー `NonClosingStream`（Core パッケージ収載・Dispose/DisposeAsync だけ無視して他は委譲）は、公開の型として残る。
 - キー直列化は `RemoteJson.Options`（VO 内包値）を URL エンコードし、サーバーが同設定で復元する。クライアント固定部（`FormatKeyForQuery`・Download/Upload ヘルパー）は `HttpRemoteRepositoryCore` 基底（Core パッケージ収載）。
 - `WithUnboundedBinary()`・`Query()`・生 SQL のリモート化はスコープ外。
-- ガード：`BinaryColumnRemoteAdoSqliteRuntimeTests` の 9b（`Stream_Put_WithoutOptIn_IsRejectedByDefaultRequestSizeLimit`＝生成クライアントで 413 の `RemoteRepositoryException` だけを合格にする。テストのクライアントだけ待ち時間を 30 秒にして負荷に依らず決定的にし、プロセスで最初の 413 はサーバー側の JIT で閉じるのが遅れて競合が出にくいので、同じ 413 の経路を `Expect` 付きの素の PUT で先に 1 回通してから確かめる）、`BinaryColumnRemoteAdoSqliteLengthRuntimeTests`（`BinaryLengthMismatchCases` を実サーバーへ流して blob が変わらない・長さちょうどのシークできない Stream は読んだバイト数がちょうど・`WithExactLength` 単体の同期と非同期の両方・307 で送り直す本文が開始位置から読まれる）、`BinaryColumn{AdoSqlite,EfCoreSqlite,RemoteAdoSqlite}RuntimeTests`・`BinaryColumnInMemoryRuntimeTests`（リモートは HTTP 越しの往復/404 false/DELETE→NULL/空ボディ 0 バイト/送信前 length 例外/`allowUnboundedUploads: true` での 31MB 転送成功と既定での 413 拒否の対照。CI 常時実行）。mutation 実証済み。
+- ガード：`BinaryColumnRemoteAdoSqliteRuntimeTests` の 9b（`Stream_Put_WithoutOptIn_IsRejectedByDefaultRequestSizeLimit`＝生成クライアントで 413 の `RemoteRepositoryException` だけを合格にする。テストのクライアントだけ待ち時間を 30 秒にして負荷に依らず決定的にし、プロセスで最初の 413 はサーバー側の JIT で閉じるのが遅れて競合が出にくいので、同じ 413 の経路を `Expect` 付きの素の PUT で先に 1 回通してから確かめる）、`BinaryColumnRemoteAdoSqliteLengthRuntimeTests`（`BinaryLengthMismatchCases` を実サーバーへ流して blob が変わらない・長さちょうどのシークできない Stream は読んだバイト数がちょうど・`WithExactLength` 単体の同期と非同期の両方・307 で送り直す本文が開始位置から読まれる）、`BinaryColumn{AdoSqlite,EfCoreSqlite,RemoteAdoSqlite}RuntimeTests`・`BinaryColumnInMemoryRuntimeTests`（リモートは HTTP 越しの往復/404 false/DELETE→NULL/空ボディ 0 バイト/送信前 length 例外/`allowUnboundedUploads: true` での 31MB 転送成功と既定での 413 拒否の対照。CI 常時実行）。
 
 ## DI 登録
 

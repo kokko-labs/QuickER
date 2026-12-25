@@ -53,6 +53,153 @@ public static partial class BackendParityScenarios
                 new ParityBackendOptions(WithHooks: false)
             );
         }
+
+        foreach (var scenario in ConditionColumnTriggerScenarios())
+        {
+            yield return scenario;
+        }
+
+        foreach (var scenario in OwnDeleteTriggerScenarios())
+        {
+            yield return scenario;
+        }
+    }
+
+    /// <summary>
+    /// カスケードの一括削除の条件の列（注文の金額）を、明細の削除のトリガーが書き換える表：消すと決めた注文は、明細を消した後に条件から
+    /// 外れても消える（注文と明細が、全部消えるか全部残るか）
+    /// </summary>
+    /// <remarks>
+    /// 行は、条件に合う注文（消した件数はトリガーの書いた行も、キーを控えた行も数えない）・続けてもう 1 度流す（控えたキーが次の削除へ
+    /// 残らない）・0 件・途中の失敗（注文の削除をトリガーが断ると、明細も残る。その後の削除は普通に通る）・カスケードなしの削除。
+    /// </remarks>
+    private static IEnumerable<ParityScenario> ConditionColumnTriggerScenarios()
+    {
+        var cascade = new ExecuteDeleteOrdersOp(
+            ParityOrderPredicate.AmountAtLeast100,
+            CascadeDelete: true
+        );
+        string[] rest = ["customers/1", "customers/2", "orders/11", "orders/12", "order_lines/102"];
+
+        yield return new(
+            "user-trigger-condition-column-cascade-delete",
+            Basic,
+            [
+                new OutsideSqlOp(UserTriggerWorld.SqliteConditionColumnDdl),
+                cascade,
+                ParityExpect.Outcome("trigger-condition-column-counts-rows", "rows=3"),
+                ParityExpect.StateKeys("trigger-condition-column-deletes-all", rest),
+                new InsertOp(new OrderRow(10, 1, 500m)),
+                new InsertOp(new LineRow(100, 10, "pen", 1)),
+                cascade,
+                ParityExpect.Outcome("trigger-condition-column-second-counts-rows", "rows=2"),
+                ParityExpect.StateKeys("trigger-condition-column-second-deletes-all", rest),
+                cascade,
+                ParityExpect.Outcome("trigger-condition-column-nothing-left", "rows=0"),
+            ],
+            new ParityBackendOptions(WithHooks: false)
+        );
+
+        yield return new(
+            "user-trigger-condition-column-cascade-delete-fails",
+            Basic,
+            [
+                new OutsideSqlOp(UserTriggerWorld.SqliteConditionColumnDdl),
+                new OutsideSqlOp(UserTriggerWorld.SqliteRefuseOrderDeleteDdl),
+                cascade,
+                ParityExpect.Throws("trigger-refused-cascade-delete-throws", "store-rejected"),
+                ParityExpect.StateKeys(
+                    "trigger-refused-cascade-delete-keeps-all",
+                    LeftAfter(lines: [100, 101, 102])
+                ),
+                ParityExpect.StateRow(
+                    "trigger-refused-cascade-delete-keeps-amount",
+                    "orders/10",
+                    "amount=100"
+                ),
+                new OutsideSqlOp(UserTriggerWorld.SqliteAllowOrderDeleteDdl),
+                cascade,
+                ParityExpect.Outcome("trigger-allowed-cascade-delete-counts-rows", "rows=3"),
+                ParityExpect.StateKeys("trigger-allowed-cascade-delete-deletes-all", rest),
+            ],
+            new ParityBackendOptions(WithHooks: false)
+        );
+    }
+
+    /// <summary>
+    /// 全件必須の保存が消す行を、同じ保存の先の削除のトリガーが先に消す表：保存の始めに行があったことを確かめているので、行が無い競合にしない。
+    /// 消さずに断ったトリガーの行と、保存の前にほかの者が消した行は、競合のまま
+    /// </summary>
+    private static IEnumerable<ParityScenario> OwnDeleteTriggerScenarios()
+    {
+        ParityOp[] removeBoth =
+        [
+            new LoadOp(S, "orders", 10),
+            new AttachLineOp(S, 100),
+            new AttachLineOp(S, 101),
+            new MarkRemovedOp(S, "order_lines/100"),
+            new MarkRemovedOp(S, "order_lines/101"),
+        ];
+
+        yield return new(
+            "user-trigger-deletes-sibling-require-all",
+            Basic,
+            [
+                new OutsideSqlOp(UserTriggerWorld.SqliteDeleteSiblingLineDdl),
+                .. removeBoth,
+                new SaveOp(S, RequireAll),
+                ParityExpect.Outcome("trigger-deleted-sibling-counts-own-delete", "rows=1"),
+                ParityExpect.StateKeys("trigger-deleted-sibling-rows", LeftAfter(lines: [102])),
+            ],
+            new ParityBackendOptions(WithHooks: false)
+        );
+
+        yield return new(
+            "user-trigger-deletes-sibling-without-require-all",
+            Basic,
+            [
+                new OutsideSqlOp(UserTriggerWorld.SqliteDeleteSiblingLineDdl),
+                .. removeBoth,
+                new SaveOp(S),
+                ParityExpect.Outcome("trigger-deleted-sibling-default-counts", "rows=1"),
+            ],
+            new ParityBackendOptions(WithHooks: false)
+        );
+
+        yield return new(
+            "user-trigger-ignores-delete-require-all",
+            Basic,
+            [
+                new OutsideSqlOp(UserTriggerWorld.SqliteIgnoreLineDeleteDdl),
+                .. removeBoth,
+                new SaveOp(S, RequireAll),
+                ParityExpect.Throws(
+                    "trigger-ignored-delete-not-found",
+                    "SaveConflictException reason=NotFound key=101"
+                ),
+                ParityExpect.StateKeys(
+                    "trigger-ignored-delete-keeps-all",
+                    LeftAfter(lines: [100, 101, 102])
+                ),
+            ],
+            new ParityBackendOptions(WithHooks: false)
+        );
+
+        yield return new(
+            "user-trigger-row-gone-before-save-require-all",
+            Basic,
+            [
+                new OutsideSqlOp(UserTriggerWorld.SqliteDeleteSiblingLineDdl),
+                .. removeBoth,
+                new OutsideDeleteOp("order_lines", 101),
+                new SaveOp(S, RequireAll),
+                ParityExpect.Throws(
+                    "row-gone-before-save-not-found",
+                    "SaveConflictException reason=NotFound key=101"
+                ),
+            ],
+            new ParityBackendOptions(WithHooks: false)
+        );
     }
 
     /// <summary>

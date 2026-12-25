@@ -156,12 +156,12 @@ public sealed class SqlTransactionRollbackTests
     }
 
     /// <summary>
-    /// 生成コードの構造固定: コミット後処理（版の反映・<c>AcceptChanges</c>）は try の外にあり、
-    /// catch は共有ヘルパーだけを呼ぶ
+    /// 生成コードの構造固定: コミット後処理（版の反映・状態の確定）は try の外にあり、
+    /// catch は共有ヘルパーと、保存が埋めた外部キーの復元（<c>RestoreFilled</c>）だけを呼ぶ
     /// </summary>
     /// <remarks>
     /// 「commit 後処理が throw したら元の例外が失われる」という失敗は実 DB では作りにくい（版の反映も
-    /// <c>AcceptChanges</c> も正常系では投げない）ため、構造そのものを固定して回帰を止める。
+    /// 状態の確定も正常系では投げない）ため、構造そのものを固定して回帰を止める。
     /// </remarks>
     [Fact(DisplayName = "生成コード: コミット後処理は try の外・catch は共有ヘルパーのみを呼ぶ")]
     public void GeneratedSave_KeepsPostCommitWorkOutsideTry()
@@ -189,13 +189,16 @@ public sealed class SqlTransactionRollbackTests
                     + "        catch\n"
                     + "        {\n"
                     + "            await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);\n"
+                    + "\n"
+                    + "            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset\n"
+                    + "            consistency.RestoreFilled();\n"
                     + "            throw;\n"
                     + "        }\n"
                     + "        finally\n"
                     + "        {\n"
                     + "            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);\n"
                     + "        }\n",
-                "コミットの直後に try が閉じ、catch は共有ヘルパーだけを呼び、破棄は finally の共有ヘルパーだけを通す"
+                "コミットの直後に try が閉じ、catch は共有ヘルパーと、例外を投げない外部キーの復元だけを呼び、破棄は finally の共有ヘルパーだけを通す"
             );
         content
             .Split("await transaction.RollbackAsync(")
@@ -210,9 +213,9 @@ public sealed class SqlTransactionRollbackTests
         content
             .Should()
             .Contain(
-                "        EntityGraphSaver.AcceptChanges(entity, cascadeSave, hooks?.Skipped);\n"
-                    + "        return SaveHookSession.ResultOf(hooks, rows);",
-                "AcceptChanges も try の外（8 スペース）に置かれる"
+                "        operations.Settle();\n"
+                    + "        return SaveHookSession.ResultOf(hooks, rows, operations);",
+                "状態の確定も try の外（8 スペース）に置かれる"
             );
     }
 

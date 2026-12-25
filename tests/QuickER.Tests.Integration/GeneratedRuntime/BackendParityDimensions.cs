@@ -95,6 +95,7 @@ internal static class BackendParityDimensions
         nameof(ParityGraphShape.TakesReleasedName),
         nameof(ParityGraphShape.TakesReleasedNameEarly),
         nameof(ParityGraphShape.OneToOneChild),
+        nameof(ParityGraphShape.TakesDeletedName),
     ];
 
     /// <summary>顧客のスロット（それ以外は注文のスロット）</summary>
@@ -187,23 +188,8 @@ internal static class BackendParityDimensions
                     HookRule,
                     [
                         new Level(NoneLevel),
-                        // AssignKey・EditKeyThenContinue・AfterWriteBlob・AfterWriteNonExcludedColumn・AfterWriteUnknownColumn・AfterExecuteSql・EditBlobsThenContinue は決まった形のシナリオだけが使う
-                        // （乱数の列は作らない）。生成器にこの手を足すと種の列が変わり、既知の失敗の一覧と網羅しない組の一覧が
-                        // 書いた再現が別の形になるので、水準に載せずに外す
-                        .. Enum.GetValues<ParityHookBehavior>()
-                            .Where(value =>
-                                value
-                                    is not (
-                                        ParityHookBehavior.Record
-                                        or ParityHookBehavior.AssignKey
-                                        or ParityHookBehavior.EditKeyThenContinue
-                                        or ParityHookBehavior.AfterWriteBlob
-                                        or ParityHookBehavior.AfterWriteNonExcludedColumn
-                                        or ParityHookBehavior.AfterWriteUnknownColumn
-                                        or ParityHookBehavior.AfterExecuteSql
-                                        or ParityHookBehavior.EditBlobsThenContinue
-                                    )
-                            )
+                        .. RandomHookBehaviors()
+                            .Where(value => value != ParityHookBehavior.Record)
                             .Select(value => new Level(value.ToString())),
                     ],
                     "その顧客のグラフ保存に当たる Save フックの規則の振る舞い（列の末尾にだけ置く）"
@@ -245,6 +231,35 @@ internal static class BackendParityDimensions
             ],
             isValid: IsValid
         );
+
+    /// <summary>乱数の列が作る Save フックの振る舞い（規則の無い呼び出しの <see cref="ParityHookBehavior.Record"/> を含む）</summary>
+    /// <remarks>
+    /// 外したものは決まった形のシナリオだけが使う。生成器にこの手を足すと種の列が変わり、既知の失敗の一覧と網羅しない組の一覧が
+    /// 書いた再現が別の形になるので、水準に載せずに外す。操作の表とフックの結果の表（<see cref="BackendParityOutcomeDimensions"/>）が同じ
+    /// 一覧を読む。
+    /// </remarks>
+    internal static IEnumerable<ParityHookBehavior> RandomHookBehaviors() =>
+        Enum.GetValues<ParityHookBehavior>()
+            .Except([
+                ParityHookBehavior.AssignKey,
+                ParityHookBehavior.EditKeyThenContinue,
+                ParityHookBehavior.AfterWriteBlob,
+                ParityHookBehavior.AfterWriteNonExcludedColumn,
+                ParityHookBehavior.AfterWriteUnknownColumn,
+                ParityHookBehavior.AfterExecuteSql,
+                ParityHookBehavior.EditBlobsThenContinue,
+                ParityHookBehavior.EditRowThenContinue,
+                ParityHookBehavior.RemoveRowThenContinue,
+                ParityHookBehavior.KeepRowThenContinue,
+                ParityHookBehavior.AddRemovedLineThenContinue,
+                ParityHookBehavior.AfterEditRow,
+                ParityHookBehavior.AfterChangeRowKey,
+                ParityHookBehavior.AfterDeleteRowThenEdit,
+                ParityHookBehavior.AfterAddLine,
+                ParityHookBehavior.AfterTakeLinesOut,
+                ParityHookBehavior.AfterReplaceLines,
+                ParityHookBehavior.AfterReorderLines,
+            ]);
 
     /// <summary>網羅しない組の一覧（範囲は <see cref="RandomScope"/> だけ）</summary>
     public static CoverageGapSet Gaps { get; } =

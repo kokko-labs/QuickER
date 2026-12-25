@@ -984,11 +984,34 @@
         }
     }
 
+    /// <summary>Builds the response of a graph save (Save / SaveMany).</summary>
+    /// <param name="saveRows">The rows <see cref="RemoteEntityGraph.CollectSaveRows"/> listed before the save.</param>
+    /// <param name="graph">The graphs as they stood before the save.</param>
+    /// <param name="result">The result of the save.</param>
+    private static RemoteSaveResult ToSaveResult(
+        IReadOnlyList<EntityBaseCore> saveRows,
+        RemoteGraphShape graph,
+        SaveResult result
+    )
+    {
+        var skippedRows = RemoteEntityGraph.SkippedRowsOf(graph.AllRows, result);
+        var deleted = RemoteEntityGraph.DeletedRowsOf(graph.AllRows, result);
+
+        return new RemoteSaveResult(result.Count, skippedRows, RemoteEntityGraph.ReadSavedValues(saveRows))
+        {
+            Unsaved = RemoteEntityGraph.ReadUnsavedValues(graph, deleted, skippedRows),
+            States = RemoteEntityGraph.ReadStates(graph.AllRows),
+            Deleted = deleted,
+        };
+    }
+
     /// <summary>The description an OpenAPI document carries for the graph saves (Save / SaveMany).</summary>
     /// <remarks>The rules a graph save follows cannot be read off the schemas alone, so the description points at them.</remarks>
     private const string GraphSaveDescription =
         "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. "
-        + "The response's Saved and Unsaved lists match the rows of the graph by position, HTTP 409 reports an "
+        + "The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries "
+        + "the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the "
+        + "positions of the rows that were deleted, HTTP 409 reports an "
         + "optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook "
         + "declined when RequireAllOperations is set (nothing was saved).";
 
@@ -1199,9 +1222,9 @@
                         var entity = Required(request.Entity, "Entity");
                         // Listed before the save, which may change the collections the values are matched along
                         var rows = RemoteEntityGraph.CollectSaveRows([entity], request.CascadeSave);
-                        var allRows = RemoteEntityGraph.CollectAllRows([entity]);
+                        var graph = new RemoteGraphShape([entity], request.CascadeSave, request.CascadeDelete);
                         var result = await SaveNamingRejectedRowAsync(
-                            allRows,
+                            graph.AllRows,
                             () =>
                                 Repository<TRepository>(context)
                                     .SaveAsync(
@@ -1217,15 +1240,7 @@
                                         context.RequestAborted
                                     )
                         ).ConfigureAwait(false);
-                        return (object?)
-                            new RemoteSaveResult(
-                                result.Count,
-                                RemoteEntityGraph.SkippedRowsOf(allRows, result),
-                                RemoteEntityGraph.ReadSavedValues(rows)
-                            )
-                            {
-                                Unsaved = RemoteEntityGraph.ReadUnsavedValues(allRows),
-                            };
+                        return (object?)ToSaveResult(rows, graph, result);
                     }
                 ),
             conflicts: true,
@@ -1248,9 +1263,9 @@
                         ).ConfigureAwait(false);
                         var entities = Required(request.Entities, "Entities");
                         var rows = RemoteEntityGraph.CollectSaveRows(entities, request.CascadeSave);
-                        var allRows = RemoteEntityGraph.CollectAllRows(entities);
+                        var graph = new RemoteGraphShape(entities, request.CascadeSave, request.CascadeDelete);
                         var result = await SaveNamingRejectedRowAsync(
-                            allRows,
+                            graph.AllRows,
                             () =>
                                 Repository<TRepository>(context)
                                     .SaveAsync(
@@ -1266,15 +1281,7 @@
                                         context.RequestAborted
                                     )
                         ).ConfigureAwait(false);
-                        return (object?)
-                            new RemoteSaveResult(
-                                result.Count,
-                                RemoteEntityGraph.SkippedRowsOf(allRows, result),
-                                RemoteEntityGraph.ReadSavedValues(rows)
-                            )
-                            {
-                                Unsaved = RemoteEntityGraph.ReadUnsavedValues(allRows),
-                            };
+                        return (object?)ToSaveResult(rows, graph, result);
                     }
                 ),
             conflicts: true,

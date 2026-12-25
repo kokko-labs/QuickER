@@ -3,8 +3,6 @@
 
 public static class QuickER.Runtime.InMemory.EntityGraphSaver
     public static bool HasChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
-    public static void AcceptChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
-    public static void AcceptChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade, System.Collections.Generic.IReadOnlySet<QuickER.Runtime.EntityBaseCore> skip)
 
 public sealed class QuickER.Runtime.InMemory.EntitySaveMetadata
     public .ctor()
@@ -20,6 +18,18 @@ public sealed class QuickER.Runtime.InMemory.EntitySaveMetadata
     public System.Reflection.PropertyInfo RowVersionProperty { get; init; }
     public static QuickER.Runtime.InMemory.EntitySaveMetadata For(System.Type entityType)
     public static QuickER.Runtime.NavigationReferenceAttribute NavigationAttribute(System.Reflection.PropertyInfo property)
+
+public sealed class QuickER.Runtime.InMemory.GraphSaveOperation
+    public .ctor(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, bool hasStoredRow)
+    public QuickER.Runtime.EntityBaseCore Entity { get; }
+    public QuickER.Runtime.SaveOperation Operation { get; set; }
+    public bool HasStoredRow { get; }
+
+public sealed class QuickER.Runtime.InMemory.GraphSaveOperations
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> DeletedRows { get; }
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.InMemory.GraphSaveOperation> Operations { get; }
+    public static System.Threading.Tasks.Task<QuickER.Runtime.InMemory.GraphSaveOperations> CollectAsync(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, QuickER.Runtime.GraphSaveOrder order, QuickER.Runtime.GraphConsistency consistency, QuickER.Runtime.InMemory.SaveHookSession hooks, System.Threading.CancellationToken cancellationToken, System.Func<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore>> childrenOf = null)
+    public void Settle()
 
 public sealed class QuickER.Runtime.InMemory.InMemoryDataStore
     public .ctor()
@@ -93,9 +103,15 @@ public static class QuickER.Runtime.InMemory.InMemoryUniqueness
 public sealed class QuickER.Runtime.InMemory.SaveHookSession
     public .ctor(QuickER.Runtime.ISaveHookRegistry registry, System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory, bool requireAllOperations)
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
-    public System.Collections.Generic.IReadOnlySet<QuickER.Runtime.EntityBaseCore> Skipped { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public bool BinaryColumnWritten { get; }
-    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.InMemory.SaveHookSession hooks, int rows)
+    public bool HasHooksFor(QuickER.Runtime.InMemory.GraphSaveOperations operations)
+    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.InMemory.SaveHookSession hooks, int rows, QuickER.Runtime.InMemory.GraphSaveOperations operations)
+
+public sealed class QuickER.Runtime.InMemory.WrittenRowValues
+    public .ctor()
+    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> ChangedRows()
+    public void Keep(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> columns)
+    public void KeepKey(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> key)
 

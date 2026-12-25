@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Transactions;
 using AwesomeAssertions;
+using Microsoft.Data.SqlClient;
 using QuickER.Provider.SqlServer;
 using QuickER.Tests.GeneratedFixture;
 using QuickER.Tests.Integration;
 using QuickER.Tests.TestSupport;
+using Conc = QuickER.Tests.GeneratedConcurrencyFixture;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -251,6 +254,132 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
 
         (await customers.GetAllAsync(Ct)).Should().BeEmpty();
         (await orders.GetAllAsync(Ct)).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 3c. カスケードの <c>ExecuteDeleteAsync</c> を、利用者の <see cref="TransactionScope"/> の中で続けて 2 回呼べる
+    /// </summary>
+    /// <remarks>
+    /// 2 回の呼び出しは同じセッションを使う（スコープに参加した接続はプールから同じものが返る）。消す行のキーを控える一時表が呼び出しの
+    /// 後に残ると、2 回目の作成が「既にある」で失敗する。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[SqlServerPipeline] 3c: ExecuteDeleteAsync（cascade）は利用者のトランザクションの中で続けて呼べ、一時表を残さない"
+    )]
+    public async Task ExecuteDeleteAsync_CascadeTwiceInTransactionScope_LeavesNoTempTable()
+    {
+        await ResetAndCreateSchemaAsync();
+
+        var customers = CreateCustomerRepository();
+        var orders = CreateOrderRepository();
+
+        foreach (var id in new[] { 1, 2, 3 })
+        {
+            await customers.InsertAsync(NewCustomer(id, $"c{id}"), Ct);
+            await orders.InsertAsync(NewOrder(id * 10, id, 10m, null), Ct);
+        }
+
+        using (var scope = new TransactionScope(TransactionScopeAsyncFlowOption.Enabled))
+        {
+            foreach (var id in new[] { 1, 2 })
+            {
+                var deleted = await customers
+                    .Query()
+                    .Where(c => c.CustomerId == CustomerIdValue.Create(id))
+                    .ExecuteDeleteAsync(cascadeDelete: true, cancellationToken: Ct);
+                deleted.Should().Be(2, "注文 1 件＋顧客 1 件");
+            }
+
+            (
+                await CreateSqlExecutor()
+                    .ExecuteScalarSqlAsync<int>(
+                        "SELECT CASE WHEN OBJECT_ID('tempdb..#quicker_deleted_keys') IS NULL THEN 0 ELSE 1 END",
+                        null,
+                        Ct
+                    )
+            )
+                .Should()
+                .Be(0);
+            scope.Complete();
+        }
+
+        (await customers.GetAllAsync(Ct)).Select(c => c.CustomerId.Value).Should().Equal(3);
+        (await orders.GetAllAsync(Ct)).Select(o => o.OrderId.Value).Should().Equal(30);
+    }
+
+    /// <summary>
+    /// 3d. 照合順序が <c>tempdb</c> と違う DB で、文字列のキーの親子をカスケードの <c>ExecuteDeleteAsync</c> で消せる
+    /// </summary>
+    /// <remarks>
+    /// 控えたキーの列は元の列の照合順序を保つので、<c>tempdb</c> の照合順序とぶつからず（Msg 468 にならず）、大文字小文字だけが違う
+    /// キーの行を巻き添えにしない。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[SqlServerPipeline] 3d: ExecuteDeleteAsync（cascade）は tempdb と照合順序の違う DB の文字列キーで、綴りの近い行を残す"
+    )]
+    public async Task ExecuteDeleteAsync_CascadeWithOtherCollation_KeepsSimilarKeys()
+    {
+        Assert.SkipUnless(Fixture.IsAvailable, Fixture.UnavailableReason);
+        const string database = "quicker_binary_collation";
+        await Fixture.ExecuteAsync(
+            $"DROP DATABASE IF EXISTS [{database}]; CREATE DATABASE [{database}] COLLATE Latin1_General_100_BIN2;",
+            Ct
+        );
+        var connectionString = new SqlConnectionStringBuilder(Fixture.ConnectionString)
+        {
+            InitialCatalog = database,
+            Pooling = false,
+        }.ConnectionString;
+
+        try
+        {
+            var factory = new Conc.SqlConnectionFactory(connectionString);
+            await new Conc.SqlExecutor(factory).ExecuteSqlAsync(
+                new SqlServerDdlGenerator().Build(Conc.ConcurrencyFixtureDefinition.Build()),
+                null,
+                Ct
+            );
+            var vouchers = new Conc.VoucherRepository(factory);
+            var uses = new Conc.VoucherUseRepository(factory);
+            var keys = new[] { "k1", "K1" };
+
+            foreach (var (key, index) in keys.Select((key, index) => (key, index)))
+            {
+                await vouchers.InsertAsync(
+                    new Conc.VoucherEntity
+                    {
+                        VoucherId = Conc.VoucherIdValue.Create(key),
+                        VoucherLabel = Conc.VoucherLabelValue.Create(index == 0 ? "gone" : "kept"),
+                    },
+                    Ct
+                );
+                await uses.InsertAsync(
+                    new Conc.VoucherUseEntity
+                    {
+                        VoucherUseId = Conc.VoucherUseIdValue.Create(index),
+                        VoucherId = Conc.VoucherIdValue.Create(key),
+                        VoucherUseText = Conc.VoucherUseTextValue.Create("t"),
+                    },
+                    Ct
+                );
+            }
+
+            var deleted = await vouchers
+                .Query()
+                .Where(v => v.VoucherLabel == Conc.VoucherLabelValue.Create("gone"))
+                .ExecuteDeleteAsync(cascadeDelete: true, cancellationToken: Ct);
+
+            deleted.Should().Be(2, "子 1 件＋親 1 件");
+            (await vouchers.GetAllAsync(Ct)).Select(v => v.VoucherId.Value).Should().Equal("K1");
+            (await uses.GetAllAsync(Ct)).Select(u => u.VoucherId.Value).Should().Equal("K1");
+        }
+        finally
+        {
+            await Fixture.ExecuteAsync(
+                $"DROP DATABASE IF EXISTS [{database}];",
+                CancellationToken.None
+            );
+        }
     }
 
     /// <summary>

@@ -115,9 +115,24 @@ A deletion undone after the build is the exception, since the save still deleted
 A row added back to its collection, or one whose `MarkRemoved()` a `CancelEdit` undid, becomes `Added` with the rows below it, and the next save inserts them again.
 This holds for a root, a root collection, a child collection and a single cascade child alike, unless a hook skipped the deletion.
 
+**Changes made to the entity after the save stay pending too.**
+A value or a mark that an After hook or your own code puts on an entity the save kept moves to the edit model when you accept the save.
+A row marked with `MarkUpdated()` becomes Updated, a row marked with `MarkRemoved()` becomes `Removed`, and the next save handles them.
+When the screen changed the same row, the value of the screen stays, and a deletion mark stays whichever side set it.
+When you save the same entity twice before accepting it, a row the second save skipped or failed on is still accepted as the row the first save wrote.
+A row the save deleted is accepted as deleted, whatever `RowState` you give its entity afterwards.
+If you put that row back on the screen, it becomes `Added` and the next save inserts it.
+Only a row that another save wrote again before you accept is accepted as kept.
+
 > **Known limitation**: a single cascade child whose deletion a hook skipped is accepted as deleted, since its parent's entity does not show the skip.
 > When that deletion was undone after the build, the child becomes `Added`, and the next save tries to insert a row that is still stored and fails on the primary key.
 > The deletion tracking below that child is released as well, so a row set aside under it by `Remove()` becomes `Added` and fails the same way.
+
+> **Known limitation**: when a Before hook takes the `Added` mark off a new row, the save does not write the row, and `AcceptSaved` accepts it as a row without changes.
+> This holds for every backend: the row stays on the screen although it is missing from the store, and the next save does not insert it either.
+> A remote save does the same for a deleted row you send again as `Added` before accepting the save, when a hook on the server takes that mark off (the response does not tell which rows the server wrote).
+> A hook that keeps a row from being written should return `SaveHookDecision.Skip` instead of taking the mark off.
+> A skipped row stays `Added`, and the next save inserts it.
 
 The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
 It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
@@ -399,8 +414,9 @@ order.MarkAdded(includeChildren: true);         // Marks the whole aggregate: th
 var result = await orders.SaveAsync(order);     // Runs INSERT / UPDATE / DELETE per RowState in one transaction
 ```
 
-`SaveAsync` returns a `SaveResult`: `Count` is the number of rows the save wrote, and `Skipped` lists the operations a save hook skipped (see [Before and skip semantics](#before-and-skip-semantics)).
-A deletion that found no row is not counted.
+`SaveAsync` returns a `SaveResult`: `Count` is the number of rows the save wrote, `Skipped` lists the operations a save hook skipped (see [Before and skip semantics](#before-and-skip-semantics)), and `Deleted` lists the entities the save deleted.
+A row the database deleted on its own, through a foreign key's `ON DELETE` or a trigger, is not in `Deleted`.
+A deletion that found no row is not counted in `Count`, but its entity is in `Deleted`.
 The optional second argument is a `SaveOptions`, whose properties decide how the save cascades and how it handles a missing row, a concurrent modification and a skipped operation: `CascadeSave` and `CascadeDelete` (both `true` by default), `InsertWhenUpdateMissing`, `Mode` and `RequireAllOperations`.
 Passing `null` uses `SaveOptions.Default`, and an instance is immutable once built, so one instance can serve every save.
 
@@ -428,17 +444,22 @@ Every backend behaves the same way, and so does an edit model when the mapper's 
 Before it writes anything or runs a save hook, a graph save checks the rows it saves: the roots, their cascade children, and every row below a deleted row when `CascadeDelete` is on.
 A child held in a parent's collection or single cascade child, and a child whose parent reference points at a row of the save, must carry that parent's key in its foreign key.
 A disagreement is refused with an `InvalidOperationException` that names the row, the navigation and both values, whatever the row's state, an unchanged row included, and nothing is written.
+The text foreign key of a stored row may differ from the parent's key in case and in trailing spaces: the database accepted that row because its collation sees the two as equal, and the foreign key keeps its own spelling.
+A database that tells the two apart is not refused either, so a child of the parent `abc` that is moved to the collection of the parent `ABC` without changing its foreign key stays with its old parent.
+The foreign key of a new row must be spelled as the parent's key is.
 For example, a save that holds two managers is refused when an employee was moved to the second manager's collection but its `Manager` still points at the first; point `Manager` at the new manager, or set it to null.
 This is the same for a self-referencing table and for a parent in another table.
 A deleted child is not checked.
 A new child (`Added`) whose foreign key is unset (null, zero, an empty string, or a value object holding one of them) takes its parent's key instead.
 The key is filled just before the child's Before hook, after the parent's, so a key a parent's hook assigns reaches the child.
+When the save fails, the foreign keys it filled go back to unset, except those a hook or your code has set to another value since.
 A child held by two parents with its foreign key unset is refused, since the save cannot tell which one it belongs to.
 
 **A row changed through two instances is refused.**
 A graph can hold the same row twice, for example when two Includes each load it.
 When two of those instances carry changes that would write the row twice, the save is refused with an `InvalidOperationException`.
 Deleting one instance and adding another with the same key is a replacement and goes on.
+A new row below a deleted row is not written, so it does not count as a change.
 When only one instance carries changes, the save writes that one, and EF Core leaves the unchanged instances untracked.
 
 **One instance with changes reached through two paths is refused.**
@@ -478,9 +499,11 @@ Its save hooks run as they do for the other deleted rows.
 
 A row is held back when it takes a value that a row the same save deletes still holds: a new row that takes the primary key or a unique value of a deleted row, or an updated row that takes a unique value (other than the primary key) of one.
 A row can therefore move away from a parent the same save deletes, and take a deleted row's value, wherever the rows sit in the collection or in the list of roots.
+The unique values of a deleted row are read from its stored row, so a row you changed before marking it as deleted still counts with the value the database holds.
 Text is compared without regard to case, and a value with a null part takes nothing.
 Under SQLite's default collation, which tells the cases apart, two values that differ only in case do not collide in the database, yet the save still orders the two rows, and fires their save hooks, as if one took the other's value.
 An unset foreign key of a new row counts as its parent's key here, since the save fills it in before writing the row.
+When the save fills that parent's key as well (a one-to-one child whose primary key is its foreign key, for example), the key of the parent above it counts.
 A parent key that the parent's own Before hook assigns is not known yet when the save plans the order, so that part still counts as unset.
 SQL Server is the exception: its unique constraint allows a single NULL, so a new row that takes the NULL of a row the same save deletes is not held back and can be refused there.
 For a key, removing a row and adding a new row with the same key in one save replaces the row, whichever comes first.
@@ -495,6 +518,7 @@ The row that takes it may be a new row, a row `InsertWhenUpdateMissing` inserts 
 This also holds along a chain of such rows, and when the row that takes the value is above the row that gives it up in the graph.
 A new row is written before the rows below it, so it cannot take a value a row below it gives up; the QuickER repositories refuse that save, and the EF Core repositories refuse it as a circular dependency (`InvalidOperationException`).
 To know which values a row gives up, every backend reads the stored row of every updated row whose type has two or more rows written in the save.
+It also reads the stored row of a deleted row when the save holds a new or updated row of the same type.
 The save hooks follow the same order on every backend, so the row that gives a value up fires its hooks before the row that takes it.
 A row written before the deletions is not moved behind them, so it cannot take a value from a row the save holds back until after the deletions; the QuickER repositories refuse that save.
 The order is the other way round for a row that refers to such a value.
@@ -607,6 +631,8 @@ Resolution afterwards is read-only.
 You can register multiple hooks for the same entity type.
 Before runs in registration order and short-circuits the moment one returns `SaveHookDecision.Skip`: the remaining Before hooks are not called, and that row is skipped.
 After also runs in registration order.
+A hook registered for the base type (`ISaveHook<EntityBase>`) is called for the rows of every table.
+The hooks of the table come first and those of the base type after them; when a hook of the table skips the operation, the hooks of the base type are not called.
 An exception thrown by Before or After propagates as-is and rolls back the entire save.
 A target with a real transaction rolls the transaction back, and in-memory never published the writes in the first place (see below).
 
@@ -615,6 +641,7 @@ Direct calls to the low-level APIs `InsertAsync` / `UpdateAsync` / `DeleteAsync`
 
 ### Before and skip semantics
 
+Before runs for every row of the save before the save writes its first row.
 `SaveHookDecision.Skip` skips only that entity's single operation; other rows proceed.
 The save reports each skipped operation in `SaveResult.Skipped`, in the order the hooks were called, as a `SkippedOperation`: the entity, its key, the operation, the reason passed to `Skip` (unchanged, or `null` when none was given), and the type name of the hook that declined.
 A remote repository does not carry the hook's type name, so `HookTypeName` is `null` there.
@@ -652,13 +679,15 @@ catch (SaveOperationRejectedException ex)
 Nothing the save wrote is kept: the repository rolls its transaction back, and in-memory never publishes the writes.
 The entities keep their `RowState`, so the same graph can be saved again once the cause has been dealt with.
 Unlike a `SaveConflictException`, reading the rows again does not change the outcome.
-The Before hooks called ahead of the declining one have run, and the QuickER Repository has also run the After hooks of the rows it wrote before that one.
-What those hooks wrote through their context rolls back with the save, what they did outside the database does not, and the values they assigned to an entity stay on it.
+The Before hooks called ahead of the declining one have run, but no row has been written yet and no After hook has run.
+What those Before hooks did outside the database is not undone, and the values they assigned to an entity stay on it.
 
 The same option also turns a deletion that finds no row into a failure.
 By default the QuickER Repository and in-memory treat deleting a row another writer already deleted as done, while EF Core reports it (see the known limitations of [Optimistic concurrency (rowversion)](code-generation-columns.md#optimistic-concurrency-rowversion)).
 With `RequireAllOperations`, every backend reports it as a `SaveConflictException` with `Reason` `NotFound`, for a deleted root and for a cascade child alike.
 The `Added` descendants of a deleted row have no row to delete and are never written, so they do not count.
+The QuickER Repository looks for the rows before it writes the first one, so a row that a database trigger deletes during an earlier deletion of the same save is not a failure.
+EF Core reports such a row as a `SaveConflictException`, with or without `RequireAllOperations`.
 
 Over a remote repository the server answers with HTTP 422, and the client throws the same exception naming its own entity (see [How errors are classified](code-generation-remote.md#how-errors-are-classified)).
 
@@ -691,17 +720,46 @@ The context provides two operations and does not expose raw handles.
 A write that fails leaves the column as it was, even when the hook catches the exception and the save goes on to commit.
 On SQLite the write runs inside a savepoint and rolls back to it; on SQL Server it is a single statement.
 
-To change a value of a row the save writes, set the entity's property in Before rather than writing the row with SQL in After.
+To change a value of a row the save writes, set the entity's property rather than writing the row with SQL in After (see [Changing row values in a hook](#changing-row-values-in-a-hook)).
 SQL in After suits writes to other tables, such as an audit row; a saved row it writes has to be read again before its next save (see [Optimistic concurrency (rowversion)](code-generation-columns.md#optimistic-concurrency-rowversion)).
 
 `operation` receives the operation that actually happened.
 If `InsertWhenUpdateMissing` is set and no update target is found so it switches to INSERT, Before is called once with `Update` and After is called with the actual `Insert`.
 
+### Changing row values in a hook
+
+A hook can change the values of any row of the graph, not only the row it was given.
+
+**The same save writes what Before changes.**
+When you change a row that had no changes, mark it with `MarkUpdated()`, as code outside a hook does.
+The save then calls that row's own Before hooks and writes the row.
+A value set on a row without the mark is not saved.
+Rewriting `RowState` does not change the operation Before was given.
+Return `SaveHookDecision.Skip` to stop an operation.
+A removal marked on a row whose Before hooks have run is left for the next save.
+
+**When After changes a value of a row the save writes, the save writes the changed columns once more before the commit.**
+That write does not call the hooks again and does not count in `SaveResult.Count`.
+It is one more `UPDATE`, so a database trigger runs once more for that row.
+A save whose After hooks change no value runs no extra statement.
+Setting the value in Before, where you can, needs only one write.
+
+Keep these points in mind when you change a value in After.
+
+- The primary key cannot be changed.
+  If it is, the save fails with an `InvalidOperationException` and rolls back.
+- If SQL from the hook deleted the written row, the save fails with a `SaveConflictException` whose `Reason` is `NotFound`, and rolls back.
+  Neither `ForceOverwrite` nor `InsertWhenUpdateMissing` inserts the row again.
+- A value set on a row the save does not write is not written by that save.
+  Mark the row with `MarkUpdated()`, and the next save writes it.
+- An excluded unbounded binary column is not among the columns written once more.
+  Write it with `WriteBinaryColumnAsync`.
+
 ### Differences by implementation target
 
 | Target | How hooks run | `WriteBinaryColumnAsync` | `ExecuteSqlAsync` |
 |---|---|---|---|
-| QuickER Repository (SQL Server / SQLite) | Full support; After fires right after each operation | Supported | Supported |
+| QuickER Repository (SQL Server / SQLite) | Full support; every Before runs before the first write, and After fires right after each operation | Supported | Supported |
 | EF Core Repository (`GenerateEfCoreRepositories`) | Supported; every Before runs before `SaveChanges`, and After fires in a batch after it. Under a retrying execution strategy, Before and After run once per attempt. Running `SaveChanges` again after a statement that matched no row does not run them again | Throws `NotSupportedException` | Supported |
 | In-memory (`GenerateInMemoryRepositories`) | Supported (pseudo transaction). Every Before runs first, then the writes, then every After in the order the operations ran; they are not interleaved row by row as in the QuickER Repository | Writes to the store | Throws `NotSupportedException` |
 | Remote (`--generate-remote-services`) | A hook registered in the server-side DI fires | Follows the server-side real implementation | Follows the server-side real implementation |
@@ -709,7 +767,7 @@ If `InsertWhenUpdateMissing` is set and no update target is found so it switches
 The in-memory store has no real transaction, but the save unit is all-or-nothing through copy-on-write: every write is staged and published as one unit only after the last phase succeeds, so nothing a failed save wrote (including a blob written by After) is ever visible, and a concurrent writer's changes cannot be trampled by the failure.
 
 With remote services, a row the server skipped in Before travels back in the save response, so the client-side `RowState` is left untouched as well (the row stays pending and is retried on the next save), exactly as on a direct connection.
-The values a Before hook set on the rows the server saved travel back too.
+The values the server's hooks set on the rows it saved travel back too.
 
 ## Uniqueness pre-check (CheckUniquenessAsync)
 

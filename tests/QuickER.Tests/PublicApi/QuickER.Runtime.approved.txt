@@ -12,6 +12,10 @@ public sealed class QuickER.Runtime.CascadeNavigation : System.IEquatable<QuickE
     public string DependentColumn { get; init; }
     public string PrincipalColumn { get; init; }
 
+public static class QuickER.Runtime.ColumnValueComparison
+    public static bool AreEqual(object left, object right)
+    public static object Copy(object value)
+
 public sealed class QuickER.Runtime.ComputedColumnAttribute : System.Attribute
     public .ctor()
 
@@ -275,11 +279,13 @@ public static class QuickER.Runtime.GeneratedDisplayNames
     public static System.Func<string, string, string> Resolve { get; set; }
 
 public sealed class QuickER.Runtime.GraphConsistency
+    public System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Reflection.PropertyInfo, QuickER.Runtime.EntityBaseCore>> SpelledApart { get; }
     public bool IsUntracked(QuickER.Runtime.EntityBaseCore entity)
     public static QuickER.Runtime.GraphConsistency Check(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete)
     public static object KeyValueOf(QuickER.Runtime.EntityBaseCore entity)
+    public static void SettleRow(QuickER.Runtime.EntityBaseCore row, bool isKept, bool isWritten)
     public void Fill(QuickER.Runtime.EntityBaseCore entity)
-    public void FillAll()
+    public void RestoreFilled()
 
 public sealed class QuickER.Runtime.GraphSaveOrder
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> Deletions { get; }
@@ -288,7 +294,7 @@ public sealed class QuickER.Runtime.GraphSaveOrder
     public bool Defers(QuickER.Runtime.EntityBaseCore entity)
     public bool TakesDeletedValue(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyCollection<string> propertyNames)
     public static QuickER.Runtime.GraphSaveOrder For(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSaveOrder.StoredRow> storedRows)
-    public static System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSaveOrder.StoredRow> StoredRowsToRead(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave)
+    public static System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSaveOrder.StoredRow> StoredRowsToRead(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete)
 
 public sealed class QuickER.Runtime.GraphSaveOrder.StoredRow
     public QuickER.Runtime.EntityBaseCore Row { get; }
@@ -589,13 +595,15 @@ public static class QuickER.Runtime.RemoteEntityGraph
     public static System.Collections.Generic.List<QuickER.Runtime.EntityBaseCore> CollectAllRows(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots)
     public static System.Collections.Generic.List<QuickER.Runtime.EntityBaseCore> CollectSaveRows(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascade)
     public static System.Collections.Generic.List<QuickER.Runtime.RemoteSkippedRow> SkippedRowsOf(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows, QuickER.Runtime.SaveResult result)
+    public static System.Collections.Generic.List<QuickER.Runtime.RowState> ReadStates(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows)
     public static System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> ReadSavedValues(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows)
-    public static System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> ReadUnsavedValues(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows)
-    public static System.Collections.Generic.List<System.ValueTuple<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.RemoteSkippedRow>> MatchSkippedRows(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, System.Collections.Generic.List<QuickER.Runtime.RemoteSkippedRow> skippedRows)
-    public static System.Collections.Generic.List<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>> MatchSavedValues(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascade, System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> saved)
-    public static System.Collections.Generic.List<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>> MatchUnsavedValues(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> unsaved)
+    public static System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> ReadUnsavedValues(QuickER.Runtime.RemoteGraphShape graph, System.Collections.Generic.IReadOnlyList<int> deleted, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.RemoteSkippedRow> skippedRows)
+    public static System.Collections.Generic.List<System.ValueTuple<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.RemoteSkippedRow>> MatchSkippedRows(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows, System.Collections.Generic.List<QuickER.Runtime.RemoteSkippedRow> skippedRows)
+    public static System.Collections.Generic.List<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>> MatchSavedValues(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows, System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> saved)
+    public static System.Collections.Generic.List<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>>> MatchUnsavedValues(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows, System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> unsaved)
+    public static System.Collections.Generic.List<int> DeletedRowsOf(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> rows, QuickER.Runtime.SaveResult result)
     public static System.InvalidOperationException MismatchedResponse(string field, int expected, int? actual)
-    public static void WriteColumnValues(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement> values)
+    public static void WriteColumnValues(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement> values, System.Collections.Generic.IReadOnlySet<string> keep)
 
 public sealed class QuickER.Runtime.RemoteEntityRequest<TEntity> : System.IEquatable<QuickER.Runtime.RemoteEntityRequest<TEntity>>
     public .ctor(TEntity Entity)
@@ -611,6 +619,10 @@ public sealed class QuickER.Runtime.RemoteError
     public string Message { get; set; }
     public string Reason { get; set; }
     public string Type { get; set; }
+
+public sealed class QuickER.Runtime.RemoteGraphShape
+    public .ctor(System.Collections.Generic.IReadOnlyCollection<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete)
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> AllRows { get; }
 
 public sealed class QuickER.Runtime.RemoteIdRequest<TKey> : System.IEquatable<QuickER.Runtime.RemoteIdRequest<TKey>>
     public .ctor(TKey Id)
@@ -655,8 +667,10 @@ public sealed class QuickER.Runtime.RemoteSaveRequest<TEntity> : System.IEquatab
 public sealed class QuickER.Runtime.RemoteSaveResult : System.IEquatable<QuickER.Runtime.RemoteSaveResult>
     public .ctor(int Affected, System.Collections.Generic.List<QuickER.Runtime.RemoteSkippedRow> SkippedRows, System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> Saved)
     public System.Collections.Generic.List<QuickER.Runtime.RemoteSkippedRow> SkippedRows { get; init; }
+    public System.Collections.Generic.List<QuickER.Runtime.RowState> States { get; init; }
     public System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> Saved { get; init; }
     public System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, System.Text.Json.JsonElement>> Unsaved { get; init; }
+    public System.Collections.Generic.List<int> Deleted { get; init; }
     public int Affected { get; init; }
 
 public sealed class QuickER.Runtime.RemoteSkippedRow : System.IEquatable<QuickER.Runtime.RemoteSkippedRow>
@@ -732,7 +746,8 @@ public sealed class QuickER.Runtime.SaveOptions
     public static QuickER.Runtime.SaveOptions Default { get; }
 
 public sealed class QuickER.Runtime.SaveResult
-    public .ctor(int count, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.SkippedOperation> skipped)
+    public .ctor(int count, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.SkippedOperation> skipped, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> deleted)
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> Deleted { get; }
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.SkippedOperation> Skipped { get; }
     public int Count { get; }
     public static QuickER.Runtime.SaveResult Empty { get; }

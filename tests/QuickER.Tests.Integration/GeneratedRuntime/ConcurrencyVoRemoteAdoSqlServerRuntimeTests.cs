@@ -39,7 +39,7 @@ public sealed class ConcurrencyVoRemoteAdoSqlServerRuntimeTests(SqlServerContain
         Assert.SkipUnless(_fixture.IsAvailable, _fixture.UnavailableReason);
 
     /// <summary>サーバー実体は QuickER 版の SQL Server リポジトリ</summary>
-    protected override void RegisterServerServices(IServiceCollection services) =>
+    protected override void RegisterRepositories(IServiceCollection services) =>
         services.AddGeneratedSqlServerRepositories(_fixture.ConnectionString);
 
     /// <summary>スキーマを作り直して空にする</summary>

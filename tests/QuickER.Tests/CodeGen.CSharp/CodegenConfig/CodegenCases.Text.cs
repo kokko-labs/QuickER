@@ -4817,13 +4817,20 @@ internal static partial class CodegenCases
                         modifiers: "public async",
                         count: 2
                     ),
-                    CallArguments(
+                    // 単数・複数形の SaveAsync は、トランザクションを 1 つだけ張る同じメソッドへ渡す
+                    Calls(
                         "SqlServerRepositoryCore<TEntity, TKey>",
                         "SaveAsync",
+                        "SaveRootsAsync",
+                        count: 2
+                    ),
+                    CallArguments(
+                        "SqlServerRepositoryCore<TEntity, TKey>",
+                        "SaveRootsAsync",
                         "BeginTransactionAsync",
                         ["cancellationToken"],
                         receiver: "connection",
-                        count: 2
+                        count: 1
                     ),
                     Member(
                         "IRepositoryCore<TEntity, TKey>",
@@ -5821,8 +5828,18 @@ internal static partial class CodegenCases
                     CallArguments(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",
                         "SaveTrackedGraphAsync",
-                        "EntityGraphSaver.AcceptChanges",
-                        ["root", "cascadeSave"]
+                        "GraphSaveOperations.CollectAsync",
+                        [
+                            "roots",
+                            "cascadeSave",
+                            "cascadeDelete",
+                            "order",
+                            "consistency",
+                            "session",
+                            "cancellationToken",
+                            // 登録の前の子の並び（navigations.ChildrenOf。引数の読み方がメンバーの参照を ? で書く）
+                            "?",
+                        ]
                     ),
                 ]
             ),
