@@ -149,6 +149,27 @@
       ]
     },
     {
+      "id": "SyncPlan",
+      "part": "ColumnChanges",
+      "title": "列の変更の総当たり（MySQL と Oracle の列の型・既定値・行の値ごとに、変えた所だけが変わることを実 DB で確かめる）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeCase.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRunner.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.MySql.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.Oracle.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeKnownFailures.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeDimensions.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeTableTests.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeTests.cs"
+      ],
+      "covers": [
+        "src/QuickER.Provider/Sync",
+        "src/QuickER.Provider.MySql",
+        "src/QuickER.Provider.Oracle"
+      ]
+    },
+    {
       "id": "GeneratedRuntime",
       "part": "Parity",
       "title": "実装先どうしの一致（乱数の操作の列）",

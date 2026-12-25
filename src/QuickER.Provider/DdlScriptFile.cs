@@ -12,6 +12,10 @@ namespace QuickER.Provider;
 /// 1 か所に置くので、同じ図・同じ方言・同じ OS なら 3 つの入口は同じバイトを書く。
 /// </para>
 /// <para>
+/// 方言が接続を整える文（<see cref="ManualRunNotes.SetupStatement"/>）を持てば、1 行目の目印の後・最初の表の前に書く。利用者がほかの
+/// クライアントで流すファイルだけのもので、生成器の出力には入らない。
+/// </para>
+/// <para>
 /// 入口ごとに違うのは、出力先の決め方と柵だけ（GUI は保存ダイアログ、MCP は親フォルダを掘らない、CLI は親フォルダを作り
 /// QuickER の DDL でないファイルを <c>--force</c> なしでは上書きしない）。これらは入口の方針で、書き方の写しではない。
 /// </para>
@@ -44,8 +48,22 @@ public static class DdlScriptFile
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
         var ddl = provider.DdlGenerator.Build(diagram);
-        AtomicFile.WriteAllText(path, ddl, Encoding.UTF8);
+        AtomicFile.WriteAllText(
+            path,
+            WithSetupStatement(ddl, provider.SyncScriptBuilder.ManualRunNotes.SetupStatement),
+            Encoding.UTF8
+        );
     }
+
+    /// <summary>接続を整える文を、1 行目の目印の後に空行を挟んで足した DDL（文の要らない方言は DDL のまま）</summary>
+    /// <remarks>目印は 1 行目のままにする。<see cref="IsGeneratedScript"/> が 1 行目だけを見る。</remarks>
+    private static string WithSetupStatement(string ddl, string? setupStatement) =>
+        setupStatement is null
+            ? ddl
+            : ddl.Insert(
+                ddl.IndexOf('\n') + 1,
+                Environment.NewLine + setupStatement + Environment.NewLine
+            );
 
     /// <summary>パスの拡張子が DDL のスクリプトファイルのものか（<c>.sql</c>・大文字小文字を区別しない）</summary>
     /// <param name="path">パス</param>

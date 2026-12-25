@@ -35,12 +35,17 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     protected override string DialectName => PostgreSqlProvider.ProviderName;
 
     /// <inheritdoc/>
-    public override IReadOnlyList<string> ManualRunNotes { get; } =
-    [
-        "QuickER runs the whole script in one transaction. This file contains no transaction statements.",
-        "Run it in one transaction and stop at the first error (psql: -1 -v ON_ERROR_STOP=1), so that a failure leaves the database unchanged.",
-        "This file is encoded in UTF-8. Set the client encoding to UTF8 (psql: PGCLIENTENCODING=UTF8); with another encoding the script can be refused.",
-    ];
+    public override ManualRunNotes ManualRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "QuickER runs the whole script in one transaction. This file contains no transaction statements.",
+                "Run it in one transaction and stop at the first error (psql: -1 -v ON_ERROR_STOP=1), so that a failure leaves the database unchanged.",
+                "This file is encoded in UTF-8. Set the client encoding to UTF8 (psql: PGCLIENTENCODING=UTF8); with another encoding the script can be refused.",
+            ],
+            SetupStatement = null,
+        };
 
     // ---------------- 表の名前 ----------------
 

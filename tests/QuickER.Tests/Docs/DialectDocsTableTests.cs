@@ -252,6 +252,10 @@ public sealed class DialectDocsTableTests
         [
             SchemaImportWarningKind.SchemaStatementNotSingle,
         ],
+        ["Column definition the database may return wrongly"] =
+        [
+            SchemaImportWarningKind.ColumnDefinitionUnreadable,
+        ],
     };
 
     /// <summary>
@@ -260,7 +264,8 @@ public sealed class DialectDocsTableTests
     /// <remarks>
     /// 宣言が無いので、取込のコードが警告を出す箇所から決める。範囲外の外部キーは、全スキーマを取り込み、別の DB を
     /// 参照する外部キーを作れない SQL Server だけが出さない。表名・列名の衝突（<c>SchemaTableEntry</c>）とドットを含む
-    /// 表名（<c>SchemaImportTableNames</c>）は 5 方言の取込が共有の部品で判定する。1 つの CREATE 文でない DB の定義は SQLite の取込だけが出す。
+    /// 表名（<c>SchemaImportTableNames</c>）は 5 方言の取込が共有の部品で判定する。1 つの CREATE 文でない DB の定義は SQLite の取込だけが、
+    /// カタログが正しく返さない列の定義は MySQL の取込だけが出す。
     /// </remarks>
     private static readonly IReadOnlyDictionary<
         SchemaImportWarningKind,
@@ -273,6 +278,8 @@ public sealed class DialectDocsTableTests
         [SchemaImportWarningKind.DottedTableNameExcluded] = [true, true, true, true, true],
         // DB の定義を文として持ち帰って流すのは SQLite の取込だけ（SqliteSchemaImporter が SqliteSchemaText の判定で出す）
         [SchemaImportWarningKind.SchemaStatementNotSingle] = [false, false, false, false, true],
+        // 列の定義の全部を書き直す方言（MySQL）の取込だけが、カタログの化ける定義を調べる
+        [SchemaImportWarningKind.ColumnDefinitionUnreadable] = [false, false, true, false, false],
     };
 
     /// <summary>T-G：図がモデル化する範囲（英語の行見出し → 図で表せない定義の種類。種類の無い行は null）</summary>

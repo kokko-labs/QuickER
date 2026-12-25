@@ -586,6 +586,18 @@ namespace QuickER.Provider.Resources {
             }
         }
 
+        public static string ImportWarning_ColumnDefinitionUnreadable {
+            get {
+                return ResourceManager.GetString("ImportWarning_ColumnDefinitionUnreadable", resourceCulture);
+            }
+        }
+
+        public static string ImportWarningHeading_ColumnDefinitionUnreadable {
+            get {
+                return ResourceManager.GetString("ImportWarningHeading_ColumnDefinitionUnreadable", resourceCulture);
+            }
+        }
+
         public static string ImportWarning_UndeclaredColumnType {
             get {
                 return ResourceManager.GetString("ImportWarning_UndeclaredColumnType", resourceCulture);

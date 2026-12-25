@@ -75,7 +75,7 @@ public class SchemaSyncWarningTextTests
                         Script = "SELECT 1;",
                         DatabaseType = "SQL Server",
                         DatabaseName = "shop\r\nGO\rGO\u0085GO\u2028GO",
-                        ManualRunNotes = [],
+                        ManualRunNotes = new() { Comments = [], SetupStatement = null },
                         ContainsDestructiveChanges = false,
                         Warnings = english,
                     }

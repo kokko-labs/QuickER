@@ -98,6 +98,8 @@
 - 外部キーの `ON UPDATE` と `ON DELETE SET DEFAULT` を持たない。DDL・同期は注意コメントを出して句を省き（`OracleReferentialAction.AppendNotes`＝DDL・同期の共有）、比較は実効値へ畳む（畳まないと既定の追加だけで ORA-02275）。
   - 固定は `OracleTypeNotationIntegrationTests.UnsupportedReferentialActions_LeaveNoForeignKeyDiff`・`OracleTypeNotationTests.Provider_WiresNormalizationAndActionFolding`（参照アクションの畳み込みの配線）・ON DELETE SET DEFAULT の注記（DDL は `DialectDdlTableTests` の行 `ddl-fk-on-delete-set-default-omitted-with-note-oracle`、同期は期待の行 `realdb-oracle-script-add-fk-on-delete-set-default-omitted-with-note`）。
 - 主キーと同じ列集合の一意制約を作れない（ORA-02261）。DB にある一意制約と同じ列へ主キーを付け替える同期は、その一意制約を暗黙に外して名指しする（`src/QuickER.Provider/CLAUDE.md`「計算列と主キーと同じ列集合の一意制約」）。固定は同期計画の総当たりの行 `oracle-100-111-move-pk-onto-unique`・`oracle-move-pk-onto-referenced-unique`。
+- 列の NULL の可否だけを変える文は型を書かない（`OracleSyncScriptBuilder.AppendAlterColumn`。型が同じかは差分と同じ `SyncDialectCapabilities.AreSameType`）。LOB の列（CLOB・NCLOB・BLOB・BFILE）は、今と同じ型でも型を書いた `MODIFY` を行の有無に依らず断る（ORA-22296・ORA-22859）。型も変わる文と変更前の列が分からない文は型を書く。
+  - 固定は列の変更の総当たりの行 `oracle-nullability-*`（LOB の両向き・綴りだけが違う型 `oracle-nullability-clob-lower-case`・NULL の行がある `oracle-nullability-clob-with-null`）と `OracleSyncScriptBuilderTests.AlterColumn_WritesOnlyWhatChanges`。
 - 既定値のある列の型の種類の変更は警告する（実 Oracle の行 `realdb-oracle-column-type-kind-change-with-default-warns`）。
 - 列の変更では外部キーを外し直さない。外部キーの両端は同じ文字列型の長さだけの違いを許す（単位語 CHAR／BYTE は両端で同じこと）。固定は実 Oracle の行 `realdb-oracle-pk-change-with-string-length-only-fk-keeps-fk`。
 - 引用符なしで作った表は `ORDERS` で持つので、差分は live の綴りへ揃えて組む（揃えないと図の `"Orders"` が ORA-00942）。固定は実 Oracle の行 `realdb-oracle-case-only-names-sync-to-uppercase-table`。

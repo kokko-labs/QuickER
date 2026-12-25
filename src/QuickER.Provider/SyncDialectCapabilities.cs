@@ -433,7 +433,8 @@ public sealed partial record SyncDialectCapabilities
     /// </summary>
     /// <remarks>
     /// SQLite はテーブル再構築の方言で、キーを 1 つずつ外す文を持たない（前寄せを使わない）ので宣言しない。判定は
-    /// <see cref="Sync.Assessment.Refusals.FindCertain"/> のキーの削除の腕だけが読む。
+    /// <see cref="Sync.Assessment.Refusals.FindCertain"/> のキーの削除の腕だけが読む。結び付いたキー 1 つの方言で結びの事実
+    /// （<see cref="SyncPlanContext.ForeignKeyBindings"/>）の無い外部キーは、外すキーに結んでいるとみなし、削除を断られるとみなす文に数える。
     /// </remarks>
     public required ForeignKeySupportAfterKeyDrop? ForeignKeySupportAfterKeyDrop { get; init; }
 

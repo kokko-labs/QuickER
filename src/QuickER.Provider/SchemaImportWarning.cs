@@ -308,6 +308,16 @@ public enum SchemaImportWarningKind
     /// </para>
     /// </remarks>
     SchemaStatementNotSingle,
+
+    /// <summary>
+    /// DB のカタログが列の定義の一部（MySQL の選択肢・既定値の式・生成列の式）を正しく返さず、本当の文字が分からない
+    /// </summary>
+    /// <remarks>
+    /// MySQL は、enum・set の選択肢の中の基本多言語面の外の文字（絵文字など）を <c>?</c> で返す（本当の <c>?</c> と区別できない）。図の列は返った
+    /// 表記のまま持つ。同期は、その列の定義を書き直して壊す変更を外す（<see cref="SyncPlanWarningKind.ColumnDefinitionUnreadable"/>）。
+    /// <c>Subject</c> = 列名 / <c>Detail</c> = カタログが返した表記（型か式）。
+    /// </remarks>
+    ColumnDefinitionUnreadable,
 }
 
 /// <summary>

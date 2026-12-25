@@ -29,7 +29,8 @@ internal static class SyncPlanFuzzNotGenerated
     /// <para>
     /// 断られるとみなす文が 2 つ以上あり、必ず断られる文が無い計画では、最初の 1 つを前寄せし、ほかの断られるとみなす文の前で外して後ろで
     /// 付け直す制約を <c>ConstraintRebuildAroundPresumedRefusal</c> で名指しする（前寄せが必ず断られる文なら、同期は先頭で断られて何も
-    /// 適用されないので名指ししない）。確かめたのは期待の行 <c>plan-name-around-presumed-refusal-*</c>（網と実 Oracle・実 MySQL。Oracle の
+    /// 適用されないので名指ししない）。前寄せする文と同じキー・同じ列に触る制約を外す文は、付け直しの無い利用者の選んだ削除だけなら連れて
+    /// 移し、ほかがあれば前寄せせずに名指しする（期待の行 <c>plan-move-first-prerequisite-*</c>）。確かめたのは期待の行 <c>plan-name-around-presumed-refusal-*</c>（網と実 Oracle・実 MySQL。Oracle の
     /// 測っていない型の組 2 つ・MySQL の子の端のキーの削除 2 つ・必ず断られる文を前寄せした対照・1 つだけの対照）。SQL Server・PostgreSQL は
     /// DDL をトランザクションで流し前寄せを作らないので、どの値でも失敗は巻き戻る。生成器はこの形を作らない（Pending は生成器の水準の空き）。
     /// </para>

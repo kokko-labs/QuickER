@@ -1,10 +1,14 @@
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using QuickER.Model;
+using QuickER.Provider;
 using QuickER.Provider.MySql;
 using QuickER.Tests.Integration;
+using QuickER.Tests.TestSupport;
+using QuickER.Tests.TestSupport.ValuePools;
 
 namespace QuickER.Tests.Integration.Dialects;
 
@@ -23,15 +27,25 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
     /// 3 テーブル（複合 PK 1・FK 2 本[Cascade / SetNull]・NULL 混在・日本語名 1 組）の DDL を生成・実行し、
     /// 取込結果がテーブル / 列 / 型 / NULL / PK / FK / 参照アクション / 1対多・1対1 判定まで一致することを検証する
     /// </summary>
-    [Fact(
-        DisplayName = "[Integration] A: DDL 生成→実行→取込で図が往復一致する（複合PK・FK・日本語・NULL混在）"
+    /// <remarks>
+    /// 接続の文字集合を渡す行は、その接続に替えてから、書き出した DDL のファイル（<see cref="DdlScriptFile"/>）の中身を流す。ほかの
+    /// クライアントで流すのと同じ形で、ファイルが接続を UTF-8 にする文を持たないと、名前・説明・選択肢が別の文字で保存されて往復しない。
+    /// </remarks>
+    /// <param name="fileSession">ファイルの中身を流す接続の文字集合（null は生成器の出力を UTF-8 の接続で流す）</param>
+    [Theory(
+        DisplayName = "[Integration] A: DDL 生成→実行→取込で図が往復一致する（複合PK・FK・日本語・NULL混在・ファイルを流す接続の文字集合）"
     )]
-    public async Task DdlToImport_RoundTrips()
+    [InlineData(null)]
+    [InlineData("cp932")]
+    [InlineData("latin1")]
+    public async Task DdlToImport_RoundTrips(string? fileSession)
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
         await fixture.ResetSchemaAsync(Ct);
 
         // ---------- 図の定義 ----------
+        const string Members = $"enum('{TextEdges.KanjiNihon}','{TextEdges.KanjiNichi}')";
+
         // 親: 顧客（日本語テーブル名・日本語列名の 1 組・テーブル/列の説明つき。説明はシングルクォート込みで往復検証）
         var customer = new Entity { TableName = "顧客", Description = "顧客マスタ（It's）" };
         var customerId = new Column
@@ -57,6 +71,14 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
             {
                 Name = "備考",
                 DataType = "text",
+                IsNullable = true,
+            }
+        );
+        customer.Columns.Add(
+            new Column
+            {
+                Name = "区分",
+                DataType = Members,
                 IsNullable = true,
             }
         );
@@ -136,7 +158,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
         // 1対1 判定のため、profiles.customer_id に一意制約を追加する DDL を後付けする。
         // MySQL は FK が参照インデックスを要求するため、一意制約は FK より前に張っておく。
         var ddl =
-            new MySqlDdlGenerator().Build(diagram)
+            await ScriptAsync(diagram, fileSession)
             + "\nALTER TABLE `profiles` ADD CONSTRAINT `UQ_profiles_customer` UNIQUE (`customer_id`);";
 
         // ---------- 実行 ----------
@@ -163,6 +185,7 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
                     ("顧客ID", "int", false, true),
                     ("氏名", "varchar(50)", false, false),
                     ("備考", "text", true, false),
+                    ("区分", Members, true, false),
                 }
             );
 
@@ -202,6 +225,21 @@ public sealed class MySqlDdlRoundTripIntegrationTests(MySqlContainerFixture fixt
         // customer_id が一意制約を持つため 1 対 1 と判定される
         profileRel.Type.Should().Be(RelationshipType.OneToOne);
         profileRel.OnDelete.Should().Be(ForeignKeyReferentialAction.SetNull);
+    }
+
+    /// <summary>流す SQL（接続の文字集合を渡せば、接続を替える文と書き出したファイルの中身。渡さなければ生成器の出力）</summary>
+    private static async Task<string> ScriptAsync(ErDiagram diagram, string? fileSession)
+    {
+        if (fileSession is null)
+        {
+            return new MySqlDdlGenerator().Build(diagram);
+        }
+
+        using var folder = new TestTempFolder();
+        var path = Path.Combine(folder.Path, "schema.sql");
+        DdlScriptFile.Write(new MySqlProvider(), diagram, path);
+
+        return $"SET NAMES {fileSession};\n" + await File.ReadAllTextAsync(path, Ct);
     }
 
     /// <summary>

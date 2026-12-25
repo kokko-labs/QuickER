@@ -409,6 +409,9 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteDependentsGridRows(),
             .. RealSqliteSchemaTextRows(),
             .. RealMySqlRows(),
+            .. RealMySqlSupportIndexRows(),
+            .. UnreadableColumnRows(),
+            .. ImplicitCommitPremiseRows(),
             .. RealPostgreSqlRows(),
             .. RealOracleRows(),
             .. RealCrossDialectRows(),
@@ -416,6 +419,7 @@ internal static partial class SyncPlanExpectationRows
             .. KeyDropBindingRows(),
             .. MoveFirstGradeRows(),
             .. PresumedRefusalNamingRows(),
+            .. ImplicitCommitOrderRows(),
             .. LogicalConstraintRows(),
         ];
 

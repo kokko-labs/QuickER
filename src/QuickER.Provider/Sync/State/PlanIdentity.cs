@@ -125,7 +125,7 @@ internal static class PlanIdentity
     /// <remarks>
     /// 区切り文字だけでつなぐと、区切り文字（<c>&gt;</c>・<c>,</c>）を含む列名の組が別の組と同じキーになる。
     /// 外部キーの追加の並び（<see cref="Scheduling.ForeignKeyAddOrder"/>）・同期後も残る DB の制約の定義の重なり
-    /// （<see cref="Selection.RemainingLiveConstraints"/>）・同じ定義の外部キーを外す項目と作る項目の組
+    /// （<see cref="Selection.RemainingLiveConstraints"/>）・計画が作る外部キーどうしの定義の重なり（<c>SelectionRules.SameDefinitionPairsOf</c>）・同じ定義の外部キーを外す項目と作る項目の組
     /// （<see cref="Selection.ForeignKeyReplacements"/>）が共有する。
     /// </remarks>
     internal static string ForeignKeyPairSet(IEnumerable<ForeignKeyColumnNamePair> pairs) =>

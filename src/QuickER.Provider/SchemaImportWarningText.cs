@@ -108,6 +108,8 @@ public static class SchemaImportWarningText
                     Strings.ImportWarningHeading_DottedTableNameExcluded,
                 SchemaImportWarningKind.UndeclaredColumnType =>
                     Strings.ImportWarningHeading_UndeclaredColumnType,
+                SchemaImportWarningKind.ColumnDefinitionUnreadable =>
+                    Strings.ImportWarningHeading_ColumnDefinitionUnreadable,
                 SchemaImportWarningKind.SchemaStatementNotSingle =>
                     Strings.ImportWarningHeading_SchemaStatementNotSingle,
                 _ => throw new ArgumentOutOfRangeException(
@@ -238,6 +240,12 @@ public static class SchemaImportWarningText
             ),
             SchemaImportWarningKind.UndeclaredColumnType => string.Format(
                 Strings.ImportWarning_UndeclaredColumnType,
+                table,
+                subject,
+                detail
+            ),
+            SchemaImportWarningKind.ColumnDefinitionUnreadable => string.Format(
+                Strings.ImportWarning_ColumnDefinitionUnreadable,
                 table,
                 subject,
                 detail

@@ -2503,6 +2503,82 @@ public sealed class SyncPlanFuzzOracleTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    /// <summary>前寄せの規則 M2 の自己検査の 1 行</summary>
+    /// <param name="Name">行の名前</param>
+    /// <param name="Steps">文の並び（key＝一意制約を外す・fk＝それを参照する外部キーを外す）</param>
+    /// <param name="MovedFirst">先頭へ移した文の数</param>
+    /// <param name="Violates">M2 の違反になるか</param>
+    public sealed record MoveFirstPrerequisiteCase(
+        string Name,
+        string[] Steps,
+        int MovedFirst,
+        bool Violates
+    )
+    {
+        /// <inheritdoc />
+        public override string ToString() => Name;
+    }
+
+    /// <summary>前寄せの規則 M2 の自己検査の行（移した文の前提が計画に在るか・置いていくか・一緒に移すか）</summary>
+    public static TheoryData<MoveFirstPrerequisiteCase> MoveFirstPrerequisiteCases =>
+        new(
+            new MoveFirstPrerequisiteCase("prerequisite-left-behind", ["key", "fk"], 1, true),
+            new MoveFirstPrerequisiteCase("prerequisite-moved-together", ["fk", "key"], 2, false),
+            // 元の並びでも断られる文の前寄せは、前寄せが作った失敗ではない
+            new MoveFirstPrerequisiteCase("no-prerequisite-in-plan", ["key"], 1, false),
+            // 前寄せの無い計画の失敗は、R1 の予言だけが見る
+            new MoveFirstPrerequisiteCase("not-moved-first", ["key", "fk"], 0, false)
+        );
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 M2: 前寄せした文が、置いていった前提の文のせいで断られるときだけ違反"
+    )]
+    [MemberData(nameof(MoveFirstPrerequisiteCases))]
+    public void MovedFirstStatement_MustNotOvertakeItsPrerequisite(MoveFirstPrerequisiteCase c)
+    {
+        var live = new ExpectationSchema();
+        live.Table("mp", ExpectationSchema.Pk("id", "int"), ExpectationSchema.NotNull("k", "int"));
+        live.Unique("mp", "uq_mp", "k");
+        live.Table("mc", ExpectationSchema.Pk("id", "int"), ExpectationSchema.NotNull("k", "int"));
+        live.Fk("mp", "mc", "fk_mc", ("k", "k"));
+        var origin = new ImplicitOrigin(ImplicitStepReason.ForeignKeyRebuild, "M2 self-check");
+
+        var verdict = SyncPlanStaticRules.Evaluate(
+            DialectNames.MySql,
+            live.Entities,
+            live.Relationships,
+            [],
+            new SyncPlan
+            {
+                Steps =
+                [
+                    .. c.Steps.Select(step =>
+                        step == "key"
+                            ? (SyncStep)new DropUniqueConstraintStep(origin, "mp", "uq_mp", ["k"])
+                            : new DropForeignKeyStep(
+                                origin,
+                                "mc",
+                                "mp",
+                                "fk_mc",
+                                [new ForeignKeyColumnNamePair("k", "k")],
+                                ForeignKeyReferentialAction.NoAction,
+                                ForeignKeyReferentialAction.NoAction
+                            )
+                    ),
+                ],
+                MovedFirstCount = c.MovedFirst,
+            },
+            SyncPlanExpectationCapabilities.Get(DialectNames.MySql)
+        );
+
+        verdict
+            .Violations.Any(v =>
+                v.StartsWith(SyncPlanStaticRules.M2Prefix, StringComparison.Ordinal)
+            )
+            .Should()
+            .Be(c.Violates, $"{c.Name}: {string.Join(" / ", verdict.Violations)}");
+    }
+
     /// <summary>D9 の並びの自己検査の 1 行（方言・付け直しの段の並び・違反の有無）</summary>
     public sealed record ReAddOrderCase(string Name, string Dialect, string[] Tiers, bool Violates)
     {

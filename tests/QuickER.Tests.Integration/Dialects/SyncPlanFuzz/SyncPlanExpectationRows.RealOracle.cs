@@ -871,9 +871,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         // 句を付けない MODIFY は NULL 許容を変えない＝取り込み直した列が NULL 許容であることが句の明示を示す
-                        e.Script.Contains(
-                            "ALTER TABLE \"customer\" MODIFY (\"note\" VARCHAR2(200) NULL);"
-                        );
+                        e.Script.Contains("ALTER TABLE \"customer\" MODIFY (\"note\" NULL);");
                         e.Outcome.Exact("committed");
                         e.After.Single("col customer.note VARCHAR2(200) null");
                     })
@@ -1113,7 +1111,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Script.Contains(
                                 "DECLARE",
                                 "*WHERE c.constraint_type = 'P' AND c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND c.table_name = 'orders';",
-                                "ALTER TABLE \"orders\" MODIFY (\"old_id\" NUMBER(10) NULL);",
+                                "ALTER TABLE \"orders\" MODIFY (\"old_id\" NULL);",
                                 "ALTER TABLE \"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\");"
                             );
                             e.Outcome.Exact("committed");

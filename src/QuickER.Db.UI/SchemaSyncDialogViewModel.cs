@@ -915,6 +915,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable,
                 BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
             ),
+            // DB のカタログが正しく返さない列の定義を書き直して壊す列の変更・説明・列順を計画から外した（MySQL。Detail は「列名 (カタログが返した定義)」）
+            SyncPlanWarningKind.ColumnDefinitionUnreadable => string.Format(
+                Strings.SchemaSync_ExecuteConfirmColumnDefinitionUnreadable,
+                BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
+            ),
             // 計画が作る制約どうしの名前が重なる項目は、2 つ目を作る文が名前の重複で断られるので計画から外した
             // （Detail は「重なる制約名 (その名前の制約を作る表)」。1 つの表の中で重なれば、その表自身の名前になる）
             SyncPlanWarningKind.ConstraintNameCollision => string.Format(
@@ -929,6 +934,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             // この同期が外す主キーと名前が重なる表の追加は、表の追加のほうが先に流れるので計画から外した（Detail は同上）
             SyncPlanWarningKind.ConstraintNameFreedByThisSync => string.Format(
                 Strings.SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
+            // 同じ定義の外部キーを 2 本持てない方言で、2 本目を作る変更を計画から外した（Detail は「外した外部キー (残る外部キー)」。どちらも同じ表の外部キー）
+            SyncPlanWarningKind.DuplicateForeignKeyDefinition => string.Format(
+                Strings.SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             // DB の外の照合順序を使う親のキーへの外部キーは、同期の後の外部キーの検査が断られるので計画から外した

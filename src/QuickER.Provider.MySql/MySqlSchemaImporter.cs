@@ -80,7 +80,7 @@ public class MySqlSchemaImporter : ISchemaImporter
                 ct
             )
             .ConfigureAwait(false);
-        var (defaults, byteLengths) = await LoadColumnAttributesAsync(
+        var (defaults, byteLengths, rewriteCheck) = await LoadColumnAttributesAsync(
                 conn,
                 tables,
                 commandTimeoutSeconds,
@@ -117,6 +117,7 @@ public class MySqlSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             ColumnByteLengths = byteLengths,
+            ColumnRewriteCheck = rewriteCheck,
             PrimaryKeyNames = [],
         };
     }
@@ -225,15 +226,21 @@ JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_
 WHERE c.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE'
 ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
 
-    /// <summary>図が持たない列の属性を、列ごとの取込警告（段 1）で名指しし、既定値の事実と文字列・バイト列の列の最大バイト数の事実を返す</summary>
+    /// <summary>
+    /// 図が持たない列の属性を、列ごとの取込警告（段 1）で名指しし、既定値の事実・文字列とバイト列の列の最大バイト数の事実・列の定義を
+    /// 書き直せるかの判定を返す
+    /// </summary>
     /// <remarks>
+    /// 式の既定値（<c>DEFAULT_GENERATED</c>）は、元の式へ戻して告げる（<see cref="MySqlColumnRewriteCheck.RestoreExpression"/>。リテラルの既定値は
+    /// 正しく返るので戻さない）。
     /// 自動採番の列は既定値を持たない（MySQL が断る）ので、既定値として二重に告げることはない。
     /// 値が NULL の既定値と生成列は既定値に数えない（MySQL は <c>DEFAULT NULL</c> を DB の NULL で返し、文字列の <c>NULL</c> は
     /// <c>DEFAULT 'NULL'</c> の値なので、文字列の表記で NULL とみなすものは無い）。
     /// </remarks>
     private static async Task<(
         List<SchemaColumnDefault> Defaults,
-        List<SchemaColumnByteLength> ByteLengths
+        List<SchemaColumnByteLength> ByteLengths,
+        IColumnRewriteCheck RewriteCheck
     )> LoadColumnAttributesAsync(
         MySqlConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
@@ -244,6 +251,8 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
     {
         var defaults = new List<SchemaColumnDefault>();
         var byteLengths = new List<SchemaColumnByteLength>();
+        var members = new List<(string Table, string Column, string Definition)>();
+        var expressions = new List<(string Table, string Column, string Definition)>();
         await using var cmd = DbCommands.Create(conn, ColumnAttributesSql, commandTimeoutSeconds);
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
@@ -264,7 +273,33 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
             var extra = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
             var collation = reader.IsDBNull(4) ? null : reader.GetString(4);
             var tableCollation = reader.IsDBNull(5) ? null : reader.GetString(5);
-            var generated = !reader.IsDBNull(7) && reader.GetString(7).Length > 0;
+            var generationExpression = reader.IsDBNull(7) ? string.Empty : reader.GetString(7);
+            var generated = generationExpression.Length > 0;
+            // 今の時刻の既定値（CURRENT_TIMESTAMP）にも DEFAULT_GENERATED が付く
+            var expression =
+                generated ? generationExpression
+                : extra.Contains("DEFAULT_GENERATED", StringComparison.OrdinalIgnoreCase)
+                    ? columnDefault
+                : null;
+
+            if (expression is not null)
+            {
+                var restored = MySqlColumnRewriteCheck.RestoreExpression(expression);
+
+                if (restored is null)
+                {
+                    expressions.Add((table, column.Name, expression));
+                }
+                else if (!generated)
+                {
+                    columnDefault = restored;
+                }
+            }
+
+            if (MySqlColumnRewriteCheck.HasUnreadableMembers(column.DataType))
+            {
+                members.Add((table, column.Name, column.DataType));
+            }
 
             // 文字列・バイト列の列の最大バイト数（外部キーを張ったまま列を伸ばす変更を DB が受けるかの判定の材料。バイト列は文字集合が NULL）
             if (!reader.IsDBNull(9))
@@ -360,7 +395,18 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
             }
         }
 
-        return (defaults, byteLengths);
+        warnings.AddRange(
+            members
+                .Concat(expressions)
+                .Select(fact => new SchemaImportWarning(
+                    SchemaImportWarningKind.ColumnDefinitionUnreadable,
+                    fact.Table,
+                    fact.Column,
+                    fact.Definition
+                ))
+        );
+
+        return (defaults, byteLengths, new MySqlColumnRewriteCheck(members, expressions));
     }
 
     /// <summary><c>EXTRA</c> の「on update 式」から式を取り出す</summary>

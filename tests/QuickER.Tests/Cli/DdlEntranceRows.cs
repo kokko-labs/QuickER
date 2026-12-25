@@ -32,6 +32,9 @@ public enum DdlExistingFile
     /// <summary>QuickER の DDL（BOM なし・1 行目が目印）</summary>
     GeneratedWithoutBom,
 
+    /// <summary>QuickER の DDL（1 行目が目印で、最初の文が接続を整える文）</summary>
+    GeneratedWithSetupStatement,
+
     /// <summary>1 行目が目印で、行末に空白がある</summary>
     GeneratedHeaderWithTrailingSpaces,
 
@@ -367,6 +370,7 @@ public static class DdlEntranceRows
             {
                 (DdlExistingFile.GeneratedWithBom, DdlOutputOutcome.Written),
                 (DdlExistingFile.GeneratedWithoutBom, DdlOutputOutcome.Written),
+                (DdlExistingFile.GeneratedWithSetupStatement, DdlOutputOutcome.Written),
                 (DdlExistingFile.GeneratedHeaderWithTrailingSpaces, DdlOutputOutcome.Written),
                 (DdlExistingFile.GeneratedThenHandEdited, DdlOutputOutcome.Written),
                 (DdlExistingFile.HandWritten, DdlOutputOutcome.ExistsRefused),
@@ -413,6 +417,29 @@ public static class DdlEntranceRows
                 DdlOutputOutcome.Written,
                 diagram
             );
+        }
+
+        // 接続を整える文が入る MySQL のファイル：文の無い DDL と有る DDL のどちらの上にも書く
+        foreach (var entrance in PolicyEntrances)
+        {
+            foreach (
+                var existing in new[]
+                {
+                    DdlExistingFile.GeneratedWithBom,
+                    DdlExistingFile.GeneratedWithSetupStatement,
+                }
+            )
+            {
+                yield return new(
+                    $"{Prefix(entrance)}-mysql-over-{Kebab(existing)}",
+                    "MySQL の DDL は、接続を整える文の有る DDL にも無い DDL にも上書きする",
+                    entrance,
+                    "schema.sql",
+                    existing,
+                    DdlOutputOutcome.Written,
+                    () => TwoTables("mysql")
+                );
+            }
         }
 
         // 図と方言の誤り：どちらの入口も何も書かない

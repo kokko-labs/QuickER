@@ -36,7 +36,7 @@ internal static class RowBaselineTables
         [
             BaselineTable.Of(ExpectationRows, SyncPlanExpectationRows.Table),
             BaselineTable.Of(
-                "SyncPlanScenarios",
+                BranchAxisLedgerEntries.ScenarioRows,
                 SyncPlanScenarios.Table.Where(row =>
                     !row.Id.StartsWith(SyncPlanShapeRows.IdPrefix, StringComparison.Ordinal)
                     && !row.Id.StartsWith(SyncPlanHistoryRows.IdPrefix, StringComparison.Ordinal)
@@ -47,6 +47,7 @@ internal static class RowBaselineTables
                 "SyncPlanCoverageRows",
                 SyncPlanCoverageRows.Table.Where(row => row.Input.Net)
             ),
+            BaselineTable.Of(SyncColumnChangeRows.TableName, SyncColumnChangeRows.Table),
             BaselineTable.Of("TranslatorParityPredicateRows", TranslatorParityPredicateRows.Table),
             BaselineTable.LevelsOf("SyncPlanShapeRows.Levels", SyncPlanShapeRows.Table),
             BaselineTable.RequiredRowsOf(

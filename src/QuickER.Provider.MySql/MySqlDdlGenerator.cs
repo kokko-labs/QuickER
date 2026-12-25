@@ -55,6 +55,26 @@ public sealed class MySqlDdlGenerator : DdlGeneratorBase
         }
     }
 
+    /// <summary>外部キーを足す文を出力する（子の表だけが別の DB に在る組は、親の表に接続先の DB の名前を付ける）</summary>
+    protected override void AppendForeignKeyStatement(
+        StringBuilder sb,
+        string childTable,
+        string constraintName,
+        string childColumns,
+        string parentTable,
+        string parentColumns,
+        string referentialActions
+    ) =>
+        MySqlForeignKeyStatement.Append(
+            sb,
+            childTable,
+            constraintName,
+            childColumns,
+            parentTable,
+            parentColumns,
+            referentialActions
+        );
+
     /// <summary>列定義末尾へインライン <c>COMMENT '…'</c> を付ける（説明が空なら何も付けない）</summary>
     /// <remarks>同期スクリプトの列定義再指定と同じ表記を <see cref="MySqlIdentifier.ColumnCommentClause"/> で共有する。</remarks>
     protected override string BuildColumnDefinitionSuffix(Column column) =>

@@ -677,7 +677,7 @@ public class MainViewModelTargetDbmsTests
 
     private sealed class NullSyncScriptBuilder : ISyncScriptBuilder
     {
-        public IReadOnlyList<string> ManualRunNotes => [];
+        public ManualRunNotes ManualRunNotes => new() { Comments = [], SetupStatement = null };
 
         public string Build(SyncPlan plan) => string.Empty;
     }

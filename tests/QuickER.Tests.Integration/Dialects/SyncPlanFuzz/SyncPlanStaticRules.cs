@@ -118,6 +118,10 @@ internal sealed record SyncPlanStaticVerdict(
 /// 外さないと名指しした一意制約・主キーは、計画へ戻すとその集合のキーが無くなる。
 /// </para>
 /// <para>
+/// 前寄せの規則 M2（<see cref="BeforeMoveFirst"/>）は、前寄せした文が断られると予言されたときに掛ける：その文を種類の順の位置へ戻しても
+/// どれかの文が断られる。戻せばどの文も通るなら、前寄せが、移した文を通すための文（同じキーに触る外部キーを外す文など）を追い越している。
+/// </para>
+/// <para>
 /// 状態の初期値は渡された DB 側の図（実 DB なら取込の結果、能力の網なら生成器が作った図）。名前の無い制約は DDL と同じ実効名
 /// （<see cref="ConstraintNames"/>・<see cref="UniqueConstraintNaming"/>）で置く。再構築の方言（SQLite）は計画が文の並びを持たないので、
 /// W7・W8（作り直す表の外部キーとキーの一覧で見る。W8 は、キーを外す項目の取り下げが 1 件も無いことも見る）のほかは判定しない。
@@ -127,7 +131,7 @@ internal static class SyncPlanStaticRules
 {
     /// <summary>
     /// 失敗を予告しない種類の警告（項目を計画から外した・再構築の属性の喪失・列の削除に伴う一意制約の削除・説明の文字の置き換え・
-    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・既定の主キー名の重なる主キーを作る項目を外した・DB にある制約と名前の重なる制約を作る項目を外した・外部キーを外す項目と作る項目の片方が外れたので残りを外した・一意性が消えるので一意制約か主キーを外さない）
+    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・既定の主キー名の重なる主キーを作る項目を外した・DB にある制約と名前の重なる制約を作る項目を外した・外部キーを外す項目と作る項目の片方が外れたので残りを外した・カタログが正しく返さない列の定義を壊す変更を外した・一意性が消えるので一意制約か主キーを外さない）
     /// </summary>
     public static readonly IReadOnlySet<SyncPlanWarningKind> NonPredictingWarnings =
         new HashSet<SyncPlanWarningKind>
@@ -148,9 +152,11 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition,
             SyncPlanWarningKind.PrimaryKeyOnComputedColumn,
             SyncPlanWarningKind.AddColumnTypeRefusedByTable,
+            SyncPlanWarningKind.ColumnDefinitionUnreadable,
             SyncPlanWarningKind.ConstraintNameCollision,
             SyncPlanWarningKind.ConstraintNameHeldInDatabase,
             SyncPlanWarningKind.ConstraintNameFreedByThisSync,
+            SyncPlanWarningKind.DuplicateForeignKeyDefinition,
             SyncPlanWarningKind.ForeignKeyReplacementWithdrawn,
             SyncPlanWarningKind.KeyRemovalWithdrawn,
         };
@@ -229,62 +235,16 @@ internal static class SyncPlanStaticRules
         var steps = plan
             .Sections.SelectMany(section => section.Items.Select(item => new Step(section, item)))
             .ToList();
-        var state = new State(dialect, capabilities);
-        state.Load(
-            liveEntities,
-            liveRelationships,
-            columnDefaults ?? [],
-            columnByteLengths ?? [],
-            foreignKeyBindings ?? [],
-            unimportedIndexes ?? [],
-            unmodeledNames ?? []
-        );
-        var doomedAt = -1;
-        string? reason = null;
+        var (doomedAt, reason, declaredFailure) = Predict(steps);
 
-        var declaredFailure = false;
-
-        for (var k = 0; k < steps.Count; k++)
-        {
-            reason = state.Check(steps[k]);
-
-            // R10：ケースが宣言した既存の行で断られる文（計画は値を見ないので、予告の警告を求めない＝表明 1 と同じ）
-            if (
-                reason is null
-                && DeclaredDataFailure(steps[k], dataFailures, capabilities, dialect)
-                    is { } declared
-            )
-            {
-                reason = declared;
-                declaredFailure = true;
-            }
-
-            if (reason is not null)
-            {
-                doomedAt = k;
-                break;
-            }
-
-            state.Apply(steps[k]);
-        }
-
-        // M1・D9 の並び（失敗の予言の有無に依らない、暗黙コミットの方言の並びの規則）。前寄せの最後の文が測っていない型の組を作るかは、
+        // M1・M2・D9 の並び（失敗の予言の有無に依らない、暗黙コミットの方言の並びの規則）。前寄せの最後の文が測っていない型の組を作るかは、
         // 前寄せの前の文を当てた DB の状態で見る
         var movedCount = steps.TakeWhile(s => s.Section.IsMovedFirst).Count();
         var movesOntoUnmeasuredTypes = false;
 
         if (movedCount > 0)
         {
-            var movedState = new State(dialect, capabilities);
-            movedState.Load(
-                liveEntities,
-                liveRelationships,
-                columnDefaults ?? [],
-                columnByteLengths ?? [],
-                foreignKeyBindings ?? [],
-                unimportedIndexes ?? [],
-                unmodeledNames ?? []
-            );
+            var movedState = LiveState();
 
             foreach (var moved in steps.Take(movedCount - 1))
             {
@@ -306,6 +266,18 @@ internal static class SyncPlanStaticRules
                 movesOntoUnmeasuredTypes
             )
         );
+
+        // M2：前寄せそのものが失敗を作っていない（種類の順の位置へ戻した並びでも、どれかの文が断られる）
+        if (
+            doomedAt >= 0
+            && doomedAt < movedCount
+            && BeforeMoveFirst(steps, movedCount).All(original => Predict(original).DoomedAt < 0)
+        )
+        {
+            warningViolations.Add(
+                $"{M2Prefix} {steps[doomedAt].Describe()} fails only because it is moved first ({reason})"
+            );
+        }
 
         if (!capabilities.TransactionalDdl)
         {
@@ -371,12 +343,57 @@ internal static class SyncPlanStaticRules
                     plan,
                     capabilities,
                     predicted,
-                    declaredFailure
+                    declaredFailure,
+                    unknownBindings: dialect == DialectNames.Oracle
+                        && foreignKeyBindings is not { Count: > 0 }
                 )
             );
         }
 
         return new SyncPlanStaticVerdict(predicted, violations);
+
+        // DB 側の図を読み込んだ、文を当てる前の状態
+        State LiveState()
+        {
+            var state = new State(dialect, capabilities);
+            state.Load(
+                liveEntities,
+                liveRelationships,
+                columnDefaults ?? [],
+                columnByteLengths ?? [],
+                foreignKeyBindings ?? [],
+                unimportedIndexes ?? [],
+                unmodeledNames ?? []
+            );
+            return state;
+        }
+
+        // 文を順に当て、最初に断られる文の位置と理由（無ければ -1 と null）と、理由がケースの宣言した行によるかを返す
+        (int DoomedAt, string? Reason, bool Declared) Predict(IReadOnlyList<Step> sequence)
+        {
+            var state = LiveState();
+
+            for (var k = 0; k < sequence.Count; k++)
+            {
+                if (state.Check(sequence[k]) is { } refused)
+                {
+                    return (k, refused, false);
+                }
+
+                // R10：ケースが宣言した既存の行で断られる文（計画は値を見ないので、予告の警告を求めない＝表明 1 と同じ）
+                if (
+                    DeclaredDataFailure(sequence[k], dataFailures, capabilities, dialect) is
+                    { } declared
+                )
+                {
+                    return (k, declared, true);
+                }
+
+                state.Apply(sequence[k]);
+            }
+
+            return (-1, null, false);
+        }
     }
 
     /// <summary>W7 の違反の文の頭</summary>
@@ -802,6 +819,9 @@ internal static class SyncPlanStaticRules
     /// <summary>M1 の違反の文の頭</summary>
     public const string M1Prefix = "static M1:";
 
+    /// <summary>M2 の違反の文の頭</summary>
+    public const string M2Prefix = "static M2:";
+
     /// <summary>D9 の並び（付け直しの後ろへ回す新しい外部キーの追加）の違反の文の頭</summary>
     public const string D9OrderPrefix = "static D9 (order):";
 
@@ -925,6 +945,65 @@ internal static class SyncPlanStaticRules
                 : $"{M1Prefix} {last.Describe()} is moved first but {steps[doomedAt].Describe()} is the statement predicted to fail";
         }
     }
+
+    /// <summary>
+    /// M2 の比べる相手：前寄せした文を、種類の順の位置へ戻した並び（同じ種類の文の前に戻したものと、後ろに戻したもの）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 計画の文は、種類の順（<see cref="StageOf"/>）に並べてから、断られる文だけを先頭へ移す。移す文の前にあった文が、その文を通すための
+    /// 前提（同じキーに触る外部キーを外す文など）なら、移した文は前提を追い越したために断られる。元の並びではどの文も断られないのに、
+    /// 前寄せした文が断られるのは、前寄せが作った失敗である。
+    /// </para>
+    /// <para>
+    /// 同じ種類の中の元の位置は計画から読めないので、両端の 2 通りを作り、どちらでも失敗が予言されないときだけ違反にする。前寄せの等級
+    /// （必ず断られるか、断られるとみなすか）は読まない。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<IReadOnlyList<Step>> BeforeMoveFirst(
+        IReadOnlyList<Step> steps,
+        int movedCount
+    )
+    {
+        yield return Restore((rest, moved) => StageOf(rest) >= StageOf(moved));
+        yield return Restore((rest, moved) => StageOf(rest) > StageOf(moved));
+
+        IReadOnlyList<Step> Restore(Func<Step, Step, bool> comesAfter)
+        {
+            var restored = steps.Skip(movedCount).ToList();
+
+            // 後ろの文から戻し、移した文どうしの順を保つ
+            foreach (var moved in steps.Take(movedCount).Reverse())
+            {
+                var index = restored.FindIndex(rest =>
+                    comesAfter(rest, moved)
+                    || StageOf(rest) == StageOf(moved) && rest.Section.IsMovedFirst
+                );
+                restored.Insert(index < 0 ? restored.Count : index, moved);
+            }
+
+            return restored;
+        }
+    }
+
+    /// <summary>計画が文を並べる種類の順（製品の並べ方の写しでなく、期待として手で書く）</summary>
+    private static int StageOf(Step step) =>
+        step.Kind switch
+        {
+            SchemaDiffKind.DropForeignKey => 0,
+            SchemaDiffKind.DropUniqueConstraint => 1,
+            SchemaDiffKind.DropTable => 2,
+            SchemaDiffKind.AddTable => 3,
+            SchemaDiffKind.AddColumn => 4,
+            SchemaDiffKind.AlterPrimaryKey
+                when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Drop => 5,
+            SchemaDiffKind.AlterColumn => 6,
+            SchemaDiffKind.AlterPrimaryKey => 7,
+            SchemaDiffKind.DropColumn => 8,
+            SchemaDiffKind.AddUniqueConstraint => 9,
+            SchemaDiffKind.AddForeignKey => 10,
+            _ => 11,
+        };
 
     /// <summary>
     /// D9 の並び：DDL を暗黙コミットする方言で、同じ計画の前の方で外した外部キーの付け直しが、新しい外部キー（DB に無い外部キー）の
@@ -1265,7 +1344,8 @@ internal static class SyncPlanStaticRules
         SyncPlan plan,
         SyncDialectCapabilities capabilities,
         string predicted,
-        bool dataFailure
+        bool dataFailure,
+        bool unknownBindings
     )
     {
         var limit = capabilities.IdentifierLengthLimit;
@@ -1318,8 +1398,13 @@ internal static class SyncPlanStaticRules
         // 必ず断られるので、計画はその文を先頭へ移すか外し直さないで済ませるべきで、名指しでは足りない
         // 断られるとみなす文の前後の名指し（ConstraintRebuildAroundPresumedRefusal）は、予言した失敗が R3（取込が持ち帰らない索引で
         // 支えられうる子の端のキーの削除）のときだけ受け入れる。製品は取り込まない索引を知らないので、どの子の端の削除が断られるかを
-        // 決められず、1 つを前寄せして残りの前後を名指しする。ほかの構造の規則の予言は製品が言い切れるので、名指しでは足りない
-        var presumedFailure = predicted.Contains(": R3: ", StringComparison.Ordinal);
+        // 決められず、1 つを前寄せして残りの前後を名指しする。外部キーの結びの事実を 1 つも渡さない Oracle の行（取込では起きない）の、キーの
+        // 削除の R1 も同じ。ほかの構造の規則の予言は製品が言い切れるので、名指しでは足りない
+        var presumedFailure =
+            predicted.Contains(": R3: ", StringComparison.Ordinal)
+            || unknownBindings
+                && predicted.Contains(": R1: ", StringComparison.Ordinal)
+                && steps[doomedAt].DropIdentity(capabilities) is not null;
         var namedAroundRefusable = plan
             .Warnings.Where(w =>
                 dataFailure
@@ -1916,7 +2001,11 @@ internal static class SyncPlanStaticRules
                     break;
                 case SchemaDiffKind.AlterPrimaryKey
                     when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Drop:
+                    // 無効化された主キー（図に入らない）も、同期スクリプトが DB から引いて外す
                     _keys.RemoveAll(k => k.Primary && k.Table == step.Table);
+                    _excludedConstraints.RemoveAll(n =>
+                        n.Kind == ConstraintNameKind.PrimaryKey && Lower(n.Table) == step.Table
+                    );
                     break;
                 case SchemaDiffKind.AlterPrimaryKey
                     when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Add
@@ -3230,10 +3319,6 @@ internal static class SyncPlanStaticRules
                     // 相手が計画の外す主キーだけで、同じ名前の主キーを計画が作り直さないか
                     freed &=
                         partners.All(l => l.Kind == ConstraintNameKind.PrimaryKey)
-                        && liveEntities.Any(e =>
-                            Lower(e.TableName) == Lower(other)
-                            && e.GetPrimaryKeyColumnsInOrder().Count > 0
-                        )
                         && planned.Any(i =>
                             i.Kind == SchemaDiffKind.AlterPrimaryKey
                             && Lower(i.TableName) == Lower(other)

@@ -228,6 +228,7 @@ The list has one heading per kind with the count, followed by one line per place
 | Data type that cannot be written into SQL safely | ✅ | ✅ | ✅ | ✅ | ✅ | Kept; DDL and sync refuse the whole diagram |
 | Primary key that allows NULL | — | — | — | — | ✅ | Made NOT NULL |
 | Stored definition that is not a single `CREATE` statement | — | — | — | — | ✅ | Not run; its table is not rebuilt |
+| Column definition the database may return wrongly | — | — | ✅ | — | — | Imported as returned |
 
 The table lists every kind; the notes below add what a cell cannot say.
 The notes follow the groups of the table's "In the diagram" column.
@@ -248,6 +249,9 @@ The notes follow the groups of the table's "In the diagram" column.
   Generated code leaves such a column out of INSERT / UPDATE unless it is part of the primary key (see [the code generation notes](code-generation-columns.md#columns-the-database-numbers))
 - A **partitioned table** is imported as its parent, and the partitioning itself is not modelled.
   Generated DDL creates the table unpartitioned
+- A MySQL **column definition that the catalog may return wrongly** is imported as returned, and each such column is named.
+  MySQL returns an emoji in an `enum` or `set` member as `?`, and QuickER cannot tell it from a real `?`, so write the real members in the diagram.
+  The sync also leaves out changes that would write such a definition back (see [what MySQL's `MODIFY COLUMN` re-specifies](#what-mysqls-modify-column-re-specifies))
 - A SQLite **primary key that allows NULL** is imported as NOT NULL, and the adjusted columns are named.
   In a rowid table, any primary key other than a single column declared exactly `INTEGER` can hold NULL, while the diagram and the editor always treat a primary key as NOT NULL.
   Only the columns actually adjusted are named: a key whose columns are already declared `NOT NULL` is not reported.
@@ -683,6 +687,9 @@ SQLite rebuilds tables and uses its own order.
   The drop still runs when another unique constraint or primary key on the same columns remains
 - In both cases, another note in the confirmation gives the reason the other change was left out, so fix the diagram and sync again.
   When you select only the drop, it runs as selected
+- On Oracle, when two of the foreign keys you add or change have the same columns and referenced table, one of them is left out of the script, because Oracle cannot hold two such foreign keys (ORA-02275).
+  A changed foreign key is kept before an added one, and otherwise the one whose name comes first is kept.
+  The confirmation names both, so delete one of the two relationships in the diagram or make it a logical constraint
 - When the selected column drops would leave a table without any column, those column drops are left out of the script, and the confirmation names the table and the columns.
   A database table needs at least one column (SQL Server, MySQL and Oracle refuse to drop the last one, and a PostgreSQL table without columns cannot be imported back), so delete the table from the diagram and select dropping the table instead.
   Removing the primary key and dropping unique constraints of that table still run
@@ -713,6 +720,8 @@ SQLite rebuilds tables and uses its own order.
   Some statements may be refused because of a foreign key the sync keeps, but the sync cannot tell beforehand.
   On Oracle, they are a column change to a pair of types QuickER has not checked and dropping a key when the import did not read which key the foreign key is bound to; on MySQL, they are dropping a key on the child table of a foreign key (an index the import does not read may still support the foreign key).
   The sync treats such a statement as refused, but it can run only one of them first.
+  When that statement needs drops that come before it (a foreign key that uses the same key or column), the drops you selected move to the front with it.
+  When one of those drops belongs to a constraint that is added back, the statement is not moved, and the confirmation names that constraint.
   When the script has two or more of them and no statement that is known to be refused, the confirmation names every constraint that the script drops before one of the later ones and adds back after it.
   If the database refuses a later one, the named constraints stay dropped.
   When a statement that is known to be refused runs first, these constraints are not named, because the sync stops at that statement and changes nothing.
@@ -795,7 +804,9 @@ The file is UTF-8 with a BOM.
 - On PostgreSQL, set the environment variable `PGCLIENTENCODING` to `UTF8`.
   If the client connects with another encoding, as it can on a Japanese Windows, the first statement can be refused
 - On MySQL, remove `NO_BACKSLASH_ESCAPES` from the `sql_mode` of the session if it is there.
-  If you leave it on, descriptions that contain `\` or quotes are refused or stored with different text
+  If you leave it on, descriptions that contain `\` or quotes are refused or stored with different text.
+  The SQL in the file starts with `SET NAMES utf8mb4;`, which switches the connection to UTF-8. Do not remove it.
+  On a connection that is not UTF-8, non-ASCII text in an expression default can turn into `?` without an error
 - On Oracle, set the character set in the environment variable `NLS_LANG` to `AL32UTF8` (`.AL32UTF8`).
   Without `SET DEFINE OFF`, an `&` in a name is read as a substitution variable.
   SQL*Plus may report `SP2-0734` for the first line, but because of the BOM it only skips that comment line
@@ -914,19 +925,40 @@ QuickER therefore rebuilds the definition from `information_schema.COLUMNS` at e
   Column-order sync and altering a column preserve the column's existing comment as well (changing it is the job of the description sync item).
 - **Altering a column** writes the collation only when the new type is a string type (`JSON` and some other types do not accept `COLLATE`).
   Changing a string column to an `nchar` or `nvarchar` spelling keeps its current character set, although those spellings stand for `utf8mb3` when the column is created.
+  When the new type itself names a character set or a collation (`varchar(30) CHARACTER SET latin1`), that one is used.
+  The import does not bring the character set back, so such a type keeps showing up as a difference after the sync.
+  When the new type is `datetime` or `timestamp`, a `CURRENT_TIMESTAMP` default and `ON UPDATE CURRENT_TIMESTAMP` are written with the fractional-second digits of the new type, because MySQL requires them to match.
   When a kept attribute does not fit the new type (a default of `'abc'` kept while changing to `int`, for example), the change fails with a MySQL error.
   Such diffs are unselected by default.
-- **Changing the primary key** removes `AUTO_INCREMENT` from an old primary key column before dropping the key, because MySQL refuses to drop it otherwise (error 1075).
-  `AUTO_INCREMENT` is not added back because the diagram cannot represent it (the comment, default, and other attributes are carried over from the live definition).
+- **Changing the primary key** removes `AUTO_INCREMENT` from an old primary key column when it drops the key, because MySQL refuses to drop it otherwise (error 1075).
+  When another index starts with that column, MySQL accepts the drop, so `AUTO_INCREMENT` stays.
+  When it is removed, `AUTO_INCREMENT` is not added back because the diagram cannot represent it (the comment, default, and other attributes are carried over from the live definition).
 - **Dropping a foreign key** also drops a non-unique index with the same name as the foreign key, unless another foreign key needs it.
   MySQL creates such an index for a foreign key that has no suitable index and keeps it after the foreign key is dropped, so re-creating a foreign key of the same name on other columns would fail (error 1061).
-  When another foreign key needs the index, the index is renamed to that foreign key's name instead, unless the table already has an index of that name.
+  When another foreign key needs the index, the index is renamed instead, so that its name is free again.
+  The new name is that of a foreign key of the same table that needs the index, or `ix_{table}_{hash}` when that name is taken or only a foreign key that refers to this table needs the index.
   An index you created yourself with the same name as the foreign key is dropped or renamed too, because the catalog cannot tell the two apart.
   A unique index is never dropped this way.
   When two foreign keys of the same table are dropped, the index they share is checked again after both are dropped, because the other foreign key still uses it when the first one is dropped.
   Re-adding them in another column order then does not fail with error 1061.
 
-Two things do not come through the rebuild, both because the catalog does not record them the way they were written:
+The catalog returns some definitions with other characters than the ones they were written with, and writing those back would damage a column you did not change.
+QuickER handles them as follows.
+
+- A literal default of a `binary` or `varbinary` column, and a string default that contains an emoji, are read from the column itself instead of the catalog.
+  This read needs the `SELECT` privilege on the table.
+  Without it, the sync stops with an error before it changes that column.
+- An expression default and a generated-column expression that contain non-ASCII characters are converted back to the original text before they are written.
+- An emoji in an `enum` or `set` member comes back as `?`, and the real character cannot be read anywhere.
+  An expression can also hold bytes that cannot be converted back (a `_latin1 x'E9'` literal, for example).
+  The sync leaves out changes that would write such a definition back (the type, the description or the column order), and the confirmation names the column and the definition.
+  The same goes for a member that contains a real `?`.
+
+To change a column whose members contain an emoji, write the real members in its data type in the diagram.
+The type change is then applied, but the next comparison shows the same difference again, because the import still reads the emoji as `?`.
+To change its description or its position, run your own `ALTER TABLE ... MODIFY COLUMN` with the full definition.
+
+Two more things do not come through the rebuild, both because the catalog does not record them the way they were written:
 
 - `COLUMN_FORMAT` and `STORAGE` (NDB Cluster) have no `information_schema` column to read them from, so they cannot be carried over.
 - A character-set introducer on a string literal inside a generated-column expression (`_latin1'x'`) is re-parsed and written back under the connection's character set (`_utf8mb4'x'`).
@@ -1166,6 +1198,14 @@ The mechanism differs per dialect: sp_addextendedproperty on SQL Server, COMMENT
 On SQL Server and PostgreSQL, a table without a schema goes to the default schema of the user who runs the DDL.
 Diff sync puts it elsewhere (see [Table names without a schema](#table-names-without-a-schema)).
 For export operations in general, see [Import and export](import-export.md).
+
+On MySQL, a table name without a database name is a table of the connected database.
+MySQL itself looks for an unqualified referenced table in the database of the child table, so when only the child table has a database name (`other.orders` referring to `customers`), the DDL and the sync script add the name of the connected database to the referenced table when they run.
+That foreign key is written as a prepared statement, which fails if no database is selected.
+
+The DDL file for MySQL starts with `SET NAMES utf8mb4;`, which switches the connection to UTF-8.
+Do not remove this statement.
+On a connection that is not UTF-8, non-ASCII text in names, descriptions and `enum` members can turn into other characters without an error.
 
 ## Checks before output (DDL and sync)
 

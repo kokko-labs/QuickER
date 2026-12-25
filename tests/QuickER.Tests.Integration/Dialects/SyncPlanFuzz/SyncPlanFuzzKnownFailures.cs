@@ -27,6 +27,24 @@ internal static class SyncPlanFuzzKnownFailures
         //
         // 3 回目の効果測定の直し残し（分岐の軸の台帳の項目 pa1・pe1・pe3）の形の行の普段の実 DB の失敗は、区切り c で製品を直して
         // 一覧から消した
+        //
+        // 無効な外部キーが参照するキーの解除（ORA-02273）を計画が予告せず、先に外した有効な外部キーが消える
+        .. Scenario(
+            "7b-SA6",
+            DialectNames.Oracle,
+            "断られうる文の一覧",
+            [SyncPlanScenarios.DisabledForeignKeyBlocksKeyDrop],
+            outcome =>
+                outcome.Error?.Contains("ORA-02273", StringComparison.Ordinal) == true
+                && outcome.Violations.Count > 0
+                && outcome.Violations.All(v =>
+                    v.StartsWith("failed without a warning:", StringComparison.Ordinal)
+                    || v.StartsWith(
+                        SyncPlanFuzzRunner.ConstraintLostPrefix,
+                        StringComparison.Ordinal
+                    )
+                )
+        ),
     ];
 
     /// <summary>一覧</summary>

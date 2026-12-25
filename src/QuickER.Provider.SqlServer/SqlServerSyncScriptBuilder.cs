@@ -35,12 +35,17 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     protected override string DialectName => SqlServerProvider.ProviderName;
 
     /// <inheritdoc/>
-    public override IReadOnlyList<string> ManualRunNotes { get; } =
-    [
-        "QuickER runs the whole script in one transaction. This file contains no transaction statements.",
-        "GO splits the script into batches. Stop at the first error (sqlcmd: -b); otherwise the batches after a failed one still run.",
-        "Run it with QUOTED_IDENTIFIER ON (sqlcmd: -I); with it off, changing a table that has an index on a computed column can be refused.",
-    ];
+    public override ManualRunNotes ManualRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "QuickER runs the whole script in one transaction. This file contains no transaction statements.",
+                "GO splits the script into batches. Stop at the first error (sqlcmd: -b); otherwise the batches after a failed one still run.",
+                "Run it with QUOTED_IDENTIFIER ON (sqlcmd: -I); with it off, changing a table that has an index on a computed column can be refused.",
+            ],
+            SetupStatement = null,
+        };
 
     // ---------------- 表の名前 ----------------
 

@@ -18,11 +18,10 @@ namespace QuickER.Provider.Sync.Assessment;
 /// 2 つの種別で名指ししない）。位置を読むので、評価の規則の表（<see cref="AssessmentRules.All"/>）には載せない。
 /// </para>
 /// <para>
-/// 断られるとみなす文の名指しは、前寄せした文（<paramref name="movedFirst"/>）が断られるとみなす文のときだけ行う。前寄せした文が必ず断られる文
-/// （<see cref="RefusalGrade.Certain"/>）なら、同期は先頭のその文で断られ、DDL が暗黙コミットされる方言でも先頭より前に流れる文は無いので
-/// 何も適用されない。後ろの断られるとみなす文まで流れることは無く、その前後の名指しは当たらない警告になるため名指ししない。前寄せした
-/// 断られるとみなす文そのもの（先頭の位置）も名指ししない（先頭より前に外れる制約は無い）。だから断られるとみなす文が 1 つだけの計画では
-/// 何も名指ししない。
+/// 断られるとみなす文の名指しは、必ず断られる文（<see cref="RefusalGrade.Certain"/>）を前寄せした計画では行わない。同期は先頭のその文で断られ、
+/// DDL が暗黙コミットされる方言でも先頭より前に流れる文は無いので何も適用されない。後ろの断られるとみなす文まで流れることは無く、その前後の
+/// 名指しは当たらない警告になる。前寄せした断られるとみなす文そのもの（連れて移した前提を含む先頭の位置）も名指ししない（先頭の側で外れるのは
+/// 利用者が選んだ削除だけ）。前提（<see cref="MoveFirstPrerequisites"/>）のために移さなかった文は、1 つだけでも名指しする。
 /// </para>
 /// <para>
 /// 範囲：制約を外す文の位置から、同じ対（<see cref="SyncStep.Pair"/>）を持つ付ける文まで（名前の変わる一意制約の作り直しも、
@@ -145,7 +144,7 @@ internal static class RefusableChangeNaming
     }
 
     /// <summary>
-    /// 名指しする断られるとみなす文（前寄せした文が断られるとみなす文のときだけ。前寄せした位置と既存の行で断られうる文の位置を除く）
+    /// 名指しする断られるとみなす文（必ず断られる文を前寄せした計画では空。前寄せした位置と既存の行で断られうる文の位置を除く）
     /// </summary>
     private static List<RefusableChange> PresumedAfterMoveFirst(
         PlanWalk walk,
@@ -154,15 +153,15 @@ internal static class RefusableChangeNaming
         RefusableChanges refusable
     )
     {
-        // 前寄せしたのが必ず断られる文なら同期は先頭で断られて何も適用されず、前寄せしていなければ断られるとみなす文は無い
-        if (movedFirst?.Grade != RefusalGrade.Presumed)
+        // 前寄せしたのが必ず断られる文なら、同期は先頭で断られて何も適用されない
+        if (movedFirst?.Grade == RefusalGrade.Certain)
         {
             return [];
         }
 
         // 前寄せした位置を除くのは守りで、今の計画器では当たらない：範囲は外す文より後ろから始まり、前寄せの組の中で後ろに前寄せした文を
         // 持つ外す文は、名指ししない利用者の選んだ削除だけ（付け直す削除は組の最後へ回り、2 つ以上なら作り直しを取り下げる）
-        var movedCount = movedFirst.Moved.Count;
+        var movedCount = movedFirst?.Moved.Count ?? 0;
         var refusableIndices = refusable
             .EmptyColumn.Concat(refusable.RowDependent)
             .Select(c => c.Index)
@@ -177,7 +176,7 @@ internal static class RefusableChangeNaming
     }
 
     /// <summary>利用者が選んだ削除か（作り直しを展開した削除でない、利用者の選んだ項目から来た文）</summary>
-    private static bool IsUserSelectedDrop(SyncStep step) =>
+    internal static bool IsUserSelectedDrop(SyncStep step) =>
         step.Origin is SelectedOrigin selected
         && selected.Item.Kind
             is not SchemaDiffKind.AlterForeignKey

@@ -77,6 +77,41 @@ public sealed class MatrixAxisGuardTests
     }
 
     [Fact(
+        DisplayName = "列の変更の総当たりの派生クラスは、作らない理由のある方言を除いて、方言の名前の正本と一対一に対応する"
+    )]
+    public void SyncColumnChangeDialects_CoverDialectNames()
+    {
+        const string rollsBack =
+            "DDL がトランザクションで巻き戻るので、列の変更が断られても DB は同期の前のまま残る。列の定義の組み直しは同期計画の総当たりが流す";
+
+        MatrixAxisGuard.DerivedClassesCover(
+            typeof(SyncColumnChangeTestsBase),
+            SyncColumnChangeTestsBase.DialectAxis,
+            DialectNames.All,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DialectNames.SqlServer] = rollsBack,
+                [DialectNames.PostgreSql] = rollsBack,
+                [DialectNames.Sqlite] = rollsBack,
+            }
+        );
+    }
+
+    [Fact(
+        DisplayName = "列の変更の総当たりの派生クラスが名乗る方言は、作る方言の部品の名前に一致する（Docker なし）"
+    )]
+    public void SyncColumnChangeDialects_DeclareTheirRealDialect() =>
+        MatrixAxisGuard.DeclaredValuesMatch(
+            typeof(SyncColumnChangeTestsBase),
+            SyncColumnChangeTestsBase.DialectAxis,
+            type =>
+                WithInstance<SyncColumnChangeTestsBase, string>(
+                    type,
+                    test => test.CreateDialect().Name
+                )
+        );
+
+    [Fact(
         DisplayName = "名前の総当たりの DDL の往復の派生クラスは、方言の名前の正本と一対一に対応する"
     )]
     public void NameFuzzDdlDialects_CoverDialectNames() =>

@@ -25,6 +25,9 @@ namespace QuickER.Tests.Cli;
 /// 入口が共有の書き方を通らずに自分で書くと（文字コード・生成器の呼び方を写すと）、この表の同じバイトの行が赤になる。
 /// </para>
 /// <para>
+/// 共有の書き方が書く中身は、生成器の出力そのものと比べる。MySQL だけは、1 行目の後に接続を UTF-8 にする文が 1 つ入る。
+/// </para>
+/// <para>
 /// 書く行は、GUI と MCP が手で書いた SQL の出力先も上書きすること、MCP の結果が使った方言（省略したときは図の対象 DBMS）と
 /// 出力先を名指しすること、一時ファイルを残さないことも見る。
 /// </para>
@@ -80,7 +83,13 @@ public class DdlEntranceTests
         }
         else
         {
-            expected.Should().StartWith(Encoding.UTF8.GetPreamble().Concat(Ascii(Header)));
+            // 中身は BOM と生成器の出力そのもの。MySQL だけは、1 行目の後・最初の文の前に接続を整える文が入る
+            var head = Header + Environment.NewLine + Environment.NewLine;
+            var body = provider.DdlGenerator.Build(diagram);
+            body.Should().StartWith(head).And.NotContain("SET NAMES");
+            expected
+                .Should()
+                .Equal(Utf8(head + SetupStatement(provider.Name) + body[head.Length..]));
 
             // 生成の日時を持たないので、もう一度書いても同じバイト
             DdlScriptFile.Write(provider, diagram, expectedPath);
@@ -820,6 +829,9 @@ public class DdlEntranceTests
             DdlExistingFile.None => null,
             DdlExistingFile.GeneratedWithBom => Generated(withBom: true),
             DdlExistingFile.GeneratedWithoutBom => Generated(withBom: false),
+            DdlExistingFile.GeneratedWithSetupStatement => Utf8(
+                Header + "\r\n\r\nSET NAMES utf8mb4;" + OldBody
+            ),
             DdlExistingFile.GeneratedHeaderWithTrailingSpaces => Utf8(Header + "   " + OldBody),
             DdlExistingFile.GeneratedThenHandEdited => Utf8(
                 Header + OldBody + "-- edited by hand\r\nALTER TABLE old_table ADD x int;\r\n"
@@ -838,7 +850,7 @@ public class DdlEntranceTests
                         Script = "ALTER TABLE [mine] ADD [x] int NULL;\r\n",
                         DatabaseType = "SQL Server",
                         DatabaseName = "shop",
-                        ManualRunNotes = [],
+                        ManualRunNotes = new() { Comments = [], SetupStatement = null },
                         ContainsDestructiveChanges = false,
                         Warnings = string.Empty,
                     }
@@ -846,6 +858,12 @@ public class DdlEntranceTests
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(existing), existing, null),
         };
+
+    /// <summary>DDL のファイルの最初の文の前に入る、接続を整える文と空行（テスト側の写し。要らない方言は空）</summary>
+    private static string SetupStatement(string dialect) =>
+        dialect == QuickER.Dialects.DialectNames.MySql
+            ? "SET NAMES utf8mb4;" + Environment.NewLine + Environment.NewLine
+            : string.Empty;
 
     /// <summary>上書きしてよい QuickER の DDL（1 行目が目印）</summary>
     private static byte[] Generated(bool withBom) =>

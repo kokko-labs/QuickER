@@ -36,7 +36,7 @@ public class MySqlSyncScriptBuilderTests
 
         // 実行時に列が無ければ失敗させる（説明・列順の同期は DO 0）
         sql.Should().Contain("IF(@exists = 0, 'QuickER sync: customer.name does not exist'");
-        sql.Should().NotContain("'DO 0'");
+        sql.Should().NotContain("IF(@exists = 0, 'DO 0'");
     }
 
     /// <summary>
@@ -226,17 +226,19 @@ public class MySqlSyncScriptBuilderTests
         sql.Should().Contain(expectedNameMatch);
         sql.Should().Contain($"s.TABLE_SCHEMA = {expectedSchema}");
         sql.Should().Contain("s.NON_UNIQUE = 1");
-        // 付け替える先は、索引の先頭の列を先頭に使うほかの外部キーの名前（名前順で最初）
+        // 索引に支えられている外部キーを、この表が子の側と、参照される親の側の両方で、同じスキーマから探す
         sql.Should()
             .Contain(
-                "k.REFERENCED_TABLE_NAME IS NOT NULL AND k.ORDINAL_POSITION = 1 "
-                    + "AND k.COLUMN_NAME = s.COLUMN_NAME "
-                    + "ORDER BY k.CONSTRAINT_NAME LIMIT 1) INTO @ix, @to"
+                $"WHERE k.TABLE_SCHEMA = {expectedSchema} AND k.TABLE_NAME = 'order' AND k.REFERENCED_TABLE_NAME IS NOT NULL"
+            );
+        sql.Should()
+            .Contain(
+                $"WHERE k.REFERENCED_TABLE_SCHEMA = {expectedSchema} AND k.REFERENCED_TABLE_NAME = 'order'"
             );
         sql.Should()
             .Contain(
                 "SET @sql = CASE WHEN @ix IS NULL THEN 'DO 0' "
-                    + $"WHEN @to IS NULL THEN CONCAT('ALTER TABLE {quotedChild} "
+                    + $"WHEN @needed = 0 THEN CONCAT('ALTER TABLE {quotedChild} "
                     + "DROP INDEX `', REPLACE(@ix, '`', '``'), '`') "
                     + "WHEN EXISTS (SELECT 1 FROM information_schema.STATISTICS x "
                     + $"WHERE x.TABLE_SCHEMA = {expectedSchema} "
