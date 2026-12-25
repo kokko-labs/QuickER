@@ -9,6 +9,8 @@
 - 確定値が正本で、`BindingXxx` はその表示投影。
   - Mapper の `ApplyToEditModel` は Entity の値を確定値プロパティへ直接代入する（そのため確定値の setter は `private` でなく `internal`）。
   - `RevertInput()` が入力文字列を確定値から導出する。入力文字列の再パースを経由しないので、`DateTime` の秒未満や `Kind` のように表示形式が表せないものが落ちない（無損失ロード）。
+- 確定値が変わったかの比べ方は `EditModelBaseCore.ConfirmedValueEquals` の 1 か所だけが持つ（型の既定の等値＋`DateTimeOffset` は値オブジェクトの中も時差まで）。生成の setter・`EditsMadeSinceApplied`・`RestoreEditsMadeSinceApplied`・主キーの打ち直しの判定が通す。`DateTimeOffset` の等値は瞬間だけを比べるので、素の等値へ戻すと、時差だけの編集が黙って捨てられる。decimal の綴り（`1.0` と `1.00`）・`DateTime` の Kind は列の値が同じなので変更に数えない。重複の検査は DB の一意制約と同じく瞬間で比べるので、ここを通さない。
+  - ガード：`CodegenCaseTests` の行 `exec-edit-model-stored-values*`（手順 `edit-model-offset-only-edit`）。mutation 実証済み（時差を比べない・値オブジェクトの中を見ない・3 か所を 1 つずつ素の等値へ戻すと赤）。
 - 行編集のキャンセル（`CancelEdit`）も確定値を正本にする。
   - `BeginEditCore` が確定値を基底の `_valueSnapshot`（`object?[]`・列テーブル順）へ、RowState を `_rowStateSnapshot` へ退避する。
   - `CancelEditCore` は確定値を内部セッターで戻し、`ExecuteRevert(RevertCore)` で入力文字列を導出し直す。取り消した入力が生んだエラーも `RevertCore` の `ClearInputErrors`（入力エラーの全枠）で消える。
@@ -33,6 +35,25 @@
   - エラーストアには触れない。行自身の `HasErrors` / `GetErrors` は残り、削除を取り消して行が復活すればエラーも検証対象へ戻る。マーク時にクリアする方式は、変換エラーがバインディング setter からしか再生成されないため「不正入力が画面に残ったまま Validate が true」の罠を再現する。
   - 保存に使われるのはキーだけなので、削除予定行の変換エラーが保存を恒久ブロックしてはならない（`EditModelUniquenessValidator` の `!IsRemoved` 除外と対称）。
   - ガード：`EditModelRemovedValidationTests`。
+
+### 別の親への移動
+
+- 保存済みの行を元の一覧から外して別の親の下へ入れたら、削除でなく移動として保存する。行は自分を削除として追跡している一覧を覚え（`_removalTrackers`）、親の下へ入れる口（一覧の挿入・置き換え・範囲の挿入・一覧ごとの代入〔`OwnerModel`〕・1 対 1 の代入〔`SetChild`〕）が、断りの検査の後に `CancelRemovals` で全部の追跡を解いて外す前の状態へ戻す。解かないと、行が `Removed` のまま新しい親の下に入り、画面には見えているのに次の保存が消す。検査の前に解くと、断られた手が元の一覧の削除を取り消す。
+- 先に別の親へ入れてから元の一覧で外す順も移動にする。一覧から出る口は全部 `IsHeldElsewhere`（持ち主が自分でなく、親を持つ）を先に聞き、当たれば手放すだけで、追跡も、今の持ち主と親の消去もしない（`StaysElsewhere`・`LetGo`）。1 対 1 の子も、親がまだ自分のときだけ親を消す。
+- 親を持たない一覧へ入れても移動とみなさない（追跡を残す）。外した行をごみ箱の一覧に並べる画面で、並べただけで削除が取り消されるのを防ぐ。
+- 親が変わった行は Updated にする（`CancelRemoval`・`SetParentModel`・`StaysElsewhere`）。印を付けないと、外部キーを直し忘れたとき、ほかに変更の無い保存は整合の検査の前に終わり、画面だけが移って何も知らされない。元の親へ戻した行は外す前の状態のまま。
+- 組み立ての後に移した行は、組み立てた場所の受け入れが決着させる（`src/QuickER.Runtime/CLAUDE.graph-save.md`「AcceptSaved」）。
+- 守っていない形：先に 1 対 1 の子の側を null にしてから別の親へ付けた行と、同じ親の 2 つの一覧の間の移動には Updated の印が付かない（外部キーを直せば、その編集で付く）。
+- ガード：`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`。mutation 実証済み。
+
+### 保存済みの行の主キー
+
+- 保存済みの行（`HasStoredRow`＝保存先の値を覚えていて、Added でも捨てる新しい行でもない）の主キーの打ち直しは、書く前に断る。主キーは UPDATE・DELETE の WHERE に今の値で入り SET には入らないので、通すと、打ち直した先のキーを持つ別の行を黙って書き換えるか消す。元のキーで更新する形にもしない（打ち直しが黙って捨てられるため）。
+  - 断る所は 2 つで、判定は `IsEditedKey` の 1 か所：保存用の組み立て（`MapperBaseCore` の `RememberApplied` → `RefuseEditedKey`。根・子・外した行・削除の印の行の全部が通る）と `ValidateSelf`（必須の枠に入れ、未入力のエラーが先。文は `EditModelMessages.StoredKeyEdited`）。`Validate` は削除の印の行を見ないので、組み立ての側は省けない。`Validate` の側を省くと、真を返した直後に組み立てが投げる。
+  - 比べるのは覚えた保存先の値（`_storedValues`）と確定値。複合主キーは全部の列、`byte[]` は内容、ほかは `ConfirmedValueEquals`（大文字小文字だけ・時差だけの違いも断る）。主キーの列は生成側が `EditModelColumn.IsPrimaryKey` で知らせる。
+- 画面に出ていた文字列へ打ち直せば、保存済みのキーそのものへ戻す。`RememberStoredValues` が主キーの入力の文字列も覚え（`_storedKeyInputs`）、`AcceptBindingInput` が、正規化した入力とその文字列を正規化したものが同じなら（`FindStoredKeyInput`）、変換せずに確定値を保存済みの値へ・入力を覚えた文字列へ戻し、その欄のエラーを消す。入力の変換は端の空白を落とし、2 桁の年のように値を言い切れない表示もあるので、変換に任せると、固定長で空白の詰まったキーに一度触れただけで（グリッドの確定が同じ文字列を書き戻すだけでも）元へ戻せず、保存を断り続ける。`IsEditedKey` の側を緩めると、空白の落ちたキーで行を探す。
+  - 当てないのは、主キーでない列・Added の行・読み込みと `RevertInput` の間。両方を正規化してから比べるので、`CustomizeInputNormalization` が空白を残す列では空白の違いも別のキーのまま。
+- ガード：`GeneratedRuntime/EditModelOps` の表明 13（どの列の後でも、キーを打ち直すと断り、戻すと組み立てられる）・`table:EditModelScenarios` の行（`key-edited-to-another-row-refused`・`key-edited-root-and-grandchild-refused`・`key-edited-validate`・`key-edited-new-row-free`・`key-edited-after-insert-refused`・`key-edited-between-build-and-accept`・`key-edited-accept-changes-takes-new-base`）・`CodegenCaseTests` の行 `exec-edit-model-stored-values*`（手順 `edit-model-stored-key-edited`・`edit-model-stored-key-restored`）。mutation 実証済み。
 
 ### エラーは 2 ストア・チェックごとに分離
 
@@ -115,9 +136,9 @@
   - 鍵の列は、親の表の主キーが 1 列なら関係に依らず主キー（判定は生成器の `ParentKeyColumnName`＝`RepositoryEntity.HasSinglePrimaryKey`）、主キーが 1 列でない親は関係の親側の列。生成の呼び出しは鍵の列の名前（`keyName`）と値の取り出しを渡し、表のキーは（型・鍵の列の名前・値）。
   - 主キーで引くので、同じ親の行を主キーへの関係と一意な列への関係の 2 本で指す子どうしは 1 つの EditModel を共有する。鍵の列の名前を表のキーに入れないと、違う列の値が偶然等しい別の親の行（主キー 5 の顧客と一意な列の値 5 の顧客）が 1 つの EditModel になり、画面が別の顧客を出す。主キーが 1 列でない親は関係の列で引くので、2 本の関係で同じ行を指しても別々の EditModel になる（docs に明記）。
   - 共有の表は **呼び出しの引数の `EditModelLoadContext` だけが持つ**（`[ThreadStatic]`・静的な場所に置かない）。引数なしの `CreateEditModel`・`CreateEditModels`・`ApplyToEditModel` は呼び出しごとに新しい表を作り、context を受ける多重定義は呼び出し側の表を使う。子の一覧の `CreateEditModels` と入れ子の親へ同じ context を渡す。静的に置くと、例外で終わった読み込みの表が次の読み込みへ残り、別々の読み込みが同じ親の EditModel を共有する。
-  - 親は自分の読み込みの前に表へ登録する（親から子へ戻るグラフをそこで止める）。
+  - 親は自分の読み込みの前に表へ登録する（親から子へ戻るグラフをそこで止める）。キーがまだ無い親（新しい行）は、実体の参照で別の表に登録する（`AddUnkeyedParent`）。登録しないと、親と子を両方向につないだ新しい実体の読み込みがスタックを使い切ってプロセスごと落ちる。
   - 親の EditModel は表示用で、子の `ApplyToEntity` は実体の親参照に触らない（親の編集は親の Repository でだけ保存する）。子の `HasChanges` に親の編集は数えない。
-- ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-equal-values-of-different-key-columns-not-shared`・`parent-same-key-column-shared`・`parent-child-save-does-not-write-parent`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）・`code-editmodel-parent-key-by-primary-key`（主キーへの 2 本の関係と一意な列への関係の 3 本とも主キーの名前で引き、主キーが 1 列でない親は関係の列で引く）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する・表のキーから鍵の列の名前を外す・主キーでなく関係の列を選ぶ、の各回で赤）。
+- ガード：`table:EditModelScenarios` の em-parent の行（`parent-shared-within-one-load`・`parent-shared-by-key-across-instances`・`parent-not-loaded-is-null`・`parent-separate-loads-are-not-shared`・`parent-nested-load-shares-each-level`・`parent-shared-with-explicit-context`・`parent-exception-leaves-nothing`・`parent-equal-values-of-different-key-columns-not-shared`・`parent-same-key-column-shared`・`parent-child-save-does-not-write-parent`・キーの無い親の `parent-unkeyed-*`）・`CodegenCaseTests` の行 `code-navigation-entity-editmodel-mapper-graph`（`CompleteLoad` の署名と、子の一覧・親へ context を渡す呼び出し）・`code-editmodel-parent-key-by-primary-key`（主キーへの 2 本の関係と一意な列への関係の 3 本とも主キーの名前で引き、主キーが 1 列でない親は関係の列で引く）。mutation 実証済み（表を引かない・表を呼び出しをまたいで静的に共有する・表のキーから鍵の列の名前を外す・主キーでなく関係の列を選ぶ、の各回で赤）。
 
 ### 自己参照の輪と親の親
 
@@ -129,7 +150,7 @@
   - 近道：入れ先がどの一覧・どの 1 対 1 の子にも入ったことが無ければ（`_everHeld` が偽）下を辿らない。足した子（`AddChild`・`AddChildren`）は入った印を残さないので、足した子を 1 度でも登録したプロセスでは近道を使わない（`_extraChildrenInUse`）。
   - 足した子の登録（`RegisterExtraChildren`）は、行をほかの行の下へ入れるときに、生成の子の登録より先に呼ばれうる。つながりの入れ先は `AddLink` の 1 か所で決め、生成の登録が済むまでは `_extraChildLinks` に控え、済んだ後は `_childLinks` へ直に足す。登録の途中で利用者のコードが自分の子を読むと、その時点で合流する。`_childLinks` を差し替えて登録を受けると、途中で読んだ行の子が全部つながりから落ち、子の変更が黙って保存されない。
   - 断る前に何も変えない。先に `Remove` した行は削除待ちのままなので、例外の文が、戻し方と外部キーでの移し方を書く。
-- 親の親：1 回の読み込みで共有した親の EditModel へ、別の実体が届いたとき、実体ごとに 1 回（`BeginFill`）、生成の `FillParents` が、まだ null の親参照だけを、外部キーが親のキーと合うときに補う（`ForeignKeyMatches`）。列の値・親の子の一覧は最初の実体のまま。
+- 親の親：1 回の読み込みで共有した親の EditModel へ、別の実体が届いたとき、実体ごとに 1 回（`BeginFill`）、生成の `FillParents` が、まだ null の親参照だけを、外部キーが親のキーと合うときに補う（`ForeignKeyMatches`）。列の値・親の子の一覧は最初の実体のまま。生成の `CompleteLoad` は、親を読んでいる途中で補われた親参照を null で上書きしない（`?? editModel.{親参照}`）。
 - 壊すと：輪を持つ EditModel の歩きがスタックを使い切ってプロセスごと落ちる（例外にならないので、利用者は捕まえられない）。補いを外すと、親の親の有無が行の並び順で変わり、外部キーを比べないと外部キーの違う古い親の親を出す。
 - 守っていない形：バッキングフィールドへ直に足した行、自分の上の行を足した子として返す partial、同じ一覧のインスタンスを 2 つの行に持たせる代入。
 - ガード：`table:EditModelScenarios` の em-ring の行（`load-ring-*`・`load-shared-row-not-ring`・`load-parent-returns-to-root`・`ring-*`）と em-parent の行（`parent-grandparent-*`・`parent-children-stay-first`）、`CodegenCaseTests` の行 `exec-edit-model-rings*`（1 対 1 の子・足した子・2 本の外部キー・実装先ごとの往復）。mutation 実証済み（入れる口 5 つの断り・手放す前の順・近道・外した行・足した子の登録 2 種・つながりの入れ先と合流・読み込みの道の出入り・補いの条件）。
@@ -150,12 +171,12 @@
 - 行の編集（`IEditableObject`）の印は `EditModelBaseCore` の `_editing` で、読み取り専用の `IsEditing` で公開する。印を書くのは `BeginEdit`・`EndEdit`・`CancelEdit` と内部の `AbandonRowEdit()` だけ（setter は持たない）。
   - 変わったときだけ `PropertyChanged`（`IsEditing`）を上げる。3 つのメソッドは、印をコアの前に書き（フックの中からの `BeginEdit` を空振りにする再入のガード）、通知はコアの後の `finally` で上げる。`BeginEdit` の通知を写しの前に上げると通知で変えた値が写しに入って `CancelEdit` で戻らず、`CancelEdit` の通知を復元の前に上げると、受け手は印が下りたのに編集中の値を見る。`finally` なので、フックが投げても印と通知が食い違わない。
   - `AbandonRowEdit()` は編集中のときだけ印を下ろして通知する（読み込み・受け入れのたびに通知を出さない）。
-- 写し（確定値と RowState）を古くする入口は、値を戻さずに行の編集を打ち切る：Mapper の読み込み（`ApplyToEditModel` の先頭の明示の `AbandonRowEdit()`）・書いた行の `AcceptSaved`（読み戻し `ReadBackSaved` の先頭）・`AcceptChanges`（先頭）・保存した削除を取り消した行の `AcceptSaved` が部分木を Added にする `MarkSubtreeAdded`（先頭）と、その下の削除の印のある行を捨てる新しい行にする `MarkDescendantAdded` の印のある腕（先頭）。どれも打ち切ってから状態を変える（`AcceptChanges` と同じ順）。子を受け入れる `AcceptChanges` は、単一の子（`ChildLink.ForSingle`）とコレクション（`EditModelCollection.AcceptChanges`）が子の `AcceptChanges` を呼ぶので、子は自分で打ち切る。打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す（`AcceptChanges` の後の `CancelEdit` が受け入れを取り消していた）。削除を取り消した行では、取り消しが Added を写しの Unchanged・Removed へ戻し、保存が消した行を次の保存が挿入しない（親の削除の下の印のある行は、捨てる新しい行の印が消えて Removed の削除になる）。
+- 写し（確定値と RowState）を古くする入口は、値を戻さずに行の編集を打ち切る：Mapper の読み込み（`ApplyToEditModel` の先頭の明示の `AbandonRowEdit()`）・書いた行の `AcceptSaved`（読み戻し `ReadBackSaved` の先頭）・`AcceptChanges`（先頭）・削除を保存した根と 1 対 1 の子の `SettleSavedDeletion`（先頭）・保存した削除を取り消した行の `AcceptSaved` が部分木を Added にする `MarkSubtreeAdded`（先頭）と、その下の削除の印のある行を捨てる新しい行にする `MarkDescendantAdded` の印のある腕（先頭）。どれも打ち切ってから状態を変える（`AcceptChanges` と同じ順）。子を受け入れる `AcceptChanges` は、単一の子（`ChildLink.ForSingle`）とコレクション（`EditModelCollection.AcceptChanges`）が子の `AcceptChanges` を呼ぶので、子は自分で打ち切る。打ち切らないと、後から届く `CancelEdit` が読み込んだ値・受け入れた状態を古い写しへ戻す（`AcceptChanges` の後の `CancelEdit` が受け入れを取り消していた）。削除を取り消した行では、取り消しが Added を写しの Unchanged・Removed へ戻し、保存が消した行を次の保存が挿入しない（親の削除の下の印のある行は、捨てる新しい行の印が消えて Removed の削除になる）。
 - 行が `EditModelCollection` を出る入口も打ち切る：`RemoveItem`（取り外した行）・`SetItem`（置き換えられた行）・`ClearItems`（今ある全部の行）が、削除追跡より前に `AbandonRowEdit()` を呼ぶ。DataGrid や CollectionView は編集中の行を取り外した後でその行の `CancelEdit` を呼ぶので、打ち切らないと取り消しが削除の印（追跡に載せた RowState）を写しの状態（Unchanged・Added）へ戻し、取り外した行が保存で消えずに残るか、新しい行が保存の組み立てに戻る。
 - 打ち切らない入口と理由：
   - `ExecuteLoad`・`BeginLoad`：`CancelEditCore` 自身が `BeginLoad` の中で写しを戻すので、ここで打ち切ると取り消しが壊れる。Mapper の読み込みは自分で先に打ち切る。
   - `MarkUnchanged` の直呼び・`MarkAdded`・`MarkRemoved`・`MarkUpdated`・`RowState` の setter：状態の素の操作で、行の編集の中で呼べば編集の一部（取り消しで戻るのが `IEditableObject` の意味）。受け入れの意味は呼ぶ側（`AcceptChanges`・`AcceptSaved`）が持つ。
-  - フックが飛ばした行・削除した行の `AcceptSaved`・子を受け入れない `AcceptChanges(false)` の子：状態を変えないので写しは古くならない。
+  - フックが飛ばした行（削除も）の `AcceptSaved`・子を受け入れない `AcceptChanges(false)` の子：状態を変えないので写しは古くならない。
   - `AcceptRemoved` 自身・`ClearItems` が追跡の行を元の状態へ戻す手・削除確定行がコレクションを出る受け入れ：もうコレクションの外の行で、取り外した時点で打ち切ってある。`AcceptRemoved` が追跡の行を Added にするのは `MarkSubtreeAdded` を通るので、取り外した後に始めた行の編集（コレクションの外の行でも `BeginEdit` は呼べる）はそこで打ち切る。
   - `RevertInput`：入力文字列だけを作り直し、写しが持つ確定値と RowState は変わらない。
 - ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`・`remove-abandons-saved-row`・`remove-abandons-new-row`・`remove-without-edit`・`replace-abandons-replaced-row`・`clear-abandons`・`view-edit-item-remove`＝ListCollectionView の EditItem の後の Remove・削除の取り消しの受け入れの `undo-delete-root-abandons`・`undo-delete-root-without-edit`・`undo-delete-child-abandons`・`undo-delete-child-without-edit`・`undo-delete-set-aside-abandons`・`undo-delete-descendant-abandons`・`undo-delete-descendant-without-edit`＝受け入れの後の `CancelEdit` と次の保存の店の行まで見る）・`GeneratedRuntime/EditModelOps`（取り外しの手の後の CancelEdit を画面の意図のモデルと照らす）。mutation 実証済み（打ち切り 3 か所・削除の取り消しの 2 か所・取り外しの 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。

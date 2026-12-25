@@ -51,6 +51,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Raw SQL on Oracle fails when a `:name` in the SQL has no property of that name** — Values were bound by position, so `WHERE k = :p0` with `new { id = 1 }` and the quoted `:"name"` happened to work. Use the same name on both sides and leave the marker unquoted
 - **The QuickER repositories refuse a string whose excess over a `varchar` or `char` column is full-width spaces, when the column's collation has that character** — On SQL Server, every write but `BulkInsertAsync` dropped the excess without telling you. A column of code page 1252 still stores the value without the excess
 - **Raw SQL on SQLite refuses a `ulong` argument beyond the range of `long`** — It was sent as a negative number and silently matched the wrong rows or none. The message gives the two ways to pass such a value
+- **Editing the primary key of a saved row on screen is now refused before the save** — `Validate()` returns false, and building the graph to save throws an `InvalidOperationException`. Before, the save overwrote or deleted another row that had the edited key, so to change a key, delete the row and add a new one
 
 #### Diagram editing
 
@@ -84,6 +85,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The SQLite repositories read `ulong` and long `decimal` columns alike in every method** — An entity with a `ulong` beyond the range of `long` could not be read, and some methods rounded a `decimal` to 15 digits while `GetByIdAsync` did not
 - **The QuickER repositories keep the characters of a `varchar`, `char` or `text` column whose collation differs from the SQL Server database's** — All but `BulkInsertAsync` stored `日本` as `??`. A row whose key is stored as `??` is no longer found by the original text, so correct such keys, and declare the column as `nvarchar` if it has to hold characters outside its code page
 - **A condition of a QuickER repository can call `Contains` on a captured array in a part that reads no column** — `x => roles.Contains(role) && x.Id > 1` threw an exception when compiled with C# 14, and so did other calls that take a span, and `EF.Parameter`
+- **An edit model row moved to another parent is no longer deleted by the next save** — Taking it out of its collection and adding it to another parent's collection is saved as a move. Change the foreign key column to the new parent's key as well (a save that still holds the old key is refused before anything is written)
+- **Saving edit models one row at a time no longer loses the pending deletion of another row** — When a new row waiting for its save was removed on screen and the save of a different row was accepted first, the removed row could stay in the database
+- **`MarkAdded()` on a root or a one-to-one child whose deletion was saved now inserts the rows below it too** — Before, those rows were not inserted. When the deletion was saved during a row edit, a later `CancelEdit` no longer puts the deleted row back to its saved state
+- **An edit that changes only the offset of a `DateTimeOffset` column is now saved** — Both values are the same instant, so the edit was dropped as no change
+- **Loading a new parent and child without keys that refer to each other into edit models no longer crashes the process** — The same parent shares one edit model even without a key
 
 #### Diagram editing
 

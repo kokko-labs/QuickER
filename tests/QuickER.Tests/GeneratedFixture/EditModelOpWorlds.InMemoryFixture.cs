@@ -83,6 +83,9 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
             case EmMove.CancelEdit:
                 _target.CancelEdit();
                 return;
+            case EmMove.MarkTargetAdded:
+                _target.MarkAdded();
+                return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step.Move, null);
         }
@@ -98,6 +101,13 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
             _target.CustomerId,
             _target.RowState
         );
+
+    /// <inheritdoc/>
+    public string TargetKeyInput
+    {
+        get => _target.BindingProfileId;
+        set => _target.BindingProfileId = value;
+    }
 
     /// <inheritdoc/>
     public object BuildForSave() => _mapper.CreateEntity(_root, includeRemoved: true);

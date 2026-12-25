@@ -52,6 +52,7 @@ internal static partial class CodegenCases
                     EditModelRing_Check("edit-model-ring-single-load", "SingleLoad"),
                     EditModelRing_Check("edit-model-ring-single-refuse", "SingleRefuse"),
                     EditModelRing_Check("edit-model-ring-single-swap", "SingleSwap"),
+                    EditModelRing_Check("edit-model-two-lists-of-one-parent", "TwoLists"),
                     EditModelRing_StoresAgree(),
                     EditModelRing_Check("edit-model-ring-extra-children", "ExtraChildren"),
                     EditModelRing_Check(
@@ -364,6 +365,23 @@ internal static partial class CodegenCases
                             entity.Pal!.RowState = RowState.Unchanged;
                             mapper.AcceptSaved(lower, entity);
                             Same(problems, "受け入れた後の変更", lower.HasGraphChanges(), false);
+                            return problems;
+                        }
+
+                        public static List<string> TwoLists()
+                        {
+                            // 同じ親への 2 本の外部キーの一覧の間で行を移す：元の一覧から外しても、移した先に変更なしのまま残る
+                            var problems = new List<string>();
+                            var order = new OrderMapper().CreateEditModel();
+                            var row = new LineEntity { RowState = RowState.Unchanged };
+                            var line = new LineMapper().CreateEditModel(row);
+                            order.LinesByOrder.Add(line);
+                            order.LinesBySourceOrder.Add(line);
+                            order.LinesByOrder.Remove(line);
+                            Same(problems, "移した行の状態", line.RowState, RowState.Unchanged);
+                            Same(problems, "移した行の親", ReferenceEquals(line.ParentModel, order), true);
+                            Same(problems, "移した先の一覧", order.LinesBySourceOrder.Contains(line), true);
+                            Same(problems, "元の一覧の削除待ち", order.LinesByOrder.RemovedItems.Count, 0);
                             return problems;
                         }
 

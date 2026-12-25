@@ -151,11 +151,12 @@ internal static class EditModelOpGroups
             EmTargetKind.Element,
             NewOrigin: false,
             HasParentMove: false,
-            CustomerListLayout(),
-            () => new GeneratedQueryFixture.EditModelOpCustomerListWorld()
+            CustomerListLayout(newTarget: false),
+            () => new GeneratedQueryFixture.EditModelOpCustomerListWorld(newTarget: false)
         )
         {
             HasDescendantMoves = true,
+            IsRootCollection = true,
 
             // 削除を保存した顧客を戻した部分木の 2 回目の保存：印の注文を MarkAdded せずに・MarkAdded して・印の注文の下に印の明細・
             // 印の無い子孫だけ、と戻した子の取り外し
@@ -168,13 +169,32 @@ internal static class EditModelOpGroups
                 "customer-collection-saved/RM/none/AcceptSaved/Target,RC",
             ],
         },
+        new(
+            "customer-collection-new",
+            EmTargetKind.Element,
+            NewOrigin: true,
+            HasParentMove: false,
+            CustomerListLayout(newTarget: true),
+            () => new GeneratedQueryFixture.EditModelOpCustomerListWorld(newTarget: true)
+        )
+        {
+            HasDescendantMoves = true,
+            IsRootCollection = true,
+
+            // 組み立ての後に外した・印を付けた新しい顧客が、ほかの顧客だけの保存の受け入れで決着しない（自分の保存の受け入れまで待つ）
+            RequiredRunIds =
+            [
+                "customer-collection-new/none/A-RM/AcceptSavedInTwoSaves/None",
+                "customer-collection-new/none/A-MR/AcceptSavedInTwoSaves/None",
+            ],
+        },
     ];
 
     /// <summary>
-    /// 3 階層の世界を根のコレクションで読んだ最初の行（一覧の顧客 1・注文 100〔明細 1000・1001〕と 101。対象は顧客 1、子孫への手は
-    /// 注文 100 と明細 1000 に当たる）
+    /// 3 階層の世界を根のコレクションで読んだ最初の行（一覧の顧客 1・注文 100〔明細 1000・1001〕と 101、子の無い顧客 2。対象は顧客 1 で、
+    /// 子孫への手は注文 100 と明細 1000 に当たる。新しい対象の群は、保存していない顧客 900・注文 900・明細 900 を足して対象にする）
     /// </summary>
-    private static EmLayout CustomerListLayout()
+    private static EmLayout CustomerListLayout(bool newTarget)
     {
         var list = EmLayout.IdOf(CustomerList, 0);
         var customer = EmLayout.IdOf(Customers, 1);
@@ -184,6 +204,15 @@ internal static class EditModelOpGroups
         {
             new(list, CustomerList, 0, null, EmRowKind.List, "", Stored: false),
             new(customer, Customers, 1, list, EmRowKind.Element, "s1", Stored: true),
+            new(
+                EmLayout.IdOf(Customers, 2),
+                Customers,
+                2,
+                list,
+                EmRowKind.Element,
+                "s2",
+                Stored: true
+            ),
             new(order, Orders, 100, customer, EmRowKind.Element, "s100", Stored: true),
             new(
                 EmLayout.IdOf(Orders, 101),
@@ -206,13 +235,28 @@ internal static class EditModelOpGroups
             ),
         };
 
+        if (newTarget)
+        {
+            customer = EmLayout.IdOf(Customers, NewKey);
+            order = EmLayout.IdOf(Orders, NewKey);
+            line = EmLayout.IdOf(Lines, NewKey);
+            rows.Add(
+                new(customer, Customers, NewKey, list, EmRowKind.Element, "n900", Stored: false)
+            );
+            rows.Add(
+                new(order, Orders, NewKey, customer, EmRowKind.Element, "n900", Stored: false)
+            );
+            rows.Add(new(line, Lines, NewKey, order, EmRowKind.Element, "n900", Stored: false));
+        }
+
         return new EmLayout(
             rows,
             customer,
             Customers,
             [Customers, Orders, Lines],
             ChildId: order,
-            GrandchildId: line
+            GrandchildId: line,
+            ParentComparedTable: Lines
         );
     }
 
@@ -280,7 +324,9 @@ internal static class EditModelOpGroups
             target,
             targetTable,
             targetTable == Customers ? [Customers, Orders, Lines] : [Orders, Lines],
-            ChildId: targetTable == Customers ? order : null
+            ChildId: targetTable == Customers ? order : null,
+            ParentComparedTable: Lines,
+            MoveParentIds: targetTable == Lines ? [order, EmLayout.IdOf(Orders, 101)] : null
         );
     }
 

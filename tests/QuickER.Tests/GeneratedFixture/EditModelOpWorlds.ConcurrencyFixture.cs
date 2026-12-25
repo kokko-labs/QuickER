@@ -61,6 +61,13 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
         );
 
     /// <inheritdoc/>
+    public string TargetKeyInput
+    {
+        get => _target.BindingNoteId;
+        set => _target.BindingNoteId = value;
+    }
+
+    /// <inheritdoc/>
     public object BuildForSave() => _mapper.CreateEntity(_root, includeRemoved: true);
 
     /// <inheritdoc/>

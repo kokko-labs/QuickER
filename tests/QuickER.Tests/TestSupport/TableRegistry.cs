@@ -27,7 +27,7 @@ internal static class TableRegistry
     [
         new(
             "EditModelScenarios",
-            "生成した EditModel・Mapper の決まった形のシナリオ（書式・空欄・範囲の削除・Removed・Mapper の null・兄弟・DB のエラー・入力のエラーの枠・親参照の読み込み・自己参照の輪・画面専用の項目・setter の助けと生成の setter の一致）",
+            "生成した EditModel・Mapper の決まった形のシナリオ（書式・空欄・範囲の削除・Removed・Mapper の null・兄弟・DB のエラー・入力のエラーの枠・親参照の読み込み・自己参照の輪・保存に入った行だけの受け入れ・親の間の移動・保存済みの行の主キーの打ち直し・画面専用の項目・setter の助けと生成の setter の一致）",
             [
                 Fixture + "EditModelScenarios.BinaryVoFixture.cs",
                 Fixture + "EditModelScenarioRows.BinaryVoFixture.cs",
@@ -35,11 +35,14 @@ internal static class TableRegistry
                 Fixture + "EditModelScenarioRows.GeneratedFixture.cs",
                 Fixture + "EditModelScenarioRows.InMemoryFixture.cs",
                 Fixture + "EditModelScenarioRows.InMemoryFixture.Helpers.cs",
+                Fixture + "EditModelScenarioRows.InMemoryFixture.SavedRows.cs",
                 Fixture + "EditModelHelperParity.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.Parents.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.ParentFill.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.Rings.cs",
+                Fixture + "EditModelScenarioRows.QueryFixture.SavedRows.cs",
+                Fixture + "EditModelScenarioRows.QueryFixture.StoredKeys.cs",
                 Fixture + "EditModelScenarioRows.QueryFixture.Display.cs",
                 Fixture + "EditModelScenarios.GeneratedFixture.cs",
                 Fixture + "EditModelScenarios.InMemoryFixture.cs",

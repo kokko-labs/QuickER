@@ -507,7 +507,7 @@ EditModelMessages.ParseFailed = static (propertyName, displayName, inputValue, t
 | static クラス | メンバー | 第 1 引数 |
 |---|---|---|
 | `ValueObjectValidationMessages` | `MaxLengthExceeded` / `ScaleExceeded` / `PrecisionExceeded` / `ValueRequired` / `DigitsExceeded` / `OutOfRange` / `InvalidCharacters` / `InvalidEmailAddress` / `InputNotConvertible` / `ValueNotDeclared` | 表示名 |
-| `EditModelMessages` | `Required` / `ParseFailed` / `DuplicateValue` / `JoinValueObjectErrors` | 前 3 つは確定値プロパティ名（複合制約は名前の並び） |
+| `EditModelMessages` | `Required` / `StoredKeyEdited` / `ParseFailed` / `DuplicateValue` / `JoinValueObjectErrors` | 前 4 つは確定値プロパティ名（複合制約は名前の並び） |
 | `GeneratedDisplayNames` | `Resolve` | メンバー名（Entity・EditModel プロパティ・値オブジェクトすべての表示名解決に使われます） |
 
 個別の partial フックは、値オブジェクト側が `OnValidate`（ほかに前述の `GetDefinedInstance` / `ConvertCustomInput`）、EditModel 側は意味系のみ（`OnValidate` / `OnBeginEdit` / `OnEndEdit` / `OnCancelEdit` / `On{Property}Changing` / `Changed`・画面専用の項目の `CollectViewOnlyColumns`）です。

@@ -10,7 +10,7 @@ namespace QuickER.Tests.GeneratedFixture;
 /// 段 1（組み立ての前）の手は、コレクションの群が <see cref="Edit"/>・<see cref="MarkRemoved"/>・<see cref="Remove"/>・
 /// <see cref="Replace"/>・<see cref="ReplaceWithSelf"/>・<see cref="Restore"/>・<see cref="AddRangeRestore"/>・<see cref="InsertRangeTwice"/>・
 /// <see cref="Clear"/>・<see cref="BeginEditCancel"/>・
-/// <see cref="BeginRemoveCancel"/>・<see cref="BeginMark"/>（孫の群は <see cref="RemoveParent"/> も）、単一の子の群が <see cref="Edit"/>・
+/// <see cref="BeginRemoveCancel"/>・<see cref="BeginMark"/>（孫の群は <see cref="RemoveParent"/>・<see cref="MoveToOtherParent"/>・<see cref="AddToOtherParentThenRemove"/> も）、単一の子の群が <see cref="Edit"/>・
 /// <see cref="MarkRemoved"/>・<see cref="Detach"/>・<see cref="Replace"/>・<see cref="Restore"/>・<see cref="BeginEditCancel"/>・
 /// <see cref="BeginDetachCancel"/>・<see cref="BeginMark"/>、根の群が <see cref="Edit"/>・<see cref="MarkRemoved"/>・
 /// <see cref="BeginEditCancel"/>・<see cref="BeginMark"/>・<see cref="RemoveChild"/>（根の注文 100 を外す）。
@@ -23,13 +23,15 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <para>
 /// 段 2（組み立てと保存の間・保存と受け入れの間）の手は <see cref="DisplayBuild"/>・<see cref="SaveBuild"/>・<see cref="Edit"/>・
 /// <see cref="MarkRemoved"/>・<see cref="Remove"/>（単一の子の群は null の代入）・<see cref="Restore"/>・<see cref="CancelEdit"/>
-/// （根の群は外す手と戻す手を持たない）・<see cref="EditUnconvertible"/>・<see cref="EditUnpromoted"/>（昇格させない列を持つ群だけ）。
+/// （根の群は外す手と戻す手を持たない）・<see cref="EditUnconvertible"/>・<see cref="EditUnpromoted"/>（昇格させない列を持つ群だけ）・
+/// <see cref="MoveToOtherParent"/>・<see cref="AddToOtherParentThenRemove"/>（孫の群だけ）。
 /// 位置 F・R（保存が投げた後）は、組み立てる手と昇格させない列の編集の代わりに <see cref="Clear"/>（コレクションの群だけ）と
 /// <see cref="BeginEditCancel"/> を持ち、変換できない入力は組み立て直しの前の入力として持つ。
 /// </para>
 /// <para>
 /// 段 4 の戻しの後の手は、戻した対象が捨てる行のときの <see cref="MarkTargetAdded"/> と、子孫を持つ要素の群だけが持つ
-/// <see cref="MarkChildAdded"/>・<see cref="RemoveChild"/>（戻した対象の子へ当てる）。
+/// <see cref="MarkChildAdded"/>・<see cref="RemoveChild"/>（戻した対象の子へ当てる）。画面に残る対象には、戻しなしで、受け入れの時点で
+/// 行の編集が開いていた列の <see cref="CancelEdit"/> と、削除を保存した根・単一の子の <see cref="MarkTargetAdded"/> を当てる。
 /// </para>
 /// </remarks>
 internal enum EmMove
@@ -108,7 +110,9 @@ internal enum EmMove
     /// <summary>コレクションにある対象を、インデクサで同じ位置へ置き直す（段 1 の手。対象がコレクションにあるときだけ呼べる）</summary>
     ReplaceWithSelf,
 
-    /// <summary>戻した対象に MarkAdded（段 4 の戻しの後の手。捨てる行として戻った対象を、下の印の無い行ごと挿入し直す）</summary>
+    /// <summary>
+    /// 対象に MarkAdded（段 4 の手。捨てる行として戻った対象と、削除を保存して画面に残る根・単一の子を、下の印の無い行ごと挿入し直す）
+    /// </summary>
     MarkTargetAdded,
 
     /// <summary>
@@ -118,6 +122,16 @@ internal enum EmMove
 
     /// <summary>対象を 2 回並べた並びを InsertRange で先頭へ入れる（段 1 の手。対象がコレクションにあってもなくても断られる）</summary>
     InsertRangeTwice,
+
+    /// <summary>
+    /// 対象をもう一方の親（注文 100 と 101）へ移す（段 1・段 2 の手。コレクションにあれば外し、外部キーを直して移した先へ Add する）
+    /// </summary>
+    MoveToOtherParent,
+
+    /// <summary>
+    /// 対象をもう一方の親へ先に足し、その後で元の親のコレクションから外す（<see cref="MoveToOtherParent"/> と同じ結果になる。段 1・段 2 の手）
+    /// </summary>
+    AddToOtherParentThenRemove,
 }
 
 /// <summary>段 2 の手を置く位置</summary>
@@ -156,6 +170,12 @@ internal enum EmAccept
     /// AcceptSaved の引数で渡す）
     /// </summary>
     AcceptSavedSkippingDeletes,
+
+    /// <summary>
+    /// 1 回の組み立てを 2 回に分けて保存する：対象でない要素の実体を先に保存して AcceptSaved で受け入れ、その後に対象の実体を保存して
+    /// AcceptSaved で受け入れる（根のコレクションの群だけ。段 2 の位置 B の手は、2 回目の保存と受け入れの間に置く）
+    /// </summary>
+    AcceptSavedInTwoSaves,
 }
 
 /// <summary>段 4（受け入れの後）の戻し</summary>
@@ -209,6 +229,9 @@ internal sealed record EmGroup(
     /// </summary>
     public bool HasUnpromotedColumn { get; init; }
 
+    /// <summary>根のコレクションの群か（段 3 の <see cref="EmAccept.AcceptSavedInTwoSaves"/> を持つ）</summary>
+    public bool IsRootCollection { get; init; }
+
     /// <summary>生成器が必ず作る列の Id（作らなくなると群のテストが名指しで赤にする）</summary>
     public IReadOnlyList<string> RequiredRunIds { get; init; } = [];
 
@@ -251,8 +274,14 @@ internal static class EditModelOpVocabulary
         EmMove.BeginMark,
     ];
 
-    /// <summary>孫の段 1 の手（要素の手に親を外す手を足す）</summary>
-    public static IReadOnlyList<EmMove> Grandchild { get; } = [.. Collection, EmMove.RemoveParent];
+    /// <summary>孫の段 1 の手（要素の手に、親を外す手ともう一方の親へ移す手を足す）</summary>
+    public static IReadOnlyList<EmMove> Grandchild { get; } =
+    [
+        .. Collection,
+        EmMove.RemoveParent,
+        EmMove.MoveToOtherParent,
+        EmMove.AddToOtherParentThenRemove,
+    ];
 
     /// <summary>子孫を持つ要素の段 1 の手（要素の手に子孫の削除の印を足す）</summary>
     public static IReadOnlyList<EmMove> ElementWithDescendants { get; } =
@@ -279,7 +308,7 @@ internal static class EditModelOpVocabulary
 
     /// <summary>
     /// 段 2 の位置 A・B の手（<see cref="EmMove.Remove"/> は単一の子の群では null の代入。<see cref="EmMove.EditUnpromoted"/> は
-    /// 昇格させない列を持つ群だけ）
+    /// 昇格させない列を持つ群だけ、<see cref="EmMove.MoveToOtherParent"/>・<see cref="EmMove.AddToOtherParentThenRemove"/> は孫の群だけ）
     /// </summary>
     public static IReadOnlyList<EmMove> Stage2 { get; } =
     [
@@ -292,6 +321,8 @@ internal static class EditModelOpVocabulary
         EmMove.CancelEdit,
         EmMove.EditUnconvertible,
         EmMove.EditUnpromoted,
+        EmMove.MoveToOtherParent,
+        EmMove.AddToOtherParentThenRemove,
     ];
 
     /// <summary>位置 F（保存が投げた後・組み立て直す前）の手（手なしは組み立て直すだけ。組み立て直しは位置 F に含まれる）</summary>
@@ -313,6 +344,7 @@ internal static class EditModelOpVocabulary
         EmMove.Clear,
         EmMove.BeginEditCancel,
         EmMove.EditUnconvertible,
+        EmMove.MoveToOtherParent,
     ];
 
     /// <summary>
@@ -325,7 +357,9 @@ internal static class EditModelOpVocabulary
                 or EmMove.MarkRemoved
                 or EmMove.Remove
                 or EmMove.Restore
-                or EmMove.CancelEdit;
+                or EmMove.CancelEdit
+                or EmMove.MoveToOtherParent
+                or EmMove.AddToOtherParentThenRemove;
 
     /// <summary>次元表の水準の名前</summary>
     public static string LevelOf(EmMove move) =>
@@ -357,6 +391,8 @@ internal static class EditModelOpVocabulary
             EmMove.MarkTargetAdded => "MT",
             EmMove.AddRangeRestore => "AR",
             EmMove.InsertRangeTwice => "IT",
+            EmMove.MoveToOtherParent => "MV",
+            EmMove.AddToOtherParentThenRemove => "MF",
             _ => throw new ArgumentOutOfRangeException(nameof(move), move, null),
         };
 
@@ -385,7 +421,7 @@ internal static class EditModelOpVocabulary
 /// <param name="Stage2Move">段 2 の手</param>
 /// <param name="Accept">段 3 の受け入れ</param>
 /// <param name="Restore">段 4 の戻し</param>
-/// <param name="AfterRestore">段 4 の戻しの後の手（手なしは <see cref="EmMove.None"/>）</param>
+/// <param name="AfterRestore">段 4 の戻しの後の手（戻しなしなら受け入れの後の手。手なしは <see cref="EmMove.None"/>）</param>
 internal sealed record EmRun(
     EmGroup Group,
     EmMove Move1,
@@ -447,8 +483,8 @@ internal sealed record EmRun(
 /// <summary>
 /// EditModel の操作の列の生成器（種を使わない決定的な総当たり）：群ごとに、段 1 の 0〜2 手 × 段 2 × 段 3 の全積から、
 /// 次元表の <c>isValid</c>（型として呼べない組）と作らない形の宣言（<see cref="EditModelOpSequenceNotGenerated"/>）に当たる組を外し、
-/// 段 4 は判定役が受け入れの後に画面の外の行があると答えた列だけ戻しの列を足し（受け入れが断られる列には足さない）、対象を戻した列に、判定役が
-/// 戻しの後に当てられると答えた手（<see cref="EmOracle.MovesAfterRestore"/>）の列を足す
+/// 段 4 は判定役が受け入れの後に画面の外の行があると答えた列だけ戻しの列を足し（受け入れが断られる列には足さない）、対象を戻した列と、対象が
+/// 画面に残る列に、判定役が当てられると答えた手（<see cref="EmOracle.MovesAfterRestore"/>）の列を足す
 /// </summary>
 internal static class EditModelOpSequence
 {
@@ -500,25 +536,27 @@ internal static class EditModelOpSequence
                         yield return run;
 
                         // 受け入れが断られる列（保存した実体が最後の組み立てでない）は段 4 を持たない（作らない形 restore-after-refused-accept）
-                        var restore = RefusesAccept(run)
-                            ? EmRestore.None
-                            : EmOracle.RestoreAfterAccept(run);
-
-                        if (restore != EmRestore.None)
+                        if (RefusesAccept(run))
                         {
-                            var restored = run with { Restore = restore };
-                            yield return restored;
+                            continue;
+                        }
 
-                            // 戻しの後の手（戻した対象と、子孫への手を持つ群の対象の子への手）は、対象を戻した列だけに足す
-                            if (restore == EmRestore.Target)
+                        var restored = run with { Restore = EmOracle.RestoreAfterAccept(run) };
+
+                        if (restored.Restore != EmRestore.None)
+                        {
+                            yield return restored;
+                        }
+
+                        // 段 4 の手（対象と、子孫への手を持つ群の対象の子への手）は、対象が画面にある列（戻した列と、残った列）だけに足す
+                        if (restored.Restore != EmRestore.Parent)
+                        {
+                            foreach (var after in EmOracle.MovesAfterRestore(restored))
                             {
-                                foreach (var after in EmOracle.MovesAfterRestore(restored))
+                                yield return restored with
                                 {
-                                    yield return restored with
-                                    {
-                                        AfterRestore = after,
-                                    };
-                                }
+                                    AfterRestore = after,
+                                };
                             }
                         }
                     }

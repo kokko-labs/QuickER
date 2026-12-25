@@ -57,6 +57,14 @@ internal interface IEditModelOpWorld
     /// <param name="deletionsSkipped">保存のフックが削除を飛ばしたか（根の削除を飛ばしたことを AcceptSaved の引数で渡す）</param>
     void AcceptSaved(object graph, bool deletionsSkipped);
 
+    /// <summary>
+    /// 組み立てた根のコレクションの実体を、対象の実体と、対象でない実体に分ける（段 3 の <see cref="EmAccept.AcceptSavedInTwoSaves"/>。
+    /// 根のコレクションの世界だけが持つ）
+    /// </summary>
+    /// <param name="graph">組み立てた根の実体の並び</param>
+    (object Others, object Target) SplitByTarget(object graph) =>
+        throw new NotSupportedException("根のコレクションの世界だけが、保存を 2 回に分けられる");
+
     /// <summary>根の AcceptChanges で全部を受け入れる</summary>
     void AcceptChanges();
 
@@ -84,6 +92,9 @@ internal interface IEditModelOpWorld
     /// 入力の列へ書く）
     /// </summary>
     EmInputObservation ObserveInput();
+
+    /// <summary>対象の行の主キーの入力文字列（表明 13 が打ち直して戻す）</summary>
+    string TargetKeyInput { get; set; }
 }
 
 /// <summary>対象の入力の列と行の状態の観測</summary>
@@ -188,6 +199,12 @@ internal static class EmCheck
     /// <see cref="InvalidOperationException"/> を投げ、HasGraphChanges・RemovedItems・画面にある行の並び・店を変えない
     /// </summary>
     public const string RefusedRestore = "refused-restore";
+
+    /// <summary>
+    /// 表明 13：対象の主キーをほかの行のキー・無いキーへ打ち直すと、店にあって保存に入る行なら保存用の組み立てが
+    /// <see cref="InvalidOperationException"/> で断り、店に無い行と保存に入らない行なら断らない。元のキーへ戻せば組み立てられる
+    /// </summary>
+    public const string KeyEdit = "key-edit";
 }
 
 /// <summary>位置 F の保存で、世界の Before フックが投げる例外（保存の失敗を作る）</summary>
@@ -231,6 +248,11 @@ internal sealed record EmViolation(EmRun Run, string Check, int Round, string De
 /// <para>
 /// 段 2（B）が保存用の組み立てをもう一度行い、受け入れが AcceptSaved の列は、保存した実体の受け入れが断られることを表明 6 で確かめ、
 /// 最後の組み立ての実体で受け入れ直して止める。段 3 が削除を飛ばす保存の列も同じ。
+/// </para>
+/// <para>
+/// 段 3 が 2 回に分ける保存の列は、1 つの組み立てのうち対象でない実体を先に保存して受け入れ、続けて対象の実体を保存する。店の比較と
+/// 段 2（B）と受け入れの後の表明は、2 回目の保存の後に、1 回で保存した列と同じ期待で行う（最初の受け入れが、保存に入っていない対象を
+/// 決着させると、ここで食い違う）。
 /// </para>
 /// <para>
 /// 判定役が断りを期待した手（同じインスタンスを 2 つの位置に入れる Add・範囲の操作）は、どの段でも、投げて何も変えないことを表明 12 で確かめ、
@@ -284,6 +306,11 @@ internal static class EditModelOpRunner
         if (RemovedStateProblem(world) is { } stage1Removed)
         {
             return Fail(EmCheck.RemovedState, 0, stage1Removed);
+        }
+
+        if (ChecksStage1KeyEdit(run) && Stage1KeyEditProblem(run) is { } stage1Key)
+        {
+            return Fail(EmCheck.KeyEdit, 0, stage1Key);
         }
 
         object graph;
@@ -381,9 +408,19 @@ internal static class EditModelOpRunner
             return Fail(EmCheck.Move, 1, Describe(ex));
         }
 
+        // 受け入れへ渡す実体（2 回に分ける保存では、2 回目に保存した対象の実体だけ）
+        var saved = graph;
+
         try
         {
-            if (skipsDeletes)
+            if (run.Accept == EmAccept.AcceptSavedInTwoSaves)
+            {
+                (var others, saved) = world.SplitByTarget(graph);
+                await world.SaveAsync(others);
+                world.AcceptSaved(others, deletionsSkipped: false);
+                await world.SaveAsync(saved);
+            }
+            else if (skipsDeletes)
             {
                 await world.SaveSkippingDeletesAsync(graph);
             }
@@ -429,7 +466,7 @@ internal static class EditModelOpRunner
         if (run.Accept != EmAccept.AcceptChanges && !ReferenceEquals(latest, graph))
         {
             return
-                await RefusedAcceptProblemAsync(world, oracle, graph, latest, skipsDeletes)
+                await RefusedAcceptProblemAsync(world, oracle, saved, latest, skipsDeletes)
                     is { } refused
                 ? Fail(refused.Check, 1, refused.Detail)
                 : null;
@@ -443,7 +480,7 @@ internal static class EditModelOpRunner
             }
             else
             {
-                world.AcceptSaved(graph, skipsDeletes);
+                world.AcceptSaved(saved, skipsDeletes);
             }
         }
         catch (Exception ex)
@@ -539,7 +576,78 @@ internal static class EditModelOpRunner
             return Fail(accepted2.Check, 2, accepted2.Detail);
         }
 
-        return null;
+        // 世界はここで捨てるので、打ち直しが行を更新の印にしてもほかの表明へ響かない
+        return KeyEditProblem(world, oracle) is { } keyEdit
+            ? Fail(EmCheck.KeyEdit, 2, keyEdit)
+            : null;
+    }
+
+    /// <summary>段 1 の後の表明 13 を確かめる列か（段 1 が同じ列のうち 1 本だけ）</summary>
+    private static bool ChecksStage1KeyEdit(EmRun run) =>
+        run
+            is {
+                Point: EmPoint.None,
+                Accept: EmAccept.AcceptSaved,
+                Restore: EmRestore.None,
+                AfterRestore: EmMove.None
+            };
+
+    /// <summary>段 1 の手だけを当てた新しい世界での表明 13 の違反（打ち直しは行を更新の印にするので、列の世界では確かめない）</summary>
+    private static string? Stage1KeyEditProblem(EmRun run)
+    {
+        var world = run.Group.CreateWorld();
+        var oracle = EmOracle.Start(run.Group.Layout);
+
+        foreach (var move in run.Stage1)
+        {
+            var step = oracle.Apply(move);
+
+            if (!step.Refused)
+            {
+                world.Apply(step);
+            }
+        }
+
+        return KeyEditProblem(world, oracle);
+    }
+
+    /// <summary>表明 13 の最初の違反</summary>
+    private static string? KeyEditProblem(IEditModelOpWorld world, EmOracle oracle)
+    {
+        var expected = oracle.KeepsStoredKey();
+        var original = world.TargetKeyInput;
+
+        foreach (var key in new[] { oracle.OtherKey(), EmOracle.AbsentKey })
+        {
+            world.TargetKeyInput = key.ToString(CultureInfo.InvariantCulture);
+            var refused = false;
+
+            try
+            {
+                world.BuildForSave();
+            }
+            catch (InvalidOperationException)
+            {
+                refused = true;
+            }
+
+            if (refused != expected)
+            {
+                return $"主キー {original} を {key} へ打ち直した保存用の組み立て 期待 {(expected ? "断る" : "断らない")}・実際 {(refused ? "断った" : "断らなかった")}";
+            }
+        }
+
+        world.TargetKeyInput = original;
+
+        try
+        {
+            world.BuildForSave();
+            return null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            return $"主キーを元の {original} へ戻しても保存用の組み立てが投げた: {ex.Message}";
+        }
     }
 
     /// <summary>
@@ -776,7 +884,21 @@ internal static class EditModelOpRunner
             return (EmCheck.Store, store);
         }
 
-        if (UnchangedProblem(world, pendingBefore, removedBefore, "断った受け入れ") is { } refused)
+        // 足して消した新しい行はどの受け入れでも去るので、その行がある列は HasGraphChanges が真から偽へ変わってよい（断られた受け入れは何も変えない）
+        bool ExpectedPending(bool accepted) =>
+            accepted && oracle.HasDiscardedNewRow
+                ? world.HasGraphChanges() && pendingBefore
+                : pendingBefore;
+
+        if (
+            UnchangedProblem(
+                world,
+                ExpectedPending(accepted: !world.RefusesStaleAccept),
+                removedBefore,
+                "断った受け入れ"
+            ) is
+            { } refused
+        )
         {
             return (EmCheck.RefusedAccept, refused);
         }
@@ -791,15 +913,10 @@ internal static class EditModelOpRunner
             return (EmCheck.Accept, Describe(ex));
         }
 
-        // 足して消した新しい行はどの受け入れでも去るので、その行がある列は HasGraphChanges が真から偽へ変わってよい
-        var pendingExpected = oracle.HasDiscardedNewRow
-            ? world.HasGraphChanges() && pendingBefore
-            : pendingBefore;
-
         if (
             UnchangedProblem(
                 world,
-                pendingExpected,
+                ExpectedPending(accepted: true),
                 removedBefore,
                 "保存していない実体の受け入れ"
             ) is

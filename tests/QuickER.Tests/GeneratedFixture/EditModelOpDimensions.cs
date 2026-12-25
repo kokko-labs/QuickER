@@ -65,7 +65,11 @@ internal static class EditModelOpDimensions
             StringComparer.Ordinal
         );
 
-    /// <summary>型として呼べる割り当ての因子（段 3 は呼べるかに関わらない）</summary>
+    /// <summary>段 1 の水準の名前 → 手</summary>
+    private static readonly Dictionary<string, EmMove> MoveByLevel = Enum.GetValues<EmMove>()
+        .ToDictionary(EditModelOpVocabulary.LevelOf, StringComparer.Ordinal);
+
+    /// <summary>型として呼べる割り当ての因子（段 3 は群だけで決まるので <see cref="IsCallable"/> が別に見る）</summary>
     private static readonly string[] CallableFactors =
     [
         GroupFactor,
@@ -92,7 +96,8 @@ internal static class EditModelOpDimensions
     /// 分岐の軸の台帳の水準（戻しを跨ぐ）が段 4 の手を生成の表の水準として照らせるように、QuickER.Tests の照らす先の出どころだけがこの表を読む。
     /// </para>
     /// <para>
-    /// 段 4 の水準は、戻し全部と、捨てる行として戻った対象への MarkAdded と、子孫への手を持つ群が戻した対象の子へ当てる手（MarkAdded・Remove）の組。
+    /// 段 4 の水準は、戻し全部と、捨てる行として戻った対象への MarkAdded と、子孫への手を持つ群が戻した対象の子へ当てる手（MarkAdded・Remove）と、
+    /// 対象が画面にある列（戻した列と、戻しなしで残った列）の CancelEdit・MarkAdded の組。
     /// </para>
     /// </remarks>
     public static DimensionTable BuildLedgerTable()
@@ -101,8 +106,17 @@ internal static class EditModelOpDimensions
         var levels = restores
             .Select(restore => EditModelOpVocabulary.Stage4LevelOf(restore, EmMove.None))
             .Concat(
-                new[] { EmMove.MarkTargetAdded, EmMove.MarkChildAdded, EmMove.RemoveChild }.Select(
-                    move => EditModelOpVocabulary.Stage4LevelOf(EmRestore.Target, move)
+                new[]
+                {
+                    EmMove.MarkTargetAdded,
+                    EmMove.MarkChildAdded,
+                    EmMove.RemoveChild,
+                    EmMove.CancelEdit,
+                }.Select(move => EditModelOpVocabulary.Stage4LevelOf(EmRestore.Target, move))
+            )
+            .Concat(
+                new[] { EmMove.CancelEdit, EmMove.MarkTargetAdded }.Select(move =>
+                    EditModelOpVocabulary.Stage4LevelOf(EmRestore.None, move)
                 )
             )
             .Select(name => new Level(name))
@@ -189,6 +203,24 @@ internal static class EditModelOpDimensions
         )
         {
             return "accept-changes-on-deleted-root";
+        }
+
+        if (
+            assignment[AcceptFactor] == nameof(EmAccept.AcceptSavedInTwoSaves)
+            && !EmOracle.BuildsTarget(
+                new EmRun(
+                    group,
+                    MoveByLevel[move1],
+                    MoveByLevel[move2],
+                    point,
+                    stage2Move,
+                    EmAccept.AcceptSavedInTwoSaves,
+                    EmRestore.None
+                )
+            )
+        )
+        {
+            return "two-saves-without-target";
         }
 
         return null;
@@ -360,6 +392,8 @@ internal static class EditModelOpDimensions
             EmMove.RemoveChild,
             EmMove.AddRangeRestore,
             EmMove.InsertRangeTwice,
+            EmMove.MoveToOtherParent,
+            EmMove.AddToOtherParentThenRemove,
         }
             .Select(move => new Level(EditModelOpVocabulary.LevelOf(move)))
             .ToList();
@@ -398,14 +432,27 @@ internal static class EditModelOpDimensions
     }
 
     /// <summary>型として呼べる割り当てか（原理的に起こり得ない組だけを偽にする。部分の割り当ては、呼べる完成した割り当てに含まれるか）</summary>
-    private static bool IsCallable(IReadOnlyDictionary<string, string> assignment) =>
-        CallableProjections.Value.Contains(
-            ProjectionKey(
-                CallableFactors
-                    .Select(factor => assignment.TryGetValue(factor, out var level) ? level : null)
-                    .ToArray()
-            )
-        );
+    private static bool IsCallable(IReadOnlyDictionary<string, string> assignment)
+    {
+        var levels = CallableFactors
+            .Select(factor => assignment.TryGetValue(factor, out var level) ? level : null)
+            .ToArray();
+
+        // 2 回に分ける保存は、根のコレクションの群だけが呼べる（根が 1 つの群は、1 つの実体だけを保存する）
+        if (
+            !assignment.TryGetValue(AcceptFactor, out var accept)
+            || accept != nameof(EmAccept.AcceptSavedInTwoSaves)
+        )
+        {
+            return CallableProjections.Value.Contains(ProjectionKey(levels));
+        }
+
+        return Groups
+            .Where(group => group.IsRootCollection && (levels[0] ?? group.Id) == group.Id)
+            .Any(group =>
+                CallableProjections.Value.Contains(ProjectionKey([group.Id, .. levels.Skip(1)]))
+            );
+    }
 
     /// <summary>完成した割り当て（群・段 1 の 2 手・段 2）が型として呼べるか</summary>
     private static bool IsCallableFull(EmGroup group, string move1, string move2, string stage2)
@@ -437,6 +484,15 @@ internal static class EditModelOpDimensions
 
         // 根は外すコレクションも付け直すナビゲーションも持たない（外す手・戻す手が無い）
         if (group.TargetKind == EmTargetKind.Root && stage2Move is EmMove.Remove or EmMove.Restore)
+        {
+            return false;
+        }
+
+        // もう一方の親へ移す手は、親が 2 つある孫の群だけ
+        if (
+            stage2Move is EmMove.MoveToOtherParent or EmMove.AddToOtherParentThenRemove
+            && !group.HasParentMove
+        )
         {
             return false;
         }

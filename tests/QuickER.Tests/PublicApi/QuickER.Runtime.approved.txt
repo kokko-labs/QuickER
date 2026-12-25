@@ -60,6 +60,7 @@ public abstract class QuickER.Runtime.EditModelBaseCore : System.ComponentModel.
     protected static QuickER.Runtime.EditModelBaseCore.BindingConversion ConvertParsedInput<TValue>(string normalized, out TValue? converted)
     protected static QuickER.Runtime.EditModelBaseCore.BindingConversion ConvertParsedValueObjectInput<TVo, TValue>(string normalized, out TVo converted, out string rejection)
     protected static QuickER.Runtime.EditModelBaseCore.BindingConversion ConvertValueObjectInput<TVo>(string normalized, out TVo converted, out string rejection)
+    protected static bool ConfirmedValueEquals<TValue>(TValue x, TValue y)
     protected static bool TryConvertBase64Input(string normalized, out byte[] bytes)
     protected static bool TryParseInput<TValue>(string normalized, out TValue parsed)
     protected static string CombineErrorPath(string path, string segment)
@@ -192,6 +193,7 @@ public sealed class QuickER.Runtime.EditModelColumn<TModel> : System.IEquatable<
     public System.Func<TModel, string> GetInput { get; init; }
     public System.Func<TModel, string> ToInput { get; init; }
     public System.Func<string> DisplayName { get; init; }
+    public bool IsPrimaryKey { get; init; }
     public bool IsRequired { get; init; }
     public bool IsRequiredWhenAdded { get; init; }
     public bool IsViewOnly { get; init; }
@@ -217,6 +219,7 @@ public static class QuickER.Runtime.EditModelMessages
     public static System.Func<System.Collections.Generic.IReadOnlyList<string>, System.Collections.Generic.IReadOnlyList<string>, string> DuplicateValue { get; set; }
     public static System.Func<System.Collections.Generic.IReadOnlyList<string>, string> JoinValueObjectErrors { get; set; }
     public static System.Func<string, string, string, string, string> ParseFailed { get; set; }
+    public static System.Func<string, string, string, string> StoredKeyEdited { get; set; }
     public static System.Func<string, string, string> Required { get; set; }
 
 public sealed class QuickER.Runtime.EditModelReferences<T> : System.IEquatable<QuickER.Runtime.EditModelReferences<T>>

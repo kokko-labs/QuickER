@@ -89,6 +89,8 @@ It looks at each entity the mapper built, and at its state after the save:
   With the EF Core repositories, which read and write every column, the edit model keeps the blob it holds, and the next EF Core save writes it.
   When the QuickER repositories are generated alongside them, a QuickER save of an edit model that holds a blob is refused by the update guard; fetch the row again before that save, or write the column with raw SQL.
 - A row a Save hook skipped keeps its state and its values, so the next save tries it again.
+- A row that is not part of the save you pass keeps its state and its deletion tracking.
+  When you save rows one at a time, the others keep waiting for their own save.
 - A child deletion a hook skipped stays pending: a `Remove()` row stays in the deletion tracking, and a `MarkRemoved()` row stays in the collection.
 - A deleted row is cleaned up as described in [Removing rows](#removing-rows-remove-versus-markremoved).
   A deleted root stays `Removed`, and so does a deleted single cascade child.
@@ -107,6 +109,7 @@ An input that converts to a different value loses to the value: the value stays,
 This happens when a Save hook wrote another value into the column, or when a later edit changed the value without changing the input.
 A row marked afterwards stays `Removed`, and a row removed afterwards stays in the deletion tracking.
 A value counts as edited when it differs from the value at the build, compared the way the property setter compares.
+A `DateTimeOffset` with another offset counts as edited, even at the same instant.
 A single cascade child that was swapped out after the build is accepted too, since the save wrote it.
 A deletion undone after the build is the exception, since the save still deleted the row.
 A row added back to its collection, or one whose `MarkRemoved()` a `CancelEdit` undid, becomes `Added` with the rows below it, and the next save inserts them again.
@@ -125,7 +128,7 @@ Use `AcceptSaved` after a save.
 An edit model is an `IEditableObject`: a `DataGrid` row edit copies the values at `BeginEdit`, and `CancelEdit` puts the copy back.
 `IsEditing` tells whether a row edit is in progress, and raises `PropertyChanged` when it changes.
 A load (`ApplyToEditModel`), `AcceptSaved` for a row the save wrote, and `AcceptChanges()` end the row edit without restoring anything, since the copy no longer describes the row.
-`AcceptSaved` for a row whose saved deletion was undone ends the row edits of that row and the rows below it the same way, since the save deleted them.
+`AcceptSaved` for a row whose deletion was saved ends the row edits of that row and the rows below it the same way, since the save deleted them.
 Taking a row out of its collection ends its row edit too: `Remove`, replacing it through the indexer, and `Clear`.
 A `DataGrid` or a `CollectionView` cancels the edit of a row after removing it, and the cancel would otherwise undo the removal.
 A `CancelEdit` that arrives afterwards does nothing.
@@ -170,7 +173,7 @@ This holds for adding to a child collection, replacing an element, assigning a w
 A row taken out with `Remove()` and not saved yet still counts as below its old parent, because the next save deletes it there, so swapping the two by removing the child and then putting the parent under it is refused as well.
 After the refusal, the row you removed still waits to be deleted.
 Adding the same instance back to its old collection cancels the deletion; saving without adding it back deletes the row and the rows below it.
-To change a row's parent, load all the rows into one collection (`mapper.CreateEditModels(await repository.GetAllAsync())`), change the foreign key column, and save.
+To swap a row with one below it, load all the rows into one collection (`mapper.CreateEditModels(await repository.GetAllAsync())`), change the foreign key column, and save.
 
 `Clear()` is the exception: it is a wipe of the display, not a delete, so it also **drops the deletions that were pending**.
 Rows set aside by an earlier `Remove()` no longer reach the save.
@@ -200,6 +203,7 @@ A single cascade child is the one exception, because it has no collection to lea
 A `MarkRemoved()` single child stays on the navigation property, still `Removed`.
 Assign null to it once the save is confirmed.
 Left in place, the next save attempts the same delete again.
+`MarkAdded()` on a root or a single child whose deletion was saved inserts it together with the rows below it, like a row that left its collection.
 A no-row delete is silently accepted by the QuickER repositories but throws in an EF Core graph save, a known asymmetry, so nulling it out is the safe move.
 
 **A new row removed before it was ever saved is simply dropped.**
@@ -211,6 +215,62 @@ Under a row whose deletion was part of the save, nothing was inserted, so accept
 If that save throws instead, the row stays in `RemovedItems` and keeps `HasChanges` true.
 The next build for saving leaves it out, and accepting that save drops it.
 A single cascade child of this kind stays on its navigation, still `Removed`, as above.
+
+### Moving a row to another parent
+
+Take a saved row out of its collection and add it to another parent's collection, and the save writes a move, not a deletion.
+Change the foreign key column to the new parent's key as well.
+
+```csharp
+var line = from.OrderLines[0];
+
+from.OrderLines.Remove(line);
+to.OrderLines.Add(line);                  // the pending deletion is cancelled
+line.BindingOrderId = to.BindingOrderId;  // the foreign key does not follow by itself
+```
+
+Adding the row first and removing it afterwards works too, and so does assigning it to another parent as a single cascade child.
+Edits made while the row was out, and the children below it, stay as they are.
+
+- If the foreign key still holds the old parent's key, the graph save throws an `InvalidOperationException` that names the row and both values, and writes nothing.
+  The save writes the foreign key column, so letting the mismatch through would leave the screen and the database with different parents.
+- In two kinds of move, a foreign key you forgot to change is not reported when the save has no other change, and nothing is saved.
+  - Setting a single cascade child to null on the old parent before assigning it to another parent.
+    Assign it to the new parent directly, without setting the old side to null.
+  - Moving a row that refers to one parent through two foreign keys between that parent's two collections.
+    Always change both foreign key columns when you move it.
+- A save with the row still in both collections is refused before anything is written.
+  Remove it from the old collection, and it is saved as a move.
+- Adding the row to a collection that has no parent, such as a list of removed rows on screen, leaves the deletion pending.
+- When the old parent is deleted too, save both at once or save the moved row first.
+  Deleting the old parent first can make the database's cascade delete take the row before it has moved.
+
+### The primary key of a saved row
+
+A primary key edited on screen cannot be saved once the row is stored.
+`Validate()` returns false and puts an error on the input of that column.
+Building with `includeRemoved: true` throws an `InvalidOperationException` that names the type, the column, the original value and the current one.
+
+A save finds the row by its primary key, and `UPDATE` does not write the primary key columns.
+Saving under the edited key would not change the key: it would overwrite or delete another row that has that key.
+
+To save, do one of these:
+
+- Restore the original key.
+  Typing the string the screen showed after the load restores it.
+  This also holds for a value whose surrounding whitespace the input conversion trims, such as a fixed-length string the database padded with spaces: the original key comes back with its spaces.
+- Delete the row and add a new one with the new key.
+
+The refusal covers every edit model whose row is stored, including a row marked for deletion, a row taken out with `Remove()` and a row set back to `Unchanged`.
+In a composite key every column counts, and so does a difference only in letter case or only in the offset of a `DateTimeOffset`.
+A difference only in surrounding whitespace does not count, since the input conversion trims it, except in a column where your override of the edit model's `CustomizeInputNormalization` keeps it.
+
+The key of a new row, or of a row marked with `MarkAdded()`, can be changed freely.
+A build for display (`includeRemoved: false`) refuses nothing.
+`AcceptChanges()` takes the current key as the stored one without looking at a save, so do not call it after editing a key.
+Changing the key of an entity directly and saving it without an edit model is not checked, since the original key is unknown.
+
+Replace the message on the input through `EditModelMessages.StoredKeyEdited` (see [partial extension points](code-generation-extending.md#partial-extension-points)).
 
 ### View-only items
 
