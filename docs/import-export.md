@@ -194,10 +194,11 @@ A one-to-one or one-to-many row whose referencing and referenced column cells ar
 A column whose data type cell is empty is read as a column without a type (the export writes such a column with an empty cell).
 A column whose required cell is empty is read as nullable, except a primary key column, which is read as NOT NULL (the DDL and the generated code treat primary key columns as NOT NULL).
 A detail sheet with no column rows is a table without columns.
-On a detail sheet, the column rows end at the first row whose cells are all empty (the No. column is not counted).
-A row with an empty column name but a value in another cell is an import error that names the table and the row.
+The rows of the table list, the relationship list and the columns on a detail sheet end at the first row whose name cell is empty.
+A value left in that row or in any row below it is an import error that names the sheet and the row (the No. column and values to the right of the table's columns are not counted).
+To remove a row, delete the whole row, not only its contents.
 
-The import has no size limit of its own: every worksheet other than the two role sheets is read as a table-detail sheet, and rows are scanned until the first blank one.
+The import has no size limit of its own: every worksheet other than the two role sheets is read as a table-detail sheet, and rows are checked down to the last one with a value.
 It also runs on the UI thread, so a very large workbook leaves the window unresponsive until it finishes, with nothing to cancel it.
 
 ### C# code (.cs)

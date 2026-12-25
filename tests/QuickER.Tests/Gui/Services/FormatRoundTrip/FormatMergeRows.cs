@@ -19,6 +19,7 @@ internal static partial class FormatMergeRows
             .. ExcelMergeRows(),
             .. CSharpReverseMergeRows(),
             .. SyncExclusionMergeRows(),
+            .. DatabaseViewRows(),
         ];
 
     /// <summary>マージの行を始める</summary>

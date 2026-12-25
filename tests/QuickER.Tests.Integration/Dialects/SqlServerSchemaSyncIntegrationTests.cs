@@ -347,6 +347,9 @@ CREATE TABLE [{ChildTable}] (
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
 
+        // 説明の文は表のスキーマを要るので、計画は画面と同じ宣言で組む
+        var capabilities = new SqlServerProvider().SyncCapabilities;
+
         // ---------- 1) 期待状態 (説明付き) ----------
         var parent = new Entity { TableName = ParentTable, Description = "親テーブルの説明" };
         parent.Columns.Add(
@@ -374,7 +377,7 @@ CREATE TABLE [{ChildTable}] (
             live1.Relationships,
             new[] { parent },
             new List<Relationship>(),
-            TestDialectCapabilities.Neutral
+            capabilities
         );
 
         diff1.Items.Should().Contain(i => i.Kind == SchemaDiffKind.AddTable);
@@ -393,7 +396,7 @@ CREATE TABLE [{ChildTable}] (
             );
 
         var script = new SqlServerSyncScriptBuilder().Build(
-            new SyncPlanner().BuildPlan(diff1.Items, TestDialectCapabilities.Neutral)
+            new SyncPlanner().BuildPlan(diff1.Items, capabilities)
         );
         var exec = new SqlServerSchemaSyncExecutor();
         var result = await exec.ExecuteAsync(
@@ -442,7 +445,7 @@ CREATE TABLE [{ChildTable}] (
             live2.Relationships,
             new[] { updatedTarget },
             new List<Relationship>(),
-            TestDialectCapabilities.Neutral
+            capabilities
         );
         diff2
             .Items.Should()
@@ -458,7 +461,7 @@ CREATE TABLE [{ChildTable}] (
             );
 
         var script2 = new SqlServerSyncScriptBuilder().Build(
-            new SyncPlanner().BuildPlan(diff2.Items, TestDialectCapabilities.Neutral)
+            new SyncPlanner().BuildPlan(diff2.Items, capabilities)
         );
         var result2 = await exec.ExecuteAsync(
             Settings.ToDbConnectionSettings(),

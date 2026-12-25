@@ -53,7 +53,11 @@ public class SchemaDiffService
     {
         // DB に作らない論理の制約は比べない（DB の図を作るのは LogicalConstraints の 1 か所）。論理の制約と同じ列の DB の制約は、
         // 図に無い制約として削除の項目になるので、論理の制約の照合のキーを取り除く前の図から集めておき、最後に純粋な削除だけを外す
-        var logicalDrops = LogicalConstraintDrops.Collect(targetEntities, targetRelationships);
+        var logicalDrops = LogicalConstraintDrops.Collect(
+            targetEntities,
+            targetRelationships,
+            capabilities.UnqualifiedTableSchema
+        );
         (targetEntities, targetRelationships) = LogicalConstraints.ForDatabase(
             targetEntities,
             targetRelationships
@@ -64,6 +68,10 @@ public class SchemaDiffService
         // 表を SchemaNames.Key で書くので、双子の表の外部キーは見分けない（製品の取込は大文字小文字だけ違う表の後着を捨てる
         // ＝TableNameCollision ので、取込から作った DB の図に双子は届かない）
         SqlNameDuplicates.Validate(targetEntities);
+        SqlNameDuplicates.ValidateDefaultSchema(
+            targetEntities,
+            capabilities.UnqualifiedTableSchema
+        );
 
         var diff = new SchemaDiff();
 
@@ -93,7 +101,11 @@ public class SchemaDiffService
         // から求める。live の綴りへ揃えた複製から求めると、識別子の上限で縮めた既定名のハッシュが DDL の付けた名前と変わる
         // （大文字小文字を畳む DB＝MySQL の lower_case_table_names=1 などで、偽の外部キーの追加と消えない削除が出る）
         var namingEntities = targetEntities;
-        var matching = MatchSchemas(targetEntities, liveEntities);
+        var matching = MatchSchemas(
+            targetEntities,
+            liveEntities,
+            capabilities.UnqualifiedTableSchema
+        );
         targetEntities = matching.Targets;
         var livePartnerOf = matching.LivePartnerOf;
         var matchedLive = livePartnerOf.Values.ToHashSet();
@@ -1036,10 +1048,15 @@ public class SchemaDiffService
     /// </remarks>
     public static IReadOnlyList<string> DetectColumnOrderChanges(
         IReadOnlyList<Entity> liveEntities,
-        IReadOnlyList<Entity> targetEntities
+        IReadOnlyList<Entity> targetEntities,
+        SyncDialectCapabilities capabilities
     )
     {
-        var matching = new SchemaDiffService().MatchSchemas(targetEntities, liveEntities);
+        var matching = new SchemaDiffService().MatchSchemas(
+            targetEntities,
+            liveEntities,
+            capabilities.UnqualifiedTableSchema
+        );
 
         // 表名は、ほかの差分項目と同じく DB の綴りで返す（差分は組になった図の表を DB の綴りへ揃えて組む）
         return matching
@@ -1071,12 +1088,13 @@ public class SchemaDiffService
     internal int ColumnMatchings { get; private set; }
 
     /// <summary>
-    /// 図側と DB 側の表・列を 1 回だけ組み、組になった DB 側と大文字小文字だけ綴りが違う図側の表・列を、
+    /// 図側と DB 側の表・列を 1 回だけ組み、組になった DB 側と綴りが違う（大文字小文字・既定のスキーマの有無）図側の表・列を、
     /// DB 側の綴りへ揃えた複製に差し替える
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 組の規則は <see cref="NameLookup{T}"/>（同じ名前かは <see cref="SchemaNames"/> が決める）。
+    /// 組の規則は、表が <see cref="DefaultSchemaTables.Match"/>（図の <c>dbo.Orders</c> は DB の <c>Orders</c> と組む）、列が
+    /// <see cref="NameLookup{T}"/>（同じ名前かは <see cref="SchemaNames"/> が決める）。
     /// 差分は表・列を大文字小文字を無視して組むが、スクリプトは図側の綴りを書く。
     /// 引用識別子で綴りを区別する方言では、それでは組んだ相手を指せない（Oracle は引用符なしで作られた表を
     /// 大文字で持つので、図の <c>"Orders"</c> では表 <c>ORDERS</c> に届かず ORA-00942。PostgreSQL は小文字で持つ）。
@@ -1095,16 +1113,12 @@ public class SchemaDiffService
     /// </remarks>
     private SchemaMatching MatchSchemas(
         IReadOnlyList<Entity> targetEntities,
-        IReadOnlyList<Entity> liveEntities
+        IReadOnlyList<Entity> liveEntities,
+        string? defaultSchema
     )
     {
         TableMatchings++;
-        var tablePairs = NameMatching.Match(
-            targetEntities,
-            liveEntities,
-            NormalizeTable,
-            NormalizeTable
-        );
+        var tablePairs = DefaultSchemaTables.Match(targetEntities, liveEntities, defaultSchema);
         var targets = targetEntities.ToList();
         var indexOf = new Dictionary<Entity, int>(ReferenceEqualityComparer.Instance);
 

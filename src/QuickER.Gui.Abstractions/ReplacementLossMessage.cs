@@ -26,24 +26,30 @@ public static class ReplacementLossMessage
     /// <param name="brokenQueryNames">取込で削除されるクエリの名前（無ければ空）</param>
     /// <param name="descriptionOverwriteCount">取込値で書き換わる説明の件数（無ければ 0）</param>
     /// <param name="texts">内訳の書式</param>
+    /// <param name="lostItems">ほかに失うか変わるものの一覧（書式の <c>{0}</c> に名前の一覧が入る。名前の無い組は書かない）</param>
     public static string Build(
         string message,
         IReadOnlyList<string> brokenQueryNames,
         int descriptionOverwriteCount,
-        ReplacementLossTexts texts
+        ReplacementLossTexts texts,
+        params (string Format, IReadOnlyList<string> Names)[] lostItems
     )
     {
         var builder = new StringBuilder(message);
 
-        if (brokenQueryNames.Count > 0)
+        foreach (
+            var (format, names) in lostItems
+                .Prepend((texts.BrokenQueriesFormat, brokenQueryNames))
+                .Where(item => item.Item2.Count > 0)
+        )
         {
             builder
                 .Append(Environment.NewLine)
                 .Append(Environment.NewLine)
                 .AppendFormat(
-                    texts.BrokenQueriesFormat,
+                    format,
                     DialogItemList.Format(
-                        brokenQueryNames.Select(name => "- " + name).ToList(),
+                        names.Select(name => "- " + name).ToList(),
                         texts.MoreItemsFormat
                     )
                 );

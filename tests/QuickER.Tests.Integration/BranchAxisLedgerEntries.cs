@@ -5251,6 +5251,9 @@ internal static class BranchAxisLedgerEntries
                     ),
                 ]
             ),
+            ["m7-dm1-default-schema-name"] = DirectionPositionIrrelevant(
+                "表の組は名前だけを読み、外部キーの向きとキーの中の列の位置を読まない"
+            ),
             ["e59-unique-replacement"] = DirectionPositionIrrelevant(
                 "一意性は列の集合の全体で比べ、外部キーの向きとキーの中の列の位置を読まない"
             ),
@@ -16003,6 +16006,69 @@ internal static class BranchAxisLedgerEntries
                             "other-schema",
                             "other-schema-named-constraint",
                             "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "m7-dm1-default-schema-name",
+                "差分が図の表と DB の表をスキーマを含む綴りだけで組み、取込は既定のスキーマの表（SQL Server の dbo・PostgreSQL の public）をスキーマ無しで返すので、dbo.Orders・public.orders と書いた図の表が DB の同じ表と別とみなされて同期できない（7 回目の効果測定の DM1・中）。あわせて、同期の SQL は修飾の無い表に既定のスキーマを付けて書く（付けずに書くと、つなぐ利用者の既定のスキーマがほかにあるときに、そのスキーマの同じ名前の表が変わる・SQL Server の説明の文が断られる・作る表がそのスキーマにできて次の差分で削除に出る、の 3 つの形で害がある。行 realdb-default-schema-user-*）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"],
+                [],
+                AxisAnswer.Range(
+                    "dialect-declaration",
+                    Reads(
+                        "SyncDialectCapabilities.UnqualifiedTableSchema",
+                        "名前を宣言する方言（SQL Server の dbo・PostgreSQL の public）だけが、修飾した名前をスキーマ無しの名前と組む。宣言しない方言（MySQL・Oracle・SQLite）は別の表として扱う",
+                        ExpectRow("realdb-default-schema-name-both-syncs-changes")
+                    )
+                ),
+                AxisAnswer.Irrelevant(
+                    "step-origin",
+                    "表の組は差分の項目を作る前に決め、文の出どころを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "data",
+                    "表の組は名前だけを読み、行の値を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "表の組は名前だけを読み、参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-kind",
+                    "表の組は名前だけを読み、キーの種類を読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "表の組は名前だけを読み、列の変更を読まない（組になった表の変更は realdb-default-schema-name-* の行が流す）",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [
+                        InWith(
+                            "other-schema",
+                            Expect("plan-default-schema-name-other-schema-is-another-table")
+                        ),
+                        InWith(
+                            "delimited-name",
+                            Expect("plan-default-schema-name-dotted-rest-is-another-table")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept("制約の名前の重なりの範囲で、表の組は制約の名前を読まない")
+                                .Within(SyncPlanWholeScope),
+                            "same-table",
+                            "other-table",
+                            "other-schema-named-constraint",
+                            "dialect-scope"
                         ),
                     ]
                 )

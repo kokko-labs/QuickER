@@ -64,6 +64,8 @@ internal static class AtomicFileDimensions
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Read.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Names.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Metadata.cs",
+                "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.Access.cs",
+                "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileRows.LostTarget.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/AtomicFileTableTests.cs",
             ],
             ["src/QuickER.Platform/AtomicFile.cs"]
@@ -106,6 +108,10 @@ internal static class AtomicFileDimensions
                 AtomicTarget.DirectoryAtPath,
                 AtomicTarget.FixedTmpSibling,
                 AtomicTarget.LockedFile,
+                AtomicTarget.InheritedAclWithoutWriteDac,
+                AtomicTarget.OwnAclWithoutWriteDac,
+                AtomicTarget.EmptyAcl,
+                AtomicTarget.ReadOnlyFile,
                 AtomicTarget.MissingParentFolder,
                 AtomicTarget.LongName,
                 AtomicTarget.SurrogateAtCut,
@@ -131,7 +137,7 @@ internal static class AtomicFileDimensions
 
     /// <summary>
     /// 保存先の形から必ず決まる失敗（無ければ <see cref="AtomicFailure.None"/>）。
-    /// 保存先がディレクトリ・排他で掴まれている・親フォルダが無い・置き換えない書き込みの先に既存のファイルがあれば、書く操作は必ず失敗する
+    /// 保存先がディレクトリ・排他で掴まれている・読み取り専用・権限の変更ができず自分だけの ACL を持つ・誰にも許さない ACL を持つ・親フォルダが無い・置き換えない書き込みの先に既存のファイルがあれば、書く操作は必ず失敗する
     /// （親フォルダが無いと一時ファイルを作る段で失敗し、書き手のコールバックは呼ばれない＝<see cref="AtomicFailure.WriterThrows"/> は重ならない）
     /// </summary>
     public static AtomicFailure NaturalFailure(AtomicOp op, AtomicTarget target)
@@ -148,8 +154,15 @@ internal static class AtomicFileDimensions
             AtomicTarget.LockedFile => AtomicFailure.ReplaceFails,
             AtomicTarget.MissingParentFolder => AtomicFailure.ParentMissing,
             AtomicTarget.ExistingFile
-            or AtomicTarget.ExistingLarger when op == AtomicOp.CreateText =>
+            or AtomicTarget.ExistingLarger
+            or AtomicTarget.InheritedAclWithoutWriteDac
+            or AtomicTarget.OwnAclWithoutWriteDac
+            or AtomicTarget.EmptyAcl
+            or AtomicTarget.ReadOnlyFile when op == AtomicOp.CreateText =>
                 AtomicFailure.CreateConflict,
+            AtomicTarget.OwnAclWithoutWriteDac
+            or AtomicTarget.EmptyAcl
+            or AtomicTarget.ReadOnlyFile => AtomicFailure.ReplaceFails,
             _ => AtomicFailure.None,
         };
     }
@@ -198,6 +211,17 @@ internal static class AtomicFileDimensions
         if (failure is AtomicFailure.MetadataReadThrows or AtomicFailure.MetadataWriteThrows)
         {
             return op == AtomicOp.MoveOverPreserving;
+        }
+
+        // 差し替えの途中の失敗は、差し替えの手を引数で受ける Write で、保存先が無いか普通のファイルのときに起こす
+        // （消えるのは、始めにあった保存先だけ）
+        if (failure is AtomicFailure.ReplaceFails or AtomicFailure.ReplaceLosesTarget)
+        {
+            return op == AtomicOp.Write
+                && (
+                    target == AtomicTarget.ExistingFile
+                    || target == AtomicTarget.NoFile && failure == AtomicFailure.ReplaceFails
+                );
         }
 
         // 書き込み中の失敗は書き手のコールバックを持つ Write だけで、先がもともと成功する形のときだけ重ねられる

@@ -306,8 +306,8 @@ internal static partial class DialectDdlRows
                     DialectNames.All,
                     (d, e) =>
                         e.Lines(
-                            $"column t.{CvQuoteName(d, "c")} int NOT NULL*",
-                            $"pk t PK_t ({CvQuoteName(d, "c")})*"
+                            $"column {TsWritten(d, "t")}.{CvQuoteName(d, "c")} int NOT NULL*",
+                            $"pk {TsWritten(d, "t")} PK_t ({CvQuoteName(d, "c")})*"
                         )
                 ),
             // 行 6
@@ -324,14 +324,16 @@ internal static partial class DialectDdlRows
                         new SyncPlanContext()
                     )
                 )
-                .ExpectAll(e =>
-                    e.Order(
-                        O.Lines,
-                        "column t.z *",
-                        "column t.a *",
-                        "column t.m *",
-                        "pk t PK_t (a)*"
-                    )
+                .ExpectWithDialect(
+                    DialectNames.All,
+                    (d, e) =>
+                        e.Order(
+                            O.Lines,
+                            $"column {TsWritten(d, "t")}.z *",
+                            $"column {TsWritten(d, "t")}.a *",
+                            $"column {TsWritten(d, "t")}.m *",
+                            $"pk {TsWritten(d, "t")} PK_t (a)*"
+                        )
                 ),
             // 行 7
             DialectDdlRow
@@ -679,7 +681,9 @@ internal static partial class DialectDdlRows
                 .ExpectWithDialect(
                     DialectNames.All,
                     (d, e) =>
-                        e.Lines($"fk * FK_child_parent ({CvQuoteName(d, "o")}) -> parent (id)*")
+                        e.Lines(
+                            $"fk * FK_child_parent ({CvQuoteName(d, "o")}) -> {TsWritten(d, "parent")} (id)*"
+                        )
                 )
                 .ExpectWithDialect(
                     [Ss, Pg, My, Or],

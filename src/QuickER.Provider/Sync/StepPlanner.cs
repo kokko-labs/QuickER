@@ -158,7 +158,7 @@ internal static class StepPlanner
             return new StepPlannerResult(
                 new SyncPlan
                 {
-                    Steps = steps,
+                    Steps = WithTableSchemas(steps, capabilities.UnqualifiedTableSchema),
                     MovedFirstCount = movedFirst,
                     Warnings = warnings,
                     ExcludedItems = excluded,
@@ -236,6 +236,62 @@ internal static class StepPlanner
             prepared.Facts,
             []
         );
+    }
+
+    /// <summary>文が書く表のうち、修飾の無い名前の表に、SQL へ書くときのスキーマを付けた文の並びを作る</summary>
+    /// <remarks>
+    /// 計画を返す直前に当てる。前の段は表名で表を照らすので、スキーマの欄を読まない。DB にもうある表にも、この計画が作る表にも同じスキーマを
+    /// 付けるので、作る表は比べた表と同じスキーマにでき、取り込み直すと図と同じ名前で返る。
+    /// </remarks>
+    /// <param name="steps">組み立てた文の並び</param>
+    /// <param name="schema">
+    /// 修飾の無い表のスキーマ（<see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/>。名前を宣言しない方言は <c>null</c> で、付けない）
+    /// </param>
+    private static IReadOnlyList<SyncStep> WithTableSchemas(
+        IReadOnlyList<SyncStep> steps,
+        string? schema
+    )
+    {
+        if (schema is null)
+        {
+            return steps;
+        }
+
+        return
+        [
+            .. steps.Select(step =>
+                step switch
+                {
+                    DropForeignKeyStep s => s with
+                    {
+                        TableSchema = SchemaOf(s.ChildTable),
+                        ParentTableSchema = SchemaOf(s.ParentTable),
+                    },
+                    AddForeignKeyStep s => s with
+                    {
+                        TableSchema = SchemaOf(s.ChildTable),
+                        ParentTableSchema = SchemaOf(s.ParentTable),
+                    },
+                    CreateTableStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    DropTableStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    AddColumnStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    AlterColumnStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    DropColumnStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    DropPrimaryKeyStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    AddPrimaryKeyStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    DropUniqueConstraintStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    AddUniqueConstraintStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    SetTableDescriptionStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    SetColumnDescriptionStep s => s with { TableSchema = SchemaOf(s.TableName) },
+                    // 表の作り直し・列の移動の文は、既定のスキーマの名前を宣言しない方言だけが持つ
+                    _ => step,
+                }
+            ),
+        ];
+
+        // 修飾した名前の表は、名前がそのままスキーマを書く
+        string? SchemaOf(string tableName) =>
+            SchemaQualifiedName.IsQualified(tableName) ? null : schema;
     }
 }
 

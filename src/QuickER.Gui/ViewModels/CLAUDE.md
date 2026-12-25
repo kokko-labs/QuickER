@@ -287,6 +287,8 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
   - 図は `MainViewModel` がリレーションを図へ載せるときに渡す関数（`ConstraintNameTaken`）で引き、図から外れている間は検査しない。空への書き換えは検査しない。Undo / Redo の適用は `ApplyConstraintName` で検査を通さない。
   - ガード：`NameIdentityViewModelFuzzTests`（入口 `gui-vm:RelationshipViewModel.ConstraintName`）。mutation 実証済み。
 - 列削除は当該リレーションの全ペアをクリアする（線・種別・制約名は残す・1 Undo 単位）。MCP の `remove_column` とパリティ。
+- 追加中の行で選んだ列が表から消えたら、その側の選択だけを外す（`ClearMissingPendingSelections`）。行から組む列ペアにも今の表の列だけを採る。残すと、図に無い列を指す列ペアが図に入り、保存したファイルを開けなくなる。
+  - ガード：`UndoOperationTests`（どの行の各段でも、図を保存したファイルを開けることを `SavedDocumentInvariant` が確かめる。行 `relationship-pending-pair-*`）。
 - 内蔵チャットの `set_relationship_property` は、1 回の呼び出しを変わる面の数に依らず 1 履歴で当てる（`MainViewModel.ApplyRelationshipRedefinition`。一意制約の `ApplyUniqueConstraintRedefinition` と同じ形）。
   - 面は種別・列ペア・ON DELETE・ON UPDATE・論理の印・グラフ保存の対象にしない印・制約名。多対多への切り替えが連動で外す列ペアと参照アクションは面に数えない（種別の切り替えの 1 履歴に入る）。
   - 1 つなら画面の編集と同じ履歴（種別＝変更追跡の種別の切り替えの `SnapshotChangeCommand`・列ペア＝`ApplyRelationshipColumnPairs` の `ChangeRelationshipColumnPairsCommand`・ほか＝変更追跡の `PropertyChangeCommand`）。2 つ以上なら `SnapshotChangeCommand` 1 つで、変更追跡と同じ当て方（`DiagramChangeTracker.ApplySnapshot`・鍵は追跡するプロパティの名前と `RelationshipColumnPairsKey`）でまとめて当て、列のルールを当て直す。

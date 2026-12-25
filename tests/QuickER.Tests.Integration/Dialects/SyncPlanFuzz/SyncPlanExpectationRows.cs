@@ -111,10 +111,14 @@ internal static partial class SyncPlanExpectationRows
             [QuickER.Dialects.DialectNames.SqlServer] =
                 RealSqlServerRowCount
                 + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.SqlServer)
+                + DefaultSchemaNameRealRowCount
+                + DefaultSchemaUserRealRowCount
                 + RealViewRowCount(QuickER.Dialects.DialectNames.SqlServer),
             [QuickER.Dialects.DialectNames.PostgreSql] =
                 RealPostgreSqlRowCount
                 + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.PostgreSql)
+                + DefaultSchemaNameRealRowCount
+                + DefaultSchemaUserRealRowCount
                 + RealViewRowCount(QuickER.Dialects.DialectNames.PostgreSql),
             [QuickER.Dialects.DialectNames.MySql] =
                 RealMySqlRowCount
@@ -367,6 +371,8 @@ internal static partial class SyncPlanExpectationRows
             .. DiffUniqueConstraintRows(),
             .. UniqueColumnOrderRows(),
             .. DiffColumnOrderRows(),
+            .. DefaultSchemaNameRows(),
+            .. DefaultSchemaUserRows(),
             .. PlanSectionRows(),
             .. PlanRebuildRows(),
             .. PlanRebuildColumnRows(),

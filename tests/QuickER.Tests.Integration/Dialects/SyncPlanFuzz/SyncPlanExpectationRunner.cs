@@ -207,7 +207,19 @@ internal static class SyncPlanExpectationRunner
             // 実方言の行は、網と同じく同期スクリプトまで作り、静的な規則で DB が断る文の並びを見る
             try
             {
-                SyncPlanExpectationCapabilities.Provider(key).SyncScriptBuilder.Build(plan);
+                var script = SyncPlanExpectationCapabilities
+                    .Provider(key)
+                    .SyncScriptBuilder.Build(plan);
+
+                // 計画の入力（DB の今の図）が無い行は、DB にある表を知らないので見ない
+                if (context is not null)
+                {
+                    problems.AddRange(
+                        SyncPlanTableQualification
+                            .Problems(key, script, context.LiveEntities, plan)
+                            .Select(p => $"[{key}] {p}")
+                    );
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {

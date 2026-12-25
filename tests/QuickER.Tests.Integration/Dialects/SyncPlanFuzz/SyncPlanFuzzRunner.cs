@@ -331,7 +331,8 @@ internal static class SyncPlanFuzzRunner
 
         // 表明 5f の同期の前の状態（ビューの出力の列ごとの元の列）
         var viewOriginsBefore = dialect.ViewColumnOrigins();
-        var before = await ImportAsync(dialect, ct).ConfigureAwait(false);
+        var importFrom = generator.ImportConnectionString(dialect);
+        var before = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
         outcome.Before = before;
         await generator.OnImportedAsync(dialect, before, ct).ConfigureAwait(false);
         var beforeRows = await ProfileRowsAsync(dialect, before, ct).ConfigureAwait(false);
@@ -442,8 +443,13 @@ internal static class SyncPlanFuzzRunner
             )
         );
 
+        // 既定のスキーマの表を修飾なしで指す文（規則 Q1）は、総当たりの DB の既定のスキーマでは結果に出ないので、スクリプトで見る
+        outcome.Violations.AddRange(
+            SyncPlanTableQualification.Problems(dialect.Name, outcome.Script, before.Entities, plan)
+        );
+
         var result = await provider
-            .SyncExecutor.ExecuteAsync(dialect.Settings, outcome.Script, ct)
+            .SyncExecutor.ExecuteAsync(generator.ConnectionSettings(dialect), outcome.Script, ct)
             .ConfigureAwait(false);
         outcome.Committed = result.Committed;
         outcome.Error = result.Error;
@@ -488,7 +494,7 @@ internal static class SyncPlanFuzzRunner
 
             // 表明 1b: 失敗しても、制約は消えてよい理由のあるものだけが消えている（DDL を暗黙コミットする方言の部分適用で
             // 外部キー・一意制約・主キーが消えたまま残る形）。規則は FailedSyncConstraintLosses
-            var failedState = await ImportAsync(dialect, ct).ConfigureAwait(false);
+            var failedState = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
             outcome.After = failedState;
             var (losses, notes) = FailedSyncConstraintLosses(
                 before,
@@ -535,7 +541,7 @@ internal static class SyncPlanFuzzRunner
             return outcome;
         }
 
-        var after = await ImportAsync(dialect, ct).ConfigureAwait(false);
+        var after = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
         outcome.After = after;
         var afterRows = await ProfileRowsAsync(dialect, after, ct).ConfigureAwait(false);
         var afterDiff = new SchemaDiffService().Compute(
@@ -2277,11 +2283,12 @@ internal static class SyncPlanFuzzRunner
 
     private static async Task<SchemaImportResult> ImportAsync(
         SyncPlanFuzzDialect dialect,
-        CancellationToken ct
+        CancellationToken ct,
+        string? connectionString = null
     ) =>
         await dialect
             .Provider.SchemaImporter.ImportAsync(
-                dialect.ImportConnectionString,
+                connectionString ?? dialect.ImportConnectionString,
                 DbCommands.DefaultTimeoutSeconds,
                 ct
             )

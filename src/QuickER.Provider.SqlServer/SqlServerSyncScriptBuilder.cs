@@ -42,6 +42,19 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         "Run it with QUOTED_IDENTIFIER ON (sqlcmd: -I); with it off, changing a table that has an index on a computed column can be refused.",
     ];
 
+    // ---------------- 表の名前 ----------------
+
+    /// <summary>SQL に書く表の名前（修飾の無い名前の表は、既定のスキーマを付けて書く）</summary>
+    /// <remarks>
+    /// 表を書く文は、どれもこれか <see cref="TableInLiteral"/> を通す。理由は <see cref="SyncStep.TableSchema"/>。
+    /// </remarks>
+    private static string Table(string? schema, string tableName) =>
+        SqlIdentifier.Bracket(SyncStep.WrittenTableName(schema, tableName));
+
+    /// <summary>動的 SQL の文字列リテラルの中へ書く表の名前（名前は <see cref="Table"/> と同じ）</summary>
+    private static string TableInLiteral(string? schema, string tableName) =>
+        SqlIdentifier.QuoteForDynamicSql(SyncStep.WrittenTableName(schema, tableName));
+
     // ---------------- 各種 DDL ----------------
 
     /// <summary>CREATE TABLE 文（主キー制約・一意制約を含む）を生成する</summary>
@@ -52,13 +65,14 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendCreateTable(StringBuilder sb, CreateTableStep step)
     {
         var e = step.Definition;
-        sb.AppendLine($"CREATE TABLE {SqlIdentifier.Bracket(step.TableName)} (");
+        var table = Table(step.TableSchema, step.TableName);
+        sb.AppendLine($"CREATE TABLE {table} (");
 
         // 列定義の末尾カンマ判定に「後続制約行の有無」が必要なため、制約行を先に組み立てる
         var constraintLines = TableConstraintLineBuilder.Build(
             e,
             step.TableName,
-            SqlIdentifier.Bracket(step.TableName),
+            table,
             SqlIdentifier.BracketSimple,
             name => $"[{SqlIdentifier.Escape(name)}]",
             step.UniqueConstraintNames,
@@ -107,7 +121,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         IdentityColumnComment.Append(sb, col, string.Empty, DialectName, UnsupportedFeature.Sync);
 
         sb.AppendLine(
-            $"ALTER TABLE {SqlIdentifier.Bracket(step.TableName)} "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                 + $"ADD {SqlIdentifier.BracketSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)};"
         );
         sb.AppendLine("GO");
@@ -140,7 +154,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         if (!keepsCollation && !typeChanges)
         {
             sb.AppendLine(
-                $"ALTER TABLE {SqlIdentifier.Bracket(step.TableName)} "
+                $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                     + $"ALTER COLUMN {SqlIdentifier.BracketSimple(col.Name)} {col.DataType} {nullability};"
             );
             sb.AppendLine("GO");
@@ -148,7 +162,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         }
 
         // 動的 SQL の文字列リテラルへ埋める名前・型は、リテラルエスケープ込みで組む
-        var table = SqlIdentifier.QuoteForDynamicSql(step.TableName);
+        var table = TableInLiteral(step.TableSchema, step.TableName);
         var column = SqlIdentifier.EscapeStringLiteral(SqlIdentifier.BracketSimple(col.Name));
         var columnName = SqlIdentifier.EscapeStringLiteral(col.Name);
         var type = SqlIdentifier.EscapeStringLiteral(col.DataType);
@@ -221,7 +235,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendDropPrimaryKey(StringBuilder sb, DropPrimaryKeyStep step)
     {
         // 括弧付けした名前を文字列リテラルへ埋めるため、リテラルエスケープ込みのヘルパーを通す
-        var table = SqlIdentifier.QuoteForDynamicSql(step.TableName);
+        var table = TableInLiteral(step.TableSchema, step.TableName);
 
         // 旧主キーの制約名はカタログビューを逆引きして特定する（主キーが無ければ @pk は NULL のまま）
         sb.AppendLine("DECLARE @pk sysname;");
@@ -270,7 +284,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
 
         var pkCols = string.Join(", ", pks.Select(SqlIdentifier.BracketSimple));
         sb.AppendLine(
-            $"ALTER TABLE {SqlIdentifier.Bracket(step.TableName)} ADD CONSTRAINT [{SqlIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, IdentifierLimit))}] "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT [{SqlIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, IdentifierLimit))}] "
                 + $"PRIMARY KEY ({pkCols});"
         );
         sb.AppendLine("GO");
@@ -296,7 +310,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         );
         var cols = string.Join(", ", step.Columns.Select(SqlIdentifier.BracketSimple));
         sb.AppendLine(
-            $"ALTER TABLE {SqlIdentifier.Bracket(step.TableName)} ADD CONSTRAINT [{SqlIdentifier.Escape(name)}] "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT [{SqlIdentifier.Escape(name)}] "
                 + $"UNIQUE ({cols});"
         );
         sb.AppendLine("GO");
@@ -315,7 +329,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
             IdentifierLimit
         );
         sb.AppendLine(
-            $"ALTER TABLE {SqlIdentifier.Bracket(step.TableName)} "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                 + $"DROP CONSTRAINT [{SqlIdentifier.Escape(name)}];"
         );
         sb.AppendLine("GO");
@@ -332,11 +346,11 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         sb.AppendLine("DECLARE @df sysname, @dfdef nvarchar(max), @sql nvarchar(max);");
         AppendDropDefaultConstraint(
             sb,
-            SqlIdentifier.QuoteForDynamicSql(step.TableName),
+            TableInLiteral(step.TableSchema, step.TableName),
             SqlIdentifier.EscapeStringLiteral(step.ColumnName)
         );
         sb.AppendLine(
-            $"ALTER TABLE {SqlIdentifier.Bracket(step.TableName)} "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
                 + $"DROP COLUMN {SqlIdentifier.BracketSimple(step.ColumnName)};"
         );
         sb.AppendLine("GO");
@@ -373,7 +387,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     /// <summary>DROP TABLE（テーブル削除）文を生成する</summary>
     protected override void AppendDropTable(StringBuilder sb, DropTableStep step)
     {
-        sb.AppendLine($"DROP TABLE {SqlIdentifier.Bracket(step.TableName)};");
+        sb.AppendLine($"DROP TABLE {Table(step.TableSchema, step.TableName)};");
         sb.AppendLine("GO");
     }
 
@@ -408,9 +422,9 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         );
 
         sb.AppendLine(
-            $"ALTER TABLE {SqlIdentifier.Bracket(childTbl)} ADD CONSTRAINT [{SqlIdentifier.Escape(fkName)}] "
+            $"ALTER TABLE {Table(step.TableSchema, childTbl)} ADD CONSTRAINT [{SqlIdentifier.Escape(fkName)}] "
                 + $"FOREIGN KEY ({childColumnList}) "
-                + $"REFERENCES {SqlIdentifier.Bracket(parentTbl)} ({parentColumnList}){referentialActions};"
+                + $"REFERENCES {Table(step.ParentTableSchema, parentTbl)} ({parentColumnList}){referentialActions};"
         );
         sb.AppendLine("GO");
     }
@@ -432,7 +446,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
                 $"IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'{SqlIdentifier.EscapeStringLiteral(step.Name)}')"
             );
             sb.AppendLine(
-                $"    ALTER TABLE {SqlIdentifier.Bracket(childTbl)} DROP CONSTRAINT [{SqlIdentifier.Escape(step.Name)}];"
+                $"    ALTER TABLE {Table(step.TableSchema, childTbl)} DROP CONSTRAINT [{SqlIdentifier.Escape(step.Name)}];"
             );
             sb.AppendLine("GO");
             return;
@@ -441,8 +455,8 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         // 制約名不明時は親子テーブルからカタログビューを逆引きして特定する。
         // 主キーの解除と同じく OBJECT_ID でスキーマまで絞り、読んだ名前は QUOTENAME を通して埋める
         // 括弧付けした名前を文字列リテラルへ埋めるため、リテラルエスケープ込みのヘルパーを通す
-        var child = SqlIdentifier.QuoteForDynamicSql(childTbl);
-        var parent = SqlIdentifier.QuoteForDynamicSql(parentTbl);
+        var child = TableInLiteral(step.TableSchema, childTbl);
+        var parent = TableInLiteral(step.ParentTableSchema, parentTbl);
         sb.AppendLine("DECLARE @fk sysname;");
         sb.AppendLine("SELECT @fk = fk.name FROM sys.foreign_keys fk");
         sb.AppendLine($"WHERE fk.parent_object_id = OBJECT_ID(N'{child}')");
@@ -457,19 +471,31 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     protected override void AppendSetTableDescription(
         StringBuilder sb,
         SetTableDescriptionStep step
-    ) => AppendDescriptionStatement(sb, step.TableName, null, step.NewDescription);
+    ) =>
+        AppendDescriptionStatement(
+            sb,
+            SyncStep.WrittenTableName(step.TableSchema, step.TableName),
+            null,
+            step.NewDescription
+        );
 
     /// <summary>カラムの説明（MS_Description）設定文を生成する</summary>
     protected override void AppendSetColumnDescription(
         StringBuilder sb,
         SetColumnDescriptionStep step
-    ) => AppendDescriptionStatement(sb, step.TableName, step.ColumnName, step.NewDescription);
+    ) =>
+        AppendDescriptionStatement(
+            sb,
+            SyncStep.WrittenTableName(step.TableSchema, step.TableName),
+            step.ColumnName,
+            step.NewDescription
+        );
 
     /// <summary>拡張プロパティ MS_Description の設定・更新・削除文を生成する</summary>
     /// <remarks>
     /// 実行時点の存在状態を判定し、add / update / drop を切り替える。新値が空なら削除する。
     /// </remarks>
-    /// <param name="tableName">表名</param>
+    /// <param name="tableName">SQL に書く表の名前（<see cref="SyncStep.WrittenTableName"/>）</param>
     /// <param name="columnName">列名（カラムレベルの拡張プロパティのとき。テーブルレベルは null）</param>
     /// <param name="newDescription">新しい説明（空なら削除）</param>
     private static void AppendDescriptionStatement(
@@ -482,12 +508,6 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         var newVal = DescriptionText.Normalize(newDescription);
         var levelArgs = SqlServerExtendedProperty.LevelArguments(tableName, columnName);
         var objectIdLiteral = SqlServerExtendedProperty.ObjectIdLiteral(tableName);
-
-        // 修飾の無い表は既定スキーマを変数で渡す。文ごとに GO で区切るので、文ごとに宣言する
-        if (SqlServerExtendedProperty.UsesDefaultSchema(tableName))
-        {
-            sb.AppendLine(SqlServerExtendedProperty.DeclareDefaultSchema);
-        }
         var minorIdCondition = columnName is not null
             ? $"      AND ep.minor_id = COLUMNPROPERTY({objectIdLiteral}, N'{SqlIdentifier.EscapeStringLiteral(columnName)}', 'ColumnId')"
             : $"      AND ep.minor_id = 0";

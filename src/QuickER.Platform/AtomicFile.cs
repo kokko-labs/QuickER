@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 
 namespace QuickER.Platform;
@@ -169,7 +170,8 @@ public static class AtomicFile
     /// <summary>文字列を原子的にファイルへ書き出す（全量を書き切ってから保存先へ差し替える）</summary>
     /// <remarks>
     /// 保存先フォルダの作成は行わない（呼び出し側の責務）。差し替えに失敗した場合は一時ファイルを
-    /// 掃除したうえで例外をそのまま呼び出し側へ伝える（このとき保存先は書き込み前のまま無傷）。
+    /// 掃除したうえで例外をそのまま呼び出し側へ伝える（このとき保存先は書き込み前のまま無傷。保存先が消えたまま失敗したときだけは、
+    /// 一時ファイルを残して場所を例外の文で伝える）。
     /// 文字コードは <see cref="File.WriteAllText(string, string?)"/> の既定と同じ BOM なし UTF-8。
     /// </remarks>
     /// <param name="path">書き込み先のファイルパス</param>
@@ -209,7 +211,26 @@ public static class AtomicFile
     /// </remarks>
     /// <param name="path">書き込み先のファイルパス</param>
     /// <param name="write">一時ファイルのストリームへ全量を書く処理</param>
-    public static void Write(string path, Action<Stream> write)
+    public static void Write(string path, Action<Stream> write) => Write(path, write, ReplaceOnce);
+
+    /// <summary>ストリームへ書き出す処理の結果を、渡された差し替えの手で原子的にファイルへ書き出す</summary>
+    /// <remarks>
+    /// <para>
+    /// 差し替えに失敗し、始めにあった保存先が無くなっていたら、書き切った一時ファイルを消さずに、その場所を名指しして投げる
+    /// （消すと、前の内容も新しい内容もディスクに残らない）。OS の置き換えは、途中で失敗すると保存先だけを消して
+    /// 終わることがある。
+    /// </para>
+    /// <para>差し替えの手を引数で受けるのは、OS の途中の失敗をテストで起こすため。</para>
+    /// </remarks>
+    /// <param name="path">書き込み先のファイルパス</param>
+    /// <param name="write">一時ファイルのストリームへ全量を書く処理</param>
+    /// <param name="replaceOnce">一時ファイル（第 1 引数）を保存先（第 2 引数）へ 1 回だけ差し替える手</param>
+    /// <exception cref="IOException">差し替えに失敗し、保存先が無くなった場合（新しい内容の場所を文に含む）</exception>
+    internal static void Write(
+        string path,
+        Action<Stream> write,
+        Action<string, string> replaceOnce
+    )
     {
         // 一時ファイルは保存先と同じディレクトリに作る（別ボリュームをまたがないため、
         // 差し替え（File.Replace / File.Move）が同一ボリューム内の操作で完結する）。
@@ -217,15 +238,34 @@ public static class AtomicFile
         // 保存したとき tmp が衝突して「書き途中の混線した内容を本体へ差し替える」破損へ
         // 昇格するのを防ぐため。
         var temporaryPath = TemporaryPathFor(path);
+        var keepTemporary = false;
 
         try
         {
             WriteAndFlushToDisk(temporaryPath, write);
+            var existed = File.Exists(path);
 
             // 保存先への差し替え。別プロセス（GUI と MCP サーバ）が同じファイルを同時に保存すると
             // 一過性の失敗（相手が保存先を開いている・保存先の有無が入れ替わる）が起きるため、
             // 短いバックオフで数回リトライする。
-            ReplaceWithRetry(temporaryPath, path);
+            try
+            {
+                ReplaceWithRetry(temporaryPath, path, replaceOnce);
+            }
+            catch (Exception ex)
+                when (ex is IOException or UnauthorizedAccessException
+                    && existed
+                    && !File.Exists(path)
+                    && File.Exists(temporaryPath)
+                )
+            {
+                keepTemporary = true;
+
+                throw new IOException(
+                    $"Could not replace '{path}', and the previous file is gone. The new contents are kept in '{temporaryPath}'. {ex.Message}",
+                    ex
+                );
+            }
         }
         finally
         {
@@ -233,7 +273,7 @@ public static class AtomicFile
             // （掃除自体の失敗で元の例外を握り潰さないよう黙殺する）
             try
             {
-                if (File.Exists(temporaryPath))
+                if (!keepTemporary && File.Exists(temporaryPath))
                 {
                     File.Delete(temporaryPath);
                 }
@@ -282,14 +322,19 @@ public static class AtomicFile
     /// 後者は「<see cref="File.Replace(string, string, string?)"/> が競合で失敗したときに実際に飛んでくる型」で、
     /// <see cref="IOException"/> だけを見ていると素通りする。恒久的な失敗（保存先がディレクトリ・権限なし等）も
     /// 同じ型で来るが、待ち時間の合計は 100ms 程度で、最後の試行の例外はそのまま呼び出し側へ伝播する。
+    /// 権限の失敗が最後まで続いたときだけ、権限を写さない置き換え（<see cref="TryMoveWithoutWriteDac"/>）を試す。
     /// </remarks>
-    private static void ReplaceWithRetry(string temporaryPath, string path)
+    private static void ReplaceWithRetry(
+        string temporaryPath,
+        string path,
+        Action<string, string> replaceOnce
+    )
     {
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                ReplaceOnce(temporaryPath, path);
+                replaceOnce(temporaryPath, path);
 
                 return;
             }
@@ -300,6 +345,10 @@ public static class AtomicFile
             {
                 // 競合相手が差し替えを終えるまで少し待つ（10 / 20 / 30 / 40ms）
                 Thread.Sleep(RetryDelayStepMilliseconds * attempt);
+            }
+            catch (UnauthorizedAccessException) when (TryMoveWithoutWriteDac(temporaryPath, path))
+            {
+                return;
             }
         }
     }
@@ -471,6 +520,64 @@ public static class AtomicFile
     }
 
     /// <summary>
+    /// 権限の変更（WRITE_DAC）ができない保存先を、移して置き換える（置き換えてよい保存先でないか、移すのにも失敗したら偽）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="File.Replace(string, string, string?)"/> は保存先の ACL を写すので、内容を書ける場所でも WRITE_DAC が無いと
+    /// 失敗する（権限が「変更」だけの共有フォルダ）。親から継いだだけの ACL なら、移した先も同じ親から継ぐ。
+    /// </para>
+    /// <para>
+    /// 置き換えないのは、保存先が自分だけの規則を持つか継承を切っているとき・ACL を読めないとき（移した先へ写せないので、
+    /// 権限が黙って変わる）と、読み取り専用のとき（利用者が付けた印を外して上書きすることになる）。
+    /// </para>
+    /// <para>
+    /// 別のフォルダから移してきて前の親の継承の規則が残るファイルは、置き換えると今の親から継いだ権限に変わる（受け入れた形。
+    /// 継いだ規則がどの親のものかは ACL から分からない）。
+    /// </para>
+    /// </remarks>
+    private static bool TryMoveWithoutWriteDac(string temporaryPath, string path)
+    {
+        try
+        {
+            if (
+                !OperatingSystem.IsWindows()
+                || !File.Exists(path)
+                || File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly)
+            )
+            {
+                return false;
+            }
+
+            var access = new FileInfo(path).GetAccessControl(AccessControlSections.Access);
+
+            if (
+                access.AreAccessRulesProtected
+                || access
+                    .GetAccessRules(
+                        includeExplicit: true,
+                        includeInherited: false,
+                        typeof(SecurityIdentifier)
+                    )
+                    .Count > 0
+            )
+            {
+                return false;
+            }
+
+            MoveOverPreservingMetadata(temporaryPath, path);
+
+            return true;
+        }
+        catch (Exception ex)
+            when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // 元の失敗をそのまま伝える
+            return false;
+        }
+    }
+
+    /// <summary>
     /// 一時ファイルを既存の保存先へ移して置き換え、保存先が持っていた属性と ACL を移した先へ写す
     /// （<see cref="File.Replace(string, string, string?)"/> が使えないときの代わり）
     /// </summary>
@@ -483,7 +590,7 @@ public static class AtomicFile
     /// <para>
     /// 写すのは最善努力：読み取り・写しに失敗しても保存そのもの（内容の置き換え）は成功させる。ACL は Windows でだけ写し、
     /// それ以外の OS では何もしない（属性は OS を問わず写す）。読み取り専用の属性は写さない（読み取り専用の保存先は
-    /// 置き換えの前に失敗するのでここへは来ないが、写すと次の保存が自分の付けた印で止まる）。
+    /// 呼び出し側が先に断る。写すと次の保存が自分の付けた印で止まる）。
     /// </para>
     /// </remarks>
     /// <param name="temporaryPath">書き切った一時ファイルのパス</param>

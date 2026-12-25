@@ -345,6 +345,24 @@
 
 {0} に対して実行してよろしいですか？</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmRebuildDestructive" xml:space="preserve">
+    <value>{1} 件のテーブルは、テーブルを作り直して全行データを移し替える方法で同期されます（対象は下の一覧のとおりです）。
+破壊的な変更 (削除/型変更) も含みます。
+
+{0} に対して実行してよろしいですか？</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmDroppedTablesHeader" xml:space="preserve">
+    <value>削除するテーブル（中の行も消えます）:</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmDroppedColumnsHeader" xml:space="preserve">
+    <value>削除する列（入っている値も消えます）:</value>
+  </data>
+  <data name="SchemaSync_SaveConfirmRebuildDestructive" xml:space="preserve">
+    <value>保存する SQL は、{0} 件のテーブルを作り直して全行データを移し替えます（対象は下の一覧のとおりです）。
+破壊的な変更 (削除/型変更) も含みます。
+
+ファイルに保存しますか？ データベースは変更しません。</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmRebuildTablesHeader" xml:space="preserve">
     <value>作り直すテーブル:</value>
   </data>
@@ -543,6 +561,18 @@
   </data>
   <data name="Db_ImportDescriptionOverwriteWarning" xml:space="preserve">
     <value>テーブル・列の説明 {0} 件が取込内容で上書きされます。</value>
+  </data>
+  <data name="Db_ImportDroppedRelationshipsWarning" xml:space="preserve">
+    <value>次のリレーションは、つながるテーブルか列がデータベースに無いため削除されます:
+{0}</value>
+  </data>
+  <data name="Db_ImportDuplicateTablesWarning" xml:space="preserve">
+    <value>次のテーブルは、データベースの同じテーブルを指すテーブルがほかにあるため削除されます:
+{0}</value>
+  </data>
+  <data name="Db_ImportRetypedRelationshipsWarning" xml:space="preserve">
+    <value>次のリレーションは、データベースのキーに合わせて 1 対 1 と 1 対多の種類が変わります:
+{0}</value>
   </data>
   <data name="Db_ImportFailed" xml:space="preserve">
     <value>取り込みに失敗しました: {0}</value>

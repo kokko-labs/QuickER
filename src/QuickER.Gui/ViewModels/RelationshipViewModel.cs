@@ -389,7 +389,30 @@ public partial class RelationshipViewModel : ObservableObject
         {
             SetColumnPairs(survivors);
         }
+
+        ClearMissingPendingSelections();
     }
+
+    /// <summary>追加中の行の選択のうち、今の表に無い列を指す側だけを外す（行ともう片側の選択は残す）</summary>
+    /// <remarks>
+    /// 追加中の行の選択は列ペアに載っていないので、列ペアの整合だけでは消えた列を選んだまま残る。残すと、行を埋めたときに
+    /// 図に無い列が選ばれた行が、選び終えた行に見える。
+    /// </remarks>
+    private void ClearMissingPendingSelections()
+    {
+        foreach (var row in ColumnPairRows.Where(row => row.IsPendingSlot).ToList())
+        {
+            row.ApplySelection(
+                IsColumnOf(Source, row.SelectedSourceColumn) ? row.SelectedSourceColumn : null,
+                IsColumnOf(Target, row.SelectedTargetColumn) ? row.SelectedTargetColumn : null,
+                isPendingSlot: true
+            );
+        }
+    }
+
+    /// <summary>列が今の表にあるか（未選択は偽）</summary>
+    private static bool IsColumnOf(EntityViewModel entity, ColumnViewModel? column) =>
+        column is not null && entity.Columns.Contains(column);
 
     /// <summary>列ペア一覧を丸ごと差し替える（Undo コマンド・整合処理からの唯一の適用点）</summary>
     /// <param name="columnPairs">新しい列ペア（宣言順）</param>
@@ -456,8 +479,9 @@ public partial class RelationshipViewModel : ObservableObject
     /// <summary>現在の編集行の選択から列ペア一覧（宣言順）を組み立てる</summary>
     /// <param name="excluded">除外する行（行削除の適用先を組み立てる場合に指定する）</param>
     /// <remarks>
-    /// <b>両側が選ばれている行だけ</b>を採る。片側だけ選んだ行は外部キーとして意味を成さないため、
-    /// もう片方が選ばれるまでビュー状態に留める（＝モデル・履歴へ反映しない）。
+    /// <b>両側に今の表の列が選ばれている行だけ</b>を採る。片側だけ選んだ行は外部キーとして意味を成さないため、
+    /// もう片方が選ばれるまでビュー状態に留める（＝モデル・履歴へ反映しない）。表に無い列の Id を採ると、
+    /// 履歴のやり直しがその Id を図へ入れ、保存したファイルを読込の検査が断る。
     /// </remarks>
     internal IReadOnlyList<RelationshipColumnPair> BuildColumnPairsFromRows(
         RelationshipColumnPairViewModel? excluded = null
@@ -465,7 +489,8 @@ public partial class RelationshipViewModel : ObservableObject
         ColumnPairRows
             .Where(row => !ReferenceEquals(row, excluded))
             .Where(row =>
-                row.SelectedSourceColumn is not null && row.SelectedTargetColumn is not null
+                IsColumnOf(Source, row.SelectedSourceColumn)
+                && IsColumnOf(Target, row.SelectedTargetColumn)
             )
             .Select(row => new RelationshipColumnPair(
                 row.SelectedSourceColumn!.Id,

@@ -92,7 +92,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*ALTER TABLE [sd_child] DROP CONSTRAINT [fk_sd_b];*",
+                            "*ALTER TABLE [dbo].[sd_child] DROP CONSTRAINT [fk_sd_b];*",
                             "*ALTER COLUMN [parent_id]*"
                         );
                         e.Outcome.Exact("committed");
@@ -299,8 +299,8 @@ internal static partial class SyncPlanExpectationRows
                                 "DropForeignKey: DropForeignKey sd_ref fk=fk_sd_ref"
                             );
                             e.Script.Contains(
-                                "*FOREIGN KEY ([rb], [ra]) REFERENCES [sd_pair] ([b], [a])*",
-                                "*ALTER TABLE [sd_pair] ADD CONSTRAINT [PK_sd_pair] PRIMARY KEY ([b], [a]);*"
+                                "*FOREIGN KEY ([rb], [ra]) REFERENCES [dbo].[sd_pair] ([b], [a])*",
+                                "*ALTER TABLE [dbo].[sd_pair] ADD CONSTRAINT [PK_sd_pair] PRIMARY KEY ([b], [a]);*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single(
@@ -329,7 +329,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Diff.Exact("AlterForeignKey *");
                             e.Warnings.Empty();
                             e.Script.Contains(
-                                "*FOREIGN KEY ([ra], [rb]) REFERENCES [sd_pair] ([a], [b])*"
+                                "*FOREIGN KEY ([ra], [rb]) REFERENCES [dbo].[sd_pair] ([a], [b])*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Count("fk *", 1);
@@ -787,11 +787,11 @@ internal static partial class SyncPlanExpectationRows
                         // 型の変わる変更は DEFAULT 制約を読んで外し、同じ名前で付け直す（素の ALTER COLUMN は 5074 で断られる）
                         e.Script.Contains(
                             "*FROM sys.default_constraints dc*",
-                            "*WHERE dc.parent_object_id = OBJECT_ID(N'[cd]') AND c.name = N'v';*",
-                            $"*SET @sql = N'ALTER TABLE [cd] ALTER COLUMN [v] {newType}' + ISNULL(N' COLLATE ' + @coll, N'') + N' NOT NULL';*",
+                            "*WHERE dc.parent_object_id = OBJECT_ID(N'[dbo].[cd]') AND c.name = N'v';*",
+                            $"*SET @sql = N'ALTER TABLE [dbo].[cd] ALTER COLUMN [v] {newType}' + ISNULL(N' COLLATE ' + @coll, N'') + N' NOT NULL';*",
                             "*QUOTENAME(@df) + N' DEFAULT ' + @dfdef + N' FOR [v]';*"
                         );
-                        e.Script.Absent("ALTER TABLE [cd] ALTER COLUMN *");
+                        e.Script.Absent("ALTER TABLE [dbo].[cd] ALTER COLUMN *");
 
                         // 文字列型の列だけ照合順序を読み直す
                         if (newType.StartsWith("nvarchar", StringComparison.Ordinal))
@@ -835,8 +835,8 @@ internal static partial class SyncPlanExpectationRows
                     {
                         e.Outcome.Exact("committed");
                         e.Script.Contains(
-                            "*N'ALTER TABLE [dd] DROP CONSTRAINT ' + QUOTENAME(@df)*",
-                            "*ALTER TABLE [dd] DROP COLUMN [v];*"
+                            "*N'ALTER TABLE [dbo].[dd] DROP CONSTRAINT ' + QUOTENAME(@df)*",
+                            "*ALTER TABLE [dbo].[dd] DROP COLUMN [v];*"
                         );
                         e.Probe("columns").Absent("columns dbo.dd.v *");
                         e.Probe("columns").Single("columns dbo.dd2.v * default=DF_other *");
@@ -943,7 +943,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             e.Diff.Single("DropForeignKey *");
                             e.Script.Contains(
-                                "*ALTER TABLE [cfk_child] DROP CONSTRAINT [FK_cfk_child_cfk_parent];*"
+                                "*ALTER TABLE [dbo].[cfk_child] DROP CONSTRAINT [FK_cfk_child_cfk_parent];*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Absent("fk *");
@@ -1240,7 +1240,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*CREATE TABLE [Customer]*",
+                            "*CREATE TABLE [dbo].[Customer]*",
                             "*[Id] int NOT NULL*",
                             "*PRIMARY KEY ([Id])*"
                         );
@@ -1313,7 +1313,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*ALTER TABLE [Customer] ADD [Email] nvarchar(200) NOT NULL;*"
+                            "*ALTER TABLE [dbo].[Customer] ADD [Email] nvarchar(200) NOT NULL;*"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single("col Customer.Email nvarchar(200) notnull");
@@ -1366,9 +1366,9 @@ internal static partial class SyncPlanExpectationRows
                         {
                             e.Script.Contains(
                                 "*FROM sys.default_constraints dc*",
-                                "*WHERE dc.parent_object_id = OBJECT_ID(N'[Cu]]st''omer]') AND c.name = N'O''ld';*",
-                                "*SET @sql = N'ALTER TABLE [Cu]]st''omer] DROP CONSTRAINT ' + QUOTENAME(@df);*",
-                                "*ALTER TABLE [Cu]]st'omer] DROP COLUMN [O'ld];*"
+                                "*WHERE dc.parent_object_id = OBJECT_ID(N'[dbo].[Cu]]st''omer]') AND c.name = N'O''ld';*",
+                                "*SET @sql = N'ALTER TABLE [dbo].[Cu]]st''omer] DROP CONSTRAINT ' + QUOTENAME(@df);*",
+                                "*ALTER TABLE [dbo].[Cu]]st'omer] DROP COLUMN [O'ld];*"
                             );
                             e.Script.Absent("*ADD CONSTRAINT*");
                             e.Outcome.Exact("committed");
@@ -1423,13 +1423,15 @@ internal static partial class SyncPlanExpectationRows
                             // 文字列型は照合順序を読み直して書き添える（素の ALTER COLUMN は DB の既定へ戻す）
                             e.Script.Contains(
                                 "*SELECT @coll = c.collation_name FROM sys.columns c*",
-                                $"*SET @sql = N'ALTER TABLE [ra] ALTER COLUMN [code] {type}' + ISNULL(N' COLLATE ' + @coll, N'') + N' NULL';*"
+                                $"*SET @sql = N'ALTER TABLE [dbo].[ra] ALTER COLUMN [code] {type}' + ISNULL(N' COLLATE ' + @coll, N'') + N' NULL';*"
                             );
-                            e.Script.Absent("ALTER TABLE [ra] ALTER COLUMN *");
+                            e.Script.Absent("ALTER TABLE [dbo].[ra] ALTER COLUMN *");
                         }
                         else
                         {
-                            e.Script.Contains($"ALTER TABLE [ra] ALTER COLUMN [code] {type} NULL;");
+                            e.Script.Contains(
+                                $"ALTER TABLE [dbo].[ra] ALTER COLUMN [code] {type} NULL;"
+                            );
                         }
 
                         e.Outcome.Exact("committed");
@@ -1465,8 +1467,8 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*ALTER TABLE [Order] ADD CONSTRAINT [FK_Order_Customer]*",
-                            "*FOREIGN KEY ([CustomerRef]) REFERENCES [Customer] ([Id])*"
+                            "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [FK_Order_Customer]*",
+                            "*FOREIGN KEY ([CustomerRef]) REFERENCES [dbo].[Customer] ([Id])*"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Count("fk *", 1);
@@ -1538,9 +1540,9 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*CREATE TABLE [Customer]*",
-                            "*ALTER TABLE [Order] ADD [Customer_Id] int NULL;*",
-                            "*ALTER TABLE [Order] ADD CONSTRAINT [FK_Order_Customer] FOREIGN KEY ([Customer_Id])*"
+                            "*CREATE TABLE [dbo].[Customer]*",
+                            "*ALTER TABLE [dbo].[Order] ADD [Customer_Id] int NULL;*",
+                            "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [FK_Order_Customer] FOREIGN KEY ([Customer_Id])*"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single(
@@ -1639,7 +1641,7 @@ internal static partial class SyncPlanExpectationRows
                 ),
             Row(
                     "realdb-script-description-unqualified-and-qualified-tables",
-                    "修飾の無い表の説明は既定スキーマ（SCHEMA_NAME()）を指し、修飾つきはスキーマ名を書く",
+                    "修飾の無い表の説明は dbo を、修飾つきの表の説明はそのスキーマを書く（接続の既定のスキーマに任せない）",
                     DialectNames.SqlServer
                 )
                 .Live(s =>
@@ -1669,13 +1671,12 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Script.Contains(
-                                "DECLARE @default_schema sysname = SCHEMA_NAME();",
-                                "*@level0name=@default_schema*",
-                                "*OBJECT_ID(N'[Customer]')*",
+                                "*@level0name=N'dbo'*",
+                                "*OBJECT_ID(N'[dbo].[Customer]')*",
                                 "*@level0name=N'sales'*",
-                                "*OBJECT_ID(N'sales.Order')*"
+                                "*OBJECT_ID(N'[sales].[Order]')*"
                             );
-                            e.Script.Count("DECLARE @default_schema *", 1);
+                            e.Script.Absent("*@default_schema*");
                             e.Outcome.Exact("committed");
                             e.Probe("descriptions")
                                 .Exact(
@@ -1717,10 +1718,10 @@ internal static partial class SyncPlanExpectationRows
                             e.Script.Contains(
                                 "DECLARE @pk sysname;",
                                 "*FROM sys.key_constraints kc*",
-                                "*WHERE kc.type = 'PK' AND kc.parent_object_id = OBJECT_ID(N'[Order]');*",
-                                "*DECLARE @sql nvarchar(max) = N'ALTER TABLE [Order] DROP CONSTRAINT ' + QUOTENAME(@pk);*",
+                                "*WHERE kc.type = 'PK' AND kc.parent_object_id = OBJECT_ID(N'[dbo].[Order]');*",
+                                "*DECLARE @sql nvarchar(max) = N'ALTER TABLE [dbo].[Order] DROP CONSTRAINT ' + QUOTENAME(@pk);*",
                                 "*IF @pk IS NOT NULL EXEC sys.sp_executesql @sql;*",
-                                "*ALTER TABLE [Order] ADD CONSTRAINT [PK_Order] PRIMARY KEY ([OrderId], [LineNo]);*"
+                                "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [PK_Order] PRIMARY KEY ([OrderId], [LineNo]);*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk Order (OrderId,LineNo)");
@@ -1744,7 +1745,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Before.Absent("pk *");
                             e.Script.Contains(
                                 "*IF @pk IS NOT NULL EXEC sys.sp_executesql @sql;*",
-                                "*ALTER TABLE [Customer] ADD CONSTRAINT [PK_Customer] PRIMARY KEY ([Id]);*"
+                                "*ALTER TABLE [dbo].[Customer] ADD CONSTRAINT [PK_Customer] PRIMARY KEY ([Id]);*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk Customer (Id)");
@@ -1803,8 +1804,8 @@ internal static partial class SyncPlanExpectationRows
                             // 主キーが残ったままの ALTER COLUMN（NULL 許容化）は断られる＝コミットが並びを示す
                             e.Script.Contains(
                                 "DECLARE @pk sysname;",
-                                "ALTER TABLE [Order] ALTER COLUMN [OldId] int NULL;",
-                                "*ALTER TABLE [Order] ADD CONSTRAINT [PK_Order] PRIMARY KEY ([OrderId]);*"
+                                "ALTER TABLE [dbo].[Order] ALTER COLUMN [OldId] int NULL;",
+                                "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [PK_Order] PRIMARY KEY ([OrderId]);*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk Order (OrderId)", "col Order.OldId int null");
@@ -1826,12 +1827,12 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Script.Contains(
-                                "*DECLARE @sql nvarchar(max) = N'ALTER TABLE [o''rders] DROP CONSTRAINT ' + QUOTENAME(@pk);*",
-                                "*OBJECT_ID(N'[o''rders]')*"
+                                "*DECLARE @sql nvarchar(max) = N'ALTER TABLE [dbo].[o''rders] DROP CONSTRAINT ' + QUOTENAME(@pk);*",
+                                "*OBJECT_ID(N'[dbo].[o''rders]')*"
                             );
                             e.Script.Absent(
-                                "*N'ALTER TABLE [o'rders]*",
-                                "*OBJECT_ID(N'[o'rders]')*"
+                                "*N'ALTER TABLE [dbo].[o'rders]*",
+                                "*OBJECT_ID(N'[dbo].[o'rders]')*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk o'rders (code)");
@@ -1889,7 +1890,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Script.Contains(
-                            "*ALTER TABLE [Customer] ADD CONSTRAINT [UQ_Customer_Code_Kind] UNIQUE ([Code], [Kind]);*"
+                            "*ALTER TABLE [dbo].[Customer] ADD CONSTRAINT [UQ_Customer_Code_Kind] UNIQUE ([Code], [Kind]);*"
                         );
                         e.Outcome.Exact("committed");
                         e.After.Single("uq Customer UQ_Customer_Code_Kind (Code,Kind)");
@@ -1917,7 +1918,9 @@ internal static partial class SyncPlanExpectationRows
                     r.Expect(e =>
                     {
                         e.Before.Single("uq Customer UQ_Legacy (Code)");
-                        e.Script.Contains("*ALTER TABLE [Customer] DROP CONSTRAINT [UQ_Legacy];*");
+                        e.Script.Contains(
+                            "*ALTER TABLE [dbo].[Customer] DROP CONSTRAINT [UQ_Legacy];*"
+                        );
                         e.Outcome.Exact("committed");
                         e.After.Absent("uq *");
                     })

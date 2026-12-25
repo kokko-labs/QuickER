@@ -96,7 +96,7 @@ public sealed class CodeReverseCommandService
             reversed.Entities.ToList(),
             reversed.Relationships.ToList(),
             preserveExistingMemo: true,
-            importCarriesDiagramOnlyFlags: true
+            database: null
         );
 
         // リバース専用後処理: コードが指定していない参照アクション・制約名と、多対多を現在図から温存する

@@ -100,22 +100,20 @@ internal static partial class DialectDdlRows
                     e.Exact(
                         O.Lines,
                         "note section | -- ===== SetTableDescription (1 items) =====",
-                        "text DECLARE @default_schema sysname = SCHEMA_NAME();",
                         "text IF EXISTS (",
                         "text SELECT 1 FROM sys.extended_properties ep",
                         "text WHERE ep.name = N'MS_Description' AND ep.class = 1",
-                        "text AND ep.major_id = OBJECT_ID(N'[t]')",
+                        "text AND ep.major_id = OBJECT_ID(N'[dbo].[t]')",
                         "text AND ep.minor_id = 0)",
-                        "text EXEC sys.sp_dropextendedproperty @name=N'MS_Description', @level0type=N'SCHEMA', @level0name=@default_schema, @level1type=N'TABLE',  @level1name=N't';",
+                        "text EXEC sys.sp_dropextendedproperty @name=N'MS_Description', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE',  @level1name=N't';",
                         "text GO",
                         "note section | -- ===== SetColumnDescription (1 items) =====",
-                        "text DECLARE @default_schema sysname = SCHEMA_NAME();",
                         "text IF EXISTS (",
                         "text SELECT 1 FROM sys.extended_properties ep",
                         "text WHERE ep.name = N'MS_Description' AND ep.class = 1",
-                        "text AND ep.major_id = OBJECT_ID(N'[t]')",
-                        "text AND ep.minor_id = COLUMNPROPERTY(OBJECT_ID(N'[t]'), N'v', 'ColumnId'))",
-                        "text EXEC sys.sp_dropextendedproperty @name=N'MS_Description', @level0type=N'SCHEMA', @level0name=@default_schema, @level1type=N'TABLE',  @level1name=N't', @level2type=N'COLUMN', @level2name=N'v';",
+                        "text AND ep.major_id = OBJECT_ID(N'[dbo].[t]')",
+                        "text AND ep.minor_id = COLUMNPROPERTY(OBJECT_ID(N'[dbo].[t]'), N'v', 'ColumnId'))",
+                        "text EXEC sys.sp_dropextendedproperty @name=N'MS_Description', @level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE',  @level1name=N't', @level2type=N'COLUMN', @level2name=N'v';",
                         "text GO"
                     )
             )
@@ -125,9 +123,9 @@ internal static partial class DialectDdlRows
                     e.Exact(
                         O.Lines,
                         "note section | -- ===== SetTableDescription (1 items) =====",
-                        "text COMMENT ON TABLE \"t\" IS NULL;",
+                        "text COMMENT ON TABLE \"public\".\"t\" IS NULL;",
                         "note section | -- ===== SetColumnDescription (1 items) =====",
-                        "text COMMENT ON COLUMN \"t\".\"v\" IS NULL;"
+                        "text COMMENT ON COLUMN \"public\".\"t\".\"v\" IS NULL;"
                     )
             )
             .Expect(
@@ -277,12 +275,12 @@ internal static partial class DialectDdlRows
                             )
                             .NoText("*sp_dropextendedproperty*")
                 )
-                .Expect(
+                .ExpectWithDialect(
                     [Pg, Or],
-                    e =>
+                    (d, e) =>
                         e.Text(
-                            "COMMENT ON TABLE \"t\" IS 'note';",
-                            "COMMENT ON COLUMN \"t\".\"v\" IS 'note';"
+                            $"COMMENT ON TABLE {TsWrittenQuoted(d, "t")} IS 'note';",
+                            $"COMMENT ON COLUMN {TsWrittenQuoted(d, "t")}.\"v\" IS 'note';"
                         )
                 )
                 .Expect(My, e => e.Text("ALTER TABLE `t` COMMENT = 'note';", "SET @cmt = 'note';")),
@@ -407,8 +405,11 @@ internal static partial class DialectDdlRows
     /// 主キーと同じ列集合の一意制約の省略（持てない方言は省いて注記し、持てる方言は出す。表を作る文がその一意制約を黙って捨てる方言
     /// ＝PostgreSQL は、表を作る文を閉じた直後の ALTER TABLE で足す）
     /// </summary>
-    private static DialectDdlRow TrOmissionExpect(this DialectDdlRow row) =>
-        row.ExpectAll(e => e.Lines("uq item UQ_item_code (code)*"))
+    private static DialectDdlRow TrOmissionExpect(this DialectDdlRow row, bool sync) =>
+        row.ExpectWithDialect(
+                DialectNames.All,
+                (d, e) => e.Lines($"uq {TsName(sync, d, "item")} UQ_item_code (code)*")
+            )
             .Expect(
                 [Ss, Pg, My],
                 e =>
@@ -416,25 +417,32 @@ internal static partial class DialectDdlRows
                         "*cannot have a unique constraint on the primary key columns in the same order*"
                     )
             )
-            .Expect([Ss, My], e => e.Lines("uq item UQ_item_id (id)*").NoLines("* alter"))
-            .Expect(
+            .ExpectWithDialect(
+                [Ss, My],
+                (d, e) =>
+                    e.Lines($"uq {TsName(sync, d, "item")} UQ_item_id (id)*").NoLines("* alter")
+            )
+            .ExpectWithDialect(
                 [Pg],
-                e =>
+                (d, e) =>
                     e.Sequence(
                             DialectDdlOutputs.Lines,
-                            "uq item UQ_item_code (code)",
+                            $"uq {TsName(sync, d, "item")} UQ_item_code (code)",
                             "end-table",
-                            "uq item UQ_item_id (id) alter"
+                            $"uq {TsName(sync, d, "item")} UQ_item_id (id) alter"
                         )
-                        .NoLines("uq item UQ_item_id (id)", "uq item UQ_item_id (id),")
+                        .NoLines(
+                            $"uq {TsName(sync, d, "item")} UQ_item_id (id)",
+                            $"uq {TsName(sync, d, "item")} UQ_item_id (id),"
+                        )
             )
-            .Expect(
+            .ExpectWithDialect(
                 [Or, Sl],
-                e =>
+                (d, e) =>
                     e.Lines(
                             "note unique-on-primary-key | -- Note: this database cannot have a unique constraint on the primary key columns in the same order, so UQ_item_id (id) is omitted;*"
                         )
-                        .NoLines("uq item UQ_item_id *")
+                        .NoLines($"uq {TsName(sync, d, "item")} UQ_item_id *")
                         .NoText("*UQ_item_id* UNIQUE*")
             );
 
@@ -481,13 +489,18 @@ internal static partial class DialectDdlRows
     }
 
     /// <summary>主キーと並びの違う一意制約を、どの方言も表を作る文の中に出し、省いた注記を書かない</summary>
-    private static DialectDdlRow TrReorderedKeptExpect(this DialectDdlRow row) =>
-        row.ExpectAll(e =>
-            e.Lines("uq pair UQ_pair_ab (a, b)*", "uq pair2 UQ_pair2_ba (b, a)*")
-                .NoLines("* alter")
-                .NoText(
-                    "*cannot have a unique constraint on the primary key columns in the same order*"
-                )
+    private static DialectDdlRow TrReorderedKeptExpect(this DialectDdlRow row, bool sync) =>
+        row.ExpectWithDialect(
+            DialectNames.All,
+            (d, e) =>
+                e.Lines(
+                        $"uq {TsName(sync, d, "pair")} UQ_pair_ab (a, b)*",
+                        $"uq {TsName(sync, d, "pair2")} UQ_pair2_ba (b, a)*"
+                    )
+                    .NoLines("* alter")
+                    .NoText(
+                        "*cannot have a unique constraint on the primary key columns in the same order*"
+                    )
         );
 
     private static IEnumerable<DialectDdlRow> UniqueOnPrimaryKeyRows() =>
@@ -500,7 +513,7 @@ internal static partial class DialectDdlRows
                     F.Omit,
                     _ => Diagram(TrItem())
                 )
-                .TrOmissionExpect()
+                .TrOmissionExpect(sync: false)
                 .TreatsGroups(
                     K.UniqueConstraintOnPrimaryKey,
                     Ft.Ddl,
@@ -533,7 +546,7 @@ internal static partial class DialectDdlRows
                         );
                     }
                 )
-                .TrOmissionExpect()
+                .TrOmissionExpect(sync: true)
                 .TreatsGroups(
                     K.UniqueConstraintOnPrimaryKey,
                     Ft.Sync,
@@ -549,7 +562,7 @@ internal static partial class DialectDdlRows
                     F.Order,
                     _ => Diagram(TrPairs())
                 )
-                .TrReorderedKeptExpect(),
+                .TrReorderedKeptExpect(sync: false),
             DialectDdlRow
                 .SyncItems(
                     "sync-add-table-unique-on-primary-key-columns-reordered-kept",
@@ -572,7 +585,7 @@ internal static partial class DialectDdlRows
                         new SyncPlanContext()
                     )
                 )
-                .TrReorderedKeptExpect(),
+                .TrReorderedKeptExpect(sync: true),
             DialectDdlRow
                 .SyncItems(
                     "sync-rebuild-unique-that-becomes-primary-key-omitted",
@@ -647,7 +660,7 @@ internal static partial class DialectDdlRows
                     F.StatementShape,
                     _ => Diagram(TrDuplicateUniques())
                 )
-                .TrDuplicateUniquesExpect(),
+                .TrDuplicateUniquesExpect(sync: false),
             DialectDdlRow
                 .SyncItems(
                     "sync-add-table-unique-on-same-columns-as-earlier-unique-added-after-create-table",
@@ -674,7 +687,7 @@ internal static partial class DialectDdlRows
                         );
                     }
                 )
-                .TrDuplicateUniquesExpect(),
+                .TrDuplicateUniquesExpect(sync: true),
         ];
 
     /// <summary>
@@ -716,25 +729,38 @@ internal static partial class DialectDdlRows
     /// 同じ列の並びの 2 つ目の一意制約（表を作る文が黙って捨てる方言＝PostgreSQL だけ、表を作る文を閉じた直後の ALTER TABLE で足す。
     /// 並びの違う一意制約は DB も別の索引として持つので表の中に書く。ほかの方言の出力は表の中に 3 つとも書く）
     /// </summary>
-    private static DialectDdlRow TrDuplicateUniquesExpect(this DialectDdlRow row) =>
-        row.ExpectAll(e =>
-                e.Lines("uq dup UQ_dup_a (code, kind)*", "uq dup UQ_dup_c (kind, code)*")
-                    .NoLines("uq dup UQ_dup_a * alter", "uq dup UQ_dup_c * alter")
+    private static DialectDdlRow TrDuplicateUniquesExpect(this DialectDdlRow row, bool sync) =>
+        row.ExpectWithDialect(
+                DialectNames.All,
+                (d, e) =>
+                    e.Lines(
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_a (code, kind)*",
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_c (kind, code)*"
+                        )
+                        .NoLines(
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_a * alter",
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_c * alter"
+                        )
             )
-            .Expect(
+            .ExpectWithDialect(
                 [Ss, My, Or, Sl],
-                e => e.Lines("uq dup UQ_dup_b (code, kind)*").NoLines("* alter")
+                (d, e) =>
+                    e.Lines($"uq {TsName(sync, d, "dup")} UQ_dup_b (code, kind)*")
+                        .NoLines("* alter")
             )
-            .Expect(
+            .ExpectWithDialect(
                 [Pg],
-                e =>
+                (d, e) =>
                     e.Sequence(
                             O.Lines,
-                            "uq dup UQ_dup_c (kind, code)",
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_c (kind, code)",
                             "end-table",
-                            "uq dup UQ_dup_b (code, kind) alter"
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_b (code, kind) alter"
                         )
-                        .NoLines("uq dup UQ_dup_b (code, kind)", "uq dup UQ_dup_b (code, kind),")
+                        .NoLines(
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_b (code, kind)",
+                            $"uq {TsName(sync, d, "dup")} UQ_dup_b (code, kind),"
+                        )
             );
 
     // ======================================================================

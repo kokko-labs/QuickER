@@ -104,6 +104,7 @@
   - DDL：基底（`DdlGeneratorBase.Build`）と SQLite（`SqliteDdlGenerator.Build`）の `SqlTableShape.Validate(diagram)` の直後。名指しして図全体を止める。
   - 差分：`SchemaDiffService.Compute` の冒頭（図の側だけを見る）。差分ごと止め、同期のダイアログはステータス行へ出す。計画と同期スクリプトの入口には置かない（差分を経ない計画へは図が届かない）。
   - DB の側の同じ名前（引用識別子で共存する `Dup` と `dup`）は断らず、`NameLookup` が綴りまで一致する 1 件を選ぶ。
+- 既定のスキーマを付けた名前と付けない名前（SQL Server の `dbo.Orders` と `Orders`）は、差分だけが断る（`SqlNameDuplicates.ValidateDefaultSchema`＝`src/QuickER.Provider/CLAUDE.sync-diff.md`「既定のスキーマの表」）。
 - 図には手で編集したファイル（読込検査は名前の重複を断らない）と、同じ名前の表を警告つきで受け入れる C# リバースから入り得る。図の側の入口では知らせず、DDL と差分の入口で名指しする（列の無い表と同じ）。
 - 固定は名前の総当たりの入口 `NameIdentityDdlFuzzTests`（`ddl:{方言}:table`・`ddl:{方言}:column`・`diff:{方言}:table`・`diff:{方言}:column`＝同じ名前の組を受け付けたら `duplicate-accepted`、違う名前の組を断ったら `distinct-rejected`）。mutation 実証済み（3 つの入口・列の判定・比べ方）。
 

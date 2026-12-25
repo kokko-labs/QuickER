@@ -2664,6 +2664,112 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 Q1: 修飾の無い表の名前を書く文だけを違反にする（DB にある表・同期が作る表）"
+    )]
+    [InlineData("alter", "sqlserver", "ALTER TABLE [t] ADD [c] int NULL;", true)]
+    [InlineData("alter-qualified", "sqlserver", "ALTER TABLE [dbo].[t] ADD [c] int NULL;", false)]
+    [InlineData("drop", "sqlserver", "DROP TABLE [t];", true)]
+    [InlineData(
+        "references",
+        "sqlserver",
+        "ALTER TABLE [new] ADD CONSTRAINT [fk] FOREIGN KEY ([a]) REFERENCES [t] ([id]);",
+        true
+    )]
+    [InlineData("object-id", "sqlserver", "WHERE c.object_id = OBJECT_ID(N'[t]')", true)]
+    [InlineData("dynamic", "sqlserver", "SET @sql = N'ALTER TABLE [t] DROP CONSTRAINT '", true)]
+    [InlineData("unknown-form", "sqlserver", "TRUNCATE TABLE [t];", true)]
+    [InlineData(
+        "description",
+        "sqlserver",
+        "@level0type=N'SCHEMA', @level0name=@default_schema, @level1type=N'TABLE',  @level1name=N't'",
+        true
+    )]
+    [InlineData(
+        "description-qualified",
+        "sqlserver",
+        "@level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE',  @level1name=N't'",
+        false
+    )]
+    // 表と同じ名前の列・制約は、表を指さない
+    [InlineData(
+        "same-name-columns",
+        "sqlserver",
+        "ALTER TABLE [dbo].[u] ADD [t] int NULL;\nALTER TABLE [dbo].[u] DROP COLUMN [t];\nALTER TABLE [dbo].[u] ADD CONSTRAINT [t] UNIQUE ([t]);\nALTER TABLE [dbo].[u] ADD CONSTRAINT [k] UNIQUE ([a], [t]);\nCREATE TABLE [dbo].[new] (\n    [t] int NULL\n);",
+        false
+    )]
+    [InlineData("comment-table", "postgresql", "COMMENT ON TABLE \"t\" IS NULL;", true)]
+    [InlineData("comment-column", "postgresql", "COMMENT ON COLUMN \"t\".\"c\" IS NULL;", true)]
+    [InlineData(
+        "comment-column-qualified",
+        "postgresql",
+        "COMMENT ON COLUMN \"public\".\"t\".\"t\" IS NULL;",
+        false
+    )]
+    [InlineData("regclass", "postgresql", "con.conrelid = to_regclass('\"t\"')", true)]
+    [InlineData(
+        "alter-column-named-t",
+        "postgresql",
+        "ALTER TABLE \"public\".\"u\" ALTER COLUMN \"t\" TYPE integer USING \"t\"::integer;",
+        false
+    )]
+    // 同期が作る表
+    [InlineData(
+        "create-table",
+        "sqlserver",
+        "CREATE TABLE [new] (\n    [id] int NOT NULL\n);",
+        true
+    )]
+    [InlineData(
+        "create-table-qualified",
+        "sqlserver",
+        "CREATE TABLE [dbo].[new] (\n    [new] int NOT NULL\n);\nALTER TABLE [dbo].[new] ADD CONSTRAINT [k] UNIQUE ([new]);",
+        false
+    )]
+    [InlineData(
+        "created-table-as-child",
+        "postgresql",
+        "ALTER TABLE \"new\" ADD CONSTRAINT \"k\" FOREIGN KEY (\"a\") REFERENCES \"public\".\"t\" (\"id\");",
+        true
+    )]
+    [InlineData(
+        "created-table-as-parent",
+        "postgresql",
+        "ALTER TABLE \"public\".\"t\" ADD CONSTRAINT \"k\" FOREIGN KEY (\"a\") REFERENCES \"new\" (\"id\");",
+        true
+    )]
+    [InlineData(
+        "created-table-description",
+        "sqlserver",
+        "@level0type=N'SCHEMA', @level0name=@default_schema, @level1type=N'TABLE',  @level1name=N'new'",
+        true
+    )]
+    [InlineData(
+        "created-table-in-named-schema",
+        "sqlserver",
+        "CREATE TABLE [app].[new2] (\n    [id] int NOT NULL\n);",
+        false
+    )]
+    // スキーマの名前を図が持たない方言は見ない
+    [InlineData("oracle-alter", "oracle", "ALTER TABLE \"t\" ADD (\"c\" NUMBER);", false)]
+    public void UnqualifiedTableReference_IsReportedOnlyForTables(
+        string name,
+        string dialect,
+        string script,
+        bool violates
+    )
+    {
+        var live = new ExpectationSchema();
+        live.Table("t", ExpectationSchema.Pk("id", "int"));
+        live.Table("app.t2", ExpectationSchema.Pk("id", "int"));
+
+        SyncPlanTableQualification
+            .Problems(dialect, script, live.Entities, ["new", "app.new2"])
+            .Any()
+            .Should()
+            .Be(violates, name);
+    }
+
+    [Theory(
         DisplayName = "[Integration] 同期計画の静的な規則 R9: Oracle で一意制約の追加を予言するのは、残る一意制約か主キーと同じ列の並びのときだけ（測った事実）"
     )]
     // 2026-11-29 の実測（Oracle 23）：UNIQUE (a, b) と UNIQUE (b, a) は両方持て、同じ並びの 2 つ目は ORA-02261

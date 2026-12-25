@@ -400,7 +400,7 @@ internal static partial class DialectDdlRows
                         return new DdlSyncItems([CvAddTable(entity)], null, new SyncPlanContext());
                     }
                 )
-                .ExpectAll(e => e.Lines("table t").NoText("*about table*", "*about column*")),
+                .ExpectWithDialect(DialectNames.All, (d, e) => e.Lines($"table {TsWritten(d, "t")}").NoText("*about table*", "*about column*")),
             // 行 35
             DialectDdlRow
                 .SyncItems(

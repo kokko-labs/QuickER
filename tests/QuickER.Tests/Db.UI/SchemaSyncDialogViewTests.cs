@@ -53,6 +53,12 @@ public class SchemaSyncDialogViewTests
             viewModel.IsBusy = true;
             save.IsEnabled.Should().BeFalse();
             viewModel.IsBusy = false;
+            var changes = LogicalDescendants<ListBox>(dialog).Single();
+            changes.IsEnabled.Should().BeTrue();
+            viewModel.IsBusy = true;
+            changes.IsEnabled.Should().BeFalse("最中は差分の選択を変えられない");
+            viewModel.IsBusy = false;
+            changes.IsEnabled.Should().BeTrue();
             save.IsEnabled.Should().BeTrue();
         });
     }

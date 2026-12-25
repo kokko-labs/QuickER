@@ -151,7 +151,7 @@ internal static partial class ImportSyncRows
                         .Should()
                         .Be(
                             string.Format(
-                                DbStrings.SchemaSync_ExecuteConfirmRebuild,
+                                DbStrings.SchemaSync_ExecuteConfirmRebuildDestructive,
                                 settings.FilePath,
                                 1
                             )
@@ -546,7 +546,11 @@ internal static partial class ImportSyncRows
                     message
                         .Should()
                         .Be(
-                            string.Format(DbStrings.SchemaSync_ExecuteConfirmRebuild, "shop.db", 1)
+                            string.Format(
+                                DbStrings.SchemaSync_ExecuteConfirmRebuildDestructive,
+                                "shop.db",
+                                1
+                            )
                         );
                     details.Should().Contain("  • order_line");
                     vm.ScriptPreview.Should()

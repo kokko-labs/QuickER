@@ -46,6 +46,39 @@ public static class SqlNameDuplicates
         }
     }
 
+    /// <summary>既定のスキーマを付けた名前と付けない名前で同じ表を 2 回書いた図なら、名指しで例外を投げる（差分同期の入口）</summary>
+    /// <param name="entities">図の表</param>
+    /// <param name="defaultSchema">既定のスキーマ（名前を宣言しない方言は <c>null</c>＝断らない）</param>
+    /// <exception cref="InvalidOperationException">同じ表を指す名前が 2 つ以上ある場合</exception>
+    /// <remarks>
+    /// どちらの表を DB の表と比べるかを決められず、残した側は新しい表の追加として、既にある表を作ろうとする。DDL の生成は断らない
+    /// （修飾の無い名前のスキーマは、スクリプトを流す接続が決める）。
+    /// </remarks>
+    public static void ValidateDefaultSchema(IReadOnlyList<Entity> entities, string? defaultSchema)
+    {
+        var groups = entities
+            .GroupBy(entity =>
+                SchemaNames.Key(
+                    DefaultSchemaTables.WithoutDefaultSchema(entity.TableName, defaultSchema)
+                )
+            )
+            .Where(group => group.Count() > 1)
+            .Select(group =>
+                string.Join(" and ", group.Select(entity => $"TABLE '{entity.TableName}'"))
+            )
+            .ToList();
+
+        if (groups.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "The following tables are the same table in the database: "
+                    + string.Join(", ", groups)
+                    + $". A table name without a schema means a table in the '{defaultSchema}' schema."
+                    + " Keep only one of them in the diagram."
+            );
+        }
+    }
+
     /// <summary>DDL が作る制約の名前が DB で重なれば、制約と表を全部名指しして例外を投げる（DDL の入口）</summary>
     /// <param name="diagram">図（論理の制約を外した DB の図）</param>
     /// <param name="uniqueConstraintNames">一意制約の実効名（<see cref="ConstraintNames.ResolveUniqueConstraintNames"/>）</param>

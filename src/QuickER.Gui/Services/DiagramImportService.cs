@@ -132,7 +132,7 @@ internal sealed class DiagramImportService(
     /// <para>
     /// 一致エンティティの Memo は取込値を正とし（<c>preserveExistingMemo: false</c>）、論理の制約の印・グラフ保存の対象にしない印・
     /// テーブルの同期の対象にしない印（テーブル一覧の同期の列）も取込の印を採る（定義書は図だけの印を運ぶ＝
-    /// <c>importCarriesDiagramOnlyFlags: true</c>）。
+    /// <c>database: null</c>）。
     /// </para>
     /// <para>
     /// 続けて、定義書が運べない計算列の指定と一意制約の順序・名前と主キーの順序を現在の図から引き継ぐ（<see cref="TableDefinitionMergePostProcessor"/>）。
@@ -151,7 +151,7 @@ internal sealed class DiagramImportService(
             imported.Entities,
             imported.Relationships,
             preserveExistingMemo: false,
-            importCarriesDiagramOnlyFlags: true
+            database: null
         );
         TableDefinitionMergePostProcessor.Apply(current, merged.Entities);
 

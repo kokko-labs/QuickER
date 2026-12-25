@@ -34,6 +34,8 @@ internal static partial class UndoOperationRows
             .. QueryIncludeBreakRows(),
             .. RelationshipRows(),
             .. SecondRelationshipRows(),
+            .. PendingPairRows(),
+            .. RejectedSiblingRows(),
             .. PrimaryKeyRows(),
             .. UniqueConstraintRows(),
             .. LogicalKeyMarkRows(),

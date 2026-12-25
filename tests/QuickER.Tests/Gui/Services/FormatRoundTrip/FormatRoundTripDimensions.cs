@@ -213,6 +213,9 @@ internal static class FormatRoundTripDimensions
                 .. SourceFiles,
                 "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/FormatMerge.cs",
                 "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/FormatMergeRows.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/FormatSameDatabase.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/FormatSameDatabaseRows.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/FormatSameDatabaseTests.cs",
             ],
             Covers
         );

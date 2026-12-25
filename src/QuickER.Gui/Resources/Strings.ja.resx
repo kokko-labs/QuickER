@@ -342,6 +342,9 @@
   <data name="Status_RelationshipColumnPairsRejected" xml:space="preserve">
     <value>同じ表の間のリレーション '{0}' と同じ列ペアになるため、列ペアを変えませんでした（同じ外部キーは 1 回しか定義できません）。</value>
   </data>
+  <data name="Status_RelationshipColumnPairsRejectedUnnamed" xml:space="preserve">
+    <value>名前の無い論理のリレーション '{0}' → '{1}' と同じ列ペアになるため、列ペアを変えませんでした（同じ外部キーは 1 回しか定義できません）。</value>
+  </data>
   <data name="Status_NameTooLong" xml:space="preserve">
     <value>'{0}' は {2} の識別子の上限（{1}）を超えています。短くするまで、DDL の生成と同期はこの名前を断ります。</value>
   </data>
@@ -1266,6 +1269,12 @@
   </data>
   <data name="TableDoc_SummaryNoTables" xml:space="preserve">
     <value>テーブル一覧シートにテーブル情報がありません。</value>
+  </data>
+  <data name="TableDoc_SummaryMissingTableName" xml:space="preserve">
+    <value>テーブル一覧シートの {0} 行目にテーブル名がありません（同じ行のほかのセルには値があります）。</value>
+  </data>
+  <data name="TableDoc_ValuesBelowEmptyRow" xml:space="preserve">
+    <value>シート '{0}' の {1} 行目が空なのに、その下の {2} 行目に値があります。空の行を詰めるか、要らない行の値を消してから、もう一度取り込んでください。</value>
   </data>
   <data name="TableDoc_CountMismatch" xml:space="preserve">
     <value>テーブル一覧シートと詳細シートの件数が一致しません。</value>

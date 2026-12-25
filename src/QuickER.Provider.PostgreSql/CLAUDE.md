@@ -16,6 +16,9 @@
 ### 取り込む表
 
 - 取込対象は `relkind IN ('r','p') AND NOT relispartition`＝パーティション親を取り込み子は除外する。親は `relkind = 'p'` で `PartitionDefinitionLost` を告げる。
+- 取り込むのは `public` の表だけで、スキーマなしの名前で返す。図の `public.orders` は取込の `orders` と同じ表（`src/QuickER.Provider/CLAUDE.sync-diff.md`「既定のスキーマの表」）。
+  - 同期の SQL は、修飾の無い表を作る表も含めて `"public"."orders"` と書く（`src/QuickER.Provider/CLAUDE.sync-plan.md`「SQL に書く表のスキーマ」）。DDL は修飾なしで書く。
+  - ほかのスキーマで修飾した表は同期できない（取込が返さないので、次の差分でまた追加になる）。
 - 拡張が所有する表（`pg_depend.deptype = 'e'`＝PostGIS の `spatial_ref_sys` など）は除外する。
 - 引用識別子で `"Dup"` と `dup` が共存するので、生き残る側を決める並びは `ORDER BY relname COLLATE "C"` にする。
 - 範囲外を参照する外部キーは除外して `ForeignKeyOutsideScope` で告げる。ドットを含む表への参照は、辞書に無い参照先として `ForeignKeyToExcludedTable` の経路に乗る。

@@ -590,9 +590,21 @@ internal static partial class SourceRules
                 ),
                 new GuardKnown(
                     "src/QuickER.Provider/DiagramMergeReconciler.cs",
-                    "KeepLogicalRelationships",
+                    "KeepDiagramOnlyRelationships",
+                    3,
+                    "取込のマージが、取込の運べない線（論理のリレーションを含む）を集めて残し、DB の外部キーになった線を見分ける"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/DiagramMergeReconciler.cs",
+                    "KeepLogicalForeignKeyMarks",
                     1,
-                    "取込のマージが現在の図の論理のリレーションを集めて保つ"
+                    "取込のマージが、残した論理のリレーションの子の列に現在の図の外部キーの印を戻す"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/DiagramMergeReconciler.cs",
+                    "KeepUniqueConstraintNames",
+                    2,
+                    "取込のマージが、DB の一意制約の名前だけを現在の図から保ち、論理の一意制約の名前を渡さない"
                 ),
                 new GuardKnown(
                     "src/QuickER.Provider/DiagramMergeReconciler.cs",

@@ -651,7 +651,7 @@ internal sealed class CSharpReverseAdapter : FormatAdapter
             imported.Diagram.Entities,
             imported.Diagram.Relationships,
             preserveExistingMemo: true,
-            importCarriesDiagramOnlyFlags: true
+            database: null
         );
         var relationships = ReverseMergePostProcessor.Apply(
             current,

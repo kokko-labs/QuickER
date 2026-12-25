@@ -69,12 +69,19 @@
           Command="{Binding CloseCommand}"
           IsCancel="True"
         />
-        <TextBlock
-          Text="{Binding StatusMessage}"
-          Foreground="{StaticResource HeaderText}"
+        <!-- 計画が外した変更の理由は複数行になるので、高さを抑えてスクロールで読ませる -->
+        <ScrollViewer
+          MaxHeight="120"
+          VerticalScrollBarVisibility="Auto"
           VerticalAlignment="Center"
-          TextWrapping="Wrap"
-        />
+          Margin="0,0,8,0"
+        >
+          <TextBlock
+            Text="{Binding StatusMessage}"
+            Foreground="{StaticResource HeaderText}"
+            TextWrapping="Wrap"
+          />
+        </ScrollViewer>
       </DockPanel>
     </Border>
 
@@ -93,7 +100,17 @@
           FontWeight="Bold"
           Margin="0,0,0,4"
         />
+        <!-- 再計算・実行の最中に選択を変えると、流している SQL と画面の選択が食い違うので、一覧ごと無効にする -->
         <ListBox ItemsSource="{Binding DiffItems}" HorizontalContentAlignment="Stretch">
+          <ListBox.Style>
+            <Style TargetType="ListBox">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                  <Setter Property="IsEnabled" Value="False" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ListBox.Style>
           <ListBox.ItemTemplate>
             <DataTemplate>
               <DockPanel Margin="0,2">

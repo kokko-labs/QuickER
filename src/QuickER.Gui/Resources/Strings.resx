@@ -317,6 +317,9 @@
   <data name="Status_RelationshipColumnPairsRejected" xml:space="preserve">
     <value>The column pairs were not changed: relationship '{0}' between the same tables already has the same column pairs (the same foreign key can be defined only once).</value>
   </data>
+  <data name="Status_RelationshipColumnPairsRejectedUnnamed" xml:space="preserve">
+    <value>The column pairs were not changed: the unnamed logical relationship '{0}' → '{1}' already has the same column pairs (the same foreign key can be defined only once).</value>
+  </data>
   <data name="Status_NameTooLong" xml:space="preserve">
     <value>'{0}' is longer than the limit of {1} for {2}. DDL generation and sync will refuse this name until it is shortened.</value>
   </data>
@@ -1241,6 +1244,12 @@
   </data>
   <data name="TableDoc_SummaryNoTables" xml:space="preserve">
     <value>The Table List sheet contains no table information.</value>
+  </data>
+  <data name="TableDoc_SummaryMissingTableName" xml:space="preserve">
+    <value>Row {0} of the Table List sheet has no table name, although other cells in the row have values.</value>
+  </data>
+  <data name="TableDoc_ValuesBelowEmptyRow" xml:space="preserve">
+    <value>Sheet '{0}' has an empty row {1}, but row {2} below it has values. Remove the empty row, or clear the rows that are not needed, and import again.</value>
   </data>
   <data name="TableDoc_CountMismatch" xml:space="preserve">
     <value>The number of entries in the Table List sheet and the detail sheets do not match.</value>

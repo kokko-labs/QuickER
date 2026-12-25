@@ -71,7 +71,7 @@ internal static partial class ImportSyncRows
                     vm.UpdatePreview();
 
                     vm.ScriptPreview.Should()
-                        .Contain("ALTER TABLE [Customer] ADD [Name] nvarchar(50) NULL;");
+                        .Contain("ALTER TABLE [dbo].[Customer] ADD [Name] nvarchar(50) NULL;");
                     vm.ScriptPreview.Should().NotContain("RebuildTable");
                     vm.ScriptPreview.Should().NotContain("列順変更は DB 同期しません");
                 }
@@ -230,7 +230,7 @@ internal static partial class ImportSyncRows
                     vm.ScriptPreview.Should().Contain("PRIMARY KEY");
                     vm.ScriptPreview.Should()
                         .Contain(
-                            "FOREIGN KEY ([parent_id], [order_no]) REFERENCES [parent] ([id], [code])"
+                            "FOREIGN KEY ([parent_id], [order_no]) REFERENCES [dbo].[parent] ([id], [code])"
                         );
                 }
             ),
@@ -273,7 +273,7 @@ internal static partial class ImportSyncRows
                     alterColumns.Should().OnlyContain(i => i.IsSelected);
                     vm.ScriptPreview.Should()
                         .Contain(
-                            "FOREIGN KEY ([parent_id], [order_no]) REFERENCES [parent] ([id], [code])"
+                            "FOREIGN KEY ([parent_id], [order_no]) REFERENCES [dbo].[parent] ([id], [code])"
                         );
                 }
             ),

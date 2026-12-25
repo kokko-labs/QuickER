@@ -1769,13 +1769,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             relationship.RevertColumnPairRowsToModel();
 
-            // 名乗る名前は DDL が付ける名前（名前の無いリレーションは既定名か一意化した名前）
-            var duplicateName = ConstraintNames.ResolveForeignKeyNamesById(
-                ToDiagramModel(),
-                CurrentIdentifierLimit()
-            )[duplicate.Id];
+            // 名乗る名前は DDL が付ける名前（名前の無いリレーションは既定名か一意化した名前）。DDL に出ない
+            // 名前の無い論理のリレーションはどちらも持たないので、親と子の表で名指しする
+            var hasName = ConstraintNames
+                .ResolveForeignKeyNamesById(ToDiagramModel(), CurrentIdentifierLimit())
+                .TryGetValue(duplicate.Id, out var duplicateName);
             NotifyStatus(
-                string.Format(Strings.Status_RelationshipColumnPairsRejected, duplicateName)
+                hasName
+                    ? string.Format(Strings.Status_RelationshipColumnPairsRejected, duplicateName)
+                    : string.Format(
+                        Strings.Status_RelationshipColumnPairsRejectedUnnamed,
+                        relationship.Source.TableName,
+                        relationship.Target.TableName
+                    )
             );
 
             return;

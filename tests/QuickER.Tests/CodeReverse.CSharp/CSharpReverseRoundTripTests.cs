@@ -35,7 +35,8 @@ public class CSharpReverseRoundTripTests
             current,
             reversed.Entities.ToList(),
             reversed.Relationships.ToList(),
-            preserveExistingMemo: true
+            preserveExistingMemo: true,
+            database: null
         );
         var relationships = ReverseMergePostProcessor.Apply(
             current,

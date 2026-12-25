@@ -52,7 +52,7 @@ public static class DiagramReplacementCheck
     /// 置き換えに使うリレーション（通常は <see cref="DiagramMergeResult.Relationships"/>。C# コードの取込は
     /// 現在の図から参照アクション等を補った後のものを渡す）
     /// </param>
-    /// <returns>構造が同じ（または失うものが無い）うえで、壊れるクエリも説明の上書きも無ければ <c>true</c></returns>
+    /// <returns>構造が同じ（または失うものが無い）うえで、壊れるクエリ・説明の上書き・消える線と表・種類の変わる線のどれも無ければ <c>true</c></returns>
     public static bool CanSkipConfirmation(
         bool hasNothingToLose,
         ErDiagram current,
@@ -61,5 +61,8 @@ public static class DiagramReplacementCheck
     ) =>
         (hasNothingToLose || HasSameStructure(current, merged.Entities, relationships))
         && merged.BrokenQueries.Count == 0
-        && merged.DescriptionOverwriteCount == 0;
+        && merged.DescriptionOverwriteCount == 0
+        && merged.DroppedRelationships.Count == 0
+        && merged.DroppedDuplicateTables.Count == 0
+        && merged.RetypedRelationships.Count == 0;
 }

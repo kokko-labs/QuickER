@@ -57,6 +57,18 @@ internal enum AtomicTarget
     /// <summary>他が排他で掴んでいる（<c>FileShare.None</c>）</summary>
     LockedFile,
 
+    /// <summary>権限の変更（WRITE_DAC）ができない既存のファイル（ACL は親から継いだだけ）</summary>
+    InheritedAclWithoutWriteDac,
+
+    /// <summary>権限の変更ができず、自分だけの規則か継承の遮断を持つ既存のファイル</summary>
+    OwnAclWithoutWriteDac,
+
+    /// <summary>継承を遮断し、誰にも許さない ACL（規則が 1 つも無い）の付いた既存のファイル</summary>
+    EmptyAcl,
+
+    /// <summary>読み取り専用の属性の付いた既存のファイル</summary>
+    ReadOnlyFile,
+
     /// <summary>親フォルダが無い</summary>
     MissingParentFolder,
 
@@ -82,8 +94,11 @@ internal enum AtomicFailure
     /// <summary>書き込み中に書き手のコールバックが投げる</summary>
     WriterThrows,
 
-    /// <summary>差し替えに失敗する（保存先を掴まれている）</summary>
+    /// <summary>差し替えに失敗する（保存先を掴まれている・読み取り専用・写せない ACL を持つ）</summary>
     ReplaceFails,
+
+    /// <summary>差し替えが保存先を消してから失敗する</summary>
+    ReplaceLosesTarget,
 
     /// <summary>保存先がディレクトリで書けない</summary>
     TargetIsDirectory,
@@ -130,6 +145,9 @@ internal sealed class AtomicObservation : IDisposable
 
     /// <summary>ロック中の保存先（<c>FileShare.None</c> で開いたままのストリーム）</summary>
     public FileStream? Lock { get; set; }
+
+    /// <summary>準備の後の保存先の ACL（SDDL。権限の行だけが入れる）</summary>
+    public string? AccessBefore { get; set; }
 
     /// <summary>テスト用の一時フォルダ</summary>
     public string Folder => _temp.Path;
@@ -208,9 +226,10 @@ internal sealed record AtomicCase(
 /// <summary>原子的な書き込みの表（操作 × 保存先の形 × 失敗 → 結果）</summary>
 /// <remarks>
 /// 行は元の単発のテストと同じ入力・同じ表明を持つ（主題ごとのファイル：<c>AtomicFileRows.Write.cs</c>・<c>AtomicFileRows.Forms.cs</c>・
-/// <c>AtomicFileRows.Read.cs</c>・<c>AtomicFileRows.Names.cs</c>・<c>AtomicFileRows.Metadata.cs</c>）。
+/// <c>AtomicFileRows.Read.cs</c>・<c>AtomicFileRows.Names.cs</c>・<c>AtomicFileRows.Metadata.cs</c>・<c>AtomicFileRows.Access.cs</c>・
+/// <c>AtomicFileRows.LostTarget.cs</c>）。
 /// 流す側（<see cref="AtomicFileRunner"/>）は、宣言した結果の種類が観測と食い違わないこと、
-/// 書く操作の行は行の表明の後に一時ファイルの残りが無いことを全行に掛ける。
+/// 書く操作の行は行の表明の後に一時ファイルの残りが無いこと（保存先が消えたまま失敗した行だけは、ちょうど 1 つ残ること）を全行に掛ける。
 /// </remarks>
 internal static partial class AtomicFileRows
 {
@@ -218,7 +237,15 @@ internal static partial class AtomicFileRows
     public static ScenarioTable<AtomicCase> Table =>
         new(
             EngineIds.OsBoundary,
-            [.. WriteRows(), .. FormRows(), .. ReadRows(), .. NameRows(), .. MetadataRows()]
+            [
+                .. WriteRows(),
+                .. FormRows(),
+                .. ReadRows(),
+                .. NameRows(),
+                .. MetadataRows(),
+                .. AccessRows(),
+                .. LostTargetRows(),
+            ]
         );
 
     /// <summary>行を作る</summary>
@@ -265,11 +292,16 @@ internal static class AtomicFileRunner
 
         if (row.Writes)
         {
+            var lost =
+                row is { Failure: AtomicFailure.ReplaceLosesTarget, Outcome: AtomicOutcome.Failed };
             observation
                 .FindTemporaryLeftovers()
                 .Except(before)
                 .Should()
-                .BeEmpty("書く操作は成功しても失敗しても一時ファイルを残さない");
+                .HaveCount(
+                    lost ? 1 : 0,
+                    "書く操作は、保存先が消えたまま失敗したとき（新しい内容を残す）のほかは一時ファイルを残さない"
+                );
         }
     }
 
