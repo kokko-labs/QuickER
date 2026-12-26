@@ -2653,6 +2653,7 @@ internal static class BranchAxisLedgerEntries
                     [],
                     LevelsFromTargets: true
                 ),
+                .. GraphSaveMoveAxes,
             ],
             RuntimeTargets
         )
@@ -5015,12 +5016,15 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>台帳の項目（後から足した軸の答えを当てたもの）</summary>
     public static IReadOnlyList<BranchAxisItem> Items { get; } =
-        WithLaterAxisAnswers(
-            EditModelPlaceAxes.Aggregate(
-                WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
-                (items, axis) => WithLaterAxisAnswers(items, EditModelPlaceAnswers(axis.Id))
+        GraphSaveMoveAxes.Aggregate(
+            WithLaterAxisAnswers(
+                EditModelPlaceAxes.Aggregate(
+                    WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
+                    (items, axis) => WithLaterAxisAnswers(items, EditModelPlaceAnswers(axis.Id))
+                ),
+                RowOriginAnswers
             ),
-            RowOriginAnswers
+            (items, axis) => WithLaterAxisAnswers(items, GraphSaveMoveAnswers(axis.Id))
         );
 
     /// <summary>同期のエンジンの領域の軸 row-origin（行の出どころ）の答え（修正の区切り「同期」が答えた）</summary>
@@ -7221,6 +7225,268 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
         ];
+
+    /// <summary>グラフ保存の手の軸（行の操作・フックの時点・トリガーの書く先）</summary>
+    private static IReadOnlyList<StandardAxis> GraphSaveMoveAxes =>
+        [
+            new(
+                RowOperationAxis,
+                "行の操作",
+                "直した分岐は、行の状態（新しい・更新・削除・変更なし）のどれで同じ誤りになるか",
+                [
+                    GridPending("added", "新しい行", OrderAndHookGrids),
+                    GridPending("updated", "更新する行", OrderAndHookGrids),
+                    GridPending("removed", "削除する行", OrderAndHookGrids),
+                    GridPending("unchanged", "変更なしの行", OrderAndHookGrids),
+                ]
+            ),
+            new(
+                HookTimingAxis,
+                "フックの時点",
+                "直した分岐の読む行を、フックがどの時点（どの行より前の Before・当たっている行・書いた後の After）で変えられるか",
+                [
+                    GridPending("before", "Before の中", HookGrid),
+                    GridPending("after", "After の中", HookGrid),
+                ]
+            ),
+            new(
+                TriggerTargetAxis,
+                "トリガーの書く先",
+                "保存の文が動かした DB のトリガーが、どの行（自分の行・保存が後で書く行・後で消す行）を書くと、直した分岐の答えが変わるか",
+                [
+                    GridPending("own-row", "文が書いた行自身", TriggerGrid),
+                    GridPending("later-written-row", "保存が後で書く行", TriggerGrid),
+                    GridPending("later-removed-row", "保存が後で消す行", TriggerGrid),
+                ]
+            ),
+        ];
+
+    private const string RowOperationAxis = "row-operation";
+    private const string HookTimingAxis = "hook-timing";
+    private const string TriggerTargetAxis = "trigger-target";
+
+    private const string OrderAndHookGrids =
+        "書く順の総当たり GraphSaveOrderGridTests・GraphSaveOrderGridBackendTests と Save フックの総当たり SaveHookGridTests が、行の状態の全部を流す";
+
+    private const string HookGrid =
+        "Save フックの総当たり SaveHookGridTests が、時点 × 手 × 先の場所の全部を流す";
+
+    private const string TriggerGrid =
+        "SQL Server の UserTriggerSqlServerGridRuntimeTests が、書く先 × 文 × 入口の全部を QuickER 版・EF Core 版とそれぞれのリモートで流す";
+
+    /// <summary>グラフ保存の総当たりが受け持つ水準（総当たりは実装先の一部しか流さないので、まだ照らす先にできない）</summary>
+    private static AxisLevel GridPending(string id, string name, string grid) =>
+        NotCreatedLevel(id, name, GridPendingReason(grid));
+
+    /// <summary>総当たりが流していて、台帳の照らす先でない理由</summary>
+    private static LevelReason GridPendingReason(string rows) =>
+        LevelReason.Pending(
+            BackendParityTargetSlice,
+            $"グラフ保存の総当たりは実装先の一部だけを流し、範囲の実装先の全部を照らす先にまだできない。{rows}"
+        );
+
+    /// <summary>グラフ保存の手の軸の答え（項目の Id → 答え）</summary>
+    /// <param name="axis">軸の Id</param>
+    private static IReadOnlyDictionary<string, AxisAnswer> GraphSaveMoveAnswers(string axis) =>
+        GraphSaveMoveReasons.ToDictionary(
+            entry => entry.Key,
+            entry =>
+            {
+                var (reason, levels) = axis switch
+                {
+                    RowOperationAxis => (
+                        entry.Value.RowOperation,
+                        (string[])["added", "updated", "removed", "unchanged"]
+                    ),
+                    HookTimingAxis => (entry.Value.HookTiming, ["before", "after"]),
+                    _ => (
+                        entry.Value.TriggerTarget,
+                        ["own-row", "later-written-row", "later-removed-row"]
+                    ),
+                };
+                return reason.Crosses
+                    ? AxisAnswer.Cross(
+                        axis,
+                        In(),
+                        [.. OutEach(GridPendingReason(reason.Text), levels)]
+                    )
+                    : AxisAnswer.Irrelevant(axis, reason.Text, NavigationWholeScope);
+            },
+            StringComparer.Ordinal
+        );
+
+    /// <summary>1 つの軸への答え（交差させるなら流している行、関係ないなら理由）</summary>
+    private sealed record MoveReason(bool Crosses, string Text);
+
+    private static MoveReason Runs(string rows) => new(true, rows);
+
+    private static MoveReason Unrelated(string reason) => new(false, reason);
+
+    private static MoveReason NoTriggerBeforeFirstWrite =>
+        Unrelated(
+            "直した腕は、保存が最初の行を書く前にグラフと保存先の行を読む段で決まり、トリガーを動かす文はその後にしか流れない"
+        );
+
+    private static MoveReason HookGridRuns =>
+        Runs(
+            "フックが行の印・キー・値を変えてからこの項目の形になる組は確かめていない。1 つの親と子での同じ手は SaveHookGridTests が流す"
+        );
+
+    private static IReadOnlyDictionary<
+        string,
+        (MoveReason RowOperation, MoveReason HookTiming, MoveReason TriggerTarget)
+    > GraphSaveMoveReasons =>
+        new Dictionary<string, (MoveReason, MoveReason, MoveReason)>(StringComparer.Ordinal)
+        {
+            ["m6-self-one-to-one"] = (
+                Unrelated("生成モデルの関係の構成は図の関係だけで決まり、行の状態を読まない"),
+                Unrelated("生成モデルの関係の構成は図の関係だけで決まり、フックを読まない"),
+                Unrelated("生成モデルの関係の構成は図の関係だけで決まり、トリガーを読まない")
+            ),
+            ["m6-ni2"] = (
+                Unrelated(
+                    "Include の端の警告は生成のときに図とクエリの定義だけを読み、行を持たない"
+                ),
+                Unrelated("Include の端の警告は生成のときに出て、保存のフックは動かない"),
+                Unrelated("Include の端の警告は生成のときに出て、DB の文は流れない")
+            ),
+            ["m6api-a1-delete-added-under-removed"] = (
+                Runs(
+                    "削除する親の下の新しい行はシナリオ graph-delete-added-under-removed-* が、ほかの状態の子は SaveHookGridTests が流す"
+                ),
+                Runs(
+                    "フックの列はシナリオ graph-delete-added-under-removed-* が比べ、フックが印を変える形は SaveHookGridTests が流す"
+                ),
+                Unrelated("削除の歩きが新しい行を飛ばすかは行の状態だけで決まり、DB の行を読まない")
+            ),
+            ["m6api-a1-hold-back-unfilled-fk"] = (
+                Runs("一意な値を手放す行と取る行の状態の組は、書く順の総当たりが流す"),
+                Runs(
+                    "親のキーを Before が決める形は計画の時点で分からない。キーを変える手は SaveHookGridTests が流す"
+                ),
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m6api-a1-second-arrival-deleted"] = (
+                Runs(
+                    "同じ行に 2 本の道で届くグラフは総当たりが作らず、この項目の行のほかの状態は確かめていない"
+                ),
+                HookGridRuns,
+                NoTriggerBeforeFirstWrite
+            ),
+            ["graph-save-row-below-itself"] = (
+                Runs(
+                    "自分の下に自分があるグラフは総当たりが作らず、この項目の行のほかの状態は確かめていない"
+                ),
+                Runs(
+                    "フックが、当たっている行の下へその行自身を足す形は確かめていない。別の新しい子を足す手は SaveHookGridTests が流す"
+                ),
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m6api-a1-composite-key-shape"] = (
+                Runs(
+                    "主キーが複数列の行は総当たりが作らず、この項目の行のほかの状態は確かめていない"
+                ),
+                HookGridRuns,
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m6api-a1-readonly-collection-removed"] = (
+                Runs("配列の子の状態の組は、SaveHookGridTests の子を持つ型の因子が流す"),
+                Runs("Before が配列の子へ削除の印を付ける形は、SaveHookGridTests が流す"),
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m7-fill-through-filled-key"] = (
+                Runs(
+                    "主キーが外部キーを兼ねる行は総当たりが作らず、この項目の行のほかの状態は確かめていない"
+                ),
+                Runs(
+                    "親の Before が決めたキーの腕はこの項目の行が、キーを変えるほかの手は SaveHookGridTests が流す"
+                ),
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m7-added-below-removed-not-a-change"] = (
+                Runs(
+                    "ほかのインスタンスの変更なし・更新・削除・新しい行は、この項目の腕の行が流す"
+                ),
+                HookGridRuns,
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m7-foreign-key-spelling"] = (
+                Runs(
+                    "綴りだけが違う外部キーは総当たりが作らず、この項目の行のほかの状態は確かめていない"
+                ),
+                HookGridRuns,
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m7-deleted-row-stored-value"] = (
+                Runs(
+                    "手放す行と取る行の状態の組は書く順の総当たりが、値を変えてから消す形はこの項目の行が流す"
+                ),
+                HookGridRuns,
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m7-release-order-over-tree"] = (
+                Runs("値を渡す行と取る行の状態の組は、書く順の総当たりが流す"),
+                HookGridRuns,
+                NoTriggerBeforeFirstWrite
+            ),
+            ["m7-failed-save-keeps-filled-key"] = (
+                Runs(
+                    "失敗した保存が埋めた外部キーは総当たりが作らず、この項目の行のほかの状態は確かめていない"
+                ),
+                Runs("Before と After が投げる腕は、この項目の行が流す"),
+                Unrelated(
+                    "埋めた値を戻すのは保存が投げたときで、トリガーが断った保存も DB が断った保存と同じ例外の道を通る"
+                )
+            ),
+            ["m7-hook-edits-written-row"] = (
+                Runs("書き換える先の行の状態の全部は、SaveHookGridTests が流す"),
+                Runs("Before と After の全部の手は、SaveHookGridTests が流す"),
+                Runs(
+                    "After が直した行を書き直す文が動かすトリガーは流していない。最初の書き込みが動かす形は UserTriggerSqlServerGridRuntimeTests が流す"
+                )
+            ),
+            ["m7-base-type-hook-never-called"] = (
+                Runs(
+                    "基底の型で登録したフックは総当たりが作らない。表の型で登録したフックの行の状態ごとの呼び出しは SaveHookGridTests が流す"
+                ),
+                Runs(
+                    "基底の型で登録したフックは総当たりが作らない。表の型で登録したフックの Before と After は SaveHookGridTests が流す"
+                ),
+                Unrelated("呼ぶフックの選び方は登録と行の型だけで決まり、DB の行を読まない")
+            ),
+            ["m7-own-trigger-taken-for-conflict"] = (
+                Runs(
+                    "直した腕は削除だけで、挿入と更新の文が動かすトリガーは UserTriggerSqlServerGridRuntimeTests が流す"
+                ),
+                Runs(
+                    "After フックの SQL が版を進める形は、UserTriggerSqlServerGridRuntimeTests の書き手の因子が流す"
+                ),
+                Runs(
+                    "後で消す行はケース user-trigger-sqlserver-touch-parent-delete-graph が、後で書く行と自分の行は UserTriggerSqlServerGridRuntimeTests が流す"
+                )
+            ),
+            ["m7-cascade-delete-condition-rewritten"] = (
+                Unrelated("条件つきの一括削除はエンティティを受け取らず、行の状態を持たない"),
+                Unrelated("条件つきの一括削除は Save フックを呼ばない"),
+                Runs(
+                    "条件の列を書き換えるトリガーは、この項目の行が流す。UserTriggerSqlServerGridRuntimeTests は一括の更新・削除を流さない"
+                )
+            ),
+            ["m7-remote-save-changed-while-waiting"] = (
+                Runs("待つ間に印を変える行の状態の組は、この項目の行が流す"),
+                Runs(
+                    "サーバーのフックが行を変えた応答の受け取りは、SaveHookGridTests のリモートが流す"
+                ),
+                Runs(
+                    "サーバーの DB のトリガーが版を進めた応答の受け取りは、UserTriggerSqlServerGridRuntimeTests のリモートが流す"
+                )
+            ),
+            ["m7-after-hook-navigation-undone"] = (
+                Runs("足した行・外した行の状態の組は、この項目の行と SaveHookGridTests が流す"),
+                Runs("After の腕はこの項目の行が、Before が子を足す腕は SaveHookGridTests が流す"),
+                Unrelated("ナビゲーションの控えと戻しは手元の実体だけを読み、DB の行を読まない")
+            ),
+        };
 
     /// <summary>EditModel の行の居場所の軸（どの一覧に居て、どこへ移り、どの口を通るか）</summary>
     private static IReadOnlyList<StandardAxis> EditModelPlaceAxes =>

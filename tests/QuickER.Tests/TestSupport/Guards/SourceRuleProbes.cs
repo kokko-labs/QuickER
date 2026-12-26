@@ -8,6 +8,7 @@ internal static partial class SourceRuleProbes
             .. Platform(),
             .. Names(),
             .. Provider(),
+            .. Runtime(),
             .. Text(),
             .. Tests(),
             .. Gui(),

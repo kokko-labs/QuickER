@@ -35,6 +35,8 @@
 - 実装：QuickER 版は `EntityGraphSaver.SaveGraphsAsync`（Repository の単一・複数の入口が通る。既存の `SaveAsync` はグラフの順のまま）、インメモリは Before の走査と書き込みの走査が同じ計画を歩く。
 - EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、文の順は 1 回の SaveChanges の中で EF Core が決める。補いは `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「書く順への対応」「変わった代替キーを自分で書く」（試行ごとの外部キーの読み取りと、一意制約ごとの `HasIndex(…).IsUnique()`。削除する行の値を代替キーで取る行があるときは、3 段目を 2 つめの文脈の SaveChanges で書く。分ける判定は `GraphSaveOrder.TakesDeletedValue`＝後回しの判定の本体を列で絞ったもの）。
 - ガード：`GraphSaveOrderTests`、`BackendParityRuntimeTests` のシナリオ（`graph-delete-then-add-same-unique-value-*`・`graph-remove-and-add-same-key-*`・`graph-move-*`・J3 の `graph-updated-row-takes-deleted-unique-value-*` と、子を持つ形の `graph-updated-row-takes-unique-value-of-deleted-row-with-children-*`、新しい行を後回しにしない `graph-new-row-referenced-by-another-root-*`・`graph-save-new-row-without-shared-value-keeps-order`、順序を固定する `graph-save-*-keeps-order` など）、`GraphSaveEfCoreSqlServerRuntimeTests`、`GraphSaveSqliteFileRuntimeTestsBase.NullUniqueValues_DoNotOrderTheSave`、`BackendParitySqlServerRuntimeTests`（`move-stale-note-and-delete-old-gadget`）、`ConcurrencyInMemoryRuntimeTests.SaveAsync_RemoveAndAddSameKeyInOneSave_KeepsNewRow`。mutation 実証済み。
+  - 書く順の総当たり `GeneratedRuntime/GraphSaveOrder`：3 行までの木の全部と 4 行の抜き出しを、`GraphSaveOrderGridTests` が計画と網の店で、`GraphSaveOrderGridBackendTests` が 3 実装先の保存（フックの順・残る行・断った組の集まり）で確かめる。SQL Server は `GraphSaveSqlServerOrderRuntimeTests`（子の表が 2 つ・Docker）。
+  - 総当たりが見分けない分岐の受け持ち：後回しの行の下を個別に後回しにしない（`belowHeldBack`）は `GraphSaveOrderTests`（断られる組の数が変わらない）、3 段目の中の並べ替えは同じ表の行 `release-third-stage-below-held-back-row`（普段の抜き出しで捕まえるのは 1 組だけ）、網の店の親の SET NULL は `GraphSaveOrderGridBackendTests` の SQLite との突き合わせ。
 
 ### 削除した子の外れ方
 
@@ -43,6 +45,7 @@
   - 消した行（`SaveResult.Deleted`）は、削除の操作を走らせた行の全部。行が既に無かった削除と、送るまでもない新しい行も含み、フックが飛ばした行と DB が自分で消した行は含まない。
   - 規則の本体は Core の `CascadeCollections.RemoveDeletedChildren` 1 つ。QuickER 版・インメモリ・EF Core の後始末（`GraphSaveOperations.Settle`）と、リモートのクライアントの確定（`RemoteSentGraph.Accept`）が呼ぶ。
 - ガード：`BackendParityRuntimeTests`（観点 `deleted` が全部の保存で消した行を比べる）の `graph-remove-child-through-root`・`graph-remove-children-one-skipped-by-hook`・`graph-remove-root-with-children`、`BackendParitySqlServerRuntimeTests.DeletedSingleChild_StaysOnItsNavigation`。mutation 実証済み。
+  - 消した子を行の等しさでなく参照で外す：`rule:runtime-row-equality-lookups`（未修正の所は既知の失敗に載る）。
 - 削除する行の下の新しい行（Added）には DELETE（インメモリはストアからの削除）を送らない（一覧の `GraphSaveOperation.HasStoredRow` が偽。EF Core はエントリを持たない記録にする）。Save フックの Before / After と記録は変えない。外すと、同じキーの別の行（別の親の下の新しい行・グラフの外の既存の行）を消すか、版のある表で偽の競合になる。外せないコレクションの削除する子は整合の検査が書く前に断るので、`RemoveDeletedChildren` には届かない。ガード：`BackendParityRuntimeTests` のシナリオ `graph-delete-added-under-removed-*`（フックの回数と順も比べる）・`BackendParitySqlServerRuntimeTests`（ケース `delete-added-note-under-removed-gadget`）。
 - EF Core 側の補い（保存が渡したエンティティのナビゲーションを変えない・`ClientNoAction`・削除フックの順）は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「渡したエンティティのナビゲーションを変えない」「削除の振る舞いとフックの順」、リモートが飛ばした行を応答に載せる規則は `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」。
 
@@ -86,6 +89,7 @@
 - 外すと、実装先ごとに保存の結果が割れる（QuickER 版とインメモリはナビゲーションを無視して外部キーで書き、EF Core は fix-up でナビゲーションを採り、同じ行の 2 回の書き込みは後勝ちか追跡の衝突になる）。
 - 乱数の列では食い違うグラフを作らない（どの実装先も断るので、後の列が何も比べなくなる）。
 - ガード：`BackendParityRuntimeTests` のシナリオ `n2-navigation-overrides-foreign-key`・`n2-unchanged-child-foreign-key-differs`・`n2-parent-reference-differs`・`n2-new-children-take-parent-keys`・`n2-hook-assigned-keys-reach-new-children`・`n3-same-row-one-instance-changed`・`n3-same-row-both-instances-changed`、`RemoteSaveResponseClientTests.Save_InconsistentGraph_IsRejectedBeforeSending`・実装先の一致の `n2-*` / `n3-*`（`n3-unchanged-instance-*` を含む）。mutation 実証済み。
+  - 埋める外部キーの形（親の種類 × 手元の値 × 道）：`GeneratedRuntime/ForeignKeyFill`。
 
 ### 自分の下に自分を持つ行
 

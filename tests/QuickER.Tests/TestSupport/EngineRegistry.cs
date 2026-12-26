@@ -73,6 +73,10 @@ internal static class EngineRegistry
         Db.UI.ConnectionDialog.ConnectionDialogDimensions.Descriptor,
         Db.UI.ImportSync.ImportSyncDimensions.Descriptor,
         GeneratedFixture.EditModelOpDimensions.Descriptor,
+        CodeGen.CSharp.GraphSaveOrderGridDimensions.Descriptor,
+        CodeGen.CSharp.SaveHookGridDimensions.Descriptor,
+        CodeGen.CSharp.EditModelRowIdentityTests.Descriptor,
+        CodeGen.CSharp.ForeignKeyFillTests.Descriptor,
         .. GeneratedFixture.EditModelPlaceDescriptors.All,
     ];
 }

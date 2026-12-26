@@ -7,7 +7,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// QuickER.Tests にある乱数のエンジン（簡易 DSL・名前の総当たり・文書の状態機械）の種の指紋を、記録（<c>engine-fingerprints.json</c>）と照合する
+/// QuickER.Tests にある乱数のエンジン（簡易 DSL・名前の総当たり・文書の状態機械・キャンバスの入力の列・グラフ保存の書く順・Save フックが行を変える形）の種の指紋を、記録（<c>engine-fingerprints.json</c>）と照合する
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,6 +56,22 @@ public sealed class EngineFingerprintDriftTests
             "CanvasInput",
             Gui.Behaviors.CanvasInputGenerator.Seeds,
             Gui.Behaviors.CanvasInputGenerator.Summary
+        );
+
+    [Fact(DisplayName = "[指紋] グラフ保存の書く順の生成器は、記録と同じ組を作る")]
+    public void GraphSaveOrder_GeneratesRecordedInputs() =>
+        Verify(
+            "GraphSaveOrder",
+            CodeGen.CSharp.GraphSaveOrderGrid.Seeds,
+            CodeGen.CSharp.GraphSaveOrderGrid.Summary
+        );
+
+    [Fact(DisplayName = "[指紋] Save フックが行を変える形の生成器は、記録と同じ組を作る")]
+    public void SaveHookMoves_GeneratesRecordedInputs() =>
+        Verify(
+            "SaveHookMoves",
+            CodeGen.CSharp.SaveHookGrid.Seeds,
+            CodeGen.CSharp.SaveHookGrid.Summary
         );
 
     /// <summary>種ごとの要約の指紋を記録と照合する（書き直しの指定があれば記録を書き直す）</summary>

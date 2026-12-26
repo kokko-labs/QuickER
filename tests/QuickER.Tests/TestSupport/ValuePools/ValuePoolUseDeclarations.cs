@@ -778,6 +778,30 @@ public static class ValuePoolUseDeclarations
             "GeneratedRuntime/EditModelOps",
             "EditModel・Mapper の C# の中の操作の列（取り外し・印・受け入れ・戻す・組み立て）を受け、DB の比較・束縛の分岐へ値の端を渡さない"
         ),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/GraphSaveOrder",
+            "行の番号と名前の持ち主の組み合わせから順だけを計算し、値は等しいか違うかだけを使う（DB の比較・束縛の分岐へ値の端を渡さない）"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/SaveHookMoves",
+            "短い ASCII の文字列と小さい整数だけを行の目印に使い、値は等しいか違うかだけを見る（DB の比較・束縛の分岐へ値の端を渡さない）"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/EditModelRowIdentity",
+            "小さい整数のキーが等しいか違うかだけを見る"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/ForeignKeyFill",
+            "型ごとの未設定の書き方（null・既定値・空）だけを使い、DB の比較・束縛の分岐へ値の端を渡さない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:UserTriggerSqlServerGrid",
+            "短い ASCII の文字列と小さい整数だけを行の目印に使い、どの行をいつ書くかだけを変える（DB の比較・束縛の分岐へ値の端を渡さない）"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:GraphSaveSqlServerOrder",
+            "短い ASCII の名前と小さい整数のキーだけを使い、書く順だけを変える（DB の比較・束縛の分岐へ値の端を渡さない）"
+        ),
         ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelPlaces", EditModelPlaces),
         ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelMoves", EditModelPlaces),
         ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelAccepts", EditModelPlaces),
