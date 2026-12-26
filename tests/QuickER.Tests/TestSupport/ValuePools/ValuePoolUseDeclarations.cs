@@ -33,6 +33,10 @@ public static class ValuePoolUseDeclarations
     private const string GuiOrOsOperations =
         "GUI・ファイル・プロセス・設定の操作の列（手と状態）を受け、DB の比較・束縛・書き込みの分岐へ型の値を渡さない";
 
+    /// <summary>EditModel の居場所の列の部分の受けない理由</summary>
+    private const string EditModelPlaces =
+        "EditModel の一覧と行の C# の中の操作の列（見せる・外す・移す・受け入れる・戻す）を受け、DB の比較・束縛の分岐へ値の端を渡さない";
+
     /// <summary>名前・識別子・文言の部分の受けない理由</summary>
     private const string NamesAndText =
         "名前・識別子・型の表記・文言を受け、DB の比較・束縛・書き込みの分岐へ型の値を渡さない";
@@ -774,6 +778,9 @@ public static class ValuePoolUseDeclarations
             "GeneratedRuntime/EditModelOps",
             "EditModel・Mapper の C# の中の操作の列（取り外し・印・受け入れ・戻す・組み立て）を受け、DB の比較・束縛の分岐へ値の端を渡さない"
         ),
+        ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelPlaces", EditModelPlaces),
+        ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelMoves", EditModelPlaces),
+        ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelAccepts", EditModelPlaces),
         // ---- 値を受けない部分（QuickER.Tests の単体の表） ----
         ValuePoolSubject.NotReceiving(
             "table:ValueObjectScenarios",

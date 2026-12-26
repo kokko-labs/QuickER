@@ -1,0 +1,420 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading.Tasks;
+using QuickER.Tests.GeneratedFixture;
+
+namespace QuickER.Tests.GeneratedQueryFixture;
+
+/// <summary>EditModel の居場所の列の 3 階層の世界（<c>QueryFixture.g.cs</c> の customers → orders → order_lines・インメモリ）</summary>
+/// <remarks>根は、顧客の一覧か、顧客 1 つか、注文 1 つ（注文を自分の Mapper で保存する）。</remarks>
+internal sealed class PlThreeLevelWorld : PlWorld
+{
+    private readonly InMemoryDataStore _store = new();
+    private readonly EditModelCollection<CustomerEditModel> _customers;
+    private object? _saved;
+
+    /// <summary>世界を作る</summary>
+    /// <param name="root">保存する根</param>
+    public PlThreeLevelWorld(string root)
+        : base(root)
+    {
+        foreach (var seed in PlSeeds.Of(PlWorldKind.ThreeLevels))
+        {
+            var entity = NewEntity(seed);
+            entity.MarkAdded();
+            _store.Put(entity);
+        }
+
+        _customers = new CustomerMapper().CreateEditModels(EditModelOpQueryStore.Load(_store));
+        Lists[PlIds.Roots] = Wrap(_customers);
+
+        foreach (var customer in _customers)
+        {
+            Register(customer);
+        }
+    }
+
+    /// <inheritdoc/>
+    public override bool HasChanges() =>
+        Root == PlIds.Roots ? _customers.HasChanges : Model(Root).HasGraphChanges();
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<(string Row, string? Parent, bool UnderRemoved)> VisibleRows()
+    {
+        var result = new List<(string, string?, bool)>();
+
+        if (Root == PlIds.Roots)
+        {
+            foreach (var customer in _customers)
+            {
+                AddCustomer(customer);
+            }
+        }
+        else if (PlIds.TableOf(Root) == 'c')
+        {
+            AddCustomer((CustomerEditModel)Model(Root));
+        }
+        else
+        {
+            AddOrder((OrderEditModel)Model(Root), null, underRemoved: false);
+        }
+
+        return result;
+
+        void AddCustomer(CustomerEditModel customer)
+        {
+            result.Add((IdOf(customer), null, false));
+
+            foreach (var order in customer.Orders)
+            {
+                AddOrder(order, IdOf(customer), customer.IsRemoved);
+            }
+        }
+
+        void AddOrder(OrderEditModel order, string? parent, bool underRemoved)
+        {
+            result.Add((IdOf(order), parent, underRemoved));
+            result.AddRange(
+                order.OrderLines.Select(line =>
+                    (IdOf(line), (string?)IdOf(order), underRemoved || order.IsRemoved)
+                )
+            );
+        }
+    }
+
+    /// <inheritdoc/>
+    public override Task<IReadOnlyDictionary<string, PlStored>> ReadStoreAsync()
+    {
+        var rows = new Dictionary<string, PlStored>(StringComparer.Ordinal);
+
+        foreach (var customer in _store.Snapshot<CustomerEntity>())
+        {
+            rows[PlIds.Customer(customer.CustomerId.Value)] = new(null, customer.Name.Value);
+        }
+
+        foreach (var order in _store.Snapshot<OrderEntity>())
+        {
+            rows[PlIds.Order(order.OrderId.Value)] = new(
+                PlIds.Customer(order.CustomerId.Value),
+                order.Memo?.Value ?? "(null)"
+            );
+        }
+
+        foreach (var line in _store.Snapshot<OrderLineEntity>())
+        {
+            rows[PlIds.Line(line.LineId.Value)] = new(
+                PlIds.Order(line.OrderId.Value),
+                line.ItemName.Value
+            );
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<string, PlStored>>(rows);
+    }
+
+    /// <inheritdoc/>
+    protected override IPlList CreateList(char table, IReadOnlyList<string>? rows) =>
+        table switch
+        {
+            'c' => Wrap(NewList<CustomerEditModel>(rows)),
+            'o' => Wrap(NewList<OrderEditModel>(rows)),
+            'l' => Wrap(NewList<OrderLineEditModel>(rows)),
+            _ => throw new ArgumentOutOfRangeException(nameof(table), table, null),
+        };
+
+    /// <inheritdoc/>
+    protected override IPlList LoadList(IReadOnlyList<string> rows)
+    {
+        var entities = EditModelOpQueryStore
+            .Load(_store)
+            .SelectMany(customer => customer.Orders)
+            .Where(order => rows.Contains(PlIds.Order(order.OrderId.Value)));
+        var loaded = new OrderMapper().CreateEditModels(entities);
+
+        foreach (var order in loaded)
+        {
+            Register(order);
+        }
+
+        return Wrap(loaded);
+    }
+
+    /// <inheritdoc/>
+    protected override void CreateRow(string row, string? parent)
+    {
+        var (key, value) = (PlIds.KeyOf(row), PlOracle.SeedValue(row));
+
+        switch (PlIds.TableOf(row))
+        {
+            case 'c':
+                var customer = new CustomerMapper().CreateEditModel();
+                customer.BindingCustomerId = key.ToString(CultureInfo.InvariantCulture);
+                customer.BindingName = value;
+                Register(customer);
+                return;
+            case 'o':
+                Register(EditModelOpQueryWorld.NewOrder(key, value, PlIds.KeyOf(parent!)));
+                return;
+            default:
+                Register(EditModelOpQueryWorld.NewLine(key, value, PlIds.KeyOf(parent!)));
+                return;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void AssignList(string parent, string list)
+    {
+        if (Model(parent) is CustomerEditModel customer)
+        {
+            customer.Orders = ((PlList<OrderEditModel>)Lists[list]).Inner;
+        }
+        else
+        {
+            ((OrderEditModel)Model(parent)).OrderLines = (
+                (PlList<OrderLineEditModel>)Lists[list]
+            ).Inner;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void AssignSingle(string parent, string? row) =>
+        throw new NotSupportedException("3 階層の世界は単一の子を持たない");
+
+    /// <inheritdoc/>
+    protected override async Task SaveAsync()
+    {
+        if (Root == PlIds.Roots)
+        {
+            var entities = new CustomerMapper().CreateEntities(_customers, includeRemoved: true);
+            _saved = entities;
+            await new InMemoryCustomerRepository(_store).SaveAsync(entities);
+        }
+        else if (Model(Root) is CustomerEditModel customer)
+        {
+            var entity = new CustomerMapper().CreateEntity(customer, includeRemoved: true);
+            _saved = entity;
+            await new InMemoryCustomerRepository(_store).SaveAsync(entity);
+        }
+        else
+        {
+            var entity = new OrderMapper().CreateEntity(
+                (OrderEditModel)Model(Root),
+                includeRemoved: true
+            );
+            _saved = entity;
+            await new InMemoryOrderRepository(_store).SaveAsync(entity);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void AcceptSaved()
+    {
+        switch (_saved)
+        {
+            case List<CustomerEntity> entities:
+                new CustomerMapper().AcceptSaved(_customers, entities);
+                return;
+            case CustomerEntity customer:
+                new CustomerMapper().AcceptSaved((CustomerEditModel)Model(Root), customer);
+                return;
+            default:
+                new OrderMapper().AcceptSaved((OrderEditModel)Model(Root), (OrderEntity)_saved!);
+                return;
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void AcceptChanges(bool includeChildren)
+    {
+        if (Root == PlIds.Roots)
+        {
+            _customers.AcceptChanges(includeChildren);
+        }
+        else
+        {
+            Model(Root).AcceptChanges(includeChildren);
+        }
+    }
+
+    /// <summary>最初の行の実体</summary>
+    private static EntityBaseCore NewEntity(PlSeedRow seed)
+    {
+        var (key, value) = (PlIds.KeyOf(seed.Id), PlOracle.SeedValue(seed.Id));
+        return PlIds.TableOf(seed.Id) switch
+        {
+            'c' => new CustomerEntity
+            {
+                CustomerId = CustomerIdValue.Create(key),
+                Name = NameValue.Create(value),
+            },
+            'o' => new OrderEntity
+            {
+                OrderId = OrderIdValue.Create(key),
+                CustomerId = CustomerIdValue.Create(PlIds.KeyOf(seed.Parent!)),
+                Memo = MemoValue.Create(value),
+                Amount = AmountValue.Create(key),
+            },
+            _ => new OrderLineEntity
+            {
+                LineId = LineIdValue.Create(key),
+                OrderId = OrderIdValue.Create(PlIds.KeyOf(seed.Parent!)),
+                ItemName = ItemNameValue.Create(value),
+                Quantity = QuantityValue.Create(1),
+            },
+        };
+    }
+
+    /// <summary>行と、その下を登録する</summary>
+    private void Register(EditModelBaseCore model)
+    {
+        var id = IdOf(model);
+
+        switch (model)
+        {
+            case CustomerEditModel customer:
+                Rows[id] = new PlRow(model, _ => { }, value => customer.BindingName = value);
+                Lists[PlIds.ChildList('o', id)] = Wrap(customer.Orders);
+
+                foreach (var order in customer.Orders)
+                {
+                    Register(order);
+                }
+
+                return;
+            case OrderEditModel order:
+                Rows[id] = new PlRow(
+                    model,
+                    key => order.BindingCustomerId = key,
+                    value => order.BindingMemo = value
+                );
+                Lists[PlIds.ChildList('l', id)] = Wrap(order.OrderLines);
+
+                foreach (var line in order.OrderLines)
+                {
+                    Register(line);
+                }
+
+                return;
+            case OrderLineEditModel line:
+                Rows[id] = new PlRow(
+                    model,
+                    key => line.BindingOrderId = key,
+                    value => line.BindingItemName = value
+                );
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(model), model, null);
+        }
+    }
+
+    /// <summary>行の EditModel</summary>
+    private EditModelBaseCore Model(string row) => ((PlRow)Rows[row]).Model;
+
+    /// <summary>一覧を口に包む</summary>
+    private PlList<T> Wrap<T>(EditModelCollection<T> list)
+        where T : EditModelBaseCore => new(list, row => (T)Model(row), IdOf);
+
+    /// <summary>一覧を作る</summary>
+    private EditModelCollection<T> NewList<T>(IReadOnlyList<string>? rows)
+        where T : EditModelBaseCore =>
+        rows is null ? [] : new EditModelCollection<T>(rows.Select(row => (T)Model(row)));
+
+    /// <summary>EditModel の行の Id</summary>
+    private static string IdOf(EditModelBaseCore model) =>
+        model switch
+        {
+            CustomerEditModel customer => PlIds.Customer(customer.CustomerId!.Value),
+            OrderEditModel order => PlIds.Order(order.OrderId!.Value),
+            OrderLineEditModel line => PlIds.Line(line.LineId!.Value),
+            _ => throw new ArgumentOutOfRangeException(nameof(model), model, null),
+        };
+}
+
+/// <summary>一覧の口（フィクスチャの <see cref="EditModelCollection{T}"/> を、行の Id で操作する）</summary>
+/// <param name="list">一覧</param>
+/// <param name="rowOf">行の Id から EditModel を引く</param>
+/// <param name="idOf">EditModel から行の Id を作る</param>
+internal sealed class PlList<T>(
+    EditModelCollection<T> list,
+    Func<string, T> rowOf,
+    Func<T, string> idOf
+) : IPlList
+    where T : EditModelBaseCore
+{
+    /// <summary>一覧</summary>
+    public EditModelCollection<T> Inner => list;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> Rows => [.. list.Select(idOf)];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> RemovedRows => [.. list.RemovedItems.Select(idOf)];
+
+    /// <inheritdoc/>
+    public void Add(string row) => list.Add(rowOf(row));
+
+    /// <inheritdoc/>
+    public void AddRange(IReadOnlyList<string> rows) => list.AddRange(rows.Select(rowOf));
+
+    /// <inheritdoc/>
+    public void InsertRange(IReadOnlyList<string> rows) => list.InsertRange(0, rows.Select(rowOf));
+
+    /// <inheritdoc/>
+    public void SetItem(string old, string row) => list[list.IndexOf(rowOf(old))] = rowOf(row);
+
+    /// <inheritdoc/>
+    public void Remove(string row) => list.Remove(rowOf(row));
+
+    /// <inheritdoc/>
+    public void RemoveRange(string first, int count) =>
+        list.RemoveRange(list.IndexOf(rowOf(first)), count);
+
+    /// <inheritdoc/>
+    public void RemoveAll() => list.RemoveAll();
+
+    /// <inheritdoc/>
+    public void Clear() => list.Clear();
+
+    /// <inheritdoc/>
+    public void AcceptRemoved() => list.AcceptRemoved();
+}
+
+/// <summary>行の口</summary>
+/// <param name="model">EditModel</param>
+/// <param name="setForeignKey">外部キーの入力</param>
+/// <param name="edit">比べる列の入力</param>
+internal sealed class PlRow(
+    EditModelBaseCore model,
+    Action<string> setForeignKey,
+    Action<string> edit
+) : IPlRow
+{
+    /// <summary>EditModel</summary>
+    public EditModelBaseCore Model => model;
+
+    /// <inheritdoc/>
+    public string State => model.RowState.ToString();
+
+    /// <inheritdoc/>
+    public void RemoveFromParent() => model.RemoveFromParent();
+
+    /// <inheritdoc/>
+    public void MarkRemoved() => model.MarkRemoved();
+
+    /// <inheritdoc/>
+    public void MarkAdded() => model.MarkAdded();
+
+    /// <inheritdoc/>
+    public void MarkUnchanged() => model.MarkUnchanged();
+
+    /// <inheritdoc/>
+    public void AcceptChanges(bool includeChildren) => model.AcceptChanges(includeChildren);
+
+    /// <inheritdoc/>
+    public void SetForeignKey(int parentKey) =>
+        setForeignKey(parentKey.ToString(CultureInfo.InvariantCulture));
+
+    /// <inheritdoc/>
+    public void Edit(string value) => edit(value);
+}

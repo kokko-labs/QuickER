@@ -164,6 +164,15 @@ internal static class BranchAxisLedgerEntries
     /// <summary>照らす先の生成の表：EditModel の操作の列のエンジン（QuickER.Tests の台帳の部分の名前）</summary>
     public const string EditModelOpsTable = "GeneratedRuntime/EditModelOps";
 
+    /// <summary>照らす先の生成の表：EditModel の居場所の列の族「持ち主」（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelPlacesTable = "GeneratedRuntime/EditModelPlaces";
+
+    /// <summary>照らす先の生成の表：EditModel の居場所の列の族「移動」（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelMovesTable = "GeneratedRuntime/EditModelMoves";
+
+    /// <summary>照らす先の生成の表：EditModel の居場所の列の族「受け入れの入口」（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelAcceptsTable = "GeneratedRuntime/EditModelAccepts";
+
     /// <summary>照らす先の決まった形の行の表：EditModel のシナリオの表（QuickER.Tests の札の対象の表の名前）</summary>
     public const string EditModelScenarioRows = "EditModelScenarios";
 
@@ -176,7 +185,13 @@ internal static class BranchAxisLedgerEntries
     /// QuickER.Tests の出どころに実在し、Integration の出どころに無い。
     /// </remarks>
     public static IReadOnlyList<string> QuickErTestsTargetTables { get; } =
-    [EditModelOpsTable, EditModelScenarioRows];
+    [
+        EditModelOpsTable,
+        EditModelPlacesTable,
+        EditModelMovesTable,
+        EditModelAcceptsTable,
+        EditModelScenarioRows,
+    ];
 
     /// <summary>修正の区切り：翻訳器（値の束縛の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixTranslatorSlice = "修正の区切り「翻訳器」";
@@ -187,6 +202,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>修正の区切り：SQLite・EditModel・OpenAPI（その 3 つの領域の後から足した軸の未点検と、作れていない水準を答える）</summary>
     public const string FixSqliteEditModelOpenApiSlice =
         "修正の区切り「SQLite・EditModel・OpenAPI」";
+
+    /// <summary>修正の区切り：2 巡目のレビューの EditModel の指摘（居場所の列の既知の失敗の Pending と同じ区切り）</summary>
+    public const string Round2FixesSlice = "修正の区切り「round2-fixes」";
 
     /// <summary>
     /// 区切り：生成の構成の行を台帳の照らす先にする（生成の構成の行〔CodegenCaseTests〕と生成コードの通信の照合を台帳が照らす表に載せ、OpenAPI と生成の診断の水準を作る・未起動）
@@ -2585,6 +2603,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                .. EditModelPlaceAxes,
             ],
             [EditModelTarget]
         )
@@ -4997,7 +5016,10 @@ internal static class BranchAxisLedgerEntries
     /// <summary>台帳の項目（後から足した軸の答えを当てたもの）</summary>
     public static IReadOnlyList<BranchAxisItem> Items { get; } =
         WithLaterAxisAnswers(
-            WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
+            EditModelPlaceAxes.Aggregate(
+                WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
+                (items, axis) => WithLaterAxisAnswers(items, EditModelPlaceAnswers(axis.Id))
+            ),
             RowOriginAnswers
         );
 
@@ -5541,6 +5563,7 @@ internal static class BranchAxisLedgerEntries
             .. EditModelParentReferenceItems,
             .. EditModelRingItems,
             .. EditModelSavedRowsItems,
+            .. EditModelPlaceItems,
             .. M6OpenApiItems,
             .. OpenApiDualVersionItems,
             .. M6IncludeItems,
@@ -7198,6 +7221,400 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
         ];
+
+    /// <summary>EditModel の行の居場所の軸（どの一覧に居て、どこへ移り、どの口を通るか）</summary>
+    private static IReadOnlyList<StandardAxis> EditModelPlaceAxes =>
+        [
+            new(
+                "holding-lists",
+                "行を持つ一覧の数",
+                "直した分岐の行が、親のある一覧のほかに、見せるだけの親の無い一覧にも居るか",
+                [
+                    Level(
+                        "one",
+                        "1 つ",
+                        LevelTarget.Generated(EditModelPlacesTable, "View", "none")
+                    ),
+                    Level(
+                        "parent-and-view",
+                        "親のある一覧と見せる一覧",
+                        LevelTarget.Generated(EditModelPlacesTable, "View", "add"),
+                        LevelTarget.Generated(EditModelPlacesTable, "View", "constructor")
+                    ),
+                    Level(
+                        "two-views",
+                        "親の無い一覧 2 つ",
+                        LevelTarget.Generated(EditModelPlacesTable, "View", "two")
+                    ),
+                ]
+            ),
+            new(
+                "destination-parent",
+                "移した先の親の状態",
+                "直した分岐の行を別の親へ移したとき、先の親は保存済み・新しい・削除済みのどれか",
+                [
+                    Level(
+                        "not-moved",
+                        "移さない",
+                        LevelTarget.Generated(EditModelPlacesTable, "Origin", "order")
+                    ),
+                    Level(
+                        "stored",
+                        "保存済み",
+                        LevelTarget.Generated(EditModelMovesTable, "Destination", "stored")
+                    ),
+                    Level(
+                        "new",
+                        "新しい",
+                        LevelTarget.Generated(EditModelMovesTable, "Destination", "new")
+                    ),
+                    Level(
+                        "deleted",
+                        "削除済み",
+                        LevelTarget.Generated(EditModelMovesTable, "Destination", "marked"),
+                        LevelTarget.Generated(EditModelMovesTable, "Destination", "deleted"),
+                        LevelTarget.Generated(EditModelMovesTable, "Destination", "discarded")
+                    ),
+                ]
+            ),
+            new(
+                "place-entrance",
+                "居場所を変える入口",
+                "直した分岐へ入る口は、1 行・範囲・一覧ごと・単一の子・受け入れのどれか",
+                [
+                    Level(
+                        "single-row",
+                        "1 行",
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-add"),
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-set-item")
+                    ),
+                    Level(
+                        "range",
+                        "範囲",
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-add-range"),
+                        LevelTarget.Generated(
+                            EditModelMovesTable,
+                            "Entrance",
+                            "remove-insert-range"
+                        ),
+                        LevelTarget.Generated(EditModelPlacesTable, "Out1", "P.RemoveRange")
+                    ),
+                    Level(
+                        "whole-list",
+                        "一覧ごと",
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-list"),
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "list-give-first"),
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "list-take-first")
+                    ),
+                    Level(
+                        "single-child",
+                        "単一の子",
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "single-give-first"),
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "single-take-first")
+                    ),
+                    Level(
+                        "accept",
+                        "受け入れ",
+                        LevelTarget.Generated(EditModelAcceptsTable, "Accept", "AcceptSaved"),
+                        LevelTarget.Generated(EditModelAcceptsTable, "Accept", "AcceptChanges")
+                    ),
+                ]
+            ),
+        ];
+
+    /// <summary>行の居場所の軸を足す前からある EditModel の項目の、居場所の 3 つの軸への答え</summary>
+    /// <remarks>
+    /// 入れる水準は、その水準で項目の腕を通す行か列があるものだけにする。残りは、腕のコードが一覧の数・先の親・入口を読まないと読めても、
+    /// 流した行が無いので後の区切りの Pending にする（読んだだけの主張を、関係しない理由にしない）。
+    /// </remarks>
+    /// <param name="axis">軸の Id</param>
+    private static IReadOnlyDictionary<string, AxisAnswer> EditModelPlaceAnswers(string axis)
+    {
+        (string Item, string Arm, string[] Lists, string[] Parents, string[] Entrances)[] answers =
+        [
+            (
+                "m6-nea1",
+                "組み立ての後に削除を取り消した行の受け入れ",
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            (
+                "m6-nea7",
+                "削除を保存した行を戻すときの、削除の印の子孫の下の部分木",
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            (
+                "m6-nea3",
+                "受け入れが、変換できない入力文字列を書き直す腕",
+                ["one"],
+                ["not-moved"],
+                ["accept"]
+            ),
+            (
+                "m6-nea4",
+                "受け入れが戻した編集で、行を Updated に上げる腕",
+                ["one"],
+                ["not-moved"],
+                ["accept"]
+            ),
+            (
+                "m6-neb4",
+                "RevertInput が、列でない名前のエラーの枠を消す腕",
+                ["one"],
+                ["not-moved"],
+                []
+            ),
+            (
+                "editmodel-parent-nav-notify",
+                "親参照の setter の変更の通知",
+                ["one"],
+                ["not-moved"],
+                []
+            ),
+            (
+                "editmodel-load-ring",
+                "実体の輪を読み込むときの、今読んでいる行までの道",
+                ["one"],
+                ["not-moved"],
+                []
+            ),
+            (
+                "editmodel-refuse-ring",
+                "行を自分の下へ入れる手の断り",
+                ["one"],
+                ["stored"],
+                ["single-row", "range", "whole-list", "single-child"]
+            ),
+            (
+                "editmodel-parent-fill",
+                "共有する親の EditModel に、まだ無い親参照を補う腕",
+                ["one"],
+                ["not-moved"],
+                []
+            ),
+            (
+                "editmodel-accept-only-saved-rows",
+                "保存に入っていない新しい行を捨てるかの判定",
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            (
+                "editmodel-accept-changed-after-save",
+                "保存が残したか・消したか・飛ばしたかの判定",
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            (
+                "editmodel-saved-deletion-settled",
+                "削除を保存して画面に残る行の決着と、後の MarkAdded",
+                ["one"],
+                ["not-moved", "deleted"],
+                ["single-row", "single-child", "accept"]
+            ),
+            (
+                "editmodel-move-between-parents",
+                "別の一覧へ移した行の、元の一覧の追跡の解放",
+                ["one", "parent-and-view", "two-views"],
+                ["not-moved", "stored", "new", "deleted"],
+                ["single-row", "range", "whole-list", "single-child", "accept"]
+            ),
+            (
+                "editmodel-stored-key-edited",
+                "保存済みの行の主キーを打ち直した保存の断り",
+                ["one"],
+                ["not-moved"],
+                []
+            ),
+            (
+                "m6api-a1-accept-restore-input",
+                "受け入れが、組み立ての後の入力文字列を戻す腕",
+                ["one"],
+                ["not-moved"],
+                ["accept"]
+            ),
+            (
+                "m6api-a1-undo-delete-abandon-edit",
+                "部分木を挿入し直す前の、行の編集の打ち切り",
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+        ];
+
+        return answers.ToDictionary(
+            answer => answer.Item,
+            answer =>
+                EditModelLevels(
+                    axis,
+                    answer.Arm,
+                    axis switch
+                    {
+                        "holding-lists" => answer.Lists,
+                        "destination-parent" => answer.Parents,
+                        _ => answer.Entrances,
+                    }
+                ),
+            StringComparer.Ordinal
+        );
+    }
+
+    /// <summary>EditModel の軸の答え（入れない水準は、流した行を名指しできない Pending）</summary>
+    /// <param name="axis">軸の Id</param>
+    /// <param name="arm">項目の腕</param>
+    /// <param name="included">入れる水準</param>
+    private static AxisAnswer EditModelLevels(string axis, string arm, params string[] included) =>
+        AxisAnswer.Cross(
+            axis,
+            In(included),
+            [
+                .. Areas
+                    .Single(area => area.Id == EditModel)
+                    .Axes.Single(item => item.Id == axis)
+                    .Levels.Where(level => !included.Contains(level.Id, StringComparer.Ordinal))
+                    .Select(level =>
+                        Out(
+                            level.Id,
+                            LevelReason.Pending(
+                                Round2FixesSlice,
+                                $"{arm}を、水準「{level.Name}」で通す行も列も無い。コードを読んだだけなので、関係しないとは言い切らない"
+                            )
+                        )
+                    ),
+            ]
+        );
+
+    /// <summary>2 巡目のレビューの EditModel の指摘のうち、行の居場所の指摘の項目</summary>
+    /// <remarks>
+    /// どれも直していない。居場所の列のエンジン（QuickER.Tests の <c>EditModelPlaceTests</c>）が赤にし、同じ番号の既知の失敗の Pending が
+    /// 受ける。表が QuickER.Tests にあり、結び済みの照合（Integration）が読めないので、答えだけの項目にする。
+    /// </remarks>
+    private static IEnumerable<BranchAxisItem> EditModelPlaceItems =>
+        [
+            EditModelPlaceItem(
+                "r2mc2",
+                "2 巡目のレビュー R2MC2（中・未修正）：親の下の保存済みの行を、見せるだけの親の無い一覧へ足し、その一覧から外すと、親の下に残っているのに次の保存が行を消す（腕：InsertItem と、一覧を受けるコンストラクタの持ち主の付け替え・RemoveItem・SetItem・範囲の削除の TrackRemoval）",
+                "見せる一覧から外した行の削除の予定",
+                ["load", "accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view", "two-views"],
+                ["not-moved"],
+                ["single-row", "range", "whole-list", "single-child"]
+            ),
+            EditModelPlaceItem(
+                "r2mc3",
+                "2 巡目のレビュー R2MC3（中・未修正）：親へ渡す前に見せるだけの一覧へ入れた行は、見せる一覧が持ち主のまま残り、渡した後に親の一覧から外しても削除の予定にならず、行が DB に残る（腕：TrackRemoval の先頭の持ち主の判定・OwnerModel の setter が渡した一覧の持ち主を直さない枝）",
+                "親へ渡す前に見せた行の、親の一覧からの取り外し",
+                ["load", "accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view", "two-views"],
+                ["not-moved", "stored", "new", "deleted"],
+                ["single-row", "range", "whole-list"]
+            ),
+            EditModelPlaceItem(
+                "r2mc4",
+                "2 巡目のレビュー R2MC4（中・未修正）：同じ行を見せる一覧と親の一覧の両方から外すと 2 つの一覧が削除の予定を持ち、見せる一覧の片づけ（Clear・足し直し）が行の状態だけを戻して、親の一覧の予定が Removed でないまま残る。行は DB に残り、変更なしと答える（腕：ClearItems の戻し・CancelRemovalOf の親の無い枝）",
+                "2 つの一覧が削除の予定を持つ行の片づけ",
+                ["load", "accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view", "two-views"],
+                ["not-moved"],
+                ["single-row", "range", "whole-list", "single-child"]
+            ),
+            EditModelPlaceItem(
+                "r2mc6",
+                "2 巡目のレビュー R2MC6（中・未修正）：保存済みの行を保存していない新しい親の下へ移し、その親を外すか削除の印を付けて保存すると、行が元の外部キーのまま DB に残り、画面からは消える（腕：TrackRemoval の新しい行の早抜け・SettleDeparted の新しい行の枝）",
+                "新しい親と一緒に消える、移した保存済みの行",
+                ["accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["stored", "new", "deleted"],
+                ["single-row", "range", "whole-list", "single-child", "accept"]
+            ),
+            EditModelPlaceItem(
+                "r2ma4",
+                "2 巡目のレビュー R2MA4（中・未修正）：根に削除の印を付けて保存し、AcceptChanges で受け入れてから MarkAdded で戻すと、根だけが DB に戻り、下の行は Unchanged のまま DB に無い（腕：AcceptChanges の削除を保存した根の枝・MarkSubtreeAdded の各リンク）",
+                "AcceptChanges で受け入れた、削除した根の下の行",
+                ["edit", "accept-saved", "remove"],
+                ["within-build", "across-restore"],
+                ["one"],
+                ["not-moved"],
+                ["single-row", "single-child", "accept"]
+            ),
+            EditModelPlaceItem(
+                "r2mc8",
+                "2 巡目のレビュー R2MC8（低・未修正）：子の無い根の削除を保存して受け入れた後に、保存済みの行をその下へ移して MarkAdded すると、移した行まで新しい行になり、次の保存が主キーの重複で失敗する（腕：MarkSubtreeAdded が組み立てたときに居た行かを見る判定）",
+                "削除した根の下へ後から移した行の MarkAdded",
+                ["accept-saved", "remove"],
+                ["within-build", "across-restore"],
+                ["one"],
+                ["deleted"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "r2mc10",
+                "2 巡目のレビュー R2MC10（低・未修正）：元の側を先に空にして（Clear してから足す・元の一覧や単一の子を先に差し替える）別の親へ移し、外部キーを直し忘れると、保存が断らずに成功し、移動が黙って書かれない（腕：SetParentModel の更新の印・StaysElsewhere）",
+                "元を先に空ける移動の、外部キーの直し忘れの断り",
+                ["accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["stored", "new", "deleted"],
+                ["single-row", "range", "whole-list", "single-child"]
+            ),
+            EditModelPlaceItem(
+                "r2mc13",
+                "2 巡目のレビュー R2MC13（低・未修正）：保存と受け入れの間に、残る親の一覧を削除した親へ一覧ごと渡すと、受け入れが DB にある行を新しい行にし、親を戻した次の保存が主キーの重複で失敗する（腕：SettleMovedRows）",
+                "保存と受け入れの間に、削除した親へ渡した行の決着",
+                ["accept-saved", "remove"],
+                ["within-build", "across-build", "across-restore"],
+                ["one", "parent-and-view"],
+                ["stored", "new", "deleted"],
+                ["single-row", "range", "whole-list", "single-child", "accept"]
+            ),
+            EditModelPlaceItem(
+                "r2ma2",
+                "2 巡目のレビュー R2MA2（低・未修正）：保存と受け入れの間に別の親へ移して外部キーを直し忘れると、受け入れが更新の印を消し、次の保存が何も書かずに成功する（腕：受け入れが移動の更新の印を落とす枝）",
+                "保存と受け入れの間の移動の更新の印",
+                ["accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["stored", "new", "deleted"],
+                ["single-row", "range", "whole-list", "single-child", "accept"]
+            ),
+        ];
+
+    /// <summary>行の居場所の指摘の項目（領域の 5 つの軸へ、入れる水準だけを書く）</summary>
+    /// <param name="id">項目の Id</param>
+    /// <param name="finding">指摘</param>
+    /// <param name="arm">項目の腕</param>
+    /// <param name="operations">操作の並びの入れる水準</param>
+    /// <param name="crossings">跨ぐものの入れる水準</param>
+    /// <param name="lists">行を持つ一覧の数の入れる水準</param>
+    /// <param name="parents">移した先の親の状態の入れる水準</param>
+    /// <param name="entrances">入口の入れる水準</param>
+    private static BranchAxisItem EditModelPlaceItem(
+        string id,
+        string finding,
+        string arm,
+        string[] operations,
+        string[] crossings,
+        string[] lists,
+        string[] parents,
+        string[] entrances
+    ) =>
+        EditModelAnswerOnly(
+            id,
+            finding,
+            EditModelLevels("operation-sequence", arm, operations),
+            EditModelLevels("crossing", arm, crossings),
+            EditModelLevels("holding-lists", arm, lists),
+            EditModelLevels("destination-parent", arm, parents),
+            EditModelLevels("place-entrance", arm, entrances)
+        );
 
     /// <summary>6 回目の効果測定の API の指摘の EditModel の項目（修正の区切り F-a1「EditModel・保存・インメモリ」）</summary>
     private static IEnumerable<BranchAxisItem> M6ApiA1EditModelItems =>

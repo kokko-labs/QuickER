@@ -138,31 +138,33 @@ internal static class EditModelOpSequenceNotGenerated
                     "cancel-edit-begun-while-set-aside",
                     "対象を画面から外している間に行の編集を始め、戻すか移した後の、受け入れの後の CancelEdit",
                     "後の区切り（外している間の行の編集の写しの扱いを決める区切り）",
-                    "行の編集の写しは外した行の状態（Removed）を持ち、行を戻しても写しは変わらないので、戻した後の CancelEdit が行を Removed へ戻し、"
-                        + "次の保存が消す。外している間に始めた編集の CancelEdit が何へ戻すべきかを docs が決めていないので、判定役が期待を"
-                        + "言えない",
+                    "行の編集の写しは外した行の状態（Removed）を持ち、行を戻しても移しても写しは変わらないので、その後の CancelEdit が行を Removed へ"
+                        + "戻す。戻した形でも移した形でも、次の保存は断らずに行を黙って消す。外している間に始めた編集の CancelEdit が何へ戻すべきかを"
+                        + " docs が決めていないので、判定役が期待を言えない",
                     NotGenerated.Unguarded
                 ),
                 NotGenerated
                     .Accepted(
                         "accept-changes-on-deleted-root",
-                        "根の群で、根の削除を保存した後に AcceptChanges で受け入れる",
+                        "このエンジンの根の群で、根の削除を保存した後に AcceptChanges で受け入れる（居場所の列の族「受け入れの入口」は作る）",
                         "AcceptChanges は保存の結果を見ずにこのモデルを Unchanged にする（AcceptChanges の XmlDoc の「marks this model Unchanged」と"
                             + "「This accepts every change without looking at the save.」）。根には保存した削除を取り出すコレクションが無いので、"
                             + "行の消えた根と子孫が Unchanged で画面に残り、表明 9（店に無いのに Unchanged の行が無い）が成り立たない。docs も、"
                             + "削除を保存したルートが Unchanged になることを書く（docs/code-generation-saving.md「Edit model save workflow」の AcceptChanges の"
                             + "段落・docs/code-generation-saving.ja.md「EditModel の保存ワークフロー」の同じ段落）。保存の後の受け入れは Mapper の AcceptSaved で、"
-                            + "根は Removed のまま残る（作って網羅に数える）",
-                        NotGenerated.Unguarded
+                            + "根は Removed のまま残る（作って網羅に数える）。根が Unchanged になることだけを例外にして、その後に戻した行と下の行が店へ"
+                            + "戻るかは、居場所の列が見る",
+                        "`GeneratedRuntime/EditModelAccepts`"
                     )
                     .Within(WholeScope),
                 NotGenerated
                     .Accepted(
                         "self-reference-rows",
-                        "自己参照の表の行（行が、同じ型の行の子の一覧に入る世界）と、行を自分の下へ入れる手",
+                        "このエンジンの世界での自己参照の表の行と、行を自分の下へ入れる手（自己参照の行を別の親へ移す列は、居場所の列の族「移動」が作る）",
                         "3 つの世界の表は型の違う親子だけで、行が自分の下に来る形を作れない。輪になる手は入れる時点で例外になり、列はそこで"
                             + "終わるので、手を重ねても新しい状態に届かない（src/QuickER.Runtime/CLAUDE.edit-model.md「自己参照の輪と親の親」）。輪にならない"
-                            + "自己参照の行の手は、親子の型が違う行と同じ枝を通る。入口ごとの断りと断られた後の戻し・保存は決まった形の行が受け持つ",
+                            + "自己参照の行の手のうち、別の親へ移す入口と先の親の状態は居場所の列（`GeneratedRuntime/EditModelMoves`）が流す。入口ごとの"
+                            + "断りと断られた後の戻し・保存は決まった形の行が受け持つ",
                         "`table:EditModelScenarios`"
                     )
                     .Within(WholeScope),
@@ -201,9 +203,8 @@ internal static class EditModelOpSequenceNotGenerated
                     .Accepted(
                         "collection-constructor",
                         "初期の要素の並びを渡すコンストラクタ（EditModelCollection(IEnumerable)）で、同じインスタンスを 2 回並べる",
-                        "コンストラクタは世界の根から辿れない新しいコレクションを作り、手は世界が読み込んだグラフのコレクションへの操作だけを持つ。"
-                            + "断られなかったときの持ち主の付け替えは、判定役の語彙（店・HasGraphChanges・RemovedItems・画面にある行）の外の、"
-                            + "読み込んだグラフの外のコレクションに起きるので、判定役が期待を言えない",
+                        "同じインスタンスを 2 回並べた並びは入れる時点で断られ、新しいコレクションができないので、列に続きが無い。重なりの無い並びを渡す"
+                            + "コンストラクタ（保存済みの行を見せるだけの一覧）は、居場所の列（`GeneratedRuntime/EditModelPlaces`）が作る",
                         "`EditModelLifecycleTests.RangeEntrances_RefuseSameInstanceTwice`（行 `constructor-duplicate`）"
                     )
                     .Within(WholeScope),
