@@ -359,6 +359,7 @@ C# は `DateTime` を、実行する機械の時間帯で `DateTimeOffset` に�
 
 射影の結果型名は生成 namespace のクラスになるため、そこにある別の型と衝突してはいけません。
 QuickER は、生成されるクラス・インターフェイス（`OrderEntity`、`IOrderRepository`、`AmountValue` のような値オブジェクト）、ランタイムの型、生成コードが単純名で使うライブラリの型（`Task`・`Expression` など）と同じ名前を断ります。
+生成コードの中で C# が別の意味に読む `_` と `notnull` も断ります。
 エラーはクエリと型の名前を示します。
 GUI のクエリ定義ダイアログと `set_query` も保存前に同じ検査をします。
 

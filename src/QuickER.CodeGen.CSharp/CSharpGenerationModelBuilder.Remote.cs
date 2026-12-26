@@ -183,7 +183,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                         return $"paging.{name}";
                     }
 
-                    var member = $"request.{name}";
+                    var member = $"request.{RequestMemberName(shape, p)}";
                     return p.IsReferenceType && !p.AcceptsNull
                         ? $"RemoteServerEngine.Required({member}, \"{name}\")"
                         : member;
@@ -228,16 +228,53 @@ internal sealed partial class CSharpGenerationModelBuilder
             ", ",
             shape
                 .PayloadParameters.Where(p => !p.AcceptsNull)
-                .Select(p => $"{p.TypeName} {PayloadPropertyName(p)}")
+                .Select(p => RequestMember(shape, p))
                 .Concat(
                     shape
                         .PayloadParameters.Where(p => p.AcceptsNull)
-                        .Select(p => $"{p.TypeName} {PayloadPropertyName(p)} = null")
+                        .Select(p => $"{RequestMember(shape, p)} = null")
                 )
         );
 
         return $"    /// <summary>Request body for {TrimAsyncSuffix(shape.MethodName)} ({repositoryName}).</summary>\n"
             + $"    private sealed record {RequestRecordName(shape, repositoryName)}({properties});";
+    }
+
+    /// <summary>リクエストレコードのメンバー 1 つの宣言（別名にしたメンバーは、通信の名前を属性で保つ）</summary>
+    private static string RequestMember(QueryMethodShape shape, QueryPayloadParameter parameter)
+    {
+        var wireName = PayloadPropertyName(parameter);
+        var memberName = RequestMemberName(shape, parameter);
+
+        return memberName == wireName
+            ? $"{parameter.TypeName} {memberName}"
+            : $"[property: global::System.Text.Json.Serialization.JsonPropertyName(\"{wireName}\")] {parameter.TypeName} {memberName}";
+    }
+
+    /// <summary>リクエストレコードのメンバー名（通信の名前と同じ。C# がレコードのメンバーに許さない <c>Clone</c> だけは <c>_</c> を足す）</summary>
+    /// <remarks>
+    /// パラメータ名の予約（<see cref="QueryDefinitionRules.IsReservedParameterName"/>）には載せず、レコードの中だけ別名にする。
+    /// クライアントの匿名型は <c>Clone</c> のままで、通信の名前は変わらない。ほかのメンバーとぶつかる間は <c>_</c> を足し続ける。
+    /// </remarks>
+    private static string RequestMemberName(QueryMethodShape shape, QueryPayloadParameter parameter)
+    {
+        var name = PayloadPropertyName(parameter);
+
+        if (!string.Equals(name, "Clone", StringComparison.Ordinal))
+        {
+            return name;
+        }
+
+        var names = shape
+            .PayloadParameters.Select(PayloadPropertyName)
+            .ToHashSet(StringComparer.Ordinal);
+
+        while (names.Contains(name))
+        {
+            name += "_";
+        }
+
+        return name;
     }
 
     /// <summary>サーバー側リクエストレコード名（例 <c>Order_GetByCustomerRequest</c>）を返す</summary>

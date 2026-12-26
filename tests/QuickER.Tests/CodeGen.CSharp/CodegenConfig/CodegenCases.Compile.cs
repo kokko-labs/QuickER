@@ -161,6 +161,43 @@ internal static partial class CodegenCases
             }
         }
 
+        // 固定の型のうち型引数を持つもの（IRepository<,> など）とだけ同じ名前になる表。型引数の数が違えば別の型なので、並べて宣言できる。
+        // 組は、表どうしの型名がぶつからないように 2 つに分ける（remote と i_remote はどちらも IRemoteRepository を作る）
+        foreach (var output in Service_Outputs)
+        {
+            foreach (
+                var (suffix, tables) in new[]
+                {
+                    (
+                        "prefixes",
+                        new[]
+                        {
+                            "ef_core",
+                            "http_remote",
+                            "i",
+                            "in_memory",
+                            "remote",
+                            "sql_server",
+                            "sqlite",
+                            "sync_binary",
+                        }
+                    ),
+                    ("variants", ["i_remote", "sync_binaries", "Sqlite_Entity"]),
+                }
+            )
+            {
+                yield return CompileRow(
+                    $"compile-type-names-generic-only-{suffix}-{output}",
+                    $"型名の衝突: 型引数を持つ固定の型とだけ同じ名前になる表（{string.Join("・", tables)}）は、どの出力の形でも診断なしで生成してコンパイルできる（出力 {output}）",
+                    () =>
+                        Service_SqlServerDiagram([.. tables.Select(name => Service_IdTable(name))]),
+                    Service_TypeNameOptions(output),
+                    diagnostics: DiagnosticExpectation.Exact([]),
+                    oneAssembly: output == "layered"
+                );
+            }
+        }
+
         // 列 id の EditModel は BindingId を、列 bindingid は Bindingid を作る（エンティティのメンバーは Id と Bindingid）
         yield return CompileRow(
             "compile-member-name-case-editmodel-only",

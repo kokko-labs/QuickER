@@ -116,6 +116,14 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Loading a new parent and child without keys that refer to each other into edit models no longer crashes the process** — The same parent shares one edit model even without a key
 - **A remote server on EF Core now saves the value a save hook puts into an excluded unbounded binary column of an updated row** — The value used to be dropped while the save reported success. Assigning null or empty still keeps the stored value
 - **A remote download the server cuts short is no longer taken for a complete one** — When middleware on the server replaced `RequestAborted` with a token of its own, the client could receive part of the data as if it were all of it
+- **Generated code now compiles when a column, table or relationship takes the name of a .NET type** — Names such as `convert` and `array` for a column or a parent table, and `guids` and `date_times` for a table in two-way sync, broke the build although generation reported no errors. Property names stay the same
+- **Generated code now compiles when two tables would give the same EF Core `DbSet` name** — With `movie` and `movies`, one gets another name such as `MovieEntitySet`, and a warning tells you. The same applies to a table whose name matches a member of `QuickErDbContext`
+- **An edit model now compiles when its parent table is named `get_display_name`** — As with a column of that name, the display name support is left out and a warning tells you
+- **A table with a Boolean primary key now works in two-way sync** — The generated code did not compile although generation reported no errors
+- **Generation now stops with an error when two-way sync cannot use the type of a primary key** — This applies to PostgreSQL arrays, `inet` and `cidr`. Until now, it wrote code that did not compile
+- **Code generation no longer refuses tables named `sqlite`, `sql_server`, `in_memory`, `sync_binary` and the like** — It took them for clashes with runtime types, but they compile in every output layout. The code generation guide has a table of the names it still refuses
+- **Generated code now compiles with `System` or `Microsoft` in the middle of its namespace** — `MyApp.System.Domain` is an example. The same applies to a named query whose result type is called `System` or `Microsoft`
+- **Generated code now compiles for a named query with a parameter `clone`, or one such as `Code` in a condition on the column `code`** — The second failed with value objects when the parameter had a type of its own and "Drop if null or empty" was on. The unusable result type names `_` and `notnull` are now reported as errors
 
 #### Diagram editing
 

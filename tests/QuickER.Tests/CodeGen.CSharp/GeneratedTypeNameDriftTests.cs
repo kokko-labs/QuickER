@@ -208,7 +208,10 @@ public sealed class GeneratedTypeNameDriftTests
     )]
     public void ReferencedExternalTypes_AreCoveredByExternal()
     {
+        // 足りない名前は単純名の参照だけで、余分な名前は修飾名の参照も入れて調べる。修飾名でだけ書く型は、利用者の名前に隠れないので
+        // 名簿に無くてよい（載せてもよい。結果型の断りすぎは FixedNameNeedlessRefusals が見張る）
         var referenced = new SortedSet<string>(StringComparer.Ordinal);
+        var qualified = new SortedSet<string>(StringComparer.Ordinal);
 
         foreach (var (name, files) in Fixtures())
         {
@@ -236,13 +239,25 @@ public sealed class GeneratedTypeNameDriftTests
                         continue;
                     }
 
-                    referenced.Add(node.Identifier.Text);
-                    referenced.Add(type.Name);
+                    var isQualified = node.Parent switch
+                    {
+                        MemberAccessExpressionSyntax access => access.Name == node,
+                        QualifiedNameSyntax path => path.Right == node,
+                        AliasQualifiedNameSyntax => true,
+                        _ => false,
+                    };
+                    var target = isQualified ? qualified : referenced;
+                    target.Add(node.Identifier.Text);
+                    target.Add(type.Name);
                 }
             }
         }
 
-        Report("External", referenced, GeneratedFixedTypeNames.External);
+        Report(
+            "External",
+            referenced.Union(qualified.Intersect(GeneratedFixedTypeNames.External)),
+            GeneratedFixedTypeNames.External
+        );
     }
 
     /// <summary>実際の集合と名簿の差を、足りない名前・余分な名前として一覧で示して落とす</summary>

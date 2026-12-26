@@ -335,6 +335,42 @@ public sealed class GeneratedFixedMemberDriftTests
     }
 
     /// <summary>
+    /// <c>QuickErDbContext</c> の宣言メンバーから、表ごとの DbSet を差し引いた残余が、固定メンバーの名簿
+    /// （<see cref="GeneratedFixedMemberNames.DbContextFixed"/>）と完全一致することを表明する
+    /// </summary>
+    /// <remarks>テンプレートが DbContext へメンバーを足したのに名簿へ足し忘れると、DbSet がその名前になる表で、診断ゼロのままコンパイルできない。</remarks>
+    [Fact(
+        DisplayName = "QuickErDbContext が表に依らず宣言するメンバーは、固定メンバーの名簿と完全一致する"
+    )]
+    public void DbContextFixed_ShouldMatchQuickErDbContextResidual()
+    {
+        var result = new CSharpCodeGenerationService().Generate(
+            BuildDiagram(),
+            new CodeGenerationOptions
+            {
+                RootNamespace = "Sample.Domain",
+                GenerateEfCoreRepositories = true,
+                // OnConfiguring は値オブジェクトを使う構成でだけ出る
+                GenerateValueObjects = true,
+            }
+        );
+        result.HasErrors.Should().BeFalse("ドリフト検証の前提として図は正常に生成できること");
+        var source = result.Files.Select(file => file.Content).ToList();
+
+        var dbSets = FindClass(source, "QuickErDbContext")
+            .Members.OfType<PropertyDeclarationSyntax>()
+            .Where(property => property.Type is GenericNameSyntax { Identifier.ValueText: "DbSet" })
+            .Select(property => property.Identifier.ValueText)
+            .ToList();
+        dbSets.Should().HaveCount(3, "検証用の図の 3 表はどれも DbSet を持つ");
+
+        var residual = DeclaredMemberNames(source, "QuickErDbContext");
+        residual.ExceptWith(dbSets);
+
+        residual.Should().BeEquivalentTo(GeneratedFixedMemberNames.DbContextFixed);
+    }
+
+    /// <summary>
     /// 同期の記述子の一覧が object から継ぐメンバーの名簿（<see cref="GeneratedFixedMemberNames.SyncTablesInherited"/>）が、
     /// 静的クラスの静的プロパティが隠しうる object のメンバー（公開・プロテクトのメソッド）と完全一致することを表明する
     /// </summary>
@@ -362,7 +398,7 @@ public sealed class GeneratedFixedMemberDriftTests
     /// 名簿の全部の和と一致することを表明する（名簿は型の公開プロパティから拾うので、足した名簿の入れ忘れも赤になる）
     /// </summary>
     [Fact(
-        DisplayName = "自己参照の親参照が避ける固定メンバーは、同期の一覧のものを除く全部の名簿の和と一致する"
+        DisplayName = "自己参照の親参照が避ける固定メンバーは、同期の一覧・DbContext・結果型のものを除く全部の名簿の和と一致する"
     )]
     public void EntityAndEditModelMembers_ShouldBeUnionOfRosters()
     {
@@ -374,6 +410,8 @@ public sealed class GeneratedFixedMemberDriftTests
                 && property.Name != nameof(GeneratedFixedMemberNames.SyncTablesFixed)
                 && property.Name != nameof(GeneratedFixedMemberNames.SyncTablesInherited)
                 && property.Name != nameof(GeneratedFixedMemberNames.DbContextBaseMembers)
+                && property.Name != nameof(GeneratedFixedMemberNames.DbContextFixed)
+                && property.Name != nameof(GeneratedFixedMemberNames.ResultTypeBaseMembers)
             )
             .SelectMany(property => (IReadOnlySet<string>)property.GetValue(null)!)
             .Distinct();

@@ -707,7 +707,7 @@ public static class ValuePoolUseDeclarations
         ),
         ValuePoolSubject.NotReceiving(
             "CodegenConfig/ColumnRoles",
-            "列の型と役割（図とオプション）を受け、生成・コンパイル・接続なしの EF Core のモデルまでで、生成コードへ型の値を渡して実行しない"
+            "列の型と役割（図とオプション）を受け、生成・コンパイル・接続なしの EF Core のモデルと、同期のキーのテキスト形の往復まで。往復は形を確かめる代表の値だけで、値の端の水準を選ばない"
         ),
         ValuePoolSubject.NotReceiving(
             "CodegenConfig/FixedNames",

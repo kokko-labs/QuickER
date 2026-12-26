@@ -117,15 +117,7 @@ Mapper は確定値を Entity から直接コピーし、`BindingXxx` はその�
 接尾辞は、名前がまだその語で終わっていないときだけ付けます。
 値オブジェクトの型の名前は列名から作り（`customer_id` から `CustomerIdValue`）、同じ綴りの列は、テーブルが違っても 1 つの型を共有します。
 
-型名がぶつかるときは、生成が次のように知らせます。
-
-| ぶつかり方 | 例 | 生成 |
-|---|---|---|
-| 2 つのテーブル・列が同じ型名を作る | `customer` と `customers`（どちらも `CustomerEntity`）、`order_edit_model`（`order` の EditModel と同じ `OrderEditModel`）、`i_order`（`order` の Repository 契約と同じ `IOrderRepository`） | それらを名指しするエラーで止まる |
-| 生成コードがすでに使っている型の名前になる | テーブル `raw_sql`（`RawSqlMapper`）、テーブル `sync_binaries`（`ISyncBinaryColumns`）、列 `sql_parameter`（`SqlParameterValue`） | 止まる |
-| リモートのエンドポイントの名前（エンティティのクラス名から `Entity` を外したもの）が大文字小文字だけ違う | `order_item` と `orderitem`（`OrderItem` と `Orderitem`） | リモートサービスを生成するかどうかに依らず止まる |
-| それ以外の生成型名が大文字小文字だけ違う | 2 つのテーブルの列 `user_id` と `userid`（`UserIdValue` と `UseridValue`） | 警告で知らせる。生成物はこのままで動き、綴りをそろえると警告は出なくなる |
-
+型名がぶつかるときは、生成がエラーか警告で知らせます（[生成が断る名前](#生成が断る名前)を参照）。
 判定はオプションと出力の形に依らず、生成し得るすべての名前で行うので、オプションを有効にしても、それまで生成できていた図は壊れません。
 その代わり、使っている構成ではぶつからない組でも断ります。
 
@@ -179,6 +171,69 @@ EditModel は JSON で読み書きしないので、メンバー名は大文字�
 
 ナビゲーションプロパティの XML ドキュメントコメントは、相手側のテーブルの説明（説明が無ければ `The {テーブル名} table`）と、括弧の中のナビゲーションの種類を載せます。
 同じテーブルへのナビゲーションを 2 つ以上持つテーブルでは、括弧の中に外部キーの列も添えます（`The users table (reference to the parent side, linked by the entry_user_id column)` など）。
+
+### 生成が断る名前
+
+次の名前は、図に置けて DDL も書き出せますが、C# コードの生成がエラーで止まります。
+エラーはテーブルと列を名指しするので、名前を変えて生成し直してください。
+
+次の表の名前は、それだけで断ります。
+C# で同じ名前になる別の綴り（`RawSql`）と、テーブル名の複数形（`raw_sqls`）も同じです。
+
+<!-- refused-names: single -->
+| 対象 | 名前 | 断るとき | 理由 |
+|---|---|---|---|
+| テーブル | `entity` | いつも | 接尾辞の `Entity` を外すと何も残らず、Repository の名前を作れない |
+| テーブル | `raw_sql`、`raw_sql_mapper` | いつも | Mapper が、ランタイムの型 `RawSqlMapper` と同じ名前になる |
+| テーブル | `all`、`finalize`、`get_hash_code`、`get_type`、`memberwise_clone`、`to_string` | 双方向同期を生成するとき | 同期するテーブルの一覧のクラスで、もうあるメンバーと同じ名前になる |
+| 列 | `row_state` | いつも | 行の状態と同じ名前になり、保存が列の値を状態として読む |
+| 列 | `rowstate` | いつも | 行の状態 `RowState` と大文字小文字だけ違う名前になり、JSON で行を読み書きするときに失敗する |
+| 列 | `begin_edit_core`、`collect_view_only_columns`、`edit_model_columns`、`end_edit_core`、`on_begin_edit`、`on_cancel_edit`、`on_cancel_edit_core`、`on_end_edit`、`on_validate`、`validate_self` | いつも | どの EditModel も宣言するメンバーと同じ名前になる |
+| 列 | `get_next`、`get_previous`、`move_core`、`parent_collection` | いつも | EditModel が一覧の中の位置を扱うメンバーを隠し、呼べなくする |
+| 列 | `sql_parameter` | いつも | 値オブジェクトが、ランタイムの型 `SqlParameterValue` と同じ名前になる |
+| 列 | `check_references_async`、`validate_uniqueness_async` | Repository を生成するとき | EditModel が宣言する事前チェックと同じ名前になる |
+| 列 | `uniqueness_constraints` | テーブルに一意制約があるとき | EditModel が宣言する制約の一覧と同じ名前になる |
+| 列 | `register_children` | テーブルに子テーブルがあるとき | EditModel が宣言する、子を登録するメンバーと同じ名前になる |
+| 列 | `parent_model` | 親テーブルが 1 つだけのとき | EditModel が宣言する、親を指すメンバーと同じ名前になる |
+| 列 | `default_display_name` | テーブルに説明があるとき | エンティティが宣言する表示名と同じ名前になる |
+
+列の行の名前は、リレーションの相手のテーブルに付けても、同じ名前のナビゲーションプロパティができるなら断ります。
+たとえば、テーブル `row_state` に子テーブルを付けると、子のクラスのプロパティ `RowState` がぶつかります。
+
+次の表は、1 つずつなら使えて、組み合わせると、作られる名前が同じか、大文字小文字だけ違うものになる形です。
+例のかっこは、片方が置かれている場所です。
+
+<!-- refused-names: combinations -->
+| 組み合わせ | 例 | 重なる名前 | 生成 |
+|---|---|---|---|
+| 単数形が同じ 2 つのテーブル | `product` と `products` | `ProductEntity` | 止まる |
+| テーブルと、ほかのテーブルの EditModel | `order` と `order_edit_model` | `OrderEditModel` | 止まる |
+| テーブルと、ほかのテーブルの Repository 契約 | `order` と `i_order` | `IOrderRepository` | 止まる |
+| テーブルと、ほかのテーブルのエンティティ | `order` と `order_entity` | `OrderEntity` | 止まる |
+| テーブルと、ほかのテーブルの Mapper | `order` と `order_mapper` | `OrderMapper` | 止まる |
+| テーブルと、ほかのテーブルのリモートの契約 | `order` と `order_remote` | `IOrderRemoteRepository` | 止まる |
+| テーブルと、ほかのテーブルのリモートのクライアント | `order` と `http_order_remote` | `HttpOrderRemoteRepository` | 止まる |
+| テーブルと、ほかのテーブルのインメモリの Repository | `order` と `in_memory_order` | `InMemoryOrderRepository` | 止まる |
+| テーブルと、ほかのテーブルの EF Core の Repository | `order` と `ef_core_order` | `EfCoreOrderRepository` | 止まる |
+| 作られる名前が大文字小文字だけ違う 2 つのテーブル | `order_item` と `orderitem` | `OrderItem` と `Orderitem` | 止まる |
+| 作られる名前が同じになる、1 つのテーブルの 2 つの列 | `user_id` と `user-id` | `UserId` | 止まる |
+| 作られる名前が大文字小文字だけ違う、1 つのテーブルの 2 つの列 | `user_id` と `userid` | `UserId` と `Userid` | 止まる |
+| 列と、ほかの列の画面入力用のプロパティ | `name` と `binding_name` | `BindingName` | 止まる |
+| 列と、ほかの列の変更のフック | `name` と `on_name_changed` | `OnNameChanged` | 止まる |
+| 列と、そのテーブルのクラス | `orders`（テーブル）と `order_entity` | `OrderEntity` | 止まる |
+| 列と、ナビゲーションプロパティ | `customers`（親テーブル）と `customer` | `Customer` | 止まる |
+| 作られる名前が大文字小文字だけ違う、列とナビゲーションプロパティ | `order_types`（親テーブル）と `ordertype` | `OrderType` と `Ordertype` | 止まる |
+| 文字も数字も含まない 2 つのテーブル名 | `---` と `***` | `GeneratedEntity` | 止まる |
+| 作られる名前が大文字小文字だけ違う、別々のテーブルの列 | `user_id` と `userid` | `UserIdValue` と `UseridValue` | 警告で知らせる |
+
+警告で知らせる組は、生成したコードがそのまま動きます。
+綴りをそろえると、警告は出なくなります。
+
+列 `display_name` と `get_display_name` では止まりません。
+表示名の仕組みをそのクラスから省き、警告で知らせます。
+
+DBMS の側にも、名前の長さと文字の決まりがあります（[識別子の長さの上限](database.ja.md#識別子の長さの上限)を参照）。
+`quicker_sync_` で始まるテーブル名は、QuickER が使う名前です（[取込が見ている範囲](database.ja.md#取込が見ている範囲)を参照）。
 
 ### 論理の制約
 

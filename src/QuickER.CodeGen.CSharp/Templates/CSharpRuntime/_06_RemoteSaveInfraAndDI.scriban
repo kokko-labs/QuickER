@@ -131,7 +131,7 @@ public static class RemoteConnectivity
     /// <remarks>
     /// <para>
     /// <c>true</c> for: a connection, name resolution, TLS, or proxy failure before anything was sent; a read whose answer
-    /// was lost (the connection ended, the response was not HTTP, an <see cref="System.Net.Http.HttpClient"/> timeout); a
+    /// was lost (the connection ended, the response was not HTTP, an <see cref="global::System.Net.Http.HttpClient"/> timeout); a
     /// gateway's 502, 503, or 504 (the generated server answers 503 too, when it could not use its database) and a 2xx whose
     /// body was not the generated endpoint's answer; a database error whose cause is
     /// the network layer (the connection was refused or reset, or a read or a statement inside a transaction timed out, so
@@ -145,7 +145,7 @@ public static class RemoteConnectivity
     /// auto-commit statement or a COMMIT that timed out or lost its connection may have been committed); and anything else.
     /// </para>
     /// <para>
-    /// The database rule reads a <see cref="System.Data.Common.DbException"/> by the exceptions it wraps (a network-layer
+    /// The database rule reads a <see cref="global::System.Data.Common.DbException"/> by the exceptions it wraps (a network-layer
     /// exception or a driver's timeout, found through the driver's own wrapping exceptions), and by error number only for the
     /// connection errors a driver reports without one (MySQL's 1042; Oracle's 12545 and 50000, which the driver's connection
     /// pool raises for its own timeout too, 12170 and 12541 on the innermost exception of a connect descriptor's own
@@ -170,7 +170,7 @@ public static class RemoteConnectivity
 /// <para>
 /// The remote repository raises it for <c>InsertAsync</c>, <c>UpdateAsync</c>, <c>DeleteAsync</c>, the two
 /// <c>SaveAsync</c> overloads, and the writes of an unbounded binary column, when the answer did not come back: the connection
-/// ended or was reset, the response was not HTTP, the <see cref="System.Net.Http.HttpClient"/> timeout ran out, a gateway
+/// ended or was reset, the response was not HTTP, the <see cref="global::System.Net.Http.HttpClient"/> timeout ran out, a gateway
 /// answered 502, 503, or 504 (the generated server answers 503 when it could not use its database, which may have applied
 /// the write), or a 2xx came back whose body was not the endpoint's answer. The original failure is the
 /// <see cref="Exception.InnerException"/>. A failure before anything was sent (the connection could not be made, the name
@@ -185,7 +185,7 @@ public static class RemoteConnectivity
 /// <c>ExecuteDeleteAsync</c>, the writes of an unbounded binary column, and <c>ExecuteSqlAsync</c>. Not wrapped: a failure
 /// while the connection was opened (nothing was sent); a failure inside the call's transaction before its COMMIT (the
 /// transaction rolls back); and a call that takes part in an outer transaction (a save hook's context, or a
-/// <see cref="System.Transactions.TransactionScope"/> the connection enlisted in), whose outcome the outer commit decides.
+/// <see cref="global::System.Transactions.TransactionScope"/> the connection enlisted in), whose outcome the outer commit decides.
 /// SQLite and the in-memory store run in the process and do not raise it.
 /// </para>
 /// <para>
@@ -235,7 +235,7 @@ internal enum RemoteFailureKind
 /// drift apart.
 /// </para>
 /// <para>
-/// The order of the arms matters: <see cref="System.Net.Http.HttpIOException"/> is an <see cref="System.IO.IOException"/>, and
+/// The order of the arms matters: <see cref="global::System.Net.Http.HttpIOException"/> is an <see cref="global::System.IO.IOException"/>, and
 /// the types the arms name are checked before the inner exception is walked.
 /// </para>
 /// </remarks>
@@ -253,19 +253,19 @@ internal static class RemoteFailures
                 : RemoteFailureKind.Answered,
 {{~ end ~}}
             AggregateException aggregate => ClassifyAll(aggregate),
-            System.Net.Http.HttpRequestException { StatusCode: not null } => RemoteFailureKind.Answered,
-            System.Net.Http.HttpRequestException request => ClassifyRequest(request),
+            global::System.Net.Http.HttpRequestException { StatusCode: not null } => RemoteFailureKind.Answered,
+            global::System.Net.Http.HttpRequestException request => ClassifyRequest(request),
             OperationCanceledException cancelled => cancelled.InnerException is TimeoutException
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
-            System.Net.Http.HttpIOException => RemoteFailureKind.NoAnswer,
-            System.Net.Sockets.SocketException socket => ClassifySocket(socket),
+            global::System.Net.Http.HttpIOException => RemoteFailureKind.NoAnswer,
+            global::System.Net.Sockets.SocketException socket => ClassifySocket(socket),
             // A socket failure read through a stream came after the connection was made, so its code is not read here: an
             // early code such as ConnectionRefused cannot arrive this way, and the arm leans to wrapping
-            System.IO.IOException io => io.InnerException is System.Net.Sockets.SocketException
+            global::System.IO.IOException io => io.InnerException is global::System.Net.Sockets.SocketException
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
-            System.Data.Common.DbException database => ClassifyDatabase(database),
+            global::System.Data.Common.DbException database => ClassifyDatabase(database),
             { InnerException: { } inner } => Classify(inner),
             _ => RemoteFailureKind.Answered,
         };
@@ -298,65 +298,65 @@ internal static class RemoteFailures
         return worst;
     }
 
-    /// <summary>The classification of an <see cref="System.Net.Http.HttpRequestException"/> without a status (by the stage <see cref="System.Net.Http.HttpRequestException.HttpRequestError"/> names).</summary>
-    private static RemoteFailureKind ClassifyRequest(System.Net.Http.HttpRequestException request) =>
+    /// <summary>The classification of an <see cref="global::System.Net.Http.HttpRequestException"/> without a status (by the stage <see cref="global::System.Net.Http.HttpRequestException.HttpRequestError"/> names).</summary>
+    private static RemoteFailureKind ClassifyRequest(global::System.Net.Http.HttpRequestException request) =>
         request.HttpRequestError switch
         {
-            System.Net.Http.HttpRequestError.NameResolutionError
-            or System.Net.Http.HttpRequestError.ConnectionError
-            or System.Net.Http.HttpRequestError.SecureConnectionError
-            or System.Net.Http.HttpRequestError.ProxyTunnelError => RemoteFailureKind.NotSent,
-            System.Net.Http.HttpRequestError.ResponseEnded
-            or System.Net.Http.HttpRequestError.InvalidResponse
-            or System.Net.Http.HttpRequestError.HttpProtocolError => RemoteFailureKind.NoAnswer,
-            System.Net.Http.HttpRequestError.Unknown => HasNetworkCause(request)
+            global::System.Net.Http.HttpRequestError.NameResolutionError
+            or global::System.Net.Http.HttpRequestError.ConnectionError
+            or global::System.Net.Http.HttpRequestError.SecureConnectionError
+            or global::System.Net.Http.HttpRequestError.ProxyTunnelError => RemoteFailureKind.NotSent,
+            global::System.Net.Http.HttpRequestError.ResponseEnded
+            or global::System.Net.Http.HttpRequestError.InvalidResponse
+            or global::System.Net.Http.HttpRequestError.HttpProtocolError => RemoteFailureKind.NoAnswer,
+            global::System.Net.Http.HttpRequestError.Unknown => HasNetworkCause(request)
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
             _ => RemoteFailureKind.Answered,
         };
 
     /// <summary>The classification of a socket error (before the connection was made, or after).</summary>
-    private static RemoteFailureKind ClassifySocket(System.Net.Sockets.SocketException socket) =>
+    private static RemoteFailureKind ClassifySocket(global::System.Net.Sockets.SocketException socket) =>
         socket.SocketErrorCode
-            is System.Net.Sockets.SocketError.HostNotFound
-                or System.Net.Sockets.SocketError.TryAgain
-                or System.Net.Sockets.SocketError.NoData
-                or System.Net.Sockets.SocketError.ConnectionRefused
-                or System.Net.Sockets.SocketError.NetworkUnreachable
-                or System.Net.Sockets.SocketError.NetworkDown
-                or System.Net.Sockets.SocketError.HostUnreachable
-                or System.Net.Sockets.SocketError.HostDown
-                or System.Net.Sockets.SocketError.TimedOut
+            is global::System.Net.Sockets.SocketError.HostNotFound
+                or global::System.Net.Sockets.SocketError.TryAgain
+                or global::System.Net.Sockets.SocketError.NoData
+                or global::System.Net.Sockets.SocketError.ConnectionRefused
+                or global::System.Net.Sockets.SocketError.NetworkUnreachable
+                or global::System.Net.Sockets.SocketError.NetworkDown
+                or global::System.Net.Sockets.SocketError.HostUnreachable
+                or global::System.Net.Sockets.SocketError.HostDown
+                or global::System.Net.Sockets.SocketError.TimedOut
             ? RemoteFailureKind.NotSent
             : RemoteFailureKind.NoAnswer;
 
     /// <summary>The classification of a database failure (by what it wraps, through the driver's own wrapping database exceptions).</summary>
     /// <remarks>
     /// <para>
-    /// The chain is walked from the failure while it stays a <see cref="System.Data.Common.DbException"/>: a driver wraps its
+    /// The chain is walked from the failure while it stays a <see cref="global::System.Data.Common.DbException"/>: a driver wraps its
     /// network failure in another exception of its own (ODP.NET's network exception, MySqlConnector's inner MySqlException).
-    /// On it, a network-layer exception (<see cref="System.ComponentModel.Win32Exception"/>, which
-    /// <see cref="System.Net.Sockets.SocketException"/> derives from, or <see cref="System.IO.IOException"/>), a driver's
+    /// On it, a network-layer exception (<see cref="global::System.ComponentModel.Win32Exception"/>, which
+    /// <see cref="global::System.Net.Sockets.SocketException"/> derives from, or <see cref="global::System.IO.IOException"/>), a driver's
     /// <see cref="TimeoutException"/>, or a connection error a driver reports by number alone
     /// (<see cref="DatabaseConnectionErrors"/>) means the database could not be reached or did not answer. Any other exception
     /// ends the walk: the database answered (a constraint violation, a query error, a killed session).
     /// </para>
     /// <para>
-    /// An <see cref="System.IO.IOException"/> counts whatever it wraps. One without a socket error (the server closed the
+    /// An <see cref="global::System.IO.IOException"/> counts whatever it wraps. One without a socket error (the server closed the
     /// stream) is not told apart from a network failure, and leans to the side where a write sent before it is reported as
     /// having an unknown outcome.
     /// </para>
     /// </remarks>
-    private static RemoteFailureKind ClassifyDatabase(System.Data.Common.DbException database)
+    private static RemoteFailureKind ClassifyDatabase(global::System.Data.Common.DbException database)
     {
         for (Exception? current = database; current is not null; current = current.InnerException)
         {
-            if (current is System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException)
+            if (current is global::System.ComponentModel.Win32Exception or global::System.IO.IOException or TimeoutException)
             {
                 return RemoteFailureKind.NoAnswer;
             }
 
-            if (current is not System.Data.Common.DbException driver)
+            if (current is not global::System.Data.Common.DbException driver)
             {
                 return RemoteFailureKind.Answered;
             }
@@ -370,12 +370,12 @@ internal static class RemoteFailures
         return RemoteFailureKind.Answered;
     }
 
-    /// <summary>Whether an inner exception of the failure is a network-layer one (an <see cref="System.IO.IOException"/> or a <see cref="System.Net.Sockets.SocketException"/>).</summary>
+    /// <summary>Whether an inner exception of the failure is a network-layer one (an <see cref="global::System.IO.IOException"/> or a <see cref="global::System.Net.Sockets.SocketException"/>).</summary>
     private static bool HasNetworkCause(Exception exception)
     {
         for (var inner = exception.InnerException; inner is not null; inner = inner.InnerException)
         {
-            if (inner is System.IO.IOException or System.Net.Sockets.SocketException)
+            if (inner is global::System.IO.IOException or global::System.Net.Sockets.SocketException)
             {
                 return true;
             }
@@ -407,7 +407,7 @@ internal static class RemoteFailures
 /// </remarks>
 internal static class DatabaseConnectionErrors
 {
-    private static readonly System.Collections.Generic.Dictionary<string, int[]> Numbers = new(StringComparer.Ordinal)
+    private static readonly global::System.Collections.Generic.Dictionary<string, int[]> Numbers = new(StringComparer.Ordinal)
     {
         ["MySql.Data.MySqlClient.MySqlException"] = [1042],
         ["MySqlConnector.MySqlException"] = [1042],
@@ -416,11 +416,11 @@ internal static class DatabaseConnectionErrors
         ["OracleInternal.Network.NetworkException"] = [12170, 12541, 50232],
     };
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo?> NumberProperties = new();
+    private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<Type, global::System.Reflection.PropertyInfo?> NumberProperties = new();
 
     /// <summary>Whether the exception is a listed connection error (its type is listed and its <c>Number</c> is one of the type's numbers).</summary>
     /// <param name="exception">The database exception.</param>
-    public static bool Contains(System.Data.Common.DbException exception)
+    public static bool Contains(global::System.Data.Common.DbException exception)
     {
         var type = exception.GetType();
 
@@ -434,8 +434,8 @@ internal static class DatabaseConnectionErrors
     }
 
     /// <summary>The public <c>int Number</c> property of the type (<c>null</c> when it has none).</summary>
-    private static System.Reflection.PropertyInfo? FindNumberProperty(Type type) =>
-        type.GetProperty("Number", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } property
+    private static global::System.Reflection.PropertyInfo? FindNumberProperty(Type type) =>
+        type.GetProperty("Number", global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.Instance) is { } property
         && property.PropertyType == typeof(int)
         && property.GetIndexParameters().Length == 0
             ? property
@@ -507,7 +507,7 @@ public static class RemoteJson
     public static JsonSerializerOptions WithParentReferences { get; } =
         new(Options)
         {
-            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            TypeInfoResolver = new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
             {
                 Modifiers = { NavigationJson.IncludeNavigationProperties },
             },
@@ -522,7 +522,7 @@ public static class RemoteJson
     internal static JsonSerializerOptions RowOnly { get; } =
         new(Options)
         {
-            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            TypeInfoResolver = new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
             {
                 Modifiers =
                 {
@@ -1183,7 +1183,7 @@ public static class RemoteEntityGraph
         navigation.GetValue(entity) switch
         {
             EntityBaseCore child => [child],
-            System.Collections.ICollection { Count: 0 } => [],
+            global::System.Collections.ICollection { Count: 0 } => [],
             IEnumerable<EntityBaseCore> children => children.Where(child => child is not null).ToArray(),
             _ => [],
         };
@@ -1196,7 +1196,7 @@ public static class RemoteEntityGraph
             return children.FirstOrDefault();
         }
 
-        var list = (System.Collections.IList)
+        var list = (global::System.Collections.IList)
             Activator.CreateInstance(typeof(List<>).MakeGenericType(navigationType.GetGenericArguments()[0]))!;
 
         foreach (var child in children)
@@ -1228,8 +1228,8 @@ public static class RemoteEntityGraph
         );
 
     /// <summary>Copies the fields of a row into a new instance (<see cref="object.MemberwiseClone"/>).</summary>
-    [System.Runtime.CompilerServices.UnsafeAccessor(
-        System.Runtime.CompilerServices.UnsafeAccessorKind.Method,
+    [global::System.Runtime.CompilerServices.UnsafeAccessor(
+        global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method,
         Name = nameof(MemberwiseClone)
     )]
     private static extern object MemberwiseCloneOf(object row);
@@ -2141,7 +2141,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// </para>
     /// <para>
     /// Whether to wrap is decided by the classification alone, so the wrapper and <see cref="RemoteConnectivity.IsUnreachable"/>
-    /// never disagree. The caller's own cancellation is not wrapped: <see cref="System.Net.Http.HttpClient"/> puts no
+    /// never disagree. The caller's own cancellation is not wrapped: <see cref="global::System.Net.Http.HttpClient"/> puts no
     /// <see cref="TimeoutException"/> inside it, so it classifies as <see cref="RemoteFailureKind.Answered"/>. Neither is a
     /// failure that came before anything was sent or that the server answered with.
     /// </para>
@@ -2613,7 +2613,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             // (see ExactLengthContent)
             using var content = new ExactLengthContent(source, payloadLength);
             content.Headers.ContentLength = payloadLength;
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            content.Headers.ContentType = new global::System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
 
             using var request = new HttpRequestMessage(HttpMethod.Put, requestUri)
             {

@@ -8,7 +8,7 @@ using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.CodeGen.CSharp.CodegenConfig.ColumnRoles;
 
-/// <summary>型 × 役割の組 1 つを流す：生成（断る組の宣言と照合）→ コンパイル → EF Core のモデル</summary>
+/// <summary>型 × 役割の組 1 つを流す：生成（断る組の宣言と照合）→ コンパイル → EF Core のモデル（同期の構成はキーのテキスト形の往復）</summary>
 /// <remarks>
 /// 前の段が失敗すると、その生成物を使う後の段は流せない。1 組 1 図なので、隠れるのは同じ組の後の段だけ。
 /// </remarks>
@@ -22,6 +22,9 @@ internal static class ColumnRoleRunner
 
     /// <summary>EF Core のモデルの段</summary>
     public const string ModelStage = "model";
+
+    /// <summary>同期のキーのテキスト形の段</summary>
+    public const string KeyTextStage = "key-text";
 
     /// <summary>コンパイルの段の失敗の署名（診断の番号ごとに分ける）</summary>
     /// <param name="code">コンパイラの診断の番号</param>
@@ -65,9 +68,20 @@ internal static class ColumnRoleRunner
 
         if (compiled.Success)
         {
+            var assembly = compiled.Load();
             failures.AddRange(
-                ModelProblems(cell, compiled.Load())
-                    .Select(problem => new EngineFailure(cell.Id, ModelStage, problem))
+                cell.HasSync
+                    ? Probes
+                        .Run(
+                            CodegenProbe.SyncKeyText,
+                            shape: null,
+                            ColumnRoleGrid.Options(cell),
+                            assembly,
+                            facts: null
+                        )
+                        .Select(problem => new EngineFailure(cell.Id, KeyTextStage, problem))
+                    : ModelProblems(cell, assembly)
+                        .Select(problem => new EngineFailure(cell.Id, ModelStage, problem))
             );
         }
 

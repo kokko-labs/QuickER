@@ -204,6 +204,21 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         var targetIds = targets.Select(entity => entity.Id).ToHashSet();
 
+        // 記述子の一覧 GeneratedSyncTables は、表ごとの記述子と固定のメンバーを持つ
+        var typeNames = new ExpressionTypeNames(
+            options,
+            new HashSet<string>(
+                [
+                    .. targets.Select(entity =>
+                        ToRepositoryName(_nameConverter.ToEntityClassName(entity.TableName))
+                    ),
+                    .. GeneratedFixedMemberNames.SyncTablesFixed,
+                    .. GeneratedFixedMemberNames.SyncTablesInherited,
+                ],
+                StringComparer.Ordinal
+            )
+        );
+
         return targets
             .Select(entity =>
                 BuildSyncTable(
@@ -211,7 +226,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                     repositoriesByEntityClass[_nameConverter.ToEntityClassName(entity.TableName)],
                     options,
                     diagram,
-                    targetIds
+                    targetIds,
+                    typeNames
                 )
             )
             .ToList();
@@ -350,7 +366,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         CSharpRepositoryModel repository,
         CodeGenerationOptions options,
         ErDiagram diagram,
-        IReadOnlySet<Guid> syncTargetIds
+        IReadOnlySet<Guid> syncTargetIds,
+        ExpressionTypeNames typeNames
     )
     {
         var keyColumn = entity.Columns.First(column => column.IsPrimaryKey);
@@ -456,7 +473,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 : string.Empty,
             ServerAfterKeyValueExpression =
                 isVersionless && BindsServerAfterKeyAsText(keyColumn)
-                    ? BuildFormatKey("key", keyColumn, keyValueObject)
+                    ? BuildFormatKey("key", keyColumn, keyValueObject, typeNames)
                     : string.Empty,
             ServerKeysSql = CSharpLiteral($"SELECT {serverKey} FROM {serverTable}"),
             // 版なしテーブルのミラー版は存在しない＝記述子は版アクセサを載せず、既定（常に null）が働く
@@ -468,32 +485,39 @@ internal sealed partial class CSharpGenerationModelBuilder
                 : BuildRowVersionWrite(
                     rowVersionPropertyName,
                     rowVersionColumn,
-                    rowVersionValueObject
+                    rowVersionValueObject,
+                    typeNames
                 ),
-            FormatKeyExpression = BuildFormatKey("key", keyColumn, keyValueObject),
-            ParseKeyExpression = BuildParseKey(keyColumn, keyValueObject),
+            FormatKeyExpression = BuildFormatKey("key", keyColumn, keyValueObject, typeNames),
+            ParseKeyExpression = BuildParseKey(keyColumn, keyValueObject, typeNames),
             BinaryColumnPropertyNames = binaryColumns,
             BinaryAccessorsBlock = BuildSyncBinaryAccessorsBlock(
                 binaryColumns,
                 repository.InterfaceName,
-                repository.KeyTypeName
+                repository.KeyTypeName,
+                typeNames
             ),
             FillUnsetUnboundedBinariesBlock = BuildSyncFillUnsetUnboundedBinariesBlock(
                 entity,
-                options
+                options,
+                typeNames
             ),
             ParentReferencesBlock = BuildSyncParentReferencesBlock(
                 entity,
                 repository.EntityClassName,
                 diagram,
-                syncTargetIds
+                syncTargetIds,
+                typeNames
             ),
             UnlistedReferencingTableNamesBlock = BuildSyncUnlistedReferencingTableNamesBlock(
                 entity,
                 diagram
             ),
             LocalReferencesBlock = BuildSyncLocalReferencesBlock(entity, diagram),
-            LogicalUniqueConstraintNamesBlock = BuildSyncLogicalUniqueConstraintNamesBlock(entity),
+            LogicalUniqueConstraintNamesBlock = BuildSyncLogicalUniqueConstraintNamesBlock(
+                entity,
+                typeNames
+            ),
         };
     }
 
@@ -506,7 +530,10 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// エンジンは断られた書き込みの理由を確かめるとき、この名前の違反を数えない（サーバーの DB は論理の一意制約で断らない）。
     /// </para>
     /// </remarks>
-    private string BuildSyncLogicalUniqueConstraintNamesBlock(Entity entity)
+    private string BuildSyncLogicalUniqueConstraintNamesBlock(
+        Entity entity,
+        ExpressionTypeNames typeNames
+    )
     {
         var names = ResolveUniqueConstraints(entity)
             .Where(constraint => constraint.IsLogical)
@@ -515,7 +542,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         return names.Count == 0
             ? string.Empty
-            : "            LogicalUniqueConstraintNames = new HashSet<string>(StringComparer.Ordinal) { "
+            : $"            LogicalUniqueConstraintNames = new HashSet<string>({typeNames.Of("StringComparer")}.Ordinal) {{ "
                 + string.Join(", ", names)
                 + " },";
     }
@@ -529,7 +556,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </remarks>
     private string BuildSyncFillUnsetUnboundedBinariesBlock(
         Entity entity,
-        CodeGenerationOptions options
+        CodeGenerationOptions options,
+        ExpressionTypeNames typeNames
     )
     {
         if (!options.ExcludeUnboundedBinaryColumns)
@@ -545,7 +573,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             {
                 var propertyName = _nameConverter.ToPropertyName(column.Name);
                 var empty = ResolveValueObject(column) is { } valueObject
-                    ? $"{valueObject.ClassName}.Create([])"
+                    ? $"{typeNames.Of(valueObject)}.Create([])"
                     : "[]";
 
                 return $"                entity.{propertyName} ??= {empty};";
@@ -578,7 +606,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         Entity entity,
         string entityClassName,
         ErDiagram diagram,
-        IReadOnlySet<Guid> syncTargetIds
+        IReadOnlySet<Guid> syncTargetIds,
+        ExpressionTypeNames typeNames
     )
     {
         var entitiesById = diagram.Entities.ToDictionary(candidate => candidate.Id);
@@ -615,8 +644,20 @@ internal sealed partial class CSharpGenerationModelBuilder
             }
 
             var foreignKey = entity.Columns.First(column => column.Id == pair.TargetColumnId);
+
+            // 型の違う列を結ぶ論理の外部キーでは、子の列だけがキーのテキスト形を持たないことがある（親のキーと比べられない）
+            if (!HasSyncKeyText(_columnTypes[foreignKey.Id]))
+            {
+                continue;
+            }
+
             var propertyName = _nameConverter.ToPropertyName(foreignKey.Name);
-            var format = BuildFormatKey("value", foreignKey, ResolveValueObject(foreignKey));
+            var format = BuildFormatKey(
+                "value",
+                foreignKey,
+                ResolveValueObject(foreignKey),
+                typeNames
+            );
 
             // 論理の外部キーは DB に無いので、エンジンが断られた理由を確かめるときに数えない印を付ける
             references.Add(
@@ -795,7 +836,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     private static string BuildSyncBinaryAccessorsBlock(
         IReadOnlyList<string> columns,
         string interfaceName,
-        string keyTypeName
+        string keyTypeName,
+        ExpressionTypeNames typeNames
     )
     {
         if (columns.Count == 0)
@@ -820,7 +862,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             + "            UnboundedBinaryAccessors = new Dictionary<\n"
             + "                string,\n"
             + $"                SyncBinaryColumnAccessor<{keyTypeName}>\n"
-            + "            >(StringComparer.Ordinal)\n"
+            + $"            >({typeNames.Of("StringComparer")}.Ordinal)\n"
             + "            {\n"
             + entries
             + "\n            },";
@@ -862,7 +904,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     private static string BuildRowVersionWrite(
         string propertyName,
         Column column,
-        CSharpValueObjectModel? valueObject
+        CSharpValueObjectModel? valueObject,
+        ExpressionTypeNames typeNames
     )
     {
         if (valueObject is null)
@@ -873,8 +916,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         }
 
         return column.IsNullable
-            ? $"entity.{propertyName} = rowVersion is null ? null : {valueObject.ClassName}.Create(rowVersion)"
-            : $"entity.{propertyName} = {valueObject.ClassName}.Create(rowVersion ?? [])";
+            ? $"entity.{propertyName} = rowVersion is null ? null : {typeNames.Of(valueObject)}.Create(rowVersion)"
+            : $"entity.{propertyName} = {typeNames.Of(valueObject)}.Create(rowVersion ?? [])";
     }
 
     /// <summary>キー順ページングの SQL（サーバー＝SQL Server）で、前のページの最後のキーと比べる式を組み立てる</summary>
@@ -930,6 +973,35 @@ internal sealed partial class CSharpGenerationModelBuilder
     private bool BindsServerAfterKeyAsText(Column keyColumn) =>
         _columnTypes[keyColumn.Id].SqlDbTypeName is "DateTime2" or "Date";
 
+    /// <summary>主キーの C# の型が、キーのテキスト形を持つか（<see cref="BuildFormatKey"/> と <see cref="BuildParseKey"/> が往復させる型）</summary>
+    /// <remarks>
+    /// 持たない型（PostgreSQL の配列・<c>IPAddress</c>・<c>IPNetwork</c>）は、同期の 2 つの DB（SQL Server と SQLite）のどちらにも無い。
+    /// 型マッパーが新しい型を返すようになったら、往復を確かめてから足す（知らない型を既定の腕へ流すと、コンパイルできない式を書く）。
+    /// </remarks>
+    /// <param name="typeInfo">主キーの列の解決済み C# 型情報</param>
+    internal static bool HasSyncKeyText(CSharpTypeInfo typeInfo) =>
+        typeInfo.TypeName.TrimEnd('?')
+            is "string"
+                or "bool"
+                or "byte"
+                or "sbyte"
+                or "short"
+                or "ushort"
+                or "int"
+                or "uint"
+                or "long"
+                or "ulong"
+                or "float"
+                or "double"
+                or "decimal"
+                or "byte[]"
+                or "Guid"
+                or "DateTime"
+                or "DateTimeOffset"
+                or "DateOnly"
+                or "TimeOnly"
+                or "TimeSpan";
+
     /// <summary>主キーをキーのテキスト形へ変換する式を組み立てる</summary>
     /// <remarks>
     /// テキスト形は「往復できること」と「同じ値が同じ文字列になること」だけを要求する（照合は序数比較）。
@@ -938,51 +1010,60 @@ internal sealed partial class CSharpGenerationModelBuilder
     private string BuildFormatKey(
         string variable,
         Column column,
-        CSharpValueObjectModel? valueObject
+        CSharpValueObjectModel? valueObject,
+        ExpressionTypeNames typeNames
     )
     {
         var access = valueObject is null ? variable : $"{variable}.Value";
         var underlying = _columnTypes[column.Id].TypeName.TrimEnd('?');
+        var invariant = $"{typeNames.Of("CultureInfo")}.InvariantCulture";
 
         return underlying switch
         {
             "string" => access,
-            "byte[]" => $"Convert.ToHexString({access})",
+            "byte[]" => $"{typeNames.Of("Convert")}.ToHexString({access})",
             "Guid" => $"{access}.ToString()",
             // DateTime は Kind を落とす（どちらの DB も Kind を持たず、読み戻した行は Unspecified になる＝Kind つきの
             // テキストは同じ行のテキストと一致しない）。DateTimeOffset はオフセットが値の一部なのでそのまま
             "DateTime" =>
-                $"DateTime.SpecifyKind({access}, DateTimeKind.Unspecified).ToString(\"o\", CultureInfo.InvariantCulture)",
-            "DateTimeOffset" => $"{access}.ToString(\"o\", CultureInfo.InvariantCulture)",
+                $"{typeNames.Of("DateTime")}.SpecifyKind({access}, {typeNames.Of("DateTimeKind")}.Unspecified).ToString(\"o\", {invariant})",
+            "DateTimeOffset" => $"{access}.ToString(\"o\", {invariant})",
             // decimal はスケールを正規化し、指数表記を使わない（書式は SyncKeyText.FormatDecimal の 1 つ）
-            "decimal" => $"SyncKeyText.FormatDecimal({access})",
+            "decimal" => $"{typeNames.Of("SyncKeyText")}.FormatDecimal({access})",
             // TimeSpan は書式を取る ToString(IFormatProvider) を持たない（既定の形ではコンパイルできない）。TimeOnly の既定の形は
             // 秒を落として往復しない（"HH:mm"）。どちらも不変の往復書式で書く。DateOnly は既定の形（"MM/dd/yyyy"）で往復する
-            "TimeSpan" => $"{access}.ToString(\"c\", CultureInfo.InvariantCulture)",
-            "TimeOnly" => $"{access}.ToString(\"O\", CultureInfo.InvariantCulture)",
-            _ => $"{access}.ToString(CultureInfo.InvariantCulture)",
+            "TimeSpan" => $"{access}.ToString(\"c\", {invariant})",
+            "TimeOnly" => $"{access}.ToString(\"O\", {invariant})",
+            _ => $"{access}.ToString({invariant})",
         };
     }
 
     /// <summary>キーのテキスト形から主キーを復元する式を組み立てる</summary>
-    private string BuildParseKey(Column column, CSharpValueObjectModel? valueObject)
+    private string BuildParseKey(
+        Column column,
+        CSharpValueObjectModel? valueObject,
+        ExpressionTypeNames typeNames
+    )
     {
         var underlying = _columnTypes[column.Id].TypeName.TrimEnd('?');
+        var invariant = $"{typeNames.Of("CultureInfo")}.InvariantCulture";
         var parsed = underlying switch
         {
             "string" => "keyText",
-            "byte[]" => "Convert.FromHexString(keyText)",
-            "Guid" => "Guid.Parse(keyText)",
+            "byte[]" => $"{typeNames.Of("Convert")}.FromHexString(keyText)",
+            "Guid" => $"{typeNames.Of("Guid")}.Parse(keyText)",
             "DateTime" =>
-                "DateTime.Parse(SyncKeyText.WithoutDateTimeKind(keyText), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)",
+                $"{typeNames.Of("DateTime")}.Parse({typeNames.Of("SyncKeyText")}.WithoutDateTimeKind(keyText), {invariant}, {typeNames.Of("DateTimeStyles")}.RoundtripKind)",
             "DateTimeOffset" =>
-                "DateTimeOffset.Parse(keyText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)",
-            "TimeSpan" => "TimeSpan.ParseExact(keyText, \"c\", CultureInfo.InvariantCulture)",
-            "TimeOnly" => "TimeOnly.ParseExact(keyText, \"O\", CultureInfo.InvariantCulture)",
-            "decimal" => "SyncKeyText.ParseDecimal(keyText)",
-            _ => $"{underlying}.Parse(keyText, CultureInfo.InvariantCulture)",
+                $"{typeNames.Of("DateTimeOffset")}.Parse(keyText, {invariant}, {typeNames.Of("DateTimeStyles")}.RoundtripKind)",
+            "TimeSpan" => $"{typeNames.Of("TimeSpan")}.ParseExact(keyText, \"c\", {invariant})",
+            "TimeOnly" => $"{typeNames.Of("TimeOnly")}.ParseExact(keyText, \"O\", {invariant})",
+            "decimal" => $"{typeNames.Of("SyncKeyText")}.ParseDecimal(keyText)",
+            // bool は書式を取る Parse を明示的な実装でしか持たない
+            "bool" => "bool.Parse(keyText)",
+            _ => $"{underlying}.Parse(keyText, {invariant})",
         };
 
-        return valueObject is null ? parsed : $"{valueObject.ClassName}.Create({parsed})";
+        return valueObject is null ? parsed : $"{typeNames.Of(valueObject)}.Create({parsed})";
     }
 }

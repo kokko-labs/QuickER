@@ -44,5 +44,16 @@ internal static class ColumnRoleRefusals
             "行バージョンは DB が値を作って更新のたびに変えるので、INSERT にキーを送れず、行を指せない",
             "src/QuickER.Runtime/CLAUDE.crud.md「rowversion による楽観排他」"
         ),
+        new(
+            cell =>
+                cell.HasSync
+                && cell.Type.Name
+                    is ColumnRoleGrid.IpAddress
+                        or ColumnRoleGrid.IpNetwork
+                        or ColumnRoleGrid.Array,
+            nameof(Strings.CodeGen_Error_SyncUnsupportedPrimaryKeyType),
+            "同期の 2 つの DB（SQL Server と SQLite）のどちらにも無い型で、キーを両方の DB で突き合わせるテキスト形を決められない",
+            "src/QuickER.CodeGen.CSharp/CLAUDE.relations.md「同期の主キーの型」"
+        ),
     ];
 }

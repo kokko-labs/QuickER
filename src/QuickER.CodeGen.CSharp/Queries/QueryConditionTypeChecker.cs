@@ -728,15 +728,14 @@ internal static class QueryConditionTypeChecker
     /// <summary>診断へ載せる列の生成型表記（VO なら「VO クラス名 (内包型)」）</summary>
     private static string ColumnTypeText(QueryColumnBinding column) =>
         column.ValueObjectClassName is { } vo
-            ? $"{vo} ({column.UnderlyingTypeName})"
-            : column.UnderlyingTypeName;
+            ? $"{vo} ({GlobalTypeNames.ForDisplay(column.UnderlyingTypeName)})"
+            : GlobalTypeNames.ForDisplay(column.UnderlyingTypeName);
 
     /// <summary>診断へ載せるパラメータ表記（例: <c>@ids (IReadOnlyList&lt;int&gt;)</c>）</summary>
     private static string ParameterText(ParameterOperand operand, ParameterTypeInfo parameter)
     {
-        var typeText = parameter.IsList
-            ? $"IReadOnlyList<{parameter.TypeName}>"
-            : parameter.TypeName;
+        var typeName = GlobalTypeNames.ForDisplay(parameter.TypeName);
+        var typeText = parameter.IsList ? $"IReadOnlyList<{typeName}>" : typeName;
         return $"@{operand.ResolvedName ?? operand.Text} ({typeText})";
     }
 

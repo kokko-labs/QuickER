@@ -28,6 +28,66 @@ internal sealed partial class CSharpGenerationModelBuilder
         "HasChanges",
     ];
 
+    /// <summary>DbContext の DbSet の生成モデルを、名前が重ならないように組み立てる（別の名前にした表は警告で名指しする）</summary>
+    /// <remarks>
+    /// <para>
+    /// DbSet の名前は表の名前の複数形で、違う表が同じ名前になることがある（<c>movie</c> と <c>movies</c>）。重なったときは 1 つの表だけが
+    /// その名前を使い、ほかの表は <c>{エンティティのクラス名}Set</c> にする。使うのは、表の名前がその複数形で書かれている表で、
+    /// 無ければ表の名前の序数順で最初の表。図の並びでは決めない（並べ替えただけで名前が変わる）。
+    /// </para>
+    /// <para>
+    /// <c>QuickErDbContext</c> 自身が宣言するメンバーと同じ名前になる表は、1 つでも別の名前にする。
+    /// 重ならない表の名前は変えない（利用者のコードが使っている）。
+    /// </para>
+    /// </remarks>
+    private List<CSharpEfCoreDbSetModel> BuildEfCoreDbSets(
+        IReadOnlyList<Entity> mappedEntities,
+        ICollection<GenerationDiagnostic> diagnostics
+    )
+    {
+        var owners = mappedEntities
+            .GroupBy(entity => _nameConverter.ToDbSetName(entity.TableName), StringComparer.Ordinal)
+            .Where(group => !GeneratedFixedMemberNames.DbContextFixed.Contains(group.Key))
+            .ToDictionary(
+                group => group.Key,
+                group =>
+                    group
+                        .OrderBy(entity =>
+                            _nameConverter.ToPropertyName(entity.TableName) == group.Key ? 0 : 1
+                        )
+                        .ThenBy(entity => entity.TableName, StringComparer.Ordinal)
+                        .First(),
+                StringComparer.Ordinal
+            );
+        var dbSets = new List<CSharpEfCoreDbSetModel>();
+
+        foreach (var entity in mappedEntities)
+        {
+            var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
+            var name = _nameConverter.ToDbSetName(entity.TableName);
+
+            if (!owners.TryGetValue(name, out var owner) || owner != entity)
+            {
+                var alias = $"{entityClassName}Set";
+                diagnostics.Add(
+                    GenerationDiagnostic.Warning(
+                        string.Format(
+                            Strings.CodeGen_Warning_EfCoreDbSetRenamed,
+                            entity.TableName,
+                            name,
+                            alias
+                        )
+                    )
+                );
+                name = alias;
+            }
+
+            dbSets.Add(new() { EntityClassName = entityClassName, PropertyName = name });
+        }
+
+        return dbSets;
+    }
+
     /// <summary>ER 図定義から EF Core（DbContext・Fluent 構成）の生成モデルを構築する（GenerateEfCoreRepositories が OFF のときは null）</summary>
     /// <remarks>
     /// 主キーの無いテーブルは DbContext から除外する（DbSet・Fluent 構成を出さず、当該テーブルが絡む
@@ -64,13 +124,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             );
         }
 
-        var dbSets = mappedEntities
-            .Select(entity => new CSharpEfCoreDbSetModel
-            {
-                EntityClassName = _nameConverter.ToEntityClassName(entity.TableName),
-                PropertyName = _nameConverter.ToDbSetName(entity.TableName),
-            })
-            .ToList();
+        var dbSets = BuildEfCoreDbSets(mappedEntities, diagnostics);
 
         // principal（親）エンティティ ID → その親が持つリレーション構成の対応を先に組み立てる
         var relationshipsByPrincipal = BuildEfCoreRelationships(diagram, diagnostics);

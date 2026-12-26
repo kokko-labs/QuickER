@@ -366,8 +366,8 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `CodegenConfig/ColumnRoles`
 
-- 名前：列の型 × 列の役割の総当たり（断る組・コンパイル・図の方言のプロバイダでの EF Core のモデル）
-- テストのソース：`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/ColumnRoles`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CodegenRunner.cs`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/DiagnosticMatcher.cs`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/ExecCheck.cs`
+- 名前：列の型 × 列の役割の総当たり（断る組・コンパイル・図の方言のプロバイダでの EF Core のモデル・同期のキーのテキスト形の往復）
+- テストのソース：`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/ColumnRoles`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CodegenRunner.cs`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/DiagnosticMatcher.cs`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/ExecCheck.cs`・`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/Probes.cs`
 - 範囲：`src/QuickER.CodeGen.CSharp`・`src/QuickER.Provider/DiagramCodeGenerator.cs`・`src/QuickER.Provider.SqlServer/SqlServerCSharpTypeMapper.cs`・`src/QuickER.Provider.SqlServer/SqlServerTypeNotation.cs`・`src/QuickER.Provider.PostgreSql/PostgreSqlCSharpTypeMapper.cs`・`src/QuickER.Provider.PostgreSql/PostgreSqlTypeNotation.cs`・`src/QuickER.Provider.MySql/MySqlCSharpTypeMapper.cs`・`src/QuickER.Provider.MySql/MySqlTypeNotation.cs`・`src/QuickER.Provider.Oracle/OracleCSharpTypeMapper.cs`・`src/QuickER.Provider.Oracle/OracleTypeNotation.cs`・`src/QuickER.Provider.Sqlite/SqliteCSharpTypeMapper.cs`・`src/QuickER.Provider.Sqlite/SqliteTypeAlias.cs`
 
 ### `CodegenConfig/FixedNames`
@@ -1322,6 +1322,13 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:class-diagram-markers` | 正本と写しの照合 |
 | `parity:class-diagram-parse-probe` | 正本と写しの照合 |
 | `parity:class-diagram-compare-probe` | 正本と写しの照合 |
+| `parity:docs-refused-names-single` | 正本と写しの照合 |
+| `parity:docs-refused-names-every-condition` | 正本と写しの照合 |
+| `parity:docs-refused-names-spellings` | 正本と写しの照合 |
+| `parity:docs-refused-names-single-ja-matches-en` | 正本と写しの照合 |
+| `parity:docs-refused-names-combinations` | 正本と写しの照合 |
+| `parity:docs-refused-names-combinations-cover-tables` | 正本と写しの照合 |
+| `parity:docs-refused-names-combinations-ja-matches-en` | 正本と写しの照合 |
 | `parity:nightly-actions-pinned-like-other-workflows` | 正本と写しの照合 |
 | `parity:nightly-jobs` | 正本と写しの照合 |
 | `parity:nightly-job-test-commands` | 正本と写しの照合 |

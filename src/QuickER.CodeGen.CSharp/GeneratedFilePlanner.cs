@@ -259,6 +259,37 @@ public static class GeneratedFilePlanner
         return $"{baseNamespace}.{DefaultSuffix(bucket)}";
     }
 
+    /// <summary>ランタイムの固定部の型を参照する名前空間（パッケージ参照ではパッケージの名前空間、ほかは固定部を書くファイルの名前空間）</summary>
+    /// <remarks>名前空間の決め方を写さず、出力の計画（<see cref="Plan"/>）から読む。</remarks>
+    /// <param name="options">生成オプション</param>
+    /// <param name="bucket">固定部のバケット（<see cref="GenerationBucket.Runtime"/>＝コア、<see cref="GenerationBucket.Sync"/>＝同期）</param>
+    internal static string ResolveFixedRuntimeNamespace(
+        CodeGenerationOptions options,
+        GenerationBucket bucket
+    )
+    {
+        if (options.UseRuntimePackages)
+        {
+            return bucket switch
+            {
+                GenerationBucket.Runtime => RuntimePackages.Core,
+                GenerationBucket.Sync => RuntimePackages.Sync,
+                _ => throw new ArgumentOutOfRangeException(nameof(bucket), bucket, null),
+            };
+        }
+
+        return Plan(options)
+            .First(spec => spec.EmitSharedInfra && spec.Buckets.Contains(bucket))
+            .NamespaceName;
+    }
+
+    /// <summary>値オブジェクトを書くファイルの名前空間（値オブジェクトを生成する構成でだけ呼ぶ）</summary>
+    /// <param name="options">生成オプション</param>
+    internal static string ResolveValueObjectNamespace(CodeGenerationOptions options) =>
+        Plan(options)
+            .First(spec => spec.Buckets.Contains(GenerationBucket.ValueObject))
+            .NamespaceName;
+
     /// <summary>そのバケットの名前空間を明示指定するオプション（持たないバケットは null）</summary>
     private static NamespaceSource? ExplicitNamespaceSource(GenerationBucket bucket) =>
         bucket switch

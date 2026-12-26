@@ -496,7 +496,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     private CSharpEditModelPropertyModel BuildValueObjectEditModelProperty(
         Column column,
         CSharpValueObjectModel valueObject,
-        CodeGenerationOptions options
+        CodeGenerationOptions options,
+        ExpressionTypeNames? typeNames
     )
     {
         var underlying = valueObject.ValueTypeName; // TValue（素の型）
@@ -552,7 +553,11 @@ internal sealed partial class CSharpGenerationModelBuilder
             IsRequiredWhenAdded = isExcludedUnboundedBinary && !column.IsNullable,
             // 日付のみの列は内包値を短い日付書式で表示する（VO の ToString() は時刻部まで出るため）。
             // 秒未満を持ち得る型は内包値を固定 infra の書式ヘルパーへ渡す（非 VO 列と同じ経路・同じ表示）
-            ToInputExpression = BuildValueObjectBindingExpression(propertyName, column),
+            ToInputExpression = BuildValueObjectBindingExpression(
+                propertyName,
+                column,
+                typeNames?.Of("EditModelInputFormat") ?? "EditModelInputFormat"
+            ),
             IsValueObject = true,
             ValueObjectClassName = valueObject.ClassName,
         };
@@ -563,7 +568,14 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 日付のみ・秒未満を持ち得る型は内包値（<c>?.Value</c>）を読む。VO の <c>ToString()</c> は既定書式で、
     /// 日付のみ列では時刻部が付き、秒未満を持つ値では端数が落ちるため、いずれも非 VO 列と同じ表示にならない。
     /// </remarks>
-    private string BuildValueObjectBindingExpression(string propertyName, Column column)
+    /// <param name="propertyName">確定値のプロパティ名</param>
+    /// <param name="column">列</param>
+    /// <param name="inputFormatType">式に書く <c>EditModelInputFormat</c> の名前（<see cref="ExpressionTypeNames"/>）</param>
+    private string BuildValueObjectBindingExpression(
+        string propertyName,
+        Column column,
+        string inputFormatType
+    )
     {
         var typeInfo = _columnTypes[column.Id];
 
@@ -574,7 +586,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         if (HasSubSecondPart(typeInfo))
         {
-            return $"EditModelInputFormat.Format(model.{propertyName}?.Value)";
+            return $"{inputFormatType}.Format(model.{propertyName}?.Value)";
         }
 
         return $"model.{propertyName}?.ToString() ?? string.Empty";

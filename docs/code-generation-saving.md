@@ -401,7 +401,6 @@ It is declared `public partial`, so a partial of your own can add members with a
 It lives with the entity, in the domain layer under `--layered-output`.
 
 A column whose property name equals the interface name stops generation, since a member cannot have the name of its enclosing type.
-A table whose interface name is already a type of the generated code stops generation too: `sync_binary` and `sync_binaries` give `ISyncBinaryColumns`, which the sync support declares.
 
 ## Graph save (save parent and children in one call)
 

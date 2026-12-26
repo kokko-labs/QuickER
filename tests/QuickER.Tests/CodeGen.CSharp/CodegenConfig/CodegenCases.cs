@@ -260,6 +260,7 @@ internal static partial class CodegenCases
                 .. MapperDisplayRows(),
                 .. BaseMemberNameRows(),
                 .. BaseMemberNameStoreRows(),
+                .. BaseMemberResultFieldRows(),
                 .. EditModelRingRows(),
                 .. EditModelStoredValueRows(),
                 .. SampleKeyRows(),

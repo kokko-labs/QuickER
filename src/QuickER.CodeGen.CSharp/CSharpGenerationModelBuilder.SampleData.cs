@@ -328,8 +328,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                 or "DateTimeOffset"
                 or "TimeSpan"
                 or "byte[]"
-                or "System.Net.IPAddress"
-                or "System.Net.IPNetwork"
+                or "global::System.Net.IPAddress"
+                or "global::System.Net.IPNetwork"
                 or "string";
 
     /// <summary>型・列の役割から、非 NULL のスカラーサンプル値式を構築する</summary>
@@ -406,11 +406,11 @@ internal sealed partial class CSharpGenerationModelBuilder
                 return "new byte[] { (byte)index, (byte)(index + 1), (byte)(index + 2) }";
 
             // PostgreSQL の inet / cidr（行ごとに違う決定的なアドレス・ネットワーク）
-            case "System.Net.IPAddress":
-                return "new System.Net.IPAddress(new byte[] { 10, 0, 0, (byte)index })";
+            case "global::System.Net.IPAddress":
+                return "new global::System.Net.IPAddress(new byte[] { 10, 0, 0, (byte)index })";
 
-            case "System.Net.IPNetwork":
-                return "new System.Net.IPNetwork(new System.Net.IPAddress(new byte[] { 10, (byte)index, 0, 0 }), 16)";
+            case "global::System.Net.IPNetwork":
+                return "new global::System.Net.IPNetwork(new global::System.Net.IPAddress(new byte[] { 10, (byte)index, 0, 0 }), 16)";
 
             case "string":
                 return BuildSampleStringExpression(column, maxLength);

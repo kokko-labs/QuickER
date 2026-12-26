@@ -27,6 +27,7 @@ What the column means on each of the two sides is described under [Row version c
 On SQLite such a table belongs to another database, where the triggers that record its changes cannot be put.
 A table the diagram marks "Exclude from sync" is left out too and named in an Info diagnostic (see [Excluding tables from sync](#excluding-tables-from-sync)).
 When no table is left to sync, generation fails with the error above.
+A PostgreSQL array, `inet` or `cidr` primary key makes generation fail with an error that names the table, because neither SQL Server nor SQLite has such a type.
 A primary key of a fixed-length string type (`nchar` / `char`) is named in a Warning that recommends a variable-length type (see [Known limitations](#known-limitations)).
 
 ### Overview

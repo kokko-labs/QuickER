@@ -20,10 +20,10 @@ internal static class FixedNameGridNotGenerated
                     NotGenerated.Unguarded
                 ),
                 NotGenerated.Pending(
-                    "needless-result-type-refusal",
-                    "固定の型名の名簿（GeneratedFixedTypeNames）に載っているのに、結果型に使ってもコンパイルが通る名前（総称の型 List と同じ名前の、総称でない結果型など）の断りすぎ",
+                    "namespace-segment-named-like-type",
+                    "名前空間の途中の語が、生成コードが単純名で使う型と同じ形（Sample.Task.Domain）",
                     "区切り G（生成コードの名前）",
-                    "結果型の断る組の宣言は、名簿そのものを期待に使う。断る組はコンパイルしないので、名簿が広すぎることは見えない",
+                    "名前空間の語は型の単純名を全部隠すので、修飾名の先頭の語（FixedNameNamespaces）とは直し方が違う",
                     NotGenerated.Unguarded
                 ),
             ]

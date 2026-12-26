@@ -127,12 +127,19 @@ public static class QueryConditionCSharpEmitter
             parameterTypeNames ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var (fixedTerms, optionalGroups) = SplitTopLevelTerms(root, parameterOmissions);
 
+        // 局所変数が避ける名前。列の値オブジェクトの型も入れる（{パラメータ}Value の変数が、条件に書く {型}.Create の型を隠さない。
+        // パラメータの値オブジェクトの型は、条件の式に書かないので要らない）
+        var avoided = new HashSet<string>(parameterNames, StringComparer.Ordinal);
+        avoided.UnionWith(
+            columns.Values.Select(column => column.ValueObjectClassName).OfType<string>()
+        );
+
         if (optionalGroups.Count == 0)
         {
             var prelude = new List<string>();
             var body = Visit(
                 root,
-                new Context(lambdaVar, columns, prelude, valueObjects, typeNames, parameterNames)
+                new Context(lambdaVar, columns, prelude, valueObjects, typeNames, avoided)
             );
             return new EmitResult($"{lambdaVar} => {body}", prelude);
         }
@@ -142,7 +149,7 @@ public static class QueryConditionCSharpEmitter
             optionalGroups,
             lambdaVar,
             columns,
-            parameterNames,
+            avoided,
             valueObjects,
             typeNames
         );
@@ -152,7 +159,7 @@ public static class QueryConditionCSharpEmitter
     /// <remarks>
     /// <para>
     /// 局所変数の名前（クエリの変数・OR 群の述語の変数・パラメータごとの値の変数）は、項をエミットする前にブロックの順に決めて、
-    /// 持ち上げの変数が避ける名前に入れる。どれも引数名・ほかの局所変数とぶつかる限り <c>_</c> を後置する（持ち上げの変数と同じ規則。
+    /// 持ち上げの変数が避ける名前に入れる。どれも引数名・値オブジェクトの型・ほかの局所変数とぶつかる限り <c>_</c> を後置する（持ち上げの変数と同じ規則。
     /// 予約するパラメータ名は増やさない）。if の条件のパターンの変数はメソッドの本体の範囲に入るので、同じパラメータが 2 つのブロックに
     /// 出るときも別の名前にする。OR 群の述語の変数は <c>anyOf</c>・<c>anyOf2</c>…を基本の名前にする。
     /// </para>
@@ -167,12 +174,12 @@ public static class QueryConditionCSharpEmitter
         IReadOnlyList<OptionalGroup> optionalGroups,
         string lambdaVar,
         IReadOnlyDictionary<Guid, QueryColumnBinding> columns,
-        IReadOnlyCollection<string> parameterNames,
+        IReadOnlyCollection<string> avoided,
         IReadOnlyDictionary<string, string> valueObjects,
         IReadOnlyDictionary<string, string> typeNames
     )
     {
-        var taken = new HashSet<string>(parameterNames, StringComparer.Ordinal);
+        var taken = new HashSet<string>(avoided, StringComparer.Ordinal);
         var queryVariable = ClaimLocalName("query", taken);
         var anyOfCount = 0;
         var groupVariables = optionalGroups

@@ -336,6 +336,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Warning_EfCoreDbSetRenamed {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_EfCoreDbSetRenamed", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Warning_EfCoreNonUniquePrincipalColumn {
             get {
                 return ResourceManager.GetString("CodeGen_Warning_EfCoreNonUniquePrincipalColumn", resourceCulture);
@@ -426,6 +432,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
         public static string CodeGen_ListSeparator {
             get {
                 return ResourceManager.GetString("CodeGen_ListSeparator", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Error_SyncUnsupportedPrimaryKeyType {
+            get {
+                return ResourceManager.GetString("CodeGen_Error_SyncUnsupportedPrimaryKeyType", resourceCulture);
             }
         }
 

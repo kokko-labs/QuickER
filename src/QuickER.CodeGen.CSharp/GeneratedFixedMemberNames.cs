@@ -463,6 +463,24 @@ public static class GeneratedFixedMemberNames
             "UpdateRange",
         ]);
 
+    /// <summary>EF Core の <c>QuickErDbContext</c>（<c>Templates/CSharpRuntime/_08_EfCore.scriban</c>）が表に依らず宣言する固定メンバー名</summary>
+    /// <remarks>
+    /// DbSet の名前がこの名簿と同じになる表（<c>configure_convention</c>）は、DbSet を別の名前にする（同じクラスの中の宣言なので、
+    /// <see cref="DbContextBaseMembers"/> のように <c>new</c> では済まない）。宣言メンバーと一致し続けることは
+    /// <c>GeneratedFixedMemberDriftTests</c> が固定する。
+    /// </remarks>
+    public static IReadOnlySet<string> DbContextFixed { get; } =
+        Create(
+            "ConfigureConventions",
+            "ConfigureConventionsPartial",
+            "OnConfiguring",
+            "OnModelCreating",
+            "OnModelCreatingPartial",
+            "OracleProviderName",
+            "SqlOutputClauseAnnotation",
+            "SqlServerProviderName"
+        );
+
     /// <summary>
     /// 同期の記述子の一覧 <c>GeneratedSyncTables</c>（<c>Templates/CSharpRuntime/_10_Sync.scriban</c>）が表に依らず宣言する固定メンバー名
     /// </summary>
@@ -490,6 +508,17 @@ public static class GeneratedFixedMemberNames
             "MemberwiseClone",
             "ReferenceEquals",
             "ToString"
+        );
+
+    /// <summary>射影の結果型のプロパティが隠す、object のメンバーの名前</summary>
+    /// <remarks>
+    /// 結果型は object だけを継ぐ。フィールドの名前がこの名簿にあれば、宣言に <c>new</c> を付ける。<c>Finalize</c> は同じ名前の
+    /// プロパティを置いても隠した扱いにならない（<c>new</c> を付けると CS0109 になる）ので入れない。
+    /// </remarks>
+    public static IReadOnlySet<string> ResultTypeBaseMembers { get; } =
+        new HashSet<string>(
+            SyncTablesInherited.Where(name => name != "Finalize"),
+            StringComparer.Ordinal
         );
 
     /// <summary>序数比較の読み取り専用集合を組み立てる（メンバー名は識別子なので大文字小文字を区別する）</summary>

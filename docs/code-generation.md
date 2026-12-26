@@ -116,15 +116,7 @@ A table's types are named after the table in the singular with a suffix: `order_
 The suffix is added only when the name does not already end with it.
 Value object types are named after the column (`customer_id` gives `CustomerIdValue`), and columns spelled the same way in different tables share one type.
 
-When type names clash, generation reports it as follows.
-
-| Clash | Example | Generation |
-|---|---|---|
-| Two tables or columns would give the same type name | `customer` and `customers` (both give `CustomerEntity`), `order_edit_model` (gives `OrderEditModel`, the edit model of `order`), `i_order` (gives `IOrderRepository`, the repository contract of `order`) | Stops with an error that names the tables and columns |
-| A table or column would give the name of a type the generated code already uses | Table `raw_sql` (`RawSqlMapper`), table `sync_binaries` (`ISyncBinaryColumns`), column `sql_parameter` (`SqlParameterValue`) | Stops |
-| The names of the remote endpoints (the entity class name without `Entity`) differ only in case | `order_item` and `orderitem` (`OrderItem` and `Orderitem`) | Stops, whether or not remote services are generated |
-| Other generated type names differ only in case | Columns `user_id` and `userid` of two tables (`UserIdValue` and `UseridValue`) | Reports a warning; the generated code works as it is, and spelling the names the same way removes the warning |
-
+When type names clash, generation reports an error or a warning (see [Names generation refuses](#names-generation-refuses)).
 The check covers every name the generator can emit, whatever the options and the output layout, so turning on an option never breaks a diagram that generated before.
 In return, a diagram is refused even where the clash would not have come up in your configuration.
 
@@ -175,6 +167,69 @@ Generation stops with an error that names both constraints; delete one of them.
 
 The XML documentation comment of a navigation property shows the description of the table at the other end, or `The {table} table` when that table has none, followed by the kind of navigation in parentheses.
 When a table has two or more navigations to the same table, the parentheses also name the foreign-key column, as in `The users table (reference to the parent side, linked by the entry_user_id column)`.
+
+### Names generation refuses
+
+You can use the names below in a diagram and write DDL for them, but generating C# code stops with an error.
+The error names the table and column; rename it and generate again.
+
+Generation refuses each name in this table on its own.
+The same applies to another spelling that gives the same C# name (`RawSql`) and to the plural of a table name (`raw_sqls`).
+
+<!-- refused-names: single -->
+| Kind | Name | When | Reason |
+|---|---|---|---|
+| Table | `entity` | Always | Nothing is left to name the repository after the suffix `Entity` is removed |
+| Table | `raw_sql`, `raw_sql_mapper` | Always | The mapper takes the name of the runtime type `RawSqlMapper` |
+| Table | `all`, `finalize`, `get_hash_code`, `get_type`, `memberwise_clone`, `to_string` | Two-way sync is generated | The class that lists the synchronized tables already has a member of that name |
+| Column | `row_state` | Always | It takes the name of the row state, and saving would read the column value as the state |
+| Column | `rowstate` | Always | Its name differs from the row state `RowState` only in case, and reading or writing the row as JSON would fail |
+| Column | `begin_edit_core`, `collect_view_only_columns`, `edit_model_columns`, `end_edit_core`, `on_begin_edit`, `on_cancel_edit`, `on_cancel_edit_core`, `on_end_edit`, `on_validate`, `validate_self` | Always | Every edit model declares a member of that name |
+| Column | `get_next`, `get_previous`, `move_core`, `parent_collection` | Always | It hides the member that an edit model uses for its position in a list, so you could no longer call that member |
+| Column | `sql_parameter` | Always | The value object takes the name of the runtime type `SqlParameterValue` |
+| Column | `check_references_async`, `validate_uniqueness_async` | Repositories are generated | The edit model declares a pre-check of that name |
+| Column | `uniqueness_constraints` | The table has a unique constraint | The edit model declares its list of constraints under that name |
+| Column | `register_children` | The table has a child table | The edit model declares the member that registers its children under that name |
+| Column | `parent_model` | The table has exactly one parent table | The edit model declares the member that points to its parent under that name |
+| Column | `default_display_name` | The table has a description | The entity declares its display name under that name |
+
+A name in a column row is also refused for the table at the other end of a relationship when it gives a navigation property of the same name.
+For example, giving the table `row_state` a child table makes the property `RowState` of the child class clash.
+
+Each name in the next table works on its own; the combination gives the same name twice, or two names that differ only in case.
+The parentheses in an example say where that name is.
+
+<!-- refused-names: combinations -->
+| Combination | Example | Name that clashes | Generation |
+|---|---|---|---|
+| Two tables with the same singular | `product` and `products` | `ProductEntity` | Stops |
+| A table and the edit model of another table | `order` and `order_edit_model` | `OrderEditModel` | Stops |
+| A table and the repository contract of another table | `order` and `i_order` | `IOrderRepository` | Stops |
+| A table and the entity class of another table | `order` and `order_entity` | `OrderEntity` | Stops |
+| A table and the mapper of another table | `order` and `order_mapper` | `OrderMapper` | Stops |
+| A table and the remote contract of another table | `order` and `order_remote` | `IOrderRemoteRepository` | Stops |
+| A table and the remote client of another table | `order` and `http_order_remote` | `HttpOrderRemoteRepository` | Stops |
+| A table and the in-memory repository of another table | `order` and `in_memory_order` | `InMemoryOrderRepository` | Stops |
+| A table and the EF Core repository of another table | `order` and `ef_core_order` | `EfCoreOrderRepository` | Stops |
+| Two tables whose generated names differ only in case | `order_item` and `orderitem` | `OrderItem` and `Orderitem` | Stops |
+| Two columns of one table that give the same name | `user_id` and `user-id` | `UserId` | Stops |
+| Two columns of one table whose generated names differ only in case | `user_id` and `userid` | `UserId` and `Userid` | Stops |
+| A column and the input property of another column | `name` and `binding_name` | `BindingName` | Stops |
+| A column and the change hook of another column | `name` and `on_name_changed` | `OnNameChanged` | Stops |
+| A column and the class of its table | `orders` (table) and `order_entity` | `OrderEntity` | Stops |
+| A column and a navigation property | `customers` (parent table) and `customer` | `Customer` | Stops |
+| A column and a navigation property whose generated names differ only in case | `order_types` (parent table) and `ordertype` | `OrderType` and `Ordertype` | Stops |
+| Two table names without a letter or digit | `---` and `***` | `GeneratedEntity` | Stops |
+| Columns of different tables whose generated names differ only in case | `user_id` and `userid` | `UserIdValue` and `UseridValue` | Warns |
+
+The code generated for a combination that only warns works as it is.
+Spelling the names the same way removes the warning.
+
+The columns `display_name` and `get_display_name` do not stop generation.
+It leaves the display name support out of that class and reports a warning.
+
+Each DBMS also has rules for the length and characters of a name (see [Identifier length limits](database.md#identifier-length-limits)).
+Table names that start with `quicker_sync_` are for QuickER itself (see [What the import looks at](database.md#what-the-import-looks-at)).
 
 ### Logical constraints
 

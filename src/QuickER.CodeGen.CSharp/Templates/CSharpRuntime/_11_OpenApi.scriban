@@ -170,7 +170,7 @@ internal static class GeneratedRemoteOpenApi
             // generated operation still travels with the generated transport, and the operation knows the result's type
             foreach (var responseType in context.Description.SupportedResponseTypes)
             {
-                var status = responseType.StatusCode.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var status = responseType.StatusCode.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
 
                 if (responseType.Type is { } resultType && operation.Responses?.TryGetValue(status, out var response) == true)
                 {
@@ -347,11 +347,11 @@ internal static class GeneratedRemoteOpenApi
         {
             schema.Type = JsonSchemaType.String;
             schema.Format = null;
-            schema.Enum = [.. Enum.GetNames(underlying).Select(name => (JsonNode)JsonValue.Create(name)!)];
+            schema.Enum = [.. Enum.GetNames(underlying).Select(name => (JsonNode)global::System.Text.Json.Nodes.JsonValue.Create(name)!)];
 
             if (schema.Default is not null)
             {
-                schema.Default = JsonValue.Create(Enum.GetName(underlying, Activator.CreateInstance(underlying)!));
+                schema.Default = global::System.Text.Json.Nodes.JsonValue.Create(Enum.GetName(underlying, Activator.CreateInstance(underlying)!));
             }
 
             return;

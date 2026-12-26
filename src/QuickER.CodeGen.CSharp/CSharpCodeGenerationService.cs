@@ -1297,6 +1297,31 @@ public sealed partial class CSharpCodeGenerationService
                 GenerationDiagnostic.Error(Strings.CodeGen_Error_SyncSupportRequiresEligibleTables)
             );
         }
+
+        // 主キーのテキスト形を作れない型の表は、対象から黙って外さず名指しで止める（同期しないつもりなら図に印を付けられる）
+        foreach (
+            var entity in diagram.Entities.Where(CSharpGenerationModelBuilder.IsSyncEligibleTable)
+        )
+        {
+            var key = entity.Columns.Single(column => column.IsPrimaryKey);
+
+            if (
+                columnTypes.TryGetValue(key.Id, out var typeInfo)
+                && !CSharpGenerationModelBuilder.HasSyncKeyText(typeInfo)
+            )
+            {
+                diagnostics.Add(
+                    GenerationDiagnostic.Error(
+                        string.Format(
+                            Strings.CodeGen_Error_SyncUnsupportedPrimaryKeyType,
+                            entity.TableName,
+                            key.Name,
+                            typeInfo.TypeName
+                        )
+                    )
+                );
+            }
+        }
     }
 
     /// <summary>

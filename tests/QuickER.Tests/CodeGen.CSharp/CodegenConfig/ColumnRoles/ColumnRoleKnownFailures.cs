@@ -101,8 +101,11 @@ internal static class ColumnRoleKnownFailures
             EngineIds.CodegenConfig,
             [
                 .. from cause in Causes
-                from cell in ColumnRoleGrid.Regular.Concat(ColumnRoleGrid.Nightly)
-                where cause.Applies(cell)
+                from cell in ColumnRoleGrid.RegularWithSync.Concat(ColumnRoleGrid.NightlyWithSync)
+                // 同期の構成は EF Core を出さないので、モデルの段が無い
+                where
+                    cause.Applies(cell)
+                    && !(cell.HasSync && cause.Stage == ColumnRoleRunner.ModelStage)
                 select new KnownEntry(
                     cause.Finding,
                     KnownKind.Pending,

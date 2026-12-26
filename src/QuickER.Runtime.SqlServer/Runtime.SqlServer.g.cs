@@ -108,7 +108,7 @@ public static class SqlServerSchemaBootstrap
 /// is a statement inside the call's transaction before its COMMIT, which is not run through <see cref="RunAsync{TResult}"/>.
 /// </para>
 /// <para>
-/// A connection that enlists in an ambient <see cref="System.Transactions.TransactionScope"/> (one is current when the
+/// A connection that enlists in an ambient <see cref="global::System.Transactions.TransactionScope"/> (one is current when the
 /// connection opens, and the connection string's <c>Enlist</c> is on, as it is by default) commits nothing of its own: the
 /// scope decides, so its failures are not wrapped. The decision is taken when the connection opens, because that is when
 /// SqlClient enlists.
@@ -126,7 +126,7 @@ internal static class DirectWriteOutcome
     {
         // Read before the open, on the thread that opens: SqlClient enlists in the transaction current at that moment
         var enlists =
-            System.Transactions.Transaction.Current is not null
+            global::System.Transactions.Transaction.Current is not null
             && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist;
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return !enlists;
@@ -1142,7 +1142,7 @@ public readonly record struct SqlQueryParameter(string Name, object? Value, stri
 /// <summary>Reads one value object property of a FOR JSON row (a fetch with Include), naming the column when the value object rejects the stored value.</summary>
 /// <remarks>The value itself is read and written by the shared value object converter; this only adds the column to the failure.</remarks>
 internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, PropertyInfo property)
-    : System.Text.Json.Serialization.JsonConverter<TVo>
+    : global::System.Text.Json.Serialization.JsonConverter<TVo>
     where TVo : class
 {
     /// <summary>Reads the value through the shared converter, rethrowing a validation failure with the column named.</summary>
@@ -1150,7 +1150,7 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
     {
         try
         {
-            return ((System.Text.Json.Serialization.JsonConverter<TVo>)options.GetConverter(typeof(TVo))).Read(ref reader, typeToConvert, options);
+            return ((global::System.Text.Json.Serialization.JsonConverter<TVo>)options.GetConverter(typeof(TVo))).Read(ref reader, typeToConvert, options);
         }
         catch (ValueObjectValidationException ex)
         {
@@ -1160,7 +1160,7 @@ internal sealed class ColumnNamingValueObjectConverter<TVo>(Type entityType, Pro
 
     /// <summary>Writes the value through the shared converter.</summary>
     public override void Write(Utf8JsonWriter writer, TVo value, JsonSerializerOptions options) =>
-        ((System.Text.Json.Serialization.JsonConverter<TVo>)options.GetConverter(typeof(TVo))).Write(writer, value, options);
+        ((global::System.Text.Json.Serialization.JsonConverter<TVo>)options.GetConverter(typeof(TVo))).Write(writer, value, options);
 }
 
 /// <summary>
@@ -1190,7 +1190,7 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
-        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
+        NumberHandling = global::System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {
             Modifiers = { NavigationJson.IncludeNavigationProperties, ReadMissingColumnsAsNull, NameRejectedStoredValues },
@@ -1270,7 +1270,7 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
                 && typeof(IValueObjectCore).IsAssignableFrom(jsonProperty.PropertyType)
             )
             {
-                jsonProperty.CustomConverter = (System.Text.Json.Serialization.JsonConverter)Activator.CreateInstance(
+                jsonProperty.CustomConverter = (global::System.Text.Json.Serialization.JsonConverter)Activator.CreateInstance(
                     typeof(ColumnNamingValueObjectConverter<>).MakeGenericType(jsonProperty.PropertyType),
                     typeInfo.Type,
                     property
@@ -2947,8 +2947,8 @@ public static class SqlExpressionTranslator
                 RefuseUserMember(UserMember(call.Method), call);
 
                 if (
-                    call.Method.DeclaringType != typeof(System.Linq.Enumerable)
-                    && call.Method.DeclaringType != typeof(System.MemoryExtensions)
+                    call.Method.DeclaringType != typeof(global::System.Linq.Enumerable)
+                    && call.Method.DeclaringType != typeof(global::System.MemoryExtensions)
                 )
                 {
                     throw new NotSupportedException(
@@ -3022,7 +3022,7 @@ public static class SqlExpressionTranslator
             || Array.IndexOf(collectionType.GetInterfaces(), enumerable) >= 0
             || (
                 parameterType == typeof(object)
-                && typeof(System.Collections.IList).IsAssignableFrom(collectionType)
+                && typeof(global::System.Collections.IList).IsAssignableFrom(collectionType)
             );
     }
 
@@ -3335,7 +3335,7 @@ public static class SqlExpressionTranslator
         // The result of a LINQ operator is refused whatever it holds: .NET decides how its Contains compares (it hands the call to
         // the source collection's comparer for some operators and enumerates with the default equality for others), and that
         // choice is not a contract that a .NET version keeps
-        if (collection.GetType().Assembly == typeof(System.Linq.Enumerable).Assembly)
+        if (collection.GetType().Assembly == typeof(global::System.Linq.Enumerable).Assembly)
         {
             throw new NotSupportedException(
                 $"A Contains over the result of a LINQ operator ({TypeDisplayName(collection.GetType())}) cannot be translated to SQL: "
@@ -3367,12 +3367,12 @@ public static class SqlExpressionTranslator
             || definition == typeof(Queue<>)
             || definition == typeof(Stack<>)
             || definition == typeof(ArraySegment<>)
-            || definition == typeof(System.Collections.Immutable.ImmutableArray<>)
-            || definition == typeof(System.Collections.Immutable.ImmutableList<>)
+            || definition == typeof(global::System.Collections.Immutable.ImmutableArray<>)
+            || definition == typeof(global::System.Collections.Immutable.ImmutableList<>)
             || definition == typeof(Dictionary<,>.ValueCollection)
             || definition == typeof(SortedDictionary<,>.ValueCollection)
             || IsSortedListPart(definition, "ValueList")
-            || definition == typeof(System.Collections.ArrayList)
+            || definition == typeof(global::System.Collections.ArrayList)
         )
         {
             return null;
@@ -3380,18 +3380,18 @@ public static class SqlExpressionTranslator
 
         // A wrapper hands the call to the collection it wraps (ReadOnlySet<T> is named by its name, since .NET 8 does not have it)
         var wrappedField =
-            definition == typeof(System.Collections.ObjectModel.Collection<>) ? "items"
-            : definition == typeof(System.Collections.ObjectModel.ReadOnlyCollection<>) ? "list"
+            definition == typeof(global::System.Collections.ObjectModel.Collection<>) ? "items"
+            : definition == typeof(global::System.Collections.ObjectModel.ReadOnlyCollection<>) ? "list"
             : definition.FullName == "System.Collections.ObjectModel.ReadOnlySet`1" ? "_set"
-            : definition == typeof(System.Collections.ObjectModel.ReadOnlyDictionary<,>.KeyCollection)
-                || definition == typeof(System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
+            : definition == typeof(global::System.Collections.ObjectModel.ReadOnlyDictionary<,>.KeyCollection)
+                || definition == typeof(global::System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
                 ? "_collection"
             : null;
 
         if (wrappedField is not null)
         {
             var wrappedElement =
-                definition == typeof(System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
+                definition == typeof(global::System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
                     ? declaring.GetGenericArguments()[1]
                     : declaring.GetGenericArguments()[0];
 
@@ -3406,7 +3406,7 @@ public static class SqlExpressionTranslator
         // A set and the keys of a dictionary compare with a comparer of their own
         if (
             definition == typeof(HashSet<>)
-            || definition == typeof(System.Collections.Frozen.FrozenSet<>)
+            || definition == typeof(global::System.Collections.Frozen.FrozenSet<>)
             || DerivesFrom(declaring, typeof(SortedSet<>))
         )
         {
@@ -3414,8 +3414,8 @@ public static class SqlExpressionTranslator
         }
 
         if (
-            definition == typeof(System.Collections.Immutable.ImmutableHashSet<>)
-            || definition == typeof(System.Collections.Immutable.ImmutableSortedSet<>)
+            definition == typeof(global::System.Collections.Immutable.ImmutableHashSet<>)
+            || definition == typeof(global::System.Collections.Immutable.ImmutableSortedSet<>)
         )
         {
             return PublicProperty(collection, "KeyComparer");
@@ -3569,15 +3569,15 @@ public static class SqlExpressionTranslator
     private static class QueryMemberOrigin
     {
         /// <summary>The assemblies of .NET whose members a translation may call, each named by a type it holds.</summary>
-        private static readonly System.Reflection.Assembly[] FrameworkAssemblies =
+        private static readonly global::System.Reflection.Assembly[] FrameworkAssemblies =
         [
             typeof(object).Assembly,
             typeof(SortedSet<>).Assembly,
-            typeof(System.Linq.Enumerable).Assembly,
-            typeof(System.Linq.Queryable).Assembly,
-            typeof(System.Collections.Immutable.ImmutableArray).Assembly,
-            typeof(System.Collections.ObjectModel.ObservableCollection<>).Assembly,
-            typeof(System.Numerics.BigInteger).Assembly,
+            typeof(global::System.Linq.Enumerable).Assembly,
+            typeof(global::System.Linq.Queryable).Assembly,
+            typeof(global::System.Collections.Immutable.ImmutableArray).Assembly,
+            typeof(global::System.Collections.ObjectModel.ObservableCollection<>).Assembly,
+            typeof(global::System.Numerics.BigInteger).Assembly,
         ];
 
         /// <summary>Cache of the member that answers the default equality of a type (null when .NET or the generated code answers it).</summary>

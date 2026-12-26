@@ -32,7 +32,7 @@ internal static class FixedNameDimensions
                 new Factor(
                     Config,
                     [.. FixedNameConfig.All.Select(config => new Level(config.Name))],
-                    "同期か EF Core・値オブジェクトの有無・ランタイムを含めるか"
+                    "同期か EF Core・値オブジェクトの有無・ランタイムを含めるか・図の方言"
                 ),
             ]
         );

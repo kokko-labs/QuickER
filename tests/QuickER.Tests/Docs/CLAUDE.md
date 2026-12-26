@@ -69,6 +69,21 @@ docs の Mermaid のクラス図は、ランタイムと生成フィクスチャ
 - 図を足すときは、目印と `ClassDiagramDocs.Entries` の登録（下限の数とテーブルごとの型を引くフィクスチャ）を同じ区切りで足す。下限は図の今の数から決める（`-uniform` はフィクスチャの数で増えるので実測の値より低めに置く）。
 - ガード：`ParityTests`（行 `class-diagram-value-objects-edges`・`class-diagram-entity-edit-model-mapper-edges`・`class-diagram-repositories-edges`・`class-diagram-markers`・`class-diagram-parse-probe`・`class-diagram-compare-probe`）・`parity:class-diagram-value-objects-edges`・`parity:class-diagram-value-objects-runtime-edges`・`parity:class-diagram-value-objects-uniform`・`parity:class-diagram-value-objects-nodes`・`parity:class-diagram-value-objects-constraints-and-members`・`parity:class-diagram-value-objects-ja-matches-en`・`parity:class-diagram-markers`・`parity:class-diagram-parse-probe`・`parity:class-diagram-compare-probe`。mutation 実証済み（docs の側は、矢印の種類・向き・欠け・類の改名・注記・型引数の名前・メンバー・制約とプロパティのラベル・ランタイムの矢印・右向きの矢印・目印の削除・日本語だけの変更のどれも、決めた行が赤。読み取りの側は、基底の型のインターフェイスを除かない・実装を継承と読む・拡張面の判定を外す・型引数の名前を図から取る・継承のラベルを断らない・1 つのフィクスチャの関係を落とす、のどれも赤）。
 
+## docs の生成が断る名前の表
+
+`docs/code-generation(.ja).md` の「生成が断る名前」の 2 つの表は、名前を置いた図を生成へ流して出た診断と一致する。目印は `<!-- refused-names: single -->`（1 つだけで断る名前）と `<!-- refused-names: combinations -->`（組み合わせで断る名前）。
+名簿から作ると、名簿と断る条件の食い違いが docs にも写るので、名簿は読まない。候補は、名前 × 出どころの総当たりが集めた列とテーブルの名前の全部と、その区切りを外して小文字にした綴り（`row_state` の `rowstate`。C# では大文字小文字だけ違う別の名前になり、断るかどうかが別に決まる）。
+
+- 置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.RefusedNames.cs`（条件・組み合わせの登録と図の作り方は `RefusedNameDocs`）。
+- 1 つだけで断る名前：条件（`Conditions`）を 1 つずつ満たした図で断る名前と、足さない図で断る名前の差が、「断るとき」のその行の名前とちょうど一致する。
+  - 全部の条件を同時に満たした図（値オブジェクトも生成する）で断る名前とも一致するので、登録の無い条件でだけ断る名前が増えても赤になる。
+  - パスカルケースの綴りとテーブルの複数形も、同じ条件で断ることを見る。
+- 組み合わせで断る名前：例の片方だけなら診断が 0 件で、両方を置くと「重なる名前」を名指しするエラー（止まる）か警告になる。
+- テーブルとほかのテーブルの組は、登録のほかに、クラス名の型紙（`FixedNameLevels.TableTemplates`）から候補を機械で作り、断るものがどれも「重なる名前」のどれかを名指しすることを見る。出力を足して新しいクラスができたときの、行の足し忘れが赤になる。
+- 診断が名指しした名前は、書式に差し込まれた項目（`DiagnosticMatcher.Identify`）だけから読む。文の全部から読むと、書式の決まり文句に例として入っている名前（`OrderEditModel` など）まで名指しに数え、行の漏れが緑になる。
+- 条件か組み合わせを足すときは、docs の英日の行と登録（英日の語・図の形）を同じ区切りで足す。「理由」の列は照合しないので、診断の条件を変えたら手で読み直す。
+- ガード：`ParityTests`（行 `docs-refused-names-single`・`docs-refused-names-every-condition`・`docs-refused-names-spellings`・`docs-refused-names-single-ja-matches-en`・`docs-refused-names-combinations`・`docs-refused-names-combinations-cover-tables`・`docs-refused-names-combinations-ja-matches-en`）。docs の名前・条件・例・結果・目印を 1 か所ずつ崩す変異と、製品の断る条件を 1 か所ずつ外す・広げる変異で赤になることを確かめた。
+
 ## CLAUDE.md の照合
 
 `ClaudeMdParityTests` は、ルートの `CLAUDE.md` の「機械照合できる一覧」（アーキテクチャ図の依存矢印・プロジェクトの網羅・テストフォルダ一覧・固定フィクスチャ一覧）が実リポジトリと一致することを固定する。

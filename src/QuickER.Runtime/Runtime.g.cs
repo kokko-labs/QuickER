@@ -19,7 +19,6 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Net;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -105,18 +104,18 @@ public sealed class NavigationReferenceAttribute : Attribute
 /// </remarks>
 public static class NavigationJson
 {
-    /// <summary>A <see cref="System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/> modifier that reads and writes every [NavigationReference] property.</summary>
+    /// <summary>A <see cref="global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/> modifier that reads and writes every [NavigationReference] property.</summary>
     /// <param name="typeInfo">The contract of one type.</param>
-    public static void IncludeNavigationProperties(System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
+    public static void IncludeNavigationProperties(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
     {
-        if (typeInfo.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object)
+        if (typeInfo.Kind != global::System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object)
         {
             return;
         }
 
         foreach (
             var property in typeInfo.Type.GetProperties(
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+                global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.Instance
             )
         )
         {
@@ -481,7 +480,7 @@ public static class UnboundedBinaryColumns
     }
 
     // Whether the current flow serves a request of the generated remote endpoints (see EnterRemoteRequest)
-    private static readonly System.Threading.AsyncLocal<bool> _inRemoteRequest = new();
+    private static readonly global::System.Threading.AsyncLocal<bool> _inRemoteRequest = new();
 
     /// <summary>Gets whether the current flow serves a request of the generated remote endpoints (see <see cref="EnterRemoteRequest"/>).</summary>
     public static bool InRemoteRequest => _inRemoteRequest.Value;
@@ -502,7 +501,7 @@ public static class UnboundedBinaryColumns
     /// (<c>ISaveHookContext.ExecuteSqlAsync</c> in an After hook).
     /// </para>
     /// <para>
-    /// The mark flows with the async call (<see cref="System.Threading.AsyncLocal{T}"/>), so a request served at the same time and the code
+    /// The mark flows with the async call (<see cref="global::System.Threading.AsyncLocal{T}"/>), so a request served at the same time and the code
     /// that started the request do not see it. Marks nest: disposing one brings back the state around it.
     /// </para>
     /// </remarks>
@@ -527,7 +526,7 @@ public static class UnboundedBinaryColumns
                 StripExcludedFromGraph(entity);
                 break;
 
-            case System.Collections.IEnumerable items when result is not string and not byte[]:
+            case global::System.Collections.IEnumerable items when result is not string and not byte[]:
                 foreach (var item in items)
                 {
                     if (item is EntityBaseCore element)
@@ -591,7 +590,7 @@ public static class UnboundedBinaryColumns
         );
 
     /// <summary>The cache behind <see cref="Navigations"/>.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> NavigationCache = new();
+    private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> NavigationCache = new();
 
     /// <summary>Brings back the state around a mark when disposed (only once).</summary>
     private sealed class RemoteRequestMark(bool outer) : IDisposable
@@ -634,9 +633,9 @@ public static class UnboundedBinaryColumns
     /// </remarks>
     /// <param name="path">The file to write the value to.</param>
     /// <param name="read">Reads the value into the given stream; returns whether there was a value to write.</param>
-    public static async System.Threading.Tasks.Task<bool> ReadToFileAsync(
+    public static async global::System.Threading.Tasks.Task<bool> ReadToFileAsync(
         string path,
-        Func<Stream, System.Threading.Tasks.Task<bool>> read
+        Func<Stream, global::System.Threading.Tasks.Task<bool>> read
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -707,7 +706,7 @@ public static class UnboundedBinaryColumns
         var name = Path.GetFileName(destination);
         var keepBytes = MaxFileNameUtf8Bytes - SuffixLength;
 
-        if (System.Text.Encoding.UTF8.GetByteCount(name) > keepBytes)
+        if (global::System.Text.Encoding.UTF8.GetByteCount(name) > keepBytes)
         {
             var length = 0;
             var bytes = 0;
@@ -734,7 +733,7 @@ public static class UnboundedBinaryColumns
     /// Puts the temporary file in place of <paramref name="destination"/>, retrying a collision with another process
     /// (five attempts, waiting 10, 20, 30 and 40 milliseconds); the last failure is thrown.
     /// </summary>
-    private static async System.Threading.Tasks.Task ReplaceWithRetryAsync(string temporary, string destination)
+    private static async global::System.Threading.Tasks.Task ReplaceWithRetryAsync(string temporary, string destination)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -762,7 +761,7 @@ public static class UnboundedBinaryColumns
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException && attempt < 5)
             {
-                await System.Threading.Tasks.Task.Delay(10 * attempt).ConfigureAwait(false);
+                await global::System.Threading.Tasks.Task.Delay(10 * attempt).ConfigureAwait(false);
             }
         }
     }
@@ -899,16 +898,16 @@ public static class UnboundedBinaryColumns
             return read;
         }
 
-        public override System.Threading.Tasks.Task<int> ReadAsync(
+        public override global::System.Threading.Tasks.Task<int> ReadAsync(
             byte[] buffer,
             int offset,
             int count,
-            System.Threading.CancellationToken cancellationToken
+            global::System.Threading.CancellationToken cancellationToken
         ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
-        public override async System.Threading.Tasks.ValueTask<int> ReadAsync(
+        public override async global::System.Threading.Tasks.ValueTask<int> ReadAsync(
             Memory<byte> buffer,
-            System.Threading.CancellationToken cancellationToken = default
+            global::System.Threading.CancellationToken cancellationToken = default
         )
         {
             if (buffer.IsEmpty)
@@ -2045,7 +2044,7 @@ public static class ValueObjectValidationMessages
     /// The default wording does not show the pattern, which is written for code rather than for the person typing the value;
     /// it is passed so that a replacement can tell two patterns of one type apart and describe each in its own words.
     /// </remarks>
-    public static Func<string, System.Text.RegularExpressions.Regex, string> PatternMismatch { get; set; } =
+    public static Func<string, global::System.Text.RegularExpressions.Regex, string> PatternMismatch { get; set; } =
         (_, _) => "Enter a value in the required format.";
 
     /// <summary>Message for a value that is not shaped like an email address (argument: display name).</summary>
@@ -2205,7 +2204,7 @@ public static class ValueObjectStringRules
     /// </para>
     /// <para>
     /// Build the pattern once, with <c>[GeneratedRegex]</c> or a static field; a string overload is deliberately absent,
-    /// because it would build the pattern again on every call. A <see cref="System.Text.RegularExpressions.RegexMatchTimeoutException"/>
+    /// because it would build the pattern again on every call. A <see cref="global::System.Text.RegularExpressions.RegexMatchTimeoutException"/>
     /// from a pattern that declares a timeout is not caught: it propagates out of the creation call rather than being
     /// reported as a violation.
     /// </para>
@@ -2216,7 +2215,7 @@ public static class ValueObjectStringRules
     /// <param name="errors">The violations so far, allocated on the first one.</param>
     public static void ValidatePattern(
         string value,
-        System.Text.RegularExpressions.Regex pattern,
+        global::System.Text.RegularExpressions.Regex pattern,
         string displayName,
         ref List<string>? errors
     )
@@ -2238,7 +2237,7 @@ public static class ValueObjectStringRules
     /// <remarks>
     /// This is a practical minimum rather than RFC 5322. The full grammar accepts quoted local parts, comments and address
     /// literals that no application wants stored in a column, and turning an address away is worse than letting an odd one
-    /// through - deliverability is settled by sending mail, not by a pattern. <see cref="System.Net.Mail.MailAddress"/> is
+    /// through - deliverability is settled by sending mail, not by a pattern. <see cref="global::System.Net.Mail.MailAddress"/> is
     /// not used for the same reason it looks tempting: it also parses the display-name form ("Name &lt;a@b&gt;"), so a
     /// whole header line would pass as an address.
     /// </remarks>
@@ -2489,7 +2488,7 @@ public static class RawValueConverter
     /// Two things separate this from <see cref="ConvertRaw"/>. The culture is the one the caller passes, because the text was
     /// written by a person or by an application that formatted it for one. And numeric text is parsed with group separators
     /// allowed, because a spreadsheet hands back "1,234" for a column formatted that way while
-    /// <see cref="System.Convert.ChangeType(object, Type, IFormatProvider)"/> rejects it outright. An integral target still
+    /// <see cref="global::System.Convert.ChangeType(object, Type, IFormatProvider)"/> rejects it outright. An integral target still
     /// rejects a decimal point, so "1,234.5" does not quietly become an int.
     /// </remarks>
     /// <param name="raw">The value read from the source (never <c>null</c>: the callers map the empty cases before this point).</param>
@@ -2541,7 +2540,7 @@ public static class RawValueConverter
         {
             if (underlying == typeof(DateTime) && raw is string dateTimeText)
             {
-                return DateTime.Parse(dateTimeText, provider, System.Globalization.DateTimeStyles.AdjustToUniversal);
+                return DateTime.Parse(dateTimeText, provider, global::System.Globalization.DateTimeStyles.AdjustToUniversal);
             }
 
             if (underlying == typeof(Guid) && raw is byte[] { Length: 16 } guidBytes)
@@ -2566,7 +2565,7 @@ public static class RawValueConverter
 
             if (underlying == typeof(DateTimeOffset))
             {
-                return DateTimeOffset.Parse(text, provider, System.Globalization.DateTimeStyles.RoundtripKind);
+                return DateTimeOffset.Parse(text, provider, global::System.Globalization.DateTimeStyles.RoundtripKind);
             }
 
             if (underlying == typeof(DateOnly))
@@ -6269,11 +6268,11 @@ public abstract class EditModelBaseCore
     }
 
     /// <summary>Raises a change notification for the specified property (the calling member when the name is omitted).</summary>
-    protected void OnPropertyChanged([System.Runtime.CompilerServices.CallerMemberName] string propertyName = "") =>
+    protected void OnPropertyChanged([global::System.Runtime.CompilerServices.CallerMemberName] string propertyName = "") =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     /// <summary>Shared helper that assigns and raises a change notification only when the value changes (the notification names the calling member when the name is omitted; concrete classes can override to extend the behavior).</summary>
-    protected virtual bool SetProperty<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
+    protected virtual bool SetProperty<T>(ref T field, T value, [global::System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
@@ -8568,7 +8567,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetTextInput(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
     {
         var column = FindBindingColumn(bindingPropertyName);
@@ -8598,7 +8597,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetParsedInput<TValue>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TValue : struct, IParsable<TValue>
     {
@@ -8628,7 +8627,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetBinaryInput(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
     {
         var column = FindBindingColumn(bindingPropertyName);
@@ -8657,7 +8656,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetValueObjectInput<TVo>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TVo : class, IValueObject<TVo, string>
     {
@@ -8687,7 +8686,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetParsedValueObjectInput<TVo, TValue>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TVo : class, IValueObject<TVo, TValue>
         where TValue : IParsable<TValue>
@@ -8724,7 +8723,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetBinaryValueObjectInput<TVo>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TVo : class, IValueObject<TVo, byte[]>
     {
@@ -9283,7 +9282,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     /// <remarks>
     /// <para>
     /// The confirmed values are the source of truth, so they are put back directly rather than rebuilt by re-parsing
-    /// the input strings: a display format cannot express everything a value holds - <see cref="System.DateTime"/>
+    /// the input strings: a display format cannot express everything a value holds - <see cref="global::System.DateTime"/>
     /// sub-second precision and Kind, for example - so re-parsing would let a canceled edit silently degrade the very
     /// value it was supposed to leave untouched.
     /// </para>
@@ -11879,8 +11878,8 @@ public interface IRepositoryCore<TEntity, TKey> : IRemoteRepositoryCore<TEntity,
     /// <para>
     /// When the result is <c>null</c> / <see cref="DBNull"/>, returns <c>default(TResult)</c>. When the type does not match
     /// <typeparamref name="TResult"/>, it performs a best-effort conversion with
-    /// <see cref="System.Convert.ChangeType(object, System.Type, System.IFormatProvider)"/>
-    /// (<see cref="System.Globalization.CultureInfo.InvariantCulture"/>), throwing a descriptive exception when it cannot convert.
+    /// <see cref="global::System.Convert.ChangeType(object, global::System.Type, global::System.IFormatProvider)"/>
+    /// (<see cref="global::System.Globalization.CultureInfo.InvariantCulture"/>), throwing a descriptive exception when it cannot convert.
     /// </para>
     /// </remarks>
     /// <param name="sql">A SELECT statement that returns a single value (for example, <c>SELECT COUNT(*) ...</c>).</param>
@@ -11930,7 +11929,7 @@ public partial interface ISqlExecutor
     /// <b>Single-value mode</b>: when <typeparamref name="TResult"/> (Nullable is judged by its underlying type) is primitive / enum /
     /// string / decimal / DateTime / DateTimeOffset / TimeSpan / Guid / byte[] / a value object (IValueObjectCore implementation),
     /// the <b>first column</b> of each row is converted and returned (DBNull becomes <c>default</c>). Conversion uses the same
-    /// Nullable-aware <see cref="System.Convert.ChangeType(object, System.Type, System.IFormatProvider)"/> as the scalar methods.
+    /// Nullable-aware <see cref="global::System.Convert.ChangeType(object, global::System.Type, global::System.IFormatProvider)"/> as the scalar methods.
     /// </para>
     /// <para>
     /// <b>DTO mode</b>: any other type requires a public parameterless constructor (positional records are not supported). Result
@@ -11971,7 +11970,7 @@ public partial interface ISqlExecutor
     /// <remarks>
     /// When the result is <c>null</c> / <see cref="DBNull"/>, returns <c>default(TResult)</c>. When the type does not match,
     /// it performs a best-effort conversion with
-    /// <see cref="System.Convert.ChangeType(object, System.Type, System.IFormatProvider)"/> (<see cref="System.Globalization.CultureInfo.InvariantCulture"/>),
+    /// <see cref="global::System.Convert.ChangeType(object, global::System.Type, global::System.IFormatProvider)"/> (<see cref="global::System.Globalization.CultureInfo.InvariantCulture"/>),
     /// throwing a descriptive exception when it cannot convert.
     /// </remarks>
     /// <param name="sql">A SELECT statement that returns a single value (for example, <c>SELECT COUNT(*) ...</c>).</param>
@@ -12687,7 +12686,7 @@ public sealed class ServiceProviderSaveHookRegistry(IServiceProvider serviceProv
     {
         var hookType = typeof(ISaveHook<>).MakeGenericType(entityType);
         var enumerableType = typeof(IEnumerable<>).MakeGenericType(hookType);
-        var resolved = (System.Collections.IEnumerable?)_serviceProvider.GetService(enumerableType);
+        var resolved = (global::System.Collections.IEnumerable?)_serviceProvider.GetService(enumerableType);
 
         if (resolved is null)
         {
@@ -13109,7 +13108,7 @@ public static class RawSqlMapper
     /// literals, quoted identifiers and comments are left alone, and <c>@name</c> (a database link) is never a marker.
     /// </para>
     /// <para>
-    /// A collection value (any <see cref="System.Collections.IEnumerable"/> but <see cref="string"/> and
+    /// A collection value (any <see cref="global::System.Collections.IEnumerable"/> but <see cref="string"/> and
     /// <see cref="byte"/>[]) is expanded for IN: every <c>@name</c> token in the SQL is rewritten to the per-element names
     /// <c>@name0, @name1, ...</c>, each element bound on its own. Reference it inside parentheses, as in <c>IN (@name)</c>.
     /// When one of those names is already taken - by another property, by a token in the SQL (such as a local variable
@@ -13190,7 +13189,7 @@ public static class RawSqlMapper
             var elementType = CollectionElementType(values[index]!.GetType());
             var elements = new List<object?>();
 
-            foreach (var item in (System.Collections.IEnumerable)values[index]!)
+            foreach (var item in (global::System.Collections.IEnumerable)values[index]!)
             {
                 elements.Add(SqlParameterValue.Unwrap(item));
             }
@@ -13250,7 +13249,7 @@ public static class RawSqlMapper
 
     /// <summary>Whether the value is a collection subject to IN expansion (string / byte[] are treated as single values)</summary>
     private static bool IsCollectionParameter(object? value) =>
-        value is System.Collections.IEnumerable && value is not string && value is not byte[];
+        value is global::System.Collections.IEnumerable && value is not string && value is not byte[];
 
     /// <summary>
     /// The prefix of a collection's element names: the collection's name, followed by as many underscores as it takes for
@@ -14037,7 +14036,7 @@ public static class QueryValueEvaluator
     /// <summary>Calls the method reflectively over recursively evaluated receiver and arguments.</summary>
     /// <remarks>
     /// <c>DoNotWrapExceptions</c> is what keeps a failure inside the method observationally identical to the compiled path:
-    /// without it reflection wraps whatever the method threw in a <see cref="System.Reflection.TargetInvocationException"/>,
+    /// without it reflection wraps whatever the method threw in a <see cref="global::System.Reflection.TargetInvocationException"/>,
     /// and a value object's validation failure - the very shape this path exists for - would stop matching what callers catch.
     /// </remarks>
     private static object? InvokeMethod(MethodCallExpression call)
@@ -14070,7 +14069,7 @@ public static class QueryValueEvaluator
     /// <summary>Reads a field reflectively, surfacing a failing static type initializer with the exception it threw.</summary>
     /// <remarks>
     /// <c>FieldInfo.GetValue</c> has no <c>DoNotWrapExceptions</c> overload: a static field whose type initializer throws comes
-    /// back wrapped in a <see cref="System.Reflection.TargetInvocationException"/>, where the compiled path raises the
+    /// back wrapped in a <see cref="global::System.Reflection.TargetInvocationException"/>, where the compiled path raises the
     /// <see cref="TypeInitializationException"/> itself. The inner exception is rethrown with its original stack.
     /// </remarks>
     private static object? ReadField(FieldInfo field, object? instance)
@@ -14081,7 +14080,7 @@ public static class QueryValueEvaluator
         }
         catch (TargetInvocationException wrapped) when (wrapped.InnerException is not null)
         {
-            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
+            global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
             throw;
         }
     }
@@ -14159,7 +14158,7 @@ public static class QueryValueEvaluator
     /// <remarks>
     /// The lambda is typed as <c>Func&lt;object&gt;</c> (boxing the result with a Convert node) so that it can be invoked
     /// directly. The untyped <c>Compile().DynamicInvoke()</c> pair goes through reflection on every call and wraps any
-    /// exception the expression throws in a <see cref="System.Reflection.TargetInvocationException"/>.
+    /// exception the expression throws in a <see cref="global::System.Reflection.TargetInvocationException"/>.
     /// </remarks>
     private static object? CompileAndInvoke(Expression expression)
     {
@@ -14889,7 +14888,7 @@ public static class RemoteConnectivity
     /// <remarks>
     /// <para>
     /// <c>true</c> for: a connection, name resolution, TLS, or proxy failure before anything was sent; a read whose answer
-    /// was lost (the connection ended, the response was not HTTP, an <see cref="System.Net.Http.HttpClient"/> timeout); a
+    /// was lost (the connection ended, the response was not HTTP, an <see cref="global::System.Net.Http.HttpClient"/> timeout); a
     /// gateway's 502, 503, or 504 (the generated server answers 503 too, when it could not use its database) and a 2xx whose
     /// body was not the generated endpoint's answer; a database error whose cause is
     /// the network layer (the connection was refused or reset, or a read or a statement inside a transaction timed out, so
@@ -14903,7 +14902,7 @@ public static class RemoteConnectivity
     /// auto-commit statement or a COMMIT that timed out or lost its connection may have been committed); and anything else.
     /// </para>
     /// <para>
-    /// The database rule reads a <see cref="System.Data.Common.DbException"/> by the exceptions it wraps (a network-layer
+    /// The database rule reads a <see cref="global::System.Data.Common.DbException"/> by the exceptions it wraps (a network-layer
     /// exception or a driver's timeout, found through the driver's own wrapping exceptions), and by error number only for the
     /// connection errors a driver reports without one (MySQL's 1042; Oracle's 12545 and 50000, which the driver's connection
     /// pool raises for its own timeout too, 12170 and 12541 on the innermost exception of a connect descriptor's own
@@ -14928,7 +14927,7 @@ public static class RemoteConnectivity
 /// <para>
 /// The remote repository raises it for <c>InsertAsync</c>, <c>UpdateAsync</c>, <c>DeleteAsync</c>, the two
 /// <c>SaveAsync</c> overloads, and the writes of an unbounded binary column, when the answer did not come back: the connection
-/// ended or was reset, the response was not HTTP, the <see cref="System.Net.Http.HttpClient"/> timeout ran out, a gateway
+/// ended or was reset, the response was not HTTP, the <see cref="global::System.Net.Http.HttpClient"/> timeout ran out, a gateway
 /// answered 502, 503, or 504 (the generated server answers 503 when it could not use its database, which may have applied
 /// the write), or a 2xx came back whose body was not the endpoint's answer. The original failure is the
 /// <see cref="Exception.InnerException"/>. A failure before anything was sent (the connection could not be made, the name
@@ -14943,7 +14942,7 @@ public static class RemoteConnectivity
 /// <c>ExecuteDeleteAsync</c>, the writes of an unbounded binary column, and <c>ExecuteSqlAsync</c>. Not wrapped: a failure
 /// while the connection was opened (nothing was sent); a failure inside the call's transaction before its COMMIT (the
 /// transaction rolls back); and a call that takes part in an outer transaction (a save hook's context, or a
-/// <see cref="System.Transactions.TransactionScope"/> the connection enlisted in), whose outcome the outer commit decides.
+/// <see cref="global::System.Transactions.TransactionScope"/> the connection enlisted in), whose outcome the outer commit decides.
 /// SQLite and the in-memory store run in the process and do not raise it.
 /// </para>
 /// <para>
@@ -14993,7 +14992,7 @@ internal enum RemoteFailureKind
 /// drift apart.
 /// </para>
 /// <para>
-/// The order of the arms matters: <see cref="System.Net.Http.HttpIOException"/> is an <see cref="System.IO.IOException"/>, and
+/// The order of the arms matters: <see cref="global::System.Net.Http.HttpIOException"/> is an <see cref="global::System.IO.IOException"/>, and
 /// the types the arms name are checked before the inner exception is walked.
 /// </para>
 /// </remarks>
@@ -15009,19 +15008,19 @@ internal static class RemoteFailures
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
             AggregateException aggregate => ClassifyAll(aggregate),
-            System.Net.Http.HttpRequestException { StatusCode: not null } => RemoteFailureKind.Answered,
-            System.Net.Http.HttpRequestException request => ClassifyRequest(request),
+            global::System.Net.Http.HttpRequestException { StatusCode: not null } => RemoteFailureKind.Answered,
+            global::System.Net.Http.HttpRequestException request => ClassifyRequest(request),
             OperationCanceledException cancelled => cancelled.InnerException is TimeoutException
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
-            System.Net.Http.HttpIOException => RemoteFailureKind.NoAnswer,
-            System.Net.Sockets.SocketException socket => ClassifySocket(socket),
+            global::System.Net.Http.HttpIOException => RemoteFailureKind.NoAnswer,
+            global::System.Net.Sockets.SocketException socket => ClassifySocket(socket),
             // A socket failure read through a stream came after the connection was made, so its code is not read here: an
             // early code such as ConnectionRefused cannot arrive this way, and the arm leans to wrapping
-            System.IO.IOException io => io.InnerException is System.Net.Sockets.SocketException
+            global::System.IO.IOException io => io.InnerException is global::System.Net.Sockets.SocketException
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
-            System.Data.Common.DbException database => ClassifyDatabase(database),
+            global::System.Data.Common.DbException database => ClassifyDatabase(database),
             { InnerException: { } inner } => Classify(inner),
             _ => RemoteFailureKind.Answered,
         };
@@ -15054,65 +15053,65 @@ internal static class RemoteFailures
         return worst;
     }
 
-    /// <summary>The classification of an <see cref="System.Net.Http.HttpRequestException"/> without a status (by the stage <see cref="System.Net.Http.HttpRequestException.HttpRequestError"/> names).</summary>
-    private static RemoteFailureKind ClassifyRequest(System.Net.Http.HttpRequestException request) =>
+    /// <summary>The classification of an <see cref="global::System.Net.Http.HttpRequestException"/> without a status (by the stage <see cref="global::System.Net.Http.HttpRequestException.HttpRequestError"/> names).</summary>
+    private static RemoteFailureKind ClassifyRequest(global::System.Net.Http.HttpRequestException request) =>
         request.HttpRequestError switch
         {
-            System.Net.Http.HttpRequestError.NameResolutionError
-            or System.Net.Http.HttpRequestError.ConnectionError
-            or System.Net.Http.HttpRequestError.SecureConnectionError
-            or System.Net.Http.HttpRequestError.ProxyTunnelError => RemoteFailureKind.NotSent,
-            System.Net.Http.HttpRequestError.ResponseEnded
-            or System.Net.Http.HttpRequestError.InvalidResponse
-            or System.Net.Http.HttpRequestError.HttpProtocolError => RemoteFailureKind.NoAnswer,
-            System.Net.Http.HttpRequestError.Unknown => HasNetworkCause(request)
+            global::System.Net.Http.HttpRequestError.NameResolutionError
+            or global::System.Net.Http.HttpRequestError.ConnectionError
+            or global::System.Net.Http.HttpRequestError.SecureConnectionError
+            or global::System.Net.Http.HttpRequestError.ProxyTunnelError => RemoteFailureKind.NotSent,
+            global::System.Net.Http.HttpRequestError.ResponseEnded
+            or global::System.Net.Http.HttpRequestError.InvalidResponse
+            or global::System.Net.Http.HttpRequestError.HttpProtocolError => RemoteFailureKind.NoAnswer,
+            global::System.Net.Http.HttpRequestError.Unknown => HasNetworkCause(request)
                 ? RemoteFailureKind.NoAnswer
                 : RemoteFailureKind.Answered,
             _ => RemoteFailureKind.Answered,
         };
 
     /// <summary>The classification of a socket error (before the connection was made, or after).</summary>
-    private static RemoteFailureKind ClassifySocket(System.Net.Sockets.SocketException socket) =>
+    private static RemoteFailureKind ClassifySocket(global::System.Net.Sockets.SocketException socket) =>
         socket.SocketErrorCode
-            is System.Net.Sockets.SocketError.HostNotFound
-                or System.Net.Sockets.SocketError.TryAgain
-                or System.Net.Sockets.SocketError.NoData
-                or System.Net.Sockets.SocketError.ConnectionRefused
-                or System.Net.Sockets.SocketError.NetworkUnreachable
-                or System.Net.Sockets.SocketError.NetworkDown
-                or System.Net.Sockets.SocketError.HostUnreachable
-                or System.Net.Sockets.SocketError.HostDown
-                or System.Net.Sockets.SocketError.TimedOut
+            is global::System.Net.Sockets.SocketError.HostNotFound
+                or global::System.Net.Sockets.SocketError.TryAgain
+                or global::System.Net.Sockets.SocketError.NoData
+                or global::System.Net.Sockets.SocketError.ConnectionRefused
+                or global::System.Net.Sockets.SocketError.NetworkUnreachable
+                or global::System.Net.Sockets.SocketError.NetworkDown
+                or global::System.Net.Sockets.SocketError.HostUnreachable
+                or global::System.Net.Sockets.SocketError.HostDown
+                or global::System.Net.Sockets.SocketError.TimedOut
             ? RemoteFailureKind.NotSent
             : RemoteFailureKind.NoAnswer;
 
     /// <summary>The classification of a database failure (by what it wraps, through the driver's own wrapping database exceptions).</summary>
     /// <remarks>
     /// <para>
-    /// The chain is walked from the failure while it stays a <see cref="System.Data.Common.DbException"/>: a driver wraps its
+    /// The chain is walked from the failure while it stays a <see cref="global::System.Data.Common.DbException"/>: a driver wraps its
     /// network failure in another exception of its own (ODP.NET's network exception, MySqlConnector's inner MySqlException).
-    /// On it, a network-layer exception (<see cref="System.ComponentModel.Win32Exception"/>, which
-    /// <see cref="System.Net.Sockets.SocketException"/> derives from, or <see cref="System.IO.IOException"/>), a driver's
+    /// On it, a network-layer exception (<see cref="global::System.ComponentModel.Win32Exception"/>, which
+    /// <see cref="global::System.Net.Sockets.SocketException"/> derives from, or <see cref="global::System.IO.IOException"/>), a driver's
     /// <see cref="TimeoutException"/>, or a connection error a driver reports by number alone
     /// (<see cref="DatabaseConnectionErrors"/>) means the database could not be reached or did not answer. Any other exception
     /// ends the walk: the database answered (a constraint violation, a query error, a killed session).
     /// </para>
     /// <para>
-    /// An <see cref="System.IO.IOException"/> counts whatever it wraps. One without a socket error (the server closed the
+    /// An <see cref="global::System.IO.IOException"/> counts whatever it wraps. One without a socket error (the server closed the
     /// stream) is not told apart from a network failure, and leans to the side where a write sent before it is reported as
     /// having an unknown outcome.
     /// </para>
     /// </remarks>
-    private static RemoteFailureKind ClassifyDatabase(System.Data.Common.DbException database)
+    private static RemoteFailureKind ClassifyDatabase(global::System.Data.Common.DbException database)
     {
         for (Exception? current = database; current is not null; current = current.InnerException)
         {
-            if (current is System.ComponentModel.Win32Exception or System.IO.IOException or TimeoutException)
+            if (current is global::System.ComponentModel.Win32Exception or global::System.IO.IOException or TimeoutException)
             {
                 return RemoteFailureKind.NoAnswer;
             }
 
-            if (current is not System.Data.Common.DbException driver)
+            if (current is not global::System.Data.Common.DbException driver)
             {
                 return RemoteFailureKind.Answered;
             }
@@ -15126,12 +15125,12 @@ internal static class RemoteFailures
         return RemoteFailureKind.Answered;
     }
 
-    /// <summary>Whether an inner exception of the failure is a network-layer one (an <see cref="System.IO.IOException"/> or a <see cref="System.Net.Sockets.SocketException"/>).</summary>
+    /// <summary>Whether an inner exception of the failure is a network-layer one (an <see cref="global::System.IO.IOException"/> or a <see cref="global::System.Net.Sockets.SocketException"/>).</summary>
     private static bool HasNetworkCause(Exception exception)
     {
         for (var inner = exception.InnerException; inner is not null; inner = inner.InnerException)
         {
-            if (inner is System.IO.IOException or System.Net.Sockets.SocketException)
+            if (inner is global::System.IO.IOException or global::System.Net.Sockets.SocketException)
             {
                 return true;
             }
@@ -15163,7 +15162,7 @@ internal static class RemoteFailures
 /// </remarks>
 internal static class DatabaseConnectionErrors
 {
-    private static readonly System.Collections.Generic.Dictionary<string, int[]> Numbers = new(StringComparer.Ordinal)
+    private static readonly global::System.Collections.Generic.Dictionary<string, int[]> Numbers = new(StringComparer.Ordinal)
     {
         ["MySql.Data.MySqlClient.MySqlException"] = [1042],
         ["MySqlConnector.MySqlException"] = [1042],
@@ -15172,11 +15171,11 @@ internal static class DatabaseConnectionErrors
         ["OracleInternal.Network.NetworkException"] = [12170, 12541, 50232],
     };
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, System.Reflection.PropertyInfo?> NumberProperties = new();
+    private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<Type, global::System.Reflection.PropertyInfo?> NumberProperties = new();
 
     /// <summary>Whether the exception is a listed connection error (its type is listed and its <c>Number</c> is one of the type's numbers).</summary>
     /// <param name="exception">The database exception.</param>
-    public static bool Contains(System.Data.Common.DbException exception)
+    public static bool Contains(global::System.Data.Common.DbException exception)
     {
         var type = exception.GetType();
 
@@ -15190,8 +15189,8 @@ internal static class DatabaseConnectionErrors
     }
 
     /// <summary>The public <c>int Number</c> property of the type (<c>null</c> when it has none).</summary>
-    private static System.Reflection.PropertyInfo? FindNumberProperty(Type type) =>
-        type.GetProperty("Number", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance) is { } property
+    private static global::System.Reflection.PropertyInfo? FindNumberProperty(Type type) =>
+        type.GetProperty("Number", global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.Instance) is { } property
         && property.PropertyType == typeof(int)
         && property.GetIndexParameters().Length == 0
             ? property
@@ -15257,7 +15256,7 @@ public static class RemoteJson
     public static JsonSerializerOptions WithParentReferences { get; } =
         new(Options)
         {
-            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            TypeInfoResolver = new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
             {
                 Modifiers = { NavigationJson.IncludeNavigationProperties },
             },
@@ -15272,7 +15271,7 @@ public static class RemoteJson
     internal static JsonSerializerOptions RowOnly { get; } =
         new(Options)
         {
-            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+            TypeInfoResolver = new global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
             {
                 Modifiers =
                 {
@@ -15933,7 +15932,7 @@ public static class RemoteEntityGraph
         navigation.GetValue(entity) switch
         {
             EntityBaseCore child => [child],
-            System.Collections.ICollection { Count: 0 } => [],
+            global::System.Collections.ICollection { Count: 0 } => [],
             IEnumerable<EntityBaseCore> children => children.Where(child => child is not null).ToArray(),
             _ => [],
         };
@@ -15946,7 +15945,7 @@ public static class RemoteEntityGraph
             return children.FirstOrDefault();
         }
 
-        var list = (System.Collections.IList)
+        var list = (global::System.Collections.IList)
             Activator.CreateInstance(typeof(List<>).MakeGenericType(navigationType.GetGenericArguments()[0]))!;
 
         foreach (var child in children)
@@ -15978,8 +15977,8 @@ public static class RemoteEntityGraph
         );
 
     /// <summary>Copies the fields of a row into a new instance (<see cref="object.MemberwiseClone"/>).</summary>
-    [System.Runtime.CompilerServices.UnsafeAccessor(
-        System.Runtime.CompilerServices.UnsafeAccessorKind.Method,
+    [global::System.Runtime.CompilerServices.UnsafeAccessor(
+        global::System.Runtime.CompilerServices.UnsafeAccessorKind.Method,
         Name = nameof(MemberwiseClone)
     )]
     private static extern object MemberwiseCloneOf(object row);
@@ -16887,7 +16886,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
     /// </para>
     /// <para>
     /// Whether to wrap is decided by the classification alone, so the wrapper and <see cref="RemoteConnectivity.IsUnreachable"/>
-    /// never disagree. The caller's own cancellation is not wrapped: <see cref="System.Net.Http.HttpClient"/> puts no
+    /// never disagree. The caller's own cancellation is not wrapped: <see cref="global::System.Net.Http.HttpClient"/> puts no
     /// <see cref="TimeoutException"/> inside it, so it classifies as <see cref="RemoteFailureKind.Answered"/>. Neither is a
     /// failure that came before anything was sent or that the server answered with.
     /// </para>
@@ -17357,7 +17356,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
             // (see ExactLengthContent)
             using var content = new ExactLengthContent(source, payloadLength);
             content.Headers.ContentLength = payloadLength;
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            content.Headers.ContentType = new global::System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
 
             using var request = new HttpRequestMessage(HttpMethod.Put, requestUri)
             {

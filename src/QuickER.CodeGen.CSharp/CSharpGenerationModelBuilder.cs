@@ -50,6 +50,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>生成する図（名前付きクエリの Include の判定に表とリレーションを渡す）。Build 呼び出し時に受け取る</summary>
     private ErDiagram _diagram = new();
 
+    /// <summary>生成オプション（式の中で隠れる型を修飾する名前空間を決める）。Build 呼び出し時に受け取る</summary>
+    private CodeGenerationOptions _options = new();
+
     /// <summary>ER 図定義とオプションから生成モデル全体を構築する</summary>
     /// <param name="diagnostics">生成中に検出した警告などを蓄積する出力先</param>
     /// <remarks>
@@ -66,8 +69,13 @@ internal sealed partial class CSharpGenerationModelBuilder
         IReadOnlyDictionary<string, CSharpTypeInfo>? queryParameterTypes = null
     )
     {
-        _columnTypes = columnTypes;
+        // 型マッパーが名前空間を付けて返す型は、出力では global:: から書く
+        _columnTypes = columnTypes.ToDictionary(
+            pair => pair.Key,
+            pair => GlobalTypeNames.Qualify(pair.Value)
+        );
         _diagram = diagram;
+        _options = options;
         _identifierLimit = IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms);
         _uniqueConstraintNames = ConstraintNames.ResolveUniqueConstraintNames(
             diagram.Entities,
@@ -79,8 +87,13 @@ internal sealed partial class CSharpGenerationModelBuilder
             diagram.Relationships,
             _identifierLimit
         );
-        _queryTokenTypes =
-            queryParameterTypes ?? new Dictionary<string, CSharpTypeInfo>(StringComparer.Ordinal);
+        _queryTokenTypes = (
+            queryParameterTypes ?? new Dictionary<string, CSharpTypeInfo>()
+        ).ToDictionary(
+            pair => pair.Key,
+            pair => GlobalTypeNames.Qualify(pair.Value),
+            StringComparer.Ordinal
+        );
         _queryParameterSources = QueryParameterSources.Of(diagram.Entities);
         _queriesByEntity = CollectValidQueries(diagram, _queryParameterSources, diagnostics);
         _queryDtoNames.Clear();
@@ -194,8 +207,11 @@ internal sealed partial class CSharpGenerationModelBuilder
     )
     {
         var className = _nameConverter.ToEntityClassName(entity.TableName);
+        var typeNames = EntityTypeNames(entity, navigations);
         // エンティティ経路のプロパティはシーダー用サンプル式の文脈（"{クラス}.{プロパティ}"）にクラス名が要る
-        var properties = entity.Columns.Select(column => BuildProperty(column, className)).ToList();
+        var properties = entity
+            .Columns.Select(column => BuildProperty(column, className, typeNames))
+            .ToList();
 
         // 列由来プロパティ名が基底の表示名メンバー（DisplayName）と衝突する場合は、
         // そのエンティティのみ DefaultDisplayName の override を省略する（生成は完走・警告診断を出す）。
@@ -236,6 +252,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                 ? null
                 : EscapeForCSharpString(entity.Description),
             HasDisplayNameCollision = hasDisplayNameCollision,
+            GeneratedDisplayNamesReference = typeNames.Of("GeneratedDisplayNames"),
+            SqlDbTypeReference = typeNames.Of("SqlDbType"),
             Properties = properties,
             Navigations = navigations.Select(BuildEntityNavigation).ToList(),
             // UNIQUE 制約は DB 定義メタ属性と同じ「Entity 側の自己記述」として刻む（実行時の振る舞いは持たない）
@@ -331,23 +349,34 @@ internal sealed partial class CSharpGenerationModelBuilder
     )
     {
         var className = _nameConverter.ToEditModelClassName(entity.TableName);
-        var properties = entity
-            .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
-            .Select(column => BuildEditModelProperty(column, options))
-            .ToList();
         var navigationModels = EditModelNavigations(navigations)
             .Select(BuildEditModelNavigation)
             .ToList();
+        var typeNames = EditModelTypeNames(entity, navigationModels);
+        var properties = entity
+            .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
+            .Select(column => BuildEditModelProperty(column, options, typeNames))
+            .ToList();
+        var hasNonValueObjectProperty = properties.Any(property => !property.IsValueObject);
 
-        // 列由来プロパティ名（確定値・バインディング両方）が表示名解決ヘルパ（GetDisplayName /
-        // CustomizePropertyDisplayName）と衝突する場合は、この EditModel のみ表示名機構を省略し、
-        // 検証メッセージをプロパティ名で構築する（生成は完走・警告診断を出す）。
-        var hasDisplayNameCollision = properties.Any(property =>
-            GeneratedFixedMemberNames.EditModelDisplayNameHelpers.Contains(property.PropertyName)
-            || GeneratedFixedMemberNames.EditModelDisplayNameHelpers.Contains(
-                property.BindingPropertyName
+        // 列由来プロパティ名（確定値・バインディング両方）かナビゲーション名が表示名解決ヘルパ（GetDisplayName）と
+        // 衝突する場合は、この EditModel のみ表示名機構を省略し、検証メッセージをプロパティ名で構築する
+        // （生成は完走・警告診断を出す）。ナビゲーションは、ヘルパを出す EditModel（値オブジェクトでない列がある）でだけ見る
+        var hasDisplayNameCollision =
+            properties.Any(property =>
+                GeneratedFixedMemberNames.EditModelDisplayNameHelpers.Contains(
+                    property.PropertyName
+                )
+                || GeneratedFixedMemberNames.EditModelDisplayNameHelpers.Contains(
+                    property.BindingPropertyName
+                )
             )
-        );
+            || hasNonValueObjectProperty
+                && navigationModels.Any(navigation =>
+                    GeneratedFixedMemberNames.EditModelDisplayNameHelpers.Contains(
+                        navigation.PropertyName
+                    )
+                );
 
         if (hasDisplayNameCollision)
         {
@@ -369,7 +398,8 @@ internal sealed partial class CSharpGenerationModelBuilder
                 {
                     DisplayNameExpression = ResolveEditModelDisplayNameExpression(
                         property,
-                        hasDisplayNameCollision
+                        hasDisplayNameCollision,
+                        typeNames
                     ),
                 }
             )
@@ -389,7 +419,10 @@ internal sealed partial class CSharpGenerationModelBuilder
             HasCascadeNavigations = navigationModels.Any(navigation => navigation.Cascade),
             TypedParentModelTypeName = ResolveTypedParentModelTypeName(navigationModels),
             HasDisplayNameCollision = hasDisplayNameCollision,
-            HasNonValueObjectProperty = properties.Any(property => !property.IsValueObject),
+            HasNonValueObjectProperty = hasNonValueObjectProperty,
+            EditModelBaseCoreReference = typeNames.Of("EditModelBaseCore"),
+            EditModelMessagesReference = typeNames.Of("EditModelMessages"),
+            GeneratedDisplayNamesReference = typeNames.Of("GeneratedDisplayNames"),
             UniquenessConstraintsBlock = uniquenessBlocks.ConstraintsBlock,
             UniquenessValidationBlock = uniquenessBlocks.ValidationBlock,
             RepositoryFaceName = uniquenessBlocks.RepositoryFaceName,
@@ -401,6 +434,55 @@ internal sealed partial class CSharpGenerationModelBuilder
         };
     }
 
+    /// <summary>エンティティのクラスの式に書く型の名前</summary>
+    /// <param name="entity">対象エンティティ</param>
+    /// <param name="navigations"><paramref name="entity"/> のナビゲーション</param>
+    private ExpressionTypeNames EntityTypeNames(
+        Entity entity,
+        IReadOnlyList<NavigationInfo> navigations
+    ) =>
+        new(
+            _options,
+            new HashSet<string>(
+                [
+                    .. entity.Columns.Select(column => _nameConverter.ToPropertyName(column.Name)),
+                    .. navigations.Select(navigation =>
+                        BuildEntityNavigation(navigation).PropertyName
+                    ),
+                    .. GeneratedFixedMemberNames.EntityAndEditModelMembers,
+                ],
+                StringComparer.Ordinal
+            )
+        );
+
+    /// <summary>EditModel のクラスの式に書く型の名前</summary>
+    /// <param name="entity">対象エンティティ</param>
+    /// <param name="navigations">EditModel に載るナビゲーション</param>
+    /// <remarks>
+    /// 基底のメンバーも型を隠す（列 <c>try_get_stored</c> の値オブジェクト <c>TryGetStoredValue</c> は、基底のメソッドと同じ名前になる）。
+    /// ナビゲーションの裏のフィールドは入れない。フィールドは <c>_</c> と文字で始まり、型の名前が <c>_</c> で始まるのは次が数字のときだけなので、
+    /// 同じ名前にならない。
+    /// </remarks>
+    private ExpressionTypeNames EditModelTypeNames(
+        Entity entity,
+        IReadOnlyList<CSharpNavigationModel> navigations
+    ) =>
+        new(
+            _options,
+            new HashSet<string>(
+                [
+                    .. entity
+                        .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
+                        .SelectMany(column =>
+                            EditModelColumnMemberNames(_nameConverter.ToPropertyName(column.Name))
+                        ),
+                    .. navigations.Select(navigation => navigation.PropertyName),
+                    .. GeneratedFixedMemberNames.EntityAndEditModelMembers,
+                ],
+                StringComparer.Ordinal
+            )
+        );
+
     /// <summary>
     /// EditModel プロパティの検証メッセージへ渡す表示名の C# 式を解決する。
     /// VO 有効時は VO の静的 <c>DisplayName</c> を参照（VO 側の Customize 上書きが自動反映）、
@@ -409,13 +491,14 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// </summary>
     private string ResolveEditModelDisplayNameExpression(
         CSharpEditModelPropertyModel property,
-        bool hasCollision
+        bool hasCollision,
+        ExpressionTypeNames typeNames
     )
     {
         // VO 有効時は VO 側の DisplayName を参照する（衝突は EditModel ヘルパの話で VO には無関係のため優先）
         if (property.IsValueObject)
         {
-            return $"{property.ValueObjectClassName}.DisplayName";
+            return $"{typeNames.OfValueObject(property.ValueObjectClassName)}.DisplayName";
         }
 
         // 衝突時はヘルパを生成しないため、プロパティ名をそのまま渡す（メッセージは変わらない）
@@ -716,7 +799,14 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// エンティティクラス名（シーダー用サンプル式の失敗文脈 <c>"{クラス}.{プロパティ}"</c> に使う）。
     /// エンティティ本体の構築経路だけが渡し、キー型解決など SampleValueExpression を使わない経路は省略でよい
     /// </param>
-    private CSharpPropertyModel BuildProperty(Column column, string? entityClassName = null)
+    /// <param name="typeNames">
+    /// 初期化子の式に書く型の名前。エンティティ本体の構築経路だけが渡し、初期化子を使わない経路は省略でよい
+    /// </param>
+    private CSharpPropertyModel BuildProperty(
+        Column column,
+        string? entityClassName = null,
+        ExpressionTypeNames? typeNames = null
+    )
     {
         var typeInfo = _columnTypes[column.Id];
         var valueObject = ResolveValueObject(column);
@@ -778,7 +868,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             // 非 NULL の VO は妥当な空既定値を作れないため null! でロード前提を表明（NULL 許容 VO は初期化不要）
             Initializer = valueObject is not null
                 ? (column.IsNullable ? string.Empty : " = null!;")
-                : BuildEntityInitializer(typeName, column.IsNullable, typeInfo),
+                : BuildEntityInitializer(
+                    typeName,
+                    column.IsNullable,
+                    typeInfo,
+                    typeNames?.Of("Array") ?? "Array"
+                ),
             // インメモリ Repository のシーダー用の決定的サンプル値式
             SampleValueExpression = BuildSampleValueExpression(
                 column,
@@ -807,9 +902,15 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// EditModel は入力途中の不正値も保持するため、値型・文字列・バイナリは原則 NULL 許容とし、
     /// 確定値プロパティと UI バインディング用文字列プロパティの両方の情報を組み立てる。
     /// </remarks>
+    /// <param name="column">対象のカラム定義</param>
+    /// <param name="options">生成オプション</param>
+    /// <param name="typeNames">
+    /// 文字列へ戻す式に書く型の名前。EditModel 本体の構築経路だけが渡し、プロパティの名前と型だけを読む経路は省略でよい
+    /// </param>
     private CSharpEditModelPropertyModel BuildEditModelProperty(
         Column column,
-        CodeGenerationOptions options
+        CodeGenerationOptions options,
+        ExpressionTypeNames? typeNames = null
     )
     {
         var typeInfo = _columnTypes[column.Id];
@@ -817,7 +918,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         if (valueObject is not null)
         {
-            return BuildValueObjectEditModelProperty(column, valueObject, options);
+            return BuildValueObjectEditModelProperty(column, valueObject, options, typeNames);
         }
 
         var typeName = typeInfo.TypeName;
@@ -887,7 +988,13 @@ internal sealed partial class CSharpGenerationModelBuilder
             // NOT NULL 違反で必ず落ちるため、行が DB に無い間だけ画面で止める（rowversion 列は
             // 無制限バイナリ判定が偽なのでここには入らない）
             IsRequiredWhenAdded = isExcludedUnboundedBinary && !column.IsNullable,
-            ToInputExpression = BuildBindingExpression("model." + propertyName, isBytes, typeInfo),
+            ToInputExpression = BuildBindingExpression(
+                "model." + propertyName,
+                isBytes,
+                typeInfo,
+                typeNames?.Of("Convert") ?? "Convert",
+                typeNames?.Of("EditModelInputFormat") ?? "EditModelInputFormat"
+            ),
         };
     }
 
@@ -908,15 +1015,19 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <param name="valueAccess">確定値を読む式（列テーブルのラムダ本体になるため <c>model.{プロパティ}</c> の形で渡す）</param>
     /// <param name="isBinary">バイナリ列かどうか</param>
     /// <param name="typeInfo">列の解決済み C# 型情報（日付のみ判定・秒未満を持ち得る型の判定に使う）</param>
+    /// <param name="convertType">式に書く <c>Convert</c> の名前（<see cref="ExpressionTypeNames"/>）</param>
+    /// <param name="inputFormatType">式に書く <c>EditModelInputFormat</c> の名前（<see cref="ExpressionTypeNames"/>）</param>
     private static string BuildBindingExpression(
         string valueAccess,
         bool isBinary,
-        CSharpTypeInfo typeInfo
+        CSharpTypeInfo typeInfo,
+        string convertType,
+        string inputFormatType
     )
     {
         if (isBinary)
         {
-            return $"{valueAccess} is null ? string.Empty : Convert.ToBase64String({valueAccess})";
+            return $"{valueAccess} is null ? string.Empty : {convertType}.ToBase64String({valueAccess})";
         }
 
         if (IsDateOnly(typeInfo))
@@ -926,7 +1037,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         if (HasSubSecondPart(typeInfo))
         {
-            return $"EditModelInputFormat.Format({valueAccess})";
+            return $"{inputFormatType}.Format({valueAccess})";
         }
 
         return $"{valueAccess}?.ToString() ?? string.Empty";
@@ -951,10 +1062,15 @@ internal sealed partial class CSharpGenerationModelBuilder
         && string.Equals(typeInfo.CanonicalTypeToken, "date", StringComparison.Ordinal);
 
     /// <summary>非 NULL の string / byte[] プロパティに対する空既定値の初期化子を生成する</summary>
+    /// <param name="typeName">プロパティの C# の型</param>
+    /// <param name="isNullable">列が NULL を許すか</param>
+    /// <param name="typeInfo">列の解決済み C# 型情報</param>
+    /// <param name="arrayType">式に書く <c>Array</c> の名前（<see cref="ExpressionTypeNames"/>）</param>
     private static string BuildEntityInitializer(
         string typeName,
         bool isNullable,
-        CSharpTypeInfo typeInfo
+        CSharpTypeInfo typeInfo,
+        string arrayType
     )
     {
         if (typeName == "string" && !isNullable)
@@ -964,14 +1080,14 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         if (typeName == "byte[]" && !isNullable)
         {
-            return " = Array.Empty<byte>();";
+            return $" = {arrayType}.Empty<byte>();";
         }
 
         // 配列列（integer[] 等）も NOT NULL なら空配列で始める。EditModel に載らない列なので、
         // EditModel から組み立てた Entity を挿入するときに null のまま DB の NOT NULL 違反へ行かせない
         if (!isNullable && typeName.EndsWith("[]", StringComparison.Ordinal))
         {
-            return $" = Array.Empty<{typeName[..^2]}>();";
+            return $" = {arrayType}.Empty<{typeName[..^2]}>();";
         }
 
         // テキスト入力で扱えない参照型（inet＝IPAddress）は妥当な空既定値が無い。非 NULL の VO と同じく null! で

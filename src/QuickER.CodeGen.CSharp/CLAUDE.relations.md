@@ -13,6 +13,17 @@
 - 壊すと：印の表に記述子とトリガーができてどの構成でも同期されるか、印の表から同期する表への参照が洗い替えの判定から漏れて、範囲の外の行を巻き添えで消す。
 - ガード：`CodegenCaseTests` の行 `diag-sync-flagged-table-excluded-info`（参照元に数える exec を含む）・`diag-sync-only-flagged-tables-is-error`・`diag-sync-table-referencing-flagged-parent-warns`・`diag-sync-table-referencing-flagged-parent-names-every-child`・`diag-sync-flagged-schema-qualified-table-no-schema-warning`・`diag-sync-flagged-schema-qualified-table-info`・`diag-sync-flagged-without-sync-support-no-diagnostic`・`code-flagged-table-attribute-regardless-of-data-annotations`・`FormatRoundTripTests`（規則の行 `csharp-rule-sync-exclusion-*`＝C# リバースの読み方）。
 
+## 同期の主キーの型
+
+同期は、行を両方の DB で突き合わせるのに主キーのテキスト形を使う。テキスト形を持つ C# の型は `CSharpGenerationModelBuilder.HasSyncKeyText` の一覧だけで、`BuildFormatKey` と `BuildParseKey` はその型だけを書く。
+
+- 持たない型（PostgreSQL の配列・`IPAddress`・`IPNetwork`）を主キーにした表があれば、生成時エラー `CodeGen_Error_SyncUnsupportedPrimaryKeyType` で表・列・型を名指しする。同期の 2 つの DB（SQL Server と SQLite）のどちらにも無い型で、値を突き合わせる書き方を決められない。同期しない表は、図の同期の対象にしない印で外せる。
+- 判定は同期する表（`IsSyncEligibleTable`）の主キーだけに掛ける。主キーでない列は、その型でも断らない。
+- 型の違う列を結ぶ論理の外部キーで、子の列だけがテキスト形を持たないときは、断らずにその参照を親参照（`ParentReferences`）へ出さない（親のキーと同じ文字列にならない）。
+- `bool` は、書式を取る `Parse` を明示的な実装でしか持たないので、`bool.Parse(keyText)` と書く。
+- 壊すと：一覧に無い型を既定の腕へ流すと、診断がエラー 0 のまま生成物がコンパイルできない。型マッパーが新しい型を返すようになったら、往復を確かめてから一覧へ足す。
+- ガード：`CodegenConfig/ColumnRoles`（構成 `Sync`・`SyncValueObjects`。主キーになる役割の全部で、型マッパーが返す型の全部の往復か断りを照らす）・`CodegenCaseTests` の行 `probe-sync-key-text-parent-reference-without-key-text`。
+
 ## グラフ保存が辿る子と論理の制約の印
 
 - **グラフ保存が辿る子か**は、生成器の `NavigationInfo.IsGraphSaveChild` の 1 か所だけが決める（子方向で、リレーションに `ExcludeFromGraphSave` の印が無い。親参照はいつも偽）。読み手は 4 つで、`!IsParentReference` を写して読まない。

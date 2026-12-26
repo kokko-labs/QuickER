@@ -2190,7 +2190,11 @@ internal sealed class CodeRuleContext
         root.DescendantNodes()
             .OfType<UsingDirectiveSyntax>()
             .Where(directive => directive.Alias is null && directive.StaticKeyword == default)
-            .Select(directive => directive.NamespaceOrType.ToString());
+            .Select(directive =>
+                directive
+                    .NamespaceOrType.ToString()
+                    .Replace("global::", "", StringComparison.Ordinal)
+            );
 
     /// <summary>名前空間が <paramref name="prefix"/> かその下か</summary>
     public static bool IsUnder(string ns, string prefix) =>

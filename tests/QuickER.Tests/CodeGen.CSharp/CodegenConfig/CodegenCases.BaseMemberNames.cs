@@ -106,6 +106,139 @@ internal static partial class CodegenCases
         }
     }
 
+    /// <summary>射影の結果型のフィールドが object のメンバーを隠す行</summary>
+    private static IEnumerable<ScenarioRow<CodegenCase>> BaseMemberResultFieldRows()
+    {
+        yield return new ScenarioRow<CodegenCase>(
+            "exec-base-member-names-result-fields",
+            null,
+            "基底のメンバーの名前: 結果型のフィールドが object のメンバーと同じ名前（ToString・Equals など）でも、簡易 DSL と生 SQL の射影が"
+                + "どちらもフィールドへ値を入れ、JSON を往復しても同じ値になる",
+            new CodegenCase(
+                BaseMember_ResultFieldDiagram,
+                QueryText_SqliteOptions(),
+                DialectNames.Sqlite,
+                DiagnosticExpectation.Contains(),
+                Compile: true,
+                Exec:
+                [
+                    new ExecCheck(
+                        "result-fields-named-like-object-members",
+                        assembly =>
+                            ProbeKit.WithSqlite(
+                                assembly,
+                                BaseMember_ResultFieldDiagram(),
+                                async (provider, _) =>
+                                {
+                                    await QueryText_InsertOrdersAsync(
+                                        assembly,
+                                        provider,
+                                        QueryText_NewOrder(assembly, 3, "memo", 7, 1.5m)
+                                    );
+
+                                    return BaseMember_ResultFieldProblems(assembly, provider);
+                                }
+                            )
+                    ),
+                ]
+            )
+        );
+    }
+
+    /// <summary>object のメンバーと同じ名前のフィールドを、簡易 DSL と生 SQL の射影に半分ずつ置く図</summary>
+    private static ErDiagram BaseMember_ResultFieldDiagram()
+    {
+        static ProjectionField Field(Entity order, string name, string column, string type) =>
+            new()
+            {
+                Name = name,
+                Type = type,
+                SourceColumnId = Dialects_Column(order, column).Id,
+            };
+
+        return Dialects_QueryDiagram(
+            Dialects_QueryOrder(),
+            order =>
+                [
+                    new QueryDefinition
+                    {
+                        Name = "ListByDsl",
+                        Returns = QueryReturnShape.Projection,
+                        ResultTypeName = "DslRow",
+                        Condition = "OrderId > 0",
+                        Fields =
+                        {
+                            Field(order, "ToString", "Memo", "string(200)"),
+                            Field(order, "Equals", "CustomerId", "int32"),
+                            Field(order, "GetHashCode", "Amount", "decimal(12,2)"),
+                        },
+                    },
+                    new QueryDefinition
+                    {
+                        Name = "ListBySql",
+                        Returns = QueryReturnShape.Projection,
+                        ResultTypeName = "SqlRow",
+                        Implementation = QueryImplementationKind.Sql,
+                        Sql =
+                        {
+                            [DialectNames.Sqlite] =
+                                "SELECT \"Memo\" AS \"GetType\", \"CustomerId\" AS \"ReferenceEquals\", \"Amount\" AS \"MemberwiseClone\" FROM \"Order\"",
+                        },
+                        Fields =
+                        {
+                            Field(order, "GetType", "Memo", "string(200)"),
+                            Field(order, "ReferenceEquals", "CustomerId", "int32"),
+                            Field(order, "MemberwiseClone", "Amount", "decimal(12,2)"),
+                        },
+                    },
+                ]
+        );
+    }
+
+    private static IEnumerable<string> BaseMember_ResultFieldProblems(
+        System.Reflection.Assembly assembly,
+        IServiceProvider provider
+    )
+    {
+        foreach (
+            var (method, fields) in new[]
+            {
+                ("ListByDslAsync", new[] { "ToString", "Equals", "GetHashCode" }),
+                ("ListBySqlAsync", ["GetType", "ReferenceEquals", "MemberwiseClone"]),
+            }
+        )
+        {
+            var rows = (System.Collections.IEnumerable)
+                QueryText_CallQuery(assembly, provider, method)!;
+
+            foreach (var row in rows)
+            {
+                var copy = System.Text.Json.JsonSerializer.Deserialize(
+                    System.Text.Json.JsonSerializer.Serialize(row, row.GetType()),
+                    row.GetType()
+                )!;
+
+                foreach (var (name, target) in new[] { ("読んだ行", row), ("JSON の往復", copy) })
+                {
+                    var actual = string.Join(
+                        ",",
+                        fields.Select(field =>
+                            Convert.ToString(
+                                ProbeKit.Get(target, field),
+                                System.Globalization.CultureInfo.InvariantCulture
+                            )
+                        )
+                    );
+
+                    if (actual != "memo,7,1.5")
+                    {
+                        yield return $"{method}（{name}）が {actual}（期待 memo,7,1.5）";
+                    }
+                }
+            }
+        }
+    }
+
     /// <summary>実装先（QuickER 版の SQLite・インメモリ・EF Core 版の SQLite）で動かす行</summary>
     private static IEnumerable<ScenarioRow<CodegenCase>> BaseMemberNameStoreRows()
     {

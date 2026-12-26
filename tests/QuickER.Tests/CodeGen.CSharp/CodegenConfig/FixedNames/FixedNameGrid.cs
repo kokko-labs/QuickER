@@ -28,6 +28,9 @@ internal enum FixedNameSource
 
     /// <summary>名前付きクエリの射影の結果型</summary>
     ResultType,
+
+    /// <summary>名前付きクエリの射影の結果型のフィールド</summary>
+    ResultField,
 }
 
 /// <summary>1 つの図にまとめて流す出どころの組</summary>
@@ -39,7 +42,7 @@ internal enum FixedNameSheet
     /// <summary>表と、その表が相手になる 3 種類のナビゲーション（同じ表を共有する）</summary>
     Tables,
 
-    /// <summary>名前付きクエリの、列から型を借りるパラメータと、射影の結果型</summary>
+    /// <summary>名前付きクエリの、列から型を借りるパラメータと、射影の結果型とそのフィールド</summary>
     Queries,
 
     /// <summary>名前付きクエリの、自分の型か省略の印を持つパラメータ</summary>
@@ -50,23 +53,48 @@ internal enum FixedNameSheet
 /// <param name="HasSync">双方向同期を生成するか（真なら SQL Server と SQLite の両方。偽なら EF Core の版を生成する。2 つは併用できない）</param>
 /// <param name="HasValueObjects">値オブジェクトを使うか</param>
 /// <param name="HasInlineRuntime">ランタイムを生成物に含めるか（偽ならパッケージ参照）</param>
-internal sealed record FixedNameConfig(bool HasSync, bool HasValueObjects, bool HasInlineRuntime)
+/// <param name="Dialect">図の方言（列の型を決める）</param>
+internal sealed record FixedNameConfig(
+    bool HasSync,
+    bool HasValueObjects,
+    bool HasInlineRuntime,
+    string Dialect = DialectNames.SqlServer
+)
 {
-    /// <summary>3 つの選び方の組の全部（ランタイムを含めない形が先）</summary>
+    /// <summary>構成の全部（SQL Server の図は 3 つの選び方の組の全部で、ランタイムを含めない形が先。PostgreSQL の図は値オブジェクトの有無だけ）</summary>
+    /// <remarks>
+    /// 生成コードが書く型の名前は、方言でなく列の C# の型で決まる。PostgreSQL の図は、SQL Server の図に置けない型（配列と inet・cidr）の
+    /// ために流す。ほかの 3 方言の図が新しい名前を書かないことは <see cref="FixedNameHiding"/> が確かめる。
+    /// </remarks>
     public static IReadOnlyList<FixedNameConfig> All { get; } =
     [
         .. from inline in (bool[])[false, true]
         from sync in (bool[])[false, true]
         from valueObjects in (bool[])[true, false]
         select new FixedNameConfig(sync, valueObjects, inline),
+        .. from valueObjects in (bool[])[true, false]
+        select new FixedNameConfig(false, valueObjects, false, DialectNames.PostgreSql),
     ];
 
     /// <summary>構成の名前（行と組の Id の先頭）</summary>
     public string Name =>
-        $"{(HasSync ? "Sync" : "EfCore")}{(HasValueObjects ? "Vo" : "Plain")}{(HasInlineRuntime ? "Inline" : "")}";
+        $"{(HasSync ? "Sync" : "EfCore")}{(HasValueObjects ? "Vo" : "Plain")}{(HasInlineRuntime ? "Inline" : "")}{(Dialect == DialectNames.SqlServer ? "" : $"@{Dialect}")}";
 
     /// <inheritdoc />
     public override string ToString() => Name;
+}
+
+/// <summary>パラメータを使う条件の形</summary>
+internal enum FixedNameParameterShape
+{
+    /// <summary>等値の比較 1 つ</summary>
+    Comparison,
+
+    /// <summary>IN のリスト</summary>
+    List,
+
+    /// <summary>省略できるパラメータ 2 つを選択肢に持つ OR 群</summary>
+    AnyOf,
 }
 
 /// <summary>名前 × 出どころの組 1 つ（構成を掛ける前）</summary>
@@ -75,17 +103,19 @@ internal sealed record FixedNameConfig(bool HasSync, bool HasValueObjects, bool 
 /// <param name="Text">図に書く綴り</param>
 /// <param name="IsOmittable">パラメータが「null なら条件を外す」印を持つか（パラメータの組だけ）</param>
 /// <param name="HasOwnType">パラメータの型を列から借りずに書くか（パラメータの組だけ）</param>
+/// <param name="Shape">パラメータを使う条件の形（パラメータの組だけ）</param>
 internal sealed record FixedNameCase(
     FixedNameSource Source,
     FixedName Name,
     string Text,
     bool IsOmittable = false,
-    bool HasOwnType = false
+    bool HasOwnType = false,
+    FixedNameParameterShape Shape = FixedNameParameterShape.Comparison
 )
 {
     /// <summary>組の Id（構成を除く）</summary>
     public string Id =>
-        $"{Source}/{Text}{(IsOmittable ? "/omittable" : "")}{(HasOwnType ? "/own-type" : "")}";
+        $"{Source}/{Text}{(IsOmittable ? "/omittable" : "")}{(HasOwnType ? "/own-type" : "")}{(Shape == FixedNameParameterShape.Comparison ? "" : $"/{Shape}")}";
 
     /// <inheritdoc />
     public override string ToString() => Id;
@@ -114,6 +144,9 @@ internal static class FixedNameGrid
     /// <summary>名前を集める 1 つの表が受け持つ組の数</summary>
     private const int CasesPerHolder = 100;
 
+    /// <summary>型紙の語幹の列だけを集める表の番号</summary>
+    private const int StemHolder = 900;
+
     /// <summary>出どころに置く名前の全部</summary>
     /// <param name="source">出どころ</param>
     public static IReadOnlyList<FixedNameCase> CasesOf(FixedNameSource source) =>
@@ -132,7 +165,8 @@ internal static class FixedNameGrid
         entry switch
         {
             { Source: FixedNameSource.Column } => FixedNameSheet.Columns,
-            { Source: FixedNameSource.ResultType } => FixedNameSheet.Queries,
+            { Source: FixedNameSource.ResultType or FixedNameSource.ResultField } =>
+                FixedNameSheet.Queries,
             { Source: FixedNameSource.Parameter, IsOmittable: false, HasOwnType: false } =>
                 FixedNameSheet.Queries,
             { Source: FixedNameSource.Parameter } => FixedNameSheet.OmittableQueries,
@@ -186,17 +220,24 @@ internal static class FixedNameGrid
 
     /// <summary>生成のオプション</summary>
     /// <param name="config">構成</param>
-    public static CodeGenerationOptions Options(FixedNameConfig config)
+    /// <param name="rootNamespace">ルート名前空間</param>
+    public static CodeGenerationOptions Options(
+        FixedNameConfig config,
+        string rootNamespace = CodegenRunner.RootNamespace
+    )
     {
         return new CodeGenerationOptions
         {
-            RootNamespace = CodegenRunner.RootNamespace,
+            RootNamespace = rootNamespace,
             GenerateEditModels = true,
             GenerateMappers = true,
             GenerateRepositories = true,
-            RepositoryDialects = config.HasSync
-                ? [DialectNames.SqlServer, DialectNames.Sqlite]
-                : [DialectNames.SqlServer],
+            RepositoryDialects = config switch
+            {
+                { HasSync: true } => [DialectNames.SqlServer, DialectNames.Sqlite],
+                { Dialect: DialectNames.SqlServer } => [DialectNames.SqlServer],
+                _ => [DialectNames.Sqlite],
+            },
             GenerateInMemoryRepositories = true,
             GenerateEfCoreRepositories = !config.HasSync,
             GenerateSyncSupport = config.HasSync,
@@ -211,14 +252,22 @@ internal static class FixedNameGrid
 
     /// <summary>組をまとめた図と、診断が組を名指すときの名前</summary>
     /// <remarks>
+    /// <para>
     /// 列・ナビゲーション・クエリは、出どころごとの表へ集める。綴りの同じ表は 1 つだけ置き、表とナビゲーションの組が共有する。
+    /// </para>
+    /// <para>
+    /// 型紙の語幹の列（<c>try_get_stored</c>）は、名前そのものの列（<c>try_get_stored_value</c>）と別の表に置く。同じ表に並べると、
+    /// 名前そのものの列が型を隠すので、語幹の値オブジェクトを固定のメンバーが隠す誤りが見えない。
+    /// </para>
     /// </remarks>
     /// <param name="cases">組</param>
+    /// <param name="dialect">図の方言</param>
     public static (ErDiagram Diagram, IReadOnlyList<FixedNameHandle> Handles) Diagram(
-        IReadOnlyList<FixedNameCase> cases
+        IReadOnlyList<FixedNameCase> cases,
+        string dialect
     )
     {
-        var diagram = FixedNameContext.Create();
+        var diagram = FixedNameContext.Create(dialect);
         var holders = new Dictionary<string, Entity>(StringComparer.Ordinal);
         var tables = new Dictionary<string, Entity>(StringComparer.Ordinal);
         var handles = new List<FixedNameHandle>();
@@ -229,7 +278,12 @@ internal static class FixedNameGrid
             {
                 table = new Entity { TableName = name };
                 FixedNameContext.AddColumn(table, "zid", "int", isKey: true);
-                FixedNameContext.AddColumn(table, "znote", "nvarchar(20)", isNullable: true);
+                FixedNameContext.AddColumn(
+                    table,
+                    "znote",
+                    FixedNameContext.TypeText(dialect, "string"),
+                    isNullable: true
+                );
                 tables.Add(name, table);
                 diagram.Entities.Add(table);
             }
@@ -240,7 +294,8 @@ internal static class FixedNameGrid
         // 1 つのクラスのメンバーが増えすぎるとコンパイルが遅いので、決まった数ごとに表を分ける
         Entity Holder(FixedNameSource source, int index)
         {
-            var name = $"{HolderOf(source)}{index / CasesPerHolder}x";
+            var name =
+                $"{HolderOf(source)}{(IsStem(cases[index]) ? StemHolder : index / CasesPerHolder)}x";
 
             if (!holders.TryGetValue(name, out var holder))
             {
@@ -316,6 +371,12 @@ internal static class FixedNameGrid
         return (diagram, handles);
     }
 
+    /// <summary>型紙の語幹を綴りに持つ列か（現れてほしい識別子は、プロパティでなく派生名）</summary>
+    /// <param name="entry">組</param>
+    private static bool IsStem(FixedNameCase entry) =>
+        entry is { Source: FixedNameSource.Column, Name.RawText: null }
+        && entry.Text != FixedNameLevels.Snake(entry.Name.Identifier);
+
     /// <summary>名前の付いた表を置く組か（表と、ナビゲーションの相手の表）</summary>
     /// <param name="entry">組</param>
     public static bool HasTable(FixedNameCase entry) =>
@@ -325,10 +386,11 @@ internal static class FixedNameGrid
                 or FixedNameSource.ChildCollection
                 or FixedNameSource.SingleChild;
 
-    /// <summary>同じ表のほかの名前の結果まで変える列か（表示名の仕組みを省かせるので、ほかの列と同じ表に並べない）</summary>
+    /// <summary>同じ表のほかの名前の結果まで変える列かナビゲーションか（表示名の仕組みを省かせるので、ほかの名前と同じ表に並べない）</summary>
     /// <param name="entry">組</param>
     public static bool ChangesTableShape(FixedNameCase entry) =>
-        entry is { Source: FixedNameSource.Column, Text: "display_name" or "get_display_name" };
+        entry is { Source: FixedNameSource.Column, Text: "display_name" or "get_display_name" }
+        || FixedNameRefusals.IsMemberOfHolder(entry) && entry.Name.Identifier == "GetDisplayName";
 
     /// <summary>名前を集める表の名前の前置き（後ろに番号と x が付く。表の組は null）</summary>
     /// <param name="source">出どころ</param>
@@ -339,7 +401,9 @@ internal static class FixedNameGrid
             FixedNameSource.ParentNavigation => "zreferring",
             FixedNameSource.ChildCollection => "zcollecting",
             FixedNameSource.SingleChild => "zpairing",
-            FixedNameSource.Parameter or FixedNameSource.ResultType => "zasking",
+            FixedNameSource.Parameter
+            or FixedNameSource.ResultType
+            or FixedNameSource.ResultField => "zasking",
             _ => null,
         };
 
@@ -348,27 +412,54 @@ internal static class FixedNameGrid
         var code = table.Columns.First(column => column.Name == FixedNameContext.CodeColumn);
         var query = new QueryDefinition { EntityId = table.Id, Name = name };
 
-        if (entry.Source == FixedNameSource.ResultType)
+        if (entry.Source is FixedNameSource.ResultType or FixedNameSource.ResultField)
         {
+            var isField = entry.Source == FixedNameSource.ResultField;
             query.Returns = QueryReturnShape.Projection;
-            query.ResultTypeName = entry.Text;
-            query.Fields.Add(new ProjectionField { Name = "Picked", SourceColumnId = code.Id });
+            query.ResultTypeName = isField ? $"Zresult{name["query".Length..^1]}X" : entry.Text;
+            query.Fields.Add(
+                new ProjectionField
+                {
+                    Name = isField ? entry.Text : "Zfield",
+                    SourceColumnId = code.Id,
+                }
+            );
             return query;
         }
 
         query.Returns = QueryReturnShape.List;
-        query.Condition = $"{FixedNameContext.CodeColumn} = @{entry.Text}";
+        query.Condition = entry.Shape switch
+        {
+            FixedNameParameterShape.List => $"{FixedNameContext.CodeColumn} IN @{entry.Text}",
+            FixedNameParameterShape.AnyOf =>
+                $"({FixedNameContext.CodeColumn} = @{entry.Text} OR {FixedNameContext.CodeColumn} = @zother)",
+            _ => $"{FixedNameContext.CodeColumn} = @{entry.Text}",
+        };
         query.Parameters.Add(
             new QueryParameter
             {
                 Name = entry.Text,
                 SourceColumnId = entry.HasOwnType ? null : code.Id,
                 Type = entry.HasOwnType ? "string(20)" : null,
+                IsList = entry.Shape == FixedNameParameterShape.List,
                 OmitWhen = entry.IsOmittable
                     ? QueryParameterOmission.WhenNull
                     : QueryParameterOmission.Never,
             }
         );
+
+        if (entry.Shape == FixedNameParameterShape.AnyOf)
+        {
+            query.Parameters.Add(
+                new QueryParameter
+                {
+                    Name = "zother",
+                    Type = "string(20)",
+                    OmitWhen = QueryParameterOmission.WhenNull,
+                }
+            );
+        }
+
         return query;
     }
 
@@ -396,11 +487,27 @@ internal static class FixedNameGrid
                     HasOwnType: true
                 );
 
-                // 列から決まる名前は、印と型の片方だけの形も置く（条件の式の組み立てが、印・型の出どころ・列の名前の 3 つで分かれる）
+                // 列から決まる名前は、印と型の片方だけの形と、リスト・OR 群の形も置く（条件の式の組み立てが、印・型の出どころ・
+                // 列の名前・条件の形の 4 つで分かれる）
                 if (name.Group == FixedNameGroup.FromDiagram)
                 {
                     yield return new FixedNameCase(source, name, text, IsOmittable: true);
                     yield return new FixedNameCase(source, name, text, HasOwnType: true);
+
+                    foreach (
+                        var shape in (FixedNameParameterShape[])
+                            [FixedNameParameterShape.List, FixedNameParameterShape.AnyOf]
+                    )
+                    {
+                        yield return new FixedNameCase(
+                            source,
+                            name,
+                            text,
+                            IsOmittable: true,
+                            HasOwnType: true,
+                            Shape: shape
+                        );
+                    }
                 }
             }
         }
@@ -437,6 +544,7 @@ internal static class FixedNameGrid
                         char.ToLowerInvariant(name.Identifier[0]) + name.Identifier[1..],
                     ];
             case FixedNameSource.ResultType:
+            case FixedNameSource.ResultField:
                 return [name.RawText ?? name.Identifier];
             default:
                 return

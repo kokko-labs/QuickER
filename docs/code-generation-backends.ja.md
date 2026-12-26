@@ -227,6 +227,13 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   SQLite が待っている間は、キャンセルトークンを見ません。
   ほかのプロバイダの接続には触れません
 
+**DbSet の名前**
+
+- DbSet の名前は、テーブル名の複数形です。
+  2 つのテーブルが同じ名前になるとき（`movie` と `movies`）は、1 つのテーブルだけがその名前を使い、もう 1 つは `{Entity クラス名}Set`（`MovieEntitySet`）になって、Warning 診断がテーブルを名指しします。
+  その名前を使うのは、複数形で書かれたテーブルです。どちらも複数形でなければ、テーブル名の序数順で先のテーブルが使います。
+  `QuickErDbContext` 自身のメンバーと同じ名前になるテーブル（`configure_conventions`）も、`{Entity クラス名}Set` になります。
+
 **DbContext に入らないテーブル**
 
 - 主キーの無いテーブルは **DbContext から除外**されます（DbSet・Fluent 構成を出さず、そのテーブルへのナビゲーションも `modelBuilder.Ignore<T>()` の明示で無視・Warning 診断がテーブルを名指し）。

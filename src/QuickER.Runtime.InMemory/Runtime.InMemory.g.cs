@@ -2651,7 +2651,7 @@ public sealed class InMemoryQueryExecutor<TEntity>(InMemoryDataStore store)
                             }
                             catch (TargetInvocationException wrapped) when (wrapped.InnerException is not null)
                             {
-                                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
+                                global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
                                 throw;
                             }
 
@@ -2983,7 +2983,7 @@ internal static class IncludeAttacher
             {
                 // Create a concrete List for ICollection<childType> and fill it.
                 var listType = typeof(List<>).MakeGenericType(childType);
-                var list = (System.Collections.IList)Activator.CreateInstance(listType)!;
+                var list = (global::System.Collections.IList)Activator.CreateInstance(listType)!;
 
                 foreach (var child in matched)
                 {

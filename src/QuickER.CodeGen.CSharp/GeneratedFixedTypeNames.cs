@@ -541,7 +541,6 @@ public static class GeneratedFixedTypeNames
             "JsonTokenType",
             "JsonTypeInfo",
             "JsonTypeInfoKind",
-            "JsonValue",
             "JsonValueKind",
             "Key",
             "KeyAttribute",
@@ -556,7 +555,6 @@ public static class GeneratedFixedTypeNames
             "Math",
             "MaxLength",
             "MaxLengthAttribute",
-            "MediaTypeHeaderValue",
             "MemberExpression",
             "MemberInfo",
             "Memory",
@@ -691,6 +689,34 @@ public static class GeneratedFixedTypeNames
     /// <summary>名前が固定の名簿（ランタイム・固定の生成物・外部の型）のどれかに載っているか</summary>
     public static bool IsReserved(string name) =>
         Runtime.Contains(name) || FixedGenerated.Contains(name) || External.Contains(name);
+
+    /// <summary>
+    /// 表から作る型の名前が、固定の名簿のどれかとぶつかるか（型引数を持つ型しか無い名前 <see cref="GenericOnly"/> はぶつからない）
+    /// </summary>
+    /// <param name="name">表から作る型の名前（<c>{表}Repository</c> など。どれも型引数を持たない）</param>
+    /// <remarks>
+    /// 射影の結果型と値オブジェクトの型の名前には使わない（<see cref="IsReserved"/> で断る）。結果型は言い換えが簡単だが、
+    /// 表の名前は既にあるデータベースの名前で、変えられないことが多い。
+    /// </remarks>
+    public static bool IsReservedForTable(string name) =>
+        IsReserved(name) && !GenericOnly.Contains(name);
+
+    /// <summary>
+    /// 名簿のうち、宣言が型引数を持つ型だけの名前（C# では型引数の数が違えば別の型になり、表から作る型と並べて宣言できる）
+    /// </summary>
+    /// <remarks>
+    /// 型引数の数だけで決めず、<c>CodegenConfig/FixedNames</c> の総当たりが全部の構成でコンパイルを確かめた名前だけを載せる。
+    /// </remarks>
+    private static readonly HashSet<string> GenericOnly = Create(
+        "EfCoreRepository",
+        "HttpRemoteRepository",
+        "IRemoteRepository",
+        "IRepository",
+        "ISyncBinaryColumns",
+        "InMemoryRepository",
+        "SqlServerRepository",
+        "SqliteRepository"
+    );
 
     private static HashSet<string> Create(params string[] names) =>
         new(names, StringComparer.Ordinal);
