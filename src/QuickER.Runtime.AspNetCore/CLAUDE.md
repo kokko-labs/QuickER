@@ -50,7 +50,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 - **書き出しを始めた応答の失敗では、エラー本文を書かず、`LogServerError` だけを通して投げ直す（`OnServerError` は呼ばない）**：書くと部分応答への継ぎ足しになり、投げ直す catch が無いと blob の失敗が痕跡を残さず消える。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.server.md`「開始済みの応答」
 
 #### 本文の途中の切断
-- **切断はトークンだけで判定せず、`BadHttpRequestException`・切断（`IsClientDisconnect`）の順に見て、切断は無応答にし、ホストがまだ知らなければ `context.Abort()` で知らせる**：トークンだけで見ると混んだ機械で切断が 400 / 500 に化け、知らせないと Kestrel が本文の読み捨てに失敗して Error を記録する。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.server.md`「本文の途中の切断」
+- **切断はトークンだけで判定せず、`BadHttpRequestException`・切断（`IsClientDisconnect`）の順に見て、切断は無応答にし、ホストがまだ知らないか応答が始まっていれば `context.Abort()` で知らせる**：トークンだけで見ると混んだ機械で切断が 400 / 500 に化け、知らせないと Kestrel が本文の読み捨てに失敗して Error を記録し、開始後は途中で切れたダウンロードがクライアントに成功と見える。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.server.md`「本文の途中の切断」
 
 #### 要求のタイムアウト
 - **ホストの要求のタイムアウトは、切断の判定より前に `IHttpRequestTimeoutFeature.RequestTimeoutToken` で見分け、取り消しとしてミドルウェアへ返して 504 にする。要求のトークンが立った後の DB の例外は切断に数え、ほかの型は 500 のままにする**：切断として飲み込むと空の 200 か応答なしになり、どの型も切断に数えると遅い経路の本物の不具合を隠す。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.server.md`「要求のタイムアウト」
@@ -74,7 +74,7 @@ Save フック・楽観排他・無制限バイナリの共通規則は `src/Qui
 - **一緒に取るナビゲーションを持つ名前付きクエリの応答だけが `RemoteJson.WithParentReferences` で読んだ親参照を運び、null の親参照は書かない。汎用の口と保存の要求は運ばず、説明書は操作の行のコンポーネントで親参照を説明し、除外列の取り除きは読んだ親も歩く**：null を書くと子の行で「読んでいない」と「親が無い」が区別できず説明書のスキーマと食い違い、親を歩かないと EF Core のサーバーが Include のクエリでだけ blob を運ぶ。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.transfer.md`「Include の応答は読んだ親だけを運ぶ」
 
 ### 除外した無制限バイナリ列を値として運ばない
-- **除外した無制限バイナリ列は JSON の通信で値として運ばない（`EnterRemoteRequest` の印・`StripExcludedFromResult`・EF Core の `KeepStoredUnboundedBinaries`）**：全列を書く EF Core のサーバーが保存済みの blob を NULL や空で上書きする。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.transfer.md`「除外した無制限バイナリ列を値として運ばない」
+- **除外した無制限バイナリ列は JSON の通信で値として運ばず（`EnterRemoteRequest` の印・`StripExcludedFromResult`）、更新の要求に載った値はフックの前に 400 で断り、EF Core は未取得（null か空）の列だけを保存済みのまま残す（`KeepStoredUnboundedBinaries`）**：残さないと全列を書く EF Core のサーバーが保存済みの blob を消し、列の全部を残すとサーバーの Save フックが入れた値が成功の応答のまま失われる。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.transfer.md`「除外した無制限バイナリ列を値として運ばない」
 
 ### バイナリ転送エンドポイント
 - **バイナリ転送エンドポイント（404 の marker・411 / 413・`allowUnboundedUploads` のオプトイン）と、アップロードの要求は HttpClient の版の設定を写す**：設定ミスが「データなし」に化ける、413 がリセットで捨てられる、長さ違反の blob が保存される、HTTP/2 に設定しても blob のアップロードだけが HTTP/1.1 で出る。→ `src/QuickER.Runtime.AspNetCore/CLAUDE.client.md`「バイナリ転送エンドポイント」「クライアントのアップロード」

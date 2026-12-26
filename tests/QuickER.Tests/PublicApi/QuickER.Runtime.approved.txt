@@ -829,6 +829,7 @@ public static class QuickER.Runtime.UnboundedBinaryColumns
     public static System.Reflection.PropertyInfo[] For(System.Type entityType)
     public static System.Threading.Tasks.Task<bool> ReadToFileAsync(string path, System.Func<System.IO.Stream, System.Threading.Tasks.Task<bool>> read)
     public static bool InRemoteRequest { get; }
+    public static bool IsUnset(QuickER.Runtime.EntityBaseCore entity, System.Reflection.PropertyInfo column)
     public static long ResolveWriteLength(System.IO.Stream source, long? length)
     public static void StripExcluded(QuickER.Runtime.EntityBaseCore entity)
     public static void StripExcludedFromResult(object result)

@@ -596,6 +596,231 @@ public static partial class BackendParityScenarios
         "order_lines/102",
     ];
 
+    /// <summary>注文 10 の更新をグラフ保存で送る形（フックが除外 blob を書き換えるシナリオの軸）</summary>
+    private static (string Name, ParityOp[] Ops)[] Order10Saves() =>
+        [
+            (
+                "single",
+                [new LoadOp(S, "orders", 10), new EditMemoOp(S, 10, "client"), new SaveOp(S)]
+            ),
+            (
+                "force-overwrite",
+                [
+                    new LoadOp(S, "orders", 10),
+                    new EditMemoOp(S, 10, "client"),
+                    new SaveOp(S, new ParitySaveOptions(Mode: ConcurrencyMode.ForceOverwrite)),
+                ]
+            ),
+            (
+                "many",
+                [
+                    new LoadOp(S, "orders", 10),
+                    new EditMemoOp(S, 10, "client"),
+                    new SaveManyOrdersOp([S]),
+                ]
+            ),
+            (
+                "child",
+                [
+                    new LoadOp(S, "customers", 1),
+                    new AttachOrderOp(S, "customers/1", 10, RowState.Unchanged),
+                    new EditMemoOp(S, 10, "client"),
+                    new SaveOp(S),
+                ]
+            ),
+            (
+                // 読んでいない行（除外 blob は未取得）を更新で送る。直結の EF Core でも、書く値はフックが入れたものだけになる
+                "not-loaded",
+                [
+                    new NewRootOp(
+                        S,
+                        new OrderRow(10, 1, 100m, "client", UnsetBlobs: true),
+                        RowState.Updated
+                    ),
+                    new SaveOp(S),
+                ]
+            ),
+        ];
+
+    /// <summary>
+    /// 更新の Save フック（Before）が、エンティティの除外 blob を書き換える。値を入れたら、除外列を書ける実装先（直結の EF Core・EF Core の
+    /// サーバー）は書き、書けない実装先（QuickER 版・インメモリ・QuickER 版のサーバー）は断って行を変えない。未取得の形（null・空）に
+    /// 戻したら、全列を書く直結の EF Core だけが書き、ほかは保存先の blob を残す
+    /// </summary>
+    /// <remarks>
+    /// 書けなかった値を成功で返す実装先があると、フックの作者は、値が捨てられたことに気付けない。
+    /// </remarks>
+    private static IEnumerable<ParityScenario> HookBlobEditScenarios()
+    {
+        foreach (var (name, ops) in Order10Saves())
+        {
+            yield return new(
+                $"blob-hook-assigns-excluded-on-update-{name}",
+                Basic,
+                [
+                    .. ops,
+                    ParityExpect.OutcomeByKind(
+                        "hook-assigned-outcome",
+                        "throws InvalidOperationException",
+                        efCore: "rows=1",
+                        remote: "throws store-rejected",
+                        remoteEfCoreOnly: "rows=1"
+                    ),
+                    ParityExpect.Either(
+                        "hook-assigned-stored",
+                        kind =>
+                            kind is ParityBackendKind.EfCore or ParityBackendKind.RemoteEfCoreOnly,
+                        ParityExpect.StateRow("written", "orders/10", "memo='client'", HookBlobs),
+                        ParityExpect.StateRow("refused", "orders/10", "memo='first'", Order10Blobs)
+                    ),
+                ],
+                new ParityBackendOptions(
+                    HookRules:
+                    [
+                        new ParityHookRule(
+                            "Update:orders/10",
+                            ParityHookBehavior.EditBlobsThenContinue
+                        ),
+                    ]
+                ),
+                CompareWithBaseline: false
+            );
+
+            yield return new(
+                $"blob-hook-unsets-excluded-on-update-{name}",
+                Basic,
+                [
+                    .. ops,
+                    ParityExpect.Outcome("hook-unset-outcome", "rows=1"),
+                    UnsetUpdateStored("hook-unset-stored", 10, "client", Order10Blobs),
+                ],
+                new ParityBackendOptions(
+                    HookRules:
+                    [
+                        new ParityHookRule(
+                            "Update:orders/10",
+                            ParityHookBehavior.UnsetBlobsThenContinue
+                        ),
+                    ]
+                ),
+                CompareWithBaseline: false
+            );
+        }
+    }
+
+    /// <summary>
+    /// 手書きのクライアントが、除外 blob に値を入れた更新を直に送る。サーバーはどの口でも要求を断り、行を変えず、Save フックも
+    /// 呼ばない（フックが入れた値とは扱いが違う）。更新しない行の値では断らない
+    /// </summary>
+    private static IEnumerable<ParityScenario> WireBlobUpdateScenarios()
+    {
+        foreach (var route in Enum.GetValues<ParityWireUpdate>())
+        {
+            foreach (var (row, id) in new[] { ("stored", 10), ("missing", 20) })
+            {
+                yield return new(
+                    $"blob-wire-assigned-update-is-refused-{route}-{row}",
+                    Basic,
+                    [
+                        new PostBlobUpdateOp(
+                            route,
+                            new OrderRow(id, 1, 100m, "wire", Payload: [0x07], Thumb: [0x08])
+                        ),
+                        ParityExpect.Either(
+                            "wire-assigned-status",
+                            ParityBackendKinds.IsRemote,
+                            ParityExpect.Outcome("refused", "status=400"),
+                            ParityExpect.Outcome("no-wire", PostBlobUpdateOp.NoWire)
+                        ),
+                        ParityExpect.MessageContains(
+                            "wire-assigned-names-the-column",
+                            ParityBackendKinds.IsRemote,
+                            "Payload"
+                        ),
+                        ParityExpect.StateKeys("wire-assigned-adds-no-row", BasicKeys),
+                        ParityExpect.StateRow(
+                            "wire-assigned-keeps-row",
+                            "orders/10",
+                            "memo='first'",
+                            Order10Blobs
+                        ),
+                        ParityExpect.Hooks("wire-assigned-no-before", "Before"),
+                    ],
+                    CompareWithBaseline: false
+                );
+            }
+        }
+
+        // 断るのは保存が更新する行だけ：挿入は値を書き、変更なし・削除・保存の届かない子は値を見ない
+        const string sent = "payload=07 thumb=08";
+        (
+            string Name,
+            ParityWireUpdate Route,
+            int Id,
+            RowState State,
+            bool Cascade,
+            string? Stored
+        )[] accepted =
+        [
+            ("inserted-root", ParityWireUpdate.Save, 20, RowState.Added, true, sent),
+            ("inserted-many", ParityWireUpdate.SaveMany, 20, RowState.Added, true, sent),
+            ("inserted-child", ParityWireUpdate.SaveChild, 20, RowState.Added, true, sent),
+            ("unchanged-root", ParityWireUpdate.Save, 10, RowState.Unchanged, true, Order10Blobs),
+            (
+                "unchanged-child",
+                ParityWireUpdate.SaveChild,
+                10,
+                RowState.Unchanged,
+                true,
+                Order10Blobs
+            ),
+            // 注文 12 の明細 102 は、DB の外部キーの連鎖で消える
+            ("removed-root", ParityWireUpdate.Save, 12, RowState.Removed, true, null),
+            (
+                "updated-child-without-cascade",
+                ParityWireUpdate.SaveChild,
+                10,
+                RowState.Updated,
+                false,
+                Order10Blobs
+            ),
+        ];
+
+        foreach (var (name, route, id, state, cascade, stored) in accepted)
+        {
+            yield return new(
+                $"blob-wire-assigned-is-accepted-{name}",
+                Basic,
+                [
+                    new PostBlobUpdateOp(
+                        route,
+                        new OrderRow(id, 1, 100m, "wire", Payload: [0x07], Thumb: [0x08]),
+                        state,
+                        cascade
+                    ),
+                    ParityExpect.Either(
+                        "wire-accepted-status",
+                        ParityBackendKinds.IsRemote,
+                        ParityExpect.Outcome("accepted", "status=200"),
+                        ParityExpect.Outcome("no-wire", PostBlobUpdateOp.NoWire)
+                    ),
+                    ParityExpect.Either(
+                        "wire-accepted-stored",
+                        ParityBackendKinds.IsRemote,
+                        stored is null
+                            ? ParityExpect.StateKeys(
+                                "removed",
+                                [.. BasicKeys.Except(["orders/12", "order_lines/102"])]
+                            )
+                            : ParityExpect.StateRow("stored", $"orders/{id}", stored),
+                        ParityExpect.StateKeys("untouched", BasicKeys)
+                    ),
+                ],
+                CompareWithBaseline: false
+            );
+        }
+    }
+
     /// <summary>
     /// NOT NULL の列への null：除外した blob の Stream の SET NULL・thumb が null の注文の挿入・金額が null の注文の挿入（NOT NULL の
     /// 普通の列）。DB は断り、行を変えない。インメモリは NOT NULL を検査せずに書く受け入れた差（<see cref="ParityDeviation.NullIntoNotNull"/>）

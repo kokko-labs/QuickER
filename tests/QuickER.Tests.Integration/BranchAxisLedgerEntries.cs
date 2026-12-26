@@ -6136,6 +6136,52 @@ internal static class BranchAxisLedgerEntries
                 AxisAnswer.Range("backend")
             ),
             AnswerOnly(
+                "m7b-remote-hook-excluded-value",
+                "7 回目の効果測定の 7b-RS3：サーバーの実体が EF Core のリモートで、Save フックが更新する行の除外した無制限バイナリ列へ入れた値が、保存されずに成功で返った。KeepStoredUnboundedBinaries が、値を見ずに除外列を全部 UPDATE から外していた。未取得（null か空）の列だけを外し、値のある列は書く（UnboundedBinariesKeptAsStored。腕：値・null・空・リモートの要求の中と外）。SaveChanges が書く列があるか（SaveChangesWritesColumn）も行の値で答え、除外列のほかに書く列の無い表を、保存と SaveChanges の両方が書かない（腕：UpdateAsync の経路の選択・グラフ保存の書く行の選択・保存が書いた行の数え方）。After の後の書き直しが比べる版は、保存が自分で書いた行かの試行の記録（OwnWriteAttempt.WroteRow）で選ぶ",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        Out(
+                            "update",
+                            BackendParityPending(
+                                "直した腕は、決まった形のシナリオ blob-hook-assigns-excluded-on-update-*（値）と blob-hook-unsets-excluded-on-update-*（null・空）が全実装先で流し、除外列と版だけの表（scans）とフックの中の別の行の更新は BinaryColumnRemoteEfCoreSqliteRuntimeTests が、版の古い強制のやり直しは BinaryColumnRemoteEfCoreSqlServerRuntimeTests が流す"
+                            )
+                        ),
+                        Out(
+                            "alternate-key-change",
+                            BackendParityPending(
+                                "代替キーと除外列だけの表（manuals）を、フックの値の有無と代替キーの変更の有無で BinaryColumnRemoteEfCoreSqlServerRuntimeTests が流す。After のフックが代替キーと除外列を変える形（書き直しが比べる版）は、代替キー・除外列・版だけの表（labels）で BinaryColumnRemoteEfCoreSqliteRuntimeTests が流す"
+                            )
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "除外列を UPDATE から外すのは Modified の行だけで、挿入は送られた値をそのまま書き、削除は列を書かない。fix-up とフックが決めたキーは除外列の値を変えない"
+                                )
+                                .Within(EfCoreWholeScope),
+                            "insert",
+                            "delete",
+                            "navigation-fixup",
+                            "hook-assigned-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "外す列の選び方は行の値とリモートの要求の印だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "外す列の選び方は 1 行の値だけを読み、表どうしの関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
                 "m6-fixup-consistent-graph",
                 "6 回目の効果測定の 6S2H20：EF Core 版のグラフ保存の登録（TrackNode・TrackDeletedNode）は、子を親のコレクションから登録のたびにたどっていた。外部キーとナビゲーションが食い違わないグラフでも、片方の親のコレクションだけに置いた子や自己参照の外部キーが 2 本ある子では、先の登録の fix-up が別の親のコレクションへ子を書き足し、Save フックの回数と順が QuickER 版と割れた。子の並びを登録の前に写し（NavigationSnapshot.ChildrenOf）、登録の fix-up より前の並びでたどる（腕：保存する子・削除する子・写しの無い親）",
                 EfCore,

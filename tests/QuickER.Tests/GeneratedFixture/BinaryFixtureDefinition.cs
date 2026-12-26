@@ -14,6 +14,9 @@ namespace QuickER.Tests.GeneratedBinaryFixture;
 /// エンティティ <c>documents</c> は無制限バイナリ列（<c>payload</c>＝nullable・<c>thumb</c>＝非 nullable）と、
 /// 除外対象外のバイナリ（<c>checksum</c>＝有界 <c>varbinary(16)</c>・<c>row_ver</c>＝<c>rowversion</c>）を併せ持ち、
 /// 「除外される列」と「されない列」の両方を 1 図に含める。子 <c>document_notes</c> は Include・グラフ保存カスケードの検証用。
+/// 独立した表 <c>scans</c> は、除外列 <c>scan_image</c>（nullable）と <c>row_ver</c> のほかに書く列を持たない（EF Core の更新が
+/// 除外列だけを書くか、何も書かないかの形）。<c>labels</c> は、それに代替キー <c>code</c>（子 <c>label_uses</c> が参照する）を足した表
+/// （保存が自分で書いた行の列を、After のフックが変えられる形）。
 /// </para>
 /// <para>
 /// 値オブジェクトは OFF（シンプル優先）。バイナリ列を素の <c>byte[]</c> のまま扱うことで、除外の意味論
@@ -84,7 +87,23 @@ public static class BinaryFixtureDefinition
     private static readonly Guid NoteDocumentFkColId = new("e0000000-0000-0000-0000-000000000003");
     private static readonly Guid NoteTextColId = new("e0000000-0000-0000-0000-000000000004");
 
+    private static readonly Guid ScanId = new("e1000000-0000-0000-0000-000000000001");
+    private static readonly Guid ScanPkColId = new("e1000000-0000-0000-0000-000000000002");
+    private static readonly Guid ScanImageColId = new("e1000000-0000-0000-0000-000000000003");
+    private static readonly Guid ScanRowVerColId = new("e1000000-0000-0000-0000-000000000004");
+
+    private static readonly Guid LabelId = new("e2000000-0000-0000-0000-000000000001");
+    private static readonly Guid LabelPkColId = new("e2000000-0000-0000-0000-000000000002");
+    private static readonly Guid LabelCodeColId = new("e2000000-0000-0000-0000-000000000003");
+    private static readonly Guid LabelImageColId = new("e2000000-0000-0000-0000-000000000004");
+    private static readonly Guid LabelRowVerColId = new("e2000000-0000-0000-0000-000000000005");
+    private static readonly Guid LabelCodeUniqueId = new("e2000000-0000-0000-0000-000000000006");
+    private static readonly Guid LabelUseId = new("e2000000-0000-0000-0000-000000000011");
+    private static readonly Guid LabelUsePkColId = new("e2000000-0000-0000-0000-000000000012");
+    private static readonly Guid LabelUseCodeColId = new("e2000000-0000-0000-0000-000000000013");
+
     private static readonly Guid RelDocumentNotes = new("f0000000-0000-0000-0000-000000000001");
+    private static readonly Guid RelLabelUses = new("f0000000-0000-0000-0000-000000000002");
 
     private static readonly Guid QueryGetPayloads = new("c0000000-0000-0000-0000-000000000001");
     private static readonly Guid QueryGetByTitle = new("c0000000-0000-0000-0000-000000000002");
@@ -199,11 +218,128 @@ public static class BinaryFixtureDefinition
             },
         };
 
+        // 除外列と版のほかに書く列を持たない表。EF Core のリモートの更新では、除外列を残すと SaveChanges が UPDATE を送らない
+        var scan = new Entity
+        {
+            Id = ScanId,
+            TableName = "scans",
+            Columns =
+            {
+                new Column
+                {
+                    Id = ScanPkColId,
+                    Name = "scan_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = ScanImageColId,
+                    Name = "scan_image",
+                    DataType = "varbinary(max)",
+                    IsNullable = true,
+                },
+                new Column
+                {
+                    Id = ScanRowVerColId,
+                    Name = "row_ver",
+                    DataType = "rowversion",
+                    IsNullable = true,
+                },
+            },
+        };
+
+        // 代替キー・除外列・版のほかに書く列を持たない表。EF Core は代替キーを UPDATE に載せないので、除外列が未取得なら保存が自分で書く
+        var label = new Entity
+        {
+            Id = LabelId,
+            TableName = "labels",
+            Columns =
+            {
+                new Column
+                {
+                    Id = LabelPkColId,
+                    Name = "label_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = LabelCodeColId,
+                    Name = "code",
+                    DataType = "nvarchar(20)",
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = LabelImageColId,
+                    Name = "label_image",
+                    DataType = "varbinary(max)",
+                    IsNullable = true,
+                },
+                new Column
+                {
+                    Id = LabelRowVerColId,
+                    Name = "row_ver",
+                    DataType = "rowversion",
+                    IsNullable = true,
+                },
+            },
+            UniqueConstraints =
+            {
+                new UniqueConstraint
+                {
+                    Id = LabelCodeUniqueId,
+                    Name = "UQ_labels_code",
+                    ColumnIds = [LabelCodeColId],
+                },
+            },
+        };
+
+        var labelUse = new Entity
+        {
+            Id = LabelUseId,
+            TableName = "label_uses",
+            Columns =
+            {
+                new Column
+                {
+                    Id = LabelUsePkColId,
+                    Name = "use_id",
+                    DataType = "int",
+                    IsPrimaryKey = true,
+                    IsNullable = false,
+                },
+                new Column
+                {
+                    Id = LabelUseCodeColId,
+                    Name = "label_code",
+                    DataType = "nvarchar(20)",
+                    IsForeignKey = true,
+                    IsNullable = true,
+                },
+            },
+        };
+
         var diagram = new ErDiagram
         {
-            Entities = { document, note },
+            Entities = { document, note, scan, label, labelUse },
             Relationships =
             {
+                // 1対多: labels.code（代替キー）-> label_uses
+                new Relationship
+                {
+                    Id = RelLabelUses,
+                    Type = RelationshipType.OneToMany,
+                    SourceEntityId = LabelId,
+                    TargetEntityId = LabelUseId,
+                    ColumnPairs = [new(LabelCodeColId, LabelUseCodeColId)],
+                    ConstraintName = "FK_label_uses_labels_code",
+                    OnDelete = ForeignKeyReferentialAction.NoAction,
+                    OnUpdate = ForeignKeyReferentialAction.NoAction,
+                },
                 // 1対多: documents -> document_notes（ON DELETE CASCADE）
                 new Relationship
                 {

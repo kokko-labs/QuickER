@@ -96,7 +96,9 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
    - どちらでも回線は 0 バイトで、ログ・フック・ホストへの中断依頼は出ず、ホストの記録（Hosting の Request finished）は 499。差が見えるのはエンドポイントの後で `Response.StatusCode` を読むミドルウェアだけで、例外から FIN 由来の取り消しを見分ける手段が無いので製品では区別しない。
 2. 切断（`IsClientDisconnect`＝例外の連鎖に `ConnectionResetException` か `ConnectionAbortedException` がある、または `RequestAborted` が立っている間の `OperationCanceledException` / `IOException`）は無応答にする。
    - ログもフックも出さず、ホストがまだ知らなければ `context.Abort()` で知らせる（`AbandonConnection`）。知らせないと、エンドポイントが先に返ったとき Kestrel が本文の自動読み捨てを試み、RST が残した読み手で失敗して `RequestBodyDrainBodyReaderInvalidState` を Error で出す（`Http1MessageBody.OnConsumeAsync`）。
-   - トークンが立っていれば知らせない（`ApplicationAbortedConnection` の Information ログを毎回出さない）。
+   - 応答の開始前は、トークンが立っていれば知らせない（`ApplicationAbortedConnection` の Information ログを毎回出さない。連結トークンへ差し替えたミドルウェアが、自分の 504 を書ける）。
+   - 応答の開始後は、トークンの状態に依らず必ず知らせる。`RequestAborted` を連結トークンへ差し替えるミドルウェアがあると、トークンが立っていてもホストは打ち切りを知らないので、知らせないと応答が正常に終わり、途中までのダウンロードがクライアントに完全なものと見える。
+     ガード：`RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests` の `CutDownload_*`・`CutErrorBody_*`（開始後）・`ReplacedTokenBeforeResponse_*`（開始前。ミドルウェアの 504 が届くことと、誰も状態コードを設定しない本文の無い 200 が、クライアントのどの操作でも成功と見えないこと）。mutation 実証済み（条件からどちらの枝を外しても赤）。
    - `ConnectionAbortedException` を含めるのは、MinRequestBodyDataRate 違反などで Kestrel 自身が接続を中断した要求も応答を届けられない点は同じだから。トークンが立つ前に届いても 500＋ログ＋フックにしない（誤った警報を出さない）。
    - 切断として扱った要求は Debug で 1 行だけ記録する（`LogClientDisconnect`）。
 3. 分類した応答の書き込みは catch の外で 1 回だけ行い、切断で失敗したら黙って終える（書いている最中にトークンが立つと `WriteAsJsonAsync` が `OperationCanceledException` を投げる）。`ReadRequestAsync` も切断（同じ判定）なら `RemoteBadRequestException` に包まない。
@@ -108,7 +110,7 @@ Kestrel は本文の読み取りの例外を先に投げ、`RequestAborted` は�
 
 - ホストの要求のタイムアウトは切断と取り違えない。`ClassifyFailuresAsync` は、切断の catch より前で `IHttpRequestTimeoutFeature.RequestTimeoutToken`（`RequestTimeouts` が置く。要求のトークンより先に立つ）を見て、時間切れなら失敗を `OperationCanceledException` としてミドルウェアへ返す（取り消し以外の型は内側に包む）。ミドルウェアが 504 で答える。
   - 切断として飲み込むと、JSON は空の 200、アップロードは応答なしで終わる。判定を要求のトークンで行うと、本文の読み取りの例外が先に来る形で時期に依存する。
-  - ほかのミドルウェアの連結トークンは見分けられない（docs の既知の限界）。
+  - ほかのミドルウェアの連結トークンは見分けられない（docs の既知の限界）。開始前はミドルウェアが答え、開始後は接続を中断する（上の「本文の途中の切断」）。
   - アップロードの時間切れで Kestrel が本文の読み捨ての失敗を Error で 1 件記録するのはエンジンの外の後始末で、504 は届く。`context.Abort()` で消すと 504 が届かなくなるので採らない。
 - 要求のトークンが立った後の DB の例外（`System.Data.Common.DbException`）も切断に数える。SqlClient は取り消しを `SqlException` で報告するため。それ以外の型は、クライアントがいなくなっていても 500＋ログ＋フックのままにする（遅い経路の本物の不具合を隠さない）。
 - アップロードの本文は前進専用の包み（`ForwardOnlyRequestBody`）で渡す。`EnableBuffering` のホストでは本文がシーク可能になり、バッファした分だけの長さが宣言長と食い違ってすべて 500 になるため。

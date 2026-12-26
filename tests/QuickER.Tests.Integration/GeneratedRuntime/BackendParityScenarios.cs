@@ -1104,6 +1104,8 @@ public static partial class BackendParityScenarios
         // 失敗した保存は、自動で入れた外部キーを未設定へ戻す
         .. FailedSaveKeyScenarios(),
         .. BlobRuntimeScenarios(),
+        .. HookBlobEditScenarios(),
+        .. WireBlobUpdateScenarios(),
         .. NullIntoNotNullScenarios(),
         .. RemoteRuntimeScenarios(),
         .. KeyShapeScenarios(),

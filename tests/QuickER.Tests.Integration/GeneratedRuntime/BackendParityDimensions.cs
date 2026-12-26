@@ -248,6 +248,7 @@ internal static class BackendParityDimensions
                 ParityHookBehavior.AfterWriteUnknownColumn,
                 ParityHookBehavior.AfterExecuteSql,
                 ParityHookBehavior.EditBlobsThenContinue,
+                ParityHookBehavior.UnsetBlobsThenContinue,
                 ParityHookBehavior.EditRowThenContinue,
                 ParityHookBehavior.RemoveRowThenContinue,
                 ParityHookBehavior.KeepRowThenContinue,

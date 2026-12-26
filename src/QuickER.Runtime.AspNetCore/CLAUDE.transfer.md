@@ -90,7 +90,15 @@
   - 処理の間、`UnboundedBinaryColumns.EnterRemoteRequest()` の印（Core・AsyncLocal）を立てる。同時に走る別の要求と呼び出し元には見えず、入れ子は破棄で外の状態へ戻る。
   - 処理が返したエンティティ（単体か列・`[NavigationReference]` のナビゲーションで一緒に読んだエンティティの全部）の除外列を `UnboundedBinaryColumns.StripExcludedFromResult` で未取得の値へ戻してから書く。射影の DTO・件数・応答の封筒はエンティティでないので触らない（除外列を参照する射影は値を運ぶ）。戻すのは返すエンティティそのもので、要求の中で後に保存が無く、リポジトリは変更の追跡が持たないエンティティを返すため（EF Core は読み取りの前に作り読み取りの後に破棄する DbContext、インメモリは複製）。
     - 歩きは子方向・親参照の区別なく全部のナビゲーションを辿る（参照の等値の訪問済みの集合で循環を止める）。カスケードの子だけを辿ると、グラフ保存の対象にしない印のナビゲーションで Include した子の除外列が値のまま届く。ガード：`CodegenCaseTests` の行 `code-navigation-excluded-from-graph-save`（exec `strip-walks-excluded-children`）。
-- EF Core のリポジトリは、印が立っている間だけ、SaveChanges の前に毎回 `KeepStoredUnboundedBinaries`（更新する行の除外列の元の値を今の値にして未変更にする）を通す。送られてくる除外列は未取得なので、全列を書くと保存済みの blob が NULL や空になるため。
+- EF Core のリポジトリは、印が立っている間だけ、SaveChanges の前に毎回 `KeepStoredUnboundedBinaries`（更新する行の除外列のうち、値が未取得〔null か空〕の列だけを、元の値を今の値にして未変更にする）を通す。送られてくる除外列は未取得なので、全列を書くと保存済みの blob が NULL や空になるため。
+  - 値のある除外列は、サーバーの Save フックが入れたものなので書く（要求に載った値は、下の検査がフックの前に断る）。列の全部を未変更にすると、フックの値が保存されないまま成功で返る。
+  - null と空の代入は未取得と見分けられないので、保存済みの値を残す（docs と `EnterRemoteRequest` の XmlDoc に書く）。
+  - 未取得かの判定は `UnboundedBinaryColumns.IsUnset` の 1 か所だけ（直結の守り・`PreserveUnset`・サーバーの検査・EF Core が通す）。
   - 毎回通すのは、後勝ちのやり直しで保存先の値を元の値として取り込む（`OriginalValues.SetValues`）と元の値が blob に戻り、次の変更の検出が除外列を書き換えた列として扱うため。
   - 挿入は送られた値を書く。直結の EF Core は全列を読み書きする（印が無い）。
+- 更新する行の除外列に値を載せた要求は、`RemoteServerEngine.RefuseUnboundedBinaryValues` が、リポジトリと Save フックを呼ぶ前に `RemoteBadRequestException`（400）で断る（`Update`・`Save`・`SaveMany`。文は列の名前と代わりの口だけで、値は出さない）。
+  - 断らないと、送られた値とフックが入れた値を見分けられず、EF Core のサーバーが古い blob を書き戻す。QuickER 版のサーバーではリポジトリの守りが投げて 500 になる。
+  - 見るのは保存が更新する行だけ（挿入・変更なし・削除の行と、カスケードしない保存の子は断らない）。グラフの辿り方は `RemoteEntityGraph.CollectSaveRows` の 1 か所で、クライアントの送信前の守り（`GuardUnboundedBinaryOnSave`）も同じ関数を通す。
+  - 同期の送信は除外列を行に載せず、blob をバイナリの口で送るので、この検査に当たらない（HTTP のシナリオ `blob-only-edit-is-journaled-and-uploaded` などが見る）。
+- ガード（フックの値と 400）：`BackendParityRuntimeTests` のシナリオ `blob-hook-assigns-*`・`blob-hook-unsets-*`・`blob-wire-assigned-*`、`BinaryColumnRemoteEfCoreSqliteRuntimeTests`（除外列と版だけの表 `scans`）。mutation 実証済み（列の全部を残す・null か空の片方だけを未取得とみなす・検査を口ごとに外す・更新でない行も断る・カスケードを見ないのどれも赤）。
 - ガード：実装先の一致のシナリオ `blob-excluded-columns-read-and-write-guard`・`blob-unset-update-from-new-entity-keeps-blobs`・`remote-crud-round-trip`（EF Core のサーバー〔RemoteEfCoreOnly〕）、`BinaryColumnRemoteEfCoreSqliteRuntimeTests`（BinaryFixture・SQLite の EF Core のサーバー）、`BinaryColumnRemoteEfCoreSqlServerRuntimeTests`（ConcurrencyFixture の gadgets.attachment・実 SQL Server で版の古い ForceOverwrite の単一の更新とグラフ保存）、`BinaryColumnRemoteRequestMarkRuntimeTests`（破棄・入れ子・例外・非同期のメソッドから呼び出し元へ戻らない・並行の流れに見えない）。

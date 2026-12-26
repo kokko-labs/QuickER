@@ -433,7 +433,7 @@ public sealed class UnboundedBinaryColumnAttribute : Attribute
     {
         foreach (var property in For(entity.GetType()))
         {
-            if (!IsUnset(property.GetValue(entity)))
+            if (!IsUnset(entity, property))
             {
                 throw new InvalidOperationException(
                     $"Column {property.Name} is an unbounded binary column (UnboundedBinaryColumnAttribute) and is excluded from the Repository UPDATE. "
@@ -468,6 +468,12 @@ public sealed class UnboundedBinaryColumnAttribute : Attribute
         }
     }
 
+    /// <summary>
+    /// Gets whether <paramref name="entity"/> holds <paramref name="column"/> (one of the columns <see cref="For"/> returns) in the "not-fetched"
+    /// state: null or empty. A value assigned as null or empty reads the same, so it cannot be told apart from a column that was never fetched.
+    /// </summary>
+    public static bool IsUnset(EntityBaseCore entity, PropertyInfo column) => IsUnsetValue(column.GetValue(entity));
+
     /// <summary>Gets a value indicating whether the value is equivalent to the "not-fetched" state (null / empty byte[]{{ if generate_value_objects }} / a value object with an empty wrapped value{{ end }}).</summary>
-    private static bool IsUnset(object? value)
+    private static bool IsUnsetValue(object? value)
     {

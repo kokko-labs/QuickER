@@ -2332,8 +2332,8 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         ArgumentNullException.ThrowIfNull(entity);
         mode = ConcurrencyModes.Validated(mode);
 
-        // Reject updates that still carry values in unbounded binary columns before sending
-        // (they are excluded from the server-side UPDATE and would be lost silently)
+        // Reject updates that still carry values in unbounded binary columns before sending, with the exception a direct
+        // connection throws (the server refuses such a request as well)
         UnboundedBinaryColumns.ThrowIfExcludedAssigned(entity);
 
         var sent = RemoteEntityGraph.KeepColumnValues(entity);
@@ -2386,7 +2386,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
 
         // Reject before sending if any entity to update (RowState==Updated) still carries values
         // in unbounded binary columns (cascade targets are traversed as well)
-        GuardUnboundedBinaryOnSave(entity, cascadeSave, new GraphSaveWalk());
+        GuardUnboundedBinaryOnSave([entity], cascadeSave);
 
         // The rows are listed before sending, so a "SaveRejected" error can name the declined row by its position
         var sent = new RemoteSentGraph([entity], cascadeSave, cascadeDelete);
@@ -2426,13 +2426,7 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         // Reject before sending if any updated entity in each aggregate root (including cascade targets)
         // still carries values in unbounded binary columns. A null element is skipped here and on the server,
         // the same as a direct connection ignores it, so it is sent as is
-        foreach (var entity in list)
-        {
-            if (entity is not null)
-            {
-                GuardUnboundedBinaryOnSave(entity, cascadeSave, new GraphSaveWalk());
-            }
-        }
+        GuardUnboundedBinaryOnSave(list, cascadeSave);
 
         var sent = new RemoteSentGraph(list, cascadeSave, cascadeDelete);
         var result = await InvokeMutatingAsync<RemoteSaveResult>(
@@ -2455,28 +2449,19 @@ public abstract class HttpRemoteRepositoryCore<TEntity, TKey> : IRemoteRepositor
         return ResultOf(result.Affected, skipped, deleted);
     }
 
-    /// <summary>Verifies that no updated (Updated) entity in the graph to save still carries values in unbounded binary columns (same child-direction traversal as AcceptChanges).</summary>
-    private static void GuardUnboundedBinaryOnSave(EntityBaseCore entity, bool cascade, GraphSaveWalk walk)
+    /// <summary>Verifies that no updated (Updated) entity in the graphs to save still carries values in unbounded binary columns.</summary>
+    /// <remarks>
+    /// The rows are the ones <see cref="RemoteEntityGraph.CollectSaveRows"/> lists, as in the check the server makes on the
+    /// request. A deleted row and what is below it are not among them, because the save does not update them.
+    /// </remarks>
+    private static void GuardUnboundedBinaryOnSave(IEnumerable<EntityBaseCore?> roots, bool cascade)
     {
-        // A deleted row's subtree is not updated by the save (the delete branch does not walk into updated children)
-        if (entity.IsRemoved)
+        foreach (var row in RemoteEntityGraph.CollectSaveRows(roots, cascade))
         {
-            return;
-        }
-
-        if (entity.IsUpdated)
-        {
-            UnboundedBinaryColumns.ThrowIfExcludedAssigned(entity);
-        }
-
-        if (!cascade)
-        {
-            return;
-        }
-
-        foreach (var child in walk.ChildrenOf(entity))
-        {
-            GuardUnboundedBinaryOnSave(child, true, walk);
+            if (row.IsUpdated)
+            {
+                UnboundedBinaryColumns.ThrowIfExcludedAssigned(row);
+            }
         }
     }
 

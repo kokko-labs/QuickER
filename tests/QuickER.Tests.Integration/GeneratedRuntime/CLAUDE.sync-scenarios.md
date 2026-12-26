@@ -30,7 +30,7 @@
 
 ### 差分ソースの HTTP と実 SQL Server の固有のテスト
 
-- `SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests`：HTTP・CI 常時。SyncFixture の SQLite のサーバー役（`SyncFixtureTestServer`）を in-process Kestrel の向こうへ置き、差分ソースの面でアンカーの Base64 往復・続きの有無・上限・全キー・400 拒否を見る。`ServerDown_SurfacesAsHttpRequestException` はエンジンの端末で、エンジンも HTTP の例外を包まずに伝えることを見る。
+- `SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests`：HTTP・CI 常時。SyncFixture の SQLite のサーバー役（`SyncFixtureTestServer`）を in-process Kestrel の向こうへ置き、差分ソースの面でアンカーの Base64 往復・続きの有無・上限・全キー・400 拒否を見る。`ServerDown_SurfacesAsHttpRequestException` はエンジンの端末で、エンジンも HTTP の例外を包まずに伝えることを見る。`CutBeforeResponse_FailsTheSyncAndKeepsItsMarks` は、応答の開始前に打ち切られて本文の無い 200 になる形を、同期の 1 回が使う要求の全部（方式ごと。行の表が全部を持つことは `CutRows_CoverEveryRequestOfASync` が照らす）で流し、同期が失敗し、未送信の印と再開点（Versioned の blob の取得は写し待ちの印）が残り、次の同期でそろうことを見る。
 - `SyncSupportAdoSqlServerFixtureRuntimeTests`：NULL を許す一意制約の 2 件（`sync_markers` は SyncFixture にしか無い）。
 - `SyncSupportAdoSqlServerKeyPagingRuntimeTests`（Docker・行の表 `SyncKeyPagingRows`＝影響の地図の名前 `table:SyncKeyPaging`・図 `SyncKeyFixture`＝版なしの表だけ）：版なしの表のキー順ページングを、主キーの型（datetime2(7)・datetime・date・datetimeoffset(7)・uniqueidentifier・bigint・decimal(18,4)・varchar(20)・nvarchar(20)）× 境目の値の行で、生成の `VersionlessDirectSyncSource` に最初のページから最後まで読ませ、サーバーの全行を `ORDER BY` の順にちょうど 1 回ずつ読むことを見る（batchSize は 1。黙って読み飛ばす形を出す `datetime2-ticks-between-legacy-datetime-steps-in-pairs` だけ 2）。値オブジェクトのキーと HTTP の差分ソース（サーバーで同じ直結のソースを呼ぶ）は作らない（理由はクラスの XmlDoc）。
 - `SyncSupportRemoteAdoSqlServerFixtureRuntimeTests`：上限の値の HTTP の往復・版の書き戻しと 409 の競合の収集・NULL の一意な値。

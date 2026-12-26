@@ -170,7 +170,7 @@ Each kind of response is handled as follows; the paragraphs after the table give
 
 | Response | When | On the client |
 |---|---|---|
-| 400 | The request cannot be interpreted (malformed JSON, a missing required field, an undefined `ConcurrencyMode`, paging arguments, a binary endpoint's `?id=`, and so on) | `RemoteRepositoryException` with `StatusCode` 400, carrying the request-reading failure verbatim; the server neither logs it nor raises `OnServerError` |
+| 400 | The request cannot be interpreted (malformed JSON, a missing required field, an undefined `ConcurrencyMode`, paging arguments, a binary endpoint's `?id=`, a value in an excluded binary column of an update, and so on) | `RemoteRepositoryException` with `StatusCode` 400, carrying the request-reading failure verbatim; the server neither logs it nor raises `OnServerError` |
 | 404 | A binary endpoint finds no row or a NULL (with a `RemoteError` body of type `"NotFound"`) | `false` |
 | A bare 404 | A base address or prefix that does not match the server's, a route that no longer exists, or a proxy answering on its own | `RemoteRepositoryException` |
 | 409 | The server threw `SaveConflictException` | `SaveConflictException`, with `Reason` / `EntityType` / `Key` |
@@ -198,7 +198,8 @@ Two more cases are classified the same way.
 
 **A request the server cannot interpret is answered with 400, not 500.**
 Anything that fails while the request itself is being read is a fault in what the client sent, so it returns HTTP 400 with a `RemoteError` of type `"BadRequest"`, and the client throws `RemoteRepositoryException` with `StatusCode` 400.
-That covers a malformed or empty JSON body, a body sent without a `Content-Type` header, a type mismatch, a value that fails value-object validation, a body that omits a required field (`{}` sent to `Insert` / `Update` / `Save` / `SaveMany`, or a reference-type key omitted from `GetById` / `Delete`), an enum (`ConcurrencyMode`, an entity's `RowState`) not written by its declared name, a named query's paging arguments outside what the query pipeline accepts (`take` of zero or less, a negative `skip`), and a missing or unrestorable `?id=` key on the binary endpoints.
+That covers a malformed or empty JSON body, a body sent without a `Content-Type` header, a type mismatch, a value that fails value-object validation, a body that omits a required field (`{}` sent to `Insert` / `Update` / `Save` / `SaveMany`, or a reference-type key omitted from `GetById` / `Delete`), an enum (`ConcurrencyMode`, an entity's `RowState`) not written by its declared name, a named query's paging arguments outside what the query pipeline accepts (`take` of zero or less, a negative `skip`), a missing or unrestorable `?id=` key on the binary endpoints, and an update (`Update` / `Save` / `SaveMany`) that carries a value in an [excluded binary column](code-generation-columns.md#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns).
+The last one is refused before the repository and the save hooks run, and the message names the column; write the value through the [binary transfer endpoint](#binary-transfer-endpoints-stream-accessors-for-unbounded-binary-columns) of the column.
 A body sent with a `Content-Type` other than JSON never reaches the request-reading step.
 Each endpoint declares that it accepts `application/json` (the same declaration gives the OpenAPI document its `requestBody`), so routing answers such a request with 415 Unsupported Media Type and no body.
 
@@ -212,10 +213,11 @@ A request rejected by the server infrastructure (`BadHttpRequestException`, for 
 The generated client never produces the paging form of that 400.
 It rejects the same values up front, with the `ArgumentOutOfRangeException` a direct implementation raises (`SqlQuery.Skip` / `Take`, parameter `count`), so switching between the two implementations does not change the exception a caller catches.
 The server-side 400 remains for hand-written callers.
-The rejection applies to every named query with paging, whatever its implementation method: a raw-SQL or manually implemented query could reasonably read `take: 0` as a "no rows" request, but the remote surface answers 400 for it uniformly, exactly as the direct path raises `ArgumentOutOfRangeException` for it uniformly.
+The same goes for a value in an excluded binary column: the generated client raises the `InvalidOperationException` of a direct implementation before it sends anything.
+The paging rejection applies to every named query with paging, whatever its implementation method: a raw-SQL or manually implemented query could reasonably read `take: 0` as a "no rows" request, but the remote surface answers 400 for it uniformly, exactly as the direct path raises `ArgumentOutOfRangeException` for it uniformly.
 
 **What a 400 covers is the shape of the request, not the content of the entity.**
-An entity body that deserializes cleanly is not validated on the way in.
+An entity body that deserializes cleanly is not validated on the way in, except for the excluded binary columns above.
 A payload like `{"Entity":{}}` passes the envelope check, because the `Entity` field is present, reaches the repository with its non-null properties unset, and fails as a database constraint violation, which is a 500.
 That is like every other content fault the server can only learn from the database: a foreign key pointing at a missing parent, a unique-constraint collision, an overflowing value.
 This line is deliberate.
@@ -424,7 +426,9 @@ The client raises `RemoteRepositoryException` with that status, so a write that 
 Once the response has started, the host drops the connection instead, and the client sees a truncated response rather than a complete one.
 When an upload times out while its body is still arriving, Kestrel records one Error in the `Microsoft.AspNetCore.Server.Kestrel` category ("automatic draining of the request body failed").
 That is Kestrel's cleanup of the body read the timeout cancelled, outside the generated endpoints, and the 504 still reaches the client.
-Middleware that replaces `RequestAborted` with a linked token of its own, rather than `RequestTimeouts`, cannot be told apart from a client that went away, and such a request ends without a response.
+Middleware that replaces `RequestAborted` with a linked token of its own, rather than `RequestTimeouts`, cannot be told apart from a client that went away.
+If its token is signalled before the response has started, the endpoint returns without writing anything, so the middleware must set the status code itself (504, for example); left alone, the response is a 200 without a body, which the client reports as a failure.
+Once the response has started, the endpoint drops the connection, so a download cut short is never taken for a complete one.
 
 ### Binary transfer endpoints (Stream accessors for unbounded binary columns)
 

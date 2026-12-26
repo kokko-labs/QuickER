@@ -1,8 +1,13 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedSyncFixture;
 using QuickER.Tests.Integration;
@@ -38,6 +43,12 @@ public sealed class SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests : IAsyncLif
     private InProcessRemoteServer? _remoteServer;
     private ServiceProvider? _clientProvider;
 
+    /// <summary>答えずに打ち切る要求（<c>POST パス</c>。null なら打ち切らない）</summary>
+    private volatile string? _cutRequest;
+
+    /// <summary>サーバーに届いた要求（<c>POST パス</c>）と、処理の後の状態コード・応答が始まっていたか</summary>
+    private readonly ConcurrentQueue<(string Request, int Status, bool Started)> _requests = new();
+
     /// <summary>クライアント側（HTTP）の注文差分ソース</summary>
     private ISyncServerSource<SyncOrderEntity, int> HttpOrderSource =>
         _clientProvider!.GetRequiredService<ISyncServerSource<SyncOrderEntity, int>>();
@@ -72,7 +83,11 @@ public sealed class SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests : IAsyncLif
                     server.Notes
                 ));
             },
-            app => app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous),
+            app =>
+            {
+                app.Use(CutBeforeResponseAsync);
+                app.MapGeneratedRemoteEndpoints(RemoteAccess.AllowAnonymous);
+            },
             Ct
         );
 
@@ -194,6 +209,226 @@ public sealed class SyncSupportRemoteAdoSqliteHttpSourceRuntimeTests : IAsyncLif
 
         var exception = await act.Should().ThrowAsync<RemoteRepositoryException>();
         exception.Which.StatusCode.Should().Be(400);
+    }
+
+    /// <summary>
+    /// 要求を記録し、<see cref="_cutRequest"/> に当たる要求では <c>RequestAborted</c> を取り消し済みのトークンへ差し替える
+    /// （状態コードは設定しない）
+    /// </summary>
+    private async Task CutBeforeResponseAsync(HttpContext context, RequestDelegate next)
+    {
+        var request =
+            $"{context.Request.Method} {context.Request.Path.Value![RemotePaths.DefaultPrefix.Length..]}";
+
+        if (request == _cutRequest)
+        {
+            context.RequestAborted = new CancellationToken(canceled: true);
+        }
+
+        await next(context);
+        _requests.Enqueue((request, context.Response.StatusCode, context.Response.HasStarted));
+    }
+
+    /// <summary>同期の 1 回が使う要求（方式ごと）と、その要求が送る行のキー（注文。サーバーから読む要求は null）</summary>
+    /// <remarks>版なしの表（メモ）は、後勝ちの同期だけが読む。</remarks>
+    public static TheoryData<SyncMode, string, string?> SyncRequests
+    {
+        get
+        {
+            var rows = new TheoryData<SyncMode, string, string?>();
+
+            foreach (var mode in new[] { SyncMode.Versioned, SyncMode.LastWriteWins })
+            {
+                rows.Add(mode, "POST /SyncOrder/Insert", "1");
+                rows.Add(mode, "PUT /SyncOrder/Attachment", "1");
+                rows.Add(mode, "POST /SyncOrder/Update", "3");
+                rows.Add(
+                    mode,
+                    mode == SyncMode.Versioned ? "POST /SyncOrder/Save" : "POST /SyncOrder/Delete",
+                    "4"
+                );
+                rows.Add(mode, "POST /SyncOrder/GetById", null);
+                rows.Add(mode, "GET /SyncOrder/Attachment", null);
+                rows.Add(mode, "POST /SyncOrder/SyncCeiling", null);
+                rows.Add(mode, "POST /SyncOrder/SyncChanges", null);
+                rows.Add(mode, "POST /SyncOrder/SyncKeys", null);
+                rows.Add(mode, "POST /SyncMarker/SyncChanges", null);
+                rows.Add(mode, "POST /SyncMarker/SyncKeys", null);
+                rows.Add(mode, "POST /SyncOrderLine/SyncChanges", null);
+                rows.Add(mode, "POST /SyncOrderLine/SyncKeys", null);
+            }
+
+            rows.Add(SyncMode.LastWriteWins, "POST /SyncNote/SyncPage", null);
+            rows.Add(SyncMode.LastWriteWins, "POST /SyncNote/SyncKeys", null);
+
+            return rows;
+        }
+    }
+
+    /// <summary>
+    /// 応答の開始前に打ち切られ、誰も状態コードを設定しない 200 は、同期のどの要求でも同期の失敗になり、送る行の未送信の印と
+    /// 表の再開点が動かず、次の同期が両側をそろえる
+    /// </summary>
+    /// <remarks>
+    /// 送れたと読むと未送信の印が消えて利用者の変更が失われ、読み終えたと読むと再開点が進んで行が降りてこない。Versioned の blob の
+    /// 取得だけは、行を確定して再開点を進めた後に走るので、再開点の代わりに写し待ちの印が残ることを見る。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Sync/HTTP] 打ち切り: 応答の開始前に打ち切られた本文の無い 200 では、同期が失敗し、未送信の印と再開点が動かない"
+    )]
+    [MemberData(nameof(SyncRequests))]
+    public async Task CutBeforeResponse_FailsTheSyncAndKeepsItsMarks(
+        SyncMode mode,
+        string request,
+        string? sentKey
+    )
+    {
+        var table = TableOf(request);
+        using var device = await DeviceWithWorkOnBothSidesAsync();
+        var anchor = await AnchorAsync(device, table);
+        _cutRequest = request;
+
+        var act = () => device.Engine.SyncAsync(WithBlobs(mode), Ct);
+
+        await act.Should().ThrowAsync<RemoteRepositoryException>();
+
+        if (sentKey is not null)
+        {
+            (await device.ReadUnsentAsync(Ct))
+                .Should()
+                .Contain(row => row.Table == table && row.KeyText == sentKey);
+        }
+
+        _requests
+            .Where(entry => entry.Request == request)
+            .Should()
+            .Contain((request, StatusCodes.Status200OK, false));
+
+        if (mode == SyncMode.Versioned && request == "GET /SyncOrder/Attachment")
+        {
+            (
+                await device.Local.ScalarOutsideAsync(
+                    "SELECT blob_owed FROM quicker_sync_row WHERE table_name = 'sync_orders' AND \"key\" = 2",
+                    Ct
+                )
+            )
+                .Should()
+                .Be("Attachment", "行を確定して再開点を進めても、写していない blob の列が残る");
+        }
+        else
+        {
+            (await AnchorAsync(device, table)).Should().Be(anchor);
+        }
+
+        _cutRequest = null;
+        await device.Engine.SyncAsync(WithBlobs(mode), Ct);
+        await ShouldBeSettledAsync(device);
+    }
+
+    /// <summary>打ち切りの行が、同期の 1 回が使う要求をすべて持つ</summary>
+    [Theory(DisplayName = "[Sync/HTTP] 打ち切り: 行の表が、同期の 1 回が使う要求とちょうど同じ")]
+    [InlineData(SyncMode.Versioned)]
+    [InlineData(SyncMode.LastWriteWins)]
+    public async Task CutRows_CoverEveryRequestOfASync(SyncMode mode)
+    {
+        using var device = await DeviceWithWorkOnBothSidesAsync();
+        _requests.Clear();
+
+        await device.Engine.SyncAsync(WithBlobs(mode), Ct);
+
+        await ShouldBeSettledAsync(device);
+        SyncRequests
+            .Where(row => row.Data.Item1 == mode)
+            .Select(row => row.Data.Item2)
+            .Should()
+            .BeEquivalentTo(_requests.Select(entry => entry.Request).Distinct());
+    }
+
+    /// <summary>除外した blob も運ぶ同期のオプション</summary>
+    private static SyncOptions WithBlobs(SyncMode mode) =>
+        new() { Mode = mode, IncludeUnboundedBinary = true };
+
+    /// <summary>要求が読み書きする表の名前</summary>
+    private static string TableOf(string request) =>
+        request.Split('/')[1] switch
+        {
+            "SyncOrder" => "sync_orders",
+            "SyncOrderLine" => "sync_order_lines",
+            "SyncMarker" => "sync_markers",
+            "SyncNote" => "sync_notes",
+            var other => throw new ArgumentOutOfRangeException(nameof(request), other, null),
+        };
+
+    /// <summary>
+    /// 1 回同期した後に、端末で注文を足し（1。blob つき）・直し（3）・消し（4）、サーバーで注文と明細とメモを足した（2。注文は blob つき）
+    /// 端末を作る
+    /// </summary>
+    private async Task<SyncFixtureEngineDevice> DeviceWithWorkOnBothSidesAsync()
+    {
+        await SeedServerAsync(3, "carol", 13, "doodad");
+        await _server!.Orders.InsertAsync(
+            new SyncOrderEntity { OrderId = 4, CustomerName = "dave" },
+            Ct
+        );
+        var device = await SyncFixtureEngineDevice.CreateAsync(
+            SyncFixtureServerSources.Resolve(_clientProvider!),
+            Ct
+        );
+        await device.Engine.SyncAsync(WithBlobs(SyncMode.Versioned), Ct);
+
+        await device.Orders.InsertAsync(
+            new SyncOrderEntity { OrderId = 1, CustomerName = "alice" },
+            Ct
+        );
+        await device.Orders.WriteAttachmentAsync(1, new MemoryStream([1, 1]), 2, Ct);
+        var edited = (await device.Orders.GetByIdAsync(3, Ct))!;
+        edited.CustomerName = "carol+";
+        await device.Orders.UpdateAsync(edited, cancellationToken: Ct);
+        await device.Orders.DeleteAsync(4, Ct);
+
+        await SeedServerAsync(2, "bob", 12, "gadget");
+        await _server.OrderBlobs.WriteUnboundedBinaryAsync(
+            "Attachment",
+            2,
+            new MemoryStream([2, 2]),
+            2,
+            Ct
+        );
+        await _server.Notes.InsertAsync(new SyncNoteEntity { NoteId = 22, OrderId = 2 }, Ct);
+
+        return device;
+    }
+
+    /// <summary>表の再開点（16 進。まだ無ければ空）</summary>
+    private static async Task<string> AnchorAsync(SyncFixtureEngineDevice device, string table) =>
+        (string?)
+            await device.Local.ScalarOutsideAsync(
+                $"SELECT hex(anchor) FROM quicker_sync_table WHERE table_name = '{table}'",
+                Ct
+            )
+        ?? "";
+
+    /// <summary>端末とサーバーの注文と blob が同じで、未送信の行が無い</summary>
+    private async Task ShouldBeSettledAsync(SyncFixtureEngineDevice device)
+    {
+        (await device.ReadUnsentAsync(Ct)).Should().BeEmpty();
+
+        foreach (var orders in new[] { _server!.OrdersRaw, device.Orders })
+        {
+            (await orders.GetAllAsync(Ct))
+                .Select(row => $"{row.OrderId}:{row.CustomerName}")
+                .Should()
+                .BeEquivalentTo(["1:alice", "2:bob", "3:carol+"]);
+
+            foreach (var id in new[] { 1, 2 })
+            {
+                using var content = new MemoryStream();
+                (await orders.ReadAttachmentAsync(id, content, Ct)).Should().BeTrue();
+                content.ToArray().Should().Equal([(byte)id, (byte)id]);
+            }
+        }
+
+        (await device.Lines.GetByIdAsync(12, Ct)).Should().NotBeNull();
     }
 
     /// <summary>

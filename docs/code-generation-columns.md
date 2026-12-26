@@ -316,9 +316,14 @@ The key behaviors are these.
   EF Core writes every column on save, so its raw SQL entity query requires the excluded columns instead of leaving them unread (see [EF Core mode](code-generation-backends.md#ef-core-mode-generateefcorerepositories)).
 - **The remote services do not carry them as values**, whatever the repository behind the server reads.
   The server returns entities with the excluded columns not fetched, and the client sends them that way on an update; a blob travels through the [binary transfer endpoints](code-generation-remote.md#binary-transfer-endpoints-stream-accessors-for-unbounded-binary-columns) only.
-  An EF Core repository behind the server, which writes every column of an update on its own, leaves the excluded columns of an updated row as they are stored while it serves a remote request, so an update sent without them keeps the stored blobs.
+  An EF Core repository behind the server, which writes every column of an update on its own, leaves an excluded column that is `null` or empty as it is stored while it serves a remote request, so an update sent without them keeps the stored blobs.
+  An update that carries a value in an excluded column is answered with [400](code-generation-remote.md#how-errors-are-classified); write the value through the binary transfer endpoint of the column instead.
   An insert writes the values that were sent.
-  A named-query projection that references an excluded column still carries its value, because a projection is not an entity.
+- **A value a save hook on the server puts into an excluded column of an updated row** is written when the repository behind the server is the EF Core one.
+  The QuickER version refuses it with the same `InvalidOperationException` as a direct call, and the server answers 500; write it from After with `WriteBinaryColumnAsync` instead.
+  Assigning `null` or an empty array clears nothing on either one, because it looks the same as a column that was not sent.
+  To clear a stored blob from a hook, do it in After: pass a `null` stream to `WriteBinaryColumnAsync` on the QuickER version, or run the UPDATE with `ExecuteSqlAsync` of the hook's context on EF Core, which does not support `WriteBinaryColumnAsync`.
+- **A named-query projection over the remote services** that references an excluded column still carries its value, because a projection is not an entity.
 - The in-memory repository (`GenerateInMemoryRepositories`) has parity with a real DB, that is, the same exclusion behavior.
 - **Bidirectional sync leaves them out too**, and copies them separately when asked to: see [Unbounded binary columns](code-generation-sync.md#unbounded-binary-columns) under the sync support.
 
