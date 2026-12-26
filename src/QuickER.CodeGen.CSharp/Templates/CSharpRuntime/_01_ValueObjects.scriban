@@ -42,7 +42,7 @@
 {{~ if exclude_unbounded_binary || runtime_package_export ~}}
 
     // Whether the current flow serves a request of the generated remote endpoints (see EnterRemoteRequest)
-    private static readonly System.Threading.AsyncLocal<bool> _inRemoteRequest = new();
+    private static readonly global::System.Threading.AsyncLocal<bool> _inRemoteRequest = new();
 
     /// <summary>Gets whether the current flow serves a request of the generated remote endpoints (see <see cref="EnterRemoteRequest"/>).</summary>
     public static bool InRemoteRequest => _inRemoteRequest.Value;
@@ -63,7 +63,7 @@
     /// (<c>ISaveHookContext.ExecuteSqlAsync</c> in an After hook).
     /// </para>
     /// <para>
-    /// The mark flows with the async call (<see cref="System.Threading.AsyncLocal{T}"/>), so a request served at the same time and the code
+    /// The mark flows with the async call (<see cref="global::System.Threading.AsyncLocal{T}"/>), so a request served at the same time and the code
     /// that started the request do not see it. Marks nest: disposing one brings back the state around it.
     /// </para>
     /// </remarks>
@@ -88,7 +88,7 @@
                 StripExcludedFromGraph(entity);
                 break;
 
-            case System.Collections.IEnumerable items when result is not string and not byte[]:
+            case global::System.Collections.IEnumerable items when result is not string and not byte[]:
                 foreach (var item in items)
                 {
                     if (item is EntityBaseCore element)
@@ -152,7 +152,7 @@
         );
 
     /// <summary>The cache behind <see cref="Navigations"/>.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> NavigationCache = new();
+    private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<Type, PropertyInfo[]> NavigationCache = new();
 
     /// <summary>Brings back the state around a mark when disposed (only once).</summary>
     private sealed class RemoteRequestMark(bool outer) : IDisposable
@@ -195,9 +195,9 @@
     /// </remarks>
     /// <param name="path">The file to write the value to.</param>
     /// <param name="read">Reads the value into the given stream; returns whether there was a value to write.</param>
-    public static async System.Threading.Tasks.Task<bool> ReadToFileAsync(
+    public static async global::System.Threading.Tasks.Task<bool> ReadToFileAsync(
         string path,
-        Func<Stream, System.Threading.Tasks.Task<bool>> read
+        Func<Stream, global::System.Threading.Tasks.Task<bool>> read
     )
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -268,7 +268,7 @@
         var name = Path.GetFileName(destination);
         var keepBytes = MaxFileNameUtf8Bytes - SuffixLength;
 
-        if (System.Text.Encoding.UTF8.GetByteCount(name) > keepBytes)
+        if (global::System.Text.Encoding.UTF8.GetByteCount(name) > keepBytes)
         {
             var length = 0;
             var bytes = 0;
@@ -295,7 +295,7 @@
     /// Puts the temporary file in place of <paramref name="destination"/>, retrying a collision with another process
     /// (five attempts, waiting 10, 20, 30 and 40 milliseconds); the last failure is thrown.
     /// </summary>
-    private static async System.Threading.Tasks.Task ReplaceWithRetryAsync(string temporary, string destination)
+    private static async global::System.Threading.Tasks.Task ReplaceWithRetryAsync(string temporary, string destination)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -323,7 +323,7 @@
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException && attempt < 5)
             {
-                await System.Threading.Tasks.Task.Delay(10 * attempt).ConfigureAwait(false);
+                await global::System.Threading.Tasks.Task.Delay(10 * attempt).ConfigureAwait(false);
             }
         }
     }
@@ -460,16 +460,16 @@
             return read;
         }
 
-        public override System.Threading.Tasks.Task<int> ReadAsync(
+        public override global::System.Threading.Tasks.Task<int> ReadAsync(
             byte[] buffer,
             int offset,
             int count,
-            System.Threading.CancellationToken cancellationToken
+            global::System.Threading.CancellationToken cancellationToken
         ) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
 
-        public override async System.Threading.Tasks.ValueTask<int> ReadAsync(
+        public override async global::System.Threading.Tasks.ValueTask<int> ReadAsync(
             Memory<byte> buffer,
-            System.Threading.CancellationToken cancellationToken = default
+            global::System.Threading.CancellationToken cancellationToken = default
         )
         {
             if (buffer.IsEmpty)
@@ -1608,7 +1608,7 @@ public static class ValueObjectValidationMessages
     /// The default wording does not show the pattern, which is written for code rather than for the person typing the value;
     /// it is passed so that a replacement can tell two patterns of one type apart and describe each in its own words.
     /// </remarks>
-    public static Func<string, System.Text.RegularExpressions.Regex, string> PatternMismatch { get; set; } =
+    public static Func<string, global::System.Text.RegularExpressions.Regex, string> PatternMismatch { get; set; } =
         (_, _) => "Enter a value in the required format.";
 
     /// <summary>Message for a value that is not shaped like an email address (argument: display name).</summary>
@@ -1768,7 +1768,7 @@ public static class ValueObjectStringRules
     /// </para>
     /// <para>
     /// Build the pattern once, with <c>[GeneratedRegex]</c> or a static field; a string overload is deliberately absent,
-    /// because it would build the pattern again on every call. A <see cref="System.Text.RegularExpressions.RegexMatchTimeoutException"/>
+    /// because it would build the pattern again on every call. A <see cref="global::System.Text.RegularExpressions.RegexMatchTimeoutException"/>
     /// from a pattern that declares a timeout is not caught: it propagates out of the creation call rather than being
     /// reported as a violation.
     /// </para>
@@ -1779,7 +1779,7 @@ public static class ValueObjectStringRules
     /// <param name="errors">The violations so far, allocated on the first one.</param>
     public static void ValidatePattern(
         string value,
-        System.Text.RegularExpressions.Regex pattern,
+        global::System.Text.RegularExpressions.Regex pattern,
         string displayName,
         ref List<string>? errors
     )
@@ -1801,7 +1801,7 @@ public static class ValueObjectStringRules
     /// <remarks>
     /// This is a practical minimum rather than RFC 5322. The full grammar accepts quoted local parts, comments and address
     /// literals that no application wants stored in a column, and turning an address away is worse than letting an odd one
-    /// through - deliverability is settled by sending mail, not by a pattern. <see cref="System.Net.Mail.MailAddress"/> is
+    /// through - deliverability is settled by sending mail, not by a pattern. <see cref="global::System.Net.Mail.MailAddress"/> is
     /// not used for the same reason it looks tempting: it also parses the display-name form ("Name &lt;a@b&gt;"), so a
     /// whole header line would pass as an address.
     /// </remarks>
@@ -2366,7 +2366,7 @@ public sealed partial class {{ vo.class_name }}
     /// Two things separate this from <see cref="ConvertRaw"/>. The culture is the one the caller passes, because the text was
     /// written by a person or by an application that formatted it for one. And numeric text is parsed with group separators
     /// allowed, because a spreadsheet hands back "1,234" for a column formatted that way while
-    /// <see cref="System.Convert.ChangeType(object, Type, IFormatProvider)"/> rejects it outright. An integral target still
+    /// <see cref="global::System.Convert.ChangeType(object, Type, IFormatProvider)"/> rejects it outright. An integral target still
     /// rejects a decimal point, so "1,234.5" does not quietly become an int.
     /// </remarks>
     /// <param name="raw">The value read from the source (never <c>null</c>: the callers map the empty cases before this point).</param>
@@ -2418,7 +2418,7 @@ public sealed partial class {{ vo.class_name }}
         {
             if (underlying == typeof(DateTime) && raw is string dateTimeText)
             {
-                return DateTime.Parse(dateTimeText, provider, System.Globalization.DateTimeStyles.AdjustToUniversal);
+                return DateTime.Parse(dateTimeText, provider, global::System.Globalization.DateTimeStyles.AdjustToUniversal);
             }
 
             if (underlying == typeof(Guid) && raw is byte[] { Length: 16 } guidBytes)
@@ -2443,7 +2443,7 @@ public sealed partial class {{ vo.class_name }}
 
             if (underlying == typeof(DateTimeOffset))
             {
-                return DateTimeOffset.Parse(text, provider, System.Globalization.DateTimeStyles.RoundtripKind);
+                return DateTimeOffset.Parse(text, provider, global::System.Globalization.DateTimeStyles.RoundtripKind);
             }
 
             if (underlying == typeof(DateOnly))

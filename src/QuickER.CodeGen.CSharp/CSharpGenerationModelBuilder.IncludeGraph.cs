@@ -287,7 +287,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 // 基底に型の違う同名のプロパティがあると、名前だけでは 1 つに決まらない
                 .Append(
                     GeneratedFixedMemberNames.EntityBaseMembers.Contains(node.PropertyName)
-                        ? ", System.Reflection.BindingFlags.DeclaredOnly | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance"
+                        ? ", global::System.Reflection.BindingFlags.DeclaredOnly | global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.Instance"
                         : ""
                 )
                 .Append(")!);\n");

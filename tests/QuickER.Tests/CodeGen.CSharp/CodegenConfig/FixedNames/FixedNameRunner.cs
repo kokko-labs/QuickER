@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
 using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Resources;
-using QuickER.Dialects;
 using QuickER.Tests.CodeGen.CSharp.CodegenConfig.Judges;
 using QuickER.Tests.TestSupport.Engines;
 
@@ -111,6 +110,43 @@ internal static partial class FixedNameRunner
     [GeneratedRegex(@"partial class (\w+)", RegexOptions.CultureInvariant)]
     private static partial Regex ClassPattern();
 
+    /// <summary>生成結果のコンパイルの問題（断りの診断か、エラー・警告。無ければ null）</summary>
+    /// <param name="result">生成結果</param>
+    public static string? CompileProblem(CodeGenerationResult result)
+    {
+        if (Refusals(result) is { Count: > 0 } refusals)
+        {
+            return $"生成が断った: {refusals[0].Message}";
+        }
+
+        var compiled = GeneratedCodeCompiler.Diagnose(result, $"FixedNames.{Guid.NewGuid():N}");
+        var found = compiled.Errors.Concat(compiled.Warnings).ToList();
+
+        return found.Count == 0
+            ? null
+            : string.Join(
+                " / ",
+                found
+                    .DistinctBy(diagnostic => diagnostic.Id)
+                    .Select(GeneratedCodeDiagnostics.Describe)
+            );
+    }
+
+    /// <summary>断りの診断（エラーと、クエリを飛ばす警告）</summary>
+    private static List<IdentifiedDiagnostic> Refusals(CodeGenerationResult result) =>
+        [
+            .. result
+                .Diagnostics.Select(DiagnosticMatcher.Identify)
+                .Where(diagnostic =>
+                    diagnostic.Severity == GenerationDiagnosticSeverity.Error
+                    || (
+                        diagnostic.Severity == GenerationDiagnosticSeverity.Warning
+                        && diagnostic.Key?.StartsWith("CodeGen_Query_", StringComparison.Ordinal)
+                            == true
+                    )
+                ),
+        ];
+
     /// <summary>1 回の実行</summary>
     private sealed class Session(FixedNameConfig config)
     {
@@ -133,23 +169,13 @@ internal static partial class FixedNameRunner
                 )
                 .ToList();
 
-            // 表そのものが壊れる既知の失敗は、その表を相手にするナビゲーションの組も同じ失敗になるので、表ごとに 1 回だけコンパイルする
-            foreach (
-                var group in known
-                    .Where(JudgeAlone)
-                    .GroupBy(entry => IsBrokenTable(entry) ? entry.Text : entry.Id)
-            )
+            foreach (var entry in known.Where(JudgeAlone))
             {
-                var problem = CompileProblem([.. group]);
+                ReportMissing(entry, ExpectedKeys(entry));
 
-                foreach (var entry in group)
+                if (CompileProblem([entry]) is { } problem)
                 {
-                    ReportMissing(entry, ExpectedKeys(entry));
-
-                    if (problem is not null)
-                    {
-                        Fail(entry, CompileStage, problem);
-                    }
+                    Fail(entry, CompileStage, problem);
                 }
             }
 
@@ -157,7 +183,10 @@ internal static partial class FixedNameRunner
             {
                 if (JudgeAlone(entry))
                 {
-                    Compile([entry], Generate(FixedNameGrid.Diagram([entry]).Diagram));
+                    Compile(
+                        [entry],
+                        Generate(FixedNameGrid.Diagram([entry], config.Dialect).Diagram)
+                    );
                 }
             }
 
@@ -198,7 +227,7 @@ internal static partial class FixedNameRunner
 
             while (true)
             {
-                var (diagram, handles) = FixedNameGrid.Diagram(sheet);
+                var (diagram, handles) = FixedNameGrid.Diagram(sheet, config.Dialect);
                 var generated = Generate(diagram);
                 var refusals = Refusals(generated)
                     .Select(refusal =>
@@ -288,7 +317,7 @@ internal static partial class FixedNameRunner
         /// <returns>断られなかったか</returns>
         private bool JudgeAlone(FixedNameCase entry)
         {
-            var (diagram, handles) = FixedNameGrid.Diagram([entry]);
+            var (diagram, handles) = FixedNameGrid.Diagram([entry], config.Dialect);
             var refusals = Refusals(Generate(diagram));
 
             if (refusals.Count > 0)
@@ -330,11 +359,6 @@ internal static partial class FixedNameRunner
 
             ReportMissing(entry, expected.Except(refusals.Select(refusal => refusal.Key!)));
         }
-
-        private bool IsBrokenTable(FixedNameCase entry) =>
-            FixedNameKnownFailures.Causes.Any(cause =>
-                cause.BreaksTable && cause.Applies(config, entry)
-            );
 
         private List<string> ExpectedKeys(FixedNameCase entry) =>
             FixedNameRefusals
@@ -392,7 +416,9 @@ internal static partial class FixedNameRunner
         private static string? ExpectedDeclaration(FixedNameCase entry) =>
             entry.Source switch
             {
-                FixedNameSource.Parameter or FixedNameSource.ResultType => entry.Text,
+                FixedNameSource.Parameter
+                or FixedNameSource.ResultType
+                or FixedNameSource.ResultField => entry.Text,
                 _ when entry.Name.RawText is not null => null,
                 FixedNameSource.Column => entry.Text == FixedNameLevels.Snake(entry.Name.Identifier)
                     ? entry.Name.Identifier
@@ -448,7 +474,7 @@ internal static partial class FixedNameRunner
             _failures.Add(new EngineFailure(FixedNameGrid.Scope(config, entry), stage, detail));
 
         private CodeGenerationResult Generate(QuickER.Model.ErDiagram diagram) =>
-            CodegenRunner.Generate(diagram, DialectNames.SqlServer, FixedNameGrid.Options(config));
+            CodegenRunner.Generate(diagram, config.Dialect, FixedNameGrid.Options(config));
 
         /// <summary>まとめた図のコンパイルの問題（無ければ null）</summary>
         private string? CompileProblem(
@@ -456,47 +482,16 @@ internal static partial class FixedNameRunner
             CodeGenerationResult? generated = null
         )
         {
-            var result = generated ?? Generate(FixedNameGrid.Diagram(cases).Diagram);
+            var result =
+                generated ?? Generate(FixedNameGrid.Diagram(cases, config.Dialect).Diagram);
 
-            if (Refusals(result) is { Count: > 0 } refusals)
-            {
-                return $"生成が断った: {refusals[0].Message}";
-            }
-
-            var compiled = GeneratedCodeCompiler.Diagnose(result, $"FixedNames.{Guid.NewGuid():N}");
-            var found = compiled.Errors.Concat(compiled.Warnings).ToList();
-
-            return found.Count == 0
-                ? null
-                : string.Join(
-                    " / ",
-                    found
-                        .DistinctBy(diagnostic => diagnostic.Id)
-                        .Select(GeneratedCodeDiagnostics.Describe)
-                );
+            return FixedNameRunner.CompileProblem(result);
         }
 
         private static bool IsDisplayNameOmitted(IdentifiedDiagnostic diagnostic) =>
             diagnostic.Key
                 is nameof(Strings.CodeGen_Warning_EditModelDisplayNameCollision)
                     or nameof(Strings.CodeGen_Warning_EntityDisplayNameCollision);
-
-        /// <summary>断りの診断（エラーと、クエリを飛ばす警告）</summary>
-        private static List<IdentifiedDiagnostic> Refusals(CodeGenerationResult result) =>
-            [
-                .. result
-                    .Diagnostics.Select(DiagnosticMatcher.Identify)
-                    .Where(diagnostic =>
-                        diagnostic.Severity == GenerationDiagnosticSeverity.Error
-                        || (
-                            diagnostic.Severity == GenerationDiagnosticSeverity.Warning
-                            && diagnostic.Key?.StartsWith(
-                                "CodeGen_Query_",
-                                StringComparison.Ordinal
-                            ) == true
-                        )
-                    ),
-            ];
 
         private static bool Names(IdentifiedDiagnostic diagnostic, FixedNameHandle handle)
         {

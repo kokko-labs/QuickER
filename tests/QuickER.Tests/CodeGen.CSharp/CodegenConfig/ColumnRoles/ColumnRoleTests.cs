@@ -23,25 +23,29 @@ internal static class ColumnRoleParts
         new(
             "QUICKER_COLUMN_ROLE_NIGHTLY_CELLS",
             Parts,
-            Math.Max(Parts, ColumnRoleGrid.Nightly.Count),
+            Math.Max(Parts, ColumnRoleGrid.NightlyWithSync.Count),
             firstSeed: 0
         );
 
     private static readonly Lazy<Dictionary<string, ColumnRoleCell>> ById = new(() =>
         ColumnRoleGrid
-            .Regular.Concat(ColumnRoleGrid.Nightly)
+            .RegularWithSync.Concat(ColumnRoleGrid.NightlyWithSync)
             .ToDictionary(cell => cell.Id, StringComparer.Ordinal)
     );
 
     /// <summary>普段の組のうち <paramref name="part"/> 番目のクラスが受け持つものの Id</summary>
     /// <param name="part">クラスの番号（0 から）</param>
     public static TheoryData<string> RegularIds(int part) =>
-        Ids(Enumerable.Range(0, ColumnRoleGrid.Regular.Count), ColumnRoleGrid.Regular, part);
+        Ids(
+            Enumerable.Range(0, ColumnRoleGrid.RegularWithSync.Count),
+            ColumnRoleGrid.RegularWithSync,
+            part
+        );
 
     /// <summary>夜間の組のうち、いまのプロファイルで流すもので <paramref name="part"/> 番目のクラスが受け持つものの Id</summary>
     /// <param name="part">クラスの番号（0 から）</param>
     public static TheoryData<string> NightlyIds(int part) =>
-        Ids(SeedSource.Resolve(NightlySeeds).Seeds, ColumnRoleGrid.Nightly, part);
+        Ids(SeedSource.Resolve(NightlySeeds).Seeds, ColumnRoleGrid.NightlyWithSync, part);
 
     /// <summary>組を流す</summary>
     /// <param name="id">組の Id</param>
@@ -140,7 +144,7 @@ public sealed class ColumnRoleGridTests
     {
         var counter = new CoverageCounter(ColumnRoleDimensions.Table);
 
-        foreach (var cell in ColumnRoleGrid.Regular.Concat(ColumnRoleGrid.Nightly))
+        foreach (var cell in ColumnRoleGrid.RegularWithSync.Concat(ColumnRoleGrid.NightlyWithSync))
         {
             counter.Observe(ColumnRoleDimensions.LevelsOf(cell));
         }
@@ -156,13 +160,16 @@ public sealed class ColumnRoleGridTests
     public void Regular_HasEveryCombination()
     {
         var expected =
+            from variant in new[] { ColumnRoleVariant.Regular, ColumnRoleVariant.Sync }
             from type in ColumnRoleGrid.Types
             from role in ColumnRoleGrid.Roles
-            where ColumnRoleGrid.ExclusionOf(type, role) is null
-            select $"{type.Name}/{role.Name}";
+            where
+                ColumnRoleGrid.ExclusionOf(type, role) is null
+                && (variant == ColumnRoleVariant.Regular || ColumnRoleGrid.AffectsSync(role))
+            select $"{variant}/{type.Name}/{role.Name}";
 
         ColumnRoleGrid
-            .Regular.Select(cell => $"{cell.Type.Name}/{cell.Role.Name}")
+            .RegularWithSync.Select(cell => $"{cell.Variant}/{cell.Type.Name}/{cell.Role.Name}")
             .Should()
             .OnlyHaveUniqueItems()
             .And.BeEquivalentTo(expected);
@@ -182,7 +189,7 @@ public sealed class ColumnRoleGridTests
             )
             .Should()
             .OnlyHaveUniqueItems()
-            .And.BeEquivalentTo(ColumnRoleGrid.Regular.Select(cell => cell.Id));
+            .And.BeEquivalentTo(ColumnRoleGrid.RegularWithSync.Select(cell => cell.Id));
     }
 
     [Fact(
@@ -204,8 +211,8 @@ public sealed class ColumnRoleGridTests
             .Should()
             .OnlyHaveUniqueItems()
             .And.BeEquivalentTo(
-                plan.Seeds.Where(seed => seed < ColumnRoleGrid.Nightly.Count)
-                    .Select(seed => ColumnRoleGrid.Nightly[seed].Id)
+                plan.Seeds.Where(seed => seed < ColumnRoleGrid.NightlyWithSync.Count)
+                    .Select(seed => ColumnRoleGrid.NightlyWithSync[seed].Id)
             );
     }
 
@@ -215,7 +222,7 @@ public sealed class ColumnRoleGridTests
         foreach (var refusal in ColumnRoleRefusals.All)
         {
             ColumnRoleGrid
-                .Regular.Should()
+                .RegularWithSync.Should()
                 .Contain(cell => refusal.Applies(cell), "{0}", refusal.DiagnosticKey);
         }
     }
@@ -228,7 +235,7 @@ public sealed class ColumnRoleGridTests
         foreach (var cause in ColumnRoleKnownFailures.Causes)
         {
             ColumnRoleGrid
-                .Regular.Should()
+                .RegularWithSync.Should()
                 .Contain(cell => cause.Applies(cell), "{0}", cause.Finding);
         }
     }

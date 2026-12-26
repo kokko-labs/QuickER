@@ -1249,11 +1249,11 @@ public abstract class EditModelBaseCore
     }
 
     /// <summary>Raises a change notification for the specified property (the calling member when the name is omitted).</summary>
-    protected void OnPropertyChanged([System.Runtime.CompilerServices.CallerMemberName] string propertyName = "") =>
+    protected void OnPropertyChanged([global::System.Runtime.CompilerServices.CallerMemberName] string propertyName = "") =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     /// <summary>Shared helper that assigns and raises a change notification only when the value changes (the notification names the calling member when the name is omitted; concrete classes can override to extend the behavior).</summary>
-    protected virtual bool SetProperty<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
+    protected virtual bool SetProperty<T>(ref T field, T value, [global::System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
@@ -3556,7 +3556,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetTextInput(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
     {
         var column = FindBindingColumn(bindingPropertyName);
@@ -3586,7 +3586,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetParsedInput<TValue>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TValue : struct, IParsable<TValue>
     {
@@ -3616,7 +3616,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetBinaryInput(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
     {
         var column = FindBindingColumn(bindingPropertyName);
@@ -3646,7 +3646,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetValueObjectInput<TVo>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TVo : class, IValueObject<TVo, string>
     {
@@ -3676,7 +3676,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetParsedValueObjectInput<TVo, TValue>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TVo : class, IValueObject<TVo, TValue>
         where TValue : IParsable<TValue>
@@ -3713,7 +3713,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     protected void SetBinaryValueObjectInput<TVo>(
         ref string field,
         string value,
-        [System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
+        [global::System.Runtime.CompilerServices.CallerMemberName] string bindingPropertyName = ""
     )
         where TVo : class, IValueObject<TVo, byte[]>
     {
@@ -4277,7 +4277,7 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
     /// <remarks>
     /// <para>
     /// The confirmed values are the source of truth, so they are put back directly rather than rebuilt by re-parsing
-    /// the input strings: a display format cannot express everything a value holds - <see cref="System.DateTime"/>
+    /// the input strings: a display format cannot express everything a value holds - <see cref="global::System.DateTime"/>
     /// sub-second precision and Kind, for example - so re-parsing would let a canceled edit silently degrade the very
     /// value it was supposed to leave untouched.
     /// </para>
@@ -6451,41 +6451,41 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
 
 {{ if p.is_value_object }}{{ if p.needs_parse }}            switch (ConvertParsedValueObjectInput<{{ p.value_object_class_name }}, {{ p.parse_type_name }}>(normalized, out var converted, out var rejection))
             {
-                case EditModelBaseCore.BindingConversion.Converted:
+                case {{ item.edit_model_base_core_reference }}.BindingConversion.Converted:
                     {{ p.property_name }} = converted;
                     AcceptConvertedInput(nameof({{ p.binding_property_name }}), {{ p.property_name }} is not null);
                     break;
 
-                case EditModelBaseCore.BindingConversion.Rejected:
+                case {{ item.edit_model_base_core_reference }}.BindingConversion.Rejected:
                     SetConversionError(nameof({{ p.binding_property_name }}), rejection!);
                     break;
 
                 default:
                     SetConversionError(
                         nameof({{ p.binding_property_name }}),
-                        EditModelMessages.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "{{ p.parse_type_name }}")
+                        {{ item.edit_model_messages_reference }}.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "{{ p.parse_type_name }}")
                     );
                     break;
             }
 {{ else if p.is_binary }}            switch (ConvertBinaryValueObjectInput<{{ p.value_object_class_name }}>(normalized, out var converted, out var rejection))
             {
-                case EditModelBaseCore.BindingConversion.Converted:
+                case {{ item.edit_model_base_core_reference }}.BindingConversion.Converted:
                     {{ p.property_name }} = converted;
                     AcceptConvertedInput(nameof({{ p.binding_property_name }}), {{ p.property_name }} is not null);
                     break;
 
-                case EditModelBaseCore.BindingConversion.Rejected:
+                case {{ item.edit_model_base_core_reference }}.BindingConversion.Rejected:
                     SetConversionError(nameof({{ p.binding_property_name }}), rejection!);
                     break;
 
                 default:
                     SetConversionError(
                         nameof({{ p.binding_property_name }}),
-                        EditModelMessages.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "byte[]")
+                        {{ item.edit_model_messages_reference }}.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "byte[]")
                     );
                     break;
             }
-{{ else }}            if (ConvertValueObjectInput<{{ p.value_object_class_name }}>(normalized, out var converted, out var rejection) == EditModelBaseCore.BindingConversion.Converted)
+{{ else }}            if (ConvertValueObjectInput<{{ p.value_object_class_name }}>(normalized, out var converted, out var rejection) == {{ item.edit_model_base_core_reference }}.BindingConversion.Converted)
             {
                 {{ p.property_name }} = converted;
                 AcceptConvertedInput(nameof({{ p.binding_property_name }}), {{ p.property_name }} is not null);
@@ -6494,7 +6494,7 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
             {
                 SetConversionError(nameof({{ p.binding_property_name }}), rejection!);
             }
-{{ end }}{{ else if p.needs_parse }}            if (ConvertParsedInput<{{ p.parse_type_name }}>(normalized, out var parsed) == EditModelBaseCore.BindingConversion.Converted)
+{{ end }}{{ else if p.needs_parse }}            if (ConvertParsedInput<{{ p.parse_type_name }}>(normalized, out var parsed) == {{ item.edit_model_base_core_reference }}.BindingConversion.Converted)
             {
                 {{ p.property_name }} = parsed;
                 AcceptConvertedInput(nameof({{ p.binding_property_name }}), {{ p.property_name }} is not null);
@@ -6503,10 +6503,10 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
             {
                 SetConversionError(
                     nameof({{ p.binding_property_name }}),
-                    EditModelMessages.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "{{ p.parse_type_name }}")
+                    {{ item.edit_model_messages_reference }}.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "{{ p.parse_type_name }}")
                 );
             }
-{{ else if p.is_binary }}            if (ConvertBinaryInput(normalized, out var bytes) == EditModelBaseCore.BindingConversion.Converted)
+{{ else if p.is_binary }}            if (ConvertBinaryInput(normalized, out var bytes) == {{ item.edit_model_base_core_reference }}.BindingConversion.Converted)
             {
                 {{ p.property_name }} = bytes;
                 AcceptConvertedInput(nameof({{ p.binding_property_name }}), {{ p.property_name }} is not null);
@@ -6515,7 +6515,7 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
             {
                 SetConversionError(
                     nameof({{ p.binding_property_name }}),
-                    EditModelMessages.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "byte[]")
+                    {{ item.edit_model_messages_reference }}.ParseFailed(nameof({{ p.property_name }}), {{ p.display_name_expression }}, normalized, "byte[]")
                 );
             }
 {{ else if p.is_nullable }}            {{ p.property_name }} = string.IsNullOrEmpty(normalized) ? null : normalized;
@@ -6650,7 +6650,7 @@ public sealed partial class {{ item.class_name }} : EditModelBase<{{ item.class_
 
 {{ if !item.has_display_name_collision && item.has_non_value_object_property }}    /// <summary>Resolves the display name of a property (default = the column description, or the property name if unspecified; replace it through GeneratedDisplayNames.Resolve). Used in validation messages.</summary>
     private static string GetDisplayName(string propertyName, string? description) =>
-        GeneratedDisplayNames.Resolve(propertyName, description);
+        {{ item.generated_display_names_reference }}.Resolve(propertyName, description);
 
 {{ end }}{{ if item.has_cascade_navigations }}    /// <summary>Registers the known cascade children into the registry (they participate in validation, error collection, accepting changes, and dirty checks; children added via partial classes are registered in RegisterExtraChildren).</summary>
     protected override void RegisterChildren()

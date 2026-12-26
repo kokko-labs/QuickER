@@ -106,9 +106,29 @@ public static class QueryDefinitionRules
             "scoped",
         };
 
-    /// <summary>射影の結果型名（DTO のクラス名）として妥当か（識別子であり、型の名前に使えない文脈キーワードでない）</summary>
+    /// <summary>
+    /// 型の名前に宣言できるが、同じ名前空間のほかのコードの意味を変える名前（射影の結果型名に使えない）
+    /// </summary>
+    /// <remarks>
+    /// 生成コードは、値を捨てる <c>_</c> と、型引数の制約の <c>notnull</c> を書く。同じ名前の型があると、C# はどちらもその型と読む。
+    /// 修飾して避ける書き方が無いので断る。
+    /// </remarks>
+    private static readonly IReadOnlySet<string> NamesReadAsSyntax = new HashSet<string>(
+        StringComparer.Ordinal
+    )
+    {
+        "_",
+        "notnull",
+    };
+
+    /// <summary>
+    /// 射影の結果型名（DTO のクラス名）として妥当か（識別子であり、型の名前に使えない文脈キーワードでも、
+    /// ほかのコードの意味を変える名前でもない）
+    /// </summary>
     public static bool IsValidResultTypeName(string name) =>
-        IsValidIdentifier(name) && !ContextualKeywordsInvalidAsTypeNames.Contains(name);
+        IsValidIdentifier(name)
+        && !ContextualKeywordsInvalidAsTypeNames.Contains(name)
+        && !NamesReadAsSyntax.Contains(name);
 
     /// <summary>
     /// 射影 DTO の型名が、生成コードの型名と衝突するか（衝突すると重複宣言か、単純名で使う型を隠してコンパイルできない）

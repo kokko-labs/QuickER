@@ -22,10 +22,14 @@ internal sealed record ColumnTypeSpelling(
 /// <param name="Name">水準の名前（型の種類。<see cref="ColumnRoleGrid.KindOf"/> の答えと同じ）</param>
 /// <param name="IsNumeric">DB が採番を受ける、数の型か</param>
 /// <param name="Spellings">方言ごとの綴り（先頭が普段の実行で使う代表の綴り。方言ごとに 1 つ）</param>
+/// <param name="SyncSpelling">
+/// 双方向同期の構成で使う綴り（代表の綴りか、参照する列の綴りを、SQL Server と SQLite の型マッパーが違う型と読むときだけ）
+/// </param>
 internal sealed record ColumnTypeLevel(
     string Name,
     bool IsNumeric,
-    IReadOnlyList<ColumnTypeSpelling> Spellings
+    IReadOnlyList<ColumnTypeSpelling> Spellings,
+    ColumnTypeSpelling? SyncSpelling = null
 );
 
 /// <summary>列に DB が値を作る仕組み</summary>
@@ -91,6 +95,12 @@ internal enum ColumnRoleVariant
 
     /// <summary>代表でない方言の綴り</summary>
     OtherSpelling,
+
+    /// <summary>双方向同期（SQL Server と SQLite の 2 方言の出力。主キーの役割だけ）</summary>
+    Sync,
+
+    /// <summary>双方向同期で、値オブジェクトあり</summary>
+    SyncValueObjects,
 }
 
 /// <summary>型 × 役割の組 1 つ（1 組 1 図）</summary>
@@ -110,6 +120,9 @@ internal sealed record ColumnRoleCell(
         Variant == ColumnRoleVariant.OtherSpelling
             ? $"{Variant}/{Type.Name}@{Spelling.Dialect}/{Role.Name}"
             : $"{Variant}/{Type.Name}/{Role.Name}";
+
+    /// <summary>双方向同期を生成する組か</summary>
+    public bool HasSync => ColumnRoleGrid.IsSync(Variant);
 }
 
 /// <summary>
@@ -250,7 +263,8 @@ internal static class ColumnRoleGrid
                 new(DialectNames.PostgreSql, "real"),
                 new(DialectNames.MySql, "float"),
                 new(DialectNames.Oracle, "BINARY_FLOAT"),
-            ]
+            ],
+            SyncSpelling: new(DialectNames.MySql, "float")
         ),
         new(
             "double",
@@ -261,7 +275,8 @@ internal static class ColumnRoleGrid
                 new(DialectNames.MySql, "double", Narrower: "float"),
                 new(DialectNames.Oracle, "BINARY_DOUBLE", Narrower: "BINARY_FLOAT"),
                 new(DialectNames.Sqlite, "FLOAT"),
-            ]
+            ],
+            SyncSpelling: new(DialectNames.MySql, "double precision", Narrower: "float")
         ),
         new(
             "decimal",
@@ -398,9 +413,17 @@ internal static class ColumnRoleGrid
         ),
     ];
 
-    /// <summary>普段の実行で流す組（外す組を除く、型 × 役割の全部を 1 構成で）</summary>
+    /// <summary>普段の構成の組（外す組を除く、型 × 役割の全部。保存先で動かす段も同じ組を使う）</summary>
     public static IReadOnlyList<ColumnRoleCell> Regular { get; } =
         Cells(ColumnRoleVariant.Regular, Types, type => type.Spellings.Take(1));
+
+    /// <summary>普段の実行で流す組（普段の構成と、双方向同期の構成）</summary>
+    /// <remarks>
+    /// 同期の構成は、QuickER 版の Repository を 2 つの DB で動かす形なので、1 つの保存先で動かす段（Integration の <c>ColumnTypeRole</c>）は
+    /// 使わない。
+    /// </remarks>
+    public static IReadOnlyList<ColumnRoleCell> RegularWithSync { get; } =
+    [.. Regular, .. SyncCells(ColumnRoleVariant.Sync)];
 
     /// <summary>夜間に流す組（値オブジェクトあり・除外なし・代表でない方言の綴り）</summary>
     public static IReadOnlyList<ColumnRoleCell> Nightly { get; } =
@@ -414,6 +437,10 @@ internal static class ColumnRoleGrid
         ),
         .. Cells(ColumnRoleVariant.OtherSpelling, Types, type => type.Spellings.Skip(1)),
     ];
+
+    /// <summary>夜間に流す組と、双方向同期の構成の夜間の組（値オブジェクトあり）</summary>
+    public static IReadOnlyList<ColumnRoleCell> NightlyWithSync { get; } =
+    [.. Nightly, .. SyncCells(ColumnRoleVariant.SyncValueObjects)];
 
     /// <summary>組を外す理由（どの方言の図でも起こらない組だけ。外さなければ null）</summary>
     /// <param name="type">型の水準</param>
@@ -436,12 +463,26 @@ internal static class ColumnRoleGrid
         return null;
     }
 
+    /// <summary>双方向同期を生成する構成か</summary>
+    /// <param name="variant">構成</param>
+    public static bool IsSync(ColumnRoleVariant variant) =>
+        variant is ColumnRoleVariant.Sync or ColumnRoleVariant.SyncValueObjects;
+
+    /// <summary>同期の構成で流す役割か（主キーと、それを参照する列の型が、キーのテキスト形を書く式を変える）</summary>
+    /// <remarks>
+    /// 主キーでない役割と、同じ表の別の列が役割を持つ形は、対象の列の型が同期の記述子の式に現れない。
+    /// </remarks>
+    /// <param name="role">役割の水準</param>
+    public static bool AffectsSync(ColumnRoleLevel role) =>
+        role is { IsKey: true, HasOtherUnique: false }
+        && role.Referenced != ColumnReference.OtherUnique;
+
     /// <summary>組の図を作る</summary>
     /// <param name="cell">組</param>
     public static ErDiagram Diagram(ColumnRoleCell cell)
     {
         var (_, role, _, spelling) = cell;
-        var numberType = NumberTypeOf(spelling.Dialect);
+        var numberType = NumberTypeOf(cell);
         var diagram = new ErDiagram { TargetDbms = spelling.Dialect };
         var parent = new Entity { TableName = ParentTable };
         diagram.Entities.Add(parent);
@@ -524,7 +565,8 @@ internal static class ColumnRoleGrid
     /// <param name="cell">組</param>
     /// <remarks>
     /// QuickER 版の方言は、SQL Server の綴りの組では SQL Server、ほかの組では SQLite にする。型ごとのパラメータの束縛と読み戻しには
-    /// SQL Server の側にだけ出るコードがあり、SQLite の出力ではコンパイルされない。2 方言を 1 つの出力に入れる形は EF Core と併用できない。
+    /// SQL Server の側にだけ出るコードがあり、SQLite の出力ではコンパイルされない。2 方言を 1 つの出力に入れる形は EF Core と併用できないので、
+    /// 同期の構成は EF Core を出さない。
     /// </remarks>
     public static CodeGenerationOptions Options(ColumnRoleCell cell) =>
         new()
@@ -533,16 +575,22 @@ internal static class ColumnRoleGrid
             GenerateEditModels = true,
             GenerateMappers = true,
             GenerateRepositories = true,
-            RepositoryDialects =
-                cell.Spelling.Dialect == DialectNames.SqlServer
-                    ? [DialectNames.SqlServer]
-                    : [DialectNames.Sqlite],
+            RepositoryDialects = cell switch
+            {
+                { HasSync: true } => [DialectNames.SqlServer, DialectNames.Sqlite],
+                { Spelling.Dialect: DialectNames.SqlServer } => [DialectNames.SqlServer],
+                _ => [DialectNames.Sqlite],
+            },
             GenerateInMemoryRepositories = true,
-            GenerateEfCoreRepositories = true,
+            GenerateEfCoreRepositories = !cell.HasSync,
+            GenerateSyncSupport = cell.HasSync,
             GenerateRemoteContracts = true,
             GenerateRemoteServices = true,
             UseRuntimePackages = true,
-            GenerateValueObjects = cell.Variant == ColumnRoleVariant.ValueObjects,
+            GenerateValueObjects =
+                cell.Variant
+                    is ColumnRoleVariant.ValueObjects
+                        or ColumnRoleVariant.SyncValueObjects,
             ExcludeUnboundedBinaryColumns = cell.Variant != ColumnRoleVariant.IncludeUnbounded,
         };
 
@@ -576,7 +624,28 @@ internal static class ColumnRoleGrid
             select new ColumnRoleCell(type, role, variant, spelling),
         ];
 
+    /// <summary>同期の構成の組（型ごとに 1 つの綴り）</summary>
+    /// <remarks>
+    /// キーのテキスト形の式は C# の型だけで決まるので、方言の綴りの全部は流さない。同期の 2 方言の型マッパーが違う型と読む綴り（<c>real</c>
+    /// は SQL Server が単精度・SQLite が倍精度）は、同期の前に型の食い違いで断られる。その組は <c>DialectTypeTableTests</c> が見る。
+    /// </remarks>
+    private static IEnumerable<ColumnRoleCell> SyncCells(ColumnRoleVariant variant) =>
+        from type in Types
+        from role in Roles
+        where
+            ExclusionOf(type, role) is null
+            && AffectsSync(role)
+            && (
+                role.Referenced != ColumnReference.Narrower
+                || (type.SyncSpelling ?? type.Spellings[0]).Narrower is not null
+            )
+        select new ColumnRoleCell(type, role, variant, type.SyncSpelling ?? type.Spellings[0]);
+
     /// <summary>対象の列でない列に使う、int になる綴り</summary>
+    /// <param name="cell">組（同期の構成は、2 方言の型マッパーがどちらも int と読む綴りにする）</param>
+    private static string NumberTypeOf(ColumnRoleCell cell) =>
+        cell.HasSync ? "int" : NumberTypeOf(cell.Spelling.Dialect);
+
     private static string NumberTypeOf(string dialect) =>
         Types.Single(type => type.Name == "int").Spellings.Single(s => s.Dialect == dialect).Text;
 

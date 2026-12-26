@@ -195,6 +195,13 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   While SQLite waits, the cancellation token is not observed.
   Connections of other providers are left untouched.
 
+**DbSet names**
+
+- A DbSet is named after the plural form of its table name.
+  When two tables give the same name (`movie` and `movies`), only one of them uses it, the other becomes `{Entity class name}Set` (`MovieEntitySet`), and a Warning diagnostic names the table.
+  The table written in that plural form uses the name. If neither is, the table whose name comes first in ordinal order uses it.
+  A table whose DbSet would be named like a member of `QuickErDbContext` itself (`configure_conventions`) also becomes `{Entity class name}Set`.
+
 **Tables left out of the DbContext**
 
 - A table without a primary key is **excluded from the DbContext** (no DbSet, no Fluent configuration, and navigations to it are ignored via an explicit `modelBuilder.Ignore<T>()`), and a Warning diagnostic names the table.

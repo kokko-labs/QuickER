@@ -167,7 +167,11 @@ public static class GeneratedTypeNames
 
         var collisions = CollectCollisions(nameOrder, byName);
         var reserved = nameOrder
-            .Where(GeneratedFixedTypeNames.IsReserved)
+            .Where(name =>
+                byName[name].Exists(source => !SharesNameWithGenericType(source))
+                    ? GeneratedFixedTypeNames.IsReserved(name)
+                    : GeneratedFixedTypeNames.IsReservedForTable(name)
+            )
             .Select(name => new GeneratedTypeNameUse(name, byName[name]))
             .ToList();
         var routeCollisions = CollectRouteCaseCollisions(tables);
@@ -204,6 +208,13 @@ public static class GeneratedTypeNames
 
         return new GeneratedTypeNameReport(collisions, reserved, routeCollisions, caseVariants);
     }
+
+    /// <summary>固定の総称型と同じ名前の型を作ってよい出どころか（表。Repository の基本名が空になる表 <c>entity</c> を除く）</summary>
+    /// <remarks>
+    /// 基本名が空だと、名前から作るメンバー（一意制約の一覧の <c>{基本名}Set</c> など）まで名前にならず、どの構成でもコンパイルできない。
+    /// </remarks>
+    private static bool SharesNameWithGenericType(GeneratedTypeNameSource source) =>
+        source.ColumnName is null && ToRemoteRouteName(source.TableName).Length > 0;
 
     /// <summary>
     /// 同じ綴りの型名を、2 つ以上の出どころが作る組を集める（同じ出どころの組の名前は 1 件にまとめる）

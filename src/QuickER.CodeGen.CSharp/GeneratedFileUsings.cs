@@ -401,12 +401,10 @@ internal static class GeneratedFileUsings
                     yield return "Microsoft.Extensions.DependencyInjection";
 
                     // 無制限バイナリ列のストリーミング転送（クライアントの GET/PUT/DELETE）は
-                    // ステータス判定（HttpStatusCode＝System.Net）と octet-stream の Content-Type
-                    // （MediaTypeHeaderValue＝System.Net.Http.Headers）を使う。System.IO は除外時に上で付与済み
+                    // ステータス判定（HttpStatusCode＝System.Net）を使う。System.IO は除外時に上で付与済み
                     if (options.ExcludeUnboundedBinaryColumns)
                     {
                         yield return "System.Net";
-                        yield return "System.Net.Http.Headers";
                     }
                 }
 
@@ -505,14 +503,12 @@ internal static class GeneratedFileUsings
                 yield return "System.Threading.Tasks";
                 yield return "Microsoft.Extensions.DependencyInjection";
 
-                // 無制限バイナリ列のストリーミング転送（クライアントの GET/PUT/DELETE）は Stream（System.IO）・
-                // ステータス判定（HttpStatusCode＝System.Net）・octet-stream の Content-Type
-                // （MediaTypeHeaderValue＝System.Net.Http.Headers）を使う
+                // 無制限バイナリ列のストリーミング転送（クライアントの GET/PUT/DELETE）は Stream（System.IO）と
+                // ステータス判定（HttpStatusCode＝System.Net）を使う
                 if (options.ExcludeUnboundedBinaryColumns)
                 {
                     yield return "System.IO";
                     yield return "System.Net";
-                    yield return "System.Net.Http.Headers";
                 }
 
                 break;

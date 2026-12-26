@@ -1819,9 +1819,12 @@ internal sealed partial class CSharpGenerationModelBuilder
             // 非 NULL の参照型（VO 含む）は生成エンティティと同じく null! で初期化して警告を抑止する
             var typeText = isNullable ? baseType + "?" : baseType;
             var initializer = !isNullable && isReferenceType ? " = null!;" : string.Empty;
+            var hiding = GeneratedFixedMemberNames.ResultTypeBaseMembers.Contains(field.Name)
+                ? "new "
+                : string.Empty;
             properties.Add(
                 $"    /// <summary>{EscapeForXmlDocSummary(field.Name)}</summary>\n"
-                    + $"    public {typeText} {field.Name} {{ get; set; }}{initializer}"
+                    + $"    public {hiding}{typeText} {field.Name} {{ get; set; }}{initializer}"
             );
         }
 

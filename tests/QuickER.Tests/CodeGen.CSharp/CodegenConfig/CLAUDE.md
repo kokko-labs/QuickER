@@ -9,7 +9,7 @@
 - 断る組の宣言（`ColumnRoleRefusals`・`FixedNameRefusals`）：
   - 当たる組の条件・診断の種類（resx のキー）・断るのが正しい理由・根拠の節を書く。
   - 2 方向に照合する。宣言に無い組を断っても、宣言した組が通っても、1 組にも当たらない宣言が残っても赤。
-  - 製品の判定の関数（`IsReserved` など）を呼ばず、組の条件を手で書く。判定をそのまま期待に使うと、判定の誤りが期待にも写る。例外は射影の結果型で、名簿の集合をそのまま使う。そのため名簿が広すぎることは見つけられない（作らない形の宣言 `needless-result-type-refusal`）。
+  - 製品の判定の関数（`IsReserved` など）を呼ばず、組の条件を手で書く。判定をそのまま期待に使うと、判定の誤りが期待にも写る。例外は射影の結果型で、名簿の集合をそのまま使う。名簿が広すぎる分は、受け入れた差の一覧 `FixedNameNeedlessRefusals` に理由つきで載せ、生成物が型引数の無い単純名で書く型との差と 2 方向に照合する（増えても減っても赤）。
   - 断りすぎは宣言に書かない。既知の失敗に載せる。
 - 既知の失敗（`ColumnRoleKnownFailures`・`FixedNameKnownFailures`）：
   - 原因ごとに 1 項目で書く（指摘の番号・直す区切り・失敗の段・当たる組の条件・失敗の文の断片）。組 1 つずつの項目へ展開して照合する。
@@ -27,18 +27,33 @@
   - 水準は手で書いた値で、5 方言の型マッパーが返す種類の全部と 2 方向に照合する。マッパーが新しい型を返すと、足すまで赤。
   - 保存先で動かす段の値の表 `ColumnTypeRoleValues` にも、互いに違う値を足す。
 - 役割の水準を足すとき：`ColumnRoleGrid.Roles` に足す。1 つの列が 2 つの役割を持つ形（採番で一意で参照される、など）と、同じ表の別の列が役割を持つ形は、別の水準にする。
+- 同期の構成（`Sync`・`SyncValueObjects`）は、主キーになる役割（`ColumnRoleGrid.AffectsSync`）だけを流す。EF Core と同じ出力に入れられないので、モデルの代わりに、記述子の `FormatKey`・`ParseKey` で型ごとの見本の値（`CodegenProbe.SyncKeyText`）が往復することを見る。
+  - 型の水準を足したら、見本の値も足す（無ければ赤）。
+  - 値オブジェクトの構成は夜間に流す。キーの式は C# の型だけで決まるので、方言の綴りの全部は流さない。代表の綴りを同期の 2 方言が違う型と読む型には、`SyncSpelling` に同じ型と読む綴りを書く。1 つの保存先で動かす段は同期の構成を使わない（`ColumnRoleGrid.Regular`・`Nightly` に入れず、`RegularWithSync`・`NightlyWithSync` に入れる）。
 - 外す組（`ColumnRoleGrid.ExclusionOf`）は、どの方言の図でも起こらない組だけ。生成が断る組と今は動かない組は外さず、断る組の宣言と既知の失敗に載せる。
 - ガード：`ColumnRoleGridTests`（水準・網羅・分け方・宣言の空振り）・`ColumnRoleTests`・`ColumnRoleNightlyTests`（組の全部）・`CodegenConfig/ColumnRoles`。型マッパーに型を足すと赤になることを確かめた。
 
 ## 名前 × 出どころ（FixedNames）
 
-利用者の書いた名前が、生成コードが宣言する名前・単純名で使う名前とぶつかるかを、名前を置ける出どころ（列・表・3 種類のナビゲーション・名前付きクエリのパラメータと射影の結果型）の全部で照らす。
+利用者の書いた名前が、生成コードが宣言する名前・単純名で使う名前とぶつかるかを、名前を置ける出どころ（列・表・3 種類のナビゲーション・名前付きクエリのパラメータ・射影の結果型とそのフィールド）の全部で照らす。
 
 - 名前は手で並べず、`FixedNameLevels` が名簿（`GeneratedFixedTypeNames` など）と反射から集める。名簿に名前が増えれば組も増え、使えない列名・表名が増えたら赤になって判断を求める。名簿に無い特別な綴り（文脈キーワード・名前空間の先頭・rowid の別名など）だけを `FixedNameGroup.Special` に手で足す。
-- 名簿の名前は、そのままと、派生名の型紙（`{0}Value`・`{0}Entity` など）に当てはまる語幹の両方で置く。生成器が新しい派生名を作るようになったら型紙を足す（`FixedNameGridTests.Templates_MatchOutput` が、型紙と全部の構成の生成物の宣言を照合する）。
+- 名簿の名前は、そのままと、派生名の型紙（`{0}Value`・`{0}Entity` など）に当てはまる語幹の両方で置く。語幹の列は、名前そのものの列と別の表に置く（同じ表に並べると、名前そのものの列が型を隠し、固定のメンバーが語幹の値オブジェクトを隠す誤りが見えない）。生成器が新しい派生名を作るようになったら型紙を足す（`FixedNameGridTests.Templates_MatchOutput` が、型紙と全部の構成の生成物の宣言を照合する）。
 - 出どころを足すとき：`FixedNameSource` と、1 つの図にまとめる組 `FixedNameSheet` に足し、図の作り方を `FixedNameGrid` に書く。
 - 構成（`FixedNameConfig`）は、生成物に現れる名前を変えるものだけを軸にする。リモート・OpenAPI・インメモリなど、足しても名前が減らない生成はどの構成でも有効にする。外すと、その出力だけが使う単純名（`_11_OpenApi.scriban` の `System` など）を隠す形が緑のまま残る。
+  - 図の方言は SQL Server と PostgreSQL の 2 つ。型マッパーが返す C# の型のうち SQL Server に無いのは、PostgreSQL の配列・`IPAddress`・`IPNetwork` と、MySQL の符号なしの整数・`sbyte`（C# の予約語で書くので隠れない）だけ。残りの方言の図が新しい名前を書かせないことは `FixedNameHidingTests.Grid_CoversEveryColumnType` が 5 方言で確かめる。
+- どの図にも入れる表（`FixedNameContext`）は、列とキーの型ごとに 1 つずつ置く。生成コードは型ごとに違う型の名前（`DateTimeOffset`・`TimeSpan` など）を書くので、型を置かないと、その名前を隠す形が緑のまま残る。
+  - 型が同じでも書く式が分かれる形（NULL を許す・許さない行バージョン、NULL を許さない無制限バイナリ、論理の一意制約）も置く。式の片方だけが修飾を忘れても、もう片方の行は緑のままになる。
+  - 値オブジェクトの型は、別の列から作るメンバーとも同じ名前になる（`zstamp_value` の `BindingZstampValue` と、`binding_zstamp` の値オブジェクト）。
+- パラメータは、比較・リスト（IN）・OR 群の 3 つの形（`FixedNameParameterShape`）で置く。局所変数を作る経路が形ごとに違う。
+- 図の名前が型を隠しうる場所は、手で並べず生成物の意味モデルから集める（`FixedNameHiding`）。
+  - 図から決まる名前のメンバーを持つクラスの全部と、その中で式に単純名で書く型を、`FixedNameHidingTests` の一覧と 2 方向に照合する。隠しうる型の無いクラス（Repository など）も空の行で載せる。
+  - 一覧に型を足すときは、同じ名前のメンバーがあるときに修飾して書くようにする。一覧の型は、どれも総当たりが試す名前に入っていなければ赤。
+  - Mapper は図の名前のメンバーを持たないので、一覧に現れない。
+- 利用者の名前空間の途中の語（`Sample.System.Domain`）も、修飾名の先頭を隠す。`FixedNameNamespaces` が全部の構成で照らし、`global::` の無い修飾名の先頭の語は `FixedNameHidingTests.Qualifiers_MatchOutput` が照合する。
+- 隠れる型は名前空間を付けて書くので、名前空間の分かれる出力（個別に指定した分割・層別）を `FixedNameLayouts` が全部の構成で流す。総当たりの本体は 1 ファイルの出力だけで、名前空間が 1 つしか無く、修飾の誤りが見えない。流す名前は、隠しうる型の一覧（`FixedNameHidingTests.HideableNames`）と値オブジェクトの型だけでよい。
+- 名前がぶつかるときに断らず名前を変えるもの（DbSet）は、変えた後の名前と警告を `CodegenCases.RenamedMembers.cs` の行で照らす。総当たりはコンパイルできることだけを見る。
 - 名前は 1 つの図にまとめて流し、失敗したら半分ずつに分けて 1 件まで絞る。診断が名指した組は 1 件だけの図で生成し直し、名前どうしのぶつかりを、その名前の失敗に数えない。既知の失敗の組はまとめた図に入れず、1 件ずつ流す（ほかの名前の失敗を隠さない）。
 - 生成とコンパイルだけでは見えない rowid の別名（`rowid`・`oid`・`_rowid_`）の列は、SQLite で無制限バイナリの読み書きを動かす（`FixedNameRowIdTests`）。
 - `this.` の無い呼び出し（クエリの本体の `Query()` など）を利用者の名前が隠す誤りは、`CodegenCaseTests` の決まった行では見つからず、この総当たりが見つける。
-- ガード：`FixedNameGridTests`（名簿・型紙・網羅・分け方・宣言の空振り）・`FixedNameTests`・`FixedNameRowIdTests`・`FixedNameNightlyTests`（組の全部）・`CodegenConfig/FixedNames`。名簿に名前を足すこと、クエリの本体の `this.` を外すことで赤になることを確かめた。
+- ガード：`FixedNameGridTests`（名簿・型紙・網羅・分け方・宣言の空振り）・`FixedNameHidingTests`（隠しうる型・修飾名の先頭・列の型の全部）・`FixedNameNamespaceTests`・`FixedNameLayoutTests`（名前空間の分かれる出力）・`FixedNameTests`・`FixedNameRowIdTests`・`FixedNameNightlyTests`（組の全部）・`CodegenConfig/FixedNames`。名簿に名前を足すこと、クエリの本体の `this.` を外すこと、隠しうる型の一覧から型を外すことで赤になることを確かめた。

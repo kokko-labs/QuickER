@@ -1101,6 +1101,7 @@ public class QueryItemViewModelTests
     /// <remarks>
     /// 期待は生成したコードから読む。プレビューが別の対応表を持つ・借りた列を中立の綴りで解決する・スカラーの <c>?</c> を落とすと、
     /// その方言の行が赤になる。値オブジェクトを生成する構成の型は、プレビューの対象ではないので生成しない。
+    /// 生成コードの修飾名の先頭の <c>global::</c> は、画面では見せないので、外して比べる。
     /// </remarks>
     [Theory(DisplayName = "シグネチャプレビューは生成した契約の宣言と同じ")]
     [MemberData(nameof(PreviewDialects))]
@@ -1156,7 +1157,11 @@ public class QueryItemViewModelTests
         problems.Should().BeEmpty(string.Join("\n", problems));
 
         static string OneLine(string text) =>
-            Regex.Replace(text, @"\s+", " ").Replace("( ", "(").Replace(" )", ")");
+            Regex
+                .Replace(text, @"\s+", " ")
+                .Replace("( ", "(")
+                .Replace(" )", ")")
+                .Replace("global::", "");
     }
 
     /// <summary>書きかけのクエリでもプレビューが例外にならず、決まらない所を目印の文で見せることを検証する</summary>

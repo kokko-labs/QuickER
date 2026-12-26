@@ -146,7 +146,7 @@ public static class RemoteServerEngine
             throw new OperationCanceledException(
                 "The request timed out on the server.",
                 ex,
-                context.Features.Get<Microsoft.AspNetCore.Http.Timeouts.IHttpRequestTimeoutFeature>()!.RequestTimeoutToken
+                context.Features.Get<global::Microsoft.AspNetCore.Http.Timeouts.IHttpRequestTimeoutFeature>()!.RequestTimeoutToken
             );
         }
         catch (Exception ex) when (IsClientDisconnect(context, ex))
@@ -217,14 +217,14 @@ public static class RemoteServerEngine
 
     /// <summary>Whether the host's request timeout has cut the request short.</summary>
     /// <remarks>
-    /// The <c>RequestTimeouts</c> middleware publishes <see cref="Microsoft.AspNetCore.Http.Timeouts.IHttpRequestTimeoutFeature"/>
+    /// The <c>RequestTimeouts</c> middleware publishes <see cref="global::Microsoft.AspNetCore.Http.Timeouts.IHttpRequestTimeoutFeature"/>
     /// and signals its <c>RequestTimeoutToken</c> before the request token it links to it, so the timeout is known by the
     /// time any failure it causes is classified, whichever failure surfaces first. Middleware that replaces
     /// <see cref="HttpContext.RequestAborted"/> with a linked token of its own publishes no such feature: its cancellation
     /// cannot be told apart from a client that went away, and is treated as one.
     /// </remarks>
     private static bool IsServerTimeout(HttpContext context) =>
-        context.Features.Get<Microsoft.AspNetCore.Http.Timeouts.IHttpRequestTimeoutFeature>()
+        context.Features.Get<global::Microsoft.AspNetCore.Http.Timeouts.IHttpRequestTimeoutFeature>()
             ?.RequestTimeoutToken.IsCancellationRequested == true;
 
     /// <summary>Records, at Debug level, a request left without a response because its client had gone.</summary>
@@ -274,8 +274,8 @@ public static class RemoteServerEngine
     /// <summary>Whether a failure means the client is no longer there to receive a response.</summary>
     /// <remarks>
     /// <para>
-    /// The connection-level exceptions of ASP.NET Core - <see cref="Microsoft.AspNetCore.Connections.ConnectionResetException"/>
-    /// (the client reset the connection) and <see cref="Microsoft.AspNetCore.Connections.ConnectionAbortedException"/> (the
+    /// The connection-level exceptions of ASP.NET Core - <see cref="global::Microsoft.AspNetCore.Connections.ConnectionResetException"/>
+    /// (the client reset the connection) and <see cref="global::Microsoft.AspNetCore.Connections.ConnectionAbortedException"/> (the
     /// connection was aborted) - identify the disconnect by themselves, also when a storage driver wraps the failed read
     /// of the request body, so the whole chain of inner exceptions is searched for them.
     /// </para>
@@ -284,11 +284,11 @@ public static class RemoteServerEngine
     /// The host signals it after the failure that reports the disconnect has already been thrown (Kestrel schedules the
     /// cancellation on the thread pool), so the token alone cannot be relied on to be set by the time a failure is
     /// classified; the exception types above do not depend on that timing. An HTTP/2 stream the client reset reports
-    /// itself as a plain <see cref="System.IO.IOException"/>, with no type of its own, so on HTTP/2 that timing remains.
+    /// itself as a plain <see cref="global::System.IO.IOException"/>, with no type of its own, so on HTTP/2 that timing remains.
     /// </para>
     /// <para>
     /// A storage driver reports the cancellation of its command in a type of its own (SqlClient throws a
-    /// <c>SqlException</c>), so once the token has been signalled a <see cref="System.Data.Common.DbException"/> anywhere
+    /// <c>SqlException</c>), so once the token has been signalled a <see cref="global::System.Data.Common.DbException"/> anywhere
     /// in the chain counts as well. Any other failure stays a server-side failure even then: a client that gives up on a
     /// slow request is ordinary, and a fault on that slow path must still reach the error log and the hook.
     /// </para>
@@ -299,8 +299,8 @@ public static class RemoteServerEngine
         {
             if (
                 current
-                is Microsoft.AspNetCore.Connections.ConnectionResetException
-                    or Microsoft.AspNetCore.Connections.ConnectionAbortedException
+                is global::Microsoft.AspNetCore.Connections.ConnectionResetException
+                    or global::Microsoft.AspNetCore.Connections.ConnectionAbortedException
             )
             {
                 return true;
@@ -312,14 +312,14 @@ public static class RemoteServerEngine
             return false;
         }
 
-        if (ex is OperationCanceledException or System.IO.IOException)
+        if (ex is OperationCanceledException or global::System.IO.IOException)
         {
             return true;
         }
 
         for (Exception? current = ex; current is not null; current = current.InnerException)
         {
-            if (current is System.Data.Common.DbException)
+            if (current is global::System.Data.Common.DbException)
             {
                 return true;
             }
@@ -394,7 +394,7 @@ public static class RemoteServerEngine
     /// <remarks>
     /// <para>
     /// True for a <see cref="WriteOutcomeUnknownException"/>, and for a failure whose chain holds a
-    /// <see cref="System.Data.Common.DbException"/> and that the client's own rule
+    /// <see cref="global::System.Data.Common.DbException"/> and that the client's own rule
     /// (<see cref="RemoteConnectivity.IsUnreachable"/>) takes as an answer that did not come. That rule alone decides
     /// what an unreachable failure is; this method only requires that the failure came from the database. A database
     /// that answered with an error is not unavailable.
@@ -409,7 +409,7 @@ public static class RemoteServerEngine
     private static bool IsDatabaseUnavailable(Exception ex) =>
         ex is WriteOutcomeUnknownException || (HoldsDatabaseFailure(ex) && RemoteConnectivity.IsUnreachable(ex));
 
-    /// <summary>Whether a failure's chain holds a <see cref="System.Data.Common.DbException"/> (inner exceptions, and every exception an <see cref="AggregateException"/> wraps)</summary>
+    /// <summary>Whether a failure's chain holds a <see cref="global::System.Data.Common.DbException"/> (inner exceptions, and every exception an <see cref="AggregateException"/> wraps)</summary>
     private static bool HoldsDatabaseFailure(Exception ex)
     {
         var pending = new Stack<Exception>();
@@ -419,7 +419,7 @@ public static class RemoteServerEngine
         {
             var current = pending.Pop();
 
-            if (current is System.Data.Common.DbException)
+            if (current is global::System.Data.Common.DbException)
             {
                 return true;
             }
@@ -717,7 +717,7 @@ public static class RemoteServerEngine
     /// (the transfer contract requires a length), a declared length beyond this endpoint's effective request body size
     /// limit (see <see cref="EffectiveRequestBodySizeLimit"/>) yields 413,
     /// success yields 204, a missing row yields a 404 marked as "NotFound", and a key that cannot be interpreted yields
-    /// 400. The <see cref="Microsoft.AspNetCore.Http.HttpRequest.Body"/> (non-seekable) is passed to the write with its
+    /// 400. The <see cref="global::Microsoft.AspNetCore.Http.HttpRequest.Body"/> (non-seekable) is passed to the write with its
     /// length.
     /// </summary>
     public static Task ExecuteUploadAsync(
@@ -732,7 +732,7 @@ public static class RemoteServerEngine
     /// </summary>
     /// <remarks>
     /// The body is handed to the write through <see cref="ForwardOnlyRequestBody"/>. A host that buffers request bodies
-    /// (<c>EnableBuffering</c>) makes <see cref="Microsoft.AspNetCore.Http.HttpRequest.Body"/> seekable, with a length
+    /// (<c>EnableBuffering</c>) makes <see cref="global::Microsoft.AspNetCore.Http.HttpRequest.Body"/> seekable, with a length
     /// that covers only what has been buffered so far, and a write takes a seekable stream's remaining length as the
     /// truth: every upload would fail against the declared Content-Length. The declared length is what the transfer
     /// promises, and the write reads exactly that much (a body that ends early or runs over is refused).

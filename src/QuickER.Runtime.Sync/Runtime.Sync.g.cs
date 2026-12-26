@@ -1038,7 +1038,7 @@ public static class SyncLocalTracking
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(tables);
 
-        if (connection.State != System.Data.ConnectionState.Open)
+        if (connection.State != global::System.Data.ConnectionState.Open)
         {
             throw new InvalidOperationException(
                 "The connection must be open before the change tracking is set up."
@@ -1105,7 +1105,7 @@ public static class SyncLocalTracking
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(write);
 
-        if (connection.State != System.Data.ConnectionState.Open)
+        if (connection.State != global::System.Data.ConnectionState.Open)
         {
             throw new InvalidOperationException(
                 "The connection must be open before an untracked write runs."
@@ -1158,7 +1158,7 @@ public static class SyncLocalTracking
 
             await write(connection, cancellationToken).ConfigureAwait(false);
 
-            if (connection.State != System.Data.ConnectionState.Open)
+            if (connection.State != global::System.Data.ConnectionState.Open)
             {
                 throw new InvalidOperationException(
                     "The writes of an untracked write closed the connection they were given. Nothing was committed, but "
@@ -1174,7 +1174,7 @@ public static class SyncLocalTracking
         }
         catch
         {
-            if (connection.State == System.Data.ConnectionState.Open)
+            if (connection.State == global::System.Data.ConnectionState.Open)
             {
                 try
                 {
@@ -1224,7 +1224,7 @@ public static class SyncLocalTracking
         IReadOnlyList<string> removedTableNames
     )
     {
-        var definition = new System.Text.StringBuilder();
+        var definition = new global::System.Text.StringBuilder();
         definition.Append(CreateStateTableSql).Append('\n');
         definition.Append(CreateRowTableSql).Append('\n');
         definition.Append(CreateAnchorTableSql).Append('\n');
@@ -1247,8 +1247,8 @@ public static class SyncLocalTracking
         }
 
         return Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(definition.ToString())
+            global::System.Security.Cryptography.SHA256.HashData(
+                global::System.Text.Encoding.UTF8.GetBytes(definition.ToString())
             )
         );
     }
@@ -1659,7 +1659,7 @@ public static class SyncLocalTracking
 public sealed class SyncLocalTrackingGuard
 {
     /// <summary>The pair read from the database after its last successful full check, by database file and definition.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+    private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<
         (string DataSource, string DefinitionHash),
         (long SchemaVersion, string DatabaseId)
     > Confirmed = new();
@@ -1717,13 +1717,13 @@ public sealed class SyncLocalTrackingGuard
     /// </summary>
     /// <param name="sender">The connection.</param>
     /// <param name="e">The state change.</param>
-    public void OnStateChange(object? sender, System.Data.StateChangeEventArgs e)
+    public void OnStateChange(object? sender, global::System.Data.StateChangeEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
 
         if (
-            e.CurrentState != System.Data.ConnectionState.Open
-            || e.OriginalState == System.Data.ConnectionState.Open
+            e.CurrentState != global::System.Data.ConnectionState.Open
+            || e.OriginalState == global::System.Data.ConnectionState.Open
         )
         {
             return;
@@ -4020,7 +4020,7 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
         byte[]? anchor,
         byte[]? ceiling,
         int batchSize,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken
+        [global::System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
         if (_descriptor.IsVersionless)
@@ -4191,7 +4191,7 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
             }
             catch (Exception failure) when (SyncFailures.Unwrap(failure) != failure)
             {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(SyncFailures.Unwrap(failure));
+                global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(SyncFailures.Unwrap(failure));
             }
         }
     }
@@ -5103,7 +5103,7 @@ public sealed class SyncEngine
     }
 
     /// <summary>The locks that keep the runs on one local database in this process one at a time, by database file.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> RunLocks =
+    private static readonly global::System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> RunLocks =
         new(StringComparer.Ordinal);
 
     /// <summary>The lock of this engine's runs when the database has no file name to share a lock by (an in-memory database).</summary>
@@ -5413,7 +5413,7 @@ public sealed class SyncEngine
                         if (reason is null)
                         {
                             // A failure none of the three reasons explains (a dropped connection, say) is thrown back as it was
-                            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(result.Error!);
+                            global::System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(result.Error!);
                         }
 
                         refused.Add((queued, local, reason.Value));

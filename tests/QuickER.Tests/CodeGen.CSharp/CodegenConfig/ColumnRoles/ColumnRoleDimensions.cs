@@ -49,7 +49,7 @@ internal static class ColumnRoleDimensions
         new(
             EngineIds.CodegenConfig,
             "ColumnRoles",
-            "列の型 × 列の役割の総当たり（断る組・コンパイル・図の方言のプロバイダでの EF Core のモデル）",
+            "列の型 × 列の役割の総当たり（断る組・コンパイル・図の方言のプロバイダでの EF Core のモデル・同期のキーのテキスト形の往復）",
             Table,
             0,
             [
@@ -57,6 +57,7 @@ internal static class ColumnRoleDimensions
                 "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CodegenRunner.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/DiagnosticMatcher.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/ExecCheck.cs",
+                "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/Probes.cs",
             ],
             [
                 "src/QuickER.CodeGen.CSharp",
@@ -99,6 +100,16 @@ internal static class ColumnRoleDimensions
             type is not null
             && role is not null
             && ColumnRoleGrid.ExclusionOf(type, role) is not null
+        )
+        {
+            return false;
+        }
+
+        if (
+            Enum.TryParse<ColumnRoleVariant>(variant, out var parsed)
+            && ColumnRoleGrid.IsSync(parsed)
+            && role is not null
+            && !ColumnRoleGrid.AffectsSync(role)
         )
         {
             return false;

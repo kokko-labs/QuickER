@@ -320,6 +320,30 @@ internal static partial class SourceRules
                     "例外 3: 生成する C# の識別子＝自己参照の親参照が避けるメンバー名の集合（エンティティを読み書きする JSON の規則と同じ大小無視）"
                 ),
                 new(
+                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.EfCore.cs",
+                    "varowners=mappedEntities.GroupBy(entity=>_nameConverter.ToDbSetName(entity.TableName),Stri",
+                    1,
+                    "例外 3: 生成する C# の識別子＝DbSet の名前の重なり（同じクラスの中の宣言は、言語が区別する綴りでぶつかる）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.Sync.cs",
+                    "vartypeNames=newExpressionTypeNames(options,newHashSet<string>([..targets.Select(entity=>T",
+                    1,
+                    "例外 3: 生成する C# の識別子＝同期の記述子の一覧が宣言するメンバー名の集合（式に書く型を隠すかは、言語が区別する綴りで決まる）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.cs",
+                    "privateExpressionTypeNamesEditModelTypeNames(Entityentity,IReadOnlyList<CSharpNavigationMo",
+                    1,
+                    "例外 3: 生成する C# の識別子＝EditModel が宣言するメンバー名の集合（式に書く型を隠すかは、言語が区別する綴りで決まる）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.cs",
+                    "privateExpressionTypeNamesEntityTypeNames(Entityentity,IReadOnlyList<NavigationInfo>naviga",
+                    1,
+                    "例外 3: 生成する C# の識別子＝エンティティが宣言するメンバー名の集合（式に書く型を隠すかは、言語が区別する綴りで決まる）"
+                ),
+                new(
                     "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.ValueObjects.cs",
                     "!string.Equals(key,_nameConverter.ToColumnKey(column.Name),StringComparison.Ordinal)",
                     1,

@@ -1760,13 +1760,24 @@ internal static partial class CodegenCases
                     GenerateEditModels = false,
                     GenerateMappers = false,
                 },
-                DiagnosticExpectation.Contains(
-                    ExpectedDiagnostic.WarningMentioning(
-                        nameof(Strings.CodeGen_Query_ConditionOperandTypeMismatch),
-                        "FindByNets",
-                        "backup_net"
+                DiagnosticExpectation
+                    .Contains(
+                        ExpectedDiagnostic.Warning(
+                            nameof(Strings.CodeGen_Query_ConditionOperandTypeMismatch),
+                            "FindByNets",
+                            "backup_net",
+                            "System.Net.IPNetwork",
+                            "@nets (IReadOnlyList<string>)",
+                            "hosts"
+                        )
                     )
-                ),
+                    // 型の名前は、生成コードに書く global:: を付けずに出す（項目の照合は語を含むかだけを見る）
+                    .Without(
+                        ExpectedDiagnostic.Warning(
+                            nameof(Strings.CodeGen_Query_ConditionOperandTypeMismatch),
+                            "global::"
+                        )
+                    ),
                 typeDialect: DialectNames.PostgreSql,
                 code: [Text_NoTypeDeclaring("FindByNetsAsync")]
             ),

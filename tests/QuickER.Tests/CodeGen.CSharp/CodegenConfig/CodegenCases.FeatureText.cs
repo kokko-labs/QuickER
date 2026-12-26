@@ -4430,6 +4430,34 @@ internal static partial class CodegenCases
                 ]
             ),
             FeatureTextRow(
+                "markdown-api-docs-namespace-qualified-types-without-global",
+                ApiDocsClass,
+                "名前空間を付けて書く型（inet の主キーと cidr の列）は、列の表と主キーの型のどちらにも、生成コードに書く global:: を付けずに出す",
+                () =>
+                {
+                    var diagram = Columns_NetworkDiagram();
+                    diagram.Entities[0].Columns[0].DataType = "inet";
+                    return diagram;
+                },
+                new CodeGenerationOptions
+                {
+                    GenerateApiDocs = true,
+                    GenerateEfCoreRepositories = true,
+                },
+                markdown:
+                [
+                    MarkdownRule.Cell(
+                        ApiDocsEnglish,
+                        "Property",
+                        "Net",
+                        "C# type",
+                        "System.Net.IPNetwork"
+                    ),
+                    MarkdownRule.ParagraphCode(ApiDocsEnglish, "System.Net.IPAddress"),
+                ],
+                typeDialect: DialectNames.PostgreSql
+            ),
+            FeatureTextRow(
                 "markdown-api-docs-japanese-only-same-as-japanese-of-both",
                 ApiDocsClass,
                 "JapaneseOnly_ContentMatchesJapaneseOfBoth",

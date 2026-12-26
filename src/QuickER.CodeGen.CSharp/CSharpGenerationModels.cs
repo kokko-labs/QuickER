@@ -291,7 +291,7 @@ internal sealed class CSharpEfCoreDbSetModel
     /// <summary>DbSet の要素となる Entity クラス名</summary>
     public required string EntityClassName { get; init; }
 
-    /// <summary>DbSet プロパティ名（Entity クラス名から "Entity" を除いた複数形風の名前）</summary>
+    /// <summary>DbSet プロパティ名（表の名前の複数形。重なるときは <c>{Entity クラス名}Set</c>）</summary>
     public required string PropertyName { get; init; }
 }
 
@@ -521,6 +521,12 @@ internal sealed class CSharpClassModel
     /// <c>DefaultDisplayName</c> の override 生成を省略するかどうか
     /// </summary>
     public required bool HasDisplayNameCollision { get; init; }
+
+    /// <summary>クラスの式に書く <c>GeneratedDisplayNames</c> の名前（<see cref="ExpressionTypeNames"/>）</summary>
+    public required string GeneratedDisplayNamesReference { get; init; }
+
+    /// <summary>クラスの式に書く <c>SqlDbType</c> の名前（<see cref="ExpressionTypeNames"/>）</summary>
+    public required string SqlDbTypeReference { get; init; }
 
     /// <summary>スカラープロパティの生成モデル一覧</summary>
     public required IReadOnlyList<CSharpPropertyModel> Properties { get; init; }
@@ -1126,10 +1132,19 @@ internal sealed class CSharpEditModelClassModel
     public string? TypedParentModelTypeName { get; init; }
 
     /// <summary>
-    /// 列由来プロパティ名が表示名解決ヘルパ（<c>GetDisplayName</c> / <c>CustomizePropertyDisplayName</c>）と衝突するため、
-    /// 表示名機構（ヘルパ・フック）を省略し、検証メッセージをプロパティ名で構築するかどうか
+    /// 列由来プロパティ名かナビゲーション名が表示名解決ヘルパ（<c>GetDisplayName</c>）と衝突するため、
+    /// 表示名機構（ヘルパ）を省略し、検証メッセージをプロパティ名で構築するかどうか
     /// </summary>
     public required bool HasDisplayNameCollision { get; init; }
+
+    /// <summary>クラスの式に書く <c>EditModelBaseCore</c> の名前（<see cref="ExpressionTypeNames"/>）</summary>
+    public required string EditModelBaseCoreReference { get; init; }
+
+    /// <summary>クラスの式に書く <c>EditModelMessages</c> の名前（<see cref="ExpressionTypeNames"/>）</summary>
+    public required string EditModelMessagesReference { get; init; }
+
+    /// <summary>クラスの式に書く <c>GeneratedDisplayNames</c> の名前（<see cref="ExpressionTypeNames"/>）</summary>
+    public required string GeneratedDisplayNamesReference { get; init; }
 
     /// <summary>
     /// VO 化されていないプロパティを 1 つ以上持つかどうか。

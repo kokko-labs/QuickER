@@ -1183,6 +1183,7 @@ internal static partial class CodegenCases
             .. Service_MemberNameCaseRows(),
             .. Service_SelfReferenceParentNameRows(),
             .. SyncMemberNameRows(),
+            .. RenamedMemberRows(),
             .. ColumnsInterfaceRows(),
         ];
 
@@ -1437,28 +1438,9 @@ internal static partial class CodegenCases
                         "SqlParameterValue",
                         "'orders'.'sql_parameter'"
                     ),
-                    (
-                        "media-type-header",
-                        "orders",
-                        "media_type_header",
-                        "MediaTypeHeaderValue",
-                        "'orders'.'media_type_header'"
-                    ),
-                    // 列の読み取り専用インターフェイスの名前 I{リポジトリ名}Columns は、同期の固定の型名 ISyncBinaryColumns とぶつかる
-                    (
-                        "sync-binary-columns",
-                        "sync_binaries",
-                        null,
-                        "ISyncBinaryColumns",
-                        "'sync_binaries'"
-                    ),
-                    (
-                        "sync-binary-columns-singular",
-                        "sync_binary",
-                        null,
-                        "ISyncBinaryColumns",
-                        "'sync_binary'"
-                    ),
+                    // Repository の基本名が空になる表（型引数を持つ型とだけぶつかる表のうち、使えない 1 つ。使える表は
+                    // CompileNameRows の compile-type-names-generic-only-*）
+                    ("empty-base-name", "entity", null, "IRepository", "'entity'"),
                 }
             )
             {

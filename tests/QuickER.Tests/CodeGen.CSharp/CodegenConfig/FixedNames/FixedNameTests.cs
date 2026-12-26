@@ -20,7 +20,8 @@ internal sealed record FixedNameRow(FixedNameConfig Config, FixedNameSheet Sheet
 /// <remarks>
 /// <para>
 /// ランタイムを生成物に含める形はコンパイルが重いので、普段は射影の結果型を持つ図の 1 行だけにする（利用者の名前空間に置く型が、
-/// ランタイムの中の単純名と名前空間の先頭の語を隠す形は、結果型だけが作る）。名前と出どころの組は、普段の行がどれも全部流す。
+/// ランタイムの中の単純名と名前空間の先頭の語を隠す形は、結果型だけが作る）。PostgreSQL の図は、配列の列の初期値を持つエンティティの
+/// メンバーだけが SQL Server の図と違うので、普段は列の図の 1 行だけにする。名前と出どころの組は、SQL Server の普段の行がどれも全部流す。
 /// </para>
 /// <para>
 /// クラスの MemberData の和が行とちょうど一致することは <see cref="FixedNameGridTests.Parts_CoverEveryRowOnce"/> が確かめる。
@@ -36,16 +37,23 @@ internal static class FixedNameParts
         select new FixedNameRow(config, sheet),
     ];
 
-    /// <summary>普段の行（ランタイムを含めない構成 × 図の全部と、含める構成 × 結果型を持つ図の 1 つ）</summary>
+    /// <summary>
+    /// 普段の行（SQL Server の図は、ランタイムを含めない構成 × 図の全部と、含める構成 × 結果型を持つ図の 1 つ。PostgreSQL の図は 1 つ）
+    /// </summary>
     public static IReadOnlyList<FixedNameRow> Regular { get; } =
     [
         .. All.Where(row =>
-            !row.Config.HasInlineRuntime
-            || row
-                is {
-                    Sheet: FixedNameSheet.Queries,
-                    Config: { HasSync: false, HasValueObjects: false }
-                }
+            row switch
+            {
+                { Config: { Dialect: not DialectNames.SqlServer } config } => config.HasValueObjects
+                    && row.Sheet == FixedNameSheet.Columns,
+                { Config.HasInlineRuntime: true } => row
+                    is {
+                        Sheet: FixedNameSheet.Queries,
+                        Config: { HasSync: false, HasValueObjects: false }
+                    },
+                _ => true,
+            }
         ),
     ];
 
@@ -119,8 +127,8 @@ public sealed class FixedNameGridTests
         foreach (var config in FixedNameConfig.All)
         {
             var result = CodegenRunner.Generate(
-                FixedNameGrid.Diagram([]).Diagram,
-                DialectNames.SqlServer,
+                FixedNameGrid.Diagram([], config.Dialect).Diagram,
+                config.Dialect,
                 FixedNameGrid.Options(config)
             );
             var declarations = result
@@ -460,6 +468,64 @@ public sealed class FixedNameTestsPart17
     )]
     [MemberData(nameof(RowIds))]
     public void Row_RefusesOrCompiles(string id) => FixedNameParts.Run(id);
+}
+
+/// <summary>普段の行の 18 個目（<see cref="FixedNameParts"/>）</summary>
+public sealed class FixedNameTestsPart18
+{
+    /// <summary>このクラスが受け持つ行</summary>
+    public static TheoryData<string> RowIds() => FixedNameParts.RegularIds(17);
+
+    [Theory(
+        DisplayName = "[生成の構成/名前] 名前と出どころの組は、宣言した組だけを断り、ほかは警告 0 でコンパイルが通る"
+    )]
+    [MemberData(nameof(RowIds))]
+    public void Row_RefusesOrCompiles(string id) => FixedNameParts.Run(id);
+}
+
+/// <summary>名前空間の途中の語（<see cref="FixedNameNamespaces"/>）の行（構成ごと）</summary>
+public sealed class FixedNameNamespaceTests
+{
+    /// <summary>構成の名前</summary>
+    public static TheoryData<string> Configs() =>
+        new(FixedNameConfig.All.Select(config => config.Name));
+
+    [Theory(
+        DisplayName = "[生成の構成/名前] 名前空間の途中の語が修飾名の先頭の語と同じでも、警告 0 でコンパイルが通る"
+    )]
+    [MemberData(nameof(Configs))]
+    public void Namespace_Compiles(string name) =>
+        FixedNameNamespaces.Run(FixedNameConfig.All.Single(config => config.Name == name));
+}
+
+/// <summary>型を隠す名前を、名前空間の分かれる出力の形で流す行（<see cref="FixedNameLayouts"/>。構成ごと）</summary>
+public sealed class FixedNameLayoutTests
+{
+    /// <summary>構成の名前</summary>
+    public static TheoryData<string> Configs() =>
+        new(FixedNameConfig.All.Select(config => config.Name));
+
+    [Theory(
+        DisplayName = "[生成の構成/名前] 型を隠す名前の列・表・ナビゲーションは、分割と層別の出力でも、警告 0 でコンパイルが通る"
+    )]
+    [MemberData(nameof(Configs))]
+    public void Layout_Compiles(string name) =>
+        FixedNameLayouts.Run(FixedNameConfig.All.Single(config => config.Name == name));
+
+    [Fact(
+        DisplayName = "[生成の構成/名前] 出力の形で流す組は、型を隠す名前の全部を、列か表のどちらかで含む"
+    )]
+    public void Cases_CoverEveryHideableName() =>
+        FixedNameConfig
+            .All.SelectMany(config =>
+                new[] { FixedNameSheet.Columns, FixedNameSheet.Tables }.SelectMany(sheet =>
+                    FixedNameLayouts.CasesOf(config, sheet)
+                )
+            )
+            .Select(entry => entry.Name.Identifier)
+            .Where(FixedNameHidingTests.HideableNames.Contains)
+            .Should()
+            .Contain(FixedNameHidingTests.HideableNames);
 }
 
 /// <summary>rowid の別名の名前の列（<see cref="FixedNameRowIds"/>）を SQLite で動かす行</summary>

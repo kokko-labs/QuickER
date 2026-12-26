@@ -119,7 +119,7 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
 - **配列列と inet の列は EditModel・Mapper・VO に載せない（`IsExcludedFromEditModel`）**：既定の構成で CS0029、VO の等値が参照比較になる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.edit-model.md`「配列列と inet の列」
 
 #### 列のインターフェイス（I{表}Columns）
-- **EditModel を生成するとき表ごとに出す `I{表}Columns` は EditModel に載る列だけを持ち、Entity は NOT NULL の値型の列だけを公開でなく `[Column]` の無い明示的な実装で満たす**：公開か `[Column]` 付きにすると EF Core・JSON・ランタイムの列の集合に同じ列が 2 つ入る。名前は型の名簿に入るので、`sync_binary`・`sync_binaries` の表は構成に依らず断る。→ `src/QuickER.CodeGen.CSharp/CLAUDE.edit-model.md`「列のインターフェイス（I{表}Columns）」
+- **EditModel を生成するとき表ごとに出す `I{表}Columns` は EditModel に載る列だけを持ち、Entity は NOT NULL の値型の列だけを公開でなく `[Column]` の無い明示的な実装で満たす**：公開か `[Column]` 付きにすると EF Core・JSON・ランタイムの列の集合に同じ列が 2 つ入る。名前は型の名簿に入り、ほかの表の型とぶつかれば構成に依らず断る。→ `src/QuickER.CodeGen.CSharp/CLAUDE.edit-model.md`「列のインターフェイス（I{表}Columns）」
 
 ### インメモリのシード値
 - **インメモリのシード値は列の型でなく役割から作り、主キーが 1 列でない表とそれを直接・間接に参照する表には入れない**：一意制約が重複したストアができて更新が必ず失敗し、複合主キーの表で既定の `AddGeneratedInMemoryRepositories()` が起動時に投げる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.edit-model.md`「インメモリのシード値」
@@ -133,7 +133,13 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
 - **生成型名の名簿は実際の出力と一致し続ける**：DTO の型名がコンパイルできない出力になる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「生成型名・メンバー名のぶつかり」「型名の名簿」
 
 #### 型名のぶつかりを生成時に止める
-- **テーブル・列から決まる型名のぶつかりは `GeneratedTypeNames.Analyze` が名指しで止める（型名は Ordinal・ルート名だけ大小無視）**：→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「型名のぶつかりを生成時に止める」
+- **テーブル・列から決まる型名のぶつかりは `GeneratedTypeNames.Analyze` が名指しで止める（型名は Ordinal・ルート名だけ大小無視。表から作る名前は、総称型しか無い固定の名前とは重なってよい）**：→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「型名のぶつかりを生成時に止める」
+
+#### docs の生成が断る名前の表
+- **docs の「生成が断る名前」の 2 つの表は、名前を置いた図を生成へ流して出た診断と一致し、断る条件（同期・一意制約・子テーブルなど）も同じ**：断る名前か条件を変えて表を直さないと、使える名前を避けさせるか、使えない名前を付けさせる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「docs の生成が断る名前の表」
+
+#### 修飾名は global:: から書く
+- **生成コードの修飾名（`System.`・`Microsoft.`・`QuickER.`）は、using・`cref`・型マッパーの型名も含めて `global::` から書く**：付けないと、利用者の名前空間の途中の語 `System` や同じ名前の結果型に当たり、診断 0 のままコンパイルできない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「修飾名は global:: から書く」
 
 #### エンティティのメンバー名の大文字小文字
 - **メンバー名の大文字小文字だけの違いは構成に依らず生成時エラー**：JSON の設定が大小無視のため実行時に型の情報が組めない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「エンティティのメンバー名の大文字小文字」
@@ -142,11 +148,24 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
 #### 同期の記述子の一覧のメンバー名
 - **同期を生成するとき、表の記述子のプロパティ名（リポジトリ名）が `GeneratedSyncTables` の固定のメンバー（`All`）か object から継ぐメンバーと同じになる表は生成時エラーで名指しする**：診断 0 のまま、表 `all`・`alls` は CS0102 でコンパイルできず、`to_string` などは CS0108 の警告を出す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「同期の記述子の一覧のメンバー名」
 
+#### 式に書く型の名前
+- **図の名前のメンバーを持つクラス（エンティティ・EditModel・`GeneratedSyncTables`）の式に書く型の名前は `ExpressionTypeNames` を通し、同じ名前のメンバーがあるときだけ `global::` で修飾する**：単純名で書くと、列 `convert`・表 `guid` がある図で型でなくメンバーに束縛され、診断 0 のままコンパイルできない。いつも修飾すると、ぶつからない図の生成物まで変わる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「式に書く型の名前（ExpressionTypeNames）」
+
+#### DbSet と表示名のぶつかり
+- **DbSet の名前が重なる表は 1 つだけが元の名前を使い、ほかは `{エンティティのクラス名}Set` にして警告で名指しする。どれが使うかは図の並びでなく表の名前で決め、重ならない表の名前は変えない**：断らずに放ると CS0102 になり、並びで決めると並べ替えただけで利用者のコードが壊れる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「DbSet の名前」
+- **ナビゲーションの名前が `GetDisplayName` と同じ EditModel は、そのヘルパを出す構成でだけ表示名の仕組みを省いて警告する**：省かないと CS0102 でコンパイルできず、いつも見ると、何も変わらない値オブジェクトの構成で誤った警告が出る。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「EditModel の表示名の仕組みの省略」
+
+#### 結果型のフィールドが隠す object のメンバー
+- **射影の結果型のフィールドが object のメンバー（`ToString`・`Equals` など）と同じ名前なら、断らずに `new` を付けて宣言する**：付けないと警告 CS0108 が出て、警告をエラーにするプロジェクトでビルドが止まる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「結果型のフィールドが隠す object のメンバー」
+
 #### ナビゲーション名と外部キーの重複
 - **ナビゲーション名は重なるときだけ役割名へ付け直し（自己参照の親参照はいつも外部キーの列の役割名で、重なるときだけ表の単数形を足す）、同じ列ペアの外部キー重複は生成前に止める**：付け直す範囲を広げると、利用者のコードが使っている名前が変わる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「ナビゲーション名と外部キーの重複」
 
 ### 同期の対象の判定
 - **同期の支援の生成が同期する表は `IsSyncEligibleTable` の 1 つで決め（主キーが 1 列・スキーマ修飾でない・図の同期の対象にしない印が無い）、印の表は記述子もトリガーも持たないが参照元には数え、同期する表が DB の外部キーで印の表を参照すれば Warning で名指しする**：判定を写すと記述子の無い表を数えて検査が通り、同期の無い生成物ができる。参照元に数えないと、洗い替えが範囲の外の行を巻き添えで消す。→ `src/QuickER.CodeGen.CSharp/CLAUDE.relations.md`「同期の対象の判定」
+
+### 同期の主キーの型
+- **同期する表の主キーは、キーのテキスト形を持つ型（`HasSyncKeyText` の一覧）だけを受け、配列・`IPAddress`・`IPNetwork` は生成時エラーで名指しする**：既定の腕へ流すと、診断がエラー 0 のまま記述子がコンパイルできない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.relations.md`「同期の主キーの型」
 
 ### グラフ保存が辿る子と論理の制約の印
 - **グラフ保存が辿る子かは `NavigationInfo.IsGraphSaveChild` の 1 か所だけが決め（属性の `Cascade`・EditModel・`IncludeGraph()` の閉包・OpenAPI の子が読む）、型付き `ParentModel` が数える親はその親の側の `IsGraphSaveParent` で決め、論理の制約は属性の `IsLogical = true` で書き、C# リバースは両方の印をリテラルだけから読み戻す**：写すと EditModel が保存しない子を編集できるように見せるか、`IncludeGraph()` が保存しない子を読み、印のある親を数えると所有する親とマスタ参照を持つ子に型付き版が出ず、リバースが印を落とすと取り込み直すたびに印が消える。→ `src/QuickER.CodeGen.CSharp/CLAUDE.relations.md`「グラフ保存が辿る子と論理の制約の印」

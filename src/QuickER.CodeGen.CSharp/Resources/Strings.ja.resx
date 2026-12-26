@@ -188,13 +188,16 @@
     <value>エンティティ '{0}'（テーブル '{1}'）は列由来プロパティ名が DisplayName と衝突するため、DefaultDisplayName の override 生成を省略しました（表示名はクラス名へフォールバックします）。</value>
   </data>
   <data name="CodeGen_Warning_EditModelDisplayNameCollision" xml:space="preserve">
-    <value>EditModel '{0}'（テーブル '{1}'）は列由来プロパティ名が表示名解決ヘルパ GetDisplayName と衝突するため、表示名機構の生成を省略し、検証メッセージは従来どおりプロパティ名で構築します。</value>
+    <value>EditModel '{0}'（テーブル '{1}'）は列かリレーションから決まるプロパティ名が表示名解決ヘルパ GetDisplayName と衝突するため、表示名機構の生成を省略し、検証メッセージは従来どおりプロパティ名で構築します。</value>
   </data>
   <data name="CodeGen_Warning_RepositorySingleKeyOnly" xml:space="preserve">
     <value>テーブル '{0}' の Repository は単一主キーのみ対応のため生成をスキップしました。</value>
   </data>
   <data name="CodeGen_Warning_EfCoreKeylessTableExcluded" xml:space="preserve">
     <value>テーブル '{0}' には主キーがないため、EF Core の DbContext から除外しました（EF Core はマップされる全エンティティ型にキーを要求します。DbSet は生成されず、このテーブルへのナビゲーションは無視されます）。</value>
+  </data>
+  <data name="CodeGen_Warning_EfCoreDbSetRenamed" xml:space="preserve">
+    <value>テーブル '{0}' の DbSet の名前は、'{1}' がほかの DbSet か QuickErDbContext のメンバーと重なるため、'{2}' にしました。</value>
   </data>
   <data name="CodeGen_Warning_EfCoreNonUniquePrincipalColumn" xml:space="preserve">
     <value>外部キー {0}.{1} → {2}.{3} の参照先の列は、'{2}' の主キーでも 1 列の一意制約でもありません。EF Core は参照先の列を一意（代替キー）とみなすので、同じ値を持つ '{2}' の行を 2 つ追跡すると失敗します。'{2}.{3}' に一意制約を付けるか、主キーを参照してください。</value>
@@ -243,6 +246,9 @@
   </data>
   <data name="CodeGen_ListSeparator" xml:space="preserve">
     <value>、</value>
+  </data>
+  <data name="CodeGen_Error_SyncUnsupportedPrimaryKeyType" xml:space="preserve">
+    <value>テーブル '{0}' は同期できません。主キー '{1}' の型 {2} は、同期のキーとして扱えません。主キーを別の型にするか、図でこのテーブルを同期の対象から外してください。</value>
   </data>
   <data name="CodeGen_Error_SyncSupportRequiresDialects" xml:space="preserve">
     <value>同期支援は Repository の生成方言が 'sqlserver'（サーバー）と 'sqlite'（ローカル）のちょうど 2 つであることを要求します。現在の指定は '{0}' です。</value>

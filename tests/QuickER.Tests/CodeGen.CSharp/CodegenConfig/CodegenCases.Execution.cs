@@ -217,6 +217,18 @@ internal static partial class CodegenCases
                 DialectNames.SqlServer,
                 [CodegenProbe.SyncKeyText]
             ),
+            // 主キーの型の全部は列の型 × 列の役割の総当たり（同期の構成）が見る。ここは子の列だけがテキスト形を持たない形
+            ExecutionRow(
+                "probe-sync-key-text-parent-reference-without-key-text",
+                "主キーでない列（inet・配列）が型の違う論理の外部キーで同期の表を参照する図は、その参照を親参照に出さずにコンパイルできる",
+                ExecutionSyncUntextedReferenceDiagram,
+                SyncFixtureDefinition.Options with
+                {
+                    GenerateRemoteServices = false,
+                },
+                DialectNames.PostgreSql,
+                [CodegenProbe.SyncKeyText]
+            ),
         ];
 
     /// <summary>実行の行を組む（直接の入口・診断はエラーなしの包含が既定）</summary>
@@ -797,6 +809,52 @@ internal static partial class CodegenCases
                 },
             }
         );
+        return diagram;
+    }
+
+    /// <summary>キーのテキスト形を持たない型の列が、整数の主キーを論理の外部キーで参照する図</summary>
+    private static ErDiagram ExecutionSyncUntextedReferenceDiagram()
+    {
+        static Column Of(string name, string type, bool key = false) =>
+            new()
+            {
+                Name = name,
+                DataType = type,
+                IsPrimaryKey = key,
+                IsNullable = !key,
+            };
+
+        var parent = new Entity { TableName = "hosts", Columns = { Of("host_id", "int", true) } };
+        var child = new Entity
+        {
+            TableName = "notes",
+            Columns =
+            {
+                Of("note_id", "int", true),
+                Of("address", "inet"),
+                Of("numbers", "integer[]"),
+            },
+        };
+        var diagram = new ErDiagram
+        {
+            TargetDbms = DialectNames.PostgreSql,
+            Entities = { parent, child },
+        };
+
+        foreach (var column in child.Columns.Skip(1))
+        {
+            diagram.Relationships.Add(
+                new Relationship
+                {
+                    Type = RelationshipType.OneToMany,
+                    IsLogical = true,
+                    SourceEntityId = parent.Id,
+                    TargetEntityId = child.Id,
+                    ColumnPairs = [new(parent.Columns[0].Id, column.Id)],
+                }
+            );
+        }
+
         return diagram;
     }
 

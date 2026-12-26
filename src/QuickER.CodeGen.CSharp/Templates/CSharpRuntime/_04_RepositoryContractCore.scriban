@@ -496,8 +496,8 @@ public interface IRepositoryCore<TEntity, TKey> : IRemoteRepositoryCore<TEntity,
     /// <para>
     /// When the result is <c>null</c> / <see cref="DBNull"/>, returns <c>default(TResult)</c>. When the type does not match
     /// <typeparamref name="TResult"/>, it performs a best-effort conversion with
-    /// <see cref="System.Convert.ChangeType(object, System.Type, System.IFormatProvider)"/>
-    /// (<see cref="System.Globalization.CultureInfo.InvariantCulture"/>), throwing a descriptive exception when it cannot convert.
+    /// <see cref="global::System.Convert.ChangeType(object, global::System.Type, global::System.IFormatProvider)"/>
+    /// (<see cref="global::System.Globalization.CultureInfo.InvariantCulture"/>), throwing a descriptive exception when it cannot convert.
     /// </para>
     /// </remarks>
     /// <param name="sql">A SELECT statement that returns a single value (for example, <c>SELECT COUNT(*) ...</c>).</param>
@@ -547,7 +547,7 @@ public partial interface ISqlExecutor
     /// <b>Single-value mode</b>: when <typeparamref name="TResult"/> (Nullable is judged by its underlying type) is primitive / enum /
     /// string / decimal / DateTime / DateTimeOffset / TimeSpan / Guid / byte[]{{ if generate_value_objects }} / a value object (IValueObjectCore implementation){{ end }},
     /// the <b>first column</b> of each row is converted and returned (DBNull becomes <c>default</c>). Conversion uses the same
-    /// Nullable-aware <see cref="System.Convert.ChangeType(object, System.Type, System.IFormatProvider)"/> as the scalar methods.
+    /// Nullable-aware <see cref="global::System.Convert.ChangeType(object, global::System.Type, global::System.IFormatProvider)"/> as the scalar methods.
     /// </para>
     /// <para>
     /// <b>DTO mode</b>: any other type requires a public parameterless constructor (positional records are not supported). Result
@@ -588,7 +588,7 @@ public partial interface ISqlExecutor
     /// <remarks>
     /// When the result is <c>null</c> / <see cref="DBNull"/>, returns <c>default(TResult)</c>. When the type does not match,
     /// it performs a best-effort conversion with
-    /// <see cref="System.Convert.ChangeType(object, System.Type, System.IFormatProvider)"/> (<see cref="System.Globalization.CultureInfo.InvariantCulture"/>),
+    /// <see cref="global::System.Convert.ChangeType(object, global::System.Type, global::System.IFormatProvider)"/> (<see cref="global::System.Globalization.CultureInfo.InvariantCulture"/>),
     /// throwing a descriptive exception when it cannot convert.
     /// </remarks>
     /// <param name="sql">A SELECT statement that returns a single value (for example, <c>SELECT COUNT(*) ...</c>).</param>
@@ -1318,7 +1318,7 @@ public interface ISaveHookRegistry
     {
         var hookType = typeof(ISaveHook<>).MakeGenericType(entityType);
         var enumerableType = typeof(IEnumerable<>).MakeGenericType(hookType);
-        var resolved = (System.Collections.IEnumerable?)_serviceProvider.GetService(enumerableType);
+        var resolved = (global::System.Collections.IEnumerable?)_serviceProvider.GetService(enumerableType);
 
         if (resolved is null)
         {
@@ -1578,15 +1578,15 @@ public sealed class SqlConnectionFactory : ISqlConnectionFactory
             : defaultTimeoutSeconds * 1000;
 
     /// <summary>Sets the busy timeout on the connection that has just opened.</summary>
-    private void ApplyBusyTimeout(object? sender, System.Data.StateChangeEventArgs e)
+    private void ApplyBusyTimeout(object? sender, global::System.Data.StateChangeEventArgs e)
     {
-        if (e.CurrentState != System.Data.ConnectionState.Open || e.OriginalState == System.Data.ConnectionState.Open)
+        if (e.CurrentState != global::System.Data.ConnectionState.Open || e.OriginalState == global::System.Data.ConnectionState.Open)
         {
             return;
         }
 
         using var command = (({{ sql_connection_type }})sender!).CreateCommand();
-        command.CommandText = "PRAGMA busy_timeout = " + _busyTimeoutMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        command.CommandText = "PRAGMA busy_timeout = " + _busyTimeoutMilliseconds.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
         command.ExecuteNonQuery();
     }
 
@@ -1623,14 +1623,14 @@ public sealed class ObservedSqlConnectionFactory : ISqlConnectionFactory
     private readonly ISqlConnectionFactory _inner;
 
     /// <summary>The handler added to every connection's <c>StateChange</c> event.</summary>
-    private readonly System.Data.StateChangeEventHandler _onStateChange;
+    private readonly global::System.Data.StateChangeEventHandler _onStateChange;
 
     /// <summary>Creates the factory over the one it wraps and the handler to add to every connection.</summary>
     /// <param name="inner">The factory that creates the connections.</param>
     /// <param name="onStateChange">The handler that sees every state change of the connections.</param>
     public ObservedSqlConnectionFactory(
         ISqlConnectionFactory inner,
-        System.Data.StateChangeEventHandler onStateChange
+        global::System.Data.StateChangeEventHandler onStateChange
     )
     {
         ArgumentNullException.ThrowIfNull(inner);
@@ -1714,7 +1714,7 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
     {
         var connection = _connectionFactory.CreateConnection();
 
-        if (connection.State != System.Data.ConnectionState.Closed)
+        if (connection.State != global::System.Data.ConnectionState.Closed)
         {
             connection.Dispose();
             throw new InvalidOperationException(
@@ -2558,7 +2558,7 @@ public static class SqlServerSchemaBootstrap
     /// literals, quoted identifiers and comments are left alone, and <c>@name</c> (a database link) is never a marker.
     /// </para>
     /// <para>
-    /// A collection value (any <see cref="System.Collections.IEnumerable"/> but <see cref="string"/> and
+    /// A collection value (any <see cref="global::System.Collections.IEnumerable"/> but <see cref="string"/> and
     /// <see cref="byte"/>[]) is expanded for IN: every <c>@name</c> token in the SQL is rewritten to the per-element names
     /// <c>@name0, @name1, ...</c>, each element bound on its own. Reference it inside parentheses, as in <c>IN (@name)</c>.
     /// When one of those names is already taken - by another property, by a token in the SQL (such as a local variable
@@ -2639,7 +2639,7 @@ public static class SqlServerSchemaBootstrap
             var elementType = CollectionElementType(values[index]!.GetType());
             var elements = new List<object?>();
 
-            foreach (var item in (System.Collections.IEnumerable)values[index]!)
+            foreach (var item in (global::System.Collections.IEnumerable)values[index]!)
             {
                 elements.Add({{ if generate_value_objects }}SqlParameterValue.Unwrap(item){{ else }}item{{ end }});
             }
@@ -2699,7 +2699,7 @@ public static class SqlServerSchemaBootstrap
 
     /// <summary>Whether the value is a collection subject to IN expansion (string / byte[] are treated as single values)</summary>
     private static bool IsCollectionParameter(object? value) =>
-        value is System.Collections.IEnumerable && value is not string && value is not byte[];
+        value is global::System.Collections.IEnumerable && value is not string && value is not byte[];
 
     /// <summary>
     /// The prefix of a collection's element names: the collection's name, followed by as many underscores as it takes for
@@ -3071,7 +3071,7 @@ public static class SqlServerSchemaBootstrap
 /// is a statement inside the call's transaction before its COMMIT, which is not run through <see cref="RunAsync{TResult}"/>.
 /// </para>
 /// <para>
-/// A connection that enlists in an ambient <see cref="System.Transactions.TransactionScope"/> (one is current when the
+/// A connection that enlists in an ambient <see cref="global::System.Transactions.TransactionScope"/> (one is current when the
 /// connection opens, and the connection string's <c>Enlist</c> is on, as it is by default) commits nothing of its own: the
 /// scope decides, so its failures are not wrapped. The decision is taken when the connection opens, because that is when
 /// SqlClient enlists.
@@ -3095,7 +3095,7 @@ internal static class DirectWriteOutcome
 {{~ if repository_dialect == "sqlserver" ~}}
         // Read before the open, on the thread that opens: SqlClient enlists in the transaction current at that moment
         var enlists =
-            System.Transactions.Transaction.Current is not null
+            global::System.Transactions.Transaction.Current is not null
             && new SqlConnectionStringBuilder(connection.ConnectionString).Enlist;
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return !enlists;

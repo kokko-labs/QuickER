@@ -188,13 +188,16 @@
     <value>Entity '{0}' (table '{1}') has a column-derived property name that collides with DisplayName, so the DefaultDisplayName override was not generated and the display name falls back to the class name.</value>
   </data>
   <data name="CodeGen_Warning_EditModelDisplayNameCollision" xml:space="preserve">
-    <value>EditModel '{0}' (table '{1}') has a column-derived property name that collides with the display-name helper GetDisplayName, so the display-name mechanism was not generated and validation messages use property names as before.</value>
+    <value>EditModel '{0}' (table '{1}') has a property name, derived from a column or a relationship, that collides with the display-name helper GetDisplayName, so the display-name mechanism was not generated and validation messages use property names as before.</value>
   </data>
   <data name="CodeGen_Warning_RepositorySingleKeyOnly" xml:space="preserve">
     <value>The Repository for table '{0}' supports single primary keys only, so its generation was skipped.</value>
   </data>
   <data name="CodeGen_Warning_EfCoreKeylessTableExcluded" xml:space="preserve">
     <value>Table '{0}' has no primary key, so it was excluded from the EF Core DbContext (EF Core requires a key on every mapped entity type; no DbSet is generated and navigations to this table are ignored).</value>
+  </data>
+  <data name="CodeGen_Warning_EfCoreDbSetRenamed" xml:space="preserve">
+    <value>The DbSet of table '{0}' was named '{2}' because another DbSet or a member of QuickErDbContext already uses the name '{1}'.</value>
   </data>
   <data name="CodeGen_Warning_EfCoreNonUniquePrincipalColumn" xml:space="preserve">
     <value>The foreign key {0}.{1} → {2}.{3} refers to a column that is neither the primary key of '{2}' nor the only column of a unique constraint. EF Core treats the referenced column as unique (an alternate key), so tracking two rows of '{2}' with the same value fails. Give '{2}.{3}' a unique constraint, or refer to the primary key.</value>
@@ -243,6 +246,9 @@
   </data>
   <data name="CodeGen_ListSeparator" xml:space="preserve">
     <value>, </value>
+  </data>
+  <data name="CodeGen_Error_SyncUnsupportedPrimaryKeyType" xml:space="preserve">
+    <value>Table '{0}' cannot be synchronized: its primary key '{1}' has the type {2}, which cannot be used as a synchronization key. Give the primary key another type, or exclude the table from synchronization in the diagram.</value>
   </data>
   <data name="CodeGen_Error_SyncSupportRequiresDialects" xml:space="preserve">
     <value>Sync support requires exactly the two repository dialects 'sqlserver' (the server) and 'sqlite' (the local database); the current selection is '{0}'.</value>

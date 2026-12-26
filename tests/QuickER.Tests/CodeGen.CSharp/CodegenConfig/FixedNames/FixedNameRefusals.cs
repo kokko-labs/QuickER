@@ -57,21 +57,29 @@ internal static class FixedNameRefusals
                         or "default_display_name"
                         or "edit_model_columns"
                         or "end_edit_core"
-                        or "get_next"
-                        or "get_previous"
-                        or "move_core"
                         or "on_begin_edit"
                         or "on_cancel_edit"
                         or "on_cancel_edit_core"
                         or "on_end_edit"
                         or "on_validate"
-                        or "parent_collection"
                         or "register_children"
                         or "uniqueness_constraints"
                         or "validate_self"
                         or "validate_uniqueness_async",
             nameof(Strings.CodeGen_Error_GeneratedMemberNameCollision),
             "EditModel のクラス自身が同じ名前のメンバーを宣言するので、2 つ目の宣言になる",
+            MemberSection
+        ),
+        new(
+            (_, entry) =>
+                IsMemberOfHolder(entry)
+                && Snake(entry)
+                    is "get_next"
+                        or "get_previous"
+                        or "move_core"
+                        or "parent_collection",
+            nameof(Strings.CodeGen_Error_GeneratedMemberNameCollision),
+            "EditModel の基底 EditModelBase<TSelf> が宣言する、一覧の中の位置のヘルパーを隠す（隠してもコンパイルは通るが、利用者のコードが列を読む）",
             MemberSection
         ),
         new(
@@ -94,34 +102,21 @@ internal static class FixedNameRefusals
             MemberSection
         ),
         new(
-            (_, entry) =>
-                entry
-                    is {
-                        Source: FixedNameSource.Column,
-                        Text: "media_type_header" or "sql_parameter"
-                    },
+            (_, entry) => entry is { Source: FixedNameSource.Column, Text: "sql_parameter" },
             nameof(Strings.CodeGen_Error_GeneratedTypeNameReserved),
-            "値オブジェクトの型が、生成コードが単純名で使う型（MediaTypeHeaderValue・SqlParameterValue）と同じ名前になる。オプションで判定を変えない",
+            "値オブジェクトの型が、ランタイムの型 SqlParameterValue と同じ名前になる。オプションで判定を変えない",
             TypeNameSection
         ),
         new(
-            (_, entry) =>
-                IsTable(
-                    entry,
-                    "ef_core",
-                    "http_remote",
-                    "i",
-                    "i_remote",
-                    "in_memory",
-                    "raw_sql",
-                    "raw_sql_mapper",
-                    "remote",
-                    "sql_server",
-                    "sqlite",
-                    "sync_binary"
-                ),
+            (_, entry) => IsTable(entry, "entity"),
             nameof(Strings.CodeGen_Error_GeneratedTypeNameReserved),
-            "表の Mapper・Repository・列のインターフェイスが、ランタイムか固定の生成物の型と同じ名前になる",
+            "末尾の Entity を外した Repository の基本名が空になり、名前から作るメンバーが識別子にならない",
+            TypeNameSection
+        ),
+        new(
+            (_, entry) => IsTable(entry, "raw_sql", "raw_sql_mapper"),
+            nameof(Strings.CodeGen_Error_GeneratedTypeNameReserved),
+            "表の Mapper が、ランタイムの型 RawSqlMapper（型引数を持たない）と同じ名前になる",
             TypeNameSection
         ),
         new(
@@ -212,6 +207,12 @@ internal static class FixedNameRefusals
             ResultTypeSection
         ),
         new(
+            (_, entry) => entry is { Source: FixedNameSource.ResultType, Text: "_" or "notnull" },
+            nameof(Strings.CodeGen_Query_InvalidResultTypeName),
+            "同じ名前空間の生成コードが書く、値を捨てる _ と型引数の制約の notnull を、C# がその型と読む",
+            ResultTypeSection
+        ),
+        new(
             (_, entry) => IsResultTypeIn(entry, GeneratedFixedTypeNames.Runtime),
             nameof(Strings.CodeGen_Query_ReservedResultTypeName),
             "ランタイムが宣言する型と重なる（ランタイムを生成物に含める構成では 2 つ目の宣言になる）",
@@ -230,10 +231,10 @@ internal static class FixedNameRefusals
             ResultTypeSection
         ),
         new(
-            (_, entry) =>
+            (config, entry) =>
                 entry.Source == FixedNameSource.ResultType
                 && (
-                    entry.Text == "ZcodeValue"
+                    FixedNameContext.ValueObjectTypesOf(config.Dialect).Contains(entry.Text)
                     || FixedNameLevels.TableTemplates.Any(template =>
                         entry.Text == template.Replace("{0}", "Zwidget")
                     )

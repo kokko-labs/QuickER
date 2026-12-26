@@ -52,7 +52,7 @@
 namespace {{ namespace_name }}
 {
 {{~ if block_usings.size > 0 ~}}
-{{ for u in block_usings }}    using {{ u }};
+{{ for u in block_usings }}    using global::{{ u }};
 {{ end ~}}
 {{~ end ~}}
 {{~ else ~}}
@@ -134,18 +134,18 @@ public sealed class NavigationReferenceAttribute : Attribute
 /// </remarks>
 public static class NavigationJson
 {
-    /// <summary>A <see cref="System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/> modifier that reads and writes every [NavigationReference] property.</summary>
+    /// <summary>A <see cref="global::System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver"/> modifier that reads and writes every [NavigationReference] property.</summary>
     /// <param name="typeInfo">The contract of one type.</param>
-    public static void IncludeNavigationProperties(System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
+    public static void IncludeNavigationProperties(global::System.Text.Json.Serialization.Metadata.JsonTypeInfo typeInfo)
     {
-        if (typeInfo.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object)
+        if (typeInfo.Kind != global::System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object)
         {
             return;
         }
 
         foreach (
             var property in typeInfo.Type.GetProperties(
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance
+                global::System.Reflection.BindingFlags.Public | global::System.Reflection.BindingFlags.Instance
             )
         )
         {

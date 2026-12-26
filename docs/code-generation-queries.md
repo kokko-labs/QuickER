@@ -337,6 +337,7 @@ Removing that column or its table does not change the query: the GUI status bar 
 
 The result type name of a projection becomes a class in the generated namespace, so it must not collide with another type there.
 QuickER refuses a name that is a generated class or interface (`OrderEntity`, `IOrderRepository`, a value object such as `AmountValue`), a runtime type, or a library type the generated code uses by its simple name (`Task`, `Expression`, and the like).
+It also refuses `_` and `notnull`, which C# gives a meaning of their own where the generated code uses them.
 The error names the query and the type.
 The GUI's query definition dialog and `set_query` run the same check before saving.
 

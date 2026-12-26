@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.CodeGen.CSharp;
 using QuickER.Tests.TestSupport;
+using QuickER.Tests.TestSupport.ValuePools;
 
 namespace QuickER.Tests.CodeGen.CSharp.CodegenConfig.Judges;
 
@@ -798,17 +799,112 @@ internal static class Probes
 
     // ===== 同期のキーのテキスト =====
 
-    /// <summary>
-    /// decimal のキーの往復と指数表記の読み取り（値・書く形・指数表記の形）
-    /// </summary>
-    private static readonly (decimal Value, string Text, string Exponent)[] DecimalKeySamples =
-    [
-        (0.000001m, "0.000001", "1E-06"),
-        (-0.000001m, "-0.000001", "-1E-06"),
-        (0.0000000000000000000000000001m, "0.0000000000000000000000000001", "1E-28"),
-        (1.5m, "1.5", "1.5"),
-        (100m, "100", "100"),
-    ];
+    /// <summary>decimal のキーの見本（書く形と、同じ値の指数表記の形）</summary>
+    /// <param name="Value">値</param>
+    /// <param name="Text">キーのテキスト形</param>
+    /// <param name="Exponent">指数表記の形</param>
+    private sealed record DecimalKeySample(decimal Value, string Text, string Exponent);
+
+    /// <summary>キーの列の大きさ（図の型の表記から。表記に無いものは null）</summary>
+    /// <param name="Length">文字列・バイナリの長さ</param>
+    /// <param name="Precision">decimal の全体の桁か、日時の小数秒の桁</param>
+    /// <param name="Scale">decimal の小数の桁</param>
+    private sealed record KeyColumnSize(int? Length, int? Precision, int? Scale)
+    {
+        /// <summary>主キーの列の <c>[DbColumnMeta]</c> の表記（<c>decimal(18,4)</c>・<c>string(50)</c> など）から読む</summary>
+        /// <param name="entityType">エンティティの型</param>
+        public static KeyColumnSize Of(Type entityType)
+        {
+            var key = entityType
+                .GetProperties()
+                .Single(property =>
+                    property.IsDefined(
+                        typeof(System.ComponentModel.DataAnnotations.KeyAttribute),
+                        inherit: true
+                    )
+                );
+            var meta = key.GetCustomAttributes(inherit: true)
+                .SingleOrDefault(attribute => attribute.GetType().Name == "DbColumnMetaAttribute");
+            var token = (string?)meta?.GetType().GetProperty("TypeToken")!.GetValue(meta) ?? "";
+            var open = token.IndexOf('(', StringComparison.Ordinal);
+            int?[] sizes =
+                open < 0
+                    ? []
+                    :
+                    [
+                        .. token[(open + 1)..^1]
+                            .Split(',')
+                            .Select(text =>
+                                int.TryParse(
+                                    text,
+                                    NumberStyles.None,
+                                    CultureInfo.InvariantCulture,
+                                    out var size
+                                )
+                                    ? size
+                                    : (int?)null
+                            ),
+                    ];
+            var first = sizes.ElementAtOrDefault(0);
+            var kind = open < 0 ? token : token[..open];
+
+            return kind switch
+            {
+                "decimal" => new(
+                    null,
+                    first,
+                    sizes.ElementAtOrDefault(1) ?? (first is null ? null : 0)
+                ),
+                "time" or "datetime" or "datetimeoffset" => new(null, first, null),
+                _ => new(first, null, null),
+            };
+        }
+    }
+
+    /// <summary>decimal のキーの見本を、列の桁に収まるように作る</summary>
+    /// <remarks>
+    /// 小数の桁の最小の単位とその負の値・桁を全部使う値・整数部の最上位の桁だけの値・末尾が 0 の小数（スケールの違う同じ値は同じテキスト形に
+    /// なる）。C# の decimal が持てる 28 桁を超える列は 28 桁で作る。
+    /// </remarks>
+    /// <param name="size">列の大きさ（桁の無い表記は 28 桁の小数まで）</param>
+    private static IReadOnlyList<DecimalKeySample> DecimalKeySamples(KeyColumnSize size)
+    {
+        const int maxDigits = 28;
+        var integral = Math.Min(size is { Precision: { } p, Scale: { } s } ? p - s : 1, maxDigits);
+        var scale = Math.Min(size.Scale ?? maxDigits, maxDigits);
+        var unit = scale == 0 ? "1" : $"0.{new string('0', scale - 1)}1";
+        var unitExponent = string.Create(CultureInfo.InvariantCulture, $"1E-{scale:00}");
+        var nines = new string('9', Math.Min(scale, maxDigits - integral));
+        var full =
+            (integral == 0 ? "0" : new string('9', integral)) + (nines == "" ? "" : $".{nines}");
+        var samples = new List<DecimalKeySample>
+        {
+            new(Parse(unit), unit, unitExponent),
+            new(-Parse(unit), $"-{unit}", $"-{unitExponent}"),
+            new(Parse(full), full, $"{full}E+00"),
+        };
+
+        if (integral > 0)
+        {
+            samples.Add(
+                new(
+                    Parse($"1{new string('0', integral - 1)}"),
+                    $"1{new string('0', integral - 1)}",
+                    string.Create(CultureInfo.InvariantCulture, $"1E+{integral - 1:00}")
+                )
+            );
+
+            if (scale > 1)
+            {
+                samples.Add(new(1.50m, "1.5", "1.5E+00"));
+            }
+        }
+
+        return samples;
+
+        static decimal Parse(string text) =>
+            decimal.Parse(text, NumberStyles.Number, CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// 生成した <c>GeneratedSyncTables</c> の全記述子について、キーの型の見本を <c>FormatKey</c> → <c>ParseKey</c> で往復させる
@@ -847,9 +943,12 @@ internal static class Probes
             var valueObjectCreate = ValueObjectCreate(keyType);
             var underlying = valueObjectCreate?.GetParameters()[0].ParameterType ?? keyType;
             var name = $"{property.Name}（{underlying.Name}）";
-            var samples = KeySamples(underlying);
+            var size = KeyColumnSize.Of(
+                (Type)descriptorType.GetProperty("EntityType")!.GetValue(descriptor)!
+            );
+            var samples = KeySamples(underlying, size);
 
-            if (samples is null)
+            if (samples is null or [])
             {
                 problems.Add($"探針（同期のキー）: {name} のキーの型の見本が無い（探針に足す）");
                 continue;
@@ -886,7 +985,9 @@ internal static class Probes
 
             if (underlying == typeof(decimal))
             {
-                problems.AddRange(DecimalKeyText(name, format, parse, valueObjectCreate));
+                problems.AddRange(
+                    DecimalKeyText(name, DecimalKeySamples(size), format, parse, valueObjectCreate)
+                );
             }
         }
 
@@ -896,12 +997,13 @@ internal static class Probes
     /// <summary>decimal のキーは指数表記を使わずに書き、指数表記のテキストも読む</summary>
     private static IEnumerable<string> DecimalKeyText(
         string name,
+        IReadOnlyList<DecimalKeySample> samples,
         Delegate format,
         Delegate parse,
         MethodInfo? valueObjectCreate
     )
     {
-        foreach (var (value, text, exponent) in DecimalKeySamples)
+        foreach (var (value, text, exponent) in samples)
         {
             var key = valueObjectCreate is null ? value : valueObjectCreate.Invoke(null, [value])!;
             var formatted = (string)format.DynamicInvoke(key)!;
@@ -937,44 +1039,112 @@ internal static class Probes
     }
 
     /// <summary>キーの型の見本（往復で値が変わりやすい境界の値。知らない型は null）</summary>
-    private static IReadOnlyList<object>? KeySamples(Type type) =>
+    /// <remarks>
+    /// 桁・長さ・小数秒に上限のある列は、上限に収まる値だけを作る（値オブジェクトは上限を超える値を断り、DB も行に持てない）。
+    /// </remarks>
+    /// <param name="type">キーの C# の型（値オブジェクトなら中身の型）</param>
+    /// <param name="size">キーの列の大きさ</param>
+    private static IReadOnlyList<object>? KeySamples(Type type, KeyColumnSize size) =>
         type switch
         {
             _ when type == typeof(int) => [0, 1, -7, int.MaxValue, int.MinValue],
             _ when type == typeof(long) => [0L, 1L, -7L, long.MaxValue, long.MinValue],
             _ when type == typeof(short) => [(short)0, (short)-7, short.MaxValue],
             _ when type == typeof(byte) => [(byte)0, byte.MaxValue],
-            _ when type == typeof(string) => ["abc", "k-001", "a,b|c", "Café"],
-            _ when type == typeof(decimal) => DecimalKeySamples
-                .Select(sample => (object)sample.Value)
-                .ToList(),
+            _ when type == typeof(sbyte) => [(sbyte)0, (sbyte)-7, sbyte.MaxValue],
+            // 符号つきの型に入らない値（符号の境の値と最大の値）を含める
+            _ when type == typeof(ushort) =>
+            [
+                (ushort)1,
+                (ushort)(short.MaxValue + 1),
+                ushort.MaxValue,
+            ],
+            _ when type == typeof(uint) || type == typeof(ulong) =>
+            [
+                Convert.ChangeType(1, type, CultureInfo.InvariantCulture),
+                Convert.ChangeType(
+                    IntegerPool.SignBoundaryOf(type).Value,
+                    type,
+                    CultureInfo.InvariantCulture
+                ),
+                Convert.ChangeType(
+                    IntegerPool.UnsignedMaxOf(type).Value,
+                    type,
+                    CultureInfo.InvariantCulture
+                ),
+            ],
+            _ when type == typeof(bool) =>
+            [
+                .. BooleanPool.Values.Select(value => (object)value.Value),
+            ],
+            // 10 進で書き切れない値・桁を全部使う値・指数で書く大きさの値
+            _ when type == typeof(float) => [0.1f, 1f / 3f, -1.5f, 1.2345678e-30f, 1.2345678e30f],
+            _ when type == typeof(double) =>
+            [
+                0.1d,
+                1d / 3d,
+                -1.5d,
+                1.2345678901234567e-300d,
+                1.2345678901234567e300d,
+            ],
+            _ when type == typeof(string) =>
+            [
+                .. new[] { "abc", "k-001", "a,b|c", "Café" }.Where(text =>
+                    text.Length <= (size.Length ?? int.MaxValue)
+                ),
+                .. size.Length is { } length ? new[] { TextPool.ExactLengthOf(length).Value } : [],
+            ],
+            _ when type == typeof(decimal) =>
+            [
+                .. DecimalKeySamples(size).Select(sample => (object)sample.Value),
+            ],
             _ when type == typeof(Guid) => [new Guid("0f8fad5b-d9cb-469f-a165-70867728950e")],
             _ when type == typeof(DateTime) =>
             [
-                new DateTime(2026, 10, 7, 13, 45, 30, 123, DateTimeKind.Unspecified),
+                new DateTime(2026, 10, 7, 13, 45, 30, DateTimeKind.Unspecified).Add(
+                    SubSecond(size)
+                ),
                 new DateTime(2026, 10, 7, 13, 45, 30, DateTimeKind.Utc),
                 new DateTime(2026, 10, 7, 13, 45, 30, DateTimeKind.Local),
             ],
             _ when type == typeof(DateTimeOffset) =>
             [
-                new DateTimeOffset(2026, 10, 7, 13, 45, 30, TimeSpan.FromHours(9)),
+                new DateTimeOffset(2026, 10, 7, 13, 45, 30, TimeSpan.FromHours(9)).Add(
+                    SubSecond(size)
+                ),
             ],
             // 元の SyncSupportGenerationTests.SyncKeyText_TimeLikePrimaryKeys_RoundTrip の見本
             _ when type == typeof(TimeSpan) =>
             [
-                new TimeSpan(2, 13, 45, 30, 123).Add(TimeSpan.FromTicks(4)),
+                new TimeSpan(2, 13, 45, 30).Add(SubSecond(size)),
                 TimeSpan.FromHours(-3),
                 TimeSpan.Zero,
             ],
             _ when type == typeof(TimeOnly) =>
             [
-                new TimeOnly(13, 45, 30, 123).Add(TimeSpan.FromTicks(4)),
+                new TimeOnly(13, 45, 30).Add(SubSecond(size)),
                 TimeOnly.MinValue,
             ],
             _ when type == typeof(DateOnly) => [new DateOnly(2026, 10, 7), DateOnly.MaxValue],
-            _ when type == typeof(byte[]) => [new byte[] { 0x00, 0x7F, 0xFF }],
+            _ when type == typeof(byte[]) =>
+            [
+                new byte[] { 0x00, 0x7F, 0xFF }[..Math.Min(size.Length ?? 3, 3)],
+            ],
             _ => null,
         };
+
+    /// <summary>列の小数秒の桁を全部使う端数（0.1234567 秒を桁で切ったもの。桁の無い表記は 7 桁）</summary>
+    private static TimeSpan SubSecond(KeyColumnSize size)
+    {
+        var unit = 1L;
+
+        for (var digit = Math.Min(size.Precision ?? 7, 7); digit < 7; digit++)
+        {
+            unit *= 10;
+        }
+
+        return TimeSpan.FromTicks(1234567 / unit * unit);
+    }
 
     /// <summary>読み戻したキーが元のキーと同じか（バイト列は中身で比べる）</summary>
     private static bool SameKey(object? parsed, object key) =>

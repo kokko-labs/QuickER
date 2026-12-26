@@ -204,7 +204,7 @@ internal sealed class ApiReferenceDocRenderer
             .Properties.Select(property => new ScriptObject
             {
                 ["name"] = property.PropertyName,
-                ["type_name"] = property.TypeName,
+                ["type_name"] = GlobalTypeNames.ForDisplay(property.TypeName),
                 ["canonical_type_token"] = EscapeCell(property.CanonicalTypeToken ?? string.Empty),
                 ["is_primary_key"] = property.IsPrimaryKey,
                 // 非 NULL（参照型なら「必須」の意味）を必須とみなす
@@ -241,7 +241,7 @@ internal sealed class ApiReferenceDocRenderer
         if (hasContract && repositoryByEntity.TryGetValue(entity.ClassName, out var repository))
         {
             view["repository_interface"] = repository.InterfaceName;
-            view["key_type_name"] = repository.KeyTypeName;
+            view["key_type_name"] = GlobalTypeNames.ForDisplay(repository.KeyTypeName);
         }
         else
         {
@@ -361,7 +361,9 @@ internal sealed class ApiReferenceDocRenderer
 
         // 例に使う主キー型は Repository の主キー型、並べ替えプロパティは図から取る
         var keyProperty = firstEntity.Properties.FirstOrDefault(property => property.IsPrimaryKey);
-        var keyTypeName = repositoryByEntity[firstEntity.ClassName].KeyTypeName;
+        var keyTypeName = GlobalTypeNames.ForDisplay(
+            repositoryByEntity[firstEntity.ClassName].KeyTypeName
+        );
 
         // 並べ替えに使う代表プロパティ（主キーがあれば主キー、なければ先頭プロパティ）
         var orderProperty =

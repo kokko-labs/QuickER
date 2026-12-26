@@ -88,15 +88,15 @@ public sealed class SqlConnectionFactory : ISqlConnectionFactory
             : defaultTimeoutSeconds * 1000;
 
     /// <summary>Sets the busy timeout on the connection that has just opened.</summary>
-    private void ApplyBusyTimeout(object? sender, System.Data.StateChangeEventArgs e)
+    private void ApplyBusyTimeout(object? sender, global::System.Data.StateChangeEventArgs e)
     {
-        if (e.CurrentState != System.Data.ConnectionState.Open || e.OriginalState == System.Data.ConnectionState.Open)
+        if (e.CurrentState != global::System.Data.ConnectionState.Open || e.OriginalState == global::System.Data.ConnectionState.Open)
         {
             return;
         }
 
         using var command = ((SqliteConnection)sender!).CreateCommand();
-        command.CommandText = "PRAGMA busy_timeout = " + _busyTimeoutMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        command.CommandText = "PRAGMA busy_timeout = " + _busyTimeoutMilliseconds.ToString(global::System.Globalization.CultureInfo.InvariantCulture);
         command.ExecuteNonQuery();
     }
 
@@ -132,14 +132,14 @@ public sealed class ObservedSqlConnectionFactory : ISqlConnectionFactory
     private readonly ISqlConnectionFactory _inner;
 
     /// <summary>The handler added to every connection's <c>StateChange</c> event.</summary>
-    private readonly System.Data.StateChangeEventHandler _onStateChange;
+    private readonly global::System.Data.StateChangeEventHandler _onStateChange;
 
     /// <summary>Creates the factory over the one it wraps and the handler to add to every connection.</summary>
     /// <param name="inner">The factory that creates the connections.</param>
     /// <param name="onStateChange">The handler that sees every state change of the connections.</param>
     public ObservedSqlConnectionFactory(
         ISqlConnectionFactory inner,
-        System.Data.StateChangeEventHandler onStateChange
+        global::System.Data.StateChangeEventHandler onStateChange
     )
     {
         ArgumentNullException.ThrowIfNull(inner);
@@ -223,7 +223,7 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
     {
         var connection = _connectionFactory.CreateConnection();
 
-        if (connection.State != System.Data.ConnectionState.Closed)
+        if (connection.State != global::System.Data.ConnectionState.Closed)
         {
             connection.Dispose();
             throw new InvalidOperationException(
@@ -2499,7 +2499,7 @@ public sealed class IncludeLoader
             {
                 // Create a concrete List for ICollection<childType> and fill in each element
                 var listType = typeof(List<>).MakeGenericType(childType);
-                var list = (System.Collections.IList)Activator.CreateInstance(listType)!;
+                var list = (global::System.Collections.IList)Activator.CreateInstance(listType)!;
 
                 foreach (var child in matched)
                 {
@@ -3672,8 +3672,8 @@ public static class SqlExpressionTranslator
                 RefuseUserMember(UserMember(call.Method), call);
 
                 if (
-                    call.Method.DeclaringType != typeof(System.Linq.Enumerable)
-                    && call.Method.DeclaringType != typeof(System.MemoryExtensions)
+                    call.Method.DeclaringType != typeof(global::System.Linq.Enumerable)
+                    && call.Method.DeclaringType != typeof(global::System.MemoryExtensions)
                 )
                 {
                     throw new NotSupportedException(
@@ -3747,7 +3747,7 @@ public static class SqlExpressionTranslator
             || Array.IndexOf(collectionType.GetInterfaces(), enumerable) >= 0
             || (
                 parameterType == typeof(object)
-                && typeof(System.Collections.IList).IsAssignableFrom(collectionType)
+                && typeof(global::System.Collections.IList).IsAssignableFrom(collectionType)
             );
     }
 
@@ -4049,7 +4049,7 @@ public static class SqlExpressionTranslator
         // The result of a LINQ operator is refused whatever it holds: .NET decides how its Contains compares (it hands the call to
         // the source collection's comparer for some operators and enumerates with the default equality for others), and that
         // choice is not a contract that a .NET version keeps
-        if (collection.GetType().Assembly == typeof(System.Linq.Enumerable).Assembly)
+        if (collection.GetType().Assembly == typeof(global::System.Linq.Enumerable).Assembly)
         {
             throw new NotSupportedException(
                 $"A Contains over the result of a LINQ operator ({TypeDisplayName(collection.GetType())}) cannot be translated to SQL: "
@@ -4081,12 +4081,12 @@ public static class SqlExpressionTranslator
             || definition == typeof(Queue<>)
             || definition == typeof(Stack<>)
             || definition == typeof(ArraySegment<>)
-            || definition == typeof(System.Collections.Immutable.ImmutableArray<>)
-            || definition == typeof(System.Collections.Immutable.ImmutableList<>)
+            || definition == typeof(global::System.Collections.Immutable.ImmutableArray<>)
+            || definition == typeof(global::System.Collections.Immutable.ImmutableList<>)
             || definition == typeof(Dictionary<,>.ValueCollection)
             || definition == typeof(SortedDictionary<,>.ValueCollection)
             || IsSortedListPart(definition, "ValueList")
-            || definition == typeof(System.Collections.ArrayList)
+            || definition == typeof(global::System.Collections.ArrayList)
         )
         {
             return null;
@@ -4094,18 +4094,18 @@ public static class SqlExpressionTranslator
 
         // A wrapper hands the call to the collection it wraps (ReadOnlySet<T> is named by its name, since .NET 8 does not have it)
         var wrappedField =
-            definition == typeof(System.Collections.ObjectModel.Collection<>) ? "items"
-            : definition == typeof(System.Collections.ObjectModel.ReadOnlyCollection<>) ? "list"
+            definition == typeof(global::System.Collections.ObjectModel.Collection<>) ? "items"
+            : definition == typeof(global::System.Collections.ObjectModel.ReadOnlyCollection<>) ? "list"
             : definition.FullName == "System.Collections.ObjectModel.ReadOnlySet`1" ? "_set"
-            : definition == typeof(System.Collections.ObjectModel.ReadOnlyDictionary<,>.KeyCollection)
-                || definition == typeof(System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
+            : definition == typeof(global::System.Collections.ObjectModel.ReadOnlyDictionary<,>.KeyCollection)
+                || definition == typeof(global::System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
                 ? "_collection"
             : null;
 
         if (wrappedField is not null)
         {
             var wrappedElement =
-                definition == typeof(System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
+                definition == typeof(global::System.Collections.ObjectModel.ReadOnlyDictionary<,>.ValueCollection)
                     ? declaring.GetGenericArguments()[1]
                     : declaring.GetGenericArguments()[0];
 
@@ -4120,7 +4120,7 @@ public static class SqlExpressionTranslator
         // A set and the keys of a dictionary compare with a comparer of their own
         if (
             definition == typeof(HashSet<>)
-            || definition == typeof(System.Collections.Frozen.FrozenSet<>)
+            || definition == typeof(global::System.Collections.Frozen.FrozenSet<>)
             || DerivesFrom(declaring, typeof(SortedSet<>))
         )
         {
@@ -4128,8 +4128,8 @@ public static class SqlExpressionTranslator
         }
 
         if (
-            definition == typeof(System.Collections.Immutable.ImmutableHashSet<>)
-            || definition == typeof(System.Collections.Immutable.ImmutableSortedSet<>)
+            definition == typeof(global::System.Collections.Immutable.ImmutableHashSet<>)
+            || definition == typeof(global::System.Collections.Immutable.ImmutableSortedSet<>)
         )
         {
             return PublicProperty(collection, "KeyComparer");
@@ -4283,15 +4283,15 @@ public static class SqlExpressionTranslator
     private static class QueryMemberOrigin
     {
         /// <summary>The assemblies of .NET whose members a translation may call, each named by a type it holds.</summary>
-        private static readonly System.Reflection.Assembly[] FrameworkAssemblies =
+        private static readonly global::System.Reflection.Assembly[] FrameworkAssemblies =
         [
             typeof(object).Assembly,
             typeof(SortedSet<>).Assembly,
-            typeof(System.Linq.Enumerable).Assembly,
-            typeof(System.Linq.Queryable).Assembly,
-            typeof(System.Collections.Immutable.ImmutableArray).Assembly,
-            typeof(System.Collections.ObjectModel.ObservableCollection<>).Assembly,
-            typeof(System.Numerics.BigInteger).Assembly,
+            typeof(global::System.Linq.Enumerable).Assembly,
+            typeof(global::System.Linq.Queryable).Assembly,
+            typeof(global::System.Collections.Immutable.ImmutableArray).Assembly,
+            typeof(global::System.Collections.ObjectModel.ObservableCollection<>).Assembly,
+            typeof(global::System.Numerics.BigInteger).Assembly,
         ];
 
         /// <summary>Cache of the member that answers the default equality of a type (null when .NET or the generated code answers it).</summary>

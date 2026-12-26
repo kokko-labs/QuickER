@@ -174,6 +174,7 @@ internal static partial class FixedNameLevels
                         .Select(name => new FixedName(name, group.Item1))
                 )
                 .Concat(FixedNameContext.NearTables)
+                .Concat(FixedNameContext.NearColumns)
                 .Concat(Specials())
                 .DistinctBy(name => (name.Identifier, name.RawText)),
         ];
@@ -184,12 +185,33 @@ internal static partial class FixedNameLevels
     {
         // 名前空間の先頭の語（using と完全修飾の名前が読む）と、record のメンバー（リモートの要求はパラメータを並べた record）
         foreach (
-            var name in new[] { "System", "Microsoft", "QuickER", "Sample", "Domain" }.Concat(
-                RecordMembers
-            )
+            var name in new[] { "System", "Microsoft", "QuickER", "Sample", "Domain" }
+                .Concat(RecordMembers)
+                // 生成コードが修飾して書く型（単純名で書くと、列 json・media_type_header の値オブジェクトと結果型が隠す）
+                .Concat(["Json", "JsonValue", "MediaTypeHeader", "MediaTypeHeaderValue"])
+                // 表にすると、末尾の Entity を外した Repository の基本名が空になる
+                .Append("Entity")
         )
         {
             yield return new FixedName(name, FixedNameGroup.Special);
+        }
+
+        // 表にすると、ランタイムの総称型と同じ名前の Repository になる綴りに _entity を付けたもの（_entity の無い綴りは名簿の語幹から作る）
+        foreach (
+            var stem in new[]
+            {
+                "EfCore",
+                "HttpRemote",
+                "I",
+                "IRemote",
+                "InMemory",
+                "Remote",
+                "SqlServer",
+                "Sqlite",
+            }
+        )
+        {
+            yield return new FixedName(stem + "Entity", FixedNameGroup.Special);
         }
 
         // SQLite の rowid の別名

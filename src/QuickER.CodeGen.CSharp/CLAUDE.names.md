@@ -25,6 +25,8 @@
    - 出どころの組が同じ名前は 1 件にまとめる（`customer` / `customers` は名前を並べた 1 件）
    - `EnsureSuffix` は名前がすでに接尾辞で終わっていれば付け足さない。表 `order_edit_model` は `order` の EditModel と同じ `OrderEditModel` になり、`i_order`・`in_memory_order`・`ef_core_order` は `order` の Repository の名前を重ねる（`journaling_order` は重ねない＝生成コードに `Journaling` の名前の型が無い。行 `compile-type-names-distinct-*` が見る）
 2. 固定の型名と同じ名前はエラー（表 `raw_sql` の `RawSqlMapper`・列 `sql_parameter` の `SqlParameterValue`）
+   - 表から作る名前だけは、固定の側に総称型しか無ければ断らない（`GeneratedFixedTypeNames.IsReservedForTable`。表 `sqlite` の `SqliteRepository` と `SqliteRepository<TEntity, TKey>` は、型引数の数が違う別の型）。結果型と列は名簿のまま断る。結果型は言い換えが簡単だが、表の名前は既にあるデータベースの名前で変えられない。結果型の断りすぎは、テストの一覧 `FixedNameNeedlessRefusals` が増減を見張る
+   - 表 `entity` は断る。Repository の基本名が空になり、どの構成でもコンパイルできない
 3. リモートのルート名（`ToRemoteRouteName`＝エンティティのクラス名から `Entity` を外したもの）が大文字小文字だけ違う表（`order_item` と `orderitem`）はエラー（ASP.NET のルーティングが大小を区別しない）
 4. エラーにならずに残る型名のうち、大文字小文字だけ違う綴りの組は Warning（`CodeGen_Warning_GeneratedTypeNamesDifferOnlyInCase`。止めない）。エラーにした名前と、ルート名でエラーにした表の名前は除く
 
@@ -35,7 +37,7 @@
   - 大小を区別せずに比べると、表ごとに綴りの違う列（`user_id` と `userid`）の値オブジェクトを理由なく断る
   - ルート名はリモートを生成しない構成でも止める（後からリモートを有効にしても図が壊れない）
 - 名簿 `ForTable` は生成器の命名規則の写しなので、`GeneratedTypeNameDriftTests` が実際の出力と一致し続けることを固定する
-- ガード：`CodegenCaseTests` の行 `diag-type-name-collision-*`（表 `order` とぶつかる 7 つの表 × 出力の形 3 つ＝1 ファイル・分割・層別。`diag-type-name-collision-singular-plural` も）・`diag-type-name-reserved-*`（固定の型名・出力の形 3 つ）・`diag-type-name-route-case-collision-*`（出力の形 3 つ。エラーだけで警告を重ねない）・`diag-type-name-case-only-warning`（大小違いの警告がちょうど 1 件で、生成物はコンパイルできる）・`diag-type-name-not-warned-*`・`compile-type-names-distinct-*`（ぶつからない組は出力の形 3 つとも診断なしでコンパイルできる）。mutation 実証済み
+- ガード：`CodegenCaseTests` の行 `diag-type-name-collision-*`（表 `order` とぶつかる 7 つの表 × 出力の形 3 つ＝1 ファイル・分割・層別。`diag-type-name-collision-singular-plural` も）・`diag-type-name-reserved-*`（固定の型名・出力の形 3 つ）・`compile-type-names-generic-only-*`（総称型とだけ同じ名前になる表が、出力の形 3 つで通る）・`diag-type-name-route-case-collision-*`（出力の形 3 つ。エラーだけで警告を重ねない）・`diag-type-name-case-only-warning`（大小違いの警告がちょうど 1 件で、生成物はコンパイルできる）・`diag-type-name-not-warned-*`・`compile-type-names-distinct-*`（ぶつからない組は出力の形 3 つとも診断なしでコンパイルできる）。mutation 実証済み
 
 ### エンティティのメンバー名の大文字小文字
 
@@ -57,6 +59,46 @@
   - 同期を生成しない構成では断らない（`GeneratedSyncTables` は同期を生成するときだけ出る）。型名の判定（`GeneratedTypeNames.Analyze`）が構成に依らず断るのと違うのは、こちらが同期の出力の中のメンバー名だから。
   - object の `Equals`・`ReferenceEquals` は、単数化（末尾の s を外し、ss は残す）がリポジトリ名に作らないので、行では確かめない（名簿には入れる）。
 - ガード：`CodegenCaseTests` の行 `diag-sync-member-name-reserved-*`（6 表 × 出力の形 3 つ）・`compile-sync-member-names-distinct-*`（近いがぶつからない名前は警告 0 でコンパイル）・`compile-sync-member-reserved-names-without-sync-support`・`NameFuzzCompilationTests`（構成 SyncBoth と、種に依らず置く名前 `all`）・`GeneratedFixedMemberDriftTests.SyncTablesFixed_ShouldMatchGeneratedSyncTablesResidual`・`GeneratedFixedMemberDriftTests.SyncTablesInherited_ShouldMatchObjectMembers`。
+
+### 式に書く型の名前（ExpressionTypeNames）
+
+- 式の中の `Convert.ToHexString(…)` の先頭は、型の名前より先に、同じクラス（継いだものを含む）のメンバーの名前を探す。列 `convert`・表 `guid`・列 `code_value`（列 `code` の値オブジェクト `CodeValue` と同じ名前）があると、型でなくメンバーに束縛されてコンパイルできない
+- 図の名前のメンバーを持つクラスの式に型を書くときは、`ExpressionTypeNames` を通す。同じ名前のメンバーがあるときだけ `global::{名前空間}.{型}` で書く
+  - いつも修飾すると、名前のぶつからない図の生成物まで変わる
+  - 通すクラスは、エンティティ・EditModel・同期の記述子の一覧（`GeneratedSyncTables`）の 3 つ。テンプレートは `*_reference` の値（`sql_db_type_reference` など）を書く
+  - 型だけが来る場所（`new X()`・型引数・宣言の型・属性の名前）はメンバーに隠れないので、通さない
+- 名前空間は、ランタイムの型なら `GeneratedFilePlanner.ResolveFixedRuntimeNamespace`、値オブジェクトなら `ResolveValueObjectNamespace` から引く。出力の計画と別に組み立てると、分割・層別・パッケージ参照のどれかでだけ外れる
+- ガード：`CodegenConfig/FixedNames`（名前の全部を列・表・ナビゲーションに置いてコンパイルする総当たり・式に書く型の一覧との照合 `FixedNameHidingTests`・分割と層別の出力 `FixedNameLayoutTests`）
+
+### 修飾名は global:: から書く
+
+- テンプレート・生成器が書く `System.`・`Microsoft.`・`QuickER.` で始まる修飾名（ブロックの中の using・XML コメントの `cref`・`System.Net.IPAddress` など型マッパーの型名を含む）は、全部 `global::` から書く
+  - 付けないと、利用者の名前空間の途中の語（`MyApp.System.Domain`）と、同じ名前の結果型（`System`）に先頭の語が当たってコンパイルできない。`cref` は CS1574 の警告になる
+  - 型マッパーの戻り値は変えず、生成コードへ書く前に `GlobalTypeNames.Qualify` が付ける。診断・API リファレンスは `GlobalTypeNames.ForDisplay` で外す
+- ガード：`FixedNameHidingTests.Qualifiers_MatchOutput`（`global::` の無い修飾名が 0）・`FixedNameNamespaceTests`・`CodegenConfig/FixedNames`
+
+### DbSet の名前
+
+- DbSet の名前は表の名前の複数形なので、型名の違う 2 つの表（`movie` と `movies`、`categorie` と `category`）が同じ名前になる。1 つの表だけがその名前を使い、もう 1 つは `{エンティティのクラス名}Set` にして `CodeGen_Warning_EfCoreDbSetRenamed` で名指しする（`BuildEfCoreDbSets`）
+  - 元の名前を使うのは、その複数形で書かれた表。無ければ名前の序数順で先の表。図の並びで決めると、並べ替えただけで名前が変わる
+  - `QuickErDbContext` 自身のメンバー（名簿 `GeneratedFixedMemberNames.DbContextFixed`）と同じ名前になる表（`configure_conventions`）は、1 つでも別の名前にする。DbContext の基底のメンバーと同じ名前は、別の名前にせず `new` を付ける（→ `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md`「基底のメンバーと同じ名前の宣言」）
+- **重ならない表の名前は変えない**
+- 別の名前は `Set` で終わり、DbSet の名前は `s` で終わるので、別の名前どうし・ほかの DbSet とは重ならない
+- ガード：`CodegenCaseTests` の行 `compile-dbset-*`（どちらの表が元の名前を使うか・図の並びに依らないこと・警告の名指し）・`GeneratedFixedMemberDriftTests.DbContextFixed_ShouldMatchQuickErDbContextResidual`・`CodegenConfig/FixedNames`
+
+### EditModel の表示名の仕組みの省略
+
+- 列かナビゲーションの名前が、表示名のヘルパ `GetDisplayName` と同じになる EditModel は、表示名の仕組みを省いて検証の文をプロパティ名で組み、`CodeGen_Warning_EditModelDisplayNameCollision` で知らせる
+- ナビゲーションの名前は、ヘルパを出す EditModel（値オブジェクトでない列がある）でだけ見る。出さない EditModel では重ならず、検証の文は値オブジェクトの表示名のまま変わらないので、見ると「仕組みを省いた」という誤った警告だけが出る
+- ガード：`CodegenCaseTests` の行 `compile-edit-model-display-name-navigation*`（値オブジェクトの有無の 2 行）・`CodegenConfig/FixedNames`
+
+### 結果型のフィールドが隠す object のメンバー
+
+- 射影の結果型は object だけを継ぐ。フィールドの名前が object のメンバー（名簿 `GeneratedFixedMemberNames.ResultTypeBaseMembers`＝`Equals`・`GetHashCode`・`GetType`・`MemberwiseClone`・`ReferenceEquals`・`ToString`）と同じときだけ、宣言に `new` を付ける
+  - 付けないと CS0108 の警告が出て、警告をエラーにする利用者のプロジェクトで止まる。`Finalize` は付けると余分な `new`（CS0109）になるので名簿に入れない
+  - 断らなくてよいのは、生成コードもランタイムも、結果型の行へ `ToString()`・`Equals`・`GetType()` を結果型として呼ばないため。値は反射（派生の側の宣言だけを見る）か初期化子で入れる
+- ほかの生成クラスは別の決まりで通す：エンティティと EditModel は基底の名簿（object まで含む）で `new` を付け、DbSet は DbContext の名簿で `new` を付け、同期の記述子の一覧は断る
+- ガード：`CodegenConfig/FixedNames`（結果型のフィールドに名前の全部を置き、警告 0 を見る）・`CodegenCaseTests` の行 `exec-base-member-names-result-fields`（簡易 DSL・生 SQL の射影と JSON の往復）・`GeneratedFixedMemberDriftTests.SyncTablesInherited_ShouldMatchObjectMembers`（名簿の元が object の実物と一致する）
 
 ### ナビゲーション名と外部キーの重複
 

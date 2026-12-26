@@ -23,7 +23,7 @@
 
 ## 文字列のリテラルの持ち上げ
 
-- 簡易 DSL の文字列のリテラル（比較の右辺・LIKE の分解・CONTAINS などの引数）は、メソッド冒頭の局所変数 `var literal{番号} = "...";` へ持ち上げ、ラムダはその変数を参照する（`QueryConditionCSharpEmitter.Context.LiftStringLiteral`）。同じ値は 1 つの変数を共有し、名前はメソッド引数・ほかの持ち上げ変数とぶつかると `_` を後置する。VO の列は `Vo.Create(literal1)`
+- 簡易 DSL の文字列のリテラル（比較の右辺・LIKE の分解・CONTAINS などの引数）は、メソッド冒頭の局所変数 `var literal{番号} = "...";` へ持ち上げ、ラムダはその変数を参照する（`QueryConditionCSharpEmitter.Context.LiftStringLiteral`）。同じ値は 1 つの変数を共有し、名前はメソッド引数・列の値オブジェクトの型・ほかの持ち上げ変数とぶつかると `_` を後置する（型と同じ名前の変数は、型を隠して `Vo.Create` を壊す）。VO の列は `Vo.Create(literal1)`
   - 理由：ラムダの中の定数は、EF Core が SQL のリテラルへ書き、`IsUnicode(false)` の列と比べると `N` を付けないので、ASCII の外の文字が `?` になって化けた行に一致する。変数にすると EF Core はパラメータにし、`SqlServerQueryParameterInterceptor` が値の型で束縛する（`src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「SQL Server のクエリのパラメータの型」）
   - QuickER 版 Repository とインメモリは、変数でも定数でも値として扱うので答えは変わらない。数値のリテラルは、float の列と比べるものだけを持ち上げる（`LiftFloatLiteral`＝`var literal1 = 0.1f;`。文字列と同じ `LiftLiteral` の名前の規則・同じ初期化式は 1 つの変数。辞書のキーは描画した初期化式なので、同じ綴りの文字列と数値は別の変数）
     - 理由：PostgreSQL の EF Core のプロバイダは float の定数を倍精度の数として SQL へ書き、列を倍精度へ広げて比べるので、`0.1f` のように 2 進で丸まる値が単精度の行と一致しない（`f > 0.1` は 0.1f の行にも当たる）。変数にすると単精度のパラメータで送られて C# と同じ答えになる
@@ -73,11 +73,13 @@
 - パラメータ名の予約は、`await` と、先頭を大文字にするとリモートのリクエストの record が持てないメンバー名になる 9 名（`QueryDefinitionRules.IsReservedParameterName`）
   - async の生成メソッドの中で `await` は識別子にならない。record はパラメータ名を PascalCase にしたメンバーを持ち、`ToString` などと同じ名前は CS8866 / CS0102 になる
   - リモートを生成しない構成でも予約する
+  - `clone` は予約しない。record のメンバー名だけを `Clone_`（ほかのパラメータとぶつかる間 `_` を足す）にし、`[JsonPropertyName("Clone")]` で通信の名前を保つ。クライアントの匿名型は `Clone` のまま
   - 簡易 DSL の射影では、選択式を置く静的フィールドと同じ名前（`QueryDefinitionRules.ProjectionSelectorFieldName`。生成器のフィールド名もこの関数で作る）も断る。静的フィールドは `this.` で修飾できない
 - **生成本体が呼ぶメンバー（`Query()`・`QueryBySqlAsync` などの生 SQL の API・同期のデコレータの `_inner`・リモートのクライアントの `InvokeAsync`）は `this.` で修飾する**
   - 外すと同名のパラメータがメンバーを隠し、予約名を増やすしかなくなる。`Query` と `QueryBySqlAsync` の予約はこの修飾で外してある
 - 予約は「外すとコンパイルできない名前だけ」にする
-- ガード：`QueryReservedParameterNameTests`（`QueryReservedParameterNameTests.ReservedName_IsActuallyUncompilable`＝予約から外すとコンパイルできない／`QueryReservedParameterNameTests.SelectorFieldName_IsActuallyUncompilable`＝選択式のフィールド名も同じ／`await` と選択式のフィールド名を保存前の規則がちょうど 1 件の違反で断る）・`QueryParameterNameSafetyTests`（record・object のメンバー名と生成本体が `this.` で呼ぶ名前と Roslyn の文脈キーワードの全数を、生 SQL・簡易 DSL の全戻り形と NULL 許容列への IN のリスト・値オブジェクトのあり／なし・リモート＋同期つきで生成器と保存前の規則の両方へ通し、断られる名前の集合がちょうど `await` と record のメンバーの 9 名〔先頭の大小の両方〕であることと、それ以外の名前が全部の形でコンパイルできることを見る）・`CodegenCaseTests` の行 `diag-query-reserved-parameter-name-*`（生成器の診断。選択式のフィールド名・生 SQL の単一戻りの `await` を含む）
+- 結果型の名前 `_`・`notnull` は断る（`QueryDefinitionRules.IsValidResultTypeName`）。同じ名前空間の生成コードが書く、値を捨てる `_` と型引数の制約 `notnull` を、C# がその型と読む
+- ガード：`CodegenConfig/FixedNames`・`CodegenCaseTests` の行 `exec-request-parameter-clone`・`QueryReservedParameterNameTests`（`QueryReservedParameterNameTests.ReservedName_IsActuallyUncompilable`＝予約から外すとコンパイルできない／`QueryReservedParameterNameTests.SelectorFieldName_IsActuallyUncompilable`＝選択式のフィールド名も同じ／`await` と選択式のフィールド名を保存前の規則がちょうど 1 件の違反で断る）・`QueryParameterNameSafetyTests`（record・object のメンバー名と生成本体が `this.` で呼ぶ名前と Roslyn の文脈キーワードの全数を、生 SQL・簡易 DSL の全戻り形と NULL 許容列への IN のリスト・値オブジェクトのあり／なし・リモート＋同期つきで生成器と保存前の規則の両方へ通し、断られる名前の集合がちょうど `await` と record のメンバーの 9 名〔先頭の大小の両方〕であることと、それ以外の名前が全部の形でコンパイルできることを見る）・`CodegenCaseTests` の行 `diag-query-reserved-parameter-name-*`（生成器の診断。選択式のフィールド名・生 SQL の単一戻りの `await` を含む）
 
 ## パラメータが型を借りる列
 
