@@ -73,7 +73,7 @@
 
 ### スケールの符号
 
-- スケール引数の符号許可は、型の引数を解析する 3 箇所で同時（`PostgreSqlTypeCatalog.TryParseScaleArg`・`OracleTypeCatalog.TryParseScaleArg`・`CanonicalTypeToken.TryParseScaleArg` だけが `NumberStyles.AllowLeadingSign`）。同期の精度を下げる判定（`SyncDialectCapabilities.DecreasesPrecision`）も、取り込んだ負のスケールを比べるために、型の表記のスケールを符号つきで読む（正規表現の `-?` と `AllowLeadingSign`。精度は `NumberStyles.None`）。長さ・精度を読む `TryParseTypeArg`／`TryParseArg` は `NumberStyles.None` のまま（`varchar(-5)`／`NUMBER(-5)` は変換不能）。
+- スケール引数の符号許可は、型の引数を解析する 3 箇所で同時（`PostgreSqlTypeCatalog.TryParseScaleArg`・`OracleTypeCatalog.TryParseScaleArg`・`CanonicalTypeToken.TryParseScaleArg` だけが `NumberStyles.AllowLeadingSign`）。同期の型を広げるかの証明（`TypeWidening`・`OracleTypeWidening`）も、取り込んだ負のスケールを比べるために、型の表記のスケールを符号つきで読む（正規表現の `-?` と `AllowLeadingSign`）。長さ・精度を読む `TryParseTypeArg`／`TryParseArg` は `NumberStyles.None` のまま（`varchar(-5)`／`NUMBER(-5)` は変換不能）。
   - 片肺にすると「取込は通るがトークンの読み戻しで落ちる」形で壊れる（`numeric(10,-2)` を取り込んだ列の `[DbColumnMeta("decimal(10,-2)")]` を C# リバースが解釈できない）。
 - 型マッパー 5 方言は負のスケールを意図的に読まない（`PrecisionScaleRegex` は符号なし）。精度・スケールとも null として扱い、生成時 Info（`CodeGen_Info_NegativeScaleColumns`）で名指しする。
   - 値オブジェクトの桁数検証を付けないのは、負のスケールが「DB に丸めさせる」ために書く型だから（重大度も Info）。

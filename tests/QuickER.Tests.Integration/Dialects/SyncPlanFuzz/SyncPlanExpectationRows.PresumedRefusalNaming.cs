@@ -45,9 +45,9 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// Oracle：子 a6_c.t・b6_c.s を TIMESTAMP WITH LOCAL TIME ZONE から TIMESTAMP WITH TIME ZONE へ変える（親は TIMESTAMP WITH LOCAL TIME ZONE のまま
-    /// ＝<c>OracleForeignKeyTypes</c> が測っていない系統の組で、受けるか分からない。括弧の後ろの指定だけが違うので型の種類の変更・型の縮小に
-    /// 数えない）。前寄せは並びの前の a6_c.t を移し、後ろの b6_c.s の前で外して後ろで付け直す fk_e を名指しする。実 DB の答えは測っていないので
-    /// 固定せず、汎用の表明（1b は名指しした fk_e の消失だけを受け入れる）で見る
+    /// ＝<c>OracleForeignKeyTypes</c> が測っていない系統の組で、外部キーを張ったまま受けるか分からない）。前寄せは並びの前の a6_c.t を移す。
+    /// 後ろの b6_c.s は時間帯の有無も変えるので、fk_e は列が空でないと通らない変更の種類だけで名指しする。実 DB の答えは固定せず、汎用の表明
+    /// （1b は名指しした fk_e の消失だけを受け入れる）で見る
     /// </summary>
     private static ScenarioRow<SyncPlanExpectationInput> OracleTwoUnmeasuredTypeChangesRow() =>
         Row(
@@ -78,10 +78,10 @@ internal static partial class SyncPlanExpectationRows
                         "AddForeignKey: AddForeignKey e6_c.q fk=fk_e"
                     )
                     .Warnings.Contains(
-                        "ConstraintRebuildAroundPresumedRefusal(e6_c): fk_e (b6_c.s: *)"
+                        "ConstraintRebuildAroundEmptyColumnChange(e6_c): fk_e (b6_c.s: *)"
                     )
                     .Warnings.Absent(
-                        "ConstraintRebuildAroundEmptyColumnChange*",
+                        "ConstraintRebuildAroundPresumedRefusal*",
                         "ConstraintRebuildAroundRowDependentChange*"
                     )
             )

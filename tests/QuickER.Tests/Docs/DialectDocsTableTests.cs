@@ -439,7 +439,7 @@ public sealed class DialectDocsTableTests
             "Lowering the precision, scale or fractional seconds of a column needs the column to be empty"
         ] = c => c.PrecisionDecreaseRequiresEmptyColumn,
         ["Adding a `NOT NULL` column needs the table to be empty"] = c =>
-            c.AddNotNullColumnRequiresEmptyTable,
+            c.FillOfAddedNotNullColumn("int") == AddedNotNullColumnFill.Refused,
         ["Changing a column that a computed column uses is refused"] = c =>
             c.AlterColumnBlockedByComputedColumn,
         [

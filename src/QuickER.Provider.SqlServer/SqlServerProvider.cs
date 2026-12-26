@@ -58,7 +58,15 @@ public sealed class SqlServerProvider : IDatabaseProvider
             ChecksDefaultOnColumnTypeChange = true,
             TypeKindChangeRequiresEmptyColumn = false,
             PrecisionDecreaseRequiresEmptyColumn = false,
-            AddNotNullColumnRequiresEmptyTable = true,
+            FillOfAddedNotNullColumn = static _ => AddedNotNullColumnFill.Refused,
+            AllowsColumnWithoutType = false,
+            RevalidatesOnRowCopy = static _ => false,
+            LengthLimits = null,
+            WidensType = static (oldType, newType) =>
+                TypeWidening.WidensCommonTypes(
+                    SqlServerTypeNotation.Normalize(oldType),
+                    SqlServerTypeNotation.Normalize(newType)
+                ),
             AlterColumnBlockedByComputedColumn = true,
             SupportsComputedColumnTypeChange = false,
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.RefusedWhenNullable,

@@ -126,6 +126,12 @@ internal sealed record SyncColumnChangeRow
     /// <summary>行の値（SQL のリテラル。1 つで 1 行）</summary>
     public IReadOnlyList<string> Values { get; init; } = [];
 
+    /// <summary>
+    /// 行の値を <c>INSERT IGNORE</c> で入れるか（MySQL の既定の設定が断る値＝使えない日付 <c>0000-00-00</c>。設定の違うサーバーや古い版が
+    /// 入れた値の代わり）
+    /// </summary>
+    public bool IgnoresInsertErrors { get; init; }
+
     /// <summary>行の値の種類（<see cref="Values"/> が空なら <see cref="ColumnData.None"/>）</summary>
     public ColumnData Data { get; init; }
 
@@ -148,6 +154,62 @@ internal sealed record SyncColumnChangeRow
 
     /// <summary>足す列・NULL の可否を変えた後の列が NULL を許すか</summary>
     public bool TargetNullable { get; init; } = true;
+
+    /// <summary>
+    /// 変えた後の型に、変える前の型のどの値も入ると言い切れるか（null なら変え方から決める＝広げる行は真、ほかは言い切らない）
+    /// </summary>
+    public bool? FitsEveryValue { get; init; }
+
+    /// <summary>
+    /// どの値も入るが、型の種類が違うので計画は証明せず、余計な名指しを許すか（<see cref="FitsEveryValue"/> が真の行だけに付ける）
+    /// </summary>
+    public bool PlanMayOverWarn { get; init; }
+
+    /// <summary>行を受け入れとする台帳の項目（行の表の写しにある行は null）</summary>
+    public string? LedgerItem { get; init; }
+
+    /// <summary>
+    /// 同じ同期で外部キーを付け直すとき、計画がこの変更の前後で外す外部キーを名指しするか（真＝必ず・偽＝してはいけない・null＝どちらでもよい）
+    /// </summary>
+    /// <remarks>
+    /// 行に書いた実 DB の答えから決める。断られる行は必ず名指しする。どの値も入る変更と、行のある表へ足せた列は名指ししない。
+    /// 説明・列順・NULL を許す変更は行の値を読まないので、名指ししない。値が入ったので通っただけの変更は、計画が行の値を見ないので、
+    /// どちらでもよい。
+    /// </remarks>
+    public bool? PlanAnnounces =>
+        Outcome switch
+        {
+            ColumnOutcome.Refused => true,
+            ColumnOutcome.Withheld => null,
+            _ => Change switch
+            {
+                ColumnChange.Describe or ColumnChange.Reorder => false,
+                ColumnChange.Nullability => TargetNullable ? false : null,
+                ColumnChange.Add => TargetNullable || Values.Count > 0 ? false : null,
+                _ => AcceptsEveryValue && !PlanMayOverWarn ? false : null,
+            },
+        };
+
+    /// <summary>型を変えた後の列に、変える前の型のどの値も入ると言い切る行か</summary>
+    public bool AcceptsEveryValue =>
+        Outcome == ColumnOutcome.Applied
+        && Change is ColumnChange.Widen or ColumnChange.Narrow or ColumnChange.OtherKind
+        && (FitsEveryValue ?? Change == ColumnChange.Widen);
+
+    /// <summary>計画の名指しを照らさない理由（<see cref="PlanAnnounces"/> が null の行）</summary>
+    public string UnjudgedReason =>
+        Outcome switch
+        {
+            ColumnOutcome.Withheld => "計画が変更そのものを外す",
+            _ when Change == ColumnChange.Nullability =>
+                "NOT NULL への変更（DB が断るのは NULL の行があるときだけで、計画は行の値を見ない）",
+            _ when Change == ColumnChange.Add =>
+                "空の表への NOT NULL の列の追加（計画は行の有無を見ない）",
+            _ when Values.Count == 0 => "空の表の型の変更（計画は行の有無を見ない）",
+            _ when AcceptsEveryValue =>
+                "どの値も入る、型の種類の変更（計画は証明しないので、余計な名指しを許す）",
+            _ => "行の値が入ったので通った型の変更（ほかの値なら断られうる）",
+        };
 
     /// <summary>スクリプトの文そのものが壊れていて、行の値に依らず断られるか</summary>
     public bool BrokenStatement { get; init; }
@@ -231,6 +293,8 @@ internal sealed class SyncColumnChangeCase(SyncColumnChangeRow row, SyncPlanFuzz
             );
         }
 
+        var insert = row.IgnoresInsertErrors ? "INSERT IGNORE INTO" : "INSERT INTO";
+
         for (var i = 0; i < row.Values.Count; i++)
         {
             // 列を足す行の値は、列の無い表の行そのもの（値は使わない）
@@ -240,7 +304,7 @@ internal sealed class SyncColumnChangeCase(SyncColumnChangeRow row, SyncPlanFuzz
                         $"INSERT INTO {q(Table)} ({q("id")}) VALUES ({i + 1})"
                     )
                     : FormattableString.Invariant(
-                        $"INSERT INTO {q(Table)} ({q("id")}, {q(Column)}) VALUES ({i + 1}, {row.Values[i]})"
+                        $"{insert} {q(Table)} ({q("id")}, {q(Column)}) VALUES ({i + 1}, {row.Values[i]})"
                     )
             );
         }
@@ -259,6 +323,83 @@ internal sealed class SyncColumnChangeCase(SyncColumnChangeRow row, SyncPlanFuzz
         }
 
         return live;
+    }
+
+    /// <summary>
+    /// <see cref="BuildLive"/> の表を取り込んだ形の図（DB に触れずに計画を作るため。列の型は方言の取込の表記にする）
+    /// </summary>
+    public (List<Entity> Entities, List<Relationship> Relationships) BuildLiveDiagram()
+    {
+        var normalize = dialect.Provider.SyncCapabilities.NormalizeTypeNotation;
+        var number = normalize(dialect.Name == DialectNames.Oracle ? "NUMBER(10)" : "int");
+        var table = Entity(Table, Number("y"), Number("z"));
+
+        if (row.Change != ColumnChange.Add)
+        {
+            table.Columns.Insert(
+                1,
+                new Column
+                {
+                    Name = Column,
+                    DataType = normalize(row.From),
+                    IsNullable = !row.Attributes.Contains("NOT NULL", StringComparison.Ordinal),
+                }
+            );
+        }
+
+        if (!row.RebuildsForeignKey)
+        {
+            return ([table], []);
+        }
+
+        var parent = Entity(ParentTable);
+        var child = Entity(ChildTable, Number("parent_id"));
+
+        return (
+            [table, parent, child],
+            [
+                new Relationship
+                {
+                    SourceEntityId = parent.Id,
+                    TargetEntityId = child.Id,
+                    Type = RelationshipType.OneToMany,
+                    ConstraintName = ForeignKey,
+                    ColumnPairs =
+                    [
+                        new RelationshipColumnPair
+                        {
+                            SourceColumnId = parent.Columns[0].Id,
+                            TargetColumnId = child.Columns[1].Id,
+                        },
+                    ],
+                },
+            ]
+        );
+
+        Column Number(string name) =>
+            new()
+            {
+                Name = name,
+                DataType = number,
+                IsNullable = true,
+            };
+
+        Entity Entity(string name, params Column[] columns) =>
+            new()
+            {
+                TableName = name,
+                Columns =
+                [
+                    new Column
+                    {
+                        Name = "id",
+                        DataType = number,
+                        IsPrimaryKey = true,
+                        IsNullable = false,
+                    },
+                    .. columns,
+                ],
+            };
     }
 
     /// <inheritdoc/>

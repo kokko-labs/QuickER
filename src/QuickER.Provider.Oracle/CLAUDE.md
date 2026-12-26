@@ -23,6 +23,8 @@
 - 取り込む範囲は接続ユーザーの自スキーマで、素の名前だけを返す（取込が `.` を含む表を返さないことを統合テストが固定する）。
 - PK・UNIQUE・FK と範囲外の外部キーの列挙の 4 クエリは `status = 'ENABLED'` で絞る（DISABLE された制約は何も強制しないので、取り込むと図が DB に無い保証を宣言する）。
   - 無効化された制約は告知専用の `DisabledConstraintsSql` で拾い、`DisabledConstraintExcluded`（`status = 'DISABLED'`）で告げる。
+- 無効化された制約と、ほかのスキーマの表が自スキーマの表を参照する外部キー（有効か無効かに依らない）は、`UnmodeledConstraintsSql` で列まで読んで計画へ渡す。どちらもキーの解除と表の削除を断らせる（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
+  - ほかのスキーマの表への権限の無い利用者には `all_constraints` に出ないので、計画は名指しできない（docs に明記）。
 - `TablesSql` は `temporary = 'N'` で絞り、一時表（`temporary = 'Y'`）・MV コンテナ表（`user_mviews`）・MV ログ表（`MLOG$_…`＝`user_mview_logs.log_table`）を除外する（「ビューは取り込まない」宣言と実装を一致させる）。
 - パーティション親は `user_tables.partitioned = 'YES'` で判定する。
 - 計算列は `user_tab_cols` を `user_generated = 'YES'` で絞り、`virtual_column='YES'` の列とする（`user_tab_columns` に virtual_column 列は無い）。
@@ -61,6 +63,7 @@
 - `OracleTypeCatalog.TryParseScaleArg` は符号を許す 3 箇所の 1 つ（`src/QuickER.Provider/CLAUDE.md`「スケールの符号」）。`OracleTypeCatalog.TryParseNumber` は `scale is not null and not 0` で Decimal 側へ倒す（`is > 0` だと `NUMBER(10,-2)` が Int32 に化ける）。
 - 精度なし・スケールありの `NUMBER(*,s)` を書き出せるのは Oracle だけ。`*` は 38 ではない（実 Oracle で `NUMBER(*,2)` が 39 桁の整数を受けた）。
 - `TryFormat` の上限：`MAX_STRING_SIZE = STANDARD` の値（NVARCHAR2 2000・VARCHAR2 4000・NCHAR 1000・CHAR／RAW 2000）・NUMBER の精度 38・スケール -84〜127・TIMESTAMP の精度 9。接続先の設定を知らないので EXTENDED の DB でも同じ上限（安全側）。長さ無しの長さを要する型は書き出さない（構文エラー）。パラメータの型解決でも上限を外さない。
+  - `FLOAT(p)` の精度の上限（126）は確かめない（`FLOAT(127)` は書き出せて、適用のときに Oracle が断る）。
 - 固定は `Dialect/Types`・`DialectTypeTableTests`（上限の対・負のスケールの往復・正規化の行 `normalize-oracle-*`）・`OracleTypeNotationIntegrationTests`（別名の表の全部を実 DB で流す）・`OracleDialectTypeRealDbTests`（上限の対を実 DB〔コンテナの既定の STANDARD〕で適用して取り込み直し、1 つ超えを DB が断る）。
 
 ### 型マッパー
@@ -100,6 +103,9 @@
 - 主キーと同じ列集合の一意制約を作れない（ORA-02261）。DB にある一意制約と同じ列へ主キーを付け替える同期は、その一意制約を暗黙に外して名指しする（`src/QuickER.Provider/CLAUDE.md`「計算列と主キーと同じ列集合の一意制約」）。固定は同期計画の総当たりの行 `oracle-100-111-move-pk-onto-unique`・`oracle-move-pk-onto-referenced-unique`。
 - 列の NULL の可否だけを変える文は型を書かない（`OracleSyncScriptBuilder.AppendAlterColumn`。型が同じかは差分と同じ `SyncDialectCapabilities.AreSameType`）。LOB の列（CLOB・NCLOB・BLOB・BFILE）は、今と同じ型でも型を書いた `MODIFY` を行の有無に依らず断る（ORA-22296・ORA-22859）。型も変わる文と変更前の列が分からない文は型を書く。
   - 固定は列の変更の総当たりの行 `oracle-nullability-*`（LOB の両向き・綴りだけが違う型 `oracle-nullability-clob-lower-case`・NULL の行がある `oracle-nullability-clob-with-null`）と `OracleSyncScriptBuilderTests.AlterColumn_WritesOnlyWhatChanges`。
+- 行のある列の型の変更は、数・日時・期間なら入っている値を見ずに型だけで断り（ORA-01440・ORA-30082・ORA-01439）、文字列とバイト列は入っている値で断る（ORA-01441）。どの値も入ると言い切る組は `OracleTypeWidening.Widens` が持ち、実 DB で測った組だけを真にする（計画の扱いは `src/QuickER.Provider/CLAUDE.sync-keys.md`「型を広げると言い切る証明」）。`UROWID` は言い切らない。
+  - 各国語の文字の型の長さは UTF-16 の単位なので、`VARCHAR2(n CHAR)` からは 2 倍以上の長さのときだけ言い切る。
+  - 固定は列の変更の総当たりの行（`SyncColumnChangeRows.Boundaries.cs`）。
 - 既定値のある列の型の種類の変更は警告する（実 Oracle の行 `realdb-oracle-column-type-kind-change-with-default-warns`）。
 - 列の変更では外部キーを外し直さない。外部キーの両端は同じ文字列型の長さだけの違いを許す（単位語 CHAR／BYTE は両端で同じこと）。固定は実 Oracle の行 `realdb-oracle-pk-change-with-string-length-only-fk-keeps-fk`。
 - 引用符なしで作った表は `ORDERS` で持つので、差分は live の綴りへ揃えて組む（揃えないと図の `"Orders"` が ORA-00942）。固定は実 Oracle の行 `realdb-oracle-case-only-names-sync-to-uppercase-table`。

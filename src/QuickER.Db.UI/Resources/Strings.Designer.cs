@@ -708,6 +708,15 @@ namespace QuickER.Db.UI.Resources {
         }
 
         /// <summary>
+        ///   Note: the constraints below are dropped before a statement that may exceed a MySQL length limit に類似しているローカライズされた文字列を検索します。
+        /// </summary>
+        public static string SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Note: the constraints below are dropped before a statement that the database may refuse because of a foreign key the sync keeps に類似しているローカライズされた文字列を検索します。
         /// </summary>
         public static string SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal {
@@ -845,6 +854,24 @@ namespace QuickER.Db.UI.Resources {
         public static string SchemaSync_ExecuteConfirmKeyRemovalWithdrawn {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmKeyRemovalWithdrawn", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmColumnWithoutType {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmColumnWithoutType", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmAddedTimestampMayFillZeroDate {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmAddedTimestampMayFillZeroDate", resourceCulture);
             }
         }
 

@@ -53,7 +53,7 @@ internal static class SyncPlanCapabilityNetDimensions
         nameof(SyncDialectCapabilities.ChecksDefaultOnColumnTypeChange),
         nameof(SyncDialectCapabilities.TypeKindChangeRequiresEmptyColumn),
         nameof(SyncDialectCapabilities.PrecisionDecreaseRequiresEmptyColumn),
-        nameof(SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable),
+        nameof(SyncDialectCapabilities.AllowsColumnWithoutType),
         nameof(SyncDialectCapabilities.AlterColumnBlockedByComputedColumn),
         nameof(SyncDialectCapabilities.SupportsComputedColumnTypeChange),
         nameof(SyncDialectCapabilities.SupportsUniqueConstraintOnPrimaryKey),
@@ -91,7 +91,7 @@ internal static class SyncPlanCapabilityNetDimensions
         ("ChecksDefaultOnColumnTypeChange", ["True", "True", "True", "True", "False"]),
         ("TypeKindChangeRequiresEmptyColumn", ["False", "False", "False", "True", "False"]),
         ("PrecisionDecreaseRequiresEmptyColumn", ["False", "False", "False", "True", "False"]),
-        ("AddNotNullColumnRequiresEmptyTable", ["True", "True", "False", "True", "True"]),
+        ("AllowsColumnWithoutType", ["False", "False", "False", "False", "True"]),
         ("AlterColumnBlockedByComputedColumn", ["True", "True", "False", "True", "False"]),
         ("SupportsComputedColumnTypeChange", ["False", "True", "True", "False", "False"]),
         ("SupportsUniqueConstraintOnPrimaryKey", ["True", "True", "True", "False", "False"]),
@@ -1760,10 +1760,11 @@ internal static class SyncPlanCapabilityNetRunner
     private static bool IsWithdrawalWarning(SyncPlanWarning warning) =>
         warning.Kind == SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey;
 
-    /// <summary>断られうる文・断られるとみなす文の前後で外れている制約の名指しの 3 種別か</summary>
+    /// <summary>断られうる文・断られるとみなす文の前後で外れている制約の名指しの 4 種別か</summary>
     private static bool IsNamedAroundRefusable(SyncPlanWarning warning) =>
         warning.Kind
             is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
+                or SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
                 or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
                 or SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal;
 

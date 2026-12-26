@@ -469,16 +469,32 @@
     <value>注意: 以下の一意制約・主キーは、外さず、変更もしません。代わりになる制約を作れず、外すと、その列の値の一意性がデータベースから消えるためです。代わりの制約を作れない理由は、この確認の別の注意に示しています:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint" xml:space="preserve">
+    <value>注意: 以下の変更は、データベースに断られるので同期から外しました。括弧の中の制約（図に出ない、無効化された制約か、ほかのスキーマ・データベースの表の外部キー）が、そのキー・列・表を使っているためです。その制約をデータベースで削除してから、もう一度同期してください。この同期がその制約を持つ表を削除するときは、次の同期で反映できます:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmColumnWithoutType" xml:space="preserve">
+    <value>注意: 以下の列は図で型が空のため、その列の変更（新しい表なら表の追加）を同期から外しました。図で型を入れてから、もう一度同期してください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmAddedTimestampMayFillZeroDate" xml:space="preserve">
+    <value>注意: 以下の列は NOT NULL の timestamp です。表に行があると、MySQL は既定の設定でエラーを出さずに既存の行を 0000-00-00 00:00:00 で埋めます（設定によっては現在の日時）。避けるには、NULL を許す列として足し、値を入れてから NOT NULL にしてください:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
     <value>注意: 以下の外部キーは、同期後の参照先の列が主キーにも一意制約にもちょうど一致しません。追加は失敗する可能性が高く、既存の外部キーの作り直しでは、MySQL / Oracle で外部キーが外れたまま残り得ます:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundEmptyColumnChange" xml:space="preserve">
-    <value>注意: 以下の制約は、列に値が無いときだけこのデータベースが受け付ける列の変更（型の種類の変更・精度やスケールを下げる変更。旧の型 → 新しい型）より前で外し、同期が消す制約でなければその後ろで付け直します。列にデータがあると列の変更が失敗し、DDL が巻き戻らないので、外した制約は外れたまま残ります:
+    <value>注意: 以下の制約は、列に値が無いときだけこのデータベースが受け付ける列の変更（型の種類や時間帯の有無の変更・精度やスケールを下げる変更。旧の型 → 新しい型）より前で外し、同期が消す制約でなければその後ろで付け直します。列にデータがあると列の変更が失敗し、DDL が巻き戻らないので、外した制約は外れたまま残ります:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange" xml:space="preserve">
-    <value>注意: 以下の制約は、データベースにある行が断りうる文（重複や NULL のある列への主キー・一意制約、NULL のある列の NOT NULL 化、値より短い型への変更、行のある表への NOT NULL の列の追加、計算列が使いうる列の変更）より前で外し、同期が消す制約でなければその後ろで付け直します。データベースがその文を断ると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります:
+    <value>注意: 以下の制約は、データベースにある行が断りうる文（重複や NULL のある列への主キー・一意制約、NULL のある列の NOT NULL 化、値が入らないかもしれない型への変更〔短い長さ・少ない選択肢・符号なしなど〕、行のある表への NOT NULL の列の追加、計算列が使いうる列の変更、MySQL では日付の列を持つ表への、列の型の変更・外部キーの追加・主キーの解除〔日付 0000-00-00 の行がなければ断られません〕）より前で外し、同期が消す制約でなければその後ろで付け直します。データベースがその文を断ると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit" xml:space="preserve">
+    <value>注意: 以下の制約は、MySQL の長さの上限を超えうる文より前で外し、同期が消す制約でなければその後ろで付け直します。MySQL は、主キー・一意制約・外部キーの列の合計が 3,072 バイトを超える文と、1 行の列の合計が 65,535 バイトを超える文を、表に行がなくても断ります（文字列の列は「長さ × 1 文字の最大のバイト数」で、utf8mb4 は 1 文字 4 バイト。text など長さの決まらない列は、キーに入れられません）。断られると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります。先に、図で列を短くするか、キーから列を外してください:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal" xml:space="preserve">

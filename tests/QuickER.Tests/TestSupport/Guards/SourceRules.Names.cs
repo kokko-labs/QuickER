@@ -428,6 +428,24 @@ internal static partial class SourceRules
                     "モデルの名前ではない（型の表記の型名）"
                 ),
                 new(
+                    "src/QuickER.Provider.MySql/MySqlTypeWidening.cs",
+                    "varname=parts.Name.ToLowerInvariant();",
+                    1,
+                    "モデルの名前ではない（型の表記の型名）"
+                ),
+                new(
+                    "src/QuickER.Provider.MySql/MySqlTypeWidening.cs",
+                    "privatestaticboolWidensMembers(TypeNotationPartso,TypeNotationPartsn)=>o.Name==n.Name&&n.N",
+                    1,
+                    "モデルの名前ではない（enum・set の選択肢の文字を、綴りまで同じかで比べる）"
+                ),
+                new(
+                    "src/QuickER.Provider/SqlColumnTypePresence.cs",
+                    "varnames=columns.Where(pair=>HasNoType(pair.Column)).Select(pair=>$\"'{pair.TableName}.{pai",
+                    1,
+                    "照合ではない（型の無い列の名指しを、例外の文で綴りごとに 1 つにまとめる）"
+                ),
+                new(
                     "src/QuickER.Provider.PostgreSql/PostgreSqlTypeNotation.cs",
                     "varspelledName=TypeNotationParts.Compose(parts.Name,null,parts.Tail).ToLowerInvariant();",
                     1,

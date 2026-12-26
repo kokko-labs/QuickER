@@ -551,6 +551,40 @@ public sealed class SyncPlanFuzzOracleTests
                 [5],
                 [],
                 PresumedRefusalWarning("c", "fk_other")
+            ),
+            // 例外：長さの上限を超えうる文の前後で外して付け直すと名指しした制約の消失も受け入れる（別の注）。名指ししていない制約の消失は
+            // 違反
+            new Case(
+                "length-limit-warned-foreign-key-is-a-note",
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                },
+                [SchemaDiffKind.AlterUniqueConstraint],
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                    CpPresent = false,
+                },
+                [],
+                [SyncPlanFuzzRunner.WarnedLengthLimitNote],
+                LengthLimitWarning("c", "fk_c_p")
+            ),
+            new Case(
+                "length-limit-warning-on-other-foreign-key-is-a-violation",
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                },
+                [SchemaDiffKind.AlterUniqueConstraint],
+                Live with
+                {
+                    UniqueColumns = ["id", "code"],
+                    CpPresent = false,
+                },
+                [5],
+                [],
+                LengthLimitWarning("c", "fk_other")
             )
         );
 
@@ -560,6 +594,14 @@ public sealed class SyncPlanFuzzOracleTests
             SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange,
             table,
             $"{constraint} (PRIMARY KEY p (code))"
+        );
+
+    /// <summary>長さの上限を超えうる文の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (断られうる文)」）</summary>
+    private static SyncPlanWarning LengthLimitWarning(string table, string constraint) =>
+        new(
+            SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit,
+            table,
+            $"{constraint} (UNIQUE p (id, code))"
         );
 
     /// <summary>断られるとみなす文の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (断られるとみなす文)」）</summary>
@@ -1071,12 +1113,45 @@ public sealed class SyncPlanFuzzOracleTests
         false,
         "ColumnDefaultLost"
     )]
+    [InlineData(
+        "disabled-constraint-lost-with-its-only-column",
+        "DropColumn",
+        "a",
+        false,
+        "DisabledConstraintExcluded",
+        "a"
+    )]
+    [InlineData(
+        "disabled-constraint-lost-by-drop-of-one-of-its-columns",
+        "DropColumn",
+        "a",
+        true,
+        "DisabledConstraintExcluded",
+        "a,b"
+    )]
+    [InlineData(
+        "disabled-constraint-lost-by-drop-of-another-column",
+        "DropColumn",
+        "b",
+        true,
+        "DisabledConstraintExcluded",
+        "a"
+    )]
+    [InlineData(
+        "disabled-constraint-lost-by-change-of-its-column",
+        "AlterColumn",
+        "a",
+        true,
+        "DisabledConstraintExcluded",
+        "a"
+    )]
     public void LostImportWarnings_AreExplainedOnlyBySelectedRemovals(
         string name,
         string kind,
         string? column,
         bool violation,
-        string warningKind = "ColumnNameCollision"
+        string warningKind = "ColumnNameCollision",
+        string? constraintColumns = null
     )
     {
         var warning = new SchemaImportWarning(
@@ -1084,7 +1159,25 @@ public sealed class SyncPlanFuzzOracleTests
             "t",
             warningKind == "ColumnNameCollision" ? "name " : "note"
         );
-        var before = new SchemaImportResult { PrimaryKeyNames = [], Warnings = [warning] };
+        var before = new SchemaImportResult
+        {
+            PrimaryKeyNames = [],
+            Warnings = [warning],
+            UnmodeledConstraints = constraintColumns is null
+                ? []
+                :
+                [
+                    new UnmodeledConstraint(
+                        ConstraintNameKind.UniqueConstraint,
+                        null,
+                        "t",
+                        "note",
+                        constraintColumns.Split(','),
+                        null,
+                        []
+                    ),
+                ],
+        };
         var after = new SchemaImportResult { PrimaryKeyNames = [] };
         var selected = new List<SchemaDiffItem>
         {

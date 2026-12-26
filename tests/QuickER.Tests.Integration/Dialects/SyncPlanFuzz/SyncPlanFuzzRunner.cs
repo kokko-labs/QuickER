@@ -964,7 +964,8 @@ internal static class SyncPlanFuzzRunner
     /// 取込が捨てた表の中の物（<see cref="SchemaImportWarningKinds.RebuildLosesTableContent"/> が真の種別＝図に無い列・外部キー）は、
     /// 同期の後の取込でも警告が残るはず。消えたなら、捨てた物そのものが DB から消えている（テーブル再構築が live の図から表を作り直して
     /// データごと消した形）。説明できるのは、その表の削除か、警告が名指しした列（Subject）の削除を選んだときと、無効化された主キー
-    /// （<see cref="SchemaImportWarningKind.DisabledConstraintExcluded"/>）のある表の主キーの変更を選んだときだけ（変更が先に外す）。
+    /// （<see cref="SchemaImportWarningKind.DisabledConstraintExcluded"/>）のある表の主キーの変更を選んだとき（変更が先に外す）と、
+    /// 無効化された 1 列だけの制約の、その列の削除を選んだときだけ（DB が列と一緒に消す）。
     /// </para>
     /// <para>
     /// ほかの種別（列の属性・取込で補正した物など）は、その表に触れる選んだ項目があるか、作り直しで列の属性を落とすと計画が警告した
@@ -1016,6 +1017,14 @@ internal static class SyncPlanFuzzRunner
                     || i.Kind == SchemaDiffKind.AlterPrimaryKey
                         && warning.Kind == SchemaImportWarningKind.DisabledConstraintExcluded
                         && warning.Detail == "PRIMARY KEY"
+                    || i.Kind == SchemaDiffKind.DropColumn
+                        && warning.Kind == SchemaImportWarningKind.DisabledConstraintExcluded
+                        && before.UnmodeledConstraints.Any(c =>
+                            c.IsOn(warning.TableName)
+                            && SchemaNames.AreSame(c.Name, warning.Subject)
+                            && c.Columns is [var only]
+                            && SchemaNames.AreSame(only, i.ColumnName)
+                        )
                 )
                 : tableItems.Count > 0 || attributeDroppedTables.Contains(table);
 
@@ -1441,6 +1450,9 @@ internal static class SyncPlanFuzzRunner
     /// <summary>列が空でないと通らない変更の警告が名指しした制約の消失を受け入れた注</summary>
     public const string WarnedEmptyColumnChangeNote = "warned-empty-column-change-exempt";
 
+    /// <summary>長さの上限を超えうる文の警告が名指しした制約の消失を受け入れた注</summary>
+    public const string WarnedLengthLimitNote = "warned-length-limit-exempt";
+
     /// <summary>既存の行で断られうる文の警告が名指しした制約の消失を受け入れた注</summary>
     public const string WarnedRowDependentChangeNote = "warned-row-dependent-change-exempt";
 
@@ -1666,6 +1678,9 @@ internal static class SyncPlanFuzzRunner
         var (emptyColumnWarnedNames, emptyColumnWarned) = WarnedConstraints(
             SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
         );
+        var (lengthLimitWarnedNames, lengthLimitWarned) = WarnedConstraints(
+            SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
+        );
         var (rowDependentWarnedNames, rowDependentWarned) = WarnedConstraints(
             SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
         );
@@ -1725,6 +1740,14 @@ internal static class SyncPlanFuzzRunner
             if (emptyColumnWarned.Contains(key) || IsNamed(key, emptyColumnWarnedNames))
             {
                 notes.Add(WarnedEmptyColumnChangeNote);
+                continue;
+            }
+
+            // 索引のキーか 1 行の長さの上限を超えうる文の前後で外して付け直すと名指しした制約（警告 ConstraintRebuildAroundLengthLimit）も、
+            // その文が断られると外れたまま残る
+            if (lengthLimitWarned.Contains(key) || IsNamed(key, lengthLimitWarnedNames))
+            {
+                notes.Add(WarnedLengthLimitNote);
                 continue;
             }
 

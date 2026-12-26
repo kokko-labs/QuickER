@@ -30,6 +30,7 @@ internal static partial class AssessmentRules
         WarnSetDefaultOnNotNullColumns,
         WarnSchemaQualifiedTableNames,
         WarnDefaultsOnColumnTypeKindChange,
+        WarnAddedTimestampsFilledWithZeroDates,
         WarnDescriptionCharactersReplaced,
         WarnLiveForeignKeysWithPostSyncTypeMismatch,
         WarnDetachedForeignKeysAtRisk,
@@ -54,6 +55,7 @@ internal static partial class AssessmentRules
         SyncPlanWarningKind.SetNullOnNotNullColumn,
         SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
         SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange,
+        SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit,
         SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange,
         SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal,
         SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey,
@@ -66,6 +68,7 @@ internal static partial class AssessmentRules
     /// 重ねるかは種別で決まる。重ねない種別（<see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/>・
     /// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/>・
     /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>・
+    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit"/>・
     /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>・
     /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/>・
     /// <see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>）は、同じ値の警告が、どの規則が積んだものでも

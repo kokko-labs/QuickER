@@ -168,16 +168,29 @@ public enum SyncPlanWarningKind
 
     /// <summary>
     /// 既存の行（とモデルの外の依存）で断られうる文（主キーの付与・一意制約の追加と作り直し・NOT NULL 化・型の縮小・既定値の無い NOT NULL の
-    /// 列の追加・計算列の参照しうる列の変更）より前で外し、その文か後ろで付け直す制約（暗黙に外して付け直す外部キー・一意制約・主キー、
-    /// 主キーの変更の解除、選んだ作り直しの削除。断られうる文そのものが付け直す一意制約・主キーを含む）と、その文より前で外して付け直さない
-    /// 暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）
+    /// 列の追加・計算列の参照しうる列の変更・使えない日付を確かめ直す表の、型の変更と外部キーの追加と主キーの解除）より前で外し、その文か後ろで
+    /// 付け直す制約（暗黙に外して付け直す外部キー・一意制約・主キー、主キーの変更の解除、選んだ作り直しの削除。断られうる文そのものが付け直す
+    /// 外部キー・一意制約・主キーを含む）と、その文より前で外して付け直さない暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが
+    /// 置き換える一意制約）
     /// </summary>
     /// <remarks>
     /// 計画は列の値を見ないので、重複・NULL・長すぎる値・行のある表で DB がその文を断ることを止められない。DDL が暗黙コミットされる方言
     /// （MySQL・Oracle）では、先に外した制約は付け直されずに残る。実行は止めずに警告に留める。制約ごとに 1 件。同じ文が列が空でないと
-    /// 通らない変更にも当たるときは <see cref="ConstraintRebuildAroundEmptyColumnChange"/> だけで名指しする。
+    /// 通らない変更にも当たるときは <see cref="ConstraintRebuildAroundEmptyColumnChange"/> だけ、長さの上限にも当たるときは
+    /// <see cref="ConstraintRebuildAroundLengthLimit"/> だけで名指しする。
     /// </remarks>
     ConstraintRebuildAroundRowDependentChange,
+
+    /// <summary>
+    /// 索引のキーか 1 行の長さの上限（<see cref="SyncDialectCapabilities.LengthLimits"/>＝MySQL）を超えうる文（列の型の変更・列の追加・キーの付与）
+    /// より前で外し、その文か後ろで付け直す制約と、その文より前で外して付け直さない暗黙の削除
+    /// </summary>
+    /// <remarks>
+    /// 行の値に依らず断られ、利用者が直すのは図の列の長さなので、既存の行で断られうる文
+    /// （<see cref="ConstraintRebuildAroundRowDependentChange"/>）と分ける。長さを決められない列と短い文字集合の列では断られないこともあるので、
+    /// 実行は止めずに警告に留める。制約ごとに 1 件。
+    /// </remarks>
+    ConstraintRebuildAroundLengthLimit,
 
     /// <summary>
     /// 計画が残す外部キーに阻まれて DB が断るかもしれない文（測っていない型の組の列の変更・結びの事実の無いキーの削除・取込が持ち帰らない
@@ -429,6 +442,30 @@ public enum SyncPlanWarningKind
     /// 作る変更が外れた理由は別の警告が名指しする。残すキーごとに 1 件。
     /// </remarks>
     KeyRemovalWithdrawn,
+
+    /// <summary>
+    /// 選んだ項目を、図に入らない DB の制約（無効化された制約と、ほかのスキーマ・ほかのデータベースの表の外部キー）のために DB が断るので、
+    /// その項目を計画から外した（<see cref="SyncPlanContext.UnmodeledConstraints"/>＝Oracle・MySQL）
+    /// </summary>
+    /// <remarks>
+    /// 流すと、暗黙コミットの方言では、断られる前に外した外部キーが消えたまま残る。その制約を DB で削除すれば反映できる。外部キーの子の表を
+    /// この同期で消すときは、次の同期で反映できる。外した項目ごとに 1 件。
+    /// </remarks>
+    BlockedByUnmodeledConstraint,
+
+    /// <summary>
+    /// 選んだ列の追加・変更か、その列を持つ表の追加を、図の列に型が無いので計画から外した（列の宣言に型を要する方言
+    /// ＝<see cref="SyncDialectCapabilities.AllowsColumnWithoutType"/> が偽）
+    /// </summary>
+    /// <remarks>型の無い列の文は構文エラーで断られ、暗黙コミットの方言では前の文が適用されたまま残る。列ごとに 1 件。</remarks>
+    ColumnWithoutType,
+
+    /// <summary>
+    /// 選んだ NOT NULL の列の追加を、DB がエラーを出さずに、既存の行を使えない日時（<c>0000-00-00 00:00:00</c>）で埋めうる
+    /// （<see cref="AddedNotNullColumnFill.UnusableDate"/>＝MySQL の <c>timestamp</c>）
+    /// </summary>
+    /// <remarks>列の追加は計画に残す。サーバーの設定によっては現在の日時で埋まる。列ごとに 1 件。</remarks>
+    AddedTimestampMayFillZeroDate,
 }
 
 /// <summary>
@@ -445,9 +482,11 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.DefaultOnColumnTypeKindChange"/> では列のテーブル（Detail は「列名 (旧の型 → 新しい型)」）、
 /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
 /// 「制約名 (表.列: 旧の型 → 新しい型, …)」で、主キーの制約名は <c>PRIMARY KEY</c>）、
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/> と
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
 /// 「制約名 (断られうる文, …)」で、文は <c>表.列: NOT NULL</c>・<c>表.列: 旧の型 → 新しい型</c>・<c>表.列: ADD NOT NULL</c>・
-/// <c>PRIMARY KEY 表 (列, …)</c>・<c>UNIQUE 表 (列, …)</c>、主キーの制約名は <c>PRIMARY KEY</c>）、
+/// <c>表.列: ADD 型</c>・<c>表.列: DROP</c>・<c>PRIMARY KEY 表 (列, …)</c>・<c>PRIMARY KEY 表: DROP</c>・<c>UNIQUE 表 (列, …)</c>・
+/// <c>FOREIGN KEY 子 (列, …) REFERENCES 親 (列, …)</c>、主キーの制約名は <c>PRIMARY KEY</c>）、
 /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
 /// 「制約名 (断るかもしれない文, …)」で、文は <c>表.列: 旧の型 → 新しい型</c>・<c>PRIMARY KEY 表: DROP</c>・<c>UNIQUE 表 (列, …): DROP</c>、
 /// 主キーの制約名は <c>PRIMARY KEY</c>）、
@@ -479,7 +518,10 @@ public enum SyncPlanWarningKind
 /// <see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/> では外部キーを保有する子テーブル（Detail は「外す外部キーの名前 → 作る外部キーの名前」。
 /// 同じ名前なら名前だけ）、
 /// <see cref="SyncPlanWarningKind.KeyRemovalWithdrawn"/> では一意制約か主キーを持つ表（Detail は「外さない一意制約の名前 (構成列, …)」か
-/// 「PRIMARY KEY (主キーの列, …)」）
+/// 「PRIMARY KEY (主キーの列, …)」）、
+/// <see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/> では外した項目の表（Detail は「外した対象 (断らせる制約, …)」。対象は制約名・列名・
+/// <c>PRIMARY KEY</c> か表の削除の <c>TABLE</c>、制約は <see cref="UnmodeledConstraint.DisplayName"/>）、
+/// <see cref="SyncPlanWarningKind.ColumnWithoutType"/> と <see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/> では列の表（Detail は列名）
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
@@ -587,6 +629,8 @@ public sealed class SyncPlan
     /// （<see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/>）。</item>
     /// <item>同じ列の集合のキーを作る項目が外れ、流すと列の値の一意性が消える、一意制約の削除・作り直しと主キーの変更
     /// （<see cref="SyncPlanWarningKind.KeyRemovalWithdrawn"/>）。</item>
+    /// <item>図に入らない DB の制約に断られる項目（<see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/>）。</item>
+    /// <item>図で型の無い列の追加・変更と、その列を持つ表の追加（<see cref="SyncPlanWarningKind.ColumnWithoutType"/>）。</item>
     /// </list>
     /// 型の変更も含む列の変更で NULL 許容化だけを外した項目もここに入る（型の変更は計画に残る）。警告と一覧は同じ箇所で必ず一緒に積む。
     /// </remarks>

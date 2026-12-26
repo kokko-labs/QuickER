@@ -926,6 +926,14 @@ public sealed class BranchAxisLedgerTests
                             new HashSet<string>([row.Input.Dialect], StringComparer.Ordinal),
                     StringComparer.Ordinal
                 ),
+            // 列の変更の総当たりの行は、行の方言の実 DB で流れる
+            [BranchAxisLedgerEntries.ColumnChangeRows] = SyncColumnChangeRows.Table.ToDictionary(
+                row => row.Id,
+                row =>
+                    (IReadOnlySet<string>)
+                        new HashSet<string>([row.Input.Dialect], StringComparer.Ordinal),
+                StringComparer.Ordinal
+            ),
             // 手で書いた決定的な行（形の行・来歴の行は、それぞれの表の名前で照らす）
             [BranchAxisLedgerEntries.ScenarioRows] = SyncPlanScenarios
                 .Table.Where(row =>

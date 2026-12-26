@@ -55,7 +55,15 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             ChecksDefaultOnColumnTypeChange = true,
             TypeKindChangeRequiresEmptyColumn = false,
             PrecisionDecreaseRequiresEmptyColumn = false,
-            AddNotNullColumnRequiresEmptyTable = true,
+            FillOfAddedNotNullColumn = static _ => AddedNotNullColumnFill.Refused,
+            AllowsColumnWithoutType = false,
+            RevalidatesOnRowCopy = static _ => false,
+            LengthLimits = null,
+            WidensType = static (oldType, newType) =>
+                TypeWidening.WidensCommonTypes(
+                    PostgreSqlTypeNotation.Normalize(oldType),
+                    PostgreSqlTypeNotation.Normalize(newType)
+                ),
             AlterColumnBlockedByComputedColumn = true,
             SupportsComputedColumnTypeChange = true,
             ComputedColumnInPrimaryKey = ComputedColumnInPrimaryKey.Accepted,

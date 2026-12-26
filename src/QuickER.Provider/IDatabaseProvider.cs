@@ -98,6 +98,14 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];
 
+    /// <summary>図に入らず、キー・列・表の文を DB に断らせる制約（図の外の情報）</summary>
+    /// <remarks>
+    /// 埋めるのは Oracle（無効化された制約・ほかのスキーマの表の外部キー）と MySQL（ほかのデータベースの表の外部キー）だけ。ほかの方言と、
+    /// そうした制約の無い DB では空。同期の画面が <see cref="SyncPlanContext.UnmodeledConstraints"/> へ渡し、計画がその制約に断られる変更を外す。
+    /// 取込だけでは使わないので、取込の警告には足さない。
+    /// </remarks>
+    public IReadOnlyList<UnmodeledConstraint> UnmodeledConstraints { get; init; } = [];
+
     /// <summary>足す列の宣言の型を限る DB の表（図の外の情報）</summary>
     /// <remarks>
     /// 現状は SQLite だけが埋める（STRICT の表）。ほかの方言と、そうした表の無い DB では空。同期の画面が

@@ -91,6 +91,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>札の対象の表の名前：同期の計画の網羅の行（網でも流す手で書いた行）</summary>
     public const string CoverageRows = "SyncPlanCoverageRows";
 
+    /// <summary>札の対象の表の名前：列の変更の総当たりの行</summary>
+    public const string ColumnChangeRows = "SyncColumnChanges";
+
     /// <summary>札の対象の表の名前：同期の計画の決定的な行</summary>
     public const string ScenarioRows = "SyncPlanScenarios";
 
@@ -5258,6 +5261,79 @@ internal static class BranchAxisLedgerEntries
                     ),
                 ]
             ),
+            [TypeChangeItem] = DirectionPositionIrrelevant(
+                "既存の行で断られうるかは変える列の新旧の型だけで決め、その列が外部キーのどちらの端か・キーの中の何番目かを読まない"
+            ),
+            [AddColumnItem] = DirectionPositionIrrelevant(
+                "足す列は DB に無いので、流す前の外部キーの端にもキーの列にもならない"
+            ),
+            [RowCopyItem] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith("child-side", Expect("plan-copied-dates-foreign-key-action")),
+                    InWith("parent-side", Expect("plan-copied-dates-parent-only")),
+                ],
+                [
+                    .. OutEach(
+                        AcceptPlan(
+                            "表が日付の列を持つかと文の種類だけで決め、変える列がキーの中の何番目かを読まない"
+                        ),
+                        "key-head",
+                        "key-middle"
+                    ),
+                ]
+            ),
+            [IndexKeyLengthItem] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith("child-side", Expect("plan-index-key-foreign-key-child-over")),
+                    InWith(
+                        "parent-side",
+                        Expect("plan-index-key-foreign-key-parent-over"),
+                        Expect("plan-index-key-foreign-key-parent-index-over")
+                    ),
+                    InWith("key-head", Expect("plan-index-key-grows-first")),
+                ],
+                [
+                    Out(
+                        "key-middle",
+                        AcceptPlan(
+                            "列の合計で数え、キーの中の位置を読まない（2 番目の列を伸ばす行は plan-index-key-composite-over）"
+                        )
+                    ),
+                ]
+            ),
+            ["m7-outside-foreign-keys"] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith(
+                        "parent-side",
+                        Expect("plan-outside-foreign-key-blocks-pk-change"),
+                        Expect("plan-outside-foreign-key-blocks-column-type-change")
+                    ),
+                ],
+                [
+                    Out(
+                        "child-side",
+                        Accept("子の表は取込の範囲の外にあり、同期は変えない")
+                            .Within(SyncPlanWholeScope)
+                    ),
+                    .. OutEach(
+                        Accept(
+                                "参照する列とキーの列の並びの全体を比べ、キーの中の列の位置で分岐しない"
+                            )
+                            .Within(SyncPlanWholeScope),
+                        "key-head",
+                        "key-middle"
+                    ),
+                ]
+            ),
+            ["m7-mo-r1-same-columns-as-disabled-key"] = DirectionPositionIrrelevant(
+                "比べるのは 1 つの表のキーの列の並びの全体で、外部キーの端も列の変更も読まない"
+            ),
+            ["m7-dc2-column-without-type"] = DirectionPositionIrrelevant(
+                "型が空かは列 1 本の表記だけで決め、外部キーの端・キーの中の位置を読まない"
+            ),
             ["m5-key-drop-group"] = KeyDropDirectionPosition(
                 Expect("plan-move-first-child-side-two-readded-keeps-one-rebuild-mysql")
             ),
@@ -9916,7 +9992,7 @@ internal static class BranchAxisLedgerEntries
                         "真の Oracle は計算列のある表の列の変更を断られうる文に数え、偽の MySQL は数えない"
                     ),
                     Decl(
-                        "SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable",
+                        "SyncDialectCapabilities.FillOfAddedNotNullColumn",
                         "真の Oracle は行のある表への NOT NULL の列の追加を断られうる文に数え、偽の MySQL は数えない"
                     )
                 ),
@@ -14573,7 +14649,7 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>
     /// 同期の計画の領域の答えだけの項目：文の順番と名前の空きの読み違いで、暗黙コミットの方言の同期が通らないか外部キーを失う形と、MySQL の列の定義を壊す形の 7 件（区切り
-    /// 「MySQL と Oracle の同期の順番と SQL」。<c>m7-sa6</c> は直さずに既知の失敗が名指しする）
+    /// 「MySQL と Oracle の同期の順番と SQL」）
     /// </summary>
     private static IEnumerable<BranchAxisItem> ImplicitCommitOrderItems =>
         [
@@ -15297,7 +15373,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-sa6",
-                "Oracle の無効化された外部キーは図に入らず差分に出ないので、参照するキーを外す文が ORA-02273 で断られることを計画が知らない。先に外した有効な外部キーは消えたまま残る（7b-SA6。区切り「断られうる文の一覧」で直す）",
+                "Oracle の無効化された外部キーは図に入らず差分に出ないので、参照するキーを外す文が ORA-02273 で断られることを計画が知らない。先に外した有効な外部キーは消えたまま残る（7b-SA6）",
                 SyncPlan,
                 ["oracle"],
                 [
@@ -15330,21 +15406,41 @@ internal static class BranchAxisLedgerEntries
                             LevelTarget.Row(
                                 ScenarioRows,
                                 "oracle-disabled-foreign-key-blocks-disabled-key-drop"
+                            ),
+                            Expect("plan-disabled-constraint-fk-blocks-pk-change-oracle"),
+                            Expect("plan-disabled-constraint-fk-blocks-unique-drop-oracle"),
+                            Expect("plan-disabled-constraint-fk-blocks-table-drop-oracle"),
+                            Expect("plan-disabled-constraint-fk-blocks-same-fk-oracle"),
+                            Expect("plan-disabled-constraint-fk-on-other-column-keeps-fk-oracle"),
+                            Expect(
+                                "plan-disabled-constraint-fk-on-other-key-keeps-pk-change-oracle"
                             )
+                        ),
+                        InWith(
+                            "implicit-unique",
+                            Expect(
+                                "plan-disabled-constraint-fk-blocks-unique-replaced-by-pk-oracle"
+                            ),
+                            Expect("plan-disabled-constraint-fk-blocks-member-column-drop-oracle")
                         ),
                     ],
                     [
-                        .. OutEach(
-                            LevelReason.Pending(
-                                "区切り「断られうる文の一覧」",
-                                "無効化された外部キーが阻む文を計画へ渡す形を決めるときに、キーの解除のほかの出どころも照らす"
-                            ),
+                        Out(
                             "implicit-pk",
-                            "implicit-unique",
-                            "unique-alter-renamed"
+                            AcceptPlan(
+                                "暗黙に主キーを外すのは主キーの列の変更で外し直す方言（SQL Server）だけで、Oracle は選んだ主キーの変更だけが外す"
+                            )
+                        ),
+                        Out(
+                            "unique-alter-renamed",
+                            AcceptPlan(
+                                "作り直しが外す一意制約は、新しい名前に依らず今の制約の名前と列で決まる（列の並びを変える作り直しの行 plan-disabled-constraint-fk-blocks-unique-rebuild-oracle が同じ文を外す）"
+                            )
                         ),
                         .. OutEach(
-                            AcceptPlan("阻まれるのはキーを外す文で、外部キーの文は阻まれない"),
+                            AcceptPlan(
+                                "外部キーの文が阻まれるのは、無効化された外部キーと同じ定義になる追加だけで、作り直しも追加と同じ腕が比べる（行 plan-disabled-constraint-fk-blocks-same-fk-oracle）。暗黙の付け直しは DB に在る有効な外部キーで、同じ定義の無効化された外部キーは在り得ない"
+                            ),
                             "implicit-fk",
                             "collateral-fk",
                             "fk-alter-action",
@@ -15375,6 +15471,17 @@ internal static class BranchAxisLedgerEntries
                             )
                         ),
                         InWith(
+                            "unique",
+                            Expect("plan-disabled-constraint-fk-blocks-unique-drop-oracle"),
+                            Expect("plan-disabled-constraint-fk-blocks-unique-rebuild-oracle")
+                        ),
+                        InWith(
+                            "composite",
+                            Expect(
+                                "plan-disabled-constraint-fk-blocks-composite-member-column-drop-oracle"
+                            )
+                        ),
+                        InWith(
                             "no-key",
                             LevelTarget.Row(
                                 ScenarioRows,
@@ -15383,14 +15490,6 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ],
                     [
-                        .. OutEach(
-                            LevelReason.Pending(
-                                "区切り「断られうる文の一覧」",
-                                "一意制約の解除と複合キーも同じ ORA-02273 で断られるので、直すときに照らす"
-                            ),
-                            "unique",
-                            "composite"
-                        ),
                         .. OutEach(
                             AcceptPlan("断るかはキーの列が計算列か・名前を持つかに依らない"),
                             "computed-key",
@@ -15404,10 +15503,36 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "column-change",
-                    "列の変更は、無効化された外部キーに阻まれない",
-                    SyncPlanWholeScope
+                    [
+                        InWith(
+                            "drop-column",
+                            Expect("plan-disabled-constraint-fk-blocks-member-column-drop-oracle"),
+                            Expect(
+                                "plan-disabled-constraint-fk-blocks-composite-member-column-drop-oracle"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "型・NULL の可否の変更はキーを外さないので、無効化された外部キーに阻まれない"
+                            ),
+                            "type-kind",
+                            "integer-width",
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale",
+                            "nullability",
+                            "not-null",
+                            "type-spelling-only"
+                        ),
+                        Out(
+                            "drop-column-read-by-generated",
+                            AcceptPlan("阻まれるかは、列がキーに入るかだけで決まる")
+                        ),
+                    ]
                 ),
                 AxisAnswer.Irrelevant(
                     "name-scope",
@@ -15415,7 +15540,768 @@ internal static class BranchAxisLedgerEntries
                     SyncPlanWholeScope
                 )
             ),
+            .. RefusableStatementItems,
         ];
+
+    /// <summary>
+    /// 同期の計画の領域の答えだけの項目：DB に断られうる文を計画が知らないので、先に外した制約が知らされずに消えたまま残る形（区切り
+    /// 「断られうる文の一覧」）
+    /// </summary>
+    private static IEnumerable<BranchAxisItem> RefusableStatementItems =>
+        [
+            AnswerOnly(
+                TypeChangeItem,
+                "既存の行で断られうる型の変更の判定（NarrowsType・RequiresEmptyColumn）が、知らない組を「断られない」とみなすので、先に外した外部キーが名指しされずに消えたまま残る。逆に、必ず通る変更も名指しする（7b-PL2〜PL7・N5・PL11）",
+                SyncPlan,
+                ["mysql", "oracle"],
+                [.. RolledBackDialects],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                SelectedColumnStatementOnly("型の変更"),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "断られうるかは列の型だけで決まり、参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-kind",
+                    "断られうるかは列の型だけで決まり、列がキーに入るかを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith(
+                            "type-kind",
+                            ColumnRow("mysql-convert-date-datetime"),
+                            ColumnRow("oracle-convert-timestamp-ltz-with-fk"),
+                            ColumnRow("oracle-convert-varchar2-nvarchar2-longer")
+                        ),
+                        InWith(
+                            "integer-width",
+                            ColumnRow("mysql-widen-tinyint-smallint"),
+                            ColumnRow("mysql-widen-int-unsigned-bigint"),
+                            ColumnRow("mysql-narrow-int-unsigned-int-with-fk")
+                        ),
+                        InWith(
+                            "string-length",
+                            ColumnRow("mysql-narrow-varchar-latin1-with-fk"),
+                            ColumnRow("oracle-widen-varchar2-byte-longer-char")
+                        ),
+                        InWith(
+                            "precision-scale",
+                            ColumnRow("mysql-narrow-decimal-integer-digits-with-fk"),
+                            ColumnRow("mysql-narrow-decimal-scale-with-fk"),
+                            ColumnRow("oracle-narrow-number-integer-digits-with-fk"),
+                            ColumnRow("oracle-narrow-number-scale-with-fk"),
+                            ColumnRow("oracle-narrow-float-omitted-with-fk")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "fixed-variable-swap",
+                            AcceptPlan(
+                                "固定長と可変長の入れ替えは型の種類の変更と同じ腕で、広げるとは証明しない"
+                            )
+                        ),
+                        Out(
+                            "type-spelling-only",
+                            AcceptPlan(
+                                "綴りだけの変更は AreSameType で同じ型とみなし、差分に出ない"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan(
+                                "NULL の可否の変更は、型の判定と別の腕（NOT NULL 化）が受ける"
+                            ),
+                            "nullability",
+                            "not-null"
+                        ),
+                        .. OutEach(
+                            AcceptPlan("列の削除は型を変えない"),
+                            "drop-column",
+                            "drop-column-read-by-generated"
+                        ),
+                    ]
+                ),
+                ConstraintNamesUnread
+            ),
+            AnswerOnly(
+                AddColumnItem,
+                "MySQL が行のある表への NOT NULL の列の追加を断る型（date・datetime・空間の型）を計画が知らず、先に外した外部キーが名指しされずに消えたまま残る（7b-PL1）。断らずに使えない日付で埋める timestamp も告げない（7b-N2）",
+                SyncPlan,
+                ["mysql"],
+                [
+                    .. RolledBackDialects,
+                    new RangeExclusion(
+                        "oracle",
+                        AcceptPlan(
+                            "行のある表への NOT NULL の列の追加を型に依らず断り、計画は型を見ずに名指しする（行 oracle-add-number-required-with-fk）"
+                        ),
+                        "SyncDialectCapabilities.FillOfAddedNotNullColumn"
+                    ),
+                ],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                SelectedColumnStatementOnly("列の追加"),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "列の追加は参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-kind",
+                    "足す列を主キーに入れる変更は、主キーの付与の文が名指しする",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "列の追加は、今ある列の変更でない",
+                    SyncPlanWholeScope
+                ),
+                ConstraintNamesUnread
+            ),
+            AnswerOnly(
+                RowCopyItem,
+                "MySQL は列の型の変更・外部キーの追加・主キーの解除で行を写し直し、変えない日付の列の使えない値（0000-00-00）でも断ることを計画が知らず、先に外した外部キーが名指しされずに消えたまま残る",
+                SyncPlan,
+                ["mysql"],
+                [
+                    .. RolledBackDialects,
+                    new RangeExclusion(
+                        "oracle",
+                        AcceptPlan(
+                            "変えない列の値を確かめ直さない（行 plan-copied-dates-date が、名指ししないことを見る）"
+                        ),
+                        "SyncDialectCapabilities.RevalidatesOnRowCopy"
+                    ),
+                ],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-copied-dates-date"),
+                            Expect("plan-copied-dates-new-foreign-key-after-drop")
+                        ),
+                        InWith("fk-alter-action", Expect("plan-copied-dates-foreign-key-action")),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "判定は文の種類と表の列の型だけを読み、外部キーを付け直す理由を読まない（どの由来の付け直しも同じ腕を通る）"
+                            ),
+                            "implicit-fk",
+                            "implicit-pk",
+                            "collateral-fk",
+                            "fk-alter-columns",
+                            "fk-alter-parent"
+                        ),
+                        .. OutEach(
+                            AcceptPlan(
+                                "一意制約の追加と削除は、使えない日付の行があっても通る（MySQL 8.4 と 8.0 の実測）"
+                            ),
+                            "implicit-unique",
+                            "unique-alter-renamed"
+                        ),
+                        Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
+                    ]
+                ),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "断られうるかは表の列の型だけで決まり、参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith("primary-key", Expect("plan-copied-dates-primary-key")),
+                        InWith("no-key", Expect("plan-copied-dates-date")),
+                    ],
+                    [
+                        Out(
+                            "unique",
+                            AcceptPlan(
+                                "一意制約の追加と削除は、使えない日付の行があっても通る（MySQL 8.4 と 8.0 の実測）"
+                            )
+                        ),
+                        Out(
+                            "composite",
+                            AcceptPlan(
+                                "主キーの解除と外部キーの追加は、列の数を読まない（行 plan-copied-dates-primary-key は 1 列から 2 列へ変える）"
+                            )
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            AcceptPlan(
+                                "名前の無い一意制約は SQLite の取込だけが作り、SQLite は範囲の外"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                        Out(
+                            "computed-key",
+                            AcceptPlan("表の列の型だけで決め、値を計算する列かを読まない")
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith("integer-width", Expect("plan-copied-dates-date")),
+                        InWith(
+                            "string-length",
+                            Expect("plan-copied-dates-varchar-over-length-prefix"),
+                            Expect("plan-copied-dates-varchar-in-place")
+                        ),
+                        InWith("nullability", Expect("plan-copied-dates-nullability")),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "その場で済むと言い切れるのは可変長の型を伸ばす変更だけで、型の種類・桁・固定長と可変長の入れ替えはどれも同じ腕（行を写し直す）"
+                            ),
+                            "type-kind",
+                            "precision-scale",
+                            "fixed-variable-swap"
+                        ),
+                        Out(
+                            "not-null",
+                            AcceptPlan(
+                                "NOT NULL 化は、型の判定と別の腕（NULL の行で断られうる）が先に数える"
+                            )
+                        ),
+                        Out(
+                            "type-spelling-only",
+                            AcceptPlan(
+                                "綴りだけの変更は AreSameType で同じ型とみなし、差分に出ない"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan("列の削除は型を変えない"),
+                            "drop-column",
+                            "drop-column-read-by-generated"
+                        ),
+                    ]
+                ),
+                ConstraintNamesUnread
+            ),
+            AnswerOnly(
+                IndexKeyLengthItem,
+                "MySQL は索引のキーの列の合計が 3,072 バイトを超える列の変更・キーの付与・表の追加（1071）と、1 行の列の合計が 65,535 バイトを超える列の変更・列の追加・表の追加（1118）を断ることを計画が知らず、先に外した外部キーと、外して付け直す一意制約が名指しされずに消えたまま残る",
+                SyncPlan,
+                ["mysql"],
+                [
+                    .. RolledBackDialects,
+                    new RangeExclusion(
+                        "oracle",
+                        AcceptPlan(
+                            "同期で伸ばせる長さの範囲ではキーの長さで断らない（行 plan-index-key-longest-oracle）"
+                        ),
+                        "SyncDialectCapabilities.LengthLimits"
+                    ),
+                ],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-index-key-unique-over"),
+                            Expect("plan-index-key-readded-over"),
+                            Expect("plan-index-key-new-table-primary-key-over")
+                        ),
+                        InWith("implicit-pk", Expect("plan-index-key-primary-key-added-over")),
+                        InWith("implicit-fk", Expect("plan-index-key-foreign-key-child-over")),
+                    ],
+                    [
+                        Out(
+                            "implicit-unique",
+                            AcceptPlan(
+                                "MySQL は列の変更で一意制約を外さない（SyncDialectCapabilities.AlterColumnRequiresKeyConstraintRebuild が偽）"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan(
+                                "判定は付ける文のキーの列だけを読み、作り直しの理由を読まない（どの由来の文も同じ腕を通る）"
+                            ),
+                            "collateral-fk",
+                            "fk-alter-action",
+                            "fk-alter-columns",
+                            "fk-alter-parent",
+                            "unique-alter-renamed"
+                        ),
+                        Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
+                    ]
+                ),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "断られうるかはキーの列の型だけで決まり、参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith("primary-key", Expect("plan-index-key-primary-key-over")),
+                        InWith("unique", Expect("plan-index-key-unique-over")),
+                        InWith("composite", Expect("plan-index-key-composite-over")),
+                        InWith(
+                            "no-key",
+                            Expect("plan-index-key-no-key"),
+                            Expect("plan-index-key-row-over")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "unnamed-unique-twin",
+                            AcceptPlan(
+                                "名前の無い一意制約は SQLite の取込だけが作り、SQLite は範囲の外"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                        Out(
+                            "computed-key",
+                            AcceptPlan(
+                                "長さは列の型だけで数え、値を計算する列かを読まない（MySQL の索引は計算列も型の長さで数える）"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith("string-length", Expect("plan-index-key-unique-over")),
+                        InWith("type-kind", Expect("plan-index-key-changed-to-undecidable")),
+                        InWith("drop-column", Expect("plan-index-key-row-dropped-column")),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "長さは変えた後の型だけで数え、どの種類の変更かを読まない（型ごとの長さは行 plan-index-key-numbers-over と plan-index-key-times-over）"
+                            ),
+                            "integer-width",
+                            "precision-scale",
+                            "fixed-variable-swap"
+                        ),
+                        .. OutEach(
+                            AcceptPlan("型を変えないので、キーの長さは今のまま"),
+                            "nullability",
+                            "not-null",
+                            "type-spelling-only"
+                        ),
+                        Out(
+                            "drop-column-read-by-generated",
+                            AcceptPlan(
+                                "列の削除はキーと行を短くするだけで、生成列が読むかは別の腕が数える"
+                            )
+                        ),
+                    ]
+                ),
+                ConstraintNamesUnread
+            ),
+            AnswerOnly(
+                "m7-mo-r1-same-columns-as-disabled-key",
+                "Oracle の無効化された一意制約・主キーは図に入らないので、同じ列へ主キー・一意制約を足す文（ORA-02261）と、2 列以上の無効化された制約の列の片方を消す文（ORA-12991）が断られることを計画が知らない（MO-R1）",
+                SyncPlan,
+                ["oracle"],
+                [
+                    .. RolledBackDialects,
+                    new RangeExclusion(
+                        "mysql",
+                        AcceptPlan("一意制約・主キーを無効にする文が無い"),
+                        "SchemaImportWarningKind.DisabledConstraintExcluded"
+                    ),
+                ],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-disabled-constraint-unique-blocks-pk-oracle"),
+                            Expect("plan-disabled-constraint-unique-blocks-unique-oracle"),
+                            Expect("plan-disabled-constraint-pk-blocks-unique-oracle"),
+                            Expect(
+                                "plan-disabled-constraint-pk-dropped-by-pk-change-keeps-unique-oracle"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "暗黙に付け直すキーは DB に在る有効なキーで、同じ列の無効化されたキーは在り得ない"
+                            ),
+                            "implicit-pk",
+                            "implicit-unique"
+                        ),
+                        Out(
+                            "unique-alter-renamed",
+                            AcceptPlan(
+                                "作り直しの追加の側は、一意制約の追加と同じ文で、名前を読まずに列の並びで比べる"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan("外部キーの追加は、同じ列のキーに断られない"),
+                            "fk-alter-action",
+                            "fk-alter-columns",
+                            "fk-alter-parent",
+                            "implicit-fk",
+                            "collateral-fk"
+                        ),
+                        Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
+                    ]
+                ),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "キーの追加は参照アクションを読まない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect("plan-disabled-constraint-unique-blocks-pk-oracle")
+                        ),
+                        InWith(
+                            "unique",
+                            Expect("plan-disabled-constraint-unique-blocks-unique-oracle")
+                        ),
+                        InWith(
+                            "composite",
+                            Expect(
+                                "plan-disabled-constraint-unique-on-fewer-columns-keeps-unique-oracle"
+                            ),
+                            Expect(
+                                "plan-disabled-constraint-unique-in-other-order-keeps-unique-oracle"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "比べるのは足すキーと無効化されたキーの列の並びだけで、計算列か・名前を持つか・ほかにキーが無いかを読まない"
+                            ),
+                            "computed-key",
+                            "unnamed-unique-twin",
+                            "no-key"
+                        ),
+                        .. OutEach(
+                            AcceptPlan("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith(
+                            "drop-column",
+                            Expect(
+                                "plan-disabled-constraint-unique-blocks-member-column-drop-oracle"
+                            ),
+                            Expect("plan-disabled-constraint-pk-blocks-member-column-drop-oracle"),
+                            Expect(
+                                "plan-disabled-constraint-fk-blocks-own-member-column-drop-oracle"
+                            ),
+                            Expect(
+                                "plan-disabled-constraint-single-column-unique-keeps-column-drop-oracle"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan("型・NULL の可否の変更は、制約の列の並びを変えない"),
+                            "type-kind",
+                            "integer-width",
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale",
+                            "nullability",
+                            "not-null",
+                            "type-spelling-only"
+                        ),
+                        Out(
+                            "drop-column-read-by-generated",
+                            AcceptPlan("断られるかは、列が無効化された制約に入るかだけで決まる")
+                        ),
+                    ]
+                ),
+                ConstraintNamesUnread
+            ),
+            AnswerOnly(
+                "m7-outside-foreign-keys",
+                "ほかのスキーマ（Oracle）・ほかの DB（MySQL）の表の外部キーは取込の範囲の外で、参照されるキーの解除・表と列の削除・列の型の変更（MySQL）が断られることを計画が知らない。先に外した外部キーは消えたまま残る（SA6 の隣）",
+                SyncPlan,
+                ["mysql", "oracle"],
+                [.. RolledBackDialects],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-outside-foreign-key-blocks-pk-change"),
+                            Expect("plan-outside-foreign-key-disabled-blocks-pk-change"),
+                            Expect("plan-outside-foreign-key-blocks-unique-drop"),
+                            Expect(
+                                "plan-outside-foreign-key-blocks-table-drop-beside-same-name-child"
+                            ),
+                            Expect("plan-outside-foreign-key-blocks-table-drop-of-same-name"),
+                            Expect("plan-outside-foreign-key-on-other-key-keeps-pk-change")
+                        ),
+                        InWith(
+                            "implicit-unique",
+                            Expect("plan-outside-foreign-key-blocks-member-column-drop")
+                        ),
+                    ],
+                    [
+                        Out(
+                            "implicit-pk",
+                            AcceptPlan(
+                                "暗黙に主キーを外すのは主キーの列の変更で外し直す方言（SQL Server）だけで、範囲の外"
+                            )
+                        ),
+                        Out(
+                            "unique-alter-renamed",
+                            AcceptPlan(
+                                "作り直しが外す一意制約は、新しい名前に依らず今の制約の列で決まり、無効化された外部キーと同じ判定を通る（行 plan-disabled-constraint-fk-blocks-unique-rebuild-oracle）"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan("阻まれるのはキー・表・列の文で、外部キーの文は阻まれない"),
+                            "implicit-fk",
+                            "collateral-fk",
+                            "fk-alter-action",
+                            "fk-alter-columns",
+                            "fk-alter-parent"
+                        ),
+                        Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
+                    ]
+                ),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "参照アクションに依らず断る",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith("primary-key", Expect("plan-outside-foreign-key-blocks-pk-change")),
+                        InWith("unique", Expect("plan-outside-foreign-key-blocks-unique-drop")),
+                    ],
+                    [
+                        Out(
+                            "composite",
+                            AcceptPlan(
+                                "列の並びの比べ方は無効化された外部キーと同じ判定（行 plan-disabled-constraint-fk-blocks-composite-member-column-drop-oracle）"
+                            )
+                        ),
+                        .. OutEach(
+                            AcceptPlan(
+                                "断るかはキーの列が計算列か・名前を持つかに依らず、キーの無い列は参照できない"
+                            ),
+                            "computed-key",
+                            "unnamed-unique-twin",
+                            "no-key"
+                        ),
+                        .. OutEach(
+                            AcceptPlan("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
+                            "rowid-alias",
+                            "desc-key",
+                            "without-rowid"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith(
+                            "drop-column",
+                            Expect("plan-outside-foreign-key-blocks-member-column-drop")
+                        ),
+                        InWith(
+                            "integer-width",
+                            Expect("plan-outside-foreign-key-blocks-column-type-change"),
+                            Expect("plan-outside-foreign-key-keeps-other-column-type-change")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan(
+                                "型の種類を読まず、外部キーを張ったまま DB が受ける変更（宣言 ForeignKeyColumnWidening）かだけを読む"
+                            ),
+                            "type-kind",
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale"
+                        ),
+                        .. OutEach(
+                            AcceptPlan("型の同じ変更は、参照される列でも断られない"),
+                            "nullability",
+                            "not-null",
+                            "type-spelling-only"
+                        ),
+                        Out(
+                            "drop-column-read-by-generated",
+                            AcceptPlan("阻まれるかは、列が参照されるかだけで決まる")
+                        ),
+                    ]
+                ),
+                ConstraintNamesUnread
+            ),
+            AnswerOnly(
+                ColumnWithoutTypeItem,
+                "型が空の列を安全な型とみなして SQL に書くので、DDL と同期が構文エラーで途中まで流れ、MySQL・Oracle では先に外した外部キーが消えたまま残る（7b-DC2）",
+                SyncPlan,
+                ["sqlserver", "postgresql", "mysql", "oracle"],
+                [
+                    new RangeExclusion(
+                        "sqlite",
+                        AcceptPlan("列の宣言に型を要しないので、型の無い列の文を DB が受ける"),
+                        "SqlTypeText.IsSafe"
+                    ),
+                ],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            Expect("plan-column-without-type-add-column"),
+                            Expect("plan-column-without-type-add-column-blank"),
+                            Expect("plan-column-without-type-alter-column"),
+                            Expect("plan-column-without-type-add-table")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            AcceptPlan("制約の文は列の型を書かない"),
+                            "implicit-fk",
+                            "implicit-unique",
+                            "collateral-fk",
+                            "fk-alter-action",
+                            "fk-alter-columns",
+                            "fk-alter-parent",
+                            "unique-alter-renamed"
+                        ),
+                        Out(
+                            "implicit-pk",
+                            AcceptPlan(
+                                "主キーの変更が足す NOT NULL 化は、DB の列の型を書く（図の型を書くのは選んだ列の変更だけ）"
+                            )
+                        ),
+                        Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
+                    ]
+                ),
+                RowValuesUnread,
+                AxisAnswer.Irrelevant(
+                    "referential-action",
+                    "型が空かは参照アクションに依らない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "key-kind",
+                    "型が空かは、列がキーに入るかに依らない",
+                    SyncPlanWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "column-change",
+                    "空の型への変更は、今の型の種類に依らず断られる",
+                    SyncPlanWholeScope
+                ),
+                ConstraintNamesUnread
+            ),
+        ];
+
+    /// <summary>項目の Id：既存の行で断られうる型の変更（行の側が札に使う）</summary>
+    public const string TypeChangeItem = "m7-pl2-type-change-refusal";
+
+    /// <summary>項目の Id：行のある表への NOT NULL の列の追加（行の側が札に使う）</summary>
+    public const string AddColumnItem = "m7-pl1-add-not-null-column";
+
+    /// <summary>項目の Id：日付の列を持つ表の、行を写し直す文（行の側が札に使う）</summary>
+    public const string RowCopyItem = "m7-copied-unusable-dates";
+
+    /// <summary>項目の Id：索引のキーか 1 行の長さの上限を超える文（行の側が札に使う）</summary>
+    public const string IndexKeyLengthItem = "m7-index-key-length";
+
+    /// <summary>項目の Id：型の無い列（行の側が札に使う）</summary>
+    public const string ColumnWithoutTypeItem = "m7-dc2-column-without-type";
+
+    /// <summary>断られた同期を巻き戻すので、外した制約が消えたまま残らない方言</summary>
+    private static IEnumerable<RangeExclusion> RolledBackDialects =>
+        new[] { "sqlserver", "postgresql", "sqlite" }.Select(target => new RangeExclusion(
+            target,
+            AcceptPlan("同期の全体を 1 つのトランザクションで流し、断られれば外した制約も戻る"),
+            "SyncDialectCapabilities.TransactionalDdl"
+        ));
+
+    /// <summary>暗黙にコミットする方言で、断られる前に外した制約が残らないこと</summary>
+    private static DeclarationCheck ImplicitCommitDeclaration =>
+        Decl(
+            "SyncDialectCapabilities.TransactionalDdl",
+            "偽（MySQL・Oracle）は、断られる前に外した外部キーが消えたまま残る"
+        );
+
+    /// <summary>行の値の軸の答え：計画は行の値を読まない</summary>
+    private static AxisAnswer RowValuesUnread =>
+        AxisAnswer.Irrelevant(
+            "data",
+            "計画は行の値を読まず、断られうるかを文の形だけで決める",
+            SyncPlanWholeScope
+        );
+
+    /// <summary>制約の名前の軸の答え：名前を読まない</summary>
+    private static AxisAnswer ConstraintNamesUnread =>
+        AxisAnswer.Irrelevant(
+            "name-scope",
+            "断られうるかは制約の名前に依らない",
+            SyncPlanWholeScope
+        );
+
+    /// <summary>文の由来の軸の答え：列の文は選んだ項目だけから出る</summary>
+    /// <param name="statement">文の呼び名</param>
+    private static AxisAnswer SelectedColumnStatementOnly(string statement) =>
+        AxisAnswer.Cross(
+            "step-origin",
+            [InWith("selected")],
+            [
+                .. OutEach(
+                    AcceptPlan(
+                        $"{statement}の文は選んだ項目だけから出て、制約の文は列の型を書かない"
+                    ),
+                    "implicit-fk",
+                    "implicit-pk",
+                    "implicit-unique",
+                    "collateral-fk",
+                    "fk-alter-action",
+                    "fk-alter-columns",
+                    "fk-alter-parent",
+                    "unique-alter-renamed"
+                ),
+                Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
+            ]
+        );
+
+    /// <summary>照らす先：列の変更の総当たりの行</summary>
+    private static LevelTarget ColumnRow(string row) => LevelTarget.Row(ColumnChangeRows, row);
 
     /// <summary>
     /// 夜間で見つけた 1 件目：計算列の型の変更の項目の列が図の主キーの印を持ち、選んでいない NOT NULL 化を流す（夜間 46325350292 の MySQL の

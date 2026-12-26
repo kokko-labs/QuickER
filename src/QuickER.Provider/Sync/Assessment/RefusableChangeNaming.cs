@@ -11,10 +11,11 @@ namespace QuickER.Provider.Sync.Assessment;
 /// <remarks>
 /// <para>
 /// 文の並び（前寄せを当てた後）を歩いた結果と計画の事実を受け、警告の並びを返す。列が空でないと通らない列の変更は
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>、ほかの既存の行で断られうる文は
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>、索引のキーか 1 行の長さの上限を超えうる文は
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit"/>、ほかの既存の行で断られうる文は
 /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/> で名指しする（断られうる文は <see cref="Refusals.FindRefusable"/>）。
 /// 計画が残す外部キーに阻まれて断られるとみなす文（<see cref="Refusals.FindPresumed"/>）のうち先頭へ移さなかったものは
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> で名指しする（既存の行で断られうる文に当たる位置は除く＝同じ位置を
+/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> で名指しする（前の 3 つに当たる位置は除く＝同じ位置を
 /// 2 つの種別で名指ししない）。位置を読むので、評価の規則の表（<see cref="AssessmentRules.All"/>）には載せない。
 /// </para>
 /// <para>
@@ -34,7 +35,8 @@ namespace QuickER.Provider.Sync.Assessment;
 /// （作り直しを展開した削除は付け直しを伴う）。
 /// </para>
 /// <para>
-/// 警告の並び：外す文の位置の順に、制約ごとに列が空でないと通らない変更 → ほかの断られうる文 → 断られるとみなす文。表は身元の表、Detail は
+/// 警告の並び：外す文の位置の順に、制約ごとに列が空でないと通らない変更 → 長さの上限を超えうる文 → ほかの断られうる文 → 断られるとみなす文。
+/// 表は身元の表、Detail は
 /// 「制約名 (文面, …)」（文面は位置の順に重複を除いたもの。主キーの制約名は <c>PRIMARY KEY</c>）。挟む文が無ければ積まない。
 /// </para>
 /// </remarks>
@@ -55,6 +57,7 @@ internal static class RefusableChangeNaming
 
         if (
             refusable.EmptyColumn.Count == 0
+            && refusable.OverLength.Count == 0
             && refusable.RowDependent.Count == 0
             && presumed.Count == 0
         )
@@ -99,6 +102,9 @@ internal static class RefusableChangeNaming
             var empty = refusable.EmptyColumn.Where(c =>
                 c.Index > drop.Index && (readd < 0 || c.Index < readd)
             );
+            var overLength = refusable.OverLength.Where(c =>
+                c.Index > drop.Index && (readd < 0 || c.Index <= readd)
+            );
             var rowDependent = refusable.RowDependent.Where(c =>
                 c.Index > drop.Index && (readd < 0 || c.Index <= readd)
             );
@@ -117,6 +123,17 @@ internal static class RefusableChangeNaming
             if (emptyWarning is not null)
             {
                 yield return emptyWarning;
+            }
+
+            var overLengthWarning = Warning(
+                SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit,
+                dropped,
+                overLength
+            );
+
+            if (overLengthWarning is not null)
+            {
+                yield return overLengthWarning;
             }
 
             var rowDependentWarning = Warning(
@@ -144,7 +161,7 @@ internal static class RefusableChangeNaming
     }
 
     /// <summary>
-    /// 名指しする断られるとみなす文（必ず断られる文を前寄せした計画では空。前寄せした位置と既存の行で断られうる文の位置を除く）
+    /// 名指しする断られるとみなす文（必ず断られる文を前寄せした計画では空。前寄せした位置と、既存の行か長さの上限で断られうる文の位置を除く）
     /// </summary>
     private static List<RefusableChange> PresumedAfterMoveFirst(
         PlanWalk walk,
@@ -161,9 +178,11 @@ internal static class RefusableChangeNaming
 
         // 前寄せした位置を除くのは守りで、今の計画器では当たらない：範囲は外す文より後ろから始まり、前寄せの組の中で後ろに前寄せした文を
         // 持つ外す文は、名指ししない利用者の選んだ削除だけ（付け直す削除は組の最後へ回り、2 つ以上なら作り直しを取り下げる）
+        // 長さの上限を超えうる文を除くのも守りで、長さの上限を持つ方言（MySQL）の断られるとみなす文はキーの削除だけなので重ならない
         var movedCount = movedFirst?.Moved.Count ?? 0;
         var refusableIndices = refusable
-            .EmptyColumn.Concat(refusable.RowDependent)
+            .EmptyColumn.Concat(refusable.OverLength)
+            .Concat(refusable.RowDependent)
             .Select(c => c.Index)
             .ToHashSet();
 

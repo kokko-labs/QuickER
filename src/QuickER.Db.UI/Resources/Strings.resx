@@ -469,16 +469,32 @@ Do you want to save it to a file? This does not change the database.</value>
     <value>Note: the unique constraints and primary keys below are not dropped or changed. The constraint that would replace each one cannot be created, so dropping the old one would leave the database without uniqueness on those columns. The reason the replacement cannot be created is given in another note in this confirmation:
 {0}</value>
   </data>
+  <data name="SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint" xml:space="preserve">
+    <value>Note: the changes below are left out because the database would refuse them. The constraint in parentheses, which the diagram does not show (a disabled constraint, or a foreign key of a table in another schema or database), still uses the key, column or table. Drop that constraint in the database, then sync again. If this sync drops the table that has the constraint, the change can go through in the next sync:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmColumnWithoutType" xml:space="preserve">
+    <value>Note: the columns below have no data type in the diagram, so their changes (or the new table that has them) are left out. Set a data type in the diagram, then sync again:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmAddedTimestampMayFillZeroDate" xml:space="preserve">
+    <value>Note: the columns below are NOT NULL timestamp columns. If the table has rows, MySQL by default fills them with 0000-00-00 00:00:00 without an error (or with the current time, depending on its settings). To avoid this, add the column as nullable, fill in the values, then make it NOT NULL:
+{0}</value>
+  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey" xml:space="preserve">
     <value>Note: the referenced columns of the foreign keys below are not exactly a primary key or a unique constraint after the sync. Adding them is likely to fail; on MySQL / Oracle, recreating an existing one can leave it dropped:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundEmptyColumnChange" xml:space="preserve">
-    <value>Note: the constraints below are dropped before a column change that this database accepts only while the column has no values (a change of the type kind, or a lower precision or scale; old type → new type), and re-added after it unless the sync removes them. If the column has data, the change fails, and because DDL is not rolled back, the dropped constraints stay dropped:
+    <value>Note: the constraints below are dropped before a column change that this database accepts only while the column has no values (a change of the type kind or of the time zone part, or a lower precision or scale; old type → new type), and re-added after it unless the sync removes them. If the column has data, the change fails, and because DDL is not rolled back, the dropped constraints stay dropped:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange" xml:space="preserve">
-    <value>Note: the constraints below are dropped before a statement that the rows already in the database can refuse (a new primary key or unique constraint on columns with duplicate or empty values, NOT NULL on a column that holds NULL, a shorter type than the values, a NOT NULL column added to a table that has rows, or a change to a column a computed column may use), and re-added after it unless the sync removes them. If the database refuses that statement, the sync stops there, and because DDL is not rolled back, the dropped constraints stay dropped:
+    <value>Note: the constraints below are dropped before a statement that the rows already in the database can refuse (a new primary key or unique constraint on columns with duplicate or empty values, NOT NULL on a column that holds NULL, a type that may not hold the values (shorter, fewer choices, unsigned, and so on), a NOT NULL column added to a table that has rows, a change to a column a computed column may use, or, in MySQL, a new column type, an added foreign key, or a removed primary key on a table that has date columns, which is refused only if a row holds the date 0000-00-00), and re-added after it unless the sync removes them. If the database refuses that statement, the sync stops there, and because DDL is not rolled back, the dropped constraints stay dropped:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit" xml:space="preserve">
+    <value>Note: the constraints below are dropped before a statement that may exceed a MySQL length limit, and re-added after it unless the sync removes them. MySQL refuses a statement that makes the columns of a primary key, unique constraint, or foreign key longer than 3,072 bytes in total, or the columns of one row longer than 65,535 bytes in total, even if the table has no rows. (A character column counts as its length times the maximum bytes per character, which is 4 for utf8mb4. A column with no fixed limit, such as text, cannot be in a key.) If MySQL refuses that statement, the sync stops there, and because DDL is not rolled back, the dropped constraints stay dropped. Shorten the columns in the diagram or take them out of the key first:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal" xml:space="preserve">

@@ -80,6 +80,13 @@ public class MySqlSchemaImporter : ISchemaImporter
                 ct
             )
             .ConfigureAwait(false);
+        var unmodeledConstraints = await LoadInboundForeignKeysAsync(
+                conn,
+                tables,
+                commandTimeoutSeconds,
+                ct
+            )
+            .ConfigureAwait(false);
         var (defaults, byteLengths, rewriteCheck) = await LoadColumnAttributesAsync(
                 conn,
                 tables,
@@ -119,6 +126,7 @@ public class MySqlSchemaImporter : ISchemaImporter
             ColumnByteLengths = byteLengths,
             ColumnRewriteCheck = rewriteCheck,
             PrimaryKeyNames = [],
+            UnmodeledConstraints = unmodeledConstraints,
         };
     }
 
@@ -466,6 +474,18 @@ JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
 WHERE kcu.CONSTRAINT_SCHEMA = DATABASE() AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
 ORDER BY kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION;";
 
+    /// <summary>ほかのデータベースの表が持つ、接続先のデータベースの表への外部キーを列挙するクエリ（列 1 本ごとに 1 行）</summary>
+    /// <remarks>
+    /// 子の表への権限の無い利用者には行が見えない。データベースの名前は <see cref="ForeignKeysSql"/> と同じく MySQL 自身に比べさせる。
+    /// </remarks>
+    private const string InboundForeignKeysSql =
+        @"
+SELECT kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.COLUMN_NAME,
+    kcu.REFERENCED_TABLE_NAME, kcu.REFERENCED_COLUMN_NAME
+FROM information_schema.KEY_COLUMN_USAGE kcu
+WHERE kcu.REFERENCED_TABLE_SCHEMA = DATABASE() AND kcu.TABLE_SCHEMA <> DATABASE()
+ORDER BY kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION;";
+
     /// <summary>テーブル一覧・テーブルコメントを読み込み、テーブル名をキーとするエントリ辞書を構築する</summary>
     /// <remarks>
     /// 辞書は 5 方言共通の大文字小文字非依存だが、MySQL も <c>lower_case_table_names = 0</c>
@@ -629,6 +649,35 @@ ORDER BY kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSITION;";
                 entry.Entity.PrimaryKeyColumnIds.Add(col.Id);
             }
         }
+    }
+
+    /// <summary>ほかのデータベースの表が持つ、取り込んだ表への外部キーを読み込む（図には入れず、同期の計画へだけ渡す）</summary>
+    private static async Task<IReadOnlyList<UnmodeledConstraint>> LoadInboundForeignKeysAsync(
+        MySqlConnection conn,
+        Dictionary<string, SchemaTableEntry> tables,
+        int commandTimeoutSeconds,
+        CancellationToken ct
+    )
+    {
+        var builder = new UnmodeledConstraintBuilder(tables);
+
+        await using var cmd = DbCommands.Create(conn, InboundForeignKeysSql, commandTimeoutSeconds);
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            builder.Add(
+                ConstraintNameKind.ForeignKey,
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(3),
+                reader.GetString(4),
+                reader.GetString(5)
+            );
+        }
+
+        return builder.Build();
     }
 
     /// <summary>外部キーを読み込み、複合列を集約してリレーションへ変換する</summary>

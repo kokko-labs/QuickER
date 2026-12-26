@@ -133,6 +133,7 @@
 - 候補キーを証明できないと警告した外部キー自身の消失だけは受け入れる。作り直しに重なったものは注 `warned-alter-foreign-key-exempt:{own-failure|collateral}` として数える。
 - 列が空でないと通らない変更の前後で外すと警告した制約（`ConstraintRebuildAroundEmptyColumnChange` が名指しした外部キー＝子の表と名前・主キー＝表・一意制約＝計画の削除の項目の名前から照合キー）の消失も受け入れ、注 `warned-empty-column-change-exempt` として数える（docs の約束どおりの部分適用）。名指しの無い制約・別の表の主キーは違反のまま。
 - 既存の行で断られうる文の前後で外すと警告した制約（`ConstraintRebuildAroundRowDependentChange`）の消失も同じ照合で受け入れ、注 `warned-row-dependent-change-exempt` として数える。
+- 長さの上限を超えうる文の前後で外すと警告した制約（`ConstraintRebuildAroundLengthLimit`・MySQL だけ）の消失も同じ照合で受け入れ、注 `warned-length-limit-exempt` として数える。規則表の行は `length-limit-warned-foreign-key-is-a-note`・`length-limit-warning-on-other-foreign-key-is-a-violation`。
 - 断られるとみなす文の前後で外すと警告した制約（`ConstraintRebuildAroundPresumedRefusal`）の消失も同じ照合で受け入れ、注 `warned-presumed-refusal-exempt` として数える（製品はどの断られるとみなす文が断られるかを決められず、1 つを前寄せして残りの前後を名指しする契約）。規則表の行は `presumed-refusal-warned-foreign-key-is-a-note`・`presumed-refusal-warning-on-other-foreign-key-is-a-violation`。
 - 違反の文に `(rule n; warned=…; dropped-before-failure=…)` を添える。
 - 規則は `SyncPlanFuzzOracleTests`（DB なし・1 規則 1 行の表）が固定する。mutation 実証済み。

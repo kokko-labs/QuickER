@@ -89,6 +89,20 @@ internal static class SyncPlanFuzzNotGenerated
         []
     );
 
+    /// <summary>接続先の設定で変わる型の長さの上限を、生成器で作らない形の根拠の範囲</summary>
+    /// <remarks>
+    /// 上限を設定で変えられるのは Oracle だけ（<c>MAX_STRING_SIZE</c>）。型の証明は列の旧と新の型だけを読み、外部キーの端・断られるとみなす文の
+    /// 数は読まないので、どの値でも主張は同じになる（覆わない箱は無い）。
+    /// </remarks>
+    private static readonly EvidenceScope TypeLimitSettingScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("dialect", ["sqlite", "sqlserver", "postgresql", "mysql", "oracle"]),
+            ("type-family", ["measured", "unmeasured"]),
+            ("position", ["parent", "child"]),
+            ("presumed", ["at-most-one", "two-or-more"])
+        )
+    );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -285,6 +299,14 @@ internal static class SyncPlanFuzzNotGenerated
                         Expectations + " の行 `plan-unique-replacement-*`"
                     )
                     .Within(ReplacementFormScope),
+                NotGenerated
+                    .Accepted(
+                        "oracle-extended-string-size",
+                        "文字列・RAW を 32,767 バイトまで伸ばせる Oracle の DB（MAX_STRING_SIZE = EXTENDED）の、4,000 バイトを超える列への変更",
+                        "型カタログの上限は既定の STANDARD の値で、接続先の設定を取り込まないので、必ず入る変更も断られうる文に数える（余計な名指しだけで、同期は止めない）。テストの Oracle は STANDARD で、EXTENDED は作り直さないと試せない",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(TypeLimitSettingScope),
                 NotGenerated.Accepted(
                     "mysql-long-varchar-with-key",
                     "MySQL の可変長の文字列の上限（varchar(16383)）の列",

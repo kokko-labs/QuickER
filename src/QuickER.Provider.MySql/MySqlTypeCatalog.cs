@@ -560,19 +560,32 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
     /// <summary>char / binary の最大長（文字数 / バイト数）</summary>
     private const int MaxFixedLength = 255;
 
-    /// <summary>varchar の最大長（文字数）。QuickER の DDL は文字集合を書かないので、MySQL 8 の既定 utf8mb4（4 バイト / 文字）の列の上限</summary>
-    private const int MaxVarcharLength = 16383;
+    /// <summary>1 行の列の合計のバイト数の上限</summary>
+    internal const int MaxRowBytes = 65535;
 
-    /// <summary>varbinary の最大長（バイト数）。行の上限 65,535 バイトから長さの 2 バイトと NULL の印の分を引いた、1 列だけの表で作れる長さ</summary>
-    private const int MaxVarbinaryLength = 65532;
+    /// <summary>1 文字の最大バイト数（MySQL 8 の既定の文字集合 <c>utf8mb4</c>。文字集合が分からない列はこの値で数える）</summary>
+    internal const int MaxBytesPerCharacter = 4;
+
+    /// <summary>varbinary の最大長（バイト数）。行の上限から長さの 2 バイトと NULL の印の 1 バイトを引いた、1 列だけの表で作れる長さ（65,532）</summary>
+    private const int MaxVarbinaryLength = MaxRowBytes - 3;
+
+    /// <summary>varchar の最大長（文字数）。QuickER の DDL は文字集合を書かないので、既定の文字集合の列の上限（16,383）</summary>
+    private const int MaxVarcharLength = MaxVarbinaryLength / MaxBytesPerCharacter;
+
+    /// <summary>型の表記の長さ・精度・スケールが、MySQL で宣言できる範囲を超えるか（解析できない表記は false）</summary>
+    /// <param name="nativeType">型の表記（文字集合・照合順序の指定を付けない）</param>
+    internal static bool ExceedsLimits(string nativeType) =>
+        new MySqlTypeCatalog().TryParse(nativeType, out var canonical)
+        && !IsWithinLimits(canonical);
 
     /// <summary>正規型の長さ・精度・スケールが MySQL で宣言できる範囲に収まるか</summary>
     /// <remarks>
     /// 範囲外は MySQL が CREATE / ALTER の時点で拒否する値（<c>datetime(7)</c> は <c>Too-big precision 7</c>、
     /// <c>decimal(66,2)</c> と <c>decimal(10,31)</c> も拒否、<c>char(256)</c> / <c>binary(256)</c> と utf8mb4 の
     /// <c>varchar(16384)</c> は <c>Column length too big</c>）。SQL Server の <c>datetime2(7)</c> を手で書いた図などから切り替えると出る。
-    /// 行全体の上限（65,535 バイト）はほかの列しだいで決まるので、型 1 つでは判定しない（超えれば MySQL が適用時に
-    /// <c>Row size too large</c> で断る）。長さ <c>-1</c>（無制限）は longtext / longblob へ書くので上限の外。
+    /// 行全体の上限（<see cref="MaxRowBytes"/>）はほかの列しだいで決まるので、型 1 つでは判定しない（超えれば MySQL が適用時に
+    /// <c>Row size too large</c> で断る。同期の計画は <see cref="MySqlLengthLimits"/> で数えて知らせる）。長さ <c>-1</c>（無制限）は
+    /// longtext / longblob へ書くので上限の外。
     /// </remarks>
     private static bool IsWithinLimits(CanonicalType canonical) =>
         canonical.Kind switch
