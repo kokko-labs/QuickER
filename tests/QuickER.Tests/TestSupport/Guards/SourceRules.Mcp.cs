@@ -220,6 +220,33 @@ internal static partial class SourceRules
                 // 範囲が QuickER.Mcp.Tools を読んでいること（いまは 10 ファイル）
                 MinimumFiles = 10,
             },
+            // ツールの答え・要約・候補の一覧・Include がリレーションを名指しする名前と、constraint_name で選ぶ名前は、
+            // RelationshipSelectionNames だけが決める。示す側が保存された名前や DDL の名前を直に読むと、選べない関係（名前の無い
+            // 論理・多対多・列の対応なし）ができ、選ぶ側が直に読むと、示された名前で選べない
+            SourceRule.Forbid(
+                "tool-relationship-names",
+                "ツールがリレーションを名指しする名前・選ぶ名前は RelationshipSelectionNames を通す",
+                SourceScope
+                    .Under("src")
+                    .Within("QuickER.Mcp.Tools/")
+                    .Within("QuickER.Mcp/")
+                    .Within("QuickER.AI.Chat/")
+                    .Within("QuickER.CodeGen.CSharp/Queries/")
+                    .Within("QuickER.Gui/Services/ErDiagramDynamicTools.cs"),
+                GuardFinder.Symbols(RelationshipNameReads.Describe),
+                new GuardKnown(
+                    "src/QuickER.Gui/Services/ErDiagramDynamicTools.cs",
+                    "ConstraintName（SetRelationshipProperty）",
+                    1,
+                    "名前を渡さない書き換えが、保存された名前をそのまま図へ戻す（名指しでも選択でもない）"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Mcp/ErDiagramToolCatalog.cs",
+                    "(unnamed（GetDefinitions）",
+                    1,
+                    "get_diagram_summary の説明が、名前の無い関係の表記の読み方を教える文（名指しではない）"
+                )
+            ),
             // 図を読むツールの「新しい版で保存された」の警告文は、src に 1 か所だけ書く（文言を直すとき 1 か所で済み、ツールどうしで
             // 食い違わない）。文字列で読むので、コメント・条件コンパイルの外れる分岐の中の表記も数える
             SourceRule.Require(

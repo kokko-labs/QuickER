@@ -74,6 +74,13 @@ internal static class ToolScenarioDimensions
                 "tests/QuickER.Tests/Mcp.Tools/ToolScenarioDimensions.cs",
                 "tests/QuickER.Tests/Mcp.Tools/ToolScenarioRows.cs",
                 "tests/QuickER.Tests/Mcp.Tools/ToolScenarioTests.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolAnswerReader.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolAppliedArguments.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolRoundTripKnownFailures.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolRoundTripRefusals.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolRoundTripRows.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolRoundTripSettledLosses.cs",
+                "tests/QuickER.Tests/Mcp.Tools/ToolRoundTripTests.cs",
                 "tests/QuickER.Tests/Mcp.Tools/ToolSchemaProjection.cs",
                 "tests/QuickER.Tests/TestSupport/TwoHostToolHarness.cs",
             ],
@@ -82,6 +89,7 @@ internal static class ToolScenarioDimensions
                 "src/QuickER.Mcp/ErDiagramToolCatalog.cs",
                 "src/QuickER.Mcp.Tools",
                 "src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs",
+                "src/QuickER.Model/RelationshipSelectionNames.cs",
             ]
         );
 

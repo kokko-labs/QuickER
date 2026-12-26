@@ -352,7 +352,7 @@ public class McpServerE2ETests
             summary.text.Should().Contain("PK");
             // 一意制約は名前なしなら DDL 生成と同じ合成名で並ぶ
             summary.text.Should().Contain("Unique constraints:");
-            summary.text.Should().Contain("UQ_Customer_Email (Email)");
+            summary.text.Should().Contain("UQ_Customer_Email (default name) (Email)");
             // 複合外部キーは列ペアが宣言順で並ぶ
             summary.text.Should().Contain("FK: (Id → CustomerId, Email → CustomerEmail)");
             // 複合主キーの並びは列宣言順と食い違うときだけ注記される

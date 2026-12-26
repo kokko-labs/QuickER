@@ -73,7 +73,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 | `add_entity` | `table_name` ✅, `description` | 新しいテーブルを追加する（カラムは作成しない）。空のテーブル名、最初の `.` の前か後ろが空の名前（`dbo.`・`.Order` など）、既存のテーブルと大文字小文字を区別せずに同じ名前はエラー |
 | `remove_entity` | `table_name` ✅ | テーブルを、接続するリレーションとそのテーブルの名前付きクエリごと削除する。結果には削除したクエリの名前が出る。削除したクエリを戻すツールは無く、同じ名前のテーブルを足し直しても戻らない（GUI では元に戻す操作でテーブルとクエリが一緒に戻る）。削除したテーブルの列からパラメータの型を借りるほかのテーブルの名前付きクエリは書き換えず、応答が名指しする（`set_query` で直すか `remove_query` で消す） |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | テーブルへカラムを追加する。[詳細](#add_column) |
-| `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、`set_relationship_property` で列ペアを付け直すまで外部キーを作らない（応答がそのリレーションを名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする。そのカラムからパラメータの型を借りるほかのテーブルのクエリも「テーブル.クエリ」で名指しする（`set_query` で直すか `remove_query` で消す） |
+| `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、`set_relationship_property` で列ペアを付け直すまで外部キーを作らない（応答がそのリレーションを、付け直すときに `constraint_name` へ渡す名前で名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする。そのカラムからパラメータの型を借りるほかのテーブルのクエリも「テーブル.クエリ」で名指しする（`set_query` で直すか `remove_query` で消す） |
 | `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | テーブルの名前・メモ・説明・同期の対象にしない印を変更する（いずれか 1 つ以上を指定）。空の `new_table_name`、最初の `.` の前か後ろが空の名前（`dbo.`・`.Order` など）、ほかのテーブルと大文字小文字を区別せずに同じ名前はエラー。自分の名前の大文字小文字だけを変えるのはよい。失敗した呼び出しは、指定したどのプロパティも変えない |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | カラムの説明・データ型・NULL 許容を変更する（いずれか 1 つ以上を指定）。[詳細](#set_column_property) |
 | `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save`, `on_delete`, `on_update` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
@@ -89,6 +89,11 @@ stdio トランスポートに対応した MCP クライアントであれば利
 リレーションの各行には列ペアと制約名が付く（`Customer → Order (OneToMany, FK: (CustomerId → CustomerId)) [FK_Order_Customer]`）ため、複合外部キーは構成ペアが宣言順にすべて並びます。
 `NO ACTION` でない参照アクションは、列ペアの後ろに `, on delete …`・`, on update …` が付きます（`Customer → Order (OneToMany, FK: (CustomerId → CustomerId), on delete CASCADE) [FK_Order_Customer]`）。
 論理のリレーションは括弧の中に `, logical` が、グラフ保存の対象にしないリレーションは `, no-graph-save` が付きます。
+角括弧の中の名前は、そのまま `constraint_name` に渡してそのリレーションを選べます。
+名前を保存していない外部キーは、生成する DDL が付ける名前に `(default name)` を添えて出ます。
+名前を保存しておらず外部キーも作らないリレーション（論理・多対多・列ペアの無いもの）は、`(unnamed; select it with "unnamed-7ac1b8d7")` のように、選ぶための名前が出ます。
+選ぶための名前は図の中のリレーションごとに決まっていて、ほかのリレーションを消しても変わらず、図にも DDL にも書かれません。
+名前を保存していない一意制約も、合成する名前に `(default name)` を添えて出ます。
 同期の対象にしないテーブルは、そのテーブルの見出しの行（`[テーブル名]`）の後ろに ` (no-sync)` が付きます。
 複合主キー自身の列順序がテーブルの列順と食い違うときは、そのテーブルのブロックに `Primary key order: …` 行が付きます（一致していれば出ません）。
 
@@ -96,7 +101,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
 
 主キー列は各テーブルにちょうど 1 つにします。
 ツールは 2 本目を拒否しませんが、コード生成器が複合主キーに対応していません。
-`is_primary_key=true` で追加した列は `is_nullable` の指定に依らず常に NOT NULL になります。
+`is_primary_key=true` で追加した列は常に NOT NULL になり、`is_nullable=true` を渡すと、無視したことが結果に出ます。
 複合主キーの宣言や、既存テーブルの主キーの変更には `set_primary_key` を使います。
 空の `data_type` と、同じテーブルの別の列と大文字小文字を区別せずに同じ列名はエラーです。
 
@@ -117,11 +122,12 @@ stdio トランスポートに対応した MCP クライアントであれば利
 親の論理の一意制約はここでは数えません（データベースに作られないため）。
 
 **両方を省略した場合**は、親の主キー列すべてに対して列名から子列を推論してペア化します（GUI のリレーション作成フローと同じ既定解決。識別関係のように親の名前を持つ子の主キー列も対象）。
-推論できなかった親列はペアに含まれないので、必要なら GUI で補えます。
+推論できなかった親列はペアに含まれないので、必要なら `set_relationship_property` で列ペアを渡します。
 このときも呼び出しは成功し、結果には親の主キー列のうち何本をペアにできたか（または親に主キーが無いこと）の注意が付きます。
 列ペアの無いリレーションの `FOREIGN KEY` は生成する DDL に出ず、主キー列の一部だけのペアなら不完全な `FOREIGN KEY` になるためです。
 
 多対多は列ペアを持ちません（中間テーブルを介する設計を表すため）。
+`ManyToMany` に `source_columns` か `target_columns` を渡すとエラーです。
 同じ親と子の間に、同じ列ペア（並びは問わない）のリレーションをもう 1 本足すのはエラーです（同じ外部キーの重複になるため）。
 `relationship_type` は大文字小文字を区別せずに照合し、ほかの値はエラーです。
 
@@ -131,9 +137,10 @@ stdio トランスポートに対応した MCP クライアントであれば利
 名前を自分で決めるときは `constraint_name` を渡します。
 外部キー・主キー・一意制約のどれかが既に使っている名前（大文字小文字は区別しない）はエラーです。
 結果には付いた名前が出るので、`remove_relationship` に渡せます。
+要約が示す選ぶための名前（`unnamed-…`）を新しい制約名として渡すと、エラーです。
 
 `is_logical` = `true` を渡すと論理のリレーションを追加します（図と生成する C# コードは外部キーとして扱い、生成する DDL とスキーマ同期はデータベースに作りません。[論理の制約](database.ja.md#論理の制約)を参照）。
-`constraint_name` を渡さない論理のリレーションは名前を持たないままで、結果に親のキーについての注意も付きません。
+`constraint_name` を渡さない論理のリレーションは名前を持たないままで（結果には選ぶための名前が出ます）、結果に親のキーについての注意も付きません。
 論理の制約の名前も使用中に数えるので、ほかの制約は同じ名前を使えません。
 
 `exclude_from_graph_save` = `true` を渡すと、子のテーブルをグラフ保存の対象から外します（生成する C# コードは子を `Include` で読めますが、グラフ保存・`IncludeGraph()`・カスケード削除は子を書き込みも削除もしません。[グラフ保存が辿らない子](code-generation-saving.ja.md#グラフ保存が辿らない子)を参照）。
@@ -154,7 +161,13 @@ stdio トランスポートに対応した MCP クライアントであれば利
 無指定のときは先頭を黙って削除せず、候補の制約名を挙げてエラーになります（制約名は `get_diagram_summary` でも確認できます）。
 
 名前を保存していないリレーション（取込・古いファイル・手編集で生じる）は、生成する DDL がその外部キーに付ける名前で選べます（`get_diagram_summary` と候補の一覧には、その名前に `(default name)` を添えて出ます）。
-名前を保存しておらず外部キーも作らない関係（多対多・列ペアの無い関係）にはその名前が無く、同じ向きに 2 本以上あるとどれも選べないので、GUI で削除します。
+名前を保存しておらず外部キーも作らないリレーションは、同じ所に出る選ぶための名前（`unnamed-…`）で選びます。
+
+結果は、削除したリレーションの名前と列ペアと、同じ向きに残るリレーションの今の名前を示します。
+既定の名前は並び順で決まるので、1 本を削除すると、残ったリレーションがその名前を引き継ぐことがあります。
+引き継いだときは、どのツールの結果にも、その名前がどのリレーションを選ぶようになったかの注意が付きます。
+続けて削除するときは、前に読んだ名前でなく、結果に出た名前を使います。
+同じ呼び出しをもう 1 度送ると、別のリレーションを削除することがあります。
 
 どのリレーションにも属さなくなった子列は、GUI と同じく外部キー印が外れます。
 `remove_entity` や `remove_column` でリレーションが外れたときも同じです。
@@ -164,9 +177,11 @@ stdio トランスポートに対応した MCP クライアントであれば利
 
 渡したプロパティだけを変え、ほかは保ちます。
 どれも渡さない呼び出しはエラーです。
-リレーションの選び方は `remove_relationship` と同じです（`source_table` と `target_table` で選び、同じ向きに複数あれば `constraint_name`＝保存した名前か、生成する DDL が付ける名前で選ぶ）。
+リレーションの選び方は `remove_relationship` と同じです（`source_table` と `target_table` で選び、同じ向きに複数あれば `constraint_name`＝`get_diagram_summary` が示す名前で選ぶ）。
+結果は、変えた後の名前と列ペアを示します。
 
-- `relationship_type`：`ManyToMany` へ変えると、GUI と同じく列ペアを外し、参照アクションを両方 `NO ACTION` にします。
+- `relationship_type`：`ManyToMany` へ変えると、GUI と同じく列ペアを外し、参照アクションを両方 `NO ACTION` にします（外したものは結果に出ます）。
+  列ペアの無いまま `OneToOne`・`OneToMany` にすると、外部キーが生成する DDL に出ないという注意が結果に付きます。
 - `source_columns` と `target_columns`：新しい列ペアで、`add_relationship` と同じ形で渡します（2 つの配列の両方が要ります）。
   新しい子列には外部キーの印が付き、どのリレーションの子列でもなくなった列の印は外れます。
 - `on_delete` と `on_update`：`add_relationship` と同じです。
@@ -175,7 +190,7 @@ stdio トランスポートに対応した MCP クライアントであれば利
   空・空白だけの値は保存した名前を外し、生成する DDL が既定の名前を付けます。
 
 検査は `add_relationship` と同じです。
-`ManyToMany` のリレーションでの `exclude_from_graph_save` = `true` と `NO ACTION` 以外の参照アクション、同じテーブルのほかのリレーションと同じ外部キーになる変更、ほかの制約が使っている新しい名前はエラーです。
+`ManyToMany` のリレーションでの `exclude_from_graph_save` = `true`・`NO ACTION` 以外の参照アクション・列ペアの指定、同じテーブルのほかのリレーションと同じ外部キーになる変更、ほかの制約が使っている新しい名前はエラーです。
 失敗した呼び出しは何も変えません。
 GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで全部が戻ります。
 
@@ -194,6 +209,7 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 
 `name` が図の外部キー・主キー・一意制約の名前と（大文字小文字を除いて）重複するとエラーです（再定義する制約は自分の名前を持ち続けられます）。
 照合キーは (`table_name`, 列集合) で、同じ列集合の制約があれば再定義し（id は温存・名前と列順は今回の指定に従います）、無ければ追加します。
+再定義で `name` を省くと保存した名前は外れ、結果が外れた名前を示します。
 列の順序・大文字小文字は照合にも制約の意味にも影響しません。
 `name` を省略すると DDL 生成時に `UQ_{テーブル}_{列…}` が合成されます（図のほかの制約がその名前を使っていれば、`_2` か次の空いた番号を足します）。
 主キーは自身の列の一意性を既に保証するため、主キー列と同じ構成の制約は通常不要です。
@@ -209,9 +225,15 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 
 | ツール | 引数 | 説明 |
 |---|---|---|
-| `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅（`list` / `single` / `count` / `scalar` / `projection`）, `description`, `scalar_type`, `implementation`（`dsl` / `sql` / `manual`・既定 `dsl`）, `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes`, `include_graph` | テーブルにクエリを定義／置換（upsert）する。(`table_name`, `query_name`) で照合し、既にクエリがあれば丸ごと置換（Id は温存）、なければ追加する。保存前に検証し、エラー時はファイルを変更しない |
-| `list_queries` | — | 図のクエリをテーブル別に一覧する（戻り形・実装方式・条件／SQL の要約・パラメータ・一緒に読むナビゲーション付き） |
+| `set_query` | `table_name` ✅, `query_name` ✅, `returns` ✅（`list` / `single` / `count` / `scalar` / `projection`）, `description`, `scalar_type`, `implementation`（`dsl` / `sql` / `manual`・新しいクエリの既定は `dsl`）, `condition`, `sql`, `parameters`, `order_by`, `paging`, `result_type_name`, `fields`, `includes`, `include_graph` | テーブルにクエリを定義／置換（upsert）する。(`table_name`, `query_name`) で照合し、既にクエリがあれば置換（Id は温存）、なければ追加する。置換で省いた項目は、`implementation` と `sql` だけが残り、ほかは消える（結果が、残した SQL と消えた項目を名指しする）。保存前に検証し、エラー時はファイルを変更しない |
+| `list_queries` | `table_name`, `query_name` | 図のクエリをテーブル別に一覧する（戻り形・実装方式・条件・パラメータ・一緒に読むナビゲーションなど）。`table_name` を渡すとそのテーブルのクエリだけを、`query_name` も渡すとその 1 つを SQL の本文付きで返す。`query_name` だけを渡すと失敗する |
 | `remove_query` | `table_name` ✅, `query_name` ✅ | クエリを 1 件削除する。不在の場合は失敗する。属していたテーブルが図に無いクエリ（`list_queries` では `(unknown table)` の下に出る）は、`table_name` がどのテーブルも指さないとき `query_name` で照合して削除する（その名前のものはすべて削除する） |
+
+クエリの一部だけを変えるときは、`list_queries` で読んでから、変えない項目も一緒に `set_query` へ渡してください。
+一覧の印と端は `set_query` の引数と同じ綴りなので、読んだとおりに書き戻せます。
+生 SQL のクエリは、一覧では方言と文字数だけが出ます。
+本文は、`table_name` と `query_name` を渡すと JSON の文字列で返ります（`sql sqlite: "SELECT ..."`）。
+説明と条件も、改行を含むか `"` で始まるときは JSON の文字列で出ます。
 
 `set_query` のネスト引数は次のとおりです。
 
@@ -224,6 +246,9 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
   列名はテーブルの列を、`@名前` は宣言済みパラメータを指す。
 - `sql`：方言名（`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`）→ 生 SQL 文字列の辞書。
   `implementation` = `sql` のとき使用。
+  既存のクエリでは、渡した方言だけが変わる。
+  渡さない方言の SQL は残り、空文字列を渡した方言の SQL は消える。
+  残した SQL も新しい定義で検証し、宣言していないパラメータを使っていれば保存を断る。
   コード生成が生 SQL の実装を作るのは `sqlserver` と `sqlite` だけです。`postgresql`・`mysql`・`oracle` の SQL は保存し、その方言ではメソッドが手で実装する契約として生成されることを警告します。
   `returns` = `single` では、生成するメソッドが SQL の返す行をすべて読んで先頭の 1 行を採るので、SQL の側で絞ってください（`TOP 1` / `LIMIT 1`）。
 - `parameters`：`{ name` ✅ `, type, source_column, source_table, is_list, omit_when, allow_null }` の配列。

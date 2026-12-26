@@ -229,7 +229,7 @@ internal static partial class ToolScenarioRows
             );
 
         // 列ペアのクリアの名指し：削除した列を親の端に含む・複合の列ペアの 1 列・どの列ペアにも無い列・クエリの注意と並ぶ形
-        // （名前は削除の前の図で DDL が付ける名前＝remove_relationship の候補と同じ表記。両ホストで同じ英語の文）
+        // （名前は削除の後の図の、次の呼び出しで選べる名前。両ホストで同じ英語の文）
 
         yield return SqliteParentChild(
                 Row(
@@ -268,7 +268,7 @@ internal static partial class ToolScenarioRows
                 )
             )
             .Seed(
-                "リレーションの制約名を消す（名前の無いリレーションは DDL が付ける名前で名指しする）",
+                "リレーションの制約名を消す（列ペアが外れると DDL が付ける名前から、選ぶための名前へ替わる）",
                 session => session.ClearConstraintNames()
             )
             .Call(
@@ -277,7 +277,8 @@ internal static partial class ToolScenarioRows
                 e =>
                     e.Ok()
                         .Result.Contains(
-                            "used the removed column 'RegionRef' of table 'TenantUser': FK_TenantUser_TenantRegion (default name). They"
+                            "used the removed column 'RegionRef' of table 'TenantUser': (unnamed; select it with \"unnamed-",
+                            "\") (was 'FK_TenantUser_TenantRegion' before this call). They"
                         )
                         .Schema.Kind("rel", "rel TenantRegion->TenantUser OneToMany * pairs=()")
             );

@@ -43,7 +43,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Gui/Views` | 守りの無い領域（Accepted） | （なし） |
 | `src/QuickER.Mcp` | 一部 | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`rule:tool-argument-parsing-owners` |
 | `src/QuickER.Mcp.Tools` | 全体 | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`Name/Entrances`・`rule:mcp-tools-column-nullability-raw-reads`・`table:QueryToolFormatter` |
-| `src/QuickER.Model` | 全体 | `Dialect/DdlText`・`Name/Entrances`・`SyncPlan/HistoryRows`・`rule:model-dialect-lookups`・`rule:mutation-safe-mode-jump-guards`・`rule:tool-argument-parsing-owners`・`table:ForeignKeyReferentialActions`・`table:RelationshipSameForeignKey` |
+| `src/QuickER.Model` | 全体 | `DiagramEdit/Tools`・`Dialect/DdlText`・`Name/Entrances`・`SyncPlan/HistoryRows`・`rule:model-dialect-lookups`・`rule:mutation-safe-mode-jump-guards`・`rule:tool-argument-parsing-owners`・`table:ForeignKeyReferentialActions`・`table:RelationshipSameForeignKey` |
 | `src/QuickER.Platform` | 一部 | `Ai/MarkdownRender`・`OsBoundary/AtomicFile`・`OsBoundary/Containment`・`OsBoundary/PathEntrances`・`OsBoundary/ProcessLaunch`・`OsBoundary/Segments` |
 | `src/QuickER.Provider` | 全体 | `Ai/DbImportSync`・`CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dialect/DdlText`・`Dialect/ImportWarnings`・`Dialect/Types`・`FormatRoundTrip/Merge`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/CapabilityNet`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`SyncPlan/HistoryRows`・`SyncPlan/ShapeRows`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:sql-name-text-name-sources`・`rule:sync-assessment-builds-warnings-only`・`rule:sync-assessment-rule-callers`・`rule:sync-auxiliary-name-prefix-copies`・`rule:sync-capabilities-initializers`・`rule:sync-exclusions-inside-stable-loop`・`rule:sync-live-schema-single-source`・`rule:sync-name-comparison-tokens`・`rule:sync-plan-mark-owners`・`rule:sync-post-sync-schema-single-source`・`rule:sync-scheduling-builds-steps-only`・`rule:sync-selected-foreign-key-names`・`rule:sync-type-deciding-column-copies`・`table:DdlEntrances`・`table:FreshContextStatics`・`table:SyncPlanExpectations` |
 | `src/QuickER.Provider.MySql` | 全体 | `CodegenConfig/ColumnRoles`・`Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:sync-auxiliary-name-prefix-copies` |
@@ -220,6 +220,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Model/DiagramNameDuplicates.cs` | `Name/Entrances` |
 | `src/QuickER.Model/ForeignKeyReferentialAction.cs` | `table:ForeignKeyReferentialActions` |
 | `src/QuickER.Model/Relationship.cs` | `rule:tool-argument-parsing-owners`・`table:RelationshipSameForeignKey` |
+| `src/QuickER.Model/RelationshipSelectionNames.cs` | `DiagramEdit/Tools` |
 | `src/QuickER.Model/RelationshipType.cs` | `rule:tool-argument-parsing-owners` |
 | `src/QuickER.Model/SchemaNames.cs` | `Name/Entrances` |
 | `src/QuickER.Platform/AtomicFile.cs` | `OsBoundary/AtomicFile` |
@@ -377,8 +378,8 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `DiagramEdit/Tools`
 
 - 名前：ER 図のツールの決定的な行（両ホスト）
-- テストのソース：`tests/QuickER.Tests/Mcp.Tools/ToolScenario.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolScenarioDimensions.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolScenarioRows.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolScenarioTests.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolSchemaProjection.cs`・`tests/QuickER.Tests/TestSupport/TwoHostToolHarness.cs`
-- 範囲：`src/QuickER.Gui/Services/ErDiagramDynamicTools.cs`・`src/QuickER.Mcp/ErDiagramToolCatalog.cs`・`src/QuickER.Mcp.Tools`・`src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs`
+- テストのソース：`tests/QuickER.Tests/Mcp.Tools/ToolScenario.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolScenarioDimensions.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolScenarioRows.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolScenarioTests.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolAnswerReader.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolAppliedArguments.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolRoundTripKnownFailures.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolRoundTripRefusals.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolRoundTripRows.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolRoundTripSettledLosses.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolRoundTripTests.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolSchemaProjection.cs`・`tests/QuickER.Tests/TestSupport/TwoHostToolHarness.cs`
+- 範囲：`src/QuickER.Gui/Services/ErDiagramDynamicTools.cs`・`src/QuickER.Mcp/ErDiagramToolCatalog.cs`・`src/QuickER.Mcp.Tools`・`src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs`・`src/QuickER.Model/RelationshipSelectionNames.cs`
 
 ### `DiagramEdit/UndoOps`
 
@@ -1196,6 +1197,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:behavior-visual-ancestor-copies` | src/**/*.cs（除外 1 件） |
 | `rule:application-main-window-reads` | src/**/*.cs（除外 20 件） |
 | `rule:tool-argument-parsing-copies` | src/**/*.cs |
+| `rule:tool-relationship-names` | src/**/*.cs |
 | `rule:newer-format-warning-text` | src/**/*.cs |
 | `rule:comment-test-names-src` | src/**/*.cs |
 | `rule:comment-test-names-templates` | src/**/*.scriban |

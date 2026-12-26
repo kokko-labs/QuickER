@@ -3070,6 +3070,36 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string Tool_RelationshipPairsIncompleteLogical {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipPairsIncompleteLogical", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipParentHasNoKeyLogical {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipParentHasNoKeyLogical", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipHasNoPairs {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipHasNoPairs", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipHasNoPairsLogical {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipHasNoPairsLogical", resourceCulture);
+            }
+        }
+
+        public static string Tool_RelationshipColumnPairsManyToMany {
+            get {
+                return ResourceManager.GetString("Tool_RelationshipColumnPairsManyToMany", resourceCulture);
+            }
+        }
+
         public static string Tool_RelationshipParentColumnsNotKey {
             get {
                 return ResourceManager.GetString("Tool_RelationshipParentColumnsNotKey", resourceCulture);
@@ -3259,18 +3289,6 @@ namespace QuickER.Resources {
         public static string Tool_RelationshipConstraintNotFound {
             get {
                 return ResourceManager.GetString("Tool_RelationshipConstraintNotFound", resourceCulture);
-            }
-        }
-
-        public static string Tool_RelationshipUnnamedConstraint {
-            get {
-                return ResourceManager.GetString("Tool_RelationshipUnnamedConstraint", resourceCulture);
-            }
-        }
-
-        public static string Tool_RelationshipDefaultConstraintName {
-            get {
-                return ResourceManager.GetString("Tool_RelationshipDefaultConstraintName", resourceCulture);
             }
         }
 

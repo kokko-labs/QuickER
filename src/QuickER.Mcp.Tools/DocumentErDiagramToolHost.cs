@@ -82,7 +82,7 @@ public static partial class DocumentErDiagramToolHost
         {
             CreateDiagramToolName => CreateDiagram(file, arguments),
             ErDiagramToolNames.GetDiagramSummary => GetDiagramSummary(file),
-            ListQueriesToolName => ListQueries(file),
+            ListQueriesToolName => ListQueries(file, arguments),
             SetQueryToolName => Mutate(file, doc => SetQuery(doc, arguments, typeTokens)),
             RemoveQueryToolName => Mutate(file, doc => RemoveQuery(doc, arguments)),
             ErDiagramToolNames.AddEntity => Mutate(file, doc => AddEntity(doc, arguments)),
@@ -155,6 +155,7 @@ public static partial class DocumentErDiagramToolHost
             IdentifierLengthLimits.ForDiagramTarget(loaded.Schema.TargetDbms)
         );
         var includesBefore = QueryIncludeBreaks.Capture(loaded.Schema);
+        var relationshipNamesBefore = SelectionNames(loaded.Schema);
         var (result, success) = operation(loaded);
 
         if (success)
@@ -187,6 +188,18 @@ public static partial class DocumentErDiagramToolHost
             )
             {
                 result = $"{result} {includeNote}";
+            }
+
+            // 名前の無い外部キーの名前は並び順で決まるので、この呼び出しで別の関係を指すようになった名前を知らせる（最後）
+            if (
+                RelationshipSelectionNames.DescribeHandovers(
+                    relationshipNamesBefore,
+                    SelectionNames(loaded.Schema)
+                ) is
+                { } handoverNote
+            )
+            {
+                result = $"{result} {handoverNote}";
             }
 
             // ユーザーの実ファイルへ書き戻すため原子的に差し替える（書き込み途中の中断・
@@ -410,10 +423,7 @@ public static partial class DocumentErDiagramToolHost
 
         if (schema.Relationships.Count > 0)
         {
-            var ddlNames = ConstraintNames.ResolveForeignKeyNamesById(
-                schema,
-                IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
-            );
+            var names = SelectionNames(schema);
             sb.Append('\n');
             sb.Append("Relationships:").Append('\n');
 
@@ -425,7 +435,7 @@ public static partial class DocumentErDiagramToolHost
                 var targetName = target?.TableName ?? "(unknown)";
                 sb.Append(
                         ToolResponseText.ToSingleLine(
-                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}{ToolResponseText.DescribeReferentialActions(rel.OnDelete.ToSqlText(), rel.OnUpdate.ToSqlText())}{(rel.IsLogical ? ", logical" : string.Empty)}{(rel.ExcludeFromGraphSave ? ", no-graph-save" : string.Empty)}){DescribeConstraintName(rel, ddlNames)}"
+                            $"  {sourceName} → {targetName} ({rel.Type}{DescribeColumnPairs(rel, source, target)}{ToolResponseText.DescribeReferentialActions(rel.OnDelete.ToSqlText(), rel.OnUpdate.ToSqlText())}{(rel.IsLogical ? ", logical" : string.Empty)}{(rel.ExcludeFromGraphSave ? ", no-graph-save" : string.Empty)}) [{names.Describe(rel.Id)}]"
                         )
                     )
                     .Append('\n');
@@ -580,7 +590,14 @@ public static partial class DocumentErDiagramToolHost
             }
         );
 
-        return ($"Added column '{columnName}' to table '{tableName}'.", true);
+        var added = $"Added column '{columnName}' to table '{tableName}'.";
+
+        return (
+            isPk && GetBool(args, "is_nullable") == true
+                ? $"{added} {DescribePrimaryKeyNullableIgnored(columnName)}"
+                : added,
+            true
+        );
     }
 
     /// <summary>指定テーブルからカラムを削除し、そのカラムを参照するリレーションの参照をクリアする</summary>
@@ -624,7 +641,7 @@ public static partial class DocumentErDiagramToolHost
 
         // 削除カラムを構成列に含むリレーションは、列ペアをすべてクリアする（GUI の削除後挙動をミラー）
         // ＝残りのペアだけを保った「意味の違う外部キー」へ縮めない。クリアしたリレーションは応答で名指しする
-        // （名前は削除の前の図で DDL が付ける名前＝remove_relationship の候補と同じ表記。GUI のツールと同じ判定と文）
+        // （名前は削除の後の図で求める＝次の呼び出しで選べる名前。GUI のツールと同じ判定と文）
         var cleared = document
             .Schema.Relationships.Where(relationship =>
                 relationship.ColumnPairs.Any(pair =>
@@ -632,16 +649,7 @@ public static partial class DocumentErDiagramToolHost
                 )
             )
             .ToList();
-        var ddlNames =
-            cleared.Count == 0
-                ? new Dictionary<Guid, string>()
-                : ConstraintNames.ResolveForeignKeyNamesById(
-                    document.Schema,
-                    IdentifierLengthLimits.ForDiagramTarget(document.Schema.TargetDbms)
-                );
-        var clearedNames = cleared
-            .Select(relationship => DescribeName(relationship, ddlNames))
-            .ToList();
+        var namesBefore = SelectionNames(document.Schema);
 
         entity.Columns.Remove(column);
 
@@ -653,6 +661,10 @@ public static partial class DocumentErDiagramToolHost
             relationship.ColumnPairs.Clear();
         }
 
+        var names = SelectionNames(document.Schema);
+        var clearedNames = cleared
+            .Select(relationship => names.DescribeSince(namesBefore, relationship.Id))
+            .ToList();
         var removed = $"Removed column '{columnName}' from table '{tableName}'.";
         string?[] notes =
         [
@@ -816,8 +828,7 @@ public static partial class DocumentErDiagramToolHost
             }
         }
 
-        var ignoredNote =
-            $"Column '{column.Name}' is part of the primary key, so it stays NOT NULL; is_nullable=true was ignored (to allow NULL, first take the column out of the key with set_primary_key).";
+        var ignoredNote = DescribePrimaryKeyNullableIgnored(column.Name);
 
         if (changed.Count == 0)
         {
@@ -909,6 +920,12 @@ public static partial class DocumentErDiagramToolHost
             return (ReferentialActionManyToManyMessage, false);
         }
 
+        // 多対多は列の対応を持たないので、列の指定を断る（黙って捨てない。GUI のホストと同じ位置・文）
+        if (relType == RelationshipType.ManyToMany && AreColumnsGiven(args))
+        {
+            return (ColumnPairsManyToManyMessage, false);
+        }
+
         var (columnPairs, pairError) = ResolveRelationshipColumnPairs(
             source,
             target,
@@ -942,7 +959,7 @@ public static partial class DocumentErDiagramToolHost
         if (duplicate is not null)
         {
             return (
-                $"A relationship '{source.TableName}' → '{target.TableName}' over the same column pairs already exists (constraint name: {DescribeConstraintNames([duplicate], ConstraintNames.ResolveForeignKeyNamesById(schema, IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)))}). The same foreign key can be defined only once.",
+                $"A relationship '{source.TableName}' → '{target.TableName}' over the same column pairs already exists (constraint name: {SelectionNames(schema).Describe(duplicate.Id)}). The same foreign key can be defined only once.",
                 false
             );
         }
@@ -956,6 +973,20 @@ public static partial class DocumentErDiagramToolHost
             var childColumnNames = columnPairs!
                 .Select(pair => target.Columns.First(c => c.Id == pair.TargetColumnId).Name)
                 .ToList();
+
+            // 要約が示す選ぶための名前は、新しい制約名にしない（GUI のホストと同じ位置・文）
+            if (
+                SelectionNames(schema)
+                    .DescribeHandleAsNewName(
+                        "constraint_name",
+                        GetString(args, "constraint_name")
+                    ) is
+                { } handleRefusal
+            )
+            {
+                return (handleRefusal, false);
+            }
+
             var (resolvedName, nameError) = ResolveNewForeignKeyName(
                 args,
                 target.TableName,
@@ -976,20 +1007,19 @@ public static partial class DocumentErDiagramToolHost
             constraintName = resolvedName;
         }
 
-        schema.Relationships.Add(
-            new Relationship
-            {
-                SourceEntityId = source.Id,
-                TargetEntityId = target.Id,
-                Type = relType,
-                ColumnPairs = columnPairs!,
-                ConstraintName = constraintName,
-                IsLogical = isLogical,
-                ExcludeFromGraphSave = excludeFromGraphSave,
-                OnDelete = onDelete ?? ForeignKeyReferentialAction.NoAction,
-                OnUpdate = onUpdate ?? ForeignKeyReferentialAction.NoAction,
-            }
-        );
+        var relationship = new Relationship
+        {
+            SourceEntityId = source.Id,
+            TargetEntityId = target.Id,
+            Type = relType,
+            ColumnPairs = columnPairs!,
+            ConstraintName = constraintName,
+            IsLogical = isLogical,
+            ExcludeFromGraphSave = excludeFromGraphSave,
+            OnDelete = onDelete ?? ForeignKeyReferentialAction.NoAction,
+            OnUpdate = onUpdate ?? ForeignKeyReferentialAction.NoAction,
+        };
+        schema.Relationships.Add(relationship);
 
         // 参照先の外部キー列へ FK フラグを付与する（GUI の LockRelationshipColumns をミラー）
         foreach (var pair in columnPairs!)
@@ -1003,10 +1033,16 @@ public static partial class DocumentErDiagramToolHost
         }
 
         var added =
-            $"Added relationship '{sourceTable}' → '{targetTable}' (constraint name: {ToolResponseText.DescribeRelationshipName(constraintName, null)}).";
+            $"Added relationship '{sourceTable}' → '{targetTable}' (constraint name: {SelectionNames(schema).Describe(relationship.Id)}).";
         var note =
-            DescribeIncompleteInferredPairs(args, relType, source, target, columnPairs.Count)
-            ?? (isLogical ? null : DescribeNonCandidateKeyColumns(relType, source, columnPairs));
+            DescribeIncompleteInferredPairs(
+                args,
+                relType,
+                isLogical,
+                source,
+                target,
+                columnPairs.Count
+            ) ?? (isLogical ? null : DescribeNonCandidateKeyColumns(relType, source, columnPairs));
 
         return (note is null ? added : $"{added} {note}", true);
     }
@@ -1055,6 +1091,7 @@ public static partial class DocumentErDiagramToolHost
     /// </summary>
     /// <param name="args">ツール引数（列を明示したかの判定に使う）</param>
     /// <param name="relationshipType">リレーションの種別（多対多は列ペアを持たないので対象外）</param>
+    /// <param name="isLogical">論理のリレーションか（DB に外部キーを作らないので、DDL の話をしない）</param>
     /// <param name="source">親テーブル</param>
     /// <param name="target">子テーブル</param>
     /// <param name="pairCount">推論できた列ペアの数</param>
@@ -1066,30 +1103,61 @@ public static partial class DocumentErDiagramToolHost
     private static string? DescribeIncompleteInferredPairs(
         JsonElement args,
         RelationshipType relationshipType,
+        bool isLogical,
         Entity source,
         Entity target,
         int pairCount
     )
     {
-        var columnsGiven =
-            GetColumnNames(args, "source_columns").Names is not null
-            || GetColumnNames(args, "target_columns").Names is not null;
         var keyCount = source.Columns.Count(column => column.IsPrimaryKey);
 
-        if (columnsGiven || relationshipType == RelationshipType.ManyToMany)
+        if (AreColumnsGiven(args) || relationshipType == RelationshipType.ManyToMany)
         {
             return null;
         }
 
         if (keyCount == 0)
         {
-            return $"Note: table '{source.TableName}' has no primary key, so no column pairs were inferred and the generated DDL has no FOREIGN KEY for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).";
+            return isLogical
+                ? $"Note: table '{source.TableName}' has no primary key, so no column pairs were inferred for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns)."
+                : $"Note: table '{source.TableName}' has no primary key, so no column pairs were inferred and the generated DDL has no FOREIGN KEY for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).";
         }
 
-        return pairCount < keyCount
-            ? $"Note: only {pairCount} of the {keyCount} primary key columns of '{source.TableName}' could be paired with a column of '{target.TableName}', so the generated DDL has no FOREIGN KEY or an incomplete one for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns)."
-            : null;
+        if (pairCount >= keyCount)
+        {
+            return null;
+        }
+
+        return isLogical
+            ? $"Note: only {pairCount} of the {keyCount} primary key columns of '{source.TableName}' could be paired with a column of '{target.TableName}' for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns)."
+            : $"Note: only {pairCount} of the {keyCount} primary key columns of '{source.TableName}' could be paired with a column of '{target.TableName}', so the generated DDL has no FOREIGN KEY or an incomplete one for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).";
     }
+
+    /// <summary>
+    /// <c>set_relationship_property</c> の後の列の対応の注意文（列の対応が無い・親のキーでない列を参照する）
+    /// </summary>
+    /// <param name="relationship">変えた後のリレーション</param>
+    /// <param name="source">親テーブル</param>
+    /// <returns>注意文。多対多・列の対応が親の候補キーに一致する・論理で列の対応があるときは null</returns>
+    /// <remarks>GUI 側 <c>ErDiagramDynamicTools.DescribeRedefinedPairs</c> と同じ判定。</remarks>
+    private static string? DescribeRedefinedPairs(Relationship relationship, Entity source)
+    {
+        if (relationship.ColumnPairs.Count == 0 && relationship.Type != RelationshipType.ManyToMany)
+        {
+            return relationship.IsLogical
+                ? "Note: this relationship has no column pairs. To give them, call set_relationship_property with source_columns and target_columns."
+                : "Note: this relationship has no column pairs, so the generated DDL has no FOREIGN KEY for it. To give them, call set_relationship_property with source_columns and target_columns.";
+        }
+
+        return relationship.IsLogical
+            ? null
+            : DescribeNonCandidateKeyColumns(relationship.Type, source, relationship.ColumnPairs);
+    }
+
+    /// <summary>主キーの列への <c>is_nullable=true</c> を無視したことを知らせる文（列の追加と変更が共有する）</summary>
+    /// <param name="columnName">列名</param>
+    private static string DescribePrimaryKeyNullableIgnored(string columnName) =>
+        $"Column '{columnName}' is part of the primary key, so it stays NOT NULL; is_nullable=true was ignored (to allow NULL, first take the column out of the key with set_primary_key).";
 
     /// <summary>テーブル名の重複を拒否するときの文言</summary>
     /// <param name="existingTableName">既に使われているテーブル名（図に書かれているとおり）</param>
@@ -1121,6 +1189,10 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>多対多のリレーションに NO ACTION でない参照アクションを付けようとしたときの文言（GUI の resx の中立と同じ文）</summary>
     private const string ReferentialActionManyToManyMessage =
         "on_delete and on_update must be NO ACTION for a ManyToMany relationship (a ManyToMany relationship has no foreign key for them to act on).";
+
+    /// <summary>多対多のリレーションに列の対応を付けようとしたときの文言（GUI の resx の中立と同じ文）</summary>
+    private const string ColumnPairsManyToManyMessage =
+        "source_columns and target_columns cannot be given for a ManyToMany relationship (a ManyToMany relationship has no column pairs). Give relationship_type OneToMany or OneToOne together with them, or add a junction table and connect it with two OneToMany relationships.";
 
     /// <summary>読めない参照アクションの文言（{0}＝引数の名前・{1}＝値・{2}＝受け付ける値）</summary>
     private const string ReferentialActionInvalidMessageFormat =
@@ -1334,8 +1406,8 @@ public static partial class DocumentErDiagramToolHost
     /// <remarks>
     /// 同じ向きのテーブル対に複数のリレーションがある場合は <c>constraint_name</c> で特定する。
     /// 無指定で複数一致したときは黙って先頭を消さず、候補の制約名を挙げてエラーにする。
-    /// 名前を持たないリレーションは、DDL が付ける名前（<see cref="ConstraintNames.ResolveForeignKeyNamesById"/>）で選べる
-    /// （要約と候補の一覧もその名前を示す）。GUI のツールと同じ規則。
+    /// 名前を持たないリレーションは <see cref="RelationshipSelectionNames"/> の名前で選べる（要約と候補の一覧もその名前を示す）。
+    /// 消したリレーションの列の対応と、同じ向きに残るリレーションの今の名前を答えに書く。GUI のツールと同じ規則。
     /// </remarks>
     private static (string, bool) RemoveRelationship(DiagramDocument document, JsonElement args)
     {
@@ -1355,9 +1427,15 @@ public static partial class DocumentErDiagramToolHost
             return (error, false);
         }
 
+        var before = SelectionNames(schema);
         schema.Relationships.Remove(relationship!);
 
-        return ($"Removed relationship '{sourceTable}' → '{targetTable}'.", true);
+        var removed =
+            $"Removed relationship '{sourceTable}' → '{targetTable}' (constraint name: {before.Describe(relationship!.Id)}; columns: {before.DescribeColumns(relationship.Id)}).";
+        var remaining = SelectionNames(schema)
+            .DescribeRemaining(relationship.SourceEntityId, relationship.TargetEntityId);
+
+        return (remaining is null ? removed : $"{removed} {remaining}", true);
     }
 
     /// <summary>既存のリレーションの種別・列ペア・参照アクション・印・制約名のうち、指定されたものを変える</summary>
@@ -1368,8 +1446,8 @@ public static partial class DocumentErDiagramToolHost
     /// </para>
     /// <para>
     /// 検証はどの変更よりも前に、GUI のツールと同じ順に行う：変えるものが無い → 種別 → ON DELETE → ON UPDATE →
-    /// 多対多のグラフ保存の印 → 多対多の参照アクション → 列ペア（<c>add_relationship</c> と同じ検証）→ 同じ外部キー
-    /// （<see cref="Relationship.FindSameForeignKey"/>。種別か列ペアを変えるときだけ）→ 新しい制約名の重複
+    /// 多対多のグラフ保存の印 → 多対多の参照アクション → 多対多の列の指定 → 列ペア（<c>add_relationship</c> と同じ検証）→ 同じ外部キー
+    /// （<see cref="Relationship.FindSameForeignKey"/>。種別か列ペアを変えるときだけ）→ 選ぶための名前の指定 → 新しい制約名の重複
     /// （<see cref="ConstraintNames.IsForeignKeyNameTaken"/>）。
     /// </para>
     /// <para>
@@ -1407,9 +1485,7 @@ public static partial class DocumentErDiagramToolHost
         var isLogical = GetBool(args, "is_logical");
         var excludeFromGraphSave = GetBool(args, "exclude_from_graph_save");
         var newConstraintName = GetString(args, "new_constraint_name");
-        var columnsGiven =
-            IsColumnArgumentGiven(args, "source_columns")
-            || IsColumnArgumentGiven(args, "target_columns");
+        var columnsGiven = AreColumnsGiven(args);
 
         if (
             typeText is null
@@ -1457,6 +1533,11 @@ public static partial class DocumentErDiagramToolHost
             return (ReferentialActionManyToManyMessage, false);
         }
 
+        if (manyToMany && columnsGiven)
+        {
+            return (ColumnPairsManyToManyMessage, false);
+        }
+
         var source = FindEntityById(schema, relationship.SourceEntityId)!;
         var target = FindEntityById(schema, relationship.TargetEntityId)!;
         var columnPairs = relationship.ColumnPairs.Select(pair => pair.Clone()).ToList();
@@ -1484,6 +1565,8 @@ public static partial class DocumentErDiagramToolHost
             columnPairs.Clear();
         }
 
+        var namesBefore = SelectionNames(schema);
+
         if (typeText is not null || columnsGiven)
         {
             var duplicate = Relationship.FindSameForeignKey(
@@ -1501,7 +1584,7 @@ public static partial class DocumentErDiagramToolHost
             if (duplicate is not null)
             {
                 return (
-                    $"A relationship '{source.TableName}' → '{target.TableName}' over the same column pairs already exists (constraint name: {DescribeConstraintNames([duplicate], ConstraintNames.ResolveForeignKeyNamesById(schema, limit))}). The same foreign key can be defined only once.",
+                    $"A relationship '{source.TableName}' → '{target.TableName}' over the same column pairs already exists (constraint name: {namesBefore.Describe(duplicate.Id)}). The same foreign key can be defined only once.",
                     false
                 );
             }
@@ -1511,6 +1594,14 @@ public static partial class DocumentErDiagramToolHost
         var storedName = string.IsNullOrWhiteSpace(newConstraintName)
             ? null
             : SchemaNames.ToStoredForm(newConstraintName);
+
+        if (
+            namesBefore.DescribeHandleAsNewName("new_constraint_name", storedName) is
+            { } handleRefusal
+        )
+        {
+            return (handleRefusal, false);
+        }
 
         if (
             storedName is not null
@@ -1527,6 +1618,16 @@ public static partial class DocumentErDiagramToolHost
             );
         }
 
+        // 多対多で外すものは、外す前に控えて答えで名指しする
+        var reset = manyToMany
+            ? ToolResponseText.DescribeManyToManyReset(
+                relationship.ColumnPairs.Count == 0
+                    ? null
+                    : namesBefore.DescribeColumns(relationship.Id),
+                relationship.OnDelete.ToSqlText(),
+                relationship.OnUpdate.ToSqlText()
+            )
+            : null;
         var changed = new List<string>();
 
         if (typeText is not null)
@@ -1589,18 +1690,24 @@ public static partial class DocumentErDiagramToolHost
             changed.Add("constraint name");
         }
 
-        var name = ToolResponseText.DescribeRelationshipName(
-            relationship.ConstraintName,
-            ConstraintNames
-                .ResolveForeignKeyNamesById(schema, limit)
-                .GetValueOrDefault(relationship.Id)
-        );
+        var names = SelectionNames(schema);
+        var updated =
+            $"Updated {string.Join(", ", changed)} of relationship '{source.TableName}' → '{target.TableName}' (constraint name: {names.Describe(relationship.Id)}; columns: {names.DescribeColumns(relationship.Id)}).";
 
-        return (
-            $"Updated {string.Join(", ", changed)} of relationship '{source.TableName}' → '{target.TableName}' (constraint name: {name}).",
-            true
-        );
+        // 列の対応の注意文は、外部キーの形に触れた呼び出しだけに付ける（名前だけの変更で毎回繰り返さない）
+        var pairNote =
+            typeText is not null || columnsGiven || isLogical == false
+                ? DescribeRedefinedPairs(relationship, source)
+                : null;
+        string?[] notes = [reset, pairNote];
+
+        return (string.Join(" ", notes.OfType<string>().Prepend(updated)), true);
     }
+
+    /// <summary><c>source_columns</c> か <c>target_columns</c> が与えられたか</summary>
+    private static bool AreColumnsGiven(JsonElement args) =>
+        IsColumnArgumentGiven(args, "source_columns")
+        || IsColumnArgumentGiven(args, "target_columns");
 
     /// <summary>列名配列の引数（<c>source_columns</c>・<c>target_columns</c>）が与えられたか（null は省略と同じ）</summary>
     /// <param name="args">ツール引数</param>
@@ -1660,8 +1767,8 @@ public static partial class DocumentErDiagramToolHost
     /// <remarks>
     /// 同じ向きのテーブル対に複数のリレーションがある場合は <c>constraint_name</c> で特定する。
     /// 無指定で複数一致したときは黙って先頭を選ばず、候補の制約名を挙げてエラーにする。
-    /// 名前を持たないリレーションは、DDL が付ける名前（<see cref="ConstraintNames.ResolveForeignKeyNamesById"/>）で選べる
-    /// （要約と候補の一覧もその名前を示す）。GUI のツールと同じ規則。
+    /// 名前を持たないリレーションは <see cref="RelationshipSelectionNames"/> の名前で選べる（要約と候補の一覧もその名前を示す）。
+    /// GUI のツールと同じ規則。
     /// </remarks>
     private static (Relationship? Relationship, string? Error) FindRelationship(
         ErDiagram schema,
@@ -1670,11 +1777,7 @@ public static partial class DocumentErDiagramToolHost
         string targetTable
     )
     {
-        var ddlNames = ConstraintNames.ResolveForeignKeyNamesById(
-            schema,
-            IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
-        );
-
+        var names = SelectionNames(schema);
         var matches = schema
             .Relationships.Where(r =>
             {
@@ -1697,15 +1800,13 @@ public static partial class DocumentErDiagramToolHost
 
         if (!string.IsNullOrWhiteSpace(constraintName))
         {
-            var byName = matches
-                .Where(r => SchemaNames.AreSame(ddlNames.GetValueOrDefault(r.Id), constraintName))
-                .ToList();
+            var byName = matches.Where(r => names.Selects(r.Id, constraintName)).ToList();
 
             if (byName.Count == 0)
             {
                 return (
                     null,
-                    $"Relationship '{sourceTable}' → '{targetTable}' with constraint name '{constraintName}' not found. Candidates: {DescribeConstraintNames(matches, ddlNames)}."
+                    $"Relationship '{sourceTable}' → '{targetTable}' with constraint name '{constraintName}' not found. Candidates: {names.DescribeAll(matches.Select(r => r.Id))}."
                 );
             }
 
@@ -1716,32 +1817,18 @@ public static partial class DocumentErDiagramToolHost
         {
             return (
                 null,
-                $"Several relationships connect '{sourceTable}' → '{targetTable}'; specify constraint_name to choose one. Candidates: {DescribeConstraintNames(matches, ddlNames)}."
+                $"Several relationships connect '{sourceTable}' → '{targetTable}'; specify constraint_name to choose one. Candidates: {names.DescribeAll(matches.Select(r => r.Id))}."
             );
         }
 
         return (matches[0], null);
     }
 
-    /// <summary>候補リレーションの制約名を列挙する（書き方は <see cref="DescribeName"/>）</summary>
-    /// <param name="relationships">候補</param>
-    /// <param name="ddlNames">リレーションの Id → DDL が付ける名前（<see cref="ConstraintNames.ResolveForeignKeyNamesById"/>）</param>
-    private static string DescribeConstraintNames(
-        IEnumerable<Relationship> relationships,
-        IReadOnlyDictionary<Guid, string> ddlNames
-    ) => string.Join(", ", relationships.Select(r => DescribeName(r, ddlNames)));
-
-    /// <summary>
-    /// リレーションの名前を示す（保存された名前はそのまま・名前が無ければ DDL が付ける名前に <c>(default name)</c> を添える・
-    /// 外部キーを作らない名前の無い関係は <c>(unnamed)</c>）
-    /// </summary>
-    private static string DescribeName(
-        Relationship relationship,
-        IReadOnlyDictionary<Guid, string> ddlNames
-    ) =>
-        ToolResponseText.DescribeRelationshipName(
-            relationship.ConstraintName,
-            ddlNames.GetValueOrDefault(relationship.Id)
+    /// <summary>図のリレーションの名前（要約・答え・候補の一覧が示し、<c>constraint_name</c> が選ぶ名前）</summary>
+    private static RelationshipSelectionNames SelectionNames(ErDiagram schema) =>
+        RelationshipSelectionNames.Resolve(
+            schema,
+            IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
         );
 
     // ---------------- primary key operations ----------------
@@ -1861,14 +1948,18 @@ public static partial class DocumentErDiagramToolHost
 
         if (existing is not null)
         {
+            var nameNote = ToolResponseText.DescribeOmittedUniqueConstraintName(
+                name,
+                existing.Name
+            );
             existing.Name = normalizedName;
             existing.ColumnIds = columnIds;
             existing.IsLogical = isLogical ?? existing.IsLogical;
 
-            return (
-                $"Updated unique constraint on table '{entity.TableName}' (columns: {columnText}).",
-                true
-            );
+            var updated =
+                $"Updated unique constraint on table '{entity.TableName}' (columns: {columnText}).";
+
+            return (nameNote is null ? updated : $"{updated} {nameNote}", true);
         }
 
         entity.UniqueConstraints.Add(
@@ -2040,7 +2131,7 @@ public static partial class DocumentErDiagramToolHost
 
             lines.Add(
                 ToolResponseText.ToSingleLine(
-                    $"    - {names[constraint]} ({string.Join(", ", columnNames)}){(constraint.IsLogical ? " (logical)" : string.Empty)}"
+                    $"    - {names[constraint]}{ToolResponseText.DescribeDefaultNameMark(constraint.Name)} ({string.Join(", ", columnNames)}){(constraint.IsLogical ? " (logical)" : string.Empty)}"
                 )
             );
         }
@@ -2088,18 +2179,4 @@ public static partial class DocumentErDiagramToolHost
 
         return $", FK: ({string.Join(", ", texts)})";
     }
-
-    /// <summary>要約テキスト用に外部キー制約名を <c> [名前]</c> 形式で表す（名前も DDL が付ける名前も無ければ空文字）</summary>
-    /// <remarks>
-    /// 名前を持たない外部キーには DDL が付ける名前を示す（<see cref="DescribeName"/>）。<c>remove_relationship</c> へ渡す
-    /// 名前を知る手段は要約しかないため。
-    /// </remarks>
-    private static string DescribeConstraintName(
-        Relationship relationship,
-        IReadOnlyDictionary<Guid, string> ddlNames
-    ) =>
-        string.IsNullOrWhiteSpace(relationship.ConstraintName)
-        && !ddlNames.ContainsKey(relationship.Id)
-            ? string.Empty
-            : $" [{DescribeName(relationship, ddlNames)}]";
 }

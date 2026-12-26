@@ -1528,6 +1528,21 @@
   <data name="Tool_RelationshipParentHasNoKey" xml:space="preserve">
     <value>注意: テーブル '{0}' に主キーが無いため列ペアを推論できず、生成する DDL にこのリレーションの FOREIGN KEY は出ません。直すには、set_relationship_property で列ペア（source_columns と target_columns）を指定してください。</value>
   </data>
+  <data name="Tool_RelationshipPairsIncompleteLogical" xml:space="preserve">
+    <value>注意: '{2}' の主キー列 {1} 本のうち、'{3}' の列と対応付けられたのは {0} 本だけです。直すには、set_relationship_property で列ペア（source_columns と target_columns）を指定してください。</value>
+  </data>
+  <data name="Tool_RelationshipParentHasNoKeyLogical" xml:space="preserve">
+    <value>注意: テーブル '{0}' に主キーが無いため、このリレーションの列ペアを推論できませんでした。直すには、set_relationship_property で列ペア（source_columns と target_columns）を指定してください。</value>
+  </data>
+  <data name="Tool_RelationshipHasNoPairs" xml:space="preserve">
+    <value>注意: このリレーションには列ペアが無いため、生成する DDL に FOREIGN KEY は出ません。付けるには、set_relationship_property で source_columns と target_columns を指定してください。</value>
+  </data>
+  <data name="Tool_RelationshipHasNoPairsLogical" xml:space="preserve">
+    <value>注意: このリレーションには列ペアがありません。付けるには、set_relationship_property で source_columns と target_columns を指定してください。</value>
+  </data>
+  <data name="Tool_RelationshipColumnPairsManyToMany" xml:space="preserve">
+    <value>多対多（ManyToMany）のリレーションには source_columns と target_columns を指定できません（多対多は列ペアを持たないため）。relationship_type に OneToMany か OneToOne を一緒に指定するか、中間テーブルを追加して OneToMany のリレーション 2 本でつないでください。</value>
+  </data>
   <data name="Tool_RelationshipParentColumnsNotKey" xml:space="preserve">
     <value>注意: '{1}' の列 {0} は主キーでも一意制約でもないため、生成した DDL を適用すると多くの DB がこの FOREIGN KEY を拒否します（MySQL は列に索引があれば受け付けます）。直すには、set_relationship_property で source_columns を主キーか一意制約の列に変えるか、これらの列に一意制約を追加してください。</value>
   </data>
@@ -1535,7 +1550,7 @@
     <value>'{0}' → '{1}' のリレーションが見つかりません。</value>
   </data>
   <data name="Tool_RelationshipRemoved" xml:space="preserve">
-    <value>'{0}' → '{1}' のリレーションを削除しました。</value>
+    <value>'{0}' → '{1}' のリレーションを削除しました（制約名: {2}、列ペア: {3}）。</value>
   </data>
   <data name="Tool_RelationshipColumnListsRequiredTogether" xml:space="preserve">
     <value>source_columns と target_columns は両方まとめて指定してください（両方省略すると親テーブルの主キー列から対応付けを導出します）。</value>
@@ -1595,7 +1610,7 @@
     <value>制約名 '{0}' はこの図で既に使われています（制約名は外部キー・主キー・一意制約をまたいで、大文字小文字を区別せずに一意でなければなりません）。別の名前にするか、new_constraint_name に空文字を渡して保存された名前を外してください。</value>
   </data>
   <data name="Tool_RelationshipUpdated" xml:space="preserve">
-    <value>'{0}' → '{1}' のリレーションの {2} を更新しました（制約名: {3}）。</value>
+    <value>'{0}' → '{1}' のリレーションの {2} を更新しました（制約名: {3}、列ペア: {4}）。</value>
   </data>
   <data name="Tool_Field_RelationshipType" xml:space="preserve">
     <value>種別</value>
@@ -1623,12 +1638,6 @@
   </data>
   <data name="Tool_RelationshipConstraintNotFound" xml:space="preserve">
     <value>'{0}' → '{1}' で制約名 '{2}' のリレーションが見つかりません。候補: {3}。</value>
-  </data>
-  <data name="Tool_RelationshipUnnamedConstraint" xml:space="preserve">
-    <value>(名前なし)</value>
-  </data>
-  <data name="Tool_RelationshipDefaultConstraintName" xml:space="preserve">
-    <value>{0}（既定の名前）</value>
   </data>
   <data name="Tool_RelationshipTypeRequired" xml:space="preserve">
     <value>relationship_type は必須です。次のいずれかを指定してください: {0}。</value>

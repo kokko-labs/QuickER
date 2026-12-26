@@ -50,6 +50,11 @@ public sealed class QueryToolOutcome
     public IReadOnlyList<QueryToolDiagnostic> Warnings { get; init; } = [];
 
     /// <summary>
+    /// set_query で既存を書き換えたときの知らせ（据え置いた SQL・消した SQL・渡さなかったために消えた項目）。定義の誤りではないので警告と分ける
+    /// </summary>
+    public IReadOnlyList<QueryToolDiagnostic> Notes { get; init; } = [];
+
+    /// <summary>
     /// remove_query 成功時: どのテーブルにも属さないクエリ（属していたテーブルが図に無い）を消した件数。
     /// 通常のテーブルのクエリを消したときは 0
     /// </summary>
@@ -80,8 +85,11 @@ public enum QueryToolStatus
     /// <summary>構造・DSL・生 SQL 検証に失敗した（<see cref="QueryToolOutcome.Errors"/> に詳細）</summary>
     ValidationFailed,
 
-    /// <summary>remove_query で対象クエリが見つからない</summary>
+    /// <summary>remove_query・list_queries で対象クエリが見つからない</summary>
     QueryNotFound,
+
+    /// <summary>list_queries で table_name なしに query_name を渡した（クエリ名は表の中でだけ一意）</summary>
+    ListQueryRequiresTable,
 }
 
 /// <summary>
@@ -243,6 +251,24 @@ public enum QueryToolDiagnosticCode
     /// </summary>
     SqlDialectDuplicate,
 
+    /// <summary>
+    /// 渡さずに据え置いた SQL の診断（エラー。<see cref="RawSqlDiagnostic"/> と同じ項目を持つ。引数に無い SQL の話なので、
+    /// 保存済みの SQL であることと直し方を書く）
+    /// </summary>
+    SavedSqlDiagnostic,
+
+    /// <summary>渡さなかったので据え置いた SQL の方言（知らせ。<see cref="QueryToolDiagnostic.Detail"/>＝方言名のカンマ区切り）</summary>
+    SqlDialectsKept,
+
+    /// <summary>消した SQL の方言（知らせ。<see cref="QueryToolDiagnostic.Detail"/>＝方言名のカンマ区切り）</summary>
+    SqlDialectsRemoved,
+
+    /// <summary>
+    /// 渡さなかったために消えた項目（知らせ。<see cref="QueryToolDiagnostic.Detail"/>＝引数の名前のカンマ区切り。
+    /// <see cref="QueryRewriteOmissions"/>）
+    /// </summary>
+    OmittedItemsRemoved,
+
     /// <summary>includes の要素に必須の table が無い</summary>
     IncludeMissingTable,
 
@@ -295,10 +321,15 @@ public enum QueryToolDiagnosticCode
     IncludeDuplicate,
 }
 
-/// <summary>list_queries の一覧データ（テーブル別グループ＋総件数）</summary>
-/// <param name="TotalCount">図に含まれる名前付きクエリの総数</param>
+/// <summary>list_queries の一覧データ（テーブル別グループ＋件数）</summary>
+/// <param name="TotalCount">一覧に出すクエリの数（絞らなければ図の全部）</param>
 /// <param name="Groups">テーブル別のクエリグループ（エンティティ順・末尾に不明エンティティのグループ）</param>
-public sealed record QueryListing(int TotalCount, IReadOnlyList<QueryListingGroup> Groups);
+/// <param name="IncludesSqlBodies">SQL の本文を出すか（1 つのクエリを指したときだけ。ほかは方言と文字数）</param>
+public sealed record QueryListing(
+    int TotalCount,
+    IReadOnlyList<QueryListingGroup> Groups,
+    bool IncludesSqlBodies = false
+);
 
 /// <summary>list_queries の 1 グループ（1 テーブル分のクエリ）</summary>
 /// <param name="TableName">テーブル名（null＝参照先エンティティが不明なダングリンググループ）</param>
@@ -313,7 +344,7 @@ public sealed record QueryListingItem(
     string? Description,
     string? ScalarType,
     string? Condition,
-    IReadOnlyList<string> SqlDialects,
+    IReadOnlyList<QueryListingSql> Sql,
     IReadOnlyList<QueryListingParameter> Parameters,
     IReadOnlyList<QueryListingOrder> OrderBy,
     bool HasPaging,
@@ -322,6 +353,11 @@ public sealed record QueryListingItem(
     IReadOnlyList<QueryListingInclude> Includes,
     bool IncludeGraph
 );
+
+/// <summary>list_queries の 1 つの方言の SQL</summary>
+/// <param name="Dialect">方言名（図に保存した綴り）</param>
+/// <param name="Body">SQL の本文</param>
+public sealed record QueryListingSql(string Dialect, string Body);
 
 /// <summary>list_queries の Include 要約（相手の表名が null＝図に無いリレーション）</summary>
 /// <param name="TableName">辿った先の表名（親参照なら親の表、子の一覧なら子の表。図に無いリレーションは null）</param>
@@ -363,9 +399,11 @@ public sealed record QueryListingOrder(string? ColumnName, bool Descending);
 /// <param name="Type">型トークン（列参照でない場合。無ければ null）</param>
 /// <param name="IsColumnReference">列参照か（true なら <see cref="ColumnName"/> を使う）</param>
 /// <param name="ColumnName">参照列名（解決できなければ null）</param>
+/// <param name="IsNullable">NULL の指定（null＝自動）</param>
 public sealed record QueryListingField(
     string Name,
     string? Type,
     bool IsColumnReference,
-    string? ColumnName
+    string? ColumnName,
+    bool? IsNullable
 );

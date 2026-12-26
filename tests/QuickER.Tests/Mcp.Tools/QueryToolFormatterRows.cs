@@ -21,13 +21,15 @@ public enum QueryToolFormatterKind
     LocalizedJa,
 }
 
-/// <summary>整形器の 3 つの入口（set_query・remove_query・list_queries）</summary>
+/// <summary>整形器の入口（set_query・remove_query・list_queries の結果と、一覧だけ）</summary>
 /// <param name="SetQuery">set_query の結果の整形</param>
 /// <param name="RemoveQuery">remove_query の結果の整形</param>
+/// <param name="ListQueries">list_queries の結果の整形</param>
 /// <param name="Listing">list_queries の一覧の整形</param>
 internal sealed record QueryToolFormatter(
     Func<QueryToolOutcome, string> SetQuery,
     Func<QueryToolOutcome, string> RemoveQuery,
+    Func<QueryToolOutcome, string> ListQueries,
     Func<QueryListing, string> Listing
 )
 {
@@ -36,6 +38,7 @@ internal sealed record QueryToolFormatter(
         new(
             QueryToolEnglishFormatter.FormatSetQuery,
             QueryToolEnglishFormatter.FormatRemoveQuery,
+            QueryToolEnglishFormatter.FormatListQueries,
             QueryToolEnglishFormatter.FormatListing
         );
 
@@ -44,6 +47,7 @@ internal sealed record QueryToolFormatter(
         new(
             QueryToolLocalizedFormatter.FormatSetQuery,
             QueryToolLocalizedFormatter.FormatRemoveQuery,
+            QueryToolLocalizedFormatter.FormatListQueries,
             QueryToolLocalizedFormatter.FormatListing
         );
 }
@@ -520,7 +524,7 @@ internal static class QueryToolFormatterRows
                             Description: "Find one order",
                             ScalarType: null,
                             Condition: "OrderId == @id",
-                            SqlDialects: [],
+                            Sql: [],
                             Parameters:
                             [
                                 new QueryListingParameter(
@@ -583,7 +587,7 @@ internal static class QueryToolFormatterRows
                 "[Order]",
                 "GetById",
                 "condition: OrderId == @id",
-                "parameters: id: int32, since: date (omit when null), keyword: string(50) (omit when null or empty), note: string(50) (allow null)"
+                "parameters: id: int32, since: date (omit_when: null), keyword: string(50) (omit_when: null_or_empty), note: string(50) (allow_null)"
             );
         yield return Row(
                 "formatter-listing-localized-ja",
@@ -596,7 +600,7 @@ internal static class QueryToolFormatterRows
                 "[Order]",
                 "GetById",
                 "条件: OrderId == @id",
-                "パラメータ: id: int32, since: date (null なら外す), keyword: string(50) (null・空なら外す), note: string(50) (null を許す)"
+                "パラメータ: id: int32, since: date (omit_when: null), keyword: string(50) (omit_when: null_or_empty), note: string(50) (allow_null)"
             );
         yield return Row(
                 "formatter-listing-english-omit-when",
@@ -654,7 +658,10 @@ internal static class QueryToolFormatterRows
                 QueryToolFormatterKind.English,
                 f =>
                 {
-                    var outcome = QueryToolCore.ListQueries(QueryFixtureDefinition.Build());
+                    var outcome = QueryToolCore.ListQueries(
+                        QueryFixtureDefinition.Build(),
+                        default
+                    );
 
                     return f.Listing(
                         outcome.Listing
@@ -710,6 +717,42 @@ internal static class QueryToolFormatterRows
                 "'implementation' の指定が不正です（dsl / sql / manual のいずれか）。"
             ),
         };
+
+        var requiresTable = new QueryToolOutcome
+        {
+            Status = QueryToolStatus.ListQueryRequiresTable,
+        };
+
+        foreach (
+            var (formatter, suffix, expected) in new[]
+            {
+                (
+                    QueryToolFormatterKind.English,
+                    "english",
+                    "query_name requires table_name (query names are unique only within a table)."
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedEn,
+                    "localized-en",
+                    "query_name requires table_name (query names are unique only within a table)."
+                ),
+                (
+                    QueryToolFormatterKind.LocalizedJa,
+                    "localized-ja",
+                    "query_name を渡すときは table_name も指定してください（クエリ名はテーブルの中でだけ一意です）。"
+                ),
+            }
+        )
+        {
+            yield return Row(
+                    $"formatter-list-queries-requires-table-{suffix}",
+                    "list_queries は、表を指さないクエリ名を断る",
+                    formatter,
+                    f => f.ListQueries(requiresTable),
+                    requiresTable.Status
+                )
+                .Exact(expected);
+        }
 
         foreach (var (shape, outcome, english, japanese) in cases)
         {
@@ -854,7 +897,7 @@ internal static class QueryToolFormatterRows
             throw new XunitException("失敗を作れていない");
         }
 
-        return (withWarning, failed, QueryToolCore.ListQueries(diagram).Listing!);
+        return (withWarning, failed, QueryToolCore.ListQueries(diagram, default).Listing!);
     }
 
     // ---------------- 組み立て ----------------
@@ -957,6 +1000,11 @@ internal static class QueryToolFormatterRows
         {
             QueryToolStatus? seen = null;
             var recorder = new QueryToolFormatter(
+                outcome =>
+                {
+                    seen = outcome.Status;
+                    return string.Empty;
+                },
                 outcome =>
                 {
                     seen = outcome.Status;

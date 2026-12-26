@@ -1503,6 +1503,21 @@
   <data name="Tool_RelationshipParentHasNoKey" xml:space="preserve">
     <value>Note: table '{0}' has no primary key, so no column pairs were inferred and the generated DDL has no FOREIGN KEY for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).</value>
   </data>
+  <data name="Tool_RelationshipPairsIncompleteLogical" xml:space="preserve">
+    <value>Note: only {0} of the {1} primary key columns of '{2}' could be paired with a column of '{3}' for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).</value>
+  </data>
+  <data name="Tool_RelationshipParentHasNoKeyLogical" xml:space="preserve">
+    <value>Note: table '{0}' has no primary key, so no column pairs were inferred for this relationship. To fix it, give the column pairs with set_relationship_property (source_columns and target_columns).</value>
+  </data>
+  <data name="Tool_RelationshipHasNoPairs" xml:space="preserve">
+    <value>Note: this relationship has no column pairs, so the generated DDL has no FOREIGN KEY for it. To give them, call set_relationship_property with source_columns and target_columns.</value>
+  </data>
+  <data name="Tool_RelationshipHasNoPairsLogical" xml:space="preserve">
+    <value>Note: this relationship has no column pairs. To give them, call set_relationship_property with source_columns and target_columns.</value>
+  </data>
+  <data name="Tool_RelationshipColumnPairsManyToMany" xml:space="preserve">
+    <value>source_columns and target_columns cannot be given for a ManyToMany relationship (a ManyToMany relationship has no column pairs). Give relationship_type OneToMany or OneToOne together with them, or add a junction table and connect it with two OneToMany relationships.</value>
+  </data>
   <data name="Tool_RelationshipParentColumnsNotKey" xml:space="preserve">
     <value>Note: the columns {0} of '{1}' are neither its primary key nor one of its unique constraints, so most databases reject this FOREIGN KEY when the generated DDL is applied (MySQL accepts it if the columns are indexed). To fix it, change source_columns with set_relationship_property to the primary key or a unique constraint's columns, or add a unique constraint over these columns.</value>
   </data>
@@ -1510,7 +1525,7 @@
     <value>Relationship '{0}' → '{1}' not found.</value>
   </data>
   <data name="Tool_RelationshipRemoved" xml:space="preserve">
-    <value>Removed relationship '{0}' → '{1}'.</value>
+    <value>Removed relationship '{0}' → '{1}' (constraint name: {2}; columns: {3}).</value>
   </data>
   <data name="Tool_RelationshipColumnListsRequiredTogether" xml:space="preserve">
     <value>source_columns and target_columns must be given together (omit both to derive the mapping from the parent's primary key columns).</value>
@@ -1570,7 +1585,7 @@
     <value>The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or give an empty new_constraint_name to remove the stored name.</value>
   </data>
   <data name="Tool_RelationshipUpdated" xml:space="preserve">
-    <value>Updated {2} of relationship '{0}' → '{1}' (constraint name: {3}).</value>
+    <value>Updated {2} of relationship '{0}' → '{1}' (constraint name: {3}; columns: {4}).</value>
   </data>
   <data name="Tool_Field_RelationshipType" xml:space="preserve">
     <value>relationship type</value>
@@ -1598,12 +1613,6 @@
   </data>
   <data name="Tool_RelationshipConstraintNotFound" xml:space="preserve">
     <value>Relationship '{0}' → '{1}' with constraint name '{2}' not found. Candidates: {3}.</value>
-  </data>
-  <data name="Tool_RelationshipUnnamedConstraint" xml:space="preserve">
-    <value>(unnamed)</value>
-  </data>
-  <data name="Tool_RelationshipDefaultConstraintName" xml:space="preserve">
-    <value>{0} (default name)</value>
   </data>
   <data name="Tool_RelationshipTypeRequired" xml:space="preserve">
     <value>relationship_type is required (one of: {0}).</value>

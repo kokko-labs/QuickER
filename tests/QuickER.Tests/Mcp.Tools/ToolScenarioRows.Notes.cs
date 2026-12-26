@@ -1,3 +1,4 @@
+using System.Globalization;
 using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Mcp.Tools;
@@ -66,6 +67,50 @@ internal static partial class ToolScenarioRows
                     e.Ok()
                         .Result.Contains("'CustomerId'", "is_nullable=true")
                         .Schema.Single("col Customer.CustomerId int pk notnull *")
+            );
+
+        // 追加も同じ文で告げる。主キーでない列と、is_nullable を渡さない主キーの列には添えない（対照）
+        yield return Row(
+                "note-add-column-nullable-on-primary-key-is-reported",
+                "add_column は主キー列への is_nullable=true を無視したと応答で告げ、それ以外では告げない"
+            )
+            .Base(CustomerOrder)
+            .Call(
+                "add_column",
+                new
+                {
+                    table_name = "Customer",
+                    column_name = "RegionId",
+                    data_type = "int",
+                    is_primary_key = true,
+                    is_nullable = true,
+                },
+                e =>
+                    e.Ok()
+                        .Result.Contains("'RegionId'", "is_nullable=true")
+                        .Schema.Contains("col Customer.RegionId int pk notnull *")
+            )
+            .Call(
+                "add_column",
+                new
+                {
+                    table_name = "Customer",
+                    column_name = "AreaId",
+                    data_type = "int",
+                    is_primary_key = true,
+                },
+                e => e.Ok().Result.Absent("is_nullable")
+            )
+            .Call(
+                "add_column",
+                new
+                {
+                    table_name = "Customer",
+                    column_name = "Remark",
+                    data_type = "int",
+                    is_nullable = true,
+                },
+                e => e.Ok().Result.Absent("is_nullable")
             );
 
         yield return Row(
@@ -327,6 +372,91 @@ internal static partial class ToolScenarioRows
                     e.Ok()
                         .Result.Contains("0", "1", "source_columns")
                         .Schema.Kind("rel", "rel Region->Order OneToMany * pairs=()")
+            );
+
+        // 論理のリレーションは DB に外部キーを作らないので、同じ 2 つの注意文が DDL の話をしない
+        foreach (var (parentHasKey, suffix) in new[] { (false, "no-key"), (true, "no-match") })
+        {
+            yield return Row(
+                    $"note-add-relationship-logical-incomplete-pairs-does-not-mention-ddl-{suffix}",
+                    "add_relationship は論理のリレーションの列ペアの推論の不足を、DDL の話をせずに告げる"
+                )
+                .Base(CustomerOrder)
+                .Arrange("add_entity", new { table_name = "Region" })
+                .Arrange(
+                    "add_column",
+                    new
+                    {
+                        table_name = "Region",
+                        column_name = "RegionId",
+                        data_type = "int",
+                        is_primary_key = parentHasKey,
+                    }
+                )
+                .Call(
+                    "add_relationship",
+                    new
+                    {
+                        source_table = "Region",
+                        target_table = "Order",
+                        relationship_type = "OneToMany",
+                        is_logical = true,
+                    },
+                    e =>
+                        e.Ok()
+                            .Result.Contains("'Region'", "source_columns")
+                            .Result.Absent("DDL", "FOREIGN KEY")
+                );
+        }
+
+        // 列の対応の無い関係は、外部キーの形に触れた呼び出しでだけ告げる（名前・グラフ保存の印だけの変更で繰り返さない）。
+        // 論理をやめる呼び出しは、外部キーになるつもりの関係が DDL に出ないので告げる
+        yield return Row(
+                "note-set-relationship-property-without-pairs-is-reported-when-foreign-key-changes",
+                "set_relationship_property は列の対応が無いままの関係を、種別を変えるか論理をやめたときに告げ、名前だけの変更では告げない"
+            )
+            .Base(CustomerOrder)
+            .Arrange("add_entity", new { table_name = "Region" })
+            .Arrange(
+                "add_relationship",
+                new
+                {
+                    source_table = "Region",
+                    target_table = "Order",
+                    relationship_type = "OneToMany",
+                    is_logical = true,
+                }
+            )
+            .Call(
+                "set_relationship_property",
+                new
+                {
+                    source_table = "Region",
+                    target_table = "Order",
+                    new_constraint_name = "FK_Region",
+                    exclude_from_graph_save = true,
+                },
+                e => e.Ok().Result.Absent("source_columns")
+            )
+            .Call(
+                "set_relationship_property",
+                new
+                {
+                    source_table = "Region",
+                    target_table = "Order",
+                    relationship_type = "OneToOne",
+                },
+                e => e.Ok().Result.Contains("source_columns").Result.Absent("DDL", "FOREIGN KEY")
+            )
+            .Call(
+                "set_relationship_property",
+                new
+                {
+                    source_table = "Region",
+                    target_table = "Order",
+                    is_logical = false,
+                },
+                e => e.Ok().Result.Contains("source_columns", "DDL", "FOREIGN KEY")
             );
 
         // ---------------- 明示した親側の列が候補キーでない ----------------
@@ -706,7 +836,7 @@ internal static partial class ToolScenarioRows
         // list_queries も同じ（表の見出し・クエリ名・説明・条件。GUI はチャットの整形〔UI の言語〕・MCP は英語の整形）
         yield return Row(
                 "line-ending-list-queries-folds-line-breaks",
-                "list_queries は表名・クエリ名・説明・条件の改行を空白へ畳み、偽の見出し・クエリの行を作らない"
+                "list_queries は表名・クエリ名の改行を空白へ畳み、説明・条件は改行を含めば JSON の文字列で書いて、偽の見出し・クエリの行を作らない"
             )
             .Base(CustomerOrder)
             .Seed(
@@ -740,8 +870,13 @@ internal static partial class ToolScenarioRows
                         .Result.Contains(
                             "[Order [GhostHeader]]\n",
                             "ByCustomer   - GhostQuery: list",
-                            "Orders of one customer [GhostTable]   - GhostDescription: count\n",
-                            "CustomerId = 1 OR CustomerId = 2"
+                            "\"Orders of\\r\\none\\rcustomer\\n[GhostTable]\\u"
+                                + ((int)lineSeparator[0]).ToString(
+                                    "x4",
+                                    CultureInfo.InvariantCulture
+                                )
+                                + "  - GhostDescription: count\"\n",
+                            "\"CustomerId = 1\\r\\nOR\\nCustomerId = 2\""
                         )
                         .Result.Absent(
                             "\n[GhostHeader]",

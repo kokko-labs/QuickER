@@ -43,8 +43,12 @@ public static class QueryToolCore
 
     /// <summary>
     /// 名前付きクエリ定義を 1 件 upsert する。(<c>table_name</c>, <c>query_name</c>) で照合し、既存があれば
-    /// 丸ごと置換（<see cref="QueryDefinition.Id"/> は温存）、なければ追加する。検証エラー時は図を変更しない
+    /// 置き換え（<see cref="QueryDefinition.Id"/> は温存）、なければ追加する。検証エラー時は図を変更しない
     /// </summary>
+    /// <remarks>
+    /// 既存のクエリで省いた項目のうち、実装方式と SQL（方言ごと）だけを据え置く。SQL は長くて一覧に本文が出ないので、渡し忘れで
+    /// 消すと戻せない。ほかの項目は消え、答えが名指しする（<see cref="QueryRewriteOmissions"/>）。
+    /// </remarks>
     /// <param name="diagram">更新する図</param>
     /// <param name="args">ツールの引数</param>
     /// <param name="typeTokens">型トークンの判定（省略できない。省略できる形にすると、渡し忘れた面だけ警告が黙って消える）</param>
@@ -91,9 +95,18 @@ public static class QueryToolCore
             };
         }
 
-        var implementationInput = GetString(args, "implementation");
+        // ---- upsert の相手。省いた実装方式と SQL を据え置くので、検証より前に引く ----
+        var existing = diagram.Queries.FirstOrDefault(query =>
+            query.EntityId == entity.Id && SchemaNames.AreSame(query.Name, queryName)
+        );
 
-        if (!TryParseImplementation(implementationInput, out var implementation))
+        if (
+            !TryParseImplementation(
+                GetString(args, "implementation"),
+                existing?.Implementation ?? QueryImplementationKind.Dsl,
+                out var implementation
+            )
+        )
         {
             return new QueryToolOutcome
             {
@@ -117,7 +130,8 @@ public static class QueryToolCore
         var parameters = BuildParameters(args, diagram, entity, tableName, errors);
         var orderBy = BuildOrderBy(args, entity, tableName, errors);
         var fields = BuildFields(args, entity, tableName, errors);
-        var sql = BuildSql(args, implementation, errors, warnings);
+        var givenSql = ReadSql(args, implementation, errors, warnings);
+        var merged = MergeSql(existing, givenSql, implementation);
         var includes = BuildIncludes(args, diagram, entity, errors);
 
         // ---- DSL 構文・参照検証（implementation=dsl） ----
@@ -127,43 +141,19 @@ public static class QueryToolCore
         }
 
         // ---- 生 SQL 静的検証（implementation=sql）。未宣言＝拒否・未使用／複文＝警告のみ ----
-        if (implementation == QueryImplementationKind.Sql && sql.Count > 0)
+        if (implementation == QueryImplementationKind.Sql)
         {
-            var declared = parameters.Select(parameter => parameter.Name).ToList();
-
-            // ページングのパラメータ名は生成器と同じ正本から足す
-            if (paging)
-            {
-                declared.AddRange(QueryDefinitionRules.PagingParameterNames);
-            }
-
-            foreach (var (dialect, sqlText) in sql)
-            {
-                foreach (var finding in RawSqlAnalyzer.Analyze(sqlText, declared))
-                {
-                    var diagnostic = new QueryToolDiagnostic(
-                        QueryToolDiagnosticCode.RawSqlDiagnostic,
-                        Dialect: dialect,
-                        DetailText: RawSqlAnalyzer.DescribeText(finding)
-                    );
-
-                    if (finding.Kind == RawSqlAnalyzer.RawSqlIssueKind.UndeclaredParameter)
-                    {
-                        errors.Add(diagnostic);
-                    }
-                    else
-                    {
-                        warnings.Add(diagnostic);
-                    }
-                }
-            }
+            AddSqlDiagnostics(merged, parameters, paging, errors, warnings);
         }
 
         // ---- 実装方式に合わない入力（拒否はせず、使わないことを警告で知らせる） ----
         // GUI のクエリ定義ダイアログと同じく、sql 方式以外では SQL を保存しない（condition は従来から dsl のときだけ保存）
         var implementationText = implementation.ToString().ToLowerInvariant();
 
-        if (implementation != QueryImplementationKind.Sql && sql.Count > 0)
+        if (
+            implementation != QueryImplementationKind.Sql
+            && givenSql.Values.Any(body => !string.IsNullOrWhiteSpace(body))
+        )
         {
             warnings.Add(
                 new QueryToolDiagnostic(
@@ -220,17 +210,12 @@ public static class QueryToolCore
         }
 
         // 中身のある SQL が 1 方言も無ければ、生成は全方言で手動実装（partial）になる
-        if (implementation == QueryImplementationKind.Sql && sql.Count == 0)
+        if (implementation == QueryImplementationKind.Sql && merged.Sql.Count == 0)
         {
             warnings.Add(
                 new QueryToolDiagnostic(QueryToolDiagnosticCode.SqlImplementationWithoutSql)
             );
         }
-
-        // ---- upsert の相手（既存は Id 温存で丸ごと置換・なければ追加） ----
-        var existing = diagram.Queries.FirstOrDefault(query =>
-            query.EntityId == entity.Id && SchemaNames.AreSame(query.Name, queryName)
-        );
 
         var definition = new QueryDefinition
         {
@@ -249,7 +234,7 @@ public static class QueryToolCore
             OrderBy = orderBy,
             HasPaging = paging,
             Implementation = implementation,
-            Sql = implementation == QueryImplementationKind.Sql ? sql : [],
+            Sql = merged.Sql,
             ResultTypeName = string.IsNullOrWhiteSpace(resultTypeName) ? null : resultTypeName,
             Fields = fields,
             Includes = includes,
@@ -317,7 +302,95 @@ public static class QueryToolCore
             Returns = returns,
             Implementation = implementation,
             Warnings = warnings,
+            Notes = existing is null
+                ? []
+                : DescribeRewrite(entity, existing, definition, merged, args),
         };
+    }
+
+    /// <summary>書き換えで据え置いた SQL・消した SQL・渡さなかったために消えた項目の知らせを組む</summary>
+    private static List<QueryToolDiagnostic> DescribeRewrite(
+        Entity entity,
+        QueryDefinition before,
+        QueryDefinition after,
+        MergedSql merged,
+        JsonElement args
+    )
+    {
+        var notes = new List<QueryToolDiagnostic>();
+
+        Add(QueryToolDiagnosticCode.SqlDialectsKept, merged.Kept);
+        Add(QueryToolDiagnosticCode.SqlDialectsRemoved, merged.Removed);
+        Add(
+            QueryToolDiagnosticCode.OmittedItemsRemoved,
+            QueryRewriteOmissions.Find(entity, before, after, args)
+        );
+
+        return notes;
+
+        void Add(QueryToolDiagnosticCode code, IReadOnlyList<string> names)
+        {
+            if (names.Count > 0)
+            {
+                notes.Add(new QueryToolDiagnostic(code, Detail: string.Join(", ", names)));
+            }
+        }
+    }
+
+    /// <summary>保存する SQL の静的検査と、生成器が実装を作らない方言の警告を積む</summary>
+    /// <remarks>
+    /// 渡さずに据え置いた SQL も、今のパラメータで検査する（検査しないと、パラメータを外した書き換えが、生成で飛ぶクエリを残す）。
+    /// 手で編集した図の未知の方言は、生成が読まず、引数でも直せないので見ない。
+    /// </remarks>
+    private static void AddSqlDiagnostics(
+        MergedSql merged,
+        List<QueryParameter> parameters,
+        bool paging,
+        List<QueryToolDiagnostic> errors,
+        List<QueryToolDiagnostic> warnings
+    )
+    {
+        var declared = parameters.Select(parameter => parameter.Name).ToList();
+
+        // ページングのパラメータ名は生成器と同じ正本から足す
+        if (paging)
+        {
+            declared.AddRange(QueryDefinitionRules.PagingParameterNames);
+        }
+
+        foreach (var (dialect, sqlText) in merged.Sql)
+        {
+            if (DialectNames.Find(dialect) is not { } canonical)
+            {
+                continue;
+            }
+
+            if (!CodeGenerationOptions.SupportedRepositoryDialects.Contains(canonical))
+            {
+                warnings.Add(
+                    new QueryToolDiagnostic(
+                        QueryToolDiagnosticCode.SqlDialectNotImplemented,
+                        Dialect: canonical
+                    )
+                );
+            }
+
+            // 未宣言＝拒否・未使用／複文＝警告のみ
+            foreach (var finding in RawSqlAnalyzer.Analyze(sqlText, declared))
+            {
+                var isError = finding.Kind == RawSqlAnalyzer.RawSqlIssueKind.UndeclaredParameter;
+
+                (isError ? errors : warnings).Add(
+                    new QueryToolDiagnostic(
+                        isError && merged.Kept.Contains(dialect)
+                            ? QueryToolDiagnosticCode.SavedSqlDiagnostic
+                            : QueryToolDiagnosticCode.RawSqlDiagnostic,
+                        Dialect: dialect,
+                        DetailText: RawSqlAnalyzer.DescribeText(finding)
+                    )
+                );
+            }
+        }
     }
 
     /// <summary>図の方言で使えない型トークンの警告を積む（パラメータ・射影のフィールド・スカラーの戻り値）</summary>
@@ -745,7 +818,7 @@ public static class QueryToolCore
             diagram.Relationships,
             entity
         );
-        var constraintNames = ConstraintNames.ResolveForeignKeyNamesById(
+        var selectionNames = RelationshipSelectionNames.Resolve(
             diagram,
             IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms)
         );
@@ -791,10 +864,7 @@ public static class QueryToolCore
                     SchemaNames.AreSame(candidate.Related.TableName, tableName)
                     && (
                         string.IsNullOrWhiteSpace(constraintName)
-                        || (
-                            constraintNames.TryGetValue(candidate.Relationship.Id, out var name)
-                            && SchemaNames.AreSame(name, constraintName)
-                        )
+                        || selectionNames.Selects(candidate.Relationship.Id, constraintName)
                     )
                 )
                 .ToList();
@@ -836,9 +906,7 @@ public static class QueryToolCore
                         Table: tableName,
                         Detail: string.Join(
                             ", ",
-                            matches.Select(match =>
-                                constraintNames.GetValueOrDefault(match.Relationship.Id, "?")
-                            )
+                            matches.Select(match => selectionNames.NameOf(match.Relationship.Id))
                         )
                     )
                 );
@@ -1060,7 +1128,7 @@ public static class QueryToolCore
         return fields;
     }
 
-    /// <summary>方言別 SQL 辞書を読む（キーは対象 DBMS の名前・値は文字列）</summary>
+    /// <summary>引数の方言別 SQL を読む（キーは正規の方言名・空と空白だけの値もそのまま返す）</summary>
     /// <remarks>
     /// <para>
     /// 未知の方言・文字列でない値・大文字小文字だけ違う同じ方言のキーは、SQL を使う実装（sql）ではエラー、
@@ -1068,12 +1136,12 @@ public static class QueryToolCore
     /// </para>
     /// <para>
     /// 生成器が生 SQL の実装を作らない方言（<see cref="CodeGenerationOptions.SupportedRepositoryDialects"/> の外）の SQL は、
-    /// 保存したうえで、その方言ではメソッドが手動実装の契約になることを警告する（生成のたびに分かるのでは遅い）。
-    /// 空・空白だけの SQL は「その方言の SQL は無い」と同じ扱いで保存しない（GUI のクエリ定義ダイアログと同じ。
-    /// 保存すると生成器が空の SQL を実行する実装を作り、手動実装（partial）にならない）。
+    /// 保存したうえで、その方言ではメソッドが手動実装の契約になることを警告する（生成のたびに分かるのでは遅い。
+    /// <see cref="AddSqlDiagnostics"/>）。空・空白だけの SQL は「その方言の SQL を消す」指定で、保存しない
+    /// （<see cref="MergeSql"/>。保存すると生成器が空の SQL を実行する実装を作り、手動実装（partial）にならない）。
     /// </para>
     /// </remarks>
-    private static Dictionary<string, string> BuildSql(
+    private static Dictionary<string, string> ReadSql(
         JsonElement args,
         QueryImplementationKind implementation,
         List<QueryToolDiagnostic> errors,
@@ -1127,31 +1195,144 @@ public static class QueryToolCore
                 continue;
             }
 
-            if (string.IsNullOrWhiteSpace(property.Value.GetString()))
-            {
-                continue;
-            }
-
             sql[canonical] = property.Value.GetString()!;
-
-            if (usesSql && !CodeGenerationOptions.SupportedRepositoryDialects.Contains(canonical))
-            {
-                warnings.Add(
-                    new QueryToolDiagnostic(
-                        QueryToolDiagnosticCode.SqlDialectNotImplemented,
-                        Dialect: canonical
-                    )
-                );
-            }
         }
 
         return sql;
     }
 
+    /// <summary>保存する SQL と、書き換えで据え置いた方言・消した方言</summary>
+    /// <param name="Sql">保存する方言別の SQL</param>
+    /// <param name="Kept">渡されずに据え置いた方言</param>
+    /// <param name="Removed">消した方言</param>
+    private readonly record struct MergedSql(
+        Dictionary<string, string> Sql,
+        IReadOnlyList<string> Kept,
+        IReadOnlyList<string> Removed
+    );
+
+    /// <summary>保存済みの SQL へ、渡された方言の SQL を重ねる（渡されない方言は据え置き、空の値は消す）</summary>
+    /// <remarks>
+    /// 方言名の大文字小文字の違いは同じ方言とみなす（手で編集した図のキー）。実装方式が sql でなければ何も残さない。
+    /// 図の写しはクエリの定義をホストと共有しうるので、保存済みの辞書は書き換えずに新しく作る。
+    /// </remarks>
+    private static MergedSql MergeSql(
+        QueryDefinition? existing,
+        Dictionary<string, string> given,
+        QueryImplementationKind implementation
+    )
+    {
+        var saved = existing?.Sql ?? [];
+
+        if (implementation != QueryImplementationKind.Sql)
+        {
+            return new MergedSql([], [], [.. saved.Keys.Order(StringComparer.Ordinal)]);
+        }
+
+        var sql = new Dictionary<string, string>();
+        var kept = new List<string>();
+        var removed = new List<string>();
+
+        // 保存済みの並びを保つ（同じ定義の書き戻しで図の中身が変わらないように）
+        foreach (var (dialect, body) in saved)
+        {
+            var canonical = DialectNames.Find(dialect) ?? dialect;
+
+            if (!given.TryGetValue(canonical, out var replacement))
+            {
+                sql[dialect] = body;
+                kept.Add(dialect);
+            }
+            else if (string.IsNullOrWhiteSpace(replacement))
+            {
+                removed.Add(dialect);
+            }
+            else
+            {
+                sql[canonical] = replacement;
+            }
+        }
+
+        foreach (var (dialect, body) in given.Where(pair => !string.IsNullOrWhiteSpace(pair.Value)))
+        {
+            sql[dialect] = body;
+        }
+
+        kept.Sort(StringComparer.Ordinal);
+        removed.Sort(StringComparer.Ordinal);
+
+        return new MergedSql(sql, kept, removed);
+    }
+
     // ---------------- list_queries ----------------
 
     /// <summary>図の名前付きクエリをエンティティ別にまとめた構造化一覧を返す（列参照は名前へ解決済み）</summary>
-    public static QueryToolOutcome ListQueries(ErDiagram diagram)
+    /// <param name="diagram">図</param>
+    /// <param name="args">
+    /// ツールの引数。<c>table_name</c> はその表のクエリに絞り、<c>query_name</c> も渡すと 1 つのクエリに絞って SQL の本文を付ける
+    /// （全部の本文を返すと、一覧を見るたびに長い SQL が AI の文脈に入る）
+    /// </param>
+    public static QueryToolOutcome ListQueries(ErDiagram diagram, JsonElement args)
+    {
+        var tableName = GetString(args, "table_name");
+        var queryName = GetString(args, "query_name");
+
+        if (string.IsNullOrWhiteSpace(tableName))
+        {
+            return string.IsNullOrWhiteSpace(queryName)
+                ? Listed(ListAll(diagram), includesSqlBodies: false)
+                : new QueryToolOutcome { Status = QueryToolStatus.ListQueryRequiresTable };
+        }
+
+        var entity = FindEntity(diagram, tableName);
+
+        if (entity is null)
+        {
+            return new QueryToolOutcome
+            {
+                Status = QueryToolStatus.TableNotFound,
+                TableName = tableName,
+            };
+        }
+
+        var groups = ListAll(diagram, entity);
+
+        if (string.IsNullOrWhiteSpace(queryName))
+        {
+            return Listed(groups, includesSqlBodies: false);
+        }
+
+        queryName = SchemaNames.ToStoredForm(queryName);
+        var queries = groups
+            .SelectMany(group => group.Queries)
+            .Where(query => SchemaNames.AreSame(query.Name, queryName))
+            .ToList();
+
+        return queries.Count == 0
+            ? new QueryToolOutcome
+            {
+                Status = QueryToolStatus.QueryNotFound,
+                TableName = tableName,
+                QueryName = queryName,
+            }
+            : Listed([new QueryListingGroup(entity.TableName, queries)], includesSqlBodies: true);
+
+        static QueryToolOutcome Listed(List<QueryListingGroup> groups, bool includesSqlBodies) =>
+            new()
+            {
+                Status = QueryToolStatus.Success,
+                Listing = new QueryListing(
+                    groups.Sum(group => group.Queries.Count),
+                    groups,
+                    includesSqlBodies
+                ),
+            };
+    }
+
+    /// <summary>クエリをエンティティ別にまとめる</summary>
+    /// <param name="diagram">図</param>
+    /// <param name="only">絞る表（null なら全部の表と、参照先の表が図に無いクエリ）</param>
+    private static List<QueryListingGroup> ListAll(ErDiagram diagram, Entity? only = null)
     {
         var groups = new List<QueryListingGroup>();
         var describeIncludes = IncludeDescriber(diagram);
@@ -1159,7 +1340,7 @@ public static class QueryToolCore
         var queriesByEntity = diagram.Queries.ToLookup(query => query.EntityId);
 
         // エンティティ順に、そのエンティティ配下のクエリを列挙する（表ごとに全クエリを走査しない）
-        foreach (var entity in diagram.Entities)
+        foreach (var entity in only is null ? diagram.Entities : [only])
         {
             var entityQueries = queriesByEntity[entity.Id].ToList();
 
@@ -1184,6 +1365,11 @@ public static class QueryToolCore
             );
         }
 
+        if (only is not null)
+        {
+            return groups;
+        }
+
         // 参照先エンティティが消えたダングリングクエリも見えるようにする
         var knownEntityIds = diagram.Entities.Select(entity => entity.Id).ToHashSet();
         var orphans = diagram
@@ -1204,15 +1390,11 @@ public static class QueryToolCore
             );
         }
 
-        return new QueryToolOutcome
-        {
-            Status = QueryToolStatus.Success,
-            Listing = new QueryListing(diagram.Queries.Count, groups),
-        };
+        return groups;
     }
 
     /// <summary>
-    /// Include を要約へ写す関数を作る（相手の表は端で決め、制約名は要約と同じ名前。図に無いリレーションは表名なし）
+    /// Include を要約へ写す関数を作る（相手の表は端で決め、名前は要約と同じ、選ぶ名前。図に無いリレーションは表名なし）
     /// </summary>
     private static Func<QueryInclude, QueryListingInclude> IncludeDescriber(ErDiagram diagram)
     {
@@ -1222,7 +1404,7 @@ public static class QueryToolCore
         var tableNames = diagram
             .Entities.GroupBy(entity => entity.Id)
             .ToDictionary(group => group.Key, group => group.First().TableName);
-        var constraintNames = ConstraintNames.ResolveForeignKeyNamesById(
+        var selectionNames = RelationshipSelectionNames.Resolve(
             diagram,
             IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms)
         );
@@ -1242,7 +1424,7 @@ public static class QueryToolCore
             return new QueryListingInclude(
                 tableNames.GetValueOrDefault(relatedId),
                 include.End,
-                constraintNames.GetValueOrDefault(relationship.Id)
+                selectionNames.NameOf(relationship.Id)
             );
         };
     }
@@ -1307,8 +1489,14 @@ public static class QueryToolCore
                 field.SourceColumnId is not null,
                 field.SourceColumnId is { } columnId
                     ? ResolveColumnName(columnNames, columnId)
-                    : null
+                    : null,
+                field.IsNullable
             ))
+            .ToList();
+
+        var sql = query
+            .Sql.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new QueryListingSql(pair.Key, pair.Value))
             .ToList();
 
         return new QueryListingItem(
@@ -1318,7 +1506,7 @@ public static class QueryToolCore
             string.IsNullOrWhiteSpace(query.Description) ? null : query.Description,
             string.IsNullOrWhiteSpace(query.ScalarType) ? null : query.ScalarType,
             string.IsNullOrWhiteSpace(query.Condition) ? null : query.Condition,
-            query.Sql.Keys.OrderBy(key => key).ToList(),
+            sql,
             parameters,
             orderBy,
             query.HasPaging,
@@ -1452,12 +1640,19 @@ public static class QueryToolCore
         }
     }
 
-    /// <summary>実装方式の入力文字列（dsl/sql/manual）を列挙値へ解釈する（未指定・空は dsl）</summary>
-    private static bool TryParseImplementation(string? value, out QueryImplementationKind kind)
+    /// <summary>実装方式の入力文字列（dsl/sql/manual）を列挙値へ解釈する（未指定・空は既定）</summary>
+    /// <param name="value">入力</param>
+    /// <param name="omitted">未指定のときの実装方式（既存のクエリは今の方式・新しいクエリは dsl）</param>
+    /// <param name="kind">実装方式</param>
+    private static bool TryParseImplementation(
+        string? value,
+        QueryImplementationKind omitted,
+        out QueryImplementationKind kind
+    )
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            kind = QueryImplementationKind.Dsl;
+            kind = omitted;
             return true;
         }
 

@@ -77,6 +77,9 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Three of the suggested AI models move to a newer generation** — OpenAI and Codex list `gpt-6.3-astra`, and Claude with an API key lists `claude-opus-5-6` and `claude-sonnet-5-6` (the default). You can still type the name of a model that left the list, and a model you saved for Codex stays as it is
 - **`add_entity` and `set_entity_property` refuse a table name with an empty part before or after its first `.`, such as `dbo.`** — A refused call doesn't change the memo or the description given with it either
 - **Some of the new models come with conditions set by their providers** — `gpt-6.3-astra` in the Codex CLI signed in with ChatGPT needs CLI version 0.177.1 or later. `claude-opus-5-6` requires 30-day data retention, unless your organization is eligible to use it with zero data retention, and the API returns an error for a request that doesn't meet this
+- **AI chat and MCP can now select every relationship without a name, and the results show the names to use next** — The summary gives a name to select logical and many-to-many relationships and those without column pairs. When removing or changing one hands its name over to another relationship, the result says so.
+- **AI chat and MCP now reject column pairs for a many-to-many relationship** — Until now, the call reported success and changed nothing.
+- **AI chat and MCP no longer silently drop the SQL or the nullability settings of a named query when only part of it is changed** — `set_query` keeps the implementation and the SQL you omit, and names the other items it removed. `list_queries` now shows every item you can write back, and returns the SQL itself when you give it `table_name` and `query_name`.
 
 ### Fixed
 

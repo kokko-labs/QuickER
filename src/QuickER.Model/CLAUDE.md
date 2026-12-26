@@ -102,6 +102,15 @@
 - mutation 実証済み。
 - ガード：`rule:constraint-name-safe-rule-copies`・`rule:constraint-name-default-compositions`・`Dialect/DdlText`。
 
+## リレーションを選ぶ名前（RelationshipSelectionNames）
+
+ツールがリレーションを名指しする名前と、`constraint_name` で選ぶ名前は `RelationshipSelectionNames` だけが決める（使う所は `src/QuickER.Mcp/CLAUDE.md`「リレーションを名指しする名前」）。
+
+- 順は、保存された名前 → DDL が付ける名前（`ResolveForeignKeyNamesById`。`(default name)` を付けて示す）→ 選ぶための名前（`unnamed-`＋リレーションの Id の SHA-256 の先頭 8 桁。`(unnamed; select it with "…")` と示す）。
+- 選ぶための名前は Id だけから作る。並び順から作ると、1 本消した後に残りの名前がずれ、前に読んだ名前が別の関係を選ぶ。ほかの選ぶための名前か、図の制約名とぶつかる間だけ桁を伸ばす。図にも DDL にも書かない。
+- `ConstraintNames` は変えない（DDL・差分・C# 生成の名前に影響しない）。
+- ガード：`RelationshipSelectionNamesTests`・`ToolRoundTripTests`（行 `relationship-names-*`）・`rule:tool-relationship-names`。mutation 実証済み。
+
 ## 識別子の長さの上限
 
 QuickER が付ける既定の制約名は識別子の長さの上限に収め、上限は引数で受ける。経路は 2 つだけ。
@@ -256,7 +265,7 @@ PK の順序の正本は `Entity.PrimaryKeyColumnIds`（列 Guid・宣言順）�
 - MCP / 内蔵チャットの add_relationship：`source_columns` / `target_columns`（並行配列・同数・宣言順・省略時は親 PK 全列自動ペア化）と任意の `constraint_name`。
   - 明示した親側の列が `Entity.IsCandidateKey`（主キー全列か一意制約の列集合と一致）でなければ、拒否せず注意文を添える（MySQL は一意でない索引列を参照できるため）。`ToolScenarioTests`（行 `note-add-relationship-explicit-non-candidate-key-is-reported-*`）が両ホストで固定する。
   - `constraint_name` は、図の既存の FK・PK・一意制約の名前（`ConstraintNames.CollectExisting`＝DDL が付ける名前）と大文字小文字を無視して衝突すれば拒否する。省略時は `ConstraintNames.UniqueForeignKey` が既定名・子の列名・番号の順に衝突しない名前を付ける。
-  - remove_relationship は複数一致時に `constraint_name` で特定する（無指定なら候補列挙エラー）。get_diagram_summary に列ペアと制約名を表示する。
+  - remove_relationship は複数一致時に `constraint_name` で特定する（無指定なら候補列挙エラー。名前は上の「リレーションを選ぶ名前」）。
 - DBML は複合 Ref 構文 `Ref: p.(a,b) < c.(x,y)` の出力＋取込（取込の列再推論は無く、Ref 行の列名が正本。不整合行はペアだけ破棄）。Excel/HTML 定義書は列セルをカンマ区切り複数列表記（`FK{n}` は複合の全構成子列に同番。`UQ{n}` と同流儀）。Mermaid は列構文が無いので出力現状維持、取込推論は PK 全列ペア化。
 - Mermaid の必須のラベルは制約名を運ぶ。名前の無いリレーションの出力値は `relates`（`MermaidExporter.UnnamedRelationshipLabel`）。引用つきや複数語・図の中で重複するもの・主キー/一意制約名と重なるものは採らず、採らなかった関係は、既定名が空いていれば名前なし・ふさがっていれば `UniqueForeignKey`。ガード：`FormatRoundTripTests`（形の行 `mermaid-unnamed-relationships-relates`／規則の行 `mermaid-rule-repeated-label-is-not-adopted` ほか `mermaid-rule-*` のラベルの行）。
 - 名前の無い関係の既定名がふさがっていれば一意化する規則は `ConstraintNames.NameUnnamedForeignKeys` が正本で、Mermaid・DBML・Excel 定義書の 3 取込と C# リバースが共有する。C# リバースは、解析の最後と GUI マージの補完（`ReverseMergePostProcessor.Apply`）の後の 2 回呼ぶ（補完が現在図の null で名前を戻すため）。明示された名前は重複していても変えない（PostgreSQL では外部キー名がテーブル単位で一意なため）。ガード：`FormatRoundTripTests`（形の行 `dbml-unnamed-relationships`・`excel-unnamed-same-pair`・`excel-single-unnamed`・`excel-named-row-takes-default`／規則の行 `dbml-rule-same-pair-twice-without-names-second-gets-unique-name`・`dbml-rule-single-unnamed-ref-stays-unnamed`・`dbml-rule-named-ref*`・`excel-rule-hand-written-empty-names-second-gets-unique-name`・`csharp-rule-two-unnamed-references-get-distinct-names-in-ddl`・`csharp-rule-single-unnamed-reference-stays-unnamed`・`csharp-rule-explicit-names-are-kept`／マージの行 `merge-csharp-current-with-duplicate-unnamed-references-gets-distinct-names`・`merge-csharp-names-supplied-by-current-diagram-are-kept`）。

@@ -108,7 +108,11 @@ internal static class ToolArgumentFuzzSeed
         new Dictionary<string, IReadOnlyList<(string, JsonObject)>>
         {
             ["get_diagram_summary"] = [("base", new JsonObject())],
-            ["list_queries"] = [("base", new JsonObject())],
+            ["list_queries"] =
+            [
+                ("base", new JsonObject()),
+                ("one", new JsonObject { ["table_name"] = "Order", ["query_name"] = "ByCustomer" }),
+            ],
             ["add_entity"] =
             [
                 ("base", new JsonObject { ["table_name"] = "Product", ["description"] = "d" }),

@@ -460,8 +460,6 @@ internal static partial class ToolScenarioRows
         {
             source_table = "Customer",
             target_table = "Order",
-            source_columns = new[] { "CustomerId" },
-            target_columns = new[] { "CustomerId" },
             relationship_type = "ManyToMany",
         };
 
