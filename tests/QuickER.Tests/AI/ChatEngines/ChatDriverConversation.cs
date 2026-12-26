@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
+using AwesomeAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -53,6 +55,15 @@ internal enum FakeEnd
 
     /// <summary>終わりの合図を送らずに黙り、クライアントが切るか <see cref="LoopbackSseServer.HoldLimit"/> が過ぎたら閉じる</summary>
     Hold,
+
+    /// <summary>応答の見出しを送る前に接続を切る（本文は送らない。送り直しにも同じことをする）</summary>
+    CutBeforeResponse,
+
+    /// <summary>応答の見出しを送る前に黙る（<see cref="Hold"/> と同じ条件で閉じる。本文は送らない）</summary>
+    HoldBeforeResponse,
+
+    /// <summary>応答の見出しだけを送って黙る（<see cref="Hold"/> と同じ条件で閉じる。本文は送らない）</summary>
+    HoldBeforeText,
 }
 
 /// <summary>偽のサーバーの応答 1 回（中立の台本）</summary>
@@ -103,6 +114,9 @@ internal sealed record FakeResponse(
     /// </summary>
     public bool CallsFirst => End is FakeEnd.NoSignal or FakeEnd.ConnectionCut or FakeEnd.Hold;
 
+    /// <summary>送り直しにも同じものを返すか（SDK が送り直す失敗＝HTTP のエラーと、応答の前の切断）</summary>
+    public bool Repeats => Status != StatusCodes.Status200OK || End == FakeEnd.CutBeforeResponse;
+
     /// <summary>本文だけの応答</summary>
     public static FakeResponse Text(params string[] texts) => new(texts, []);
 
@@ -124,14 +138,24 @@ internal sealed record FakeRequest(string Path, string Body);
 /// <summary>会話の 1 区間：1 つのドライバへ発話を 1 つ送り、偽のサーバーが応答を順に返す</summary>
 /// <param name="Adapter">ドライバのアダプタ</param>
 /// <param name="Prompt">利用者の発話</param>
-/// <param name="Responses">返す応答（順に。最後が HTTP のエラーなら、送り直しにも同じものを返す）</param>
+/// <param name="Responses">返す応答（順に。最後が <see cref="FakeResponse.Repeats"/> なら、送り直しにも同じものを返す）</param>
 /// <param name="InterruptOnFirstDelta">本文の断片が最初に届いた時点で、利用者が中断するか</param>
 internal sealed record FakeLeg(
     ChatDriverAdapter Adapter,
     string Prompt,
     IReadOnlyList<FakeResponse> Responses,
     bool InterruptOnFirstDelta = false
-);
+)
+{
+    /// <summary>発話に付ける添付</summary>
+    public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
+
+    /// <summary>画像を含む要求にだけ、<see cref="Responses"/> の代わりに返す応答（null なら画像を見ない）</summary>
+    public FakeResponse? ImageRefusal { get; init; }
+
+    /// <summary>要求が届いて待ち始めた時点（<see cref="FakeEnd.HoldBeforeResponse"/>・<see cref="FakeEnd.HoldBeforeText"/>）で、利用者が中断するか</summary>
+    public bool InterruptOnHold { get; init; }
+}
 
 /// <summary>会話の 1 区間の結果</summary>
 /// <param name="Requests">受け取った要求（受け取った順）</param>
@@ -147,10 +171,20 @@ internal sealed record FakeLegLog(
     ErChatTurnResult? Result
 )
 {
+    /// <summary>ターンの完了の通知を受けた時点で、会話に添付が残っているか</summary>
+    public bool KeepsAttachments { get; init; }
+
+    /// <summary>黙って待った応答の終わり方（<c>hold:client</c>＝クライアントが切った・<c>hold:limit</c>＝上限まで切られなかった）</summary>
+    public IReadOnlyList<string> Holds { get; init; } = [];
+
+    /// <summary>最後の要求が運んだ画像の数</summary>
+    public int ImagesInLastRequest => FakeImage.CountIn(Requests[^1].Body);
+
     /// <summary>
     /// 利用者から見た結末の射影：応答ごとの終わり方（<c>turn:{分類}:{理由}:{出力のトークン数}</c>）・画面の本文（<c>shown:</c>）・
     /// 実行したツール（<c>executed:</c>）・ターンの結果（<c>ok</c>・<c>canceled</c>・<c>failed:{案内}</c>）
     /// </summary>
+    /// <remarks>案内の最後の、発話を外した知らせ（<see cref="UnansweredNote"/>）は除く。付くかどうかは <see cref="ChatDriverConversation"/> が全部の区間で見る。</remarks>
     public string[] ProjectOutcome() =>
         [
             .. Turns.Select(turn =>
@@ -162,7 +196,7 @@ internal sealed record FakeLegLog(
             {
                 { Success: true } => "ok",
                 { Error: null } => "canceled",
-                _ => $"failed:{Result?.Error}",
+                _ => $"failed:{UnansweredNote.Strip(Result?.Error)}",
             },
         ];
 
@@ -171,12 +205,57 @@ internal sealed record FakeLegLog(
         Executed.Select(call => $"executed:{call.Tool}:{call.Args}");
 }
 
+/// <summary>答えの返らなかった発話を会話から外したときに、失敗の案内の最後に付く知らせ（製品の resx から引かずに、文を持つ）</summary>
+internal static class UnansweredNote
+{
+    /// <summary>案内の後ろに付く形（改行と、表示言語の文）</summary>
+    public static string Suffix =>
+        Environment.NewLine
+        + (
+            CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "ja"
+                ? "答えの返らなかった発話は、会話に残していません。続けるときは、もう一度送ってください。"
+                : "Messages that got no reply are not kept in the conversation. If you continue, send your message again."
+        );
+
+    /// <summary>案内に知らせが付いているか</summary>
+    /// <param name="error">失敗の案内</param>
+    public static bool IsIn(string? error) =>
+        error?.EndsWith(Suffix, StringComparison.Ordinal) == true;
+
+    /// <summary>案内から知らせを除く</summary>
+    /// <param name="error">失敗の案内</param>
+    public static string? Strip(string? error) => IsIn(error) ? error![..^Suffix.Length] : error;
+}
+
+/// <summary>偽のサーバーが要求の中から見分ける画像の添付</summary>
+internal static class FakeImage
+{
+    /// <summary>画像の中身（PNG の署名）</summary>
+    public static readonly byte[] Data = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    /// <summary>2 つめの画像の中身（<see cref="Data"/> の後ろに 1 バイト足したもの。<see cref="CountIn"/> は両方を数える）</summary>
+    public static readonly byte[] Second = [.. Data, 0x02];
+
+    /// <summary>中身の Base64 のうち、JSON でもエスケープされない部分（末尾の <c>=</c> を除く）</summary>
+    private static readonly string Marker = Convert.ToBase64String(Data).TrimEnd('=');
+
+    /// <summary>要求の本文が運ぶ画像の数</summary>
+    /// <param name="body">要求の本文（JSON）</param>
+    public static int CountIn(string body) => body.Split(Marker).Length - 1;
+
+    /// <summary>画像の部分がどちらの画像を運ぶか（1 か 2）</summary>
+    /// <param name="part">画像の部分（JSON）</param>
+    public static int NumberOf(string part) =>
+        part.Contains(Convert.ToBase64String(Second), StringComparison.Ordinal) ? 2 : 1;
+}
+
 /// <summary>
 /// 偽のサーバーとの会話：本物の <see cref="ChatTurnEngine"/> に本物のドライバを載せ、ループバックのサーバーへ流す
 /// </summary>
 /// <remarks>
 /// ツールの呼び出しの ID と推論の項目は、ドライバの層でストリームから読み取り、エンジンが履歴へ積み、次の要求で
 /// ドライバが書き戻す。どこで落としても次の要求の射影が変わる。
+/// どの行のどの区間にも、「失敗の案内に発話を外した知らせが付く」のは「ツールを 1 つも実行せずに失敗で終わった」ときだけであることを掛ける。
 /// </remarks>
 internal static class ChatDriverConversation
 {
@@ -195,14 +274,20 @@ internal static class ChatDriverConversation
         var shown = new StringBuilder();
         Action? onDelta = null;
         ErChatTurnResult? result = null;
+        var keepsAttachments = false;
         var engine = new ChatTurnEngine(
             driver,
             host,
             new ChatSyncDispatcher(),
             () => true,
-            ErDesignProfile.ErDesign
+            ErDesignProfile.ErDesign,
+            () => AttachmentSupport.Images | AttachmentSupport.Pdf | AttachmentSupport.Text
         );
-        engine.TurnCompleted += (_, completed) => result = completed;
+        engine.TurnCompleted += (_, completed) =>
+        {
+            result = completed;
+            keepsAttachments = engine.HistoryHasAttachmentsBeyond(AttachmentSupport.None);
+        };
         engine.AssistantDeltaReceived += (_, delta) =>
         {
             shown.Append(delta);
@@ -213,7 +298,11 @@ internal static class ChatDriverConversation
         {
             foreach (var leg in legs)
             {
-                await using var server = await LoopbackSseServer.StartAsync(leg, cancellationToken);
+                await using var server = await LoopbackSseServer.StartAsync(
+                    leg,
+                    () => _ = engine.InterruptAsync(),
+                    cancellationToken
+                );
                 driver.Use(leg.Adapter.CreateDriver(server.BaseUrl));
                 shown.Clear();
                 host.Calls.Clear();
@@ -228,7 +317,15 @@ internal static class ChatDriverConversation
                     server.ReleaseEnd();
                 };
 
-                await engine.SendAsync(leg.Prompt, cancellationToken);
+                await engine.SendAsync(leg.Prompt, leg.Attachments, cancellationToken);
+                var holds = await server.WaitHoldsAsync();
+                UnansweredNote
+                    .IsIn(result?.Error)
+                    .Should()
+                    .Be(
+                        result?.Error is not null && host.Calls.Count == 0,
+                        $"発話を外した知らせは、ツールを実行せずに失敗で終わったときだけ付く（{leg.Adapter.AxisValue}・発話「{leg.Prompt}」・案内「{result?.Error}」・実行したツール {host.Calls.Count} 件）"
+                    );
                 logs.Add(
                     new FakeLegLog(
                         server.Requests,
@@ -237,6 +334,10 @@ internal static class ChatDriverConversation
                         [.. host.Calls],
                         result
                     )
+                    {
+                        KeepsAttachments = keepsAttachments,
+                        Holds = holds,
+                    }
                 );
             }
         }
@@ -288,16 +389,19 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
 
     private readonly WebApplication _app;
     private readonly FakeLeg _leg;
+    private readonly Action? _interrupt;
     private readonly List<FakeRequest> _requests = [];
+    private readonly List<Task<string>> _holds = [];
     private readonly Lock _gate = new();
     private readonly TaskCompletionSource _endReleased = new(
         TaskCreationOptions.RunContinuationsAsynchronously
     );
 
-    private LoopbackSseServer(WebApplication app, FakeLeg leg)
+    private LoopbackSseServer(WebApplication app, FakeLeg leg, Action? interrupt)
     {
         _app = app;
         _leg = leg;
+        _interrupt = interrupt;
     }
 
     /// <summary>サーバーの基底 URL（末尾の区切りなし）</summary>
@@ -317,9 +421,11 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
 
     /// <summary>サーバーを起こす</summary>
     /// <param name="leg">会話の区間</param>
+    /// <param name="interrupt">利用者の中断（<see cref="FakeLeg.InterruptOnHold"/> の区間で、待ち始めた時点に呼ぶ）</param>
     /// <param name="cancellationToken">取り消し</param>
     public static async Task<LoopbackSseServer> StartAsync(
         FakeLeg leg,
+        Action? interrupt,
         CancellationToken cancellationToken
     )
     {
@@ -327,7 +433,7 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         var app = builder.Build();
-        var server = new LoopbackSseServer(app, leg);
+        var server = new LoopbackSseServer(app, leg, interrupt);
         app.Run(server.HandleAsync);
         await app.StartAsync(cancellationToken);
         return server;
@@ -335,6 +441,19 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
 
     /// <summary>接続を切ってよいことを知らせる（本文の断片がクライアントへ届いた後に呼ぶ。届く前に切ると、読まれる前に捨てられる）</summary>
     public void ReleaseEnd() => _endReleased.TrySetResult();
+
+    /// <summary>黙って待った応答が全部終わるのを待ち、終わり方を返す（待った順）</summary>
+    public async Task<IReadOnlyList<string>> WaitHoldsAsync()
+    {
+        Task<string>[] holds;
+
+        lock (_gate)
+        {
+            holds = [.. _holds];
+        }
+
+        return await Task.WhenAll(holds);
+    }
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -362,10 +481,10 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
             _requests.Add(new FakeRequest(context.Request.Path, body));
         }
 
-        // HTTP のエラーは SDK が送り直すので、最後の応答がエラーなら同じものを返し続ける
         var response =
-            index < _leg.Responses.Count ? _leg.Responses[index]
-            : _leg.Responses[^1].Status != StatusCodes.Status200OK ? _leg.Responses[^1]
+            _leg.ImageRefusal is { } refusal && FakeImage.CountIn(body) > 0 ? refusal
+            : index < _leg.Responses.Count ? _leg.Responses[index]
+            : _leg.Responses[^1].Repeats ? _leg.Responses[^1]
             : null;
 
         if (response is null)
@@ -385,7 +504,27 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
             return;
         }
 
+        if (response.End == FakeEnd.CutBeforeResponse)
+        {
+            context.Abort();
+            return;
+        }
+
+        if (response.End == FakeEnd.HoldBeforeResponse)
+        {
+            await HoldAsync(context);
+            return;
+        }
+
         context.Response.ContentType = "text/event-stream";
+
+        if (response.End == FakeEnd.HoldBeforeText)
+        {
+            await context.Response.Body.FlushAsync(context.RequestAborted);
+            await HoldAsync(context);
+            return;
+        }
+
         var rendered = _leg.Adapter.Render(response);
 
         if (response.End == FakeEnd.CutAfterReason)
@@ -404,16 +543,40 @@ internal sealed class LoopbackSseServer : IAsyncDisposable
                 context.Abort();
                 break;
             case FakeEnd.Hold:
-                try
-                {
-                    await Task.Delay(HoldLimit, context.RequestAborted);
-                }
-                catch (OperationCanceledException)
-                {
-                    // クライアントが切った（この応答の終わり）
-                }
-
+                await HoldAsync(context);
                 break;
+        }
+    }
+
+    /// <summary>クライアントが切るか上限が過ぎるまで黙って待ち、終わり方を控える</summary>
+    private async Task HoldAsync(HttpContext context)
+    {
+        var hold = WaitAsync(context.RequestAborted);
+
+        lock (_gate)
+        {
+            _holds.Add(hold);
+        }
+
+        if (_leg.InterruptOnHold)
+        {
+            // 中断の続き（区間の終わりとサーバーの停止）が、この要求の処理の中で走らないように分ける
+            _ = Task.Run(() => _interrupt?.Invoke());
+        }
+
+        await hold;
+
+        static async Task<string> WaitAsync(CancellationToken aborted)
+        {
+            try
+            {
+                await Task.Delay(HoldLimit, aborted);
+                return "hold:limit";
+            }
+            catch (OperationCanceledException)
+            {
+                return "hold:client";
+            }
         }
     }
 }

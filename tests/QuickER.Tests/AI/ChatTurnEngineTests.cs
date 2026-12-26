@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using OpenAI.Chat;
 using QuickER.AI;
 using QuickER.AI.Chat;
+using QuickER.Tests.AI.ChatEngines;
 using AiStrings = QuickER.AI.Resources.Strings;
 
 namespace QuickER.Tests.AI;
@@ -497,9 +498,9 @@ public class ChatTurnEngineTests
     }
 
     /// <summary>
-    /// 同じ中断補完済み履歴を、今度は OpenAI 側の変換関数 <see cref="ChatCompletionsTurnDriver.ToChatMessage"/>
+    /// 同じ中断補完済み履歴を、今度は OpenAI 側の変換関数 <see cref="ChatCompletionsTurnDriver.ToChatMessages"/>
     /// に通し、AssistantChatMessage.ToolCalls の ID 集合と ToolChatMessage.ToolCallId 集合が
-    /// 1 対 1 で一致することを検証する（ToolChatMessage は ToolCallId を 1:1 で写す＝ToChatMessage 参照）
+    /// 1 対 1 で一致することを検証する（ToolChatMessage は ToolCallId を 1:1 で写す＝ToChatMessages 参照）
     /// </summary>
     [Fact(
         DisplayName = "中断補完済み履歴は OpenAI 変換でも tool_call と tool 結果の id が 1 対 1 になる"
@@ -531,7 +532,7 @@ public class ChatTurnEngineTests
         await engine.SendAsync("再開して", TestContext.Current.CancellationToken);
 
         var history = driver.HistoriesAtCall[1];
-        var messages = history.Select(ChatCompletionsTurnDriver.ToChatMessage).ToList();
+        var messages = ChatCompletionsTurnDriver.ToChatMessages(history);
 
         var assistantMessage = messages
             .OfType<AssistantChatMessage>()
@@ -765,7 +766,9 @@ public class ChatTurnEngineTests
 
         host.Calls.Should().BeEmpty();
         results[0].Success.Should().BeFalse();
-        results[0].Error.Should().Be(AiStrings.Chat_ResponseCutAtOutputLimit);
+        results[0]
+            .Error.Should()
+            .Be(AiStrings.Chat_ResponseCutAtOutputLimit + UnansweredNote.Suffix);
         results[0].Diagnostics.Should().NotBeNull();
         results[0].Diagnostics!.Responses.Should().Be(1);
         results[0].Diagnostics!.LastStopReason.Should().Be("max_tokens");
@@ -801,7 +804,10 @@ public class ChatTurnEngineTests
         completed!.Value.Success.Should().BeFalse();
         completed
             .Value.Error.Should()
-            .Be(string.Format(AiStrings.Chat_EmptyResponseFormat, stopReason));
+            .Be(
+                string.Format(AiStrings.Chat_EmptyResponseFormat, stopReason)
+                    + UnansweredNote.Suffix
+            );
         completed.Value.Diagnostics!.OmittedBlockKinds.Should().Equal("thinking");
     }
 

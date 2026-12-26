@@ -277,6 +277,7 @@ internal sealed class OpenAiResponsesDriverAdapter : ChatDriverAdapter
     {
         await using var server = await LoopbackSseServer.StartAsync(
             new FakeLeg(this, item.Text, [FakeResponse.Text("done")]),
+            interrupt: null,
             cancellationToken
         );
         await CreateDriver(server.BaseUrl).RunAsync([item], _ => { }, cancellationToken);

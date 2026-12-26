@@ -19,6 +19,18 @@ public static class AiErrorMessageLocalizer
     /// <returns>ユーザーへ表示するメッセージ（表示言語は OS カルチャに従う）</returns>
     public static string ToUserMessage(Exception ex)
     {
+        // SDK は、送り直しても通らなかった要求の失敗を回数ぶんまとめて投げる。利用者に要るのは最後の 1 つの理由
+        if (ex is AggregateException { InnerExceptions: [.., var last] })
+        {
+            return ToUserMessage(last);
+        }
+
+        // 応答が無かった失敗（接続を断られた・応答の前に切れた）は、HTTP の番号が 0 で届く
+        if (ex is ClientResultException { Status: 0 })
+        {
+            return WithDetail(Strings.Ai_ConnectionFailed, ex.Message);
+        }
+
         if (ex is ClientResultException cre)
         {
             return TranslateClientResult(cre);

@@ -117,12 +117,28 @@ public class AiErrorMessageLocalizerTests
             .And.Contain("no route");
     }
 
-    /// <summary>応答本文の無い OpenAI SDK の例外は、ステータス別分岐の汎用枝で例外メッセージを添えることを検証する</summary>
-    [Fact(DisplayName = "応答の無い OpenAI の例外は例外メッセージを添える")]
-    public void OpenAiWithoutResponse_AppendsExceptionMessage()
+    /// <summary>応答の無い OpenAI SDK の例外（HTTP の番号が 0）は、接続エラーの文言に例外メッセージを添えることを検証する</summary>
+    [Fact(DisplayName = "応答の無い OpenAI の例外は接続エラーメッセージになる")]
+    public void OpenAiWithoutResponse_ReturnsConnectionError()
     {
         var msg = AiErrorMessageLocalizer.ToUserMessage(new ClientResultException("boom"));
 
-        msg.Should().Be("HTTP 0: boom");
+        msg.Should()
+            .Be(
+                Strings.Ai_ConnectionFailed + Environment.NewLine + Strings.Ai_DetailLabel + "boom"
+            );
+    }
+
+    /// <summary>SDK が送り直しの失敗をまとめた例外は、最後の失敗の文言になることを検証する</summary>
+    [Fact(DisplayName = "送り直しをまとめた例外は最後の失敗のメッセージになる")]
+    public void RetriesFailed_ReturnsLastFailure()
+    {
+        var ex = new AggregateException(
+            "Retry failed after 2 tries.",
+            new ClientResultException("boom"),
+            new TaskCanceledException("timeout")
+        );
+
+        AiErrorMessageLocalizer.ToUserMessage(ex).Should().Be(Strings.Ai_Timeout);
     }
 }

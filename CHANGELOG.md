@@ -156,6 +156,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **OpenAI with an API key now shows refusals and failures in the middle of a response** — Before, a refusal could look like an empty answer, and a response that was cut off could look like a success. Tool calls from a response that was cut off are not run
 - **Local LLM connections now report a failure when a response is cut off or the server returns an error partway through** — Before, these looked like a success, and QuickER could change the diagram using incomplete arguments. If your server does not send a finish reason (`finish_reason`), conversations that used to work now fail
 - **Claude with an API key and local LLMs no longer run tools from a response that was stopped partway through, for example by a content filter** — Before, a tool could run with incomplete arguments. The response now fails and shows the stop reason
+- **With an API key, you can continue a conversation after a message is refused** — Before, once you sent something the model could not read, such as an image, every later message failed too. A message that got no reply is no longer kept in the conversation, so send it again to continue
+- **Local LLM connections now wait for a response without a time limit** — Before, a request failed when nothing arrived for 100 seconds. To stop waiting, interrupt the response (a failed request is also no longer sent again automatically)
+- **With a local LLM, you can continue a conversation after an interrupted or empty response** — Before, the next message failed on models that refuse an empty response or two user messages in a row
+- **OpenAI with an API key and local LLM connections now report a connection failure when the server cannot be reached** — Before, the message said "unexpected error"
 - **Interrupting Claude with an API key now works right away even while no data is arriving** — Before, the response kept waiting until more data arrived or the request timed out, and could end with a failure message instead of as an interruption
 
 ## [0.10.0] - 2026-12-21

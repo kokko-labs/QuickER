@@ -37,6 +37,38 @@ internal static class ChatRequestShape
         ];
     }
 
+    /// <summary>利用者のメッセージの中身を、部分ごとに順に並べる（<c>said:{本文}</c>・<c>image:{どちらの画像か}</c>）</summary>
+    /// <param name="body">要求の本文（JSON）</param>
+    public static IReadOnlyList<string> ProjectSaid(string body)
+    {
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        var messages = root.TryGetProperty("input", out var input)
+            ? input
+            : root.GetProperty("messages");
+
+        return messages
+            .EnumerateArray()
+            .Where(message =>
+                message.TryGetProperty("role", out var role) && role.GetString() == "user"
+            )
+            .SelectMany(message => ReadParts(message.GetProperty("content")))
+            .ToList();
+    }
+
+    /// <summary>メッセージの中身（文字列か部分の並び）から文と画像を読む（ツールの結果は読まない）</summary>
+    private static IEnumerable<string> ReadParts(JsonElement content) =>
+        content.ValueKind == JsonValueKind.String
+            ? [$"said:{content.GetString()}"]
+            : content
+                .EnumerateArray()
+                .Where(part => part.GetProperty("type").GetString() != "tool_result")
+                .Select(part =>
+                    part.TryGetProperty("text", out var text)
+                        ? $"said:{text.GetString()}"
+                        : $"image:{FakeImage.NumberOf(part.GetRawText())}"
+                );
+
     private static string Raw(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) ? value.GetRawText() : "-";
 

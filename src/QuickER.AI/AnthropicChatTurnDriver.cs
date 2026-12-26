@@ -216,7 +216,7 @@ public sealed class AnthropicChatTurnDriver : IChatTurnDriver
                     // テキストもツール呼び出しも無い応答（空の応答）は再送しない。空の content は API が
                     // 400 で拒否し、履歴に残る限り以後の全ターンが失敗する。前後の user ターンが
                     // 連続することになるが、連続する同じ役割のターンは API 側が 1 つに結合して受け付ける
-                    if (IsEmptyAssistantItem(item))
+                    if (item.IsEmptyAssistant)
                     {
                         break;
                     }
@@ -307,10 +307,6 @@ public sealed class AnthropicChatTurnDriver : IChatTurnDriver
             "image/webp" => MediaType.ImageWebP,
             _ => MediaType.ImagePng,
         };
-
-    /// <summary>テキストが空白だけで、ツール呼び出しも無いアシスタント履歴項目か</summary>
-    private static bool IsEmptyAssistantItem(ChatHistoryItem item) =>
-        string.IsNullOrWhiteSpace(item.Text) && item.ToolCalls is not { Count: > 0 };
 
     /// <summary>アシスタント履歴項目を、テキスト・ツール呼び出しを保持した MessageParam へ変換する</summary>
     private static MessageParam ToAssistantParam(ChatHistoryItem item)

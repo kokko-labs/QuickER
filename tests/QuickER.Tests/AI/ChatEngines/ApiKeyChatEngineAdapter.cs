@@ -87,8 +87,9 @@ internal sealed class ApiKeyChatEngineAdapter : ChatEngineAdapter
         AttachmentSupport.Images | AttachmentSupport.Text;
 
     /// <inheritdoc/>
+    /// <remarks>会話を接続先でなくエンジンが持つので、答えの返らなかった発話を外した知らせが付く。</remarks>
     public override string ExpectedFailureFromException(Exception exception) =>
-        AiErrorMessageLocalizer.ToUserMessage(exception);
+        AiErrorMessageLocalizer.ToUserMessage(exception) + UnansweredNote.Suffix;
 
     /// <inheritdoc/>
     public override ChatEngineRig CreateRig(ChatToolHostKind hostKind) => new Rig(hostKind);
