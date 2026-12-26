@@ -26,7 +26,7 @@ internal sealed record ChatDriverCase(
 /// <para>
 /// 会話の行は、本物のエンジンとドライバを偽のサーバーへつないで流す（<see cref="ChatDriverConversation"/>）。サーバーが付けた
 /// ツールの呼び出しの ID が次の要求の呼び出しと結果の両方へ戻ること・応答の終わり方ごとの結末・応答の途中の失敗・
-/// 接続先を替えて続けた会話の要求を照合する。
+/// 接続先を替えて続けた会話の要求・断られた発話と中断した発話の後に続けた会話の要求を照合する。
 /// </para>
 /// </remarks>
 internal static class ChatDriverRows
@@ -37,7 +37,7 @@ internal static class ChatDriverRows
 
     private const string Prompt = "Book のテーブルを追加して";
 
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+    private static readonly byte[] Png = FakeImage.Data;
     private static readonly byte[] Pdf = "%PDF-1.7"u8.ToArray();
 
     /// <summary>行の表</summary>
@@ -268,6 +268,7 @@ internal static class ChatDriverRows
                 .. ContinueRows(),
                 .. EndRows(),
                 .. FailureRows(),
+                .. UnansweredRows(),
             ]
         );
 
@@ -792,14 +793,14 @@ internal static class ChatDriverRows
         {
             yield return TalkRow(
                 id,
-                "応答の途中で失敗した後も、同じ会話で次の発話を送れる（途中までの応答と、実行しなかったツールの呼び出しは送らない）",
+                "応答の途中で失敗した後も、同じ会話で次の発話を送れる（答えの返らなかった発話・途中までの応答・実行しなかったツールの呼び出しは送らない）",
                 [new FakeResponse(["hel"], [AddBook], end)],
                 (adapter, log) =>
                     [
                         .. adapter.ProjectRequest(log[1].Requests[0].Body),
                         .. log[1].ProjectOutcome()[^2..],
                     ],
-                all: ["user", "user", "shown:ok", "ok"],
+                all: ["user", "shown:ok", "ok"],
                 next: "続けて"
             );
         }
@@ -825,7 +826,8 @@ internal static class ChatDriverRows
 
         yield return TalkRow(
             "interrupt-then-continue",
-            "本文の途中で中断した後も、同じ会話で次の発話を送れる（途中までの応答と、実行しなかったツールの呼び出しは送らない）",
+            "本文の途中で中断した後も、同じ会話で次の発話を送れる（中断した発話は送り、途中までの応答と、実行しなかったツールの呼び出しは送らない。"
+                + "ローカル LLM は、利用者と応答が交互に並ぶことを求めるモデルがあるので、続いた発話を 1 つのメッセージで送る）",
             [new FakeResponse(["hel"], [AddBook], FakeEnd.Hold)],
             (adapter, log) =>
                 [
@@ -833,6 +835,7 @@ internal static class ChatDriverRows
                     .. log[1].ProjectOutcome()[^2..],
                 ],
             all: ["user", "user", "shown:ok", "ok"],
+            chat: ["user", "shown:ok", "ok"],
             interrupt: true,
             next: "続けて"
         );
@@ -906,8 +909,8 @@ internal static class ChatDriverRows
             [FakeResponse.Text() with { Refusal = "I can't help" }],
             (adapter, log) => adapter.ProjectRequest(log[1].Requests[0].Body),
             all: ["user", "assistant", "user"],
-            // 拒否の文を読まないので、応答が空になる（今の振る舞い）
-            chat: ["user", "user"],
+            // 拒否の文を読まないので応答が空になる。空の応答は送らず、続いた発話を 1 つのメッセージで送る
+            chat: ["user"],
             next: "続けて"
         );
         yield return TalkRow(
@@ -925,11 +928,337 @@ internal static class ChatDriverRows
             (adapter, log) => adapter.ProjectRequest(log[1].Requests[0].Body),
             all: [],
             anthropic: ["user", "user"],
-            chat: ["user", "user"],
+            // 続いた発話を 1 つのメッセージで送る
+            chat: ["user"],
             responses: ["user", "user"],
             next: "続けて"
         );
     }
+
+    /// <summary>答えの返らなかった発話の後に続ける会話と、応答を待つ間の中断・要求の回数の行</summary>
+    /// <remarks>
+    /// 会話が覚えた発話は毎回送り直される。断られた発話を残すと、次の発話まで同じ理由で断られ続ける。中断した発話は残す。
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<ChatDriverCase>> UnansweredRows()
+    {
+        var refused = FakeResponse.Text() with { Status = 400, ErrorCode = "invalid_image" };
+        var done = FakeResponse.Text("ok");
+
+        yield return LegsRow(
+            "http-400-attachment-then-continue",
+            "接続先が断った添付つきの発話は会話に残さず、同じ添付の送り直しは 1 つぶんの添付だけを送り、添付を外した発話はそのまま通る",
+            adapter =>
+                [
+                    Leg(adapter, Prompt, done) with
+                    {
+                        Attachments = [Image("a.png")],
+                        ImageRefusal = refused,
+                    },
+                    Leg(adapter, Prompt, done) with
+                    {
+                        Attachments = [Image("a.png")],
+                        ImageRefusal = refused,
+                    },
+                    Leg(adapter, "続けて", done) with
+                    {
+                        ImageRefusal = refused,
+                    },
+                ],
+            (adapter, log) => [.. log.Select(ProjectLeg), .. ProjectLast(adapter, log)],
+            all:
+            [
+                "images:1 kept:False failed:noted",
+                "images:1 kept:False failed:noted",
+                "images:0 kept:False ok",
+                "user",
+                "said:続けて",
+            ]
+        );
+        yield return LegsRow(
+            "http-500-attachment-then-continue",
+            "添付を読めない接続先がサーバーの不具合の番号で断っても、発話は会話に残らず、添付を外した発話はそのまま通る",
+            adapter =>
+                [
+                    Leg(adapter, Prompt, done) with
+                    {
+                        Attachments = [Image("a.png")],
+                        ImageRefusal = refused with { Status = 500 },
+                    },
+                    Leg(adapter, "続けて", done) with
+                    {
+                        ImageRefusal = refused with { Status = 500 },
+                    },
+                ],
+            (adapter, log) => [.. log.Select(ProjectLeg), .. ProjectLast(adapter, log)],
+            all:
+            [
+                "images:1 kept:False failed:noted",
+                "images:0 kept:False ok",
+                "user",
+                "said:続けて",
+            ]
+        );
+        yield return LegsRow(
+            "http-400-after-tool-then-continue",
+            "ツールを実行した後の要求が断られたときは、発話と実行済みの呼び出しと結果を会話に残す（消すと、AI が図を変えたことを忘れる）",
+            adapter =>
+                [
+                    new FakeLeg(adapter, Prompt, [FakeResponse.Call(AddBook), refused]),
+                    Leg(adapter, "続けて", done),
+                ],
+            (adapter, log) => [.. log.Select(ProjectLeg), .. ProjectLast(adapter, log)],
+            all:
+            [
+                "images:0 kept:False failed:bare",
+                "images:0 kept:False ok",
+                "user",
+                "tool_call:call_server_1:add_entity",
+                "tool_result:call_server_1",
+                "user",
+                $"said:{Prompt}",
+                "said:続けて",
+            ],
+            responses:
+            [
+                "images:0 kept:False failed:bare",
+                "images:0 kept:False ok",
+                "user",
+                "tool_call:call_server_1:add_entity#fc_0",
+                "tool_result:call_server_1",
+                "user",
+                $"said:{Prompt}",
+                "said:続けて",
+            ]
+        );
+        yield return LegsRow(
+            "interrupt-then-http-400-then-continue",
+            "中断で会話に残った添付つきの発話のせいで次の発話が断られたら、続いた発話を両方外す（後の 1 つだけを外すと、断られ続ける）",
+            adapter =>
+                [
+                    Leg(adapter, Prompt, Held(FakeEnd.HoldBeforeResponse)) with
+                    {
+                        Attachments = [Image("a.png")],
+                        InterruptOnHold = true,
+                    },
+                    Leg(adapter, "続けて", done) with
+                    {
+                        ImageRefusal = refused,
+                    },
+                    Leg(adapter, "もう一度", done) with
+                    {
+                        ImageRefusal = refused,
+                    },
+                ],
+            (adapter, log) => [.. log.Select(ProjectLeg), .. ProjectLast(adapter, log)],
+            all:
+            [
+                "images:1 kept:True canceled",
+                "images:1 kept:False failed:noted",
+                "images:0 kept:False ok",
+                "user",
+                "said:もう一度",
+            ]
+        );
+        yield return LegsRow(
+            "interrupt-attachment-then-continue",
+            "中断した添付つきの発話は会話に残り、次の要求で添付と両方の文を送る（ローカル LLM は 1 つのメッセージで、文の間に空行を入れる）",
+            adapter =>
+                [
+                    Leg(adapter, Prompt, Held(FakeEnd.HoldBeforeResponse)) with
+                    {
+                        Attachments = [Image("a.png")],
+                        InterruptOnHold = true,
+                    },
+                    Leg(adapter, "続けて", done),
+                ],
+            (adapter, log) => [.. log.Select(ProjectLeg), .. ProjectLast(adapter, log)],
+            all:
+            [
+                "images:1 kept:True canceled",
+                "images:1 kept:True ok",
+                "user",
+                "user",
+                "image:1",
+                $"said:{Prompt}",
+                "said:続けて",
+            ],
+            // 画像と文を別の部分として数える
+            anthropic:
+            [
+                "images:1 kept:True canceled",
+                "images:1 kept:True ok",
+                "user",
+                "user",
+                "user",
+                "image:1",
+                $"said:{Prompt}",
+                "said:続けて",
+            ],
+            chat:
+            [
+                "images:1 kept:True canceled",
+                "images:1 kept:True ok",
+                "user",
+                "image:1",
+                $"said:{Prompt}\n\n続けて",
+            ]
+        );
+        yield return LegsRow(
+            "interrupt-two-attachments-then-continue",
+            "画像つきの発話を 2 つ続けて中断した後の要求は、画像をその発話の文のすぐ前に置いて送る（画像を先に集めると、どの画像がどの文のものか分からなくなる）",
+            adapter =>
+                [
+                    Leg(adapter, Prompt, Held(FakeEnd.HoldBeforeResponse)) with
+                    {
+                        Attachments = [Image("a.png")],
+                        InterruptOnHold = true,
+                    },
+                    Leg(adapter, "この図も", Held(FakeEnd.HoldBeforeResponse)) with
+                    {
+                        Attachments =
+                        [
+                            new("b.png", ChatAttachmentKind.Image, "image/png", FakeImage.Second),
+                        ],
+                        InterruptOnHold = true,
+                    },
+                    Leg(adapter, "続けて", done),
+                ],
+            (adapter, log) =>
+                [
+                    .. log.Select(ProjectLeg),
+                    .. ChatRequestShape.ProjectSaid(log[^1].Requests[^1].Body),
+                ],
+            all:
+            [
+                "images:1 kept:True canceled",
+                "images:2 kept:True canceled",
+                "images:2 kept:True ok",
+                "image:1",
+                $"said:{Prompt}",
+                "image:2",
+                "said:この図も",
+                "said:続けて",
+            ],
+            chat:
+            [
+                "images:1 kept:True canceled",
+                "images:2 kept:True canceled",
+                "images:2 kept:True ok",
+                "image:1",
+                $"said:{Prompt}",
+                "image:2",
+                "said:この図も\n\n続けて",
+            ]
+        );
+        yield return LegsRow(
+            "cut-before-response-then-continue",
+            "応答が始まる前に接続が切れたら接続の失敗として案内し、発話は会話に残さない",
+            adapter =>
+                [
+                    Leg(adapter, Prompt, Held(FakeEnd.CutBeforeResponse)),
+                    Leg(adapter, "続けて", done),
+                ],
+            (adapter, log) =>
+                [
+                    .. log[0].ProjectOutcome(),
+                    .. log.Select(ProjectLeg),
+                    .. ProjectLast(adapter, log),
+                ],
+            all:
+            [
+                "shown:",
+                $"failed:{Strings.Ai_ConnectionFailed}{Environment.NewLine}{Strings.Ai_DetailLabel}*",
+                "images:0 kept:False failed:noted",
+                "images:0 kept:False ok",
+                "user",
+                "said:続けて",
+            ]
+        );
+
+        foreach (
+            var (id, end) in new[]
+            {
+                ("interrupt-before-response", FakeEnd.HoldBeforeResponse),
+                ("interrupt-before-first-text", FakeEnd.HoldBeforeText),
+            }
+        )
+        {
+            yield return LegsRow(
+                id,
+                "最初の文字が届く前に中断したら、待つのをやめて接続を切り、失敗の案内を出さない（ローカル LLM は待つ時間に上限が無いので、中断だけが待ちを止める）",
+                adapter => [Leg(adapter, Prompt, Held(end)) with { InterruptOnHold = true }],
+                (_, log) => [.. log[0].ProjectOutcome(), .. log[0].Holds],
+                all: ["shown:", "canceled", "hold:client"]
+            );
+        }
+
+        yield return OutcomeCountRow(
+            "http-503-request-count",
+            "サーバーの不具合の番号で断られた要求を送り直す回数（ローカル LLM は送り直さない。生成を 1 つしか動かせないサーバーに、同じ質問が重なる）",
+            refused with
+            {
+                Status = 503,
+            },
+            // アダプタがテスト用のクライアントへ渡す値（MaxRetries = 0）で、製品の会話の要求の値は見ていない
+            anthropic: 1,
+            chat: 1,
+            // SDK の既定（最初の 1 回と送り直し 3 回）
+            responses: 4
+        );
+    }
+
+    /// <summary>応答を 1 つだけ返す区間</summary>
+    private static FakeLeg Leg(ChatDriverAdapter adapter, string prompt, FakeResponse response) =>
+        new(adapter, prompt, [response]);
+
+    /// <summary>本文を送らずに終わる応答</summary>
+    private static FakeResponse Held(FakeEnd end) => new([], [], end);
+
+    /// <summary>
+    /// 区間の射影：最後の要求が運んだ画像の数・完了の通知の時点で会話に添付が残っているか・結果
+    /// （失敗は、発話を外した知らせが最後に付けば <c>failed:noted</c>、付かなければ <c>failed:bare</c>）
+    /// </summary>
+    private static string ProjectLeg(FakeLegLog leg)
+    {
+        var result = leg.Result switch
+        {
+            { Success: true } => "ok",
+            { Error: { } error } => UnansweredNote.IsIn(error) ? "failed:noted" : "failed:bare",
+            _ => "canceled",
+        };
+
+        return $"images:{leg.ImagesInLastRequest} kept:{leg.KeepsAttachments} {result}";
+    }
+
+    /// <summary>最後の区間の要求の射影（メッセージの並びと利用者の本文）</summary>
+    private static IReadOnlyList<string> ProjectLast(
+        ChatDriverAdapter adapter,
+        IReadOnlyList<FakeLegLog> log
+    ) =>
+        [
+            .. adapter.ProjectRequest(log[^1].Requests[^1].Body),
+            .. ChatRequestShape.ProjectSaid(log[^1].Requests[^1].Body),
+        ];
+
+    /// <summary>要求が届いた回数の行</summary>
+    private static ScenarioRow<ChatDriverCase> OutcomeCountRow(
+        string id,
+        string description,
+        FakeResponse response,
+        int anthropic,
+        int chat,
+        int responses
+    ) =>
+        LegsRow(
+            id,
+            description,
+            adapter => [Leg(adapter, Prompt, response)],
+            (_, log) => [$"requests:{log[0].Requests.Count}"],
+            all: [],
+            anthropic: [$"requests:{anthropic}"],
+            chat: [$"requests:{chat}"],
+            responses: [$"requests:{responses}"]
+        );
 
     /// <summary>応答 1 つの結末の行（ツールを実行する応答の後の要求には「done」で答える）</summary>
     private static ScenarioRow<ChatDriverCase> OutcomeRow(
@@ -984,6 +1313,42 @@ internal static class ChatDriverRows
         bool interrupt = false,
         string? next = null
     ) =>
+        LegsRow(
+            id,
+            description,
+            adapter =>
+                [
+                    new FakeLeg(adapter, Prompt, replies, interrupt),
+                    .. next is null
+                        ? Array.Empty<FakeLeg>()
+                        : [new FakeLeg(adapter, next, [FakeResponse.Text("ok")])],
+                ],
+            project,
+            all,
+            anthropic,
+            chat,
+            responses
+        );
+
+    /// <summary>区間の並びを名指しして、偽のサーバーと会話する行（<paramref name="legs"/> のほかは <see cref="TalkRow"/> と同じ）</summary>
+    /// <param name="id">行の Id</param>
+    /// <param name="description">説明</param>
+    /// <param name="legs">会話の区間（ドライバのアダプタを受けて組む）</param>
+    /// <param name="project">会話の結果の射影</param>
+    /// <param name="all">個別の期待を持たないドライバの期待</param>
+    /// <param name="anthropic">Anthropic のドライバの期待</param>
+    /// <param name="chat">Chat Completions のドライバの期待</param>
+    /// <param name="responses">Responses のドライバの期待</param>
+    private static ScenarioRow<ChatDriverCase> LegsRow(
+        string id,
+        string description,
+        Func<ChatDriverAdapter, IReadOnlyList<FakeLeg>> legs,
+        Func<ChatDriverAdapter, IReadOnlyList<FakeLegLog>, IReadOnlyList<string>> project,
+        IReadOnlyList<string> all,
+        IReadOnlyList<string>? anthropic = null,
+        IReadOnlyList<string>? chat = null,
+        IReadOnlyList<string>? responses = null
+    ) =>
         new(
             id,
             null,
@@ -992,15 +1357,7 @@ internal static class ChatDriverRows
                 async (adapter, cancellationToken) =>
                     project(
                         adapter,
-                        await ChatDriverConversation.RunAsync(
-                            [
-                                new FakeLeg(adapter, Prompt, replies, interrupt),
-                                .. next is null
-                                    ? Array.Empty<FakeLeg>()
-                                    : [new FakeLeg(adapter, next, [FakeResponse.Text("ok")])],
-                            ],
-                            cancellationToken
-                        )
+                        await ChatDriverConversation.RunAsync(legs(adapter), cancellationToken)
                     ),
                 Expect(all, anthropic, chat, responses)
             )

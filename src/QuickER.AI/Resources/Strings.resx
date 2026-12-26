@@ -175,6 +175,9 @@
   <data name="Chat_EmptyResponseFormat" xml:space="preserve">
     <value>The AI ended its response without any text or tool call (stop reason: {0}).</value>
   </data>
+  <data name="Chat_UnansweredMessagesNotKept" xml:space="preserve">
+    <value>Messages that got no reply are not kept in the conversation. If you continue, send your message again.</value>
+  </data>
   <data name="ClaudeCode_Guidance_Pending" xml:space="preserve">
     <value>Press "Recheck" to verify the login status.</value>
   </data>

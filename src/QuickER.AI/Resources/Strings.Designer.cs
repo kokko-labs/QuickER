@@ -287,6 +287,12 @@ namespace QuickER.AI.Resources {
             }
         }
 
+        public static string Chat_UnansweredMessagesNotKept {
+            get {
+                return ResourceManager.GetString("Chat_UnansweredMessagesNotKept", resourceCulture);
+            }
+        }
+
         public static string ClaudeCode_Guidance_Pending {
             get {
                 return ResourceManager.GetString("ClaudeCode_Guidance_Pending", resourceCulture);

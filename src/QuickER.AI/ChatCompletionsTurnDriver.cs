@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.ClientModel.Primitives;
 using System.Text;
 using System.Text.Json;
 using OpenAI;
@@ -67,7 +68,7 @@ public sealed class ChatCompletionsTurnDriver : IChatTurnDriver
     )
     {
         var client = CreateClient();
-        var messages = history.Select(ToChatMessage).ToList();
+        var messages = ToChatMessages(history);
 
         var options = new ChatCompletionOptions();
 
@@ -240,62 +241,140 @@ public sealed class ChatCompletionsTurnDriver : IChatTurnDriver
         return new ChatClient(
             model: connection.Model,
             credential: new ApiKeyCredential(connection.ResolveApiKey()),
-            options: new OpenAIClientOptions { Endpoint = endpoint }
+            options: CreateClientOptions(endpoint)
         );
     }
 
-    /// <summary>中立な履歴項目を OpenAI SDK の ChatMessage へ変換する</summary>
-    internal static ChatMessage ToChatMessage(ChatHistoryItem item) =>
-        item.Role switch
+    /// <summary>SDK のクライアントの設定を作る</summary>
+    /// <param name="endpoint">接続先</param>
+    /// <remarks>
+    /// <para>
+    /// 待つ時間に上限を置かない（SDK の既定は、見出しを待つ間も断片の間も 100 秒）。ローカルのモデルは、読み込みと長い入力の処理で
+    /// 最初の文字まで数分かかることがある。待つのをやめるのは利用者の中断で、中断はどちらの間でもすぐに効く。
+    /// </para>
+    /// <para>
+    /// 送り直さない（SDK の既定は 3 回）。生成を 1 つずつしか動かせないサーバーが多く、送り直すと同じ質問の生成が重なる。
+    /// </para>
+    /// </remarks>
+    internal static OpenAIClientOptions CreateClientOptions(Uri endpoint) =>
+        new()
         {
-            ChatHistoryRole.System => new SystemChatMessage(item.Text),
-            ChatHistoryRole.User => ToUserMessage(item),
-            ChatHistoryRole.Tool => new ToolChatMessage(item.ToolCallId ?? string.Empty, item.Text),
-            _ => ToAssistantMessage(item),
+            Endpoint = endpoint,
+            NetworkTimeout = Timeout.InfiniteTimeSpan,
+            RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
         };
 
+    /// <summary>中立な会話履歴を OpenAI SDK のメッセージの並びへ変換する</summary>
+    /// <remarks>
+    /// 利用者と応答が交互に並ばない要求を断るモデルがあるので、中身の無い応答は載せず、続いた利用者の発話は 1 つのメッセージで送る
+    /// （中断した発話の後に続けると並ぶ）。履歴は変えない。
+    /// </remarks>
+    internal static List<ChatMessage> ToChatMessages(IReadOnlyList<ChatHistoryItem> history)
+    {
+        var messages = new List<ChatMessage>();
+        var unanswered = new List<ChatHistoryItem>();
+
+        foreach (var item in history.Where(item => !item.IsEmptyAssistant))
+        {
+            if (item.Role == ChatHistoryRole.User)
+            {
+                unanswered.Add(item);
+                continue;
+            }
+
+            FlushUser();
+            messages.Add(
+                item.Role switch
+                {
+                    ChatHistoryRole.System => new SystemChatMessage(item.Text),
+                    ChatHistoryRole.Tool => new ToolChatMessage(
+                        item.ToolCallId ?? string.Empty,
+                        item.Text
+                    ),
+                    _ => ToAssistantMessage(item),
+                }
+            );
+        }
+
+        FlushUser();
+        return messages;
+
+        void FlushUser()
+        {
+            if (unanswered.Count > 0)
+            {
+                messages.Add(ToUserMessage([.. unanswered]));
+                unanswered.Clear();
+            }
+        }
+    }
+
     /// <summary>
-    /// ユーザー履歴項目を UserChatMessage へ変換する。画像添付は image コンテンツパート
+    /// 続いたユーザー履歴項目を 1 つの UserChatMessage へ変換する。画像添付は image コンテンツパート
     /// （バイト列 + MIME）として積み、テキスト添付は本文末尾へインライン展開する
     /// </summary>
+    /// <param name="items">続いたユーザー履歴項目（1 件以上）</param>
     /// <remarks>
+    /// 画像は、その発話の文のすぐ前に置く（画像を先に集めると、どの画像がどの文のものか分からなくなる）。間に画像の無い文どうしは、
+    /// 空行でつないで 1 つの部分にする。
     /// PDF は添付対象外（<see cref="ChatCompletionsTurnDriver"/> の AttachmentSupport に Pdf を含めない）。
     /// 根拠: OpenAI .NET SDK 2.10.0 の <c>ChatMessageContentPart.CreateFilePart</c> は実験的属性
     /// （OPENAI001＝「評価目的のみ・将来変更/削除の可能性」）でコンパイルエラーになる不安定 API のため、
     /// PDF ファイル入力は本フェーズでは組み立てない。画像パート（CreateImagePart(bytes, mediaType)）は安定 API。
     /// </remarks>
-    internal static UserChatMessage ToUserMessage(ChatHistoryItem item)
+    internal static UserChatMessage ToUserMessage(params IReadOnlyList<ChatHistoryItem> items)
     {
-        // テキスト添付は本文へインライン展開する（履歴再送でも同じ本文に再構築される）
-        var effectiveText = TextAttachmentInliner.BuildEffectiveText(item.Text, item.Attachments);
-
-        var images =
-            item.Attachments?.Where(a => a.Kind == ChatAttachmentKind.Image).ToList()
-            ?? new List<ChatAttachment>();
-
-        if (images.Count == 0)
-        {
-            return new UserChatMessage(effectiveText);
-        }
-
         var parts = new List<ChatMessageContentPart>();
+        var texts = new List<string>();
 
-        foreach (var image in images)
+        foreach (var item in items)
         {
-            parts.Add(
-                ChatMessageContentPart.CreateImagePart(
-                    BinaryData.FromBytes(image.Data),
-                    image.MediaType
-                )
+            foreach (var image in item.Attachments ?? [])
+            {
+                if (image.Kind != ChatAttachmentKind.Image)
+                {
+                    continue;
+                }
+
+                FlushText();
+                parts.Add(
+                    ChatMessageContentPart.CreateImagePart(
+                        BinaryData.FromBytes(image.Data),
+                        image.MediaType
+                    )
+                );
+            }
+
+            // テキスト添付は本文へインライン展開する（履歴再送でも同じ本文に再構築される）
+            var effectiveText = TextAttachmentInliner.BuildEffectiveText(
+                item.Text,
+                item.Attachments
             );
+
+            if (!string.IsNullOrEmpty(effectiveText))
+            {
+                texts.Add(effectiveText);
+            }
         }
 
-        if (!string.IsNullOrEmpty(effectiveText))
+        if (parts.Count == 0)
         {
-            parts.Add(ChatMessageContentPart.CreateTextPart(effectiveText));
+            return new UserChatMessage(JoinTexts());
         }
 
+        FlushText();
         return new UserChatMessage(parts);
+
+        string JoinTexts() => string.Join("\n\n", texts);
+
+        void FlushText()
+        {
+            if (texts.Count > 0)
+            {
+                parts.Add(ChatMessageContentPart.CreateTextPart(JoinTexts()));
+                texts.Clear();
+            }
+        }
     }
 
     /// <summary>アシスタント履歴項目を、ツール呼び出し・テキストを保持した AssistantChatMessage へ変換する</summary>

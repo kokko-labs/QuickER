@@ -44,4 +44,15 @@ public class ChatCompletionsTurnDriverTests
         calls[2].Id.Should().StartWith("call_").And.HaveLength("call_".Length + 32);
         calls[1].Id.Should().NotBe(calls[2].Id);
     }
+
+    /// <summary>
+    /// 応答を待つ時間に上限を置かないことを検証する（モデルの読み込みと長い入力の処理で、最初の文字まで SDK の既定の 100 秒を超える。
+    /// 待つのをやめるのは利用者の中断）
+    /// </summary>
+    [Fact(DisplayName = "ローカル LLM の応答を待つ時間に上限を置かない")]
+    public void CreateClientOptions_HasNoNetworkTimeout() =>
+        ChatCompletionsTurnDriver
+            .CreateClientOptions(new Uri("http://127.0.0.1:1/v1"))
+            .NetworkTimeout.Should()
+            .Be(Timeout.InfiniteTimeSpan);
 }

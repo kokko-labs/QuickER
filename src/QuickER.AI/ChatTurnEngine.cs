@@ -43,7 +43,17 @@ public sealed record ChatHistoryItem(
     string? ToolCallId = null,
     IReadOnlyList<ChatAttachment>? Attachments = null,
     object? ProviderItems = null
-);
+)
+{
+    /// <summary>中身の無いアシスタントの応答か（テキストが空白だけで、ツールの呼び出しも無い）</summary>
+    /// <remarks>
+    /// 空の応答を送り直すと、断る接続先がある。履歴に残る限り以後の全部の要求が断られるので、ドライバは要求へ載せない。
+    /// </remarks>
+    internal bool IsEmptyAssistant =>
+        Role == ChatHistoryRole.Assistant
+        && string.IsNullOrWhiteSpace(Text)
+        && ToolCalls is not { Count: > 0 };
+}
 
 /// <summary>アシスタント 1 ターンの応答（テキストと要求されたツール呼び出し）</summary>
 /// <param name="Text">応答テキスト</param>
@@ -283,34 +293,59 @@ public sealed class ChatTurnEngine : IErChatEngine
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             // 利用者の中断（InterruptAsync・呼び出し側トークン）だけを無音の中断として扱う。
-            // HttpClient のタイムアウトのような取り消しはトークンが立っていないので、下の失敗へ落とす
+            // HttpClient のタイムアウトのような取り消しはトークンが立っていないので、下の失敗へ落とす。
+            // 中断した発話は履歴に残す（続きの指示が、中断した発話を受けて書かれる）
             TurnCompleted?.Invoke(this, new ErChatTurnResult(false, null, BuildDiagnostics()));
         }
         catch (TurnAbortedException ex)
         {
             // エンジン自身が打ち切った失敗は、文言が既に表示用なのでそのまま出す
-            TurnCompleted?.Invoke(
-                this,
-                new ErChatTurnResult(false, ex.Message, BuildDiagnostics())
-            );
+            CompleteAsFailed(ex.Message);
         }
         catch (Exception ex)
         {
             // SDK・通信の失敗は生の例外文でなく表示言語の文言へ変換する
-            TurnCompleted?.Invoke(
-                this,
-                new ErChatTurnResult(
-                    false,
-                    AiErrorMessageLocalizer.ToUserMessage(ex),
-                    BuildDiagnostics()
-                )
-            );
+            CompleteAsFailed(AiErrorMessageLocalizer.ToUserMessage(ex));
         }
         finally
         {
             _turnCts?.Dispose();
             _turnCts = null;
         }
+    }
+
+    /// <summary>ターンを失敗として終える（答えの返らなかった発話を履歴から外してから、完了を知らせる）</summary>
+    /// <param name="error">表示用の失敗の文</param>
+    /// <remarks>
+    /// 完了の通知を受けた側は、履歴の添付を調べたり次の発話を送ったりするので、外すのは通知より先に行う。
+    /// </remarks>
+    private void CompleteAsFailed(string error)
+    {
+        if (RemoveUnansweredMessages())
+        {
+            error += Environment.NewLine + Strings.Chat_UnansweredMessagesNotKept;
+        }
+
+        TurnCompleted?.Invoke(this, new ErChatTurnResult(false, error, BuildDiagnostics()));
+    }
+
+    /// <summary>履歴の末尾に並ぶ、答えの返っていない利用者の発話を全部外す（外したら true）</summary>
+    /// <remarks>
+    /// <para>
+    /// 履歴は毎回の要求で全部送り直す。接続先が受け付けない発話（読めない画像など）が残ると、次の発話まで同じ理由で断られ続ける。
+    /// 断り方（HTTP の番号・途中のエラー）は接続先ごとに違い、断られたかどうかを見分けられないので、失敗の種類は見ない。
+    /// </para>
+    /// <para>
+    /// 末尾の 1 つだけでなく並びの全部を外す：中断した発話は履歴に残るので、断られる原因が前の発話にあることがある。
+    /// 末尾がツールの結果なら何も外さない。図は変わった後なので、外すと AI が自分のした操作を忘れる。
+    /// </para>
+    /// </remarks>
+    private bool RemoveUnansweredMessages()
+    {
+        var kept = _history.FindLastIndex(item => item.Role != ChatHistoryRole.User) + 1;
+        var removed = _history.Count - kept;
+        _history.RemoveRange(kept, removed);
+        return removed > 0;
     }
 
     /// <summary>添付にサポート外の種別が含まれていれば、その 1 件目を返す（無ければ null）</summary>

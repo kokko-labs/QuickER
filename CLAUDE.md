@@ -281,6 +281,8 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 - **API キー方式の OpenAI は Responses API（`OpenAiResponsesTurnDriver`）、ローカル LLM は Chat Completions で送る。OpenAI へは `store: false` を明示し、完了した応答の出力の項目を元の順のまま書き換えずに次の要求へ戻し、終わりの合図が来ない応答のツールは実行しない**：`store` を省くと会話が OpenAI に保存され、項目を落とすとモデルが前の推論を使えなくなり、合図を見ないと途中で切れた応答が成功に化けて図を変える。→ `src/QuickER.AI/CLAUDE.md`「OpenAI は Responses API・ローカル LLM は Chat Completions」
 - **書き終えたと確かめられない応答のツールは実行せず、ターンを失敗にする。ローカル LLM の書き終えた目印は終了理由だけで（`[DONE]` では足りない）、ストリームの中のエラーも失敗にする。`ToolCallsComplete` を真にするのは、呼び出しごとに書き終わりを確かめたドライバだけ**：途中で切れた応答が成功に見え、途中までの引数で図を変える。→ `src/QuickER.AI/CLAUDE.md`「書き終えたと確かめられない応答」
+- **API キー方式のターンが失敗で終わったら、答えの返っていない発話を履歴の末尾から全部外して、それから完了を知らせる。中断した発話と、ツールの結果で終わる履歴はそのまま残す**：残すと、断られた画像のせいで以後の発話も全部断られる。知らせた後に外すと、接続先の切り替えでもう無い添付が落ちると知らせ、ツールの記録まで外すと AI が同じ操作をやり直す。→ `src/QuickER.AI/CLAUDE.md`「答えの返らなかった発話」
+- **ローカル LLM へは、待つ時間に上限を置かず、送り直さず、続いた発話を 1 つにまとめ、中身の無い応答を載せずに送る**：SDK の既定では、最初の文字まで 100 秒を超えるモデルが必ず失敗し、送り直しで同じ質問の生成が重なる。まとめないと、発話と応答が交互に並ばない要求を断るモデルで、中断の後に続けられない。→ `src/QuickER.AI/CLAUDE.md`「ローカル LLM の要求の決まり」
 - **Copilot のシェル許可は、パスが取れないなら全要素が許可リスト（`dotnet` のみ）のときだけ承認し、URL 参照・書き込みリダイレクトは両方の枝で拒否する**：緩めると `dotnet build && curl … | sh` のような連結が通る。`dotnet` 自体が外へ出る経路は塞げない（残余）。→ `src/QuickER.AI/CLAUDE.md`「Copilot のシェル許可」
 - **Copilot の接続は SDK 2.x で利用者が入れた copilot をパスで起動し、版の合わない CLI の起動の失敗は `CopilotRuntimeClient.TranslateStartFailure` が CLI か QuickER の更新の案内へ訳す**：訳さないと SDK の生の英語の文言が出て、何を更新すればよいか分からない。SDK の文言・起動の契約が変わると訳が黙って止まり、パスを渡さないと同梱していないランタイムを探して起動できない。→ `src/QuickER.AI/CLAUDE.md`「Copilot の SDK プロトコル」
 - **内蔵チャットの CLI バックエンドは作業フォルダを一時フォルダへ隔離し、Codex は read-only を明示する**：実行フォルダが承認なしで読まれる。モック生成側は出力先へ書くので workspace-write。→ `src/QuickER.AI/CLAUDE.md`「CLI バックエンドの作業フォルダ」

@@ -47,6 +47,31 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
   - 案内に終了理由の代わりに種類の名前を出す予備（`StopReason ?? Kind`）は、今のドライバでは届かない。
   - SDK が知らない終了理由（vLLM の `abort` など）は、SDK の例外のまま「予期しないエラー」になる。
 
+## 答えの返らなかった発話
+
+履歴は毎回の要求で全部送り直す。接続先が受け付けない発話（モデルが読めない画像など）が履歴に残ると、文だけの次の発話まで同じ理由で断られ続ける。
+
+- ターンが失敗で終わったら、エンジン（`ChatTurnEngine.CompleteAsFailed`）が履歴の末尾に並ぶ利用者の発話を全部外し、案内に `Chat_UnansweredMessagesNotKept` の 1 行を足してから、完了を知らせる。
+  - 失敗の種類は見ない。断り方（HTTP の番号・応答の途中のエラー）は接続先ごとに違い、発話が断られたのかを見分けられない。
+  - 末尾の 1 つだけでなく並びの全部を外す。中断した発話は履歴に残るので、断られる原因が前の発話にあることがある。
+  - 外すのは通知より先。通知を受けた側は履歴の添付を調べる（`HistoryHasAttachmentsBeyond`）ので、後に外すと、接続先の切り替えで、もう無い添付が落ちると知らせる。
+- 末尾がツールの結果なら何も外さず、案内の 1 行も足さない。図は変わった後なので、外すと AI が自分のした操作を忘れてやり直す。
+- 中断では外さない。続きの指示は、中断した発話を受けて書かれる。
+- CLI のバックエンド（Claude Code・Codex・Copilot）は履歴を CLI の側が持つので、対象にならない。
+- ガード：`ChatDriverTests`（行 `http-400-attachment-then-continue`・`http-500-attachment-then-continue`・`http-400-after-tool-then-continue`・`interrupt-then-http-400-then-continue`・`interrupt-attachment-then-continue`・`cut-before-response-then-continue`）・`ChatEngineContractTests`（行 `failure-send-throws-is-reported`・`cancel-foreign-token-is-failure-with-reason`）・`Ai/Drivers`。ドライバの表は、どの行のどのターンにも「案内の 1 行が付く ⇔ 失敗の案内があり、ツールを 1 つも実行していない」の見張りを掛ける。mutation 実証済み（外さない・末尾の 1 つだけ外す・中断でも外す・ツールの記録まで外す・通知の後に外す・1 行を常に出す・出さない、のどれも赤）。
+
+## ローカル LLM の要求の決まり
+
+- 待つ時間に上限を置かず（`NetworkTimeout` は無制限）、送り直さない（`ClientRetryPolicy` は 0 回）。設定は `ChatCompletionsTurnDriver.CreateClientOptions` の 1 か所。
+  - SDK の既定の 100 秒は、応答の見出しを待つ間にも断片の間にも掛かる。ローカルのモデルは、読み込みと長い入力の処理で最初の文字まで数分かかることがある。待つのをやめるのは利用者の中断で、どちらの間でもすぐ効く（SDK 2.15.0 で実測：無制限なら 115 秒黙るサーバーの応答が成功し、1 秒での中断は 1 秒で戻る）。
+  - 送り直すと、生成を 1 つずつしか動かせないサーバーで同じ質問の生成が重なる。代わりに、モデルの読み込み中に 503 を返すサーバーでは、利用者が送り直すことになる。
+  - OpenAI と Claude は SDK の既定のまま（送り直しは混雑の 429・503 に効く）。
+- 続いた利用者の発話は 1 つのメッセージにまとめ、中身の無い応答（`ChatHistoryItem.IsEmptyAssistant`）は載せない（`ToChatMessages`）。利用者と応答が交互に並ばない要求を断るモデルがある。履歴は変えない。
+  - まとめるときは発話ごとの並びを保ち、画像をその発話の文のすぐ前に置く。画像を先に集めると、どの画像がどの文のものか分からなくなる。
+- 応答の無い失敗の案内は `AiErrorMessageLocalizer` が決める。HTTP の番号が 0 の `ClientResultException` は接続の失敗、送り直しをまとめた `AggregateException`（送り直しの残る OpenAI で来る）は最後の失敗の種類に従う。
+- ガード：`ChatCompletionsTurnDriverTests.CreateClientOptions_HasNoNetworkTimeout`・`AiErrorMessageLocalizerTests`・`ChatDriverTests`（行 `http-503-request-count`＝送り直しの回数・`interrupt-then-continue`・`interrupt-two-attachments-then-continue`・`empty-response-then-continue`・`refusal-then-continue`・`cut-before-response-then-continue`）・`Ai/Drivers`。mutation 実証済み（時間・回数を既定へ戻す・まとめない・空の応答を載せる・画像を先に集める・案内の 2 つの腕を外す・まとめた例外の最初を使う、のどれも赤）。
+- 残余：待つ時間のガードは設定の値だけを見る（100 秒を超えて待つ行は遅いので流さない）。SDK がこの値を見出しと断片の両方に使うことは上の実測が根拠なので、SDK を上げたら測り直す。
+
 ## Copilot のシェル許可
 
 - 判定の正本は `CopilotWorkspacePermissionPolicy.IsShellWithinWorkspace`（純関数）。出力フォルダ配下だけを自動承認する。

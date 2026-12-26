@@ -40,6 +40,9 @@ The API key is optional there: leave it empty for a server that requires no auth
 The server must send a finish reason (`finish_reason`) at the end of each response.
 A response that ends without one is treated as cut off: it fails, and its tool calls are not run.
 If you see "The response ended before it was complete" every time, check the server log and whether the server sends a finish reason.
+There is no time limit on waiting for a response, because loading a model or processing a long input can take minutes before the first text arrives.
+To stop waiting, interrupt the response.
+A request that fails is not sent again automatically.
 The provider and endpoint you chose are remembered and restored the next time you start.
 
 ### 2. Codex (the "Codex" tab)
@@ -81,6 +84,14 @@ The tabs are also disabled while a new conversation is starting.
   Each kind has its own size limit, and which kinds you can attach depends on the connection method (see the table under [Connection methods](#connection-methods)).
   Attachments are cleared when a response completes.
   They stay when the response fails or is interrupted, so you can send them again as they are.
+  If an attachment is the reason for the failure, for example because the model cannot read images, remove it before you send again.
+- **The conversation after a failure or an interruption**: with an API key, a message that got no reply because the response failed is not kept in the conversation (it stays on the screen, but the AI does not receive it with your next message).
+  To continue, send it again.
+  If tools ran before the failure, both the message and the tool results are kept.
+  A message you interrupted is kept together with its attachments, so you can send only your next instruction.
+  In that case, remove the attachments that are still listed so that the same files are not sent twice.
+  If the message after an interruption fails, the interrupted message is dropped from the conversation too, unless tools ran before the interruption.
+  AI mock generation with an API key works the same way.
 - **AI mock generation**: generate web mockup screens from the current ER diagram, saved as a mock folder (see below)
 
 ## Displaying answers
