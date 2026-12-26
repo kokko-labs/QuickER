@@ -3,6 +3,7 @@ using System.ComponentModel.DataAnnotations.Schema;
 using AwesomeAssertions;
 using QuickER.Runtime;
 using QuickER.Runtime.InMemory;
+using QuickER.Tests.TestSupport.Engines;
 using Xunit;
 
 namespace QuickER.Tests.CodeGen.CSharp;
@@ -175,6 +176,48 @@ public class GraphSaveOperationsTests
             ]
         );
 
+        Change(node, change);
+
+        written
+            .ChangedRows()
+            .SelectMany(row => row.Columns)
+            .Select(column => column.Name)
+            .Should()
+            .Equal(expected, id);
+    }
+
+    /// <summary>値の比べ方の行の既知の失敗</summary>
+    private static readonly KnownCaseLedger SameValues = new(
+        nameof(GraphSaveOperationsTests),
+        [
+            KnownCaseLedger.Case(
+                "written-offset-only",
+                "R2EN8",
+                "round2-fixes",
+                "written-offset-only"
+            ),
+        ]
+    );
+
+    [Theory(DisplayName = "HasSameValues: 保存が書き直す列の違いがある行を、同じ値と答えない")]
+    [MemberData(nameof(WrittenRows))]
+    public void HasSameValues_SeesTheSameDifferences(string id, string change, string[] expected)
+    {
+        var (before, after) = (Node(1, RowState.Updated), Node(1, RowState.Updated));
+
+        foreach (var node in new[] { before, after })
+        {
+            node.Moment = new DateTimeOffset(2026, 1, 2, 12, 0, 0, TimeSpan.Zero);
+            node.Bytes = [1, 2];
+        }
+
+        Change(after, change);
+        SameValues.Run(id, () => after.HasSameValues(before).Should().Be(expected.Length == 0, id));
+    }
+
+    /// <summary>行を、行の変え方（<see cref="WrittenRows"/>）のとおりに変える</summary>
+    private static void Change(NodeEntity node, string change)
+    {
         switch (change)
         {
             case "offset":
@@ -187,13 +230,6 @@ public class GraphSaveOperationsTests
                 node.Bytes = [1, 2];
                 break;
         }
-
-        written
-            .ChangedRows()
-            .SelectMany(row => row.Columns)
-            .Select(column => column.Name)
-            .Should()
-            .Equal(expected, id);
     }
 
     private static NodeEntity Node(int id, RowState state) =>

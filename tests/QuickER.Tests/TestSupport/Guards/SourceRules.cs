@@ -13,6 +13,7 @@ internal static partial class SourceRules
             .. Platform(),
             .. Names(),
             .. Provider(),
+            .. Runtime(),
             .. Text(),
             .. Tests(),
             .. ValueEdges(),

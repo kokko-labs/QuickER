@@ -80,6 +80,8 @@
   - 行を直すフック：`BackendParityScenarios.HookEdits.cs` の `hook-edit-*`・`hook-before-*`・`hook-after-*`、`EditModelSaveRuntimeTestsBase` の派生（保存 → `AcceptSaved` → もう 1 度保存）、`SaveHookAdoSqlServerBinaryWriteRuntimeTests` と `BackendParitySqlServerRuntimeTests` のケース `hook-edit-sqlserver-*`（版の採り方・Docker）、`GraphSaveOperationsTests`（後から印の付いた行を 2 度書かない形と、時差・配列の列の比べ方）。文の数は `CodegenCaseTests` の行 `exec-cascade-delete-and-save-statements`。
   - 基底の型のフック：`SaveHookRuntimeTestsBase.BaseTypeHooks_FireForEveryTable`（実装先の派生）・`SaveHookInMemoryRegistrationRuntimeTests.BaseTypeHooks_FollowTheTableHooks`（登録の形）。
   - 自分の削除が動かすトリガー：`BackendParityScenarios.Triggers.cs` の `user-trigger-*`、SQL Server は `BackendParitySqlServerRuntimeTests` のトリガーの組 `touch-parent`（Docker）。
+  - フックの手（時点 × 手 × 先の場所）と、続けた保存の総当たり：`GeneratedRuntime/SaveHookMoves`。
+  - SQL Server のトリガーと After の SQL が保存の途中で行を書く形と、外のトランザクションの終わり方：`UserTriggerSqlServerGridRuntimeTests`（書かれる行 × 文 × 入口 × 実装先・Docker）。
 
 ## トランザクション失敗経路
 

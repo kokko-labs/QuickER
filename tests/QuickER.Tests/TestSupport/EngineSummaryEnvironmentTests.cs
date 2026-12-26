@@ -15,7 +15,15 @@ public sealed class EngineSummaryEnvironmentTests
 {
     /// <summary>エンジンの名前</summary>
     public static TheoryData<string> Engines() =>
-        new("Dsl", "DslPostgreSqlOracle", "Name", "DocumentFile", "CanvasInput");
+        new(
+            "Dsl",
+            "DslPostgreSqlOracle",
+            "Name",
+            "DocumentFile",
+            "CanvasInput",
+            "GraphSaveOrder",
+            "SaveHookMoves"
+        );
 
     [Theory(DisplayName = "[指紋] 要約は外側のカルチャ（ja-JP・en-US）に依らない")]
     [MemberData(nameof(Engines))]
@@ -155,6 +163,8 @@ public sealed class EngineSummaryEnvironmentTests
             "Name" => EngineFingerprintDriftTests.NameSummary,
             "DocumentFile" => Gui.ViewModels.DocumentFileGenerator.Summary,
             "CanvasInput" => Gui.Behaviors.CanvasInputGenerator.Summary,
+            "GraphSaveOrder" => CodeGen.CSharp.GraphSaveOrderGrid.Summary,
+            "SaveHookMoves" => CodeGen.CSharp.SaveHookGrid.Summary,
             _ => throw new ArgumentOutOfRangeException(nameof(engineId), engineId, null),
         };
 
@@ -164,6 +174,8 @@ public sealed class EngineSummaryEnvironmentTests
         {
             "DocumentFile" => Gui.ViewModels.DocumentFileGenerator.Seeds,
             "CanvasInput" => Gui.Behaviors.CanvasInputGenerator.Seeds,
+            "GraphSaveOrder" => CodeGen.CSharp.GraphSaveOrderGrid.Seeds,
+            "SaveHookMoves" => CodeGen.CSharp.SaveHookGrid.Seeds,
             _ => NameFuzz.SeedSettings,
         };
 }

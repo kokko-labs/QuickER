@@ -16,6 +16,39 @@ internal static class TableRegistry
     public static IReadOnlyList<TableDescriptor> All { get; } =
     [
         new(
+            "UserTriggerSqlServerGrid",
+            "SQL Server の保存の途中でトリガーか After フックの SQL が行を書く組と、保存を外のトランザクションで囲む組の全部（QuickER 版・EF Core 版と、それぞれのリモート）",
+            [
+                Runtime + "UserTriggerSqlServerGrid.cs",
+                Runtime + "UserTriggerSqlServerGridCauses.cs",
+                Runtime + "UserTriggerSqlServerGridNotGenerated.cs",
+                Runtime + "UserTriggerSqlServerGridRuntimeTests.cs",
+                Runtime + "UserTriggerSqlServerGridWorld.cs",
+            ],
+            [
+                "src/QuickER.Runtime",
+                "src/QuickER.Runtime.SqlServer",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+                "src/QuickER.Runtime.AspNetCore",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime",
+            ]
+        ),
+        new(
+            "GraphSaveSqlServerOrder",
+            "子が 2 つの表に分かれるグラフの書く順の形（SQL Server の QuickER 版・EF Core 版と、それぞれのリモート）",
+            [
+                Runtime + "GraphSaveSqlServerOrderRuntimeTests.cs",
+                Runtime + "GraphSaveSqlServerOrderWorld.cs",
+            ],
+            [
+                "src/QuickER.Runtime",
+                "src/QuickER.Runtime.SqlServer",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+                "src/QuickER.Runtime.AspNetCore",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime",
+            ]
+        ),
+        new(
             "TranslatorParityPredicates",
             "式の翻訳の述語の表（SQL Server・SQLite・インメモリと SQL Server・SQLite の EF Core 版の結果を C# の意味論と突き合わせる）",
             [
