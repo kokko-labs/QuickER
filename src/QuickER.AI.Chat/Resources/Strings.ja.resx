@@ -238,7 +238,8 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
 
 # 名前付きクエリの運用手順
 - 名前付きクエリは C# コード生成時に Repository メソッドになる。図に定義済みのクエリは list_queries で確認する（get_diagram_summary のクエリ版）。
-- set_query は upsert であり、(table_name, query_name) で照合して既存を丸ごと置換（Id は温存）するか、新規に追加する。検証は全か無かで、エラー時は図を変更しない。
+- set_query は upsert であり、(table_name, query_name) で照合して既存を置き換える（Id は温存）か、新規に追加する。置き換えでは、省いた implementation と渡さなかった方言の SQL だけが残り、ほかに省いた項目は消える。クエリの一部だけを変えるときは、list_queries で読んでから、ほかの項目も全部渡す。検証は全か無かで、エラー時は図を変更しない。
+- list_queries は生 SQL の方言と文字数だけを示す。SQL の本文は table_name と query_name を渡して読む。
 - 単一のクエリ削除は remove_query（table_name と query_name で指定）で行う。
 
 # 命名規則
@@ -297,9 +298,6 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_ListCondition" xml:space="preserve">
     <value>条件: {0}</value>
   </data>
-  <data name="QueryTool_ListSqlDialects" xml:space="preserve">
-    <value>SQL 方言: {0}</value>
-  </data>
   <data name="QueryTool_ListParameters" xml:space="preserve">
     <value>パラメータ: {0}</value>
   </data>
@@ -321,23 +319,8 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_Untyped" xml:space="preserve">
     <value>(型未指定)</value>
   </data>
-  <data name="QueryTool_ListSuffix" xml:space="preserve">
-    <value> (リスト)</value>
-  </data>
-  <data name="QueryTool_OmitWhenNullSuffix" xml:space="preserve">
-    <value> (null なら外す)</value>
-  </data>
-  <data name="QueryTool_OmitWhenNullOrEmptySuffix" xml:space="preserve">
-    <value> (null・空なら外す)</value>
-  </data>
-  <data name="QueryTool_AllowNullSuffix" xml:space="preserve">
-    <value> (null を許す)</value>
-  </data>
   <data name="QueryTool_Unknown" xml:space="preserve">
     <value>(不明)</value>
-  </data>
-  <data name="QueryTool_OrderDesc" xml:space="preserve">
-    <value>{0} 降順</value>
   </data>
   <data name="QueryTool_Diag_ParameterMissingName" xml:space="preserve">
     <value>パラメータに必須の 'name' がありません。</value>
@@ -444,12 +427,6 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   <data name="QueryTool_ListIncludeGraph" xml:space="preserve">
     <value>集約をまとめて読む: あり</value>
   </data>
-  <data name="QueryTool_IncludeParent" xml:space="preserve">
-    <value>親</value>
-  </data>
-  <data name="QueryTool_IncludeChild" xml:space="preserve">
-    <value>子</value>
-  </data>
   <data name="QueryTool_IncludeMissingRelationship" xml:space="preserve">
     <value>（図に無いリレーション）</value>
   </data>
@@ -509,5 +486,32 @@ ER 図の作成・変更は必ず提供されたツール（{0}）で行って�
   </data>
   <data name="Chat_ShowMarkdownTooltip" xml:space="preserve">
     <value>AI の回答を Markdown として整形して表示します。オフにすると元の文章を表示・コピーできます。</value>
+  </data>
+  <data name="QueryTool_Note" xml:space="preserve">
+    <value>注記: {0}</value>
+  </data>
+  <data name="QueryTool_ListQueryRequiresTable" xml:space="preserve">
+    <value>query_name を渡すときは table_name も指定してください（クエリ名はテーブルの中でだけ一意です）。</value>
+  </data>
+  <data name="QueryTool_ListSqlSize" xml:space="preserve">
+    <value>{0} ({1} 文字)</value>
+  </data>
+  <data name="QueryTool_ListSqlSizes" xml:space="preserve">
+    <value>SQL: {0}</value>
+  </data>
+  <data name="QueryTool_ListSqlSizesReadable" xml:space="preserve">
+    <value>SQL: {0}; 本文は table_name と query_name を渡して読む</value>
+  </data>
+  <data name="QueryTool_Diag_SavedSql" xml:space="preserve">
+    <value>渡されなかった '{0}' の保存済みの SQL が、新しい定義に合いません: {1} その SQL が使うパラメータとページングを渡すか、'sql' に '{0}' の新しい SQL を渡すか、空の文字列を渡して消してください。</value>
+  </data>
+  <data name="QueryTool_Diag_SqlDialectsKept" xml:space="preserve">
+    <value>渡されなかった保存済みの SQL は残しました: {0}。</value>
+  </data>
+  <data name="QueryTool_Diag_SqlDialectsRemoved" xml:space="preserve">
+    <value>保存済みの SQL を消しました: {0}。</value>
+  </data>
+  <data name="QueryTool_Diag_OmittedItemsRemoved" xml:space="preserve">
+    <value>渡されなかったので消しました: {0}。省いて残るのは 'implementation' と 'sql' だけです。ほかの項目を残すには、もう一度渡してください。</value>
   </data>
 </root>

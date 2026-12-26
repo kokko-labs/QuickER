@@ -1,4 +1,6 @@
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 
 namespace QuickER.Mcp;
 
@@ -51,16 +53,27 @@ public static class ToolResponseText
         return sb.ToString();
     }
 
-    /// <summary>
-    /// リレーションの名前の英語の表記（保存された名前はそのまま・名前が無ければ DDL が付ける名前に <c>(default name)</c> を添える・
-    /// 外部キーを作らない名前の無い関係は <c>(unnamed)</c>）
-    /// </summary>
-    /// <param name="constraintName">図に保存された制約名（無ければ null か空白）</param>
-    /// <param name="defaultName">DDL が付ける名前（外部キーを作らなければ null）</param>
-    public static string DescribeRelationshipName(string? constraintName, string? defaultName) =>
-        !string.IsNullOrWhiteSpace(constraintName) ? constraintName
-        : defaultName is not null ? $"{defaultName} (default name)"
-        : "(unnamed)";
+    /// <summary>JSON の文字列（前後の引用符を含む）にする。改行・タブ・引用符・逆斜線は JSON のエスケープで書き、日本語はそのまま書く</summary>
+    /// <param name="text">埋め込む文（SQL の本文など）</param>
+    /// <remarks>改行を畳むと中身が変わる文を、1 行のまま、読み手が元の文字へ戻せる形で書くときに使う。</remarks>
+    public static string ToJsonString(string text) =>
+        JsonSerializer.Serialize(text, JsonStringOptions);
+
+    /// <summary>1 行の文はそのまま、改行を含む文と引用符で始まる文は JSON の文字列にする</summary>
+    /// <param name="text">埋め込む文（クエリの説明・条件）</param>
+    /// <remarks>
+    /// 答えの文を読んで全体を書き戻すツールの項目に使う。改行を空白へ畳むと、書き戻しで改行が消える。引用符で始まる文も
+    /// JSON にするのは、JSON で書いた文と見分けるため。
+    /// </remarks>
+    public static string ToSingleLineOrJson(string text) =>
+        text.StartsWith('"') || !ReferenceEquals(ToSingleLine(text), text)
+            ? ToJsonString(text)
+            : text;
+
+    private static readonly JsonSerializerOptions JsonStringOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     /// <summary>要約のリレーションの行に足す参照アクションの英語の表記（NO ACTION の句は書かない・どちらも NO ACTION なら空）</summary>
     /// <param name="onDelete">ON DELETE の SQL の表記（<c>CASCADE</c> など）</param>
@@ -81,7 +94,7 @@ public static class ToolResponseText
     /// </summary>
     /// <param name="tableName">削除した列のテーブル名</param>
     /// <param name="columnName">削除した列の名前</param>
-    /// <param name="relationshipNames">列ペアをクリアしたリレーションの名前（<see cref="DescribeRelationshipName"/> の表記）</param>
+    /// <param name="relationshipNames">列ペアをクリアしたリレーションの名前（Model の <c>RelationshipSelectionNames.DescribeSince</c> の表記）</param>
     /// <remarks>
     /// 削除した列を子・親のどちらかの端に含むリレーションは、残りのペアだけの意味の違う外部キーへ縮めずに列ペアを全部外す。
     /// 列ペアの無いリレーションは外部キーを作らないので、名指ししないと DDL・同期から外部キーが黙って消える。
@@ -94,4 +107,57 @@ public static class ToolResponseText
         relationshipNames.Count == 0
             ? null
             : $"Cleared all column pairs of the relationships that used the removed column '{columnName}' of table '{tableName}': {string.Join(", ", relationshipNames)}. They create no foreign key; give them column pairs again with set_relationship_property.";
+
+    /// <summary>多対多にしたために外した列の対応と参照アクションを名指しする英語の 1 文（外したものが無ければ null）</summary>
+    /// <param name="columnPairs">外した列の対応（<c>Id → CustomerId</c> の形。無ければ null）</param>
+    /// <param name="onDelete">外した ON DELETE の SQL の表記（呼び出しの前が NO ACTION なら <c>NO ACTION</c>）</param>
+    /// <param name="onUpdate">外した ON UPDATE の SQL の表記</param>
+    /// <remarks>名指ししないと、種別だけを変えた呼び出しで外部キーの定義が黙って消え、元へ戻すための値も分からない。</remarks>
+    public static string? DescribeManyToManyReset(
+        string? columnPairs,
+        string onDelete,
+        string onUpdate
+    )
+    {
+        var removed = new List<string>();
+
+        if (columnPairs is not null)
+        {
+            removed.Add($"the column pairs ({columnPairs})");
+        }
+
+        if (onDelete != NoActionText)
+        {
+            removed.Add($"on delete {onDelete}");
+        }
+
+        if (onUpdate != NoActionText)
+        {
+            removed.Add($"on update {onUpdate}");
+        }
+
+        return removed.Count == 0
+            ? null
+            : $"Note: a ManyToMany relationship has no foreign key, so this call removed {string.Join(", ", removed)}.";
+    }
+
+    /// <summary>図に保存していない一意制約の名前（DDL が付ける名前）に添える英語の印（名前が保存されていれば空）</summary>
+    /// <param name="storedName">図に保存された名前（無ければ null か空白）</param>
+    /// <remarks>
+    /// 両ホストの要約が名前の直後に書く。書かないと、合成した名前を <c>set_unique_constraint</c> へ書き戻したエージェントが、
+    /// 名前の無い制約に名前を付ける。
+    /// </remarks>
+    public static string DescribeDefaultNameMark(string? storedName) =>
+        string.IsNullOrWhiteSpace(storedName) ? " (default name)" : string.Empty;
+
+    /// <summary><c>set_unique_constraint</c> が <c>name</c> を省いて再定義し、保存された名前が消えたことを知らせる英語の文（消えなければ null）</summary>
+    /// <param name="givenName">渡された <c>name</c>（省略は null・空の文字列は消す指定なので知らせない）</param>
+    /// <param name="storedName">再定義の前に保存されていた名前（無ければ null か空白）</param>
+    public static string? DescribeOmittedUniqueConstraintName(
+        string? givenName,
+        string? storedName
+    ) =>
+        givenName is not null || string.IsNullOrWhiteSpace(storedName)
+            ? null
+            : $"Removed because this call did not give it: name ('{storedName}'). Only 'is_logical' is kept when omitted; give name again to keep it.";
 }

@@ -235,9 +235,9 @@ internal static partial class ToolScenarioRows
                                 "GUI の応答は resx（UI の言語）・MCP は英語の固定文",
                                 file => file.Result.Contains("Unique constraints:")
                             )
-                            // 名前なしは DDL 生成と同じ合成名で表示する
+                            // 名前なしは DDL 生成と同じ合成名に印を付けて表示し、保存された名前には印を付けない
                             .Result.Contains(
-                                "UQ_Customer_Email (Email)",
+                                "UQ_Customer_Email (default name) (Email)",
                                 "UQ_Tenant_Code (TenantId, Code)"
                             )
                 );
@@ -263,6 +263,62 @@ internal static partial class ToolScenarioRows
                 "set_unique_constraint",
                 new { table_name = "Customer", columns = new[] { "Email" } },
                 e => e.Ok().Schema.Kind("uq", "uq Customer.- (Email)")
+            );
+
+        // 省いて外れた名前は答えが名指しする。空の文字列で外した名前と、もともと無い名前は名指ししない（対照）
+        yield return CustomerUq(
+                Row(
+                    "unique-constraint-set-omitted-name-is-reported-only-when-lost-sqlite",
+                    "set_unique_constraint は名前を省いて保存された名前が外れたときだけ、外れた名前を告げる"
+                ),
+                "sqlite"
+            )
+            .Arrange(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    name = "UQ_Named",
+                }
+            )
+            .Call(
+                "set_unique_constraint",
+                new { table_name = "Customer", columns = new[] { "Email" } },
+                e => e.Ok().Result.Contains("name ('UQ_Named')", "is_logical")
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    is_logical = true,
+                },
+                e => e.Ok().Result.Absent("did not give")
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    name = "UQ_Again",
+                },
+                e => e.Ok().Result.Absent("did not give")
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    name = "",
+                },
+                e =>
+                    e.Ok()
+                        .Result.Absent("did not give")
+                        .Schema.Kind("uq", "uq Customer.- (Email) logical")
             );
 
         // 付け替える名前の重複は自分以外の制約から集めて判定する（ConstraintNames.IsTaken）。同じ名前の一意制約が既に 2 つある

@@ -79,7 +79,7 @@ public sealed class ErDiagramHostChatAdapter : IErDiagramChatHost
             return toolName switch
             {
                 QueryToolCore.SetQueryToolName => ExecuteSetQuery(argumentsJson),
-                QueryToolCore.ListQueriesToolName => ExecuteListQueries(),
+                QueryToolCore.ListQueriesToolName => ExecuteListQueries(argumentsJson),
                 QueryToolCore.RemoveQueryToolName => ExecuteRemoveQuery(argumentsJson),
                 _ => _host.ExecuteTool(toolName, argumentsJson),
             };
@@ -176,12 +176,23 @@ public sealed class ErDiagramHostChatAdapter : IErDiagramChatHost
         }
 
         /// <summary>list_queries: 現在の図の名前付きクエリをローカライズ整形して返す（読み取り専用）</summary>
-        private (string Result, bool Success) ExecuteListQueries()
+        private (string Result, bool Success) ExecuteListQueries(string argumentsJson)
         {
-            var diagram = _host.GetDiagram();
-            var outcome = QueryToolCore.ListQueries(diagram);
+            if (
+                !TryParseArguments(
+                    QueryToolCore.ListQueriesToolName,
+                    argumentsJson,
+                    out var args,
+                    out var error
+                )
+            )
+            {
+                return error;
+            }
 
-            return (QueryToolLocalizedFormatter.FormatListing(outcome.Listing!), true);
+            var outcome = QueryToolCore.ListQueries(_host.GetDiagram(), args);
+
+            return (QueryToolLocalizedFormatter.FormatListQueries(outcome), outcome.Success);
         }
 
         /// <summary>remove_query: 独立コピーの図で 1 件削除し、成功時のみ ReplaceQueries で書き戻す</summary>

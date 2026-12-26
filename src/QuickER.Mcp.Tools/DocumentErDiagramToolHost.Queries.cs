@@ -51,7 +51,7 @@ public static partial class DocumentErDiagramToolHost
     }
 
     /// <summary>図の名前付きクエリをエンティティ別に一覧する（読み取り系＝新フォーマットは警告付きで続行）</summary>
-    private static (string, bool) ListQueries(string file)
+    private static (string, bool) ListQueries(string file, JsonElement args)
     {
         var (document, error) = DiagramFileReader.Read(file);
 
@@ -63,9 +63,9 @@ public static partial class DocumentErDiagramToolHost
         var sb = new StringBuilder();
         AppendNewerFormatWarning(sb, document!);
 
-        var outcome = QueryToolCore.ListQueries(document!.Schema);
-        sb.Append(QueryToolEnglishFormatter.FormatListing(outcome.Listing!));
+        var outcome = QueryToolCore.ListQueries(document!.Schema, args);
+        sb.Append(QueryToolEnglishFormatter.FormatListQueries(outcome));
 
-        return (sb.ToString().TrimEnd(), true);
+        return (sb.ToString().TrimEnd(), outcome.Success);
     }
 }

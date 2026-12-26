@@ -658,7 +658,7 @@ internal static partial class ToolScenarioRows
         yield return SqliteParentChild(
                 Row(
                     "relationship-add-logical-without-name-stays-unnamed-sqlite",
-                    "add_relationship は is_logical=true で名前を省くと、既定名を付けずに論理のリレーションを作る"
+                    "add_relationship は is_logical=true で名前を省くと、既定名を付けずに論理のリレーションを作り、選ぶための名前を示す"
                 )
             )
             .Call(
@@ -666,7 +666,7 @@ internal static partial class ToolScenarioRows
                 LogicalRelationshipArgs("Customer", "Order"),
                 e =>
                     e.Ok()
-                        .Result.Contains("(unnamed)")
+                        .Result.Contains("(unnamed; select it with \"unnamed-")
                         .Result.Absent("FK_Order_Customer")
                         .Schema.Kind(
                             "rel",

@@ -133,10 +133,10 @@ internal static partial class ToolScenarioRows
                 e =>
                     e.Ok()
                         .Result.Contains(
-                            "\n  Customer → Order (OneToMany, FK: (CustomerId → CustomerId), logical)\n",
+                            "\n  Customer → Order (OneToMany, FK: (CustomerId → CustomerId), logical) [(unnamed; select it with \"unnamed-",
                             "\n  Customer → Order (OneToMany, FK: (CustomerId → BillingCustomerId)) [FK_Order_Customer]\n",
-                            "\n    - UQ_Order_CustomerId (CustomerId) (logical)\n",
-                            "\n    - UQ_Order_BillingCustomerId (BillingCustomerId)\n"
+                            "\n    - UQ_Order_CustomerId (default name) (CustomerId) (logical)\n",
+                            "\n    - UQ_Order_BillingCustomerId (default name) (BillingCustomerId)\n"
                         )
             );
 
@@ -169,7 +169,7 @@ internal static partial class ToolScenarioRows
                 e =>
                     e.Ok()
                         .Result.Contains(
-                            "\n  Customer → Order (OneToMany, FK: (CustomerId → CustomerId), logical, no-graph-save)\n",
+                            "\n  Customer → Order (OneToMany, FK: (CustomerId → CustomerId), logical, no-graph-save) [(unnamed; select it with \"unnamed-",
                             "\n  Customer → Order (OneToMany, FK: (CustomerId → BillingCustomerId)) [FK_Order_Customer]\n"
                         )
             );

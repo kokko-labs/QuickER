@@ -270,11 +270,13 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 
 - **MCP ツールの定義の正本は英語の `ErDiagramToolCatalog` 1 つで、GUI の `ErDiagramDynamicTools` と意味論を揃える**：食い違うと同じ呼び出しが GUI と MCP で違う図を作る。検証はどの変更よりも前に置く（GUI は変更をその場で VM へ反映するため）。→ `src/QuickER.Mcp/CLAUDE.md`「ツール定義の正本と両ホストのパリティ」
 - **MCP の set_primary_key / set_unique_constraint / add_relationship / set_query の規則**（主キーは全体置換・外れた列の NULL 許容は据え置き・ロックを持たない非対称、制約名の衝突拒否、クエリ定義の検証を生成器と共有）：両ホストで図が割れる。→ `src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」
+- **ツールがリレーションを名指しする名前と `constraint_name` で選ぶ名前は `RelationshipSelectionNames`（Model）だけが決め、名前の無い論理・多対多・列ペアなしの関係には Id から作る選ぶための名前を示し、変更で別の関係へ引き継がれた名前は答えが名指しする**：示す所と受ける所が別に決めると選べない関係ができ、引き継ぎを知らせないと、前に読んだ名前で続けて消す呼び出しが別の関係を消す。→ `src/QuickER.Mcp/CLAUDE.md`「リレーションを名指しする名前」
+- **`set_query` は、既存のクエリで省いた実装方式と SQL（方言ごと）を据え置き、ほかに消えた項目を答えが引数の綴りで名指しする。`list_queries` は書ける項目を全部、引数の綴りで出す**：説明だけを直す呼び出しが SQL を黙って消して全件取得のクエリに変え、一覧を読んで書き戻すと印や NULL の指定が消える。→ `src/QuickER.Mcp/CLAUDE.md`「set_query」
 - **`set_query` は、図の方言で使えない型トークンを警告で名指しして保存する。判定は合成ルートが必須の引数 `IQueryTypeTokenResolver` で渡し、`QuickER.Mcp.Tools` は Provider を参照しない**：断ると GUI で保存できるクエリをエージェントだけが保存できず、引数を省略できる形にすると渡し忘れた面だけ警告が黙って出なくなり、生成が止まって初めて分かる。→ `src/QuickER.Mcp/CLAUDE.md`「set_query」
 - **MCP はステートレスで、レイアウトを書かず、stdout を JSON-RPC 専用にする**：`file` の機械注入と「読込→変更→保存」で完結させ、stdout が汚れるとプロトコルが壊れる。→ `src/QuickER.Mcp/CLAUDE.md`「ステートレス設計」「stdio の純度」
 - **コード生成ツールの結果は英語固定（`CurrentUICulture` だけ InvariantCulture にして戻す）**：CLI と resx を共有するため、外すと言語が漏れる。→ `src/QuickER.Mcp/CLAUDE.md`「コード生成ツール」
 - **ツールの引数の形は実行前に入口（`ToolArgumentShape`）で 1 回だけ検査する**：外すと黙った既定値・型違いの読み捨て・生の例外になり、オブジェクトでない全体は引数を読まないツールが成功で答えて 2 つのホストの答えが割れる。値の読み取り（`TryGetProperty` の out の `ValueKind` を文字列・真偽値と比べる単発の読み取りの写しを含む）と列ペアの比較は正本 1 か所。スキーマの必須の引数は総当たりの手書きの必須の一覧と照合する（崩す元と入口の検査が同じスキーマを読むので、必須を外す退行が両方で緩んで赤にならない）。→ `src/QuickER.Mcp/CLAUDE.md`「ツールの引数の形の検査」
-- **ツールの複数行の応答は改行を LF だけで組み、要約・クエリの一覧に埋め込む利用者の文（説明・名前・型・条件）の改行は空白 1 つへ畳む（`ToolResponseText.ToSingleLine`）**：ホストごとに改行が食い違い、説明や手で編集した図の名前の続きが偽の見出し・列の行に読める。→ `src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」
+- **ツールの複数行の応答は改行を LF だけで組み、要約・クエリの一覧に埋め込む利用者の文の改行は空白 1 つへ畳むか、全体を書き戻す値（クエリの説明・条件・SQL）なら JSON の文字列で書く（`ToolResponseText`）**：ホストごとに改行が食い違い、説明や手で編集した図の名前の続きが偽の見出し・列の行に読める。畳んで書き戻すと、SQL のコメントが後ろの行を飲み込む。→ `src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」
 - **MCP の呼び出しは `DiagramFileGate` で直列化し、何も変えない呼び出しでは図のファイルを書かず、`create_diagram` は上書きしない**：書くと開いている GUI が再読込・確認を出し、並列の変更系が互いの更新を消す。→ `src/QuickER.Mcp.Tools/CLAUDE.md`「何も変えない呼び出しで書かない」
 
 ### AI チャット

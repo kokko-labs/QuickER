@@ -5,6 +5,60 @@ internal static partial class SourceRuleProbes
 {
     private static IEnumerable<SourceRuleProbe> Mcp() =>
         [
+            // 保存された名前の読み取り（素の・?. ・パターン）・DDL の名前の解決・印だけの文字列（素の・補間）を拾い、書き込み・nameof・
+            // ほかの型の同じ名前のプロパティ・一意制約の名前の解決は拾わない
+            new SourceRuleProbe(
+                "tool-relationship-names-forms",
+                "tool-relationship-names",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using QuickER.Dialects;
+                        using QuickER.Model;
+
+                        internal sealed record OtherShape(string? ConstraintName);
+
+                        internal static class Probe
+                        {
+                            public static string? Plain(Relationship relationship) => relationship.ConstraintName;
+
+                            public static string? Conditional(Relationship? relationship) => relationship?.ConstraintName;
+
+                            public static bool Pattern(Relationship relationship) => relationship is { ConstraintName: null };
+
+                            public static object ById(ErDiagram diagram, IdentifierLengthLimit limit) =>
+                                ConstraintNames.ResolveForeignKeyNamesById(diagram, limit);
+
+                            public static object All(ErDiagram diagram, IdentifierLengthLimit limit) =>
+                                ConstraintNames.ResolveForeignKeyNames(diagram.Entities, diagram.Relationships, limit);
+
+                            public static string Mark() => "(unnamed)";
+
+                            public static string Interpolated(string table) => $"{table} [(unnamed)]";
+
+                            public static void Written(Relationship relationship) => relationship.ConstraintName = "FK";
+
+                            public static Relationship Initialized() => new Relationship { ConstraintName = "FK" };
+
+                            public static string Named() => nameof(Relationship.ConstraintName);
+
+                            public static string? Other(OtherShape shape) => shape.ConstraintName;
+
+                            public static object Unique(ErDiagram diagram, IdentifierLengthLimit limit) =>
+                                ConstraintNames.ResolveUniqueConstraintNames(diagram.Entities, diagram.Relationships, limit);
+                        }
+                        """,
+                        "ConstraintName（Plain）",
+                        "ConstraintName（Conditional）",
+                        "ConstraintName（Pattern）",
+                        "ResolveForeignKeyNamesById（ById）",
+                        "ResolveForeignKeyNames（All）",
+                        "(unnamed（Mark）",
+                        "(unnamed（Interpolated）"
+                    ),
+                ]
+            ),
             // シンボルで判定し、JSON の第 1 引数の宣言（NULL 許容・拡張メソッド・ローカル関数も）・種別の列挙型の Parse / TryParse /
             // GetValues（型引数・typeof・別名）・写しの名前の宣言（種別の解釈・列ペアの比較・同じ外部キーの判定）を拾う。JSON でない
             // 第 1 引数・違う名前（写しの名前に似た名前を含む）・正本の FindSameForeignKey の呼び出し・GetNames・ほかの列挙型・

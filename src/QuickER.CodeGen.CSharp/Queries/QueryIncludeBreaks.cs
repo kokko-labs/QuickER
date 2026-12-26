@@ -15,7 +15,7 @@ public readonly record struct QueryIncludeKey(
 
 /// <summary>使えた Include を名指しする名前（控えた時点の図で求めたもの）</summary>
 /// <param name="RelatedTableName">辿った先の表の名前</param>
-/// <param name="ConstraintName">リレーションの DDL が付ける制約名</param>
+/// <param name="ConstraintName">リレーションを選ぶ名前（<see cref="RelationshipSelectionNames"/>）</param>
 public sealed record QueryIncludeLabel(string RelatedTableName, string ConstraintName);
 
 /// <summary>図の名前付きクエリのうち、控えた時点で使えた Include の集まり</summary>
@@ -142,7 +142,7 @@ public static class QueryIncludeBreaks
             return QueryIncludeSnapshot.Empty;
         }
 
-        var constraintNames = ConstraintNames.ResolveForeignKeyNamesById(
+        var selectionNames = RelationshipSelectionNames.Resolve(
             diagram,
             IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms)
         );
@@ -154,7 +154,7 @@ public static class QueryIncludeBreaks
                 key,
                 new QueryIncludeLabel(
                     target.Related.TableName,
-                    constraintNames.GetValueOrDefault(target.Relationship.Id) ?? string.Empty
+                    selectionNames.NameOf(target.Relationship.Id)
                 )
             );
         }
@@ -271,9 +271,7 @@ public static class QueryIncludeBreaks
     {
         var end = found.End == QueryIncludeEnd.Parent ? "parent" : "child";
 
-        return found.Label.ConstraintName.Length == 0
-            ? $"{found.Label.RelatedTableName} ({end})"
-            : $"{found.Label.RelatedTableName} ({end}, {found.Label.ConstraintName})";
+        return $"{found.Label.RelatedTableName} ({end}, {found.Label.ConstraintName})";
     }
 
     /// <summary>使えなくなった理由の英語の表記</summary>

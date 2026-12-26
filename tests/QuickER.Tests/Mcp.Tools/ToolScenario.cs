@@ -665,7 +665,7 @@ internal static class QueryToolScenarioCore
                 args,
                 QueryTypeTokens.All
             ),
-            QueryToolCore.ListQueriesToolName => QueryToolCore.ListQueries(diagram),
+            QueryToolCore.ListQueriesToolName => QueryToolCore.ListQueries(diagram, args),
             QueryToolCore.RemoveQueryToolName => QueryToolCore.RemoveQuery(diagram, args),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(tool),

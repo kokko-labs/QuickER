@@ -473,12 +473,6 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
-        public static string QueryTool_ListSqlDialects {
-            get {
-                return ResourceManager.GetString("QueryTool_ListSqlDialects", resourceCulture);
-            }
-        }
-
         public static string QueryTool_ListParameters {
             get {
                 return ResourceManager.GetString("QueryTool_ListParameters", resourceCulture);
@@ -521,39 +515,9 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
-        public static string QueryTool_ListSuffix {
-            get {
-                return ResourceManager.GetString("QueryTool_ListSuffix", resourceCulture);
-            }
-        }
-
-        public static string QueryTool_OmitWhenNullSuffix {
-            get {
-                return ResourceManager.GetString("QueryTool_OmitWhenNullSuffix", resourceCulture);
-            }
-        }
-
-        public static string QueryTool_OmitWhenNullOrEmptySuffix {
-            get {
-                return ResourceManager.GetString("QueryTool_OmitWhenNullOrEmptySuffix", resourceCulture);
-            }
-        }
-
-        public static string QueryTool_AllowNullSuffix {
-            get {
-                return ResourceManager.GetString("QueryTool_AllowNullSuffix", resourceCulture);
-            }
-        }
-
         public static string QueryTool_Unknown {
             get {
                 return ResourceManager.GetString("QueryTool_Unknown", resourceCulture);
-            }
-        }
-
-        public static string QueryTool_OrderDesc {
-            get {
-                return ResourceManager.GetString("QueryTool_OrderDesc", resourceCulture);
             }
         }
 
@@ -767,18 +731,6 @@ namespace QuickER.AI.Chat.Resources {
             }
         }
 
-        public static string QueryTool_IncludeParent {
-            get {
-                return ResourceManager.GetString("QueryTool_IncludeParent", resourceCulture);
-            }
-        }
-
-        public static string QueryTool_IncludeChild {
-            get {
-                return ResourceManager.GetString("QueryTool_IncludeChild", resourceCulture);
-            }
-        }
-
         public static string QueryTool_IncludeMissingRelationship {
             get {
                 return ResourceManager.GetString("QueryTool_IncludeMissingRelationship", resourceCulture);
@@ -897,6 +849,60 @@ namespace QuickER.AI.Chat.Resources {
         public static string Chat_ShowMarkdownTooltip {
             get {
                 return ResourceManager.GetString("Chat_ShowMarkdownTooltip", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Note {
+            get {
+                return ResourceManager.GetString("QueryTool_Note", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_ListQueryRequiresTable {
+            get {
+                return ResourceManager.GetString("QueryTool_ListQueryRequiresTable", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_ListSqlSize {
+            get {
+                return ResourceManager.GetString("QueryTool_ListSqlSize", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_ListSqlSizes {
+            get {
+                return ResourceManager.GetString("QueryTool_ListSqlSizes", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_ListSqlSizesReadable {
+            get {
+                return ResourceManager.GetString("QueryTool_ListSqlSizesReadable", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_SavedSql {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_SavedSql", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_SqlDialectsKept {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_SqlDialectsKept", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_SqlDialectsRemoved {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_SqlDialectsRemoved", resourceCulture);
+            }
+        }
+
+        public static string QueryTool_Diag_OmittedItemsRemoved {
+            get {
+                return ResourceManager.GetString("QueryTool_Diag_OmittedItemsRemoved", resourceCulture);
             }
         }
     }

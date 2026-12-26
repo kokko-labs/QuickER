@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using QuickER.AI.Chat.Resources;
 using QuickER.CodeGen.CSharp;
@@ -53,6 +54,11 @@ public static class QueryToolLocalizedFormatter
                     );
                 }
 
+                foreach (var note in outcome.Notes)
+                {
+                    result.Append("\n  " + string.Format(Strings.QueryTool_Note, Describe(note)));
+                }
+
                 return result.ToString();
 
             case QueryToolStatus.ValidationFailed:
@@ -91,14 +97,13 @@ public static class QueryToolLocalizedFormatter
                 outcome.QueryName,
                 outcome.TableName
             ),
-            QueryToolStatus.QueryNotFound => string.Format(
-                Strings.QueryTool_QueryNotFound,
-                outcome.QueryName,
-                outcome.TableName
-            ),
             _ => FormatCommonFailure(outcome),
         };
     }
+
+    /// <summary>list_queries の結果をローカライズテキスト化する</summary>
+    public static string FormatListQueries(QueryToolOutcome outcome) =>
+        outcome.Listing is { } listing ? FormatListing(listing) : FormatCommonFailure(outcome);
 
     /// <summary>list_queries の一覧本体をローカライズテキスト化する</summary>
     public static string FormatListing(QueryListing listing)
@@ -118,7 +123,12 @@ public static class QueryToolLocalizedFormatter
 
             foreach (var query in group.Queries)
             {
-                AppendQuerySummary(sb, query);
+                AppendQuerySummary(
+                    sb,
+                    query,
+                    listing.IncludesSqlBodies,
+                    isTableKnown: group.TableName is not null
+                );
             }
         }
 
@@ -137,6 +147,12 @@ public static class QueryToolLocalizedFormatter
                 Strings.QueryTool_TableNotFound,
                 outcome.TableName
             ),
+            QueryToolStatus.QueryNotFound => string.Format(
+                Strings.QueryTool_QueryNotFound,
+                outcome.QueryName,
+                outcome.TableName
+            ),
+            QueryToolStatus.ListQueryRequiresTable => Strings.QueryTool_ListQueryRequiresTable,
             _ => string.Format(Strings.QueryTool_UnexpectedStatus, outcome.Status),
         };
     }
@@ -284,6 +300,21 @@ public static class QueryToolLocalizedFormatter
                 d.Detail,
                 d.Dialect
             ),
+            QueryToolDiagnosticCode.SavedSqlDiagnostic => string.Format(
+                Strings.QueryTool_Diag_SavedSql,
+                d.Dialect,
+                d.DetailText?.Format(null)
+            ),
+            QueryToolDiagnosticCode.SqlDialectsKept => ToolResponseText.ToSingleLine(
+                string.Format(Strings.QueryTool_Diag_SqlDialectsKept, d.Detail)
+            ),
+            QueryToolDiagnosticCode.SqlDialectsRemoved => ToolResponseText.ToSingleLine(
+                string.Format(Strings.QueryTool_Diag_SqlDialectsRemoved, d.Detail)
+            ),
+            QueryToolDiagnosticCode.OmittedItemsRemoved => string.Format(
+                Strings.QueryTool_Diag_OmittedItemsRemoved,
+                d.Detail
+            ),
             QueryToolDiagnosticCode.IncludeMissingTable =>
                 Strings.QueryTool_Diag_IncludeMissingTable,
             QueryToolDiagnosticCode.IncludeTableNotFound => string.Format(
@@ -333,148 +364,161 @@ public static class QueryToolLocalizedFormatter
     }
 
     /// <summary>クエリ 1 件の要約（戻り形・実装方式・条件／SQL・パラメータ等）をテキスト化する</summary>
-    /// <remarks>名前・説明・条件は利用者の文なので、改行を空白へ畳んで 1 行に収める（続きが行頭に出て偽の項目に読めないように。英語の整形と同じ）。</remarks>
-    private static void AppendQuerySummary(StringBuilder sb, QueryListingItem query)
+    /// <remarks>
+    /// <para>
+    /// 1 行が 1 つの項目で、どの行も <c>Line</c> を通して利用者の文の改行を残さない（続きが行頭に出ると、偽のクエリや項目に読める）。
+    /// 説明と条件は <c>set_query</c> で全体を書き戻すので、改行を含めば JSON の文字列で書く。名前・型の改行は手で編集した図に
+    /// だけ現れるので、空白へ畳む。
+    /// </para>
+    /// <para>印・端・SQL の本文は、表示言語に依らず引数の綴りで書く（<see cref="QueryListingText"/>）。</para>
+    /// </remarks>
+    /// <param name="sb">書き込む先</param>
+    /// <param name="query">クエリ</param>
+    /// <param name="includesSqlBodies">SQL の本文を書くか（書かなければ方言と文字数）</param>
+    /// <param name="isTableKnown">クエリの表が図にあるか（無ければ、表の名前で指せないので本文の読み方を案内しない）</param>
+    private static void AppendQuerySummary(
+        StringBuilder sb,
+        QueryListingItem query,
+        bool includesSqlBodies,
+        bool isTableKnown
+    )
     {
-        sb.Append(
-                ToolResponseText.ToSingleLine(
-                    $"  - {query.Name}: {Lower(query.Returns)}, {Lower(query.Implementation)}"
-                )
-            )
-            .Append('\n');
+        Line($"  - {query.Name}: {Lower(query.Returns)}, {Lower(query.Implementation)}");
 
         if (query.Description is not null)
         {
-            sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListDescription, ToolResponseText.ToSingleLine(query.Description))}"
-                )
-                .Append('\n');
+            Line(
+                "      "
+                    + string.Format(
+                        Strings.QueryTool_ListDescription,
+                        ToolResponseText.ToSingleLineOrJson(query.Description)
+                    )
+            );
         }
 
         if (query.Returns == QueryReturnShape.Scalar && query.ScalarType is not null)
         {
-            sb.Append($"      {string.Format(Strings.QueryTool_ListScalarType, query.ScalarType)}")
-                .Append('\n');
+            Line("      " + string.Format(Strings.QueryTool_ListScalarType, query.ScalarType));
         }
 
         if (query.Implementation == QueryImplementationKind.Dsl && query.Condition is not null)
         {
-            sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListCondition, ToolResponseText.ToSingleLine(query.Condition))}"
-                )
-                .Append('\n');
+            Line(
+                "      "
+                    + string.Format(
+                        Strings.QueryTool_ListCondition,
+                        ToolResponseText.ToSingleLineOrJson(query.Condition)
+                    )
+            );
         }
-        else if (query.Implementation == QueryImplementationKind.Sql && query.SqlDialects.Count > 0)
+        else if (query.Implementation == QueryImplementationKind.Sql && query.Sql.Count > 0)
         {
-            sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListSqlDialects, string.Join(", ", query.SqlDialects))}"
-                )
-                .Append('\n');
+            if (includesSqlBodies)
+            {
+                foreach (var sql in query.Sql)
+                {
+                    Line("      " + QueryListingText.SqlBody(sql));
+                }
+            }
+            else
+            {
+                Line("      " + DescribeSqlSizes(query.Sql, isTableKnown));
+            }
         }
 
         if (query.Parameters.Count > 0)
         {
-            var parts = query.Parameters.Select(DescribeParameter);
-            sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListParameters, string.Join(", ", parts))}"
-                )
-                .Append('\n');
+            var parts = string.Join(", ", query.Parameters.Select(DescribeParameter));
+            Line("      " + string.Format(Strings.QueryTool_ListParameters, parts));
         }
 
         if (query.OrderBy.Count > 0)
         {
-            var parts = query.OrderBy.Select(DescribeOrdering);
-            sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListOrderBy, string.Join(", ", parts))}"
-                )
-                .Append('\n');
+            var parts = string.Join(", ", query.OrderBy.Select(DescribeOrdering));
+            Line("      " + string.Format(Strings.QueryTool_ListOrderBy, parts));
         }
 
         if (query.HasPaging)
         {
-            sb.Append($"      {Strings.QueryTool_ListPaging}").Append('\n');
+            Line("      " + Strings.QueryTool_ListPaging);
         }
 
         if (query.Includes.Count > 0)
         {
-            var parts = query.Includes.Select(DescribeInclude);
-            sb.Append(
-                    ToolResponseText.ToSingleLine(
-                        $"      {string.Format(Strings.QueryTool_ListIncludes, string.Join(", ", parts))}"
-                    )
-                )
-                .Append('\n');
+            var parts = string.Join(", ", query.Includes.Select(DescribeInclude));
+            Line("      " + string.Format(Strings.QueryTool_ListIncludes, parts));
         }
 
         if (query.IncludeGraph)
         {
-            sb.Append($"      {Strings.QueryTool_ListIncludeGraph}").Append('\n');
+            Line("      " + Strings.QueryTool_ListIncludeGraph);
         }
 
         if (query.Returns == QueryReturnShape.Projection)
         {
-            sb.Append(
-                    $"      {string.Format(Strings.QueryTool_ListResultType, query.ResultTypeName)}"
-                )
-                .Append('\n');
+            Line("      " + string.Format(Strings.QueryTool_ListResultType, query.ResultTypeName));
 
             if (query.Fields.Count > 0)
             {
-                var parts = query.Fields.Select(DescribeField);
-                sb.Append(
-                        $"      {string.Format(Strings.QueryTool_ListFields, string.Join(", ", parts))}"
-                    )
-                    .Append('\n');
+                var parts = string.Join(", ", query.Fields.Select(DescribeField));
+                Line("      " + string.Format(Strings.QueryTool_ListFields, parts));
             }
         }
+
+        void Line(string text) => sb.Append(ToolResponseText.ToSingleLine(text)).Append('\n');
     }
 
-    /// <summary>パラメータ 1 件を「名前: 型（または列参照）［(list)］」に整形する</summary>
+    /// <summary>方言ごとの SQL の文字数と、本文の読み方の案内</summary>
+    private static string DescribeSqlSizes(IReadOnlyList<QueryListingSql> sql, bool isTableKnown)
+    {
+        var sizes = string.Join(
+            ", ",
+            sql.Select(item =>
+                string.Format(
+                    Strings.QueryTool_ListSqlSize,
+                    item.Dialect,
+                    item.Body.Length.ToString(CultureInfo.InvariantCulture)
+                )
+            )
+        );
+
+        return string.Format(
+            isTableKnown ? Strings.QueryTool_ListSqlSizesReadable : Strings.QueryTool_ListSqlSizes,
+            sizes
+        );
+    }
+
+    /// <summary>パラメータ 1 件を「名前: 型（または列参照）」と印に整形する</summary>
     private static string DescribeParameter(QueryListingParameter parameter)
     {
         // ほかの表の列から借りたパラメータは「表.列」で書く（クエリの表の列は列名だけ）
+        var table = parameter.SourceTableName is { } source ? source + "." : string.Empty;
         var typeText = parameter.IsColumnReference
             ? string.Format(
                 Strings.QueryTool_ColumnRef,
-                (parameter.SourceTableName is { } table ? table + "." : string.Empty)
-                    + (parameter.ColumnName ?? Strings.QueryTool_Unknown)
+                table + (parameter.ColumnName ?? Strings.QueryTool_Unknown)
             )
             : parameter.Type ?? Strings.QueryTool_Untyped;
-        var list = parameter.IsList ? Strings.QueryTool_ListSuffix : string.Empty;
-        var omission = parameter.OmitWhen switch
-        {
-            QueryParameterOmission.WhenNull => Strings.QueryTool_OmitWhenNullSuffix,
-            QueryParameterOmission.WhenNullOrEmpty => Strings.QueryTool_OmitWhenNullOrEmptySuffix,
-            _ => string.Empty,
-        };
-        var allowNull = parameter.AllowNull ? Strings.QueryTool_AllowNullSuffix : string.Empty;
 
-        return $"{parameter.Name}: {typeText}{list}{omission}{allowNull}";
+        return $"{parameter.Name}: {typeText}{QueryListingText.ParameterMarks(parameter)}";
     }
 
     /// <summary>並び順 1 件を「列名 [desc]」に整形する</summary>
-    private static string DescribeOrdering(QueryListingOrder ordering)
-    {
-        var name = ordering.ColumnName ?? Strings.QueryTool_Unknown;
+    private static string DescribeOrdering(QueryListingOrder ordering) =>
+        (ordering.ColumnName ?? Strings.QueryTool_Unknown) + QueryListingText.Direction(ordering);
 
-        return ordering.Descending ? string.Format(Strings.QueryTool_OrderDesc, name) : name;
-    }
-
-    /// <summary>Include 1 件を「表 (親|子, 制約名)」に整形する（図に無いリレーションは表名の代わりにその旨）</summary>
+    /// <summary>Include 1 件を「表 (parent|child, 制約名)」に整形する（図に無いリレーションは表名の代わりにその旨）</summary>
     private static string DescribeInclude(QueryListingInclude include)
     {
-        var end =
-            include.End == QueryIncludeEnd.Parent
-                ? Strings.QueryTool_IncludeParent
-                : Strings.QueryTool_IncludeChild;
         var table = include.TableName ?? Strings.QueryTool_IncludeMissingRelationship;
+        var end = QueryListingText.End(include);
 
         return include.ConstraintName is null
             ? $"{table} ({end})"
             : $"{table} ({end}, {include.ConstraintName})";
     }
 
-    /// <summary>射影フィールド 1 件を「名前: 型（または列参照）」に整形する</summary>
+    /// <summary>射影フィールド 1 件を「名前: 型（または列参照）」と NULL の指定に整形する</summary>
     private static string DescribeField(QueryListingField field)
     {
         var typeText = field.IsColumnReference
@@ -484,7 +528,7 @@ public static class QueryToolLocalizedFormatter
             )
             : field.Type ?? Strings.QueryTool_Untyped;
 
-        return $"{field.Name}: {typeText}";
+        return $"{field.Name}: {typeText}{QueryListingText.FieldMarks(field)}";
     }
 
     /// <summary>列挙値を小文字表記へ（戻り形・実装方式の表示・応答用。言語非依存トークン）</summary>
