@@ -835,6 +835,10 @@ public static class ValuePoolUseDeclarations
             "列の型と役割の組を受け、値は型ごとに決まった普通の 3 つだけを使う。型ごとの値の端は GeneratedRuntime/ParityValues と GeneratedRuntime/TranslatorParityBindings が受ける"
         ),
         ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/ConditionRewrites",
+            "条件の書き方・列の型・演算子・使う場所の組を受ける。値は列ごとに決まった 8 行のシードと 2〜3 個の比べる値で、書き方で答えが割れる境目（2^24・2^53 とその隣・long の範囲を超える ulong・ASCII の外の文字）をプールの定数で固定し、値の端の水準を選ばない。値の端は GeneratedRuntime/TranslatorParityBindings が受ける"
+        ),
+        ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/ParityOutcomes",
             "本流の操作の列で Save フックが受けた段・操作・規則の振る舞いを数え、型の値を受けない"
         ),

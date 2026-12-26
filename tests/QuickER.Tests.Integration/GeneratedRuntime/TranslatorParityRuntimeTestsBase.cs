@@ -290,6 +290,7 @@ public abstract class TranslatorParityRuntimeTestsBase
     /// <paramref name="repository"/> の Query() が返す行の集合が、同じ実装先から読み戻した全行へ C# のラムダを当てた結果と
     /// 一致することを表明する（表を問わない形。<paramref name="seeded"/> は読み戻す行の数）
     /// </summary>
+    /// <remarks>述語を答えの変わらない形で包んでも（<see cref="ConditionRewriteWraps"/>）、包む前と同じ行を返すことも見る。</remarks>
     protected static async Task ShouldMatchCSharpAsync<TEntity, TKey>(
         IRepository<TEntity, TKey> repository,
         Expression<Func<TEntity, bool>> predicate,
@@ -313,6 +314,19 @@ public abstract class TranslatorParityRuntimeTestsBase
             .ToList();
 
         var actual = await repository.Query().Where(predicate).ToListAsync(Ct);
+
+        foreach (var (wrap, wrapped) in ConditionRewriteWraps.Of(predicate))
+        {
+            (await repository.Query().Where(wrapped).ToListAsync(Ct))
+                .Select(key)
+                .Should()
+                .BeEquivalentTo(
+                    actual.Select(key),
+                    "条件 {0} を {1} で包んでも同じ行を返すべき",
+                    predicate,
+                    wrap
+                );
+        }
 
         if (known is not null)
         {
@@ -962,6 +976,10 @@ public abstract class TranslatorParityRuntimeTestsBase
                 UserValueObjectEquals,
                 "A user-defined Equals of AnsiValue"
             ),
+            ["vo-name-user-range-contains"] = new(
+                OverridingContains,
+                "A Contains answered by TranslatorParityBindingRange"
+            ),
             ["user-extension-contains-static"] = new(
                 NonFrameworkStaticContains,
                 "A user-defined Contains of IgnoreCaseStringArrayExtensions"
@@ -1109,7 +1127,7 @@ public abstract class TranslatorParityRuntimeTestsBase
         ];
 
     /// <summary>列どうしの算術・算術の後の変換を持つ並びのキーの断りの理由</summary>
-    private const string OrderingExpressionKey =
+    internal const string OrderingExpressionKey =
         "並びのキーは列（値を保つ変換・符号だけの変換を含む）だけを読み、列の算術とその後の変換を持つキーは SQL の列として書けないので、QuickER 版の翻訳器がキーを名指しして断る（台帳 tl1）";
 
     /// <summary>列を読む条件式を比べる値・Contains の項目に持つ述語の断りの理由</summary>
@@ -1385,6 +1403,19 @@ public abstract class TranslatorParityRuntimeTestsBase
                     )
                         .Select(p => p.ProbeId.Value)
                         .ToList();
+
+                    foreach (var (wrap, wrapped) in ConditionRewriteWraps.Of(valueObject.Predicate))
+                    {
+                        (await valueObjectProbes.Query().Where(wrapped).ToListAsync(Ct))
+                            .Select(p => p.ProbeId.Value)
+                            .Should()
+                            .BeEquivalentTo(
+                                actual,
+                                "条件 {0} を {1} で包んでも同じ行を返すべき",
+                                valueObject.Predicate,
+                                wrap
+                            );
+                    }
 
                     if (Known.TryGetValue(id, out var valueObjectKnown))
                     {

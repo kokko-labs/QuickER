@@ -568,6 +568,10 @@ public static class TranslatorParityPredicateRows
         // 区切り「翻訳器」の行の値。値オブジェクトの手書きの部品（TranslatorParityVoFixtureManualImplementations）は、xy の == と
         // Equals(string)・group の Equals(GroupValue) が大文字小文字を無視し、ansi の Equals(object) は基底へ委ねるだけ（xy のシードは id 1 の a]b だけ、
         // group は g1・g10・Alicia、ansi は abc・??・?）
+        var voNameRange = new TranslatorParityBindingRange<Vo.NameValue?>(
+            Vo.NameValue.Create("A"),
+            Vo.NameValue.Create("M")
+        );
         var voXyUpper = Vo.XYValue.Create("A]B");
         Vo.XYValue? voXyNull = null;
         var voGroupUpper = Vo.GroupValue.Create("G1");
@@ -2903,6 +2907,15 @@ public static class TranslatorParityPredicateRows
                     x => x.Name != null && !(bool)x.Name!
                 ),
                 "4xt7"
+            ),
+            // 両端だけを列挙する型なので、値の IN へ書き換えると、間の値の行が黙って落ちる
+            Ledgered(
+                ValueObjectProbe(
+                    "vo-name-user-range-contains",
+                    "値オブジェクトの列を、利用者の範囲の型の自前の Contains で比べる",
+                    x => voNameRange.Contains(x.Name)
+                ),
+                "tl2"
             ),
             // ---- 利用者の拡張メソッドの Contains（大文字小文字を無視）と Queryable.Contains（5XTA4）----
             Ledgered(

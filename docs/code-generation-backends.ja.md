@@ -98,6 +98,13 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   `AddGeneratedEfCoreRepositories` は、渡した構成の後にこのインターセプターを DbContext のオプションへ足します。
   `DbContextOptions` を自分で組むときは、`AddInterceptors` で `SqlServerQueryParameterInterceptor.Instance` を足してください。
   ほかのプロバイダの接続には触れません
+- EF Core が SQL へ訳せない条件は、違う行を返すのではなく、EF Core の `InvalidOperationException`（"could not be translated"）で失敗します。
+  たとえば、比較器の `Equals`（`EqualityComparer<string>.Default.Equals(x.Name, value)` など）と `string.CompareOrdinal`、行の外の一覧のナビゲーションを条件の中で読む問い合わせです。
+  条件を演算子（`==` など）で書くか、一覧を先に変数へ入れてください。
+- MySQL と Oracle では、`EF.Parameter(list).Contains(x.Price)` を含む条件は、翻訳できないと知らせる `InvalidOperationException` になります：これらの DB の EF Core のプロバイダは、値の並びを 1 本のパラメータで送る形を持ちません。
+  `Select` の中に書いたときは、`InvalidCastException` になることがあります。
+  `EF.Parameter` で包まずに渡してください（`list.Contains(x.Price)`）。
+  Oracle では、`UseParameterizedCollectionMode` ですべての並びを 1 本のパラメータで送る構成にすると、`byte`・`sbyte`・`short`・`ushort`・`char` の列と比べる並びの `Any` と `All` も、翻訳できない例外になります。
 - SQL Server では、1 本のパラメータで送る値の並び（`EF.Parameter(list).Contains(x.Price)` と、`UseParameterizedCollectionMode` を構成したときのすべての並び）を、C# と同じに比べます。
   EF Core は値を 1 本の JSON のパラメータで送り、`OPENJSON` の `WITH` に列の型を書いて読むので、SQL Server は要素ごとに列の型へ変換します：列が持てない要素は丸められて別の行に当たるか変換で失敗し、`DateTimeKind.Local`・`DateTimeKind.Utc` の `DateTime` は、`datetime`・`smalldatetime` の列が読めない時差つきで書かれます。
   `SqlServerQueryParameterInterceptor` は、並びを含まれるかだけで読むとき（`Contains` とその否定）は列が持てない要素を JSON から外し（C# ではどの行にも当たりません）、`DateTime` の要素を時差を外して書き、Unicode でない列と比べる並びが ASCII の外の文字を持つときは同じ長さの Unicode の型（4,000 文字を超える型は `nvarchar(max)`）で読みます。

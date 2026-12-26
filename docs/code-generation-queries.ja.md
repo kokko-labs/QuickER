@@ -838,14 +838,17 @@ SQLite は `[Column]` を付けた手書きの `ulong` のプロパティ（と 
 エンティティとそのキーを読むと元の `ulong` に戻りますが、生 SQL の射影と単一値を `ulong` で読むと、負の数で保存された値を断ります。
 大小の比較（`x.Huge > value`）と、C# が `float`・`double` で行う比較・`Contains`（`x.Huge > 0.5`）は `NotSupportedException` で断ります。
 この列での並び替え（`OrderBy(x => x.Huge)`）は、C# と同じく符号なしの値の順に並べます。
+EF Core 版 Repository は、この列の大小の比較と並び替えを断ります（EF Core の SQLite プロバイダの制限）。
 `decimal` の列と比べる `long` の範囲を超える `ulong` の値は、その `decimal` として送り、SQLite は `REAL` として比べるので、2^64 の近くで下の桁だけが違う値は等しいとみなされます。
 
 > **既知の割り切り**：PostgreSQL と MySQL は日時をマイクロ秒までしか持たず、ドライバは比べる値のそれより細かい部分を落として送ります。
 > そのため 1 マイクロ秒より細かい端数を持つ `DateTime`・`DateTimeOffset`・`TimeSpan`（1 tick は 100 ナノ秒）は、マイクロ秒へ切り詰めた値として比べられ、C# では一致しない `x.At == value` が一致することがあります。
+> 列が NULL の行で `Select` の中の `x.At ?? value` が返す値も、マイクロ秒へ切り詰めた値になります。
 > SQL Server と Oracle は、それぞれの上限まで値の端数をそのまま持ち、C# と同じ答えになります。
 
 > **既知の割り切り**：PostgreSQL の EF Core 版 Repository は、`money` の列と比べる値を `money` で送り、`money` は小数を 2 桁だけ持ちます。
 > 小数が 3 桁以上の値は先に丸められるので、C# では一致しない `x.Price == 1.234m` が `1.23` を持つ行に一致します。
+> 列が NULL の行で `Select` の中の `x.Price ?? value` が返す値も、小数 2 桁へ丸めた値になります。
 > PostgreSQL には `money` と `numeric` の比較が無いので、値の型では送れません。
 > 小数が 2 桁以下の値は C# と同じ答えになります。
 > `money` の列と比べる値が `money` の範囲（±92,233,720,368,547,758.07）の外なら、Npgsql が束縛の時点で `OverflowException` を投げます（違う行は返しません）。

@@ -497,7 +497,7 @@ public static class TranslatorParityEfCoreGenerated
 /// <para>
 /// 値オブジェクトの列の行（述語の表の <see cref="ValueObjectProbePredicate"/>・値の束縛の生成の表の列の形 <c>value-object</c>）は、値オブジェクトの
 /// 演算子・Equals・コレクションの Contains を元の型のメソッドで書くので、引数の型だけでなく、式の中の型・メソッド・捕捉した値（値オブジェクトと、
-/// それを要素に持つ List・配列・HashSet・ImmutableArray・要素の型が object の並び）も写す。
+/// それを要素に持つ List・配列・HashSet・ImmutableArray・利用者の範囲の型・要素の型が object の並び）も写す。
 /// </para>
 /// <para>
 /// 捕捉した値（定数のフィールドの参照の連なり）は評価して写し、写した値は <see cref="TranslatorParityBindingBox{T}"/> のフィールドの参照に置く
@@ -926,6 +926,14 @@ public static class TranslatorParityValueObjectRetarget
                 }
 
                 return list;
+            }
+
+            if (definition == typeof(TranslatorParityBindingRange<>))
+            {
+                return Activator.CreateInstance(
+                    mappedType,
+                    [.. ((IEnumerable)value).Cast<object?>().Select(ConvertValue)]
+                );
             }
 
             if (definition == typeof(HashSet<>))

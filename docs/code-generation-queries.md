@@ -799,14 +799,17 @@ On SQLite, which stores a hand-written `ulong` property marked `[Column]` (or a 
 Reading the entity or its key turns the stored value back into the same `ulong`, while a raw SQL projection or single value read as a `ulong` refuses a value stored as a negative number.
 It refuses an ordering comparison (`x.Huge > value`) and a comparison or `Contains` that C# makes in `float` or `double` (`x.Huge > 0.5`) with a `NotSupportedException`.
 Sorting by such a column (`OrderBy(x => x.Huge)`) orders the rows by the unsigned value, as C# does.
+The EF Core Repository refuses an ordering comparison and sorting on such a column (a limitation of the EF Core SQLite provider).
 A `ulong` value beyond the range of `long` compared with a `decimal` column is sent as that `decimal`, which SQLite compares as a `REAL`, so values near 2^64 that differ only in their last digits compare as equal.
 
 > **Known limitation**: PostgreSQL and MySQL keep a date and time to the microsecond, and their drivers drop the part of a compared value finer than that before sending it.
 > A `DateTime`, `DateTimeOffset`, or `TimeSpan` with a fraction finer than a microsecond (a tick is 100 nanoseconds) therefore compares as the value cut to the microsecond, so `x.At == value` can hold where C# says no.
+> On a row whose column is NULL, `x.At ?? value` inside a `Select` also returns the value cut to the microsecond.
 > SQL Server and Oracle keep as many fractional digits as the value has, up to their own limits, and compare as C# does.
 
 > **Known limitation**: on the EF Core Repository on PostgreSQL, a value compared with a `money` column is sent as `money`, which keeps two fractional digits.
 > A compared value with more fractional digits is rounded first, so `x.Price == 1.234m` matches a row that holds `1.23`, where C# says no.
+> On a row whose column is NULL, `x.Price ?? value` inside a `Select` also returns the value rounded to two fractional digits.
 > PostgreSQL has no comparison between `money` and `numeric`, so the value cannot be sent with its own type.
 > A value with two fractional digits or fewer compares as C# does.
 > A value outside the range of `money` (±92,233,720,368,547,758.07) makes Npgsql throw `OverflowException` when it binds the value, so the query fails instead of returning different rows.

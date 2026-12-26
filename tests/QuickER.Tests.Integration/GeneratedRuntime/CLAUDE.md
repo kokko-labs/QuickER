@@ -10,6 +10,7 @@
 
 - テストのクラスを足す・機能 × 実装先の空きを直す・列の型 × 列の役割を動かす段を直す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md`
 - 条件式・値の束縛の行を足す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.value-binding.md`
+- 条件の書き方（同じ意味の別の形）・列の型・使う場所を足す、条件式の C# との違いを宣言する：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.condition-rewrites.md`
 - 保存・取得の実装先どうしの一致（手・水準・シナリオ・比べ方の例外）を直す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.backend-parity.md`
 - 同期のシナリオ・操作・割り込みの点・構成の行列・差分ソースの固有のテスト（版なしの表のキー順ページングなど）を足す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-scenarios.md` → 期待と網羅は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-model.md`、判定の照合は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`
 - 同期のモデル（乱数の列・網羅の行・表明）を直す：`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-model.md` → `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-judge.md`、転送（HTTP・実 SQL Server）の種の取り方は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-scenarios.md`
@@ -36,6 +37,21 @@
 
 ### 値の束縛の生成の表
 - **値の束縛の生成の表の既知の失敗は、行を手で並べず、docs の割り切りか直す前の製品の振る舞いを C# へ写した変え方を同じシードへ当て、C# の答えが変わる行として決める（値に依らず必ず例外になる形は形だけで決める）**。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.value-binding.md`「値の束縛の生成の表」
+
+### 条件の言い換えの総当たり
+- **同じ意味の条件の別の書き方は、規則で機械的に作って全部の実装先へ流し、書き換える前の条件を C# で当てた答えと比べる。違う組は宣言へ載せて 2 方向に照合し、割り切りは docs に書いた違いだけにする**：書き方を 1 本ずつ手で足すと、隣の列・演算子・使う場所で違う行を返す形が残る。docs に無い違いを割り切りにすると、不具合が緑のまま隠れる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.condition-rewrites.md`「条件の言い換えの総当たり」
+
+#### 足す場所
+- **条件の書き方の不具合は、単発の述語を足さず、総当たりの規則・列・値・使う場所のどれかの水準へ足す**：述語 1 本だと、同じ書き方が隣の列・演算子・実装先で違う行を返しても見えない。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.condition-rewrites.md`「足す場所」
+
+#### C# と違う組の宣言
+- **C# と違う組は、直す区切りか docs の節を持つ宣言にし、違う答えは DB の比べ方を写した予測で決め、断る形の割り切りは書き方だけを外した対照で確かめる**：行を手で並べるか対照を外すと、別の原因の失敗と、直って要らなくなった宣言が隠れる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.condition-rewrites.md`「C# と違う組の宣言」
+
+#### 普段と夜間
+- **使う場所の組を夜間へ回す実装先でも、普段に、使う場所 × 規則の族の代表を残す**：丸ごと夜間へ移すと、並べ替え・射影・`DELETE` だけの退行を普段に見なくなる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.condition-rewrites.md`「普段と夜間」
+
+#### EF Core 版の表
+- **手書きの DbContext は同じ図から生成したものと同じに保ち、列の型を書き直すのは MySQL と Oracle の小数秒の桁と `sbyte` だけにする**：食い違うと、利用者に届かない構成の答えを確かめることになり、書き直さないとシードの値が保存で変わる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.condition-rewrites.md`「EF Core 版の表」
 
 ### 簡易 DSL の総当たりの EF Core だけの方言
 - **PostgreSQL・MySQL・Oracle の簡易 DSL の総当たりは、`DslFuzzBackend.Exclusive` で開いてから閉じるまでを 1 本にする**：実装先は単位ごとにコンテナの 1 つのスキーマを空にして DDL を当てる。→ `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.value-binding.md`「簡易 DSL の総当たりの EF Core だけの方言」

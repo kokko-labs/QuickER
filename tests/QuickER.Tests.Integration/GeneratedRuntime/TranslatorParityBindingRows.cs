@@ -172,6 +172,35 @@ public sealed class TranslatorParityBindingBox<T>(T value)
     public readonly T Value = value;
 }
 
+/// <summary>両端の値だけを列挙し、自前の <c>Contains</c> は間の値にも真を返す、利用者の範囲の型（序数で比べる文字列の値オブジェクト）</summary>
+/// <typeparam name="T">値オブジェクトの型</typeparam>
+/// <param name="first">始まり</param>
+/// <param name="last">終わり</param>
+public sealed class TranslatorParityBindingRange<T>(T first, T last) : IEnumerable<T>
+{
+    /// <summary>範囲の中の値か</summary>
+    /// <param name="item">値</param>
+    public bool Contains(T item) =>
+        TextOf(item) is { } text
+        && string.CompareOrdinal(TextOf(first), text) <= 0
+        && string.CompareOrdinal(text, TextOf(last)) <= 0;
+
+    /// <inheritdoc />
+    public IEnumerator<T> GetEnumerator()
+    {
+        yield return first;
+        yield return last;
+    }
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() =>
+        GetEnumerator();
+
+    private static string? TextOf(T item) =>
+        TranslatorParityValueObjectRetarget.TryUnderlying(item, out var text)
+            ? (string?)text
+            : null;
+}
+
 /// <summary>述語の値の側に置く「メソッド呼び出し」（行に依らない呼び出し。式の木の評価を通る）</summary>
 public static class TranslatorParityBindingValues
 {

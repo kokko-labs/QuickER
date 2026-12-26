@@ -66,6 +66,7 @@
 | `ComputedColumn` | 担当 | 担当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 空き（きっかけ待ち） |
 | `IdentityColumn` | 担当 | 非該当 | 担当 | 非該当 | 担当 | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 非該当 | 担当（サーバー：EF Core SQL Server） |
 | `ColumnTypeRole` | 空き（きっかけ待ち） | 担当（作らない形 3） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 4） | 空き（きっかけ待ち） | 空き（きっかけ待ち） | 担当（作らない形 1） | 空き（きっかけ待ち） |
+| `ConditionRewrite` | 担当（作らない形 4） | 担当（作らない形 3） | 担当（作らない形 3） | 担当（作らない形 3） | 担当（作らない形 3） | 担当（作らない形 3） | 担当（作らない形 3） | 担当（作らない形 3） | 非該当 |
 | `SyncSupport` | 担当（作らない形 21・Pending 2） | 担当（作らない形 18・Pending 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQL Server・QuickER 版 SQLite・リポジトリなし／作らない形 19・Pending 2） |
 | `SyncRefresh` | 担当（作らない形 2） | 担当（作らない形 2） | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 非該当 | 担当（サーバー：QuickER 版 SQLite／作らない形 2） |
 | `DialectPortability` | 非該当 | 非該当 | 空き（きっかけ待ち） | 担当 | 担当 | 担当 | 担当 | 非該当 | 非該当 |
@@ -530,6 +531,20 @@ IncludeGraph の edge-skip（自己参照ナビを展開しない）
 - EF Core Oracle：空き（きっかけ待ち）＝組の EF Core のモデルは図の方言のプロバイダで接続なしに組むが、実 DB では PostgreSQL だけを流す。ColumnTypeRoleRuntimeTestsBase の派生を 1 つ足せば流れる
 - インメモリ：担当＝`ColumnTypeRoleInMemoryRuntimeTests`。作らない形＝`ColumnTypeRoleCells/refused-by-generator`（Accepted）
 - リモート：空き（きっかけ待ち）＝転送の形（RemoteJson の往復）はどの組でも確かめるが、HTTP のサーバーとクライアントを通した操作は流していない。組ごとにサーバーを立てる派生が要る
+
+### `ConditionRewrite`
+
+同じ意味の条件を別の書き方（列の側の変換・値の出どころ・比べ方・一覧の作り方・混ぜ方）で書いても、列の型と使う場所のどれでも C# と同じ行が返ること
+
+- QuickER 版 SQL Server：担当＝`ConditionRewriteAdoSqlServerRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/unreadable-column-type`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- QuickER 版 SQLite：担当＝`ConditionRewriteAdoSqliteRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- EF Core SQL Server：担当＝`ConditionRewriteEfCoreSqlServerRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- EF Core SQLite：担当＝`ConditionRewriteEfCoreSqliteRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- EF Core PostgreSQL：担当＝`ConditionRewriteEfCorePostgreSqlRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- EF Core MySQL：担当＝`ConditionRewriteEfCoreMySqlRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- EF Core Oracle：担当＝`ConditionRewriteEfCoreOracleRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- インメモリ：担当＝`ConditionRewriteInMemoryRuntimeTests`。作らない形＝`ConditionRewriteCells/arithmetic-condition`（Accepted）・`ConditionRewriteCells/navigation-condition`（Accepted）・`ConditionRewriteCells/value-object-column`（Accepted）
+- リモート：非該当＝Query() はリモート面に無く、式木は転送されない
 
 ### `SyncSupport`
 

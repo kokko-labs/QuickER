@@ -82,6 +82,13 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   `AddGeneratedEfCoreRepositories` adds it to the DbContext options after your configuration.
   When you build `DbContextOptions` yourself, add `SqlServerQueryParameterInterceptor.Instance` with `AddInterceptors`.
   Connections of other providers are left untouched.
+- A condition that EF Core cannot translate to SQL fails with EF Core's `InvalidOperationException` ("could not be translated") instead of returning different rows.
+  Examples are the `Equals` of a comparer (such as `EqualityComparer<string>.Default.Equals(x.Name, value)`), `string.CompareOrdinal`, and a query inside the condition that reads a navigation of a list outside the row.
+  Write the condition with an operator (such as `==`), or put the list in a variable first.
+- On MySQL and Oracle, a condition that holds `EF.Parameter(list).Contains(x.Price)` throws an `InvalidOperationException` that says it could not be translated, because the EF Core providers for these databases have no way to send a list as one parameter.
+  Inside a `Select`, it can throw an `InvalidCastException` instead.
+  Pass the list without `EF.Parameter` (`list.Contains(x.Price)`).
+  On Oracle, when you configure `UseParameterizedCollectionMode` to send every list as one parameter, `Any` and `All` over a list compared with a `byte`, `sbyte`, `short`, `ushort`, or `char` column also fail to translate.
 - On SQL Server, a list sent as one parameter (`EF.Parameter(list).Contains(x.Price)`, or every list when you configure `UseParameterizedCollectionMode`) is compared as C# compares it.
   EF Core sends the values as one JSON parameter and reads them with `OPENJSON` `WITH` the column's type, so SQL Server converts each element to that type: an element the column cannot hold is rounded onto another row or fails to convert, and EF Core writes a `DateTime` of `DateTimeKind.Local` or `DateTimeKind.Utc` with an offset that a `datetime` or `smalldatetime` column cannot read.
   `SqlServerQueryParameterInterceptor` drops from the JSON the elements the column cannot hold when the list is only tested for membership (`Contains` or its negation; such an element matches no row in C#), writes a `DateTime` element without its offset, and reads a list compared with a non-Unicode column as the Unicode type of the same length (`nvarchar(max)` beyond 4,000 characters) when the list holds a character outside ASCII.
