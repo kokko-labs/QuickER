@@ -1,3 +1,5 @@
+using System;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
@@ -51,6 +53,9 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
     /// <summary>コンテナへの ADO.NET 接続文字列（<see cref="IsAvailable"/> が <c>true</c> のときのみ有効）</summary>
     public string ConnectionString { get; private set; } = string.Empty;
 
+    /// <summary>テストが共有する、データベースを作る入口（失敗の件数をコンテナごとに数える。Docker 不在時は <c>null</c>）</summary>
+    private SqlServerDatabaseCreation? _databaseCreation;
+
     /// <summary>コンテナを起動する。Docker 不在・起動失敗は握りつぶし <see cref="IsAvailable"/> を <c>false</c> にする</summary>
     public async ValueTask InitializeAsync()
     {
@@ -73,6 +78,7 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
                 TrustServerCertificate = true,
             };
             ConnectionString = b.ConnectionString;
+            _databaseCreation = NewDatabaseCreation();
             IsAvailable = true;
         }
         catch (Exception ex) when (!DockerRequirement.IsStrict)
@@ -134,6 +140,73 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
         await using var cmd = new SqlCommand(sql, conn);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
+
+    /// <summary>SQL Server のテスト用のデータベースを作る（失敗したら原因の記録を出力へ書き、元の例外を投げ直す）</summary>
+    /// <param name="database">データベースの名前</param>
+    /// <param name="collation">照合順序（省くとサーバーの既定）</param>
+    /// <param name="ct">取り消し</param>
+    public Task CreateDatabaseAsync(
+        string database,
+        string? collation = null,
+        CancellationToken ct = default
+    ) => _databaseCreation!.CreateAsync(database, collation, files: null, ct);
+
+    /// <summary>データベースがあるか</summary>
+    /// <param name="database">データベースの名前</param>
+    /// <param name="ct">取り消し</param>
+    public async Task<bool> DatabaseExistsAsync(string database, CancellationToken ct = default)
+    {
+        await using var conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = new SqlCommand("SELECT DB_ID(@name)", conn);
+        cmd.Parameters.AddWithValue("@name", database);
+
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is not (null or DBNull);
+    }
+
+    /// <summary>データベースを作る入口を新しく組む（このコンテナの記録の項目つき。失敗の件数は 0 から数える）</summary>
+    /// <remarks>入口の自己検査は、テストが共有する入口の件数を使わないよう、これで組んだものを使う。</remarks>
+    internal SqlServerDatabaseCreation NewDatabaseCreation() =>
+        new(
+            ConnectionString,
+            [
+                Shell(
+                    "errorlog: 17053",
+                    "grep -a -A 1 'Error: 17053' /var/opt/mssql/log/errorlog | tail -n 20"
+                ),
+                Shell("errorlog: last 40 lines", "tail -n 40 /var/opt/mssql/log/errorlog"),
+                Shell("data folder: free space (KB)", "df -Pk /var/opt/mssql/data"),
+                Shell("data folder: free inodes", "df -Pi /var/opt/mssql/data"),
+                Shell("data folder: size (KB)", "du -sk /var/opt/mssql/data"),
+                Shell("memory", "grep -E 'MemTotal|MemAvailable' /proc/meminfo"),
+                Shell("kernel", "uname -r"),
+                Scalar("databases", "SELECT COUNT(*) FROM sys.databases"),
+                Scalar("version", "SELECT @@VERSION"),
+            ]
+        );
+
+    /// <summary>コンテナの中でシェルの 1 行を流し、標準出力を返す（標準エラーがあれば後ろに足す）</summary>
+    internal async Task<string> ExecuteShellAsync(string command, CancellationToken ct)
+    {
+        var result = await _container!.ExecAsync(["sh", "-c", command], ct).ConfigureAwait(false);
+        return result.Stdout + result.Stderr;
+    }
+
+    /// <summary>コンテナの中のシェルの出力を読む項目</summary>
+    private SqlServerFailureProbe Shell(string label, string command) =>
+        new(label, ct => ExecuteShellAsync(command, ct));
+
+    /// <summary>サーバーへの問い合わせの 1 つの値を読む項目</summary>
+    private SqlServerFailureProbe Scalar(string label, string sql) =>
+        new(
+            label,
+            async ct =>
+            {
+                await using var conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+                await using var cmd = new SqlCommand(sql, conn);
+                var value = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+            }
+        );
 
     /// <summary>図から SQL Server 方言の DDL を生成してコンテナ上で実行する（テスト定番の 2 行を 1 行にまとめる糖衣）</summary>
     public Task ApplyDdlAsync(ErDiagram diagram, CancellationToken ct = default) =>

@@ -81,3 +81,16 @@
 - ガード：Oracle のコレクションの全テスト（リセットの読み取り）。直した後の 16 クラスの実行で、全セッションの最大は 48（599 回のリセット）。mutation 実証済み：
   - フィクスチャの文のキャッシュを戻すと、`NamedQueryDslConditionFuzzOracleRuntimeTests` の 2 単位目のリセットで赤（187/300・EF Core の SELECT を名指し）。
   - 製品の接続文字列の文のキャッシュを戻すと、`OracleSyncPlanFuzzTests` のリセットで赤（153/300・同期のスクリプトの PL/SQL とセットアップの INSERT を名指し）。
+
+## SQL Server のテストのデータベースの作成
+
+- 実コンテナの SQL Server にテスト用のデータベースを作るときは、`SqlServerContainerFixture.CreateDatabaseAsync`（中身は `tests/QuickER.Tests.Integration/SqlServerDatabaseCreation.cs`）を通す。`CREATE DATABASE` を含む文を直に流さない。前後の文（ある DB を消す・互換性レベルを変える）は別の呼び出しに分ける。
+  - ファイルの中身を埋める途中で書き込みに失敗すると、クライアントには 1802（`Some file names listed could not be created. Check related errors.`）だけが届く。原因（17053 と OS のエラー）はサーバーのエラーログにだけ残り、コンテナはテストの終わりに消える。
+- 入口は、失敗したときだけ、返ったエラーの全部・エラーログの 17053 の行と終わりの 40 行・データのフォルダの空きと inode と大きさ・メモリ・カーネルとサーバーの版・データベースの数を集めて書く。成功した作成には何も足さない。
+  - 元の例外はそのまま投げ直す。例外の型と文を結果として比べるテストがあるので、包まず、文にも足さない。待ち・やり直しも入れない（原因を隠す）。
+  - 項目は同時に読み、全部で 15 秒を上限にする。読めない項目は例外の型だけを書いて、ほかの項目を止めない。テストが取り消した作成は記録しない。
+  - 項目を集めるのはコンテナごとに 3 件目の失敗まで（`SqlServerDatabaseCreation.FullReports`）で、後は返ったエラーだけを書く。サーバーごと止まると、夜間は 1 つのテストだけで 500 件を超える作成が 2 件ずつ並んで続けて失敗し、1 件に 15 秒ずつ待つとジョブの上限を超える。
+  - 書き先は流れているテストの出力。テストの外（フィクスチャの初期化など）と終わったテストからは標準出力へ書く（実行が失敗したとき、`dotnet test` の要約に載る）。xunit の診断のメッセージは、設定しだいで黙って捨てられるので使わない。
+  - CI のログは公開されるので、接続文字列とパスワードを伏せ、エラーの `Server`（ホストとポート）は書かない。項目を足すときは、出る値の実物で確かめる。
+- ガード：`SourceRuleTests`（規則 `sqlserver-create-database-entry`）・`SqlServerDatabaseCreationTests`（Docker 不要：書き先・項目の失敗・伏せ字・元の例外）・`SqlServerDatabaseCreationContainerTests`（実コンテナ：返ったエラーと全項目・17053 の行・取り消し）。
+  - 規則は、文字列の式（連結・補間は 1 つの文にして）を読む。MySQL の文は、名前のバッククォートの引用か、MySQL のフィクスチャにしか無い `ExecuteAsRootAsync` の引数で見分ける。語そのものが変数や補間の穴にある形・`string.Concat` や `StringBuilder` で分けて組む形は拾わない。

@@ -778,7 +778,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
     {
         const string database = "quicker_parity_compat120";
         await _fixture.ExecuteAsync(
-            $"IF DB_ID(N'{database}') IS NOT NULL DROP DATABASE [{database}]; CREATE DATABASE [{database}]; ALTER DATABASE [{database}] SET COMPATIBILITY_LEVEL = 120;",
+            $"IF DB_ID(N'{database}') IS NOT NULL DROP DATABASE [{database}];",
+            Ct
+        );
+        await _fixture.CreateDatabaseAsync(database, ct: Ct);
+        await _fixture.ExecuteAsync(
+            $"ALTER DATABASE [{database}] SET COMPATIBILITY_LEVEL = 120;",
             Ct
         );
 

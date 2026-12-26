@@ -327,13 +327,13 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
     } = null!;
 
     /// <summary>コンテナに新しいデータベースを作り、図の DDL を当てる</summary>
-    /// <param name="masterConnectionString">コンテナの接続文字列</param>
+    /// <param name="fixture">コンテナ</param>
     /// <param name="faults">失敗の口</param>
     /// <param name="ct">取り消し</param>
     /// <param name="afterSchema">図の DDL の後に 1 文ずつ流す文（利用者のトリガーなど。省くと何も流さない）</param>
     /// <param name="beforeDrop">データベースを消す前にその接続文字列で呼ぶ処理（省くと何もしない）</param>
     public static async Task<SyncModelSqlServerServer> CreateAsync(
-        string masterConnectionString,
+        SqlServerContainerFixture fixture,
         SyncModelFaults faults,
         CancellationToken ct,
         IReadOnlyList<string>? afterSchema = null,
@@ -341,12 +341,12 @@ internal sealed class SyncModelSqlServerServer : ISyncModelServerRole
     )
     {
         var database = "model_" + Guid.NewGuid().ToString("N");
-        var server = new SyncModelSqlServerServer(masterConnectionString, database)
+        var server = new SyncModelSqlServerServer(fixture.ConnectionString, database)
         {
             _beforeDrop = beforeDrop,
         };
 
-        await ExecuteAsync(masterConnectionString, $"CREATE DATABASE [{database}]", ct);
+        await fixture.CreateDatabaseAsync(database, ct: ct);
         await ExecuteAsync(
             server._connectionString,
             new SqlServerDdlGenerator().Build(SyncModelFixtureDefinition.Build()),

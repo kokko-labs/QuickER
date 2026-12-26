@@ -126,7 +126,7 @@ public sealed class SyncSupportAdoSqlServerTriggerRuntimeTests(
         {
             CreateServer = async (faults, ct) =>
                 await SyncModelSqlServerServer.CreateAsync(
-                    fixture.ConnectionString,
+                    fixture,
                     faults,
                     ct,
                     TriggerDdl,

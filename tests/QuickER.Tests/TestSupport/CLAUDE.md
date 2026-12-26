@@ -17,7 +17,7 @@
 - GUI のテストを書く・直す（フォーカス・キー・マウスの入力・ウィンドウ）：`tests/QuickER.Tests/TestSupport/CLAUDE.gui-tests.md`
 - 外部変更の監視・アクティブ化の合図・エンジンの破棄を待つテストを書く：`tests/QuickER.Tests/TestSupport/CLAUDE.gui-tests.md`
 - 簡易 DSL の総当たりを直す：`tests/QuickER.Tests/TestSupport/CLAUDE.dsl-fuzz.md`
-- テストの一時フォルダ・保存先の差し替え・生成コードのコンパイル・2 つのツールホスト・DbContext・SQLite や Oracle の DB を使う：`tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`
+- テストの一時フォルダ・保存先の差し替え・生成コードのコンパイル・2 つのツールホスト・DbContext・SQLite や Oracle の DB を使う・SQL Server のデータベースを作る：`tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`
 - ソースの規則・照合の表・文言の表に行を足す・影響の地図を書き直す：`tests/QuickER.Tests/TestSupport/CLAUDE.source-guards.md`
 - 文字列を書き出す src を直す（カルチャ）：`tests/QuickER.Tests/TestSupport/CLAUDE.source-guards.md`
 - ワークフローのテストの手順・夜間の種の数や時間を直す：`tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`
@@ -122,6 +122,9 @@
 
 ### Oracle のコンテナの開いたカーソル
 - **Oracle のフィクスチャの接続は ODP.NET の文のキャッシュを使わず（`SelfTuning = false`）、`ResetSchemaAsync` はスキーマを空にする前に、ユーザーの全セッションの開いたカーソルが上限の半分以下であることを確かめる**：既定のキャッシュは違う文を流したプールのセッションに上限の約 12 手前までカーソルを溜め、後のテストのリセットがまれに ORA-01000 で落ちる（溜めたテストが分からない）。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「Oracle のコンテナの開いたカーソル」
+
+### SQL Server のテストのデータベースの作成
+- **SQL Server のテスト用のデータベースは `SqlServerContainerFixture.CreateDatabaseAsync` で作り、`CREATE DATABASE` を直に流さない。入口は失敗したときだけサーバーの中の記録を集めて出力へ書き、元の例外をそのまま投げ直す（待ち・やり直しを足さない）**：直に流すと、作成が 1802 だけで失敗したときに、原因がコンテナと一緒に消える。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「SQL Server のテストのデータベースの作成」
 
 ### 簡易 DSL の総当たり
 - **簡易 DSL の条件の意味は総当たり（`DslConditionFuzzTests`）で docs の意味と照合する。オラクル `DslFuzz.Evaluate` は docs の写しで、実装の挙動を写さない**：既知の失敗の一覧は空で保つ。網羅の単位 `DslFuzzUnits.Coverage` を種の前に流す。→ `tests/QuickER.Tests/TestSupport/CLAUDE.dsl-fuzz.md`「簡易 DSL の総当たり」

@@ -1189,6 +1189,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:direct-roslyn-parses` | tests/**/*.cs |
 | `rule:test-host-server-gc` | tests/QuickER.Tests/QuickER.Tests.csproj |
 | `rule:test-temp-folder-root-copies` | tests/**/*.cs |
+| `rule:sqlserver-create-database-entry` | tests/QuickER.Tests.Integration/**/*.cs |
 | `rule:value-edge-literal-copies` | 値を受ける部分（ValuePoolUseDeclarations）のテストのソース |
 | `rule:datagrid-row-edits` | src/**/*.xaml |
 | `rule:behavior-input-reads` | src/**/*.cs（除外 1 件） |
