@@ -1,0 +1,76 @@
+using QuickER.Tests.TestSupport.Engines;
+
+namespace QuickER.Tests.GeneratedFixture;
+
+/// <summary>EditModel の居場所の列の生成器（<see cref="PlFamilies"/>）が作らない形の宣言</summary>
+/// <remarks>
+/// 純粋なデータ（Engines の型と BCL だけを参照する）。因子で表せる形は、族が割り当てから列を作るときに同じ Id で外し、網羅しない組の一覧も
+/// その Id から作る。
+/// </remarks>
+internal static class EditModelPlaceNotGenerated
+{
+    /// <summary>作らない形の受け入れの根拠の範囲（EditModel の領域の範囲の全体）</summary>
+    private static readonly EvidenceScope WholeScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("build", ["display-build", "save-build"]),
+            ("caller", ["data-binding", "code"])
+        )
+    );
+
+    /// <summary>宣言</summary>
+    public static NotGeneratedDeclaration Declaration { get; } =
+        new(
+            nameof(PlFamilies),
+            [
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelPlaces"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelMoves"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelAccepts"),
+            ],
+            [
+                NotGenerated
+                    .Accepted(
+                        "accept-changes-after-later-change",
+                        "保存の後・受け入れの前に行を移すか、下の行を変えるか、削除をやめ、AcceptChanges で受け入れる",
+                        "AcceptChanges は保存の結果を見ずに全部を受け入れる（docs/code-generation-saving.md「Edit model save workflow」）ので、保存に"
+                            + "入っていない変更も確定する。店と画面の食い違いは仕様どおりで、判定役が表明する性質が成り立たない",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "view-list-accept-changes",
+                        "持ち主でない一覧（見せる一覧）の AcceptChanges を呼ぶ",
+                        "AcceptChanges は片づけでなく確定の口で、一覧にある行を保存を見ずに受け入れる（docs/code-generation-saving.md「Edit model save"
+                            + " workflow」）。保存していない変更が確定するのは仕様どおりで、店と画面の食い違いを判定役が言えない。片づけの口の"
+                            + " AcceptRemoved は片づけの水準に入れている",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "accept-changes-only-leaves-rows-below",
+                        "根だけを受け入れる AcceptChanges（includeChildren: false）の後に、根の下にある先の親を使い続ける",
+                        "includeChildren: false は受け入れを根の行だけに絞る引数で、根の下の親の挿入も削除も受け入れない。次の保存が同じ挿入をもう一度送るのは"
+                            + "仕様どおりで、店と状態の食い違いを判定役が言えない",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "accepted-deleted-root-is-unchanged",
+                        "列は作るが表明しない組：削除を保存した根へ AcceptChanges を呼んだ後の、その根 1 行が Unchanged であること",
+                        "AcceptChanges は保存を見ずにこのモデルを Unchanged にし、削除を保存した根も Unchanged になる（docs/code-generation-saving.md「Edit model"
+                            + " save workflow」）。外すのは根の 1 行の Unchanged だけで、根のほかの状態・根の下の行・次の保存の結果はどれも表明する。当たった列の数は"
+                            + "テストの出力に出す",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+            ]
+        )
+        {
+            Area = "editmodel",
+            Matrix = NotGeneratedMatrix.Outside(
+                "EditModel の居場所の列の総当たりは QuickER.Tests の生成フィクスチャを DB なしで流し、行列のセル（Integration のランタイムのテストのクラスの担当）を受け持たない"
+            ),
+        };
+}

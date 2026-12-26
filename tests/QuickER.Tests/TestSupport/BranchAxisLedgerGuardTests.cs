@@ -89,7 +89,7 @@ public sealed class BranchAxisLedgerGuardTests
     }
 
     [Fact(
-        DisplayName = "[台帳] QuickER.Tests で照らす照らす先（EditModel の操作の列のエンジンとシナリオの表）は実在し、入れる水準を範囲で作る・流す"
+        DisplayName = "[台帳] QuickER.Tests で照らす照らす先（EditModel の操作の列と居場所の列のエンジン・シナリオの表）は実在し、入れる水準を範囲で作る・流す"
     )]
     public void LevelTargets_InQuickErTests_AreCreatedOnRange()
     {
@@ -155,6 +155,9 @@ public sealed class BranchAxisLedgerGuardTests
                             )
                         )
                 ),
+                [BranchAxisLedgerEntries.EditModelPlacesTable] = PlaceTable(PlFamilies.Owners),
+                [BranchAxisLedgerEntries.EditModelMovesTable] = PlaceTable(PlFamilies.Moves),
+                [BranchAxisLedgerEntries.EditModelAcceptsTable] = PlaceTable(PlFamilies.Accepts),
             },
             new Dictionary<string, IReadOnlyDictionary<string, IReadOnlySet<string>>>(
                 StringComparer.Ordinal
@@ -172,6 +175,24 @@ public sealed class BranchAxisLedgerGuardTests
             _ => false,
             (_, _) => false,
             ""
+        );
+    }
+
+    /// <summary>EditModel の居場所の列の族の、照らす先の表（作るかは、族が作る全部の列の割り当てで決める）</summary>
+    private static LedgerBoundTable PlaceTable(PlFamily family)
+    {
+        var assignments = new Lazy<IReadOnlyList<IReadOnlyDictionary<string, string>>>(() =>
+            [.. family.Scopes.SelectMany(family.Runs).Select(run => run.Assignment)]
+        );
+        return new(
+            family.Table,
+            [BranchAxisLedgerEntries.EditModelTarget],
+            (_, levels) =>
+                assignments.Value.Any(assignment =>
+                    levels.All(level =>
+                        assignment.TryGetValue(level.Key, out var value) && value == level.Value
+                    )
+                )
         );
     }
 

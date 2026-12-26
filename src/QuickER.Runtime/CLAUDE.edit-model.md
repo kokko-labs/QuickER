@@ -44,7 +44,9 @@
 - 親が変わった行は Updated にする（`CancelRemoval`・`SetParentModel`・`StaysElsewhere`）。印を付けないと、外部キーを直し忘れたとき、ほかに変更の無い保存は整合の検査の前に終わり、画面だけが移って何も知らされない。元の親へ戻した行は外す前の状態のまま。
 - 組み立ての後に移した行は、組み立てた場所の受け入れが決着させる（`src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」）。
 - 守っていない形：先に 1 対 1 の子の側を null にしてから別の親へ付けた行と、同じ親の 2 つの一覧の間の移動には Updated の印が付かない（外部キーを直せば、その編集で付く）。
-- ガード：`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`。mutation 実証済み。
+- 居場所の列（`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelAccepts`）が未修正として受けている形がある。親を持たない一覧に並べた行の持ち主の取り違え、消した親の下へ移した行の残り、直し忘れを断らない移動の順など。一覧は `EditModelPlaceKnownFailures`（項目ごとに起きること・当たる本数・集まりの要約値）で、直したら項目を消す。
+- 公開の口を足したら、`EditModelPlaceEntrances` に「手がある／状態を変えない（理由）／作らない（理由）」のどれか 1 つを宣言する。宣言の無い口・実在しない口・どの列も流さない手は赤（`EditModelPlaceEntranceTests`）。
+- ガード：`GeneratedRuntime/EditModelPlaces`（1 行を持つ一覧の作り方 × 外す手 2 つ × 片づけの全積）・`GeneratedRuntime/EditModelMoves`（移す入口 × 先の親の状態 × 時点 × 外部キー × 後の手の全積）・`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`。mutation 実証済み。
 
 ### 保存済みの行の主キー
 
