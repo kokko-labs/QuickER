@@ -88,6 +88,12 @@ internal static class RowBaselineTables
             BaselineTable.Of(ConnectivityFailure, ConnectivityFailureRows.Table),
             BaselineTable.Of(DatabaseConnectivity, DatabaseConnectivityRows.Table),
             BaselineTable.Of(DatabaseStatement, DatabaseStatementRows.Table),
+            // 条件の言い換えの規則・列・演算子・使う場所と、C# のソースに書いた条件
+            BaselineTable.LevelsOf(ConditionRewriteLevels, ConditionRewriteDimensions.Table),
+            new(
+                ConditionRewriteSourceRowTable,
+                [.. ConditionRewriteSourceRows.All.Select(row => new BaselineEntry(row.Id, null))]
+            ),
             // 同期のモデルの決定的なシナリオは手で書いたものだけ（割り込みの全積の生成は外す）
             new(
                 SyncModelScenarioTable,
@@ -99,6 +105,12 @@ internal static class RowBaselineTables
                 ]
             ),
         ];
+
+    /// <summary>条件の言い換えの次元表の水準の表の名前</summary>
+    public const string ConditionRewriteLevels = "ConditionRewriteDimensions.Levels";
+
+    /// <summary>条件の言い換えの、C# のソースに書いた条件の表の名前</summary>
+    public const string ConditionRewriteSourceRowTable = "ConditionRewriteSourceRows";
 
     /// <summary>同期のエンジンの決まった形の行の表の名前</summary>
     public const string SyncEngineFixed = "SyncEngineFixedRows";

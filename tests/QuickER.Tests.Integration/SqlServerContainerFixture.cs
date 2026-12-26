@@ -270,7 +270,7 @@ public sealed class SqlServerSecondContainerCollection
 }
 
 /// <summary>
-/// 簡易 DSL の総当たり（SQL Server）と、夜間に流れない小さい塊の決定的なシナリオ（実 SQL Server）のコレクション定義
+/// 簡易 DSL の総当たり・条件の言い換えの総当たり（SQL Server）と、夜間に流れない小さい塊の決定的なシナリオ（実 SQL Server）のコレクション定義
 /// （<see cref="SqlServerContainerCollection"/> と別の SQL Server のコンテナを持つ）
 /// </summary>
 /// <remarks>
@@ -286,14 +286,18 @@ public sealed class SqlServerSecondContainerCollection
 /// 約 6 分で終わった）、このコレクションには空きがある。2 つの SQL Server のコレクションのどちらに置いても、ジョブの終わりを押す。
 /// 世界ごとにデータベースを作るので、総当たりと同じくコンテナの状態を共有しない。
 /// </para>
+/// <para>
+/// 条件の言い換えの総当たりの 2 つのクラスは、行の始めに既定のデータベースのスキーマを捨てて（<see cref="SqlServerContainerFixture.ResetSchemaAsync"/>）
+/// 表を作り直す。既定のデータベースに表を置くのはこの 2 つだけで、同じコレクションのテストは 1 本ずつ流れるのでぶつからない。
+/// </para>
 /// </remarks>
 [CollectionDefinition(Name)]
 public sealed class SqlServerDslFuzzContainerCollection
     : ICollectionFixture<SqlServerContainerFixture>
 {
     /// <summary>
-    /// コレクション名（<c>NamedQueryDslConditionFuzzSqlServerRuntimeTests</c> と <c>SyncSupportAdoSqlServerSmallChunkRuntimeTests</c> の
-    /// <c>[Collection]</c> で参照する）
+    /// コレクション名（<c>NamedQueryDslConditionFuzzSqlServerRuntimeTests</c>・<c>SyncSupportAdoSqlServerSmallChunkRuntimeTests</c>・
+    /// <c>ConditionRewriteAdoSqlServerRuntimeTests</c>・<c>ConditionRewriteEfCoreSqlServerRuntimeTests</c> の <c>[Collection]</c> で参照する）
     /// </summary>
     public const string Name = "SQL Server DSL Fuzz";
 }

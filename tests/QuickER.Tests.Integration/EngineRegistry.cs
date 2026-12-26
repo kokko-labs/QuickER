@@ -33,5 +33,6 @@ internal static class EngineRegistry
         NameFuzzDdlRoundTripDimensions.Descriptor,
         DialectTypeRealDbDimensions.Descriptor,
         ColumnTypeRoleDimensions.Descriptor,
+        ConditionRewriteDimensions.Descriptor,
     ];
 }

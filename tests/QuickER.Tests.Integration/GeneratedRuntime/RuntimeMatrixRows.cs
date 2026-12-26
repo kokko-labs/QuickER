@@ -37,6 +37,7 @@ public static class RuntimeFeatures
     public const string ComputedColumn = nameof(ComputedColumn);
     public const string IdentityColumn = nameof(IdentityColumn);
     public const string ColumnTypeRole = nameof(ColumnTypeRole);
+    public const string ConditionRewrite = nameof(ConditionRewrite);
     public const string SyncSupport = nameof(SyncSupport);
     public const string SyncRefresh = nameof(SyncRefresh);
     public const string DialectPortability = nameof(DialectPortability);
@@ -515,6 +516,11 @@ public static class RuntimeMatrixRows
                 ),
                 RuntimeTarget.Remote
             )
+        ),
+        Row(
+            RuntimeFeatures.ConditionRewrite,
+            "同じ意味の条件を別の書き方（列の側の変換・値の出どころ・比べ方・一覧の作り方・混ぜ方）で書いても、列の型と使う場所のどれでも C# と同じ行が返ること",
+            On(NotApplicable(QueryNotRemote), RuntimeTarget.Remote)
         ),
         Row(
             RuntimeFeatures.SyncSupport,

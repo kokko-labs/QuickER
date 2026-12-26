@@ -127,6 +127,9 @@ public sealed class TranslatorParityEfCorePostgreSqlRuntimeTests(PostgreSqlConta
     protected override IReadOnlyDictionary<string, string> Known => KnownRows;
 
     /// <inheritdoc />
+    protected override bool RewritesUserRange => true;
+
+    /// <inheritdoc />
     protected override TranslatorParityEfCoreBinding Binding => Generated.Binding;
 
     /// <inheritdoc />

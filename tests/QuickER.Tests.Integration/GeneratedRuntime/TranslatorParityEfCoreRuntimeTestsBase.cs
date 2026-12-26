@@ -351,6 +351,17 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
     private const string UntranslatableUserContainsMethod =
         "EF Core は ICollection<T> でない利用者の型の自前の Contains を翻訳できずに断る（\"could not be translated\" の InvalidOperationException）。QuickER 版も答える型を名指しして断るので、黙って違う行を返す形ではない（区切り「QuickER 版の翻訳の取り残し」のフェーズ 3 で見た）";
 
+    /// <summary>値オブジェクトの列を、利用者の範囲の型の自前の Contains で比べる行</summary>
+    protected const string UserRangeRowId = "vo-name-user-range-contains";
+
+    /// <summary>利用者の範囲の型の自前の Contains を、値オブジェクトの列で値の IN へ書き換える実装先か（PostgreSQL の派生が真にする）</summary>
+    protected virtual bool RewritesUserRange => false;
+
+    private string UserRangeReason =>
+        RewritesUserRange
+            ? "値オブジェクトの列の Contains から NULL を外す PostgreSQL の書き換えが、受け手の型を見ずに利用者の Contains まで値の IN にし、両端の値だけの一致に変える（指摘 7FB8・Pending・区切り D（EF Core のモデル））"
+            : UntranslatableUserContainsMethod;
+
     private const string UntranslatableIgnoreCaseEquals =
         "EF Core は列どうしの大文字小文字を無視する string.Equals(string, StringComparison) を翻訳できずに断る（SQL Server・SQLite・PostgreSQL・Oracle は \"could not be translated\"、MySQL は COLLATE の式に型の対応が無い InvalidOperationException）。QuickER 版は LOWER どうしで比べる（EF Core 版だけの空き・黙って違う行を返す形ではない・QuickER 版を先にする方針のきっかけ待ち。区切り「QuickER 版の翻訳の取り残し」のフェーズ 2 で見つけた）";
 
@@ -388,6 +399,7 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         CommonKnown
             .Concat(ValueObjectOrderingKnown.Value)
             .Concat(ComparesTextIgnoringCase ? None : CaseSensitiveValueObjectUserCodeKnown)
+            .Append(new(UserRangeRowId, UserRangeReason))
             .Concat(Known)
             .Where(entry =>
                 entry.Value != TranslatorFixColumnOffsetConversion
@@ -688,7 +700,11 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         }
 
         // 断って割れると宣言した行は、例外にならずに答えを返したら（C# と割れていても）赤
-        if (KnownRefusalsOnly.Contains(id) || CommonRefusalsOnly.Contains(id))
+        if (
+            KnownRefusalsOnly.Contains(id)
+            || CommonRefusalsOnly.Contains(id)
+            || (id == UserRangeRowId && !RewritesUserRange)
+        )
         {
             Assert.Fail(
                 $"行 {id} は断って割れると宣言している（{AllKnown[id]}）のに、例外にならずに答えを返した（実際 [{string.Join(", ", actual)}]・C# [{string.Join(", ", expected)}]）"
@@ -1144,6 +1160,15 @@ public abstract class TranslatorParityEfCoreRuntimeTestsBase
         var actual = (await TranslatorParityEfCoreBinding.QueryAsync(repository, predicate, Ct))
             .Select(KeyOf)
             .ToList();
+
+        // 答えの変わらない形で包んでも、包む前と同じ行を返す（C# と割れる行も）
+        foreach (var (wrap, wrapped) in ConditionRewriteWraps.Of(predicate))
+        {
+            (await TranslatorParityEfCoreBinding.QueryAsync(repository, wrapped, Ct))
+                .Select(KeyOf)
+                .Should()
+                .BeEquivalentTo(actual, "行 {0} を {1} で包んでも同じ行を返すべき", id, wrap);
+        }
 
         return (expected, actual, predicate);
     }

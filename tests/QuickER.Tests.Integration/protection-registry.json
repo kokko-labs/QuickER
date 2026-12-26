@@ -469,6 +469,46 @@
         "src/QuickER.Runtime.EntityFrameworkCore",
         "src/QuickER.Runtime.InMemory"
       ]
+    },
+    {
+      "id": "GeneratedRuntime",
+      "part": "ConditionRewrites",
+      "title": "同じ意味の条件を機械で別の書き方へ書き換え、列の型・演算子・使う場所ごとに実装先の答えを C# の答えと比べる",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteTable.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteSets.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteSite.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteRules.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteSourceRows.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteCells.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteExpectation.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteDeclarations.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteRefusals.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteKnownFailures.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCoreDeclarations.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteContainerDeclarations.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteWraps.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCore.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteNotGenerated.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteDimensions.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteRuntimeTestsBase.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteInMemoryRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteAdoSqliteRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCoreSqliteRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteAdoSqlServerRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCoreSqlServerRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCorePostgreSqlRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCoreMySqlRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/ConditionRewriteEfCoreOracleRuntimeTests.cs",
+        "tests/QuickER.Tests.Integration/ConditionRewriteGridTests.cs"
+      ],
+      "covers": [
+        "src/QuickER.Runtime",
+        "src/QuickER.Runtime.Sqlite",
+        "src/QuickER.Runtime.SqlServer",
+        "src/QuickER.Runtime.InMemory",
+        "src/QuickER.Runtime.EntityFrameworkCore"
+      ]
     }
   ],
   "tables": [
