@@ -93,6 +93,13 @@ public class OracleSchemaImporter : ISchemaImporter
             .ConfigureAwait(false);
         await LoadDisabledConstraintsAsync(conn, tables, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
+        var unmodeledConstraints = await LoadUnmodeledConstraintsAsync(
+                conn,
+                tables,
+                commandTimeoutSeconds,
+                ct
+            )
+            .ConfigureAwait(false);
         var defaults = await LoadColumnAttributesAsync(
                 conn,
                 tables,
@@ -130,6 +137,7 @@ public class OracleSchemaImporter : ISchemaImporter
             ColumnDefaults = defaults,
             PrimaryKeyNames = primaryKeyNames,
             ForeignKeyBindings = bindings,
+            UnmodeledConstraints = unmodeledConstraints,
         };
     }
 
@@ -314,6 +322,32 @@ ORDER BY c.constraint_name";
 FROM user_constraints
 WHERE constraint_type IN ('P', 'U', 'R') AND status = 'DISABLED'
 ORDER BY constraint_name";
+
+    /// <summary>
+    /// 図に入らず、キー・列・表の文を断らせる制約を列挙するクエリ（自スキーマの DISABLE された制約と、ほかのスキーマの表が持つ自スキーマの
+    /// 表への外部キー。制約の列 1 本ごとに 1 行）
+    /// </summary>
+    /// <remarks>
+    /// ほかのスキーマの外部キーは、有効か無効かに依らず断らせる。その表への権限の無い利用者には <c>all_constraints</c> に出ない。
+    /// 参照先が自スキーマの外なら、参照先の表と列は NULL。
+    /// </remarks>
+    private const string UnmodeledConstraintsSql =
+        @"SELECT NULL AS owner, c.table_name, c.constraint_name, c.constraint_type, cc.column_name,
+    rc.table_name AS ref_table, rcc.column_name AS ref_column, cc.position
+FROM user_constraints c
+JOIN user_cons_columns cc ON cc.constraint_name = c.constraint_name
+LEFT JOIN user_constraints rc ON rc.constraint_name = c.r_constraint_name AND rc.owner = c.r_owner
+LEFT JOIN user_cons_columns rcc ON rcc.constraint_name = rc.constraint_name AND rcc.position = cc.position
+WHERE c.constraint_type IN ('P', 'U', 'R') AND c.status = 'DISABLED'
+UNION ALL
+SELECT c.owner, c.table_name, c.constraint_name, c.constraint_type, cc.column_name,
+    rc.table_name, rcc.column_name, cc.position
+FROM all_constraints c
+JOIN all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+JOIN user_constraints rc ON rc.constraint_name = c.r_constraint_name AND rc.owner = c.r_owner
+JOIN user_cons_columns rcc ON rcc.constraint_name = rc.constraint_name AND rcc.position = cc.position
+WHERE c.constraint_type = 'R' AND c.owner <> USER AND c.r_owner = USER
+ORDER BY 1, 2, 3, 8";
 
     /// <summary>テーブルコメントを取得するクエリ</summary>
     /// <remarks>COMMENT ON TABLE 未設定のテーブルは comments が NULL になるため、ここで除外する。</remarks>
@@ -615,6 +649,44 @@ ORDER BY constraint_name";
                 )
             );
         }
+    }
+
+    /// <summary>キー・列・表の文を断らせる、図に入らない制約を読み込む（同期の計画へだけ渡す）</summary>
+    private static async Task<IReadOnlyList<UnmodeledConstraint>> LoadUnmodeledConstraintsAsync(
+        OracleConnection conn,
+        Dictionary<string, SchemaTableEntry> tables,
+        int commandTimeoutSeconds,
+        CancellationToken ct
+    )
+    {
+        var builder = new UnmodeledConstraintBuilder(tables);
+
+        await using var cmd = DbCommands.Create(
+            conn,
+            UnmodeledConstraintsSql,
+            commandTimeoutSeconds
+        );
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            builder.Add(
+                reader.GetString(3) switch
+                {
+                    "P" => ConstraintNameKind.PrimaryKey,
+                    "U" => ConstraintNameKind.UniqueConstraint,
+                    _ => ConstraintNameKind.ForeignKey,
+                },
+                reader.IsDBNull(0) ? null : reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6)
+            );
+        }
+
+        return builder.Build();
     }
 
     /// <summary>user_constraints.constraint_type（P / U / R）を告知用の制約種類名へ変換する</summary>

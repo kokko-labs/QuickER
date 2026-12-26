@@ -236,6 +236,19 @@ public static class DdlEntranceRows
                 );
             }
 
+            // SQLite は型の無い列を作れるので断らない
+            if (dialect != DialectNames.Sqlite)
+            {
+                yield return new(
+                    $"refused-column-without-type-keeps-output-{dialect}",
+                    "型の無い列を持つ図では、どの入口も表と列を名指しして失敗を報告し、既にある出力先を変えない",
+                    dialect,
+                    WithColumnWithoutType,
+                    All,
+                    Refused: true
+                );
+            }
+
             // 図と同じ方言を、大文字と前後の空白を混ぜて明示しても、省いたときと 1 バイトも変わらず警告もしない
             yield return new(
                 $"same-explicit-provider-{dialect}",
@@ -668,6 +681,15 @@ public static class DdlEntranceRows
     {
         var diagram = TwoTables(dialect);
         diagram.Entities.Add(Table("empty"));
+
+        return diagram;
+    }
+
+    /// <summary>型の無い列を持つ図（型の無い列を作れない 4 方言の生成器が名指しして断る）</summary>
+    private static ErDiagram WithColumnWithoutType(string dialect)
+    {
+        var diagram = TwoTables(dialect);
+        diagram.Entities[0].Columns.Add(Column("memo", ""));
 
         return diagram;
     }

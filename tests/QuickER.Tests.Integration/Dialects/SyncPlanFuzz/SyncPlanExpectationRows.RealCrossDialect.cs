@@ -465,7 +465,7 @@ internal static partial class SyncPlanExpectationRows
                             dialect,
                             x =>
                             {
-                                if (!c.TransactionalDdl && c.AddNotNullColumnRequiresEmptyTable)
+                                if (dialect == DialectNames.Oracle)
                                 {
                                     x.Warnings.Exact(
                                         "ConstraintRebuildAroundRowDependentChange(rd_ac_child): fk_rd_ac (rd_ac_child.extra: ADD NOT NULL)"
@@ -506,7 +506,7 @@ internal static partial class SyncPlanExpectationRows
                                     x =>
                                     {
                                         // MySQL は型の暗黙の既定値で埋めて通す
-                                        if (!c.AddNotNullColumnRequiresEmptyTable)
+                                        if (dialect == DialectNames.MySql)
                                         {
                                             x.Outcome.Exact("committed");
                                             x.AfterDiff.Empty();

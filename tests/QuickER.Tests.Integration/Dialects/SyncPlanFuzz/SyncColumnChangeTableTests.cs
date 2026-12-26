@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AwesomeAssertions;
 using QuickER.Dialects;
+using QuickER.Provider;
 using QuickER.Tests.Provider;
 using QuickER.Tests.TestSupport.Engines;
 
@@ -88,6 +89,64 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
             .Concat(Declined(DialectNames.Oracle, NoSuchType, "no_such_type"))
             .ToDictionary(pair => pair.Key, pair => pair.Value);
 
+    /// <summary>どの値も入ると言い切れる変え方の行を持たない型（方言・型の名前 → 理由）</summary>
+    private static readonly IReadOnlyDictionary<(string Dialect, string Type), string> NeverWidens =
+        Declined(
+                DialectNames.MySql,
+                "いちばん広い型で、同じ種類に広げる先が無い",
+                "bigint",
+                "longtext",
+                "longblob",
+                "geometry"
+            )
+            .Concat(
+                Declined(DialectNames.MySql, "桁も長さも持たず、同じ種類に広げる先が無い", "year")
+            )
+            .Concat(
+                Declined(
+                    DialectNames.MySql,
+                    "使えない日付 0000-00-00 を持つ列は、桁を増やすだけの変更も断られる",
+                    "date",
+                    "datetime",
+                    "timestamp"
+                )
+            )
+            .Concat(
+                Declined(
+                    DialectNames.MySql,
+                    "取込は varchar と読むので、変える前の型にならない",
+                    "national varchar"
+                )
+            )
+            .Concat(
+                Declined(
+                    DialectNames.Oracle,
+                    "種類の違う型への変更は、行があるだけで断られる（ORA-01439）",
+                    "binary_float",
+                    "binary_double"
+                )
+            )
+            .Concat(
+                Declined(
+                    DialectNames.Oracle,
+                    "LOB と XMLTYPE は、型を書いた MODIFY が行の有無に依らず断られる",
+                    "clob",
+                    "nclob",
+                    "blob",
+                    "bfile",
+                    "xmltype"
+                )
+            )
+            .Concat(
+                Declined(
+                    DialectNames.Oracle,
+                    "行の住所で、長さを伸ばす変更は測っていないので言い切らない",
+                    "rowid",
+                    "urowid"
+                )
+            )
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+
     /// <summary>型の表が、知らない型の扱いを確かめるための名前の理由</summary>
     private const string NoSuchType =
         "どの DB にも無い名前。型の表が、知らない型の扱いを確かめるために持つ";
@@ -159,6 +218,45 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
         NotGeneratedGuard.Verify("列の変更の総当たりの行の宣言が食い違う", problems);
     }
 
+    [Fact(
+        DisplayName = "[列の変更の総当たり] 行のある型は、どの値も入る変え方の行（値つき）か、広げる先の無い理由のちょうど一方を持つ"
+    )]
+    public void Types_DeclareWhetherTheyWiden()
+    {
+        var problems = new List<string>();
+
+        foreach (var dialect in new[] { DialectNames.MySql, DialectNames.Oracle })
+        {
+            var rows = SyncColumnChangeRows.For(dialect).ToList();
+            var types = rows.SelectMany(row => new[] { row.From, row.To })
+                .Where(type => type.Length > 0)
+                .Select(SyncColumnChangeRows.TypeName)
+                .ToHashSet(StringComparer.Ordinal);
+            var widened = rows.Where(row => row.AcceptsEveryValue && row.Values.Count > 0)
+                .Select(row => SyncColumnChangeRows.TypeName(row.From))
+                .ToHashSet(StringComparer.Ordinal);
+            var never = NeverWidens
+                .Keys.Where(key => key.Dialect == dialect)
+                .Select(key => key.Type)
+                .ToHashSet(StringComparer.Ordinal);
+
+            problems.AddRange(
+                types
+                    .Where(type => !widened.Contains(type) && !never.Contains(type))
+                    .Select(type => $"{dialect} {type}: 広げる行も、広げる先の無い理由も無い")
+            );
+            problems.AddRange(
+                never
+                    .Where(type => widened.Contains(type) || !types.Contains(type))
+                    .Select(type =>
+                        $"{dialect} {type}: 広げる先の無い型に載っているが、広げる行があるか、どの行にも無い"
+                    )
+            );
+        }
+
+        NotGeneratedGuard.Verify("型を広げるかの答えが食い違う", problems);
+    }
+
     [Fact(DisplayName = "[列の変更の総当たり] 行の宣言は、変え方と結果に合う欄だけを持つ")]
     public void Rows_AreWellFormed()
     {
@@ -189,6 +287,111 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
                 problems.Add($"{row.Id}: {what}が、変え方か結果に合わない");
             }
         }
+    }
+
+    [Fact(
+        DisplayName = "[列の変更の総当たり] 計画は、DB が行のせいで断る変更の前後で外す外部キーを名指しし、必ず通る変更では名指ししない"
+    )]
+    public void Plan_AnnouncesExactlyTheRefusableChanges()
+    {
+        var problems = new List<string>();
+        var checkedRows = new Dictionary<(string Dialect, bool Announces), int>();
+        SyncPlanFuzzDialect[] dialects =
+        [
+            new MySqlSyncPlanFuzzDialect(null!),
+            new OracleSyncPlanFuzzDialect(null!),
+        ];
+
+        foreach (var dialect in dialects)
+        {
+            foreach (var row in SyncColumnChangeRows.For(dialect.Name))
+            {
+                if (row.PlanAnnounces is not { } expected)
+                {
+                    continue;
+                }
+
+                checkedRows[(row.Dialect, expected)] =
+                    checkedRows.GetValueOrDefault((row.Dialect, expected)) + 1;
+
+                // 外部キーを付け直さない行も、付け直す同期に置いて判定だけを見る
+                var named = AnnouncedAroundChange(dialect, row with { RebuildsForeignKey = true });
+
+                if (named.Count > 0 != expected)
+                {
+                    problems.Add(
+                        $"{row.Id} ({row.From} -> {row.To}): expected {(expected ? "a warning that names" : "no warning about")} {SyncColumnChangeCase.ForeignKey}, got [{string.Join(" | ", named)}]"
+                    );
+                }
+            }
+        }
+
+        foreach (var (key, count) in checkedRows)
+        {
+            output.WriteLine($"{key.Dialect} announces={key.Announces}: {count} 行");
+        }
+
+        // 照らさない行は、漏れも余計な警告も赤にならないので、数と名前を出す
+        foreach (
+            var group in dialects
+                .SelectMany(dialect => SyncColumnChangeRows.For(dialect.Name))
+                .Where(row => row.PlanAnnounces is null)
+                .GroupBy(row => (row.Dialect, row.UnjudgedReason))
+        )
+        {
+            output.WriteLine(
+                $"{group.Key.Dialect} not judged: {group.Count()} 行 {group.Key.UnjudgedReason}: {string.Join(", ", group.Select(row => row.Id))}"
+            );
+        }
+
+        checkedRows.Should().HaveCount(dialects.Length * 2, "どの方言も、両向きの行を持つ");
+        NotGeneratedGuard.Verify("計画の名指しが、行に書いた実 DB の答えと食い違う", problems);
+    }
+
+    /// <summary>行の変更と外部キーの付け直しを一緒に選んだ計画の、その外部キーの前後の名指し</summary>
+    private static List<string> AnnouncedAroundChange(
+        SyncPlanFuzzDialect dialect,
+        SyncColumnChangeRow row
+    )
+    {
+        var capabilities = dialect.Provider.SyncCapabilities;
+        var testCase = new SyncColumnChangeCase(row, dialect);
+        var (live, target) = (testCase.BuildLiveDiagram(), testCase.BuildLiveDiagram());
+        testCase.Mutate(target.Entities, target.Relationships, new FuzzLiveSchema());
+        var diff = new SchemaDiffService().Compute(
+            live.Entities,
+            live.Relationships,
+            target.Entities,
+            target.Relationships,
+            capabilities
+        );
+        testCase.Select(diff.Items);
+
+        return
+        [
+            .. new SyncPlanner()
+                .BuildPlan(
+                    diff.Items.Where(item => item.IsSelected),
+                    capabilities,
+                    new SyncPlanContext
+                    {
+                        LiveEntities = live.Entities,
+                        LiveRelationships = live.Relationships,
+                    }
+                )
+                .Warnings.Where(warning =>
+                    warning.Kind
+                        is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
+                            or SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
+                            or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
+                            or SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
+                    && warning.Detail.StartsWith(
+                        SyncColumnChangeCase.ForeignKey + " ",
+                        StringComparison.Ordinal
+                    )
+                )
+                .Select(warning => $"{warning.Kind}: {warning.Detail}"),
+        ];
     }
 
     /// <summary>方言の型の表の、表記を入力にする行に出る型の名前</summary>

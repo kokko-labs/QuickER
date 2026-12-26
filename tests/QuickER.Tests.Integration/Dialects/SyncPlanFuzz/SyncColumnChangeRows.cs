@@ -36,7 +36,10 @@ internal static partial class SyncColumnChangeRows
                     null,
                     $"{row.Dialect} の列の変更：{row.Change} {row.From} {row.Attributes} → {row.To}",
                     row
-                ))
+                )
+                {
+                    Tag = row.LedgerItem is { } item ? RowTag.Ledger(item) : null,
+                })
         );
 
     /// <summary>方言の行</summary>
@@ -118,6 +121,14 @@ internal static partial class SyncColumnChangeRows
             Data = rows.Length == 0 ? ColumnData.None : ColumnData.Fits,
         };
 
+    /// <summary>どの値も入るが、計画は証明しない型の種類の変更にする</summary>
+    private static SyncColumnChangeRow FitsWithoutProof(this SyncColumnChangeRow row) =>
+        row with
+        {
+            FitsEveryValue = true,
+            PlanMayOverWarn = true,
+        };
+
     /// <summary>DB が断る形にする</summary>
     /// <param name="row">行</param>
     /// <param name="error">エラーの文の断片</param>
@@ -196,7 +207,7 @@ internal static partial class SyncColumnChangeRows
     private static partial Regex ArgumentsPattern();
 
     [GeneratedRegex(
-        @"\b(unsigned|signed|zerofill|character set [a-z0-9]+|collate [a-z0-9_]+)\b",
+        $@"\b({UnknownWord}|unsigned|signed|zerofill|character set [a-z0-9]+|collate [a-z0-9_]+)\b",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex ModifiersPattern();

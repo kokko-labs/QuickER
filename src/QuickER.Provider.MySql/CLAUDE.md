@@ -12,6 +12,8 @@
 - 接続先 DB に無い表を参照する外部キー（`FOREIGN_KEY_CHECKS = 0` で作った・参照先を後から落とした）も `ForeignKeyOutsideScope`（Detail＝`スキーマ.テーブル`）で告げる。
   - 判定は「テーブル辞書に辞書の照合でも無い」。衝突して捨てた表への参照は辞書の照合では見つかるので告げず（`TableNameCollision` が告げる）、子が捨てた表なら告げない。
 - ドットを含む表への参照は、外した表の集合を外部キーの読み込みへ渡して `ForeignKeyToExcludedTable` で告げる。
+- 逆向き（ほかのデータベースの表が、接続先の DB の表を参照する外部キー）は、`InboundForeignKeysSql` で列まで読んで計画へ渡す。計画は、その外部キーに断られる変更を外して名指しする（`src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」）。
+  - 子の表への権限の無い利用者には `information_schema` に行が出ないので、計画は名指しできない（docs に明記）。
 - 固定は `MySqlImportFidelityIntegrationTests` の `Import_ForeignKeyToMissingTable_IsExcludedWithWarning`／`Import_ForeignKeyToCollidedTable_IsNotReportedAsMissing`。mutation 実証済み。
 
 ### 表と制約の読み方
@@ -38,7 +40,8 @@
 ### 型カタログと型マッパー
 
 - `TryFormat` の上限：char／binary 255・varchar 16,383（`utf8mb4` の文字数）・varbinary 65,532・小数秒の精度 6・decimal の精度 65 とスケール 30。
-  - 行全体の上限 65,535 バイトは判定しない（ほかの列との合計で決まるので適用のときに MySQL が判定する。`id int` が並ぶだけで `varchar(16383)` も断られる＝実測）。
+  - `bit` の上限（64）は確かめない（`bit(65)` は書き出せて、適用のときに MySQL が断る）。
+  - 行全体の上限 65,535 バイトは、DDL の書き出しと型カタログでは判定しない（ほかの列との合計で決まるので適用のときに MySQL が判定する。同期の計画は「長さの上限と行の写し直し」のとおり名指しする。`id int` が並ぶだけで `varchar(16383)` も断られる＝実測）。
 - 負のスケールは書き出さない（`ERROR 1064`）。長さを要する型の長さ無しは書き出さない（構文エラー）。固定長の長さ無しを `(max)` 扱いにすると `longtext` に化ける。
 - 精度なしの Decimal は書き出さない。素の `decimal`／`numeric` は (10,0) と読む。
 - パラメータの型解決では上限の判定だけを外す（`TryFormatParameterType`）。
@@ -115,6 +118,24 @@
   - 付けないと、別の DB に同じ名前の表が在ればその表を黙って参照する。DB を選んでいない接続では必ず失敗させる。
 - 固定はほかに、実 MySQL の行 `realdb-mysql-support-index-*`・`realdb-mysql-pk-move-auto-increment-under-*`（台帳の項目 `m7-su1`）と `realdb-mysql-other-database-*`・DDL の表の行 `ddl-fk-only-child-schema-qualified-mysql`・`ddl-fk-other-schema-qualified-pairs-stay-plain-mysql`（台帳の項目 `m7-ub7`）。
 - 固定は `MySqlSyncScriptBuilderTests`（`DropForeignKey_RechecksLeftoverIndexAfterLaterDropOnSameTable` ほか）と実 MySQL の行（`realdb-mysql-fk-two-on-same-columns-reorder-referenced-pk-rebuilds-both`・`realdb-mysql-fk-drop-keeps-index-used-by-other-fk`・`realdb-mysql-uq-drop-supporting-fk-keeps-fk`・`realdb-mysql-fk-string-length-change-one-end-keeps-fk`）。mutation 実証済み。
+
+### 型を広げる変更と足す列
+
+- どの値も入ると言い切る型の変更は `MySqlTypeWidening.Widens`（計画の扱いは `src/QuickER.Provider/CLAUDE.sync-keys.md`「型を広げると言い切る証明」）。符号の有無・`enum` と `set` の選択肢の削除・文字集合を変えうる指定・知らない語の付いた型は言い切らない。
+- `date`・`datetime`・`timestamp` の型の変更は、桁を増やすだけでも言い切らない（0000-00-00 の行があると 1292）。
+- 行のある表へ足した既定値の無い NOT NULL の列は、型で割れる（`MySqlTypeWidening.FillOfAddedNotNullColumn`）：`date`・`datetime`・空間の型は断られ、`timestamp` は 0000-00-00 00:00:00 で埋まり、ほかは暗黙の既定値で埋まる。
+- 固定は列の変更の総当たりの行（`SyncColumnChangeRows.Boundaries.cs`）と期待の行 `plan-filled-timestamp-*`。
+
+### 長さの上限と行の写し直し
+
+- MySQL が断る 2 つの形を、同期の計画へ宣言する（`SyncDialectCapabilities.LengthLimits`＝`MySqlLengthLimits.Declaration`・`RevalidatesOnRowCopy`＝`MySqlProvider`）。計画の扱いは `src/QuickER.Provider/CLAUDE.sync-keys.md`「既存の行で断られうる文の名指し」。
+- 長さの上限：索引のキーは列の合計 3,072 バイト（1071）・1 行は列の合計 65,535 バイト（1118）。行が無い表でも断られる（MySQL 8.4 と 8.0 の実測）。
+  - 1 行の上限と 1 文字の最大のバイト数（4）は `MySqlTypeCatalog` の定数が持ち、型カタログの上限（varbinary 65,532・varchar 16,383）もそこから求める。文字集合が書かれていない列は、取込の列の最大バイト数で割って 1 文字のバイト数を求め、事実が無ければ 4 とみなす。
+  - 1 行の合計は `char`・`varchar`・`binary`・`varbinary` だけを数える。数・日時・長さの頭・NULL の印は数えないので、上限の近くでは名指しせずに断られる（残る穴）。
+  - 残る穴はほかに、取込が持ち帰らない一意でない索引の長さと、行の形式が REDUNDANT・COMPACT の表の上限（767 バイト）。
+- 行の写し直し：日付の列（`date`・`datetime`・`timestamp`）に使えない値 0000-00-00 がある表では、その場で済まない列の変更・外部キーの追加（子の表だけ）・主キーの解除が断られる（1292）。主キーと一意制約の追加・一意制約の削除は通る（MySQL 8.4 と 8.0 の実測）。
+- 壊すと：断られた文より前で外した外部キー・主キーが、名指しされずに消えたまま残る。
+- ガード：期待の行 `plan-index-key-*`・`plan-copied-dates-*`（計画の段と実 MySQL の段）。
 
 ### SET DEFAULT
 

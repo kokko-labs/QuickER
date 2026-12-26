@@ -561,6 +561,17 @@ internal abstract partial class SyncPlanFuzzDialect
     public static bool RefusesDropOfComputedSource(string dialect) =>
         dialect is not DialectNames.Sqlite;
 
+    /// <summary>既定値の無い NOT NULL の列の追加を、行のある表で DB が断るか（静的な規則 R10）</summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <param name="type">足す列の型</param>
+    /// <remarks>
+    /// 出典は列の変更の総当たりの実測の行。MySQL だけは型で割れ、<c>date</c>・<c>datetime</c>・<c>geometry</c> を断り（行
+    /// <c>mysql-add-date</c>・<c>mysql-add-datetime</c>・<c>mysql-add-geometry</c>）、ほかの型は埋めて通す。
+    /// </remarks>
+    public static bool RefusesAddedNotNullColumn(string dialect, string type) =>
+        dialect is not DialectNames.MySql
+        || type.Split('(')[0].Trim().ToLowerInvariant() is "date" or "datetime" or "geometry";
+
     /// <summary>計算列への ALTER COLUMN を DB が断るか（静的な規則 R14）</summary>
     /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
     /// <remarks>

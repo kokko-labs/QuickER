@@ -38,6 +38,7 @@ internal static partial class SyncColumnChangeRows
             .. OracleConvertRows(),
             .. OracleNullabilityRows(),
             .. OracleAddRows(),
+            .. OracleBoundaryRows(),
         ];
 
     /// <summary>列の形（説明は注釈の文だけなので、型を書き直す NULL の可否を主に流す）</summary>
@@ -170,23 +171,23 @@ internal static partial class SyncColumnChangeRows
         return
         [
             .. (
-                TypeChange(ora, widen, "number", "NUMBER(8,2)", "NUMBER(10,2)", "2.25") with
+                TypeChange(ora, widen, "number", "NUMBER(8,2)", "NUMBER(10,2)", "999999.99") with
                 {
                     Attributes = "DEFAULT 1.5",
                     Default = ColumnDefault.Literal,
                     DefaultValue = "1.5",
                 }
             ).WithAndWithoutForeignKey(),
-            TypeChange(ora, widen, "number-any", "NUMBER(8,2)", "NUMBER", "2.25"),
-            TypeChange(ora, widen, "integer-number", "INTEGER", "NUMBER", "2"),
-            TypeChange(ora, widen, "float", "FLOAT(10)", "FLOAT(63)", "2.25"),
+            TypeChange(ora, widen, "number-any", "NUMBER(8,2)", "NUMBER", "999999.99"),
+            TypeChange(ora, widen, "integer-number", "INTEGER", "NUMBER", "POWER(10, 39)"),
+            TypeChange(ora, widen, "float", "FLOAT(10)", "FLOAT(63)", "9.99E125"),
             TypeChange(
                 ora,
                 widen,
                 "timestamp-now",
                 "TIMESTAMP(3)",
                 "TIMESTAMP(6)",
-                "SYSTIMESTAMP"
+                "TIMESTAMP '9999-12-31 23:59:59.999'"
             ) with
             {
                 Attributes = "DEFAULT SYSTIMESTAMP",
@@ -200,7 +201,7 @@ internal static partial class SyncColumnChangeRows
                 "timestamp-tz",
                 "TIMESTAMP(3) WITH TIME ZONE",
                 "TIMESTAMP(6) WITH TIME ZONE",
-                "SYSTIMESTAMP"
+                "TIMESTAMP '9999-12-31 23:59:59.999 +00:00'"
             ),
             TypeChange(
                 ora,
@@ -208,7 +209,8 @@ internal static partial class SyncColumnChangeRows
                 "timestamp-ltz",
                 "TIMESTAMP(3) WITH LOCAL TIME ZONE",
                 "TIMESTAMP(6) WITH LOCAL TIME ZONE",
-                "SYSTIMESTAMP"
+                // 端の 1 日前（DB とセッションの時間帯の差で、読むときに 9999 年を越えないようにする）
+                "TIMESTAMP '9999-12-30 23:59:59.999'"
             ),
             TypeChange(
                 ora,
@@ -216,7 +218,7 @@ internal static partial class SyncColumnChangeRows
                 "interval-day",
                 "INTERVAL DAY(2) TO SECOND(0)",
                 "INTERVAL DAY(9) TO SECOND(6)",
-                "INTERVAL '1' DAY"
+                "INTERVAL '99 23:59:59' DAY(2) TO SECOND(0)"
             ),
             TypeChange(
                 ora,
@@ -224,9 +226,16 @@ internal static partial class SyncColumnChangeRows
                 "interval-year",
                 "INTERVAL YEAR(2) TO MONTH",
                 "INTERVAL YEAR(4) TO MONTH",
-                "INTERVAL '1' YEAR"
+                "INTERVAL '99-11' YEAR(2) TO MONTH"
             ),
-            TypeChange(ora, widen, "varchar2-emoji", "VARCHAR2(20)", "VARCHAR2(50)", "'x'") with
+            TypeChange(
+                ora,
+                widen,
+                "varchar2-emoji",
+                "VARCHAR2(20)",
+                "VARCHAR2(50)",
+                FullOfEmoji(5)
+            ) with
             {
                 Attributes = $"DEFAULT '{TextEdges.GrinningFace}'",
                 Default = ColumnDefault.Emoji,
@@ -238,17 +247,24 @@ internal static partial class SyncColumnChangeRows
                 "varchar2-byte-char",
                 "VARCHAR2(20)",
                 "VARCHAR2(20 CHAR)",
-                "'x'"
+                FullOfAscii(20)
             ),
-            TypeChange(ora, widen, "nvarchar2", "NVARCHAR2(20)", "NVARCHAR2(50)", "'x'") with
+            TypeChange(
+                ora,
+                widen,
+                "nvarchar2",
+                "NVARCHAR2(20)",
+                "NVARCHAR2(50)",
+                FullOfEmoji(10)
+            ) with
             {
                 Attributes = $"DEFAULT '{TextEdges.KanjiNichi}'",
                 Default = ColumnDefault.NonAscii,
                 DefaultValue = TextEdges.KanjiNichi,
             },
-            TypeChange(ora, widen, "char", "CHAR(5)", "CHAR(10)", "'x'"),
-            TypeChange(ora, widen, "nchar", "NCHAR(5)", "NCHAR(10)", "'x'"),
-            TypeChange(ora, widen, "raw", "RAW(8)", "RAW(16)", "HEXTORAW('01')") with
+            TypeChange(ora, widen, "char", "CHAR(5)", "CHAR(10)", "'xxxxx'"),
+            TypeChange(ora, widen, "nchar", "NCHAR(5)", "NCHAR(10)", "'xxxxx'"),
+            TypeChange(ora, widen, "raw", "RAW(8)", "RAW(16)", "HEXTORAW('FFFFFFFFFFFFFFFF')") with
             {
                 Attributes = "DEFAULT HEXTORAW('0100')",
                 Default = ColumnDefault.ZeroBytes,
@@ -383,16 +399,26 @@ internal static partial class SyncColumnChangeRows
             {
                 AlsoChanges = ["CHARACTER_SET_NAME"],
             },
-            TypeChange(ora, convert, "date-timestamp", "DATE", "TIMESTAMP(6)", "DATE '2024-01-02'")
+            TypeChange(ora, convert, "date-timestamp", "DATE", "TIMESTAMP(6)", LastDate, FirstDate)
                 .WithForeignKey() with
             {
+                FitsEveryValue = true,
                 Attributes = "DEFAULT SYSDATE",
                 Default = ColumnDefault.CurrentTime,
                 DefaultValue = SyncColumnChangeRunner.Now(6),
                 DefaultValueBefore = SyncColumnChangeRunner.Now(0),
             },
-            TypeChange(ora, convert, "varchar2-char", "VARCHAR2(5)", "CHAR(5)", "'x'") with
+            TypeChange(
+                ora,
+                convert,
+                "varchar2-char",
+                "VARCHAR2(5)",
+                "CHAR(5)",
+                FullOfAscii(5),
+                FullOfEmoji(1)
+            ) with
             {
+                FitsEveryValue = true,
                 Attributes = $"DEFAULT '{TextEdges.LatinSmallEAcute}abc'",
                 Default = ColumnDefault.NonAscii,
                 DefaultValue = TextEdges.LatinSmallEAcute + "abc",
@@ -452,10 +478,13 @@ internal static partial class SyncColumnChangeRows
                     "varchar2-nvarchar2",
                     "VARCHAR2(20)",
                     "NVARCHAR2(20)",
-                    "'x'"
+                    // 長さはどちらも 20 バイト（各国語の文字の型は UTF-16 の単位で数え、1 文字の単位の数はバイト数を超えない）
+                    FullOfAscii(20),
+                    FullOfEmoji(5)
                 ) with
                 {
                     AlsoChanges = ["CHARACTER_SET_NAME"],
+                    FitsEveryValue = true,
                 }
             ).WithAndWithoutForeignKey(),
             .. TypeChange(

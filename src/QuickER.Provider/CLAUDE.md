@@ -169,10 +169,15 @@
 
 #### 既存の行で断られうる文の名指し
 - **暗黙コミットの方言では、既存の行で断られうる文の前で外して後ろで付け直す制約と後の変更のために外す制約を、`RefusableChangeNaming.Constraints` が `ConstraintRebuildAroundRowDependentChange` で全部名指しする（live のキーの列集合を含む主キー・一意制約は証明して名指ししない。Oracle〔既定値なしの宣言 `UniqueConstraintComparesPartiallyNullKeys`〕は、構成列が全部 NULL 許容の一意制約を一意制約の追加の証明に使わない）**：名指ししないと、データで文が断られたときに外部キー・主キー・一意制約が知らされずに消えたまま残る（Oracle の ORA-02299 を含む）。→ `src/QuickER.Provider/CLAUDE.sync-keys.md`「既存の行で断られうる文の名指し」
+- **長さの上限（`LengthLimits`）を超えうる文は別の種別 `ConstraintRebuildAroundLengthLimit` で、日付の列を持つ表の行を写し直す文（`RevalidatesOnRowCopy`・列の変更と外部キーの追加と主キーの解除）は既存の行で断られうる文として名指しする（MySQL だけ。判定は `Refusals.FindRefusable` の 1 か所）**：名指ししないと、行が無くても 1071・1118 で、日付 0000-00-00 の行があると 1292 で断られ、先に外した外部キー・主キーが知らされずに消えたまま残る。種別を分けないと、列の長さを直せば済む利用者に行を直させる。→ `src/QuickER.Provider/CLAUDE.sync-keys.md`「既存の行で断られうる文の名指し」
+- **型の変更が行のある列でも必ず通ると言い切れるかは、既定値なしの宣言 `WidensType` で方言が答え、言い切れない組（知らない型・測っていない組）は断られうる文に数える。足す NOT NULL の列は `FillOfAddedNotNullColumn` が型ごとに答え、使えない日時で埋まる列（MySQL の `timestamp`）は `AddedTimestampMayFillZeroDate` で名指しする**：言い切れない組を通すと、符号・選択肢・時間帯などの変更が行で断られ、外した外部キーが知らされずに消えたまま残る。名指ししないと、既存の行が知らされずに 0000-00-00 になる。→ `src/QuickER.Provider/CLAUDE.sync-keys.md`「型を広げると言い切る証明」「足す NOT NULL の列の埋め方」
 
 #### 選んでいない変更を前提にする項目
 - **選んでいない変更を前提にする項目は外して名指しし、依存先を自動で選ばない**：そのまま実行すると存在しない表・列を参照して失敗するか部分的な定義のまま成功する。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「選んでいない変更を前提にする項目」
 - **選んだ外部キー・一意制約の追加（追加する表の一意制約を含む）の名前が、同期後も残る DB の制約と方言の名前の範囲（`ConstraintNameScope`）で同じなら、Oracle では同じ定義の外部キーが残るなら、その削除を前提にする項目として外して名指しする（判定は `RemainingLiveConstraints` の 1 か所。MySQL は同じ表の外部キーと一意制約も重なるとみなす。範囲はスキーマの中だけで、修飾の無い名前は既定値なしの宣言 `UnqualifiedTableSchema` のスキーマ〔SQL Server は dbo・PostgreSQL は public〕とみなす）**：外さないと、制約を同じ名前で別の表へ移した図・名前だけを変えた外部キー・一意制約の名前を保って名前を変えた表を既定の選び方で流すと追加が断られ、暗黙コミットの方言では前の文が適用されたまま残る。スキーマを比べないと、別のスキーマの同じ名前との重なりで DB が受ける追加・作り直し・表の追加を外す。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「選んでいない変更を前提にする項目」
+
+#### 図に入らない制約に断られる変更
+- **図に出ないのに DB に文を断らせる制約（Oracle の無効化された制約・ほかのスキーマの表の外部キー、MySQL のほかのデータベースの表の外部キー）を取込が計画の文脈へ持ち帰り（`UnmodeledConstraints`）、断られる変更を計画から外して名指しする（`ExcludeChangesBlockedByUnmodeledConstraints`）。権限が無くて見えない外部キーは名指しできない**：外さないと、キー・列・表の文が断られ、その前で外した外部キーが知らされずに消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」
 
 #### 除外の周
 - **計画が選んだ項目を外す規則（`SelectionRules` の `Exclude*`）は、どれも同じ形の `SelectionRule` で、規則の表（`SelectionRules.BeforeRounds`・`EachRound`）に並べ、何も外れなくなるまで繰り返す周（`PlanSelection.ExcludeUntilStable`）が表を順に回して取り下げを当てる（当て方は `SelectionWithdrawals.Apply` の 1 か所）。規則は同期後の事実を状態（`SelectionState`）から読んで自分で求め直さず、状態は並びごとに 1 つで、取り下げで並びが変わるたびに周が作り直す。規則の並びは仕様で、規則は周の中からだけ使い、項目を外さずに積む警告（作れる方言の SET NULL）は周の後に、周が止まったときの状態で 1 回だけ決める**：状態を作り直さないと、後ろの規則と周の後の警告が外す前の事実で判定する。周の外で外すと、周の中の判定が外れた項目を選ばれていると数えたまま残り、追加が名指しなしに DB で断られる。周の中で警告だけを積むと、後の周で外れた外部キーの警告が残る。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「除外の周」
@@ -198,6 +203,9 @@
 
 #### 列の無い表
 - **列の無い表は `SqlTableShape` の 1 つの判定で、DDL は入口で図全体を止め、同期は計画が表の追加を外して名指しし、同期スクリプトの入口も断る（5 方言同じ）**：通すと 4 方言が `CREATE TABLE t ( );` の構文エラーで断り、PostgreSQL だけ取り込み直せない表ができる。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「列の無い表」
+
+#### 型の無い列
+- **型の無い列は `SqlColumnTypePresence` の 1 つの判定で、SQLite のほかの 4 方言では、DDL は列を名指しして図全体を止め、同期はその列を書く変更だけを外して名指しし、同期スクリプトの入口も断る（既定値なしの宣言 `AllowsColumnWithoutType`）**：通すと構文エラーで断られ、暗黙コミットの方言では前の文が適用されたまま残る。SQLite まで断ると、書ける図の DDL と同期が止まる。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「型の無い列」
 
 #### 同じ名前の表と列
 - **同じ名前（`SchemaNames` の規則）の表・表の中で同じ名前の列を持つ図は、Model の `DiagramNameDuplicates` の 1 つの判定で、DDL 生成と差分同期の入口（`SchemaDiffService.Compute`）が名指しして図全体を断る（5 方言同じ・DB の側の同じ名前は断らない）**：通すと DDL が同じ表・列を 2 回作って DB に途中で断られ、差分は名前で表を組めずに同じ表の追加を 2 つ出す。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「同じ名前の表と列」

@@ -132,8 +132,9 @@ internal static class Refusals
             step switch
             {
                 AlterColumnStep alter => AlterText(alter),
-                DropPrimaryKeyStep drop =>
-                    $"PRIMARY KEY {SchemaNames.ToStoredForm(drop.TableName)}: DROP",
+                DropPrimaryKeyStep drop => DropPrimaryKeyText(
+                    SchemaNames.ToStoredForm(drop.TableName)
+                ),
                 DropUniqueConstraintStep drop =>
                     $"UNIQUE {SchemaNames.ToStoredForm(drop.TableName)} ({string.Join(", ", drop.Columns)}): DROP",
                 _ => throw new InvalidOperationException(
@@ -510,7 +511,7 @@ internal static class Refusals
                         !capabilities.WidensForeignKeyColumnInPlace(
                             liveColumn.DataType,
                             newType,
-                            OctetLengthOf(table, liveColumn.Name)
+                            OctetLengthOf(facts, table, liveColumn.Name)
                         )
                         && retained.Any(fk =>
                             Touches(fk, column)
@@ -595,15 +596,6 @@ internal static class Refusals
             return grade;
         }
 
-        // DB の今の列の最大バイト数（取込の事実。無ければ null）
-        long? OctetLengthOf(string table, string column) =>
-            facts
-                .Context?.ColumnByteLengths.FirstOrDefault(b =>
-                    SchemaNames.AreSame(SchemaNames.ToStoredForm(b.TableName), table)
-                    && SchemaNames.AreSame(b.ColumnName, column)
-                )
-                ?.OctetLength;
-
         // 外部キーの組の両端を変える列の変更の組（断られる組と断られるとみなす組の全部を、組の順に）
         List<CertainRefusal> PairChangeRefusals()
         {
@@ -680,8 +672,8 @@ internal static class Refusals
     }
 
     /// <summary>
-    /// 既存の行で断られうる文の位置と文面（列が空でないと通らない変更と、ほかの断られうる文の 2 つに分ける。同じ位置が両方に当たるときは
-    /// 列が空でないと通らない変更だけ）
+    /// 既存の行か長さの上限で断られうる文の位置と文面（列が空でないと通らない変更・長さの上限を超えうる文・ほかの既存の行で断られうる文の 3 つに
+    /// 分ける。同じ位置が 2 つ以上に当たるときは、この順の最初の 1 つだけ）
     /// </summary>
     /// <param name="walk">文の並びを DB の今の図から歩いた結果</param>
     /// <param name="facts">計画の事実（DB の今の図があること）</param>
@@ -696,7 +688,7 @@ internal static class Refusals
     /// 主キーを付ける文で、新しい主キーの列に DB で NULL 許容の計算列があるか、DB の今のキーで一意と証明できない
     /// （<see cref="PlanFacts.PrimaryKeyHoldsInLiveRows"/>）もの。一意制約を付ける文で、一意と証明できない（<see cref="PlanFacts.HoldsInLiveRows"/>）もの。
     /// </item>
-    /// <item><see cref="SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable"/> の方言の NOT NULL の列の追加。</item>
+    /// <item>行のある表では DB が断る型（<see cref="SyncDialectCapabilities.FillOfAddedNotNullColumn"/>）の NOT NULL の列の追加。</item>
     /// <item>
     /// DB の今の列を変える文のうち、NULL を許す列の NOT NULL 化・型を狭める変更（<see cref="SyncDialectCapabilities.NarrowsType"/>）・
     /// <see cref="SyncDialectCapabilities.AlterColumnBlockedByComputedColumn"/> の方言で DB に計算列のある表の普通の列の変更（この順に 1 つ）。
@@ -707,9 +699,20 @@ internal static class Refusals
     /// </item>
     /// <item>
     /// 前の位置で外した外部キー（同じ身元）を、親の表か列の組の集合を変えて付け直す文（<see cref="ForeignKeyStepDefinitions"/>。新しい親・新しい
-    /// 列の組に無い値の行で断られうる）。参照アクションだけの作り直しと、新しい外部キーは数えない。
+    /// 列の組に無い値の行で断られうる）。参照アクションだけの作り直しと新しい外部キーは、この理由では数えない。
+    /// </item>
+    /// <item>
+    /// 表の行を写し直しうる文（列の型を変える文・外部キーを付ける文〔子の表〕・主キーを外す文）のうち、写し直す表が、写し直すと値を確かめ直す
+    /// 型の列（<see cref="SyncDialectCapabilities.RevalidatesOnRowCopy"/>）を持つもの。変えない列の使えない値（MySQL の日付
+    /// <c>0000-00-00</c>）で断られうる。前の位置で足した、使えない日時で埋まりうる列も数える。外部キーは、参照アクションだけの作り直しも
+    /// 新しい外部キーも数える（新しい外部キーは元の制約を持たないので、名指しは前に外れた制約だけになる）。
     /// </item>
     /// </list>
+    /// <para>
+    /// 長さの上限を超えうる文：索引のキーか 1 行の列の合計が方言の上限（<see cref="SyncDialectCapabilities.LengthLimits"/>）を超える文。
+    /// 行の値に依らず断られる。長さを決められない列を含むキーは、超えうると数える（行の合計では 0 とみなす）。足す表そのもの
+    /// （<c>CREATE TABLE</c>）の長さは見ない。
+    /// </para>
     /// </remarks>
     public static RefusableChanges FindRefusable(PlanWalk walk, AssessmentFacts facts)
     {
@@ -718,9 +721,16 @@ internal static class Refusals
         var typeDecidingColumns = facts.PostSync.TypeDecidingColumns;
         var emptyColumnChanges = new List<RefusableChange>();
         var rowDependentChanges = new List<RefusableChange>();
+        var overLengthChanges = new List<RefusableChange>();
 
         // 前の位置で外した外部キー（付ける文が定義を変える作り直しかを、外す文と比べて決める）
         var droppedForeignKeys = new List<(ConstraintIdentity Identity, DropForeignKeyStep Step)>();
+
+        // 前の位置で、使えない日時で埋まりうる NOT NULL の列を足した表
+        var tablesFilledWithUnusableDates = new HashSet<string>(SchemaNames.Comparer);
+
+        // 表ごとの、その位置の文を流した後の列の型（長さの上限を数える。触っていない表は、引いたときに DB の今の図から作る）
+        var columnTypes = new Dictionary<string, Dictionary<string, string>>(SchemaNames.Comparer);
 
         foreach (var position in walk.Positions)
         {
@@ -731,25 +741,324 @@ internal static class Refusals
 
             var table = SchemaNames.ToStoredForm(TableOf(position.Step));
             var liveTable = live.Tables.TryGet(table, out var found) ? found : null;
-            var empty = EmptyColumnChange(position.Step, table, liveTable);
+            RecordColumnTypes(position.Step, table);
 
-            if (empty is not null)
+            // 1 つの位置は 1 つの並びだけに入れる。長さの上限は行の値に依らず断られるので、行で断られうる理由より先に告げる
+            if (EmptyColumnChange(position.Step, table, liveTable) is { } empty)
             {
                 emptyColumnChanges.Add(new RefusableChange(position.Index, empty));
-                continue;
             }
-
-            var rowDependent = position.Step is AddForeignKeyStep add
-                ? ChangedDefinitionReadd(add, position.Adds)
-                : RowDependentChange(position.Step, table, liveTable);
-
-            if (rowDependent is not null)
+            else if (OverLengthChange(position) is { } overLength)
+            {
+                overLengthChanges.Add(new RefusableChange(position.Index, overLength));
+            }
+            else if (
+                (
+                    (
+                        position.Step is AddForeignKeyStep add
+                            ? ChangedDefinitionReadd(add, position.Adds)
+                            : RowDependentChange(position.Step, table, liveTable)
+                    ) ?? CopiedValuesChange(position.Step)
+                ) is
+                { } rowDependent
+            )
             {
                 rowDependentChanges.Add(new RefusableChange(position.Index, rowDependent));
             }
+
+            if (
+                position.Step is AddColumnStep added
+                && !ColumnNullability.AllowsNull(added.Column)
+                && capabilities.FillOfAddedNotNullColumn(added.Column.DataType)
+                    == AddedNotNullColumnFill.UnusableDate
+            )
+            {
+                tablesFilledWithUnusableDates.Add(table);
+            }
         }
 
-        return new RefusableChanges(emptyColumnChanges, rowDependentChanges);
+        return new RefusableChanges(emptyColumnChanges, rowDependentChanges, overLengthChanges);
+
+        // 文を流した後の列の型を覚える（足す表と列は文の型、型を変える列は同期後の型。列の削除は、行の合計を見る列の追加・変更より後ろに
+        // 並ぶので数えない）
+        void RecordColumnTypes(SyncStep step, string table)
+        {
+            switch (step)
+            {
+                case CreateTableStep create:
+                    columnTypes[SchemaNames.ToStoredForm(create.TableName)] = TypesByName(
+                        create.Definition.Columns
+                    );
+                    break;
+                case AddColumnStep addColumn:
+                    ColumnTypesOf(table)[SchemaNames.ToStoredForm(addColumn.Column.Name)] =
+                        addColumn.Column.DataType;
+                    break;
+                case AlterColumnStep alter
+                    when typeDecidingColumns.TryGetValue(
+                        ColumnId.Of(table, alter.Column.Name),
+                        out var newType
+                    ):
+                    ColumnTypesOf(table)[SchemaNames.ToStoredForm(alter.Column.Name)] = newType;
+                    break;
+            }
+        }
+
+        Dictionary<string, string> ColumnTypesOf(string table) =>
+            columnTypes.TryGetValue(table, out var known)
+                ? known
+                : columnTypes[table] = TypesByName(
+                    live.Tables.TryGet(table, out var owner) ? owner.Columns : []
+                );
+
+        static Dictionary<string, string> TypesByName(IEnumerable<Column> columns)
+        {
+            var types = new Dictionary<string, string>(SchemaNames.Comparer);
+
+            foreach (var column in columns)
+            {
+                types[SchemaNames.ToStoredForm(column.Name)] = column.DataType;
+            }
+
+            return types;
+        }
+
+        // 長さの上限を超えうる文なら、その文面（型を変える列の変更は、その位置に在るキーと外部キーの両端の列〔外部キーを外しても索引は残る〕の
+        // どれかか行の合計が、列の追加は行の合計が、表の追加は表の文に書く主キー・一意制約のどれかか行の合計が、付ける文は付けるキー
+        // 〔外部キーは子の列〕が超えるか）
+        string? OverLengthChange(WalkPosition position)
+        {
+            if (capabilities.LengthLimits is not { } limits)
+            {
+                return null;
+            }
+
+            switch (position.Step)
+            {
+                case AlterColumnStep alter:
+                {
+                    var table = SchemaNames.ToStoredForm(alter.TableName);
+
+                    return
+                        typeDecidingColumns.TryGetValue(
+                            ColumnId.Of(table, alter.Column.Name),
+                            out var newType
+                        )
+                        && LiveColumnOf(table, alter.Column.Name) is { } liveColumn
+                        && (
+                            KeysOf(position.Before, table)
+                                .Any(key =>
+                                    key.Any(c => SchemaNames.AreSame(c, alter.Column.Name))
+                                    && KeyMayExceed(table, key)
+                                ) || RowExceeds(table)
+                        )
+                        ? $"{table}.{alter.Column.Name}: {liveColumn.DataType} → {newType}"
+                        : null;
+                }
+
+                case AddColumnStep add:
+                {
+                    var table = SchemaNames.ToStoredForm(add.TableName);
+
+                    return RowExceeds(table)
+                        ? $"{table}.{add.Column.Name}: ADD {add.Column.DataType}"
+                        : null;
+                }
+
+                case CreateTableStep create:
+                {
+                    var table = SchemaNames.ToStoredForm(create.TableName);
+
+                    return
+                        KeysWrittenIn(create.Definition).Any(key => KeyMayExceed(table, key))
+                        || RowExceeds(table)
+                        ? $"CREATE TABLE {table}"
+                        : null;
+                }
+
+                case AddPrimaryKeyStep add:
+                {
+                    var table = SchemaNames.ToStoredForm(add.TableName);
+
+                    return KeyMayExceed(table, add.Columns) ? PrimaryKeyText(table, add) : null;
+                }
+
+                case AddUniqueConstraintStep add:
+                {
+                    var table = SchemaNames.ToStoredForm(add.TableName);
+
+                    return KeyMayExceed(table, add.Columns) ? UniqueText(table, add) : null;
+                }
+
+                case AddForeignKeyStep add:
+                    return KeyMayExceed(
+                        SchemaNames.ToStoredForm(add.ChildTable),
+                        [.. add.ColumnPairs.Select(p => p.ChildColumn)]
+                    )
+                        ? ForeignKeyText(add)
+                        : null;
+                default:
+                    return null;
+            }
+
+            // キーの列の合計が上限を超えるか、決められないか
+            bool KeyMayExceed(string table, IReadOnlyList<string> columns)
+            {
+                var types = ColumnTypesOf(table);
+                var total = 0L;
+
+                foreach (var column in columns)
+                {
+                    if (
+                        !types.TryGetValue(SchemaNames.ToStoredForm(column), out var type)
+                        || limits.KeyColumnBytes(
+                            type,
+                            LiveColumnOf(table, column)?.DataType,
+                            OctetLengthOf(facts, table, column)
+                        )
+                            is not { } bytes
+                    )
+                    {
+                        return true;
+                    }
+
+                    total += bytes;
+                }
+
+                return total > limits.KeyBytes;
+            }
+
+            // 1 行の列の合計が上限を超えるか
+            bool RowExceeds(string table) =>
+                ColumnTypesOf(table)
+                    .Sum(column =>
+                        limits.RowColumnBytes(
+                            column.Value,
+                            LiveColumnOf(table, column.Key)?.DataType,
+                            OctetLengthOf(facts, table, column.Key)
+                        )
+                    ) > limits.RowBytes;
+        }
+
+        // DB の今の列（無ければ null）
+        Column? LiveColumnOf(string table, string column) =>
+            live.Tables.TryGet(table, out var owner)
+                ? owner.Columns.FirstOrDefault(c => SchemaNames.AreSame(c.Name, column))
+                : null;
+
+        // 表の索引のキー（その位置に在る主キー・一意制約と、DB の今の外部キーの両端の列）
+        IEnumerable<IReadOnlyList<string>> KeysOf(ConstraintState state, string table)
+        {
+            if (state.PrimaryKeys.TryGetValue(table, out var primaryKey))
+            {
+                yield return primaryKey;
+            }
+
+            foreach (var unique in state.UniqueConstraints)
+            {
+                if (SchemaNames.AreSame(unique.Table, table))
+                {
+                    yield return unique.Columns;
+                }
+            }
+
+            foreach (var foreignKey in live.ForeignKeys)
+            {
+                if (SchemaNames.AreSame(foreignKey.Child.TableName, table))
+                {
+                    yield return [.. foreignKey.ColumnPairs.Select(p => p.ChildColumn)];
+                }
+
+                if (SchemaNames.AreSame(foreignKey.Parent.TableName, table))
+                {
+                    yield return [.. foreignKey.ColumnPairs.Select(p => p.ParentColumn)];
+                }
+            }
+        }
+
+        // 表を作る文に書くキー（主キーと、列を引ける一意制約。外部キーは別の文で付ける）
+        static IEnumerable<IReadOnlyList<string>> KeysWrittenIn(Entity definition)
+        {
+            if (definition.GetPrimaryKeyColumnsInOrder() is { Count: > 0 } primaryKey)
+            {
+                yield return [.. primaryKey.Select(c => c.Name)];
+            }
+
+            foreach (var unique in definition.UniqueConstraints)
+            {
+                if (
+                    UniqueConstraintNaming.TryResolveColumnNames(
+                        definition,
+                        unique,
+                        out var columns
+                    )
+                )
+                {
+                    yield return columns;
+                }
+            }
+        }
+
+        static string PrimaryKeyText(string table, AddPrimaryKeyStep add) =>
+            $"PRIMARY KEY {table} ({string.Join(", ", add.Columns)})";
+
+        static string UniqueText(string table, AddUniqueConstraintStep add) =>
+            $"UNIQUE {table} ({string.Join(", ", add.Columns)})";
+
+        static string ForeignKeyText(AddForeignKeyStep add) =>
+            $"FOREIGN KEY {SchemaNames.ToStoredForm(add.ChildTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ChildColumn))})"
+            + $" REFERENCES {SchemaNames.ToStoredForm(add.ParentTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ParentColumn))})";
+
+        // 表の行を写し直す文で、変えない列の値も確かめ直されて断られうるなら、その文面（写し直す表の DB の今の列か、前の位置で足した列が、
+        // 写し直すと値を確かめ直す型。足した列は、NULL を許せば全部 NULL なので数えない。足す表は行が無いので数えない）
+        string? CopiedValuesChange(SyncStep step) =>
+            CopiesRows(step) is var (table, text)
+            && live.Tables.TryGet(table, out var liveTable)
+            && (
+                liveTable.Columns.Any(c => capabilities.RevalidatesOnRowCopy(c.DataType))
+                || tablesFilledWithUnusableDates.Contains(table)
+            )
+                ? text
+                : null;
+
+        // 表の行を写し直しうる文なら、写し直す表とその文面。写し直すのは、型を変える列の変更（その場で済むと言い切れないもの。言い切れるかは、
+        // 外部キーを張ったまま DB が受けるかと同じ判定で決まる）・外部キーの追加（子の表だけ。親の表は写し直さない）・主キーの解除
+        (string Table, string Text)? CopiesRows(SyncStep step)
+        {
+            switch (step)
+            {
+                case AlterColumnStep alter:
+                {
+                    var table = SchemaNames.ToStoredForm(alter.TableName);
+
+                    return
+                        LiveColumnOf(table, alter.Column.Name) is { } liveColumn
+                        && typeDecidingColumns.TryGetValue(
+                            ColumnId.Of(table, alter.Column.Name),
+                            out var newType
+                        )
+                        && !capabilities.WidensForeignKeyColumnInPlace(
+                            liveColumn.DataType,
+                            newType,
+                            OctetLengthOf(facts, table, liveColumn.Name)
+                        )
+                        ? (table, $"{table}.{alter.Column.Name}: {liveColumn.DataType} → {newType}")
+                        : null;
+                }
+
+                case AddForeignKeyStep add:
+                    return (SchemaNames.ToStoredForm(add.ChildTable), ForeignKeyText(add));
+                case DropPrimaryKeyStep drop:
+                {
+                    var table = SchemaNames.ToStoredForm(drop.TableName);
+
+                    return (table, DropPrimaryKeyText(table));
+                }
+
+                default:
+                    return null;
+            }
+        }
 
         // 前の位置で外した外部キーを、親の表か列の組の集合を変えて付け直す文なら、その文面（参照アクションだけの作り直しと、新しい外部キーは
         // 数えない：参照アクションは行のデータで断られず、新しい外部キーは断られても失うものが無い）
@@ -768,8 +1077,7 @@ internal static class Refusals
                 .Step
                 is { } drop
             && !ForeignKeyStepDefinitions.HaveSameParentAndPairs(drop, add)
-                ? $"FOREIGN KEY {SchemaNames.ToStoredForm(add.ChildTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ChildColumn))})"
-                    + $" REFERENCES {SchemaNames.ToStoredForm(add.ParentTable)} ({string.Join(", ", add.ColumnPairs.Select(p => p.ParentColumn))})"
+                ? ForeignKeyText(add)
                 : null;
 
         // 列が空でないと通らない列の変更なら、その文面
@@ -807,7 +1115,7 @@ internal static class Refusals
                             add.Columns,
                             typeDecidingColumns
                         )
-                        ? $"PRIMARY KEY {table} ({string.Join(", ", add.Columns)})"
+                        ? PrimaryKeyText(table, add)
                         : null;
                 case AddUniqueConstraintStep add:
                     return
@@ -819,12 +1127,13 @@ internal static class Refusals
                             typeDecidingColumns,
                             capabilities.UniqueConstraintComparesPartiallyNullKeys
                         )
-                        ? $"UNIQUE {table} ({string.Join(", ", add.Columns)})"
+                        ? UniqueText(table, add)
                         : null;
                 case AddColumnStep add:
                     return
-                        capabilities.AddNotNullColumnRequiresEmptyTable
-                        && !ColumnNullability.AllowsNull(add.Column)
+                        !ColumnNullability.AllowsNull(add.Column)
+                        && capabilities.FillOfAddedNotNullColumn(add.Column.DataType)
+                            == AddedNotNullColumnFill.Refused
                         ? $"{table}.{add.Column.Name}: ADD NOT NULL"
                         : null;
                 case AlterColumnStep alter:
@@ -895,6 +1204,18 @@ internal static class Refusals
                 : null;
         }
     }
+
+    /// <summary>主キーを外す文の文面</summary>
+    private static string DropPrimaryKeyText(string table) => $"PRIMARY KEY {table}: DROP";
+
+    /// <summary>DB の今の列の最大バイト数（取込の事実。無ければ null）</summary>
+    private static long? OctetLengthOf(AssessmentFacts facts, string table, string column) =>
+        facts
+            .Context?.ColumnByteLengths.FirstOrDefault(b =>
+                SchemaNames.AreSame(SchemaNames.ToStoredForm(b.TableName), table)
+                && SchemaNames.AreSame(b.ColumnName, column)
+            )
+            ?.OctetLength;
 
     /// <summary>一意制約を外す文の識別（表・DB の名前・列集合）</summary>
     private static UniqueConstraintId UniqueIdOf(DropUniqueConstraintStep drop) =>
@@ -1078,15 +1399,17 @@ internal enum RefusalGrade
     Presumed,
 }
 
-/// <summary>既存の行で断られうる文 1 つ</summary>
+/// <summary>既存の行か長さの上限で断られうる文 1 つ</summary>
 /// <param name="Index">文の位置</param>
 /// <param name="Text">名指しの文面</param>
 internal sealed record RefusableChange(int Index, string Text);
 
-/// <summary>既存の行で断られうる文の 2 つの並び（どちらも文の位置の順）</summary>
+/// <summary>断られうる文の 3 つの並び（どれも文の位置の順。1 つの位置は 1 つの並びだけに入る）</summary>
 /// <param name="EmptyColumn">列が空でないと通らない列の変更</param>
-/// <param name="RowDependent">ほかの断られうる文（列が空でないと通らない変更に当たる位置は含まない）</param>
+/// <param name="RowDependent">ほかの、既存の行で断られうる文</param>
+/// <param name="OverLength">索引のキーか 1 行の長さの上限を超えうる文（行の値に依らない）</param>
 internal sealed record RefusableChanges(
     IReadOnlyList<RefusableChange> EmptyColumn,
-    IReadOnlyList<RefusableChange> RowDependent
+    IReadOnlyList<RefusableChange> RowDependent,
+    IReadOnlyList<RefusableChange> OverLength
 );

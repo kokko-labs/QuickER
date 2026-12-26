@@ -845,12 +845,12 @@ internal static class SyncPlanScenarios
                     },
                     item => item.Kind != SchemaDiffKind.DropUniqueConstraint
                 ),
-                // ---- 7b-SA6（Oracle）：無効な外部キーは差分に出ないので、参照するキーを外す文が ORA-02273 で断られることを計画が知らない。
-                // 先に外した有効な外部キー fk_dc_on は消えたまま残る ----
+                // ---- 7b-SA6（Oracle）：無効な外部キーは図に入らず、参照するキーを外す文を ORA-02273 で断る。計画は主キーの変更を外して名指しし、
+                // 有効な外部キー fk_dc_on は残る ----
                 Row(
                     DisabledForeignKeyBlocksKeyDrop,
                     "7b-SA6",
-                    "無効な外部キーが参照する主キーの付け替えが断られ、先に外した有効な外部キーが消える",
+                    "無効な外部キーが参照する主キーの付け替えを外し、有効な外部キーを残す",
                     DialectNames.Oracle,
                     live =>
                     {
@@ -874,12 +874,12 @@ internal static class SyncPlanScenarios
                 {
                     Tag = RowTag.Ledger("m7-sa6"),
                 },
-                // 参照するキーも無効なら図は主キーを持たないので、主キーを付ける変更が外す文を先に流し、同じ ORA-02273 で断られる。
-                // 断られるのは最初の文で、主キーの付与が断られうることは計画が警告するので、DB は変わらず違反も無い（既知の失敗に載せない）
+                // 参照するキーも無効なら図は主キーを持たない。主キーを付ける変更は無効な主キーを先に外すので、同じ ORA-02273 で断られる
+                // （計画はこの変更も外す）
                 Row(
                     DisabledForeignKeyBlocksDisabledKeyDrop,
                     "7b-SA6",
-                    "無効な外部キーが参照する無効な主キーのある表へ、主キーを付ける変更が断られる",
+                    "無効な外部キーが参照する無効な主キーのある表へ、主キーを付ける変更を外す",
                     DialectNames.Oracle,
                     live =>
                     {
@@ -904,7 +904,7 @@ internal static class SyncPlanScenarios
             ]
         );
 
-    /// <summary>無効な外部キーが、参照するキーの解除を止める行の Id（<see cref="SyncPlanFuzzKnownFailures"/> が名指しする）</summary>
+    /// <summary>無効な外部キーが、参照するキーの解除を止める行の Id</summary>
     public const string DisabledForeignKeyBlocksKeyDrop =
         "oracle-disabled-foreign-key-blocks-key-drop";
 

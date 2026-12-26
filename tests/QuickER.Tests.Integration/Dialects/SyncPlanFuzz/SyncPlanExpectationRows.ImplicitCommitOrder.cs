@@ -685,7 +685,9 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="target">DB と同じ図への変更（a6_c.t の型と fk_e の参照アクションの変更に足す）</param>
     /// <param name="before">同期の前の DB にあるはずの、その制約</param>
     /// <param name="sections">計画のセクション</param>
-    /// <param name="named">前後で外して付け直すと名指しする制約（「表): 名前」）</param>
+    /// <param name="named">
+    /// 前後で外して付け直すと名指しする制約（「表): 名前」）。a6_c.t の変更は時間帯の有無も変えるので、種類は列が空でないと通らない変更
+    /// </param>
     private static ScenarioRow<SyncPlanExpectationInput> UnmeasuredTypePrerequisiteRow(
         string shape,
         string description,
@@ -717,12 +719,13 @@ internal static partial class SyncPlanExpectationRows
             .Expect(e =>
             {
                 e.Sections.Exact(sections)
-                    .Warnings.Count("ConstraintRebuildAroundPresumedRefusal*", named.Length);
+                    .Warnings.Absent("ConstraintRebuildAroundPresumedRefusal*")
+                    .Warnings.Count("ConstraintRebuildAroundEmptyColumnChange*", named.Length);
 
                 foreach (var name in named)
                 {
                     e.Warnings.Contains(
-                        $"ConstraintRebuildAroundPresumedRefusal({name} (a6_c.t: *)"
+                        $"ConstraintRebuildAroundEmptyColumnChange({name} (a6_c.t: *)"
                     );
                 }
             })

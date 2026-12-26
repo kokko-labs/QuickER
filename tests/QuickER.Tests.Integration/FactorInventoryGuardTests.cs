@@ -43,6 +43,24 @@ public sealed class FactorInventoryGuardTests
     private static IReadOnlyList<InventoryExclusion> Exclusions { get; } =
     [
         new InventoryExclusion(
+            "SyncDialectCapabilities",
+            "RevalidatesOnRowCopy",
+            EngineIds.SyncPlan,
+            "P4",
+            "行を写し直す文が変えない列の値を確かめ直すかの宣言（MySQL の日付の型だけが真）。列の変更の総当たりの表は日付の列を"
+                + "別に持たず、変える列の外の値で断られる形を作らない。期待の行 plan-copied-dates-*（日付の型・型の変更・外部キーの付け直し・"
+                + "主キーの解除）が、計画の名指しと実 DB の答えの両方で受け持つ"
+        ),
+        new InventoryExclusion(
+            "SyncDialectCapabilities",
+            "LengthLimits",
+            EngineIds.SyncPlan,
+            "P4",
+            "索引のキーと 1 行の長さの上限の宣言（MySQL だけが値を持つ）。列の変更の総当たりの表は、上限に届く長さのキーと行を作らない。"
+                + "期待の行 plan-index-key-*（主キー・一意制約・外部キーの索引・1 行の合計・上限ちょうど）が、計画の名指しと"
+                + "実 DB の答えの両方で受け持つ"
+        ),
+        new InventoryExclusion(
             "SyncOptions",
             "DownloadRowLimit",
             EngineIds.SyncModel,

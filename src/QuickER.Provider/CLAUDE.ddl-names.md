@@ -101,6 +101,17 @@
 - 固定は `DialectDdlTableTests` の行 `ddl-table-without-columns-is-rejected`・`sync-add-table-without-columns-is-excluded-with-warning`（スクリプトの文の面）・`sync-add-table-without-columns-plan-is-rejected`（手で組んだ計画）・期待の行 `plan-add-table-without-columns-is-excluded-with-warning`（計画の面・中立と 5 方言）・実 DB の行 `realdb-add-table-without-columns-is-excluded-and-other-tables-are-created`（5 方言）・`SchemaSyncWarningTextTests`。mutation 実証済み（DDL の判定・計画の除外・スクリプトの入口・除外の位置）。
 - ガード：`Dialect/DdlText`（行 `ddl-table-without-columns-is-rejected`・`sync-add-table-without-columns-*`）。
 
+### 型の無い列
+
+- 図の列の型が空か空白だけの列は、SQLite のほかの 4 方言が構文エラーで断る。SQLite は型の無い列を作れるので、そのまま書く（既定値なしの宣言 `SyncDialectCapabilities.AllowsColumnWithoutType`）。
+- 判定は `SqlColumnTypePresence.HasNoType` の 1 か所だけで、次の 3 つの経路が共有する。
+  - DDL：4 方言の入口（`DdlGeneratorBase`）が `SqlColumnTypePresence.Validate(diagram)` を通し、型の無い列を全部名指しして図全体を止める（`InvalidOperationException`・英語・`'表.列'`）。
+  - 同期の計画：`SelectionRules.ExcludeColumnsWithoutType` が、その列の追加・変更と、その列を持つ表の追加を外し、列ごとに `SyncPlanWarningKind.ColumnWithoutType` で名指しする。外した項目を前提にする項目は依存の除外が外す。
+  - 同期スクリプト：入口（`SyncScriptBuilderBase`・`OracleSyncScriptBuilder`）が、表を作る文・列を足す文・列を変える文を見て断る（計画を経ずに組んだ計画への二重の守り）。
+- `SqlTypeText.IsSafe` とは別の判定にする（空の型は注入にならないので、あちらは通す）。
+- 壊すと：構文エラーで断られ、暗黙コミットの方言では前の文が適用されたまま残る。SQLite まで断ると、いま書けている図の DDL と同期が止まる。
+- ガード：`Dialect/DdlText`（行 `ddl-column-without-type-*`・`sync-add-column-without-type-plan-is-rejected`）・期待の行 `plan-column-without-type-*`（網と 5 方言の実 DB。`-sqlite` は外さない側）・`SchemaSyncWarningTextTests`。
+
 ### 同じ名前の表と列
 
 - 図の中で同じ名前（`SchemaNames` の規則）の表が 2 つ以上、または 1 つの表に同じ名前の列が 2 つ以上あると、DDL は同じ表・列を 2 回作って DB に途中で断られ、差分は名前で表を組めずに（`NameLookup` は片側の 2 件以上を見つからない扱いにする）同じ表の追加を 2 つ出す。

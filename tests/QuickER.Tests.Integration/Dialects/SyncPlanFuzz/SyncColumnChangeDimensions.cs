@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using QuickER.Dialects;
+using QuickER.Provider;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
@@ -71,7 +72,7 @@ internal static class SyncColumnChangeDimensions
         ["Choice"] = ["enum", "set"],
         ["Binary"] = ["binary", "varbinary", "raw"],
         ["LongBinary"] = ["tinyblob", "blob", "mediumblob", "longblob", "bfile", "long raw"],
-        ["Document"] = ["json", "geometry", "point", "xmltype"],
+        ["Document"] = ["json", "geometry", "point", "linestring", "xmltype"],
     };
 
     /// <summary>次元表</summary>
@@ -90,7 +91,11 @@ internal static class SyncColumnChangeDimensions
                     "列の型の種類"
                 ),
                 new Factor(Default, Levels<ColumnDefault>(), "列の既定値の種類"),
-                new Factor(Change, Levels<ColumnChange>(), "列の変え方"),
+                new Factor(
+                    Change,
+                    [.. Enum.GetValues<ColumnChange>().Select(ChangeLevel)],
+                    "列の変え方"
+                ),
                 new Factor(Data, Levels<ColumnData>(), "表にある行の値"),
                 new Factor(
                     ForeignKeyRebuild,
@@ -118,6 +123,7 @@ internal static class SyncColumnChangeDimensions
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.MySql.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.Oracle.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeRows.Boundaries.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeKnownFailures.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeDimensions.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncColumnChangeTableTests.cs",
@@ -159,6 +165,28 @@ internal static class SyncColumnChangeDimensions
         // Oracle の INTEGER は桁の決まった NUMBER なので、整数の種類に数える
         return Groups.Single(group => group.Value.Contains(name)).Key;
     }
+
+    /// <summary>
+    /// 変え方の水準（広げる変更は必ず通ると言い切れるかの宣言を、列の追加は既存の行を何で埋めるかの宣言を読む。どちらも関数の宣言で、
+    /// 方言の固定の水準にできない）
+    /// </summary>
+    private static Level ChangeLevel(ColumnChange change) =>
+        change switch
+        {
+            ColumnChange.Widen => new Level(
+                nameof(ColumnChange.Widen),
+                CapabilitySource(nameof(SyncDialectCapabilities.WidensType))
+            ),
+            ColumnChange.Add => new Level(
+                nameof(ColumnChange.Add),
+                CapabilitySource(nameof(SyncDialectCapabilities.FillOfAddedNotNullColumn))
+            ),
+            _ => new Level(change.ToString()),
+        };
+
+    /// <summary>変え方の水準が読む方言の宣言（製品の型のプロパティ）</summary>
+    private static AxisMember CapabilitySource(string member) =>
+        AxisMember.Property(typeof(SyncDialectCapabilities), member);
 
     private static List<Level> Levels<T>()
         where T : struct, Enum => [.. Enum.GetNames<T>().Select(name => new Level(name))];

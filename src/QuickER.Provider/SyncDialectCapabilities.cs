@@ -338,26 +338,82 @@ public sealed partial record SyncDialectCapabilities
     public required bool TypeKindChangeRequiresEmptyColumn { get; init; }
 
     /// <summary>
-    /// 数値の精度・スケール（整数部の桁を含む）と日時の秒の小数部の精度を下げる列の変更を、列の値が全部 NULL か行 0 のときだけ受け付けるか
+    /// 数・日時・期間の同じ種類の型どうしの変更（精度・スケール・整数部の桁・時間帯の有無）のうち、広げると言い切れない
+    /// もの（<see cref="WidensType"/> が偽）を、列の値が全部 NULL か行 0 のときだけ受け付けるか
     /// （Oracle）
     /// </summary>
     /// <remarks>
-    /// Oracle は行のある列の数値の精度・スケールを下げられず（ORA-01440）、日時の秒の小数部の精度も下げられない（ORA-30082）。
+    /// Oracle は行のある列の数値の精度・スケールを下げられず（ORA-01440）、日時・期間の桁も下げられず（ORA-30082）、
+    /// 時間帯の有無も変えられない（ORA-01439）。
     /// 値が新しい型に収まるかを問わない。ほかの方言は値が収まれば通す（収まらない値はデータの都合の失敗）ので <c>false</c>。
     /// 判定は <see cref="RequiresEmptyColumn"/>。
     /// </remarks>
     public required bool PrecisionDecreaseRequiresEmptyColumn { get; init; }
 
     /// <summary>
-    /// 既定値の無い NOT NULL の列の追加を、表に行が無いときだけ受け付けるか（SQL Server・PostgreSQL・Oracle・SQLite）
+    /// 既定値の無い NOT NULL の列（引数は足す列の型）を行のある表へ足したときに、DB が既存の行をどう扱うか（MySQL のほかの 4 方言は型に依らず
+    /// 断る）
     /// </summary>
     /// <remarks>
     /// 図は既定値を持たないので、同期が足す NOT NULL の列はどれも既定値が無い。行のある表への追加を SQL Server（4901）・PostgreSQL（23502）・
-    /// Oracle（ORA-01758）・SQLite（Cannot add a NOT NULL column with default value NULL）は断り、MySQL は型の暗黙の既定値（0・空文字列など）で
-    /// 埋めて通す。計画は表の行の有無を見ないので、暗黙コミットの方言では、この追加を挟んで外して付け直す制約を名指しする
-    /// （<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）。
+    /// Oracle（ORA-01758）・SQLite（Cannot add a NOT NULL column with default value NULL）は断り、MySQL は型で割れる（日付・空間の型は断り、
+    /// <c>timestamp</c> は使えない日時で、ほかの型は暗黙の既定値で埋めて通す）。計画は表の行の有無を見ないので、断る追加は、暗黙コミットの方言で
+    /// この追加を挟んで外して付け直す制約を名指しし（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）、使えない日時で
+    /// 埋めうる追加は列を名指しする（<see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/>）。
     /// </remarks>
-    public required bool AddNotNullColumnRequiresEmptyTable { get; init; }
+    public required Func<string, AddedNotNullColumnFill> FillOfAddedNotNullColumn { get; init; }
+
+    /// <summary>型の無い列を作れるか（SQLite だけ）</summary>
+    /// <remarks>
+    /// <c>false</c> の方言では <see cref="SyncPlanner"/> が、図で型の無い列の追加・変更と、その列を持つ表の追加を計画から外して
+    /// <see cref="SyncPlanWarningKind.ColumnWithoutType"/> で名指しする。DDL は入口で図全体を断る（<see cref="SqlColumnTypePresence"/>）。
+    /// </remarks>
+    public required bool AllowsColumnWithoutType { get; init; }
+
+    /// <summary>
+    /// 列の型の変更（引数は DB の今の型・変えた後の型。どちらも綴りのまま）が、行のある列でも必ず通ると型だけで言い切れるか
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 言い切れない組は偽にする（知らない型の組は、断られうる変更として名指しされる側に倒れる）。桁を省いた綴りの意味や、行があるだけで断る組は
+    /// 方言ごとに違うので、方言が宣言する。方言をまたいで使う証明は <see cref="TypeWidening"/>。
+    /// </para>
+    /// <para>
+    /// <see cref="NarrowsType"/> と <see cref="RequiresEmptyColumn"/> が読む。計画がこの 2 つを読むのは DDL を暗黙にコミットする方言
+    /// （<see cref="TransactionalDdl"/> が <c>false</c>）だけなので、ほかの方言は共通の証明だけを宣言する。
+    /// </para>
+    /// </remarks>
+    public required Func<string, string, bool> WidensType { get; init; }
+
+    /// <summary>
+    /// 表の行を写し直す文が、変えない列の値も確かめ直して断りうる型（引数は列の型。MySQL の <c>date</c>・<c>datetime</c>・<c>timestamp</c>）か
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// MySQL は列の型の変更・外部キーの追加（子の表）・主キーの解除で表の行を写し直し、そのときほかの列の値も今の設定で確かめるので、使えない
+    /// 日付 <c>0000-00-00</c> を持つ表では、日付と関係の無い列の <c>int</c> → <c>bigint</c> も断られる（1292）。設定の違うサーバーや古い版で
+    /// 入った値で起き、計画は値を見ない。ほかの 4 方言は、変えない列の値を確かめ直さない。
+    /// </para>
+    /// <para>
+    /// 計画は、この型の列を持つ表のそれらの文を既存の行で断られうる文に数え、暗黙コミットの方言では挟んで外して付け直す制約を名指しする
+    /// （<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）。真にする方言は、行を写し直さずに済む変更を
+    /// <see cref="WidensForeignKeyColumnInPlace"/> で答えられること（<see cref="ForeignKeyColumnWidening.WithinLengthPrefix"/>）。
+    /// </para>
+    /// </remarks>
+    public required Func<string, bool> RevalidatesOnRowCopy { get; init; }
+
+    /// <summary>索引のキーと 1 行の長さの上限（MySQL だけ。計画が上限を見ない方言は null）</summary>
+    /// <remarks>
+    /// <para>
+    /// MySQL は、キーの列の合計が 3,072 バイトを超える列の変更・キーの付与・表の追加（1071）と、行の列の合計が 65,535 バイトを超える列の変更・
+    /// 列の追加・表の追加（1118）を、行の値に依らず断る。DDL を 1 文ずつコミットするので、先に外した外部キー・一意制約が消えたまま残る。
+    /// </para>
+    /// <para>
+    /// Oracle は、同期で長くできる列の範囲ではキーの長さで断らない（主キー <c>VARCHAR2(4000)</c> と一意制約 2 列分の実測）。ほかの 3 方言は、
+    /// 断られれば同期の全体が巻き戻る。
+    /// </para>
+    /// </remarks>
+    public required LengthLimits? LengthLimits { get; init; }
 
     /// <summary>
     /// 計算列・生成列の式が参照する列の変更を、データに依らず断るか（SQL Server・PostgreSQL・Oracle）
@@ -733,141 +789,34 @@ public sealed partial record SyncDialectCapabilities
     /// <summary>列の変更が、この方言では列の値が全部 NULL か行 0 のときだけ通るか（Oracle）</summary>
     /// <remarks>
     /// <see cref="TypeKindChangeRequiresEmptyColumn"/> の方言の型の種類の変更（<see cref="ChangesTypeKind"/>）と、
-    /// <see cref="PrecisionDecreaseRequiresEmptyColumn"/> の方言の精度の縮小（<see cref="DecreasesPrecision"/>）。計画は列の値を見ないので、
+    /// <see cref="PrecisionDecreaseRequiresEmptyColumn"/> の方言の、数・日時・期間の同じ種類の型どうしの変更のうち、広げると言い切れない
+    /// （<see cref="WidensType"/> が偽）もの。計画は列の値を見ないので、
     /// 真の変更の前後で外して付け直す制約を名指しする（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>）。
     /// </remarks>
     public bool RequiresEmptyColumn(string? oldType, string? newType) =>
-        TypeKindChangeRequiresEmptyColumn
-            && ChangesTypeKind(oldType, newType)
-            && StringLengthChange(oldType, newType) is not false
-        || PrecisionDecreaseRequiresEmptyColumn && DecreasesPrecision(oldType, newType);
-
-    /// <summary>
-    /// 列の変更が、同じ基本の名前の数値・日時の型の精度を下げるか（方言の正規化を通して比べる）
-    /// </summary>
-    /// <remarks>
-    /// 対象は数値（<c>number</c> / <c>numeric</c> / <c>decimal</c> / <c>dec</c>）と日時（<c>timestamp</c> / <c>time</c> /
-    /// <c>datetime</c> / <c>datetime2</c> / <c>datetimeoffset</c>）で、括弧の後ろの指定（<c>WITH TIME ZONE</c> など）が同じこと。
-    /// 下げるとみなすのは、精度・スケール・整数部の桁（精度 − スケール）のどれかが減るとき（精度を持たない <c>NUMBER</c> や
-    /// <c>NUMBER(*,0)</c> から精度のある型へ移るときを含む）。警告のため多い側に倒す。
-    /// </remarks>
-    public bool DecreasesPrecision(string? oldType, string? newType)
-    {
-        var o = PrecisionTypePattern().Match(NormalizeTypeNotation(oldType ?? string.Empty));
-        var n = PrecisionTypePattern().Match(NormalizeTypeNotation(newType ?? string.Empty));
-
-        if (
-            !o.Success
-            || !n.Success
-            || !string.Equals(
-                o.Groups["base"].Value,
-                n.Groups["base"].Value,
-                StringComparison.OrdinalIgnoreCase
-            )
-            || !string.Equals(
-                o.Groups["rest"].Value.Trim(),
-                n.Groups["rest"].Value.Trim(),
-                StringComparison.OrdinalIgnoreCase
-            )
-        )
-        {
-            return false;
-        }
-
-        var (oldPrecision, oldScale) = PrecisionOf(o);
-        var (newPrecision, newScale) = PrecisionOf(n);
-
-        if (newPrecision is null)
-        {
-            return false;
-        }
-
-        return oldPrecision is null
-            || newPrecision < oldPrecision
-            || newScale < oldScale
-            || newPrecision - newScale < oldPrecision - oldScale;
-
-        // 精度（無いか * なら null＝上限なし）とスケール（無ければ 0）
-        static (int? Precision, int Scale) PrecisionOf(Match match)
-        {
-            var precision =
-                match.Groups["p"].Success
-                && int.TryParse(
-                    match.Groups["p"].Value,
-                    System.Globalization.NumberStyles.None,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var p
-                )
-                    ? p
-                    : (int?)null;
-            var scale =
-                match.Groups["s"].Success
-                && int.TryParse(
-                    match.Groups["s"].Value,
-                    System.Globalization.NumberStyles.AllowLeadingSign,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out var s
-                )
-                    ? s
-                    : 0;
-            return (precision, scale);
-        }
-    }
+        NarrowsType(oldType, newType)
+        && (
+            ChangesTypeKind(oldType, newType)
+                ? TypeKindChangeRequiresEmptyColumn
+                    && TypeWidening.ShortensString(
+                        NormalizeTypeNotation(oldType ?? string.Empty),
+                        NormalizeTypeNotation(newType ?? string.Empty)
+                    )
+                        is not false
+                : PrecisionDecreaseRequiresEmptyColumn
+                    && NumberOrTimePattern().IsMatch(BaseTypeName(oldType))
+        );
 
     /// <summary>
     /// 列の変更が型を狭めうるか（既存の値が新しい型に入らず DB が断りうる変更）。広げるか同じと証明できる変更だけを偽にする（保守側）
     /// </summary>
     /// <remarks>
-    /// 偽にするのは、同じ型（<see cref="AreSameType"/>）・同じ系統の文字列型（固定長と可変長の入れ替えを含む＝<see cref="StringLengthChange"/>）で
-    /// 長さを下げない（<c>max</c> へ広げるのを含む）・整数型どうしで幅を
-    /// 下げない（<c>NUMBER(p)</c> は桁で比べる）・同じ基本の名前の数値・日時の型で精度を下げない（<see cref="DecreasesPrecision"/> が偽）変更。
-    /// ほかの型の種類の変更（文字列から数値など）は、値の変換が断られうるので真。両側とも方言の正規化を通して比べる。
+    /// 偽にするのは、同じ型（<see cref="AreSameType"/>）と、どの値も入ると方言が言い切る変更（<see cref="WidensType"/>）だけ。
     /// 既存の行で断られうる文の判定（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）が使う。
     /// </remarks>
-    public bool NarrowsType(string? oldType, string? newType)
-    {
-        if (AreSameType(oldType, newType))
-        {
-            return false;
-        }
-
-        if (StringLengthChange(oldType, newType) is { } shortens)
-        {
-            return shortens;
-        }
-
-        var o = NormalizeTypeNotation(oldType ?? string.Empty);
-        var n = NormalizeTypeNotation(newType ?? string.Empty);
-
-        if (IntegerTypePattern().IsMatch(o) && IntegerTypePattern().IsMatch(n))
-        {
-            return IntegerDigits(n) < IntegerDigits(o);
-        }
-
-        return ChangesTypeKind(o, n) || DecreasesPrecision(o, n);
-
-        // 整数型の 10 進の桁（smallint 5・int 10・bigint 19、NUMBER(p) は p、NUMBER(*,0) は上限なし）
-        static int IntegerDigits(string type)
-        {
-            var match = IntegerDigitsPattern().Match(type);
-
-            if (match.Groups["p"].Success)
-            {
-                return int.Parse(
-                    match.Groups["p"].Value,
-                    System.Globalization.CultureInfo.InvariantCulture
-                );
-            }
-
-            return match.Groups["word"].Value.ToUpperInvariant() switch
-            {
-                "SMALLINT" or "INT2" => 5,
-                "INT" or "INTEGER" or "INT4" => 10,
-                "BIGINT" or "INT8" => 19,
-                _ => int.MaxValue,
-            };
-        }
-    }
+    public bool NarrowsType(string? oldType, string? newType) =>
+        !AreSameType(oldType, newType)
+        && !WidensType(oldType ?? string.Empty, newType ?? string.Empty);
 
     /// <summary>
     /// 外部キーを張ったままの列のこの型の変更を、DB が受けるか（<see cref="ForeignKeyColumnWidening"/> の宣言で判定する）
@@ -889,6 +838,12 @@ public sealed partial record SyncDialectCapabilities
     /// 無い列（取込を経ない計画）と、割り切れない事実は受けると数えない（保守側＝必ず断られる文に数える）。括弧の後ろの指定を変える変更
     /// （文字集合の変更）も受けると数えない。
     /// </para>
+    /// <para>
+    /// 使い道は 2 つある。外部キーを張ったまま断られる文の判定と、表の行を写し直さずに済む変更の判定
+    /// （<see cref="RevalidatesOnRowCopy"/> の型の列を持つ表）。2 つめに使えるのは
+    /// <see cref="ForeignKeyColumnWidening.WithinLengthPrefix"/> の方言だけ＝MySQL は、行を写し直す変更だけを外部キーのせいで断るので、2 つの
+    /// 答えが同じになる。<see cref="ForeignKeyColumnWidening.Accepted"/> は「外部キーが邪魔をしない」という答えで、行を写し直すかは言わない。
+    /// </para>
     /// </remarks>
     public bool WidensForeignKeyColumnInPlace(
         string? oldType,
@@ -901,8 +856,12 @@ public sealed partial record SyncDialectCapabilities
             return false;
         }
 
-        var o = StringLengthPattern().Match(NormalizeTypeNotation(oldType ?? string.Empty));
-        var n = StringLengthPattern().Match(NormalizeTypeNotation(newType ?? string.Empty));
+        var o = TypeWidening
+            .StringLengthPattern()
+            .Match(NormalizeTypeNotation(oldType ?? string.Empty));
+        var n = TypeWidening
+            .StringLengthPattern()
+            .Match(NormalizeTypeNotation(newType ?? string.Empty));
 
         if (
             !o.Success
@@ -965,80 +924,12 @@ public sealed partial record SyncDialectCapabilities
                     or "NVARCHAR2";
     }
 
-    /// <summary>
-    /// 同じ系統の文字列型どうしの変更なら長さを下げるか（系統が違うか文字列型でなければ null）
-    /// </summary>
-    /// <remarks>
-    /// 系統は、固定長と可変長の文字列（<c>char</c> / <c>varchar</c> / <c>varchar2</c>）・各国語文字列（<c>nchar</c> / <c>nvarchar</c> /
-    /// <c>nvarchar2</c>）・バイト列（<c>binary</c> / <c>varbinary</c> / <c>raw</c>）の 3 つ。Oracle の長さの単位語と括弧の後ろの指定が同じであること。
-    /// 両側とも方言の正規化を通して比べる。型を狭めうるかの判定（<see cref="NarrowsType"/>）と、列が空でないと通らない型の種類の変更から
-    /// 固定長と可変長の入れ替えを除く判定（<see cref="RequiresEmptyColumn"/>）が共有する。
-    /// </remarks>
-    private bool? StringLengthChange(string? oldType, string? newType)
-    {
-        var o = StringLengthPattern().Match(NormalizeTypeNotation(oldType ?? string.Empty));
-        var n = StringLengthPattern().Match(NormalizeTypeNotation(newType ?? string.Empty));
-
-        if (
-            !o.Success
-            || !n.Success
-            || StringFamily(o.Groups["base"].Value) != StringFamily(n.Groups["base"].Value)
-            || !string.Equals(
-                o.Groups["unit"].Value,
-                n.Groups["unit"].Value,
-                StringComparison.OrdinalIgnoreCase
-            )
-            || !string.Equals(
-                o.Groups["rest"].Value.Trim(),
-                n.Groups["rest"].Value.Trim(),
-                StringComparison.OrdinalIgnoreCase
-            )
-        )
-        {
-            return null;
-        }
-
-        return LengthOf(n) < LengthOf(o);
-
-        // 文字列型の系統（固定長と可変長を同じ系統にまとめる）
-        static string StringFamily(string baseName) =>
-            baseName.ToUpperInvariant() switch
-            {
-                "CHAR" or "VARCHAR" or "VARCHAR2" => "char",
-                "NCHAR" or "NVARCHAR" or "NVARCHAR2" => "nchar",
-                _ => "binary",
-            };
-
-        // 文字列型の長さ（max は上限なし）
-        static long LengthOf(Match match) =>
-            string.Equals(match.Groups["len"].Value, "max", StringComparison.OrdinalIgnoreCase)
-                ? long.MaxValue
-                : long.Parse(
-                    match.Groups["len"].Value,
-                    System.Globalization.CultureInfo.InvariantCulture
-                );
-    }
-
-    /// <summary>長さ（数か <c>max</c>）を持つ文字列型の表記（基本の型・長さ・Oracle の単位語・括弧の後ろの指定）</summary>
+    /// <summary>数・日時・期間の型の、括弧より前の基本の名前</summary>
     [GeneratedRegex(
-        @"^\s*(?<base>char|varchar|nchar|nvarchar|binary|varbinary|varchar2|nvarchar2|raw)\s*\(\s*(?<len>[0-9]+|max)\s*(?<unit>char|byte)?\s*\)(?<rest>.*)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline
-    )]
-    private static partial Regex StringLengthPattern();
-
-    /// <summary>整数型の語か <c>NUMBER(p)</c> の桁（<see cref="IntegerTypePattern"/> に一致した表記を読む）</summary>
-    [GeneratedRegex(
-        @"^\s*(?:(?<word>smallint|int|integer|bigint|int2|int4|int8)|number\s*\(\s*(?:(?<p>[0-9]+)\s*(?:,\s*0\s*)?|\*\s*,\s*0\s*)\))\s*$",
+        @"^\s*(?:number|numeric|decimal|dec|float|timestamp|time|datetimeoffset|datetime2|datetime|interval)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
-    private static partial Regex IntegerDigitsPattern();
-
-    /// <summary>精度を持つ数値・日時の型の表記（基本の型・精度・スケール・括弧の後ろの指定）</summary>
-    [GeneratedRegex(
-        @"^\s*(?<base>number|numeric|decimal|dec|timestamp|time|datetimeoffset|datetime2|datetime)\s*(?:\(\s*(?:(?<p>[0-9]+)|\*)\s*(?:,\s*(?<s>-?[0-9]+)\s*)?\))?(?<rest>.*)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline
-    )]
-    private static partial Regex PrecisionTypePattern();
+    private static partial Regex NumberOrTimePattern();
 
     /// <summary>型表記の、方言の正規化を通した括弧より前の基本の名前</summary>
     private string BaseTypeName(string? type) =>

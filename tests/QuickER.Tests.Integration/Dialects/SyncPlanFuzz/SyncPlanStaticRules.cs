@@ -131,7 +131,7 @@ internal static class SyncPlanStaticRules
 {
     /// <summary>
     /// 失敗を予告しない種類の警告（項目を計画から外した・再構築の属性の喪失・列の削除に伴う一意制約の削除・説明の文字の置き換え・
-    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・既定の主キー名の重なる主キーを作る項目を外した・DB にある制約と名前の重なる制約を作る項目を外した・外部キーを外す項目と作る項目の片方が外れたので残りを外した・カタログが正しく返さない列の定義を壊す変更を外した・一意性が消えるので一意制約か主キーを外さない）
+    /// 列の残らない表の列の削除を外した・列の無い表の追加を外した・DB のビューを読めなくする変更を外した・DB のトリガーを発火できなくする変更を外した・作り直す表の索引を作れなくする列の削除を外した・既定の主キー名の重なる主キーを作る項目を外した・DB にある制約と名前の重なる制約を作る項目を外した・外部キーを外す項目と作る項目の片方が外れたので残りを外した・カタログが正しく返さない列の定義を壊す変更を外した・一意性が消えるので一意制約か主キーを外さない・図に無い制約に断られる変更を外した・型の無い列の変更を外した・足す列を DB が使えない日時で埋めうる）
     /// </summary>
     public static readonly IReadOnlySet<SyncPlanWarningKind> NonPredictingWarnings =
         new HashSet<SyncPlanWarningKind>
@@ -159,6 +159,9 @@ internal static class SyncPlanStaticRules
             SyncPlanWarningKind.DuplicateForeignKeyDefinition,
             SyncPlanWarningKind.ForeignKeyReplacementWithdrawn,
             SyncPlanWarningKind.KeyRemovalWithdrawn,
+            SyncPlanWarningKind.BlockedByUnmodeledConstraint,
+            SyncPlanWarningKind.ColumnWithoutType,
+            SyncPlanWarningKind.AddedTimestampMayFillZeroDate,
         };
 
     /// <summary>計画を規則で判定する</summary>
@@ -1410,6 +1413,7 @@ internal static class SyncPlanStaticRules
                 dataFailure
                     && w.Kind
                         is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
+                            or SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
                             or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
                 || presumedFailure
                     && w.Kind == SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
@@ -1502,7 +1506,7 @@ internal static class SyncPlanStaticRules
     /// <remarks>
     /// 照合は宣言の種類ごとに、外部キーの追加は子の表と実効名、列の変更は表と列（計算列の参照する列の変更は
     /// <see cref="SyncDialectCapabilities.AlterColumnBlockedByComputedColumn"/> の方言だけ）、一意制約の追加は表と実効名、主キーの付与は表、
-    /// 列の追加は表と列（<see cref="SyncDialectCapabilities.AddNotNullColumnRequiresEmptyTable"/> の方言だけ）、計算列の式が読む列の削除は
+    /// 列の追加は表と列（測った事実 <see cref="SyncPlanFuzzDialect.RefusesAddedNotNullColumn"/> の方言と型だけ）、計算列の式が読む列の削除は
     /// 表と列（測った事実 <see cref="SyncPlanFuzzDialect.RefusesDropOfComputedSource"/> の方言だけ）で取る（大文字小文字を無視）。
     /// 宣言した方言の事実で断られない文（暗黙の既定値で埋める MySQL の NOT NULL の列の追加など）は予言しない。
     /// </remarks>
@@ -1547,8 +1551,11 @@ internal static class SyncPlanStaticRules
                     ) == Lower(d.Name),
                 FuzzDataFailureKind.AddPrimaryKey => step.Kind == SchemaDiffKind.AlterPrimaryKey
                     && step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Add,
-                FuzzDataFailureKind.AddColumn => capabilities.AddNotNullColumnRequiresEmptyTable
-                    && step.Kind == SchemaDiffKind.AddColumn
+                FuzzDataFailureKind.AddColumn => step.Kind == SchemaDiffKind.AddColumn
+                    && SyncPlanFuzzDialect.RefusesAddedNotNullColumn(
+                        dialect,
+                        step.Item.Column?.DataType ?? ""
+                    )
                     && Lower(step.Item.ColumnName ?? "") == Lower(d.Name),
                 FuzzDataFailureKind.DropComputedSource =>
                     SyncPlanFuzzDialect.RefusesDropOfComputedSource(dialect)

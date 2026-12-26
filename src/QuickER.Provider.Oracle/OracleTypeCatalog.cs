@@ -450,6 +450,12 @@ public sealed partial class OracleTypeCatalog : ITypeCatalog
     /// <summary>TIMESTAMP の小数秒の最大桁数</summary>
     private const int MaxTimestampPrecision = 9;
 
+    /// <summary>型の表記の長さ・精度・スケールが、Oracle で宣言できる範囲を超えるか（解析できない表記は false）</summary>
+    /// <param name="nativeType">型の表記</param>
+    internal static bool ExceedsLimits(string nativeType) =>
+        new OracleTypeCatalog().TryParse(nativeType, out var canonical)
+        && !IsWithinLimits(canonical);
+
     /// <summary>正規型の長さ・精度・スケールが Oracle で宣言できる範囲に収まるか</summary>
     /// <remarks>
     /// 範囲外は Oracle が CREATE / ALTER の時点で拒否する値（SQL Server でよく使う <c>nvarchar(4000)</c> が

@@ -29,6 +29,7 @@ internal static partial class SelectionRules
     internal static readonly SelectionRule[] BeforeRounds =
     [
         ExcludeTablesWithoutColumns,
+        ExcludeColumnsWithoutType,
         ExcludePrimaryKeyChangesOntoComputedColumns,
     ];
 
@@ -51,6 +52,7 @@ internal static partial class SelectionRules
         ExcludeRebuildsLosingImportDiscardedContent,
         ExcludeRebuildsBlockedByExternalDefinition,
         ExcludeForeignKeysToUncheckableParentKeys,
+        ExcludeChangesBlockedByUnmodeledConstraints,
         ExcludeForeignKeysWithPostSyncTypeMismatch,
         ExcludeSetNullForeignKeysOnNotNullColumns,
         ExcludeAddColumnsRefusedByTableTypes,
@@ -77,10 +79,11 @@ internal static partial class SelectionRules
     /// 入れると周が自分を呼び返す。
     /// </para>
     /// <para>
-    /// 残る規則にも、単調でないものが 4 つある。列が残らない表の規則（<see cref="ExcludeDropsLeavingNoColumns"/>）は、列の削除が 1 つ外れると
+    /// 残る規則にも、単調でないものが 5 つある。列が残らない表の規則（<see cref="ExcludeDropsLeavingNoColumns"/>）は、列の削除が 1 つ外れると
     /// 残りを外さなくなり、SET NULL の規則（<see cref="ExcludeSetNullForeignKeysOnNotNullColumns"/>）は、子の列を NOT NULL にする主キーの変更が
     /// 外れると外部キーを外さなくなり、作るはずだった列の集合の規則（<see cref="ExcludeRemovalsLosingPromisedKeys"/>）は、同じ集合を外す別の項目が
-    /// 先に外れてキーが残ると外さなくなり、読めない列の規則（<see cref="ExcludeChangesRewritingUnreadableColumns"/>）は、列の追加・削除が外れて
+    /// 先に外れてキーが残ると外さなくなり、図に無い制約の規則（<see cref="ExcludeChangesBlockedByUnmodeledConstraints"/>）は、
+    /// 同じ外部キーを支えられる別のキーを外す項目が外れてキーが残ると外さなくなり、読めない列の規則（<see cref="ExcludeChangesRewritingUnreadableColumns"/>）は、列の追加・削除が外れて
     /// 動く列が変わると列順の項目を外さなくなる（列順の項目は、作り直す表も制約の名前も変えない）。作るはずだった列の集合の規則を除くと、この規則が後で外す主キーの変更を名前の重なりの規則が「残る」と数え、その既定の
     /// 主キー名を使う別の表の制約を余計に外す。だから、この表を何も外れなくなるまで当てた並びは、最終の計画の並びを含むとは限らない。読む側が何に頼れるかは
     /// <see cref="PlanSelection.SettleMonotoneRules"/> に書く。

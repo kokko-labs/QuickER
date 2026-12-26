@@ -828,6 +828,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
+            // 索引のキーか 1 行の長さの上限を超えうる文の前後で外して付け直す制約（直すのは行でなく列の長さなので、上の文と分ける）
+            SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit => string.Format(
+                Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
             // 残す外部キーのために断られるとみなす文のうち前寄せしなかったものの前後で外して付け直す制約は、その文の失敗で外れたまま残りうる
             SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal => string.Format(
                 Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal,
@@ -958,6 +963,22 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             SyncPlanWarningKind.KeyRemovalWithdrawn => string.Format(
                 Strings.SchemaSync_ExecuteConfirmKeyRemovalWithdrawn,
                 BulletList(warnings.Select(w => $"{w.TableName}: {w.Detail}"))
+            ),
+            // 図に入らない制約（無効化された制約・ほかのスキーマやデータベースの表の外部キー）に断られる変更を計画から外した
+            // （Detail は「外した対象 (断らせる制約, …)」）
+            SyncPlanWarningKind.BlockedByUnmodeledConstraint => string.Format(
+                Strings.SchemaSync_ExecuteConfirmBlockedByUnmodeledConstraint,
+                BulletList(warnings.Select(w => $"{w.TableName}: {w.Detail}"))
+            ),
+            // 図で型の無い列を書く変更を計画から外した（Detail は列名）
+            SyncPlanWarningKind.ColumnWithoutType => string.Format(
+                Strings.SchemaSync_ExecuteConfirmColumnWithoutType,
+                BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
+            ),
+            // 足した NOT NULL の timestamp の列を、DB が既存の行の分だけ使えない日時で埋めうる（変更は流す。Detail は列名）
+            SyncPlanWarningKind.AddedTimestampMayFillZeroDate => string.Format(
+                Strings.SchemaSync_ExecuteConfirmAddedTimestampMayFillZeroDate,
+                BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };

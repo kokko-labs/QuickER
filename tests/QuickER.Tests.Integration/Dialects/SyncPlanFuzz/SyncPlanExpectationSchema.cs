@@ -47,6 +47,12 @@ internal sealed class ExpectationSchema
     /// </remarks>
     public List<SchemaImportWarning> ExcludedConstraints { get; } = [];
 
+    /// <summary>
+    /// DB にあって図に入らない制約のうち、キー・表・列の文を断らせるもの（無効化された制約と、ほかのスキーマ・ほかの DB の表の外部キー。
+    /// <see cref="ExcludedConstraints"/> の警告が運ばない、列の並びと参照先を持つ）
+    /// </summary>
+    public List<HiddenConstraint> HiddenConstraints { get; } = [];
+
     /// <summary>取り込んだ図の表・リレーションをそのまま自分の中身にする（オブジェクトを写さない）</summary>
     public void Adopt(IEnumerable<Entity> entities, IEnumerable<Relationship> relationships)
     {
@@ -280,12 +286,13 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
     /// </summary>
     public bool TargetPreservesIds { get; set; }
 
-    /// <summary>DB 側の図と、それを QuickER の DDL で作った DB の外部キーの結び付き先（Oracle の取込の事実の代わり）を入れた計画の文脈</summary>
+    /// <summary>DB 側の図と、それを QuickER の DDL で作った DB の外部キーの結び付き先（Oracle の取込の事実の代わり）と文字列の列の最大バイト数（MySQL の取込の事実の代わり）を入れた計画の文脈</summary>
     public SyncPlanContext LiveContext() =>
         new()
         {
             LiveEntities = Live.Entities,
             LiveRelationships = Live.Relationships,
+            ColumnByteLengths = SyncPlanFuzzDialect.ColumnByteLengths(Capability, Live.Entities),
             ForeignKeyBindings = SyncPlanFuzzDialect.ForeignKeyBindings(
                 Capability,
                 Live.Entities,
@@ -304,6 +311,24 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                     }
                 )
                 .UnmodeledConstraintNames,
+            UnmodeledConstraints =
+            [
+                .. Live.HiddenConstraints.Select(hidden => new UnmodeledConstraint(
+                    hidden.Kind switch
+                    {
+                        "PRIMARY KEY" => ConstraintNameKind.PrimaryKey,
+                        "UNIQUE" => ConstraintNameKind.UniqueConstraint,
+                        "FOREIGN KEY" => ConstraintNameKind.ForeignKey,
+                        _ => throw new InvalidOperationException(hidden.Kind),
+                    },
+                    hidden.OutsideSchema,
+                    hidden.Table,
+                    hidden.Name,
+                    hidden.Columns,
+                    hidden.ReferencedTable,
+                    hidden.ReferencedColumns
+                )),
+            ],
         };
 }
 

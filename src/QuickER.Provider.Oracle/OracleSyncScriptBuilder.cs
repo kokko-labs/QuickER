@@ -64,6 +64,9 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
         // 列の無い表を作る文も止める（計画は列の無い表の追加を外すので、計画を経ずに組んだ計画への二重の守り）
         SqlTableShape.Validate(plan);
 
+        // 型の無い列を書く文も止める（計画がその項目を外すので、計画を経ずに組んだ計画への二重の守り）
+        SqlColumnTypePresence.Validate(plan);
+
         var sb = new StringBuilder();
 
         // 各文（末尾 ; を含む）を蓄積し、最後に連結する（PL/SQL ブロックの後ろにだけ「/」のみの行を置く）

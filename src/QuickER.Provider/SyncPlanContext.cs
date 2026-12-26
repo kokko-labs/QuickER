@@ -13,7 +13,7 @@ public sealed class SyncPlanContext
 {
     /// <summary>取込の結果から、計画の入力（live のスキーマと図の外の情報）を作る</summary>
     /// <remarks>
-    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・列の定義を書き直せるかの判定）は
+    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・図に入らない制約・列の定義を書き直せるかの判定）は
     /// ここで 1 回だけ写す。呼び出し側（同期の画面・同期計画の総当たり）ごとに写すと、項目を足したときに写し忘れた側だけが
     /// 黙ってその入力の無い計画を作る（警告・除外が画面とテストで割れる）。
     /// </remarks>
@@ -41,6 +41,7 @@ public sealed class SyncPlanContext
             RebuildBlockers = live.RebuildBlockers,
             ColumnTypeRestrictions = live.ColumnTypeRestrictions,
             UncheckableParentKeys = live.UncheckableParentKeys,
+            UnmodeledConstraints = live.UnmodeledConstraints,
             ColumnRewriteCheck = live.ColumnRewriteCheck,
         };
     }
@@ -144,6 +145,13 @@ public sealed class SyncPlanContext
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。空なら何もしない。
     /// </remarks>
     public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];
+
+    /// <summary>図に入らず、キー・列・表の文を DB に断らせる制約（取込の結果＝<see cref="SchemaImportResult.UnmodeledConstraints"/>）</summary>
+    /// <remarks>
+    /// 合成には使わない。その制約に断られる項目を外すためだけに参照する（<see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/>）。
+    /// 空なら何もしない。名前の重なりだけを見る <see cref="UnmodeledConstraintNames"/> とは別の事実（列の並びと参照先を持つ）。
+    /// </remarks>
+    public IReadOnlyList<UnmodeledConstraint> UnmodeledConstraints { get; init; } = [];
 
     /// <summary>DB の列の定義を、カタログから読んで書き直せるかを判定する入口（取込の結果＝<see cref="SchemaImportResult.ColumnRewriteCheck"/>）</summary>
     /// <remarks>

@@ -419,6 +419,7 @@ internal static partial class DialectDdlRows
             .. NameSourceRows(),
             // ---- 表の形の入口（列の無い表は DDL が断り、同期は表の追加を外して名指しする） ----
             .. TableWithoutColumnsRows(),
+            .. ColumnWithoutTypeRows(),
             // ---- 既定の主キー名のぶつかり（主キーの名前がスキーマで重なってはいけない方言の DDL は断る） ----
             .. DefaultPrimaryKeyNameCollisionRows(),
             // ---- 制約どうしの名前の重なり（種類の組 × 同じ表か × 方言） ----
@@ -1011,6 +1012,80 @@ internal static partial class DialectDdlRows
                 )
                 .ExpectAll(e => e.Throws("InvalidOperationException: *no columns*TABLE 'empty'*")),
         ];
+
+    /// <summary>
+    /// 型の無い列の行（DDL は図全体を止めて名指しする・計画を経ずに組んだ計画は同期スクリプトの入口が断る）。SQLite だけは型の無い列を作れるので
+    /// 通す
+    /// </summary>
+    private static IEnumerable<DialectDdlRow> ColumnWithoutTypeRows()
+    {
+        foreach (var (slug, type) in new[] { ("empty", ""), ("blank", "  ") })
+        {
+            yield return DialectDdlRow
+                .Ddl(
+                    $"ddl-column-without-type-{slug}-is-rejected",
+                    "DDL は型の無い列を持つ図を、表と列を名指しして断る（SQLite は型の無い列を作る）",
+                    E.Column,
+                    F.Reject,
+                    _ =>
+                        DdlModel.Diagram(
+                            DdlModel.Table(
+                                "orders",
+                                DdlModel.Pk("id", "int"),
+                                DdlModel.Col("memo", type)
+                            )
+                        )
+                )
+                .ExpectWithDialect(
+                    DialectNames.All,
+                    (d, e) =>
+                    {
+                        if (d == Sl)
+                        {
+                            e.NoException();
+                        }
+                        else
+                        {
+                            e.Throws("InvalidOperationException: *no data type*'orders.memo'*");
+                        }
+                    }
+                );
+        }
+
+        yield return DialectDdlRow
+            .SyncPlan(
+                "sync-add-column-without-type-plan-is-rejected",
+                "計画を経ずに組んだ型の無い列を足す計画は、同期スクリプトの入口が表と列を名指しして断る",
+                P.SyncAddColumn,
+                E.Column,
+                F.Reject,
+                _ =>
+                    HandBuiltSyncPlans.FromItems(
+                        new SchemaDiffItem
+                        {
+                            Kind = SchemaDiffKind.AddColumn,
+                            TableName = "orders",
+                            ColumnName = "memo",
+                            Column = DdlModel.Col("memo", ""),
+                            IsSelected = true,
+                        }
+                    )
+            )
+            .ExpectWithDialect(
+                DialectNames.All,
+                (d, e) =>
+                {
+                    if (d == Sl)
+                    {
+                        e.NoException();
+                    }
+                    else
+                    {
+                        e.Throws("InvalidOperationException: *no data type*'orders.memo'*");
+                    }
+                }
+            );
+    }
 
     /// <summary>名前の入口の行（改行入りの名前は 1 行も出さずに名指しで断る・引用符を含むだけの名前は通す）</summary>
     private static IEnumerable<DialectDdlRow> NameEntranceRows() =>

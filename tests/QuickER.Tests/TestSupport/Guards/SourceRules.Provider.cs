@@ -154,9 +154,9 @@ internal static partial class SourceRules
                 new(SchemaCommandFiles[1], "DbCommands.Create", 1, "SQL Server の同期実行器"),
                 new(SchemaCommandFiles[2], "DbCommands.Create", 8, "PostgreSQL の取込"),
                 new(SchemaCommandFiles[3], "DbCommands.Create", 1, "PostgreSQL の同期実行器"),
-                new(SchemaCommandFiles[4], "DbCommands.Create", 7, "MySQL の取込"),
+                new(SchemaCommandFiles[4], "DbCommands.Create", 8, "MySQL の取込"),
                 new(SchemaCommandFiles[5], "DbCommands.Create", 2, "MySQL の同期実行器"),
-                new(SchemaCommandFiles[6], "DbCommands.Create", 11, "Oracle の取込"),
+                new(SchemaCommandFiles[6], "DbCommands.Create", 12, "Oracle の取込"),
                 new(SchemaCommandFiles[7], "DbCommands.Create", 1, "Oracle の同期実行器"),
                 new(SchemaCommandFiles[8], "DbCommands.Create", 9, "SQLite の取込"),
                 new(SchemaCommandFiles[9], "DbCommands.Create", 6, "SQLite の同期実行器")

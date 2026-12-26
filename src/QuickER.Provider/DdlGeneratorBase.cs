@@ -43,6 +43,9 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         // 列の無い表は CREATE TABLE を出せない（5 方言とも同じ判定で、表を名指しして図全体を止める）
         SqlTableShape.Validate(diagram);
 
+        // 型の無い列は、この経路を使う 4 方言のどれも作れない（表と列を名指しして図全体を止める）
+        SqlColumnTypePresence.Validate(diagram);
+
         // 同じ名前の表・表の中で同じ名前の列は同じものを 2 回作ることになる（名指しして図全体を止める）
         SqlNameDuplicates.Validate(diagram.Entities);
 

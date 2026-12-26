@@ -12,9 +12,6 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </remarks>
 internal static class SyncColumnChangeKnownFailures
 {
-    /// <summary>断られうる文を前もって名指しする区切り</summary>
-    private const string RefusableStatements = "断られうる文の一覧";
-
     /// <summary>受け入れた差の理由</summary>
     private const string CatalogCannotReadMembers =
         "MySQL のカタログは、基本多言語面の外の文字を含む選択肢を ? で返す。同期は正しい選択肢を書くが、取り込み直した図と図の差分は残る";
@@ -23,107 +20,26 @@ internal static class SyncColumnChangeKnownFailures
     private const string ImportOmitsCharacterSet =
         "MySQL の取込は型に文字集合を書かず、照合順序の警告で知らせる。同期は図に書いた文字集合へ変えるが、取り込み直した図と図の差分は残る（docs の MODIFY COLUMN の節に書いた）";
 
-    /// <summary>計画が名指ししないまま断られ、外した外部キーが付かないまま残る形の違反</summary>
-    private static readonly string[] UnwarnedRefusal =
-    [
-        "failed without a warning:",
-        SyncPlanFuzzRunner.ConstraintLostPrefix,
-    ];
-
     /// <summary>一覧</summary>
     public static KnownFailureSet Set { get; } =
         new(
             EngineIds.SyncPlan,
             [
                 .. Entries(
-                    "7b-PL1",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "Incorrect date",
-                    "mysql-add-date-with-fk",
-                    "mysql-add-datetime-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL2",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "ORA-01440",
-                    "oracle-narrow-number-integer-with-fk",
-                    "oracle-narrow-number-any-integer-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL3",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "ORA-01439",
-                    "oracle-convert-timestamp-tz-with-fk",
-                    "oracle-convert-tz-timestamp-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL4",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "ORA-01441",
-                    "oracle-narrow-varchar2-byte-char-with-fk",
-                    "oracle-narrow-varchar2-char-byte-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL5",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "Data truncated",
-                    "mysql-narrow-enum-with-fk",
-                    "mysql-narrow-set-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL5",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "Data too long",
-                    "mysql-narrow-bit-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL5",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "Out of range value",
-                    "mysql-narrow-decimal-unsigned-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL6",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "ORA-01440",
-                    "oracle-narrow-float-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL6",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "ORA-30082",
-                    "oracle-narrow-interval-day-with-fk",
-                    "oracle-narrow-interval-year-with-fk"
-                ),
-                .. Entries(
-                    "7b-PL7",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "overflow",
-                    "mysql-narrow-datetime-max-with-fk"
-                ),
-                .. Entries(
-                    "7b-DC2",
-                    RefusableStatements,
-                    UnwarnedRefusal,
-                    "You have an error in your SQL syntax",
-                    "mysql-add-without-type-with-fk"
-                ),
-                .. Entries(
                     "7b-oracle-xmltype-import",
                     "Oracle の取込の XMLTYPE の列",
                     [SyncColumnChangeRunner.DefaultPrefix],
                     null,
                     "oracle-nullability-xmltype"
+                ),
+                // 変更は入るが、主キーの索引が使えなくなり、索引を作り直すまで行を足せない（ORA-01502）
+                .. Entries(
+                    "7b-oracle-long-to-lob-index",
+                    "Oracle の LONG を LOB へ変えた後の索引",
+                    [SyncColumnChangeRunner.DefaultPrefix],
+                    null,
+                    "oracle-convert-long-clob",
+                    "oracle-convert-long-raw-blob"
                 ),
                 // 取込は選択肢を ? で返すので、同期が正しく書いた列にも差分が残る
                 .. Entries(

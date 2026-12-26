@@ -34,6 +34,7 @@ internal static partial class SyncColumnChangeRows
             .. MySqlConvertRows(),
             .. MySqlNullabilityRows(),
             .. MySqlAddRows(),
+            .. MySqlBoundaryRows(),
         ];
 
     /// <summary>列の形（型ごと・既定値の種類ごと）</summary>
@@ -515,14 +516,29 @@ internal static partial class SyncColumnChangeRows
         return
         [
             .. (
-                TypeChange(my, widen, "int-bigint", "int", "bigint", "1") with
+                TypeChange(
+                    my,
+                    widen,
+                    "int-bigint",
+                    "int",
+                    "bigint",
+                    "2147483647",
+                    "-2147483648"
+                ) with
                 {
                     Attributes = "DEFAULT 7",
                     Default = ColumnDefault.Literal,
                     DefaultValue = "7",
                 }
             ).WithAndWithoutForeignKey(),
-            TypeChange(my, widen, "decimal-scale", "decimal(10,2)", "decimal(12,3)", "2.25") with
+            TypeChange(
+                my,
+                widen,
+                "decimal-scale",
+                "decimal(10,2)",
+                "decimal(12,3)",
+                "99999999.99"
+            ) with
             {
                 Attributes = "DEFAULT 1.50",
                 Default = ColumnDefault.Literal,
@@ -530,14 +546,14 @@ internal static partial class SyncColumnChangeRows
                 DefaultValueBefore = "1.50",
                 AlsoChanges = ["COLUMN_DEFAULT"],
             },
-            TypeChange(my, widen, "float-double", "float", "double", "2.25"),
-            TypeChange(my, widen, "double-expression", "float", "double", "2.25") with
+            TypeChange(my, widen, "float-double", "float", "double", "3.4028234e38"),
+            TypeChange(my, widen, "double-expression", "float", "double", "3.4028234e38") with
             {
                 Attributes = "DEFAULT (1.5 * 2)",
                 Default = ColumnDefault.Expression,
                 DefaultValue = "3",
             },
-            TypeChange(my, widen, "bit", "bit(8)", "bit(16)", "b'11'") with
+            TypeChange(my, widen, "bit", "bit(8)", "bit(16)", "b'11111111'") with
             {
                 Attributes = "DEFAULT b'0'",
                 Default = ColumnDefault.ZeroBytes,
@@ -551,7 +567,7 @@ internal static partial class SyncColumnChangeRows
                     "datetime-now",
                     "datetime",
                     "datetime(6)",
-                    "'2024-01-02 03:04:05'"
+                    "'9999-12-31 23:59:59'"
                 ) with
                 {
                     Attributes = "DEFAULT CURRENT_TIMESTAMP",
@@ -559,26 +575,37 @@ internal static partial class SyncColumnChangeRows
                     DefaultValue = SyncColumnChangeRunner.Now(6),
                     DefaultValueBefore = SyncColumnChangeRunner.Now(0),
                     AlsoChanges = ["COLUMN_DEFAULT"],
+                    // 日付の型は、桁を増やすだけでも、ゼロの日付を持つ列を断る（行 mysql-narrow-datetime-zero-date。下の 2 行も同じ）
+                    FitsEveryValue = false,
                 }
             ).WithAndWithoutForeignKey(),
-            TypeChange(my, widen, "datetime-on-update", "datetime", "datetime(3)") with
+            TypeChange(
+                my,
+                widen,
+                "datetime-on-update",
+                "datetime",
+                "datetime(3)",
+                "'9999-12-31 23:59:59'"
+            ) with
             {
                 Attributes = "DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
                 Default = ColumnDefault.CurrentTimeOnUpdate,
                 DefaultValue = SyncColumnChangeRunner.Now(3),
                 DefaultValueBefore = SyncColumnChangeRunner.Now(0),
                 AlsoChanges = ["COLUMN_DEFAULT", "EXTRA"],
+                FitsEveryValue = false,
             },
             // 式で書いた今の時刻は、桁が列の型と違ってもよいので変えない
             TypeChange(my, widen, "datetime-now-expression", "datetime", "datetime(6)") with
             {
+                FitsEveryValue = false,
                 Attributes = "DEFAULT (now(3))",
                 Default = ColumnDefault.CurrentTime,
                 DefaultValue = SyncColumnChangeRunner.Now(6),
                 DefaultValueBefore = SyncColumnChangeRunner.Now(0),
             },
-            TypeChange(my, widen, "time", "time", "time(6)", "'10:11:12'"),
-            TypeChange(my, widen, "varchar", "varchar(20)", "varchar(50)", "'x'") with
+            TypeChange(my, widen, "time", "time", "time(6)", "'838:59:59'", "'-838:59:59'"),
+            TypeChange(my, widen, "varchar", "varchar(20)", "varchar(50)", FullOfEmoji(20)) with
             {
                 Attributes = "DEFAULT ''",
                 Default = ColumnDefault.Empty,
@@ -610,6 +637,8 @@ internal static partial class SyncColumnChangeRows
                 Default = ColumnDefault.NonAscii,
                 DefaultValue = TextEdges.LatinSmallEAcute,
                 AlsoChanges = ["CHARACTER_SET_NAME", "COLLATION_NAME"],
+                // 長さは足りても、新しい文字集合が持たない文字は入らない
+                FitsEveryValue = false,
             },
             // 列から読んだ値で書く既定値は、今の列の文字集合を添えて書く（添えないと、新しい文字集合のバイト列と読まれる）
             TypeChange(
@@ -625,6 +654,7 @@ internal static partial class SyncColumnChangeRows
                 Default = ColumnDefault.NonAscii,
                 DefaultValue = "?" + TextEdges.LatinSmallEAcute,
                 AlsoChanges = ["CHARACTER_SET_NAME", "COLLATION_NAME"],
+                FitsEveryValue = false,
             },
             TypeChange(
                 my,
@@ -635,6 +665,7 @@ internal static partial class SyncColumnChangeRows
                 "'x'"
             ) with
             {
+                FitsEveryValue = false,
                 AlsoChanges = ["CHARACTER_SET_NAME", "COLLATION_NAME"],
             },
             TypeChange(
@@ -649,16 +680,36 @@ internal static partial class SyncColumnChangeRows
                 Attributes = $"DEFAULT '{TextEdges.KanjiNichi}'",
                 Default = ColumnDefault.NonAscii,
                 DefaultValue = TextEdges.KanjiNichi,
-                AlsoChanges = ["CHARACTER_SET_NAME", "COLLATION_NAME"],
             },
-            TypeChange(my, widen, "latin1-kept", "varchar(20)", "varchar(50)", "'x'") with
+            TypeChange(
+                my,
+                widen,
+                "latin1-kept",
+                "varchar(20)",
+                "varchar(50)",
+                $"REPEAT('{TextEdges.LatinSmallEAcute}', 20)"
+            ) with
             {
                 Attributes = $"CHARACTER SET latin1 DEFAULT '{TextEdges.LatinSmallEAcute}'",
                 Default = ColumnDefault.NonAscii,
                 DefaultValue = TextEdges.LatinSmallEAcute,
             },
-            TypeChange(my, widen, "text-longtext", "text", "longtext", "'x'"),
-            TypeChange(my, widen, "text-expression", "tinytext", "text") with
+            // 型カタログの長さの上限は 1 文字 4 バイトの文字集合の値なので、1 文字 1 バイトの列では DB が受ける長さも証明しない
+            TypeChange(
+                    my,
+                    widen,
+                    "latin1-over-catalog-limit",
+                    "varchar(20)",
+                    "varchar(16384)",
+                    $"REPEAT('{TextEdges.LatinSmallEAcute}', 20)"
+                )
+                .FitsWithoutProof() with
+            {
+                Attributes = "CHARACTER SET latin1",
+                LedgerItem = TypeChangeItem,
+            },
+            TypeChange(my, widen, "text-longtext", "text", "longtext", "REPEAT('x', 65535)"),
+            TypeChange(my, widen, "text-expression", "tinytext", "text", "REPEAT('x', 255)") with
             {
                 Attributes = "DEFAULT ('abc')",
                 Default = ColumnDefault.Expression,
@@ -709,7 +760,14 @@ internal static partial class SyncColumnChangeRows
             {
                 Members = ["a", "b"],
             },
-            TypeChange(my, widen, "varbinary", "varbinary(8)", "varbinary(16)", "X'01'") with
+            TypeChange(
+                my,
+                widen,
+                "varbinary",
+                "varbinary(8)",
+                "varbinary(16)",
+                "REPEAT(X'FF', 8)"
+            ) with
             {
                 Attributes = "DEFAULT 0x0100",
                 Default = ColumnDefault.ZeroBytes,
@@ -721,7 +779,7 @@ internal static partial class SyncColumnChangeRows
                 Default = ColumnDefault.Empty,
                 DefaultValue = "",
             },
-            TypeChange(my, widen, "blob-longblob", "blob", "longblob", "X'0100'"),
+            TypeChange(my, widen, "blob-longblob", "blob", "longblob", "REPEAT(X'FF', 65535)"),
             TypeChange(my, widen, "point-geometry", "point", "geometry", "point(1, 2)"),
         ];
     }
@@ -740,7 +798,18 @@ internal static partial class SyncColumnChangeRows
             // 入る値
             TypeChange(my, narrow, "bigint-int-fits", "bigint", "int", "1").WithForeignKey(),
             TypeChange(my, narrow, "decimal-fits", "decimal(12,2)", "decimal(10,2)", "2.25"),
-            TypeChange(my, narrow, "double-digits", "double(10,2)", "double(6,2)", "12345678.12"),
+            // 浮動小数の桁の指定を縮めても、MySQL は既にある値を確かめない（float の行も同じ）
+            TypeChange(
+                my,
+                narrow,
+                "double-digits",
+                "double(10,2)",
+                "double(6,2)",
+                "99999999.99"
+            ) with
+            {
+                FitsEveryValue = true,
+            },
             TypeChange(my, narrow, "bit-fits", "bit(8)", "bit(4)", "b'11'"),
             TypeChange(my, narrow, "varchar-fits", "varchar(50)", "varchar(20)", "'x'") with
             {
@@ -908,16 +977,18 @@ internal static partial class SyncColumnChangeRows
 
         return
         [
-            TypeChange(my, convert, "int-varchar", "int", "varchar(20)", "1") with
+            TypeChange(my, convert, "int-varchar", "int", "varchar(20)", "-2147483648")
+                .FitsWithoutProof() with
             {
                 AlsoChanges = ["CHARACTER_SET_NAME", "COLLATION_NAME"],
             },
             TypeChange(my, convert, "int-decimal", "int", "decimal(10,2)", "1").WithForeignKey(),
-            TypeChange(my, convert, "int-double", "int", "double", "1"),
+            TypeChange(my, convert, "int-double", "int", "double", "2147483647").FitsWithoutProof(),
             TypeChange(my, convert, "int-bit", "int", "bit(8)", "1"),
             TypeChange(my, convert, "double-decimal", "double", "decimal(10,2)", "2.25"),
-            TypeChange(my, convert, "bit-int", "bit(8)", "int", "b'11'"),
-            TypeChange(my, convert, "json-longtext", "json", "longtext", "'[1]'") with
+            TypeChange(my, convert, "bit-int", "bit(8)", "int", "b'11111111'").FitsWithoutProof(),
+            TypeChange(my, convert, "json-longtext", "json", "longtext", "'[1]'")
+                .FitsWithoutProof() with
             {
                 AlsoChanges = ["CHARACTER_SET_NAME", "COLLATION_NAME"],
             },
@@ -962,7 +1033,14 @@ internal static partial class SyncColumnChangeRows
                 Default = ColumnDefault.CurrentTimeOnUpdate,
                 DefaultValue = SyncColumnChangeRunner.Now(0),
             },
-            TypeChange(my, convert, "timestamp-datetime-now", "timestamp", "datetime(3)") with
+            TypeChange(
+                my,
+                convert,
+                "timestamp-datetime-now",
+                "timestamp",
+                "datetime(3)",
+                "'2038-01-19 03:14:07'"
+            ) with
             {
                 Attributes = "NULL DEFAULT CURRENT_TIMESTAMP",
                 Default = ColumnDefault.CurrentTime,
@@ -970,15 +1048,32 @@ internal static partial class SyncColumnChangeRows
                 DefaultValueBefore = SyncColumnChangeRunner.Now(0),
                 AlsoChanges = ["COLUMN_DEFAULT"],
             },
-            TypeChange(my, convert, "varchar-text", "varchar(20)", "text", "'x'"),
-            TypeChange(my, convert, "varchar-char-emoji", "varchar(20)", "char(20)", "'x'") with
+            TypeChange(my, convert, "varchar-text", "varchar(20)", "text", FullOfEmoji(20))
+                .FitsWithoutProof(),
+            TypeChange(
+                my,
+                convert,
+                "varchar-char-emoji",
+                "varchar(20)",
+                "char(20)",
+                FullOfEmoji(20)
+            ) with
             {
+                FitsEveryValue = true,
                 Attributes = $"DEFAULT '{TextEdges.GrinningFace}'",
                 Default = ColumnDefault.Emoji,
                 DefaultValue = TextEdges.GrinningFace,
             },
-            TypeChange(my, convert, "varchar-char-empty", "varchar(20)", "char(20)", "'x'") with
+            TypeChange(
+                my,
+                convert,
+                "varchar-char-empty",
+                "varchar(20)",
+                "char(20)",
+                FullOfEmoji(20)
+            ) with
             {
+                FitsEveryValue = true,
                 Attributes = "DEFAULT ''",
                 Default = ColumnDefault.Empty,
                 DefaultValue = "",
@@ -992,13 +1087,14 @@ internal static partial class SyncColumnChangeRows
             },
             // 選択肢を写さない型への変更は、選択肢に絵文字があっても通す
             TypeChange(
-                my,
-                convert,
-                "enum-emoji-varchar",
-                $"enum('{TextEdges.GrinningFace}','b')",
-                "varchar(20)",
-                $"'{TextEdges.GrinningFace}'"
-            ) with
+                    my,
+                    convert,
+                    "enum-emoji-varchar",
+                    $"enum('{TextEdges.GrinningFace}','b')",
+                    "varchar(20)",
+                    $"'{TextEdges.GrinningFace}'"
+                )
+                .FitsWithoutProof() with
             {
                 Attributes = $"DEFAULT '{TextEdges.GrinningFace}'",
                 Default = ColumnDefault.Emoji,
@@ -1014,14 +1110,16 @@ internal static partial class SyncColumnChangeRows
                 "binary-varbinary",
                 "binary(4)",
                 "varbinary(4)",
-                "X'01020304'"
+                "X'FFFFFFFF'"
             ) with
             {
+                FitsEveryValue = true,
                 Attributes = "DEFAULT 0x01000200",
                 Default = ColumnDefault.ZeroBytes,
                 DefaultValue = "01000200",
             },
-            TypeChange(my, convert, "varbinary-blob", "varbinary(8)", "blob", "X'0100'"),
+            TypeChange(my, convert, "varbinary-blob", "varbinary(8)", "blob", "REPEAT(X'FF', 8)")
+                .FitsWithoutProof(),
             TypeChange(my, convert, "expression", "varchar(20)", "char(20)") with
             {
                 Attributes = "DEFAULT (upper('abc'))",
@@ -1170,11 +1268,10 @@ internal static partial class SyncColumnChangeRows
                 .WithAndWithoutForeignKey(),
             // 時刻だけの型は 00:00:00 で埋まる（日付の型の対照）
             Add(my, "time", "time", nullable: false, required, rows: 1).WithForeignKey(),
-            Add(my, "without-type", "", nullable: true, none, rows: 0)
-                .Refused("You have an error in your SQL syntax")
-                .WithForeignKey() with
+            // 型の無い列の追加は、計画が名指しして外す
+            Add(my, "without-type", "", nullable: true, none, rows: 0).WithForeignKey() with
             {
-                BrokenStatement = true,
+                Outcome = ColumnOutcome.Withheld,
             },
         ];
     }
