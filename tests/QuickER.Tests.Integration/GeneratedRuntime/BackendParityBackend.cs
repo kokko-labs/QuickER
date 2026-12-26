@@ -145,11 +145,17 @@ public enum ParityHookBehavior
 
     /// <summary>
     /// Before が注文の除外 blob（payload を <see cref="ParityHookRecorder.HookPayload"/>・thumb を
-    /// <see cref="ParityHookRecorder.HookThumb"/>）をエンティティに書いて続ける（注文の挿入にだけ当てる。リモートの保存の応答は
-    /// 除外列を運ばないので、サーバーのフックが書いた blob はクライアントのエンティティへ戻らない＝docs に書いてある振る舞いを、
-    /// 決まった形のシナリオだけが見る。乱数の列は作らない）
+    /// <see cref="ParityHookRecorder.HookThumb"/>）をエンティティに書いて続ける（注文にだけ当てる。挿入では、リモートの
+    /// 保存の応答が除外列を運ばず、サーバーのフックが書いた blob がクライアントのエンティティへ戻らないこと、更新では、除外列を書ける
+    /// 実装先が書き、書けない実装先が断ることを見る。決まった形のシナリオだけが使い、乱数の列は作らない）
     /// </summary>
     EditBlobsThenContinue,
+
+    /// <summary>
+    /// Before が注文の除外 blob を未取得の形（payload は null・thumb は空）へ戻して続ける（注文にだけ当てる。決まった形のシナリオだけが
+    /// 使い、乱数の列は作らない）
+    /// </summary>
+    UnsetBlobsThenContinue,
 
     /// <summary>
     /// Before が、同じ保存の中で見えた別の行（<see cref="ParityHookRule.Row"/>。自分でもよい）の値を書き換えて更新の印を付け、続ける
@@ -1291,6 +1297,11 @@ public sealed class ParityBackend : IAsyncDisposable
                     {
                         entity.Payload = PayloadValue.Create(ParityHookRecorder.HookPayload);
                         entity.Thumb = ThumbValue.Create(ParityHookRecorder.HookThumb);
+                    },
+                    unsetBlobs: () =>
+                    {
+                        entity.Payload = null;
+                        entity.Thumb = ThumbValue.Create([]);
                     }
                 )
                 .AsDecision();
@@ -1616,6 +1627,11 @@ public sealed class ParityBackend : IAsyncDisposable
                     {
                         entity.Payload = EfOnly.PayloadValue.Create(ParityHookRecorder.HookPayload);
                         entity.Thumb = EfOnly.ThumbValue.Create(ParityHookRecorder.HookThumb);
+                    },
+                    unsetBlobs: () =>
+                    {
+                        entity.Payload = null;
+                        entity.Thumb = EfOnly.ThumbValue.Create([]);
                     }
                 )
                 .AsEfOnlyDecision();
@@ -1973,12 +1989,14 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
     /// <param name="assignKey">未設定のキーを決め、決めた後の行のキーと外部キーを返す（<see cref="ParityHookBehavior.AssignKey"/>）</param>
     /// <param name="editKey">顧客の code を書き換える（<see cref="ParityHookBehavior.EditKeyThenContinue"/>・顧客だけが渡す）</param>
     /// <param name="editBlobs">注文の除外 blob を書き換える（<see cref="ParityHookBehavior.EditBlobsThenContinue"/>・注文だけが渡す）</param>
+    /// <param name="unsetBlobs">注文の除外 blob を未取得の形へ戻す（<see cref="ParityHookBehavior.UnsetBlobsThenContinue"/>・注文だけが渡す）</param>
     public Task<ParityHookAnswer> Before(
         string call,
         Action edit,
         Func<string> assignKey,
         Action? editKey = null,
-        Action? editBlobs = null
+        Action? editBlobs = null,
+        Action? unsetBlobs = null
     )
     {
         Record("Before", call);
@@ -2019,6 +2037,14 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                     editBlobs
                     ?? throw new InvalidOperationException(
                         $"The rule that rewrites the excluded blobs applies to orders only, not to {call}."
+                    )
+                )();
+                return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.UnsetBlobsThenContinue:
+                (
+                    unsetBlobs
+                    ?? throw new InvalidOperationException(
+                        $"The rule that unsets the excluded blobs applies to orders only, not to {call}."
                     )
                 )();
                 return Task.FromResult(ParityHookAnswer.Continue);

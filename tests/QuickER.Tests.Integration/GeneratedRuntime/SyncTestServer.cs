@@ -246,7 +246,9 @@ internal sealed class SyncTestServerSource<TEntity, TKey>(
     public ISyncBinaryColumns<TKey>? BinaryColumns => binaryColumns;
 
     public Task<byte[]?> GetChangeCeilingAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<byte[]?>(null);
+        cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<byte[]?>(cancellationToken)
+            : Task.FromResult<byte[]?>(null);
 
     /// <summary>継続フラグの決め方は生成される直結実装と同じ（満杯のバッチ＝まだ続きがあり得る）</summary>
     public async Task<SyncChangeBatch<TEntity>> GetChangesAsync(
@@ -298,7 +300,9 @@ internal sealed class SyncTestVersionlessServerSource<TEntity, TKey>(
     public IRemoteRepositoryCore<TEntity, TKey> Writer => writer;
 
     public Task<byte[]?> GetChangeCeilingAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<byte[]?>(null);
+        cancellationToken.IsCancellationRequested
+            ? Task.FromCanceled<byte[]?>(cancellationToken)
+            : Task.FromResult<byte[]?>(null);
 
     public Task<SyncChangeBatch<TEntity>> GetChangesAsync(
         byte[]? anchor,

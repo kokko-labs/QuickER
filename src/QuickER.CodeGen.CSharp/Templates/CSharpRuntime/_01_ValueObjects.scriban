@@ -30,7 +30,7 @@
 
         foreach (var property in For(entity.GetType()))
         {
-            if (IsUnset(property.GetValue(entity)))
+            if (IsUnset(entity, property))
             {
                 property.SetValue(entity, property.GetValue(stored));
                 (carried ??= []).Add(property);
@@ -52,9 +52,15 @@
     /// <para>
     /// The remote wire never carries the values of the excluded columns: the server returns entities with them in the
     /// "not-fetched" state, the client sends them that way on an update, and a blob travels through the binary endpoints
-    /// only. A repository that writes every column on an update (EF Core) reads this mark and leaves the excluded columns of
-    /// an updated row as they are stored, as the UPDATE of the QuickER repositories does; an insert still writes the values
-    /// that were sent.
+    /// only. A repository that writes every column on an update (EF Core) reads this mark and leaves the excluded columns an
+    /// updated entity holds in the "not-fetched" state (null or empty) as they are stored, as the UPDATE of the QuickER
+    /// repositories does; an insert still writes the values that were sent.
+    /// </para>
+    /// <para>
+    /// An excluded column that holds a value was given it by code on the server (a save hook, for example; the endpoints
+    /// refuse an update that carries one), so that repository writes it. Assigning null or empty there does not clear the
+    /// stored blob, because it cannot be told apart from a column that was never fetched: clear it with SQL
+    /// (<c>ISaveHookContext.ExecuteSqlAsync</c> in an After hook).
     /// </para>
     /// <para>
     /// The mark flows with the async call (<see cref="System.Threading.AsyncLocal{T}"/>), so a request served at the same time and the code

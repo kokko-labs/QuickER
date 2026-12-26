@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using QuickER.Tests.GeneratedBackendParityFixture;
@@ -420,5 +422,109 @@ public sealed record WriteBlobByPropertyNameOp(int OrderId, string PropertyName,
         );
 
         return $"written={written}";
+    }
+}
+
+/// <summary>更新の要求を通信で直に送る口（<see cref="PostBlobUpdateOp"/>）</summary>
+public enum ParityWireUpdate
+{
+    /// <summary>1 行の更新（<c>Update</c>）</summary>
+    Update,
+
+    /// <summary>グラフ保存（<c>Save</c>）の根</summary>
+    Save,
+
+    /// <summary>グラフ保存（<c>Save</c>）の根で、無い行は挿入に替える（<c>InsertWhenUpdateMissing</c>）</summary>
+    SaveOrInsert,
+
+    /// <summary>複数の根のグラフ保存（<c>SaveMany</c>）</summary>
+    SaveMany,
+
+    /// <summary>顧客のグラフ保存（<c>Save</c>）の子の行</summary>
+    SaveChild,
+}
+
+/// <summary>
+/// 除外 blob に値を入れた注文の更新を、生成クライアントを通さずに HTTP で送る（生成クライアントは送る前に断るので、手書きの
+/// クライアントの形はここからしか作れない）。戻り値は HTTP の状態（<c>status=200</c> の形）
+/// </summary>
+/// <param name="Route">送る口</param>
+/// <param name="Row">送る注文の行</param>
+/// <param name="State">注文の行の印</param>
+/// <param name="CascadeSave">子も保存するか（1 行の更新では使わない）</param>
+public sealed record PostBlobUpdateOp(
+    ParityWireUpdate Route,
+    OrderRow Row,
+    RowState State = RowState.Updated,
+    bool CascadeSave = true
+) : ParityOp
+{
+    /// <summary>通信の無い実装先（直結・インメモリ）の戻り値（何もしない）</summary>
+    public const string NoWire = "no-wire";
+
+    public override string Name => $"PostBlobUpdate:{Route}:{State}:{CascadeSave}";
+
+    public override async Task<string> RunAsync(ParityBackend backend, CancellationToken ct)
+    {
+        if (!ParityBackendKinds.IsRemote(backend.Kind))
+        {
+            return NoWire;
+        }
+
+        var order = (OrderEntity)Row.Build();
+        NewRootOp.ApplyState(order, State);
+        var customer = (CustomerEntity)new CustomerRow(Row.Customer, "wire").Build();
+        NewRootOp.ApplyState(customer, RowState.Unchanged);
+        customer.Orders.Add(order);
+
+        var (entity, operation, body) = Route switch
+        {
+            ParityWireUpdate.Update => (
+                "Order",
+                "Update",
+                (object)new RemoteUpdateRequest<OrderEntity>(order)
+            ),
+            ParityWireUpdate.Save => (
+                "Order",
+                "Save",
+                new RemoteSaveRequest<OrderEntity>(order, CascadeSave, true, false)
+            ),
+            ParityWireUpdate.SaveOrInsert => (
+                "Order",
+                "Save",
+                new RemoteSaveRequest<OrderEntity>(order, CascadeSave, true, true)
+            ),
+            ParityWireUpdate.SaveMany => (
+                "Order",
+                "SaveMany",
+                new RemoteSaveManyRequest<OrderEntity>([order], CascadeSave, true, false)
+            ),
+            ParityWireUpdate.SaveChild => (
+                "Customer",
+                "Save",
+                new RemoteSaveRequest<CustomerEntity>(customer, CascadeSave, true, false)
+            ),
+            _ => throw new ArgumentException(Route.ToString()),
+        };
+
+        ParityHookRecorder.BeginSave(backend.Hooks);
+
+        try
+        {
+            await backend.PostRemoteOperationAsync(
+                entity,
+                operation,
+                JsonSerializer.Serialize(body, body.GetType(), RemoteJson.Options),
+                ct
+            );
+
+            return "status=200";
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is { } status)
+        {
+            backend.LastExceptionMessage = ex.Message;
+
+            return $"status={(int)status}";
+        }
     }
 }

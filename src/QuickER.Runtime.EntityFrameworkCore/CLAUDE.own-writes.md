@@ -71,7 +71,11 @@
 
 ## SaveChanges が書く列を持たない行
 
-- EF Core は、書ける列（キーでなく `AfterSaveBehavior` が `Save` の列。リモートの要求の中では除外した無制限バイナリ列も除く＝`SaveChangesWritesColumn`）を持たない Modified のエントリに `UPDATE` を送らない。キーだけの表・キーと版だけの表・代替キーと版だけの表が当たる。
+- EF Core は、書ける列（キーでなく `AfterSaveBehavior` が `Save` の列。リモートの要求の中では、除外した無制限バイナリ列のうち値が未取得のものも除く＝`SaveChangesWritesColumn`）を持たない Modified のエントリに `UPDATE` を送らない。キーだけの表・キーと版だけの表・代替キーと版だけの表が当たる。リモートの要求の中では、除外列と版だけの表の、除外列が未取得の行も当たる。
+  - 答えは表の型でなく行の値で決まる。型で答えると、フックが除外列へ値を入れた行を、`SaveChanges` と自分の文の 2 回書く（1 行を 2 行と数えるか、保存先と違う版をエンティティへ入れる）。
+  - `WritesOwnColumns` は行を `WriteOwnColumnsAsync` へ回すだけで、二度書くかを決めない。決めるのは `WriteOwnColumnsAsync` の中の行の値（`writesRow`）なので、経路の側だけを直しても二度書きは直らない。
+  - After の後の書き直し（`RewriteRowAsync`）が比べる版は、保存が自分で書いた行かの試行の記録（`OwnWriteAttempt.WroteRow`）で選ぶ。After のフックが除外列の値を変えると、値で答える判定は書いたときと違う答えになる。
+  - ガード：`BinaryColumnRemoteEfCoreSqliteRuntimeTests`（表 `scans`。フックの値の有無 × 送る行の古さ × 並行性の扱い × 口、直結の更新。表 `labels`。Before の値の有無 × After が代替キー・除外列を変えるか × 保存の形）・`BinaryColumnRemoteEfCoreSqlServerRuntimeTests`（代替キーのある `manuals`・rowversion）。mutation 実証済み（型で答えると `scans` と `manuals` の行が赤。版をいつも今の値・いつも元の値・After の後の行の値で選ぶと、どれも `labels` の、After が代替キーを変える 4 行が赤）。
 - そうした行も `WriteOwnColumnsAsync` が書く（`WritesOwnColumns`＝代替キーがあるか書ける列が無い）。変わった代替キーが無ければ主キーを自分自身へ代入する（QuickER 版の `SET k = k` と同じ。版のある表では版が進む）。
   - 保存先の行が無い・Optimistic で版が古い・文が 0 行のときは、`OwnWriteMissedException` で知らせ、呼び出し側は `SaveChanges` の `DbUpdateConcurrencyException` と同じに扱う（ロールバック → 試行の記録を戻す → 分類。`UpdateAsync` は false か競合、グラフ保存は NotFound・挿入への切り替え・競合・ForceOverwrite の採用）。`DbUpdateConcurrencyException` を自分で作るには EF Core の内部 API（`IUpdateEntry`）が要るので、専用の例外にした。
   - 読み直した版は試行の記録に「エンティティへ渡す」印つきで積み、コミットの後（`AcceptAllChanges` の前）にエンティティへ書く（`SaveChanges` が書く行の版は `AcceptAllChanges` が渡す）。

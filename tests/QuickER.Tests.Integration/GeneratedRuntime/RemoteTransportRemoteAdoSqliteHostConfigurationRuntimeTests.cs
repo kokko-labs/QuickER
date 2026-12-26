@@ -525,6 +525,26 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
         await host.WaitCompletedAsync();
     }
 
+    /// <summary>文書 1 を payload つきで、リモートを通さずに入れる</summary>
+    private async Task InsertDirectlyAsync(byte[] payload)
+    {
+        await using var direct = new ServiceCollection()
+            .AddGeneratedSqliteRepositories(_db.ReadWriteCreateConnectionString)
+            .BuildServiceProvider();
+        await direct
+            .GetRequiredService<IDocumentRepository>()
+            .InsertAsync(
+                new DocumentEntity
+                {
+                    DocumentId = 1,
+                    Title = "alpha",
+                    Payload = payload,
+                    Thumb = [],
+                },
+                Ct
+            );
+    }
+
     /// <summary>グラフ保存で挿入する文書を作る（新しいエンティティの既定の RowState は Unchanged なので Added にする）</summary>
     private static DocumentEntity NewDocument(int id, string title)
     {
@@ -1061,5 +1081,451 @@ public sealed class RemoteTransportRemoteAdoSqliteHostConfigurationRuntimeTests(
             .Which.Protocol.Should()
             .Be(ExpectedProtocol(protocol), "PUT はその行の要求の版で届く");
         (await ReadPayloadAsync(host)).Should().Equal([1, 2, 3]);
+    }
+
+    /// <summary>要求を途中で打ち切るときに、サーバーの側で起きること</summary>
+    public enum CutBy
+    {
+        /// <summary>
+        /// ホストのミドルウェアが <see cref="HttpContext.RequestAborted"/> を自分の連結トークンへ差し替えておき、そのトークンを立てる
+        /// （ホストは打ち切りを知らない）
+        /// </summary>
+        ReplacedToken,
+
+        /// <summary>ホストが接続を中断する（<see cref="HttpContext.Abort"/>。もとの切断のトークンが立つ）</summary>
+        HostAbort,
+    }
+
+    /// <summary>要求を打ち切る時点（どれも出来事で決め、時間では決めない）</summary>
+    public enum CutAt
+    {
+        /// <summary>エンドポイントが始まる前（応答は始まっていない）</summary>
+        BeforeResponse,
+
+        /// <summary>応答の本文の 3 回目の書き込みが終わった直後（待っている書き込みが無い）</summary>
+        BetweenWrites,
+
+        /// <summary>応答の本文の書き込みが、終わらずに待ちに入った直後</summary>
+        DuringWrite,
+    }
+
+    /// <summary>打ち切る要求の作り方。<see cref="Wrap"/> を <see cref="HostOptions.Middleware"/> へ渡す</summary>
+    private sealed class RequestCut(CutBy by, Func<HttpRequest, bool> applies)
+    {
+        /// <summary>打ち切ったときに応答が始まっていたか（打ち切っていなければ null）</summary>
+        public bool? StartedAtCut { get; private set; }
+
+        /// <summary>当たる要求の処理を <paramref name="run"/> へ渡す（渡すのは要求・続き・打ち切りの合図・立てるトークン）</summary>
+        public Action<WebApplication> Wrap(
+            Func<HttpContext, RequestDelegate, Action, CancellationToken, Task> run
+        ) =>
+            app =>
+                app.Use(
+                    async (context, next) =>
+                    {
+                        if (!applies(context.Request))
+                        {
+                            await next(context);
+                            return;
+                        }
+
+                        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+                            context.RequestAborted
+                        );
+
+                        if (by == CutBy.ReplacedToken)
+                        {
+                            context.RequestAborted = source.Token;
+                        }
+
+                        await run(context, next, Cut, source.Token);
+
+                        void Cut()
+                        {
+                            StartedAtCut ??= context.Response.HasStarted;
+
+                            if (by == CutBy.HostAbort)
+                            {
+                                context.Abort();
+                            }
+                            else
+                            {
+                                source.Cancel();
+                            }
+                        }
+                    }
+                );
+    }
+
+    /// <summary>応答の本文への書き込みを <paramref name="write"/> に渡すストリーム（渡すのは内側の本文・書く中身・書き込みのトークン）</summary>
+    private sealed class ResponseWrites(
+        Stream inner,
+        Func<Stream, ReadOnlyMemory<byte>, CancellationToken, Task> write
+    ) : Stream
+    {
+        public override bool CanRead => false;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default
+        ) => await write(inner, buffer, cancellationToken);
+
+        public override Task WriteAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken
+        ) => write(inner, buffer.AsMemory(offset, count), cancellationToken);
+
+        public override Task FlushAsync(CancellationToken cancellationToken) =>
+            inner.FlushAsync(cancellationToken);
+
+        public override void Flush() => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
+    }
+
+    /// <summary>打ち切るダウンロードの行（打ち切り方 × 時点 × 要求の版 × 受け取り方の全積）</summary>
+    public static TheoryData<CutBy, CutAt, Protocol, bool> CutDownloads()
+    {
+        var rows = new TheoryData<CutBy, CutAt, Protocol, bool>();
+
+        foreach (var by in Enum.GetValues<CutBy>())
+        {
+            foreach (var at in Enum.GetValues<CutAt>())
+            {
+                foreach (var protocol in new[] { Protocol.Http11, Protocol.Http2ViaClientDefaults })
+                {
+                    rows.Add(by, at, protocol, false);
+                    rows.Add(by, at, protocol, true);
+                }
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>途中で打ち切られたダウンロードを、クライアントが読めたと報告しない（ファイルで受け取る形は、元のファイルを変えない）</summary>
+    /// <remarks>
+    /// ミドルウェアが差し替えたトークンが立っても、ホストは接続が切れたとは知らない。エンドポイントが何もせずに返ると、ホストは応答を
+    /// 正しく閉じ、途中までの中身が完全な応答に見える。応答の開始前なら本文の無い 200 が届き、クライアントが断る。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[RemoteHost] 打ち切り: 途中で打ち切られたダウンロードは、クライアントで失敗になり、保存先のファイルを変えない"
+    )]
+    [MemberData(nameof(CutDownloads))]
+    public async Task CutDownload_IsNotReportedAsRead(
+        CutBy by,
+        CutAt at,
+        Protocol protocol,
+        bool toFile
+    )
+    {
+        var cut = new RequestCut(by, request => request.Method == "GET");
+        await using var host = await StartAsync(
+            new HostOptions
+            {
+                Protocol = protocol,
+                Middleware = cut.Wrap(
+                    (context, next, cutNow, _) =>
+                    {
+                        var writes = 0;
+
+                        if (at == CutAt.BeforeResponse)
+                        {
+                            cutNow();
+                        }
+                        else
+                        {
+                            context.Response.Body = new ResponseWrites(
+                                context.Response.Body,
+                                async (inner, buffer, token) =>
+                                {
+                                    writes++;
+                                    var write = inner.WriteAsync(buffer, token);
+
+                                    if (at == CutAt.DuringWrite && !write.IsCompleted)
+                                    {
+                                        cutNow();
+                                    }
+
+                                    await write;
+
+                                    if (at == CutAt.BetweenWrites && writes == 3)
+                                    {
+                                        cutNow();
+                                    }
+                                }
+                            );
+                        }
+
+                        return next(context);
+                    }
+                ),
+            }
+        );
+
+        // 待ちに入る書き込みを必ず作る大きさ（ソケットとホストの送信の溜めに収まらない）
+        await InsertDirectlyAsync(new byte[32 * 1024 * 1024]);
+        using var folder = new TestTempFolder();
+        var path = Path.Combine(folder.Path, "payload.bin");
+        await File.WriteAllBytesAsync(path, [1], Ct);
+        using var received = new MemoryStream();
+        bool? result = null;
+        Exception? failure = null;
+
+        try
+        {
+            result = toFile
+                ? await host.Documents.ReadPayloadToFileAsync(1, path, Ct)
+                : await host.Documents.ReadPayloadAsync(1, received, Ct);
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        await host.WaitCompletedAsync();
+        Describe(host, $"cut download ({by}, {at}, {protocol}, file={toFile})", failure, result);
+        output.WriteLine($"  received={received.Length} file={new FileInfo(path).Length}");
+
+        cut.StartedAtCut.Should()
+            .Be(at != CutAt.BeforeResponse, "決めた時点で要求を打ち切った（空振りでない）");
+        failure.Should().NotBeNull($"途中までの中身を読めたと報告しない（結果 {result}）");
+        (await File.ReadAllBytesAsync(path, Ct)).Should().Equal([1]);
+        host.Log.Engine(LogLevel.Error).Should().BeEmpty();
+        host.Hooks.Should().BeEmpty();
+    }
+
+    /// <summary>分類した応答（ここでは 400）を書く途中で打ち切られたら、途中までの本文を完全な応答として届けない</summary>
+    /// <remarks>
+    /// 本文の前半だけを送り、打ち切ってから書き込みを取り消しで終える（取り消しを見る本文の書き手の形）。応答は始まっている。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[RemoteHost] 打ち切り: エラーの本文を書く途中で打ち切られた応答は、完全な応答として届かない"
+    )]
+    [InlineData(CutBy.ReplacedToken, Protocol.Http11)]
+    [InlineData(CutBy.ReplacedToken, Protocol.Http2ViaClientDefaults)]
+    [InlineData(CutBy.HostAbort, Protocol.Http11)]
+    [InlineData(CutBy.HostAbort, Protocol.Http2ViaClientDefaults)]
+    public async Task CutErrorBody_IsNotDeliveredAsComplete(CutBy by, Protocol protocol)
+    {
+        var cut = new RequestCut(
+            by,
+            request => request.Path.Value!.EndsWith("/GetById", StringComparison.Ordinal)
+        );
+        await using var host = await StartAsync(
+            new HostOptions
+            {
+                Protocol = protocol,
+                Middleware = cut.Wrap(
+                    (context, next, cutNow, source) =>
+                    {
+                        context.Response.Body = new ResponseWrites(
+                            context.Response.Body,
+                            async (inner, buffer, token) =>
+                            {
+                                await inner.WriteAsync(buffer[..(buffer.Length / 2)], token);
+                                await inner.FlushAsync(token);
+                                cutNow();
+                                throw new OperationCanceledException(source);
+                            }
+                        );
+
+                        return next(context);
+                    }
+                ),
+            }
+        );
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "Document/GetById")
+        {
+            Content = new StringContent("{", System.Text.Encoding.UTF8, "application/json"),
+            Version = protocol == Protocol.Http11 ? HttpVersion.Version11 : HttpVersion.Version20,
+            VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+        };
+        string? delivered = null;
+        Exception? failure = null;
+
+        try
+        {
+            using var response = await host.Raw.SendAsync(request, Ct);
+            delivered =
+                $"{(int)response.StatusCode} {await response.Content.ReadAsStringAsync(Ct)}";
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+
+        await host.WaitCompletedAsync();
+        Describe(host, $"cut error body ({by}, {protocol}) delivered={delivered}", failure, null);
+
+        cut.StartedAtCut.Should().BeTrue("エラーの本文を書き始めてから打ち切った（空振りでない）");
+        failure
+            .Should()
+            .BeOfType<HttpRequestException>(
+                $"途切れた本文を完全な応答として届けない（{delivered}）"
+            );
+        host.Hooks.Should().BeEmpty();
+    }
+
+    /// <summary>自分の連結トークンで時間切れを作るミドルウェアは、応答の開始前の打ち切りに、自分の状態コードで答えられる</summary>
+    /// <remarks>
+    /// 応答が始まっていなければ、エンドポイントは応答にも接続にも触れずに返る。接続を中断すると、ミドルウェアの答えが届かない。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[RemoteHost] 打ち切り: 自作の時間切れのミドルウェアは、応答の開始前なら自分の 504 をクライアントへ届けられる"
+    )]
+    [InlineData(Protocol.Http11)]
+    [InlineData(Protocol.Http2ViaClientDefaults)]
+    public async Task ReplacedTokenBeforeResponse_LeavesTheAnswerToTheMiddleware(Protocol protocol)
+    {
+        var cut = new RequestCut(CutBy.ReplacedToken, request => request.Method == "GET");
+        await using var host = await StartAsync(
+            new HostOptions
+            {
+                Protocol = protocol,
+                Middleware = cut.Wrap(
+                    async (context, next, cutNow, _) =>
+                    {
+                        cutNow();
+                        await next(context);
+                        context.Response.HasStarted.Should().BeFalse();
+                        context.Response.StatusCode = StatusCodes.Status504GatewayTimeout;
+                    }
+                ),
+            }
+        );
+        await InsertDocumentAsync(host, [1, 2, 3]);
+
+        var act = async () => await host.Documents.ReadPayloadAsync(1, new MemoryStream(), Ct);
+
+        (await act.Should().ThrowAsync<RemoteRepositoryException>())
+            .Which.StatusCode.Should()
+            .Be(504);
+        await host.WaitCompletedAsync();
+        cut.StartedAtCut.Should().BeFalse();
+        host.Log.Engine(LogLevel.Error).Should().BeEmpty();
+        host.Hooks.Should().BeEmpty();
+    }
+
+    /// <summary>クライアントの操作と、それが行を書くか（応答の開始前に打ち切る表の軸）</summary>
+    private static readonly IReadOnlyDictionary<
+        string,
+        (bool Writes, Func<IDocumentRemoteRepository, Task> Call)
+    > CutOperations = new Dictionary<
+        string,
+        (bool Writes, Func<IDocumentRemoteRepository, Task> Call)
+    >
+    {
+        ["GetById"] = (false, documents => documents.GetByIdAsync(1, Ct)),
+        ["GetAll"] = (false, documents => documents.GetAllAsync(Ct)),
+        ["Query"] = (false, documents => documents.GetByTitleAsync("alpha", Ct)),
+        ["CountQuery"] = (false, documents => documents.CountWithPayloadAsync(Ct)),
+        ["CheckUniqueness"] = (
+            false,
+            documents => documents.CheckUniquenessAsync(NewDocument(2, "beta"), Ct)
+        ),
+        ["CheckReferences"] = (
+            false,
+            documents => documents.CheckReferencesAsync(NewDocument(1, "alpha"), Ct)
+        ),
+        ["Download"] = (false, documents => documents.ReadPayloadAsync(1, new MemoryStream(), Ct)),
+        ["Insert"] = (true, documents => documents.InsertAsync(NewDocument(2, "beta"), Ct)),
+        ["Update"] = (
+            true,
+            documents => documents.UpdateAsync(NewDocument(1, "changed"), cancellationToken: Ct)
+        ),
+        ["Delete"] = (true, documents => documents.DeleteAsync(1, Ct)),
+        ["Save"] = (
+            true,
+            documents => documents.SaveAsync(NewDocument(2, "beta"), cancellationToken: Ct)
+        ),
+        ["SaveMany"] = (
+            true,
+            documents => documents.SaveAsync([NewDocument(2, "beta")], cancellationToken: Ct)
+        ),
+        ["Upload"] = (
+            true,
+            documents =>
+                documents.WritePayloadAsync(1, new MemoryStream([9]), cancellationToken: Ct)
+        ),
+        ["ClearBinary"] = (
+            true,
+            documents => documents.WritePayloadAsync(1, null, cancellationToken: Ct)
+        ),
+    };
+
+    /// <summary>応答の開始前に打ち切る表の行（操作の名前）</summary>
+    public static TheoryData<string> CutOperationNames => [.. CutOperations.Keys];
+
+    /// <summary>ミドルウェアが状態コードを設定しないままの打ち切りは、どの操作でもクライアントに成功と見えない</summary>
+    /// <remarks>
+    /// サーバーは本文の無い 200 を返す。戻り値の無い <c>Insert</c> も、本文を使わないバイナリの書き込みも、200 だけでは成功にしない。
+    /// 書き込みは行われたか分からないものとして報告する。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[RemoteHost] 打ち切り: 応答の開始前に打ち切られ、誰も状態コードを設定しない 200 は、どの操作でも成功と見えない"
+    )]
+    [MemberData(nameof(CutOperationNames))]
+    public async Task ReplacedTokenBeforeResponse_WithoutAnAnswer_IsNotReadAsSuccess(
+        string operation
+    )
+    {
+        var status = 0;
+        var cut = new RequestCut(CutBy.ReplacedToken, _ => true);
+        await using var host = await StartAsync(
+            new HostOptions
+            {
+                Middleware = cut.Wrap(
+                    async (context, next, cutNow, _) =>
+                    {
+                        cutNow();
+                        await next(context);
+                        context.Response.HasStarted.Should().BeFalse();
+                        status = context.Response.StatusCode;
+                    }
+                ),
+            }
+        );
+        await InsertDirectlyAsync([1, 2, 3]);
+        var (writes, call) = CutOperations[operation];
+
+        var act = async () => await call(host.Documents);
+
+        if (writes)
+        {
+            await act.Should().ThrowAsync<WriteOutcomeUnknownException>();
+        }
+        else
+        {
+            await act.Should().ThrowAsync<RemoteRepositoryException>();
+        }
+
+        await host.WaitCompletedAsync();
+        cut.StartedAtCut.Should().BeFalse();
+        status.Should().Be(StatusCodes.Status200OK, "エンドポイントは状態コードを設定しない");
     }
 }

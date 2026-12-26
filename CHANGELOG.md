@@ -18,6 +18,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Five methods of the runtime class `RemoteEntityGraph` have changed shape** — Regenerated code needs no rewriting. If your own code calls them, pass `MatchSavedValues`, `MatchUnsavedValues` and `MatchSkippedRows` the list of rows taken before sending instead of the roots, `WriteColumnValues` the names of the columns to leave alone, and `ReadUnsavedValues` the new type `RemoteGraphShape`
 - **A graph save of the QuickER Repository calls every Before save hook before it writes the first row** — It used to run Before, the write and After row by row. Change a Before hook that relies on an earlier row of the same save being in the database
 - **A save hook registered for the base type (`ISaveHook<EntityBase>`) is called for the rows of every table** — You could register one before, but it was never called. If your code still registers one, check that it may run
+- **The remote server now answers 400 to an update that carries a value in an excluded unbounded binary column** — An EF Core server used to drop the value and answer 200, and the QuickER version answered 500. In a hand-written client, omit the column or send null or empty, and write the value through the binary endpoint of the column
 
 #### DB sync & DDL
 
@@ -110,6 +111,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **`MarkAdded()` on a root or a one-to-one child whose deletion was saved now inserts the rows below it too** — Before, those rows were not inserted. When the deletion was saved during a row edit, a later `CancelEdit` no longer puts the deleted row back to its saved state
 - **An edit that changes only the offset of a `DateTimeOffset` column is now saved** — Both values are the same instant, so the edit was dropped as no change
 - **Loading a new parent and child without keys that refer to each other into edit models no longer crashes the process** — The same parent shares one edit model even without a key
+- **A remote server on EF Core now saves the value a save hook puts into an excluded unbounded binary column of an updated row** — The value used to be dropped while the save reported success. Assigning null or empty still keeps the stored value
+- **A remote download the server cuts short is no longer taken for a complete one** — When middleware on the server replaced `RequestAborted` with a token of its own, the client could receive part of the data as if it were all of it
 
 #### Diagram editing
 
