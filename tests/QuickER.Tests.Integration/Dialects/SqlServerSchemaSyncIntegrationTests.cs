@@ -57,10 +57,10 @@ public class SqlServerSchemaSyncIntegrationTests(SqlServerContainerFixture fixtu
             return;
         }
 
-        await fixture.ExecuteAsync(
-            $"IF DB_ID(N'{DatabaseName}') IS NULL CREATE DATABASE [{DatabaseName}];",
-            TestCancellationToken
-        );
+        if (!await fixture.DatabaseExistsAsync(DatabaseName, TestCancellationToken))
+        {
+            await fixture.CreateDatabaseAsync(DatabaseName, ct: TestCancellationToken);
+        }
 
         var b = new SqlConnectionStringBuilder(fixture.ConnectionString);
         Settings = new SqlConnectionSettings

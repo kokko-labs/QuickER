@@ -715,6 +715,97 @@ internal static partial class SourceRuleProbes
             {
                 InactiveBranch = true,
             },
+            // データベースを作る文を、そのまま・補間・前後の文と 1 つの文字列・連結で切れた語・生の文字列・ひな形・括弧の中・名前だけ変数・
+            // 小文字・名前つきの定数で拾い、1 つの式は 1 件に数える。MySQL の文（バッククォートの引用・root の口の引数）・コメント・
+            // DROP と ALTER・入口の呼び出し・語の一部は拾わない
+            new SourceRuleProbe(
+                "sqlserver-create-database-entry-forms",
+                "sqlserver-create-database-entry",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """"
+                        using System.Threading.Tasks;
+
+                        internal static class Probe
+                        {
+                            private const string Named = "CREATE DATABASE named";
+
+                            public static async Task Hits(Fixture fixture, string name, string quoted)
+                            {
+                                await fixture.ExecuteAsync("CREATE DATABASE x");
+                                await fixture.ExecuteAsync($"CREATE DATABASE [{name}] COLLATE Latin1_General_100_BIN2;");
+                                await fixture.ExecuteAsync($"IF DB_ID(N'{name}') IS NOT NULL DROP DATABASE [{name}]; CREATE DATABASE [{name}]; ALTER DATABASE [{name}] SET RECOVERY SIMPLE;");
+                                await fixture.ExecuteAsync("CREATE " + "DATABASE x");
+                                await fixture.ExecuteAsync("CREATE DATA" + ("BASE " + name));
+                                await fixture.ExecuteAsync(name + "; " + $"CREATE DATABASE [{name}]");
+                                await fixture.ExecuteAsync($"""
+                                    IF DB_ID(N'{name}') IS NULL
+                                    CREATE
+                                        DATABASE [{name}];
+                                    """);
+                                await fixture.ExecuteAsync(string.Format("CREATE DATABASE [{0}]", name));
+                                await fixture.ExecuteAsync("CREATE DATABASE " + quoted);
+                                await fixture.ExecuteAsync($"create database {quoted}");
+                                await fixture.ExecuteAsync(name + (quoted == "" ? "CREATE DATABASE a" : ""));
+                            }
+
+                            public static async Task Misses(Fixture fixture, string name)
+                            {
+                                // CREATE DATABASE x
+                                await fixture.CreateDatabaseAsync(name);
+                                await fixture.ExecuteAsync($"DROP DATABASE IF EXISTS [{name}]");
+                                await fixture.ExecuteAsync($"ALTER DATABASE [{name}] SET RECOVERY SIMPLE");
+                                await fixture.ExecuteAsync("CREATE TABLE database_x (id int)");
+                                await fixture.ExecuteAsync("CREATE DATABASES");
+                                await fixture.ExecuteAsync($"DROP DATABASE IF EXISTS `{name}`;CREATE DATABASE `{name}`;");
+                                await fixture.ExecuteAsync("CREATE DATABASE IF NOT EXISTS `x`;" + $"USE `{name}`;");
+                                await fixture.ExecuteAsRootAsync($"DROP DATABASE IF EXISTS x; CREATE DATABASE x; GRANT SELECT ON x.* TO '{name}'@'%';");
+                            }
+                        }
+                        """",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE",
+                        "CREATE DATABASE"
+                    ),
+                ]
+            ),
+            // 構文の規則は、条件コンパイルの外れる分岐の中の文も拾う
+            new SourceRuleProbe(
+                "sqlserver-create-database-entry-inactive-branch",
+                "sqlserver-create-database-entry",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        internal static class Probe
+                        {
+                            public static string Sql(string name)
+                            {
+                        #if QUICKER_PROBE_BRANCH
+                                return $"CREATE DATABASE [{name}]";
+                        #else
+                                return "";
+                        #endif
+                            }
+                        }
+                        """,
+                        "CREATE DATABASE"
+                    ),
+                ]
+            ) with
+            {
+                InactiveBranch = true,
+            },
             // 値の端の 7 つの形（日時の範囲の端・1 tick・datetime の刻み・TimeSpan の端・浮動小数点の端・2^24 と 2^53・
             // 非 ASCII の短い文字列）を拾う。非 ASCII の文字列は生文字列の中にエスケープの表記で書く（トークンの値で拾う）。
             // 修飾した型の名前・条件付きアクセス・長整数のリテラル・アンダースコア区切りのリテラルも拾う

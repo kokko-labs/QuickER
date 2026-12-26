@@ -13,6 +13,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <see cref="SyncModelSmallChunkScenarioRuns.AssertMatchesDirectAsync"/>）。理由は、塊の経路が 1 回で全部の経路と
 /// 違う答えを出す具体的な仕組み（削除の段・キーを先に取る順・塊ごとの確定）を書く。どの転送でも違う行は <see cref="All"/>、
 /// 1 つの転送でだけ違う行は <see cref="TransportOnly"/> に置く（その転送のサーバー役の性質＝取得の上限の固定などの仕組みを書く）。
+/// 例外で終わった行も「違う行」に数えるので、宣言した行だけは、サーバーの DB を作れない失敗も宣言どおりに見える。宣言した行は
+/// 塊をまたぐ印（<see cref="SyncModelScenario.CarriesAcrossChunks"/>）を持ち、持ち越しが 1 行以上あることの表明がその失敗を赤にする。
 /// </remarks>
 internal static class SyncModelSmallChunkScenarioDifferences
 {

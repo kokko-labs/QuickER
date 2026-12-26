@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace QuickER.Tests.TestSupport.Guards;
@@ -461,7 +462,32 @@ internal static partial class SourceRules
                     "テストの一時フォルダの部品そのもの（親の名前の唯一の正本）"
                 )
             ),
+            // SQL Server のテスト用のデータベースは 1 つの入口で作る（失敗したときだけサーバーの中の記録を集める）。直に流すと、作成が 1802
+            // だけで失敗したときに、コンテナと一緒に原因が消える。文字列の式ごとに数える（連結・補間は 1 つの文にして読む）。MySQL の文は、
+            // 名前のバッククォートの引用か、MySQL のフィクスチャにしか無い root の口の引数で見分ける。
+            // 空振りの検知：既知の一覧の入口そのものの 1 件（拾えなくなると件数が合わない）
+            SourceRule.Forbid(
+                "sqlserver-create-database-entry",
+                "SQL Server のテスト用のデータベースは SqlServerContainerFixture.CreateDatabaseAsync で作り、CREATE DATABASE を直に流さない（作成の失敗の原因が残らない）",
+                SourceScope.Under("tests/QuickER.Tests.Integration"),
+                GuardFinder.Nodes(DescribeSqlServerDatabaseCreation),
+                new GuardKnown(
+                    "tests/QuickER.Tests.Integration/SqlServerDatabaseCreation.cs",
+                    CreateDatabaseStatement,
+                    1,
+                    "データベースを作る入口そのもの（失敗したら記録を集める）"
+                )
+            ),
         ];
+
+    /// <summary>データベースを作る文の表記</summary>
+    private const string CreateDatabaseStatement = "CREATE DATABASE";
+
+    /// <summary>データベースを作る文（名前をバッククォートで引用した MySQL の文は除く）</summary>
+    private static readonly Regex SqlServerCreateDatabase = new(
+        @"\bCREATE\s+DATABASE\b(?!\s+(?:IF\s+NOT\s+EXISTS\s+)?`)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    );
 
     /// <summary>QuickER.Tests のプロジェクトファイル</summary>
     private const string TestProjectFile = "tests/QuickER.Tests/QuickER.Tests.csproj";
@@ -702,6 +728,56 @@ internal static partial class SourceRules
                 } == CreateTempSubdirectoryName => CreateTempSubdirectoryName,
             _ => null,
         };
+
+    /// <summary>節が SQL Server のデータベースを作る文を含む文字列の式（連結・括弧を含むいちばん外側）なら、その表記</summary>
+    /// <remarks>
+    /// 補間の穴と文字列でない項は 1 つの目印にして読むので、語が穴や変数の中にある形は拾わない。
+    /// </remarks>
+    private static string? DescribeSqlServerDatabaseCreation(SyntaxNode node) =>
+        node is ExpressionSyntax expression
+        && !IsPartOfConcatenation(expression)
+        && FlattenString(expression) is { } text
+        && SqlServerCreateDatabase.IsMatch(text)
+        && !expression
+            .Ancestors()
+            .OfType<InvocationExpressionSyntax>()
+            .Any(invocation => InvokedName(invocation) == "ExecuteAsRootAsync")
+            ? CreateDatabaseStatement
+            : null;
+
+    /// <summary>式が文字列の連結の項か、括弧の中身か</summary>
+    private static bool IsPartOfConcatenation(ExpressionSyntax expression) =>
+        expression.Parent
+            is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression }
+                or ParenthesizedExpressionSyntax;
+
+    /// <summary>文字列の式を 1 つの文にする（読めない項は、語と文をつながない目印。文字列の式でなければ null）</summary>
+    private static string? FlattenString(ExpressionSyntax expression) =>
+        expression switch
+        {
+            LiteralExpressionSyntax { Token.Value: string value } => value,
+            InterpolatedStringExpressionSyntax interpolated => string.Concat(
+                interpolated.Contents.Select(content =>
+                    content is InterpolatedStringTextSyntax text
+                        ? text.TextToken.ValueText
+                        : UnreadableStringPart
+                )
+            ),
+            ParenthesizedExpressionSyntax parenthesized => FlattenString(parenthesized.Expression),
+            BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression } add => (
+                FlattenString(add.Left),
+                FlattenString(add.Right)
+            ) switch
+            {
+                (null, null) => null,
+                var (left, right) => (left ?? UnreadableStringPart)
+                    + (right ?? UnreadableStringPart),
+            },
+            _ => null,
+        };
+
+    /// <summary>文字列の式の中の、構文だけでは値が分からない部分の目印</summary>
+    private const string UnreadableStringPart = " ? ";
 
     /// <summary>
     /// 節が窓の前面を取りに行く書き方（引数の無い <c>Activate()</c> の呼び出し・<c>SetForegroundWindow</c> の宣言と呼び出し）なら、

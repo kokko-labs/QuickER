@@ -190,7 +190,7 @@ public sealed class NamedQueryDslConditionFuzzSqlServerRuntimeTests(
                     CultureInfo.InvariantCulture,
                     $"dslfuzz_{name}_{Guid.NewGuid():N}"
                 );
-                await fixture.ExecuteAsync($"CREATE DATABASE [{database}];", ct);
+                await fixture.CreateDatabaseAsync(database, ct: ct);
 
                 var cs = new SqlConnectionStringBuilder(fixture.ConnectionString)
                 {

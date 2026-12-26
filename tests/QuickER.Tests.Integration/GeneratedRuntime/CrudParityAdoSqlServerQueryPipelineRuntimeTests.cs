@@ -321,10 +321,8 @@ public sealed class CrudParityAdoSqlServerQueryPipelineRuntimeTests(
     {
         Assert.SkipUnless(Fixture.IsAvailable, Fixture.UnavailableReason);
         const string database = "quicker_binary_collation";
-        await Fixture.ExecuteAsync(
-            $"DROP DATABASE IF EXISTS [{database}]; CREATE DATABASE [{database}] COLLATE Latin1_General_100_BIN2;",
-            Ct
-        );
+        await Fixture.ExecuteAsync($"DROP DATABASE IF EXISTS [{database}];", Ct);
+        await Fixture.CreateDatabaseAsync(database, "Latin1_General_100_BIN2", Ct);
         var connectionString = new SqlConnectionStringBuilder(Fixture.ConnectionString)
         {
             InitialCatalog = database,

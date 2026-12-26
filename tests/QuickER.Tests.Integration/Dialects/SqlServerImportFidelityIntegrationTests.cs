@@ -46,10 +46,10 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
                     ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
                     DROP DATABASE [{dbName}];
                 END
-                CREATE DATABASE [{dbName}] COLLATE Latin1_General_100_CS_AS;
                 """,
                 Ct
             );
+            await fixture.CreateDatabaseAsync(dbName, "Latin1_General_100_CS_AS", Ct);
 
             await using (var setupConn = new SqlConnection(caseSensitiveConnectionString))
             {
@@ -152,12 +152,8 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
         try
         {
-            await fixture.ExecuteAsync(
-                dropDatabase
-                    + Environment.NewLine
-                    + $"CREATE DATABASE [{dbName}] COLLATE Latin1_General_100_CS_AS;",
-                Ct
-            );
+            await fixture.ExecuteAsync(dropDatabase, Ct);
+            await fixture.CreateDatabaseAsync(dbName, "Latin1_General_100_CS_AS", Ct);
 
             await using (var setupConn = new SqlConnection(caseSensitiveConnectionString))
             {

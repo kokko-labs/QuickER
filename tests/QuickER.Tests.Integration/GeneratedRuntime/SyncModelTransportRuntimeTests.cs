@@ -438,7 +438,7 @@ public sealed class SyncModelSqlServerRuntimeTests(
         new()
         {
             CreateServer = async (faults, ct) =>
-                await SyncModelSqlServerServer.CreateAsync(fixture.ConnectionString, faults, ct),
+                await SyncModelSqlServerServer.CreateAsync(fixture, faults, ct),
             Name = "sqlserver",
         };
 
@@ -644,7 +644,7 @@ public sealed class SyncSupportRemoteAdoSqlServerRuntimeTests(
         new()
         {
             CreateServer = async (faults, ct) =>
-                await SyncModelSqlServerServer.CreateAsync(fixture.ConnectionString, faults, ct),
+                await SyncModelSqlServerServer.CreateAsync(fixture, faults, ct),
             Http = true,
             Name = "sqlserverhttp",
         };
