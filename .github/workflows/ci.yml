@@ -131,7 +131,9 @@ jobs:
   # 両方を同時に変える。WorkflowGuardTests が肯定と否定の対を固定する）。こちらは GeneratedRuntime の Sync で始まる型（同期）
   integration-tests-windows-sync:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # 遅いランナーでは 27〜28 分かかるので、build-and-test と同じ 45 分にする。
+    # 決まりは tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md
+    timeout-minutes: 45
     steps:
       - name: リポジトリを取得
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,7 +198,7 @@ jobs:
 
   build-and-test:
     runs-on: windows-latest
-    # 遅いランナーでは 25〜30 分かかるので、ほかのジョブの 30 分より長くする。
+    # 遅いランナーでは 25〜30 分かかるので、30 分のジョブより長くする。
     # 所要の内訳は tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md
     timeout-minutes: 45
     steps:
