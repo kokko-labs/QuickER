@@ -3,6 +3,8 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Platform.OsBoundary;
 
 /// <summary>起動の表（<see cref="ProcessLaunchRows"/>）を流す</summary>
+/// <remarks>プロセスの環境変数を変えて戻す行があるので、ほかのテストと並列に走らせない。</remarks>
+[Collection(TestSupport.ProcessWideSettingTestCollection.Name)]
 public sealed class ProcessLaunchTests
 {
     /// <summary>行の Id</summary>

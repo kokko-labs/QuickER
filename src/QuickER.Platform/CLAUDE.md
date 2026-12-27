@@ -23,6 +23,8 @@ Platform の外はここの入口を通す。通さない出現は各ガード�
   - `WrapCommandLine`：連結済みの 1 本の文字列（Codex の app-server 引数）。トークン境界が分からず個別に引用できないため、`" & | < > ^ %` を含んだら起動前に拒否する。
   - `Apply(ProcessStartInfo)`：`ArgumentList`（Claude Code）。トークン境界が分かるので各トークンを `"` で包み、内側の `"` を `""` へ倍加し、`"` 直前の連続 `\` を C ランタイム規約どおり倍にする。引用の内側では `& | < > ^ ( )` は cmd にとってただの文字になるため、残る危険は `%` の展開（展開結果が `"` を持ち込める）だけで、これだけを拒否する。
 - 包み直しは両入口とも `cmd.exe /d /s /v:off /c`。遅延展開の `!` は `/v:off` で無効化する（利用者がレジストリの `DelayedExpansion` で有効にしていても展開させない）。
+- 包み直した起動には、環境変数 `NoDefaultCurrentDirectoryInExePath=1` を子へ渡す（親が同じ変数を持っていても上書きする）。cmd が名前だけの実行ファイルを探すとき、作業フォルダを入れない。exe の起動では、引き継いだ環境変数を変えない。
+  - ガード：`ProcessLaunchTests`（行 `shim-*-cmd-passes-search-variable-parent-*`・`shim-*-exe-keeps-search-variable-parent-*`）。mutation 実証済み。
 - シムのパス自体の `"` と `%` も両入口で拒否する（`%` は cmd が環境変数として展開し、起動する実体が別物に化け得る）。Copilot の `CopilotCliLocator.EnsureSafeToLaunch` は同じ 2 文字に加えて `!` を拒否する。SDK が cmd を起動するので `/v:off` を付けられないため。
 - `Apply` の側をメタ文字の一律拒否にしない。Blazor のシステムプロンプトは `<Routes @rendermode="InteractiveServer" />` を含み、引数で渡る以上、モックプロジェクト生成が `.cmd` 導入環境で丸ごと動かなくなる。
 - 改行だけは引数・パスのどちらでも両入口で拒否する。cmd は `%*` を展開する段階で最初の改行から後ろを捨て、その引数の残りだけでなく後続の引数もすべてエラーなしに消える（実機プローブで確認）。引用しても防げない（`cmd.exe /d /s /v:off /c` へ包み直す前の段階で起きる）のでガード層で拒否するしかない。複数行の内容はファイル経由で渡す（`ClaudeCodeProcessClient.AppendSystemPromptArguments` がシステムプロンプトを `%TEMP%\QuickER\claude-code\{GUID}.txt`〔BOM なし UTF-8〕へ書いて `--append-system-prompt-file` で渡し、ターン終了後の finally でベストエフォート削除する）。

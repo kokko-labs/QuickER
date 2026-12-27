@@ -78,6 +78,10 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
                 false,
                 "src/QuickER.AI/CodexChatEngine.cs SendAsync（添付付きなら分かる例外で弾く＝NotSupportedException）"
             ),
+            [ChatEngineCapability.ExcludesWorkingDirectorySettings] = new(
+                false,
+                "src/QuickER.AI/CodexChatEngine.cs（読まない：信頼済みでないフォルダの設定を codex が使わない。codex-cli 0.179.0 で実測。利用者が上の階層を信頼済みにしている場合は未確認）"
+            ),
         };
 
     /// <inheritdoc/>

@@ -85,6 +85,28 @@ public sealed class MockProjectScaffoldService
     public static string GetSolutionFilePath(string outputDirectory, string projectName) =>
         Path.Combine(outputDirectory, $"{projectName}.sln");
 
+    /// <summary>生成のたびに書き直すファイル（ソリューション・csproj・規約ドキュメント）か</summary>
+    /// <param name="relativePath">出力フォルダからの相対パス（区切りは <c>/</c>）</param>
+    /// <param name="projectName">プロジェクト名</param>
+    internal static bool IsRewrittenFile(string relativePath, string projectName) =>
+        new[]
+        {
+            $"{projectName}.sln",
+            $"{projectName}/{projectName}.csproj",
+            $"{projectName}/{ReadmeFileName}",
+        }.Contains(relativePath, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>生成のたびに空にして書き直すフォルダ（<c>Generated/</c>・<c>design/mock/</c>）か、その中か</summary>
+    /// <param name="relativePath">出力フォルダからの相対パス（区切りは <c>/</c>）</param>
+    /// <param name="projectName">プロジェクト名</param>
+    internal static bool IsInRewrittenFolder(string relativePath, string projectName) =>
+        new[] { GeneratedFolderName, DesignFolderRelativePath }
+            .Select(name => $"{projectName}/{name}")
+            .Any(folder =>
+                relativePath.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                || relativePath.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase)
+            );
+
     private readonly DatabaseProviderRegistry _providers;
 
     /// <summary>プロバイダレジストリを注入して生成する</summary>
@@ -92,6 +114,50 @@ public sealed class MockProjectScaffoldService
     public MockProjectScaffoldService(DatabaseProviderRegistry providers)
     {
         _providers = providers;
+    }
+
+    /// <summary>
+    /// 出力フォルダのものを消したり書き直したりしてよい指定かを確かめる（何も書かない。だめなら例外で止める）
+    /// </summary>
+    /// <remarks>
+    /// プロジェクト名はプロジェクトフォルダ名・csproj 名・.sln 内の相対パスへそのまま使われるため、出力フォルダの外を
+    /// 指さないよう単一セグメント名として妥当か検証する。空にするフォルダ（<c>Generated/</c>・<c>design/mock/</c>・
+    /// <c>obj</c>・<c>bin</c>）がコピー元のモックフォルダと重なるときも止める。前回の出力の <c>design/mock/</c> を
+    /// そのままモックフォルダに指定する使い方では、先に消すとコピー元（利用者の作業の正本）が失われる。
+    /// </remarks>
+    /// <param name="outputDirectory">出力フォルダ</param>
+    /// <param name="projectName">プロジェクト名</param>
+    /// <param name="mockFolder">デザイン仕様として同梱するモックフォルダのパス</param>
+    /// <exception cref="ArgumentException"><paramref name="projectName"/> が単一セグメント名として不正な場合</exception>
+    /// <exception cref="InvalidOperationException">空にするフォルダがモックフォルダと重なる場合</exception>
+    internal static void EnsureCanRewrite(
+        string outputDirectory,
+        string projectName,
+        string mockFolder
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(projectName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(mockFolder);
+
+        if (CheckProjectName(projectName, CultureInfo.InvariantCulture) is { } reason)
+        {
+            throw new ArgumentException(
+                $"{reason} Project name: {projectName}",
+                nameof(projectName)
+            );
+        }
+
+        var projectDirectory = GetProjectDirectory(outputDirectory, projectName);
+
+        foreach (
+            var name in MockProjectFiles
+                .BuildOutputDirectoryNames.Prepend(GeneratedFolderName)
+                .Append(DesignFolderRelativePath.Replace('/', Path.DirectorySeparatorChar))
+        )
+        {
+            EnsureDoesNotOverlapMockFolder(mockFolder, Path.Combine(projectDirectory, name));
+        }
     }
 
     /// <summary>
@@ -113,32 +179,17 @@ public sealed class MockProjectScaffoldService
     )
     {
         ArgumentNullException.ThrowIfNull(diagram);
-        ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
-        ArgumentException.ThrowIfNullOrWhiteSpace(projectName);
-        ArgumentException.ThrowIfNullOrWhiteSpace(mockFolder);
         ArgumentNullException.ThrowIfNull(profile);
 
-        // プロジェクト名はプロジェクトフォルダ名・csproj 名・.sln 内の相対パスへそのまま使われるため、
-        // 出力フォルダ外への書き込みを防ぐ目的で単一セグメント名として妥当か検証する
-        if (CheckProjectName(projectName, CultureInfo.InvariantCulture) is { } reason)
-        {
-            throw new ArgumentException(
-                $"{reason} Project name: {projectName}",
-                nameof(projectName)
-            );
-        }
+        // だめな指定なら、何も書かずに止める
+        EnsureCanRewrite(outputDirectory, projectName, mockFolder);
 
-        // 書き直す前に空にするフォルダ（Generated/・design/mock/）が、コピー元のモックフォルダと重なっていたら
-        // 何も書かずに止める。前回の出力の design/mock/ をそのままモックフォルダに指定する使い方では、
-        // 先に消すとコピー元（利用者の作業の正本）が失われる。
         var projectDirectory = GetProjectDirectory(outputDirectory, projectName);
         var generatedDirectory = Path.Combine(projectDirectory, GeneratedFolderName);
         var designFolderPath = Path.Combine(
             projectDirectory,
             DesignFolderRelativePath.Replace('/', Path.DirectorySeparatorChar)
         );
-        EnsureDoesNotOverlapMockFolder(mockFolder, generatedDirectory);
-        EnsureDoesNotOverlapMockFolder(mockFolder, designFolderPath);
 
         Directory.CreateDirectory(outputDirectory);
         var written = new List<string>();

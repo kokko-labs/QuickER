@@ -119,10 +119,12 @@ public sealed class MockProjectAgentRunner
 
     private readonly IMockProjectAgent _agent;
     private readonly IBuildRunner _buildRunner;
+    private readonly MockGenerationRecordStore _records;
     private readonly TimeSpan _timeout;
     private readonly TimeSpan _buildTimeout;
     private readonly MockProjectTargetProfile _profile;
-    private readonly Func<IReadOnlyList<string>, bool>? _confirmBuild;
+    private readonly Func<MockProjectConfirmation, bool>? _confirm;
+    private readonly IReadOnlyDictionary<string, string> _outsideBaseline;
 
     /// <summary>
     /// 実行中のランの中断起点（<see cref="InterruptAsync"/> が発火する）。エージェント実行と最終ビルドの
@@ -139,30 +141,38 @@ public sealed class MockProjectAgentRunner
     /// <summary>依存を注入して生成する</summary>
     /// <param name="agent">UI 層を書くエージェント（バックエンド）</param>
     /// <param name="buildRunner">最終ビルド検証器</param>
+    /// <param name="records">生成の記録の置き場所（実行器を動かす前に書き、書けなければ動かさない）</param>
     /// <param name="timeout">全体タイムアウト（省略時は <see cref="DefaultTimeout"/>）</param>
     /// <param name="profile">生成ターゲットのプロファイル（要求へ添える・UI 成果物の検索パターン。省略時は WPF）</param>
     /// <param name="buildTimeout">最終ビルド専用タイムアウト（省略時は <see cref="DefaultBuildTimeout"/>）</param>
-    /// <param name="confirmBuild">
-    /// 最終ビルド直前の確認（引数＝UI 層のソース・静的資産以外で追加・変更されたファイルの相対パス）。
+    /// <param name="confirm">
+    /// 最終ビルド直前の確認（一覧＝UI 層のソース・静的資産以外で追加・変更されたもの）。
     /// true を返したときだけビルドを実行する。<see langword="null"/> は「確認する手段が無い」を意味し、
     /// 対象の変更があればビルドしない（未検証として完了する）＝黙って承認へ倒さない。
     /// <see cref="IMockProjectAgent.FinalBuildEscapesSandbox"/> が false の実行器では呼ばれない
     /// </param>
+    /// <param name="outsideBaseline">
+    /// 記録の基準に加える、上の階層で確認の済んだもの（<c>../</c> で始まる相対パス → ハッシュ。省略時は無し）
+    /// </param>
     public MockProjectAgentRunner(
         IMockProjectAgent agent,
         IBuildRunner buildRunner,
+        MockGenerationRecordStore records,
         TimeSpan? timeout = null,
         MockProjectTargetProfile? profile = null,
         TimeSpan? buildTimeout = null,
-        Func<IReadOnlyList<string>, bool>? confirmBuild = null
+        Func<MockProjectConfirmation, bool>? confirm = null,
+        IReadOnlyDictionary<string, string>? outsideBaseline = null
     )
     {
         _agent = agent;
         _buildRunner = buildRunner;
+        _records = records;
         _timeout = timeout ?? DefaultTimeout;
         _buildTimeout = buildTimeout ?? DefaultBuildTimeout;
         _profile = profile ?? MockProjectTargetProfile.Wpf;
-        _confirmBuild = confirmBuild;
+        _confirm = confirm;
+        _outsideBaseline = outsideBaseline ?? new Dictionary<string, string>();
     }
 
     /// <summary>エージェント（バックエンド）が利用可能か（Claude Code なら claude CLI の解決可否）</summary>
@@ -306,10 +316,15 @@ public sealed class MockProjectAgentRunner
             ModelProvider: modelProvider
         );
 
-        // 最終ビルドが実行器にとって境界越えになるか。境界越えなのにスナップショットが無いときは
-        // （記録に失敗した・記録前に打ち切られた）ビルドしない＝検知なしのビルドへ倒さない
+        // 最終ビルドが実行器にとって境界越えになるか
         var boundaryRequired = _agent.FinalBuildEscapesSandbox;
-        MockProjectBuildBoundary.Snapshot? boundarySnapshot = null;
+
+        // 実行器を動かす前の状態の記録。無いとき（記録に失敗した・記録前に打ち切られた）は、実行器を動かしておらず、
+        // ビルドもしない＝検知なしのビルドへ倒さない
+        MockGenerationRecord? record = null;
+
+        // 記録を書けず、実行器を動かさなかった理由
+        string? notStartedReason = null;
 
         MockProjectAgentOutcome outcome;
         var timedOut = false;
@@ -332,19 +347,13 @@ public sealed class MockProjectAgentRunner
             {
                 // スキャフォールド直後（＝ここ）の状態を記録する。記録するのは内容のハッシュで、更新日時やサイズでは
                 // 比べない（書き換えたあとで日時は戻せる）。全ファイルを読むので UI スレッドから外して走らせる。
-                if (boundaryRequired)
-                {
-                    boundarySnapshot = await Task.Run(
-                            () =>
-                                MockProjectBuildBoundary.Snapshot.Capture(
-                                    outputDirectory,
-                                    projectName,
-                                    token
-                                ),
-                            token
-                        )
-                        .ConfigureAwait(false);
-                }
+                // 記録は実行器を動かす前に書く（途中で止まっても・アプリごと落ちても、確認の済んでいない生成として残る）。
+                // 境界越えを宣言しない実行器の生成は、最終ビルドの前に確認するものが無いので、初めから済みとして書く。
+                record = await Task.Run(
+                        () => WriteRecord(outputDirectory, projectName, !boundaryRequired, token),
+                        token
+                    )
+                    .ConfigureAwait(false);
 
                 outcome = await _agent.RunAsync(request, Emit, token).ConfigureAwait(false);
             }
@@ -355,6 +364,12 @@ public sealed class MockProjectAgentRunner
                 timedOut = !canceled;
                 outcome = new MockProjectAgentOutcome(false, null, false);
             }
+            catch (MockGenerationRecordException ex)
+            {
+                log.Append(ex).Append('\n');
+                notStartedReason = ex.Message;
+                outcome = new MockProjectAgentOutcome(false, ex.Message, false);
+            }
             catch (Exception ex)
             {
                 // 実行器の想定外の例外は実行器の失敗として結果へ畳む（ログと結果メッセージに原因を残す）
@@ -363,7 +378,11 @@ public sealed class MockProjectAgentRunner
             }
         }
 
-        if (timedOut)
+        if (notStartedReason is not null)
+        {
+            // 理由は結果のメッセージが書く
+        }
+        else if (timedOut)
         {
             EmitLine(
                 string.Format(Strings.Mock_Run_TimedOutFormat, _timeout.TotalMinutes.ToString("0"))
@@ -395,9 +414,12 @@ public sealed class MockProjectAgentRunner
             projectName
         );
         var artifactsPresent =
-            !timedOut && !canceled && HasArtifacts(projectDirectory, _profile.UiFileSearchPattern);
+            !timedOut
+            && !canceled
+            && record is not null
+            && HasArtifacts(projectDirectory, _profile.UiFileSearchPattern);
 
-        if (!timedOut && !canceled)
+        if (!timedOut && !canceled && record is not null)
         {
             // UI 成果物の種類はターゲットの検索パターンの拡張子で示す（WPF は .xaml・Blazor は .razor）
             var uiExtension = _profile.UiFileSearchPattern.TrimStart('*');
@@ -443,11 +465,8 @@ public sealed class MockProjectAgentRunner
         // 最終ビルド直前の確認を利用者が取り消したか（成果物は残るが未検証として完了する）
         var buildDeclined = false;
 
-        // 境界越えの実行器なのにスナップショットが無い（記録が例外で失敗した）ときはビルドしない。
-        // 実行器の失敗として結果に出るので、確認の取り消し（BuildDeclined）とは扱いを分ける。
-        var buildBlocked = boundaryRequired && boundarySnapshot is null;
-
-        if (!timedOut && !canceled && artifactsPresent && !buildBlocked)
+        // 成果物は記録があるときだけ数えるので、記録が無ければビルドしない
+        if (!timedOut && !canceled && artifactsPresent)
         {
             // ビルド中間物を捨ててから検証する。obj/ に残った *.targets / *.props は
             // Microsoft.Common.targets のワイルドカード import で読み込まれる（実測で確認）ため、
@@ -456,22 +475,35 @@ public sealed class MockProjectAgentRunner
             //
             // 削除したあとビルドが始まるまでに、実行器の子プロセス（Codex の app-server・Copilot）が
             // 残っていれば理屈の上では書き戻せる。閉じるには実行器を破棄してから削除する順序が要るが、
-            // 破棄の責務は呼び出し側（VM）にあり、ここでは持てない。Phase 3 の変更検知と同じ種類の
+            // 破棄の責務は呼び出し側（VM）にあり、ここでは持てない。変更検知と同じ種類の
             // 残余として扱う（Claude Code はターン終了時にプロセスが終わっているため該当しない）。
             var residue = MockProjectBuildBoundary.ClearBuildOutputs(outputDirectory, projectName);
 
             // 削除の「後」に差分を取る（obj / bin は消える側なので差分の対象に含めず、残存として別に受け取る）。
             // 実行器が書いた「ビルドが設定として読み得るファイル」があれば、実行する前に利用者へ見せる。
             buildDeclined = !ConfirmBuildBoundary(
-                boundarySnapshot,
+                boundaryRequired ? new MockProjectBuildBoundary.Snapshot(record!.Baseline) : null,
                 residue,
                 outputDirectory,
                 projectName,
                 EmitLine
             );
+
+            // 確認するものが無かったか、承認された。書けなければ未確認のまま残り、次の生成で聞き直すだけ
+            if (boundaryRequired && !buildDeclined)
+            {
+                try
+                {
+                    _records.Write(record! with { Confirmed = true });
+                }
+                catch (MockGenerationRecordException ex)
+                {
+                    log.Append(ex).Append('\n');
+                }
+            }
         }
 
-        if (!timedOut && !canceled && artifactsPresent && !buildBlocked && !buildDeclined)
+        if (!timedOut && !canceled && artifactsPresent && !buildDeclined)
         {
             EmitLine(Strings.Mock_Run_BuildVerify);
 
@@ -541,23 +573,25 @@ public sealed class MockProjectAgentRunner
             && !screensMissing
             && buildSucceeded;
 
-        var message = BuildResultMessage(
-            success,
-            timedOut,
-            buildTimedOut,
-            canceled,
-            buildDeclined,
-            outcome,
-            artifactsPresent,
-            screensMissing
-                ? string.Format(
-                    Strings.Mock_Result_ScreensMissingFormat,
-                    screensExpected,
-                    screenArtifactsFound
-                )
-                : null,
-            buildSucceeded
-        );
+        var message =
+            notStartedReason
+            ?? BuildResultMessage(
+                success,
+                timedOut,
+                buildTimedOut,
+                canceled,
+                buildDeclined,
+                outcome,
+                artifactsPresent,
+                screensMissing
+                    ? string.Format(
+                        Strings.Mock_Result_ScreensMissingFormat,
+                        screensExpected,
+                        screenArtifactsFound
+                    )
+                    : null,
+                buildSucceeded
+            );
         EmitLine("\n" + message);
 
         return new MockProjectAgentResult(
@@ -575,6 +609,39 @@ public sealed class MockProjectAgentRunner
             ScreenArtifactsFound: screenArtifactsFound,
             ScreensMissing: screensMissing
         );
+    }
+
+    /// <summary>出力フォルダの今の状態を基準として、生成の記録を書く</summary>
+    /// <param name="outputDirectory">出力フォルダ</param>
+    /// <param name="projectName">プロジェクト名</param>
+    /// <param name="confirmed">確認の済んだ生成として書くか</param>
+    /// <param name="cancellationToken">キャンセルトークン</param>
+    /// <exception cref="MockGenerationRecordException">書けない</exception>
+    private MockGenerationRecord WriteRecord(
+        string outputDirectory,
+        string projectName,
+        bool confirmed,
+        CancellationToken cancellationToken
+    )
+    {
+        var snapshot = MockProjectBuildBoundary.Snapshot.Capture(
+            outputDirectory,
+            projectName,
+            cancellationToken
+        );
+        var baseline = new Dictionary<string, string>(
+            snapshot.Hashes,
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        foreach (var (path, hash) in _outsideBaseline)
+        {
+            baseline[path] = hash;
+        }
+
+        var record = new MockGenerationRecord(outputDirectory, projectName, confirmed, baseline);
+        _records.Write(record);
+        return record;
     }
 
     /// <summary>
@@ -654,7 +721,7 @@ public sealed class MockProjectAgentRunner
     /// <remarks>
     /// <para>
     /// 差分も残存も無ければ何も尋ねない。どちらかがあれば一覧をログへ残したうえで確認を出し、確認する手段が
-    /// 与えられていない（<c>confirmBuild</c> が null）ときは承認しない＝配線漏れが「黙って承認」へ
+    /// 与えられていない（<c>confirm</c> が null）ときは承認しない＝配線漏れが「黙って承認」へ
     /// 倒れないようにする。差分と残存は同じ表記（出力フォルダからの相対パス）なので、1 つの一覧へまとめる。
     /// </para>
     /// <para>
@@ -686,26 +753,36 @@ public sealed class MockProjectAgentRunner
             return true;
         }
 
-        var changed = snapshot
-            .DetectUnexpectedChanges(outputDirectory, projectName)
-            .Concat(residue)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var confirmation = MockProjectConfirmation.Create(
+            MockProjectConfirmationKind.BeforeBuild,
+            snapshot
+                .DetectUnexpectedChanges(outputDirectory, projectName)
+                .Select(change =>
+                    MockProjectConfirmationItem.Create(
+                        change.Entry.Relative,
+                        change.Entry.IsUnverifiable,
+                        isBuildOutput: false
+                    )
+                )
+                .Concat(
+                    residue.Select(path =>
+                        MockProjectConfirmationItem.Create(
+                            path,
+                            isUnverifiable: false,
+                            isBuildOutput: true
+                        )
+                    )
+                )
+        );
 
-        if (changed.Count == 0)
+        if (confirmation.Items.Count == 0)
         {
             return true;
         }
 
-        emitLine(Strings.Mock_Run_BuildBoundaryChanges);
+        emitLine(confirmation.FormatLog(Strings.Mock_Run_BuildReviewItems));
 
-        foreach (var path in changed)
-        {
-            emitLine("  " + path);
-        }
-
-        if (_confirmBuild?.Invoke(changed) == true)
+        if (_confirm?.Invoke(confirmation) == true)
         {
             return true;
         }

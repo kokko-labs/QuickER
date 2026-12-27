@@ -19,7 +19,8 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 - **モックのプレビューは遷移をフォルダ直下の html に限り、サブリソースを既定拒否し、ダウンロードを取り消す**：AI の HTML が外部へ通信・ファイルを置く。→ `src/QuickER.AI.Mock/CLAUDE.md`「プレビュー」
 
 ### 生成したプロジェクトとビルド
-- **最終 `dotnet build` は自分の `.sln` を明示し、MSBuild の自動 import を無効化し、直前に `obj` / `bin` を削除する**：AI が書いた obj のターゲットや rsp がビルドで実行される。祖先の global.json / NuGet.Config は無効化しない。→ `src/QuickER.AI.Mock/CLAUDE.md`「最終ビルド」
+- **最終 `dotnet build` は自分の `.sln` を明示し、MSBuild の自動 import を無効化し、生成の始めと直前に `obj` / `bin` を削除する**：AI が書いた obj のターゲットや rsp がビルドで実行される。祖先の global.json / NuGet.Config は無効化しない。→ `src/QuickER.AI.Mock/CLAUDE.md`「最終ビルド」
+- **同じ出力フォルダで作り直すときは、前の生成から増えたか変わってまだ確認していないものを、実行器もビルドも動かす前に確認し、確認の手段が無ければ始めない。どこまで確認したかは、出力フォルダの外の記録（`MockGenerationRecordStore`）だけで決める**：前の回の終わり方で場合分けすると、確認の要るものを見落とす。→ `src/QuickER.AI.Mock/CLAUDE.md`「作り直しの前の確認と生成の記録」
 - **成果物の探索はプロジェクトフォルダ配下だけを、アクセス拒否を無視して `MockProjectFiles` で走査する**：権限のないサブフォルダ 1 つでランが落ちる。→ `src/QuickER.AI.Mock/CLAUDE.md`「成果物の探索」
 - **上書きの走査は、中を列挙できない出力フォルダを例外にせず `.\` の 1 件として確認に出し、隠し・システム属性の別ソリューションも出す**：投げると生成コマンドの未処理例外になり、黙って空にすると中の別プロジェクトを見落として確認なしに進む。→ `src/QuickER.AI.Mock/CLAUDE.md`「モックプロジェクト生成」
 - **最終ビルド前の変更検知は、ホワイトリスト差分と内容 SHA-256 で行い、読めないフォルダ・リンクは毎回「変更」に出す**：サンドボックス外のビルドで AI のコードが走る。確認手段が null ならビルドしない。→ `src/QuickER.AI.Mock/CLAUDE.md`「最終ビルド前の変更検知」
@@ -93,7 +94,7 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 
 - ターゲットは `MockProjectTarget` の 2 種（blazor 既定＝Blazor Web App・グローバル InteractiveServer・モック HTML / style.css を可能な限り移植／wpf）。差分は `MockProjectTargetProfile`（csproj / README・プロンプトフラグメント・UI 成果物パターン `*.xaml` / `*.razor`）へ集約する。プロンプトは `MockProjectPromptBuilder` が単一正本（フラグメント合成）。UI は ComboBox で選ぶ。
 - **プロンプト・`README-QuickER.md`・ER スキーマ本文（`MockSchemaSerializer`）は英語固定。** 「対話チャット＝UI 言語追従・ヘッドレス実行と機械向け診断＝英語固定」の線引き。警告・検証エラーも英語固定で、成功文は UI 追従。CJK 混入は英語ガードテスト群が検知する。
-- 流れ：決定的スキャフォールド（`MockProjectScaffoldService`＝データ層コード ＋ csproj ＋ README ＋ モックフォルダを `design/mock/` へ同梱）→ 実行器抽象 `IMockProjectAgent`（選択中バックエンドに連動・追加指示欄を任意で連結）で UI 層を生成 → 共有オーケストレータ `MockProjectAgentRunner`。
+- 流れ：作り直しの前の確認（「作り直しの前の確認と生成の記録」）→ 決定的スキャフォールド（`MockProjectScaffoldService`＝データ層コード ＋ csproj ＋ README ＋ モックフォルダを `design/mock/` へ同梱）→ 実行器抽象 `IMockProjectAgent`（選択中バックエンドに連動・追加指示欄を任意で連結）で UI 層を生成 → 共有オーケストレータ `MockProjectAgentRunner`。
 - `MockProjectAgentRunner` は全体タイムアウト（既定 30 分）・成果物検証・最終ビルド前の変更検知・最終 `dotnet build` の独立検証を行う（実行器の自己申告を信じない）。
 - 最終ビルドには専用タイムアウト `DefaultBuildTimeout`（10 分）を掛け、超過は専用文言でタイムアウト報告する。全体タイムアウトはエージェント実行までで解けており、外部トークンには時間制限が無い。値の根拠は、パッケージ・HTTP 両キャッシュを空にした完全コールドの同形 Blazor ソリューションが 6.8 秒という実測の約 88 倍。
 - 出力フォルダの上書きは `MockProjectOverwriteScanner` が既存物（自分の .sln・直下の別 sln / slnx / csproj・プロジェクトフォルダとその 4 生成物）を列挙し、VM が `ConfirmWarningDetails` で確認する。キャンセルなら出力フォルダ不変。
@@ -134,12 +135,12 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 - **取り消したら、ビルドのプロセスツリー（dotnet と、それが起こした子）ごと止めてから抜ける。** 読み取りは取り消しのトークンで先に終わるので、止めなくても速やかに抜けてしまい、子のプロセスがビルドを続けたまま残る。
   - ガード：`DotnetBuildRunnerCancellationTests.RunAsync_CanceledWhileRunning_KillsAndThrows`（孫が開いたまま持つ印のファイルを、取り消しの前は排他で開けず・後は開けることで、子も孫も残らないことを見る）。mutation 実証済み（`TryKill` を消す・`entireProcessTree: false` のどちらも赤）。
 - **祖先の `global.json` / `NuGet.Config` は無効化しない。** SDK のピン・社内フィード喪失の副作用が大きい。「置き場所から独立」は (b)(c) の範囲。正本は `docs/ai-chat.md`（.ja）の「注意」節。
-- **最終ビルドは、直前に `obj` / `bin` を削除する。** `obj/{プロジェクト}.csproj.*.targets` / `*.props` は `Microsoft.Common.targets` のワイルドカード import で読み込まれる（実測で確認）ので、生成中に AI が `obj` へ書いたターゲットは検証ビルドで実行される。`nuget.g.targets` だけは復元が作り直すが、同じワイルドカードに当たる別名は残る。
+- **`obj` / `bin` は、生成の始め（中間ビルドの前）と最終ビルドの直前に削除する。** `obj/{プロジェクト}.csproj.*.targets` / `*.props` は `Microsoft.Common.targets` のワイルドカード import で読み込まれる（実測で確認）ので、生成中に AI が `obj` へ書いたターゲットは検証ビルドで実行される。`nuget.g.targets` だけは復元が作り直すが、同じワイルドカードに当たる別名は残る。
   - 削除は `MockProjectBuildBoundary.ClearBuildOutputs` が行い、**読み取り専用の属性を外してから消す**（Windows の `Directory.Delete(recursive: true)` は外さないので、読み取り専用のファイル 1 つで削除が失敗する）。
   - リンクならリンクだけを外す。判定は `MockProjectFiles.IsLink`（`LinkTarget`）。`Directory.Delete(recursive: true)` 自身もリンクを辿らないが、明示チェックで二重化する。
   - **消せずに残ったものは黙って進まず、変更検知と同じ確認一覧へ回す**（フェイルクローズ）。変更検知は obj / bin をフォルダ自身も含めて見ないので、拾えるのはこの残存検査だけ。
-    一覧は差分と同じ表記で重複なく 1 つにまとめる。確認手段が null ならビルドしない（`BuildDeclined`）。境界越えを宣言しない実行器ではログへ残すだけ。
-- ガード：`MockBuildBoundaryTests`（最終ビルドの境界の表の入口 E の行：`args-build-targets-own-solution-path`＝パス明示・`args-isolation-arguments-are-passed`＝隔離引数 3 つ・`args-ancestor-imports-are-disabled`＝自動 import 無効化 5 プロパティ）・`MockRunnerTests`（行 `build-targets-own-solution-path`＝自分の sln のパス・`build-timeout-reports-timed-out`＝最終ビルドのタイムアウト（ターゲット 2 つ）・`artifacts-outside-project-folder-not-counted`＝範囲外の csproj では合格しない）・`MockBuildBoundaryTests`（最終ビルドの境界の表の入口 B の行：`clear-obj-and-bin-are-deleted-before-build`＝ビルド直前の obj / bin 削除・`clear-obj-junction-removes-link-and-keeps-target`＝ジャンクションのリンク先温存・`clear-read-only-obj-targets-never-reach-build-unconfirmed-*`＝読み取り専用の obj/*.targets を確認なしにビルドへ渡さない性質・`clear-read-only-obj-targets-are-deleted-before-build`・`clear-read-only-bin-file-is-deleted-before-build`・`clear-undeletable-obj-file-*`＝削除できない obj のファイルは確認一覧・確認手段なしでビルドしない・境界越え非宣言ではログだけ・`clear-undeletable-obj-junction-is-listed-once-without-traversal`・`clear-hidden-obj-entries-are-deleted-before-build`＝隠しの obj も消す・`clear-obj-file-symlink-removes-link-and-keeps-target`・`clear-unlistable-reparse-obj-is-deleted-before-build`・`clear-unlistable-reparse-folder-in-obj-is-listed-once`＝消せない reparse フォルダはそのフォルダを 1 件で確認一覧へ・`clear-acl-denied-obj-is-listed-as-folder`＝読めない obj は obj を 1 件で確認一覧へ・`clear-missing-obj-and-bin-asks-nothing`。ランナー経由の全行に「境界越え非宣言は確認しない・確認を出したら答えのとおりにビルドする・未検証ならビルドしない」の照合が掛かる）・`Ai/MockBuildBoundary`（行 `args-*`・`clear-*`）。mutation 実証済み。
+    一覧は差分と同じ表記で重複なく 1 つにまとめる。確認手段が null ならビルドしない（`BuildDeclined`）。境界越えを宣言しない実行器では、最終ビルドの前はログへ残すだけ。生成の始めに消せなかったものは、実行器に依らず始める前の確認に出す（前の生成の確認が済んでいれば出さない）。
+- ガード：`MockBuildBoundaryTests`（最終ビルドの境界の表の入口 E の行：`args-build-targets-own-solution-path`＝パス明示・`args-isolation-arguments-are-passed`＝隔離引数 3 つ・`args-ancestor-imports-are-disabled`＝自動 import 無効化 5 プロパティ）・`MockRunnerTests`（行 `build-targets-own-solution-path`＝自分の sln のパス・`build-timeout-reports-timed-out`＝最終ビルドのタイムアウト（ターゲット 2 つ）・`artifacts-outside-project-folder-not-counted`＝範囲外の csproj では合格しない）・`MockBuildBoundaryTests`（最終ビルドの境界の表の入口 B の行：`clear-obj-and-bin-are-deleted-before-build`＝最終ビルドの直前の obj / bin 削除・`clear-obj-junction-removes-link-and-keeps-target`＝ジャンクションのリンク先温存・`clear-read-only-obj-targets-never-reach-build-unconfirmed-*`＝読み取り専用の obj/*.targets を確認なしにビルドへ渡さない性質・`clear-read-only-obj-targets-are-deleted-before-build`・`clear-read-only-bin-file-is-deleted-before-build`・`clear-undeletable-obj-file-*`＝削除できない obj のファイルは確認一覧・確認手段なしでビルドしない・境界越え非宣言ではログだけ・`clear-undeletable-obj-junction-is-listed-once-without-traversal`・`clear-hidden-obj-entries-are-deleted-before-build`＝隠しの obj も消す・`clear-obj-file-symlink-removes-link-and-keeps-target`・`clear-unlistable-reparse-obj-is-deleted-before-build`・`clear-unlistable-reparse-folder-in-obj-is-listed-once`＝消せない reparse フォルダはそのフォルダを 1 件で確認一覧へ・`clear-acl-denied-obj-is-listed-as-folder`＝読めない obj は obj を 1 件で確認一覧へ・`clear-missing-obj-and-bin-asks-nothing`。ランナー経由の全行に「境界越え非宣言は確認しない・確認を出したら答えのとおりにビルドする・未検証ならビルドしない」の照合が掛かる）・`Ai/MockBuildBoundary`（行 `args-*`・`clear-*`）。mutation 実証済み。
   読み取り専用の解除を外しても `clear-read-only-obj-targets-are-deleted-before-build` の 1 行だけが赤になる（性質の行は残存検査が拾うので緑のまま）。
 
 ### 成果物の探索
@@ -151,6 +152,27 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 - 再帰は、リンクと中を列挙できない reparse フォルダ（`MockProjectFiles.IsOpaqueDirectory`＝変更検知と同じ判定）の中へ入らない。辿ると、外を指すジャンクション 1 つで出力フォルダの外を数え、列挙できないフォルダでは `IOException` でランごと落ちる。
 - ガード：`MockBuildBoundaryTests`（最終ビルドの境界の表の入口 C の行 `enumerate-*`＝obj / bin 除外・起点直下だけの除外・範囲・起点が無い・拒否 ACE のフォルダでも落ちない〔素の列挙が実際に投げることも同時に確認〕・列挙できない reparse フォルダでも落ちない・ジャンクションの先を数えない・リンクでない reparse フォルダの中は数える・読み取り専用と掴まれたファイルは数える〔探索はファイルを開かない〕・隠し属性のファイルと隠しのフォルダの中は数えない〔特性の固定。数えない向きは成果物の検証を甘くしない〕）・`MockRunnerTests`（行 `artifacts-outside-project-folder-not-counted`＝範囲外の csproj では合格しない）。mutation 実証済み。
 
+### 作り直しの前の確認と生成の記録
+
+- 生成器（`MockProjectGenerator.GenerateAsync`）は、消す前の検証 → 記録の鍵 → `obj` / `bin` の削除と洗い出し（`MockGenerationStartReview.Inspect`）→ 確認 → スキャフォールドの順に進む。確認は 4 つの実行器のどれでも出す。
+- **確認の手段が null なら始めない。** 断ったら `StartDeclined` で返し、実行器もビルドも動かさず、`obj` / `bin` のほかは何も変えない。提示は最終ビルドの確認と同じく `ShowInformation`。
+- **記録は出力フォルダごとに 1 ファイルで、出力フォルダの外（`AppDataPaths.LocalRoot` の `mock-generation`）に置く。** 名前は、正規化した出力フォルダのフルパスだけから決める（プロジェクト名は含めない）。記録の置き場所と出力フォルダが重なる指定は始めない。
+  - 持つもの：実行器を動かす前の状態（相対パス → 内容のハッシュ）と、その生成が書いたものの確認が済んだか。
+  - 書く時点：実行器を動かす前。書けなければ、実行器もビルドも動かさない。
+  - 「済み」にするのは、最終ビルドの前の確認が要らないか承認されたときだけ。確認の要らない実行器（Claude Code・API キー）は、初めから済みで書く。
+  - 置き場所（`records`）は、生成器とランナーの省略できない引数で受ける。
+- **判定は記録だけで決め、前の回の終わり方（断った・中断・時間切れ・失敗・アプリの終了）では場合分けしない。**
+  - 済んでいない記録がある：その状態から増えたか変わったものを出す。
+  - 記録が無いか読めず、前の生成の跡（プロジェクトのフォルダ・ソリューション・実行ログ）がある：フォルダにあるものを全部出す。
+  - 済んだ記録がある・記録も跡も無い：出さない。
+  - 今回の生成が必ず書き直すものは出さない。出すかの判定は「最終ビルド前の変更検知」と同じ関数を通す。
+- **出力フォルダが重なる（中・上を選んだ）記録も比べる。** 上の階層は、中で動くツールがさかのぼって読み得るもの＝直下のファイルと、`.` で始まるフォルダ・`node_modules`（`MockProjectBuildBoundary.IsReadFromBelow`）を出す。ツールの設定のフォルダは版とともに増えるので、名前を並べない。
+- 一覧は、中を確かめられないもの・ビルドや AI の設定（git の設定を含む）・まとめたフォルダ・そのほかの順に並べる（`MockProjectConfirmation`）。中に出すものが 21 件からのフォルダは 1 行にまとめる。変わったものだけを出すときの git の設定はまとめない（埋もれるため）。
+- **承認の後にもう一度調べ、一覧に無かったものが増えていたら始めない**（`Mock_Start_ChangedDuringConfirm`）。見せていないものを承認に含めない。
+- 生成は同時に 1 つだけ（記録の置き場所の `generation.lock` を共有なしで開いておく）。同じ Windows の利用者の別のプロセスも止める。
+- ビルドを呼ぶ所は 3 つ（API キーの中間ビルドと修正の後の再ビルド・最終ビルド）で、どれもこの確認の後に走る。ガード：`SourceRuleTests`（規則 `mock-project-build-calls`）。
+- ガード：`MockRegenerationTests`（前の回の終わり方 × 次の回の接続方式 × ターゲットの全部の組と、行 `regenerate-*`。どの生成にも「実行器とビルドが動く時点で、承認されていないものがフォルダに無い」「断ったら何も変えない」「利用者のファイルを消さない」「同じものを 2 度聞かない」を掛ける）・`Ai/MockRegeneration`・`MockDialogTests`（行 `generate-*`＝確認の配線と結果の提示）。mutation 実証済み。
+
 ### 最終ビルド前の変更検知
 
 - 最終ビルドは実行器のサンドボックスの外・ユーザー権限で走る。QuickER の処理が CLI の権限モデルを越える唯一の地点なので、`IMockProjectAgent.FinalBuildEscapesSandbox` が true の実行器（Codex / Copilot＝ビルド設定は書けるがサンドボックス外でコマンドを実行できない。Claude Code と API キーは false＝Claude Code は無制限 `Bash`、API キーは提出ホワイトリスト）のランで行う。
@@ -159,15 +181,16 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
   - **提示は `ShowError` でなく `ShowInformation`。** 実行しなかったのは利用者自身の選択で失敗が起きたわけではなく、Error は「すでに発生した失敗の報告」専用のため。
   - フラグは `MockProjectGenerationResult.BuildDeclined` として VM まで運ぶ。メッセージ文字列で判別しない。ガード：`MockDialogTests`（行 `generate-build-declined-shows-information-not-error`＝検証ビルドの取り消しはエラーでなく情報で案内する・`generate-wires-build-confirmation`＝VM が確認 seam を配線する）。
 - 差分の判定は `MockProjectBuildBoundary.DetectUnexpectedChanges`。
-- 確認 seam は VM → `IMockProjectGenerator.GenerateAsync(confirmBuild:)` → ランナーへ渡る `Func<IReadOnlyList<string>, bool>`。**null ＝確認手段が無い＝ビルドしない**（配線漏れを黙って承認へ倒さない）。
+- 確認 seam は VM → `IMockProjectGenerator.GenerateAsync(confirm:)` → ランナーへ渡る `Func<MockProjectConfirmation, bool>`。始める前の確認と同じ 1 つの口で、時点は `MockProjectConfirmation.Kind` が持つ（口を分けると、片方だけ渡し忘れた構成ができる）。**null ＝確認手段が無い＝ビルドしない**（配線漏れを黙って承認へ倒さない）。
 - `MockProjectBuildBoundary.SafeExtensions` は**通す側の列挙**（UI 層のソース `.cs` / `.razor` / `.xaml` と静的資産 `.css` / `.js` / `.html` / 画像）で、危険なファイル名・拡張子の列挙にしない。
   MSBuild / dotnet が自動で読む入口は版とともに増えるので、名前の列挙では原理的に追いつけない（`MockProjectEmitTools.ResolveEmitPath` と同じ理屈）。
   - 実測：`Microsoft.NET.Sdk.Web` の `dotnet msbuild -pp` の import 実体 301 件は `.targets` 211 / `.props` 86 / `.csproj` 3 / `.pubxml` 1 のみ。`$(MSBuildProjectFullPath).user` の import 宣言が存在し、実際に `.csproj.user` へ置いたターゲットは隔離引数一式を付けたビルドでも実行された。出力フォルダの `global.json` は MSBuild より前に dotnet が読む。
   - `.json` / `.props` / `.targets` / `.user` / `.pubxml` / `.config` / `.rsp` / `.csproj` / `.sln` をホワイトリストへ入れると、その入口が無言で開く。
-- **比較は内容の SHA-256 で行う。** 更新日時・サイズはエージェントが書き込み後に元へ戻せる（`File.SetLastWriteTimeUtc`）。スナップショットも `SafeExtensions` のファイルは読まない（比較しないため）。
+- **`.` で始まるフォルダの中のファイルは、`SafeExtensions` の拡張子でも比べる。** そこにあるのは UI のソースではなく、そのツールが使うスクリプトや設定。
+- **比較は内容の SHA-256 で行う。** 更新日時・サイズはエージェントが書き込み後に元へ戻せる（`File.SetLastWriteTimeUtc`）。スナップショットも、比較しないファイルは読まない。
 - **列挙は `AttributesToSkip = 0`。** 既定の `EnumerationOptions` は Hidden / System を飛ばすため、隠し属性を付けた `*.csproj.user` が差分から消える。
 - **reparse point を `AttributesToSkip` で飛ばしてはいけない。** 外を指すファイルのシンボリックリンク（`X.csproj.user`）まで列挙から消えて回避路になる。止めるのは再帰だけ。
-- **ディレクトリのリンク（ジャンクション・シンボリックリンク）の中へは再帰せず、リンクそのものを 1 件として比較する**（`FileSystemEnumerable` の `ShouldRecursePredicate`）。辿ると `C:\` を指す 1 つでディスク全体をハッシュし続け（走査は中断トークンを見ない）、外のファイルが出力フォルダ内の相対パスで一覧に紛れ込む。値は接頭辞付きのリンク先。**名前の拡張子で免除しない**（`styles.css` という名前のジャンクションも出る）。
+- **ディレクトリのリンク（ジャンクション・シンボリックリンク）の中へは再帰せず、リンクそのものを 1 件として比較する**（`FileSystemEnumerable` の `ShouldRecursePredicate`）。辿ると `C:\` を指す 1 つでディスク全体をハッシュし続け（走査は中断トークンを見ない）、外のファイルが出力フォルダ内の相対パスで一覧に紛れ込む。指紋を持たないので、元からあるリンクも毎回「変更」に出る（中へ入らないので、先の中身が変わっていないとは言えない）。**名前の拡張子で免除しない**（`styles.css` という名前のジャンクションも出る）。
 - **リンクの判定は `MockProjectFiles.IsLink`（`LinkTarget`）で、属性ビットでは決めない。** OneDrive の Files On-Demand のようなリンクでない reparse フォルダは中身を読み書きでき、属性ビットで止めるとそこへ書かれたファイルが差分から消える（obj / bin の削除も同じ判定を使う）。
 - **中を列挙できない reparse フォルダは中へ入らず、毎回「変更」として一覧に出す。** 再帰すると列挙が `IOException` で止まりランごと落ちる。中身を確かめられない以上、変化が無くても出す（フェイルクローズ）。
 - **一覧を読めないフォルダ（アクセス拒否・出力フォルダ自身を含む）も、中を読まずにフォルダ自身を毎回「変更」として一覧に出す。**
@@ -175,7 +198,7 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
   エージェントは出力フォルダの ACL を変えて自分に一覧の読み取りだけを拒否でき、ファイルは名前で開けるので MSBuild は `.csproj.user` を読む。アクセス拒否を無視する走査では差分が空になって確認なしにビルドへ進む（実 dotnet build でターゲットの実行を確認済み）。
 - **削除は確認に出さない**（記録にあって今は無い項目を走査しない）。削除したファイルはビルドが失敗するだけで、ビルドに何かを実行させはしないため。ガード：`MockBuildBoundaryTests`（行 `change-deleted-file-is-not-confirmed`＝意図として行に明記）。
 - ガード：`MockBuildBoundaryTests`（最終ビルドの境界の表の入口 A の行 `change-acl-*`・`change-snapshot-acl-*`＝出力フォルダ・サブフォルダの拒否 × スナップショットとラン・記録の時点から読めないフォルダ・確認の要らない拡張子の名前のフォルダ）。
-- ガード：`MockBuildBoundaryTests`（入口 A の行：`change-junction-is-listed-without-traversal`＝外を指すジャンクションは辿らずリンク自体を出す／`change-file-symlink-csproj-user-is-confirmed`／`change-csproj-user-added-is-confirmed`／`change-global-json-at-output-root-is-confirmed`／`change-ui-source-only-is-not-confirmed-*`＝UI ソース・静的資産のみ〔大文字小文字を無視〕／`change-rewritten-csproj-with-restored-timestamp-is-confirmed`／`change-hidden-csproj-user-is-confirmed`／`change-non-escaping-agent-is-not-confirmed`／`change-declined-confirmation-skips-build-as-not-verified`／`change-unwired-confirmation-skips-build`／`change-under-project-obj-is-not-confirmed`・`change-nested-obj-below-project-root-is-confirmed`＝除外は {プロジェクト}/obj だけ／`change-build-input-extension-is-confirmed-*`＝自動で読まれる拡張子は実ファイルを書くと確認に出る／`change-non-link-reparse-folder-*`〔サードパーティのタグにディレクトリビットを付けて管理者権限なしで再現〕／`change-unlistable-reparse-folder-is-always-listed`／`change-read-only-csproj-user-is-confirmed`・`change-locked-csproj-user-added-is-confirmed`＝属性・削除を妨げるハンドルで検知を避けられない／`change-unreadable-existing-file-is-always-listed`＝記録の後に読めなくなった既存のファイルは変わっていなくても毎回出す／`change-shared-locked-existing-file-unchanged-is-not-confirmed`／`change-missing-output-folder-records-nothing-then-lists-additions`。入口 B の行 `clear-obj-non-link-reparse-folder-is-deleted-with-contents`。入口 C の行 `enumerate-is-link-*`＝IsLink はジャンクションとシンボリックリンクだけを真にする）・`Ai/MockBuildBoundary`（行 `change-*`）。mutation 実証済み。
+- ガード：`MockBuildBoundaryTests`（入口 A の行：`change-junction-is-listed-without-traversal`＝外を指すジャンクションは辿らずリンク自体を出す／`change-existing-junction-is-always-listed`＝元からあるジャンクションも毎回出す／`change-script-in-tool-folder-is-confirmed`／`change-file-symlink-csproj-user-is-confirmed`／`change-csproj-user-added-is-confirmed`／`change-global-json-at-output-root-is-confirmed`／`change-ui-source-only-is-not-confirmed-*`＝UI ソース・静的資産のみ〔大文字小文字を無視〕／`change-rewritten-csproj-with-restored-timestamp-is-confirmed`／`change-hidden-csproj-user-is-confirmed`／`change-non-escaping-agent-is-not-confirmed`／`change-declined-confirmation-skips-build-as-not-verified`／`change-unwired-confirmation-skips-build`／`change-under-project-obj-is-not-confirmed`・`change-nested-obj-below-project-root-is-confirmed`＝除外は {プロジェクト}/obj だけ／`change-build-input-extension-is-confirmed-*`＝自動で読まれる拡張子は実ファイルを書くと確認に出る／`change-non-link-reparse-folder-*`〔サードパーティのタグにディレクトリビットを付けて管理者権限なしで再現〕／`change-unlistable-reparse-folder-is-always-listed`／`change-read-only-csproj-user-is-confirmed`・`change-locked-csproj-user-added-is-confirmed`＝属性・削除を妨げるハンドルで検知を避けられない／`change-unreadable-existing-file-is-always-listed`＝記録の後に読めなくなった既存のファイルは変わっていなくても毎回出す／`change-shared-locked-existing-file-unchanged-is-not-confirmed`／`change-missing-output-folder-records-nothing-then-lists-additions`。入口 B の行 `clear-obj-non-link-reparse-folder-is-deleted-with-contents`。入口 C の行 `enumerate-is-link-*`＝IsLink はジャンクションとシンボリックリンクだけを真にする）・`Ai/MockBuildBoundary`（行 `change-*`）。mutation 実証済み。
 
 ### 提出パスの判定
 

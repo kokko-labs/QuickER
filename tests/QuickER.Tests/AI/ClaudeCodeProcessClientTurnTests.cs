@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using AwesomeAssertions;
 using QuickER.AI;
+using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.AI;
 
@@ -14,6 +15,118 @@ public class ClaudeCodeProcessClientTurnTests
 {
     /// <summary>並列実行でも揺れない待ちの上限（壊れたときだけ待つ。全件の実行の負荷でも揺れないよう 60 秒）</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
+
+    /// <summary>会話の設定ファイルのパス（引数に載るだけで、開かない）</summary>
+    private const string McpConfigPath = @"C:\quicker\mcp.json";
+
+    /// <summary>どのターンにも付く引数</summary>
+    private static readonly string[] CommonArguments =
+    [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--include-partial-messages",
+    ];
+
+    /// <summary>起動の引数の行（行の Id → 起動の設定・継続するセッション・共通の引数の後ろに続く引数）</summary>
+    private static Dictionary<
+        string,
+        (ClaudeCodeLaunchOptions Options, string? ResumeSessionId, string[] Expected)
+    > ArgumentRows =>
+        new(StringComparer.Ordinal)
+        {
+            ["conversation"] = (
+                Options(McpConfigPath, "mcp__quicker__edit"),
+                null,
+                [
+                    "--mcp-config",
+                    McpConfigPath,
+                    "--strict-mcp-config",
+                    "--allowed-tools",
+                    "mcp__quicker__edit",
+                ]
+            ),
+            ["conversation-resumed-with-read-tool"] = (
+                Options(McpConfigPath, "mcp__quicker__edit") with
+                {
+                    Model = "sonnet",
+                    AdditionalAllowedTools = ["Read"],
+                },
+                "session-1",
+                [
+                    "--mcp-config",
+                    McpConfigPath,
+                    "--strict-mcp-config",
+                    "--allowed-tools",
+                    "mcp__quicker__edit,Read",
+                    "--model",
+                    "sonnet",
+                    "--resume",
+                    "session-1",
+                ]
+            ),
+            ["mock-project"] = (
+                Options(string.Empty, string.Empty) with
+                {
+                    PermissionMode = "acceptEdits",
+                    AdditionalAllowedTools = ["Edit", "Write", "MultiEdit", "Bash"],
+                },
+                null,
+                ["--allowed-tools", "Edit,Write,MultiEdit,Bash", "--permission-mode", "acceptEdits"]
+            ),
+            ["no-tools"] = (Options(string.Empty, string.Empty), null, []),
+        };
+
+    /// <summary>起動の引数の行の Id</summary>
+    public static TheoryData<string> ArgumentRowIds => new(ArgumentRows.Keys);
+
+    private static ClaudeCodeLaunchOptions Options(string mcpConfigPath, string allowedTool) =>
+        new(string.Empty, string.Empty, mcpConfigPath, allowedTool, string.Empty);
+
+    /// <summary>
+    /// 起動の設定ごとに、claude が受け取る引数の全体を検証する（会話は図のツールの設定だけを使い、モック生成の引数は変わらない）
+    /// </summary>
+    /// <param name="id">行の Id</param>
+    [Theory(DisplayName = "claude へ渡す引数は起動の設定のとおり")]
+    [MemberData(nameof(ArgumentRowIds))]
+    public async Task RunTurn_PassesDeclaredArguments(string id)
+    {
+        var (options, resumeSessionId, expected) = ArgumentRows[id];
+        using var folder = new TestTempFolder();
+        var scriptPath = Path.Combine(folder.Path, "claude.cmd");
+        File.WriteAllLines(
+            scriptPath,
+            ["@echo off", ">\"%~dp0args.txt\" echo %*", "exit /b 0"],
+            Encoding.ASCII
+        );
+        await using var client = new ClaudeCodeProcessClient(
+            () => scriptPath,
+            ClaudeCodeProcessClient.DefaultProbeTimeout
+        );
+
+        await client
+            .RunTurnAsync(
+                "prompt",
+                resumeSessionId,
+                options with
+                {
+                    WorkingDirectory = folder.Path,
+                },
+                _ => { },
+                TestContext.Current.CancellationToken
+            )
+            .WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        // シムのガードが引数を 1 つずつ引用符で囲む
+        File.ReadAllText(Path.Combine(folder.Path, "args.txt"))
+            .Trim()
+            .Should()
+            .Be(
+                string.Join(' ', CommonArguments.Concat(expected).Select(token => $"\"{token}\"")),
+                id
+            );
+    }
 
     /// <summary>
     /// 標準入力を読まずに終わる claude へパイプのバッファに収まらないプロンプトを送ると書き込みが失敗するが、

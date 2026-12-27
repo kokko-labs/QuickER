@@ -208,6 +208,8 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
         {
             startInfo.ArgumentList.Add("--mcp-config");
             startInfo.ArgumentList.Add(options.McpConfigPath);
+            // 使う MCP サーバーは渡した設定のものだけにする（作業フォルダや利用者の設定にあるものを足さない）
+            startInfo.ArgumentList.Add("--strict-mcp-config");
         }
 
         // 許可ツールを組み立てる: MCP ツール（McpConfigPath 指定時）＋追加ツール（ファイル編集・コマンド実行等）。
@@ -347,8 +349,9 @@ public sealed class ClaudeCodeProcessClient : IClaudeCodeClient
             return ClaudeLoginProbeResult.Unavailable;
         }
 
-        // ER ツール・システムプロンプト・継続なしの最小実行でログイン状態だけを確認する
-        var startInfo = CreateStartInfo(executable, Path.GetTempPath());
+        // ER ツール・システムプロンプト・継続なしの最小実行でログイン状態だけを確認する。
+        // claude は作業フォルダの設定を読むので、利用者の権限で書き換えられないシステムフォルダで動かす
+        var startInfo = CreateStartInfo(executable, Environment.SystemDirectory);
         startInfo.ArgumentList.Add("-p");
         startInfo.ArgumentList.Add("--output-format");
         startInfo.ArgumentList.Add("json");

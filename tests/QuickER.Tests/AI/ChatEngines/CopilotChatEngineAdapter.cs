@@ -77,6 +77,10 @@ internal sealed class CopilotChatEngineAdapter : ChatEngineAdapter
                 false,
                 "src/QuickER.AI/CopilotChatEngine.cs（画像以外の添付を分かる例外で弾く＝NotSupportedException）"
             ),
+            [ChatEngineCapability.ExcludesWorkingDirectorySettings] = new(
+                true,
+                "src/QuickER.AI/CopilotRuntimeClient.cs StartSessionAsync（フックは読まない：リポジトリのフックを使わない指定を付ける。作業フォルダの .mcp.json を読むかは未確認）"
+            ),
         };
 
     /// <inheritdoc/>

@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using AwesomeAssertions;
 using Microsoft.Copilot;
 using QuickER.AI;
+using QuickER.Tests.TestSupport;
 using AiStrings = QuickER.AI.Resources.Strings;
 
 namespace QuickER.Tests.AI;
@@ -262,6 +264,74 @@ public class CopilotRuntimeClientConnectionTests
                     "プロトコルの不一致でない失敗は訳さない"
                 );
         }
+    }
+
+    /// <summary>
+    /// セッションの開始の要求が、リポジトリのフックを使わない指定を、SDK の既定に任せずに運ぶことを検証する
+    /// （会話とモック生成のどちらのセッションでも）
+    /// </summary>
+    /// <remarks>
+    /// 本物の SDK に偽のランタイムを起動させ、ランタイムが受けた要求を読む。SDK は指定しなかった項目を送らないので、
+    /// 指定が無ければ、SDK やランタイムの既定が何であっても赤になる。偽のランタイムはセッションの開始を断る。
+    /// </remarks>
+    /// <param name="session">セッションの形（conversation＝会話・mock-project＝モック生成）</param>
+    [Theory(DisplayName = "セッションの開始は、リポジトリのフックを使わない指定を明示して送る")]
+    [InlineData("conversation")]
+    [InlineData("mock-project")]
+    public async Task CreateSession_SendsRepositoryHooksDisabled(string session)
+    {
+        using var folder = new TestTempFolder();
+        var processDirectory = Path.Combine(folder.Path, "process");
+        var outputDirectory = Path.Combine(folder.Path, "output");
+        Directory.CreateDirectory(processDirectory);
+        Directory.CreateDirectory(outputDirectory);
+        await File.WriteAllTextAsync(
+            Path.Combine(processDirectory, "copilot-runtime-protocol.txt"),
+            "4",
+            TestContext.Current.CancellationToken
+        );
+        var isMockProject = session == "mock-project";
+        var options = isMockProject
+            ? new CopilotSessionOptions
+            {
+                WorkingDirectory = outputDirectory,
+                AllowWorkspaceTools = true,
+            }
+            : new CopilotSessionOptions();
+        await using var client = new CopilotRuntimeClient(
+            () =>
+                Path.Combine(
+                    AppContext.BaseDirectory,
+                    FakeCodexAppServerProcess.ExecutableFileName
+                ),
+            () => processDirectory
+        );
+        await client.StartAsync(TestContext.Current.CancellationToken);
+
+        var thrown = await Record.ExceptionAsync(() =>
+            client.StartSessionAsync(options, TestContext.Current.CancellationToken)
+        );
+
+        thrown.Should().BeOfType<RemoteRpcException>("偽のランタイムはセッションの開始を断る");
+        var requests = await File.ReadAllLinesAsync(
+            Path.Combine(processDirectory, "copilot-runtime-requests.txt"),
+            TestContext.Current.CancellationToken
+        );
+        using var request = JsonDocument.Parse(
+            requests.Should().ContainSingle(line => line.Contains("\"session.create\"")).Which
+        );
+        var parameters = request.RootElement.GetProperty("params");
+        parameters
+            .GetProperty("workingDirectory")
+            .GetString()
+            .Should()
+            .Be(isMockProject ? outputDirectory : processDirectory);
+        parameters
+            .GetProperty("hooks")
+            .TryGetProperty("enableRepositoryHooks", out var enabled)
+            .Should()
+            .BeTrue("指定を SDK の既定に任せない");
+        enabled.ValueKind.Should().Be(JsonValueKind.False);
     }
 
     /// <summary>

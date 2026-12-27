@@ -486,9 +486,165 @@ namespace QuickER.AI.Mock.Resources {
             }
         }
 
-        public static string Mock_BuildConfirm_Message {
+        public static string Mock_StartConfirm_Intro {
             get {
-                return ResourceManager.GetString("Mock_BuildConfirm_Message", resourceCulture);
+                return ResourceManager.GetString("Mock_StartConfirm_Intro", resourceCulture);
+            }
+        }
+
+        public static string Mock_StartConfirm_Changes {
+            get {
+                return ResourceManager.GetString("Mock_StartConfirm_Changes", resourceCulture);
+            }
+        }
+
+        public static string Mock_StartConfirm_WholeFolder {
+            get {
+                return ResourceManager.GetString("Mock_StartConfirm_WholeFolder", resourceCulture);
+            }
+        }
+
+        public static string Mock_StartConfirm_FoldersInChanges {
+            get {
+                return ResourceManager.GetString("Mock_StartConfirm_FoldersInChanges", resourceCulture);
+            }
+        }
+
+        public static string Mock_StartConfirm_FoldersInWholeFolder {
+            get {
+                return ResourceManager.GetString("Mock_StartConfirm_FoldersInWholeFolder", resourceCulture);
+            }
+        }
+
+        public static string Mock_StartConfirm_Question {
+            get {
+                return ResourceManager.GetString("Mock_StartConfirm_Question", resourceCulture);
+            }
+        }
+
+        public static string Mock_BuildConfirm_Intro {
+            get {
+                return ResourceManager.GetString("Mock_BuildConfirm_Intro", resourceCulture);
+            }
+        }
+
+        public static string Mock_BuildConfirm_Files {
+            get {
+                return ResourceManager.GetString("Mock_BuildConfirm_Files", resourceCulture);
+            }
+        }
+
+        public static string Mock_BuildConfirm_Links {
+            get {
+                return ResourceManager.GetString("Mock_BuildConfirm_Links", resourceCulture);
+            }
+        }
+
+        public static string Mock_BuildConfirm_BuildOutputs {
+            get {
+                return ResourceManager.GetString("Mock_BuildConfirm_BuildOutputs", resourceCulture);
+            }
+        }
+
+        public static string Mock_BuildConfirm_Question {
+            get {
+                return ResourceManager.GetString("Mock_BuildConfirm_Question", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_GroupUnverifiableFormat {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_GroupUnverifiableFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_GroupSettingsFormat {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_GroupSettingsFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_GroupFoldersFormat {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_GroupFoldersFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_GroupOthersFormat {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_GroupOthersFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_FolderFormat {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_FolderFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_FileCountFormat {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_FileCountFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_ContainsSettings {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_ContainsSettings", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_ContainsLinks {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_ContainsLinks", resourceCulture);
+            }
+        }
+
+        public static string Mock_Confirm_NoteSeparator {
+            get {
+                return ResourceManager.GetString("Mock_Confirm_NoteSeparator", resourceCulture);
+            }
+        }
+
+        public static string Mock_Start_AnotherRunActive {
+            get {
+                return ResourceManager.GetString("Mock_Start_AnotherRunActive", resourceCulture);
+            }
+        }
+
+        public static string Mock_Start_RecordUnwritableFormat {
+            get {
+                return ResourceManager.GetString("Mock_Start_RecordUnwritableFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Start_RecordFolderOverlapsFormat {
+            get {
+                return ResourceManager.GetString("Mock_Start_RecordFolderOverlapsFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_Start_ChangedDuringConfirm {
+            get {
+                return ResourceManager.GetString("Mock_Start_ChangedDuringConfirm", resourceCulture);
+            }
+        }
+
+        public static string Mock_Result_StartDeclined {
+            get {
+                return ResourceManager.GetString("Mock_Result_StartDeclined", resourceCulture);
+            }
+        }
+
+        public static string Mock_Run_StartReviewItems {
+            get {
+                return ResourceManager.GetString("Mock_Run_StartReviewItems", resourceCulture);
+            }
+        }
+
+        public static string Mock_Run_BuildReviewItems {
+            get {
+                return ResourceManager.GetString("Mock_Run_BuildReviewItems", resourceCulture);
             }
         }
 
@@ -741,12 +897,6 @@ namespace QuickER.AI.Mock.Resources {
         public static string Mock_Run_BuildVerify {
             get {
                 return ResourceManager.GetString("Mock_Run_BuildVerify", resourceCulture);
-            }
-        }
-
-        public static string Mock_Run_BuildBoundaryChanges {
-            get {
-                return ResourceManager.GetString("Mock_Run_BuildBoundaryChanges", resourceCulture);
             }
         }
 

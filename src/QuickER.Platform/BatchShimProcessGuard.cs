@@ -57,6 +57,9 @@ public static class BatchShimProcessGuard
     /// <summary>引数・パスのどちらでも拒否する改行（cmd の <c>%*</c> 展開が最初の 1 つで行を切る）</summary>
     private static readonly char[] NewlineCharacters = ['\r', '\n'];
 
+    /// <summary>cmd に、パスの無いコマンド名を作業フォルダから探させない環境変数の名前</summary>
+    private const string NoCurrentDirectorySearchVariable = "NoDefaultCurrentDirectoryInExePath";
+
     /// <summary>
     /// 包み直しに使う <c>cmd.exe</c> のフルパス（システムフォルダ直下）
     /// </summary>
@@ -207,6 +210,27 @@ public static class BatchShimProcessGuard
         startInfo.ArgumentList.Clear();
         startInfo.FileName = CmdExePath;
         startInfo.Arguments = commandLine.ToString();
+        ConfigureShimEnvironment(startInfo);
+    }
+
+    /// <summary>
+    /// 起動するのが包み直した <c>cmd.exe</c> のときだけ、シムの中のコマンド名を作業フォルダから探させない
+    /// （それ以外の起動では環境変数を変えない）
+    /// </summary>
+    /// <remarks>
+    /// シムは <c>node</c> のような名前だけのコマンドを呼ぶことがあり、cmd は既定で PATH より先に作業フォルダを探す。
+    /// 親のプロセスが同じ変数を別の値で持っていても上書きする。<see cref="Apply"/> は自分で通し、
+    /// <see cref="WrapCommandLine"/> はパスと引数しか返さないので、起動情報を組み立てる側が通す。
+    /// </remarks>
+    /// <param name="startInfo">組み立てた起動情報</param>
+    public static void ConfigureShimEnvironment(ProcessStartInfo startInfo)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+
+        if (string.Equals(startInfo.FileName, CmdExePath, StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.Environment[NoCurrentDirectorySearchVariable] = "1";
+        }
     }
 
     /// <summary>実行ファイルパスに引用符が無いことを確かめる（あれば起動前に拒否する）</summary>

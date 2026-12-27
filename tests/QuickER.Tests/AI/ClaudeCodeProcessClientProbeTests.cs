@@ -128,14 +128,16 @@ public class ClaudeCodeProcessClientProbeTests
     }
 
     /// <summary>
-    /// 何も出力せずにすぐ終わる claude では「確認できなかった」を返し、控えていた確認のプロセスを外すことを検証する
+    /// 何も出力せずにすぐ終わる claude では「確認できなかった」を返し、控えていた確認のプロセスを外すこと、
+    /// 確認のプロセスの作業フォルダが Windows のシステムフォルダであることを検証する
     /// </summary>
     /// <remarks>
     /// 控えは破棄（<see cref="ClaudeCodeProcessClient.DisposeAsync"/>）で実行中の確認を止めるためのもので、
     /// 終わった確認（破棄済みのプロセス）を残すと、後の破棄がそれを止めにいく。
+    /// 作業フォルダは、管理者でなければその階層にも上の階層にもファイルを置けない場所にする。
     /// </remarks>
     [Fact(
-        DisplayName = "ログイン確認は claude がすぐ終わると確認できなかったとして返り、確認のプロセスを控えから外す"
+        DisplayName = "ログイン確認は claude がすぐ終わると確認できなかったとして返り、確認のプロセスを控えから外す（作業フォルダはシステムフォルダ）"
     )]
     public async Task ProbeLogin_WhenClaudeExitsImmediately_ReturnsUnavailableAndReleasesProcess()
     {
@@ -157,6 +159,8 @@ public class ClaudeCodeProcessClientProbeTests
                 .GetValue(client)
                 .Should()
                 .BeNull("終わった確認のプロセスを控えに残さない");
+            fake.ReadStartDirectory().Should().BeEquivalentTo(Environment.SystemDirectory);
+            fake.ReadArguments().Should().Be("\"-p\" \"--output-format\" \"json\"");
         }
         finally
         {
@@ -183,7 +187,7 @@ public class ClaudeCodeProcessClientProbeTests
             Directory.CreateDirectory(_directory);
             // 既定は 1 秒ごとに heartbeat を伸ばす。約 2 分で自分から終わる（テストが失敗しても残り続けない）
             string[] lines = exitsImmediately
-                ? ["@echo off", "exit /b 0"]
+                ? ["@echo off", "cd>\"%~dp0cwd.txt\"", ">\"%~dp0args.txt\" echo %*", "exit /b 0"]
                 :
                 [
                     "@echo off",
@@ -198,6 +202,14 @@ public class ClaudeCodeProcessClientProbeTests
         public string ScriptPath => Path.Combine(_directory, "claude.cmd");
 
         private string HeartbeatPath => Path.Combine(_directory, "heartbeat.txt");
+
+        /// <summary>すぐ終わる偽の claude が起動された作業フォルダ</summary>
+        public string ReadStartDirectory() =>
+            File.ReadAllText(Path.Combine(_directory, "cwd.txt")).Trim();
+
+        /// <summary>すぐ終わる偽の claude が受け取った引数（シムのガードが 1 つずつ引用符で囲んだ形）</summary>
+        public string ReadArguments() =>
+            File.ReadAllText(Path.Combine(_directory, "args.txt")).Trim();
 
         /// <summary>確認が起動したプロセスを控える（クライアントが掴むまで待つ）</summary>
         public async Task TrackProbeProcessAsync(ClaudeCodeProcessClient client)

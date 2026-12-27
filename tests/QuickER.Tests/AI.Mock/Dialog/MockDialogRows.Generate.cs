@@ -115,7 +115,7 @@ internal static partial class MockDialogRows
             ),
             Row(
                 "generate-wires-build-confirmation",
-                "最終ビルドの確認を生成器へ配線し、呼ぶと一覧を畳まない警告の確認になり、取り消しは false で返る",
+                "始める前と最終ビルドの前の確認を生成器へ配線し、呼ぶと種類ごとの説明文と一覧つきの警告の確認になり、取り消しは false で返る",
                 [(Conversation, Generate)],
                 async h =>
                 {
@@ -125,19 +125,190 @@ internal static partial class MockDialogRows
 
                     await vm.GenerateMockProjectCommand.ExecuteAsync(null);
 
-                    h.Generator.CapturedConfirmBuild.Should().NotBeNull();
-                    h.Generator.CapturedConfirmBuild!([
-                            "global.json",
-                            "AcmeMock/AcmeMock.csproj.user",
-                        ])
-                        .Should()
-                        .BeTrue();
-                    var (message, details, _) = h.Dialogs.WarningConfirmDetailsMessages[^1];
-                    message.Should().Be(MockStrings.Mock_BuildConfirm_Message);
-                    details.Should().Contain("global.json").And.Contain("AcmeMock.csproj.user");
+                    var confirm = h.Generator.CapturedConfirm;
+                    confirm.Should().NotBeNull();
 
-                    h.Dialogs.ConfirmResult = false;
-                    h.Generator.CapturedConfirmBuild!(["global.json"]).Should().BeFalse();
+                    foreach (
+                        var (kind, intro) in new[]
+                        {
+                            (
+                                MockProjectConfirmationKind.BeforeStart,
+                                MockStrings.Mock_StartConfirm_Intro
+                            ),
+                            (
+                                MockProjectConfirmationKind.BeforeBuild,
+                                MockStrings.Mock_BuildConfirm_Intro
+                            ),
+                        }
+                    )
+                    {
+                        var confirmation = MockProjectConfirmation.Create(
+                            kind,
+                            [Item("global.json"), Item("AcmeMock/AcmeMock.csproj.user")]
+                        );
+                        h.Dialogs.ConfirmResult = true;
+                        confirm!(confirmation).Should().BeTrue();
+                        var (message, details, _) = h.Dialogs.WarningConfirmDetailsMessages[^1];
+                        message.Should().StartWith(intro);
+                        details
+                            .Should()
+                            .Contain("global.json")
+                            .And.Contain(@"AcmeMock\AcmeMock.csproj.user");
+
+                        h.Dialogs.ConfirmResult = false;
+                        confirm(confirmation).Should().BeFalse();
+                    }
+                }
+            ),
+            Row(
+                "generate-start-confirmation-text-follows-contents",
+                "始める前の確認の説明文は、比べる記録の有無と、まとめた行の有無で変わる",
+                [(Conversation, Generate)],
+                _ =>
+                {
+                    var folder = Item("packages") with
+                    {
+                        Group = MockProjectConfirmationGroup.Folder,
+                        FileCount = 21,
+                    };
+
+                    foreach (
+                        var (items, wholeFolder, middle) in new (
+                            MockProjectConfirmationItem[],
+                            bool,
+                            string[]
+                        )[]
+                        {
+                            ([Item("global.json")], false, [MockStrings.Mock_StartConfirm_Changes]),
+                            (
+                                [folder],
+                                false,
+                                [
+                                    MockStrings.Mock_StartConfirm_Changes,
+                                    MockStrings.Mock_StartConfirm_FoldersInChanges,
+                                ]
+                            ),
+                            (
+                                [Item("global.json")],
+                                true,
+                                [MockStrings.Mock_StartConfirm_WholeFolder]
+                            ),
+                            (
+                                [folder],
+                                true,
+                                [
+                                    MockStrings.Mock_StartConfirm_WholeFolder,
+                                    MockStrings.Mock_StartConfirm_FoldersInWholeFolder,
+                                ]
+                            ),
+                        }
+                    )
+                    {
+                        MockProjectConfirmation
+                            .Create(MockProjectConfirmationKind.BeforeStart, items, wholeFolder)
+                            .FormatMessage()
+                            .Should()
+                            .Be(
+                                Paragraphs([
+                                    MockStrings.Mock_StartConfirm_Intro,
+                                    .. middle,
+                                    MockStrings.Mock_StartConfirm_Question,
+                                ])
+                            );
+                    }
+
+                    return Task.CompletedTask;
+                }
+            ),
+            Row(
+                "generate-build-confirmation-text-follows-contents",
+                "最終ビルドの前の確認の説明文は、一覧にある種類（ファイル・中を確かめられないもの・消せなかったビルド出力）の分だけを出す",
+                [(Conversation, Generate)],
+                _ =>
+                {
+                    var link = MockProjectConfirmationItem.Create("shared", true, false);
+                    var output = MockProjectConfirmationItem.Create("AcmeMock/obj/x", false, true);
+
+                    foreach (
+                        var (items, middle) in new (MockProjectConfirmationItem[], string[])[]
+                        {
+                            ([Item("notes.json")], [MockStrings.Mock_BuildConfirm_Files]),
+                            ([link], [MockStrings.Mock_BuildConfirm_Links]),
+                            ([output], [MockStrings.Mock_BuildConfirm_BuildOutputs]),
+                            (
+                                [output, link, Item("global.json")],
+                                [
+                                    MockStrings.Mock_BuildConfirm_Files,
+                                    MockStrings.Mock_BuildConfirm_Links,
+                                    MockStrings.Mock_BuildConfirm_BuildOutputs,
+                                ]
+                            ),
+                        }
+                    )
+                    {
+                        MockProjectConfirmation
+                            .Create(MockProjectConfirmationKind.BeforeBuild, items)
+                            .FormatMessage()
+                            .Should()
+                            .Be(
+                                Paragraphs([
+                                    MockStrings.Mock_BuildConfirm_Intro,
+                                    .. middle,
+                                    MockStrings.Mock_BuildConfirm_Question,
+                                ])
+                            );
+                    }
+
+                    return Task.CompletedTask;
+                }
+            ),
+            Row(
+                "generate-confirmation-details-are-grouped",
+                "確認の一覧は、組ごとの見出しと件数で区切り、まとめた行に件数と、中に設定・リンクがあることを書く",
+                [(Conversation, Generate)],
+                _ =>
+                {
+                    var folder = new MockProjectConfirmationItem(
+                        "AcmeMock/tools",
+                        MockProjectConfirmationGroup.Unverifiable,
+                        FileCount: 35,
+                        ContainsSettings: true,
+                        ContainsUnverifiable: true
+                    );
+                    var details = MockProjectConfirmation
+                        .Create(
+                            MockProjectConfirmationKind.BeforeStart,
+                            [Item("notes.json"), Item("global.json"), folder, Item("b.json")]
+                        )
+                        .FormatDetails();
+                    var notes = string.Join(
+                        MockStrings.Mock_Confirm_NoteSeparator,
+                        string.Format(MockStrings.Mock_Confirm_FileCountFormat, 35),
+                        MockStrings.Mock_Confirm_ContainsSettings,
+                        MockStrings.Mock_Confirm_ContainsLinks
+                    );
+
+                    details
+                        .Split(Environment.NewLine)
+                        .Should()
+                        .Equal(
+                            string.Format(MockStrings.Mock_Confirm_GroupUnverifiableFormat, 1),
+                            "  "
+                                + string.Format(
+                                    MockStrings.Mock_Confirm_FolderFormat,
+                                    @"AcmeMock\tools\",
+                                    notes
+                                ),
+                            string.Empty,
+                            string.Format(MockStrings.Mock_Confirm_GroupSettingsFormat, 1),
+                            "  global.json",
+                            string.Empty,
+                            string.Format(MockStrings.Mock_Confirm_GroupOthersFormat, 2),
+                            "  b.json",
+                            "  notes.json"
+                        );
+
+                    return Task.CompletedTask;
                 }
             ),
             Row(
@@ -408,6 +579,24 @@ internal static partial class MockDialogRows
                         .ContainSingle()
                         .Which.Should()
                         .Contain("quickr-mock-generation.log");
+                }
+            ),
+            Row(
+                "generate-start-declined-shows-information-without-log",
+                "始める前の確認を断って終わったときは、エラーでなく情報で案内し、書いていないログのパスは出さない",
+                [(Conversation, Generate)],
+                async h =>
+                {
+                    h.Generator.ResultSuccess = false;
+                    h.Generator.ResultStartDeclined = true;
+                    var vm = h.Create();
+                    await h.CompleteGenerationAsync(vm);
+
+                    h.Dialogs.ErrorMessages.Should().BeEmpty();
+                    h.Dialogs.InformationMessages.Should()
+                        .ContainSingle()
+                        .Which.Should()
+                        .NotContain("quickr-mock-generation.log");
                 }
             ),
             Row(
@@ -759,4 +948,12 @@ internal static partial class MockDialogRows
                 }
             ),
         ];
+
+    /// <summary>確認の一覧の 1 行（ふつうのファイル）</summary>
+    private static MockProjectConfirmationItem Item(string path) =>
+        MockProjectConfirmationItem.Create(path, isUnverifiable: false, isBuildOutput: false);
+
+    /// <summary>確認の説明文の形（段落の間に空行）につなぐ</summary>
+    private static string Paragraphs(string[] paragraphs) =>
+        string.Join(Environment.NewLine + Environment.NewLine, paragraphs);
 }

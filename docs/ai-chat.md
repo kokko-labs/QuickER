@@ -174,8 +174,11 @@ For the permissions and the confirmation when QuickER builds the code the AI wro
 
 ```mermaid
 flowchart TD
+    review{"Anything added or changed<br/>since the previous run?"}
+    startConfirm{"Confirmation with the list"}
+    notStarted["Ends without starting"]
     scaffold["QuickER generates the solution, csproj, and data layer"]
-    record["Record the output folder (Codex, Copilot)"]
+    record["Record the output folder"]
     ui["The AI implements the UI layer"]
     clean["Delete the project's obj / bin"]
     diff["Compare the output folder again (Codex, Copilot)"]
@@ -183,6 +186,10 @@ flowchart TD
     confirm{"Confirmation with the list"}
     build["QuickER verifies with dotnet build"]
     stop["Ends unverified, without building"]
+    review -- "Yes" --> startConfirm
+    review -- "No" --> scaffold
+    startConfirm -- "OK" --> scaffold
+    startConfirm -- "Cancel" --> notStarted
     scaffold --> record --> ui --> clean
     clean -- "Codex, Copilot" --> diff --> listed
     clean -- "Claude Code, API key" --> build
@@ -196,6 +203,15 @@ If the output folder already holds files or folders, you get a confirmation list
 Generation overwrites the solution, the csproj files and `README-QuickER.md` with the same names, which is how you regenerate under the same project name, and leaves every other file alone.
 `Generated/` and `design/mock/` are emptied before they are written again, so nothing from the previous run is left there, such as code generated for another database or the HTML of a screen you have since removed.
 If the mock folder you chose is one of those two folders, sits inside one, or contains one (for example the `design/mock/` of a previous output), generation stops before writing anything, so your mock folder is never deleted.
+
+When you generate again in the same output folder, QuickER first lists the files added or changed since the previous run started, and asks you to confirm.
+UI-layer sources, static assets, and what this run rewrites are not listed.
+If you cancel, neither the AI nor the build runs, and nothing but the project's `obj` / `bin` is touched.
+If the previous run got as far as its final build, this confirmation does not appear.
+In a folder without a generation record (one made with an earlier version, or one you moved), QuickER cannot tell which files came from the previous run, so it asks once about the files in the folder.
+If you choose a folder inside a previous output folder, the list also includes files in the folders above it that tools running inside may read.
+The records are kept in `%LOCALAPPDATA%\QuickER\mock-generation`.
+For the same Windows user, only one generation runs at a time.
 
 This second step is an aid for PoCs and prototyping.
 Depending on the AI model and the connection method, build errors may remain.
@@ -231,19 +247,20 @@ Interrupting stops the run at any point, including while the final build is runn
   - **Disables MSBuild's automatic imports**: `Directory.Build.props` / `.targets`, `Directory.Solution.props` / `.targets`, `Directory.Packages.props`
   - **Disables auto-response files** such as `Directory.Build.rsp`
   - **Throws away the MSBuild nodes and the Roslyn compiler server**, so that a build task the AI wrote does not stay resident
-  - **Deletes the project's `obj` and `bin` right before building**, because files left in `obj` are picked up through a wildcard import
+  - **Deletes the project's `obj` and `bin` when generation starts and again right before building**, because files left in `obj` are picked up through a wildcard import
 
   A `global.json` or a `NuGet.Config` in a parent folder **still applies**: disabling those would cost you the pinned SDK and your feed configuration, which is the greater harm.
   The build has a time limit and is aborted if it runs over
 - **The final build runs outside the agent's sandbox, with your privileges, and it is the one place where that boundary is crossed.**
   Codex and Copilot can write a csproj (or a `global.json`, or a `*.csproj.user`) inside their own sandbox, and this build would read it and run what it says.
   For those two backends, QuickER records the output folder right after scaffolding, compares file contents again right before the build, and asks you to confirm when anything outside UI-layer sources and static assets (`.cs`, `.razor`, `.xaml`, `.css`, `.js`, `.html`, images) was added or changed.
+  Files inside a folder whose name starts with a dot are compared whatever their extension.
   The list is shown in full, so a legitimate addition such as an `appsettings.json` appears there too.
-  A folder link (junction or symbolic link) is listed as a single entry and not followed, whatever its name.
+  A folder link (junction or symbolic link) is listed as a single entry every time, including one that was already there, and is not followed.
   A folder whose contents QuickER cannot list, the output folder itself included, is listed every time, because what it holds cannot be compared (the output folder is shown as `.`).
   Anything QuickER could not delete from the project's `obj` / `bin` before the build is listed as well, because the build would read it.
   If you cancel, the build is not run and generation finishes with the project left **unverified**, with the files and the log still in the output folder for you to review.
-  Claude Code and the API key method are not asked: Claude Code already runs any command it likes through `Bash`, so the build crosses no new boundary, and the API key method cannot submit a build file at all.
+  Claude Code and the API key method skip this pre-build confirmation (the one before regenerating appears with all four): Claude Code already runs any command it likes through `Bash`, so the build crosses no new boundary, and the API key method cannot submit a build file at all.
   Two limits are worth knowing. The comparison runs immediately before the build, while the executor's own processes may still be alive, so a file written back in that window is not detected.
   And the check only covers the output folder, not build files that already existed in a parent folder
 - **Chat** is a different matter from the second step.

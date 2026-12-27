@@ -54,6 +54,12 @@ internal enum ChatEngineCapability
 
     /// <summary>受け付けない添付を、例外でなくターンの失敗で知らせる</summary>
     RefusesAttachmentAsTurnFailure,
+
+    /// <summary>
+    /// 作業フォルダ（かその上の階層）に置かれた CLI の設定を使わない指定を、QuickER が起動に付ける
+    /// （持たないエンジンは、CLI が作業フォルダの設定をどう扱うかを出典に書く）
+    /// </summary>
+    ExcludesWorkingDirectorySettings,
 }
 
 /// <summary>性質の宣言（持つか・出典）</summary>

@@ -9,9 +9,6 @@ namespace QuickER.Tests.TestSupport.Guards;
 /// <summary>ソースの規則の表：OS との境界（QuickER.Platform の正本を外で写さない）</summary>
 internal static partial class SourceRules
 {
-    /// <summary>保存先ではなく、子プロセスの作業フォルダとして使う</summary>
-    private const string WorkingDirectory = "子プロセスの作業フォルダ（そこへは何も書かない）";
-
     /// <summary>一時フォルダの一意の名前のファイル（使い終わったら消す）</summary>
     private const string TemporaryFile =
         "%TEMP% の一意の名前の一時ファイル（子プロセスへ渡すために書き、使い終わったら消す）";
@@ -47,6 +44,9 @@ internal static partial class SourceRules
         nameof(Path.GetInvalidPathChars),
         nameof(Path.IsPathRooted),
     ];
+
+    /// <summary>生成したモックプロジェクトをビルドする口の名前</summary>
+    private const string MockProjectBuildName = nameof(QuickER.AI.Mock.IBuildRunner.BuildAsync);
 
     /// <summary>保存先の差し替えの口の名前</summary>
     private const string AppDataRedirectName = "RedirectLocalRootForTests";
@@ -119,7 +119,8 @@ internal static partial class SourceRules
             // アプリ設定・作業状態と一時ファイルの置き場所は AppDataPaths だけが決める。置き場所の算出が呼び出し側に写されると、
             // 1 か所だけローミング（%APPDATA%）へ戻る・フォルダ名が変わる食い違いが、どのテストにも引っかからずに入る
             // （保存先を差し替えるテストの経路は、既定の保存先を通らない）。GetFolderPath は保存先になりうるフォルダだけを数え
-            // （Desktop・MyDocuments のような既定の表示フォルダは数えない）、Path.GetTempPath は全部数える
+            // （Desktop・MyDocuments のような既定の表示フォルダは数えない）、Path.GetTempPath は全部数える。
+            // 一時フォルダはほかのプログラムも書く場所なので、子プロセスの作業フォルダに渡す例外も載せない
             SourceRule.Forbid(
                 "app-data-path-lookups",
                 "保存先・一時フォルダの算出は AppDataPaths を使い、例外は理由つきで一覧に載せる",
@@ -131,13 +132,42 @@ internal static partial class SourceRules
                     1,
                     "利用者のホームにある codex の設定を読む（QuickER の保存先ではない）"
                 ),
-                new("src/QuickER.AI/ClaudeCodeClient.cs", "GetTempPath", 1, WorkingDirectory),
-                new("src/QuickER.AI.Mock/DotnetBuildRunner.cs", "GetTempPath", 2, WorkingDirectory),
                 new(
                     "src/QuickER.Runtime.Sync/Runtime.Sync.g.cs",
                     "GetTempPath",
                     1,
                     "依存ゼロのランタイムのパッケージは QuickER.Platform を参照できない（同期の blob の一時ファイル。SyncEngine の 1 つ）"
+                )
+            ),
+            // 生成したプロジェクトをビルドする所を増やしたら、続けて生成する表（MockRegenerationTests）で、承認されていないものが
+            // そのビルドの時点に残らないことを確かめてから一覧へ足す
+            SourceRule.Forbid(
+                "mock-project-build-calls",
+                "生成したモックプロジェクトをビルドする所は、続けて生成する表が見ている 3 か所だけ",
+                SrcOutsidePlatform,
+                GuardFinder.Nodes(node =>
+                    node
+                        is InvocationExpressionSyntax
+                        {
+                            Expression: MemberAccessExpressionSyntax
+                            {
+                                Name.Identifier.ValueText: MockProjectBuildName
+                            }
+                        }
+                        ? MockProjectBuildName
+                        : null
+                ),
+                new(
+                    "src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs",
+                    MockProjectBuildName,
+                    2,
+                    "API キー方式の中間ビルドと、修正の後の再ビルド"
+                ),
+                new(
+                    "src/QuickER.AI.Mock/MockProjectAgentRunner.cs",
+                    MockProjectBuildName,
+                    1,
+                    "全部の接続方式に共通の最終ビルド"
                 )
             ),
             // パスの 1 区間・相対パスの妥当性の判定は PathSegments だけが持つ。「フルパスか」を見る IsPathFullyQualified と、
@@ -276,6 +306,12 @@ internal static partial class SourceRules
                     OwnTemporaryCleanup
                 ),
                 new("src/QuickER.AI/ClaudeCodeClient.cs", "File.Delete", 1, OwnTemporaryCleanup),
+                new(
+                    "src/QuickER.AI.Mock/MockGenerationRecordStore.cs",
+                    "new FileStream",
+                    1,
+                    "生成の間だけ共有なしで開いておく鍵のファイル（中身を書かない＝壊す相手が無い）"
+                ),
                 new(
                     "src/QuickER.AI.Mock/MockFolderStore.cs",
                     "File.Delete",

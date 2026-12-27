@@ -279,7 +279,7 @@
   <data name="Mock_OverwriteConfirm_Message" xml:space="preserve">
     <value>出力フォルダには、以下のファイル・フォルダが既にあります。
 
-生成すると、ソリューション・csproj・README-QuickER.md・Generated/・design/mock/ は同名で上書きされます。それ以外のファイルはそのまま残ります。
+生成すると、ソリューション・csproj・README-QuickER.md・Generated/・design/mock/ は同名で上書きされ、プロジェクトの obj と bin は削除されます。それ以外のファイルはそのまま残ります。
 
 続行しますか？</value>
   </data>
@@ -313,14 +313,89 @@
   <data name="Mock_SchemaMismatch_NotRecordedLog" xml:space="preserve">
     <value>※ 設計の元のスキーマが記録されていないため、画面が宣言したテーブルだけを図と照合しました。</value>
   </data>
-  <data name="Mock_BuildConfirm_Message" xml:space="preserve">
-    <value>生成したプロジェクトを検証するため、QuickER は AI の CLI のサンドボックスの外側で、あなたの権限で `dotnet build` を実行します。
+  <data name="Mock_StartConfirm_Intro" xml:space="preserve">
+    <value>この出力フォルダには、前回までの生成で AI が書き、まだ確認していないファイルが残っているかもしれません。</value>
+  </data>
+  <data name="Mock_StartConfirm_Changes" xml:space="preserve">
+    <value>一覧は、前回の生成を始めてから増えたか変わったものです（UI 層のソース・静的資産を除く）。あなたが自分で足したり直したりしたものも含みます。</value>
+  </data>
+  <data name="Mock_StartConfirm_WholeFolder" xml:space="preserve">
+    <value>前回の生成の記録が無く、どれが AI の書いたものかを見分けられないため、フォルダにあるものを一覧にしました（UI 層のソース・静的資産と、QuickER が書き直すものを除く）。続けると、次からは増えたか変わったものだけを出します。</value>
+  </data>
+  <data name="Mock_StartConfirm_FoldersInChanges" xml:space="preserve">
+    <value>件数の付いたフォルダは、中のファイルを 1 行にまとめたものです。件数は、増えたか変わったファイルの数です。</value>
+  </data>
+  <data name="Mock_StartConfirm_FoldersInWholeFolder" xml:space="preserve">
+    <value>件数の付いたフォルダは、中のファイルを 1 行にまとめたものです。心当たりがなければ、フォルダを開いて確かめてください。</value>
+  </data>
+  <data name="Mock_StartConfirm_Question" xml:space="preserve">
+    <value>生成を続けると、AI とビルドが一覧の設定ファイルを読み込み、書かれている内容をあなたの権限で実行することがあります。
 
-AI が次のファイルを書きました（UI 層のソース・静的資産ではありません）。この中にビルド・設定ファイル（csproj・global.json・*.csproj.user 等）が含まれている場合、検証ビルドはそれを読み込んで記述どおりに実行します。
-
-一覧には、ビルドの前に QuickER がプロジェクトの obj / bin から削除できなかったものも含みます。そこに残ったファイルもビルドが読み込みます。
-
-内容を確認して、検証ビルドを実行するかどうかを選んでください。キャンセルすると、プロジェクトを未検証のまま生成を終了します。</value>
+続けますか？ 心当たりのないものがあれば、キャンセルし、消すか直してから生成し直してください。キャンセルすると、生成を始めません。</value>
+  </data>
+  <data name="Mock_BuildConfirm_Intro" xml:space="preserve">
+    <value>生成したプロジェクトを検証するため、QuickER は AI の CLI のサンドボックスの外側で、あなたの権限で `dotnet build` を実行します。</value>
+  </data>
+  <data name="Mock_BuildConfirm_Files" xml:space="preserve">
+    <value>一覧には、AI が動いている間に増えたか変わったファイルが出ています（UI 層のソース・静的資産を除く）。その中にビルドの設定ファイル（csproj・global.json・*.csproj.user など）があると、ビルドはそれを読み込み、書かれている内容を実行します。</value>
+  </data>
+  <data name="Mock_BuildConfirm_Links" xml:space="preserve">
+    <value>フォルダのリンクと読めないフォルダは、元からあったものも一覧に出ます。QuickER は中を調べないので、AI が動いている間に変わっていても分かりません。</value>
+  </data>
+  <data name="Mock_BuildConfirm_BuildOutputs" xml:space="preserve">
+    <value>プロジェクトの obj / bin から削除できなかったものも一覧に出ています。残ったファイルもビルドが読み込みます。</value>
+  </data>
+  <data name="Mock_BuildConfirm_Question" xml:space="preserve">
+    <value>検証ビルドを実行しますか？ キャンセルすると、プロジェクトを未検証のまま生成を終了します。</value>
+  </data>
+  <data name="Mock_Confirm_GroupUnverifiableFormat" xml:space="preserve">
+    <value>リンク・読めないフォルダ・消せなかったビルド出力（{0:N0} 件）</value>
+  </data>
+  <data name="Mock_Confirm_GroupSettingsFormat" xml:space="preserve">
+    <value>ビルドや AI の設定（{0:N0} 件）</value>
+  </data>
+  <data name="Mock_Confirm_GroupFoldersFormat" xml:space="preserve">
+    <value>中をまとめたフォルダ（{0:N0} 件）</value>
+  </data>
+  <data name="Mock_Confirm_GroupOthersFormat" xml:space="preserve">
+    <value>そのほかのファイル（{0:N0} 件）</value>
+  </data>
+  <data name="Mock_Confirm_FolderFormat" xml:space="preserve">
+    <value>{0}（{1}）</value>
+  </data>
+  <data name="Mock_Confirm_FileCountFormat" xml:space="preserve">
+    <value>{0:N0} 件</value>
+  </data>
+  <data name="Mock_Confirm_ContainsSettings" xml:space="preserve">
+    <value>ビルドや AI の設定を含む</value>
+  </data>
+  <data name="Mock_Confirm_ContainsLinks" xml:space="preserve">
+    <value>リンクを含む</value>
+  </data>
+  <data name="Mock_Confirm_NoteSeparator" xml:space="preserve">
+    <value>・</value>
+  </data>
+  <data name="Mock_Start_AnotherRunActive" xml:space="preserve">
+    <value>別の QuickER がモックプロジェクトを生成しているため、生成を始めませんでした（同じ Windows の利用者が、別のサインインで開いた QuickER も含みます）。そちらが終わってから、もう一度生成してください。</value>
+  </data>
+  <data name="Mock_Start_RecordUnwritableFormat" xml:space="preserve">
+    <value>生成の記録を書けないため、生成を始めませんでした。次のフォルダに書き込めるか、中のファイルが読み取り専用でないかを確かめてください: {0}
+詳細: {1}</value>
+  </data>
+  <data name="Mock_Start_RecordFolderOverlapsFormat" xml:space="preserve">
+    <value>出力フォルダが、QuickER が生成の記録を置くフォルダと重なっているため、生成を始めませんでした。別の出力フォルダを選んでください: {0}</value>
+  </data>
+  <data name="Mock_Start_ChangedDuringConfirm" xml:space="preserve">
+    <value>確認の画面を開いている間に、確認の要るものが増えたため、生成を始めませんでした。もう一度生成して、一覧を確かめてください。</value>
+  </data>
+  <data name="Mock_Result_StartDeclined" xml:space="preserve">
+    <value>確認が取り消されたため、生成を始めませんでした。</value>
+  </data>
+  <data name="Mock_Run_StartReviewItems" xml:space="preserve">
+    <value>生成を始める前に確認が要るもの:</value>
+  </data>
+  <data name="Mock_Run_BuildReviewItems" xml:space="preserve">
+    <value>最終ビルドの前に確認が要るもの（UI 層のソース・静的資産を除く）:</value>
   </data>
   <data name="Mock_GeneratingProject" xml:space="preserve">
     <value>モックプロジェクトを生成しています...</value>
@@ -435,10 +510,6 @@ AI が次のファイルを書きました（UI 層のソース・静的資産�
   <data name="Mock_Run_BuildVerify" xml:space="preserve">
     <value>
 == 最終ビルドを検証します（dotnet build） ==</value>
-  </data>
-  <data name="Mock_Run_BuildBoundaryChanges" xml:space="preserve">
-    <value>
-AI が次のファイルを書きました（UI 層のソース・静的資産ではありません）:</value>
   </data>
   <data name="Mock_Run_BuildOutputsNotDeleted" xml:space="preserve">
     <value>

@@ -321,6 +321,8 @@ public sealed class CopilotRuntimeClient : ICopilotRuntimeClient
         ApplyModel(config, options.Model);
         // 差分イベント（AssistantMessageDeltaEvent）で逐次表示する
         config.Events.Streaming = true;
+        // 作業フォルダとその上の git リポジトリに置かれたフックを動かさない（利用者自身の設定のフックには触れない）
+        config.Hooks.EnableRepositoryHooks = false;
         // 組込みツール許可時は作業フォルダ配下だけを承認し、それ以外の要求（ER 図編集に不要な
         // ファイル編集・シェル等）は自動拒否する
         config.Permissions.OnRequest = options.AllowWorkspaceTools

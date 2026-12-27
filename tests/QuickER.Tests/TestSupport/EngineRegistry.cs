@@ -72,6 +72,7 @@ internal static class EngineRegistry
         AI.Mock.Agents.MockAgentDimensions.Descriptor,
         AI.Mock.Runner.MockRunnerDimensions.Descriptor,
         AI.Mock.BuildBoundary.MockBuildBoundaryDimensions.Descriptor,
+        AI.Mock.BuildBoundary.MockRegenerationDimensions.Descriptor,
         AI.Mock.Scaffold.MockScaffoldDimensions.Descriptor,
         AI.Mock.Folder.MockFolderDimensions.Descriptor,
         AI.Mock.Outputs.MockOutputsDimensions.Descriptor,
