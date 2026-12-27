@@ -170,7 +170,8 @@ public class SqliteSchemaImporter : ISchemaImporter
         var warnings = tableWarnings
             .Concat(
                 SchemaImportWarnings.DetectUnemittableColumnTypes(
-                    tables.Values.Select(entry => entry.Entity)
+                    tables.Values.Select(entry => entry.Entity),
+                    SqliteProvider.ProviderName
                 )
             )
             // 前後に空白のある DB の名前は、図では空白を除いた名前になる。取込完了時に名指しする

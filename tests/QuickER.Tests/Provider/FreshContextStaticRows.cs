@@ -67,6 +67,7 @@ internal static class FreshContextStaticRows
         "INVISIBLE",
         "VISIBLE",
         "CONSTRAINT",
+        "DEFERRABLE",
     ];
 
     /// <summary>正規型のトークンの種別名と、往復する代表のトークン</summary>
@@ -220,7 +221,33 @@ internal static class FreshContextStaticRows
                 )
         );
 
-        // 2 語目に語を置いた表記がどれも型表記の形には当たること（語の集合だけが断る）を、語でない 2 語目の対照の行で確かめる
+        // 後ろに置ける語の並び・複数語の名前の集合も、読み込み直した型で写しと比べる
+        foreach (
+            var (field, words) in new (string, IReadOnlyList<string>)[]
+            {
+                ("MultiWordNames", DialectTypeRows.MultiWordTypeNames),
+                ("Qualifiers", DialectTypeRows.TypeQualifiers),
+                ("IntervalRanges", DialectTypeRows.IntervalRanges),
+                ("CharacterSetIntroducers", DialectTypeRows.CharacterSetIntroducers),
+            }
+        )
+        {
+            yield return Row(
+                $"sql-type-text-{field.ToLowerInvariant()}-matches-table",
+                $"型の書き方の集合 {field} が表の一覧と同じ",
+                string.Join(",", words.Order(StringComparer.Ordinal)),
+                assembly =>
+                    string.Join(
+                        ",",
+                        ((IEnumerable<string>)StaticField(assembly, "SqlTypeText", field)).Order(
+                            StringComparer.Ordinal
+                        )
+                    )
+            );
+        }
+
+        // 2 語目に語を置いた表記がどれも型表記の形には当たること（語の集合だけが断る）を、語でない 2 語目の対照の行で確かめる。
+        // 方言は、任意の語の並びを受ける SQLite（ほかの方言は、語の集合を見る前の並びの一覧でも断る）
         foreach (var neutral in new[] { "varying", "with_zone" })
         {
             yield return SafeRow(
@@ -326,7 +353,8 @@ internal static class FreshContextStaticRows
             id,
             $"型表記 {dataType}：{description}",
             expected.ToString(),
-            assembly => ((bool)Invoke(assembly, "SqlTypeText", "IsSafe", dataType)!).ToString()
+            assembly =>
+                ((bool)Invoke(assembly, "SqlTypeText", "IsSafe", dataType, "sqlite")!).ToString()
         );
 
     private static ScenarioRow<FreshContextStaticCase> Row(

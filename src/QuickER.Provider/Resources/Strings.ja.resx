@@ -189,7 +189,7 @@
     <value>テーブル「{0}」の列「{1}」は「{2}」と大文字小文字または前後の空白だけが違うため取り込みませんでした（図は両者を区別できません）。</value>
   </data>
   <data name="ImportWarning_ColumnTypeNotEmittable" xml:space="preserve">
-    <value>{0}.{1}: 型「{2}」は SQL へ安全に書き出せない表記です。直すまで、DDL 生成とスキーマ同期は図全体を拒否します。</value>
+    <value>{0}.{1}: 型「{2}」は SQL へ書き出せない書き方です。図の型を、1 語の名前か double precision などの決まった名前へ直してください。直すまで、DDL 生成とスキーマ同期は図全体を拒否します。</value>
   </data>
   <data name="ImportWarning_ComputedColumnExpressionLost" xml:space="preserve">
     <value>{0}.{1}: 通常の列として取り込みました。図は生成列の式を持たないため、生成 DDL は普通の列を作り、生成コードは INSERT / UPDATE の対象から外します。</value>

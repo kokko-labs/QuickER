@@ -152,6 +152,25 @@ public sealed class MatrixAxisGuardTests
             type => WithInstance<DialectTypeRealDbTestsBase, string>(type, test => test.DialectName)
         );
 
+    [Fact(DisplayName = "型の書き方の総当たりの派生クラスは、方言の名前の正本と一対一に対応する")]
+    public void DialectTypeSpellingDialects_CoverDialectNames() =>
+        MatrixAxisGuard.DerivedClassesCover(
+            typeof(DialectTypeSpellingTestsBase),
+            DialectTypeSpellingTestsBase.DialectAxis,
+            DialectNames.All
+        );
+
+    [Fact(
+        DisplayName = "型の書き方の総当たりの派生クラスが名乗る方言は、プロバイダの名前に一致する（Docker なし）"
+    )]
+    public void DialectTypeSpellingDialects_DeclareTheirRealDialect() =>
+        MatrixAxisGuard.DeclaredValuesMatch(
+            typeof(DialectTypeSpellingTestsBase),
+            DialectTypeSpellingTestsBase.DialectAxis,
+            type =>
+                WithInstance<DialectTypeSpellingTestsBase, string>(type, test => test.DialectName)
+        );
+
     [Fact(
         DisplayName = "同期のモデルベーステストのクラスは、転送経路の正本（SyncModelTransport）と一対一に対応する"
     )]

@@ -45,7 +45,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Mcp.Tools` | 全体 | `DiagramEdit/ToolArgument`・`DiagramEdit/ToolNameForms`・`DiagramEdit/Tools`・`Name/Entrances`・`Name/InputRefusals`・`rule:mcp-tools-column-nullability-raw-reads`・`table:QueryToolFormatter` |
 | `src/QuickER.Model` | 全体 | `DiagramEdit/ToolNameForms`・`DiagramEdit/Tools`・`Dialect/DdlText`・`Name/Entrances`・`SyncPlan/HistoryRows`・`rule:model-dialect-lookups`・`rule:mutation-safe-mode-jump-guards`・`rule:tool-argument-parsing-owners`・`table:ForeignKeyReferentialActions`・`table:RelationshipSameForeignKey` |
 | `src/QuickER.Platform` | 一部 | `Ai/MarkdownRender`・`OsBoundary/AtomicFile`・`OsBoundary/Containment`・`OsBoundary/PathEntrances`・`OsBoundary/ProcessLaunch`・`OsBoundary/Segments` |
-| `src/QuickER.Provider` | 全体 | `Ai/DbImportSync`・`CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dialect/BlankNames`・`Dialect/DdlText`・`Dialect/ImportWarnings`・`Dialect/Types`・`FormatRoundTrip/Merge`・`FormatRoundTrip/MergeOwnership`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/CapabilityNet`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`SyncPlan/HistoryRows`・`SyncPlan/LossMatrix`・`SyncPlan/ShapeRows`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:sql-name-text-name-sources`・`rule:sync-assessment-builds-warnings-only`・`rule:sync-assessment-rule-callers`・`rule:sync-auxiliary-name-prefix-copies`・`rule:sync-capabilities-initializers`・`rule:sync-exclusions-inside-stable-loop`・`rule:sync-live-schema-single-source`・`rule:sync-name-comparison-tokens`・`rule:sync-plan-mark-owners`・`rule:sync-post-sync-schema-single-source`・`rule:sync-scheduling-builds-steps-only`・`rule:sync-selected-foreign-key-names`・`rule:sync-type-deciding-column-copies`・`table:DdlEntrances`・`table:FreshContextStatics`・`table:SyncPlanExpectations` |
+| `src/QuickER.Provider` | 全体 | `Ai/DbImportSync`・`CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Dialect/BlankNames`・`Dialect/DdlText`・`Dialect/ImportWarnings`・`Dialect/Types`・`Dialect/TypesRealDb`・`FormatRoundTrip/Merge`・`FormatRoundTrip/MergeOwnership`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules`・`Name/DdlRoundTrip`・`Name/Entrances`・`SyncPlan/CapabilityNet`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`SyncPlan/HistoryRows`・`SyncPlan/LossMatrix`・`SyncPlan/ShapeRows`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:sql-name-text-name-sources`・`rule:sync-assessment-builds-warnings-only`・`rule:sync-assessment-rule-callers`・`rule:sync-auxiliary-name-prefix-copies`・`rule:sync-capabilities-initializers`・`rule:sync-exclusions-inside-stable-loop`・`rule:sync-live-schema-single-source`・`rule:sync-name-comparison-tokens`・`rule:sync-plan-mark-owners`・`rule:sync-post-sync-schema-single-source`・`rule:sync-scheduling-builds-steps-only`・`rule:sync-selected-foreign-key-names`・`rule:sync-type-deciding-column-copies`・`table:DdlEntrances`・`table:FreshContextStatics`・`table:SyncPlanExpectations` |
 | `src/QuickER.Provider.MySql` | 全体 | `CodegenConfig/ColumnRoles`・`Dialect/BlankNames`・`Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`SyncPlan/LossMatrix`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:sync-auxiliary-name-prefix-copies` |
 | `src/QuickER.Provider.Oracle` | 全体 | `CodegenConfig/ColumnRoles`・`Dialect/BlankNames`・`Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`SyncPlan/LossMatrix`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:sync-auxiliary-name-prefix-copies` |
 | `src/QuickER.Provider.PostgreSql` | 全体 | `CodegenConfig/ColumnRoles`・`Dialect/BlankNames`・`Dialect/DdlText`・`Dialect/Identifiers`・`Dialect/Types`・`Dialect/TypesRealDb`・`Name/DdlRoundTrip`・`SyncPlan/Fuzz`・`rule:logical-constraint-reads`・`rule:mutation-safe-mode-jump-guards`・`rule:provider-column-nullability-raw-reads`・`rule:schema-command-bypasses`・`rule:schema-command-helper-uses`・`rule:schema-sync-raw-rollbacks`・`rule:schema-sync-rollback-helper-uses`・`rule:sync-auxiliary-name-prefix-copies` |
@@ -274,7 +274,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.Provider/SchemaTableEntry.cs` | `table:FreshContextStatics` |
 | `src/QuickER.Provider/SqlNameDuplicates.cs` | `Name/Entrances` |
 | `src/QuickER.Provider/SqlNameText.cs` | `Name/DdlRoundTrip`・`rule:sql-name-text-name-sources` |
-| `src/QuickER.Provider/SqlTypeText.cs` | `table:FreshContextStatics` |
+| `src/QuickER.Provider/SqlTypeText.cs` | `Dialect/TypesRealDb`・`table:FreshContextStatics` |
 | `src/QuickER.Provider/Sync` | `SyncPlan/CapabilityNet`・`SyncPlan/ColumnChanges`・`SyncPlan/Fuzz`・`SyncPlan/LossMatrix`・`SyncPlan/ShapeRows`・`rule:sync-live-schema-single-source`・`rule:sync-name-comparison-tokens`・`rule:sync-selected-foreign-key-names`・`rule:sync-type-deciding-column-copies`・`table:SyncPlanExpectations` |
 | `src/QuickER.Provider/Sync/Assessment` | `rule:sync-assessment-builds-warnings-only` |
 | `src/QuickER.Provider/Sync/Scheduling` | `rule:sync-scheduling-builds-steps-only` |
@@ -833,9 +833,9 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `Dialect/TypesRealDb`
 
-- 名前：方言の型の表の実 DB の段（上限の対の DDL の適用と取り込み直し・マッパーとドライバの CLR 型の一致・EF Core の読み書きと書き込みの範囲）
-- テストのソース：`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbRows.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbTests.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbDimensions.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbTableTests.cs`・`tests/QuickER.Tests/Provider/DialectTypeRows.cs`
-- 範囲：`src/QuickER.Provider.SqlServer`・`src/QuickER.Provider.PostgreSql`・`src/QuickER.Provider.MySql`・`src/QuickER.Provider.Oracle`・`src/QuickER.Provider.Sqlite`
+- 名前：方言の型の表の実 DB の段（上限の対の DDL の適用と取り込み直し・マッパーとドライバの CLR 型の一致・EF Core の読み書きと書き込みの範囲・型の書き方の総当たり）
+- テストのソース：`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbRows.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbTests.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbSpellings.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeStatements.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeStatementsNotGenerated.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbDimensions.cs`・`tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbTableTests.cs`・`tests/QuickER.Tests/Provider/DialectTypeRows.cs`
+- 範囲：`src/QuickER.Provider/SqlTypeText.cs`・`src/QuickER.Provider.SqlServer`・`src/QuickER.Provider.PostgreSql`・`src/QuickER.Provider.MySql`・`src/QuickER.Provider.Oracle`・`src/QuickER.Provider.Sqlite`
 
 ### `GeneratedRuntime/ColumnTypeRole`
 
@@ -1339,8 +1339,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:string-claude-md-headings-tests` | tests/**/*.cs |
 | `rule:comment-claude-md-headings-workflows` | .github/workflows/**/*.yml |
 | `rule:comment-claude-md-headings-scripts` | scripts/**/*.ps1 |
-| `rule:known-divergence-named` | tests/**/*.cs（除外 69 件） |
-| `rule:conservative-side-names-decision` | tests/**/*.cs（除外 69 件） |
+| `rule:known-divergence-named` | tests/**/*.cs（除外 70 件） |
+| `rule:conservative-side-names-decision` | tests/**/*.cs（除外 70 件） |
 | `rule:template-sqlite-row-number-alias` | src/**/*.scriban |
 | `parity:licensing-mit-row` | 正本と写しの照合 |
 | `parity:licensing-ja-mit-row` | 正本と写しの照合 |

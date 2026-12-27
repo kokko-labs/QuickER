@@ -207,7 +207,7 @@ internal static partial class SyncColumnChangeRows
     private static partial Regex ArgumentsPattern();
 
     [GeneratedRegex(
-        $@"\b({UnknownWord}|unsigned|signed|zerofill|character set [a-z0-9]+|collate [a-z0-9_]+)\b",
+        $@"\b({MisplacedWord}|unsigned|signed|zerofill|character set [a-z0-9]+|collate [a-z0-9_]+)\b",
         RegexOptions.CultureInvariant
     )]
     private static partial Regex ModifiersPattern();

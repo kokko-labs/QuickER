@@ -1,6 +1,6 @@
 # QuickER.Dialects
 
-方言の宣言（`DialectNames`・`IdentifierLengthLimits`・MySQL のファイル名の符号化・`UnsupportedDefinitionKind` と `DialectDeclarations` と `UnsupportedTreatments`・`SchemaQualifiedName`・`CreateTableUniqueConstraints`・双方向同期の補助の物の名前の前置き `SyncAuxiliaryNames`・どの方言でも使える名前かの判定 `PortableNameLimits`）。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る。
+方言の宣言（`DialectNames`・`IdentifierLengthLimits`・MySQL のファイル名の符号化・`UnsupportedDefinitionKind` と `DialectDeclarations` と `UnsupportedTreatments`・`SchemaQualifiedName`・`CreateTableUniqueConstraints`・型の名前に使える語 `TypeNameWords`・双方向同期の補助の物の名前の前置き `SyncAuxiliaryNames`・どの方言でも使える名前かの判定 `PortableNameLimits`）。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る。
 方言ごとの違いはここと各プロバイダの能力宣言だけが持ち、宣言は既定値を持たない。
 
 ## 宣言は既定値を持たない
@@ -73,6 +73,16 @@ DB が大文字小文字だけの違う 2 つの制約名を別の名前とし�
 - 壊すと：区別する方言を偽にすると、DB が受ける制約の追加と表の追加を偽の重なりで外し、DDL は通る図を断る。区別しない方言を真にすると、同期と DDL が途中で名前の重なりで断られる。
 - 限界：SQL Server は DB の照合順序で決まる。区別する照合順序の DB では、受ける組も重なるとみなす（保守側）。
 - ガード：期待の行 `plan-constraint-name-casing-*`（計画の段は 5 方言の能力・実 DB の段は 5 方言）・`DialectDdlTableTests`（行 `ddl-default-primary-key-name-differing-only-in-case-is-rejected-where-case-is-ignored`・`ddl-constraint-name-collision-differing-only-in-case*`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`。
+
+## 型の名前に使える語（TypeNameWords）
+
+型の書き方の方言の違いは、方言名で引く宣言 `TypeNameWords` だけが持つ（既定値なし。知らない方言名は `ArgumentException`）。
+
+- `AcceptsAnyWords`：任意の 2 語以上の型を書けるか。SQLite だけ真（宣言型が自由な文字列）。
+- `NonTypeFirstWords`：表の作成・列の追加・列の変更のどれかの文で、1 語目に来ても型の名前として読まれない語。Oracle だけが持つ。
+- 4 方言に共通の名前と後ろの語の並びは、判定の側（`SqlTypeText`）が持つ。書き方の全体は `src/QuickER.Provider/CLAUDE.type-notation.md`「SqlTypeText の安全パターン」。
+- 壊すと：SQLite を偽にすると、SQLite の取込が持ち帰る 2 語以上の型の列 1 つで図全体の DDL・同期が止まる。ほかの方言を真にすると、その方言の型の書き方に無い語の並びを SQL へ書く。
+- ガード：`DialectTypeTableTests.TypeNameWords_MatchTable`・安全性の行 `safe-unlisted-*`・`safe-first-word-*`。
 
 ## 双方向同期の補助の物の名前（SyncAuxiliaryNames）
 

@@ -171,6 +171,29 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
             );
     }
 
+    /// <summary>図に書ける綴り・取り込むと返る表記は、その方言の DDL と同期へ書ける</summary>
+    /// <remarks>
+    /// 綴りは型カタログの選択肢と別名の表の全部の名前から組むので、選択肢か別名を足すと自動で対象に入る。
+    /// 取込の表記の行（<c>ImportSpelling</c>）の期待の表記も流す。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[方言の型] 型の選択肢・別名の綴りと、取り込んだ表記は、どれもその方言の DDL へ書ける"
+    )]
+    [MemberData(nameof(Dialects))]
+    public void WritableSpellings_AreSafe(string dialect)
+    {
+        var spellings = DialectTypeSpellingSweep.WritableSpellingsOf(dialect);
+        output.WriteLine($"{dialect}：綴り {spellings.Count} 個");
+
+        // 空振りの防止：どの方言も、選択肢の名前 × 引数の全部で 100 個を超える
+        spellings.Should().HaveCountGreaterThan(100);
+
+        spellings
+            .Where(spelling => !DialectTypeRunner.IsSafe(spelling, dialect))
+            .Should()
+            .BeEmpty();
+    }
+
     /// <summary>その UI カルチャで解決する型の食い違いの診断の書式（resx）</summary>
     private static string TypeMismatchFormat(string uiCulture) =>
         Strings.ResourceManager.GetString(
@@ -298,6 +321,42 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
         SqlTypeText
             .ColumnClauseKeywordsUsableAsTypeName.Should()
             .BeEquivalentTo(DialectTypeRows.ClauseKeywordsUsableAsTypeName);
+    }
+
+    /// <summary>型の表記の安全性の行が持つ、名前と後ろの語の並びの写しは、製品の一覧と一致する</summary>
+    [Fact(DisplayName = "[方言の型] 複数語の名前と後ろの語の並びの写しは、製品の一覧と一致する")]
+    public void TypeWords_MatchSqlTypeText()
+    {
+        SqlTypeText.MultiWordNames.Should().BeEquivalentTo(DialectTypeRows.MultiWordTypeNames);
+        SqlTypeText.Qualifiers.Should().BeEquivalentTo(DialectTypeRows.TypeQualifiers);
+        SqlTypeText.IntervalRanges.Should().BeEquivalentTo(DialectTypeRows.IntervalRanges);
+        SqlTypeText
+            .CharacterSetIntroducers.Should()
+            .BeEquivalentTo(DialectTypeRows.CharacterSetIntroducers);
+    }
+
+    /// <summary>型の名前に使える語の方言の宣言は、表の写しと一致し、知らない方言名を断る</summary>
+    [Fact(DisplayName = "[方言の型] 型の名前に使える語の方言の宣言は、表の写しと一致する")]
+    public void TypeNameWords_MatchTable()
+    {
+        foreach (var dialect in DialectNames.All)
+        {
+            TypeNameWords
+                .AcceptsAnyWords(dialect)
+                .Should()
+                .Be(dialect == DialectNames.Sqlite, dialect);
+            TypeNameWords
+                .NonTypeFirstWords(dialect)
+                .Should()
+                .BeEquivalentTo(
+                    dialect == DialectNames.Oracle ? DialectTypeRows.OracleNonTypeFirstWords : [],
+                    dialect
+                );
+        }
+
+        // 型が空でも、知らない方言名は断る
+        var unknown = () => SqlTypeText.IsSafe(null, "db2");
+        unknown.Should().Throw<ArgumentException>().WithParameterName("dialect");
     }
 
     /// <summary>

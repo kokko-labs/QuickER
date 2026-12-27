@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using Npgsql;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.PostgreSql;
@@ -218,7 +219,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         foreach (var column in result.Entities.Single(e => e.TableName == "types_all").Columns)
         {
             SqlTypeText
-                .IsSafe(column.DataType)
+                .IsSafe(column.DataType, DialectNames.PostgreSql)
                 .Should()
                 .BeTrue(
                     $"取込型 '{column.DataType}'（列 {column.Name}）は DDL へ出せる表記であること"
@@ -586,7 +587,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
             .Entities.Single(e => e.TableName == "weird")
             .Columns.Single(c => c.Name == "kind");
         column.DataType.Should().Be("\"od;d\"");
-        SqlTypeText.IsSafe(column.DataType).Should().BeFalse();
+        SqlTypeText.IsSafe(column.DataType, DialectNames.PostgreSql).Should().BeFalse();
 
         var warning = result
             .Warnings.Should()

@@ -1285,33 +1285,56 @@ DDL 生成と差分同期のスクリプト生成は、どちらも出力の前�
 そのため DDL 生成も差分同期も素の型表記だけを受け付け、それ以外を含む列があると出力全体を拒否して「テーブル.列」と型文字列を名指しします。
 型に置けるのは次のものです。
 
-- 単一スペース区切りの語（英字・各国語の文字・数字・`_`・`$`）の並び：`int`・`double precision`・`LONG RAW`・`UNSIGNED BIG INT`
-- 各語の直後に置く括弧引数。引数は数値・語（文字・数字・`_`）・`*` のいずれかを 1 つか 2 つで、後ろに Oracle の単位語を置けます。
-  `nvarchar(max)`・`decimal(10,2)`・`decimal(10,-2)`・`NUMBER(*,2)`・`VARCHAR2(50 CHAR)`・`TIMESTAMP(6) WITH LOCAL TIME ZONE`・`INTERVAL DAY(2) TO SECOND(6)`・`decimal(10,2) unsigned`・PostGIS の `geometry(Point,4326)` / `geography(MultiPolygon)`
+- 名前：任意の 1 語（英字・各国語の文字・数字・`_`・`$`）か、決まった 2 語以上の名前。
+  1 語の例は `int`・`citext`・`my_type` です。
+  決まった名前は、`double precision`・`long raw`・`long varchar`・`long varbinary` と、`char`・`character`・`nchar`・`national`・`binary`・`bit`・`varying`・`varchar`・`text` を組み合わせた標準の綴り（`national character varying`・`bit varying` など）です
+- 名前の直後に置く括弧引数。引数は数値・語（文字・数字・`_`）・`*` のいずれかを 1 つか 2 つで、後ろに Oracle の単位語を置けます。
+  `nvarchar(max)`・`decimal(10,2)`・`decimal(10,-2)`・`NUMBER(*,2)`・`VARCHAR2(50 CHAR)`・PostGIS の `geometry(Point,4326)` / `geography(MultiPolygon)`
+- 名前と引数の後ろに置く、次のどれか：
+  - `unsigned`・`signed`・`zerofill` と、`zerofill` をほかの 2 つのどちらかと並べたもの
+  - `with time zone`・`without time zone`・`with local time zone`
+  - `interval` の範囲（`year to month`・`day(2) to second(6)` など）
+  - `byte`・`binary`・`ascii`・`unicode` と、`character set`・`char set`・`charset` に文字集合の名前を続けたもの（その後ろに `binary` も置けます）
+  - `array`（単独でも、上のどれかの後ろでも置けます）
 - PostgreSQL の配列を表す末尾の `[]`（多次元のため繰り返せます。大きさも書けます）：`integer[]`・`integer[][]`・`integer[3]`
 - MySQL の値リスト：`enum('a','b')`・`set('x','y')`
+
+この書き方は、SQL Server・PostgreSQL・MySQL・Oracle で同じです。
+お使いのデータベースに無い名前は、データベースが断ります。
+次の 2 つの方言には違いがあります。
+
+- **SQLite** は、単一スペース区切りの任意の語の並びを受け付けます（語ごとに引数も置けます）：`UNSIGNED BIG INT`・`my custom type`。
+  SQLite の宣言型は自由な文字列だからです。
+  QuickER は 2 語以上の型を二重引用符で包んで書き出します。
+  データベースが持つ文字列と型の親和性は変わりません
+- **Oracle** は、列の句の始まりになる語（`SORT` など）を型の名前にできません
 
 型の長さは 200 文字までです。
 MySQL の値リストだけは長さを問いません（値の多い `enum` は 200 文字を超えることがあり、実在の宣言だからです）。
 
-5 方言の型カタログが提供する表記も、スキーマ取込が実 DB から組み立てる表記も、すべてこの範囲に収まります。
+5 方言の型カタログが提供する表記も、スキーマ取込が実 DB から読む組み込みの型の表記も、すべてこの範囲に収まります。
 外れるのは次のものです。
 
+- SQLite 以外の方言で、上の一覧に無い 2 語以上の型：`int COMMENT note`・`point SRID 4326`・`REF person_t`。
+  SQLite の図をほかの方言へ切り替えたときにも起きます。
+  切り替えた先の方言にある型へ書き換えてください
 - `;`・引用符・バッククォート・バックスラッシュ・コメント記号（`--`・`/*` と MySQL の `#`）・改行を含む型。
   いずれもどの方言にも不要で、列ではなく文そのものを変えてしまいます（`#` は MySQL の行末コメント開始で、`MODIFY COLUMN` で型の後ろに続く `NOT NULL` / `COMMENT` / `AFTER` を黙って飲み込みます）
 - 前後に空白・改行が付いた型。
   検証した文字列と書き出す文字列は一致していなければならず、先に Trim するとそれが崩れます（`"\nGO\n"` は Trim すると語 1 つの `GO` に見えますが、書き出されれば SQL Server のバッチ分割を誤作動させ得ます）。
   空・空白のみは「型が未設定」として通ります
-- 列定義の句のキーワード（`NOT`・`NULL`・`DEFAULT`・`PRIMARY`・`KEY`・`REFERENCES`・`CHECK`・`GENERATED`・`IDENTITY`・`COLLATE`・`UNIQUE`・`ON`・`AS`・`AUTO_INCREMENT`・`AUTOINCREMENT`・`INVISIBLE`・`VISIBLE`・`CONSTRAINT`）を含む型（括弧の中の引数は見ません）。
+- 列定義の句のキーワード（`NOT`・`NULL`・`DEFAULT`・`PRIMARY`・`KEY`・`REFERENCES`・`CHECK`・`GENERATED`・`IDENTITY`・`COLLATE`・`UNIQUE`・`ON`・`AS`・`AUTO_INCREMENT`・`AUTOINCREMENT`・`INVISIBLE`・`VISIBLE`・`CONSTRAINT`・`DEFERRABLE`）を含む型（括弧の中の引数は見ません）。
   型は列定義の途中へ補間されるため、`int NOT NULL` や `varchar(50) COLLATE Latin1_General_BIN` はそのまま有効な DDL になり、NULL 許容・既定値・照合順序が図の宣言と食い違ったまま通ります（構文エラーが出ないので気付けません）。
   `int AS (price)`（生成列の省略形）や `int AUTO_INCREMENT` も同じで、図が計算列でも自動採番でもないと言う列が、データベースでは生成列・自動採番の列になり、生成コードの INSERT が実行時に失敗します。
   型を省ける方言では、1 語目でも同じことが起きます（SQLite は、型に `REFERENCES p` と書いた列に外部キーを作ります）。
   1 語目に限り、`KEY`・`GENERATED`・`IDENTITY`・`AUTO_INCREMENT`・`AUTOINCREMENT` は通ります（利用者定義の型の名前になり、1 語目で句として働く方言が無いため）。
   これらの語は、型カタログにも取込が組み立てる実在表記にも現れません
 
-実 DB が生み出し得るものとして 2 つ明記しておきます。
-PostgreSQL の 1 バイト `"char"` 型（引用符込みで、書き出す先の SQL がそれを運べません）と、取込が型名を解決できなかったときのフォールバック `user-defined` は通りません。
-どちらもそのまま出しても DDL として失敗する表記なので、生成時に列名つきで断ります。
+実 DB が生み出し得るものを明記しておきます。
+PostgreSQL の 1 バイト `"char"` 型（引用符込みで、書き出す先の SQL がそれを運べません）と、取込が型名を解決できなかったときのフォールバック `user-defined` と、名前に空白のある Oracle の利用者定義の型は通りません。
+生成時に列名つきで断ります。
+取り込んだ図の型を直すと、その列は DB との差分に出ます。
+DB の型を変えたくないときは、同期でその変更を外してください。
 
 もう 1 つの端は SQLite です。
 SQLite は任意の語の並びを宣言型として受理し、取込はそれを verbatim に持ち帰るため、SQL Server 流の DDL で作られた SQLite DB には `INT IDENTITY(1,1)` のような宣言が残り得ます。

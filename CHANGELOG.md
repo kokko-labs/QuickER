@@ -25,6 +25,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### DB sync & DDL
 
 - **"DB Schema Sync" on SQL Server and PostgreSQL now always creates a table without a schema in `dbo` or `public`** — It used to go to the default schema of the connecting user. You need permission to create tables in `dbo` or `public`, which ordinary users do not have by default in a database created on PostgreSQL 15 or later (DDL generation is unchanged)
+- **A column's data type is now a one-word name or a built-in name, with arguments and a fixed set of endings** — On dialects other than SQLite, a diagram with types such as `int COMMENT note`, `point SRID 4326` or Oracle's `REF type` cannot generate DDL or sync until you rewrite them. See [What a data type may contain](docs/database.md#what-a-data-type-may-contain)
 
 #### Diagram editing
 
@@ -79,6 +80,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
 - **Renaming a column tells you when query conditions still had that name from a column that no longer exists** — Those conditions refer to the renamed column from then on, and the new name is accepted. Replacing names from the search reports it too
 - **The UI and error messages now call the tables on a diagram "tables"** — "Entity" remains the name of the generated C# classes. The MCP tool `list_queries` lists queries whose table is not on the diagram under `(unknown table)`
+
+#### DB sync & DDL
+
+- **DDL and sync for SQLite now write a type of two or more words in double quotes** — The type text that the database keeps is the same
 
 #### AI chat & mock generation
 

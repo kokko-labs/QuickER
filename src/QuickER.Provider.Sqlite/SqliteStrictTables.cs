@@ -7,7 +7,7 @@ namespace QuickER.Provider.Sqlite;
 /// <para>
 /// STRICT の表は、列の宣言の型が INT・INTEGER・REAL・TEXT・BLOB・ANY のどれか（大文字小文字は問わない・引数なし）でなければ、表を作る文も
 /// <c>ALTER TABLE … ADD COLUMN</c> も断る（型の無い列も断る）。同期スクリプトは図の型の表記（<see cref="Column.DataType"/>）をそのまま書き、
-/// 引数が数値でない表記だけを二重引用符で包む（<see cref="SqliteDdlGenerator.BuildColumnDefinition"/>）。受ける 6 つはどれも包まない形なので、
+/// 2 語以上の表記と、引数が数値でない表記だけを二重引用符で包む（<see cref="SqliteDdlGenerator.BuildColumnDefinition"/>）。受ける 6 つはどれも包まない形なので、
 /// 判定は図の型の表記で行う。
 /// </para>
 /// <para>

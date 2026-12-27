@@ -73,7 +73,7 @@
 - **型表記の比較は方言の `*TypeNotation.Normalize`（取込の表記）へ寄せ、差分・同期は `SyncDialectCapabilities.AreSameType` を通す**：素の比較だと同期しても消えない ALTER COLUMN が出る。→ `src/QuickER.Provider/CLAUDE.type-notation.md`「型表記の比較は取込の表記へ寄せる」
 
 #### SqlTypeText の安全パターン
-- **`SqlTypeText` は構造的なホワイトリストで、括弧引数は数値・語・`*`、列定義句の密輸を断り、値リスト型に長さの上限を掛けない**：キーワード許可集合や数値限定にすると実在の型の 1 列で図全体が止まる。→ `src/QuickER.Provider/CLAUDE.type-notation.md`「SqlTypeText の安全パターン」
+- **型の書き方は `SqlTypeText` が「任意の 1 語か決まった名前＋引数＋決まった後ろの語の並び」に限り、書き出す先の方言を省略できない引数で受ける（方言の違いは Dialects の `TypeNameWords`）。列定義の句の語を断り、値リスト型に長さの上限を掛けない**：1 語の名前や引数の形まで限ると、実在の型の 1 列で図全体が止まる。→ `src/QuickER.Provider/CLAUDE.type-notation.md`「SqlTypeText の安全パターン」
 
 #### TryFormat が書き出さない型
 - **`TryFormat` は書き出せない型（負のスケール・長さ無し・精度なし・方言の上限超え）を false で返す**：true だと方言切替が適用で失敗するか意味の違う型を黙って作る。→ `src/QuickER.Provider/CLAUDE.type-notation.md`「TryFormat が書き出さない型」

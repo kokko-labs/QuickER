@@ -1255,33 +1255,53 @@ A column's data type is written into the SQL exactly as the diagram holds it, be
 Both DDL generation and diff sync therefore accept only a plain type expression, and refuse the whole output when a column holds anything else, naming the `table.column` and the type text.
 A type may contain:
 
-- Words separated by single spaces, each made of letters, digits, `_`, and `$`: `int`, `double precision`, `LONG RAW`, `UNSIGNED BIG INT`
-- Parenthesised arguments after any word. An argument is a number, a word (letters, digits, `_`), or `*`, one or two of them, optionally followed by Oracle's unit keyword.
-  Examples: `nvarchar(max)`, `decimal(10,2)`, `decimal(10,-2)`, `NUMBER(*,2)`, `VARCHAR2(50 CHAR)`, `TIMESTAMP(6) WITH LOCAL TIME ZONE`, `INTERVAL DAY(2) TO SECOND(6)`, `decimal(10,2) unsigned`, and PostGIS's `geometry(Point,4326)` / `geography(MultiPolygon)`
+- A name: any one word made of letters, digits, `_`, and `$`, or one of the built-in names of two or more words.
+  Examples of one word: `int`, `citext`, `my_type`.
+  The built-in names are `double precision`, `long raw`, `long varchar`, `long varbinary`, and the standard spellings built from `char`, `character`, `nchar`, `national`, `binary`, `bit`, `varying`, `varchar`, and `text`, such as `national character varying` and `bit varying`
+- Parenthesised arguments after the name. An argument is a number, a word (letters, digits, `_`), or `*`, one or two of them, optionally followed by Oracle's unit keyword.
+  Examples: `nvarchar(max)`, `decimal(10,2)`, `decimal(10,-2)`, `NUMBER(*,2)`, `VARCHAR2(50 CHAR)`, and PostGIS's `geometry(Point,4326)` / `geography(MultiPolygon)`
+- One of the endings below after the name and its arguments:
+  - `unsigned`, `signed`, `zerofill`, or `zerofill` together with one of the other two
+  - `with time zone`, `without time zone`, `with local time zone`
+  - The range of an `interval`, such as `year to month` or `day(2) to second(6)`
+  - `byte`, `binary`, `ascii`, `unicode`, and `character set`, `char set` or `charset` followed by the name of the character set and an optional `binary`
+  - `array`, on its own or after any of the endings above
 - A trailing `[]` for a PostgreSQL array, repeatable for more dimensions and with an optional size: `integer[]`, `integer[][]`, `integer[3]`
 - A MySQL value list: `enum('a','b')`, `set('x','y')`
+
+These forms are the same for SQL Server, PostgreSQL, MySQL, and Oracle; a name that your database does not have is reported by the database.
+Two dialects differ:
+
+- **SQLite** takes any words separated by single spaces, each optionally with arguments, because a declared type there is free text: `UNSIGNED BIG INT`, `my custom type`.
+  QuickER writes a type of two or more words in double quotes; the database keeps the same text and the same type affinity
+- **Oracle** cannot take a word that starts a column clause, such as `SORT`, as the type name
 
 A type may be at most 200 characters long.
 Only a MySQL value list has no length limit, because an `enum` with many values can exceed 200 characters and is a real declaration.
 
-Everything the five dialect catalogues offer, and everything schema import builds from a live database, is inside this.
+Everything the five dialect catalogues offer, and every built-in type that schema import reads from a live database, is inside this.
 What falls outside it:
 
+- A type of two or more words that is not in the list above, on a dialect other than SQLite: `int COMMENT note`, `point SRID 4326`, `REF person_t`.
+  This also happens when you switch a SQLite diagram to another dialect.
+  Replace the type with one that the new dialect has
 - A type carrying `;`, a quote, a backtick, a backslash, a comment marker (`--`, `/*`, or MySQL's `#`), or a line break.
   None of them is needed by any dialect, and each would change the statement rather than the column: MySQL's `#` comments out the rest of the line and would silently swallow the `NOT NULL`, `COMMENT` or `AFTER` that follows a type in `MODIFY COLUMN`
 - A type with leading or trailing whitespace.
   What is validated has to be exactly what is written out, and trimming first breaks that: `"\nGO\n"` reads as the single word `GO` once trimmed, but written out it can trip SQL Server's batch splitting.
   An empty or whitespace-only type means "not set" and passes
-- A type that contains a column clause keyword outside parenthesised arguments: `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `KEY`, `REFERENCES`, `CHECK`, `GENERATED`, `IDENTITY`, `COLLATE`, `UNIQUE`, `ON`, `AS`, `AUTO_INCREMENT`, `AUTOINCREMENT`, `INVISIBLE`, `VISIBLE`, `CONSTRAINT`.
+- A type that contains a column clause keyword outside parenthesised arguments: `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `KEY`, `REFERENCES`, `CHECK`, `GENERATED`, `IDENTITY`, `COLLATE`, `UNIQUE`, `ON`, `AS`, `AUTO_INCREMENT`, `AUTOINCREMENT`, `INVISIBLE`, `VISIBLE`, `CONSTRAINT`, `DEFERRABLE`.
   A type is interpolated into the middle of a column definition, so `int NOT NULL` or `varchar(50) COLLATE Latin1_General_BIN` produces perfectly valid DDL whose nullability, default or collation disagrees with what the diagram declares, and no syntax error tells you.
   The same goes for `int AS (price)` (the short form of a generated column) or `int AUTO_INCREMENT`: a column the diagram says is neither computed nor auto-numbered becomes one in the database, and the generated code's INSERT fails at run time.
   On a dialect that lets a column omit its type, the same happens with the first word: SQLite creates a foreign key for a column whose type is written as `REFERENCES p`.
   As the first word only, `KEY`, `GENERATED`, `IDENTITY`, `AUTO_INCREMENT` and `AUTOINCREMENT` are accepted, because they can name a user-defined type and no dialect reads them as a clause there.
   None of these words appears in any real type notation the catalogues or schema import produce
 
-Two known exclusions are worth naming because a database can produce them.
-PostgreSQL's one-byte `"char"` type (quoted, which the SQL it would land in cannot carry), and the placeholder `user-defined` that import falls back to when it cannot resolve a type name.
-Both would fail as DDL anyway, so the check rejects them at generation time with the column named.
+A few exclusions are worth naming because a database can produce them.
+PostgreSQL's one-byte `"char"` type (quoted, which the SQL it would land in cannot carry), the placeholder `user-defined` that import falls back to when it cannot resolve a type name, and an Oracle user-defined type whose name contains a space.
+The check rejects them at generation time with the column named.
+Once you change the type of such a column in an imported diagram, the column shows up as a difference from the database.
+To keep the type in the database, clear that change when you sync.
 
 One more edge comes from SQLite, which accepts any words as a declared type and hands them back verbatim on import.
 A SQLite database created with SQL Server-flavoured DDL can carry a declaration like `INT IDENTITY(1,1)`, whose second word is on the clause-keyword list above and is refused, again by name, at generation time.

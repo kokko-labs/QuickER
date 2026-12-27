@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.Oracle;
@@ -119,7 +120,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
                 );
 
             SqlTypeText
-                .IsSafe(column.DataType)
+                .IsSafe(column.DataType, DialectNames.Oracle)
                 .Should()
                 .BeTrue($"取込型 '{column.DataType}' は DDL へ出せる表記であること");
         }
@@ -907,6 +908,91 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
                 (SchemaImportWarningKind.NameTrimmed, "pad_child", " fk_pad", "fk_pad"),
                 (SchemaImportWarningKind.NameTrimmed, "pad_child", "uq_pad ", "uq_pad"),
             ]);
+    }
+
+    /// <summary>
+    /// 名前に空白のある利用者定義の型の列を、取込が列と型を名指しして告げ、図の型を直した列は外せる差分になることを検証する
+    /// </summary>
+    /// <remarks>
+    /// 直した図は DDL を生成でき、差分を外したままの同期は何も書かない（DB の型を変えずに図を使える）。
+    /// 型はスキーマの掃除（表だけを消す）の対象でないので、テストの終わりに消す。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[Integration] Oracle: 名前に空白のある型は取込が名指しし、図の型を直した列は外せる差分になる"
+    )]
+    public async Task Import_TypeNameWithSpace_IsReportedAndRewrittenTypeIsOptionalDiff()
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+        await fixture.ResetSchemaAsync(Ct);
+        await fixture.ExecuteAsync(
+            "CREATE OR REPLACE TYPE \"MY TYPE\" AS OBJECT (\"A\" NUMBER)",
+            Ct
+        );
+
+        try
+        {
+            await fixture.ExecuteAsync(
+                "CREATE TABLE \"WEIRD\" (\"ID\" NUMBER(10) PRIMARY KEY, \"KIND\" \"MY TYPE\")",
+                Ct
+            );
+
+            await using var conn = await fixture.OpenConnectionAsync(Ct);
+            var live = await new OracleSchemaImporter().ImportAsync(conn, Ct);
+            var edited = await new OracleSchemaImporter().ImportAsync(conn, Ct);
+
+            live.Warnings.Should()
+                .ContainSingle(w => w.Kind == SchemaImportWarningKind.ColumnTypeNotEmittable)
+                .Which.Should()
+                .BeEquivalentTo(
+                    new
+                    {
+                        TableName = "WEIRD",
+                        Subject = "KIND",
+                        Detail = "MY TYPE",
+                    }
+                );
+
+            var diagram = new ErDiagram
+            {
+                TargetDbms = DialectNames.Oracle,
+                Entities = [.. edited.Entities],
+            };
+            var generate = () => new OracleDdlGenerator().Build(diagram);
+            generate.Should().Throw<InvalidOperationException>().WithMessage("*WEIRD.KIND*");
+
+            diagram.Entities[0].Columns.Single(c => c.Name == "KIND").DataType = "VARCHAR2(50)";
+            generate.Should().NotThrow();
+
+            var capabilities = new OracleProvider().SyncCapabilities;
+            var diff = new SchemaDiffService().Compute(
+                live.Entities,
+                live.Relationships,
+                diagram.Entities,
+                diagram.Relationships,
+                capabilities
+            );
+            var item = diff.Items.Should().ContainSingle().Subject;
+            item.IsSelectable.Should().BeTrue();
+
+            string Script() =>
+                new OracleSyncScriptBuilder().Build(
+                    new SyncPlanner().BuildPlan(
+                        diff.Items,
+                        capabilities,
+                        SyncPlanContext.FromImport(live)
+                    )
+                );
+
+            item.IsSelected = true;
+            Script().Should().Contain("VARCHAR2(50)");
+            item.IsSelected = false;
+            Script().Trim().Should().BeEmpty();
+        }
+        finally
+        {
+            await fixture.ResetSchemaAsync(CancellationToken.None);
+            await fixture.ExecuteAsync("DROP TYPE \"MY TYPE\" FORCE", CancellationToken.None);
+        }
     }
 
     /// <summary>

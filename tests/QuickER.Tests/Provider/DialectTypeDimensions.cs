@@ -188,7 +188,7 @@ internal static class DialectTypeDimensions
         assignment.TryGetValue(Facet, out var facet);
         assignment.TryGetValue(Boundary, out var boundary);
 
-        // 型トークンと型の表記の安全性は方言に依らない関数で、ほかの観点は方言の部品を呼ぶ
+        // 型トークンは方言に依らない関数で、ほかの観点は方言を受ける
         if (dialect is not null && facet is not null)
         {
             var neutral = DialectTypeFacets.Neutral.Contains(facet, StringComparer.Ordinal);
@@ -205,6 +205,12 @@ internal static class DialectTypeDimensions
             && facet is not null
             && (kind == NoKind) != KindlessFacets.Contains(facet)
         )
+        {
+            return false;
+        }
+
+        // 種類を持たない観点は、どれも方言を持つ
+        if (dialect == DialectTypeAxis.None && kind == NoKind)
         {
             return false;
         }
@@ -229,18 +235,14 @@ internal static class DialectTypeDimensions
             return false;
         }
 
-        // 型カタログの事実は入力を持たないので境界が無い（方言のある観点で種類を持たないのは型カタログの事実だけ）
-        if (boundary is not null && boundary != DialectTypeBoundaries.None)
+        // 型カタログの事実は入力を持たないので境界が無い
+        if (
+            boundary is not null
+            && boundary != DialectTypeBoundaries.None
+            && facet == DialectTypeFacets.Catalog
+        )
         {
-            if (facet == DialectTypeFacets.Catalog)
-            {
-                return false;
-            }
-
-            if (kind == NoKind && dialect is not null && dialect != DialectTypeAxis.None)
-            {
-                return false;
-            }
+            return false;
         }
 
         return boundary is null || IsValidBoundary(dialect, kind, facet, boundary);

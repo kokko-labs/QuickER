@@ -582,7 +582,7 @@ internal static partial class SourceRules
                 ),
                 new(
                     "src/QuickER.Provider/SqlTypeText.cs",
-                    "varoffenders=columns.Where(pair=>!IsSafe(pair.Column.DataType)).Select(pair=>$\"{SqlComment",
+                    "varoffenders=columns.Where(pair=>!IsSafe(pair.Column.DataType,dialect)).Select(pair=>$\"{Sq",
                     1,
                     "照合ではない（エラーメッセージの組み立て）"
                 ),

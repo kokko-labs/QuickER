@@ -314,6 +314,30 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
         }
     }
 
+    /// <remarks>
+    /// 通らない型の行は、同期スクリプトを組む所で例外になり、DB の答えを見ないまま終わる。スクリプトを組むのは実 DB の段だけなので、
+    /// ここで見ないと Docker の無い実行では分からない。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[列の変更の総当たり] 行の型は、前も後も、その方言の型の書き方の判定を通る"
+    )]
+    public void Types_PassTheSpellingCheck()
+    {
+        var problems = SyncColumnChangeRows
+            .Table.Select(r => r.Input)
+            .SelectMany(row =>
+                new[] { row.From, row.To }
+                    .Where(type => !SqlTypeText.IsSafe(type, row.Dialect))
+                    .Select(type => $"{row.Id}: 「{type}」が、型の書き方の判定を通らない")
+            )
+            .ToList();
+
+        NotGeneratedGuard.Verify(
+            "列の変更の総当たりの行の型が、同期スクリプトに書けない",
+            problems
+        );
+    }
+
     [Fact(
         DisplayName = "[列の変更の総当たり] 計画は、DB が行のせいで断る変更の前後で外す外部キーを名指しし、必ず通る変更では名指ししない"
     )]

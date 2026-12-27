@@ -101,7 +101,7 @@
     <value>警告: 図の対象 DBMS は {1} なので、QuickER GUI の対象 DBMS の切替と同じく列の型を変換した図の写しから {0} の DDL を書きました。図のファイルは変えていません。</value>
   </data>
   <data name="Cli_DdlDialectSwitchUnconverted" xml:space="preserve">
-    <value>  {0} の型へ変換できなかった列（書かれたまま出力します。DDL を流すと {0} が断ることがあります）: {1}</value>
+    <value>  {0} の型へ変換できなかった列（元の型のまま扱います。DDL を生成できないか、DDL を流すと {0} が断ることがあります）: {1}</value>
   </data>
   <data name="Cli_DdlDialectSwitchPrecisionCapped" xml:space="preserve">
     <value>  {0} 桁へ変換した列（{0} 桁を超える値は入りません）: {1}</value>

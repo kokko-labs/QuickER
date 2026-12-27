@@ -58,6 +58,67 @@ internal static class DialectTypeSpellingSweep
         ];
     }
 
+    /// <summary>その方言の DDL へ書けるはずの綴り（図に書ける綴り・正規化した表記・取込の表記の行の表記）</summary>
+    /// <param name="dialect">方言</param>
+    /// <remarks>
+    /// 後ろの語まで含む名前（<c>timestamp with time zone</c>）へ引数か別の語をさらに付けた綴りは、型の書き方でないので除く
+    /// （引数は名前と後ろの語の間に書く）。
+    /// </remarks>
+    public static IReadOnlyList<string> WritableSpellingsOf(string dialect)
+    {
+        var adapter = DialectTypeAxis.Get(dialect);
+        var choices = adapter.Catalog.DataTypes;
+        var tails = TailsOf(dialect);
+
+        // 選択肢の引数は名前の途中にもある（TIMESTAMP(6) WITH TIME ZONE）。引数を付け直すのは、引数の無い名前だけ
+        var bareNames = choices
+            .Where(choice => !choice.Contains('(', StringComparison.Ordinal))
+            .Concat(choices.Where(choice => choice.EndsWith(')')).Select(NameBeforeArguments))
+            .Concat(AliasesOf(dialect))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var written = bareNames
+            .Where(name => !EndsWithTail(name))
+            .SelectMany(name => Arguments.Select(argument => name + argument))
+            .SelectMany(spelling => tails.Select(tail => spelling + tail))
+            .Concat(
+                bareNames
+                    .Where(EndsWithTail)
+                    .SelectMany(name =>
+                        tails
+                            .Where(tail => tail.Length == 0 || tail.StartsWith('['))
+                            .Select(tail => name + tail)
+                    )
+            )
+            .Concat(choices)
+            .ToList();
+        var imported = DialectTypeRows
+            .Table.Where(row =>
+                row.Input.Facet == DialectTypeFacets.ImportSpelling
+                && row.Input.Expected.ContainsKey(dialect)
+            )
+            .Select(row => adapter.ImportedSpelling((ImportedType)row.Input.Input!));
+
+        return
+        [
+            .. written
+                .Concat(written.Select(adapter.Normalize))
+                .Concat(imported)
+                .Distinct(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>後ろの引数を除いた名前（途中に引数のある名前は、その引数を残す）</summary>
+    private static string NameBeforeArguments(string choice) =>
+        choice[..choice.LastIndexOf('(')].Trim();
+
+    /// <summary>名前が後ろの語の並びで終わるか（途中に引数のある名前も）</summary>
+    private static bool EndsWithTail(string name) =>
+        name.Contains('(', StringComparison.Ordinal)
+        || DialectTypeRows.TypeTails.Any(tail =>
+            name.EndsWith($" {tail}", StringComparison.OrdinalIgnoreCase)
+        );
+
     /// <summary>綴りごとの食い違い（空なら全部同じ）</summary>
     /// <param name="dialect">方言</param>
     /// <param name="spellings">綴り</param>

@@ -177,7 +177,10 @@ internal static class DialectTypeRunner
                     "ok",
                     [
                         new("default", adapter!.Catalog.DefaultDataType),
-                        new("all-safe", Bit(adapter.Catalog.DataTypes.All(SqlTypeText.IsSafe))),
+                        new(
+                            "all-safe",
+                            Bit(adapter.Catalog.DataTypes.All(text => IsSafe(text, dialect)))
+                        ),
                     ]
                 ),
                 DialectTypeFacets.Normalize => NormalizeOutcome(adapter!, (string)row.Input!),
@@ -200,7 +203,7 @@ internal static class DialectTypeRunner
                     ? new TypeOutcome("ok", CanonicalFields(token))
                     : TypeOutcome.Of("fail"),
                 DialectTypeFacets.SafeText => TypeOutcome.Of(
-                    SqlTypeText.IsSafe((string?)row.Input) ? "safe" : "unsafe"
+                    IsSafe((string?)row.Input, dialect) ? "safe" : "unsafe"
                 ),
                 _ => throw new UnreachableException(row.Facet),
             };
@@ -213,6 +216,12 @@ internal static class DialectTypeRunner
             );
         }
     }
+
+    /// <summary>型の表記がその方言の DDL へ書ける表記か（製品の <see cref="SqlTypeText.IsSafe"/> を呼ぶ 1 か所）</summary>
+    /// <param name="dataType">型の表記</param>
+    /// <param name="dialect">方言</param>
+    public static bool IsSafe(string? dataType, string dialect) =>
+        SqlTypeText.IsSafe(dataType, dialect);
 
     /// <summary>網羅の計数に数える正規型の種類（行が明示していなければ入力から決める）</summary>
     /// <param name="row">行</param>

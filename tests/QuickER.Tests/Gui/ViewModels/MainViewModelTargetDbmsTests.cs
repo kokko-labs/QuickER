@@ -206,7 +206,7 @@ public class MainViewModelTargetDbmsTests
             .And.Contain(GuiStrings.TypeConversion_ConfirmQuestion);
         entry
             .Details.Should()
-            .Contain(GuiStrings.TypeConversion_WarningHeader)
+            .Contain(UnconvertedHeader(vm))
             .And.Contain("NewTable")
             .And.Contain("uniqueidentifier");
         // NOT NULL 解除の列が無いので、その節の見出しは出ない
@@ -234,7 +234,7 @@ public class MainViewModelTargetDbmsTests
             .And.Contain("RowVer")
             .And.Contain("BLOB");
         // 未変換の見出しは出ない
-        entry.Details.Should().NotContain(GuiStrings.TypeConversion_WarningHeader);
+        entry.Details.Should().NotContain(UnconvertedHeader(vm));
     }
 
     /// <summary>未変換と NOT NULL 解除が同時に起きる場合に、1 回の続行確認へ 2 節でまとめることを検証する</summary>
@@ -251,7 +251,7 @@ public class MainViewModelTargetDbmsTests
         var entry = dialogs.WarningConfirmDetailsMessages.Should().ContainSingle().Subject;
         entry
             .Details.Should()
-            .Contain(GuiStrings.TypeConversion_WarningHeader)
+            .Contain(UnconvertedHeader(vm))
             .And.Contain("Tree")
             .And.Contain("hierarchyid")
             .And.Contain(GuiStrings.TypeConversion_NullableWarningHeader)
@@ -422,6 +422,10 @@ public class MainViewModelTargetDbmsTests
         seq.IsIdentity.Should().BeTrue();
     }
 
+    /// <summary>変換できなかった列の節の見出し（切替の後の方言の名前が入る）</summary>
+    private static string UnconvertedHeader(MainViewModel vm) =>
+        string.Format(GuiStrings.TypeConversion_WarningHeader, vm.CurrentProvider.DisplayName);
+
     /// <summary>注意つきで変換した列の節の見出し</summary>
     private static string CappedHeader =>
         string.Format(
@@ -484,7 +488,7 @@ public class MainViewModelTargetDbmsTests
                     "decimal(38,0)"
                 )
             );
-        entry.Details.Should().NotContain(GuiStrings.TypeConversion_WarningHeader);
+        entry.Details.Should().NotContain(UnconvertedHeader(vm));
         vm.CurrentProvider.Name.Should().Be(DialectNames.SqlServer);
         amount.DataType.Should().Be("decimal(38,0)");
 
@@ -516,7 +520,7 @@ public class MainViewModelTargetDbmsTests
             .Subject.Details;
         var headers = new[]
         {
-            GuiStrings.TypeConversion_WarningHeader,
+            UnconvertedHeader(vm),
             CappedHeader,
             string.Format(GuiStrings.TypeConversion_NameLimitHeader, mySql.DisplayName),
             string.Format(GuiStrings.TypeConversion_IdentityMarkHeader, mySql.DisplayName),

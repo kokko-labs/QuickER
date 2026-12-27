@@ -79,17 +79,21 @@ internal static class DialectTypeRealDbDimensions
         new(
             EngineIds.Dialect,
             "TypesRealDb",
-            "方言の型の表の実 DB の段（上限の対の DDL の適用と取り込み直し・マッパーとドライバの CLR 型の一致・EF Core の読み書きと書き込みの範囲）",
+            "方言の型の表の実 DB の段（上限の対の DDL の適用と取り込み直し・マッパーとドライバの CLR 型の一致・EF Core の読み書きと書き込みの範囲・型の書き方の総当たり）",
             Table,
             0,
             [
                 "tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbRows.cs",
                 "tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbTests.cs",
+                "tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbSpellings.cs",
+                "tests/QuickER.Tests.Integration/Dialects/DialectTypeStatements.cs",
+                "tests/QuickER.Tests.Integration/Dialects/DialectTypeStatementsNotGenerated.cs",
                 "tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbDimensions.cs",
                 "tests/QuickER.Tests.Integration/Dialects/DialectTypeRealDbTableTests.cs",
                 "tests/QuickER.Tests/Provider/DialectTypeRows.cs",
             ],
             [
+                "src/QuickER.Provider/SqlTypeText.cs",
                 "src/QuickER.Provider.SqlServer",
                 "src/QuickER.Provider.PostgreSql",
                 "src/QuickER.Provider.MySql",

@@ -1,4 +1,7 @@
 using System.Linq;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -19,7 +22,7 @@ namespace QuickER.Tests.Integration.Dialects;
 /// CI（windows-latest・Docker なし）でも常時実行される。
 /// </remarks>
 [Trait("Category", "Integration")]
-public sealed class SqliteImportFidelityIntegrationTests
+public sealed partial class SqliteImportFidelityIntegrationTests
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
@@ -921,6 +924,104 @@ CREATE TABLE widgets (
             .Should()
             .Equal(expected.Length == 0 ? [] : [expected], because: form);
     }
+
+    /// <summary>
+    /// 引用符で包んだ 2 語以上の型の列を持つ表の取込は、1 語の型の表と、型の表記のほかは同じ事実を返す
+    /// </summary>
+    /// <remarks>
+    /// 表は照合順序（DB の中と外）・一意制約・生成列・既定値・検査・部分索引・トリガー・外部キーを持つ。比べる相手の 1 語の型は、
+    /// 同じ型の親和性になる名前を選ぶ。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] SQLite: 引用符で包んだ 2 語以上の型の表の取込は、1 語の型の表と型の表記のほかは同じ"
+    )]
+    [InlineData("character varying(20)", "CHARX")]
+    [InlineData("double precision", "REALX")]
+    [InlineData("my custom type", "FOOX")]
+    [InlineData("timestamp(3) with time zone", "FOOX")]
+    public async Task Import_QuotedMultiWordTypes_ReadsSameFactsAsOneWordType(
+        string multiWordType,
+        string oneWordType
+    )
+    {
+        var multiWord = await ReadFactsAsync($"\"{multiWordType}\"", multiWordType);
+        var oneWord = await ReadFactsAsync(oneWordType, oneWordType);
+
+        multiWord.Should().Be(oneWord);
+
+        // 空振りの防止：照合順序・生成列・作り直しの判定の事実が入っている
+        oneWord
+            .Should()
+            .Contain("quicker_test_collation")
+            .And.Contain("\"IsComputed\": true")
+            .And.Contain("NOCASE");
+
+        // 事実の全部を文字にし、作るたびに変わる Id と型の表記をそろえる
+        static async Task<string> ReadFactsAsync(string declared, string imported)
+        {
+            using var db = SqliteTempDatabase.Create();
+
+            await using (var setup = db.CreateSetupConnection())
+            {
+                setup.CreateCollation(
+                    SqliteSyncPlanFuzzDialect.TestCollation,
+                    string.CompareOrdinal
+                );
+                await setup.OpenAsync(Ct);
+                await using var command = setup.CreateCommand();
+                command.CommandText = $"""
+                    CREATE TABLE p (
+                        id INTEGER PRIMARY KEY,
+                        code {declared} COLLATE NOCASE NOT NULL UNIQUE,
+                        outside {declared} COLLATE quicker_test_collation UNIQUE,
+                        amount {declared} DEFAULT 5 CHECK (amount > 0),
+                        doubled {declared} GENERATED ALWAYS AS (amount * 2) STORED,
+                        shown {declared} AS (code) VIRTUAL
+                    );
+                    CREATE TABLE c (id INTEGER PRIMARY KEY, p_code {declared} REFERENCES p (outside));
+                    CREATE INDEX ix_p ON p (amount) WHERE amount IS NOT NULL;
+                    CREATE TRIGGER tr_p AFTER INSERT ON p BEGIN UPDATE p SET amount = 1 WHERE id = NEW.id; END;
+                    """;
+                await command.ExecuteNonQueryAsync(Ct);
+            }
+
+            await using var conn = await db.OpenReadOnlyConnectionAsync(Ct);
+            var result = await new SqliteSchemaImporter().ImportAsync(conn, Ct);
+            var json = JsonSerializer.Serialize(result, FactsJson);
+            var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            return GuidPattern()
+                .Replace(
+                    json,
+                    match =>
+                    {
+                        if (!ids.TryGetValue(match.Value, out var id))
+                        {
+                            id = $"id{ids.Count}";
+                            ids.Add(match.Value, id);
+                        }
+
+                        return id;
+                    }
+                )
+                .Replace($"\\\"{imported}\\\"", "{T}", StringComparison.Ordinal)
+                .Replace(imported, "{T}", StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>取込の事実を読める文字のまま書き出す設定</summary>
+    private static readonly JsonSerializerOptions FactsJson = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>Id の表記</summary>
+    [GeneratedRegex(
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        RegexOptions.CultureInvariant
+    )]
+    private static partial Regex GuidPattern();
 
     /// <summary>
     /// 複合主キーは rowid 別名になり得ないため、構成列が NULL 許容のままなら列ごとに警告される（SL3）

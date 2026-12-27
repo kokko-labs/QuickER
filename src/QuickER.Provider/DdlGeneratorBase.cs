@@ -34,7 +34,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
         // 列型は識別子でも文字列リテラルでもなく、DDL へ素通しで補間するしか無い。
         // 安全な表記だけに絞る唯一の関門がここ（不正な型は 1 行も出さずテーブル.列を名指しして失敗する）
-        SqlTypeText.Validate(diagram);
+        SqlTypeText.Validate(diagram, DialectName);
 
         // 名前の改行・制御文字も入口で止める（コメントのサニタイズ・識別子のエスケープとの二重化）。
         // あわせて方言の上限を超える名前・方言が表せない文字を含む名前も、場所を名指しして止める

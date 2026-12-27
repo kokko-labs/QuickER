@@ -44,8 +44,8 @@ internal static partial class SyncColumnChangeRows
     /// <summary>Oracle の DATE の下の端（紀元前 4712 年）</summary>
     private const string FirstDate = "DATE '-4712-01-01'";
 
-    /// <summary>どの方言の型にも付かない語</summary>
-    public const string UnknownWord = "no_such_word";
+    /// <summary>型の書き方の判定は通るが、MySQL と Oracle のこの行の型には付かない語</summary>
+    public const string MisplacedWord = "without time zone";
 
     /// <summary>MySQL の使えない日時のリテラル</summary>
     private const string ZeroDateTime = "'0000-00-00 00:00:00'";
@@ -75,9 +75,9 @@ internal static partial class SyncColumnChangeRows
         });
 
     /// <summary>
-    /// 後ろに知らない語の付いた型へ変える行（文が DB に断られるので、計画は桁や長さが広がっていても必ず名指しする）
+    /// 後ろに、その型には付かない語を書いた型へ変える行（文が DB に断られるので、計画は桁や長さが広がっていても必ず名指しする）
     /// </summary>
-    private static IEnumerable<SyncColumnChangeRow> WithUnknownWord(
+    private static IEnumerable<SyncColumnChangeRow> WithMisplacedWord(
         string dialect,
         string error,
         params (string Slug, string From, string To)[] pairs
@@ -87,7 +87,7 @@ internal static partial class SyncColumnChangeRows
             error,
             pairs
                 .Select(pair =>
-                    (pair.Slug + "-unknown-word", pair.From, $"{pair.To} {UnknownWord}")
+                    (pair.Slug + "-unknown-word", pair.From, $"{pair.To} {MisplacedWord}")
                 )
                 .ToArray()
         );
@@ -296,7 +296,7 @@ internal static partial class SyncColumnChangeRows
                     new TypePair("double-to-digits", "double", "double(10,2)", "1e300")
                 )
                 .Select(row => row with { FitsEveryValue = true }),
-            .. WithUnknownWord(
+            .. WithMisplacedWord(
                 my,
                 "You have an error in your SQL syntax",
                 ("int", "int", "bigint"),
@@ -673,7 +673,7 @@ internal static partial class SyncColumnChangeRows
                         AlsoChanges = ["CHARACTER_SET_NAME"],
                     }
                 ),
-            .. WithUnknownWord(
+            .. WithMisplacedWord(
                 ora,
                 "ORA-",
                 ("number", "NUMBER(5)", "NUMBER(10)"),
