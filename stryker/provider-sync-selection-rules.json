@@ -14,19 +14,17 @@
     "ignore-methods": ["*.ThrowIfNull", "*Exception.ctor"],
     "mutate": [
       "**/SelectionRules.cs",
-      "**/SelectionRules.ChangesBreakingLiveDependents.cs",
       "**/SelectionRules.DropsLeavingNoColumns.cs",
-      "**/SelectionRules.ForeignKeysToUncheckableParentKeys.cs",
       "**/SelectionRules.ForeignKeysWithPostSyncTypeMismatch.cs",
       "**/SelectionRules.ItemsRequiringUnselected.cs",
       "**/SelectionRules.ItemsWithHeldConstraintNames.cs",
       "**/SelectionRules.ItemsWithCollidingConstraintNames.cs",
-      "**/SelectionRules.RebuildsOfProtectedTables.cs",
       "**/SelectionRules.RemovalsLosingPromisedKeys.cs",
       "**/SelectionRules.SetNullForeignKeysOnNotNullColumns.cs",
       "**/SelectionRules.SplitForeignKeyReplacements.cs",
       "**/SelectionRules.TablesWithCollidingConstraintNames.cs",
-      "**/SelectionRules.TablesWithoutColumns.cs"
+      "**/SelectionRules.TablesWithoutColumns.cs",
+      "**/SelectionRules.ChangesShiftingPositionalDependents.cs"
     ]
   }
 }

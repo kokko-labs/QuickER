@@ -41,6 +41,9 @@
 - インメモリと QuickER 版の SQLite は、使う場所もほとんどを普段に流す。
 - EF Core 版とコンテナの DB は、`Where` を普段に流し、使う場所の側を夜間に流す（`ConditionRewriteDeclarations.NightlyOwnsUses`）。普段には、使う場所 × 規則の族の代表を残す。使う場所を丸ごと外すと、その場所だけの退行を普段に見なくなる。
 - 夜間は、SQL Server の 2 つの実装先が約 13 分、PostgreSQL・MySQL・Oracle が 8〜10 分ずつ（1 本ずつ流した時間）。
+- Windows でだけ流す組が 1 つある：EF Core 版の SQLite の、`char` の列を `decimal` へ変えて並べる組（`ConditionRewriteDeclarations.CrashesOutsideWindows`）。EF Core の照合順序 `EF_DECIMAL` が、数でない文字を読めずに SQLite のネイティブの並べ替えの中で例外を投げ、Windows の外では例外がネイティブの呼び出し元を越えられずにテストのプロセスごと落ちる（後ろの行が流れず、結果も残らない）。
+  - 夜間のジョブは ubuntu だけなので、この組は夜間へ回さず普段に入れ、CI の Windows のジョブが流す。
+  - 外す組がこの 1 組だけであることは `ConditionRewriteGridTests` が照合する。OS は引数で渡すので、どの OS で流しても同じ答えになる。
 
 ### EF Core 版の表
 

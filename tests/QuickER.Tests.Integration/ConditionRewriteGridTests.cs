@@ -195,6 +195,40 @@ public sealed class ConditionRewriteGridTests
         }
     }
 
+    /// <summary>Windows でだけ流す組はちょうど 1 つで、普段の組に入る</summary>
+    /// <remarks>
+    /// 外す条件が広がると、Linux の夜間から組が黙って抜ける。流す OS に依らず両方の OS の組を数えるので、どちらの OS でも同じ答えになる。
+    /// </remarks>
+    [Fact(
+        DisplayName = "[ConditionRewrite] Windows でだけ流す組はちょうど 1 つで、CI の Windows のジョブが流す普段の組に入る"
+    )]
+    public void WindowsOnlyCells_AreOneRegularCell()
+    {
+        var windowsOnly = (
+            from target in ConditionRewriteDeclarations.Targets
+            from cell in ConditionRewriteCells.Rows.SelectMany(AllCells)
+            where cell.RunsOn(target, isWindows: true) != cell.RunsOn(target, isWindows: false)
+            select (Target: target, Cell: cell)
+        ).ToList();
+
+        windowsOnly
+            .Select(run => ConditionRewriteDeclarations.ScopeOf(run.Target, run.Cell))
+            .Should()
+            .Equal("EfCoreSqlite/column-to-decimal/Mark/Equal/v0/OrderByKey");
+
+        var (crashing, only) = windowsOnly.Single();
+        only.RunsOn(crashing, isWindows: true).Should().BeTrue("Windows では流す");
+        ConditionRewriteCells
+            .Regular(only.Row)
+            .Select(cell => cell.Id)
+            .Should()
+            .Contain(only.Id, "夜間のジョブは Linux だけなので、普段の組に無いとどこでも流れない");
+        ConditionRewriteCells
+            .IsDeferred(only, crashing)
+            .Should()
+            .BeFalse("夜間へ回すと、自動ではどこでも流れない");
+    }
+
     /// <summary>
     /// 書き換えた条件は、書き換える前と C# の答えが同じ。答えが変わると宣言した列だけで変わり、宣言した列のどれでも 1 組以上で変わる
     /// </summary>

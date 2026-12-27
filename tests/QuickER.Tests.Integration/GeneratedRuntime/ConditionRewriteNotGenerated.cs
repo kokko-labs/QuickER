@@ -61,6 +61,14 @@ internal static class ConditionRewriteNotGenerated
                         NotGenerated.Unguarded
                     )
                     .InCells(Feature, ["AdoSqlServer"]),
+                NotGenerated
+                    .Accepted(
+                        "process-crash-outside-windows",
+                        "Windows 以外での、EF Core 版の SQLite で char の列を decimal へ変えて並べ替える組（1 組だけ）",
+                        "EF Core の SQLite の照合順序 EF_DECIMAL は、並べ替えの値を decimal.Parse で読む。数字でない文字の例外は SQLite のネイティブのコードを越えて戻り、Windows 以外ではテストのプロセスごと落ちて、同じ実行の残りのテストも流れない。Windows では普段の組として流し、FormatException になることを確かめる",
+                        "`ConditionRewriteEfCoreSqliteRuntimeTests`・`ConditionRewriteGridTests`"
+                    )
+                    .InCells(Feature, ["EfCoreSqlite"]),
             ]
         )
         {
