@@ -408,6 +408,14 @@ Semantics:
   SQLite's `zeroblob` requires the length before writing, and the contract is unified to be dialect-neutral.
   The stream must yield exactly that many bytes.
   A `length` that differs from what is left in a seekable stream, and a stream that ends before `length` or goes on past it, throw `ArgumentException` and leave the stored value as it was.
+- **On SQLite, some shapes load the whole value into memory.**
+  SQLite's incremental blob access does not work on them; the result is the same.
+  On a column with a UNIQUE constraint, an index, or a foreign key, a write loads the whole value.
+  On a table with a generated column, a `WITHOUT ROWID` table, and a table that has columns named `rowid`, `oid`, and `_rowid_` all at once, a read loads it too.
+  Keep large blobs out of such columns and tables, in a table of their own.
+- **On SQLite, `CHECK` constraints and triggers do not see the content being written.**
+  An incremental write first stores zeros of the same length with an `UPDATE`, then copies the content over them.
+  A partial index whose condition reads the content of the blob is not updated for the copied value either.
 - **Optimistic concurrency (rowversion and the like) is out of scope**, since this is direct column manipulation on par with raw SQL.
   The write still updates the row, so on a table with a row version it moves the row's version on, while the entity you hold keeps the old one.
   Saving that entity next reports a conflict, so read the row again after the write and before saving it.

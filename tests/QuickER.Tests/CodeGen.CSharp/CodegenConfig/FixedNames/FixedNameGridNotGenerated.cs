@@ -13,13 +13,6 @@ internal static class FixedNameGridNotGenerated
             [ProtectionNames.EnginePart(EngineIds.CodegenConfig, "FixedNames")],
             [
                 NotGenerated.Pending(
-                    "rowid-named-column-in-sync-engine",
-                    "SQLite の rowid の別名（rowid・oid・_rowid_）と同じ名前の列を持つ表の、同期の適用（足した行のキーの読み戻しと、外部キーの違反の行の読み取り）",
-                    "区切り H（特別な列）",
-                    "同期のエンジンも rowid という名前で行を引く。ここは無制限バイナリの読み書きだけを動かし、同期の実行は端末とサーバーの組が要るので流さない",
-                    NotGenerated.Unguarded
-                ),
-                NotGenerated.Pending(
                     "namespace-segment-named-like-type",
                     "名前空間の途中の語が、生成コードが単純名で使う型と同じ形（Sample.Task.Domain）",
                     "区切り G（生成コードの名前）",

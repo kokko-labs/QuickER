@@ -378,7 +378,7 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         return new EditModelUniquenessBlocks(
             constraints.Count > 0
-                ? BuildEditModelConstraintsTable(entity, constraints)
+                ? BuildEditModelConstraintsTable(entity, constraints, options)
                 : string.Empty,
             hasRepositoryFace
                 ? BuildEditModelValidateUniquenessMethod(entity, faceName)
@@ -412,10 +412,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 値アクセサはコンパイル済みのラムダ（1 呼び出しで構成列の値を配列で返す）で、検証時のリフレクションは無い。
     /// 読むのは確定値プロパティ（バインディング文字列ではない）で、DB 照合・DDL と同じ値の組を比較する。
     /// テーブルは <c>static readonly</c> の 1 回構築で、インスタンスごとの再構築は起きない。
+    /// 除外した無制限バイナリ列は、<see cref="EditModelConstraintValue"/> の形で読む。
     /// </remarks>
     private string BuildEditModelConstraintsTable(
         Entity entity,
-        IReadOnlyList<ResolvedUniqueConstraint> constraints
+        IReadOnlyList<ResolvedUniqueConstraint> constraints,
+        CodeGenerationOptions options
     )
     {
         var editModelClassName = _nameConverter.ToEditModelClassName(entity.TableName);
@@ -443,7 +445,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             if (constraint.Members.Count == 1)
             {
                 lines.Add(
-                    $"                static model => new object?[] {{ (({editModelClassName})model).{constraint.Members[0].PropertyName} }}"
+                    $"                static model => new object?[] {{ {EditModelConstraintValue(constraint.Members[0], editModelClassName, options)} }}"
                 );
             }
             else
@@ -453,7 +455,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 lines.Add("                    {");
                 lines.AddRange(
                     constraint.Members.Select(member =>
-                        $"                        (({editModelClassName})model).{member.PropertyName},"
+                        $"                        {EditModelConstraintValue(member, editModelClassName, options)},"
                     )
                 );
                 lines.Add("                    }");
@@ -471,6 +473,41 @@ internal sealed partial class CSharpGenerationModelBuilder
         ]);
 
         return string.Join("\n", lines);
+    }
+
+    /// <summary>コレクション内重複検証が比べる、構成列 1 つの値の式</summary>
+    /// <remarks>
+    /// <para>
+    /// 除外した無制限バイナリ列は、取得すると null か空になる。その値で比べると、保存した行どうしが同じ値に見えるので、
+    /// 新規でない行の null か空は null と答える（null を含む組は比べない）。新規の行の値は、入力した値なので
+    /// そのまま比べる。
+    /// </para>
+    /// <para>
+    /// 新規でない行に値があるときは、<c>WithUnboundedBinary()</c> で読んだ値と入れ直した値を見分けられないので、
+    /// どちらも比べる（入れ直した値は、更新が書かずに断る）。
+    /// </para>
+    /// </remarks>
+    /// <param name="member">構成列の生成プロパティ</param>
+    /// <param name="editModelClassName">EditModel のクラス名</param>
+    /// <param name="options">生成オプション</param>
+    private static string EditModelConstraintValue(
+        CSharpPropertyModel member,
+        string editModelClassName,
+        CodeGenerationOptions options
+    )
+    {
+        var value = $"(({editModelClassName})model).{member.PropertyName}";
+
+        if (!options.ExcludeUnboundedBinaryColumns || !member.IsUnboundedBinary)
+        {
+            return value;
+        }
+
+        // 除外する列の型は byte[] か、それを包む値オブジェクト
+        var length = member.TypeName.TrimEnd('?') == "byte[]" ? "Length" : "Value.Length";
+
+        // 取得していない値は、比べる材料にしない
+        return $"model.IsAdded || {value} is {{ {length}: > 0 }} ? {value} : null";
     }
 
     /// <summary>DB 照合糖衣 <c>ValidateUniquenessAsync</c>（EditModel の現在値から Entity を組んで Repository へ問い合わせる）を構築する</summary>

@@ -54,6 +54,7 @@ internal enum ColumnValueSource
 /// <param name="ValueSource">値の作り方</param>
 /// <param name="HasOtherUnique">同じ表に、参照されない別の一意な列（int）を持つか</param>
 /// <param name="HasOtherComputed">同じ表に、別の計算列（int）を持つか</param>
+/// <param name="IsUniqueWithNote">同じ表の <c>note</c> の列（int・NULL を許す）と組んだ、複合の一意制約を持つか</param>
 internal sealed record ColumnRoleLevel(
     string Name,
     bool IsKey = false,
@@ -62,7 +63,8 @@ internal sealed record ColumnRoleLevel(
     ColumnReference Referenced = ColumnReference.None,
     ColumnValueSource ValueSource = ColumnValueSource.User,
     bool HasOtherUnique = false,
-    bool HasOtherComputed = false
+    bool HasOtherComputed = false,
+    bool IsUniqueWithNote = false
 );
 
 /// <summary>子の表がどの列を参照するか</summary>
@@ -391,6 +393,7 @@ internal static class ColumnRoleGrid
         new("key", IsKey: true),
         new("unique", IsUnique: true),
         new("unique-nullable", IsUnique: true, IsNullable: true),
+        new("unique-with-note", IsUniqueWithNote: true),
         new("key-referenced", IsKey: true, Referenced: ColumnReference.Same),
         new("unique-referenced", IsUnique: true, Referenced: ColumnReference.Same),
         new(
@@ -511,11 +514,16 @@ internal static class ColumnRoleGrid
         );
         value.IsIdentity = role.ValueSource == ColumnValueSource.Identity;
         value.IsComputed = role.ValueSource == ColumnValueSource.Computed;
-        AddColumn(parent, "note", numberType, isNullable: true);
+        var note = AddColumn(parent, "note", numberType, isNullable: true);
 
         if (role.IsUnique)
         {
             parent.UniqueConstraints.Add(new UniqueConstraint { ColumnIds = [value.Id] });
+        }
+
+        if (role.IsUniqueWithNote)
+        {
+            parent.UniqueConstraints.Add(new UniqueConstraint { ColumnIds = [value.Id, note.Id] });
         }
 
         var otherUnique =

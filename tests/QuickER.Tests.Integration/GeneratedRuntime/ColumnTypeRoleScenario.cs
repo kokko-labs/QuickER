@@ -72,11 +72,17 @@ internal sealed class ColumnTypeRoleScenario
     /// <summary>手順：更新</summary>
     public const string Update = "update";
 
+    /// <summary>手順：読み込んだ 2 行の一覧の検証</summary>
+    public const string EditModelStoredList = "editmodel-stored-list";
+
     /// <summary>手順：無制限バイナリの Stream の書き込み</summary>
     public const string StreamWrite = "stream-write";
 
     /// <summary>手順：無制限バイナリの Stream の読み取り</summary>
     public const string StreamRead = "stream-read";
+
+    /// <summary>手順：一意な無制限バイナリへ、別の行と同じ中身を Stream で書く</summary>
+    public const string StreamDuplicate = "stream-duplicate";
 
     /// <summary>手順：NULL の行の読み書き</summary>
     public const string NullRow = "null-row";
@@ -174,6 +180,11 @@ internal sealed class ColumnTypeRoleScenario
                 References,
                 () => CheckReferencesAsync(References, row, _holders, row.Entity)
             );
+            // 読み込んだ行のキーは、インメモリのストアの行とインスタンスを共有する
+            await StepAsync(
+                References,
+                () => CheckReferencesAsync(References, row, _holders, WithOwnKey(row))
+            );
         }
 
         await StepAsync(Uniqueness, CheckDuplicateUniquenessAsync);
@@ -185,7 +196,27 @@ internal sealed class ColumnTypeRoleScenario
         }
 
         await StepAsync(EditModelList, CheckEditModelList);
+
+        // 行を読めない組は、get の手順が報告する
+        if (_rows.Count == 2 && _problems.All(problem => problem.Step != Get))
+        {
+            await StepAsync(EditModelStoredList, CheckStoredEditModelListAsync);
+        }
+
         await StepAsync(Update, UpdateAsync);
+
+        // 全部の列を書く実装先では、読み込んだ行の空の値も、更新が書く入力した値
+        if (
+            _cell.Type.Name == ColumnRoleGrid.Unbounded
+            && !_traits.ExcludesUnbounded
+            && WritesValue
+            && _role.IsUnique
+            && _kids is null
+            && _rows.Count == 2
+        )
+        {
+            await StepAsync(Uniqueness, CheckEnteredEmptyUniquenessAsync);
+        }
 
         if (IsExcluded)
         {
@@ -201,6 +232,11 @@ internal sealed class ColumnTypeRoleScenario
             }
 
             await StepAsync(StreamRead, () => ReadStreamAsync(_rows[0], content));
+
+            if (WritesValue && _role.IsUnique && _rows.Count == 2)
+            {
+                await StepAsync(StreamDuplicate, () => WriteDuplicateStreamAsync(_rows[1]));
+            }
         }
 
         if (_role.IsNullable && WritesValue)
@@ -370,6 +406,63 @@ internal sealed class ColumnTypeRoleScenario
             Problem(
                 Uniqueness,
                 $"1 行目と同じ値の新しい行の重複が [{string.Join(" / ", found)}]（期待 [{string.Join(" / ", expected)}]）"
+            );
+        }
+
+        if (_role.IsUniqueWithNote)
+        {
+            await CheckCompositeUniquenessAsync(entity);
+        }
+    }
+
+    /// <summary>2 行目が持つ空の値を、読み込んだ 1 行目へ入れると、重複と答える（保存した値へ読み替えない）</summary>
+    private async Task CheckEnteredEmptyUniquenessAsync()
+    {
+        var other = (await ReadAsync(_rows[1]))!;
+        Assign(other, Value, Array.Empty<byte>());
+        await CallAsync(_holders, "UpdateAsync", other);
+
+        var entity = (await ReadAsync(_rows[0]))!;
+        Assign(entity, Value, Array.Empty<byte>());
+        var found = await ViolationsOfAsync(entity);
+
+        if (!found.SequenceEqual([Value]))
+        {
+            Problem(
+                Uniqueness,
+                $"2 行目と同じ空の値を入れた 1 行目の重複が [{string.Join(" / ", found)}]（期待 [{Value}]）"
+            );
+        }
+    }
+
+    /// <summary>複合の一意制約は、両方の列が同じ行だけを重複と答える（片方だけ同じ行は、読み込んだ行を直した形も含めて答えない）</summary>
+    /// <param name="sameValue">対象の列が 1 行目と同じ新しい行</param>
+    private async Task CheckCompositeUniquenessAsync(object sameValue)
+    {
+        Assign(sameValue, "Note", NoteOf(1));
+        var both = await ViolationsOfAsync(sameValue);
+
+        if (!both.SequenceEqual([$"{Value},Note"]))
+        {
+            Problem(
+                Uniqueness,
+                $"1 行目と両方の列が同じ新しい行の重複が [{string.Join(" / ", both)}]（期待 [{Value},Note]）"
+            );
+        }
+
+        if (_rows.Count < 2 || await ReadAsync(_rows[0]) is not { } read)
+        {
+            return;
+        }
+
+        Assign(read, "Note", NoteOf(2));
+        var noteOnly = await ViolationsOfAsync(read);
+
+        if (noteOnly.Count > 0)
+        {
+            Problem(
+                Uniqueness,
+                $"2 行目と note だけが同じ 1 行目を重複と答えた: {string.Join(" / ", noteOnly)}"
             );
         }
     }
@@ -546,6 +639,18 @@ internal sealed class ColumnTypeRoleScenario
             Problem(EditModelList, "一意な列が同じ値の新しい 2 行を通した");
         }
 
+        // 新しい行の空の値は、取得していない値ではなく入力した値
+        if (
+            IsExcluded
+            && WritesValue
+            && _role.IsUnique
+            && IsInEditModel
+            && NewList(Array.Empty<byte>(), Array.Empty<byte>()).Count == 0
+        )
+        {
+            Problem(EditModelList, "一意な列が空の新しい 2 行を通した");
+        }
+
         if (
             WritesValue
             && _role.IsNullable
@@ -569,13 +674,89 @@ internal sealed class ColumnTypeRoleScenario
 
         foreach (var (number, value) in new[] { (7, left), (8, right) })
         {
+            // 挿入する行の印（印の無い行は、保存した行とみなされる）
             var entity = NewHolder(number);
+            ((EntityBaseCore)entity).RowState = RowState.Added;
 
             if (WritesValue && value is not null)
             {
                 Assign(entity, Value, value);
             }
 
+            ((IList)list).Add(Invoke(mapper, "CreateEditModel", entity));
+        }
+
+        return (bool)Invoke(list, "Validate")!
+            ? []
+            :
+            [
+                .. ((IEnumerable)Invoke(list, "CollectErrors")!)
+                    .Cast<object>()
+                    .Select(error => $"{ProbeKit.Get(error, "Property")}"),
+            ];
+    }
+
+    /// <summary>
+    /// 読み込んだ 2 行の一覧は検証を通る（除外した列はどの行も同じ空に見えるので、一意な列では 2 行の値を同じと取り違えうる）
+    /// </summary>
+    private async Task CheckStoredEditModelListAsync()
+    {
+        var read = new List<object>();
+
+        foreach (var row in _rows)
+        {
+            read.Add((await ReadAsync(row))!);
+        }
+
+        if (StoredListErrors(read) is { Count: > 0 } errors)
+        {
+            Problem(
+                EditModelStoredList,
+                $"読み込んだだけの 2 行を断った: {string.Join(" / ", errors)}"
+            );
+        }
+
+        if (!IsExcluded || !_role.IsUnique)
+        {
+            return;
+        }
+
+        // 列を読む取得の行は値を持つので、違う値の 2 行は通り、同じ値の 2 行は通らない
+        var query = ProbeKit.Call(ProbeKit.Call(_holders, "Query")!, "WithUnboundedBinary")!;
+        var filled = ((IEnumerable)(await CallAsync(query, "ToListAsync"))!)
+            .Cast<object>()
+            .Where(entity => _rows.Any(row => Equals(Raw(entity, "RowNo"), row.Number)))
+            .ToList();
+
+        if (StoredListErrors(filled) is { Count: > 0 } filledErrors)
+        {
+            Problem(
+                EditModelStoredList,
+                $"列も読み込んだ、値の違う 2 行を断った: {string.Join(" / ", filledErrors)}"
+            );
+        }
+
+        var value = filled[0].GetType().GetProperty(Value)!;
+        value.SetValue(filled[1], value.GetValue(filled[0]));
+
+        if (value.GetValue(filled[0]) is not null && StoredListErrors(filled).Count == 0)
+        {
+            Problem(EditModelStoredList, "列も読み込んだ、値が同じ 2 行を通した");
+        }
+    }
+
+    /// <summary>読み込んだ行を画面の一覧へ足して検証したエラーのプロパティの名前</summary>
+    private List<string> StoredListErrors(IEnumerable<object> entities)
+    {
+        var mapper = Activator.CreateInstance(ProbeKit.Type(_assembly, "HolderMapper"))!;
+        var list = Activator.CreateInstance(
+            typeof(EditModelCollection<>).MakeGenericType(
+                ProbeKit.Type(_assembly, "HolderEditModel")
+            )
+        )!;
+
+        foreach (var entity in entities)
+        {
             ((IList)list).Add(Invoke(mapper, "CreateEditModel", entity));
         }
 
@@ -654,6 +835,38 @@ internal sealed class ColumnTypeRoleScenario
         }
 
         return content;
+    }
+
+    /// <summary>一意な列へ、1 行目が持つ中身を Stream で書くと一意制約が断り、行の中身は前のまま残る</summary>
+    /// <param name="row">書く行（2 行目）</param>
+    private async Task WriteDuplicateStreamAsync(StoredRow row)
+    {
+        using var stored = new MemoryStream();
+        await CallAsync(_holders, "ReadValAsync", KeyOf(_rows[0]), stored);
+        using var source = new MemoryStream(stored.ToArray());
+        var refusal = await Record.ExceptionAsync(() =>
+            CallAsync(_holders, "WriteValAsync", KeyOf(row), source)
+        );
+
+        if (refusal is null)
+        {
+            Problem(StreamDuplicate, "1 行目と同じ中身の書き込みが通った");
+        }
+        else if (!refusal.ToString().Contains("UNIQUE constraint", StringComparison.Ordinal))
+        {
+            Problem(StreamDuplicate, $"一意制約でない理由で断った: {refusal.Message}");
+        }
+
+        using var kept = new MemoryStream();
+        await CallAsync(_holders, "ReadValAsync", KeyOf(row), kept);
+
+        if (!kept.ToArray().SequenceEqual((byte[])row.Value!))
+        {
+            Problem(
+                StreamDuplicate,
+                $"書き込みの後の中身が {ColumnTypeRoleValues.Text(kept.ToArray())}（期待 {ColumnTypeRoleValues.Text(row.Value)}）"
+            );
+        }
     }
 
     /// <summary>除外した列を Stream で読む（書き込みが断られた後は、前の内容のまま）</summary>
@@ -770,6 +983,31 @@ internal sealed class ColumnTypeRoleScenario
         Assign(holder, name, _role.IsKey ? row.Value! : row.Number);
 
         return ProbeKit.Get(holder, name)!;
+    }
+
+    /// <summary>行の写し（キーは同じ値の、別のインスタンス。画面や通信から届いた行の形）</summary>
+    /// <remarks>列を 1 つずつ写す。JSON を通す複製は、動かない型を手順 <see cref="Clone"/> が別に見張る。</remarks>
+    private object WithOwnKey(StoredRow row)
+    {
+        var copy = Activator.CreateInstance(_entityType)!;
+
+        // 定義メタの属性は、中立の型で表せない列（rowversion・cidr）に付かないので、列の目印に使わない
+        foreach (var property in _entityType.GetProperties())
+        {
+            if (
+                property.DeclaringType == _entityType
+                && property.CanWrite
+                && !property.IsDefined(typeof(NavigationReferenceAttribute), inherit: true)
+            )
+            {
+                property.SetValue(copy, property.GetValue(row.Entity));
+            }
+        }
+
+        _entityType.GetProperty(_role.IsKey ? Value : "RowNo")!.SetValue(copy, KeyOf(row));
+        ((EntityBaseCore)copy).RowState = ((EntityBaseCore)row.Entity).RowState;
+
+        return copy;
     }
 
     private object? ValueOf(object target) => Raw(target, Value);

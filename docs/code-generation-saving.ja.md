@@ -835,6 +835,9 @@ Task<IReadOnlyList<UniquenessViolation>> CheckUniquenessAsync(
 | SQL Server の QuickER 版 Repository | SQL Server の UNIQUE 制約と同じく NULL を値として比べる。同じ構成列に NULL を持ち、ほかの構成列が等しい行は重複と報告し、このエンティティと同じく構成列がすべて NULL の行も重複と報告する |
 | SQLite の QuickER 版 Repository・EF Core・インメモリ | 照合から外す（SQLite をはじめ多くの DB は NULL の行を何行でも受け付ける）。EF Core は SQL Server でも外すので、EF Core では SQL Server が断る 2 行目の NULL を事前チェックが報告しない |
 
+取得していない除外列（[無制限バイナリ列の除外](code-generation-columns.ja.md)）が制約に入っているときは、保存した値を 1 回照会して比べます。
+EF Core はすべての列を読み書きするので、エンティティの値をそのまま比べます。
+
 図には一意制約を書き、DB 側ではそれを絞り込み付きの一意の索引（`WHERE col IS NOT NULL`）で作っている構成では、DB は NULL を何行でも受け付けるのに、SQL Server の QuickER 版 Repository は 2 行目の NULL を重複と報告します。
 DB 取込は真の UNIQUE 制約だけを読むので、取込がこの図を作ることはありません。
 
@@ -882,6 +885,8 @@ null 以外の結果はすべて戻り値のリストへ合流します。
 UNIQUE 制約を持つテーブルの EditModel は、その制約を生成コードでも宣言します（`EditModelUniquenessConstraint`＝制約名・構成プロパティ名・値のコンパイル済みアクセサの `static readonly` テーブルを `UniquenessConstraints` プロパティで公開）。
 `EditModelCollection<T>.Validate()` はこのテーブルを読み、要素どうしで重複した値を検出して、重複したグループの全要素の構成列バインディングプロパティへエラーを登録します（必須検証と同じくリフレクションは使いません）。
 値の組に `null` を含む場合はスキップし、削除対象（`RowState.Removed`）は比較から外します（DB 照合と同じ規則）。
+保存済みの行の除外列が空のときは、取得していない値とみなして比べません。
+EF Core 版で読み込んだ行の値を空に変えた重複は、ここでは見つからず、`CheckUniquenessAsync` と DB が見つけます。
 
 `EditModelCollection<T>` ではないルートの一覧には、同じヘルパを直接呼べます。
 
@@ -1075,6 +1080,8 @@ Task<IReadOnlyList<ForeignKeyReference>> CheckReferencesAsync(
 | NULL を持つ子の列 | その子の行は何も参照していないので数えない |
 | null を含む参照される値 | null を含む値の組を参照できる子の行は無いので、その外部キーを照会しない |
 | 自己参照の外部キー | エンティティ自身の行は数えない（行を削除すれば自分への参照も一緒に消える）。主キーが未設定の新しい行は何も除外しない |
+
+取得していない除外列が参照されるときは、保存した値を 1 回照会して確かめます。
 
 値の比べ方は保存先が決め、`CheckUniquenessAsync` と同じです。
 QuickER 版 Repository と EF Core は DB の `=`（照合順序・SQL Server の末尾の空白の無視）で比べ、インメモリは序数で比べます。

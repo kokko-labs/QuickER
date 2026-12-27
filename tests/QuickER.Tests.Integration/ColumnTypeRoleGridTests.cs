@@ -92,9 +92,12 @@ public sealed class ColumnTypeRoleGridTests
             );
     }
 
-    /// <summary>原因が名指す実装先のどれでも、普段の組の 1 つ以上に当たる（夜間だけに隠れない）</summary>
+    /// <summary>
+    /// 原因が名指す実装先のどれでも、普段の組の 1 つ以上に当たる（夜間だけに隠れない）。夜間だけの理由を書いた原因は、
+    /// 普段の組には 1 つも当たらず、夜間の組の 1 つ以上に当たる
+    /// </summary>
     [Fact(
-        DisplayName = "[ColumnTypeRole] 既知の失敗の原因は、名指す実装先のどれでも普段の組の 1 つ以上に当たる"
+        DisplayName = "[ColumnTypeRole] 既知の失敗の原因は、名指す実装先のどれでも普段の組の 1 つ以上に当たる（夜間だけの理由を書いた原因は、夜間の組だけに当たる）"
     )]
     public void KnownCauses_ApplyToSomeRegularCell()
     {
@@ -102,16 +105,23 @@ public sealed class ColumnTypeRoleGridTests
         {
             foreach (var target in cause.Targets)
             {
+                var name = $"{cause.Finding} × {target} の {string.Join(", ", cause.Steps)}";
+                var isNightlyOnly = cause.NightlyOnlyReason is not null;
+
                 ColumnTypeRoleCells
                     .Regular(target)
+                    .Any(cause.Applies)
                     .Should()
-                    .Contain(
-                        cell => cause.Applies(cell),
-                        "{0} × {1} の {2}",
-                        cause.Finding,
-                        target,
-                        string.Join(", ", cause.Steps)
-                    );
+                    .Be(!isNightlyOnly, "普段の組に当たるか：{0}", name);
+
+                if (isNightlyOnly)
+                {
+                    ColumnTypeRoleCells
+                        .Nightly(target)
+                        .Any(cause.Applies)
+                        .Should()
+                        .BeTrue("夜間の組に当たる：{0}", name);
+                }
             }
         }
     }

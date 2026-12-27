@@ -990,6 +990,10 @@ public sealed class BranchAxisLedgerTests
                 RuntimeTarget.AdoSqlite,
                 RuntimeTarget.EfCoreSqlite
             ),
+            [BranchAxisLedgerEntries.SqliteBinaryStream] = RunsOn(
+                SqliteBinaryStreamRows.Table.Select(row => row.Id),
+                RuntimeTarget.AdoSqlite
+            ),
             [BranchAxisLedgerEntries.SqlServerTextParameter] = RunsOn(
                 SqlServerTextParameterRows.Table.Select(row => row.Id),
                 RuntimeTarget.AdoSqlServer

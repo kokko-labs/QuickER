@@ -889,6 +889,10 @@ public static class ValuePoolUseDeclarations
             "読む口と値オブジェクトの有無を受け、値は口ごとに読み方が割れる境目（decimal の 15 桁・ulong の long の上限）の両側に固定し、値の端の水準を選ばない"
         ),
         ValuePoolSubject.NotReceiving(
+            "table:SqliteBinaryStream",
+            "行の番号の別名と同じ名前の列・表の形・列に入っている値の種類（blob・文字列・整数・実数）を受け、blob の中身は行を見分ける数バイトの代表の値（と、空・NULL・0 だけの同じ長さの並び）に固定し、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
             "table:SqlServerTextParameter",
             "文字列の列の型と、値が ASCII だけか・nvarchar の上限の 4,000 字を超えるかを受け、値はその 2 つの境目の両側に固定し、値の端の水準を選ばない"
         ),

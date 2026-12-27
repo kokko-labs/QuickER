@@ -75,6 +75,10 @@ internal static class RowBaselineTables
             // 列の値の読み書き（raw-sql の領域）
             BaselineTable.Of(BranchAxisLedgerEntries.SqliteColumnEdge, SqliteColumnEdgeRows.Table),
             BaselineTable.Of(
+                BranchAxisLedgerEntries.SqliteBinaryStream,
+                SqliteBinaryStreamRows.Table
+            ),
+            BaselineTable.Of(
                 BranchAxisLedgerEntries.SqlServerTextParameter,
                 SqlServerTextParameterRows.Table
             ),

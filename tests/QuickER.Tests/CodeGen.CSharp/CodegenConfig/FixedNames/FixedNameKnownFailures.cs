@@ -42,26 +42,7 @@ internal static class FixedNameKnownFailures
         ),
     ];
 
-    /// <summary>直す区切り：特別な列</summary>
-    private const string SpecialColumnsSlice = "区切り H（特別な列）";
-
-    /// <summary>rowid の別名の名前の列（<see cref="FixedNameRowIds"/>）の既知の失敗：製品が rowid を引く名前を、値の列が隠す</summary>
-    private static IEnumerable<KnownEntry> RowIdEntries =>
-        from entry in FixedNameRowIds.Cases
-        where !entry.IsKey && entry.Names.Contains("rowid", StringComparer.OrdinalIgnoreCase)
-        from step in FixedNameRowIds.Steps
-        select new KnownEntry(
-            "7CA1",
-            KnownKind.Pending,
-            SpecialColumnsSlice,
-            null,
-            entry.Id,
-            KnownMatch.ExactSignature,
-            step,
-            ReasonContains: "（期待 "
-        );
-
-    /// <summary>一覧（原因 × 当たる組と、rowid の別名の組）</summary>
+    /// <summary>一覧（原因 × 当たる組）</summary>
     /// <remarks>
     /// 1 つの組に原因が 2 つ当たるときは、先に書いた原因だけを載せる。先の原因だけが
     /// 直ると、断片が合わないか失敗が残るので赤になり、残りの原因へ書き直すことになる。
@@ -90,7 +71,6 @@ internal static class FixedNameKnownFailures
                         ReasonContains: cause.DetailContains
                     )
                 ).DistinctBy(entry => (entry.Scope, entry.Signature)),
-                .. RowIdEntries,
             ]
         )
     );

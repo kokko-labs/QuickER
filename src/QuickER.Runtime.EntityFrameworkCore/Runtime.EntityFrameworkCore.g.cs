@@ -6449,6 +6449,8 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     )
     {
         var constraints = UniquenessConstraints;
+
+        // The entity is checked as it is: EF Core fetches and writes every column, the unbounded binary ones included
         var violations = await UniquenessChecker
             .CheckAsync(
                 entity,

@@ -327,6 +327,160 @@ internal static partial class CodegenCases
                 """,
         };
 
+    /// <summary>除外した無制限バイナリの一意な列を外部キーが参照する図（通常の取得では、参照される値が行に無い）</summary>
+    private static ErDiagram ReferenceCheck_UnfetchedDiagram()
+    {
+        var owners = new Entity { TableName = "owners" };
+        ReferenceCheck_Column(owners, "owner_id", "INTEGER", nullable: false, key: true);
+        var payload = ReferenceCheck_Column(owners, "payload", "BLOB", nullable: false);
+        owners.UniqueConstraints.Add(
+            new UniqueConstraint { Name = "UQ_owners_payload", ColumnIds = [payload.Id] }
+        );
+        var kids = new Entity { TableName = "kids" };
+        ReferenceCheck_Column(kids, "kid_id", "INTEGER", nullable: false, key: true);
+        var link = ReferenceCheck_Column(kids, "owner_payload", "BLOB", nullable: false);
+
+        return new ErDiagram
+        {
+            TargetDbms = DialectNames.Sqlite,
+            Entities = [owners, kids],
+            Relationships =
+            [
+                ReferenceCheck_Relationship("FK_kids_owner", owners, kids, (payload, link)),
+            ],
+        };
+    }
+
+    /// <summary>利用者のコード：主キーの値オブジェクトに、同じ型どうしの等値の演算子を足す（基底の演算子と候補が 2 つになる）</summary>
+    private static GeneratedFile ReferenceCheck_KeyEqualitySource() =>
+        new()
+        {
+            FileName = "Manual.OwnerIdValue.cs",
+            Content = """
+                #nullable enable
+                #pragma warning disable CS0660, CS0661
+                namespace Test.Ns;
+
+                partial class OwnerIdValue
+                {
+                    public static bool operator ==(OwnerIdValue? left, OwnerIdValue? right) =>
+                        left is null ? right is null : left.Equals(right);
+
+                    public static bool operator !=(OwnerIdValue? left, OwnerIdValue? right) => !(left == right);
+                }
+                """,
+        };
+
+    /// <summary>
+    /// 読み込んだ行（除外した列は未取得）のキーを、同じ値の別のインスタンスへ替えても、参照する子を答える（SQLite とインメモリ）
+    /// </summary>
+    private static ExecCheck ReferenceCheck_UnfetchedRow() =>
+        new(
+            "unfetched-value-is-read-by-an-equal-key",
+            assembly =>
+            {
+                return ProbeKit.WithSqlite(
+                    assembly,
+                    ReferenceCheck_UnfetchedDiagram(),
+                    async (provider, _) =>
+                    {
+                        var store = ProbeKit.Create(ProbeKit.Type(assembly, "InMemoryDataStore"));
+                        var problems = new List<string>();
+
+                        foreach (
+                            var (name, owners, kids) in new[]
+                            {
+                                (
+                                    "SQLite",
+                                    provider.GetRequiredService(
+                                        ProbeKit.Type(assembly, "IOwnerRepository")
+                                    ),
+                                    provider.GetRequiredService(
+                                        ProbeKit.Type(assembly, "IKidRepository")
+                                    )
+                                ),
+                                (
+                                    "インメモリ",
+                                    ProbeKit.Create(
+                                        ProbeKit.Type(assembly, "InMemoryOwnerRepository"),
+                                        store,
+                                        null
+                                    ),
+                                    ProbeKit.Create(
+                                        ProbeKit.Type(assembly, "InMemoryKidRepository"),
+                                        store,
+                                        null
+                                    )
+                                ),
+                            }
+                        )
+                        {
+                            await CallAsync(
+                                owners,
+                                "InsertAsync",
+                                New("Owner", ("OwnerId", 1), ("Payload", new byte[] { 1, 2 }))
+                            );
+                            await CallAsync(
+                                kids,
+                                "InsertAsync",
+                                New("Kid", ("KidId", 1), ("OwnerPayload", new byte[] { 1, 2 }))
+                            );
+                            var row = (await CallAsync(owners, "GetByIdAsync", Key()))!;
+                            ProbeKit.Set(row, "OwnerId", Key());
+                            var found = (
+                                (IEnumerable)(await CallAsync(owners, "CheckReferencesAsync", row))!
+                            )
+                                .Cast<object>()
+                                .Select(reference => ProbeKit.Get(reference, "ConstraintName"))
+                                .ToList();
+
+                            if (!found.SequenceEqual(new object?[] { "FK_kids_owner" }))
+                            {
+                                problems.Add(
+                                    $"{name}: 参照が [{string.Join("; ", found)}]（期待 [FK_kids_owner]）"
+                                );
+                            }
+                        }
+
+                        return problems;
+                    }
+                );
+
+                object Key() =>
+                    ProbeKit.CallStatic(ProbeKit.Type(assembly, "OwnerIdValue"), "Create", 1L)!;
+
+                object New(string entity, params (string Property, object Value)[] values)
+                {
+                    var row = ProbeKit.Create(ProbeKit.Type(assembly, entity + "Entity"));
+
+                    foreach (var (property, value) in values)
+                    {
+                        var type = row.GetType().GetProperty(property)!.PropertyType;
+                        ProbeKit.Set(
+                            row,
+                            property,
+                            ProbeKit.CallStatic(
+                                type,
+                                "Create",
+                                value is int number ? (long)number : value
+                            )
+                        );
+                    }
+
+                    return row;
+                }
+
+                static async Task<object?> CallAsync(object target, string method, object argument)
+                {
+                    var task = (Task)
+                        ProbeKit.Call(target, method, argument, CancellationToken.None)!;
+                    await task;
+
+                    return task.GetType().GetProperty("Result")?.GetValue(task);
+                }
+            }
+        );
+
     /// <summary>生成物の実体を作る（<paramref name="values"/> は列名と値の組。null の値も書く）</summary>
     private static object ReferenceCheck_New(
         Assembly assembly,
@@ -792,6 +946,19 @@ internal static partial class CodegenCases
                         )
                     ),
                 ]
+            ),
+            ReferenceCheckRow(
+                "exec-reference-check-unfetched-value-with-user-key-equality",
+                "取得していない除外列を参照する外部キーは、保存した値を主キーで引いて数える（主キーの値オブジェクトに利用者が自分の == を足し、行のキーが別のインスタンスでも）",
+                ReferenceCheck_UnfetchedDiagram,
+                ReferenceCheck_Options() with
+                {
+                    GenerateValueObjects = true,
+                    GenerateInMemoryRepositories = true,
+                    ExcludeUnboundedBinaryColumns = true,
+                },
+                extraSources: [ReferenceCheck_KeyEqualitySource()],
+                exec: [ReferenceCheck_UnfetchedRow()]
             ),
             ReferenceCheckRow(
                 "exec-reference-check-sqlite-custom-hook-follows-diagram-checks",
