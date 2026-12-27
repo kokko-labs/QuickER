@@ -12,6 +12,7 @@
 - 静的な規則を足す・直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`
 - 生成器に形・水準・乱数の列を足す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md` → 網羅の行は `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`、網羅しない組の照合と形の種の選び直しは `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.rows.md`
 - 能力の組の網と関係・実 DB の突き合わせ・決定的な行・網羅の行を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`
+- 途中で断られた同期が制約・値を失う形（規則 L1〜L3・行列・文だけを流す行）を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`
 - 不具合の受け入れの期待の行を足す・形の行と来歴の行・実 DB の段・表明・照合・普段の種の数を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.rows.md`
 - 同期計画の製品の規則：`src/QuickER.Provider/CLAUDE.md` の「読む順」
 
@@ -25,6 +26,10 @@
 ### 能力の組の網
 - **能力の組の網は、計画が外した項目を最初から選ばずに計画を作り直しても、新しく外れる項目が無く同期スクリプトが同じこと（関係 N3＝除外の不動点）を表明する。除外の連鎖の形は生成器の 9 本目の乱数の列が組み、起きた形を網で必須にする**：外すと、除外を周の外へ出す退行のうち、静的な規則が判定しない SQLite の形と、予告の警告があって静的な規則が通す Oracle の形が、種からは赤にならない（期待の行とソースの規則だけが残る）。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」
 - **同期計画のテストが読むセクションと差分の項目の形（`plan.Sections`）は、計画の文の並びから導くテスト側の写し（`SyncPlanSections`）で、文を落とさない**：写しが文を落とすか取り違えると、期待の行・静的な規則が計画の一部を見ないまま緑になる。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」
+
+### 同期の消失
+- **外してから付け直すまでの間に「通る」と言い切れない文があれば、計画がその制約を名指しする（規則 L1）。文ごとの答えは理由の名前を持ち、組の全部に文だけを流す行が在る。「必ず断られる」で走査を打ち切るのは、実 DB で断られたと記録した組だけ**：読みだけの見立てを「通る」や打ち切りに使うと、途中で断られた同期で消えたまま残る制約を見逃す。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「規則 L1〜L3」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「文ごとの答えの一覧（SyncPassingStatements）」
+- **文だけを流す行は、計画が作らない文（製品が計画から外す変更）の答えも確かめ、実 DB の答えは記録と照合する。型の綴りは、列の変更・列の追加・表の作成の 3 つの文で書く**：計画の側だけを見ると、範囲の外から参照されるキーの削除の答えが誤っても赤にならず、1 つの文だけで綴りを見ると、ほかの文の見落としが残る。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「文だけを流す行（SyncStatementRows）」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「行列の組を実 DB で同期する段（SyncLossReplay）」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「行列と型の綴りの総当たり」
 
 ### 実 DB の突き合わせ
 - **実 DB の総当たりも静的な規則を計画に当て、失敗を予言したのにコミットしたら違反にする。予言して断られた・予言せずに断られたは注に記録する**：予言したのにコミットするのは、規則か計画の読み方の誤り。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「実 DB の突き合わせ」

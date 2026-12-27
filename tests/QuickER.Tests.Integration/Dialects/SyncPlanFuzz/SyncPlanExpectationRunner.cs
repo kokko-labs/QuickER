@@ -19,11 +19,13 @@ internal static class SyncPlanExpectationRunner
     /// <param name="onStepPlan">
     /// 計画を作った能力ごとに 1 回呼ぶ（関係 N4 の結果。計画を文で表せずに掛けなかったら、その理由を持つ）
     /// </param>
+    /// <param name="onLoss">途中で断られたときに知らされずに失われうる形（<see cref="SyncPlanLossRules"/>）ごとに呼ぶ</param>
     public static IReadOnlyList<string> Run(
         ScenarioRow<SyncPlanExpectationInput> row,
         IEnumerable<string>? capabilities = null,
         IReadOnlyDictionary<string, string>? scopeAlias = null,
-        Action<SyncPlanCapabilityNetRunner.StepPlanResult>? onStepPlan = null
+        Action<SyncPlanCapabilityNetRunner.StepPlanResult>? onStepPlan = null,
+        Action<SyncLoss>? onLoss = null
     )
     {
         var input = row.Input;
@@ -33,7 +35,7 @@ internal static class SyncPlanExpectationRunner
 
         foreach (var key in capabilities ?? input.Capabilities)
         {
-            var facets = Project(input, key, problems, onStepPlan);
+            var facets = Project(input, key, problems, onStepPlan, onLoss);
             projections.Add((key, facets));
             var scope =
                 scopeAlias is not null && scopeAlias.TryGetValue(key, out var aliased)
@@ -100,7 +102,8 @@ internal static class SyncPlanExpectationRunner
         SyncPlanExpectationInput input,
         string key,
         List<string> problems,
-        Action<SyncPlanCapabilityNetRunner.StepPlanResult>? onStepPlan
+        Action<SyncPlanCapabilityNetRunner.StepPlanResult>? onStepPlan,
+        Action<SyncLoss>? onLoss
     )
     {
         var facets = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -224,6 +227,33 @@ internal static class SyncPlanExpectationRunner
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 problems.Add($"[{key}] script threw: {Describe(ex)}");
+            }
+
+            if (onLoss is not null)
+            {
+                try
+                {
+                    foreach (
+                        var loss in SyncPlanLossRules.Evaluate(
+                            key,
+                            world.Live.Entities,
+                            world.Live.Relationships,
+                            plan,
+                            SyncLossFacts.FromImport(
+                                world.Live.Entities,
+                                world.Live.UnimportedIndexes,
+                                world.Live.HiddenConstraints
+                            )
+                        )
+                    )
+                    {
+                        onLoss(loss);
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    problems.Add($"[{key}] loss rules threw: {Describe(ex)}");
+                }
             }
 
             try

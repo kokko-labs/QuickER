@@ -5,6 +5,7 @@ using QuickER.Tests.Integration;
 using QuickER.Tests.Mcp.Tools;
 using QuickER.Tests.Provider;
 using QuickER.Tests.TestSupport.Engines;
+using QuickER.Tests.TestSupport.Guards;
 
 namespace QuickER.Tests.TestSupport;
 
@@ -62,6 +63,24 @@ public sealed class BranchAxisLedgerGuardTests
                 BranchAxisLedgerEntries.Areas,
                 [.. NotGeneratedGuardTests.Found.Select(found => found.Declaration)]
             )
+        );
+
+    [Fact(
+        DisplayName = "[台帳] 否定の答えの証拠が名指すソースの規則は実在する（行の証拠は Integration が照らす）"
+    )]
+    public void Evidence_NamesSourceRules() =>
+        NotGeneratedGuard.Verify(
+            "分岐の軸の台帳の証拠が、実在するソースの規則を指していない",
+            [
+                .. ClaimEvidence.Problems(
+                    BranchAxisLedgerEntries.Items,
+                    evidence =>
+                        evidence.Table != ClaimEvidence.SourceRuleTable
+                        || SourceRules.All.Any(rule => rule.Id == evidence.RowId)
+                            ? null
+                            : $"証拠 {evidence} の規則が無い"
+                ),
+            ]
         );
 
     [Fact(

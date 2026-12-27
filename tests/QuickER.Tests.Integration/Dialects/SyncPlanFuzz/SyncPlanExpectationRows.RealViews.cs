@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using QuickER.Dialects;
+using QuickER.Model;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
@@ -14,10 +15,11 @@ internal static partial class SyncPlanExpectationRows
     private static int RealViewRowCount(string dialect) =>
         dialect switch
         {
-            DialectNames.SqlServer => 8,
-            DialectNames.PostgreSql => 6,
+            DialectNames.SqlServer => 9,
+            DialectNames.PostgreSql => 7,
             DialectNames.MySql => 6,
             DialectNames.Oracle => 6,
+            DialectNames.Sqlite => 1,
             _ => 0,
         };
 
@@ -211,6 +213,45 @@ internal static partial class SyncPlanExpectationRows
                     }
                 )
             ),
+            // 作る表と同じ名前のビュー：どれも断って巻き戻すので、作り直しの途中の外部キーも元のまま残る（文ごとに確定する MySQL・Oracle は、
+            // 外部キーが消えたまま残る。その 2 方言は SyncLossReplay が流す）
+            .. RollingBackDialects.Select(d =>
+                ViewRow(
+                    d,
+                    "named-like-new-table",
+                    "作る表と同じ名前のビュー（と、参照アクションを変える外部キーの作り直し）",
+                    [NoteViewBesideForeignKey(d)],
+                    s =>
+                    {
+                        s.Relationships.Single().OnDelete = ForeignKeyReferentialAction.Cascade;
+                        s.Table(
+                            "vo_v_note",
+                            ExpectationSchema.Pk("id", RealCrossDialectScenarios.IntType(d))
+                        );
+                    },
+                    "モデルの外の物：作る表と同じ名前のビュー（図に無い）が在ると、DB が表の作成を断る（計画はビューを見ない）",
+                    e =>
+                        ExpectRefusedAndRolledBack(
+                            e,
+                            // 1 行の文なので、実行器が付ける見出し（表示の言語で変わる）まで同じ行に入る
+                            RealPostgreSqlScenarios.RolledBack(
+                                d switch
+                                {
+                                    DialectNames.PostgreSql =>
+                                        "42P07: relation \"vo_v_note\" already exists",
+                                    DialectNames.SqlServer =>
+                                        "There is already an object named 'vo_v_note' in the database.",
+                                    _ => "*vo_v_note*",
+                                }
+                            ),
+                            "vo_v_note",
+                            "1 note=a"
+                        )
+                ) with
+                {
+                    Tag = NamedLikeNewTableTag(d),
+                }
+            ),
             // SQL Server の WITH SCHEMABINDING のビューは、読む列の削除も型の変更も断る（同期は巻き戻る）
             ViewRow(
                 DialectNames.SqlServer,
@@ -257,6 +298,42 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>列 id・note を読むビュー vo_v_note</summary>
     private static (string Name, string Create) NoteView(string dialect) =>
         ("vo_v_note", ViewSelect(dialect, "vo_v_note", "\"id\", \"note\"", "vo_item"));
+
+    /// <summary>同期を 1 つのトランザクションで流し、断られると全部を巻き戻す方言</summary>
+    private static string[] RollingBackDialects =>
+        [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Sqlite];
+
+    /// <summary>作る表と同じ名前のビューの行の札</summary>
+    private static RowTag NamedLikeNewTableTag(string dialect) =>
+        AllDialects
+            .Where(other => other != dialect)
+            .Aggregate(
+                RowTag.Ledger(BranchAxisLedgerEntries.ObjectNameTakenItem),
+                (tag, other) =>
+                    tag.Except(
+                        other,
+                        RollingBackDialects.Contains(other)
+                            ? $"期待の文が違うので別の行 realdb-view-{ViewDialectTag(other)}-named-like-new-table が受ける"
+                            : "文ごとに確定するので外部キーが消えたまま残る。SyncLossReplay の水準 ViewNamedLikeNewTable が実 DB で流す"
+                    )
+            );
+
+    /// <summary>vo_other から vo_item への外部キーと、列 id・note を読むビュー vo_v_note</summary>
+    private static (string Name, string Create) NoteViewBesideForeignKey(string dialect)
+    {
+        string Q(string identifier) => RealCrossDialectScenarios.Quote(dialect, identifier);
+        var (name, create) = NoteView(dialect);
+        // SQL Server の CREATE VIEW は、バッチの最初の文でなければならない
+        var separator = dialect == DialectNames.SqlServer ? "\nGO\n" : "\n";
+        var foreignKey =
+            $"CONSTRAINT {Q("fk_vo")} FOREIGN KEY ({Q("id")}) REFERENCES {Q("vo_item")} ({Q("id")})";
+        // SQLite は在る表へ外部キーを足せないので、空の vo_other を作り直す
+        var add =
+            dialect == DialectNames.Sqlite
+                ? $"DROP TABLE {Q("vo_other")};\nCREATE TABLE {Q("vo_other")} ({Q("id")} {RealCrossDialectScenarios.IntType(dialect)} NOT NULL, CONSTRAINT {Q("PK_vo_other")} PRIMARY KEY ({Q("id")}), {foreignKey});"
+                : $"ALTER TABLE {Q("vo_other")} ADD {foreignKey};";
+        return (name, add + separator + create);
+    }
 
     /// <summary>SELECT * のビュー vo_v_all</summary>
     private static (string Name, string Create) StarView(string dialect) =>
@@ -410,6 +487,7 @@ internal static partial class SyncPlanExpectationRows
             DialectNames.PostgreSql => "pg",
             DialectNames.MySql => "mysql",
             DialectNames.Oracle => "oracle",
+            DialectNames.Sqlite => "sqlite",
             _ => throw new ArgumentOutOfRangeException(nameof(dialect), dialect, null),
         };
 

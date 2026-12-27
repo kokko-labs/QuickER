@@ -104,6 +104,13 @@ public sealed record LevelReason(
     /// <param name="scope">根拠の範囲</param>
     public LevelReason Within(EvidenceScope scope) => this with { Scope = scope };
 
+    /// <summary>理由の証拠（流した行か、ソースの規則。照合は <see cref="ClaimEvidence"/>）</summary>
+    public IReadOnlyList<RowRef> Evidence { get; init; } = [];
+
+    /// <summary>証拠を持つ理由</summary>
+    /// <param name="evidence">流した行か、ソースの規則</param>
+    public LevelReason ProvedBy(params RowRef[] evidence) => this with { Evidence = evidence };
+
     /// <summary>理由の形の問題（理由の空と曖昧・Pending の区切りの空・Accepted の区切り・Pending の作らない形の宣言）</summary>
     public IEnumerable<string> Problems()
     {
@@ -217,6 +224,9 @@ public sealed record StandardAxisArea(
     /// 否定の主張の根拠の範囲を照らす範囲の全体（既定値なし。書き忘れは <see cref="EvidenceScopes.ClaimProblems"/> が名指す）
     /// </summary>
     public ScopeUniverse? Universe { get; init; }
+
+    /// <summary>否定の答えに証拠（流した行か、ソースの規則）を求める領域か（<see cref="ClaimEvidence"/>）</summary>
+    public bool RequiresEvidence { get; init; }
 }
 
 /// <summary>交差させる答えで入れる水準</summary>
@@ -331,6 +341,13 @@ public sealed record AxisAnswer(
 
     /// <summary>部分だけ関係ない答えか（<see cref="IrrelevantWithin"/>。関係ない答えと同じく交差させない）</summary>
     public bool Within { get; init; }
+
+    /// <summary>関係ない答えの証拠（流した行か、ソースの規則。照合は <see cref="ClaimEvidence"/>）</summary>
+    public IReadOnlyList<RowRef> Evidence { get; init; } = [];
+
+    /// <summary>証拠を持つ関係ない答え</summary>
+    /// <param name="evidence">流した行か、ソースの規則</param>
+    public AxisAnswer ProvedBy(params RowRef[] evidence) => this with { Evidence = evidence };
 
     /// <summary>
     /// 範囲の軸に交差させる（入れる・入れない水準は書かない。結び済みは結びの水準が出る方言・実装先と

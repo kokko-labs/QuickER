@@ -623,6 +623,15 @@ internal static class SyncPlanCapabilityNetRunner
             unmodeledNames: context.UnmodeledConstraintNames
         );
         outcome.Violations.AddRange(verdict.Violations);
+        outcome.Losses.AddRange(
+            SyncPlanLossRules.Evaluate(
+                dialect.Name,
+                before.Entities,
+                before.Relationships,
+                plan,
+                SyncLossFacts.FromImport(before.Entities, defaults: before.ColumnDefaults)
+            )
+        );
         outcome.Violations.AddRange(
             SyncPlanTableQualification.Problems(dialect.Name, outcome.Script, before.Entities, plan)
         );
@@ -2451,10 +2460,23 @@ public abstract class SyncPlanCapabilityNetTestsBase
         {
             var rows = SyncPlanExpectationRows.ForDialect(dialect.Name).ToList();
             var stepPlans = new List<SyncPlanCapabilityNetRunner.StepPlanResult>();
+            var losses = new List<(string Id, SyncLoss Loss)>();
             var problems = rows.SelectMany(row =>
-                    SyncPlanExpectationRunner.Run(row, [dialect.Name], onStepPlan: stepPlans.Add)
+                    SyncPlanExpectationRunner.Run(
+                        row,
+                        [dialect.Name],
+                        onStepPlan: stepPlans.Add,
+                        onLoss: loss => losses.Add((row.Id, loss))
+                    )
                 )
                 .ToList();
+            var lossSource = SyncLossKnownFailures.Expectations(dialect.Name);
+            problems.AddRange(
+                SyncLossKnownFailures.Problems(
+                    lossSource,
+                    SyncLossKnownFailures.Observe(lossSource, losses)
+                )
+            );
             TestContext.Current.TestOutputHelper?.WriteLine(
                 $"{dialect.Name}: expectation rows {rows.Count}, problems {problems.Count}"
             );
@@ -2770,6 +2792,16 @@ public abstract class SyncPlanCapabilityNetTestsBase
             }
         }
 
+        // 途中で断られたときに知らされずに失われうる形（L1〜L3）。決定的な行・網羅の行は、流したときだけ照合する
+        problems.AddRange(LossProblems(dialect.Name, outcomes, plan));
+
+        if (!plan.IsSingle)
+        {
+            problems.AddRange(
+                LossProblems(dialect.Name, [.. scenarioOutcomes, .. coverageOutcomes], null)
+            );
+        }
+
         // 網羅しない組の照合も、種の結果・行・必須の形の問題と並べて 1 つの失敗にする（どちらの赤ももう一方を隠さない）。
         // 一覧の宣言の誤りは集めずにそのまま投げる
         if (!plan.IsSingle)
@@ -2788,6 +2820,28 @@ public abstract class SyncPlanCapabilityNetTestsBase
         {
             throw new XunitException(string.Join("\n\n", problems));
         }
+    }
+
+    /// <summary>L1〜L3 の結果を既知の失敗と照合する（<paramref name="seeds"/> が null なら決定的な行）</summary>
+    private static IReadOnlyList<string> LossProblems(
+        string dialect,
+        IReadOnlyList<FuzzSeedOutcome> outcomes,
+        SeedPlan? seeds
+    )
+    {
+        var source = seeds is null
+            ? SyncLossKnownFailures.Rows(dialect)
+            : SyncLossKnownFailures.Seeds(dialect);
+        var losses = outcomes.SelectMany(o =>
+            o.Losses.Select(loss =>
+                (o.ScenarioId ?? o.Seed.ToString(CultureInfo.InvariantCulture), loss)
+            )
+        );
+        return SyncLossKnownFailures.Problems(
+            source,
+            SyncLossKnownFailures.Observe(source, losses),
+            seeds
+        );
     }
 
     /// <summary>1 ケースを流し、予期しない例外はそのケースの違反にする</summary>

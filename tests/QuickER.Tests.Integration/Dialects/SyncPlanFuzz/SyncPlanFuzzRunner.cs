@@ -54,6 +54,9 @@ internal sealed class FuzzSeedOutcome
     /// <summary>計画の警告の種類</summary>
     public List<string> Warnings { get; } = [];
 
+    /// <summary>途中で断られたときに知らされずに失われうる形（<see cref="SyncPlanLossRules"/>。能力の組の網だけが埋める）</summary>
+    public List<SyncLoss> Losses { get; } = [];
+
     /// <summary>破れた表明（空なら合格）</summary>
     public List<string> Violations { get; } = [];
 
@@ -528,6 +531,14 @@ internal static class SyncPlanFuzzRunner
                         capabilities,
                         IsDeclaredDataFailure(result, liveSchema.DataFailures, statementwise: true)
                     )
+                );
+            }
+
+            // 表明 1d: DDL を全部取り消せる方言では、失敗した同期は DB を何も変えない
+            if (capabilities.TransactionalDdl)
+            {
+                outcome.Violations.AddRange(
+                    ChangesAfterRollback(before, failedState, capabilities)
                 );
             }
 
@@ -2489,6 +2500,28 @@ internal static class SyncPlanFuzzRunner
             }
         }
     }
+
+    /// <summary>違反の文の頭（表明 1d の、取り消したはずの変更）</summary>
+    public const string ChangedAfterRollbackPrefix = "failed sync changed the database:";
+
+    /// <summary>
+    /// 表明 1d（DDL を全部取り消せる方言では、失敗した同期は DB を何も変えない）：同期の前と失敗の後の取込の結果の差分と、列の既定値の違い
+    /// </summary>
+    internal static IEnumerable<string> ChangesAfterRollback(
+        SchemaImportResult before,
+        SchemaImportResult after,
+        SyncDialectCapabilities capabilities
+    ) =>
+        new SchemaDiffService()
+            .Compute(
+                before.Entities,
+                before.Relationships,
+                after.Entities,
+                after.Relationships,
+                capabilities
+            )
+            .Items.Select(i => $"{ChangedAfterRollbackPrefix} {i.Kind}: {i.Description}")
+            .Concat(ColumnDefaultChanges(before, after, [], []));
 
     /// <summary>違反の文の頭（表明 5c の列の既定値）</summary>
     public const string ColumnDefaultChangedPrefix = "column default changed:";

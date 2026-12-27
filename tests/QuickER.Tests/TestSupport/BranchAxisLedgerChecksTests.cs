@@ -1567,6 +1567,142 @@ public sealed class BranchAxisLedgerChecksTests
         forged.Kept.Should().NotContainKey("unknown-kind");
     }
 
+    /// <summary>自己検査で流したことにする行</summary>
+    private static readonly RowRef RanRow = new("Rows", "ran");
+
+    /// <summary>証拠の点検の行（答え・証拠を求める領域か・写しに要る主張の行・証拠の問題）</summary>
+    private static readonly Dictionary<
+        string,
+        (AxisAnswer Data, bool Requires, string? Claim, string? Problem)
+    > EvidenceRows = new(StringComparer.Ordinal)
+    {
+        ["evidence-irrelevant-missing"] = (
+            AxisAnswer.Irrelevant("data", Reason, FullScope()),
+            true,
+            "ledger/item/data",
+            null
+        ),
+        ["evidence-irrelevant-written"] = (
+            AxisAnswer.Irrelevant("data", Reason, FullScope()).ProvedBy(RanRow),
+            true,
+            null,
+            null
+        ),
+        ["evidence-within-missing"] = (
+            AxisAnswer.IrrelevantWithin("data", Reason, PartialScope()),
+            true,
+            "ledger/item/data",
+            null
+        ),
+        ["evidence-accepted-level-missing"] = (
+            DataCross(excluded: [Out("c", AcceptedLevel())]),
+            true,
+            "ledger/item/data/c",
+            null
+        ),
+        ["evidence-accepted-level-written"] = (
+            DataCross(excluded: [Out("c", AcceptedLevel().ProvedBy(RanRow))]),
+            true,
+            null,
+            null
+        ),
+        ["evidence-pending-level"] = (DataCross(), true, null, null),
+        ["evidence-area-does-not-require"] = (
+            AxisAnswer.Irrelevant("data", Reason, FullScope()),
+            false,
+            null,
+            null
+        ),
+        ["evidence-on-crossing-answer"] = (
+            DataCross().ProvedBy(RanRow),
+            true,
+            null,
+            "item/data: 交差させる答えは証拠を持たない"
+        ),
+        ["evidence-on-pending"] = (
+            DataCross(
+                excluded:
+                [
+                    Out(
+                        "c",
+                        LevelReason
+                            .Pending(Slice, "後の区切りで生成器に足す水準（自己検査）")
+                            .ProvedBy(RanRow)
+                    ),
+                ]
+            ),
+            true,
+            null,
+            "item/data/c: Pending は証拠を持たない"
+        ),
+        ["evidence-duplicate"] = (
+            AxisAnswer.Irrelevant("data", Reason, FullScope()).ProvedBy(RanRow, RanRow),
+            true,
+            null,
+            "が重複している"
+        ),
+        ["evidence-unknown-row"] = (
+            AxisAnswer.Irrelevant("data", Reason, FullScope()).ProvedBy(new RowRef("Rows", "gone")),
+            true,
+            null,
+            "流した行に無い"
+        ),
+    };
+
+    /// <summary>範囲を書いた Accepted の入れない理由（証拠なし）</summary>
+    private static LevelReason AcceptedLevel() =>
+        LevelReason.Accepted("製品の事実で関係しない（自己検査）").Within(FullScope());
+
+    public static TheoryData<string> EvidenceLabels => [.. EvidenceRows.Keys];
+
+    [Theory(
+        DisplayName = "[証拠] 証拠を求める領域の否定の答えは証拠か写しの行を要し、書いた証拠は流した行を名指す"
+    )]
+    [MemberData(nameof(EvidenceLabels))]
+    public void ClaimEvidence_ReportsMissingAndBrokenEvidence(string label)
+    {
+        var (data, requires, claim, problem) = EvidenceRows[label];
+        IReadOnlyList<BranchAxisItem> items = [WithData(data)];
+        IReadOnlyList<StandardAxisArea> areas =
+        [
+            ScopedAreas[0] with
+            {
+                RequiresEvidence = requires,
+            },
+        ];
+        var claims = EvidenceScopes
+            .UnscopedClaims(items, areas, [])
+            .Where(found => found.Kind == ScopeClaimKinds.Unevidenced)
+            .ToList();
+        var problems = ClaimEvidence
+            .Problems(
+                items,
+                evidence => evidence == RanRow ? null : $"証拠 {evidence} は流した行に無い"
+            )
+            .ToList();
+
+        // 証拠の無い答えは、写しに無ければ赤になり、書き直しは行を足さない
+        claims
+            .Select(found => found.Key.Split('#')[0])
+            .Should()
+            .Equal(claim is null ? [] : new[] { claim });
+        var added = EvidenceScopes.CheckBaseline(
+            claims,
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
+        );
+        added.Problems.Should().HaveCount(claims.Count);
+        added.Kept.Values.SelectMany(lines => lines).Should().BeEmpty();
+
+        if (problem is null)
+        {
+            problems.Should().BeEmpty();
+        }
+        else
+        {
+            problems.Should().ContainSingle().Which.Should().Contain(problem);
+        }
+    }
+
     private static BranchAxisCandidate Candidate(
         string id = "candidate",
         string commit = "0123abc",

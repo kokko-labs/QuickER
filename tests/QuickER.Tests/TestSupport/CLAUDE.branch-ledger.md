@@ -122,8 +122,8 @@
 
 - 軸を後から足すと、既存の項目は答えが無くて赤になる。後から足した軸は答える区切りの名前（`StandardAxis.UncheckedIn`）を持ち、答えの無い（項目, 軸）を未点検として許す。許すのは、減るだけの写し `scope-baseline.json` の種類 unchecked の行（`unchecked/{項目}/{軸}`・理由を持たないので指紋なし）にあるものだけ。新しい項目は写しに行を足せないので、足した軸にも答える。既存の項目が答えると写しの行が当たらなくなって赤になり、書き直しで落とす。
   - 答えの無い組を集めるのは `BranchAxisLedgerChecks.UncheckedAnswers` の 1 か所で、Pending の一覧（水準の欄は「未点検」・区切りは `UncheckedIn`）と写しの行が共有する。`UncheckedIn` が空白の軸は赤（答えの無い項目も赤）。
-  - 未点検の行は写しを最初に作るときだけ足した（テストの出力の「写しに無い主張: unchecked …」の行をまとめ、書き直しの手順で書式を正規化）。以後は書き直しも手でも足さない。
-  - 今の未点検の軸は、値の束縛の書き手・否定と短絡・構成の既定・ドライバ、同期の計画の向きと位置、同期のエンジンの行の出どころ、SQLite の判定の文ごとの表のオプション（答える区切りは宣言の `UncheckedIn`）。
+  - 未点検の行を手で足すのは、軸を足すときの 1 回だけ（いま在る項目の、足した軸の分だけ。数を報告に書く）。
+  - 今の未点検の軸は、宣言の `UncheckedIn` を持つ軸（答える区切りもそこに書く）。
   - 値の束縛のドライバの軸が問うのは、直した分岐が読むドライバの性質（パラメータの型の推定・接続のイベントなど）。実装先の軸（範囲の軸）の答えはこの軸の答えにならない（実装先を全部入れても、ドライバの性質の水準を 1 つも照らさない）。答える区切りは、直した分岐が読むドライバの性質を水準として選ぶ。
 - 台帳より前の修正の隣の枝は、候補（`BranchAxisLedgerCandidates.All`・`BranchAxisCandidate`＝Id・コミット・領域・隣の枝の文・きっかけの指摘）に覚える。候補は標準の軸に答えず、照らす先も持たない。修正の区切りが台帳の項目にしたら候補を消す。
   - 置き場所は Integration の直下の `BranchAxisLedgerCandidates.cs`（純粋なデータ）。台帳の宣言と同じく QuickER.Tests へ逆向きにリンクし、CLAUDE.md の照合の行 Id の本文から名前で外す（`BranchAxisLedgerChecks.IsDeclarationFileName`）。
@@ -141,7 +141,7 @@
   - 覆わない箱の理由は Pending だけ（後の区切りで確かめる）。関係ない答え（`AxisAnswer.Irrelevant`）と Accepted の理由は覆わない箱を持てない。部分だけ関係ない答え（`AxisAnswer.IrrelevantWithin`）は覆わない箱を 1 つ以上持つ。交差させる答えは範囲を持たない。
   - 範囲を書ける主張：関係ない答え・入れない水準の理由・照らす範囲に入れない名前の理由・軸の水準の作らない理由（`LevelReason.Within`）・作らない形（`NotGeneratedShape.Within`。宣言が領域を持つときだけ）。
   - 覆わない箱は Pending の一覧（`BranchAxisLedgerChecks.Pendings`）に、水準の欄を「範囲 箱」にして並ぶ。
-- 範囲を書いていない主張は、減るだけの写し `tests/QuickER.Tests/scope-baseline.json`（eol=lf）にだけ置ける。行は種類（irrelevant・excluded・range・level-def・not-generated・unchecked）ごとに `Id#指紋`（指紋は理由の SHA-256 の先頭 8 桁。unchecked は理由を持たないので Id だけ＝「後から足した軸の未点検と台帳より前の候補」）。照合は両方向に厳しい：写しに無い範囲の無い主張（新しい主張・理由を書き直した主張）は赤、写しの行に当たる主張が無ければ赤。
+- 範囲を書いていない主張は、減るだけの写し `tests/QuickER.Tests/scope-baseline.json`（eol=lf）にだけ置ける。行は種類（irrelevant・excluded・range・level-def・not-generated・unchecked・unevidenced）ごとに `Id#指紋`（指紋は理由の SHA-256 の先頭 8 桁。unchecked は理由を持たないので Id だけ＝「後から足した軸の未点検と台帳より前の候補」）。照合は両方向に厳しい：写しに無い範囲の無い主張（新しい主張・理由を書き直した主張）は赤、写しの行に当たる主張が無ければ赤。
   - 書き直し（`QUICKER_REGEN_FIXTURES`）は今も当たる行だけを残して書き、行を足さない。写しのファイルが無ければ書かない（範囲の無い主張の全部をテストの出力に `写しに無い主張: 種類 Id#指紋` の形で書く）。
   - 修正の区切りの使い方：主張に範囲を書くと写しの行が当たらなくなって赤になるので、書き直しで落とす。落とした行の数を報告に書く。既存の主張の理由を書き直すときも範囲を書く（指紋が変わり、写しに戻せない）。
 - ガード：`BranchAxisLedgerGuardTests.EvidenceScopes_AreWellFormed`（台帳と作らない形の宣言の範囲の全部）・`RowBaselineDriftTests.ScopeBaselineDrift_ListsOnlyUnscopedClaims`。自己検査は `BranchAxisLedgerChecksTests.EvidenceScopes_ReportBrokenClaims`（行 `scope-irrelevant-value-removed`・`scope-dimension-omitted`・`scope-impossible-point`・`scope-irrelevant-with-gap`・`scope-within-without-gap`・`scope-gap-accepted`・`scope-overlap`・`scope-crossing-answer`・`universe-missing`・`universe-dimension-canonical-and-reason`・`universe-dimension-neither`・`universe-dimension-vague-reason`・`shape-accepted-with-gap` ほか）・`BranchAxisLedgerChecksTests.ScopeBaseline_ChecksBothWaysAndNeverAdds`・`BranchAxisLedgerChecksTests.Pendings_ListScopeGaps`・`NotGeneratedTests`（行 `missing-area`・`area-and-no-area-reason`・`vague-no-area-reason`・`scope-without-area`・`valid-area`）。

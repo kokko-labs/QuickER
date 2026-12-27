@@ -97,6 +97,12 @@ internal static class BranchAxisLedgerEntries
     /// <summary>札の対象の表の名前：列の変更の総当たりの行</summary>
     public const string ColumnChangeRows = "SyncColumnChanges";
 
+    /// <summary>照らす先と証拠の表の名前：文 1 つを実 DB で流す行</summary>
+    public const string StatementRows = "SyncStatementRows";
+
+    /// <summary>照らす先と証拠の表の名前：断られた同期で消える制約の行列の組</summary>
+    public const string LossMatrix = "SyncPlan/LossMatrix";
+
     /// <summary>札の対象の表の名前：同期の計画の決定的な行</summary>
     public const string ScenarioRows = "SyncPlanScenarios";
 
@@ -244,6 +250,19 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>修正の区切り：2 巡目のレビューの EditModel の指摘（居場所の列の既知の失敗の Pending と同じ区切り）</summary>
     public const string Round2FixesSlice = "修正の区切り「round2-fixes」";
+
+    /// <summary>後の修正の区切り：途中で断られた同期で消えたまま残る制約の直し（LG1〜LG8）</summary>
+    public const string Round2SecondFixesSlice = "修正の区切り「round2-second-fixes」";
+
+    /// <summary>項目の Id：作る表と同じ名前の物で表の作成が断られ、外した制約が消えたまま残る</summary>
+    public const string ObjectNameTakenItem = "lg6-object-name-taken";
+
+    /// <summary>項目の Id：途中で断られる文で、先に外した制約が警告なしに消えたまま残る</summary>
+    public const string RefusedStatementItem = "s2-refused-statement-loses-constraint";
+
+    /// <summary>軸 loss-form の未点検を答え直すかを決める所（区切りは決めていない）</summary>
+    private const string LossFormReviewSlice =
+        "未定（修正の区切り「round2-second-fixes」の結果を見て、答え直すかを決める）";
 
     /// <summary>グラフ保存の作り直しの区切り：EF Core 版（保存先の値を EF Core に教えない指摘。既知の失敗の Pending と同じ区切り）</summary>
     public const string GraphSaveEfCoreSlice = "グラフ保存の作り直しの区切り 3";
@@ -1580,11 +1599,50 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
+                // 後から足した軸。項目の答えは LossFormAnswers が 1 つの表に持つ
+                new(
+                    "loss-form",
+                    "消える形",
+                    "直した分岐の答えが、文が途中で断られて制約が消えたまま残る形（図に入らない物・名前の変更・1 つの変更の 2 本目の DDL・型の綴り・新しく作る表）のどれで変わるか",
+                    [
+                        Level(
+                            "hidden-object",
+                            "DB に在って図に入らない物",
+                            LossBoth("MultiColumnCheck/DropColumn/RebuiltForeignKey/None")
+                        ),
+                        Level(
+                            "renamed-constraint",
+                            "名前の変更で、削除と追加の 2 つの項目に分かれた制約",
+                            LossBoth("None/MakeNotNull/RenamedForeignKey/None")
+                        ),
+                        Level(
+                            "hidden-statement",
+                            "1 つの変更が流す 2 本目からの DDL",
+                            Loss(
+                                "mysql/AutoIncrementOnForeignKeyIndex/ChangeAction/RebuiltForeignKey/None"
+                            )
+                        ),
+                        Level(
+                            "type-spelling",
+                            "型の綴りの形（長さ・桁・別の名前）",
+                            StatementBoth("alter-narrowed-length")
+                        ),
+                        Level(
+                            "created-table",
+                            "新しく作る表",
+                            LossBoth("ViewNamedLikeNewTable/CreateTable/RebuiltForeignKey/None")
+                        ),
+                    ]
+                )
+                {
+                    UncheckedIn = LossFormReviewSlice,
+                },
             ],
             Dialects
         )
         {
             Universe = SyncPlanUniverse,
+            RequiresEvidence = true,
         },
         new(
             SyncEngine,
@@ -2919,7 +2977,9 @@ internal static class BranchAxisLedgerEntries
         .. DiagramEditAreas,
     ];
 
-    /// <summary>台帳の項目（後から足した軸の答えを当てる前。答えは <see cref="DirectionPositionAnswers"/> が持つ）</summary>
+    /// <summary>
+    /// 台帳の項目（後から足した軸の答えを当てる前。答えは <see cref="DirectionPositionAnswers"/> と <see cref="LossFormAnswers"/> が持つ）
+    /// </summary>
     private static IReadOnlyList<BranchAxisItem> ItemsBeforeLaterAxisAnswers { get; } =
     [
         // 修正 AH（f6fa8c66）の前寄せ：外部キーの両端を別々の型へ変え（子は互換の範囲で広げ、親は互換でない型へ）、表 d の外部キーを
@@ -5054,6 +5114,100 @@ internal static class BranchAxisLedgerEntries
             AxisAnswer.Range("backend")
         ),
         .. BindingM4Items,
+        new(
+            ObjectNameTakenItem,
+            "作る表と同じ名前のビュー（Oracle はシーケンスなども）が在ると表の作成が断られ、文ごとに確定する方言では、先に外した制約が警告なしに消えたまま残る（LG6・LG7）",
+            SyncPlan,
+            BranchAxisStatus.Planned,
+            new PlannedBinding(
+                "SyncPlan/LossMatrix（SyncLossDimensions。必ず含む行を持たないので、結ぶときに足す）",
+                "Hidden=ViewNamedLikeNewTable・SequenceNamedLikeNewTable × Statement=CreateTable × Victim の全部",
+                "Victim=RebuiltForeignKey（MySQL・Oracle。シーケンスは Oracle だけ）",
+                "計画が外した制約を名指しするか、表の作成を先頭へ寄せる"
+            ),
+            Binding: null,
+            "規則 L1（SyncPlanLossRules）と、同じ組を実 DB で同期する段（SyncLossReplay）",
+            [
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer
+                    .Irrelevant(
+                        "step-origin",
+                        "表の作成が断られるかは、作る表の名前だけで決まる。先に外した制約がどの由来の文でも、間に残る文は同じ（消える制約の種類は、行列の因子 Victim が交差させる）",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy([
+                        .. CreateTableRefusedAlone,
+                        LossRow("mysql/ViewNamedLikeNewTable/CreateTable/RebuiltUnique/None"),
+                        LossRow("oracle/ViewNamedLikeNewTable/CreateTable/PrimaryKey/None"),
+                    ]),
+                AxisAnswer
+                    .Irrelevant("data", "表の作成は行の値を読まない", SyncPlanWholeScope)
+                    .ProvedBy(CreateTableRefusedAlone),
+                AxisAnswer
+                    .Irrelevant(
+                        "referential-action",
+                        "表の作成が断られるかは作る表の名前だけで決まり、外部キーの参照アクションを読まない",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(CreateTableRefusedAlone),
+                AxisAnswer
+                    .Irrelevant(
+                        "key-kind",
+                        "表の作成が断られるかは作る表の名前だけで決まり、キーの形を読まない",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(CreateTableRefusedAlone),
+                AxisAnswer
+                    .Irrelevant(
+                        "column-change",
+                        "表の作成が断られるかは作る表の名前だけで決まり、列の変更を読まない",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(CreateTableRefusedAlone),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    In("other-table"),
+                    [
+                        Out(
+                            "same-table",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "作る表の制約の名前が、在る表・索引の名前と重なる形は流していない（Oracle は索引と表が名前を分け合う）"
+                            )
+                        ),
+                        Out(
+                            "other-schema",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "別のスキーマに在る同じ名前の物とは重ならない見込みだが、流していない"
+                            )
+                        ),
+                        Out(
+                            "other-schema-named-constraint",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "作る表の名前が、別のスキーマの制約の名前と重なる形は流していない"
+                            )
+                        ),
+                        Out(
+                            "dialect-scope",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "作る表の名前が、在る制約・索引の名前と重なる形は、どの方言でも流していない"
+                            )
+                        ),
+                        Out(
+                            "delimited-name",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "スキーマで修飾した名前・区切り文字を含む名前の物との比べ方は流していない"
+                            )
+                        ),
+                    ]
+                ),
+            ],
+            Round2SecondFixesSlice
+        ),
         .. AnswerOnlyItems,
     ];
 
@@ -5062,7 +5216,10 @@ internal static class BranchAxisLedgerEntries
         GraphSaveMoveAxes.Aggregate(
             WithLaterAxisAnswers(
                 EditModelPlaceAxes.Aggregate(
-                    WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
+                    WithLaterAxisAnswers(
+                        WithLaterAxisAnswers(ItemsBeforeLaterAxisAnswers, DirectionPositionAnswers),
+                        LossFormAnswers
+                    ),
                     (items, axis) => WithLaterAxisAnswers(items, EditModelPlaceAnswers(axis.Id))
                 ),
                 RowOriginAnswers
@@ -5212,6 +5369,27 @@ internal static class BranchAxisLedgerEntries
     private static IReadOnlyDictionary<string, AxisAnswer> DirectionPositionAnswers =>
         new Dictionary<string, AxisAnswer>(StringComparer.Ordinal)
         {
+            [ObjectNameTakenItem] = DirectionPositionIrrelevant(
+                    "表の作成が断られるかは作る表の名前だけで決まり、外部キーの向きとキーの中の列の位置を読まない"
+                )
+                .ProvedBy(CreateTableRefusedAlone),
+            [RefusedStatementItem] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith("parent-side", StatementBoth("alter-foreign-key-parent")),
+                    InWith("child-side", StatementBoth("alter-foreign-key-child")),
+                    InWith("key-head", StatementBoth("drop-column-outbound-composite")),
+                ],
+                [
+                    Out(
+                        "key-middle",
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "複合の外部キー・キーの 2 列目からを消す・変える形は流していない"
+                        )
+                    ),
+                ]
+            ),
             ["ah-move-first"] = TypeRefusalDirectionPosition(),
             ["pe1"] = TypeRefusalDirectionPosition(),
             ["m4-pe2"] = TypeRefusalDirectionPosition(),
@@ -5287,8 +5465,25 @@ internal static class BranchAxisLedgerEntries
             ["m7-ub7"] = DirectionPositionIrrelevant(
                 "親の表の名前の書き方は両端の表の名前だけを読み、キーの中の列の位置を読まない（子だけ・親だけ・両方の修飾の組は step-origin の行が流す）"
             ),
-            ["m7-ub8"] = DirectionPositionIrrelevant(
-                "列の定義の読み書きは外部キーの向きとキーの中の列の位置を読まない"
+            ["m7-ub8"] = AxisAnswer.Cross(
+                "direction-position",
+                [
+                    InWith(
+                        "key-middle",
+                        Loss("mysql/UnreadableDefinition/ChangePrimaryKey/RebuiltForeignKey/None")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "読み戻せない列が外部キーのどちらかの端に在る形と、キーの先頭の列である形は流していない"
+                        ),
+                        "parent-side",
+                        "child-side",
+                        "key-head"
+                    ),
+                ]
             ),
             ["m7-sn2"] = AxisAnswer.Cross(
                 "direction-position",
@@ -5380,20 +5575,17 @@ internal static class BranchAxisLedgerEntries
                         Expect("plan-outside-foreign-key-blocks-pk-change"),
                         Expect("plan-outside-foreign-key-blocks-column-type-change")
                     ),
+                    // 図の表が、範囲の外の表を参照する向き
+                    InWith("child-side", StatementBoth("drop-column-outbound-composite")),
+                    InWith("key-head", StatementBoth("drop-column-outbound-composite")),
                 ],
                 [
                     Out(
-                        "child-side",
-                        Accept("子の表は取込の範囲の外にあり、同期は変えない")
-                            .Within(SyncPlanWholeScope)
-                    ),
-                    .. OutEach(
-                        Accept(
-                                "参照する列とキーの列の並びの全体を比べ、キーの中の列の位置で分岐しない"
-                            )
-                            .Within(SyncPlanWholeScope),
-                        "key-head",
-                        "key-middle"
+                        "key-middle",
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "範囲の外の表との複合の外部キーの、2 列目からを消す・変える形は流していない"
+                        )
                     ),
                 ]
             ),
@@ -5530,6 +5722,180 @@ internal static class BranchAxisLedgerEntries
             ),
             ["m4-pe5"] = DirectionPositionIrrelevant(
                 "警告を重ねるかは警告の種別と値の組で決め、外部キーの向きとキーの中の列の位置を読まない"
+            ),
+        };
+
+    /// <summary>同期の計画の領域の軸 loss-form（消える形）の答え</summary>
+    private static IReadOnlyDictionary<string, AxisAnswer> LossFormAnswers =>
+        new Dictionary<string, AxisAnswer>(StringComparer.Ordinal)
+        {
+            [RefusedStatementItem] = AxisAnswer.Cross(
+                "loss-form",
+                In("hidden-object", "renamed-constraint", "type-spelling", "created-table"),
+                [
+                    Out(
+                        "hidden-statement",
+                        LevelReason
+                            .Accepted(
+                                "2 本目からの DDL を流すのは、MySQL の外部キーと主キーを外す変更だけで、項目 m7-su1 が受ける（文の種類ごとの DDL の宣言を、行列の全部の組のスクリプトと照合する）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                LossRow(
+                                    "mysql/AutoIncrementOnForeignKeyIndex/ChangeAction/RebuiltForeignKey/None"
+                                ),
+                                LossRow("oracle/None/ChangeAction/RebuiltForeignKey/None")
+                            )
+                    ),
+                ]
+            ),
+            [ObjectNameTakenItem] = AxisAnswer.Cross(
+                "loss-form",
+                [
+                    InWith("hidden-object"),
+                    InWith(
+                        "renamed-constraint",
+                        LossBoth("ViewNamedLikeNewTable/CreateTable/RenamedForeignKey/None")
+                    ),
+                    InWith("created-table"),
+                ],
+                [
+                    Out(
+                        "hidden-statement",
+                        LevelReason
+                            .Accepted("表の作成は 1 つの DDL だけを流す")
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                LossRow("mysql/None/CreateTable/RebuiltForeignKey/None"),
+                                LossRow("oracle/None/CreateTable/RebuiltForeignKey/None")
+                            )
+                    ),
+                    Out(
+                        "type-spelling",
+                        LevelReason
+                            .Accepted(
+                                "同じ名前の物が在るときの答えは、列の型を見る前に決まる（型の綴りで表の作成が断られる形は、項目 s2-refused-statement-loses-constraint が受ける）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(CreateTableRefusedAlone)
+                    ),
+                ]
+            ),
+            ["m7-outside-foreign-keys"] = AxisAnswer.Cross(
+                "loss-form",
+                [
+                    InWith(
+                        "hidden-object",
+                        [
+                            .. LossBoth("OutsideForeignKey/DropColumn/RebuiltForeignKey/None"),
+                            .. LossBoth("InboundForeignKey/DropColumn/RebuiltForeignKey/None"),
+                        ]
+                    ),
+                    InWith(
+                        "renamed-constraint",
+                        LossBoth("OutsideForeignKey/DropColumn/RenamedForeignKey/None")
+                    ),
+                    InWith(
+                        "type-spelling",
+                        Statement("mysql/alter-outbound-longer-text-over-255-bytes"),
+                        Statement("oracle/alter-outbound-other-name")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "範囲の外の表との外部キーが在る表で、外部キーの索引の片付けが断られる形と、これから作る表を範囲の外の表が参照する形は流していない"
+                        ),
+                        "hidden-statement",
+                        "created-table"
+                    ),
+                ]
+            ),
+            ["m7-ub8"] = AxisAnswer.Cross(
+                "loss-form",
+                [
+                    InWith(
+                        "hidden-object",
+                        Loss("mysql/UnreadableDefinition/Describe/RebuiltForeignKey/None")
+                    ),
+                    InWith(
+                        "renamed-constraint",
+                        Loss("mysql/UnreadableDefinition/MakeNotNull/RenamedForeignKey/None")
+                    ),
+                    InWith(
+                        "hidden-statement",
+                        Statement("mysql/drop-auto-increment-primary-key-with-emoji-description")
+                    ),
+                    InWith(
+                        "created-table",
+                        Loss("mysql/UnreadableDefinition/CreateTable/RebuiltForeignKey/None")
+                    ),
+                ],
+                [
+                    Out(
+                        "type-spelling",
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "読み戻せない選択肢を持つ型の綴りは enum だけを流し、set と、文字コードつきの綴りは流していない"
+                        )
+                    ),
+                ]
+            ),
+            ["m7-sa1"] = AxisAnswer.Cross(
+                "loss-form",
+                [
+                    InWith(
+                        "hidden-object",
+                        LossBoth("MultiColumnCheck/DropColumn/RebuiltForeignKey/Presumed")
+                    ),
+                    InWith(
+                        "renamed-constraint",
+                        LossBoth("None/MakeNotNull/RenamedForeignKey/Presumed")
+                    ),
+                    InWith(
+                        "created-table",
+                        LossBoth("None/CreateTable/RebuiltForeignKey/Presumed")
+                    ),
+                ],
+                [
+                    .. OutEach(
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "先頭へ移す文の型の綴りは 1 組だけを流し、移す文が 2 本目の DDL を流す形は流していない"
+                        ),
+                        "hidden-statement",
+                        "type-spelling"
+                    ),
+                ]
+            ),
+            ["m7-su1"] = AxisAnswer.Cross(
+                "loss-form",
+                [
+                    InWith(
+                        "hidden-object",
+                        Loss(
+                            "mysql/AutoIncrementOnForeignKeyIndex/ChangeAction/RebuiltForeignKey/None"
+                        )
+                    ),
+                    InWith(
+                        "renamed-constraint",
+                        Loss(
+                            "mysql/AutoIncrementOnForeignKeyIndex/ChangeAction/RenamedForeignKey/None"
+                        )
+                    ),
+                    InWith("hidden-statement"),
+                ],
+                [
+                    .. OutEach(
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "外部キーの索引に頼る AUTO_INCREMENT の列の型の綴りは int と bigint だけを流し、同じ同期で表を作る形は流していない"
+                        ),
+                        "type-spelling",
+                        "created-table"
+                    ),
+                ]
             ),
         };
 
@@ -16823,6 +17189,158 @@ internal static class BranchAxisLedgerEntries
                 )
             ),
             AnswerOnly(
+                RefusedStatementItem,
+                "途中で断られる文（2 列を読む CHECK の列の削除・入らない値の型の変更・上限を超える列・名前のふさがった索引・計算列が読む列の削除）を、計画が、先に外した制約と一緒に名指ししないので、断られた同期で制約が警告なしに消えたまま残る（S2AA2〜S2AA5・S2AA7〜S2AA9・S2NM3・LG1〜LG5）",
+                SyncPlan,
+                ["mysql", "oracle"],
+                [.. RolledBackDialects],
+                AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
+                AxisAnswer.Cross(
+                    "step-origin",
+                    [
+                        InWith(
+                            "selected",
+                            LossBoth("MultiColumnCheck/DropColumn/RebuiltForeignKey/None")
+                        ),
+                        InWith(
+                            "fk-alter-action",
+                            LossBoth("MultiColumnCheck/DropColumn/RebuiltForeignKey/None")
+                        ),
+                        InWith(
+                            "implicit-pk",
+                            LossBoth("MultiColumnCheck/DropColumn/PrimaryKey/None")
+                        ),
+                        InWith(
+                            "implicit-unique",
+                            LossBoth("MultiColumnCheck/DropColumn/RebuiltUnique/None")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "行列の消えうる制約は、参照アクションを変える外部キー・名前を変える外部キー・主キー・一意制約で、この由来の外し直しは流していない"
+                            ),
+                            "implicit-fk",
+                            "collateral-fk",
+                            "fk-alter-columns",
+                            "fk-alter-parent",
+                            "unique-alter-renamed"
+                        ),
+                        Out(
+                            "table-rebuild",
+                            AcceptPlan(
+                                    "表を作り直す方言（SQLite）は、同期の全体を 1 つのトランザクションで流し、断られれば全部戻る"
+                                )
+                                .ProvedBy(ExpectRow("realdb-view-sqlite-named-like-new-table"))
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "data",
+                    [
+                        InWith("duplicate", StatementBoth("alter-padding-in-key")),
+                        InWith("null", StatementBoth("alter-not-null")),
+                        InWith("orphan", StatementBoth("add-foreign-key-orphan")),
+                        InWith("longer-than-new-length", StatementBoth("alter-narrowed-length")),
+                    ],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "行の無い表・値がどれも違う表・一部が NULL の重複を持つ表で、途中の文が断られる形を分けて流していない"
+                            ),
+                            "no-rows",
+                            "distinct",
+                            "partial-null-repeats",
+                            "composite-null"
+                        ),
+                    ]
+                ),
+                AxisAnswer
+                    .Irrelevant(
+                        "referential-action",
+                        "途中の文が断られるかは、先に外した外部キーの参照アクションに依らない（外部キーの無い表でも同じ文が断られる）",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(
+                        StatementRow("mysql/drop-column-multi-column-check"),
+                        StatementRow("oracle/drop-column-multi-column-check")
+                    ),
+                AxisAnswer.Cross(
+                    "key-kind",
+                    [
+                        InWith(
+                            "primary-key",
+                            LossBoth("MultiColumnCheck/DropColumn/PrimaryKey/None")
+                        ),
+                        InWith(
+                            "unique",
+                            LossBoth("MultiColumnCheck/DropColumn/RebuiltUnique/None")
+                        ),
+                        InWith(
+                            "composite",
+                            LossBoth("MultiColumnCheck/DropColumn/RebuiltUnique/None")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "キーの無い表・名前の無い一意制約・計算列を含むキーが在る表で、途中の文が断られる形は流していない"
+                            ),
+                            "no-key",
+                            "unnamed-unique-twin",
+                            "computed-key"
+                        ),
+                        .. SqliteKeyForms,
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "column-change",
+                    [
+                        InWith("type-kind", StatementBoth("alter-text-to-number")),
+                        InWith("string-length", StatementBoth("alter-narrowed-length")),
+                        InWith("precision-scale", StatementBoth("alter-narrowed-digits")),
+                        InWith("nullability", StatementBoth("alter-allow-null")),
+                        InWith("not-null", StatementBoth("alter-not-null")),
+                        InWith("drop-column", StatementBoth("drop-column-multi-column-check")),
+                        InWith(
+                            "drop-column-read-by-generated",
+                            StatementBoth("drop-column-computed-column")
+                        ),
+                        InWith("type-spelling-only", StatementBoth("alter-same-type")),
+                    ],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "整数の幅・固定長と可変長の入れ替えで断られる形は、外部キーを残した MySQL だけを流している"
+                            ),
+                            "integer-width",
+                            "fixed-variable-swap"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-scope",
+                    [InWith("other-table", StatementBoth("create-table-over-view"))],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "名前のふさがりで断られる形は、MySQL の同じ表の索引と、作る表と同じ名前の物だけを流している"
+                            ),
+                            "same-table",
+                            "other-schema",
+                            "other-schema-named-constraint",
+                            "dialect-scope",
+                            "delimited-name"
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
                 "m7-sa1",
                 "断られるとみなす文（MySQL の子の端のキーの削除・Oracle の測っていない型の変更）の前寄せが、同じキー・同じ列に触る外部キーを外す文を追い越し、通るはずの同期が 1 文目で必ず断られる（7b-SA1）",
                 SyncPlan,
@@ -16892,21 +17410,24 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-move-first-prerequisite-collateral-fk-indexed-mysql"),
                             Expect("plan-move-first-prerequisite-collateral-fk-unindexed-mysql")
                         ),
+                        // 参照アクションを変える作り直しと、主キー・一意制約の作り直しは、移す文と一緒に行列が流す
+                        InWith(
+                            "fk-alter-action",
+                            LossBoth("None/DropColumn/RebuiltForeignKey/Presumed")
+                        ),
+                        InWith("implicit-pk", LossBoth("None/ChangeType/PrimaryKey/Presumed")),
+                        InWith(
+                            "implicit-unique",
+                            LossBoth("None/ChangeType/RebuiltUnique/Presumed")
+                        ),
                     ],
                     [
                         Out(
-                            "fk-alter-action",
-                            AcceptPlan(
-                                "付け直しの有無は対（SyncStep.Pair）で数え、作り直しが何を変えるかを読まない（親の付け替えと同じ枝）"
+                            "unique-alter-renamed",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "名前の変わる一意制約の作り直しを、断られるとみなす文と一緒に流す形は、Oracle では流していない"
                             )
-                        ),
-                        .. OutEach(
-                            AcceptPlan(
-                                "前提に数える、移す文より前の文は外部キーと一意制約を外す文で、付け直しの有無は対（SyncStep.Pair）で数える。キーの作り直しの組の並びは m5-key-drop-group が受ける"
-                            ),
-                            "implicit-pk",
-                            "implicit-unique",
-                            "unique-alter-renamed"
                         ),
                         Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は前寄せをしない")),
                     ]
@@ -17107,16 +17628,25 @@ internal static class BranchAxisLedgerEntries
                             Expect(
                                 "realdb-mysql-support-index-referenced-by-grandchild-under-unique"
                             ),
-                            Expect("realdb-mysql-support-index-referenced-by-grandchild-only")
+                            Expect("realdb-mysql-support-index-referenced-by-grandchild-only"),
+                            Loss(
+                                "mysql/AutoIncrementOnForeignKeyIndex/ChangeAction/RebuiltForeignKey/None"
+                            )
+                        ),
+                        InWith(
+                            "implicit-fk",
+                            Loss(
+                                "mysql/AutoIncrementOnForeignKeyIndex/ChangeType/RebuiltForeignKey/None"
+                            )
                         ),
                     ],
                     [
                         .. OutEach(
-                            AcceptPlan(
-                                "外部キーを外す文は、出どころに依らず同じ書き方（AppendDropForeignKey）を通り、支えは実行時に DB の索引から決める"
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "外部キーの索引だけが AUTO_INCREMENT の列を支えている表で、この由来の外部キーを外す形は流していない"
                             ),
                             "fk-alter-parent",
-                            "implicit-fk",
                             "collateral-fk"
                         ),
                         .. OutEach(
@@ -17182,10 +17712,33 @@ internal static class BranchAxisLedgerEntries
                         ),
                     ]
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "column-change",
-                    "片付けは外部キーと主キーを外す文だけが行い、列の変更を読まない",
-                    SyncPlanWholeScope
+                    [
+                        InWith(
+                            "integer-width",
+                            Loss(
+                                "mysql/AutoIncrementOnForeignKeyIndex/ChangeType/RebuiltForeignKey/None"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "外部キーの索引に頼る AUTO_INCREMENT の列を、整数の幅のほかに変える形と、同じ同期でほかの列を変える形は流していない"
+                            ),
+                            "type-kind",
+                            "string-length",
+                            "fixed-variable-swap",
+                            "precision-scale",
+                            "nullability",
+                            "not-null",
+                            "drop-column",
+                            "drop-column-read-by-generated",
+                            "type-spelling-only"
+                        ),
+                    ]
                 ),
                 AxisAnswer.Irrelevant(
                     "name-scope",
@@ -17305,6 +17858,13 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-unreadable-column-reorder-of-unreadable-column"),
                             Expect("plan-unreadable-column-added-column-moved")
                         ),
+                        // 主キーへ足す列を、足す前に NOT NULL で書き直す
+                        InWith(
+                            "implicit-pk",
+                            Loss(
+                                "mysql/UnreadableDefinition/ChangePrimaryKey/RebuiltForeignKey/None"
+                            )
+                        ),
                     ],
                     [
                         .. OutEach(
@@ -17316,10 +17876,12 @@ internal static class BranchAxisLedgerEntries
                             "collateral-fk"
                         ),
                         .. OutEach(
-                            AcceptPlan(
-                                "MySQL は列の変更でキーを外し直さず、一意制約の文は列の定義を書き直さない"
-                            ),
-                            "implicit-pk",
+                            AcceptPlan("一意制約を外す文・付ける文は、列の定義を書き直さない")
+                                .ProvedBy(
+                                    LossRow(
+                                        "mysql/UnreadableDefinition/AddColumn/RebuiltUnique/None"
+                                    )
+                                ),
                             "implicit-unique",
                             "unique-alter-renamed"
                         ),
@@ -17336,10 +17898,41 @@ internal static class BranchAxisLedgerEntries
                     "列の定義の読み書きは参照アクションに依らない",
                     SyncPlanWholeScope
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "key-kind",
-                    "列の定義の読み書きは、列がキーに入っているかに依らない",
-                    SyncPlanWholeScope
+                    [
+                        InWith(
+                            "primary-key",
+                            Loss(
+                                "mysql/UnreadableDefinition/ChangePrimaryKey/RebuiltForeignKey/None"
+                            )
+                        ),
+                        InWith(
+                            "composite",
+                            Loss("mysql/UnreadableDefinition/ChangePrimaryKey/RebuiltUnique/None")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "読み戻せない列が一意制約の構成列・計算列のキーである形と、主キーの無い表に在る形は流していない"
+                            ),
+                            "unique",
+                            "computed-key",
+                            "no-key"
+                        ),
+                        Out(
+                            "unnamed-unique-twin",
+                            AcceptPlan("名前の無い一意制約にも、DDL が名前を付ける")
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-mysql-script-unique-add-synthesized-composite-name"
+                                    )
+                                )
+                        ),
+                        .. SqliteKeyForms,
+                    ]
                 ),
                 AxisAnswer.Cross(
                     "column-change",
@@ -17932,7 +18525,10 @@ internal static class BranchAxisLedgerEntries
                     .. RolledBackDialects,
                     new RangeExclusion(
                         "mysql",
-                        AcceptPlan("一意制約・主キーを無効にする文が無い"),
+                        LevelReason.Pending(
+                            Round2SecondFixesSlice,
+                            "一意制約・主キーを無効にする文は無いが、図に入らない同じ列の索引が在るときに、キーを足す文が断られるかは流していない"
+                        ),
                         "SchemaImportWarningKind.DisabledConstraintExcluded"
                     ),
                 ],
@@ -18261,7 +18857,12 @@ internal static class BranchAxisLedgerEntries
     private static IEnumerable<RangeExclusion> RolledBackDialects =>
         new[] { "sqlserver", "postgresql", "sqlite" }.Select(target => new RangeExclusion(
             target,
-            AcceptPlan("同期の全体を 1 つのトランザクションで流し、断られれば外した制約も戻る"),
+            AcceptPlan("同期の全体を 1 つのトランザクションで流し、断られれば外した制約も戻る")
+                .ProvedBy(
+                    ExpectRow(
+                        $"realdb-view-{(target == "postgresql" ? "pg" : target)}-named-like-new-table"
+                    )
+                ),
             "SyncDialectCapabilities.TransactionalDdl"
         ));
 
@@ -18270,6 +18871,25 @@ internal static class BranchAxisLedgerEntries
         Decl(
             "SyncDialectCapabilities.TransactionalDdl",
             "偽（MySQL・Oracle）は、断られる前に外した外部キーが消えたまま残る"
+        );
+
+    /// <summary>証拠：外部キー・キーの変更・行・列の変更のどれも無い DB で、同じ名前のビューだけが表の作成を断らせた行</summary>
+    private static RowRef[] CreateTableRefusedAlone =>
+        [
+            StatementRow("mysql/create-table-over-view"),
+            StatementRow("oracle/create-table-over-view"),
+        ];
+
+    /// <summary>key-kind のうち、SQLite だけが持つ主キーの宣言の形（SQLite を範囲に入れない項目の答え）</summary>
+    private static IEnumerable<LevelExclusion> SqliteKeyForms =>
+        OutEach(
+            AcceptPlan(
+                    "SQLite の主キーの宣言の形で、SQLite は範囲の外（同期の全体を 1 つのトランザクションで流し、断られれば全部戻る）"
+                )
+                .ProvedBy(ExpectRow("realdb-view-sqlite-named-like-new-table")),
+            "rowid-alias",
+            "desc-key",
+            "without-rowid"
         );
 
     /// <summary>行の値の軸の答え：計画は行の値を読まない</summary>
@@ -25619,6 +26239,28 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>形の行の必ず含む行（判定役の独立の行＝普段の実 DB でも流れる）</summary>
     private static RowRef ShapeRequired(string row) => new(ShapeRequiredRows, row);
+
+    /// <summary>照らす先：断られた同期で消える制約の行列の組</summary>
+    private static LevelTarget Loss(string id) => LevelTarget.Row(LossMatrix, id);
+
+    /// <summary>照らす先：行列の同じ組の、DDL を文ごとに確定する 2 方言</summary>
+    /// <param name="shape">組の Id の、方言の後ろ</param>
+    private static LevelTarget[] LossBoth(string shape) =>
+        [Loss($"mysql/{shape}"), Loss($"oracle/{shape}")];
+
+    /// <summary>照らす先：文 1 つを実 DB で流す行</summary>
+    private static LevelTarget Statement(string id) => LevelTarget.Row(StatementRows, id);
+
+    /// <summary>照らす先：同じ名前の文の行の、DDL を文ごとに確定する 2 方言</summary>
+    /// <param name="name">行の Id の、方言の後ろ</param>
+    private static LevelTarget[] StatementBoth(string name) =>
+        [Statement($"mysql/{name}"), Statement($"oracle/{name}")];
+
+    /// <summary>証拠：断られた同期で消える制約の行列の組（計画と、計画から書いたスクリプトを見る）</summary>
+    private static RowRef LossRow(string id) => new(LossMatrix, id);
+
+    /// <summary>証拠：文 1 つを実 DB で流した行</summary>
+    private static RowRef StatementRow(string id) => new(StatementRows, id);
 
     /// <summary>入れる水準</summary>
     private static IReadOnlyList<LevelInclusion> In(params string[] levels) =>

@@ -171,6 +171,33 @@
       ]
     },
     {
+      "id": "SyncPlan",
+      "part": "LossMatrix",
+      "title": "同期が途中で断られたときに消えたまま残る制約の行列（図に入らない物・流す文・消えうる制約の組を計画にし、通ると言い切れない文ごとに名指しを求める）",
+      "sourceFiles": [
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossDimensions.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossKnownFailures.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossKnownFailures.Table.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossMatrix.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossMatrixTests.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossReplay.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossState.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingStatements.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingStatements.Evidence.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanLossRules.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncStatementRows.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncStatementTests.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncStatementWorld.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncTypeChangeValues.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncTypeSpellings.cs"
+      ],
+      "covers": [
+        "src/QuickER.Provider/Sync",
+        "src/QuickER.Provider.MySql",
+        "src/QuickER.Provider.Oracle"
+      ]
+    },
+    {
       "id": "GeneratedRuntime",
       "part": "Parity",
       "title": "実装先どうしの一致（乱数の操作の列）",

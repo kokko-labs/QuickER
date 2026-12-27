@@ -939,6 +939,24 @@ public sealed class BranchAxisLedgerTests
                         new HashSet<string>([row.Input.Dialect], StringComparer.Ordinal),
                 StringComparer.Ordinal
             ),
+            // 文 1 つを流す行は、行の方言の実 DB で流れる
+            [BranchAxisLedgerEntries.StatementRows] = SyncStatementRows.All.ToDictionary(
+                row => row.Id,
+                row =>
+                    (IReadOnlySet<string>)
+                        new HashSet<string>([row.Dialect], StringComparer.Ordinal),
+                StringComparer.Ordinal
+            ),
+            // 断られた同期で消える制約の行列は、組の方言の計画を作って規則に掛ける
+            [BranchAxisLedgerEntries.LossMatrix] = SyncLossMatrix
+                .Cases()
+                .ToDictionary(
+                    c => c.Id,
+                    c =>
+                        (IReadOnlySet<string>)
+                            new HashSet<string>([c.Dialect], StringComparer.Ordinal),
+                    StringComparer.Ordinal
+                ),
             // 手で書いた決定的な行（形の行・来歴の行は、それぞれの表の名前で照らす）
             [BranchAxisLedgerEntries.ScenarioRows] = SyncPlanScenarios
                 .Table.Where(row =>
@@ -1126,6 +1144,47 @@ public sealed class BranchAxisLedgerTests
         BranchAxisLedgerChecks
             .LevelTargetProblems(items, areas, Sources)
             .Concat(WitnessProblems(items, areas));
+
+    /// <summary>否定の答えの証拠として認める表（表の名前 → その表の行が証拠になるか）</summary>
+    /// <remarks>
+    /// 期待の行は実 DB の段を持つものだけを認める。網だけの行は、計画が何をするかを製品の計画自身に聞くので、DB が断るかの証拠にならない。
+    /// 行列の組も DB に触れないが、文と書いたスクリプトを、製品の宣言を読まない規則と DDL の宣言で照らすので認める。
+    /// </remarks>
+    private static IReadOnlyDictionary<string, Func<string, bool>> EvidenceTables { get; } =
+        new Dictionary<string, Func<string, bool>>(StringComparer.Ordinal)
+        {
+            [BranchAxisLedgerEntries.ExpectationRows] = WitnessTables[
+                BranchAxisLedgerEntries.ExpectationRows
+            ].IsWitness,
+            [BranchAxisLedgerEntries.StatementRows] = RowTables[
+                BranchAxisLedgerEntries.StatementRows
+            ].ContainsKey,
+            [BranchAxisLedgerEntries.LossMatrix] = RowTables[
+                BranchAxisLedgerEntries.LossMatrix
+            ].ContainsKey,
+            [BranchAxisLedgerEntries.ColumnChangeRows] = RowTables[
+                BranchAxisLedgerEntries.ColumnChangeRows
+            ].ContainsKey,
+        };
+
+    [Fact(
+        DisplayName = "[台帳] 否定の答えの証拠は、流した行（実 DB の行か、断られた同期の行列の組）を名指す"
+    )]
+    public void Evidence_NamesRowsThatRan() =>
+        NotGeneratedGuard.Verify(
+            "分岐の軸の台帳の証拠が、流した行を指していない",
+            [
+                .. ClaimEvidence.Problems(
+                    BranchAxisLedgerEntries.Items,
+                    evidence =>
+                        evidence.Table == ClaimEvidence.SourceRuleTable ? null
+                        : !EvidenceTables.TryGetValue(evidence.Table, out var ran)
+                            ? $"証拠 {evidence} の表は、証拠に使える表でない（{nameof(EvidenceTables)}）"
+                        : ran(evidence.RowId) ? null
+                        : $"証拠 {evidence} の行が無いか、実 DB の行でない"
+                ),
+            ]
+        );
 
     /// <summary>判定役が読む宣言の点検が名指す行が、実 DB の行か独立の写しの行か</summary>
     private static IEnumerable<string> WitnessProblems(

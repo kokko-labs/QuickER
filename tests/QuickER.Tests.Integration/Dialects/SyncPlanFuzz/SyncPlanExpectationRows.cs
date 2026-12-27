@@ -129,7 +129,9 @@ internal static partial class SyncPlanExpectationRows
                 + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.Oracle)
                 + RealViewRowCount(QuickER.Dialects.DialectNames.Oracle),
             [QuickER.Dialects.DialectNames.Sqlite] =
-                RealSqliteRowCount + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.Sqlite),
+                RealSqliteRowCount
+                + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.Sqlite)
+                + RealViewRowCount(QuickER.Dialects.DialectNames.Sqlite),
         };
 
     private static readonly System.Collections.Generic.Dictionary<string, int> MinimumRows = new(
