@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Tests.Provider;
 using QuickER.Tests.TestSupport.Engines;
 
@@ -80,6 +81,35 @@ public sealed partial class DialectTypeRealDbTableTests(ITestOutputHelper output
 
         problems.Should().BeEmpty();
     }
+
+    [Theory(
+        DisplayName = "[方言の型・実 DB] 型の書き方の総当たりが流す文の形は、製品の DDL と同期のスクリプトが書く文面と同じ"
+    )]
+    [MemberData(nameof(Dialects))]
+    public void StatementForms_MatchProductScripts(string dialect)
+    {
+        var provider = DialectTypeAxis.Get(dialect).Provider;
+
+        foreach (var form in DialectTypeStatements.Of(dialect).Forms)
+        {
+            var script = DialectTypeStatements.ProductScript(provider, form, form.PlainType);
+
+            WhitespacePattern()
+                .Replace(script, " ")
+                .Should()
+                .Contain(
+                    form.ProductText.Replace("{T}", form.PlainType, StringComparison.Ordinal),
+                    form.Id
+                );
+        }
+    }
+
+    /// <summary>方言の全部</summary>
+    public static TheoryData<string> Dialects() => [.. DialectNames.All];
+
+    /// <summary>続いた空白</summary>
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex WhitespacePattern();
 
     /// <summary>docs の約束の根拠の書き方（<see cref="DialectTypeRealDbRows.DocsBasis"/>）</summary>
     [GeneratedRegex(

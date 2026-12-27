@@ -477,12 +477,15 @@ public static class SchemaImportWarnings
     /// <see cref="SqlTypeText.IsSafe"/> を通らない表記を持ち帰り得るため、取込の最後に一律で掛ける
     /// （取込ごとに実装するとどれか 1 方言で漏れ、その方言だけ遅れて露見する）。
     /// </remarks>
+    /// <param name="entities">取り込んだテーブル</param>
+    /// <param name="dialect">取り込んだ DB の方言の名前</param>
     public static IEnumerable<SchemaImportWarning> DetectUnemittableColumnTypes(
-        IEnumerable<Entity> entities
+        IEnumerable<Entity> entities,
+        string dialect
     ) =>
         entities.SelectMany(entity =>
             entity
-                .Columns.Where(column => !SqlTypeText.IsSafe(column.DataType))
+                .Columns.Where(column => !SqlTypeText.IsSafe(column.DataType, dialect))
                 .Select(column => new SchemaImportWarning(
                     SchemaImportWarningKind.ColumnTypeNotEmittable,
                     entity.TableName,

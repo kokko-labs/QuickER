@@ -101,7 +101,7 @@
     <value>Warning: the diagram's target DBMS is {1}, so the {0} DDL was written from a copy of the diagram whose column types were converted the same way as switching the target DBMS in the QuickER GUI. The diagram file was not changed.</value>
   </data>
   <data name="Cli_DdlDialectSwitchUnconverted" xml:space="preserve">
-    <value>  Columns whose types could not be converted to {0} (written as they are; {0} may reject them when the DDL runs): {1}</value>
+    <value>  Columns whose types could not be converted to {0} (kept as they are; DDL generation may stop, or {0} may reject them when the DDL runs): {1}</value>
   </data>
   <data name="Cli_DdlDialectSwitchPrecisionCapped" xml:space="preserve">
     <value>  Columns converted to {0} digits (values longer than {0} digits do not fit): {1}</value>

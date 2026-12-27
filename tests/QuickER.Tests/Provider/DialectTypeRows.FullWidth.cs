@@ -81,7 +81,7 @@ internal static partial class DialectTypeRows
             // DB は全角の数字の長さ・精度を読めないので安全な表記とみなさない
             yield return SafeText($"{name}-safe", description, type)
                 .Boundary(DialectTypeBoundaries.InvalidArg)
-                .Expect("unsafe");
+                .ExpectAll("unsafe");
         }
     }
 }

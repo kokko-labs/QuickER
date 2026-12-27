@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider.Sync.Steps;
 
@@ -21,22 +22,26 @@ namespace QuickER.Provider;
 /// （<c>;</c> <c>'</c> <c>"</c> <c>`</c> <c>\</c> <c>--</c> <c>/*</c> と改行・制御文字）を一切通さない。
 /// 一方で「意味のある型か」は判定しない＝<see cref="ITypeCatalog.TryParse"/> による型解釈は従来どおり
 /// fail-soft のまま（解析不能でも取り込む）にしておく。取込は 5 方言とも実 DB の表記を verbatim に近い形で
-/// 持ち帰るため、既知キーワードの許可集合にすると <c>LONG RAW</c> / <c>SDO_GEOMETRY</c> /
-/// <c>VARYING CHARACTER(255)</c> / 別名型の非 ASCII 名のような実在の型を弾いてしまい、
-/// セキュリティ修正が実 DB でのデータ欠落へ化ける。
+/// 持ち帰るため、1 語の名前まで既知の名前に限ると、<c>SDO_GEOMETRY</c> や別名型の非 ASCII 名のような実在の型を弾き、
+/// その 1 列で図全体の DDL・同期が止まる。限るのは、2 語以上の名前と、名前の後ろに置ける語の並びだけ。
 /// </para>
 /// <para>
 /// 許す形（大文字小文字は問わない・前後に空白や改行が付いた表記は<b>拒否する</b>＝検証した文字列と
 /// 出力する文字列を一致させる）:
 /// <list type="bullet">
-///   <item>語（英字・各国語の文字で始まり、以降は文字・数字・<c>_</c> <c>$</c>）の空白区切りの並び。
-///   例 <c>int</c> / <c>double precision</c> / <c>LONG RAW</c> / <c>TIMESTAMP WITH TIME ZONE</c>。
-///   ただし列定義の句を導く語（<c>NOT</c> / <c>NULL</c> / <c>DEFAULT</c> など）は、1 語目でも 2 語目以降でも通さない
+///   <item>名前。任意の 1 語（英字・各国語の文字で始まり、以降は文字・数字・<c>_</c> <c>$</c>）か、決まった複数語の名前
+///   （<see cref="MultiWordNames"/>）。例 <c>int</c> / <c>double precision</c> / <c>LONG RAW</c>。
+///   SQLite だけは任意の語の並びも名前になる（<see cref="TypeNameWords.AcceptsAnyWords"/>）。
+///   型の名前として読まれない語（<see cref="TypeNameWords.NonTypeFirstWords"/>）は 1 語目に置けない。
+///   列定義の句を導く語（<c>NOT</c> / <c>NULL</c> / <c>DEFAULT</c> など）は、1 語目でも 2 語目以降でも通さない
 ///   （型の直後は列定義の続きなので <c>int NOT NULL</c> がそのまま有効な DDL になり、型を省ける方言では <c>REFERENCES p</c> だけでも
 ///   外部キーになる）。型の名前にもなる語（<c>KEY</c> など）は、1 語目なら通す。
 ///   <c>#</c> を語の構成文字から外しているのは、MySQL では <c>#</c> が行末コメントの開始で、<c>int#</c> が
 ///   通ると <c>MODIFY COLUMN</c> の後続句（NOT NULL / COMMENT / AFTER）が黙って消えるため</item>
-///   <item>各語の直後に置ける括弧引数。引数は<b>数値または語</b>（文字・数字・<c>_</c>）を 1 つか 2 つで、
+///   <item>名前と引数の後ろに置ける、決まった語の並び（<see cref="Qualifiers"/>・<c>interval</c> の範囲の
+///   <see cref="IntervalRanges"/>・文字集合の <see cref="CharacterSetIntroducers"/>）。その後ろに <c>array</c> も置ける。
+///   例 <c>int unsigned</c> / <c>TIMESTAMP WITH TIME ZONE</c> / <c>varchar(10) character set latin1</c></item>
+///   <item>名前の直後に置ける括弧引数（後ろの語の並びでは、<c>interval</c> の範囲の語だけが取る）。引数は<b>数値または語</b>（文字・数字・<c>_</c>）を 1 つか 2 つで、
 ///   さらに Oracle の単位語（<c>(10 BYTE)</c>）を後ろに置ける。例 <c>nvarchar(max)</c> /
 ///   <c>decimal(10,2)</c> / <c>TIMESTAMP(6) WITH TIME ZONE</c> / <c>INTERVAL DAY(2) TO SECOND(6)</c> /
 ///   <c>int(10) unsigned</c>。引数に語を許すのは <c>max</c> のためだけでなく、PostGIS の
@@ -80,8 +85,14 @@ public static partial class SqlTypeText
     /// バッチ分割（<c>^\s*GO\s*$</c>）を誤作動させ得る。
     /// </para>
     /// </remarks>
-    public static bool IsSafe(string? dataType)
+    /// <param name="dataType">型文字列</param>
+    /// <param name="dialect">SQL を書き出す方言の名前（図の方言でなく、書き出す先の方言）</param>
+    /// <exception cref="ArgumentException">知らない方言名</exception>
+    public static bool IsSafe(string? dataType, string dialect)
     {
+        var acceptsAnyWords = TypeNameWords.AcceptsAnyWords(dialect);
+        var nonTypeFirstWords = TypeNameWords.NonTypeFirstWords(dialect);
+
         if (string.IsNullOrWhiteSpace(dataType))
         {
             return true;
@@ -104,8 +115,191 @@ public static partial class SqlTypeText
             return false;
         }
 
-        return SafeTypePattern().IsMatch(dataType) && !ContainsSmuggledColumnClause(dataType);
+        if (!SafeTypePattern().IsMatch(dataType) || ContainsSmuggledColumnClause(dataType))
+        {
+            return false;
+        }
+
+        var words = TypeWordPattern()
+            .Matches(BracketedSizePattern().Replace(dataType, string.Empty))
+            .Select(match => new TypeWord(
+                match.Groups["word"].Value,
+                match.Groups["arguments"].Success
+            ))
+            .ToList();
+
+        return !nonTypeFirstWords.Contains(words[0].Text)
+            && (acceptsAnyWords || IsNameWithQualifiers(words));
     }
+
+    /// <summary>型の表記の語 1 つ</summary>
+    /// <param name="Text">語</param>
+    /// <param name="HasArguments">直後に括弧の引数を持つか</param>
+    private readonly record struct TypeWord(string Text, bool HasArguments);
+
+    /// <summary>語の並びが「名前 ＋ 決まった後ろの語の並び ＋ <c>array</c>」か（引数は名前の最後の語の後ろにだけ置ける）</summary>
+    private static bool IsNameWithQualifiers(IReadOnlyList<TypeWord> words)
+    {
+        var count = words.Count;
+
+        if (
+            count > 1
+            && !words[^1].HasArguments
+            && string.Equals(words[^1].Text, "array", StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            count--;
+        }
+
+        for (var nameLength = 1; nameLength <= count; nameLength++)
+        {
+            var name = words.Take(nameLength).ToList();
+
+            if (
+                nameLength > 1
+                && (
+                    name.SkipLast(1).Any(word => word.HasArguments)
+                    || !MultiWordNames.Contains(Join(name))
+                )
+            )
+            {
+                continue;
+            }
+
+            if (IsQualifier(name, [.. words.Take(count).Skip(nameLength)]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>名前の後ろに置ける語の並びか（空も可）</summary>
+    private static bool IsQualifier(IReadOnlyList<TypeWord> name, IReadOnlyList<TypeWord> words)
+    {
+        if (words.Count == 0)
+        {
+            return true;
+        }
+
+        var text = Join(words);
+
+        // 範囲の語だけが引数を取る（day(2) to second(6)）
+        if (
+            string.Equals(Join(name), "interval", StringComparison.OrdinalIgnoreCase)
+            && IntervalRanges.Contains(text)
+        )
+        {
+            return words.All(word =>
+                !word.HasArguments
+                || !string.Equals(word.Text, "to", StringComparison.OrdinalIgnoreCase)
+            );
+        }
+
+        if (words.Any(word => word.HasArguments))
+        {
+            return false;
+        }
+
+        if (Qualifiers.Contains(text))
+        {
+            return true;
+        }
+
+        // 文字集合の指定は、名前（任意の 1 語）と、省ける binary を続ける
+        var rest =
+            words.Count > 2
+            && string.Equals(words[^1].Text, "binary", StringComparison.OrdinalIgnoreCase)
+            && CharacterSetIntroducers.Contains(Join(words.SkipLast(2)))
+                ? words.SkipLast(2)
+                : words.SkipLast(1);
+
+        return CharacterSetIntroducers.Contains(Join(rest));
+    }
+
+    /// <summary>語を空白 1 個でつなぐ</summary>
+    private static string Join(IEnumerable<TypeWord> words) =>
+        string.Join(' ', words.Select(word => word.Text));
+
+    /// <summary>複数語の型の名前（SQLite 以外の 4 方言に共通）</summary>
+    /// <remarks>方言ごとに分けない。その方言に無い名前は DB が断る。</remarks>
+    internal static readonly IReadOnlySet<string> MultiWordNames = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "double precision",
+        "char varying",
+        "character varying",
+        "national char",
+        "national character",
+        "national char varying",
+        "national character varying",
+        "nchar varying",
+        "national text",
+        "binary varying",
+        "bit varying",
+        "nchar varchar",
+        "national varchar",
+        "national varcharacter",
+        "long varchar",
+        "long varcharacter",
+        "long char varying",
+        "long character varying",
+        "long varbinary",
+        "long raw",
+    };
+
+    /// <summary>名前と引数の後ろに置ける語の並び（語ごとでなく並びごとに持つ。SQLite 以外の 4 方言に共通）</summary>
+    internal static readonly IReadOnlySet<string> Qualifiers = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "unsigned",
+        "signed",
+        "zerofill",
+        "unsigned zerofill",
+        "zerofill unsigned",
+        "signed zerofill",
+        "zerofill signed",
+        "with time zone",
+        "without time zone",
+        "with local time zone",
+        "byte",
+        "binary",
+        "ascii",
+        "unicode",
+    };
+
+    /// <summary><c>interval</c> の後ろに置ける範囲（<c>to</c> のほかの語は引数を取れる）</summary>
+    internal static readonly IReadOnlySet<string> IntervalRanges = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "year",
+        "month",
+        "day",
+        "hour",
+        "minute",
+        "second",
+        "year to month",
+        "day to hour",
+        "day to minute",
+        "day to second",
+        "hour to minute",
+        "hour to second",
+        "minute to second",
+    };
+
+    /// <summary>文字集合の名前を導く語の並び（後ろに文字集合の名前 1 語と、省ける <c>binary</c> が続く）</summary>
+    internal static readonly IReadOnlySet<string> CharacterSetIntroducers = new HashSet<string>(
+        StringComparer.OrdinalIgnoreCase
+    )
+    {
+        "character set",
+        "char set",
+        "charset",
+    };
 
     /// <summary>
     /// 列定義の句（<c>NOT NULL</c> / <c>DEFAULT</c> 等）を導く語が現れるか
@@ -172,6 +366,8 @@ public static partial class SqlTypeText
         "INVISIBLE",
         "VISIBLE",
         "CONSTRAINT",
+        // 制約の検査の時機（SQLite は 1 語の型の場所でも型の名前として読まない）
+        "DEFERRABLE",
     };
 
     /// <summary><see cref="ColumnClauseKeywords"/> のうち、型表記の 1 語目に置けるもの（型の名前にもなる語）</summary>
@@ -197,12 +393,15 @@ public static partial class SqlTypeText
         };
 
     /// <summary>図の全列の型文字列を検証し、安全でない表記があれば名指しで例外を投げる（DDL 生成の入口）</summary>
+    /// <param name="diagram">図</param>
+    /// <param name="dialect">DDL を書き出す方言の名前</param>
     /// <exception cref="InvalidOperationException">安全でない型文字列を含む列がある場合</exception>
-    public static void Validate(ErDiagram diagram) =>
+    public static void Validate(ErDiagram diagram, string dialect) =>
         ThrowIfAnyUnsafe(
             diagram.Entities.SelectMany(entity =>
                 entity.Columns.Select(column => (entity.TableName, column))
-            )
+            ),
+            dialect
         );
 
     /// <summary>実行計画が書き出す列の型文字列を検証し、安全でない表記があれば名指しで例外を投げる（同期生成の入口）</summary>
@@ -213,8 +412,10 @@ public static partial class SqlTypeText
     /// 型を書き出さない文（表・列・制約を消す文、列を変える文の旧い定義、実行時に DB から列定義を読み直して並べ替える列を動かす文）は
     /// 見ない。見ると、取込が持ち帰った安全でない型の表・列を、同期で消すことも並べ替えることもできなくなる。
     /// </remarks>
+    /// <param name="plan">実行計画</param>
+    /// <param name="dialect">同期スクリプトを書き出す方言の名前</param>
     /// <exception cref="InvalidOperationException">安全でない型文字列を含む列がある場合</exception>
-    public static void Validate(SyncPlan plan)
+    public static void Validate(SyncPlan plan, string dialect)
     {
         var columns = new List<(string TableName, Column Column)>();
 
@@ -245,7 +446,7 @@ public static partial class SqlTypeText
             );
         }
 
-        ThrowIfAnyUnsafe(columns);
+        ThrowIfAnyUnsafe(columns, dialect);
     }
 
     /// <summary>安全でない型文字列を持つ列を「テーブル.列 → 型文字列」の形で名指しして例外を投げる</summary>
@@ -254,10 +455,13 @@ public static partial class SqlTypeText
     /// 列名を文面へ載せるが、制御文字はここでも空白へ畳んでからにする（例外文を表示する側の行構造を壊さないため。
     /// 型の検証は名前の検証より先に走るので、改行を含む名前もここへ届く）。
     /// </remarks>
-    private static void ThrowIfAnyUnsafe(IEnumerable<(string TableName, Column Column)> columns)
+    private static void ThrowIfAnyUnsafe(
+        IEnumerable<(string TableName, Column Column)> columns,
+        string dialect
+    )
     {
         var offenders = columns
-            .Where(pair => !IsSafe(pair.Column.DataType))
+            .Where(pair => !IsSafe(pair.Column.DataType, dialect))
             .Select(pair =>
                 $"{SqlComment.Sanitize(pair.TableName)}.{SqlComment.Sanitize(pair.Column.Name)} = '{SqlComment.Sanitize(pair.Column.DataType)}'"
             )
@@ -272,12 +476,33 @@ public static partial class SqlTypeText
         throw new InvalidOperationException(
             "The following columns have a data type that cannot be written into SQL safely: "
                 + string.Join(", ", offenders)
-                + ". A data type may only contain words (letters, digits, _, $) separated by single spaces, "
-                + "optional parenthesized arguments such as (max), (50) or (10,2), an optional trailing [] or [3], "
-                + "or a MySQL value list such as enum('a','b'). Leading and trailing whitespace is not allowed, "
+                + ". "
+                + DescribeAcceptedForm(dialect)
+                + "A MySQL value list such as enum('a','b') also works. Leading and trailing whitespace is not allowed, "
                 + "and column clauses (NOT NULL, DEFAULT, COLLATE, ...) belong in the diagram, not in the data type. "
                 + "Fix the data type in the diagram."
         );
+    }
+
+    /// <summary>その方言で受け付ける型の書き方の説明（例外文の一部。末尾に空白を付ける）</summary>
+    private static string DescribeAcceptedForm(string dialect)
+    {
+        if (TypeNameWords.AcceptsAnyWords(dialect))
+        {
+            return "SQLite takes any words separated by single spaces, optionally with arguments such as (max), (50) or (10,2), "
+                + "and with [] or [3] at the end. ";
+        }
+
+        var nonTypeWords = TypeNameWords.NonTypeFirstWords(dialect);
+
+        return "Use a one-word type name or a built-in multi-word name (double precision, national char varying, long raw, ...), "
+            + "optionally followed by arguments such as (max), (50) or (10,2), by type words such as unsigned, "
+            + "with time zone or character set utf8mb4, and by [] or [3]. "
+            + (
+                nonTypeWords.Count == 0
+                    ? string.Empty
+                    : $"In {dialect}, a word that starts a column clause, such as {nonTypeWords.Order(StringComparer.Ordinal).Last()}, cannot be the type name. "
+            );
     }
 
     // 語 ＋ 省略可能な括弧引数（数値 / 語＝max・PostGIS の Point 等・Oracle の BYTE / CHAR 単位語つき）の
@@ -301,4 +526,15 @@ public static partial class SqlTypeText
     // 中身は SafeTypePattern が既に検証済みなので、ここでは括弧の対応だけを見れば足りる。
     [GeneratedRegex(@"\([^()]*\)|\[[^\[\]]*\]", RegexOptions.CultureInvariant)]
     private static partial Regex BracketedPartPattern();
+
+    // 配列の角括弧（語へ分ける前に取り除く）
+    [GeneratedRegex(@"\[[^\[\]]*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex BracketedSizePattern();
+
+    // 語と、直後の括弧引数（引数の中の語を、型の表記の語として数えない）
+    [GeneratedRegex(
+        @"(?<word>[\p{L}_][\p{L}\p{Nd}_$]*)(?<arguments> ?\([^()]*\))?",
+        RegexOptions.CultureInvariant
+    )]
+    private static partial Regex TypeWordPattern();
 }

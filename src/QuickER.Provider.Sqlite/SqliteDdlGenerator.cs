@@ -63,7 +63,7 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
         // 列型は識別子でも文字列リテラルでもなく、DDL へ素通しで補間するしか無い
         // （基底の Build を経由しないインライン制約方式なので、ここで同じ関門を通す。
         //  後段の FormatDeclaredType は「SQLite の型名文法に載せるためのクォート」で検証ではない）
-        SqlTypeText.Validate(diagram);
+        SqlTypeText.Validate(diagram, DialectName);
 
         // 名前の改行・制御文字も入口で止める（コメントのサニタイズ・識別子のエスケープとの二重化）。
         // あわせて方言の上限を超える名前・方言が表せない文字を含む名前も、場所を名指しして止める
@@ -302,7 +302,8 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     /// <c>NVARCHAR(MAX)</c> / <c>VARBINARY(MAX)</c> のような非数値引数はそのままだと <c>near "MAX": syntax error</c> になる。
     /// SQLite は<b>型名を二重引用符でクォートする</b>と 1 個の型名トークンとして受理し、<c>PRAGMA table_info</c> は
     /// クォートを外した文字列を verbatim に返す（<see cref="SqliteSchemaImporter"/> が元の表記どおり読み戻せる）。
-    /// そのため、数値引数のみの通常型はそのまま出力し、非数値引数を含む型のみクォートする。
+    /// 2 語以上の型は、いつもクォートする（宣言型は任意の語の並びで、語の間の空白の数も含めて元の表記どおり読み戻せる）。
+    /// そのまま出力するのは、1 語の型と、数値引数だけを持つ 1 語の型。型の表記から決まる列の親和性は、クォートの有無で変わらない。
     /// </remarks>
     private static string FormatDeclaredType(string dataType)
     {
@@ -317,13 +318,13 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
             : $"\"{SqliteIdentifier.Escape(dataType.Trim())}\"";
     }
 
-    /// <summary>宣言型がクォートなしで SQLite の型名文法に適合するか（括弧内が符号付き数値のみか）を判定する</summary>
+    /// <summary>宣言型をクォートなしで書くか（1 語で、括弧内が符号付き数値のみか）</summary>
     private static bool DeclaredTypeIsParseableUnquoted(string dataType) =>
         UnquotedDeclaredTypePattern().IsMatch(dataType);
 
-    // 型名 ＋ 省略可能な括弧引数（符号付き数値 1 個または 2 個）。SQLite の type-name 文法に対応する。
+    // 1 語の型名 ＋ 省略可能な括弧引数（符号付き数値 1 個または 2 個）
     [System.Text.RegularExpressions.GeneratedRegex(
-        @"^\s*[a-zA-Z_][a-zA-Z0-9_]*(\s+[a-zA-Z_][a-zA-Z0-9_]*)*\s*(\(\s*[+-]?[0-9]+\s*(,\s*[+-]?[0-9]+\s*)?\))?\s*$",
+        @"^\s*[a-zA-Z_][a-zA-Z0-9_]*\s*(\(\s*[+-]?[0-9]+\s*(,\s*[+-]?[0-9]+\s*)?\))?\s*$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase
             | System.Text.RegularExpressions.RegexOptions.CultureInvariant
     )]

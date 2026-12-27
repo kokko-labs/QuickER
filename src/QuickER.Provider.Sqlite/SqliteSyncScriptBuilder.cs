@@ -68,7 +68,7 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
     {
         // 列型は識別子でも文字列リテラルでもなく、SQL へ素通しで補間するしか無い
         // （基底の Build を経由しない再構築方式なので、ここで同じ関門を通す）
-        SqlTypeText.Validate(plan);
+        SqlTypeText.Validate(plan, DialectName);
 
         // 名前の改行・制御文字も入口で止める（コメントのサニタイズ・識別子のエスケープとの二重化）。
         // あわせて方言の上限を超える名前・方言が表せない文字を含む名前も、場所を名指しして止める

@@ -90,9 +90,10 @@
 
 - 取込は `SqlTypeText.IsSafe` を通らない表記（`"od;d"`・`weird;type`）を持ち帰り得る。取込は成功させたまま `ColumnTypeNotEmittable` で名指しする。
   - 黙って入れると、後で DDL・同期を叩いた瞬間に関係ない全テーブルごと止まる（入口の検証は図単位）。一番早く分かる場所は取込完了時。
-- 検知は方言中立の `SchemaImportWarnings.DetectUnemittableColumnTypes` で、5 方言すべての取込の最後に掛ける。
+- 検知は `SchemaImportWarnings.DetectUnemittableColumnTypes` で、5 方言すべての取込の最後に、取り込んだ DB の方言で掛ける。
   - どれか 1 方言で忘れると、その方言だけ遅れて露見する。SQLite は宣言型が任意のテキストで返る（`weird;type`・`a--b`）ので、PG 限定にすると最も起きやすい方言が漏れる。
-- 固定は `PostgreSqlImportFidelityIntegrationTests.Import_ColumnTypeNotEmittable_IsReported` と `PostgreSqlSchemaImporterTests` の引用型名テスト。mutation 実証済み。
+  - 名前に空白のある利用者定義の型は、Oracle の取込が引用なしで返し、一覧に無い 2 語以上の型としてここで告げる。
+- 固定は `PostgreSqlImportFidelityIntegrationTests.Import_ColumnTypeNotEmittable_IsReported` と `PostgreSqlSchemaImporterTests` の引用型名テスト、方言ごとの判定と取込 5 本の配線の `ExistingUnsupportedBehaviorTests`。mutation 実証済み。
 
 ### 取り込んだ表記の再適用
 

@@ -55,11 +55,11 @@ internal static class DialectTypeFacets
     /// <summary>型トークンの解析（方言なし）：トークン → <c>fail</c> か <c>ok kind= len= p= s=</c></summary>
     public const string TokenParse = "token-parse";
 
-    /// <summary>型の表記の安全性（方言なし）：<see cref="SqlTypeText.IsSafe"/> → <c>safe</c> か <c>unsafe</c></summary>
+    /// <summary>型の表記の安全性：<see cref="SqlTypeText.IsSafe"/> → <c>safe</c> か <c>unsafe</c></summary>
     public const string SafeText = "safe-text";
 
     /// <summary>方言を持たない観点</summary>
-    public static IReadOnlyList<string> Neutral { get; } = [TokenFormat, TokenParse, SafeText];
+    public static IReadOnlyList<string> Neutral { get; } = [TokenFormat, TokenParse];
 
     /// <summary>すべての観点（次元表の水準の並び）</summary>
     public static IReadOnlyList<string> All { get; } =
@@ -272,7 +272,7 @@ internal sealed class DialectTypeRow
     public static DialectTypeRow TokenParse(string id, string description, string token) =>
         new(id, description, DialectTypeFacets.TokenParse, token);
 
-    /// <summary>型の表記の安全性の行（方言なし）</summary>
+    /// <summary>型の表記の安全性の行</summary>
     public static DialectTypeRow SafeText(string id, string description, string? dataType) =>
         new(id, description, DialectTypeFacets.SafeText, dataType);
 

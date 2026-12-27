@@ -189,7 +189,7 @@
     <value>Column "{1}" of table "{0}" was not imported because it differs from "{2}" only in letter case or surrounding spaces, and the diagram cannot keep both apart.</value>
   </data>
   <data name="ImportWarning_ColumnTypeNotEmittable" xml:space="preserve">
-    <value>{0}.{1}: the data type "{2}" cannot be written into SQL safely, so DDL and schema sync will refuse the whole diagram until it is corrected.</value>
+    <value>{0}.{1}: the data type "{2}" is not in a form that can be written into SQL. Change it in the diagram to a one-word name or a built-in name such as double precision. Until then, DDL and schema sync refuse the whole diagram.</value>
   </data>
   <data name="ImportWarning_ComputedColumnExpressionLost" xml:space="preserve">
     <value>{0}.{1}: imported as an ordinary column. The diagram does not model the generated-column expression, so generated DDL creates a plain column and generated code leaves it out of INSERT / UPDATE.</value>

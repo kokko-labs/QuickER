@@ -135,7 +135,7 @@ internal abstract class DialectTypeAdapter : IMatrixAdapter
 /// <summary>方言の型の表の行列の軸（正本は <see cref="DialectNames.All"/>）</summary>
 internal static class DialectTypeAxis
 {
-    /// <summary>方言を持たない観点（型トークン・型の表記の安全性）の方言の水準</summary>
+    /// <summary>方言を持たない観点（型トークン）の方言の水準</summary>
     public const string None = "-";
 
     /// <summary>軸</summary>

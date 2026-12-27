@@ -415,6 +415,8 @@ internal static partial class DialectDdlRows
                     Sl,
                     e => e.Lines("column quicker_sync_rebuild_t.v \"nvarchar(max)\" NULL*")
                 ),
+            .. SqliteMultiWordTypeRows(),
+            .. UnlistedTypeRows(),
             // 行 49
             DialectDdlRow
                 .SyncDiff(
@@ -487,4 +489,132 @@ internal static partial class DialectDdlRows
                     )
                 ),
         ];
+
+    /// <summary>SQLite の列の型の書き方の行（1 語の型は素のまま、2 語以上の型は全体を引用符で包む）</summary>
+    private static IEnumerable<DialectDdlRow> SqliteMultiWordTypeRows()
+    {
+        const string description =
+            "SQLite の列定義は、1 語（と数値の引数）の型を素のまま、2 語以上の型と数値でない引数を持つ型を二重引用符で包んで書く";
+        (string Id, string DataType, string Written)[] types =
+        [
+            ("one-word", "BIGINT", "BIGINT"),
+            ("one-word-argument", "DECIMAL(10,2)", "DECIMAL(10,2)"),
+            ("two-words", "DOUBLE PRECISION", "\"DOUBLE PRECISION\""),
+            ("two-words-argument", "VARYING CHARACTER(255)", "\"VARYING CHARACTER(255)\""),
+            ("three-words", "UNSIGNED BIG INT", "\"UNSIGNED BIG INT\""),
+        ];
+
+        foreach (var (id, dataType, written) in types)
+        {
+            yield return DialectDdlRow
+                .Ddl(
+                    $"ddl-sqlite-type-{id}",
+                    description,
+                    E.Type,
+                    F.Quote,
+                    _ => new ErDiagram
+                    {
+                        Entities =
+                        {
+                            Table("t", Pk("id", "INTEGER"), Col("v", dataType, nullable: true)),
+                        },
+                    }
+                )
+                .Expect(Sl, e => e.Lines($"column t.v {written} NULL*"));
+            yield return DialectDdlRow
+                .SyncItems(
+                    $"sync-add-column-sqlite-type-{id}",
+                    description,
+                    P.SyncAddColumn,
+                    E.Type,
+                    F.Quote,
+                    _ => new DdlSyncItems(
+                        [CvAddColumn("t", Col("v", dataType, nullable: true))],
+                        TestDialectCapabilities.Neutral
+                    )
+                )
+                .Expect(Sl, e => e.Text($"*\"v\" {written} NULL*"));
+            yield return DialectDdlRow
+                .SyncItems(
+                    $"sync-rebuild-sqlite-type-{id}",
+                    description,
+                    P.SyncRebuild,
+                    E.Type,
+                    F.Quote,
+                    _ =>
+                    {
+                        var live = Table("t", Pk("id", "INTEGER"), Col("v", "INTEGER"));
+
+                        return CvLiveItems(
+                            [live],
+                            [],
+                            CvAlterColumn("t", Col("v", dataType, nullable: true))
+                        );
+                    }
+                )
+                .Expect(Sl, e => e.Lines($"column quicker_sync_rebuild_t.v {written} NULL*"));
+        }
+    }
+
+    /// <summary>決まった並びに無い 2 語以上の型を、型を書き出す同期の文ごとに断る行（SQLite は書く）</summary>
+    private static IEnumerable<DialectDdlRow> UnlistedTypeRows()
+    {
+        const string description =
+            "決まった並びに無い 2 語以上の型は、型を書き出すどの文でも、SQLite のほかの方言が列を名指しして断る";
+        const string dataType = "my custom type";
+        (string Id, string Phase, Func<DdlSyncItems> Build)[] steps =
+        [
+            (
+                "sync-add-table",
+                P.SyncAddTable,
+                () => TrNeutral(CvAddTable(Table("t", Pk("id", "int"), Col("v", dataType))))
+            ),
+            (
+                "sync-add-column",
+                P.SyncAddColumn,
+                () =>
+                    new DdlSyncItems(
+                        [CvAddColumn("t", Col("v", dataType))],
+                        TestDialectCapabilities.Neutral
+                    )
+            ),
+            (
+                "sync-other-alter-column",
+                P.SyncOther,
+                () =>
+                    new DdlSyncItems(
+                        [CvAlterColumn("t", Col("v", dataType))],
+                        TestDialectCapabilities.Neutral with
+                        {
+                            SupportsAlterColumn = true,
+                        }
+                    )
+            ),
+        ];
+
+        foreach (var (id, phase, build) in steps)
+        {
+            var row = DialectDdlRow
+                .SyncItems(
+                    $"{id}-unlisted-type-is-rejected",
+                    description,
+                    phase,
+                    E.Type,
+                    F.Reject,
+                    _ => build()
+                )
+                .Expect(
+                    [Ss, Pg, My, Or],
+                    e =>
+                        e.Contains(
+                            O.Exception,
+                            "InvalidOperationException: *",
+                            $"*t.v = '{dataType}'*"
+                        )
+                );
+
+            // SQLite の列の変更は表の作り直しになる（作り直しの行は SqliteMultiWordTypeRows が持つ）
+            yield return phase == P.SyncOther ? row : row.Expect(Sl, e => e.NoException());
+        }
+    }
 }

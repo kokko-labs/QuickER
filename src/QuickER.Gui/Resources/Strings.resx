@@ -897,7 +897,7 @@
     <value>Are you sure you want to switch?</value>
   </data>
   <data name="TypeConversion_WarningHeader" xml:space="preserve">
-    <value>Columns that could not be converted (original types kept):</value>
+    <value>Columns that could not be converted (types kept as they are; DDL generation and sync may stop until you change them to a {0} type):</value>
   </data>
   <data name="TypeConversion_ColumnLine" xml:space="preserve">
     <value>• {0}.{1} ({2})</value>

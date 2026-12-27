@@ -254,6 +254,32 @@ public static class DdlEntranceRows
                 );
             }
 
+            // 決まった並びに無い 2 語以上の型は、2 語以上の型を引用符で書く SQLite だけが書く
+            yield return new(
+                dialect == DialectNames.Sqlite
+                    ? $"same-bytes-multi-word-type-{dialect}"
+                    : $"refused-unlisted-type-keeps-output-{dialect}",
+                "決まった並びに無い 2 語以上の型の図では、SQLite はどの入口も同じバイトを書き、ほかの方言はどの入口も列を名指しして失敗を報告する",
+                dialect,
+                WithMultiWordType,
+                All,
+                Refused: dialect != DialectNames.Sqlite
+            );
+
+            // 判定に渡す方言は、図の方言でなく書き出す方言
+            if (dialect != DialectNames.Sqlite)
+            {
+                yield return new(
+                    $"refused-unlisted-type-of-sqlite-diagram-to-{dialect}",
+                    "変換できない 2 語以上の型を持つ SQLite の図を、ほかの方言を明示して書くと、CLI・MCP は列を名指しして失敗を報告し、既にある出力先を変えない",
+                    DialectNames.Sqlite,
+                    WithMultiWordType,
+                    FileReaders,
+                    ExplicitProvider: dialect,
+                    Refused: true
+                );
+            }
+
             // 図と同じ方言を、大文字と前後の空白を混ぜて明示しても、省いたときと 1 バイトも変わらず警告もしない
             yield return new(
                 $"same-explicit-provider-{dialect}",
@@ -739,6 +765,15 @@ public static class DdlEntranceRows
     {
         var diagram = TwoTables(dialect);
         diagram.Entities[0].Columns.Add(Column("memo", ""));
+
+        return diagram;
+    }
+
+    /// <summary>決まった並びに無い 2 語以上の型の列を持つ図</summary>
+    private static ErDiagram WithMultiWordType(string dialect)
+    {
+        var diagram = TwoTables(dialect);
+        diagram.Entities[0].Columns.Add(Column("memo", "my custom type"));
 
         return diagram;
     }

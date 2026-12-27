@@ -2710,7 +2710,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (unconverted.Count > 0)
         {
             sections.Add(
-                Strings.TypeConversion_WarningHeader
+                string.Format(Strings.TypeConversion_WarningHeader, target.DisplayName)
                     + Environment.NewLine
                     + BuildUnconvertedColumnList(unconverted)
             );

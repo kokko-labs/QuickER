@@ -69,7 +69,7 @@ QuickER.Document → Model, Platform    保存単位 DiagramDocument = schema(�
 QuickER.Mcp → Dialects    MCP ツール定義の正本（ToolDefinition・ErDiagramToolCatalog＝英語）と stdio サーバホスト・file 注入（パッケージの依存は ModelContextProtocol SDK と Microsoft.Extensions.Hosting のみ・プロジェクトは方言の名前のために Dialects だけを参照・WPF 非依存）
 QuickER.Mcp.Tools → Model, Document, Mcp, CodeGen.CSharp    ファイルベースの ER 図ツール実行ホスト（ステートレスに読込→変更→保存。set_query の DSL/生 SQL 検証に CodeGen.CSharp の Queries を使用。CLI `quicker mcp` が合成）
 QuickER.AI       → Model, Settings, Mcp, Platform    AIチャットエンジン共通基盤 AI/MCP/ASP.NET Core（WPF非依存。VM操作は IErDiagramToolHost 経由でアプリ側）
-QuickER.Dialects     方言の宣言（方言名 DialectNames・識別子の長さの上限 IdentifierLengthLimits・MySQL のファイル名の符号化・図で表せない定義の種類 UnsupportedDefinitionKind と方言ごとの宣言 DialectDeclarations と機能ごとの扱い UnsupportedTreatments・スキーマで修飾されたテーブル名の分け方 SchemaQualifiedName・表を作る文が黙って捨てる一意制約 CreateTableUniqueConstraints・双方向同期の補助の物の名前の前置き SyncAuxiliaryNames。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る）
+QuickER.Dialects     方言の宣言（方言名 DialectNames・識別子の長さの上限 IdentifierLengthLimits・MySQL のファイル名の符号化・図で表せない定義の種類 UnsupportedDefinitionKind と方言ごとの宣言 DialectDeclarations と機能ごとの扱い UnsupportedTreatments・スキーマで修飾されたテーブル名の分け方 SchemaQualifiedName・表を作る文が黙って捨てる一意制約 CreateTableUniqueConstraints・型の名前に使える語 TypeNameWords・双方向同期の補助の物の名前の前置き SyncAuxiliaryNames。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る）
 QuickER.Settings → Platform    設定 JSON の汎用永続化ストア JsonSettingsStore<T>（net10.0。AI / CodeGen.UI / Gui が参照）
 QuickER.Platform     OS との境界（原子的ファイル書き込み AtomicFile・書き出しの文字コード TextEncodings・保存先と一時フォルダ AppDataPaths。依存ゼロ・net10.0。Settings / Document / Db.UI / Cli / AI / AI.UI / AI.Chat / AI.Mock / CodeGen.CSharp / Provider / Gui が参照）
 QuickER.CodeReverse.CSharp → Model, Provider    C# リバース取込のパーサ（Roslyn 構文解析のみ・コンパイル/アセンブリ読込なし。Roslyn 依存はこのプロジェクトへ隔離。Cli と CodeGen.UI が参照）
@@ -139,6 +139,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **方言の違いは方言の宣言だけが持ち、宣言は既定値を持たない**：既定値を足すと能力を足したとき書き忘れた方言が旧来の値で黙って動く。→ `src/QuickER.Dialects/CLAUDE.md`「宣言は既定値を持たない」
 - **図のテーブル名を最初の `.` でスキーマと表に分ける規則は `SchemaQualifiedName` だけが持つ**：別々の規則で分けると `a.b.c` のような名前で DDL と CRUD が別の表を指す。→ `src/QuickER.Dialects/CLAUDE.md`「スキーマ修飾名の分け方（SchemaQualifiedName）」
 - **DB が制約名の大文字小文字を区別するかは方言名で引く `ConstraintNameCasing` だけが持ち、制約名が重なるかの判定（同期の計画・DDL の入口）だけが読む**：図の名前の同一性（`SchemaNames`）で比べると、PostgreSQL・Oracle が受ける制約の追加を同期が外し、通る図を DDL が断る。→ `src/QuickER.Dialects/CLAUDE.md`「制約名の大文字小文字（ConstraintNameCasing）」
+- **型の書き方の方言の違い（任意の語の並びを受けるか・1 語目に置けない語）は `TypeNameWords` だけが持ち、型の表記の判定は書き出す先の方言を省略できない引数で受ける**：図の方言や既定の方言で判定すると、方言を切り替えた図で DDL・同期・取込の警告の答えが割れる。→ `src/QuickER.Dialects/CLAUDE.md`「型の名前に使える語（TypeNameWords）」
 
 ### 図ファイル
 - **Version 1 のまま足すフィールドは、読み手が欠落を無害に扱える形に限り、無害でなければ Version を上げる**：古い版で保存すると新しいフィールドが消える。ガードなし（設計判断）。→ `src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」

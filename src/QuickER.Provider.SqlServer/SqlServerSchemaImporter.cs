@@ -113,7 +113,8 @@ public class SqlServerSchemaImporter : ISchemaImporter
         // DDL へ出せない型表記は、後で DDL / 同期を叩いた瞬間に図全体を止める。取込完了時に名指しする
         warnings.AddRange(
             SchemaImportWarnings.DetectUnemittableColumnTypes(
-                tables.Values.Select(entry => entry.Entity)
+                tables.Values.Select(entry => entry.Entity),
+                SqlServerProvider.ProviderName
             )
         );
 

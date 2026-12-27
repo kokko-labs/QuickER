@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.MySql;
@@ -41,17 +42,20 @@ public class SqlTypeTextTests
         var longEnum = $"enum({values})";
         longEnum.Length.Should().BeGreaterThan(SqlTypeText.MaxLength);
 
-        SqlTypeText.IsSafe(longEnum).Should().BeTrue();
-        SqlTypeText.IsSafe($"set({values})").Should().BeTrue();
+        SqlTypeText.IsSafe(longEnum, DialectNames.MySql).Should().BeTrue();
+        SqlTypeText.IsSafe($"set({values})", DialectNames.MySql).Should().BeTrue();
 
         // 非常に長い値リスト（MySQL の上限に近い数）でも短時間で判定できる
         var huge = $"enum({string.Join(",", Enumerable.Range(1, 60000).Select(i => $"'v{i}'"))})";
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-        SqlTypeText.IsSafe(huge).Should().BeTrue();
+        SqlTypeText.IsSafe(huge, DialectNames.MySql).Should().BeTrue();
         stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
 
         // 値リストに見せかけた形は長くても通さない
-        SqlTypeText.IsSafe($"enum({values}); DROP TABLE t; --").Should().BeFalse();
+        SqlTypeText
+            .IsSafe($"enum({values}); DROP TABLE t; --", DialectNames.MySql)
+            .Should()
+            .BeFalse();
     }
 
     // ---------------- DDL 生成の関門 ----------------
@@ -87,6 +91,37 @@ public class SqlTypeTextTests
             ],
         };
 
+    /// <summary>型の拒否の例外文が、列と型を名指しし、その方言で受け付ける書き方を述べることを検証する</summary>
+    [Fact(DisplayName = "安全でない型の例外文は、列を名指しし、その方言の型の書き方を述べる")]
+    public void Validate_UnsafeType_DescribesAcceptedFormOfDialect()
+    {
+        foreach (var dialect in DialectNames.All)
+        {
+            var act = () => SqlTypeText.Validate(BuildDiagram("weird;type"), dialect);
+            var message = act.Should().Throw<InvalidOperationException>().Which.Message;
+
+            message.Should().Contain("orders.memo = 'weird;type'", dialect);
+            message
+                .Contains(
+                    "SQLite takes any words separated by single spaces",
+                    StringComparison.Ordinal
+                )
+                .Should()
+                .Be(dialect == DialectNames.Sqlite, dialect);
+            message
+                .Contains("Use a one-word type name", StringComparison.Ordinal)
+                .Should()
+                .Be(dialect != DialectNames.Sqlite, dialect);
+            message
+                .Contains(
+                    "In oracle, a word that starts a column clause, such as SORT, cannot be the type name.",
+                    StringComparison.Ordinal
+                )
+                .Should()
+                .Be(dialect == DialectNames.Oracle, dialect);
+        }
+    }
+
     /// <summary>型の拒否の例外文に、テーブル名・列名の改行・制御文字がそのまま載らないことを検証する</summary>
     /// <remarks>
     /// 型の検証は名前の検証より先に走るため、改行を含む名前もこの例外文へ届く。型だけを畳んで名前を素のまま
@@ -99,7 +134,7 @@ public class SqlTypeTextTests
         diagram.Entities[0].TableName = "ord\ners";
         diagram.Entities[0].Columns[1].Name = "me\r\nmo";
 
-        var act = () => SqlTypeText.Validate(diagram);
+        var act = () => SqlTypeText.Validate(diagram, DialectNames.SqlServer);
 
         var message = act.Should().Throw<InvalidOperationException>().Which.Message;
         message.Should().NotContain("\n").And.NotContain("\r");

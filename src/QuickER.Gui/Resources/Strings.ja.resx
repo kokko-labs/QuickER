@@ -922,7 +922,7 @@
     <value>変更してよろしいですか？</value>
   </data>
   <data name="TypeConversion_WarningHeader" xml:space="preserve">
-    <value>変換できなかった列（元の型を保持します）:</value>
+    <value>変換できなかった列（元の型のままです。{0} の型へ直すまで、DDL の生成と同期が止まることがあります）:</value>
   </data>
   <data name="TypeConversion_ColumnLine" xml:space="preserve">
     <value>・{0}.{1} ({2})</value>

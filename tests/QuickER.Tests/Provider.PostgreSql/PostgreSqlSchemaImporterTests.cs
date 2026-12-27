@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Provider;
 using QuickER.Provider.PostgreSql;
 using Xunit;
@@ -124,7 +125,7 @@ public class PostgreSqlSchemaImporterTests
     )
     {
         PostgreSqlSchemaImporter.NormalizeFormatType(formatType).Should().Be(formatType);
-        SqlTypeText.IsSafe(formatType).Should().BeFalse();
+        SqlTypeText.IsSafe(formatType, DialectNames.PostgreSql).Should().BeFalse();
     }
 
     [Fact(DisplayName = "PostGIS の空間型は素通しし、DDL へ出せる表記のままである")]
@@ -142,7 +143,7 @@ public class PostgreSqlSchemaImporterTests
         {
             PostgreSqlSchemaImporter.NormalizeFormatType(type).Should().Be(type);
             SqlTypeText
-                .IsSafe(type)
+                .IsSafe(type, DialectNames.PostgreSql)
                 .Should()
                 .BeTrue($"'{type}' が弾かれると、この 1 列のせいで図全体の DDL 生成が止まる");
         }

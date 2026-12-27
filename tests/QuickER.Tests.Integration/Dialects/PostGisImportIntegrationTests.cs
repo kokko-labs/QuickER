@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.PostgreSql;
@@ -86,7 +87,7 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
             column.DataType.Should().Be(expected, $"列 {columnName}（{createType}）の取込型表記");
 
             SqlTypeText
-                .IsSafe(column.DataType)
+                .IsSafe(column.DataType, DialectNames.PostgreSql)
                 .Should()
                 .BeTrue($"取込型 '{column.DataType}' は DDL へ出せる表記であること");
 

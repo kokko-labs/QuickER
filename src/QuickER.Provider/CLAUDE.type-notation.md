@@ -23,22 +23,26 @@
 
 - 型は識別子でも文字列リテラルでもなく素通しで補間するしかない。`SqlTypeText.IsSafe`／`Validate(ErDiagram)`／`Validate(SyncPlan)` を 5 入口（`DdlGeneratorBase.Build`・`SqliteDdlGenerator.Build`・`SyncScriptBuilderBase.Build`・`OracleSyncScriptBuilder.Build`・`SqliteSyncScriptBuilder.Build`）で通し、不一致は「テーブル.列 = 型」を名指しして `InvalidOperationException`。
 - 同期側は型を書き出す文（表を作る文の定義・列を足す文と変える文の新しい定義・再構築の合成後定義）だけを検証する。削除する表・列の live の型まで見ると、取込が持ち帰った安全でない型の表を同期で消せない。MySQL の列順の移動（`SyncPlan.Reorders`）は実行時に live の列定義を読み、型を書き出さないので検証しない（見ると、安全でない型の列を持つ表の並べ替えを止める）。
-- ホワイトリストは構造的に作る（キーワード許可集合にしない）。
-  - `;`・引用符・バッククォート・`\`・コメント記号・改行を通さない。語の並び＋括弧引数（`(max)`・`(n)`・`(p,s)`・Oracle の単位語）＋後続語＋末尾 `[]`＋MySQL の値リスト（`enum('a','b')` だけ引用符を許す）を通す。
-  - キーワード許可集合にすると、取込が verbatim で持ち帰る実在型（`LONG RAW`・`SDO_GEOMETRY`・`VARYING CHARACTER(255)`・別名型の非 ASCII 名）を弾き、実 DB でのデータ欠落へ化ける。
+- 型の書き方は「名前＋括弧引数＋決まった後ろの語の並び＋`array`・末尾 `[]`」か、MySQL の値リスト（`enum('a','b')` だけ引用符を許す）。`;`・引用符・バッククォート・`\`・コメント記号・改行を通さない。
+  - 名前は任意の 1 語か、決まった複数語の名前（`SqlTypeText.MultiWordNames`）。1 語の名前は限らない。限ると、取込が verbatim で持ち帰る実在型（`SDO_GEOMETRY`・別名型の非 ASCII 名）を弾き、その 1 列で図全体の DDL・同期が止まる。
+  - 後ろの語は、語ごとでなく並びごとに持つ（`Qualifiers`・`interval` の範囲の `IntervalRanges`・文字集合の `CharacterSetIntroducers`）。引数を取るのは範囲の語だけ。
+  - 一覧は SQL Server・PostgreSQL・MySQL・Oracle に共通の 1 つ。方言ごとに分けない（その方言に無い名前は DB が断る）。並びを足すときは、`DialectTypeRows` の写しにも足し、実 DB の総当たり（`*DialectTypeSpellingTests`）で、普通の型と同じ列ができることを確かめる。
+  - 方言の違いは `TypeNameWords`（Dialects）の宣言だけが持つ：任意の語の並びを受けるのは SQLite だけ・Oracle は 1 語目に置けない語を持つ。
+  - 判定の方言は書き出す先の方言で、省略できない引数で渡す（図の方言や既定の方言で判定すると、方言を切り替えた図で答えが割れる）。
+- SQLite は 2 語以上の型と、数値でない引数を持つ型を二重引用符で包んで書く（`SqliteDdlGenerator.FormatDeclaredType`）。素で書くのは、1 語の型と、数値の引数だけを持つ 1 語の型。取込は引用を外した同じ文字列を読み、列の親和性も変わらない。
 - 括弧引数は「数値・語・`*`」を通す。語は `[\p{L}_][\p{L}\p{Nd}_]*` で、通す文字の集合は「語・数字・カンマ・`*`」で閉じる。
   - 数値だけに絞ると PostGIS の `geometry(Point,4326)`・`geography(MultiPolygon)` と Oracle の `NUMBER(*,2)` が弾かれ、その 1 列のせいで図全体の DDL・同期が止まる。
   - 配列表記 `[]` は多次元のため繰り返しと、10 桁までの大きさを許す（`integer[][]`・`integer[3]`）。大きさを断ると、PostgreSQL の表記として正しい列 1 つで図全体が止まる。
 - 語の構成文字から `#` を外す（MySQL の `#` は行末コメント＝`int#` が通ると `MODIFY COLUMN` の後続句が黙って消える）。
 - 前後に空白や改行が付いた表記は拒否する（`IsSafe` が Trim 後に判定し生成側が生を補間する不一致を塞ぐ。`"\nGO\n"` は Trim 後に `GO` に見えて通り、SQL Server のバッチ分割 `^\s*GO\s*$` を誤作動させ得る）。空・空白のみ（未設定）は safe。
-- 列定義句キーワード（`SqlTypeText.ColumnClauseKeywords`＝`NOT`・`NULL`・`DEFAULT`・`PRIMARY`・`KEY`・`REFERENCES`・`CHECK`・`GENERATED`・`IDENTITY`・`COLLATE`・`UNIQUE`・`ON`・`AS`・`AUTO_INCREMENT`・`AUTOINCREMENT`・`INVISIBLE`・`VISIBLE`・`CONSTRAINT`）を、2 語目以降では全部、1 語目では下の 5 語を除いて拒否する。判定は丸括弧と角括弧の部分を除いた語単位。
+- 列定義句キーワード（`SqlTypeText.ColumnClauseKeywords`＝`NOT`・`NULL`・`DEFAULT`・`PRIMARY`・`KEY`・`REFERENCES`・`CHECK`・`GENERATED`・`IDENTITY`・`COLLATE`・`UNIQUE`・`ON`・`AS`・`AUTO_INCREMENT`・`AUTOINCREMENT`・`INVISIBLE`・`VISIBLE`・`CONSTRAINT`・`DEFERRABLE`）を、2 語目以降では全部、1 語目では下の 5 語を除いて拒否する。判定は丸括弧と角括弧の部分を除いた語単位。
   - 型は列定義の途中へ補間されるので、`int NOT NULL` や `int AS (price)` は構文エラーにならず図の宣言と静かに食い違う。
   - 角括弧も除く：SQL Server・SQLite では角括弧が引用した名前なので、`int REFERENCES[3]` は表 `3` への外部キーになる。除かないと `REFERENCES[3]` が 1 つの語に見えて通る。
   - 1 語目も見る：型を省ける文では句から始まる列になる（SQLite の `REFERENCES p`・`CHECK(a)`・`DEFAULT(1)`・`AS (a)`、Oracle の `REFERENCES P2`・`AS(1)`・列の変更の `MODIFY (c INVISIBLE)`）。語を足すときは、表の作成だけでなく列の追加と列の変更でも測る。
   - 1 語目に置けるのは、型の名前にもなる 5 語（`SqlTypeText.ColumnClauseKeywordsUsableAsTypeName`＝`KEY`・`GENERATED`・`IDENTITY`・`AUTO_INCREMENT`・`AUTOINCREMENT`）だけ。PostgreSQL・SQL Server・SQLite は、この名前の利用者定義の型を引用符なしで参照でき、1 語目で句として働く方言は無い（5 方言の実測）。断ると、その型の列 1 つで図全体が止まる。
 - 長さの上限 200 は値リスト型（MySQL の `enum`／`set`）に掛けない（十数個の値の実在の enum で超え、その 1 列のせいで図全体が止まる）。
   - `IsSafe` の順は「前後の空白の拒否 → 値リストなら true → 長さ上限 → 安全パターン＋句の密輸判定」。`ValueListTypePattern` は線形の正規表現なので長さで先に切らなくてよい。
-- 固定は `DialectTypeTableTests`（安全性の行 `safe-*`＝取込の実在表記の全数照合・PostGIS の表記・`NUMBER(*,2)`・`integer[][]`・句の密輸・一覧の全部の語 × 1 語目と 2 語目の `safe-clause-*`、5 方言カタログの全表記の `catalog-safe-all-data-types`、語の一覧の写しとの 2 方向の照合 `ClauseKeywords_MatchSqlTypeText`）・`SqlTypeTextTests`（長い enum）・`DialectDdlTableTests`（行 `ddl-type-unsafe-data-type-is-rejected`・`sync-add-table-unsafe-data-type-is-rejected`・`sync-other-alter-column-unsafe-data-type-is-rejected`・`sync-other-drop-table-with-unsafe-data-type-is-allowed`＝DDL と同期の入口・型を書き出さない表の削除）と `PostGisImportIntegrationTests`（実 PostGIS コンテナで取込→図全体の DDL 生成→再適用）。mutation 実証済み。
+- 固定は `DialectTypeTableTests`（安全性の行 `safe-*`＝取込の実在表記の全数照合・PostGIS の表記・`NUMBER(*,2)`・`integer[][]`・句の密輸・一覧の全部の語 × 1 語目と 2 語目の `safe-clause-*`、5 方言カタログの全表記の `catalog-safe-all-data-types`、受け付ける書き方の `safe-listed-*`・一覧に無い並びの `safe-unlisted-*`・Oracle が 1 語目に置けない語の `safe-first-word-*`、語の一覧と宣言の写しとの 2 方向の照合 `ClauseKeywords_MatchSqlTypeText`・`TypeWords_MatchSqlTypeText`・`TypeNameWords_MatchTable`）・5 方言の実 DB の総当たり（`SqlServerDialectTypeSpellingTests`・`PostgreSqlDialectTypeSpellingTests`・`MySqlDialectTypeSpellingTests`・`OracleDialectTypeSpellingTests`・`SqliteDialectTypeSpellingTests`＝受け付ける綴りの文が普通の型と同じ列を作る）・`SqlTypeTextTests`（長い enum）・`DialectDdlTableTests`（行 `ddl-type-unsafe-data-type-is-rejected`・`sync-add-table-unsafe-data-type-is-rejected`・`sync-other-alter-column-unsafe-data-type-is-rejected`・`sync-other-drop-table-with-unsafe-data-type-is-allowed`＝DDL と同期の入口・型を書き出さない表の削除）と `PostGisImportIntegrationTests`（実 PostGIS コンテナで取込→図全体の DDL 生成→再適用）。mutation 実証済み。
 
 ### TryFormat が書き出さない型
 

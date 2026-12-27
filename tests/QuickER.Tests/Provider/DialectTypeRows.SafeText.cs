@@ -5,7 +5,11 @@ using static QuickER.Tests.Provider.DialectTypeRow;
 
 namespace QuickER.Tests.Provider;
 
-/// <summary>型の表記の安全性（<see cref="SqlTypeText.IsSafe"/>）の行（方言なし。カタログ全表記だけ 5 方言）</summary>
+/// <summary>型の表記の安全性（<see cref="SqlTypeText.IsSafe"/>）の行</summary>
+/// <remarks>
+/// SQL Server・PostgreSQL・MySQL・Oracle が受け付ける書き方は「名前＋引数＋決まった後ろの語の並び＋配列」で、4 方言に共通。
+/// SQLite は語を限らない（2 語以上の型は引用符で包んで書く）。
+/// </remarks>
 internal static partial class DialectTypeRows
 {
     private static IEnumerable<DialectTypeRow> SafeTextRows() =>
@@ -14,6 +18,9 @@ internal static partial class DialectTypeRows
                 .ExpectAll("ok all-safe=1"),
             .. SafeTextRealWorldRows(),
             .. SafeTextClauseKeywordRows(),
+            .. SafeTextListedRows(),
+            .. SafeTextUnlistedRows(),
+            .. SafeTextOracleFirstWordRows(),
             .. SafeTextRejectedRows(
                 "safe-unsafe",
                 "SQL を壊せる型表記は安全パターンを通らない",
@@ -39,7 +46,7 @@ internal static partial class DialectTypeRows
                     "長さ上限を超える型表記は安全パターンを通らない",
                     new string('a', SqlTypeText.MaxLength + 1)
                 )
-                .Expect("unsafe"),
+                .ExpectAll("unsafe"),
             .. SafeTextRejectedRows(
                 "safe-hash",
                 "# を含む型表記は安全パターンを通らない（MySQL の行末コメント）",
@@ -125,7 +132,284 @@ internal static partial class DialectTypeRows
         (string Id, string DataType)[] rows
     ) =>
         rows.Select(row =>
-            SafeText($"{prefix}-{row.Id}", description, row.DataType).Expect("unsafe")
+            SafeText($"{prefix}-{row.Id}", description, row.DataType).ExpectAll("unsafe")
+        );
+
+    /// <summary>複数語の型の名前（製品の一覧の写し）</summary>
+    /// <remarks>
+    /// 表は静的な初期化で組むので製品を読まない。一致は <see cref="DialectTypeTableTests.TypeWords_MatchSqlTypeText"/> が 2 方向に照合する。
+    /// </remarks>
+    public static IReadOnlyList<string> MultiWordTypeNames =>
+        [
+            "double precision",
+            "char varying",
+            "character varying",
+            "national char",
+            "national character",
+            "national char varying",
+            "national character varying",
+            "nchar varying",
+            "national text",
+            "binary varying",
+            "bit varying",
+            "nchar varchar",
+            "national varchar",
+            "national varcharacter",
+            "long varchar",
+            "long varcharacter",
+            "long char varying",
+            "long character varying",
+            "long varbinary",
+            "long raw",
+        ];
+
+    /// <summary>名前と引数の後ろに置ける語の並び（製品の一覧の写し。文字集合の名前は任意の 1 語で、ここでは <c>latin1</c>）</summary>
+    /// <remarks>
+    /// 範囲の引数（<c>day(2) to second(6)</c>）と、並びの後ろの <c>array</c>・<c>[]</c> は <see cref="SafeTextListedRows"/> の行が持つ。
+    /// </remarks>
+    public static IReadOnlyList<string> TypeTails =>
+        [
+            .. TypeQualifiers,
+            .. IntervalRanges,
+            "array",
+            .. CharacterSetIntroducers.Select(words => $"{words} latin1"),
+            .. CharacterSetIntroducers.Select(words => $"{words} latin1 binary"),
+        ];
+
+    /// <summary>どの名前の後ろにも置ける、決まった語の並び（製品の一覧の写し）</summary>
+    public static IReadOnlyList<string> TypeQualifiers =>
+        [
+            "unsigned",
+            "signed",
+            "zerofill",
+            "unsigned zerofill",
+            "zerofill unsigned",
+            "signed zerofill",
+            "zerofill signed",
+            "with time zone",
+            "without time zone",
+            "with local time zone",
+            "byte",
+            "binary",
+            "ascii",
+            "unicode",
+        ];
+
+    /// <summary>文字集合の名前を導く語の並び（製品の一覧の写し）</summary>
+    public static IReadOnlyList<string> CharacterSetIntroducers =>
+        ["character set", "char set", "charset"];
+
+    /// <summary><c>interval</c> の後ろの範囲（13 通り）</summary>
+    public static IReadOnlyList<string> IntervalRanges =>
+        [
+            "year",
+            "month",
+            "day",
+            "hour",
+            "minute",
+            "second",
+            "year to month",
+            "day to hour",
+            "day to minute",
+            "day to second",
+            "hour to minute",
+            "hour to second",
+            "minute to second",
+        ];
+
+    /// <summary>4 方言は通さず、SQLite だけが通す行の期待を書く</summary>
+    private static DialectTypeRow ExpectOnlySqliteSafe(DialectTypeRow row)
+    {
+        foreach (var dialect in DialectNames.All)
+        {
+            row.Expect(dialect, dialect == DialectNames.Sqlite ? "safe" : "unsafe");
+        }
+
+        return row;
+    }
+
+    /// <summary>受け付ける書き方の行（複数語の名前・後ろの語の並び・引数と配列の置き場所）</summary>
+    private static IEnumerable<DialectTypeRow> SafeTextListedRows()
+    {
+        const string description =
+            "名前＋引数＋決まった後ろの語の並び＋配列の書き方は、どの方言でも通る";
+        var types = MultiWordTypeNames
+            .SelectMany(name => new[] { name, $"{name}(10)", $"{name}[]" })
+            .Concat(
+                TypeTails
+                    .Except(IntervalRanges)
+                    .SelectMany(tail => new[] { $"foo {tail}", $"foo(3) {tail}" })
+            )
+            .Concat(IntervalRanges.Select(range => $"interval {range}"))
+            .Concat([
+                "INTERVAL DAY(2) TO SECOND",
+                "INTERVAL DAY TO SECOND(6)",
+                "INTERVAL DAY(3) TO SECOND(3)",
+                "INTERVAL YEAR(4) TO MONTH",
+                "interval second(3)",
+                "timestamp(3) with time zone[]",
+                "interval day to second(3)[]",
+                "character varying(10)[]",
+                "timestamp with time zone[3]",
+                "timestamp with time zone array",
+                "timestamp(3) without time zone array[3]",
+                "interval day to second(3) array",
+                "character varying(10) array",
+                "character varying(10) character set latin1",
+                "long varchar charset latin1",
+                "VARCHAR(30) CHARACTER SET LATIN1",
+                "Long Varchar(20)",
+                "double  precision",
+                "DECIMAL (10, 2) UNSIGNED ZEROFILL",
+            ]);
+
+        foreach (var type in types)
+        {
+            yield return SafeText($"safe-listed-{ListedSlug(type)}", description, type)
+                .ExpectAll("safe");
+        }
+    }
+
+    /// <summary>受け付ける書き方に無い語の並びの行（SQLite は通す）</summary>
+    private static IEnumerable<DialectTypeRow> SafeTextUnlistedRows()
+    {
+        const string description =
+            "決まった並びに無い 2 語以上の型は、2 語以上の型を引用符で書く SQLite だけが通す";
+        (string Shape, string DataType)[] shapes =
+        [
+            ("two-words", "int SPARSE"),
+            ("two-words-argument", "NUMBER ANNOTATIONS (a)"),
+            ("three-words", "text STORAGE PLAIN"),
+            ("three-words-argument", "my custom type(1)"),
+            ("five-words", "my custom type long name"),
+        ];
+
+        foreach (var (shape, dataType) in shapes)
+        {
+            yield return ExpectOnlySqliteSafe(
+                SafeText($"safe-unlisted-shape-{shape}", description, dataType)
+            );
+        }
+
+        // 数字で始まる語は、どの方言の型の書き方にも無い
+        yield return SafeText(
+                "safe-unlisted-word-starting-with-digit",
+                "数字で始まる語を含む型は、どの方言でも通らない",
+                "point SRID 4326"
+            )
+            .ExpectAll("unsafe");
+
+        string[] types =
+        [
+            "int COMMENT foo",
+            "int STORAGE DISK",
+            "int COMPRESSION lz4",
+            "text COMPRESSION pglz",
+            "int COLUMN_FORMAT FIXED",
+            "REF person_t",
+            "DOMAIN d",
+            "my custom type",
+            // 一覧の並びの一部・逆順・つなぎ合わせ
+            "int foo",
+            "int varying",
+            "precision double",
+            "int ZONE",
+            "int TO varying",
+            "with time zone",
+            "timestamp with time",
+            "timestamp with zone",
+            "timestamp without local time zone",
+            "interval to second",
+            "interval day to",
+            "interval second to year",
+            "interval day(2) to(2) second",
+            // 範囲は interval の後ろにだけ置ける
+            "int day",
+            "timestamp year to month",
+            "int character set",
+            "int charset",
+            "int unsigned signed",
+            "int unsigned unsigned",
+            "int unsigned zerofill unsigned",
+            "varchar(5) ascii binary",
+            "varchar(5) charset latin1 ascii",
+            "timestamp with time zone with time zone",
+            "int array unsigned",
+            "int array array",
+            // 複数語の名前の引数は、最後の語の後ろにだけ置ける
+            "double(3) precision",
+            "national(3) char varying",
+            "national char(3) varying",
+            // 後ろの語に引数は置けない（範囲の語だけが取る）
+            "int unsigned(3)",
+            "timestamp with time zone(3)",
+            "int array(3)",
+        ];
+
+        foreach (var type in types)
+        {
+            yield return ExpectOnlySqliteSafe(
+                SafeText($"safe-unlisted-{ListedSlug(type)}", description, type)
+            );
+        }
+    }
+
+    /// <summary>Oracle が型の名前として読まない 1 語目の語（製品の宣言の写し）</summary>
+    /// <remarks>
+    /// 表の作成・列の追加・列の変更のどれかの文で、型の名前でなく句の始まりとして読まれた語。語だけでなく、後ろに語の並びを続けた形も数える。
+    /// 一覧に漏れた語は、夜間の総当たり（<c>OracleDialectTypeSpellingTests.KeywordSpellings_DefineAnOrdinaryColumn</c>）が、
+    /// カタログの全部の語を 3 種類の文へ入れて見張る。
+    /// </remarks>
+    public static IReadOnlyList<string> OracleNonTypeFirstWords =>
+        ["ANNOTATIONS", "OPTIONS", "ENCRYPT", "DECRYPT", "RESERVABLE", "SORT", "CONSTRAINTS"];
+
+    /// <summary>Oracle が型の名前として読まない 1 語目の語の行（ほかの方言では 1 語の型の名前）</summary>
+    private static IEnumerable<DialectTypeRow> SafeTextOracleFirstWordRows()
+    {
+        foreach (var word in OracleNonTypeFirstWords)
+        {
+            var id = $"safe-first-word-{word.ToLowerInvariant()}";
+            (string Shape, string DataType)[] shapes =
+            [
+                ("alone", word),
+                ("lower-case", word.ToLowerInvariant()),
+                ("parenthesized", $"{word}(a)"),
+                ("space-parenthesized", $"{word} (a)"),
+                ("sized-array", $"{word}[3]"),
+                ("listed-tail", $"{word} array"),
+            ];
+
+            foreach (var (shape, dataType) in shapes)
+            {
+                var row = SafeText(
+                    $"{id}-{shape}",
+                    "Oracle が型の名前として読まない語は、Oracle の型の 1 語目に置けない",
+                    dataType
+                );
+
+                foreach (var dialect in DialectNames.All)
+                {
+                    row.Expect(dialect, dialect == DialectNames.Oracle ? "unsafe" : "safe");
+                }
+
+                yield return row;
+            }
+
+            // 語の全体で比べる（語を含むだけの名前は通す）
+            yield return SafeText(
+                    $"{id}-longer-word",
+                    "Oracle が型の名前として読まない語を含むだけの 1 語の型は、どの方言でも通る",
+                    $"{word}_t"
+                )
+                .ExpectAll("safe");
+        }
+    }
+
+    /// <summary>空白の数・括弧・角括弧の違いを残して、型の表記を Id に使える形にする</summary>
+    private static string ListedSlug(string text) =>
+        Slug(
+            text.Replace("  ", " 2sp ", StringComparison.Ordinal)
+                .Replace("[]", " unsized", StringComparison.Ordinal)
         );
 
     /// <summary>1 語目でも 2 語目以降でも断る句の語（型の名前として読む方言が無い語）</summary>
@@ -149,6 +433,7 @@ internal static partial class DialectTypeRows
             "CONSTRAINT",
             "INVISIBLE",
             "VISIBLE",
+            "DEFERRABLE",
         ];
 
     /// <summary>1 語目なら通し、2 語目以降なら断る句の語（型の名前にもなる語。製品の一覧の写し）</summary>
@@ -176,7 +461,6 @@ internal static partial class DialectTypeRows
                 ("sized-array", $"{word}[3]"),
                 ("parenthesized", $"{word}(1)"),
                 ("space-parenthesized", $"{word} (a)"),
-                ("followed-by-name", $"{word} p(id)"),
             ];
 
             foreach (var (shape, dataType) in shapes)
@@ -186,15 +470,25 @@ internal static partial class DialectTypeRows
                         "型の 1 語目の句の語は、型の名前にもなる語だけを通す",
                         dataType
                     )
-                    .Expect(first);
+                    .ExpectAll(first);
             }
+
+            // 1 語目に置ける語でも、後ろに語が続けば 2 語以上の型
+            var followed = SafeText(
+                $"{id}-first-followed-by-name",
+                "型の 1 語目の句の語に語が続く型は、型の名前にもなる語でも、2 語以上の型を引用符で書く SQLite だけが通す",
+                $"{word} p(id)"
+            );
+            yield return first == "safe"
+                ? ExpectOnlySqliteSafe(followed)
+                : followed.ExpectAll("unsafe");
 
             yield return SafeText(
                     $"{id}-second",
                     "型の 2 語目の句の語は、型の名前にもなる語でも通さない",
                     $"int {word}"
                 )
-                .Expect("unsafe");
+                .ExpectAll("unsafe");
         }
     }
 
@@ -287,16 +581,7 @@ internal static partial class DialectTypeRows
                 ]
             ),
             // SQLite（外部 DB 由来の宣言型を verbatim に持ち帰る）
-            (
-                "sqlite",
-                [
-                    "NVARCHAR(MAX)",
-                    "UNSIGNED BIG INT",
-                    "VARYING CHARACTER(255)",
-                    "NATIVE CHARACTER(70)",
-                    "DOUBLE PRECISION",
-                ]
-            ),
+            ("sqlite", ["NVARCHAR(MAX)", "DOUBLE PRECISION"]),
         ];
 
         foreach (var (group, types) in groups)
@@ -304,13 +589,28 @@ internal static partial class DialectTypeRows
             foreach (var type in types)
             {
                 yield return SafeText($"safe-real-{group}-{Slug(type)}", description, type)
-                    .Expect("safe");
+                    .ExpectAll("safe");
             }
         }
 
+        // SQLite の宣言型のうち、語の並びが決まった並びに無いもの
+        foreach (
+            var type in new[]
+            {
+                "UNSIGNED BIG INT",
+                "VARYING CHARACTER(255)",
+                "NATIVE CHARACTER(70)",
+            }
+        )
+        {
+            yield return ExpectOnlySqliteSafe(
+                SafeText($"safe-real-sqlite-{Slug(type)}", description, type)
+            );
+        }
+
         // 型未設定は「注入」ではないので安全側
-        yield return SafeText("safe-real-unset-empty", description, "").Expect("safe");
-        yield return SafeText("safe-real-unset-blank", description, "   ").Expect("safe");
+        yield return SafeText("safe-real-unset-empty", description, "").ExpectAll("safe");
+        yield return SafeText("safe-real-unset-blank", description, "   ").ExpectAll("safe");
     }
 
     /// <summary>型の表記を Id に使える形（英小文字・数字・ハイフン）にする（記号は語に置き換えて衝突を避ける）</summary>
