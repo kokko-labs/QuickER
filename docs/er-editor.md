@@ -19,6 +19,7 @@ The named queries defined on a deleted table are deleted with it, and undoing th
 
 Tables move by dragging.
 Copy and paste with Ctrl+C / Ctrl+V, and duplicate with Ctrl+D (or "Duplicate" on the toolbar).
+The copy is named `{original}_Copy` (numbered from `_Copy2` when that is taken), and the end of a long original name is cut to fit.
 
 ### Editing properties
 
@@ -162,12 +163,41 @@ The names kept in a diagram (tables, columns, constraints, named queries, their 
 
 - **Surrounding spaces are removed** when a name enters the diagram, from every route (the properties panel, the AI tools, imports, a diagram file you edited by hand). The spelling, including upper and lower case, is kept as typed.
 - **Two names are the same name** when they match ignoring letter case, after the surrounding spaces are removed. A diagram never holds two tables with the same name, or two columns of one table with the same name.
-- **The properties panel rejects a duplicate**: the name goes back to what it was, the status bar says which table or column already has the name, and nothing is added to Undo.
-- **The properties panel also rejects an empty name, and a table name with an empty part before or after its first `.`** (such as `dbo.`): the name goes back to what it was, and the status bar gives the reason. A diagram that already has such a name still opens.
-- **The status bar warns when a name is longer than the target database allows** (or holds a character it cannot store), for tables, columns, foreign keys and unique constraints.
-  The name is accepted as typed; DDL generation and sync refuse it until it is shortened (see [Identifier length limits](database.md#identifier-length-limits))
+- **A name you cannot use is refused as you enter it** (see [Names the diagram refuses](#names-the-diagram-refuses)): the name goes back to what it was, the status bar gives the reason, and nothing is added to Undo.
 
 The name is not a database identifier you have to match exactly: when you [sync](database.md) with a database, a table or column whose name differs only in letter case counts as the same element (see the sync notes).
+
+### Names the diagram refuses
+
+Tables, columns, foreign keys and unique constraints take only names that every target DB can create and that C# code generation accepts.
+The current target DB and the code generation settings make no difference, so a name you entered keeps working when you change them later.
+The properties panel, the name replacement, the AI chat and the [MCP server](mcp.md) all refuse these names:
+
+| Kind | Refused name |
+|---|---|
+| All | Longer than 63 UTF-8 bytes (21 characters in Japanese). In a table name with a schema, the schema and the table part are counted separately |
+| All | Contains a line break or another control character, or a character MySQL cannot store, such as an emoji |
+| Tables and columns | Empty |
+| Tables and columns | The generated C# name would clash (see [Names generation refuses](code-generation.md#names-generation-refuses)). A name that clashes only with certain settings or table shapes is refused in every case |
+| Tables | The same as another table |
+| Tables | Empty before or after its first `.` (such as `dbo.`) |
+| Tables | Starts with `quicker_sync_` (used by the two-way sync) |
+| Tables | Has so many symbols that it exceeds MySQL's file name limit (see [Identifier length limits](database.md#identifier-length-limits)) |
+| Tables | Its primary key name `PK_{table}` would match the primary key name of another table or a constraint in the diagram |
+| Columns | The same as another column of the table |
+| Foreign keys and unique constraints | The same as another constraint in the diagram (the primary key names `PK_{table}` count too) |
+
+- **Imported names are accepted as they are.**
+  This covers names imported from a database or a file, names in a diagram file you edited by hand, and names in a diagram you saved earlier.
+  You can edit everything else about such a table or column as long as you leave the name alone.
+  When you do change the name, the new name must follow the table above.
+  DDL generation and sync refuse a name the target DB does not accept, and code generation refuses a name that clashes in C#
+- **Duplicating and pasting are never refused.**
+  When no usable name can be made from the original, QuickER gives the copy another name
+- **Changing a relationship is not refused either, but you are told about a clash.**
+  Drawing, deleting or changing a relationship, and deleting a foreign key column, change the names of navigation properties, which can then clash with a column or another name.
+  The change goes through, and the status bar names the clash.
+  Code generation stops with an error until you rename the column or a table
 
 ### Replacing part of a name
 
@@ -184,7 +214,7 @@ Descriptions, notes, types, constraint names, query names and SQL are not search
 | Enter in the replacement box | Works as "Replace" | — |
 
 A name that cannot be used is never skipped silently.
-When the new name would be empty, would contain a line break or a control character, or would duplicate another table or a column of the same table, "Replace" leaves the name as it is and shows the reason, and the list shows the reason beside a name you cannot check.
+When the new name is one [the diagram refuses](#names-the-diagram-refuses), "Replace" leaves the name as it is and shows the reason, and the list shows the reason beside a name you cannot check.
 
 - **Schema sync treats a renamed table or column as a drop and an add.**
   Synchronizing an existing database after replacing names can lose the data in the old table or column (see [Detected differences](database.md#detected-differences))

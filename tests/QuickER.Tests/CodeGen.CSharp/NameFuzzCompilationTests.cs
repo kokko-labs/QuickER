@@ -1,4 +1,6 @@
+using AwesomeAssertions;
 using QuickER.CodeGen.CSharp;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.Sqlite;
@@ -14,7 +16,8 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 図は MCP のツールで作る（<see cref="NameFuzzDiagrams.BuildAll"/>＝ツールが受け付けた名前だけが図に入る）。
+/// 図はモデルを直に組む（<see cref="NameFuzzDiagrams.BuildAll"/>＝DB から取り込んだ名前と同じ扱い。手で入力すると断られる名前も
+/// 図に入れ、生成が名指しして断るか、コンパイルできることを見る）。
 /// 黙ったコンパイル失敗（生成時の診断が無いのにコンパイルできない）と、生成コードの警告を失敗として数える。
 /// 名前ごとの生成・コンパイルは遅いので、名前は 1 つの図にまとめ、構成 3 つでだけ流す。
 /// </para>
@@ -50,21 +53,27 @@ public sealed class NameFuzzCompilationTests
         var ledger = new FuzzFailureLog(NameFuzzKnownFailures.Set);
         var entrance = $"compile:{config}";
         var (dialect, provider, options) = Configure(config);
-        var (diagram, names) = NameFuzzDiagrams.BuildAll(
-            dialect,
-            NameFuzzDiagrams
-                .NamesForRun(SeedSource.Resolve(NameFuzz.SeedSettings))
-                .Concat(CaseOnlyNames)
-                .Concat(FixedMemberNames)
-        );
+        IReadOnlyList<string> given =
+        [
+            .. NameFuzzDiagrams.NamesForRun(SeedSource.Resolve(NameFuzz.SeedSettings)),
+            .. CaseOnlyNames,
+            .. FixedMemberNames,
+        ];
+        var (diagram, names, sameAsEarlier) = NameFuzzDiagrams.BuildAll(dialect, given);
         AddQueries(diagram, names);
 
-        // 図を作れずに名前が入らないまま緑にならないよう、代表の名前の半分以上は入っていること
-        CoverageGuard.AtLeast(
-            "図に入った名前",
-            names.Count,
-            NameFuzzDiagrams.Representative.Count / 2
-        );
+        // 図に入れない名前は、先に入れた名前と規則上同じ名前だけ（1 つの図に同じ名前の表は 2 つ置けない）
+        sameAsEarlier
+            .Should()
+            .Equal(
+                given.Where(
+                    (name, index) =>
+                        given
+                            .Take(index)
+                            .Any(earlier => NameIdentityRule.AreSame(NameKind.Table, earlier, name))
+                )
+            );
+        CoverageGuard.AtLeast("図に入った名前", names.Count, given.Count - sameAsEarlier.Count);
 
         var (result, removed) = GenerateDroppingNamedCollisions(provider, diagram, options);
         var example =
@@ -120,6 +129,66 @@ public sealed class NameFuzzCompilationTests
         }
 
         ledger.AssertMatchesKnown(entrance);
+    }
+
+    /// <summary>1 つの図に全部の名前を入れるとき、生成が断るのでツールも断る名前</summary>
+    private static readonly string[] RefusedByGeneration =
+    [
+        // 先に入れた q"x と同じクラス名になる
+        "q]x",
+        "q`x",
+        "q'x",
+        // 列 Id・基底の RowState と大文字小文字だけ違うメンバー名、case_route と大文字小文字だけ違うクラス名、同期の一覧の固定の All
+        "i_d",
+        "rowstate",
+        "caseroute",
+        "all",
+    ];
+
+    /// <summary>
+    /// 総当たりが直に組む図（<see cref="NameFuzzDiagrams"/>）が、ツールの受け付ける名前では、ツールで組んだ図と Id を除いて同じか
+    /// </summary>
+    /// <remarks>
+    /// 直に組む側は、ツールが図へ書く形（保存形の名前・NOT NULL・外部キーの列の印・名前を省いたリレーションの既定名）の写しなので、
+    /// ずれると総当たりが実際に作れない図を流す。名前 1 つずつの場面で比べられないのは、手で入力する名前の上限（63 バイト・BMP の
+    /// 文字だけ）を外れる名前を持つ場面だけで、それ以外の場面をツールが断るか、上限を外れる名前を受け付ければ赤にする。
+    /// </remarks>
+    [Theory(DisplayName = "名前の総当たりが直に組む図は、ツールで組んだ図と Id を除いて同じ")]
+    [InlineData(DialectNames.SqlServer)]
+    [InlineData(DialectNames.PostgreSql)]
+    [InlineData(DialectNames.MySql)]
+    [InlineData(DialectNames.Oracle)]
+    [InlineData(DialectNames.Sqlite)]
+    public void DirectDiagrams_EqualToolDiagrams(string dialect)
+    {
+        IReadOnlyList<string> given =
+        [
+            .. NameFuzzDiagrams.CoverageNames,
+            .. NameFuzzDiagrams.Representative,
+            .. CaseOnlyNames,
+            .. FixedMemberNames,
+        ];
+        var comparison = NameFuzzDiagrams.CompareWithTools(dialect, given);
+
+        comparison.Differences.Should().BeEmpty();
+        comparison
+            .Scenes.Where(scene => scene.Accepted == scene.Names.Any(IsBeyondInputLimits))
+            .Select(scene => $"{scene.Scene}: accepted={scene.Accepted}")
+            .Should()
+            .BeEmpty();
+        // 全部の名前を 1 つに入れた図で比べられないのは、上限を外れる名前・先の名前と同じ名前と、生成が断る次の名前だけ
+        comparison
+            .CombinedNames.Should()
+            .Equal(
+                NameFuzzDiagrams
+                    .BuildAll(dialect, given)
+                    .Names.Where(name =>
+                        !IsBeyondInputLimits(name) && !RefusedByGeneration.Contains(name)
+                    )
+            );
+
+        static bool IsBeyondInputLimits(string name) =>
+            System.Text.Encoding.UTF8.GetByteCount(name.Trim()) > 63 || name.Any(char.IsSurrogate);
     }
 
     /// <summary>

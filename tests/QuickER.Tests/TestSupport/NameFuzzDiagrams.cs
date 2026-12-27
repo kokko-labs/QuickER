@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using QuickER.Dialects;
 using QuickER.Documents;
 using QuickER.Mcp.Tools;
@@ -25,11 +26,21 @@ public enum NameRole
 }
 
 /// <summary>
-/// 名前の総当たり（<see cref="NameFuzz"/>）の名前で図を作る部品。図は MCP のツール（<see cref="DocumentErDiagramToolHost"/>）で
-/// 作る＝ツールが受け付ける名前だけが図に入る（実際に作れる図だけを後段へ流す）
+/// 名前の総当たり（<see cref="NameFuzz"/>）の名前で図を作る部品。図のモデルを直に組む＝DB から取り込んだ名前と同じ扱いにする
 /// </summary>
 /// <remarks>
+/// <para>
+/// 取り込んだ図は、手で入力すると断られる名前（BMP の外の文字・63 バイトを超える名前・生成が断る名前）も持てて、DDL と C# 生成は
+/// それらを受け続ける。図を MCP のツールで作ると、入力の判定が断る名前が図に入らず、その形を黙って流さなくなる。
+/// </para>
+/// <para>
+/// 図は手の列（<see cref="Step"/>）で書き、直に組む側と MCP のツールで組む側が同じ列を受ける。ツールが受け付ける名前では 2 つの
+/// 図が Id を除いて同じことを <see cref="CompareWithTools"/> が照らす。組めない手（同じ名前の表・列、無い表・列、空の名前）は
+/// 飛ばさずに例外にする。
+/// </para>
+/// <para>
 /// QuickER.Tests（C# 生成の総当たり）と QuickER.Tests.Integration（DDL の往復）が同じ部品を使う（後者は Compile リンク）。
+/// </para>
 /// </remarks>
 public static class NameFuzzDiagrams
 {
@@ -163,57 +174,54 @@ public static class NameFuzzDiagrams
             _ => throw new ArgumentOutOfRangeException(nameof(dialect), dialect, null),
         };
 
+    /// <summary>図を組む手 1 つ</summary>
+    private abstract record Step;
+
+    /// <summary>テーブルを足す</summary>
+    private sealed record AddTable(string Table) : Step;
+
+    /// <summary>列を足す（主キーの列は NOT NULL・ほかは NULL 許容）</summary>
+    private sealed record AddColumn(
+        string Table,
+        string Column,
+        string DataType,
+        bool PrimaryKey = false
+    ) : Step;
+
+    /// <summary>1 列の一意制約を足す（名前が null なら名前の無い制約）</summary>
+    private sealed record AddUnique(string Table, string Column, string? Name = null) : Step;
+
+    /// <summary>親の Id を子の列で参照する 1 対多のリレーションを足す（名前が null なら既定名を付ける）</summary>
+    private sealed record AddReference(
+        string Parent,
+        string Child,
+        string ChildColumn,
+        string? Name = null
+    ) : Step;
+
     /// <summary>
     /// 親 P(Id) と子（Id・P を参照する列・一意制約を持つ列 U）の図を作り、<paramref name="name"/> を <paramref name="role"/> に置く
     /// </summary>
-    /// <returns>ツールが名前を受け付けなければ null</returns>
-    public static ErDiagram? BuildForRole(string dialect, string name, NameRole role)
+    public static ErDiagram BuildForRole(string dialect, string name, NameRole role) =>
+        BuildModel(dialect, RoleSteps(dialect, name, role));
+
+    private static IReadOnlyList<Step> RoleSteps(string dialect, string name, NameRole role)
     {
         var (intType, textType) = TypesFor(dialect);
-        // 足したテーブルを後続のツールで引くときは保存形（前後の空白を除いた名前）で引く
-        // （空白つきの名前で引けるかは重複の判定の総当たり＝性質 A が見る）
         var child = role == NameRole.Table ? name : "C";
-        var childRef = NameIdentityRule.StoredForm(child);
         var column = role == NameRole.Column ? name : "Ref";
 
-        return WithTools(
-            dialect,
-            exec =>
-                exec("add_entity", new { table_name = "P" })
-                && exec("add_column", Column("P", "Id", intType, primaryKey: true))
-                && exec("add_entity", new { table_name = child })
-                && exec("add_column", Column(childRef, "Id", intType, primaryKey: true))
-                && exec("add_column", Column(childRef, column, intType))
-                && exec("add_column", Column(childRef, "U", textType))
-                && exec(
-                    "set_unique_constraint",
-                    role == NameRole.UniqueConstraint
-                        ? new
-                        {
-                            table_name = childRef,
-                            columns = new[] { "U" },
-                            name,
-                        }
-                        : new
-                        {
-                            table_name = childRef,
-                            columns = new[] { "U" },
-                            name = "UQ_C_U",
-                        }
-                )
-                && exec(
-                    "add_relationship",
-                    new
-                    {
-                        source_table = "P",
-                        target_table = childRef,
-                        source_columns = new[] { "Id" },
-                        target_columns = new[] { column },
-                        relationship_type = "OneToMany",
-                        constraint_name = role == NameRole.ForeignKey ? name : "FK_C_P",
-                    }
-                )
-        );
+        return
+        [
+            new AddTable("P"),
+            new AddColumn("P", "Id", intType, PrimaryKey: true),
+            new AddTable(child),
+            new AddColumn(child, "Id", intType, PrimaryKey: true),
+            new AddColumn(child, column, intType),
+            new AddColumn(child, "U", textType),
+            new AddUnique(child, "U", role == NameRole.UniqueConstraint ? name : "UQ_C_U"),
+            new AddReference("P", child, column, role == NameRole.ForeignKey ? name : "FK_C_P"),
+        ];
     }
 
     /// <summary>
@@ -251,12 +259,22 @@ public static class NameFuzzDiagrams
     /// </para>
     /// </remarks>
     /// <param name="dialect">方言の名前</param>
-    /// <returns>形の名前・図（ツールが断れば null）・縮めるはずの縮める前の名前</returns>
+    /// <returns>形の名前・図・縮めるはずの縮める前の名前</returns>
     public static IReadOnlyList<(
         string Shape,
-        ErDiagram? Diagram,
+        ErDiagram Diagram,
         IReadOnlyList<string> Shortened
-    )> DerivedNameCases(string dialect)
+    )> DerivedNameCases(string dialect) =>
+        [
+            .. DerivedNameSteps(dialect)
+                .Select(row => (row.Shape, BuildModel(dialect, row.Steps), row.Shortened)),
+        ];
+
+    private static IReadOnlyList<(
+        string Shape,
+        IReadOnlyList<Step> Steps,
+        IReadOnlyList<string> Shortened
+    )> DerivedNameSteps(string dialect)
     {
         var (intType, textType) = TypesFor(dialect);
         var (child, parent, column, numbered) = DerivedNames(dialect);
@@ -268,59 +286,43 @@ public static class NameFuzzDiagrams
         [
             (
                 "DerivedPrimaryAndUnique",
-                WithTools(
-                    dialect,
-                    exec =>
-                        exec("add_entity", new { table_name = child })
-                        && exec("add_column", Column(child, "Id", intType, primaryKey: true))
-                        && exec("add_column", Column(child, column, textType))
-                        && exec(
-                            "set_unique_constraint",
-                            new { table_name = child, columns = new[] { column } }
-                        )
-                ),
+                [
+                    new AddTable(child),
+                    new AddColumn(child, "Id", intType, PrimaryKey: true),
+                    new AddColumn(child, column, textType),
+                    new AddUnique(child, column),
+                ],
                 dialect == "mysql" ? [uniqueName] : [$"PK_{child}", uniqueName]
             ),
             (
                 "DerivedForeignKeysOnSamePair",
-                WithTools(
-                    dialect,
-                    exec =>
-                        exec("add_entity", new { table_name = parent })
-                        && exec("add_column", Column(parent, "Id", intType, primaryKey: true))
-                        && exec("add_entity", new { table_name = child })
-                        && exec("add_column", Column(child, "Id", intType, primaryKey: true))
-                        && exec("add_column", Column(child, "A", intType))
-                        && exec("add_column", Column(child, "B", intType))
-                        && exec("add_relationship", Reference(parent, child, "A"))
-                        && exec("add_relationship", Reference(parent, child, "B"))
-                ),
+                [
+                    new AddTable(parent),
+                    new AddColumn(parent, "Id", intType, PrimaryKey: true),
+                    new AddTable(child),
+                    new AddColumn(child, "Id", intType, PrimaryKey: true),
+                    new AddColumn(child, "A", intType),
+                    new AddColumn(child, "B", intType),
+                    new AddReference(parent, child, "A"),
+                    new AddReference(parent, child, "B"),
+                ],
                 [foreignKeyName, $"{foreignKeyName}_B"]
             ),
             (
                 "DerivedUniqueNumberedAfterShortening",
-                WithTools(
-                    dialect,
-                    exec =>
-                        exec("add_entity", new { table_name = numbered })
-                        && exec("add_column", Column(numbered, "Id", intType, primaryKey: true))
-                        && exec("add_column", Column(numbered, column, textType))
-                        && exec("add_column", Column(numbered, "V", textType))
-                        // 先に V の一意制約へ、U の一意制約の合成名（縮めた名前）を付けておく＝合成名がぶつかって番号が付く
-                        && exec(
-                            "set_unique_constraint",
-                            new
-                            {
-                                table_name = numbered,
-                                columns = new[] { "V" },
-                                name = IdentifierLengthLimits.ForDbms(dialect).Fit(numberedName),
-                            }
-                        )
-                        && exec(
-                            "set_unique_constraint",
-                            new { table_name = numbered, columns = new[] { column } }
-                        )
-                ),
+                [
+                    new AddTable(numbered),
+                    new AddColumn(numbered, "Id", intType, PrimaryKey: true),
+                    new AddColumn(numbered, column, textType),
+                    new AddColumn(numbered, "V", textType),
+                    // 先に V の一意制約へ、U の一意制約の合成名（縮めた名前）を付けておく＝合成名がぶつかって番号が付く
+                    new AddUnique(
+                        numbered,
+                        "V",
+                        IdentifierLengthLimits.ForDbms(dialect).Fit(numberedName)
+                    ),
+                    new AddUnique(numbered, column),
+                ],
                 [numberedName, $"{numberedName}_2"]
             ),
         ];
@@ -375,106 +377,350 @@ public static class NameFuzzDiagrams
         };
     }
 
-    /// <summary>親の Id を子の列で参照する名前の無いリレーション</summary>
-    private static object Reference(string parent, string child, string childColumn) =>
-        new
-        {
-            source_table = parent,
-            target_table = child,
-            source_columns = new[] { "Id" },
-            target_columns = new[] { childColumn },
-            relationship_type = "OneToMany",
-        };
+    /// <summary>名前ごとに主キー Id だけを持つテーブルの図を作る</summary>
+    public static ErDiagram BuildTables(string dialect, params string[] names) =>
+        BuildModel(dialect, TableSteps(dialect, names));
 
-    /// <summary>名前ごとに主キー Id だけを持つテーブルの図を作る（ツールが断れば null）</summary>
-    public static ErDiagram? BuildTables(string dialect, params string[] names)
+    private static IReadOnlyList<Step> TableSteps(string dialect, IEnumerable<string> names)
     {
         var (intType, _) = TypesFor(dialect);
 
-        return WithTools(
-            dialect,
-            exec =>
-                names.All(name =>
-                    exec("add_entity", new { table_name = name })
-                    && exec("add_column", Column(name, "Id", intType, primaryKey: true))
-                )
-        );
+        return
+        [
+            .. names.SelectMany(name =>
+                (Step[])[new AddTable(name), new AddColumn(name, "Id", intType, PrimaryKey: true)]
+            ),
+        ];
     }
 
     /// <summary>
-    /// 名前ごとに、その名前のテーブル（Id・その名前の列・U）と、その名前の一意制約を持つ図を作る（ツールが受け付けた名前だけを入れる）
+    /// 名前ごとに、その名前のテーブル（Id・その名前の列・U）と、その名前の一意制約を持つ図を作る
     /// </summary>
-    /// <returns>図と、図に入った名前</returns>
-    public static (ErDiagram Diagram, IReadOnlyList<string> Names) BuildAll(
-        string dialect,
-        IEnumerable<string> names
-    )
+    /// <returns>
+    /// 図・図に入った名前・先に入った名前と同じ名前なので入れなかった名前（1 つの図に同じ名前の表は 2 つ置けない。重複の判定は
+    /// 入口の総当たりが見る）。入れなかった名前は、これ以外の理由では出ない
+    /// </returns>
+    public static (
+        ErDiagram Diagram,
+        IReadOnlyList<string> Names,
+        IReadOnlyList<string> SameAsEarlier
+    ) BuildAll(string dialect, IEnumerable<string> names)
+    {
+        var placed = new List<string>();
+        var sameAsEarlier = new List<string>();
+
+        foreach (var name in names)
+        {
+            (
+                placed.Any(earlier => SchemaNames.AreSame(earlier, name)) ? sameAsEarlier : placed
+            ).Add(name);
+        }
+
+        return (
+            BuildModel(dialect, [.. placed.SelectMany(name => NameSteps(dialect, name))]),
+            placed,
+            sameAsEarlier
+        );
+    }
+
+    private static IReadOnlyList<Step> NameSteps(string dialect, string name)
     {
         var (intType, textType) = TypesFor(dialect);
+
+        return
+        [
+            new AddTable(name),
+            new AddColumn(name, "Id", intType, PrimaryKey: true),
+            new AddColumn(name, name, intType),
+            new AddColumn(name, "U", textType),
+            new AddUnique(name, "U", name),
+        ];
+    }
+
+    /// <summary>手の列から図のモデルを直に組む（組めない手は、手を名指しして例外にする）</summary>
+    private static ErDiagram BuildModel(string dialect, IReadOnlyList<Step> steps)
+    {
+        var diagram = new ErDiagram { TargetDbms = dialect };
+
+        foreach (var step in steps)
+        {
+            switch (step)
+            {
+                case AddTable add:
+                    RequireNew(step, add.Table, diagram.Entities.Select(e => e.TableName));
+                    diagram.Entities.Add(new Entity { TableName = add.Table });
+                    break;
+                case AddColumn add:
+                    var owner = Table(diagram, step, add.Table);
+                    RequireNew(step, add.Column, owner.Columns.Select(c => c.Name));
+                    owner.Columns.Add(
+                        new Column
+                        {
+                            Name = add.Column,
+                            DataType = add.DataType,
+                            IsPrimaryKey = add.PrimaryKey,
+                            IsNullable = !add.PrimaryKey,
+                        }
+                    );
+                    break;
+                case AddUnique add:
+                    var constrained = Table(diagram, step, add.Table);
+                    constrained.UniqueConstraints.Add(
+                        new UniqueConstraint
+                        {
+                            Name = add.Name,
+                            ColumnIds = [ColumnOf(constrained, step, add.Column).Id],
+                        }
+                    );
+                    break;
+                case AddReference add:
+                    var parent = Table(diagram, step, add.Parent);
+                    var child = Table(diagram, step, add.Child);
+                    var childColumn = ColumnOf(child, step, add.ChildColumn);
+                    var relationship = new Relationship
+                    {
+                        SourceEntityId = parent.Id,
+                        TargetEntityId = child.Id,
+                        Type = RelationshipType.OneToMany,
+                        ColumnPairs = [new(ColumnOf(parent, step, "Id").Id, childColumn.Id)],
+                        ConstraintName = add.Name,
+                    };
+                    diagram.Relationships.Add(relationship);
+                    childColumn.IsForeignKey = true;
+                    // 名前を省くと、ツールは図の対象 DBMS の上限に収めた既定名を保存する
+                    relationship.ConstraintName ??= ConstraintNames.ResolveForeignKeyNamesById(
+                        diagram,
+                        IdentifierLengthLimits.ForDiagramTarget(dialect)
+                    )[relationship.Id];
+                    break;
+                default:
+                    throw new InvalidOperationException($"知らない手: {step}");
+            }
+        }
+
+        return diagram;
+    }
+
+    /// <summary>足す名前が空でなく、同じ置き場にまだ無いことを確かめる</summary>
+    private static void RequireNew(Step step, string name, IEnumerable<string> existing)
+    {
+        if (
+            string.IsNullOrWhiteSpace(name)
+            || existing.Any(other => SchemaNames.AreSame(other, name))
+        )
+        {
+            throw new InvalidOperationException(
+                $"図に組めない手（空の名前か、同じ名前が既にある）: {step}"
+            );
+        }
+    }
+
+    private static Entity Table(ErDiagram diagram, Step step, string name) =>
+        diagram.Entities.SingleOrDefault(e => SchemaNames.AreSame(e.TableName, name))
+        ?? throw new InvalidOperationException($"図に組めない手（表 {name} が無い）: {step}");
+
+    private static Column ColumnOf(Entity entity, Step step, string name) =>
+        entity.Columns.SingleOrDefault(c => SchemaNames.AreSame(c.Name, name))
+        ?? throw new InvalidOperationException($"図に組めない手（列 {name} が無い）: {step}");
+
+    /// <summary>直に組んだ図と、MCP のツールで組んだ図を比べた結果</summary>
+    /// <param name="Scenes">場面ごとの、名前と、ツールが全部の手を受け付けたか（受け付けた場面だけを比べる）</param>
+    /// <param name="CombinedNames">1 つの図に全部入れる名前のうち、ツールが受け付けた名前</param>
+    /// <param name="Differences">Id を除いて同じでなかった図（場面と 2 つの図の JSON）</param>
+    public sealed record ToolComparison(
+        IReadOnlyList<(string Scene, IReadOnlyList<string> Names, bool Accepted)> Scenes,
+        IReadOnlyList<string> CombinedNames,
+        IReadOnlyList<string> Differences
+    );
+
+    /// <summary>
+    /// 代表の名前 × 置き場所・長さの組・縮めさせる形・全部の名前を 1 つに入れた図を、直に組んだ図と MCP のツールで組んだ図とで比べる
+    /// </summary>
+    /// <param name="dialect">方言の名前</param>
+    /// <param name="allNames">1 つの図に全部入れる名前（ツールが受け付けた名前だけで比べる）</param>
+    public static ToolComparison CompareWithTools(string dialect, IEnumerable<string> allNames)
+    {
+        var scenes = new List<(string Scene, IReadOnlyList<string> Names, bool Accepted)>();
+        var differences = new List<string>();
+
+        foreach (var name in CoverageNames.Concat(Representative))
+        {
+            foreach (var role in Enum.GetValues<NameRole>())
+            {
+                Compare($"{role} {NameFuzz.Describe(name)}", RoleSteps(dialect, name, role));
+            }
+        }
+
+        foreach (var (first, second, shape) in LongPairs)
+        {
+            Compare(shape, TableSteps(dialect, [first, second]));
+        }
+
+        foreach (var (shape, steps, _) in DerivedNameSteps(dialect))
+        {
+            Compare(shape, steps);
+        }
+
+        // 名前ごとに流し、途中で断られた名前は表ごと外して続ける
         var accepted = new List<string>();
-        var diagram = WithTools(
+        var combined = WithTools(
             dialect,
             exec =>
             {
-                // 規則上同じ名前は 1 つの図に 2 つ置かない（重複の判定は性質 A が見る）
-                var distinct = names
-                    .DistinctBy(name => name.Trim(), StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-
-                foreach (var name in distinct)
+                foreach (var name in allNames)
                 {
-                    // 1 つの名前の追加が途中で断られても、その名前の分だけを飛ばす（図は前の名前までのまま）。
-                    // 足したテーブルを後続のツールで引くときは保存形で引く（BuildForRole と同じ理由）
-                    var table = NameIdentityRule.StoredForm(name);
-
-                    if (
-                        exec("add_entity", new { table_name = name })
-                        && exec("add_column", Column(table, "Id", intType, primaryKey: true))
-                        && exec("add_column", Column(table, name, intType))
-                        && exec("add_column", Column(table, "U", textType))
-                        && exec(
-                            "set_unique_constraint",
-                            new
-                            {
-                                table_name = table,
-                                columns = new[] { "U" },
-                                name,
-                            }
-                        )
-                    )
+                    if (NameSteps(dialect, name).All(exec))
                     {
                         accepted.Add(name);
                     }
-                    else
+                    else if (!accepted.Any(earlier => SchemaNames.AreSame(earlier, name)))
                     {
-                        exec("remove_entity", new { table_name = table });
+                        // 表の追加から断られていれば外す表は無い（結果は見ない）
+                        exec(new RemoveTable(name));
                     }
                 }
 
                 return true;
             }
         )!;
+        Record(
+            "AllNames",
+            BuildModel(dialect, [.. accepted.SelectMany(name => NameSteps(dialect, name))]),
+            combined
+        );
 
-        return (diagram, accepted);
+        return new(scenes, accepted, differences);
+
+        void Compare(string scene, IReadOnlyList<Step> steps)
+        {
+            var fromTools = WithTools(dialect, steps.All);
+            scenes.Add((scene, [.. steps.Select(NewName).OfType<string>()], fromTools is not null));
+
+            if (fromTools is not null)
+            {
+                Record(scene, BuildModel(dialect, steps), fromTools);
+            }
+        }
+
+        void Record(string scene, ErDiagram direct, ErDiagram fromTools)
+        {
+            var (left, right) = (WithoutIds(direct), WithoutIds(fromTools));
+
+            if (left != right)
+            {
+                differences.Add($"{dialect} {scene}\n--- 直に\n{left}\n--- ツール\n{right}");
+            }
+        }
     }
 
-    private static object Column(
-        string table,
-        string name,
-        string dataType,
-        bool primaryKey = false
-    ) =>
-        new
+    /// <summary>手が図へ入れる名前（名前を入れない手は null）</summary>
+    private static string? NewName(Step step) =>
+        step switch
         {
-            table_name = table,
-            column_name = name,
-            data_type = dataType,
-            is_primary_key = primaryKey,
-            is_nullable = !primaryKey,
+            AddTable add => add.Table,
+            AddColumn add => add.Column,
+            AddUnique add => add.Name,
+            AddReference add => add.Name,
+            _ => null,
         };
 
-    /// <summary>一時ファイルの図に対してツールを流し、全部成功したら図を返す</summary>
-    private static ErDiagram? WithTools(string dialect, Func<Func<string, object, bool>, bool> body)
+    /// <summary>図の JSON（Id は出てくる順の番号に置き換える＝参照の向きは残る）</summary>
+    private static string WithoutIds(ErDiagram diagram)
+    {
+        var numbers = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        return GuidPattern.Replace(
+            JsonSerializer.Serialize(diagram),
+            match =>
+            {
+                if (!numbers.TryGetValue(match.Value, out var number))
+                {
+                    number = $"#{numbers.Count + 1}";
+                    numbers.Add(match.Value, number);
+                }
+
+                return number;
+            }
+        );
+    }
+
+    private static readonly Regex GuidPattern = new(
+        "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        RegexOptions.CultureInvariant
+    );
+
+    /// <summary>テーブルを外す（途中で断られた名前の後始末。ツールで組む側だけが使う）</summary>
+    private sealed record RemoveTable(string Table) : Step;
+
+    /// <summary>手を MCP のツールの名前と引数にする</summary>
+    /// <remarks>
+    /// 足したテーブル・列を後続のツールで引くときは保存形（前後の空白を除いた名前）で引く（空白つきの名前で引けるかは
+    /// 重複の判定の総当たり＝性質 A が見る）。
+    /// </remarks>
+    private static (string Tool, object Args) ToolCall(Step step) =>
+        step switch
+        {
+            AddTable add => ("add_entity", new { table_name = add.Table }),
+            AddColumn add => (
+                "add_column",
+                new
+                {
+                    table_name = NameIdentityRule.StoredForm(add.Table),
+                    column_name = add.Column,
+                    data_type = add.DataType,
+                    is_primary_key = add.PrimaryKey,
+                    is_nullable = !add.PrimaryKey,
+                }
+            ),
+            AddUnique { Name: null } add => (
+                "set_unique_constraint",
+                new
+                {
+                    table_name = NameIdentityRule.StoredForm(add.Table),
+                    columns = new[] { add.Column },
+                }
+            ),
+            AddUnique add => (
+                "set_unique_constraint",
+                new
+                {
+                    table_name = NameIdentityRule.StoredForm(add.Table),
+                    columns = new[] { add.Column },
+                    name = add.Name,
+                }
+            ),
+            AddReference { Name: null } add => (
+                "add_relationship",
+                new
+                {
+                    source_table = NameIdentityRule.StoredForm(add.Parent),
+                    target_table = NameIdentityRule.StoredForm(add.Child),
+                    source_columns = new[] { "Id" },
+                    target_columns = new[] { add.ChildColumn },
+                    relationship_type = "OneToMany",
+                }
+            ),
+            AddReference add => (
+                "add_relationship",
+                new
+                {
+                    source_table = NameIdentityRule.StoredForm(add.Parent),
+                    target_table = NameIdentityRule.StoredForm(add.Child),
+                    source_columns = new[] { "Id" },
+                    target_columns = new[] { add.ChildColumn },
+                    relationship_type = "OneToMany",
+                    constraint_name = add.Name,
+                }
+            ),
+            RemoveTable remove => (
+                "remove_entity",
+                new { table_name = NameIdentityRule.StoredForm(remove.Table) }
+            ),
+            _ => throw new InvalidOperationException($"知らない手: {step}"),
+        };
+
+    /// <summary>一時ファイルの図に対してツールで手を流し、全部成功したら図を返す（断られた手があれば null）</summary>
+    private static ErDiagram? WithTools(string dialect, Func<Func<Step, bool>, bool> body)
     {
         var dir = Path.Combine(
             Path.GetTempPath(),
@@ -497,7 +743,14 @@ public static class NameFuzzDiagrams
 
             Exec(DocumentErDiagramToolHost.CreateDiagramToolName, new { target_dbms = dialect });
 
-            return body(Exec) ? JsonStorageService.Load(file).Schema : null;
+            return body(step =>
+            {
+                var (tool, args) = ToolCall(step);
+
+                return Exec(tool, args);
+            })
+                ? JsonStorageService.Load(file).Schema
+                : null;
         }
         finally
         {

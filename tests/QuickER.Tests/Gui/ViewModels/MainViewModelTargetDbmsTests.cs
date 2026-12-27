@@ -505,7 +505,7 @@ public class MainViewModelTargetDbmsTests
         var (vm, _, mySql, dialogs) = CreateOracleVm();
         AddColumn(vm, "Rate", "NUMBER(*,2)"); // MySQL は精度なし・スケールありを書けない＝変換できない
         AddColumn(vm, "Amount", "INTEGER"); // 注意つきで変換する
-        AddColumn(vm, new string('n', 65), "INTEGER"); // MySQL の列名の上限（64）を超える
+        AddColumn(vm, "Long", "INTEGER").ApplyName(new string('n', 65)); // 取り込んだ名前が MySQL の列名の上限（64）を超える
         AddColumn(vm, "Seq", "NUMBER(10)").IsIdentity = true; // MySQL は採番の列を持てない
 
         vm.SelectedProvider = mySql;

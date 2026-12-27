@@ -6,6 +6,7 @@ using QuickER.Services;
 using QuickER.Tests.TestDoubles;
 using QuickER.UndoRedo;
 using QuickER.ViewModels;
+using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 
 namespace QuickER.Tests.Gui.UndoRedo;
 
@@ -361,16 +362,13 @@ internal static partial class UndoOperationRows
             );
 
         yield return Row(
-                "replace-one-over-limit-keeps-both-messages",
-                "長さの上限を超える名前は受け付け、上限の警告と残った古い名前の両方を 1 つの文で知らせる"
+                "replace-one-at-limit-names-leftovers",
+                "長さの上限ちょうどの名前は受け付け、残った古い名前を知らせる"
             )
             .Diagram(ReplaceDiagram)
             .Prepare(
-                "Customer を 129 文字の名前に置き換える用意をする",
-                vm =>
-                {
-                    Find(vm, "Customer", new string('x', 129));
-                }
+                "Customer を 63 文字の名前に置き換える用意をする",
+                vm => Find(vm, "Customer", new string('x', 63))
             )
             .Operate(
                 UndoEntry.Tracker,
@@ -380,12 +378,9 @@ internal static partial class UndoOperationRows
             .Commands(typeof(PropertyChangeCommand))
             .Check(
                 UndoStage.Operated,
-                "2 つの文がつながる",
+                "残った箇所を名指しする",
                 vm =>
-                    vm.StatusMessage.Should()
-                        .Contain("FK_Order_Customer")
-                        .And.Contain("Order.Raw")
-                        .And.Contain(new string('x', 129))
+                    vm.StatusMessage.Should().Contain("FK_Order_Customer").And.Contain("Order.Raw")
             );
 
         yield return Row(
@@ -533,18 +528,18 @@ internal static partial class UndoOperationRows
                 vm => vm.Entities[1].Columns[2].Name.Should().Be("NOTE")
             );
 
-        // 置けない理由は、名前の設定口へ代入する前に置換の側が同じ判定（NameRefusals）で断り、置換の欄に出す
+        // 置けない理由は、名前の設定口へ代入する前に置換の側が同じ判定（NameInputRules）で断り、置換の欄に出す
         foreach (
             var (id, table, column, query, replacement, problem) in new[]
             {
-                ("empty", "T", "Id", "Id", "", Strings.Replace_RefusalEmpty),
+                ("empty", "T", "Id", "Id", "", CodeGenStrings.NameInput_Empty),
                 (
                     "empty-table-part",
                     "dbo.Orders",
                     "x",
                     "Orders",
                     "",
-                    Strings.Replace_RefusalEmptyTablePart
+                    CodeGenStrings.NameInput_EmptyTablePart
                 ),
                 (
                     "control-character",
@@ -552,7 +547,7 @@ internal static partial class UndoOperationRows
                     "Id",
                     "Id",
                     "a\nb",
-                    Strings.Replace_RefusalControlCharacter
+                    CodeGenStrings.NameInput_ControlCharacter
                 ),
                 (
                     "duplicate-column",
@@ -560,7 +555,7 @@ internal static partial class UndoOperationRows
                     "Id",
                     "Id",
                     "OTHER",
-                    string.Format(Strings.Replace_RefusalDuplicateColumn, "Other")
+                    string.Format(CodeGenStrings.NameInput_DuplicateColumn, "Other")
                 ),
                 (
                     "duplicate-table",
@@ -568,7 +563,7 @@ internal static partial class UndoOperationRows
                     "Id",
                     "Tab",
                     "u",
-                    string.Format(Strings.Replace_RefusalDuplicateTable, "U")
+                    string.Format(CodeGenStrings.NameInput_DuplicateTable, "U")
                 ),
             }
         )

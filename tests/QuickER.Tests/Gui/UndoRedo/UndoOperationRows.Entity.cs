@@ -37,6 +37,23 @@ internal static partial class UndoOperationRows
             );
 
         yield return Row(
+                "entity-add-beside-default-name-numbers-name",
+                "既定の名前の表があるときの追加は、番号を付けた名前にする"
+            )
+            .Diagram(EmptyDiagram)
+            .Prepare("既定の名前の表を足す", vm => vm.AddEntityCommand.Execute(null))
+            .Operate(UndoEntry.Screen, "AddEntityCommand", vm => vm.AddEntityCommand.Execute(null))
+            .Commands(typeof(AddEntityCommand))
+            .Check(
+                UndoStage.Operated,
+                "2 つめの名前に番号が付く",
+                vm =>
+                    vm.Entities.Select(entity => entity.TableName)
+                        .Should()
+                        .Equal("NewTable", "NewTable2")
+            );
+
+        yield return Row(
                 "entity-add-command-direct-adds-given-table",
                 "AddEntityCommand: Undo で取り除かれ、Redo で再追加される"
             )
@@ -513,8 +530,28 @@ internal static partial class UndoOperationRows
             );
 
         yield return Row(
-                "entity-duplicate-long-table-synthesized-name-fits-limit",
-                "表名が長く合成名が SQL Server の上限（128）を超える表を複製しても、解決された名前は上限に収まる"
+                "entity-duplicate-unusable-imported-table-uses-default-name",
+                "どう切っても使えない文字を持つ取り込んだ表の複製は、QuickER の付ける名前から作る"
+            )
+            .Diagram(() => NamedConstraintsDiagram("Order😀"))
+            .Operate(
+                UndoEntry.Screen,
+                "DuplicateSelectedEntityCommand（使えない文字の表を選んだ状態）",
+                vm => vm.DuplicateSelectedEntityCommand.Execute(null)
+            )
+            .Commands(typeof(DuplicateEntityCommand))
+            .Check(
+                UndoStage.Operated,
+                "元の表は名前を保ち、複製は既定の名前から作る",
+                vm =>
+                    vm.Entities.Select(entity => entity.TableName)
+                        .Should()
+                        .Contain(["Order😀", "NewTable_Copy"])
+            );
+
+        yield return Row(
+                "entity-duplicate-long-imported-table-shortens-name",
+                "取り込んだ長い名前の表を複製すると、名前を入力の上限（63 バイト）まで切って通し、一意制約の名前は外す"
             )
             .Diagram(() => NamedConstraintsDiagram(LongOrderTableName))
             .Operate(
@@ -525,13 +562,12 @@ internal static partial class UndoOperationRows
             .Commands(typeof(DuplicateEntityCommand))
             .Check(
                 UndoStage.Operated,
-                "複製の一意制約は名前を持たず、解決された名前は 128 文字以内で元の名前と違う",
+                "複製の名前は 63 文字で、一意制約は名前を持たない",
                 vm =>
                 {
-                    var constraint = TableNamed(vm, LongOrderTableName + "_Copy")
+                    var constraint = TableNamed(vm, LongOrderTableName[..58] + "_Copy")
                         .UniqueConstraints.Single();
                     constraint.Name.Should().BeEmpty();
-                    constraint.ResolvedName.Length.Should().BeLessThanOrEqualTo(128);
                     constraint.ResolvedName.Should().NotBe("UQ_Order_Code");
                     vm.Relationships.Should().ContainSingle();
                 }

@@ -1,10 +1,11 @@
 using System.Text;
+using QuickER.CodeGen.CSharp;
 using QuickER.Model;
 using QuickER.ViewModels;
 
 namespace QuickER.Services;
 
-/// <summary>テーブル名・カラム名の中の検索語を探し、置き換えた名前を作る（置けるかは <see cref="NameRefusals"/> が決める）</summary>
+/// <summary>テーブル名・カラム名の中の検索語を探し、置き換えた名前を作る（置けるかは <see cref="NameInputRules"/> が決める）</summary>
 /// <remarks>
 /// 探すのは部分一致で、名前の同一性の判定ではない（同一性は <see cref="SchemaNames"/> が決める）。
 /// </remarks>

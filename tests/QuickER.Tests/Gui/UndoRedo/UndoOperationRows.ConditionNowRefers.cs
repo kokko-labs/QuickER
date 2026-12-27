@@ -23,34 +23,18 @@ internal static partial class UndoOperationRows
     /// <summary>条件に残っていた、どのカラムも指さない名前へカラムを改名したことの知らせ（入口 3 つ × 条件の形）</summary>
     private static IEnumerable<UndoRow> ConditionNowRefersRows()
     {
-        var limitWarning = string.Format(
-            Strings.Status_NameTooLong,
-            new string('a', 129),
-            string.Format(Strings.IdentifierLimit_Utf16CodeUnits, 128),
-            "sqlserver"
-        );
-
         // 知らせる形。どれも x1 を変えたカラムが、条件に前からある名前になる
         foreach (
-            var (id, condition, newName, after, undone, violation) in new[]
+            var (id, condition, newName, after, undone) in new[]
             {
-                ("dead-name", "ab1 = @p", "ab1", "ab1 = @p", "x1 = @p", null),
-                ("dead-name-in-other-case", "AB1 = @p", "ab1", "AB1 = @p", "x1 = @p", null),
+                ("dead-name", "ab1 = @p", "ab1", "ab1 = @p", "x1 = @p"),
+                ("dead-name-in-other-case", "AB1 = @p", "ab1", "AB1 = @p", "x1 = @p"),
                 (
                     "dead-name-beside-own-name",
                     "ab1 = @p AND x1 = @q",
                     "ab1",
                     "ab1 = @p AND ab1 = @q",
-                    "x1 = @p AND x1 = @q",
-                    null
-                ),
-                (
-                    "dead-name-over-limit",
-                    new string('a', 129) + " = @p",
-                    new string('a', 129),
-                    new string('a', 129) + " = @p",
-                    "x1 = @p",
-                    limitWarning
+                    "x1 = @p AND x1 = @q"
                 ),
             }
         )
@@ -64,11 +48,9 @@ internal static partial class UndoOperationRows
                     () => QueryDiagram(["x1"], ("ByName", condition)),
                     newName,
                     after,
-                        // 一括の置換は、上限の警告を出さない（名前の確定の通知を通らない）
-                        entry == RenameEntry.ReplaceAll
-                            ? NowRefersList(("T", "x1", newName, "T.ByName"))
-                        : violation is null ? NowRefers("T.ByName", newName)
-                        : violation + " " + NowRefers("T.ByName", newName),
+                    entry == RenameEntry.ReplaceAll
+                        ? NowRefersList(("T", "x1", newName, "T.ByName"))
+                        : NowRefers("T.ByName", newName),
                     ("ByName", undone)
                 );
             }
@@ -183,12 +165,12 @@ internal static partial class UndoOperationRows
         }
 
         yield return Row(
-                "condition-now-refers-replace-one-with-leftover-and-limit",
-                "1 件の置換は、残った古い名前・上限の警告・条件が指すようになったことを、消さずに 1 つの文へまとめる"
+                "condition-now-refers-replace-one-with-leftover",
+                "1 件の置換は、残った古い名前と、条件が指すようになったことを、消さずに 1 つの文へまとめる"
             )
             .Diagram(() =>
             {
-                var diagram = QueryDiagram(["x1"], ("ByName", new string('a', 129) + " = @p"));
+                var diagram = QueryDiagram(["x1"], ("ByName", "ab1 = @p"));
                 diagram.Queries.Add(
                     new QueryDefinition
                     {
@@ -201,10 +183,7 @@ internal static partial class UndoOperationRows
 
                 return ReplaceDiagram(diagram);
             })
-            .Prepare(
-                "x1 を 129 字の名前に置き換える用意をする",
-                vm => Find(vm, "x1", new string('a', 129))
-            )
+            .Prepare("x1 を ab1 に置き換える用意をする", vm => Find(vm, "x1", "ab1"))
             .Operate(
                 UndoEntry.Tracker,
                 "ReplaceCurrentMatchCommand",
@@ -214,7 +193,7 @@ internal static partial class UndoOperationRows
             .ConditionsAfterUndo(("ByName", "x1 = @p"))
             .Check(
                 UndoStage.Operated,
-                "3 つとも出る",
+                "どちらも出る",
                 vm =>
                     vm.StatusMessage.Should()
                         .Be(
@@ -224,8 +203,7 @@ internal static partial class UndoOperationRows
                                     Strings.Status_RenameLeftovers,
                                     string.Format(Strings.Replace_LeftoverRawSql, "T.Raw", "x1")
                                 ),
-                                limitWarning,
-                                NowRefers("T.ByName", new string('a', 129))
+                                NowRefers("T.ByName", "ab1")
                             )
                         )
             );

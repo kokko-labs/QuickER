@@ -592,4 +592,70 @@
   <data name="CodeGen_Warning_IdentityPrimaryKeyColumn" xml:space="preserve">
     <value>テーブル '{0}' の列 '{1}' は主キーで、かつ指定した値を拒む DB が採番する列（ID 列）です。生成されるリポジトリはキーをアプリ側で決めて書き込むため、DB が明示の値を受け付けない限り（例: SQL Server の IDENTITY_INSERT）行の追加は失敗します。この列は普通の列として書き込みます。</value>
   </data>
+  <data name="NameInput_Empty" xml:space="preserve">
+    <value>名前が空になります。</value>
+  </data>
+  <data name="NameInput_EmptyTablePart" xml:space="preserve">
+    <value>名前のスキーマの部分かテーブルの部分が空になります。</value>
+  </data>
+  <data name="NameInput_ControlCharacter" xml:space="preserve">
+    <value>名前に改行などの制御文字が入ります。</value>
+  </data>
+  <data name="NameInput_DuplicateTable" xml:space="preserve">
+    <value>「{0}」というテーブルがすでにあります（大文字と小文字は区別しません）。</value>
+  </data>
+  <data name="NameInput_DuplicateColumn" xml:space="preserve">
+    <value>同じテーブルに「{0}」というカラムがすでにあります（大文字と小文字は区別しません）。</value>
+  </data>
+  <data name="NameInput_TooLong" xml:space="preserve">
+    <value>「{0}」は長すぎます。名前は {1} バイトまでです（日本語なら {2} 文字）。</value>
+  </data>
+  <data name="NameInput_TableFileNameTooLong" xml:space="preserve">
+    <value>「{0}」は記号が多く、MySQL のテーブル名として長すぎます。</value>
+  </data>
+  <data name="NameInput_UnsupportedCharacter" xml:space="preserve">
+    <value>「{0}」には、絵文字など、MySQL が保存できない文字があります。</value>
+  </data>
+  <data name="NameInput_SyncAuxiliaryPrefix" xml:space="preserve">
+    <value>「{0}」で始まる名前は、同期の状態を持つテーブルのために予約されています。</value>
+  </data>
+  <data name="NameInput_ConstraintNameTakenByPrimaryKey" xml:space="preserve">
+    <value>制約名「{0}」は、テーブル「{1}」の主キーの名前として使われています。</value>
+  </data>
+  <data name="NameInput_ConstraintNameTakenByUniqueConstraint" xml:space="preserve">
+    <value>制約名「{0}」は、テーブル「{1}」の一意制約の名前として使われています。</value>
+  </data>
+  <data name="NameInput_ConstraintNameTakenByForeignKey" xml:space="preserve">
+    <value>制約名「{0}」は、テーブル「{1}」の外部キーの名前として使われています。</value>
+  </data>
+  <data name="NameInput_PrimaryKeyNameTakenByPrimaryKey" xml:space="preserve">
+    <value>「{0}」と「{1}」は、主キーの名前がどちらも {2} になります。</value>
+  </data>
+  <data name="NameInput_PrimaryKeyNameTakenByUniqueConstraint" xml:space="preserve">
+    <value>「{0}」の主キーの名前は {2} になり、テーブル「{1}」の一意制約の名前と重なります。</value>
+  </data>
+  <data name="NameInput_PrimaryKeyNameTakenByForeignKey" xml:space="preserve">
+    <value>「{0}」の主キーの名前は {2} になり、テーブル「{1}」の外部キーの名前と重なります。</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByTable" xml:space="preserve">
+    <value>「{0}」とテーブル「{1}」は、生成する C# の名前がどちらも {2} になります。</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByColumn" xml:space="preserve">
+    <value>「{0}」とカラム「{1}」は、生成する C# の名前がどちらも {2} になります。</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByQuery" xml:space="preserve">
+    <value>「{0}」から作る C# の名前 {2} は、クエリ「{1}」の結果の型の名前と重なります。</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByRelationship" xml:space="preserve">
+    <value>「{0}」は、テーブル「{1}」とのリレーションから作る C# の名前 {2} と重なります。</value>
+  </data>
+  <data name="NameInput_GeneratedNameReserved" xml:space="preserve">
+    <value>「{0}」から作る C# の名前 {1} は、生成コードが別の用途で使っています。</value>
+  </data>
+  <data name="RelationshipName_ClashesWithColumn" xml:space="preserve">
+    <value>テーブル「{0}」のカラム「{1}」は、テーブル「{2}」とのリレーションから作る C# の名前 {3} と重なります。カラムかテーブルの名前を変えるまで、C# の生成はこの図を断ります。</value>
+  </data>
+  <data name="RelationshipName_ClashesWithGeneratedName" xml:space="preserve">
+    <value>テーブル「{0}」と「{1}」のリレーションから作る C# の名前 {2} は、生成コードのほかの名前と重なります。テーブルの名前を変えるまで、C# の生成はこの図を断ります。</value>
+  </data>
 </root>

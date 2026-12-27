@@ -293,12 +293,6 @@
   <data name="Status_Ready" xml:space="preserve">
     <value>Ready</value>
   </data>
-  <data name="Status_TableNameRejected" xml:space="preserve">
-    <value>A table named '{0}' already exists (compared ignoring case and surrounding spaces). The table name was not changed.</value>
-  </data>
-  <data name="Status_ColumnNameRejected" xml:space="preserve">
-    <value>Table '{0}' already has a column named '{1}' (compared ignoring case and surrounding spaces). The column name was not changed.</value>
-  </data>
   <data name="KeyMark_LogicalForeignKey_ToolTip" xml:space="preserve">
     <value>Foreign key not created in the database (logical only)</value>
   </data>
@@ -311,20 +305,11 @@
   <data name="Status_ColumnNameRefused" xml:space="preserve">
     <value>{0} The name of column '{2}' in table '{1}' was not changed.</value>
   </data>
-  <data name="Status_ConstraintNameRejected" xml:space="preserve">
-    <value>The constraint name '{0}' is already used by a primary key, unique constraint, or foreign key in the diagram (compared ignoring case and surrounding spaces). The constraint name was not changed.</value>
-  </data>
   <data name="Status_RelationshipColumnPairsRejected" xml:space="preserve">
     <value>The column pairs were not changed: relationship '{0}' between the same tables already has the same column pairs (the same foreign key can be defined only once).</value>
   </data>
   <data name="Status_RelationshipColumnPairsRejectedUnnamed" xml:space="preserve">
     <value>The column pairs were not changed: the unnamed logical relationship '{0}' → '{1}' already has the same column pairs (the same foreign key can be defined only once).</value>
-  </data>
-  <data name="Status_NameTooLong" xml:space="preserve">
-    <value>'{0}' is longer than the limit of {1} for {2}. DDL generation and sync will refuse this name until it is shortened.</value>
-  </data>
-  <data name="Status_NameNotRepresentable" xml:space="preserve">
-    <value>'{0}' contains a character outside the Basic Multilingual Plane (such as an emoji), which {1} cannot store. DDL generation and sync will refuse this name until the character is removed.</value>
   </data>
   <data name="Status_RemovedColumnStillReferencedByQueries" xml:space="preserve">
     <value>Column '{0}' is gone, and named queries still refer to it: {1}. Fix them in the query definitions.</value>
@@ -511,21 +496,6 @@
   </data>
   <data name="Replace_Preview" xml:space="preserve">
     <value>{0} → {1}</value>
-  </data>
-  <data name="Replace_RefusalEmpty" xml:space="preserve">
-    <value>The name would be empty.</value>
-  </data>
-  <data name="Replace_RefusalEmptyTablePart" xml:space="preserve">
-    <value>The schema part or the table part of the name would be empty.</value>
-  </data>
-  <data name="Replace_RefusalControlCharacter" xml:space="preserve">
-    <value>The name would contain a line break or a control character.</value>
-  </data>
-  <data name="Replace_RefusalDuplicateTable" xml:space="preserve">
-    <value>A table named '{0}' already exists.</value>
-  </data>
-  <data name="Replace_RefusalDuplicateColumn" xml:space="preserve">
-    <value>The table already has a column named '{0}'.</value>
   </data>
   <data name="Replace_RefusalSameAsSelected" xml:space="preserve">
     <value>'{0}' would get the same name. Clear '{0}' to select this one.</value>
@@ -1554,23 +1524,11 @@
   <data name="Tool_RelationshipAmbiguous" xml:space="preserve">
     <value>Several relationships connect '{0}' → '{1}'; specify constraint_name to choose one. Candidates: {2}.</value>
   </data>
-  <data name="Tool_RelationshipConstraintNameTaken" xml:space="preserve">
-    <value>The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or omit constraint_name to get a unique one automatically.</value>
-  </data>
-  <data name="Tool_UniqueConstraintNameTaken" xml:space="preserve">
-    <value>The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or omit name to get a unique one automatically.</value>
-  </data>
-  <data name="Tool_TableNameTaken" xml:space="preserve">
-    <value>A table named '{0}' already exists (table names must be unique, ignoring case).</value>
-  </data>
   <data name="Tool_NewTableNameEmpty" xml:space="preserve">
     <value>new_table_name must not be empty.</value>
   </data>
   <data name="Tool_DataTypeEmpty" xml:space="preserve">
     <value>data_type must not be empty.</value>
-  </data>
-  <data name="Tool_ColumnNameTaken" xml:space="preserve">
-    <value>Table '{0}' already has a column named '{1}' (column names must be unique within a table, ignoring case).</value>
   </data>
   <data name="Tool_RelationshipTypeInvalid" xml:space="preserve">
     <value>Invalid relationship_type '{0}'. Must be one of: {1}.</value>
@@ -1586,9 +1544,6 @@
   </data>
   <data name="Tool_NoRelationshipPropertiesToChange" xml:space="preserve">
     <value>No properties specified to change. Specify at least one of relationship_type, source_columns and target_columns, on_delete, on_update, is_logical, exclude_from_graph_save, or new_constraint_name.</value>
-  </data>
-  <data name="Tool_RelationshipNewConstraintNameTaken" xml:space="preserve">
-    <value>The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or give an empty new_constraint_name to remove the stored name.</value>
   </data>
   <data name="Tool_RelationshipUpdated" xml:space="preserve">
     <value>Updated {2} of relationship '{0}' → '{1}' (constraint name: {3}; columns: {4}).</value>
@@ -1676,5 +1631,8 @@ Please report the problem with the details below.</value>
     <value>QuickER is already running with different privileges (for example, as administrator), so it cannot be started again or brought to the front.
 
 Switch to the QuickER window that is already open, or close it and start QuickER again.</value>
+  </data>
+  <data name="Status_ConstraintNameRefused" xml:space="preserve">
+    <value>{0} The constraint name was not changed.</value>
   </data>
 </root>

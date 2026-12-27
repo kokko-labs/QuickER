@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Dialects;
 using QuickER.Mcp;
@@ -40,11 +41,8 @@ public static class ErDiagramDynamicTools
             }
 
             var diagramBefore = viewModel.ToDiagramModel();
-            var namesRefusedBefore = NameLimitNotes.Find(
-                diagramBefore,
-                viewModel.CurrentIdentifierLimit()
-            );
             var includesBefore = QueryIncludeBreaks.Capture(diagramBefore);
+            var clashesBefore = RelationshipNameNotes.Capture(diagramBefore);
             var relationshipNamesBefore = RelationshipSelectionNames.Resolve(
                 diagramBefore,
                 viewModel.CurrentIdentifierLimit()
@@ -67,27 +65,17 @@ public static class ErDiagramDynamicTools
                 _ => (string.Format(Strings.Tool_Unsupported, toolName), false),
             };
 
-            // 名前は受け付けて図へ入れる（DDL・同期の入口が断る）。この呼び出しで新しく受け付けられなくなった名前を知らせる
             if (success)
             {
                 var diagram = viewModel.ToDiagramModel();
 
-                if (
-                    NameLimitNotes.Describe(
-                        namesRefusedBefore,
-                        NameLimitNotes.Find(
-                            diagram,
-                            IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms)
-                        ),
-                        diagram.TargetDbms
-                    ) is
-                    { } nameNote
-                )
+                // リレーションの変更は断らずに通す。この呼び出しでリレーションの C# の名前がぶつかったことを知らせる（MCP のホストと同じ文）
+                if (RelationshipNameNotes.DescribeForTool(clashesBefore, diagram) is { } clashNote)
                 {
-                    result = $"{result} {nameNote}";
+                    result = $"{result} {clashNote}";
                 }
 
-                // Include は書き換えずに残す。この呼び出しで使えなくなった Include を知らせる（MCP のホストと同じ文・名前の上限の後ろ）
+                // Include は書き換えずに残す。この呼び出しで使えなくなった Include を知らせる（MCP のホストと同じ文・名前のぶつかりの後ろ）
                 if (
                     QueryIncludeBreaks.Describe(
                         QueryIncludeBreaks.Find(includesBefore, diagram),
@@ -211,7 +199,7 @@ public static class ErDiagramDynamicTools
 
     /// <summary>エンティティを追加する（初期座標は重なり回避のため件数に応じてずらす）</summary>
     /// <remarks>
-    /// 空・空白だけの名前・スキーマの部分かテーブルの部分が空の名前（<see cref="NameRefusals"/>）と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（MCP のツールと同じ規則）。
+    /// 名前は、画面の名前の欄・MCP のツールと同じ判定（<see cref="ToolNameInputs"/>）で断る。
     /// </remarks>
     private static (string, bool) AddEntity(JsonElement args, MainViewModel vm)
     {
@@ -223,14 +211,12 @@ public static class ErDiagramDynamicTools
             return (Strings.Tool_TableNameRequired, false);
         }
 
-        if (NameRefusals.DescribeTableArgument("table_name", null, tableName) is { } refusal)
+        if (
+            ToolNameInputs.DescribeNewTable(vm.ToDiagramModel(), tableName, "table_name") is
+            { } refusal
+        )
         {
             return (refusal, false);
-        }
-
-        if (FindEntity(vm, tableName) is { } existing)
-        {
-            return (string.Format(Strings.Tool_TableNameTaken, existing.TableName), false);
         }
 
         var model = new Entity { TableName = tableName, Description = desc };
@@ -316,13 +302,17 @@ public static class ErDiagramDynamicTools
             return (string.Format(Strings.Tool_TableNotFound, tableName), false);
         }
 
-        // 同じテーブルに大文字小文字だけ違う同名の列を作らない（列名で照合する他のツールから 2 本目に触れなくなる）
-        if (FindColumn(entity, columnName) is { } existingColumn)
+        if (
+            ToolNameInputs.DescribeNewColumn(
+                vm.ToDiagramModel(),
+                entity.Id,
+                columnName,
+                "column_name"
+            ) is
+            { } refusal
+        )
         {
-            return (
-                string.Format(Strings.Tool_ColumnNameTaken, entity.TableName, existingColumn.Name),
-                false
-            );
+            return (refusal, false);
         }
 
         var isPk = GetBool(args, "is_primary_key") == true;
@@ -447,26 +437,17 @@ public static class ErDiagramDynamicTools
             }
 
             if (
-                NameRefusals.DescribeTableArgument(
-                    "new_table_name",
+                ToolNameInputs.DescribeRename(
+                    vm.ToDiagramModel(),
+                    entity.Id,
                     entity.TableName,
-                    newTableName
+                    newTableName,
+                    "new_table_name"
                 ) is
                 { } refusal
             )
             {
                 return (refusal, false);
-            }
-
-            // 自分自身の大文字小文字だけを変える改名は許す
-            var other = vm.Entities.FirstOrDefault(candidate =>
-                !ReferenceEquals(candidate, entity)
-                && SchemaNames.AreSame(candidate.TableName, newTableName)
-            );
-
-            if (other is not null)
-            {
-                return (string.Format(Strings.Tool_TableNameTaken, other.TableName), false);
             }
 
             entity.TableName = newTableName;
@@ -741,13 +722,21 @@ public static class ErDiagramDynamicTools
                     : columnPairs!
                         .Select(pair => target.Columns.First(c => c.Id == pair.TargetColumnId).Name)
                         .ToList();
-            var (resolvedName, nameError) = ResolveNewForeignKeyName(
-                args,
+            var (resolvedName, nameError) = ToolNameInputs.ResolveNewForeignKey(
+                vm.ToDiagramModel(),
+                new Relationship
+                {
+                    SourceEntityId = source.Id,
+                    TargetEntityId = target.Id,
+                    Type = relType,
+                    ColumnPairs = columnPairs!,
+                    ConstraintName = GetString(args, "constraint_name"),
+                    IsLogical = isLogical,
+                },
                 target.TableName,
                 source.TableName,
                 childColumnNames,
-                ConstraintNames.CollectExisting(vm.ToDiagramModel(), vm.CurrentIdentifierLimit()),
-                vm.CurrentIdentifierLimit()
+                "constraint_name"
             );
 
             if (nameError is not null)
@@ -836,37 +825,6 @@ public static class ErDiagramDynamicTools
             $"({string.Join(", ", names)})",
             source.TableName
         );
-    }
-
-    /// <summary>新しいリレーションの制約名を決める（<c>constraint_name</c> の指定、無ければ衝突しない既定名）</summary>
-    /// <param name="args">ツール引数</param>
-    /// <param name="childTable">参照する側（子）のテーブル名</param>
-    /// <param name="parentTable">参照される側（親）のテーブル名</param>
-    /// <param name="childColumnNames">外部キーを構成する子の列名（宣言順）</param>
-    /// <param name="existingNames">図の中の既存の制約名</param>
-    /// <returns>決めた名前。指定された名前が既存と衝突するときはエラー文</returns>
-    /// <remarks>規則は MCP のツールと共有する <see cref="ConstraintNames.ResolveRequestedForeignKey"/>。ここは文言だけを持つ。</remarks>
-    private static (string Name, string? Error) ResolveNewForeignKeyName(
-        JsonElement args,
-        string childTable,
-        string parentTable,
-        IReadOnlyList<string> childColumnNames,
-        IReadOnlySet<string> existingNames,
-        IdentifierLengthLimit limit
-    )
-    {
-        var (name, taken) = ConstraintNames.ResolveRequestedForeignKey(
-            GetString(args, "constraint_name"),
-            childTable,
-            parentTable,
-            childColumnNames,
-            existingNames,
-            limit
-        );
-
-        return taken
-            ? (name, string.Format(Strings.Tool_RelationshipConstraintNameTaken, name))
-            : (name, null);
     }
 
     /// <summary>
@@ -1302,19 +1260,17 @@ public static class ErDiagramDynamicTools
         }
 
         if (
-            storedName is not null
-            && ConstraintNames.IsForeignKeyNameTaken(
+            ToolNameInputs.DescribeRename(
                 vm.ToDiagramModel(),
-                storedName,
                 relationship.Id,
-                vm.CurrentIdentifierLimit()
-            )
+                relationship.ConstraintName,
+                storedName,
+                "new_constraint_name"
+            ) is
+            { } nameRefusal
         )
         {
-            return (
-                string.Format(Strings.Tool_RelationshipNewConstraintNameTaken, storedName),
-                false
-            );
+            return (nameRefusal, false);
         }
 
         // 多対多で外すものは、外す前に控えて答えで名指しする（MCP のホストと同じ文）
@@ -1582,22 +1538,38 @@ public static class ErDiagramDynamicTools
         var columnText = string.Join(", ", columns!.Select(column => column.Name));
         var existing = FindUniqueConstraintByColumnSet(entity, columnIds);
 
-        // 外部キーの名前（add_relationship）と同じ規則で、図の中の既存の制約名との衝突を断る
-        if (
-            normalizedName.Length > 0
-            && ConstraintNames.IsTaken(
-                vm.ToDiagramModel(),
-                normalizedName,
-                existing?.Id,
-                vm.CurrentIdentifierLimit()
-            )
-        )
-        {
-            return (string.Format(Strings.Tool_UniqueConstraintNameTaken, normalizedName), false);
-        }
-
         // 論理の印は、新しい制約では省略で false、既存の再定義では省略で今の印を保つ（MCP のツールと同じ）
         var isLogical = GetBool(args, "is_logical");
+        var definition = new UniqueConstraint
+        {
+            Name = normalizedName.Length == 0 ? null : normalizedName,
+            ColumnIds = columnIds,
+            IsLogical = isLogical ?? false,
+        };
+        var diagram = vm.ToDiagramModel();
+
+        if (
+            (
+                existing is null
+                    ? ToolNameInputs.DescribeNewUniqueConstraint(
+                        diagram,
+                        entity.Id,
+                        definition,
+                        "name"
+                    )
+                    : ToolNameInputs.DescribeRename(
+                        diagram,
+                        existing.Id,
+                        existing.Name,
+                        normalizedName,
+                        "name"
+                    )
+            ) is
+            { } refusal
+        )
+        {
+            return (refusal, false);
+        }
 
         if (existing is not null)
         {
@@ -1623,15 +1595,7 @@ public static class ErDiagramDynamicTools
             return (nameNote is null ? updated : $"{updated} {nameNote}", true);
         }
 
-        var constraint = new UniqueConstraintViewModel(
-            entity,
-            new UniqueConstraint
-            {
-                Name = string.IsNullOrEmpty(normalizedName) ? null : normalizedName,
-                ColumnIds = columnIds,
-                IsLogical = isLogical ?? false,
-            }
-        );
+        var constraint = new UniqueConstraintViewModel(entity, definition);
         vm.UndoRedo.Execute(
             new UndoRedo.AddUniqueConstraintCommand(entity.UniqueConstraints, constraint)
         );

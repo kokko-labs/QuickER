@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Dialects;
 using QuickER.Documents;
@@ -528,8 +530,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 図が丸ごと入れ替わる（履歴を消さない置き換えでも、確認の前後の比較が気付けるようにする）
         _diagramRevision++;
 
-        // 置き換えは利用者の編集ではないので、使えなくなった Include を知らせない（終わりに控え直す）
+        // 置き換えは利用者の編集ではないので、使えなくなった Include と名前のぶつかりを知らせない（終わりに控え直す）
         _usableIncludes = null;
+        _relationshipNames = null;
 
         // 前の図の行を先に空にする（要素を外すたびに一覧から 1 行ずつ探さない）。作り直しは終わりの 1 回だけ
         _isReplacingDiagramForList = true;
@@ -542,8 +545,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            // 置き換えが途中で失敗しても残った図で控え直す（null のまま残すと、以後の編集で Include の切れを知らせない）
+            // 置き換えが途中で失敗しても残った図で控え直す（null のまま残すと、以後の編集で起きたことを知らせない）
             RecaptureUsableIncludes();
+            RecaptureRelationshipNames();
             _isReplacingDiagramForList = false;
             RequestDiagramListRefresh();
         }
@@ -931,7 +935,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var model = new Entity
         {
-            TableName = "NewTable",
+            TableName = DefaultTableName,
             Columns =
             {
                 new Column
@@ -944,6 +948,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 },
             },
         };
+        var diagram = ToDiagramModel();
+        model.TableName = FirstAcceptedName(
+            DefaultTableName,
+            name => FindRefusalInNewTable(diagram, model, name)
+        );
 
         // 現在表示中のビューポート内へ、既存数に応じた斜めずらし付きで配置する
         // （スクロール／ズーム中でも画面外へ追加されない。View 未接続時は従来の左上カスケード）
@@ -1072,13 +1081,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var column = new ColumnViewModel(
-            new Column
-            {
-                Name = "NewColumn",
-                DataType = CurrentProvider.TypeCatalog.DefaultDataType,
-            }
+        var model = new Column
+        {
+            Name = DefaultColumnName,
+            DataType = CurrentProvider.TypeCatalog.DefaultDataType,
+        };
+        var diagram = ToDiagramModel();
+        var tableId = SelectedEntity.Id;
+        model.Name = FirstAcceptedName(
+            DefaultColumnName,
+            name => FindRefusalInNewColumn(diagram, tableId, model, name)
         );
+        var column = new ColumnViewModel(model);
 
         UndoRedo.Execute(new AddColumnCommand(SelectedEntity.Columns, column));
         SelectedColumn = column;
@@ -1159,7 +1173,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var pastedColumn = new ColumnViewModel(_copiedColumn.Clone(preserveId: false));
+        var model = _copiedColumn.Clone(preserveId: false);
+        var diagram = ToDiagramModel();
+        var tableId = SelectedEntity.Id;
+
+        // 使える名前はそのまま、使えない名前（同じ名前の列があるときを含む）は表の複製と同じ形の名前に直す
+        if (FindRefusalInNewColumn(diagram, tableId, model, model.Name) is not null)
+        {
+            model.Name = CopyNames.Find(
+                model.Name,
+                DefaultColumnName,
+                isTable: false,
+                name => FindRefusalInNewColumn(diagram, tableId, model, name)
+            );
+        }
+
+        var pastedColumn = new ColumnViewModel(model);
         UndoRedo.Execute(
             new AddColumnCommand(SelectedEntity.Columns, pastedColumn, insertIndex + 1)
         );
@@ -1341,13 +1370,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 2 つ以上なら <see cref="SnapshotChangeCommand"/> 1 つで、追跡を止めて 3 つの面をまとめて当てる。
     /// </para>
     /// <para>
-    /// 名前は <see cref="UniqueConstraintViewModel.ApplyName"/> で当て、重複の検査を通さない（ツールが当てる前に
-    /// 同じ判定 <see cref="ConstraintNames.IsTaken"/> で断っている。Undo / Redo も検査の対象外）。
-    /// </para>
-    /// <para>
-    /// スナップショットで名前が変わったら、名前の確定（<see cref="DiagramChangeTracker.NameEdited"/>）と同じ
-    /// <see cref="OnNameEdited"/> を初回の実行でだけ通し、対象 DBMS が受け付けない名前をステータスバーで知らせる
-    /// （Undo / Redo では知らせない）。
+    /// 名前は <see cref="UniqueConstraintViewModel.ApplyName"/> で当て、検査を通さない（ツールが当てる前に
+    /// 同じ判定 <see cref="NameInputRules"/> で断っている。Undo / Redo も検査の対象外）。
     /// </para>
     /// </remarks>
     internal void ApplyUniqueConstraintRedefinition(
@@ -1420,13 +1444,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     })
             )
         );
-
-        // 追跡を止めて当てたので DiagramChangeTracker.NameEdited は発火しない。名前の確定と同じ通知を初回の実行でだけ通す
-        // （Undo / Redo はスナップショットを当てるだけで、ここを通らない）
-        if (nameChanged)
-        {
-            OnNameEdited(constraint, oldName: null, name);
-        }
     }
 
     /// <summary>既存のリレーションの種別・列ペア・参照アクション・印・制約名を 1 履歴で当てる</summary>
@@ -1447,8 +1464,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <para>
     /// 列ペアを変えるときは、子列になる列の外部キーの印を当てる前に控え、Undo で戻す
     /// （<see cref="ChangeRelationshipColumnPairsCommand"/> と同じ <see cref="ForeignKeyMarkSnapshot"/>）。
-    /// 名前は重複の検査を通さずに当てる（ツールが当てる前に同じ判定 <see cref="ConstraintNames.IsForeignKeyNameTaken"/> で断っている）。
-    /// スナップショットで名前が変わったら、名前の確定と同じ <see cref="OnNameEdited"/> を初回の実行でだけ通す。
+    /// 名前は検査を通さずに当てる（ツールが当てる前に同じ判定 <see cref="NameInputRules"/> で断っている）。
     /// </para>
     /// </remarks>
     internal void ApplyRelationshipRedefinition(
@@ -1542,12 +1558,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 afterApply: () => ApplyRelationshipColumnRules()
             )
         );
-
-        // 追跡を止めて当てたので DiagramChangeTracker.NameEdited は発火しない。名前の確定と同じ通知を初回の実行でだけ通す
-        if (nameChanged && !string.IsNullOrEmpty(after.ConstraintName))
-        {
-            OnNameEdited(relationship, oldName: null, after.ConstraintName);
-        }
     }
 
     /// <summary>リレーションの 1 つの面だけを、画面の編集と同じ履歴で当てる</summary>
@@ -2377,6 +2387,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <see cref="ConstraintNames.ResolveUniqueConstraintNames"/> で新しい表名から合成する（ぶつかれば番号つき・上限に収める）。
     /// 写したまま残すと DDL に同じ制約名が 2 回出て、制約名がスキーマ単位の方言（SQL Server・PostgreSQL・Oracle）で断られる。
     /// ぶつからない名前（元の表を消した後の貼り付けなど）は保つ。
+    /// テーブル名は <see cref="CopyNames"/> が決める（複製は必ず通す）。列の名前はそのまま写す。
     /// </remarks>
     internal EntityViewModel CreateEntityCopy(
         Entity source,
@@ -2388,10 +2399,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var normalizedOffsetMultiplier = Math.Max(1, offsetMultiplier);
         var offset = 30 * normalizedOffsetMultiplier;
 
-        copy.TableName = GenerateCopyTableName(source.TableName);
-
+        var diagram = ToDiagramModel();
         var existingConstraintNames = ConstraintNames.CollectExisting(
-            ToDiagramModel(),
+            diagram,
             CurrentIdentifierLimit()
         );
 
@@ -2405,6 +2415,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 constraint.Name = null;
             }
         }
+
+        // 制約の名前を外してから決める（写した名前が残っていると、主キーの既定名とぶつかって名前を選び直す）
+        copy.TableName = CopyNames.Find(
+            source.TableName,
+            DefaultTableName,
+            isTable: true,
+            name => FindRefusalInNewTable(diagram, copy, name)
+        );
 
         var layout = new EntityLayout
         {
@@ -2434,23 +2452,56 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedRelationship = null;
     }
 
-    /// <summary>複製時に既存テーブル名と衝突しない名前を決定する</summary>
-    /// <returns>「元名_Copy」を基本とし、衝突する場合は「元名_Copy2」以降の連番を採用する</returns>
-    private string GenerateCopyTableName(string originalTableName)
+    /// <summary>QuickER が付けるテーブル名（使えなければ番号を付ける）</summary>
+    private const string DefaultTableName = "NewTable";
+
+    /// <summary>QuickER が付ける列の名前（使えなければ番号を付ける）</summary>
+    private const string DefaultColumnName = "NewColumn";
+
+    /// <summary>新しい表に名前を付けて、断る理由を求める</summary>
+    private static NameInputRefusal? FindRefusalInNewTable(
+        ErDiagram diagram,
+        Entity table,
+        string name
+    )
     {
-        var normalizedTableName = string.IsNullOrWhiteSpace(originalTableName)
-            ? "NewTable"
-            : SchemaNames.ToStoredForm(originalTableName);
-        var candidate = $"{normalizedTableName}_Copy";
-        var suffix = 2;
+        table.TableName = name;
+        return NameInputRules.FindForNewTable(diagram, table);
+    }
 
-        while (Entities.Any(entity => SchemaNames.AreSame(entity.TableName, candidate)))
+    /// <summary>新しい列に名前を付けて、断る理由を求める</summary>
+    private static NameInputRefusal? FindRefusalInNewColumn(
+        ErDiagram diagram,
+        Guid tableId,
+        Column column,
+        string name
+    )
+    {
+        column.Name = name;
+        return NameInputRules.FindForNewColumn(diagram, tableId, column);
+    }
+
+    /// <summary>QuickER が付ける名前のうち、名前の入力の判定が受け付ける最初のもの（番号なし・2・3…の順）</summary>
+    /// <param name="stem">番号の無い名前</param>
+    /// <param name="findRefusal">名前を断る理由を返す関数</param>
+    /// <remarks>
+    /// どんな図でも止まる。番号を付けた名前は、文字・長さ・前置きの理由では断られず、判定はこの名前が関わるぶつかりだけを返す。
+    /// ぶつかる相手（図の名前と生成コードの固定の名前）は有限個なので、番号を増やせばいつか無くなる。
+    /// </remarks>
+    private static string FirstAcceptedName(
+        string stem,
+        Func<string, NameInputRefusal?> findRefusal
+    )
+    {
+        for (var number = 1; ; number++)
         {
-            candidate = $"{normalizedTableName}_Copy{suffix}";
-            suffix++;
-        }
+            var name = number == 1 ? stem : $"{stem}{number}";
 
-        return candidate;
+            if (findRefusal(name) is null)
+            {
+                return name;
+            }
+        }
     }
 
     // ---------------- ターゲット DBMS 切替 ----------------
@@ -2923,11 +2974,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 entity.IsCompactView = IsCompactViewInDiagram;
                 entity.PropertyChanged += OnEntityPropertyChanged;
 
-                // テーブル名・列名の書き換えは、同じ名前があれば受け付けずに戻す。戻したことをステータスバーで知らせる
-                entity.NameScope = Entities;
+                // 名前の書き換えは、名前の入力の判定が断れば受け付けずに戻す。戻したことをステータスバーで知らせる
+                entity.NameRefusalSource = FindNameRefusal;
                 entity.IdentifierLimitSource = CurrentIdentifierLimit;
                 entity.UniqueConstraintNameSource = ResolveUniqueConstraintName;
-                entity.UniqueConstraintNameTaken = IsUniqueConstraintNameTaken;
                 entity.NameChangeRejected += OnEntityNameChangeRejected;
 
                 // 一意制約カードのコンボボックス操作は VM 経由で届くため、ここで履歴化の入口へ結ぶ
@@ -2974,10 +3024,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         entity.PropertyChanged -= OnEntityPropertyChanged;
         entity.NameChangeRejected -= OnEntityNameChangeRejected;
-        entity.NameScope = null;
+        entity.NameRefusalSource = null;
         entity.IdentifierLimitSource = null;
         entity.UniqueConstraintNameSource = null;
-        entity.UniqueConstraintNameTaken = null;
         entity.UniqueConstraintMemberSelectionEdited -= OnUniqueConstraintMemberSelectionEdited;
         entity.IsDetachedFromDiagram = true;
         entity.Columns.CollectionChanged -= OnEntityColumnsChangedForSelection;
@@ -3190,8 +3239,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private (int StatusGeneration, string Message)? _operationStatus;
 
     /// <summary>
-    /// 操作の中（コマンドの実行・Undo・Redo の途中）でステータスバーへ出す通知。同じ操作で Include が使えなくなったら、
-    /// その通知の後ろへ続ける（<see cref="NotifyQueryIncludesBrokenByChange"/>）
+    /// 操作の中（コマンドの実行・Undo・Redo の途中）でステータスバーへ出す通知。同じ操作で Include が使えなくなるか、
+    /// リレーションの名前がぶつかったら、その通知の後ろへ続ける（<see cref="NotifyChangeConsequences"/>）
     /// </summary>
     /// <param name="message">通知の文</param>
     private void NotifyOperationStatus(string message)
@@ -3201,8 +3250,120 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 履歴の世代が進んだとき、前回の世代の時点で使えた名前付きクエリの Include のうち、使えなくなったものを
-    /// ステータスバーの一時通知で名指しする
+    /// 履歴の世代が進んだとき、その変更で使えなくなった Include と、新しくできたリレーションの名前のぶつかりを、ステータスバーの
+    /// 一時通知 1 つで知らせる
+    /// </summary>
+    /// <remarks>
+    /// 1 回の操作で知らせるのは 1 つの文だけ（ステータスバーは最後の文だけが残る）。同じ操作の中で列・表の削除のクエリの参照を
+    /// 知らせていれば（<see cref="NotifyOperationStatus"/>）、その文の後ろへ続ける。
+    /// </remarks>
+    private void NotifyChangeConsequences()
+    {
+        var operationStatus = _operationStatus;
+        _operationStatus = null;
+        var diagram = new Lazy<ErDiagram>(ToDiagramModel);
+        List<string> messages = [];
+
+        if (DescribeQueryIncludesBrokenByChange(diagram) is { } includes)
+        {
+            messages.Add(includes);
+        }
+
+        messages.AddRange(DescribeRelationshipNameClashesByChange(diagram));
+
+        if (messages.Count == 0)
+        {
+            return;
+        }
+
+        if (operationStatus is { } earlier && earlier.StatusGeneration == _statusGeneration)
+        {
+            messages.Insert(0, earlier.Message);
+        }
+
+        NotifyStatus(string.Join(" ", messages));
+    }
+
+    /// <summary>前回の履歴の世代の時点の、リレーションから作る C# の名前のぶつかり（図を丸ごと置き換えている間は null）</summary>
+    private RelationshipNameSnapshot? _relationshipNames = RelationshipNameSnapshot.Empty;
+
+    /// <summary><see cref="_relationshipNames"/> を控えた図の、名前とリレーションの指紋</summary>
+    private int _relationshipNamesFingerprint;
+
+    /// <summary>前回の履歴の世代の後に新しくできた、リレーションから作る C# の名前のぶつかりの文（無ければ空）</summary>
+    /// <remarks>
+    /// <para>
+    /// リレーションを引く・消す・種類や列ペアを変える操作は断らずに通し、C# の生成がその図を断るようになったことをその場で
+    /// 知らせる。入口ごとに数えず、履歴の世代ごとに見る（Undo・Redo でぶつかりが戻ったときも知らせる）。判定は MCP のツールと同じ
+    /// <see cref="RelationshipNameNotes"/>。
+    /// </para>
+    /// <para>名前とリレーションの変わらない編集（メモ・配置など）では、図の判定を流さない。</para>
+    /// </remarks>
+    private IReadOnlyList<string> DescribeRelationshipNameClashesByChange(Lazy<ErDiagram> diagram)
+    {
+        if (
+            _relationshipNames is not { } before
+            || ComputeRelationshipNamesFingerprint() == _relationshipNamesFingerprint
+        )
+        {
+            return [];
+        }
+
+        RecaptureRelationshipNames(diagram);
+
+        return RelationshipNameNotes.Describe(
+            before,
+            _relationshipNames,
+            diagram.Value,
+            CultureInfo.CurrentUICulture
+        );
+    }
+
+    /// <summary>リレーションから作る C# の名前のぶつかりを、知らせずに控え直す</summary>
+    /// <param name="diagram">今の図（省略すると作る）</param>
+    private void RecaptureRelationshipNames(Lazy<ErDiagram>? diagram = null)
+    {
+        _relationshipNamesFingerprint = ComputeRelationshipNamesFingerprint();
+        _relationshipNames =
+            Relationships.Count == 0
+                ? RelationshipNameSnapshot.Empty
+                : RelationshipNameNotes.Capture(diagram?.Value ?? ToDiagramModel());
+    }
+
+    /// <summary>リレーションから作る C# の名前を決める値（名前・リレーションの並び・種類・列ペア）の指紋</summary>
+    private int ComputeRelationshipNamesFingerprint()
+    {
+        var hash = new HashCode();
+
+        foreach (var entity in Entities)
+        {
+            hash.Add(entity.Id);
+            hash.Add(entity.TableName);
+
+            foreach (var column in entity.Columns)
+            {
+                hash.Add(column.Name);
+            }
+        }
+
+        foreach (var relationship in Relationships)
+        {
+            hash.Add(relationship.Source.Id);
+            hash.Add(relationship.Target.Id);
+            hash.Add(relationship.Type);
+
+            foreach (var pair in relationship.ColumnPairs)
+            {
+                hash.Add(pair.SourceColumnId);
+                hash.Add(pair.TargetColumnId);
+            }
+        }
+
+        return hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// 前回の履歴の世代の時点で使えた名前付きクエリの Include のうち、使えなくなったものを名指しする文（無ければ null）
     /// </summary>
     /// <remarks>
     /// <para>
@@ -3216,48 +3377,39 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// 外した Include は数えず、使えるようになった Include（削除の Undo）は知らせない。クエリは書き換えない。
     /// </para>
     /// <para>
-    /// 1 回の操作で知らせるのは 1 つの文だけ。同じ操作の中で列・表の削除のクエリの参照を知らせていれば
-    /// （<see cref="NotifyOperationStatus"/>）、その文の後ろへ続ける。図を丸ごと置き換える間（<see cref="ReplaceDiagram"/>）は
+    /// 図を丸ごと置き換える間（<see cref="ReplaceDiagram"/>）は
     /// 知らせず、置き換えの終わりに集まりを取り直す。Include を持つクエリが無ければ図のモデルを作らない。
     /// </para>
     /// </remarks>
-    private void NotifyQueryIncludesBrokenByChange()
+    private string? DescribeQueryIncludesBrokenByChange(Lazy<ErDiagram> source)
     {
-        var operationStatus = _operationStatus;
-        _operationStatus = null;
-
         if (_usableIncludes is null)
         {
-            return;
+            return null;
         }
 
         if (!Queries.Any(query => query.Includes.Count > 0))
         {
             _usableIncludes = QueryIncludeSnapshot.Empty;
-            return;
+            return null;
         }
 
-        var diagram = ToDiagramModel();
+        var diagram = source.Value;
         (var breaks, _usableIncludes) = QueryIncludeBreaks.Advance(_usableIncludes, diagram);
 
         if (breaks.Count == 0)
         {
-            return;
+            return null;
         }
 
         var tableNameOf = QueryColumnReferences.TableNameLookup(diagram.Entities);
-        var message = string.Format(
+
+        return string.Format(
             Strings.Status_QueryIncludesNoLongerUsable,
             string.Join(
                 ", ",
                 breaks.Select(found => QueryIncludeBreaks.QualifiedName(found, tableNameOf))
             )
-        );
-
-        NotifyStatus(
-            operationStatus is { } earlier && earlier.StatusGeneration == _statusGeneration
-                ? $"{earlier.Message} {message}"
-                : message
         );
     }
 
@@ -3273,74 +3425,35 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Entities.FirstOrDefault(entity => entity.Id == entityId)?.TableName;
 
     /// <summary>
-    /// 利用者が名前を確定したとき、対象 DBMS が受け付けない名前であることと、名前付きクエリの条件が改名したカラムを
-    /// 指すようになったことを、ステータスバーの一時通知で知らせる
+    /// 利用者がカラム名を確定したとき、名前付きクエリの条件が改名したカラムを指すようになったことを、ステータスバーの一時通知で知らせる
     /// </summary>
-    /// <remarks>
-    /// 値は受け付ける（上限は DDL・同期の入口が断る）。上限の判定は入口と同じ <see cref="IdentifierLengthLimit.DescribeViolation"/> の
-    /// 条件（<see cref="IdentifierLengthLimit.CanRepresent"/> / <see cref="IdentifierLengthLimit.Fits"/> 系）を使い、写しを作らない。
-    /// Undo / Redo・一括置換では発火しない（<see cref="DiagramChangeTracker.NameEdited"/>）。
-    /// </remarks>
-    /// <param name="target">名前を変えた要素（テーブル・カラム・リレーション・一意制約）</param>
-    /// <param name="oldName">元の名前（カラムの改名だけが使う。制約名では null でよい）</param>
+    /// <remarks>Undo / Redo・一括置換では発火しない（<see cref="DiagramChangeTracker.NameEdited"/>）。</remarks>
+    /// <param name="target">名前を変えた要素（カラムのほかは知らせることが無い）</param>
+    /// <param name="oldName">元の名前</param>
     /// <param name="name">新しい名前</param>
     private void OnNameEdited(object target, string? oldName, string name)
     {
-        var rename =
+        if (
             target is ColumnViewModel column
             && oldName is not null
             && Entities.FirstOrDefault(entity => entity.Columns.Contains(column)) is { } owner
-                ? new ElementRename(owner, column, oldName, name)
-                : null;
-
-        if (DescribeNameEdit(name, target is EntityViewModel, rename) is { } message)
+            && DescribeColumnRename(new ElementRename(owner, column, oldName, name)) is { } message
+        )
         {
             NotifyStatus(message);
         }
     }
 
-    /// <summary>名前の確定で知らせる文（上限の警告、条件が指すようになったことの順。どちらも無ければ null）</summary>
-    /// <param name="name">新しい名前</param>
-    /// <param name="isTable">テーブル名か</param>
-    /// <param name="columnRename">カラムの改名（カラムでなければ null）。条件が追従する前に呼ぶ</param>
-    private string? DescribeNameEdit(string name, bool isTable, ElementRename? columnRename)
+    /// <summary>カラムの改名で、名前付きクエリの条件が改名したカラムを指すようになったことの文（無ければ null）</summary>
+    /// <param name="rename">カラムの改名。条件が追従する前に呼ぶ</param>
+    private string? DescribeColumnRename(ElementRename rename)
     {
-        List<string> sentences = [];
-
-        if (DescribeNameLimitViolation(name, isTable) is { } violation)
-        {
-            sentences.Add(violation);
-        }
-
-        if (columnRename is not null)
-        {
-            sentences.AddRange(
-                ConditionNewReferences
-                    .Find([columnRename], Queries)
-                    .Select(DescribeConditionNewReference)
-            );
-        }
+        var sentences = ConditionNewReferences
+            .Find([rename], Queries)
+            .Select(DescribeConditionNewReference)
+            .ToList();
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
-    }
-
-    /// <summary>対象 DBMS がその名前を受け付けないことの、UI 言語の説明（受け付けるなら null）</summary>
-    /// <param name="name">名前</param>
-    /// <param name="isTable">テーブル名か</param>
-    private string? DescribeNameLimitViolation(string name, bool isTable)
-    {
-        var limit = CurrentIdentifierLimit();
-
-        if (limit.DescribeViolation(name, isTable) is null)
-        {
-            return null;
-        }
-
-        var dbms = _currentProvider.Name;
-
-        return !limit.CanRepresent(name)
-            ? string.Format(Strings.Status_NameNotRepresentable, name, dbms)
-            : string.Format(Strings.Status_NameTooLong, name, DescribeIdentifierLimit(limit), dbms);
     }
 
     /// <summary>識別子の長さの上限を、UI 言語で表記する</summary>
@@ -3368,43 +3481,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// プロパティパネルの名前（テーブル名・列名・一意制約の名前・外部キーの制約名）の書き換えを受け付けなかったことを、
     /// ステータスバーの一時通知で知らせる
     /// </summary>
-    private void OnEntityNameChangeRejected(object? sender, NameChangeRejectedEventArgs e) =>
-        NotifyStatus(
-            e.Refusal is { } refusal ? DescribeRefusedName(e, refusal)
-            : e.IsConstraintName
-                ? string.Format(Strings.Status_ConstraintNameRejected, e.RequestedName)
-            : e.TableName is null ? string.Format(Strings.Status_TableNameRejected, e.ExistingName)
-            : string.Format(Strings.Status_ColumnNameRejected, e.TableName, e.ExistingName)
-        );
-
-    /// <summary>置けない名前の書き換えを受け付けなかったことの文（理由の文は検索の置換と同じ）</summary>
-    private static string DescribeRefusedName(NameChangeRejectedEventArgs e, NameRefusal refusal)
+    private void OnEntityNameChangeRejected(object? sender, NameChangeRejectedEventArgs e)
     {
-        var reason = ReplaceNamesDialogViewModel.Describe(refusal);
+        var reason = NameInputMessages.Describe(e.Refusal, CultureInfo.CurrentUICulture);
 
-        return e.TableName is null
-            ? string.Format(Strings.Status_TableNameRefused, reason)
-            : string.Format(Strings.Status_ColumnNameRefused, reason, e.TableName, e.ExistingName);
+        NotifyStatus(
+            e.IsConstraintName ? string.Format(Strings.Status_ConstraintNameRefused, reason)
+            : e.TableName is null ? string.Format(Strings.Status_TableNameRefused, reason)
+            : string.Format(Strings.Status_ColumnNameRefused, reason, e.TableName, e.CurrentName)
+        );
     }
 
-    /// <summary>
-    /// 一意制約へ付けようとする名前が、図の中のほかの制約名（外部キー・主キー・一意制約）とぶつかるか
-    /// （ツールの <c>set_unique_constraint</c> と同じ <see cref="ConstraintNames.IsTaken"/>。プロパティパネルの名前の欄が使う）
-    /// </summary>
-    private bool IsUniqueConstraintNameTaken(string name, Guid constraintId) =>
-        ConstraintNames.IsTaken(ToDiagramModel(), name, constraintId, CurrentIdentifierLimit());
-
-    /// <summary>
-    /// 外部キーへ付けようとする名前が、図の中のほかの制約名（主キー・一意制約・ほかの外部キー）とぶつかるか
-    /// （<see cref="ConstraintNames.IsForeignKeyNameTaken"/>。プロパティパネルの制約名の欄が使う）
-    /// </summary>
-    private bool IsForeignKeyNameTaken(string name, Guid relationshipId) =>
-        ConstraintNames.IsForeignKeyNameTaken(
-            ToDiagramModel(),
-            name,
-            relationshipId,
-            CurrentIdentifierLimit()
-        );
+    /// <summary>図の要素（テーブル・列・一意制約・リレーション）の新しい名前を断る理由（受け付けるなら <c>null</c>。ツールと同じ判定）</summary>
+    /// <param name="elementId">名前を変える要素の Id</param>
+    /// <param name="newName">新しい名前</param>
+    private NameInputRefusal? FindNameRefusal(Guid elementId, string newName) =>
+        NameInputRules.FindForRename(ToDiagramModel(), elementId, newName);
 
     /// <summary>リレーション 1 件の購読解除と変更追跡の終了を行う</summary>
     /// <remarks>
@@ -3417,7 +3509,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         relationship.Detach();
         relationship.ColumnPairSelectionEdited -= OnRelationshipColumnPairSelectionEdited;
         relationship.PropertyChanged -= OnRelationshipLogicalChanged;
-        relationship.ConstraintNameTaken = null;
+        relationship.NameRefusalSource = null;
         relationship.NameChangeRejected -= OnEntityNameChangeRejected;
         _changeTracker.DetachRelationship(relationship);
 
@@ -3690,8 +3782,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 relationship.Attach();
 
                 // 列ペア行のコンボボックス操作は VM 経由で届くため、ここで履歴化の入口へ結ぶ
-                // 制約名の書き換えは、図の中のほかの制約名とぶつかれば受け付けずに戻す。戻したことをステータスバーで知らせる
-                relationship.ConstraintNameTaken = IsForeignKeyNameTaken;
+                // 制約名の書き換えも、名前の入力の判定が断れば受け付けずに戻す。戻したことをステータスバーで知らせる
+                relationship.NameRefusalSource = FindNameRefusal;
                 relationship.NameChangeRejected += OnEntityNameChangeRejected;
                 relationship.ColumnPairSelectionEdited += OnRelationshipColumnPairSelectionEdited;
                 relationship.PropertyChanged += OnRelationshipLogicalChanged;

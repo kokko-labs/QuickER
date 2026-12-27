@@ -678,6 +678,7 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.Receives("table:EditModelScenarios", [F.String]),
         // ---- 値を受けない部分（QuickER.Tests の台帳） ----
         ValuePoolSubject.NotReceiving("Name/Entrances", NamesAndText),
+        ValuePoolSubject.NotReceiving("Name/InputRefusals", NamesAndText),
         ValuePoolSubject.NotReceiving(
             "DiagramEdit/ToolArgument",
             "ツールの引数の JSON の形（型違い・欠け・余分）を受け、DB の比較・束縛の分岐へ型の値を渡さない"

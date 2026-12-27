@@ -70,11 +70,11 @@ stdio トランスポートに対応した MCP クライアントであれば利
 |---|---|---|
 | `create_diagram` | `target_dbms` ✅（`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`） | 指定した対象 DBMS の新規の空図ファイルを作成する。ファイルが既に存在する場合は失敗する（このツールは新規作成専用）。親ディレクトリが存在しない場合も失敗する（ディレクトリは作成しない） |
 | `get_diagram_summary` | — | 図のテーブル・カラム・一意制約・リレーションをテキストで一覧する。[詳細](#get_diagram_summary) |
-| `add_entity` | `table_name` ✅, `description` | 新しいテーブルを追加する（カラムは作成しない）。空のテーブル名、最初の `.` の前か後ろが空の名前（`dbo.`・`.Order` など）、既存のテーブルと大文字小文字を区別せずに同じ名前はエラー |
+| `add_entity` | `table_name` ✅, `description` | 新しいテーブルを追加する（カラムは作成しない）。使えない名前はエラー（[名前を付ける引数](#名前を付ける引数)を参照） |
 | `remove_entity` | `table_name` ✅ | テーブルを、接続するリレーションとそのテーブルの名前付きクエリごと削除する。結果には削除したクエリの名前が出る。削除したクエリを戻すツールは無く、同じ名前のテーブルを足し直しても戻らない（GUI では元に戻す操作でテーブルとクエリが一緒に戻る）。削除したテーブルの列からパラメータの型を借りるほかのテーブルの名前付きクエリは書き換えず、応答が名指しする（`set_query` で直すか `remove_query` で消す） |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | テーブルへカラムを追加する。[詳細](#add_column) |
 | `remove_column` | `table_name` ✅, `column_name` ✅ | テーブルからカラムを削除する。削除カラムを構成列に含む一意制約は制約ごと削除される（残りの列だけの制約へ黙って変質させない）。削除カラムを子・親のどちらかの端に含むリレーションは列ペアがすべて外れ、`set_relationship_property` で列ペアを付け直すまで外部キーを作らない（応答がそのリレーションを、付け直すときに `constraint_name` へ渡す名前で名指しする）。削除カラムを参照する名前付きクエリは書き換えず、応答がクエリごとに何がその列を参照しているかを名指しする。そのカラムからパラメータの型を借りるほかのテーブルのクエリも「テーブル.クエリ」で名指しする（`set_query` で直すか `remove_query` で消す） |
-| `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | テーブルの名前・メモ・説明・同期の対象にしない印を変更する（いずれか 1 つ以上を指定）。空の `new_table_name`、最初の `.` の前か後ろが空の名前（`dbo.`・`.Order` など）、ほかのテーブルと大文字小文字を区別せずに同じ名前はエラー。自分の名前の大文字小文字だけを変えるのはよい。失敗した呼び出しは、指定したどのプロパティも変えない |
+| `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | テーブルの名前・メモ・説明・同期の対象にしない印を変更する（いずれか 1 つ以上を指定）。使えない `new_table_name` はエラー（[名前を付ける引数](#名前を付ける引数)を参照）。自分の名前の大文字小文字だけを変えるのはよい。失敗した呼び出しは、指定したどのプロパティも変えない |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | カラムの説明・データ型・NULL 許容を変更する（いずれか 1 つ以上を指定）。[詳細](#set_column_property) |
 | `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅（`OneToOne` / `OneToMany` / `ManyToMany`）, `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save`, `on_delete`, `on_update` | 2 テーブル間に外部キーを追加する。[詳細](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | 2 テーブル間のリレーションを削除する。[詳細](#remove_relationship) |
@@ -82,6 +82,20 @@ stdio トランスポートに対応した MCP クライアントであれば利
 | `set_primary_key` | `table_name` ✅, `columns` ✅（列名の配列・主キーの列順） | テーブルの主キーを設定する。[詳細](#set_primary_key) |
 | `set_unique_constraint` | `table_name` ✅, `columns` ✅（列名の配列・宣言順）, `name`, `is_logical` | テーブルへ UNIQUE 制約を定義する（upsert）。[詳細](#set_unique_constraint) |
 | `remove_unique_constraint` | `table_name` ✅, `columns` ✅ | UNIQUE 制約を削除する。対象は列集合で特定する（順序・大文字小文字は不問）。構成列が完全に一致する制約が無ければ失敗する |
+
+#### 名前を付ける引数
+
+名前を付ける引数は、プロパティパネルと同じ規則で検査します。
+使えない名前なら、図を変えずに断って理由を返します（[図が受け付けない名前](er-editor.ja.md#図が受け付けない名前)を参照）。
+対象は次の引数です。
+
+- `add_entity` の `table_name` と、`set_entity_property` の `new_table_name`
+- `add_column` の `column_name`
+- `add_relationship` の `constraint_name` と、`set_relationship_property` の `new_constraint_name`
+- `set_unique_constraint` の `name`
+
+今の名前と同じ名前を渡した呼び出しは断らないので、使えない名前を取り込んだテーブルや制約も、ほかの項目を変えられます。
+リレーションの追加・削除・変更と、外部キーのカラムの削除で、生成する C# の名前がぶつかったときは、断らずに `Note:` でぶつかった名前を知らせます。
 
 #### `get_diagram_summary`
 
@@ -300,9 +314,6 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 | `implementation` = `sql` でどの方言にも SQL が無い | 生成するメソッドが全方言で手動実装になる旨を警告する |
 | 空または空白だけの `sql` の値 | その方言の SQL が無いものとして扱い、保存しない |
 
-名前を受けるツール（`add_entity`・`add_column`・`set_entity_property`・`set_column_property`・`constraint_name` を指定した `add_relationship`・`set_unique_constraint`）は、図の対象データベースが受け付けない名前（識別子の上限より長い、保存できない文字を含む）も保存し、場所と理由を示す `Note:` を応答に添えます。
-注意文はその名前を入れた呼び出しで 1 回だけ出ます。
-DDL の生成と同期は、そうした名前を変更するまで断ります（[識別子の長さの上限](database.ja.md#識別子の長さの上限)を参照）。
 コード生成が必ず拒否する定義も、生成器と同じ検査で拒否し、生成器と同じ文言を返します。
 対象は次のとおりです。
 

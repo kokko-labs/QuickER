@@ -5,6 +5,7 @@ using QuickER.Documents;
 using QuickER.Mcp.Tools;
 using QuickER.Model;
 using QuickER.Services;
+using QuickER.Tests.CodeGen.CSharp;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.ViewModels;
@@ -43,21 +44,24 @@ public sealed class NameIdentityToolFuzzTests
             prefix + "add_entity",
             NameKind.Table,
             name => With(host, s => s.Exec("add_entity", new { table_name = name }).Success),
-            pair => With(host, s => AddTwoTables(s, pair))
+            pair => With(host, s => AddTwoTables(s, pair)),
+            NameIdentityGenerationFuzzTests.EntityClassName
         );
         NameFuzzRunner.Run(
             ledger,
             prefix + "set_entity_property",
             NameKind.Table,
             name => With(host, s => s.Exec("add_entity", new { table_name = name }).Success),
-            pair => With(host, s => RenameTable(s, pair))
+            pair => With(host, s => RenameTable(s, pair)),
+            NameIdentityGenerationFuzzTests.EntityClassName
         );
         NameFuzzRunner.Run(
             ledger,
             prefix + "add_column",
             NameKind.Column,
             name => With(host, s => AddColumns(s, name).Last().Success),
-            pair => With(host, s => AddTwoColumns(s, pair))
+            pair => With(host, s => AddTwoColumns(s, pair)),
+            QueryDefinitionRules.ToMethodName
         );
         NameFuzzRunner.Run(
             ledger,

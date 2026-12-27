@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuickER.CodeGen.CSharp;
 using QuickER.Model;
 using QuickER.Resources;
 using QuickER.Services;
@@ -18,9 +19,8 @@ public partial class ColumnViewModel : ObservableObject
 
     /// <summary>カラム名（前後の空白を除いた形で保持する）</summary>
     /// <remarks>
-    /// 置けない名前（<see cref="NameRefusals.Find"/>）へ変えるときと、同じテーブルにすでに同じ名前
-    /// （<see cref="SchemaNames.AreSame"/> の規則）の列があるときは、書き換えを受け付けず
-    /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
+    /// 名前の入力の判定（<see cref="NameInputRules"/>）が断る名前への書き換えは受け付けず、入力欄へ元の名前を戻し、
+    /// <see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。綴りが変わらない確定は判定しない。
     /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない。
     /// </remarks>
     public string Name
@@ -32,29 +32,10 @@ public partial class ColumnViewModel : ObservableObject
 
             if (
                 !string.Equals(stored, _name, StringComparison.Ordinal)
-                && NameRefusals.Find(_name, stored, isTable: false) is { } refusal
+                && NameRefusalSource?.Invoke(Id, stored) is { } refusal
             )
             {
-                NameChangeRejected?.Invoke(
-                    this,
-                    NameChangeRejectedEventArgs.ForRefusal(stored, _name, refusal)
-                );
-                OnPropertyChanged();
-
-                return;
-            }
-
-            if (
-                NameScope?.FirstOrDefault(other =>
-                    !ReferenceEquals(other, this) && SchemaNames.AreSame(other.Name, stored)
-                ) is
-                { } clash
-            )
-            {
-                NameChangeRejected?.Invoke(
-                    this,
-                    new NameChangeRejectedEventArgs(stored, clash.Name, null)
-                );
+                NameChangeRejected?.Invoke(this, new NameChangeRejectedEventArgs(refusal, _name));
                 OnPropertyChanged();
 
                 return;
@@ -78,8 +59,8 @@ public partial class ColumnViewModel : ObservableObject
         }
     }
 
-    /// <summary>カラム名を検査するときの重複の相手（同じテーブルの列の一覧。テーブルに載っていなければ <c>null</c>＝検査しない）</summary>
-    internal IReadOnlyCollection<ColumnViewModel>? NameScope { get; set; }
+    /// <summary>この列（第 1 引数の Id）の新しい名前を断る理由を返す関数（所有するテーブルが渡す。テーブルに載っていなければ <c>null</c>＝検査しない）</summary>
+    internal Func<Guid, string, NameInputRefusal?>? NameRefusalSource { get; set; }
 
     /// <summary>カラム名の書き換えを受け付けなかったときに発火する（所有するテーブルが転送する）</summary>
     internal event EventHandler<NameChangeRejectedEventArgs>? NameChangeRejected;

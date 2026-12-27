@@ -616,7 +616,7 @@ public partial class MainViewModel : IDiagramTransferHost
         {
             _diagramRevision++;
             OnUniqueConstraintNamesMayHaveChanged();
-            NotifyQueryIncludesBrokenByChange();
+            NotifyChangeConsequences();
             RefreshVisibleSearchResults();
             RequestDiagramListRefresh();
             OnPropertyChanged(nameof(IsDirty));

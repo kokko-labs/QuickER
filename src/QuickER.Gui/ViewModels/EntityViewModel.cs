@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuickER.CodeGen.CSharp;
 using QuickER.Dialects;
 using QuickER.Documents;
 using QuickER.Model;
@@ -21,10 +22,9 @@ public partial class EntityViewModel : ObservableObject
 
     /// <summary>テーブル名（前後の空白を除いた形で保持する）</summary>
     /// <remarks>
-    /// 置けない名前（<see cref="NameRefusals.Find"/>）へ変えるときと、図の中にすでに同じ名前
-    /// （<see cref="SchemaNames.AreSame"/> の規則）のテーブルがあるときは、書き換えを受け付けず
-    /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
-    /// 重複を調べるのは <see cref="NameScope"/> が設定されているとき（図に載っているとき）だけ。
+    /// 名前の入力の判定（<see cref="NameInputRules"/>）が断る名前への書き換えは受け付けず、入力欄へ元の名前を戻し、
+    /// <see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。綴りが変わらない確定は判定しない
+    /// （取り込んだ使えない名前を、触っていないのに断らない）。
     /// 元に戻す・やり直すは <see cref="ApplyTableName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
     public string TableName
@@ -36,28 +36,12 @@ public partial class EntityViewModel : ObservableObject
 
             if (
                 !string.Equals(stored, _tableName, StringComparison.Ordinal)
-                && NameRefusals.Find(_tableName, stored, isTable: true) is { } refusal
+                && FindNameRefusal(Id, stored) is { } refusal
             )
             {
                 NameChangeRejected?.Invoke(
                     this,
-                    NameChangeRejectedEventArgs.ForRefusal(stored, _tableName, refusal)
-                );
-                OnPropertyChanged();
-
-                return;
-            }
-
-            if (
-                NameScope?.FirstOrDefault(other =>
-                    !ReferenceEquals(other, this) && SchemaNames.AreSame(other.TableName, stored)
-                ) is
-                { } clash
-            )
-            {
-                NameChangeRejected?.Invoke(
-                    this,
-                    new NameChangeRejectedEventArgs(stored, clash.TableName, null)
+                    new NameChangeRejectedEventArgs(refusal, _tableName)
                 );
                 OnPropertyChanged();
 
@@ -86,8 +70,23 @@ public partial class EntityViewModel : ObservableObject
         }
     }
 
-    /// <summary>テーブル名を検査するときの重複の相手（図に載っているエンティティの一覧。載っていなければ <c>null</c>＝検査しない）</summary>
-    internal IReadOnlyCollection<EntityViewModel>? NameScope { get; set; }
+    /// <summary>
+    /// 要素（第 1 引数の Id）の新しい名前（第 2 引数）を断る理由を、図全体で決める関数（<see cref="MainViewModel"/> が図へ
+    /// 載せるときに渡す。図に載っていなければ <c>null</c>＝この表だけの図で決める）
+    /// </summary>
+    internal Func<Guid, string, NameInputRefusal?>? NameRefusalSource { get; set; }
+
+    /// <summary>このテーブル・列・一意制約の新しい名前を断る理由（受け付けるなら <c>null</c>）</summary>
+    /// <param name="elementId">名前を変える要素の Id</param>
+    /// <param name="newName">新しい名前（前後の空白を除いた形）</param>
+    internal NameInputRefusal? FindNameRefusal(Guid elementId, string newName) =>
+        NameRefusalSource is { } source
+            ? source(elementId, newName)
+            : NameInputRules.FindForRename(
+                new ErDiagram { Entities = [ToModel()] },
+                elementId,
+                newName
+            );
 
     /// <summary>
     /// 図の対象 DBMS の識別子の長さの上限を返す関数（一意制約の合成名のプレビューを DDL と同じ名前にする。
@@ -134,17 +133,7 @@ public partial class EntityViewModel : ObservableObject
     internal void NotifyUniqueConstraintNamesChanged() => NotifyUniqueConstraintNames();
 
     /// <summary>
-    /// 一意制約へ付けようとする名前（第 1 引数）が、図の中のほかの制約名とぶつかるかを返す関数（第 2 引数は名前を付け替える
-    /// 一意制約の Id。<see cref="MainViewModel"/> が図へ載せるときに渡す。図に載っていなければ <c>null</c>＝検査しない）
-    /// </summary>
-    internal Func<string, Guid, bool>? UniqueConstraintNameTaken { get; set; }
-
-    /// <summary>一意制約へ付けようとする名前が、図の中のほかの制約名とぶつかるか（図に載っていなければ偽）</summary>
-    internal bool IsUniqueConstraintNameTaken(string name, Guid constraintId) =>
-        UniqueConstraintNameTaken?.Invoke(name, constraintId) ?? false;
-
-    /// <summary>
-    /// テーブル名・列名・一意制約の名前の書き換えを、重複のため受け付けなかったときに発火する（所有者がステータスバーで利用者へ知らせる）
+    /// テーブル名・列名・一意制約の名前の書き換えを受け付けなかったときに発火する（所有者がステータスバーで利用者へ知らせる）
     /// </summary>
     internal event EventHandler<NameChangeRejectedEventArgs>? NameChangeRejected;
 
@@ -448,7 +437,7 @@ public partial class EntityViewModel : ObservableObject
         foreach (var column in Columns)
         {
             column.PropertyChanged += OnColumnPropertyChanged;
-            column.NameScope = Columns;
+            column.NameRefusalSource = FindNameRefusal;
             column.NameChangeRejected += OnColumnNameChangeRejected;
         }
 
@@ -495,7 +484,7 @@ public partial class EntityViewModel : ObservableObject
             {
                 column.PropertyChanged -= OnColumnPropertyChanged;
                 column.NameChangeRejected -= OnColumnNameChangeRejected;
-                column.NameScope = null;
+                column.NameRefusalSource = null;
             }
         }
 
@@ -504,7 +493,7 @@ public partial class EntityViewModel : ObservableObject
             foreach (ColumnViewModel column in e.NewItems)
             {
                 column.PropertyChanged += OnColumnPropertyChanged;
-                column.NameScope = Columns;
+                column.NameRefusalSource = FindNameRefusal;
                 column.NameChangeRejected += OnColumnNameChangeRejected;
             }
         }

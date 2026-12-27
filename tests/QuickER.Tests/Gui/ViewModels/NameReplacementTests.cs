@@ -4,6 +4,7 @@ using QuickER.Resources;
 using QuickER.Services;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.ViewModels;
+using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 
 namespace QuickER.Tests.Gui.ViewModels;
 
@@ -93,9 +94,9 @@ public class NameReplacementTests
                 "tmp",
                 "",
                 [
-                    "[-] tmp→: " + Strings.Replace_RefusalEmpty,
+                    "[-] tmp→: " + CodeGenStrings.NameInput_Empty,
                     "[x] tmp_a→_a",
-                    "[-] tmp tmp→: " + Strings.Replace_RefusalEmpty,
+                    "[-] tmp tmp→: " + CodeGenStrings.NameInput_Empty,
                 ]
             )
         );
@@ -107,9 +108,9 @@ public class NameReplacementTests
                 "x",
                 "",
                 [
-                    "[-] dbo.x→dbo.: " + Strings.Replace_RefusalEmptyTablePart,
+                    "[-] dbo.x→dbo.: " + CodeGenStrings.NameInput_EmptyTablePart,
                     "[x] x.y→.y",
-                    "[-] x.t→.t: " + Strings.Replace_RefusalEmptyTablePart,
+                    "[-] x.t→.t: " + CodeGenStrings.NameInput_EmptyTablePart,
                     "[x] dbo.xy→dbo.y",
                 ]
             )
@@ -121,13 +122,13 @@ public class NameReplacementTests
                 [".x1(c)", "x2(c)"],
                 "x",
                 ".",
-                ["[x] .x1→..1", "[-] x2→.2: " + Strings.Replace_RefusalEmptyTablePart]
+                ["[x] .x1→..1", "[-] x2→.2: " + CodeGenStrings.NameInput_EmptyTablePart]
             )
         );
         yield return List(
             "control-character-is-refused",
             "改行の入る名前は選べない",
-            new(["T(a)"], "a", "b\nc", ["[-] a→b\nc: " + Strings.Replace_RefusalControlCharacter])
+            new(["T(a)"], "a", "b\nc", ["[-] a→b\nc: " + CodeGenStrings.NameInput_ControlCharacter])
         );
         yield return List(
             "existing-column-name-is-refused-within-its-table",
@@ -137,7 +138,7 @@ public class NameReplacementTests
                 "1",
                 "2",
                 [
-                    "[-] a1→a2: " + string.Format(Strings.Replace_RefusalDuplicateColumn, "a2"),
+                    "[-] a1→a2: " + string.Format(CodeGenStrings.NameInput_DuplicateColumn, "A2"),
                     "[x] a1→a2",
                 ]
             )
@@ -150,7 +151,7 @@ public class NameReplacementTests
                 "1",
                 "2",
                 [
-                    "[-] t1→t2: " + string.Format(Strings.Replace_RefusalDuplicateTable, "t2"),
+                    "[-] t1→t2: " + string.Format(CodeGenStrings.NameInput_DuplicateTable, "T2"),
                     "[x] u1→u2",
                 ]
             )
@@ -179,12 +180,12 @@ public class NameReplacementTests
                 "x",
                 "",
                 [
-                    "[-] x→: " + Strings.Replace_RefusalEmpty,
+                    "[-] x→: " + CodeGenStrings.NameInput_Empty,
                     "[x] xa→a",
                     "[x] axb→ab",
                     "[-] abx→ab: " + string.Format(Strings.Replace_RefusalSameAsSelected, "axb"),
                 ],
-                Act: (dialog, _) => ReplaceNamesDialogViewModel.Toggle(dialog.Rows)
+                Act: (dialog, _) => dialog.Toggle(dialog.Rows)
             )
         );
         yield return List(
@@ -195,7 +196,7 @@ public class NameReplacementTests
                 "x",
                 "",
                 ["[ ] xa→a", "[ ] xb→b"],
-                Act: (dialog, _) => ReplaceNamesDialogViewModel.Toggle(dialog.Rows)
+                Act: (dialog, _) => dialog.Toggle(dialog.Rows)
             )
         );
         yield return List(
@@ -206,8 +207,8 @@ public class NameReplacementTests
                 "x",
                 "",
                 [
-                    "[-] axb→ab: " + string.Format(Strings.Replace_RefusalDuplicateColumn, "ab"),
-                    "[-] abx→ab: " + string.Format(Strings.Replace_RefusalDuplicateColumn, "ab"),
+                    "[-] axb→ab: " + string.Format(CodeGenStrings.NameInput_DuplicateColumn, "ab"),
+                    "[-] abx→ab: " + string.Format(CodeGenStrings.NameInput_DuplicateColumn, "ab"),
                 ]
             )
         );
@@ -219,7 +220,7 @@ public class NameReplacementTests
                 "x",
                 "",
                 [
-                    "[-] aXb→ab: " + string.Format(Strings.Replace_RefusalDuplicateColumn, "ab"),
+                    "[-] aXb→ab: " + string.Format(CodeGenStrings.NameInput_DuplicateColumn, "ab"),
                     "[x] axb2→ab2",
                 ]
             )
@@ -283,9 +284,9 @@ public class NameReplacementTests
                 "1",
                 "11",
                 [
-                    "[-] a1→a11: " + string.Format(Strings.Replace_RefusalDuplicateColumn, "a11"),
+                    "[-] a1→a11: " + string.Format(CodeGenStrings.NameInput_DuplicateColumn, "a11"),
                     "[-] a11→a1111: "
-                        + string.Format(Strings.Replace_RefusalDuplicateColumn, "a1111"),
+                        + string.Format(CodeGenStrings.NameInput_DuplicateColumn, "a1111"),
                     "[ ] a1111→a11111111",
                 ],
                 Act: (_, row) => row("a1111").IsSelected = false
@@ -298,7 +299,7 @@ public class NameReplacementTests
                 ["T(tmp, tmpa)"],
                 "tmp",
                 "",
-                ["[-] tmp→: " + Strings.Replace_RefusalEmpty, "[x] tmpa→a"],
+                ["[-] tmp→: " + CodeGenStrings.NameInput_Empty, "[x] tmpa→a"],
                 Act: (dialog, _) =>
                 {
                     dialog.ClearAllCommand.Execute(null);
@@ -312,9 +313,158 @@ public class NameReplacementTests
             )
         );
         yield return List(
-            "over-limit-name-is-selectable-with-note",
-            "対象 DBMS の上限を超える名前は、注意を出して選べる",
-            new(["T(a)"], "a", new string('b', 129), ["[x] a→" + new string('b', 129) + ": 上限"])
+            "over-limit-name-is-refused",
+            "長すぎる名前になる行は、対象 DBMS に依らず選べない",
+            new(
+                ["T(a, ab)"],
+                "a",
+                new string('b', 63),
+                [
+                    "[x] a→" + new string('b', 63),
+                    "[-] ab→"
+                        + new string('b', 64)
+                        + ": "
+                        + string.Format(
+                            CodeGenStrings.NameInput_TooLong,
+                            new string('b', 64),
+                            63,
+                            21
+                        ),
+                ]
+            )
+        );
+        yield return List(
+            "generated-name-of-unlisted-column-is-refused",
+            "違う名前でも、並べていないカラムと同じ C# の名前を作る名前になる行は選べず、ほかの行は選ぶ",
+            new(
+                ["T(name, tmp_binding_name, tmp_note)"],
+                "tmp_",
+                "",
+                [
+                    "[-] tmp_binding_name→binding_name: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_GeneratedNameTakenByColumn,
+                            "binding_name",
+                            "name",
+                            "BindingName"
+                        ),
+                    "[x] tmp_note→note",
+                ]
+            )
+        );
+        yield return List(
+            "generated-names-of-two-rows-clash",
+            "2 行の新しい名前どうしが同じ C# の名前を作るなら、どちらも選ばずに残し、理由を書く（どちらか 1 行は選べる）",
+            new(
+                ["T(tmp_name, tmp_binding_name)"],
+                "tmp_",
+                "",
+                [
+                    "[ ] tmp_name→name: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_GeneratedNameTakenByColumn,
+                            "name",
+                            "binding_name",
+                            "BindingName"
+                        ),
+                    "[ ] tmp_binding_name→binding_name: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_GeneratedNameTakenByColumn,
+                            "binding_name",
+                            "name",
+                            "BindingName"
+                        ),
+                ]
+            )
+        );
+        yield return List(
+            "toggling-rows-drops-only-the-refused-ones",
+            "まとめて選んだ行の中に断られる行があれば、その行だけを外し、残りは選んだままにする",
+            new(
+                ["T(tmp_name, tmp_binding_name, tmp_c)"],
+                "tmp_",
+                "",
+                [
+                    "[ ] tmp_name→name: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_GeneratedNameTakenByColumn,
+                            "name",
+                            "binding_name",
+                            "BindingName"
+                        ),
+                    "[ ] tmp_binding_name→binding_name: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_GeneratedNameTakenByColumn,
+                            "binding_name",
+                            "name",
+                            "BindingName"
+                        ),
+                    "[x] tmp_c→c",
+                ],
+                Act: (dialog, _) =>
+                {
+                    dialog.ClearAllCommand.Execute(null);
+                    dialog.Toggle(dialog.Rows);
+                }
+            )
+        );
+        yield return List(
+            "names-used-by-generated-code-stay-unselectable-in-long-lists",
+            "生成コードが使う名前になる行は、断られた行が多くても全部を判定し、選べない行にする",
+            new(
+                [.. Enumerable.Range(1, 31).Select(number => $"T{number}(tmp_get_next)")],
+                "tmp_",
+                "",
+                [
+                    .. Enumerable.Repeat(
+                        "[-] tmp_get_next→get_next: "
+                            + string.Format(
+                                CodeGenStrings.NameInput_GeneratedNameReserved,
+                                "get_next",
+                                "GetNext"
+                            ),
+                        31
+                    ),
+                ]
+            )
+        );
+        yield return List(
+            "selecting-one-generated-name-refuses-the-other",
+            "同じ C# の名前を作る 2 行の片方を選ぶと、もう片方は選べない",
+            new(
+                ["T(tmp_name, tmp_binding_name)"],
+                "tmp_",
+                "",
+                [
+                    "[x] tmp_name→name",
+                    "[-] tmp_binding_name→binding_name: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_GeneratedNameTakenByColumn,
+                            "binding_name",
+                            "name",
+                            "BindingName"
+                        ),
+                ],
+                Act: (_, row) => row("tmp_name").IsSelected = true
+            )
+        );
+        yield return List(
+            "primary-key-name-of-unlisted-table-is-refused",
+            "主キーの既定名が、並べていないテーブルと同じになる行は選べない",
+            new(
+                ["Order Items(c)", "tmpOrder_Items(c)"],
+                "tmp",
+                "",
+                [
+                    "[-] tmpOrder_Items→Order_Items: "
+                        + string.Format(
+                            CodeGenStrings.NameInput_PrimaryKeyNameTakenByPrimaryKey,
+                            "Order_Items",
+                            "Order Items",
+                            "PK_Order_Items"
+                        ),
+                ]
+            )
         );
         yield return List(
             "condition-capture-is-refused",
@@ -504,21 +654,25 @@ public class NameReplacementTests
         var entities = input.Tables.Select(Parse).ToList();
         var dialog = new ReplaceNamesDialogViewModel(
             entities,
-            (input.Conditions ?? [])
-                .Select(
-                    (condition, index) =>
-                        new QueryDefinition
-                        {
-                            EntityId = entities[0].Id,
-                            Name = "Q" + index,
-                            Condition = condition,
-                        }
-                )
-                .ToList(),
+            new ErDiagram
+            {
+                Entities = [.. entities.Select(entity => entity.ToModel())],
+                Queries =
+                [
+                    .. (input.Conditions ?? []).Select(
+                        (condition, index) =>
+                            new QueryDefinition
+                            {
+                                EntityId = entities[0].Id,
+                                Name = "Q" + index,
+                                Condition = condition,
+                            }
+                    ),
+                ],
+            },
             input.Query,
             input.Replacement,
-            input.CaseSensitive,
-            (name, _) => name.Length > 128 ? "上限" : null
+            input.CaseSensitive
         );
 
         AssertNoNewDuplicate(entities, dialog);

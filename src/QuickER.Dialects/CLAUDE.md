@@ -1,6 +1,6 @@
 # QuickER.Dialects
 
-方言の宣言（`DialectNames`・`IdentifierLengthLimits`・MySQL のファイル名の符号化・`UnsupportedDefinitionKind` と `DialectDeclarations` と `UnsupportedTreatments`・`SchemaQualifiedName`・`CreateTableUniqueConstraints`・双方向同期の補助の物の名前の前置き `SyncAuxiliaryNames`）。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る。
+方言の宣言（`DialectNames`・`IdentifierLengthLimits`・MySQL のファイル名の符号化・`UnsupportedDefinitionKind` と `DialectDeclarations` と `UnsupportedTreatments`・`SchemaQualifiedName`・`CreateTableUniqueConstraints`・双方向同期の補助の物の名前の前置き `SyncAuxiliaryNames`・どの方言でも使える名前かの判定 `PortableNameLimits`）。依存ゼロ・net10.0。Model と Mcp が参照し、他は推移的に見る。
 方言ごとの違いはここと各プロバイダの能力宣言だけが持ち、宣言は既定値を持たない。
 
 ## 宣言は既定値を持たない
@@ -43,7 +43,15 @@
 - `RepresentsSupplementaryCharacters` は MySQL だけ false。MySQL は識別子・説明の BMP の外の文字を断らずに黙って `?` へ置き換えて保存する（実測：サロゲート対は 1 つの `?`、対になっていないサロゲートはクライアントが U+FFFD にする。規則の正本は `IdentifierLengthLimit.StoredText`）。方言名で分岐せず、この宣言で扱う。
 - 既定の制約名を上限に収める経路（省略できない引数・図の対象 DBMS か DDL・同期の方言か）は `src/QuickER.Model/CLAUDE.md`「識別子の長さの上限」。
 - 利用者が付けた名前は縮めずに、DDL・同期の入口（`SqlNameText.Validate`）が上限と表せない文字を名指しして断る。ガードは `src/QuickER.Provider/CLAUDE.md`「利用者が付けた名前の上限」を参照する。
-- 通知（GUI の名前の確定・ツールの応答・方言切替の確認）は `src/QuickER.Model/CLAUDE.md`「名前の上限の通知（NameLimitNotes）」。
+- 手で入力した名前は、図の対象 DBMS に依らず全部の方言の上限で断る（次の節）。対象 DBMS の切替の確認は、切替先の `DescribeViolation` で取り込んだ名前を並べる（`src/QuickER.Gui/ViewModels/CLAUDE.md`「方言切替の確認」）。
+
+## どの方言でも使える名前（PortableNameLimits）
+
+名前の入力の判定（`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）が使う、対象 DBMS に依らない判定。上限の値を写さず、`DialectNames.All` の宣言の全部に照らす（方言を足せば、その上限も入る）。
+
+- 長さは、全部の方言の上限の最小値を UTF-8 のバイト数で測るのと同じになる（`MaxUtf8Bytes`。上限の単位のどれで測っても、長さは UTF-8 のバイト数を超えない）。表の名前はスキーマと表の部分を別々に測る。
+- DDL・同期の入口は、その方言の上限だけを見る。取り込んだ名前は、ほかの方言の上限を超えていてもよい。
+- ガード：`FixedNameInputTests.Scene_MatchesExpectation` の行 `length-within`・`length-over`・`table-file-name`・`unsupported-character`。
 
 ## スキーマ修飾名の分け方（SchemaQualifiedName）
 
@@ -61,7 +69,7 @@
 DB が大文字小文字だけの違う 2 つの制約名を別の名前として持てるかは、方言名で引く宣言 `ConstraintNameCasing.DistinguishesCase` だけが持つ（既定値なし。PostgreSQL・Oracle は真、SQL Server・MySQL は偽。制約名を保存しない SQLite は偽と書くが、判定に届かない）。
 
 - 読むのは制約名が重なるかの判定だけ：同期の `SyncDialectCapabilities.ConstraintNamesCollide`（宣言 `ConstraintNamesDistinguishCase` がこの値を引く）と、DDL の入口の `SqlNameDuplicates.ValidateConstraintNames`（方言名を省略できない引数で受ける）。比べる式は Model の `ConstraintNames.AreSame` の 1 か所。
-- 図の中の名前の同一性・図の制約と DB の制約を組にする判定・名前の入口の判定（`ConstraintNames.IsTaken`・`IsForeignKeyNameTaken`）は読まない（方言に依らず `SchemaNames`）。
+- 図の中の名前の同一性・図の制約と DB の制約を組にする判定・名前の入力の判定（`NameInputRules`）は読まない（方言に依らず `SchemaNames`）。
 - 壊すと：区別する方言を偽にすると、DB が受ける制約の追加と表の追加を偽の重なりで外し、DDL は通る図を断る。区別しない方言を真にすると、同期と DDL が途中で名前の重なりで断られる。
 - 限界：SQL Server は DB の照合順序で決まる。区別する照合順序の DB では、受ける組も重なるとみなす（保守側）。
 - ガード：期待の行 `plan-constraint-name-casing-*`（計画の段は 5 方言の能力・実 DB の段は 5 方言）・`DialectDdlTableTests`（行 `ddl-default-primary-key-name-differing-only-in-case-is-rejected-where-case-is-ignored`・`ddl-constraint-name-collision-differing-only-in-case*`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`。

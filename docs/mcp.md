@@ -69,11 +69,11 @@ The values of an enumeration such as `relationship_type` are not checked at this
 |---|---|---|
 | `create_diagram` | `target_dbms` ✅ (`sqlserver` / `postgresql` / `mysql` / `oracle` / `sqlite`) | Create a new, empty diagram file for the given target DBMS. Fails if the file already exists (this tool only creates new diagrams), and also if the parent directory does not exist (directories are never created) |
 | `get_diagram_summary` | — | Return a text listing of the tables, columns, unique constraints, and relationships in the diagram. [Details](#get_diagram_summary) |
-| `add_entity` | `table_name` ✅, `description` | Add a new table (no columns are created). An empty table name, one with an empty part before or after its first `.` (such as `dbo.` or `.Order`), or one that matches an existing table's name ignoring case, is an error |
+| `add_entity` | `table_name` ✅, `description` | Add a new table (no columns are created). A name you cannot use is an error (see [Arguments that set a name](#arguments-that-set-a-name)) |
 | `remove_entity` | `table_name` ✅ | Remove a table, along with its relationships and the named queries defined on it. The result names the removed queries. No tool brings them back, and adding a table with the same name again does not restore them (in the GUI, Undo restores the table and its queries together). Named queries on other tables whose parameters take their type from a column of the removed table are not changed: the response names each one, so fix it with `set_query` or remove it with `remove_query` |
 | `add_column` | `table_name` ✅, `column_name` ✅, `data_type` ✅, `is_primary_key`, `is_nullable`, `description` | Add a column to a table. [Details](#add_column) |
 | `remove_column` | `table_name` ✅, `column_name` ✅ | Remove a column from a table. A UNIQUE constraint that includes the column is removed together with it (a constraint is never silently narrowed to its remaining columns). A relationship that uses the column on either end loses all its column pairs, so it creates no foreign key until you give it column pairs again with `set_relationship_property`: the response names each such relationship by the name to pass as `constraint_name`. Named queries that refer to the column are not changed: the response names each one with what refers to the column, including named queries on other tables whose parameters take their type from the column (as `table.query`), so fix it with `set_query` or remove it with `remove_query` |
-| `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | Change a table's name, memo, description, or sync exclusion (specify at least one). An empty `new_table_name`, one with an empty part before or after its first `.` (such as `dbo.` or `.Order`), or one that matches another table's name ignoring case, is an error; changing only the letter case of the table's own name is allowed. A call that fails changes none of the given properties |
+| `set_entity_property` | `table_name` ✅, `new_table_name`, `memo`, `description`, `exclude_from_sync` | Change a table's name, memo, description, or sync exclusion (specify at least one). A `new_table_name` you cannot use is an error (see [Arguments that set a name](#arguments-that-set-a-name)); changing only the letter case of the table's own name is allowed. A call that fails changes none of the given properties |
 | `set_column_property` | `table_name` ✅, `column_name` ✅, `description`, `data_type`, `is_nullable` | Change a column's description, data type, or nullability (specify at least one). [Details](#set_column_property) |
 | `add_relationship` | `source_table` ✅, `target_table` ✅, `relationship_type` ✅ (`OneToOne` / `OneToMany` / `ManyToMany`), `source_columns`, `target_columns`, `constraint_name`, `is_logical`, `exclude_from_graph_save`, `on_delete`, `on_update` | Add a foreign key between two tables. [Details](#add_relationship) |
 | `remove_relationship` | `source_table` ✅, `target_table` ✅, `constraint_name` | Remove the relationship between two tables. [Details](#remove_relationship) |
@@ -81,6 +81,20 @@ The values of an enumeration such as `relationship_type` are not checked at this
 | `set_primary_key` | `table_name` ✅, `columns` ✅ (an array of column names, in key order) | Set the primary key of a table. [Details](#set_primary_key) |
 | `set_unique_constraint` | `table_name` ✅, `columns` ✅ (an array of column names, in declaration order), `name`, `is_logical` | Define or replace (upsert) a UNIQUE constraint on a table. [Details](#set_unique_constraint) |
 | `remove_unique_constraint` | `table_name` ✅, `columns` ✅ | Remove a UNIQUE constraint, identified by its set of columns (order and letter case do not matter). Fails if the table has no constraint over exactly those columns |
+
+#### Arguments that set a name
+
+An argument that sets a name is checked by the same rules as the properties panel.
+A name you cannot use is refused with the reason, and the diagram does not change (see [Names the diagram refuses](er-editor.md#names-the-diagram-refuses)).
+The rules apply to these arguments:
+
+- `table_name` of `add_entity`, and `new_table_name` of `set_entity_property`
+- `column_name` of `add_column`
+- `constraint_name` of `add_relationship`, and `new_constraint_name` of `set_relationship_property`
+- `name` of `set_unique_constraint`
+
+A call that gives the name the item already has is not refused, so you can still change the rest of a table or constraint that was imported with an unusable name.
+When adding, removing or changing a relationship, or removing a foreign key column, makes generated C# names clash, the call goes through and a `Note:` in the response names the clash.
 
 #### `get_diagram_summary`
 
@@ -276,9 +290,6 @@ Validation is strict about anything that would fail at runtime and lenient about
 | `implementation` = `sql` with no SQL for any dialect | A warning says that the generated method is left to be written by hand in every dialect |
 | A `sql` value that is empty or only spaces | Counts as no SQL for that dialect and is not saved |
 
-A tool that takes a name (`add_entity`, `add_column`, `set_entity_property`, `set_column_property`, `add_relationship` with `constraint_name`, `set_unique_constraint`) saves a name that the diagram's target database would refuse (longer than its identifier limit, or holding a character it cannot store) and adds a `Note:` to the response naming the place and the reason.
-The note appears once, in the call that introduced the name.
-DDL generation and sync refuse such a name until it is changed (see [Identifier length limits](database.md#identifier-length-limits)).
 A definition that code generation always rejects is refused with the generator's own message, by the same checks the generator runs.
 These definitions are:
 

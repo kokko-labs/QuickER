@@ -37,14 +37,14 @@
 
 ## 名前の置換
 - 検索の「置換」（1 件ずつ・`ReplaceCurrentMatch`）と「一括置換」（`ReplaceAllMatches`）は、テーブル名とカラム名だけを変える。置けない名前は、理由を出して断る（黙って飛ばさない）。
-- 新しい名前の計算は `NameReplacement`、空・制御文字の理由は Model の `NameRefusals`（名前の欄・ツールと同じ判定）だけが持つ。写すと 1 件ずつと一括で置ける名前が割れる。名前が変わらない一致には理由を出さない（`ElementRename.ChangesName`）。
+- 新しい名前の計算は `NameReplacement`、断る理由は `NameInputRules`（名前の欄・ツールと同じ判定。`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）だけが持つ。写すと 1 件ずつと一括で置ける名前が割れる。名前が変わらない一致には理由を出さない（`ElementRename.ChangesName`）。
 - 一括は `RenameElementsCommand` 1 つで履歴 1 件にする。
   - 名前は重複の検査を通さずに当てる（検査を通すと、`a1 → a2` と `a2 → a3` の連鎖が途中の形で断られる）。最後の形に重複が無いことは、一覧（`ReplaceNamesDialogViewModel`）が選択の変わるたびに確かめる。
   - 改名の通知は全部の名前を当てた後に 1 回だけ、`NameReplacement.InConditionOrder` の順で出す（Undo は逆の順・逆の向き）。1 件ずつ出すと、連鎖で書き換えた条件の列名がもう一度書き換わる。
 - 改名で条件が別の列を指す形のうち、断るのは同じ一括の中で起きるものだけ（`ab1 → 1` は条件で読めず `ab1` が残り、別の行が `ab1` になる。後の行を選べなくする）。同じ 1 回の操作の中で QuickER 自身が別の列を指させることになるため。
   - 前から条件に残っていた、もう無い列の名前へ変える改名は、断らずに知らせる。切れた参照の名前へ列を戻す正しい直し方でもあり、図からは見分けられないため。
     - 判定は `ConditionNewReferences` だけが持ち、条件が追従する前に呼ぶ（後では、前から在った名前と、追従で書いた名前を見分けられず、普通の改名でも知らせる）。改名の前に在った名前（大文字小文字だけの改名・一括の連鎖）は数えない。
-    - 名前の欄と 1 件の置換は `OnNameEdited` がステータスバーに出す（残った古い名前も知らせるときは、上限の警告と合わせて 1 つの文にする）。一括は完了の一覧に、見出しとカラムごとの 1 行で並べる。Undo / Redo では出さない。
+    - 名前の欄と 1 件の置換は `OnNameEdited` がステータスバーに出す（残った古い名前も知らせるときは 1 つの文にする）。一括は完了の一覧に、見出しとカラムごとの 1 行で並べる。Undo / Redo では出さない。
     - 内蔵チャットと MCP には列の改名の口が無い（足すときは同じ判定を通す）。
   - その改名を元に戻すと、条件は操作の前の綴りへ戻らず、列名と一緒に変わる（クエリは Undo の履歴の外）。
 - 書き換えない所（保存した外部キー名・一意制約名・生 SQL・新しい名前を読めない条件）に古い名前が残れば、`RenameLeftovers` が探して知らせる。生 SQL は語の一致で探し、カラムの改名ではそのテーブルのクエリと、SQL にテーブルの名前が現れるクエリだけを見る（`Id` のような名前で関係の無いクエリを並べない）。
@@ -120,14 +120,12 @@
   - 図を丸ごと置き換える間（`ReplaceDiagram`＝開く・再読込・取込・新規作成）は集まりを null にして知らせず、置き換えの終わりに `RecaptureUsableIncludes` で取り直す（`finally` で、置き換えが途中で例外になっても残った図で取り直す）。取り直さないと置き換えた直後に前の図の Include を名指しし、例外の後に null のまま残すと以後の編集で切れた Include を一度も知らせない。
   - Include を持つクエリが無ければ図のモデルを作らない。あるときは図のモデル 1 回と、比べて控え直す判定 1 回（`QueryIncludeBreaks.Advance`）だけにする（500 テーブル・800 リレーション・Include を持つクエリ 500 本で 1 回 約 3 ms）。
 - 1 回の操作で知らせるのは 1 つの文だけ。同じ操作の中で列・表の削除のクエリの参照を知らせていれば（`NotifyOperationStatus`）、その文の後ろへ続ける。
-- 内蔵チャットのツールの編集は、ツールの応答の注意文に加えてステータスバーにも出す（名前の上限の通知・列の削除の通知と同じ）。
+- 内蔵チャットのツールの編集は、ツールの応答の注意文に加えてステータスバーにも出す（列の削除の通知と同じ）。
 - ガード：`UndoOperationTests`（行 `query-include-relationship-remove-warns-and-undo-does-not`・`query-include-relationship-add-undo-warns`・`query-include-column-remove-joins-column-message`・`query-include-primary-key-composite-warns-only-reaching-include`・`query-include-type-many-to-many-warns`・`query-include-table-remove-skips-queries-removed-with-table`・`query-include-tool-remove-relationship-warns-on-status-bar-too`・`query-include-diagram-replace-does-not-warn-and-rebases`・`query-include-diagram-replace-failure-rebases-on-remaining-diagram`）。mutation 実証済み（取り直しを外す・`finally` から外す・世代ごとに控え直さない・1 つの文にまとめない、のどれも該当の行が赤）。
 
-## 名前の上限の通知と方言切替の確認
-受け付けない名前は、DDL・同期の入口と同じ `IdentifierLengthLimit.DescribeViolation` で知らせる（判定の写しを作らない）。置き場所は 3 つ。
+## 方言切替の確認
+手で入力した名前はどの方言でも使えるので（`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）、切替で使えなくなるのは取り込んだ名前だけ。
 
-- GUI の名前の確定：`DiagramChangeTracker.NameEdited`（履歴へ積んだ編集でだけ発火。Undo / Redo・一括置換では発火しない。対象はテーブル名・カラム名・外部キー名・一意制約名）を `MainViewModel.OnNameEdited` が受け、図の対象 DBMS の上限を超えたら `NotifyStatus` で警告する（値は受け付ける）。カラムでは、条件が改名した列を指すようになったことも同じ文で知らせる（「名前の置換」）。
-- ツールの応答：`NameLimitNotes`（Model）が変更の前後の違反を比べ、**その呼び出しで新しく生じたもの**だけを英語の注意文にする。MCP のツールホストは `Mutate`、内蔵チャットのツールは `ErDiagramDynamicTools.Execute` が同じ関数を通す（`src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」を参照）。
-- 対象 DBMS の切替：`MainViewModel.CollectNamesRejectedBy` が切替先の上限で保存された名前を判定し、型の変換と同じ `ConfirmWarningDetails` に場所と理由つきで全件並べる（これだけでも確認のトリガーになる）。
+- `MainViewModel.CollectNamesRejectedBy` が、DDL・同期の入口と同じ `IdentifierLengthLimit.DescribeViolation` に切替先の上限を渡して保存された名前を判定し、型の変換と同じ `ConfirmWarningDetails` に場所と理由つきで全件並べる（これだけでも確認のトリガーになる）。QuickER が付ける既定名は生成のときに上限へ収めるので並べない。
 
-ガード：`NameLimitStatusWarningTests`（4 種類の名前・名前と論理の印を一度に変える upsert・MySQL の表せない文字とファイル名・Undo / Redo と丸ごと置換で警告しない・切替の確認の一覧とキャンセル）・`ToolScenarioTests`（行 `name-limit-*`＝両ホストで 5 つのツールと、以前からの違反を繰り返さないこと）・`NameLimitNotesTests`。mutation 実証済み。
+- ガード：`TargetDbmsSwitchNameLimitTests`・`MainViewModelTargetDbmsTests`・`UnknownTargetDbmsTests`。

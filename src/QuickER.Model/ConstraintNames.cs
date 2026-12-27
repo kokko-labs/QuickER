@@ -40,7 +40,7 @@ namespace QuickER.Model;
 /// 図へ保存する既定名（ツールと GUI がリレーションに付ける外部キー名・取込と C# リバースの <see cref="NameUnnamedForeignKeys"/>）と、
 /// 図の名前として見せる合成名（C# 生成の <c>[UniqueConstraint(Name = …)]</c>・ツールの要約・プロパティパネル）:
 /// <b>図の対象 DBMS の上限</b>（呼び出し側が <see cref="IdentifierLengthLimits.ForDiagramTarget"/> に <see cref="ErDiagram.TargetDbms"/> を渡して引く）。
-/// 図を受け取る <see cref="CollectExisting"/> / <see cref="IsTaken"/> / <see cref="IsForeignKeyNameTaken"/> / <see cref="ResolveForeignKeyNamesById"/> も上限を引数で受ける
+/// 図を受け取る <see cref="CollectExisting"/> / <see cref="CollectHolders"/> / <see cref="ResolveForeignKeyNamesById"/> も上限を引数で受ける
 /// （Model は方言名から上限を引かない＝<c>SourceRuleTests</c>（規則 <c>model-dialect-lookups</c>））。
 /// </item>
 /// </list>
@@ -137,25 +137,10 @@ public static class ConstraintNames
     public static IReadOnlySet<string> CollectExisting(
         ErDiagram diagram,
         IdentifierLengthLimit limit
-    ) => CollectExistingExcept(diagram, limit, exceptUniqueConstraintId: null);
-
-    /// <summary>
-    /// <see cref="CollectExisting"/> と同じ名前を、指定の一意制約の名前を数えずに集める
-    /// （自分以外から集める＝同じ名前を持つ別の制約の名前まで取り除かない）
-    /// </summary>
-    private static HashSet<string> CollectExistingExcept(
-        ErDiagram diagram,
-        IdentifierLengthLimit limit,
-        Guid? exceptUniqueConstraintId
     )
     {
         var entities = diagram.Entities;
-        var names = CollectTableConstraintsExcept(
-            entities,
-            diagram.Relationships,
-            limit,
-            exceptUniqueConstraintId
-        );
+        var names = CollectTableConstraints(entities, diagram.Relationships, limit);
 
         foreach (var relationship in diagram.Relationships)
         {
@@ -189,66 +174,93 @@ public static class ConstraintNames
         return names;
     }
 
-    /// <summary>
-    /// 一意制約へ付けようとする名前が、図の中の既存の制約名（外部キー・主キー・一意制約）と衝突するか
-    /// </summary>
+    /// <summary>図の制約名と、その名前を使っている制約の一覧（名前の入力で、ぶつかる相手を名指しするため）</summary>
     /// <param name="diagram">図</param>
-    /// <param name="name">付けようとする名前（比較は <see cref="SchemaNames.AreSame"/> の規則）</param>
-    /// <param name="replacingUniqueConstraintId">
-    /// 名前を付け替える既存の一意制約の Id（自分自身の現在の名前とは衝突させない）。新規の制約なら <c>null</c>
-    /// </param>
     /// <param name="limit">既定名に使う識別子の長さの上限（図の対象 DBMS の上限。経路は型の XmlDoc）</param>
+    /// <returns>主キー・一意制約・外部キーの順。同じ名前が 2 つ以上あれば、その全部</returns>
     /// <remarks>
-    /// 外部キーの名前を付けるツール（<c>add_relationship</c>）と同じ規則を、一意制約の名前にも使う
-    /// （制約名は SQL Server と Oracle では種類をまたいでスキーマ単位で共有される）。
-    /// 名前は自分以外の制約から集める（自分の名前を集合から取り除く形だと、同じ名前を持つ別の制約の名前まで消える）。
-    /// ツール（両ホストの <c>set_unique_constraint</c>）と GUI の一意制約の名前の欄が使う。
+    /// <para>
+    /// 主キーの既定名は、主キーの列を持たない表の分も返す。主キーを後から付けても、ほかの制約の名前は入力し直さないので、
+    /// 名前を付けるときに比べておく。<see cref="CollectExisting"/> は主キーの列を持つ表だけを数える（QuickER が付ける既定名が
+    /// 避ける名前の集合で、広げると既存の図の制約名がずれる）。
+    /// </para>
+    /// <para>
+    /// 主キーの既定名は表の名前だけから決まり、ほかの制約の名前を避けない。安全化で綴りがそろう 2 つの表
+    /// （<c>Order Items</c> と <c>Order_Items</c>）は、同じ名前になる。
+    /// </para>
+    /// <para>
+    /// 一意制約と外部キーは、保存された名前か、DDL が付ける名前（<see cref="ResolveUniqueConstraintNames"/>・
+    /// <see cref="ResolveForeignKeyNames"/>）。DDL が名前を付けない制約は、保存された名前があるときだけ返す。
+    /// </para>
     /// </remarks>
-    public static bool IsTaken(
+    public static IReadOnlyList<ConstraintNameHolder> CollectHolders(
         ErDiagram diagram,
-        string name,
-        Guid? replacingUniqueConstraintId,
-        IdentifierLengthLimit limit
-    ) => CollectExistingExcept(diagram, limit, replacingUniqueConstraintId).Contains(name);
-
-    /// <summary>
-    /// 外部キーへ付けようとする名前が、図の中のほかの制約名（主キー・一意制約・ほかの外部キー）と衝突するか
-    /// </summary>
-    /// <param name="diagram">図</param>
-    /// <param name="name">付けようとする名前（比較は <see cref="SchemaNames.AreSame"/> の規則）</param>
-    /// <param name="renamingRelationshipId">
-    /// 名前を付け替える既存のリレーションの Id（そのリレーションの今の実効名とは衝突させない）。新規なら <c>null</c>
-    /// </param>
-    /// <param name="limit">既定名に使う識別子の長さの上限（図の対象 DBMS の上限。経路は型の XmlDoc）</param>
-    /// <remarks>
-    /// ほかの外部キーの名前は DDL が付ける名前（<see cref="ResolveForeignKeyNames"/>＝保存された名前、名前の無いリレーションは
-    /// 既定名か一意化した名前）で数える。主キー・一意制約は <see cref="CollectTableConstraints"/> の名前。
-    /// 名前は自分以外の制約から集める（<see cref="IsTaken"/> と同じ理由）。GUI のリレーションの制約名の欄が使う。
-    /// </remarks>
-    public static bool IsForeignKeyNameTaken(
-        ErDiagram diagram,
-        string name,
-        Guid? renamingRelationshipId,
         IdentifierLengthLimit limit
     )
     {
-        var names = CollectTableConstraints(diagram.Entities, diagram.Relationships, limit);
+        var holders = new List<ConstraintNameHolder>();
+
+        foreach (var entity in diagram.Entities)
+        {
+            holders.Add(
+                new(
+                    PrimaryKey(entity.TableName, limit),
+                    ConstraintNameHolderKind.PrimaryKey,
+                    entity.Id,
+                    entity.TableName
+                )
+            );
+        }
+
+        var uniqueNames = ResolveUniqueConstraintNames(
+            diagram.Entities,
+            diagram.Relationships,
+            limit
+        );
+
+        foreach (var entity in diagram.Entities)
+        {
+            foreach (var constraint in entity.UniqueConstraints)
+            {
+                var name = string.IsNullOrWhiteSpace(constraint.Name)
+                    ? uniqueNames.GetValueOrDefault(constraint)
+                    : constraint.Name;
+
+                if (name is not null)
+                {
+                    holders.Add(
+                        new(name, ConstraintNameHolderKind.Unique, constraint.Id, entity.TableName)
+                    );
+                }
+            }
+        }
+
+        var tableNames = new Dictionary<Guid, string>();
+
+        foreach (var entity in diagram.Entities)
+        {
+            tableNames.TryAdd(entity.Id, entity.TableName);
+        }
 
         foreach (
-            var (relationship, foreignKeyName) in ResolveForeignKeyNames(
+            var (relationship, name) in ResolveForeignKeyNames(
                 diagram.Entities,
                 diagram.Relationships,
                 limit
             )
         )
         {
-            if (relationship.Id != renamingRelationshipId)
-            {
-                names.Add(foreignKeyName);
-            }
+            holders.Add(
+                new(
+                    name,
+                    ConstraintNameHolderKind.ForeignKey,
+                    relationship.Id,
+                    tableNames.GetValueOrDefault(relationship.TargetEntityId, string.Empty)
+                )
+            );
         }
 
-        return names.Contains(name);
+        return holders;
     }
 
     /// <summary>テーブルが持つ制約（主キー・一意制約）の名前を、DDL が付ける名前で集める</summary>
@@ -268,20 +280,6 @@ public static class ConstraintNames
         IEnumerable<Entity> entities,
         IEnumerable<Relationship> relationships,
         IdentifierLengthLimit limit
-    ) =>
-        CollectTableConstraintsExcept(
-            entities,
-            relationships,
-            limit,
-            exceptUniqueConstraintId: null
-        );
-
-    /// <summary><see cref="CollectTableConstraints"/> と同じ名前を、指定の一意制約の名前を数えずに集める</summary>
-    private static HashSet<string> CollectTableConstraintsExcept(
-        IEnumerable<Entity> entities,
-        IEnumerable<Relationship> relationships,
-        IdentifierLengthLimit limit,
-        Guid? exceptUniqueConstraintId
     )
     {
         var tables = entities.ToList();
@@ -297,11 +295,6 @@ public static class ConstraintNames
 
             foreach (var constraint in entity.UniqueConstraints)
             {
-                if (constraint.Id == exceptUniqueConstraintId)
-                {
-                    continue;
-                }
-
                 if (!string.IsNullOrWhiteSpace(constraint.Name))
                 {
                     names.Add(constraint.Name);
@@ -558,41 +551,6 @@ public static class ConstraintNames
     ) =>
         ResolveForeignKeyNames(diagram.Entities, diagram.Relationships, limit)
             .ToDictionary(pair => pair.Key.Id, pair => pair.Value);
-
-    /// <summary>
-    /// 新しい外部キーの名前を決める（ER 図操作ツールの <c>constraint_name</c> の規則。GUI と MCP が共有する）
-    /// </summary>
-    /// <param name="requested">指定された名前（null・空・空白だけは省略として扱い、前後の空白は除く）</param>
-    /// <param name="childTable">参照する側（子）のテーブル名</param>
-    /// <param name="parentTable">参照される側（親）のテーブル名</param>
-    /// <param name="childColumnNames">外部キーを構成する子の列名（宣言順）</param>
-    /// <param name="existingNames">図の中の既存の制約名（<see cref="CollectExisting"/>）</param>
-    /// <param name="limit">既定名に使う識別子の長さの上限（図の対象 DBMS の上限）</param>
-    /// <returns>
-    /// 決めた名前と、指定された名前が既存と衝突したか（衝突したときは黙って付け替えず、呼び出し側が断る＝付け替えると
-    /// その名前での <c>remove_relationship</c> が外れ、受け入れると DDL が失敗する）
-    /// </returns>
-    public static (string Name, bool Taken) ResolveRequestedForeignKey(
-        string? requested,
-        string childTable,
-        string parentTable,
-        IEnumerable<string> childColumnNames,
-        IReadOnlySet<string> existingNames,
-        IdentifierLengthLimit limit
-    )
-    {
-        var trimmed = requested?.Trim();
-
-        if (string.IsNullOrEmpty(trimmed))
-        {
-            return (
-                UniqueForeignKey(childTable, parentTable, childColumnNames, existingNames, limit),
-                false
-            );
-        }
-
-        return (trimmed, existingNames.Contains(trimmed));
-    }
 
     /// <summary>
     /// 名前を持たないリレーションのうち、既定名がほかの制約とぶつかるものに一意な名前を付ける
@@ -862,3 +820,28 @@ public static class ConstraintNames
 /// <param name="Name">DDL・同期が付ける名前（既定名は上限に収めたもの）</param>
 /// <param name="IsDefault">既定名 <c>FK_{子}_{親}</c> のままか（一意化した名前・保存された名前は <c>false</c>）</param>
 internal sealed record ResolvedForeignKeyName(string Name, bool IsDefault);
+
+/// <summary>制約名を使っている制約の種類</summary>
+public enum ConstraintNameHolderKind
+{
+    /// <summary>主キー（名前は表の名前から決まる既定名）</summary>
+    PrimaryKey,
+
+    /// <summary>一意制約</summary>
+    Unique,
+
+    /// <summary>外部キー</summary>
+    ForeignKey,
+}
+
+/// <summary>制約名と、それを使っている制約</summary>
+/// <param name="Name">制約名</param>
+/// <param name="Kind">制約の種類</param>
+/// <param name="ElementId">制約を持つ図の要素の Id（主キーは表・外部キーはリレーション）</param>
+/// <param name="TableName">制約を持つ表の名前（外部キーは子の表）</param>
+public sealed record ConstraintNameHolder(
+    string Name,
+    ConstraintNameHolderKind Kind,
+    Guid ElementId,
+    string TableName
+);

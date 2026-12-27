@@ -592,4 +592,70 @@
   <data name="CodeGen_Warning_IdentityPrimaryKeyColumn" xml:space="preserve">
     <value>Column '{1}' of table '{0}' is the primary key and a column the database numbers (an identity column) that refuses explicitly written values. The generated repositories assign the key in the application and write it, so inserting a row fails unless the database accepts explicit values (for example SQL Server's IDENTITY_INSERT). The column is written like an ordinary column.</value>
   </data>
+  <data name="NameInput_Empty" xml:space="preserve">
+    <value>The name would be empty.</value>
+  </data>
+  <data name="NameInput_EmptyTablePart" xml:space="preserve">
+    <value>The schema part or the table part of the name would be empty.</value>
+  </data>
+  <data name="NameInput_ControlCharacter" xml:space="preserve">
+    <value>The name would contain a line break or a control character.</value>
+  </data>
+  <data name="NameInput_DuplicateTable" xml:space="preserve">
+    <value>A table named '{0}' already exists (table names must be unique, ignoring case).</value>
+  </data>
+  <data name="NameInput_DuplicateColumn" xml:space="preserve">
+    <value>The table already has a column named '{0}' (column names must be unique within a table, ignoring case).</value>
+  </data>
+  <data name="NameInput_TooLong" xml:space="preserve">
+    <value>'{0}' is too long. A name can be at most {1} UTF-8 bytes ({2} characters in Japanese).</value>
+  </data>
+  <data name="NameInput_TableFileNameTooLong" xml:space="preserve">
+    <value>'{0}' has too many symbols to fit MySQL's table name limit.</value>
+  </data>
+  <data name="NameInput_UnsupportedCharacter" xml:space="preserve">
+    <value>'{0}' contains a character that MySQL cannot store, such as an emoji.</value>
+  </data>
+  <data name="NameInput_SyncAuxiliaryPrefix" xml:space="preserve">
+    <value>Names that start with '{0}' are reserved for the sync state tables.</value>
+  </data>
+  <data name="NameInput_ConstraintNameTakenByPrimaryKey" xml:space="preserve">
+    <value>The constraint name '{0}' is already used for the primary key of table '{1}' (constraint names must be unique in the diagram, ignoring case).</value>
+  </data>
+  <data name="NameInput_ConstraintNameTakenByUniqueConstraint" xml:space="preserve">
+    <value>The constraint name '{0}' is already used by a unique constraint of table '{1}' (constraint names must be unique in the diagram, ignoring case).</value>
+  </data>
+  <data name="NameInput_ConstraintNameTakenByForeignKey" xml:space="preserve">
+    <value>The constraint name '{0}' is already used by a foreign key of table '{1}' (constraint names must be unique in the diagram, ignoring case).</value>
+  </data>
+  <data name="NameInput_PrimaryKeyNameTakenByPrimaryKey" xml:space="preserve">
+    <value>'{0}' and '{1}' would both get the primary key name {2}.</value>
+  </data>
+  <data name="NameInput_PrimaryKeyNameTakenByUniqueConstraint" xml:space="preserve">
+    <value>The primary key name of '{0}' would be {2}, which a unique constraint of table '{1}' already uses.</value>
+  </data>
+  <data name="NameInput_PrimaryKeyNameTakenByForeignKey" xml:space="preserve">
+    <value>The primary key name of '{0}' would be {2}, which a foreign key of table '{1}' already uses.</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByTable" xml:space="preserve">
+    <value>'{0}' and table '{1}' would both generate the C# name {2}.</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByColumn" xml:space="preserve">
+    <value>'{0}' and column '{1}' would both generate the C# name {2}.</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByQuery" xml:space="preserve">
+    <value>'{0}' would generate the C# name {2}, which the result type of query '{1}' already uses.</value>
+  </data>
+  <data name="NameInput_GeneratedNameTakenByRelationship" xml:space="preserve">
+    <value>'{0}' would clash with {2}, the C# name generated for the relationship with table '{1}'.</value>
+  </data>
+  <data name="NameInput_GeneratedNameReserved" xml:space="preserve">
+    <value>'{0}' would generate the C# name {1}, which the generated code already uses.</value>
+  </data>
+  <data name="RelationshipName_ClashesWithColumn" xml:space="preserve">
+    <value>Column '{1}' of table '{0}' clashes with {3}, the C# name generated for the relationship with table '{2}'. C# code generation will refuse this diagram until the column or a table is renamed.</value>
+  </data>
+  <data name="RelationshipName_ClashesWithGeneratedName" xml:space="preserve">
+    <value>{2}, the C# name generated for the relationship between tables '{0}' and '{1}', clashes with another generated name. C# code generation will refuse this diagram until a table is renamed.</value>
+  </data>
 </root>

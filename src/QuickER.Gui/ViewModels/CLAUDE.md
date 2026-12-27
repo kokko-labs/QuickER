@@ -8,7 +8,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 ## 読む順（作業 → 読むファイル）
 
 - 開く・保存・自動保存・起動時の復元・外部変更の検知・確認の後で図へ当てる処理を直す：`src/QuickER.Gui/ViewModels/CLAUDE.documents.md` → 図ファイルの形式と読込の検査は `src/QuickER.Document/CLAUDE.md`、ドラッグの側は `src/QuickER.Gui/Behaviors/CLAUDE.md`、機能モジュールへ渡す図の世代は `src/QuickER.Extensibility/CLAUDE.md`
-- 図の一括置換・Undo / Redo のコマンドと追跡・選択と検索・名前の置換・コンボボックスの候補・切れたクエリの参照や名前の上限の通知を直す：`src/QuickER.Gui/ViewModels/CLAUDE.editing.md` → クエリの参照の判定は `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.references.md`、左のパネルの一覧は `src/QuickER.Gui/Views/CLAUDE.md`、名前の規則は `src/QuickER.Model/CLAUDE.md`
+- 図の一括置換・Undo / Redo のコマンドと追跡・選択と検索・名前の置換・コンボボックスの候補・切れたクエリの参照の通知・方言切替の確認を直す：`src/QuickER.Gui/ViewModels/CLAUDE.editing.md` → クエリの参照の判定は `src/QuickER.CodeGen.CSharp/Queries/CLAUDE.references.md`、左のパネルの一覧は `src/QuickER.Gui/Views/CLAUDE.md`、名前の規則は `src/QuickER.Model/CLAUDE.md`
 - 一意制約・主キーの順序・リレーション（列ペア・制約名・2 表の間の線）・キー標識を直す：`src/QuickER.Gui/ViewModels/CLAUDE.constraints.md` → モデルと制約名の規則は `src/QuickER.Model/CLAUDE.md`、行の選択と候補の順は `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「選択を当て直す順」
 - 内蔵チャットのツール（`ErDiagramDynamicTools`）を直す：`src/QuickER.Mcp/CLAUDE.md`「個別ツールの規則」 → 1 回の呼び出しを 1 履歴で当てる側は `src/QuickER.Gui/ViewModels/CLAUDE.constraints.md`
 
@@ -49,7 +49,7 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 - **選択・検索結果・作成中リレーションの始点は図から外れた時点で解き、リレーションの作成モードは図を置き換えたら始点の有無に依らず解く**：追跡の外れた要素を編集して履歴に残らず、古い検索結果から削除すると同じ Id の別の表のクエリまで消え、残ったモードは新しい図のクリックでリレーションを作る。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「選択・検索結果・作成中リレーションの解除」
 
 ### 名前の置換
-- **検索からの名前の置換は、置けない名前を理由つきで断り、一括は履歴 1 件・改名の通知 1 回で当て、書き換えない制約名と生 SQL に残った古い名前と、条件に残っていたもう無い列の名前への改名を知らせる（断らない）。新しい名前の計算は `NameReplacement`、理由は `NameRefusals` だけが持つ**：1 件ずつ通知すると連鎖の改名（`a1 → a2`・`a2 → a3`）で名前付きクエリの条件が別の列を指し、計算を写すと 1 件ずつと一括で置ける名前が割れる。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「名前の置換」
+- **検索からの名前の置換は、置けない名前を理由つきで断り、一括は履歴 1 件・改名の通知 1 回で当て、書き換えない制約名と生 SQL に残った古い名前と、条件に残っていたもう無い列の名前への改名を知らせる（断らない）。新しい名前の計算は `NameReplacement`、理由は `NameInputRules` だけが持つ**：1 件ずつ通知すると連鎖の改名（`a1 → a2`・`a2 → a3`）で名前付きクエリの条件が別の列を指し、計算を写すと 1 件ずつと一括で置ける名前が割れる。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「名前の置換」
 
 ### Undo の追跡宣言
 - **図の ViewModel の読み書きプロパティは「Undo で追跡する」か「履歴の外」のどちらかに宣言し、連動変更は 1 履歴に畳み、削除は `IndexedRemoval`**：表に無い新プロパティが履歴に残らず、連動変更が別履歴になる。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「Undo の追跡宣言」
@@ -81,15 +81,15 @@ MainViewModel と図の ViewModel の規則：文書の保存・外部変更検�
 ### 使えなくなった Include の通知
 - **使えなくなった Include は、履歴の世代が進むたびに前回使えた集まりと比べて名指しし、図を丸ごと置き換える間は知らせず、終わりに（例外でも）集まりを取り直す**：取り直さないと置き換えた直後に前の図の Include を名指しし、例外の後に null のまま残すと、以後の編集で切れた Include を一度も知らせない。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「使えなくなった Include の通知」
 
-### 名前の上限の通知と方言切替の確認
-- **受け付けない名前（識別子の上限・表せない文字）は DDL の入口と同じ判定で、GUI の確定・ツール応答・方言切替の確認に知らせる**：判定の写しが食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「名前の上限の通知と方言切替の確認」
+### 方言切替の確認
+- **対象 DBMS の切替の確認は、切替先が受け付けない名前（取り込んだ名前）を DDL の入口と同じ判定で全件並べる**：黙って切り替えると、DDL を書き出すまで使えない名前に気づけない。→ `src/QuickER.Gui/ViewModels/CLAUDE.editing.md`「方言切替の確認」
 
 ### 一意制約の GUI
 - **一意制約カード（行リストの構成列編集・UQ マーク・列削除でカスケード・名前の欄は図の制約名との重複を断る）**：重複選択や制約の変質、DDL の制約名の重複を防ぐ。→ `src/QuickER.Gui/ViewModels/CLAUDE.constraints.md`「一意制約の GUI」
 - **カードのキー標識の論理の装い（破線の下線）は見えている標識の制約の状態だけで決め（`ColumnKeyMarkPalette.IsLogical`）、列の派生の状態 2 つは VM の論理の印の通知と列のルールの終わりで求め直す**：変更追跡で拾うとツール・Undo の書き込みを取りこぼし、下線が図の制約と食い違う。→ `src/QuickER.Gui/ViewModels/CLAUDE.constraints.md`「一意制約の GUI」
 
 #### 制約名の重複
-- **一意制約の名前の欄は、図の中のほかの制約名とぶつかる書き換えを断り（判定はツールと同じ `ConstraintNames.IsTaken`）、Undo / Redo の適用は検査を通さない。表の複製と貼り付けは、ぶつかるときだけ写した名前を外す**：検査を通すと履歴の往復が壊れ、写したまま残すと DDL に同じ制約名が 2 回出て SQL Server・PostgreSQL・Oracle で断られる。→ `src/QuickER.Gui/ViewModels/CLAUDE.constraints.md`「制約名の重複」
+- **一意制約の名前の欄は、使えない名前と図の中のほかの制約名への書き換えを断り（判定はツールと同じ `NameInputRules`）、Undo / Redo の適用は検査を通さない。表の複製と貼り付けは、ぶつかるときだけ写した名前を外す**：検査を通すと履歴の往復が壊れ、写したまま残すと DDL に同じ制約名が 2 回出て SQL Server・PostgreSQL・Oracle で断られる。→ `src/QuickER.Gui/ViewModels/CLAUDE.constraints.md`「制約名の重複」
 
 ### 主キーの順序の GUI
 - **主キーの順序の GUI（`EntityViewModel` の保持とミラー、`SetPrimaryKeyCommand` で 1 履歴）**：取込→保存で順序が消え、ロックを迂回する。→ `src/QuickER.Gui/ViewModels/CLAUDE.constraints.md`「主キーの順序の GUI」

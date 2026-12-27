@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuickER.CodeGen.CSharp;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -46,9 +47,8 @@ public partial class UniqueConstraintViewModel : ObservableObject
 
     /// <summary>制約名（空文字＝未設定＝DDL 生成時に列構成から合成する。前後の空白を除いた形で保持する）</summary>
     /// <remarks>
-    /// 図に載っている間（所有エンティティが図に載っていて、この制約が所有エンティティの一覧にある間）は、図の中のほかの制約名
-    /// （外部キー・主キー・一意制約。<see cref="ConstraintNames.IsTaken"/>＝ツールの <c>set_unique_constraint</c> と同じ判定）と
-    /// ぶつかる名前への書き換えを受け付けず、入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
+    /// この制約が所有エンティティの一覧にある間は、名前の入力の判定（<see cref="NameInputRules"/>）が断る名前への書き換えを
+    /// 受け付けず、入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。
     /// 空（未設定＝合成名）への書き換えは検査しない。
     /// 元に戻す・やり直すは <see cref="ApplyName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
@@ -63,12 +63,12 @@ public partial class UniqueConstraintViewModel : ObservableObject
                 stored.Length > 0
                 && stored != _name
                 && !IsDetachedFromOwner
-                && _owner.IsUniqueConstraintNameTaken(stored, Id)
+                && _owner.FindNameRefusal(Id, stored) is { } refusal
             )
             {
                 NameChangeRejected?.Invoke(
                     this,
-                    NameChangeRejectedEventArgs.ForConstraintName(stored)
+                    new NameChangeRejectedEventArgs(refusal, _name, isConstraintName: true)
                 );
                 OnPropertyChanged();
 
@@ -80,7 +80,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
         }
     }
 
-    /// <summary>制約名を重複の検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
+    /// <summary>制約名を検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
     /// <param name="name">前後の空白を除いた制約名（空文字＝未設定）</param>
     /// <param name="notifyAlways">値が変わらなくても入力欄へ通知する（入力された空白を取り除いた形へ戻すため）</param>
     internal void ApplyName(string name, bool notifyAlways = false)
@@ -102,7 +102,7 @@ public partial class UniqueConstraintViewModel : ObservableObject
         OnPropertyChanged(nameof(Name));
     }
 
-    /// <summary>制約名の書き換えを、図の中のほかの制約名とぶつかるため受け付けなかったときに発火する</summary>
+    /// <summary>制約名の書き換えを受け付けなかったときに発火する</summary>
     internal event EventHandler<NameChangeRejectedEventArgs>? NameChangeRejected;
 
     /// <summary>DB に作らない論理の一意制約か（<see cref="UniqueConstraint.IsLogical"/> を往復する）</summary>

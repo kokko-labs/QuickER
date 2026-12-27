@@ -84,6 +84,7 @@ internal static partial class ToolScenarioRows
             .. ValidationRows(),
             .. NamesRows(),
             .. NotesRows(),
+            .. RelationshipNameClashRows(),
             .. RemoveEntityRows(),
             .. EntityRows(),
             .. ColumnRows(),

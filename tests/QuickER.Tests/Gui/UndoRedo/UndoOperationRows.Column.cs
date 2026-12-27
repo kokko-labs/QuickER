@@ -96,7 +96,31 @@ internal static partial class UndoOperationRows
                 vm =>
                     vm.SelectedEntity!.Columns.Select(column => column.Name)
                         .Should()
-                        .Equal("ID", "Code", "Code")
+                        .Equal("ID", "Code", "Code_Copy")
+            );
+
+        yield return Row(
+                "column-add-beside-default-name-numbers-name",
+                "既定の名前の列があるときの追加は、番号を付けた名前にする"
+            )
+            .Diagram(EmptyDiagram)
+            .Prepare(
+                "テーブルを足して選び、既定の名前の列を足す",
+                vm =>
+                {
+                    vm.AddEntityCommand.Execute(null);
+                    vm.AddColumnCommand.Execute(null);
+                }
+            )
+            .Operate(UndoEntry.Screen, "AddColumnCommand", vm => vm.AddColumnCommand.Execute(null))
+            .Commands(typeof(AddColumnCommand))
+            .Check(
+                UndoStage.Operated,
+                "2 つめの名前に番号が付く",
+                vm =>
+                    vm.SelectedEntity!.Columns.Select(column => column.Name)
+                        .Should()
+                        .BeEquivalentTo("ID", "NewColumn", "NewColumn2")
             );
 
         yield return Row("column-remove-first-round-trips", "カラム削除は Undo/Redo できる")

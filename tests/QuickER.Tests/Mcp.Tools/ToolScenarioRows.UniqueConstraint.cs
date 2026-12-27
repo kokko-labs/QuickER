@@ -321,12 +321,12 @@ internal static partial class ToolScenarioRows
                         .Schema.Kind("uq", "uq Customer.- (Email) logical")
             );
 
-        // 付け替える名前の重複は自分以外の制約から集めて判定する（ConstraintNames.IsTaken）。同じ名前の一意制約が既に 2 つある
-        // 手書きの図で、片方を同じ名前のまま付け直すと、もう片方がその名前を持つので断る。空いた名前へなら付け直せる（直す道がある）
+        // 同じ名前の一意制約が既に 2 つある手書きの図で、片方を同じ名前のまま付け直すのは通る（名前を変えない更新は、名前を見ない）。
+        // もう片方の名前を大文字小文字だけ変える指定は、名前の変更なので断る。空いた名前へは付け直せる（直す道がある）
         yield return CustomerUq(
                 Row(
-                    "unique-constraint-set-name-shared-with-another-constraint-fails-sqlserver",
-                    "set_unique_constraint は同じ名前の一意制約がほかにもある図で、その名前のまま付け直すのを断り、空いた名前へは付け直せる"
+                    "unique-constraint-set-keeping-a-name-shared-with-another-constraint-sqlserver",
+                    "set_unique_constraint は同じ名前の一意制約がほかにもある図で、その名前のままの更新と空いた名前への変更を通し、大文字小文字だけの変更は断る"
                 ),
                 "sqlserver"
             )
@@ -364,27 +364,21 @@ internal static partial class ToolScenarioRows
                     columns = new[] { "Email" },
                     name = "UQ_Dup",
                 },
+                e => e.Ok()
+            )
+            .Call(
+                "set_unique_constraint",
+                new
+                {
+                    table_name = "Customer",
+                    columns = new[] { "Email" },
+                    name = "uq_dup",
+                },
                 e =>
                     e.Fails()
                         .Unchanged()
-                        .ForHost(
-                            ToolHostKind.Gui,
-                            "GUI の応答は resx（UI の言語）・MCP は英語の固定文",
-                            gui =>
-                                gui.Result.Exact(
-                                    string.Format(
-                                        GuiStrings.Tool_UniqueConstraintNameTaken,
-                                        "UQ_Dup"
-                                    )
-                                )
-                        )
-                        .ForHost(
-                            ToolHostKind.File,
-                            "GUI の応答は resx（UI の言語）・MCP は英語の固定文",
-                            file =>
-                                file.Result.Exact(
-                                    "The constraint name 'UQ_Dup' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or omit name to get a unique one automatically."
-                                )
+                        .Result.Exact(
+                            "The constraint name 'uq_dup' is already used by a unique constraint of table 'Customer' (constraint names must be unique in the diagram, ignoring case). Choose another name, or omit name to get a unique one automatically."
                         )
             )
             .Call(

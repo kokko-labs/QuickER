@@ -78,7 +78,7 @@ public sealed class NameIdentityGenerationFuzzTests
     }
 
     /// <summary>テーブル名から生成されるエンティティクラス名（1 つだけの図を生成して読む・同じ名前は覚えておく）</summary>
-    private static string? EntityClassName(string tableName)
+    internal static string? EntityClassName(string tableName)
     {
         lock (EntityClassNames)
         {

@@ -53,7 +53,11 @@ internal static class FixedNameDimensions
                 "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CodegenRunner.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/Judges/DiagnosticMatcher.cs",
             ],
-            ["src/QuickER.CodeGen.CSharp", "src/QuickER.Runtime.Sqlite"]
+            [
+                "src/QuickER.CodeGen.CSharp",
+                "src/QuickER.Dialects/PortableNameLimits.cs",
+                "src/QuickER.Runtime.Sqlite",
+            ]
         );
 
     /// <summary>組の因子の水準</summary>

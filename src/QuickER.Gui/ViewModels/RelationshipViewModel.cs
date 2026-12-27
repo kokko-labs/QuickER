@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
+using QuickER.CodeGen.CSharp;
 using QuickER.Model;
 
 namespace QuickER.ViewModels;
@@ -65,9 +66,8 @@ public partial class RelationshipViewModel : ObservableObject
 
     /// <summary>外部キー制約名（前後の空白を除いた形で保持する。<c>null</c>・空＝名前なし＝DDL が既定名を付ける）</summary>
     /// <remarks>
-    /// 図に載っている間（<see cref="ConstraintNameTaken"/> が設定されている間）は、図の中のほかの制約名（主キー・一意制約・
-    /// ほかの外部キー。<see cref="ConstraintNames.IsForeignKeyNameTaken"/>）とぶつかる名前への書き換えを受け付けず、
-    /// 入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。空への書き換えは検査しない。
+    /// 図に載っている間（<see cref="NameRefusalSource"/> が設定されている間）は、名前の入力の判定（<see cref="NameInputRules"/>）が
+    /// 断る名前への書き換えを受け付けず、入力欄へ元の名前を戻し、<see cref="NameChangeRejected"/> で知らせる（変更履歴にも残らない）。空への書き換えは検査しない。
     /// 元に戻す・やり直すは <see cref="ApplyConstraintName"/> を使い、検査を通さない（履歴の往復は検査の対象外）。
     /// </remarks>
     public string? ConstraintName
@@ -80,12 +80,16 @@ public partial class RelationshipViewModel : ObservableObject
             if (
                 !string.IsNullOrEmpty(stored)
                 && stored != _constraintName
-                && ConstraintNameTaken?.Invoke(stored, Id) == true
+                && NameRefusalSource?.Invoke(Id, stored) is { } refusal
             )
             {
                 NameChangeRejected?.Invoke(
                     this,
-                    NameChangeRejectedEventArgs.ForConstraintName(stored)
+                    new NameChangeRejectedEventArgs(
+                        refusal,
+                        _constraintName ?? string.Empty,
+                        isConstraintName: true
+                    )
                 );
                 OnPropertyChanged();
 
@@ -100,7 +104,7 @@ public partial class RelationshipViewModel : ObservableObject
         }
     }
 
-    /// <summary>外部キー制約名を重複の検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
+    /// <summary>外部キー制約名を検査なしで書き換える（元に戻す・やり直すの適用用）</summary>
     /// <param name="name">前後の空白を除いた制約名（<c>null</c>・空＝名前なし）</param>
     /// <param name="notifyAlways">値が変わらなくても入力欄へ通知する（入力された空白を取り除いた形へ戻すため）</param>
     internal void ApplyConstraintName(string? name, bool notifyAlways = false)
@@ -112,12 +116,12 @@ public partial class RelationshipViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 外部キーへ付けようとする名前（第 1 引数）が、図の中のほかの制約名とぶつかるかを返す関数（第 2 引数はこのリレーションの Id。
-    /// <see cref="MainViewModel"/> が図へ載せるときに渡す。図に載っていなければ <c>null</c>＝検査しない）
+    /// このリレーション（第 1 引数の Id）の新しい制約名（第 2 引数）を断る理由を返す関数（<see cref="MainViewModel"/> が図へ
+    /// 載せるときに渡す。図に載っていなければ <c>null</c>＝検査しない）
     /// </summary>
-    internal Func<string, Guid, bool>? ConstraintNameTaken { get; set; }
+    internal Func<Guid, string, NameInputRefusal?>? NameRefusalSource { get; set; }
 
-    /// <summary>外部キー制約名の書き換えを、図の中のほかの制約名とぶつかるため受け付けなかったときに発火する</summary>
+    /// <summary>外部キー制約名の書き換えを受け付けなかったときに発火する</summary>
     internal event EventHandler<NameChangeRejectedEventArgs>? NameChangeRejected;
 
     /// <summary>親行削除時の参照アクション</summary>

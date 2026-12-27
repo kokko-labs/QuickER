@@ -237,8 +237,14 @@ internal static partial class SourceRules
                 new GuardKnown(
                     "src/QuickER.Gui/Services/ErDiagramDynamicTools.cs",
                     "ConstraintName（SetRelationshipProperty）",
+                    2,
+                    "名前を渡さない書き換えが保存された名前をそのまま図へ戻すのと、新しい名前の判定へ変える前の名前を渡すの（名指しでも選択でもない）"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Mcp.Tools/DocumentErDiagramToolHost.cs",
+                    "ConstraintName（SetRelationshipProperty）",
                     1,
-                    "名前を渡さない書き換えが、保存された名前をそのまま図へ戻す（名指しでも選択でもない）"
+                    "新しい名前の判定へ変える前の名前を渡す（名指しでも選択でもない）"
                 ),
                 new GuardKnown(
                     "src/QuickER.Mcp/ErDiagramToolCatalog.cs",

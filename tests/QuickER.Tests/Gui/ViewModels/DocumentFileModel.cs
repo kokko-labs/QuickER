@@ -255,7 +255,13 @@ internal sealed class DocumentFileModel
                 break;
             case AddEntityOp:
                 Edited();
-                Tables.Add("NewTable");
+                // 使われている名前には番号を付ける
+                Tables.Add(
+                    Enumerable
+                        .Range(1, Tables.Count + 1)
+                        .Select(number => number == 1 ? "NewTable" : $"NewTable{number}")
+                        .First(name => !Tables.Contains(name, StringComparer.OrdinalIgnoreCase))
+                );
                 break;
             case RenameOp rename:
                 if (rename.Index < Tables.Count)

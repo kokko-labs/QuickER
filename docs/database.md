@@ -1400,17 +1400,16 @@ Each dialect caps how long a table, column or constraint name may be, and the un
   The result is the same every time.
   A PostgreSQL foreign key whose name is the full default name cut at 63 bytes is not treated as the same foreign key as one in the diagram.
   The differences show the foreign key added under the shortened name and the one with the cut name dropped; select both and sync once
-- **Names you type** are never shortened.
+- **Names given to tables, columns and constraints in the diagram** are never shortened.
   DDL generation and schema-sync script generation refuse a name beyond the limit, naming the place and the limit (`TABLE 'x' is longer than the limit of 63 UTF-8 bytes`), and produce nothing.
   Schema sync refuses only a name its script writes, so leaving the addition of a column with too long a name unselected lets the other changes to that table through.
   Without this check the DDL either fails when it is applied or, where the table above shows the name is silently cut, the table you import back has a different name.
   Two names that differ only beyond the cut would even collapse into one
-- **The editor and the AI tools warn when you enter such a name.**
-  The status bar shows a message when you confirm a table name, column name, foreign key name or unique constraint name that the target dialect would refuse, and the AI and MCP tools add a note to their response.
-  The name is accepted as typed, so you can fix it later.
-  Undo and Redo, and loading a file, do not warn
+- **The editor and the AI tools refuse such a name as you enter it.**
+  Whatever the target dialect is, they take only names that every dialect accepts (at most 63 UTF-8 bytes; see [Names the diagram refuses](er-editor.md#names-the-diagram-refuses)).
+  The check at generation and sync is for names imported from a database or a file, and names in a diagram you saved earlier
 - **MySQL cannot store a character outside the Basic Multilingual Plane** (emoji and some rare kanji).
-  QuickER treats it the same as a name that is too long: the warning above, and refusal at generation
+  QuickER treats it the same as a name that is too long, and refuses it both as you enter it and when it generates DDL or a sync script
 - **A MySQL table name is limited a second time, as a file name.**
   InnoDB stores each table in its own file named after the table, with every character other than ASCII letters, digits and `_` written as an escape (3 bytes for letters such as `Ä`, 5 bytes for most others, including all kanji).
   The file name may be at most 251 bytes, so a table name made of kanji can be at most 50 characters although 64 are allowed for a column.

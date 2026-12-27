@@ -598,18 +598,6 @@ namespace QuickER.Resources {
             }
         }
         
-        public static string Status_TableNameRejected {
-            get {
-                return ResourceManager.GetString("Status_TableNameRejected", resourceCulture);
-            }
-        }
-        
-        public static string Status_ColumnNameRejected {
-            get {
-                return ResourceManager.GetString("Status_ColumnNameRejected", resourceCulture);
-            }
-        }
-        
         public static string Status_TableNameRefused {
             get {
                 return ResourceManager.GetString("Status_TableNameRefused", resourceCulture);
@@ -634,9 +622,9 @@ namespace QuickER.Resources {
             }
         }
         
-        public static string Status_ConstraintNameRejected {
+        public static string Status_ConstraintNameRefused {
             get {
-                return ResourceManager.GetString("Status_ConstraintNameRejected", resourceCulture);
+                return ResourceManager.GetString("Status_ConstraintNameRefused", resourceCulture);
             }
         }
         
@@ -652,18 +640,6 @@ namespace QuickER.Resources {
             }
         }
 
-        public static string Status_NameTooLong {
-            get {
-                return ResourceManager.GetString("Status_NameTooLong", resourceCulture);
-            }
-        }
-        
-        public static string Status_NameNotRepresentable {
-            get {
-                return ResourceManager.GetString("Status_NameNotRepresentable", resourceCulture);
-            }
-        }
-        
         public static string Status_RemovedColumnStillReferencedByQueries {
             get {
                 return ResourceManager.GetString("Status_RemovedColumnStillReferencedByQueries", resourceCulture);
@@ -1033,36 +1009,6 @@ namespace QuickER.Resources {
         public static string Replace_Preview {
             get {
                 return ResourceManager.GetString("Replace_Preview", resourceCulture);
-            }
-        }
-        
-        public static string Replace_RefusalEmpty {
-            get {
-                return ResourceManager.GetString("Replace_RefusalEmpty", resourceCulture);
-            }
-        }
-        
-        public static string Replace_RefusalEmptyTablePart {
-            get {
-                return ResourceManager.GetString("Replace_RefusalEmptyTablePart", resourceCulture);
-            }
-        }
-        
-        public static string Replace_RefusalControlCharacter {
-            get {
-                return ResourceManager.GetString("Replace_RefusalControlCharacter", resourceCulture);
-            }
-        }
-        
-        public static string Replace_RefusalDuplicateTable {
-            get {
-                return ResourceManager.GetString("Replace_RefusalDuplicateTable", resourceCulture);
-            }
-        }
-        
-        public static string Replace_RefusalDuplicateColumn {
-            get {
-                return ResourceManager.GetString("Replace_RefusalDuplicateColumn", resourceCulture);
             }
         }
         
@@ -3172,24 +3118,6 @@ namespace QuickER.Resources {
             }
         }
 
-        public static string Tool_RelationshipConstraintNameTaken {
-            get {
-                return ResourceManager.GetString("Tool_RelationshipConstraintNameTaken", resourceCulture);
-            }
-        }
-
-        public static string Tool_UniqueConstraintNameTaken {
-            get {
-                return ResourceManager.GetString("Tool_UniqueConstraintNameTaken", resourceCulture);
-            }
-        }
-
-        public static string Tool_TableNameTaken {
-            get {
-                return ResourceManager.GetString("Tool_TableNameTaken", resourceCulture);
-            }
-        }
-
         public static string Tool_NewTableNameEmpty {
             get {
                 return ResourceManager.GetString("Tool_NewTableNameEmpty", resourceCulture);
@@ -3199,12 +3127,6 @@ namespace QuickER.Resources {
         public static string Tool_DataTypeEmpty {
             get {
                 return ResourceManager.GetString("Tool_DataTypeEmpty", resourceCulture);
-            }
-        }
-
-        public static string Tool_ColumnNameTaken {
-            get {
-                return ResourceManager.GetString("Tool_ColumnNameTaken", resourceCulture);
             }
         }
 
@@ -3235,12 +3157,6 @@ namespace QuickER.Resources {
         public static string Tool_NoRelationshipPropertiesToChange {
             get {
                 return ResourceManager.GetString("Tool_NoRelationshipPropertiesToChange", resourceCulture);
-            }
-        }
-
-        public static string Tool_RelationshipNewConstraintNameTaken {
-            get {
-                return ResourceManager.GetString("Tool_RelationshipNewConstraintNameTaken", resourceCulture);
             }
         }
 
