@@ -34,6 +34,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>札の対象の表の名前：SQLite の列の端の値の行（読む口ごとの答え）</summary>
     public const string SqliteColumnEdge = "SqliteColumnEdgeRows";
 
+    /// <summary>札の対象の表の名前：SQLite の Stream の表の形の行</summary>
+    public const string SqliteBinaryStream = "SqliteBinaryStreamRows";
+
     /// <summary>札の対象の表の名前：SQL Server の文字列の列の値を送るパラメータの型の行</summary>
     public const string SqlServerTextParameter = "SqlServerTextParameterRows";
 
@@ -2662,7 +2665,7 @@ internal static class BranchAxisLedgerEntries
         },
         new(
             RawSql,
-            "生 SQL の引数と結果・列の値の読み書き（RawSqlMapper・EntitySaveMetadata）",
+            "生 SQL の引数と結果・列の値の読み書き（RawSqlMapper・EntitySaveMetadata・無制限バイナリ列の Stream の blob の口）",
             [
                 new(
                     "entry",
@@ -5578,6 +5581,7 @@ internal static class BranchAxisLedgerEntries
             .. SelfReferenceWriteItems,
             .. RawSqlItems,
             .. ColumnValueItems,
+            .. SqliteSpecialColumnItems,
         ];
 
     /// <summary>生 SQL の引数と結果の項目（区切り「生 SQL と値の読み書き」）</summary>
@@ -8848,6 +8852,160 @@ internal static class BranchAxisLedgerEntries
                     []
                 )
             ),
+        ];
+
+    /// <summary>7 回目の効果測定の、SQLite の行の番号と blob の口の項目（区切り「SQLite の特別な列」）</summary>
+    /// <remarks>
+    /// 同じ区切りの 7GB4・CN-4・7IA13（取得していない除外列の値で、重複と参照の事前チェックが答える）は項目にしない。答えを分けるのは、
+    /// 行が新しいか・列が除外されたか・実装先が全部の列を書くかで、4 つの領域（値の束縛・同期の計画・同期のエンジン・SQLite の判定）の
+    /// どの軸も問わない。列の型 × 役割の総当たり（<c>ColumnTypeRoleCells</c>）が、全部の型と役割の組を 3 つの実装先で流して照らす。
+    /// </remarks>
+    private static IEnumerable<BranchAxisItem> SqliteSpecialColumnItems =>
+        [
+            RawSqlAnswerOnly(
+                "m7-blob-handle-refused",
+                "7 回目の効果測定の 7CB6・CN-6：QuickER 版の SQLite の Stream の書き込みは、先に 0 で埋めてから blob の口で中身を写すので、口が断る形（一意か索引のある列・式の索引や生成列のある表・外部キーの列・WITHOUT ROWID の表）と、0 で埋めた途中の値を制約かトリガーが断る形では、1 件も書けなかった",
+                ["AdoSqlite"],
+                "blob の口を使うのは QuickER 版の SQLite だけで、QuickER 版の SQL Server は UPDATE へ Stream を渡し、EF Core 版の Stream は値の全体を SaveChanges で書く",
+                [.. SqliteStreamAnswers]
+            ),
+            RawSqlAnswerOnly(
+                "m7-rowid-hidden-from-stream",
+                "7 回目の効果測定の 7CA1：QuickER 版の SQLite の Stream は行を SELECT rowid で名指していた。rowid・oid・_rowid_ と同じ名前の列がある表ではその列の値を番号と取り違え、別の行の中身を読み、別の行へ書いた",
+                ["AdoSqlite"],
+                "行の番号で行を名指すのは blob の口だけで、ほかの実装先は主キーで名指す",
+                [.. SqliteStreamAnswers]
+            ),
+            AnswerOnly(
+                "m7-rowid-hidden-by-column",
+                "7 回目の効果測定の CN-13 と、外部キーの検査の同じ形：同期のエンジンは、挿入した行の印を WHERE rowid = last_insert_rowid() で、外部キーに違反した子の行を WHERE rowid = @rowid で引いていた。端末の表に同じ名前の列があると、別の行を名指した",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. NonDirectTransportsExcluded(
+                            "行の番号を読むのは端末の SQLite への適用だけで、転送に依らない（直結が代表）"
+                        )
+                        .Select(excluded =>
+                            excluded with
+                            {
+                                Reason = excluded.Reason.Within(SyncEngineWholeScope),
+                            }
+                        ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "行の番号を引くのは適用の挿入の後と適用の終わりの検査で、端末の書き込みの組み立て方を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "行の番号を引くのは適用のトランザクションの中で、実行の途中の書き込みの時点を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    In("unsent", "held"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "取り違えた印が消すのは未送信の印で、取り違えた子が変えるのは保留する行。どちらもほかの状態を読まずに行を名指す"
+                                )
+                                .Within(SyncEngineWholeScope),
+                            "owed-blob",
+                            "discarded",
+                            "after-failed-run",
+                            "applying-flag-left"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    In("collect", "last-write-wins", "one-way"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "ポリシーは送信の段の決着だけを変え、洗い替えも同じ適用（TryWriteAsync と ForeignKeyViolationsAsync）を通る"
+                                )
+                                .Within(SyncEngineWholeScope),
+                            "server-wins",
+                            "local-wins",
+                            "refresh"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    In("text-key", "datetime-key", "versionless"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "挿入の後の印はどの表の形でも主キーの 1 列を同じ文で引き、ほかの列では分岐しない（分かれるのは行の番号の別名が列に隠れるかだけ）"
+                                )
+                                .Within(SyncEngineWholeScope),
+                            "int-key",
+                            "value-object-key",
+                            "blob-columns",
+                            "self-reference",
+                            "cross-table-cycle"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "local-schema",
+                    In("unsynced-referrer"),
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "検査が断られる表は違反の行を返さないので、行を名指す文に届かない"
+                                )
+                                .Within(SyncEngineWholeScope),
+                            "unrelated-broken-fk",
+                            "related-broken-fk"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "row-origin",
+                    In("downloaded", "unsent"),
+                    [
+                        Out(
+                            "discarded-read-by-key",
+                            Accept(
+                                    "捨てる行は端末にある行の更新で、行の番号を引くのは無かった行の挿入の後だけ"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        ),
+                    ]
+                )
+            ),
+        ];
+
+    /// <summary>SQLite の Stream の 2 項目に共通の軸の答え</summary>
+    private static AxisAnswer[] SqliteStreamAnswers =>
+        [
+            AxisAnswer.Cross(
+                "entry",
+                In("repository", "save-hook"),
+                RawSqlOut(
+                    "利用者の SQL とエンティティの取得は blob の口を開かない",
+                    "entity",
+                    "projection",
+                    "scalar",
+                    "execute"
+                )
+            ),
+            AxisAnswer.Irrelevant(
+                "result-column",
+                "Stream の口は列を記述子の名前で選び、結果の列の名前の引き方を通らない",
+                RawSqlWholeScope
+            ),
+            AxisAnswer.Irrelevant(
+                "column-value",
+                "Stream の口は blob の中身をそのまま写し、列の型への変換を通らない（列に入っている値の種類は、表の因子 Stored が blob・文字列・整数・実数を流す）",
+                RawSqlWholeScope
+            ),
+            .. NoRawSqlArguments("主キーを 1 つ結ぶだけで、利用者の書いた引数の結び方を通らない"),
         ];
 
     /// <summary>4 回目の効果測定の SQLite の判定の低の項目（区切り「小さな直し」）</summary>

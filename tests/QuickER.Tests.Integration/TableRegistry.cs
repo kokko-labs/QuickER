@@ -141,6 +141,19 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "SqliteBinaryStream",
+            "SQLite の無制限バイナリ列の Stream の表（行の番号の別名と同じ名前の列 × 表の形 × 列に入っている値の種類ごとに、リポジトリ・Save フック・ローカルの行の口の読み書きが、名指した行だけに届くか）",
+            [
+                Runtime + "SqliteBinaryStreamRows.cs",
+                Runtime + "SqliteBinaryStreamScenario.cs",
+                Runtime + "BinaryColumnAdoSqliteTableFormRuntimeTests.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_04_RepositoryContractCore.scriban",
+                "src/QuickER.Runtime.Sqlite",
+            ]
+        ),
+        new(
             "SqlServerTextParameter",
             "SQL Server の文字列の列の値を送るパラメータの型の表（ASCII の外の文字を含む値だけ nvarchar で送る。接続を開かない）",
             [

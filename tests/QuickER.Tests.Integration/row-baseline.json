@@ -257,6 +257,7 @@
       "varchar-one-non-ascii",
       "varchar-over-length"
     ],
+    "SqliteBinaryStreamRows": [],
     "SqliteColumnEdgeRows": [
       "decimal-beyond-decimal-is-refused",
       "decimal-fifteen-digits",

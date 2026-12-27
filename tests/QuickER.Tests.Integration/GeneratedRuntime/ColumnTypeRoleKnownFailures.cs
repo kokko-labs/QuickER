@@ -18,7 +18,11 @@ internal sealed record ColumnTypeRoleCause(
     IReadOnlyList<string> Steps,
     Func<ColumnRoleCell, bool> Applies,
     string DetailContains
-);
+)
+{
+    /// <summary>普段の組に当たらない理由（夜間の組だけで起きる原因だけが持つ。普段の組に当たる原因は null）</summary>
+    public string? NightlyOnlyReason { get; init; }
+}
 
 /// <summary>保存先で動かす段の既知の失敗（原因ごとに 1 項目で書き、実装先・組・手順の 1 つずつへ展開して照合する）</summary>
 /// <remarks>
@@ -134,9 +138,23 @@ internal static class ColumnTypeRoleKnownFailures
                 IsMadeByDatabase(cell)
                 && cell.Role.IsUnique
                 && IsInEditModel(cell)
-                && !IsNullUntilSet(cell),
+                && !IsNullUntilSet(cell)
+                && !IsEmptyReadAsMissing(cell)
+                && !IsRequiredThoughComputed(cell),
             "違う値の新しい 2 行を断った"
         ),
+        new(
+            "SC-1",
+            SpecialColumnsSlice,
+            Both,
+            [ColumnTypeRoleScenario.EditModelList],
+            IsRequiredThoughComputed,
+            "違う値の新しい 2 行を断った"
+        )
+        {
+            NightlyOnlyReason =
+                "手順の新しい行は Entity から作り、設定していない除外列は、値オブジェクトでは null・ほかでは空の配列になる。必須の検査が断るのは null だけなので、普段の組の行は通る（画面で直に作った null の行は、値オブジェクトを使わなくても断られる見込み）",
+        },
         new(
             "7GR6",
             SpecialColumnsSlice,
@@ -159,7 +177,8 @@ internal static class ColumnTypeRoleKnownFailures
                 IsMadeByDatabase(cell)
                 && cell.Role.IsUnique
                 && IsInEditModel(cell)
-                && !HasNoModel(cell),
+                && !HasNoModel(cell)
+                && !IsEmptyReadAsMissing(cell),
             "違う値の新しい 2 行を断った"
         ),
         // SQLite のドライバが受けない型（inet・cidr・配列）
@@ -335,6 +354,14 @@ internal static class ColumnTypeRoleKnownFailures
             SpecialColumnsSlice,
             InMemory,
             [ColumnTypeRoleScenario.Uniqueness],
+            cell => IsComparedByIdentity(cell) && cell.Role.IsUniqueWithNote,
+            "1 行目と両方の列が同じ新しい行の重複が []（期待 [Val,Note]）"
+        ),
+        new(
+            "CN-5",
+            SpecialColumnsSlice,
+            InMemory,
+            [ColumnTypeRoleScenario.Uniqueness],
             // inet のキーは、ストアが同じインスタンスを返すので当たる
             cell => IsArray(cell) && cell.Role.IsKey && cell.Role.HasOtherUnique,
             "自分の行を重複と答えた: Code"
@@ -367,40 +394,6 @@ internal static class ColumnTypeRoleKnownFailures
                 && !(IsMadeByDatabase(cell) && (cell.Role.IsUnique || IsNullUntilSet(cell))),
             "must implement IComparable"
         ),
-        // 除外して取得した無制限バイナリの空の値を、保存した値とみなす
-        new(
-            "7GB4",
-            SpecialColumnsSlice,
-            Both,
-            [ColumnTypeRoleScenario.References, ColumnTypeRoleScenario.EditModelReferences],
-            cell => IsExcluded(cell) && IsReferenced(cell) && !IsMadeByDatabase(cell),
-            NoReference
-        ),
-        new(
-            "7GB4",
-            SpecialColumnsSlice,
-            Sqlite,
-            [ColumnTypeRoleScenario.References, ColumnTypeRoleScenario.EditModelReferences],
-            // インメモリは計算しないので、保存した値も空のまま一致する
-            cell => IsExcluded(cell) && IsReferenced(cell) && IsMadeByDatabase(cell),
-            NoReference
-        ),
-        new(
-            "CN-4",
-            SpecialColumnsSlice,
-            Both,
-            [ColumnTypeRoleScenario.Uniqueness],
-            IsExcludedUnique,
-            "自分の行を重複と答えた: Val"
-        ),
-        new(
-            "CN-4",
-            SpecialColumnsSlice,
-            Both,
-            [ColumnTypeRoleScenario.EditModelUniqueness],
-            IsExcludedUnique,
-            OwnRowIsDuplicate
-        ),
         new(
             "7IA2",
             InMemorySlice,
@@ -408,44 +401,6 @@ internal static class ColumnTypeRoleKnownFailures
             [ColumnTypeRoleScenario.Update],
             IsExcludedUnique,
             UniqueViolation
-        ),
-        // SQLite の blob の口は、索引のある列へ書けず、生成列のある表を開けない
-        new(
-            "7CB6",
-            SpecialColumnsSlice,
-            Sqlite,
-            [ColumnTypeRoleScenario.StreamWrite],
-            cell =>
-                IsExcluded(cell)
-                && !IsMadeByDatabase(cell)
-                && cell.Role.IsUnique
-                && !IsReferenced(cell),
-            "cannot open indexed column for writing"
-        ),
-        new(
-            "7CB6",
-            SpecialColumnsSlice,
-            Sqlite,
-            [ColumnTypeRoleScenario.StreamWrite],
-            // 書き込みの前に列を長さだけの値へ変えるので、参照されている値では外部キーが先に断る
-            cell => IsExcluded(cell) && !IsMadeByDatabase(cell) && IsReferenced(cell),
-            "FOREIGN KEY constraint failed"
-        ),
-        new(
-            "CN-6",
-            SpecialColumnsSlice,
-            Sqlite,
-            [ColumnTypeRoleScenario.StreamWrite, ColumnTypeRoleScenario.StreamRead],
-            cell => IsExcluded(cell) && cell.Role.HasOtherComputed,
-            "cannot open table with generated columns"
-        ),
-        new(
-            "CN-6",
-            SpecialColumnsSlice,
-            Sqlite,
-            [ColumnTypeRoleScenario.StreamRead],
-            cell => IsExcluded(cell) && IsMadeByDatabase(cell),
-            "cannot open table with generated columns"
         ),
     ];
 
@@ -501,7 +456,7 @@ internal static class ColumnTypeRoleKnownFailures
     /// <summary>大小を比べられない型の列が、主キーか一意制約に入るか</summary>
     private static bool IsKeyWithoutOrder(ColumnRoleCell cell) =>
         (IsIpAddress(cell) || IsIpNetwork(cell))
-        && (cell.Role.IsKey || cell.Role.IsUnique)
+        && (cell.Role.IsKey || cell.Role.IsUnique || cell.Role.IsUniqueWithNote)
         && !DoesNotCompile(cell);
 
     private static bool IsMadeByDatabase(ColumnRoleCell cell) =>
@@ -510,6 +465,17 @@ internal static class ColumnTypeRoleKnownFailures
     /// <summary>まだ値の無い列が null か（参照型の inet と、値オブジェクトの列。ほかの NOT NULL の列は型の既定値を持つ）</summary>
     private static bool IsNullUntilSet(ColumnRoleCell cell) =>
         IsIpAddress(cell) || (cell.Variant == ColumnRoleVariant.ValueObjects && !IsArray(cell));
+
+    /// <summary>新しい行の空の値を、EditModel が未入力（null）として読むか（文字列と、除外しないバイナリ。値オブジェクトは空のまま読む）</summary>
+    private static bool IsEmptyReadAsMissing(ColumnRoleCell cell) =>
+        cell.Variant != ColumnRoleVariant.ValueObjects
+        && (
+            cell.Type.Name is "string" or "byte[]"
+            || (
+                cell.Type.Name == ColumnRoleGrid.Unbounded
+                && cell.Variant == ColumnRoleVariant.IncludeUnbounded
+            )
+        );
 
     /// <summary>書いていない列が、null でなく型の既定値を持つか</summary>
     private static bool IsUnsetButPresent(ColumnRoleCell cell) =>
@@ -544,6 +510,13 @@ internal static class ColumnTypeRoleKnownFailures
     private static bool IsExcluded(ColumnRoleCell cell) =>
         cell.Type.Name == ColumnRoleGrid.Unbounded
         && cell.Variant != ColumnRoleVariant.IncludeUnbounded;
+
+    /// <summary>新しい行の必須の検査が、DB が値を作る計算列を外していない組か（除外した NOT NULL の列。Entity から作った新しい行の値が null になるのは、値オブジェクトだけ）</summary>
+    private static bool IsRequiredThoughComputed(ColumnRoleCell cell) =>
+        IsMadeByDatabase(cell)
+        && IsExcluded(cell)
+        && cell.Variant == ColumnRoleVariant.ValueObjects
+        && !cell.Role.IsNullable;
 
     /// <summary>空の値を持つ別の行と取り違える組か（値の無いとき null になる列は、除外して取得すると比べない）</summary>
     private static bool IsExcludedUnique(ColumnRoleCell cell) =>

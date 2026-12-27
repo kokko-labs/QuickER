@@ -3696,6 +3696,13 @@ public abstract class SyncTable
     /// <summary>Whether the local table has a row with the key.</summary>
     internal abstract Task<bool> ExistsAsync(DbConnection connection, object key, CancellationToken cancellationToken);
 
+    /// <summary>Reads the key of the local row exactly as the table stores it (null when there is no such row).</summary>
+    internal abstract Task<object?> FindStoredKeyAsync(
+        DbConnection connection,
+        object key,
+        CancellationToken cancellationToken
+    );
+
     /// <summary>Inserts a server row locally, giving its unset NOT NULL excluded binary columns an empty value first.</summary>
     internal abstract Task InsertAsync(DbConnection connection, EntityBaseCore row, CancellationToken cancellationToken);
 
@@ -4114,6 +4121,12 @@ public sealed class SyncTable<TEntity, TKey> : SyncTable
         object key,
         CancellationToken cancellationToken
     ) => _rows.ExistsAsync<TEntity>(connection, key, cancellationToken);
+
+    internal override Task<object?> FindStoredKeyAsync(
+        DbConnection connection,
+        object key,
+        CancellationToken cancellationToken
+    ) => _rows.FindStoredKeyAsync<TEntity>(connection, key, cancellationToken);
 
     internal override Task InsertAsync(
         DbConnection connection,
@@ -7154,7 +7167,9 @@ public sealed class SyncEngine
 
             var rawKey =
                 write.State?.RawKey
-                ?? await run.RawKeyAsync(table, write.KeyText, inserted: !exists, cancellationToken).ConfigureAwait(false);
+                ?? await run
+                    .RawKeyAsync(table, write.KeyText, exists ? null : write.Key, cancellationToken)
+                    .ConfigureAwait(false);
             await SyncState
                 .WriteAppliedRowAsync(
                     connection,
@@ -7219,7 +7234,7 @@ public sealed class SyncEngine
                 }
 
                 var rawKey = await run
-                    .RawKeyAsync(table, write.KeyText, inserted: false, cancellationToken)
+                    .RawKeyAsync(table, write.KeyText, insertedKey: null, cancellationToken)
                     .ConfigureAwait(false);
 
                 foreach (var column in table.LocalUnboundedBinaryColumnNames)
@@ -7507,6 +7522,7 @@ public sealed class SyncEngine
         }
 
         var violations = new List<SyncViolation>(found.Count);
+        var rowNumberNames = new Dictionary<string, string?>(StringComparer.Ordinal);
 
         foreach (var (tableName, rowId, parentName, foreignKey) in found)
         {
@@ -7530,10 +7546,25 @@ public sealed class SyncEngine
                 }
             }
 
-            if (rowId is DBNull || columns.Count == 0)
+            if (!rowNumberNames.TryGetValue(tableName, out var rowNumberName))
+            {
+                // The schema is written out, so that a '.' in the table's own name does not split it
+                rowNumberName = await _rows
+                    .FindRowNumberNameAsync(connection, "main." + tableName, cancellationToken)
+                    .ConfigureAwait(false);
+                rowNumberNames.Add(tableName, rowNumberName);
+            }
+
+            // The number the check itself reported, never a column of that name: a violation the database already had is
+            // told from a new one by this name
+            var rowName =
+                rowId is DBNull ? "?" : "rowid:" + Convert.ToString(rowId, CultureInfo.InvariantCulture);
+
+            // Without a row number, or a name to read the row by, the values of the row cannot be told
+            if (rowId is DBNull || rowNumberName is null || columns.Count == 0)
             {
                 violations.Add(
-                    new SyncViolation((childTable, "?"), parentTable, foreignKey, null, null, null, parent)
+                    new SyncViolation((childTable, rowName), parentTable, foreignKey, null, null, null, parent)
                 );
                 continue;
             }
@@ -7549,26 +7580,26 @@ public sealed class SyncEngine
             await using var read = connection.CreateCommand();
             read.CommandText =
                 "SELECT "
-                + (child is null ? "rowid" : Identifier(child.LocalKeyColumnName))
+                + (child is null ? "NULL" : Identifier(child.LocalKeyColumnName))
                 + ", "
                 + string.Join(", ", columns.Select(column => Identifier(column.From)))
                 + " FROM "
                 + Identifier(tableName)
-                + " WHERE rowid = @rowid";
+                + " WHERE "
+                + rowNumberName
+                + " = @rowid";
             SyncState.AddParameter(read, "@rowid", rowId);
             await using var values = await read.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
             if (!await values.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
                 violations.Add(
-                    new SyncViolation((childTable, "?"), parentTable, foreignKey, null, null, null, parent)
+                    new SyncViolation((childTable, rowName), parentTable, foreignKey, null, null, null, parent)
                 );
                 continue;
             }
 
-            var childKey = child is null
-                ? "rowid:" + Convert.ToString(values.GetValue(0), CultureInfo.InvariantCulture)
-                : child.KeyTextOfRaw(values.GetValue(0));
+            var childKey = child is null ? rowName : child.KeyTextOfRaw(values.GetValue(0));
             (string Table, string Key)? parentKey =
                 referencesKey && !values.IsDBNull(1) ? (parentTable, parent!.KeyTextOfRaw(values.GetValue(1))) : null;
             var lookupColumns =
@@ -8366,30 +8397,31 @@ public sealed class SyncEngine
         }
 
         /// <summary>
-        /// The key of a row just written, exactly as the table stores it: read through the rowid of an insert, or else
-        /// from a read of the table's keys.
+        /// The key of a row just written, exactly as the table stores it: read back by the key itself after an insert, or
+        /// else from a read of the table's keys.
         /// </summary>
+        /// <remarks>
+        /// The row is not found through the row number of the insert: the table may hide that number behind a column of its
+        /// own, or have none, and the state would then be recorded for another row.
+        /// </remarks>
+        /// <param name="table">The table.</param>
+        /// <param name="keyText">The key text of the row.</param>
+        /// <param name="insertedKey">The key of the row when it was inserted (null when it was already there).</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         public async Task<object> RawKeyAsync(
             SyncTable table,
             string keyText,
-            bool inserted,
+            object? insertedKey,
             CancellationToken cancellationToken
         )
         {
-            if (inserted)
+            if (
+                insertedKey is not null
+                && await table.FindStoredKeyAsync(Connection, insertedKey, cancellationToken).ConfigureAwait(false)
+                    is { } storedKey
+            )
             {
-                await using var last = Connection.CreateCommand();
-                last.CommandText =
-                    "SELECT "
-                    + Identifier(table.LocalKeyColumnName)
-                    + " FROM "
-                    + QualifiedName(table)
-                    + " WHERE rowid = last_insert_rowid()";
-
-                if (await last.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is { } rawKey and not DBNull)
-                {
-                    return rawKey;
-                }
+                return storedKey;
             }
 
             if (
@@ -8554,7 +8586,10 @@ internal sealed record SyncDownload(
 }
 
 /// <summary>One foreign key violation of the local database.</summary>
-/// <param name="Child">The child row's table and key text (the key is "?" when it cannot be read).</param>
+/// <param name="Child">
+/// The child row's table and key text (the row number when the table is not synchronized or its key cannot be read, and "?"
+/// when the table has no row number either).
+/// </param>
 /// <param name="ParentTable">The parent's table.</param>
 /// <param name="ForeignKey">The foreign key's number in its table.</param>
 /// <param name="Parent">The parent row's table and key text, when the foreign key refers to the parent's primary key.</param>

@@ -198,7 +198,7 @@ public sealed class BinaryColumnAdoSqliteRuntimeTests : BinaryColumnRuntimeTests
         /// <summary>profile フックの本体。ネイティブのコールバックの中なので例外は外へ出さない</summary>
         public void OnStatementFinished(string sql)
         {
-            if (_attempted || !sql.StartsWith("SELECT rowid", StringComparison.Ordinal))
+            if (_attempted || !sql.StartsWith("SELECT _rowid_", StringComparison.Ordinal))
             {
                 return;
             }

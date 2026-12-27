@@ -17,6 +17,7 @@ SQLite 方言エンジン（QuickER 版 Repository の ADO 実装）の固定コ
 ### 書き込みとストリーム
 - **SQLite 版 BulkInsert はコマンドを 1 回だけ用意して値だけ差し替える（`RebindInsertParameters`）**：行ごとの `new SqliteCommand` は毎行 parse / plan になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「INSERT コマンドの使い回し」
 - **SQLite の Stream は単独 Read を 1 つの読み取りトランザクションで行い、参加モードの書き込みはセーブポイントで囲む**：rowid の再利用で別の行の blob を返す、失敗した Stream の途中バイトがコミットされる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
+- **行の番号を引く名前と、blob の口を使うか値の全体を SQL で流すかは `SqliteRowAccess` だけが決める**：`rowid` と直に書くと、同じ名前の列がある表で別の行を読み書きし、口が断る列（一意・索引・外部キー・生成列・`WITHOUT ROWID`）に 1 件も書けない。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「行の番号と blob の口（SqliteRowAccess）」
 - **SQLite の Stream アクセサは `SqliteBlob` へ DB と表を分けて渡す（分け方は `EntitySaveMetadata.SplitTableName`）**：分けない名前ではドットを含む表で no such table になる。→ `src/QuickER.Runtime.Sqlite/CLAUDE.md`「無制限バイナリ列のストリーミング」
 
 ### 読み取りと条件の比較
@@ -89,12 +90,22 @@ SQLite 方言エンジン（QuickER 版 Repository の ADO 実装）の固定コ
 
 共通の契約（Stream アクセサ・長さの契約）は `src/QuickER.Runtime/CLAUDE.md`「無制限バイナリ列の除外」。
 
-- エンジンは `SqliteBlob`＋`zeroblob` で書く（rowid 前提。QuickER の SQLite DDL は WITHOUT ROWID を生成しない）。
+- エンジンは `SqliteBlob`＋`zeroblob` で書き、口が断る形だけ値の全体を SQL で流す（「行の番号と blob の口（SqliteRowAccess）」）。
 - Stream の長さの検査を外すと、先に確保した zeroblob の残りを 0 で埋めたまま true でコミットする（例外にならない）。
 - 単独の Read は、rowid の照会から blob の読み取りまでを 1 つの読み取りトランザクション（deferred）で行う。外すと、その間に別の接続が最大 rowid の行を消して挿入した行（同じ rowid を再利用する）の blob を返す。
 - 参加モード（Save フックの context）の書き込みはセーブポイント（`quicker_unbounded_binary_write`）の中で行い、失敗したらそこまで戻して解放する（`UnboundedBinaryColumnEngine.RollbackEnlistedWriteQuietlyAsync`）。宣言の長さの zeroblob を確保してから写すので、短い・途中で失敗する Stream では 0 と途中のバイトが残る。フックが例外を握りつぶすと、保存がそのままコミットしてしまうため。
 - `SqliteBlob` には DB 名と表名を分けて渡す（`SqliteBlob(connection, db, table, …)`。分け方は `EntitySaveMetadata.SplitTableName`＝`QuoteTableName` と同じ写しで、スキーマの無い名前は `main`）。分けない名前を渡すと、`sales.regions` を「`main` の中の `sales.regions` という名前の表」と探して no such table で必ず失敗する（ほかの文は `"sales"."regions"` を添付した DB の表として読む）。ガード：実装先どうしの一致のシナリオ `key-shape-dotted-blob-stream`（表 `main.regions`。QuickER 版とリモート〔QuickER 版のサーバー〕）。mutation 実証済み。
 - ガード：`BinaryColumnAdoSqliteRuntimeTests.Stream_Read_Standalone_DoesNotReadBlobOfRowThatReusedRowid`（WAL モードで照会の直後に profile フックから行を入れ替える。rollback ジャーナルでは照会側の共有ロックが残っていて差が出ない）、`SaveHookAdoSqliteBinaryWriteRuntimeTests`（失敗した書き込み 2 通り＝短い Stream と途中で失敗する Stream。成功した書き込みがコミットされることは実装先の一致のシナリオ `hook-after-writes-blobs`）。mutation 実証済み。
+
+## 行の番号と blob の口（SqliteRowAccess）
+
+- 行の番号は、表の列が隠していない名前（`_rowid_` → `rowid` → `oid` の順）で引く。列は `pragma_table_xinfo` で、スキーマを渡して調べる（生成列も隠す・大文字小文字は区別しない・付けた DB の表は main の同じ名前の表と列が違いうる）。3 つとも隠れる表は主キーで引く。
+- `WITHOUT ROWID` の表には番号が無く、選んだ名前は「no such column」で断られる。列を番号と取り違えることは無い。
+- blob の口（`SqliteBlob`）は、生成列のある表と `WITHOUT ROWID` の表では開けず、一意制約・索引・外部キーのある列では書き込みで開けない。断られたときだけ、値の全体をメモリに載せて UPDATE で書く（読み取りは SELECT）。source を読み始める前に断られたときだけ切り替え、ロックなどほかの失敗はそのまま投げる。
+- 先に書く 0 だけの値を制約かトリガーが断る・飛ばす・ほかの行を消す（`ON CONFLICT IGNORE` / `REPLACE`・`RAISE(IGNORE)`）ことがあるので、0 を書く文から写し終わりまでをセーブポイントの中で行い、落ちたら戻してから全体を書く。戻さないと、`REPLACE` が消した別の行が消えたまま残る。
+- 口で写す中身は、CHECK・トリガー・条件が中身を読む部分索引には見えない（見るのは 0 の値。docs に明記）。避けるには口を使わないことになり、大きな blob をメモリに載せない利点を失う。
+- 同期のエンジンは同じ決まりを `ILocalRowStore.FindRowNumberNameAsync`・`FindStoredKeyAsync` から使う（`src/QuickER.Runtime.Sync/CLAUDE.run.md`）。
+- ガード：`BinaryColumnAdoSqliteTableFormRuntimeTests`（別名の列 × 表の形 × 値の種類）・`rule:template-sqlite-row-number-alias`（テンプレートが番号の名前を直に書くのは `SqliteRowAccess` の中だけ）・`table:SyncEngineFixed`（行 `row-number-*`）。mutation 実証済み。
 
 ## Include のローダ（IncludeLoader）
 

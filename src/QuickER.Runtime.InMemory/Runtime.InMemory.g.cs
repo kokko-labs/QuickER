@@ -1513,6 +1513,9 @@ public sealed class InMemoryDataStore
 
                 var clone = CopyRow<EntityBaseCore>(entity, includeUnboundedBinary: true);
                 column.SetValue(clone, value);
+
+                // The column may be a member of a UNIQUE constraint, which a real blob UPDATE is held to as well
+                InMemoryUniqueness.Verify(entityType, clone, key, Table(entityType));
                 clone.MarkUnchanged();
                 StampRowVersion(clone);
                 Table(entityType)[key] = clone;
@@ -3528,6 +3531,7 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
                 Query,
                 constraints.ExcludeSelf,
                 constraints.Constraints,
+                nullValuesCollide: false,
                 cancellationToken
             )
             .ConfigureAwait(false);

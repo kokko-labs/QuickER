@@ -794,6 +794,9 @@ A value tuple that contains a `null` is checked by the rule of the store's UNIQU
 | The QuickER Repository for SQL Server | Compares NULL as a value, as a SQL Server UNIQUE constraint does: a row that holds NULL in the same members, with the other members equal, is reported as a duplicate, and so is a row whose members are all NULL like this entity's |
 | The QuickER Repository for SQLite, EF Core and the in-memory store | Skips the tuple, since SQLite and most other databases accept any number of rows holding NULL. EF Core skips it on SQL Server too, so with EF Core the check does not report a second NULL that SQL Server refuses |
 
+When a constraint covers an excluded column the entity was fetched without ([excluding unbounded binary columns](code-generation-columns.md)), the check queries the stored value once and compares that.
+EF Core reads and writes every column, so it compares the entity's own value.
+
 A diagram that declares a UNIQUE constraint the database implements as a filtered unique index (`WHERE col IS NOT NULL`), which accepts any number of NULLs, makes the QuickER Repository for SQL Server report a second NULL that the database would accept.
 Import does not produce that diagram, since it reads only true UNIQUE constraints.
 
@@ -840,6 +843,8 @@ An edit model whose table declares UNIQUE constraints also declares them in gene
 `EditModelCollection<T>.Validate()` reads that table and flags values duplicated among the elements themselves, registering an error on the binding property of every member of each duplicated group.
 No reflection is involved, exactly like the generated required-field checks.
 Value tuples containing a `null` are skipped and deletion targets (`RowState.Removed`) are excluded, matching the database check.
+An empty excluded column of a stored row is taken as a value that was not fetched, and is not compared.
+With EF Core, a duplicate made by emptying the value of a loaded row is therefore not found here; `CheckUniquenessAsync` and the database find it.
 
 For a root-level list that is not an `EditModelCollection<T>`, call the same helper directly.
 
@@ -1018,6 +1023,8 @@ It returns one `ForeignKeyReference` per foreign key that has such rows, in diag
 | A child column holding NULL | The child row does not count, since it references nothing |
 | A referenced value that is null | The foreign key is not checked, since no child row can reference a value tuple that contains null |
 | Self-referencing foreign key | The entity's own row does not count, since deleting the row removes its reference to itself. A new row whose primary key is not set yet excludes nothing |
+
+When a foreign key references an excluded column the entity was fetched without, the check queries the stored value once and uses that.
 
 Values are compared by the store, as `CheckUniquenessAsync` compares them.
 The QuickER Repository and EF Core use the database's `=` (its collation, and SQL Server ignoring trailing spaces), and the in-memory store compares ordinally.

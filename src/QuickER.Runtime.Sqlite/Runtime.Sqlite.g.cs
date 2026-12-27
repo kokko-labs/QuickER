@@ -186,13 +186,9 @@ public sealed class ObservedSqlConnectionFactory : ISqlConnectionFactory
 /// <para>
 /// The binary column operations cannot go through <c>UnboundedBinaryColumnEngine</c>, which either joins an ADO.NET
 /// transaction object or starts a transaction of its own; inside a transaction started with an SQL statement the latter
-/// fails. They run the same steps on the connection instead, and these rules must stay the same as the engine's: the
-/// rowid and the NULL test are read in one statement; the blob is opened with the database and the table taken apart by
-/// <c>EntitySaveMetadata.SplitTableName</c> (<c>main</c> for a name without a '.'); a write resolves the length with
-/// <c>UnboundedBinaryColumns.ResolveWriteLength</c>, allocates it with <c>zeroblob</c> and copies through
-/// <c>UnboundedBinaryColumns.WithExactLength</c>, inside a savepoint it goes back to on failure (as the engine's enlisted
-/// write does); a null source sets the column to NULL. Called outside a transaction, against the contract, the savepoint
-/// of a write acts as a transaction of its own and the write commits when it ends.
+/// fails. They run the same statements as the engine, those of <c>SqliteRowAccess</c>, on the connection instead. Called
+/// outside a transaction, against the contract, the savepoint of a write acts as a transaction of its own and the write
+/// commits when it ends.
 /// </para>
 /// </remarks>
 public sealed class SqliteLocalRowStore : ILocalRowStore
@@ -414,6 +410,42 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
     }
 
     /// <inheritdoc />
+    public async Task<object?> FindStoredKeyAsync<TEntity>(
+        DbConnection connection,
+        object key,
+        CancellationToken cancellationToken
+    )
+        where TEntity : EntityBaseCore, new()
+    {
+        var sqlite = AsSqlite(connection);
+        ArgumentNullException.ThrowIfNull(key);
+        var metadata = EntitySaveMetadata.For(typeof(TEntity));
+        var keyColumn = EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName);
+
+        await using var command = new SqliteCommand(
+            $"SELECT {keyColumn} FROM {metadata.TableName} WHERE {keyColumn} = @id;",
+            sqlite
+        );
+        metadata.BindKeyParameter(command, key);
+
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is { } stored and not DBNull
+            ? stored
+            : null;
+    }
+
+    /// <inheritdoc />
+    public Task<string?> FindRowNumberNameAsync(
+        DbConnection connection,
+        string tableName,
+        CancellationToken cancellationToken
+    )
+    {
+        var sqlite = AsSqlite(connection);
+        ArgumentNullException.ThrowIfNull(tableName);
+        return SqliteRowAccess.FindRowNumberNameAsync(sqlite, transaction: null, tableName, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<long?> ReadBinaryLengthAsync<TEntity>(
         DbConnection connection,
         object key,
@@ -425,15 +457,17 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         var sqlite = AsSqlite(connection);
         ArgumentNullException.ThrowIfNull(key);
         var metadata = EntitySaveMetadata.For(typeof(TEntity));
-        var column = ExcludedColumn<TEntity>(metadata, propertyName);
 
-        if (await FindBinaryRowidAsync(sqlite, metadata, column, key, cancellationToken).ConfigureAwait(false) is not { } rowid)
-        {
-            return null;
-        }
-
-        await using var blob = OpenBlob(sqlite, metadata, column, rowid, readOnly: true);
-        return blob.Length;
+        return await SqliteRowAccess
+            .ReadLengthAsync(
+                sqlite,
+                transaction: null,
+                metadata,
+                ExcludedColumn<TEntity>(metadata, propertyName),
+                key,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -450,20 +484,18 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(destination);
         var metadata = EntitySaveMetadata.For(typeof(TEntity));
-        var column = ExcludedColumn<TEntity>(metadata, propertyName);
 
-        if (await FindBinaryRowidAsync(sqlite, metadata, column, key, cancellationToken).ConfigureAwait(false) is not { } rowid)
-        {
-            return false;
-        }
-
-        await using var blob = OpenBlob(sqlite, metadata, column, rowid, readOnly: true);
-        await blob.CopyToAsync(
-            destination,
-            UnboundedBinaryColumns.StreamCopyBufferSize,
-            cancellationToken
-        ).ConfigureAwait(false);
-        return true;
+        return await SqliteRowAccess
+            .ReadAsync(
+                sqlite,
+                transaction: null,
+                metadata,
+                ExcludedColumn<TEntity>(metadata, propertyName),
+                key,
+                destination,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -498,150 +530,15 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         // The length is resolved before anything is written: a length that disagrees with the stream writes nothing
         var payloadLength = UnboundedBinaryColumns.ResolveWriteLength(source, length);
 
-        // The write allocates the declared length and then copies into it, so a failure in between would leave zeros or a
-        // part of the content behind: it runs inside a savepoint and goes back to it on failure, without ending the
-        // caller's transaction
-        await RunAsync(sqlite, $"SAVEPOINT {BinaryWriteSavepoint};", cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            await using (
-                var allocate = new SqliteCommand(
-                    $"UPDATE {metadata.TableName} SET {quotedColumn} = zeroblob(@len) WHERE {keyCondition};",
-                    sqlite
-                )
-            )
-            {
-                allocate.Parameters.AddWithValue("@len", payloadLength);
-                metadata.BindKeyParameter(allocate, key);
-
-                if (await allocate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
-                {
-                    // No matching row, so nothing was written. CancellationToken.None: a canceled token must not be able
-                    // to leave the savepoint open
-                    await RunAsync(sqlite, $"RELEASE {BinaryWriteSavepoint};", CancellationToken.None).ConfigureAwait(false);
-                    return false;
-                }
-            }
-
-            long rowid;
-
-            await using (
-                var rowidCommand = new SqliteCommand(
-                    $"SELECT rowid FROM {metadata.TableName} WHERE {keyCondition};",
-                    sqlite
-                )
-            )
-            {
-                metadata.BindKeyParameter(rowidCommand, key);
-                rowid = (long)(await rowidCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-            }
-
-            await using (var blob = OpenBlob(sqlite, metadata, column, rowid, readOnly: false))
-            {
-                // The blob was allocated at the declared length, so a short stream would leave its tail as zeros: the
-                // exact-length wrapper fails the copy instead, and the catch below goes back to the savepoint
-                await UnboundedBinaryColumns.WithExactLength(source, payloadLength).CopyToAsync(
-                    blob,
-                    UnboundedBinaryColumns.StreamCopyBufferSize,
-                    cancellationToken
-                ).ConfigureAwait(false);
-            }
-
-            await RunAsync(sqlite, $"RELEASE {BinaryWriteSavepoint};", CancellationToken.None).ConfigureAwait(false);
-            return true;
-        }
-        catch
-        {
-            await RollbackBinaryWriteQuietlyAsync(sqlite).ConfigureAwait(false);
-            throw;
-        }
-    }
-
-    /// <summary>The savepoint a binary write runs inside, so that a failed write can be undone without ending the caller's transaction.</summary>
-    private const string BinaryWriteSavepoint = "quicker_local_row_store_binary_write";
-
-    /// <summary>
-    /// Finds the rowid of the row with the key whose column is not NULL (null when there is no such row or the column is
-    /// NULL), in one statement, as <see cref="UnboundedBinaryColumnEngine"/> does before it opens a blob.
-    /// </summary>
-    private static async Task<long?> FindBinaryRowidAsync(
-        SqliteConnection connection,
-        EntitySaveMetadata metadata,
-        PropertyInfo column,
-        object key,
-        CancellationToken cancellationToken
-    )
-    {
-        await using var probe = new SqliteCommand(
-            $"SELECT rowid, {metadata.QuotedColumnName(column)} IS NULL FROM {metadata.TableName} WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
-            connection
-        );
-        metadata.BindKeyParameter(probe, key);
-        await using var reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-
-        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.GetInt64(1) != 0)
-        {
-            return null;
-        }
-
-        return reader.GetInt64(0);
-    }
-
-    /// <summary>
-    /// Opens the blob of the column in the row, with the database and the table taken apart by
-    /// <see cref="EntitySaveMetadata.SplitTableName"/> (a name without a '.' is in <c>main</c>), as
-    /// <see cref="UnboundedBinaryColumnEngine"/> opens it.
-    /// </summary>
-    private static SqliteBlob OpenBlob(
-        SqliteConnection connection,
-        EntitySaveMetadata metadata,
-        PropertyInfo column,
-        long rowid,
-        bool readOnly
-    )
-    {
-        var (blobDatabase, blobTable) = EntitySaveMetadata.SplitTableName(metadata.RawTableName);
-
-        return new SqliteBlob(
-            connection,
-            blobDatabase ?? "main",
-            blobTable,
-            metadata.RawColumnName(column),
-            rowid,
-            readOnly
-        );
+        return await SqliteRowAccess
+            .WriteAsync(sqlite, transaction: null, metadata, column, key, source, payloadLength, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>The excluded unbounded binary column with the property name (the same lookup as the repositories' Stream writes)</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name.</exception>
     private static PropertyInfo ExcludedColumn<TEntity>(EntitySaveMetadata metadata, string propertyName) =>
         metadata.ExcludedColumnByPropertyName(propertyName);
-
-    /// <summary>Runs one statement that returns no rows on the connection.</summary>
-    private static async Task RunAsync(
-        SqliteConnection connection,
-        string sql,
-        CancellationToken cancellationToken
-    )
-    {
-        await using var command = new SqliteCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    /// <summary>Goes back to the savepoint of a failed binary write and releases it, swallowing a failure of its own so that the write's exception is the one that surfaces.</summary>
-    private static async Task RollbackBinaryWriteQuietlyAsync(SqliteConnection connection)
-    {
-        try
-        {
-            await RunAsync(connection, $"ROLLBACK TO {BinaryWriteSavepoint};", CancellationToken.None).ConfigureAwait(false);
-            await RunAsync(connection, $"RELEASE {BinaryWriteSavepoint};", CancellationToken.None).ConfigureAwait(false);
-        }
-        catch
-        {
-            // The write's own exception is rethrown by the caller; a failed rollback must not replace it
-        }
-    }
 
     /// <summary>The exception for a property name that is not an excluded unbounded binary column of the entity.</summary>
     private static ArgumentException NotAnExcludedColumn(Type entityType, string? propertyName) =>
@@ -1515,6 +1412,537 @@ public sealed class SqlSaveHookContext(
         );
 }
 
+/// <summary>Addresses rows by SQLite's row number, and reads and writes a binary column of one row through it.</summary>
+/// <remarks>
+/// <para>
+/// The one place that names the row number: <c>rowid</c>, <c>oid</c> and <c>_rowid_</c> are ordinary identifiers, and a
+/// column of the same name (in any letter case) hides them, so a statement that writes one of them without asking
+/// <see cref="FindRowNumberNameAsync"/> may read a column and address another row.
+/// </para>
+/// <para>
+/// Every statement runs on the connection passed in, with the ADO.NET transaction when there is one. Nothing here starts
+/// or ends a transaction, so a caller that needs the row to stay the same between two calls holds one.
+/// </para>
+/// </remarks>
+internal static class SqliteRowAccess
+{
+    /// <summary>The names SQLite gives the row number, in the order they are tried (the least likely column name first).</summary>
+    private static readonly string[] RowNumberNames = ["_rowid_", "rowid", "oid"];
+
+    /// <summary>Finds a name that reads the row number of the table: one that no column of the table hides (null when columns hide all of them).</summary>
+    /// <remarks>
+    /// A table declared <c>WITHOUT ROWID</c> has no row number, and the name found here is then unknown to SQLite: the
+    /// statement that uses it fails, it never reads a column.
+    /// </remarks>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in progress, or null.</param>
+    /// <param name="tableName">The table name, not quoted (a schema-qualified name is split by <see cref="EntitySaveMetadata.SplitTableName"/>).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<string?> FindRowNumberNameAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        string tableName,
+        CancellationToken cancellationToken
+    )
+    {
+        var (schema, table) = EntitySaveMetadata.SplitTableName(tableName);
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // table_xinfo lists the generated columns too, which hide the name like any other column
+        await using var command = new SqliteCommand(
+            "SELECT name FROM pragma_table_xinfo(@table, @schema);",
+            connection,
+            transaction
+        );
+        command.Parameters.AddWithValue("@table", table);
+        command.Parameters.AddWithValue("@schema", schema ?? "main");
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            columns.Add(reader.GetString(0));
+        }
+
+        return Array.Find(RowNumberNames, name => !columns.Contains(name));
+    }
+
+    /// <summary>SQLite's result code of a general error (<c>SQLITE_ERROR</c>): how it refuses to open a blob, and to read a row number that does not exist.</summary>
+    private const int GeneralErrorCode = 1;
+
+    /// <summary>SQLite's result code of a constraint violation (<c>SQLITE_CONSTRAINT</c>).</summary>
+    private const int ConstraintErrorCode = 19;
+
+    /// <summary>The savepoint a write runs inside, so that a failed write can be undone without ending the caller's transaction.</summary>
+    private const string WriteSavepoint = "quicker_unbounded_binary_write";
+
+    /// <summary>Reads the length in bytes of a binary column (null when the row is missing or the column is NULL).</summary>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in progress, or null.</param>
+    /// <param name="metadata">The entity's metadata.</param>
+    /// <param name="column">The property of the column.</param>
+    /// <param name="key">The primary key value.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<long?> ReadLengthAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        CancellationToken cancellationToken
+    )
+    {
+        var (hasValue, blob) = await OpenForReadAsync(connection, transaction, metadata, column, key, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!hasValue)
+        {
+            return null;
+        }
+
+        if (blob is not null)
+        {
+            await using (blob)
+            {
+                return blob.Length;
+            }
+        }
+
+        var quotedColumn = metadata.QuotedColumnName(column);
+
+        // The length of a blob is known without reading it; the bytes of a text are counted after a cast
+        await using var command = CreateCommand(
+            $"SELECT typeof({quotedColumn}), CASE typeof({quotedColumn}) WHEN 'blob' THEN length({quotedColumn}) ELSE length(CAST({quotedColumn} AS BLOB)) END FROM {metadata.TableName} WHERE {KeyCondition(metadata)};",
+            connection,
+            transaction
+        );
+        metadata.BindKeyParameter(command, key);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        return await ReadsBytesAsync(reader, cancellationToken).ConfigureAwait(false) ? reader.GetInt64(1) : null;
+    }
+
+    /// <summary>Copies a binary column into the destination stream (<c>false</c> when the row is missing or the column is NULL).</summary>
+    /// <remarks>
+    /// The column is copied a chunk at a time. Where SQLite cannot open a blob - a table declared <c>WITHOUT ROWID</c>, a
+    /// table with a generated column, a table whose columns hide every name of the row number - the value is read as a
+    /// whole instead, so it is held in memory once.
+    /// </remarks>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in progress, or null.</param>
+    /// <param name="metadata">The entity's metadata.</param>
+    /// <param name="column">The property of the column.</param>
+    /// <param name="key">The primary key value.</param>
+    /// <param name="destination">The stream the content is written to.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<bool> ReadAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        Stream destination,
+        CancellationToken cancellationToken
+    )
+    {
+        var (hasValue, blob) = await OpenForReadAsync(connection, transaction, metadata, column, key, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!hasValue)
+        {
+            return false;
+        }
+
+        if (blob is not null)
+        {
+            await using (blob)
+            {
+                await blob.CopyToAsync(
+                    destination,
+                    UnboundedBinaryColumns.StreamCopyBufferSize,
+                    cancellationToken
+                ).ConfigureAwait(false);
+                return true;
+            }
+        }
+
+        var content = await ReadWholeAsync(connection, transaction, metadata, column, key, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (content is null)
+        {
+            return false;
+        }
+
+        await destination.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Writes exactly <paramref name="length"/> bytes of the source stream into a binary column (<c>false</c> when no row was changed).</summary>
+    /// <remarks>
+    /// <para>
+    /// The column is first given a value of that many zeros, which is then overwritten a chunk at a time. Where SQLite
+    /// refuses that - a column in an index, a unique constraint or a foreign key, a table declared <c>WITHOUT ROWID</c> or
+    /// with a generated column, a <c>CHECK</c>, a trigger or a unique constraint that does not take the zeros - nothing has
+    /// been read from the source yet, so the write goes back and stores the content with one statement instead: it is held
+    /// in memory once, and the constraints see the content itself.
+    /// </para>
+    /// <para>
+    /// A row that is there but was not changed (a conflict the table ignores, a trigger that skips the update) is tried the
+    /// same way, because it was the zeros that were ignored. Every other failure (a lock, a disk error) is thrown as it is.
+    /// </para>
+    /// <para>
+    /// Everything runs inside a savepoint: a failed write leaves the column, and whatever else the statements touched, as it
+    /// was, and the caller's transaction goes on.
+    /// </para>
+    /// </remarks>
+    /// <param name="connection">The open connection.</param>
+    /// <param name="transaction">The transaction in progress, or null.</param>
+    /// <param name="metadata">The entity's metadata.</param>
+    /// <param name="column">The property of the column.</param>
+    /// <param name="key">The primary key value.</param>
+    /// <param name="source">The stream to write from.</param>
+    /// <param name="length">The number of bytes to write (what <c>UnboundedBinaryColumns.ResolveWriteLength</c> returned).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task<bool> WriteAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        Stream source,
+        long length,
+        CancellationToken cancellationToken
+    )
+    {
+        await RunAsync($"SAVEPOINT {WriteSavepoint};", connection, transaction, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            var written =
+                await TryWriteChunksAsync(connection, transaction, metadata, column, key, source, length, cancellationToken)
+                    .ConfigureAwait(false)
+                ?? await WriteWholeAsync(connection, transaction, metadata, column, key, source, length, cancellationToken)
+                    .ConfigureAwait(false);
+
+            // CancellationToken.None: a canceled token must not be able to leave the savepoint open
+            await RunAsync($"RELEASE {WriteSavepoint};", connection, transaction, CancellationToken.None).ConfigureAwait(false);
+            return written;
+        }
+        catch
+        {
+            if (await TryGoBackAsync(connection, transaction).ConfigureAwait(false))
+            {
+                await TryRunAsync($"RELEASE {WriteSavepoint};", connection, transaction).ConfigureAwait(false);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Writes through a blob: whether a row matched, or null when SQLite refused it before anything was read from the source
+    /// (the savepoint is then back where it was).
+    /// </summary>
+    private static async Task<bool?> TryWriteChunksAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        Stream source,
+        long length,
+        CancellationToken cancellationToken
+    )
+    {
+        SqliteBlob? blob = null;
+
+        try
+        {
+            var allocated = await AllocateAsync(connection, transaction, metadata, column, key, length, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!allocated && !await ExistsAsync(connection, transaction, metadata, key, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            // A row that ignored the zeros may still take the content
+            if (
+                allocated
+                && await FindRowNumberNameAsync(connection, transaction, metadata.RawTableName, cancellationToken)
+                    .ConfigureAwait(false)
+                    is { } rowNumberName
+            )
+            {
+                await using var find = CreateCommand(
+                    $"SELECT {rowNumberName} FROM {metadata.TableName} WHERE {KeyCondition(metadata)};",
+                    connection,
+                    transaction
+                );
+                metadata.BindKeyParameter(find, key);
+
+                if (await find.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is long rowNumber)
+                {
+                    blob = OpenBlob(connection, metadata, column, rowNumber, readOnly: false);
+                }
+            }
+        }
+        catch (SqliteException refusal)
+            when (refusal.SqliteErrorCode is GeneralErrorCode or ConstraintErrorCode)
+        {
+            // Without the savepoint (a constraint that rolls the transaction back took it) there is nothing to write into
+            if (!await TryGoBackAsync(connection, transaction).ConfigureAwait(false))
+            {
+                throw;
+            }
+
+            return null;
+        }
+
+        if (blob is null)
+        {
+            await RunAsync($"ROLLBACK TO {WriteSavepoint};", connection, transaction, CancellationToken.None).ConfigureAwait(false);
+            return null;
+        }
+
+        await using (blob)
+        {
+            // The blob was allocated at the declared length, so a short stream would leave its tail as zeros: the
+            // exact-length wrapper fails the copy instead, and the caller goes back to the savepoint
+            await UnboundedBinaryColumns.WithExactLength(source, length).CopyToAsync(
+                blob,
+                UnboundedBinaryColumns.StreamCopyBufferSize,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    /// <summary>Gives the column a value of <paramref name="length"/> zeros (whether a row was changed).</summary>
+    private static async Task<bool> AllocateAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        long length,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var command = CreateCommand(
+            $"UPDATE {metadata.TableName} SET {metadata.QuotedColumnName(column)} = zeroblob(@len) WHERE {KeyCondition(metadata)};",
+            connection,
+            transaction
+        );
+        command.Parameters.AddWithValue("@len", length);
+        metadata.BindKeyParameter(command, key);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    /// <summary>Whether a row with the primary key exists.</summary>
+    private static async Task<bool> ExistsAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        object key,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var command = CreateCommand(metadata.ExistsByIdSql, connection, transaction);
+        metadata.BindKeyParameter(command, key);
+        var found = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        return Convert.ToInt64(found, CultureInfo.InvariantCulture) != 0;
+    }
+
+    /// <summary>Writes the content with one statement, holding it in memory (whether a row was changed).</summary>
+    private static async Task<bool> WriteWholeAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        Stream source,
+        long length,
+        CancellationToken cancellationToken
+    )
+    {
+        // The stream yields exactly the length, so the buffer never grows and is the content itself
+        using var content = new MemoryStream(checked((int)length));
+        await UnboundedBinaryColumns.WithExactLength(source, length).CopyToAsync(
+            content,
+            UnboundedBinaryColumns.StreamCopyBufferSize,
+            cancellationToken
+        ).ConfigureAwait(false);
+
+        await using var command = CreateCommand(
+            $"UPDATE {metadata.TableName} SET {metadata.QuotedColumnName(column)} = @data WHERE {KeyCondition(metadata)};",
+            connection,
+            transaction
+        );
+        command.Parameters.AddWithValue("@data", content.GetBuffer());
+        metadata.BindKeyParameter(command, key);
+        return await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+    }
+
+    /// <summary>
+    /// Opens the blob of a column for reading: no value when the row is missing or the column is NULL, and a value without a
+    /// blob when SQLite cannot open one (the caller reads the column with a statement, which then answers for the row).
+    /// </summary>
+    private static async Task<(bool HasValue, SqliteBlob? Blob)> OpenForReadAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        CancellationToken cancellationToken
+    )
+    {
+        if (
+            await FindRowNumberNameAsync(connection, transaction, metadata.RawTableName, cancellationToken)
+                .ConfigureAwait(false)
+            is not { } rowNumberName
+        )
+        {
+            return (true, null);
+        }
+
+        try
+        {
+            // The row number and the NULL test in one statement. IS NULL yields 1 (true)
+            await using var probe = CreateCommand(
+                $"SELECT {rowNumberName}, {metadata.QuotedColumnName(column)} IS NULL FROM {metadata.TableName} WHERE {KeyCondition(metadata)};",
+                connection,
+                transaction
+            );
+            metadata.BindKeyParameter(probe, key);
+            await using var reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false) || reader.GetInt64(1) != 0)
+            {
+                return (false, null);
+            }
+
+            return (true, OpenBlob(connection, metadata, column, reader.GetInt64(0), readOnly: true));
+        }
+        catch (SqliteException refusal) when (refusal.SqliteErrorCode == GeneralErrorCode)
+        {
+            return (true, null);
+        }
+    }
+
+    /// <summary>Reads the whole value of a binary column (null when the row is missing or the column is NULL).</summary>
+    private static async Task<byte[]?> ReadWholeAsync(
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        object key,
+        CancellationToken cancellationToken
+    )
+    {
+        var quotedColumn = metadata.QuotedColumnName(column);
+
+        await using var command = CreateCommand(
+            $"SELECT typeof({quotedColumn}), CAST({quotedColumn} AS BLOB) FROM {metadata.TableName} WHERE {KeyCondition(metadata)};",
+            connection,
+            transaction
+        );
+        metadata.BindKeyParameter(command, key);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+
+        return await ReadsBytesAsync(reader, cancellationToken).ConfigureAwait(false)
+            ? reader.GetFieldValue<byte[]>(1)
+            : null;
+    }
+
+    /// <summary>Whether the reader is on a row whose value is bytes, from the type name in its first column (<c>false</c> for a missing row and NULL).</summary>
+    /// <exception cref="SqliteException">The value is a number, which a blob refuses with the same error.</exception>
+    private static async Task<bool> ReadsBytesAsync(SqliteDataReader reader, CancellationToken cancellationToken)
+    {
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return false;
+        }
+
+        return reader.GetString(0) switch
+        {
+            "null" => false,
+            "blob" or "text" => true,
+            var type => throw new SqliteException(
+                $"SQLite Error {GeneralErrorCode}: 'cannot open value of type {type}'.",
+                GeneralErrorCode
+            ),
+        };
+    }
+
+    /// <summary>
+    /// Opens the blob of the column in the row. SqliteBlob takes the database and the table apart: a schema-qualified name
+    /// (sales.orders) is the table orders in the attached database sales, as in every other statement, and a name without a
+    /// '.' is in <c>main</c>.
+    /// </summary>
+    private static SqliteBlob OpenBlob(
+        SqliteConnection connection,
+        EntitySaveMetadata metadata,
+        PropertyInfo column,
+        long rowNumber,
+        bool readOnly
+    )
+    {
+        var (blobDatabase, blobTable) = EntitySaveMetadata.SplitTableName(metadata.RawTableName);
+
+        return new SqliteBlob(
+            connection,
+            blobDatabase ?? "main",
+            blobTable,
+            metadata.RawColumnName(column),
+            rowNumber,
+            readOnly
+        );
+    }
+
+    /// <summary>The condition that finds the row by its primary key, bound by <c>EntitySaveMetadata.BindKeyParameter</c>.</summary>
+    private static string KeyCondition(EntitySaveMetadata metadata) =>
+        $"{EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id";
+
+    /// <summary>Goes back to the savepoint of the write and keeps it open (<c>false</c> when it cannot, because the transaction is gone).</summary>
+    private static Task<bool> TryGoBackAsync(SqliteConnection connection, SqliteTransaction? transaction) =>
+        TryRunAsync($"ROLLBACK TO {WriteSavepoint};", connection, transaction);
+
+    /// <summary>Runs one statement and answers whether it succeeded, so that the failure being handled is the one that surfaces.</summary>
+    private static async Task<bool> TryRunAsync(string sql, SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        try
+        {
+            await RunAsync(sql, connection, transaction, CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Runs one statement that returns no rows.</summary>
+    private static async Task RunAsync(
+        string sql,
+        SqliteConnection connection,
+        SqliteTransaction? transaction,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var command = CreateCommand(sql, connection, transaction);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Creates a command on the connection (plus the transaction in progress).</summary>
+    private static SqliteCommand CreateCommand(
+        string sql,
+        SqliteConnection connection,
+        SqliteTransaction? transaction
+    ) => new(sql, connection, transaction);
+}
+
 /// <summary>
 /// Engine that performs streaming reads and writes of unbounded binary (excluded) columns against an in-progress connection
 /// (plus, optionally, a transaction).
@@ -1525,11 +1953,11 @@ public sealed class SqlSaveHookContext(
 /// <see cref="ISaveHookContext.WriteBinaryColumnAsync"/> (enlisted mode — participating in the in-progress transaction).
 /// </para>
 /// <para>
-/// <b>Beware the enlisted/standalone split</b>: a write allocates a zeroblob, resolves the rowid, and copies via
-/// SqliteBlob within one transaction. Standalone mode opens its own transaction and commits it, whereas enlisted mode uses
-/// the in-progress transaction as is and does not commit (the outer Save commits). Mixing these up loses the blob.
-/// Enlisted mode runs the write inside a savepoint and rolls back to it when the write fails, so a failed write leaves the
-/// column as it was even when the hook catches the exception and the outer Save commits.
+/// <b>Beware the enlisted/standalone split</b>: a write takes several statements (see <see cref="SqliteRowAccess"/>).
+/// Standalone mode opens its own transaction and commits it, whereas enlisted mode uses the in-progress transaction as is
+/// and does not commit (the outer Save commits). Mixing these up loses the blob. The write runs inside a savepoint and goes
+/// back to it when it fails, so a failed enlisted write leaves the column as it was even when the hook catches the
+/// exception and the outer Save commits.
 /// </para>
 /// </remarks>
 public static class UnboundedBinaryColumnEngine
@@ -1555,60 +1983,23 @@ public static class UnboundedBinaryColumnEngine
         var column = metadata.ColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
 
-        // A standalone read resolves the rowid and opens the blob inside one read transaction. Outside one, another
-        // connection could delete the row in between and insert a different row that reuses its rowid (a rowid is reused
-        // once the highest one is gone), and the blob would then be read from that row. Deferred, so it only takes the
+        // A standalone read finds the row number and opens the blob inside one read transaction. Outside one, another
+        // connection could delete the row in between and insert a different row that reuses its row number (a row number is
+        // reused once the highest one is gone), and the blob would then be read from that row. Deferred, so it only takes the
         // shared lock a read needs; an enlisted read already runs inside the caller's transaction
         var ownTransaction = transaction is null ? connection.BeginTransaction(deferred: true) : null;
-        var activeTransaction = transaction ?? ownTransaction;
 
         try
         {
-            // Resolve the rowid and test for NULL in a single SELECT (SqliteBlob requires a rowid table; safe because QuickER's
-            // SQLite DDL never generates WITHOUT ROWID). IS NULL yields 1 (true)
-            long rowid;
-
-            await using (
-                var probe = CreateCommand(
-                    $"SELECT rowid, {quotedColumn} IS NULL FROM {metadata.TableName} WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
-                    connection,
-                    activeTransaction
-                )
-            )
-            {
-                metadata.BindKeyParameter(probe, key);
-                await using var reader = await probe.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-
-                if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    return false;
-                }
-
-                if (reader.GetInt64(1) != 0)
-                {
-                    return false;
-                }
-
-                rowid = reader.GetInt64(0);
-            }
-
-            // SqliteBlob takes the database and the table apart: a schema-qualified name (sales.orders) is the table orders in
-            // the attached database sales, as in every other statement, and a name without a '.' is in main
-            var (blobDatabase, blobTable) = EntitySaveMetadata.SplitTableName(metadata.RawTableName);
-            await using var blob = new SqliteBlob(
+            return await SqliteRowAccess.ReadAsync(
                 connection,
-                blobDatabase ?? "main",
-                blobTable,
-                metadata.RawColumnName(column),
-                rowid,
-                readOnly: true
-            );
-            await blob.CopyToAsync(
+                transaction ?? ownTransaction,
+                metadata,
+                column,
+                key,
                 destination,
-                UnboundedBinaryColumns.StreamCopyBufferSize,
                 cancellationToken
             ).ConfigureAwait(false);
-            return true;
         }
         finally
         {
@@ -1649,135 +2040,49 @@ public static class UnboundedBinaryColumnEngine
         // The CanSeek/length contract is validated uniformly across dialects (SQLite's zeroblob requires a fixed length)
         var payloadLength = UnboundedBinaryColumns.ResolveWriteLength(source, length);
 
-        // Enlisted mode (transaction given) uses the outer transaction and does not commit; the write runs inside a
-        // savepoint, so a failure undoes the zeroblob and whatever was copied without undoing the outer Save.
-        // Standalone mode (no transaction) opens its own transaction and commits on success
-        var ownsTransaction = transaction is null;
-        var activeTransaction =
-            transaction
-            ?? (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        if (!ownsTransaction)
+        // Enlisted mode (transaction given): the outer Save commits, and the savepoint inside the write undoes a failed
+        // write without undoing that Save
+        if (transaction is not null)
         {
-            await activeTransaction.SaveAsync(EnlistedWriteSavepoint, cancellationToken).ConfigureAwait(false);
+            return await SqliteRowAccess.WriteAsync(
+                connection,
+                transaction,
+                metadata,
+                column,
+                key,
+                source,
+                payloadLength,
+                cancellationToken
+            ).ConfigureAwait(false);
         }
+
+        // Standalone mode opens its own transaction and commits on success
+        var ownTransaction =
+            (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await using (
-                var allocate = new SqliteCommand(
-                    $"UPDATE {metadata.TableName} SET {quotedColumn} = zeroblob(@len) WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
-                    connection,
-                    activeTransaction
-                )
-            )
-            {
-                allocate.Parameters.AddWithValue("@len", payloadLength);
-                metadata.BindKeyParameter(allocate, key);
-
-                if (await allocate.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) == 0)
-                {
-                    // No matching row (the zeroblob could not be allocated), so nothing was written. Roll back only in
-                    // standalone mode (enlisted mode releases its savepoint and defers to the outer transaction).
-                    // CancellationToken.None, as everywhere else: a canceled token must not be able to interrupt a rollback.
-                    if (ownsTransaction)
-                    {
-                        await activeTransaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                    }
-                    else
-                    {
-                        await activeTransaction.ReleaseAsync(EnlistedWriteSavepoint, CancellationToken.None).ConfigureAwait(false);
-                    }
-
-                    return false;
-                }
-            }
-
-            long rowid;
-
-            await using (
-                var rowidCommand = new SqliteCommand(
-                    $"SELECT rowid FROM {metadata.TableName} WHERE {EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id;",
-                    connection,
-                    activeTransaction
-                )
-            )
-            {
-                metadata.BindKeyParameter(rowidCommand, key);
-                rowid = (long)(await rowidCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-            }
-
-            // The database and the table apart, as in the read above
-            var (blobDatabase, blobTable) = EntitySaveMetadata.SplitTableName(metadata.RawTableName);
-
-            await using (
-                var blob = new SqliteBlob(
-                    connection,
-                    blobDatabase ?? "main",
-                    blobTable,
-                    metadata.RawColumnName(column),
-                    rowid,
-                    readOnly: false
-                )
-            )
-            {
-                // The blob was allocated at the declared length, so a short stream would leave its tail as zeros: the
-                // exact-length wrapper fails the copy instead, and the catch below rolls the allocation back
-                await UnboundedBinaryColumns.WithExactLength(source, payloadLength).CopyToAsync(
-                    blob,
-                    UnboundedBinaryColumns.StreamCopyBufferSize,
-                    cancellationToken
-                ).ConfigureAwait(false);
-            }
-
-            // Commit only in standalone mode (in enlisted mode the outer Save commits — do not close it here)
-            if (ownsTransaction)
-            {
-                await activeTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await activeTransaction.ReleaseAsync(EnlistedWriteSavepoint, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            return true;
+            var written = await SqliteRowAccess.WriteAsync(
+                connection,
+                ownTransaction,
+                metadata,
+                column,
+                key,
+                source,
+                payloadLength,
+                cancellationToken
+            ).ConfigureAwait(false);
+            await ownTransaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return written;
         }
         catch
         {
-            if (ownsTransaction)
-            {
-                await SqlTransactions.RollbackQuietlyAsync(activeTransaction).ConfigureAwait(false);
-            }
-            else
-            {
-                await RollbackEnlistedWriteQuietlyAsync(activeTransaction).ConfigureAwait(false);
-            }
-
+            await SqlTransactions.RollbackQuietlyAsync(ownTransaction).ConfigureAwait(false);
             throw;
         }
         finally
         {
-            if (ownsTransaction)
-            {
-                await SqlTransactions.DisposeQuietlyAsync(activeTransaction).ConfigureAwait(false);
-            }
-        }
-    }
-
-    /// <summary>The savepoint an enlisted write runs inside, so that a failed write can be undone without undoing the outer Save.</summary>
-    private const string EnlistedWriteSavepoint = "quicker_unbounded_binary_write";
-
-    /// <summary>Rolls an enlisted write back to its savepoint and releases it, swallowing a failure of its own so that the write's exception is the one that surfaces.</summary>
-    private static async Task RollbackEnlistedWriteQuietlyAsync(SqliteTransaction transaction)
-    {
-        try
-        {
-            await transaction.RollbackAsync(EnlistedWriteSavepoint, CancellationToken.None).ConfigureAwait(false);
-            await transaction.ReleaseAsync(EnlistedWriteSavepoint, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch
-        {
-            // The write's own exception is rethrown by the caller; a failed rollback must not replace it
+            await SqlTransactions.DisposeQuietlyAsync(ownTransaction).ConfigureAwait(false);
         }
     }
 }

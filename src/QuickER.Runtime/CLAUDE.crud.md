@@ -113,10 +113,19 @@
 
 - 重複の事前チェックの NULL の規則は、方言の宣言を QuickER 版 Repository が共有の照合へ渡す。
   - `UniquenessChecker.CheckAsync` の `nullValuesCollide` の多重定義が本体。真なら NULL を含む組も照合する（等値の条件は、値の側の null を `IS NULL` へ補償する翻訳を通るので、同じ構成列に NULL を持つ行が見つかる）。
-  - 方言の規則は `RepositoryDialectVariables.UniqueConstraintNullsCollide`（SQL Server＝true・SQLite＝false。テンプレート変数 `dialect_unique_nulls_collide`）で、方言の Repository の `CheckUniquenessAsync` だけが渡す。EF Core とインメモリは引数の無い多重定義（NULL を含む組を外す）のまま（EF Core は SQL Server でも外す＝docs の実装先の違い）。
+  - 方言の規則は `RepositoryDialectVariables.UniqueConstraintNullsCollide`（SQL Server＝true・SQLite＝false。テンプレート変数 `dialect_unique_nulls_collide`）で、方言の Repository の `CheckUniquenessAsync` が渡す。インメモリはいつも `false` を渡し、EF Core は引数の無い多重定義（NULL を含む組を外す）を使う（EF Core は SQL Server でも外す＝docs の実装先の違い）。
   - 外すと、SQL Server の UNIQUE 制約が断る 2 行目の NULL を事前チェックが見落とし、同期の `ExplainRefusalAsync` が断られた書き込みの理由を見つけられず、元の例外（2627）を投げ直して毎回止まる（Versioned＋ServerWins だけは送らずに捨てるので止まらない）。EditModel の `ValidateUniquenessAsync` も同じ照合を通る。
 - ガード：`SyncSupportAdoSqlServerFixtureRuntimeTests.NullUniqueValueTakenOnServer_IsReportedOrSettled`・`ServerCheckUniqueness_ComparesNullsAsValues`、`SyncSupportRemoteAdoSqlServerFixtureRuntimeTests.NullUniqueValueTakenOnServer_IsReportedOverHttp`、`UniquenessCheckRuntimeTestsBase` の 3（期待は SQL Server の派生 `UniquenessCheckAdoSqlServerRuntimeTests` が上書きする＝条件スキップでなくサブクラスで分ける）と同じ派生の `ValidateUniqueness_SecondNull_IsReported`、`UniquenessGenerationTests.CheckUniqueness_PassesDialectNullRule`。図は SyncFixture の `sync_markers`（NULL を許す単一列と 2 列の複合の一意制約）。mutation 実証済み。
 - 重複事前チェックの契約と実装は基底に 1 回だけ置く（宣言はランタイム共通の `IRemoteRepositoryCore<TEntity,TKey>`、実装は 4 つのリポジトリ基底と `HttpRemoteRepositoryCore`）。per-entity に残るのは `UniquenessConstraintSet<TEntity>` と `CollectCustomUniquenessChecks` partial フックへの橋渡しのみ。基底の実行順は「制約テーブル→カスタムフック」。
+
+## 事前チェックと取得していない除外列
+
+- 重複と参照の事前チェックは、行が取得していない除外した無制限バイナリ列の値を、保存先から主キーで 1 回だけ引いて補ってから比べる（`UnfetchedColumnValues.FillAsync`）。補わないと、空の値で比べて重複と参照を見落とし、NOT NULL の列では空の値を持つ別の行を重複と答える。
+  - 補わない行：新しい行（空の値は入力した値）・保存先に無い行・取得していない列が制約に入っていない行。渡された実体は変えない。
+  - 重複の事前チェックで補うのは、更新が除外列を書かない実装先（QuickER 版とインメモリ＝`nullValuesCollide` を渡す `UniquenessChecker.CheckAsync`）だけ。EF Core は全部の列を書くので、渡された行の値をそのまま比べる。参照の事前チェックは全部の実装先で補う。
+  - 主キーの条件は、値オブジェクトなら基底の `ValueObjectBaseCore` の `==` を名指しで渡す（`InheritedEquality`）。`Expression.Equal` は基底の演算子を探さず、インメモリで参照の比較になる。名前だけで引くと、利用者が値オブジェクトに足した `==` と候補が 2 つになって例外になる。
+- EditModel の一覧の検査（`EditModelUniquenessConstraint` の値）は、新しい行でない行の空の除外列を null にして比べない。値のある行は、`WithUnboundedBinary()` で読んだ値と入れ直した値を見分けられないので、どちらも比べる。
+- ガード：`GeneratedRuntime/ColumnTypeRole`（手順 `uniqueness`・`references`・`editmodel-list`・`editmodel-stored-list`）・`CodegenCaseTests`（行 `exec-reference-check-unfetched-value-with-user-key-equality`）。mutation 実証済み。
 
 ## 更新できる列が無い表の UPDATE
 

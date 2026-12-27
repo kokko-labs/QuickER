@@ -86,7 +86,7 @@ internal static class ColumnRoleKnownFailures
                         && cell.Role.Referenced != ColumnReference.OtherUnique
                     )
                 )
-                && (cell.Role.IsKey || cell.Role.IsUnique)
+                && (cell.Role.IsKey || cell.Role.IsUnique || cell.Role.IsUniqueWithNote)
                 && !(
                     cell.Role.ValueSource != ColumnValueSource.User
                     && cell.Role.Referenced == ColumnReference.Same

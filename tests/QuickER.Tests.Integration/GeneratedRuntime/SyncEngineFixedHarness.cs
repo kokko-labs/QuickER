@@ -524,6 +524,20 @@ internal sealed class CountingLocalRowStore(ILocalRowStore inner) : ILocalRowSto
         where TEntity : EntityBaseCore, new() =>
         inner.ExistsAsync<TEntity>(connection, key, cancellationToken);
 
+    public Task<object?> FindStoredKeyAsync<TEntity>(
+        System.Data.Common.DbConnection connection,
+        object key,
+        CancellationToken cancellationToken
+    )
+        where TEntity : EntityBaseCore, new() =>
+        inner.FindStoredKeyAsync<TEntity>(connection, key, cancellationToken);
+
+    public Task<string?> FindRowNumberNameAsync(
+        System.Data.Common.DbConnection connection,
+        string tableName,
+        CancellationToken cancellationToken
+    ) => inner.FindRowNumberNameAsync(connection, tableName, cancellationToken);
+
     public Task InsertAsync<TEntity>(
         System.Data.Common.DbConnection connection,
         TEntity entity,

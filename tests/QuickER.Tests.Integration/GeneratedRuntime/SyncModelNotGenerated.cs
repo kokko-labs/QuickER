@@ -247,6 +247,15 @@ internal static class SyncModelNotGenerated
                     )
                     .InCells(Sync, "AdoSqlServer", "AdoSqlite", "Remote"),
                 NotGenerated
+                    .Pending(
+                        "existing-violation-in-unnumbered-child",
+                        "WITHOUT ROWID の表（同期しない子の表か、その実行で除外した同期する表）に、前から親の無い子がある端末で、サーバーの変更が同じ外部キーの別の子の親を失わせる形",
+                        "区切り H（特別な列）",
+                        "行の番号の無い表では、外部キーの検査が違反の行を名指さないので、前からの違反と新しい違反が同じ名前になり、新しい違反を見逃して親の無い子を残したまま確定しうる。乱数の世界の端末の表は、行の番号のある表だけで作る",
+                        NotGenerated.Unguarded
+                    )
+                    .InCells(Sync, "AdoSqlServer", "AdoSqlite", "Remote"),
+                NotGenerated
                     .Accepted(
                         "reused-event-keys",
                         "イベントの挿入のキーを、どの書き手の DB にももう無い消えたキーにする手",

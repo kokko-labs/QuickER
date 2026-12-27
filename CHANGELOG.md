@@ -20,6 +20,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A graph save of the QuickER Repository calls every Before save hook before it writes the first row** — It used to run Before, the write and After row by row. Change a Before hook that relies on an earlier row of the same save being in the database
 - **A save hook registered for the base type (`ISaveHook<EntityBase>`) is called for the rows of every table** — You could register one before, but it was never called. If your code still registers one, check that it may run
 - **The remote server now answers 400 to an update that carries a value in an excluded unbounded binary column** — An EF Core server used to drop the value and answer 200, and the QuickER version answered 500. In a hand-written client, omit the column or send null or empty, and write the value through the binary endpoint of the column
+- **The runtime's `ILocalRowStore` has two more methods** — If you implement it yourself, add `FindStoredKeyAsync` and `FindRowNumberNameAsync`. Code that calls `ReferenceChecker.CheckAsync` directly, or the `UniquenessChecker.CheckAsync` overload that takes `nullValuesCollide`, can now pass only types that derive from `EntityBaseCore` and have a parameterless constructor
 
 #### DB sync & DDL
 
@@ -65,6 +66,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The QuickER repositories refuse a string whose excess over a `varchar` or `char` column is full-width spaces, when the column's collation has that character** — On SQL Server, every write but `BulkInsertAsync` dropped the excess without telling you. A column of code page 1252 still stores the value without the excess
 - **Raw SQL on SQLite refuses a `ulong` argument beyond the range of `long`** — It was sent as a negative number and silently matched the wrong rows or none. The message gives the two ways to pass such a value
 - **Editing the primary key of a saved row on screen is now refused before the save** — `Validate()` returns false, and building the graph to save throws an `InvalidOperationException`. Before, the save overwrote or deleted another row that had the edited key, so to change a key, delete the row and add a new one
+- **The in-memory `Write{Column}Async` now refuses a value that breaks a UNIQUE constraint** — When an unbounded binary column is part of a UNIQUE constraint, the write fails as it does on a real database. It used to succeed, so fix any test that writes a duplicate value
 
 #### Diagram editing
 
@@ -126,6 +128,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Code generation no longer refuses tables named `sqlite`, `sql_server`, `in_memory`, `sync_binary` and the like** — It took them for clashes with runtime types, but they compile in every output layout. The code generation guide has a table of the names it still refuses
 - **Generated code now compiles with `System` or `Microsoft` in the middle of its namespace** — `MyApp.System.Domain` is an example. The same applies to a named query whose result type is called `System` or `Microsoft`
 - **Generated code now compiles for a named query with a parameter `clone`, or one such as `Code` in a condition on the column `code`** — The second failed with value objects when the parameter had a type of its own and "Drop if null or empty" was on. The unusable result type names `_` and `notnull` are now reported as errors
+- **On SQLite, the binary of a table with a column named `rowid`, `oid`, or `_rowid_` is no longer mistaken for another row's** — `Read{Column}Async` and `Write{Column}Async` could take the value of that column for the row number, and read or write a different row
+- **On SQLite, `Write{Column}Async` no longer always fails on some columns and tables** — These are columns with a UNIQUE constraint, an index, or a foreign key, tables with a generated column, and `WITHOUT ROWID` tables. On them, a write loads the whole value into memory
+- **Two-way sync no longer loses unsent edits in a table that has a column named `rowid` or the like on the device** — When a sync added rows, the edit of another row was overwritten with the server's old value in a table without a row version, and became a false conflict in a table with one
+- **Two-way sync can now add rows to a `WITHOUT ROWID` table on the device** — It used to stop with `no such column: rowid`
+- **The uniqueness and reference pre-checks now check an unbounded binary column that was not fetched by its stored value** — They used to compare an empty value, and missed duplicates and references. Validating a list of edit models no longer reports values that were not fetched as duplicates of each other either
 
 #### Diagram editing
 

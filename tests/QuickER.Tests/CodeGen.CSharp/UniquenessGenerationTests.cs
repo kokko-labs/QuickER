@@ -13,8 +13,8 @@ public class UniquenessGenerationTests
 {
     /// <summary>
     /// QuickER 版 Repository の事前チェックは、方言の UNIQUE 制約の NULL の規則を共有の照合へ渡す
-    /// （SQL Server は NULL を値として比べる・SQLite は NULL を照合から外す）。EF Core とインメモリは照合へ規則を渡さない
-    /// ＝従来どおり NULL を含む組を外す
+    /// （SQL Server は NULL を値として比べる・SQLite とインメモリは NULL を照合から外す）。EF Core は規則を渡さない形を呼ぶ
+    /// ＝NULL を含む組を外し、全部の列を書くので、除外した無制限バイナリ列も保存した値へ読み替えずに入力した値で比べる
     /// </summary>
     [Fact(
         DisplayName = "事前チェックは SQL Server の QuickER 版だけ NULL を値として比べ、SQLite・EF Core・インメモリは外す"
@@ -26,7 +26,7 @@ public class UniquenessGenerationTests
         CheckUniquenessBody(renderer.RenderSqlServer()).Should().Contain("nullValuesCollide: true");
         CheckUniquenessBody(renderer.RenderSqlite()).Should().Contain("nullValuesCollide: false");
         CheckUniquenessBody(renderer.RenderEfCore()).Should().NotContain("nullValuesCollide");
-        CheckUniquenessBody(renderer.RenderInMemory()).Should().NotContain("nullValuesCollide");
+        CheckUniquenessBody(renderer.RenderInMemory()).Should().Contain("nullValuesCollide: false");
     }
 
     /// <summary>実装の <c>CheckUniquenessAsync</c> の本体を切り出す</summary>
