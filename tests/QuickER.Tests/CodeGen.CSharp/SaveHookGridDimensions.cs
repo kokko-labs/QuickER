@@ -105,7 +105,8 @@ internal static class SaveHookGridDimensions
         where TEnum : struct, Enum =>
         new(name, [.. Enum.GetNames<TEnum>().Select(level => new Level(level))], description);
 
-    private static bool IsValid(IReadOnlyDictionary<string, string> levels)
+    /// <summary>因子の組が起こり得るか</summary>
+    public static bool IsValid(IReadOnlyDictionary<string, string> levels)
     {
         var timing = Read<HookTiming>(TimingFactor);
         var move = Read<HookMove>(MoveFactor);

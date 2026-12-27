@@ -1936,11 +1936,12 @@ public sealed class WorkflowGuardTests
             "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
             "commandLineOptions__filter-not-class__2=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests",
             "commandLineOptions__filter-not-class__3=QuickER.Tests.Mcp.Tools.ToolRoundTripTests",
-            "commandLineOptions__filter-not-class__4=QuickER.Tests.Provider.IdentifierLimitEntryTests",
-            "commandLineOptions__filter-not-class__5=QuickER.Tests.Mcp.Tools.QueryToolGenerationRuleTests",
-            "commandLineOptions__filter-not-class__6=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeMermaidTests",
-            "commandLineOptions__filter-not-class__7=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeCSharpReverseTests",
-            "commandLineOptions__filter-not-class__8=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeDbmlTests",
+            "commandLineOptions__filter-not-class__4=QuickER.Tests.Mcp.Tools.ToolNameFormTests",
+            "commandLineOptions__filter-not-class__5=QuickER.Tests.Provider.IdentifierLimitEntryTests",
+            "commandLineOptions__filter-not-class__6=QuickER.Tests.Mcp.Tools.QueryToolGenerationRuleTests",
+            "commandLineOptions__filter-not-class__7=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeMermaidTests",
+            "commandLineOptions__filter-not-class__8=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeCSharpReverseTests",
+            "commandLineOptions__filter-not-class__9=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeDbmlTests",
         ],
         ["model-entity"] =
         [
@@ -1965,6 +1966,7 @@ public sealed class WorkflowGuardTests
             "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
             "commandLineOptions__filter-not-class__2=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests",
             "commandLineOptions__filter-not-class__3=QuickER.Tests.Mcp.Tools.ToolRoundTripTests",
+            "commandLineOptions__filter-not-class__4=QuickER.Tests.Mcp.Tools.ToolNameFormTests",
         ],
         ["provider-diff-service"] =
         [

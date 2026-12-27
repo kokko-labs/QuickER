@@ -5,6 +5,7 @@ using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider.Sqlite;
 using QuickER.Tests.TestSupport;
+using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Gui.Services.FormatRoundTrip;
 
@@ -28,9 +29,25 @@ public sealed class FormatSameDatabaseTests
     [MemberData(nameof(DiagramIds))]
     public void SameDatabase_KeepsDiagram(string id)
     {
-        var problems = FormatUiCulture.Run(() => Problems(id));
+        var failures = FormatUiCulture.Run(() =>
+            ProblemsByDialect(id)
+                .Select(found => new EngineFailure(
+                    MergeOwnershipKnownFailures.SameDatabaseScope(id, found.Dialect),
+                    string.Join('\n', found.Problems),
+                    string.Join('\n', found.Problems)
+                ))
+                .ToList()
+        );
 
-        Assert.True(problems.Count == 0, $"{id}:\n  " + string.Join("\n  ", problems));
+        MergeOwnershipKnownFailures
+            .SameDatabase.Classify(
+                failures,
+                scope =>
+                    FormatSameDatabase.Dialects.Any(dialect =>
+                        scope == MergeOwnershipKnownFailures.SameDatabaseScope(id, dialect.Name)
+                    )
+            )
+            .AssertClean($"DB が図と同じときの取り直し {id}");
     }
 
     [Fact(
@@ -123,16 +140,19 @@ public sealed class FormatSameDatabaseTests
         return FormatRoundTripRunner.Describe(diagram);
     }
 
-    private static List<string> Problems(string id)
+    private static List<string> Problems(string id) =>
+        ProblemsByDialect(id).SelectMany(found => found.Problems).ToList();
+
+    /// <summary>方言ごとの、取り直しの前の図と後の図の違い（違いの無い方言は返さない）</summary>
+    private static List<(string Dialect, List<string> Problems)> ProblemsByDialect(string id)
     {
         var build = FormatSameDatabaseRows.All().Single(diagram => diagram.Id == id).Build;
 
         return FormatSameDatabase
-            .Dialects.SelectMany(dialect =>
-                FormatSameDatabase
-                    .Differences(build, dialect)
-                    .Select(problem => $"{dialect.Name}: {problem}")
+            .Dialects.Select(dialect =>
+                (dialect.Name, Problems: FormatSameDatabase.Differences(build, dialect))
             )
+            .Where(found => found.Problems.Count > 0)
             .ToList();
     }
 }

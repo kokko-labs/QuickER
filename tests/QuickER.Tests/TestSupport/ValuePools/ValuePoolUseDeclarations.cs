@@ -688,6 +688,7 @@ public static class ValuePoolUseDeclarations
             "型の表記と型の対応（解析・書き出し・正規化・マッパー）を受け、値を比較・束縛の分岐へ渡さない（行は型の表記と正規型だけを持ち、型の値を持たない）"
         ),
         ValuePoolSubject.NotReceiving("Dialect/Identifiers", NamesAndText),
+        ValuePoolSubject.NotReceiving("Dialect/BlankNames", NamesAndText),
         ValuePoolSubject.NotReceiving(
             "Dialect/DdlText",
             "DDL・同期スクリプトの文の形（識別子・制約名・注記）を受け、行の値を比較・束縛・書き込みの分岐へ渡さない"
@@ -714,6 +715,7 @@ public static class ValuePoolUseDeclarations
             "名前（表・列・ナビゲーション・クエリ）とオプションを受け、生成とコンパイルまでで、生成コードへ型の値を渡して実行しない"
         ),
         ValuePoolSubject.NotReceiving("DiagramEdit/Tools", GuiOrOsOperations),
+        ValuePoolSubject.NotReceiving("DiagramEdit/ToolNameForms", NamesAndText),
         ValuePoolSubject.NotReceiving("DiagramEdit/UndoOps", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("DiagramEdit/Selection", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("DiagramEdit/Layout", GuiOrOsOperations),
@@ -737,6 +739,15 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving(
             "FormatRoundTrip/Merge",
             "図の形（表・列・制約・型の表記・名前）と出力形式の往復を受け、行の値を DB の比較・束縛の分岐へ渡さない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "FormatRoundTrip/MergeOwnership",
+            "図の形（表・列・制約・線・印）と DB の取り直しのマージを受け、行の値を DB の比較・束縛の分岐へ渡さない"
+        ),
+        ValuePoolSubject.NotReceiving("FormatRoundTrip/NameForms", NamesAndText),
+        ValuePoolSubject.NotReceiving(
+            "FormatRoundTrip/ExcelEdits",
+            "定義書のシートの文字（名前・型の表記・印）を受け、行の値を DB の比較・束縛の分岐へ渡さない"
         ),
         ValuePoolSubject.NotReceiving("Ai/ChatEngines", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/Drivers", GuiOrOsOperations),
@@ -785,6 +796,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/SaveHookMoves",
             "短い ASCII の文字列と小さい整数だけを行の目印に使い、値は等しいか違うかだけを見る（DB の比較・束縛の分岐へ値の端を渡さない）"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/SaveHookAddedRows",
+            "短い ASCII の文字列と小さい整数だけを行の目印に使い、値は等しいか違うかだけを見る（DB の比較・束縛の分岐へ渡さない）"
         ),
         ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/EditModelRowIdentity",

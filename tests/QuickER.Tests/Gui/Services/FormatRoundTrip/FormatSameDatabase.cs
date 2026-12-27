@@ -30,21 +30,65 @@ internal static class FormatSameDatabase
     /// <param name="KeepsForeignKeyNames">外部キーに付けた名前を DB の取込が返すか（返さない方言は、取込が組んだ名前を付ける）</param>
     /// <param name="KeepsUniqueNames">一意制約の名前を DB の取込が返すか</param>
     /// <param name="UppercasesTypes">列の型を大文字で返すか</param>
+    /// <param name="OnDelete">DB が持てる ON DELETE の動き（ほかは NO ACTION で返る）</param>
+    /// <param name="OnUpdate">DB が持てる ON UPDATE の動き（ほかは NO ACTION で返る）</param>
     public sealed record Dialect(
         string Name,
         string? DefaultSchema,
         bool KeepsDescriptions,
         bool KeepsForeignKeyNames,
         bool KeepsUniqueNames,
-        bool UppercasesTypes
+        bool UppercasesTypes,
+        IReadOnlySet<ForeignKeyReferentialAction> OnDelete,
+        IReadOnlySet<ForeignKeyReferentialAction> OnUpdate
     );
 
-    /// <summary>流す方言（既定のスキーマが違う 2 つと、説明と制約名を持てない 1 つ）</summary>
+    private static readonly IReadOnlySet<ForeignKeyReferentialAction> AllActions =
+        Enum.GetValues<ForeignKeyReferentialAction>().ToHashSet();
+
+    private static readonly IReadOnlySet<ForeignKeyReferentialAction> WithoutSetDefault =
+        new HashSet<ForeignKeyReferentialAction>
+        {
+            ForeignKeyReferentialAction.NoAction,
+            ForeignKeyReferentialAction.Cascade,
+            ForeignKeyReferentialAction.SetNull,
+        };
+
+    private static readonly IReadOnlySet<ForeignKeyReferentialAction> OnlyNoAction =
+        new HashSet<ForeignKeyReferentialAction> { ForeignKeyReferentialAction.NoAction };
+
+    /// <summary>流す方言（全方言）</summary>
+    /// <remarks>
+    /// <para>
+    /// 参照アクションの根拠は、実 DB に流す期待の行（<c>SyncPlanExpectationRows</c>）と往復のテスト（<c>*DdlRoundTripIntegrationTests</c>）。
+    /// 持てる値を流した行を次に挙げ、行の無い値は未確認と書く。
+    /// </para>
+    /// <list type="bullet">
+    /// <item>ON DELETE の CASCADE と SET NULL：5 方言の <c>DdlToImport_RoundTrips</c>。</item>
+    /// <item>SQL Server：ON DELETE SET DEFAULT は <c>realdb-fk-set-default-on-not-null-with-default-commits-without-warning</c>、ON UPDATE SET DEFAULT は <c>realdb-script-add-fk-named-with-referential-actions</c>。ON UPDATE の CASCADE と SET NULL は未確認。</item>
+    /// <item>PostgreSQL：ON UPDATE SET DEFAULT は <c>realdb-pg-script-add-fk-named-with-referential-actions</c>。ON DELETE SET DEFAULT と、ON UPDATE の CASCADE と SET NULL は未確認。</item>
+    /// <item>MySQL：ON UPDATE の SET NULL は <c>realdb-mysql-script-add-fk-named-with-referential-actions</c>、CASCADE は <c>realdb-mysql-script-add-fk-set-default-omitted-on-delete</c>。SET DEFAULT が DB に入らないことは <c>realdb-mysql-set-default-is-omitted-and-leaves-no-fk-diff</c>。</item>
+    /// <item>Oracle：ON UPDATE が入らないことは <c>realdb-oracle-script-add-fk-on-update-omitted-with-note</c>、ON DELETE SET DEFAULT が入らないことは <c>realdb-oracle-script-add-fk-on-delete-set-default-omitted-with-note</c>。</item>
+    /// <item>SQLite：ON UPDATE CASCADE は <c>realdb-rebuild-alter-one-of-duplicated-fks-keeps-other</c>。SET DEFAULT と ON UPDATE SET NULL は未確認。</item>
+    /// </list>
+    /// <para>MySQL と Oracle の型の表記は、取込が別の綴りで返すことがあるが、型は DB が決めるので図の綴りのまま組む。</para>
+    /// </remarks>
     public static IReadOnlyList<Dialect> Dialects { get; } =
     [
-        new(DialectNames.SqlServer, "dbo", true, true, true, false),
-        new(DialectNames.PostgreSql, "public", true, true, true, false),
-        new(DialectNames.Sqlite, null, false, false, false, true),
+        new(DialectNames.SqlServer, "dbo", true, true, true, false, AllActions, AllActions),
+        new(DialectNames.PostgreSql, "public", true, true, true, false, AllActions, AllActions),
+        new(
+            DialectNames.MySql,
+            null,
+            true,
+            true,
+            true,
+            false,
+            WithoutSetDefault,
+            WithoutSetDefault
+        ),
+        new(DialectNames.Oracle, null, true, true, true, false, WithoutSetDefault, OnlyNoAction),
+        new(DialectNames.Sqlite, null, false, false, false, true, AllActions, AllActions),
     ];
 
     /// <summary>製品の方言の宣言（マージへ渡す）</summary>
@@ -149,8 +193,8 @@ internal static class FormatSameDatabase
                         child,
                         diagram.Relationships.IndexOf(source)
                     ),
-                    OnDelete = source.OnDelete,
-                    OnUpdate = source.OnUpdate,
+                    OnDelete = Held(source.OnDelete, dialect.OnDelete),
+                    OnUpdate = Held(source.OnUpdate, dialect.OnUpdate),
                 }
             );
         }
@@ -285,8 +329,14 @@ internal static class FormatSameDatabase
         relationship.Type != RelationshipType.ManyToMany && relationship.ColumnPairs.Count > 0;
 
     /// <summary>DB に外部キーとしてある線か</summary>
-    private static bool IsInDatabase(Relationship relationship) =>
+    public static bool IsInDatabase(Relationship relationship) =>
         HasForeignKeyShape(relationship) && !relationship.IsLogical;
+
+    /// <summary>DB の取込が返す参照アクション（DB が持てない動きは、句を省いて作るので NO ACTION）</summary>
+    private static ForeignKeyReferentialAction Held(
+        ForeignKeyReferentialAction action,
+        IReadOnlySet<ForeignKeyReferentialAction> held
+    ) => held.Contains(action) ? action : ForeignKeyReferentialAction.NoAction;
 
     /// <summary>子の列が、子の表の主キーか一意制約とちょうど同じなら 1 対 1</summary>
     private static RelationshipType TypeByKeys(

@@ -22,6 +22,7 @@
 - エンジンは UI のカルチャをインバリアント（製品の中立＝英語の文）に置いて流す（`FormatUiCulture`。書式のカルチャには触らない）。ケースの本体も、resx から期待の文を組む表の構築もこの中で行い、既知の失敗の理由の断片は中立の文で書く。機械の UI のカルチャで照合が変わると、日本語の機械では緑・英語の CI では赤になる。ガード：`FormatRoundTripTests.KnownComparisons_DoNotDependOnMachineUiCulture`（外側の UI のカルチャ ja-JP・en-US × 台帳の項目と、断り方・警告を期待する規則の行）。
 - 宣言で受けられない違い（表・列の増減・取込と生成の例外・製品の修正を決めた違い）は既知の失敗の一覧（`FormatRoundTripKnownFailures`。ケース ID は「形の行|形式」）に、直す区切り（Pending）か受け入れた理由（Accepted）つきで載せる。
 - 次元表と網羅の計数は `FormatRoundTripDimensions`（形式 × 図の特徴・告知する形式 × 告知の種類・取込のできる形式 × 規則の種類・マージの経路 × 取込の図の出どころ）。図の特徴（`FormatShapeFeatures`）は図の中身から機械で決める。
+- 名前の形（無し・空・空白だけ・既定の名前と同じ・ふつう）× 名前を持つ物 × 形式の出力と図のファイルの読込は `FormatNameFormTests` が流す（いまの食い違いは `FormatNameFormKnownFailures`）。
 - 流すクラス：形の行は形式ごとの派生 `FormatShape{Dbml,Mermaid,Excel,Html,CSharpReverse}Tests`（基底 `FormatShapeTestsBase`・クラスどうしが並列に流れる）、規則の行は `FormatRuleTests`、マージの行は `FormatMergeTests`、カルチャの代表の形と軸・宣言・網羅のガードは `FormatRoundTripTests`。CLAUDE.md の各所の `FormatRoundTripTests`（形の行 `…` / 規則の行 `…` / マージの行 `…`）の書き方は、このエンジンの行の名指し。
 - ガード：`FormatRoundTripTests`（`CultureProbe_IsInvariant`・`NotCarriedDeclarations_HaveEvidence`・`ImportableAdapters_MatchProductImportFormats`・`ShapeTestClasses_CoverFormatAxis`・`FacetMap_CoversEveryOmissionKind`・`Axis_CoversAuthoritativeValues`・`Coverage_MatchesGaps`）・`FormatShapeTestsBase.Shape_KeepsCommonProperties`・`FormatRuleTests.Rule_Matches`・`FormatMergeTests.Merge_Matches`。mutation 実証済み（往復の取りこぼし・告知の食い違い・注入・取込の規則・マージ・警告）。
 
@@ -136,6 +137,7 @@
 - 確かめずに終わりにすると、中身だけを消した 1 行より下のテーブル・リレーション・カラムが黙って図から消える（出力は変えない）。
 - 列数の定数（`TableDefinitionDocumentLayout` の `SummaryColumnCount`・`RelationshipColumnCount`・`DetailColumnCount`）は出力の表の列数と同じでなければならない。列を足して定数を直し忘れると、足した列だけの行を見落とす。
 - ガード：`FormatRoundTripTests` の規則の行 `excel-rule-row-without-column-name-but-other-content-*`（3〜8 列目の 6 行）・`excel-rule-middle-row-without-column-name`・`excel-rule-row-with-only-number-ends-table` / `excel-rule-empty-row-ends-table`（No. だけの行とすべて空の行）と、`FormatRuleRows.ExcelRows.cs` の行（3 種類のシート × 消し方 × 消した行の位置、表の下と右に書いた値）と、形の行 `excel-exported-workbook` の Excel の出力の期待（出力の見出しの最後の列が定数と一致）。mutation 実証済み。
+- 行・列・セルを消す・足す手（3 種類のシート × 手 × 位置）は `ExcelEditTests` が総当たりで流し、取込が断るか、見出しの下の値のとおりに読むかを見る。列の数と見出しの並びは出力したブックと照合する。いま別の図になる手は `ExcelEditKnownFailures`。
 
 ## 取込は主キーの列を NOT NULL で読む（Excel 定義書・C# リバース）
 - Excel 定義書の取込（`TableDefinitionDocumentImporter.ReadColumns`）と C# リバース（`CSharpReverseParser`）は、列を組んだ直後に `column.IsNullable = ColumnNullability.AllowsNull(column)` で NULL 許容の印を決め直す。必須のセルが空の主キーの行・型に `?` の付いた主キーのプロパティ（`[Key] int?`。生成コードは出さず、手書きのコードだけが持つ）も NOT NULL になる。

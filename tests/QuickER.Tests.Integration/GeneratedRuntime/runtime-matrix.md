@@ -152,7 +152,7 @@ ISaveHook（Before のスキップ・After のトランザクション参加）
 - EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 SaveHook・SaveHookFullSurface・SaveHookBlobStream・SaveHookForeignKey・SaveHookWriteBack）・`SaveHookInMemoryRegistrationRuntimeTests`・`SaveHookInMemoryRuntimeTests`
-- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 SaveHook・SaveHookFullSurface・SaveHookBlobStream・SaveHookForeignKey・SaveHookWriteBack）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SaveHookRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
+- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 SaveHook・SaveHookFullSurface・SaveHookBlobStream・SaveHookForeignKey・SaveHookWriteBack）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests`（サーバー：QuickER 版 SQL Server）・`SaveHookRemoteAdoSqliteRuntimeTests`（サーバー：QuickER 版 SQLite）
 
 ### `BinaryColumn`
 

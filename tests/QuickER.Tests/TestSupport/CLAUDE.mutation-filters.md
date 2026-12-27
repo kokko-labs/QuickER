@@ -29,12 +29,13 @@
   - PR で捕まえる：起動スクリプトの `-TestsOnly` は、Stryker を呼ばずに、同じ手順で表の変数を立てて（外して）、表の `TestProject` を `dotnet test --no-build` で流す（流すテストは表の `TestNamespaces` の絞り込みで決まる）。変数の立て外しと finally での戻し・`run-environment.json` は Stryker の経路と共有し、ソリューションの写しは作らない。同期の計画の 4 つの範囲の表（1 つの設定を 4 つのキーが指す）は Integration の SyncPlanFuzz の 77 件（発見の件数・`FullyQualifiedName~QuickER.Tests.Integration.Dialects.SyncPlanFuzz` で絞っていたときと同じ集合）。環境が同じなので、ci.yml は provider-sync-selection で 1 回だけ流す。表に `TestProject` の無い範囲は、変数を変える前に断る（CI の範囲の取り違えを「何もしないで緑」にしない）。
     - ci.yml の build-and-test は、QuickER.Tests の全件のテストの後に、この呼び出しの手順（「変異テストの環境で同期の計画のテストを流す」）を持つ（Integration は全体のビルドに入っているので `--no-build` で流せる）。失敗で CI が赤になる。Stryker の最初のテストの実行と同じ環境でだけ落ちるテストを、週 1 回まで持ち越さないため（必須の形の門が無かったとき、この手順は網の SQLite の欠けで赤になった）。
 - Model の範囲の流すテストを絞る：Model の 3 本（model-constraint-names・model-entity・model-rest）は起動スクリプトの表で範囲ごとの設定を指し、テストだけのソリューションのまま、同期の計画の範囲と同じ仕組み（上の「流すテストを絞る」）で流すテストを名前空間に絞り、さらにテストのクラスを除く。
-  - 範囲ごとの名前空間（前置き `QuickER.Tests.` を外して書く・完全一致）と除くクラス（同じ前置きを外して書く）と、発見の件数（手元の `--list-tests`・2026-12-27。絞らなければ 23,738 件）：
+  - 範囲ごとの名前空間（前置き `QuickER.Tests.` を外して書く・完全一致）と除くクラス（同じ前置きを外して書く）と、発見の件数（手元の `--list-tests`・2026-12-27。絞らなければ 24,080 件）：
     - 3 本に共通：名前空間 `Model`・`Mcp.Tools`・`Gui.ViewModels`・`Gui.Services.FormatRoundTrip`・`Provider`／除くクラス `Provider.DialectTypeTableTests`・`Provider.DialectIdentifierTableTests`・`Gui.Services.FormatRoundTrip.FormatSameDatabaseTests`
-    - model-entity：共通に名前空間 `Db.UI.ImportSync` を足す／7,156 件
-    - model-rest：共通に、除くクラス `Mcp.Tools.ToolRoundTripTests` を足す／5,242 件
-    - model-constraint-names：model-rest に、除くクラス `Provider.IdentifierLimitEntryTests`・`Mcp.Tools.QueryToolGenerationRuleTests`・`Gui.Services.FormatRoundTrip.FormatShapeMermaidTests`・`Gui.Services.FormatRoundTrip.FormatShapeCSharpReverseTests`・`Gui.Services.FormatRoundTrip.FormatShapeDbmlTests` を足す／4,575 件
+    - model-entity：共通に名前空間 `Db.UI.ImportSync` を足す／7,189 件
+    - model-rest：共通に、除くクラス `Mcp.Tools.ToolRoundTripTests`・`Mcp.Tools.ToolNameFormTests` を足す／5,272 件
+    - model-constraint-names：model-rest に、除くクラス `Provider.IdentifierLimitEntryTests`・`Mcp.Tools.QueryToolGenerationRuleTests`・`Gui.Services.FormatRoundTrip.FormatShapeMermaidTests`・`Gui.Services.FormatRoundTrip.FormatShapeCSharpReverseTests`・`Gui.Services.FormatRoundTrip.FormatShapeDbmlTests` を足す／4,605 件
   - 範囲ごとに分ける理由：`ToolRoundTripTests` は `RelationshipSelectionNames.cs` の 16 件を単独で殺し、ほかの 2 本の範囲のファイルでは単独で殺すものが無い。1 つの設定を共有すると、その 16 件のために件数の多いクラスを 3 本とも流すことになる。だから `RelationshipSelectionNames.cs` は model-entity に置く。
+    - `ToolNameFormTests` は、リレーションを名指しする名前の総当たりを 1 本のテストで約 22 秒流す（2026-12-27 の手元）。通る変異ごとにこの時間が掛かるので、見張る `RelationshipSelectionNames.cs` のある model-entity にだけ残し、ほかの 2 本では除く。このクラスだけが殺す変異がほかの 2 本に無いことは、Stryker の結果では確かめていない（下の「落とさない根拠」の結果は、このクラスを足す前のもの）。
   - 名前空間の `CodeGen.CSharp.CodegenConfig`・`Gui.UndoRedo` などを入れないのは、Model の変異を多く覆って検査で流れるのに、そこだけが殺すか覆う変異が 0 件のため。`CodegenConfig` をクラスで除く形にしない（`CodegenCaseTests` と `CodegenSuccessMatrixTests` は部に分かれた別のクラスなので、1 つを除いても残りが流れる）。
   - 除くクラスは起動スクリプトが表の `ExcludedTestClasses` から `commandLineOptions__filter-not-class__<添字>`（添字は 0 から）を立てる。xunit は同じ種類の絞り込みを OR、違う種類を AND で読み、not の絞り込みを除くので、名前空間の和からそのクラスだけが外れる（同じ名前空間の `DialectDdlTableTests` は残る）。
   - 落とさない根拠（数え方：外すテストの全部をまとめて除いたとき、Killed の変異の `killedBy` が空になるか、Survived・Timeout の変異の `coveredBy` が空になるものを「落とす」と数える）。どの結果でも落とす変異は 0 件：

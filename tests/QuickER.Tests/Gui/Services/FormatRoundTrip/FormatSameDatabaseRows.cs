@@ -6,16 +6,16 @@ namespace QuickER.Tests.Gui.Services.FormatRoundTrip;
 /// <summary>「DB が図と同じなら、取り直しは図を変えない」を当てる図</summary>
 /// <remarks>
 /// 図は、形の行・マージの行の現在の図の全部と、DB が運べないものを持つ図（<see cref="Table"/>）。どの図も
-/// <see cref="FormatSameDatabase.Dialects"/> の全方言で流す。DB に作れない図と、GUI とツールが作らせない図だけを <see cref="NotInDatabase"/> で外す。
+/// <see cref="FormatSameDatabase.Dialects"/> の全方言で流す。DB に作れない図と、同じ列の外部キーが 2 本ある図だけを <see cref="NotInDatabase"/> で外す。
 /// </remarks>
 internal static class FormatSameDatabaseRows
 {
     private const string SameTableTwice = "2 つの名前が DB の同じ表を指す図は、DB に作れない";
 
     private const string SameForeignKeyTwice =
-        "同じ列ペアの外部キーが 2 本ある図は、GUI とツールが作らせない。マージはどちらの線かを推測で選ばず、Id を引き継がない";
+        "同じ列ペアの外部キーが 2 本ある図は、DB に 2 本あれば取込でできる。マージはどちらの線かを推測で選ばず Id を引き継がないので、図は同じにならない。失われる値は MergeOwnershipGrid の水準 Twin が受け持つ";
 
-    /// <summary>DB に作れない図（図の Id → 理由）</summary>
+    /// <summary>DB に作れない図と、取り直しで同じ図にならないと分かっている図（図の Id → 理由）</summary>
     public static IReadOnlyDictionary<string, string> NotInDatabase { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {

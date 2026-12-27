@@ -120,7 +120,7 @@ internal sealed class SaveHookGridJudge
         var judge = new SaveHookGridJudge(hookCase);
         IReadOnlyList<HookSave>? ado = null;
 
-        foreach (var backend in Enum.GetValues<HookBackend>())
+        foreach (var backend in SaveHookGrid.Backends)
         {
             var saves = await world.RunAsync(backend, hookCase, Saves, null, cancellationToken);
 

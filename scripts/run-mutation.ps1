@@ -116,8 +116,10 @@ function Get-TestServerStartFailureLineCount {
 #   （日付の違う 2 回以上の結果で、外すテストの全部をまとめて除いても、どの変異も残るテストが殺すか覆っていた）。QuickER.Tests.Model だけにすると
 #   落とす変異が出る＝ツール・形式の往復・方言の DDL の表が Model の振る舞いを通しで殺している。
 #   名前空間は末尾に * を付けない完全一致（QuickER.Tests.Provider* にすると方言のフォルダが増えるが、そこだけが殺す変異は無い）。
-#   範囲ごとに分けるのは、ツールの往復のテスト（ToolRoundTripTests）だけが殺す変異が RelationshipSelectionNames.cs にだけあるから
-#   （そのファイルは model-entity に置き、ほかの 2 つの範囲ではそのクラスを除く）。
+#   範囲ごとに分けるのは、ツールの往復のテスト（ToolRoundTripTests）と、リレーションの名前の総当たり（ToolNameFormTests・1 本で約 22 秒）が
+#   見張るのが RelationshipSelectionNames.cs だから（そのファイルは model-entity に置き、ほかの 2 つの範囲ではその 2 つのクラスを除く。
+#   ToolRoundTripTests だけが殺す変異がそのファイルにだけあることは結果で確かめた。ToolNameFormTests だけが殺す変異が
+#   ほかの 2 つの範囲に無いことは確かめていない）。
 #   除く向きなので、名前空間に足したテストは自動で入り、除いたクラスにだけ殺せる変異ができても Survived として要約に出る。
 #   根拠の結果・選び直し方・合図は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-filters.md の「変異テストの流すテストの絞り込み」。
 #   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）
@@ -164,6 +166,7 @@ $modelConstraintNamesSettings = @{
         'QuickER.Tests.Provider.DialectIdentifierTableTests',
         'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests',
         'QuickER.Tests.Mcp.Tools.ToolRoundTripTests',
+        'QuickER.Tests.Mcp.Tools.ToolNameFormTests',
         'QuickER.Tests.Provider.IdentifierLimitEntryTests',
         'QuickER.Tests.Mcp.Tools.QueryToolGenerationRuleTests',
         'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeMermaidTests',
@@ -204,7 +207,8 @@ $modelRestSettings = @{
         'QuickER.Tests.Provider.DialectTypeTableTests',
         'QuickER.Tests.Provider.DialectIdentifierTableTests',
         'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests',
-        'QuickER.Tests.Mcp.Tools.ToolRoundTripTests'
+        'QuickER.Tests.Mcp.Tools.ToolRoundTripTests',
+        'QuickER.Tests.Mcp.Tools.ToolNameFormTests'
     )
     Set = [ordered]@{}
     Remove = @()

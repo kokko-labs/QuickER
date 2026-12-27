@@ -1,5 +1,9 @@
+using QuickER.Dialects;
 using QuickER.Tests.GeneratedFixture;
+using QuickER.Tests.Gui.Services.FormatRoundTrip;
 using QuickER.Tests.Integration;
+using QuickER.Tests.Mcp.Tools;
+using QuickER.Tests.Provider;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.TestSupport;
@@ -89,7 +93,7 @@ public sealed class BranchAxisLedgerGuardTests
     }
 
     [Fact(
-        DisplayName = "[台帳] QuickER.Tests で照らす照らす先（EditModel の操作の列と居場所の列のエンジン・シナリオの表）は実在し、入れる水準を範囲で作る・流す"
+        DisplayName = "[台帳] QuickER.Tests で照らす照らす先（EditModel のエンジンとシナリオの表・図の編集の領域の総当たり）は実在し、入れる水準を範囲で作る・流す"
     )]
     public void LevelTargets_InQuickErTests_AreCreatedOnRange()
     {
@@ -108,6 +112,7 @@ public sealed class BranchAxisLedgerGuardTests
                     sources
                 )
             )
+            .Concat(UnledgeredLevels(sources))
             .ToList();
 
         NotGeneratedGuard.Verify(
@@ -158,6 +163,32 @@ public sealed class BranchAxisLedgerGuardTests
                 [BranchAxisLedgerEntries.EditModelPlacesTable] = PlaceTable(PlFamilies.Owners),
                 [BranchAxisLedgerEntries.EditModelMovesTable] = PlaceTable(PlFamilies.Moves),
                 [BranchAxisLedgerEntries.EditModelAcceptsTable] = PlaceTable(PlFamilies.Accepts),
+                [BranchAxisLedgerEntries.MergeOwnershipTable] = GridTable(
+                    MergeOwnershipDimensions.Table,
+                    MergeOwnershipDimensions.All().Select(MergeOwnershipDimensions.Assign),
+                    MergeOwnershipDimensions.Dialect,
+                    DialectNames.All
+                ),
+                [BranchAxisLedgerEntries.ToolNameFormsTable] = GridTable(
+                    ToolNameFormGrid.Table,
+                    Enum.GetValues<ToolHostKind>()
+                        .SelectMany(ToolNameFormGrid.Regular)
+                        .Select(ToolNameFormGrid.Assign),
+                    "Host",
+                    Enum.GetNames<ToolHostKind>()
+                ),
+                [BranchAxisLedgerEntries.BlankNamesTable] = GridTable(
+                    BlankNameGrid.Table,
+                    BlankNameGrid.All().Select(BlankNameGrid.Assign),
+                    "Dialect",
+                    DialectNames.All
+                ),
+                [BranchAxisLedgerEntries.ExcelEditsTable] = GridTable(
+                    ExcelEditGrid.Table,
+                    ExcelEditGrid.All().Select(ExcelEditGrid.Assign),
+                    null,
+                    [BranchAxisLedgerEntries.ExcelEditTarget]
+                ),
             },
             new Dictionary<string, IReadOnlyDictionary<string, IReadOnlySet<string>>>(
                 StringComparer.Ordinal
@@ -194,6 +225,73 @@ public sealed class BranchAxisLedgerGuardTests
                     )
                 )
         );
+    }
+
+    /// <summary>図の編集の領域の総当たりの、照らす先の表（作るかは、普段流す組の割り当てで決める）</summary>
+    /// <param name="table">次元表</param>
+    /// <param name="cases">普段流す組の割り当て</param>
+    /// <param name="targetFactor">範囲の名前を水準に持つ因子（無ければ null）</param>
+    /// <param name="targets">範囲の名前</param>
+    private static LedgerBoundTable GridTable(
+        DimensionTable table,
+        IEnumerable<IReadOnlyDictionary<string, string>> cases,
+        string? targetFactor,
+        IReadOnlyList<string> targets
+    )
+    {
+        var assignments = new Lazy<IReadOnlyList<IReadOnlyDictionary<string, string>>>(() =>
+            [.. cases]
+        );
+        return new(
+            table,
+            targets,
+            (target, levels) =>
+                assignments.Value.Any(assignment =>
+                    (targetFactor is null || assignment[targetFactor] == target)
+                    && levels.All(level => assignment[level.Key] == level.Value)
+                )
+        );
+    }
+
+    /// <summary>図の編集の領域の総当たりの水準のうち、台帳の軸の水準にも範囲の名前にも無いもの</summary>
+    /// <remarks>
+    /// 総当たりへ面・方言・ホスト・名前の形・手を足したとき、台帳の軸にも足して、どの項目もその水準を入れるかを答えるようにする。
+    /// </remarks>
+    private static IEnumerable<string> UnledgeredLevels(LevelTargetSources sources)
+    {
+        var areas = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [BranchAxisLedgerEntries.MergeOwnershipTable] = BranchAxisLedgerEntries.DiagramMerge,
+            [BranchAxisLedgerEntries.ToolNameFormsTable] = BranchAxisLedgerEntries.ToolLineName,
+            [BranchAxisLedgerEntries.BlankNamesTable] = BranchAxisLedgerEntries.BlankName,
+            [BranchAxisLedgerEntries.ExcelEditsTable] = BranchAxisLedgerEntries.ExcelEdit,
+        };
+
+        foreach (var (table, areaId) in areas)
+        {
+            var area = BranchAxisLedgerEntries.Areas.Single(area => area.Id == areaId);
+            var targets = area
+                .Axes.SelectMany(axis => axis.Levels)
+                .SelectMany(level => level.Targets)
+                .ToHashSet();
+
+            foreach (var factor in sources.BoundTables[table].Dimensions.Factors)
+            {
+                foreach (var level in factor.Levels)
+                {
+                    if (
+                        !targets.Contains(LevelTarget.Generated(table, factor.Name, level.Name))
+                        && !(
+                            factor.Name is "Dialect" or "Host"
+                            && area.Targets.Contains(level.Name, StringComparer.Ordinal)
+                        )
+                    )
+                    {
+                        yield return $"{table} の {factor.Name}={level.Name} が領域 {areaId} のどの軸の水準にも範囲にも無い（軸に水準を足し、項目に答える）";
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>結び済みの項目の判定役と生成の表の問題</summary>
