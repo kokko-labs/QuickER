@@ -117,9 +117,15 @@ public static class ScopeClaimKinds
     /// <summary>未点検を許す軸に答えていない項目（<c>unchecked/{項目}/{軸}</c>。指紋なし）</summary>
     public const string Unchecked = "unchecked";
 
+    /// <summary>
+    /// 証拠を求める領域の、証拠の無い否定の答え（<c>ledger/{項目}/{軸}</c>・<c>ledger/{項目}/{軸}/{水準}</c>・<c>ledger/{項目}/range/{名前}</c>。
+    /// 集め方は <see cref="ClaimEvidence.UnevidencedClaims"/>）
+    /// </summary>
+    public const string Unevidenced = "unevidenced";
+
     /// <summary>種類の全部（写しの鍵の順）</summary>
     public static IReadOnlyList<string> All { get; } =
-    [Irrelevant, Excluded, Range, LevelDefinition, NotGenerated, Unchecked];
+    [Irrelevant, Excluded, Range, LevelDefinition, NotGenerated, Unchecked, Unevidenced];
 }
 
 /// <summary>写しとの照合の結果</summary>
@@ -657,7 +663,7 @@ public static class EvidenceScopes
     /// </para>
     /// <para>
     /// 未点検（後から足した軸〔<see cref="StandardAxis.UncheckedIn"/>〕に答えていない項目）も同じ写しで数える。理由の文を持たないので、写しの行は
-    /// 指紋の無い Id だけにする。
+    /// 指紋の無い Id だけにする。証拠の無い否定の答え（<see cref="ClaimEvidence.UnevidencedClaims"/>）も同じ写しで数える。
     /// </para>
     /// </remarks>
     public static IReadOnlyList<ScopeClaim> UnscopedClaims(
@@ -770,6 +776,7 @@ public static class EvidenceScopes
                     ""
                 ))
         );
+        claims.AddRange(ClaimEvidence.UnevidencedClaims(items, areas));
 
         return claims;
     }
@@ -907,9 +914,11 @@ public static class EvidenceScopes
             {
                 missing.Add(claim);
                 problems.Add(
-                    kind == ScopeClaimKinds.Unchecked
+                    kind == ScopeClaimKinds.Unevidenced
+                        ? $"{kind}: 証拠の無い答え {claim.Key} が写しに無い（新しい答えか理由を書き直した答え。流した行かソースの規則を ProvedBy で名指すか、流していなければ Pending にする）"
+                    : kind == ScopeClaimKinds.Unchecked
                         ? $"{kind}: 未点検 {claim.Key} が写しに無い（新しい項目は後から足した軸にも答える。写しは書き直しで行を足せない）"
-                        : $"{kind}: 範囲の無い主張 {claim.Key} が写しに無い（新しい主張か理由を書き直した主張。根拠の範囲〔Scope〕を書く）"
+                    : $"{kind}: 範囲の無い主張 {claim.Key} が写しに無い（新しい主張か理由を書き直した主張。根拠の範囲〔Scope〕を書く）"
                 );
             }
 
@@ -920,9 +929,11 @@ public static class EvidenceScopes
             )
             {
                 problems.Add(
-                    kind == ScopeClaimKinds.Unchecked
+                    kind == ScopeClaimKinds.Unevidenced
+                        ? $"{kind}: 写しの行 {line} に当たる証拠の無い答えが無い（証拠を書いたか答えを変えた。書き直しで落とす）"
+                    : kind == ScopeClaimKinds.Unchecked
                         ? $"{kind}: 写しの行 {line} に当たる未点検が無い（軸に答えたか項目を消した。書き直しで落とす）"
-                        : $"{kind}: 写しの行 {line} に当たる範囲の無い主張が無い（範囲を書いたか主張を消した。書き直しで落とす）"
+                    : $"{kind}: 写しの行 {line} に当たる範囲の無い主張が無い（範囲を書いたか主張を消した。書き直しで落とす）"
                 );
             }
 

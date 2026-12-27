@@ -20,6 +20,7 @@ internal static class EngineRegistry
         SyncPlanShapeRows.Descriptor,
         SyncPlanHistoryRows.Descriptor,
         SyncColumnChangeDimensions.Descriptor,
+        SyncLossDimensions.Descriptor,
         BackendParityDimensions.Descriptor,
         BackendParityOutcomeDimensions.Descriptor,
         BackendParityValueDimensions.Descriptor,

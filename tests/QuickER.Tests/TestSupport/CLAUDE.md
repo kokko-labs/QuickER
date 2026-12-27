@@ -13,6 +13,7 @@
 - エンジンを足す・種や既知の失敗の一覧を直す：`tests/QuickER.Tests/TestSupport/CLAUDE.engines.md` → `tests/QuickER.Tests/TestSupport/CLAUDE.dimensions.md`
 - 次元表・網羅しない組・値のプール・作らない形の宣言を直す：`tests/QuickER.Tests/TestSupport/CLAUDE.dimensions.md`
 - 不具合・指摘の受け入れの行を足す・札や台帳を直す：`tests/QuickER.Tests/TestSupport/CLAUDE.branch-ledger.md`
+- 台帳の「関係ない」「入れない」に答える：`tests/QuickER.Tests/TestSupport/CLAUDE.ledger-evidence.md`
 - テストのコメント・台帳に「作らない」「既知の乖離」「保守側」を書く：`tests/QuickER.Tests/TestSupport/CLAUDE.branch-ledger.md`
 - GUI のテストを書く・直す（フォーカス・キー・マウスの入力・ウィンドウ）：`tests/QuickER.Tests/TestSupport/CLAUDE.gui-tests.md`
 - 外部変更の監視・アクティブ化の合図・エンジンの破棄を待つテストを書く：`tests/QuickER.Tests/TestSupport/CLAUDE.gui-tests.md`
@@ -68,6 +69,9 @@
 
 ### 根拠の範囲
 - **「関係ない」「入れない」「作らない」の否定の主張は根拠の範囲（確かめた箱と覆わない箱）を持ち、作らない形は機能 × 実装先の行列のセルに出し、テストが書く既知の乖離は docs の節か台帳の Accepted を名指し、保守側はどの判断の保守側かを書く**：範囲の無い主張は確かめていない実装先・構成まで覆って見え、名指しの無い既知の乖離は製品の誤りを正として固定し（6XTA1）、判断を書かない保守側は向きを読み違える（6PE1）。→ `tests/QuickER.Tests/TestSupport/CLAUDE.branch-ledger.md`「根拠の範囲」「テストが書く既知の乖離と保守側の名指し」
+
+### 否定の答えの証拠
+- **証拠を求める領域（同期の計画）の「関係ない」「入れない」の答えは、流した行かソースの規則を名指しし、名指しできなければ Pending にする**：コードを読んだだけの答えが範囲の全体を覆って通ると、隣の枝の欠陥をその答えが隠す。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ledger-evidence.md`「否定の答えの証拠」
 
 ### テストが書く既知の乖離と保守側の名指し
 - **テストに「既知の乖離」「既知の割り切り」「既知の制限」と書く塊は docs の節か台帳の Accepted を名指しし、「保守側」は「保守側（判断）」の形で書く。製品の誤りは作らない形の宣言の Pending に書く**：製品の誤りを既知の乖離と書くと、修正の区切りが正しい振る舞いと読んで見落とす。→ `tests/QuickER.Tests/TestSupport/CLAUDE.branch-ledger.md`「テストが書く既知の乖離と保守側の名指し」
