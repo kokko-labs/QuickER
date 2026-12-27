@@ -20,7 +20,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     private IReadOnlyDictionary<Guid, string> _valueObjectKeys = new Dictionary<Guid, string>();
 
     /// <summary>テーブル名・カラム名を C# 識別子へ変換するコンバーター</summary>
-    private readonly CSharpNameConverter _nameConverter = new();
+    private readonly CSharpNameConverter _nameConverter = NameConverter;
 
     /// <summary>
     /// 一意制約の合成名に使う識別子の長さの上限（図の対象 DBMS の上限＝生成コードの <c>[UniqueConstraint(Name = …)]</c> を
@@ -474,7 +474,9 @@ internal sealed partial class CSharpGenerationModelBuilder
                     .. entity
                         .Columns.Where(column => !IsExcludedFromEditModelColumn(column))
                         .SelectMany(column =>
-                            EditModelColumnMemberNames(_nameConverter.ToPropertyName(column.Name))
+                            GeneratedMemberNames.ForEditModelColumn(
+                                _nameConverter.ToPropertyName(column.Name)
+                            )
                         ),
                     .. navigations.Select(navigation => navigation.PropertyName),
                     .. GeneratedFixedMemberNames.EntityAndEditModelMembers,
@@ -1514,10 +1516,10 @@ internal sealed partial class CSharpGenerationModelBuilder
             : null;
 
     /// <summary>列のプロパティ名から、EditModel のバインディング文字列のプロパティ名を導出する</summary>
-    private static string ToBindingPropertyName(string propertyName) => "Binding" + propertyName;
+    internal static string ToBindingPropertyName(string propertyName) => "Binding" + propertyName;
 
     /// <summary>プロパティ名から先頭小文字・アンダースコア始まりのフィールド名を導出する</summary>
-    private static string ToFieldName(string propertyName)
+    internal static string ToFieldName(string propertyName)
     {
         if (string.IsNullOrEmpty(propertyName))
         {

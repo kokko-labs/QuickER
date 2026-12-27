@@ -318,12 +318,6 @@
   <data name="Status_Ready" xml:space="preserve">
     <value>準備完了</value>
   </data>
-  <data name="Status_TableNameRejected" xml:space="preserve">
-    <value>テーブル '{0}' は既にあります（大文字小文字と前後の空白を区別せずに比較します）。テーブル名は変更しませんでした。</value>
-  </data>
-  <data name="Status_ColumnNameRejected" xml:space="preserve">
-    <value>テーブル '{0}' には既に列 '{1}' があります（大文字小文字と前後の空白を区別せずに比較します）。列名は変更しませんでした。</value>
-  </data>
   <data name="KeyMark_LogicalForeignKey_ToolTip" xml:space="preserve">
     <value>DB に作らない外部キー（論理のみ）</value>
   </data>
@@ -336,20 +330,11 @@
   <data name="Status_ColumnNameRefused" xml:space="preserve">
     <value>{0}テーブル '{1}' のカラム '{2}' の名前は変更しませんでした。</value>
   </data>
-  <data name="Status_ConstraintNameRejected" xml:space="preserve">
-    <value>制約名 '{0}' は図の中の主キー・一意制約・外部キーで既に使われています（大文字小文字と前後の空白を区別せずに比較します）。制約名は変更しませんでした。</value>
-  </data>
   <data name="Status_RelationshipColumnPairsRejected" xml:space="preserve">
     <value>同じ表の間のリレーション '{0}' と同じ列ペアになるため、列ペアを変えませんでした（同じ外部キーは 1 回しか定義できません）。</value>
   </data>
   <data name="Status_RelationshipColumnPairsRejectedUnnamed" xml:space="preserve">
     <value>名前の無い論理のリレーション '{0}' → '{1}' と同じ列ペアになるため、列ペアを変えませんでした（同じ外部キーは 1 回しか定義できません）。</value>
-  </data>
-  <data name="Status_NameTooLong" xml:space="preserve">
-    <value>'{0}' は {2} の識別子の上限（{1}）を超えています。短くするまで、DDL の生成と同期はこの名前を断ります。</value>
-  </data>
-  <data name="Status_NameNotRepresentable" xml:space="preserve">
-    <value>'{0}' には基本多言語面の外の文字（絵文字など）が含まれており、{1} は保存できません。その文字を除くまで、DDL の生成と同期はこの名前を断ります。</value>
   </data>
   <data name="Status_RemovedColumnStillReferencedByQueries" xml:space="preserve">
     <value>列 '{0}' が無くなりましたが、名前付きクエリがまだ参照しています：{1}。クエリの定義で直してください。</value>
@@ -536,21 +521,6 @@
   </data>
   <data name="Replace_Preview" xml:space="preserve">
     <value>{0} → {1}</value>
-  </data>
-  <data name="Replace_RefusalEmpty" xml:space="preserve">
-    <value>名前が空になります。</value>
-  </data>
-  <data name="Replace_RefusalEmptyTablePart" xml:space="preserve">
-    <value>名前のスキーマの部分かテーブルの部分が空になります。</value>
-  </data>
-  <data name="Replace_RefusalControlCharacter" xml:space="preserve">
-    <value>名前に改行などの制御文字が入ります。</value>
-  </data>
-  <data name="Replace_RefusalDuplicateTable" xml:space="preserve">
-    <value>「{0}」というテーブルがすでにあります。</value>
-  </data>
-  <data name="Replace_RefusalDuplicateColumn" xml:space="preserve">
-    <value>同じテーブルに「{0}」というカラムがすでにあります。</value>
   </data>
   <data name="Replace_RefusalSameAsSelected" xml:space="preserve">
     <value>「{0}」と同じ名前になります。「{0}」のチェックを外すと選べます。</value>
@@ -1579,23 +1549,11 @@
   <data name="Tool_RelationshipAmbiguous" xml:space="preserve">
     <value>'{0}' → '{1}' のリレーションが複数あります。constraint_name で対象を指定してください。候補: {2}。</value>
   </data>
-  <data name="Tool_RelationshipConstraintNameTaken" xml:space="preserve">
-    <value>制約名 '{0}' はこの図で既に使われています（制約名は外部キー・主キー・一意制約をまたいで、大文字小文字を区別せずに一意である必要があります）。別の名前を指定するか、constraint_name を省いて一意な名前を自動で付けてください。</value>
-  </data>
-  <data name="Tool_UniqueConstraintNameTaken" xml:space="preserve">
-    <value>制約名 '{0}' はこの図で既に使われています（制約名は外部キー・主キー・一意制約をまたいで、大文字小文字を区別せずに一意である必要があります）。別の名前を指定するか、name を省いて一意な名前を自動で付けてください。</value>
-  </data>
-  <data name="Tool_TableNameTaken" xml:space="preserve">
-    <value>テーブル '{0}' は既にあります（テーブル名は大文字小文字を区別せずに一意である必要があります）。</value>
-  </data>
   <data name="Tool_NewTableNameEmpty" xml:space="preserve">
     <value>new_table_name は空にできません。</value>
   </data>
   <data name="Tool_DataTypeEmpty" xml:space="preserve">
     <value>data_type は空にできません。</value>
-  </data>
-  <data name="Tool_ColumnNameTaken" xml:space="preserve">
-    <value>テーブル '{0}' には列 '{1}' が既にあります（列名はテーブルの中で大文字小文字を区別せずに一意である必要があります）。</value>
   </data>
   <data name="Tool_RelationshipTypeInvalid" xml:space="preserve">
     <value>relationship_type '{0}' は無効です。次のいずれかを指定してください: {1}。</value>
@@ -1611,9 +1569,6 @@
   </data>
   <data name="Tool_NoRelationshipPropertiesToChange" xml:space="preserve">
     <value>変更するプロパティが指定されていません。relationship_type・source_columns と target_columns・on_delete・on_update・is_logical・exclude_from_graph_save・new_constraint_name の少なくとも 1 つを指定してください。</value>
-  </data>
-  <data name="Tool_RelationshipNewConstraintNameTaken" xml:space="preserve">
-    <value>制約名 '{0}' はこの図で既に使われています（制約名は外部キー・主キー・一意制約をまたいで、大文字小文字を区別せずに一意でなければなりません）。別の名前にするか、new_constraint_name に空文字を渡して保存された名前を外してください。</value>
   </data>
   <data name="Tool_RelationshipUpdated" xml:space="preserve">
     <value>'{0}' → '{1}' のリレーションの {2} を更新しました（制約名: {3}、列ペア: {4}）。</value>
@@ -1705,5 +1660,8 @@
 
 すでに開いている QuickER のウィンドウに切り替えるか、それを閉じてから QuickER を起動し直してください。</value>
     <comment>権限の違うインスタンスが起動中のときに、2 つ目の起動で出すメッセージ</comment>
+  </data>
+  <data name="Status_ConstraintNameRefused" xml:space="preserve">
+    <value>{0}制約名は変更しませんでした。</value>
   </data>
 </root>

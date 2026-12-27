@@ -86,7 +86,7 @@ public class MainViewModelTests
         vm.Relationships[0].Source.Should().Be(a);
         vm.Relationships[0].Target.Should().Be(b);
         vm.Relationships[0].Type.Should().Be(RelationshipType.OneToMany);
-        vm.Relationships[0].ConstraintName.Should().Be("FK_NewTable_NewTable");
+        vm.Relationships[0].ConstraintName.Should().Be("FK_NewTable2_NewTable");
     }
 
     /// <summary>同じエンティティを 2 回クリックすると自己参照リレーションが追加されることを検証する</summary>
@@ -363,7 +363,7 @@ public class MainViewModelTests
 
         vm.SelectedEntity.Columns.Select(column => column.Name)
             .Should()
-            .Equal("Id", "Code", "Code", "UpdatedAt");
+            .Equal("Id", "Code", "Code_Copy", "UpdatedAt");
         vm.SelectedColumn.Should().Be(vm.SelectedEntity.Columns[2]);
         vm.SelectedColumn.Should().NotBeSameAs(original);
         vm.SelectedColumn!.Id.Should().NotBe(original.Id);

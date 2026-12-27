@@ -11,6 +11,7 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
 - 列の型・EF Core に教える型・DB が値を作る列（行バージョン・計算列・採番列）・マルチターゲット・値オブジェクトの型・列と表のメタ属性・主キーの NULL 許容を直す：`src/QuickER.CodeGen.CSharp/CLAUDE.columns.md` → 型マッパーは `src/QuickER.Provider/CLAUDE.type-notation.md` と各方言の CLAUDE.md、実行時の書き込みは `src/QuickER.Runtime/CLAUDE.crud.md`
 - 生成のオプション・ファイルの分け方・層別フォルダ・名前空間・出力先・ランタイムのパッケージ・リモートの契約・QuickER 版と EF Core の出し分け・ヘッダーを直す：`src/QuickER.CodeGen.CSharp/CLAUDE.output.md` → パッケージの依存と公開 API 面は `src/QuickER.Runtime/CLAUDE.md`、リモートの振る舞いは `src/QuickER.Runtime.AspNetCore/CLAUDE.md`、画面のオプションは `src/QuickER.CodeGen.UI/CLAUDE.md`
 - 型名・メンバー名・ナビゲーション名・ぶつかりの診断・文字列リテラルと XmlDoc のエスケープを直す：`src/QuickER.CodeGen.CSharp/CLAUDE.names.md` → 基底のメンバーと同じ名前は `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/CLAUDE.md`「基底のメンバーと同じ名前の宣言」、名前に置けない文字は `src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」
+- 入力した名前を断る判定（画面の名前の欄・置換・ツールが通す一覧）を直す：`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md` → 生成が断る側は `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`、方言の上限は `src/QuickER.Dialects/CLAUDE.md`、制約名は `src/QuickER.Model/CLAUDE.md`「制約名の組み立て（ConstraintNames）」
 - EditModel・Mapper・列のインターフェイス・インメモリのシード値・GuidKey の長さを直す：`src/QuickER.CodeGen.CSharp/CLAUDE.edit-model.md` → 実行時の EditModel は `src/QuickER.Runtime/CLAUDE.edit-model.md`、値オブジェクトは `src/QuickER.Runtime/CLAUDE.value-objects.md`、インメモリのストアは `src/QuickER.Runtime.InMemory/CLAUDE.md`
 - 同期の対象の表・グラフ保存が辿る子・論理の制約の印・参照チェックの外部キーを直す：`src/QuickER.CodeGen.CSharp/CLAUDE.relations.md` → 同期の生成は `src/QuickER.Runtime.Sync/CLAUDE.md`、グラフ保存の実行時は `src/QuickER.Runtime/CLAUDE.graph-save.md`、図の印は `src/QuickER.Model/CLAUDE.md`
 - 名前付きクエリを直す：`src/QuickER.CodeGen.CSharp/Queries/CLAUDE.md` の「読む順」
@@ -137,6 +138,12 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
 
 #### 型名のぶつかりを生成時に止める
 - **テーブル・列から決まる型名のぶつかりは `GeneratedTypeNames.Analyze` が名指しで止める（型名は Ordinal・ルート名だけ大小無視。表から作る名前は、総称型しか無い固定の名前とは重なってよい）**：→ `src/QuickER.CodeGen.CSharp/CLAUDE.names.md`「型名のぶつかりを生成時に止める」
+
+#### 名前の入力の判定
+- **手で入力した名前を受け付けるかは `NameInputRules` だけが決め、対象 DBMS と生成の設定に依らず、入力した名前が関わる理由だけを返す**：入口ごとに写すと画面とツールで断る名前が割れ、関わらない理由まで返すと、取り込んだ図の表を 1 つも直せない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「名前の入力の判定（NameInputRules）」
+- **生成クラスのメンバー名の列挙は `GeneratedMemberNames` の 1 か所で、生成器の検査と名前の入力の判定が通す（入力の判定は条件つきのメンバーを全部「あり」とみなす）**：写すとテンプレートへメンバーを足したときに片方だけが取り残され、入力で通した名前を生成が断る。→ `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「図のぶつかりの集め方（GeneratedNameConflicts）」
+- **名前を入力する入口（画面の欄 4 つ・検索の置換・ツールの引数 6 つ）はどれも同じ判定を通して同じ理由・同じ文で断り、判定を通さない `Apply*` を呼ぶのは理由つきの一覧だけ**：入口を足して通し忘れると、そこからだけ使えない名前が図へ入る。→ `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「入口」
+- **リレーションの操作が起こす名前のぶつかりは断らず、その操作で新しくできたものだけを知らせる**：前からあったものまで知らせると、取り込んだ図の編集のたびに同じ文が出て、新しいぶつかりが埋もれる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「リレーションが起こすぶつかりの知らせ（RelationshipNameNotes）」
 
 #### docs の生成が断る名前の表
 - **docs の「生成が断る名前」の 2 つの表は、名前を置いた図を生成へ流して出た診断と一致し、断る条件（同期・一意制約・子テーブルなど）も同じ**：断る名前か条件を変えて表を直さないと、使える名前を避けさせるか、使えない名前を付けさせる。→ `tests/QuickER.Tests/Docs/CLAUDE.md`「docs の生成が断る名前の表」

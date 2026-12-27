@@ -29,11 +29,10 @@ public class ReplaceNamesDialogTests
             );
             var viewModel = new ReplaceNamesDialogViewModel(
                 [entity],
-                [],
+                new ErDiagram { Entities = { entity.ToModel() } },
                 "Id",
                 "Key",
-                false,
-                (_, _) => null
+                false
             );
             var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
                 new ReplaceNamesDialog(viewModel)
@@ -75,11 +74,10 @@ public class ReplaceNamesDialogTests
                 new ReplaceNamesDialog(
                     new ReplaceNamesDialogViewModel(
                         [new EntityViewModel(entity)],
-                        [],
+                        new ErDiagram { Entities = { entity } },
                         "Id",
                         "Key",
-                        false,
-                        (_, _) => null
+                        false
                     )
                 )
             );
@@ -113,11 +111,10 @@ public class ReplaceNamesDialogTests
             );
             var viewModel = new ReplaceNamesDialogViewModel(
                 [new EntityViewModel(entity)],
-                [],
+                new ErDiagram { Entities = { entity } },
                 "Id",
                 "Key",
-                false,
-                (_, _) => null
+                false
             );
             var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
                 new ReplaceNamesDialog(viewModel)

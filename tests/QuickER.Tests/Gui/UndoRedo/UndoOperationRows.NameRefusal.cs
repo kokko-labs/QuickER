@@ -4,6 +4,7 @@ using QuickER.Resources;
 using QuickER.Tests.TestDoubles;
 using QuickER.UndoRedo;
 using QuickER.ViewModels;
+using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 
 namespace QuickER.Tests.Gui.UndoRedo;
 
@@ -11,7 +12,7 @@ internal static partial class UndoOperationRows
 {
     /// <summary>
     /// プロパティパネルと列一覧の名前の欄が置けない名前を断ること（判定は検索の置換・ツールと同じ
-    /// <see cref="NameRefusals.Find"/>）と、前から置けない名前を持つ図の扱い
+    /// <c>NameInputRules</c>）と、前から置けない名前を持つ図の扱い
     /// </summary>
     /// <remarks>入力欄の表示が元の名前へ戻ることは、実ウィンドウの <c>PropertyPanelNameEditTests</c> が見る。</remarks>
     private static IEnumerable<UndoRow> NameRefusalRows()
@@ -19,11 +20,11 @@ internal static partial class UndoOperationRows
         foreach (
             var (id, input, reason) in new[]
             {
-                ("empty", "", Strings.Replace_RefusalEmpty),
-                ("spaces", "   ", Strings.Replace_RefusalEmpty),
-                ("empty-table-part", "dbo.", Strings.Replace_RefusalEmptyTablePart),
-                ("empty-schema-part", ".T", Strings.Replace_RefusalEmptyTablePart),
-                ("control-character", "a\nb", Strings.Replace_RefusalControlCharacter),
+                ("empty", "", CodeGenStrings.NameInput_Empty),
+                ("spaces", "   ", CodeGenStrings.NameInput_Empty),
+                ("empty-table-part", "dbo.", CodeGenStrings.NameInput_EmptyTablePart),
+                ("empty-schema-part", ".T", CodeGenStrings.NameInput_EmptyTablePart),
+                ("control-character", "a\nb", CodeGenStrings.NameInput_ControlCharacter),
             }
         )
         {
@@ -53,9 +54,9 @@ internal static partial class UndoOperationRows
         foreach (
             var (id, input, reason) in new[]
             {
-                ("empty", "", Strings.Replace_RefusalEmpty),
-                ("spaces", "   ", Strings.Replace_RefusalEmpty),
-                ("control-character", "a\nb", Strings.Replace_RefusalControlCharacter),
+                ("empty", "", CodeGenStrings.NameInput_Empty),
+                ("spaces", "   ", CodeGenStrings.NameInput_Empty),
+                ("control-character", "a\nb", CodeGenStrings.NameInput_ControlCharacter),
             }
         )
         {

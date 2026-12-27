@@ -7,6 +7,7 @@ using QuickER.Model;
 using QuickER.Resources;
 using QuickER.ViewModels;
 using static QuickER.Tests.TestSupport.WpfApplicationTestSupport;
+using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 
 namespace QuickER.Tests.Gui.Views;
 
@@ -56,7 +57,7 @@ public class PropertyPanelNameEditTests
     [Theory(
         DisplayName = "テーブル名欄: 同じ名前のテーブルがある名前と置けない名前は書き換えず、欄を元に戻して通知する"
     )]
-    [InlineData("  orders ", "'Orders'")]
+    [InlineData("  orders ", "Orders")]
     [InlineData("", null)]
     [InlineData("   ", null)]
     [InlineData("dbo.", null)]
@@ -80,8 +81,9 @@ public class PropertyPanelNameEditTests
                 tableNameBox.Text.Should().Be("Items", "断ったら入力欄は元の名前へ戻る");
                 vm.StatusMessage.Should()
                     .Contain(
-                        duplicate
-                            ?? string.Format(Strings.Status_TableNameRefused, string.Empty).Trim(),
+                        duplicate is null
+                            ? string.Format(Strings.Status_TableNameRefused, string.Empty).Trim()
+                            : string.Format(CodeGenStrings.NameInput_DuplicateTable, duplicate),
                         "どのテーブルと重複したか、変更しなかったことを知らせる"
                     );
                 vm.UndoRedo.CanUndo.Should().BeFalse("断った書き換えは履歴に残さない");
@@ -124,7 +126,7 @@ public class PropertyPanelNameEditTests
                     .Be(
                         string.Format(
                             Strings.Status_ColumnNameRefused,
-                            Strings.Replace_RefusalEmpty,
+                            CodeGenStrings.NameInput_Empty,
                             "Items",
                             "Id"
                         )

@@ -18,13 +18,15 @@ namespace QuickER.Tests.Integration.Dialects;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 図は MCP のツールで作る（<see cref="NameFuzzDiagrams.BuildForRole"/>＝ツールが受け付けた名前だけが図に入る）。
+/// 図はモデルを直に組む（<see cref="NameFuzzDiagrams.BuildForRole"/>＝DB から取り込んだ名前と同じ扱い。手で入力すると断られる名前も
+/// 流す）。
 /// 名前 1 つ × 置き場所 1 つごとに DB を空にして流すので、失敗はその名前とその置き場所へ帰着する。
 /// 結果は既知の失敗の一覧（<see cref="NameFuzzKnownFailures"/>）と厳密に照合する。
 /// </para>
 /// <para>
 /// 設計上の制約として流さない組（ドットを含むテーブル名・Oracle の二重引用符）は <see cref="NameFuzzDdlRoundTripNotGenerated"/> に
-/// 理由つきで宣言する（判定は <see cref="IsOutOfDesign"/>）。
+/// 理由つきで宣言する（判定は <see cref="OutOfDesign"/>）。宣言した形が 1 つも出ない・宣言の無い形で飛ばす、のどちらも赤にし、
+/// それ以外の名前は全部流す。
 /// </para>
 /// <para>
 /// 方言の識別子の長さの上限を超える名前と、方言が表せない文字を含む名前（MySQL の BMP の外の文字＝MySQL は断らずに黙って
@@ -69,9 +71,14 @@ public abstract class NameFuzzDdlRoundTripTestsBase
     /// <summary>取込の接続文字列</summary>
     protected abstract string ConnectionString { get; }
 
-    /// <summary>その方言では設計上置けない名前か（理由は <see cref="NameFuzzDdlRoundTripNotGenerated"/>）</summary>
-    protected virtual bool IsOutOfDesign(string name, NameRole role) =>
-        role == NameRole.Table && name.Contains('.');
+    /// <summary>
+    /// その方言では設計上置けない名前なら、<see cref="NameFuzzDdlRoundTripNotGenerated"/> の形の Id（置ける名前は null）
+    /// </summary>
+    protected virtual string? OutOfDesign(string name, NameRole role) =>
+        role == NameRole.Table && name.Contains('.') ? "dotted-table-names" : null;
+
+    /// <summary>この方言で <see cref="OutOfDesign"/> が返すはずの形の Id の全部</summary>
+    protected virtual IReadOnlyList<string> DeclaredOutOfDesign => ["dotted-table-names"];
 
     [Fact(
         DisplayName = "[Integration] 名前の総当たり: DDL を適用して取り込み直すと図との差分が空になる"
@@ -94,8 +101,10 @@ public abstract class NameFuzzDdlRoundTripTestsBase
         // 網羅の名前（NameFuzzDiagrams.CoverageNames）は、性質が宣言どおり（Plain）で、どの置き場所でも図に入らなければならない
         // （飛ばされたら名前と置き場所を名指しして赤にする）
         var coverageProblems = new List<string>();
+        var names = NameFuzzDiagrams.NamesForRun(plan);
+        var outOfDesign = new List<string>();
 
-        foreach (var name in NameFuzzDiagrams.NamesForRun(plan))
+        foreach (var name in names)
         {
             var coverageName = NameFuzzDiagrams.CoverageNames.Contains(name);
 
@@ -108,11 +117,10 @@ public abstract class NameFuzzDdlRoundTripTestsBase
 
             foreach (var role in Enum.GetValues<NameRole>())
             {
-                if (
-                    IsOutOfDesign(name, role)
-                    || NameFuzzDiagrams.BuildForRole(dialect, name, role) is not { } diagram
-                )
+                if (OutOfDesign(name, role) is { } shapeId)
                 {
+                    outOfDesign.Add(shapeId);
+
                     if (coverageName)
                     {
                         coverageProblems.Add(
@@ -136,7 +144,7 @@ public abstract class NameFuzzDdlRoundTripTestsBase
                     ledger,
                     $"ddl:{dialect}:{role}",
                     NameFuzzDiagrams.Classify(name),
-                    diagram,
+                    NameFuzzDiagrams.BuildForRole(dialect, name, role),
                     $"[{NameFuzz.Describe(name)}]",
                     role == NameRole.Table ? Limit.AcceptsTableName(name) : Limit.Accepts(name),
                     ct
@@ -147,17 +155,12 @@ public abstract class NameFuzzDdlRoundTripTestsBase
         // 長さの上限の後ろでだけ違う 2 つの名前（DB が上限で切り詰めると同じ名前になる）
         foreach (var (first, second, shape) in NameFuzzDiagrams.LongPairs)
         {
-            if (NameFuzzDiagrams.BuildTables(dialect, first, second) is not { } diagram)
-            {
-                continue;
-            }
-
             executed++;
             await RoundTripAsync(
                 ledger,
                 $"ddl:{dialect}:LongPair",
                 shape,
-                diagram,
+                NameFuzzDiagrams.BuildTables(dialect, first, second),
                 $"[{NameFuzz.Describe(first)}] / [{NameFuzz.Describe(second)}]",
                 Limit.AcceptsTableName(first) && Limit.AcceptsTableName(second),
                 ct
@@ -167,14 +170,10 @@ public abstract class NameFuzzDdlRoundTripTestsBase
         // 既定名・合成名を上限で縮めさせる形（名前の無い制約の既定名・同じ親子の 2 本目・縮めた後の番号）。縮めた名前が上限の内で
         // 互いに違い、DB が切り詰めないことを、適用と取り込み直しの差分で確かめる。形が上限を超えない名前になっていたら
         // （空振り）、形と名前を名指しして赤にする
-        foreach (var (shape, diagram, shortened) in NameFuzzDiagrams.DerivedNameCases(dialect))
-        {
-            if (diagram is null)
-            {
-                coverageProblems.Add($"derived-name shape {shape} was not built on {dialect}");
-                continue;
-            }
+        var derivedNameCases = NameFuzzDiagrams.DerivedNameCases(dialect);
 
+        foreach (var (shape, diagram, shortened) in derivedNameCases)
+        {
             if (!Limit.IsUnlimited)
             {
                 coverageProblems.AddRange(
@@ -205,12 +204,20 @@ public abstract class NameFuzzDdlRoundTripTestsBase
         coverageReport.WriteSummary();
         coverageReport.WriteGapUsage(NameFuzzDdlRoundTripDimensions.Gaps, dialect);
 
-        // 図を作れずに流れなかった組ばかりで緑にならないよう、代表の名前の半分以上 × 置き場所の数は流す
+        // 設計上置けないと宣言した形のほかに、流さない名前は無い
         CoverageGuard.AtLeast(
             $"{dialect}: 流したケース",
             executed,
-            NameFuzzDiagrams.Representative.Count / 2 * Enum.GetValues<NameRole>().Length
+            names.Count * Enum.GetValues<NameRole>().Length
+                - outOfDesign.Count
+                + NameFuzzDiagrams.LongPairs.Count
+                + derivedNameCases.Count
         );
+        outOfDesign.Distinct().Should().BeEquivalentTo(DeclaredOutOfDesign);
+        NameFuzzDdlRoundTripNotGenerated
+            .Declaration.Shapes.Select(shape => shape.Id)
+            .Should()
+            .Contain(DeclaredOutOfDesign);
         ledger.AssertMatchesKnown($"ddl:{dialect}:");
         coverageProblems.Should().BeEmpty();
 
@@ -420,6 +427,9 @@ public sealed class OracleNameFuzzDdlRoundTripIntegrationTests(OracleContainerFi
     protected override string ConnectionString => fixture.ConnectionString;
 
     /// <summary>Oracle の識別子は二重引用符を含められない</summary>
-    protected override bool IsOutOfDesign(string name, NameRole role) =>
-        base.IsOutOfDesign(name, role) || name.Contains('"');
+    protected override string? OutOfDesign(string name, NameRole role) =>
+        base.OutOfDesign(name, role) ?? (name.Contains('"') ? "oracle-double-quote" : null);
+
+    protected override IReadOnlyList<string> DeclaredOutOfDesign =>
+        [.. base.DeclaredOutOfDesign, "oracle-double-quote"];
 }

@@ -119,10 +119,10 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **図に保存する名前の同一性は `SchemaNames`（Model）だけが決める（前後の空白を除き `OrdinalIgnoreCase`）**：入口ごとに比較や `Trim`・`ToLowerInvariant` で書くと、Unicode の特殊な文字で表・列の組と答えが割れる。→ `src/QuickER.Model/CLAUDE.md`「名前の同一性（SchemaNames）」
 - **制約名の安全化と名前の無い制約の既定名は `ConstraintNames` だけで組む**：写すと前後に空白のあるテーブル名で DDL と同期の制約名が食い違い、存在しない制約を外そうとして失敗する。→ `src/QuickER.Model/CLAUDE.md`「制約名の組み立て（ConstraintNames）」
 - **既定の制約名は識別子の長さの上限に収め、上限は省略できない引数で受ける（経路は 2 つだけ）**：省略可能にすると黙って縮めない呼び出しが残り、DDL の適用が断られるか PostgreSQL で別の名前に切り詰められる。→ `src/QuickER.Model/CLAUDE.md`「識別子の長さの上限」
-- **表の複製・貼り付け（`MainViewModel.CreateEntityCopy`）は、写した一意制約の名前が図の制約名とぶつかるときだけ名前を外し、GUI の一意制約名とリレーションの制約名の欄はツールと同じ判定（`ConstraintNames.IsTaken`・`IsForeignKeyNameTaken`）で重複を断る**：写したまま・素通しすると DDL に同じ制約名が 2 回出て、SQL Server・PostgreSQL・Oracle で断られる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
+- **表の複製・貼り付け（`MainViewModel.CreateEntityCopy`）と列の貼り付けは、写しの名前を使える名前へ直して必ず通し、写した一意制約の名前は図の制約名とぶつかるときだけ外す**：断ると取り込んだ図の表を複製できず、写したまま通すと DDL に同じ制約名が 2 回出て、SQL Server・PostgreSQL・Oracle で断られる。→ `src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」
 - **図の名前・型の表記に置けない文字の判定は Model の `NameControlCharacters` だけが持ち、DDL・同期の入口・C# 生成の診断とリテラルのエスケープ・ツールの入口が通す**：写しが割れると 1 か所だけ集合が変わり、ツールが改行入りの名前を図へ入れて DDL・生成の入口で初めて断られる。→ `src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」
-- **名前を受け付けない理由（空・`dbo.` のような片側が空・置けない文字）の判定は `NameRefusals` だけが持ち、名前の欄・検索の置換・両ホストの追加と改名が通す**：写すと、画面で断る名前をツールが図へ入れるか、内蔵チャットが断られた改名を「更新した」と答える。→ `src/QuickER.Model/CLAUDE.md`「名前を受け付けない理由（NameRefusals）」
-- **名前の入力・ツール・方言切替は、受け付けない名前を入口と同じ判定（`DescribeViolation`）で知らせる**：判定を写すと入口ごとに食い違う。→ `src/QuickER.Model/CLAUDE.md`「名前の上限の通知（NameLimitNotes）」
+- **手で入力した名前を受け付けるか（空・長さ・使えない文字・重なり・生成する C# の名前）は、画面の欄・検索の置換・両ホストのツールのどれも `NameInputRules` の 1 つの一覧で決め、対象 DBMS と生成の設定に依らない**：入口ごとに判定すると、画面で断る名前をツールが図へ入れるか、後から DBMS や設定を変えたときに入力で通した名前が使えなくなる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「名前の入力の判定（NameInputRules）」
+- **リレーションを引く・消す・変える操作で生成が断る名前のぶつかりができたら、断らずに、その操作で新しくできたものだけを画面と両ツールホストで知らせる**：黙って通すと、生成して初めて分かり、どの操作のせいか分からない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「リレーションが起こすぶつかりの知らせ（RelationshipNameNotes）」
 
 ### モデル
 

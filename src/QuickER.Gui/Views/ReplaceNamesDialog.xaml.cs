@@ -73,7 +73,7 @@ public partial class ReplaceNamesDialog : Window
             return;
         }
 
-        ReplaceNamesDialogViewModel.Toggle([
+        ((ReplaceNamesDialogViewModel)DataContext).Toggle([
             .. RowsListView.SelectedItems.Cast<ReplaceNamesRowViewModel>(),
         ]);
         e.Handled = true;

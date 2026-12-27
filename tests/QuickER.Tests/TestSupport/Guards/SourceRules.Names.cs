@@ -168,6 +168,57 @@ internal static partial class SourceRules
                     "参照チェックが数える外部キーの集合の正本そのもの"
                 )
             ),
+            // 図の ViewModel の名前を検査なしで当てる関数（ApplyTableName・ApplyName・ApplyConstraintName）を呼ぶのは、検査を済ませた
+            // 設定口・履歴の往復・先に全部の名前を検査した一括の改名とツールだけ。ほかの入口が呼ぶと、使えない名前が図に入る。
+            // 呼び出しの形に依らず、含むメンバーの名前で数える
+            SourceRule.Forbid(
+                "view-model-name-apply-calls",
+                "図の名前は検査を通す設定口（TableName・Name・ConstraintName）へ代入し、検査なしの Apply* を呼ばない",
+                ExceptGenerated(SourceScope.Under("src")),
+                GuardFinder.Nodes(DescribeNameApplyCall),
+                new GuardKnown(
+                    "src/QuickER.Gui/ViewModels/EntityViewModel.cs",
+                    "TableName",
+                    1,
+                    "検査を済ませた設定口そのもの"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Gui/ViewModels/ColumnViewModel.cs",
+                    "Name",
+                    1,
+                    "検査を済ませた設定口そのもの"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Gui/ViewModels/UniqueConstraintViewModel.cs",
+                    "Name",
+                    1,
+                    "検査を済ませた設定口そのもの"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Gui/ViewModels/RelationshipViewModel.cs",
+                    "ConstraintName",
+                    1,
+                    "検査を済ませた設定口そのもの"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Gui/UndoRedo/DiagramChangeTracker.cs",
+                    "",
+                    4,
+                    "元に戻す・やり直すの適用（履歴の往復は検査の対象外）"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Gui/UndoRedo/RenameElementsCommand.cs",
+                    "Apply",
+                    2,
+                    "一括の改名。一覧が選んだ名前の全部を先に検査している"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Gui/ViewModels/MainViewModel.cs",
+                    "ApplyUniqueConstraintRedefinition",
+                    1,
+                    "内蔵チャットのツールの定義し直し。ツールが当てる前に検査している"
+                )
+            ),
             // 意味モデル（QuickER.Model）は方言名から識別子の上限を引かない（上限は呼び出し側が引数で渡す）。
             // 構文木で IdentifierLengthLimits という名前の参照を数える（コメント・XmlDoc の中の言及は数えない）
             SourceRule.Forbid(
@@ -308,10 +359,28 @@ internal static partial class SourceRules
                     "例外 3: 生成する C# の識別子＝大文字小文字だけ違う型名の組（警告。綴りは言語が区別するので止めない）"
                 ),
                 new(
-                    "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.MemberNames.cs",
-                    "varspellings=group.Select(member=>member.Name).Distinct(StringComparer.Ordinal).ToList();",
+                    "src/QuickER.CodeGen.CSharp/GeneratedMemberNames.cs",
+                    "publicstaticIReadOnlyList<(IReadOnlyList<string>Spellings,IReadOnlyList<TOrigin>Origins)>F",
                     1,
                     "例外 3: 生成する C# の識別子＝JSON の規則（大小無視）でまとめたメンバー名の綴りを数える（綴りが 2 つ以上ならエラー）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/GeneratedMemberNames.cs",
+                    "publicstaticIReadOnlyList<(stringName,IReadOnlyList<TOrigin>Origins)>FindDuplicates<TOrigi",
+                    1,
+                    "例外 3: 生成する C# の識別子＝1 つのクラスのメンバー名の重なり（宣言は、言語が区別する綴りでぶつかる）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/GeneratedNameConflicts.cs",
+                    "publicboolIsSameAs(GeneratedNameConflictother)=>Kind==other.Kind&&ScopeId==other.ScopeId&&",
+                    1,
+                    "例外 3: 生成する C# の識別子＝変えた名前を除く前と後の図で、同じぶつかりかを比べる（ぶつかった識別子の綴り）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/NameInputRules.cs",
+                    "boolIsSameColumnName(GeneratedNameOriginorigin)=>isColumn&&origin.Kind==GeneratedNameOrigi",
+                    1,
+                    "例外 3: 生成する C# の識別子＝同じ綴りの列は表をまたいで 1 つの値オブジェクトの型を共有するので、綴りまで一致する列を相手から外す"
                 ),
                 new(
                     "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.NavigationNames.cs",
@@ -1053,6 +1122,12 @@ internal static partial class SourceRules
     private static string? DescribeSynthesizeNameCall(SyntaxNode node) =>
         DescribeCallOf(node, "SynthesizeName");
 
+    /// <summary>図の名前を検査なしで当てる関数の呼び出しなら、含むメンバー（メソッド・プロパティ）の名前</summary>
+    private static string? DescribeNameApplyCall(SyntaxNode node) =>
+        DescribeCallOf(node, "ApplyTableName")
+        ?? DescribeCallOf(node, "ApplyName")
+        ?? DescribeCallOf(node, "ApplyConstraintName");
+
     /// <summary>呼ばれる名前が <c>DefinesForeignKey</c> の呼び出しなら、含むメンバー（メソッド・プロパティ）の名前</summary>
     private static string? DescribeDefinesForeignKeyCall(SyntaxNode node) =>
         DescribeCallOf(node, "DefinesForeignKey");
@@ -1065,6 +1140,7 @@ internal static partial class SourceRules
         && invocation.Expression switch
         {
             MemberAccessExpressionSyntax member => member.Name.Identifier.ValueText,
+            MemberBindingExpressionSyntax binding => binding.Name.Identifier.ValueText,
             IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
             _ => null,
         } == methodName

@@ -1,4 +1,6 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 using QuickER.Resources;
@@ -123,11 +125,7 @@ public partial class MainViewModel
         var replacedEnd = ReplaceAt(match).ReplacedEnd;
 
         // 名前を変えると条件が追従するので、知らせる文は変える前に組む
-        var editNote = DescribeNameEdit(
-            rename.NewName,
-            rename.Column is null,
-            rename.Column is null ? null : rename
-        );
+        var editNote = rename.Column is null ? null : DescribeColumnRename(rename);
 
         _isReplacingMatch = true;
 
@@ -171,11 +169,10 @@ public partial class MainViewModel
         var revision = DiagramRevision;
         var dialog = new ReplaceNamesDialogViewModel(
             Entities,
-            Queries,
+            ToDiagramModel(),
             query,
             TrimmedReplacement,
-            _isSearchCaseSensitive,
-            DescribeNameLimitViolation
+            _isSearchCaseSensitive
         );
 
         if (dialog.Rows.Count == 0)
@@ -260,31 +257,16 @@ public partial class MainViewModel
     /// <summary>1 件の改名を図に置けない理由（置けるなら null）</summary>
     private string? FindReplacementProblem(ElementRename rename)
     {
-        var isTable = rename.Column is null;
+        var elementId = rename.Column?.Id ?? rename.Entity.Id;
 
-        if (NameRefusals.Find(rename.OldName, rename.NewName, isTable) is { } refusal)
-        {
-            return ReplaceNamesDialogViewModel.Describe(refusal);
-        }
-
-        var clash = rename.Column is { } column
-            ? rename
-                .Entity.Columns.FirstOrDefault(other =>
-                    other != column && SchemaNames.AreSame(other.Name, rename.NewName)
-                )
-                ?.Name
-            : Entities
-                .FirstOrDefault(other =>
-                    other != rename.Entity && SchemaNames.AreSame(other.TableName, rename.NewName)
-                )
-                ?.TableName;
-
-        return clash is null ? null : ReplaceNamesDialogViewModel.DescribeDuplicate(clash, isTable);
+        return FindNameRefusal(elementId, SchemaNames.ToStoredForm(rename.NewName)) is { } refusal
+            ? NameInputMessages.Describe(refusal, CultureInfo.CurrentUICulture)
+            : null;
     }
 
     /// <summary>1 件の改名の後、古い名前が残った箇所をステータスバーで知らせる</summary>
     /// <param name="rename">当てた改名</param>
-    /// <param name="editNote">名前の確定で先に知らせた文（<see cref="DescribeNameEdit"/>。無ければ null）</param>
+    /// <param name="editNote">名前の確定で先に知らせた文（<see cref="DescribeColumnRename"/>。無ければ null）</param>
     private void NotifyLeftoversInStatus(ElementRename rename, string? editNote)
     {
         var leftovers = RenameLeftovers.Find([rename], ToDiagramModel());

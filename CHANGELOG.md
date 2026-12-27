@@ -26,6 +26,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **"DB Schema Sync" on SQL Server and PostgreSQL now always creates a table without a schema in `dbo` or `public`** — It used to go to the default schema of the connecting user. You need permission to create tables in `dbo` or `public`, which ordinary users do not have by default in a database created on PostgreSQL 15 or later (DDL generation is unchanged)
 
+#### Diagram editing
+
+- **A name you cannot use is refused as you enter it** — Whatever the target DB and generation settings are, the properties panel, AI chat and MCP refuse a name longer than 63 bytes (21 characters in Japanese) and a name C# generation refuses, such as `row_state` ([list of refused names](docs/er-editor.md#names-the-diagram-refuses)). Imported names and names in saved diagrams keep working
+
 ### Added
 
 #### Generated code
@@ -44,6 +48,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **The search can match case** — Turn it on with "Aa" in the search box
 - **The left panel lists the tables and relationships on the diagram** — Click a row to select the element and jump to it, and filter by name, description or constraint name. You can also resize the left panel by dragging, and its width and open tab come back on the next launch
 - **The right property panel keeps its width on the next launch** — Before, it went back to its original width at every launch
+- **You are told when changing a relationship makes names clash so that C# generation would refuse them** — The change goes through, and the clash is shown on the status bar or in the result of the AI chat or MCP tool
 
 #### DB sync & DDL
 
@@ -72,14 +77,12 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 - **The search counts each place that matches** — A name that contains the text twice now gives two matches, and the candidates show the matched part in bold
 - **"Tree" auto-arrange now puts parent tables above their children** — Where relationships form a cycle, one line points the other way, and tables with no relationships come last. Running it on an existing diagram gives a different arrangement from before, and relationship lines may cross more often
-- **The properties panel refuses an empty name, and a table name with an empty part before or after its first `.`, such as `dbo.`** — The name goes back to what it was, and the status bar gives the reason. A diagram that already has such a name still opens as before
 - **Renaming a column tells you when query conditions still had that name from a column that no longer exists** — Those conditions refer to the renamed column from then on, and the new name is accepted. Replacing names from the search reports it too
 - **The UI and error messages now call the tables on a diagram "tables"** — "Entity" remains the name of the generated C# classes. The MCP tool `list_queries` lists queries whose table is not on the diagram under `(unknown table)`
 
 #### AI chat & mock generation
 
 - **Three of the suggested AI models move to a newer generation** — OpenAI and Codex list `gpt-6.3-astra`, and Claude with an API key lists `claude-opus-5-6` and `claude-sonnet-5-6` (the default). You can still type the name of a model that left the list, and a model you saved for Codex stays as it is
-- **`add_entity` and `set_entity_property` refuse a table name with an empty part before or after its first `.`, such as `dbo.`** — A refused call doesn't change the memo or the description given with it either
 - **Some of the new models come with conditions set by their providers** — `gpt-6.3-astra` in the Codex CLI signed in with ChatGPT needs CLI version 0.177.1 or later. `claude-opus-5-6` requires 30-day data retention, unless your organization is eligible to use it with zero data retention, and the API returns an error for a request that doesn't meet this
 - **AI chat and MCP can now select every relationship without a name, and the results show the names to use next** — The summary gives a name to select logical and many-to-many relationships and those without column pairs. When removing or changing one hands its name over to another relationship, the result says so.
 - **AI chat and MCP now reject column pairs for a many-to-many relationship** — Until now, the call reported success and changed nothing.

@@ -30,7 +30,7 @@
 ### 入口の挙動
 
 - ツール（両ホスト）・DBML / Mermaid / Excel の取込・C# 生成は重複を断り、DB 取込は後着を捨てて警告する。
-- プロパティパネルの VM（`EntityViewModel.TableName` / `ColumnViewModel.Name` / `UniqueConstraintViewModel.Name` / `RelationshipViewModel.ConstraintName`）は重複する書き換えを受け付けず、元の名前へ戻して `NameChangeRejected` で知らせる。制約名の 2 つは図の中のほかの制約名（種類をまたぐ）と比べ、判定はツールと同じ Model の関数（一意制約は `ConstraintNames.IsTaken`・外部キーは `ConstraintNames.IsForeignKeyNameTaken`）。Undo / Redo の適用は `ApplyTableName` / `ApplyName` / `ApplyConstraintName` で検査を通さない（履歴の往復を壊さない）。
+- 手で入力した名前（プロパティパネルの VM の 4 つの名前・検索の置換・ツール）が重なるかは `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`「名前の入力の判定（NameInputRules）」が決める。Undo / Redo の適用は `ApplyTableName` / `ApplyName` / `ApplyConstraintName` で検査を通さない（履歴の往復を壊さない）。
 - 表の複製・貼り付け（`MainViewModel.CreateEntityCopy`）は、写した一意制約の名前が図の制約名（`ConstraintNames.CollectExisting`）とぶつかるときだけ名前を外す（`src/QuickER.Gui/ViewModels/CLAUDE.md`「一意制約の GUI」）。
 - C# リバースは、双方向のナビゲーションの組（端点の表・列の 4 つ組）を表名・列名の索引と同じ `SchemaNames` の規則で組む（`CSharpReverseParser` の `NavigationEndpointsComparer`）。序数で組むと、両側の属性の綴りが大文字小文字だけ違うナビゲーションが 2 本のリレーションになり、同じ外部キーを 2 回作る図ができる。ガード：`FormatRoundTripTests`（規則の行 `csharp-rule-bidirectional-navigations-differing-in-case-are-one-relationship`）。
 - 図のファイルの読込は `SchemaNames` で衝突する名前を断らない。手で編集したファイルは重複を断る入口を通らない。読込で断る案は、開けなくなる仕様変更になるため見送り。
@@ -72,7 +72,7 @@
 ## 名前を受け付けない理由（NameRefusals）
 
 - テーブル名・カラム名を、ほかの名前に依らず受け付けない理由（空・テーブル名の片側が空・置けない文字）の判定は `NameRefusals.Find` だけが持つ。
-- 通す所：プロパティパネルと列一覧の名前の設定口（`EntityViewModel.TableName`・`ColumnViewModel.Name`）、検索の置換（1 件ずつと一括）、ツールの `add_entity` と `set_entity_property` の `new_table_name`（両ホストが `DescribeTableArgument` の英語の 1 文で断る）。
+- 通す所は名前の入力の判定（`NameInputRules`＝`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）だけで、画面の欄・検索の置換・ツールはそれを呼ぶ。
   - ツールの側が先に断らないと、内蔵チャットは設定口が断った名前を「更新した」と答え、同時に渡したメモなどだけが変わる。
 - 前から空だった部分は理由にしない（`dbo.` を `sales.` へは変えられる）。名前を変えない確定は断る文を出さない（設定口が先に除く）。
 - 図のファイルの読込・取込・Undo / Redo は通さない。前からこうした名前を持つ図も開ける。
@@ -89,7 +89,7 @@
 - 外部キーを作らない名前の無い関係（多対多・列ペア 0 件・列を解決できない＝`ConstraintNames.DefinesForeignKey` が偽）は既定名を取らない。DDL はその関係に外部キーを作らないので、取らせると同じ組の本物の外部キーが `FK_{子}_{親}_{列}` へずれ、既定名で作った DB との同期で外部キーの追加と削除が出る。`CollectExisting` も同じ判定で、名前を持つ関係は外部キーを作らなくても予約する。判定は Provider の `ForeignKeyColumnPairResolver` と同じ規則の写しで、一致は `ForeignKeyDefinitionParityTests` が固定する。
 - DDL 2 か所（基底・SQLite）と差分のシグネチャがこの関数を通す。差分は求めた名前を AddForeignKey / AlterForeignKey の `ForeignKeyName` に載せ、同期スクリプト 4 方言と SQLite の再構築は `SyncScriptBuilderHelper.ForeignKeyNameToAdd` でそれを優先する。どれか 1 つでもリレーションの名前から求め直すと、2 本目だけが DDL と違う名前になる（DDL だけ直すと差分が既定名で探して偽の追加・削除を出し続ける）。
 - GUI の手作成・内蔵チャット・MCP のツールもこれを呼ぶので、`dbo.Orders` のようなスキーマ付きの名前でも作成経路で制約名が割れない。
-- 既存の制約名の付け替えがぶつかるかの判定は 2 つ：一意制約は `IsTaken`（`CollectExisting` と同じ名前）、外部キーは `IsForeignKeyNameTaken`（主キー・一意制約の名前と、ほかのリレーションの `ResolveForeignKeyNames` の名前＝名前の無いリレーションも DDL と同じ名前で数える）。どちらも付け替える自分の名前を集合から取り除かず、自分以外から集める（取り除く形だと、同じ名前を持つ別の制約の名前まで消える）。上限は引数で受ける。ガード：`NameIdentityViewModelFuzzTests`（入口 `gui-vm:UniqueConstraintViewModel.Name`・`gui-vm:RelationshipViewModel.ConstraintName`）・`NameIdentityToolFuzzTests`（`set_unique_constraint`）・`ToolScenarioTests`（行 `unique-constraint-set-name-shared-with-another-constraint-fails-sqlserver`＝同じ名前の一意制約が既に 2 つある手書きの図で、片方を同じ名前のまま付け直すと両ホストが断り、空いた名前へは付け直せる）。
+- 制約名と、それを使っている制約の一覧は `CollectHolders`。名前の入力の判定（`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）が、表の名前（主キーの既定名）と制約の名前の両方をこれと比べる。主キーの既定名はほかの制約の名前を避けないので、`Order Items` と `Order_Items` のように安全化で綴りがそろう 2 つの表も重なる。主キーの列の無い表の既定名も返す（後から主キーを付けても、名前は入力し直さない）。`CollectExisting` は主キーの列を持つ表だけを数え、広げない（QuickER が付ける既定名が避ける集合なので、広げると既存の図の制約名がずれる）。ガード：`FixedNameInputTests.Scene_MatchesExpectation`。
 
 ガード：
 
@@ -120,7 +120,7 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - 省略可能にしない。既定値の上限なしで黙って縮めない呼び出しが残り、SQL Server・MySQL・Oracle では DDL の適用が断られ、PostgreSQL では黙って切り詰められて取り込み直すと別の名前になる。
 - 経路 (1)：図へ保存しない名前（DDL・同期スクリプト・差分・同期の計画）は DDL・同期の方言の上限。`DdlGeneratorBase.IdentifierLimit` / `SyncScriptBuilderBase.IdentifierLimit`（抽象で、方言が宣言を忘れるとビルドで止まる）、差分と計画は `SyncDialectCapabilities.IdentifierLengthLimit`。DDL の方言は図の対象 DBMS と食い違い得るので図からは引かない。
 - 経路 (2)：図へ保存する名前（ツール・GUI の手作成の外部キー名・取込と C# リバースの `NameUnnamedForeignKeys`）と、図の名前として見せる合成名（C# 生成の `[UniqueConstraint(Name = …)]`・ツールの要約・プロパティパネルの一意制約名）は図の対象 DBMS の上限（`IdentifierLengthLimits.ForDiagramTarget(TargetDbms)`）。
-  - GUI は `MainViewModel.CurrentIdentifierLimit()`。図を受け取る `CollectExisting` / `IsTaken` / `ResolveForeignKeyNamesById` と `NameLimitNotes.Find` も上限を引数で受ける。Model は方言名から上限を引かない（`SourceRuleTests` の規則 `model-dialect-lookups`＝Model のソースの `IdentifierLengthLimits` の参照を構文木で数える。既知の一覧なし）。
+  - GUI は `MainViewModel.CurrentIdentifierLimit()`。図を受け取る `CollectExisting` / `ResolveForeignKeyNamesById` も上限を引数で受ける。Model は方言名から上限を引かない（`SourceRuleTests` の規則 `model-dialect-lookups`＝Model のソースの `IdentifierLengthLimits` の参照を構文木で数える。既知の一覧なし）。
   - DBML・Mermaid の取込は対象 DBMS を引数で受けて返す図の `TargetDbms` にする。Excel 定義書は宣言が無ければ取込先の図の対象 DBMS。
   - 経路の正本は `ConstraintNames` の XmlDoc。
 - 差分は名前の無い外部キーを、DDL と同じ縮めた既定名だけで live と照合する。長い既定名を縮めずに書いた DDL（以前の版の QuickER）で作った PostgreSQL の外部キー（PostgreSQL が 63 バイトで黙って切り詰めた名前）は同じ外部キーとみなさず、縮めた既定名の外部キーの追加と、切り詰めた名前の外部キーの削除になる（両方を選んで 1 度同期すれば以後は差分が出ない）。PostgreSQL が黙って切り詰めることは DB の事実の宣言 `SyncDialectCapabilities.TruncatesLongIdentifiers` が持ち、差分と同期の計画は読まない。
@@ -135,16 +135,6 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
 - 多バイトの長い名前の既定名：名前の DDL の往復（`Name/DdlRoundTrip`）が、方言ごとに決まった長い名前（`NameFuzzDiagrams.DerivedNameCases`＝乱数なし）で、名前の無い主キー・一意制約・外部キーの既定名、同じ親子の 2 本目の外部キーの既定名、合成名がぶつかって縮めた後に番号が付く名前を上限で縮めさせ、5 方言の実 DB に適用して取り込み直した差分が空であることを確かめる。名前の長さは上限の単位ごとに、縮めた名前の切れ目に端数が出る長さ（PostgreSQL・Oracle は 3 バイトの文字・SQL Server はサロゲートペア）と、番号の形だけはちょうど上限まで埋まる長さ（後ろに番号を足す誤りが上限を超える）を選ぶ。縮めるはずの名前が上限の内なら空振りとして赤。mutation 実証済み（切り詰めの単位を無視する・縮めた後ろに番号を足す）。
 - mutation 実証済み。
 - ガード：`rule:model-dialect-lookups`・`SyncPlanExpectationRows` の行 `diff-long-default-*`。
-
-## 名前の上限の通知（NameLimitNotes）
-
-名前の入力・ツール・方言の切替は、受け付けない名前を入口と同じ判定で知らせる。
-
-- 判定は DDL・同期の入口と同じ `IdentifierLengthLimit.DescribeViolation`。写しを作らない。
-- (1) GUI の名前の確定：`DiagramChangeTracker.NameEdited`（履歴へ積んだ編集でだけ発火。Undo / Redo・一括置換では発火しない。対象はテーブル名・カラム名・外部キー名・一意制約名）を `MainViewModel.OnNameEdited` が受け、図の対象 DBMS の上限で超過なら `NotifyStatus` で警告する（値は受け付ける）。
-- (2) ツールの応答：`NameLimitNotes`（Model）が変更の前後の違反を比べ、その呼び出しで新しく生じたものだけを英語の注意文にする。MCP のツールホストは `Mutate`、内蔵チャットのツールは `ErDiagramDynamicTools.Execute` が同じ関数を通る。
-- (3) 対象 DBMS の切替：`MainViewModel.CollectNamesRejectedBy` が切替先の上限で保存された名前を判定し、型の変換と同じ `ConfirmWarningDetails` に場所と理由つきで全件並べる。これだけでも確認のトリガーになる。
-- ガード：`NameLimitStatusWarningTests`（4 種類の名前・MySQL の表せない文字とファイル名・Undo / Redo と丸ごと置換で警告しない・切替の確認の一覧とキャンセル）・`ToolScenarioTests`（行 `name-limit-*`＝両ホストで 5 つのツールと、以前からの違反を繰り返さないこと）・`NameLimitNotesTests`。mutation 実証済み。
 
 ## 一意制約
 
@@ -176,7 +166,7 @@ QuickER が付ける既定の制約名は識別子の長さの上限に収め、
   - `ResolveForeignKeyNames` は、予約する表の制約名と名前つきの外部キー名を DB の図から集め、名前の無い論理のリレーションに既定名を付けない。論理の制約が既定名・合成名と同じ名前を持っていても、本物は DB の図で解いたのと同じ名前になる。
   - `ResolveUniqueConstraintNames` は、本物の一意制約の保存名と合成名を先に、論理の一意制約の保存名と合成名を後に決める。論理の一意制約の合成名は本物の名前を避けて番号を足す。
   - 崩すと、論理の制約を足しただけで DDL・差分の本物の名前がずれ、DB にある同じ外部キー・一意制約が作り直しの差分になる。
-- ぶつかるかの判定（`CollectExisting`・`IsTaken`・`IsForeignKeyNameTaken`）は論理の制約の名前も数える（図の上では同じ名前の制約を 2 つ持たない）。名前の無い論理のリレーションは既定名を取らないので数えない。
+- ぶつかるかの判定（`CollectExisting`・`CollectHolders`）は論理の制約の名前も数える（図の上では同じ名前の制約を 2 つ持たない）。名前の無い論理のリレーションは既定名を取らないので数えない。
 - 図ファイルには `true` のときだけ書く（`src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」）。複製（`UniqueConstraint.Clone`）は印を写す。
 - 図が論理の制約を持つかは `LogicalConstraints.HasAny`。印を書けない形式（DBML・Mermaid）の欠落の告知が使う（形式ごとの扱いは `src/QuickER.Gui/Services/CLAUDE.md`「論理の制約（Excel 定義書）」と「出力形式の情報欠落告知（Mermaid / DBML）」）。
 - ガード：`ConstraintNamesTests.ResolveNames_RealNamesIgnoreLogicalConstraints`（論理の制約が既定名・合成名と同じ名前を持つ形・名前の無い論理の一意制約が先に並ぶ形で、本物の名前が DB の図で解いた名前と同じ）・`ConstraintNamesTests` の `NonForeignKeyKinds` の `Logical`（名前の無い論理のリレーションが既定名を取らない）・`EntityCloneTests`（論理の印の複製）・`DocumentFormatTests`（行 `roundtrip-logical-constraint-flags-preserved-and-false-omitted` ほか）。mutation 実証済み（予約を図全体から取る・論理を飛ばさない・決める順を入れ替える・複製が印を落とす）。

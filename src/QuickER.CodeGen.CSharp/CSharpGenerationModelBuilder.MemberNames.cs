@@ -21,9 +21,6 @@ namespace QuickER.CodeGen.CSharp;
 /// </remarks>
 internal sealed partial class CSharpGenerationModelBuilder
 {
-    /// <summary>生成される 1 メンバー名と、その由来（診断メッセージへ載せる説明文）</summary>
-    private readonly record struct GeneratedMemberName(string Name, string Origin);
-
     /// <summary>
     /// Entity / EditModel の各クラスについて、テンプレートが発行するメンバー名の重複を検出し Error 診断を出す
     /// </summary>
@@ -60,7 +57,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 ReportDuplicateMemberNames(
                     entity.ColumnsInterfaceName,
                     entity.TableName,
-                    entity.ColumnsInterfaceMembers.Select(member => new GeneratedMemberName(
+                    entity.ColumnsInterfaceMembers.Select(member => new GeneratedMemberName<string>(
                         member.PropertyName,
                         FormatColumnOrigin(member.ColumnName)
                     )),
@@ -92,7 +89,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>同期の記述子の一覧のクラス名（<c>Templates/CSharpRuntime/_10_Sync.scriban</c>）</summary>
-    private const string SyncTablesClassName = "GeneratedSyncTables";
+    internal const string SyncTablesClassName = "GeneratedSyncTables";
 
     /// <summary>
     /// 同期の記述子の一覧 <c>GeneratedSyncTables</c> で、表の記述子のプロパティ名とぶつかりうるメンバー名を列挙する（記述子の
@@ -101,27 +98,18 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <remarks>
     /// 記述子のプロパティ名どうしは、同じリポジトリ名を作る表の組を型名の検査（<c>GeneratedTypeNames.Analyze</c>）が先に断るので数えない。
     /// </remarks>
-    private static IEnumerable<GeneratedMemberName> CollectSyncTablesMemberNames(
+    private static IEnumerable<GeneratedMemberName<string>> CollectSyncTablesMemberNames(
         CSharpSyncTableModel sync
     )
     {
-        yield return new GeneratedMemberName(
-            sync.DescriptorPropertyName,
-            string.Format(Strings.CodeGen_Origin_Table, sync.TableName)
+        return GeneratedMemberNames.ForSyncTables(
+            new GeneratedMemberName<string>(
+                sync.DescriptorPropertyName,
+                string.Format(Strings.CodeGen_Origin_Table, sync.TableName)
+            ),
+            FormatFixedMemberOrigin,
+            name => string.Format(Strings.CodeGen_Origin_InheritedMember, name)
         );
-
-        foreach (var name in GeneratedFixedMemberNames.SyncTablesFixed)
-        {
-            yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-        }
-
-        foreach (var name in GeneratedFixedMemberNames.SyncTablesInherited)
-        {
-            yield return new GeneratedMemberName(
-                name,
-                string.Format(Strings.CodeGen_Origin_InheritedMember, name)
-            );
-        }
     }
 
     /// <summary>
@@ -142,42 +130,17 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 表示名機構の予約名（<c>DisplayName</c>）は衝突しても機構の省略で救えるため、
     /// ここではなく <c>CodeGen_Warning_EntityDisplayNameCollision</c> の警告が担当する。
     /// </remarks>
-    private static IEnumerable<GeneratedMemberName> CollectEntityMemberNames(
+    private static IEnumerable<GeneratedMemberName<string>> CollectEntityMemberNames(
         CSharpClassModel entity
-    )
-    {
-        foreach (var property in entity.Properties)
-        {
-            yield return new GeneratedMemberName(
-                property.PropertyName,
-                FormatColumnOrigin(property.ColumnName)
-            );
-        }
-
-        foreach (var navigation in entity.Navigations)
-        {
-            yield return new GeneratedMemberName(
-                navigation.PropertyName,
-                FormatNavigationOrigin(navigation)
-            );
-        }
-
-        // テーブル説明があり表示名衝突が無いときだけ DefaultDisplayName の override が発行される
-        if (!entity.HasDisplayNameCollision && entity.DisplayNameDescription is not null)
-        {
-            foreach (var name in GeneratedFixedMemberNames.EntityWithTableDescription)
-            {
-                yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-            }
-        }
-
-        // 基底の状態管理メンバー（RowState）は Mapper の状態転送が名前で束縛するため予約する
-        // （理由の正本は GeneratedFixedMemberNames.StateTransferReserved の XmlDoc）
-        foreach (var name in GeneratedFixedMemberNames.StateTransferReserved)
-        {
-            yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-        }
-    }
+    ) =>
+        GeneratedMemberNames.ForEntity(
+            ColumnMembers(entity),
+            NavigationMembers(entity.Navigations),
+            // テーブル説明があり表示名衝突が無いときだけ DefaultDisplayName の override が発行される
+            hasDefaultDisplayName: !entity.HasDisplayNameCollision
+                && entity.DisplayNameDescription is not null,
+            FormatFixedMemberOrigin
+        );
 
     /// <summary>
     /// エンティティを読み書きする JSON に出るメンバー名（列・ナビゲーション・基底の公開プロパティ）を列挙する
@@ -188,52 +151,30 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// ナビゲーションを読み込み対象へ戻すので数える。EditModel は JSON で読み書きしないので対象外（大文字小文字を区別して
     /// 比べる <see cref="ReportDuplicateMemberNames"/> だけが見る）。
     /// </remarks>
-    private static IEnumerable<GeneratedMemberName> CollectEntityJsonMemberNames(
+    private static IEnumerable<GeneratedMemberName<string>> CollectEntityJsonMemberNames(
         CSharpClassModel entity
-    )
-    {
-        foreach (var property in entity.Properties)
-        {
-            yield return new GeneratedMemberName(
-                property.PropertyName,
-                FormatColumnOrigin(property.ColumnName)
-            );
-        }
+    ) =>
+        GeneratedMemberNames.ForEntityJson(
+            ColumnMembers(entity),
+            NavigationMembers(entity.Navigations),
+            FormatFixedMemberOrigin
+        );
 
-        foreach (var navigation in entity.Navigations)
-        {
-            yield return new GeneratedMemberName(
-                navigation.PropertyName,
-                FormatNavigationOrigin(navigation)
-            );
-        }
+    private static IEnumerable<GeneratedMemberName<string>> ColumnMembers(
+        CSharpClassModel entity
+    ) =>
+        entity.Properties.Select(property => new GeneratedMemberName<string>(
+            property.PropertyName,
+            FormatColumnOrigin(property.ColumnName)
+        ));
 
-        foreach (var name in GeneratedFixedMemberNames.EntityJsonVisibleBase)
-        {
-            yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-        }
-    }
-
-    /// <summary>EditModel が 1 本の列について宣言するメンバー名（確定値・バインディング文字列・それぞれのフィールド・値変更フック）</summary>
-    /// <remarks>
-    /// <para>
-    /// メンバー名の検査と、自己参照の親参照の名前付け（<c>CollectNamesTakenFromSelfReferenceParents</c>）が同じ列挙を通す。
-    /// 値変更フックは Changing / Changed の 2 名だけを返す（各 2 本はシグネチャ違いのオーバーロードで、同名を 2 回返すと
-    /// 自分自身を重複と誤検知する）。
-    /// </para>
-    /// </remarks>
-    /// <param name="propertyName">列のプロパティ名</param>
-    private static IEnumerable<string> EditModelColumnMemberNames(string propertyName)
-    {
-        var bindingPropertyName = ToBindingPropertyName(propertyName);
-
-        yield return propertyName;
-        yield return ToFieldName(propertyName);
-        yield return bindingPropertyName;
-        yield return ToFieldName(bindingPropertyName);
-        yield return $"On{propertyName}Changing";
-        yield return $"On{propertyName}Changed";
-    }
+    private static IEnumerable<GeneratedMemberName<string>> NavigationMembers(
+        IEnumerable<CSharpNavigationModel> navigations
+    ) =>
+        navigations.Select(navigation => new GeneratedMemberName<string>(
+            navigation.PropertyName,
+            FormatNavigationOrigin(navigation)
+        ));
 
     /// <summary>
     /// EditModel クラスがテンプレートで発行するメンバー名を列挙する
@@ -259,7 +200,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     ///   <item><description><c>RowState</c> ＝ <see cref="GeneratedFixedMemberNames.StateTransferReserved"/>（基底の状態管理メンバー。Mapper の状態転送が名前で束縛するため予約＝per-type には出ない）</description></item>
     /// </list>
     /// <para>
-    /// 列の派生名は <see cref="EditModelColumnMemberNames"/> が列挙する。値オブジェクト経路（<c>BuildValueObjectEditModelProperty</c>）も
+    /// 列の派生名は <see cref="GeneratedMemberNames.ForEditModelColumn"/> が列挙する。値オブジェクト経路（<c>BuildValueObjectEditModelProperty</c>）も
     /// 同じ派生名規則で組み立てるため、VO の有無に依らず正しく列挙できる。
     /// </para>
     /// <para>
@@ -269,119 +210,44 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// （同名の列プロパティは <c>new</c> を付けて宣言し、基底のメンバーは基底の型を通して読むので、Error にすると正当な図を弾く）。
     /// </para>
     /// </remarks>
-    private static IEnumerable<GeneratedMemberName> CollectEditModelMemberNames(
+    private static IEnumerable<GeneratedMemberName<string>> CollectEditModelMemberNames(
         CSharpEditModelClassModel editModel
-    )
-    {
-        foreach (var property in editModel.Properties)
-        {
-            var origin = FormatColumnOrigin(property.ColumnName);
-
-            foreach (var name in EditModelColumnMemberNames(property.PropertyName))
-            {
-                yield return new GeneratedMemberName(name, origin);
-            }
-        }
-
-        foreach (var navigation in editModel.Navigations)
-        {
-            var origin = FormatNavigationOrigin(navigation);
-
-            yield return new GeneratedMemberName(navigation.PropertyName, origin);
-
-            // どのナビゲーション（子コレクション・単数の子・親参照）もバッキングフィールドを持つ
-            yield return new GeneratedMemberName(navigation.FieldName, origin);
-        }
-
-        foreach (var name in GeneratedFixedMemberNames.EditModelAlways)
-        {
-            yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-        }
-
-        // EditModelBase<TSelf> が宣言する位置ヘルパーは per-type には出ないが、列由来プロパティが同名を
-        // 取ると基底メンバを隠して型付きの面が壊れるため、予約名として衝突を生成エラーにする
-        foreach (var name in GeneratedFixedMemberNames.EditModelPositionHelpers)
-        {
-            yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-        }
-
-        // 基底の状態管理メンバー（RowState）は Mapper の状態転送が名前で束縛するため予約する
-        // （理由の正本は GeneratedFixedMemberNames.StateTransferReserved の XmlDoc）
-        foreach (var name in GeneratedFixedMemberNames.StateTransferReserved)
-        {
-            yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-        }
-
-        // カスケード子を持つときだけ RegisterChildren の override が発行される
-        if (editModel.HasCascadeNavigations)
-        {
-            foreach (var name in GeneratedFixedMemberNames.EditModelWithCascadeNavigations)
-            {
-                yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-            }
-        }
-
-        // 親モデルの型が一意に定まるときだけ型付き ParentModel が発行される
-        if (editModel.TypedParentModelTypeName is not null)
-        {
-            foreach (var name in GeneratedFixedMemberNames.EditModelWithTypedParentModel)
-            {
-                yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-            }
-        }
-
-        // Repository 契約面があるときだけ ValidateUniquenessAsync と CheckReferencesAsync が発行される
-        if (editModel.HasRepositoryFace)
-        {
-            foreach (var name in GeneratedFixedMemberNames.EditModelWithRepositoryFace)
-            {
-                yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-            }
-        }
-
-        // テーブルに UNIQUE 制約があるときだけ制約テーブル（_uniquenessConstraints / UniquenessConstraints）が発行される
-        if (editModel.HasUniqueConstraints)
-        {
-            foreach (var name in GeneratedFixedMemberNames.EditModelWithUniqueConstraints)
-            {
-                yield return new GeneratedMemberName(name, FormatFixedMemberOrigin(name));
-            }
-        }
-    }
+    ) =>
+        GeneratedMemberNames.ForEditModel(
+            editModel.Properties.Select(property => new GeneratedMemberName<string>(
+                property.PropertyName,
+                FormatColumnOrigin(property.ColumnName)
+            )),
+            NavigationMembers(editModel.Navigations),
+            new EditModelFixedMemberConditions(
+                HasCascadeNavigations: editModel.HasCascadeNavigations,
+                HasTypedParentModel: editModel.TypedParentModelTypeName is not null,
+                HasRepositoryFace: editModel.HasRepositoryFace,
+                HasUniqueConstraints: editModel.HasUniqueConstraints
+            ),
+            FormatFixedMemberOrigin
+        );
 
     /// <summary>集めたメンバー名を突き合わせ、2 回以上現れた名前を Error 診断として報告する</summary>
     /// <remarks>
-    /// 報告順を出現順に固定するため、挿入順リストと辞書で集約する（診断の決定性を保つ）。
-    /// 囲むクラス自身の名前も先頭に入れる。メンバー名がクラス名と同じだと CS0542 でコンパイルできないため
-    /// （例: テーブル <c>orders</c> の列 <c>order_entity</c> は <c>OrderEntity</c> クラスに同名のプロパティを作る）。
+    /// 判定は <see cref="GeneratedMemberNames.FindDuplicates"/>（囲むクラス自身の名前も数える）。報告順は出現順。
     /// </remarks>
     private static void ReportDuplicateMemberNames(
         string className,
         string tableName,
-        IEnumerable<GeneratedMemberName> members,
+        IEnumerable<GeneratedMemberName<string>> members,
         ICollection<GenerationDiagnostic> diagnostics
     )
     {
-        var originsByName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        var order = new List<string>();
-        var classNameMember = new GeneratedMemberName(
-            className,
-            string.Format(Strings.CodeGen_Origin_ClassName, className)
-        );
+        var classOrigin = string.Format(Strings.CodeGen_Origin_ClassName, className);
 
-        foreach (var member in members.Prepend(classNameMember))
-        {
-            if (!originsByName.TryGetValue(member.Name, out var origins))
-            {
-                origins = [];
-                originsByName.Add(member.Name, origins);
-                order.Add(member.Name);
-            }
-
-            origins.Add(member.Origin);
-        }
-
-        foreach (var name in order.Where(memberName => originsByName[memberName].Count > 1))
+        foreach (
+            var (name, origins) in GeneratedMemberNames.FindDuplicates(
+                className,
+                classOrigin,
+                members
+            )
+        )
         {
             diagnostics.Add(
                 GenerationDiagnostic.Error(
@@ -390,7 +256,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                         className,
                         tableName,
                         name,
-                        string.Join(", ", originsByName[name])
+                        string.Join(", ", origins)
                     )
                 )
             );
@@ -409,40 +275,12 @@ internal sealed partial class CSharpGenerationModelBuilder
     private static void ReportCaseOnlyMemberNames(
         string className,
         string tableName,
-        IEnumerable<GeneratedMemberName> members,
+        IEnumerable<GeneratedMemberName<string>> members,
         ICollection<GenerationDiagnostic> diagnostics
     )
     {
-        // 生成する識別子どうしを JSON の規則（大文字小文字を区別しない）で比べる。図の名前の同一性ではない
-        var groups = new Dictionary<string, List<GeneratedMemberName>>(
-            StringComparer.OrdinalIgnoreCase
-        );
-        var order = new List<string>();
-
-        foreach (var member in members)
+        foreach (var (spellings, origins) in GeneratedMemberNames.FindCaseVariants(members))
         {
-            if (!groups.TryGetValue(member.Name, out var group))
-            {
-                group = [];
-                groups.Add(member.Name, group);
-                order.Add(member.Name);
-            }
-
-            group.Add(member);
-        }
-
-        foreach (var group in order.Select(key => groups[key]))
-        {
-            var spellings = group
-                .Select(member => member.Name)
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-
-            if (spellings.Count < 2)
-            {
-                continue;
-            }
-
             diagnostics.Add(
                 GenerationDiagnostic.Error(
                     string.Format(
@@ -450,7 +288,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                         className,
                         tableName,
                         string.Join(", ", spellings.Select(name => $"'{name}'")),
-                        string.Join(", ", group.Select(member => member.Origin).Distinct())
+                        string.Join(", ", origins.Distinct())
                     )
                 )
             );

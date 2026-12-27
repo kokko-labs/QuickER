@@ -1114,5 +1114,137 @@ namespace QuickER.CodeGen.CSharp.Resources {
                 return ResourceManager.GetString("CodeGen_Warning_IdentityPrimaryKeyColumn", resourceCulture);
             }
         }
+
+        public static string NameInput_Empty {
+            get {
+                return ResourceManager.GetString("NameInput_Empty", resourceCulture);
+            }
+        }
+
+        public static string NameInput_EmptyTablePart {
+            get {
+                return ResourceManager.GetString("NameInput_EmptyTablePart", resourceCulture);
+            }
+        }
+
+        public static string NameInput_ControlCharacter {
+            get {
+                return ResourceManager.GetString("NameInput_ControlCharacter", resourceCulture);
+            }
+        }
+
+        public static string NameInput_DuplicateTable {
+            get {
+                return ResourceManager.GetString("NameInput_DuplicateTable", resourceCulture);
+            }
+        }
+
+        public static string NameInput_DuplicateColumn {
+            get {
+                return ResourceManager.GetString("NameInput_DuplicateColumn", resourceCulture);
+            }
+        }
+
+        public static string NameInput_TooLong {
+            get {
+                return ResourceManager.GetString("NameInput_TooLong", resourceCulture);
+            }
+        }
+
+        public static string NameInput_TableFileNameTooLong {
+            get {
+                return ResourceManager.GetString("NameInput_TableFileNameTooLong", resourceCulture);
+            }
+        }
+
+        public static string NameInput_UnsupportedCharacter {
+            get {
+                return ResourceManager.GetString("NameInput_UnsupportedCharacter", resourceCulture);
+            }
+        }
+
+        public static string NameInput_SyncAuxiliaryPrefix {
+            get {
+                return ResourceManager.GetString("NameInput_SyncAuxiliaryPrefix", resourceCulture);
+            }
+        }
+
+        public static string NameInput_ConstraintNameTakenByPrimaryKey {
+            get {
+                return ResourceManager.GetString("NameInput_ConstraintNameTakenByPrimaryKey", resourceCulture);
+            }
+        }
+
+        public static string NameInput_ConstraintNameTakenByUniqueConstraint {
+            get {
+                return ResourceManager.GetString("NameInput_ConstraintNameTakenByUniqueConstraint", resourceCulture);
+            }
+        }
+
+        public static string NameInput_ConstraintNameTakenByForeignKey {
+            get {
+                return ResourceManager.GetString("NameInput_ConstraintNameTakenByForeignKey", resourceCulture);
+            }
+        }
+
+        public static string NameInput_PrimaryKeyNameTakenByPrimaryKey {
+            get {
+                return ResourceManager.GetString("NameInput_PrimaryKeyNameTakenByPrimaryKey", resourceCulture);
+            }
+        }
+
+        public static string NameInput_PrimaryKeyNameTakenByUniqueConstraint {
+            get {
+                return ResourceManager.GetString("NameInput_PrimaryKeyNameTakenByUniqueConstraint", resourceCulture);
+            }
+        }
+
+        public static string NameInput_PrimaryKeyNameTakenByForeignKey {
+            get {
+                return ResourceManager.GetString("NameInput_PrimaryKeyNameTakenByForeignKey", resourceCulture);
+            }
+        }
+
+        public static string NameInput_GeneratedNameTakenByTable {
+            get {
+                return ResourceManager.GetString("NameInput_GeneratedNameTakenByTable", resourceCulture);
+            }
+        }
+
+        public static string NameInput_GeneratedNameTakenByColumn {
+            get {
+                return ResourceManager.GetString("NameInput_GeneratedNameTakenByColumn", resourceCulture);
+            }
+        }
+
+        public static string NameInput_GeneratedNameTakenByQuery {
+            get {
+                return ResourceManager.GetString("NameInput_GeneratedNameTakenByQuery", resourceCulture);
+            }
+        }
+
+        public static string NameInput_GeneratedNameTakenByRelationship {
+            get {
+                return ResourceManager.GetString("NameInput_GeneratedNameTakenByRelationship", resourceCulture);
+            }
+        }
+
+        public static string NameInput_GeneratedNameReserved {
+            get {
+                return ResourceManager.GetString("NameInput_GeneratedNameReserved", resourceCulture);
+            }
+        }
+
+        public static string RelationshipName_ClashesWithColumn {
+            get {
+                return ResourceManager.GetString("RelationshipName_ClashesWithColumn", resourceCulture);
+            }
+        }
+
+        public static string RelationshipName_ClashesWithGeneratedName {
+            get {
+                return ResourceManager.GetString("RelationshipName_ClashesWithGeneratedName", resourceCulture);
+            }
+        }
     }
 }

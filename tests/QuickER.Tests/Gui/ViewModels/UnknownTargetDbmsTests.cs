@@ -131,13 +131,15 @@ public sealed class UnknownTargetDbmsTests : IDisposable
         vm.CurrentProvider.Name.Should()
             .Be(SqlServerProvider.ProviderName, "知らない方言は SQL Server へ寄せる");
 
-        // 名前の確定時の警告（上限はプロバイダの名前から引く）
-        var longName = new string('t', 129);
-        vm.Entities[1].TableName = longName;
-        vm.Entities[1].TableName.Should().Be(longName);
-        vm.StatusMessage.Should().Contain(longName).And.Contain("128");
+        // 名前の確定（上限は方言に依らず 63 バイト）
+        vm.Entities[1].TableName = new string('t', 64);
+        vm.Entities[1].TableName.Should().Be("c");
+        vm.Entities[1].TableName = "renamed";
+        vm.Entities[1].TableName.Should().Be("renamed");
 
-        // 対象 DBMS の切替の確認（切替先の上限で名前を判定する）
+        // 対象 DBMS の切替の確認（取り込んだ長い名前を、切替先の上限で判定する）
+        var longName = new string('t', 64);
+        vm.Entities[1].ApplyTableName(longName);
         vm.SelectedProvider = vm.AvailableProviders.Single(p =>
             p.Name == PostgreSqlProvider.ProviderName
         );

@@ -170,8 +170,10 @@ When a table has two or more navigations to the same table, the parentheses also
 
 ### Names generation refuses
 
-You can use the names below in a diagram and write DDL for them, but generating C# code stops with an error.
+DDL can be written for the names below, but generating C# code stops with an error.
 The error names the table and column; rename it and generate again.
+The diagram editor and the AI tools refuse these names as you enter them, whatever the "When" column says (see [Names the diagram refuses](er-editor.md#names-the-diagram-refuses)).
+Generation stops for the names that remain: imported names, names in a diagram you saved earlier, and names that a change to a relationship made clash.
 
 Generation refuses each name in this table on its own.
 The same applies to another spelling that gives the same C# name (`RawSql`) and to the plural of a table name (`raw_sqls`).
@@ -223,13 +225,15 @@ The parentheses in an example say where that name is.
 | Columns of different tables whose generated names differ only in case | `user_id` and `userid` | `UserIdValue` and `UseridValue` | Warns |
 
 The code generated for a combination that only warns works as it is.
+You can also enter such names in the diagram.
 Spelling the names the same way removes the warning.
 
 The columns `display_name` and `get_display_name` do not stop generation.
 It leaves the display name support out of that class and reports a warning.
+You can enter these two in the diagram as well.
 
 Each DBMS also has rules for the length and characters of a name (see [Identifier length limits](database.md#identifier-length-limits)).
-Table names that start with `quicker_sync_` are for QuickER itself (see [What the import looks at](database.md#what-the-import-looks-at)).
+Table names that start with `quicker_sync_` are for QuickER itself, so the diagram editor and the AI tools refuse them (see [What the import looks at](database.md#what-the-import-looks-at)).
 
 ### Logical constraints
 

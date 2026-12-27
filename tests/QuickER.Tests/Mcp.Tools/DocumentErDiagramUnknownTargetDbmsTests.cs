@@ -51,14 +51,14 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
             _file,
             new DiagramDocument { Schema = new ErDiagram { TargetDbms = "foo" } }
         );
-        var longName = new string('t', 300);
+        var name = new string('t', 63);
 
-        var added = Exec("add_entity", new { table_name = longName });
+        var added = Exec("add_entity", new { table_name = name });
         var column = Exec(
             "add_column",
             new
             {
-                table_name = longName,
+                table_name = name,
                 column_name = "id",
                 data_type = "int",
                 is_primary_key = true,
@@ -68,7 +68,7 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
             "set_query",
             new
             {
-                table_name = longName,
+                table_name = name,
                 query_name = "X",
                 returns = "scalar",
                 implementation = "manual",
@@ -80,7 +80,7 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
             "set_query",
             new
             {
-                table_name = longName,
+                table_name = name,
                 query_name = "Y",
                 returns = "list",
                 condition = "id = @token AND id = @borrowed",
@@ -111,6 +111,6 @@ public sealed class DocumentErDiagramUnknownTargetDbmsTests : IDisposable
         added.Result.Should().NotContain("would refuse", "方言が分からないので上限を検査しない");
         column.Success.Should().BeTrue(column.Result);
         summary.Success.Should().BeTrue(summary.Result);
-        summary.Result.Should().Contain(longName);
+        summary.Result.Should().Contain(name);
     }
 }

@@ -1002,18 +1002,16 @@ public class ConstraintNamesTests
             existing.Should().Contain(names.Values);
         }
 
-        // 一意制約の名前の付け直し（IsTaken）：解決した名前は新しい制約にはふさがり、その制約自身には空いている
-        // （名前を持たない・空白だけの名前の制約は、自分の合成名を予約から外す）
+        // 名前を使っている制約の一覧（名前の入力の判定が読む）：解決した名前は、その制約だけが持つ
+        var holders = ConstraintNames.CollectHolders(diagram, limit);
+
         foreach (var (constraint, name) in names)
         {
-            ConstraintNames
-                .IsTaken(diagram, name, null, limit)
+            holders
+                .Where(holder => SchemaNames.AreSame(holder.Name, name))
+                .Select(holder => holder.ElementId)
                 .Should()
-                .BeTrue($"{name} は新しい制約にはふさがっている");
-            ConstraintNames
-                .IsTaken(diagram, name, constraint.Id, limit)
-                .Should()
-                .BeFalse($"{name} はその制約自身には空いている");
+                .Equal(constraint.Id);
         }
     }
 

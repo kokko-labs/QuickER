@@ -54,6 +54,9 @@
 - 隠れる型は名前空間を付けて書くので、名前空間の分かれる出力（個別に指定した分割・層別）を `FixedNameLayouts` が全部の構成で流す。総当たりの本体は 1 ファイルの出力だけで、名前空間が 1 つしか無く、修飾の誤りが見えない。流す名前は、隠しうる型の一覧（`FixedNameHidingTests.HideableNames`）と値オブジェクトの型だけでよい。
 - 名前がぶつかるときに断らず名前を変えるもの（DbSet）は、変えた後の名前と警告を `CodegenCases.RenamedMembers.cs` の行で照らす。総当たりはコンパイルできることだけを見る。
 - 名前は 1 つの図にまとめて流し、失敗したら半分ずつに分けて 1 件まで絞る。診断が名指した組は 1 件だけの図で生成し直し、名前どうしのぶつかりを、その名前の失敗に数えない。既知の失敗の組はまとめた図に入れず、1 件ずつ流す（ほかの名前の失敗を隠さない）。
+- 名前の入力の判定（`NameInputRules`）との照合は `FixedNameInputs`。期待は、生成と照合済みの宣言（`FixedNameRefusals` と docs の「組み合わせで断る名前」の表）から取り、製品の判定から取らない。
+  - 総当たりの図の表は親を 2 つ以上持つので、親が 1 つだけの表でだけ断る `parent_model` は宣言に現れない。`FixedNameInputs.IsRefusedWithSingleParent` に書き、その形の図を生成へ流して確かめる。
+  - 名前 1 つを空いた図に置く形で作れないもの（C# と無関係の理由・図に前からあるぶつかり・一括・リレーションを通して決まる名前）は `NameInputScenes` に行を足す。行は、生成が断るかも書く。生成が断るのに期待が空の行は、リレーションの側の操作で起きる重なりと、取り込んだ名前だけに置く。
 - 生成とコンパイルだけでは見えない rowid の別名（`rowid`・`oid`・`_rowid_`）の列は、SQLite で無制限バイナリの読み書きを動かす（`FixedNameRowIdTests`）。
 - `this.` の無い呼び出し（クエリの本体の `Query()` など）を利用者の名前が隠す誤りは、`CodegenCaseTests` の決まった行では見つからず、この総当たりが見つける。
-- ガード：`FixedNameGridTests`（名簿・型紙・網羅・分け方・宣言の空振り）・`FixedNameHidingTests`（隠しうる型・修飾名の先頭・列の型の全部）・`FixedNameNamespaceTests`・`FixedNameLayoutTests`（名前空間の分かれる出力）・`FixedNameTests`・`FixedNameRowIdTests`・`FixedNameNightlyTests`（組の全部）・`CodegenConfig/FixedNames`。名簿に名前を足すこと、クエリの本体の `this.` を外すこと、隠しうる型の一覧から型を外すことで赤になることを確かめた。
+- ガード：`FixedNameGridTests`（名簿・型紙・網羅・分け方・宣言の空振り）・`FixedNameHidingTests`（隠しうる型・修飾名の先頭・列の型の全部）・`FixedNameNamespaceTests`・`FixedNameLayoutTests`（名前空間の分かれる出力）・`FixedNameTests`・`FixedNameInputTests`（入力の判定との照合）・`FixedNameRowIdTests`・`FixedNameNightlyTests`（組の全部）・`CodegenConfig/FixedNames`。名簿に名前を足すこと、クエリの本体の `this.` を外すこと、隠しうる型の一覧から型を外すことで赤になることを確かめた。

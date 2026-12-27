@@ -8,14 +8,18 @@ namespace QuickER.CodeGen.CSharp;
 /// <remarks>
 /// ナビゲーション名を作るのはここだけで、Entity / EditModel / Mapper のナビゲーション（<c>ResolveAllNavigations</c>）と
 /// EF Core の Fluent 構成（<c>BuildEfCoreRelationships</c>）が同じ結果を読む。IncludeGraph・API リファレンス・
-/// 診断の文言は解決済みのナビゲーションを読むので、自動的に同じ名前になる。
+/// 診断の文言は解決済みのナビゲーションを読むので、自動的に同じ名前になる。名前の入力の判定（<see cref="GeneratedNameConflicts"/>）も
+/// 同じ関数を呼ぶ。
 /// </remarks>
 internal sealed partial class CSharpGenerationModelBuilder
 {
+    /// <summary>名前の変換器（状態を持たない。ナビゲーション名は図だけから決まり、ビルダーの実体が無くても決められる）</summary>
+    private static readonly CSharpNameConverter NameConverter = new();
+
     /// <summary>リレーションの親側・子側のナビゲーション名</summary>
     /// <param name="Principal">親（参照される側）が持つ、子へのナビゲーションの名前</param>
     /// <param name="Dependent">子（外部キーを持つ側）が持つ、親への参照の名前</param>
-    private readonly record struct RelationshipNavigationNames(string Principal, string Dependent);
+    internal readonly record struct RelationshipNavigationNames(string Principal, string Dependent);
 
     /// <summary>リレーション ID → ナビゲーション名。<see cref="Build"/> の冒頭で 1 回だけ組み立てる</summary>
     private IReadOnlyDictionary<Guid, RelationshipNavigationNames> _navigationNames =
@@ -51,7 +55,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 複合外部キー・列ペアを解決できないものは除く）。
     /// </para>
     /// </remarks>
-    private Dictionary<Guid, RelationshipNavigationNames> ResolveNavigationNames(ErDiagram diagram)
+    internal static Dictionary<Guid, RelationshipNavigationNames> ResolveNavigationNames(
+        ErDiagram diagram
+    )
     {
         var entitiesById = diagram.Entities.ToDictionary(entity => entity.Id);
         var navigable =
@@ -130,7 +136,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <param name="diagram">図</param>
     /// <param name="navigable">ナビゲーションを作る全リレーション</param>
     /// <param name="names">決まった名前（自己参照の親参照だけを書き換える）</param>
-    private void NameSelfReferenceParents(
+    private static void NameSelfReferenceParents(
         ErDiagram diagram,
         IReadOnlyList<(
             Relationship Relationship,
@@ -153,10 +159,10 @@ internal sealed partial class CSharpGenerationModelBuilder
             }
 
             var taken = CollectNamesTakenFromSelfReferenceParents(entity, navigable, names);
-            var singular = _nameConverter.ToNavigationName(entity.TableName, collection: false);
+            var singular = NameConverter.ToNavigationName(entity.TableName, collection: false);
             var current = parents.ToDictionary(
                 item => item.Relationship.Id,
-                item => _nameConverter.ToRoleName(item.Dependent.Name, entity.TableName)
+                item => NameConverter.ToRoleName(item.Dependent.Name, entity.TableName)
             );
             var extended = new HashSet<Guid>();
 
@@ -205,7 +211,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <param name="entity">自己参照を持つ表</param>
     /// <param name="navigable">ナビゲーションを作る全リレーション</param>
     /// <param name="names">決まった名前</param>
-    private HashSet<string> CollectNamesTakenFromSelfReferenceParents(
+    private static HashSet<string> CollectNamesTakenFromSelfReferenceParents(
         Entity entity,
         IReadOnlyList<(
             Relationship Relationship,
@@ -222,13 +228,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             StringComparer.OrdinalIgnoreCase
         )
         {
-            _nameConverter.ToEntityClassName(entity.TableName),
-            _nameConverter.ToEditModelClassName(entity.TableName),
+            NameConverter.ToEntityClassName(entity.TableName),
+            NameConverter.ToEditModelClassName(entity.TableName),
         };
 
         foreach (var column in entity.Columns)
         {
-            taken.UnionWith(EditModelColumnMemberNames(_nameConverter.ToPropertyName(column.Name)));
+            taken.UnionWith(
+                GeneratedMemberNames.ForEditModelColumn(NameConverter.ToPropertyName(column.Name))
+            );
         }
 
         foreach (var (relationship, source, target, _) in navigable)
@@ -248,23 +256,23 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>1 本のリレーションの親側・子側のナビゲーション名（役割名を使うかを指定する）</summary>
-    private RelationshipNavigationNames NameNavigation(
+    private static RelationshipNavigationNames NameNavigation(
         (Relationship Relationship, Entity Source, Entity Target, Column Dependent) item,
         bool useRoleNames
     )
     {
         var collection = item.Relationship.Type == RelationshipType.OneToMany;
-        var childNavigation = _nameConverter.ToNavigationName(item.Target.TableName, collection);
+        var childNavigation = NameConverter.ToNavigationName(item.Target.TableName, collection);
 
         if (!useRoleNames)
         {
             return new RelationshipNavigationNames(
                 childNavigation,
-                _nameConverter.ToNavigationName(item.Source.TableName, collection: false)
+                NameConverter.ToNavigationName(item.Source.TableName, collection: false)
             );
         }
 
-        var role = _nameConverter.ToRoleName(item.Dependent.Name, item.Source.TableName);
+        var role = NameConverter.ToRoleName(item.Dependent.Name, item.Source.TableName);
         return new RelationshipNavigationNames($"{childNavigation}By{role}", role);
     }
 

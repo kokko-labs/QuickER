@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Dialects;
 using QuickER.Documents;
@@ -150,11 +151,8 @@ public static partial class DocumentErDiagramToolHost
         var loaded = document!;
         var before = JsonStorageService.ToJson(loaded);
         var managedBefore = CollectRelationshipChildColumnIds(loaded.Schema);
-        var namesRefusedBefore = NameLimitNotes.Find(
-            loaded.Schema,
-            IdentifierLengthLimits.ForDiagramTarget(loaded.Schema.TargetDbms)
-        );
         var includesBefore = QueryIncludeBreaks.Capture(loaded.Schema);
+        var clashesBefore = RelationshipNameNotes.Capture(loaded.Schema);
         var relationshipNamesBefore = SelectionNames(loaded.Schema);
         var (result, success) = operation(loaded);
 
@@ -162,23 +160,15 @@ public static partial class DocumentErDiagramToolHost
         {
             ReleaseForeignKeyMarks(loaded.Schema, managedBefore);
 
-            // 名前は受け付けて保存する（DDL・同期の入口が断る）。この呼び出しで新しく受け付けられなくなった名前を知らせる
+            // リレーションの変更は断らずに通す。この呼び出しでリレーションの C# の名前がぶつかったことを知らせる
             if (
-                NameLimitNotes.Describe(
-                    namesRefusedBefore,
-                    NameLimitNotes.Find(
-                        loaded.Schema,
-                        IdentifierLengthLimits.ForDiagramTarget(loaded.Schema.TargetDbms)
-                    ),
-                    loaded.Schema.TargetDbms
-                ) is
-                { } nameNote
+                RelationshipNameNotes.DescribeForTool(clashesBefore, loaded.Schema) is { } clashNote
             )
             {
-                result = $"{result} {nameNote}";
+                result = $"{result} {clashNote}";
             }
 
-            // Include は書き換えずに残す。この呼び出しで使えなくなった Include を知らせる（名前の上限の後ろ）
+            // Include は書き換えずに残す。この呼び出しで使えなくなった Include を知らせる（名前のぶつかりの後ろ）
             if (
                 QueryIncludeBreaks.Describe(
                     QueryIncludeBreaks.Find(includesBefore, loaded.Schema),
@@ -449,8 +439,7 @@ public static partial class DocumentErDiagramToolHost
 
     /// <summary>エンティティを追加する（列は自動生成しない・レイアウトも作らない）</summary>
     /// <remarks>
-    /// 空・空白だけの名前・スキーマの部分かテーブルの部分が空の名前（<see cref="NameRefusals"/>）と、既存テーブルと大文字小文字を無視して同じ名前は拒否する（どちらも、テーブル名で
-    /// 照合する他のツールから触れないテーブルになるため）。GUI 側ツールと同じ規則。
+    /// 名前は、画面の名前の欄・内蔵チャットのツールと同じ判定（<see cref="ToolNameInputs"/>）で断る。
     /// </remarks>
     private static (string, bool) AddEntity(DiagramDocument document, JsonElement args)
     {
@@ -462,14 +451,11 @@ public static partial class DocumentErDiagramToolHost
             return (TableNameRequiredMessage, false);
         }
 
-        if (NameRefusals.DescribeTableArgument("table_name", null, tableName) is { } refusal)
+        if (
+            ToolNameInputs.DescribeNewTable(document.Schema, tableName, "table_name") is { } refusal
+        )
         {
             return (refusal, false);
-        }
-
-        if (FindEntity(document.Schema, tableName) is { } existing)
-        {
-            return (DescribeTableNameTaken(existing.TableName), false);
         }
 
         document.Schema.Entities.Add(new Entity { TableName = tableName, Description = desc });
@@ -561,13 +547,17 @@ public static partial class DocumentErDiagramToolHost
             return (DescribeTableNotFound(tableName), false);
         }
 
-        // 同じテーブルに大文字小文字だけ違う同名の列を作らない（列名で照合する他のツールから 2 本目に触れなくなる）
-        if (FindColumn(entity, columnName) is { } existingColumn)
+        if (
+            ToolNameInputs.DescribeNewColumn(
+                document.Schema,
+                entity.Id,
+                columnName,
+                "column_name"
+            ) is
+            { } refusal
+        )
         {
-            return (
-                $"Table '{entity.TableName}' already has a column named '{existingColumn.Name}' (column names must be unique within a table, ignoring case).",
-                false
-            );
+            return (refusal, false);
         }
 
         // is_primary_key は明示 true のときのみ真、is_nullable は明示 false のときのみ偽（GUI と同一）
@@ -712,26 +702,17 @@ public static partial class DocumentErDiagramToolHost
             }
 
             if (
-                NameRefusals.DescribeTableArgument(
-                    "new_table_name",
+                ToolNameInputs.DescribeRename(
+                    document.Schema,
+                    entity.Id,
                     entity.TableName,
-                    newTableName
+                    newTableName,
+                    "new_table_name"
                 ) is
                 { } refusal
             )
             {
                 return (refusal, false);
-            }
-
-            // 自分自身の大文字小文字だけを変える改名は許す
-            var other = document.Schema.Entities.FirstOrDefault(candidate =>
-                !ReferenceEquals(candidate, entity)
-                && SchemaNames.AreSame(candidate.TableName, newTableName)
-            );
-
-            if (other is not null)
-            {
-                return (DescribeTableNameTaken(other.TableName), false);
             }
 
             entity.TableName = newTableName;
@@ -987,16 +968,21 @@ public static partial class DocumentErDiagramToolHost
                 return (handleRefusal, false);
             }
 
-            var (resolvedName, nameError) = ResolveNewForeignKeyName(
-                args,
+            var (resolvedName, nameError) = ToolNameInputs.ResolveNewForeignKey(
+                schema,
+                new Relationship
+                {
+                    SourceEntityId = source.Id,
+                    TargetEntityId = target.Id,
+                    Type = relType,
+                    ColumnPairs = columnPairs!,
+                    ConstraintName = GetString(args, "constraint_name"),
+                    IsLogical = isLogical,
+                },
                 target.TableName,
                 source.TableName,
                 childColumnNames,
-                ConstraintNames.CollectExisting(
-                    schema,
-                    IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
-                ),
-                IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms)
+                "constraint_name"
             );
 
             if (nameError is not null)
@@ -1159,11 +1145,6 @@ public static partial class DocumentErDiagramToolHost
     private static string DescribePrimaryKeyNullableIgnored(string columnName) =>
         $"Column '{columnName}' is part of the primary key, so it stays NOT NULL; is_nullable=true was ignored (to allow NULL, first take the column out of the key with set_primary_key).";
 
-    /// <summary>テーブル名の重複を拒否するときの文言</summary>
-    /// <param name="existingTableName">既に使われているテーブル名（図に書かれているとおり）</param>
-    private static string DescribeTableNameTaken(string existingTableName) =>
-        $"A table named '{existingTableName}' already exists (table names must be unique, ignoring case).";
-
     /// <summary>空・空白だけのデータ型を拒否するときの文言</summary>
     private const string DataTypeEmptyMessage = "data_type must not be empty.";
 
@@ -1182,10 +1163,6 @@ public static partial class DocumentErDiagramToolHost
     private const string GraphSaveExclusionManyToManyMessage =
         "exclude_from_graph_save cannot be true for a ManyToMany relationship (a ManyToMany relationship generates no navigation for graph save to follow).";
 
-    /// <summary>制約名が図の中のほかの制約名とぶつかるときの文言（{0}＝名前・{1}＝省略すれば自動で決まる引数の名前）</summary>
-    private const string ConstraintNameTakenMessageFormat =
-        "The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or omit {1} to get a unique one automatically.";
-
     /// <summary>多対多のリレーションに NO ACTION でない参照アクションを付けようとしたときの文言（GUI の resx の中立と同じ文）</summary>
     private const string ReferentialActionManyToManyMessage =
         "on_delete and on_update must be NO ACTION for a ManyToMany relationship (a ManyToMany relationship has no foreign key for them to act on).";
@@ -1202,10 +1179,6 @@ public static partial class DocumentErDiagramToolHost
     private const string NoRelationshipPropertiesMessage =
         "No properties specified to change. Specify at least one of relationship_type, source_columns and target_columns, on_delete, on_update, is_logical, exclude_from_graph_save, or new_constraint_name.";
 
-    /// <summary>新しい制約名が図の中のほかの制約名とぶつかるときの文言（{0}＝名前）</summary>
-    private const string NewConstraintNameTakenMessageFormat =
-        "The constraint name '{0}' is already used in this diagram (constraint names must be unique across foreign keys, primary keys and unique constraints, ignoring case). Choose another name, or give an empty new_constraint_name to remove the stored name.";
-
     /// <summary>読めない種別の文言</summary>
     /// <param name="typeText">与えられた種別の文字列</param>
     private static string DescribeInvalidRelationshipType(string typeText) =>
@@ -1218,45 +1191,6 @@ public static partial class DocumentErDiagramToolHost
     /// <summary>列が見つからないときの文言</summary>
     private static string DescribeColumnNotFound(string columnName) =>
         $"Column '{columnName}' not found.";
-
-    /// <summary>新しいリレーションの制約名を決める（<c>constraint_name</c> の指定、無ければ衝突しない既定名）</summary>
-    /// <param name="args">ツール引数</param>
-    /// <param name="childTable">参照する側（子）のテーブル名</param>
-    /// <param name="parentTable">参照される側（親）のテーブル名</param>
-    /// <param name="childColumnNames">外部キーを構成する子の列名（宣言順）</param>
-    /// <param name="existingNames">図の中の既存の制約名</param>
-    /// <returns>決めた名前。指定された名前が既存と衝突するときはエラー文</returns>
-    /// <remarks>規則は GUI のツールと共有する <see cref="ConstraintNames.ResolveRequestedForeignKey"/>。ここは文言だけを持つ。</remarks>
-    private static (string Name, string? Error) ResolveNewForeignKeyName(
-        JsonElement args,
-        string childTable,
-        string parentTable,
-        IReadOnlyList<string> childColumnNames,
-        IReadOnlySet<string> existingNames,
-        IdentifierLengthLimit limit
-    )
-    {
-        var (name, taken) = ConstraintNames.ResolveRequestedForeignKey(
-            GetString(args, "constraint_name"),
-            childTable,
-            parentTable,
-            childColumnNames,
-            existingNames,
-            limit
-        );
-
-        return taken
-            ? (
-                name,
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    ConstraintNameTakenMessageFormat,
-                    name,
-                    "constraint_name"
-                )
-            )
-            : (name, null);
-    }
 
     /// <summary>
     /// <c>source_columns</c> / <c>target_columns</c>（並行配列）から列ペアを解決する。
@@ -1447,8 +1381,8 @@ public static partial class DocumentErDiagramToolHost
     /// <para>
     /// 検証はどの変更よりも前に、GUI のツールと同じ順に行う：変えるものが無い → 種別 → ON DELETE → ON UPDATE →
     /// 多対多のグラフ保存の印 → 多対多の参照アクション → 多対多の列の指定 → 列ペア（<c>add_relationship</c> と同じ検証）→ 同じ外部キー
-    /// （<see cref="Relationship.FindSameForeignKey"/>。種別か列ペアを変えるときだけ）→ 選ぶための名前の指定 → 新しい制約名の重複
-    /// （<see cref="ConstraintNames.IsForeignKeyNameTaken"/>）。
+    /// （<see cref="Relationship.FindSameForeignKey"/>。種別か列ペアを変えるときだけ）→ 選ぶための名前の指定 → 新しい制約名
+    /// （<see cref="ToolNameInputs"/>）。
     /// </para>
     /// <para>
     /// 変更の後の種別が多対多なら、GUI の種別の切り替えと同じく列ペアを外し、参照アクションを NO ACTION へ戻す
@@ -1470,7 +1404,6 @@ public static partial class DocumentErDiagramToolHost
         }
 
         var schema = document.Schema;
-        var limit = IdentifierLengthLimits.ForDiagramTarget(schema.TargetDbms);
         var (found, findError) = FindRelationship(schema, args, sourceTable, targetTable);
 
         if (findError is not null)
@@ -1604,18 +1537,17 @@ public static partial class DocumentErDiagramToolHost
         }
 
         if (
-            storedName is not null
-            && ConstraintNames.IsForeignKeyNameTaken(schema, storedName, relationship.Id, limit)
+            ToolNameInputs.DescribeRename(
+                schema,
+                relationship.Id,
+                relationship.ConstraintName,
+                storedName,
+                "new_constraint_name"
+            ) is
+            { } nameRefusal
         )
         {
-            return (
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    NewConstraintNameTakenMessageFormat,
-                    storedName
-                ),
-                false
-            );
+            return (nameRefusal, false);
         }
 
         // 多対多で外すものは、外す前に控えて答えで名指しする
@@ -1921,30 +1853,37 @@ public static partial class DocumentErDiagramToolHost
         var existing = FindUniqueConstraintByColumnSet(entity, columnIds);
         var columnText = string.Join(", ", columns!.Select(column => column.Name));
 
-        // 外部キーの名前（add_relationship）と同じ規則で、図の中の既存の制約名との衝突を断る
-        if (
-            normalizedName is not null
-            && ConstraintNames.IsTaken(
-                document.Schema,
-                normalizedName,
-                existing?.Id,
-                IdentifierLengthLimits.ForDiagramTarget(document.Schema.TargetDbms)
-            )
-        )
-        {
-            return (
-                string.Format(
-                    CultureInfo.InvariantCulture,
-                    ConstraintNameTakenMessageFormat,
-                    normalizedName,
-                    "name"
-                ),
-                false
-            );
-        }
-
         // 論理の印は、新しい制約では省略で false、既存の再定義では省略で今の印を保つ（GUI のツールと同じ）
         var isLogical = GetBool(args, "is_logical");
+        var definition = new UniqueConstraint
+        {
+            Name = normalizedName,
+            ColumnIds = columnIds,
+            IsLogical = isLogical ?? false,
+        };
+
+        if (
+            (
+                existing is null
+                    ? ToolNameInputs.DescribeNewUniqueConstraint(
+                        document.Schema,
+                        entity.Id,
+                        definition,
+                        "name"
+                    )
+                    : ToolNameInputs.DescribeRename(
+                        document.Schema,
+                        existing.Id,
+                        existing.Name,
+                        normalizedName,
+                        "name"
+                    )
+            ) is
+            { } refusal
+        )
+        {
+            return (refusal, false);
+        }
 
         if (existing is not null)
         {
@@ -1962,14 +1901,7 @@ public static partial class DocumentErDiagramToolHost
             return (nameNote is null ? updated : $"{updated} {nameNote}", true);
         }
 
-        entity.UniqueConstraints.Add(
-            new UniqueConstraint
-            {
-                Name = normalizedName,
-                ColumnIds = columnIds,
-                IsLogical = isLogical ?? false,
-            }
-        );
+        entity.UniqueConstraints.Add(definition);
 
         return (
             $"Added unique constraint on table '{entity.TableName}' (columns: {columnText}).",

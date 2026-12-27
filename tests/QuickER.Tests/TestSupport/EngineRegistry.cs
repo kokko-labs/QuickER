@@ -18,6 +18,7 @@ internal static class EngineRegistry
     [
         DslFuzzDimensions.SqliteMySqlDescriptor,
         NameFuzzDimensions.Descriptor,
+        NameInputEntranceDimensions.Descriptor,
         ToolArgumentFuzzDimensions.Descriptor,
         RelationshipTypeChangeDimensions.Descriptor,
         DialectTypeDimensions.Descriptor,

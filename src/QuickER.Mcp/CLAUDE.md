@@ -24,7 +24,7 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 - 意味論は GUI 側 `ErDiagramDynamicTools` のミラー。パリティテストが結果 ErDiagram の一致を検証する。
 - 方言の名前の正本は `DialectNames`（QuickER.Dialects）、ツール名の正本は `ErDiagramToolNames`。ツールの説明の enum・説明文と検証・振り分けが同じ定数を読む。ガード：`McpToolStructureGuardTests`。
 - 入力検証と応答の注意文は両ホスト共通。
-  - 入力検証：空・片側が空（`dbo.`・`.T`。`add_entity` と `set_entity_property` の改名。判定と文は Model の `NameRefusals`＝`src/QuickER.Model/CLAUDE.md`「名前を受け付けない理由（NameRefusals）」）・大小無視で重複するテーブル名／同じテーブル内の列名・空の型・未知の `relationship_type`・同じ親子で同じ列ペア集合の FK の重複・図へ書く名前と型の表記の改行と制御文字（引数の一覧は `ToolNameArguments`、判定と文は Model の `NameControlCharacters.DescribeArguments`＝`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」。ガード：`ToolScenarioTests` の行 `validation-name-control-character-*`）。
+  - 入力検証：空・片側が空（`dbo.`・`.T`。`add_entity` と `set_entity_property` の改名。使えない名前の判定と文は両ホストとも `ToolNameInputs` だけを通す＝`src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）・大小無視で重複するテーブル名／同じテーブル内の列名・空の型・未知の `relationship_type`・同じ親子で同じ列ペア集合の FK の重複・図へ書く名前と型の表記の改行と制御文字（引数の一覧は `ToolNameArguments`、判定と文は Model の `NameControlCharacters.DescribeArguments`＝`src/QuickER.Model/CLAUDE.md`「名前に置けない文字（NameControlCharacters）」。ガード：`ToolScenarioTests` の行 `validation-name-control-character-*`）。
   - 応答の注意文：要約先頭の対象 DBMS・主キー列への `is_nullable=true` の無視（`set_column_property` と `add_column`）・列ペア推論の不足。
   - **検証はどの変更よりも前に置く**。GUI 側は変更をその場で VM へ反映するので、途中で弾くと一部だけ反映されて MCP と食い違う。
   - ガード：`ToolScenarioTests`（`ToolScenarioRows` の行＝入力の検証 `validation-*`・注意文 `note-*` ほか。1 行を両ホストのセッションで流し、拒否した呼び出しが図を変えないことも見る）。
@@ -64,7 +64,7 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 
 - `add_relationship` は `source_columns` / `target_columns`（並行配列・同数・宣言順）を受ける。省略時は親 PK 全列を自動ペア化する。
 - 明示した親側の列が `Entity.IsCandidateKey`（主キー全列か一意制約の列集合と一致）でなければ、拒否せず注意文を添える（MySQL は一意でない索引列を参照できるため）。ガード：`ToolScenarioTests`（行 `note-add-relationship-explicit-non-candidate-key-is-reported-*`）
-- 任意の `constraint_name` は、図の既存の FK・PK・一意制約の名前（`ConstraintNames.CollectExisting`＝DDL が付ける名前）と大文字小文字を無視して衝突すれば拒否する。
+- 任意の `constraint_name` は、使えない名前か、図の既存の FK・PK・一意制約の名前（DDL が付ける名前と、全部の表の主キーの既定名）と大文字小文字を無視して重なれば拒否する（判定は `src/QuickER.CodeGen.CSharp/CLAUDE.name-input.md`）。
 - 省略時は `ConstraintNames.UniqueForeignKey` が既定名・子の列名・番号の順に衝突しない名前を付ける。
 - 多対多に `source_columns`・`target_columns` を渡せば、どの変更よりも前に両ホスト同じ英語の固定文で断る（`set_relationship_property` は、変えた後の種別が多対多のとき。GUI のホストの文は resx の `Tool_RelationshipColumnPairsManyToMany`）。断らずに捨てると、列の対応を足したと答えて何も変わらない。ガード：`ToolRoundTripTests`（断る指定の宣言 `ToolRoundTripRefusals`）・`ToolScenarioTests`
 - 論理のリレーションの列ペアの推論の注意文は DDL に触れない（論理の外部キーは DDL に出ない）。ガード：`ToolScenarioTests`（行 `note-add-relationship-logical-incomplete-pairs-does-not-mention-ddl-*`）
@@ -87,7 +87,7 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
 ### set_relationship_property
 
 - 既存のリレーションの種別・列ペア・参照アクション・論理の印・グラフ保存の対象にしない印・制約名のうち、渡したものだけを変える。どれも無ければ断る。リレーションは `remove_relationship` と同じ選び方（両ホストの `FindRelationship` を共有）。答えは、変えた後の名前と列の対応を示す。
-- **`add_relationship` と同じ判定を通し、判定を写さない**：参照アクションの読み方（`ForeignKeyReferentialActionHelper.TryParse`）・多対多のグラフ保存の印と参照アクションの拒否（同じ固定文）・列ペアの解決（`add_relationship` と同じ関数）・同じ外部キー（`Relationship.FindSameForeignKey`）・制約名の重複（`ConstraintNames.IsForeignKeyNameTaken`）。違いは自分を数えないことだけ（同じ外部キーには自分の Id を渡し、名前の重複は自分の Id を除く）。写すと、`add_relationship` が断る形をこのツールが通して（またはその逆で）、作れない図ができる。
+- **`add_relationship` と同じ判定を通し、判定を写さない**：参照アクションの読み方（`ForeignKeyReferentialActionHelper.TryParse`）・多対多のグラフ保存の印と参照アクションの拒否（同じ固定文）・列ペアの解決（`add_relationship` と同じ関数）・同じ外部キー（`Relationship.FindSameForeignKey`）・制約名の判定（`ToolNameInputs`）。違いは自分を数えないことだけ（同じ外部キーには自分の Id を渡し、名前の重複は自分の Id を除く）。写すと、`add_relationship` が断る形をこのツールが通して（またはその逆で）、作れない図ができる。
   - 検査はどの変更よりも前に、両ホスト同じ順で行う：変えるものが無い → 種別 → ON DELETE → ON UPDATE → 多対多のグラフ保存の印 → 多対多の参照アクション → 多対多の列の指定 → 列ペアの解決 → 種別か列ペアを渡したときの同じ外部キー → 選ぶための名前の指定 → 新しい名前の重複。
   - ガード：`ToolScenarioTests`（行 `relationship-set-property-rejections-leave-diagram-unchanged-sqlite`・`relationship-set-property-to-sibling-column-pairs-is-rejected-sqlite`・`no-op-set-relationship-property-same-values-does-not-write`＝自分とは比べない・`relationship-add-referential-actions-sqlite`）・`McpToolStructureGuardTests.ReferentialActionValues_MatchModelAndToolSchemas`・`ErDiagramToolHostParityTests`。
 - `new_constraint_name` は空・空白だけなら保存した名前を外し（`set_unique_constraint` と同じ）、ほかは `SchemaNames.ToStoredForm` で前後の空白を除く。

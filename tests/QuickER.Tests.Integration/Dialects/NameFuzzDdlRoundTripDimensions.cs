@@ -8,7 +8,7 @@ namespace QuickER.Tests.Integration.Dialects;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ケースは、実際に流した名前 1 つ × 置き場所 1 つ（その方言で設計上置けない名前と、ツールが図に入れなかった名前を飛ばした後）。
+/// ケースは、実際に流した名前 1 つ × 置き場所 1 つ（その方言で設計上置けない名前を飛ばした後。ほかに飛ばす名前は無い）。
 /// 長さの上限の後ろでだけ違う 2 つの名前の組（<see cref="NameFuzzDiagrams.LongPairs"/>）は置き場所を持たないので数えない。
 /// 観測は流す直前で、名前と置き場所を読むだけ（乱数を引かない）。
 /// </para>
@@ -125,7 +125,7 @@ internal static class NameFuzzDdlRoundTripDimensions
                         CoverageGap.AcceptedTuple(
                             dialect,
                             "P1-3",
-                            "図はテーブル名を最初のドットでスキーマとテーブルに分けて読み（SchemaQualifiedName）、DB の取込も名前にドットを含むテーブルを取り込まない（DottedTableNameExcluded）ので、ドットを含むテーブル名は製品の設計上 1 つの名前として往復しない（総当たりは IsOutOfDesign で流さない。エンジンを直しても作れない組）",
+                            "図はテーブル名を最初のドットでスキーマとテーブルに分けて読み（SchemaQualifiedName）、DB の取込も名前にドットを含むテーブルを取り込まない（DottedTableNameExcluded）ので、ドットを含むテーブル名は製品の設計上 1 つの名前として往復しない（総当たりは OutOfDesign で流さない。エンジンを直しても作れない組）",
                             (Role, nameof(NameRole.Table)),
                             (NameClass, "Dot")
                         ),

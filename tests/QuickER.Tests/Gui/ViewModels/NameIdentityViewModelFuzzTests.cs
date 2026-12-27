@@ -1,6 +1,8 @@
 using System.Text.Json;
+using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 using QuickER.Services;
+using QuickER.Tests.CodeGen.CSharp;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.ViewModels;
@@ -34,14 +36,16 @@ public sealed class NameIdentityViewModelFuzzTests
             "gui-vm:EntityViewModel.TableName",
             NameKind.Table,
             name => RenameTable(null, name).Accepted,
-            pair => RenameTable(pair.First, pair.Second).Outcome
+            pair => RenameTable(pair.First, pair.Second).Outcome,
+            NameIdentityGenerationFuzzTests.EntityClassName
         );
         NameFuzzRunner.Run(
             ledger,
             "gui-vm:ColumnViewModel.Name",
             NameKind.Column,
             name => RenameColumn(null, name).Accepted,
-            pair => RenameColumn(pair.First, pair.Second).Outcome
+            pair => RenameColumn(pair.First, pair.Second).Outcome,
+            QueryDefinitionRules.ToMethodName
         );
         NameFuzzRunner.Run(
             ledger,

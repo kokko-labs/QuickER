@@ -346,7 +346,10 @@ public static class NameFuzzRunner
     /// <param name="run">組を流して結果を返す</param>
     /// <param name="derivedName">
     /// その入口が名前から作る C# の識別子（クラス名・メソッド名・プロパティ名）。規則が「別の名前」と言う組でも、
-    /// 作る識別子が大文字小文字を無視して同じなら生成コードが衝突するので、断るのが答え（同じ名前の組と同じに、後から入れた名前を断ることを表明する）。null は識別子を作らない入口
+    /// 作る識別子が大文字小文字を無視して同じなら生成コードが衝突するので、断るのが答え（同じ名前の組と同じに、後から入れた名前を断ることを表明する）。null は識別子を作らない入口。
+    /// 列の入口は <c>QueryDefinitionRules.ToMethodName</c> を渡す（列のプロパティ名と同じ変換に <c>Async</c> を付けるだけなので、
+    /// 2 つの列のプロパティ名が重なるのは、これが重なるとき）。期待も製品の変換で組むので、変換そのものの誤りはここでは赤にならない。
+    /// 変換の値は <c>CSharpNameConverterTests</c>、作った識別子がコンパイルできることは <c>NameFuzzCompilationTests</c> が見る
     /// </param>
     public static void Run(
         FuzzFailureLog ledger,

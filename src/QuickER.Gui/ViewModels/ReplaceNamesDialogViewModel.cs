@@ -1,5 +1,7 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Queries;
 using QuickER.Model;
 using QuickER.Resources;
@@ -13,13 +15,24 @@ namespace QuickER.ViewModels;
 /// 1 行は 1 つの名前で、名前の中の一致した箇所は全部置き換える。前後の綴りが同じ名前は並べない。
 /// </para>
 /// <para>
-/// 行を選べるかは、今の選択のままその行を選ぶと同じ名前ができるかで決める。チェックを変えるたびに、同じ範囲
-/// （テーブル名どうし・同じテーブルのカラムどうし）の行だけを求め直す。チェックを外すと、外した行の元の名前を使うはずだった行も
-/// 選べなくなるので、その行のチェックも外す。どの時点でも、選んだ行を全部当てた図に、新しくできる重複は無い。
+/// <b>どの時点でも、選んだ行を全部当てた図は、名前の入力の判定（<see cref="NameInputRules"/>）が全部受け付ける。</b>
+/// チェックを変えるたびに、選んだ行を全部当てた図を 1 回で判定し、断られた行のチェックを外す（途中の形を見ないので、
+/// 2 つの名前を入れ替える一括も置ける）。チェックを外すと、外した行の元の名前を使うはずだった行も外れることがある。
+/// </para>
+/// <para>
+/// 外れている行を選べるかは、同じ名前ができるかを範囲（テーブル名どうし・同じテーブルのカラムどうし）の数え上げで、
+/// ほかの理由（制約名・生成する C# の名前）を、前に断られた行だけ 1 行ずつ図の判定で求め直す。前に断られた行が
+/// <see cref="MaxRetriedRows"/> を超えるときは求め直さず、選べるままにして理由を出す（選べば判定し、断られれば外れる）。
 /// </para>
 /// </remarks>
 public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
 {
+    /// <summary>チェックを変えるたびに、選べるかを 1 行ずつ求め直す行の数の上限（1 行ごとに図全体を判定するため）</summary>
+    private const int MaxRetriedRows = 30;
+
+    /// <summary>置き換える前の図</summary>
+    private readonly ErDiagram _diagram;
+
     /// <summary>重複を見る範囲ごとの、行と行にならない名前</summary>
     private readonly List<Scope> _scopes = [];
 
@@ -28,20 +41,19 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
 
     /// <summary>図と検索の条件から一覧を作り、置ける行を全部選ぶ</summary>
     /// <param name="entities">図のテーブル</param>
-    /// <param name="queries">図の名前付きクエリ</param>
+    /// <param name="diagram">図のモデル（<paramref name="entities"/> と同じ図。変えない）</param>
     /// <param name="query">検索語（前後の空白を除いた形。空でない）</param>
     /// <param name="replacement">置き換える文字（前後の空白を除いた形。空なら消す）</param>
     /// <param name="caseSensitive">大文字小文字を区別するか</param>
-    /// <param name="describeLimitViolation">対象 DBMS が受け付けない名前の説明（名前・テーブル名か。受け付けるなら null）</param>
     internal ReplaceNamesDialogViewModel(
         IReadOnlyCollection<EntityViewModel> entities,
-        IReadOnlyList<QueryDefinition> queries,
+        ErDiagram diagram,
         string query,
         string replacement,
-        bool caseSensitive,
-        Func<string, bool, string?> describeLimitViolation
+        bool caseSensitive
     )
     {
+        _diagram = diagram;
         Introduction =
             replacement.Length == 0
                 ? string.Format(Strings.Replace_IntroductionDelete, query)
@@ -56,7 +68,7 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
             AddName(tableScope, entity, null, entity.TableName);
 
             var columnScope = new Scope([
-                .. queries.Where(q =>
+                .. diagram.Queries.Where(q =>
                     q.EntityId == entity.Id && q.Implementation == QueryImplementationKind.Dsl
                 ),
             ]);
@@ -94,13 +106,17 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
 
             var row = new ReplaceNamesRowViewModel(
                 new ElementRename(entity, column, name, newName),
-                NameRefusals.Find(name, newName, column is null) is { } refusal
+                NameInputRules.FindByNameAlone(
+                    column?.Id ?? entity.Id,
+                    name,
+                    newName,
+                    column is null
+                )
+                    is { } refusal
                     ? Describe(refusal)
                     : null,
-                describeLimitViolation(newName, column is null),
                 OnRowSelectionChanged
             );
-            row.Scope = scope;
             scope.Rows.Add(row);
             rows.Add(row);
         }
@@ -133,73 +149,82 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
 
     /// <summary>渡した行のチェックをまとめて切り替える（全部選んでいれば外し、そうでなければ選べる行を選ぶ）</summary>
     /// <param name="rows">切り替える行</param>
-    internal static void Toggle(IReadOnlyList<ReplaceNamesRowViewModel> rows)
+    internal void Toggle(IReadOnlyList<ReplaceNamesRowViewModel> rows)
     {
-        var isSelected = !rows.All(row => row.IsSelected);
-
-        foreach (var row in rows)
+        if (rows.All(row => row.IsSelected))
         {
-            // 前の行を選んだことで選べなくなる行があるので、選べるかは 1 行ずつその時点で見る
-            if (!isSelected || row.IsSelectable)
-            {
-                row.IsSelected = isSelected;
-            }
-        }
-    }
+            UpdateSelection([], () => Clear(rows));
 
-    /// <summary>置けない理由の文</summary>
-    internal static string Describe(NameRefusal refusal) =>
-        refusal switch
-        {
-            NameRefusal.Empty => Strings.Replace_RefusalEmpty,
-            NameRefusal.EmptyTablePart => Strings.Replace_RefusalEmptyTablePart,
-            NameRefusal.ControlCharacter => Strings.Replace_RefusalControlCharacter,
-            _ => throw new ArgumentOutOfRangeException(nameof(refusal), refusal, null),
-        };
-
-    /// <summary>同じ名前がすでにあるために置けないことの文</summary>
-    internal static string DescribeDuplicate(string name, bool isTable) =>
-        string.Format(
-            isTable
-                ? Strings.Replace_RefusalDuplicateTable
-                : Strings.Replace_RefusalDuplicateColumn,
-            name
-        );
-
-    /// <summary>行のチェックが変わったとき、同じ範囲の行だけを求め直す</summary>
-    private void OnRowSelectionChanged(ReplaceNamesRowViewModel row)
-    {
-        if (_isUpdatingSelection)
-        {
             return;
         }
 
-        UpdateSelection(() => Refresh((Scope)row.Scope!));
+        var added = rows.Where(row => !row.IsSelected).ToHashSet();
+        UpdateSelection(
+            added,
+            () =>
+            {
+                foreach (var row in rows)
+                {
+                    // 前の行を選んだことで選べなくなる行があるので、同じ名前ができるかは 1 行ずつその時点で見る
+                    if (!row.IsSelected && row.IsSelectable && !IsTaken(row))
+                    {
+                        row.IsSelected = true;
+                    }
+                }
+            }
+        );
     }
 
-    /// <summary>全部の行のチェックを変え、全部の範囲を求め直す</summary>
-    private void SetAll(bool isSelected) =>
-        UpdateSelection(() =>
+    /// <summary>断る理由の文</summary>
+    private static string Describe(NameInputRefusal refusal) =>
+        NameInputMessages.Describe(refusal, CultureInfo.CurrentUICulture);
+
+    /// <summary>行のチェックが変わったとき、選択を判定し直す</summary>
+    private void OnRowSelectionChanged(ReplaceNamesRowViewModel row)
+    {
+        if (!_isUpdatingSelection)
         {
-            foreach (var row in Rows)
-            {
-                row.IsSelected = isSelected && row.Refusal is null;
-            }
+            UpdateSelection(row.IsSelected ? [row] : [], () => { });
+        }
+    }
 
-            foreach (var scope in _scopes)
+    /// <summary>全部の行のチェックを変える</summary>
+    private void SetAll(bool isSelected) =>
+        UpdateSelection(
+            [],
+            () =>
             {
-                Refresh(scope);
-            }
-        });
+                Clear(Rows);
 
-    /// <summary>チェックを連動して変える処理を実行し、件数を 1 回だけ通知する</summary>
-    private void UpdateSelection(Action update)
+                foreach (var row in Rows)
+                {
+                    row.IsSelected = isSelected && row.Refusal is null;
+                }
+            }
+        );
+
+    private static void Clear(IReadOnlyList<ReplaceNamesRowViewModel> rows)
+    {
+        foreach (var row in rows)
+        {
+            row.IsSelected = false;
+        }
+    }
+
+    /// <summary>チェックを変える処理を実行し、断られる行を外して、件数を 1 回だけ通知する</summary>
+    /// <param name="added">
+    /// 利用者が新しく選んだ行（断られたら、前から選んでいた行でなくこの行を外す）。全部を選ぶとき・外すときは空
+    /// </param>
+    /// <param name="update">チェックを変える処理</param>
+    private void UpdateSelection(HashSet<ReplaceNamesRowViewModel> added, Action update)
     {
         _isUpdatingSelection = true;
 
         try
         {
             update();
+            RemoveRefusedRows(added);
+            RefreshStates();
         }
         finally
         {
@@ -210,31 +235,139 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSelection));
     }
 
-    /// <summary>範囲の中で重複ができるチェックを外し、各行を選べるかと注意の文を求め直す</summary>
-    private static void Refresh(Scope scope)
+    /// <summary>選んだ行を全部当てた図が受け付けられるまで、断られる行のチェックを外す</summary>
+    private void RemoveRefusedRows(HashSet<ReplaceNamesRowViewModel> added)
     {
-        var counts = CountFinalNames(scope);
-
         // 外した行の元の名前が、ほかの行の新しい名前とぶつかることがあるので、外す行が無くなるまで繰り返す
         while (true)
         {
+            _scopes.ForEach(RemoveDuplicates);
+
+            var selected = Rows.Where(row => row.IsSelected).ToList();
+            var refused = FindRefusals(selected);
+
+            if (refused.Count == 0)
+            {
+                return;
+            }
+
+            var culprits = added.Where(row => row.IsSelected).ToList();
+
+            if (culprits.Exists(refused.ContainsKey))
+            {
+                culprits.RemoveAll(row => !refused.ContainsKey(row));
+            }
+            else if (culprits.Count == 0)
+            {
+                culprits = [.. refused.Keys];
+            }
+
+            foreach (var row in culprits)
+            {
+                row.IsSelected = false;
+                row.Rejection = refused.GetValueOrDefault(row) ?? refused.Values.First();
+            }
+        }
+    }
+
+    /// <summary>行を全部当てた図の判定が断る行と、その理由</summary>
+    private Dictionary<ReplaceNamesRowViewModel, NameInputRefusal> FindRefusals(
+        IReadOnlyCollection<ReplaceNamesRowViewModel> rows
+    )
+    {
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var rowsById = rows.ToDictionary(row => row.ElementId);
+
+        return NameInputRules
+            .FindForRenames(
+                _diagram,
+                rows.ToDictionary(row => row.ElementId, row => (string?)row.NewName)
+            )
+            .ToDictionary(refusal => rowsById[refusal.ElementId]);
+    }
+
+    /// <summary>範囲の中で同じ名前ができる行のチェックを外す</summary>
+    private static void RemoveDuplicates(Scope scope)
+    {
+        while (true)
+        {
+            var counts = CountFinalNames(scope);
             var clashing = scope
                 .Rows.Where(row => row.IsSelected && counts[row.NewName] > 1)
                 .ToList();
 
             if (clashing.Count == 0)
             {
-                break;
+                return;
             }
 
-            foreach (var row in clashing)
-            {
-                row.IsSelected = false;
-            }
+            Clear(clashing);
+        }
+    }
 
-            counts = CountFinalNames(scope);
+    /// <summary>今の選択のまま行を選ぶと、同じ範囲に同じ名前ができるか</summary>
+    private bool IsTaken(ReplaceNamesRowViewModel row) =>
+        IsTaken(row, CountFinalNames(_scopes.Find(scope => scope.Rows.Contains(row))!));
+
+    private static bool IsTaken(ReplaceNamesRowViewModel row, Dictionary<string, int> counts)
+    {
+        // 自分の今の名前が新しい名前と同じ（大文字小文字だけの変更）なら、その 1 つは数えない
+        var own = SchemaNames.AreSame(row.IsSelected ? row.NewName : row.OldName, row.NewName);
+
+        return counts.GetValueOrDefault(row.NewName) > (own ? 1 : 0);
+    }
+
+    /// <summary>各行を選べるかと注意の文を求め直す</summary>
+    private void RefreshStates()
+    {
+        _scopes.ForEach(RefreshStates);
+
+        // 図の判定に断られたことのある行を、今の選択に 1 行ずつ足して判定し直す
+        foreach (var row in Rows.Where(row => row.IsSelected))
+        {
+            row.Rejection = null;
         }
 
+        var rejected = Rows.Where(row => row.Rejection is not null && row.IsSelectable).ToList();
+
+        var reserved = rejected.Where(IsReserved).ToList();
+        var retried = rejected.Except(reserved).ToList();
+
+        if (reserved.Count > 0)
+        {
+            // 固定の名前とのぶつかりは、行どうしで影響しないので、まとめて 1 回で判定する
+            var refusals = FindRefusals([.. Rows.Where(row => row.IsSelected), .. reserved]);
+            reserved.ForEach(row =>
+                row.SetState(!refusals.ContainsKey(row), Describe(row.Rejection!))
+            );
+        }
+
+        if (retried.Count > MaxRetriedRows)
+        {
+            retried.ForEach(row => row.SetState(isSelectable: true, Describe(row.Rejection!)));
+
+            return;
+        }
+
+        foreach (var row in retried)
+        {
+            var refusals = FindRefusals([.. Rows.Where(other => other.IsSelected), row]);
+            var refusal = refusals.GetValueOrDefault(row) ?? refusals.Values.FirstOrDefault();
+            row.SetState(refusal is null, Describe(refusal ?? row.Rejection!));
+        }
+
+        static bool IsReserved(ReplaceNamesRowViewModel row) =>
+            row.Rejection is { Counterpart: NameInputCounterpart.GeneratedCode };
+    }
+
+    /// <summary>範囲の中の同じ名前だけで、各行を選べるかと注意の文を求め直す</summary>
+    private static void RefreshStates(Scope scope)
+    {
+        var counts = CountFinalNames(scope);
         var rowsByNewName = scope.Rows.ToLookup(row => row.NewName, SchemaNames.Comparer);
 
         foreach (var row in scope.Rows)
@@ -249,17 +382,23 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
             var twin = rowsByNewName[row.NewName]
                 .FirstOrDefault(other => other != row && other.Refusal is null);
 
-            // 自分の今の名前が新しい名前と同じ（大文字小文字だけの変更）なら、その 1 つは数えない
-            var own = SchemaNames.AreSame(row.IsSelected ? row.NewName : row.OldName, row.NewName);
-            var isTaken = counts.GetValueOrDefault(row.NewName) > (own ? 1 : 0);
-
-            if (isTaken)
+            if (IsTaken(row, counts))
             {
                 row.SetState(
                     isSelectable: false,
                     twin is { IsSelected: true }
                         ? string.Format(Strings.Replace_RefusalSameAsSelected, twin.OldName)
-                        : DescribeDuplicate(row.NewName, row.IsTable)
+                        : Describe(
+                            new NameInputRefusal(
+                                row.ElementId,
+                                row.NewName,
+                                NameInputRefusalReason.Duplicate,
+                                row.IsTable
+                                    ? NameInputCounterpart.Table
+                                    : NameInputCounterpart.Column,
+                                FindHolder(scope, row)
+                            )
+                        )
                 );
 
                 continue;
@@ -269,10 +408,20 @@ public sealed partial class ReplaceNamesDialogViewModel : ObservableObject
                 isSelectable: true,
                 twin is not null && !row.IsSelected
                     ? string.Format(Strings.Replace_NoteTwin, twin.OldName)
-                    : row.LimitViolation
+                    : null
             );
         }
     }
+
+    /// <summary>今の選択を当てた後に、行の新しい名前を持っているほかの要素の名前（そのままの綴り）</summary>
+    private static string FindHolder(Scope scope, ReplaceNamesRowViewModel row) =>
+        scope
+            .FixedNames.Concat(
+                scope
+                    .Rows.Where(other => other != row)
+                    .Select(other => other.IsSelected ? other.NewName : other.OldName)
+            )
+            .First(name => SchemaNames.AreSame(name, row.NewName));
 
     /// <summary>今の選択を当てた後の名前ごとの数</summary>
     private static Dictionary<string, int> CountFinalNames(Scope scope)
@@ -365,18 +514,15 @@ public sealed class ReplaceNamesRowViewModel : ObservableObject
     /// <summary>行を作る</summary>
     /// <param name="rename">改名</param>
     /// <param name="refusal">ほかの行に依らず置けない理由（置けるなら null）</param>
-    /// <param name="limitViolation">対象 DBMS が新しい名前を受け付けないことの説明（受け付けるなら null）</param>
     /// <param name="onSelectionChanged">チェックが変わったときに呼ぶ通知先</param>
     internal ReplaceNamesRowViewModel(
         ElementRename rename,
         string? refusal,
-        string? limitViolation,
         Action<ReplaceNamesRowViewModel> onSelectionChanged
     )
     {
         Rename = rename;
         Refusal = refusal;
-        LimitViolation = limitViolation;
         TableName = rename.Entity.TableName;
         _onSelectionChanged = onSelectionChanged;
     }
@@ -384,14 +530,14 @@ public sealed class ReplaceNamesRowViewModel : ObservableObject
     /// <summary>この行の改名</summary>
     internal ElementRename Rename { get; }
 
-    /// <summary>重複を見る範囲（一覧だけが使う）</summary>
-    internal object? Scope { get; set; }
+    /// <summary>名前を変える要素の Id</summary>
+    internal Guid ElementId => Rename.Column?.Id ?? Rename.Entity.Id;
 
     /// <summary>ほかの行の選択に依らず置けない理由（置けるなら null）</summary>
     internal string? Refusal { get; set; }
 
-    /// <summary>対象 DBMS が新しい名前を受け付けないことの説明（受け付けるなら null。選ぶのは妨げない）</summary>
-    internal string? LimitViolation { get; }
+    /// <summary>選んだときに図の判定が断った、最後の理由（断られたことが無いか、今は選んでいるなら null）</summary>
+    internal NameInputRefusal? Rejection { get; set; }
 
     /// <summary>テーブル名の行か（偽ならカラム名の行）</summary>
     public bool IsTable => Rename.Column is null;

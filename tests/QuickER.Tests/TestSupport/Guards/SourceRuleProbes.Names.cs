@@ -135,6 +135,29 @@ internal static partial class SourceRuleProbes
             {
                 InactiveBranch = true,
             },
+            // 3 つの関数の呼び出しを含むメンバーの名前で拾い、名前の違う呼び出し・代入・XmlDoc の言及は拾わない
+            new SourceRuleProbe(
+                "view-model-name-apply-calls-forms",
+                "view-model-name-apply-calls",
+                [
+                    new ProbeFile(
+                        "probe.cs",
+                        """
+                        class Probe
+                        {
+                            /// <see cref="ApplyTableName"/>
+                            void Table() => vm.Entities[0].ApplyTableName("a");
+                            void Column() => ApplyName("a");
+                            void Constraint() => relationship?.ApplyConstraintName(null);
+                            void Other() { ApplyNames("a"); vm.Name = "a"; }
+                        }
+                        """,
+                        "Table",
+                        "Column",
+                        "Constraint"
+                    ),
+                ]
+            ),
             // 修飾した呼び出し・using static の呼び出しを含むメンバーの名前で拾い、名前の違う呼び出しと XmlDoc の言及は拾わない
             new SourceRuleProbe(
                 "reference-check-foreign-key-set-calls-forms",

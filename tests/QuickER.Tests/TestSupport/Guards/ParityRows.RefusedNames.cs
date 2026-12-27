@@ -448,6 +448,30 @@ internal static partial class RefusedNameDocs
         ];
     }
 
+    /// <summary>組み合わせの表の例（英語版）を 2 つとも置いた図と、生成が止まると書いてあるか</summary>
+    /// <remarks>書いてある結果と実際の生成は <see cref="CombinationOutcomes"/> が照合する。</remarks>
+    public static IEnumerable<(
+        string Combination,
+        ErDiagram Diagram,
+        IReadOnlyList<string> Names,
+        bool Stops
+    )> CombinationExamples()
+    {
+        var rows = Table(English.File, "combinations");
+
+        return Combinations.Select(combination =>
+        {
+            var row = rows.Single(row => row[0] == combination.English);
+            var names = CodeSpans(row[1]);
+            return (
+                combination.English,
+                combination.Build(names, [true, true]),
+                names,
+                row[3] == English.Stops
+            );
+        });
+    }
+
     /// <summary>テーブル <c>order</c> と並べると生成が断るテーブル名（<c>order</c> から作るクラスの名前へ寄せて作る）</summary>
     /// <remarks>
     /// 候補は、クラス名の型紙（<see cref="FixedNameLevels.TableTemplates"/>。生成物の宣言と照合済み）から作る。<c>order</c> の
