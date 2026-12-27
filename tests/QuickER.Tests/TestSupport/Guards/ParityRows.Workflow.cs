@@ -582,9 +582,9 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの名前空間は表の並びで 62 個（同期の計画の 2 個・Model の 11 個・Provider の 6 つの範囲の 26 個・CodeGen の
-                // エスケープの 7 個と休止中の診断の 8 個とクエリの 8 個。範囲をまたいだ重なりも数える）。読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 62,
+                // いまの名前空間は表の並びで 68 個（同期の計画の 2 個・Model の 3 つの範囲の 16 個・Provider の 6 つの範囲の 26 個・CodeGen の
+                // エスケープの 8 個と休止中の診断の 8 個とクエリの 8 個。範囲をまたいだ重なりも数える）。読み取りが外れて正本が減ったら赤にする
+                MinimumCanon = 68,
             },
             new(
                 "mutation-script-excluded-test-classes-exist",
@@ -608,9 +608,9 @@ internal static partial class ParityRows
                 }
             )
             {
-                // いまの除くクラスは表の並びで 23 個（Model の 1 個と Provider の 6 つの範囲の 11 個＝どれも方言の表の 3 つのどれか、
+                // いまの除くクラスは表の並びで 40 個（同期の計画の 2 個と Provider の 6 つの範囲の 11 個＝どれも方言の表の 3 つのどれか、Model の 3 つの範囲の 16 個、
                 // CodeGen のエスケープと休止中の診断の 4 個ずつと休止中のクエリの 3 個＝計装の下で取得が上限を超える重いテスト）。読み取りが外れて正本が減ったら赤にする
-                MinimumCanon = 23,
+                MinimumCanon = 40,
             },
             new(
                 "mutation-static-initialization-scope-matches-stryker",

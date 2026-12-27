@@ -76,10 +76,18 @@ internal sealed record RewriteCell(
     /// <summary>条件を並びのキーにする場所か</summary>
     public bool Orders => Use is RewriteUse.OrderByCondition or RewriteUse.OrderByConditionTop;
 
-    /// <summary>実装先へ流す組か（EF Core だけが読む書き方と構成は、EF Core 版だけへ流す。方言の表に無い列の組は流さない）</summary>
+    /// <summary>いまの OS で実装先へ流す組か</summary>
     /// <param name="target">実装先</param>
-    public bool RunsOn(RuntimeTarget target) =>
-        !(
+    public bool RunsOn(RuntimeTarget target) => RunsOn(target, OperatingSystem.IsWindows());
+
+    /// <summary>
+    /// 実装先へ流す組か（EF Core だけが読む書き方と構成は、EF Core 版だけへ流す。方言の表に無い列の組と、その OS でテストのプロセスを落とす組は流さない）
+    /// </summary>
+    /// <param name="target">実装先</param>
+    /// <param name="isWindows">Windows で流すか</param>
+    public bool RunsOn(RuntimeTarget target, bool isWindows) =>
+        (isWindows || !ConditionRewriteDeclarations.CrashesOutsideWindows(target, this))
+        && !(
             Site is { } site
             && (
                 ConditionRewriteDeclarations.CannotRead(target, site.Column)
@@ -150,7 +158,7 @@ internal static class ConditionRewriteCells
     public static IReadOnlyList<RewriteCell> Regular(string row) => [.. RegularCells.Value[row]];
 
     /// <summary>
-    /// 実装先へ流す普段の組（使う場所の側を夜間が受け持つ実装先は、<c>Where</c> の組と、使う場所ごとの代表の組だけ）
+    /// 実装先へ流す普段の組（使う場所の側を夜間が受け持つ実装先は、<c>Where</c> の組と、使う場所ごとの代表の組と、Windows でだけ流す組だけ）
     /// </summary>
     /// <param name="row">Theory の行の名前</param>
     /// <param name="target">実装先</param>
@@ -163,8 +171,15 @@ internal static class ConditionRewriteCells
     public static IReadOnlyList<RewriteCell> Nightly(string row, RuntimeTarget target) =>
         On(Regular(row).Where(cell => IsDeferred(cell, target)).Concat(Nightly(row)), target);
 
-    private static bool IsDeferred(RewriteCell cell, RuntimeTarget target) =>
+    /// <summary>実装先の普段の組のうち、夜間へ回す組か</summary>
+    /// <remarks>
+    /// Windows でだけ流す組は回さない。夜間のジョブは Linux だけなので、回すと自動ではどこでも流れなくなる。普段は CI の Windows のジョブが流す。
+    /// </remarks>
+    /// <param name="cell">組</param>
+    /// <param name="target">実装先</param>
+    public static bool IsDeferred(RewriteCell cell, RuntimeTarget target) =>
         cell.Use != RewriteUse.Where
+        && !ConditionRewriteDeclarations.CrashesOutsideWindows(target, cell)
         && Representatives.Value.TryGetValue(target, out var representatives)
         && !representatives.Contains(cell.Id);
 

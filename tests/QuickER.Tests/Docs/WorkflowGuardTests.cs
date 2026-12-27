@@ -867,11 +867,11 @@ public sealed class WorkflowGuardTests
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数・写しの中身・環境変数を記録し、その呼び出しの終了コードで終わる。
     /// 呼び出し元は厳格モード（QUICKER_REQUIRE_DOCKER=1）と同期計画の種の数（7）と古い絞り込み（MTP の設定の変数の名前空間の添字 0 と 2・
     /// 除くクラスの添字 0 と 1）を立てておき、
-    /// 同期の計画の 3 つの範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
-    /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間の順に添字 0 から）、表より大きい添字の古い絞り込みと、表が持たない古い除くクラスは外れ
-    /// （残ると余分な名前空間が足されるか、余分なクラスが除かれたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
-    /// Model の範囲（model-constraint-names・model-entity・model-rest。表の 3 行が同じ設定を指す）と Provider の名前空間で絞る 6 つの範囲
-    /// （provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・provider-sql-type-text。範囲ごとに違う設定を指す）の行では、
+    /// 同期の計画の 4 つの範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-rebuilds・provider-sync-steps）の行では、Stryker から厳格モードが見えず（QUICKER_SKIP_DOCKER と両立しない）、
+    /// 種の数と絞り込みが表の値で上書きされ（絞り込みは表の名前空間と除くクラスの順にそれぞれ添字 0 から）、表より大きい添字の古い絞り込みは外れ
+    /// （残ると余分な名前空間が足されたまま Stryker に届く）、終わった後は元の値に戻ることを見る。
+    /// Model の範囲（model-constraint-names・model-entity・model-rest）と Provider の名前空間で絞る 6 つの範囲
+    /// （provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・provider-sql-type-text）の行（どれも範囲ごとに違う設定を指す）では、
     /// QUICKER_ の変数は呼び出し元のまま届き、名前空間と除くクラスの絞り込みが表の値で上書きされ（それぞれ添字 0 から）、
     /// 表より大きい添字の古い名前空間・除くクラスは外れ（名前空間が 1 つの provider-sql-type-text と、除くクラスが 1 つの範囲で外れる）、
     /// 終わった後は元の値に戻ることを見る。
@@ -904,6 +904,7 @@ public sealed class WorkflowGuardTests
     [InlineData("provider-sync-selection", "0", true, 1, true, 0)]
     [InlineData("provider-sync-selection", "1", true, 1, false, 0)]
     [InlineData("provider-sync-selection-rules", "0", false, 1, true, 0)]
+    [InlineData("provider-sync-rebuilds", "0", false, 1, true, 0)]
     [InlineData("provider-sync-steps", "0", false, 1, true, 0)]
     [InlineData("provider-sync-steps", "0", true, 1, true, 0)]
     [InlineData("provider-diff-service", "0", false, 1, true, 0)]
@@ -934,14 +935,16 @@ public sealed class WorkflowGuardTests
     {
         var (solution, environmentAtStryker) = target switch
         {
-            "provider-sync-selection" or "provider-sync-selection-rules" or "provider-sync-steps" =>
-                (
-                    "QuickER.TestsWithIntegration.slnx",
-                    "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
-                        + SyncPlannerTestNamespaceVariables
-                        + " commandLineOptions__filter-namespace__2="
-                        + " commandLineOptions__filter-not-class__0= commandLineOptions__filter-not-class__1="
-                ),
+            "provider-sync-selection"
+            or "provider-sync-selection-rules"
+            or "provider-sync-rebuilds"
+            or "provider-sync-steps" => (
+                "QuickER.TestsWithIntegration.slnx",
+                "QUICKER_REQUIRE_DOCKER= QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
+                    + SyncPlannerTestNamespaceVariables
+                    + " commandLineOptions__filter-namespace__2= "
+                    + SyncPlannerExcludedClassVariables
+            ),
             // Model・Provider の名前空間で絞る範囲は QUICKER_ の変数を立ても外しもせず、記録する添字（名前空間の 0〜2・除くクラスの 0〜1）の
             // 絞り込みだけを上書き・外す
             _ when TestFilterVariablesByTarget.ContainsKey(target) => (
@@ -1080,7 +1083,7 @@ public sealed class WorkflowGuardTests
             .Be(
                 SyncPlannerTargets.Contains(target)
                         ? "QUICKER_SKIP_DOCKER=1 QUICKER_SYNC_FUZZ_SEEDS=100 QUICKER_SYNC_CAPNET_SEEDS=500 "
-                            + SyncPlannerTestNamespaceVariables
+                            + SyncPlannerTestFilterVariables
                     : TestFilterVariablesByTarget.ContainsKey(target)
                         ? string.Join(' ', TestFilterVariablesByTarget[target])
                     : "",
@@ -1092,13 +1095,7 @@ public sealed class WorkflowGuardTests
             .Should()
             .Equal(
                 SyncPlannerTargets.Contains(target)
-                        ?
-                        [
-                            "QUICKER_REQUIRE_DOCKER",
-                            "commandLineOptions__filter-namespace__2",
-                            "commandLineOptions__filter-not-class__0",
-                            "commandLineOptions__filter-not-class__1",
-                        ]
+                        ? ["QUICKER_REQUIRE_DOCKER", "commandLineOptions__filter-namespace__2"]
                     : TestFilterVariablesByTarget.ContainsKey(target)
                         ? StaleTestFiltersRemoved(TestFilterVariablesByTarget[target])
                     : [],
@@ -1898,50 +1895,77 @@ public sealed class WorkflowGuardTests
         string? RunEnvironmentJson
     );
 
-    /// <summary>同期の計画の 3 つの範囲（起動スクリプトの表で同じ設定を指す。期待の値はここに書き、表から読まない）</summary>
+    /// <summary>同期の計画の 4 つの範囲（起動スクリプトの表で同じ設定を指す。期待の値はここに書き、表から読まない）</summary>
     private static readonly string[] SyncPlannerTargets =
     [
         "provider-sync-selection",
         "provider-sync-selection-rules",
+        "provider-sync-rebuilds",
         "provider-sync-steps",
     ];
 
     /// <summary>
-    /// 同期の計画の範囲で起動スクリプトが立てる、流すテストを名前空間で絞る MTP の設定の変数（表の TestNamespaces の順に添字 0 から。
+    /// 同期の計画の範囲で起動スクリプトが立てる、流すテストを名前空間で絞りクラスを除く MTP の設定の変数（表の TestNamespaces・ExcludedTestClasses の順にそれぞれ添字 0 から。
     /// 期待の値はここに書き、表から読まない）
     /// </summary>
+    private const string SyncPlannerTestFilterVariables =
+        SyncPlannerTestNamespaceVariables + " " + SyncPlannerExcludedClassVariables;
+
+    /// <summary>同期の計画の範囲で起動スクリプトが立てる、名前空間の変数</summary>
     private const string SyncPlannerTestNamespaceVariables =
         "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider* commandLineOptions__filter-namespace__1=QuickER.Tests.Integration.Dialects.SyncPlanFuzz";
 
-    /// <summary>
-    /// Model の範囲で起動スクリプトが立てる、流すテストを名前空間で絞りクラスを除く MTP の設定の変数（表の TestNamespaces・ExcludedTestClasses の順に
-    /// それぞれ添字 0 から。期待の値はここに書き、表から読まない。下の範囲ごとの表が読むので、表より前に置く＝静的な初期化は書いた順）
-    /// </summary>
-    private static readonly string[] ModelTestFilterVariables =
-    [
-        "commandLineOptions__filter-namespace__0=QuickER.Tests.Model",
-        "commandLineOptions__filter-namespace__1=QuickER.Tests.GeneratedRemoteServiceFixture",
-        "commandLineOptions__filter-namespace__2=QuickER.Tests.Samples",
-        "commandLineOptions__filter-namespace__3=QuickER.Tests.GeneratedBackendParityEfCoreOnlyFixture",
-        "commandLineOptions__filter-namespace__4=QuickER.Tests.Db.UI.ImportSync",
-        "commandLineOptions__filter-namespace__5=QuickER.Tests.Gui.UndoRedo",
-        "commandLineOptions__filter-namespace__6=QuickER.Tests.Mcp.Tools",
-        "commandLineOptions__filter-namespace__7=QuickER.Tests.Gui.ViewModels",
-        "commandLineOptions__filter-namespace__8=QuickER.Tests.Gui.Services.FormatRoundTrip",
-        "commandLineOptions__filter-namespace__9=QuickER.Tests.Provider",
-        "commandLineOptions__filter-namespace__10=QuickER.Tests.CodeGen.CSharp.CodegenConfig",
-        "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
-    ];
+    /// <summary>同期の計画の範囲で起動スクリプトが立てる、除くクラスの変数</summary>
+    private const string SyncPlannerExcludedClassVariables =
+        "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests";
 
     /// <summary>
     /// 絞り込みの変数だけを立てる範囲（Model の 3 つと Provider の 6 つ）ごとの、起動スクリプトが立てる MTP の設定の変数
-    /// （表の TestNamespaces・ExcludedTestClasses の順にそれぞれ添字 0 から。Provider は範囲ごとに違う設定を指す。期待の値はここに書き、表から読まない）
+    /// （表の TestNamespaces・ExcludedTestClasses の順にそれぞれ添字 0 から。範囲ごとに違う設定を指す。期待の値はここに書き、表から読まない）
     /// </summary>
     private static readonly Dictionary<string, string[]> TestFilterVariablesByTarget = new()
     {
-        ["model-constraint-names"] = ModelTestFilterVariables,
-        ["model-entity"] = ModelTestFilterVariables,
-        ["model-rest"] = ModelTestFilterVariables,
+        ["model-constraint-names"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Model",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.Mcp.Tools",
+            "commandLineOptions__filter-namespace__2=QuickER.Tests.Gui.ViewModels",
+            "commandLineOptions__filter-namespace__3=QuickER.Tests.Gui.Services.FormatRoundTrip",
+            "commandLineOptions__filter-namespace__4=QuickER.Tests.Provider",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
+            "commandLineOptions__filter-not-class__2=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests",
+            "commandLineOptions__filter-not-class__3=QuickER.Tests.Mcp.Tools.ToolRoundTripTests",
+            "commandLineOptions__filter-not-class__4=QuickER.Tests.Provider.IdentifierLimitEntryTests",
+            "commandLineOptions__filter-not-class__5=QuickER.Tests.Mcp.Tools.QueryToolGenerationRuleTests",
+            "commandLineOptions__filter-not-class__6=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeMermaidTests",
+            "commandLineOptions__filter-not-class__7=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeCSharpReverseTests",
+            "commandLineOptions__filter-not-class__8=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeDbmlTests",
+        ],
+        ["model-entity"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Model",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.Db.UI.ImportSync",
+            "commandLineOptions__filter-namespace__2=QuickER.Tests.Mcp.Tools",
+            "commandLineOptions__filter-namespace__3=QuickER.Tests.Gui.ViewModels",
+            "commandLineOptions__filter-namespace__4=QuickER.Tests.Gui.Services.FormatRoundTrip",
+            "commandLineOptions__filter-namespace__5=QuickER.Tests.Provider",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
+            "commandLineOptions__filter-not-class__2=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests",
+        ],
+        ["model-rest"] =
+        [
+            "commandLineOptions__filter-namespace__0=QuickER.Tests.Model",
+            "commandLineOptions__filter-namespace__1=QuickER.Tests.Mcp.Tools",
+            "commandLineOptions__filter-namespace__2=QuickER.Tests.Gui.ViewModels",
+            "commandLineOptions__filter-namespace__3=QuickER.Tests.Gui.Services.FormatRoundTrip",
+            "commandLineOptions__filter-namespace__4=QuickER.Tests.Provider",
+            "commandLineOptions__filter-not-class__0=QuickER.Tests.Provider.DialectTypeTableTests",
+            "commandLineOptions__filter-not-class__1=QuickER.Tests.Provider.DialectIdentifierTableTests",
+            "commandLineOptions__filter-not-class__2=QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests",
+            "commandLineOptions__filter-not-class__3=QuickER.Tests.Mcp.Tools.ToolRoundTripTests",
+        ],
         ["provider-diff-service"] =
         [
             "commandLineOptions__filter-namespace__0=QuickER.Tests.Provider",
@@ -2039,7 +2063,7 @@ public sealed class WorkflowGuardTests
         ];
 
     /// <summary>
-    /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と、表に載せた同期の計画の 2 つ・Model の 3 つ・Provider の名前空間で絞る 6 つの範囲の設定）を作り、
+    /// 一時フォルダに偽のリポジトリ（起動スクリプト・テストだけのソリューションの正本 2 本・範囲 model と、表に載せた同期の計画の 4 つ・Model の 3 つ・Provider の名前空間で絞る 6 つの範囲の設定）を作り、
     /// その外の作業フォルダから相対パスの結果のフォルダと並列度 3 で起動スクリプトを動かす。
     /// 呼び出し元は <see cref="MutationScriptParentEnvironment"/> の環境を立てて呼び、スクリプトの後の環境を記録する（失敗しても）。
     /// 偽の dotnet は呼ばれるたびに作業フォルダ・引数（1 つずつ）・その時点の写し・表の変数を記録し、<paramref name="calls"/> の

@@ -16,7 +16,8 @@
       "**/*.cs",
       "!**/ConstraintNames.cs",
       "!**/Entity.cs",
-      "!**/Column.cs"
+      "!**/Column.cs",
+      "!**/RelationshipSelectionNames.cs"
     ]
   }
 }

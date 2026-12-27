@@ -188,6 +188,20 @@ internal static class ConditionRewriteDeclarations
             || column.Underlying == typeof(ulong)
         );
 
+    /// <summary>Windows 以外でテストのプロセスを落とす組か（Windows でだけ流す）</summary>
+    /// <remarks>
+    /// EF Core の SQLite は decimal の並べ替えを照合順序 <c>EF_DECIMAL</c> で行い、比べる値を <c>decimal.Parse</c> で読む。数字でない文字で
+    /// 投げた例外は、SQLite のネイティブのコードを越えて戻る。Windows は呼び出し元の <see cref="FormatException"/> になり、Windows 以外は
+    /// プロセスが終わって、同じ実行の残りのテストも流れない。関数（<c>ef_multiply</c> など）の中の例外は Microsoft.Data.Sqlite が
+    /// <c>SqliteException</c> に変えるので、decimal へ変えた列を並べ替えずに読む組は落ちない。
+    /// </remarks>
+    /// <param name="target">実装先</param>
+    /// <param name="cell">組</param>
+    public static bool CrashesOutsideWindows(RuntimeTarget target, RewriteCell cell) =>
+        target == RuntimeTarget.EfCoreSqlite
+        && cell is { Use: RewriteUse.OrderByKey, Rule.Id: "column-to-decimal" }
+        && cell.Site!.Column.Underlying == typeof(char);
+
     /// <summary>射影のセレクタを C# で評価する実装先か（docs/code-generation-queries.md。EF Core 版は SQL へ訳す）</summary>
     /// <param name="target">実装先</param>
     public static bool ProjectsInCSharp(RuntimeTarget target) =>

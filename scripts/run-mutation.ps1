@@ -100,7 +100,7 @@ function Get-TestServerStartFailureLineCount {
 # 範囲ごとのソリューションと環境変数（表に無い範囲は、テストだけのソリューション・環境はそのまま）。
 # 変数の名前は Integration のテストの定数と同じ（ParityTests の行 mutation-script-variables-match-test-constants が照合する）。
 # TestNamespaces の名前空間は、どれも tests/ のテストのソースが宣言する名前空間に当たる（ParityTests の行 mutation-script-test-namespaces-exist が照合する）。
-# - 同期の計画の 3 つの範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-steps。範囲ごとに週 1 回のジョブの
+# - 同期の計画の 4 つの範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-rebuilds・provider-sync-steps。範囲ごとに週 1 回のジョブの
 #   上限 330 分に収まるよう、ファイル単位で変異の検査の時間がおよそ等しくなるように割る）：同期の計画の変異を殺すテストの多くは Integration の Docker の要らないテスト
 #   （同期計画の総当たり・期待の行）にあるので、Integration を足したソリューションで流す。コンテナのフィクスチャは起動しない（QUICKER_SKIP_DOCKER。
 #   厳格モードの宣言 QUICKER_REQUIRE_DOCKER は両立しないので外す）。同期計画の総当たりの種を減らす（既定の数のままだと、総当たりがほぼ全部の変異を通り、
@@ -108,17 +108,19 @@ function Get-TestServerStartFailureLineCount {
 #   流すテストは、QuickER.Provider を SUT とする QuickER.Tests の単体テスト（Provider のミラーのフォルダ）と Integration の同期計画の総当たりに絞る
 #   （2026-11-28 の provider-sync-steps の結果で、Killed 741 件をこの 2 つのどちらかが殺していた。絞る前は 2 つのソリューションの 24,771 件を
 #   1 件ずつカバレッジを取り、その段だけで約 3 時間かかって provider-sync-selection が上限で取り消された）。
+#   さらに QuickER.Tests.Provider の方言の型の表と識別子の表を除く（2 つのクラスは同期の計画のソースを 1 行も通らないので、落とす変異は無い）。
 #   -TestsOnly では、同じ絞り込みで Integration の同期計画のテスト（総当たり・能力の組の網・期待の行）を流す。
-#   3 つの範囲は同じ設定を指す（写しを作らない）
+#   4 つの範囲は同じ設定を指す（写しを作らない）
 # - Model の 3 つの範囲（model-constraint-names・model-entity・model-rest）：テストだけのソリューションで、環境の変数は立てない。
-#   流すテストを、Model の変異を殺すテストのいる名前空間に絞る（2026-12-09 の 3 つの範囲の結果〔Killed 466 件・Survived 18 件〕で、どの変異も
-#   この 11 の名前空間のテストが殺すか覆っていた。QuickER.Tests.Model だけでは 79 件を落とす＝ツール・形式の往復・方言の DDL の表・生成のケースが
-#   Model の振る舞いを通しで殺している）。名前空間は末尾に * を付けない完全一致（QuickER.Tests.Provider* にすると方言のフォルダが増えるが、
-#   そこだけが殺す変異は無い）。さらに QuickER.Tests.Provider の方言の型の表（3,798 行。そのクラスだけが殺した変異は 0）を除く。
+#   範囲ごとに違う設定を指し、流すテストを、その範囲の変異を殺すテストのいる名前空間に絞り、さらに重いクラスと件数の多いクラスを除く
+#   （日付の違う 2 回以上の結果で、外すテストの全部をまとめて除いても、どの変異も残るテストが殺すか覆っていた）。QuickER.Tests.Model だけにすると
+#   落とす変異が出る＝ツール・形式の往復・方言の DDL の表が Model の振る舞いを通しで殺している。
+#   名前空間は末尾に * を付けない完全一致（QuickER.Tests.Provider* にすると方言のフォルダが増えるが、そこだけが殺す変異は無い）。
+#   範囲ごとに分けるのは、ツールの往復のテスト（ToolRoundTripTests）だけが殺す変異が RelationshipSelectionNames.cs にだけあるから
+#   （そのファイルは model-entity に置き、ほかの 2 つの範囲ではそのクラスを除く）。
 #   除く向きなので、名前空間に足したテストは自動で入り、除いたクラスにだけ殺せる変異ができても Survived として要約に出る。
-#   絞る前は 17,746 件を 1 件ずつカバレッジを取り、model-constraint-names が 2 回続けて 5 時間を超えた（12-08 は上限 330 分で取り消し）。
-#   選び直し方と合図は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-filters.md の「変異テストの流すテストの絞り込み」。
-#   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）。3 つの範囲は同じ設定を指す
+#   根拠の結果・選び直し方・合図は tests/QuickER.Tests/TestSupport/CLAUDE.mutation-filters.md の「変異テストの流すテストの絞り込み」。
+#   -TestsOnly は持たない（立てるのは絞り込みだけで、絞ったテストは普段の CI の全件の一部）
 # - Provider の 6 つの範囲（provider-diff-service・provider-diff-rest・provider-rebuild-detector・provider-rest-main・provider-rest-sql・
 #   provider-sql-type-text）：テストだけのソリューションで、環境の変数は立てない。Model と同じ仕組みで、流すテストを範囲ごとに、その範囲の変異を
 #   殺すテストのいる名前空間に絞る（2026-12-12 の 5 つの範囲と 2026-12-05 の 6 つの範囲の結果で、どちらの週も Killed・Survived・Timeout を 1 件も落とさない
@@ -138,30 +140,72 @@ function Get-TestServerStartFailureLineCount {
 #   名前空間（CodeGen.CSharp と生成フィクスチャの下・サンプル・公開 API・CLI・MCP）と、範囲のファイルの集合の外が覆う行を全部覆う
 #   形式の往復の名前空間に絞る（2026-12-14 に集合の外の名前空間ごとに coverlet で確かめた）。さらに計装の下で 1 件の取得が上限を超える
 #   重い 4 クラス（書式のカルチャ・簡易 DSL の総当たり・名前の総当たり・パラメータ名）を除く（除かないと取得の時間切れで Dubious になり、
-#   全部の変異の検査に足されて 1 件が上限まで延びる）。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md
+#   全部の変異の検査に足されて 1 件が上限まで延びる）。同じ理由で、CodeGen.CSharp は末尾に * を付けずに 2 つの名前空間を書き、
+#   下の総当たり（CodegenConfig.FixedNames・CodegenConfig.ColumnRoles）を入れない。除いたクラスが殺す変異は残余（tests/QuickER.Tests/TestSupport/CLAUDE.mutation-scopes.md
 #   「変異テストの範囲と時間」の CodeGen の範囲の項）。-TestsOnly は持たない
 # - CodeGen の診断の範囲（codegen-diagnostics・休止中）：エスケープの範囲と同じ形で、流すテストに CodeGen.UI を足す（範囲のファイルの
-#   集合の外が覆う行を、形式の往復と CodeGen.UI が全部覆う。2026-12-14 に coverlet で確かめた）。除くクラスはエスケープと同じ 4 つ
+#   集合の外が覆う行を、形式の往復と CodeGen.UI が全部覆う。2026-12-14 に coverlet で確かめた）。除くクラスはエスケープと同じ 4 つ。
+#   診断とクエリは CodeGen.CSharp* のままなので、再開するときは、エスケープが入れない 2 つの総当たりの扱いを先に決める
 # - CodeGen のクエリの範囲（codegen-queries・休止中）：エスケープの範囲と同じ形で、流すテストに MCP のツールを足す。除くクラスは
 #   簡易 DSL の総当たりを除いた 3 つ（簡易 DSL の総当たりは docs の意味をオラクルで照らしてクエリの範囲の変異を殺す網なので残す）。
 #   診断とクエリの範囲は休止中でも表に置く（再開のときにそのまま流せる。休止の理由と再開の合図は上のエスケープの項が指す節）。
 #   CodeGen の残りの範囲（codegen-rest・休止中）は表に置かない
-$modelSettings = @{
+$modelConstraintNamesSettings = @{
     Solution = 'stryker/QuickER.TestsOnly.slnx'
     TestNamespaces = @(
         'QuickER.Tests.Model',
-        'QuickER.Tests.GeneratedRemoteServiceFixture',
-        'QuickER.Tests.Samples',
-        'QuickER.Tests.GeneratedBackendParityEfCoreOnlyFixture',
-        'QuickER.Tests.Db.UI.ImportSync',
-        'QuickER.Tests.Gui.UndoRedo',
         'QuickER.Tests.Mcp.Tools',
         'QuickER.Tests.Gui.ViewModels',
         'QuickER.Tests.Gui.Services.FormatRoundTrip',
-        'QuickER.Tests.Provider',
-        'QuickER.Tests.CodeGen.CSharp.CodegenConfig'
+        'QuickER.Tests.Provider'
     )
-    ExcludedTestClasses = @('QuickER.Tests.Provider.DialectTypeTableTests')
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests',
+        'QuickER.Tests.Mcp.Tools.ToolRoundTripTests',
+        'QuickER.Tests.Provider.IdentifierLimitEntryTests',
+        'QuickER.Tests.Mcp.Tools.QueryToolGenerationRuleTests',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeMermaidTests',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeCSharpReverseTests',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatShapeDbmlTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$modelEntitySettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Model',
+        'QuickER.Tests.Db.UI.ImportSync',
+        'QuickER.Tests.Mcp.Tools',
+        'QuickER.Tests.Gui.ViewModels',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip',
+        'QuickER.Tests.Provider'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests'
+    )
+    Set = [ordered]@{}
+    Remove = @()
+}
+$modelRestSettings = @{
+    Solution = 'stryker/QuickER.TestsOnly.slnx'
+    TestNamespaces = @(
+        'QuickER.Tests.Model',
+        'QuickER.Tests.Mcp.Tools',
+        'QuickER.Tests.Gui.ViewModels',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip',
+        'QuickER.Tests.Provider'
+    )
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests',
+        'QuickER.Tests.Gui.Services.FormatRoundTrip.FormatSameDatabaseTests',
+        'QuickER.Tests.Mcp.Tools.ToolRoundTripTests'
+    )
     Set = [ordered]@{}
     Remove = @()
 }
@@ -169,6 +213,10 @@ $syncPlannerSettings = @{
     Solution = 'stryker/QuickER.TestsWithIntegration.slnx'
     TestProject = 'tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj'
     TestNamespaces = @('QuickER.Tests.Provider*', 'QuickER.Tests.Integration.Dialects.SyncPlanFuzz')
+    ExcludedTestClasses = @(
+        'QuickER.Tests.Provider.DialectTypeTableTests',
+        'QuickER.Tests.Provider.DialectIdentifierTableTests'
+    )
     Set = [ordered]@{
         QUICKER_SKIP_DOCKER = '1'
         QUICKER_SYNC_FUZZ_SEEDS = '100'
@@ -264,7 +312,8 @@ $providerSqlTypeTextSettings = @{
 $codegenEscapesSettings = @{
     Solution = 'stryker/QuickER.TestsOnly.slnx'
     TestNamespaces = @(
-        'QuickER.Tests.CodeGen.CSharp*',
+        'QuickER.Tests.CodeGen.CSharp',
+        'QuickER.Tests.CodeGen.CSharp.CodegenConfig',
         'QuickER.Tests.Generated*',
         'QuickER.Tests.Samples',
         'QuickER.Tests.PublicApi',
@@ -323,11 +372,12 @@ $codegenQueriesSettings = @{
     Remove = @()
 }
 $targetSettings = @{
-    'model-constraint-names' = $modelSettings
-    'model-entity' = $modelSettings
-    'model-rest' = $modelSettings
+    'model-constraint-names' = $modelConstraintNamesSettings
+    'model-entity' = $modelEntitySettings
+    'model-rest' = $modelRestSettings
     'provider-sync-selection' = $syncPlannerSettings
     'provider-sync-selection-rules' = $syncPlannerSettings
+    'provider-sync-rebuilds' = $syncPlannerSettings
     'provider-sync-steps' = $syncPlannerSettings
     'provider-diff-service' = $providerDiffServiceSettings
     'provider-diff-rest' = $providerDiffRestSettings

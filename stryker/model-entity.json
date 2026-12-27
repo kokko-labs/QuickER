@@ -14,7 +14,8 @@
     "ignore-methods": ["*.ThrowIfNull", "*Exception.ctor"],
     "mutate": [
       "**/Entity.cs",
-      "**/Column.cs"
+      "**/Column.cs",
+      "**/RelationshipSelectionNames.cs"
     ]
   }
 }
