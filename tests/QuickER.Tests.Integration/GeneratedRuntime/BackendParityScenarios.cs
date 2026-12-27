@@ -1114,6 +1114,10 @@ public static partial class BackendParityScenarios
         .. HookSkippedNewRowScenarios(),
         // 区切り a のフェーズ 4：変更の無い同じインスタンスに 2 つ以上の道で届き、その下に変更がある保存を軸から組む（HB8）
         .. UnchangedTwiceScenarios(),
+        // 消す行の手元の値 × 値の変わる列の、同じキーの置き換え
+        .. ReplaceSameKeyScenarios(),
+        // 代替キーの無い表の置き換えの、値の組のほかの形
+        .. ReplaceSameKeyShapeScenarios(),
         .. UnchangedTwiceDeletionScenarios(),
         // 名前付きクエリの Include（区切り「名前付きクエリの Include」）
         .. NamedQueryIncludeScenarios(),

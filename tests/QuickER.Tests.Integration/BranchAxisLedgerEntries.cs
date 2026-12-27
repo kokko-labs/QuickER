@@ -245,6 +245,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>修正の区切り：2 巡目のレビューの EditModel の指摘（居場所の列の既知の失敗の Pending と同じ区切り）</summary>
     public const string Round2FixesSlice = "修正の区切り「round2-fixes」";
 
+    /// <summary>グラフ保存の作り直しの区切り：EF Core 版（保存先の値を EF Core に教えない指摘。既知の失敗の Pending と同じ区切り）</summary>
+    public const string GraphSaveEfCoreSlice = "グラフ保存の作り直しの区切り 3";
+
     /// <summary>
     /// 区切り：生成の構成の行を台帳の照らす先にする（生成の構成の行〔CodegenCaseTests〕と生成コードの通信の照合を台帳が照らす表に載せ、OpenAPI と生成の診断の水準を作る・未起動）
     /// </summary>
@@ -7131,6 +7134,118 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Range("backend")
             ),
+            // EF Core 版が保存先の値を EF Core に教えない 4 つの指摘（未修正。既知の失敗の Pending が受ける）
+            AnswerOnly(
+                "efg17-replace-changed-first",
+                "EFG-17：手元で値を変えてから消した行を、変えた後と同じ値の同じキーの新しい行で置き換えると、EF Core 版は変わった列を書かず、断らずに 0 行を返す（GS3-4 は外部キーの列の場合）。消す行の元の値が手元の値のままなので、削除と挿入を畳んだ更新に変わった列が入らず、違う列が無ければ更新を送らない。版の条件もその更新に付くので、版の遅れた行の競合も断らない（EFG-17b）。代替キーの値を変え、古い値を指す子も消すと、親の表名が前のとき外部キーに断られる（EFG-17c）。新しい行に付けた子を、消す行からの連鎖が消す（EFG-17d）。未修正（腕：普通の列・一意な列・外部キー・代替キー × 根の並び）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                EfCoreUnfixedLevels(
+                    "graph-save",
+                    (
+                        "insert",
+                        "シナリオ graph-replace-same-key-* の新しい行と、方言の共通の基底の SaveAsync_ReplaceSameKey_KeepsNewValues が流す"
+                    ),
+                    ("delete", "同じシナリオの消す行（手元の値を先に変える・変えない）が流す"),
+                    (
+                        "alternate-key-change",
+                        "シナリオ graph-replace-same-key-code-changed-first-* が流す"
+                    )
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "元の値の採り方は行の登録と DB から読んだ値だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                EfCoreUnfixedLevels(
+                    "relationship-shape",
+                    (
+                        "self-reference",
+                        "シナリオ graph-replace-same-key-referrer-changed-first-* が流す"
+                    )
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "7fc2-removed-row-changed-link",
+                "7FC2：消す行の外部キーを手元で書き換えて、保存先で指している行と一緒に消すと、EF Core 版は削除の順を誤り、外部キーで断られるか（NO ACTION）、行が無いと断る（CASCADE）。保存先の外部キーを読む入口が、更新のある保存と更新の行だけを通す。未修正（腕：指される行の並び × 消す行の置き場所と印 × 手元の外部キー × 外部キーの規則）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                EfCoreUnfixedLevels(
+                    "graph-save",
+                    (
+                        "delete",
+                        "書く順の総当たりの GraphSaveOrderGridBackendTests.Save_IgnoresChangedLinksOfDeletedRows が流す"
+                    )
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "元の値の採り方は行の登録と DB から読んだ値だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                EfCoreUnfixedLevels(
+                    "relationship-shape",
+                    ("self-reference", "同じ総当たりの 1 つの表が流す"),
+                    ("two-fks-same-pair", "同じ総当たりの表は、同じ表を指す外部キーを 2 本持つ"),
+                    ("one-to-many", "SQL Server の書く順の組 RemovedShipmentWithClearedLink が流す")
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "7fc4-taken-name-other-case",
+                "7FC4：大文字小文字を区別しない一意な列で、同じ保存で手放す値を違う綴りで取ると、EF Core 版は綴りのまま比べて順を付けず、一意制約に断られる。未修正（腕：取る行の印 × 手放す行の操作と並び × 外部キーの規則）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                EfCoreUnfixedLevels(
+                    "graph-save",
+                    (
+                        "insert",
+                        "書く順の総当たりの GraphSaveOrderGridBackendTests.Save_IgnoresCaseOfTakenNames の新しい行が流す"
+                    ),
+                    (
+                        "update",
+                        "同じ総当たりの更新する行と、SQL Server の書く順の組 TakesFreedNameInOtherCase が流す"
+                    ),
+                    ("delete", "同じ総当たりの、名前を手放す消す行が流す")
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "元の値の採り方は行の登録と DB から読んだ値だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "元の値の採り方は 1 つの行の一意な値と版だけを読み、表どうしの関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "7fc8-replace-stale-force-overwrite",
+                "7FC8：版を持つ行を同じキーの新しい行で置き換える ForceOverwrite の保存は、読んだ後に他者が版を進めていると、EF Core 版だけが 10 回やり直してから断る。保存先の値を、報告された行だけに採り、畳まれた相方の削除に採らない。未修正（腕：保存の指定 × 版の遅れ × 消す行の手元の値）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                EfCoreUnfixedLevels(
+                    "graph-save",
+                    ("insert", "SQL Server のケース replace-same-key-* の新しい行が流す"),
+                    ("delete", "同じケースの消す行が流す")
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "元の値の採り方は行の登録と DB から読んだ値だけを読み、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "元の値の採り方は 1 つの行の一意な値と版だけを読み、表どうしの関係の形を読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
             // ナビゲーションの形の領域の最初の項目（同じ区切り「6 回目の修正：EF Core」の直し）
             AnswerOnly(
                 "m6-self-one-to-one",
@@ -8423,6 +8538,36 @@ internal static class BranchAxisLedgerEntries
                             LevelReason.Pending(
                                 Round2FixesSlice,
                                 $"{arm}を、水準「{level.Name}」で通す行も列も無い。コードを読んだだけなので、関係しないとは言い切らない"
+                            )
+                        )
+                    ),
+            ]
+        );
+
+    /// <summary>EF Core の領域の軸 1 つへの、直していない指摘の答え（どの水準も、直す区切りの Pending で残す）</summary>
+    /// <param name="axis">軸の Id</param>
+    /// <param name="covered">今の表の行が通す水準と、その行</param>
+    private static AxisAnswer EfCoreUnfixedLevels(
+        string axis,
+        params (string Level, string Rows)[] covered
+    ) =>
+        AxisAnswer.Cross(
+            axis,
+            In(),
+            [
+                .. Areas
+                    .Single(area => area.Id == EfCore)
+                    .Axes.Single(item => item.Id == axis)
+                    .Levels.Select(level =>
+                        Out(
+                            level.Id,
+                            LevelReason.Pending(
+                                GraphSaveEfCoreSlice,
+                                covered
+                                    .Where(item => item.Level == level.Id)
+                                    .Select(item => $"{item.Rows}。その行は台帳の照らす表に無い")
+                                    .SingleOrDefault()
+                                    ?? $"水準「{level.Name}」でこの指摘の腕を通す行は無い。コードを読んだだけなので、関係しないとは言い切らない"
                             )
                         )
                     ),

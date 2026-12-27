@@ -75,6 +75,17 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
   - NULL の値どうしは並べ方に影響しない（EF Core は NULL を同じ値とみなさない）。2 行の一意な値の入れ替えは DB が断る（EF Core の循環の例外にはならない）
   - ガード：`CodegenCaseTests` の行 `model-efcore-unique-constraints-one-unique-index-each` / `model-efcore-unique-constraints-one-unique-index-each-vo`（生成した DbContext のモデルで、一意制約ごとの一意の索引・複合の列の並び・制約の無い表に索引が無い・値オブジェクトの列）・実装先の一致のシナリオ `graph-updated-row-takes-unique-value-of-deleted-row-with-children-updated-first` / `-removed-first`・`GraphSaveEfCoreSqlServerRuntimeTests`・`GraphSaveSqliteFileRuntimeTestsBase.NullUniqueValues_DoNotOrderTheSave`
 
+保存先の値を読まない所が 3 つある（どれも既知の失敗の Pending が受ける）。
+
+- 同じキーの置き換え（行を消し、同じキーの新しい行を足す 1 回の保存）は、EF Core が 1 つの UPDATE に畳み、消す行の手元の値と違う列だけを書く（EFG-17）
+  - 消す前に手元で変えた列・読んだ後に他者が変えた列・取得していない列には、保存先の古い値が残る。違う列が無ければ文も版の条件も送らず、0 行を返す（版の遅れた行も、消えた行も知らせない）
+  - 新しい行に付けた子が、消す行からの連鎖で消えることがある（子から親への参照の有無と、直接かリモートかで変わる）。値を変えた子も断らずに消す（QuickER 版は、変えない子は同じ連鎖で消し、値を変えた子は行なしで断る）
+  - 子に参照される代替キーの値を変え、古い値を指す子も消す保存は、親の表の名前が子より前だと外部キーに断られる（EF Core が 2 つの文に順を付けない）
+  - ガード：`BackendParityRuntimeTests` の `graph-replace-same-key-*`（値の変わる列 × 消す行の手元の値 × 根の並び・全部同じ・行なし・子の置き方。ほかの方言は `GeneratedEfCoreDialectRuntimeTestsBase.SaveAsync_ReplaceSameKey_KeepsNewValues`、版を持つ行は `BackendParitySqlServerRuntimeTests` の `replace-same-key-*`）
+- 消す行の外部キーを手元で書き換えると、消す行どうしの順を誤る（7FC2）。ガード：`GraphSaveOrderGridBackendTests.Save_IgnoresChangedLinksOfDeletedRows`
+- 大文字小文字を区別しない列で、手放す値を違う綴りで取ると、順を付けない（7FC4）。ガード：`GraphSaveOrderGridBackendTests.Save_IgnoresCaseOfTakenNames`
+- 後の 2 つは、変えた値だけが違う 2 つの保存の答えを同じ実装先の中で比べる。SQL Server では `GraphSaveSqlServerOrderRuntimeTests` の組 `RemovedShipmentWithClearedLink`・`TakesFreedNameInOtherCase` が流す。
+
 ガード：`GraphSaveEfCoreSqlServerRuntimeTests`（子を持つ形の J3）、`BackendParityRuntimeTests` の `graph-save-*-keeps-order`・`graph-updated-row-takes-unique-value-of-deleted-row-with-children-*`・`graph-new-row-referenced-by-another-root-*`・`graph-save-new-row-without-shared-value-keeps-order`、`BackendParityRuntimeTests` の `ef-retry-move-order-and-delete-old-customer`、`BackendParitySqlServerRuntimeTests` の `move-stale-note-and-delete-old-gadget`。mutation 実証済み。
 
 ## 保存のやり直しと実行戦略

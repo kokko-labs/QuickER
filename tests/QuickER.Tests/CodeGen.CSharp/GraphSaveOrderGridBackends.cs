@@ -127,7 +127,9 @@ internal abstract class GridWorld : IDisposable
             [.. hooked.Where(row => gridCase.StatementOf(row) is not null)];
     }
 
-    /// <summary>残った行を <see cref="GridStore.Dump"/> と同じ形で書く（キーは 1 から・番号は 0 から）</summary>
+    /// <summary>
+    /// 残った行を <see cref="GridStore.Dump"/> と同じ形で書く（キーは 1 から・番号は 0 から。大文字の綴りの名前には <c>^</c> を付ける）
+    /// </summary>
     protected static string Dump(
         IEnumerable<(int Key, string? Name, int? Above, int? Link)> rows
     ) =>
@@ -137,7 +139,7 @@ internal abstract class GridWorld : IDisposable
                 .Select(row =>
                     string.Create(
                         CultureInfo.InvariantCulture,
-                        $"{row.Key - 1}:{row.Name![1..]}:{(row.Above ?? 0) - 1}:{(row.Link ?? 0) - 1}"
+                        $"{row.Key - 1}:{row.Name![1..]}{(row.Name[0] == 'N' ? "^" : "")}:{(row.Above ?? 0) - 1}:{(row.Link ?? 0) - 1}"
                     )
                 )
         );
@@ -296,11 +298,14 @@ internal static class HandwrittenRepositories
 }
 
 /// <summary>網の 1 つの表（<see cref="GridEntity"/>）を保存する</summary>
-internal sealed class GridBackends(GridForeignKeyRule rule)
+/// <param name="rule">外部キーの規則</param>
+/// <param name="ignoresNameCase">DB の名前の列が、大文字小文字を区別せずに比べるか</param>
+internal sealed class GridBackends(GridForeignKeyRule rule, bool ignoresNameCase = false)
     : GridWorld(
         rule,
         action =>
-            "CREATE TABLE grid_rows (row_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, "
+            "CREATE TABLE grid_rows (row_id INTEGER PRIMARY KEY, "
+            + $"name TEXT NOT NULL{(ignoresNameCase ? " COLLATE NOCASE" : "")} UNIQUE, "
             + $"above_id INTEGER REFERENCES grid_rows (row_id) {action}, "
             + $"link_id INTEGER REFERENCES grid_rows (row_id) {action})"
     )

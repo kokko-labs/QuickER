@@ -63,6 +63,9 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
 {
     private readonly bool[] _deleted = DeletedRows(Rows);
 
+    /// <summary>ほかの行の名前を取る行が、その名前を大文字小文字だけ違う綴りで書くか</summary>
+    public bool TakesOtherSpelling { get; init; }
+
     /// <summary>行と、その上の行をグラフの下から順に並べる</summary>
     public IEnumerable<int> SelfAndAbove(int row)
     {
@@ -100,6 +103,18 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
             _ => Rows[row].TakenFrom,
         };
 
+    /// <summary>行が、名前の持ち主と違う綴りで名前を書くか</summary>
+    public bool WritesOtherSpelling(int row) =>
+        TakesOtherSpelling && Rows[row].Name == GridName.Taken;
+
+    /// <summary>消す行の、グラフの親でない外部キーの手元の値を、保存先の値へそろえた組</summary>
+    public GridCase WithStoredLinksOfDeletedRows() =>
+        new([
+            .. Rows.Select(
+                (row, index) => IsDeleted(index) ? row with { Link = row.StoredLink } : row
+            ),
+        ]);
+
     /// <summary>報告に書く 1 行の表記（行の番号は 1 から）</summary>
     public string Describe() =>
         string.Join(
@@ -116,7 +131,7 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
                             : ""
                     )
             )
-        );
+        ) + (TakesOtherSpelling ? " / 取る名前の綴り=大文字小文字違い" : "");
 
     private static bool[] DeletedRows(IReadOnlyList<GridRow> rows)
     {
@@ -313,6 +328,42 @@ internal static class GraphSaveOrderGrid
         }
     }
 
+    /// <summary>
+    /// 消す行が保存先で指す別の消す行を、手元では指していない 4 行の組（指される行の並びの位置 × 消す行の置き場所と印 × 手元の外部キーの全部）
+    /// </summary>
+    /// <remarks>
+    /// 消す行の手元の外部キーは DB へ届かないので、保存の答えは <see cref="GridCase.WithStoredLinksOfDeletedRows"/> の組と同じになる。
+    /// 行は、保存先で指される消す行・変更なしの行・もう 1 つの消す行・手元の外部キーを書き換えて消す行の 4 つ。
+    /// </remarks>
+    public static IEnumerable<GridCase> DeletedRowsWithChangedLinks()
+    {
+        foreach (var referencedFirst in new[] { true, false })
+        {
+            var (referenced, unchanged, deleted) = referencedFirst ? (0, 1, 2) : (3, 0, 1);
+            GridRow deletion = new(RowState.Removed, -1, -1, GridName.Kept, -1);
+            GridRow kept = new(RowState.Unchanged, -1, -1, GridName.Kept, -1);
+            GridRow[] placements =
+            [
+                new(RowState.Removed, -1, -1, GridName.Kept, -1),
+                new(RowState.Removed, deleted, deleted, GridName.Kept, -1),
+                new(RowState.Updated, deleted, deleted, GridName.Kept, -1),
+            ];
+
+            foreach (var placement in placements)
+            {
+                foreach (var link in new[] { -1, unchanged, deleted })
+                {
+                    var changed = placement with { Link = link, StoredLink = referenced };
+                    yield return new GridCase(
+                        referencedFirst
+                            ? [deletion, kept, deletion, changed]
+                            : [kept, deletion, changed, deletion]
+                    );
+                }
+            }
+        }
+    }
+
     /// <summary>行の数が <paramref name="count"/> の組を 1 つ、乱数で作る（宣言に載せた形に当たれば引き直す）</summary>
     private static GridCase Draw(Random random, int count)
     {
@@ -482,7 +533,7 @@ internal static class GraphSaveOrderGrid
                     if (
                         link == index
                         || (link < 0 && storedLink < 0)
-                        // 変更なしの行と消す行は、保存先の値のまま
+                        // 変更なしの行と消す行は、保存先の値のまま（手元で変えた消す行は DeletedRowsWithChangedLinks が作る）
                         || (
                             row.State is RowState.Unchanged or RowState.Removed
                             && link != storedLink
@@ -739,7 +790,10 @@ internal static class GridPlan
                     new GridEntity
                     {
                         RowId = index + 1,
-                        Name = NameText(gridCase.NameOf(index)),
+                        Name = NameText(
+                            gridCase.NameOf(index),
+                            gridCase.WritesOtherSpelling(index)
+                        ),
                         AboveId = KeyOrNull(row.Above),
                         LinkId = KeyOrNull(row.Link),
                         RowState = row.State,
@@ -815,7 +869,7 @@ internal static class GridPlan
 
     private static int? KeyOrNull(int row) => row < 0 ? null : row + 1;
 
-    /// <summary>名前の番号を、行に書く文字へ直す</summary>
-    public static string NameText(int name) =>
-        string.Create(CultureInfo.InvariantCulture, $"n{name}");
+    /// <summary>名前の番号を、行に書く文字へ直す（<paramref name="otherSpelling"/> なら大文字の綴り）</summary>
+    public static string NameText(int name, bool otherSpelling = false) =>
+        string.Create(CultureInfo.InvariantCulture, $"{(otherSpelling ? 'N' : 'n')}{name}");
 }
