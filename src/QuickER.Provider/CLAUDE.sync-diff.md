@@ -36,7 +36,7 @@ DB の取込は、既定のスキーマ（既定値なしの宣言 `UnqualifiedT
 - 制約の名前：取込が名前を返さない一意制約には、同じ列の並びの現在の図の名前を順に 1 つずつ付ける（`KeepUniqueConstraintNames`）。外部キーの名前を保存しない DB（宣言 `PersistsForeignKeyConstraintNames` が偽）では、Id を引き継いだリレーションに現在の図の名前を付け、重なる取込側の組み立てた名前を付け直す（`KeepForeignKeyNames`。重なったままだと DDL の生成が断る）。
 - 名指し：結果の `DroppedRelationships`（落ちた線）・`DroppedDuplicateTables`（同じ DB の表を指す別の名前の表が残って落ちた表）・`RetypedRelationships`（種類の変わる線）を、DB 取込の確認が名前で出す。どれかがあれば確認を省かない（`DiagramReplacementCheck.CanSkipConfirmation`）。DB から消えた普通の表と外部キーは DB が決めるので数えない。
 - 図だけの印と論理の制約の保ち方は「論理の制約と差分」。
-- ガード：`FormatMergeTests`（共通の表明＝図と同じ中身の DB を取り直した図は前の図と同じ。`FormatSameDatabase` が当て、外す行は理由を宣言する。行 `same-db-*`・`merge-reconcile-sqlite-twin-unique-constraints-keep-both-names`・`merge-reconcile-sqlite-composed-name-gives-way-to-kept-foreign-key-name`）・`FormatSameDatabaseTests`（方言が持てない面の宣言と、SQLite の実ファイルの取込の一致）・`ImportSyncTests`（行 `import-confirm-*`）。mutation 実証済み。
+- ガード：`FormatMergeTests`（共通の表明＝図と同じ中身の DB を取り直した図は前の図と同じ。`FormatSameDatabase` が当て、外す行は理由を宣言する。行 `same-db-*`・`merge-reconcile-sqlite-twin-unique-constraints-keep-both-names`・`merge-reconcile-sqlite-composed-name-gives-way-to-kept-foreign-key-name`）・`FormatSameDatabaseTests`（方言が持てない面の宣言と、SQLite の実ファイルの取込の一致）・`MergeOwnershipTests`（図の型の公開プロパティの持ち主の宣言と、図が持つ値が 5 方言 × 隣の外部キーの形で残るか名指しされること。いま消える組は既知の失敗の一覧）・`ImportSyncTests`（行 `import-confirm-*`）。mutation 実証済み。
 
 ### 主キーの列の NULL 許容
 

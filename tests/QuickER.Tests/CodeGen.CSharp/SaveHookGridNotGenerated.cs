@@ -2,7 +2,7 @@ using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.CodeGen.CSharp;
 
-/// <summary>Save フックが行を変える形の総当たり（<see cref="SaveHookGrid"/>）が作らない形の宣言</summary>
+/// <summary>Save フックが行を変える形の総当たり（<see cref="SaveHookGrid"/>・<see cref="SaveHookAddedRows"/>）が作らない形の宣言</summary>
 /// <remarks>純粋なデータ（Engines の型と BCL だけを参照する）。</remarks>
 internal static class SaveHookGridNotGenerated
 {
@@ -10,13 +10,24 @@ internal static class SaveHookGridNotGenerated
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
             "SaveHookGrid",
-            [ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "SaveHookMoves")],
+            [
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "SaveHookMoves"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "SaveHookAddedRows"),
+            ],
             [
                 NotGenerated.Accepted(
                     "skipping-hook",
-                    "操作をスキップするフック",
-                    "飛ばした操作は行を変えない。スキップの意味論は決まった形の行と実装先の一致が受け持つ",
-                    "`SaveHookAdoSqliteRuntimeTests`"
+                    "グラフに初めからある行の操作をスキップするフック",
+                    "飛ばした操作は行を変えない。スキップの意味論は決まった形の行と実装先の一致が受け持つ。"
+                        + "フックの足した行を飛ばす形は、足した行の総当たりが作る",
+                    "`SaveHookAdoSqliteRuntimeTests`・`GeneratedRuntime/SaveHookAddedRows`"
+                ),
+                NotGenerated.Accepted(
+                    "remote-in-memory-backend",
+                    "サーバーがインメモリで保存するリモートで、印・キー・値を変える手を流す形",
+                    "リモートの応答の組み立てはサーバーの Repository に依らず同じで、手ごとの答えは Remote と InMemory の両方が流す。"
+                        + "サーバーの答えそのものが割れる形（足した行を飛ばす・例外）は、足した行の総当たりがこの実装先でも流す",
+                    "`GeneratedRuntime/SaveHookAddedRows`"
                 ),
                 NotGenerated.Accepted(
                     "foreign-key-seen-by-before",

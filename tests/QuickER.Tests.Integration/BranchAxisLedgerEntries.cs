@@ -179,6 +179,38 @@ internal static class BranchAxisLedgerEntries
     /// <summary>照らす先の決まった形の行の表：EditModel のシナリオの表（QuickER.Tests の札の対象の表の名前）</summary>
     public const string EditModelScenarioRows = "EditModelScenarios";
 
+    // ---- 図の編集の領域（DB の取り直し・ツールの名指し・空の名前・Excel 定義書への手）。照らす先は QuickER.Tests の総当たり ----
+
+    /// <summary>領域：DB の取り直しのマージ（図が持つ値が残るか名指しされるか）</summary>
+    public const string DiagramMerge = "diagram-merge";
+
+    /// <summary>領域：ツールがリレーションを名指しする名前</summary>
+    public const string ToolLineName = "tool-line-name";
+
+    /// <summary>領域：DDL と同期へ書く空の名前</summary>
+    public const string BlankName = "blank-name";
+
+    /// <summary>領域：利用者が手を入れた Excel 定義書の取込</summary>
+    public const string ExcelEdit = "excel-edit";
+
+    /// <summary>Excel 定義書の領域の範囲の名前（形式は 1 つなので、名前も 1 つ）</summary>
+    public const string ExcelEditTarget = "Excel";
+
+    /// <summary>照らす先の生成の表：取り直しの総当たり（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string MergeOwnershipTable = "FormatRoundTrip/MergeOwnership";
+
+    /// <summary>照らす先の生成の表：ツールがリレーションを名指しする名前の総当たり（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string ToolNameFormsTable = "DiagramEdit/ToolNameForms";
+
+    /// <summary>照らす先の生成の表：空の名前の総当たり（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string BlankNamesTable = "Dialect/BlankNames";
+
+    /// <summary>照らす先の生成の表：利用者が手を入れた定義書の総当たり（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string ExcelEditsTable = "FormatRoundTrip/ExcelEdits";
+
+    /// <summary>ツールを実行するホストの名前（QuickER.Tests の <c>ToolHostKind</c> の名前。一致は QuickER.Tests の側で照らす）</summary>
+    public static IReadOnlyList<string> ToolHostTargets { get; } = ["Gui", "File"];
+
     /// <summary>
     /// QuickER.Tests で照らす照らす先の出どころ（生成の表の部分と決まった形の行の表の名前）。ほかの出どころは Integration で照らす
     /// </summary>
@@ -194,6 +226,10 @@ internal static class BranchAxisLedgerEntries
         EditModelMovesTable,
         EditModelAcceptsTable,
         EditModelScenarioRows,
+        MergeOwnershipTable,
+        ToolNameFormsTable,
+        BlankNamesTable,
+        ExcelEditsTable,
     ];
 
     /// <summary>修正の区切り：翻訳器（値の束縛の後から足した軸の未点検と、作れていない水準を答える）</summary>
@@ -2877,6 +2913,7 @@ internal static class BranchAxisLedgerEntries
         {
             Universe = RawSqlUniverse,
         },
+        .. DiagramEditAreas,
     ];
 
     /// <summary>台帳の項目（後から足した軸の答えを当てる前。答えは <see cref="DirectionPositionAnswers"/> が持つ）</summary>
@@ -5582,7 +5619,641 @@ internal static class BranchAxisLedgerEntries
             .. RawSqlItems,
             .. ColumnValueItems,
             .. SqliteSpecialColumnItems,
+            .. DiagramEditItems,
         ];
+
+    /// <summary>図の編集の領域（式の本体で返す＝静的な初期化の順に依らない）</summary>
+    private static IEnumerable<StandardAxisArea> DiagramEditAreas =>
+        [
+            new(
+                DiagramMerge,
+                "DB の取り直しのマージ（図が持つ値）",
+                [
+                    new(
+                        "dialect",
+                        "方言",
+                        "直した分岐は、DB が持てない値の違う方言（参照アクション・制約の名前・説明）のどれで通るか",
+                        [],
+                        LevelsFromTargets: true
+                    ),
+                    new(
+                        "facet",
+                        "図が値を持つ面",
+                        "直した分岐の隣の値（同じ線・同じ表・同じ列に利用者が書いたほかの値）も残るか名指しされるか",
+                        TableLevels(
+                            MergeOwnershipTable,
+                            "Facet",
+                            ("on-delete-cascade", "ON DELETE CASCADE", "OnDeleteCascade"),
+                            ("on-delete-set-null", "ON DELETE SET NULL", "OnDeleteSetNull"),
+                            (
+                                "on-delete-set-default",
+                                "ON DELETE SET DEFAULT",
+                                "OnDeleteSetDefault"
+                            ),
+                            ("on-update-cascade", "ON UPDATE CASCADE", "OnUpdateCascade"),
+                            ("on-update-set-null", "ON UPDATE SET NULL", "OnUpdateSetNull"),
+                            (
+                                "on-update-set-default",
+                                "ON UPDATE SET DEFAULT",
+                                "OnUpdateSetDefault"
+                            ),
+                            (
+                                "graph-save-foreign-key",
+                                "外部キーのグラフ保存の印",
+                                "GraphSaveMarkOnForeignKey"
+                            ),
+                            (
+                                "graph-save-pairless",
+                                "列の対応の無い線のグラフ保存の印",
+                                "GraphSaveMarkOnPairless"
+                            ),
+                            (
+                                "graph-save-logical",
+                                "論理の線のグラフ保存の印",
+                                "GraphSaveMarkOnLogical"
+                            ),
+                            ("sync-mark", "表の同期の対象にしない印", "SyncMark"),
+                            ("memo", "表のメモ", "Memo"),
+                            ("description", "表と列の説明", "Description"),
+                            ("logical-relationship", "論理のリレーション", "LogicalRelationship"),
+                            ("logical-unique", "論理の一意制約", "LogicalUnique"),
+                            ("many-to-many", "多対多の線", "ManyToMany"),
+                            ("pairless-line", "列の対応の無い線", "PairlessLine"),
+                            ("foreign-key-name", "外部キーの名前", "ForeignKeyName"),
+                            ("unique-name", "一意制約の名前", "UniqueName"),
+                            ("primary-key-order", "主キーの順序", "PrimaryKeyOrder"),
+                            ("one-to-one", "DB のキーに根拠の無い 1 対 1", "OneToOne"),
+                            ("query", "名前付きクエリ", "Query"),
+                            ("query-include", "名前付きクエリの Include", "QueryInclude"),
+                            ("ids", "表と列の Id", "Ids")
+                        )
+                    ),
+                    new(
+                        "neighbour",
+                        "隣の形",
+                        "同じ親子の外部キーと、値が載っている列と表が、図と DB でどう違うと直した分岐の答えが変わるか",
+                        TableLevels(
+                            MergeOwnershipTable,
+                            "Neighbour",
+                            ("unchanged", "図と DB で同じ", "Unchanged"),
+                            ("twin", "同じ列の外部キーが 2 本", "Twin"),
+                            ("renamed", "子の列の改名", "Renamed"),
+                            ("repointed", "別の列への付け替え", "Repointed"),
+                            ("removed", "外部キーの消滅", "Removed"),
+                            ("new-one", "新しい外部キー 1 本", "NewOne"),
+                            ("new-two", "新しい外部キー 2 本", "NewTwo"),
+                            ("new-reversed", "親と子が逆の新しい外部キー", "NewReversed"),
+                            ("new-only", "図に外部キーが無く DB にだけ 1 本", "NewOnly"),
+                            ("value-column-renamed", "値が載る列の改名", "ValueColumnRenamed"),
+                            ("value-column-dropped", "値が載る列の消滅", "ValueColumnDropped"),
+                            ("table-renamed", "子の表の改名", "TableRenamed"),
+                            ("table-dropped", "子の表の消滅", "TableDropped")
+                        )
+                    ),
+                    new(
+                        "pairless-lines",
+                        "列の対応の無い線の本数",
+                        "線を 1 本だけと決めて選ぶ分岐が、0 本・2 本で別の線を選ばないか",
+                        TableLevels(
+                            MergeOwnershipTable,
+                            "PairlessLines",
+                            ("none", "無し", "none"),
+                            ("one", "1 本", "one"),
+                            ("two", "2 本", "two")
+                        )
+                    ),
+                ],
+                Dialects
+            )
+            {
+                Universe = new(
+                    [
+                        new(
+                            "dialect",
+                            "方言",
+                            ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"]
+                        )
+                        {
+                            Canonical = "DialectNames.All",
+                        },
+                        new("pairless-lines", "列の対応の無い線の本数", ["none", "one", "two"])
+                        {
+                            NoCanonicalReason =
+                                "本数は、線を選ぶ分岐が 1 本だけと決めているかを見るテストの区分で、製品に列挙は無い",
+                        },
+                    ],
+                    []
+                ),
+            },
+            new(
+                ToolLineName,
+                "ツールがリレーションを名指しする名前",
+                [
+                    new(
+                        "host",
+                        "ツールを実行するホスト",
+                        "GUI と MCP のどちらでも、示した名前で同じ線を選ぶか",
+                        [],
+                        LevelsFromTargets: true
+                    ),
+                    new(
+                        "line-kind",
+                        "線の種類",
+                        "名前のぶつかる 2 本が、どの種類の組でも選び分けられるか",
+                        LinePairLevels(
+                            "Kind",
+                            ("real", "外部キーを作る線", "Real"),
+                            ("logical", "論理の線", "Logical"),
+                            ("many-to-many", "多対多", "ManyToMany"),
+                            ("pairless", "列の対応の無い線", "Pairless")
+                        )
+                    ),
+                    new(
+                        "name-form",
+                        "保存した名前の形",
+                        "直した分岐は、名前が無い・空・空白だけ・既定名と同じ・大文字小文字だけ違うのどれで答えが変わるか",
+                        LinePairLevels("Form", NameFormLevelRows)
+                    ),
+                    new(
+                        "direction",
+                        "2 本目の向き",
+                        "2 本の親と子が逆のとき、既定名が変わって答えが変わらないか",
+                        TableLevels(
+                            ToolNameFormsTable,
+                            "Direction",
+                            ("same", "同じ向き", "Same"),
+                            ("reversed", "逆の向き", "Reversed")
+                        )
+                    ),
+                ],
+                ToolHostTargets
+            )
+            {
+                Universe = new(
+                    [
+                        new("host", "ホスト", ["Gui", "File"])
+                        {
+                            NoCanonicalReason =
+                                "ホストは QuickER.Tests の ToolHostKind の名前で、一致は QuickER.Tests の台帳の照合が照らす",
+                        },
+                    ],
+                    []
+                ),
+            },
+            new(
+                BlankName,
+                "DDL と同期へ書く空の名前",
+                [
+                    new(
+                        "dialect",
+                        "方言",
+                        "空の名前を書ける方言（SQLite）と断る方言の両方で通るか",
+                        [],
+                        LevelsFromTargets: true
+                    ),
+                    new(
+                        "subject",
+                        "名前を持つ物",
+                        "表・修飾の片側・列・主キーの列・制約のどの名前で同じ誤りになるか",
+                        TableLevels(
+                            BlankNamesTable,
+                            "Subject",
+                            ("table", "表", "Table"),
+                            ("table-after-schema", "修飾した名前の表の側", "TableAfterSchema"),
+                            (
+                                "schema-before-table",
+                                "修飾した名前のスキーマの側",
+                                "SchemaBeforeTable"
+                            ),
+                            ("column", "列", "Column"),
+                            ("key-column", "主キーの列", "KeyColumn"),
+                            ("unique-constraint", "一意制約", "UniqueConstraint"),
+                            ("foreign-key", "外部キー", "ForeignKey")
+                        )
+                    ),
+                    new(
+                        "name-form",
+                        "名前の形",
+                        "直した分岐は、名前が無い・空・空白だけ・既定名と同じ・大文字小文字だけ違うのどれで答えが変わるか",
+                        TableLevels(BlankNamesTable, "Form", NameFormLevelRows)
+                    ),
+                    new(
+                        "entry",
+                        "名前を SQL へ書く入口",
+                        "DDL の生成と、同期の表の追加・列か制約の追加のどれも同じ答えか",
+                        TableLevels(
+                            BlankNamesTable,
+                            "Entry",
+                            ("ddl", "DDL の生成", "Ddl"),
+                            ("sync-new-table", "同期の表の追加", "SyncNewTable"),
+                            ("sync-existing-table", "同期の列か制約の追加", "SyncExistingTable")
+                        )
+                    ),
+                    new(
+                        "constraint-rebuild",
+                        "ほかの制約の付け直し",
+                        "同じ同期でほかの制約を外して付け直すとき、空の名前の文が断られて消えたまま残らないか",
+                        [
+                            .. TableLevels(
+                                BlankNamesTable,
+                                "Rebuild",
+                                ("without-rebuild", "付け直し無し", "None"),
+                                ("foreign-key-rebuild", "外部キーの付け直しと一緒", "ForeignKey"),
+                                (
+                                    "unique-constraint-rebuild",
+                                    "一意制約の付け直しと一緒",
+                                    "UniqueConstraint"
+                                ),
+                                ("primary-key-rebuild", "主キーの付け直しと一緒", "PrimaryKey")
+                            ),
+                            NotCreatedLevel(
+                                "index-or-check-rebuild",
+                                "図が持たない索引・検査制約と一緒",
+                                LevelReason.Pending(
+                                    "round2-second-fixes",
+                                    "未確認。図が持たない一意でない索引と検査制約を DB に置いた組は、総当たりも実 DB のテストも作らない"
+                                )
+                            ),
+                        ]
+                    ),
+                ],
+                Dialects
+            )
+            {
+                Universe = new(
+                    [
+                        new(
+                            "dialect",
+                            "方言",
+                            ["sqlserver", "postgresql", "mysql", "oracle", "sqlite"]
+                        )
+                        {
+                            Canonical = "DialectNames.All",
+                        },
+                        new("entry", "入口", ["ddl", "sync"])
+                        {
+                            NoCanonicalReason =
+                                "入口は名前を SQL へ書く経路が DDL の生成か同期かのテストの区分で、製品に列挙は無い",
+                        },
+                    ],
+                    []
+                ),
+            },
+            new(
+                ExcelEdit,
+                "利用者が手を入れた Excel 定義書の取込",
+                [
+                    new(
+                        "sheet",
+                        "シート",
+                        "同じ読み方の誤りが、3 種類のシートのどれで起きるか",
+                        TableLevels(
+                            ExcelEditsTable,
+                            "Sheet",
+                            ("summary", "テーブル一覧", "Summary"),
+                            ("relationship", "リレーション一覧", "Relationship"),
+                            ("detail", "詳細シート", "Detail")
+                        )
+                    ),
+                    new(
+                        "operation",
+                        "利用者の手",
+                        "行・列・セルを消す手と足す手のどれで、別の図を黙って読むか",
+                        TableLevels(
+                            ExcelEditsTable,
+                            "Operation",
+                            ("delete-row", "行を消す", "DeleteRow"),
+                            ("insert-row", "行を足す", "InsertRow"),
+                            ("delete-column", "列を消す", "DeleteColumn"),
+                            ("insert-column", "列を足す", "InsertColumn"),
+                            ("delete-cell-up", "セルを消して上へ詰める", "DeleteCellUp"),
+                            ("delete-cell-left", "セルを消して左へ詰める", "DeleteCellLeft"),
+                            ("insert-cell-down", "セルを足して下へずらす", "InsertCellDown"),
+                            ("insert-cell-right", "セルを足して右へずらす", "InsertCellRight"),
+                            ("clear-cell", "中身だけを消す", "ClearCell")
+                        )
+                    ),
+                    new(
+                        "row",
+                        "行の位置",
+                        "見出しより上・見出し・データの行のどこを変えると、表の始まりを読み違えるか",
+                        TableLevels(
+                            ExcelEditsTable,
+                            "Row",
+                            ("whole-column", "列の手（行を選ばない）", "R0"),
+                            ("title", "1 行目（題）", "R1"),
+                            ("above-header", "2 行目（見出しの上）", "R2"),
+                            ("header", "3 行目（見出し）", "R3"),
+                            ("first-data", "4 行目（最初のデータ）", "R4"),
+                            ("middle-data", "5 行目（途中のデータ）", "R5"),
+                            ("last-data", "6 行目（最後のデータ）", "R6"),
+                            ("after-data", "7 行目（データの後ろ）", "R7")
+                        )
+                    ),
+                    new(
+                        "column",
+                        "列の位置",
+                        "列を決まった位置で読む分岐が、どの列の手で隣の値を読むか",
+                        TableLevels(
+                            ExcelEditsTable,
+                            "Column",
+                            [
+                                .. ExcelColumnLevelIds.Select(
+                                    (id, index) =>
+                                        (
+                                            id,
+                                            index == 0 ? "行の手（列を選ばない）" : $"{index} 列目",
+                                            $"C{index}"
+                                        )
+                                ),
+                            ]
+                        )
+                    ),
+                    new(
+                        "diagram",
+                        "図の中身",
+                        "説明・備考・印が空の図でも、値のある図と同じ誤りになるか",
+                        TableLevels(
+                            ExcelEditsTable,
+                            "Diagram",
+                            ("filled", "値が全部ある図", "True"),
+                            ("empty", "どれも空か既定の図", "False")
+                        )
+                    ),
+                ],
+                [ExcelEditTarget]
+            )
+            {
+                Universe = new(
+                    [
+                        new("sheet", "シート", ["summary", "relationship", "detail"])
+                        {
+                            NoCanonicalReason =
+                                "シートの種類は定義書の書式の定数で、製品に列挙は無い",
+                        },
+                    ],
+                    []
+                ),
+            },
+        ];
+
+    /// <summary>名前の形の水準（Id・名前・総当たりの水準の名前）</summary>
+    private static (string Id, string Name, string Level)[] NameFormLevelRows =>
+        [
+            ("absent", "無し", "Absent"),
+            ("empty", "空", "Empty"),
+            ("blank", "空白だけ", "Blank"),
+            ("same-as-default", "既定名と同じ", "SameAsDefault"),
+            ("default-in-other-case", "既定名と大文字小文字だけ違う", "DefaultInOtherCase"),
+            ("ordinary", "ふつうの名前", "Ordinary"),
+        ];
+
+    /// <summary>Excel の列の位置の水準の Id（番号が列の番号）</summary>
+    private static string[] ExcelColumnLevelIds =>
+        [
+            "whole-row",
+            "column-1",
+            "column-2",
+            "column-3",
+            "column-4",
+            "column-5",
+            "column-6",
+            "column-7",
+            "column-8",
+            "column-9",
+            "column-10",
+            "column-11",
+            "column-12",
+            "column-13",
+        ];
+
+    /// <summary>1 つの生成の表の 1 つの因子の水準の並び</summary>
+    private static IReadOnlyList<AxisLevel> TableLevels(
+        string table,
+        string factor,
+        params (string Id, string Name, string Level)[] levels
+    ) =>
+        [
+            .. levels.Select(row =>
+                Level(row.Id, row.Name, LevelTarget.Generated(table, factor, row.Level))
+            ),
+        ];
+
+    /// <summary>ツールが名指しする 2 本の線の、同じ因子の水準の並び（1 本目と 2 本目の両方を照らす）</summary>
+    /// <param name="factor">因子の名前の後ろ（<c>First</c> と <c>Second</c> を付ける）</param>
+    /// <param name="levels">水準（Id・名前・総当たりの水準の名前）</param>
+    private static IReadOnlyList<AxisLevel> LinePairLevels(
+        string factor,
+        params (string Id, string Name, string Level)[] levels
+    ) =>
+        [
+            .. levels.Select(row =>
+                Level(
+                    row.Id,
+                    row.Name,
+                    LevelTarget.Generated(ToolNameFormsTable, $"First{factor}", row.Level),
+                    LevelTarget.Generated(ToolNameFormsTable, $"Second{factor}", row.Level)
+                )
+            ),
+        ];
+
+    /// <summary>図の編集の領域の項目（未修正。総当たりの既知の失敗の Pending が受ける）</summary>
+    /// <remarks>
+    /// 総当たりは軸の全部の組を流すので、どの項目もどの軸の水準も入れる。どの組で起きるかは、総当たりの既知の失敗の条件と本数が持つ。
+    /// 結ぶ表が QuickER.Tests にあり、Integration の結びの照合が読めないので、答えだけの項目にする。
+    /// </remarks>
+    private static IEnumerable<BranchAxisItem> DiagramEditItems =>
+        [
+            MergeItem(
+                "s2df4",
+                "S2DF4：DB の取り直しで、その方言の DB が持てない参照アクション（MySQL の SET DEFAULT・Oracle の SET DEFAULT と ON UPDATE）が、図と DB が同じでも知らされずに NO ACTION へ変わる（腕：残した外部キーへ DB の側の参照アクションを写す枝）"
+            ),
+            MergeItem(
+                "s2df6",
+                "S2DF6：DB の取り直しで、同じ親子の外部キーが改名・付け替え・双子の形になると、列の対応の無い線が DB の外部キーと同じ線とみなされて、知らされずに消える（腕：組めなかった外部キーを同じ親子の残りの線と組む枝）"
+            ),
+            MergeItem(
+                "s2df7",
+                "S2DF7：DB に新しい外部キーが 1 本できた取り直しで、同じ親子に列の対応の無い線が 2 本あると、代わる外部キーは 1 本なのに 2 本とも消え、知らされない（腕：新しい外部キーを列の対応の無い線の実体とみなす枝）"
+            ),
+            MergeItem(
+                "s2df8",
+                "S2DF8：DB の取り直しで置き換わった線に利用者が付けたグラフ保存の印が、知らされずに消える（腕：置き換える線の値を新しい線へ写す枝・外部キーの Id を引き継げない枝）"
+            ),
+            AnswerOnly(
+                "s2mh1",
+                "S2MH1・S2MH3：名前の無い外部キーの既定名と同じ名前を持つ論理の線があると（S2MH1）、または 2 本の線が大文字小文字だけ違うか同じ名前を持つと（S2MH3）、ツールが示した名前でどちらの線も選べない（腕：既定名を持つ外部キーの選ぶ名前・保存した名前が重なる線の選ぶ名前・set_query の Include が名前で線を選ぶ枝）",
+                ToolLineName,
+                ToolHostTargets,
+                [],
+                AxisAnswer.Range("host"),
+                AxisAnswer.Cross(
+                    "line-kind",
+                    In("real", "logical", "many-to-many", "pairless"),
+                    []
+                ),
+                AxisAnswer.Cross("name-form", In(NameFormAnswers), []),
+                AxisAnswer.Cross("direction", In("same", "reversed"), [])
+            ),
+            AnswerOnly(
+                "s2dd4",
+                "S2DD4：名前が空か空白だけの表・列・修飾の片側を、DDL と同期が断らずに空の識別子として SQL へ書く（SQLite は空の名前の表と列を作れる。ほかの 4 方言で断られた後に DB に残る物は、実 DB のテスト BlankNameSyncIntegrationTests が確かめる）（腕：表・列の名前の入口の検証・計画が表と列の追加を外す規則）",
+                BlankName,
+                Dialects,
+                [],
+                AxisAnswer.Range("dialect"),
+                AxisAnswer.Cross(
+                    "subject",
+                    In(
+                        "table",
+                        "table-after-schema",
+                        "schema-before-table",
+                        "column",
+                        "key-column",
+                        "unique-constraint",
+                        "foreign-key"
+                    ),
+                    []
+                ),
+                AxisAnswer.Cross("name-form", In(NameFormAnswers), []),
+                AxisAnswer.Cross("entry", In("ddl", "sync-new-table", "sync-existing-table"), []),
+                AxisAnswer.Cross(
+                    "constraint-rebuild",
+                    In(
+                        "without-rebuild",
+                        "foreign-key-rebuild",
+                        "unique-constraint-rebuild",
+                        "primary-key-rebuild"
+                    ),
+                    [
+                        Out(
+                            "index-or-check-rebuild",
+                            LevelReason.Pending(
+                                "round2-second-fixes",
+                                "未確認。索引と検査制約を持つ表の付け直しの組を作っていない"
+                            )
+                        ),
+                    ]
+                )
+            ),
+            AnswerOnly(
+                "s2ex3",
+                "S2EX3：Excel 定義書の見出しの行か、その上の行を消すか足すと、表の始まりを 4 行目に決めて読む取込が、最初のデータを読み飛ばすか見出しをデータとして読む（腕：3 種類のシートの表の始まりの読み方）",
+                ExcelEdit,
+                [ExcelEditTarget],
+                [],
+                AxisAnswer.Cross("sheet", In("summary", "relationship", "detail"), []),
+                AxisAnswer.Cross(
+                    "operation",
+                    In(
+                        "delete-row",
+                        "insert-row",
+                        "delete-column",
+                        "insert-column",
+                        "delete-cell-up",
+                        "delete-cell-left",
+                        "insert-cell-down",
+                        "insert-cell-right",
+                        "clear-cell"
+                    ),
+                    []
+                ),
+                AxisAnswer.Cross(
+                    "row",
+                    In(
+                        "whole-column",
+                        "title",
+                        "above-header",
+                        "header",
+                        "first-data",
+                        "middle-data",
+                        "last-data",
+                        "after-data"
+                    ),
+                    []
+                ),
+                AxisAnswer.Cross("column", In(ExcelColumnLevelIds), []),
+                AxisAnswer.Cross("diagram", In("filled", "empty"), [])
+            ),
+        ];
+
+    /// <summary>名前の形の軸への答え（水準の定義と別に書く＝水準を足したら、入れるかを答え直す）</summary>
+    private static string[] NameFormAnswers =>
+        ["absent", "empty", "blank", "same-as-default", "default-in-other-case", "ordinary"];
+
+    /// <summary>DB の取り直しのマージの領域の答えだけの項目</summary>
+    private static BranchAxisItem MergeItem(string id, string finding) =>
+        AnswerOnly(
+            id,
+            finding,
+            DiagramMerge,
+            Dialects,
+            [],
+            AxisAnswer.Range("dialect"),
+            AxisAnswer.Cross(
+                "facet",
+                In(
+                    "on-delete-cascade",
+                    "on-delete-set-null",
+                    "on-delete-set-default",
+                    "on-update-cascade",
+                    "on-update-set-null",
+                    "on-update-set-default",
+                    "graph-save-foreign-key",
+                    "graph-save-pairless",
+                    "graph-save-logical",
+                    "sync-mark",
+                    "memo",
+                    "description",
+                    "logical-relationship",
+                    "logical-unique",
+                    "many-to-many",
+                    "pairless-line",
+                    "foreign-key-name",
+                    "unique-name",
+                    "primary-key-order",
+                    "one-to-one",
+                    "query",
+                    "query-include",
+                    "ids"
+                ),
+                []
+            ),
+            AxisAnswer.Cross(
+                "neighbour",
+                In(
+                    "unchanged",
+                    "renamed",
+                    "repointed",
+                    "removed",
+                    "new-one",
+                    "new-two",
+                    "new-reversed",
+                    "new-only",
+                    "value-column-renamed",
+                    "value-column-dropped",
+                    "table-renamed",
+                    "table-dropped"
+                ),
+                [
+                    Out(
+                        "twin",
+                        Accept(
+                                "Oracle は同じ定義の外部キーを 2 本持てない（ORA-02275）ので、範囲の全部では作れない。ほかの 4 方言の組は総当たりが流し、起きる組は総当たりの既知の失敗が持つ"
+                            )
+                            .Within(
+                                EvidenceScope.All(
+                                    ScopeBox.Of(
+                                        ("dialect", Dialects),
+                                        ("pairless-lines", ["none", "one", "two"])
+                                    )
+                                )
+                            )
+                    ),
+                ]
+            ),
+            AxisAnswer.Cross("pairless-lines", In("none", "one", "two"), [])
+        );
 
     /// <summary>生 SQL の引数と結果の項目（区切り「生 SQL と値の読み書き」）</summary>
     private static IEnumerable<BranchAxisItem> RawSqlItems =>

@@ -82,6 +82,7 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
   - 残る形：同じ呼び出しをもう 1 度送ると、引き継いだ関係に当たって成功する。1 度目の答えの注意文と残りの一覧で知らせ、断らない（渡された名前が古いかを、ステートレスなホストは見分けられない）。
 - 選ぶための名前（`unnamed-…`）を新しい名前（`constraint_name`〔`add_relationship`〕・`new_constraint_name`）に渡せば断る。保存すると、選ぶための名前が本物の制約名になって DDL に出る。図の中の関係の名前と一致するときだけ断り、似た形の名前は通す。
 - ガード：`ToolRoundTripTests`（行 `relationship-names-*`＝名前の形 2 本・3 本の組 × 12 の操作 × 何本目か を両ホストで流し、前と後の名前がどれを選ぶか・引き継ぎの名指しの過不足・内蔵チャットの Undo の後に名前が戻ることを見る。`relationship-names-spelling`・`relationship-names-as-new-name`・`relationship-selectable-*`）・`RelationshipSelectionNamesTests`・`SourceRuleTests` の規則 `tool-relationship-names`（ツールの面で、保存された制約名の読み取り・DDL の名前の解決の呼び出し・`(unnamed` の文字列を禁じる）。mutation 実証済み。
+  - 2 本の関係の種類 × 名前の形 × 向き × 名前を示すツールの総当たりは `ToolNameFormTests`（示された名前を、名前で選ぶ引数の全部へ渡し、その 1 本だけに当たるかを両ホストで見る。片方の関係だけが特別な名前を持つ逆向きの組は夜間に流す）。いま 1 本に決まらない組は `ToolNameFormKnownFailures`。
 
 ### set_relationship_property
 

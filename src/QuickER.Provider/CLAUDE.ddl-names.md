@@ -88,6 +88,7 @@
   - `OutputIdentifierLimitGuardTests`：上限ちょうどの名前と上限を超える既定名の図から DDL と同期を作り、方言の区切りで囲まれた識別子を全文（動的 SQL のリテラルの中も）から取り出して、すべて `Accepts` を通ることと種類ごとの期待する識別子が現れることを 5 方言で表明する。
   - `IdentifierLimitEntryTests`：名前の種類 × 5 方言の表で、DDL と同期の両方の入口が断る／受け付けるを書き下した期待値で表明する。
 - 実 DB では `NameFuzzDdlRoundTripIntegrationTests.cs` の方言ごとの派生が、宣言が断る名前は入口で断られ（断られなければ `not-rejected`）、受け付ける名前は適用できて取り込み直すと差分が出ない（断られれば `ddl-rejected`）ことを 5 方言で流す。mutation 実証済み。
+- 名前の無い表と列（空・空白だけ）と、名前の無い制約は、`BlankNameTests` が 5 方言 × DDL と同期の入口で流す（空の識別子を SQL に書かず、断るか名指しするか既定の名前で作るか）。いま空の識別子を書く組は `BlankNameKnownFailures`。断られた同期の後に DB の物が残るかは、実 DB の `BlankNameSyncTestsBase` の派生が見る。
 
 ### 列の無い表
 

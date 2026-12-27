@@ -30,6 +30,9 @@ internal enum HookBackend
 
     /// <summary>サーバーが QuickER 版 SQLite で保存するリモート</summary>
     Remote,
+
+    /// <summary>サーバーがインメモリで保存するリモート</summary>
+    RemoteInMemory,
 }
 
 /// <summary>親（子の型ごとに 1 つの型になる）</summary>
@@ -122,18 +125,26 @@ internal sealed record HookSave(string Answer, int Count, string Stored, string 
 {
     public const string Accepted = "accepted";
     public const string ForeignKey = "foreign-key";
+    public const string Rejected = "rejected";
+
+    /// <summary>飛ばした操作（呼んだ順）</summary>
+    public string Skipped { get; init; } = "";
+
+    /// <summary>保存の前の DB の行（足す行の形を持つ組だけが控える）</summary>
+    public string StoredBefore { get; init; } = "";
 
     public bool IsAccepted => Answer == Accepted;
 
-    public override string ToString() => $"{Answer} {Count} [{Stored}] <{Graph}>";
+    public override string ToString() =>
+        $"{Answer} {Count} [{Stored}] <{Graph}>{(Skipped.Length == 0 ? "" : $" 飛ばした {Skipped}")}";
 }
 
 /// <summary>フックの網を保存する世界（子の型と外部キーの規則ごとに 1 つ作る）</summary>
 internal abstract class HookWorld : IAsyncDisposable
 {
     /// <summary>グラフに無い保存済みの親と子のキー</summary>
-    protected const int OtherParent = 9;
-    protected const int OtherChild = 99;
+    public const int OtherParent = 9;
+    public const int OtherChild = 99;
 
     /// <summary>手が足す子と、手が入れるどの行も持たないキー</summary>
     public const int NewChild = 50;
@@ -181,6 +192,12 @@ internal sealed class HookWorld<TChild> : HookWorld
     /// <summary>今の保存の手（サーバーの Repository も読む）</summary>
     private Intervention _intervention = Intervention.None;
 
+    /// <summary>今の組の、足す行の形（無ければ、フックは手を入れる 1 つだけ）</summary>
+    private HookAddedRow? _added;
+
+    /// <summary>サーバーがインメモリで保存するときのストア（無ければ SQLite で保存する）</summary>
+    private InMemoryDataStore? _serverStore;
+
     public HookWorld(HookShape shape)
     {
         _shape = shape;
@@ -216,11 +233,13 @@ internal sealed class HookWorld<TChild> : HookWorld
     {
         var graph = new Graph(hookCase);
         var store = new InMemoryDataStore();
-        await SeedAsync(
-            graph.Stored,
-            backend == HookBackend.InMemory ? store : null,
-            cancellationToken
-        );
+        var target = backend is HookBackend.InMemory or HookBackend.RemoteInMemory ? store : null;
+        _serverStore = backend == HookBackend.RemoteInMemory ? store : null;
+        _added = hookCase.Added;
+        await SeedAsync(graph.Stored, target, cancellationToken);
+        var stored = _added is null
+            ? ""
+            : string.Join(' ', await StoredAsync(target, cancellationToken));
         var results = new List<HookSave>();
 
         for (var index = 0; index < saves; index++)
@@ -239,6 +258,7 @@ internal sealed class HookWorld<TChild> : HookWorld
             var repository = await RepositoryAsync(backend, store, cancellationToken);
             string answer;
             var count = -1;
+            var skipped = "";
 
             if (index > 0)
             {
@@ -249,9 +269,16 @@ internal sealed class HookWorld<TChild> : HookWorld
             {
                 var result = await repository.SaveAsync(
                     graph.Roots,
-                    cancellationToken: cancellationToken
+                    _added is { RequiresAll: true }
+                        ? new SaveOptions { RequireAllOperations = true }
+                        : null,
+                    cancellationToken
                 );
                 count = result.Count;
+                skipped = string.Join(
+                    ' ',
+                    result.Skipped.Select(row => $"{Text(row.Entity)}/{row.Operation}/{row.Reason}")
+                );
                 graph.NoteDeleted(result);
                 answer = HookSave.Accepted;
             }
@@ -260,10 +287,7 @@ internal sealed class HookWorld<TChild> : HookWorld
                 answer = AnswerOf(ex);
             }
 
-            var rows = await StoredAsync(
-                backend == HookBackend.InMemory ? store : null,
-                cancellationToken
-            );
+            var rows = await StoredAsync(target, cancellationToken);
             results.Add(
                 new HookSave(
                     answer,
@@ -272,7 +296,12 @@ internal sealed class HookWorld<TChild> : HookWorld
                     graph.Describe(),
                     graph.CountStale(rows)
                 )
+                {
+                    Skipped = skipped,
+                    StoredBefore = stored,
+                }
             );
+            stored = string.Join(' ', rows);
         }
 
         return results;
@@ -288,6 +317,8 @@ internal sealed class HookWorld<TChild> : HookWorld
                     return "unique";
                 case SqliteException { SqliteExtendedErrorCode: 787 }:
                     return HookSave.ForeignKey;
+                case SaveOperationRejectedException:
+                    return HookSave.Rejected;
                 case SaveConflictException conflict:
                     return $"conflict-{conflict.Reason}";
                 case InvalidOperationException when Says("circular dependency"):
@@ -323,10 +354,7 @@ internal sealed class HookWorld<TChild> : HookWorld
             case HookBackend.AdoSqlite:
                 return AdoRepository();
             case HookBackend.InMemory:
-                return new Capturing(
-                    new HandwrittenRepositories.Memory<HookParent<TChild>>(store, Hooks()),
-                    this
-                );
+                return MemoryRepository(store);
             case HookBackend.EfCoreSqlite when _shape.Cascade:
                 return new Capturing(
                     new HandwrittenRepositories.Ef<HookParent<TChild>, Context<GridCascadeRule>>(
@@ -343,7 +371,7 @@ internal sealed class HookWorld<TChild> : HookWorld
                     ),
                     this
                 );
-            case HookBackend.Remote:
+            case HookBackend.Remote or HookBackend.RemoteInMemory:
                 await EnsureServerAsync(cancellationToken);
                 return new RemoteRepository(_client);
             default:
@@ -360,7 +388,23 @@ internal sealed class HookWorld<TChild> : HookWorld
             this
         );
 
-    private SaveHookRegistry Hooks() => new SaveHookRegistry().Add<EntityBaseCore>(new Hook(this));
+    private Capturing MemoryRepository(InMemoryDataStore store) =>
+        new(new HandwrittenRepositories.Memory<HookParent<TChild>>(store, Hooks()), this);
+
+    private SaveHookRegistry Hooks()
+    {
+        ISaveHook<EntityBaseCore>[] hooks = _added switch
+        {
+            null => [new Hook(this)],
+            { AnswersFirst: true } => [new AnsweringHook(_added), new Hook(this)],
+            _ => [new Hook(this), new AnsweringHook(_added)],
+        };
+
+        return hooks.Aggregate(
+            new SaveHookRegistry(),
+            (registry, hook) => registry.Add<EntityBaseCore>(hook)
+        );
+    }
 
     private async Task EnsureServerAsync(CancellationToken cancellationToken)
     {
@@ -372,7 +416,9 @@ internal sealed class HookWorld<TChild> : HookWorld
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddScoped(_ => AdoRepository());
+        builder.Services.AddScoped(_ =>
+            _serverStore is { } store ? MemoryRepository(store) : AdoRepository()
+        );
         _server = builder.Build();
         RemoteServerEngine.MapCrud<HookParent<TChild>, int, Capturing>(
             _server.MapGroup(RemotePaths.DefaultPrefix),
@@ -657,8 +703,7 @@ internal sealed class HookWorld<TChild> : HookWorld
                     break;
                 case HookMove.AddChild:
                     var parent = (HookParent<TChild>)row;
-                    var added = NewRow(NewChild, null, "new");
-                    added.RowState = RowState.Added;
+                    var added = AddedRow(hookCase.Added, parent);
 
                     if (hookCase.Shape.Array)
                     {
@@ -710,6 +755,21 @@ internal sealed class HookWorld<TChild> : HookWorld
                     ((TChild)row).Code = "edited";
                 }
             }
+        }
+
+        /// <summary>手が足す行（形を持たない組は、外部キーを入れていない新しい子）</summary>
+        private static TChild AddedRow(HookAddedRow? form, HookParent<TChild> parent)
+        {
+            var row = form?.State switch
+            {
+                null => NewRow(NewChild, null, "new"),
+                RowState.Added => NewRow(NewChild, parent.ParentId, "new"),
+                RowState.Updated => NewRow(OtherChild, parent.ParentId, "edited"),
+                RowState.Removed => NewRow(OtherChild, parent.ParentId, "other"),
+                _ => throw new InvalidOperationException($"足さない印 {form}"),
+            };
+            row.RowState = form?.State ?? RowState.Added;
+            return row;
         }
 
         /// <summary>グラフの行を、並びと操作つきで書く</summary>
@@ -813,6 +873,34 @@ internal sealed class HookWorld<TChild> : HookWorld
             world._intervention.Run(HookTiming.After, entity);
             return Task.CompletedTask;
         }
+    }
+
+    /// <summary>足した行にだけ、組の決めた答えを返すフック（どの保存でも同じ答えを返す）</summary>
+    private sealed class AnsweringHook(HookAddedRow added) : ISaveHook<EntityBaseCore>
+    {
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            entity is TChild { ChildId: NewChild or OtherChild }
+                ? added.Answer switch
+                {
+                    HookAnswer.Proceed => Task.FromResult(SaveHookDecision.Proceed),
+                    HookAnswer.Skip => Task.FromResult(
+                        SaveHookDecision.Skip(HookAddedRow.SkipReason)
+                    ),
+                    HookAnswer.Throw => throw new TimeoutException("the hook failed"),
+                    _ => throw new InvalidOperationException($"知らない答え {added.Answer}"),
+                }
+                : Task.FromResult(SaveHookDecision.Proceed);
+
+        public Task AfterSaveAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        ) => Task.CompletedTask;
     }
 
     /// <summary>保存の受け取った根を手へ渡してから、元の Repository で保存する</summary>

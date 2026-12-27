@@ -68,6 +68,11 @@ public sealed class BranchAxisLedgerTests
             [BranchAxisLedgerEntries.RawSql] = RawSqlTargetNames,
             // EditModel は実装先に依らないので製品の列挙は無く、領域の名前の定数 1 つだけを持つことを照らす
             [BranchAxisLedgerEntries.EditModel] = [BranchAxisLedgerEntries.EditModelTarget],
+            [BranchAxisLedgerEntries.DiagramMerge] = DialectNames.All,
+            [BranchAxisLedgerEntries.BlankName] = DialectNames.All,
+            // ホストの名前と、総当たりの因子との一致は QuickER.Tests の BranchAxisLedgerGuardTests が照らす
+            [BranchAxisLedgerEntries.ToolLineName] = BranchAxisLedgerEntries.ToolHostTargets,
+            [BranchAxisLedgerEntries.ExcelEdit] = [BranchAxisLedgerEntries.ExcelEditTarget],
         };
         var problems = BranchAxisLedgerEntries
             .Areas.Where(area =>

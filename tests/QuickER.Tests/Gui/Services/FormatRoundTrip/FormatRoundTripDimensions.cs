@@ -220,6 +220,24 @@ internal static class FormatRoundTripDimensions
             Covers
         );
 
+    /// <summary>台帳の行（取り直しの持ち主の総当たり）</summary>
+    public static EngineDescriptor MergeOwnershipDescriptor { get; } =
+        new(
+            EngineIds.FormatRoundTrip,
+            "MergeOwnership",
+            "取り直しの総当たり（図が持つ値の面 × 5 方言 × 隣の外部キー・列・表の形 × 列の対応の無い線の本数）と、図の型の公開プロパティの持ち主の宣言",
+            MergeOwnershipDimensions.Table,
+            MergeOwnershipDimensions.All().Count(),
+            [
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/MergeOwnershipDimensions.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/MergeOwnershipDeclarations.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/MergeOwnershipGrid.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/MergeOwnershipKnownFailures.cs",
+                "tests/QuickER.Tests/Gui/Services/FormatRoundTrip/MergeOwnershipTests.cs",
+            ],
+            ["src/QuickER.Provider/DiagramMergeReconciler.cs"]
+        );
+
     /// <summary>マージの行を数える</summary>
     public static void ObserveMerge(CoverageCounter counter, FormatMerge merge) =>
         counter.Observe(

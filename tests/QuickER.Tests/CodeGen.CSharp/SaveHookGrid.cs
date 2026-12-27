@@ -124,6 +124,9 @@ internal sealed record HookCase(
     HookShape Shape
 )
 {
+    /// <summary>足す行の形（<see cref="SaveHookAddedRows"/> の組だけが持つ）</summary>
+    public HookAddedRow? Added { get; init; }
+
     /// <summary>手を入れる先が根か</summary>
     public bool TargetIsRoot =>
         Place
@@ -186,7 +189,7 @@ internal sealed record HookCase(
     public bool IsRekey => Move is HookMove.RekeyToFree or HookMove.RekeyToOther;
 
     public override string ToString() =>
-        $"{Timing}（{(Timing == HookTiming.ByHand ? "-" : Operation)}）が {Place}（{Target}）に {Move}・隣 {Neighbour}・{Shape}";
+        $"{Timing}（{(Timing == HookTiming.ByHand ? "-" : Operation)}）が {Place}（{Target}）に {Move}・隣 {Neighbour}・{Shape}{(Added is null ? "" : $"・{Added}")}";
 }
 
 /// <summary>Save フックが行を変える形の総当たり</summary>
@@ -223,7 +226,12 @@ internal static class SaveHookGrid
     public static string Summary(int seed) =>
         string.Join('\n', CasesOf(seed).Select(hookCase => hookCase.ToString()));
 
-    private static HookCase WithShape(HookCase move, HookShape shape) =>
+    /// <summary>作らない実装先を除いた、この網の実装先（除く理由は <see cref="SaveHookGridNotGenerated"/>）</summary>
+    public static IReadOnlyList<HookBackend> Backends { get; } =
+    [.. Enum.GetValues<HookBackend>().Where(backend => backend != HookBackend.RemoteInMemory)];
+
+    /// <summary>組に型と表の形を割り当てる（配列で持てない組は List にする）</summary>
+    public static HookCase WithShape(HookCase move, HookShape shape) =>
         move with
         {
             Shape = CanBeArray(move) ? shape : shape with { Array = false },
@@ -238,7 +246,8 @@ internal static class SaveHookGrid
                     hookCase.Place == HookPlace.Child || hookCase.Operation != SaveOperation.Delete
                 );
 
-    private static IEnumerable<HookCase> Moves() =>
+    /// <summary>成り立つ手の全部（形は割り当てる前）</summary>
+    public static IEnumerable<HookCase> Moves() =>
         from timing in Enum.GetValues<HookTiming>()
         from move in Enum.GetValues<HookMove>()
         from operation in Enum.GetValues<SaveOperation>()

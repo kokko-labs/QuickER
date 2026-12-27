@@ -156,6 +156,12 @@ public sealed class SaveHookGridTests(ITestOutputHelper output)
 
         known.AssertClean("Save フックが行を変える保存", report);
 
+        // 種を 1 つだけ流し直すときは、最初の種だけが作る組と、種の全部で埋まる網羅が無い
+        if (plan.IsSingle)
+        {
+            return;
+        }
+
         // 狭め過ぎた判定が何も見ないまま緑になるのを防ぐ
         judged.Keys.Should().BeEquivalentTo(Enum.GetValues<HookJudgement>());
 
