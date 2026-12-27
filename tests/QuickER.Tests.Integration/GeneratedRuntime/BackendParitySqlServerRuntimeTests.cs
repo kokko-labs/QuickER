@@ -75,6 +75,9 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
+    /// <summary>同じキーの置き換えの既知の失敗を直す区切り</summary>
+    private const string SaveRedesignSlice = "グラフ保存の作り直しの区切り 3";
+
     /// <summary>今わかっている違い（範囲＝ケースの名前・<see cref="KnownMatch.KeyOnly"/>＝一致しないことだけを見る）</summary>
     /// <remarks>
     /// #33・#34・F7 は区切り 25 で直した（やり直しの上限は行ごと・分類の後、フックありの経路は試行ごとに
@@ -129,6 +132,60 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             KnownMatch.ExactSignature,
             signature
         )),
+        // 同じキーの置き換え（直す区切りはグラフ保存の作り直し）: EF Core は削除と挿入を 1 つの UPDATE に畳み、消す行の元の値と違う列だけを
+        // 書く。違う列が無ければ文を送らないので、版も比べない
+        .. from name in new[]
+        {
+            "replace-same-key-optimistic-fresh-changed-first",
+            "replace-same-key-force-overwrite-fresh-changed-first",
+        }
+        from signature in new[] { "differs", "remote-efcore-differs" }
+        select new KnownEntry(
+            "EFG-17",
+            KnownKind.Pending,
+            SaveRedesignSlice,
+            "消す行の値を手元で先に変えると、変わった列が無いと判断して文を送らず、成功を返して保存先の値を残す（実測：新しい行の手元に版が入らず、次の保存は競合になる）",
+            name,
+            KnownMatch.ExactSignature,
+            signature,
+            ReasonContains: EfCoreReplaced("version-matches-store=False", "old")
+        ),
+        .. from name in new[] { "replace-same-key-force-overwrite-stale-changed-first" }
+        from signature in new[] { "differs", "remote-efcore-differs" }
+        select new KnownEntry(
+            "EFG-17",
+            KnownKind.Pending,
+            SaveRedesignSlice,
+            "強制上書きで、消す行の値を手元で先に変えると、文を送らずに成功を返し、他者の値を残す（版の新しい行と同じ）",
+            name,
+            KnownMatch.ExactSignature,
+            signature,
+            ReasonContains: EfCoreReplaced("version-matches-store=False", "other")
+        ),
+        .. from name in new[] { "replace-same-key-optimistic-stale-changed-first" }
+        from signature in new[] { "differs", "remote-efcore-differs" }
+        select new KnownEntry(
+            "EFG-17b",
+            KnownKind.Pending,
+            SaveRedesignSlice,
+            "消す行の値を手元で先に変えると、文を送らないので版も比べず、他者が変えた行の競合を断らずに成功を返す（QuickER 版は reason=Modified で断る。自分の変更も他者の変更も知らされない）",
+            name,
+            KnownMatch.ExactSignature,
+            signature,
+            ReasonContains: EfCoreReplaced("version-matches-store=False", "other")
+        ),
+        .. from name in new[] { "replace-same-key-force-overwrite-stale-as-stored" }
+        from signature in new[] { "differs", "remote-efcore-differs" }
+        select new KnownEntry(
+            "7FC8",
+            KnownKind.Pending,
+            SaveRedesignSlice,
+            "版の遅れた行の強制上書きの置き換えは、保存先の版を新しい行だけに採り、畳まれた相方の削除に採らないので、10 回やり直してから断る（実測：毎回同じ版で更新を送る）",
+            name,
+            KnownMatch.ExactSignature,
+            signature,
+            ReasonContains: "throws SaveConflictException reason=Unknown"
+        ),
         new(
             "KF-binary-padding",
             KnownKind.Accepted,
@@ -139,6 +196,10 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "inmemory-differs"
         ),
     ];
+
+    /// <summary>置き換えが成功を返した後の、版の一致と残った値の行（失敗の詳細に含まれる形）</summary>
+    private static string EfCoreReplaced(string version, string name) =>
+        $"{version}\n  kits/1 code=K1 name={name}";
 
     /// <summary>
     /// EF Core とリモート（EF Core のサーバー）の行の値を固定するケース（基準と違うことを受け入れた差のケースだけ。基準の値は
@@ -243,6 +304,11 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         foreach (var selfReferenceCase in SelfReferenceCase.All)
         {
             cases.Add(selfReferenceCase.Name);
+        }
+
+        foreach (var replaceCase in ReplaceSameKeyCase.All)
+        {
+            cases.Add(replaceCase.Name);
         }
 
         return cases;
@@ -580,6 +646,12 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             baseline.Should().Equal(SelfReferenceExpectedLines(expectedSelfReference), report);
         }
 
+        // 同じキーの置き換えのケースも、基準の行の値を固定する（保存の指定と版の遅れから組み立てる）
+        if (ReplaceSameKeyCase.Find(name) is { } expectedReplace)
+        {
+            baseline.Should().Equal(ReplaceSameKeyExpectedLines(expectedReplace), report);
+        }
+
         // 綴り違いの外部キーのケースも、基準の行の値を固定する（綴りから組み立てる）
         if (FindForeignKeySpelling(name) is { } expectedSpelling)
         {
@@ -663,6 +735,8 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             ? await TriggerAsync(triggerCase, efCore: true, server)
         : SelfReferenceCase.Find(name) is { } selfReferenceCase
             ? await SelfReferenceAsync(efCore: true, selfReferenceCase, server)
+        : ReplaceSameKeyCase.Find(name) is { } replaceCase
+            ? await ReplaceSameKeyAsync(efCore: true, replaceCase, server)
         : null;
 
     /// <summary>リモートのサーバーが持つ Repository</summary>
@@ -759,6 +833,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "[Parity/SqlServer] 自分自身を指す行の書き込みの組",
             cases,
             SelfReferenceCase.All.Select(selfReferenceCase => selfReferenceCase.Name)
+        );
+
+        // 同じキーの置き換えの保存の指定 × 版の遅れ × 消す行の手元の値の組も、どれもケースとして流れる
+        CoverageGuard.ContainsAll(
+            "[Parity/SqlServer] 同じキーの置き換えの組",
+            cases,
+            ReplaceSameKeyCase.All.Select(replaceCase => replaceCase.Name)
         );
     }
 
@@ -1238,6 +1319,10 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             ),
             _ when SelfReferenceCase.Find(name) is { } selfReferenceCase =>
                 await SelfReferenceAsync(efCore, selfReferenceCase),
+            _ when ReplaceSameKeyCase.Find(name) is { } replaceCase => await ReplaceSameKeyAsync(
+                efCore,
+                replaceCase
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };
     }
@@ -2025,7 +2110,7 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
 
     private static async Task<int> UpdateAsInt(Task<bool> update) => await update ? 1 : 0;
 
-    /// <summary>手元の版が保存先の版と同じか（行が無ければ False）</summary>
+    /// <summary>手元の版が保存先の版と同じか（行が無いか、手元に版が無ければ False）</summary>
     private async Task<bool> VersionMatchesStoreAsync(KitEntity kit)
     {
         await using var provider = new ServiceCollection()
@@ -2035,7 +2120,9 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             .GetRequiredService<IKitRepository>()
             .GetByIdAsync(kit.KitId, Ct);
 
-        return stored is not null && stored.RowVer.Value.SequenceEqual(kit.RowVer.Value);
+        return stored is not null
+            && kit.RowVer is { } version
+            && stored.RowVer.Value.SequenceEqual(version.Value);
     }
 
     /// <summary>保存先の kits と kit_parts の全行（キー順・版は比べない）</summary>

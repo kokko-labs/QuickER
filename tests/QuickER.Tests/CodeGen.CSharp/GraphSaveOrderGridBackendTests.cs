@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -52,6 +53,259 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         var rule = Enum.Parse<GridForeignKeyRule>(ruleName);
         using var world = new GridSiblingBackends(rule);
         await CompareAsync(world, "sibling-tables", rule, GridSiblingBackends.Cases());
+    }
+
+    [Theory(
+        DisplayName = "[保存の順] 消す行の外部キーを手元で書き換えても、保存の答え・フックの順・残る行は変わらない"
+    )]
+    [InlineData(nameof(GridForeignKeyRule.NoAction))]
+    [InlineData(nameof(GridForeignKeyRule.Cascade))]
+    [InlineData(nameof(GridForeignKeyRule.SetNull))]
+    public async Task Save_IgnoresChangedLinksOfDeletedRows(string ruleName)
+    {
+        var rule = Enum.Parse<GridForeignKeyRule>(ruleName);
+        using var world = new GridBackends(rule);
+        await CompareAnswersAsync(
+            world,
+            "changed-links",
+            rule,
+            Enum.GetValues<GridBackend>(),
+            GraphSaveOrderGrid
+                .DeletedRowsWithChangedLinks()
+                .Select(changed => (changed.WithStoredLinksOfDeletedRows(), changed)),
+            LinkFactorsOf
+        );
+    }
+
+    /// <remarks>インメモリは名前の列の照合順序を持たないので流さない。</remarks>
+    [Theory(
+        DisplayName = "[保存の順] 大文字小文字を区別しない列では、取る名前の綴りが違っても、保存の答えとフックの順は変わらず、書いた綴りが残る"
+    )]
+    [InlineData(nameof(GridForeignKeyRule.NoAction))]
+    [InlineData(nameof(GridForeignKeyRule.Cascade))]
+    [InlineData(nameof(GridForeignKeyRule.SetNull))]
+    public async Task Save_IgnoresCaseOfTakenNames(string ruleName)
+    {
+        var rule = Enum.Parse<GridForeignKeyRule>(ruleName);
+        using var world = new GridBackends(rule, ignoresNameCase: true);
+        await CompareAnswersAsync(
+            world,
+            "other-spelling",
+            rule,
+            [GridBackend.AdoSqlite, GridBackend.EfCoreSqlite],
+            Cases()
+                .Where(gridCase => gridCase.Rows.Any(row => row.Name == GridName.Taken))
+                .Select(gridCase => (gridCase, gridCase with { TakesOtherSpelling = true })),
+            SpellingFactorsOf
+        );
+    }
+
+    /// <summary>手元の値か綴りだけが違う組の、既知の失敗（答えの違う組の集まりを要約値で固定する）</summary>
+    /// <remarks>
+    /// <para>EF Core 版は、削除だけの保存で保存先の外部キーを読まず、一意な値を綴りのまま比べて文を並べる。</para>
+    /// <para>
+    /// 7FC4 の、綴りをそろえれば通る 865 組は、<see cref="SpellingFactorsOf"/> の因子で説明できていない 193 組を含む（更新する行が
+    /// 消す行の名前だけを取る組。NO ACTION 59・CASCADE 64・SET NULL 70）。親子と参照の因子は、まだ数えていない。
+    /// </para>
+    /// </remarks>
+    private static readonly KnownCaseLedger SameAnswerLedger = new(
+        EngineIds.GeneratedRuntime,
+        [
+            Different(
+                "changed-links",
+                GridForeignKeyRule.NoAction,
+                "7FC2",
+                "9 組 d48bcae93666cf09"
+            ),
+            Different("changed-links", GridForeignKeyRule.Cascade, "7FC2", "9 組 34dcb7550dc60170"),
+            Different(
+                "other-spelling",
+                GridForeignKeyRule.NoAction,
+                "7FC4",
+                "825 組 1fdd03f0390bb3f6"
+            ),
+            Different(
+                "other-spelling",
+                GridForeignKeyRule.Cascade,
+                "7FC4",
+                "734 組 2950ce35a8362f13"
+            ),
+            Different(
+                "other-spelling",
+                GridForeignKeyRule.SetNull,
+                "7FC4",
+                "832 組 8febe404e09c8933"
+            ),
+        ]
+    );
+
+    private static KnownEntry Different(
+        string level,
+        GridForeignKeyRule rule,
+        string finding,
+        string spread
+    ) =>
+        KnownCaseLedger.Case(
+            $"{GridBackend.EfCoreSqlite}-{level}-{rule}",
+            finding,
+            "グラフ保存の作り直しの区切り 3",
+            $"［{spread}］"
+        );
+
+    /// <summary>
+    /// 手元の値か綴りだけが違う 2 つの組を保存し、答え・フックの順・残る行が同じことを確かめる（通る組の違いを、因子ごとに数えて書き出す）
+    /// </summary>
+    /// <remarks>
+    /// 比べる相手が同じ実装先の答えなので、値に依らない断り（EF Core が順を決められない組など）はここでは数えない。
+    /// </remarks>
+    private async Task CompareAnswersAsync(
+        GridWorld world,
+        string level,
+        GridForeignKeyRule rule,
+        IReadOnlyList<GridBackend> backends,
+        IEnumerable<(GridCase Plain, GridCase Changed)> pairs,
+        Func<GridCase, string> factorsOf
+    )
+    {
+        var answers = new Tally();
+        var factors = new SortedDictionary<string, (int Accepted, int Different)>(
+            StringComparer.Ordinal
+        );
+        var different = new Dictionary<GridBackend, KnownSpread>();
+
+        foreach (var (plain, changed) in pairs)
+        {
+            foreach (var backend in backends)
+            {
+                var expected = await world.SaveAsync(
+                    backend,
+                    plain,
+                    TestContext.Current.CancellationToken
+                );
+                var actual = await world.SaveAsync(
+                    backend,
+                    changed,
+                    TestContext.Current.CancellationToken
+                );
+                var isSame =
+                    TextOf(expected, StoredOf(changed, expected)) == TextOf(actual, actual.Stored);
+                answers.Add(
+                    $"{backend}：{expected.Answer} → {actual.Answer}{(isSame ? "" : "（違う）")}",
+                    $"{changed.Describe()} ｜ {TextOf(expected, expected.Stored)} → {TextOf(actual, actual.Stored)}"
+                );
+
+                if (expected.IsAccepted)
+                {
+                    var factor = $"{backend}：{factorsOf(changed)}";
+                    var (acceptedCount, differentCount) = factors.GetValueOrDefault(factor);
+                    factors[factor] = (acceptedCount + 1, differentCount + (isSame ? 0 : 1));
+                }
+
+                if (!isSame)
+                {
+                    different[backend] = different
+                        .GetValueOrDefault(backend)
+                        .With($"{changed.Describe()} ｜ {TextOf(actual, actual.Stored)}");
+                }
+            }
+        }
+
+        output.WriteLine($"{level}・{rule}・{_clock.ElapsedMilliseconds} ms");
+        answers.Write(output);
+
+        foreach (var (factor, counts) in factors)
+        {
+            output.WriteLine(
+                $"因子 {factor}：通る {counts.Accepted} 組のうち、違う {counts.Different} 組"
+            );
+        }
+
+        // どの実装先も、通る保存を比べている（断られる組だけでは、値の違いが現れない）
+        backends
+            .Should()
+            .OnlyContain(backend =>
+                answers.Counts.Keys.Any(kind =>
+                    kind.StartsWith($"{backend}：{GridSave.Accepted} →", StringComparison.Ordinal)
+                )
+            );
+        var problems = new List<string>();
+
+        foreach (var backend in backends)
+        {
+            var spread = different.GetValueOrDefault(backend);
+            var id = $"{backend}-{level}-{rule}";
+            SameAnswerLedger.Run(
+                id,
+                () => Assert.True(spread.Count == 0, $"{id} ［{spread}］"),
+                problems
+            );
+        }
+
+        KnownCaseLedger.ThrowIfAny(problems);
+
+        static string TextOf(GridSave save, string stored) =>
+            $"{save.Answer} Before {Show(save.Before)} After {Show(save.After)} 残り [{stored}]";
+    }
+
+    /// <summary>手元の外部キーを書き換えて消す行の因子（保存先で指す行の並び・手元の外部キー・印・置き場所）</summary>
+    private static string LinkFactorsOf(GridCase changed)
+    {
+        var index = Enumerable
+            .Range(0, changed.Rows.Count)
+            .Single(at => changed.Rows[at].StoredLink >= 0);
+        var row = changed.Rows[index];
+        var link =
+            row.Link < 0 ? "なし"
+            : changed.IsDeleted(row.Link) ? "別の消す行"
+            : "変更なしの行";
+        return $"指される行が{(row.StoredLink < index ? "先" : "後")}・手元の参照={link}・印={row.State}・{(row.Above < 0 ? "根" : "消す行の下")}";
+    }
+
+    /// <summary>ほかの行の名前を取って残る行の因子（取る行の印・持ち主の操作・持ち主の並び）</summary>
+    private static string SpellingFactorsOf(GridCase changed)
+    {
+        var takers = Enumerable
+            .Range(0, changed.Rows.Count)
+            .Where(index => !changed.IsDeleted(index) && changed.WritesOtherSpelling(index))
+            .Select(index =>
+            {
+                var owner = changed.Rows[index].TakenFrom;
+                var ownerKind = changed.IsDeleted(owner)
+                    ? "消す行"
+                    : changed.Rows[owner].State.ToString();
+                return $"{changed.Rows[index].State} が{(owner < index ? "先" : "後")}の {ownerKind} の名前を取る";
+            })
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        return takers.Length == 0 ? "取る行も消える" : string.Join(" + ", takers);
+    }
+
+    /// <summary>違う綴りで名前を書く行に印を付けた、残る行の期待</summary>
+    private static string StoredOf(GridCase changed, GridSave expected)
+    {
+        if (!expected.IsAccepted)
+        {
+            return expected.Stored;
+        }
+
+        return string.Join(
+            ' ',
+            expected
+                .Stored.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(text =>
+                {
+                    var values = text.Split(':');
+                    var row = int.Parse(values[0], CultureInfo.InvariantCulture);
+
+                    if (!changed.IsDeleted(row) && changed.WritesOtherSpelling(row))
+                    {
+                        values[1] += "^";
+                    }
+
+                    return string.Join(':', values);
+                })
+        );
     }
 
     /// <summary>一括の連鎖の削除の行（実装先 × 外部キーの規則 × 子の表の並び × 子どうしの参照の形の全部）</summary>

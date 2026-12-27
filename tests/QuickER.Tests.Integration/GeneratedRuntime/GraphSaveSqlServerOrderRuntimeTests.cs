@@ -38,7 +38,9 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
             select KnownCaseLedger.Case(
                 $"{backend}/{orderCase.Id}",
                 cause.Value.Finding,
-                "round2-fixes",
+                cause.Value.Finding is ClearedLink or OtherCase
+                    ? "グラフ保存の作り直しの区切り 3"
+                    : "round2-fixes",
                 $"実際 {cause.Value.Answer} "
             ),
         ]
@@ -46,6 +48,12 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
 
     /// <summary>DB の連鎖が先に消した行を件数に入れるかの違い（数え方の決まりが docs に無い）</summary>
     private const string CascadedCount = "GS4-3（連鎖で消えた行の件数）";
+
+    /// <summary>EF Core 版が、消す行の外部キーを手元の値で読む</summary>
+    private const string ClearedLink = "7FC2（消す行の手元の外部キー）";
+
+    /// <summary>EF Core 版が、手放す名前と取る名前を綴りのまま比べる</summary>
+    private const string OtherCase = "7FC4（綴りだけ違う名前の受け渡し）";
 
     /// <summary>既知の失敗の原因と、答えの書き出し</summary>
     private static (string Finding, string Answer)? CauseOf(
@@ -66,15 +74,34 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
         // グラフ保存では、EF Core が書く順を決める。DB の連鎖が消した出荷も件数に入れる
         if (backend is TriggerGridBackend.EfCore or TriggerGridBackend.RemoteEfCore)
         {
-            return orderCase.Shape == SaveOrderShape.TakesNameOfCascadedShipment
-                ? (CascadedCount, "3")
-                : null;
+            var remote = backend == TriggerGridBackend.RemoteEfCore;
+
+            return orderCase.Shape switch
+            {
+                SaveOrderShape.TakesNameOfCascadedShipment => (CascadedCount, "3"),
+                SaveOrderShape.RemovedShipmentWithClearedLink => (
+                    ClearedLink,
+                    orderCase.Cascade ? "conflict-NotFound"
+                    : remote ? "remote-500"
+                    : "foreign-key"
+                ),
+                SaveOrderShape.TakesFreedNameInOtherCase => (
+                    OtherCase,
+                    remote ? "remote-500" : "unique"
+                ),
+                _ => null,
+            };
         }
 
         // 明細の削除の連鎖が先に消した出荷を、削除の件数に入れない
         if (
             orderCase is
-            { Shape: SaveOrderShape.RemovedShipmentOfRemovedLine, LinesFirst: true, Cascade: true }
+            {
+                Shape: SaveOrderShape.RemovedShipmentOfRemovedLine
+                    or SaveOrderShape.RemovedShipmentWithClearedLink,
+                LinesFirst: true,
+                Cascade: true
+            }
         )
         {
             return (CascadedCount, "2");
@@ -87,7 +114,8 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
                 "foreign-key"
             ),
             {
-                Shape: SaveOrderShape.RemovedShipmentOfRemovedLine,
+                Shape: SaveOrderShape.RemovedShipmentOfRemovedLine
+                    or SaveOrderShape.RemovedShipmentWithClearedLink,
                 LinesFirst: true,
                 Cascade: false
             } => ("GS2-3", "foreign-key"),

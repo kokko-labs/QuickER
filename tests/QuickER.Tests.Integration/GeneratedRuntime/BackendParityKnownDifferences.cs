@@ -133,6 +133,119 @@ public static class BackendParityKnownDifferences
             "区切り 39",
             SameKeyReplaceReason
         ),
+        .. BackendParityScenarios.ReplaceSameKeyNames.SelectMany(scenario =>
+            new[] { EfCore, RemoteEfCoreOnly }.Select(backend =>
+                Accepted(scenario, backend, "outcome", "区切り 39", SameKeyReplaceReason)
+            )
+        ),
+        // 手元で先に変えた値と同じ値の新しい行で置き換える保存（直す区切りはグラフ保存の作り直し）: EF Core 版は変わった列を書かず、
+        // 断らずに 0 行を返す（実測：どの列でも、どの根の並びでも、保存先に古い行が残る）
+        .. BackendParityScenarios
+            .ReplaceSameKeyNamesOf(RemovedRowValue.ChangedFirst)
+            .SelectMany(scenario =>
+                new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+                    new[]
+                    {
+                        Pending(
+                            scenario,
+                            backend,
+                            "state",
+                            "EFG-17",
+                            SaveRedesignSlice,
+                            KeptReplacedValue(scenario, "state")
+                        ),
+                        Pending(
+                            scenario,
+                            backend,
+                            "expect",
+                            "EFG-17",
+                            SaveRedesignSlice,
+                            "outcome rows=0, expected rows=1"
+                        ),
+                    }
+                )
+            ),
+        // 他者が保存先の列を変えた後の置き換え・消す行が取得していない列を空にする置き換え（同じ区切り）: EF Core 版は、消す行の手元の値と
+        // 同じ列を書かないので、他者の値か古い値が新しい行に残る（実測：版の無い表では例外も無い）
+        .. new[] { RemovedRowValue.StoreChanged, RemovedRowValue.NotFetched }
+            .SelectMany(BackendParityScenarios.ReplaceSameKeyNamesOf)
+            .SelectMany(scenario =>
+                new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+                    new[] { "state", "expect" }.Select(aspect =>
+                        Pending(
+                            scenario,
+                            backend,
+                            aspect,
+                            "EFG-17",
+                            SaveRedesignSlice,
+                            KeptReplacedValue(scenario, aspect)
+                        )
+                    )
+                )
+            ),
+        // 全部の列が同じ置き換え（同じ区切り）: EF Core 版は文を送らずに 0 行を返す。保存先の行をほかの書き手が消していても、行なしを
+        // 知らせずに成功を返し、行は無いまま残る
+        .. new[] { "added-first", "removed-first" }.SelectMany(order =>
+            new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+                new[]
+                {
+                    Pending(
+                        $"graph-replace-same-key-equal-{order}",
+                        backend,
+                        "outcome",
+                        "EFG-17",
+                        SaveRedesignSlice,
+                        "rows=0"
+                    ),
+                    Pending(
+                        $"graph-replace-same-key-equal-{order}",
+                        backend,
+                        "expect",
+                        "EFG-17",
+                        SaveRedesignSlice,
+                        "outcome rows=0, expected rows=1"
+                    ),
+                    Pending(
+                        $"graph-replace-same-key-gone-{order}",
+                        backend,
+                        "outcome",
+                        "EFG-17",
+                        SaveRedesignSlice,
+                        "rows=0"
+                    ),
+                    Pending(
+                        $"graph-replace-same-key-gone-{order}",
+                        backend,
+                        "state",
+                        "EFG-17",
+                        SaveRedesignSlice
+                    ),
+                    Pending(
+                        $"graph-replace-same-key-gone-{order}",
+                        backend,
+                        "expect",
+                        "EFG-17",
+                        SaveRedesignSlice,
+                        "outcome rows=0, expected throws SaveConflictException reason=NotFound"
+                    ),
+                }
+            )
+        ),
+        // 子に参照される代替キーの値を変える置き換え（同じ区切り）: EF Core は、古い値を指す子の削除と置き換えの UPDATE に順を付けず、表の
+        // 名前の順に流す。親の表名が前だと、まだ子が指している値を変える UPDATE が先に流れ、外部キーに断られる
+        .. new[] { EfCore, RemoteEfCoreOnly }.SelectMany(backend =>
+            new[] { "state", "expect", "outcome", "deleted" }.Select(aspect =>
+                Pending(
+                    BackendParityScenarios.ReplaceReferencedCodeParentFirst,
+                    backend,
+                    aspect,
+                    "EFG-17c",
+                    SaveRedesignSlice,
+                    aspect is "outcome" or "expect" ? "throws store-rejected" : null
+                )
+            )
+        ),
+        .. ReplacedRowWithLine(),
         Accepted(
             "remote-replace-same-key-none-skipped-inserts-new-child",
             EfCore,
@@ -370,6 +483,7 @@ public static class BackendParityKnownDifferences
     public static KnownFailureSet Set { get; } =
         new("BackendParity", [.. All, .. RandomTolerances]);
 
+    private const string SaveRedesignSlice = "グラフ保存の作り直しの区切り 3";
     private const string RowlessDeleteReason = "行なし削除の非対称（F4 の決定で直さない）";
     private const string SameKeyReplaceReason =
         "同じキーの削除と挿入の行数（区切り 39 の決定で直さない）";
@@ -454,6 +568,133 @@ public static class BackendParityKnownDifferences
             SignatureOf(backend, aspect),
             ReasonContains: reasonContains
         );
+
+    /// <summary>DB が連鎖して消す子（明細）を持つ注文の置き換えの違い</summary>
+    /// <remarks>
+    /// QuickER 版は DELETE を流すので、消す行の子は DB の連鎖で消える。EF Core 版は 1 つの UPDATE で書くので子が残るが、新しい行に
+    /// 付けた子は、消す行からの連鎖で消えることがある（親への参照を持たない子と、リモートの子。EFG-17d）。インメモリは参照動作を再現しない。
+    /// </remarks>
+    private static IEnumerable<KnownEntry> ReplacedRowWithLine()
+    {
+        const string old = "order_lines/140 order=14 item=nib qty=1 ";
+        const string changed = "order_lines/140 order=14 item=nib qty=9 ";
+
+        foreach (var child in Enum.GetValues<ReplacedRowChild>())
+        {
+            foreach (
+                var parentReference in child == ReplacedRowChild.NotLoaded
+                    ? new[] { false }
+                    : [false, true]
+            )
+            {
+                var scenario = BackendParityScenarios.ReplaceSameKeyLineName(
+                    child,
+                    parentReference
+                );
+
+                foreach (var backend in new[] { EfCore, RemoteEfCoreOnly })
+                {
+                    // 変えずに付けた子が連鎖で消えると、その削除を 1 行と数え、行数も残る行も QuickER 版と偶然そろう
+                    var keptIsDeleted =
+                        child == ReplacedRowChild.Kept
+                        && (!parentReference || backend == RemoteEfCoreOnly);
+
+                    if (child == ReplacedRowChild.Changed)
+                    {
+                        // 直接の保存で親への参照を持つ子だけが、変えた値で残る
+                        yield return Line(
+                            "state",
+                            parentReference && backend == EfCore ? changed : "memo='new'"
+                        );
+                        yield return Line("outcome", "rows=2");
+                        yield return Line("hooks-after", "After:Update:order_lines/140");
+                        yield return Line("deleted");
+                    }
+                    else if (!keptIsDeleted)
+                    {
+                        yield return Accepted(
+                            scenario,
+                            backend,
+                            "outcome",
+                            "区切り 39",
+                            SameKeyReplaceReason
+                        );
+
+                        if (
+                            child
+                            is ReplacedRowChild.NotLoaded
+                                or ReplacedRowChild.Kept
+                                or ReplacedRowChild.Added
+                        )
+                        {
+                            yield return Line("state", old);
+                        }
+                    }
+
+                    KnownEntry Line(string aspect, string? reasonContains = null) =>
+                        Pending(
+                            scenario,
+                            backend,
+                            aspect,
+                            "EFG-17d",
+                            SaveRedesignSlice,
+                            reasonContains
+                        );
+                }
+
+                string[] inMemory = child switch
+                {
+                    ReplacedRowChild.Changed => ["outcome", "state", "hooks-after", "deleted"],
+                    ReplacedRowChild.Removed or ReplacedRowChild.LeftUnderRemoved => [],
+                    _ => ["state"],
+                };
+
+                foreach (
+                    var entry in AcceptedAspects(
+                        scenario,
+                        InMemory,
+                        inMemory,
+                        "P1",
+                        InMemoryForeignKeyReason
+                    )
+                )
+                {
+                    yield return entry;
+                }
+            }
+        }
+    }
+
+    /// <summary>同じキーの置き換えで、EF Core 版の新しい行に残る値（失敗の詳細に含まれる形）</summary>
+    private static string KeptReplacedValue(string scenario, string aspect) =>
+        scenario["graph-replace-same-key-".Length..] switch
+        {
+            var name when name.StartsWith("note-store-changed", StringComparison.Ordinal) =>
+                "customers/4 name=Dora note='new' code='K4' referrer=1",
+            var name when name.StartsWith("name-store-changed", StringComparison.Ordinal) =>
+                "customers/4 name=Dana note='mine' code='K4' referrer=1",
+            var name when name.StartsWith("referrer-store-changed", StringComparison.Ordinal) =>
+                "customers/4 name=Dan note='mine' code='K4' referrer=2",
+            var name when name.StartsWith("code-store-changed", StringComparison.Ordinal) =>
+                "customers/4 name=Dan note='mine' code='N4' referrer=1",
+            // 取得していない列を空にする注文の置き換えは、手元の値どうしが全部同じなので、文を送らない
+            var name when name.StartsWith("blob-", StringComparison.Ordinal) => aspect == "state"
+                ? "payload=010203 thumb=0405"
+                : "outcome rows=0, expected rows=1",
+            var name when name.StartsWith("memo-not-fetched", StringComparison.Ordinal) => aspect
+            == "state"
+                ? "orders/14 customer=1 amount=5 memo='old'"
+                : "outcome rows=0, expected rows=1",
+            var name when name.StartsWith("memo-store-changed", StringComparison.Ordinal) =>
+                "orders/14 customer=1 amount=6 memo='new'",
+            var name when name.StartsWith("buyer-store-changed", StringComparison.Ordinal) =>
+                "orders/14 customer=2 amount=6 memo='old'",
+            var name
+                when name.StartsWith("memo-", StringComparison.Ordinal)
+                    || name.StartsWith("buyer-", StringComparison.Ordinal) =>
+                "orders/14 customer=1 amount=5 memo='old'",
+            _ => "customers/4 name=Dan note='old' code='K4' referrer=1",
+        };
 
     /// <summary>
     /// 乱数の操作の列で、決まった形の一覧に残っている指摘の違いを一時的に見逃す項目を作る

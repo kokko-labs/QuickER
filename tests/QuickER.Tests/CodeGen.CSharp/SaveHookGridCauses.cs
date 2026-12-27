@@ -153,7 +153,8 @@ internal static class SaveHookGridKnownFailures
                 Pending("GS3-3（EF Core の足した子）", HookCause.EfCorePutsCollectionBack),
                 Pending(
                     "GS3-4（EF Core の置き換えの外部キー）",
-                    HookCause.EfCoreReplacementKeepsForeignKey
+                    HookCause.EfCoreReplacementKeepsForeignKey,
+                    "グラフ保存の作り直しの区切り 3"
                 ),
             ]
         );
@@ -173,11 +174,11 @@ internal static class SaveHookGridKnownFailures
             ["GS3-4（EF Core の置き換えの外部キー）"] = "26 組 e8eada7e7ee43481",
         };
 
-    private static KnownEntry Pending(string finding, HookCause cause) =>
+    private static KnownEntry Pending(string finding, HookCause cause, string fixedIn = FixSlice) =>
         new(
             finding,
             KnownKind.Pending,
-            FixSlice,
+            fixedIn,
             null,
             Scope,
             KnownMatch.Predicate,

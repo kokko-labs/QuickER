@@ -44,9 +44,15 @@ internal static class GraphSaveOrderGridNotGenerated
                 ),
                 NotGenerated.Accepted(
                     "taken-primary-key",
-                    "消す行の主キーを取る新しい行と、大文字小文字だけ違う名前",
-                    "どの値を消す行の値と数えるかの規則で、順の組み合わせでなく値の比べ方が決める。決まった形の行が受け持つ",
-                    "`GraphSaveOrderTests`"
+                    "消す行の主キーを取る新しい行",
+                    "網は行の番号をそのまま主キーにするので、2 つの行が同じ主キーを持てない。決まった形の行と、置き換えのシナリオが受け持つ",
+                    "`GraphSaveOrderTests`・`BackendParityRuntimeTests`"
+                ),
+                NotGenerated.Accepted(
+                    "other-spelling-in-memory",
+                    "取る名前の綴りだけを変えた組を、インメモリへ流す形",
+                    "インメモリは列の照合順序を持たないので、大文字小文字だけ違う名前は別の値になり、名前の受け渡しにならない",
+                    NotGenerated.Unguarded
                 ),
             ]
         )

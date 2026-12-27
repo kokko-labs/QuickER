@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using QuickER.Tests.GeneratedPortableFixture;
+using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
 
@@ -294,6 +295,67 @@ public abstract class GeneratedEfCoreDialectRuntimeTestsBase
             .FirstOrDefaultAsync(Ct);
         finalCustomer!.Name.Value.Should().Be("Alice Updated");
         finalCustomer.Orders.Select(o => o.OrderId.Value).Should().BeEquivalentTo([11, 12]);
+    }
+
+    /// <summary>同じキーの置き換えの既知の失敗（変わった列を書かず、断らずに 0 行を返す）</summary>
+    private static readonly KnownCaseLedger ReplaceSameKeyLedger = new(
+        nameof(GeneratedEfCoreDialectRuntimeTestsBase),
+        [
+            .. new[]
+            {
+                nameof(DialectPortabilityEfCoreSqliteRuntimeTests),
+                nameof(DialectPortabilityEfCorePostgreSqlRuntimeTests),
+                nameof(DialectPortabilityEfCoreMySqlRuntimeTests),
+                nameof(DialectPortabilityEfCoreOracleRuntimeTests),
+            }.Select(dialect =>
+                KnownCaseLedger.Case(
+                    $"{dialect}/changed-first",
+                    "EFG-17",
+                    "グラフ保存の作り直しの区切り 3",
+                    "rows=0 name=Alice balance=100"
+                )
+            ),
+        ]
+    );
+
+    /// <summary>9. 同じキーの置き換え: 消す行の手元の値を先に新しい行と同じ値へ変えても、新しい行の値が残る</summary>
+    /// <remarks>
+    /// 列と根の並びの全部の組は、SQLite の系統のシナリオ <c>graph-replace-same-key-*</c> が持つ。EF Core は削除と挿入を 1 つの UPDATE に
+    /// 畳むので、件数は 1 になる。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Dialect] 9: 消す行と同じキーの新しい行を足す保存は、消す行の手元の値に依らず新しい行の値を残す"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveAsync_ReplaceSameKey_KeepsNewValues(bool changedFirst)
+    {
+        await ResetAndCreateSchemaAsync();
+
+        var customers = CreateCustomerRepository();
+        await customers.InsertAsync(NewCustomer(1, "Alice", balance: 100m), Ct);
+        var removed = (await customers.GetByIdAsync(CustomerIdValue.Create(1), Ct))!;
+
+        if (changedFirst)
+        {
+            removed.Name = NameValue.Create("Bob");
+            removed.Balance = BalanceValue.Create(200m);
+        }
+
+        removed.MarkRemoved();
+        var added = NewCustomer(1, "Bob", balance: 200m);
+        added.MarkAdded();
+
+        var saved = await customers.SaveAsync([removed, added], cancellationToken: Ct);
+
+        var stored = await customers.GetByIdAsync(CustomerIdValue.Create(1), Ct);
+        var answer = FormattableString.Invariant(
+            $"rows={saved.Count} name={stored?.Name} balance={stored?.Balance?.Value:0}"
+        );
+        ReplaceSameKeyLedger.Run(
+            $"{GetType().Name}/{(changedFirst ? "changed-first" : "as-stored")}",
+            () => answer.Should().Be("rows=1 name=Bob balance=200")
+        );
     }
 
     /// <summary>5. ExecuteDeleteAsync（cascadeDelete=true）: 子を持つ親を子ごとアプリ削除し、件数と最終状態が一致する</summary>

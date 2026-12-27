@@ -37,6 +37,12 @@ public enum SaveOrderShape
 
     /// <summary>グラフ保存の対象から外したリレーションで明細を参照する出荷ごと、注文を一括の連鎖で消す</summary>
     BulkDeleteWithUnsavedLink,
+
+    /// <summary>注文ごと消す出荷が、保存先では一緒に消す明細を参照し、手元では参照を外してある</summary>
+    RemovedShipmentWithClearedLink,
+
+    /// <summary>更新する出荷が、一覧で先にあり、キーでは後ろの出荷が同じ保存で手放す名前を、大文字小文字だけ違う綴りで取る</summary>
+    TakesFreedNameInOtherCase,
 }
 
 /// <summary>書く順の 1 組</summary>
@@ -215,6 +221,8 @@ internal static class SaveOrderWorld
             SaveOrderShape.ShipmentOfLineTakingRemovedName => "3 [l14@1=a o1 s12@1:14=a]",
             SaveOrderShape.TakesNameOfCascadedShipment => "2 [o1 s13@1:=a]",
             SaveOrderShape.BulkDeleteWithUnsavedLink => "3 []",
+            SaveOrderShape.RemovedShipmentWithClearedLink => "3 []",
+            SaveOrderShape.TakesFreedNameInOtherCase => "2 [o1 s12@1:=B s13@1:=c]",
             _ => throw new ArgumentOutOfRangeException(nameof(orderCase)),
         };
 
@@ -352,6 +360,8 @@ internal static class SaveOrderWorld
                 SaveOrderShape.TakerLeavesRemovedLine => Order1
                     + "INSERT INTO lines VALUES (11, N'a', 1); "
                     + "INSERT INTO shipments VALUES (12, N'a', 1, NULL), (13, N'b', 1, 11)",
+                SaveOrderShape.TakesFreedNameInOtherCase => Order1
+                    + "INSERT INTO shipments VALUES (12, N'a', 1, NULL), (13, N'b', 1, NULL)",
                 SaveOrderShape.ShipmentOfLineTakingRemovedName => Order1
                     + "INSERT INTO lines VALUES (11, N'a', 1); "
                     + "INSERT INTO shipments VALUES (12, N'a', 1, NULL)",
@@ -399,6 +409,21 @@ internal static class SaveOrderWorld
                     [
                         Shipment(12, 1, "a", 11, RowState.Unchanged),
                         Shipment(13, 1, "a", null, RowState.Added),
+                    ]
+                ),
+                SaveOrderShape.RemovedShipmentWithClearedLink => Order(
+                    1,
+                    RowState.Removed,
+                    [Line(11, 1, "a", RowState.Removed)],
+                    [Shipment(12, 1, "a", null, RowState.Removed)]
+                ),
+                SaveOrderShape.TakesFreedNameInOtherCase => Order(
+                    1,
+                    RowState.Unchanged,
+                    [],
+                    [
+                        Shipment(13, 1, "c", null, RowState.Updated),
+                        Shipment(12, 1, "B", null, RowState.Updated),
                     ]
                 ),
                 _ => throw new InvalidOperationException($"グラフを持たない形 {orderCase.Shape}"),

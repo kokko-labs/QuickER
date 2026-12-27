@@ -508,6 +508,8 @@ SQL Server is the exception: its unique constraint allows a single NULL, so a ne
 For a key, removing a row and adding a new row with the same key in one save replaces the row, whichever comes first.
 Where no row with that key exists, the deletion does nothing and the new row stays; an EF Core graph save reports that deletion as a conflict instead, the no-row delete asymmetry described in [Removing rows](#removing-rows-remove-versus-markremoved).
 An EF Core graph save counts the replacement as one row, where the other backends count the deletion and the insert.
+With an EF Core graph save, though, the replaced row can keep old values from the database, and a changed child attached to the new row can be deleted without an error.
+With EF Core, change the values of the loaded row and save it instead of replacing it.
 Within a stage, rows keep graph order, so a row that refers to a new row is written after it.
 Every backend fires the save hooks in this order, and the QuickER and in-memory repositories also write the rows in it.
 EF Core orders the statements of its single `SaveChanges` itself; how it follows the same rules is described in [EF Core mode](code-generation-backends.md#ef-core-mode-generateefcorerepositories).
