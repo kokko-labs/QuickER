@@ -52,7 +52,32 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
                 "long varchar",
                 "long varcharacter",
                 "long char varying",
-                "long varbinary"
+                "long varbinary",
+                "serial",
+                "geometrycollection",
+                "varchar byte",
+                "tinytext byte",
+                "text byte",
+                "mediumtext byte",
+                "longtext byte",
+                "long byte",
+                "character byte",
+                "varcharacter byte"
+            )
+            .Concat(
+                Declined(
+                    DialectNames.MySql,
+                    "MySQL が構文エラーで断る綴り。列の型にならない",
+                    "nchar byte",
+                    "nvarchar byte"
+                )
+            )
+            .Concat(
+                Declined(
+                    DialectNames.MySql,
+                    "空間の型の 1 つ。同じ枝（どの空間の型も geometry に入る）を point の行が受け持つ",
+                    "geomcollection"
+                )
             )
             .Concat(
                 Declined(

@@ -16,6 +16,7 @@ namespace QuickER.Provider.MySql;
 /// 表記を型名・引数・後ろの修飾語（<c>unsigned</c> / <c>zerofill</c> / <c>signed</c>）へ 1 回だけ分けてから（分け方と空白のそろえ方は <see cref="TypeNotationParts"/>）、次の規則を当てる。
 /// </para>
 /// <list type="bullet">
+///   <item>別の型の宣言になる綴り（<c>serial</c> と文字列の型の <c>byte</c>）は、その型の綴りにする（<see cref="ResolveSpelling"/>）</item>
 ///   <item>型名の別名は <see cref="TypeNameAliases"/> の名前にする。<c>boolean</c> は <c>tinyint(1)</c></item>
 ///   <item>整数の表示幅は落とす。残すのは符号つきの <c>tinyint(1)</c> と <c>zerofill</c> の列の幅</item>
 ///   <item>数値の型の <c>signed</c> は落とし、<c>zerofill</c> は <c>unsigned zerofill</c> にする</item>
@@ -37,8 +38,20 @@ public static partial class MySqlTypeNotation
     /// <summary>精度を省いた decimal の既定の精度</summary>
     private const string DefaultDecimalPrecision = "10";
 
+    /// <summary>採番の略記の綴り</summary>
+    private const string SerialName = "serial";
+
+    /// <summary>採番の略記で作った列の型</summary>
+    private const string SerialColumnType = "bigint unsigned";
+
+    /// <summary>文字列の型を、同じ長さのバイナリの型にする語</summary>
+    private const string ByteWord = "byte";
+
     /// <summary>型名の別名と、その別名が指す型の名前の対応（小文字・語の間の空白は 1 つ）</summary>
-    /// <remarks>型カタログ・型マッパー・正規化は、別名をこの表だけから引く。</remarks>
+    /// <remarks>
+    /// 型カタログ・型マッパー・正規化は、別名をこの表だけから引く。型名の置き換えだけでは表せない綴り（<c>serial</c>・後ろの <c>byte</c>）は
+    /// <see cref="ResolveSpelling"/> が先に解く。
+    /// </remarks>
     public static IReadOnlyDictionary<string, string> TypeNameAliases { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -71,7 +84,8 @@ public static partial class MySqlTypeNotation
             ["varcharacter"] = "varchar",
             ["char varying"] = "varchar",
             ["character varying"] = "varchar",
-            ["char byte"] = "binary",
+            // カタログは短い名前を返す
+            ["geometrycollection"] = "geomcollection",
             // long は整数でなく、中くらいの長さの文字列・バイナリ
             ["long"] = "mediumtext",
             ["long varchar"] = "mediumtext",
@@ -85,6 +99,83 @@ public static partial class MySqlTypeNotation
     internal static string ResolveAlias(string name) =>
         TypeNameAliases.TryGetValue(name, out var canonical) ? canonical : name;
 
+    /// <summary>採番の略記（<c>bigint unsigned</c> の列・採番・一意制約をまとめて作る綴り）か</summary>
+    /// <param name="dataType">型表記</param>
+    internal static bool IsAutoNumber(string dataType) =>
+        dataType.Trim().Equals(SerialName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>別の型の宣言になる綴りを、MySQL が作る型の綴りへ書き換える（当てはまらなければそのまま）</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>serial</c> は <c>bigint unsigned</c>。後ろに <c>byte</c> の付く文字列の型は、別名を解いてから同じ長さのバイナリの型にする
+    /// （<c>varchar(4) byte</c> → <c>varbinary(4)</c>・<c>long byte</c> → <c>mediumblob</c>）。
+    /// </para>
+    /// <para>
+    /// 正規化・型カタログ・型マッパー・同期スクリプトの固定長のバイト列の判定は、型名を読む前にここを通す。通さない所があると、同じ列を片方は文字列、
+    /// 片方はバイナリとして読む。
+    /// </para>
+    /// <para>
+    /// national 系の綴り（<see cref="IsNationalType"/>）の後ろの <c>byte</c> は MySQL が断るので変えない。長さを書いた <c>text(n) byte</c> も
+    /// 変えない（長さで型の大きさが変わる）。
+    /// </para>
+    /// </remarks>
+    /// <param name="dataType">型表記</param>
+    internal static string ResolveSpelling(string dataType)
+    {
+        if (IsAutoNumber(dataType))
+        {
+            return SerialColumnType;
+        }
+
+        if (TypeNotationParts.Split(dataType) is not { } parts)
+        {
+            return dataType;
+        }
+
+        // byte は括弧の後ろに付く（括弧が無ければ型名の語の並びの終わりに続く）
+        var words = parts.Name.ToLowerInvariant();
+        var name = parts.Args is null
+            ? words.EndsWith($" {ByteWord}", StringComparison.Ordinal)
+                ? words[..^(ByteWord.Length + 1)]
+                : null
+            : parts.Tail.Equals(ByteWord, StringComparison.OrdinalIgnoreCase)
+                ? words
+                : null;
+
+        if (name is null || IsNationalType(name))
+        {
+            return dataType;
+        }
+
+        var binary = ResolveAlias(name) switch
+        {
+            "char" => "binary",
+            "varchar" => "varbinary",
+            "tinytext" when parts.Args is null => "tinyblob",
+            "text" when parts.Args is null => "blob",
+            "mediumtext" when parts.Args is null => "mediumblob",
+            "longtext" when parts.Args is null => "longblob",
+            _ => null,
+        };
+
+        return binary is null ? dataType : TypeNotationParts.Compose(binary, parts.Args);
+    }
+
+    /// <summary>文字集合の指定を兼ねる national 系の綴りか（1 語目で見分ける）</summary>
+    /// <param name="dataType">型表記</param>
+    internal static bool IsNationalType(string dataType) =>
+        TypeNotationParts.NormalizeSpacing(dataType).Split(' ', '(')[0].ToLowerInvariant()
+            is "national"
+                or "nchar"
+                or "nvarchar";
+
+    /// <summary>数値の型の修飾語が、列を符号なしにするか（<c>zerofill</c> だけでも MySQL は符号なしにする）</summary>
+    /// <remarks>
+    /// 正規化・型カタログ・型マッパーは、符号の有無をこの 1 つで決める。<c>signed</c> と一緒に書いても <c>zerofill</c> が勝つ。
+    /// </remarks>
+    /// <param name="modifiers">型の引数を除いた語（<c>unsigned</c> / <c>zerofill</c> / <c>signed</c> の並び。型名を含んでよい）</param>
+    internal static bool IsUnsigned(string modifiers) => UnsignedPattern().IsMatch(modifiers);
+
     /// <summary><c>float(p)</c> の列が倍精度（<c>double</c>）になる精度か（25 〜 53）</summary>
     /// <param name="precision">引数 1 つの <c>float(p)</c> の p</param>
     internal static bool IsDoublePrecisionFloat(int precision) => precision is >= 25 and <= 53;
@@ -94,7 +185,7 @@ public static partial class MySqlTypeNotation
     /// <returns>取込が返す表記（当てはまる規則が無ければ前後の空白を除いただけの表記）</returns>
     public static string Normalize(string dataType)
     {
-        var text = dataType.Trim();
+        var text = ResolveSpelling(dataType.Trim());
 
         if (TypeNotationParts.Split(text) is not { } parts)
         {
@@ -147,7 +238,7 @@ public static partial class MySqlTypeNotation
         }
 
         var zerofill = HasZerofill(modifiers);
-        var unsigned = zerofill || HasUnsigned(modifiers);
+        var unsigned = IsUnsigned(modifiers);
         var keepsWidth = zerofill || (name == "tinyint" && args == "1" && !unsigned);
 
         return TypeNotationParts.Compose(
@@ -166,7 +257,7 @@ public static partial class MySqlTypeNotation
     )
     {
         var zerofill = HasZerofill(modifiers);
-        var suffix = NumericSuffix(zerofill || HasUnsigned(modifiers), zerofill);
+        var suffix = NumericSuffix(IsUnsigned(modifiers), zerofill);
 
         if (args is null)
         {
@@ -223,10 +314,6 @@ public static partial class MySqlTypeNotation
     private static bool HasZerofill(string modifiers) =>
         modifiers.Contains("zerofill", StringComparison.Ordinal);
 
-    /// <summary>修飾語に <c>unsigned</c> があるか（<c>signed</c> は数えない）</summary>
-    private static bool HasUnsigned(string modifiers) =>
-        modifiers.Contains("unsigned", StringComparison.Ordinal);
-
     /// <summary>数値の型の後ろに付く修飾語（取込の並び）</summary>
     private static string NumericSuffix(bool unsigned, bool zerofill) =>
         (unsigned, zerofill) switch
@@ -243,6 +330,13 @@ public static partial class MySqlTypeNotation
     // 修飾語だけの並び（空を含む）
     [GeneratedRegex(@"^ ?(?:(?:unsigned|zerofill|signed)(?: |$))*$", RegexOptions.CultureInvariant)]
     private static partial Regex ModifiersPattern();
+
+    // 列を符号なしにする修飾語
+    [GeneratedRegex(
+        @"\b(?:unsigned|zerofill)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex UnsignedPattern();
 
     // 整数型の表示幅
     [GeneratedRegex(@"^[0-9]{1,9}$", RegexOptions.CultureInvariant)]

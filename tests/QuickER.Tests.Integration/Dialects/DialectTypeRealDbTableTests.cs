@@ -135,6 +135,9 @@ public sealed partial class DialectTypeRealDbTableTests(ITestOutputHelper output
     /// <summary>読み書きできない組の理由の書き出し（製品の候補＝直す区切りが手順を通る形へ書き換える）</summary>
     private const string ProductCandidate = "製品の候補（P5）：";
 
+    /// <summary>読み書きできない組の理由の書き出し（C# の型を変えずに、生成時の診断で名指しすると決めた制限）</summary>
+    private const string AcceptedLimit = "受け入れた制限：";
+
     /// <summary>手順の宣言の食い違い（無ければ空）</summary>
     private static IEnumerable<string> Problems(DialectTypeRealDbProbe probe)
     {
@@ -170,9 +173,10 @@ public sealed partial class DialectTypeRealDbTableTests(ITestOutputHelper output
         if (
             probe.GapReason is { } reason
             && !reason.StartsWith(ProductCandidate, StringComparison.Ordinal)
+            && !reason.StartsWith(AcceptedLimit, StringComparison.Ordinal)
         )
         {
-            yield return $"読み書きできない組の理由は「{ProductCandidate}」で始める（直す区切りが埋める組と分かるように）";
+            yield return $"読み書きできない組の理由は「{ProductCandidate}」か「{AcceptedLimit}」で始める（直す区切りが埋める組か、決めた制限かが分かるように）";
         }
 
         switch (probe.Kind)

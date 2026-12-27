@@ -217,6 +217,12 @@
   <data name="CodeGen_Info_NegativeScaleColumns" xml:space="preserve">
     <value>The columns below declare a negative scale, so the database rounds their values (numeric(10,-2) stores 1234 as 1200). No precision or scale is carried into the generated code for them: no digit validation on the value object, no Precision/Scale on [SqlColumnType], and no HasPrecision in the EF Core model. A negative scale is written on purpose, so this is a note rather than a warning:{0}</value>
   </data>
+  <data name="CodeGen_Info_IntervalColumns" xml:space="preserve">
+    <value>The columns below are PostgreSQL interval columns, generated as TimeSpan. A TimeSpan has no years or months, so reading a row whose value has either ('1 mon', '1 year') throws; values made of days and time only are read and written as usual. The database does not refuse months in any of these columns, not even in interval day to second:{0}</value>
+  </data>
+  <data name="CodeGen_Info_ArrayDimensionColumns" xml:space="preserve">
+    <value>The columns below are array columns, generated as one-dimensional C# arrays. PostgreSQL does not hold a column to the number of dimensions it was declared with, and reading a row whose value has two or more dimensions throws. So does a value that holds a NULL element when the elements are a C# value type (int, DateTime and the like); arrays of strings and byte arrays may hold NULL elements:{0}</value>
+  </data>
   <data name="CodeGen_Info_FallbackTypeColumns" xml:space="preserve">
     <value>The type catalog could not recognize the DB type of the columns below, so the generated property falls back to string (a safe default that keeps generation from failing). Confirm this is the intended type; if not, adjust the column's type in the diagram:{0}</value>
   </data>
@@ -576,6 +582,12 @@
   </data>
   <data name="CodeGen_Info_IdentityColumns" xml:space="preserve">
     <value>Excluded columns the database numbers (identity columns) from INSERT / UPDATE:{0}</value>
+  </data>
+  <data name="CodeGen_Warning_IntervalYearMonthColumns" xml:space="preserve">
+    <value>The columns below are PostgreSQL interval columns that keep only years and months, generated as TimeSpan. A TimeSpan has no years or months: reading a row whose value is anything but zero throws, and a TimeSpan you write is stored as zero without an error, because the column drops its days and time. Use interval or interval day to second for a length of time, or an integer column for a number of months:{0}</value>
+  </data>
+  <data name="CodeGen_Warning_MultiDimensionalArrayColumns" xml:space="preserve">
+    <value>The columns below are declared as arrays with two or more dimensions, but they are generated as one-dimensional C# arrays (int[] for integer[][]). Reading a row whose value has two or more dimensions throws. So does a value that holds a NULL element when the elements are a C# value type (int, DateTime and the like). Keep one-dimensional values in the column, or store the data as jsonb:{0}</value>
   </data>
   <data name="CodeGen_Warning_IdentityPrimaryKeyColumn" xml:space="preserve">
     <value>Column '{1}' of table '{0}' is the primary key and a column the database numbers (an identity column) that refuses explicitly written values. The generated repositories assign the key in the application and write it, so inserting a row fails unless the database accepts explicit values (for example SQL Server's IDENTITY_INSERT). The column is written like an ordinary column.</value>

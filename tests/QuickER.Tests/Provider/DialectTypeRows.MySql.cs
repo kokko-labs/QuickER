@@ -107,6 +107,11 @@ internal static partial class DialectTypeRows
             ("national varcharacter(10)", "String"),
             ("long char varying", "String"),
             ("long varcharacter", "String"),
+            ("char(4) byte", "FixedBinary"),
+            ("varchar(4) byte", "Binary"),
+            ("text byte", "Binary"),
+            ("mediumtext byte", "Binary"),
+            ("longtext byte", "Binary"),
         ];
 
         foreach (var (native, kind) in aliases)
@@ -157,6 +162,11 @@ internal static partial class DialectTypeRows
             ("INT(10) UNSIGNED", "Int64", null),
             ("bigint", "Int64", null),
             ("bigint unsigned", "Decimal", 20),
+            ("tinyint(1) zerofill", "TinyInt", null),
+            ("smallint zerofill", "Int32", null),
+            ("int(10) zerofill", "Int64", null),
+            ("bigint zerofill", "Decimal", 20),
+            ("serial", "Decimal", 20),
             ("mediumint", "Int32", null),
             ("mediumint(8)", "Int32", null),
             ("mediumint unsigned", "Int32", null),
@@ -692,6 +702,9 @@ internal static partial class DialectTypeRows
             ("NVARCHAR( 10 )", "varchar(10)"),
             ("national  varchar(10)", "varchar(10)"),
             ("character varying(10)", "varchar(10)"),
+            // 採番の略記（DB は bigint unsigned の列と採番を作る）
+            ("serial", "bigint unsigned"),
+            ("SERIAL", "bigint unsigned"),
             // 整数の表示幅
             ("int(11)", "int"),
             ("INT(11)", "int"),
@@ -764,6 +777,22 @@ internal static partial class DialectTypeRows
             ("national varcharacter(10)", "varchar(10)"),
             ("long char varying", "mediumtext"),
             ("long varcharacter", "mediumtext"),
+            ("geometrycollection", "geomcollection"),
+            // 文字列の型の byte は、同じ長さのバイナリの型
+            ("char(4) byte", "binary(4)"),
+            ("CHAR (36)  BYTE", "binary(36)"),
+            ("varchar(4) byte", "varbinary(4)"),
+            ("tinytext byte", "tinyblob"),
+            ("text byte", "blob"),
+            ("mediumtext byte", "mediumblob"),
+            ("long byte", "mediumblob"),
+            ("longtext byte", "longblob"),
+            ("character(4) byte", "binary(4)"),
+            ("varcharacter(4) byte", "varbinary(4)"),
+            // MySQL が断る綴り（national 系）と、長さで型の大きさが変わる綴りは変えない
+            ("nchar(4) byte", "nchar(4) byte"),
+            ("nvarchar(4) byte", "nvarchar(4) byte"),
+            ("text(100) byte", "text(100) byte"),
         ];
 
         foreach (var (input, expected) in synonyms)
@@ -898,6 +927,20 @@ internal static partial class DialectTypeRows
                     "int(10) unsigned zerofill"
                 )
                 .Expect(DialectNames.MySql, "different"),
+            SameType(
+                    "same-type-mysql-serial-is-bigint-unsigned",
+                    "採番の略記 serial は DB が作る bigint unsigned と同じ型",
+                    "serial",
+                    "bigint unsigned"
+                )
+                .Expect(DialectNames.MySql, "same"),
+            SameType(
+                    "same-type-mysql-serial-differs-from-bigint",
+                    "採番の略記 serial は符号つきの bigint と違う型",
+                    "serial",
+                    "bigint"
+                )
+                .Expect(DialectNames.MySql, "different"),
         ];
 
     private static IEnumerable<DialectTypeRow> MySqlMapRows()
@@ -992,6 +1035,15 @@ internal static partial class DialectTypeRows
             ("bigint unsigned", "ulong"),
             ("INT UNSIGNED", "uint"),
             ("int unsigned zerofill", "uint"),
+            // zerofill だけを書いた列も DB は符号なしで作る
+            ("tinyint zerofill", "byte"),
+            ("tinyint(1) zerofill", "byte"),
+            ("smallint(5) zerofill", "ushort"),
+            ("mediumint zerofill", "uint"),
+            ("int(10) zerofill", "uint"),
+            ("INTEGER ZEROFILL", "uint"),
+            ("bigint(20) zerofill", "ulong"),
+            ("serial", "ulong"),
         ];
 
         foreach (var (native, type) in unsigned)
@@ -1157,6 +1209,16 @@ internal static partial class DialectTypeRows
             ("long varchar", "ok type=string ref=1 maxlen=- fallback=0"),
             ("long varbinary", "ok type=byte[] unbounded=1 fallback=0"),
             ("char byte", "ok type=byte[] unbounded=0 fallback=0"),
+            ("char(4) byte", "ok type=byte[] unbounded=0 fallback=0"),
+            // Guid と読む char(36) の長さでも、byte が付けばバイナリ
+            ("char(36) byte", "ok type=byte[] unbounded=0 fallback=0"),
+            ("varchar(4) byte", "ok type=byte[] unbounded=0 fallback=0"),
+            ("tinytext byte", "ok type=byte[] unbounded=0 fallback=0"),
+            ("text byte", "ok type=byte[] unbounded=1 fallback=0"),
+            ("mediumtext byte", "ok type=byte[] unbounded=1 fallback=0"),
+            ("longtext byte", "ok type=byte[] unbounded=1 fallback=0"),
+            ("geometrycollection", "ok type=string fallback=1"),
+            ("geomcollection", "ok type=string fallback=1"),
             ("national character", "ok type=string ref=1 maxlen=- fallback=0"),
             ("national character(10)", "ok type=string ref=1 maxlen=10 fallback=0"),
             ("national character varying(10)", "ok type=string ref=1 maxlen=10 fallback=0"),

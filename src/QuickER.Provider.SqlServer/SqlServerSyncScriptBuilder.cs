@@ -94,7 +94,14 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
             ComputedColumnComment.Append(sb, col, "    ");
 
             // 採番の定義は図に無い＝ここで出すのは普通の列。扱いの表が注記とする方言だけ書き添える
-            IdentityColumnComment.Append(sb, col, "    ", DialectName, UnsupportedFeature.Sync);
+            IdentityColumnComment.Append(
+                sb,
+                col,
+                numberedByType: false,
+                "    ",
+                DialectName,
+                UnsupportedFeature.Sync
+            );
 
             var line =
                 $"    {SqlIdentifier.BracketSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)}";
@@ -123,7 +130,14 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
         ComputedColumnComment.Append(sb, col, string.Empty);
 
         // 採番の定義は図に無い＝ここで足すのは普通の列。扱いの表が注記とする方言だけ書き添える
-        IdentityColumnComment.Append(sb, col, string.Empty, DialectName, UnsupportedFeature.Sync);
+        IdentityColumnComment.Append(
+            sb,
+            col,
+            numberedByType: false,
+            string.Empty,
+            DialectName,
+            UnsupportedFeature.Sync
+        );
 
         sb.AppendLine(
             $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
@@ -217,7 +231,9 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     /// 判定は括弧より前の基本の名前の別名（<see cref="SqlServerTypeNotation.TypeNameAliases"/>）を解いてから行う。
     /// </remarks>
     private static bool IsCollatableType(string type) =>
-        SqlServerTypeNotation.ResolveAlias(type.Split('(')[0])
+        SqlServerTypeNotation.ResolveAlias(
+            SqlServerTypeNotation.ResolveSpelling(type).Split('(')[0]
+        )
             is "char"
                 or "varchar"
                 or "nchar"

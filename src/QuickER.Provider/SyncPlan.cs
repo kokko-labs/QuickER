@@ -324,13 +324,13 @@ public enum SyncPlanWarningKind
     TableChangeShiftsPositionalDependent,
 
     /// <summary>
-    /// DB の外（アプリ）で登録した照合順序・関数を使う物（索引・仮想の生成列）があり、QuickER の接続では作り直せない表を作り直す項目を、
+    /// DB の外（アプリ）で登録した照合順序・関数を使う物（索引・制約・仮想の生成列）があり、QuickER の接続では作り直せない表を作り直す項目を、
     /// 計画から外した（テーブル再構築の方言＝SQLite。<see cref="SyncPlanContext.RebuildBlockers"/>）
     /// </summary>
     /// <remarks>
     /// 再構築は索引を原文で作り直し、写すときに列を読むので、照合順序・関数の無い QuickER の接続では索引を作れず、仮想の生成列を読めず、
-    /// 同期全体が巻き戻る。照合順序を使う索引は、作り直しの RENAME がスキーマ全体を読み直すときにも断られるので、ほかの表の作り直しも
-    /// 止める（大域）。外すのは取込が捨てた物の除外と同じ項目（その表を作り直す項目と、その表の外部キーの端を消す削除）で、列の追加と
+    /// 同期全体が巻き戻る。照合順序を使う索引と、主キー・一意制約の列に直に書いた照合順序は、作り直しの RENAME がスキーマ全体を
+    /// 読み直すときにも断られるので、ほかの表の作り直しも止める（大域）。外すのは取込が捨てた物の除外と同じ項目（その表を作り直す項目と、その表の外部キーの端を消す削除）で、列の追加と
     /// 表の削除は流す。表ごとに 1 件。
     /// </remarks>
     TableRebuildBlockedByExternalDefinition,
@@ -415,12 +415,12 @@ public enum SyncPlanWarningKind
     DuplicateForeignKeyDefinition,
 
     /// <summary>
-    /// 選んだ外部キーの参照先の親のキーが DB の外で登録した照合順序を使い、同期の後の外部キーの検査が断られるので、その外部キーの追加・作り直し
+    /// 選んだ外部キーの参照先の親のキーが、DB の外で登録した照合順序か列の既定と違う照合順序を使い、同期の後の外部キーの検査が断られるので、その外部キーの追加・作り直し
     /// （子の表がこの同期で足す表なら表の追加）を計画から外した（<see cref="SyncPlanContext.UncheckableParentKeys"/>＝SQLite）
     /// </summary>
     /// <remarks>
-    /// 実行器の接続はその照合順序を持たないので、子の表の <c>PRAGMA foreign_key_check</c> が <c>no such collation sequence</c> で断られ、
-    /// 同期全体が巻き戻る。DB の側でキーの照合順序を直すか、照合順序を外してから取り込み直す。外部キーごとに 1 件。
+    /// 子の表の <c>PRAGMA foreign_key_check</c> が <c>no such collation sequence</c> か <c>foreign key mismatch</c> で断られ、
+    /// 同期全体が巻き戻る。DB の側でキーの照合順序を列の既定にそろえ、列の既定も組み込みのものにしてから取り込み直す。外部キーごとに 1 件。
     /// </remarks>
     ForeignKeyToUncheckableParentKey,
 
@@ -623,7 +623,7 @@ public sealed class SyncPlan
     /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。</item>
     /// <item>計画のほかの外部キーと定義が同じ外部キーの追加・作り直し
     /// （<see cref="SyncPlanWarningKind.DuplicateForeignKeyDefinition"/>）。</item>
-    /// <item>DB の外の照合順序を使う親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
+    /// <item>検査に使えない照合順序の親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。</item>
     /// <item>同じ定義の外部キーを外す項目と作る項目の、もう片方が外れた項目
     /// （<see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/>）。</item>

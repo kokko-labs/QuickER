@@ -287,6 +287,10 @@ DBMS の側にも、名前の長さと文字の決まりがあります（[識�
 
 MySQL の符号なし整数を符号なしの C# 型へ写すのは、ドライバと EF Core プロバイダーが返す CLR 型に合わせるためで、符号付きの範囲を超える値も読み出せます。
 真偽値の慣習（`tinyint(1)`＝`bool`）は符号付きの列だけに効きます。
+`zerofill` の列は、`unsigned` を書かなくても MySQL が符号なしにするので、符号なしの C# 型へ写します（`int zerofill` は `uint`、`tinyint(1) zerofill` は `byte`）。
+
+PostgreSQL の `serial`・`bigserial`・`smallserial` は `int`・`long`・`short` へ、MySQL の `serial` は `ulong` へ写します。
+生成コードはこの列にも値を書き込むので、値はアプリが決めてください（[DB が採番する列](code-generation-columns.ja.md#db-が採番する列)を参照）。
 
 MySQL の `timestamp` は、MySQL のドライバがどちらも返す型の `DateTime` へ写します。
 MySQL は値に時差を持たず、値はセッションの時間帯の時刻です。
@@ -305,6 +309,13 @@ Repository の保存前チェックはこの制約にも効き、制約そのも
 外した制約も生成時の Info 診断で名指しします。
 エンティティのプロパティ・EF Core・インメモリ Repository・リモート転送では通常どおり扱えます。
 
+**配列の列に 2 次元以上の値がある行は読めません**（Npgsql が `InvalidCastException` を投げます）。
+C# の型は 1 次元の配列ですが、PostgreSQL は宣言した次元の数を守らせないので、`integer[]` の列にも 2 次元の値が入ります。
+要素が C# の値型（`int`・`DateTime` など）の配列は、NULL の要素を含む値の行も読めません。
+要素が文字列・バイト列の配列（`text[]`・`bytea[]` など）は、NULL の要素を読み書きできます。
+配列の列は生成時の Info 診断が、2 次元以上と宣言した列（`integer[][]`・`integer[3][3]`）は警告が名指しします。
+2 次元以上のデータは `jsonb` の列に保存してください。
+
 SQLite の REAL アフィニティ（`REAL`・`FLOAT`・`DOUBLE` など、SQLite がそう扱う型の名前）は 8 バイトの倍精度で値を持つため、単精度の `float` では読み書きのたびに値の下位の桁が落ちます。
 
 SQLite の `decimal` の列は精度とスケールを保つ `decimal` へ写りますが、SQLite は値を NUMERIC アフィニティで持ちます。
@@ -312,6 +323,12 @@ SQLite の `decimal` の列は精度とスケールを保つ `decimal` へ写り
 
 PostgreSQL の `interval`・`cidr`・`inet` の C# 型はドライバ（Npgsql）が返す型です。
 いずれも文字列としては読めません。
+**`interval` の列に年か月の成分のある値（`'1 mon'`・`'1 year'`）がある行は読めません**（`TimeSpan` は年と月を持てず、Npgsql が `InvalidCastException` を投げます）。
+日と時刻だけの値は、通常どおり読み書きできます。
+PostgreSQL は `interval day to second` の列にも月のある値を受け付けるので、`interval` の列はどれも生成時の Info 診断で名指しします。
+年と月だけを保存する `interval year`・`interval month`・`interval year to month` の列は、警告で名指しします。
+これらの列では 0 でない値の行を読めず、`TimeSpan` の値を書き込むと、日と時刻が落ちてエラーなしに 0 が保存されます。
+月数は整数の列で持ってください。
 **`inet` の値を `IPAddress` で読むと、ネットマスク（`192.168.0.1/24` の `/24`）は落ちます**（Npgsql の既定の扱い）。
 **`inet` の列は EditModel と値オブジェクトには載りません**（EditModel は 1 列＝1 テキスト入力の投影で、`IPAddress` を入力から組み立てる経路を持たないため）。
 配列列と同じく、該当する列は生成時の Info 診断で名指しし、その列を含む UNIQUE 制約は EditModel の重複検証から外れます。

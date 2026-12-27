@@ -12,6 +12,7 @@ internal static partial class DialectTypeRows
             .. ConvertRowVersionRows(),
             .. ConvertOracleUnlimitedIntegerRows(),
             .. ConvertOracleNumberRows(),
+            .. ConvertAutoNumberRows(),
         ];
 
     /// <summary>同一カタログ・行バージョン列・BLOB の戻し</summary>
@@ -112,6 +113,78 @@ internal static partial class DialectTypeRows
                     target,
                     $"converted type=\"{expected}\" nullable=0 capped={(capped ? 1 : 0)} applied-type=\"{expected}\""
                 );
+        }
+    }
+
+    /// <summary>採番の略記は、DB が作る列の型（採番の無い整数）として、ほかの 4 方言へ変換される</summary>
+    private static IEnumerable<DialectTypeRow> ConvertAutoNumberRows()
+    {
+        (string From, string[] Spellings, (string Target, string Expected)[] Targets)[] rows =
+        [
+            (
+                DialectNames.PostgreSql,
+                ["serial", "serial4", "SERIAL"],
+                [
+                    (DialectNames.SqlServer, "int"),
+                    (DialectNames.MySql, "int"),
+                    (DialectNames.Oracle, "NUMBER(10)"),
+                    (DialectNames.Sqlite, "INT"),
+                ]
+            ),
+            (
+                DialectNames.PostgreSql,
+                ["bigserial", "serial8"],
+                [
+                    (DialectNames.SqlServer, "bigint"),
+                    (DialectNames.MySql, "bigint"),
+                    (DialectNames.Oracle, "NUMBER(19)"),
+                    (DialectNames.Sqlite, "BIGINT"),
+                ]
+            ),
+            (
+                DialectNames.PostgreSql,
+                ["smallserial", "serial2"],
+                [
+                    (DialectNames.SqlServer, "smallint"),
+                    (DialectNames.MySql, "smallint"),
+                    (DialectNames.Oracle, "NUMBER(5)"),
+                    (DialectNames.Sqlite, "SMALLINT"),
+                ]
+            ),
+            (
+                DialectNames.MySql,
+                ["serial", "bigint unsigned"],
+                [
+                    (DialectNames.SqlServer, "decimal(20,0)"),
+                    (DialectNames.PostgreSql, "numeric(20,0)"),
+                    (DialectNames.Oracle, "NUMBER(20,0)"),
+                    (DialectNames.Sqlite, "DECIMAL(20,0)"),
+                ]
+            ),
+        ];
+
+        foreach (var (from, spellings, targets) in rows)
+        {
+            foreach (var spelling in spellings)
+            {
+                foreach (var (target, expected) in targets)
+                {
+                    var slug = spelling.Replace(' ', '-');
+                    // 大文字の綴りは、同じ綴りの小文字の行と名前を分ける
+                    slug =
+                        slug == slug.ToLowerInvariant() ? slug : slug.ToLowerInvariant() + "-upper";
+
+                    yield return Convert(
+                            $"convert-x-auto-number-{from}-{slug}-to-{target}",
+                            "採番の略記は、DB が作る列の型（採番の無い整数）として変換される",
+                            new ConvertInput(from, spelling, Apply: true)
+                        )
+                        .Expect(
+                            target,
+                            $"converted type=\"{expected}\" capped=0 applied-type=\"{expected}\""
+                        );
+                }
+            }
         }
     }
 

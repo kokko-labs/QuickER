@@ -145,6 +145,32 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
         problems.Should().BeEmpty(string.Join("\n", problems));
     }
 
+    /// <summary>図に書いた綴りと、その綴りで作った列を取り込むと返る表記を、型マッパーと型カタログが同じ型として読むことを検証する</summary>
+    /// <remarks>
+    /// 別名・修飾語・配列の規則を、正規化・型マッパー・型カタログの 1 か所だけに足すとこのテストが赤になる
+    /// （図から生成したコードと、取り込み直した図から生成したコードの型が割れる）。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[方言の型] 図に書いた綴りと取り込んだ表記は、どの綴りでも同じ C# の型・同じ正規型になる"
+    )]
+    [MemberData(nameof(Dialects))]
+    public void EverySpelling_ReadsSameTypeAsImportedNotation(string dialect)
+    {
+        var spellings = DialectTypeSpellingSweep.SpellingsOf(dialect);
+        output.WriteLine($"{dialect}：綴り {spellings.Count} 個");
+
+        // 空振りの防止：どの方言も、選択肢の名前 × 引数の全部で 100 個を超える
+        spellings.Should().HaveCountGreaterThan(100);
+
+        var problems = DialectTypeSpellingSweep.Mismatches(dialect, spellings);
+        problems
+            .Should()
+            .BeEmpty(
+                $"{dialect} の食い違い {problems.Count} 件：\n  "
+                    + string.Join("\n  ", problems.Take(40))
+            );
+    }
+
     /// <summary>その UI カルチャで解決する型の食い違いの診断の書式（resx）</summary>
     private static string TypeMismatchFormat(string uiCulture) =>
         Strings.ResourceManager.GetString(
@@ -258,6 +284,21 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
             .BeEquivalentTo(
                 Enum.GetValues<CanonicalTypeKind>().Where(CanonicalTypeToken.HasLengthArgument)
             );
+
+    /// <summary>型の表記の安全性の行（<c>safe-clause-*</c>）が持つ句の語の写しは、製品の一覧と一致する</summary>
+    [Fact(DisplayName = "[方言の型] 句の語の写しは型の表記の安全性の判定の一覧と一致する")]
+    public void ClauseKeywords_MatchSqlTypeText()
+    {
+        SqlTypeText
+            .ColumnClauseKeywords.Should()
+            .BeEquivalentTo([
+                .. DialectTypeRows.ClauseOnlyKeywords,
+                .. DialectTypeRows.ClauseKeywordsUsableAsTypeName,
+            ]);
+        SqlTypeText
+            .ColumnClauseKeywordsUsableAsTypeName.Should()
+            .BeEquivalentTo(DialectTypeRows.ClauseKeywordsUsableAsTypeName);
+    }
 
     /// <summary>
     /// アダプタの「書き出しに上限がある種類」の宣言が型カタログと一致する（宣言は網羅の規則が上限の境界の組を外すのに使う）

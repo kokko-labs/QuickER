@@ -96,7 +96,8 @@ internal sealed record DialectTypeRealDbWrite(
 /// <param name="NarrowingLoses">読んだ <c>double</c> を <c>float</c> へ落とすと値が変わるか（入れた値が倍精度を要することの確認）</param>
 /// <param name="Write">EF Core の手順で、マッパーの型として書いて読み戻す値</param>
 /// <param name="GapReason">
-/// 読み書きできないと分かっている組の理由（製品の候補＝P5。直す区切りがこの手順を通る形へ書き換える）。null なら通るべき手順
+/// 読み書きできないと分かっている組の理由。null なら通るべき手順。直す区切りがこの手順を通る形へ書き換える組は
+/// 「製品の候補（P5）：」で、C# の型を変えずに生成時の診断で名指しすると決めた組は「受け入れた制限：」で始める
 /// </param>
 /// <param name="GapSymptom">
 /// 読み書きできない組で、今出ている食い違いの文に含まれる文字列（出なくなったら手順が赤になり、直ったことを知らせる）
@@ -809,6 +810,94 @@ internal static class DialectTypeRealDbRows
                 "ARRAY['<a>1</a>']::xml[]",
                 new[] { "<a>1</a>" },
                 new[] { "<b>2</b>" }
+            ),
+            // integer[] と integer[][] は DB では同じ型（次元は値ごとに決まる）。1 次元の値と空の配列は int[] で読め、2 次元の値は読めない
+            EfCore(
+                "map-postgresql-array-integer-efcore-column-type",
+                PostgreSql,
+                "'{1,2}'",
+                new[] { 1, 2 },
+                new[] { 3 }
+            ),
+            EfCore(
+                "map-postgresql-array-integer-two-dimensions-efcore-column-type",
+                PostgreSql,
+                "'{1,2}'",
+                new[] { 1, 2 },
+                Array.Empty<int>()
+            ),
+            EfCore(
+                "map-postgresql-array-integer-two-dimensions-efcore-column-type",
+                PostgreSql,
+                "'{{1,2},{3,4}}'",
+                new[] { 1, 2, 3, 4 },
+                new[] { 3 },
+                gapReason: "受け入れた制限：int[] は 2 次元の値を持てず、その行を読むと例外になる（生成時に CodeGen_Info_ArrayDimensionColumns が名指しする）",
+                gapSymptom: "EF Core で読めない（InvalidCastException"
+            ),
+            // 配列の要素は、列が NOT NULL でも NULL になれる。値型の要素の配列は NULL の要素を持てず、参照型の要素の配列は読み書きできる
+            EfCore(
+                "map-postgresql-array-integer-efcore-column-type",
+                PostgreSql,
+                "'{1,NULL}'",
+                new[] { 1, 0 },
+                new[] { 3 },
+                gapReason: "受け入れた制限：int[] は NULL の要素を持てず、その行を読むと例外になる（生成時に CodeGen_Info_ArrayDimensionColumns が名指しする）",
+                gapSymptom: "EF Core で読めない（InvalidCastException"
+            ),
+            EfCore(
+                "map-postgresql-array-date-efcore-column-type",
+                PostgreSql,
+                "'{2026-01-02,NULL}'",
+                new[] { new DateTime(2026, 1, 2), default },
+                new[] { new DateTime(2026, 5, 6) },
+                gapReason: "受け入れた制限：DateTime[] は NULL の要素を持てず、その行を読むと例外になる（生成時に CodeGen_Info_ArrayDimensionColumns が名指しする）",
+                gapSymptom: "EF Core で読めない（InvalidCastException"
+            ),
+            EfCore(
+                "map-postgresql-array-text-efcore-column-type",
+                PostgreSql,
+                "'{a,NULL}'",
+                new[] { "a", null },
+                new[] { null, "b" }
+            ),
+            EfCore(
+                "map-postgresql-array-jsonb-efcore-column-type",
+                PostgreSql,
+                "ARRAY['{\"a\": 1}', NULL]::jsonb[]",
+                new[] { "{\"a\": 1}", null },
+                new[] { null, "{\"b\": 2}" }
+            ),
+            EfCore(
+                "map-postgresql-array-bytea-efcore-column-type",
+                PostgreSql,
+                "ARRAY['\\x0102', NULL]::bytea[]",
+                new byte[]?[] { [1, 2], null },
+                new byte[]?[] { null, [3] }
+            ),
+            // interval は月・年の成分の無い値だけを TimeSpan で読める（1 か月の長さが決まらないので Npgsql が断る）
+            EfCore(
+                "map-postgresql-interval",
+                PostgreSql,
+                "'1 day 02:03:04.5'",
+                new TimeSpan(1, 2, 3, 4, 500),
+                new TimeSpan(0, 23, 59, 59)
+            ),
+            .. new[]
+            {
+                ("map-postgresql-interval", "'1 mon'"),
+                ("map-postgresql-interval-year-to-month", "'1 mon'"),
+                ("map-postgresql-interval-year-to-month", "'1 year'"),
+            }.Select(gap =>
+                EfCore(
+                    gap.Item1,
+                    PostgreSql,
+                    gap.Item2,
+                    TimeSpan.FromDays(30),
+                    TimeSpan.Zero,
+                    gapReason: "受け入れた制限：TimeSpan は月・年の成分を持てず、その行を読むと例外になる（生成時に CodeGen_Info_IntervalColumns か CodeGen_Warning_IntervalYearMonthColumns が名指しする）",
+                    gapSymptom: "EF Core で読めない（InvalidCastException"
+                )
             ),
             // timetz は列の型を教えると UTC 以外のオフセットも書ける（教えないと timestamptz として送られ Npgsql が断る）。
             // Npgsql は日付を持たない timetz を 0001-01-02 の DateTimeOffset で返す

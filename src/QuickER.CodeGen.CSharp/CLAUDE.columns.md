@@ -14,6 +14,14 @@
 - 実 DB の EF Core の手順（`DialectTypeRealDbRows`）は、マッパーの同じ値を `HasColumnType` で当てたモデルで読み書きする。テンプレートが同じ値を出すことは生成の行が見る（手順と生成物の間を繋ぐ）
 - ガード：`CodegenCaseTests` の行 `model-efcore-column-type-postgresql` / `model-efcore-column-type-postgresql-vo`（PostgreSQL の図の列ごとの構成した列の型と、教えない列は構成なし）/ `model-efcore-column-type-mysql-none`・`DialectTypeTableTests`（マッパーの行の `efcol`）・`PostgreSqlDialectTypeRealDbTests`・`SqlServerDialectTypeRealDbTests`（EF Core の手順）・`CodegenCaseTests` の行 `code-portable-fixture-identical-across-postgresql-mysql-oracle`（可搬図は方言に依らず同じ）・`CodegenConfig/Cases`・`Dialect/Types`・`GeneratedRuntime/ParityValuesSqlServer`（datetime・smalldatetime の丸めと範囲の外を EF Core 版の 5 つの書く経路で docs の写しと比べる）・`Dsl/PostgreSql`（money の列）・`CodegenConfig/Cases`。mutation 実証済み（マッパーの値を外すと型の表・生成の行・実 DB が赤、テンプレートの出力を消すと生成の行が赤）
 
+## 値によっては読めない列の知らせ
+
+- PostgreSQL の `interval` と配列の列は、値によっては生成した C# の型で読めず、例外になる。C# の型は変えずに、生成の診断で列を名指しする（`CSharpCodeGenerationService.AddUnreadableValueDiagnostics`。オプションに依らない）
+  - 年と月だけの `interval`（0 でない値はどれも読めず、書いた値はエラーなしに 0 になる）と、2 次元以上と宣言した配列は Warning。ほかの `interval` と配列は Info（ほとんどの値は読めるが、DB は月のある値も 2 次元の値も断らない）
+  - NULL の要素で読めなくなるのは、要素が C# の値型の配列だけ。文字列とバイト列の配列は読み書きできる
+- 判定は型マッパーが `CSharpTypeInfo` へ入れる印（`IntervalMonthPart`・`IsMultiDimensionalArray`）だけを読み、型の表記を CodeGen.CSharp で解釈しない（DB 非依存）
+- ガード：`CodegenCaseTests` の行 `diag-postgresql-unreadable-values-named-by-spelling`・`diag-postgresql-unreadable-values-named-entities-only`・`diag-postgresql-unreadable-values-named-with-editmodels-vo`・`diag-postgresql-readable-values-not-reported`。読めない値そのものは実 PG の行（`PostgreSqlDialectTypeRealDbTests`）が受け入れた制限として持つ
+
 ## DB が値を作る列の書き込み除外
 
 DB が値を生成する列は、生成 Entity にマーカー属性を刻み、`EntitySaveMetadata` が QuickER 版 Repository の INSERT / BulkInsert / UPDATE から外す。SELECT では読む。
@@ -73,6 +81,7 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - 主キーの列にはコードに印が残らず、引き継がないと署名の `*IDENTITY` の差で置換の確認が出る。主キーでない列の印はコードの `[IdentityColumn]` が正本
 - DDL・同期の注記は `IdentityColumnComment` が単一の正本
   - 出すかは扱いの表 `UnsupportedTreatments.For(IdentityRejectingValues, Ddl / Sync, 方言)` が `Annotation` かで決める。呼び出し側は方言名で分岐しない
+  - 型の綴りだけで DB が採番する列（引数 `numberedByType`。PostgreSQL の `serial`）には出さない。注記に従って採番の指定を足すと DB が断る
   - 方言名は `DdlGeneratorBase` / `SyncScriptBuilderBase` の既定値の無い抽象 `DialectName`（基底を継がない Oracle の同期は自前の定数）
 - 図ファイルは v1 のまま（欠落＝false で失われるのは書き込み除外だけ。計算列と同じ前方互換の判定）。`SchemaSignature` に `*IDENTITY` を含む
 - この種類の列を持てない方言（宣言が `Impossible`＝MySQL・SQLite）では、印が値の書き手を消す。DDL は普通の列を作り、生成コードはその列を書かない

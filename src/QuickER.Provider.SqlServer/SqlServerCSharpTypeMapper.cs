@@ -60,7 +60,7 @@ public sealed partial class SqlServerCSharpTypeMapper : IColumnTypeMapper
     /// <returns>C# 型名・参照型区分・最大長を持つ型情報。未知の型は string にフォールバックする</returns>
     public CSharpTypeInfo Map(string dataType)
     {
-        var normalized = Normalize(dataType);
+        var normalized = Normalize(SqlServerTypeNotation.ResolveSpelling(dataType));
 
         // float(1)〜float(24) は SQL Server では real（単精度）なので、ドライバが返す float へ写す（double で読むと InvalidCastException）
         var baseType = SqlServerTypeNotation.IsSinglePrecisionFloat(normalized)

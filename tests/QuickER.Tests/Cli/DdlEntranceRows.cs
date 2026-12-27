@@ -146,14 +146,19 @@ public sealed record DdlOutputPolicyRow(
 /// <param name="From">図の方言（GUI はこの方言で図を開き、型を書く）</param>
 /// <param name="To">CLI・MCP に明示する方言（GUI はこの方言へ切り替える）</param>
 /// <param name="DiagramTargetDbms">図のファイルに書く対象 DBMS（空の行は空・空白だけ。ほかは <paramref name="From"/>）</param>
+/// <param name="Build">図の作り方（引数は図の方言。省けば <see cref="DdlEntranceRows.AllTypes"/>）</param>
 public sealed record DdlDialectSwitchRow(
     string Id,
     string Description,
     string From,
     string To,
-    string DiagramTargetDbms
+    string DiagramTargetDbms,
+    Func<string, ErDiagram>? Build = null
 )
 {
+    /// <summary>行の図を作る</summary>
+    public ErDiagram BuildDiagram() => (Build ?? DdlEntranceRows.AllTypes)(From);
+
     /// <inheritdoc/>
     public override string ToString() => Id;
 }
@@ -271,7 +276,7 @@ public static class DdlEntranceRows
         );
     }
 
-    /// <summary>方言を切り替える行（5 方言の順序つきの組の全部と、対象 DBMS が空・空白だけの図）</summary>
+    /// <summary>方言を切り替える行（5 方言の順序つきの組の全部・採番の略記だけを持つ図・対象 DBMS が空か空白だけの図）</summary>
     public static IEnumerable<DdlDialectSwitchRow> DialectSwitch()
     {
         foreach (var from in Dialects)
@@ -284,6 +289,22 @@ public static class DdlEntranceRows
                     from,
                     to,
                     from
+                );
+            }
+        }
+
+        // 採番の略記の列だけを持つ図：ほかの名指しが無くても、GUI は確認を出し、CLI・MCP は列を名指しする
+        foreach (var from in Dialects.Where(dialect => AutoNumberSpellings(dialect).Count > 0))
+        {
+            foreach (var to in Dialects.Where(to => to != from))
+            {
+                yield return new(
+                    $"switch-auto-number-only-{from}-to-{to}",
+                    "採番の略記（serial など）の列は、採番の無い整数へ変換し、自動採番が無くなる列として名指しする",
+                    from,
+                    to,
+                    from,
+                    AutoNumberColumnsOnly
                 );
             }
         }
@@ -662,18 +683,46 @@ public static class DdlEntranceRows
     }
 
     /// <summary>
-    /// 方言の端の型（行バージョン・型カタログが読めない型・ほかの方言の上限を超える型・精度の上限なしの整数）
+    /// 方言の端の型（行バージョン・型カタログが読めない型・ほかの方言の上限を超える型・精度の上限なしの整数・採番の略記）
     /// </summary>
     /// <param name="dialect">図の方言</param>
     public static IReadOnlyList<string> EdgeTypes(string dialect) =>
         dialect switch
         {
             "sqlserver" => ["rowversion", "sql_variant", "nvarchar(4000)"],
-            "postgresql" => ["tsvector", "varchar(20000)"],
-            "mysql" => ["geometry", "varchar(16000)"],
+            "postgresql" => ["tsvector", "varchar(20000)", .. AutoNumberSpellings(dialect)],
+            "mysql" => ["geometry", "varchar(16000)", .. AutoNumberSpellings(dialect)],
             "oracle" => ["INTEGER", "NUMBER(*,0)", "SDO_GEOMETRY"],
             "sqlite" => ["weird_type"],
             _ => throw new ArgumentOutOfRangeException(nameof(dialect), dialect, null),
+        };
+
+    /// <summary>方言の採番の略記（DB が整数の列と採番を作る型の綴り。無い方言は空）</summary>
+    /// <param name="dialect">図の方言</param>
+    public static IReadOnlyList<string> AutoNumberSpellings(string dialect) =>
+        dialect switch
+        {
+            "postgresql" => ["serial", "BIGSERIAL", "smallserial", "serial2", "serial4", "serial8"],
+            "mysql" => ["serial"],
+            _ => [],
+        };
+
+    /// <summary>整数の主キーと、採番の略記ごとに 1 列を持つ図</summary>
+    private static ErDiagram AutoNumberColumnsOnly(string dialect) =>
+        new()
+        {
+            TargetDbms = dialect,
+            Entities =
+            [
+                Table(
+                    "tickets",
+                    [
+                        Column("id", "int", key: true),
+                        .. AutoNumberSpellings(dialect)
+                            .Select((type, index) => Column($"s{index:00}", type)),
+                    ]
+                ),
+            ],
         };
 
     /// <summary>列の無い表を持つ図（5 方言の生成器が名指しして断る）</summary>

@@ -1945,6 +1945,18 @@ namespace QuickER.Resources {
             }
         }
         
+        public static string TypeConversion_AutoNumberLostHeader {
+            get {
+                return ResourceManager.GetString("TypeConversion_AutoNumberLostHeader", resourceCulture);
+            }
+        }
+
+        public static string TypeConversion_AutoNumberLostLine {
+            get {
+                return ResourceManager.GetString("TypeConversion_AutoNumberLostLine", resourceCulture);
+            }
+        }
+
         public static string TypeConversion_IdentityMarkHeader {
             get {
                 return ResourceManager.GetString("TypeConversion_IdentityMarkHeader", resourceCulture);

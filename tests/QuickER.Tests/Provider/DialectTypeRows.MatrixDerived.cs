@@ -23,15 +23,9 @@ internal static partial class DialectTypeRows
             (DialectNames.PostgreSql, "no_such_type", "架空の型名"),
             (DialectNames.MySql, "no_such_type", "架空の型名"),
             (DialectNames.Oracle, "no_such_type", "架空の型名"),
-            (DialectNames.PostgreSql, "serial", SerialReason),
-            (DialectNames.PostgreSql, "bigserial", SerialReason),
-            (DialectNames.PostgreSql, "smallserial", SerialReason),
             (DialectNames.Oracle, "INTERVAL DAY TO SECOND", IntervalReason),
             (DialectNames.Oracle, "INTERVAL YEAR TO MONTH", IntervalReason),
         ];
-
-    private const string SerialReason =
-        "列を作る略記で、format_type は採番の元の整数型（integer など）を返す";
 
     private const string IntervalReason =
         "data_type は精度を含む形（INTERVAL DAY(2) TO SECOND(6) など）で返り、宣言の表記と違う";

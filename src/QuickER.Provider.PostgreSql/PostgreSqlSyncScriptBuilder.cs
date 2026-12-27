@@ -94,9 +94,16 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
             ComputedColumnComment.Append(sb, col, "    ");
 
             // 採番の定義は図に無い＝ここで出すのは普通の列。扱いの表が注記とする方言だけ書き添える
-            IdentityColumnComment.Append(sb, col, "    ", DialectName, UnsupportedFeature.Sync);
+            IdentityColumnComment.Append(
+                sb,
+                col,
+                PostgreSqlTypeNotation.IsAutoNumber(col.DataType),
+                "    ",
+                DialectName,
+                UnsupportedFeature.Sync
+            );
             var line =
-                $"    {PgIdentifier.QuoteSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)}";
+                $"    {PgIdentifier.QuoteSimple(col.Name)} {col.DataType}{PostgreSqlNewColumnNullability.Clause(col)}";
 
             // 後続のカラム行、または制約行（PRIMARY KEY / UNIQUE）が続く場合は区切りのカンマを付ける
             if (i < e.Columns.Count - 1 || constraintLines.Count > 0)
@@ -110,6 +117,12 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         TableConstraintLineBuilder.Append(sb, constraintLines);
 
         sb.AppendLine(");");
+
+        foreach (var column in e.Columns)
+        {
+            PostgreSqlNewColumnNullability.AppendDropNotNull(sb, table, column);
+        }
+
         TableConstraintLineBuilder.AppendAfterCreate(sb, constraintLines);
     }
 
@@ -122,11 +135,20 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
         ComputedColumnComment.Append(sb, col, string.Empty);
 
         // 採番の定義は図に無い＝ここで足すのは普通の列。扱いの表が注記とする方言だけ書き添える
-        IdentityColumnComment.Append(sb, col, string.Empty, DialectName, UnsupportedFeature.Sync);
-        sb.AppendLine(
-            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} "
-                + $"ADD COLUMN {PgIdentifier.QuoteSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)};"
+        IdentityColumnComment.Append(
+            sb,
+            col,
+            PostgreSqlTypeNotation.IsAutoNumber(col.DataType),
+            string.Empty,
+            DialectName,
+            UnsupportedFeature.Sync
         );
+        var table = Table(step.TableSchema, step.TableName);
+        sb.AppendLine(
+            $"ALTER TABLE {table} "
+                + $"ADD COLUMN {PgIdentifier.QuoteSimple(col.Name)} {col.DataType}{PostgreSqlNewColumnNullability.Clause(col)};"
+        );
+        PostgreSqlNewColumnNullability.AppendDropNotNull(sb, table, col);
     }
 
     /// <summary>ALTER TABLE ... ALTER COLUMN（列定義変更）文を生成する</summary>
@@ -137,14 +159,18 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     /// 新しい型が文字列型なら、実行時に列の照合順序（<c>pg_attribute.attcollation</c>）を読み、型の既定と違うときだけ
     /// <c>COLLATE</c> を書き添える（書かなければ新しい型の既定へ戻る）。表は <c>to_regclass</c> で <c>ALTER TABLE</c> と同じ
     /// 1 つの表に絞り、照合順序の名前は <c>quote_ident</c> で組む。
+    /// 採番の略記（<c>serial</c>）は型の名前でないので、DB が作る整数の型で書く（<see cref="PostgreSqlTypeNotation.IsAutoNumber"/>）。
     /// </remarks>
     protected override void AppendAlterColumn(StringBuilder sb, AlterColumnStep step)
     {
         var col = step.Column;
+        var type = PostgreSqlTypeNotation.IsAutoNumber(col.DataType)
+            ? PostgreSqlTypeNotation.Normalize(col.DataType)
+            : col.DataType;
         var table = Table(step.TableSchema, step.TableName);
         var column = PgIdentifier.QuoteSimple(col.Name);
         var usingClause = NeedsUsingCast(step.OldColumn?.DataType, col.DataType)
-            ? $" USING {column}::{col.DataType}"
+            ? $" USING {column}::{type}"
             : string.Empty;
 
         if (IsCollatableType(col.DataType))
@@ -171,16 +197,14 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
                     + $"AND a.attname = '{PgIdentifier.EscapeStringLiteral(col.Name)}' AND NOT a.attisdropped;"
             );
             body.AppendLine(
-                $"    EXECUTE '{PgIdentifier.EscapeStringLiteral($"ALTER TABLE {table} ALTER COLUMN {column} TYPE {col.DataType}")}'"
+                $"    EXECUTE '{PgIdentifier.EscapeStringLiteral($"ALTER TABLE {table} ALTER COLUMN {column} TYPE {type}")}'"
                     + $" || COALESCE(' COLLATE ' || coll, '') || '{PgIdentifier.EscapeStringLiteral(usingClause)}';"
             );
             AppendDoBlock(sb, body.ToString());
         }
         else
         {
-            sb.AppendLine(
-                $"ALTER TABLE {table} ALTER COLUMN {column} TYPE {col.DataType}{usingClause};"
-            );
+            sb.AppendLine($"ALTER TABLE {table} ALTER COLUMN {column} TYPE {type}{usingClause};");
         }
 
         // 主キー列または NULL 非許容なら NOT NULL を設定し、それ以外は NOT NULL を外す
@@ -190,12 +214,13 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>型の表記が照合順序を持つ文字列型（配列を含む）か</summary>
     /// <remarks>
-    /// 判定は括弧と <c>[]</c> より前の基本の名前を、空白をそろえて別名（<see cref="PostgreSqlTypeNotation.TypeNameAliases"/>）を
-    /// 解いてから行う。
+    /// 判定は配列の語尾（<see cref="PostgreSqlTypeNotation.ArraySuffixPattern"/>）と括弧より前の基本の名前を、空白をそろえて別名
+    /// （<see cref="PostgreSqlTypeNotation.TypeNameAliases"/>）を解いてから行う。
     /// </remarks>
     private static bool IsCollatableType(string type)
     {
-        var name = TypeNotationParts.NormalizeSpacing(type.Split('(', '[')[0]).ToLowerInvariant();
+        var element = PostgreSqlTypeNotation.ArraySuffixPattern().Replace(type, string.Empty);
+        var name = TypeNotationParts.NormalizeSpacing(element.Split('(')[0]).ToLowerInvariant();
 
         return PostgreSqlTypeNotation.ResolveAlias(name)
             is "text"

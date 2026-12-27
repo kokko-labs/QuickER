@@ -112,6 +112,9 @@
   <data name="Cli_DdlDialectSwitchIdentityRemoved" xml:space="preserve">
     <value>  採番の印を外した列（{0} は DB が採番する列を持てないので、普通の列として作ります）: {1}</value>
   </data>
+  <data name="Cli_DdlDialectSwitchAutoNumberLost" xml:space="preserve">
+    <value>  自動採番が無くなる列（serial は列と採番をまとめて作る綴りです。{0} へは列の型だけを変換したので、行を挿入するときに値を渡す必要があります）: {1}</value>
+  </data>
   <data name="Cli_DdlDiagramTargetDbmsUnsupported" xml:space="preserve">
     <value>図の対象 DBMS '{0}' には対応していないので、列の型を {2} へ変換できず、何も書いていません。対応する値: {1}。図の対象 DBMS を対応する値にしてください。</value>
   </data>

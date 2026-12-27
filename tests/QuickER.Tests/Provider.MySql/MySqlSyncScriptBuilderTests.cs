@@ -47,12 +47,34 @@ public class MySqlSyncScriptBuilderTests
     [InlineData("int")]
     [InlineData("decimal(5,2)")]
     [InlineData("char byte")]
+    [InlineData("varchar(4) byte")]
     [InlineData("long varbinary")]
-    public void AlterColumn_KeepsCollationOnlyForStringTypes(string type)
+    // 採番の略記は採番と一意制約の指定を含むので、MySQL が作る型で書く
+    [InlineData("serial", "bigint unsigned")]
+    [InlineData("SERIAL", "bigint unsigned")]
+    public void AlterColumn_KeepsCollationOnlyForStringTypes(string type, string? written = null)
+    {
+        var sql = Build(AlterColumn("name", type, nullable: true));
+
+        sql.Should().NotContain("CONCAT(' COLLATE ', c.COLLATION_NAME)");
+        sql.Should().Contain($"'{written ?? type}',");
+    }
+
+    /// <summary>
+    /// 短い値を 0x00 で詰めるバイト列（<c>binary(n)</c> と、同じ型になる <c>char(n) byte</c>）へ変えるときだけ、既定値の末尾の 0x00 を
+    /// 落として書くことを検証する
+    /// </summary>
+    [Theory(DisplayName = "AlterColumn は binary(n) へ変えるときだけ既定値の末尾の 0x00 を落とす")]
+    [InlineData("binary(4)", true)]
+    [InlineData("char(4) byte", true)]
+    [InlineData("varchar(4) byte", false)]
+    [InlineData("char(4)", false)]
+    public void AlterColumn_TrimsDefaultPaddingOnlyForFixedBinary(string type, bool trims)
     {
         Build(AlterColumn("name", type, nullable: true))
+            .Contains("TRIM(TRAILING '00' FROM @dfb)", StringComparison.Ordinal)
             .Should()
-            .NotContain("CONCAT(' COLLATE ', c.COLLATION_NAME)");
+            .Be(trims);
     }
 
     /// <summary>

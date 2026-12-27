@@ -34,6 +34,8 @@
   - `decimal(12)` は `decimal(12,0)`、`datetime(0)`／`time(0)`／`timestamp(0)` は素の綴りで返る。
   - 整数の表示幅は落とすが、符号つきの `tinyint(1)` と `zerofill` の列の幅は残す（`COLUMN_TYPE` が書く幅）。
 - 型名の別名は `MySqlTypeNotation.TypeNameAliases` の 1 つだけに置き、型カタログ・型マッパー・正規化がこれを引く。`float(p)` が倍精度になる精度は `MySqlTypeNotation.IsDoublePrecisionFloat` の 1 つで、3 か所が同じものを読む。
+  - 型名の置き換えだけでは表せない綴りは `MySqlTypeNotation.ResolveSpelling` が先に解く：`serial` は `bigint unsigned`、後ろに `byte` の付く文字列の型は同じ長さのバイナリの型（`varchar(4) byte`→`varbinary(4)`）。national 系の後ろの `byte`（MySQL が断る）と `text(n) byte`（長さで型の大きさが変わる）は変えない。
+  - 列が符号なしかは `MySqlTypeNotation.IsUnsigned` だけが決める。`zerofill` だけの列も、`signed` と一緒に書いた `zerofill` も符号なし。型マッパーが `unsigned` の語だけを見ると、EF Core 版で型の上限を超える値の行を読むと `OverflowException` になる。
   - 写すと 1 か所だけが別名や精度を知らず、同期しても消えない差分か、生成の型の違い（長さの無い `string`・単精度の `float`）が出る。
 - 固定は `DialectTypeTableTests` の正規化の行（`normalize-mysql-*`）・解析の行（`parse-mysql-alias-*`・`parse-mysql-float-precision-*`）・型マッパーの行（`map-mysql-alias-*`）・`MySqlTypeNotationIntegrationTests` の閉包（別名の表の全部を実 DB で流す）・同期計画の行 `mysql-77-respell-datetime`。mutation 実証済み。
 

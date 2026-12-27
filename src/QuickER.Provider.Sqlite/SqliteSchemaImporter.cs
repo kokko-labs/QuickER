@@ -146,20 +146,24 @@ public class SqliteSchemaImporter : ISchemaImporter
             )
             .ConfigureAwait(false);
 
-        // 作り直しを QuickER の接続では必ず止める物（DB の外で登録した照合順序・関数を使う索引・仮想の生成列）
+        // 次の 2 つの判定が共有する、索引（主キー・一意制約の自動の索引を含む）のキーと照合順序
+        var indexKeys = SqliteIndexKeys.Load(conn, commandTimeoutSeconds);
+
+        // 作り直しを QuickER の接続では必ず止める物（DB の外で登録した照合順序・関数を使う索引・制約・仮想の生成列）
         var rebuildBlockers = SqliteRebuildBlockers.Collect(
             conn,
+            indexKeys,
             replayTables,
             indexSql,
             [.. tables.Values.Select(entry => entry.Key)],
             commandTimeoutSeconds
         );
 
-        // 実行器の接続では外部キーの検査が断られる親のキー（DB の外で登録した照合順序を使う主キー・一意制約・一意の索引）
+        // 実行器の接続では外部キーの検査が断られる親のキー（使えるキーの無い列の組）
         var uncheckableParentKeys = SqliteRebuildBlockers.CollectUncheckableParentKeys(
             conn,
-            [.. tables.Values.Select(entry => entry.Key)],
-            commandTimeoutSeconds
+            indexKeys,
+            [.. tables.Values.Select(entry => entry.Key)]
         );
 
         // DDL へ出せない型表記は、後で DDL / 同期を叩いた瞬間に図全体を止める。取込完了時に名指しする

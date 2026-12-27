@@ -10,7 +10,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### Generated code
 
-- **Some MySQL columns generate a different C# type** — `float(p)` with p from 25 to 53 now generates `double` instead of `float`, and `nchar(36)`, `national char(36)` and `character(36)` generate `Guid` instead of `string`. Change the code that uses those properties
+- **Some MySQL columns generate a different C# type** — `float(p)` with p from 25 to 53 now generates `double` instead of `float`, and `nchar(36)`, `national char(36)` and `character(36)` generate `Guid` instead of `string`. An integer with `zerofill` now generates an unsigned type (`uint` for `int zerofill`), so change the code that uses those properties
+- **Columns written as `serial` or with `byte` no longer generate `string`** — PostgreSQL `serial`, `bigserial` and `smallserial` become `int`, `long` and `short`, MySQL `serial` becomes `ulong`, and `varchar(4) byte` becomes `byte[]`. Generated code writes a value to a `serial` column too, so your application decides the value
 - **Columns declared with a type alias generate the real C# type instead of `string`** — For example, SQL Server `integer` and `dec`, PostgreSQL `float`, MySQL `int8`, Oracle `DECIMAL(10,2)` and SQLite `dec` become numeric types, SQLite `binary varying` becomes `byte[]`, and MySQL `national character(36)` becomes `Guid`. The type changes when you regenerate, so change the code that uses those properties
 - **A self-referencing table now also generates a parent reference** — `parent_id` gives the entity and the edit model `Parent`, or `ParentCategory` when `Parent` is taken, so rename any member of your own partial class that has the same name. When the table already uses both names, generation stops with an error, and renaming one of the columns fixes it
 - **The runtime method `GraphSaveOrder.StoredRowsToRead` and the class `EntityGraphSaver` have changed shape** — Regenerated code needs no rewriting. If your own code calls them, pass `cascadeDelete` to `StoredRowsToRead`, and use the repository's `SaveAsync` in place of `EntityGraphSaver.SaveAsync` and `AcceptChanges`, which are gone
@@ -29,6 +30,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### Generated code
 
 - **A named query can load the parent of a self-referencing table** — Pick the parent under "Include" in the query definition dialog, or give `end` = `parent` in `includes` of the MCP `set_query`. An `includes` entry without `end` still loads the children
+- **Generation now tells you which PostgreSQL `interval` and array columns can hold values that cannot be read** — Reading a row fails when an `interval` has years or months or an array has two or more dimensions. Columns that keep only years and months and columns such as `integer[][]` get a warning, the others an information diagnostic
 
 #### Code generation dialog
 
@@ -134,6 +136,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### DB sync & DDL
 
+- **Words in a column's data type can no longer slip into the DDL as a constraint or a default** — Types such as `int REFERENCES[]`, or ones that start with `CHECK` or `DEFAULT`, are now refused. On SQLite, a column whose type was written as `REFERENCES p` got a foreign key that is not in the diagram
+- **A nullable `serial` column can be created on PostgreSQL** — DDL and sync wrote `serial NULL`, which is a syntax error. A `serial` column marked as numbered by the database also no longer gets a comment whose advice PostgreSQL refuses
+- **A `serial` column now converts to an integer column of another DBMS** — The confirmation of the switch and `quicker ddl` name the columns that lose their automatic numbering. They used to stay behind as types that could not be converted
+- **"DB Schema Sync" on SQLite no longer rolls back because of some collations registered outside the database** — Collations written in a primary key or unique constraint now count too, and changes that cannot be made are left out. A foreign key whose parent has another key the check can use is added instead of left out
 - **Type aliases and shortened spellings no longer show up as a difference after every sync** — Spellings the database rewrites, such as SQL Server `integer`, PostgreSQL `timestamp(7)`, MySQL `int(11)` and Oracle `VARCHAR(50)`, now compare equal to the imported type. Code generation, importing C# code and dialect switching read an alias as the same type too
 - **A sync that changes a column to a type alias keeps the collation and no longer fails** — SQL Server and PostgreSQL keep the collation for spellings such as `national character varying`. MySQL also keeps the current character set when a column changes to `nvarchar` and similar spellings
 - **"DB Schema Sync" for Oracle shows the name of the service it connects to** — With a `ServiceName` written in the connection profile file, the confirmation before running and the top of the saved SQL showed a different name

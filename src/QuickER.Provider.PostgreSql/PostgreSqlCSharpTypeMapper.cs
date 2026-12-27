@@ -65,19 +65,23 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
     {
         var normalized = Normalize(dataType);
 
-        // 配列型（integer[] / varchar(20)[] / 多次元表記）は要素型へ解決してから [] を足す。
+        // 配列型（integer[] / varchar(20)[3] / integer array / 多次元表記）は要素型へ解決してから [] を足す。
         // PostgreSQL の多次元配列は 1 次元と同じ型（Npgsql も要素型の 1 次元配列を返す）ため [] は 1 つへ畳む
         if (
             PostgreSqlTypeNotation.ArraySuffixPattern().Match(normalized) is
             { Success: true } suffix
         )
         {
-            return Array(Map(normalized[..suffix.Index]));
+            return Array(
+                Map(normalized[..suffix.Index]),
+                isMultiDimensional: suffix.Value.Count(character => character == '[') > 1
+            );
         }
 
         var arguments = TypeArgumentsRegex().Match(normalized);
+        var writtenType = GetBaseType(normalized);
         var baseType = ResolveBaseType(
-            GetBaseType(normalized),
+            writtenType,
             arguments.Success ? arguments.Value.Trim('(', ')', ' ') : null
         );
         var maxLength = TryGetLength(normalized);
@@ -118,7 +122,17 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
             // interval / inet / cidr は Npgsql が文字列として読めない（GetFieldValue<string> が InvalidCastException＝
             // その列を持つ表の行の組み立てが丸ごと失敗する）。Npgsql 10 が返す CLR 型へ写す（実 PostgreSQL 16 で実測。
             // EF Core 経由の読み書きも通る）。inet を IPAddress で読むとネットマスク（/24 等）は落ちる＝Npgsql の既定の写し方
-            "interval" => Value("TimeSpan"),
+            // TimeSpan は月と年の成分を持てない（ほかに写せる C# の型も無い）ので、成分の持ち方を添えて生成時の診断に名指しさせる。
+            // 欄の指定が年と月だけの綴り以外（interval day to second も）は、日・時刻だけの値も月のある値も入る
+            "interval" => Value("TimeSpan") with
+            {
+                IntervalMonthPart = writtenType
+                    is "interval year"
+                        or "interval month"
+                        or "interval year to month"
+                    ? IntervalMonthPart.Only
+                    : IntervalMonthPart.Possible,
+            },
             "inet" => new CSharpTypeInfo
             {
                 TypeName = "System.Net.IPAddress",
@@ -142,6 +156,8 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
     }
 
     /// <summary>要素型の型情報から、配列（<c>要素型[]</c>）の型情報を作成する</summary>
+    /// <param name="element">要素の型情報</param>
+    /// <param name="isMultiDimensional">図の型表記が 2 次元以上で宣言しているか</param>
     /// <remarks>
     /// <para>
     /// <c>MaxLength</c> は引き継がない。<c>varchar(20)[]</c> の 20 は<b>要素の長さ</b>だが、
@@ -159,13 +175,15 @@ public sealed partial class PostgreSqlCSharpTypeMapper : IColumnTypeMapper
     /// <c>timestamp with time zone[]</c>、<c>string[]</c> を <c>text[]</c> で送り、書き込みを断られる（実 PostgreSQL で実測）。
     /// </para>
     /// </remarks>
-    private static CSharpTypeInfo Array(CSharpTypeInfo element) =>
+    private static CSharpTypeInfo Array(CSharpTypeInfo element, bool isMultiDimensional) =>
         new()
         {
             TypeName = element.TypeName + "[]",
             IsReferenceType = true,
             IsFallbackType = element.IsFallbackType,
             IsArray = true,
+            IsMultiDimensionalArray = isMultiDimensional,
+            IntervalMonthPart = element.IntervalMonthPart,
             EfCoreColumnType = element.EfCoreColumnType is { } columnType
                 ? columnType + "[]"
                 : null,

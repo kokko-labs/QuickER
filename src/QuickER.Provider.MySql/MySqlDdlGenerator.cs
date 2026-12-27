@@ -36,6 +36,10 @@ public sealed class MySqlDdlGenerator : DdlGeneratorBase
     protected override string QuoteSimpleName(string name) => MySqlIdentifier.QuoteSimple(name);
 
     /// <inheritdoc />
+    protected override bool IsAutoNumberType(string dataType) =>
+        MySqlTypeNotation.IsAutoNumber(dataType);
+
+    /// <inheritdoc />
     protected override string QuoteConstraintName(string constraintName) =>
         $"`{MySqlIdentifier.Escape(constraintName)}`";
 

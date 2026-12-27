@@ -160,6 +160,9 @@ public sealed partial class OracleTypeCatalog : ITypeCatalog
     }
 
     /// <inheritdoc />
+    public bool IsAutoNumber(string nativeType) => false;
+
+    /// <inheritdoc />
     public bool TryFormat(CanonicalType canonical, out string nativeType)
     {
         nativeType = string.Empty;

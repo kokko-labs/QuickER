@@ -31,6 +31,7 @@ namespace QuickER.Provider.PostgreSql;
 ///   <c>bpchar</c> のまま残す</item>
 ///   <item><c>float</c> と <c>float(p)</c> は、精度で決まる <c>real</c> か <c>double precision</c> にする（<see cref="ResolveAlias(string, string?)"/>）</item>
 ///   <item><c>numeric(p,0)</c> は <c>numeric(p)</c>（<c>format_type()</c> はスケール 0 も必ず書く）</item>
+///   <item>採番の略記（<c>serial</c> とその仲間）は、DB が作る列の整数の型にする（<see cref="IsAutoNumber"/>）</item>
 /// </list>
 /// <para>
 /// 照合は大文字小文字を区別しない。規則で書き換えた表記は小文字の短縮語彙で返し、ほかの表記（<c>bit(8)</c> /
@@ -38,9 +39,10 @@ namespace QuickER.Provider.PostgreSql;
 /// 型名・引数・後ろの語へ分けられない表記（区切り識別子など）は前後の空白を落とすだけにする。
 /// </para>
 /// <para>
-/// 配列は末尾の <c>[]</c> を外して要素型へ同じ規則を当て、<c>[]</c> を 1 つだけ付け直す（<c>character varying(20)[]</c> →
-/// <c>varchar(20)[]</c>・<c>int[][]</c> → <c>integer[]</c>。PostgreSQL は宣言した次元の数を覚えない）。要素型だけ正準表記のまま
-/// 残すと、同じ型に 2 通りの綴りが生まれる。
+/// 配列は末尾の語尾（<see cref="ArraySuffixPattern"/>）を外して要素型へ同じ規則を当て、<c>[]</c> を 1 つだけ付け直す
+/// （<c>character varying(20)[]</c> → <c>varchar(20)[]</c>・<c>int[][]</c> / <c>integer[3]</c> / <c>integer array</c> → <c>integer[]</c>。
+/// PostgreSQL は宣言した次元の数も大きさも覚えない）。要素型だけ正準表記のまま残すと、同じ型に 2 通りの綴りが生まれる。
+/// 採番の略記は配列の要素にできない（DB が断る）ので、要素の綴りのまま残す。
 /// </para>
 /// <para>
 /// 取込の表記がそのまま DDL として通り再取込で同じ表記へ戻る（不動点）ことは
@@ -92,7 +94,22 @@ public static partial class PostgreSqlTypeNotation
             ["timestamp with time zone"] = "timestamptz",
             ["time without time zone"] = "time",
             ["timetz"] = "time with time zone",
+            // 採番の略記（列は整数の型になり、採番は列の既定値が持つ）
+            ["serial"] = "integer",
+            ["serial4"] = "integer",
+            ["bigserial"] = "bigint",
+            ["serial8"] = "bigint",
+            ["smallserial"] = "smallint",
+            ["serial2"] = "smallint",
         };
+
+    /// <summary>採番の略記（整数の列と採番の既定値をまとめて作る綴り）か</summary>
+    /// <remarks>
+    /// 型の名前ではないので、使えるのは表を作る文と列を足す文だけ。列の型を変える文と、値を型へ変換する式に書くと DB が断る。
+    /// </remarks>
+    /// <param name="dataType">型表記</param>
+    internal static bool IsAutoNumber(string dataType) =>
+        AutoNumberPattern().IsMatch(dataType.Trim());
 
     /// <summary>型名の別名を解決する（別名でなければそのまま）</summary>
     /// <param name="name">小文字で、語の間の空白が 1 つの型名</param>
@@ -135,9 +152,14 @@ public static partial class PostgreSqlTypeNotation
         var text = dataType.Trim();
         var array = ArraySuffixPattern().Match(text);
 
-        return array.Success
-            ? NormalizeElementType(text[..array.Index]) + "[]"
-            : NormalizeElementType(text);
+        if (!array.Success)
+        {
+            return NormalizeElementType(text);
+        }
+
+        var element = text[..array.Index].Trim();
+
+        return (IsAutoNumber(element) ? element : NormalizeElementType(element)) + "[]";
     }
 
     /// <summary>配列の <c>[]</c> を外した要素型 1 つを短縮語彙へ正規化する</summary>
@@ -197,9 +219,20 @@ public static partial class PostgreSqlTypeNotation
     [GeneratedRegex(@"^interval(?: (?:.+ )?second)?$", RegexOptions.CultureInvariant)]
     private static partial Regex IntervalWithSecondsPattern();
 
-    // 末尾に続く配列の角括弧（多次元の表記を含む）
-    [GeneratedRegex(@"(?:\s*\[\s*\])+\s*$", RegexOptions.CultureInvariant)]
+    /// <summary>末尾に続く配列の語尾（大きさを書いてよい角括弧の並び、または 1 次元の <c>array</c>・<c>array[n]</c>）</summary>
+    /// <remarks>正規化・型マッパー・列の変更の照合順序の判定は、配列かどうかをこの 1 つで見分ける。</remarks>
+    [GeneratedRegex(
+        @"(?:(?:\s+|(?<=\)))array(?:\s*\[\s*[0-9]+\s*\])?|(?:\s*\[\s*[0-9]*\s*\])+)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
     internal static partial Regex ArraySuffixPattern();
+
+    // 採番の略記の 6 つの綴り
+    [GeneratedRegex(
+        "^(?:(?:big|small)?serial|serial[248])$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex AutoNumberPattern();
 
     // スケール 0 の numeric の引数（空白をそろえた後）
     [GeneratedRegex(@"^(?<p>[0-9]+),0$", RegexOptions.CultureInvariant)]

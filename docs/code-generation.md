@@ -283,6 +283,10 @@ Change the column's type in the diagram if `string` is not what you meant.
 
 MySQL's unsigned integers map to unsigned C# types because those are the CLR types the driver and the EF Core provider return, so values beyond the signed range can be read.
 The boolean convention (`tinyint(1)` as `bool`) applies to signed columns only.
+MySQL makes a `zerofill` column unsigned even without `unsigned`, so such a column maps to an unsigned C# type (`int zerofill` to `uint`, `tinyint(1) zerofill` to `byte`).
+
+PostgreSQL's `serial`, `bigserial` and `smallserial` map to `int`, `long` and `short`, and MySQL's `serial` maps to `ulong`.
+Generated code writes a value to such a column too, so your application decides the value (see [Columns the database numbers](code-generation-columns.md#columns-the-database-numbers)).
 
 MySQL's `timestamp` maps to `DateTime`, the type both MySQL drivers return.
 MySQL keeps no offset with the value, which is the time in the session's time zone.
@@ -301,6 +305,13 @@ The repository checks it before saving, and the constraint itself exists in the 
 Generation names those constraints too.
 Entity properties, EF Core, the in-memory repository and remote transfer handle them as usual.
 
+**A row whose array column holds a value with two or more dimensions cannot be read** (Npgsql throws `InvalidCastException`).
+The C# type is a one-dimensional array, while PostgreSQL does not hold a column to the number of dimensions it was declared with, so even an `integer[]` column can hold a two-dimensional value.
+When the elements are a C# value type (`int`, `DateTime` and the like), a row whose value holds a NULL element cannot be read either.
+Arrays of strings and byte arrays (`text[]`, `bytea[]` and the like) can hold NULL elements.
+Generation names array columns in an information diagnostic, and columns declared with two or more dimensions (`integer[][]`, `integer[3][3]`) in a warning.
+Store data with two or more dimensions in a `jsonb` column.
+
 SQLite's REAL affinity (`REAL`, `FLOAT`, `DOUBLE` and the other type names SQLite treats that way) holds an 8-byte double, so a single-precision `float` would drop the low digits of the value on every read and write.
 
 A SQLite `decimal` column maps to `decimal` with its precision and scale, but SQLite holds the values in NUMERIC affinity.
@@ -308,6 +319,12 @@ A value with more than about 15 significant digits is stored rounded, and a valu
 
 PostgreSQL's `interval`, `cidr` and `inet` map to the types the driver (Npgsql) returns.
 It cannot read them as strings.
+**A row whose `interval` column holds a value with years or months (`'1 mon'`, `'1 year'`) cannot be read**: a `TimeSpan` has neither, and Npgsql throws `InvalidCastException`.
+Values made of days and time only are read and written as usual.
+PostgreSQL accepts months even in an `interval day to second` column, so generation names every `interval` column in an information diagnostic.
+Columns that keep only years and months (`interval year`, `interval month`, `interval year to month`) are named in a warning.
+A row with anything but zero in such a column cannot be read, and a `TimeSpan` you write loses its days and time and is stored as zero without an error.
+Keep a number of months in an integer column.
 **Reading an `inet` value as `IPAddress` drops its netmask** (the `/24` in `192.168.0.1/24`), as Npgsql does by default.
 **`inet` columns are left out of edit models and value objects** (an edit model is one text input per column and has no way to build an `IPAddress` from the input).
 As with array columns, generation names those columns, and a UNIQUE constraint that contains one is left out of the edit model's duplicate check.

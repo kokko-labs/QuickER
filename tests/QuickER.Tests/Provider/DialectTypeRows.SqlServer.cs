@@ -919,6 +919,9 @@ internal static partial class DialectTypeRows
             ("national char varying(10)", "nvarchar(10)"),
             ("National  Character  Varying ( 10 )", "nvarchar(10)"),
             ("national text", "ntext"),
+            // 識別子の名前の型。長さ 1 でなく 128
+            ("sysname", "nvarchar(128)"),
+            ("SYSNAME", "nvarchar(128)"),
             ("binary varying(16)", "varbinary(16)"),
             // 長さを省いた文字列・バイナリは 1
             ("char", "char(1)"),
@@ -965,6 +968,8 @@ internal static partial class DialectTypeRows
             ("varchar(1)", "varchar", "same"),
             ("varchar(10)", "varchar (10)", "same"),
             ("int", "integer", "same"),
+            ("sysname", "nvarchar(128)", "same"),
+            ("sysname", "nvarchar", "different"),
             ("dec(10,2)", "decimal(10,2)", "same"),
             ("numeric(10,2)", "decimal(10,2)", "different"),
             ("varchar", "varchar(max)", "different"),
@@ -1044,6 +1049,11 @@ internal static partial class DialectTypeRows
                 "national text",
                 "ok type=string maxlen=- declen=0 sqldb=NText fallback=0",
                 "ok kind=String len=-1"
+            ),
+            (
+                "sysname",
+                "ok type=string maxlen=128 declen=128 sqldb=NVarChar fallback=0",
+                "ok kind=String len=128"
             ),
             (
                 "binary varying(16)",

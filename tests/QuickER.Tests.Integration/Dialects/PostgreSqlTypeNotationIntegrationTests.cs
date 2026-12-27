@@ -40,7 +40,14 @@ public sealed class PostgreSqlTypeNotationIntegrationTests(PostgreSqlContainerFi
             .Concat(["timestamp", "timestamptz", "time", "numeric(18,0)", "timestamp(3)"])
             // 型名の別名の全部（表に別名を足せば実 DB でも確かめる）と、その配列
             .Concat(PostgreSqlTypeNotation.TypeNameAliases.Keys)
-            .Concat(PostgreSqlTypeNotation.TypeNameAliases.Keys.Select(alias => $"{alias}[]"))
+            // （採番の略記は型の名前でなく、DB が配列の要素に使うことを断る）
+            .Concat(
+                PostgreSqlTypeNotation
+                    .TypeNameAliases.Keys.Where(alias =>
+                        !alias.Contains("serial", StringComparison.Ordinal)
+                    )
+                    .Select(alias => $"{alias}[]")
+            )
             // 引数を付けるか省いた別表記・空白だけが違う別表記・配列の次元
             .Concat([
                 "decimal(10)",
@@ -84,6 +91,12 @@ public sealed class PostgreSqlTypeNotationIntegrationTests(PostgreSqlContainerFi
                 "decimal(10,2)[]",
                 "integer[][]",
                 "integer [] []",
+                "integer array",
+                "integer[3]",
+                "integer[3][3]",
+                "integer ARRAY[3]",
+                "varchar(10) array",
+                "varchar(10)[3]",
                 // 小数秒の桁が 6 を超える宣言（DB が 6 へ丸める）
                 "timestamp(7)",
                 "timestamp(10)",

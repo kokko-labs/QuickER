@@ -92,7 +92,7 @@ quicker ddl --schema diagram.json --out schema.sql --provider sqlite
 The script is the same one the GUI's DDL export and the MCP tool `generate_ddl` write: for the same diagram, dialect and OS, all three write the same bytes (UTF-8 with a BOM).
 When `--provider` differs from the diagram's target DBMS, `ddl` converts the column types in a copy of the diagram the same way as switching the target DBMS in the GUI, and writes the DDL of the copy; the diagram file is not changed.
 The script is then the same bytes the GUI writes after switching the target DBMS to that dialect.
-A warning on stderr says that the types were converted, and names the columns that could not be converted (written as they are), the columns converted to a 38-digit decimal, the row version columns written as nullable plain columns, and the columns whose numbering marks were removed (see [Dialect switching](database.md#dialect-switching)).
+A warning on stderr says that the types were converted, and names the columns that could not be converted (written as they are), the columns converted to a 38-digit decimal, the row version columns written as nullable plain columns, the columns whose numbering marks were removed, and the columns written as `serial`, which lose their automatic numbering (see [Dialect switching](database.md#dialect-switching)).
 A diagram without a target DBMS is read as `sqlserver`, so its types are converted from SQL Server.
 When the diagram's target DBMS is not one QuickER supports, the types cannot be converted: `ddl` writes nothing and exits with code `1`.
 The script does not record when it was generated, so regenerating an unchanged diagram leaves the file unchanged and a diff shows only real schema changes.

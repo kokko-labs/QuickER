@@ -60,7 +60,7 @@ QuickER.Tests の生成の段（`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfi
 - 値は `ColumnTypeRoleValues` に、型の水準ごとに互いに違う値を書く。値の端は値の束縛の生成の表と実装先どうしの一致が受けるので、ここには普通の値を置く。
 - 実装先を足すとき：基底 `ColumnTypeRoleRuntimeTestsBase` の派生を 1 つ書き（保存先の作り方と `ColumnTypeRoleStoreTraits`）、属性を付け、`RuntimeMatrixRows` の空きを消す。
 - 流さない組は `ColumnTypeRoleNotGenerated` に、実装先ごとのセルと理由を書く。割り当てが外す組と 2 方向に照合する。
-- DB が値を作る列（採番・計算）の組は、製品の DDL の対象の列の 1 行だけを、採番か式の定義へ書き換えて流す（`ColumnTypeRoleSchema`）。図は式と採番の定義を持たないため。書き換える実装先も宣言と照合する。
+- DB が値を作る列（採番・計算）の組は、製品の DDL の対象の列の 1 行だけを、採番か式の定義へ書き換えて流す（`ColumnTypeRoleSchema`）。図は式と採番の定義を持たないため。書き換える実装先も宣言と照合する。採番の役割の綴り（`ColumnTypeSpelling` の `Identity`）が PostgreSQL の `serial` の仲間の組だけは、型の綴りだけで DB が採番するので、製品の DDL のまま流す。
 - 既知の失敗は `ColumnTypeRoleKnownFailures` に、原因ごとに実装先・手順・組の条件・失敗の文の断片を書く。外し方は生成の段と同じ（`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CLAUDE.md`「2 つの総当たりの共通の決まり」）。
 - 夜間は値オブジェクトありと除外なしの構成を足す（`QUICKER_COLUMN_TYPE_ROLE_NIGHTLY_CELLS`）。足すのは SQLite とインメモリだけで、PostgreSQL は普段の組だけを流す。
 - ガード：`ColumnTypeRoleGridTests`（網羅・外す組・書き換える DDL・宣言の空振り・値の表）・`ColumnTypeRoleInMemoryRuntimeTests`・`ColumnTypeRoleAdoSqliteRuntimeTests`・`ColumnTypeRoleEfCorePostgreSqlRuntimeTests`・`GeneratedRuntime/ColumnTypeRole`。

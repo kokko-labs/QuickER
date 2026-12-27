@@ -38,6 +38,25 @@ public sealed class PostgreSqlDdlGenerator : DdlGeneratorBase
     protected override string QuoteConstraintName(string constraintName) =>
         $"\"{PgIdentifier.Escape(constraintName)}\"";
 
+    /// <inheritdoc />
+    protected override bool IsAutoNumberType(string dataType) =>
+        PostgreSqlTypeNotation.IsAutoNumber(dataType);
+
+    /// <inheritdoc />
+    protected override string BuildNullabilityClause(Column column) =>
+        PostgreSqlNewColumnNullability.Clause(column);
+
+    /// <inheritdoc />
+    protected override void AppendAfterCreateTable(StringBuilder sb, Entity entity)
+    {
+        var table = PgIdentifier.Quote(entity.TableName);
+
+        foreach (var column in entity.Columns)
+        {
+            PostgreSqlNewColumnNullability.AppendDropNotNull(sb, table, column);
+        }
+    }
+
     /// <summary>テーブル・列の説明を <c>COMMENT ON</c> 文として出力する</summary>
     /// <remarks>
     /// PostgreSQL の <c>COMMENT ON</c> は独立した文であり、対象テーブル・列が既に存在している必要がある。

@@ -217,6 +217,12 @@
   <data name="CodeGen_Info_NegativeScaleColumns" xml:space="preserve">
     <value>次の列は負のスケールを宣言しているため、データベースが値を丸めます（numeric(10,-2) は 1234 を 1200 として保存します）。これらの列には精度・スケールを生成コードへ載せません（値オブジェクトの桁数検証・[SqlColumnType] の Precision/Scale・EF Core の HasPrecision のいずれも出ません）。負のスケールは意図して書くものなので、警告ではなくお知らせとして出しています:{0}</value>
   </data>
+  <data name="CodeGen_Info_IntervalColumns" xml:space="preserve">
+    <value>次の列は PostgreSQL の interval で、TimeSpan として生成されます。TimeSpan は年と月を持てないため、年か月の成分のある値（'1 mon'・'1 year'）の行を読むと例外になります。日と時刻だけの値は、通常どおり読み書きできます。データベースは、interval day to second も含めて、これらの列に月のある値が入ることを断りません:{0}</value>
+  </data>
+  <data name="CodeGen_Info_ArrayDimensionColumns" xml:space="preserve">
+    <value>次の列は配列型で、C# では 1 次元の配列として生成されます。PostgreSQL は宣言した次元の数を守らせないため、2 次元以上の値も入り、その行を読むと例外になります。要素が C# の値型（int・DateTime など）なら、NULL の要素を含む値の行も同じです。文字列とバイト列の配列は、NULL の要素を持てます:{0}</value>
+  </data>
   <data name="CodeGen_Info_FallbackTypeColumns" xml:space="preserve">
     <value>次の列は型カタログが DB 型を認識できず、生成コードのプロパティが安全側のフォールバックとして string になっています（生成自体は失敗させないための既定値です）。意図した型かどうか確認し、違う場合は図の列の型表記を見直してください:{0}</value>
   </data>
@@ -576,6 +582,12 @@
   </data>
   <data name="CodeGen_Info_IdentityColumns" xml:space="preserve">
     <value>DB が採番する列（ID 列）を INSERT / UPDATE 対象から除外しました:{0}</value>
+  </data>
+  <data name="CodeGen_Warning_IntervalYearMonthColumns" xml:space="preserve">
+    <value>次の列は年と月だけを保存する PostgreSQL の interval で、TimeSpan として生成されます。TimeSpan は年と月を持てないため、0 でない値の行を読むと例外になり、TimeSpan の値を書き込むと、日と時刻が落ちてエラーなしに 0 が保存されます。時間の長さなら interval か interval day to second に、月数なら整数の列にしてください:{0}</value>
+  </data>
+  <data name="CodeGen_Warning_MultiDimensionalArrayColumns" xml:space="preserve">
+    <value>次の列は 2 次元以上の配列として宣言されていますが、C# では 1 次元の配列として生成されます（integer[][] は int[]）。2 次元以上の値の行を読むと例外になります。要素が C# の値型（int・DateTime など）なら、NULL の要素を含む値の行も同じです。1 次元の値だけを入れるか、jsonb で保存してください:{0}</value>
   </data>
   <data name="CodeGen_Warning_IdentityPrimaryKeyColumn" xml:space="preserve">
     <value>テーブル '{0}' の列 '{1}' は主キーで、かつ指定した値を拒む DB が採番する列（ID 列）です。生成されるリポジトリはキーをアプリ側で決めて書き込むため、DB が明示の値を受け付けない限り（例: SQL Server の IDENTITY_INSERT）行の追加は失敗します。この列は普通の列として書き込みます。</value>

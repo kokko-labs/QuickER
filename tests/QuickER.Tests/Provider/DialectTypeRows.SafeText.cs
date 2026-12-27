@@ -13,6 +13,7 @@ internal static partial class DialectTypeRows
             Catalog("catalog-safe-all-data-types", "5 方言の型カタログの全表記が安全パターンを通る")
                 .ExpectAll("ok all-safe=1"),
             .. SafeTextRealWorldRows(),
+            .. SafeTextClauseKeywordRows(),
             .. SafeTextRejectedRows(
                 "safe-unsafe",
                 "SQL を壊せる型表記は安全パターンを通らない",
@@ -76,6 +77,43 @@ internal static partial class DialectTypeRows
                     ("invisible", "int INVISIBLE"),
                     ("visible", "int VISIBLE"),
                     ("constraint", "int CONSTRAINT foo"),
+                    // 角括弧を引用した名前と読む方言（SQL Server・SQLite）では、句の後ろの配列の表記が名前になる
+                    ("references-array", "int REFERENCES[]"),
+                    ("references-sized-array", "int REFERENCES[3]"),
+                    ("default-sized-array", "int DEFAULT[3]"),
+                    ("constraint-sized-array", "int CONSTRAINT[3][3]"),
+                    ("not-null-sized-array", "integer NOT NULL[3]"),
+                    ("second-word-not-sized-array", "double precision NOT[1]"),
+                    ("second-word-clauses-between-arrays", "double precision NOT[1] NULL[1]"),
+                ]
+            ),
+            .. SafeTextRejectedRows(
+                "safe-array-size",
+                "配列の大きさは末尾の角括弧の中の ASCII の数字（10 桁まで）だけを通す",
+                [
+                    ("word", "integer[a]"),
+                    ("semicolon", "integer[3;]"),
+                    ("negative", "integer[-1]"),
+                    ("bounds", "integer[1:3]"),
+                    ("comma", "integer[3,3]"),
+                    ("unclosed", "integer[3"),
+                    ("unopened", "integer 3]"),
+                    ("second-unclosed", "integer[3]["),
+                    ("nested", "integer[[3]]"),
+                    ("full-width-digit", "integer[\uFF13]"),
+                    ("eleven-digits", "integer[12345678901]"),
+                    ("two-spaces", "integer[  3]"),
+                    ("followed-by-not-null", "integer[3] NOT NULL"),
+                    ("followed-by-word", "integer[3] unsigned"),
+                    ("followed-by-statement", "integer[3]; DROP"),
+                    ("followed-by-comment", "integer[3]--"),
+                    ("newline-inside", "integer[3\n]"),
+                    ("newline-after", "integer[3]\n"),
+                    ("leading", "[3]"),
+                    // 値リスト型の後ろには配列の表記を置けない
+                    ("after-enum", "enum('a')[3]"),
+                    ("after-enum-unsized", "enum('a')[]"),
+                    ("after-set", "set('a','b')[3]"),
                 ]
             ),
         ];
@@ -89,6 +127,76 @@ internal static partial class DialectTypeRows
         rows.Select(row =>
             SafeText($"{prefix}-{row.Id}", description, row.DataType).Expect("unsafe")
         );
+
+    /// <summary>1 語目でも 2 語目以降でも断る句の語（型の名前として読む方言が無い語）</summary>
+    /// <remarks>
+    /// 製品の一覧（<see cref="SqlTypeText.ColumnClauseKeywords"/> から <see cref="SqlTypeText.ColumnClauseKeywordsUsableAsTypeName"/> を
+    /// 除いたもの）の写し。表は静的な初期化で組むので製品を読まず、一致は
+    /// <see cref="DialectTypeTableTests.ClauseKeywords_MatchSqlTypeText"/> が 2 方向に照合する。
+    /// </remarks>
+    public static IReadOnlyList<string> ClauseOnlyKeywords =>
+        [
+            "NOT",
+            "NULL",
+            "DEFAULT",
+            "PRIMARY",
+            "REFERENCES",
+            "CHECK",
+            "COLLATE",
+            "UNIQUE",
+            "ON",
+            "AS",
+            "CONSTRAINT",
+            "INVISIBLE",
+            "VISIBLE",
+        ];
+
+    /// <summary>1 語目なら通し、2 語目以降なら断る句の語（型の名前にもなる語。製品の一覧の写し）</summary>
+    public static IReadOnlyList<string> ClauseKeywordsUsableAsTypeName =>
+        ["KEY", "GENERATED", "IDENTITY", "AUTO_INCREMENT", "AUTOINCREMENT"];
+
+    /// <summary>句の語の全部を、1 語目（素・小文字・配列の大きさつき・括弧つき・後ろに語）と 2 語目に置く行</summary>
+    /// <remarks>
+    /// 型を省ける方言（SQLite・Oracle）では、1 語目の句がそのまま制約・既定値・生成列になり、Oracle の列の変更では
+    /// 列の可視性も変わる。型の名前にもなる語は、利用者定義の型の名前か SQLite の型の名前として実在しうるので、1 語目では通す。
+    /// </remarks>
+    private static IEnumerable<DialectTypeRow> SafeTextClauseKeywordRows()
+    {
+        var words = ClauseOnlyKeywords
+            .Select(word => (Word: word, First: "unsafe"))
+            .Concat(ClauseKeywordsUsableAsTypeName.Select(word => (Word: word, First: "safe")));
+
+        foreach (var (word, first) in words)
+        {
+            var id = $"safe-clause-{word.ToLowerInvariant().Replace('_', '-')}";
+            (string Shape, string DataType)[] shapes =
+            [
+                ("alone", word),
+                ("lower-case", word.ToLowerInvariant()),
+                ("sized-array", $"{word}[3]"),
+                ("parenthesized", $"{word}(1)"),
+                ("space-parenthesized", $"{word} (a)"),
+                ("followed-by-name", $"{word} p(id)"),
+            ];
+
+            foreach (var (shape, dataType) in shapes)
+            {
+                yield return SafeText(
+                        $"{id}-first-{shape}",
+                        "型の 1 語目の句の語は、型の名前にもなる語だけを通す",
+                        dataType
+                    )
+                    .Expect(first);
+            }
+
+            yield return SafeText(
+                    $"{id}-second",
+                    "型の 2 語目の句の語は、型の名前にもなる語でも通さない",
+                    $"int {word}"
+                )
+                .Expect("unsafe");
+        }
+    }
 
     /// <summary>取込が組み立てる実在の型表記（カタログ外を含む）が通る</summary>
     private static IEnumerable<DialectTypeRow> SafeTextRealWorldRows()
@@ -130,6 +238,14 @@ internal static partial class DialectTypeRows
                     "varchar(20)[]",
                     // 多次元配列（format_type は次元を出さないが、図の型は手入力・他ツール由来でもあり得る）
                     "integer[][]",
+                    // 配列の大きさ（PostgreSQL は受け付けて無視する。format_type は返さない）
+                    "integer[3]",
+                    "integer[3][3]",
+                    "integer[][3]",
+                    "integer ARRAY[3]",
+                    "varchar(10)[3]",
+                    "integer[ 3 ]",
+                    "integer[1234567890]",
                     // PostGIS の型は括弧引数に語を取る。数値限定だと、この 1 列のせいで図全体の DDL 生成が止まる
                     "geometry",
                     "geometry(Point,4326)",

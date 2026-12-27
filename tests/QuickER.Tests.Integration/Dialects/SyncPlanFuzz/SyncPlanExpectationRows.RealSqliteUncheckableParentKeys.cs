@@ -17,11 +17,16 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// 検査できた子の表の後の検査が断られ、名指しなしに同期全体が巻き戻る。
 /// </para>
 /// <para>
-/// 親のキーは 5 種：主キー・列のインラインの UNIQUE（自動の索引）・列の COLLATE を継ぐ明示の一意の索引・索引の文に COLLATE を書いた一意の
+/// キーが DB の外の照合順序だけの親のキー：主キー・列のインラインの UNIQUE（自動の索引）・列の COLLATE を継ぐ明示の一意の索引・索引の文に COLLATE を書いた一意の
 /// 索引（列は COLLATE を持たない。SQLite はキーの照合順序が列と違う索引を外部キーの親のキーに使えず、検査は foreign key mismatch で断られる）・
 /// 対照（接続にある照合順序 NOCASE の主キー＝事実にならない）。明示の一意の索引は取込が一意制約として取り込まないので、図の上では候補キーを
 /// 証明できない（<c>ForeignKeyNotOnCandidateKey</c>）。sql のある索引のキーが使えない照合順序なので、ほかの表の作り直しを止めて名指しする
 /// （<c>TableRebuildBlockedByExternalDefinition</c>）。
+/// </para>
+/// <para>
+/// 使えるキーと並ぶ親のキー：同じ列に、使えるキー（主キー・rowid の別名の主キー・WITHOUT ROWID の主キー・UNIQUE 制約・一意の索引・複合の主キー）と
+/// DB の外の照合順序の索引の両方がある形。SQLite は使えるキーで検査できるので、外部キーは外さない。逆に、キーが NOCASE（接続にある照合順序でも、
+/// 列の既定と違う）だけの形・使えない 2 つの索引が並ぶ形・列でなく制約に照合順序を書いた形は、使えるキーが無いので外して名指しする。
 /// </para>
 /// <para>
 /// 子の側は 3 種：外部キーの無い既存の表 ec_plain への外部キーの追加（SQLite は子の表を作り直す）・外部キーつきの表 ec_new の追加（規則は
@@ -50,13 +55,31 @@ internal static partial class SyncPlanExpectationRows
     private const string SqliteUncheckableParentKeyOnly =
         "取込の事実 UncheckableParentKeys を埋めるのは SQLite の取込だけ（DB の外で登録した照合順序を親のキーに使い、実行器が子の表ごとに外部キーを検査する方言）。ほかの方言の取込は空で、規則は何も外さない（網の行 plan-uncheckable-parent-key-excluded-table-frees-default-pk-name が事実を入れて 5 方言で照らす）";
 
-    /// <summary>親のキー 5 種 × 子の側 3 種の格子と、外した表を前提にする項目の行・親の表を作り直す行</summary>
+    /// <summary>親のキーの形 × 子の側 3 種の格子と、複合の親のキーの行・外した表を前提にする項目の行・親の表を作り直す行</summary>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
     > RealSqliteForeignKeyToExternalCollationParentRows()
     {
         var collation = SqliteSyncPlanFuzzDialect.TestCollation;
-        (string Kind, string Description, string ParentSql, string? Detail)[] keys =
+        // 索引の文に照合順序を書いた、列 code の明示の一意の索引（使えるキーと並べる形が共有する）
+        var externalIndexSql =
+            "CREATE UNIQUE INDEX \"ux_ec_parent_code\" ON \"ec_parent\" (\"code\" COLLATE "
+            + collation
+            + ");";
+        var blockedByIndex = "INDEX ux_ec_parent_code ON ec_parent COLLATE " + collation;
+        const string textRowsSql =
+            "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');";
+        const string idColumnSql = "CREATE TABLE \"ec_parent\" (\"id\" INTEGER NOT NULL, ";
+        const string idPrimaryKeySql = ", CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\")";
+
+        // Detail は外して名指しするキー（null なら検査できる＝外さない）、BlockedBy は子の表の作り直しを止める物（null なら止めない）
+        (
+            string Kind,
+            string Description,
+            string ParentSql,
+            string? Detail,
+            string? BlockedBy
+        )[] keys =
         [
             (
                 "pk",
@@ -65,7 +88,8 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + " NOT NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
                     + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
-                "PRIMARY KEY (code) COLLATE " + collation
+                "PRIMARY KEY (code) COLLATE " + collation,
+                null
             ),
             (
                 "inline-unique",
@@ -74,7 +98,8 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + " NULL UNIQUE, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\"));"
                     + "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');",
-                "UNIQUE (code) COLLATE " + collation
+                "UNIQUE (code) COLLATE " + collation,
+                null
             ),
             (
                 "unique-index",
@@ -84,7 +109,8 @@ internal static partial class SyncPlanExpectationRows
                     + " NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\"));"
                     + "CREATE UNIQUE INDEX \"ux_ec_parent_code\" ON \"ec_parent\" (\"code\");"
                     + "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');",
-                "INDEX ux_ec_parent_code COLLATE " + collation
+                "INDEX ux_ec_parent_code COLLATE " + collation,
+                blockedByIndex
             ),
             (
                 "index-collate",
@@ -94,14 +120,143 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + ");"
                     + "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');",
-                "INDEX ux_ec_parent_code COLLATE " + collation
+                "INDEX ux_ec_parent_code COLLATE " + collation,
+                blockedByIndex
             ),
             (
                 "control-nocase",
                 "接続にある照合順序 NOCASE の親の主キー（対照）",
                 "CREATE TABLE \"ec_parent\" (\"code\" TEXT COLLATE NOCASE NOT NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
                     + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
+                null,
                 null
+            ),
+            // 同じ列に、検査に使えるキーと DB の外の照合順序の索引が両方ある（SQLite は使えるキーで検査する。索引は子の表の作り直しだけを止める）
+            (
+                "pk-and-external-index",
+                "主キーと DB の外の照合順序の一意の索引が同じ列にある親",
+                "CREATE TABLE \"ec_parent\" (\"code\" TEXT NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
+                    + externalIndexSql
+                    + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
+                null,
+                blockedByIndex
+            ),
+            (
+                "rowid-pk-and-external-index",
+                "整数の主キーと DB の外の照合順序の一意の索引が同じ列にある親",
+                "CREATE TABLE \"ec_parent\" (\"code\" INTEGER NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
+                    + externalIndexSql
+                    + "INSERT INTO \"ec_parent\" (\"code\") VALUES (1), (2);",
+                null,
+                blockedByIndex
+            ),
+            (
+                "without-rowid-pk-and-external-index",
+                "WITHOUT ROWID の主キーと DB の外の照合順序の一意の索引が同じ列にある親",
+                "CREATE TABLE \"ec_parent\" (\"code\" TEXT NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\")) WITHOUT ROWID;"
+                    + externalIndexSql
+                    + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
+                null,
+                blockedByIndex
+            ),
+            (
+                "unique-constraint-and-external-index",
+                "一意制約と DB の外の照合順序の一意の索引が同じ列にある親",
+                idColumnSql
+                    + "\"code\" TEXT NULL"
+                    + idPrimaryKeySql
+                    + ", CONSTRAINT \"UQ_ec_parent_code\" UNIQUE (\"code\"));"
+                    + externalIndexSql
+                    + textRowsSql,
+                null,
+                blockedByIndex
+            ),
+            (
+                "unique-index-and-external-index",
+                "検査に使える明示の一意の索引と DB の外の照合順序の一意の索引が同じ列にある親",
+                idColumnSql
+                    + "\"code\" TEXT NULL"
+                    + idPrimaryKeySql
+                    + ");"
+                    + "CREATE UNIQUE INDEX \"ux_ec_parent_code_plain\" ON \"ec_parent\" (\"code\");"
+                    + externalIndexSql
+                    + textRowsSql,
+                null,
+                blockedByIndex
+            ),
+            // 列の既定の照合順序が組み込みのもので、索引も列の既定と同じなら使える（既定が BINARY でなくてもよい）
+            (
+                "nocase-unique-and-external-index",
+                "照合順序 NOCASE の列の一意制約と DB の外の照合順序の一意の索引が同じ列にある親",
+                idColumnSql
+                    + "\"code\" TEXT COLLATE NOCASE NULL"
+                    + idPrimaryKeySql
+                    + ", CONSTRAINT \"UQ_ec_parent_code\" UNIQUE (\"code\"));"
+                    + externalIndexSql
+                    + textRowsSql,
+                null,
+                blockedByIndex
+            ),
+            // 整数の主キーは索引を持たず、列に書いた照合順序を検査が読まない
+            (
+                "rowid-pk-with-external-collation",
+                "DB の外の照合順序を書いた整数の主キーの親",
+                "CREATE TABLE \"ec_parent\" (\"code\" INTEGER COLLATE "
+                    + collation
+                    + " NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
+                    + "INSERT INTO \"ec_parent\" (\"code\") VALUES (1), (2);",
+                null,
+                null
+            ),
+            // どの照合順序も接続にあるが、列の既定と違うキーは外部キーの親のキーにならない（foreign key mismatch）
+            (
+                "nocase-only-unique",
+                "列の既定と違う組み込みの照合順序の一意制約だけの親",
+                idColumnSql
+                    + "\"code\" TEXT NULL"
+                    + idPrimaryKeySql
+                    + ", CONSTRAINT \"UQ_ec_parent_code\" UNIQUE (\"code\" COLLATE NOCASE));"
+                    + textRowsSql,
+                "UNIQUE (code) COLLATE NOCASE",
+                null
+            ),
+            (
+                "external-pk-and-nocase-index",
+                "DB の外の照合順序の列の主キーと組み込みの照合順序の一意の索引が同じ列にある親",
+                "CREATE TABLE \"ec_parent\" (\"code\" TEXT COLLATE "
+                    + collation
+                    + " NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
+                    + "CREATE UNIQUE INDEX \"ux_ec_parent_code_nocase\" ON \"ec_parent\" (\"code\" COLLATE NOCASE);"
+                    + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
+                "PRIMARY KEY (code) COLLATE " + collation,
+                null
+            ),
+            (
+                "nocase-index-and-external-index",
+                "列の既定と違う組み込みの照合順序の一意の索引と DB の外の照合順序の一意の索引だけの親",
+                idColumnSql
+                    + "\"code\" TEXT NULL"
+                    + idPrimaryKeySql
+                    + ");"
+                    + "CREATE UNIQUE INDEX \"ux_ec_parent_code_nocase\" ON \"ec_parent\" (\"code\" COLLATE NOCASE);"
+                    + externalIndexSql
+                    + textRowsSql,
+                "INDEX ux_ec_parent_code COLLATE " + collation,
+                blockedByIndex
+            ),
+            // 表の制約に直に書いた照合順序は、親のキーに使えず、ほかの表の作り直しも止める
+            (
+                "constraint-collate",
+                "表の一意制約に DB の外の照合順序を書いた親",
+                idColumnSql
+                    + "\"code\" TEXT NULL"
+                    + idPrimaryKeySql
+                    + ", CONSTRAINT \"UQ_ec_parent_code\" UNIQUE (\"code\" COLLATE "
+                    + collation
+                    + "));"
+                    + textRowsSql,
+                "UNIQUE (code) COLLATE " + collation,
+                "UNIQUE (code) ON ec_parent COLLATE " + collation
             ),
         ];
         const string otherSql =
@@ -129,12 +284,15 @@ internal static partial class SyncPlanExpectationRows
         foreach (var key in keys)
         {
             var uncheckable = key.Detail is not null;
-            var blocksOtherRebuilds = key.Kind is "unique-index" or "index-collate";
-            var blockedBy = "INDEX ux_ec_parent_code ON ec_parent COLLATE " + collation;
+            var blocksOtherRebuilds = key.BlockedBy is not null;
+            // 子の値は親にある値（整数の主キーの親は 1 と 2）
+            var children = key.Kind.StartsWith("rowid-pk", System.StringComparison.Ordinal)
+                ? childrenSql.Replace("'a'", "'1'").Replace("'b'", "'2'")
+                : childrenSql;
 
             RealStage Stage(RealStage r) =>
                 r.LiveSql(otherSql)
-                    .RawSetup(key.ParentSql + childrenSql)
+                    .RawSetup(key.ParentSql + children)
                     .Query("plain-fk", ForeignKeysOf("ec_plain"))
                     .Query("child-fk", ForeignKeysOf("ec_child"))
                     .Query("new-fk", ForeignKeysOf("ec_new"));
@@ -143,16 +301,17 @@ internal static partial class SyncPlanExpectationRows
             yield return Row(
                     $"realdb-fk-to-external-collation-parent-{key.Kind}-existing-child-add-fk-"
                         + (
-                            !uncheckable ? "commits"
-                            : blocksOtherRebuilds ? "is-blocked-by-index"
-                            : "is-excluded-and-named"
+                            blocksOtherRebuilds ? "is-blocked-by-index"
+                            : uncheckable ? "is-excluded-and-named"
+                            : "commits"
                         ),
                     $"[Integration] SQLite 同期: {key.Description}への外部キーを外部キーの無い既存の表へ足す"
                         + (
-                            !uncheckable ? "と、同期はその外部キーを作ってコミットする"
-                            : blocksOtherRebuilds
+                            blocksOtherRebuilds
                                 ? "子の表の作り直しは、親の索引が止めて名指しし、無関係な列の追加はコミットする"
-                            : "外部キーの追加は、外して名指しし、無関係な列の追加はコミットする"
+                            : uncheckable
+                                ? "外部キーの追加は、外して名指しし、無関係な列の追加はコミットする"
+                            : "と、同期はその外部キーを作ってコミットする"
                         ),
                     DialectNames.Sqlite
                 )
@@ -169,7 +328,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Outcome.Exact("committed");
                             e.After.Single("col ec_other.memo *");
 
-                            if (!uncheckable)
+                            if (!uncheckable && !blocksOtherRebuilds)
                             {
                                 e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
                                 e.Excluded.Empty();
@@ -182,7 +341,7 @@ internal static partial class SyncPlanExpectationRows
                                 // 子の表の作り直しは規則の表で前の作り直しを止める物の規則が外すので、外部キーの規則は重ねて名指ししない
                                 e.Warnings.Exact(
                                     "TableRebuildBlockedByExternalDefinition(ec_plain): "
-                                        + blockedBy
+                                        + key.BlockedBy
                                 );
                             }
                             else
@@ -282,7 +441,7 @@ internal static partial class SyncPlanExpectationRows
                             {
                                 e.Warnings.Exact(
                                     "TableRebuildBlockedByExternalDefinition(ec_child): "
-                                        + blockedBy
+                                        + key.BlockedBy
                                 );
                                 e.Excluded.Exact("AddForeignKey *");
                                 e.Probe("child-fk").Exact("code>ec_parent.code");
@@ -456,5 +615,83 @@ internal static partial class SyncPlanExpectationRows
                     })
             )
             .Tagged(UncheckableParentKeyLedger());
+
+        // 複合の親のキー：1 列でも使えなければ検査できず、別の並びでも全部の列が使えるキーがあれば検査できる
+        (string Kind, string Description, string KeySql, string? Detail)[] composites =
+        [
+            (
+                "one-external-column",
+                "1 列だけ DB の外の照合順序の複合の主キー",
+                "\"b\" TEXT COLLATE "
+                    + collation
+                    + " NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"a\", \"b\"));",
+                "PRIMARY KEY (a, b) COLLATE " + collation
+            ),
+            (
+                "usable-key-and-external-index",
+                "複合の主キーと、列の並びの違う DB の外の照合順序の一意の索引がある親",
+                "\"b\" TEXT NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"a\", \"b\"));"
+                    + "CREATE UNIQUE INDEX \"ux_ec_parent_ba\" ON \"ec_parent\" (\"b\" COLLATE "
+                    + collation
+                    + ", \"a\");",
+                null
+            ),
+        ];
+
+        foreach (var (kind, description, keySql, detail) in composites)
+        {
+            yield return Row(
+                    $"realdb-fk-to-external-collation-parent-composite-{kind}-added-table-with-fk-"
+                        + (detail is null ? "commits" : "is-excluded-and-named"),
+                    $"[Integration] SQLite 同期: {description}への複合の外部キーを持つ表を足す"
+                        + (
+                            detail is null
+                                ? "と、同期はその表と外部キーを作ってコミットする"
+                                : "と、表の追加を外して名指しする"
+                        ),
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s =>
+                {
+                    AddUnrelatedColumn(s);
+                    s.Table(
+                        "ec_new",
+                        ExpectationSchema.Pk("id", "INTEGER"),
+                        ExpectationSchema.Nullable("a", "TEXT"),
+                        ExpectationSchema.Nullable("b", "TEXT")
+                    );
+                    s.Fk("ec_parent", "ec_new", "fk_ec_new_parent", ("a", "a"), ("b", "b"));
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(otherSql)
+                        .RawSetup(
+                            "CREATE TABLE \"ec_parent\" (\"a\" TEXT NOT NULL, "
+                                + keySql
+                                + "INSERT INTO \"ec_parent\" (\"a\", \"b\") VALUES ('a', 'b');"
+                        )
+                        .Query("new-fk", ForeignKeysOf("ec_new"))
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.After.Single("col ec_other.memo *");
+
+                            if (detail is null)
+                            {
+                                e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
+                                e.Excluded.Empty();
+                                e.Probe("new-fk").Exact("a>ec_parent.a", "b>ec_parent.b");
+                                return;
+                            }
+
+                            e.Warnings.Contains(
+                                $"ForeignKeyToUncheckableParentKey(ec_new): fk_ec_new_parent (ec_parent: {detail})"
+                            );
+                            e.Excluded.Exact("AddTable ec_new", "AddForeignKey *");
+                            e.After.Absent("table ec_new");
+                        })
+                )
+                .Tagged(UncheckableParentKeyLedger());
+        }
     }
 }

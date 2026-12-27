@@ -30,7 +30,16 @@ public class PostgreSqlSyncScriptBuilderTests
     [InlineData("timestamp(6)", "date")]
     [InlineData("geometry(Point,4326)", "integer")]
     [InlineData(null, "integer")]
-    public void AlterColumn_AddsUsingOnlyAcrossTypeFamilies(string? oldType, string newType)
+    // 採番の略記は型の名前でないので、DB が作る整数の型で書く
+    [InlineData("bigint", "serial", "integer")]
+    [InlineData("integer", "BIGSERIAL", "bigint")]
+    [InlineData("varchar(10)", "serial", "integer USING \"code\"::integer")]
+    [InlineData("varchar(10)", "int4", "int4 USING \"code\"::int4")]
+    public void AlterColumn_AddsUsingOnlyAcrossTypeFamilies(
+        string? oldType,
+        string newType,
+        string? written = null
+    )
     {
         var sql = Build(
             new SchemaDiffItem
@@ -56,7 +65,8 @@ public class PostgreSqlSyncScriptBuilderTests
             }
         );
 
-        sql.Should().Contain($"ALTER TABLE \"customer\" ALTER COLUMN \"code\" TYPE {newType};");
+        sql.Should()
+            .Contain($"ALTER TABLE \"customer\" ALTER COLUMN \"code\" TYPE {written ?? newType};");
     }
 
     /// <summary>
@@ -71,6 +81,8 @@ public class PostgreSqlSyncScriptBuilderTests
     [InlineData("national  character (10)", true)]
     [InlineData("character  varying(20)[]", true)]
     [InlineData("nchar[]", true)]
+    [InlineData("varchar array", true)]
+    [InlineData("varchar(20) ARRAY[3]", true)]
     [InlineData("bpchar", true)]
     [InlineData("integer", false)]
     [InlineData("float(24)", false)]

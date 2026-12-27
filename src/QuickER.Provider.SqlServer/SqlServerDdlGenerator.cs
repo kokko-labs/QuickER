@@ -34,6 +34,9 @@ public sealed class SqlServerDdlGenerator : DdlGeneratorBase
     protected override string QuoteSimpleName(string name) => SqlIdentifier.BracketSimple(name);
 
     /// <inheritdoc />
+    protected override bool IsAutoNumberType(string dataType) => false;
+
+    /// <inheritdoc />
     protected override string QuoteConstraintName(string constraintName) =>
         $"[{SqlIdentifier.Escape(constraintName)}]";
 

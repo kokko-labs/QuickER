@@ -23,6 +23,7 @@ public class IdentityColumnCommentTests
                 DataType = "int",
                 IsIdentity = true,
             },
+            numberedByType: false,
             DialectNames.Oracle,
             UnsupportedFeature.Sync
         );

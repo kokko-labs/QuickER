@@ -162,6 +162,12 @@ namespace QuickER.Cli.Resources {
             }
         }
 
+        public static string Cli_DdlDialectSwitchAutoNumberLost {
+            get {
+                return ResourceManager.GetString("Cli_DdlDialectSwitchAutoNumberLost", resourceCulture);
+            }
+        }
+
         public static string Cli_DdlDiagramTargetDbmsUnsupported {
             get {
                 return ResourceManager.GetString("Cli_DdlDiagramTargetDbmsUnsupported", resourceCulture);

@@ -14324,6 +14324,9 @@ internal static class BranchAxisLedgerEntries
                             "index",
                             Expect(
                                 "realdb-fk-to-external-collation-parent-unique-index-added-table-with-fk-is-excluded-and-named"
+                            ),
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-unique-index-and-external-index-added-table-with-fk-commits"
                             )
                         ),
                     ],
@@ -14487,12 +14490,21 @@ internal static class BranchAxisLedgerEntries
                             "primary-key",
                             Expect(
                                 "realdb-fk-to-external-collation-parent-pk-existing-child-add-fk-is-excluded-and-named"
+                            ),
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-and-external-index-added-table-with-fk-commits"
+                            ),
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-rowid-pk-and-external-index-added-table-with-fk-commits"
                             )
                         ),
                         InWith(
                             "unique",
                             Expect(
                                 "realdb-fk-to-external-collation-parent-inline-unique-added-table-with-fk-is-excluded-and-named"
+                            ),
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-nocase-only-unique-added-table-with-fk-is-excluded-and-named"
                             )
                         ),
                         InWith(
@@ -14512,7 +14524,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                         .. OutEach(
                             Accept(
-                                    "組み込みの照合順序（NOCASE・RTRIM）は実行器の接続にあるので事実にならない（対照の行 realdb-fk-to-external-collation-parent-control-nocase-*）。UPSERT の的の COLLATE は親のキーに効かない"
+                                    "キーが使えるかは、照合順序が列の既定と同じで実行器の接続にあるかだけで決まり、NOCASE と RTRIM で分岐しない（列の既定と同じ NOCASE は行 realdb-fk-to-external-collation-parent-control-nocase-*、列の既定と違う NOCASE は行 realdb-fk-to-external-collation-parent-nocase-only-unique-*）。UPSERT の的の COLLATE は親のキーに効かない"
                                 )
                                 .Within(SqliteWholeScope),
                             "rtrim",
@@ -14525,10 +14537,31 @@ internal static class BranchAxisLedgerEntries
                     "事実は取り込んだ表の一意の索引だけから作り、取込警告を読まない。取込が捨てた表は図に無く、外部キーの親にならない",
                     SqliteWholeScope
                 ),
-                AxisAnswer.Irrelevant(
+                AxisAnswer.Cross(
                     "table-option",
-                    "事実と規則は表のオプションを読まない（STRICT・WITHOUT ROWID の表も一意の索引のキーの照合順序で決まる）",
-                    SqliteWholeScope
+                    [
+                        InWith(
+                            "none",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-pk-and-external-index-added-table-with-fk-commits"
+                            )
+                        ),
+                        InWith(
+                            "without-rowid",
+                            Expect(
+                                "realdb-fk-to-external-collation-parent-without-rowid-pk-and-external-index-added-table-with-fk-commits"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "strict",
+                            Accept(
+                                    "STRICT は列に入る値の型だけを変え、一意の索引とキーの照合順序を変えない（rowid 表と同じ腕）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
                 ),
                 AxisAnswer.Cross(
                     "existing-problem",
@@ -14563,6 +14596,328 @@ internal static class BranchAxisLedgerEntries
                     "table-option-statement",
                     "事実と規則は表のオプションとその文を読まない",
                     SqliteWholeScope
+                )
+            ),
+            SqliteAnswerOnly(
+                "m7-tb1-constraint-collation",
+                "7b2-TB1：表の主キー・一意制約の列の並びに直に書いた DB の外の照合順序（自動の索引で、索引の文を持たない）は、表の名前の変更が読み直して断るのに、作り直しを止める物に数えず、無関係な表の作り直しが名指しなしに同期全体を巻き戻した。原文の表をメモリの DB へ置き、照合順序を外してから名前の変更が断られる表を止める物に数える（列だけに書いた照合順序は数えない）。WITHOUT ROWID の表の主キーは、その表自身の作り直しも断られる",
+                AxisAnswer.Cross(
+                    "object-kind",
+                    [
+                        InWith(
+                            "table",
+                            Expect(
+                                "realdb-external-collation-in-unique-other-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-unique-with-external-check-other-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-check-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "view",
+                            Expect(
+                                "realdb-external-collation-in-view-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "trigger",
+                            Expect(
+                                "realdb-external-collation-in-trigger-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "partial-index",
+                            Expect(
+                                "realdb-external-collation-in-partial-index-condition-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "generated-column",
+                            Expect(
+                                "realdb-external-collation-in-generated-column-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "索引の文を持つ索引の列の照合順序は、もとからある索引の側の判定が集める（行 realdb-external-*）。この項目の腕は索引の文を持たない自動の索引だけを見る"
+                                )
+                                .Within(SqliteWholeScope),
+                            "index",
+                            "expression-index"
+                        ),
+                        Out(
+                            "upsert-target",
+                            Accept(
+                                    "UPSERT の的はトリガーの原文の中の句で、名前の変更の読み直しはトリガーの本文の照合順序を見ない（trigger の水準と同じ）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "copyability",
+                    [
+                        InWith(
+                            "copyable",
+                            Expect(
+                                "realdb-external-collation-in-integer-primary-key-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "column-collation",
+                            Expect(
+                                "realdb-external-collation-in-column-only-other-table-rebuild-is-not-named"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-column-inherited-by-unique-other-table-rebuild-is-not-named"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-column-and-unique-other-table-rebuild-is-excluded"
+                            )
+                        ),
+                        InWith(
+                            "check-function",
+                            Expect(
+                                "realdb-external-collation-in-unique-with-external-check-other-table-rebuild-is-excluded"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "stored-generated-function",
+                            Accept(
+                                    "原文の表を置けないときの扱いは置けない理由を読まない（DB の外の関数の CHECK の水準と同じ腕）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                        Out(
+                            "index-collation",
+                            Accept(
+                                    "索引の文に書いた照合順序は、もとからある索引の側の判定が集める（行 realdb-external-*）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "name-form",
+                    [
+                        InWith(
+                            "plain",
+                            Expect(
+                                "realdb-external-collation-in-unique-other-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-unique-of-table-outside-diagram-other-table-rebuild-is-excluded"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "取り込まなかった表（捨てた双子・前後に空白のある表）の物は、もとからある索引の側と同じ所で取り込んだ表ごとの物へ広げる（図に入らない表の水準が照らす）。表は綴りのまま引く"
+                                )
+                                .Within(SqliteWholeScope),
+                            "padded",
+                            "case-twin",
+                            "non-ascii",
+                            "non-ascii-case-twin-object-name"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "reference-form",
+                    "止める物は表の制約の照合順序だけで決め、依存の物が列を名前で読み書きするか位置で読み書きするかで分岐しない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "change",
+                    [
+                        InWith(
+                            "type-change-other-column",
+                            Expect(
+                                "realdb-external-collation-in-unique-other-table-rebuild-is-excluded"
+                            )
+                        ),
+                        InWith(
+                            "add-column",
+                            Expect(
+                                "realdb-schema-text-constraint-collation-attach-new-file-is-not-run"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "作り直しを止める物はどの作り直しも同じに止め、作り直さない変更は止めない（変更の種類で分岐しない）"
+                                )
+                                .Within(SqliteWholeScope),
+                            "reorder-columns",
+                            "rename-middle-column",
+                            "rename-last-column",
+                            "drop-read-column",
+                            "drop-other-column",
+                            "drop-table",
+                            "compensating-across-tables"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "timing",
+                    In("existing-before-sync"),
+                    [
+                        .. OutEach(
+                            Accept("作り直しを止める物は取込の時点の DB の物から作る")
+                                .Within(SqliteWholeScope),
+                            "made-by-same-sync",
+                            "dropped-in-same-sync"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "trailing-statement",
+                    [
+                        InWith(
+                            "none",
+                            Expect(
+                                "realdb-external-collation-in-unique-other-table-rebuild-is-excluded"
+                            )
+                        ),
+                        InWith(
+                            "attach",
+                            Expect(
+                                "realdb-schema-text-constraint-collation-attach-new-file-is-not-run"
+                            ),
+                            Expect(
+                                "realdb-schema-text-constraint-collation-attach-existing-database-and-commit-is-not-run"
+                            )
+                        ),
+                        InWith(
+                            "vacuum-into",
+                            Expect("realdb-schema-text-constraint-collation-vacuum-into-is-not-run")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "原文を流す前の判定は 1 つの CREATE 文かだけを見て、足した文の種類で分岐しない（文の種類は項目 4xs1 の行が照らす）"
+                                )
+                                .Within(SqliteWholeScope),
+                            "write-other-table",
+                            "pragma",
+                            "open-comment"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "key-collation",
+                    [
+                        InWith(
+                            "primary-key",
+                            Expect(
+                                "realdb-external-collation-in-primary-key-other-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-integer-primary-key-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "unique",
+                            Expect(
+                                "realdb-external-collation-in-unique-other-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-composite-unique-other-table-rebuild-is-excluded"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept("一意の索引は索引の文を持ち、もとからある索引の側の判定が集める")
+                                .Within(SqliteWholeScope),
+                            "unique-index",
+                            "partial-unique-index"
+                        ),
+                        .. OutEach(
+                            Accept(
+                                    "組み込みの照合順序は実行器の接続にあるので、名前の変更の読み直しが断らない。UPSERT の的の COLLATE は表の制約でない"
+                                )
+                                .Within(SqliteWholeScope),
+                            "rtrim",
+                            "without-target-collate"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "import-discard",
+                    "作り直しを止める物は取込警告と別の入力で、取込が捨てた物の水準で集め方が変わらない（両方を持つ表は規則の表の順で取込が捨てた物が名指しする）",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "table-option",
+                    [
+                        InWith(
+                            "none",
+                            Expect(
+                                "realdb-external-collation-in-primary-key-own-table-rebuild-is-not-named"
+                            )
+                        ),
+                        InWith(
+                            "without-rowid",
+                            Expect(
+                                "realdb-external-collation-in-without-rowid-primary-key-own-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-column-inherited-by-without-rowid-primary-key-other-table-rebuild-is-not-named"
+                            )
+                        ),
+                    ],
+                    [
+                        Out(
+                            "strict",
+                            Accept(
+                                    "STRICT は列に入る値の型だけを変え、行の読み方と制約の照合順序を変えない（rowid 表と同じ腕）"
+                                )
+                                .Within(SqliteWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "existing-problem",
+                    "止める物の判定は行を持たない写しの表で行い、行のデータ・外部キーの違反・前から読めないビューを読まない",
+                    SqliteWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "table-option-statement",
+                    [
+                        InWith(
+                            "without-rowid-rebuild",
+                            Expect(
+                                "realdb-external-collation-in-without-rowid-primary-key-own-table-rebuild-is-excluded"
+                            ),
+                            Expect(
+                                "realdb-external-collation-in-column-inherited-by-without-rowid-primary-key-own-table-rebuild-is-excluded"
+                            )
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "止める物は作り直しだけを止め、列の追加と依存の物の判定は読まない。STRICT の表の作り直しは rowid 表と同じ腕"
+                                )
+                                .Within(SqliteWholeScope),
+                            "strict-rebuild",
+                            "strict-add-column",
+                            "strict-dependents",
+                            "without-rowid-add-column",
+                            "without-rowid-dependents"
+                        ),
+                    ]
                 )
             ),
             SqliteAnswerOnly(

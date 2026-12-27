@@ -975,6 +975,12 @@
   <data name="TypeConversion_IdentityMarkLine" xml:space="preserve">
     <value>・{0}.{1}</value>
   </data>
+  <data name="TypeConversion_AutoNumberLostHeader" xml:space="preserve">
+    <value>自動採番が無くなる列（serial は列と採番をまとめて作る綴りです。{0} へは列の型だけを変換するので、行を挿入するときに値を渡す必要があります）:</value>
+  </data>
+  <data name="TypeConversion_AutoNumberLostLine" xml:space="preserve">
+    <value>・{0}.{1} ({2} → {3})</value>
+  </data>
   <data name="TypeConversion_NameLimitHeader" xml:space="preserve">
     <value>{0} が受け付けない名前（変更するまで、DDL の生成と同期は止まります）:</value>
   </data>

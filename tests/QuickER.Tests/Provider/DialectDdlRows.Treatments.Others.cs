@@ -709,6 +709,203 @@ internal static partial class DialectDdlRows
                 .TrDuplicateUniquesExpect(sync: true),
         ];
 
+    /// <summary>採番の略記（PostgreSQL の <c>serial</c> の 3 綴り）の列を、図の NULL 許容のとおりに作る行（DDL・表の追加・列の追加）</summary>
+    /// <remarks>
+    /// 略記は NOT NULL を兼ね、PostgreSQL は <c>serial NULL</c> を断る。NULL 許容の列は句を書かずに作り、作った直後に <c>DROP NOT NULL</c> を流す
+    /// （表の後ろで足す一意制約・外部キーより前）。NOT NULL の列と主キーの列は、句を書いて作るだけにする。
+    /// </remarks>
+    private static IEnumerable<DialectDdlRow> SerialColumnRows()
+    {
+        foreach (var spelled in new[] { "smallserial", "serial", "bigserial" })
+        {
+            yield return DialectDdlRow
+                .Ddl(
+                    $"ddl-postgresql-{spelled}-nullability",
+                    $"DDL: NULL 許容の {spelled} の列は句を書かずに作り、表を作った直後に NOT NULL を外す",
+                    E.Type,
+                    F.StatementShape,
+                    _ => SerialTables(spelled)
+                )
+                .Expect(Pg, e => SerialTableExpect(e, "", "\"s\"", spelled));
+
+            yield return DialectDdlRow
+                .SyncItems(
+                    $"sync-add-table-postgresql-{spelled}-nullability",
+                    $"同期: 表の追加も、NULL 許容の {spelled} の列は句を書かずに作り、表を作った直後に NOT NULL を外す",
+                    P.SyncAddTable,
+                    E.Type,
+                    F.StatementShape,
+                    _ =>
+                    {
+                        var diagram = SerialTables(spelled);
+
+                        return new DdlSyncItems(
+                            [
+                                .. diagram.Entities.Select(entity => new SchemaDiffItem
+                                {
+                                    Kind = SchemaDiffKind.AddTable,
+                                    TableName = entity.TableName,
+                                    Entity = entity,
+                                    IsSelected = true,
+                                }),
+                            ],
+                            null,
+                            new SyncPlanContext()
+                        );
+                    }
+                )
+                .Expect(Pg, e => SerialTableExpect(e, "public.", "\"public\".\"s\"", spelled));
+
+            yield return DialectDdlRow
+                .SyncItems(
+                    $"sync-add-column-postgresql-{spelled}-nullability",
+                    $"同期: 列の追加も、NULL 許容の {spelled} の列は句を書かずに足し、足した直後に NOT NULL を外す",
+                    P.SyncAddColumn,
+                    E.Type,
+                    F.StatementShape,
+                    _ => new DdlSyncItems([
+                        CvAddColumn("s", Col("a", spelled)),
+                        CvAddColumn("s", Col("b", spelled, nullable: false)),
+                    ])
+                )
+                .Expect(
+                    Pg,
+                    e =>
+                        e.Sequence(
+                                O.Text,
+                                $"ALTER TABLE \"public\".\"s\" ADD COLUMN \"a\" {spelled};",
+                                "ALTER TABLE \"public\".\"s\" ALTER COLUMN \"a\" DROP NOT NULL;"
+                            )
+                            .Text(
+                                $"ALTER TABLE \"public\".\"s\" ADD COLUMN \"b\" {spelled} NOT NULL;"
+                            )
+                            .NoText("*\"b\" DROP NOT NULL*", $"*{spelled} NULL*")
+                );
+        }
+    }
+
+    /// <summary>採番列の印（<see cref="Column.IsIdentity"/>）を持つ列のうち、採番の略記の列には注記を出さない行（DDL・表の追加・列の追加）</summary>
+    /// <remarks>
+    /// 略記の列は DB が採番するので、注記のとおり採番の指定を足すと PostgreSQL が断る（42601）。隣に置いた、同じ印を持つ
+    /// <c>integer</c> の列には今までどおり出る。
+    /// </remarks>
+    private static IEnumerable<DialectDdlRow> SerialIdentityNoteRows()
+    {
+        foreach (var spelled in new[] { "smallserial", "serial", "bigserial" })
+        {
+            yield return DialectDdlRow
+                .Ddl(
+                    $"ddl-postgresql-{spelled}-has-no-identity-note",
+                    $"DDL: 採番列の印を持つ {spelled} の列に採番の注記を出さず、隣の integer の列には出す",
+                    E.Identity,
+                    F.Note,
+                    _ => Diagram(Table("s", MarkedColumns(spelled)))
+                )
+                .Expect(Pg, e => OnlyPlainColumnIsNoted(e, spelled));
+
+            yield return DialectDdlRow
+                .SyncItems(
+                    $"sync-add-table-postgresql-{spelled}-has-no-identity-note",
+                    $"同期: 表の追加も、採番列の印を持つ {spelled} の列に採番の注記を出さず、隣の integer の列には出す",
+                    P.SyncAddTable,
+                    E.Identity,
+                    F.Note,
+                    _ => new DdlSyncItems(
+                        [
+                            new SchemaDiffItem
+                            {
+                                Kind = SchemaDiffKind.AddTable,
+                                TableName = "s",
+                                Entity = Table("s", MarkedColumns(spelled)),
+                                IsSelected = true,
+                            },
+                        ],
+                        null,
+                        new SyncPlanContext()
+                    )
+                )
+                .Expect(Pg, e => OnlyPlainColumnIsNoted(e, spelled));
+
+            yield return DialectDdlRow
+                .SyncItems(
+                    $"sync-add-column-postgresql-{spelled}-has-no-identity-note",
+                    $"同期: 列の追加も、採番列の印を持つ {spelled} の列に採番の注記を出さず、隣の integer の列には出す",
+                    P.SyncAddColumn,
+                    E.Identity,
+                    F.Note,
+                    _ => new DdlSyncItems([
+                        .. MarkedColumns(spelled).Select(column => CvAddColumn("s", column)),
+                    ])
+                )
+                .Expect(Pg, e => OnlyPlainColumnIsNoted(e, spelled));
+        }
+    }
+
+    /// <summary>採番列の印を持つ列（略記の列 numbered・nullable_numbered と、integer の列 plain）</summary>
+    private static Column[] MarkedColumns(string spelled)
+    {
+        Column[] columns =
+        [
+            Col("numbered", spelled, nullable: false),
+            Col("nullable_numbered", spelled),
+            Col("plain", "integer", nullable: false),
+        ];
+
+        foreach (var column in columns)
+        {
+            column.IsIdentity = true;
+        }
+
+        return columns;
+    }
+
+    /// <summary><see cref="MarkedColumns"/> の列を作る文の期待（注記は列 plain の 1 件だけ）</summary>
+    private static void OnlyPlainColumnIsNoted(DdlExpect expect, string spelled) =>
+        expect
+            .Text($"*\"numbered\" {spelled} NOT NULL*")
+            .Text("*\"plain\" integer NOT NULL*")
+            .Count(O.Text, 1, "*-- Identity column*")
+            .Text("*-- Identity column 'plain'*fail on its NOT NULL constraint*");
+
+    /// <summary>
+    /// 主キー id（NULL 許容の印は既定の真のまま）と、略記の列 a（NULL 許容）・b（NOT NULL）を持つ表 s
+    /// （一意制約 UQ_s_a(a) と、同じ並びで表の後ろへ回る UQ_s_a2(a) を持つ）
+    /// </summary>
+    private static ErDiagram SerialTables(string spelled)
+    {
+        var a = Col("a", spelled);
+        var table = Table("s", PkDefault("id", spelled), a, Col("b", spelled, nullable: false));
+        table.UniqueConstraints.Add(new UniqueConstraint { Name = "UQ_s_a", ColumnIds = [a.Id] });
+        table.UniqueConstraints.Add(new UniqueConstraint { Name = "UQ_s_a2", ColumnIds = [a.Id] });
+
+        return Diagram(table);
+    }
+
+    /// <summary><see cref="SerialTables"/> の表を作る文の期待</summary>
+    /// <param name="expect">期待の組み立て</param>
+    /// <param name="schema">構造の行での表の名前の前置き</param>
+    /// <param name="table">文の中の表の名前（クォートつき）</param>
+    /// <param name="spelled">略記の綴り</param>
+    private static void SerialTableExpect(
+        DdlExpect expect,
+        string schema,
+        string table,
+        string spelled
+    ) =>
+        expect
+            .Lines(
+                $"column {schema}s.id {spelled} NOT NULL,",
+                $"column {schema}s.b {spelled} NOT NULL,"
+            )
+            .Text($"    \"a\" {spelled},")
+            .Count(O.Text, 1, "*DROP NOT NULL*")
+            .Sequence(
+                O.Lines,
+                "end-table",
+                $"text ALTER TABLE {table} ALTER COLUMN \"a\" DROP NOT NULL;",
+                $"uq {schema}s UQ_s_a2 (a) alter"
+            );
+
     /// <summary>
     /// 表 dup（id〔主キー〕・code・kind）と、一意制約 UQ_dup_a(code, kind)・同じ並びの UQ_dup_b(code, kind)・並びの違う UQ_dup_c(kind, code)
     /// </summary>
@@ -1138,6 +1335,8 @@ internal static partial class DialectDdlRows
                     _ => TrOrdersDiagram("nvarchar(max)")
                 )
                 .ExpectAll(e => e.Lines("table orders").NoException()),
+            .. SerialColumnRows(),
+            .. SerialIdentityNoteRows(),
             DialectDdlRow
                 .SyncItems(
                     "sync-add-table-unsafe-data-type-is-rejected",

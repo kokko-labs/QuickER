@@ -635,6 +635,8 @@ public class MainViewModelTargetDbmsTests
 
         public string DefaultDataType => "integer";
 
+        public bool IsAutoNumber(string nativeType) => false;
+
         public bool TryParse(string nativeType, out CanonicalType canonical)
         {
             if (string.Equals(nativeType, "integer", StringComparison.OrdinalIgnoreCase))

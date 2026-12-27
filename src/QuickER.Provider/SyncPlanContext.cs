@@ -127,7 +127,7 @@ public sealed class SyncPlanContext
 
     /// <summary>テーブル再構築の作り直しを QuickER の接続では必ず止める DB の物（取込の結果＝<see cref="SchemaImportResult.RebuildBlockers"/>）</summary>
     /// <remarks>
-    /// 合成には使わない。DB の外で登録した照合順序・関数を使う索引・仮想の生成列がある DB で、作り直しの項目を外すためだけに参照する
+    /// 合成には使わない。DB の外で登録した照合順序・関数を使う索引・制約・仮想の生成列がある DB で、作り直しの項目を外すためだけに参照する
     /// （<see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/>）。空なら何もしない。
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
