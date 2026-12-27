@@ -259,22 +259,29 @@ internal sealed class MockBuildBoundaryContext : IDisposable
         var build = new FakeBuildRunner { OnBuild = onBuild };
         var confirmCalls = 0;
         IReadOnlyList<string> paths = [];
-        Func<IReadOnlyList<string>, bool>? confirmBuild =
+        Func<MockProjectConfirmation, bool>? confirmBuild =
             confirm == BoundaryConfirm.Unwired
                 ? null
-                : listed =>
+                : confirmation =>
                 {
+                    confirmation
+                        .Kind.Should()
+                        .Be(
+                            MockProjectConfirmationKind.BeforeBuild,
+                            "ランナーが聞くのは最終ビルドの前だけ"
+                        );
                     confirmCalls++;
-                    paths = listed;
+                    paths = confirmation.Items.Select(item => item.Path).ToList();
                     return confirm == BoundaryConfirm.Approve;
                 };
         var runner = new MockProjectAgentRunner(
             agent,
             build,
+            new MockGenerationRecordStore(NewFolder()),
             timeout: null,
             profile: null,
             buildTimeout: null,
-            confirmBuild: confirmBuild
+            confirm: confirmBuild
         );
 
         var result = await runner.RunAsync(

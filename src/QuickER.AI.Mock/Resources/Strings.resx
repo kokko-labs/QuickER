@@ -279,7 +279,7 @@ The conversation, the mock folder selection, and the mock project generation inp
   <data name="Mock_OverwriteConfirm_Message" xml:space="preserve">
     <value>The output folder already contains the files and folders listed below.
 
-Generation overwrites the solution, the csproj, README-QuickER.md, Generated/ and design/mock/ with the same names. Any other file is left as it is.
+Generation overwrites the solution, the csproj, README-QuickER.md, Generated/ and design/mock/ with the same names, and deletes the project's obj and bin folders. Any other file is left as it is.
 
 Do you want to continue?</value>
   </data>
@@ -313,14 +313,89 @@ Do you want to continue?</value>
   <data name="Mock_SchemaMismatch_NotRecordedLog" xml:space="preserve">
     <value>Note: The schema the mock design was made from is not recorded, so only the tables the screens declare were checked against the diagram.</value>
   </data>
-  <data name="Mock_BuildConfirm_Message" xml:space="preserve">
-    <value>Before verifying the generated project, QuickER runs `dotnet build` outside the AI CLI's sandbox, with your own permissions.
+  <data name="Mock_StartConfirm_Intro" xml:space="preserve">
+    <value>This output folder may still contain files that the AI wrote in an earlier generation and that you have not reviewed.</value>
+  </data>
+  <data name="Mock_StartConfirm_Changes" xml:space="preserve">
+    <value>The list shows what was added or changed since that generation started, except UI-layer sources and static assets. It includes anything you added or edited yourself.</value>
+  </data>
+  <data name="Mock_StartConfirm_WholeFolder" xml:space="preserve">
+    <value>QuickER has no record of the earlier generation and cannot tell which files the AI wrote, so the list shows what is in the folder (except UI-layer sources, static assets, and what QuickER writes again). If you continue, later lists show only what was added or changed.</value>
+  </data>
+  <data name="Mock_StartConfirm_FoldersInChanges" xml:space="preserve">
+    <value>A folder with a count stands for the files inside it. The count is the number of files that were added or changed.</value>
+  </data>
+  <data name="Mock_StartConfirm_FoldersInWholeFolder" xml:space="preserve">
+    <value>A folder with a count stands for the files inside it. If you do not recognize the folder, open it and check.</value>
+  </data>
+  <data name="Mock_StartConfirm_Question" xml:space="preserve">
+    <value>If you continue, the AI and the build may read the settings files in the list and run what they say with your own permissions.
 
-The AI wrote the files listed below, which are not UI-layer sources or static assets. If any of them is a build or configuration file (a csproj, global.json, *.csproj.user and the like), the verification build reads it and runs what it says.
-
-The list also includes anything QuickER could not delete from the project's obj / bin folders before the build; the build reads files left there as well.
-
-Review them, then choose whether to run the verification build. If you cancel, generation finishes with the project left unverified.</value>
+Do you want to continue? If you do not recognize something, cancel, delete or fix it, and then generate again. If you cancel, generation does not start.</value>
+  </data>
+  <data name="Mock_BuildConfirm_Intro" xml:space="preserve">
+    <value>To verify the generated project, QuickER runs `dotnet build` outside the AI CLI's sandbox, with your own permissions.</value>
+  </data>
+  <data name="Mock_BuildConfirm_Files" xml:space="preserve">
+    <value>The list shows files that were added or changed while the AI was running, except UI-layer sources and static assets. If any of them is a build settings file (a csproj, global.json, *.csproj.user and the like), the build reads it and runs what it says.</value>
+  </data>
+  <data name="Mock_BuildConfirm_Links" xml:space="preserve">
+    <value>Folder links and unreadable folders are listed even if they were there before. QuickER does not look inside them, so it cannot tell whether their contents changed while the AI was running.</value>
+  </data>
+  <data name="Mock_BuildConfirm_BuildOutputs" xml:space="preserve">
+    <value>The list also includes what QuickER could not delete from the project's obj / bin folders. The build reads files left there as well.</value>
+  </data>
+  <data name="Mock_BuildConfirm_Question" xml:space="preserve">
+    <value>Do you want to run the verification build? If you cancel, generation finishes with the project left unverified.</value>
+  </data>
+  <data name="Mock_Confirm_GroupUnverifiableFormat" xml:space="preserve">
+    <value>Links, unreadable folders, and build outputs that could not be deleted ({0:N0})</value>
+  </data>
+  <data name="Mock_Confirm_GroupSettingsFormat" xml:space="preserve">
+    <value>Build and AI settings ({0:N0})</value>
+  </data>
+  <data name="Mock_Confirm_GroupFoldersFormat" xml:space="preserve">
+    <value>Folders shown as one line ({0:N0})</value>
+  </data>
+  <data name="Mock_Confirm_GroupOthersFormat" xml:space="preserve">
+    <value>Other files ({0:N0})</value>
+  </data>
+  <data name="Mock_Confirm_FolderFormat" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Mock_Confirm_FileCountFormat" xml:space="preserve">
+    <value>files: {0:N0}</value>
+  </data>
+  <data name="Mock_Confirm_ContainsSettings" xml:space="preserve">
+    <value>includes build or AI settings</value>
+  </data>
+  <data name="Mock_Confirm_ContainsLinks" xml:space="preserve">
+    <value>includes links</value>
+  </data>
+  <data name="Mock_Confirm_NoteSeparator" xml:space="preserve">
+    <value>, </value>
+  </data>
+  <data name="Mock_Start_AnotherRunActive" xml:space="preserve">
+    <value>Generation did not start because another QuickER is generating a mock project (this includes a QuickER that the same Windows user opened in another sign-in session). Try again after it finishes.</value>
+  </data>
+  <data name="Mock_Start_RecordUnwritableFormat" xml:space="preserve">
+    <value>Generation did not start because QuickER could not write its generation record. Check that you can write to this folder and that the files in it are not read-only: {0}
+Details: {1}</value>
+  </data>
+  <data name="Mock_Start_RecordFolderOverlapsFormat" xml:space="preserve">
+    <value>Generation did not start because the output folder overlaps the folder where QuickER keeps its generation records. Choose another output folder: {0}</value>
+  </data>
+  <data name="Mock_Start_ChangedDuringConfirm" xml:space="preserve">
+    <value>Generation did not start because more items that need your review appeared while the confirmation was open. Generate again and check the list.</value>
+  </data>
+  <data name="Mock_Result_StartDeclined" xml:space="preserve">
+    <value>Generation did not start because the confirmation was canceled.</value>
+  </data>
+  <data name="Mock_Run_StartReviewItems" xml:space="preserve">
+    <value>Items to review before generation starts:</value>
+  </data>
+  <data name="Mock_Run_BuildReviewItems" xml:space="preserve">
+    <value>Items to review before the final build (UI-layer sources and static assets are left out):</value>
   </data>
   <data name="Mock_GeneratingProject" xml:space="preserve">
     <value>Generating the mock project...</value>
@@ -435,10 +510,6 @@ See the log for details:
   <data name="Mock_Run_BuildVerify" xml:space="preserve">
     <value>
 == Verifying the final build (dotnet build) ==</value>
-  </data>
-  <data name="Mock_Run_BuildBoundaryChanges" xml:space="preserve">
-    <value>
-The AI wrote these files, which are not UI-layer sources or static assets:</value>
   </data>
   <data name="Mock_Run_BuildOutputsNotDeleted" xml:space="preserve">
     <value>

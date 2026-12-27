@@ -80,6 +80,10 @@ internal sealed class ApiKeyChatEngineAdapter : ChatEngineAdapter
                 true,
                 "src/QuickER.AI/ChatTurnEngine.cs SendAsync（サポート外種別の添付を分かる失敗として弾く＝Chat_UnsupportedAttachment の TurnCompleted）"
             ),
+            [ChatEngineCapability.ExcludesWorkingDirectorySettings] = new(
+                false,
+                "src/QuickER.AI/ChatTurnEngine.cs（読まない：CLI を起動せず、作業フォルダを持たない）"
+            ),
         };
 
     /// <inheritdoc/>

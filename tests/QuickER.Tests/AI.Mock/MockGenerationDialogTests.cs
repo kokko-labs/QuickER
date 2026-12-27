@@ -63,7 +63,7 @@ public class MockGenerationDialogTests : IAsyncDisposable
             string model,
             string modelProvider,
             Action<string> onProgress,
-            Func<IReadOnlyList<string>, bool>? confirmBuild = null,
+            Func<MockProjectConfirmation, bool>? confirm = null,
             CancellationToken cancellationToken = default
         ) =>
             Task.FromResult(

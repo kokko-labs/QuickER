@@ -214,7 +214,7 @@ internal static class MockProjectFiles
     /// パスをフルパスへ正規化し、途中のリンクを実体まで解決したパスを返す（解決できなければ null）。
     /// 存在しない部分はそのまま残す（作られる前のフォルダも判定できる）
     /// </summary>
-    private static string? ResolveRealPath(string path)
+    internal static string? ResolveRealPath(string path)
     {
         try
         {

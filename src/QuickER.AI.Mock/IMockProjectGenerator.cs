@@ -1,3 +1,4 @@
+using System.IO;
 using QuickER.AI;
 using QuickER.AI.Mock.Resources;
 using QuickER.Model;
@@ -15,13 +16,17 @@ namespace QuickER.AI.Mock;
 /// 最終ビルド前の確認を利用者が取り消したか（true のとき <paramref name="Success"/> は false だが、
 /// 失敗ではなく利用者自身の選択＝VM は完了をエラーとして報告しない）
 /// </param>
+/// <param name="StartDeclined">
+/// 実行器を動かす前の確認を断ったか（true のとき何も生成していない。<paramref name="BuildDeclined"/> と同じく、失敗として報告しない）
+/// </param>
 public sealed record MockProjectGenerationResult(
     bool Success,
     string Message,
     string OutputDirectory,
     string? LogPath,
     bool Interrupted = false,
-    bool BuildDeclined = false
+    bool BuildDeclined = false,
+    bool StartDeclined = false
 );
 
 /// <summary>
@@ -81,11 +86,11 @@ public interface IMockProjectGenerator
     /// <param name="model">モデルエイリアス（空なら既定）</param>
     /// <param name="modelProvider">モデルプロバイダー（Codex 用。空なら既定。Claude Code は無視する）</param>
     /// <param name="onProgress">進捗テキストの逐次転送先</param>
-    /// <param name="confirmBuild">
-    /// 最終ビルド直前の確認（引数＝UI 層のソース・静的資産以外で追加・変更されたファイルの相対パス）。
-    /// 最終ビルドはエージェントのサンドボックスの外・ユーザー権限で走るため、エージェントがビルド設定を
-    /// 書ける実行器（Codex / Copilot）では、実行してよいかをここで尋ねる。<see langword="null"/> は
-    /// 「確認する手段が無い」で、対象の変更があればビルドせず未検証として完了する
+    /// <param name="confirm">
+    /// 利用者への確認。実行器を動かす前（前の生成が書いてまだ確認していないものがあるとき。どの実行器でも）と、
+    /// 最終ビルドの前（エージェントのサンドボックスの外・ユーザー権限で走るため、エージェントがビルド設定を書ける実行器
+    /// 〔Codex / Copilot〕だけ）に呼ぶ。<see langword="null"/> は「確認する手段が無い」で、確認の要るものがあれば
+    /// 断ったときと同じに扱う
     /// </param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     Task<MockProjectGenerationResult> GenerateAsync(
@@ -99,7 +104,7 @@ public interface IMockProjectGenerator
         string model,
         string modelProvider,
         Action<string> onProgress,
-        Func<IReadOnlyList<string>, bool>? confirmBuild = null,
+        Func<MockProjectConfirmation, bool>? confirm = null,
         CancellationToken cancellationToken = default
     );
 
@@ -116,6 +121,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
 {
     private readonly MockProjectScaffoldService _scaffold;
     private readonly IBuildRunner _buildRunner;
+    private readonly MockGenerationRecordStore _records;
 
     /// <summary>バックエンド別の実行器ファクトリ（組み立てられない構成では null を返す）</summary>
     private readonly Func<ErChatBackendKind, IMockProjectAgent?> _agentFactory;
@@ -132,17 +138,20 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
 
     /// <summary>プロバイダレジストリからスキャフォールド・実行器ファクトリ・ビルド検証器を構築する（本番構成）</summary>
     /// <param name="providers">型解決に使う DB プロバイダレジストリ</param>
+    /// <param name="records">生成の記録の置き場所</param>
     /// <param name="apiKeyEngineFactory">
     /// API キー実行器が使うエンジンファクトリ（VM の apiKeyEngineFactory と同型）。省略時は API キーバックエンドが選べない
     /// （Claude Code / Codex のみ）。VM は生成時点の Connection 状態を閉じ込めた閉包を渡す
     /// </param>
     public MockProjectGenerator(
         DatabaseProviderRegistry providers,
+        MockGenerationRecordStore records,
         Func<ErChatProfile, IErDiagramToolHost, IErChatEngine>? apiKeyEngineFactory = null
     )
     {
         _scaffold = new MockProjectScaffoldService(providers);
         _buildRunner = new DotnetBuildRunner();
+        _records = records;
         _apiKeyEngineFactory = apiKeyEngineFactory;
         // 本番はバックエンド別に実行器を構築する（API キーは _apiKeyEngineFactory と _buildRunner を要するため
         // インスタンスメソッドで解決する）。
@@ -153,17 +162,20 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
     /// <summary>スキャフォールド・ビルド検証器・実行器ファクトリを注入して生成する（テスト用）</summary>
     /// <param name="scaffold">決定的スキャフォールド</param>
     /// <param name="buildRunner">最終ビルド検証器</param>
+    /// <param name="records">生成の記録の置き場所</param>
     /// <param name="agentFactory">バックエンド別の実行器ファクトリ</param>
     /// <param name="timeout">全体タイムアウト（省略時はランナー既定）</param>
     public MockProjectGenerator(
         MockProjectScaffoldService scaffold,
         IBuildRunner buildRunner,
+        MockGenerationRecordStore records,
         Func<ErChatBackendKind, IMockProjectAgent> agentFactory,
         TimeSpan? timeout = null
     )
     {
         _scaffold = scaffold;
         _buildRunner = buildRunner;
+        _records = records;
         _agentFactory = agentFactory;
         _apiKeyEngineFactory = null;
         _timeout = timeout;
@@ -213,7 +225,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
         string model,
         string modelProvider,
         Action<string> onProgress,
-        Func<IReadOnlyList<string>, bool>? confirmBuild = null,
+        Func<MockProjectConfirmation, bool>? confirm = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -227,6 +239,146 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
                 $"The {backend} backend cannot run the mock project generation because no chat engine factory was supplied."
             );
 
+        MockProjectGenerationResult NotStarted(
+            string message,
+            bool interrupted = false,
+            bool declined = false
+        ) =>
+            new(
+                Success: false,
+                Message: message,
+                OutputDirectory: outputDirectory,
+                LogPath: null,
+                Interrupted: interrupted,
+                StartDeclined: declined
+            );
+
+        // 1) 消したり書き直したりしてよい指定かを、何かを消す前に確かめる
+        try
+        {
+            MockProjectScaffoldService.EnsureCanRewrite(outputDirectory, projectName, mockFolder);
+        }
+        catch (Exception ex)
+        {
+            return NotStarted(string.Format(Strings.Mock_ScaffoldFailedFormat, ex.Message));
+        }
+
+        // 記録は、実行器が書ける出力フォルダの中（と、出力フォルダを含む場所）に置かない
+        if (MockProjectFiles.PathsOverlap(_records.Folder, outputDirectory))
+        {
+            return NotStarted(
+                string.Format(Strings.Mock_Start_RecordFolderOverlapsFormat, _records.Folder)
+            );
+        }
+
+        try
+        {
+            // 2) 生成が終わるまで、ほかの生成を始めさせない
+            using var generationLock = _records.AcquireLock();
+
+            // 3) 前の生成が書いてまだ確認していないものを、実行器にもビルドにも読ませる前に確認する
+            Task<MockGenerationStartReview> InspectAsync() =>
+                Task.Run(
+                    () => InspectOutput(outputDirectory, projectName, cancellationToken),
+                    cancellationToken
+                );
+
+            var review = await InspectAsync().ConfigureAwait(false);
+
+            if (!ConfirmStart(review.Confirmation, confirm, onProgress))
+            {
+                return NotStarted(Strings.Mock_Result_StartDeclined, declined: true);
+            }
+
+            // 確認の画面を開いている間に増えたものは、見せていないので承認に含めない
+            if (
+                review.Paths.Count > 0
+                && !(await InspectAsync().ConfigureAwait(false)).Paths.IsSubsetOf(review.Paths)
+            )
+            {
+                return NotStarted(Strings.Mock_Start_ChangedDuringConfirm);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return await ScaffoldAndRunAsync(
+                    diagram,
+                    mockFolder,
+                    additionalInstructions,
+                    outputDirectory,
+                    projectName,
+                    profile,
+                    agent,
+                    model,
+                    modelProvider,
+                    onProgress,
+                    confirm,
+                    review.OutsideBaseline,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+        catch (MockGenerationRecordException ex)
+        {
+            return NotStarted(ex.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return NotStarted(Strings.Mock_Result_Canceled, interrupted: true);
+        }
+    }
+
+    /// <summary>前の生成のビルド出力を消し、残ったものと、まだ確認していないものを洗い出す</summary>
+    /// <remarks>
+    /// ビルド出力は、AI が書いたものがビルドで読まれるため、実行器を動かす前（中間ビルドの前）にも消す。消せなかったものは確認に出す。
+    /// </remarks>
+    private MockGenerationStartReview InspectOutput(
+        string outputDirectory,
+        string projectName,
+        CancellationToken cancellationToken
+    ) =>
+        MockGenerationStartReview.Inspect(
+            _records,
+            outputDirectory,
+            projectName,
+            MockProjectBuildBoundary.ClearBuildOutputs(outputDirectory, projectName),
+            cancellationToken
+        );
+
+    /// <summary>実行器を動かしてよいかを利用者に確認する（確認するものが無ければ聞かずに true）</summary>
+    private static bool ConfirmStart(
+        MockProjectConfirmation confirmation,
+        Func<MockProjectConfirmation, bool>? confirm,
+        Action<string> onProgress
+    )
+    {
+        if (confirmation.Items.Count == 0)
+        {
+            return true;
+        }
+
+        onProgress(confirmation.FormatLog(Strings.Mock_Run_StartReviewItems));
+
+        return confirm?.Invoke(confirmation) == true;
+    }
+
+    /// <summary>スキャフォールドを書き出し、実行器の生成と最終ビルドの検証まで進める</summary>
+    private async Task<MockProjectGenerationResult> ScaffoldAndRunAsync(
+        ErDiagram diagram,
+        string mockFolder,
+        string? additionalInstructions,
+        string outputDirectory,
+        string projectName,
+        MockProjectTargetProfile profile,
+        IMockProjectAgent agent,
+        string model,
+        string modelProvider,
+        Action<string> onProgress,
+        Func<MockProjectConfirmation, bool>? confirm,
+        IReadOnlyDictionary<string, string> outsideBaseline,
+        CancellationToken cancellationToken
+    )
+    {
         // 1) 決定的スキャフォールド（データ層コード＋csproj＋README＋design/mock/ 同梱）を書き出す
         try
         {
@@ -246,10 +398,12 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
         var runner = new MockProjectAgentRunner(
             agent,
             _buildRunner,
+            _records,
             _timeout,
             profile,
             buildTimeout: null,
-            confirmBuild: confirmBuild
+            confirm: confirm,
+            outsideBaseline: outsideBaseline
         );
         _activeRunner = runner;
 

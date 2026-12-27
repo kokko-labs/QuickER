@@ -259,6 +259,25 @@ internal static partial class MockBuildBoundaryRows
                 }
             ),
             Row(
+                "change-existing-junction-is-always-listed",
+                "記録の前からあるジャンクションは、リンク先が変わっていなくても、中を確かめられないので毎回 1 件で確認に出す",
+                BoundaryEntrance.ChangeDetection,
+                BoundaryEntryKind.Junction,
+                async c =>
+                {
+                    c.Scaffold();
+                    var outside = c.NewFolder();
+                    ReparsePointTestHelper.CreateJunction(c.FullPath("shared"), outside);
+
+                    var run = await c.RunAsync(_ =>
+                        File.WriteAllText(Path.Combine(outside, "extra.targets"), "<Project/>")
+                    );
+
+                    run.ConfirmCalls.Should().Be(1);
+                    run.Paths.Should().Equal("shared");
+                }
+            ),
+            Row(
                 "change-file-symlink-csproj-user-is-confirmed",
                 "外を指すファイルのシンボリックリンク（.csproj.user）も検知する（reparse point を列挙の属性で飛ばすと回避路になる。作成には特権が要る）",
                 BoundaryEntrance.ChangeDetection,
@@ -460,6 +479,34 @@ internal static partial class MockBuildBoundaryRows
                     BoundaryEntryKind.Plain,
                     c => BuildInputIsConfirmedAsync(c, ".PROPS", inSafeSetCheck: false)
                 )
+            )
+            .Append(
+                Row(
+                    "change-script-in-tool-folder-is-confirmed",
+                    "ツールの設定のフォルダ（. で始まる名前）の中のファイルは、UI のソースと同じ拡張子でも確認に出る",
+                    BoundaryEntrance.ChangeDetection,
+                    BoundaryEntryKind.Plain,
+                    async c =>
+                    {
+                        c.Scaffold();
+                        string[] scripts =
+                        [
+                            ".tool/hooks/check.js",
+                            $"{ProjectName}/.tool/check.cs",
+                        ];
+                        var run = await c.RunAsync(_ =>
+                        {
+                            foreach (var script in scripts)
+                            {
+                                MockBuildBoundaryContext.Write(c.FullPath(script), "content");
+                            }
+                        });
+
+                        run.ConfirmCalls.Should().Be(1);
+                        run.Paths.Should().BeEquivalentTo(scripts);
+                        run.BuildCalls.Should().Be(1);
+                    }
+                )
             );
 
     /// <summary>自動で読まれる入口の拡張子のファイルを書き、確認に出ることを確かめる</summary>
@@ -563,7 +610,11 @@ internal static partial class MockBuildBoundaryRows
                     c.Deny(c.Folder);
 
                     File.Exists(csprojUser).Should().BeTrue();
-                    snapshot.DetectUnexpectedChanges(c.Folder, ProjectName).Should().Equal(".");
+                    snapshot
+                        .DetectUnexpectedChanges(c.Folder, ProjectName)
+                        .Select(change => change.Entry.Relative)
+                        .Should()
+                        .Equal(".");
                 }
             ),
             SyncRow(
@@ -586,6 +637,7 @@ internal static partial class MockBuildBoundaryRows
 
                     snapshot
                         .DetectUnexpectedChanges(c.Folder, ProjectName)
+                        .Select(change => change.Entry.Relative)
                         .Should()
                         .Equal($"{ProjectName}/Build");
                 }
@@ -609,6 +661,7 @@ internal static partial class MockBuildBoundaryRows
 
                     snapshot
                         .DetectUnexpectedChanges(c.Folder, ProjectName)
+                        .Select(change => change.Entry.Relative)
                         .Should()
                         .Equal($"{ProjectName}/Build");
                 }
@@ -632,6 +685,7 @@ internal static partial class MockBuildBoundaryRows
 
                     snapshot
                         .DetectUnexpectedChanges(c.Folder, ProjectName)
+                        .Select(change => change.Entry.Relative)
                         .Should()
                         .Equal($"{ProjectName}/assets.css");
                 }

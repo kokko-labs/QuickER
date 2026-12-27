@@ -8,6 +8,8 @@ using System.Text.RegularExpressions;
 // Copilot のランタイムの型（CopilotRuntimeFake）：
 // LSP の枠（Content-Length のヘッダー＋JSON）で話し、connect にプロトコル 3（SDK 1.x の版）を名乗って応える。
 // SDK 2.x はプロトコル 4 だけを受けるので、起動がプロトコルの不一致で断られる＝古い CLI の代役。
+// 作業フォルダに copilot-runtime-protocol.txt があれば、そこに書かれた版を名乗り、受けた要求を 1 行 1 JSON で
+// copilot-runtime-requests.txt へ書き足す（SDK がランタイムへ送る内容を見るため）。
 // ほかの要求には Method not found のエラーを返す。標準入力の EOF で終わる。
 //
 // Codex の app-server の型（1 行 1 JSON）。規則は 3 つだけ：
@@ -83,14 +85,21 @@ return 0;
 
 /// <summary>
 /// Copilot のランタイムの偽物（LSP の枠の JSON-RPC）。connect にプロトコル 3 を名乗り、SDK 2.x の起動をプロトコルの不一致で断らせる
+/// （作業フォルダに版のファイルがあれば、その版を名乗り、受けた要求を記録する）
 /// </summary>
 internal static class CopilotRuntimeFake
 {
     /// <summary>Copilot の SDK が copilot を起動するときに第 1 引数へ付ける引数</summary>
     internal const string HeadlessArgument = "--headless";
 
-    /// <summary>名乗るプロトコルの版（SDK 1.x が話す版）</summary>
-    private const string ProtocolVersion = "3";
+    /// <summary>版のファイルが無いときに名乗るプロトコルの版（SDK 1.x が話す版）</summary>
+    private const string DefaultProtocolVersion = "3";
+
+    /// <summary>名乗るプロトコルの版を書くファイルの名前（作業フォルダに置く）</summary>
+    private const string ProtocolFileName = "copilot-runtime-protocol.txt";
+
+    /// <summary>受けた要求を記録するファイルの名前（作業フォルダに作る）</summary>
+    private const string RequestsFileName = "copilot-runtime-requests.txt";
 
     private static readonly Regex IdPattern = new(
         "\"id\":(\"[^\"]*\"|[0-9]+)",
@@ -107,9 +116,18 @@ internal static class CopilotRuntimeFake
     {
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
+        var records = File.Exists(ProtocolFileName);
+        var protocolVersion = records
+            ? File.ReadAllText(ProtocolFileName).Trim()
+            : DefaultProtocolVersion;
 
         while (ReadFrame(input) is { } body)
         {
+            if (records)
+            {
+                File.AppendAllText(RequestsFileName, body + "\n");
+            }
+
             var id = IdPattern.Match(body);
 
             // id を持たない通知には応えない
@@ -124,7 +142,7 @@ internal static class CopilotRuntimeFake
                     ? "{\"jsonrpc\":\"2.0\",\"id\":"
                         + id.Groups[1].Value
                         + ",\"result\":{\"ok\":true,\"protocolVersion\":"
-                        + ProtocolVersion
+                        + protocolVersion
                         + ",\"version\":\"0.0.0-fake\"}}"
                     : "{\"jsonrpc\":\"2.0\",\"id\":"
                         + id.Groups[1].Value

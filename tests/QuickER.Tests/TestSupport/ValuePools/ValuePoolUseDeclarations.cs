@@ -780,6 +780,7 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving("Ai/MockAgents", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/MockRunner", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/MockBuildBoundary", GuiOrOsOperations),
+        ValuePoolSubject.NotReceiving("Ai/MockRegeneration", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/MockScaffold", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/MockFolder", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("Ai/MockOutputs", NamesAndText),

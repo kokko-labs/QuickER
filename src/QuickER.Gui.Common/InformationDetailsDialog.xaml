@@ -21,7 +21,7 @@
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Window.Resources>
-  <Grid Margin="14">
+  <Grid x:Name="LayoutRoot" Margin="14" SizeChanged="OnLayoutRootSizeChanged">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
@@ -29,7 +29,7 @@
     </Grid.RowDefinitions>
 
     <!-- ヘッダ: 情報／エラーを表すアイコンと要約メッセージ（アイコン色・記号はコードビハインドで設定） -->
-    <Grid Grid.Row="0" Margin="0,0,0,10">
+    <Grid x:Name="Header" Grid.Row="0" Margin="0,0,0,10">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition Width="*" />
@@ -41,12 +41,17 @@
         VerticalAlignment="Top"
         Margin="0,0,8,0"
       />
-      <TextBlock
-        x:Name="MessageText"
+      <!-- 要約が長いときは、一覧とボタンの場所を残してスクロールする（高さの上限はコードビハインドで決める） -->
+      <ScrollViewer
+        x:Name="MessageScroll"
         Grid.Column="1"
-        TextWrapping="Wrap"
         VerticalAlignment="Center"
-      />
+        Focusable="False"
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+      >
+        <TextBlock x:Name="MessageText" TextWrapping="Wrap" />
+      </ScrollViewer>
     </Grid>
 
     <!-- 詳細: 読み取り専用・選択可能な一覧領域（横幅を広く取りコピー可能にする） -->
@@ -72,7 +77,13 @@
     </Border>
 
     <!-- フッター: 詳細のコピー（任意・既定は非表示）と OK／キャンセル（キャンセルは続行確認モードのみ表示） -->
-    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+    <StackPanel
+      x:Name="Footer"
+      Grid.Row="2"
+      Orientation="Horizontal"
+      HorizontalAlignment="Right"
+      Margin="0,12,0,0"
+    >
       <Button
         x:Name="CopyButton"
         MinWidth="88"

@@ -608,7 +608,11 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         // （実行は生成時＝Connection ロード後）。
         _mockProjectGenerator =
             mockProjectGenerator
-            ?? new MockProjectGenerator(diagramSource.Providers, _apiKeyEngineFactory);
+            ?? new MockProjectGenerator(
+                diagramSource.Providers,
+                new MockGenerationRecordStore(MockGenerationRecordStore.DefaultFolder),
+                _apiKeyEngineFactory
+            );
         // 生成ターゲット一覧を取り込み、既定を先頭（Blazor Web App）にする（第 2 ステップの ComboBox が選ばせる）
         MockProjectTargets = _mockProjectGenerator.Targets;
         _selectedMockProjectTarget = MockProjectTargets[0];
@@ -1401,7 +1405,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
                     model,
                     modelProvider,
                     AppendMockGenLog,
-                    ConfirmVerificationBuild,
+                    ConfirmGeneration,
                     _mockGenCts.Token
                 )
                 .ConfigureAwait(true);
@@ -1445,6 +1449,11 @@ public partial class MockGenerationDialogViewModel : ObservableObject
                 ),
                 Strings.Mock_WindowTitle
             );
+        }
+        else if (result.StartDeclined)
+        {
+            // 始めなかったのは利用者自身の選択で、生成したものもログも無い
+            _dialogs.ShowInformation(result.Message, Strings.Mock_WindowTitle);
         }
         else if (result.BuildDeclined)
         {
@@ -1500,24 +1509,23 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// 最終ビルド（検証ビルド）を実行してよいかを、変更されたファイルの一覧つきで確認する
-    /// </summary>
-    /// <param name="changedPaths">UI 層のソース・静的資産以外で追加・変更されたファイルの相対パス</param>
+    /// <summary>生成を始める前・最終ビルドの前の確認を、一覧つきで出す</summary>
+    /// <param name="confirmation">確認 1 回分（説明文と一覧の組み立ては確認の側が持つ）</param>
     /// <remarks>
-    /// 最終ビルドは AI の CLI のサンドボックスの外・ユーザー権限で走るため、AI が書いたビルド設定を
-    /// そのまま実行し得る。判断材料（何が書かれたか）を全件見せる必要があるので、件数を畳まない
-    /// <see cref="IDialogService.ConfirmWarningDetails"/> を使う。
     /// <para>
-    /// 呼び出しはランナーのスレッド（UI スレッドではない）から来るため、
+    /// 一覧はどちらも長くなり得るので、スクロールする一覧を持つ
+    /// <see cref="IDialogService.ConfirmWarningDetails"/> を使う。
+    /// </para>
+    /// <para>
+    /// 呼び出しは生成のスレッド（UI スレッドではない）から来るため、
     /// <see cref="IUiDispatcher.Invoke{T}"/> で UI スレッドへ移して待つ。
     /// </para>
     /// </remarks>
-    private bool ConfirmVerificationBuild(IReadOnlyList<string> changedPaths) =>
+    private bool ConfirmGeneration(MockProjectConfirmation confirmation) =>
         _dispatcher.Invoke(() =>
             _dialogs.ConfirmWarningDetails(
-                Strings.Mock_BuildConfirm_Message,
-                string.Join(Environment.NewLine, changedPaths),
+                confirmation.FormatMessage(),
+                confirmation.FormatDetails(),
                 Strings.Mock_WindowTitle
             )
         );

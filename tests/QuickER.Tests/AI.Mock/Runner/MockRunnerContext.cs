@@ -64,6 +64,7 @@ internal sealed class MockRunnerContext : IDisposable
     public const string ProjectName = "AcmeMock";
 
     private readonly TestTempFolder _folder = new();
+    private readonly TestTempFolder _records = new();
     private readonly List<string> _progress = [];
     private readonly object _gate = new();
 
@@ -88,6 +89,9 @@ internal sealed class MockRunnerContext : IDisposable
     /// <summary>プロジェクトフォルダ（<c>{出力フォルダ}/{プロジェクト名}/</c>）</summary>
     public string ProjectDirectory => Path.Combine(Folder, ProjectName);
 
+    /// <summary>生成の記録の置き場所</summary>
+    public string RecordFolder => _records.Path;
+
     /// <summary>偽の実行器</summary>
     public FakeMockProjectAgent Agent { get; } = new();
 
@@ -109,12 +113,21 @@ internal sealed class MockRunnerContext : IDisposable
     /// <summary>行のターゲットのプロファイルでランナーを作る</summary>
     /// <param name="timeout">全体のタイムアウト</param>
     /// <param name="buildTimeout">最終ビルドのタイムアウト</param>
-    /// <param name="confirmBuild">最終ビルドの前の確認</param>
+    /// <param name="confirm">最終ビルドの前の確認</param>
     public MockProjectAgentRunner CreateRunner(
         TimeSpan? timeout = null,
         TimeSpan? buildTimeout = null,
-        Func<IReadOnlyList<string>, bool>? confirmBuild = null
-    ) => new(Agent, Build, timeout, Scenario.Target.Profile, buildTimeout, confirmBuild);
+        Func<MockProjectConfirmation, bool>? confirm = null
+    ) =>
+        new(
+            Agent,
+            Build,
+            new MockGenerationRecordStore(RecordFolder),
+            timeout,
+            Scenario.Target.Profile,
+            buildTimeout,
+            confirm
+        );
 
     /// <summary>ランを走らせる（追加の指示なし）</summary>
     /// <param name="runner">ランナー</param>
@@ -244,5 +257,9 @@ internal sealed class MockRunnerContext : IDisposable
     }
 
     /// <summary>出力フォルダを中身ごと消す</summary>
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+        _records.Dispose();
+    }
 }

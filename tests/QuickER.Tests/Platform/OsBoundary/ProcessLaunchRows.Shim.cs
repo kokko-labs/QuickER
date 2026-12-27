@@ -65,6 +65,92 @@ internal static partial class ProcessLaunchRows
         return startInfo;
     }
 
+    /// <summary>シムの起動情報が子へ渡す環境変数（cmd.exe が、作業フォルダを名前だけの実行ファイルの探索に入れない）</summary>
+    private const string CommandSearchVariable = "NoDefaultCurrentDirectoryInExePath";
+
+    /// <summary>親のプロセスの <see cref="CommandSearchVariable"/> を指定の値にして、起動情報を作る</summary>
+    /// <remarks>
+    /// 起動情報は環境を親から引き継ぐ。親の値を決めておかないと、テストを流す環境が同じ変数を持つかどうかで結果が変わる。
+    /// 引き継ぎは <see cref="ProcessStartInfo.Environment"/> を初めて読んだときに起きるので、戻す前に読む。
+    /// 親の値はプロセス全体のものなので、表を流すクラスは並列に走らせない（<see cref="TestSupport.ProcessWideSettingTestCollection"/>）。
+    /// </remarks>
+    /// <param name="inherited">親が持つ値（null なら親は変数を持たない）</param>
+    /// <param name="create">起動情報を作る処理</param>
+    private static ProcessStartInfo WithParentSearchVariable(
+        string? inherited,
+        Func<ProcessStartInfo> create
+    )
+    {
+        var original = Environment.GetEnvironmentVariable(CommandSearchVariable);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(CommandSearchVariable, inherited);
+            var startInfo = create();
+            _ = startInfo.Environment.Count;
+            return startInfo;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(CommandSearchVariable, original);
+        }
+    }
+
+    /// <summary>解決済みの codex のパスから、接続が使うのと同じ順で app-server の起動情報を作る</summary>
+    private static ProcessStartInfo CodexStartInfo(string resolvedPath)
+    {
+        var (fileName, arguments) = CodexAppServerClient.ResolveLaunch(resolvedPath);
+        return CodexAppServerClient.CreateStartInfo(fileName, arguments);
+    }
+
+    /// <summary>実行ファイルの探索の環境変数（入口 × シムか exe か × 親が同じ変数を持つか）</summary>
+    /// <remarks>exe の直接の起動は cmd.exe を通らないので、引き継いだ環境を変えない。</remarks>
+    private static IEnumerable<ScenarioRow<LaunchCase>> SearchVariableRows()
+    {
+        // 親が持つ値は、ガードが渡す値と違うものにする（引き継いだだけの値を、渡したと取り違えない）
+        (string Id, string? Value)[] parents = [("absent", null), ("present", "inherited")];
+
+        (string Id, LaunchEntrance Entrance, Func<string, ProcessStartInfo> Create)[] entrances =
+        [
+            ("apply", ShimApply, extension => Apply(Info(@"C:\npm\claude" + extension, "-p"))),
+            (
+                "codex-launch",
+                CodexResolveLaunch,
+                extension => CodexStartInfo(@"C:\npm\codex" + extension)
+            ),
+        ];
+
+        return entrances.SelectMany(entrance =>
+            parents.SelectMany(parent =>
+                new[]
+                {
+                    Row(
+                        $"shim-{entrance.Id}-cmd-passes-search-variable-parent-{parent.Id}",
+                        "シムの起動情報は、親の環境に依らず、実行ファイルの探索の環境変数を子へ渡す",
+                        entrance.Entrance,
+                        ShimTarget,
+                        Wrapped,
+                        _ => WithParentSearchVariable(parent.Value, () => entrance.Create(".cmd")),
+                        o => SearchVariableOf(o).Should().Be("1")
+                    ),
+                    Row(
+                        $"shim-{entrance.Id}-exe-keeps-search-variable-parent-{parent.Id}",
+                        "exe の起動情報は、引き継いだ環境変数を変えない",
+                        entrance.Entrance,
+                        ExeTarget,
+                        PassThrough,
+                        _ => WithParentSearchVariable(parent.Value, () => entrance.Create(".exe")),
+                        o => SearchVariableOf(o).Should().Be(parent.Value)
+                    ),
+                }
+            )
+        );
+    }
+
+    /// <summary>起動情報が子へ渡す <see cref="CommandSearchVariable"/> の値（渡さなければ null）</summary>
+    private static string? SearchVariableOf(LaunchObservation o) =>
+        Started(o).Environment.TryGetValue(CommandSearchVariable, out var value) ? value : null;
+
     private static ProcessStartInfo Started(LaunchObservation o) => (ProcessStartInfo)o.Value!;
 
     private static (string FileName, string Arguments) Pair(LaunchObservation o) =>
@@ -78,6 +164,7 @@ internal static partial class ProcessLaunchRows
             .. ApplyRows(),
             .. ApplyMetaRows(),
             .. ApplyNewlineRows(),
+            .. SearchVariableRows(),
             .. ClaudeRows(),
             .. CodexRows(),
             .. CodexMetaRows(),

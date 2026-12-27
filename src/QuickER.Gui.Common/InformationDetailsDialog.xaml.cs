@@ -15,6 +15,12 @@ namespace QuickER.Gui.Common;
 /// </remarks>
 public partial class InformationDetailsDialog : Window
 {
+    /// <summary>開いたときに一覧へ割り当てる高さの下限（要約が長ければ、その分だけウィンドウを高くする）</summary>
+    private const double InitialDetailsHeight = 160;
+
+    /// <summary>要約がウィンドウに入りきらないときに、一覧へ残す高さの割合（残りは要約の側をスクロールにする）</summary>
+    private const double DetailsHeightRatio = 0.3;
+
     /// <summary>
     /// 続行確認（警告アイコン＋OK／キャンセル）のダイアログを生成する。
     /// <see cref="Window.ShowDialog"/> の戻り値が true なら OK が選択されたことを表す
@@ -62,6 +68,7 @@ public partial class InformationDetailsDialog : Window
     )
     {
         InitializeComponent();
+        Loaded += (_, _) => GrowToShowDetails();
 
         Title = title;
         MessageText.Text = message;
@@ -87,6 +94,40 @@ public partial class InformationDetailsDialog : Window
             CopyButton.Visibility = Visibility.Visible;
         }
     }
+
+    /// <summary>一覧が読める高さで見えるまで、ウィンドウを高くする（画面の作業領域まで。もう見えていれば何もしない）</summary>
+    private void GrowToShowDetails()
+    {
+        var missing =
+            MessageText.ActualHeight
+            + Header.Margin.Bottom
+            + InitialDetailsHeight
+            + FooterHeight
+            - LayoutRoot.ActualHeight;
+        var workArea = SystemParameters.WorkArea;
+        var height = Math.Min(ActualHeight + missing, workArea.Height);
+
+        if (height <= ActualHeight)
+        {
+            return;
+        }
+
+        // 中央に出した位置を保つよう、伸ばした分の半分だけ上へずらす。主画面の上なら、作業領域からはみ出させない
+        var isOnPrimary = Top >= workArea.Top && Top < workArea.Bottom;
+        var top = Top - (height - ActualHeight) / 2;
+        Height = height;
+        Top = isOnPrimary ? Math.Clamp(top, workArea.Top, workArea.Bottom - height) : top;
+    }
+
+    /// <summary>要約の高さの上限を、一覧とボタンの場所を残した分に合わせる</summary>
+    private void OnLayoutRootSizeChanged(object sender, SizeChangedEventArgs e) =>
+        MessageScroll.MaxHeight = Math.Max(
+            0,
+            LayoutRoot.ActualHeight * (1 - DetailsHeightRatio) - Header.Margin.Bottom - FooterHeight
+        );
+
+    /// <summary>ボタンの段の高さ（上の余白を含む）</summary>
+    private double FooterHeight => Footer.ActualHeight + Footer.Margin.Top;
 
     /// <summary>OK ボタン押下でダイアログを閉じる</summary>
     private void OnOkClick(object sender, RoutedEventArgs e) => DialogResult = true;

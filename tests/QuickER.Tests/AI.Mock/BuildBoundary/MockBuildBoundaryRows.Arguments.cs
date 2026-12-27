@@ -36,6 +36,33 @@ internal static partial class MockBuildBoundaryRows
                 }
             ),
             SyncRow(
+                "args-sdk-check-runs-in-system-folder",
+                "dotnet を使えるかの確認は、利用者の権限で書き換えられないシステムフォルダで動かす（dotnet は作業フォルダから上へ global.json を探す）",
+                BoundaryEntrance.BuildArguments,
+                BoundaryEntryKind.Plain,
+                _ =>
+                {
+                    var startInfo = DotnetBuildRunner.CreateVersionStartInfo();
+
+                    startInfo.WorkingDirectory.Should().Be(Environment.SystemDirectory);
+                    startInfo.ArgumentList.Should().Equal("--version");
+                }
+            ),
+            SyncRow(
+                "args-solution-without-parent-folder-is-refused",
+                "置き場のフォルダを決められないソリューションのパスは、別のフォルダで代えずに断る",
+                BoundaryEntrance.BuildArguments,
+                BoundaryEntryKind.Plain,
+                c =>
+                {
+                    var root = Path.GetPathRoot(c.Folder)!;
+
+                    var create = () => DotnetBuildRunner.CreateBuildStartInfo(root);
+
+                    create.Should().Throw<ArgumentException>();
+                }
+            ),
+            SyncRow(
                 "args-isolation-arguments-are-passed",
                 "自動応答ファイルと常駐プロセスの再利用を無効にする引数が入る（-noAutoResponse が無いと出力フォルダの Directory.Build.rsp の -logger:<DLL> が採用され、"
                     + "-nodeReuse:false・-p:UseSharedCompilation=false が無いと AI が書いたタスク DLL・アナライザが次のビルドへ持ち越される）",

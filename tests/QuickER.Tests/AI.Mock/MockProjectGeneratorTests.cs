@@ -26,7 +26,11 @@ public class MockProjectGeneratorTests
     [Fact(DisplayName = "エンジンファクトリが無ければ API キー方式は利用できないと答える")]
     public void IsAgentAvailable_ApiKeyWithoutEngineFactory_ReturnsFalse()
     {
-        var generator = new MockProjectGenerator(BuildRegistry());
+        using var temp = new TestTempFolder();
+        var generator = new MockProjectGenerator(
+            BuildRegistry(),
+            new MockGenerationRecordStore(temp.Path)
+        );
 
         var query = () => generator.IsAgentAvailable(ErChatBackendKind.ApiKey);
 
@@ -41,7 +45,10 @@ public class MockProjectGeneratorTests
     {
         using var temp = new TestTempFolder();
         var output = Path.Combine(temp.Path, Guid.NewGuid().ToString("N"));
-        var generator = new MockProjectGenerator(BuildRegistry());
+        var generator = new MockProjectGenerator(
+            BuildRegistry(),
+            new MockGenerationRecordStore(Path.Combine(temp.Path, "records"))
+        );
 
         var generate = () =>
             generator.GenerateAsync(
@@ -141,6 +148,7 @@ public class MockProjectGeneratorTests
             var generator = new MockProjectGenerator(
                 new MockProjectScaffoldService(BuildRegistry()),
                 new NoBuildRunner(),
+                new MockGenerationRecordStore(Path.Combine(temp.Path, "records")),
                 _ => new DeclineProbeAgent(agentSucceeds)
             );
 
@@ -177,7 +185,7 @@ public class MockProjectGeneratorTests
                 model: string.Empty,
                 modelProvider: string.Empty,
                 onProgress: _ => { },
-                confirmBuild: _ => false,
+                confirm: _ => false,
                 cancellationToken: TestContext.Current.CancellationToken
             );
 

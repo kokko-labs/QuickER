@@ -92,6 +92,10 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **AI chat and MCP can now select every relationship without a name, and the results show the names to use next** — The summary gives a name to select logical and many-to-many relationships and those without column pairs. When removing or changing one hands its name over to another relationship, the result says so.
 - **AI chat and MCP now reject column pairs for a many-to-many relationship** — Until now, the call reported success and changed nothing.
 - **AI chat and MCP no longer silently drop the SQL or the nullability settings of a named query when only part of it is changed** — `set_query` keeps the implementation and the SQL you omit, and names the other items it removed. `list_queries` now shows every item you can write back, and returns the SQL itself when you give it `table_name` and `query_name`.
+- **Regenerating a mock project in the same output folder now asks you, before it starts, about files added or changed since the previous run** — If you cancel, neither the AI nor the build runs. For a folder made with an earlier version, you are asked once about the files in it more broadly
+- **The confirmation before a mock project's verification build now also lists folder links that were already there** — With Codex and Copilot, it appears every time the output folder contains a link
+- **Generating a mock project now also deletes the project's `obj` and `bin` when it starts** — Before, that happened only right before the final build
+- **Generating a mock project no longer runs the Copilot hooks kept in the output folder's repository** — The copilot you use in a terminal is not affected
 
 ### Fixed
 

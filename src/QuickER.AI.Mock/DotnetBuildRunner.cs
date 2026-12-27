@@ -35,12 +35,18 @@ public sealed class DotnetBuildRunner : IBuildRunner
     /// 警告も検出したいので警告をエラー扱いにはせず、通常のビルドで終了コードを見る。
     /// <c>-nologo</c> と <c>-clp:NoSummary</c> は付けず、ログはそのまま保全する（診断性優先）。
     /// </remarks>
+    /// <param name="solutionFilePath">ソリューションファイルのパス</param>
+    /// <exception cref="ArgumentException">親フォルダの無いパス（作業フォルダを決められない）</exception>
     internal static ProcessStartInfo CreateBuildStartInfo(string solutionFilePath)
     {
         // cwd はソリューションの置き場（＝出力フォルダ）にする。対象はパスで明示するため、
         // cwd に何があってもビルド対象は自分のソリューション 1 つに決まる。
         var workingDirectory =
-            Path.GetDirectoryName(Path.GetFullPath(solutionFilePath)) ?? Path.GetTempPath();
+            Path.GetDirectoryName(Path.GetFullPath(solutionFilePath))
+            ?? throw new ArgumentException(
+                $"The solution path has no parent folder: {solutionFilePath}",
+                nameof(solutionFilePath)
+            );
         var startInfo = CreateStartInfo(workingDirectory);
         startInfo.ArgumentList.Add("build");
         // ビルド対象のソリューションを明示する（フォルダ指定だと、出力フォルダに別のソリューション・
@@ -120,10 +126,8 @@ public sealed class DotnetBuildRunner : IBuildRunner
     {
         try
         {
-            var startInfo = CreateStartInfo(Path.GetTempPath());
-            startInfo.ArgumentList.Add("--version");
-
-            var result = await RunAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            var result = await RunAsync(CreateVersionStartInfo(), cancellationToken)
+                .ConfigureAwait(false);
             return result.Success;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -132,6 +136,19 @@ public sealed class DotnetBuildRunner : IBuildRunner
             // 取り消しは「利用不可」ではないので畳まずに通す（呼び出し側が取り消しとして扱う）
             return false;
         }
+    }
+
+    /// <summary>dotnet を使えるかの確認（<c>dotnet --version</c>）の起動情報を組み立てる</summary>
+    /// <remarks>
+    /// <c>dotnet</c> は作業フォルダから上へ <c>global.json</c> を探して使う SDK を決めるので、利用者の権限で
+    /// 書き換えられないシステムフォルダで動かす。
+    /// </remarks>
+    internal static ProcessStartInfo CreateVersionStartInfo()
+    {
+        var startInfo = CreateStartInfo(Environment.SystemDirectory);
+        startInfo.ArgumentList.Add("--version");
+
+        return startInfo;
     }
 
     /// <summary>dotnet 起動用の <see cref="ProcessStartInfo"/> を BOM なし UTF-8 出力で生成する</summary>

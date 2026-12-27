@@ -7,6 +7,11 @@
 - バインド先 VM プロパティは空文字で初期化する。
 - ガード：`PasswordBoxBehaviorTests`。
 
+## InformationDetailsDialog の高さ
+- 要約の文が長くても、一覧とボタンが見える。開いたときにウィンドウを画面の作業領域まで高くし、それでも入りきらなければ要約の側をスクロールにする。
+- 一覧つきの確認は、一覧を読んで決めてもらうために出す。要約が一覧やボタンを画面の外へ押し出すと、確かめられないまま答えることになる。
+- ガード：`InformationDetailsDialogTests.LongMessage_KeepsDetailsAndButtonsVisible`。mutation 実証済み。
+
 ## モーダルはオーナー付き
 - `MessageBoxDialogService` の 7 メソッド（`IDialogService` 実装の全部）と `WpfFileDialogService` の 4 メソッドは、すべて共有の `DialogOwner.Resolve()`（アクティブなウィンドウ→`MainWindow`。どちらも表示済みのものだけ）を通す。
   - オーナーを与えない `MessageBox.Show` は、モードレスで開いた機能ウィンドウ（AI モック生成：`MockGenerationLauncher` が `Owner = null; Show()`）の背面へ回り込んで見えなくなる。モーダルは呼び出し元スレッドを止めるので、画面はダイアログを出す直前の状態のまま固まって見える（モック生成の完了ダイアログで実際に発生し、`StatusMessage` だけ完了になって実行中表示とボタン無効化が残った）。

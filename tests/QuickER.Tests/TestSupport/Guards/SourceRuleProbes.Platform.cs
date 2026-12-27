@@ -95,6 +95,38 @@ internal static partial class SourceRuleProbes
                     ),
                 ]
             ),
+            // ビルドの口の呼び出しを、受け取る変数の名前に依らず拾う。宣言・コメント・名前の違うものは拾わない
+            new SourceRuleProbe(
+                "mock-project-build-calls-forms",
+                "mock-project-build-calls",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using System.Threading.Tasks;
+
+                        internal interface IBuildRunner
+                        {
+                            Task BuildAsync(string path);
+                            Task RebuildAsync(string path);
+                        }
+
+                        internal static class Probe
+                        {
+                            public static async Task Run(IBuildRunner first, IBuildRunner second)
+                            {
+                                await first.BuildAsync("a.sln");
+                                await second.BuildAsync("b.sln").ConfigureAwait(false);
+                                // first.BuildAsync("c.sln")
+                                await first.RebuildAsync("d.sln");
+                            }
+                        }
+                        """,
+                        "BuildAsync",
+                        "BuildAsync"
+                    ),
+                ]
+            ),
             // 構文の規則は、条件コンパイルの外れる分岐（基準の記号では無効なテキスト）の中の呼び出しも拾う
             new SourceRuleProbe(
                 "app-data-path-lookups-inactive-branch",

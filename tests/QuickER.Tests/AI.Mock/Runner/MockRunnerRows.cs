@@ -224,20 +224,51 @@ internal static class MockRunnerRows
                             "<Project/>"
                         );
                     };
-                    IReadOnlyList<string>? confirmed = null;
+                    MockProjectConfirmation? confirmed = null;
                     var result = await c.RunAsync(
-                        c.CreateRunner(confirmBuild: changed =>
+                        c.CreateRunner(confirm: confirmation =>
                         {
-                            confirmed = changed;
+                            confirmed = confirmation;
                             return false;
                         })
                     );
 
-                    confirmed.Should().NotBeNull().And.ContainMatch("*Directory.Build.props");
+                    confirmed.Should().NotBeNull();
+                    confirmed!
+                        .Items.Select(item => item.Path)
+                        .Should()
+                        .ContainMatch("*Directory.Build.props");
                     result.Success.Should().BeFalse();
                     result.BuildDeclined.Should().BeTrue();
                     result.ArtifactsPresent.Should().BeTrue();
                     c.Build.BuildCallCount.Should().Be(0);
+                    return result;
+                }
+            ),
+            .. BothTargets(
+                "record-unwritable-runs-nothing",
+                "生成の記録を書けなければ、境界越えの宣言に依らず、実行器もビルドも動かさずに理由を伝えて失敗で終える",
+                MockRunResult.ClientFailed,
+                async c =>
+                {
+                    // 置き場所のパスにファイルがあるので、フォルダを作れない
+                    Directory.Delete(c.RecordFolder);
+                    File.WriteAllText(c.RecordFolder, string.Empty);
+                    c.Agent.OnRun = c.WriteTargetArtifacts();
+                    MockProjectAgentResult? result = null;
+
+                    foreach (var escapes in new[] { true, false })
+                    {
+                        c.Agent.EscapesSandbox = escapes;
+                        result = await c.RunAsync(c.CreateRunner(confirm: _ => true));
+
+                        c.Agent.CapturedRequest.Should().BeNull();
+                        c.Build.BuildCallCount.Should().Be(0);
+                        result.Success.Should().BeFalse();
+                        result.Message.Should().Contain(c.RecordFolder);
+                    }
+
+                    File.Delete(c.RecordFolder);
                     return result;
                 }
             ),
@@ -308,7 +339,7 @@ internal static class MockRunnerRows
                             "<Project/>"
                         );
                     };
-                    var runner = c.CreateRunner(confirmBuild: _ =>
+                    var runner = c.CreateRunner(confirm: _ =>
                         throw new InvalidOperationException("dialog failed")
                     );
 

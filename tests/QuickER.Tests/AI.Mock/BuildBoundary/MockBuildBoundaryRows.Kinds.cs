@@ -116,6 +116,7 @@ internal static partial class MockBuildBoundaryRows
                         MockProjectBuildBoundary
                             .Snapshot.Capture(blank, ProjectName, token)
                             .DetectUnexpectedChanges(blank, ProjectName)
+                            .Select(change => change.Entry.Relative)
                             .Should()
                             .BeEmpty();
                     }
@@ -126,7 +127,11 @@ internal static partial class MockBuildBoundaryRows
                         ProjectName,
                         token
                     );
-                    snapshot.DetectUnexpectedChanges(output, ProjectName).Should().BeEmpty();
+                    snapshot
+                        .DetectUnexpectedChanges(output, ProjectName)
+                        .Select(change => change.Entry.Relative)
+                        .Should()
+                        .BeEmpty();
 
                     MockBuildBoundaryContext.Write(
                         Path.Combine(output, ProjectName, $"{ProjectName}.csproj.user"),
@@ -135,6 +140,7 @@ internal static partial class MockBuildBoundaryRows
 
                     snapshot
                         .DetectUnexpectedChanges(output, ProjectName)
+                        .Select(change => change.Entry.Relative)
                         .Should()
                         .Equal($"{ProjectName}/{ProjectName}.csproj.user");
                 }

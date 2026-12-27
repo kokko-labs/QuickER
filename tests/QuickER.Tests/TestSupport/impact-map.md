@@ -20,7 +20,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 |---|---|---|
 | `src/QuickER.AI` | 全体 | `Ai/Attachments`・`Ai/ChatEngines`・`Ai/Drivers`・`OsBoundary/Containment`・`OsBoundary/ProcessLaunch`・`OsBoundary/ShellPermission`・`rule:chat-engine-tool-invocation-copies`・`rule:chat-engine-tool-invocation-uses` |
 | `src/QuickER.AI.Chat` | 一部 | `Ai/ChatDialog`・`DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`OsBoundary/FeatureModules`・`table:QueryToolFormatter` |
-| `src/QuickER.AI.Mock` | 一部 | `Ai/MockAgents`・`Ai/MockBuildBoundary`・`Ai/MockDialog`・`Ai/MockFolder`・`Ai/MockOutputs`・`Ai/MockRunner`・`Ai/MockScaffold`・`OsBoundary/Containment`・`OsBoundary/FeatureModules`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
+| `src/QuickER.AI.Mock` | 一部 | `Ai/MockAgents`・`Ai/MockBuildBoundary`・`Ai/MockDialog`・`Ai/MockFolder`・`Ai/MockOutputs`・`Ai/MockRegeneration`・`Ai/MockRunner`・`Ai/MockScaffold`・`OsBoundary/Containment`・`OsBoundary/FeatureModules`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
 | `src/QuickER.AI.UI` | 一部 | `Ai/ApiKeyStore`・`Ai/Attachments`・`Ai/ConnectionSettings`・`Ai/MarkdownRender`・`OsBoundary/ProcessLaunch`・`table:Converters` |
 | `src/QuickER.Cli` | 一部 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`DiagramEdit/ToolArgument`・`table:DdlEntrances` |
 | `src/QuickER.CodeGen.CSharp` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/FixedNames`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/ColumnTypeRole`・`GeneratedRuntime/EditModelAccepts`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelOps`・`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelRowIdentity`・`GeneratedRuntime/ForeignKeyFill`・`GeneratedRuntime/GraphSaveOrder`・`GeneratedRuntime/Parity`・`GeneratedRuntime/SaveHookAddedRows`・`GeneratedRuntime/SaveHookMoves`・`GeneratedRuntime/TranslatorParityBindings`・`Name/Entrances`・`Name/InputRefusals`・`OsBoundary/Segments`・`SyncModel/Config`・`SyncModel/Random`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:ConnectivityFailure`・`table:DatabaseConnectivity`・`table:DatabaseStatement`・`table:EditModelRepositoryCheck`・`table:EditModelScenarios`・`table:GraphSaveSqlServerOrder`・`table:HeldBackOwnership`・`table:NamedQueryRawSql`・`table:PostgreSqlQueryParameters`・`table:RawSqlBinding`・`table:RawSqlCommand`・`table:SqlServerCodePageText`・`table:SqlServerQueryParameters`・`table:SqlServerTextParameter`・`table:SqlServerTriggerCommands`・`table:SqliteBinaryStream`・`table:SqliteColumnEdge`・`table:StringMatchGuard`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording`・`table:TranslatorConversions`・`table:TranslatorParityPredicates`・`table:UserTriggerSqlServerGrid`・`table:ValueObjectScenarios` |
@@ -72,11 +72,12 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI.Chat/AiChatFeatureModule.cs` | `OsBoundary/FeatureModules` |
 | `src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs` | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools` |
 | `src/QuickER.AI.Chat/QueryToolLocalizedFormatter.cs` | `table:QueryToolFormatter` |
-| `src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs` | `Ai/MockAgents`・`Ai/MockScaffold`・`OsBoundary/PathEntrances` |
+| `src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs` | `Ai/MockAgents`・`Ai/MockRegeneration`・`Ai/MockScaffold`・`OsBoundary/PathEntrances` |
 | `src/QuickER.AI.Mock/ClaudeCodeMockProjectAgent.cs` | `Ai/MockAgents` |
 | `src/QuickER.AI.Mock/CodexMockProjectAgent.cs` | `Ai/MockAgents` |
 | `src/QuickER.AI.Mock/CopilotMockProjectAgent.cs` | `Ai/MockAgents` |
 | `src/QuickER.AI.Mock/DotnetBuildRunner.cs` | `Ai/MockBuildBoundary` |
+| `src/QuickER.AI.Mock/IMockProjectGenerator.cs` | `Ai/MockRegeneration` |
 | `src/QuickER.AI.Mock/MockBundleExporter.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockContentValidator.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockDesignDocExporter.cs` | `Ai/MockOutputs` |
@@ -84,10 +85,13 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI.Mock/MockFolderStore.cs` | `Ai/MockFolder`・`Ai/MockOutputs`・`OsBoundary/Segments` |
 | `src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs` | `Ai/MockDialog` |
 | `src/QuickER.AI.Mock/MockGenerationFeatureModule.cs` | `OsBoundary/FeatureModules` |
+| `src/QuickER.AI.Mock/MockGenerationRecordStore.cs` | `Ai/MockRegeneration` |
+| `src/QuickER.AI.Mock/MockGenerationStartReview.cs` | `Ai/MockRegeneration` |
 | `src/QuickER.AI.Mock/MockManifest.cs` | `Ai/MockFolder` |
 | `src/QuickER.AI.Mock/MockPreviewPanel.xaml.cs` | `OsBoundary/Containment`・`OsBoundary/PathEntrances` |
-| `src/QuickER.AI.Mock/MockProjectAgentRunner.cs` | `Ai/MockBuildBoundary`・`Ai/MockRunner` |
-| `src/QuickER.AI.Mock/MockProjectBuildBoundary.cs` | `Ai/MockBuildBoundary` |
+| `src/QuickER.AI.Mock/MockProjectAgentRunner.cs` | `Ai/MockBuildBoundary`・`Ai/MockRegeneration`・`Ai/MockRunner` |
+| `src/QuickER.AI.Mock/MockProjectBuildBoundary.cs` | `Ai/MockBuildBoundary`・`Ai/MockRegeneration` |
+| `src/QuickER.AI.Mock/MockProjectConfirmation.cs` | `Ai/MockRegeneration` |
 | `src/QuickER.AI.Mock/MockProjectEmitTools.cs` | `OsBoundary/Containment`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
 | `src/QuickER.AI.Mock/MockProjectFiles.cs` | `Ai/MockBuildBoundary`・`Ai/MockScaffold`・`OsBoundary/Containment` |
 | `src/QuickER.AI.Mock/MockProjectOverwriteScanner.cs` | `Ai/MockBuildBoundary` |
@@ -620,6 +624,12 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 - 名前：モックプロジェクトの最終ビルドの境界の表（変更検知・ビルド出力の削除・成果物の探索・上書きの走査・最終ビルドの引数 × 種別）
 - テストのソース：`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryContext.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryDimensions.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryRows.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryRows.Arguments.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryRows.Clear.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryRows.Files.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryRows.Kinds.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockBuildBoundaryTests.cs`
 - 範囲：`src/QuickER.AI.Mock/MockProjectBuildBoundary.cs`・`src/QuickER.AI.Mock/MockProjectFiles.cs`・`src/QuickER.AI.Mock/MockProjectOverwriteScanner.cs`・`src/QuickER.AI.Mock/MockProjectAgentRunner.cs`・`src/QuickER.AI.Mock/DotnetBuildRunner.cs`
+
+### `Ai/MockRegeneration`
+
+- 名前：モックプロジェクトを同じ出力フォルダへ続けて生成する表（前の回の終わり方 × 次の回の接続方式 × ターゲットと、残り・利用者のファイル・フォルダの指し方の行）
+- テストのソース：`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockRegenerationContext.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockRegenerationDimensions.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockRegenerationRows.cs`・`tests/QuickER.Tests/AI.Mock/BuildBoundary/MockRegenerationTests.cs`
+- 範囲：`src/QuickER.AI.Mock/IMockProjectGenerator.cs`・`src/QuickER.AI.Mock/MockGenerationRecordStore.cs`・`src/QuickER.AI.Mock/MockGenerationStartReview.cs`・`src/QuickER.AI.Mock/MockProjectConfirmation.cs`・`src/QuickER.AI.Mock/MockProjectAgentRunner.cs`・`src/QuickER.AI.Mock/MockProjectBuildBoundary.cs`・`src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs`
 
 ### `Ai/MockScaffold`
 
@@ -1273,6 +1283,7 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:app-data-redirect-in-product` | src/**/*.cs |
 | `rule:app-data-isolation-fixture` | tests/QuickER.Tests/**/*.cs |
 | `rule:app-data-path-lookups` | src/**/*.cs（除外 1 件） |
+| `rule:mock-project-build-calls` | src/**/*.cs（除外 1 件） |
 | `rule:path-name-checks` | src/**/*.cs（除外 1 件） |
 | `rule:utf8-encoding-creations` | src/**/*.cs（除外 1 件） |
 | `rule:path-prefix-comparisons` | src/**/*.cs（除外 1 件） |

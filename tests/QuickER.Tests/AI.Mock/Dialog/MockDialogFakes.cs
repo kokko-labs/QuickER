@@ -25,6 +25,9 @@ internal sealed class FakeMockProjectGenerator : IMockProjectGenerator
     /// <summary>返す結果の「最終ビルドの確認を取り消した」フラグ（利用者自身の選択＝失敗ではない）</summary>
     public bool ResultBuildDeclined { get; set; }
 
+    /// <summary>返す結果の「始める前の確認を断った」フラグ（利用者自身の選択＝失敗ではない）</summary>
+    public bool ResultStartDeclined { get; set; }
+
     /// <summary>中断が届いた回数</summary>
     public int InterruptCount { get; private set; }
 
@@ -55,8 +58,8 @@ internal sealed class FakeMockProjectGenerator : IMockProjectGenerator
     /// <summary>進捗の出し方を差し替える台本（null なら 1 行だけ出す）</summary>
     public Action<Action<string>>? ProgressScript { get; set; }
 
-    /// <summary>最後に渡された最終ビルドの確認 seam（VM が配線しているかの確認用）</summary>
-    public Func<IReadOnlyList<string>, bool>? CapturedConfirmBuild { get; private set; }
+    /// <summary>最後に渡された確認の口（VM が配線しているかの確認用）</summary>
+    public Func<MockProjectConfirmation, bool>? CapturedConfirm { get; private set; }
 
     /// <summary>次の生成を <see cref="Release"/> まで止める（生成の実行中を作る）</summary>
     public void HoldNext() => _hold = new TaskCompletionSource();
@@ -86,12 +89,12 @@ internal sealed class FakeMockProjectGenerator : IMockProjectGenerator
         string model,
         string modelProvider,
         Action<string> onProgress,
-        Func<IReadOnlyList<string>, bool>? confirmBuild = null,
+        Func<MockProjectConfirmation, bool>? confirm = null,
         CancellationToken cancellationToken = default
     )
     {
         GenerateCallCount++;
-        CapturedConfirmBuild = confirmBuild;
+        CapturedConfirm = confirm;
         CapturedOutputFolder = outputDirectory;
         CapturedProjectName = projectName;
         CapturedTarget = target;
@@ -122,7 +125,8 @@ internal sealed class FakeMockProjectGenerator : IMockProjectGenerator
             outputDirectory,
             Path.Combine(outputDirectory, "quickr-mock-generation.log"),
             ResultInterrupted,
-            ResultBuildDeclined
+            ResultBuildDeclined,
+            ResultStartDeclined
         );
     }
 

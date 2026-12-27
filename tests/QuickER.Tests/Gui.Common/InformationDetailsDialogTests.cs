@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using AwesomeAssertions;
 using QuickER.Gui.Common;
@@ -151,6 +152,75 @@ public class InformationDetailsDialogTests
             ((TextBlock)dialog.FindName("HeaderIcon"))
                 .Text.Should()
                 .Be("⚠");
+        });
+    }
+
+    /// <summary>
+    /// 要約と一覧がどちらも長くても、開いたときは一覧が読める高さで見え、ウィンドウを最小まで縮めてもボタンが中に収まることを検証する
+    /// </summary>
+    /// <param name="paragraphs">要約の段落の数</param>
+    [Theory(
+        DisplayName = "InformationDetailsDialog: 要約と一覧が長くても、一覧が見えてボタンが画面の中に収まる"
+    )]
+    [InlineData(1)]
+    [InlineData(7)]
+    [InlineData(40)]
+    public void LongMessage_KeepsDetailsAndButtonsVisible(int paragraphs)
+    {
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            WpfApplicationTestSupport.EnsureApplicationResources();
+
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                InformationDetailsDialog.CreateWarningConfirmation(
+                    string.Join(
+                        "\n\n",
+                        Enumerable.Repeat(
+                            string.Concat(Enumerable.Repeat("長い要約の文。", 12)),
+                            paragraphs
+                        )
+                    ),
+                    string.Join('\n', Enumerable.Range(1, 50).Select(i => $"line {i}")),
+                    "title"
+                )
+            );
+            dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+            dialog.Left = -4000;
+            dialog.Top = -4000;
+            dialog.ShowActivated = false;
+            dialog.Show();
+
+            try
+            {
+                WpfApplicationTestSupport.DoEvents();
+                // 窓を画面の高さまで伸ばしきったときだけ、一覧はこれより低くてよい
+                var fillsScreen = dialog.ActualHeight >= SystemParameters.WorkArea.Height;
+                DetailsHeight()
+                    .Should()
+                    .BeGreaterThanOrEqualTo(fillsScreen ? 100 : 150, "開いたときに一覧が読める");
+                ButtonsShouldFit();
+                dialog.ActualHeight.Should().BeLessThanOrEqualTo(SystemParameters.WorkArea.Height);
+
+                dialog.Width = dialog.MinWidth;
+                dialog.Height = dialog.MinHeight;
+                WpfApplicationTestSupport.DoEvents();
+                DetailsHeight().Should().BeGreaterThanOrEqualTo(60, "最小の大きさでも一覧が残る");
+                ButtonsShouldFit();
+            }
+            finally
+            {
+                dialog.Close();
+            }
+
+            double DetailsHeight() => ((TextBox)dialog.FindName("DetailsText")).ActualHeight;
+
+            void ButtonsShouldFit()
+            {
+                var root = (FrameworkElement)dialog.FindName("LayoutRoot");
+                var cancel = (Button)dialog.FindName("CancelButton");
+                var bottom = cancel.TranslatePoint(new Point(0, cancel.ActualHeight), root).Y;
+                bottom.Should().BeLessThanOrEqualTo(root.ActualHeight + 0.5);
+            }
         });
     }
 

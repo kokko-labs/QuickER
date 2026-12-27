@@ -82,6 +82,10 @@ internal sealed class ClaudeCodeChatEngineAdapter : ChatEngineAdapter
                 false,
                 "src/QuickER.AI/ChatAttachment.cs AttachmentSupportResolver.ClaudeCode（断る種類が無いので、断り方も無い）"
             ),
+            [ChatEngineCapability.ExcludesWorkingDirectorySettings] = new(
+                true,
+                "src/QuickER.AI/ClaudeCodeClient.cs RunTurnAsync（MCP の設定は読まない：会話の設定ファイルだけを使う引数を付ける。ほかの設定は、会話の作業フォルダが新しい空のフォルダなので置かれない。上の階層のほかの設定を読むかは未確認）"
+            ),
         };
 
     /// <inheritdoc/>

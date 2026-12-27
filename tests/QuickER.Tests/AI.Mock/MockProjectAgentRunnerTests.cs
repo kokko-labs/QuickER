@@ -61,7 +61,8 @@ public class MockProjectAgentRunnerTests : IDisposable
         var runner = new MockProjectAgentRunner(
             agent,
             new FakeBuildRunner(),
-            confirmBuild: _ => true
+            new MockGenerationRecordStore(NewTempFolder()),
+            confirm: _ => true
         );
 
         // 拡張子が比較の対象（UI 層のソース・静的資産でない）なので、スナップショットはこのファイルを開いてハッシュする

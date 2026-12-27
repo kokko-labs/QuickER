@@ -415,8 +415,9 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
     /// </remarks>
     /// <param name="fileName">起動する実行ファイル（包み直し済み）</param>
     /// <param name="arguments">連結済みの引数</param>
-    internal static ProcessStartInfo CreateStartInfo(string fileName, string arguments) =>
-        new()
+    internal static ProcessStartInfo CreateStartInfo(string fileName, string arguments)
+    {
+        var startInfo = new ProcessStartInfo
         {
             FileName = fileName,
             Arguments = arguments,
@@ -431,6 +432,10 @@ public sealed class CodexAppServerClient : ICodexAppServerClient
             StandardOutputEncoding = TextEncodings.Utf8NoBomLenient,
             StandardErrorEncoding = TextEncodings.Utf8NoBomLenient,
         };
+        BatchShimProcessGuard.ConfigureShimEnvironment(startInfo);
+
+        return startInfo;
+    }
 
     /// <inheritdoc />
     public async Task<CodexAccountInfo> ReadAccountAsync(

@@ -94,6 +94,8 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
   - `Runtime = ForSpawnedStdio(path: …, workingDirectory: …)`：パスを渡すと、SDK は同梱のランタイムでなくそのパスを子プロセスとして起動する（旧来の起動の契約＝`--headless --no-auto-update --stdio`）。既定のアプリの中に読み込む形は同梱のランタイムが要る（`CopilotSkipCliDownload=true` で同梱しない）ので使わない。
   - `GitHub = { UseLoggedInUser = true }`：CLI のログイン状態をそのまま使う（`--no-auto-login` を付けない）。
   - SDK 2.x はモードが Empty でないと、子プロセスへ `COPILOT_RUNTIME_PROCESS_FILE_LOGGING=1` を渡す。copilot は起動 1 回ごとに CLI のホームの `logs` へ `process-<時刻>-<PID>.log`（実測 2〜6 KB・起動の情報とセッションの ID で、プロンプトの文は含まない）を書く。CLI を単独で使ったときと同じ置き場なので、docs には書かない（2026-11-21・CLI 1.0.114 で実測）。
+- セッションの設定は、会話でもモック生成でも `Hooks.EnableRepositoryHooks = false` を明示する（SDK と CLI の既定に任せない）。QuickER が動かすセッションは、フォルダに置かれたフックを使わない。
+  - ガード：`CopilotRuntimeClientConnectionTests.CreateSession_SendsRepositoryHooksDisabled`（ランタイムが受けた要求を、会話とモック生成の両方で見る）。mutation 実証済み。
 - 版の合わない CLI では、SDK の起動が `InvalidOperationException`（「SDK protocol version mismatch: SDK supports versions min-max, but server reports version N. …」）で断られる。型で見分けられないので、`TranslateStartFailure` が文言から min・max・N を読む。
   - N < min なら CLI の更新（`Copilot_CliProtocolTooOld`）を、N > max なら QuickER の更新（`Copilot_CliProtocolTooNew`）を案内する例外に包み、元の例外を InnerException に残す。
   - 版を報告しない形は、どちらを更新すべきか決められないので訳さない。版の数（4）はコードに書かず、文言の範囲から読む。
@@ -122,6 +124,10 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
 - 一時フォルダの作成と削除は 3 バックエンド共有の `BackendWorkingDirectory`（`Create` / `TryDelete`）。破棄時の `TryDelete` は子プロセス停止の後に呼ぶ（掴まれたままだと消せない）。ガード：`BackendWorkingDirectoryTests`。
 - codex app-server のプロセス自身も `%TEMP%\QuickER\codex`（`BackendWorkingDirectory.ProcessRoot`）で起動する。
   実測した codex-cli 0.157.1 では設定・AGENTS.md はスレッドの cwd から読まれ、プロセスの作業フォルダは使われない。版の変更で読むようになっても実行フォルダに触れないための二重化。ガード：`CodexAppServerClientStartInfoTests`。
+- 会話でない起動（Claude Code のログインの確認・`dotnet --version` の確認）の作業フォルダは `Environment.SystemDirectory` にする。利用者の権限で書き換えられないフォルダなので、そこに置かれた設定を読むことがない。
+  - ガード：`ClaudeCodeProcessClientProbeTests`（起動された作業フォルダを見る）・`MockBuildBoundaryTests`（行 `args-sdk-check-runs-in-system-folder`）。mutation 実証済み。
+- 会話の Claude Code には `--mcp-config` と一緒に `--strict-mcp-config` を渡し、会話の設定ファイルの MCP サーバーだけを使う。モック生成には設定ファイルを渡さないので付けない。
+  - ガード：`ClaudeCodeProcessClientTurnTests.RunTurn_PassesDeclaredArguments`。mutation 実証済み。
 - Claude Code のターンとログインの確認は、終了を見届けなかったら（取り消し以外の例外でも）finally で子プロセスを止める。
   - ターン：`ClaudeCodeProcessClientTurnTests` の「取り消し以外の例外でターンを抜けても、claude の子プロセスを止める」
   - ログインの確認：`ClaudeCodeProcessClientProbeTests`（上限時間・破棄・起動直後の破棄で偽の claude〔`.cmd`〕をプロセスツリーごと止めて Unavailable を返す。既定の上限時間は 60 秒＝`DefaultProbeTimeout_IsSixtySeconds`。すぐ終わる claude では `ProbeLogin_WhenClaudeExitsImmediately_ReturnsUnavailableAndReleasesProcess` が控え `_probeProcess` の解放まで見る）
