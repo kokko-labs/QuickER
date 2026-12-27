@@ -172,7 +172,14 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
             ComputedColumnComment.Append(sb, col, "    ");
 
             // 採番の定義は図に無い＝ここで出すのは普通の列。扱いの表が注記とする方言だけ書き添える
-            IdentityColumnComment.Append(sb, col, "    ", DialectName, UnsupportedFeature.Sync);
+            IdentityColumnComment.Append(
+                sb,
+                col,
+                numberedByType: false,
+                "    ",
+                DialectName,
+                UnsupportedFeature.Sync
+            );
 
             var line =
                 $"    {OracleIdentifier.QuoteSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)}";
@@ -208,7 +215,12 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
         var notes = new[]
         {
             ComputedColumnComment.Build(col),
-            IdentityColumnComment.Build(col, DialectName, UnsupportedFeature.Sync),
+            IdentityColumnComment.Build(
+                col,
+                numberedByType: false,
+                DialectName,
+                UnsupportedFeature.Sync
+            ),
         }.OfType<string>();
 
         return string.Concat(notes.Select(note => note + Environment.NewLine)) + statement;

@@ -31,8 +31,9 @@ namespace QuickER.Provider;
 /// <list type="bullet">
 ///   <item>語（英字・各国語の文字で始まり、以降は文字・数字・<c>_</c> <c>$</c>）の空白区切りの並び。
 ///   例 <c>int</c> / <c>double precision</c> / <c>LONG RAW</c> / <c>TIMESTAMP WITH TIME ZONE</c>。
-///   ただし 2 語目以降に列定義の句を導く語（<c>NOT</c> / <c>NULL</c> / <c>DEFAULT</c> など）は通さない
-///   （型の直後は列定義の続きなので <c>int NOT NULL</c> がそのまま有効な DDL になり、図の宣言と食い違う）。
+///   ただし列定義の句を導く語（<c>NOT</c> / <c>NULL</c> / <c>DEFAULT</c> など）は、1 語目でも 2 語目以降でも通さない
+///   （型の直後は列定義の続きなので <c>int NOT NULL</c> がそのまま有効な DDL になり、型を省ける方言では <c>REFERENCES p</c> だけでも
+///   外部キーになる）。型の名前にもなる語（<c>KEY</c> など）は、1 語目なら通す。
 ///   <c>#</c> を語の構成文字から外しているのは、MySQL では <c>#</c> が行末コメントの開始で、<c>int#</c> が
 ///   通ると <c>MODIFY COLUMN</c> の後続句（NOT NULL / COMMENT / AFTER）が黙って消えるため</item>
 ///   <item>各語の直後に置ける括弧引数。引数は<b>数値または語</b>（文字・数字・<c>_</c>）を 1 つか 2 つで、
@@ -44,8 +45,8 @@ namespace QuickER.Provider;
 ///   生成できなくなる＝入口の検証は図全体を止める）。語には引用符・空白・記号を含めないので、
 ///   通す文字の集合は「語・数字・カンマ・<c>*</c>」のまま閉じている（<c>*</c> は Oracle の
 ///   <c>NUMBER(*,2)</c>＝「精度は最大・スケールは 2」のための 1 文字で、文を終わらせも文字列を開きもしない）</item>
-///   <item>末尾の配列表記 <c>[]</c>（PostgreSQL）。多次元のため繰り返せる。例 <c>integer[]</c> /
-///   <c>integer[][]</c></item>
+///   <item>末尾の配列表記 <c>[]</c>（PostgreSQL）。多次元のため繰り返せ、角括弧の中には大きさ（ASCII の数字だけ・10 桁まで）を
+///   置ける。例 <c>integer[]</c> / <c>integer[][]</c> / <c>integer[3][3]</c></item>
 ///   <item>MySQL の値リスト型 <c>enum('a','b')</c> / <c>set('x','y')</c>。引用符はここだけ許し、
 ///   中身は「<c>'</c> と <c>\</c> と制御文字を含まない文字列（<c>''</c> による <c>'</c> の表現は可）」に限る
 ///   （MySQL の取込は <c>COLUMN_TYPE</c> を無加工で持ち帰るため、弾くと enum 列のある実 DB が同期できなくなる）</item>
@@ -107,7 +108,7 @@ public static partial class SqlTypeText
     }
 
     /// <summary>
-    /// 2 語目以降に列定義の句（<c>NOT NULL</c> / <c>DEFAULT</c> 等）が現れるか
+    /// 列定義の句（<c>NOT NULL</c> / <c>DEFAULT</c> 等）を導く語が現れるか
     /// </summary>
     /// <remarks>
     /// <para>
@@ -117,24 +118,35 @@ public static partial class SqlTypeText
     /// 図の宣言と食い違ったまま通る（構文エラーにならないので気付けない）。
     /// </para>
     /// <para>
-    /// 判定は「括弧の中を除いた語」単位で行う（<c>VARCHAR2(100 CHAR)</c> の単位語や <c>DECIMAL(10,2)</c> の
-    /// 引数を語として数えない）。拒否語は 5 方言の型カタログ・取込が組み立てる実在表記のどれとも衝突しない
-    /// ものだけに絞ってあり、全数の照合は <c>SqlTypeTextTests</c> が固定する。
+    /// 1 語目も見るのは、SQLite と Oracle が型の無い列の定義を受け付けるため。SQLite では <c>REFERENCES p</c> が外部キー、
+    /// <c>UNIQUE</c> が一意制約、<c>CHECK(a)</c> が検査制約、<c>DEFAULT(1)</c> が既定値、<c>AS (a)</c> が生成列になり、
+    /// Oracle でも <c>REFERENCES p</c> が外部キー、<c>AS(1)</c> が仮想列になり、列の変更の <c>INVISIBLE</c> が列を隠す。
+    /// 1 語目に限り、型の名前にもなる語（<see cref="ColumnClauseKeywordsUsableAsTypeName"/>）は通す。
+    /// </para>
+    /// <para>
+    /// 判定は「括弧の引数と配列の角括弧を除いた語」単位で行う（<c>VARCHAR2(100 CHAR)</c> の単位語や <c>DECIMAL(10,2)</c> の
+    /// 引数を語として数えない）。角括弧を除かないと <c>int REFERENCES[3]</c> の 2 語目が <c>REFERENCES[3]</c> に見えて通り、
+    /// 角括弧を引用した名前と読む SQLite では表 <c>3</c> への外部キーになる。拒否語は 5 方言の型カタログ・取込が組み立てる
+    /// 実在表記のどれとも衝突しないものだけに絞ってあり、全数の照合は <c>DialectTypeTableTests</c> が固定する。
     /// </para>
     /// </remarks>
     private static bool ContainsSmuggledColumnClause(string dataType)
     {
-        var withoutArguments = ParenthesizedArgumentPattern().Replace(dataType, " ");
+        var withoutArguments = BracketedPartPattern().Replace(dataType, " ");
         var words = withoutArguments.Split(
             (char[]?)null,
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries
         );
 
-        return words.Skip(1).Any(word => ColumnClauseKeywords.Contains(word));
+        return words
+            .Where(
+                (word, index) => index > 0 || !ColumnClauseKeywordsUsableAsTypeName.Contains(word)
+            )
+            .Any(ColumnClauseKeywords.Contains);
     }
 
-    /// <summary>型表記の 2 語目以降には現れ得ない、列定義の句を導くキーワード</summary>
-    private static readonly HashSet<string> ColumnClauseKeywords = new(
+    /// <summary>列定義の句を導くキーワード（型表記の 2 語目以降には現れ得ない）</summary>
+    internal static readonly IReadOnlySet<string> ColumnClauseKeywords = new HashSet<string>(
         StringComparer.OrdinalIgnoreCase
     )
     {
@@ -161,6 +173,28 @@ public static partial class SqlTypeText
         "VISIBLE",
         "CONSTRAINT",
     };
+
+    /// <summary><see cref="ColumnClauseKeywords"/> のうち、型表記の 1 語目に置けるもの（型の名前にもなる語）</summary>
+    /// <remarks>
+    /// <para>
+    /// PostgreSQL と SQL Server は、この名前の利用者定義の型を引用符なしで参照でき（SQL Server では <c>KEY</c> と <c>IDENTITY</c> を除く）、
+    /// SQLite は型の名前としてそのまま受け付ける（<c>AUTOINCREMENT</c> を除く）。断ると、この型の列を持つ図の全体が DDL も同期も作れなくなる。
+    /// </para>
+    /// <para>
+    /// 1 語目に来たとき句として働く方言は無い（5 方言の実測。型として読むか、エラーで断る）。残りの語は 1 語目でも通さない。
+    /// 型を省ける文で制約・既定値・生成列になるか、列の可視性を変える（Oracle は列の変更でも型を省け、<c>MODIFY (c INVISIBLE)</c> が
+    /// 列を隠す）。<c>INVISIBLE</c> と <c>VISIBLE</c> は型の名前にもなるが、句として働く方言があるので通さない。
+    /// </para>
+    /// </remarks>
+    internal static readonly IReadOnlySet<string> ColumnClauseKeywordsUsableAsTypeName =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "KEY",
+            "GENERATED",
+            "IDENTITY",
+            "AUTO_INCREMENT",
+            "AUTOINCREMENT",
+        };
 
     /// <summary>図の全列の型文字列を検証し、安全でない表記があれば名指しで例外を投げる（DDL 生成の入口）</summary>
     /// <exception cref="InvalidOperationException">安全でない型文字列を含む列がある場合</exception>
@@ -239,7 +273,7 @@ public static partial class SqlTypeText
             "The following columns have a data type that cannot be written into SQL safely: "
                 + string.Join(", ", offenders)
                 + ". A data type may only contain words (letters, digits, _, $) separated by single spaces, "
-                + "optional parenthesized arguments such as (max), (50) or (10,2), an optional trailing [], "
+                + "optional parenthesized arguments such as (max), (50) or (10,2), an optional trailing [] or [3], "
                 + "or a MySQL value list such as enum('a','b'). Leading and trailing whitespace is not allowed, "
                 + "and column clauses (NOT NULL, DEFAULT, COLLATE, ...) belong in the diagram, not in the data type. "
                 + "Fix the data type in the diagram."
@@ -247,10 +281,10 @@ public static partial class SqlTypeText
     }
 
     // 語 ＋ 省略可能な括弧引数（数値 / 語＝max・PostGIS の Point 等・Oracle の BYTE / CHAR 単位語つき）の
-    // 空白区切りの並び、末尾に省略可能な配列表記 []（多次元のため繰り返し可）。
+    // 空白区切りの並び、末尾に省略可能な配列表記 [] / [3]（多次元のため繰り返し可。大きさは ASCII の数字だけ）。
     // 区切りは空白のみ（改行・タブは通さない＝1 行で書ける表記だけを許す）。
     [GeneratedRegex(
-        @"^[\p{L}_][\p{L}\p{Nd}_$]*(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?(?: +[\p{L}_][\p{L}\p{Nd}_$]*(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?)*(?: ?\[ ?\])*$",
+        @"^[\p{L}_][\p{L}\p{Nd}_$]*(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?(?: +[\p{L}_][\p{L}\p{Nd}_$]*(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?)*(?: ?\[ ?(?:[0-9]{1,10} ?)?\])*$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex SafeTypePattern();
@@ -263,8 +297,8 @@ public static partial class SqlTypeText
     )]
     private static partial Regex ValueListTypePattern();
 
-    // 語の直後に置かれた括弧引数（句の密輸判定で語として数えないために取り除く）。
-    // 引数の中身は SafeTypePattern が既に検証済みなので、ここでは括弧の対応だけを見れば足りる。
-    [GeneratedRegex(@"\([^()]*\)", RegexOptions.CultureInvariant)]
-    private static partial Regex ParenthesizedArgumentPattern();
+    // 語の直後に置かれた括弧引数と配列の角括弧（句の密輸判定で語の一部として数えないために取り除く）。
+    // 中身は SafeTypePattern が既に検証済みなので、ここでは括弧の対応だけを見れば足りる。
+    [GeneratedRegex(@"\([^()]*\)|\[[^\[\]]*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex BracketedPartPattern();
 }

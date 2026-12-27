@@ -65,6 +65,8 @@ internal static partial class SyncPlanExpectationRows
                             )
             ),
             .. RespelledForeignKeyRows(),
+            .. SerialAlterColumnRows(),
+            .. SerialNewColumnRows(),
             Row(
                     "plan-type-mismatch-equivalent-notation-uses-dialect-normalization",
                     "型の食い違い: 綴りだけ違う同じ型は方言の正規化を通して一致とみなす",
@@ -1104,9 +1106,12 @@ internal static partial class SyncPlanExpectationRows
             (DialectNames.PostgreSql, "pg-numeric-spaced", "numeric(10,2)", "numeric(10, 2)"),
             (DialectNames.PostgreSql, "pg-char-bpchar", "char(10)", "bpchar(10)"),
             (DialectNames.PostgreSql, "pg-integer-int4", "integer", "int4"),
+            (DialectNames.PostgreSql, "pg-integer-serial", "integer", "serial"),
+            (DialectNames.PostgreSql, "pg-bigint-bigserial", "bigint", "bigserial"),
             (DialectNames.MySql, "mysql-binary-spaced", "binary(16)", "binary (16)"),
             (DialectNames.MySql, "mysql-varchar-spaced", "varchar(10)", "varchar( 10 )"),
             (DialectNames.MySql, "mysql-int-int4", "int", "int4"),
+            (DialectNames.MySql, "mysql-bigint-unsigned-serial", "bigint unsigned", "serial"),
             (DialectNames.Oracle, "oracle-number-scale-zero", "NUMBER(10)", "NUMBER(10,0)"),
             (DialectNames.Oracle, "oracle-varchar2-byte", "VARCHAR2(50)", "VARCHAR2(50 BYTE)"),
             (DialectNames.Oracle, "oracle-number-decimal", "NUMBER(10)", "DECIMAL(10)"),
@@ -1147,6 +1152,140 @@ internal static partial class SyncPlanExpectationRows
                 )
                 .Tagged(RespelledTypeTag(shape.Dialect))
         );
+
+    /// <summary>
+    /// 文字列の列を採番の略記（serial）へ変える列の変更（方言, 行の形, DB の型, 図の綴り, 変更の後の型）
+    /// </summary>
+    /// <remarks>
+    /// 略記は列を作る文にだけ書ける（PostgreSQL の <c>ALTER … TYPE</c> の型でなく、MySQL の <c>MODIFY</c> では NOT NULL・採番・一意の索引を
+    /// 兼ねる）ので、列の変更は DB が作る整数の型で書く。NULL 許容は図のままにする。
+    /// </remarks>
+    private static (
+        string Dialect,
+        string Shape,
+        string LiveType,
+        string Spelled,
+        string Plain
+    )[] SerialAlterColumnShapes =>
+        [
+            (DialectNames.PostgreSql, "pg-text-serial", "text", "serial", "integer"),
+            (DialectNames.PostgreSql, "pg-integer-bigserial", "integer", "bigserial", "bigint"),
+            (
+                DialectNames.MySql,
+                "mysql-varchar-serial",
+                "varchar(20)",
+                "serial",
+                "bigint unsigned"
+            ),
+        ];
+
+    /// <summary>採番の略記への列の変更は、DB が作る整数の型で書き、流した後に差分を残さない</summary>
+    private static IEnumerable<ExpectationRow> SerialAlterColumnRows() =>
+        SerialAlterColumnShapes.Select(shape =>
+            Row(
+                    $"realdb-alter-column-to-serial-{shape.Shape}",
+                    "型の綴り: 採番の略記への列の変更は、DB が作る整数の型で書く",
+                    shape.Dialect
+                )
+                .Live(s => s.Table("tn_s", S.Pk("id", "int"), S.Nullable("c", shape.LiveType)))
+                .TargetFromLive(s => s.Col("tn_s", "c").DataType = shape.Spelled)
+                .Select(SelectAll)
+                .OnRealDatabase(r =>
+                    r.Expect(e =>
+                    {
+                        e.Diff.Single("AlterColumn *");
+                        e.Script.Absent("*serial*");
+                        e.Outcome.Exact("committed");
+                        e.After.Single($"col tn_s.c {shape.Plain} null");
+                    })
+                )
+                .Tagged(RespelledTypeTag(shape.Dialect))
+        );
+
+    /// <summary>採番の略記の列を作る経路（DDL・同期の表の作成・同期の列の追加）</summary>
+    private static string[] SerialNewColumnPaths => ["ddl", "add-table", "add-column"];
+
+    /// <summary>
+    /// 採番の略記の列は、図の NULL 許容のとおりに作り、作った直後に差分を残さない（作る経路 3 つ × 略記 3 つ × NULL 許容の有無）
+    /// </summary>
+    /// <remarks>
+    /// 略記は NOT NULL を兼ねるので、PostgreSQL は <c>serial NULL</c> と書いた列を断る（42601）。図の列の既定は NULL 許容なので、型に略記を
+    /// 書いただけの列がこの形になる。
+    /// </remarks>
+    private static IEnumerable<ExpectationRow> SerialNewColumnRows() =>
+        from path in SerialNewColumnPaths
+        from spelling in new[]
+        {
+            ("smallserial", "smallint"),
+            ("serial", "integer"),
+            ("bigserial", "bigint"),
+        }
+        from nullable in new[] { true, false }
+        select SerialNewColumnRow(path, spelling.Item1, spelling.Item2, nullable);
+
+    /// <summary>採番の略記の列を 1 つ作る行</summary>
+    /// <param name="path">列を作る経路（<see cref="SerialNewColumnPaths"/>）</param>
+    /// <param name="spelled">図の綴り</param>
+    /// <param name="plain">DB が作る型</param>
+    /// <param name="nullable">図の列が NULL 許容か</param>
+    private static ExpectationRow SerialNewColumnRow(
+        string path,
+        string spelled,
+        string plain,
+        bool nullable
+    ) =>
+        Row(
+                $"realdb-new-serial-column-{path}-{spelled}-{(nullable ? "nullable" : "not-null")}",
+                "型の綴り: 採番の略記の列は、図の NULL 許容のとおりに作り、差分を残さない",
+                DialectNames.PostgreSql
+            )
+            .Live(s =>
+            {
+                s.Table("tn_base", S.Pk("id", "integer"));
+
+                if (path == "ddl")
+                {
+                    s.Table("tn_s", S.Pk("id", "integer"), SerialColumn(spelled, nullable));
+                }
+                else if (path == "add-column")
+                {
+                    s.Table("tn_s", S.Pk("id", "integer"));
+                }
+            })
+            .TargetFromLive(s =>
+            {
+                if (path == "add-table")
+                {
+                    s.Table("tn_s", S.Pk("id", "integer"), SerialColumn(spelled, nullable));
+                }
+                else if (path == "add-column")
+                {
+                    s["tn_s"].Columns.Add(SerialColumn(spelled, nullable));
+                }
+            })
+            .Select(SelectAll)
+            .OnRealDatabase(r =>
+                r.Expect(e =>
+                {
+                    if (path == "ddl")
+                    {
+                        e.Diff.Empty();
+                    }
+                    else
+                    {
+                        e.Diff.Single(path == "add-table" ? "AddTable *" : "AddColumn *");
+                    }
+
+                    e.Outcome.Exact("committed");
+                    e.After.Single($"col tn_s.c {plain} {(nullable ? "null" : "notnull")}*");
+                    e.AfterDiff.Empty();
+                })
+            )
+            .Tagged(RespelledTypeTag(DialectNames.PostgreSql));
+
+    /// <summary>採番の略記の列</summary>
+    private static Column SerialColumn(string spelled, bool nullable) =>
+        nullable ? S.Nullable("c", spelled) : S.NotNull("c", spelled);
 
     /// <summary>型の別の綴りの行の札（綴りの規則は方言ごとに違うので、行は 1 つの方言の綴りだけを流す）</summary>
     /// <param name="dialect">行が流す方言</param>

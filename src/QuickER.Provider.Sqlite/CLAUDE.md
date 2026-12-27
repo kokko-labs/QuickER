@@ -46,7 +46,7 @@
 
 #### 同期実行器
 - **SQLite の同期実行器は外部キー違反（子の表ごとの検査・同期の前から「foreign key mismatch」で断られる子の表は比べない）とビューの破損と発火できないトリガーを前後で比べる（トリガーの判定は `SqliteTriggers` の 1 か所）。切り替えた PRAGMA は接続をプールしないので接続と一緒に消える**：DB 全体で判定すると既存の孤児行や親の列が一意でない外部キー 1 つで無関係な同期が失敗する。トリガーを比べないと、作り直しはトリガーの本文を検証しないので、消した列・表を参照するトリガーを残して同期がコミットし、発火したときに初めて断られる。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
-- **SQLite の同期は、親のキーが DB の外で登録した照合順序を使う表への外部キーの追加・作り直しを計画の段で外して `ForeignKeyToUncheckableParentKey` で名指しし、子の表をその同期で足すなら表の追加ごと外す（事実は取込の `UncheckableParentKeys`。子の表が同期の前から検査できなければ外さない）**：外さないと、実行器の後の外部キーの検査が断られ、無関係な変更ごと同期全体が巻き戻る。外部キーだけを外すと、図の外部キーの無い表が黙って作られる。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
+- **SQLite の同期は、親の列の組に検査に使えるキーが 1 つも無い（どの一意のキーも DB の外の照合順序か、列の既定と違う照合順序を使う）外部キーの追加・作り直しを計画の段で外して `ForeignKeyToUncheckableParentKey` で名指しし、子の表をその同期で足すなら表の追加ごと外す（事実は取込の `UncheckableParentKeys`。子の表が同期の前から検査できなければ外さない）**：外さないと、実行器の後の外部キーの検査が断られ、無関係な変更ごと同期全体が巻き戻る。外部キーだけを外すと、図の外部キーの無い表が黙って作られる。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
 - **QuickER 自身が SQLite で結果を読まない文（DDL・PRAGMA）を実行するのは `SqliteScripts` だけで、`ExecuteNonQuery` を使わない**：行の無い表への `ADD COLUMN … NOT NULL` の後ろの文が断られると、`ExecuteNonQuery` は例外を出さずに後ろを飛ばし、同期の実行器が部分適用をコミットする。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「同期実行器」
 
 #### 計画の段のビュー・トリガー・索引の判定
@@ -54,7 +54,7 @@
 - **SQLite の同期は、列を位置で読み書きするビュー・トリガー（列の並びを書いた `SELECT *`・列の並びの無い `INSERT`）が同期の後に別の列を指す変更（並べ替え・真ん中の列の名前の変更・表をまたいで列の数が打ち消し合う変更）を計画の段で外して `TableChangeShiftsPositionalDependent` で名指しする（判定は `ILiveDependentCheck` の `PositionalDependentsOf`・`ViewsReadingOtherColumnsAfter`）**：読める・発火できるまま別の列を指すので、破損の判定も実行器の前後の比較も拾わず、同期がビュー・トリガーの意味を黙って変えてコミットする。→ `src/QuickER.Provider.Sqlite/CLAUDE.dependents.md`「計画の段のビュー・トリガー・索引の判定」
 
 #### DB の外の照合順序・関数
-- **SQLite の同期は、DB の外で登録した照合順序・関数を使う物（索引・関数の仮想の生成列）で作り直せない表の作り直しを、取込が捨てた物と同じ範囲で外して名指しする（`TableRebuildBlockedByExternalDefinition`。判定は取込の `SqliteRebuildBlockers`）**：外さないと、照合順序の索引が 1 つある DB でどの表の作り直しも RENAME で断られ、無関係な変更ごと同期が巻き戻る。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「DB の外の照合順序・関数」
+- **SQLite の同期は、DB の外で登録した照合順序・関数を使う物（索引・制約に直に書いた照合順序・`WITHOUT ROWID` の主キー・関数の仮想の生成列）で作り直せない表の作り直しを、取込が捨てた物と同じ範囲で外して名指しする（`TableRebuildBlockedByExternalDefinition`。判定は取込の `SqliteRebuildBlockers`）**：外さないと、照合順序の索引か、制約に直に書いた照合順序が 1 つある DB でどの表の作り直しも RENAME で断られ、無関係な変更ごと同期が巻き戻る。→ `src/QuickER.Provider.Sqlite/CLAUDE.sync.md`「DB の外の照合順序・関数」
 
 ### DB の定義の原文を流す前の判定
 - **QuickER が SQLite の DB の定義の原文（`sqlite_master` の `sql`）を流す経路は、流す前に `SqliteSchemaText` の 1 か所の判定（1 つの `CREATE` 文か）を通し、落ちた原文は流さずに取込警告 `SchemaStatementNotSingle` で名指しする。QuickER が開く SQLite の接続は開くたびに `ATTACH` を断る**：通さないと、`PRAGMA writable_schema` で書き換えた DB の原文の後ろの `ATTACH`・`COMMIT`・`VACUUM INTO` が QuickER の接続で実行され、取込・同期だけで利用者の DB の外のファイルを作り・ほかの DB を書き換える。→ `src/QuickER.Provider.Sqlite/CLAUDE.import.md`「DB の定義の原文を流す前の判定」

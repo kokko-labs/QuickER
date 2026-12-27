@@ -7,6 +7,7 @@ using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.MySql;
+using QuickER.Provider.PostgreSql;
 using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
@@ -1193,6 +1194,57 @@ public sealed class SyncPlanFuzzOracleTests
             .LostImportWarnings(before, after, selected, [])
             .Should()
             .HaveCount(violation ? 1 : 0, name);
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の総当たりの表明 5: 新しい取込警告は、図が採番の略記で書いた列を作ったときの AutoIncrementLost だけを説明できるとみなす"
+    )]
+    [InlineData("added-column", "AutoIncrementLost", "AddColumn", "serial", "c", false, 0)]
+    [InlineData("added-table", "AutoIncrementLost", "AddTable", "serial", "c", false, 0)]
+    [InlineData("plain-type", "AutoIncrementLost", "AddColumn", "integer", "c", false, 1)]
+    [InlineData("altered-column", "AutoIncrementLost", "AlterColumn", "serial", "c", false, 1)]
+    [InlineData("other-column", "AutoIncrementLost", "AddColumn", "serial", "d", false, 1)]
+    [InlineData("other-kind", "ColumnCollationLost", "AddColumn", "serial", "c", false, 1)]
+    [InlineData("other-table", "AutoIncrementLost", "AddColumn", "serial", "c", false, 1, "u")]
+    [InlineData("known-before", "ColumnCollationLost", "AddColumn", "integer", "c", true, 0)]
+    public void NewImportWarnings_AreExplainedOnlyByRequestedAutoNumber(
+        string name,
+        string warningKind,
+        string itemKind,
+        string type,
+        string subject,
+        bool knownBefore,
+        int violations,
+        string itemTable = "t"
+    )
+    {
+        var warning = new SchemaImportWarning(
+            Enum.Parse<SchemaImportWarningKind>(warningKind),
+            "t",
+            subject
+        );
+        var column = new Column { Name = "c", DataType = type };
+        var entity = new Entity { TableName = itemTable };
+        entity.Columns.Add(column);
+
+        SyncPlanFuzzRunner
+            .NewImportWarnings(
+                knownBefore ? [warning] : [],
+                [warning],
+                [
+                    new SchemaDiffItem
+                    {
+                        Kind = Enum.Parse<SchemaDiffKind>(itemKind),
+                        TableName = itemTable,
+                        ColumnName = "c",
+                        Column = column,
+                        Entity = entity,
+                    },
+                ],
+                new PostgreSqlProvider().TypeCatalog
+            )
+            .Should()
+            .HaveCount(violations, name);
     }
 
     [Theory(

@@ -109,6 +109,7 @@ public class SqlServerSyncScriptBuilderTests
     [InlineData("national character(10)", true)]
     [InlineData("national char varying(max)", true)]
     [InlineData("national text", true)]
+    [InlineData("sysname", true)]
     [InlineData("integer", false)]
     [InlineData("double precision", false)]
     [InlineData("binary varying(16)", false)]

@@ -112,6 +112,9 @@
   <data name="Cli_DdlDialectSwitchIdentityRemoved" xml:space="preserve">
     <value>  Identity marks removed ({0} cannot have columns the database numbers, so they are created as ordinary columns): {1}</value>
   </data>
+  <data name="Cli_DdlDialectSwitchAutoNumberLost" xml:space="preserve">
+    <value>  Columns that lose automatic numbering (serial creates a column and its numbering; only the column type was converted for {0}, so the values must be supplied when rows are inserted): {1}</value>
+  </data>
   <data name="Cli_DdlDiagramTargetDbmsUnsupported" xml:space="preserve">
     <value>The diagram's target DBMS '{0}' is not supported (supported values: {1}), so its column types cannot be converted to {2}, and nothing was written. Set a supported target DBMS in the diagram.</value>
   </data>

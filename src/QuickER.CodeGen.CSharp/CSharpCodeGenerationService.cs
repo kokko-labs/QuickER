@@ -336,6 +336,8 @@ public sealed partial class CSharpCodeGenerationService
             BuildFallbackTypeLines(diagram, columnTypes)
         );
 
+        AddUnreadableValueDiagnostics(diagram, columnTypes, diagnostics);
+
         // 負のスケールの decimal 列（PostgreSQL の numeric(10,-2)・Oracle の NUMBER(10,-2)）は、
         // 型マッパーが精度・スケールを読まない＝生成物に桁数の情報が一切載らない。DB 側は値を丸めるので、
         // 生成物を読んでも「丸められること」にも「検証が無いこと」にも気づけない
@@ -2183,11 +2185,11 @@ public sealed partial class CSharpCodeGenerationService
             .ToList();
 
     /// <summary>
-    /// 列型辞書の印で選んだ列を「テーブル.列 (元の DB 型表記)」の 1 行ずつへ整形する（Info 診断専用）
+    /// 列型辞書の印で選んだ列を「テーブル.列 (元の DB 型表記)」の 1 行ずつへ整形する（診断専用）
     /// </summary>
     /// <remarks>
-    /// 配列列（<see cref="CSharpTypeInfo.IsArray"/>）とテキスト入力で扱えない型の列
-    /// （<see cref="CSharpTypeInfo.IsTextInputUnsupported"/>）を別々の Info で名指しするために使う。
+    /// 配列列（<see cref="CSharpTypeInfo.IsArray"/>）・テキスト入力で扱えない型の列（<see cref="CSharpTypeInfo.IsTextInputUnsupported"/>）・
+    /// 値によっては読めない列（<see cref="AddUnreadableValueDiagnostics"/>）を別々の診断で名指しするために使う。
     /// 列の並びは図の宣言順にする。
     /// </remarks>
     private static IReadOnlyList<string> BuildColumnLines(
@@ -2204,6 +2206,48 @@ public sealed partial class CSharpCodeGenerationService
                     .Select(column => $"{entity.TableName}.{column.Name} ({column.DataType})")
             )
             .ToList();
+
+    /// <summary>DB の列は持てるのに C# の型で読めない値がある列（期間の型と配列）を名指しする</summary>
+    /// <remarks>
+    /// <para>
+    /// 読めない値が 1 つでもあると、その行を読むところで例外になる。生成物を読んでも気づけないので、オプションに依らず名指しする。
+    /// 列の宣言どおりの使い方で読めない値になる列（年と月だけの <c>interval</c>・2 次元以上と宣言した配列）は警告、
+    /// 値によっては読めなくなる列（ほかの <c>interval</c> と配列）は情報にする。
+    /// </para>
+    /// <para>期間の型の配列は、要素と次元の両方で名指しする。</para>
+    /// </remarks>
+    private static void AddUnreadableValueDiagnostics(
+        ErDiagram diagram,
+        IReadOnlyDictionary<Guid, CSharpTypeInfo> columnTypes,
+        ICollection<GenerationDiagnostic> diagnostics
+    )
+    {
+        AddListDiagnostic(
+            diagnostics,
+            GenerationDiagnostic.Warning,
+            Strings.CodeGen_Warning_IntervalYearMonthColumns,
+            Lines(typeInfo => typeInfo.IntervalMonthPart == IntervalMonthPart.Only)
+        );
+        AddListInfo(
+            diagnostics,
+            Strings.CodeGen_Info_IntervalColumns,
+            Lines(typeInfo => typeInfo.IntervalMonthPart == IntervalMonthPart.Possible)
+        );
+        AddListDiagnostic(
+            diagnostics,
+            GenerationDiagnostic.Warning,
+            Strings.CodeGen_Warning_MultiDimensionalArrayColumns,
+            Lines(typeInfo => typeInfo is { IsArray: true, IsMultiDimensionalArray: true })
+        );
+        AddListInfo(
+            diagnostics,
+            Strings.CodeGen_Info_ArrayDimensionColumns,
+            Lines(typeInfo => typeInfo is { IsArray: true, IsMultiDimensionalArray: false })
+        );
+
+        IReadOnlyList<string> Lines(Func<CSharpTypeInfo, bool> predicate) =>
+            BuildColumnLines(diagram, columnTypes, predicate);
+    }
 
     /// <summary>
     /// 型カタログが解析できず string へフォールバックした列を「テーブル.列 (元の DB 型表記)」の

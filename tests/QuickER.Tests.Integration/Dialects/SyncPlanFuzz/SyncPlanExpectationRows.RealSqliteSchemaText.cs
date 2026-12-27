@@ -37,7 +37,11 @@ internal static partial class SyncPlanExpectationRows
         + "INSERT INTO \"keep_rows\" (\"v\", \"note\") VALUES (1, 'k');";
 
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteSchemaTextRows() =>
-        [.. TrailingStatementRows(), .. LegitimateStatementRows()];
+        [
+            .. TrailingStatementRows(),
+            .. ConstraintCollationTrailingStatementRows(),
+            .. LegitimateStatementRows(),
+        ];
 
     /// <summary>表 F の物の種類（Id の部分・物の名前・取込警告の表・物を作る文。表は <see cref="SchemaTextBaseSql"/> の t そのもの）</summary>
     private static IEnumerable<(
@@ -167,6 +171,60 @@ internal static partial class SyncPlanExpectationRows
                     })
                     .Tagged(SchemaTextLedger());
             }
+        }
+    }
+
+    /// <summary>
+    /// 表の一意制約に DB の外の照合順序を直に書いた表 w の原文も流さない。取込は、その制約がほかの表の作り直しを止めるかを原文の表で試すが、
+    /// 書き換えた原文は試さずに止める物とみなす（表 t の作り直しを外して制約を名指しし、列の追加は流す）
+    /// </summary>
+    private static IEnumerable<
+        ScenarioRow<SyncPlanExpectationInput>
+    > ConstraintCollationTrailingStatementRows()
+    {
+        foreach (var (trailingId, trailing, outside) in TrailingStatements())
+        {
+            // 外のファイルへ書く文だけ（文の種類で分岐しないことは表 F が照らす）
+            if (outside is not { } mode)
+            {
+                continue;
+            }
+
+            yield return Row(
+                    $"realdb-schema-text-constraint-collation-{trailingId}-is-not-run",
+                    $"[Integration] SQLite 同期: DB の外の照合順序を一意制約に書いた表の原文の後ろに足した {trailingId} は、制約を試す取込でも流れない",
+                    DialectNames.Sqlite
+                )
+                .TargetFromLive(s =>
+                {
+                    s.Col("t", "b").DataType = "INTEGER";
+                    s["t"].Columns.Add(S.Nullable("c", "TEXT"));
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(SchemaTextBaseSql)
+                        .RawSetup(
+                            "CREATE TABLE \"w\" (\"id\" INTEGER NOT NULL PRIMARY KEY, \"word\" TEXT NULL, UNIQUE (\"word\" COLLATE "
+                                + SqliteSyncPlanFuzzDialect.TestCollation
+                                + "));"
+                                + CraftSql("w", trailing)
+                        )
+                        .OutsideFile(mode)
+                        .Expect(e =>
+                        {
+                            e.Outcome.Exact("committed");
+                            e.Before.Contains(
+                                "import-warning SchemaStatementNotSingle(w): w table"
+                            );
+                            e.Warnings.Contains(
+                                "TableRebuildBlockedByExternalDefinition(t): UNIQUE (word) ON w COLLATE "
+                                    + SqliteSyncPlanFuzzDialect.TestCollation
+                            );
+                            e.Excluded.Exact("AlterColumn t.b");
+                            e.After.Contains("col t.b TEXT *", "col t.c TEXT *");
+                        })
+                )
+                .Tagged(ConstraintCollationLedger());
         }
     }
 

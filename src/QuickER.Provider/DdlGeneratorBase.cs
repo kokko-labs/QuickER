@@ -115,7 +115,14 @@ public abstract class DdlGeneratorBase : IDdlGenerator
                 ComputedColumnComment.Append(sb, col, "    ");
 
                 // 採番の定義は図に無い＝ここで出すのは普通の列。扱いの表が注記とする方言だけ書き添える
-                IdentityColumnComment.Append(sb, col, "    ", DialectName, UnsupportedFeature.Ddl);
+                IdentityColumnComment.Append(
+                    sb,
+                    col,
+                    IsAutoNumberType(col.DataType),
+                    "    ",
+                    DialectName,
+                    UnsupportedFeature.Ddl
+                );
 
                 // 説明の BMP の外の文字を保存できない方言（MySQL）では、置き換わることを書き添える
                 DescriptionCharacterNote.AppendForColumn(sb, table, col, "    ", IdentifierLimit);
@@ -123,7 +130,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
                 // PK 列は IsNullable の設定値に関わらず NOT NULL を強制する。
                 // 列定義の末尾には方言固有の句（MySQL のインライン COMMENT 等）を付ける
                 var line =
-                    $"    {QuoteSimpleName(col.Name)} {col.DataType} {(ColumnNullability.AllowsNull(col) ? "NULL" : "NOT NULL")}{BuildColumnDefinitionSuffix(col)}";
+                    $"    {QuoteSimpleName(col.Name)} {col.DataType}{BuildNullabilityClause(col)}{BuildColumnDefinitionSuffix(col)}";
 
                 // 後続のカラム行、または制約行（PRIMARY KEY / UNIQUE）が続く場合は区切りのカンマを付ける
                 if (i < entity.Columns.Count - 1 || constraintLines.Count > 0)
@@ -138,6 +145,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
             // 閉じ括弧の直後・文末セミコロンの前に方言固有のテーブルオプション（MySQL の COMMENT= 句等）を付ける
             sb.AppendLine($"){BuildTableOptionsSuffix(entity)};");
+            AppendAfterCreateTable(sb, entity);
             TableConstraintLineBuilder.AppendAfterCreate(sb, constraintLines);
             sb.AppendLine();
         }
@@ -294,6 +302,23 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         StringBuilder sb,
         Relationship relationship
     ) { }
+
+    /// <summary>型の綴りだけで、DB が値を採番する列になるか（採番の略記か。PostgreSQL の <c>serial</c> など）</summary>
+    /// <remarks>採番列の注記（<see cref="IdentityColumnComment"/>）が読む。抽象にして、方言が答えを忘れたらビルドで止まる形にする。</remarks>
+    protected abstract bool IsAutoNumberType(string dataType);
+
+    /// <summary>列定義の NULL 許容の句（前置スペース込み。既定は <c>NULL</c> か <c>NOT NULL</c>）</summary>
+    /// <remarks>
+    /// 型の綴りが NULL 許容を兼ねる方言（PostgreSQL の採番の略記）だけが上書きする。句を書かない列の NULL 許容は
+    /// <see cref="AppendAfterCreateTable"/> で図に合わせる。
+    /// </remarks>
+    protected virtual string BuildNullabilityClause(Column column) =>
+        $" {SyncScriptBuilderHelper.GetNullabilityClause(column)}";
+
+    /// <summary><c>CREATE TABLE</c> の直後（後付けの一意制約・外部キーより前）に、表の定義を補う文を出力するフック（既定は何もしない）</summary>
+    /// <param name="sb">出力先</param>
+    /// <param name="entity">作った表</param>
+    protected virtual void AppendAfterCreateTable(StringBuilder sb, Entity entity) { }
 
     /// <summary>列定義行の末尾（NULL 許容句の後）に付与する方言固有の句を返す（既定は空）</summary>
     /// <remarks>MySQL のインライン列 <c>COMMENT '…'</c> のように、列定義の一部として説明を書く方言で用いる。</remarks>

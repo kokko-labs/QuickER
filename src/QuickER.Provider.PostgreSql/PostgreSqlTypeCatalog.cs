@@ -11,7 +11,8 @@ namespace QuickER.Provider.PostgreSql;
 /// <remarks>
 /// PostgreSQL は複数語からなる型名（<c>double precision</c> / <c>timestamp with time zone</c> 等）を持つため、
 /// 型名の解析では空白を含む名称を正規化してから判定する。
-/// <c>serial</c> / <c>bigserial</c> / <c>smallserial</c>・配列型（<c>型[]</c>）・<c>inet</c> / <c>cidr</c> / <c>macaddr</c>・
+/// 採番の略記（<c>serial</c> とその仲間）は、DB が作る列の整数の型として解釈する。
+/// 配列型（<c>型[]</c>）・<c>inet</c> / <c>cidr</c> / <c>macaddr</c>・
 /// <c>interval</c>・幾何型（<c>point</c> 等）・<c>tsvector</c>・未知の型は正規型に対応する概念が無いため変換不能として扱う
 /// （<see cref="TryParse"/> が <c>false</c> を返す）。
 /// <c>numeric</c> / <c>json</c> / <c>char</c>（<c>character</c> / <c>bpchar</c>）・<c>timestamp without time zone</c> 等の別名は
@@ -148,10 +149,13 @@ public sealed partial class PostgreSqlTypeCatalog : ITypeCatalog
                 return true;
 
             default:
-                // serial / 配列型 / inet / cidr / macaddr / interval / 幾何型 / tsvector / 未知の型は変換不能
+                // 配列型 / inet / cidr / macaddr / interval / 幾何型 / tsvector / 未知の型は変換不能
                 return false;
         }
     }
+
+    /// <inheritdoc />
+    public bool IsAutoNumber(string nativeType) => PostgreSqlTypeNotation.IsAutoNumber(nativeType);
 
     /// <inheritdoc />
     public bool TryFormat(CanonicalType canonical, out string nativeType)

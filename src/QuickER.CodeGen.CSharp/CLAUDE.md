@@ -26,6 +26,9 @@ C# コード生成の生成器の側（オプション・モデルビルダー�
 ### EF Core に教える列の型
 - **生成 DbContext の `HasColumnType` は、型マッパーが `EfCoreColumnType` を入れた列（PostgreSQL と SQL Server の、プロバイダの既定の対応で正しく書けない列）にだけ出し、値はマッパーの固定の綴り**：出さないと EF Core で書けないか（SQL Server の money は小数を 2 桁へ丸めて保存し、datetime・smalldatetime は datetime2 で送られてサーバーが変換し、smalldatetime の 29.999 秒を切り下げ・datetime の範囲の外へ丸まる値を 23:59:59.997 で保存して QuickER 版と食い違い、PostgreSQL の money は条件を断られ、PostgreSQL の time は interval で送られて範囲の外の値の日の部分を黙って落として保存する）、全列に出すと可搬図の出力が方言ごとに割れ代替の string の列でモデルが組めない。→ `src/QuickER.CodeGen.CSharp/CLAUDE.columns.md`「EF Core に教える列の型」
 
+### 値によっては読めない列の知らせ
+- **PostgreSQL の `interval` と配列の列は C# の型を変えず、読めない値があることを診断で名指しする（年と月だけの `interval` と 2 次元以上と宣言した配列は Warning、ほかは Info）**：黙っていると、月のある値や 2 次元の値が 1 行入った表の読み取りが実行時に初めて例外になる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.columns.md`「値によっては読めない列の知らせ」
+
 ### 生成の単発オプションのケース
 - **生成の単発オプションのケースは「既定へ戻した比較用」と照合して空振りを検出する**：オプションが出力を変えない空振りが見えなくなる。→ `src/QuickER.CodeGen.CSharp/CLAUDE.output.md`「生成の単発オプションのケース」
 

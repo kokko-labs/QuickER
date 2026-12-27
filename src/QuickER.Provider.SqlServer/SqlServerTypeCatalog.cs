@@ -41,7 +41,7 @@ public sealed partial class SqlServerTypeCatalog : ITypeCatalog
             return false;
         }
 
-        var match = TypePattern().Match(nativeType);
+        var match = TypePattern().Match(SqlServerTypeNotation.ResolveSpelling(nativeType));
 
         if (!match.Success)
         {
@@ -169,6 +169,9 @@ public sealed partial class SqlServerTypeCatalog : ITypeCatalog
                 return false;
         }
     }
+
+    /// <inheritdoc />
+    public bool IsAutoNumber(string nativeType) => false;
 
     /// <inheritdoc />
     public bool TryFormat(CanonicalType canonical, out string nativeType)

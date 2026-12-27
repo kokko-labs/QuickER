@@ -13,7 +13,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>MySQL の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealMySqlRowCount = 91;
+    private const int RealMySqlRowCount = 93;
 
     /// <summary>実 DB の段：MySQL の同期（外部キー・主キー・一意制約・列の属性・説明・列順・参照アクション）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealMySqlRows() =>
@@ -2029,7 +2029,66 @@ internal static partial class SyncPlanExpectationRows
             MySqlAlterColumnKeepsCollationRow("enum", "enum('a','b')"),
             MySqlAlterColumnKeepsCollationRow("longtext", "longtext"),
             .. MySqlRespelledAlterColumnRows(),
+            MySqlSerialIndexRow(primaryKey: false),
+            MySqlSerialIndexRow(primaryKey: true),
         ];
+
+    /// <summary>
+    /// 採番の略記（serial）が作った一意の索引は、図に無いので削除の差分になる。<paramref name="primaryKey"/> が偽なら DB が削除を断り、
+    /// 真なら主キーと重なる索引だけが消える
+    /// </summary>
+    /// <remarks>
+    /// MySQL の <c>serial</c> は <c>BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE</c> の略記で、一意の索引も作る。取込は AUTO_INCREMENT を
+    /// 図に入れないので、計画は索引が採番の支えであることを読めず、主キーでない <c>serial</c> の列でも前もって名指ししない（TN-S1。作らない
+    /// 形の宣言 <c>mysql-serial-index-dropped-from-auto-increment-column</c>）。
+    /// </remarks>
+    private static ExpectationRow MySqlSerialIndexRow(bool primaryKey) =>
+        Row(
+                primaryKey
+                    ? "realdb-mysql-serial-index-beside-primary-key-is-dropped"
+                    : "realdb-mysql-serial-index-supporting-auto-increment-drop-fails",
+                "[Integration] MySQL 同期: 採番の略記が作った一意の索引の削除は、索引が採番の支えなら DB が断る",
+                DialectNames.MySql
+            )
+            .TargetFromLive(s =>
+            {
+                s["tn_s"].UniqueConstraints.Clear();
+                s.Col("tn_s", "c").DataType = "serial";
+            })
+            .Select(SelectAll)
+            .OnRealDatabase(r =>
+            {
+                r.LiveSql(
+                    primaryKey
+                        ? "CREATE TABLE `tn_s` (`c` serial, PRIMARY KEY (`c`));"
+                        : "CREATE TABLE `tn_s` (`id` int NOT NULL, `c` serial, PRIMARY KEY (`id`));"
+                );
+
+                if (!primaryKey)
+                {
+                    r.ExpectsUnwarnedFailure(
+                        "モデルの外の物：AUTO_INCREMENT は図に無く、計画は一意の索引が採番の列の唯一のキーであることを読めない（MySQL は 1075 で断る）"
+                    );
+                }
+
+                r.Expect(e =>
+                {
+                    e.Diff.Single("DropUniqueConstraint *");
+                    e.Warnings.Empty();
+
+                    if (primaryKey)
+                    {
+                        e.Outcome.Exact("committed");
+                        e.AfterDiff.Empty();
+                    }
+                    else
+                    {
+                        e.Outcome.Exact("failed: *there can be only one auto column*");
+                        e.Unchanged();
+                    }
+                });
+            })
+            .Tagged(RespelledTypeTag(DialectNames.MySql));
 
     /// <summary>
     /// 列の変更は実行時のカタログから列定義を組み直し、型と NULL 許容だけを図の値へ差し替える（DEFAULT・INVISIBLE・

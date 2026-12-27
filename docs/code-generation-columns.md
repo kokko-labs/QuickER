@@ -232,6 +232,10 @@ Generation emits one Info diagnostic naming the excluded columns.
 The diagram has no numbering definition, so generated DDL and schema sync (adding a table or a column) create the column as an ordinary column.
 Where the table shows a note, a comment next to the column asks you to add the identity property by hand.
 For a NOT NULL column outside the primary key, the same comment also says that generated INSERT statements fail on NOT NULL until the property is added.
+A PostgreSQL column written as `serial`, `bigserial` or `smallserial` gets no such comment: the notation creates a numbering default, and PostgreSQL refuses an identity property on top of it.
+
+Generated code writes a value to an unmarked column written as `serial`, as it does to any ordinary column.
+The database numbers a row only when the INSERT gives the column no value, so your application decides the value of the rows that generated code adds.
 
 Switching the target DBMS of a diagram with marked columns to a DBMS that cannot have such columns lists the marked columns in the confirmation of the switch and removes the mark (a single undo brings back the switch and the marks together).
 Generated code then writes those columns again, as ordinary columns.

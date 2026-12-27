@@ -46,6 +46,9 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
     protected override string QuoteSimpleName(string name) => SqliteIdentifier.QuoteSimple(name);
 
     /// <inheritdoc />
+    protected override bool IsAutoNumberType(string dataType) => false;
+
+    /// <inheritdoc />
     protected override string QuoteConstraintName(string constraintName) =>
         $"\"{SqliteIdentifier.Escape(constraintName)}\"";
 
@@ -208,7 +211,14 @@ public sealed partial class SqliteDdlGenerator : DdlGeneratorBase
             ComputedColumnComment.Append(sb, col, "    ");
 
             // 採番の定義は図に無い＝ここで出すのは普通の列。扱いの表が注記とする方言だけ書き添える
-            IdentityColumnComment.Append(sb, col, "    ", DialectName, UnsupportedFeature.Ddl);
+            IdentityColumnComment.Append(
+                sb,
+                col,
+                IsAutoNumberType(col.DataType),
+                "    ",
+                DialectName,
+                UnsupportedFeature.Ddl
+            );
 
             var line = BuildColumnDefinition(col);
 

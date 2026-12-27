@@ -67,7 +67,7 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
             return false;
         }
 
-        var match = TypePattern().Match(nativeType);
+        var match = TypePattern().Match(MySqlTypeNotation.ResolveSpelling(nativeType));
 
         if (!match.Success)
         {
@@ -80,9 +80,7 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
             .ToLowerInvariant();
         var name = MySqlTypeNotation.ResolveAlias(rawName);
         var argsRaw = match.Groups["args"].Success ? match.Groups["args"].Value.Trim() : null;
-        var isUnsigned = match
-            .Groups["mods"]
-            .Value.Contains("unsigned", StringComparison.OrdinalIgnoreCase);
+        var isUnsigned = MySqlTypeNotation.IsUnsigned(match.Groups["mods"].Value);
 
         // enum / set は値リストを括弧に取る。値リストのパースには踏み込まず変換不能とする
         if (name is "enum" or "set")
@@ -207,6 +205,9 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
                 return false;
         }
     }
+
+    /// <inheritdoc />
+    public bool IsAutoNumber(string nativeType) => MySqlTypeNotation.IsAutoNumber(nativeType);
 
     /// <inheritdoc />
     public bool TryFormat(CanonicalType canonical, out string nativeType)

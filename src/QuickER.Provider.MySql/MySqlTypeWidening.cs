@@ -60,7 +60,6 @@ internal static partial class MySqlTypeWidening
         "multipoint",
         "multilinestring",
         "multipolygon",
-        "geometrycollection",
         "geomcollection",
     };
 

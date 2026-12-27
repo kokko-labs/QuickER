@@ -186,6 +186,8 @@ public class DiagramTypeConverterTests
 
         public string DefaultDataType => _inner.DefaultDataType;
 
+        public bool IsAutoNumber(string nativeType) => _inner.IsAutoNumber(nativeType);
+
         public bool TryParse(string nativeType, out CanonicalType canonical) =>
             _inner.TryParse(nativeType, out canonical);
 
@@ -210,6 +212,8 @@ public class DiagramTypeConverterTests
         public IReadOnlyList<string> DataTypes => _inner.DataTypes;
 
         public string DefaultDataType => _inner.DefaultDataType;
+
+        public bool IsAutoNumber(string nativeType) => _inner.IsAutoNumber(nativeType);
 
         public bool TryParse(string nativeType, out CanonicalType canonical) =>
             _inner.TryParse(nativeType, out canonical);

@@ -66,7 +66,7 @@
 
 ## DB の定義の原文を流す前の判定
 
-- QuickER が利用者の DB から読んだ物の定義の原文（`sqlite_master` の `sql` 列）を QuickER の接続で流す経路は 7 つ：取込の写し（`SqliteReplay.Prepare`）・計画の段の写しの表・ビュー・索引（`SqliteReplay.CreateOriginals`・`SqliteLiveDependentCheck`）・作り直しを止める物の判定（`SqliteRebuildBlockers`）・計画の段のトリガーの判定（`SqliteTriggers.BrokenAmong`）・再構築の同期スクリプトの補助オブジェクト（`SqliteSyncScriptBuilder`→実行器）・実行器のトリガーの判定（`SqliteTriggers.CollectBroken`＝実行器が `sqlite_master` を読み直し、利用者の DB の接続のトランザクションの中で流す）。
+- QuickER が利用者の DB から読んだ物の定義の原文（`sqlite_master` の `sql` 列）を QuickER の接続で流す経路は 8 つ：取込の写し（`SqliteReplay.Prepare`）・計画の段の写しの表・ビュー・索引（`SqliteReplay.CreateOriginals`・`SqliteLiveDependentCheck`）・作り直しを止める物の判定（`SqliteRebuildBlockers`）・制約に直に書いた照合順序の判定（`SqliteConstraintCollations`。表の原文だけを、表ごとのメモリの DB に流す）・計画の段のトリガーの判定（`SqliteTriggers.BrokenAmong`）・再構築の同期スクリプトの補助オブジェクト（`SqliteSyncScriptBuilder`→実行器）・実行器のトリガーの判定（`SqliteTriggers.CollectBroken`＝実行器が `sqlite_master` を読み直し、利用者の DB の接続のトランザクションの中で流す）。
 - 原文は、流す前に 1 か所の判定 `SqliteSchemaText.IsSingleCreateStatement` を通す。判定は原文を読む所で掛ける：取込の 3 つの問い合わせ（`SqliteSchemaImporter` の `TablesSql`・`DependentObjectsSql`・`AuxiliaryObjectsSql`）と、実行器のトリガーの一覧（`SqliteTriggers.ListSql`）。
   - 判定は SQL を解析せず、SQLite 自身の `sqlite3_complete`（SQLitePCLRaw の `SQLitePCL.raw.sqlite3_complete`。同梱の SQLitePCLRaw.core 3.0.5・SQLite 3.53.4）に決めさせる：(1) 先頭の空白を除いて `CREATE` で始まる (2) 本文のどのセミコロンで切っても完結した文にならない (3) 本文の後ろに改行とセミコロンを足すと完結する（閉じていない引用・ブロックコメントで終わる原文を断る）。
   - トリガーの本文の終わりは「セミコロンの直後の `END` とその後のセミコロン」で決まる。文の途中の識別子 `end`（`SELECT 1 AS end;`）や `CASE … END` では終わらないので、正規の原文を断らない（行 `realdb-schema-text-legitimate-trigger-with-unquoted-end-identifier-is-run` が固定する）。断る正規の形は見つかっていない。

@@ -1023,7 +1023,9 @@ Adding such a foreign key to a child table that could be checked before would ma
 A table that the sync would add with such a foreign key is left out as a whole, together with the changes that need that table.
 The foreign key is left out also when the same sync rebuilds the parent table.
 A child table that already has such a foreign key cannot be checked before the sync either, so a foreign key added to it is not left out.
-To add the foreign key, change the parent key in the database to use a built-in collation or remove the collation from it, then import again.
+SQLite also cannot check a foreign key when the only unique index on the parent columns uses a collation other than the default of its column, even a built-in one ("foreign key mismatch"), so such a foreign key is left out in the same way.
+When the same columns have another key the check can use (an integer primary key, or a key with the default collation of its columns), SQLite checks with that key, so the foreign key is not left out.
+To add the foreign key, change the parent key in the database to use the default collation of its column, with a built-in collation as that default, then import again.
 When the sync makes the check of another child table fail, for example by moving the parent's primary key off the referenced column, it rolls back.
 The sync script does not contain the database-wide check; if you run the script by hand (see [Saving the SQL and applying it by hand](#saving-the-sql-and-applying-it-by-hand)), check each child table with `PRAGMA foreign_key_check(table);` afterwards.
 A view that refers to a rebuilt table does not stop the rebuild, and it keeps pointing at the rebuilt table (`PRAGMA legacy_alter_table` is turned on for the duration).
@@ -1118,15 +1120,17 @@ Rebuilding a table that has either of the following ends with the whole sync rol
 
 - an index that uses such a collation or function, because it cannot be recreated
 - a virtual generated column (`VIRTUAL`) that uses such a function, because it cannot be read during the copy
+- a primary key of a `WITHOUT ROWID` table that uses such a collation, even one inherited from its column, because the copy reads the rows through the primary key
 
 In addition, a single index that uses such a collation makes the rebuild of every other table fail too, when the rename (`RENAME`) reads the whole schema again.
 This also applies to an index that does not name the collation itself but inherits it from its column.
-QuickER finds these objects at import and leaves out of the script the changes that rebuild those tables (for a collation index, every other table), with the same scope as for content the import dropped, and the confirmation names the tables and the objects.
+A collation written in the column list of a primary key or unique constraint (`UNIQUE (code COLLATE name)`) makes the rebuild of every other table fail as well.
+QuickER finds these objects at import and leaves out of the script the changes that rebuild those tables (for a collation index or constraint, every other table), with the same scope as for content the import dropped, and the confirmation names the tables and the objects.
 Adding columns, dropping tables, and creating new tables do not rebuild a table, so they still run.
 To sync, drop the index in the database or change it to a built-in collation (`BINARY`, `NOCASE`, `RTRIM`) or built-in functions, then import again.
 For a virtual generated column, drop the column or make it a regular column, then import again.
 A table with a virtual generated column that uses such a function skips every rebuild, including a change that drops that column, because QuickER does not check whether the copy reads the column; this is a deliberate choice on the safe side.
-A `STORED` generated column copies its stored value, so its table can be rebuilt, and the automatic index of a constraint (such as `UNIQUE`) on a column with such a collation does not block other tables, so neither is left out.
+A `STORED` generated column copies its stored value, so its table can be rebuilt, and a constraint (such as `UNIQUE`) that only inherits such a collation from its column does not block other tables, so neither is left out.
 
 The sync-target SQLite file can also be created fresh with the "Create new" button in the connection dialog.
 Apply the whole diagram to an empty database to set it up from scratch.
@@ -1146,6 +1150,7 @@ Before the switch, a confirmation dialog lists the following:
 - Types that cannot be converted (see [Unconvertible types](#unconvertible-types) and [Limits of the target dialect](#limits-of-the-target-dialect))
 - Columns with no precision limit and a scale of 0, converted to a 38-digit decimal (see [Unconvertible types](#unconvertible-types))
 - Names the target dialect refuses, and the marks of columns the database numbers that the switch removes (see [Names the target refuses and numbering marks](#names-the-target-refuses-and-numbering-marks))
+- Columns written as `serial`, which lose their automatic numbering (see the same section)
 
 ### Unconvertible types
 
@@ -1219,6 +1224,9 @@ A `tinyint(1)` is read as a Boolean, since that is how MySQL usually declares on
 - The mark of a column the database numbers (automatic numbering that refuses given values) is removed when the target dialect cannot hold such a column.
   The confirmation lists those columns, and the single Undo brings the marks back as well.
   See [Columns the database numbers](code-generation-columns.md#columns-the-database-numbers)
+- `serial` on PostgreSQL and MySQL (`bigserial` and `smallserial` as well) creates a column and its automatic numbering in one notation.
+  For another dialect only the column's type is converted (PostgreSQL's `serial` becomes SQL Server's `int`), and the confirmation lists those columns.
+  After the switch, give the column a value when you insert a row
 
 ## DDL generation
 
@@ -1250,7 +1258,7 @@ A type may contain:
 - Words separated by single spaces, each made of letters, digits, `_`, and `$`: `int`, `double precision`, `LONG RAW`, `UNSIGNED BIG INT`
 - Parenthesised arguments after any word. An argument is a number, a word (letters, digits, `_`), or `*`, one or two of them, optionally followed by Oracle's unit keyword.
   Examples: `nvarchar(max)`, `decimal(10,2)`, `decimal(10,-2)`, `NUMBER(*,2)`, `VARCHAR2(50 CHAR)`, `TIMESTAMP(6) WITH LOCAL TIME ZONE`, `INTERVAL DAY(2) TO SECOND(6)`, `decimal(10,2) unsigned`, and PostGIS's `geometry(Point,4326)` / `geography(MultiPolygon)`
-- A trailing `[]` for a PostgreSQL array, repeatable for more dimensions: `integer[]`, `integer[][]`
+- A trailing `[]` for a PostgreSQL array, repeatable for more dimensions and with an optional size: `integer[]`, `integer[][]`, `integer[3]`
 - A MySQL value list: `enum('a','b')`, `set('x','y')`
 
 A type may be at most 200 characters long.
@@ -1264,9 +1272,11 @@ What falls outside it:
 - A type with leading or trailing whitespace.
   What is validated has to be exactly what is written out, and trimming first breaks that: `"\nGO\n"` reads as the single word `GO` once trimmed, but written out it can trip SQL Server's batch splitting.
   An empty or whitespace-only type means "not set" and passes
-- A type whose second or later word is a column clause keyword: `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `KEY`, `REFERENCES`, `CHECK`, `GENERATED`, `IDENTITY`, `COLLATE`, `UNIQUE`, `ON`, `AS`, `AUTO_INCREMENT`, `AUTOINCREMENT`, `INVISIBLE`, `VISIBLE`, `CONSTRAINT`.
+- A type that contains a column clause keyword outside parenthesised arguments: `NOT`, `NULL`, `DEFAULT`, `PRIMARY`, `KEY`, `REFERENCES`, `CHECK`, `GENERATED`, `IDENTITY`, `COLLATE`, `UNIQUE`, `ON`, `AS`, `AUTO_INCREMENT`, `AUTOINCREMENT`, `INVISIBLE`, `VISIBLE`, `CONSTRAINT`.
   A type is interpolated into the middle of a column definition, so `int NOT NULL` or `varchar(50) COLLATE Latin1_General_BIN` produces perfectly valid DDL whose nullability, default or collation disagrees with what the diagram declares, and no syntax error tells you.
   The same goes for `int AS (price)` (the short form of a generated column) or `int AUTO_INCREMENT`: a column the diagram says is neither computed nor auto-numbered becomes one in the database, and the generated code's INSERT fails at run time.
+  On a dialect that lets a column omit its type, the same happens with the first word: SQLite creates a foreign key for a column whose type is written as `REFERENCES p`.
+  As the first word only, `KEY`, `GENERATED`, `IDENTITY`, `AUTO_INCREMENT` and `AUTOINCREMENT` are accepted, because they can name a user-defined type and no dialect reads them as a clause there.
   None of these words appears in any real type notation the catalogues or schema import produce
 
 Two known exclusions are worth naming because a database can produce them.

@@ -524,6 +524,51 @@ internal static partial class CodegenCases
                 valueObjects: true,
                 reported: false
             ),
+            // ===== 値によっては読めない列（PostgreSQL の interval と配列） =====
+            Columns_UnreadableValueRow(
+                "diag-postgresql-unreadable-values-named-by-spelling",
+                "PostgreSQL の interval と配列: 0 でない値を 1 つも読めない綴りは警告、値によって読めない綴りは情報で、綴りごとに名指しする",
+                Columns_UnreadableValueOptions()
+            ),
+            Columns_UnreadableValueRow(
+                "diag-postgresql-unreadable-values-named-entities-only",
+                "PostgreSQL の interval と配列: Entity だけを生成する構成でも名指しする",
+                Columns_UnreadableValueOptions() with
+                {
+                    GenerateEfCoreRepositories = false,
+                }
+            ),
+            Columns_UnreadableValueRow(
+                "diag-postgresql-unreadable-values-named-with-editmodels-vo",
+                "PostgreSQL の interval と配列: EditModel と値オブジェクトを生成する構成でも、EditModel に載らない配列の名指しとは別に名指しする",
+                Columns_UnreadableValueOptions() with
+                {
+                    GenerateEditModels = true,
+                    GenerateValueObjects = true,
+                }
+            ),
+            ColumnsRow(
+                "diag-postgresql-readable-values-not-reported",
+                "PostgreSQL の interval でも配列でもない列（interval を名前に持つ列を含む）は名指ししない",
+                () =>
+                    Columns_UnreadableValueDiagram(
+                        ("interval_year", "integer"),
+                        ("time_of_day", "time"),
+                        ("label", "varchar(20)"),
+                        ("range_text", "int4range")
+                    ),
+                Columns_UnreadableValueOptions(),
+                DiagnosticExpectation
+                    .Contains()
+                    .Without([
+                        .. Columns_UnreadableValueKeys.Select(key => new ExpectedDiagnostic(
+                            key.Severity,
+                            key.Key
+                        )),
+                    ]),
+                ColumnsGenerated,
+                typeDialect: DialectNames.PostgreSql
+            ),
             // ===== フォールバック型 =====
             ColumnsRow(
                 "diag-fallback-type-info-names-column",
@@ -1577,6 +1622,139 @@ internal static partial class CodegenCases
                             DataType = amountType,
                             IsNullable = true,
                         },
+                    ],
+                },
+            ],
+        };
+
+    /// <summary>値によっては読めない列を名指しする診断のキー（重要度つき）</summary>
+    private static readonly (
+        GenerationDiagnosticSeverity Severity,
+        string Key
+    )[] Columns_UnreadableValueKeys =
+    [
+        (
+            GenerationDiagnosticSeverity.Warning,
+            nameof(Strings.CodeGen_Warning_IntervalYearMonthColumns)
+        ),
+        (GenerationDiagnosticSeverity.Info, nameof(Strings.CodeGen_Info_IntervalColumns)),
+        (
+            GenerationDiagnosticSeverity.Warning,
+            nameof(Strings.CodeGen_Warning_MultiDimensionalArrayColumns)
+        ),
+        (GenerationDiagnosticSeverity.Info, nameof(Strings.CodeGen_Info_ArrayDimensionColumns)),
+    ];
+
+    /// <summary>
+    /// 値によっては読めない列の綴りと、名指しするキーの番号（<see cref="Columns_UnreadableValueKeys"/> の並び。interval の配列は 2 つ）
+    /// </summary>
+    private static readonly (string DataType, int[] Keys)[] Columns_UnreadableValueSpellings =
+    [
+        // 年・月だけの欄：0 でない値は必ず月を持つ
+        ("interval year", [0]),
+        ("interval month", [0]),
+        ("interval year to month", [0]),
+        ("INTERVAL YEAR TO MONTH", [0]),
+        // ほかの欄：日・時刻だけの値は読める
+        ("interval", [1]),
+        ("INTERVAL", [1]),
+        ("interval(3)", [1]),
+        ("interval day", [1]),
+        ("interval hour to minute", [1]),
+        ("interval day to second(3)", [1]),
+        // 2 次元以上と書いた配列
+        ("integer[][]", [2]),
+        ("integer[][][]", [2]),
+        ("varchar(20)[][]", [2]),
+        ("integer[3][3]", [2]),
+        // 1 次元の綴りの配列：DB は次元を守らせない
+        ("integer[]", [3]),
+        ("integer array", [3]),
+        ("integer[3]", [3]),
+        ("integer array[3]", [3]),
+        ("varchar(20)[]", [3]),
+        ("bytea[]", [3]),
+        // interval の配列は、要素と次元の両方を名指しする
+        ("interval[]", [1, 3]),
+        ("interval year to month[]", [0, 3]),
+        ("interval[][]", [1, 2]),
+    ];
+
+    /// <summary>値によっては読めない列の行の生成オプション（PostgreSQL を読む EF Core 版の Repository）</summary>
+    private static CodeGenerationOptions Columns_UnreadableValueOptions() =>
+        new()
+        {
+            RootNamespace = "Sample.Domain",
+            GenerateEditModels = false,
+            GenerateMappers = false,
+            GenerateEfCoreRepositories = true,
+        };
+
+    /// <summary>値によっては読めない列の綴りを全部持つ図で、キーごとに 1 件、名指しする列に過不足が無いことを見る行</summary>
+    private static ScenarioRow<CodegenCase> Columns_UnreadableValueRow(
+        string id,
+        string description,
+        CodeGenerationOptions options
+    )
+    {
+        var columns = Columns_UnreadableValueSpellings
+            .Select((spelling, index) => ($"c{index:00}", spelling.DataType, spelling.Keys))
+            .ToList();
+
+        return ColumnsRow(
+            id,
+            description,
+            () =>
+                Columns_UnreadableValueDiagram([
+                    .. columns.Select(column => (column.Item1, column.DataType)),
+                ]),
+            options,
+            DiagnosticExpectation.Contains([
+                .. Columns_UnreadableValueKeys.Select(
+                    (key, number) =>
+                        new ExpectedDiagnostic(
+                            key.Severity,
+                            key.Key,
+                            [
+                                .. columns
+                                    .Where(column => column.Keys.Contains(number))
+                                    .Select(column => $"items.{column.Item1} ({column.DataType})"),
+                            ]
+                        )
+                ),
+            ]),
+            ColumnsGenerated,
+            typeDialect: DialectNames.PostgreSql
+        );
+    }
+
+    /// <summary>整数の主キーと、渡した列（NULL 許容）を持つ PostgreSQL の図</summary>
+    private static ErDiagram Columns_UnreadableValueDiagram(
+        params (string Name, string DataType)[] columns
+    ) =>
+        new()
+        {
+            TargetDbms = DialectNames.PostgreSql,
+            Entities =
+            [
+                new Entity
+                {
+                    TableName = "items",
+                    Columns =
+                    [
+                        new Column
+                        {
+                            Name = "id",
+                            DataType = "integer",
+                            IsPrimaryKey = true,
+                            IsNullable = false,
+                        },
+                        .. columns.Select(column => new Column
+                        {
+                            Name = column.Name,
+                            DataType = column.DataType,
+                            IsNullable = true,
+                        }),
                     ],
                 },
             ],

@@ -34,6 +34,8 @@
   - 図の短縮語彙（素の `timestamp`／`timestamptz`／`time`→`(6)`・`numeric(18,0)`→`numeric(18)`）もここで寄せる。
 - 型名の別名は `PostgreSqlTypeNotation.TypeNameAliases` の 1 つだけに置き、引数で型が変わる `float(p)`（24 まで `real`・53 まで `double precision`）は `ResolveAlias(名前, 引数)` が決める。正規化・型カタログ・型マッパー・列の変更の照合順序の判定がこれを引く。
   - 長さの無い `bpchar` は長さの上限の無い別の型なので `char(1)` にしない（`bpchar(n)` は `char(n)`）。
+  - 採番の略記の 6 つの綴り（`serial`・`bigserial`・`smallserial` と `serial4`・`serial8`・`serial2`）は、DB が作る整数の型にする。採番を求めた綴りかは `PostgreSqlTypeNotation.IsAutoNumber` だけが決める（「採番の略記の列」）。
+- 配列の語尾は `PostgreSqlTypeNotation.ArraySuffixPattern` の 1 つで見分ける（`[]`・`[3]` の並びと、1 次元の `array`・`array[3]`）。正規化は次元の数も大きさも落として `[]` 1 つにする（PostgreSQL は宣言した次元を覚えず、`format_type` も `integer[]` しか返さない）。
 - `timestamp`／`timestamptz`／`time`／`timetz`／`interval`（秒で終わる範囲の修飾つきも）の 6 を超える小数秒の桁は 6 にする。PostgreSQL は `int` に入る桁なら警告だけで 6 へ丸め、入らない桁は構文エラーで断る（実 PG 16）。
   - 寄せるのは正規化だけで、DDL には図の綴りのまま書き、型カタログは 7 以上を書き出さない。
 - 正準表記を素通しにしてはいけない（既存図の `varchar(50)` と live の `character varying(50)` が食い違う）。`ALTER TABLE ... TYPE character varying(50)` を当てても `format_type` の出力は変わらないので、実行しても消えない偽 AlterColumn になる（実 PG 16 で確認）。規則を 1 本でも外すと、その型の列だけが正準表記のまま図へ入る。
@@ -60,7 +62,19 @@
   - `time`（精度つき・`without time zone` も）→`time`：教えないと Npgsql の EF Core のプロバイダは `TimeSpan` を interval で送り、PostgreSQL は interval から time への代入で範囲（0〜24:00:00）の外の値の日の部分を黙って落とす（挿入・更新・一括挿入・ExecuteUpdate の SET・`time[]` のどれでも。`1.01:00` は `01:00`、`-01:00` は `23:00`）。教えると DB が 22008 で断る。範囲の外の値との比較は `PostgreSqlQueryParameterInterceptor` が LinqQuery でだけ interval へ戻す（`src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「PostgreSQL のクエリのパラメータの型」）。ガード：`PostgreSqlDialectTypeRealDbTests`（書き込みの範囲の手順）。
   - `money`→`money`：教えないと EF Core は decimal を numeric で送り、PostgreSQL が `money` と `numeric` の比較を断る（42883。条件・重複の事前チェックが失敗する）。教えると比べる値は `money` で送られ、小数 3 桁以上は丸められる（docs の既知の割り切り。`money` と `numeric` の比較が無いので値の型では送れない）。
   - `timestamptz`・`text`・`integer` などの既定の対応で書ける列には入れない（可搬図の出力を変えない）。値は図の綴りでなくマッパーの固定の綴り。
+- 値によっては読めない列は、C# の型を変えずに印で知らせる（診断は `src/QuickER.CodeGen.CSharp/CLAUDE.columns.md`「値によっては読めない列の知らせ」）。
+  - `interval`：`TimeSpan` は年と月を持てない。EF Core の Npgsql のプロバイダは `NpgsqlInterval` も `string` もこの列へ写せない。`IntervalMonthPart` は、`interval year`・`interval month`・`interval year to month` が `Only`、ほかは `Possible`（`interval day to second` も月を断らない＝実測）。
+  - 配列：Npgsql は 2 次元以上の値と、値型の要素の NULL を 1 次元の配列へ読めない。`int[,]` にすると、逆に 1 次元の値の行とリモートの JSON で例外になる。`IsMultiDimensionalArray` は、正規化の前の綴りの角括弧の数で決める（正規化した後では次元が消える）。
 - 固定は `DialectTypeTableTests` のマッパーの行（`map-postgresql-timestamp-precision-*`＝精度つきでも時間帯の語を落とさない・`map-postgresql-timetz-*`＝time with time zone は DateTimeOffset・`map-postgresql-*-efcore-column-type` と `map-postgresql-array-*-efcore-column-type`＝教える列の型・宣言のセルの `matrix-map-postgresql-*`）・`PostgreSqlDialectTypeRealDbTests`（ドライバの実測 CLR 型との一致・EF Core の手順＝教える列の型を当てて読み書きする）・`PostgreSqlColumnClrTypeIntegrationTests`（UTC 書き込み・EF Core の読み書き）・`CodegenCaseTests` の行 `model-efcore-column-type-postgresql`。mutation 実証済み。
+
+### 採番の略記の列
+
+- `serial` とその仲間は、整数の列・採番の既定値・NOT NULL をまとめて作る綴りで、型の名前ではない。
+- NULL 許容の略記の列は、NULL の句を書かずに作り、直後に `ALTER COLUMN … DROP NOT NULL` を流す（`PostgreSqlNewColumnNullability`。DDL・同期の表の作成・列の追加が共有する）。`serial NULL` と書くと PostgreSQL が 42601 で断る。
+- 列の変更（`ALTER COLUMN … TYPE`）には、DB が作る整数の型で書く（`serial` は型として無い）。
+- DB が値を拒む採番の印（`IsIdentity`）が付いていても、採番の指定を足すよう勧める注記を出さない（`IdentityColumnComment` の `numberedByType`）。勧めに従うと 42601 で断られる。
+- 方言の切り替えは列の型だけを変換し、採番が無くなる列を確認で名指しする（`DiagramTypeConverter` の `AutoNumberLost`）。
+- ガード：実 PG の期待の行（3 綴り × DDL・表の追加・列の追加 × NULL 許容の有無）・`DialectDdlTableTests` の行 `ddl-postgresql-*-has-no-identity-note`・`sync-add-table-postgresql-*-has-no-identity-note`・`sync-add-column-postgresql-*-has-no-identity-note`・`DialectTypeTableTests` の行・台帳の札 `tn-type-spelling`。mutation 実証済み。
 
 ## 同期スクリプト
 

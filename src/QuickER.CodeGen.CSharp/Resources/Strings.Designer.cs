@@ -372,6 +372,16 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Info_IntervalColumns {
+            get {
+                return ResourceManager.GetString("CodeGen_Info_IntervalColumns", resourceCulture);
+            }
+        }
+        public static string CodeGen_Info_ArrayDimensionColumns {
+            get {
+                return ResourceManager.GetString("CodeGen_Info_ArrayDimensionColumns", resourceCulture);
+            }
+        }
         public static string CodeGen_Info_FallbackTypeColumns {
             get {
                 return ResourceManager.GetString("CodeGen_Info_FallbackTypeColumns", resourceCulture);
@@ -1089,6 +1099,16 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Warning_IntervalYearMonthColumns {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_IntervalYearMonthColumns", resourceCulture);
+            }
+        }
+        public static string CodeGen_Warning_MultiDimensionalArrayColumns {
+            get {
+                return ResourceManager.GetString("CodeGen_Warning_MultiDimensionalArrayColumns", resourceCulture);
+            }
+        }
         public static string CodeGen_Warning_IdentityPrimaryKeyColumn {
             get {
                 return ResourceManager.GetString("CodeGen_Warning_IdentityPrimaryKeyColumn", resourceCulture);

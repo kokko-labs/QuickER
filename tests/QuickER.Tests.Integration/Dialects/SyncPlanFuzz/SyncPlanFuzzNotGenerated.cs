@@ -185,7 +185,7 @@ internal static class SyncPlanFuzzNotGenerated
                 ),
                 NotGenerated.Accepted(
                     "sqlite-external-collations-functions",
-                    "SQLite の DB の外で登録した照合順序・関数を使う索引・生成列",
+                    "SQLite の DB の外で登録した照合順序・関数を使う索引・制約・生成列",
                     "DB は QuickER の DDL と素の接続で作るので、アプリが登録した照合順序・関数を使う物を作れない（DB の事実）。作り直しの除外は決まった形の行が受け持ち、"
                         + "写しの DB に原文で置けない表（列の COLLATE・CHECK・STORED の生成列）× 同じ表の索引・依存の物は軸の積の期待の行が受け持つ",
                     Expectations + " の行 `realdb-external-*` / `realdb-grid-uncopyable-*`"
@@ -217,6 +217,16 @@ internal static class SyncPlanFuzzNotGenerated
                         + "作り直しは流れて実行器の前後の比較が巻き戻して名指しする。生成器は照合順序の列も UPSERT のトリガーも作らないので水準では埋まらない",
                     Expectations
                         + " の行 `realdb-grid-upsert-key-*-type-change-other-column-*` / `realdb-grid-vanishing-fk-rebuild-add-column-target-with-collate-rolls-back`"
+                ),
+                NotGenerated.Pending(
+                    "mysql-serial-index-dropped-from-auto-increment-column",
+                    "MySQL で、主キーでない採番の列（AUTO_INCREMENT。serial で作った列を含む）を支える唯一のキーである一意制約の削除",
+                    "（未起動）TN-S1：MySQL の採番の列を支えるキーの削除",
+                    "serial は一意の索引も作るが図に無いので、作った直後の差分に一意制約の削除が残る。主キーでない serial の列では DB が 1075 で断り（差分は何度流しても残る）、計画は前もって名指ししない。"
+                        + "同じ同期が外部キーを外して付け直すなら（参照動作の変更・両端の型の変更）、先に外した外部キーが消えたまま残る。"
+                        + "主キーの列では通り、重なる索引だけが消えて差分が無くなる（MySQL 8.4 の実測）。DB は QuickER の DDL で作り、生成器は採番の略記の型を引かないので水準では埋まらない",
+                    Expectations
+                        + " の行 `realdb-mysql-serial-index-supporting-auto-increment-drop-fails` / `realdb-mysql-serial-index-beside-primary-key-is-dropped`"
                 ),
                 NotGenerated
                     .Pending(

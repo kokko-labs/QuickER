@@ -36,6 +36,9 @@ public sealed class OracleDdlGenerator : DdlGeneratorBase
     protected override string QuoteSimpleName(string name) => OracleIdentifier.QuoteSimple(name);
 
     /// <inheritdoc />
+    protected override bool IsAutoNumberType(string dataType) => false;
+
+    /// <inheritdoc />
     protected override string QuoteConstraintName(string constraintName) =>
         $"\"{OracleIdentifier.Escape(constraintName)}\"";
 

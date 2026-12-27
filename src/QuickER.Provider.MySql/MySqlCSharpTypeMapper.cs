@@ -66,7 +66,7 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
     /// <returns>C# 型名・参照型区分・最大長を持つ型情報。未知の型は string にフォールバックする</returns>
     public CSharpTypeInfo Map(string dataType)
     {
-        var normalized = Normalize(dataType);
+        var normalized = Normalize(MySqlTypeNotation.ResolveSpelling(dataType));
         var (rawBaseType, isUnsigned) = GetBaseType(normalized);
         var baseType = MySqlTypeNotation.ResolveAlias(rawBaseType);
         var maxLength = TryGetLength(normalized);
@@ -166,11 +166,11 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
     private static string Normalize(string dataType) =>
         WhitespaceRegex().Replace(dataType.Trim().ToLowerInvariant(), " ");
 
-    /// <summary>長さ指定の括弧・末尾修飾子を除いた基本型名と、符号なし修飾子の有無を取り出す</summary>
+    /// <summary>長さ指定の括弧・末尾修飾子を除いた基本型名と、列が符号なしかを取り出す</summary>
     /// <remarks>
     /// 例: <c>"int unsigned"</c> → <c>("int", true)</c>。符号は整数型の CLR 型（byte / ushort / uint / ulong）を
     /// 決めるため呼び出し側へ返す——落とすと符号付きの型で解決してしまい、範囲を超える値の読み出しが
-    /// <c>OverflowException</c> になる。<c>zerofill</c> / <c>signed</c> は CLR 型に影響しないため従来どおり無視する。
+    /// <c>OverflowException</c> になる。<c>zerofill</c> だけの列も符号なし（<see cref="MySqlTypeNotation.IsUnsigned"/>）。
     /// <c>unsigned</c> は<b>括弧の後ろ</b>に付く（<c>tinyint(1) unsigned</c>）ので、基本型名を取り出すための
     /// 「括弧以降の切り捨て」では判定できない。括弧の中身だけを落とした文字列から別に判定する
     /// （中身ごと落とすのは <c>enum('unsigned')</c> のような値リストを拾わないため）。
@@ -190,8 +190,9 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
         // 末尾修飾子（unsigned / zerofill / signed）を除去する（例: "int unsigned" → "int"）
         name = ModifierRegex().Replace(name, "").Trim();
 
-        var isUnsigned = UnsignedModifierRegex()
-            .IsMatch(TypeArgumentsRegex().Replace(normalizedDataType, " "));
+        var isUnsigned = MySqlTypeNotation.IsUnsigned(
+            TypeArgumentsRegex().Replace(normalizedDataType, " ")
+        );
 
         return (name, isUnsigned);
     }
@@ -262,10 +263,6 @@ public sealed partial class MySqlCSharpTypeMapper : IColumnTypeMapper
     /// <summary>末尾修飾子（unsigned / zerofill / signed）を検出する正規表現</summary>
     [GeneratedRegex(@"\s*\b(unsigned|zerofill|signed)\b", RegexOptions.CultureInvariant)]
     private static partial Regex ModifierRegex();
-
-    /// <summary>符号なし修飾子だけを検出する正規表現（<c>signed</c> に一致しないよう語境界で区切る）</summary>
-    [GeneratedRegex(@"\bunsigned\b", RegexOptions.CultureInvariant)]
-    private static partial Regex UnsignedModifierRegex();
 
     /// <summary>括弧の引数部（長さ・精度・enum / set の値リスト）を検出する正規表現</summary>
     [GeneratedRegex(@"\([^)]*\)", RegexOptions.CultureInvariant)]

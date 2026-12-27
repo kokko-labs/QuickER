@@ -2547,6 +2547,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 変換後の列はその桁を超える値を持てないので、型の変換に成功しても確認で名指しする
         var precisionCapped = plan.Converted.Where(c => c.PrecisionCapped).ToList();
 
+        // 採番の略記（serial など）は採番の無い整数の型へ変換する。変換後の列は DB が値を作らないので、同じ確認で名指しする
+        var autoNumberLost = plan.Converted.Where(c => c.AutoNumberLost).ToList();
+
         // 切替先の方言が受け付けない名前（識別子の長さの上限を超える・表せない文字を含む）も同じ確認で提示する。
         // 名前は変換せずそのまま残る＝切替後に DDL・同期が断る名前を、切り替える前に知らせる
         var rejectedNames = CollectNamesRejectedBy(IdentifierLengthLimits.ForDbms(target.Name));
@@ -2560,7 +2563,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 .ToList();
 
         // 変換できないカラム・桁の上限を付けて変換するカラム・NOT NULL 解除を伴うカラム・切替先が受け付けない名前・
-        // 外す採番の印があるときは、
+        // 外す採番の印・自動採番の無くなるカラムがあるときは、
         // 適用前に内容を提示して OK / キャンセルを選ばせる（クリーンに変換できる切替は従来どおり無確認で適用する）
         if (
             (
@@ -2569,6 +2572,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 || nullable.Count > 0
                 || rejectedNames.Count > 0
                 || identityMarks.Count > 0
+                || autoNumberLost.Count > 0
             )
             && !ConfirmTypeConversion(
                 target,
@@ -2576,7 +2580,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 precisionCapped,
                 nullable,
                 rejectedNames,
-                identityMarks
+                identityMarks,
+                autoNumberLost
             )
         )
         {
@@ -2630,6 +2635,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="nullable">NOT NULL を解除するカラム（主キー列は除外済み）</param>
     /// <param name="rejectedNames">切替先の方言が受け付けない名前の行（<see cref="CollectNamesRejectedBy"/>）</param>
     /// <param name="identityMarks">採番の印を外す列（切替先がこの種類の列を持てないとき）</param>
+    /// <param name="autoNumberLost">自動採番の無くなるカラム（<see cref="ColumnTypeConversion.AutoNumberLost"/>）</param>
     /// <returns>OK が選択された場合 true</returns>
     private bool ConfirmTypeConversion(
         IDatabaseProvider target,
@@ -2637,7 +2643,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IReadOnlyList<ColumnTypeConversion> precisionCapped,
         IReadOnlyList<ColumnTypeConversion> nullable,
         IReadOnlyList<string> rejectedNames,
-        IReadOnlyList<ColumnViewModel> identityMarks
+        IReadOnlyList<ColumnViewModel> identityMarks,
+        IReadOnlyList<ColumnTypeConversion> autoNumberLost
     )
     {
         var message = string.Join(
@@ -2666,7 +2673,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     DiagramTypeConverter.CappedPrecision
                 )
                     + Environment.NewLine
-                    + BuildPrecisionCappedColumnList(precisionCapped)
+                    + BuildConvertedColumnList(
+                        Strings.TypeConversion_PrecisionCappedLine,
+                        precisionCapped
+                    )
             );
         }
 
@@ -2706,6 +2716,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
                                 column.Name
                             )
                         )
+                    )
+            );
+        }
+
+        if (autoNumberLost.Count > 0)
+        {
+            sections.Add(
+                string.Format(Strings.TypeConversion_AutoNumberLostHeader, target.DisplayName)
+                    + Environment.NewLine
+                    + BuildConvertedColumnList(
+                        Strings.TypeConversion_AutoNumberLostLine,
+                        autoNumberLost
                     )
             );
         }
@@ -2833,19 +2855,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
             )
         );
 
-    /// <summary>桁の上限を付けて変換するカラムの一覧（本文のみ・見出しは含めない）を整形する（全件・畳まない）</summary>
+    /// <summary>変換の前後の型を並べるカラムの一覧（本文のみ・見出しは含めない）を整形する（全件・畳まない）</summary>
     /// <remarks>
-    /// 行は変換前と変換後の型を並べる（変換後の型の名前は方言ごとに違う＝<c>decimal</c> / <c>numeric</c>）。
+    /// 桁の上限を付けて変換するカラムと、自動採番の無くなるカラムが使う（変換後の型の名前は方言ごとに違う＝<c>decimal</c> /
+    /// <c>numeric</c>）。
     /// 全件を畳まない理由は <see cref="BuildUnconvertedColumnList"/> と同じ。
     /// </remarks>
-    private static string BuildPrecisionCappedColumnList(
-        IReadOnlyList<ColumnTypeConversion> precisionCapped
+    /// <param name="lineFormat">行の書式（テーブル名・カラム名・変換前の型・変換後の型）</param>
+    /// <param name="columns">名指すカラム</param>
+    private static string BuildConvertedColumnList(
+        string lineFormat,
+        IReadOnlyList<ColumnTypeConversion> columns
     ) =>
         string.Join(
             Environment.NewLine,
-            precisionCapped.Select(c =>
+            columns.Select(c =>
                 string.Format(
-                    Strings.TypeConversion_PrecisionCappedLine,
+                    lineFormat,
                     c.TableName,
                     c.ColumnName,
                     c.OldType,

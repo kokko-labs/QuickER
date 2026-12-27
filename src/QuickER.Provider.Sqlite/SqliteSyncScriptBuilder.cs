@@ -417,6 +417,7 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
             IdentityColumnComment.Append(
                 sb,
                 definition.Columns[i],
+                numberedByType: false,
                 "    ",
                 DialectName,
                 UnsupportedFeature.Sync
@@ -458,7 +459,14 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
         ComputedColumnComment.Append(sb, col, string.Empty);
 
         // 採番の定義は図に無い＝ここで足すのは普通の列。扱いの表が注記とする方言だけ書き添える
-        IdentityColumnComment.Append(sb, col, string.Empty, DialectName, UnsupportedFeature.Sync);
+        IdentityColumnComment.Append(
+            sb,
+            col,
+            numberedByType: false,
+            string.Empty,
+            DialectName,
+            UnsupportedFeature.Sync
+        );
 
         // 列定義の組み立ては DDL 生成と共有する（先頭インデントのみ除去してインライン化）
         var definition = SqliteDdlGenerator.BuildColumnDefinition(col).TrimStart();

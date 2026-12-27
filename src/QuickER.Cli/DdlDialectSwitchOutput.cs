@@ -25,7 +25,7 @@ internal sealed record DdlDialectSwitchOutput(ErDiagram Diagram, IReadOnlyList<s
     /// </para>
     /// <para>
     /// 警告は、切り替えたら必ず 1 行（切り替えたこと・図のファイルは変えないこと）を出し、続けて種類ごとに
-    /// 列を名指しする行（変換できない列・桁を付けて変換した列・NULL 許容にした行バージョンの列・外した採番の印）を、
+    /// 列を名指しする行（変換できない列・桁を付けて変換した列・NULL 許容にした行バージョンの列・外した採番の印・自動採番の無くなる列）を、
     /// 名指す列があるときだけ出す。並びは GUI の確認ダイアログの節と同じ。
     /// </para>
     /// </remarks>
@@ -88,11 +88,7 @@ internal sealed record DdlDialectSwitchOutput(ErDiagram Diagram, IReadOnlyList<s
             DiagramTypeConverter.CappedPrecision.ToString(
                 System.Globalization.CultureInfo.InvariantCulture
             ),
-            result
-                .Plan.Converted.Where(c => c.PrecisionCapped)
-                .Select(c =>
-                    $"{ColumnName(c)} ({SqlComment.Sanitize(c.OldType)} -> {SqlComment.Sanitize(c.NewType ?? string.Empty)})"
-                )
+            result.Plan.Converted.Where(c => c.PrecisionCapped).Select(ColumnNameAndTypes)
         );
         AddNamedLine(
             lines,
@@ -105,6 +101,12 @@ internal sealed record DdlDialectSwitchOutput(ErDiagram Diagram, IReadOnlyList<s
             Strings.Cli_DdlDialectSwitchIdentityRemoved,
             to.Name,
             result.RemovedIdentityMarks
+        );
+        AddNamedLine(
+            lines,
+            Strings.Cli_DdlDialectSwitchAutoNumberLost,
+            to.Name,
+            result.Plan.Converted.Where(c => c.AutoNumberLost).Select(ColumnNameAndTypes)
         );
 
         return lines;
@@ -125,6 +127,10 @@ internal sealed record DdlDialectSwitchOutput(ErDiagram Diagram, IReadOnlyList<s
             lines.Add(string.Format(format, argument, string.Join(", ", list)));
         }
     }
+
+    /// <summary>「テーブル.列 (変換前の型 -> 変換後の型)」の形の名前</summary>
+    private static string ColumnNameAndTypes(ColumnTypeConversion conversion) =>
+        $"{ColumnName(conversion)} ({SqlComment.Sanitize(conversion.OldType)} -> {SqlComment.Sanitize(conversion.NewType ?? string.Empty)})";
 
     /// <summary>「テーブル.列」の形の名前（ファイル由来の任意文字列なので、1 行に収まるよう改行・制御文字を畳む）</summary>
     private static string ColumnName(ColumnTypeConversion conversion) =>

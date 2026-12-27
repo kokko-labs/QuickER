@@ -448,8 +448,38 @@ internal static partial class SourceRules
                 new(
                     "src/QuickER.Provider.MySql/MySqlTypeNotation.cs",
                     "varwords=parts.Name.ToLowerInvariant();",
-                    1,
+                    2,
                     "モデルの名前ではない（型の表記の型名）"
+                ),
+                new(
+                    "src/QuickER.Provider.Sqlite/SqliteRebuildBlockers.cs",
+                    "varunavailable=keys.All.Where(key=>!key.IsConstraint).ToDictionary(key=>key.Name,keys.Unav",
+                    1,
+                    "モデルの名前ではない（同じ DB のカタログが返す索引の名前を、綴りのまま引く）"
+                ),
+                new(
+                    "src/QuickER.Provider.Sqlite/SqliteRebuildBlockers.cs",
+                    "vardefaults=candidates.First().Columns.ToDictionary(column=>column.Name!,column=>SqliteTab",
+                    1,
+                    "モデルの名前ではない（同じ DB のカタログが返す列の名前を、綴りのまま引く）"
+                ),
+                new(
+                    "src/QuickER.Provider.Sqlite/SqliteRebuildBlockers.cs",
+                    "staticboolHasDistinctColumns(SqliteIndexKeykey)=>key.Columns.All(column=>column.Nameisnotn",
+                    1,
+                    "モデルの名前ではない（同じ DB のカタログが返す、1 つの索引の中の列の名前の重なり）"
+                ),
+                new(
+                    "src/QuickER.Provider.Sqlite/SqliteRebuildBlockers.cs",
+                    "staticstringColumnSet(SqliteIndexKeykey)=>string.Join('\\0',key.Columns.Select(column=>colu",
+                    1,
+                    "モデルの名前ではない（同じ DB のカタログが返す、索引の列の組の鍵）"
+                ),
+                new(
+                    "src/QuickER.Provider.Sqlite/SqliteRebuildBlockers.cs",
+                    "vardefaults=SqliteTableColumns.Names(conn,name,commandTimeoutSeconds).ToDictionary(column=",
+                    1,
+                    "モデルの名前ではない（同じ DB のカタログが返す列の名前を、綴りのまま引く）"
                 ),
                 new(
                     "src/QuickER.Provider.MySql/MySqlTypeWidening.cs",

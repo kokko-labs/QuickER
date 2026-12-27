@@ -75,6 +75,7 @@ public sealed class SqlServerTypeNotationIntegrationTests(SqlServerContainerFixt
                 "binary varying(16)",
                 "binary varying(max)",
                 "National  Character  Varying ( 10 )",
+                "sysname",
                 "double  precision",
                 "varchar (10)",
                 "varchar( 10 )",

@@ -70,8 +70,8 @@ internal static class ColumnTypeRoleNotGenerated
                 NotGenerated
                     .Accepted(
                         DatabaseMadeColumnFromDiagramDdl,
-                        "図から作った DDL のままの表の、DB が値を作る列（計算列・採番の列）",
-                        "図は計算の式と採番の定義を持たず、製品の DDL はその列を普通の列として作る。組は対象の列の 1 行を式か採番つきの定義へ書き換えた試験用の DDL で流すので、製品の DDL をそのまま流したことにはならない",
+                        "図から作った DDL のままの表の、DB が値を作る列（計算列と、型の綴りだけでは採番しない列）",
+                        "図は計算の式と採番の定義を持たず、製品の DDL はその列を普通の列として作る。組は対象の列の 1 行を式か採番つきの定義へ書き換えた試験用の DDL で流すので、製品の DDL をそのまま流したことにはならない（PostgreSQL の `serial` の仲間の列は、製品の DDL のまま流す）",
                         "`ComputedColumnAdoSqliteDiagramDdlRuntimeTests`"
                     )
                     .InCells(Feature, "AdoSqlite", "EfCorePostgreSql"),

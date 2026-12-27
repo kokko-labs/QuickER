@@ -212,7 +212,7 @@ internal static class ColumnRoleGrid
             IsNumeric: true,
             [
                 new(DialectNames.SqlServer, "smallint", Narrower: "tinyint"),
-                new(DialectNames.PostgreSql, "smallint"),
+                new(DialectNames.PostgreSql, "smallint", Identity: "smallserial"),
                 new(DialectNames.MySql, "smallint", Narrower: "tinyint"),
                 new(DialectNames.Oracle, "NUMBER(5)", Narrower: "NUMBER(3)"),
                 new(DialectNames.Sqlite, "SMALLINT", Narrower: "TINYINT"),
@@ -228,7 +228,7 @@ internal static class ColumnRoleGrid
             IsNumeric: true,
             [
                 new(DialectNames.SqlServer, "int", Narrower: "smallint"),
-                new(DialectNames.PostgreSql, "integer", Narrower: "smallint"),
+                new(DialectNames.PostgreSql, "integer", Identity: "serial", Narrower: "smallint"),
                 new(DialectNames.MySql, "int", Narrower: "smallint"),
                 new(DialectNames.Oracle, "NUMBER(10)", Narrower: "NUMBER(5)"),
                 new(DialectNames.Sqlite, "INT", Narrower: "SMALLINT"),
@@ -237,14 +237,22 @@ internal static class ColumnRoleGrid
         new(
             "uint",
             IsNumeric: true,
-            [new(DialectNames.MySql, "int unsigned", Narrower: "smallint unsigned")]
+            // zerofill だけを書いた列も符号なし（参照する列に置き、参照先の unsigned の列と C# の型が同じになることを見る）
+            [
+                new(
+                    DialectNames.MySql,
+                    "int unsigned",
+                    Narrower: "smallint unsigned",
+                    Referencing: "int zerofill"
+                ),
+            ]
         ),
         new(
             "long",
             IsNumeric: true,
             [
                 new(DialectNames.SqlServer, "bigint", Narrower: "int"),
-                new(DialectNames.PostgreSql, "bigint", Narrower: "integer"),
+                new(DialectNames.PostgreSql, "bigint", Identity: "bigserial", Narrower: "integer"),
                 new(DialectNames.MySql, "bigint", Narrower: "int"),
                 new(DialectNames.Oracle, "NUMBER(19)", Narrower: "NUMBER(10)"),
                 new(DialectNames.Sqlite, "BIGINT", Narrower: "INT"),

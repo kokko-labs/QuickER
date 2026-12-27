@@ -684,21 +684,14 @@ internal static class SyncPlanFuzzRunner
             )
         );
 
-        var beforeWarnings = before
-            .Warnings.Select(w => $"{w.Kind}|{w.TableName.ToLowerInvariant()}")
-            .ToHashSet();
-
-        foreach (
-            var warning in after
-                .Warnings.Where(w => !generator.IsOutsideImport(w))
-                .Select(w => $"{w.Kind}|{w.TableName.ToLowerInvariant()}")
-                .Distinct()
-                .Where(w => !beforeWarnings.Contains(w))
-        )
-        {
-            outcome.Violations.Add($"new import warning: {warning}");
-        }
-
+        outcome.Violations.AddRange(
+            NewImportWarnings(
+                before.Warnings,
+                after.Warnings.Where(w => !generator.IsOutsideImport(w)),
+                selected,
+                provider.TypeCatalog
+            )
+        );
         outcome.Violations.AddRange(LostImportWarnings(before, after, selected, plan.Warnings));
         outcome.Violations.AddRange(ForeignKeysWithoutBinding(dialect.Name, after));
         return outcome;
@@ -954,6 +947,52 @@ internal static class SyncPlanFuzzRunner
                 yield return $"{UnboundForeignKeyPrefix} {child.TableName}.{relationship.ConstraintName} ({bindings.Count})";
             }
         }
+    }
+
+    /// <summary>
+    /// 表明 5（新しい取込警告）：同期の後の取込警告のうち、同じ種別と表の警告が同期の前に無く、選んだ項目で説明できないものを違反の文にする
+    /// </summary>
+    /// <remarks>
+    /// 説明できるのは 1 つだけ：図が採番の略記（<see cref="ITypeCatalog.IsAutoNumber"/>。PostgreSQL の <c>serial</c> など）で書いた列を、表の追加か
+    /// 列の追加で作ったときの、その列の <see cref="SchemaImportWarningKind.AutoIncrementLost"/>。採番は図の綴りが求めた物で、図に採番の定義が
+    /// 無いことを取込が知らせる。
+    /// </remarks>
+    /// <param name="before">同期の前の取込警告</param>
+    /// <param name="after">同期の後の取込警告（取込の範囲の外の物を除く）</param>
+    /// <param name="selected">選んだ差分の項目</param>
+    /// <param name="catalog">方言の型カタログ</param>
+    internal static IEnumerable<string> NewImportWarnings(
+        IEnumerable<SchemaImportWarning> before,
+        IEnumerable<SchemaImportWarning> after,
+        IReadOnlyCollection<SchemaDiffItem> selected,
+        ITypeCatalog catalog
+    )
+    {
+        static string Key(SchemaImportWarning w) => $"{w.Kind}|{w.TableName.ToLowerInvariant()}";
+
+        var known = before.Select(Key).ToHashSet(StringComparer.Ordinal);
+
+        return after
+            .Where(w => !known.Contains(Key(w)) && !IsRequestedAutoNumber(w))
+            .Select(Key)
+            .Distinct()
+            .Select(key => $"new import warning: {key}");
+
+        bool IsRequestedAutoNumber(SchemaImportWarning warning) =>
+            warning.Kind == SchemaImportWarningKind.AutoIncrementLost
+            && selected
+                .Where(i => SchemaNames.AreSame(i.TableName, warning.TableName))
+                .SelectMany(i =>
+                    i.Kind switch
+                    {
+                        SchemaDiffKind.AddTable => i.Entity?.Columns ?? [],
+                        SchemaDiffKind.AddColumn when i.Column is { } added => [added],
+                        _ => Enumerable.Empty<Column>(),
+                    }
+                )
+                .Any(c =>
+                    SchemaNames.AreSame(c.Name, warning.Subject) && catalog.IsAutoNumber(c.DataType)
+                );
     }
 
     /// <summary>

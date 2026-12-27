@@ -86,14 +86,14 @@ public sealed class SchemaImportResult
 
     /// <summary>テーブル再構築の作り直しを、QuickER の接続では必ず止める DB の物（図の外の情報）</summary>
     /// <remarks>
-    /// 現状は SQLite だけが埋める（DB の外で登録した照合順序・関数を使う索引・仮想の生成列）。ほかの方言と、そうした物の無い DB では空。
+    /// 現状は SQLite だけが埋める（DB の外で登録した照合順序・関数を使う索引・制約・仮想の生成列）。ほかの方言と、そうした物の無い DB では空。
     /// 同期の画面が <see cref="SyncPlanContext.RebuildBlockers"/> へ渡し、計画がその作り直しを外す。
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
 
     /// <summary>同期の実行器の接続では外部キーの検査が断られる親のキー（図の外の情報）</summary>
     /// <remarks>
-    /// 現状は SQLite だけが埋める（DB の外で登録した照合順序を使う主キー・一意制約・一意の索引）。ほかの方言と、そうしたキーの無い DB では空。
+    /// 現状は SQLite だけが埋める（一意のキーはあるが、DB の外で登録した照合順序か列の既定と違う照合順序のために、検査に使えるキーが無い列の組）。ほかの方言と、そうしたキーの無い DB では空。
     /// 同期の画面が <see cref="SyncPlanContext.UncheckableParentKeys"/> へ渡し、計画がそのキーへの外部キーを足す項目を外す。
     /// </remarks>
     public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];

@@ -20,6 +20,7 @@ namespace QuickER.Provider.SqlServer;
 /// <list type="bullet">
 ///   <item>型名の別名は <see cref="TypeNameAliases"/> の名前にする。<c>numeric</c> は <c>decimal</c> と別の型名としてカタログに
 ///   残るので、別名に数えない</item>
+///   <item><c>sysname</c> は長さ 128 の <c>nvarchar</c>（<see cref="ResolveSpelling"/>）</item>
 ///   <item>長さの無い <c>char</c> / <c>nchar</c> / <c>varchar</c> / <c>nvarchar</c> / <c>binary</c> / <c>varbinary</c> は長さ 1 を補う</item>
 ///   <item><c>datetime2(7)</c> / <c>time(7)</c> / <c>datetimeoffset(7)</c> → 括弧なし（7 が既定の精度）</item>
 ///   <item>素の <c>decimal</c> / <c>numeric</c> → <c>(18)</c>（既定の精度 18・スケール 0）</item>
@@ -48,7 +49,8 @@ public static partial class SqlServerTypeNotation
 
     /// <summary>型名の別名と、その別名が指す型の名前の対応（語の間の空白は 1 つ。照合は大文字小文字を区別しない）</summary>
     /// <remarks>
-    /// 型カタログ・型マッパー・正規化・同期スクリプトの照合順序の判定は、別名をこの表だけから引く。
+    /// 型カタログ・型マッパー・正規化・同期スクリプトの照合順序の判定は、別名をこの表だけから引く。長さを伴う <c>sysname</c> は
+    /// 型名の置き換えだけでは表せないので、<see cref="ResolveSpelling"/> が先に解く。
     /// </remarks>
     public static IReadOnlyDictionary<string, string> TypeNameAliases { get; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -69,6 +71,17 @@ public static partial class SqlServerTypeNotation
             ["rowversion"] = "timestamp",
         };
 
+    /// <summary>長さを伴う別名を、その型の綴りへ書き換える（<c>sysname</c> → <c>nvarchar(128)</c>。当てはまらなければそのまま）</summary>
+    /// <remarks>
+    /// 正規化・型カタログ・型マッパー・同期スクリプトの照合順序の判定は、型名を読む前にここを通す。長さを落とすと、長さを省いた
+    /// <c>nvarchar</c>（長さ 1）と読む。
+    /// </remarks>
+    /// <param name="dataType">型表記</param>
+    internal static string ResolveSpelling(string dataType) =>
+        dataType.Trim().Equals("sysname", StringComparison.OrdinalIgnoreCase)
+            ? "nvarchar(128)"
+            : dataType;
+
     /// <summary>型名の別名を解決する（空白と大文字小文字をそろえてから引く。別名でなければそろえた名前のまま）</summary>
     /// <param name="name">括弧より前の型名</param>
     internal static string ResolveAlias(string name)
@@ -83,7 +96,7 @@ public static partial class SqlServerTypeNotation
     /// <returns>取込が返す表記（当てはまる規則が無ければ空白だけをそろえた表記）</returns>
     public static string Normalize(string dataType)
     {
-        if (TypeNotationParts.Split(dataType) is not { } parts)
+        if (TypeNotationParts.Split(ResolveSpelling(dataType)) is not { } parts)
         {
             return dataType.Trim();
         }

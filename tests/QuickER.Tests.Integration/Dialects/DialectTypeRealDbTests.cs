@@ -69,6 +69,8 @@ public abstract class DialectTypeRealDbTestsBase
         [typeof(DateTimeOffset)] = "DateTimeOffset",
         [typeof(TimeSpan)] = "TimeSpan",
         [typeof(Guid)] = "Guid",
+        [typeof(byte[][])] = "byte[][]",
+        [typeof(int[])] = "int[]",
         [typeof(DateTime[])] = "DateTime[]",
         [typeof(DateTimeOffset[])] = "DateTimeOffset[]",
         [typeof(TimeSpan[])] = "TimeSpan[]",

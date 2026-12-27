@@ -20,6 +20,10 @@ namespace QuickER.Provider;
 /// decimal）を、精度を書かないと表せない方言へ <see cref="DiagramTypeConverter.CappedPrecision"/> 桁の decimal として
 /// 変換したか。真なら、その桁を超える値は変換後の列に入らない（確認ダイアログで名指しする）
 /// </param>
+/// <param name="AutoNumberLost">
+/// 整数の列と採番をまとめて作る略記（<see cref="ITypeCatalog.IsAutoNumber"/>）を、採番の無い型へ変換したか。真なら、変換後の列は
+/// DB が値を作らない（確認ダイアログで名指しする）
+/// </param>
 public sealed record ColumnTypeConversion(
     Guid ColumnId,
     string TableName,
@@ -27,7 +31,8 @@ public sealed record ColumnTypeConversion(
     string OldType,
     string? NewType,
     bool MakeNullable = false,
-    bool PrecisionCapped = false
+    bool PrecisionCapped = false,
+    bool AutoNumberLost = false
 );
 
 /// <summary>方言切替時の型変換計画。<see cref="Unconverted"/> が警告一覧になる</summary>
@@ -97,7 +102,8 @@ public static class DiagramTypeConverter
                             MakeNullable: LosesRowVersion(canonical, newType, to)
                                 && !column.IsNullable
                                 && !column.IsPrimaryKey,
-                            PrecisionCapped: precisionCapped
+                            PrecisionCapped: precisionCapped,
+                            AutoNumberLost: from.IsAutoNumber(oldType)
                         )
                     );
                 }

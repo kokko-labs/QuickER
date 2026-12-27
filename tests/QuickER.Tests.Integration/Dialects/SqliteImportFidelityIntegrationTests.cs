@@ -783,7 +783,8 @@ CREATE TABLE widgets (
     /// 親のキーは部分でない一意の索引（主キー・列のインラインの UNIQUE・明示の一意の索引）で、キーの列の照合順序（列から継いだものも、
     /// 索引の文に書いたものも）が実行器と同じ素の接続に無いもの。照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> は
     /// 準備の接続にだけ登録し、取込の接続は持たない。接続にある NOCASE・部分の一意の索引・一意でない索引・式の索引・取り込まない
-    /// ドットを含む表は事実にならない。
+    /// ドットを含む表は事実にならない。列の集合ごとに、列の既定の照合順序と同じで接続にある一意のキー（整数の主キーを含む）が 1 つでもあれば、
+    /// 使えない索引が並んでいても事実にしない。列の既定と違う組み込みの照合順序だけのキーは事実にする（SQLite はそのキーを親のキーに使わない）。
     /// </para>
     /// <para>
     /// 計画がこの事実で外部キーの追加を外すことは、実 SQLite の期待の行 realdb-fk-to-external-collation-parent-* が親のキーの種類の
@@ -842,6 +843,48 @@ CREATE TABLE widgets (
         "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT);"
             + "CREATE UNIQUE INDEX ux_p ON p (lower(code) COLLATE quicker_test_collation);",
         ""
+    )]
+    [InlineData(
+        "usable-pk-beside-external-index",
+        "CREATE TABLE p (code TEXT NOT NULL PRIMARY KEY);"
+            + "CREATE UNIQUE INDEX ux_p ON p (code COLLATE quicker_test_collation);",
+        ""
+    )]
+    [InlineData(
+        "rowid-pk-beside-external-index",
+        "CREATE TABLE p (code INTEGER PRIMARY KEY);"
+            + "CREATE UNIQUE INDEX ux_p ON p (code COLLATE quicker_test_collation);",
+        ""
+    )]
+    [InlineData(
+        "usable-composite-beside-external-index-in-other-order",
+        "CREATE TABLE p (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b));"
+            + "CREATE UNIQUE INDEX ux_p ON p (b COLLATE quicker_test_collation, a);",
+        ""
+    )]
+    [InlineData(
+        "partial-index-does-not-make-the-key-usable",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT);"
+            + "CREATE UNIQUE INDEX ux_p_part ON p (code) WHERE code IS NOT NULL;"
+            + "CREATE UNIQUE INDEX ux_p ON p (code COLLATE quicker_test_collation);",
+        "p|code|INDEX ux_p COLLATE quicker_test_collation"
+    )]
+    [InlineData(
+        "builtin-collation-other-than-column-default",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT, UNIQUE (code COLLATE NOCASE));",
+        "p|code|UNIQUE (code) COLLATE NOCASE"
+    )]
+    [InlineData(
+        "index-repeating-a-column",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT);"
+            + "CREATE UNIQUE INDEX ux_p ON p (code, code COLLATE quicker_test_collation);",
+        ""
+    )]
+    [InlineData(
+        "external-index-is-named-before-builtin-constraint",
+        "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT, UNIQUE (code COLLATE NOCASE));"
+            + "CREATE UNIQUE INDEX ux_p ON p (code COLLATE quicker_test_collation);",
+        "p|code|INDEX ux_p COLLATE quicker_test_collation"
     )]
     [InlineData(
         "dotted-table",

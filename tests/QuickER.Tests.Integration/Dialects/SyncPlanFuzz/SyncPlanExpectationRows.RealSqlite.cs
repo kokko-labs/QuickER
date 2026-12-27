@@ -10,7 +10,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 internal static partial class SyncPlanExpectationRows
 {
     /// <summary>SQLite の実 DB の段の行の数の下限（行を足したら・消したら合わせる）</summary>
-    private const int RealSqliteRowCount = 139;
+    private const int RealSqliteRowCount = 200;
 
     /// <summary>実 DB の段：SQLite の同期（テーブル再構築・外部キー・主キー・一意制約・ビュー）</summary>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> RealSqliteRows() =>
@@ -22,6 +22,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealSqliteSyncAuxiliaryRows(),
             .. RealSqliteIndexRows(),
             .. RealSqliteExternalDefinitionRows(),
+            .. RealSqliteConstraintCollationRows(),
             .. RealSqliteNameRuleRows(),
             .. RealSqliteScriptRows(),
             .. RealSqliteImportDiscardedRows(),

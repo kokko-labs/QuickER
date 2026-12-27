@@ -130,7 +130,14 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             ComputedColumnComment.Append(sb, col, "    ");
 
             // 採番の定義は図に無い＝ここで出すのは普通の列。扱いの表が注記とする方言だけ書き添える
-            IdentityColumnComment.Append(sb, col, "    ", DialectName, UnsupportedFeature.Sync);
+            IdentityColumnComment.Append(
+                sb,
+                col,
+                MySqlTypeNotation.IsAutoNumber(col.DataType),
+                "    ",
+                DialectName,
+                UnsupportedFeature.Sync
+            );
             var line =
                 $"    {MySqlIdentifier.QuoteSimple(col.Name)} {col.DataType} {SyncScriptBuilderHelper.GetNullabilityClause(col)}";
 
@@ -157,7 +164,14 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         ComputedColumnComment.Append(sb, col, string.Empty);
 
         // 採番の定義は図に無い＝ここで足すのは普通の列。扱いの表が注記とする方言だけ書き添える
-        IdentityColumnComment.Append(sb, col, string.Empty, DialectName, UnsupportedFeature.Sync);
+        IdentityColumnComment.Append(
+            sb,
+            col,
+            MySqlTypeNotation.IsAutoNumber(col.DataType),
+            string.Empty,
+            DialectName,
+            UnsupportedFeature.Sync
+        );
         sb.AppendLine(
             $"ALTER TABLE {MySqlIdentifier.Quote(step.TableName)} "
                 + $"ADD COLUMN {MySqlIdentifier.QuoteSimple(col.Name)} {BuildColumnDefinition(col)};"
@@ -1038,28 +1052,26 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     /// 照合順序を持たない列（数値など）を変えるときは、保つ文字集合が無い。図の綴りのまま書き、同じ綴りで列を作ったときと同じ
     /// utf8mb3 になる。
     /// </para>
+    /// <para>
+    /// 採番の略記（<c>serial</c>）は列の型の名前でない（採番と一意制約の指定を含む）ので、MySQL が作る型（<c>bigint unsigned</c>）で書く。
+    /// </para>
     /// </remarks>
     private static string TypeOverrideExpression(string type)
     {
-        var literal = $"'{MySqlIdentifier.EscapeStringLiteral(type)}'";
         var plain = MySqlTypeNotation.Normalize(type);
+        var written = MySqlTypeNotation.IsAutoNumber(type) ? plain : type;
+        var literal = $"'{MySqlIdentifier.EscapeStringLiteral(written)}'";
 
-        return IsNationalType(type) && IsStringType(plain)
+        return MySqlTypeNotation.IsNationalType(type) && IsStringType(plain)
             ? $"IF(c.COLLATION_NAME IS NULL, {literal}, '{MySqlIdentifier.EscapeStringLiteral(plain)}'),"
             : $"{literal},";
     }
 
-    /// <summary>文字集合の指定を兼ねる national 系の綴りか（1 語目で見分ける）</summary>
-    private static bool IsNationalType(string type) =>
-        TypeNotationParts.NormalizeSpacing(type).Split(' ', '(')[0].ToLowerInvariant()
-            is "national"
-                or "nchar"
-                or "nvarchar";
-
     /// <summary>型の表記が文字列型（照合順序を持てる型）か</summary>
     /// <remarks>
     /// 判定は括弧より前の基本の名前を、空白をそろえて別名（<see cref="MySqlTypeNotation.TypeNameAliases"/>）を解いてから行う
-    /// （<c>varchar(20)</c> / <c>enum('a','b')</c> / <c>national char(3)</c>）。
+    /// （<c>varchar(20)</c> / <c>enum('a','b')</c> / <c>national char(3)</c>）。後ろに付く <c>byte</c> は見ない
+    /// （<see cref="SpecifiesCharacterSet"/> が照合順序の指定とみなす）。
     /// </remarks>
     private static bool IsStringType(string type)
     {
@@ -1093,7 +1105,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     private static bool IsFixedBinary(string? type) =>
         type is not null
         && TypeNotationParts
-            .NormalizeSpacing(type.Split('(')[0])
+            .NormalizeSpacing(MySqlTypeNotation.ResolveSpelling(type).Split('(')[0])
             .Equals("binary", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>文字列型の表記が、文字集合か照合順序を書いているか（選択肢の文字列の中は見ない）</summary>

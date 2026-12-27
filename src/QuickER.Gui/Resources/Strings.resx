@@ -950,6 +950,12 @@
   <data name="TypeConversion_IdentityMarkLine" xml:space="preserve">
     <value>• {0}.{1}</value>
   </data>
+  <data name="TypeConversion_AutoNumberLostHeader" xml:space="preserve">
+    <value>Columns that lose automatic numbering (serial creates a column and its numbering; only the column type is converted for {0}, so the values must be supplied when rows are inserted):</value>
+  </data>
+  <data name="TypeConversion_AutoNumberLostLine" xml:space="preserve">
+    <value>• {0}.{1} ({2} → {3})</value>
+  </data>
   <data name="TypeConversion_NameLimitHeader" xml:space="preserve">
     <value>Names that {0} would refuse (DDL generation and sync stop until they are changed):</value>
   </data>

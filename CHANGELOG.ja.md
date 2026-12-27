@@ -10,7 +10,8 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 #### 生成コード
 
-- **MySQL の一部の列で、生成する C# の型が変わります** — p が 25 〜 53 の `float(p)` は `float` でなく `double` に、`nchar(36)`・`national char(36)`・`character(36)` は `string` でなく `Guid` になります。これらのプロパティを使うコードは直してください
+- **MySQL の一部の列で、生成する C# の型が変わります** — p が 25 〜 53 の `float(p)` は `float` でなく `double` に、`nchar(36)`・`national char(36)`・`character(36)` は `string` でなく `Guid` に、整数の `zerofill` は符号なしの型（`int zerofill` は `uint`）になります。これらのプロパティを使うコードは直してください
+- **`serial` と `byte` の付く型の列で、生成する C# の型が `string` から変わります** — PostgreSQL の `serial`・`bigserial`・`smallserial` は `int`・`long`・`short` に、MySQL の `serial` は `ulong` に、`varchar(4) byte` は `byte[]` になります。生成コードは `serial` の列にも値を書き込むので、値はアプリが決めてください
 - **型を別名で書いた列で、生成する C# の型が `string` から本来の型に変わります** — 例：SQL Server の `integer`・`dec`、PostgreSQL の `float`、MySQL の `int8`、Oracle の `DECIMAL(10,2)`、SQLite の `dec` は数値の型に、SQLite の `binary varying` は `byte[]` に、MySQL の `national character(36)` は `Guid` になります。これらのプロパティを使うコードは直してください
 - **自己参照の表が、親参照も生成するようになりました** — `parent_id` なら Entity と EditModel に `Parent`（使われていれば `ParentCategory`）ができるので、自分の partial に同じ名前のメンバーがあれば名前を変えてください。表が両方の名前を使っていると生成がエラーで止まり、列の名前を変えれば直ります
 - **ランタイムの `GraphSaveOrder.StoredRowsToRead` と `EntityGraphSaver` の形が変わりました** — 生成コードを作り直せば書き直しは要りません。自前のコードから呼ぶなら、`StoredRowsToRead` には `cascadeDelete` を渡し、無くなった `EntityGraphSaver.SaveAsync`・`AcceptChanges` の代わりに Repository の `SaveAsync` を使ってください
@@ -29,6 +30,7 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 #### 生成コード
 
 - **名前付きクエリで、自己参照の表の親を読めるようになりました** — クエリ定義ダイアログの「Include」で親を選ぶか、MCP の `set_query` の `includes` に `end` = `parent` を指定します。`end` の無い指定は、今までどおり子を読みます
+- **PostgreSQL の `interval` と配列の列に、読めない値があることを生成時に知らせるようになりました** — 年か月のある `interval` と 2 次元以上の配列の値は、行を読むと例外になります。年と月だけの `interval` と `integer[][]` の列は警告、ほかは情報として列を名指しします
 
 #### コード生成ダイアログ
 
@@ -134,6 +136,10 @@ QuickER の利用者に影響する変更を記録します。形式は [Keep a 
 
 #### DB 同期・DDL
 
+- **型の欄に書いた語が、制約や既定値として DDL に紛れ込むのを断るようにしました** — `int REFERENCES[]` や、1 語目が `CHECK`・`DEFAULT` などの型です。SQLite では、型を `REFERENCES p` と書いた列に、図に無い外部キーができていました
+- **PostgreSQL で、NULL 許容の `serial` の列を作れるようにしました** — `serial NULL` と書いて、DDL と同期が構文エラーになっていました。採番の印を付けた `serial` の列に、従うと断られる注記も出さなくなります
+- **`serial` の列を、ほかの DBMS の整数の列へ変換するようにしました** — 切り替えで自動採番が無くなる列は、確認の画面と `quicker ddl` が名指しします。今までは、変換できない型として残っていました
+- **SQLite で、DB の外で登録した照合順序があると「DB スキーマ同期」が巻き戻ることがあったのを直しました** — 主キーや一意制約に直に書いた照合順序も見て、作り直せない変更を外します。検査に使えるキーがほかにある外部キーは、外さずに足します
 - **型の別名や省いた書き方が、同期しても差分に残り続けないようにしました** — SQL Server の `integer`、PostgreSQL の `timestamp(7)`、MySQL の `int(11)`、Oracle の `VARCHAR(50)` など DB が書き換える表記は、取込の型と同じとみなします。生成・C# コードの取込・方言の切り替えも、別名を同じ型として読みます
 - **列の型を別名で変える同期で、照合順序が消えたり失敗したりしないようにしました** — SQL Server と PostgreSQL の `national character varying` などで、列の照合順序を保ちます。MySQL で `nvarchar` などへ変えるときは、今の文字集合も保ちます
 - **Oracle の「DB スキーマ同期」が、実際につなぐサービスの名前を表示するようにしました** — 接続プロファイルのファイルに `ServiceName` を書いていると、実行の確認と保存する SQL の先頭に、つなぐ先と違う名前が出ていました

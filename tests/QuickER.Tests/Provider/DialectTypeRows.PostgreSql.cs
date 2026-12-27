@@ -279,9 +279,6 @@ internal static partial class DialectTypeRows
                 "ok kind=Time p=3"
             ),
             // ---- 解析：変換不能（負の長さ・精度・int 範囲外は読めない引数の境界） ----
-            PgParse("unconvertible-serial", PgUnconvertible, "serial", "fail"),
-            PgParse("unconvertible-bigserial", PgUnconvertible, "bigserial", "fail"),
-            PgParse("unconvertible-smallserial", PgUnconvertible, "smallserial", "fail"),
             PgParse("unconvertible-integer-array", PgUnconvertible, "integer[]", "fail"),
             PgParse("unconvertible-text-array", PgUnconvertible, "text[]", "fail"),
             PgParse("unconvertible-inet", PgUnconvertible, "inet", "fail"),
@@ -836,7 +833,9 @@ internal static partial class DialectTypeRows
                 ("jsonb", "jsonb[]", "ok type=string[] array=1 efcol=\"jsonb[]\""),
                 ("xml", "xml[]", "ok type=string[] array=1 efcol=\"xml[]\""),
                 ("integer", "integer[]", "ok type=int[] array=1 efcol=-"),
+                ("integer-two-dimensions", "integer[][]", "ok type=int[] array=1 efcol=-"),
                 ("text", "text[]", "ok type=string[] array=1 efcol=-"),
+                ("bytea", "bytea[]", "ok type=byte[][] array=1 efcol=-"),
                 ("timestamptz", "timestamptz[]", "ok type=DateTimeOffset[] array=1 efcol=-"),
             }.Select(item =>
                 PgMap(
@@ -878,12 +877,6 @@ internal static partial class DialectTypeRows
             PgConvertToSqlServer("boolean", "boolean", "bit"),
             PgConvertToSqlServer("double-precision", "double precision", "float"),
             PgConvertToSqlServer("jsonb", "jsonb", "nvarchar(max)"),
-            Convert(
-                    "convert-postgresql-to-sqlserver-serial-unconverted",
-                    "postgresql serial は sqlserver へ変換できず Unconverted",
-                    new ConvertInput(DialectNames.PostgreSql, "serial")
-                )
-                .Expect(DialectNames.SqlServer, "unconverted"),
         ];
 
     /// <summary>図に書ける綴りと、その綴りで宣言した列を取り込むと返る表記（実 PostgreSQL 16 の実測）</summary>
@@ -985,6 +978,25 @@ internal static partial class DialectTypeRows
             ("varchar (10)[]", "varchar(10)[]"),
             ("integer[][]", "integer[]"),
             ("integer [] []", "integer[]"),
+            ("integer array", "integer[]"),
+            ("int4 ARRAY", "integer[]"),
+            ("varchar(10) array", "varchar(10)[]"),
+            ("varchar(10)array", "varchar(10)[]"),
+            // 配列の大きさ（DB は大きさも覚えない）
+            ("integer[3]", "integer[]"),
+            ("integer[3][3]", "integer[]"),
+            ("integer[ 3 ]", "integer[]"),
+            ("integer ARRAY[3]", "integer[]"),
+            ("varchar(10)[3]", "varchar(10)[]"),
+            // 採番の略記（DB は整数の列と採番の既定値を作る。配列の要素には使えず DB が断るので変えない）
+            ("serial", "integer"),
+            ("SERIAL", "integer"),
+            ("serial4", "integer"),
+            ("bigserial", "bigint"),
+            ("serial8", "bigint"),
+            ("smallserial", "smallint"),
+            ("serial2", "smallint"),
+            ("serial[]", "serial[]"),
             // 規則の無い表記は綴りを変えない（大文字小文字・区切り識別子・修飾子の位置）
             ("integer", "integer"),
             ("numeric", "numeric"),
@@ -1014,6 +1026,16 @@ internal static partial class DialectTypeRows
             ("varchar", "varchar(1)", "different"),
             ("timestamp(7)", "timestamp", "same"),
             ("timestamp(5)", "timestamp(6)", "different"),
+            ("serial", "integer", "same"),
+            ("bigserial", "int8", "same"),
+            ("smallserial", "smallint", "same"),
+            ("serial", "bigint", "different"),
+            ("bigserial", "integer", "different"),
+            ("integer array", "integer[]", "same"),
+            ("integer[3]", "integer[]", "same"),
+            ("integer[][]", "integer[]", "same"),
+            ("integer[3][3]", "integer[]", "same"),
+            ("integer[3]", "bigint[]", "different"),
         ];
 
         foreach (var (left, right, spec) in pairs)
@@ -1052,6 +1074,17 @@ internal static partial class DialectTypeRows
             ("time(7)", "ok type=TimeSpan fallback=0", "Time p=7"),
             ("timetz(7)", "ok type=DateTimeOffset fallback=0", ""),
             ("interval(7)", "ok type=TimeSpan fallback=0", ""),
+            // 採番の略記は、DB が作る整数の型
+            ("serial", "ok type=int fallback=0", "Int32"),
+            ("serial4", "ok type=int fallback=0", "Int32"),
+            ("bigserial", "ok type=long fallback=0", "Int64"),
+            ("serial8", "ok type=long fallback=0", "Int64"),
+            ("smallserial", "ok type=short fallback=0", "SmallInt"),
+            ("serial2", "ok type=short fallback=0", "SmallInt"),
+            ("integer array", "ok type=int[] array=1 fallback=0", ""),
+            ("integer[3]", "ok type=int[] array=1 fallback=0", ""),
+            ("integer[3][3]", "ok type=int[] array=1 fallback=0", ""),
+            ("integer array[3]", "ok type=int[] array=1 fallback=0", ""),
             // 読めないままの型（代替の string）
             ("bit", "ok type=string fallback=1", ""),
             ("varbit(8)", "ok type=string fallback=1", ""),

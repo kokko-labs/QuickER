@@ -426,7 +426,7 @@ Do you want to save it to a file? This does not change the database.</value>
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition" xml:space="preserve">
-    <value>Note: the changes to the tables below are skipped; changes that do not rebuild a table, such as adding a column, still run. This database applies them by rebuilding the table, but objects that use a collation or function registered outside the database, for example by an application (listed after each table), cannot be recreated or read over QuickER's connection, so the sync would be rolled back. An index that uses such a collation also blocks rebuilding every other table. To sync these tables, first drop those objects in the database or change them to use built-in collations and functions, then import again:
+    <value>Note: the changes to the tables below are skipped; changes that do not rebuild a table, such as adding a column, still run. This database applies them by rebuilding the table, but objects that use a collation or function registered outside the database, for example by an application (listed after each table), cannot be recreated or read over QuickER's connection, so the sync would be rolled back. An index, or a primary key or unique constraint with such a collation written in it, also blocks rebuilding every other table. To sync these tables, first drop those objects in the database or change them to use built-in collations and functions, then import again:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn" xml:space="preserve">
@@ -458,7 +458,7 @@ Do you want to save it to a file? This does not change the database.</value>
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
-    <value>Note: the foreign keys below are not added (when a foreign key belongs to a table being added, that table is not added either). The parent key each one references (listed after each foreign key) uses a collation registered outside the database, for example by an application, so the foreign key check after the sync would be refused over QuickER's connection and the sync would be rolled back. To add them, first change the key in the database to use a built-in collation, or remove the collation from it, then import again:
+    <value>Note: the foreign keys below are not added (when a foreign key belongs to a table being added, that table is not added either). The parent key each one references (listed after each foreign key) uses a collation registered outside the database, for example by an application, or a collation other than the default of its column, so the foreign key check after the sync would be refused over QuickER's connection and the sync would be rolled back. To add them, first change the key in the database to use the default collation of its column, with a built-in collation as that default, then import again:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyReplacementWithdrawn" xml:space="preserve">

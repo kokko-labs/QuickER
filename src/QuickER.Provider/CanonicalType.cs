@@ -113,6 +113,14 @@ public interface ITypeCatalog
     /// <param name="canonical">解析に成功した場合の正規型</param>
     bool TryParse(string nativeType, out CanonicalType canonical);
 
+    /// <summary>整数の列と採番をまとめて作る略記（PostgreSQL の <c>serial</c> とその仲間・MySQL の <c>serial</c>）か</summary>
+    /// <remarks>
+    /// 正規型は採番を表さないので、<see cref="TryParse"/> は略記を DB が作る列の整数の型として読む。方言の切替は、採番が無くなることを
+    /// この答えで知らせる（<see cref="ColumnTypeConversion.AutoNumberLost"/>）。略記を持たない方言は常に <c>false</c>。
+    /// </remarks>
+    /// <param name="nativeType">ネイティブ型文字列</param>
+    bool IsAutoNumber(string nativeType);
+
     /// <summary>正規型からこの方言のネイティブ型文字列を生成する</summary>
     /// <remarks>
     /// 長さを要する型（<see cref="CanonicalTypeToken.HasLengthArgument"/> が真の種別）で

@@ -196,6 +196,23 @@ public sealed record CSharpTypeInfo
     /// </remarks>
     public string? EfCoreColumnType { get; init; }
 
+    /// <summary>
+    /// 期間の型（PostgreSQL の <c>interval</c>）を <c>TimeSpan</c> へ写した列の、月と年の成分の持ち方。期間の型でない列は
+    /// <see cref="IntervalMonthPart.NotInterval"/>
+    /// </summary>
+    /// <remarks>
+    /// <c>TimeSpan</c> は月と年を持てず、その成分のある値の行を読むと例外になる。生成時の診断で列を名指しするために運ぶだけの値で、
+    /// 生成コードには出ない。配列（<c>interval[]</c>）は要素の値を引き継ぐ。
+    /// </remarks>
+    public IntervalMonthPart IntervalMonthPart { get; init; }
+
+    /// <summary>配列型（<see cref="IsArray"/>）の列のうち、図の型表記が 2 次元以上で宣言しているか（例 <c>integer[][]</c>・<c>integer[3][3]</c>）</summary>
+    /// <remarks>
+    /// C# の型は次元に依らず 1 次元の配列（<c>int[]</c>）で、2 次元以上の値の行を読むと例外になる。生成時の診断の重さを
+    /// 分けるために運ぶだけの値で、生成コードには出ない。
+    /// </remarks>
+    public bool IsMultiDimensionalArray { get; init; }
+
     /// <summary>EditModel・Mapper・値オブジェクトへ載せない列か（配列列と、テキスト入力で扱えない型の列）</summary>
     /// <remarks>
     /// 除外の判定はこの 1 つの述語に寄せる（EditModel の列・Mapper・値オブジェクト・EditModel の重複検証・
