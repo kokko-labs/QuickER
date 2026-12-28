@@ -166,7 +166,8 @@ DDL generated from the diagram therefore creates the key as `NO ACTION`, which l
 The diff sees no difference, so a sync leaves the database's `RESTRICT` as it is.
 SQL Server and Oracle have no `RESTRICT` action.
 
-Nothing else is imported.
+Nothing else becomes part of the diagram.
+Of the settings the diagram cannot hold, some, such as indexes and triggers, are listed by name in the [Database-only settings](#database-only-settings) card.
 See [Modeling fidelity](#modeling-fidelity) for the full boundary and what it means for DDL generation.
 
 #### What the import looks at
@@ -229,6 +230,7 @@ The list has one heading per kind with the count, followed by one line per place
 | Primary key that allows NULL | — | — | — | — | ✅ | Made NOT NULL |
 | Stored definition that is not a single `CREATE` statement | — | — | — | — | ✅ | Not run; its table is not rebuilt |
 | Column definition the database may return wrongly | — | — | ✅ | — | — | Imported as returned |
+| List of what exists only in the database could not be read | ✅ | ✅ | ✅ | ✅ | — | The diagram is imported. A list read earlier is kept |
 
 The table lists every kind; the notes below add what a cell cannot say.
 The notes follow the groups of the table's "In the diagram" column.
@@ -359,7 +361,7 @@ What it models is exactly what round-trips.
 - Two column marks: computed (generated) columns and identity columns that reject explicit values (the expression and the seed are not modeled)
 
 Everything else is outside the model.
-It is not imported, it never appears in generated DDL, and the diff sync neither detects nor touches it.
+It is not imported into the diagram, it never appears in generated DDL, and the diff sync neither detects nor touches it.
 
 <!-- dialect-table: modeling-fidelity -->
 
@@ -385,6 +387,53 @@ QuickER lists the attributes it found on the table in the execution confirmation
 **DDL generation creates a new schema from a design; it does not reproduce a database you imported.**
 Unless the source database happens to use nothing outside the modeled set above, the generated `CREATE` statements are a different schema: one that shares the tables, columns, keys, and constraints, and has none of the defaults, checks, collations, auto-numbering, indexes, or triggers.
 To move an existing database, use its own tooling; use QuickER's DDL to stand up a new one from the design.
+
+### Database-only settings
+
+The import reads the following settings that the diagram cannot hold, and shows them in the "Database-only settings" card of the table's properties panel.
+The list is for reference only, so you cannot edit it.
+DDL generation, diff sync, and the generated code do not use it.
+
+- **Unique indexes and indexes**: the ones behind a primary key or a unique constraint are left out, because the diagram already has them
+- **Triggers**: only those on the table itself
+- **`CHECK` constraints**: the columns are shown only when the database returns them (on MySQL, and for a table-level constraint on SQL Server, you see the name alone)
+- **Columns with a default value**: the column names, without the values
+- **Foreign keys from tables outside the import**: keys that refer to this table from a table outside [what the import looks at](#what-the-import-looks-at). Shown on MySQL and Oracle only
+- **Disabled constraints**: constraints left out of the diagram because they are disabled. Shown on SQL Server and Oracle only
+
+The count in the card's title is the number of names listed (each column with a default value counts as one).
+A partial index is marked "Some rows only", and a disabled index, trigger, or `CHECK` constraint is marked "Disabled".
+An index on an expression shows only the word "expression" in place of the column.
+
+The dialects differ as follows.
+
+- **`CHECK` constraints are not read from SQLite.**
+  The card says so, but a table with nothing else to list has no card, so the note is not visible there either
+- A unique index on MySQL enters the diagram as a unique constraint, so the card lists only those on a column prefix or an expression.
+  An index MySQL created for a foreign key cannot be told apart from one you created, so it is listed too
+- On MySQL, triggers are missing from the list, without a warning, when the connecting user lacks the `TRIGGER` privilege
+- On Oracle, a descending column also shows as "expression", because Oracle stores it as one.
+  Indexes and triggers that other users created in their own schemas are not listed
+
+**A table without the card** either has no such settings in the database or has not been read yet (a table you added to the diagram, or one from a diagram imported by a version without this list).
+The screen does not tell the two apart.
+To find out, import the database again.
+
+The list is updated in these cases.
+
+- You run a **DB import**
+- A **diff sync** runs to the end and QuickER can then read the database again.
+  The previous list stays when you only look at the differences, use "Save SQL", the run fails partway, or the diagram changes while the dialog is open
+
+The last line of the card shows when the list was read.
+Changes made to the database after that do not appear until you import again.
+When the list cannot be read, the diagram is still imported, a warning tells you, and a list read earlier is kept.
+
+The list is saved in the diagram file.
+**What the file contains** is the kind, name, columns, and marks of each setting, the name of the referencing table, and the time and DBMS type of the read.
+**What it does not contain** is trigger bodies, the expressions of `CHECK` constraints and indexes, and default values, none of which appear on the screen either.
+Saving the diagram with a version of QuickER without this list removes the list from the file.
+Importing again brings it back.
 
 ### The SQLite rowid alias
 

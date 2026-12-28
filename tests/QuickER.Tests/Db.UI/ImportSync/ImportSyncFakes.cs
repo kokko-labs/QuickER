@@ -39,6 +39,12 @@ internal sealed class ImportSyncHost : IErDiagramHost
     /// <summary>図を置き換えた記録（置き換えた図・その時点の世代）</summary>
     public List<(ErDiagram Diagram, long Revision)> Replaced { get; } = [];
 
+    /// <summary>図の置き換えと一緒に渡された、データベースにだけある物の一覧（<see cref="Replaced"/> と同じ並び）</summary>
+    public List<IReadOnlyDictionary<Guid, TableDatabaseObjects>?> ReplacedObjects { get; } = [];
+
+    /// <summary>物の一覧だけを差し替えた記録</summary>
+    public List<IReadOnlyDictionary<Guid, TableDatabaseObjects>> UpdatedObjects { get; } = [];
+
     /// <summary>次の通し番号（接続ダイアログの提示との前後を比べる）</summary>
     public int NextSequence() => ++_sequence;
 
@@ -82,7 +88,18 @@ internal sealed class ImportSyncHost : IErDiagramHost
     public string QueriesSavedForm(IReadOnlyList<QueryDefinition> queries) =>
         JsonStorageService.QueriesToJson(queries);
 
-    public void ReplaceDiagram(ErDiagram diagram) => Replaced.Add((diagram, Revision));
+    public void ReplaceDiagram(
+        ErDiagram diagram,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects
+    )
+    {
+        Replaced.Add((diagram, Revision));
+        ReplacedObjects.Add(databaseObjects);
+    }
+
+    public void UpdateDatabaseObjects(
+        IReadOnlyDictionary<Guid, TableDatabaseObjects> databaseObjects
+    ) => UpdatedObjects.Add(databaseObjects);
 }
 
 /// <summary>接続ダイアログの提示の偽物（答えを置き、呼ばれた引数と時点をすべて記録する。提示の最中の処理をフックで模す）</summary>
@@ -128,12 +145,20 @@ internal sealed class ImportSyncSchemaSyncPresenter : ISchemaSyncDialogPresenter
         IReadOnlyList<Relationship> Relationships
     )> Calls { get; } = [];
 
+    /// <summary>ダイアログを開いている間に走らせる処理（引数は、同期の後に読んだ一覧の渡し先）</summary>
+    public Action<Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>>>? OnShow { get; set; }
+
     public void Show(
         IDatabaseProvider provider,
         DbConnectionSettings settings,
         IReadOnlyList<Entity> entities,
-        IReadOnlyList<Relationship> relationships
-    ) => Calls.Add((provider, settings, entities, relationships));
+        IReadOnlyList<Relationship> relationships,
+        Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead
+    )
+    {
+        Calls.Add((provider, settings, entities, relationships));
+        OnShow?.Invoke(onDatabaseRead);
+    }
 }
 
 /// <summary>
@@ -252,6 +277,9 @@ internal sealed class ImportSyncImporter(SchemaImportResult result) : ISchemaImp
     /// <summary>直近の取込が例外で失敗したか</summary>
     public bool LastFailed { get; private set; }
 
+    /// <summary>直近に成功した取込の結果</summary>
+    public SchemaImportResult? LastResult { get; private set; }
+
     /// <summary>止めた取込の門（行の終わりに組が開ける）</summary>
     public IReadOnlyList<TaskCompletionSource<SchemaImportResult>> Gates => _gates;
 
@@ -267,7 +295,8 @@ internal sealed class ImportSyncImporter(SchemaImportResult result) : ISchemaImp
 
         try
         {
-            return Behavior is { } behavior ? await behavior().ConfigureAwait(true) : Result;
+            LastResult = Behavior is { } behavior ? await behavior().ConfigureAwait(true) : Result;
+            return LastResult;
         }
         catch
         {

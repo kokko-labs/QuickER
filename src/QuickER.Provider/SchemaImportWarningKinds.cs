@@ -69,6 +69,8 @@ public static class SchemaImportWarningKinds
             SchemaImportWarningKind.SchemaStatementNotSingle => null,
             // 図で表せる定義だが、カタログが本当の文字を返さない
             SchemaImportWarningKind.ColumnDefinitionUnreadable => null,
+            // 図で表せない定義そのものではなく、その一覧を読めなかったこと
+            SchemaImportWarningKind.DatabaseObjectsUnavailable => null,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
 
@@ -125,6 +127,8 @@ public static class SchemaImportWarningKinds
             SchemaImportWarningKind.DottedTableNameExcluded => false,
             SchemaImportWarningKind.UndeclaredColumnType => false,
             SchemaImportWarningKind.ColumnDefinitionUnreadable => false,
+            // 一覧は画面に出すためだけの情報で、作り直しの材料（補助オブジェクト）は別に読む
+            SchemaImportWarningKind.DatabaseObjectsUnavailable => false,
             // 流さなかった索引・トリガーは作り直しで作り直されずに消え、表の定義は作り直しの材料（属性の検出）に使えない
             SchemaImportWarningKind.SchemaStatementNotSingle => true,
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),

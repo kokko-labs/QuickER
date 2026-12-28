@@ -128,6 +128,7 @@ internal static partial class ImportSyncRows
                             {
                                 PrimaryKeyNames = [],
                                 AutoIncrementColumns = [],
+                                DatabaseObjects = [],
                                 Entities = imported,
                                 Relationships = loss.ForeignKeyInDatabase
                                     ? [ForeignKey(imported[0], imported[1], 1, null)]

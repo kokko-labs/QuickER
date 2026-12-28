@@ -95,6 +95,7 @@ public sealed class PostgreSqlSchemaSyncIntegrationTests(PostgreSqlContainerFixt
         {
             PrimaryKeyNames = r.PrimaryKeyNames,
             AutoIncrementColumns = r.AutoIncrementColumns,
+            DatabaseObjects = r.DatabaseObjects,
             Entities = r.Entities,
             Relationships = r.Relationships,
         };

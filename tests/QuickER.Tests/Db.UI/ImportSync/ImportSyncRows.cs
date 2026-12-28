@@ -89,6 +89,7 @@ internal static partial class ImportSyncRows
                 .. SyncDestructiveRows(),
                 .. SyncDefaultSchemaRows(),
                 .. ImportLossRows(),
+                .. DatabaseObjectRows(),
             ]
         );
 

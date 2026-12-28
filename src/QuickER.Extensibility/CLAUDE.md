@@ -33,6 +33,15 @@
 - **ReplaceQueries**：差し替え＋AutoSave。ホストは比べずに必ず図を未保存にする（呼び出し側が変わったときだけ呼ぶ。下の「クエリの差し替えは変わったときだけ」）。
 - **QueriesSavedForm**：クエリの一覧の保存の形（図ファイルの直列化の文字列）。変わったかの比較用。
 - **ColumnRenamed** / **TargetDbmsChanged** イベント。
+- **UpdateDatabaseObjects**：図を変えずに、データベースにだけある物の一覧だけを差し替える（DB 同期用。下の「データベースにだけある物の一覧の受け渡し」）。
+
+## データベースにだけある物の一覧の受け渡し
+- `ReplaceDiagram` の 2 番目の引数は省略できない。`null` は「DB から読んでいない（C# の取込）か、読めなかった」で、今の図の一覧を Id の残るテーブルの分だけ引き継ぐ。空の辞書は「読んで、1 つも無かった」で、今の一覧を消す。混ぜると、カタログを読めなかった取込で前の一覧が黙って消えるか、DB で消した物がいつまでも残る。
+- `UpdateDatabaseObjects` は、渡した一覧に無いテーブルの分を消す。中身（日時のほか）が変わったときだけ図を未保存にして自動保存し、同じなら日時だけをメモリで新しくする（同期しただけで図が未保存にならない）。
+- `DiagramRevision` は進めない。世代は「前に読んだ図から作った結果を当ててよいか」を比べる値で、この一覧からは何も作らない。進めると、差分が残って開いたままの同期のダイアログの 2 回目の更新が「図が入れ替わった」と判定されて捨てられ、重なって開いた取込の確認が取りやめになる。未保存の印は、世代と別の `MainViewModel` の `_dirtyOutsideHistory` が持つ。
+- Undo の履歴に入れない（DB の側の事実の控え）。`EntityViewModel.DatabaseObjects` に持つので、テーブルの削除・Undo・Redo では同じインスタンスと一緒に消えて戻り、複製・貼り付けは意味モデルを通るので写らない。
+- 同期は、実行が成功して DB を読み直せたときだけ渡す（`SchemaSyncDialogViewModel` の `PassDatabaseObjects`）。差分を見ただけ・保存・途中の失敗では渡さない。`DbSyncCommandService` は、ダイアログを開く前の世代と違えば当てない。開いている間に外部変更の自動再読込で図が入れ替わると、Id の合わない一覧が「物が無い」と読まれて消える。
+- ガード：`DatabaseObjectHostTests`・`ImportSyncTests`（行 `import-database-objects-use-ids-of-merged-diagram`・`import-database-objects-unread-are-not-passed-as-empty`・`sync-command-drops-database-objects-after-diagram-is-replaced`・`sync-dialog-database-objects-are-passed-on-every-commit`・`sync-dialog-database-objects-unread-after-commit-are-not-passed`）・`TrackedPropertyUndoExhaustiveTests`（履歴の外の宣言）・`UndoOperationTests`（どの操作・Undo・Redo の後も、残るテーブルの一覧が変わらない）。
 
 ## クエリの差し替えは変わったときだけ
 - `ReplaceQueries` を呼ぶ入口（クエリ定義ダイアログの `QueryDefinitionCommandService`・内蔵チャットの `set_query`＝`ErDiagramHostChatAdapter`・列リネームの追従）は、クエリの一覧が変わったときだけ呼ぶ。

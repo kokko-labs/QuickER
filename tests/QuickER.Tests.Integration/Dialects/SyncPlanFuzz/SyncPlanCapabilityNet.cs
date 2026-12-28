@@ -515,6 +515,7 @@ internal static class SyncPlanCapabilityNetRunner
         var before = new SchemaImportResult
         {
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             PrimaryKeyNames = SyncPlanFuzzDialect.PrimaryKeyNames(
                 dialect.Name,
                 live.Diagram.Entities,

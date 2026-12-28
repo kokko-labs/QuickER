@@ -84,7 +84,28 @@ public interface IErDiagramHost
     /// <see cref="ErDiagram.TargetDbms"/> の方言採用・Undo 履歴のクリア・自動整列・画面フィット要求まで含めてホスト実装の責務。
     /// </remarks>
     /// <param name="diagram">差し替える図の意味モデル</param>
-    void ReplaceDiagram(ErDiagram diagram);
+    /// <param name="databaseObjects">
+    /// 新しい図のテーブルの Id → データベースにだけある物の一覧。<c>null</c> は「DB から読んでいない」（C# コードの取込）か「読めなかった」で、
+    /// 今の図の一覧を、Id の残るテーブルの分だけ引き継ぐ。空は「読んで、1 つも無かった」で、今の一覧を消す
+    /// </param>
+    void ReplaceDiagram(
+        ErDiagram diagram,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects
+    );
+
+    /// <summary>図を変えずに、データベースにだけある物の一覧だけを DB から読み直した内容へ差し替える（DB 同期の用途）</summary>
+    /// <remarks>
+    /// <para>
+    /// 渡した一覧に無いテーブルの分は消す（読んで、物が無かった）。中身が変わったときだけ図を未保存にし、読み取った日時だけの違いでは
+    /// 未保存にしない。Undo の履歴には入れない（DB の側の事実の控えで、利用者の編集ではない）。
+    /// </para>
+    /// <para>
+    /// <see cref="DiagramRevision"/> は進めない。世代は「前に読んだ図から作った結果を当ててよいか」を比べるための値で、この控えからは
+    /// 何も作らない。進めると、同期のダイアログを開いたままの 2 回目の実行と、重なって開いた取込の確認が、図は変わっていないのに取りやめになる。
+    /// </para>
+    /// </remarks>
+    /// <param name="databaseObjects">今の図のテーブルの Id → 一覧（図に無い Id は無視する）</param>
+    void UpdateDatabaseObjects(IReadOnlyDictionary<Guid, TableDatabaseObjects> databaseObjects);
 
     /// <summary>現在の対象 DBMS 識別子（<see cref="GetDiagram"/> の全材料化を避けた軽量読み取り）</summary>
     string TargetDbms { get; }

@@ -329,6 +329,12 @@
   <data name="ImportWarningHeading_ColumnDefinitionUnreadable" xml:space="preserve">
     <value>Columns whose definition the database may not return correctly ({0}):</value>
   </data>
+  <data name="ImportWarning_DatabaseObjectsUnavailable" xml:space="preserve">
+    <value>The list of indexes, triggers, CHECK constraints and the like is not updated. If a list was read earlier, it is kept. Error: {0}</value>
+  </data>
+  <data name="ImportWarningHeading_DatabaseObjectsUnavailable" xml:space="preserve">
+    <value>Settings that exist only in the database could not be read ({0}):</value>
+  </data>
   <data name="ImportWarning_UndeclaredColumnType" xml:space="preserve">
     <value>{0}.{1}: the column declares no type, so it was imported as {2}. SQLite stores values of any type in such a column, and generated code reads it as byte[], so a row holding another kind of value fails to read.</value>
   </data>

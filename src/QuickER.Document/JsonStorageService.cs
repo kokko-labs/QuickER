@@ -133,7 +133,14 @@ public static class JsonStorageService
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver
         {
-            Modifiers = { LeaveRequiredValuesUnset },
+            Modifiers =
+            {
+                LeaveRequiredValuesUnset,
+                DatabaseObjectsJson.WriteOnlyTablesInDiagram,
+                DatabaseObjectsJson.OmitUnsetValues,
+                DatabaseObjectsJson.AcceptMissingValues,
+                DatabaseObjectsJson.AcceptUnknownKinds,
+            },
         },
     };
 
@@ -970,6 +977,12 @@ public static class JsonStorageService
         if (document.Layout is not null)
         {
             document.Layout = Compact(document.Layout);
+        }
+
+        // 無い（null）は「DB から取り込んでいない」の正当な表現なので、そのまま残す
+        if (document.DatabaseObjects is not null)
+        {
+            document.DatabaseObjects = DatabaseObjectsJson.Normalize(document.DatabaseObjects);
         }
 
         return document;

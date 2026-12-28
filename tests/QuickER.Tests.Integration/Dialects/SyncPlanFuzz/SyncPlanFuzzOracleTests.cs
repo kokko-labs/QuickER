@@ -1164,6 +1164,7 @@ public sealed class SyncPlanFuzzOracleTests
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Warnings = [warning],
             UnmodeledConstraints = constraintColumns is null
                 ? []
@@ -1180,7 +1181,12 @@ public sealed class SyncPlanFuzzOracleTests
                     ),
                 ],
         };
-        var after = new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] };
+        var after = new SchemaImportResult
+        {
+            PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
+            DatabaseObjects = [],
+        };
         var selected = new List<SchemaDiffItem>
         {
             new()
@@ -1656,6 +1662,7 @@ public sealed class SyncPlanFuzzOracleTests
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Entities = entities,
             Relationships = relationships,
         };
@@ -3849,6 +3856,7 @@ public sealed class SyncPlanFuzzOracleTests
             {
                 PrimaryKeyNames = [],
                 AutoIncrementColumns = [],
+                DatabaseObjects = [],
                 Entities =
                 [
                     new Entity

@@ -90,7 +90,10 @@ public class MainViewModelErDiagramHostTests : IDisposable
         var afterQueries = host.DiagramRevision;
         afterQueries.Should().NotBe(afterUndo, "未保存にする変更（クエリの差し替え）で変わる");
 
-        host.ReplaceDiagram(new ErDiagram { TargetDbms = vm.CurrentProvider.Name });
+        host.ReplaceDiagram(
+            new ErDiagram { TargetDbms = vm.CurrentProvider.Name },
+            databaseObjects: null
+        );
         host.DiagramRevision.Should().NotBe(afterQueries, "図の置き換えで変わる");
     }
 
@@ -210,7 +213,7 @@ public class MainViewModelErDiagramHostTests : IDisposable
             Entities = { new Entity { TableName = "Book" } },
         };
 
-        host.ReplaceDiagram(diagram);
+        host.ReplaceDiagram(diagram, databaseObjects: null);
 
         // 図の方言（postgresql）が現在方言として採用される
         vm.CurrentProvider.Name.Should().Be("postgresql");

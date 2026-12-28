@@ -68,6 +68,10 @@ internal sealed class DeclaredEnumNameConverter<TEnum> : JsonConverter<TEnum>
     private static readonly Dictionary<string, TEnum> ByName = Enum.GetNames<TEnum>()
         .ToDictionary(name => name, Enum.Parse<TEnum>, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>宣言された名前か（大文字小文字は無視する）</summary>
+    /// <param name="name">図ファイルに書かれた文字列</param>
+    internal bool IsDeclared(string? name) => name is not null && ByName.ContainsKey(name);
+
     /// <summary>宣言された名前と大文字小文字を無視して一致する文字列を読む（ほかは <see cref="DeclaredEnumNameException"/>）</summary>
     public override TEnum Read(
         ref Utf8JsonReader reader,

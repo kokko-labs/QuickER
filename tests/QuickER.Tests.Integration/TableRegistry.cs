@@ -341,5 +341,22 @@ internal static class TableRegistry
                 "src/QuickER.Runtime.EntityFrameworkCore",
             ]
         ),
+        new(
+            "DatabaseObjectImport",
+            "取込が読む「データベースにだけある物」の表（物の形 × 5 方言。どの組も、出る物か出ない理由のちょうど一方を持ち、式と本文は一覧にも保存した図のファイルにも現れない）",
+            [
+                "tests/QuickER.Tests.Integration/Dialects/DatabaseObjectImportCell.cs",
+                "tests/QuickER.Tests.Integration/Dialects/DatabaseObjectImportRows.cs",
+                "tests/QuickER.Tests.Integration/Dialects/DatabaseObjectImportTests.cs",
+            ],
+            [
+                "src/QuickER.Provider/DatabaseObjectCollector.cs",
+                "src/QuickER.Provider.SqlServer/SqlServerDatabaseObjectReader.cs",
+                "src/QuickER.Provider.PostgreSql/PostgreSqlDatabaseObjectReader.cs",
+                "src/QuickER.Provider.MySql/MySqlDatabaseObjectReader.cs",
+                "src/QuickER.Provider.Oracle/OracleDatabaseObjectReader.cs",
+                "src/QuickER.Provider.Sqlite/SqliteSchemaImporter.cs",
+            ]
+        ),
     ];
 }

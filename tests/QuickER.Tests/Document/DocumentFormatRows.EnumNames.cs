@@ -28,6 +28,10 @@ internal static partial class DocumentFormatRows
     /// 真偽値・<c>null</c> の 10 個。読む水準は、宣言された名前の全部と大文字小文字だけ違う綴り。名前の行は書き出し
     /// （<see cref="JsonStorageService.ToJson"/>）が宣言どおりの名前を書くことも表明する。定義に無い値の保存は、例外で断り既存のファイルを変えない。
     /// </para>
+    /// <para>
+    /// 持ち主が <see cref="EnumOwner.UnknownNameDropsOwner"/> を宣言した列挙だけは、宣言に無い文字列の 5 水準で図を断らず、持ち主だけを落とす
+    /// （文字列でない 5 水準は、ほかの列挙と同じく断る）。
+    /// </para>
     /// </remarks>
     private static IEnumerable<ScenarioRow<FormatCase>> EnumNameRows()
     {
@@ -86,6 +90,26 @@ internal static partial class DocumentFormatRows
 
         foreach (var (level, description, raw, shown) in rejected)
         {
+            if (owner.UnknownNameDropsOwner && raw.StartsWith('"'))
+            {
+                yield return Row(
+                    $"tryload-enum-{id}-{level}-drops-owner",
+                    $"{label} の{description}（{raw}）は、その物だけを落として図を開く",
+                    new FormatCase
+                    {
+                        Stage = FormatStage.TryLoad,
+                        Result = FormatResult.Loaded,
+                        Json = EnumDocumentJson(owner, key, raw),
+                        Expect = o =>
+                        {
+                            o.Loaded!.DatabaseObjects.Should().BeEmpty();
+                            o.Loaded.Schema.Entities.Should().ContainSingle();
+                        },
+                    }
+                );
+                continue;
+            }
+
             yield return Row(
                 $"tryload-enum-{id}-{level}-rejected",
                 $"{label} の{description}（{raw}）は、パス・値・書ける名前を名指しして読込を断る",
@@ -206,10 +230,12 @@ internal static partial class DocumentFormatRows
     /// <param name="Path">持ち主の JSON のパス（例外の文言が名指しする形）</param>
     /// <param name="Node">型紙の JSON のルートから持ち主のオブジェクトを引く</param>
     /// <param name="Select">図から持ち主のインスタンスを引く</param>
+    /// <param name="UnknownNameDropsOwner">宣言に無い文字列で図を断らず、持ち主だけを落とすか（表示だけの控えで、後の版が種類を足す）</param>
     private sealed record EnumOwner(
         string Path,
         Func<JsonNode, JsonObject> Node,
-        Func<DiagramDocument, object> Select
+        Func<DiagramDocument, object> Select,
+        bool UnknownNameDropsOwner = false
     );
 
     /// <summary>持ち主の型ごとの型紙（<see cref="EnumBaseJson"/> と <see cref="EnumBaseDocument"/> の中の位置）</summary>
@@ -235,6 +261,15 @@ internal static partial class DocumentFormatRows
                 "$.Schema.Queries[0].Includes[0]",
                 root => root["Schema"]!["Queries"]![0]!["Includes"]![0]!.AsObject(),
                 document => document.Schema.Queries[0].Includes[0]
+            ),
+            [typeof(DatabaseObject)] = new(
+                "$.DatabaseObjects.55555555-0000-0000-0000-000000000001.Objects[0]",
+                root =>
+                    root["DatabaseObjects"]!["55555555-0000-0000-0000-000000000001"]!["Objects"]![
+                        0
+                    ]!.AsObject(),
+                document => document.DatabaseObjects!.Values.Single().Objects[0],
+                UnknownNameDropsOwner: true
             ),
         };
 
@@ -378,7 +413,7 @@ internal static partial class DocumentFormatRows
     }
 
     /// <summary>
-    /// 列挙の行の型紙の JSON（表 1 つ・自己参照のリレーション 1 つ・パラメータと Include を 1 つずつ持つクエリ 1 つ）
+    /// 列挙の行の型紙の JSON（表 1 つ・自己参照のリレーション 1 つ・パラメータと Include を 1 つずつ持つクエリ 1 つ・表に付いた物 1 つ）
     /// </summary>
     private const string EnumBaseJson = """
         {
@@ -408,6 +443,13 @@ internal static partial class DocumentFormatRows
                 "Includes": [ { "RelationshipId": "55555555-0000-0000-0000-000000000003" } ]
               }
             ]
+          },
+          "DatabaseObjects": {
+            "55555555-0000-0000-0000-000000000001": {
+              "ReadAt": "2026-01-02T03:04:05+00:00",
+              "Dbms": "sqlserver",
+              "Objects": [ { "Kind": "Trigger", "Name": "tr_orders", "Columns": [ "Code" ] } ]
+            }
           }
         }
         """;
@@ -446,7 +488,7 @@ internal static partial class DocumentFormatRows
             Includes = { new QueryInclude { RelationshipId = relationship.Id } },
         };
 
-        return SchemaOnly(
+        var document = SchemaOnly(
             new ErDiagram
             {
                 Entities = { orders },
@@ -454,5 +496,24 @@ internal static partial class DocumentFormatRows
                 Queries = { query },
             }
         );
+        document.DatabaseObjects = new Dictionary<Guid, TableDatabaseObjects>
+        {
+            [orders.Id] = new()
+            {
+                ReadAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
+                Dbms = "sqlserver",
+                Objects =
+                [
+                    new()
+                    {
+                        Kind = DatabaseObjectKind.Trigger,
+                        Name = "tr_orders",
+                        Columns = ["Code"],
+                    },
+                ],
+            },
+        };
+
+        return document;
     }
 }

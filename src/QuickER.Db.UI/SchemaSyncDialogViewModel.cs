@@ -31,6 +31,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>同期の目標とするリレーション（ダイアグラム側の状態）</summary>
     private readonly IReadOnlyList<Relationship> _targetRelationships;
 
+    /// <summary>同期が成功した後に読み直した、データベースにだけある物の一覧の渡し先（目標エンティティの Id で引く形）</summary>
+    private readonly Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> _onDatabaseRead;
+
     /// <summary>確認・通知ダイアログの表示先（テストではスタブへ差し替える）</summary>
     private readonly IDialogService _dialogs;
 
@@ -41,7 +44,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     private readonly SyncPlanner _planner = new();
 
     /// <summary>直近の取込の結果（計画の入力＝<see cref="SyncPlanContext.FromImport"/> の材料。取り込む前と取り直しに失敗した後は空）</summary>
-    private SchemaImportResult _live = new() { PrimaryKeyNames = [], AutoIncrementColumns = [] };
+    private SchemaImportResult _live = new()
+    {
+        PrimaryKeyNames = [],
+        AutoIncrementColumns = [],
+        DatabaseObjects = null,
+    };
 
     /// <summary>直近の <see cref="UpdatePreview"/> で組み立てた実行計画（実行確認の文言分岐に用いる）</summary>
     private SyncPlan _currentPlan = new();
@@ -114,6 +122,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <param name="settings">同期先 DB の接続設定</param>
     /// <param name="targetEntities">同期の目標エンティティ</param>
     /// <param name="targetRelationships">同期の目標リレーション</param>
+    /// <param name="onDatabaseRead">同期が成功した後に読み直した、データベースにだけある物の一覧の渡し先（目標エンティティの Id で引く形）</param>
     /// <param name="dialogService">確認・通知ダイアログの表示先（省略時は MessageBox、テストではスタブを注入）</param>
     /// <param name="fileDialogService">スクリプトの保存先を選ぶダイアログ（省略時は WPF のダイアログ、テストではスタブを注入）</param>
     public SchemaSyncDialogViewModel(
@@ -121,6 +130,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         DbConnectionSettings settings,
         IReadOnlyList<Entity> targetEntities,
         IReadOnlyList<Relationship> targetRelationships,
+        Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead,
         IDialogService? dialogService = null,
         IFileDialogService? fileDialogService = null
     )
@@ -129,6 +139,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         _settings = settings;
         _targetEntities = targetEntities;
         _targetRelationships = targetRelationships;
+        _onDatabaseRead = onDatabaseRead;
         _dialogs = dialogService ?? new MessageBoxDialogService();
         _files = fileDialogService ?? new WpfFileDialogService();
     }
@@ -271,7 +282,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     {
         DiffItems.Clear();
         HasDiff = false;
-        _live = new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] };
+        _live = new SchemaImportResult
+        {
+            PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
+            DatabaseObjects = null,
+        };
         _currentPlan = new SyncPlan();
         ScriptPreview = string.Empty;
     }
@@ -432,11 +448,16 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                         Strings.Common_Error
                     );
                 }
-                else if (DiffItems.Count == 0)
+                else
                 {
-                    // 差分が完全に無くなった（案内項目すら残らない＝図と DB が一致した）ときは、
-                    // 役目を終えたダイアログを自動で閉じる
-                    CloseAction?.Invoke(true);
+                    PassDatabaseObjects();
+
+                    if (DiffItems.Count == 0)
+                    {
+                        // 差分が完全に無くなった（案内項目すら残らない＝図と DB が一致した）ときは、
+                        // 役目を終えたダイアログを自動で閉じる
+                        CloseAction?.Invoke(true);
+                    }
                 }
             }
             else
@@ -464,6 +485,28 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>同期が成功した後の取り直しで読んだ、データベースにだけある物の一覧を図へ渡す（読めなかったときは渡さず、図の一覧を残す）</summary>
+    /// <remarks>
+    /// 同期の作り直しは索引やトリガーを増減させるので、成功した後だけ渡す。失敗した同期と、差分を見るだけの再計算では渡さない
+    /// （図を変えない操作で図を未保存にしない）。
+    /// </remarks>
+    private void PassDatabaseObjects()
+    {
+        var databaseObjects = SchemaDatabaseObjects.ForDiagramTables(
+            _live.DatabaseObjects,
+            _targetEntities,
+            _live.Entities,
+            _provider.SyncCapabilities.UnqualifiedTableSchema,
+            _provider.Name,
+            DateTimeOffset.UtcNow
+        );
+
+        if (databaseObjects is not null)
+        {
+            _onDatabaseRead(databaseObjects);
         }
     }
 

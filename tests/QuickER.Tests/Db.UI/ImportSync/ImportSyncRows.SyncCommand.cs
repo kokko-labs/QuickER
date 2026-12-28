@@ -15,10 +15,11 @@ internal static partial class ImportSyncRows
 {
     /// <summary>DB 同期のコマンドサービス</summary>
     /// <remarks>
-    /// 「確認の間に変わった図」（世代の比較）は取込だけが持ち、同期は持たない：同期は接続を確定した時点の図を目標にする設計で
-    /// （src/QuickER.Db.UI/DbSyncCommandService.cs:65「接続確定時点の図をスナップショットして同期の目標スキーマとする」）、
+    /// 「確認の間に変わった図」は取込だけが持ち、同期の目標は世代を比べない：同期は接続を確定した時点の図を目標にする設計で
+    /// （src/QuickER.Db.UI/DbSyncCommandService.cs:66「接続確定時点の図をスナップショットして同期の目標スキーマとする」）、
     /// 確認を挟まずに図を 1 回読むだけ。接続ダイアログの最中に図が変わったら、確定の後に読んだ図が目標になる
-    /// （行 <c>sync-command-uses-diagram-read-after-connection-confirmed</c>）。
+    /// （行 <c>sync-command-uses-diagram-read-after-connection-confirmed</c>）。世代を比べるのは、同期の後に読んだ物の一覧を図へ渡すときだけ
+    /// （行 <c>sync-command-drops-database-objects-after-diagram-is-replaced</c>）。
     /// </remarks>
     private static IEnumerable<ScenarioRow<ImportSyncCase>> SyncCommandRows() =>
         [

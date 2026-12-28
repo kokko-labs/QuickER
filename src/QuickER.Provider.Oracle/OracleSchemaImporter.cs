@@ -130,6 +130,26 @@ public class OracleSchemaImporter : ISchemaImporter
         // 前後に空白のある DB の名前は、図では空白を除いた名前になる。取込完了時に名指しする
         warnings.AddRange(SchemaImportWarnings.DetectTrimmedNames(tables.Values));
 
+        // データベースにだけある物は、図の取込が終わった後に読む（読めなくても取込は成功にする）
+        var databaseObjects = await DatabaseObjectCollector
+            .ReadAsync(
+                tables,
+                objects =>
+                {
+                    objects.AddDefaults(defaults);
+                    objects.AddUnmodeledConstraints(unmodeledConstraints);
+                    return OracleDatabaseObjectReader.ReadAsync(
+                        conn,
+                        objects,
+                        commandTimeoutSeconds,
+                        ct
+                    );
+                },
+                warnings,
+                ct
+            )
+            .ConfigureAwait(false);
+
         return new SchemaImportResult
         {
             Entities = tables.Values.Select(t => t.Entity).ToList(),
@@ -137,6 +157,7 @@ public class OracleSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             PrimaryKeyNames = primaryKeyNames,
+            DatabaseObjects = databaseObjects,
             AutoIncrementColumns = [],
             ForeignKeyBindings = bindings,
             UnmodeledConstraints = unmodeledConstraints,

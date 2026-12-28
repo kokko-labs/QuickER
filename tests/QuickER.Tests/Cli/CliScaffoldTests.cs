@@ -88,6 +88,7 @@ public class CliScaffoldTests
                     {
                         PrimaryKeyNames = [],
                         AutoIncrementColumns = [],
+                        DatabaseObjects = [],
                         Entities = [entity],
                     }
                 )
@@ -127,6 +128,7 @@ public class CliScaffoldTests
                     {
                         PrimaryKeyNames = [],
                         AutoIncrementColumns = [],
+                        DatabaseObjects = [],
                         Entities = [entity],
                         Warnings = warnings,
                     }

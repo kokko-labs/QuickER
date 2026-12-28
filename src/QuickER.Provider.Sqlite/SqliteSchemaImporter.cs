@@ -133,7 +133,16 @@ public class SqliteSchemaImporter : ISchemaImporter
                 ct
             )
             .ConfigureAwait(false);
-        var aux = await LoadAuxiliaryObjectsAsync(conn, tables, commandTimeoutSeconds, ct)
+        // データベースにだけある物は、同期のために読むものから集める（問い合わせを足さない）
+        var databaseObjects = new DatabaseObjectCollector(tables);
+        databaseObjects.AddDefaults(defaults);
+        var aux = await LoadAuxiliaryObjectsAsync(
+                conn,
+                tables,
+                databaseObjects,
+                commandTimeoutSeconds,
+                ct
+            )
             .ConfigureAwait(false);
         // 計画の段の判定の写しへ置く表（素のメモリの DB に原文で置けない表は、名前だけの表の列名も読む）
         var replayTables = SqliteReplay.Prepare(conn, replayTableSql, commandTimeoutSeconds);
@@ -148,6 +157,7 @@ public class SqliteSchemaImporter : ISchemaImporter
 
         // 次の 2 つの判定が共有する、索引（主キー・一意制約の自動の索引を含む）のキーと照合順序
         var indexKeys = SqliteIndexKeys.Load(conn, commandTimeoutSeconds);
+        AddIndexes(databaseObjects, indexKeys);
 
         // 作り直しを QuickER の接続では必ず止める物（DB の外で登録した照合順序・関数を使う索引・制約・仮想の生成列）
         var rebuildBlockers = SqliteRebuildBlockers.Collect(
@@ -190,6 +200,7 @@ public class SqliteSchemaImporter : ISchemaImporter
             RebuildBlockers = rebuildBlockers,
             UncheckableParentKeys = uncheckableParentKeys,
             PrimaryKeyNames = [],
+            DatabaseObjects = databaseObjects.Build(),
             AutoIncrementColumns = [],
             ColumnTypeRestrictions = strictTables
                 .Select(table => (ITableColumnTypeRestriction)new SqliteStrictTable(table))
@@ -1032,6 +1043,7 @@ ORDER BY rowid;";
     private static async Task<List<SchemaAuxiliaryObject>> LoadAuxiliaryObjectsAsync(
         SqliteConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
+        DatabaseObjectCollector databaseObjects,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
@@ -1056,6 +1068,14 @@ ORDER BY rowid;";
                     continue;
                 }
 
+                var isTrigger = string.Equals(type, "trigger", StringComparison.OrdinalIgnoreCase);
+
+                // 原文を流さない物も DB には在るので、名前は一覧に出す
+                if (isTrigger)
+                {
+                    databaseObjects.AddTrigger(tableEntry, name);
+                }
+
                 // 1 つの CREATE 文でない原文は、再構築の同期スクリプトへ書く補助オブジェクトに入れない（判定は SqliteSchemaText の
                 // 1 か所。警告は依存の物の読み取りが同じ行で積み、その表の作り直しは計画が外して名指しする）
                 if (!SqliteSchemaText.IsSingleCreateStatement(sql))
@@ -1068,7 +1088,7 @@ ORDER BY rowid;";
                     {
                         TableName = tableEntry.Key,
                         Name = name,
-                        Kind = string.Equals(type, "trigger", StringComparison.OrdinalIgnoreCase)
+                        Kind = isTrigger
                             ? SchemaAuxiliaryObjectKind.Trigger
                             : SchemaAuxiliaryObjectKind.Index,
                         CreateSql = sql,
@@ -1078,6 +1098,31 @@ ORDER BY rowid;";
         }
 
         return aux;
+    }
+
+    /// <summary>主キー・一意制約が作るもの以外のインデックスを、データベースにだけある物へ足す</summary>
+    private static void AddIndexes(DatabaseObjectCollector databaseObjects, SqliteIndexKeys keys)
+    {
+        foreach (var index in keys.All.Where(index => !index.IsConstraint))
+        {
+            var table = databaseObjects.Find(index.Table);
+
+            if (table is null)
+            {
+                continue;
+            }
+
+            foreach (var column in index.Columns)
+            {
+                databaseObjects.AddIndexColumn(
+                    table,
+                    index.Name,
+                    column.Name,
+                    index.IsUnique,
+                    index.IsPartial
+                );
+            }
+        }
     }
 
     /// <summary><c>PRAGMA foreign_key_list</c> の 1 行（外部キー 1 つの構成列 1 つ）</summary>

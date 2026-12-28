@@ -52,6 +52,7 @@ internal static partial class ImportSyncRows
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Entities =
             [
                 Table("P1"),

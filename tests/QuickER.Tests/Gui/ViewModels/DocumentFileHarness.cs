@@ -65,6 +65,9 @@ internal sealed record DocObservation
     /// <summary>この手で開く・再読込が図へ読み込んだ版と、読み込んだ直後の表の配置（順に）</summary>
     public required IReadOnlyList<DocLoad> Loads { get; init; }
 
+    /// <summary>この手で図とファイルの間を移った、データベースにだけある物の一覧（保存・読込・復元の順に）</summary>
+    public required IReadOnlyList<DocObjectTransfer> ObjectTransfers { get; init; }
+
     /// <summary>この手で掛けたアクセスの条件（ファイルが無くて掛けなかったときと、条件の無い手は null）</summary>
     public required DocAccess? AppliedAccess { get; init; }
 
@@ -121,6 +124,11 @@ internal sealed record DocPlacement(
 /// <param name="Label">読んだ版（ハーネスが知らなければ null）</param>
 /// <param name="Placements">読み込んだ直後の表の配置（図の並び）</param>
 internal sealed record DocLoad(string? Label, IReadOnlyList<DocPlacement> Placements);
+
+/// <summary>図とファイルの間で、データベースにだけある物の一覧が移った 1 回</summary>
+/// <param name="What">何をしたか（失敗の文に出す）</param>
+/// <param name="Problem">ファイルの一覧と図の一覧の食い違い（合えば null）</param>
+internal sealed record DocObjectTransfer(string What, string? Problem);
 
 /// <summary>開く・保存ダイアログの結果を手ごとに差し替えられるテストダブル</summary>
 internal sealed class SteppingFileDialogService : IFileDialogService
@@ -245,6 +253,9 @@ internal sealed class DocumentFileHarness : IDisposable
     /// <summary>この手で開く・再読込が図へ読み込んだ版と、読み込んだ直後の表の配置（開く・再読込の口で控える）</summary>
     public List<DocLoad> Loads { get; } = [];
 
+    /// <summary>この手で図とファイルの間を移った、データベースにだけある物の一覧（保存・読込・復元の順に。不変条件 (7) が読む）</summary>
+    public List<DocObjectTransfer> ObjectTransfers { get; } = [];
+
     /// <summary>この手で掛けたアクセスの条件（ファイルが無くて掛けなかったときと、条件の無い手は null）</summary>
     public DocAccess? AppliedAccess { get; private set; }
 
@@ -365,6 +376,7 @@ internal sealed class DocumentFileHarness : IDisposable
         VmWrites.Clear();
         LastIo = null;
         Loads.Clear();
+        ObjectTransfers.Clear();
         AppliedAccess = null;
         Dialogs.ConfirmMessages.Clear();
         Dialogs.WarningConfirmMessages.Clear();
@@ -587,6 +599,13 @@ internal sealed class DocumentFileHarness : IDisposable
                 (Vm, Dialogs, Files) = CreateViewModel();
                 Dialogs.ConfirmResult = _current.Answer;
                 Vm.Initialize();
+
+                // 起動時の照合が外部の版を読み直したら、図は自動保存でなくその版（読込の側で比べた）
+                if (Vm.Entities.Count > 0 && Loads.Count == 0)
+                {
+                    RecordObjects("復元", JsonStorageService.Load(AutoSavePath));
+                }
+
                 break;
             case ExportToCurrentOp:
                 if (Vm.CurrentFilePath is { } current)
@@ -760,6 +779,7 @@ internal sealed class DocumentFileHarness : IDisposable
             },
             Layout = null,
         };
+        AttachObjects(document);
 
         if (version != 0)
         {
@@ -835,8 +855,17 @@ internal sealed class DocumentFileHarness : IDisposable
             }
         }
 
+        AttachObjects(document);
+
         return document;
     }
+
+    /// <summary>外部の図の全部の表に、データベースにだけある物の一覧の見本を付ける</summary>
+    private static void AttachObjects(DiagramDocument document) =>
+        document.DatabaseObjects = document.Schema.Entities.ToDictionary(
+            entity => entity.Id,
+            entity => DatabaseObjectSamples.Of(entity.Id)
+        );
 
     private void Register(string label, byte[] bytes)
     {
@@ -858,6 +887,7 @@ internal sealed class DocumentFileHarness : IDisposable
         VmWrites.Add((written, Disk[written], label, _confirmLog.Count));
         Disk[written] = label;
         LastIo = label;
+        RecordObjects($"{label} の保存", Decode(label));
         Race(DocHook.AfterSaveWrite);
     }
 
@@ -869,8 +899,26 @@ internal sealed class DocumentFileHarness : IDisposable
 
         // 口は図へ読み込んだ直後（LoadDocumentIntoDiagram の後・割り込みの書き込みの前）に通るので、ここで配置を控える
         Loads.Add(new DocLoad(LastIo, Placements()));
+
+        if (LastIo is not null)
+        {
+            RecordObjects($"{LastIo} の読込", Decode(LastIo));
+        }
+
         Race(DocHook.AfterLoadRead);
     }
+
+    /// <summary>ファイルの図といまの図の、データベースにだけある物の一覧を比べて控える</summary>
+    private void RecordObjects(string what, DiagramDocument file) =>
+        ObjectTransfers.Add(
+            new DocObjectTransfer(
+                what,
+                DatabaseObjectSamples.Difference(
+                    file.DatabaseObjects,
+                    Vm.ToDocument().DatabaseObjects
+                )
+            )
+        );
 
     /// <summary>いまの図の表の配置（図の並び）</summary>
     private List<DocPlacement> Placements() =>
@@ -978,6 +1026,7 @@ internal sealed class DocumentFileHarness : IDisposable
             AutoSaveHash = DocumentContentHash.TryCompute(AutoSavePath),
             Meta = new GuiAppSettingsStore(_temp.Path).Load().CurrentDocument,
             Loads = [.. Loads],
+            ObjectTransfers = [.. ObjectTransfers],
             AppliedAccess = AppliedAccess,
         };
     }

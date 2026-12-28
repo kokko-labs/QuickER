@@ -31,7 +31,8 @@ public class SchemaSyncDialogViewTests
                 Provider,
                 new DbConnectionSettings(),
                 [],
-                []
+                [],
+                _ => { }
             );
 
             // BAML ロードは並列テストと競合しないよう直列化する
@@ -80,7 +81,12 @@ public class SchemaSyncDialogViewTests
             CancellationToken cancellationToken = default
         ) =>
             Task.FromResult(
-                new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+                new SchemaImportResult
+                {
+                    PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
+                    DatabaseObjects = [],
+                }
             );
     }
 
@@ -127,7 +133,8 @@ public class SchemaSyncDialogViewTests
                 new OfflineProvider(),
                 new DbConnectionSettings(),
                 [],
-                []
+                [],
+                _ => { }
             );
             var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
                 new SchemaSyncDialog(viewModel)

@@ -183,6 +183,14 @@ public partial class EntityViewModel : ObservableObject
     [ObservableProperty]
     private bool _excludeFromSync;
 
+    /// <summary>DB から最後に読んだ、データベースにだけある物の一覧（読んでいないか、1 つも無ければ <c>null</c>）</summary>
+    /// <remarks>
+    /// DB の側の事実の控えで、利用者の編集ではないので Undo の履歴に入れない。意味モデル（<see cref="ToModel"/>）にも出さないので、DDL・
+    /// C# 生成・同期の差分・複製と貼り付けの写しは持たない。図のファイルへは <see cref="MainViewModel.ToDocument"/> が書く。
+    /// </remarks>
+    [ObservableProperty]
+    private TableDatabaseObjects? _databaseObjects;
+
     /// <summary>タイトル帯背景色の実体フィールド</summary>
     private string _titleBackgroundColor = EntityLayout.DefaultTitleBackgroundColor;
 

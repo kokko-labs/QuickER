@@ -23,6 +23,7 @@ internal static partial class SourceRules
             .. ClaudeMdHeadings(),
             .. Claims(),
             .. SqliteRowNumber(),
+            .. DatabaseObjectBoundary(),
         ]
     );
 

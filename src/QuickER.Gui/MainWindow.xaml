@@ -587,6 +587,11 @@
       <StackPanel Orientation="Horizontal" />
     </ItemsPanelTemplate>
 
+    <conv:DatabaseObjectCardConverter
+      x:Key="DatabaseObjectCardConverter"
+      xmlns:conv="clr-namespace:QuickER.Converters"
+    />
+
     <!-- 左のパネルのタブ -->
     <conv:SingleLineTextConverter
       x:Key="SingleLineTextConverter"
@@ -3275,6 +3280,177 @@
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- データベースにだけある設定のカード（読み取り専用）: DB から読み取った、図では表せない物を種類ごとに並べる。
+                   一覧の無いテーブル（物が無い・まだ読み取っていない）では出さない。
+                   中に ScrollViewer を置かない（ホイールを中で受け止め、パネルの送りが止まるため） -->
+              <Border x:Name="DatabaseObjectCardBorder">
+                <Border.DataContext>
+                  <MultiBinding
+                    Converter="{StaticResource DatabaseObjectCardConverter}"
+                    Mode="OneWay"
+                  >
+                    <Binding
+                      Path="DataContext.SelectedEntity.DatabaseObjects"
+                      RelativeSource="{RelativeSource AncestorType=Window}"
+                    />
+                    <Binding
+                      Path="DataContext.CurrentProvider"
+                      RelativeSource="{RelativeSource AncestorType=Window}"
+                    />
+                    <Binding
+                      Path="DataContext.AvailableProviders"
+                      RelativeSource="{RelativeSource AncestorType=Window}"
+                    />
+                  </MultiBinding>
+                </Border.DataContext>
+                <Border.Style>
+                  <Style TargetType="Border" BasedOn="{StaticResource PropertyCard}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Border.Style>
+                <StackPanel>
+                  <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton
+                      Grid.Column="0"
+                      Style="{StaticResource PropertyIconToggleButton}"
+                      ToolTip="{x:Static resources:Strings.Property_DatabaseObjectsToggleTooltip}"
+                      IsChecked="{Binding DataContext.IsDatabaseObjectCardExpanded, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
+                    >
+                      <TextBlock
+                        FontSize="11"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        TextAlignment="Center"
+                      >
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="&#9656;" />
+                            <Style.Triggers>
+                              <DataTrigger
+                                Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                Value="True"
+                              >
+                                <Setter Property="Text" Value="&#9662;" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </ToggleButton>
+                    <TextBlock
+                      Grid.Column="1"
+                      Style="{StaticResource PropertyCardTitle}"
+                      Text="{Binding Title}"
+                      Margin="0"
+                      VerticalAlignment="Center"
+                    />
+                  </Grid>
+
+                  <StackPanel Visibility="{Binding DataContext.IsDatabaseObjectCardExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <TextBlock
+                      Style="{StaticResource PropertyHintText}"
+                      Margin="0,0,0,10"
+                      Text="{x:Static resources:Strings.Property_DatabaseObjectsHint}"
+                    />
+
+                    <ItemsControl
+                      x:Name="DatabaseObjectGroups"
+                      Focusable="False"
+                      ItemsSource="{Binding Groups}"
+                    >
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <StackPanel Margin="0,0,0,10">
+                            <TextBlock
+                              Foreground="{StaticResource MutedText}"
+                              FontWeight="SemiBold"
+                              FontSize="12"
+                              TextWrapping="Wrap"
+                              Margin="0,0,0,2"
+                              Text="{Binding Title}"
+                            />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Items}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                  <!-- 名前と印を 1 行目、対象の列を 2 行目に出す。長い名前と多い列は、省かずに折り返す -->
+                                  <StackPanel Margin="8,3,0,3">
+                                    <DockPanel>
+                                      <ItemsControl
+                                        DockPanel.Dock="Right"
+                                        VerticalAlignment="Top"
+                                        Focusable="False"
+                                        ItemsSource="{Binding Marks}"
+                                      >
+                                        <ItemsControl.ItemsPanel>
+                                          <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                          </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                          <DataTemplate>
+                                            <Border
+                                              Margin="6,0,0,0"
+                                              Padding="6,1"
+                                              CornerRadius="4"
+                                              Background="#EEF2F7"
+                                            >
+                                              <TextBlock
+                                                FontSize="11"
+                                                Foreground="{StaticResource HeaderText}"
+                                                Text="{Binding Mode=OneTime}"
+                                              />
+                                            </Border>
+                                          </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                      </ItemsControl>
+                                      <TextBlock TextWrapping="Wrap" Text="{Binding Name}">
+                                        <TextBlock.Style>
+                                          <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                              <DataTrigger
+                                                Binding="{Binding Name}"
+                                                Value="{x:Null}"
+                                              >
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                              </DataTrigger>
+                                            </Style.Triggers>
+                                          </Style>
+                                        </TextBlock.Style>
+                                      </TextBlock>
+                                    </DockPanel>
+                                    <TextBlock
+                                      Style="{StaticResource PropertyHintText}"
+                                      Text="{Binding Target}"
+                                      Visibility="{Binding Target.Length, Converter={StaticResource CountToVisibilityConverter}}"
+                                    />
+                                  </StackPanel>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock
+                      Style="{StaticResource PropertyHintText}"
+                      Text="{Binding UnreadNote}"
+                      Margin="0,0,0,4"
+                      Visibility="{Binding UnreadNote.Length, Converter={StaticResource CountToVisibilityConverter}, FallbackValue=Collapsed}"
+                    />
+                    <TextBlock Style="{StaticResource PropertyHintText}" Text="{Binding ReadAt}" />
                   </StackPanel>
                 </StackPanel>
               </Border>

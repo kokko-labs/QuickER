@@ -76,6 +76,7 @@ internal static partial class ImportSyncRows
                 {
                     PrimaryKeyNames = [],
                     AutoIncrementColumns = [],
+                    DatabaseObjects = [],
                     Entities =
                     [
                         TableOf("Emptied", Col("A", "int"), Col("B", "int")),
@@ -118,6 +119,7 @@ internal static partial class ImportSyncRows
                     {
                         PrimaryKeyNames = [],
                         AutoIncrementColumns = [],
+                        DatabaseObjects = [],
                         Entities =
                         [
                             TableOf(
@@ -173,6 +175,7 @@ internal static partial class ImportSyncRows
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Entities =
             [
                 TableOf(

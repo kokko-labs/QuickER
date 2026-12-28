@@ -329,6 +329,12 @@
   <data name="ImportWarningHeading_ColumnDefinitionUnreadable" xml:space="preserve">
     <value>DB が定義を正しく返していない可能性のある列（{0} 件）:</value>
   </data>
+  <data name="ImportWarning_DatabaseObjectsUnavailable" xml:space="preserve">
+    <value>インデックス・トリガー・CHECK 制約などの一覧は新しくなりません。前に読んだ一覧があれば、それを残します。エラー: {0}</value>
+  </data>
+  <data name="ImportWarningHeading_DatabaseObjectsUnavailable" xml:space="preserve">
+    <value>データベースにだけある設定を読めませんでした（{0} 件）:</value>
+  </data>
   <data name="ImportWarning_UndeclaredColumnType" xml:space="preserve">
     <value>{0}.{1}: 型を宣言していない列なので、{2} として取り込みました。SQLite はこうした列にどの型の値も入れられ、生成コードは byte[] で読むので、ほかの種類の値を持つ行は読み取りで失敗します。</value>
   </data>

@@ -19,7 +19,7 @@ internal static partial class SourceRules
     /// <summary>SQL コメントへ埋めてよい値：enum（図の自由入力ではない）</summary>
     private const string SqlCommentEnum = "差分の種別・フェーズ＝enum（図の自由入力ではない）";
 
-    /// <summary>取込・同期のコマンドを作る 10 ファイル（5 方言の取込と同期実行器）</summary>
+    /// <summary>取込・同期のコマンドを作る 14 ファイル（5 方言の取込と同期実行器・データベースにだけある物を読む 4 方言）</summary>
     private static readonly string[] SchemaCommandFiles =
     [
         "src/QuickER.Provider.SqlServer/SqlServerSchemaImporter.cs",
@@ -32,6 +32,10 @@ internal static partial class SourceRules
         "src/QuickER.Provider.Oracle/OracleSchemaSyncExecutor.cs",
         "src/QuickER.Provider.Sqlite/SqliteSchemaImporter.cs",
         "src/QuickER.Provider.Sqlite/SqliteSchemaSyncExecutor.cs",
+        "src/QuickER.Provider.SqlServer/SqlServerDatabaseObjectReader.cs",
+        "src/QuickER.Provider.PostgreSql/PostgreSqlDatabaseObjectReader.cs",
+        "src/QuickER.Provider.MySql/MySqlDatabaseObjectReader.cs",
+        "src/QuickER.Provider.Oracle/OracleDatabaseObjectReader.cs",
     ];
 
     /// <summary>5 方言の同期実行器（MySQL / Oracle は DDL が暗黙コミットされトランザクションを持たないが、禁止の検査には含める）</summary>
@@ -128,7 +132,7 @@ internal static partial class SourceRules
                 )
             ),
             // 取込・同期のコマンドは DbCommands.Create で作る（個々の生成箇所で CommandTimeout を書くと、クエリを足したときに設定が
-            // 静かに漏れる）。10 ファイルの素のコマンド生成を 1 行ずつ正規表現で数える（1 行に 1 件）
+            // 静かに漏れる）。14 ファイルの素のコマンド生成を 1 行ずつ正規表現で数える（1 行に 1 件）
             SourceRule.Forbid(
                 "schema-command-bypasses",
                 "コマンドは DbCommands.Create で作る（素の生成はコマンドタイムアウトの設定漏れを生む）",
@@ -141,7 +145,7 @@ internal static partial class SourceRules
             {
                 MinimumFiles = SchemaCommandFiles.Length,
             },
-            // 10 ファイルが DbCommands.Create を実際に使っていること（対象の付け替えで空検査にならない）
+            // 14 ファイルが DbCommands.Create を実際に使っていること（対象の付け替えで空検査にならない）
             SourceRule.Require(
                 "schema-command-helper-uses",
                 "全方言の取込・同期がコマンド生成ヘルパー DbCommands.Create を通す",
@@ -159,7 +163,31 @@ internal static partial class SourceRules
                 new(SchemaCommandFiles[6], "DbCommands.Create", 12, "Oracle の取込"),
                 new(SchemaCommandFiles[7], "DbCommands.Create", 1, "Oracle の同期実行器"),
                 new(SchemaCommandFiles[8], "DbCommands.Create", 9, "SQLite の取込"),
-                new(SchemaCommandFiles[9], "DbCommands.Create", 6, "SQLite の同期実行器")
+                new(SchemaCommandFiles[9], "DbCommands.Create", 6, "SQLite の同期実行器"),
+                new(
+                    SchemaCommandFiles[10],
+                    "DbCommands.Create",
+                    1,
+                    "SQL Server のデータベースにだけある物（3 本の問い合わせが 1 か所を通る）"
+                ),
+                new(
+                    SchemaCommandFiles[11],
+                    "DbCommands.Create",
+                    1,
+                    "PostgreSQL のデータベースにだけある物（3 本の問い合わせが 1 か所を通る）"
+                ),
+                new(
+                    SchemaCommandFiles[12],
+                    "DbCommands.Create",
+                    3,
+                    "MySQL のデータベースにだけある物"
+                ),
+                new(
+                    SchemaCommandFiles[13],
+                    "DbCommands.Create",
+                    3,
+                    "Oracle のデータベースにだけある物"
+                )
             ) with
             {
                 MinimumFiles = SchemaCommandFiles.Length,

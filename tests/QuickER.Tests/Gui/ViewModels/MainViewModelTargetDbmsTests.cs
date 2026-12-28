@@ -674,7 +674,12 @@ public class MainViewModelTargetDbmsTests
             CancellationToken cancellationToken = default
         ) =>
             Task.FromResult(
-                new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+                new SchemaImportResult
+                {
+                    PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
+                    DatabaseObjects = [],
+                }
             );
     }
 

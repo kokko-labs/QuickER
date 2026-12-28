@@ -183,6 +183,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isUniqueConstraintCardExpanded;
 
+    /// <summary>プロパティパネルの「データベースにだけある設定」カードの本体を展開しているか</summary>
+    /// <remarks>既定は開く。選ぶテーブルが変わっても、手動で畳んだ状態を保つ（設定には保存しない）。</remarks>
+    [ObservableProperty]
+    private bool _isDatabaseObjectCardExpanded = true;
+
     /// <summary>左のツールボックスを表示するかどうか（ツールバー・F9 から切替。既定は表示）</summary>
     /// <remarks>状態は GUI 設定へ永続化し、次回起動時に復元する。</remarks>
     [ObservableProperty]
@@ -515,6 +520,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// ファイル由来の図に付随する名前付きクエリ定義。<c>null</c>（既定）はファイル由来でない置換
     /// （新規・取込・DB 取込・AI 生成）を意味し、古い図の Guid 参照を持ち越さないようクエリを空にする
     /// </param>
+    /// <param name="databaseObjects">新しい図のテーブルの Id → データベースにだけある物の一覧（<c>null</c> なら、どのテーブルも持たない）</param>
     /// <remarks>
     /// 既存のエンティティ・リレーションは <see cref="ClearDiagramCollections"/> で購読解除・追跡終了を
     /// 伴って破棄し、イベントリークと幽霊 Undo コマンドを防ぐ。
@@ -524,7 +530,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IEnumerable<Relationship> relationships,
         bool clearUndoHistory,
         IReadOnlyDictionary<Guid, EntityLayout>? layout = null,
-        IReadOnlyList<QueryDefinition>? queries = null
+        IReadOnlyList<QueryDefinition>? queries = null,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects = null
     )
     {
         // 図が丸ごと入れ替わる（履歴を消さない置き換えでも、確認の前後の比較が気付けるようにする）
@@ -541,7 +548,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         try
         {
-            ReplaceDiagramCore(entities, relationships, clearUndoHistory, layout, queries);
+            ReplaceDiagramCore(
+                entities,
+                relationships,
+                clearUndoHistory,
+                layout,
+                queries,
+                databaseObjects
+            );
         }
         finally
         {
@@ -563,7 +577,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IEnumerable<Relationship> relationships,
         bool clearUndoHistory,
         IReadOnlyDictionary<Guid, EntityLayout>? layout,
-        IReadOnlyList<QueryDefinition>? queries
+        IReadOnlyList<QueryDefinition>? queries,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects
     )
     {
         // ファイル由来のときだけクエリを復元し、それ以外の置換ではクエリを空にする
@@ -585,7 +600,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         layout is not null && layout.TryGetValue(entity.Id, out var found)
                             ? found
                             : new EntityLayout();
-                    Entities.Add(new EntityViewModel(entity, entityLayout));
+                    Entities.Add(
+                        new EntityViewModel(entity, entityLayout)
+                        {
+                            DatabaseObjects = databaseObjects?.GetValueOrDefault(entity.Id),
+                        }
+                    );
                 }
 
                 foreach (var relationship in relationships)
@@ -684,6 +704,32 @@ public partial class MainViewModel : ObservableObject, IDisposable
         AutoSave();
     }
 
+    /// <summary>図を変えずに、データベースにだけある物の一覧だけを差し替える（<see cref="IErDiagramHost.UpdateDatabaseObjects"/> の実体）</summary>
+    /// <param name="databaseObjects">テーブルの Id → 一覧（無いテーブルの分は消す）</param>
+    /// <remarks>
+    /// 変更の世代を進めずに未保存にする。世代を進めると、履歴に無い変更で <see cref="DiagramRevision"/> も進み、一意制約の名前・
+    /// 使えなくなった Include・左の一覧まで、図は変わっていないのに計算し直す。
+    /// </remarks>
+    public void UpdateDatabaseObjects(
+        IReadOnlyDictionary<Guid, TableDatabaseObjects> databaseObjects
+    )
+    {
+        var changed = false;
+
+        foreach (var entity in Entities)
+        {
+            var read = databaseObjects.GetValueOrDefault(entity.Id);
+            changed |= !TableDatabaseObjects.HasSameContent(entity.DatabaseObjects, read);
+            entity.DatabaseObjects = read;
+        }
+
+        if (changed)
+        {
+            MarkDirtyOutsideHistory();
+            AutoSave();
+        }
+    }
+
     /// <summary>全エンティティの現在位置を履歴登録用にスナップショットする</summary>
     /// <returns>エンティティ ID をキーとする座標のディクショナリ</returns>
     private Dictionary<Guid, (double X, double Y)> CaptureEntityLayoutSnapshot()
@@ -726,14 +772,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <see cref="AutoArrangeNewDiagram"/> と同じ整列にする
     /// </param>
     /// <param name="queries">復元する名前付きクエリ定義（省略時は空。配置なし JSON の受け入れで引き継ぐ）</param>
+    /// <param name="databaseObjects">データベースにだけある物の一覧（省略時は、どのテーブルも持たない）</param>
     private void ReplaceDiagramWithoutHistory(
         IEnumerable<Entity> entities,
         IEnumerable<Relationship> relationships,
         bool autoLayout,
-        IReadOnlyList<QueryDefinition>? queries = null
+        IReadOnlyList<QueryDefinition>? queries = null,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects = null
     )
     {
-        ReplaceDiagram(entities, relationships, clearUndoHistory: true, queries: queries);
+        ReplaceDiagram(
+            entities,
+            relationships,
+            clearUndoHistory: true,
+            queries: queries,
+            databaseObjects: databaseObjects
+        );
 
         _changeTracker.RunWithoutTracking(() =>
         {
@@ -763,8 +817,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </list>
     /// いずれも画面フィット要求までを含む。マージ照合（Id 書換え）自体は呼び出し側（DB 取込・Excel 取込）の責務。
     /// </remarks>
-    public void ReplaceDiagramFromModule(ErDiagram diagram)
+    /// <param name="diagram">差し替える図の意味モデル</param>
+    /// <param name="databaseObjects">
+    /// データベースにだけある物の一覧（<c>null</c> は DB から読んでいないか読めなかったで、今の一覧を Id の残るテーブルの分だけ引き継ぐ）
+    /// </param>
+    public void ReplaceDiagramFromModule(
+        ErDiagram diagram,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects = null
+    )
     {
+        databaseObjects ??= CurrentDatabaseObjects();
         SetCurrentProviderFromDbms(diagram.TargetDbms);
 
         // 新図のエンティティ Id と現在図の Id の積集合＝マージで現在図へ寄った一致エンティティ
@@ -781,7 +843,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 diagram.Entities,
                 diagram.Relationships,
                 autoLayout: true,
-                diagram.Queries
+                diagram.Queries,
+                databaseObjects
             );
             return;
         }
@@ -796,7 +859,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             diagram.Relationships,
             clearUndoHistory: true,
             layout,
-            diagram.Queries
+            diagram.Queries,
+            databaseObjects
         );
 
         // 新規エンティティ（レイアウト未継承）のみ幅を自動調整し、一致分を固定群として空き領域へ追記配置する

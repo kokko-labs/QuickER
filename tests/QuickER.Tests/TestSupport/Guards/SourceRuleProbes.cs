@@ -17,6 +17,7 @@ internal static partial class SourceRuleProbes
             .. ClaudeMdHeadings(),
             .. Claims(),
             .. SqliteRowNumber(),
+            .. DatabaseObjectBoundary(),
         ]
     );
 

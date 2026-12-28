@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using QuickER.Cli;
 using QuickER.Documents;
 using QuickER.Model;
+using QuickER.Tests.TestSupport;
 using CodeGenStrings = QuickER.CodeGen.CSharp.Resources.Strings;
 
 namespace QuickER.Tests.Cli;
@@ -61,7 +62,39 @@ public class CliAppTests
             exit.Should().Be(0);
             var files = Directory.GetFiles(outDir, "*.g.cs");
             files.Should().NotBeEmpty();
-            File.ReadAllText(files[0]).Should().Contain("namespace Test.Ns");
+            var code = File.ReadAllText(files[0]);
+            code.Should().Contain("namespace Test.Ns");
+
+            // データベースにだけある物の一覧を足した図からも、同じコードを書く
+            var document = JsonStorageService.Load(schemaPath);
+            document.DatabaseObjects = document.Schema.Entities.ToDictionary(
+                entity => entity.Id,
+                entity => DatabaseObjectSamples.Of(entity.Id)
+            );
+            JsonStorageService.SaveAtomic(schemaPath, document);
+            JsonStorageService.Load(schemaPath).DatabaseObjects.Should().NotBeEmpty();
+            var second = Path.Combine(root, "second");
+            var secondExit = await CliApp.InvokeAsync([
+                "generate",
+                "--schema",
+                schemaPath,
+                "--out",
+                second,
+                "--root-namespace",
+                "Test.Ns",
+            ]);
+
+            secondExit.Should().Be(0);
+            var secondFiles = Directory.GetFiles(second);
+            secondFiles
+                .Select(Path.GetFileName)
+                .Should()
+                .Equal(Directory.GetFiles(outDir).Select(Path.GetFileName));
+            File.ReadAllText(
+                    secondFiles.Single(file => Path.GetFileName(file) == Path.GetFileName(files[0]))
+                )
+                .Should()
+                .Be(code);
         }
         finally
         {

@@ -83,6 +83,7 @@ internal static partial class ImportSyncRows
             {
                 PrimaryKeyNames = [],
                 AutoIncrementColumns = [],
+                DatabaseObjects = [],
                 Entities = [TableOf("Customer", Col("Id", from, pk: true), Col("Age", from))],
             },
             [TableOf("Customer", Col("Id", from, pk: true), Col("Age", to))]
@@ -114,6 +115,7 @@ internal static partial class ImportSyncRows
             {
                 PrimaryKeyNames = [],
                 AutoIncrementColumns = [],
+                DatabaseObjects = [],
                 Entities = [parent, child],
             },
             [parent.Clone(preserveId: true), child.Clone(preserveId: true)],

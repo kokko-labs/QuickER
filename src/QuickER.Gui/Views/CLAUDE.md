@@ -54,6 +54,13 @@ MainWindow などの View の規則：全画面表示、パネルを畳むとき
 - 名前の無いリレーションの既定名は `ConstraintNames.ResolveForeignKeyNamesById` から引き、組み立てを写さない（写すと DDL の名前と食い違う）。
 - ガード：`table:DiagramList`・`LayoutRefreshCountTests`（`Operation_RefreshesVisibleDiagramListOnce`・`ReplaceDiagram_RefreshesVisibleDiagramListOnce`）・`UndoOperationTests`（どの操作・Undo・Redo の後も、開いている一覧が今の図と一致する）・`SelectionInvariantTests`。mutation 実証済み。
 
+## データベースにだけある設定のカード
+- 中身は `DatabaseObjectCard.Create` が組み、XAML は並べるだけにする。ViewModel は組んだ中身を持たず、`DatabaseObjectCardConverter` が一覧・対象の DBMS・DBMS の一覧の束縛から組み直す（差し替え・選び直し・方言の切替のどれでも古い文が残らない）。
+- 一覧の無いテーブルではカードごと出さない。該当する物が無いテーブルと、まだ読んでいないテーブルは見分けられない（docs で案内する）。
+- 題の件数は、画面に並ぶ名前の数に合わせる。既定値は 1 つの物が列をまとめて持つので、列ごとに 1 件と数える。物の数で数えると、題の数と並ぶ名前の数が食い違う。
+- カードの中にスクロールを置かず、パネルの全体で送る。開閉の状態はテーブルを選び直しても保ち、設定には保存しない。
+- ガード：`table:DatabaseObjectCard`。mutation 実証済み。
+
 ## DataGrid の行の追加・削除
 - DataGrid は既定で利用者の行の追加・削除を受け付け、Delete キーで ItemsSource のコレクションから行を直接取り除く。QuickER の DataGrid は正本の ViewModel のコレクション（列一覧＝`SelectedEntity.Columns`）を ItemsSource にするので、既定のままだと列の削除が履歴にも未保存の判定にも残らず（外部変更の自動再読込で確認なしに失われる）、`RemoveColumnCommand` の後始末（その列を含む一意制約の削除・列ペアのクリア）も通らない。
 - src の XAML の DataGrid はすべて `CanUserAddRows="False"` と `CanUserDeleteRows="False"` を明示する。

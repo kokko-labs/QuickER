@@ -95,6 +95,7 @@ public sealed class OracleSchemaSyncIntegrationTests(OracleContainerFixture fixt
         {
             PrimaryKeyNames = r.PrimaryKeyNames,
             AutoIncrementColumns = r.AutoIncrementColumns,
+            DatabaseObjects = r.DatabaseObjects,
             Entities = r.Entities,
             Relationships = r.Relationships,
         };

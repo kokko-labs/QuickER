@@ -754,6 +754,7 @@ internal static class ToolScenarioRunner
             step.Apply(session);
         }
 
+        var databaseObjects = session.AttachDatabaseObjects();
         var problems = new List<string>();
         var observations = new List<ToolObservation>();
 
@@ -771,6 +772,19 @@ internal static class ToolScenarioRunner
                 ToolSchemaProjection.Lines(session.Schema)
             );
             observations.Add(observation);
+
+            // どの行のどのツールも、データベースにだけある物の一覧を残し、消したテーブルの分だけを図から外す
+            if (
+                DatabaseObjectSamples.Problem(
+                    databaseObjects,
+                    session.Schema.Entities.Select(entity => entity.Id),
+                    session.DatabaseObjects
+                ) is
+                { } lost
+            )
+            {
+                problems.Add($"呼び出し {i + 1}（{call.Tool}）: {lost}");
+            }
 
             foreach (
                 var check in call.Checks.Where(check => check.Host is null || check.Host == host)

@@ -124,6 +124,7 @@ internal static class DocumentFormatDimensions
                 "tests/QuickER.Tests/Document/DocumentFormatDimensions.cs",
                 "tests/QuickER.Tests/Document/DocumentFormatRows.cs",
                 "tests/QuickER.Tests/Document/DocumentFormatRows.AtomicSave.cs",
+                "tests/QuickER.Tests/Document/DocumentFormatRows.DatabaseObjects.cs",
                 "tests/QuickER.Tests/Document/DocumentFormatRows.IdIntegrity.cs",
                 "tests/QuickER.Tests/Document/DocumentFormatRows.NullAndOmitted.cs",
                 "tests/QuickER.Tests/Document/DocumentFormatRows.Persistence.cs",

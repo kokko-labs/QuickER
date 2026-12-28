@@ -598,6 +598,18 @@ namespace QuickER.Provider.Resources {
             }
         }
 
+        public static string ImportWarning_DatabaseObjectsUnavailable {
+            get {
+                return ResourceManager.GetString("ImportWarning_DatabaseObjectsUnavailable", resourceCulture);
+            }
+        }
+
+        public static string ImportWarningHeading_DatabaseObjectsUnavailable {
+            get {
+                return ResourceManager.GetString("ImportWarningHeading_DatabaseObjectsUnavailable", resourceCulture);
+            }
+        }
+
         public static string ImportWarning_UndeclaredColumnType {
             get {
                 return ResourceManager.GetString("ImportWarning_UndeclaredColumnType", resourceCulture);

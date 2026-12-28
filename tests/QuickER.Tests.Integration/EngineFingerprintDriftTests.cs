@@ -372,6 +372,7 @@ public sealed class EngineFingerprintDriftTests
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Entities = [.. live.Diagram.Entities],
             Relationships = [.. live.Diagram.Relationships],
         };

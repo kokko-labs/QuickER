@@ -144,6 +144,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 ### 図ファイル
 - **Version 1 のまま足すフィールドは、読み手が欠落を無害に扱える形に限り、無害でなければ Version を上げる**：古い版で保存すると新しいフィールドが消える。ガードなし（設計判断）。→ `src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」
 - **Id 重複・必須の値の欠落・図に無い表や列を指す参照の検査は `JsonStorageService.TryLoad` の 1 箇所で拒否だけを行い、修復しない。主キーの順序の古い Id・クエリの参照・レイアウトの余分なキーは断らない**：呼び出し側に散らすと起動時の復元が検証の外に残り、最悪経路でクラッシュする。キーの欠落を既定値（`NewTable`・`int`・新しい Guid）で埋めると上書き保存で元の内容が失われ、切れた参照は GUI がリレーション・列ペアを黙って読み飛ばして保存で消える。断らない参照は普通の操作・公開版の図で生じる。→ `src/QuickER.Document/CLAUDE.md`「図ファイルの読込検査」
+- **データベースにだけある物の一覧（`DiagramDocument.DatabaseObjects`）は表示だけの控えで、Version 1 のまま足し、図に在る表の分だけを書き、欠けた値と知らない種類はその分だけ落として図を開く。トリガーの本文・式・既定値の値は置く場所を型に作らない**：断ると表示だけの情報で図が開けず、本文を置くと DB の中の秘密が共有した図から漏れる。→ `src/QuickER.Document/CLAUDE.md`「データベースにだけある物の一覧」
 
 ### 取込
 
@@ -260,6 +261,7 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 - **フィーチャーモジュール方式：Gui は機能の型を知らず、依存は「プラグイン → 契約 ← ホスト」、`FeatureToolbarItem` の BeginsGroup は起動時のみ反映**：機能プロジェクトが Gui に混ざる／実行中に変えても折返しが変わらない。→ `src/QuickER.Extensibility/CLAUDE.md`「フィーチャーモジュール方式」「FeatureToolbarItem」
 - **`IErDiagramHost` の能力と、列リネーム時のクエリ条件追従（`QueryConditionRenameFollower`、読めない新名は書き換えない）**：機能側が図を壊す／Undo で条件が戻らない。→ `src/QuickER.Extensibility/CLAUDE.md`「IErDiagramHost」「列リネームのクエリ条件追従」
 - **`ReplaceQueries` は、クエリの一覧が変わったときだけ呼ぶ（クエリ定義ダイアログと内蔵チャットの `set_query` は保存の形＝`IErDiagramHost.QueriesSavedForm`、正本は `JsonStorageService.QueriesToJson` の前後で比べ、列リネームの追従は条件を書き換えたときだけ）**：何も変えない OK・同じ定義の `set_query` が図を未保存にし、ファイルを書かない MCP と答えが割れる。比べ方を写すと保存の項目を足したときに 1 か所だけ取り残される。→ `src/QuickER.Extensibility/CLAUDE.md`「クエリの差し替えは変わったときだけ」
+- **一覧を図へ渡す引数は null（読んでいない・読めなかった＝今の一覧を残す）と空（読んで無かった＝消す）を分け、`UpdateDatabaseObjects` は図の世代を進めず、中身が変わったときだけ未保存にする。同期は成功して読み直せたときだけ渡す**：混ぜると読めない取込で一覧が消え、進めると同期の 2 回目の更新が捨てられる。→ `src/QuickER.Extensibility/CLAUDE.md`「データベースにだけある物の一覧の受け渡し」
 - **同梱構成は `IncludeDbToolModules` / `IncludeAiModules` / `IncludeCodeGenModules` で独立に外せる**：外した構成で依存が残る。→ `src/QuickER.Extensibility/CLAUDE.md`「同梱構成」
 - **同期のダイアログの「SQL を保存」は実行器と取込を呼ばず、書くスクリプト・警告・破壊的な変更の有無を確認の前に 1 度に決め、同じ警告を確認の画面とファイルの先頭の両方に出す**：確認の後に読み直すと、確かめたものと違うスクリプトや警告の抜けたスクリプトを書く。→ `src/QuickER.Db.UI/CLAUDE.md`「同期スクリプトの保存」
 - **同期のダイアログは、利用者が外した変更を閉じるまで外れたままにし、流すスクリプトに残る破壊的な変更を作り直しの有無に依らず確認で知らせる**：差分の取り直しで外した変更が選ばれ直して流れるか、SQLite で消える表・列が知らされない。→ `src/QuickER.Db.UI/CLAUDE.md`「外した変更の引き継ぎ」「破壊的な変更の知らせ」

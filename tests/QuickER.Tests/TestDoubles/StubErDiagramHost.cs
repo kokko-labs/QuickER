@@ -99,7 +99,26 @@ internal sealed class StubErDiagramHost : IErDiagramHost
         JsonStorageService.QueriesToJson(queries);
 
     /// <inheritdoc />
-    public void ReplaceDiagram(ErDiagram diagram) => LastReplacedDiagram = diagram;
+    public void ReplaceDiagram(
+        ErDiagram diagram,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects
+    )
+    {
+        LastReplacedDiagram = diagram;
+        LastReplacedDatabaseObjects = databaseObjects;
+    }
+
+    /// <summary>最後の <see cref="ReplaceDiagram"/> に渡された、データベースにだけある物の一覧（<c>null</c> は DB から読んでいない）</summary>
+    public IReadOnlyDictionary<Guid, TableDatabaseObjects>? LastReplacedDatabaseObjects
+    {
+        get;
+        private set;
+    }
+
+    /// <inheritdoc />
+    public void UpdateDatabaseObjects(
+        IReadOnlyDictionary<Guid, TableDatabaseObjects> databaseObjects
+    ) => throw new NotSupportedException("物の一覧だけの差し替えは同期だけが呼ぶ");
 
     /// <inheritdoc />
     public string TargetDbms => TargetDbmsToReturn;
