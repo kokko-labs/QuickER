@@ -41,10 +41,10 @@ public enum StatementWait
 /// <para>
 /// 操作の接続には行ごとに一意の目印（<see cref="NewMarker"/>）を付け、待つセッションの観測と行の終わりの片付けは、その目印の
 /// セッションだけを見る（SQL Server は <c>Application Name</c> と <c>sys.dm_exec_sessions.program_name</c>・PostgreSQL は
-/// <c>Application Name</c> と <c>pg_stat_activity.application_name</c>）。サーバーは、待っている間に中継で切られた接続に
-/// 気づかないので、前の行のセッションが同じ鍵で待ち続ける。目印で絞らないと、次の行の観測がそのセッションを見つけ、操作が
-/// 中継へつながる前に中継をリセットしてしまう。MySQL と Oracle は目印を付けられないので、観測を目印で絞らず、片付けもしない
-/// （理由はそれぞれの型の remarks）。
+/// <c>Application Name</c> と <c>pg_stat_activity.application_name</c>・Oracle は接続が開いた後に付ける <c>ClientId</c> と
+/// <c>v$session.client_identifier</c>）。サーバーは、待っている間に中継で切られた接続に気づかないので、前の行のセッションが
+/// 同じ鍵で待ち続ける。目印で絞らないと、次の行の観測がそのセッションを見つけ、操作が中継へつながる前に中継をリセットして
+/// しまう。MySQL は目印を付けられないので、観測を目印で絞らず、片付けもしない（理由は型の remarks）。
 /// </para>
 /// </remarks>
 internal abstract class StatementDatabase
@@ -78,7 +78,7 @@ internal abstract class StatementDatabase
     /// <param name="host">宛先のホスト（中継かコンテナ）</param>
     /// <param name="port">宛先のポート</param>
     /// <param name="commandTimeout">接続文字列に書くコマンドのタイムアウト（秒・null は書かない）</param>
-    /// <param name="marker">行の目印（<see cref="NewMarker"/>。付けられない DB は使わない）</param>
+    /// <param name="marker">行の目印（<see cref="NewMarker"/>。接続文字列に書けない DB は使わない）</param>
     public abstract string ConnectionString(
         string host,
         int port,
@@ -198,7 +198,7 @@ internal abstract class StatementDatabase
         return Convert.ToInt32(await command.ExecuteScalarAsync(ct), CultureInfo.InvariantCulture);
     }
 
-    /// <summary>1 つの値を読む文を流す（<paramref name="marker"/> は文の <c>@marker</c> へ束縛する）</summary>
+    /// <summary>1 つの値を読む文を流す（<paramref name="marker"/> は文の <c>@marker</c>〔Oracle は <c>:marker</c>〕へ束縛する）</summary>
     protected static async Task<object?> ScalarAsync(
         DbConnection connection,
         string sql,
@@ -211,7 +211,7 @@ internal abstract class StatementDatabase
         return value is DBNull ? null : value;
     }
 
-    /// <summary>1 列目の値を全部の行について読む文を流す（<paramref name="marker"/> は文の <c>@marker</c> へ束縛する）</summary>
+    /// <summary>1 列目の値を全部の行について読む文を流す（<paramref name="marker"/> は文の <c>@marker</c>〔Oracle は <c>:marker</c>〕へ束縛する）</summary>
     protected static async Task<IReadOnlyList<string>> ColumnAsync(
         DbConnection connection,
         string sql,
@@ -231,7 +231,7 @@ internal abstract class StatementDatabase
         return values;
     }
 
-    /// <summary>文のコマンドを作る（目印があれば <c>@marker</c> へ束縛する）</summary>
+    /// <summary>文のコマンドを作る（目印があれば <c>marker</c> の名前で束縛する。綴りの前置きは方言の文が書く）</summary>
     private static DbCommand CreateCommand(DbConnection connection, string sql, string? marker)
     {
         var command = connection.CreateCommand();
@@ -240,7 +240,7 @@ internal abstract class StatementDatabase
         if (marker is not null)
         {
             var parameter = command.CreateParameter();
-            parameter.ParameterName = "@marker";
+            parameter.ParameterName = "marker";
             parameter.Value = marker;
             command.Parameters.Add(parameter);
         }
@@ -685,9 +685,15 @@ internal sealed class MySqlStatementDatabase(MySqlContainerFixture fixture) : St
 /// DDL の生成器は名前を引用するので、手で書く文も小文字の名前を引用する。観測と殺す操作は SYSTEM で流す。
 /// </para>
 /// <para>
-/// 操作の接続に目印を付けない：ODP.NET の接続文字列には <c>v$session</c> から読める目印（<c>program</c>・<c>module</c>・
-/// <c>client_identifier</c>）を書く属性が無く、操作の接続は EF Core が接続文字列から作るので、接続のプロパティ
-/// （<c>ClientId</c>・<c>ModuleName</c>）を置く口も無い。観測は操作のユーザーのセッションに絞る。
+/// 目印の付け方：ODP.NET の接続文字列には <c>v$session</c> から読める目印を書く属性が無いので、操作の <c>DbContext</c> に足した
+/// インターセプター（<see cref="DatabaseStatementTargets"/>）が、接続が開き終わった時に接続の <c>ClientId</c> へ入れる。
+/// <c>ClientId</c> は次の要求と一緒に届くので、目印が <c>v$session.client_identifier</c> に見えるのは、接続を開き終えた後だけ
+/// （文が届く前の往復で見え始めることはあるので、文が届いたことは待ちの名前と組で見る）。
+/// </para>
+/// <para>
+/// ロックの待ちは、待ちの名前（行のロック）で見分ける。<c>blocking_session</c> があるかでは見分けない：ログインの終わりの
+/// ログの書き出し待ち（<c>log file sync</c>。<c>blocking_session</c> は LGWR のセッション）など、行のロックでない待ちでも
+/// 埋まる。それを拾うと、操作が接続を開き終える前に中継をリセットし、届いた後の失敗でなく接続の段の失敗を見てしまう。
 /// </para>
 /// </remarks>
 internal sealed class OracleStatementDatabase(OracleContainerFixture fixture) : StatementDatabase
@@ -789,27 +795,33 @@ internal sealed class OracleStatementDatabase(OracleContainerFixture fixture) : 
     {
         await using var connection = new OracleConnection(fixture.SystemConnectionString);
         await connection.OpenAsync(ct);
-        var condition =
-            wait == StatementWait.Lock
-                ? "blocking_session IS NOT NULL"
-                : "event = 'PL/SQL lock timer'";
-        var user = new OracleConnectionStringBuilder(
-            fixture.ConnectionString
-        ).UserID.ToUpperInvariant();
+        // event は待ち終えた後も最後の待ちの名前のまま残るので、いま待っていること（state）も見る
+        var waitEvent =
+            wait == StatementWait.Lock ? "enq: TX - row lock contention" : "PL/SQL lock timer";
         var session = await ScalarAsync(
             connection,
-            $"SELECT sid || ',' || serial# FROM v$session WHERE username = '{user}' AND {condition} AND ROWNUM = 1",
-            ct
+            $"SELECT sid || ',' || serial# FROM v$session WHERE client_identifier = :marker AND state = 'WAITING' AND event = '{waitEvent}' AND ROWNUM = 1",
+            ct,
+            marker
         );
         return session as string;
     }
 
     /// <inheritdoc />
-    /// <remarks>目印を付けられないので、いつも空（型の remarks）。</remarks>
-    protected override Task<IReadOnlyList<string>> FindMarkedSessionsAsync(
+    protected override async Task<IReadOnlyList<string>> FindMarkedSessionsAsync(
         string marker,
         CancellationToken ct
-    ) => Task.FromResult<IReadOnlyList<string>>([]);
+    )
+    {
+        await using var connection = new OracleConnection(fixture.SystemConnectionString);
+        await connection.OpenAsync(ct);
+        return await ColumnAsync(
+            connection,
+            "SELECT sid || ',' || serial# FROM v$session WHERE client_identifier = :marker",
+            marker,
+            ct
+        );
+    }
 
     /// <inheritdoc />
     /// <remarks>

@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Oracle.ManagedDataAccess.Client;
 using QuickER.Tests.TestSupport;
 using Parity = QuickER.Tests.GeneratedBackendParitySqlServerFixture;
 using Portable = QuickER.Tests.GeneratedPortableFixture;
@@ -18,12 +19,14 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <param name="CommandTimeout">EF Core の構成に渡すコマンドのタイムアウト（秒・null は渡さない）</param>
 /// <param name="ResetRelay">中継の両側をリセットする（Save フックの文脈の行がフックの中で呼ぶ）</param>
 /// <param name="UserConnection">利用者が開いた接続（U1。DbContext に渡す）</param>
+/// <param name="Marker">行の目印（<see cref="StatementDatabase.NewMarker"/>。接続文字列に書けない Oracle が、開いた接続に付ける）</param>
 /// <param name="FailCommit">COMMIT の前にテストのインターセプターが網の形の例外を投げるか（Oracle の C1）</param>
 internal sealed record StatementTarget(
     string ConnectionString,
     int? CommandTimeout,
     Action ResetRelay,
     DbConnection? UserConnection,
+    string Marker,
     bool FailCommit
 );
 
@@ -247,7 +250,8 @@ internal static class DatabaseStatementTargets
                                     }
                                 }
                             )
-                            .IgnoreServiceProviderCacheLimit(),
+                            .IgnoreServiceProviderCacheLimit()
+                            .AddInterceptors(new OracleMarkerInterceptor(target.Marker)),
                         _ => throw new ArgumentOutOfRangeException(nameof(driver), driver, null),
                     };
 
@@ -361,6 +365,21 @@ internal static class DatabaseStatementTargets
                 null,
                 cancellationToken
             );
+        }
+    }
+
+    /// <summary>開き終わった Oracle の接続の <c>ClientId</c> に行の目印を入れるインターセプター</summary>
+    /// <remarks>観測がこの目印で絞る（<see cref="OracleStatementDatabase"/>）。目印は次の要求と一緒に届くので、往復は増えない。</remarks>
+    private sealed class OracleMarkerInterceptor(string marker) : DbConnectionInterceptor
+    {
+        public override Task ConnectionOpenedAsync(
+            DbConnection connection,
+            ConnectionEndEventData eventData,
+            CancellationToken cancellationToken = default
+        )
+        {
+            ((OracleConnection)connection).ClientId = marker;
+            return Task.CompletedTask;
         }
     }
 

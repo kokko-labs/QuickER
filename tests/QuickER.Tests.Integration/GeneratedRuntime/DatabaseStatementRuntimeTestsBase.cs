@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Transactions;
 using AwesomeAssertions;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 using IsolationLevel = System.Transactions.IsolationLevel;
 
@@ -29,9 +30,9 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// </para>
 /// <para>
 /// 行の目印：操作の接続には行ごとに一意の目印を付け、待つセッションの観測はその目印のセッションだけを見る（付けられる DB だけ。
-/// <see cref="StatementDatabase"/>）。待つセッションが見えたのに中継にリセットする接続が無ければ、行の誤りとして名指しで止める。
-/// 行の終わりには、表を空にする前に目印のセッションでサーバーに残っているものを殺す（中継で切った接続のサーバー側のセッションが
-/// 次の行の鍵で待ち続けないようにする）。
+/// <see cref="StatementDatabase"/>）。待つセッションが見えないまま操作が終わったときと、見えたのに中継にリセットする接続が無い
+/// ときは、行の誤りとして名指しで止める。行の終わりには、表を空にする前に目印のセッションでサーバーに残っているものを殺す
+/// （中継で切った接続のサーバー側のセッションが次の行の鍵で待ち続けないようにする）。
 /// </para>
 /// <para>
 /// 上限：どの行も 30 秒で打ち切る。止まった操作を見捨てるときは、先に持ち主を巻き戻してから、10 秒の上限で決着を待つ（持ち主を
@@ -183,6 +184,7 @@ public abstract class DatabaseStatementRuntimeTestsBase(ITestOutputHelper output
                 commandTimeout,
                 () => relay?.ResetAll(),
                 user,
+                marker,
                 input.FailsCommitByInterceptor
             );
             operation = Task.Run(
@@ -290,6 +292,17 @@ public abstract class DatabaseStatementRuntimeTestsBase(ITestOutputHelper output
 
     private void AssertJudged(string id, DatabaseStatementCase input, Exception thrown)
     {
+        // EF Core は、送った文の失敗を DbUpdateException で包み、接続を開く段の失敗は包まない。包まない行（保存・殺す行）は、
+        // 開き終える前に失敗を起こしても判定と行の数が同じになるので、ここで見分ける
+        if (input.FailsAfterWaitIsSeen && input.Driver != DatabaseDriver.SqlClientAdo)
+        {
+            HasDbUpdateException(thrown)
+                .Should()
+                .BeTrue(
+                    $"{id}：待っているのを見てから起こした失敗は文の段の失敗のはず（操作が文を送る前のセッションか、ほかのセッションを待ちと取り違えた。{ConnectivityRuntimeTestsBase.Describe(thrown)}）"
+                );
+        }
+
         if (input.ExpectsHookFailure)
         {
             // 巻き戻しとトランザクションの破棄が切れた接続で失敗しても、呼び出し側へ届くのはフックの例外そのもの
@@ -335,6 +348,20 @@ public abstract class DatabaseStatementRuntimeTestsBase(ITestOutputHelper output
             .Be(input.ExpectsUnreachable, $"{id}：届かない判定の答え");
     }
 
+    /// <summary>例外か内側の例外に、EF Core が送った文の失敗を包む <see cref="DbUpdateException"/> があるか</summary>
+    private static bool HasDbUpdateException(Exception thrown)
+    {
+        for (Exception? current = thrown; current is not null; current = current.InnerException)
+        {
+            if (current is DbUpdateException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>操作が待っている間に失敗を起こす（ロックの時間切れ・一意制約・COMMIT・Save フック・U1 は何もしない）</summary>
     private async Task CauseFailureAsync(
         string id,
@@ -348,34 +375,24 @@ public abstract class DatabaseStatementRuntimeTestsBase(ITestOutputHelper output
         switch (input.Shape)
         {
             case DatabaseStatementShape.LockReset or DatabaseStatementShape.AmbientTransaction:
-                if (
-                    await WaitForSessionAsync(id, StatementWait.Lock, marker, operation, ct) is
-                    { } waiting
-                )
-                {
-                    ResetRelay(id, relay!, waiting);
-                }
-
+                ResetRelay(
+                    id,
+                    relay!,
+                    await WaitForSessionAsync(id, StatementWait.Lock, marker, operation, ct)
+                );
                 break;
             case DatabaseStatementShape.ResetDuringTrigger:
-                if (
-                    await WaitForSessionAsync(id, StatementWait.Sleep, marker, operation, ct) is
-                    { } sleeping
-                )
-                {
-                    ResetRelay(id, relay!, sleeping);
-                }
-
+                ResetRelay(
+                    id,
+                    relay!,
+                    await WaitForSessionAsync(id, StatementWait.Sleep, marker, operation, ct)
+                );
                 break;
             case DatabaseStatementShape.SessionKill:
-                if (
-                    await WaitForSessionAsync(id, StatementWait.Lock, marker, operation, ct) is
-                    { } session
-                )
-                {
-                    await Database.KillAsync(session, ct);
-                }
-
+                await Database.KillAsync(
+                    await WaitForSessionAsync(id, StatementWait.Lock, marker, operation, ct),
+                    ct
+                );
                 break;
         }
     }
@@ -399,8 +416,12 @@ public abstract class DatabaseStatementRuntimeTestsBase(ITestOutputHelper output
         }
     }
 
-    /// <summary>操作のセッションが待ちに入るのを待つ（操作が先に終われば null）</summary>
-    private async Task<string?> WaitForSessionAsync(
+    /// <summary>操作のセッションが待ちに入るのを待つ</summary>
+    /// <remarks>
+    /// 待ちが見えないまま操作が終わるか、上限を過ぎたら、行の誤りとして投げる。黙って進めると、失敗を起こしていないのに、操作が
+    /// ほかの理由で落ちた失敗を、待っている間に起こした失敗として判定してしまう。
+    /// </remarks>
+    private async Task<string> WaitForSessionAsync(
         string id,
         StatementWait wait,
         string marker,
@@ -427,8 +448,11 @@ public abstract class DatabaseStatementRuntimeTestsBase(ITestOutputHelper output
             await Task.Delay(PollInterval, ct);
         }
 
-        output.WriteLine($"{id}: 操作は待ち（{wait}）が見える前に終わった");
-        return null;
+        var failure = await Record.ExceptionAsync(() => operation);
+        throw new InvalidOperationException(
+            $"{id}：操作のセッションの待ち（{wait}）が見える前に操作が終わった（{(failure is null ? "成功" : ConnectivityRuntimeTestsBase.Describe(failure))}）",
+            failure
+        );
     }
 
     /// <summary>行を数える前に待つ（持ち主の巻き戻しかトリガーの待ちの後に文が確定するかを見るため）</summary>
