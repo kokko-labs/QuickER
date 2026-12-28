@@ -95,6 +95,14 @@ public sealed record DatabaseStatementCase(
                 or DatabaseStatementShape.SessionKill
                 or DatabaseStatementShape.AmbientTransaction;
 
+    /// <summary>操作のセッションが待っているのを見てから失敗を起こすか（起こした時、文はもう DB に届いている）</summary>
+    public bool FailsAfterWaitIsSeen =>
+        Shape
+            is DatabaseStatementShape.LockReset
+                or DatabaseStatementShape.SessionKill
+                or DatabaseStatementShape.ResetDuringTrigger
+                or DatabaseStatementShape.AmbientTransaction;
+
     /// <summary>操作を中継越しの接続で流すか</summary>
     /// <remarks>Oracle の C1 は COMMIT を中継で見分けられない（ODP.NET の COMMIT は文の綴りでない）ので、中継を通さずインターセプターで起こす。</remarks>
     public bool UsesRelay =>
