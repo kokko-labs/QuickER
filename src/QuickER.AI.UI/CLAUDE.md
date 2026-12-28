@@ -48,6 +48,38 @@ AI の回答は外部の入力なので、組み立て（`ChatMarkdownRenderer`�
 - ストアの `Save` に空文字を渡すと、読めるかに依らずファイルを消す（ストアの契約は「空なら消す」）。読めないキーを守るのは VM の入口。
 - ガード：`ApiKeyStoreTests`（保存した API キーの表＝入口〔読む・書く・消す・VM の保存のオフ・オフからオン〕× 暗号ファイルの状態〔無い・フォルダが無い・正常・壊れている・別の鍵の暗号・ロック〕の全組。VM の入口は実のストアへつなぐ。どの行でも、読めない状態のファイルを読む入口と保存のオン／オフが変えないことを組が見張る。行 `load-*-is-unreadable-and-keeps-file`・`toggle-off-*-keeps-unreadable-file`）・`ConnectionSettingsTests`（行 `failure-unreadable-api-key-is-neither-overwritten-nor-deleted`。どの行でも、読めない API キーを新しいキーの入力が無いまま保存の関数へ渡さないことを組が見張る＝不変条件 1）・`Ai/ApiKeyStore`・`Ai/ConnectionSettings`。mutation 実証済み。
 
+## 接続の設定は変えた欄だけ書く
+
+- 設定ファイル（`AiSettings`）は、AI チャットとモック生成の 2 つのダイアログとほかの QuickER のプロセスが共有する。`ChatConnectionSettingsViewModel.SaveSettings` は、ファイルを読み直し、利用者が変えた欄だけを替えて書き戻す。節ごと差し替えない。
+  - 変えたかは、読み込んで画面へ当てた後の値か、最後に保存できたときの値（`_savedScreen`）との差で決める。ファイルの値と比べると、候補に無いプロバイダーの置き換えや既定値の補完を、利用者が変えたことに数える（`config.toml` を読めないだけで、保存したプロバイダーが `openai` に変わる）。
+  - 1 つも変えていなければ、読みも書きもしない。書けない環境で閉じるだけなら、失敗を知らせない。
+  - 書けなければ基準を進めず、変えた欄として次の保存まで残す。`LoadSettings` の前は、何を変えたか分からないので書かない。
+  - Codex のプロバイダーとモデルだけは組で比べて組で書く。別々に書くと、画面に一度も出ていない組ができる。
+- Codex のモデルは、未設定（null）だけを既定のモデルで補う。空は、利用者が Codex CLI の設定に任せると決めた値なので、空のまま出す。
+- 欄を足すときは、写し（`ScreenSettings`）・`CaptureScreen`・`SaveSettings` の 3 か所と、テストの欄の宣言に足す。宣言は設定の型から数えた欄と照合するので、足し忘れは赤になる。
+- メイン画面の表示の設定も同じ決まりで書く（`src/QuickER.Gui/ViewModels/CLAUDE.documents.md`「表示の設定は変えた欄だけ書く」）。
+- ガード：`ConnectionSettingsTests`（行 `field-*`＝設定の型から数えた欄の全部 × 起きごと〔読めないまま開く・ほかから書き換えられる・書けない〕・`field-codex-config-unreadable-keeps-saved-provider`・`field-codex-pair-is-written-together`・`field-save-before-load-writes-nothing`・`ConnectionSettingsTests.Fields_MatchSettingsType`）・`AiChatDialogWindowTests` と `MockGenerationDialogTests`（変えずに閉じると、書けなくても知らせない）・`Ai/ConnectionSettings`。mutation 実証済み。
+- 残余：2 つの画面が同じ欄を変えたら、後に閉じたほうが残る。
+
+## 打った API キーの行き先
+
+- まだファイルへ反映していないキーは、打った接続先（保存名）ごとに、値と反映のしかた（保存・消す・反映しない）を持つ（`_pendingApiKeys`）。反映のしかたは、打ったときか「保存」を切り替えたときに決める。
+  - 欄の値を確定のときの接続先へ書くと、保存に失敗した後でプロバイダーを替えたときに、別の接続先のキーを上書きするか消す。
+- 「保存」を外して消すのは、そのとき選んでいる接続先のキーだけ。外している間に打ったキーは画面で使うだけにし、ほかの接続先のファイルに触れない。
+- 失敗した接続先の分だけを残して次の確定点でやり直し、残りの接続先の保存は止めない。保存できていない接続先へ戻ると、ファイルの古い値でなく打ったキーを欄に出す。
+- 読めないキーは、新しいキーが打たれるまで積まない（「保存済みの API キー」）。
+- ガード：`ConnectionSettingsTests`（行 `keys-*`。`keys-all-sequences-*` は、短い手の列を全部流し、どのキーも打った接続先にだけ渡ることを見る）・`Ai/ConnectionSettings`。mutation 実証済み。
+
+## 今の接続先の写し
+
+- API キー接続のエンジンとドライバは、`ApiKeyConnection` の `CreateEngine`・`CreateDriver` だけが組み立てる。接続先は「読む手段」で受ける。会話は毎ターン画面の設定を読み（`CreateApiKeyEngine`）、最後まで同じ接続先で送る処理は、始めたときの写し（`CaptureApiKeyConnection`）を渡す。
+- 使う側は `src/QuickER.AI.Mock/CLAUDE.md`「生成の接続先と、ターン中の接続の設定」。
+
+## クリップボードの画像
+
+- 文字と画像の両方があるときは文字を優先し、画像を添付しない（`ClipboardImageAttachmentReader`）。表などのコピーは、文字と一緒に見た目の画像も置く。
+- ガード：`ClipboardImageAttachmentReaderTests.TryGetClipboardPng_ByContents`（文字の有無 × 画像の有無。利用者のクリップボードには触れず、読み取りの手段を差し替える）。mutation 実証済み。
+
 ## エンジンの破棄の作法
 
 - ウィンドウの `ForceClose`（AI チャット・モック生成）は、閉じる前に次を通す。

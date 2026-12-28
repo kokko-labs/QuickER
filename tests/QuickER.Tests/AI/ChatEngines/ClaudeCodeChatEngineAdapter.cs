@@ -86,6 +86,14 @@ internal sealed class ClaudeCodeChatEngineAdapter : ChatEngineAdapter
                 true,
                 "src/QuickER.AI/ClaudeCodeClient.cs RunTurnAsync（MCP の設定は読まない：会話の設定ファイルだけを使う引数を付ける。ほかの設定は、会話の作業フォルダが新しい空のフォルダなので置かれない。上の階層のほかの設定を読むかは未確認）"
             ),
+            [ChatEngineCapability.ReportsRetry] = new(
+                false,
+                "src/QuickER.AI/ClaudeCodeClient.cs ReadStreamAsync（stdout の行のうち読むのは stream_event と result だけで、途中でエンジンへ渡すのは差分の onAssistantText だけ）"
+            ),
+            [ChatEngineCapability.LateTurnSignals] = new(
+                false,
+                "src/QuickER.AI/ClaudeCodeChatEngine.cs SendAsync（RunTurnAsync の戻り値でターンを終える。終わりも差分も 1 回の呼び出しの中で届く）"
+            ),
         };
 
     /// <inheritdoc/>
@@ -176,6 +184,12 @@ internal sealed class ClaudeCodeChatEngineAdapter : ChatEngineAdapter
         public override Task RecheckAsync(CancellationToken cancellationToken) =>
             _engine.RefreshAsync(cancellationToken);
 
+        public override void RaiseLateTurnEnd() =>
+            throw new NotSupportedException("ターンは 1 回の送信の戻りで終わる");
+
+        public override void RaiseLateDelta(string text) =>
+            throw new NotSupportedException("差分は 1 回の送信の中だけで届く");
+
         protected override async Task OpenConversationAsync(CancellationToken cancellationToken)
         {
             await _engine.InitializeAsync(cancellationToken);
@@ -205,6 +219,17 @@ internal sealed class ClaudeCodeChatEngineAdapter : ChatEngineAdapter
 
         /// <summary>利用者の中断（台本の <see cref="ChatTurnEnding.UserInterrupts"/>）</summary>
         internal void Interrupt() => _engine.InterruptAsync().GetAwaiter().GetResult();
+    }
+
+    /// <summary>台本の手を、実行中のターンの差分の口と MCP の入口へ訳す</summary>
+    private sealed class StepPlayer(Rig rig, Action<string> onAssistantText) : IChatStepPlayer
+    {
+        public void Play(ChatStep.Delta step) => onAssistantText(step.Text);
+
+        public void Play(ChatStep.ToolCall step) => rig.ExecuteTool(step);
+
+        public void Play(ChatStep.RetryNotice step) =>
+            throw new NotSupportedException("クライアントはつなぎ直しの知らせを渡す口を持たない");
     }
 
     /// <summary>台本どおりにターンを流す偽の Claude Code クライアント（プロセスを持たない）</summary>
@@ -271,18 +296,11 @@ internal sealed class ClaudeCodeChatEngineAdapter : ChatEngineAdapter
             AttachmentsReceived += files - _attachmentFiles;
             _attachmentFiles = files;
 
+            var player = new StepPlayer(rig, onAssistantText);
+
             foreach (var step in script.Steps)
             {
-                switch (step)
-                {
-                    case ChatStep.Delta delta:
-                        onAssistantText(delta.Text);
-                        break;
-
-                    case ChatStep.ToolCall call:
-                        rig.ExecuteTool(call);
-                        break;
-                }
+                step.PlayOn(player);
             }
 
             switch (script.Ending)

@@ -169,7 +169,16 @@ internal sealed class MockDialogHarness : IDisposable
     }
 
     /// <summary>VM を作る（接続はそのまま・モックフォルダなし。不変条件の見張りを付ける）</summary>
-    public MockGenerationDialogViewModel Create()
+    public MockGenerationDialogViewModel Create() => Create(realApiKeyEngine: false);
+
+    /// <summary>API キー方式のエンジンと生成器を VM の既定（本物の組み立て）にした VM を作る</summary>
+    /// <remarks>
+    /// 本物の生成器は実行器を起こすので、行は <see cref="ConnectionProbeGenerator.Attach"/> で差し替えてから生成する。
+    /// </remarks>
+    public MockGenerationDialogViewModel CreateWithRealApiKeyEngine() =>
+        Create(realApiKeyEngine: true);
+
+    private MockGenerationDialogViewModel Create(bool realApiKeyEngine)
     {
         var dispatcher = new MockDialogSyncDispatcher();
         var vm = new MockGenerationDialogViewModel(
@@ -177,7 +186,7 @@ internal sealed class MockDialogHarness : IDisposable
             dispatcher,
             files: Files,
             settingsStore: Store(),
-            apiKeyEngineFactory: (_, toolHost) => NewFakeEngine(toolHost),
+            apiKeyEngineFactory: realApiKeyEngine ? null : (_, toolHost) => NewFakeEngine(toolHost),
             codexEngineFactory: (profile, toolHost) =>
                 _realCliEngines
                     ? NewCodexEngine(profile, toolHost, dispatcher)
@@ -187,7 +196,7 @@ internal sealed class MockDialogHarness : IDisposable
                     ? NewClaudeCodeEngine(profile, toolHost, dispatcher)
                     : NewFakeEngine(toolHost),
             copilotEngineFactory: (_, toolHost) => NewFakeEngine(toolHost),
-            mockProjectGenerator: Generator,
+            mockProjectGenerator: realApiKeyEngine ? null : Generator,
             dialogService: Dialogs,
             apiKeyLoader: Keys.Load,
             apiKeySaver: Keys.Save,

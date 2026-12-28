@@ -184,6 +184,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
                 OnPropertyChanged(nameof(CanEditMockFolder));
                 // ターン実行中は接続方式タブも押せなくする
                 OnPropertyChanged(nameof(CanChangeBackend));
+                OnPropertyChanged(nameof(CanEditConnectionSettings));
                 BrowseMockFolderCommand.NotifyCanExecuteChanged();
                 OnPropertyChanged(nameof(CanClear));
                 ClearCommand.NotifyCanExecuteChanged();
@@ -257,6 +258,15 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     /// モックプロジェクトの生成中は切り替えてよい（生成は開始時の接続方式を控えて使うので影響しない）。
     /// </remarks>
     public bool CanChangeBackend => !IsTurnInProgress;
+
+    /// <summary>
+    /// API キー接続の設定（プロバイダー・モデル・エンドポイント・API キー）を編集できるか（パネルの有効・無効に束縛する）
+    /// </summary>
+    /// <remarks>
+    /// 会話のターンは、次の往復からすぐ新しい設定で送るので、実行中は編集不可にする（AI チャットと同じ）。
+    /// 生成は始めた時の設定で最後まで送るので、生成中は編集できる（次の生成から使う）。
+    /// </remarks>
+    public bool CanEditConnectionSettings => !IsTurnInProgress;
 
     /// <summary>接続方式タブの選択（タブと TwoWay で束縛し、確定を <see cref="TryChangeBackend"/> へ委ねる）</summary>
     public BackendTabSelection BackendSelection { get; }
@@ -603,15 +613,24 @@ public partial class MockGenerationDialogViewModel : ObservableObject
                 (profile, toolHost) => Connection.CreateApiKeyEngine(profile, toolHost, _dispatcher)
             );
 
-        // API キー方式のモックプロジェクト生成は、チャットと同じ API キーエンジンを使う。生成時点の Connection 状態
-        // （モデル・キー・エンドポイント）を閉包へ閉じ込めるため、確定済みの _apiKeyEngineFactory を渡す
-        // （実行は生成時＝Connection ロード後）。
+        // API キー方式のモックプロジェクト生成は、会話と同じ組み立てのエンジンを、始めた時の接続先の写しで使う
+        // （会話のファクトリは毎ターン画面の設定を読むので、渡すと途中で変えた設定で送ってしまう）。
+        // 写しが無いのに呼ばれたら、画面の設定へ落とさずに失敗させる
         _mockProjectGenerator =
             mockProjectGenerator
             ?? new MockProjectGenerator(
                 diagramSource.Providers,
                 new MockGenerationRecordStore(MockGenerationRecordStore.DefaultFolder),
-                _apiKeyEngineFactory
+                apiKeyEngineFactory
+                    ?? (
+                        (profile, toolHost) =>
+                            (
+                                _generationConnection
+                                ?? throw new InvalidOperationException(
+                                    "The connection for the generation has not been captured."
+                                )
+                            ).CreateEngine(profile, toolHost, _dispatcher)
+                    )
             );
         // 生成ターゲット一覧を取り込み、既定を先頭（Blazor Web App）にする（第 2 ステップの ComboBox が選ばせる）
         MockProjectTargets = _mockProjectGenerator.Targets;
@@ -1359,7 +1378,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         }
 
         // 選択バックエンド別にモデル・プロバイダーを選ぶ（Codex のみプロバイダーを渡す。
-        // API キーはエンジンファクトリがモデル・キーを閉じ込めるため、ここで渡す値はログ表示用）
+        // API キーは接続先の写しがモデル・キーを持つため、ここで渡す値はログ表示用）
         var backend = Connection.SelectedBackend;
         var model = backend switch
         {
@@ -1392,6 +1411,8 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
         try
         {
+            // エンジンが作られるのは確認とスキャフォールドの後なので、接続先は始めた今の設定を写しておく
+            _generationConnection = Connection.CaptureApiKeyConnection();
             result = await _mockProjectGenerator
                 .GenerateAsync(
                     diagram,
@@ -1424,6 +1445,7 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         {
             // 間引いて未反映の差分を、完了状態へ移る前に全量反映する（完了ダイアログの時点でログが欠けない）
             FlushMockGenLog();
+            _generationConnection = null;
             _mockGenCts?.Dispose();
             _mockGenCts = null;
             IsMockGenInProgress = false;
@@ -1532,6 +1554,9 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>モックプロジェクト生成の中断起点</summary>
     private CancellationTokenSource? _mockGenCts;
+
+    /// <summary>実行中の生成が使う API キー接続の接続先（始めた時の写し。生成の外では null）</summary>
+    private ApiKeyConnection? _generationConnection;
 
     /// <summary>
     /// 直近の生成が成果物を書き出したフォルダ（「フォルダを開く」が開く先。生成の開始と画面の初期化で破棄する）

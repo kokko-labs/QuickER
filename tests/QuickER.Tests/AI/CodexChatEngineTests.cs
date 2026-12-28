@@ -597,7 +597,6 @@ public class CodexChatEngineTests
 
         // 応答待ちの間にターン 1 が完了し、ターン 2 が始まる
         client.RaiseTurnCompleted("completed");
-        client.NextTurnId = "turn_2";
         await engine.SendAsync("2 回目", TestContext.Current.CancellationToken);
 
         // ターン 1 への中断は失敗で返る

@@ -60,6 +60,12 @@ internal enum ChatEngineCapability
     /// （持たないエンジンは、CLI が作業フォルダの設定をどう扱うかを出典に書く）
     /// </summary>
     ExcludesWorkingDirectorySettings,
+
+    /// <summary>バックエンドが自分でつなぎ直している途中の知らせ（ターンには続きがある）が、エンジンへ届く</summary>
+    ReportsRetry,
+
+    /// <summary>前のターンの通知（ターンの終わり・応答の差分）が、次のターンの間に遅れて届き得る</summary>
+    LateTurnSignals,
 }
 
 /// <summary>性質の宣言（持つか・出典）</summary>

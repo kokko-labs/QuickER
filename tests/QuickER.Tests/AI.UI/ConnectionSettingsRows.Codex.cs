@@ -24,7 +24,7 @@ internal static partial class ConnectionSettingsRows
                     vm.CodexModelProvider.Should().Be("openai");
                     vm.CodexModel.Should().Be(AiModelCatalog.DefaultOpenAiModel);
 
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.CodexModelProvider.Should().Be("openai");
                     vm.CodexModel.Should().Be(AiModelCatalog.DefaultOpenAiModel);
@@ -47,7 +47,7 @@ internal static partial class ConnectionSettingsRows
                     h.CodexConfig = () => config;
                     var vm = h.Create();
 
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // 先頭は必ず openai・config 由来の ollama-launch が続く・openai は重複しない
                     vm.CodexModelProviderCandidates.First().Should().Be("openai");
@@ -79,7 +79,7 @@ internal static partial class ConnectionSettingsRows
 
                     h.CodexConfig = () => config;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.CodexModelProvider = "ollama-launch";
 
@@ -101,7 +101,7 @@ internal static partial class ConnectionSettingsRows
                     };
                     h.CodexConfig = () => config;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.CodexModelProvider = "ollama-launch";
 
@@ -124,7 +124,7 @@ internal static partial class ConnectionSettingsRows
                     h.Store().Save(seeded);
 
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.CodexModelProvider.Should().Be("openai");
                 }
@@ -146,7 +146,7 @@ internal static partial class ConnectionSettingsRows
                     h.Store().Save(seeded);
 
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.CodexModel.Should().Be(savedModel);
                     vm.CodexModelCandidates.Select(c => c.Name)
@@ -174,7 +174,7 @@ internal static partial class ConnectionSettingsRows
                     };
                     h.CodexConfig = () => config;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // SelectedItem バインドで候補と一致させるため、候補側の表記を採用する
                     vm.CodexModelProvider.Should().Be("ollama-launch");
@@ -216,7 +216,7 @@ internal static partial class ConnectionSettingsRows
                     };
                     h.CodexConfig = () => config;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.SelectedBackend = ErChatBackendKind.Codex;
 
                     // provider A（ollama-launch）で記録
@@ -244,7 +244,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.SelectedBackend = ErChatBackendKind.Codex;
 
                     // 既定プロバイダは openai・モデルはカタログ既定

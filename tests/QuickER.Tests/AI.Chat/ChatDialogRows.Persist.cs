@@ -184,12 +184,13 @@ internal static partial class ChatDialogRows
                     var copilot = h.Copilot;
                     var vm = h.Create();
 
-                    // 前提の確認: この構成では設定の保存が実際に落ちる
+                    vm.Connection.SelectedBackend = ErChatBackendKind.Copilot;
+                    vm.Connection.CopilotModel = "mru-copilot-model";
+
+                    // 前提の確認: この構成では、変えた設定の保存が実際に落ちる
                     var save = vm.SaveSettings;
                     save.Should().Throw<Exception>();
 
-                    vm.Connection.SelectedBackend = ErChatBackendKind.Copilot;
-                    vm.Connection.CopilotModel = "mru-copilot-model";
                     ChatDialogHarness.StartCopilotTurn(vm);
 
                     var raise = () => copilot.RaiseIdle();

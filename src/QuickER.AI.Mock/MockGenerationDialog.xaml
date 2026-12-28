@@ -305,7 +305,8 @@
             Header="{x:Static res:Strings.Mock_TabApiKey}"
             Tag="{x:Static chat:ErChatBackendKind.ApiKey}"
           >
-            <StackPanel Margin="14,12">
+            <!-- 会話のターンは次の往復からすぐ新しい設定で送るため、実行中はパネルごと編集不可にする -->
+            <StackPanel Margin="14,12" IsEnabled="{Binding CanEditConnectionSettings}">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />

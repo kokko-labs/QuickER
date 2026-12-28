@@ -82,6 +82,8 @@ internal static partial class ConnectionSettingsRows
                 .. PersistenceRows(),
                 .. FailureRows(),
                 .. TabRows(),
+                .. FieldRows(),
+                .. KeySequenceRows(),
             ]
         );
 
@@ -113,7 +115,7 @@ internal static partial class ConnectionSettingsRows
     {
         h.CodexConfig = NonOpenAiConfig;
         var vm = h.Create(dialogKind);
-        vm.LoadSettings();
+        h.LoadSettings(vm);
         vm.SelectedBackend = ErChatBackendKind.Codex;
         vm.CodexModelProvider = "ollama-launch";
         return vm;
@@ -123,7 +125,7 @@ internal static partial class ConnectionSettingsRows
     private static ChatConnectionSettingsViewModel CreateVmWithHistory(ConnectionSettingsHarness h)
     {
         var vm = h.Create();
-        vm.LoadSettings();
+        h.LoadSettings(vm);
         vm.ApiModel = "custom-openai";
         vm.RecordSuccessfulModel();
         vm.ApiModel = "other";
@@ -142,7 +144,7 @@ internal static partial class ConnectionSettingsRows
         h.Store().Save(seeded);
 
         var vm = h.Create();
-        vm.LoadSettings();
+        h.LoadSettings(vm);
 
         vm.ApiProvider.Should().Be(AiProvider.OpenAI);
         vm.EndpointOverride.Should().BeEmpty();

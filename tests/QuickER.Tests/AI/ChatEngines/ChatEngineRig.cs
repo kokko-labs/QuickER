@@ -247,6 +247,20 @@ internal abstract class ChatEngineRig : IAsyncDisposable
     public virtual void RaiseStrayCompletion() =>
         throw new NotSupportedException("このバックエンドはターンの完了を別の通知で運ばない");
 
+    /// <summary>終わらないまま残したターン（<see cref="ChatTurnEnding.Open"/>）を、バックエンドが成功で終える</summary>
+    /// <remarks><see cref="ChatEngineCapability.AsyncCompletion"/> を持つアダプタだけが呼ばれる。</remarks>
+    public virtual void RaiseOpenTurnEnd() =>
+        throw new NotSupportedException("このバックエンドはターンの完了を別の通知で運ばない");
+
+    /// <summary>次のターンの間に、前のターンの終わりの通知が遅れて届く</summary>
+    /// <remarks><see cref="ChatEngineCapability.LateTurnSignals"/> を持つアダプタだけが呼ばれる。</remarks>
+    public abstract void RaiseLateTurnEnd();
+
+    /// <summary>次のターンの間に、前のターンの応答の差分が遅れて届く</summary>
+    /// <remarks><see cref="ChatEngineCapability.LateTurnSignals"/> を持つアダプタだけが呼ばれる。</remarks>
+    /// <param name="text">差分のテキスト</param>
+    public abstract void RaiseLateDelta(string text);
+
     /// <summary>以後のツールの結果の送信を、この例外で失敗させる</summary>
     /// <remarks><see cref="ChatEngineCapability.ToolResponseChannel"/> を持つアダプタだけが呼ばれる。</remarks>
     /// <param name="exception">送信が投げる例外</param>

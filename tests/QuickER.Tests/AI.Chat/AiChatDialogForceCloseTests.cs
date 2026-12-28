@@ -144,7 +144,9 @@ public class AiChatDialogForceCloseTests
                 apiKeySaver: keyStore.Save
             );
 
-            // 前提の確認: この構成では設定保存が実際に落ちる（落ちないと受け止めの検証にならない）
+            // 前提の確認: この構成では設定保存が実際に落ちる（落ちないと受け止めの検証にならない）。
+            // 変えた欄が無ければ何も書かないので、保存する欄を作る
+            vm.Connection.ClaudeCodeModel = "changed-model";
             var save = vm.SaveSettings;
             save.Should().Throw<Exception>();
 

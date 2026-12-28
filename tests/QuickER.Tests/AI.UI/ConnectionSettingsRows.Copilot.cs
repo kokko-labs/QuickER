@@ -40,7 +40,7 @@ internal static partial class ConnectionSettingsRows
                     vm.ClaudeCodeModelCandidates.Should()
                         .StartWith(AiModelCatalog.DefaultClaudeCodeModel);
 
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.ClaudeCodeModel.Should().Be(AiModelCatalog.DefaultClaudeCodeModel);
                 }
@@ -52,7 +52,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     var changed = ConnectionSettingsHarness.RecordChanges(vm);
 
                     vm.ClaudeCodeModel = "opus";
@@ -61,7 +61,7 @@ internal static partial class ConnectionSettingsRows
                     File.Exists(h.SettingsPath).Should().BeFalse("保存は SaveSettings の手だけ");
 
                     var reloaded = h.Create();
-                    reloaded.LoadSettings();
+                    h.LoadSettings(reloaded);
 
                     reloaded.ClaudeCodeModel.Should().Be(AiModelCatalog.DefaultClaudeCodeModel);
                 }
@@ -89,7 +89,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.SelectedBackend = ErChatBackendKind.Copilot;
                     vm.CopilotAvailableModels = new List<string> { "gpt-5" };
 
@@ -121,7 +121,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // ①Copilot モデルが入っていても、バックエンドが Claude Code なら記録しない
                     vm.CopilotModel = "gpt-5";
@@ -145,7 +145,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.SelectedBackend = ErChatBackendKind.Copilot;
                     vm.CopilotAvailableModels = new List<string> { "gpt-5" };
                     vm.CopilotModel = "custom-copilot-model";
@@ -167,14 +167,14 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.SelectedBackend = ErChatBackendKind.Copilot;
                     vm.CopilotModel = "claude-sonnet-4.5";
                     vm.RecordSuccessfulModel();
                     h.SaveSettings(vm);
 
                     var restored = h.Create();
-                    restored.LoadSettings();
+                    h.LoadSettings(restored);
 
                     restored.InitialBackend.Should().Be(ErChatBackendKind.Copilot);
                     restored.CopilotModel.Should().Be("claude-sonnet-4.5");
@@ -200,7 +200,7 @@ internal static partial class ConnectionSettingsRows
 
                     h.CodexConfig = () => config;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.CodexModelProvider = "ollama-launch";
                     vm.CodexModel = "gemma4:31b-cloud";
                     vm.ClaudeCodeModel = "opus";

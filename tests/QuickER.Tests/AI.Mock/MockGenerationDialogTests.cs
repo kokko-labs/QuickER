@@ -227,6 +227,9 @@ public class MockGenerationDialogTests : IAsyncDisposable
                 );
                 viewModel.IsMockGenInProgress = true;
 
+                // 変えた欄が無ければ何も書かないので、保存する欄を作る
+                viewModel.Connection.ClaudeCodeModel = "changed-model";
+
                 var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
                     new MockGenerationDialog(viewModel, reporter)
                 );
@@ -416,15 +419,21 @@ public class MockGenerationDialogTests : IAsyncDisposable
         File.WriteAllText(blockedFolder, "block");
 
         var captured = RunOnSta(() =>
-            CreateDialogWithProbes(
-                    new AiSettingsStore(blockedFolder),
-                    reporter,
-                    codex,
-                    claudeCode,
-                    copilot
-                )
-                .ForceClose()
-        );
+        {
+            var dialog = CreateDialogWithProbes(
+                new AiSettingsStore(blockedFolder),
+                reporter,
+                codex,
+                claudeCode,
+                copilot
+            );
+
+            // 変えた欄が無ければ何も書かないので、保存する欄を作る
+            ((MockGenerationDialogViewModel)dialog.DataContext)
+                .Connection
+                .ClaudeCodeModel = "changed-model";
+            dialog.ForceClose();
+        });
 
         captured.Should().BeNull();
         reporter.Steps.Should().Equal("MockGeneration.SaveSettings");
@@ -1012,10 +1021,16 @@ public class MockGenerationDialogTests : IAsyncDisposable
 
     /// <summary>
     /// × で閉じたときに設定の保存が失敗しても、例外を漏らさずウィンドウを隠し、
-    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する
+    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する。
+    /// 設定を何も変えていなければ、書くものが無いので知らせずに隠れる
     /// </summary>
-    [Fact(DisplayName = "× で閉じたとき設定の保存が失敗しても隠れてエラーを知らせる")]
-    public void CloseButton_WhenSaveFails_HidesAndReportsError()
+    /// <param name="changed">閉じる前に設定を変えるか</param>
+    [Theory(
+        DisplayName = "× で閉じたとき設定ファイルへ書けなくても隠れ、設定を変えたときだけエラーを知らせる"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CloseButton_WhenSaveFails_HidesAndReportsErrorOnlyIfChanged(bool changed)
     {
         // 保存先フォルダと同じパスにファイルを置く＝設定の書き込みが必ず失敗する
         var blockedFolder = Path.Combine(_temp.Path, $"blocked-{Guid.NewGuid():N}");
@@ -1033,10 +1048,26 @@ public class MockGenerationDialogTests : IAsyncDisposable
                     var visibleWhenErrorShown = true;
                     dialogs.OnBeforeShow = () => visibleWhenErrorShown = dialog.IsVisible;
 
+                    var statusBefore = viewModel.StatusMessage;
+
+                    if (changed)
+                    {
+                        viewModel.Connection.ClaudeCodeModel = "changed-model";
+                    }
+
                     var close = dialog.Close;
                     close.Should().NotThrow();
 
                     dialog.IsVisible.Should().BeFalse("保存の失敗でも × で隠れる");
+                    File.ReadAllText(blockedFolder).Should().Be("block");
+
+                    if (!changed)
+                    {
+                        dialogs.ErrorMessages.Should().BeEmpty("書くものが無ければ知らせない");
+                        viewModel.StatusMessage.Should().Be(statusBefore);
+                        return;
+                    }
+
                     visibleWhenErrorShown.Should().BeFalse("エラーは隠した後に出す");
                     dialogs.ErrorMessages.Should().ContainSingle();
                     viewModel.StatusMessage.Should().Be(dialogs.ErrorMessages[0]);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using QuickER.AI;
 using QuickER.Services;
 
@@ -49,8 +50,21 @@ internal sealed class FakeCodexAppServerClient : ICodexAppServerClient
     /// <summary>InterruptTurnAsync に入った時点で完了する（応答待ちへ確実に到達したことの合図）</summary>
     public TaskCompletionSource InterruptEntered { get; } = new();
 
-    /// <summary>StartTurnAsync が返すターン Id（ターンごとに変えて、別のターンを区別する）</summary>
-    public string NextTurnId { get; set; } = "turn_test";
+    /// <summary>1 つ目のターンの Id（<see cref="NextTurnId"/> を渡さないとき。2 つ目からは <c>turn_2</c> のように番号を付ける）</summary>
+    public const string FirstTurnId = "turn_test";
+
+    /// <summary>StartTurnAsync が返すターン Id（null なら、本物と同じくターンごとに違う Id を付ける）</summary>
+    /// <remarks>
+    /// StartTurnAsync に入った時点の値を返す。<see cref="StartTurnGate"/> で待たせている間に変えても、
+    /// 待っているターンの Id は変わらない。
+    /// </remarks>
+    public string? NextTurnId { get; set; }
+
+    /// <summary>StartTurnAsync に入った回数</summary>
+    private int _turnCount;
+
+    /// <summary>最後に StartTurnAsync に入ったターンの Id（Id を渡さない完了の通知が使う）</summary>
+    private string _lastTurnId = FirstTurnId;
 
     /// <summary>非 null なら StartTurnAsync がこのタスクの完了まで待つ（ターン開始中の状態を作る）</summary>
     public Task? StartTurnGate { get; set; }
@@ -257,6 +271,9 @@ internal sealed class FakeCodexAppServerClient : ICodexAppServerClient
         CancellationToken cancellationToken = default
     )
     {
+        _turnCount++;
+        var turnId = NextTurnId ?? (_turnCount == 1 ? FirstTurnId : $"turn_{_turnCount}");
+        _lastTurnId = turnId;
         StartTurnEntered.TrySetResult();
 
         if (StartTurnGate is { } gate)
@@ -273,7 +290,7 @@ internal sealed class FakeCodexAppServerClient : ICodexAppServerClient
             throw StartTurnException;
         }
 
-        var info = new CodexTurnInfo { Id = NextTurnId, Status = "inProgress" };
+        var info = new CodexTurnInfo { Id = turnId, Status = "inProgress" };
 
         // スクリプト化された完了があれば、ターン開始と同時に完了通知を自動発火する
         if (AutoTurnCompletions.Count > 0)
@@ -368,13 +385,51 @@ internal sealed class FakeCodexAppServerClient : ICodexAppServerClient
 
     // ── テストからイベントを発火させるためのヘルパー ──
 
-    public void RaiseAgentMessageDelta(string delta) =>
+    /// <summary>応答の差分の通知を発火する</summary>
+    /// <param name="delta">差分のテキスト</param>
+    /// <param name="turnId">差分のターンの Id（null は通知が Id を持たない）</param>
+    public void RaiseAgentMessageDelta(string delta, string? turnId = null) =>
         AgentMessageDeltaReceived?.Invoke(
             this,
-            new CodexAgentMessageDeltaNotification { Delta = delta }
+            new CodexAgentMessageDeltaNotification { TurnId = turnId, Delta = delta }
         );
 
-    public void RaiseTurnCompleted(string status, string? error = null) =>
+    /// <summary>error の通知を発火する</summary>
+    /// <param name="message">報告する文</param>
+    /// <param name="turnId">エラーのターンの Id（null は通知が Id を持たない）</param>
+    /// <param name="willRetry">続きがあるかの印（null は通知が印を持たない。真偽値でない値も渡せる）</param>
+    public void RaiseError(string message, string? turnId = null, JsonNode? willRetry = null)
+    {
+        var parameters = new JsonObject
+        {
+            ["error"] = new JsonObject { ["message"] = message },
+            ["threadId"] = "thr_test",
+        };
+
+        if (turnId is not null)
+        {
+            parameters["turnId"] = turnId;
+        }
+
+        if (willRetry is not null)
+        {
+            parameters["willRetry"] = willRetry;
+        }
+
+        RaiseNotification(
+            new CodexJsonRpcNotification
+            {
+                Method = "error",
+                Params = JsonSerializer.SerializeToElement(parameters),
+            }
+        );
+    }
+
+    /// <summary>ターンの完了の通知を発火する</summary>
+    /// <param name="status">ターンの状態（completed / failed / interrupted）</param>
+    /// <param name="error">失敗の理由</param>
+    /// <param name="turnId">完了したターンの Id（null は最後に始めたターン。空文字は、turn の無い通知を実クライアントが補った形）</param>
+    public void RaiseTurnCompleted(string status, string? error = null, string? turnId = null) =>
         TurnCompleted?.Invoke(
             this,
             new CodexTurnCompletedNotification
@@ -382,7 +437,7 @@ internal sealed class FakeCodexAppServerClient : ICodexAppServerClient
                 ThreadId = "thr_test",
                 Turn = new CodexTurnInfo
                 {
-                    Id = "turn_test",
+                    Id = turnId ?? _lastTurnId,
                     Status = status,
                     Error = error,
                 },

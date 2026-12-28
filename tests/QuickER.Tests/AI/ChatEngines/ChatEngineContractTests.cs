@@ -12,7 +12,8 @@ namespace QuickER.Tests.AI.ChatEngines;
 /// <remarks>
 /// 実エンジン＋既存のテストダブルで組み、中立の台本をアダプタが各バックエンドの入口へ訳す。
 /// エンジンごとの違いはアダプタの宣言（性質と出典・期待の文の組み方）が持つ。
-/// 揃わない組が出たら、既知の失敗の一覧へ載せずに止める（製品の違いか不具合かもしれない）。
+/// 揃わない組が出たら、製品の違いか不具合かを先に確かめる。直す区切りの決まった不具合だけを、理由の断片つきで
+/// 既知の失敗の一覧（<see cref="ChatEngineKnownFailures"/>）に載せる。
 /// </remarks>
 public sealed class ChatEngineContractTests
 {
@@ -27,9 +28,29 @@ public sealed class ChatEngineContractTests
         var adapter = ChatEngineAxis.Axis.Get(engine);
         await using var rig = adapter.CreateRig(row.Input.Host);
 
-        await row.Input.Body(
-            new ChatContractContext(adapter, rig, TestContext.Current.CancellationToken)
+        var context = new ChatContractContext(adapter, rig, TestContext.Current.CancellationToken);
+
+        await KnownRows.RunAsync(
+            ChatEngineKnownFailures.Set,
+            ChatEngineKnownFailures.ScopeOf(engine, id),
+            () => row.Input.Body(context)
         );
+    }
+
+    /// <summary>既知の失敗の範囲が、流すケースのどれかを指す（行を改名・削除した後に、照合されない項目を残さない）</summary>
+    [Fact(DisplayName = "既知の失敗の一覧：どの項目の範囲も、流すケースに実在する")]
+    public void KnownFailures_PointToRunningCases()
+    {
+        var running = ChatEngineDimensions
+            .CaseList()
+            .Select(item => ChatEngineKnownFailures.ScopeOf(item.Engine, item.Id))
+            .ToHashSet(StringComparer.Ordinal);
+
+        ChatEngineKnownFailures
+            .Set.Entries.Select(entry => entry.Scope)
+            .Where(scope => !running.Contains(scope))
+            .Should()
+            .BeEmpty("流れない範囲の項目は、直っても一覧から外れない");
     }
 
     [Fact(DisplayName = "網羅：エンジン × 契約の行（前提の性質を持たない組だけを理由つきで外す）")]

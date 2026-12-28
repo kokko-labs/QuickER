@@ -71,8 +71,20 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// </remarks>
     private AiSettings? _settingsSnapshot;
 
-    /// <summary>入力された API キーがまだ保存されていないか（<see cref="CommitApiKey()"/> が保存して落とす）</summary>
-    private bool _apiKeyDirty;
+    /// <summary>
+    /// 設定ファイルと食い違っていない画面の値（読み込みの直後か、最後に保存できたときの値。読み込む前は null）
+    /// </summary>
+    /// <remarks>
+    /// 保存は、この値から変わった欄だけを書く。読み込んだファイルの値でなく、画面へ当てた後の値を持つ
+    /// （候補に無いプロバイダーの置き換えや既定値の補完は、利用者が変えたことにならない）。
+    /// </remarks>
+    private ScreenSettings? _savedScreen;
+
+    /// <summary>まだファイルへ反映していない、利用者が打った API キー（保存名ごと）</summary>
+    /// <remarks>
+    /// 接続先を切り替えても、打った接続先と一緒に残す。読めないキーの接続先は、新しいキーが打たれるまで積まない。
+    /// </remarks>
+    private readonly Dictionary<string, PendingApiKey> _pendingApiKeys = [];
 
     private CodexConfigToml _configToml = new();
 
@@ -298,7 +310,13 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
         var saved = CurrentApiKeyStoreName is { } slot
             ? _apiKeyLoader(slot) ?? SavedApiKey.Missing
             : SavedApiKey.Missing;
-        ApiKey = saved.Key;
+
+        // 保存できていない（か、「保存」を外して保存しない）打ったキーがあれば、ファイルの古い値でなくそれを出す
+        ApiKey =
+            CurrentApiKeyStoreName is { } current
+            && _pendingApiKeys.TryGetValue(current, out var pending)
+                ? pending.Value
+                : saved.Key;
         IsSavedApiKeyUnreadable = saved.Status == SavedApiKeyStatus.Unreadable;
     }
 
@@ -314,9 +332,9 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
         {
             LoadCodexModelCandidates();
             CodexModelProvider = ResolveCodexModelProvider(settings.CodexAppServer.ModelProvider);
-            CodexModel = string.IsNullOrWhiteSpace(settings.CodexAppServer.Model)
-                ? AiModelCatalog.DefaultOpenAiModel
-                : settings.CodexAppServer.Model;
+
+            // 未設定（null）だけを既定のモデルで補う。空は、利用者が Codex の設定に任せると決めた値
+            CodexModel = settings.CodexAppServer.Model ?? AiModelCatalog.DefaultOpenAiModel;
 
             ClaudeCodeModel = settings.ClaudeCode.Model;
             CopilotModel = settings.Copilot.Model;
@@ -337,6 +355,12 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
             }
 
             RefreshApiModelCandidates(settings);
+
+            // 接続方式は、表示時に親が InitialBackend を選ぶので、いまの選択（まだ既定）でなく InitialBackend を基準にする
+            _savedScreen = CaptureScreen() with
+            {
+                Backend = InitialBackend,
+            };
         }
         finally
         {
@@ -345,8 +369,12 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     }
 
     /// <summary>API キー接続で送信できるか（ローカル LLM はキー任意・それ以外はキー入力が必須）</summary>
-    public bool IsApiKeyConnectionReady =>
-        ApiProvider == AiProvider.LocalLlm || !string.IsNullOrWhiteSpace(ApiKey);
+    public bool IsApiKeyConnectionReady => CaptureApiKeyConnection().IsReady;
+
+    /// <summary>API キー接続の今の接続先（プロバイダー・キー・モデル・エンドポイント）を、後から変わらない値に写す</summary>
+    /// <remarks>始めた処理を最後まで同じ接続先で送るとき（モックプロジェクトの生成）は、始めた時にこれを取る。</remarks>
+    public ApiKeyConnection CaptureApiKeyConnection() =>
+        new(ApiProvider, ApiKey, ApiModel, EffectiveEndpointOverride);
 
     /// <summary>OpenAI 互換（OpenAI・ローカル LLM）の接続設定を現在の入力から組み立てる</summary>
     /// <remarks>
@@ -354,27 +382,23 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// （ローカル LLM 以外では null＝欄が非表示のまま残った値が OpenAI 接続へ紛れ込まない）。
     /// </remarks>
     public OpenAiChatConnection BuildOpenAiConnection() =>
-        new(ApiProvider, ApiKey, ApiModel, EffectiveEndpointOverride);
+        CaptureApiKeyConnection().ToOpenAiConnection();
 
     /// <summary>Anthropic (Claude) の接続設定を現在の入力から組み立てる</summary>
-    public AnthropicChatConnection BuildAnthropicConnection() => new(ApiKey, ApiModel);
+    public AnthropicChatConnection BuildAnthropicConnection() =>
+        CaptureApiKeyConnection().ToAnthropicConnection();
 
-    /// <summary>API キー接続のドライバ（プロバイダーで OpenAI・ローカル LLM・Anthropic を振り分ける）を組み立てる</summary>
+    /// <summary>API キー接続のドライバ（毎ターンこの VM から接続先を読む）を組み立てる</summary>
     /// <param name="profile">会話のプロファイル（ツール定義・指示文）</param>
     internal ProviderRoutingTurnDriver CreateApiKeyDriver(ErChatProfile profile) =>
-        new(
-            () => ApiProvider,
-            openAiDriver: new OpenAiResponsesTurnDriver(BuildOpenAiConnection, profile),
-            localLlmDriver: new ChatCompletionsTurnDriver(BuildOpenAiConnection, profile),
-            anthropicDriver: new AnthropicChatTurnDriver(BuildAnthropicConnection, profile)
-        );
+        ApiKeyConnection.CreateDriver(CaptureApiKeyConnection, profile);
 
     /// <summary>
     /// API キー接続のエンジン（プロバイダーで OpenAI・ローカル LLM・Anthropic を振り分ける）を組み立てる
     /// </summary>
     /// <remarks>
     /// プロバイダー・キー・モデル・エンドポイントは毎ターンこの VM から読む（組み立てた時点の値を閉じ込めない）。
-    /// AI チャットとモック生成が同じ組み立てを共有する。
+    /// AI チャットとモック生成の会話が使う。組み立ては、写した接続先で送る <see cref="ApiKeyConnection.CreateEngine"/> と同じ。
     /// </remarks>
     /// <param name="profile">会話のプロファイル（ツール定義・指示文）</param>
     /// <param name="toolHost">ツールの実行先</param>
@@ -383,15 +407,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
         ErChatProfile profile,
         IErDiagramToolHost toolHost,
         IUiDispatcher dispatcher
-    ) =>
-        new(
-            CreateApiKeyDriver(profile),
-            toolHost,
-            dispatcher,
-            () => IsApiKeyConnectionReady,
-            profile,
-            attachmentSupport: () => AttachmentSupportResolver.ForApiKeyProvider(ApiProvider)
-        );
+    ) => ApiKeyConnection.CreateEngine(CaptureApiKeyConnection, profile, toolHost, dispatcher);
 
     /// <summary>候補の再構築に使う設定を返す（読み込みの最中はその結果・それ以外は共有ファイルの最新）</summary>
     private AiSettings ReadSettings() => _settingsSnapshot ?? _settingsStore.Load();
@@ -694,40 +710,99 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
         CopilotModel = current;
     }
 
-    /// <summary>接続タブ関連の設定を保存する（親の SaveSettings から呼ぶ）</summary>
+    /// <summary>設定ファイルへ書く欄の、画面の値の写し（文字の欄は前後の空白を除いた値）</summary>
+    /// <param name="Backend">接続方式</param>
+    /// <param name="ShowAssistantMarkdown">回答を Markdown で表示するか</param>
+    /// <param name="ApiProvider">API キー接続のプロバイダー</param>
+    /// <param name="EndpointOverride">エンドポイントの上書き</param>
+    /// <param name="Codex">Codex のプロバイダーとモデル（画面に一度も出ていない組を作らないよう、組で比べて組で書く）</param>
+    /// <param name="ClaudeCodeModel">Claude Code のモデル</param>
+    /// <param name="CopilotModel">Copilot のモデル</param>
+    private sealed record ScreenSettings(
+        ErChatBackendKind Backend,
+        bool ShowAssistantMarkdown,
+        AiProvider ApiProvider,
+        string EndpointOverride,
+        (string ModelProvider, string Model) Codex,
+        string ClaudeCodeModel,
+        string CopilotModel
+    );
+
+    /// <summary>画面の値を写す</summary>
+    private ScreenSettings CaptureScreen() =>
+        new(
+            SelectedBackend,
+            ShowAssistantMarkdown,
+            ApiProvider,
+            EndpointOverride?.Trim() ?? string.Empty,
+            (CodexModelProvider?.Trim() ?? string.Empty, CodexModel?.Trim() ?? string.Empty),
+            ClaudeCodeModel?.Trim() ?? string.Empty,
+            CopilotModel?.Trim() ?? string.Empty
+        );
+
+    /// <summary>接続タブ関連の設定のうち、利用者が変えた欄だけを保存する（親の SaveSettings から呼ぶ）</summary>
+    /// <remarks>
+    /// <para>
+    /// 設定ファイルは 2 つのダイアログとほかの QuickER のプロセスが共有する。画面の値を全部書くと、読めなかったときの
+    /// 既定値や開いた時点の古い値で、触っていない欄を上書きする。書けなければ、変えた欄として次の保存まで残す。
+    /// </para>
+    /// <para><see cref="LoadSettings"/> の前は、何を変えたか分からないので設定ファイルへは書かない。</para>
+    /// </remarks>
     public void SaveSettings()
     {
         // 未保存の API キーを先に保存する（キーは DPAPI ストアだけが持ち、この JSON には入れない）。
         // キーの保存は失敗しても投げないので、JSON の保存の失敗に巻き込まれない順にする
         CommitApiKey();
 
-        // 両ダイアログが共有する 1 ファイルを Load → 該当セクションのみ変更 → Save で書き戻す
-        // （古いスナップショットの丸ごと書き戻しで他ダイアログのセクションを消さない）
+        var screen = CaptureScreen();
+
+        if (_savedScreen is not { } saved || screen == saved)
+        {
+            return;
+        }
+
+        // 最新の設定を読み直し、変えた欄だけを替えて書き戻す（節ごと差し替えると、変えていない欄まで書く）
         var settings = _settingsStore.Load();
-
-        settings.CodexAppServer = new CodexAppServerSettings
-        {
-            ModelProvider = CodexModelProvider?.Trim() ?? string.Empty,
-            Model = CodexModel?.Trim() ?? string.Empty,
-        };
-
-        settings.ClaudeCode = new ClaudeCodeSettings
-        {
-            Model = ClaudeCodeModel?.Trim() ?? string.Empty,
-        };
-
-        settings.Copilot = new CopilotSettings { Model = CopilotModel?.Trim() ?? string.Empty };
-
         var ui = settings.UiFor(_dialogKind);
-        ui.LastBackend = SelectedBackend.ToString();
-        ui.ShowAssistantMarkdown = ShowAssistantMarkdown;
 
-        // API キー接続の選択（プロバイダー・エンドポイント）も次回起動へ引き継ぐ。
-        // API キー本体はここ（平文 JSON）へは入れず、DPAPI ストアだけが持つ
-        ui.ApiProvider = ApiProvider.ToString();
-        ui.EndpointOverride = EndpointOverride?.Trim() ?? string.Empty;
+        if (screen.Backend != saved.Backend)
+        {
+            ui.LastBackend = screen.Backend.ToString();
+        }
+
+        if (screen.ShowAssistantMarkdown != saved.ShowAssistantMarkdown)
+        {
+            ui.ShowAssistantMarkdown = screen.ShowAssistantMarkdown;
+        }
+
+        if (screen.ApiProvider != saved.ApiProvider)
+        {
+            ui.ApiProvider = screen.ApiProvider.ToString();
+        }
+
+        if (screen.EndpointOverride != saved.EndpointOverride)
+        {
+            ui.EndpointOverride = screen.EndpointOverride;
+        }
+
+        if (screen.Codex != saved.Codex)
+        {
+            settings.CodexAppServer.ModelProvider = screen.Codex.ModelProvider;
+            settings.CodexAppServer.Model = screen.Codex.Model;
+        }
+
+        if (screen.ClaudeCodeModel != saved.ClaudeCodeModel)
+        {
+            settings.ClaudeCode.Model = screen.ClaudeCodeModel;
+        }
+
+        if (screen.CopilotModel != saved.CopilotModel)
+        {
+            settings.Copilot.Model = screen.CopilotModel;
+        }
 
         SaveOrThrow(settings);
+        _savedScreen = screen;
     }
 
     /// <summary>
@@ -897,28 +972,90 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     partial void OnEndpointOverrideChanged(string value) =>
         OnPropertyChanged(nameof(EffectiveEndpointOverride));
 
-    /// <summary>入力されたキーを未保存として印を付ける（保存は確定点で行う＝<see cref="CommitApiKey"/>）</summary>
-    partial void OnApiKeyChanged(string value)
+    /// <summary>打った API キーを、ファイルへどう反映するか</summary>
+    private enum ApiKeyFileChange
     {
-        if (!_isInitializing)
-        {
-            _apiKeyDirty = true;
-        }
+        /// <summary>反映しない（「保存」を外している間に打った値。画面で使うだけ）</summary>
+        None,
+
+        /// <summary>値を保存する（空なら消す）</summary>
+        Save,
+
+        /// <summary>保存済みのキーを消す（この接続先で「保存」を外した）</summary>
+        Erase,
     }
 
-    /// <summary>「保存」の切替は即座に反映する（オフにしたら保存済みのキーを消す）</summary>
+    /// <summary>まだファイルへ反映していない API キー</summary>
+    /// <param name="Value">利用者が打った値</param>
+    /// <param name="Change">ファイルへの反映のしかた（打った時・「保存」を切り替えた時に決める）</param>
+    private sealed record PendingApiKey(string Value, ApiKeyFileChange Change);
+
+    /// <summary>打ったキーを、いまの接続先のものとして積む（保存は確定点で行う＝<see cref="CommitApiKey"/>）</summary>
+    partial void OnApiKeyChanged(string value)
+    {
+        if (_isInitializing || CurrentApiKeyStoreName is not { } slot)
+        {
+            return;
+        }
+
+        // 「保存」を外している間は書かない。この接続先で外した時の消す手がまだ残っていれば、それは残す
+        var change =
+            SaveApiKey ? ApiKeyFileChange.Save
+            : _pendingApiKeys.TryGetValue(slot, out var pending)
+            && pending.Change == ApiKeyFileChange.Erase
+                ? ApiKeyFileChange.Erase
+            : ApiKeyFileChange.None;
+        SetPendingApiKey(slot, change);
+    }
+
+    /// <summary>「保存」の切替は、いまの接続先のキーにだけ、すぐ反映する（オフにしたら保存済みのキーを消す）</summary>
+    /// <remarks>
+    /// オフにしたら、ほかの接続先の保存できていないキーは書くのをやめて画面で使うだけにする（保存済みのキーも消さない）。
+    /// オンにしても、ほかの接続先で外した時の消す手は残してやり直す。
+    /// </remarks>
     partial void OnSaveApiKeyChanged(bool value)
     {
-        _apiKeyDirty = true;
+        if (!value)
+        {
+            foreach (
+                var (slot, pending) in _pendingApiKeys
+                    .Where(entry => entry.Value.Change == ApiKeyFileChange.Save)
+                    .ToList()
+            )
+            {
+                _pendingApiKeys[slot] = pending with { Change = ApiKeyFileChange.None };
+            }
+        }
+
+        if (CurrentApiKeyStoreName is { } current)
+        {
+            SetPendingApiKey(current, value ? ApiKeyFileChange.Save : ApiKeyFileChange.Erase);
+        }
+
         CommitApiKey();
     }
 
+    /// <summary>キー欄の値を、いまの接続先のまだ反映していないキーとして積む</summary>
+    /// <remarks>
+    /// 読めなかったキーは、新しいキーが入力されるまで上書きも削除もしない
+    /// （空のまま積むと、別の PC で保存した・一時的に読めなかっただけの暗号ファイルが消える）。
+    /// </remarks>
+    private void SetPendingApiKey(string slot, ApiKeyFileChange change)
+    {
+        if (IsSavedApiKeyUnreadable && string.IsNullOrEmpty(ApiKey))
+        {
+            _pendingApiKeys.Remove(slot);
+            return;
+        }
+
+        _pendingApiKeys[slot] = new PendingApiKey(ApiKey ?? string.Empty, change);
+    }
+
     /// <summary>
-    /// プロバイダーを切り替える直前に、切替前のプロバイダーのスロットへ入力中のキーを保存する
-    /// （切替後は別のプロバイダーのキーを読み直すので、ここで保存しないと入力したキーが失われる）
+    /// プロバイダーを切り替える直前に、入力中のキーを保存する
+    /// （切替後は別のプロバイダーのキーを読み直すので、保存済みにしてから離れる）
     /// </summary>
-    partial void OnApiProviderChanging(AiProvider oldValue, AiProvider newValue) =>
-        CommitApiKey(ApiKeyStoreNameFor(oldValue));
+    partial void OnApiProviderChanging(AiProvider oldValue, AiProvider newValue) => CommitApiKey();
 
     partial void OnCodexModelProviderChanged(string value)
     {
@@ -927,7 +1064,7 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 未保存の API キーを、保存設定に従って現在のプロバイダーのスロットへ保存する
+    /// まだ反映していない API キーを、それぞれの接続先のファイルへ反映する
     /// （キー欄からフォーカスが外れたとき・ウィンドウを閉じるときなどの確定点で呼ぶ）
     /// </summary>
     /// <remarks>
@@ -936,48 +1073,47 @@ public partial class ChatConnectionSettingsViewModel : ObservableObject
     /// 「保存」の切替・プロバイダーの切替・キー欄から離れたとき・<see cref="SaveSettings"/> の 4 つ。
     /// </para>
     /// <para>
-    /// 保存の失敗（DPAPI・ファイル）は投げずに未保存の印を残し、次の確定点で保存し直す。
+    /// 保存の失敗（DPAPI・ファイル）は投げずに、失敗した接続先の分だけを残し、次の確定点で保存し直す。
     /// 呼び出し元はフォーカス移動のハンドラや終了処理で、ここで投げると関係のない操作まで止まる。
     /// </para>
     /// </remarks>
-    public void CommitApiKey() => CommitApiKey(CurrentApiKeyStoreName);
-
-    /// <summary>未保存の API キーを指定スロットへ保存する（スロットが null＝キーを持たないプロバイダーなら印だけ消す）</summary>
-    private void CommitApiKey(string? slot)
+    public void CommitApiKey()
     {
-        if (!_apiKeyDirty || _isInitializing)
+        if (_isInitializing)
         {
             return;
         }
 
-        if (slot is null)
+        foreach (
+            var (slot, pending) in _pendingApiKeys
+                .Where(entry => entry.Value.Change != ApiKeyFileChange.None)
+                .ToList()
+        )
         {
-            _apiKeyDirty = false;
-            return;
-        }
+            try
+            {
+                _apiKeySaver(
+                    slot,
+                    pending.Change == ApiKeyFileChange.Save ? pending.Value : string.Empty
+                );
+            }
+            catch (Exception ex)
+                when (ex
+                        is System.IO.IOException
+                            or UnauthorizedAccessException
+                            or System.Security.Cryptography.CryptographicException
+                )
+            {
+                // この接続先の分を残して、残りの接続先へ進む
+                continue;
+            }
 
-        // 読めなかったキーは、新しいキーが入力されるまで上書きも削除もしない
-        // （空のまま保存すると、別の PC で保存した・一時的に読めなかっただけの暗号ファイルが消える）
-        if (IsSavedApiKeyUnreadable && string.IsNullOrEmpty(ApiKey))
-        {
-            _apiKeyDirty = false;
-            return;
-        }
+            _pendingApiKeys.Remove(slot);
 
-        try
-        {
-            _apiKeySaver(slot, SaveApiKey ? ApiKey : string.Empty);
-            _apiKeyDirty = false;
-            IsSavedApiKeyUnreadable = false;
-        }
-        catch (Exception ex)
-            when (ex
-                    is System.IO.IOException
-                        or UnauthorizedAccessException
-                        or System.Security.Cryptography.CryptographicException
-            )
-        {
-            // 印を残して次の確定点で保存し直す
+            if (slot == CurrentApiKeyStoreName)
+            {
+                IsSavedApiKeyUnreadable = false;
+            }
         }
     }
 }

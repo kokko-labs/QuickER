@@ -77,10 +77,16 @@ public class AiChatDialogWindowTests
 
     /// <summary>
     /// × で閉じたときに設定の保存が失敗しても、例外を漏らさずウィンドウを隠し、
-    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する
+    /// 隠した後でエラーを 1 回知らせる（理由はステータスにも残る）ことを検証する。
+    /// 設定を何も変えていなければ、書くものが無いので知らせずに隠れる
     /// </summary>
-    [Fact(DisplayName = "× で閉じたとき設定の保存が失敗しても隠れてエラーを知らせる")]
-    public void CloseButton_WhenSaveFails_HidesAndReportsError()
+    /// <param name="changed">閉じる前に設定を変えるか</param>
+    [Theory(
+        DisplayName = "× で閉じたとき設定ファイルへ書けなくても隠れ、設定を変えたときだけエラーを知らせる"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CloseButton_WhenSaveFails_HidesAndReportsErrorOnlyIfChanged(bool changed)
     {
         // 保存先フォルダと同じパスにファイルを置く＝設定の書き込みが必ず失敗する
         using var temp = new TestTempFolder();
@@ -99,10 +105,26 @@ public class AiChatDialogWindowTests
                     var visibleWhenErrorShown = true;
                     dialogs.OnBeforeShow = () => visibleWhenErrorShown = dialog.IsVisible;
 
+                    var statusBefore = vm.StatusMessage;
+
+                    if (changed)
+                    {
+                        vm.Connection.ClaudeCodeModel = "changed-model";
+                    }
+
                     var close = dialog.Close;
                     close.Should().NotThrow();
 
                     dialog.IsVisible.Should().BeFalse("保存の失敗でも × で隠れる");
+                    File.ReadAllText(blockedFolder).Should().Be("block");
+
+                    if (!changed)
+                    {
+                        dialogs.ErrorMessages.Should().BeEmpty("書くものが無ければ知らせない");
+                        vm.StatusMessage.Should().Be(statusBefore);
+                        return;
+                    }
+
                     visibleWhenErrorShown.Should().BeFalse("エラーは隠した後に出す");
                     dialogs.ErrorMessages.Should().ContainSingle();
                     dialogs
@@ -119,9 +141,16 @@ public class AiChatDialogWindowTests
         });
     }
 
-    /// <summary>× で閉じたときに設定を保存できれば、エラーを出さずに隠れることを検証する</summary>
-    [Fact(DisplayName = "× で閉じたとき設定を保存できればエラーを出さずに隠れる")]
-    public void CloseButton_WhenSaveSucceeds_HidesWithoutError()
+    /// <summary>
+    /// × で閉じたときに設定を保存できれば、エラーを出さずに隠れ、設定を変えたときだけ設定ファイルを作ることを検証する
+    /// </summary>
+    /// <param name="changed">閉じる前に設定を変えるか</param>
+    [Theory(
+        DisplayName = "× で閉じたとき設定を保存できればエラーを出さずに隠れ、設定を変えたときだけファイルを作る"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CloseButton_WhenSaveSucceeds_HidesWithoutError(bool changed)
     {
         using var temp = new TestTempFolder();
         var folder = Path.Combine(temp.Path, "settings");
@@ -135,11 +164,16 @@ public class AiChatDialogWindowTests
                 vm,
                 dialog =>
                 {
+                    if (changed)
+                    {
+                        vm.Connection.ClaudeCodeModel = "changed-model";
+                    }
+
                     dialog.Close();
 
                     dialog.IsVisible.Should().BeFalse();
                     dialogs.ErrorMessages.Should().BeEmpty();
-                    File.Exists(new AiSettingsStore(folder).SettingsPath).Should().BeTrue();
+                    File.Exists(new AiSettingsStore(folder).SettingsPath).Should().Be(changed);
                 }
             );
         });

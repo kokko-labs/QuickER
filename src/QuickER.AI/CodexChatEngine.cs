@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using QuickER.AI.Resources;
+using QuickER.Mcp;
 
 namespace QuickER.AI;
 
@@ -60,6 +61,18 @@ public sealed class CodexChatEngine : IErChatEngine
 
     /// <summary>ターン実行中フラグ（1=実行中・0=非実行。<see cref="TryCompleteTurn"/> と対で Interlocked 操作する）</summary>
     private int _turnInProgress;
+
+    /// <summary>
+    /// ターンの Id の控え（<see cref="_currentTurnId"/>・<see cref="_sendCount"/>・<see cref="_endedTurnIds"/>）の更新を、
+    /// 送信のスレッドと受信ループのスレッドの間で直列にするロック
+    /// </summary>
+    private readonly Lock _turnIdGate = new();
+
+    /// <summary>送信の回数（開始の応答が、いまの送信のものかを見分ける）</summary>
+    private int _sendCount;
+
+    /// <summary>終わったと分かっているターンの Id（遅れて届いた通知を、次のターンのものと取り違えない）</summary>
+    private readonly HashSet<string> _endedTurnIds = [];
 
     /// <summary>スレッドの作業フォルダ（初回のスレッド開始時に作る一時フォルダ。破棄時に消す）</summary>
     private string _workingDirectory = string.Empty;
@@ -389,7 +402,14 @@ public sealed class CodexChatEngine : IErChatEngine
         // interrupt を送ってしまう（失敗すれば App Server ごと止めて会話の文脈を捨てる）。
         // ここで消しておけば、その隙間の中断は InterruptAsync の入口で何もせず戻る
         // （中断は効かないが会話は壊れない。利用者はもう一度押せば、Id が入った後の中断として効く）
-        _currentTurnId = null;
+        int send;
+
+        lock (_turnIdGate)
+        {
+            send = ++_sendCount;
+            _currentTurnId = null;
+        }
+
         StatusChanged?.Invoke(this, Strings.Codex_Processing);
 
         try
@@ -397,14 +417,14 @@ public sealed class CodexChatEngine : IErChatEngine
             var turn = await _client
                 .StartTurnAsync(_currentThreadId, prompt, cancellationToken)
                 .ConfigureAwait(false);
-            _currentTurnId = turn.Id;
+            RecordStartedTurn(send, turn.Id);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // 利用者の中断（呼び出し元のトークン）は失敗ではないため、他のエンジン（ChatTurnEngine /
             // ClaudeCodeChatEngine）と同じく Success=false・Error=null へ畳む。トークンの立っていない取り消しは
             // 下の失敗へ落とす。送信失敗と並行して接続断などが先にターンを完了させていたら、二重に通知しない
-            if (TryCompleteTurn())
+            if (IsLatestSend(send) && TryCompleteTurn())
             {
                 TurnCompleted?.Invoke(this, new ErChatTurnResult(false, null));
             }
@@ -412,13 +432,69 @@ public sealed class CodexChatEngine : IErChatEngine
         catch (Exception ex)
         {
             // 送信失敗と並行して接続断などが先にターンを完了させていたら、二重に通知しない
-            if (TryCompleteTurn())
+            if (IsLatestSend(send) && TryCompleteTurn())
             {
                 TurnCompleted?.Invoke(
                     this,
                     new ErChatTurnResult(false, BuildTurnFailedMessage(ex.Message))
                 );
             }
+        }
+    }
+
+    /// <summary>いまの送信か（終わった後に次の送信が始まっていれば偽）</summary>
+    /// <param name="send">送信の番号</param>
+    private bool IsLatestSend(int send)
+    {
+        lock (_turnIdGate)
+        {
+            return _sendCount == send;
+        }
+    }
+
+    /// <summary>開始の応答が運んだターンの Id を控える</summary>
+    /// <remarks>
+    /// 応答は、そのターンの終わりや次の送信より後に戻ることがある。いまの送信のものでなければ、今の Id にはしない
+    /// （中断が前のターンへ飛ぶ）。もう終わったターンの Id は、終わったものとして控える。
+    /// </remarks>
+    /// <param name="send">応答を待っていた送信の番号</param>
+    /// <param name="turnId">始まったターンの Id</param>
+    private void RecordStartedTurn(int send, string turnId)
+    {
+        lock (_turnIdGate)
+        {
+            var isLatest = _sendCount == send;
+
+            if (isLatest)
+            {
+                _currentTurnId = turnId;
+            }
+
+            if (!isLatest || Volatile.Read(ref _turnInProgress) == 0)
+            {
+                _endedTurnIds.Add(turnId);
+            }
+        }
+    }
+
+    /// <summary>届いた通知が、終わったターンやほかのターンのものか</summary>
+    /// <remarks>
+    /// 失敗で終えたターンの完了や差分は、次の送信の後に届くことがある。Id を運ばない通知は見分けられないので、
+    /// 今のターンのものとして扱う。開始の応答の前（今の Id が無い）は、自分のターンの通知が応答より先に届き得るので、
+    /// 終わったと控えた Id だけを断る。
+    /// </remarks>
+    /// <param name="turnId">通知が運ぶターンの Id（無ければ null か空）</param>
+    private bool IsFromAnotherTurn(string? turnId)
+    {
+        if (string.IsNullOrEmpty(turnId))
+        {
+            return false;
+        }
+
+        lock (_turnIdGate)
+        {
+            return _endedTurnIds.Contains(turnId)
+                || (_currentTurnId is { } current && current != turnId);
         }
     }
 
@@ -434,8 +510,31 @@ public sealed class CodexChatEngine : IErChatEngine
     /// 中断失敗時の継続スレッド（強制停止）に分かれる。bool の「読んでから書く」では複数の発火点が
     /// 同時に勝って <see cref="TurnCompleted"/> が二重に届く窓が残るため、Interlocked の交換で
     /// 勝者を 1 つに絞る。ターンを完了させる全経路はこのメソッドを通ること。
+    /// 勝ったら、分かっているターンの Id を終わったものとして控える（<see cref="IsFromAnotherTurn"/> が読む）。
     /// </remarks>
-    private bool TryCompleteTurn() => Interlocked.Exchange(ref _turnInProgress, 0) == 1;
+    /// <param name="turnId">終わりを知らせた通知が運ぶターンの Id（通知でない・運ばないなら null か空）</param>
+    private bool TryCompleteTurn(string? turnId = null)
+    {
+        if (Interlocked.Exchange(ref _turnInProgress, 0) == 0)
+        {
+            return false;
+        }
+
+        lock (_turnIdGate)
+        {
+            if (!string.IsNullOrEmpty(turnId))
+            {
+                _endedTurnIds.Add(turnId);
+            }
+
+            if (_currentTurnId is { } current)
+            {
+                _endedTurnIds.Add(current);
+            }
+        }
+
+        return true;
+    }
 
     /// <inheritdoc />
     /// <remarks>
@@ -681,19 +780,25 @@ public sealed class CodexChatEngine : IErChatEngine
             )
         );
 
-    /// <summary>ストリーミング差分を UI スレッドで共通イベントへ変換する</summary>
-    private void OnAgentMessageDelta(object? sender, CodexAgentMessageDeltaNotification e) =>
-        AssistantDeltaReceived?.Invoke(this, e.Delta);
+    /// <summary>ストリーミング差分を UI スレッドで共通イベントへ変換する（ほかのターンの差分は、次の回答に混ざるので捨てる）</summary>
+    private void OnAgentMessageDelta(object? sender, CodexAgentMessageDeltaNotification e)
+    {
+        if (!IsFromAnotherTurn(e.TurnId))
+        {
+            AssistantDeltaReceived?.Invoke(this, e.Delta);
+        }
+    }
 
     /// <summary>ターン完了通知を共通イベントへ変換する</summary>
     /// <remarks>
     /// エンジンが開始したターン（実行中フラグが立っているもの）の完了だけを通知する。
     /// 完了の権利を勝ち取れなかった通知（強制停止・接続断が先に完了させたターンの turn/completed）を
     /// 転送すると <see cref="TurnCompleted"/> が二重に届くため破棄する。
+    /// 前のターンの遅れた完了も破棄する（通すと、次のターンが始まったばかりで終わる）。
     /// </remarks>
     private void OnTurnCompleted(object? sender, CodexTurnCompletedNotification e)
     {
-        if (!TryCompleteTurn())
+        if (IsFromAnotherTurn(e.Turn.Id) || !TryCompleteTurn(e.Turn.Id))
         {
             return;
         }
@@ -877,6 +982,10 @@ public sealed class CodexChatEngine : IErChatEngine
     }
 
     /// <summary>error 通知を抽出してステータス・ターン失敗へ反映する</summary>
+    /// <remarks>
+    /// <c>willRetry</c> が真の通知は、App Server が自分でやり直してターンを続ける知らせなので、ステータスにだけ出す。
+    /// 失敗で終えると、続きの応答が宙に浮き、中断も届かなくなる。ほかのターンの通知も、今のターンを終わらせない。
+    /// </remarks>
     private void OnNotificationReceived(object? sender, CodexJsonRpcNotification e)
     {
         if (e.Method != "error")
@@ -885,17 +994,24 @@ public sealed class CodexChatEngine : IErChatEngine
         }
 
         string? reported = null;
+        string? turnId = null;
+        var willRetry = false;
 
-        if (
-            e.Params is JsonElement paramsElement
-            && paramsElement.TryGetProperty("error", out var errorElement)
-            && errorElement.TryGetProperty("message", out var msgElement)
-        )
+        if (e.Params is JsonElement paramsElement)
         {
-            reported = msgElement.GetString();
+            if (
+                paramsElement.TryGetProperty("error", out var errorElement)
+                && errorElement.TryGetProperty("message", out var msgElement)
+            )
+            {
+                reported = msgElement.GetString();
+            }
+
+            turnId = ToolArguments.GetString(paramsElement, "turnId");
+            willRetry = ToolArguments.GetBool(paramsElement, "willRetry") == true;
         }
 
-        if (TryCompleteTurn())
+        if (!willRetry && !IsFromAnotherTurn(turnId) && TryCompleteTurn(turnId))
         {
             // ターン中の失敗は、ほかのターン失敗と同じく要約に報告文を添える（報告文が無ければ要約だけ）
             TurnCompleted?.Invoke(

@@ -23,6 +23,7 @@ internal static partial class ChatEngineContractRows
                 .. Disposal(),
                 .. Ready(),
                 .. Conversation(),
+                .. Late(),
             ]
         );
 
