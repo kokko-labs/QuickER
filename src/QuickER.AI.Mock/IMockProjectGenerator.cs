@@ -129,7 +129,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
 
     /// <summary>
     /// API キーエンジンのファクトリ（プロファイル・ツールホスト受け取り）。API キー実行器の構築に必要で、
-    /// モデル・キー・エンドポイントは呼び出し側（VM）の閉包に閉じ込める（生成時点の Connection 状態で解決）
+    /// モデル・キー・エンドポイントは呼び出し側（VM）が、生成を始めた時の接続先の写しから組み立てる
     /// </summary>
     private readonly Func<ErChatProfile, IErDiagramToolHost, IErChatEngine>? _apiKeyEngineFactory;
 
@@ -141,7 +141,7 @@ public sealed class MockProjectGenerator : IMockProjectGenerator
     /// <param name="records">生成の記録の置き場所</param>
     /// <param name="apiKeyEngineFactory">
     /// API キー実行器が使うエンジンファクトリ（VM の apiKeyEngineFactory と同型）。省略時は API キーバックエンドが選べない
-    /// （Claude Code / Codex のみ）。VM は生成時点の Connection 状態を閉じ込めた閉包を渡す
+    /// （Claude Code / Codex のみ）。VM は、生成を始めた時の接続先の写しで組み立てるファクトリを渡す
     /// </param>
     public MockProjectGenerator(
         DatabaseProviderRegistry providers,

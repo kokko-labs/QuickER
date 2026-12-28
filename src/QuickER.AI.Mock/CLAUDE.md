@@ -16,6 +16,7 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 ### ターン・ダイアログ・プレビューの状態
 - **初回ターンは成功で終わったときだけ済みにする**：失敗を済みにすると開始プロンプトが届かず、次の再開が「変更なし」になる。→ `src/QuickER.AI.Mock/CLAUDE.md`「初回ターン」
 - **モック生成のダイアログは、ターン中に接続方式とモックフォルダを変えず、作ったエンジンをちょうど 1 回破棄し、生成の可否と無効の理由を食い違わせず、押せない手は本体も同じ判定で断る**：変えるとセッションを切り離して完了が届かずダイアログが固まり、破棄が漏れると常駐の子プロセスが残り、本体が断らないと使えないフォルダへ mock.json を作る。→ `src/QuickER.AI.Mock/CLAUDE.md`「ダイアログの状態の不変条件」
+- **モックプロジェクトの生成は、始めたときの接続先の写しで最後まで送り、API キー接続の設定は会話のターンの実行中だけ編集不可にする**：画面の設定を毎ターン読むと、生成の途中で変えたキーやモデルで残りを送る。→ `src/QuickER.AI.Mock/CLAUDE.md`「生成の接続先と、ターン中の接続の設定」
 - **モックのプレビューは遷移をフォルダ直下の html に限り、サブリソースを既定拒否し、ダウンロードを取り消す**：AI の HTML が外部へ通信・ファイルを置く。→ `src/QuickER.AI.Mock/CLAUDE.md`「プレビュー」
 
 ### 生成したプロジェクトとビルド
@@ -228,6 +229,14 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
   - 状態 × 手の種類は、原理的に起こり得ない 4 組（受け入れ）を除いて、全部を行が触る。
   - 生成中のモックフォルダの変更は断らず、生成は開始時のフォルダで進んで完了が届く（特性の固定。行 `generate-run-set-folder-keeps-start-folder-and-completes`）。× で隠しても実行中のターン・生成は止めない（行 `persist-save-and-hide-keeps-running-work-*`）。
 - 表の組は記録するダイアログ・偽のファイルダイアログ・偽の生成器・4 つの接続方式の偽のエンジンを必ず渡す（省くと失敗の経路で実の MessageBox が出て止まり、PATH の claude / dotnet や実の CLI のプロセスへ行く）。行の終わりに実行中を解き、全エンジンを破棄する。
+
+### 生成の接続先と、ターン中の接続の設定
+
+- モックプロジェクトの生成は、始めたときの接続先（プロバイダー・モデル・キー・エンドポイント）を写し（`_generationConnection`）、最後までその写しで送る。エンジンが作られるのは確認とスキャフォールドの後なので、始めたときに写しておく。
+  - 会話のファクトリは毎ターン画面の設定を読むので、生成へ渡さない。写しが無いのにエンジンを作ろうとしたら、画面の設定へ落とさずに失敗させる。
+  - 生成中も接続の設定は編集でき、変えた設定は次の生成から使う。
+- 会話のターンの実行中は、API キーのタブの中の設定を編集不可にする（`CanEditConnectionSettings`）。会話は次の往復からすぐ新しい設定で送るので、1 つの応答の途中で送り先が変わる。
+- ガード：`MockDialogTests`（行 `connection-generation-*`＝生成を止める所 × 変える欄の全部の組・`connection-next-generation-*`・`connection-factory-refuses-outside-generation`・`connection-settings-locked-during-turn`）・`MockDialogConnectionPanelTests.ApiKeyPanel_DisabledDuringTurn_AndReenabledAfter`（実の XAML の束縛）・`Ai/MockDialog`。mutation 実証済み。
 
 ### ForceClose
 

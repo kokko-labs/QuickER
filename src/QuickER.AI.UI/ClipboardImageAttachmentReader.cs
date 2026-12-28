@@ -67,19 +67,21 @@ public static class ClipboardImageAttachmentReader
     /// </summary>
     /// <remarks>
     /// コードビハインドから呼ぶ入り口。取り出した PNG は <see cref="CreateFromPngBytes"/> へ渡す。
-    /// 読み取れなかったときも null を返す（理由は <see cref="TryGetClipboardPng(Func{bool}, Func{BitmapSource?})"/>）。
+    /// 読み取れなかったときも null を返す（理由は <see cref="TryGetClipboardPng(Func{bool}, Func{bool}, Func{BitmapSource?})"/>）。
     /// </remarks>
     public static byte[]? TryGetClipboardPng() =>
-        TryGetClipboardPng(Clipboard.ContainsImage, Clipboard.GetImage);
+        TryGetClipboardPng(Clipboard.ContainsText, Clipboard.ContainsImage, Clipboard.GetImage);
 
     /// <summary>
-    /// クリップボードの読み取り手段を受け取り、画像があれば PNG バイト列を返す（無い・読み取れなければ null）
+    /// クリップボードの読み取り手段を受け取り、画像だけがあれば PNG バイト列を返す（文字がある・画像が無い・読み取れなければ null）
     /// </summary>
+    /// <param name="containsText">クリップボードに文字があるかを問う手段</param>
     /// <param name="containsImage">クリップボードに画像があるかを問う手段</param>
     /// <param name="getImage">クリップボードの画像を取り出す手段</param>
     /// <remarks>
     /// <para>
     /// 呼び手は Ctrl+V のキーハンドラで、null なら既定のテキスト貼り付けに委ねる。
+    /// 文字と画像の両方があるときは文字を優先する（表などのコピーは、文字と一緒に見た目の画像も置く）。
     /// 読み取りの失敗を例外のまま返すとキーハンドラから抜けてアプリが落ちるため、次の失敗は「画像なし」として扱う。
     /// </para>
     /// <list type="bullet">
@@ -91,13 +93,14 @@ public static class ClipboardImageAttachmentReader
     /// <para>それ以外の例外（メモリ不足など）は黙らせない。</para>
     /// </remarks>
     internal static byte[]? TryGetClipboardPng(
+        Func<bool> containsText,
         Func<bool> containsImage,
         Func<BitmapSource?> getImage
     )
     {
         try
         {
-            if (!containsImage())
+            if (containsText() || !containsImage())
             {
                 return null;
             }

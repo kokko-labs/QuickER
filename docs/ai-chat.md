@@ -33,6 +33,7 @@ The API Key tab offers three providers of its own, which brings the total to six
 Select a provider and model, then enter the API key.
 When you enable the "Save" checkbox (for the API key), the key is **encrypted with Windows DPAPI (CurrentUser scope)** and stored under your user profile, and it is filled in automatically the next time you start (it is never stored in plain text).
 The key is saved when you leave the key field, switch the provider, or close the window, not on every keystroke.
+Clearing "Save" deletes the saved key of the provider selected at that moment only, and the keys of the other providers stay.
 DPAPI CurrentUser protection is tied to your Windows user account, so how well the key is protected depends on that account staying secure.
 
 Under "Local LLM" you give the endpoint URL of your server in the endpoint field, including the `/v1` part (the default is Ollama's `http://localhost:11434/v1`).
@@ -49,6 +50,8 @@ The provider and endpoint you chose are remembered and restored the next time yo
 
 Reuses the sign-in of an installed Codex CLI, so no API key is needed.
 Providers defined in `config.toml` are also shown as candidates.
+Leaving the model empty uses the model set in the Codex CLI's own configuration.
+An empty model is remembered too, so the field is still empty the next time you open the window.
 
 ### 3. Claude Code (the "Claude Code" tab)
 
@@ -67,8 +70,11 @@ Standard works on every plan, and your Copilot plan decides whether you can use 
 Leaving the model empty uses the CLI's default.
 
 The connection tab you used last is remembered and selected automatically the next time you start.
+When you close the window, only the connection settings you changed are saved.
+If you changed nothing, nothing is written, so no failure is shown even where the settings file cannot be written.
 The connection tabs are disabled while a response is in progress.
 Interrupt the response before switching.
+In AI mock generation, the settings inside the "API Key" tab cannot be changed either while a response is in progress.
 The tabs are also disabled while a new conversation is starting.
 
 ## What you can do
@@ -82,6 +88,8 @@ The tabs are also disabled while a new conversation is starting.
   A single response runs at most 50 rounds of tool calls, and a response that reaches the limit is stopped as a failure.
 - **Attachments**: attach files to pass existing design materials and the like as context.
   Each kind has its own size limit, and which kinds you can attach depends on the connection method (see the table under [Connection methods](#connection-methods)).
+  You can also attach a copied image by pasting it into the message box.
+  If what you copied has both text and an image, the text is pasted and the image is not attached.
   Attachments are cleared when a response completes.
   They stay when the response fails or is interrupted, so you can send them again as they are.
   If an attachment is the reason for the failure, for example because the model cannot read images, remove it before you send again.
@@ -168,6 +176,8 @@ The agent is told to build the solution by name (`dotnet build <project name>.sl
 With an API key, the model submits the files in a single deterministic pass (no self-correction, plus one fix round if the build fails), so it may fail more often.
 Either way, QuickER verifies the result with its own final `dotnet build`.
 An additional-instructions field lets you pass extra guidance for that implementation.
+A generation runs to the end with the connection settings it started with.
+Settings you change while it runs are used from the next generation.
 
 The figure shows the flow from generation to the final verification build.
 For the permissions and the confirmation when QuickER builds the code the AI wrote, see [Notes](#notes).

@@ -16,7 +16,7 @@ namespace QuickER.Tests.AI.UI;
 /// <item>API キーが読めない間（<see cref="ChatConnectionSettingsViewModel.IsSavedApiKeyUnreadable"/>）は、新しいキーが入力されるまで保存の関数を呼ばない（上書きも削除もしない）。</item>
 /// <item>API キー（保存の関数へ渡した値と VM の入力欄の値）は設定 JSON に入らない。</item>
 /// <item>エンドポイントの上書きの実効値は LocalLlm のときだけ持つ（VM のどのプロパティの変化の後も）。</item>
-/// <item>設定の保存（<see cref="SaveSettings"/> を通したもの）は、戻ったら JSON の該当セクションが VM と一致し、投げたら JSON を変えない。</item>
+/// <item>設定の保存（<see cref="SaveSettings"/> を通したもの）は、戻ったら、読み込み（か最後に戻った保存）から画面の値が変わった欄だけが JSON で画面と一致し、変わっていない欄は保存の直前の JSON のまま残る。投げたら JSON を変えない。</item>
 /// </list>
 /// </remarks>
 internal sealed class ConnectionSettingsHarness : IDisposable
@@ -24,6 +24,12 @@ internal sealed class ConnectionSettingsHarness : IDisposable
     private readonly TestTempFolder _folder = new();
     private readonly List<string> _violations = [];
     private readonly List<(ChatConnectionSettingsViewModel Vm, AiDialogKind Kind)> _vms = [];
+
+    /// <summary>VM ごとの、読み込み（か最後に戻った保存）の時点の画面の値（欄の場所 → 値。読み込む前の VM は無い）</summary>
+    private readonly Dictionary<
+        ChatConnectionSettingsViewModel,
+        Dictionary<string, string>
+    > _savedScreens = [];
 
     /// <summary>設定ストアのフォルダ（一時フォルダの下の settings。作るのは保存の時）</summary>
     public string Folder => Path.Combine(_folder.Path, "settings");
@@ -61,6 +67,7 @@ internal sealed class ConnectionSettingsHarness : IDisposable
                 // 読めないキーを、新しいキーの入力が無いまま上書き・削除しない（新しいキーを入れた上書きは正しい）
                 if (
                     created?.IsSavedApiKeyUnreadable == true
+                    && slot == SlotOf(created.ApiProvider)
                     && string.IsNullOrEmpty(created.ApiKey)
                 )
                 {
@@ -79,6 +86,9 @@ internal sealed class ConnectionSettingsHarness : IDisposable
         return vm;
     }
 
+    /// <summary>接続先のキーの保存名（読めない印は今の接続先のものなので、渡った保存名と比べる）</summary>
+    private static string SlotOf(AiProvider provider) => $"{provider}ApiKey";
+
     /// <summary>VM の PropertyChanged の名前を記録する</summary>
     public static List<string> RecordChanges(ChatConnectionSettingsViewModel vm)
     {
@@ -87,12 +97,44 @@ internal sealed class ConnectionSettingsHarness : IDisposable
         return changed;
     }
 
+    /// <summary>設定を読み込む（不変条件 4 が比べる、変える前の画面の値を控える）</summary>
+    /// <param name="vm">読み込む VM（<see cref="Create"/> で作ったもの）</param>
+    public void LoadSettings(ChatConnectionSettingsViewModel vm)
+    {
+        vm.LoadSettings();
+        var screen = ScreenOf(vm);
+
+        // 読み込みは接続方式を選ばず、親が表示の時に InitialBackend を選ぶ。その選択は利用者の変更ではない
+        foreach (
+            var field in FieldsOf(vm)
+                .Where(field => field.Path.EndsWith(".LastBackend", StringComparison.Ordinal))
+        )
+        {
+            screen[field.Path] = vm.InitialBackend.ToString();
+        }
+
+        _savedScreens[vm] = screen;
+    }
+
+    /// <summary>VM の画面が持つ設定の欄</summary>
+    private IEnumerable<SettingsField> FieldsOf(ChatConnectionSettingsViewModel vm)
+    {
+        var kind = _vms.Single(entry => ReferenceEquals(entry.Vm, vm)).Kind;
+        return ConnectionSettingsRows.SettingsFields.Where(field =>
+            field.IsShared || field.Kind == kind
+        );
+    }
+
+    /// <summary>画面の値（欄の場所 → 前後の空白を除いた値）</summary>
+    private Dictionary<string, string> ScreenOf(ChatConnectionSettingsViewModel vm) =>
+        FieldsOf(vm).ToDictionary(field => field.Path, field => field.Get(vm).Trim());
+
     /// <summary>設定を保存する（不変条件 4 を確かめる。投げた例外はそのまま投げ直す）</summary>
     /// <param name="vm">保存する VM（<see cref="Create"/> で作ったもの）</param>
     public void SaveSettings(ChatConnectionSettingsViewModel vm)
     {
-        var kind = _vms.Single(entry => ReferenceEquals(entry.Vm, vm)).Kind;
         var (beforeReadable, before) = ReadSettingsBytes();
+        var fileBefore = Store().Load();
 
         try
         {
@@ -119,16 +161,33 @@ internal sealed class ConnectionSettingsHarness : IDisposable
             throw;
         }
 
-        var ui = Store().Load().UiFor(kind);
+        var fileAfter = Store().Load();
+        var screen = ScreenOf(vm);
+        var saved = _savedScreens.GetValueOrDefault(vm);
 
-        if (
-            ui.LastBackend != vm.SelectedBackend.ToString()
-            || ui.ApiProvider != vm.ApiProvider.ToString()
-        )
+        // 読み込む前の VM は、何を変えたか分からないので、どの欄も変えていないものとして比べる
+        bool IsChanged(string path) => saved is not null && saved[path] != screen[path];
+
+        foreach (var field in FieldsOf(vm))
         {
-            _violations.Add(
-                $"不変条件 4：戻った設定の保存の後の JSON（{ui.LastBackend}・{ui.ApiProvider}）が VM（{vm.SelectedBackend}・{vm.ApiProvider}）と違う"
-            );
+            var changed =
+                IsChanged(field.Path) || (field.WrittenWith is { } pair && IsChanged(pair));
+            var expected = changed ? screen[field.Path] : field.Read(fileBefore);
+            var actual = field.Read(fileAfter);
+
+            if (actual != expected)
+            {
+                _violations.Add(
+                    changed
+                        ? $"不変条件 4：変えた欄 {field.Path} が画面の値 {expected} でなく {actual} で残った"
+                        : $"不変条件 4：変えていない欄 {field.Path} を、保存の直前の値 {expected} から {actual} へ書き換えた"
+                );
+            }
+        }
+
+        if (saved is not null)
+        {
+            _savedScreens[vm] = screen;
         }
     }
 

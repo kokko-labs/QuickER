@@ -75,7 +75,7 @@ internal static partial class ConnectionSettingsRows
                 {
                     h.ApiKeyLoader = _ => SavedApiKey.Unreadable;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.Initialize();
 
                     vm.IsSavedApiKeyUnreadable.Should().BeTrue();
@@ -105,9 +105,9 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     h.ApiKeyLoader = _ => null;
+                    h.Store().Save(new AiSettings());
                     var vm = h.Create();
-                    vm.LoadSettings();
-                    h.SaveSettings(vm);
+                    h.LoadSettings(vm);
                     var before = File.ReadAllText(h.SettingsPath);
                     vm.ClaudeCodeModel = "my-model";
 

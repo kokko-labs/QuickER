@@ -109,6 +109,7 @@ public class ClipboardImageAttachmentReaderTests
     public void TryGetClipboardPng_ContainsImageThrows_ReturnsNull(Exception exception)
     {
         var png = ClipboardImageAttachmentReader.TryGetClipboardPng(
+            () => false,
             () => throw exception,
             () => SmallBitmap()
         );
@@ -122,6 +123,7 @@ public class ClipboardImageAttachmentReaderTests
     public void TryGetClipboardPng_GetImageThrows_ReturnsNull(Exception exception)
     {
         var png = ClipboardImageAttachmentReader.TryGetClipboardPng(
+            () => false,
             () => true,
             () => throw exception
         );
@@ -135,6 +137,7 @@ public class ClipboardImageAttachmentReaderTests
     {
         var act = () =>
             ClipboardImageAttachmentReader.TryGetClipboardPng(
+                () => false,
                 () => true,
                 () => throw new InvalidOperationException("bug")
             );
@@ -142,27 +145,43 @@ public class ClipboardImageAttachmentReaderTests
         act.Should().Throw<InvalidOperationException>();
     }
 
-    /// <summary>画像が無い・取り出しが null のときは null を返すことを検証する</summary>
-    [Fact(DisplayName = "画像が無ければ null を返す")]
-    public void TryGetClipboardPng_NoImage_ReturnsNull()
+    /// <summary>クリップボードの中身（文字 × 画像）と、添付する画像があるか</summary>
+    private static readonly IReadOnlyDictionary<
+        string,
+        (Func<bool> Text, Func<bool> HasImage, Func<BitmapSource?> Image, bool Attaches)
+    > Contents = new Dictionary<string, (Func<bool>, Func<bool>, Func<BitmapSource?>, bool)>
     {
-        ClipboardImageAttachmentReader
-            .TryGetClipboardPng(() => false, () => SmallBitmap())
-            .Should()
-            .BeNull();
-        ClipboardImageAttachmentReader.TryGetClipboardPng(() => true, () => null).Should().BeNull();
-    }
-
-    /// <summary>画像があれば PNG バイト列を返すことを検証する（正常系）</summary>
-    [Fact(DisplayName = "画像があれば PNG バイト列を返す")]
-    public void TryGetClipboardPng_Image_ReturnsPngBytes()
-    {
-        var png = ClipboardImageAttachmentReader.TryGetClipboardPng(
+        ["clipboard-empty"] = (() => false, () => false, () => null, false),
+        ["clipboard-text-only"] = (() => true, () => false, () => null, false),
+        ["clipboard-image-only"] = (() => false, () => true, SmallBitmap, true),
+        ["clipboard-image-not-retrievable"] = (() => false, () => true, () => null, false),
+        ["clipboard-text-and-image"] = (() => true, () => true, SmallBitmap, false),
+        ["clipboard-text-query-fails"] = (
+            () => throw new COMException("CLIPBRD_E_CANT_OPEN", unchecked((int)0x800401D0)),
             () => true,
-            () => SmallBitmap()
-        );
+            SmallBitmap,
+            false
+        ),
+    };
 
-        png.Should().NotBeNull();
-        png!.Take(8).Should().Equal(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
+    private const string TextWins = "文字があるか分からない・あるときは、文字の貼り付けに任せる";
+
+    public static TheoryData<string> ContentIds() => [.. Contents.Keys];
+
+    /// <summary>画像だけがあるときに限り、PNG バイト列を返すことを検証する</summary>
+    [Theory(DisplayName = "画像だけがあるときに限り添付し、文字があれば文字の貼り付けに任せる")]
+    [MemberData(nameof(ContentIds))]
+    public void TryGetClipboardPng_ByContents(string id)
+    {
+        var (text, hasImage, image, attaches) = Contents[id];
+
+        var png = ClipboardImageAttachmentReader.TryGetClipboardPng(text, hasImage, image);
+
+        (png is not null).Should().Be(attaches, TextWins);
+
+        if (attaches)
+        {
+            png!.Take(8).Should().Equal(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A);
+        }
     }
 }

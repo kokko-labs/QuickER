@@ -25,7 +25,7 @@ internal static partial class ConnectionSettingsRows
 
                     h.CodexConfig = () => config;
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.SelectedBackend = ErChatBackendKind.ClaudeCode;
                     vm.CodexModelProvider = "ollama-launch";
                     vm.CodexModel = "gemma4:31b-cloud";
@@ -34,7 +34,7 @@ internal static partial class ConnectionSettingsRows
 
                     // 同じファイル名・フォルダで別インスタンスへ読み戻す
                     var restored = h.Create();
-                    restored.LoadSettings();
+                    h.LoadSettings(restored);
 
                     restored.InitialBackend.Should().Be(ErChatBackendKind.ClaudeCode);
                     restored.CodexModelProvider.Should().Be("ollama-launch");
@@ -49,7 +49,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.ApiProvider = AiProvider.LocalLlm;
                     vm.EndpointOverride = "  http://127.0.0.1:1234/v1  ";
 
@@ -69,13 +69,13 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
                     vm.ApiProvider = AiProvider.LocalLlm;
                     vm.EndpointOverride = "http://127.0.0.1:1234/v1";
                     h.SaveSettings(vm);
 
                     var restored = h.Create();
-                    restored.LoadSettings();
+                    h.LoadSettings(restored);
 
                     restored.ApiProvider.Should().Be(AiProvider.LocalLlm);
                     restored.EndpointOverride.Should().Be("http://127.0.0.1:1234/v1");
@@ -94,7 +94,7 @@ internal static partial class ConnectionSettingsRows
                     h.Store().Save(seeded);
 
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.ApiProvider.Should().Be(AiProvider.LocalLlm);
                     vm.EndpointOverride.Should().Be(LocalLlmDefaults.Endpoint);
@@ -136,7 +136,7 @@ internal static partial class ConnectionSettingsRows
                     );
 
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     vm.InitialBackend.Should().Be(ErChatBackendKind.ClaudeCode);
                     vm.ApiProvider.Should().Be(AiProvider.OpenAI);
@@ -151,23 +151,23 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var chat = h.Create(AiDialogKind.AiChat);
-                    chat.LoadSettings();
+                    h.LoadSettings(chat);
                     chat.ApiProvider = AiProvider.LocalLlm;
                     chat.EndpointOverride = "http://127.0.0.1:1234/v1";
                     h.SaveSettings(chat);
 
                     var mock = h.Create(AiDialogKind.MockGeneration);
-                    mock.LoadSettings();
+                    h.LoadSettings(mock);
                     mock.ApiProvider = AiProvider.Claude;
                     h.SaveSettings(mock);
 
                     var restoredChat = h.Create(AiDialogKind.AiChat);
-                    restoredChat.LoadSettings();
+                    h.LoadSettings(restoredChat);
                     restoredChat.ApiProvider.Should().Be(AiProvider.LocalLlm);
                     restoredChat.EndpointOverride.Should().Be("http://127.0.0.1:1234/v1");
 
                     var restoredMock = h.Create(AiDialogKind.MockGeneration);
-                    restoredMock.LoadSettings();
+                    h.LoadSettings(restoredMock);
                     restoredMock.ApiProvider.Should().Be(AiProvider.Claude);
                     restoredMock.EndpointOverride.Should().BeEmpty();
                 }
@@ -179,7 +179,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var fresh = h.Create();
-                    fresh.LoadSettings();
+                    h.LoadSettings(fresh);
                     fresh.ShowAssistantMarkdown.Should().BeTrue("設定ファイルが無いときの既定");
 
                     // この機能より前の設定ファイル（UI 状態のセクションにキーが無い）を置く
@@ -190,13 +190,13 @@ internal static partial class ConnectionSettingsRows
                     );
 
                     var chat = h.Create(AiDialogKind.AiChat);
-                    chat.LoadSettings();
+                    h.LoadSettings(chat);
                     chat.InitialBackend.Should()
                         .Be(ErChatBackendKind.Codex, "置いた設定ファイルが読まれている");
                     chat.ShowAssistantMarkdown.Should().BeTrue();
 
                     var mock = h.Create(AiDialogKind.MockGeneration);
-                    mock.LoadSettings();
+                    h.LoadSettings(mock);
                     mock.ShowAssistantMarkdown.Should().BeTrue();
                 }
             ),
@@ -207,21 +207,21 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var chat = h.Create(AiDialogKind.AiChat);
-                    chat.LoadSettings();
+                    h.LoadSettings(chat);
                     chat.ShowAssistantMarkdown = false;
                     h.SaveSettings(chat);
 
                     var mock = h.Create(AiDialogKind.MockGeneration);
-                    mock.LoadSettings();
+                    h.LoadSettings(mock);
                     mock.ShowAssistantMarkdown.Should().BeTrue("chat の選択は mock へ波及しない");
                     h.SaveSettings(mock);
 
                     var restoredChat = h.Create(AiDialogKind.AiChat);
-                    restoredChat.LoadSettings();
+                    h.LoadSettings(restoredChat);
                     restoredChat.ShowAssistantMarkdown.Should().BeFalse();
 
                     var restoredMock = h.Create(AiDialogKind.MockGeneration);
-                    restoredMock.LoadSettings();
+                    h.LoadSettings(restoredMock);
                     restoredMock.ShowAssistantMarkdown.Should().BeTrue();
                 }
             ),
@@ -232,13 +232,14 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
+                    h.LoadSettings(vm);
                     vm.ApiProvider = AiProvider.LocalLlm;
                     vm.ApiModel = "qwen3.6:35b";
                     vm.RecordSuccessfulModel();
                     h.SaveSettings(vm);
 
                     var restored = h.Create();
-                    restored.LoadSettings();
+                    h.LoadSettings(restored);
 
                     restored.ApiProvider.Should().Be(AiProvider.LocalLlm);
                     restored.ApiModel.Should().Be("qwen3.6:35b");
@@ -252,7 +253,7 @@ internal static partial class ConnectionSettingsRows
                 {
                     // chat 側: 共有履歴へ記録し、接続タブ（ClaudeCode）を保存する
                     var chat = h.Create(AiDialogKind.AiChat);
-                    chat.LoadSettings();
+                    h.LoadSettings(chat);
                     chat.ApiProvider = AiProvider.LocalLlm;
                     chat.ApiModel = "shared-model";
                     chat.RecordSuccessfulModel();
@@ -261,7 +262,7 @@ internal static partial class ConnectionSettingsRows
 
                     // mock 側: 同じファイルの ApiModelHistory セクションを共有して履歴が見える
                     var mock = h.Create(AiDialogKind.MockGeneration);
-                    mock.LoadSettings();
+                    h.LoadSettings(mock);
                     mock.ApiProvider = AiProvider.LocalLlm;
                     CandidateNames(mock).Should().Contain("shared-model");
 
@@ -270,11 +271,11 @@ internal static partial class ConnectionSettingsRows
                     h.SaveSettings(mock);
 
                     var restoredChat = h.Create(AiDialogKind.AiChat);
-                    restoredChat.LoadSettings();
+                    h.LoadSettings(restoredChat);
                     restoredChat.InitialBackend.Should().Be(ErChatBackendKind.ClaudeCode);
 
                     var restoredMock = h.Create(AiDialogKind.MockGeneration);
-                    restoredMock.LoadSettings();
+                    h.LoadSettings(restoredMock);
                     restoredMock.InitialBackend.Should().Be(ErChatBackendKind.Codex);
                 }
             ),
@@ -306,7 +307,7 @@ internal static partial class ConnectionSettingsRows
                     // 元のテストは config.toml の指定なし（既定の空）で作り直す
                     h.CodexConfig = () => new CodexConfigToml();
                     var restoredMock = h.Create(AiDialogKind.MockGeneration);
-                    restoredMock.LoadSettings();
+                    h.LoadSettings(restoredMock);
                     restoredMock.InitialBackend.Should().Be(ErChatBackendKind.ClaudeCode);
                 }
             ),

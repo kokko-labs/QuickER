@@ -84,6 +84,14 @@ internal sealed class ApiKeyChatEngineAdapter : ChatEngineAdapter
                 false,
                 "src/QuickER.AI/ChatTurnEngine.cs（読まない：CLI を起動せず、作業フォルダを持たない）"
             ),
+            [ChatEngineCapability.ReportsRetry] = new(
+                false,
+                "src/QuickER.AI/ChatTurnEngine.cs IChatTurnDriver.RunAsync（ドライバが途中で知らせる口は差分の onTextDelta だけで、つなぎ直しの知らせを渡す口が無い）"
+            ),
+            [ChatEngineCapability.LateTurnSignals] = new(
+                false,
+                "src/QuickER.AI/ChatTurnEngine.cs SendAsync（RunAgenticLoopAsync の戻りでターンを終える。終わりも差分も 1 回の呼び出しの中で届く）"
+            ),
         };
 
     /// <inheritdoc/>
@@ -166,6 +174,12 @@ internal sealed class ApiKeyChatEngineAdapter : ChatEngineAdapter
                 cancellationToken
             );
 
+        public override void RaiseLateTurnEnd() =>
+            throw new NotSupportedException("ターンは 1 回の送信の戻りで終わる");
+
+        public override void RaiseLateDelta(string text) =>
+            throw new NotSupportedException("差分は 1 回の送信の中だけで届く");
+
         protected override Task OpenConversationAsync(CancellationToken cancellationToken) =>
             _engine.StartConversationAsync(cancellationToken);
 
@@ -192,9 +206,12 @@ internal sealed class ApiKeyChatEngineAdapter : ChatEngineAdapter
     /// 差分はその応答の中で 1 手ずつ <c>onTextDelta</c> へ流す。ツールの呼び出しは続く限り 1 つの応答にまとめ、
     /// その後の手は次の応答に置く。最後の応答で終わり方を演じる。
     /// </remarks>
-    private sealed class ScriptedTurnDriver(Rig rig) : IChatTurnDriver
+    private sealed class ScriptedTurnDriver(Rig rig) : IChatTurnDriver, IChatStepPlayer
     {
         private readonly Queue<IReadOnlyList<ChatStep>> _responses = new();
+
+        /// <summary>読み込み中の応答の手</summary>
+        private List<ChatStep> _loading = [];
         private ChatTurnEnding _ending = new ChatTurnEnding.Success();
         private CancellationTokenSource? _caller;
         private bool _firstCallOfTurn;
@@ -216,29 +233,39 @@ internal sealed class ApiKeyChatEngineAdapter : ChatEngineAdapter
         public void Load(ChatTurnScript script, CancellationTokenSource caller)
         {
             _responses.Clear();
-            var current = new List<ChatStep>();
+            _loading = [];
 
             foreach (var step in script.Steps)
             {
-                if (step is not ChatStep.ToolCall && current.OfType<ChatStep.ToolCall>().Any())
-                {
-                    _responses.Enqueue(current);
-                    current = [];
-                }
-
-                current.Add(step);
+                step.PlayOn(this);
             }
 
-            if (current.OfType<ChatStep.ToolCall>().Any())
-            {
-                _responses.Enqueue(current);
-                current = [];
-            }
-
-            _responses.Enqueue(current);
+            CloseResponseWithToolCalls();
+            _responses.Enqueue(_loading);
             _ending = script.Ending;
             _caller = caller;
             _firstCallOfTurn = true;
+        }
+
+        void IChatStepPlayer.Play(ChatStep.Delta step)
+        {
+            CloseResponseWithToolCalls();
+            _loading.Add(step);
+        }
+
+        void IChatStepPlayer.Play(ChatStep.ToolCall step) => _loading.Add(step);
+
+        void IChatStepPlayer.Play(ChatStep.RetryNotice step) =>
+            throw new NotSupportedException("ドライバはつなぎ直しの知らせを渡す口を持たない");
+
+        /// <summary>読み込み中の応答がツールを呼び出していれば、そこで応答を閉じて次の応答を始める</summary>
+        private void CloseResponseWithToolCalls()
+        {
+            if (_loading.OfType<ChatStep.ToolCall>().Any())
+            {
+                _responses.Enqueue(_loading);
+                _loading = [];
+            }
         }
 
         public async Task<ChatAssistantTurn> RunAsync(

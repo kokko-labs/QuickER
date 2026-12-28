@@ -656,7 +656,93 @@ public partial class MainViewModel : IDiagramTransferHost
         MarkClean();
     }
 
-    /// <summary>現在のダイアグラムと UI 表示状態・文書メタを自動保存ファイルへ書き出す</summary>
+    /// <summary>
+    /// 設定ファイルと食い違っていない表示の設定（起動時の復元の直後か、最後に保存できたときの値。復元の前は null）
+    /// </summary>
+    /// <remarks>保存は、この値から変わった欄だけを書く。範囲へ収めるなど、画面へ当てた後の値を持つ。</remarks>
+    private ViewSettings? _savedViewSettings;
+
+    /// <summary>設定ファイルへ書く表示の設定の、画面の値の写し</summary>
+    private sealed record ViewSettings(
+        bool ShowColumnDescriptions,
+        bool ShowNullability,
+        bool IsCompactView,
+        bool IsToolboxVisible,
+        bool IsPropertyPanelVisible,
+        ToolboxTab ToolboxTab,
+        double ToolboxWidth,
+        double PropertyPanelWidth
+    );
+
+    /// <summary>画面の表示の設定を写す</summary>
+    private ViewSettings CaptureViewSettings() =>
+        new(
+            ShowColumnDescriptionsInDiagram,
+            ShowNullabilityInDiagram,
+            IsCompactViewInDiagram,
+            IsToolboxVisible,
+            IsPropertyPanelVisible,
+            ToolboxTab,
+            ToolboxWidth,
+            PropertyPanelWidth
+        );
+
+    /// <summary>利用者が変えた表示の設定だけを、読み直した設定へ写す</summary>
+    /// <remarks>
+    /// 設定ファイルはほかの QuickER のプロセスも書く。画面の値を全部書くと、読めなかったときの既定値や
+    /// 開いた時点の古い値で、触っていない欄を上書きする。
+    /// </remarks>
+    /// <param name="settings">読み直した設定</param>
+    /// <param name="view">いまの画面の値</param>
+    /// <param name="saved">設定ファイルと食い違っていない値</param>
+    private static void ApplyChangedViewSettings(
+        GuiAppSettings settings,
+        ViewSettings view,
+        ViewSettings saved
+    )
+    {
+        if (view.ShowColumnDescriptions != saved.ShowColumnDescriptions)
+        {
+            settings.DiagramView.ShowColumnDescriptions = view.ShowColumnDescriptions;
+        }
+
+        if (view.ShowNullability != saved.ShowNullability)
+        {
+            settings.DiagramView.ShowNullability = view.ShowNullability;
+        }
+
+        if (view.IsCompactView != saved.IsCompactView)
+        {
+            settings.DiagramView.IsCompactView = view.IsCompactView;
+        }
+
+        if (view.IsToolboxVisible != saved.IsToolboxVisible)
+        {
+            settings.Panels.IsToolboxVisible = view.IsToolboxVisible;
+        }
+
+        if (view.IsPropertyPanelVisible != saved.IsPropertyPanelVisible)
+        {
+            settings.Panels.IsPropertyPanelVisible = view.IsPropertyPanelVisible;
+        }
+
+        if (view.ToolboxTab != saved.ToolboxTab)
+        {
+            settings.Panels.ToolboxTab = ToolboxTabNames.ToName(view.ToolboxTab);
+        }
+
+        if (view.ToolboxWidth != saved.ToolboxWidth)
+        {
+            settings.Panels.ToolboxWidth = view.ToolboxWidth;
+        }
+
+        if (view.PropertyPanelWidth != saved.PropertyPanelWidth)
+        {
+            settings.Panels.PropertyPanelWidth = view.PropertyPanelWidth;
+        }
+    }
+
+    /// <summary>現在のダイアグラムと、変えた UI 表示状態・文書メタを自動保存ファイルへ書き出す</summary>
     public void AutoSave()
     {
         try
@@ -669,22 +755,17 @@ public partial class MainViewModel : IDiagramTransferHost
             var autoSaved = JsonStorageService.SaveAtomic(_autoSavePath, ToDocument());
 
             // UI 表示状態・文書メタは GUI 全体設定の各セクション。他のセクション（言語など）を消さないよう
-            // Load → 該当セクションのみ差し替え → Save の read-modify-write で書き込む
+            // Load → 該当する欄だけ変更 → Save の read-modify-write で書き込む
             var settings = _guiSettingsStore.Load();
-            settings.DiagramView = new DiagramViewSettings
+            var view = CaptureViewSettings();
+
+            // 復元の前は、何を変えたか分からないので表示の設定は書かない
+            if (_savedViewSettings is { } saved)
             {
-                ShowColumnDescriptions = ShowColumnDescriptionsInDiagram,
-                ShowNullability = ShowNullabilityInDiagram,
-                IsCompactView = IsCompactViewInDiagram,
-            };
-            settings.Panels = new PanelVisibilitySettings
-            {
-                IsToolboxVisible = IsToolboxVisible,
-                IsPropertyPanelVisible = IsPropertyPanelVisible,
-                ToolboxTab = ToolboxTabNames.ToName(ToolboxTab),
-                ToolboxWidth = ToolboxWidth,
-                PropertyPanelWidth = PropertyPanelWidth,
-            };
+                ApplyChangedViewSettings(settings, view, saved);
+            }
+
+            // 文書メタは、いま書いた自動保存の図と対の情報なので、毎回書く
             settings.CurrentDocument = new CurrentDocumentSettings
             {
                 FilePath = CurrentFilePath,
@@ -692,7 +773,12 @@ public partial class MainViewModel : IDiagramTransferHost
                 IsDirty = IsDirty,
                 AutoSaveHash = DocumentContentHash.ComputeForText(autoSaved),
             };
-            _guiSettingsStore.Save(settings);
+
+            // 書けなければ、変えた欄として次の自動保存まで残す
+            if (_guiSettingsStore.Save(settings) && _savedViewSettings is not null)
+            {
+                _savedViewSettings = view;
+            }
         }
         catch
         {
@@ -724,6 +810,7 @@ public partial class MainViewModel : IDiagramTransferHost
         ToolboxTab = ToolboxTabNames.Parse(panels.ToolboxTab);
         ToolboxWidth = panels.ToolboxWidth;
         PropertyPanelWidth = panels.PropertyPanelWidth;
+        _savedViewSettings = CaptureViewSettings();
 
         if (!File.Exists(_autoSavePath))
         {

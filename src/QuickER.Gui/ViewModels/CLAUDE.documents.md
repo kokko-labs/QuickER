@@ -67,6 +67,16 @@
 - 1 つのファイルにまとめる案は採らない。last_diagram.json が利用者のファイル形式と同じ型で、包むと形式検証の経路と旧形式の読み込みが要る。
 - ガード：`DocumentFileTests`（行 `meta-*`＝食い違い・両方書けた・ハッシュの無いメタ。乱数の手の列と不変条件 (4)＝ハッシュの無いメタも見る）。mutation 実証済み。
 
+## 表示の設定は変えた欄だけ書く
+- 設定ファイル（gui-settings.json）はほかの QuickER のプロセスも書き、自動保存は間を置いて何度も走る。`AutoSave` はファイルを読み直し、図の表示（`DiagramView`）とパネル（`Panels`）の 8 つの欄のうち、利用者が変えた欄だけを替えて書き戻す（`ApplyChangedViewSettings`）。
+  - 変えたかは、起動時の復元で画面へ当てた後の値か、最後に保存できたときの値（`_savedViewSettings`）との差で決める。書けなければ基準を進めず、次の自動保存で書く。
+  - 復元の前（`Initialize` を呼んでいない）は、何を変えたか分からないので書かない。
+- `CurrentDocument` は一緒に書いた図と対の情報なので、変えたかを見ずに毎回書く（「自動保存の文書メタ」）。
+- 欄を足すときは、写し（`ViewSettings`）・`CaptureViewSettings`・`ApplyChangedViewSettings` の 3 か所と、テストの欄の宣言に足す。宣言は設定の型から数えた欄と照合するので、足し忘れは赤になる。
+- AI の接続の設定も同じ決まりで書く（`src/QuickER.AI.UI/CLAUDE.md`「接続の設定は変えた欄だけ書く」）。
+- ガード：`ViewSettingsPersistenceTests`（設定の型から数えた欄の全部 × 起きごと 5 つ・`ViewSettingsPersistenceTests.OpenUnreadable_WritesCurrentDocument`・`ViewSettingsPersistenceTests.Fields_MatchSettingsTypes`）。mutation 実証済み。
+- 残余：パネルの幅は、大きさが変わるたびに実際の幅で書き戻される。開いただけで復元した値のままなのは拡大率 1.25 で測った（`PanelWidthRestoreTests` が既定の幅を表明し、端数の幅を出力に書く）。
+
 ## 確認の間に変わった図
 - 確認ダイアログの前に図から作った結果は、確認の後で図の世代を比べ、変わっていれば当てずに取りやめる。
   - 確認は入れ子のメッセージループを回すので、その間に外部変更の自動再読込（`ReplaceDiagram`）や内蔵チャットのツールの編集が走り得る。

@@ -1,3 +1,4 @@
+using AwesomeAssertions;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.AI.UI;
@@ -20,6 +21,13 @@ public sealed class ConnectionSettingsTests
         row.Input.Body(harness);
         harness.AssertInvariants();
     }
+
+    [Fact(DisplayName = "設定ファイルの欄の宣言は、設定の型から数えた欄と一致する")]
+    public void Fields_MatchSettingsType() =>
+        ConnectionSettingsRows
+            .SettingsFields.Select(field => field.Path)
+            .Should()
+            .BeEquivalentTo(ConnectionSettingsRows.SettingsPathsFromType());
 
     [Fact(DisplayName = "網羅：接続設定の面 × 手の種類")]
     public void Coverage_MatchesGaps()

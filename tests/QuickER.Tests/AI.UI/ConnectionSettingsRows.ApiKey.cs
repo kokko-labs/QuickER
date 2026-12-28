@@ -226,7 +226,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // 既定は OpenAI。カタログに無いモデルを手入力した状況を作る
                     vm.ApiModel = "my-custom-gpt";
@@ -254,7 +254,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // カタログ在中モデル（大文字小文字違いでも一致とみなす）
                     vm.ApiModel = AiModelCatalog.DefaultOpenAiModel.ToUpperInvariant();
@@ -273,7 +273,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // OpenAI でカタログ外モデルを記録
                     vm.ApiModel = "custom-openai";
@@ -376,7 +376,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // OpenAI でカタログ外モデルを記録してから、既定モデルへ戻す
                     vm.ApiModel = "custom-openai";
@@ -409,7 +409,7 @@ internal static partial class ConnectionSettingsRows
                     h.Store().Save(seeded);
 
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // 表示はカタログ＋カタログ外履歴のみ（カタログと同名の履歴は表示スキップ）
                     CandidateNames(vm)
@@ -424,7 +424,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // ローカル LLM で履歴を作っておく
                     vm.ApiProvider = AiProvider.LocalLlm;
@@ -498,7 +498,9 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
+                    h.LoadSettings(vm);
                     vm.ApiKey = "sk-typed";
+                    vm.ClaudeCodeModel = "typed-model";
 
                     h.SaveSettings(vm);
 
@@ -515,7 +517,7 @@ internal static partial class ConnectionSettingsRows
                 h =>
                 {
                     var vm = h.Create();
-                    vm.LoadSettings();
+                    h.LoadSettings(vm);
 
                     // もう一方のダイアログが、カタログに無いモデルの使用を履歴へ記録した
                     var otherStore = h.Store();

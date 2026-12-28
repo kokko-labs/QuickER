@@ -82,6 +82,14 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
                 false,
                 "src/QuickER.AI/CodexChatEngine.cs（読まない：信頼済みでないフォルダの設定を codex が使わない。codex-cli 0.179.0 で実測。利用者が上の階層を信頼済みにしている場合は未確認）"
             ),
+            [ChatEngineCapability.ReportsRetry] = new(
+                true,
+                "src/QuickER.AI/CodexChatEngine.cs OnNotificationReceived（error の通知を受ける。app-server は、つなぎ直しの途中の知らせを willRetry が真の error で送る）"
+            ),
+            [ChatEngineCapability.LateTurnSignals] = new(
+                true,
+                "src/QuickER.AI/CodexChatEngine.cs OnNotificationReceived（error の時点でターンを終え、turn/completed は後から届く。通知はターンの Id を持つ）"
+            ),
         };
 
     /// <inheritdoc/>
@@ -109,12 +117,19 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
     public override ChatEngineRig CreateRig(ChatToolHostKind hostKind) => new Rig(hostKind);
 
     /// <summary>Codex 接続の組</summary>
-    private sealed class Rig : ChatEngineRig
+    private sealed class Rig : ChatEngineRig, IChatStepPlayer
     {
         private readonly FakeCodexAppServerClient _client = new();
         private readonly CodexChatEngine _engine;
         private readonly List<ChatToolReturn> _toolReturns = [];
         private int _nextRequestId = 1;
+        private int _turnNumber;
+
+        /// <summary>最後に始めたターンの Id（ターンごとに違う値。まだ始めていなければフェイクの既定値）</summary>
+        private string _turnId = FakeCodexAppServerClient.FirstTurnId;
+
+        /// <summary>1 つ前のターンの Id</summary>
+        private string _previousTurnId = FakeCodexAppServerClient.FirstTurnId;
 
         public Rig(ChatToolHostKind hostKind)
             : base(hostKind)
@@ -147,7 +162,18 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
             return Task.CompletedTask;
         }
 
-        public override void RaiseStrayCompletion() => _client.RaiseTurnCompleted("completed");
+        public override void RaiseStrayCompletion() =>
+            _client.RaiseTurnCompleted("completed", turnId: _turnId);
+
+        public override void RaiseOpenTurnEnd() =>
+            _client.RaiseTurnCompleted("completed", turnId: _turnId);
+
+        // error で終えたターンの turn/completed は、失敗の状態で届く
+        public override void RaiseLateTurnEnd() =>
+            _client.RaiseTurnCompleted("failed", turnId: _previousTurnId);
+
+        public override void RaiseLateDelta(string text) =>
+            _client.RaiseAgentMessageDelta(text, _previousTurnId);
 
         public override void FailToolResponses(Exception exception) =>
             _client.RespondToolException = exception;
@@ -198,6 +224,10 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
             CancellationToken cancellationToken
         )
         {
+            _previousTurnId = _turnId;
+            _turnId = $"turn_{++_turnNumber}";
+            _client.NextTurnId = _turnId;
+
             if (script.Ending.FailsSend)
             {
                 // 元のテストと同じく、ターンの開始（StartTurnAsync）で例外を投げる。呼び出し元の取り消しは
@@ -217,33 +247,37 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
 
             foreach (var step in script.Steps)
             {
-                switch (step)
-                {
-                    case ChatStep.Delta delta:
-                        _client.RaiseAgentMessageDelta(delta.Text);
-                        break;
-
-                    case ChatStep.ToolCall call:
-                        RaiseToolCall(call);
-                        break;
-                }
+                step.PlayOn(this);
             }
 
             switch (script.Ending)
             {
                 case ChatTurnEnding.Success:
-                    _client.RaiseTurnCompleted("completed");
+                    _client.RaiseTurnCompleted("completed", turnId: _turnId);
+                    break;
+
+                case ChatTurnEnding.ReportedFailure { EndArrivesLate: true } failure:
+                    // 続きの無い失敗は error の通知が先に届き、turn/completed が後に続く
+                    _client.RaiseError(failure.Detail ?? string.Empty, _turnId, willRetry: false);
                     break;
 
                 case ChatTurnEnding.ReportedFailure failure:
-                    _client.RaiseTurnCompleted("failed", failure.Detail);
+                    _client.RaiseTurnCompleted("failed", failure.Detail, _turnId);
                     break;
 
                 case ChatTurnEnding.UserInterrupts:
-                    _client.RaiseTurnCompleted("interrupted");
+                    _client.RaiseTurnCompleted("interrupted", turnId: _turnId);
                     break;
             }
         }
+
+        void IChatStepPlayer.Play(ChatStep.Delta step) =>
+            _client.RaiseAgentMessageDelta(step.Text, _turnId);
+
+        void IChatStepPlayer.Play(ChatStep.ToolCall step) => RaiseToolCall(step);
+
+        void IChatStepPlayer.Play(ChatStep.RetryNotice step) =>
+            _client.RaiseError(step.Message, _turnId, willRetry: true);
 
         private static OperationCanceledException CancelCaller(CancellationTokenSource caller)
         {
@@ -262,7 +296,7 @@ internal sealed class CodexChatEngineAdapter : ChatEngineAdapter
                 {
                     RequestId = _nextRequestId++,
                     ThreadId = "thr_test",
-                    TurnId = "turn_test",
+                    TurnId = _turnId,
                     CallId = call.Id,
                     Tool = call.Name,
                     Arguments = arguments.RootElement.Clone(),

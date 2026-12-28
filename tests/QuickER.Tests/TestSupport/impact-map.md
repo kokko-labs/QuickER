@@ -99,6 +99,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI.Mock/MockResumePrompt.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockSchemaMismatch.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockScreenLinks.cs` | `Ai/MockOutputs` |
+| `src/QuickER.AI.UI/ApiKeyConnection.cs` | `Ai/ConnectionSettings` |
 | `src/QuickER.AI.UI/ApiKeyStore.cs` | `Ai/ApiKeyStore` |
 | `src/QuickER.AI.UI/AssistantMessageView.cs` | `Ai/MarkdownRender` |
 | `src/QuickER.AI.UI/AttachmentListViewModel.cs` | `Ai/Attachments` |
@@ -502,7 +503,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `Ai/ChatEngines`
 
 - 名前：チャットエンジンの契約の網（エンジン 4 種 × 契約の行）
-- テストのソース：`tests/QuickER.Tests/AI/ChatEngines/ApiKeyChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContract.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Attachment.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Cancel.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Conversation.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Dispose.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Failure.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Ready.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Tool.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Turn.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractTests.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineDimensions.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineRig.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatTurnScript.cs`・`tests/QuickER.Tests/AI/ChatEngines/ClaudeCodeChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/CodexChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/CopilotChatEngineAdapter.cs`
+- テストのソース：`tests/QuickER.Tests/AI/ChatEngines/ApiKeyChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContract.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Attachment.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Cancel.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Conversation.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Dispose.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Failure.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Late.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Ready.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Tool.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Turn.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractTests.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineDimensions.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineKnownFailures.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatEngineRig.cs`・`tests/QuickER.Tests/AI/ChatEngines/ChatTurnScript.cs`・`tests/QuickER.Tests/AI/ChatEngines/ClaudeCodeChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/CodexChatEngineAdapter.cs`・`tests/QuickER.Tests/AI/ChatEngines/CodexTurnIdentityTests.cs`・`tests/QuickER.Tests/AI/ChatEngines/CopilotChatEngineAdapter.cs`
 - 範囲：`src/QuickER.AI`
 
 ### `Ai/Drivers`
@@ -520,8 +521,8 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `Ai/ConnectionSettings`
 
 - 名前：接続設定の操作の列の表（面 × 手の種類・不変条件 4 つ）
-- テストのソース：`tests/QuickER.Tests/AI.UI/ConnectionSettingsDimensions.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsHarness.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.ApiKey.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Codex.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Copilot.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Failure.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Persistence.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Tabs.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsTests.cs`
-- 範囲：`src/QuickER.AI.UI/ChatConnectionSettingsViewModel.cs`・`src/QuickER.AI.UI/BackendTabSelection.cs`・`src/QuickER.AI.UI/BackendConnectionChecks.cs`
+- テストのソース：`tests/QuickER.Tests/AI.UI/ConnectionSettingsDimensions.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsHarness.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.ApiKey.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Codex.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Copilot.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Failure.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Fields.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.KeySequences.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Persistence.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Tabs.cs`・`tests/QuickER.Tests/AI.UI/ConnectionSettingsTests.cs`
+- 範囲：`src/QuickER.AI.UI/ChatConnectionSettingsViewModel.cs`・`src/QuickER.AI.UI/ApiKeyConnection.cs`・`src/QuickER.AI.UI/BackendTabSelection.cs`・`src/QuickER.AI.UI/BackendConnectionChecks.cs`
 
 ### `Ai/ApiKeyStore`
 
@@ -652,7 +653,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `Ai/MockDialog`
 
 - 名前：モック生成のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 12 個を見張る）
-- テストのソース：`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogFakes.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogHarness.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Backend.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Conversation.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Folder.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Generate.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Screen.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Shutdown.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.StateGaps.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogTests.cs`
+- テストのソース：`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogConnectionPanelTests.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogConnectionProbe.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogFakes.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogHarness.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Backend.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Connection.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Conversation.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Folder.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Generate.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Screen.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Shutdown.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.StateGaps.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogTests.cs`
 - 範囲：`src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs`
 
 ### `Ai/DbConnectionDialog`

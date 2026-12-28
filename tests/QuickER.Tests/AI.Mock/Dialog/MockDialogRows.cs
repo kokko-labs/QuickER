@@ -33,7 +33,7 @@ internal enum MockDialogOp
     /// <summary>モックフォルダの指定</summary>
     SetFolder,
 
-    /// <summary>接続方式・プロバイダー・接続の確認の反映・モデル</summary>
+    /// <summary>接続方式・プロバイダー・接続の確認の反映・モデル・キー・URL</summary>
     Backend,
 
     /// <summary>会話の開始・送信・ターンの終わり・中断</summary>
@@ -87,6 +87,7 @@ internal static partial class MockDialogRows
                 .. ScreenRows(),
                 .. GenerateRows(),
                 .. BackendRows(),
+                .. ConnectionRows(),
                 .. ShutdownRows(),
                 .. StateGapRows(),
             ]

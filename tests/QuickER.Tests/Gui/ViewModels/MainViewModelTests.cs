@@ -442,6 +442,7 @@ public class MainViewModelTests
         try
         {
             var vm = CreateIsolatedPersistenceViewModel(folder);
+            vm.Initialize();
             vm.ShowColumnDescriptionsInDiagram = true;
             vm.AutoSave();
 
@@ -476,6 +477,7 @@ public class MainViewModelTests
         try
         {
             var vm = CreateIsolatedPersistenceViewModel(folder);
+            vm.Initialize();
 
             // 既定は両方とも表示
             vm.IsToolboxVisible.Should().BeTrue();
@@ -613,6 +615,7 @@ public class MainViewModelTests
         try
         {
             var vm = CreateIsolatedPersistenceViewModel(folder);
+            vm.Initialize();
             vm.IsCompactViewInDiagram = true;
             vm.AutoSave();
 

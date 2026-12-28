@@ -117,12 +117,15 @@ internal static class ConnectionSettingsDimensions
                 "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Codex.cs",
                 "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Copilot.cs",
                 "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Failure.cs",
+                "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Fields.cs",
+                "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.KeySequences.cs",
                 "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Persistence.cs",
                 "tests/QuickER.Tests/AI.UI/ConnectionSettingsRows.Tabs.cs",
                 "tests/QuickER.Tests/AI.UI/ConnectionSettingsTests.cs",
             ],
             [
                 "src/QuickER.AI.UI/ChatConnectionSettingsViewModel.cs",
+                "src/QuickER.AI.UI/ApiKeyConnection.cs",
                 "src/QuickER.AI.UI/BackendTabSelection.cs",
                 "src/QuickER.AI.UI/BackendConnectionChecks.cs",
             ]

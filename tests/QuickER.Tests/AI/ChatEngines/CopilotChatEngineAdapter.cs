@@ -81,6 +81,14 @@ internal sealed class CopilotChatEngineAdapter : ChatEngineAdapter
                 true,
                 "src/QuickER.AI/CopilotRuntimeClient.cs StartSessionAsync（フックは読まない：リポジトリのフックを使わない指定を付ける。作業フォルダの .mcp.json を読むかは未確認）"
             ),
+            [ChatEngineCapability.ReportsRetry] = new(
+                false,
+                "src/QuickER.AI/CopilotRuntimeClient.cs Subscribe（購読するのは差分・メッセージ・ツールの要求と開始・アイドル・エラーだけで、つなぎ直しの知らせを受ける購読が無い）"
+            ),
+            [ChatEngineCapability.LateTurnSignals] = new(
+                true,
+                "src/QuickER.AI/CopilotChatEngine.cs OnSessionError（エラーの時点でターンを終え、アイドルは後から届く。アイドルと差分の通知はターンの Id を持たない）"
+            ),
         };
 
     /// <inheritdoc/>
@@ -108,7 +116,7 @@ internal sealed class CopilotChatEngineAdapter : ChatEngineAdapter
     public override ChatEngineRig CreateRig(ChatToolHostKind hostKind) => new Rig(hostKind);
 
     /// <summary>Copilot 接続の組</summary>
-    private sealed class Rig : ChatEngineRig
+    private sealed class Rig : ChatEngineRig, IChatStepPlayer
     {
         private readonly FakeCopilotRuntimeClient _client = new();
         private readonly CopilotChatEngine _engine;
@@ -152,6 +160,12 @@ internal sealed class CopilotChatEngineAdapter : ChatEngineAdapter
         }
 
         public override void RaiseStrayCompletion() => _client.RaiseIdle();
+
+        public override void RaiseOpenTurnEnd() => _client.RaiseIdle();
+
+        public override void RaiseLateTurnEnd() => _client.RaiseIdle();
+
+        public override void RaiseLateDelta(string text) => _client.RaiseDelta(text);
 
         public override void FailToolResponses(Exception exception) =>
             _client.RespondToolException = exception;
@@ -238,7 +252,12 @@ internal sealed class CopilotChatEngineAdapter : ChatEngineAdapter
                 case ChatTurnEnding.ReportedFailure failure:
                     // ランタイムはセッションエラーの後にもアイドルを返す（完了は 1 回だけ）
                     _client.RaiseError(failure.Detail ?? string.Empty);
-                    _client.RaiseIdle();
+
+                    if (!failure.EndArrivesLate)
+                    {
+                        _client.RaiseIdle();
+                    }
+
                     break;
 
                 case ChatTurnEnding.UserInterrupts:
@@ -257,17 +276,16 @@ internal sealed class CopilotChatEngineAdapter : ChatEngineAdapter
         {
             foreach (var step in steps)
             {
-                switch (step)
-                {
-                    case ChatStep.Delta delta:
-                        _client.RaiseDelta(delta.Text);
-                        break;
-
-                    case ChatStep.ToolCall call:
-                        _client.RaiseToolCall(call.Id, call.Name, call.ArgumentsJson);
-                        break;
-                }
+                step.PlayOn(this);
             }
         }
+
+        void IChatStepPlayer.Play(ChatStep.Delta step) => _client.RaiseDelta(step.Text);
+
+        void IChatStepPlayer.Play(ChatStep.ToolCall step) =>
+            _client.RaiseToolCall(step.Id, step.Name, step.ArgumentsJson);
+
+        void IChatStepPlayer.Play(ChatStep.RetryNotice step) =>
+            throw new NotSupportedException("クライアントはつなぎ直しの知らせを購読しない");
     }
 }

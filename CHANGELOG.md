@@ -152,6 +152,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Dialogs such as the crash report now open in front of the window you are using** — While you used a window such as AI mock generation, they could open behind it
 - **A diagram saved after deleting a column you had picked for a new column pair can be opened again** — The deleted column is now cleared from the unfinished pair, so no pair refers to a column that is not in the diagram
 - **Editing column pairs no longer fails with an error next to an unnamed logical relationship with the same pairs** — It happened while QuickER was refusing the edit. The status bar now shows the reason
+- **Diagram display and panel settings you did not change are no longer overwritten** — Before, they could go back to the defaults when the settings could not be read, or to the values from before you changed them in another open QuickER. Automatic saving now writes only the settings you changed
 
 #### DB sync & DDL
 
@@ -209,6 +210,13 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **With a local LLM, you can continue a conversation after an interrupted or empty response** — Before, the next message failed on models that refuse an empty response or two user messages in a row
 - **OpenAI with an API key and local LLM connections now report a connection failure when the server cannot be reached** — Before, the message said "unexpected error"
 - **Interrupting Claude with an API key now works right away even while no data is arriving** — Before, the response kept waiting until more data arrived or the request timed out, and could end with a failure message instead of as an interruption
+- **AI connection settings you did not change are no longer overwritten** — Before, they could go back to the defaults when the settings could not be read, or to the values from before you changed them in the other AI window. Closing a window now writes only what you changed, so if you changed nothing, no failure is shown even where the file cannot be written
+- **An API key is no longer saved as the key of a different provider** — This happened when saving failed and you then switched the provider. Clearing "Save" also deletes only the key of the provider selected at that moment
+- **If you clear the Codex model and close the window, it is still empty the next time** — Before, it went back to the default model. When it is empty, the model in the Codex CLI's own configuration is used
+- **The saved Codex provider no longer changes to `openai` when `config.toml` cannot be read** — Before, closing the window in that state lost the provider you had chosen
+- **A response no longer ends as a failure while Codex is reconnecting** — The reconnection notice goes to the status text and the response continues. The late end of a previous response no longer ends the next one either
+- **Pasting into the message box now inserts the text when you copied both text and an image** — Before, the image was attached
+- **Generating a mock project now runs to the end with the connection settings it started with** — Before, changing the model or API key while it ran sent the rest with the new settings. Your changes are used from the next generation, and the settings in the "API Key" tab cannot be changed while a response is in progress
 
 ## [0.10.0] - 2026-12-21
 

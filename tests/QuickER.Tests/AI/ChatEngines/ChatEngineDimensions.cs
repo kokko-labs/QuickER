@@ -166,6 +166,32 @@ internal static class ChatEngineDimensions
                     ErChatBackendKind.ApiKey,
                     ErChatBackendKind.ClaudeCode
                 ),
+                .. MissingAll(
+                    "late-retry-notice-keeps-turn-running",
+                    ChatEngineCapability.ReportsRetry,
+                    ErChatBackendKind.ApiKey,
+                    ErChatBackendKind.ClaudeCode,
+                    ErChatBackendKind.Copilot
+                ),
+                .. MissingAll(
+                    "late-interrupt-after-retry-notice-reaches-backend",
+                    ChatEngineCapability.ReportsRetry,
+                    ErChatBackendKind.ApiKey,
+                    ErChatBackendKind.ClaudeCode,
+                    ErChatBackendKind.Copilot
+                ),
+                .. MissingAll(
+                    "late-previous-turn-end-does-not-end-next-turn",
+                    ChatEngineCapability.LateTurnSignals,
+                    ErChatBackendKind.ApiKey,
+                    ErChatBackendKind.ClaudeCode
+                ),
+                .. MissingAll(
+                    "late-previous-turn-delta-stays-out-of-next-answer",
+                    ChatEngineCapability.LateTurnSignals,
+                    ErChatBackendKind.ApiKey,
+                    ErChatBackendKind.ClaudeCode
+                ),
             ]
         );
 
@@ -246,15 +272,18 @@ internal static class ChatEngineDimensions
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Conversation.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Dispose.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Failure.cs",
+                "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Late.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Ready.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Tool.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractRows.Turn.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineContractTests.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineDimensions.cs",
+                "tests/QuickER.Tests/AI/ChatEngines/ChatEngineKnownFailures.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatEngineRig.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ChatTurnScript.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/ClaudeCodeChatEngineAdapter.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/CodexChatEngineAdapter.cs",
+                "tests/QuickER.Tests/AI/ChatEngines/CodexTurnIdentityTests.cs",
                 "tests/QuickER.Tests/AI/ChatEngines/CopilotChatEngineAdapter.cs",
             ],
             ["src/QuickER.AI"]

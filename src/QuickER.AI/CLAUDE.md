@@ -5,7 +5,7 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
 
 ## OpenAI は Responses API・ローカル LLM は Chat Completions
 
-- API キー方式のドライバは 3 つ：OpenAI は `OpenAiResponsesTurnDriver`（`/v1/responses`）、ローカル LLM は `ChatCompletionsTurnDriver`（OpenAI 互換の `/v1/chat/completions`）、Claude は `AnthropicChatTurnDriver`。`ProviderRoutingTurnDriver` が送るたびに今のプロバイダーで選び、組み立ては `ChatConnectionSettingsViewModel.CreateApiKeyDriver` の 1 か所。
+- API キー方式のドライバは 3 つ：OpenAI は `OpenAiResponsesTurnDriver`（`/v1/responses`）、ローカル LLM は `ChatCompletionsTurnDriver`（OpenAI 互換の `/v1/chat/completions`）、Claude は `AnthropicChatTurnDriver`。`ProviderRoutingTurnDriver` が送るたびに今のプロバイダーで選び、組み立ては `ApiKeyConnection.CreateDriver`（QuickER.AI.UI）の 1 か所。
   - 分ける理由：候補の OpenAI のモデルは、ツールの呼び出しに Responses API が要る（公式の案内）。互換のサーバーは Responses API を持つとは限らない。
 - 要求の決まり
   - `store: false` を明示する。省くと応答が OpenAI に保存される。`previous_response_id` は使わず、毎回すべての履歴を送る。
@@ -144,6 +144,21 @@ AI チャットエンジンの共通基盤（WPF 非依存）。内蔵チャッ�
   - 呼び出し元の取り消しとこのタイムアウトは、どちらもスレッドプールで走るタイマーで知らされる。混んだ機械でプールの待ちが 30 秒に届くと、取り消しを処理する時点で両方が立っていて、上の優先順でタイムアウトとして返る（プールを 33 秒塞ぐと、門で止めた書き込みの取り消しもロック待ちの取り消しも `TimeoutException` になる）。テストが自分で取り消しても、そのテストの続きもプールで走るので同じ競争になる。
   - 破棄の 2 本は「破棄の後の決まった秒数の中で終わる」でなく、「上限の中で接続断の失敗で終わる」を表明する（タイムアウトが無いので、終わるなら破棄が終わらせた）。読み口が残る形はパイプが切れないので、停止の取り消しの `InvalidOperationException`（接続断）だけになる。
 - ガード：`CodexAppServerClientConnectionTests.Request_CanceledBeforeWriteEnds_ReleasesWriteLockOnceWhenWriteEnds`（取り消しですぐ戻る・書き込みが終わるまでロックの CurrentCount が 0・終わったら 1）・`CodexAppServerClientConnectionTests.Request_WhenWriteIsStuck_CancelsAndAbortsConnection`（取り消しで戻り、接続を捨て、ロックを手放す）。mutation 実証済み（競争を外す・継続の解放を消す・その場でも解放する、のどれも赤）。
+
+## Codex の通知とターンの Id
+
+- `CodexChatEngine` は、終わったと分かっているターンの Id を控え（`_endedTurnIds`）、届いた通知の Id が控えにあるか、分かっている今の Id と違えば捨てる（`IsFromAnotherTurn`）。見るのは完了（`turn/completed`）・差分・エラーの 3 つ。
+  - 失敗で終えたターンの完了や差分は、次の送信の後に届くことがある。通すと、次のターンが始まったばかりで終わり、前の回答の続きが次の回答に混ざる。
+  - Id を運ばない通知は見分けられないので、今のターンのものとして扱う。
+  - 開始の応答の前は今の Id が分からない。自分のターンの通知が応答より先に届き得るので、控えにある Id だけを捨てる。
+- Id を控えるのは、ターンを終えたとき（通知の Id と今の Id）と、開始の応答が、そのターンの終わりか次の送信より後に戻ったとき。応答がいまの送信のものでなければ、今の Id を書き換えない（中断が前のターンへ飛ぶ）。遅れた応答の失敗と取り消しも、今のターンを終わらせない（`IsLatestSend`）。
+- `willRetry` が真のエラーの通知は、App Server が自分でやり直してターンを続ける知らせなので、状態の文にだけ出す。失敗で終えると、続きの応答が宙に浮き、中断も届かなくなる。
+- ガード：`CodexTurnIdentityTests`（今の Id × 届いた Id × 通知の種類 × 前のターンの終わり方の全部の組と、遅れた開始の応答の終わり方 3 つ）・`ChatEngineContractTests`（行 `late-previous-turn-end-does-not-end-next-turn`・`late-previous-turn-delta-stays-out-of-next-answer`・`late-retry-notice-keeps-turn-running`・`late-interrupt-after-retry-notice-reaches-backend`）・`Ai/ChatEngines`。mutation 実証済み。
+- 残余
+  - 開始の応答の前に取り消したターンの Id は控えられない。その遅れた完了が次の開始の応答より先に届くと、次のターンが終わる。
+  - ツールの呼び出しのターンの Id は見ていない。
+  - 本物の Codex では確かめていない（`willRetry` と `turnId` の形と意味は Codex の公開ソースで確かめた）。
+  - Copilot は同じ形の 2 行（前のターンの終わり・差分）が既知の失敗（`ChatEngineKnownFailures`）。通知がターンの Id を持たないので、同じ直し方は使えない。
 
 ## ツール実行と活動通知
 
