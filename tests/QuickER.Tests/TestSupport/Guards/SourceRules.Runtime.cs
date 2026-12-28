@@ -20,54 +20,6 @@ internal static partial class SourceRules
                     "MembersOf: GetMethod(Remove)",
                     1,
                     "保存の後に消した子を、コレクションから等しさで外す（R2EN4。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "GetNext: IndexOf",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "GetPrevious: IndexOf",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "IndexInParent: IndexOf",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "RemoveFromParent: Contains",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "RemoveFromParent: Remove",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "MoveSelfTo: IndexOf",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "TakeOutDiscarded: IndexOf",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
-                ),
-                new GuardKnown(
-                    RuntimeCode,
-                    "MoveTo: IndexOf",
-                    1,
-                    "EditModel の一覧が自分の行を等しさで探す（R2EN4 の隣。round2-fixes で参照へ直す）"
                 )
             ) with
             {

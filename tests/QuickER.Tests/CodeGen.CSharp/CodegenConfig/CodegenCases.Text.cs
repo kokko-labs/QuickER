@@ -2712,10 +2712,17 @@ internal static partial class CodegenCases
                     CallArguments(
                         "EditModelCollection<T>",
                         "OwnerModel",
-                        "SetParentModel",
-                        ["value"],
+                        "PlaceBelow",
+                        ["this", "value"],
                         receiver: "item"
                     ),
+                    Member(
+                        "EditModelBaseCore",
+                        "PlaceBelow",
+                        "void PlaceBelow(IList? home, EditModelBaseCore parent)",
+                        modifiers: "internal"
+                    ),
+                    CallArguments("EditModelBaseCore", "PlaceBelow", "SetParentModel", ["parent"]),
                     Member(
                         "EditModelCollection<T>",
                         "CollectErrors",
@@ -3356,7 +3363,7 @@ internal static partial class CodegenCases
                     Member(
                         "EditModelBaseCore",
                         "Owner",
-                        "IList? Owner { get; set; }",
+                        "IList? Owner { get; }",
                         modifiers: "internal"
                     ),
                     Member(

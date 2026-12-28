@@ -19,9 +19,13 @@ internal sealed record PlStored(string? Parent, string Value);
 /// だけから決める。
 /// </para>
 /// <para>
-/// 行の持ち主の一覧は 1 つ。親のある一覧があればそれ（複数なら後から入れたもの）、無ければ最初に入れた一覧。持ち主から外すと
-/// 削除の予定になり、持ち主でない一覧から外しても・片づけても、予定は増えも減りもしない。外した行の持ち主は、戻すか片づけるまで、
-/// 外した一覧のまま。
+/// 親のある一覧から外した行と、どこにも居なくなった行は、削除の予定（<c>Removed</c>）になる。親の無い一覧から外した行が、ほかにも居る
+/// ときは、外した一覧が「自分を保存したら消す行」として覚えるだけで、行は変わらない。後から親の下へ入った行を、先に見せていた一覧から
+/// 外しても何も残らない。一覧へ戻すか、外した一覧を片づけると、その一覧の分だけが消える。
+/// </para>
+/// <para>
+/// 行の側の口は、親のある一覧に働く。無ければ、まだ居る一覧のうち最後に入れたものに働く。親のある行の状態は、親の一覧だけが変える。
+/// 状態を変える一覧へ、最後に外した一覧として戻した行は、保存していない新しい行も含めて、外す直前の状態に戻る。
 /// </para>
 /// <para>
 /// 親を消すと、その下の行も一緒に消える（親が保存していない新しい行でも同じ）。削除した親の下へ後から移した行も、親を戻さずに保存すれば
@@ -37,6 +41,7 @@ internal sealed class PlOracle
     private int _sequence;
     private int _edits;
     private Plan? _saved;
+    private string? _savedList;
 
     /// <summary>最初の行から始める</summary>
     /// <param name="world">世界の種類</param>
@@ -81,14 +86,31 @@ internal sealed class PlOracle
     public bool Holds(string list, string row) =>
         _lists.TryGetValue(list, out var held) && held.Items.Contains(row);
 
+    /// <summary>一覧に、読み直す前の古いインスタンスが残っているか（画面には見えるが、キーで見分ける判定役は行に数えない）</summary>
+    public bool HasOldRows(string list) => _lists[list].HasOldRows;
+
     /// <summary>一覧の行（入っている順）</summary>
     public IReadOnlyList<string> ItemsOf(string list) => [.. _lists[list].Items];
 
     /// <summary>行がどれかの一覧にあるか</summary>
     public bool IsHeld(string row) => _lists.Values.Any(held => held.Items.Contains(row));
 
-    /// <summary>行を外して削除の予定にした一覧（予定が無ければ null）</summary>
-    public string? TrackerOf(string row) => _rows[row].Tracker;
+    /// <summary>一覧が削除の対象として持つはずの行（<c>RemovedItems</c>。並びは Id の順）</summary>
+    public IReadOnlyList<string> TrackedBy(string list) =>
+        [
+            .. _rows
+                .Where(row => row.Value.Trackers.Contains(list))
+                .Select(row => row.Key)
+                .Order(StringComparer.Ordinal),
+        ];
+
+    /// <summary>一覧に、その一覧を保存すると書くか消す行があるはずか</summary>
+    public bool ListHasChanges(string list) =>
+        TrackedBy(list).Count > 0
+        || _lists[list].Items.Any(row => _rows[row].IsDeleted || !Store.ContainsKey(row));
+
+    /// <summary>行が <c>Removed</c> でよいか（利用者が印を付けたか、削除の予定か、削除を保存した後）</summary>
+    public bool MayBeRemoved(string row) => _rows[row].IsDeleted || _rows[row].Dead;
 
     /// <summary>いま保存した後に店にあるはずの行</summary>
     public IReadOnlyDictionary<string, PlStored> Expected()
@@ -115,7 +137,7 @@ internal sealed class PlOracle
                 // 読み直した行は新しいインスタンスで、前の一覧にあった行とは別になる（画面の行はどれもキーで見分ける）
                 foreach (var held in _lists.Values)
                 {
-                    held.Items.RemoveAll(step.Rows!.Contains);
+                    held.HasOldRows |= held.Items.RemoveAll(step.Rows!.Contains) > 0;
                 }
 
                 _lists[step.List!] = new Held(null);
@@ -161,7 +183,22 @@ internal sealed class PlOracle
                 ClearList(step.List!);
                 return;
             case PlOp.AcceptRemoved:
-                // 保存していないので店は変わっていない。持ち主でない一覧の片づけで、予定は変わらない
+                // 保存していないので店は変わっていない。この一覧の分だけが消え、行の状態は変わらない
+                foreach (var row in TrackedBy(step.List!))
+                {
+                    Drop(step.List!, row);
+
+                    if (_rows[row].LastOutOf == step.List)
+                    {
+                        _rows[row].LastOutOf = null;
+                    }
+
+                    if (_rows[row].Trackers.Count == 0 && _rows[row].Planned)
+                    {
+                        (_rows[row].Planned, _rows[row].Marked) = (false, IsHeld(row));
+                    }
+                }
+
                 return;
             case PlOp.AssignList:
                 DetachChildren(step.Parent!, PlIds.TableOf(_lists[step.List!].Items[0]));
@@ -172,6 +209,12 @@ internal sealed class PlOracle
                 _lists[step.List] = new Held(step.Parent);
                 return;
             case PlOp.AssignSingle:
+                // いまの子を入れ直しても何も起きない
+                if (Holds(step.List!, step.Row!))
+                {
+                    return;
+                }
+
                 // 前の子は手放されるだけで、削除の予定にはならない
                 ClearList(step.List!);
                 Put(step.List!, step.Row!);
@@ -180,18 +223,15 @@ internal sealed class PlOracle
                 ClearList(step.List!);
                 return;
             case PlOp.RemoveFromParent:
-                if (
-                    OwnerOf(step.Row!) is { } owner
-                    && Holds(owner, step.Row!)
-                    && !IsSingle(step.Row!)
-                )
+                if (OwnHandsListOf(step.Row!) is { } hands && !IsSingleSlot(hands))
                 {
-                    TakeOut(owner, step.Row!);
+                    // 行そのものを消す口なので、ほかの一覧に残っていても削除の予定になる
+                    TakeOut(hands, step.Row!, deletes: true);
                 }
 
                 return;
             case PlOp.MarkRemoved:
-                _rows[step.Row!].Marked = true;
+                MarkDeleted(_rows[step.Row!]);
                 return;
             case PlOp.MarkUnchanged:
                 _rows[step.Row!].Marked = false;
@@ -208,8 +248,18 @@ internal sealed class PlOracle
                 _rows[step.Row!].Value = EditedValue(_edits);
                 return;
             case PlOp.Save:
+                _savedList = null;
                 _saved = PlanSave();
                 _saved.ApplyTo(Store);
+                return;
+            case PlOp.SaveList:
+                _savedList = step.List;
+                _saved = new Plan();
+                VisitList(step.List!, deleting: false, _saved);
+                _saved.ApplyTo(Store);
+                return;
+            case PlOp.AcceptList:
+                Accept(PlOp.AcceptSaved);
                 return;
             case PlOp.AcceptSaved:
             case PlOp.AcceptChanges:
@@ -230,6 +280,9 @@ internal sealed class PlOracle
 
     /// <summary>単一の子の行か</summary>
     private static bool IsSingle(string row) => PlIds.TableOf(row) == 'p';
+
+    /// <summary>単一の子の置き場所か（一覧ではないので、行の側の口が働かない）</summary>
+    private bool IsSingleSlot(string list) => _lists[list].Parent is not null && list[0] == 'p';
 
     /// <summary>行を足す（子の一覧の置き場所も作る）</summary>
     private void AddRow(string id, string? foreignKey)
@@ -258,20 +311,29 @@ internal sealed class PlOracle
         }
     }
 
-    /// <summary>行の持ち主の一覧（外して削除の予定にした行は、外した一覧）</summary>
-    private string? OwnerOf(string row)
+    /// <summary>行が居る、親のある一覧（複数なら後から入れたもの。無ければ null）</summary>
+    private string? PlaceOf(string row)
     {
-        if (_rows[row].Tracker is { } tracker)
-        {
-            return tracker;
-        }
-
-        var holding = _lists.Where(list => list.Value.Items.Contains(row)).ToList();
-        var parented = holding.Where(list => list.Value.Parent is not null).ToList();
-        return parented.Count > 0 ? parented.MaxBy(list => list.Value.Entered[row]).Key
-            : holding.Count > 0 ? holding.MinBy(list => list.Value.Entered[row]).Key
-            : null;
+        var parented = _lists
+            .Where(list => list.Value.Parent is not null && list.Value.Items.Contains(row))
+            .ToList();
+        return parented.Count > 0 ? parented.MaxBy(list => list.Value.Entered[row]).Key : null;
     }
+
+    /// <summary>行の側の口（<c>RemoveFromParent</c>・並べ替え）が働く一覧：親のある一覧があればそれ、無ければ最後に入れた一覧</summary>
+    private string? OwnHandsListOf(string row) =>
+        PlaceOf(row)
+        ?? (
+            _lists
+                .Where(list => list.Value.Items.Contains(row))
+                .OrderByDescending(list => list.Value.Entered[row])
+                .Select(list => list.Key)
+                .FirstOrDefault()
+        );
+
+    /// <summary>行が、ある一覧のほかの一覧にもあるか</summary>
+    public bool IsHeldBesides(string list, string row) =>
+        _lists.Any(held => held.Key != list && held.Value.Items.Contains(row));
 
     /// <summary>行を一覧へ入れる（親の下へ入れるか、外した一覧へ戻すと、削除の予定が消える）</summary>
     private void Put(string list, string row)
@@ -283,54 +345,227 @@ internal sealed class PlOracle
             return;
         }
 
-        if (_rows[row].Tracker is { } tracker && (held.Parent is not null || tracker == list))
+        held.Items.Add(row);
+        held.Entered[row] = ++_sequence;
+
+        var intent = _rows[row];
+        var back = intent.LastOutOf == list;
+
+        if (held.Parent is not null)
         {
-            CancelRemoval(row);
+            PlaceBelow(row);
+            intent.Marked = back ? intent.BeforeLastOut.Marked : intent.Marked;
+            intent.LastOutOf = null;
+            return;
         }
 
-        held.Items.Add(row);
-
-        // 外した一覧へ戻した行は、入れた順番も元のまま
-        if (held.Parent is not null || !held.Entered.ContainsKey(row))
+        if (back)
         {
-            held.Entered[row] = ++_sequence;
+            Drop(list, row);
+            Restore(intent);
+            intent.LastOutOf = null;
+        }
+        else if (
+            intent.PlannedBy == list
+            || intent.Trackers.Contains(list)
+            || intent.Trackers.Count == 0
+        )
+        {
+            // 覚えている一覧の無い予定は、まだ保存していない新しい行の分だけ。どの一覧へ入れても消える
+            Release(list, row);
         }
     }
 
-    /// <summary>行を一覧から外す（持ち主の一覧なら削除の予定にする）</summary>
-    private void TakeOut(string list, string row)
+    /// <summary>最後に外した一覧へ戻った行を、外す直前の状態へ戻す</summary>
+    /// <remarks>
+    /// 外す前からあった削除の予定は、予定にした一覧がまだ覚えている間だけ続く。片づけられていれば、予定になる前の印へ戻る。
+    /// </remarks>
+    private static void Restore(Row intent)
     {
-        var owner = OwnerOf(row);
+        var before = intent.BeforeLastOut;
 
-        if (!_lists[list].Items.Remove(row))
+        if (before.Planned && intent.Planned && intent.PlannedBy == before.PlannedBy)
+        {
+            intent.Marked = before.Marked;
+            return;
+        }
+
+        (intent.Planned, intent.PlannedBy) = (false, null);
+        intent.Marked = before.Planned ? before.MarkedBeforeRemoval : before.Marked;
+    }
+
+    /// <summary>行が親の下へ入った（待っていた削除は全部消え、先に見せていた一覧は行の居場所でなくなる）</summary>
+    private void PlaceBelow(string row)
+    {
+        _rows[row].PlacedAt = ++_sequence;
+        _rows[row].Trackers.Clear();
+        _rows[row].DeletedBy.Clear();
+        SettlePlan(row);
+    }
+
+    /// <summary>行を一覧から外す</summary>
+    /// <param name="list">一覧</param>
+    /// <param name="row">行</param>
+    /// <param name="deletes">ほかの一覧に残っていても削除の予定にするか</param>
+    private void TakeOut(string list, string row, bool deletes = false)
+    {
+        var held = _lists[list];
+        var place = PlaceOf(row);
+
+        if (!held.Items.Contains(row))
         {
             return;
         }
 
-        if (owner == list && _rows[row].Tracker is null)
+        // 後から別の親の下へ入った行は、移っただけ
+        var moved =
+            place is not null
+            && place != list
+            && (held.Parent is not null || _rows[row].PlacedAt > held.Entered[row]);
+        held.Items.Remove(row);
+
+        if (moved)
+        {
+            return;
+        }
+
+        NoteOut(list, row, hadParent: place is not null);
+
+        // 一度も保存に出していない新しい行は、消す相手の行が店に無い。ほかの一覧がまだ持っていれば、外しても何も残らず、
+        // その一覧を保存すれば書かれる
+        var stored = Store.ContainsKey(row) || _saved?.Written.ContainsKey(row) == true;
+
+        if (stored && !_rows[row].Trackers.Contains(list))
+        {
+            _rows[row].Trackers.Add(list);
+        }
+
+        if (stored && deletes)
+        {
+            _rows[row].DeletedBy.Add(list);
+        }
+
+        if (!IsHeld(row) || (stored && (deletes || held.Parent is not null)))
+        {
+            PlanRemoval(list, row);
+        }
+    }
+
+    /// <summary>行の状態を変える一覧から外したことを、外す直前の状態と一緒に控える</summary>
+    /// <remarks>
+    /// 親のある行（親の一覧に居たか、最後に外した一覧に親がある行）の状態は、親の一覧だけが変える。親の無い一覧から外しても控えない。
+    /// </remarks>
+    private void NoteOut(string list, string row, bool hadParent)
+    {
+        var intent = _rows[row];
+        hadParent |= intent.LastOutOf is { } lastOut && _lists[lastOut].Parent is not null;
+
+        if (_lists[list].Parent is not null || !hadParent)
+        {
+            intent.LastOutOf = list;
+            intent.BeforeLastOut = (
+                intent.Marked,
+                intent.MarkedBeforeRemoval,
+                intent.Planned,
+                intent.PlannedBy
+            );
+        }
+    }
+
+    /// <summary>行に削除の印を付ける</summary>
+    /// <remarks>
+    /// どこにも居ない新しい行には取り消す削除が無いので、外した一覧とは別の一覧へ入れても、外している間の印は残る。外した一覧へ
+    /// 戻したときに消えるのは、保存済みの行と同じ（<see cref="Restore"/>）。
+    /// </remarks>
+    private static void MarkDeleted(Row intent)
+    {
+        intent.Marked = true;
+        intent.MarkedBeforeRemoval |= intent.Planned && intent.Trackers.Count == 0;
+    }
+
+    /// <summary>行を削除の予定にする（外す前の印を控える）</summary>
+    private void PlanRemoval(string list, string row)
+    {
+        if (!_rows[row].Planned)
         {
             _rows[row].MarkedBeforeRemoval = _rows[row].Marked;
-            _rows[row].Tracker = list;
+            _rows[row].Planned = true;
+            _rows[row].PlannedBy = list;
+        }
+    }
+
+    /// <summary>一覧が、外した行を手放す（戻したか、一覧を片づけた）</summary>
+    private void Release(string list, string row)
+    {
+        Drop(list, row);
+        SettlePlan(row);
+    }
+
+    /// <summary>一覧が覚えていた分だけを消す（予定にした一覧なら、予定はほかの覚えている一覧が引き継ぐ）</summary>
+    private void Drop(string list, string row)
+    {
+        var intent = _rows[row];
+        intent.Trackers.Remove(list);
+        intent.DeletedBy.Remove(list);
+
+        if (intent.PlannedBy == list)
+        {
+            intent.PlannedBy = intent.Trackers.FirstOrDefault();
+        }
+    }
+
+    /// <summary>削除の予定を続ける一覧が無くなった行を、外す前の印へ戻す</summary>
+    /// <remarks>
+    /// 続けるのは、親のある一覧の分と、行の側の口で消した分と、行がどこにも居ない間の分。ほかに居る行の、親の無い一覧の分は、
+    /// 覚えているだけに戻る。
+    /// </remarks>
+    private void SettlePlan(string row)
+    {
+        var intent = _rows[row];
+
+        if (
+            intent.Planned
+            && (
+                intent.Trackers.Count == 0
+                || (
+                    IsHeld(row)
+                    && intent.DeletedBy.Count == 0
+                    && intent.Trackers.All(tracker => _lists[tracker].Parent is null)
+                )
+            )
+        )
+        {
+            (intent.Planned, intent.PlannedBy) = (false, null);
+            intent.Marked = intent.MarkedBeforeRemoval;
         }
     }
 
     /// <summary>一覧を空にする（中の行は手放し、この一覧が持つ削除の予定は消える）</summary>
     private void ClearList(string list)
     {
+        var cleared = ItemsOf(list);
         _lists[list].Items.Clear();
         _lists[list].Entered.Clear();
 
-        foreach (var id in _rows.Where(row => row.Value.Tracker == list).Select(row => row.Key))
+        foreach (var intent in _rows.Values.Where(intent => intent.LastOutOf == list))
         {
-            CancelRemoval(id);
+            intent.LastOutOf = null;
         }
-    }
 
-    /// <summary>削除の予定を取り消す（外す前の削除の印へ戻る）</summary>
-    private void CancelRemoval(string row)
-    {
-        _rows[row].Tracker = null;
-        _rows[row].Marked = _rows[row].MarkedBeforeRemoval;
+        // 覚えていた一覧があるまま、どこにも居なくなった行は、削除の予定になる
+        foreach (var row in cleared.Where(row => !IsHeld(row) && _rows[row].Trackers.Count > 0))
+        {
+            PlanRemoval(_rows[row].Trackers[0], row);
+        }
+
+        foreach (
+            var (row, _) in _rows
+                .Where(row => row.Value.PlannedBy == list || row.Value.Trackers.Contains(list))
+                .ToList()
+        )
+        {
+            Release(list, row);
+        }
     }
 
     /// <summary>親の今の子の一覧を親から離す（別の親へ渡した後なら何もしない）</summary>
@@ -354,12 +589,13 @@ internal sealed class PlOracle
 
         foreach (var row in held.Items)
         {
-            if (_rows[row].Tracker is not null)
-            {
-                CancelRemoval(row);
-            }
-
             held.Entered[row] = ++_sequence;
+            PlaceBelow(row);
+        }
+
+        foreach (var row in TrackedBy(list))
+        {
+            PlanRemoval(list, row);
         }
     }
 
@@ -373,20 +609,21 @@ internal sealed class PlOracle
             var row = _rows[id];
             row.Dead = true;
 
-            var takenOut = row.Tracker is not null;
+            var takenOut = row.Planned;
 
-            if (takenOut)
-            {
-                // 消えた行は店に無い。もう一度入れれば、下の行ごと新しい行として保存される
-                CancelRemoval(id);
-            }
+            // 消えた行は店に無い。もう一度入れれば、下の行ごと新しい行として保存される
+            row.LastOutOf = null;
+            row.Trackers.Clear();
+            row.DeletedBy.Clear();
+            SettlePlan(id);
 
-            if ((row.Marked || takenOut) && id != _root && !IsSingle(id))
+            if (row.Marked || takenOut)
             {
-                // 消えた行は、保存する一覧に見えていても一覧を出る。印で消した行は、MarkAdded を付けるまで保存されない
+                // 消えた行は、保存した一覧と、その下の一覧を出る（保存していない見せる一覧には残る）。印で消した行は、MarkAdded を
+                // 付けるまで保存されない
                 foreach (var held in _lists.Values.Where(held => held.Items.Contains(id)))
                 {
-                    if (held.Parent is not null || ReferenceEquals(held, _lists[PlIds.Roots]))
+                    if (LeavesOnAccept(id, held, saved))
                     {
                         held.Items.Remove(id);
                         held.Entered.Remove(id);
@@ -405,6 +642,20 @@ internal sealed class PlOracle
             AcceptGone(_root);
             AcceptedDeletedRoot = _root;
         }
+    }
+
+    /// <summary>消えた行が、受け入れで一覧を出るか（保存した一覧と、保存した行の下の一覧だけ。単一の子と、1 つだけ保存した根は、その場に残る）</summary>
+    private bool LeavesOnAccept(string row, Held held, Plan saved)
+    {
+        if (_savedList is { } list)
+        {
+            return ReferenceEquals(held, _lists[list])
+                || (!IsSingle(row) && held.Parent is { } parent && saved.Visited.Contains(parent));
+        }
+
+        return row != _root
+            && !IsSingle(row)
+            && (held.Parent is not null || ReferenceEquals(held, _lists[PlIds.Roots]));
     }
 
     /// <summary>店に行の無い行を <c>AcceptChanges</c> で受け入れる（MarkAdded を付けるまで、画面にあっても保存に入らない）</summary>
@@ -452,12 +703,16 @@ internal sealed class PlOracle
     {
         var held = _lists[list];
 
-        foreach (var row in held.Items.Where(row => list == PlIds.Roots || OwnerOf(row) == list))
+        foreach (var row in held.Items.Where(row => held.Parent is null || PlaceOf(row) == list))
         {
             Visit(row, held.Parent, deleting, plan);
         }
 
-        foreach (var row in _rows.Where(row => row.Value.Tracker == list).Select(row => row.Key))
+        foreach (
+            var (row, _) in _rows.Where(row =>
+                row.Value.PlannedBy == list || row.Value.Trackers.Contains(list)
+            )
+        )
         {
             Visit(row, held.Parent, deleting: true, plan);
         }
@@ -469,7 +724,7 @@ internal sealed class PlOracle
         var row = _rows[id];
 
         plan.Visited.Add(id);
-        var deleted = deleting || row.Gone || row.Marked || row.Tracker is not null;
+        var deleted = deleting || row.Gone || row.IsDeleted;
 
         if (deleted)
         {
@@ -511,8 +766,34 @@ internal sealed class PlOracle
         /// <summary>一覧から外したときの削除の印（戻すとこれに戻る）</summary>
         public bool MarkedBeforeRemoval { get; set; }
 
-        /// <summary>外して削除の予定にした一覧</summary>
-        public string? Tracker { get; set; }
+        /// <summary>行を外し、削除の対象として持つ一覧（外した順）</summary>
+        public List<string> Trackers { get; } = [];
+
+        /// <summary>行の側の口（<c>RemoveFromParent</c>）で消したときに、外した一覧</summary>
+        public HashSet<string> DeletedBy { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>行の状態を変える一覧のうち、最後に外したもの（そこへ戻すか、親の下へ入れば null）</summary>
+        public string? LastOutOf { get; set; }
+
+        /// <summary>最後に外す直前の状態</summary>
+        public (
+            bool Marked,
+            bool MarkedBeforeRemoval,
+            bool Planned,
+            string? PlannedBy
+        ) BeforeLastOut { get; set; }
+
+        /// <summary>外したことで削除の予定になっているか</summary>
+        public bool Planned { get; set; }
+
+        /// <summary>削除の予定にした一覧</summary>
+        public string? PlannedBy { get; set; }
+
+        /// <summary>最後に親の下へ入った順番</summary>
+        public int PlacedAt { get; set; }
+
+        /// <summary>行自身が削除を待っているか（印か、削除の予定）</summary>
+        public bool IsDeleted => Marked || Planned;
 
         /// <summary>削除を保存したか</summary>
         public bool Dead { get; set; }
@@ -529,6 +810,9 @@ internal sealed class PlOracle
 
         /// <summary>行（入っている順）</summary>
         public List<string> Items { get; } = [];
+
+        /// <summary>読み直す前の古いインスタンスが残っているか</summary>
+        public bool HasOldRows { get; set; }
 
         /// <summary>行を入れた順番</summary>
         public Dictionary<string, int> Entered { get; } = new(StringComparer.Ordinal);

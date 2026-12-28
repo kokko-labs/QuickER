@@ -128,6 +128,14 @@ internal sealed class PlSelfReferenceWorld : PlWorld
     protected override void AcceptSaved() => _mapper.AcceptSaved(Model(Root), _saved!);
 
     /// <inheritdoc/>
+    protected override Task SaveListAsync(string list) =>
+        throw new NotSupportedException("見せる一覧の保存は族「持ち主」だけが作る");
+
+    /// <inheritdoc/>
+    protected override void AcceptList(string list) =>
+        throw new NotSupportedException("見せる一覧の保存は族「持ち主」だけが作る");
+
+    /// <inheritdoc/>
     protected override void AcceptChanges(bool includeChildren) =>
         Model(Root).AcceptChanges(includeChildren);
 

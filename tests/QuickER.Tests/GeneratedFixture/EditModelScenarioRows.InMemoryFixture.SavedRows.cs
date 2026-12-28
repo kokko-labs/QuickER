@@ -50,6 +50,80 @@ internal static partial class EditModelScenarioRows
                     }
                 ),
                 Single(
+                    "single-deletion-saved-in-view-stays-deleted",
+                    "見せる一覧から外してその一覧の保存で消した単一の子は、親に「削除」のまま残り、親の保存で店へ戻らない。MarkAdded を付けると入る",
+                    SavedDeletionTag,
+                    async desk =>
+                    {
+                        var profile = desk.First.CustomerProfile!;
+                        var selected = new EditModelCollection<CustomerProfileEditModel>
+                        {
+                            profile,
+                        };
+                        selected.Remove(profile);
+                        await desk.SaveProfilesAsync(selected);
+                        (await desk.ProfilesAsync()).Should().BeEmpty();
+                        desk.First.CustomerProfile.Should().BeSameAs(profile);
+                        profile.IsRemoved.Should().BeTrue();
+
+                        await desk.SaveAndAcceptAsync(desk.First);
+                        (await desk.ProfilesAsync()).Should().BeEmpty();
+
+                        profile.MarkAdded();
+                        await desk.SaveAndAcceptAsync(desk.First);
+                        (await desk.ProfilesAsync()).Should().Be("10>1");
+                    }
+                ),
+                .. new[] { "accept-changes", "accept-removed" }.Select(acceptance =>
+                    Single(
+                        $"single-deletion-in-view-stays-deleted-{acceptance}",
+                        $"見せる一覧の保存で消した単一の子は、見せる一覧の {acceptance} で受け入れても、親に「削除」のまま残り、親の保存で店へ戻らない",
+                        SavedDeletionTag,
+                        async desk =>
+                        {
+                            var profile = desk.First.CustomerProfile!;
+                            var selected = new EditModelCollection<CustomerProfileEditModel>
+                            {
+                                profile,
+                            };
+                            selected.Remove(profile);
+                            await desk.SaveProfilesAsync(
+                                selected,
+                                acceptance == "accept-changes"
+                                    ? () => selected.AcceptChanges()
+                                    : selected.AcceptRemoved
+                            );
+                            (await desk.ProfilesAsync()).Should().BeEmpty();
+                            profile.IsRemoved.Should().BeTrue();
+
+                            await desk.SaveAndAcceptAsync(desk.First);
+                            (await desk.ProfilesAsync()).Should().BeEmpty();
+                        }
+                    )
+                ),
+                Single(
+                    "single-deletion-by-parent-stays-deleted-accept-changes",
+                    "削除の印を付けて親の保存で消した単一の子は、親の AcceptChanges の後も見せる一覧に「削除」のまま残り、見せる一覧の保存で店へ戻らない",
+                    SavedDeletionTag,
+                    async desk =>
+                    {
+                        var profile = desk.First.CustomerProfile!;
+                        var selected = new EditModelCollection<CustomerProfileEditModel>
+                        {
+                            profile,
+                        };
+                        profile.MarkRemoved();
+                        await desk.SaveAsync(desk.First);
+                        desk.First.AcceptChanges();
+                        selected.Should().Equal(profile);
+                        profile.IsRemoved.Should().BeTrue();
+
+                        await desk.SaveProfilesAsync(selected);
+                        (await desk.ProfilesAsync()).Should().BeEmpty();
+                        selected.Should().BeEmpty();
+                    }
+                ),
+                Single(
                     "single-moved-keeps-new-parent",
                     "単一の子を先に移した先へ代入してから元の親を null にしても、子の親は移した先のまま",
                     MoveRowTag,
@@ -461,6 +535,34 @@ internal sealed class EditModelSavedSingleDesk
     /// <summary>組み立てて保存する（受け入れない）</summary>
     public Task SaveAsync(CustomerEditModel model) =>
         SaveEntityAsync(Mapper.CreateEntity(model, includeRemoved: true));
+
+    /// <summary>プロフィールの一覧を根として組み立てて保存し、受け入れる</summary>
+    /// <param name="list">プロフィールの一覧</param>
+    /// <param name="accept">受け入れの手（null は Mapper の <c>AcceptSaved</c>）</param>
+    public async Task SaveProfilesAsync(
+        EditModelCollection<CustomerProfileEditModel> list,
+        Action? accept = null
+    )
+    {
+        var mapper = new CustomerProfileMapper();
+        List<CustomerProfileEntity> entities =
+        [
+            .. mapper.CreateEntities(list, includeRemoved: true),
+        ];
+        await new InMemoryCustomerProfileRepository(_store).SaveAsync(
+            entities,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        if (accept is null)
+        {
+            mapper.AcceptSaved(list, entities);
+        }
+        else
+        {
+            accept();
+        }
+    }
 
     /// <summary>組み立てて保存し、受け入れる</summary>
     public async Task SaveAndAcceptAsync(CustomerEditModel model)

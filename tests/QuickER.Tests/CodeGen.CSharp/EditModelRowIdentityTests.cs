@@ -64,30 +64,14 @@ public sealed class EditModelRowIdentityTests(ITestOutputHelper output)
             "EditModel の一覧の中の行の操作（操作 × 位置 × 同じキーの行の並び・等しさを変えない型と比べる）",
             Table,
             ScenarioCount: 0,
-            [
-                "tests/QuickER.Tests/CodeGen.CSharp/EditModelRowIdentityTests.cs",
-                "tests/QuickER.Tests/CodeGen.CSharp/KnownSpread.cs",
-            ],
+            ["tests/QuickER.Tests/CodeGen.CSharp/EditModelRowIdentityTests.cs"],
             [
                 "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban",
                 "src/QuickER.Runtime",
             ]
         );
 
-    private static readonly KnownFailureSet Known = new(
-        EngineIds.GeneratedRuntime,
-        [
-            new(
-                "R2EN4（EditModel の一覧）",
-                KnownKind.Pending,
-                "round2-fixes",
-                null,
-                Part,
-                KnownMatch.Predicate,
-                Predicate: failure => ((Case)failure.Source!).HasTwinBefore
-            ),
-        ]
-    );
+    private static readonly KnownFailureSet Known = new(EngineIds.GeneratedRuntime, []);
 
     [Fact(
         DisplayName = "[EditModel の行] 一覧の中の行の操作は、同じキーの別の行でなく、その行自身に当たる"
@@ -129,19 +113,9 @@ public sealed class EditModelRowIdentityTests(ITestOutputHelper output)
             output.WriteLine($"{failure.Signature}：{failure.Detail}");
         }
 
-        var known = Known.Classify(failures, scope => scope == Part);
-        known.AssertClean("EditModel の行の操作", report);
-        KnownSpread.AssertDeclared(
-            known.Matched,
-            failures.ToDictionary(
-                failure => failure.Signature,
-                failure => default(KnownSpread).With($"{failure.Signature}|{failure.Detail}")
-            ),
-            new Dictionary<string, string>
-            {
-                ["R2EN4（EditModel の一覧）"] = "52 組 2185d11cb16e5b75",
-            }
-        );
+        Known
+            .Classify(failures, scope => scope == Part)
+            .AssertClean("EditModel の行の操作", report);
         coverage
             .Report()
             .AssertGaps(CoverageGap.Set(EngineIds.GeneratedRuntime, []), Part, output: output);
@@ -221,8 +195,7 @@ public sealed class EditModelRowIdentityTests(ITestOutputHelper output)
     /// <summary>総当たりの 1 組</summary>
     private sealed record Case(string Operation, int[] Layout, int Target)
     {
-        /// <summary>同じキーの別の行が、操作する行より前にあるか</summary>
-        public bool HasTwinBefore => Layout.Take(Target).Contains(Layout[Target]);
+        private bool HasTwinBefore => Layout.Take(Target).Contains(Layout[Target]);
 
         private bool HasTwinAfter => Layout.Skip(Target + 1).Contains(Layout[Target]);
 

@@ -105,7 +105,7 @@ public abstract class QuickER.Runtime.EditModelBaseCore : System.ComponentModel.
     public QuickER.Runtime.RowState RowState { get; set; }
     public System.Collections.Generic.IEnumerable<QuickER.Runtime.EditModelError> CollectErrors(bool includeChildren = true)
     public System.Collections.IEnumerable GetErrors(string propertyName)
-    public System.Collections.IList Owner { get; set; }
+    public System.Collections.IList Owner { get; }
     public bool HasChanges { get; }
     public bool HasErrors { get; }
     public bool HasGraphChanges(bool includeChildren = true)

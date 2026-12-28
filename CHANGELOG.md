@@ -21,6 +21,9 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A save hook registered for the base type (`ISaveHook<EntityBase>`) is called for the rows of every table** — You could register one before, but it was never called. If your code still registers one, check that it may run
 - **The remote server now answers 400 to an update that carries a value in an excluded unbounded binary column** — An EF Core server used to drop the value and answer 200, and the QuickER version answered 500. In a hand-written client, omit the column or send null or empty, and write the value through the binary endpoint of the column
 - **The runtime's `ILocalRowStore` has two more methods** — If you implement it yourself, add `FindStoredKeyAsync` and `FindRowNumberNameAsync`. Code that calls `ReferenceChecker.CheckAsync` directly, or the `UniquenessChecker.CheckAsync` overload that takes `nullValuesCollide`, can now pass only types that derive from `EntityBaseCore` and have a parameterless constructor
+- **Removing a row from a collection that only shows it (a selection, a filtered list) no longer deletes it when you save the parent** — It is deleted only when you save the collection you removed it from. If you relied on the parent's save, remove the row from the parent's collection or call its `RemoveFromParent()`.
+- **A row deleted by saving one collection no longer returns to the database when you save another collection that holds it** — It stays `Removed` in the other one. To save it again, add it back and call `MarkAdded()`; without that call, the save leaves it out and throws no exception.
+- **The runtime property `EditModelBaseCore.Owner` can only be read now** — Code that assigned it should `Add` the row to that collection instead.
 
 #### DB sync & DDL
 

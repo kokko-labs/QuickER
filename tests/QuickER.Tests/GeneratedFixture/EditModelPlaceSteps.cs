@@ -83,6 +83,12 @@ internal enum PlOp
     /// <summary>保存を <c>AcceptSaved</c> で受け入れる</summary>
     AcceptSaved,
 
+    /// <summary>根でなく、見せる一覧を保存用に組み立てて保存する</summary>
+    SaveList,
+
+    /// <summary>見せる一覧の保存を <c>AcceptSaved</c> で受け入れる</summary>
+    AcceptList,
+
     /// <summary>根（一覧か 1 つの行）の <c>AcceptChanges()</c> で受け入れる</summary>
     AcceptChanges,
 

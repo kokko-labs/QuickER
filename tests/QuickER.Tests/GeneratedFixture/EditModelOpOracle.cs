@@ -120,6 +120,12 @@ internal sealed class EmRow
     public bool MarkedBeforeRemoval { get; set; }
 
     /// <summary>
+    /// 店に無い行を画面から外したときの削除の印（同じコレクションへ戻すとこれに戻る。別のコレクションへ入れるか、コレクションを空に
+    /// するか、受け入れが新しい行にすれば null で、外している間の印のまま残る）
+    /// </summary>
+    public bool? MarkedWhenTakenOff { get; set; }
+
+    /// <summary>
     /// 受け入れが削除されたとみなした、店に残る行か（Before フックが削除を飛ばした単一の子：親の実体からは飛ばしたかが分からない。
     /// 組み立ての後に削除の印を取り消していれば、次の保存が挿入を試みる）
     /// </summary>
@@ -138,6 +144,7 @@ internal sealed class EmRow
             Place = Place,
             Marked = Marked,
             MarkedBeforeRemoval = MarkedBeforeRemoval,
+            MarkedWhenTakenOff = MarkedWhenTakenOff,
             TakenAsDeleted = TakenAsDeleted,
         };
 }
@@ -166,7 +173,8 @@ internal sealed record EmSnapshotRow(
 /// <remarks>
 /// <para>
 /// 手の意味（docs の EditModel の節）：編集は値を変える。MarkRemoved は削除の印。Remove・置き換えは保存済みの行なら削除の意図を残して
-/// 画面から外し、新しい行なら何も残さず外す。同じインスタンスを戻すと外す前の印へ戻る。コレクションにある要素を同じインスタンスで
+/// 画面から外し、新しい行なら何も残さず外す。同じインスタンスを同じコレクションへ戻すと、外している間に付けた印は消えて外す前の印へ戻る
+/// （新しい行も同じ）。コレクションにある要素を同じインスタンスで
 /// 戻す（Add）と断られ、何も変わらない。範囲の操作（AddRange・InsertRange）は、コレクションにある要素か同じインスタンスを 2 回含む並びを、
 /// 何も入れる前に断る（重なりの無い並びは 1 つずつ入れるのと同じ）。インデクサで同じ位置へ自分自身を置き直すのは断られず、外して戻すのと同じく印も変更も
 /// そのまま残る（開いていた行の編集は手放される）。Clear は画面を空にするだけで削除しない
@@ -582,6 +590,8 @@ internal sealed class EmOracle
 
                 target.ParentId = _layout.MoveParentIds!.Single(id => id != target.ParentId);
                 target.MovedUnsaved = true;
+                // 戻すのでなく別のコレクションへ入れるので、新しい行の、外している間の印は残る
+                target.MarkedWhenTakenOff = null;
                 RestoreRow(target);
                 return new EmStep(move, Value: KeyText(_rows[target.ParentId]));
             }
@@ -607,10 +617,13 @@ internal sealed class EmOracle
                     var row in _rows.Values.Where(row =>
                         row.ParentId == target.ParentId
                         && row.Kind == EmRowKind.Element
-                        && row.Place is EmPlace.OnScreen or EmPlace.Tracked
+                        && row.Place != EmPlace.Departed
                     )
                 )
                 {
+                    // コレクションは外した行を手放すので、戻しても外す前の印へは戻らない
+                    row.MarkedWhenTakenOff = null;
+
                     if (row.Place == EmPlace.Tracked)
                     {
                         row.Marked = row.MarkedBeforeRemoval;
@@ -753,8 +766,7 @@ internal sealed class EmOracle
                 // 削除されたとみなした単一の子の下で外していた行は、削除を保存した行の下と同じく追跡から外れて新しい行になる
                 if (row.Place == EmPlace.Tracked && UnderDeletedSingle(row, snapshot))
                 {
-                    row.Place = EmPlace.Released;
-                    row.Marked = false;
+                    ReleaseAsNew(row);
                 }
 
                 continue;
@@ -765,8 +777,7 @@ internal sealed class EmOracle
                 // 削除を保存した Remove の行：子孫ごと新しい行になる（戻すと挿入）。組み立ての後に印のまま戻した要素は、印の要素と同じく去る
                 if (row.Place == EmPlace.Tracked)
                 {
-                    row.Place = EmPlace.Released;
-                    row.Marked = false;
+                    ReleaseAsNew(row);
                 }
                 else if (row.Place == EmPlace.OnScreen && row.Marked)
                 {
@@ -795,8 +806,7 @@ internal sealed class EmOracle
                     {
                         // 組み立ての後に外した印の保存済みの要素：削除は保存済みなので、戻すなら挿入（判定役が削除を当てた後に
                         // 外すので、店に無い行の取り外しとして Released になっている）。店に無かった新しい行は印のまま
-                        row.Place = EmPlace.Released;
-                        row.Marked = false;
+                        ReleaseAsNew(row);
                     }
                 }
 
@@ -805,8 +815,7 @@ internal sealed class EmOracle
             else if (row.Place == EmPlace.Tracked)
             {
                 // 削除した親の子孫で、画面から外していた行：外したまま新しい行になる
-                row.Place = EmPlace.Released;
-                row.Marked = false;
+                ReleaseAsNew(row);
             }
         }
 
@@ -1005,21 +1014,31 @@ internal sealed class EmOracle
         return Store.ContainsKey(top.Id);
     }
 
-    /// <summary>行を画面から外す（保存済みなら削除の意図を残し、新しい行なら何も残さない）</summary>
+    /// <summary>画面の外の行を、削除を保存した後の新しい行にする（印も、外す前の印も残らない）</summary>
+    private static void ReleaseAsNew(EmRow row)
+    {
+        row.Place = EmPlace.Released;
+        row.Marked = false;
+        row.MarkedWhenTakenOff = null;
+    }
+
+    /// <summary>行を画面から外す（保存済みなら削除の意図を残し、新しい行なら外す前の印だけを控える）</summary>
     private void TakeOffScreen(EmRow row)
     {
         if (Store.ContainsKey(row.Id))
         {
             row.MarkedBeforeRemoval = row.Marked;
+            row.MarkedWhenTakenOff = null;
             row.Place = EmPlace.Tracked;
         }
         else
         {
+            row.MarkedWhenTakenOff = row.Marked;
             row.Place = EmPlace.Released;
         }
     }
 
-    /// <summary>画面の外の行を戻す（外していた行は外す前の印へ戻り、受け入れで去った行は捨てる行のまま戻る）</summary>
+    /// <summary>画面の外の行を戻す（外した行は、店に無い新しい行も外す前の印へ戻り、受け入れで去った行は捨てる行のまま戻る）</summary>
     private void RestoreRow(EmRow row)
     {
         if (row.Kind == EmRowKind.Single)
@@ -1042,6 +1061,8 @@ internal sealed class EmOracle
                 return;
             case EmPlace.Released:
             case EmPlace.Departed:
+                row.Marked = row.MarkedWhenTakenOff ?? row.Marked;
+                row.MarkedWhenTakenOff = null;
                 row.Place = EmPlace.OnScreen;
                 return;
             default:

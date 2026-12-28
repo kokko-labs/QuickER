@@ -551,6 +551,7 @@ public static class GeneratedFixedTypeNames
             "LambdaExpression",
             "Lazy",
             "LinkedList",
+            "LinkedListNode",
             "List",
             "Match",
             "MatchCollection",
@@ -684,6 +685,7 @@ public static class GeneratedFixedTypeNames
             "ValueCollection",
             "ValueTask",
             "Volatile",
+            "WeakReference",
             "Win32Exception",
             "var"
         );

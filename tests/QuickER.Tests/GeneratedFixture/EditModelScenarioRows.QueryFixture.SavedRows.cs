@@ -32,7 +32,7 @@ internal static partial class EditModelScenarioRows
 
     private static readonly RowTag MoveRowTag = RowTag.Ledger("editmodel-move-between-parents");
 
-    /// <summary>em-saved-rows：受け入れが保存に入った行だけを決着させること・削除を保存した行・親の間の移動・保存済みの行の主キーの打ち直し</summary>
+    /// <summary>em-saved-rows：受け入れが保存に入った行だけを決着させること・削除を保存した行・親の間の移動・一覧の作り直し・保存済みの行の主キーの打ち直し</summary>
     internal static ScenarioTable<EditModelSavedRowsCase> SavedRows =>
         new(
             EngineIds.GeneratedRuntime,
@@ -41,6 +41,9 @@ internal static partial class EditModelScenarioRows
                 .. SavedDeletionRows(),
                 .. MoveRows(),
                 .. MoveAfterBuildRows(),
+                .. RebuiltListRows(),
+                .. ListPlaceRows(),
+                .. SavedElsewhereRows(),
                 .. StoredKeyRows(),
             ]
         );
@@ -1303,11 +1306,36 @@ internal sealed class EditModelSavedRowsDesk
     }
 
     /// <summary>根のコレクションの全部を組み立てて保存し、受け入れる</summary>
-    public async Task SaveAllAsync()
+    public Task SaveAllAsync() => SaveListAsync(Customers);
+
+    /// <summary>顧客の一覧を根として組み立てて保存し、受け入れる</summary>
+    public async Task SaveListAsync(EditModelCollection<CustomerEditModel> list)
     {
-        var entities = BuildAll();
+        List<CustomerEntity> entities = [.. Mapper.CreateEntities(list, includeRemoved: true)];
         await SaveAsync(entities);
-        Mapper.AcceptSaved(Customers, entities);
+        Mapper.AcceptSaved(list, entities);
+    }
+
+    /// <summary>注文の一覧を根として組み立てて保存し、受け入れる</summary>
+    /// <param name="list">注文の一覧</param>
+    /// <param name="accept">受け入れの手（null は Mapper の <c>AcceptSaved</c>）</param>
+    public async Task SaveListAsync(EditModelCollection<OrderEditModel> list, Action? accept = null)
+    {
+        var mapper = new OrderMapper();
+        List<OrderEntity> entities = [.. mapper.CreateEntities(list, includeRemoved: true)];
+        await new InMemoryOrderRepository(Store).SaveAsync(
+            entities,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+
+        if (accept is null)
+        {
+            mapper.AcceptSaved(list, entities);
+        }
+        else
+        {
+            accept();
+        }
     }
 
     /// <summary>顧客を 1 つだけ組み立てて保存し、受け入れる</summary>
