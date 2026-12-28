@@ -205,6 +205,7 @@ The cleanup after a confirmed save (`mapper.AcceptSaved` or `AcceptChanges()`) i
 
 - Rows set aside by `Remove()` leave the tracking list and become Added again, subtree and all.
   Their stored rows are gone together with their cascade descendants, so adding the same instance back means inserting the whole graph as new rows.
+  A row that another collection still holds stays `Removed` (see [Another collection that shows the same rows](#another-collection-that-shows-the-same-rows)).
   Descendants marked with `MarkRemoved()` stay out of that graph: they are dropped like a new row removed before it was saved.
   The rows below such a descendant become Added the same way, so marking it with `MarkAdded()` afterwards inserts it together with them.
 - Rows left in the collection by `MarkRemoved()` leave the collection.
@@ -256,9 +257,53 @@ Edits made while the row was out, and the children below it, stay as they are.
     Always change both foreign key columns when you move it.
 - A save with the row still in both collections is refused before anything is written.
   Remove it from the old collection, and it is saved as a move.
-- Adding the row to a collection that has no parent, such as a list of removed rows on screen, leaves the deletion pending.
+- Adding the row to a collection that has no parent, such as a list of removed rows on screen, leaves the deletion pending (see [Another collection that shows the same rows](#another-collection-that-shows-the-same-rows)).
 - When the old parent is deleted too, save both at once or save the moved row first.
   Deleting the old parent first can make the database's cascade delete take the row before it has moved.
+
+### Another collection that shows the same rows
+
+To show selected or filtered rows on screen, you can put the same rows into another collection as well.
+
+```csharp
+var selected = new EditModelCollection<OrderEditModel>(customer.Orders.Where(IsUrgent));
+
+selected.Remove(order);  // only leaves the selection; it stays in customer.Orders
+```
+
+Which rows a save writes or deletes depends on the collection you save.
+It saves the rows that collection shows and deletes the rows you removed from it.
+
+- Saving `customer` does not delete a row you removed from `selected`.
+  Saving `selected` itself deletes the rows you removed from `selected`.
+- A new row you removed from `customer.Orders` is still inserted when you save `selected`, as long as `selected` holds it.
+  If you save the selection, remove the row from it as well.
+- A row that one save deleted stays in the other collection as `Removed`.
+  Saving the other collection does not put it back into the database, and accepting that save takes the row out of that collection too.
+  This is the same whether you accept the save with `mapper.AcceptSaved`, `AcceptChanges()`, or `AcceptRemoved()`.
+- To save the row again, add it back to a collection and then call `MarkAdded()`.
+  If you do not, **the save leaves the row out without throwing an exception**.
+  `MarkAdded()` inserts it together with the rows below it.
+- Call `AcceptChanges()` only after a save.
+  If you call it without saving, the rows you removed become `Removed` in the other collection too.
+  Saving the other collection then takes them off the screen **without throwing an exception**, and edits to them are not saved (the rows stay in the database).
+  To empty a selection, call `Clear()` instead.
+
+For a row that has a parent, only the parent's collection changes its state (`RowState`).
+A collection without a parent leaves the state alone, whether you add the row to it or remove it.
+Putting the same row back in the same place (`list[i] = list[i]`, or assigning the same child again) changes neither its state nor a deletion another collection remembers.
+Putting a row back into the collection it was last removed from restores the state it had just before the removal.
+
+- For a row without a parent (a root row), taking it out with `Remove()`, marking it with `MarkRemoved()` and putting it back into the same collection clears the mark.
+  Mark the row after you put it back.
+
+The operations on the row itself, such as `RemoveFromParent()` and `MoveToNext()`, act on the collection that has a parent.
+Without one, they act on the collection the row entered last, among those that still hold it.
+
+- Once the row leaves that collection, they act on the one before it.
+  If your application no longer references that earlier collection, `RemoveFromParent()` may return false.
+- Call `Clear()` on a selection you are done with.
+  A collection that tracks removed rows stays in memory while those rows are in use, until you call `Clear()` or accept a save.
 
 ### The primary key of a saved row
 

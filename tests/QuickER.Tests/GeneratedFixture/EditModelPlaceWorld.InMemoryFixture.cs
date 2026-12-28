@@ -170,6 +170,63 @@ internal sealed class PlSingleChildWorld : PlWorld
     }
 
     /// <inheritdoc/>
+    protected override async Task SaveListAsync(string list)
+    {
+        switch (Lists[list])
+        {
+            case PlList<CustomerEditModel> rows:
+                await SaveRowsAsync(
+                    new CustomerMapper().CreateEntities(rows.Inner, includeRemoved: true),
+                    entities => new InMemoryCustomerRepository(_store).SaveAsync(entities)
+                );
+                return;
+            case PlList<OrderEditModel> rows:
+                await SaveRowsAsync(
+                    new OrderMapper().CreateEntities(rows.Inner, includeRemoved: true),
+                    entities => new InMemoryOrderRepository(_store).SaveAsync(entities)
+                );
+                return;
+            case PlList<CustomerProfileEditModel> rows:
+                await SaveRowsAsync(
+                    new CustomerProfileMapper().CreateEntities(rows.Inner, includeRemoved: true),
+                    entities => new InMemoryCustomerProfileRepository(_store).SaveAsync(entities)
+                );
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(list), list, null);
+        }
+    }
+
+    /// <summary>組み立てた実体を控えて保存する（保存が断られても、控えは残る）</summary>
+    private Task SaveRowsAsync<T>(List<T> entities, Func<List<T>, Task> save)
+    {
+        _saved = entities;
+        return save(entities);
+    }
+
+    /// <inheritdoc/>
+    protected override void AcceptList(string list)
+    {
+        switch (Lists[list])
+        {
+            case PlList<CustomerEditModel> rows:
+                new CustomerMapper().AcceptSaved(rows.Inner, (List<CustomerEntity>)_saved!);
+                return;
+            case PlList<OrderEditModel> rows:
+                new OrderMapper().AcceptSaved(rows.Inner, (List<OrderEntity>)_saved!);
+                return;
+            case PlList<CustomerProfileEditModel> rows:
+                new CustomerProfileMapper().AcceptSaved(
+                    rows.Inner,
+                    (List<CustomerProfileEntity>)_saved!
+                );
+                return;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(list), list, null);
+        }
+    }
+
+    /// <inheritdoc/>
     protected override void AcceptChanges(bool includeChildren)
     {
         if (Root == PlIds.Roots)
@@ -317,6 +374,9 @@ internal sealed class PlList<T>(
 
     /// <inheritdoc/>
     public IReadOnlyList<string> RemovedRows => [.. list.RemovedItems.Select(idOf)];
+
+    /// <inheritdoc/>
+    public bool HasChanges => list.HasChanges;
 
     /// <inheritdoc/>
     public void Add(string row) => list.Add(rowOf(row));

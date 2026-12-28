@@ -8942,14 +8942,15 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>2 巡目のレビューの EditModel の指摘のうち、行の居場所の指摘の項目</summary>
     /// <remarks>
-    /// どれも直していない。居場所の列のエンジン（QuickER.Tests の <c>EditModelPlaceTests</c>）が赤にし、同じ番号の既知の失敗の Pending が
-    /// 受ける。表が QuickER.Tests にあり、結び済みの照合（Integration）が読めないので、答えだけの項目にする。
+    /// R2MC2・R2MC3・R2MC4 と一覧の作り直しは直した。ほかは直していない。居場所の列のエンジン（QuickER.Tests の
+    /// <c>EditModelPlaceTests</c>）が赤にし、同じ番号の既知の失敗の Pending が受ける。表が QuickER.Tests にあり、結び済みの照合（Integration）が読めないので、答えだけの項目にする。
+    /// 最後の項目（一覧の作り直し）はレビューの指摘でなく、直す前に今の振る舞いを留めるために足した。
     /// </remarks>
     private static IEnumerable<BranchAxisItem> EditModelPlaceItems =>
         [
             EditModelPlaceItem(
                 "r2mc2",
-                "2 巡目のレビュー R2MC2（中・未修正）：親の下の保存済みの行を、見せるだけの親の無い一覧へ足し、その一覧から外すと、親の下に残っているのに次の保存が行を消す（腕：InsertItem と、一覧を受けるコンストラクタの持ち主の付け替え・RemoveItem・SetItem・範囲の削除の TrackRemoval）",
+                "2 巡目のレビュー R2MC2（中・修正済み）：親の下の保存済みの行を、見せるだけの親の無い一覧へ足し、その一覧から外すと、親の下に残っているのに次の保存が行を消す（腕：InsertItem と、一覧を受けるコンストラクタの持ち主の付け替え・RemoveItem・SetItem・範囲の削除の TrackRemoval）",
                 "見せる一覧から外した行の削除の予定",
                 ["load", "accept-saved", "remove"],
                 ["within-build"],
@@ -8959,7 +8960,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc3",
-                "2 巡目のレビュー R2MC3（中・未修正）：親へ渡す前に見せるだけの一覧へ入れた行は、見せる一覧が持ち主のまま残り、渡した後に親の一覧から外しても削除の予定にならず、行が DB に残る（腕：TrackRemoval の先頭の持ち主の判定・OwnerModel の setter が渡した一覧の持ち主を直さない枝）",
+                "2 巡目のレビュー R2MC3（中・修正済み）：親へ渡す前に見せるだけの一覧へ入れた行は、見せる一覧が持ち主のまま残り、渡した後に親の一覧から外しても削除の予定にならず、行が DB に残る（腕：TrackRemoval の先頭の持ち主の判定・OwnerModel の setter が渡した一覧の持ち主を直さない枝）",
                 "親へ渡す前に見せた行の、親の一覧からの取り外し",
                 ["load", "accept-saved", "remove"],
                 ["within-build"],
@@ -8969,7 +8970,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc4",
-                "2 巡目のレビュー R2MC4（中・未修正）：同じ行を見せる一覧と親の一覧の両方から外すと 2 つの一覧が削除の予定を持ち、見せる一覧の片づけ（Clear・足し直し）が行の状態だけを戻して、親の一覧の予定が Removed でないまま残る。行は DB に残り、変更なしと答える（腕：ClearItems の戻し・CancelRemovalOf の親の無い枝）",
+                "2 巡目のレビュー R2MC4（中・修正済み）：同じ行を見せる一覧と親の一覧の両方から外すと 2 つの一覧が削除の予定を持ち、見せる一覧の片づけ（Clear・足し直し）が行の状態だけを戻して、親の一覧の予定が Removed でないまま残る。行は DB に残り、変更なしと答える（腕：ClearItems の戻し・CancelRemovalOf の親の無い枝）",
                 "2 つの一覧が削除の予定を持つ行の片づけ",
                 ["load", "accept-saved", "remove"],
                 ["within-build"],
@@ -9036,6 +9037,26 @@ internal static class BranchAxisLedgerEntries
                 ["one", "parent-and-view"],
                 ["stored", "new", "deleted"],
                 ["single-row", "range", "whole-list", "single-child", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-rebuilt-list",
+                "行の持ち主の決まりを直す前の調べ（中・修正済み）：同じ行で一覧を作り直すと、外した時点では、見せるだけの一覧から外した形（r2mc2）と見分けられない。前の一覧を片づけていなくても、作り直した一覧から外した行は、その一覧を保存すると消えなければならない。直す前は、子の一覧を作り直し、前の一覧を Clear してから親へ渡すと、その後に外した行が削除の予定にならず、エラーなしに DB へ残った（腕：TrackRemoval の IsHeldElsewhere・ClearItems の LetGo・一覧を受けるコンストラクタの持ち主の付け替え・OwnerModel の setter が持ち主を付けない枝。行は em-saved-rows の rebuilt-* と new-row-*）",
+                "作り直した一覧から外した行の削除の予定",
+                ["load", "edit", "accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view", "two-views"],
+                ["not-moved"],
+                ["single-row", "whole-list"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-deletion-saved-elsewhere",
+                "行の持ち主の決まりを直した後の調べ（中・修正済み）：同じ行を持つ 2 つの一覧の片方が、外した行の削除を保存すると、もう片方では新しい行になり、もう片方の保存が消したばかりの行を下の行ごと DB へ戻していた（読んでいないバイナリ列は NULL になる）。もう片方では捨てる行にし、MarkAdded を付けるまで保存に入れない（腕：AcceptSaved が追跡していた削除を決着させる SettleTracked の、まだ持つものがある枝・持つものが無い枝・挿入の印がある枝と、同じ決着を通る一覧の AcceptChanges・AcceptRemoved。行は em-saved-rows の deletion-* と grandchild-deletion-* と new-row-remembered-in-view-*、em-saved-single-rows の single-deletion-*）",
+                "片方の一覧の保存が消した、もう片方の一覧に残る行",
+                ["edit", "accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view", "two-views"],
+                ["not-moved"],
+                ["single-row", "single-child", "accept"]
             ),
         ];
 

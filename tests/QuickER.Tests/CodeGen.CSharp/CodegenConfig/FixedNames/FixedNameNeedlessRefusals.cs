@@ -133,6 +133,7 @@ internal static class FixedNameNeedlessRefusals
         "KeyValuePair",
         "Lazy",
         "LinkedList",
+        "LinkedListNode",
         "List",
         "MapperBase",
         "MapperBaseCore",
@@ -208,6 +209,7 @@ internal static class FixedNameNeedlessRefusals
         "ValueObjectOrderedBase",
         "ValueObjectStringBase",
         "VersionlessDirectSyncSource",
+        "WeakReference",
         "Win32Exception",
     ];
 }

@@ -25,7 +25,7 @@ internal enum PlRule
     /// </remarks>
     NoSilentDifference = 2,
 
-    /// <summary>どの一覧でも、<c>RemovedItems</c> の行は Removed</summary>
+    /// <summary>どの一覧でも、<c>RemovedItems</c> の行は Removed（ほかの一覧が今その行を持っている間を除く）</summary>
     /// <remarks>
     /// 見る族は全部。
     /// </remarks>
@@ -42,6 +42,30 @@ internal enum PlRule
     /// 見る族は「移動」だけ。「持ち主」は行を別の親へ移さず、「受け入れの入口」の移す手は外部キーを必ず直す。
     /// </remarks>
     ForgottenKeyIsRefused = 5,
+
+    /// <summary>どの一覧の <c>RemovedItems</c> も、その一覧を保存すると消えるはずの行と一致する</summary>
+    /// <remarks>
+    /// 見る族は「持ち主」だけ。ほかの族は、保存と受け入れの間に行を動かすので、受け入れるまでの一覧の控えを画面の意図だけからは言えない。
+    /// </remarks>
+    TracksWhatItDeletes = 6,
+
+    /// <summary>見せる一覧の <c>HasChanges</c> が、その一覧を保存すると書くか消す行の有無と一致する</summary>
+    /// <remarks>
+    /// 見る族は「持ち主」だけ（理由は <see cref="TracksWhatItDeletes"/> と同じ）。
+    /// </remarks>
+    ViewKnowsItsChanges = 7,
+
+    /// <summary>行が Removed なのは、印を付けた行と、削除の予定の行と、削除を保存した行だけ</summary>
+    /// <remarks>
+    /// 見る族は「持ち主」だけ（理由は <see cref="TracksWhatItDeletes"/> と同じ）。
+    /// </remarks>
+    RemovedOnlyWhenAsked = 8,
+
+    /// <summary>どの一覧も、画面の意図どおりの行を見せる（受け入れで去る行・残る行を含む）</summary>
+    /// <remarks>
+    /// 見る族は「持ち主」だけ（理由は <see cref="TracksWhatItDeletes"/> と同じ）。
+    /// </remarks>
+    ShowsWhatStays = 9,
 }
 
 /// <summary>破れた表明 1 つ</summary>
@@ -87,6 +111,18 @@ internal static class PlSymptom
 
     /// <summary>受け入れの後と、その後の保存の前に、追跡する行が Removed でない</summary>
     public const string TrackedAfterAccept = "受け入れの後の追跡";
+
+    /// <summary>一覧の <c>RemovedItems</c> が、消えるはずの行と違う</summary>
+    public const string Tracks = "覚えた行";
+
+    /// <summary>見せる一覧の <c>HasChanges</c> が違う</summary>
+    public const string ViewChanges = "見せる一覧の変更の有無";
+
+    /// <summary>頼んでいない行が Removed</summary>
+    public const string Unasked = "頼んでいない Removed";
+
+    /// <summary>一覧に見えている行が違う</summary>
+    public const string Shown = "見えている行";
 }
 
 /// <summary>列 1 本の結果</summary>
@@ -160,11 +196,11 @@ internal static class PlRunner
 
         foreach (var step in run.Steps)
         {
-            if (step.Op == PlOp.Save)
+            if (step.Op is PlOp.Save or PlOp.SaveList)
             {
                 saves++;
 
-                if (!await SaveAsync(run, world, oracle, saves, broken))
+                if (!await SaveAsync(run, step, world, oracle, saves, broken))
                 {
                     break;
                 }
@@ -191,8 +227,15 @@ internal static class PlRunner
                 break;
             }
 
-            if (step.Op is PlOp.AcceptSaved or PlOp.AcceptChanges or PlOp.AcceptChangesOnly)
+            if (
+                step.Op
+                is PlOp.AcceptSaved
+                    or PlOp.AcceptList
+                    or PlOp.AcceptChanges
+                    or PlOp.AcceptChangesOnly
+            )
             {
+                CheckIntents(run, world, oracle, "受け入れの後", broken);
                 await CheckAcceptedAsync(world, oracle, broken);
             }
         }
@@ -204,6 +247,7 @@ internal static class PlRunner
     /// <returns>続きの手を流せるか</returns>
     private static async Task<bool> SaveAsync(
         PlRun run,
+        PlStep save,
         PlWorld world,
         PlOracle oracle,
         int number,
@@ -212,15 +256,17 @@ internal static class PlRunner
     {
         CheckTracked(
             world,
+            oracle,
             $"保存 {number} の前",
             number == 1 ? PlSymptom.TrackedBeforeSave : PlSymptom.TrackedAfterAccept,
             broken
         );
 
-        var refused = oracle.RefusedRow;
+        CheckIntents(run, world, oracle, $"保存 {number} の前", broken);
+        var refused = save.Op == PlOp.Save ? oracle.RefusedRow : null;
 
         // 直し忘れの保存は断られるのが正しい答えなので、変更の有無でなく保存の結果で見る
-        if (refused is null && !world.HasChanges())
+        if (save.Op == PlOp.Save && refused is null && !world.HasChanges())
         {
             var pending = Differences(oracle.Expected(), oracle.Store);
 
@@ -239,7 +285,7 @@ internal static class PlRunner
 
         try
         {
-            await world.ApplyAsync(new PlStep(PlOp.Save));
+            await world.ApplyAsync(save);
         }
         catch (Exception ex) when (IsRefusal(ex))
         {
@@ -285,7 +331,7 @@ internal static class PlRunner
             return false;
         }
 
-        oracle.Apply(new PlStep(PlOp.Save));
+        oracle.Apply(save);
         var actual = await world.ReadStoreAsync();
         var differences = Differences(oracle.Store, actual);
 
@@ -321,7 +367,7 @@ internal static class PlRunner
         List<PlBreak> broken
     )
     {
-        CheckTracked(world, "受け入れの後", PlSymptom.TrackedAfterAccept, broken);
+        CheckTracked(world, oracle, "受け入れの後", PlSymptom.TrackedAfterAccept, broken);
         var stored = await world.ReadStoreAsync();
 
         foreach (var (row, _, underRemoved) in world.VisibleRows())
@@ -353,9 +399,84 @@ internal static class PlRunner
         }
     }
 
+    /// <summary>一覧に見えている行・覚えた行・見せる一覧の変更の有無・Removed の行が、画面の意図と一致するか（族「持ち主」だけ）</summary>
+    private static void CheckIntents(
+        PlRun run,
+        PlWorld world,
+        PlOracle oracle,
+        string when,
+        List<PlBreak> broken
+    )
+    {
+        if (run.Family != PlFamilies.Owners)
+        {
+            return;
+        }
+
+        foreach (var (list, shown, removed, hasChanges) in world.ListStates())
+        {
+            var held = oracle.ItemsOf(list).Order(StringComparer.Ordinal).ToList();
+
+            if (!oracle.HasOldRows(list) && !shown.SequenceEqual(held))
+            {
+                var text = $"[{string.Join(" ", held)}] → [{string.Join(" ", shown)}]";
+                broken.Add(
+                    new(
+                        PlRule.ShowsWhatStays,
+                        PlSymptom.Shown,
+                        $"{when}の {list} に見えている行が違う（期待 → 実際）: {text}",
+                        [$"{when} {list} {text}"]
+                    )
+                );
+            }
+
+            var expected = oracle.TrackedBy(list);
+
+            if (!removed.SequenceEqual(expected))
+            {
+                var text = $"[{string.Join(" ", expected)}] → [{string.Join(" ", removed)}]";
+                broken.Add(
+                    new(
+                        PlRule.TracksWhatItDeletes,
+                        PlSymptom.Tracks,
+                        $"{when}の {list} の RemovedItems が違う（期待 → 実際）: {text}",
+                        [$"{when} {list} {text}"]
+                    )
+                );
+            }
+
+            if (list is PlIds.View1 or PlIds.View2 && hasChanges != oracle.ListHasChanges(list))
+            {
+                broken.Add(
+                    new(
+                        PlRule.ViewKnowsItsChanges,
+                        PlSymptom.ViewChanges,
+                        $"{when}の {list} の HasChanges が {hasChanges}",
+                        [$"{when} {list}={hasChanges}"]
+                    )
+                );
+            }
+        }
+
+        var unasked = world.RemovedStateRows().Where(row => !oracle.MayBeRemoved(row)).ToList();
+
+        if (unasked.Count > 0)
+        {
+            broken.Add(
+                new(
+                    PlRule.RemovedOnlyWhenAsked,
+                    PlSymptom.Unasked,
+                    $"{when}に、頼んでいない行が Removed: {string.Join(", ", unasked)}",
+                    [$"{when} {string.Join(" ", unasked)}"]
+                )
+            );
+        }
+    }
+
     /// <summary>全部の一覧の <c>RemovedItems</c> の行が Removed か</summary>
     private static void CheckTracked(
         PlWorld world,
+        PlOracle oracle,
         string when,
         string symptom,
         List<PlBreak> broken
@@ -363,6 +484,12 @@ internal static class PlRunner
     {
         foreach (var (list, row, state) in world.TrackedButNotRemoved())
         {
+            // ほかの一覧が今その行を持っている間は、外した一覧が覚えるだけで、行に印は付かない
+            if (oracle.IsHeldBesides(list, row))
+            {
+                continue;
+            }
+
             broken.Add(
                 new(
                     PlRule.TrackedRowsAreRemoved,

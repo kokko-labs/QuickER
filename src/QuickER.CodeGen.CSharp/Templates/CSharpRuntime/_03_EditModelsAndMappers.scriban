@@ -162,7 +162,7 @@ public abstract class EditModelBaseCore
     /// <summary>Gets or sets the change state of this edit model (based on the source entity; confirmed-value changes promote it to Updated).</summary>
     public RowState RowState
     {
-        get => _rowState;
+        get => _buildsDeletion ? RowState.Removed : _rowState;
         set
         {
             if (_rowState == value)
@@ -193,6 +193,30 @@ public abstract class EditModelBaseCore
 
     /// <summary>Backing field for <see cref="RowState"/>.</summary>
     private RowState _rowState = RowState.Unchanged;
+
+    /// <summary>Whether the model reads as Removed because a deletion entity is being built from it (see <see cref="BuildDeletion"/>).</summary>
+    private bool _buildsDeletion;
+
+    /// <summary>Builds the deletion entity of a row a collection remembers as removed while it is still held elsewhere (see <see cref="EditModelCollection{T}.RemovedItems"/>)</summary>
+    /// <remarks>
+    /// The entity is a deletion, but the row itself is not marked: were it marked here, a save that throws would leave the mark
+    /// on a row the other collection still shows, and the next save of that one would delete it.
+    /// </remarks>
+    /// <typeparam name="TEntity">Type of the entity.</typeparam>
+    /// <param name="build">Builds the entity.</param>
+    internal TEntity BuildDeletion<TEntity>(Func<TEntity> build)
+    {
+        _buildsDeletion = true;
+
+        try
+        {
+            return build();
+        }
+        finally
+        {
+            _buildsDeletion = false;
+        }
+    }
 
     /// <summary>Whether the model went from Added straight to Removed (it stays set only while the model is Removed).</summary>
     private bool _removedWhileAdded;
@@ -502,10 +526,15 @@ public abstract class EditModelBaseCore
                 }
             }
 
-            // Putting a tracked row back restores the state before the removal, and the save has just settled what that is
-            foreach (var tracker in _removalTrackers ?? [])
+            // Putting a removed row back restores the state before the removal, and the save has just settled what that is
+            if (_setAsideFrom is not null and not RowState.Removed)
             {
-                tracker.SettleRemoval(this, settled.Value);
+                _setAsideFrom = settled;
+            }
+
+            if (_lastExit is { State: not RowState.Removed } last)
+            {
+                last.State = settled.Value;
             }
         }
 
@@ -536,6 +565,7 @@ public abstract class EditModelBaseCore
         AbandonRowEdit();
         ForgetApplied();
         ForgetStoredValues();
+        ForgetRemovals();
         ReleaseSetAsideRows(all: true);
         _deletionSaved = IsRemoved;
     }
@@ -558,11 +588,6 @@ public abstract class EditModelBaseCore
             }
 
             return;
-        }
-
-        while (_removalTrackers is { Count: > 0 } trackers)
-        {
-            trackers[^1].DropRemoval(this);
         }
 
         MarkSubtreeAdded();
@@ -634,6 +659,7 @@ public abstract class EditModelBaseCore
         // The recorded entity describes a row the deletion took, so no acceptance may read it as written
         ForgetApplied();
         ForgetStoredValues();
+        ForgetRemovals();
         _deletionSaved = false;
         RowState = RowState.Added;
 
@@ -671,6 +697,7 @@ public abstract class EditModelBaseCore
         // Already Removed, so the setter would not raise the flag: a deletion mark under a deleted parent is a discard
         ForgetApplied();
         ForgetStoredValues();
+        ForgetRemovals();
         _deletionSaved = false;
         _removedWhileAdded = true;
 
@@ -730,19 +757,20 @@ public abstract class EditModelBaseCore
     /// <summary>A collection as the rows it shows or tracks as removed know it (<see cref="EditModelCollection{T}"/>, without its element type)</summary>
     internal interface IRowHolder
     {
-        /// <summary>Cancels the tracking of <paramref name="row"/> and restores the state it had before the removal (the row is put back, here or below another parent)</summary>
-        /// <param name="row">The tracked row.</param>
-        /// <param name="parent">The parent the row is put below (null for a collection without a parent). A parent other than the one it was removed from counts as an edit of the row.</param>
-        void CancelRemoval(EditModelBaseCore row, EditModelBaseCore? parent);
+        /// <summary>Returns the position of <paramref name="row"/> itself among the elements shown here, or -1</summary>
+        /// <param name="row">The row to look for.</param>
+        int PositionOf(EditModelBaseCore row);
 
-        /// <summary>Stops tracking <paramref name="row"/> without touching its state (its stored row is gone)</summary>
-        /// <param name="row">The tracked row.</param>
-        void DropRemoval(EditModelBaseCore row);
+        /// <summary>Whether the collection has a parent</summary>
+        bool HasParent { get; }
 
-        /// <summary>Replaces the state <paramref name="row"/> had before the removal with the one a save settled it to, unless it was marked for deletion before it was taken out</summary>
+        /// <summary>The one weak reference to this collection that every row it shows shares (see <see cref="PlaceShown"/>)</summary>
+        WeakReference<IList> Weak { get; }
+
+        /// <summary>Stops tracking <paramref name="row"/>, leaving its state to the caller</summary>
         /// <param name="row">The tracked row.</param>
-        /// <param name="settled">The state the save settled the written row to.</param>
-        void SettleRemoval(EditModelBaseCore row, RowState settled);
+        /// <returns>The parent the row was removed from (null when it had none)</returns>
+        EditModelBaseCore? DropRemoval(EditModelBaseCore row);
 
         /// <summary>Takes <paramref name="row"/>, a discarded row shown here, out of the collection without tracking a deletion</summary>
         /// <param name="row">The element.</param>
@@ -750,20 +778,200 @@ public abstract class EditModelBaseCore
     }
 
     /// <summary>The collections tracking this row as a deletion target, in the order they took it (null until one does)</summary>
-    /// <remarks>More than one when a removed row is shown in a collection without a parent and removed from there too.</remarks>
-    private List<IRowHolder>? _removalTrackers;
+    /// <remarks>
+    /// <para>
+    /// A tracked row is marked Removed (<see cref="IsSetAside"/>) when it was taken out of its parent's collection, or is held
+    /// nowhere any more. One taken out of a collection without a parent while it is still held elsewhere is not marked: the
+    /// collection only remembers to delete it when that very collection is saved, or is given a parent. Whether the collection
+    /// replaces the other one on screen or only shows a selection of it cannot be told until one of them is saved.
+    /// </para>
+    /// <para>
+    /// More than one when the row was removed from several collections.
+    /// </para>
+    /// </remarks>
+    private List<Removal>? _removalTrackers;
 
-    /// <summary>Gets whether a collection tracks this row as a deletion target</summary>
-    internal bool IsSetAside => _removalTrackers is { Count: > 0 };
+    /// <summary>One collection tracking a row as a deletion target</summary>
+    /// <param name="Holder">The collection.</param>
+    /// <param name="Entry">The collection's own entry for the row, which the row keeps so that the collection takes it off its list without looking through the list.</param>
+    /// <param name="DeletesRow">Whether the row itself was deleted (<see cref="RemoveFromParent"/>), which holds until this collection lets go of it, wherever else the row is shown.</param>
+    private readonly record struct Removal(IRowHolder Holder, object Entry, bool DeletesRow);
+
+    /// <summary>What a row was when it was last taken out of a collection its state follows (null while there is nothing to go back to)</summary>
+    /// <remarks>
+    /// Putting the row back into that very collection brings this state back, whatever was marked meanwhile. The collections a
+    /// row's state follows are its parent's, or, for a row without a parent, every collection. A collection without a parent
+    /// never touches the state of a row that has one, so taking such a row out of it is not recorded.
+    /// </remarks>
+    private LastExit? _lastExit;
+
+    /// <summary>What <see cref="_lastExit"/> holds</summary>
+    /// <param name="exits">The exits of the collection the row was taken out of.</param>
+    /// <param name="state">The state the row had.</param>
+    /// <param name="wasSetAside">Whether a removal had marked it Removed already.</param>
+    private sealed class LastExit(Exits exits, RowState state, bool wasSetAside)
+    {
+        /// <summary>The exits of the collection</summary>
+        public Exits Exits { get; } = exits;
+
+        /// <summary>The state the row had (a save accepted meanwhile settles it)</summary>
+        public RowState State { get; set; } = state;
+
+        /// <summary>Whether a removal had marked the row Removed already</summary>
+        public bool WasSetAside { get; } = wasSetAside;
+    }
+
+    /// <summary>What the rows taken out of a collection know it by: not the collection itself, so that a row does not keep one alive that the screen has thrown away</summary>
+    internal sealed class Exits
+    {
+        /// <summary>Whether the collection has a parent</summary>
+        public bool HasParent { get; set; }
+
+        /// <summary>Whether the collection has let go of the rows it had lost (Clear, AcceptRemoved)</summary>
+        public bool Ended { get; set; }
+    }
+
+    /// <summary>Records that this row is about to be taken out of a collection, unless its state does not follow that one</summary>
+    /// <param name="exits">The exits of the collection.</param>
+    internal void NoteExit(Exits exits)
+    {
+        if (
+            exits.HasParent
+            || (_parentModel is null && _lastExit is not { Exits: { HasParent: true, Ended: false } })
+        )
+        {
+            _lastExit = new LastExit(exits, RowState, IsSetAside);
+        }
+    }
+
+    /// <summary>Restores the state this row had when it was last taken out, if the collection it is being put into is the one it was taken out of then</summary>
+    /// <param name="exits">The exits of the collection (null when nothing has been taken out of it).</param>
+    internal void RestoreLastExit(Exits? exits)
+    {
+        if (_lastExit is not { } last || exits is null || !ReferenceEquals(last.Exits, exits))
+        {
+            return;
+        }
+
+        _lastExit = null;
+
+        // Deleted before it was taken out: that removal is still waiting, or its collection has let go of it since
+        if (last.WasSetAside)
+        {
+            SettleRemovalMark(held: true);
+            return;
+        }
+
+        _setAsideFrom = null;
+
+        // A state other than Removed has moved on by itself (an edit, a save), so only a deletion mark is taken back
+        if (IsRemoved || last.State == RowState.Removed)
+        {
+            RestoreSetAside(last.State);
+        }
+    }
+
+    /// <summary>The state this row had before a removal marked it Removed (null while no removal marks it)</summary>
+    private RowState? _setAsideFrom;
+
+    /// <summary>Gets whether a removal from a collection has marked this row Removed (see <see cref="_removalTrackers"/>)</summary>
+    internal bool IsSetAside => _setAsideFrom is not null;
+
+    /// <summary>Whether a collection other than <paramref name="tracker"/> tracks this row as a deletion target</summary>
+    /// <param name="tracker">The collection.</param>
+    internal bool IsTrackedBesides(IRowHolder tracker) =>
+        _removalTrackers?.Exists(other => !ReferenceEquals(other.Holder, tracker)) == true;
 
     /// <summary>Records that a collection tracks this row as a deletion target</summary>
     /// <param name="tracker">The collection.</param>
-    internal void AddRemovalTracker(IRowHolder tracker) =>
-        (_removalTrackers ??= []).Add(tracker);
+    /// <param name="entry">The collection's own entry for this row.</param>
+    internal void AddRemovalTracker(IRowHolder tracker, object entry) =>
+        (_removalTrackers ??= []).Add(new Removal(tracker, entry, DeletesRow: false));
 
     /// <summary>Records that a collection no longer tracks this row</summary>
     /// <param name="tracker">The collection.</param>
-    internal void RemoveRemovalTracker(IRowHolder tracker) => _removalTrackers?.Remove(tracker);
+    /// <returns>The collection's own entry for this row (null when it did not track the row)</returns>
+    internal object? RemoveRemovalTracker(IRowHolder tracker)
+    {
+        if (FindRemovalTracker(tracker) is not (var index and >= 0))
+        {
+            return null;
+        }
+
+        var entry = _removalTrackers![index].Entry;
+        _removalTrackers.RemoveAt(index);
+        return entry;
+    }
+
+    /// <summary>Whether a collection tracks this row as a deletion target (asked of the row, because looking through what a large collection has lost costs a pass over it for every row)</summary>
+    /// <param name="tracker">The collection.</param>
+    internal bool IsTrackedBy(IRowHolder tracker) => FindRemovalTracker(tracker) >= 0;
+
+    /// <summary>Returns the position of a collection among the ones tracking this row, or -1</summary>
+    /// <param name="tracker">The collection.</param>
+    private int FindRemovalTracker(object tracker)
+    {
+        // A loop rather than a lambda, which would allocate for every row asked, tracked or not
+        for (var i = 0; i < (_removalTrackers?.Count ?? 0); i++)
+        {
+            if (ReferenceEquals(_removalTrackers![i].Holder, tracker))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Marks this row Removed for a removal, remembering the state it had (the first one is what putting it back restores)</summary>
+    internal void SetAside()
+    {
+        _setAsideFrom ??= RowState;
+        MarkRemoved();
+    }
+
+    /// <summary>Settles the state of this row after a collection stopped tracking it without a save: the removal mark goes when nothing asks for it any more</summary>
+    /// <remarks>
+    /// The mark stays while a parent's collection tracks the row, while a collection tracks it because the row itself was deleted,
+    /// and while a collection tracks a row held nowhere. A collection without a parent that tracks a row held elsewhere
+    /// otherwise only remembers it (see <see cref="_removalTrackers"/>).
+    /// </remarks>
+    /// <param name="held">Whether the row is held somewhere, or is being put back.</param>
+    internal void SettleRemovalMark(bool held)
+    {
+        if (
+            _setAsideFrom is { } priorState
+            && (
+                _removalTrackers is not { Count: > 0 } trackers
+                || (held && !trackers.Exists(tracker => tracker.DeletesRow || tracker.Holder.HasParent))
+            )
+        )
+        {
+            _setAsideFrom = null;
+            RestoreSetAside(priorState);
+        }
+    }
+
+    /// <summary>Ends every deletion tracking of this row without touching its state (its stored row is gone, so no collection has it to delete)</summary>
+    internal void ForgetRemovals()
+    {
+        while (_removalTrackers is { Count: > 0 } trackers)
+        {
+            trackers[^1].Holder.DropRemoval(this);
+        }
+
+        _setAsideFrom = null;
+        _lastExit = null;
+    }
+
+    /// <summary>Forgets the state to restore when no collection tracks this row any more, leaving the state it has</summary>
+    internal void KeepRemovalMark()
+    {
+        if (_removalTrackers is not { Count: > 0 })
+        {
+            _setAsideFrom = null;
+        }
+    }
 
     /// <summary>Cancels every deletion tracking of this row, the latest first, as the row is put below a parent: the row moves there instead of being deleted</summary>
     /// <remarks>
@@ -777,8 +985,19 @@ public abstract class EditModelBaseCore
     {
         while (_removalTrackers is { Count: > 0 } trackers)
         {
-            trackers[^1].CancelRemoval(this, parent);
+            // The move itself is a change to save: were the row restored to Unchanged, a save with nothing else to write would
+            // end before it checks the navigations against the foreign keys, and a move whose foreign key was not set would be
+            // dropped in silence instead of refused
+            if (
+                trackers[^1].Holder.DropRemoval(this) is { } priorParent
+                && !ReferenceEquals(priorParent, parent)
+            )
+            {
+                MarkUpdated();
+            }
         }
+
+        SettleRemovalMark(held: true);
     }
 
     /// <summary>Cross-cutting hook invoked after a confirmed-value property changes (only on user edits; not called during load). Use it for stamping UpdatedAt and similar.</summary>
@@ -1095,8 +1314,33 @@ public abstract class EditModelBaseCore
     }
 {{~ end ~}}
 
-    /// <summary>The collection this edit model belongs to (null when it belongs to none).</summary>
-    private IList? _owner;
+    /// <summary>The collection with a parent that holds this edit model as a child (null when none does).</summary>
+    private IList? _home;
+
+    /// <summary>The collection without a parent this edit model was put in last, among the ones that still hold it (null when none does).</summary>
+    private IList? _shownIn;
+
+    /// <summary>What <see cref="_placements"/> was when this edit model was put in <see cref="_shownIn"/>.</summary>
+    private int _shownAt;
+
+    /// <summary>The other collections without a parent that hold this edit model, in the order it was put in them (null until there are two).</summary>
+    /// <remarks>
+    /// <para>
+    /// The row goes back to the last one of these when it leaves <see cref="_shownIn"/>. They are weak references, because the row
+    /// would otherwise keep every collection a screen has thrown away without Clear for as long as it lives; one collected
+    /// meanwhile is skipped. The last collection is a strong one, so the answers of a row whose collection nothing else refers
+    /// to do not depend on when the garbage collector runs.
+    /// </para>
+    /// </remarks>
+    private List<ShownPlace>? _shownBefore;
+
+    /// <summary>A collection without a parent that holds an edit model</summary>
+    /// <param name="Collection">The collection (the one reference its rows share, see <see cref="IRowHolder.Weak"/>).</param>
+    /// <param name="At">What <see cref="_placements"/> was when the edit model was put in it.</param>
+    private readonly record struct ShownPlace(WeakReference<IList> Collection, int At);
+
+    /// <summary>The number of collections holding this edit model (one thrown away without Clear still counts).</summary>
+    private int _holders;
 
     /// <summary>Whether this edit model has ever been held by another one, in a child collection or as a single child (it stays set once held: a row taken out can still be held as a deletion target).</summary>
     private bool _everHeld;
@@ -1104,14 +1348,201 @@ public abstract class EditModelBaseCore
     /// <summary>Whether a row has ever been put below this edit model through a generated navigation.</summary>
     private bool _holdsRows;
 
-    /// <summary>Gets or sets the collection this edit model belongs to (for sibling navigation; set by <see cref="EditModelCollection{T}"/>).</summary>
-    {{ infra_visibility }} IList? Owner
+    /// <summary>Gets the collection this edit model belongs to (for sibling navigation): its parent's collection, or the collection without a parent it was put in last. A single child of a parent belongs to none.</summary>
+    /// <remarks>
+    /// <para>Showing a row in another collection without a parent - a selection, a search result - does not take it from its parent.</para>
+    /// <para>A row that leaves the collection it was put in last belongs to the one before it that still holds it. That one is not kept alive by the row: when nothing else refers to it, whether it is still found depends on the garbage collector.</para>
+    /// </remarks>
+    {{ infra_visibility }} IList? Owner => _home ?? (_parentModel is null ? _shownIn : null);
+
+    /// <summary>How many times this edit model has been put below a parent (see <see cref="WasPlacedSince"/>).</summary>
+    private int _placements;
+
+    /// <summary>Whether this edit model has been put below a parent since it was put in a collection without one: it has moved, and that collection is no longer its place</summary>
+    /// <param name="collection">The collection, which holds this edit model.</param>
+    internal bool WasPlacedSince(IList collection)
     {
-        get => _owner;
-        set
+        if (ReferenceEquals(_shownIn, collection))
         {
-            _owner = value;
-            _everHeld |= value is not null;
+            return _shownAt != _placements;
+        }
+
+        var index = FindShownBefore(collection);
+        return index < 0 || _shownBefore![index].At != _placements;
+    }
+
+    /// <summary>Returns the position of a collection in <see cref="_shownBefore"/>, or -1</summary>
+    /// <param name="collection">The collection.</param>
+    private int FindShownBefore(IList collection)
+    {
+        // A loop rather than a lambda, which would allocate for every row asked (see FindRemovalTracker)
+        for (var i = 0; i < (_shownBefore?.Count ?? 0); i++)
+        {
+            if (
+                _shownBefore![i].Collection.TryGetTarget(out var shown)
+                && ReferenceEquals(shown, collection)
+            )
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Records a collection without a parent as a place of this edit model, behind the ones the edit model was put in before</summary>
+    /// <param name="collection">The collection.</param>
+    /// <param name="at">What <see cref="_placements"/> was when the edit model was put in it.</param>
+    /// <param name="detached">Whether the collection has held the edit model as a child until now (one shown since then comes after it).</param>
+    private void PlaceShown(IList collection, int at, bool detached)
+    {
+        if (_shownIn is not { } last)
+        {
+            (_shownIn, _shownAt) = (collection, at);
+            return;
+        }
+
+        // Most rows shown twice are shown in just two collections
+        var before = _shownBefore ??= new(capacity: 1);
+
+        // Collected ones are skipped wherever the list is read, so they go only when there is no room left: looking through the
+        // list every time would cost a pass over the collections alive for every row put in one
+        if (before.Count == before.Capacity)
+        {
+            before.RemoveAll(static place => !place.Collection.TryGetTarget(out _));
+        }
+
+        if (!detached || at > _shownAt)
+        {
+            before.Add(new ShownPlace(((IRowHolder)last).Weak, _shownAt));
+            (_shownIn, _shownAt) = (collection, at);
+            return;
+        }
+
+        var index = 0;
+
+        while (index < before.Count && before[index].At < at)
+        {
+            index++;
+        }
+
+        before.Insert(index, new ShownPlace(((IRowHolder)collection).Weak, at));
+    }
+
+    /// <summary>Forgets a collection without a parent as a place of this edit model; when it was the last one, the one before it takes its place</summary>
+    /// <param name="collection">The collection.</param>
+    private void LeaveShown(IList collection)
+    {
+        if (!ReferenceEquals(_shownIn, collection))
+        {
+            if (FindShownBefore(collection) is var index and >= 0)
+            {
+                _shownBefore!.RemoveAt(index);
+            }
+
+            return;
+        }
+
+        _shownIn = null;
+
+        while (_shownIn is null && _shownBefore is { Count: > 0 } before)
+        {
+            var place = before[^1];
+            before.RemoveAt(before.Count - 1);
+
+            if (place.Collection.TryGetTarget(out var shown))
+            {
+                (_shownIn, _shownAt) = (shown, place.At);
+            }
+        }
+
+        if (_shownBefore is { Count: 0 })
+        {
+            _shownBefore = null;
+        }
+    }
+
+    /// <summary>Gets whether a collection holds this edit model, or a parent holds it as its child.</summary>
+    internal bool IsHeld => _holders > 0 || _parentModel is not null;
+
+    /// <summary>Whether something other than one collection holding this edit model holds it too: another collection, or a parent</summary>
+    internal bool IsHeldTwice => _holders > 1 || _parentModel is not null;
+
+    /// <summary>Records that a collection has taken this edit model in.</summary>
+    /// <param name="collection">The collection.</param>
+    /// <param name="parent">The parent of the collection (null when it has none).</param>
+    internal void EnterCollection(IList collection, EditModelBaseCore? parent)
+    {
+        _holders++;
+        _everHeld = true;
+
+        if (parent is null)
+        {
+            PlaceShown(collection, _placements, detached: false);
+        }
+        else
+        {
+            PlaceBelow(collection, parent);
+        }
+    }
+
+    /// <summary>Records that this edit model has been put below a parent, which every collection it was in before is no longer the place of (one without a parent that still holds it takes over when the row leaves the parent).</summary>
+    /// <param name="home">The collection of the parent (null for a single child).</param>
+    /// <param name="parent">The parent.</param>
+    internal void PlaceBelow(IList? home, EditModelBaseCore parent)
+    {
+        _home = home;
+        _lastExit = null;
+        _everHeld = true;
+        _placements++;
+        SetParentModel(parent);
+    }
+
+    /// <summary>Records that this edit model has left a collection. One held nowhere any more is marked Removed when a collection remembers it as removed.</summary>
+    /// <param name="collection">The collection.</param>
+    internal void LeaveCollection(IList collection)
+    {
+        _holders--;
+
+        if (ReferenceEquals(_home, collection))
+        {
+            _home = null;
+            SetParentModel(null);
+        }
+        else
+        {
+            LeaveShown(collection);
+        }
+
+        SetAsideWhenGone();
+    }
+
+    /// <summary>Records that the collection holding this edit model as a child has no parent any more (a row that has moved below another parent stays there).</summary>
+    /// <param name="collection">The collection, which still shows the row.</param>
+    internal void LeaveParentOf(IList collection)
+    {
+        if (ReferenceEquals(_home, collection))
+        {
+            _home = null;
+            PlaceShown(collection, _placements, detached: true);
+            SetParentModel(null);
+        }
+        else
+        {
+            PlaceShown(collection, _placements - 1, detached: true);
+        }
+    }
+
+    /// <summary>Records that a collection holding this edit model has been given a parent (the edit model is put below that parent next).</summary>
+    /// <param name="collection">The collection.</param>
+    internal void EnterParentOf(IList collection) => LeaveShown(collection);
+
+    /// <summary>Marks this edit model Removed when it is held nowhere and a collection still remembers it as removed.</summary>
+    private void SetAsideWhenGone()
+    {
+        if (!IsHeld && _removalTrackers is { Count: > 0 })
+        {
+            SetAside();
         }
     }
 
@@ -1123,7 +1554,7 @@ public abstract class EditModelBaseCore
             return null;
         }
 
-        var index = Owner.IndexOf(this);
+        var index = IndexInParent;
         return index >= 0 && index + 1 < Owner.Count ? (EditModelBaseCore?)Owner[index + 1] : null;
     }
 
@@ -1135,12 +1566,12 @@ public abstract class EditModelBaseCore
             return null;
         }
 
-        var index = Owner.IndexOf(this);
+        var index = IndexInParent;
         return index > 0 ? (EditModelBaseCore?)Owner[index - 1] : null;
     }
 
     /// <summary>Gets the position of this element within its owning collection (-1 if not owned).</summary>
-    public int IndexInParent => Owner?.IndexOf(this) ?? -1;
+    public int IndexInParent => (Owner as IRowHolder)?.PositionOf(this) ?? -1;
 
     /// <summary>Gets a value indicating whether this is the first element in its owning collection (false if not owned).</summary>
     public bool IsFirstInParent => IndexInParent == 0;
@@ -1156,14 +1587,30 @@ public abstract class EditModelBaseCore
     }
 
     /// <summary>Removes this element from its owning collection (existing elements are tracked as Removed). Returns true if removed.</summary>
+    /// <remarks>
+    /// This deletes the row itself, so it is marked Removed even when another collection without a parent still shows it, where
+    /// taking it out of the collection would leave it unmarked (see <see cref="EditModelCollection{T}.RemovedItems"/>).
+    /// Once the row has left the collection it was put in last, the one before it is found only while the application still refers to it (see <see cref="Owner"/>).
+    /// </remarks>
     public bool RemoveFromParent()
     {
-        if (Owner is null || !Owner.Contains(this))
+        var index = IndexInParent;
+
+        if (Owner is null || index < 0)
         {
             return false;
         }
 
-        Owner.Remove(this);
+        var owner = Owner;
+        owner.RemoveAt(index);
+
+        // A collection without a parent leaves a row still held elsewhere unmarked, but here the row itself is deleted
+        if (FindRemovalTracker(owner) is var tracked and >= 0)
+        {
+            _removalTrackers![tracked] = _removalTrackers[tracked] with { DeletesRow = true };
+            SetAside();
+        }
+
         return true;
     }
 
@@ -1195,7 +1642,7 @@ public abstract class EditModelBaseCore
             return false;
         }
 
-        var oldIndex = Owner.IndexOf(this);
+        var oldIndex = IndexInParent;
 
         if (oldIndex < 0 || oldIndex == newIndex)
         {
@@ -1230,7 +1677,7 @@ public abstract class EditModelBaseCore
     /// <summary>Sets the parent model reference and raises the <see cref="ParentModel"/> change notification only when it changes (called by the owning setter or collection).</summary>
     /// <remarks>
     /// A row put below another parent while it still has one has moved, which is a change to save (the same as in
-    /// <see cref="IRowHolder.CancelRemoval"/>, for a row taken out first).
+    /// <see cref="CancelRemovals"/>, for a row taken out first).
     /// </remarks>
     {{ infra_visibility }} void SetParentModel(EditModelBaseCore? parentModel)
     {
@@ -1323,27 +1770,32 @@ public abstract class EditModelBaseCore
         if (value is not null)
         {
             RefuseRowAbove(value);
-            value._everHeld = true;
             _holdsRows = true;
             value.CancelRemovals(this);
-
-            // A collection that still shows the row is no longer its place, so taking the row out of it is not a deletion
-            if (value.Owner is not null)
-            {
-                value.Owner = null;
-                value.RaiseParentCollectionChanged();
-                value.RaisePositionChanged();
-            }
         }
 
         // The outgoing child may already be below another parent
         if (field is not null && ReferenceEquals(field.ParentModel, this))
         {
             field.SetParentModel(null);
+            field.SetAsideWhenGone();
         }
 
         field = value;
-        field?.SetParentModel(this);
+
+        if (value is not null)
+        {
+            var owned = value.Owner is not null;
+            value.PlaceBelow(home: null, this);
+
+            // A collection that still shows the row is no longer its place, so taking the row out of it is not a deletion
+            if (owned)
+            {
+                value.RaiseParentCollectionChanged();
+                value.RaisePositionChanged();
+            }
+        }
+
         OnPropertyChanged(propertyName);
     }
 
@@ -4400,16 +4852,40 @@ public abstract class EditModelBaseCore<TSelf> : EditModelBaseCore
 /// <summary>Collection of edit models. Tracks existing elements removed via Remove as deletion targets.</summary>
 /// <remarks>
 /// Existing elements removed via Remove / RemoveAt are marked Removed and set aside (new = Added elements are not set aside because they do not exist in the database).
+/// An element taken out of a collection without a parent while something else still holds it is set aside without the mark: saving this collection deletes it, saving the other one does not.
 /// Clear is a full on-screen wipe with no deletion tracking (it also resets the set-aside items). Use Remove when the deletion should be saved.
 /// </remarks>
 public sealed partial class EditModelCollection<T> : ObservableCollection<T>, EditModelBaseCore.IRowHolder
     where T : EditModelBaseCore
 {
-    /// <summary>Holding list for deletion targets (Removed) removed via Remove, each with the state it had before the removal.</summary>
-    private readonly List<RemovedItem> _removed = new();
+    /// <summary>Holding list for deletion targets removed via Remove, in the order they were removed</summary>
+    /// <remarks>
+    /// A linked list whose rows keep their own entries (<see cref="EditModelBaseCore.AddRemovalTracker"/>): a row leaves it at the
+    /// same cost however many rows were removed, so putting back, moving, clearing, or saving all of them takes one pass.
+    /// </remarks>
+    private readonly LinkedList<RemovedItem> _removed = new();
 
-    /// <summary>A deletion target together with the change state it had before it was removed (restored when the very same instance is added back) and the parent it was removed from.</summary>
-    private readonly record struct RemovedItem(T Item, RowState PriorState, EditModelBaseCore? Parent);
+    /// <summary>A deletion target together with the parent it was removed from (the element itself remembers the state to restore when the very same instance is added back).</summary>
+    private readonly record struct RemovedItem(T Item, EditModelBaseCore? Parent);
+
+    /// <summary>What the elements taken out of here know this collection by (null until one is taken out; see <see cref="EditModelBaseCore.NoteExit"/>).</summary>
+    private EditModelBaseCore.Exits? _exits;
+
+    /// <summary>Backing field for <see cref="EditModelBaseCore.IRowHolder.Weak"/>.</summary>
+    private WeakReference<IList>? _weak;
+
+    /// <inheritdoc />
+    WeakReference<IList> EditModelBaseCore.IRowHolder.Weak => _weak ??= new(this);
+
+    /// <summary>Lets go of the elements taken out of here: putting one back no longer restores the state it had</summary>
+    private void EndExits()
+    {
+        if (_exits is { } exits)
+        {
+            exits.Ended = true;
+            _exits = null;
+        }
+    }
 
     /// <summary>The rows built here by the last build for saving (null when none is waiting to be accepted); a row whose <see cref="EditModelBaseCore.BuiltIn"/> has changed since is no longer one of them.</summary>
     private List<T>? _builtRows;
@@ -4419,7 +4895,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     {
         _builtRows =
         [
-            .. this.Concat(_removed.Select(entry => entry.Item))
+            .. this.Concat(_removed.Select(entry => entry.Item).Where(item => !IsUnsavedMemory(item)))
                 .Where(item => item.AppliedRow is not null),
         ];
 
@@ -4470,40 +4946,43 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         }
     }
 
-
-    /// <summary>Returns the position of <paramref name="row"/> in the deletion tracking, or -1</summary>
-    /// <param name="row">The row.</param>
-    private int FindRemoval(EditModelBaseCore row) =>
-        _removed.FindLastIndex(entry => ReferenceEquals(entry.Item, row));
-
-    /// <inheritdoc />
+    /// <inheritdoc cref="EditModelBaseCore.IRowHolder.PositionOf" />
     /// <remarks>
-    /// The move itself is a change to save: were the row restored to Unchanged, a save with nothing else to write would end
-    /// before it checks the navigations against the foreign keys, and a move whose foreign key was not set would be dropped in
-    /// silence instead of refused.
+    /// The one place that looks an element up here, and it tells the elements apart by reference: an edit model whose partial
+    /// class compares by the key would otherwise be taken for another row on screen with the same key, and that one would be
+    /// moved or removed instead.
     /// </remarks>
-    void EditModelBaseCore.IRowHolder.CancelRemoval(EditModelBaseCore row, EditModelBaseCore? parent)
+    private int PositionOf(EditModelBaseCore row)
     {
-        var tracked = FindRemoval(row);
-        var (_, priorState, priorParent) = _removed[tracked];
-
-        if (parent is not null && priorParent is not null && !ReferenceEquals(parent, priorParent))
+        for (var i = 0; i < Count; i++)
         {
-            row.MarkUpdated();
+            if (ReferenceEquals(this[i], row))
+            {
+                return i;
+            }
         }
 
-        ReleaseRemoval(tracked);
-        row.RestoreSetAside(priorState);
+        return -1;
     }
 
     /// <inheritdoc />
-    void EditModelBaseCore.IRowHolder.DropRemoval(EditModelBaseCore row) =>
-        ReleaseRemoval(FindRemoval(row));
+    int EditModelBaseCore.IRowHolder.PositionOf(EditModelBaseCore row) => PositionOf(row);
+
+    /// <inheritdoc />
+    bool EditModelBaseCore.IRowHolder.HasParent => _ownerModel is not null;
+
+    /// <inheritdoc />
+    EditModelBaseCore? EditModelBaseCore.IRowHolder.DropRemoval(EditModelBaseCore row) =>
+        ReleaseRemoval(row);
+
+    /// <summary>Whether a tracked element is a new row that is only remembered here, because something else still holds it: there is no stored row to delete, so the builds leave it out and accepting a save ends the tracking</summary>
+    /// <param name="item">A tracked element.</param>
+    private static bool IsUnsavedMemory(T item) => item.IsAdded && !item.IsSetAside;
 
     /// <inheritdoc />
     void EditModelBaseCore.IRowHolder.TakeOutDiscarded(EditModelBaseCore row)
     {
-        if (IndexOf((T)row) is var index and >= 0)
+        if (PositionOf(row) is var index and >= 0)
         {
             TakeOutUntracked(index);
             NotifyPositionsChanged();
@@ -4515,7 +4994,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     private void TakeOutUntracked(int index)
     {
         var item = this[index];
-        LetGo(item);
+        item.LeaveCollection(this);
         // base.RemoveItem skips the deletion-tracking override
         base.RemoveItem(index);
         item.RaiseParentCollectionChanged();
@@ -4564,41 +5043,42 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     }
 
     /// <summary>Releases rows from the deletion tracking as insertion targets, subtree and all</summary>
+    /// <param name="released">The tracked rows to release, in the order they were removed.</param>
+    private void ReleaseAsAdded(IReadOnlyList<T> released) =>
+        Release(released, static item => item.MarkSubtreeAdded());
+
+    /// <summary>Releases rows from the deletion tracking and settles each of them</summary>
     /// <remarks>
     /// All of them leave the tracking before the first one is marked: marking one settles the rows that were built below it and
     /// have moved since, and such a row may be tracked by this very collection.
     /// </remarks>
     /// <param name="released">The tracked rows to release, in the order they were removed.</param>
-    private void ReleaseAsAdded(IReadOnlyList<T> released)
+    /// <param name="settle">Settles a released row.</param>
+    private void Release(IReadOnlyList<T> released, Action<T> settle)
     {
-        for (var i = released.Count - 1; i >= 0; i--)
+        foreach (var item in released)
         {
-            ReleaseRemoval(FindRemoval(released[i]));
+            ReleaseRemoval(item);
         }
 
         foreach (var item in released)
         {
-            item.MarkSubtreeAdded();
+            settle(item);
         }
     }
 
-    /// <inheritdoc />
-    void EditModelBaseCore.IRowHolder.SettleRemoval(EditModelBaseCore row, RowState settled)
+    /// <summary>Takes a row out of the deletion tracking (its state is left to the caller, and a row not tracked here is left alone)</summary>
+    /// <param name="row">The row.</param>
+    /// <returns>The parent the row was removed from (null when it had none)</returns>
+    private EditModelBaseCore? ReleaseRemoval(EditModelBaseCore row)
     {
-        var tracked = FindRemoval(row);
-
-        if (_removed[tracked].PriorState != RowState.Removed)
+        if (row.RemoveRemovalTracker(this) is not LinkedListNode<RemovedItem> entry)
         {
-            _removed[tracked] = _removed[tracked] with { PriorState = settled };
+            return null;
         }
-    }
 
-    /// <summary>Takes an entry out of the deletion tracking (the row's state is left to the caller)</summary>
-    /// <param name="tracked">The position of the entry.</param>
-    private void ReleaseRemoval(int tracked)
-    {
-        _removed[tracked].Item.RemoveRemovalTracker(this);
-        _removed.RemoveAt(tracked);
+        _removed.Remove(entry);
+        return entry.Value.Parent;
     }
 
     /// <summary>Backing field for the parent model that holds this collection as a child.</summary>
@@ -4610,20 +5090,29 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         get => _ownerModel;
         set
         {
+            if (_exits is { } exits)
+            {
+                exits.HasParent = value is not null;
+            }
+
             if (value is null)
             {
-                // Asked while the parent is still known: an element already below another parent stays there
-                var released = this.Where(item => !StaysElsewhere(item)).ToList();
+                if (_ownerModel is null)
+                {
+                    return;
+                }
+
                 _ownerModel = null;
 
-                foreach (var item in released)
+                foreach (var item in this)
                 {
-                    item.SetParentModel(null);
+                    item.LeaveParentOf(this);
                 }
 
                 return;
             }
 
+            var shown = _ownerModel is null;
             _ownerModel = value;
 
             if (Count > 0 || _removed.Count > 0)
@@ -4633,8 +5122,27 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
 
             foreach (var item in this)
             {
+                var owner = item.Owner;
                 item.CancelRemovals(value);
-                item.SetParentModel(value);
+
+                if (shown)
+                {
+                    item.EnterParentOf(this);
+                }
+
+                item.PlaceBelow(this, value);
+
+                if (!ReferenceEquals(owner, this))
+                {
+                    item.RaiseParentCollectionChanged();
+                    item.RaisePositionChanged();
+                }
+            }
+
+            // What this collection only remembered as removed is a deletion of the parent's save from here on
+            foreach (var entry in _removed)
+            {
+                entry.Item.SetAside();
             }
         }
     }
@@ -4646,46 +5154,19 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// it as a deletion, or clearing its owner and parent, would reach the place it is in now and delete the row there.
     /// </para>
     /// <para>
-    /// Being shown in a collection without a parent is not a move: such a collection clears the element's parent, the row
-    /// still belongs here, and removing it here deletes it. The parent may be the same one: a row referenced by two foreign
-    /// keys to it can move between its two collections.
+    /// Being shown in a collection without a parent is not a move: the row still belongs to its parent, and removing it from
+    /// the parent's collection deletes it. The parent may be the same one: a row referenced by two foreign keys to it can move
+    /// between its two collections.
+    /// </para>
+    /// <para>
+    /// A collection without a parent has to tell a row that went below a parent after it was shown there (it has moved) from
+    /// one that was below its parent already (it is shown in both), so it asks the row (<see cref="EditModelBaseCore.WasPlacedSince"/>).
     /// </para>
     /// </remarks>
     /// <param name="item">The element.</param>
-    private bool IsHeldElsewhere(T item) =>
-        !ReferenceEquals(item.Owner, this) && item.ParentModel is not null;
-
-    /// <summary>Whether an element leaving this collection stays where it is held now (see <see cref="IsHeldElsewhere"/>); one that is now below another parent is marked as a change to save</summary>
-    /// <remarks>
-    /// <see cref="EditModelBaseCore.SetParentModel"/> marks most of them already. A collection filled before it was given to
-    /// its parent is what is left: filling it cleared the parent the element came from.
-    /// </remarks>
-    /// <param name="item">The element.</param>
-    private bool StaysElsewhere(T item)
-    {
-        if (!IsHeldElsewhere(item))
-        {
-            return false;
-        }
-
-        if (_ownerModel is not null && !ReferenceEquals(item.ParentModel, _ownerModel))
-        {
-            item.MarkUpdated();
-        }
-
-        return true;
-    }
-
-    /// <summary>Clears the owner and the parent of an element leaving this collection, unless it stays elsewhere (see <see cref="StaysElsewhere"/>)</summary>
-    /// <param name="item">The element.</param>
-    private void LetGo(T item)
-    {
-        if (!StaysElsewhere(item))
-        {
-            item.Owner = null;
-            item.SetParentModel(null);
-        }
-    }
+    private bool HasMoved(T item) =>
+        item.ParentModel is not null
+        && (_ownerModel is not null ? !ReferenceEquals(item.Owner, this) : item.WasPlacedSince(this));
 
     /// <summary>Creates an empty collection.</summary>
     public EditModelCollection() { }
@@ -4701,14 +5182,14 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
 
         foreach (var item in this)
         {
-            item.Owner = this;
-            item.SetParentModel(_ownerModel);
+            item.EnterCollection(this, parent: null);
         }
     }
 
-    /// <summary>Gets the deletion targets (Removed) taken out via Remove, in the order they were removed.</summary>
+    /// <summary>Gets the deletion targets taken out via Remove, in the order they were removed: the rows saving this collection deletes.</summary>
     /// <remarks>
     /// <para>The result is a snapshot rather than a live view of the tracking list.</para>
+    /// <para>They are marked Removed, except the ones this collection has no claim to while it has no parent and something else still holds them (the collection this one was filled from, a parent). Those keep their state, so saving the other one leaves the row alone; saving this collection deletes it, and giving this collection a parent marks it.</para>
     /// <para>A new row removed after it was built for a save is listed until that save is accepted, since the save may insert it. Accepting keeps it listed when the save inserted it, and drops it otherwise. When that save throws, the row stays listed: the next build for saving leaves it out, and accepting that save drops it.</para>
     /// </remarks>
     public IReadOnlyList<T> RemovedItems => _removed.Select(entry => entry.Item).ToList();
@@ -4745,8 +5226,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         _checkedInsertion = null;
         _insertions++;
         CancelRemovalOf(item);
-        item.Owner = this;
-        item.SetParentModel(_ownerModel);
+        item.EnterCollection(this, _ownerModel);
         base.InsertItem(index, item);
         item.RaiseParentCollectionChanged();
         NotifyPositionsChanged();
@@ -4763,7 +5243,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         var removed = this[index];
         removed.AbandonRowEdit();
         TrackRemoval(removed);
-        LetGo(removed);
+        removed.LeaveCollection(this);
         base.RemoveItem(index);
         removed.RaiseParentCollectionChanged();
         removed.RaisePositionChanged();
@@ -4774,12 +5254,22 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// <remarks>
     /// A row edit in progress on the replaced element is abandoned first, for the same reason as <see cref="RemoveItem"/>. An
     /// instance this collection already holds at another position is refused (see <see cref="RefuseHeldElsewhere"/>); putting
-    /// an element back at its own position is not. A row that would end up below itself is refused as well (see
-    /// <see cref="EditModelBaseCore.RefuseRowAbove"/>).
+    /// an element back at its own position is not, and changes neither its state nor a deletion another collection remembers
+    /// (a row edit in progress ends as it does for any other replacement). A row that would end up below itself is refused
+    /// as well (see <see cref="EditModelBaseCore.RefuseRowAbove"/>).
     /// </remarks>
     /// <exception cref="InvalidOperationException">The collection already holds <paramref name="item"/> at another position, or <paramref name="item"/> is the parent model of this collection or holds it below.</exception>
     protected override void SetItem(int index, T item)
     {
+        // The element already there: only the change notification goes out, as nothing is taken out or put in. One that has
+        // moved below another parent since is put back below this one by the steps underneath
+        if (ReferenceEquals(this[index], item) && !HasMoved(item))
+        {
+            item.AbandonRowEdit();
+            base.SetItem(index, item);
+            return;
+        }
+
         RefuseHeldElsewhere(item, allowedIndex: index);
         _ownerModel?.RefuseRowAbove(item);
         _insertions++;
@@ -4787,9 +5277,8 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         replaced.AbandonRowEdit();
         TrackRemoval(replaced);
         CancelRemovalOf(item);
-        LetGo(replaced);
-        item.Owner = this;
-        item.SetParentModel(_ownerModel);
+        replaced.LeaveCollection(this);
+        item.EnterCollection(this, _ownerModel);
         base.SetItem(index, item);
         replaced.RaiseParentCollectionChanged();
         replaced.RaisePositionChanged();
@@ -4815,21 +5304,21 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     protected override void ClearItems()
     {
         var cleared = new List<T>(this);
+        EndExits();
 
         foreach (var item in this)
         {
             item.AbandonRowEdit();
-            LetGo(item);
+            item.LeaveCollection(this);
         }
 
-        // Restore before releasing the tracking list, the same way cancelling a single removal does.
-        foreach (var entry in _removed)
+        // Restore as cancelling a single removal does: a row another collection still has to delete stays marked
+        foreach (var item in RemovedItems)
         {
-            entry.Item.RemoveRemovalTracker(this);
-            entry.Item.RestoreSetAside(entry.PriorState);
+            ReleaseRemoval(item);
+            item.SettleRemovalMark(item.IsHeld);
         }
 
-        _removed.Clear();
         base.ClearItems();
 
         foreach (var item in cleared)
@@ -4839,7 +5328,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         }
     }
 
-    /// <summary>Clears deletion tracking after a save is confirmed. The set-aside elements become Added, subtree and all.</summary>
+    /// <summary>Clears deletion tracking after a save is confirmed. A set-aside element becomes Added, subtree and all, or stays Removed when something else still holds it.</summary>
     /// <remarks>
     /// The stored rows these elements described are gone (a graph delete cascades over the descendants), so an instance
     /// that is added back afterwards means a new graph: marking the whole subtree Added here makes that re-add insert it
@@ -4847,8 +5336,32 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// Unchanged rows). Releasing the tracking list with the elements still Removed would recreate the untracked-Removed
     /// shape <see cref="ClearItems"/> warns about - the re-added instance could no longer be matched by the tracking
     /// list, so it would sit in the collection as a deletion target and never be saved.
+    /// <para>
+    /// An element that another collection or a parent still holds is not coming back, so it stays Removed there and the save
+    /// of that place leaves it out (see <see cref="SettleTracked"/>).
+    /// </para>
+    /// <para>
+    /// A collection without a parent that was not built for a save has deleted nothing, so an element something else still
+    /// holds, or still has to delete, only leaves this tracking list and keeps its state.
+    /// </para>
     /// </remarks>
-    public void AcceptRemoved() => ReleaseAsAdded(RemovedItems);
+    public void AcceptRemoved()
+    {
+        bool DeletedNothing(T item) =>
+            _ownerModel is null
+            && (item.IsHeld || item.IsTrackedBesides(this))
+            && (item.AppliedRow is null || !ReferenceEquals(item.BuiltIn, this));
+
+        EndExits();
+
+        foreach (var item in RemovedItems.Where(DeletedNothing))
+        {
+            ReleaseRemoval(item);
+            item.KeepRemovalMark();
+        }
+
+        Release(RemovedItems, SettleTracked);
+    }
 
     /// <summary>Marks every element's subtree for insertion, leaving out the elements marked for deletion, and releases this collection's deletion tracking (building block of <see cref="EditModelBaseCore.MarkSubtreeAdded"/>; see <see cref="EditModelBaseCore.MarkDescendantAdded"/>).</summary>
     /// <remarks>
@@ -4904,7 +5417,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
 
         // The rows still here keep their records, as they keep their states
         SettleMovedRows(
-            item => !ReferenceEquals(item.Owner, this) && FindRemoval(item) < 0,
+            item => !ReferenceEquals(item.Owner, this) && !item.IsTrackedBy(this),
             all ? static item => item.SettleTakenRow() : static item => item.ForgetApplied()
         );
     }
@@ -4916,7 +5429,8 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// the save has just deleted their rows, so accepting them as ordinary elements would resurrect a deleted row on
     /// screen (Unchanged) and hand it to the next save. They go out before the acceptance loop, without deletion
     /// tracking, and stay Removed as discarded rows - the instance no longer describes a stored row, so adding it back saves
-    /// nothing until MarkAdded inserts it (see <see cref="SettleDeparted"/>).
+    /// nothing until MarkAdded inserts it (see <see cref="SettleDeparted"/>). The elements set aside by Remove are settled as
+    /// the mapper's AcceptSaved settles them (see <see cref="SettleTracked"/>), whether or not a save has deleted their rows.
     /// </remarks>
     public void AcceptChanges(bool includeChildren = true)
     {
@@ -4927,7 +5441,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
             item.AcceptChanges(includeChildren);
         }
 
-        AcceptRemoved();
+        Release(RemovedItems, SettleTracked);
     }
 
     /// <summary>Accepts a save of the entities built from this collection, as the children of <paramref name="parentEntity"/>.</summary>
@@ -4968,7 +5482,8 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// whose entity was saved as a deletion leaves it too, as a discarded row whose subtree is marked the way
     /// <see cref="EditModelBaseCore.MarkDescendantAdded"/> marks it (adding the instance back saves nothing, and
     /// <see cref="EditModelBaseCore.MarkAdded"/> then inserts it with the rows below it); an element set aside by Remove becomes
-    /// an insertion target, as <see cref="AcceptRemoved"/> describes. One whose deletion a save hook skipped (<paramref name="deletionSkipped"/>)
+    /// an insertion target, as <see cref="AcceptRemoved"/> describes, unless something else still holds it (see
+    /// <see cref="SettleTracked"/>). One whose deletion a save hook skipped (<paramref name="deletionSkipped"/>)
     /// stays pending, still marked or still tracked, and accepts the skip, which releases the unsaved new rows set aside below
     /// it. Every other saved element accepts its own outcome, including an element marked or set aside after the build: its
     /// row was written, not deleted, so it reads the save back and stays a deletion target for the next save. A new row set
@@ -4998,12 +5513,15 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         bool Written(T item) => Saved(item) && item.AppliedRowKept;
 
         // A new row built for a save that is not this one may have been stored by it, so it waits for that acceptance
-        bool Discarded(T item) =>
-            item.IsDiscardedNewRow
-            && (item.AppliedRow is null || item.LeftOutOfLastBuild || Saved(item))
-            && !Written(item);
+        bool NeverStored(T item) =>
+            (item.AppliedRow is null || item.LeftOutOfLastBuild || Saved(item)) && !Written(item);
+
+        bool Discarded(T item) => item.IsDiscardedNewRow && NeverStored(item);
 
         bool Leaves(T item) => Discarded(item) || (item.IsRemoved && DeletionSaved(item));
+
+        // A row this collection only remembers as removed is not marked, and its saved deletion took the stored row all the same
+        bool LeavesTracking(T item) => Discarded(item) || DeletionSaved(item);
 
         var leaving = this.Where(Leaves).ToList();
         var accepting = this.Where(item => !Leaves(item) && Saved(item)).ToList();
@@ -5011,15 +5529,22 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
             .Where(item => item.AppliedRowDeletion && Skipped(item))
             .ToHashSet(ReferenceEqualityComparer.Instance);
         var tracked = RemovedItems;
-        var untracked = tracked.Where(Leaves).ToList();
+        var forgotten = tracked.Where(item => IsUnsavedMemory(item) && NeverStored(item)).ToList();
+        var untracked = tracked.Where(LeavesTracking).ToList();
         var acceptingTracked = tracked
-            .Where(item => !Leaves(item) && Saved(item) && !item.AppliedRowDeletion)
+            .Where(item => !LeavesTracking(item) && Saved(item) && !item.AppliedRowDeletion)
             .ToList();
         var skippedTracked = tracked
-            .Where(item => !Leaves(item) && Saved(item) && item.AppliedRowDeletion)
+            .Where(item => !LeavesTracking(item) && Saved(item) && item.AppliedRowDeletion)
             .ToList();
 
         TakeOutDeparted(leaving);
+
+        // The collection that still holds the new row goes on to insert it
+        foreach (var item in forgotten)
+        {
+            ReleaseRemoval(item);
+        }
 
         foreach (var item in accepting)
         {
@@ -5032,12 +5557,12 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
             item.AcceptSavedApplied(deletionSkipped: true);
         }
 
-        // Released elements become insertion targets, as AcceptRemoved leaves them (a saved deletion took the stored row)
-        ReleaseAsAdded([.. untracked.Where(item => FindRemoval(item) >= 0)]);
+        // A saved deletion took the stored row, whichever collection still shows it
+        Release([.. untracked.Where(item => item.IsTrackedBy(this))], SettleTracked);
 
         foreach (var item in acceptingTracked)
         {
-            // Settles the state to restore when the element is added back as well (see IRowHolder.SettleRemoval)
+            // Settles the state to restore when the element is added back as well
             item.AcceptSavedApplied();
         }
 
@@ -5064,12 +5589,44 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         {
             item.ForgetApplied();
             item.ForgetStoredValues();
+            item.ForgetRemovals();
 
             // Nothing below a row that was never stored is stored either, so no deletion waits there
             item.ReleaseSetAsideRows(all: true);
             return;
         }
 
+        item.MarkDescendantAdded();
+    }
+
+    /// <summary>Settles an element set aside by Remove whose deletion was saved: an insertion target when nothing holds it any more, and otherwise a discarded row, the way <see cref="SettleDeparted"/> leaves a marked one</summary>
+    /// <remarks>
+    /// <para>
+    /// Something that still holds the row (another collection, or a parent) may be saved next. Left there as an insertion target,
+    /// the row that was just deleted would go back into the store with that save; as a discarded row it is left out, and leaves
+    /// that collection too, until <see cref="EditModelBaseCore.MarkAdded"/> asks for it again.
+    /// </para>
+    /// <para>
+    /// A row marked for insertion where it is still held goes on to be inserted there: it is a new row this collection only
+    /// remembers (see <see cref="IsUnsavedMemory"/>), or one the application has asked for again.
+    /// </para>
+    /// <para>
+    /// Every acceptance settles its set-aside elements here: <see cref="AcceptSaved(Func{T, bool}, Func{EntityBaseCore, bool})"/>,
+    /// <see cref="AcceptChanges"/> and <see cref="AcceptRemoved"/>.
+    /// </para>
+    /// </remarks>
+    /// <param name="item">The element, already out of the deletion tracking.</param>
+    private static void SettleTracked(T item)
+    {
+        if (!item.IsHeld || item.IsAdded)
+        {
+            item.MarkSubtreeAdded();
+            return;
+        }
+
+        // The edit ends before the state changes, as it does wherever the stored row is gone
+        item.AbandonRowEdit();
+        item.MarkRemoved();
         item.MarkDescendantAdded();
     }
 
@@ -5134,7 +5691,7 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// <summary>Moves the specified element to the specified position in the collection (reorders only, no deletion tracking). Returns true if moved.</summary>
     public bool MoveTo(T item, int newIndex)
     {
-        var oldIndex = IndexOf(item);
+        var oldIndex = PositionOf(item);
 
         if (oldIndex < 0 || oldIndex == newIndex)
         {
@@ -5330,25 +5887,30 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
     /// </remarks>
     private void TrackRemoval(T item)
     {
-        // Added below another parent first and taken out here afterwards: a move, not a deletion
-        if (IsHeldElsewhere(item))
+        // Put below another parent first and taken out here afterwards: a move, not a deletion
+        if (HasMoved(item))
         {
             return;
         }
+
+        item.NoteExit(_exits ??= new() { HasParent = _ownerModel is not null });
 
         if ((item.IsAdded || item.IsDiscardedNewRow) && item.AppliedRow is null)
         {
             return;
         }
 
-        // Capture the state before marking the removal, so adding the very same instance back can restore it.
-        var priorState = item.RowState;
-        item.MarkRemoved();
-
-        if (FindRemoval(item) < 0)
+        if (!item.IsTrackedBy(this))
         {
-            _removed.Add(new RemovedItem(item, priorState, _ownerModel));
-            item.AddRemovalTracker(this);
+            var entry = _removed.AddLast(new RemovedItem(item, _ownerModel ?? item.ParentModel));
+            item.AddRemovalTracker(this, entry);
+        }
+
+        // Without a parent, this collection may replace the one that still holds the row, or only show a selection of it, so it
+        // remembers the removal for its own save and leaves the row unmarked
+        if (_ownerModel is not null || !item.IsHeldTwice)
+        {
+            item.SetAside();
         }
     }
 
@@ -5360,10 +5922,13 @@ public sealed partial class EditModelCollection<T> : ObservableCollection<T>, Ed
         {
             item.CancelRemovals(_ownerModel);
         }
-        else if (FindRemoval(item) >= 0)
+        else if (item.IsTrackedBy(this))
         {
-            ((EditModelBaseCore.IRowHolder)this).CancelRemoval(item, null);
+            ReleaseRemoval(item);
+            item.SettleRemovalMark(held: true);
         }
+
+        item.RestoreLastExit(_exits);
     }
 
     /// <summary>Refuses an element this collection already holds at a position other than <paramref name="allowedIndex"/> (the same instance), before anything is changed</summary>
@@ -6146,7 +6711,23 @@ public abstract class MapperBaseCore<TEntity, TEditModel>
 
         if (includeRemoved)
         {
-            Build(editModels.RemovedItems);
+            foreach (var editModel in editModels.RemovedItems)
+            {
+                if (editModel.IsSetAside)
+                {
+                    Build([editModel]);
+                }
+                else if (editModel.IsAdded)
+                {
+                    // Still held elsewhere and never stored, so there is nothing to delete
+                    editModel.NoteLeftOutOfBuild();
+                }
+                else
+                {
+                    entities.Add(editModel.BuildDeletion(() => CreateEntity(editModel, includeRemoved)));
+                }
+            }
+
             editModels.RememberBuilt();
         }
 

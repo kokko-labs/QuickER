@@ -43,6 +43,9 @@ internal interface IPlList
     /// <summary>削除の予定の行の Id（<c>RemovedItems</c>）</summary>
     IReadOnlyList<string> RemovedRows { get; }
 
+    /// <summary>保存する変更があるか（<c>HasChanges</c>）</summary>
+    bool HasChanges { get; }
+
     /// <summary><c>Add</c></summary>
     void Add(string row);
 
@@ -210,6 +213,12 @@ internal abstract class PlWorld
             case PlOp.AcceptSaved:
                 AcceptSaved();
                 return;
+            case PlOp.SaveList:
+                await SaveListAsync(step.List!);
+                return;
+            case PlOp.AcceptList:
+                AcceptList(step.List!);
+                return;
             case PlOp.AcceptChanges:
             case PlOp.AcceptChangesOnly:
                 AcceptChanges(step.Op == PlOp.AcceptChanges);
@@ -232,6 +241,35 @@ internal abstract class PlWorld
                 .Select(tracked => (tracked.List, tracked.Row, State: Rows[tracked.Row].State))
                 .Where(tracked => tracked.State != "Removed")
                 .Order(),
+        ];
+
+    /// <summary>一覧ごとの、見えている行と <c>RemovedItems</c>（どちらも Id の順）と <c>HasChanges</c></summary>
+    public IReadOnlyList<(
+        string List,
+        IReadOnlyList<string> Shown,
+        IReadOnlyList<string> Removed,
+        bool HasChanges
+    )> ListStates() =>
+        [
+            .. Lists
+                .OrderBy(list => list.Key, StringComparer.Ordinal)
+                .Select(list =>
+                    (
+                        list.Key,
+                        (IReadOnlyList<string>)[.. list.Value.Rows.Order(StringComparer.Ordinal)],
+                        (IReadOnlyList<string>)
+                            [.. list.Value.RemovedRows.Order(StringComparer.Ordinal)],
+                        list.Value.HasChanges
+                    )
+                ),
+        ];
+
+    /// <summary><c>Removed</c> の行（Id の順）</summary>
+    public IReadOnlyList<string> RemovedStateRows() =>
+        [
+            .. Rows.Where(row => row.Value.State == "Removed")
+                .Select(row => row.Key)
+                .Order(StringComparer.Ordinal),
         ];
 
     /// <summary>行の状態の名前</summary>
@@ -267,6 +305,12 @@ internal abstract class PlWorld
 
     /// <summary>最後の保存を受け入れる</summary>
     protected abstract void AcceptSaved();
+
+    /// <summary>一覧を保存用に組み立てて保存する</summary>
+    protected abstract Task SaveListAsync(string list);
+
+    /// <summary>一覧の最後の保存を受け入れる</summary>
+    protected abstract void AcceptList(string list);
 
     /// <summary>根の <c>AcceptChanges</c> を呼ぶ</summary>
     protected abstract void AcceptChanges(bool includeChildren);

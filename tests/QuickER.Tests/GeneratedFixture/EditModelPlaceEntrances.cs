@@ -95,7 +95,7 @@ internal static class PlEntrances
             PlOp.MarkAdded,
             PlOp.MarkUnchanged
         ),
-        Hand("EditModelBaseCore.Owner { get; set; }", PlOp.Add, PlOp.Remove),
+        Hand("EditModelBaseCore.Owner { get; }", PlOp.Add, PlOp.Remove),
         Hand(
             "EditModelBaseCore.SetParentModel(EditModelBaseCore)",
             PlOp.Add,

@@ -367,6 +367,48 @@ public abstract class EditModelSaveRuntimeTestsBase
         (await ReadNameAsync(1)).Should().Be("again");
     }
 
+    [Fact(
+        DisplayName = "EditModel の保存: 片方の一覧の保存で消した行は、もう片方の一覧の保存で戻らず、MarkAdded を付けて足し直すと子ごと入る"
+    )]
+    public async Task RowDeletedByOneList_DoesNotComeBackWithTheOther()
+    {
+        await ResetAsync();
+        var first = (await GetWithNotesAsync(1))!;
+        var second = (await GetWithNotesAsync(2))!;
+        var all = Mapper.CreateEditModels([first, second]);
+        var gone = all[0];
+        var view = new EditModelCollection<GadgetEditModel>(all);
+
+        view.Remove(gone);
+        await SaveAndAcceptAsync(view);
+        (await ReadNameAsync(1)).Should().BeNull();
+        all.Should().Contain(gone);
+
+        await SaveAndAcceptAsync(all);
+        (await ReadNameAsync(1)).Should().BeNull("もう片方の一覧の保存は、消した行を戻さない");
+        (await NoteExistsAsync(10)).Should().BeFalse();
+        all.Should().NotContain(gone);
+
+        all.Add(gone);
+        await SaveAndAcceptAsync(all);
+        (await ReadNameAsync(1)).Should().BeNull("MarkAdded を付けるまでは保存に入らない");
+
+        all.Add(gone);
+        gone.MarkAdded();
+        await SaveAndAcceptAsync(all);
+        (await ReadNameAsync(1)).Should().Be("alpha");
+        (await NoteExistsAsync(10)).Should().BeTrue();
+        (await NoteExistsAsync(11)).Should().BeTrue();
+    }
+
+    /// <summary>一覧を組み立てて保存し、受け入れる</summary>
+    private async Task SaveAndAcceptAsync(EditModelCollection<GadgetEditModel> list)
+    {
+        var entities = Mapper.CreateEntities(list, includeRemoved: true);
+        await Gadgets.SaveAsync(entities, cancellationToken: Ct);
+        Mapper.AcceptSaved(list, entities);
+    }
+
     /// <summary>保存が書いた行の Entity への、<c>AcceptSaved</c> の前の触り方</summary>
     public enum RowTouch
     {

@@ -26,6 +26,9 @@ internal static partial class PlFamilies
     /// <summary>片づけの因子</summary>
     public const string Cleanup = "Cleanup";
 
+    /// <summary>保存する一覧の因子（族「持ち主」）</summary>
+    public const string SavedList = "SavedList";
+
     /// <summary>外す手の水準（V＝見せる一覧・W＝見せる一覧の 2 つ目・P＝親の一覧か根の一覧・R＝行）</summary>
     private static readonly string[] OutLevels =
     [
@@ -74,6 +77,7 @@ internal static partial class PlFamilies
                     "W.Clear",
                     "P.Add"
                 ),
+                F(SavedList, "保存する一覧（根・見せる一覧の 1 つ目）", "root", "view"),
             ],
             [new FactorGroup(Origin, View, Out1, Out2, Cleanup)],
             BuildOwner
@@ -151,7 +155,7 @@ internal static partial class PlFamilies
         // 手が 1 つの列は 2 手目を none にする。見せる一覧が無ければ、見せる時点も見せる一覧への手も無い
         if (
             (hands[0] == "none" && hands[1] != "none")
-            || (of[View] == "none" && of[Shown] == "before")
+            || (of[View] == "none" && (of[Shown] == "before" || of[SavedList] == "view"))
             || (
                 of[View] == "none"
                 && hands.Any(hand => hand.StartsWith("V.", StringComparison.Ordinal))
@@ -229,7 +233,12 @@ internal static partial class PlFamilies
             steps.AddRange(OwnerHand(hands[i], origin, place, single, i));
         }
 
-        steps.AddRange([new(PlOp.Save), new(PlOp.AcceptSaved), new(PlOp.Save)]);
+        // 同じ行を持つ 2 つの一覧を両方とも保存する使い方は決まりの外なので、見せる一覧を保存した列は、その受け入れで終わる
+        steps.AddRange(
+            of[SavedList] == "view"
+                ? [new(PlOp.SaveList, PlIds.View1), new(PlOp.AcceptList, PlIds.View1)]
+                : [new(PlOp.Save), new(PlOp.AcceptSaved), new(PlOp.Save)]
+        );
         return new PlBuild(
             new PlRun(family, of, origin.World, PlIds.Roots, origin.Target, steps),
             null
