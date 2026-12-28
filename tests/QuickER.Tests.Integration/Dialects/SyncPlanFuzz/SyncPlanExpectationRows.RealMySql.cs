@@ -2034,20 +2034,19 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>
-    /// 採番の略記（serial）が作った一意の索引は、図に無いので削除の差分になる。<paramref name="primaryKey"/> が偽なら DB が削除を断り、
-    /// 真なら主キーと重なる索引だけが消える
+    /// 採番の略記（serial）が作った一意の索引は、<paramref name="primaryKey"/> が偽なら採番の列のただ 1 つの支えなので差分に出ず、真なら
+    /// 削除の差分になって、主キーと重なる索引だけが消える
     /// </summary>
     /// <remarks>
-    /// MySQL の <c>serial</c> は <c>BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE</c> の略記で、一意の索引も作る。取込は AUTO_INCREMENT を
-    /// 図に入れないので、計画は索引が採番の支えであることを読めず、主キーでない <c>serial</c> の列でも前もって名指ししない（TN-S1。作らない
-    /// 形の宣言 <c>mysql-serial-index-dropped-from-auto-increment-column</c>）。
+    /// MySQL の <c>serial</c> は <c>BIGINT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE</c> の略記で、一意の索引も作る。採番の列で始まる索引が
+    /// 1 つも無くなる文を MySQL は 1075 で断る。手で作った採番の列と一意制約の形は <c>realdb-mysql-auto-increment-support-*</c> が流す。
     /// </remarks>
     private static ExpectationRow MySqlSerialIndexRow(bool primaryKey) =>
         Row(
                 primaryKey
                     ? "realdb-mysql-serial-index-beside-primary-key-is-dropped"
-                    : "realdb-mysql-serial-index-supporting-auto-increment-drop-fails",
-                "[Integration] MySQL 同期: 採番の略記が作った一意の索引の削除は、索引が採番の支えなら DB が断る",
+                    : "realdb-mysql-serial-index-supporting-auto-increment-is-not-a-difference",
+                "[Integration] MySQL 同期: 採番の略記が作った一意の索引は、採番のただ 1 つの支えなら差分に出ない",
                 DialectNames.MySql
             )
             .TargetFromLive(s =>
@@ -2064,28 +2063,20 @@ internal static partial class SyncPlanExpectationRows
                         : "CREATE TABLE `tn_s` (`id` int NOT NULL, `c` serial, PRIMARY KEY (`id`));"
                 );
 
-                if (!primaryKey)
-                {
-                    r.ExpectsUnwarnedFailure(
-                        "モデルの外の物：AUTO_INCREMENT は図に無く、計画は一意の索引が採番の列の唯一のキーであることを読めない（MySQL は 1075 で断る）"
-                    );
-                }
-
                 r.Expect(e =>
                 {
-                    e.Diff.Single("DropUniqueConstraint *");
-                    e.Warnings.Empty();
-
                     if (primaryKey)
                     {
-                        e.Outcome.Exact("committed");
-                        e.AfterDiff.Empty();
+                        e.Diff.Exact("DropUniqueConstraint *");
                     }
                     else
                     {
-                        e.Outcome.Exact("failed: *there can be only one auto column*");
-                        e.Unchanged();
+                        e.Diff.Empty();
                     }
+
+                    e.Warnings.Empty();
+                    e.Outcome.Exact("committed");
+                    e.AfterDiff.Empty();
                 });
             })
             .Tagged(RespelledTypeTag(DialectNames.MySql));

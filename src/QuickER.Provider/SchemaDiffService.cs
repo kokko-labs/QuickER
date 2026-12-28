@@ -43,12 +43,17 @@ public class SchemaDiffService
     /// 説明は方言が保存する形（<see cref="SyncDialectCapabilities.IdentifierLengthLimit"/> の
     /// <see cref="QuickER.Dialects.IdentifierLengthLimit.StoredText"/>＝MySQL では BMP の外の文字を <c>?</c> にした形）で比べる
     /// </param>
+    /// <param name="autoIncrementColumns">
+    /// DB の自動採番の列と、それを支える索引（取込の <see cref="SchemaImportResult.AutoIncrementColumns"/>。省略できない）。
+    /// 列が残るのに支えが無くなる一意制約の削除は、DB が必ず断るので差分に出さない（<see cref="AutoIncrementIndexDrops"/>）
+    /// </param>
     public SchemaDiff Compute(
         IReadOnlyList<Entity> liveEntities,
         IReadOnlyList<Relationship> liveRelationships,
         IReadOnlyList<Entity> targetEntities,
         IReadOnlyList<Relationship> targetRelationships,
-        SyncDialectCapabilities capabilities
+        SyncDialectCapabilities capabilities,
+        IReadOnlyList<SchemaAutoIncrementColumn> autoIncrementColumns
     )
     {
         // DB に作らない論理の制約は比べない（DB の図を作るのは LogicalConstraints の 1 か所）。論理の制約と同じ列の DB の制約は、
@@ -614,6 +619,9 @@ public class SchemaDiffService
 
         // 論理の制約と同じ列の DB の制約の純粋な削除を外す（作り直しへ畳んだ項目は外さない＝畳んだ後に当てる）
         diff.Items.RemoveAll(logicalDrops.Covers);
+
+        // 自動採番の列を支える最後の索引になる一意制約の純粋な削除を外す（残る索引を数えるので、ほかの削除を決めた後に当てる）
+        AutoIncrementIndexDrops.Exclude(diff.Items, autoIncrementColumns);
 
         return diff;
     }

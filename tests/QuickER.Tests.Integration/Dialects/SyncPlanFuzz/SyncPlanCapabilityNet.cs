@@ -514,6 +514,7 @@ internal static class SyncPlanCapabilityNetRunner
         AddComputedColumns(live, dialect);
         var before = new SchemaImportResult
         {
+            AutoIncrementColumns = [],
             PrimaryKeyNames = SyncPlanFuzzDialect.PrimaryKeyNames(
                 dialect.Name,
                 live.Diagram.Entities,
@@ -543,7 +544,8 @@ internal static class SyncPlanCapabilityNetRunner
             before.Relationships,
             targetEntities,
             targetRelationships,
-            capabilities
+            capabilities,
+            before.AutoIncrementColumns
         );
         outcome.Selection = generator.Select(diff.Items);
         var selected = diff.Items.Where(i => i.IsSelected).ToList();
@@ -629,6 +631,7 @@ internal static class SyncPlanCapabilityNetRunner
                 before.Entities,
                 before.Relationships,
                 plan,
+                outcome.Script,
                 SyncLossFacts.FromImport(before.Entities, defaults: before.ColumnDefaults)
             )
         );
@@ -723,7 +726,8 @@ internal static class SyncPlanCapabilityNetRunner
                 before.Relationships,
                 flaggedTarget,
                 [.. targetRelationships],
-                capabilities
+                capabilities,
+                before.AutoIncrementColumns
             )
             .Items;
 
@@ -2152,7 +2156,8 @@ internal static class SyncPlanCapabilityNetRunner
                 foldedRelationships,
                 targetEntities,
                 targetRelationships,
-                capabilities
+                capabilities,
+                []
             )
             .Items;
         var expected = items.Select(Describe).ToList();

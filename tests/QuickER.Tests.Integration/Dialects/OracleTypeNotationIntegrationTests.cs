@@ -189,7 +189,8 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
             live.Relationships,
             [parent, child],
             relationships,
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            live.AutoIncrementColumns
         );
 
         foreach (var item in create.Items)
@@ -222,7 +223,8 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
             reimported.Relationships,
             [parent, child],
             relationships,
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            reimported.AutoIncrementColumns
         );
 
         after

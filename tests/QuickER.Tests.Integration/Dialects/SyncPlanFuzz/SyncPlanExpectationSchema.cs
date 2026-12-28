@@ -38,6 +38,9 @@ internal sealed class ExpectationSchema
     public Dictionary<string, string> PrimaryKeyNames { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>DB の自動採番の列と、その列で始まる索引（計画の段は差分へ渡す。実 DB の段は取込が読む）</summary>
+    public List<SchemaAutoIncrementColumn> AutoIncrementColumns { get; } = [];
+
     /// <summary>
     /// 取込が図へ入れない DB の制約（無効化された制約・範囲の外を参照する外部キー）を名指しする取込の警告
     /// </summary>
@@ -302,6 +305,7 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                 .FromImport(
                     new SchemaImportResult
                     {
+                        AutoIncrementColumns = Live.AutoIncrementColumns,
                         PrimaryKeyNames = SyncPlanFuzzDialect.PrimaryKeyNames(
                             Capability,
                             Live.Entities,

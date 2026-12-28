@@ -302,7 +302,8 @@ public abstract class NameFuzzDdlRoundTripTestsBase
             imported.Relationships,
             diagram.Entities,
             diagram.Relationships,
-            Provider.SyncCapabilities
+            Provider.SyncCapabilities,
+            imported.AutoIncrementColumns
         );
 
         foreach (var item in diff.Items)

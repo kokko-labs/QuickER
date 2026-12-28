@@ -133,7 +133,8 @@ internal static class SyncPlanExpectationRunner
                         world.Live.Relationships,
                         world.Target.Entities,
                         world.Target.Relationships,
-                        world.Capabilities
+                        world.Capabilities,
+                        world.Live.AutoIncrementColumns
                     )
                     .Items;
                 facets[ExpectationFacet.Diff] = SyncPlanProjection.Diff(items, labels);
@@ -207,10 +208,12 @@ internal static class SyncPlanExpectationRunner
 
         if (isDialect)
         {
+            string? script = null;
+
             // 実方言の行は、網と同じく同期スクリプトまで作り、静的な規則で DB が断る文の並びを見る
             try
             {
-                var script = SyncPlanExpectationCapabilities
+                script = SyncPlanExpectationCapabilities
                     .Provider(key)
                     .SyncScriptBuilder.Build(plan);
 
@@ -229,7 +232,8 @@ internal static class SyncPlanExpectationRunner
                 problems.Add($"[{key}] script threw: {Describe(ex)}");
             }
 
-            if (onLoss is not null)
+            // スクリプトを組めなかった行は上で名指しした。空のスクリプトで見ると、関係の無い「書かれていない」が重なる
+            if (onLoss is not null && script is not null)
             {
                 try
                 {
@@ -239,6 +243,7 @@ internal static class SyncPlanExpectationRunner
                             world.Live.Entities,
                             world.Live.Relationships,
                             plan,
+                            script,
                             SyncLossFacts.FromImport(
                                 world.Live.Entities,
                                 world.Live.UnimportedIndexes,

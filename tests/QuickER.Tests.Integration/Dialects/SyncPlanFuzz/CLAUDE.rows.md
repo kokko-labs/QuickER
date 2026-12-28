@@ -83,6 +83,7 @@
 - 実 DB の段だけの汎用の表明 7：行が `RealStage.OutsideFile`（`OutsideFileMode`）で行の DB の外にファイルを置いたとき、行の後にそのファイルが製品の取込・計画・実行器で作られていない（`Absent`）・表が `keep` だけのまま（`ExistingDatabase`）（`OutsideFiles.Problem`・違反の頭 `generic assertion 7:`）。生の準備（`RawSetup`）の `{outside}` が方言の `SyncPlanFuzzDialect.OutsideFilePath`（SQLite だけ。行ごとの DB と同じフォルダ）になる。DB の定義の原文の後ろに足した `ATTACH`・`VACUUM INTO` が製品の接続で流れないことを確かめる行（`realdb-schema-text-*`＝`src/QuickER.Provider.Sqlite/CLAUDE.md`「DB の定義の原文を流す前の判定」）だけが宣言する。
 - 行が `RealStage.RunSavedFileAfter(文)` を宣言すると、接続の設定を変える文の後に、保存したファイル（`SyncScriptFile.Compose`）の中身を流す。設定の違うほかのクライアントで流したときの答えを見る行だけが使う（MySQL の行 `realdb-mysql-saved-file-in-cp932-session-keeps-expression-default`）。
 - 行の実 DB の期待の面は `outcome` / `error` / `script` / `before` / `after` / `afterdiff` / `probe:名前` / `probe-before:名前`。前後が同じことは `Unchanged()` / `ProbeUnchanged()`。
+- 行数と NULL の数を数える SQL は、図の表の名前で引き、DB に断られたときだけ、前後の空白を除くと同じ名前になるただ 1 つの表の綴りで引き直す（`SyncPlanFuzzRunner` の `DatabaseSpellingsAsync`）。図は名前の前後の空白を除いて持つので、空白だけの名前の表を図の名前では引けない。同期スクリプトには使わない（製品が書いた SQL をそのまま流す）。
 - 既知の失敗の一覧は通さない。違反はすべて赤にする。
 - ランナーの計画の文脈には取込の `ColumnDefaults` も渡す（画面と同じ。既定値のある列の型の種類の変更を J2 の警告で名指しする。総当たりの種も同じ文脈で計画する）。
 - 実 DB の段の Fact は種を使わないので、夜間の目印を付けずに普段の CI で流し、網羅の計数に数えない（決定的な行と同じ）。

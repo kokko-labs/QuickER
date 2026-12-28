@@ -109,7 +109,8 @@ internal static class SyncLossReplay
                 before.Relationships,
                 world.Target.Entities,
                 world.Target.Relationships,
-                world.Capabilities
+                world.Capabilities,
+                before.AutoIncrementColumns
             )
             .Items;
 
@@ -123,19 +124,17 @@ internal static class SyncLossReplay
             world.Capabilities,
             SyncPlanContext.FromImport(before)
         );
+        var script = dialect.Provider.SyncScriptBuilder.Build(plan);
         var losses = SyncPlanLossRules.Evaluate(
             dialect.Name,
             before.Entities,
             before.Relationships,
             plan,
+            script,
             facts
         );
         var result = await dialect
-            .Provider.SyncExecutor.ExecuteAsync(
-                dialect.Settings,
-                dialect.Provider.SyncScriptBuilder.Build(plan),
-                ct
-            )
+            .Provider.SyncExecutor.ExecuteAsync(dialect.Settings, script, ct)
             .ConfigureAwait(false);
         var after = await ImportAsync(dialect, ct).ConfigureAwait(false);
         return new SyncLossReplayResult(

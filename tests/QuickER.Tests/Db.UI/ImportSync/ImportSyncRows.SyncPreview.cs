@@ -145,6 +145,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
                     };
                     var targetTable = TableOf("Customer", Col("Id", "INTEGER", pk: true));
@@ -309,6 +310,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities =
                         [
                             TableOf(
@@ -409,6 +411,7 @@ internal static partial class ImportSyncRows
                 var live = new SchemaImportResult
                 {
                     PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
                     Entities =
                     [
                         TableOf(
@@ -505,6 +508,7 @@ internal static partial class ImportSyncRows
         var live = new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Entities = [parent, child],
             Relationships = [rel],
         };
@@ -543,6 +547,7 @@ internal static partial class ImportSyncRows
         var live = new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Entities = [parent, child],
             Relationships = [rel],
         };

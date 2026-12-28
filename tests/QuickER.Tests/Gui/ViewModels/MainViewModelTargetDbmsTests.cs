@@ -672,7 +672,10 @@ public class MainViewModelTargetDbmsTests
             string connectionString,
             int commandTimeoutSeconds,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(new SchemaImportResult { PrimaryKeyNames = [] });
+        ) =>
+            Task.FromResult(
+                new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+            );
     }
 
     private sealed class NullTypeMapper : IColumnTypeMapper

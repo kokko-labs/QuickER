@@ -24,7 +24,7 @@ internal sealed record SyncLoss(string Unit, string Detail);
 /// </para>
 /// <para>
 /// L2：カタログが元の文字を返さない列の定義を、カタログから読んで書き直す文は計画に残らない（MySQL）。
-/// L3：計算列を消す文は、同じ表の普通の列を消す文より前にある（計算列が読む列は先に消せない）。
+/// L3：計算列を消す文は、同じ表の普通の列を消す文と、その式が読む計算列を消す文より前にある（計算列が読む列は先に消せない）。
 /// </para>
 /// </remarks>
 internal static class SyncPlanLossRules
@@ -42,11 +42,18 @@ internal static class SyncPlanLossRules
         };
 
     /// <summary>計画 1 つを規則に掛ける（単位の重なりは除かない）</summary>
+    /// <param name="dialect">方言</param>
+    /// <param name="liveEntities">DB の今の表</param>
+    /// <param name="liveRelationships">DB の今の外部キー</param>
+    /// <param name="plan">計画</param>
+    /// <param name="script">計画から組んだ同期スクリプト（L2 が、列を書き直す文が実際に書かれたかを見る）</param>
+    /// <param name="facts">図に入らない物</param>
     public static IReadOnlyList<SyncLoss> Evaluate(
         string dialect,
         IReadOnlyList<Entity> liveEntities,
         IReadOnlyList<Relationship> liveRelationships,
         SyncPlan plan,
+        string script,
         SyncLossFacts? facts = null
     )
     {
@@ -67,12 +74,12 @@ internal static class SyncPlanLossRules
 
         if (dialect == DialectNames.MySql)
         {
-            losses.AddRange(UnreadableRewrites(plan, facts));
+            losses.AddRange(UnreadableRewrites(plan, script, facts));
         }
 
         if (dialect != DialectNames.Sqlite)
         {
-            losses.AddRange(ComputedColumnsDroppedLate(dialect, liveEntities, plan));
+            losses.AddRange(ComputedColumnsDroppedLate(dialect, liveEntities, plan, facts));
         }
 
         return losses;
@@ -381,13 +388,51 @@ internal static class SyncPlanLossRules
     }
 
     /// <summary>L2：カタログが元の文字を返さない列を、カタログの定義のまま書き直す文</summary>
-    private static IEnumerable<SyncLoss> UnreadableRewrites(SyncPlan plan, SyncLossFacts facts)
+    /// <remarks>
+    /// <para>
+    /// 主キーに伴う暗黙の NOT NULL 化は、計画の文が在っても、スクリプトがその列を書き直さなければ数えない（主キーの付与が NOT NULL にするので、
+    /// 方言ビルダーが文を書かずに済ませられる）。ほかの文はスクリプトを見ずに数える。
+    /// </para>
+    /// <para>
+    /// 書かれていない暗黙の文は、同じ表の主キーを付ける文がその列を含まなければ、列が NULL 許容のまま残るので損失に数える。
+    /// </para>
+    /// <para>
+    /// スクリプトの読み方が古くなると暗黙の文を黙って数えなくなるので、必ず書かれるはずの文がスクリプトに見つからなければ、それも損失に数える。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<SyncLoss> UnreadableRewrites(
+        SyncPlan plan,
+        string script,
+        SyncLossFacts facts
+    )
     {
-        // 同期の前から在る列と、この同期が作る列
-        var unreadable = facts.UnreadableColumns.Select(c => (c.Table, c.Column)).ToHashSet();
+        // 同期の前から在る列と、この同期が作る列。戻せない式は、型に ? が無くても書き直すと壊れる
+        var expressions = facts.UnreadableExpressions.Select(c => (c.Table, c.Column)).ToHashSet();
+        var unreadable = facts
+            .UnreadableColumns.Select(c => (c.Table, c.Column))
+            .Concat(expressions)
+            .ToHashSet();
 
         foreach (var step in plan.Steps)
         {
+            if (Rewritten(step) is { } target && !IsWritten(target))
+            {
+                if (!IsImplicitNotNull(step))
+                {
+                    yield return new SyncLoss(
+                        $"L2 {DialectNames.MySql}: {KindOf(step)} is not found in the script",
+                        $"{Describe(step)} の、列を書き直す文がスクリプトに見つからない"
+                    );
+                }
+                else if (!IsAddedToPrimaryKey(target))
+                {
+                    yield return new SyncLoss(
+                        $"L2 {DialectNames.MySql}: an implicit NOT NULL is neither written nor covered by the primary key",
+                        $"{Describe(step)} が書かれず、列を含む主キーを付ける文も無い"
+                    );
+                }
+            }
+
             switch (step)
             {
                 case CreateTableStep create:
@@ -401,22 +446,67 @@ internal static class SyncPlanLossRules
                     unreadable.Add((add.TableName, add.Column.Name));
                     break;
                 case AlterColumnStep alter
-                    when IsUnreadable(alter.TableName, alter.Column.Name)
-                        && alter.Column.DataType.Contains('?'):
+                    when IsRewritten(step, alter.TableName, alter.Column.Name)
+                        && (
+                            alter.Column.DataType.Contains('?')
+                            || Contains(expressions, alter.TableName, alter.Column.Name)
+                        ):
                     yield return Rewrite(step, alter.Column.Name);
                     break;
                 case SetColumnDescriptionStep describe
-                    when IsUnreadable(describe.TableName, describe.ColumnName):
+                    when IsRewritten(step, describe.TableName, describe.ColumnName):
                     yield return Rewrite(step, describe.ColumnName);
                     break;
-                case MoveColumnStep move when IsUnreadable(move.TableName, move.Column.Name):
+                case MoveColumnStep move when IsRewritten(step, move.TableName, move.Column.Name):
                     yield return Rewrite(step, move.Column.Name);
                     break;
             }
         }
 
-        bool IsUnreadable(string table, string column) =>
-            unreadable.Any(c =>
+        bool IsRewritten(SyncStep step, string table, string column) =>
+            Contains(unreadable, table, column)
+            && (!IsImplicitNotNull(step) || IsWritten((table, column)));
+
+        bool IsWritten((string Table, string Column) target) =>
+            script.Contains(
+                $"ALTER TABLE {string.Join(".", target.Table.Split('.', 2).Select(QuotedInScript))} MODIFY COLUMN {QuotedInScript(target.Column)} ",
+                StringComparison.OrdinalIgnoreCase
+            );
+
+        bool IsAddedToPrimaryKey((string Table, string Column) target) =>
+            plan
+                .Steps.OfType<AddPrimaryKeyStep>()
+                .Any(add =>
+                    SyncLossState.Same(add.TableName, target.Table)
+                    && add.Columns.Contains(target.Column, SyncLossState.Names)
+                );
+
+        static bool IsImplicitNotNull(SyncStep step) =>
+            step.Origin is ImplicitOrigin { Reason: ImplicitStepReason.PrimaryKeyColumnNotNull };
+
+        // 名前の中のバッククォートは識別子として、引用符と逆斜線は動的 SQL の文字列として二重化される
+        static string QuotedInScript(string name) =>
+            "`"
+            + name.Replace("`", "``", StringComparison.Ordinal)
+                .Replace(@"\", @"\\", StringComparison.Ordinal)
+                .Replace("'", "''", StringComparison.Ordinal)
+            + "`";
+
+        static (string Table, string Column)? Rewritten(SyncStep step) =>
+            step switch
+            {
+                AlterColumnStep alter => (alter.TableName, alter.Column.Name),
+                SetColumnDescriptionStep describe => (describe.TableName, describe.ColumnName),
+                MoveColumnStep move => (move.TableName, move.Column.Name),
+                _ => null,
+            };
+
+        static bool Contains(
+            IEnumerable<(string Table, string Column)> columns,
+            string table,
+            string column
+        ) =>
+            columns.Any(c =>
                 SyncLossState.Same(c.Table, table) && SyncLossState.Same(c.Column, column)
             );
     }
@@ -432,11 +522,14 @@ internal static class SyncPlanLossRules
             $"{Describe(step)} が、読み戻せない列 {column} の定義をカタログから書き直す"
         );
 
-    /// <summary>L3：普通の列を消した後に残っている、同じ表の計算列を消す文</summary>
+    /// <summary>
+    /// L3：普通の列を消した後に残っている同じ表の計算列を消す文と、読む計算列を消した後に残っている計算列を消す文
+    /// </summary>
     private static IEnumerable<SyncLoss> ComputedColumnsDroppedLate(
         string dialect,
         IReadOnlyList<Entity> liveEntities,
-        SyncPlan plan
+        SyncPlan plan,
+        SyncLossFacts facts
     )
     {
         var drops = plan.Steps.OfType<DropColumnStep>().ToList();
@@ -458,7 +551,23 @@ internal static class SyncPlanLossRules
                     $"計算列 {drops[i].TableName}.{drops[i].ColumnName} より先に {earlier.ColumnName} を消す"
                 );
             }
+
+            if (drops.Take(i).FirstOrDefault(d => IsComputed(d) && Reads(drops[i], d)) is { } read)
+            {
+                yield return new SyncLoss(
+                    $"L3 {dialect}: a computed column is dropped after a computed column it reads",
+                    $"計算列 {drops[i].TableName}.{drops[i].ColumnName} より先に、その式が読む計算列 {read.ColumnName} を消す"
+                );
+            }
         }
+
+        bool Reads(DropColumnStep reader, DropColumnStep read) =>
+            SyncLossState.Same(reader.TableName, read.TableName)
+            && facts.Computed.Any(c =>
+                SyncLossState.Same(c.Table, reader.TableName)
+                && SyncLossState.Same(c.Name, reader.ColumnName)
+                && c.Columns.Contains(read.ColumnName, SyncLossState.Names)
+            );
 
         bool IsComputed(DropColumnStep drop) =>
             liveEntities

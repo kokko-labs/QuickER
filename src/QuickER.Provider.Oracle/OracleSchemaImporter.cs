@@ -137,6 +137,7 @@ public class OracleSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             PrimaryKeyNames = primaryKeyNames,
+            AutoIncrementColumns = [],
             ForeignKeyBindings = bindings,
             UnmodeledConstraints = unmodeledConstraints,
         };

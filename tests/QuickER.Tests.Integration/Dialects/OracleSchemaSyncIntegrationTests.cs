@@ -94,6 +94,7 @@ public sealed class OracleSchemaSyncIntegrationTests(OracleContainerFixture fixt
         return new SchemaImportResult
         {
             PrimaryKeyNames = r.PrimaryKeyNames,
+            AutoIncrementColumns = r.AutoIncrementColumns,
             Entities = r.Entities,
             Relationships = r.Relationships,
         };

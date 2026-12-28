@@ -100,8 +100,13 @@
   - 1 バイトに収まらない文字があるか UTF-8 で読めなければ戻せない。スクリプトは定義の全体を NULL にして失敗で止まる。
 - enum・set の選択肢：基本多言語面の外の文字が `?` になり、元の文字を読む手段が無い。本当の `?` とも区別できない。
 - 戻せない式と `?` を含む選択肢の列は、取込が事実（`SchemaImportResult.ColumnRewriteCheck`）と取込警告（`ColumnDefinitionUnreadable`）で持ち帰り、その定義を書き直す変更（型・説明・列順）を計画が外して名指しする（`src/QuickER.Provider/CLAUDE.sync-selection.md`「除外の周」）。
+  - 同じ同期が作る列も数える：表の追加・列の追加・列の変更の文が書く型に、基本多言語面の外の文字の選択肢があれば、その後の説明・列順の書き直しを外す（作る文は流す）。
   - 図に本当の選択肢を書いた型の変更は流す。流した後も、取り込み直した図は `?` を返すので差分が残る（docs に明記）。
   - 読めない列が 1 つも無い DB でも事実を渡す（同じ同期で絵文字の選択肢を足してから説明を書き直す形があるため）。
+- 主キーへ入れる NULL 許容の列の NOT NULL 化（計画器が足した文）は、同じ表の `ADD PRIMARY KEY` がその列を含むときは書かない（`MySqlSyncScriptBuilder.SectionsToWrite`）。MySQL は主キーの付与で列を NOT NULL にし、選択肢・式・照合順序・既定値・COMMENT を保つ。
+  - 計画の文と知らせは残る（NULL の行があれば、主キーの付与が同じ理由で断られる）。利用者が選んだ NOT NULL 化と型の変更は、今までどおり書くか外す。
+  - 壊すと：読めない定義の列の `MODIFY` が断られ、先に外した主キーが消えたまま残る。
+  - ガード：期待の行 `realdb-mysql-primary-key-keeps-column-definition-*`・`plan-unreadable-column-new-table-*`・`MySqlSyncScriptBuilderTests.PrimaryKeyNotNull_IsWrittenUnlessAddedKeyCoversColumn`・`SyncPlan/LossMatrix`（規則 L2）。mutation 実証済み。
 - 固定は列の変更の総当たりの行（形の名前が `enum-emoji-member`・`varchar-mojibake`・`varchar-expression-unreadable` など。`SyncColumnChangeRows.MySql.cs`）と期待の行 `plan-unreadable-column-*`・`realdb-mysql-unreadable-column-*`。台帳の項目 `m7-ub8`。
 
 ### 外部キーと索引
@@ -116,6 +121,9 @@
   - 手で作った同じ名前の索引も区別できず外れる（docs に明記）。
   - 同じ子表の外部キーを続けて外すときは、先に外した外部キーの名前の索引を、外部キーを外すセクションの終わりにもう一度確かめる（`MySqlSyncScriptBuilder.AppendSectionEnd`）。
 - 主キーの解除は、`AUTO_INCREMENT` の列で始まる別の索引が在れば `AUTO_INCREMENT` を残す（無ければエラー 1075 になるので、同じ `ALTER` で外す）。
+- 一意制約を外す文は、先頭の列を同じ計画が消し（`DropUniqueConstraintStep.LeadingColumnDropped`）、その列の `AUTO_INCREMENT` を支える別の索引が DB に無いときだけ、同じ `ALTER` で `AUTO_INCREMENT` も外す。
+  - 列が残るときは外さない（図が持たない採番が黙って消える）。残る列の最後の支えの削除は差分に出ない（`src/QuickER.Provider/CLAUDE.sync-keys.md`「一意制約の差分」）。
+  - ガード：`MySqlSyncScriptBuilderTests.DropUniqueConstraint_RemovesAutoIncrementOnlyWithLeadingColumn`・期待の行 `realdb-mysql-auto-increment-support-column-dropped`・`realdb-mysql-auto-increment-support-column-dropped-under-wide-unique`。
 - 参照先の表の名前に修飾が無いと、MySQL は接続先の DB でなく子の表の DB から探す。子の表だけが修飾された組は、DDL・同期とも、実行時の `DATABASE()` を親に付ける動的 SQL で流す（`MySqlForeignKeyStatement`）。ほかの組は 1 文の `ALTER TABLE` のまま。
   - 付けないと、別の DB に同じ名前の表が在ればその表を黙って参照する。DB を選んでいない接続では必ず失敗させる。
 - 固定はほかに、実 MySQL の行 `realdb-mysql-support-index-*`・`realdb-mysql-pk-move-auto-increment-under-*`（台帳の項目 `m7-su1`）と `realdb-mysql-other-database-*`・DDL の表の行 `ddl-fk-only-child-schema-qualified-mysql`・`ddl-fk-other-schema-qualified-pairs-stay-plain-mysql`（台帳の項目 `m7-ub7`）。

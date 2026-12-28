@@ -78,7 +78,10 @@ public class SchemaSyncDialogViewTests
             string connectionString,
             int commandTimeoutSeconds,
             CancellationToken cancellationToken = default
-        ) => Task.FromResult(new SchemaImportResult { PrimaryKeyNames = [] });
+        ) =>
+            Task.FromResult(
+                new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+            );
     }
 
     /// <summary>取込だけをフェイクへ差し替えた SQL Server プロバイダ</summary>

@@ -387,6 +387,7 @@ public sealed partial class SyncLossMatrixTests(ITestOutputHelper output)
                 Entities = schema.Entities,
                 Relationships = schema.Relationships,
                 PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
                 ColumnDefaults = withDefault ? [new SchemaColumnDefault("c", "u", "0")] : [],
             };
         }
@@ -460,9 +461,10 @@ public sealed partial class SyncLossMatrixTests(ITestOutputHelper output)
             .Ddl.Where(pair =>
                 pair.Key.Dialect == DialectNames.MySql
                 && pair.Value.Contains("MODIFY COLUMN", StringComparison.Ordinal)
-                // 主キーの解除が書き直すのは AUTO_INCREMENT の整数の列だけで、選択肢も既定値も持たない。持ちうるのは列の説明で、
+                // 主キーの解除と一意制約の削除が書き直すのは AUTO_INCREMENT の整数の列だけで（一意制約の削除は、続けて消す列だけ）、選択肢も既定値も持たない。持ちうるのは列の説明で、
                 // 絵文字の説明が元の文字で残るかは、文だけを流す行（drop-auto-increment-primary-key-with-emoji-description）が確かめる
                 && pair.Key.Step != typeof(DropPrimaryKeyStep)
+                && pair.Key.Step != typeof(DropUniqueConstraintStep)
             )
             .Select(pair => pair.Key.Step)
             .Should()

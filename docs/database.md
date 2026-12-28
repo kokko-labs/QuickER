@@ -657,6 +657,7 @@ Tables are dropped before tables are added, so a table you rename in the diagram
 If you select only the addition, the old table keeps the names; where such names are unique (see [Detected differences](#detected-differences)), the addition of the new table is left out of the script and named in the confirmation together with the old constraint.
 On MySQL and Oracle, where DDL is committed implicitly, the old table stays dropped if adding the new one fails.
 Running the sync again adds it.
+Among the column drops, the computed columns of a table go first, because the database refuses to drop a column that an expression still uses.
 SQLite rebuilds tables and uses its own order.
 
 #### Changes that depend on each other
@@ -963,6 +964,12 @@ QuickER therefore rebuilds the definition from `information_schema.COLUMNS` at e
 - **Changing the primary key** removes `AUTO_INCREMENT` from an old primary key column when it drops the key, because MySQL refuses to drop it otherwise (error 1075).
   When another index starts with that column, MySQL accepts the drop, so `AUTO_INCREMENT` stays.
   When it is removed, `AUTO_INCREMENT` is not added back because the diagram cannot represent it (the comment, default, and other attributes are carried over from the live definition).
+  `ADD PRIMARY KEY` makes the columns of the new key `NOT NULL`.
+  The column definition is not re-stated for that, so members, defaults and collations stay as they are.
+- **Dropping a unique constraint** is not offered when it is the last index that starts with an `AUTO_INCREMENT` column, even when the diagram does not have the constraint (the index of a `serial` column, for example).
+  MySQL refuses to drop the last index that starts with such a column (error 1075).
+  When the sync drops the column too, `AUTO_INCREMENT` is removed together with the index, so both can be dropped.
+  Re-creating that last unique constraint on other columns is still offered, and it fails with error 1075 when you select it.
 - **Dropping a foreign key** also drops a non-unique index with the same name as the foreign key, unless another foreign key needs it.
   MySQL creates such an index for a foreign key that has no suitable index and keeps it after the foreign key is dropped, so re-creating a foreign key of the same name on other columns would fail (error 1061).
   When another foreign key needs the index, the index is renamed instead, so that its name is free again.
@@ -982,6 +989,7 @@ QuickER handles them as follows.
 - An emoji in an `enum` or `set` member comes back as `?`, and the real character cannot be read anywhere.
   An expression can also hold bytes that cannot be converted back (a `_latin1 x'E9'` literal, for example).
   The sync leaves out changes that would write such a definition back (the type, the description or the column order), and the confirmation names the column and the definition.
+  For a column of a new table, the table is created and only the description of the column is left out.
   The same goes for a member that contains a real `?`.
 
 To change a column whose members contain an emoji, write the real members in its data type in the diagram.
@@ -1318,6 +1326,20 @@ C# code generation reports the same names as a pre-generation error.
 
 Quote characters are deliberately fine: `"`, `'`, `]` and backticks occur in real databases and are escaped where they are written.
 Descriptions are not refused either, because a line break in one is legitimate and is folded to a space where it lands in a `--` comment line.
+
+### Blank names
+
+Only SQLite can create a table or a column whose name is empty or only spaces.
+On SQL Server, PostgreSQL, MySQL and Oracle, DDL generation and schema-sync script generation refuse such a name, name the place (`TABLE ''`, `COLUMN 'x'.''`), and produce nothing.
+A schema-qualified table name needs a name on both sides of the first `.`.
+Names such as `app.` and `.orders` are refused on SQLite too.
+
+A constraint name can be blank (it is written with the default name).
+As with line breaks and control characters, schema sync checks only the names its script writes.
+
+The diagram trims the spaces around a name, so a column in the database whose name is only spaces is imported with an empty name.
+A sync that drops the column is refused, so deselect that change to run the rest.
+The unique constraints and foreign keys on the column can be dropped.
 
 ### Tables without columns
 

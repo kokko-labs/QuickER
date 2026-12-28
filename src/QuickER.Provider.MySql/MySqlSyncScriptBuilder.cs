@@ -77,6 +77,52 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             SetupStatement = "SET NAMES utf8mb4;",
         };
 
+    /// <summary>スクリプトへ書くセクション（主キーを付ける文が済ませる、計画器が足した列の NOT NULL 化を除く）</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>ADD PRIMARY KEY</c> は、列の定義のほかの部分（<c>enum</c> の選択肢・既定値の式・照合順序）の意味を変えずに列を NOT NULL にする。
+    /// 列の変更の <c>MODIFY</c> は定義の全部をカタログから読んで書くので、カタログが別の文字で返す選択肢の値がある行か、元の文字へ
+    /// 戻せない式で断られる（主キーは先に外してある）。
+    /// </para>
+    /// <para>
+    /// 除くのは、計画器が足した NOT NULL 化のうち、同じ表の主キーを付ける文がその列を含むものだけ。利用者が選んだ列の変更と、
+    /// 主キーを付ける文の無い NOT NULL 化は書く。計画の文と実行前の知らせは変えない。
+    /// </para>
+    /// </remarks>
+    protected override IReadOnlyList<StepSection> SectionsToWrite(SyncPlan plan)
+    {
+        var addedKeys = plan.Steps.OfType<AddPrimaryKeyStep>().ToList();
+
+        return
+        [
+            .. base.SectionsToWrite(plan)
+                .Select(section =>
+                    section.Steps.Any(IsDoneByPrimaryKey)
+                        ? new StepSection
+                        {
+                            Kind = section.Kind,
+                            PrimaryKeyPhase = section.PrimaryKeyPhase,
+                            Steps = [.. section.Steps.Where(step => !IsDoneByPrimaryKey(step))],
+                        }
+                        : section
+                )
+                .Where(section => section.Steps.Count > 0),
+        ];
+
+        bool IsDoneByPrimaryKey(SyncStep step) =>
+            step
+                is AlterColumnStep
+                {
+                    Origin: ImplicitOrigin { Reason: ImplicitStepReason.PrimaryKeyColumnNotNull }
+                } alter
+            && addedKeys.Any(key =>
+                SchemaNames.AreSame(
+                    SchemaDiffService.NormalizeTable(key.TableName),
+                    SchemaDiffService.NormalizeTable(alter.TableName)
+                ) && key.Columns.Any(column => SchemaNames.AreSame(column, alter.Column.Name))
+            );
+    }
+
     /// <summary>
     /// <c>information_schema</c> 検索のスキーマ絞り込み述語を組み立てる
     /// </summary>
@@ -259,30 +305,68 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             "-- Note: AUTO_INCREMENT on an old primary key column is removed so that the primary key can be "
                 + "dropped, unless another index starts with the column (the diagram does not model AUTO_INCREMENT)."
         );
-        sb.AppendLine("SET @ai = NULL;");
-        sb.AppendLine("SELECT c.COLUMN_NAME INTO @ai");
-        sb.AppendLine("FROM information_schema.COLUMNS c");
-        sb.AppendLine(
-            $"WHERE {SchemaPredicate("c.TABLE_SCHEMA", step.TableName)} "
-                + $"AND c.TABLE_NAME = '{tableName}' "
-                + "AND c.COLUMN_KEY = 'PRI' AND INSTR(c.EXTRA, 'auto_increment') > 0"
+        AppendAutoIncrementColumnLookup(
+            sb,
+            step.TableName,
+            "c.COLUMN_KEY = 'PRI'",
+            droppedIndex: "PRIMARY"
         );
-        sb.AppendLine(
-            "  AND NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS s "
-                + "WHERE s.TABLE_SCHEMA = c.TABLE_SCHEMA AND s.TABLE_NAME = c.TABLE_NAME "
-                + "AND s.COLUMN_NAME = c.COLUMN_NAME AND s.SEQ_IN_INDEX = 1 AND s.INDEX_NAME <> 'PRIMARY') LIMIT 1;"
-        );
-        AppendLiveColumnDefinitionLookup(sb, step.TableName, null, includeAutoIncrement: false);
 
         // 主キーが無ければ無害な DO 0。AUTO_INCREMENT の列が無ければ素の DROP PRIMARY KEY。
         // 在れば AUTO_INCREMENT を外す MODIFY と同じ ALTER で外す（列名は実行時の値なので終端の ` を二重化して埋める）
         sb.AppendLine(
-            $"SET @sql = IF(@pk IS NULL, 'DO 0', IF(@def IS NULL, 'ALTER TABLE {table} DROP PRIMARY KEY', "
-                + $"CONCAT('ALTER TABLE {table} MODIFY COLUMN `', REPLACE(@ai, '`', '``'), '` ', @def, "
-                + "' COMMENT ', QUOTE(@cmt), ', DROP PRIMARY KEY')));"
+            $"SET @sql = IF(@pk IS NULL, 'DO 0', {DropIndexExpression(table, "DROP PRIMARY KEY")});"
         );
         MySqlPreparedStatement.AppendExecute(sb);
     }
+
+    /// <summary>
+    /// 索引を外すと支えを失う <c>AUTO_INCREMENT</c> の列（<c>@ai</c>）と、<c>AUTO_INCREMENT</c> を除いた実定義（<c>@def</c>・<c>@cmt</c>）を
+    /// 実行時に引く文を書き出す
+    /// </summary>
+    /// <remarks>
+    /// その列で始まる別の索引が在れば、外しても断られないので、どちらも NULL のままにする（<c>AUTO_INCREMENT</c> を残す）。
+    /// </remarks>
+    /// <param name="sb">書き出す先</param>
+    /// <param name="tableName">表名</param>
+    /// <param name="columnPredicate">列を絞る述語（<c>information_schema.COLUMNS</c> の別名は <c>c</c>）</param>
+    /// <param name="droppedIndex">外す索引の名前</param>
+    private static void AppendAutoIncrementColumnLookup(
+        StringBuilder sb,
+        string tableName,
+        string columnPredicate,
+        string droppedIndex
+    )
+    {
+        var table = MySqlIdentifier.EscapeStringLiteral(MySqlIdentifier.TableNameOnly(tableName));
+        var index = MySqlIdentifier.EscapeStringLiteral(droppedIndex);
+
+        sb.AppendLine("SET @ai = NULL;");
+        sb.AppendLine("SELECT c.COLUMN_NAME INTO @ai");
+        sb.AppendLine("FROM information_schema.COLUMNS c");
+        sb.AppendLine(
+            $"WHERE {SchemaPredicate("c.TABLE_SCHEMA", tableName)} "
+                + $"AND c.TABLE_NAME = '{table}' "
+                + $"AND {columnPredicate} AND INSTR(c.EXTRA, 'auto_increment') > 0"
+        );
+        sb.AppendLine(
+            "  AND NOT EXISTS (SELECT 1 FROM information_schema.STATISTICS s "
+                + "WHERE s.TABLE_SCHEMA = c.TABLE_SCHEMA AND s.TABLE_NAME = c.TABLE_NAME "
+                + $"AND s.COLUMN_NAME = c.COLUMN_NAME AND s.SEQ_IN_INDEX = 1 AND s.INDEX_NAME <> '{index}') LIMIT 1;"
+        );
+        AppendLiveColumnDefinitionLookup(sb, tableName, null, includeAutoIncrement: false);
+    }
+
+    /// <summary>
+    /// 索引を外す文の式（<see cref="AppendAutoIncrementColumnLookup"/> が列を引けたら、<c>AUTO_INCREMENT</c> を外す <c>MODIFY</c> と
+    /// 同じ <c>ALTER</c> で外す。列名は実行時の値なので終端の <c>`</c> を二重化して埋める）
+    /// </summary>
+    /// <param name="table">動的 SQL の文字列リテラルへ埋めるクォート済みの表名</param>
+    /// <param name="dropClause">索引を外す句（名前は動的 SQL の文字列リテラルへ埋める形）</param>
+    private static string DropIndexExpression(string table, string dropClause) =>
+        $"IF(@def IS NULL, 'ALTER TABLE {table} {dropClause}', "
+        + $"CONCAT('ALTER TABLE {table} MODIFY COLUMN `', REPLACE(@ai, '`', '``'), '` ', @def, "
+        + $"' COMMENT ', QUOTE(@cmt), ', {dropClause}'))";
 
     /// <summary>主キー変更の付与フェーズ（新主キー制約の ADD）文を生成する</summary>
     /// <remarks>
@@ -335,6 +419,12 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
     /// <remarks>
     /// MySQL の一意制約は実体が一意インデックスで、<c>DROP CONSTRAINT</c> は 8.0.19 未満で受け付けられない。
     /// どの版でも通る <c>DROP INDEX</c> 構文を使う（制約名＝インデックス名）。
+    /// <para>
+    /// 先頭の列が <c>AUTO_INCREMENT</c> で、その列で始まるほかの索引が無いと、素の <c>DROP INDEX</c> はエラー 1075 になる。先頭の列を
+    /// 同じ同期が消すとき（<see cref="DropUniqueConstraintStep.LeadingColumnDropped"/>）は、主キーの解除と同じ形で、列の
+    /// <c>AUTO_INCREMENT</c> を外す <c>MODIFY</c> と 1 つの <c>ALTER</c> で外す。列が残るときは素の <c>DROP INDEX</c> だけを書く
+    /// （図が持たない <c>AUTO_INCREMENT</c> を黙って消さない）。
+    /// </para>
     /// </remarks>
     protected override void AppendDropUniqueConstraint(
         StringBuilder sb,
@@ -347,6 +437,31 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             step.Columns,
             IdentifierLimit
         );
+
+        if (step.LeadingColumnDropped)
+        {
+            sb.AppendLine(
+                "-- Note: AUTO_INCREMENT on the first column of this index is removed so that the index can be dropped "
+                    + "(this script drops the column), unless another index starts with the column."
+            );
+            AppendAutoIncrementColumnLookup(
+                sb,
+                step.TableName,
+                $"c.COLUMN_NAME = '{MySqlIdentifier.EscapeStringLiteral(step.Columns[0])}'",
+                name
+            );
+            sb.AppendLine(
+                "SET @sql = "
+                    + DropIndexExpression(
+                        MySqlIdentifier.QuoteForDynamicSql(step.TableName),
+                        $"DROP INDEX {MySqlIdentifier.QuoteSimpleForDynamicSql(name)}"
+                    )
+                    + ";"
+            );
+            MySqlPreparedStatement.AppendExecute(sb);
+            return;
+        }
+
         sb.AppendLine(
             $"ALTER TABLE {MySqlIdentifier.Quote(step.TableName)} "
                 + $"DROP INDEX {MySqlIdentifier.QuoteSimple(name)};"

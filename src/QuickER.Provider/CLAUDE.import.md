@@ -37,6 +37,7 @@
 - 取り込んだ列の既定値の事実は `SchemaImportResult.ColumnDefaults` に持ち、図には保存しない。
 - 取り込んだ文字列・バイト列の列の最大バイト数と文字集合の事実は `SchemaImportResult.ColumnByteLengths`（MySQL だけが `information_schema.COLUMNS` の `CHARACTER_OCTET_LENGTH`・`CHARACTER_SET_NAME` から埋める。ほかの 4 方言は空）に持ち、図には保存しない。同期の計画へ写すのは `SyncPlanContext.FromImport` の 1 か所（「外部キーの暗黙の外し直し」の列を伸ばす変更の判定だけが読む）。
 - 書き直すと壊れる列の定義の事実は `SchemaImportResult.ColumnRewriteCheck`（判定器 `IColumnRewriteCheck`。MySQL だけが渡し、ほかの 4 方言は null）に持ち、図には保存しない。`SyncPlanContext.FromImport` が計画へ写す（`src/QuickER.Provider.MySql/CLAUDE.md`「カタログが正しく返さない定義」）。
+- 自動採番の列と、その列で始まる索引の名前の事実は `SchemaImportResult.AutoIncrementColumns`（`required`。MySQL だけが埋め、ほかの 4 方言は空）に持ち、図には保存しない。計画の文脈でなく差分（`SchemaDiffService.Compute`）へ渡す（`src/QuickER.Provider/CLAUDE.sync-keys.md`「一意制約の差分」）。
 - 文言は Provider の `SchemaImportWarningText` だけが持つ。
   - 取込は箇所ごとに 1 件を返し、`Group` が種別ごとに件数入りの見出しと箇所の項目へまとめる。
   - 図に入らないオブジェクトを外した種別（`SchemaImportWarningKinds.IsAggregated`）の項目は名前だけ、それ以外は箇所ごとの 1 文。

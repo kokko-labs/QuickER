@@ -24,6 +24,6 @@ public interface IColumnRewriteCheck
     /// </summary>
     /// <param name="tableName">表の名前（図での名前）</param>
     /// <param name="columnName">列の名前（図での名前）</param>
-    /// <param name="writtenType">同じ同期の先の文（列の追加・列の変更）が書く型の表記（無ければ <c>null</c>＝列は DB の今の型のまま）</param>
+    /// <param name="writtenType">同じ同期の先の文（表の追加・列の追加・列の変更）が書く型の表記（無ければ <c>null</c>＝列は DB の今の型のまま）</param>
     string? UnreadablePartOfRewrite(string tableName, string columnName, string? writtenType);
 }

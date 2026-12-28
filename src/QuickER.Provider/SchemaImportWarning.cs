@@ -514,6 +514,18 @@ public sealed record SchemaColumnByteLength(
     long OctetLength
 );
 
+/// <summary>取り込んだ自動採番の列と、その列で始まる索引の事実（MySQL だけが埋める）</summary>
+/// <param name="TableName">テーブル名（図での名前）</param>
+/// <param name="ColumnName">列名（図での名前）</param>
+/// <param name="LeadingIndexes">
+/// その列で始まる索引の DB での名前（主キー〔<c>PRIMARY</c>〕・一意でない索引・図に入らない索引も含む。名前の順）
+/// </param>
+public sealed record SchemaAutoIncrementColumn(
+    string TableName,
+    string ColumnName,
+    IReadOnlyList<string> LeadingIndexes
+);
+
 /// <summary>取り込んだ外部キーが結び付いた親のキーの事実（Oracle だけが埋める）</summary>
 /// <param name="ChildTableName">子のテーブル名（図での名前）</param>
 /// <param name="ForeignKeyName">外部キーの名前（DB が返す名前）</param>

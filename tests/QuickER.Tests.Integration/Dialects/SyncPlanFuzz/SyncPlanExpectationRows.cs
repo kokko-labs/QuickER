@@ -429,6 +429,7 @@ internal static partial class SyncPlanExpectationRows
             .. PresumedRefusalNamingRows(),
             .. ImplicitCommitOrderRows(),
             .. LogicalConstraintRows(),
+            .. DirectFixRows(),
         ];
 
     /// <summary>行を書き始める</summary>

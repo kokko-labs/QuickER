@@ -45,7 +45,7 @@ public abstract class SyncScriptBuilderBase : ISyncScriptBuilder
 
         var sb = new StringBuilder();
 
-        foreach (var section in StepSections.Of(plan))
+        foreach (var section in SectionsToWrite(plan))
         {
             AppendSection(sb, section);
         }
@@ -55,6 +55,13 @@ public abstract class SyncScriptBuilderBase : ISyncScriptBuilder
 
         return sb.ToString();
     }
+
+    /// <summary>スクリプトへ書くセクション（既定は計画の文の全部）</summary>
+    /// <remarks>
+    /// 計画のほかの文が同じ変更を済ませるので書かなくてよい文を持つ方言（MySQL の主キーの列の NOT NULL 化）だけが上書きする。
+    /// </remarks>
+    protected virtual IReadOnlyList<StepSection> SectionsToWrite(SyncPlan plan) =>
+        StepSections.Of(plan);
 
     /// <summary>ネイティブ列順変更（<see cref="SyncPlan.Reorders"/>）を書き出す（既定は no-op）</summary>
     /// <remarks>

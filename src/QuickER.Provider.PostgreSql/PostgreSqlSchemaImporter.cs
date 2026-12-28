@@ -104,6 +104,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             PrimaryKeyNames = primaryKeyNames,
+            AutoIncrementColumns = [],
         };
     }
 

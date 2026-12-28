@@ -125,7 +125,8 @@ public class UnnamedForeignKeyNamingTests
                 [],
                 diagram.Entities,
                 diagram.Relationships,
-                provider.SyncCapabilities
+                provider.SyncCapabilities,
+                []
             );
             var plan = new SyncPlanner().BuildPlan(
                 diff.Items,
@@ -160,7 +161,8 @@ public class UnnamedForeignKeyNamingTests
                 live.Relationships,
                 target.Entities,
                 target.Relationships,
-                provider.SyncCapabilities
+                provider.SyncCapabilities,
+                []
             );
 
             // 差分が外部キー変更 1 項目になることは期待の行 diff-unnamed-fk-second-referential-action-change-replaces-under-same-name が見る

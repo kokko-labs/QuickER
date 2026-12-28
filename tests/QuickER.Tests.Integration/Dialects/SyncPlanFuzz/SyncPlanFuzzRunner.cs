@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq;
@@ -245,7 +246,8 @@ internal static class SyncPlanFuzzRunner
             after.Relationships,
             entities,
             relationships,
-            capabilities
+            capabilities,
+            after.AutoIncrementColumns
         );
         return
         [
@@ -352,7 +354,8 @@ internal static class SyncPlanFuzzRunner
             before.Relationships,
             targetEntities,
             targetRelationships,
-            capabilities
+            capabilities,
+            before.AutoIncrementColumns
         );
         outcome.Selection = generator.Select(diff.Items);
         outcome.DiffItems = diff.Items;
@@ -566,7 +569,8 @@ internal static class SyncPlanFuzzRunner
             after.Relationships,
             targetEntities,
             targetRelationships,
-            capabilities
+            capabilities,
+            after.AutoIncrementColumns
         );
         outcome.AfterDiffItems = afterDiff.Items;
         outcome.Target = (targetEntities, targetRelationships);
@@ -2518,7 +2522,8 @@ internal static class SyncPlanFuzzRunner
                 before.Relationships,
                 after.Entities,
                 after.Relationships,
-                capabilities
+                capabilities,
+                before.AutoIncrementColumns
             )
             .Items.Select(i => $"{ChangedAfterRollbackPrefix} {i.Kind}: {i.Description}")
             .Concat(ColumnDefaultChanges(before, after, [], []));
@@ -2642,7 +2647,7 @@ internal static class SyncPlanFuzzRunner
 
         foreach (var entity in schema.Entities)
         {
-            var columns = await DatabaseSpellingsAsync(connection, dialect, entity, ct)
+            var (table, columns) = await DatabaseSpellingsAsync(connection, dialect, entity, ct)
                 .ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             // NULL は IS NULL で数える（SQL Server の COUNT(列) は text・ntext・image を受けない）。行が 0 なら SUM は NULL
@@ -2653,7 +2658,7 @@ internal static class SyncPlanFuzzRunner
                         $", SUM(CASE WHEN {dialect.Quote(c)} IS NULL THEN 1 ELSE 0 END)"
                     )
                 )
-                + $" FROM {dialect.QuoteTable(entity.TableName)}";
+                + $" FROM {dialect.QuoteTable(table)}";
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
             await reader.ReadAsync(ct).ConfigureAwait(false);
             var rows = Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture);
@@ -2673,31 +2678,43 @@ internal static class SyncPlanFuzzRunner
     }
 
     /// <summary>
-    /// 取り込んだ表の列名を DB の綴りへ戻す（モデルは前後の空白を除いた名前を持つので、前後に空白のある列名をそのまま引くと
-    /// DB に無い列になる）。DB の列を <c>SELECT * … WHERE 1 = 0</c> の列名で読み、綴りまで同じ列、無ければ前後の空白を除くと
+    /// 取り込んだ表と列の名前を DB の綴りへ戻す（モデルは前後の空白を除いた名前を持つので、前後に空白のある名前をそのまま引くと
+    /// DB に無い表・列になる）。DB の列を <c>SELECT * … WHERE 1 = 0</c> の列名で読み、綴りまで同じ列、無ければ前後の空白を除くと
     /// 同じ列を選ぶ（どちらも無ければ図の名前のまま）
     /// </summary>
-    private static async Task<List<string>> DatabaseSpellingsAsync(
+    /// <remarks>
+    /// 表の綴りを探すのは、図の名前で引いて DB に断られたときだけ（<see cref="PaddedTableNameAsync"/>）。見つからなければ、断られた例外を
+    /// そのまま投げる。戻した綴りは行数を数える文にだけ使い、同期スクリプトには使わない（製品が書いた名前の誤りを隠さない）。
+    /// </remarks>
+    private static async Task<(string Table, List<string> Columns)> DatabaseSpellingsAsync(
         DbConnection connection,
         SyncPlanFuzzDialect dialect,
         Entity entity,
         CancellationToken ct
     )
     {
-        var names = new List<string>();
-        await using (var command = connection.CreateCommand())
-        {
-            command.CommandText =
-                $"SELECT * FROM {dialect.QuoteTable(entity.TableName)} WHERE 1 = 0";
-            await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        var table = entity.TableName;
+        List<string> names;
 
-            for (var i = 0; i < reader.FieldCount; i++)
+        try
+        {
+            names = await ColumnNamesAsync(connection, dialect, table, ct).ConfigureAwait(false);
+        }
+        catch (DbException)
+        {
+            if (
+                await PaddedTableNameAsync(connection, dialect, table, ct).ConfigureAwait(false)
+                is not { } padded
+            )
             {
-                names.Add(reader.GetName(i));
+                throw;
             }
+
+            table = padded;
+            names = await ColumnNamesAsync(connection, dialect, table, ct).ConfigureAwait(false);
         }
 
-        return
+        List<string> columns =
         [
             .. entity.Columns.Select(c =>
                 names.FirstOrDefault(n => string.Equals(n, c.Name, StringComparison.Ordinal))
@@ -2707,6 +2724,51 @@ internal static class SyncPlanFuzzRunner
                 ?? c.Name
             ),
         ];
+
+        return (table, columns);
+    }
+
+    /// <summary>DB の表の列名（行は読まない）</summary>
+    private static async Task<List<string>> ColumnNamesAsync(
+        DbConnection connection,
+        SyncPlanFuzzDialect dialect,
+        string table,
+        CancellationToken ct
+    )
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT * FROM {dialect.QuoteTable(table)} WHERE 1 = 0";
+        await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+
+        return [.. Enumerable.Range(0, reader.FieldCount).Select(reader.GetName)];
+    }
+
+    /// <summary>前後の空白を除くと図の名前と同じになる、DB の表の名前（ちょうど 1 つ在るときだけ。ほかは <c>null</c>）</summary>
+    /// <remarks>
+    /// 接続の <c>Tables</c> のスキーマの一覧から読む。SQLite のプロバイダはこの一覧を持たないので、いつも <c>null</c> を返す。
+    /// </remarks>
+    private static async Task<string?> PaddedTableNameAsync(
+        DbConnection connection,
+        SyncPlanFuzzDialect dialect,
+        string table,
+        CancellationToken ct
+    )
+    {
+        if (dialect.Name == DialectNames.Sqlite)
+        {
+            return null;
+        }
+
+        using var tables = await connection.GetSchemaAsync("Tables", ct).ConfigureAwait(false);
+        var padded = tables
+            .Rows.Cast<DataRow>()
+            .Select(row => (string)row["TABLE_NAME"])
+            .Where(name =>
+                name != table && string.Equals(name.Trim(), table, StringComparison.Ordinal)
+            )
+            .ToList();
+
+        return padded is [var only] ? only : null;
     }
 
     /// <summary>取り込んだ図を新しい Guid 空間へ写す（リレーションの列ペアも張り替える）</summary>

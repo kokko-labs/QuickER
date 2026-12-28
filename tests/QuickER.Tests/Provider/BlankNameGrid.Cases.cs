@@ -161,7 +161,8 @@ internal static partial class BlankNameGrid
             live.Relationships,
             target.Entities,
             target.Relationships,
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            []
         );
         // 利用者が全部の変更を選んだ同期（計画は選んだ印も読む）
         foreach (var item in diff.Items)

@@ -423,7 +423,7 @@ internal sealed class StatementWorld(string dialect)
     public static SyncStep DropKey(string table, string? unique, params string[] columns) =>
         unique is null
             ? new DropPrimaryKeyStep(Origin, table)
-            : new DropUniqueConstraintStep(Origin, table, unique, columns);
+            : new DropUniqueConstraintStep(Origin, table, unique, columns, false);
 
     /// <summary>表を作る文</summary>
     public static CreateTableStep Create(string table, params Column[] columns) =>

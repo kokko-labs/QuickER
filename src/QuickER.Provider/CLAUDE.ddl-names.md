@@ -88,7 +88,13 @@
   - `OutputIdentifierLimitGuardTests`：上限ちょうどの名前と上限を超える既定名の図から DDL と同期を作り、方言の区切りで囲まれた識別子を全文（動的 SQL のリテラルの中も）から取り出して、すべて `Accepts` を通ることと種類ごとの期待する識別子が現れることを 5 方言で表明する。
   - `IdentifierLimitEntryTests`：名前の種類 × 5 方言の表で、DDL と同期の両方の入口が断る／受け付けるを書き下した期待値で表明する。
 - 実 DB では `NameFuzzDdlRoundTripIntegrationTests.cs` の方言ごとの派生が、宣言が断る名前は入口で断られ（断られなければ `not-rejected`）、受け付ける名前は適用できて取り込み直すと差分が出ない（断られれば `ddl-rejected`）ことを 5 方言で流す。mutation 実証済み。
-- 名前の無い表と列（空・空白だけ）と、名前の無い制約は、`BlankNameTests` が 5 方言 × DDL と同期の入口で流す（空の識別子を SQL に書かず、断るか名指しするか既定の名前で作るか）。いま空の識別子を書く組は `BlankNameKnownFailures`。断られた同期の後に DB の物が残るかは、実 DB の `BlankNameSyncTestsBase` の派生が見る。
+- 空の名前（空白だけも同じ）の表と列は、同じ入口が制御文字の検査の後に、場所を名指しして断る（`SqlNameText.IsUnusableBlank`）。
+  - 修飾した表の名前は最初の `.` の両側を別々に見て、片側でも空なら 5 方言とも断る。修飾の無い空の表の名前と空の列の名前は、作れる方言（既定値なしの宣言 `IdentifierLengthLimit.AcceptsBlankNames`＝SQLite だけ真）で通す。
+  - 名前の無い制約は断らない（書き出す側が既定の名前を付ける）。
+  - 制約を外す文（一意制約・外部キー）の構成列と参照先の表は断らない（役割 `UnwrittenColumn`・`UnwrittenTable`）。空白だけの名前の表と列は DB に在りえて、図は空の名前で持つ。外す文は制約の名前だけで書けるので、断ると通る同期まで止まる。長さと制御文字は、ほかの名前と同じに見る。
+  - 同期の入口の文にだけ「DB の側の名前が空なら、その表か列への変更の選択を外す」という直し方を足す（図に名前を付けても DB の名前は変わらない）。
+  - 壊すと：空の識別子を書いた文を DB が断り、暗黙コミットの方言では、その前に外した別の表の外部キー・一意制約が消えたまま残る。
+  - ガード：`BlankNameTests`（5 方言 × DDL と同期の入口。空の識別子を SQL に書かず、断るか名指しするか既定の名前で作るか。既知の失敗 `BlankNameKnownFailures` は空のまま保つ）・実 DB の `BlankNameSyncTestsBase` の派生（断られた同期の後に DB の物が残るか）・期待の行 `realdb-constraints-on-blank-live-column-dropped`・`realdb-constraints-on-blank-live-parent-table-dropped`（空白だけの名前の列・表の制約を外せる）。台帳の項目 `s2dd4`。mutation 実証済み。
 
 ### 列の無い表
 

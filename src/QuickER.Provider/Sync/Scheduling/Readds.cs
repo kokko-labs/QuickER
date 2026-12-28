@@ -186,7 +186,13 @@ internal static class Readds
 
                 drops.Add(
                     new ScheduledStep(
-                        new DropUniqueConstraintStep(origin, tableName, constraint.Name, columns)
+                        new DropUniqueConstraintStep(
+                            origin,
+                            tableName,
+                            constraint.Name,
+                            columns,
+                            dropped.TouchesColumns(tableName, columns.Take(1))
+                        )
                         {
                             Pair = pair,
                         }

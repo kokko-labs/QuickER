@@ -44,7 +44,8 @@ public class SyncPlannerDropMemberColumnTests
             [],
             [target],
             [],
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            []
         );
 
         foreach (var item in diff.Items)

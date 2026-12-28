@@ -862,7 +862,8 @@ public class ConstraintNamesTests
 
     private static readonly IdentifierLengthLimit Limit30 = new(
         IdentifierLengthUnit.Characters,
-        30
+        30,
+        AcceptsBlankNames: false
     );
 
     /// <summary>上限 30 を超える合成名の、縮める前の形（表 bbbb… の列 xxxx…）</summary>

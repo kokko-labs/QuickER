@@ -110,11 +110,15 @@ public sealed record AddPrimaryKeyStep(
 /// <param name="TableName">表名</param>
 /// <param name="Name">DB の制約名（無ければ <c>null</c>）</param>
 /// <param name="Columns">構成列の名前（宣言の順）</param>
+/// <param name="LeadingColumnDropped">
+/// 先頭の構成列を同じ計画が消すか（MySQL は、自動採番の列で始まる最後の索引を外す文で、消える列の自動採番も外す。列が残るなら外さない）
+/// </param>
 public sealed record DropUniqueConstraintStep(
     StepOrigin Origin,
     string TableName,
     string? Name,
-    IReadOnlyList<string> Columns
+    IReadOnlyList<string> Columns,
+    bool LeadingColumnDropped
 ) : SyncStep(Origin);
 
 /// <summary>一意制約を付ける</summary>

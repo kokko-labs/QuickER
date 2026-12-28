@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.MySql;
+using QuickER.Provider.Sync.Steps;
 using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Provider.MySql;
@@ -576,6 +577,87 @@ public class MySqlSyncScriptBuilderTests
     // ---------------- 動的 SQL のリテラルエスケープ ----------------
 
     /// <summary>制約名不明の外部キー削除でも、CONCAT のテーブル名がリテラル用にエスケープされることを検証する</summary>
+    [Theory(
+        DisplayName = "DropUniqueConstraint は、先頭の列を同じ同期が消すときだけ、その列の AUTO_INCREMENT も同じ ALTER で外す"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DropUniqueConstraint_RemovesAutoIncrementOnlyWithLeadingColumn(bool dropsColumn)
+    {
+        var sql = new MySqlSyncScriptBuilder().Build(
+            HandBuiltSyncPlans.FromSteps([
+                new DropUniqueConstraintStep(
+                    new MergedOrigin([]),
+                    "cust'omer",
+                    "uq'n",
+                    ["n'o", "code"],
+                    dropsColumn
+                ),
+            ])
+        );
+
+        // 列が残るときに AUTO_INCREMENT を外すと、図が持たない属性が黙って消える
+        sql.Contains("MODIFY COLUMN", StringComparison.Ordinal).Should().Be(dropsColumn);
+        sql.Should()
+            .Contain(
+                dropsColumn
+                    ? "QUOTE(@cmt), ', DROP INDEX `uq''n`'));"
+                    : "ALTER TABLE `cust'omer` DROP INDEX `uq'n`;"
+            );
+
+        if (dropsColumn)
+        {
+            sql.Should().Contain("c.COLUMN_NAME = 'n''o' AND INSTR(c.EXTRA, 'auto_increment') > 0");
+            sql.Should().Contain("s.INDEX_NAME <> 'uq''n'");
+            sql.Should().Contain("IF(@def IS NULL, 'ALTER TABLE `cust''omer` DROP INDEX `uq''n`'");
+        }
+    }
+
+    /// <summary>
+    /// 計画器が足した主キーの列の NOT NULL 化は、同じ表の主キーを付ける文がその列を含むときだけ書かないことを検証する
+    /// （計画器は主キーに含まれる列の NOT NULL 化だけを足すので、含まない組は手で組んだ計画でだけ起きる）
+    /// </summary>
+    [Theory(
+        DisplayName = "主キーの列の NOT NULL 化は、同じ表の ADD PRIMARY KEY がその列を含むときだけ書かない"
+    )]
+    [InlineData("customer", "code", true, false)]
+    [InlineData("CUSTOMER", "CODE", true, false)]
+    [InlineData("customer", "other", true, true)]
+    [InlineData("orders", "code", true, true)]
+    [InlineData(null, null, true, true)]
+    [InlineData("customer", "code", false, true)]
+    public void PrimaryKeyNotNull_IsWrittenUnlessAddedKeyCoversColumn(
+        string? keyTable,
+        string? keyColumn,
+        bool isImplicit,
+        bool written
+    )
+    {
+        StepOrigin origin = isImplicit
+            ? new ImplicitOrigin(ImplicitStepReason.PrimaryKeyColumnNotNull, "customer.code")
+            : new MergedOrigin([]);
+        SyncStep alter = new AlterColumnStep(
+            origin,
+            "customer",
+            new Column
+            {
+                Name = "code",
+                DataType = "int",
+                IsPrimaryKey = true,
+            },
+            null
+        );
+        SyncStep[] steps = keyTable is null
+            ? [alter]
+            : [alter, new AddPrimaryKeyStep(new MergedOrigin([]), keyTable, ["id", keyColumn!])];
+
+        new MySqlSyncScriptBuilder()
+            .Build(HandBuiltSyncPlans.FromSteps(steps))
+            .Contains("MODIFY COLUMN", StringComparison.Ordinal)
+            .Should()
+            .Be(written);
+    }
+
     [Fact(DisplayName = "DropForeignKey の動的 SQL はテーブル名の ' を二重化する")]
     public void DropForeignKey_TableNameWithQuote_IsEscapedInDynamicSql()
     {

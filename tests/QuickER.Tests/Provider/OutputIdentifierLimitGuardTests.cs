@@ -93,7 +93,8 @@ public class OutputIdentifierLimitGuardTests
             liveRelationships,
             diagram.Entities,
             diagram.Relationships,
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            []
         );
 
         foreach (var item in diff.Items)

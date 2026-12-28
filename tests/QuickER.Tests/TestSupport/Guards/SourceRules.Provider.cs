@@ -154,7 +154,7 @@ internal static partial class SourceRules
                 new(SchemaCommandFiles[1], "DbCommands.Create", 1, "SQL Server の同期実行器"),
                 new(SchemaCommandFiles[2], "DbCommands.Create", 8, "PostgreSQL の取込"),
                 new(SchemaCommandFiles[3], "DbCommands.Create", 1, "PostgreSQL の同期実行器"),
-                new(SchemaCommandFiles[4], "DbCommands.Create", 8, "MySQL の取込"),
+                new(SchemaCommandFiles[4], "DbCommands.Create", 9, "MySQL の取込"),
                 new(SchemaCommandFiles[5], "DbCommands.Create", 2, "MySQL の同期実行器"),
                 new(SchemaCommandFiles[6], "DbCommands.Create", 12, "Oracle の取込"),
                 new(SchemaCommandFiles[7], "DbCommands.Create", 1, "Oracle の同期実行器"),
@@ -331,7 +331,7 @@ internal static partial class SourceRules
                     "src/QuickER.Provider/Sync/Selection/SelectionRules.ChangesRewritingUnreadableColumns.cs",
                     "WrittenType",
                     1,
-                    "列の変更・追加の文が書く型の表記そのもの（選択肢の文字）を見る（型が同じかの照合ではない。型の表記は同期後の事実が持たない）"
+                    "表の追加・列の追加・列の変更の文が書く型の表記そのもの（選択肢の文字）を見る（型が同じかの照合ではない。型の表記は同期後の事実が持たない）"
                 )
             ),
             // 選んだ外部キーの追加・作り直しを警告で名指しする名前は、スクリプトが付ける名前（SelectedForeignKeyName＝

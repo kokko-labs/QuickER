@@ -64,6 +64,7 @@
       "!**/RebuildDeclarations.cs",
       "!**/ScheduledStep.cs",
       "!**/SelectedSteps.cs",
+      "!**/ColumnDropOrder.cs",
       "!**/SequentialScheduler.cs",
       "!**/StepOrder.cs",
       "!**/UnreaddableConstraints.cs",
