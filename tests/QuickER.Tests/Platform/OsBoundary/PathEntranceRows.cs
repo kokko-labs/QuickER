@@ -10,7 +10,7 @@ namespace QuickER.Tests.Platform.OsBoundary;
 /// <remarks>
 /// SUT は QuickER.AI.Mock の 3 つの入口：<c>MockPreviewPanel</c>（<c>IsNavigationAllowed</c>・<c>IsResourceAllowed</c>）・
 /// <c>MockProjectEmitTools</c>（<c>ResolveEmitPath</c>・internal の <c>FindBlockedFolderInNormalizedPath</c>）・
-/// <c>ApiKeyMockProjectAgent.ReadScreenHtml</c>。
+/// <c>ApiKeyMockProjectAgent.ReadScreenHtml</c>と、利用者が手で打てるパスの欄 4 つ（モックの 2 つ・C# 生成・SQLite）。
 /// </remarks>
 internal enum PathEntrance
 {
@@ -31,6 +31,18 @@ internal enum PathEntrance
 
     /// <summary><c>ApiKeyMockProjectAgent.ReadScreenHtml</c>（実ファイル）</summary>
     ReadScreenHtml,
+
+    /// <summary>モックフォルダの欄</summary>
+    MockFolderField,
+
+    /// <summary>モックプロジェクトの出力フォルダの欄</summary>
+    MockOutputFolderField,
+
+    /// <summary>C# 生成の出力先の欄</summary>
+    CodegenOutputField,
+
+    /// <summary>接続ダイアログの SQLite のファイルの欄</summary>
+    SqliteFileField,
 }
 
 /// <summary>入口が受け取る入力の種類（次元表の <c>isValid</c> が入口と形の組を絞るのに使う）</summary>
@@ -47,6 +59,9 @@ internal enum PathInputKind
 
     /// <summary>マニフェストの画面のファイル名</summary>
     ScreenFile,
+
+    /// <summary>利用者が欄に手で打つパス</summary>
+    Field,
 }
 
 /// <summary>入力の形（次元表の因子 Shape の水準）</summary>
@@ -135,6 +150,12 @@ internal enum PathShape
 
     /// <summary>直下の正しい画面ファイル</summary>
     ValidScreenFile,
+
+    /// <summary>欄に打った、アプリの作業フォルダからの相対パス</summary>
+    PlainRelative,
+
+    /// <summary>欄に打った、区切りで始まりドライブの無いパス</summary>
+    RootRelative,
 }
 
 /// <summary>入口の結果の種類（行が宣言し、流す側が戻り値から導いた結果と照合する）</summary>
@@ -160,6 +181,9 @@ internal sealed class PathObservation : IDisposable
 
     /// <summary>入口の戻り値（<c>bool</c>・<c>EmitPathResult</c>・<c>string?</c>）</summary>
     public object? Value { get; set; }
+
+    /// <summary>欄が画面に出した断りの理由</summary>
+    public string? Reason { get; set; }
 
     /// <summary>入口が投げた例外</summary>
     public Exception? Thrown { get; set; }
@@ -188,7 +212,7 @@ internal sealed record PathEntranceCase(
 /// <summary>パスの入口の表（入口 × 入力の形 → 結果）</summary>
 /// <remarks>
 /// 行は元の単発のテストと同じ入力・同じ表明を持つ（主題ごとのファイル：<c>PathEntranceRows.Preview.cs</c>・
-/// <c>PathEntranceRows.Emit.cs</c>・<c>PathEntranceRows.Screen.cs</c>）。
+/// <c>PathEntranceRows.Emit.cs</c>・<c>PathEntranceRows.Screen.cs</c>・<c>PathEntranceRows.Folders.cs</c>）。
 /// 流す側（<see cref="PathEntranceRunner"/>）は、行の表明の前に、入口の戻り値から導いた結果の種類が宣言と食い違わないことを全行に掛ける。
 /// </remarks>
 internal static partial class PathEntranceRows
@@ -201,7 +225,10 @@ internal static partial class PathEntranceRows
 
     /// <summary>表</summary>
     public static ScenarioTable<PathEntranceCase> Table =>
-        new(EngineIds.OsBoundary, [.. PreviewRows(), .. EmitRows(), .. ScreenRows()]);
+        new(
+            EngineIds.OsBoundary,
+            [.. PreviewRows(), .. EmitRows(), .. ScreenRows(), .. FolderRows()]
+        );
 
     /// <summary>行を作る</summary>
     private static ScenarioRow<PathEntranceCase> Row(
@@ -243,7 +270,12 @@ internal static class PathEntranceRunner
     private static PathOutcome Derive(PathEntrance entrance, object? value) =>
         entrance switch
         {
-            PathEntrance.PreviewNavigation or PathEntrance.PreviewResource => (bool)value!
+            PathEntrance.PreviewNavigation
+            or PathEntrance.PreviewResource
+            or PathEntrance.MockFolderField
+            or PathEntrance.MockOutputFolderField
+            or PathEntrance.CodegenOutputField
+            or PathEntrance.SqliteFileField => (bool)value!
                 ? PathOutcome.Accepted
                 : PathOutcome.Rejected,
             PathEntrance.EmitPathWpf or PathEntrance.EmitPathBlazor => (

@@ -55,7 +55,26 @@ public static class ToolArgumentShape
     /// <param name="inputSchema">ツール定義の入力スキーマ（匿名型または JsonNode）</param>
     /// <param name="arguments">引数（JSON オブジェクト）</param>
     /// <returns>最初の問題。形が合っていれば null</returns>
-    public static ToolArgumentProblem? Check(object inputSchema, JsonElement arguments)
+    public static ToolArgumentProblem? Check(object inputSchema, JsonElement arguments) =>
+        Check(inputSchema, arguments, nested: true);
+
+    /// <summary>1 段目の引数だけを入力スキーマと突き合わせ、最初の問題を返す（配列の要素と中の引数は見ない）</summary>
+    /// <remarks>
+    /// 配列の要素の崩れを、断らずに要素ごとに警告して読み飛ばすツール（モック生成の <c>save_screen</c>）の入口が使う。
+    /// <see cref="Check(object, JsonElement)"/> は最初の問題しか返さないので、その結果を位置で選り分けると、
+    /// 要素の崩れの後ろにある 1 段目の問題を見落とす。
+    /// </remarks>
+    /// <param name="inputSchema">ツール定義の入力スキーマ（匿名型または JsonNode）</param>
+    /// <param name="arguments">引数（JSON オブジェクト）</param>
+    /// <returns>最初の問題。形が合っていれば null</returns>
+    public static ToolArgumentProblem? CheckTopLevel(object inputSchema, JsonElement arguments) =>
+        Check(inputSchema, arguments, nested: false);
+
+    private static ToolArgumentProblem? Check(
+        object inputSchema,
+        JsonElement arguments,
+        bool nested
+    )
     {
         ArgumentNullException.ThrowIfNull(inputSchema);
 
@@ -67,7 +86,7 @@ public static class ToolArgumentShape
         );
 
         return arguments.ValueKind == JsonValueKind.Object
-            ? CheckObject(schema, arguments, prefix: string.Empty)
+            ? CheckObject(schema, arguments, prefix: string.Empty, nested)
             : new ToolArgumentProblem(ToolArgumentProblemKind.WrongType, "(arguments)", "object");
     }
 
@@ -86,7 +105,8 @@ public static class ToolArgumentShape
     private static ToolArgumentProblem? CheckObject(
         JsonObject schema,
         JsonElement value,
-        string prefix
+        string prefix,
+        bool nested
     )
     {
         var required = schema["required"] is JsonArray names
@@ -118,7 +138,7 @@ public static class ToolArgumentShape
 
                 if (
                     node is JsonObject propertySchema
-                    && CheckValue(propertySchema, property, path) is { } problem
+                    && CheckValue(propertySchema, property, path, nested) is { } problem
                 )
                 {
                     return problem;
@@ -138,7 +158,10 @@ public static class ToolArgumentShape
                     continue;
                 }
 
-                if (CheckValue(valueSchema, property.Value, prefix + property.Name) is { } problem)
+                if (
+                    CheckValue(valueSchema, property.Value, prefix + property.Name, nested) is
+                    { } problem
+                )
                 {
                     return problem;
                 }
@@ -148,11 +171,12 @@ public static class ToolArgumentShape
         return null;
     }
 
-    /// <summary>値 1 つを型のスキーマと突き合わせる（配列・オブジェクトは中まで見る）</summary>
+    /// <summary>値 1 つを型のスキーマと突き合わせる（<paramref name="nested"/> なら配列・オブジェクトの中まで見る）</summary>
     private static ToolArgumentProblem? CheckValue(
         JsonObject schema,
         JsonElement value,
-        string path
+        string path,
+        bool nested
     )
     {
         var type = TypeOf(schema);
@@ -167,13 +191,18 @@ public static class ToolArgumentShape
             return new ToolArgumentProblem(ToolArgumentProblemKind.WrongType, path, type);
         }
 
+        if (!nested)
+        {
+            return null;
+        }
+
         if (type == "array" && schema["items"] is JsonObject items)
         {
             var index = 0;
 
             foreach (var element in value.EnumerateArray())
             {
-                if (CheckValue(items, element, $"{path}[{index}]") is { } problem)
+                if (CheckValue(items, element, $"{path}[{index}]", nested) is { } problem)
                 {
                     return problem;
                 }
@@ -184,7 +213,7 @@ public static class ToolArgumentShape
 
         if (type == "object")
         {
-            return CheckObject(schema, value, path + ".");
+            return CheckObject(schema, value, path + ".", nested);
         }
 
         return null;

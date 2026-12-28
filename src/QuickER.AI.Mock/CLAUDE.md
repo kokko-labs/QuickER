@@ -9,12 +9,17 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 
 ### フォルダとツール
 - **モックフォルダの書き込みは `AtomicFile` で、ファイル → `mock.json` の順に成功してからマニフェストを差し替える**：書けなかった変更が次の保存へ紛れ込む。→ `src/QuickER.AI.Mock/CLAUDE.md`「保存単位とフォルダ」
+- **AI の保存は、利用者が置いた同名の画面・`style.css` を上書きせず、設計書の自動の更新は `README.md` が最後に書いた内容のままのときだけ行う**：有無や始めの 1 回の確認で決めると、利用者のファイルが確認なしに消える。→ `src/QuickER.AI.Mock/CLAUDE.md`「利用者のファイルの見分け方」
+- **ストアの変更と、画面・共有 CSS の読み取りは同じロックを通し、通知はロックの外で出す**：外すと、重なった変更の片方が消えるか、読んでいる間の削除が共有違反で失敗する。ロックの中で通知すると、画面のスレッドと待ち合って固まる。→ `src/QuickER.AI.Mock/CLAUDE.md`「ストアのロック」
 - **手で書いた `mock.json` に同じ画面のファイル（`OrdinalIgnoreCase`）が 2 回あれば、`Open` が破損として断る**：開くと保存が先頭だけを更新し、削除が両方を消し、単一 HTML・設計書に 2 回出る。→ `src/QuickER.AI.Mock/CLAUDE.md`「保存単位とフォルダ」
 - **画面の `entities` は、保存の経路と手で書いた `mock.json` の `Open` が同じ `NormalizeEntities` に通し、同じ名前は操作の和で 1 つにまとめる**：直さないと設計書の CRUD 表の綴り違いの列に別の宣言の操作が入り、再開のプロンプトに壊れた宣言が届く。→ `src/QuickER.AI.Mock/CLAUDE.md`「保存単位とフォルダ」「ツールと検証」
 - **モックのツールの応答の改行は LF だけで組む**：ER 図のツールと流儀が割れる。→ `src/QuickER.AI.Mock/CLAUDE.md`「ツールと検証」
+- **モックのツールは 1 段目の引数の形を入口で断り、`save_screen` で省いた引数の扱いは引数ごとの宣言どおりにする**：外すと、CSS の欠けた保存で共有 CSS が空になり、付け忘れで画面の説明や遷移が黙って消える。→ `src/QuickER.AI.Mock/CLAUDE.md`「ツールと検証」
+- **単一 HTML は、検証がリンクと数えた形をどれも移れるようにするか警告し、本文の外のスクリプトも残し、画面どうしで重なるスクリプトの名前を知らせる**：黙って落とすと、画面ごとのファイルで動くモックが、書き出した後だけ動かない。→ `src/QuickER.AI.Mock/CLAUDE.md`「出力と設計書」
 
 ### ターン・ダイアログ・プレビューの状態
 - **初回ターンは成功で終わったときだけ済みにする**：失敗を済みにすると開始プロンプトが届かず、次の再開が「変更なし」になる。→ `src/QuickER.AI.Mock/CLAUDE.md`「初回ターン」
+- **成功で終わらなかった会話は、フォルダに画面か共有 CSS があれば再開の形で始め直す**：新規の形で始めると、AI ができた物を知らずに作り直す。→ `src/QuickER.AI.Mock/CLAUDE.md`「初回ターン」
 - **モック生成のダイアログは、ターン中に接続方式とモックフォルダを変えず、作ったエンジンをちょうど 1 回破棄し、生成の可否と無効の理由を食い違わせず、押せない手は本体も同じ判定で断る**：変えるとセッションを切り離して完了が届かずダイアログが固まり、破棄が漏れると常駐の子プロセスが残り、本体が断らないと使えないフォルダへ mock.json を作る。→ `src/QuickER.AI.Mock/CLAUDE.md`「ダイアログの状態の不変条件」
 - **モックプロジェクトの生成は、始めたときの接続先の写しで最後まで送り、API キー接続の設定は会話のターンの実行中だけ編集不可にする**：画面の設定を毎ターン読むと、生成の途中で変えたキーやモデルで残りを送る。→ `src/QuickER.AI.Mock/CLAUDE.md`「生成の接続先と、ターン中の接続の設定」
 - **モックのプレビューは遷移をフォルダ直下の html に限り、サブリソースを既定拒否し、ダウンロードを取り消す**：AI の HTML が外部へ通信・ファイルを置く。→ `src/QuickER.AI.Mock/CLAUDE.md`「プレビュー」
@@ -36,8 +41,8 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 - 書き込みはすべて `AtomicFile`（文字コードは BOM なし UTF-8 を明示）で行う。素の書き込みは src 全体のソースの規則（`SourceRuleTests` の規則 `raw-file-writes`）が拒否する。
 - **変更はマニフェストの複製へ適用し、ファイル → `mock.json` の書き込みが成功してから保持中のマニフェストを差し替える。** 書けなかった変更がメモリに残って次の保存へ紛れ込まないため。ガード：`MockFolderTests`（行 `save-screen-manifest-write-failure-does-not-leak-into-later-save`・`*-manifest-write-failure-*`）。
   - `RemoveScreen` だけは HTML の削除が先。`mock.json` で失敗しても remove のやり直しで自己回復する。
-  - 失敗で残る一時の食い違いは 3 つだけ：`SaveScreen` が `mock.json` で失敗して残る「宣言の無い HTML」、`RemoveScreen` が `mock.json` で失敗して残る「HTML の無い宣言」、`SaveStylesheet` が `mock.json` で失敗して残る「新しい CSS」（CSS を先に書き、マニフェストは差し替えない＝上の順と合う）。どれもその画面・CSS への次の保存の成功で解ける。
-  - 保存単位の操作の列（`MockFolderTests`）は、組（`MockFolderHarness`）がどの手の後にも見張る：失敗した手は `mock.json` のバイト列もメモリのマニフェストも変えない・メモリは `mock.json` と一緒にしか変わらない・一時ファイルが残らない・宣言と HTML の整合と `style.css` の内容（上の 3 つだけを許す）・`SourceSchema` は初回ターンの成功でだけ変わる・エンジンの完了 1 回につき `TurnCompleted` 1 回・保存の通知は成功したツールのときだけ。
+  - 失敗で残る一時の食い違いは 3 つだけ：既にある画面への `SaveScreen` が `mock.json` で失敗して残る「新しい HTML と前の宣言」、`RemoveScreen` が `mock.json` で失敗して残る「HTML の無い宣言」、2 回目からの `SaveStylesheet` が `mock.json` で失敗して残る「新しい CSS」（ファイルを先に書き、マニフェストは差し替えない＝上の順と合う）。どれもその画面・CSS への次の手の成功で解ける。最初の保存は、書いたファイルを消して残り物を残さない（「利用者のファイルの見分け方」）。
+  - 保存単位の操作の列（`MockFolderTests`）は、組（`MockFolderHarness`）がどの手の後にも見張る：失敗した手は `mock.json` のバイト列もメモリのマニフェストも変えない・メモリは `mock.json` と一緒にしか変わらない・一時ファイルが残らない・宣言と HTML の整合と `style.css` の内容（上の 3 つだけを許す）・利用者が置いたファイルを変えない・`SourceSchema` は初回ターンの成功でだけ変わる・エンジンの完了 1 回につき `TurnCompleted` 1 回・保存の通知は成功したツールのときだけ。
     開く手（`Open`）と画面を読む手（`GetScreenHtml`）も同じ見張りを通る（失敗した Open は前のストアのまま。行 `open-refused-newer-format-keeps-manifest-and-current-store`・`read-invalid-screen-file-name-is-refused-without-reading`、別のプロセスが掴んだ `mock.json`・画面の HTML の行 `open-manifest-held-by-another-process-throws-io-and-keeps-manifest`・`read-screen-held-by-another-process-throws-io-and-keeps-manifest`）。
 - 新規作成の `mock.json` は置き換えない書き込み（`AtomicFile.CreateText`）で作る。存在の確認の後に別のプロセスが作った `mock.json` を上書きせず、事前の確認と同じ例外にする。ガード：`MockFolderTests`（行 `create-new-keeps-foreign-manifest-written-after-check`）。
 - **手で書いた `mock.json` の不正な形は、`Open` が破損として断る**（JSON として読めない・型の合わない要素・新しい版・不正な画面のファイル名・同じ画面のファイルの重複）。黙って直すのは、情報を持たない `null`（文字列は空へ、リストの要素の `null` は捨てる）と、画面の `entities` だけ。
@@ -49,26 +54,55 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 - 会話開始時にフォルダを指定する（空フォルダ＝新規 `CreateNew`／既存モックフォルダ＝再開）。以降は 1 ターンごとにライブ保存する。
 - **再開は状態再開。** 会話履歴は保存せず、フォルダの現状（画面一覧・遷移・改訂・共有 CSS・最新スキーマ）をプロンプトへ注入して続きから作る。バックエンド非依存で、API キー / Codex / Claude Code で同じ再開ができる。
 
+### 利用者のファイルの見分け方
+
+- モックフォルダは利用者も触るフォルダで、画面の HTML・`style.css`・`README.md` はどれも利用者が使う名前。QuickER の物かは、有無でなく記録で決める。
+  - 画面の HTML：`mock.json` の画面の一覧にあるか。
+  - `style.css`：`mock.json` の `stylesheetWritten`。記録の無い `mock.json` は、開いた時点で `style.css` があれば QuickER の物とみなす（モックが書いた物と見分けられず、断ると続きを作れないため）。
+  - `README.md`：`mock.json` の `designDocHash`（最後に書いた内容の SHA-256。改行を LF にそろえてから計算する）と、今の中身が同じか。
+- **AI の保存は、QuickER の物でない同名のファイルを上書きせず、ファイル名を名指しして断る。** 中身が書く内容と同じなら、失う物が無いので通す。QuickER の物は、手で直してあっても AI が書き換える。
+  - 先に有無を見て分けず、置き換えない書き込み（`AtomicFile.CreateText`）の失敗で見分ける。見てから書くまでの間に置かれた物を守るため。
+  - 最初の保存が `mock.json` で失敗したら、書いたファイルを消す（残すと、次の保存が自分の残り物を利用者の物と見て断る）。消すのは、その呼び出しが作り、中身が書いたままのときだけ。
+- **設計書の判定と書き込みは、自動の更新と「設計書出力」ボタンのどちらも `MockDesignDocFile` を通す。**
+  - 自動の更新は QuickER が書いたままの物だけを書き換え、何も聞かない。手で直されていて更新しなかったときは、会話の欄で知らせる（状態の文へ出すと、直前の失敗の文を消す）。記録の無い物は、触らず知らせもしない。
+  - ボタンは、手で直した物と記録の無い物を確認してから置き換え、書いた内容を記録する（以後は追従する）。書く内容は確認の後に作る（確認の間に保存された画面を落とさない）。
+- ガード：`MockFolderTests`（行 `ownership-*`・`create-new-keeps-foreign-manifest-written-after-check`。組がどの手の後にも「利用者が置いたファイルは変わらない」を見張る）・`MockDialogTests`（行 `designdoc-*`）。どちらも mutation 実証済み。モックフォルダへ書く場所は `MockWriteSiteTests` が全部集め、持ち主の行の宣言と照合する。
+
+### ストアのロック
+
+- **変更する手（画面の保存・削除、共有 CSS の保存、スキーマの更新、設計書の記録）は、`MockFolderStore` の 1 つのロックで直列に流す。** AI のツールはエンジンのスレッド、設計書の記録は画面のスレッドから来るので、重なると後から書いた側が先の変更を消す。
+- **画面の HTML と共有 CSS の読み取り（`GetScreenHtml`・`GetStylesheet`）も同じロックを通す。** 開いている間に別のスレッドが消す・置き換えると、どちらかが共有違反で失敗する。`Manifest` はメモリの写しを返すだけなので待たない。
+- **ロックの中で行うのはファイルの読み書きと時計の読み取りだけで、通知は出さない。** 購読側は画面のスレッドを同期で待つので、ロックを持ったまま通知すると、画面のスレッドがストアを触ったときに互いに待って固まる。保存の警告を作る検査もロックの外で行い、ほかの画面を 1 つずつ読む（読めない画面は警告を作れないだけで、保存は成功のまま）。
+- ガード：`MockFolderTests`（行 `concurrent-*`＝変更どうしの組と、変更の途中の読み取りが待つこと・`session-tool-changes-outside-store-lock`・`save-screen-with-other-screen-held-saves-without-its-warning`）。mutation 実証済み（手ごと・読み取りごとにロックを外す、ロックの中で通知する、のどれも赤）。
+
 ### 初回ターン
 
 - **初回ターン（会話の開始）は成功で終わったときだけ済みにする。** エンジンの多くは失敗・中断を例外でなく `TurnCompleted(false)` で返す。送信の戻りで済みにすると、開始のプロンプト（スキーマ／再開情報）が AI へ届かないまま次の送信をフィードバックとして送り、再開の比べる基準（`SourceSchema`）も「伝えた」ことになって次の再開が「変更なし」になる。
 - VM は送る前に `_firstTurnPending` を立て、`ApplyTurnCompleted` で `_firstMessageSent = result.Success` にする（送信の例外では立てない）。
 - セッションは送る前に保存するスキーマを控え（`_pendingSourceSchema`＝新規はスナップショットが空のときだけ）、エンジンの完了で成否を問わず取り除き、成功のときだけ `UpdateSourceSchema` する。**完了は送信の戻りより先に届くことがある**ので、控えは送る前に置く。
 - 書けなければそのターンを失敗（`Mock_SourceSchemaSaveFailedFormat`）として転送する（VM は初回をやり直す）。
+- **やり直しは、フォルダに画面か共有 CSS があれば（`MockFolderStore.HasSavedContent`）再開の形で始める。** 成功で終わらなかった会話は作り直すので、そのとき保存した物を AI は知らない。何も無ければ新規の形で始める。
+  - 一度もターンが成功していないモックにはスキーマの記録が無いので、再開のプロンプトは「スキーマが変わった」と伝えない。共有 CSS の有無と、直す前に `get_stylesheet` で読むことは、どの再開でも伝える。
+  - 失敗した発話の要望は次の会話へ引き継がない（docs の「モックフォルダ」に書く）。
+  - ガード：`MockDialogTests`（行 `knowledge-*`＝始め方 × 最初のターンの終わり方 × 残った物の全部の組）・`MockFolderTests`（行 `session-start-resume-without-recorded-schema-omits-changed-note`・`session-start-resume-stylesheet-*`）。mutation 実証済み。
 - ガード：`MockFolderTests`（行 `session-start-new-turn-*-does-not-snapshot-until-success`・`session-start-resume-turn-*-keeps-schema-changed-marker`・`session-feedback-after-failed-initial-turn-does-not-snapshot`・`session-feedback-after-initial-send-exception-does-not-snapshot`・`session-start-snapshot-write-failure-forwards-failed-turn`。組がどの手の後にも「`SourceSchema` は初回ターンの成功でだけ、控えたスキーマへ変わる」と「エンジンの完了 1 回につき `TurnCompleted` 1 回」を見張る）・`MockDialogTests`（ダイアログの側。行 `converse-first-turn-*-retries-as-initial-prompt`・`converse-first-send-exception-retries-as-initial-prompt`。組がどの行でも「初回ターンの済みは成功で終わったときだけ立つ」を見張る）・`Ai/MockFolder`（行 `session-start-*`・`session-feedback-*`）・`Ai/MockDialog`。mutation 実証済み。
   VM の送信の例外で印を戻す 1 行は外しても緑のまま（次の送信が印を立て直すので二重の守り）。
 
 ### ツールと検証
 
-- ツールは英語正本の 4 つ（`save_screen`＝完全 HTML の upsert・遷移宣言・改訂メモ／`remove_screen`／`save_stylesheet`／`get_screen`）。定義は `MockFolderDesignTools`（`ErDiagramToolCatalog` と同流儀）。
-- **検証は警告のみ。** `MockContentValidator` は外部参照・リンク切れ・style.css 未参照を警告にし、拒否は空と非 HTML（`<html>` 不含）だけ。
-- **`save_screen` の `entities`・`transitions` の壊れた要素は、要素ごとに警告して読み飛ばす**（JSON のオブジェクトでない要素・名前が空のエンティティ）。黙って捨てると、AI は宣言が記録されなかったことを知らずに進む。ER 図のツールのように `ToolArgumentShape` で呼び出しごと断る形にはしない（上の「警告のみ」の流儀。空でない `entities` の要素が 1 つも有効でなければ、既存の宣言を残して総括の警告も出す）。
+- ツールは英語正本の 5 つ（`save_screen`＝完全 HTML の upsert・遷移宣言・改訂メモ／`remove_screen`／`save_stylesheet`／`get_screen`／`get_stylesheet`）。定義は `MockFolderDesignTools`（`ErDiagramToolCatalog` と同流儀）。
+- **検証は警告のみ。** `MockContentValidator` は外部参照・リンク切れ・style.css 未参照を警告にし、拒否は、引数の形の崩れ・空の名前と CSS・空と非 HTML（`<html>` 不含）・利用者の同名のファイルだけ。
+- **1 段目の引数の形は、実行の前に `ToolArgumentShape.CheckTopLevel` で検査して断る**（必須の欠落・`null`・型違い）。配列の要素の中は見ない（次の項目のとおり要素ごとに警告する）。API キー方式の `emit_file` は、要素を読み飛ばす配列が無いので全体を `Check` で検査する。
+  - ガード：`MockToolArgumentShapeFuzzTests`・`MockEmitToolArgumentShapeFuzzTests`（スキーマから崩したケースの総当たり）。mutation 実証済み。
+- **`save_screen` で省いた引数の扱いは引数ごとに決まっていて、スキーマの説明にも書く。** `description` と `entities` は省略で今の値を残し、空で消す。`transitions` はいつも全部を置き換え、省略で消えた宣言があれば件数を警告する。
+  - ガード：`MockFolderTests`（行 `omission-*`＝引数 × 欠け方 × 画面の有無・`session-tool-save-screen-other-case-omitting-transitions-warns`）。mutation 実証済み。
+- **`save_screen` の `entities`・`transitions` の壊れた要素は、要素ごとに警告して読み飛ばす**（JSON のオブジェクトでない要素・名前が空のエンティティ・`to` の無い遷移）。`trigger` の型違いは、警告して空にし、遷移は残す。黙って捨てると、AI は宣言が記録されなかったことを知らずに進む。ER 図のツールのように `ToolArgumentShape` で呼び出しごと断る形にはしない（上の「警告のみ」の流儀。空でない `entities` の要素が 1 つも有効でなければ、既存の宣言を残して総括の警告も出す）。
   - ガード：`MockFolderTests`（行 `session-tool-save-screen-non-object-entities-warn-and-skip`・`session-tool-save-screen-non-object-transitions-warn-and-skip`・`session-tool-save-screen-nameless-entity-warns-and-skips`・`session-tool-save-screen-all-invalid-entities-keep-declarations-*`）。mutation 実証済み。
 - **同じ画面の同じ名前（`SchemaNames` の規則＝大文字小文字だけの違いを含む）の宣言は、操作の和で 1 つにまとめる**（綴りと位置は初出。`MockFolderStore.NormalizeEntities` が持ち、保存の経路と `Open` が共有する）。片方を捨てると利用者の申告が消え、まとめないと設計書の CRUD 表は 1 列に先頭の操作だけを出し、再開のプロンプトには 2 回出る。
   - `save_screen` では、まとめた名前ごとに英語の警告を 1 件出す（上の「警告のみ」の流儀）。手で書いた `mock.json` を `Open` で直すときは出さない。
   - ガード：`MockFolderTests`（行 `session-tool-save-screen-duplicate-entity-names-are-merged-with-warning`）・`MockOutputsTests`（行 `load-hand-written-entities-are-normalized`）。mutation 実証済み（まとめを外す・名前の比較を大文字小文字を区別する形にする・警告を外す、のどれも赤）。
-- **ツールの応答の改行は LF だけで組む**（警告の連結 `AppendWarnings` は `AppendLine` を使わない。ER 図のツールの決まり〔`src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」〕にそろえる）。`get_screen` は画面の HTML をそのまま返すので、改行に手を付けない。
-  - ガード：`MockFolderTests`（組 `MockFolderHarness` の不変条件 9＝どの行のどのツールの応答にも CR が無い〔`get_screen` を除く〕・行 `session-tool-save-screen-non-object-entities-warn-and-skip` が警告つきの応答が複数行で LF だけであることを表明する）。mutation 実証済み（`AppendLine` へ戻すと警告の出る 10 行が赤）。
+- **ツールの応答の改行は LF だけで組む**（警告の連結 `AppendWarnings` は `AppendLine` を使わない。ER 図のツールの決まり〔`src/QuickER.Mcp/CLAUDE.md`「ツールの応答の改行」〕にそろえる）。`get_screen` と `get_stylesheet` はファイルの中身をそのまま返すので、改行に手を付けない。
+  - ガード：`MockFolderTests`（組 `MockFolderHarness` の不変条件 9＝どの行のどのツールの応答にも CR が無い〔`get_screen`・`get_stylesheet` を除く〕・行 `session-tool-save-screen-non-object-entities-warn-and-skip` が警告つきの応答が複数行で LF だけであることを表明する）。mutation 実証済み（`AppendLine` へ戻すと警告の出る 10 行が赤）。
 
 ### プレビュー
 
@@ -83,13 +117,17 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
 
 ### 出力と設計書
 
-- 単一 HTML 出力は `MockBundleExporter`。決定的なハッシュルーター結合で、各画面 body を `<section data-screen>` へ連結し、`href="Foo.html"` → `#Foo`（フラグメントは捨てる）、共有 CSS をインライン化する。相対リンクの抽出と画面 ID の規則は `MockScreenLinks` を検証・設計書と共有する。
+- 単一 HTML 出力は `MockBundleExporter`。決定的なハッシュルーター結合で、各画面 body を `<section data-screen>` へ連結し、`href="Foo.html"` → `#Foo`（問い合わせとフラグメントは捨てる。スクリプトの中の `"Foo.html"` も同じ）、共有 CSS をインライン化する。相対リンクの抽出と画面 ID の規則は `MockScreenLinks` を検証・設計書と共有する。
+  - **検証がリンクと数えた形は、単一 HTML でも移れるか、保存のときに警告が出るかのどちらかにする。** 移れない書き方（値を継ぎ足すリンク・`form` の `action` など）の警告は、タグの属性とスクリプトの中だけを見て、知っている画面の名前だけに出す。
+  - **本文の外の `<style>` と `<script>` も、本文の前・本文・本文の後ろの順で残す。** HTML のコメントの中の物は、どこにあっても働く要素にしない。
+  - **画面のスクリプトは包まずに置くので、最上位の名前を全画面で共有する。** 同じ名前を 2 つ以上の画面が宣言していれば（`MockScriptNames`）、保存のときは AI へ、書き出しのときは利用者へ、名前と画面を知らせる。
+    関数や `{ }` で包んで分けると、`onclick` や別の `<script>` から呼ぶ関数が見えなくなる。`var` と関数だけのぶつかりも、後の宣言が前の画面の物を置き換えるので数える。1 文の 2 つ目以降の名前と分割代入は拾わない（パーサを使わない割り切り。docs の「単一 HTML」に書く）。
 - 設計書出力は `MockDesignDocExporter`（決定的・AI 不使用）。モックフォルダ直下の `README.md` に、画面一覧・Mermaid 遷移図・**画面 × エンティティの CRUD 表**・regex による画面項目抽出を書く。
   - 見出しは UI 言語追従（resx `MockDoc_*`）、改行は LF 固定。
-  - 初回は「設計書出力」ボタンのオプトインで書き出し、以降は README.md が在る限り画面の save / remove に無音で自動追従して再生成する。ボタンはモックプロジェクトの生成中は押せない（「ダイアログの状態の不変条件」）。`save_stylesheet`・スキーマ更新では再生成しない（内容に影響しないため）。
+  - 初回は「設計書出力」ボタンのオプトインで書き出し、以降は README.md が QuickER の書いたままなら、画面の save / remove に自動で追従して再生成する（「利用者のファイルの見分け方」）。ボタンはモックプロジェクトの生成中は押せない（「ダイアログの状態の不変条件」）。`save_stylesheet`・スキーマ更新では再生成しない（内容に影響しないため）。
   - CRUD 表は `save_screen` の `entities` 申告（省略＝既存維持・空配列＝消去・正規化は C → R → U → D・図に無い名前は警告のみ）を、遷移図の直後に載せる。
     行は全画面（マニフェスト順・未宣言画面は空セル行）、列は宣言エンティティ名の初出順、セルは正規化済み操作文字列。宣言ゼロならセクションを省略する。
-- ガード：`MockOutputsTests`（リンクの表記の行 `link-*`＝同じリンクを `MockScreenLinks`・検証器・単一 HTML へ流し、検証が解決済みとしたリンクは単一 HTML で `#画面ID` へ書き換わる・画面 ID の行 `id-*`＝画面 ID・設計書のノード ID・単一 HTML の section・行 `doc-*`・`bundle-*`。単一 HTML と設計書を出すどの行にも、決定的であること・外部参照の無い入力から外部参照を出さないこと・設計書に CR と U+2028 が無いことを掛ける）。
+- ガード：`MockOutputsTests`（リンクの表記の行 `link-*`＝同じリンクを `MockScreenLinks`・検証器・単一 HTML へ流し、検証が解決済みとしたリンクは単一 HTML で `#画面ID` へ書き換わる・リンクを置く場所の行 `place-*`・移れない形の警告の行 `unmovable-*`・本文の外の行 `outside-body-*`・名前のぶつかりの行 `script-names-*`・画面 ID の行 `id-*`＝画面 ID・設計書のノード ID・単一 HTML の section・行 `doc-*`・`bundle-*`。単一 HTML と設計書を出すどの行にも、決定的であること・外部参照の無い入力から外部参照を出さないこと・設計書に CR と U+2028 が無いことを掛ける）。
 
 ### モックプロジェクト生成
 
@@ -222,6 +260,7 @@ Copilot のシェル許可の判定は `src/QuickER.AI/CLAUDE.md`「Copilot の�
   4. 初回ターンの済みは成功で終わったときだけ立つ（「初回ターン」）。
   5. 生成の可否（`CanGenerateMockProject`）と無効の理由の文（`MockGenDisabledReason`）は別のコードで、食い違わない。生成中は会話の開始も送信もできず、止めている理由（`ConversationDisabledReason`）を出す。生成中は設計書も出力しない（`CanExportDesignDoc`。生成中はダイアログからモックフォルダへ書かない。単一 HTML は保存先にだけ書くので出せる）。
   6. 押せない手は、直接実行しても何も変えない。CommunityToolkit のコマンドの `Execute` / `ExecuteAsync` は CanExecute を見ないので、CanExecute を持つコマンドの本体はどれも先頭で同じ判定（`CanStartConversation`・`CanSendMessage`・`CanClear`・`CanExportDesignDoc` など）を見て断る。画面の守りだけだと、ターン中のクリアがセッションを切り離して固まり、開始が使えないフォルダ（相対パスなら作業フォルダ、モックでない既存フォルダ）へ mock.json を作る。
+- モックプロジェクトの出力フォルダもフルパスだけを受ける。相対パスでは生成を始められず、無効の理由（`MockGenDisabledReason`）に出す（受けると、生成の最後に必ず失敗する）。前後の空白は除いて判定する。ガード：`PathEntranceTests`（行 `field-mockoutputfolderfield-*`）。
 - 使えないフォルダ（会話を開始できない）は 5 種：相対パス・モックでない既存フォルダ・壊れた mock.json・画面のファイル名が不正な mock.json・一覧を読めない既存フォルダ。一覧を読めないフォルダは壊れた mock.json と同じく `Mock_MockFolderOpenFailedFormat` で知らせて開始を止める（中身を確かめられないフォルダへ mock.json を作りに行かない。列挙の例外を `OnMockFolderChanged` が受ける）。
 - ガード：`MockDialogTests`（どの行でも組 `MockDialogHarness` が上の 6 つと、拒否の後も保留のターン・止めた生成を進めれば実行中が解けること・画面一覧と選択の整合・添付の範囲・フルパスでないフォルダで開始できないことを見張る。行 `backend-switch-during-turn-is-refused-and-turn-still-completes`・`folder-change-during-turn-is-refused-and-turn-still-completes`・`converse-streaming-ends-when-turn-*`・`generate-reason-is-turn-in-progress-during-turn` ほか）。mutation 実証済み。
   - 6 は、組が行の終わり（保留のターン・止めた生成を進める前）に VM のコマンドのプロパティを全部集め、CanExecute が偽のものを直接実行して、状態の写し（VM の値・メッセージ・エンジン・ダイアログ・ファイルダイアログ・生成器・行の一時フォルダのファイルの内容）が変わらないことを見る。コマンドを足すと自動で対象に入り、集め方は `MockDialogTests.RefusedCommands_CollectEveryCommand` が VM の `[RelayCommand]` のメソッドとの 1 対 1 で照合する。

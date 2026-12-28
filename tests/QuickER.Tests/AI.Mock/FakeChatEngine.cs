@@ -39,6 +39,9 @@ internal sealed class FakeChatEngine : IErChatEngine
     /// <summary>設定すると SendAsync がこの例外で失敗する（送信失敗の再現用）</summary>
     public Exception? SendException { get; set; }
 
+    /// <summary>設定すると SendAsync が、ツールの呼び出しを再生した後にこの例外で失敗する（途中で切れたターンの再現用）</summary>
+    public Exception? ExceptionAfterTools { get; set; }
+
     /// <summary>保留していたターン完了（成功）を通知する</summary>
     public void CompleteHeldTurn() => TurnCompleted?.Invoke(this, new ErChatTurnResult(true, null));
 
@@ -64,6 +67,10 @@ internal sealed class FakeChatEngine : IErChatEngine
 
     public Task SendAsync(string prompt, CancellationToken cancellationToken = default) =>
         SendAsync(prompt, Array.Empty<ChatAttachment>(), cancellationToken);
+
+    /// <summary>保留しているターンの途中で、AI がツールを 1 つ呼ぶ</summary>
+    public (string Result, bool Success) RunToolInHeldTurn(string tool, string args) =>
+        _toolHost.Execute(tool, args);
 
     public Task SendAsync(
         string prompt,
@@ -107,6 +114,11 @@ internal sealed class FakeChatEngine : IErChatEngine
                     new ErChatToolActivity(tool, result.Result, result.Success)
                 );
             }
+        }
+
+        if (ExceptionAfterTools is { } broken)
+        {
+            return Task.FromException(broken);
         }
 
         if (!HoldTurnCompletion)

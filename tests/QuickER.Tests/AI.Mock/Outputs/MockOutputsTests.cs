@@ -1,3 +1,4 @@
+using AwesomeAssertions;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.AI.Mock.Outputs;
@@ -9,6 +10,8 @@ namespace QuickER.Tests.AI.Mock.Outputs;
 /// </remarks>
 public sealed class MockOutputsTests
 {
+    private static readonly KnownCaseLedger Ledger = new("MockOutputs", MockKnownFailures.Outputs);
+
     /// <summary>行の Id</summary>
     public static TheoryData<string> Ids() => MockOutputsRows.Table.Ids();
 
@@ -19,8 +22,12 @@ public sealed class MockOutputsTests
         var scenario = MockOutputsRows.Table[id].Input;
         using var context = new MockOutputsContext();
 
-        scenario.Body(context);
+        Ledger.Run(id, () => scenario.Body(context));
     }
+
+    [Fact(DisplayName = "出力の表の既知の失敗は、どれも実在する行を指す")]
+    public void KnownFailures_PointToRows() =>
+        Ledger.Ids.Except(MockOutputsRows.Table.Select(row => row.Id)).Should().BeEmpty();
 
     [Fact(DisplayName = "網羅：対象 × 観点（理由つきで外した組だけが欠ける）")]
     public void Coverage_MatchesGaps()

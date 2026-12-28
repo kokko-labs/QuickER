@@ -84,6 +84,8 @@ internal static partial class MockDialogRows
             [
                 .. FolderRows(),
                 .. ConversationRows(),
+                .. KnowledgeRows(),
+                .. DesignDocRows(),
                 .. ScreenRows(),
                 .. GenerateRows(),
                 .. BackendRows(),

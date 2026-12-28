@@ -62,7 +62,7 @@ internal sealed record MockSchemaMismatch(
             )
             .ToList();
 
-        var recorded = !string.IsNullOrWhiteSpace(manifest.SourceSchema);
+        var recorded = MockResumePrompt.IsSchemaRecorded(manifest);
         var current = MockSchemaSerializer.Serialize(diagram);
 
         if (!recorded || !MockResumePrompt.IsSchemaChanged(current, manifest))

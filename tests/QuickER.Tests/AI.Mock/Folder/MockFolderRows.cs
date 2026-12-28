@@ -29,6 +29,8 @@ internal static partial class MockFolderRows
                 .. Session(),
                 .. SessionEntities(),
                 .. InitialTurn(),
+                .. Ownership(),
+                .. Omissions(),
             ]
         );
 
@@ -560,7 +562,7 @@ internal static partial class MockFolderRows
         [
             Row(
                 "save-screen-manifest-write-failure-does-not-leak-into-later-save",
-                "mock.json の書き込みに失敗した SaveScreen は、メモリにも mock.json にも次の保存にも残らない（失敗で残る一時の食い違い：宣言の無い HTML の B.html）",
+                "mock.json の書き込みに失敗した新しい画面の SaveScreen は、メモリにも mock.json にも次の保存にも残らず、書いた HTML も残さない",
                 MockFolderEntry.SaveScreen,
                 MockFolderOutcome.IoFailure,
                 h =>
@@ -594,7 +596,7 @@ internal static partial class MockFolderRows
                         File.ReadAllText(h.ManifestPath).Should().Be(jsonBefore);
                         File.Exists(Path.Combine(h.Folder, "B.html"))
                             .Should()
-                            .BeTrue("HTML は mock.json より先に書く");
+                            .BeFalse("残すと、次の保存が利用者の物と見て断る");
                     }
 
                     h.SaveStylesheet("body{}", "css");
@@ -762,7 +764,7 @@ internal static partial class MockFolderRows
                     MockBundleExporter.Export(reopened).Should().Contain("data-screen");
                     MockDesignDocExporter.Export(reopened).Should().Contain("A.html");
                     MockResumePrompt
-                        .Build("# schema", manifest, schemaChanged: true)
+                        .Build("# schema", manifest, schemaChanged: true, hasStylesheet: false)
                         .Should()
                         .NotBeEmpty();
                     h.SaveScreen("A.html", "A", "a", ScreenHtml("<h1>A</h1>"), None, "again");
@@ -800,7 +802,7 @@ internal static partial class MockFolderRows
                 MockFolderOutcome.IoFailure,
                 h =>
                 {
-                    // 根拠：src/QuickER.AI.Mock/MockFolderStore.cs:170-187（読み込みの JsonException だけを包み、I/O の例外は包まない）。
+                    // 根拠：src/QuickER.AI.Mock/MockFolderStore.cs（読み込みの JsonException だけを包み、I/O の例外は包まない）。
                     // Open の XmlDoc は I/O の失敗を挙げない。バイト列が変わらないことは組の不変条件 1 が見る
                     h.CreateNew();
                     h.SaveScreen("A.html", "A", "a", ScreenHtml("<h1>A</h1>"), None, "first");
@@ -850,7 +852,7 @@ internal static partial class MockFolderRows
                 h =>
                 {
                     // 根拠：MockFolderStore.ValidateScreenFileName の XmlDoc（CheckScreenFileName が断る名前は ArgumentException）と、
-                    // CheckScreenFileName の remarks（保存・削除・読み取り・読み込みが同じ判定を使う）。src/QuickER.AI.Mock/MockFolderStore.cs:690-712
+                    // CheckScreenFileName の remarks（保存・削除・読み取り・読み込みが同じ判定を使う）。src/QuickER.AI.Mock/MockFolderStore.cs
                     h.CreateNew();
                     File.WriteAllText(Path.Combine(h.Folder, "..", "outside.html"), "secret");
 
@@ -869,7 +871,7 @@ internal static partial class MockFolderRows
                 MockFolderOutcome.IoFailure,
                 h =>
                 {
-                    // 根拠：src/QuickER.AI.Mock/MockFolderStore.cs:441-448（存在すれば File.ReadAllText で読む。XmlDoc は「未存在なら null」だけ）
+                    // 根拠：src/QuickER.AI.Mock/MockFolderStore.cs（存在すれば File.ReadAllText で読む。XmlDoc は「未存在なら null」だけ）
                     h.CreateNew();
                     h.SaveScreen("A.html", "A", "a", ScreenHtml("<h1>A</h1>"), None, "first");
 

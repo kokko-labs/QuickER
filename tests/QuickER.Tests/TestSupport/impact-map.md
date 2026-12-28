@@ -20,15 +20,15 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 |---|---|---|
 | `src/QuickER.AI` | 全体 | `Ai/Attachments`・`Ai/ChatEngines`・`Ai/Drivers`・`OsBoundary/Containment`・`OsBoundary/ProcessLaunch`・`OsBoundary/ShellPermission`・`rule:chat-engine-tool-invocation-copies`・`rule:chat-engine-tool-invocation-uses` |
 | `src/QuickER.AI.Chat` | 一部 | `Ai/ChatDialog`・`DiagramEdit/ToolArgument`・`DiagramEdit/Tools`・`OsBoundary/FeatureModules`・`table:QueryToolFormatter` |
-| `src/QuickER.AI.Mock` | 一部 | `Ai/MockAgents`・`Ai/MockBuildBoundary`・`Ai/MockDialog`・`Ai/MockFolder`・`Ai/MockOutputs`・`Ai/MockRegeneration`・`Ai/MockRunner`・`Ai/MockScaffold`・`OsBoundary/Containment`・`OsBoundary/FeatureModules`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
+| `src/QuickER.AI.Mock` | 一部 | `Ai/MockAgents`・`Ai/MockBuildBoundary`・`Ai/MockDialog`・`Ai/MockFolder`・`Ai/MockOutputs`・`Ai/MockRegeneration`・`Ai/MockRunner`・`Ai/MockScaffold`・`DiagramEdit/ToolArgument`・`OsBoundary/Containment`・`OsBoundary/FeatureModules`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
 | `src/QuickER.AI.UI` | 一部 | `Ai/ApiKeyStore`・`Ai/Attachments`・`Ai/ConnectionSettings`・`Ai/MarkdownRender`・`OsBoundary/ProcessLaunch`・`table:Converters` |
 | `src/QuickER.Cli` | 一部 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`DiagramEdit/ToolArgument`・`table:DdlEntrances` |
 | `src/QuickER.CodeGen.CSharp` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/FixedNames`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/ColumnTypeRole`・`GeneratedRuntime/EditModelAccepts`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelOps`・`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelRowIdentity`・`GeneratedRuntime/ForeignKeyFill`・`GeneratedRuntime/GraphSaveOrder`・`GeneratedRuntime/Parity`・`GeneratedRuntime/SaveHookAddedRows`・`GeneratedRuntime/SaveHookMoves`・`GeneratedRuntime/TranslatorParityBindings`・`Name/Entrances`・`Name/InputRefusals`・`OsBoundary/Segments`・`SyncModel/Config`・`SyncModel/Random`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:ConnectivityFailure`・`table:DatabaseConnectivity`・`table:DatabaseStatement`・`table:EditModelRepositoryCheck`・`table:EditModelScenarios`・`table:GraphSaveSqlServerOrder`・`table:HeldBackOwnership`・`table:NamedQueryRawSql`・`table:PostgreSqlQueryParameters`・`table:RawSqlBinding`・`table:RawSqlCommand`・`table:SqlServerCodePageText`・`table:SqlServerQueryParameters`・`table:SqlServerTextParameter`・`table:SqlServerTriggerCommands`・`table:SqliteBinaryStream`・`table:SqliteColumnEdge`・`table:StringMatchGuard`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording`・`table:TranslatorConversions`・`table:TranslatorParityPredicates`・`table:UserTriggerSqlServerGrid`・`table:ValueObjectScenarios` |
 | `src/QuickER.CodeGen.CSharp/Queries` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/FixedNames`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/ColumnTypeRole`・`Name/Entrances`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls` |
 | `src/QuickER.CodeGen.CSharp/Templates` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/ColumnRoles`・`CodegenConfig/Errors`・`CodegenConfig/FixedNames`・`CodegenConfig/Success`・`Dsl/MySql`・`Dsl/Oracle`・`Dsl/PostgreSql`・`Dsl/SqlServer`・`Dsl/SqliteMySql`・`GeneratedRuntime/ColumnTypeRole`・`GeneratedRuntime/EditModelAccepts`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelOps`・`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelRowIdentity`・`GeneratedRuntime/ForeignKeyFill`・`GeneratedRuntime/GraphSaveOrder`・`GeneratedRuntime/Parity`・`GeneratedRuntime/SaveHookAddedRows`・`GeneratedRuntime/SaveHookMoves`・`GeneratedRuntime/TranslatorParityBindings`・`Name/Entrances`・`SyncModel/Config`・`SyncModel/Random`・`rule:mutation-safe-mode-jump-guards`・`rule:reference-check-foreign-key-set-calls`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:ConnectivityFailure`・`table:DatabaseConnectivity`・`table:DatabaseStatement`・`table:EditModelRepositoryCheck`・`table:EditModelScenarios`・`table:GraphSaveSqlServerOrder`・`table:HeldBackOwnership`・`table:NamedQueryRawSql`・`table:PostgreSqlQueryParameters`・`table:RawSqlBinding`・`table:RawSqlCommand`・`table:SqlServerCodePageText`・`table:SqlServerQueryParameters`・`table:SqlServerTextParameter`・`table:SqlServerTriggerCommands`・`table:SqliteBinaryStream`・`table:SqliteColumnEdge`・`table:StringMatchGuard`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording`・`table:TranslatorConversions`・`table:TranslatorParityPredicates`・`table:UserTriggerSqlServerGrid`・`table:ValueObjectScenarios` |
-| `src/QuickER.CodeGen.UI` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances`・`OsBoundary/FeatureModules`・`rule:dialog-owner-resolve-uses` |
+| `src/QuickER.CodeGen.UI` | 全体 | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances`・`OsBoundary/FeatureModules`・`OsBoundary/PathEntrances`・`rule:dialog-owner-resolve-uses` |
 | `src/QuickER.CodeReverse.CSharp` | 全体 | `FormatRoundTrip/Merge`・`FormatRoundTrip/NameForms`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
-| `src/QuickER.Db.UI` | 一部 | `Ai/DbConnectionDialog`・`Ai/DbImportSync`・`OsBoundary/FeatureModules`・`OsBoundary/ProfileStore`・`rule:dialog-owner-resolve-uses` |
+| `src/QuickER.Db.UI` | 一部 | `Ai/DbConnectionDialog`・`Ai/DbImportSync`・`OsBoundary/FeatureModules`・`OsBoundary/PathEntrances`・`OsBoundary/ProfileStore`・`rule:dialog-owner-resolve-uses` |
 | `src/QuickER.Dialects` | 全体 | `CodegenConfig/FixedNames`・`Dialect/Identifiers`・`Name/DdlRoundTrip`・`rule:dialects-project-references` |
 | `src/QuickER.Document` | 全体 | `DocumentFile/Format`・`DocumentFile/Random`・`DocumentFile/Scenarios`・`FormatRoundTrip/NameForms` |
 | `src/QuickER.Extensibility` | 一部 | `OsBoundary/FeatureModules` |
@@ -72,7 +72,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI.Chat/AiChatFeatureModule.cs` | `OsBoundary/FeatureModules` |
 | `src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs` | `DiagramEdit/ToolArgument`・`DiagramEdit/Tools` |
 | `src/QuickER.AI.Chat/QueryToolLocalizedFormatter.cs` | `table:QueryToolFormatter` |
-| `src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs` | `Ai/MockAgents`・`Ai/MockRegeneration`・`Ai/MockScaffold`・`OsBoundary/PathEntrances` |
+| `src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs` | `Ai/MockAgents`・`Ai/MockRegeneration`・`Ai/MockScaffold`・`DiagramEdit/ToolArgument`・`OsBoundary/PathEntrances` |
 | `src/QuickER.AI.Mock/ClaudeCodeMockProjectAgent.cs` | `Ai/MockAgents` |
 | `src/QuickER.AI.Mock/CodexMockProjectAgent.cs` | `Ai/MockAgents` |
 | `src/QuickER.AI.Mock/CopilotMockProjectAgent.cs` | `Ai/MockAgents` |
@@ -81,24 +81,28 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.AI.Mock/MockBundleExporter.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockContentValidator.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockDesignDocExporter.cs` | `Ai/MockOutputs` |
-| `src/QuickER.AI.Mock/MockFolderDesignSession.cs` | `Ai/MockFolder` |
+| `src/QuickER.AI.Mock/MockDesignDocFile.cs` | `Ai/MockDialog` |
+| `src/QuickER.AI.Mock/MockFolderDesignSession.cs` | `Ai/MockFolder`・`DiagramEdit/ToolArgument` |
+| `src/QuickER.AI.Mock/MockFolderDesignTools.cs` | `DiagramEdit/ToolArgument` |
 | `src/QuickER.AI.Mock/MockFolderStore.cs` | `Ai/MockFolder`・`Ai/MockOutputs`・`OsBoundary/Segments` |
-| `src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs` | `Ai/MockDialog` |
+| `src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs` | `Ai/MockDialog`・`OsBoundary/PathEntrances` |
 | `src/QuickER.AI.Mock/MockGenerationFeatureModule.cs` | `OsBoundary/FeatureModules` |
 | `src/QuickER.AI.Mock/MockGenerationRecordStore.cs` | `Ai/MockRegeneration` |
 | `src/QuickER.AI.Mock/MockGenerationStartReview.cs` | `Ai/MockRegeneration` |
+| `src/QuickER.AI.Mock/MockHtmlParts.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockManifest.cs` | `Ai/MockFolder` |
 | `src/QuickER.AI.Mock/MockPreviewPanel.xaml.cs` | `OsBoundary/Containment`・`OsBoundary/PathEntrances` |
 | `src/QuickER.AI.Mock/MockProjectAgentRunner.cs` | `Ai/MockBuildBoundary`・`Ai/MockRegeneration`・`Ai/MockRunner` |
 | `src/QuickER.AI.Mock/MockProjectBuildBoundary.cs` | `Ai/MockBuildBoundary`・`Ai/MockRegeneration` |
 | `src/QuickER.AI.Mock/MockProjectConfirmation.cs` | `Ai/MockRegeneration` |
-| `src/QuickER.AI.Mock/MockProjectEmitTools.cs` | `OsBoundary/Containment`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
+| `src/QuickER.AI.Mock/MockProjectEmitTools.cs` | `DiagramEdit/ToolArgument`・`OsBoundary/Containment`・`OsBoundary/PathEntrances`・`OsBoundary/Segments` |
 | `src/QuickER.AI.Mock/MockProjectFiles.cs` | `Ai/MockBuildBoundary`・`Ai/MockScaffold`・`OsBoundary/Containment` |
 | `src/QuickER.AI.Mock/MockProjectOverwriteScanner.cs` | `Ai/MockBuildBoundary` |
 | `src/QuickER.AI.Mock/MockProjectScaffoldService.cs` | `Ai/MockScaffold`・`OsBoundary/Segments` |
 | `src/QuickER.AI.Mock/MockResumePrompt.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockSchemaMismatch.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.Mock/MockScreenLinks.cs` | `Ai/MockOutputs` |
+| `src/QuickER.AI.Mock/MockScriptNames.cs` | `Ai/MockOutputs` |
 | `src/QuickER.AI.UI/ApiKeyConnection.cs` | `Ai/ConnectionSettings` |
 | `src/QuickER.AI.UI/ApiKeyStore.cs` | `Ai/ApiKeyStore` |
 | `src/QuickER.AI.UI/AssistantMessageView.cs` | `Ai/MarkdownRender` |
@@ -148,11 +152,12 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 | `src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_10_Sync.scriban` | `SyncModel/Config`・`SyncModel/Random`・`rule:sync-auxiliary-names-in-template`・`rule:sync-auxiliary-names-not-rebuild-prefix`・`rule:sync-auxiliary-trigger-names-in-template`・`rule:sync-dedicated-connection-openers`・`table:SyncEngineFixed`・`table:SyncKeyPaging`・`table:SyncTriggerGuard`・`table:SyncTriggerRecording` |
 | `src/QuickER.CodeGen.CSharp/ToolNameInputs.cs` | `Name/InputRefusals` |
 | `src/QuickER.CodeGen.UI` | `CodegenConfig/Cases`・`CodegenConfig/Errors`・`CodegenConfig/Success`・`Name/Entrances` |
+| `src/QuickER.CodeGen.UI/CSharpGenerationDialogViewModel.cs` | `OsBoundary/PathEntrances` |
 | `src/QuickER.CodeGen.UI/CodeGenerationFeatureModule.cs` | `OsBoundary/FeatureModules` |
 | `src/QuickER.CodeGen.UI/ICSharpGenerationDialogPresenter.cs` | `rule:dialog-owner-resolve-uses` |
 | `src/QuickER.CodeGen.UI/IQueryDefinitionDialogPresenter.cs` | `rule:dialog-owner-resolve-uses` |
 | `src/QuickER.CodeReverse.CSharp` | `FormatRoundTrip/Merge`・`FormatRoundTrip/NameForms`・`FormatRoundTrip/Omissions`・`FormatRoundTrip/RoundTrip`・`FormatRoundTrip/Rules` |
-| `src/QuickER.Db.UI/DbConnectionDialogViewModel.cs` | `Ai/DbConnectionDialog` |
+| `src/QuickER.Db.UI/DbConnectionDialogViewModel.cs` | `Ai/DbConnectionDialog`・`OsBoundary/PathEntrances` |
 | `src/QuickER.Db.UI/DbImportCommandService.cs` | `Ai/DbImportSync` |
 | `src/QuickER.Db.UI/DbSyncCommandService.cs` | `Ai/DbImportSync` |
 | `src/QuickER.Db.UI/DbToolsFeatureModule.cs` | `OsBoundary/FeatureModules` |
@@ -328,9 +333,9 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `DiagramEdit/ToolArgument`
 
-- 名前：ツールの引数の形の総当たり（MCP・内蔵チャット・コード生成）
-- テストのソース：`tests/QuickER.Tests/TestSupport/ToolArgumentFuzz.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentFuzzDimensions.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentFuzzSeed.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentShapeFuzzKnownFailures.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentShapeFuzzRunner.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolArgumentShapeFuzzTests.cs`・`tests/QuickER.Tests/AI.Chat/ChatToolArgumentShapeFuzzTests.cs`・`tests/QuickER.Tests/Cli/CodeGenToolArgumentShapeFuzzTests.cs`
-- 範囲：`src/QuickER.Mcp/ToolArgumentShape.cs`・`src/QuickER.Mcp/ToolArguments.cs`・`src/QuickER.Mcp/McpToolSet.cs`・`src/QuickER.Mcp/ErDiagramToolCatalog.cs`・`src/QuickER.Mcp.Tools`・`src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs`・`src/QuickER.Cli/CodeGenToolSet.cs`
+- 名前：ツールの引数の形の総当たり（MCP・内蔵チャット・コード生成・モック生成の会話と提出）
+- テストのソース：`tests/QuickER.Tests/TestSupport/ToolArgumentFuzz.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentFuzzDimensions.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentFuzzSeed.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentShapeFuzzKnownFailures.cs`・`tests/QuickER.Tests/TestSupport/ToolArgumentShapeFuzzRunner.cs`・`tests/QuickER.Tests/Mcp.Tools/ToolArgumentShapeFuzzTests.cs`・`tests/QuickER.Tests/AI.Chat/ChatToolArgumentShapeFuzzTests.cs`・`tests/QuickER.Tests/Cli/CodeGenToolArgumentShapeFuzzTests.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockToolArgumentShapeFuzzTests.cs`・`tests/QuickER.Tests/AI.Mock/MockEmitToolArgumentShapeFuzzTests.cs`
+- 範囲：`src/QuickER.Mcp/ToolArgumentShape.cs`・`src/QuickER.Mcp/ToolArguments.cs`・`src/QuickER.Mcp/McpToolSet.cs`・`src/QuickER.Mcp/ErDiagramToolCatalog.cs`・`src/QuickER.Mcp.Tools`・`src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs`・`src/QuickER.Cli/CodeGenToolSet.cs`・`src/QuickER.AI.Mock/MockFolderDesignTools.cs`・`src/QuickER.AI.Mock/MockFolderDesignSession.cs`・`src/QuickER.AI.Mock/MockProjectEmitTools.cs`・`src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs`
 
 ### `DiagramEdit/Undo`
 
@@ -556,9 +561,9 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `OsBoundary/PathEntrances`
 
-- 名前：パスの入口の表（入口 × 入力の形 → 結果。モックのプレビュー・提出パス・画面のファイル名）
-- テストのソース：`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceDimensions.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Preview.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Emit.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Screen.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceTests.cs`
-- 範囲：`src/QuickER.AI.Mock/MockPreviewPanel.xaml.cs`・`src/QuickER.AI.Mock/MockProjectEmitTools.cs`・`src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs`・`src/QuickER.Platform/PathContainment.cs`・`src/QuickER.Platform/PathSegments.cs`
+- 名前：パスの入口の表（入口 × 入力の形 → 結果。モックのプレビュー・提出パス・画面のファイル名・利用者が手で打つパスの欄）
+- テストのソース：`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceDimensions.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Preview.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Emit.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Screen.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Folders.cs`・`tests/QuickER.Tests/Platform/OsBoundary/PathEntranceTests.cs`
+- 範囲：`src/QuickER.AI.Mock/MockPreviewPanel.xaml.cs`・`src/QuickER.AI.Mock/MockProjectEmitTools.cs`・`src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs`・`src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs`・`src/QuickER.CodeGen.UI/CSharpGenerationDialogViewModel.cs`・`src/QuickER.Db.UI/DbConnectionDialogViewModel.cs`・`src/QuickER.Platform/PathContainment.cs`・`src/QuickER.Platform/PathSegments.cs`
 
 ### `OsBoundary/AtomicFile`
 
@@ -641,20 +646,20 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `Ai/MockFolder`
 
 - 名前：モックフォルダの保存単位の操作の列（ストアとセッションの手・どの手の後にも不変条件を見張る）
-- テストのソース：`tests/QuickER.Tests/AI.Mock/Folder/MockFolderDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderHarness.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Session.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderScenario.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderTests.cs`
+- テストのソース：`tests/QuickER.Tests/AI.Mock/Folder/MockFolderDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderHarness.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Omissions.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Ownership.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Session.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderScenario.cs`・`tests/QuickER.Tests/AI.Mock/Folder/MockFolderTests.cs`
 - 範囲：`src/QuickER.AI.Mock/MockFolderStore.cs`・`src/QuickER.AI.Mock/MockFolderDesignSession.cs`・`src/QuickER.AI.Mock/MockManifest.cs`
 
 ### `Ai/MockOutputs`
 
 - 名前：モックフォルダの出力の入力→出力の表（リンクの表記と画面 ID を検証器・単一 HTML・設計書へ流す・再開のプロンプト・スキーマの食い違い・読み込みの検証）
-- テストのソース：`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsContext.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.Doc.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.Prompt.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsTests.cs`
-- 範囲：`src/QuickER.AI.Mock/MockScreenLinks.cs`・`src/QuickER.AI.Mock/MockContentValidator.cs`・`src/QuickER.AI.Mock/MockBundleExporter.cs`・`src/QuickER.AI.Mock/MockDesignDocExporter.cs`・`src/QuickER.AI.Mock/MockResumePrompt.cs`・`src/QuickER.AI.Mock/MockSchemaMismatch.cs`・`src/QuickER.AI.Mock/MockFolderStore.cs`
+- テストのソース：`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsContext.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.Doc.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.LinkPlaces.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.Prompt.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.ScriptNames.cs`・`tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsTests.cs`
+- 範囲：`src/QuickER.AI.Mock/MockScreenLinks.cs`・`src/QuickER.AI.Mock/MockContentValidator.cs`・`src/QuickER.AI.Mock/MockHtmlParts.cs`・`src/QuickER.AI.Mock/MockScriptNames.cs`・`src/QuickER.AI.Mock/MockBundleExporter.cs`・`src/QuickER.AI.Mock/MockDesignDocExporter.cs`・`src/QuickER.AI.Mock/MockResumePrompt.cs`・`src/QuickER.AI.Mock/MockSchemaMismatch.cs`・`src/QuickER.AI.Mock/MockFolderStore.cs`
 
 ### `Ai/MockDialog`
 
 - 名前：モック生成のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 12 個を見張る）
-- テストのソース：`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogConnectionPanelTests.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogConnectionProbe.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogFakes.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogHarness.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Backend.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Connection.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Conversation.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Folder.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Generate.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Screen.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Shutdown.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.StateGaps.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogTests.cs`
-- 範囲：`src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs`
+- テストのソース：`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogConnectionPanelTests.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogConnectionProbe.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogDimensions.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogFakes.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogHarness.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Backend.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Connection.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Conversation.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.DesignDoc.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Folder.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Generate.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Knowledge.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Screen.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Shutdown.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.StateGaps.cs`・`tests/QuickER.Tests/AI.Mock/Dialog/MockDialogTests.cs`
+- 範囲：`src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs`・`src/QuickER.AI.Mock/MockDesignDocFile.cs`
 
 ### `Ai/DbConnectionDialog`
 

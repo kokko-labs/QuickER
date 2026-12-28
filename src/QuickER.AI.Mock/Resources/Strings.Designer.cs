@@ -204,6 +204,18 @@ namespace QuickER.AI.Mock.Resources {
             }
         }
 
+        public static string Mock_DesignDocOverwriteConfirmFormat {
+            get {
+                return ResourceManager.GetString("Mock_DesignDocOverwriteConfirmFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_DesignDocNotUpdatedNoteFormat {
+            get {
+                return ResourceManager.GetString("Mock_DesignDocNotUpdatedNoteFormat", resourceCulture);
+            }
+        }
+
         public static string Mock_Step2Header {
             get {
                 return ResourceManager.GetString("Mock_Step2Header", resourceCulture);
@@ -396,6 +408,12 @@ namespace QuickER.AI.Mock.Resources {
             }
         }
 
+        public static string Mock_DisabledReason_OutputFolderNotFullyQualified {
+            get {
+                return ResourceManager.GetString("Mock_DisabledReason_OutputFolderNotFullyQualified", resourceCulture);
+            }
+        }
+
         public static string Mock_DisabledReason_ProjectName {
             get {
                 return ResourceManager.GetString("Mock_DisabledReason_ProjectName", resourceCulture);
@@ -453,6 +471,12 @@ namespace QuickER.AI.Mock.Resources {
         public static string Mock_HtmlSavedMessageFormat {
             get {
                 return ResourceManager.GetString("Mock_HtmlSavedMessageFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_HtmlNameCollisionsNote {
+            get {
+                return ResourceManager.GetString("Mock_HtmlNameCollisionsNote", resourceCulture);
             }
         }
 
@@ -1097,6 +1121,12 @@ namespace QuickER.AI.Mock.Resources {
             }
         }
 
+        public static string Mock_StylesheetNotCreatedResult {
+            get {
+                return ResourceManager.GetString("Mock_StylesheetNotCreatedResult", resourceCulture);
+            }
+        }
+
         public static string Mock_ScreenNotFoundResult {
             get {
                 return ResourceManager.GetString("Mock_ScreenNotFoundResult", resourceCulture);
@@ -1184,6 +1214,18 @@ namespace QuickER.AI.Mock.Resources {
         public static string Mock_ResumePromptStylesheetBodyFormat {
             get {
                 return ResourceManager.GetString("Mock_ResumePromptStylesheetBodyFormat", resourceCulture);
+            }
+        }
+
+        public static string Mock_ResumePromptStylesheetExistsNote {
+            get {
+                return ResourceManager.GetString("Mock_ResumePromptStylesheetExistsNote", resourceCulture);
+            }
+        }
+
+        public static string Mock_ResumePromptNoStylesheet {
+            get {
+                return ResourceManager.GetString("Mock_ResumePromptNoStylesheet", resourceCulture);
             }
         }
 

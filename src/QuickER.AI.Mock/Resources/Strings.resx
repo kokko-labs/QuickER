@@ -218,6 +218,9 @@ Start "+ New Conversation" in the chat on the left and send your requests for th
   <data name="Mock_DisabledReason_OutputFolder" xml:space="preserve">
     <value>Please select an output folder.</value>
   </data>
+  <data name="Mock_DisabledReason_OutputFolderNotFullyQualified" xml:space="preserve">
+    <value>Specify the output folder as a full path (for example, C:\Work\app).</value>
+  </data>
   <data name="Mock_DisabledReason_ProjectName" xml:space="preserve">
     <value>Please enter a project name.</value>
   </data>
@@ -249,6 +252,9 @@ Start "+ New Conversation" in the chat on the left and send your requests for th
     <value>Saved the single-file HTML mock:
 {0}</value>
   </data>
+  <data name="Mock_HtmlNameCollisionsNote" xml:space="preserve">
+    <value>Some screens may not work correctly in this file. The screens below declare the same name at the top level of their scripts, and in one HTML file a repeated name stops the later script or replaces the earlier declaration. Ask the AI to use a different name in each screen.</value>
+  </data>
   <data name="Mock_ExportDesignDoc" xml:space="preserve">
     <value>Export Design Doc</value>
   </data>
@@ -261,6 +267,15 @@ Start "+ New Conversation" in the chat on the left and send your requests for th
   </data>
   <data name="Mock_DesignDocSaveFailedFormat" xml:space="preserve">
     <value>Could not save the design document: {0}</value>
+  </data>
+  <data name="Mock_DesignDocOverwriteConfirmFormat" xml:space="preserve">
+    <value>{0} already exists, and it is not the file as QuickER last wrote it (it was edited by hand or created outside QuickER).
+If you continue, its current content is replaced with the screen design document.
+
+Do you want to replace it?</value>
+  </data>
+  <data name="Mock_DesignDocNotUpdatedNoteFormat" xml:space="preserve">
+    <value>{0} was not updated because it has been edited. To replace it with the current design document, click "Export Design Doc".</value>
   </data>
   <data name="Mock_Clear" xml:space="preserve">
     <value>Clear</value>
@@ -603,14 +618,15 @@ Based on the given ER schema (database definition), you create Web screen mockup
 # HTML requirements
 - Each screen is a complete single HTML document (including &lt;html&gt;).
 - Reference the shared CSS with &lt;link rel="stylesheet" href="style.css"&gt;, and put only screen-specific tweaks in an inline &lt;style&gt; within each HTML.
-- Link between screens with relative hrefs (e.g. href="Other.html").
+- Link between screens with relative hrefs (e.g. href="Other.html"; in a script, location.href = "Other.html"). Do not build the file name by joining strings.
+- All screens can be exported into one HTML file, where their scripts share one page. Give every variable, function and class declared at the top level of a script a name that no other screen uses (e.g. start it with the screen name).
 - References to any external CDN or external resource are strictly forbidden. It must work fully even with no network (completely offline).
 - Embed realistic sample data (in the language the user is working in) so that transitions from list to detail/edit and the feel of forms can actually be tried.
 
 # Submission rules
 - The only way to show a screen to the user is the save_screen tool via {0}. Never paste HTML into the chat body.
 - With save_screen, always submit the complete HTML of that screen (a diff is not allowed), declare the transitions from that screen with transitions, and add a one-line revision_note describing what changed.
-- Before modifying an existing screen, always fetch its current HTML with get_screen first, then edit and resubmit.
+- Before modifying an existing screen, always fetch its current HTML with get_screen first, then edit and resubmit. Do the same for the shared CSS with get_stylesheet before calling save_stylesheet again.
 - With save_screen, use the entities argument to declare which entities (tables) the screen uses and how (each item has a name and operations, where operations is a subset of C/R/U/D - for example name "Product" with operations "CRU"). Omitting entities when re-saving keeps the existing declarations; passing an empty array clears them.
 - If a tool result returns warnings (external references, broken links, missing style.css reference), resolve them in your next submission.</value>
   </data>
@@ -634,6 +650,9 @@ Default to English for all responses (the language of the app UI). Switch only i
   </data>
   <data name="Mock_StylesheetSavedResult" xml:space="preserve">
     <value>Saved the shared stylesheet (style.css).</value>
+  </data>
+  <data name="Mock_StylesheetNotCreatedResult" xml:space="preserve">
+    <value>The shared stylesheet (style.css) has not been created yet or is empty. Create it with save_stylesheet.</value>
   </data>
   <data name="Mock_ScreenNotFoundResult" xml:space="preserve">
     <value>Screen '{0}' was not found. Available screens: {1}</value>
@@ -679,6 +698,12 @@ Default to English for all responses (the language of the app UI). Switch only i
   </data>
   <data name="Mock_ResumePromptStylesheetBodyFormat" xml:space="preserve">
     <value>Collect shared styles in `{0}` (directly under the folder, fixed name) and reference it from each screen with a link tag.</value>
+  </data>
+  <data name="Mock_ResumePromptStylesheetExistsNote" xml:space="preserve">
+    <value>It already exists. Before modifying it, or creating or restyling a screen, always fetch its current content with get_stylesheet first (save_stylesheet replaces the whole file).</value>
+  </data>
+  <data name="Mock_ResumePromptNoStylesheet" xml:space="preserve">
+    <value>(No shared CSS yet. Create it with save_stylesheet.)</value>
   </data>
   <data name="Mock_ResumePromptSchemaHeading" xml:space="preserve">
     <value># Current ER schema</value>

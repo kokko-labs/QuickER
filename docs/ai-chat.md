@@ -148,24 +148,44 @@ What you type in the folder field is applied when you stop typing, leave the fie
 No chat log is kept: resuming restores from the folder contents alone, so it works the same on every backend.
 When you resume, QuickER tells the AI whether the ER diagram has changed since the conversation that last succeeded.
 The diagram it compares with is recorded when the first turn of a conversation succeeds; a first turn that fails or is interrupted records nothing, and your next message starts the conversation again.
+If a screen or the shared `style.css` was already saved by then, the AI continues from it.
+The restarted conversation does not include the request you sent in the first turn, so write it again.
+If the folder holds an HTML file or a `style.css` with the same name that QuickER did not create, the AI's save is refused and your file stays as it is.
+Edits you make by hand to a screen or a `style.css` that QuickER created are replaced the next time the AI saves that file.
 The screen-list sidebar lets you click through the screens, and the preview follows the links between them.
 
 ### Single HTML file
 
 You can export the whole mock as a single self-contained HTML file.
 In that file a link to another screen opens that screen but does not scroll to a `#section` inside it, and a link within a page keeps the current screen shown.
+A link such as `Detail.html?id=1` also opens the screen, but the value after `?` is not passed to it.
+When a screen is saved, the AI is warned about links that cannot work in the single file, such as links built by joining strings.
 A screen whose HTML contains a stray `</section>` tag can disrupt the screen boundaries in that export, letting content bleed into the screens after it.
+
+All the screens become one page, so they also share the names their scripts declare at the top level.
+When different screens declare the same name, they behave differently from the separate files:
+
+- **At least one is `const`, `let`, or `class`**: the script of the later screen does not run
+- **Both are `var` or functions**: the earlier screen also uses the variable or function of the later screen
+
+When you export the single file, QuickER lists the names that collide and their screens, so ask the AI to rename them.
+The list does not include the second and later names declared in one statement (`b` in `let a, b`) or names declared by destructuring.
 
 ### Screen design document
 
 The mock folder also yields a screen design document (`README.md`: a screen list, a Mermaid transition diagram, a screen-by-entity CRUD table, and a per-screen item table), generated deterministically without any AI.
 Once exported it is rewritten automatically whenever a screen is saved or removed, and opening the folder on GitHub shows it as the folder's front page.
+QuickER rewrites `README.md` automatically only while it is exactly what QuickER last wrote.
+A `README.md` that you edited or put there yourself is left alone, and "Export Design Doc" asks you before replacing it.
+A `README.md` written by QuickER 0.10.0 or earlier is not rewritten automatically either.
+Click "Export Design Doc" once and replace it, and the automatic updates start again.
 The AI declares each screen's entity usage (CRUD) as it saves screens, and those declarations render as a screen × entity table (the table is omitted when nothing is declared).
 
 ### Mock project
 
 As an optional second step, you can generate a runnable **mock project** from the mock folder with any of the four backends.
 The target is **Blazor Web App** (the default) or **WPF (.NET)**.
+Give the output folder as a full path; generation cannot start with a relative path.
 Blazor Web App is globally interactive with InteractiveServer, and reproduces the mock natively for the web by porting the screens' HTML and shared `style.css` as faithfully as possible.
 QuickER generates the solution, the csproj files, and the data-layer code (Entity / EditModel / Mapper / an in-memory Repository, plus the QuickER Repository when the diagram's dialect supports it) deterministically from the ER model, so the AI only has to write the UI layer.
 The mock folder is bundled under `design/mock/`, and the AI implements the UI from it.
@@ -236,7 +256,7 @@ Interrupting stops the run at any point, including while the final build is runn
 - If you do not use the AI features, no API key or other configuration is required (the ER diagram designer and code generation work without connecting to the network)
 - **What you attach, and the mock folder you resume from, reach the model as untrusted input.**
   An attached text file is inlined into the prompt as it is, and an attached image is passed through as it is.
-  Resuming a mock folder feeds the manifest's text (screen names, descriptions, revision notes, transitions) into the prompt, with each screen's HTML coming back as the model reads it.
+  Resuming a mock folder feeds the manifest's text (screen names, descriptions, revision notes, transitions) into the prompt, with each screen's HTML and the shared `style.css` coming back as the model reads them.
   None of that is inspected for instructions aimed at the AI, so material written by someone else can steer what the model does, up to and including the tools it calls.
   Treat a mock folder or a design document you received from a third party the way you would treat any other file from that source, and look at it before you open it here
 - The second step (mock project generation) **builds AI-written code on your machine with your own privileges**.

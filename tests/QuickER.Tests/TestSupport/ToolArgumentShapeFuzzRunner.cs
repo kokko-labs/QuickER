@@ -5,7 +5,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.TestSupport;
 
 /// <summary>
-/// ツールの入口（MCP の ER 図操作・内蔵チャット・MCP のコード生成）へ、形の崩れた引数を総当たりで流す骨格
+/// ツールの入口（MCP の ER 図操作・内蔵チャット・MCP のコード生成・モック生成の会話・モックプロジェクトの提出）へ、形の崩れた引数を総当たりで流す骨格
 /// </summary>
 /// <remarks>
 /// <para>
@@ -17,7 +17,7 @@ namespace QuickER.Tests.TestSupport;
 /// </para>
 /// <para>
 /// 入口ごとに違うのは <see cref="Entrance"/> の抽象メンバー（ツールとベースライン・実行のしかた・生の例外の見分け方・
-/// 副作用の確かめ方・ケースごとの準備）だけ。
+/// 副作用の確かめ方・ケースごとの準備）と、配列の要素の崩れを断らずに飛ばす入口の確かめ方（<see cref="Entrance.SkipCheck"/>）だけ。
 /// </para>
 /// </remarks>
 internal static class ToolArgumentShapeFuzzRunner
@@ -82,6 +82,16 @@ internal static class ToolArgumentShapeFuzzRunner
         /// </remarks>
         /// <param name="problem">形の検査が返すはずの問題</param>
         public abstract string ShapeRefusal(ToolArgumentProblem problem);
+
+        /// <summary>
+        /// 配列の要素の崩れを、断らずに名指しして飛ばす入口の確かめ方（結果の文から問題の説明か null を返す。断る入口・ケースは null）
+        /// </summary>
+        /// <remarks>
+        /// 返すと、そのケースの表明が「形の検査で断る」から「成功し、崩れた要素を名指しし、ほかの要素を記録する」に替わる
+        /// （表明は無くならない）。宣言できるのは、断るべきケースのうち配列の要素とその中の引数の崩れだけ。
+        /// </remarks>
+        /// <param name="fuzzCase">崩したケース</param>
+        public virtual Func<string, string?>? SkipCheck(ToolArgumentFuzz.Case fuzzCase) => null;
     }
 
     /// <summary>入口へ全ツールの崩したケースを流し、問題があれば赤にする</summary>
@@ -184,6 +194,12 @@ internal static class ToolArgumentShapeFuzzRunner
             throw new Xunit.Sdk.XunitException($"生の例外: {outcome.Result}");
         }
 
+        if (entrance.SkipCheck(fuzzCase) is { } skipCheck)
+        {
+            CheckSkipped(fuzzCase, outcome, skipCheck);
+            return;
+        }
+
         if (fuzzCase.MustFail && outcome.Success)
         {
             throw new Xunit.Sdk.XunitException($"成功した（断るべき）: {outcome.Result}");
@@ -207,6 +223,37 @@ internal static class ToolArgumentShapeFuzzRunner
         if (outcome.FindSideEffect() is { } sideEffect)
         {
             throw new Xunit.Sdk.XunitException($"{sideEffect}: {outcome.Result}");
+        }
+    }
+
+    /// <summary>要素の崩れを名指しして飛ばす入口のケースを確かめる（成功・名指しの警告・ほかの要素の記録）</summary>
+    private static void CheckSkipped(
+        ToolArgumentFuzz.Case fuzzCase,
+        CaseOutcome outcome,
+        Func<string, string?> skipCheck
+    )
+    {
+        var isElement =
+            fuzzCase.Depth > 0
+            || fuzzCase.Breakage
+                is ToolArgumentFuzz.Breakages.Element
+                    or ToolArgumentFuzz.Breakages.ElementAfterOk;
+
+        if (!fuzzCase.MustFail || !isElement)
+        {
+            throw new InvalidOperationException(
+                $"[{fuzzCase.Id}] 飛ばすと宣言できるのは、断るべきケースのうち配列の要素の崩れだけ"
+            );
+        }
+
+        if (!outcome.Success)
+        {
+            throw new Xunit.Sdk.XunitException($"断った（飛ばすべき）: {outcome.Result}");
+        }
+
+        if (skipCheck(outcome.Result) is { } problem)
+        {
+            throw new Xunit.Sdk.XunitException($"{problem}: {outcome.Result}");
         }
     }
 }

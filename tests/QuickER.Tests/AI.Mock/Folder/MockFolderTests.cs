@@ -1,3 +1,5 @@
+using AwesomeAssertions;
+using QuickER.AI.Mock;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.AI.Mock.Folder;
@@ -8,6 +10,8 @@ namespace QuickER.Tests.AI.Mock.Folder;
 /// </remarks>
 public sealed class MockFolderTests
 {
+    private static readonly KnownCaseLedger Ledger = new("MockFolder", MockKnownFailures.Folder);
+
     /// <summary>行の Id</summary>
     public static TheoryData<string> Ids() => MockFolderRows.Table.Ids();
 
@@ -18,10 +22,33 @@ public sealed class MockFolderTests
         var scenario = MockFolderRows.Table[id].Input;
         using var harness = new MockFolderHarness();
 
-        await scenario.Body(harness);
-
-        harness.AssertInvariants();
+        await Ledger.RunAsync(
+            id,
+            async () =>
+            {
+                await scenario.Body(harness);
+                harness.AssertInvariants();
+            }
+        );
     }
+
+    [Fact(DisplayName = "保存単位の表の既知の失敗は、どれも実在する行を指す")]
+    public void KnownFailures_PointToRows() =>
+        Ledger.Ids.Except(MockFolderRows.Table.Select(row => row.Id)).Should().BeEmpty();
+
+    [Fact(DisplayName = "会話のツールの引数は、どれも省いたとき・null・空の決まりを宣言している")]
+    public void ToolArguments_HaveOmissionRules() =>
+        MockFolderDesignTools
+            .GetDefinitions()
+            .SelectMany(tool =>
+                System
+                    .Text.Json.JsonSerializer.SerializeToElement(tool.InputSchema)
+                    .GetProperty("properties")
+                    .EnumerateObject()
+                    .Select(argument => $"{tool.Name}.{argument.Name}")
+            )
+            .Should()
+            .BeEquivalentTo(MockFolderRows.OmissionRules.Keys);
 
     [Fact(DisplayName = "網羅：主な手の入口 × 結果（理由つきで外した組だけが欠ける）")]
     public void Coverage_MatchesGaps()

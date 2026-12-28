@@ -23,44 +23,43 @@ namespace QuickER.Tests.AI.Mock.Folder;
 /// <list type="number">
 /// <item>
 /// 失敗した手（例外・失敗の結果・失敗として転送されたターン）の後は、<c>mock.json</c> のバイト列とメモリのマニフェストが手の前と同じ
-/// （出典：MockFolderStore.cs:598-603 の Commit が書いてから差し替える・:286/:337-338・:414-419・:451-453、
-/// MockFolderDesignSession.cs:142-162・:350-356）。
-/// メモリは公開の <c>Manifest</c>（次の確定まで同じ複製を使い回す。MockFolderStore.cs:57）で見るので、失敗した変更がメモリへ漏れたかは、
+/// （出典：MockFolderStore.Commit が書いてから差し替える・MockFolderDesignSession の OnEngineTurnCompleted と Execute）。
+/// メモリは公開の <c>Manifest</c>（次の確定まで同じ複製を使い回す）で見るので、失敗した変更がメモリへ漏れたかは、
 /// 失敗の後に成功する手を続けて確定させた後で確かめる（失敗の行は次の保存まで流す）。
 /// </item>
 /// <item>
 /// メモリのマニフェストは <c>mock.json</c> と一緒にしか変わらない：ストアが <c>mock.json</c> を書いてからは、どの手の後も
-/// メモリのマニフェストと <c>Open</c> し直したマニフェストが同じ（出典：MockFolderStore.cs:598-603・:667-673）。
-/// <c>mock.json</c>・画面の HTML・<c>style.css</c> は BOM なし（出典：MockFolderStore.cs:23）。
+/// メモリのマニフェストと <c>Open</c> し直したマニフェストが同じ（出典：MockFolderStore.Commit）。
+/// <c>mock.json</c>・画面の HTML・<c>style.css</c> は BOM なし（出典：MockFolderStore.Utf8NoBom）。
 /// </item>
 /// <item>
 /// どの手の後も、フォルダに原子的な書き込みの一時ファイルが残らない（出典：src/QuickER.Platform/AtomicFile.cs の Write の finally・CreateText）。
 /// </item>
 /// <item>
-/// 宣言と実体の整合：宣言した画面には HTML があり、HTML には宣言がある。許すのは失敗で残る一時の食い違い 2 つだけ＝
-/// (a) <c>SaveScreen</c> が <c>mock.json</c> で失敗して残る「宣言の無い HTML」（出典：MockFolderStore.cs:332-338）、
-/// (b) <c>RemoveScreen</c> が <c>mock.json</c> で失敗して残る「HTML の無い宣言」（出典：MockFolderStore.cs:375-383・:398）。
-/// どちらもその画面への次の保存・削除の成功で解ける。手で書いた <c>mock.json</c> を開いた行（<see cref="WriteManifestByHand"/>）には掛けない。
+/// 宣言と実体の整合：宣言した画面には HTML があり、HTML には宣言があるか、利用者が置いた物である。許すのは、
+/// <c>RemoveScreen</c> が <c>mock.json</c> で失敗して残る「HTML の無い宣言」だけ（その画面への次の保存・削除の成功で解ける）。
+/// 手で書いた <c>mock.json</c> を開いた行（<see cref="WriteManifestByHand"/>）には掛けない。
 /// </item>
 /// <item>
 /// <c>style.css</c> の内容は最後に成功した <c>SaveStylesheet</c> の内容（無ければファイルが無い）。許すのは失敗で残る一時の食い違い 1 つだけ＝
-/// (c) <c>SaveStylesheet</c> が <c>mock.json</c> で失敗して残る「新しい CSS」（出典：MockFolderStore.cs:405-419＝CSS を先に書き、
-/// マニフェストは差し替えない。src/QuickER.AI.Mock/CLAUDE.md「保存単位とフォルダ」の「ファイル → mock.json の順」と合う）。
+/// 2 回目からの <c>SaveStylesheet</c> が <c>mock.json</c> で失敗して残る「新しい CSS」（CSS を先に書き、マニフェストは差し替えない。
+/// src/QuickER.AI.Mock/CLAUDE.md「保存単位とフォルダ」の「ファイル → mock.json の順」と合う。最初の保存は残り物を残さない）。
 /// </item>
 /// <item>
 /// <c>SourceSchema</c> は、直接の <c>UpdateSourceSchema</c> の成功か、初回ターン（会話の開始）が成功で終わったときにだけ変わり、
 /// 変わる値は開始のときに控えたスキーマ（新規はスナップショットが空のときだけ控える）
-/// （出典：MockFolderDesignSession.cs:142-162・:199・:238・:260・:266-270）。
+/// （出典：MockFolderDesignSession の StartNewAsync・StartResumeAsync・OnEngineTurnCompleted）。
 /// </item>
-/// <item>エンジンのターンの完了 1 回につき、セッションの <c>TurnCompleted</c> がちょうど 1 回（出典：MockFolderDesignSession.cs:130・:142-162）。</item>
+/// <item>エンジンのターンの完了 1 回につき、セッションの <c>TurnCompleted</c> がちょうど 1 回（出典：MockFolderDesignSession.OnEngineTurnCompleted）。</item>
 /// <item>
 /// 保存の通知（<c>ScreenSaved</c>・<c>ScreenRemoved</c>・<c>StylesheetSaved</c>）は、そのツールが成功を返したときだけ、ツールの実行の中で
-/// ちょうど 1 回出る（get_screen・知らないツール・失敗の結果では出ない）（出典：MockFolderDesignSession.cs:399・:428・:441・:387-391・:350-356）。
+/// ちょうど 1 回出る（読むだけのツール・知らないツール・失敗の結果では出ない）。
 /// </item>
 /// <item>
-/// ツールの応答（成功・失敗とも）の改行は LF だけで、CR を含まない。<c>get_screen</c> は画面の HTML をそのまま返すので外す
+/// ツールの応答（成功・失敗とも）の改行は LF だけで、CR を含まない。<c>get_screen</c> と <c>get_stylesheet</c> はファイルの中身をそのまま返すので外す
 /// （出典：src/QuickER.AI.Mock/CLAUDE.md「ツールと検証」・src/QuickER.Mcp/CLAUDE.md「ツールの応答の改行」）。
 /// </item>
+/// <item>利用者が置いたファイル（<see cref="PlaceUserFile"/>）は、どの手も中身を変えず、消さない。</item>
 /// </list>
 /// </remarks>
 internal sealed class MockFolderHarness : IDisposable
@@ -71,13 +70,10 @@ internal sealed class MockFolderHarness : IDisposable
     private readonly TestTempFolder _temp = new();
     private readonly List<string> _violations = [];
 
-    /// <summary>許した「宣言の無い HTML」（不変条件 4 (a)）</summary>
-    private readonly HashSet<string> _orphanHtmlAllowed = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>許した「HTML の無い宣言」（不変条件 4 (b)）</summary>
+    /// <summary>許した「HTML の無い宣言」（不変条件 4）</summary>
     private readonly HashSet<string> _missingHtmlAllowed = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>許した「新しい CSS」（不変条件 5 (c)）</summary>
+    /// <summary>許した「新しい CSS」（不変条件 5）</summary>
     private readonly HashSet<string> _cssAllowed = new(StringComparer.Ordinal);
 
     /// <summary>最後に成功した SaveStylesheet の内容（無ければ null）</summary>
@@ -103,6 +99,65 @@ internal sealed class MockFolderHarness : IDisposable
     private bool _inExecute;
 
     private int _engineCompletions;
+
+    /// <summary>利用者が置いたファイルの名前と中身（不変条件 10）</summary>
+    private readonly Dictionary<string, string> _userFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>ストアが時計を読んだとき（変更の途中）に 1 回だけ流す割り込み</summary>
+    public Action? OnClock { get; set; }
+
+    private DateTimeOffset Now()
+    {
+        var interruption = OnClock;
+        OnClock = null;
+        interruption?.Invoke();
+        return FixedNow;
+    }
+
+    /// <summary>利用者がモックフォルダへファイルを置く（どの手も変えないことを見張る）</summary>
+    public void PlaceUserFile(string file, string content)
+    {
+        File.WriteAllText(Path.Combine(Folder, file), content);
+        _userFiles[file] = content;
+
+        if (file == MockManifest.StylesheetFileName)
+        {
+            _expectedCss = content;
+        }
+    }
+
+    /// <summary>QuickER が書いたファイルを利用者が手で直す（置いたファイルと違い、次の保存が置き換えてよい）</summary>
+    public void EditByHand(string file, string content)
+    {
+        File.WriteAllText(Path.Combine(Folder, file), content);
+
+        if (file == MockManifest.StylesheetFileName)
+        {
+            _expectedCss = content;
+        }
+    }
+
+    /// <summary>成功した保存の対象は、中身が利用者の物と同じときだけ QuickER の物に変わる</summary>
+    private void AdoptUserFile(string file)
+    {
+        CheckUserFile(file, "成功した保存");
+        _userFiles.Remove(file);
+    }
+
+    private void CheckUserFile(string file, string name)
+    {
+        if (!_userFiles.TryGetValue(file, out var content))
+        {
+            return;
+        }
+
+        var path = Path.Combine(Folder, file);
+
+        if (!File.Exists(path) || File.ReadAllText(path) != content)
+        {
+            _violations.Add($"不変条件 10：{name} が利用者の {file} を変えた");
+        }
+    }
 
     /// <summary>モックフォルダ（一時フォルダの下の mock。作るのは CreateNew）</summary>
     public string Folder => Path.Combine(_temp.Path, "mock");
@@ -218,7 +273,7 @@ internal sealed class MockFolderHarness : IDisposable
                     Folder,
                     title,
                     schema,
-                    () => FixedNow,
+                    Now,
                     beforeManifestWrite: injected
                 ),
             store =>
@@ -245,7 +300,7 @@ internal sealed class MockFolderHarness : IDisposable
     public MockFolderStore OpenStore(string? holdExclusively = null) =>
         Step(
             "OpenStore",
-            () => MockFolderStore.Open(Folder, () => FixedNow),
+            () => MockFolderStore.Open(Folder, Now),
             store =>
             {
                 _store = store;
@@ -274,7 +329,7 @@ internal sealed class MockFolderHarness : IDisposable
     public IReadOnlyList<string> SaveScreen(
         string file,
         string name,
-        string description,
+        string? description,
         string html,
         IReadOnlyList<MockTransition> transitions,
         string revisionNote,
@@ -293,7 +348,7 @@ internal sealed class MockFolderHarness : IDisposable
                     entities
                 ),
             _ => ResolveScreen(file),
-            ex => AllowOrphanOnIoFailure(ex, file)
+            null
         );
 
     /// <summary>画面を削除する</summary>
@@ -322,6 +377,7 @@ internal sealed class MockFolderHarness : IDisposable
             () => Store.SaveStylesheet(css, revisionNote),
             _ =>
             {
+                AdoptUserFile(MockManifest.StylesheetFileName);
                 _expectedCss = css;
                 _cssAllowed.Clear();
             },
@@ -329,7 +385,7 @@ internal sealed class MockFolderHarness : IDisposable
             {
                 if (IsIoFailure(ex))
                 {
-                    _cssAllowed.Add(css);
+                    AllowNewCss(css);
                 }
             }
         );
@@ -525,7 +581,11 @@ internal sealed class MockFolderHarness : IDisposable
         }
 
         if (
-            toolName != MockFolderDesignTools.GetScreenToolName
+            toolName
+                is not (
+                    MockFolderDesignTools.GetScreenToolName
+                    or MockFolderDesignTools.GetStylesheetToolName
+                )
             && outcome.Result.Contains('\r', StringComparison.Ordinal)
         )
         {
@@ -557,6 +617,15 @@ internal sealed class MockFolderHarness : IDisposable
                     ResolveScreen(arguments.File);
                     break;
                 case MockFolderDesignTools.SaveStylesheetToolName:
+                    if (arguments.Css is null)
+                    {
+                        _violations.Add(
+                            "不変条件 5：css の無い（文字列でない）save_stylesheet が成功した"
+                        );
+                        break;
+                    }
+
+                    AdoptUserFile(MockManifest.StylesheetFileName);
                     _expectedCss = arguments.Css;
                     _cssAllowed.Clear();
                     break;
@@ -566,14 +635,11 @@ internal sealed class MockFolderHarness : IDisposable
         {
             switch (toolName)
             {
-                case MockFolderDesignTools.SaveScreenToolName when !IsDeclared(arguments.File):
-                    _orphanHtmlAllowed.Add(arguments.File);
-                    break;
                 case MockFolderDesignTools.RemoveScreenToolName:
                     _missingHtmlAllowed.Add(arguments.File);
                     break;
                 case MockFolderDesignTools.SaveStylesheetToolName:
-                    _cssAllowed.Add(arguments.Css);
+                    AllowNewCss(arguments.Css ?? string.Empty);
                     break;
             }
         }
@@ -740,7 +806,7 @@ internal sealed class MockFolderHarness : IDisposable
 
         foreach (var file in htmlFiles.Where(file => !declared.Contains(file)))
         {
-            if (!_orphanHtmlAllowed.Contains(file))
+            if (!_userFiles.ContainsKey(file))
             {
                 _violations.Add($"不変条件 4：{name} の後、HTML {file} に宣言が無い");
             }
@@ -752,6 +818,12 @@ internal sealed class MockFolderHarness : IDisposable
             {
                 _violations.Add($"不変条件 2：{name} の後の {file} に BOM がある");
             }
+        }
+
+        // 不変条件 10：利用者が置いたファイルは変わらない
+        foreach (var file in _userFiles.Keys)
+        {
+            CheckUserFile(file, name);
         }
 
         // 不変条件 5：style.css は最後に成功した保存の内容（許した新しい CSS だけを除く）
@@ -820,23 +892,18 @@ internal sealed class MockFolderHarness : IDisposable
         }
     }
 
-    private bool IsDeclared(string file) =>
-        _store is not null
-        && _store.Manifest.Screens.Any(screen =>
-            string.Equals(screen.File, file, StringComparison.OrdinalIgnoreCase)
-        );
-
     private void ResolveScreen(string file)
     {
-        _orphanHtmlAllowed.Remove(file);
+        AdoptUserFile(file);
         _missingHtmlAllowed.Remove(file);
     }
 
-    private void AllowOrphanOnIoFailure(Exception ex, string file)
+    /// <summary>失敗した保存の新しい CSS が残るのを許す（最初の保存は残り物を残さないので許さない）</summary>
+    private void AllowNewCss(string css)
     {
-        if (IsIoFailure(ex) && !IsDeclared(file))
+        if (_expectedCss is not null)
         {
-            _orphanHtmlAllowed.Add(file);
+            _cssAllowed.Add(css);
         }
     }
 
@@ -850,7 +917,8 @@ internal sealed class MockFolderHarness : IDisposable
             StringComparison.Ordinal
         );
 
-    private static (string File, string Css) ReadArguments(string json)
+    /// <summary>引数の画面のファイル名と CSS（書いていない・文字列でない CSS は null）</summary>
+    private static (string File, string? Css) ReadArguments(string json)
     {
         try
         {
@@ -859,19 +927,19 @@ internal sealed class MockFolderHarness : IDisposable
 
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return (string.Empty, string.Empty);
+                return (string.Empty, null);
             }
 
-            string Read(string name) =>
+            string? Read(string name) =>
                 root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-                    ? value.GetString() ?? string.Empty
-                    : string.Empty;
+                    ? value.GetString()
+                    : null;
 
-            return (Read("file"), Read("css"));
+            return (Read("file") ?? string.Empty, Read("css"));
         }
         catch (JsonException)
         {
-            return (string.Empty, string.Empty);
+            return (string.Empty, null);
         }
     }
 

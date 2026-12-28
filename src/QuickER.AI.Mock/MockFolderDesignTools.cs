@@ -5,11 +5,12 @@ namespace QuickER.AI.Mock;
 /// <summary>
 /// モックフォルダ方式の Web モック生成チャットで公開するツール定義。
 /// 画面（HTML）と共有スタイルシート（style.css）を「モックフォルダ」（画面ごとの HTML＋共有 CSS）として
-/// 保存・取得・削除するための 4 ツールを提供する
+/// 保存・取得・削除するためのツールを提供する
 /// </summary>
 /// <remarks>
 /// ツール定義は中立言語（英語）を正本とする（<see cref="ErDiagramToolCatalog"/> と同流儀・ハードコード）。
 /// 実行は <see cref="MockFolderDesignSession"/> が担い、<see cref="MockFolderStore"/> へ委譲する。
+/// 省略できる引数は、省いたときに何が起きるか（維持・消去・決まった文）を説明に書く。
 /// </remarks>
 public static class MockFolderDesignTools
 {
@@ -24,6 +25,9 @@ public static class MockFolderDesignTools
 
     /// <summary>画面の現在の HTML を取得するツール名</summary>
     public const string GetScreenToolName = "get_screen";
+
+    /// <summary>共有スタイルシート（style.css）の現在の内容を取得するツール名</summary>
+    public const string GetStylesheetToolName = "get_stylesheet";
 
     /// <summary>モックフォルダ方式のチャットで公開するツール定義一覧を返す</summary>
     public static IReadOnlyList<ToolDefinition> GetDefinitions()
@@ -57,7 +61,7 @@ public static class MockFolderDesignTools
                         description = new
                         {
                             type = "string",
-                            description = "Description of the screen's role (recommended).",
+                            description = "Description of the screen's role (recommended). Omitting it keeps the screen's existing description; an empty string clears it.",
                         },
                         html = new
                         {
@@ -69,7 +73,8 @@ public static class MockFolderDesignTools
                         transitions = new
                         {
                             type = "array",
-                            description = "Navigation declarations that start from this screen (each element is a transition from this screen to another).",
+                            description = "Navigation declarations that start from this screen (each element is a transition from this screen to another). "
+                                + "Always fully replaced: omitting transitions removes every transition declared for this screen.",
                             items = new
                             {
                                 type = "object",
@@ -149,14 +154,20 @@ public static class MockFolderDesignTools
                 Name = SaveStylesheetToolName,
                 Description =
                     "Saves the shared stylesheet (style.css) for the mock folder. "
-                    + "This is the common design system for all screens - create it before the screens.",
+                    + "This is the common design system for all screens - create it before the screens. "
+                    + "Always submit the whole CSS (it replaces the file). "
+                    + "Before modifying an existing stylesheet, call get_stylesheet to fetch its current content first.",
                 DeferLoading = false,
                 InputSchema = new
                 {
                     type = "object",
                     properties = new
                     {
-                        css = new { type = "string", description = "The entire CSS content." },
+                        css = new
+                        {
+                            type = "string",
+                            description = "The entire CSS content (must not be empty).",
+                        },
                         revision_note = new
                         {
                             type = "string",
@@ -183,6 +194,19 @@ public static class MockFolderDesignTools
                         },
                     },
                     required = new[] { "file" },
+                },
+            },
+            new ToolDefinition
+            {
+                Name = GetStylesheetToolName,
+                Description =
+                    "Returns the current content of the shared stylesheet (style.css) in the mock folder.",
+                DeferLoading = false,
+                InputSchema = new
+                {
+                    type = "object",
+                    properties = new { },
+                    required = Array.Empty<string>(),
                 },
             },
         ];

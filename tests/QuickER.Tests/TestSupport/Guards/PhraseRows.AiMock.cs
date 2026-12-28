@@ -24,6 +24,7 @@ internal static partial class PhraseRows
                     "save_screen",
                     "save_stylesheet",
                     "get_screen",
+                    "get_stylesheet",
                     "style.css",
                     "propose",
                     "agree",
@@ -42,6 +43,7 @@ internal static partial class PhraseRows
                 [
                     "save_screen",
                     "get_screen",
+                    "get_stylesheet",
                     "style.css",
                     "提案",
                     "合意",

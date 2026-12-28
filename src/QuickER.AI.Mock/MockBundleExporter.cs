@@ -10,6 +10,7 @@ namespace QuickER.AI.Mock;
 /// 各画面の <c>&lt;body&gt;</c> 内容を <c>&lt;section data-screen="…"&gt;</c> として連結し、共有 CSS を
 /// <c>&lt;style&gt;</c> へインライン化する。相対リンク <c>href="Foo.html"</c> は <c>href="#Foo"</c> へ書き換え、
 /// <c>location.hash</c> で表示画面を切り替える小さな JS を埋め込む。完全な HTML パースは行わない（best effort）。
+/// 全画面のスクリプトは 1 つのページの全域を共有する（同じ名前のぶつかりは <see cref="FindNameCollisions"/>）。
 /// 既知の制限: 画面 body 内に対応の取れていない生の <c>&lt;/section&gt;</c> があると、その画面用に開いた
 /// ラッパー <c>&lt;section data-screen&gt;</c> がそこで閉じてしまい、後続の内容が現在の表示画面の外（全画面共通）へ
 /// 漏れて表示される（結合後の見た目が乱れるだけで、script の実行範囲は変わらない＝結合後の script は元から
@@ -19,21 +20,6 @@ public static class MockBundleExporter
 {
     private static readonly Regex BodyRegex = new(
         "<body[^>]*>([\\s\\S]*?)</body>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant
-    );
-
-    private static readonly Regex HeadRegex = new(
-        "<head[^>]*>([\\s\\S]*?)</head>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant
-    );
-
-    private static readonly Regex StyleRegex = new(
-        "<style[^>]*>[\\s\\S]*?</style>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant
-    );
-
-    private static readonly Regex ScriptRegex = new(
-        "<script[\\s\\S]*?</script>",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant
     );
 
@@ -67,52 +53,84 @@ public static class MockBundleExporter
         return BuildDocument(manifest.Title, css, sections.ToString(), firstScreenId);
     }
 
-    /// <summary>1 画面分の &lt;section&gt; を組み立てる（head 内 style ＋ body ＋ 末尾へ移設した script）</summary>
+    /// <summary>単一 HTML でぶつかる、別々の画面のスクリプトの同じ名前を返す</summary>
+    /// <param name="store">対象のモックフォルダストア</param>
+    internal static IReadOnlyList<MockScriptNameCollision> FindNameCollisions(
+        MockFolderStore store
+    ) =>
+        MockScriptNames.FindCollisions(
+            store.Manifest.Screens.Select(screen =>
+                (screen.File, store.GetScreenHtml(screen.File) ?? string.Empty)
+            )
+        );
+
+    /// <summary>1 画面分の &lt;section&gt; を組み立てる（本文の外の style ＋ body ＋ 末尾へ移設した script）</summary>
+    /// <remarks>
+    /// 本文の外（<c>head</c>・<c>head</c> のタグの無い前書き・<c>&lt;/body&gt;</c> の後ろ）から残すのは style と script だけ。
+    /// script は元の順（本文の前・本文・本文の後ろ）で末尾へ置く。コメントの中の style と script は、どこにあっても
+    /// 働く要素にしない（本文のコメントはそのまま残し、本文の外のコメントは捨てる）。
+    /// </remarks>
     private static string BuildSection(string screenId, string html)
     {
-        // head 内の <style> を取り込む
-        var headStyles = new StringBuilder();
-        var headMatch = HeadRegex.Match(html);
-
-        if (headMatch.Success)
-        {
-            foreach (Match style in StyleRegex.Matches(headMatch.Groups[1].Value))
-            {
-                headStyles.Append(style.Value);
-            }
-        }
-
-        // body 内容（無ければ全体を素材にする）
+        // body 内容（無ければ全体を素材にする＝本文の外は無い）
         var bodyMatch = BodyRegex.Match(html);
         var body = bodyMatch.Success ? bodyMatch.Groups[1].Value : html;
+        var beforeBody = bodyMatch.Success ? html[..bodyMatch.Index] : string.Empty;
+        var afterBody = bodyMatch.Success
+            ? html[(bodyMatch.Index + bodyMatch.Length)..]
+            : string.Empty;
+
+        var outerStyles = new StringBuilder();
+        var scripts = new StringBuilder();
+
+        CollectOutside(beforeBody);
 
         // body 内の <script> を収集し、本文からは除去して末尾へ移設する
-        var scripts = new StringBuilder();
-        var bodyWithoutScripts = ScriptRegex.Replace(
+        var bodyWithoutScripts = MockHtmlParts.Elements.Replace(
             body,
             match =>
             {
+                if (!match.Groups["script"].Success)
+                {
+                    return match.Value;
+                }
+
                 scripts.Append(match.Value);
                 return string.Empty;
             }
         );
 
-        // 相対リンク href="Foo.html" を href="#Foo" へ書き換える
-        var rewritten = RewriteLinks(bodyWithoutScripts);
+        CollectOutside(afterBody);
 
         var section = new StringBuilder();
         section.Append("<section data-screen=\"").Append(EscapeAttribute(screenId)).Append("\">");
-        section.Append(headStyles);
-        section.Append(rewritten);
-        section.Append(scripts);
+        section.Append(outerStyles);
+        // 相対リンク href="Foo.html" を href="#Foo" へ書き換える（スクリプトの location.href も同じ）
+        section.Append(RewriteLinks(bodyWithoutScripts));
+        section.Append(RewriteLinks(scripts.ToString()));
         section.Append("</section>");
 
         return section.ToString();
+
+        void CollectOutside(string outside)
+        {
+            foreach (Match element in MockHtmlParts.Elements.Matches(outside))
+            {
+                if (element.Groups["style"].Success)
+                {
+                    outerStyles.Append(element.Value);
+                }
+                else if (element.Groups["script"].Success)
+                {
+                    scripts.Append(element.Value);
+                }
+            }
+        }
     }
 
-    /// <summary>相対 <c>*.html</c> リンクを <c>#画面ID</c> へ書き換える（外部 URL は素通し）</summary>
+    /// <summary>相対 <c>*.html</c> リンクを <c>#画面ID</c> へ書き換える（外部 URL と、値を継ぎ足す形は素通し）</summary>
     /// <remarks>
-    /// リンク先のページ内フラグメント（<c>Foo.html#items</c> の <c>#items</c>）は捨てる。単一 HTML では
+    /// リンク先の問い合わせとページ内フラグメント（<c>Foo.html?id=1#items</c> の <c>?id=1#items</c>）は捨てる。単一 HTML では
     /// <c>location.hash</c> が表示画面の指定そのものなので、<c>#Foo#items</c> のように残すと画面 ID と
     /// 一致せず遷移できない（遷移先の画面は表示されるが、その中のアンカー位置へはスクロールしない）。
     /// </remarks>
@@ -122,8 +140,7 @@ public static class MockBundleExporter
             content,
             match =>
             {
-                // 絶対 URL（外部）は書き換えない
-                if (!MockScreenLinks.TryGetScreenFile(match.Groups[2].Value, out var file))
+                if (!MockScreenLinks.IsMovable(match, out var file))
                 {
                     return match.Value;
                 }
