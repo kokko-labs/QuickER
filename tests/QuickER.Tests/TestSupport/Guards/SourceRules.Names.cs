@@ -317,6 +317,18 @@ internal static partial class SourceRules
                     "モデルの名前ではない（モック画面の名前）"
                 ),
                 new(
+                    "src/QuickER.AI.Mock/MockScriptNames.cs",
+                    "publicstaticIReadOnlyList<MockScriptNameCollision>FindCollisions(IEnumerable<(stringFile,s",
+                    1,
+                    "モデルの名前ではない（画面のスクリプトが宣言する名前。JavaScript は大文字小文字を区別する）"
+                ),
+                new(
+                    "src/QuickER.AI.Mock/MockContentValidator.cs",
+                    "internalstaticIReadOnlyList<string>DetectScriptNameCollisions(stringfile,IEnumerable<(stri",
+                    1,
+                    "モデルの名前ではない（比べるのは画面のファイル名。名前はスクリプトの宣言を警告の文へ書くだけ）"
+                ),
+                new(
                     "src/QuickER.AI.UI/ChatConnectionSettingsViewModel.cs",
                     "ApiModelCandidates.Any(c=>string.Equals(c.Name,m,StringComparison.OrdinalIgnoreCase))",
                     1,

@@ -218,6 +218,9 @@
   <data name="Mock_DisabledReason_OutputFolder" xml:space="preserve">
     <value>出力フォルダを選択してください。</value>
   </data>
+  <data name="Mock_DisabledReason_OutputFolderNotFullyQualified" xml:space="preserve">
+    <value>出力フォルダはフルパスで指定してください（例: C:\Work\app）。</value>
+  </data>
   <data name="Mock_DisabledReason_ProjectName" xml:space="preserve">
     <value>プロジェクト名を入力してください。</value>
   </data>
@@ -249,6 +252,9 @@
     <value>単一 HTML を保存しました:
 {0}</value>
   </data>
+  <data name="Mock_HtmlNameCollisionsNote" xml:space="preserve">
+    <value>このファイルでは、正しく動かない画面があるかもしれません。下の画面はスクリプトの最上位で同じ名前を宣言していて、1 つの HTML にまとめると、後ろのスクリプトが止まるか、前の宣言が置き換わります。画面ごとに違う名前にするように、AI へ頼んでください。</value>
+  </data>
   <data name="Mock_ExportDesignDoc" xml:space="preserve">
     <value>設計書出力</value>
   </data>
@@ -261,6 +267,15 @@
   </data>
   <data name="Mock_DesignDocSaveFailedFormat" xml:space="preserve">
     <value>設計書を保存できませんでした: {0}</value>
+  </data>
+  <data name="Mock_DesignDocOverwriteConfirmFormat" xml:space="preserve">
+    <value>{0} は既にあり、QuickER が最後に書いた内容と違います（手で直したか、ほかで作ったファイルです）。
+続けると、今の内容は画面設計書で置き換わります。
+
+置き換えますか？</value>
+  </data>
+  <data name="Mock_DesignDocNotUpdatedNoteFormat" xml:space="preserve">
+    <value>{0} は手で直されているため、更新しませんでした。今の設計書で置き換えるには「設計書出力」を押してください。</value>
   </data>
   <data name="Mock_Clear" xml:space="preserve">
     <value>クリア</value>
@@ -603,14 +618,15 @@
 # HTML の要件
 - 各画面は完全な単一 HTML ドキュメントです（&lt;html&gt; を含む）。
 - 共有 CSS は &lt;link rel="stylesheet" href="style.css"&gt; で参照し、画面固有の微調整のみ各 HTML 内の &lt;style&gt; に記述します。
-- 画面間リンクは相対 href（例 href="Other.html"）を用います。
+- 画面間リンクは相対 href（例 href="Other.html"。スクリプトでは location.href = "Other.html"）を用います。ファイル名を文字列の連結で組み立てないでください。
+- 全画面は 1 つの HTML へ書き出せ、そこでは各画面のスクリプトが 1 つのページを共有します。スクリプトの最上位で宣言する変数・関数・クラスには、ほかの画面と重ならない名前（例: 画面名で始める）を付けてください。
 - 外部 CDN・外部リソースへの参照は一切禁止です。ネットワークが無くても完全に動作すること（オフライン完結）。
 - 現実的なサンプルデータ（ユーザーの作業言語）を埋め込み、一覧→詳細／編集の遷移やフォームの操作感が実際に確認できるようにしてください。
 
 # 提出のルール
 - 画面をユーザーへ見せる唯一の手段は {0} の save_screen ツールです。チャット本文に HTML を貼り付けてはいけません。
 - save_screen では必ずその画面の完全な HTML を提出（差分不可）し、transitions でその画面からの遷移を宣言し、revision_note に変更点を 1 行添えてください。
-- 既存画面を修正するときは、必ず get_screen で現状の HTML を取得してから編集して再提出します。
+- 既存画面を修正するときは、必ず get_screen で現状の HTML を取得してから編集して再提出します。共有 CSS も同じで、save_stylesheet を呼び直す前に get_stylesheet で取得します。
 - save_screen では、その画面が扱うエンティティ（テーブル）と CRUD 操作を entities 引数で宣言してください（各要素は name と operations を持ち、operations は C/R/U/D の部分集合です。例: name "Product"・operations "CRU"）。再保存時に entities を省略すれば既存の宣言は維持され、空配列を渡すと宣言を消去します。
 - ツール結果に警告（外部参照・リンク不整合・style.css 未参照）が返ったら、次の提出で解消してください。</value>
   </data>
@@ -634,6 +650,9 @@
   </data>
   <data name="Mock_StylesheetSavedResult" xml:space="preserve">
     <value>共有スタイルシート（style.css）を保存しました。</value>
+  </data>
+  <data name="Mock_StylesheetNotCreatedResult" xml:space="preserve">
+    <value>共有スタイルシート（style.css）はまだ無いか、空です。save_stylesheet で作成してください。</value>
   </data>
   <data name="Mock_ScreenNotFoundResult" xml:space="preserve">
     <value>画面 '{0}' が見つかりません。利用可能な画面: {1}</value>
@@ -679,6 +698,12 @@
   </data>
   <data name="Mock_ResumePromptStylesheetBodyFormat" xml:space="preserve">
     <value>共有スタイルは `{0}`（フォルダ直下・固定名）にまとめ、各画面から link 参照します。</value>
+  </data>
+  <data name="Mock_ResumePromptStylesheetExistsNote" xml:space="preserve">
+    <value>共有スタイルは既にあります。直す前や、画面を作る・見た目を直す前に、必ず get_stylesheet で現状の内容を取得してください（save_stylesheet はファイル全体を置き換えます）。</value>
+  </data>
+  <data name="Mock_ResumePromptNoStylesheet" xml:space="preserve">
+    <value>（共有 CSS はまだありません。save_stylesheet で作成してください）</value>
   </data>
   <data name="Mock_ResumePromptSchemaHeading" xml:space="preserve">
     <value># 現在の ER スキーマ</value>

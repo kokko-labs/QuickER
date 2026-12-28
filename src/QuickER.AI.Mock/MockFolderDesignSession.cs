@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -28,8 +29,8 @@ public sealed record MockStylesheetSavedEventArgs(
 
 /// <summary>
 /// <see cref="IErChatEngine"/> をラップし、ER スキーマから「モックフォルダ」（画面ごとの HTML＋共有 style.css）を
-/// 生成する会話セッション。画面/CSS の保存・取得・削除ツール（save_screen / save_stylesheet / get_screen /
-/// remove_screen）を内部のツールホストとして処理し、<see cref="MockFolderStore"/> へ委譲する
+/// 生成する会話セッション。画面/CSS の保存・取得・削除ツール（<see cref="MockFolderDesignTools"/>）を
+/// 内部のツールホストとして処理し、<see cref="MockFolderStore"/> へ委譲する
 /// </summary>
 /// <remarks>
 /// エンジンには <see cref="MockDesignProfile.FolderMockDesign"/> プロファイル
@@ -39,17 +40,36 @@ public sealed record MockStylesheetSavedEventArgs(
 /// </remarks>
 public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposable
 {
-    /// <summary>壊れたエンティティ宣言（名前が空）を読み飛ばした旨の警告（英語・機械検証と同列）</summary>
-    private const string EntityNameEmptyWarning =
-        "An entity declaration was ignored because its 'name' was empty.";
+    /// <summary>
+    /// 会話のツールの入力スキーマ（ツール名で引く。形の検査が呼び出しのたびに定義を作り直さないように持つ）
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, object> InputSchemas = MockFolderDesignTools
+        .GetDefinitions()
+        .ToDictionary(definition => definition.Name, definition => definition.InputSchema);
 
-    /// <summary>壊れたエンティティ宣言（オブジェクトでない要素）を読み飛ばした旨の警告（英語・機械検証と同列）</summary>
-    private const string EntityNotObjectWarning =
-        "An entity declaration was ignored because it is not a JSON object (expected {\"name\": ..., \"operations\": ...}).";
+    /// <summary>壊れたエンティティ宣言（名前が無い・空・文字列でない）を読み飛ばした旨の警告フォーマット（英語・{0}＝要素の位置）</summary>
+    private const string EntityNameEmptyWarningFormat =
+        "An entity declaration ({0}) was ignored because its 'name' was empty or not a string.";
 
-    /// <summary>壊れた遷移宣言（オブジェクトでない要素）を読み飛ばした旨の警告（英語・機械検証と同列）</summary>
-    private const string TransitionNotObjectWarning =
-        "A transition declaration was ignored because it is not a JSON object (expected {\"to\": ..., \"trigger\": ...}).";
+    /// <summary>壊れたエンティティ宣言（オブジェクトでない要素）を読み飛ばした旨の警告フォーマット（英語・{0}＝要素の位置）</summary>
+    private const string EntityNotObjectWarningFormat =
+        "An entity declaration ({0}) was ignored because it is not a JSON object (expected {{\"name\": ..., \"operations\": ...}}).";
+
+    /// <summary>壊れた遷移宣言（オブジェクトでない要素）を読み飛ばした旨の警告フォーマット（英語・{0}＝要素の位置）</summary>
+    private const string TransitionNotObjectWarningFormat =
+        "A transition declaration ({0}) was ignored because it is not a JSON object (expected {{\"to\": ..., \"trigger\": ...}}).";
+
+    /// <summary>壊れた遷移宣言（遷移先が無い・空・文字列でない）を読み飛ばした旨の警告フォーマット（英語・{0}＝要素の位置）</summary>
+    private const string TransitionToEmptyWarningFormat =
+        "A transition declaration ({0}) was ignored because its 'to' was empty or not a string.";
+
+    /// <summary>文字列でない trigger を空として扱った旨の警告フォーマット（英語・{0}＝要素の位置）</summary>
+    private const string TransitionTriggerIgnoredWarningFormat =
+        "The 'trigger' of a transition declaration ({0}) was ignored because it is not a string.";
+
+    /// <summary>transitions を省いたために消えた宣言がある旨の警告フォーマット（英語・{0}＝消えた件数）</summary>
+    private const string TransitionsClearedWarningFormat =
+        "The transitions argument was omitted, so the screen's {0} declared transition(s) were removed. Send all transitions of the screen on every save.";
 
     /// <summary>正規化で有効な CRUD 操作が無くなり宣言を破棄した旨の警告フォーマット（英語）</summary>
     private const string EntityOperationsInvalidWarningFormat =
@@ -239,10 +259,13 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
         var schema = MockSchemaSerializer.Serialize(diagram);
         var manifest = _store.Manifest;
-        var changed = MockResumePrompt.IsSchemaChanged(schema, manifest);
+        // 元のスキーマの記録が無い（一度もターンが成功していない）なら、比べる物が無いので「変わった」と伝えない
+        var changed =
+            MockResumePrompt.IsSchemaRecorded(manifest)
+            && MockResumePrompt.IsSchemaChanged(schema, manifest);
 
         var prompt = AppendUserInstructions(
-            MockResumePrompt.Build(schema, manifest, changed),
+            MockResumePrompt.Build(schema, manifest, changed, _store.HasStylesheet),
             userInstructions
         );
 
@@ -324,7 +347,12 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
     /// </remarks>
     public ValueTask DisposeAsync() => _engine.DisposeAsync();
 
-    /// <summary>ツール実行。4 ツール（save_screen / remove_screen / save_stylesheet / get_screen）を振り分ける</summary>
+    /// <summary>ツール実行。1 段目の引数の形を検査してから、<see cref="MockFolderDesignTools"/> のツールを振り分ける</summary>
+    /// <remarks>
+    /// 必須の欠落と 1 段目の型違いは、どのツールも実行する前に断る（既定値で進めると、書き損じた引数の値が黙って消える）。
+    /// 配列の要素の崩れは断らず、<c>save_screen</c> が要素ごとに警告して読み飛ばす（1 つの宣言の書き損じで断ると、
+    /// AI が画面の HTML 全体を出し直すことになる）。
+    /// </remarks>
     public (string Result, bool Success) Execute(string toolName, string argumentsJson)
     {
         try
@@ -346,12 +374,21 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
                 );
             }
 
+            if (
+                InputSchemas.TryGetValue(toolName, out var schema)
+                && ToolArgumentShape.CheckTopLevel(schema, root) is { } problem
+            )
+            {
+                return (ToolArgumentShape.DescribeEnglish(problem), false);
+            }
+
             return toolName switch
             {
                 MockFolderDesignTools.SaveScreenToolName => ExecuteSaveScreen(root),
                 MockFolderDesignTools.RemoveScreenToolName => ExecuteRemoveScreen(root),
                 MockFolderDesignTools.SaveStylesheetToolName => ExecuteSaveStylesheet(root),
                 MockFolderDesignTools.GetScreenToolName => ExecuteGetScreen(root),
+                MockFolderDesignTools.GetStylesheetToolName => ExecuteGetStylesheet(),
                 _ => (string.Format(Strings.Mock_UnknownToolResult, toolName), false),
             };
         }
@@ -373,7 +410,8 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
     {
         var file = ToolArguments.GetString(root, "file") ?? string.Empty;
         var name = ToolArguments.GetString(root, "name") ?? string.Empty;
-        var description = ToolArguments.GetString(root, "description") ?? string.Empty;
+        // 省略と null は null のまま渡し、既存の説明を維持する（空文字は消去）
+        var description = ToolArguments.GetString(root, "description");
         var html = ToolArguments.GetString(root, "html") ?? string.Empty;
         var revisionNote = ToolArguments.GetString(root, "revision_note") ?? string.Empty;
 
@@ -383,6 +421,28 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
         var entities = ParseEntities(root, declarationWarnings);
 
         IReadOnlyList<string> validatorWarnings;
+
+        // 省いた transitions は全部消える（同時に置き換える HTML の写しなので据え置かない）。消える宣言があれば知らせる
+        if (
+            !root.TryGetProperty("transitions", out var given)
+            || given.ValueKind is JsonValueKind.Null
+        )
+        {
+            var cleared = _store.Manifest.Transitions.Count(transition =>
+                string.Equals(transition.From, file, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (cleared > 0)
+            {
+                declarationWarnings.Add(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        TransitionsClearedWarningFormat,
+                        cleared
+                    )
+                );
+            }
+        }
 
         try
         {
@@ -396,9 +456,9 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
                 entities
             );
         }
-        catch (ArgumentException ex)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            // file 不正・html 空/非 HTML などは失敗結果として返す（例外は外へ漏らさない）
+            // file 不正・html 空/非 HTML・利用者の同名のファイルがあるなどは失敗結果として返す（例外は外へ漏らさない）
             return (ex.Message, false);
         }
 
@@ -448,7 +508,17 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
         var css = ToolArguments.GetString(root, "css") ?? string.Empty;
         var revisionNote = ToolArguments.GetString(root, "revision_note") ?? string.Empty;
 
-        var warnings = _store.SaveStylesheet(css, revisionNote);
+        IReadOnlyList<string> warnings;
+
+        try
+        {
+            warnings = _store.SaveStylesheet(css, revisionNote);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            // css 空・利用者の style.css があるときは失敗結果として返す（例外は外へ漏らさない）
+            return (ex.Message, false);
+        }
 
         StylesheetSaved?.Invoke(this, new MockStylesheetSavedEventArgs(revisionNote, warnings));
 
@@ -482,6 +552,17 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
         }
 
         return (html, true);
+    }
+
+    /// <summary>get_stylesheet: 共有 CSS をそのまま返す（無い・空なら、まだ無いことを成功で伝える＝引数の誤りではない）</summary>
+    private (string Result, bool Success) ExecuteGetStylesheet()
+    {
+        var css = _store.GetStylesheet();
+
+        return (
+            string.IsNullOrWhiteSpace(css) ? Strings.Mock_StylesheetNotCreatedResult : css,
+            true
+        );
     }
 
     /// <summary>マニフェスト宣言の画面一覧を、利用可能画面の説明文字列にまとめる</summary>
@@ -520,18 +601,20 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
             || entitiesElement.ValueKind != JsonValueKind.Array
         )
         {
-            // 省略（または非配列）＝未指定として扱い、既存宣言を維持する
+            // 省略（または null。配列でない値は入口が断る）＝未指定として扱い、既存宣言を維持する
             return null;
         }
 
         var parsed = new List<MockScreenEntity>();
 
-        foreach (var element in entitiesElement.EnumerateArray())
+        foreach (var (index, element) in entitiesElement.EnumerateArray().Index())
         {
+            var position = string.Create(CultureInfo.InvariantCulture, $"entities[{index}]");
+
             // オブジェクトでない壊れた要素（文字列・数・null など）は警告して読み飛ばす
             if (element.ValueKind != JsonValueKind.Object)
             {
-                warnings.Add(EntityNotObjectWarning);
+                warnings.Add(string.Format(EntityNotObjectWarningFormat, position));
                 continue;
             }
 
@@ -540,7 +623,7 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
             // 名前が無い壊れた要素は警告して読み飛ばす
             if (string.IsNullOrEmpty(entityName))
             {
-                warnings.Add(EntityNameEmptyWarning);
+                warnings.Add(string.Format(EntityNameEmptyWarningFormat, position));
                 continue;
             }
 
@@ -590,7 +673,8 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
     /// <summary>
     /// save_screen 引数の transitions 配列を <see cref="MockTransition"/>（From＝当該画面）へ変換する。
-    /// オブジェクトでない要素は警告して読み飛ばす（<paramref name="warnings"/> へ要素ごとに積む）
+    /// オブジェクトでない要素・遷移先の無い要素は警告して読み飛ばし、文字列でない trigger は警告して空にする
+    /// （<paramref name="warnings"/> へ要素ごとに積む）
     /// </summary>
     /// <param name="root">save_screen 引数の JSON ルート</param>
     /// <param name="file">保存する画面のファイル名（遷移の起点）</param>
@@ -611,20 +695,41 @@ public sealed class MockFolderDesignSession : IErDiagramToolHost, IAsyncDisposab
 
         var transitions = new List<MockTransition>();
 
-        foreach (var element in transitionsElement.EnumerateArray())
+        foreach (var (index, element) in transitionsElement.EnumerateArray().Index())
         {
+            var position = string.Create(CultureInfo.InvariantCulture, $"transitions[{index}]");
+
             if (element.ValueKind != JsonValueKind.Object)
             {
-                warnings.Add(TransitionNotObjectWarning);
+                warnings.Add(string.Format(TransitionNotObjectWarningFormat, position));
                 continue;
+            }
+
+            var to = ToolArguments.GetString(element, "to");
+
+            if (string.IsNullOrWhiteSpace(to))
+            {
+                warnings.Add(string.Format(TransitionToEmptyWarningFormat, position));
+                continue;
+            }
+
+            var trigger = ToolArguments.GetString(element, "trigger");
+
+            if (
+                trigger is null
+                && element.TryGetProperty("trigger", out var given)
+                && given.ValueKind != JsonValueKind.Null
+            )
+            {
+                warnings.Add(string.Format(TransitionTriggerIgnoredWarningFormat, position));
             }
 
             transitions.Add(
                 new MockTransition
                 {
                     From = file,
-                    To = ToolArguments.GetString(element, "to") ?? string.Empty,
-                    Trigger = ToolArguments.GetString(element, "trigger") ?? string.Empty,
+                    To = to,
+                    Trigger = trigger ?? string.Empty,
                 }
             );
         }

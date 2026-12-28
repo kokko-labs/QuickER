@@ -65,6 +65,25 @@ internal static class MockOutputsDimensions
         "link-dotted-name",
     ];
 
+    /// <summary>画面のファイル名の置き場所・後ろに付く物・引用符（検証器・単一 HTML）</summary>
+    public static readonly IReadOnlyList<string> LinkPlaceAspects =
+    [
+        "place-anchor",
+        "place-onclick",
+        "place-script",
+        "place-headscript",
+        "place-form",
+        "place-iframe",
+        "suffix-none",
+        "suffix-fragment",
+        "suffix-query",
+        "suffix-queryfragment",
+        "suffix-concatenated",
+        "quote-double",
+        "quote-single",
+        "quote-other",
+    ];
+
     /// <summary>リンク先の宣言の状態（検証器）</summary>
     public static readonly IReadOnlyList<string> LinkTargets =
     [
@@ -97,6 +116,9 @@ internal static class MockOutputsDimensions
                 "validator-transition-not-linked",
                 "validator-declared-targets-link-only",
                 "validator-stylesheet-missing",
+                "unmovable-target",
+                "unmovable-text",
+                "script-names",
             ],
             [MockOutputSut.Bundle] =
             [
@@ -104,6 +126,9 @@ internal static class MockOutputsDimensions
                 "bundle-inline-css",
                 "bundle-router",
                 "bundle-script-moved",
+                "bundle-outside-script",
+                "bundle-outside-style",
+                "script-names",
             ],
             [MockOutputSut.DesignDoc] =
             [
@@ -120,6 +145,7 @@ internal static class MockOutputsDimensions
                 "resume-contents",
                 "resume-entities",
                 "resume-schema-note",
+                "resume-stylesheet",
                 "resume-revision-time",
                 "resume-revision-limit",
             ],
@@ -160,10 +186,15 @@ internal static class MockOutputsDimensions
             aspects.AddRange(LinkTargets);
         }
 
+        if (sut is MockOutputSut.Validator or MockOutputSut.Bundle)
+        {
+            aspects.AddRange(LinkPlaceAspects);
+        }
+
         if (sut is MockOutputSut.ScreenLinks or MockOutputSut.DesignDoc or MockOutputSut.Bundle)
         {
             // フォルダつきの名前は画面として保存できない（区切りは PathSegments.CheckSegment が断る。
-            // src/QuickER.AI.Mock/MockFolderStore.cs:693-712）ので、ストアを入力にする設計書・単一 HTML には起こり得ない
+            // MockFolderStore.CheckScreenFileName）ので、ストアを入力にする設計書・単一 HTML には起こり得ない
             aspects.AddRange(
                 ScreenIdShapes.Where(shape =>
                     sut is MockOutputSut.ScreenLinks || shape != "id-folder"
@@ -234,12 +265,16 @@ internal static class MockOutputsDimensions
                 "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsDimensions.cs",
                 "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.cs",
                 "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.Doc.cs",
+                "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.LinkPlaces.cs",
                 "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.Prompt.cs",
+                "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsRows.ScriptNames.cs",
                 "tests/QuickER.Tests/AI.Mock/Outputs/MockOutputsTests.cs",
             ],
             [
                 "src/QuickER.AI.Mock/MockScreenLinks.cs",
                 "src/QuickER.AI.Mock/MockContentValidator.cs",
+                "src/QuickER.AI.Mock/MockHtmlParts.cs",
+                "src/QuickER.AI.Mock/MockScriptNames.cs",
                 "src/QuickER.AI.Mock/MockBundleExporter.cs",
                 "src/QuickER.AI.Mock/MockDesignDocExporter.cs",
                 "src/QuickER.AI.Mock/MockResumePrompt.cs",

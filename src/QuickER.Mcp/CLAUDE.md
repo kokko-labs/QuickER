@@ -161,10 +161,15 @@ docs 不在の外部エージェントが config を自己発見的に書ける�
   - 引数の全体がオブジェクトでない（配列・文字列・数・真偽値・`null`）呼び出しは、`ToolArgumentShape.Check` の WrongType（`(arguments)`）で断る。2 つの入口は JSON として読めた引数をすべて `Check` へ渡し、読めない引数（と内蔵チャットの空・空白＝`{}`）だけをツールの処理に任せる。外すと、引数を読まないツール（`get_diagram_summary`・`list_queries`）が成功で答え、ほかのツールはツールごとの文言で失敗して、2 つのホストの答えが割れる
 - 外すと、ホストが既定値で黙って進め（`table_name` → `NewTable`）、型違いを読み捨て、`set_query` の配列のオブジェクトでない要素が生の例外になる。
   直接呼ぶ経路のために、ホストの黙った既定値も消してある（`relationship_type` の省略も 2 つのホストが断る）。
-- 固定は入力スキーマから崩したケースを自動で作る総当たり（共有部品 `ToolArgumentFuzz`、流れと表明は `ToolArgumentShapeFuzzRunner`）の 3 クラス。
+- **1 段目の引数だけを見る `ToolArgumentShape.CheckTopLevel` を使ってよいのは、配列の要素の崩れを、断らずに要素ごとに警告して読み飛ばすツール（モック生成の会話のツール。`save_screen` の `transitions`・`entities`）の入口だけ。** ほかの入口は全体を見る `Check` を通す。
+  - `Check` の結果を位置で選り分けて代わりにしない。`Check` は最初の問題しか返さないので、要素の崩れの後ろにある 1 段目の問題を見落とす。
+  - `CheckTopLevel` を通すツールは、読み飛ばした要素を位置つきで警告する責任を持つ（黙って捨てると、AI は宣言が記録されなかったことを知らずに進む）。→ `src/QuickER.AI.Mock/CLAUDE.md`「ツールと検証」
+- 固定は入力スキーマから崩したケースを自動で作る総当たり（共有部品 `ToolArgumentFuzz`、流れと表明は `ToolArgumentShapeFuzzRunner`）の 5 クラス。ツールの定義の持ち主と総当たりの範囲は、`ToolDefinitionOwnersTests` が 2 方向に照合する（定義だけを足すと赤）。
   - `ToolArgumentShapeFuzzTests`（MCP の ER 図操作）
   - `ChatToolArgumentShapeFuzzTests`（内蔵チャット）
   - `CodeGenToolArgumentShapeFuzzTests`（MCP のコード生成）
+  - `MockToolArgumentShapeFuzzTests`（モック生成の会話。1 段目は断り、要素の中は警告して読み飛ばす）
+  - `MockEmitToolArgumentShapeFuzzTests`（モックプロジェクト生成の API キー方式の `emit_file`）
   - ホストの `relationship_type` の必須は `ToolScenarioTests` の行 `validation-relationship-type-missing-is-reported-as-required` が見る。
   - 引数の全体は、ツールごとに根を 5 種（配列・文字列・数・真偽値・`null`）へ置き換えたケース（`ToolArgumentFuzz.RootCases`・崩し方 `non-object-root`）で崩す。
   - 断るべきケースはすべて、入口ごとの形の検査の文（`Entrance.ShapeRefusal`）との一致まで見る（ツールの処理が別の理由で失敗しても合格にしない）。期待の問題（種類・パス・スキーマの型）は崩しの定義から組み、`ToolArgumentShape.Check` を呼んで作らない（呼ぶと形の検査の誤りを捕まえない）。文の組み立てだけ製品の関数（`DescribeEnglish`・チャットの resx）を使う。

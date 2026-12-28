@@ -8,8 +8,9 @@ namespace QuickER.AI.Mock;
 /// 状態再開（会話は新規・フォルダ内容をコンテキスト注入）用の初回プロンプトを組み立てる
 /// </summary>
 /// <remarks>
-/// 既存モックの続きであること・画面/遷移/改訂履歴・共有 CSS の規約・現在の ER スキーマ全文・
-/// スキーマ差異の注記・「修正前に get_screen で現状取得」の指示を含める。
+/// 既存モックの続きであること・画面/遷移/改訂履歴・共有 CSS の規約と有無・現在の ER スキーマ全文・
+/// スキーマ差異の注記・「修正前に get_screen / get_stylesheet で現状取得」の指示を含める。
+/// 始めの 1 ターンが成功で終わらなかった会話のやり直しも、できた物がフォルダにあればこれで始める。
 /// 見出し・注記・指示文は resx（中立＝英語 / <c>ja</c> サテライト＝日本語）から解決し、表示言語に追従する。
 /// 組立構造（項目の並び・箇条書き記法）は言語非依存でコード側に保つ。
 /// </remarks>
@@ -22,8 +23,14 @@ public static class MockResumePrompt
     /// <param name="currentSchema">現在の ER スキーマ記述テキスト（<see cref="MockSchemaSerializer.Serialize"/> の結果）</param>
     /// <param name="manifest">再開対象のマニフェスト</param>
     /// <param name="schemaChanged">前回保存時からスキーマが変わっているか</param>
+    /// <param name="hasStylesheet">フォルダに共有 CSS があるか</param>
     /// <returns>エンジンへ送る再開プロンプト本文</returns>
-    public static string Build(string currentSchema, MockManifest manifest, bool schemaChanged)
+    public static string Build(
+        string currentSchema,
+        MockManifest manifest,
+        bool schemaChanged,
+        bool hasStylesheet
+    )
     {
         var builder = new StringBuilder();
 
@@ -49,6 +56,12 @@ public static class MockResumePrompt
                 MockManifest.StylesheetFileName
             )
         );
+        // 共有 CSS は一覧に載らないので、あるかどうかと読むツールを言葉で伝える（伝えないと、AI は読まずに書き換える）
+        builder.AppendLine(
+            hasStylesheet
+                ? Strings.Mock_ResumePromptStylesheetExistsNote
+                : Strings.Mock_ResumePromptNoStylesheet
+        );
         builder.AppendLine();
 
         builder.AppendLine(Strings.Mock_ResumePromptSchemaHeading);
@@ -66,6 +79,12 @@ public static class MockResumePrompt
 
         return builder.ToString().TrimEnd();
     }
+
+    /// <summary>元になった ER スキーマのスナップショットが記録されているか</summary>
+    /// <remarks>記録が無いと <see cref="IsSchemaChanged"/> はいつも真になるので、比べる前にこれで分ける。</remarks>
+    /// <param name="manifest">見るマニフェスト</param>
+    public static bool IsSchemaRecorded(MockManifest manifest) =>
+        !string.IsNullOrWhiteSpace(manifest.SourceSchema);
 
     /// <summary>現在スキーマがマニフェストのスナップショットから変化しているかを判定する（改行差は吸収）</summary>
     /// <param name="currentSchema">現在の ER スキーマ記述テキスト</param>

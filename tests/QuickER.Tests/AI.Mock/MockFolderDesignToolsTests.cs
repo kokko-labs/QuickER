@@ -13,9 +13,9 @@ public class MockFolderDesignToolsTests
     private static ToolDefinition Tool(string name) =>
         MockFolderDesignTools.GetDefinitions().Single(t => t.Name == name);
 
-    /// <summary>4 ツールが揃い、すべて即時ロード（DeferLoading=false）であることを検証する</summary>
-    [Fact(DisplayName = "4 ツールが揃い DeferLoading=false")]
-    public void GetDefinitions_ContainsFourToolsImmediatelyLoaded()
+    /// <summary>ツールが揃い、すべて即時ロード（DeferLoading=false）であることを検証する</summary>
+    [Fact(DisplayName = "5 ツールが揃い DeferLoading=false")]
+    public void GetDefinitions_ContainsAllToolsImmediatelyLoaded()
     {
         var tools = MockFolderDesignTools.GetDefinitions();
 
@@ -29,6 +29,7 @@ public class MockFolderDesignToolsTests
                     MockFolderDesignTools.RemoveScreenToolName,
                     MockFolderDesignTools.SaveStylesheetToolName,
                     MockFolderDesignTools.GetScreenToolName,
+                    MockFolderDesignTools.GetStylesheetToolName,
                 }
             );
 
@@ -43,6 +44,7 @@ public class MockFolderDesignToolsTests
         MockFolderDesignTools.RemoveScreenToolName.Should().Be("remove_screen");
         MockFolderDesignTools.SaveStylesheetToolName.Should().Be("save_stylesheet");
         MockFolderDesignTools.GetScreenToolName.Should().Be("get_screen");
+        MockFolderDesignTools.GetStylesheetToolName.Should().Be("get_stylesheet");
     }
 
     /// <summary>説明文が中立言語（英語・非 CJK）であることを検証する</summary>
@@ -137,6 +139,7 @@ public class MockFolderDesignToolsTests
         RequiredOf(MockFolderDesignTools.RemoveScreenToolName)
             .Should()
             .BeEquivalentTo(new[] { "file" });
+        RequiredOf(MockFolderDesignTools.GetStylesheetToolName).Should().BeEmpty();
     }
 
     private static IReadOnlyList<string?> RequiredOf(string toolName)

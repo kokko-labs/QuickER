@@ -46,7 +46,7 @@ internal static class PathEntranceDimensions
         new(
             EngineIds.OsBoundary,
             "PathEntrances",
-            "パスの入口の表（入口 × 入力の形 → 結果。モックのプレビュー・提出パス・画面のファイル名）",
+            "パスの入口の表（入口 × 入力の形 → 結果。モックのプレビュー・提出パス・画面のファイル名・利用者が手で打つパスの欄）",
             Table,
             PathEntranceRows.Table.Count,
             [
@@ -55,12 +55,16 @@ internal static class PathEntranceDimensions
                 "tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Preview.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Emit.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Screen.cs",
+                "tests/QuickER.Tests/Platform/OsBoundary/PathEntranceRows.Folders.cs",
                 "tests/QuickER.Tests/Platform/OsBoundary/PathEntranceTests.cs",
             ],
             [
                 "src/QuickER.AI.Mock/MockPreviewPanel.xaml.cs",
                 "src/QuickER.AI.Mock/MockProjectEmitTools.cs",
                 "src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs",
+                "src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs",
+                "src/QuickER.CodeGen.UI/CSharpGenerationDialogViewModel.cs",
+                "src/QuickER.Db.UI/DbConnectionDialogViewModel.cs",
                 "src/QuickER.Platform/PathContainment.cs",
                 "src/QuickER.Platform/PathSegments.cs",
             ]
@@ -87,6 +91,10 @@ internal static class PathEntranceDimensions
             PathEntrance.EmitPathWpf or PathEntrance.EmitPathBlazor => [PathInputKind.EmitRelative],
             PathEntrance.FindBlockedFolder => [PathInputKind.NormalizedFull],
             PathEntrance.ReadScreenHtml => [PathInputKind.ScreenFile],
+            PathEntrance.MockFolderField
+            or PathEntrance.MockOutputFolderField
+            or PathEntrance.CodegenOutputField
+            or PathEntrance.SqliteFileField => [PathInputKind.Field],
             _ => throw new ArgumentOutOfRangeException(nameof(entrance), entrance, null),
         };
 
@@ -114,10 +122,12 @@ internal static class PathEntranceDimensions
             [
                 PathInputKind.EmitRelative,
                 PathInputKind.ScreenFile,
+                PathInputKind.Field,
             ],
+            PathShape.DriveRelative => [PathInputKind.EmitRelative, PathInputKind.Field],
+            PathShape.PlainRelative or PathShape.RootRelative => [PathInputKind.Field],
             PathShape.AllowedRelative
             or PathShape.BackslashRelative
-            or PathShape.DriveRelative
             or PathShape.ScaffoldFile
             or PathShape.BuildControlFile
             or PathShape.BuildFolder

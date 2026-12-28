@@ -396,13 +396,17 @@ public partial class MockGenerationDialogViewModel : ObservableObject
 
     /// <summary>
     /// モックプロジェクト生成を開始できるか（画面あり・選択バックエンドが ready・dotnet SDK 検出・
-    /// 出力フォルダあり／プロジェクト名が妥当・非実行中）。4 バックエンド（Claude Code / Codex / Copilot / API キー）すべて可
+    /// 出力フォルダがフルパス／プロジェクト名が妥当・非実行中）。4 バックエンド（Claude Code / Codex / Copilot / API キー）すべて可
     /// </summary>
+    /// <remarks>
+    /// 相対の出力フォルダは、アプリの作業フォルダを基準に書き出した後、最終ビルドだけが別の場所を見て必ず失敗するので、
+    /// 始める前に断る（理由は <see cref="MockGenDisabledReason"/>）。
+    /// </remarks>
     public bool CanGenerateMockProject =>
         HasScreens
         && IsSelectedBackendReadyForMockGen
         && IsDotnetAvailable
-        && !string.IsNullOrWhiteSpace(OutputFolder)
+        && Path.IsPathFullyQualified(OutputFolder.Trim())
         && MockProjectScaffoldService.IsValidProjectName(ProjectName.Trim())
         && !IsMockGenInProgress
         && !IsTurnInProgress;
@@ -476,6 +480,11 @@ public partial class MockGenerationDialogViewModel : ObservableObject
             if (string.IsNullOrWhiteSpace(OutputFolder))
             {
                 return Strings.Mock_DisabledReason_OutputFolder;
+            }
+
+            if (!Path.IsPathFullyQualified(OutputFolder.Trim()))
+            {
+                return Strings.Mock_DisabledReason_OutputFolderNotFullyQualified;
             }
 
             if (string.IsNullOrWhiteSpace(ProjectName))
@@ -1099,7 +1108,9 @@ public partial class MockGenerationDialogViewModel : ObservableObject
                 var diagram = _diagramSource.GetDiagram();
                 _firstTurnPending = true;
 
-                if (_resumeMode)
+                // 新規の会話でも、できた画面か共有 CSS があれば再開の形で始める。成功で終わらなかったターンは
+                // 会話ごと作り直すので、新規の形でやり直すと、できた物を AI が知らないまま作り直してしまう
+                if (_resumeMode || _session.Store.HasSavedContent)
                 {
                     await _session
                         .StartResumeAsync(diagram, message, attachments)
@@ -1152,12 +1163,14 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         }
 
         string html;
+        IReadOnlyList<MockScriptNameCollision> collisions;
 
         try
         {
             // Open 検証が入口の防波堤だが、エクスポート実行時の読み取り失敗（画面 HTML の実体が
             // 差し替えられている等）も同じ経路で拾い、未処理例外でアプリを落とさない。
             html = MockBundleExporter.Export(_store);
+            collisions = MockBundleExporter.FindNameCollisions(_store);
         }
         catch (Exception ex)
         {
@@ -1181,10 +1194,25 @@ public partial class MockGenerationDialogViewModel : ObservableObject
             AtomicFile.WriteAllText(picked.Path, html, TextEncodings.Utf8NoBomLenient);
             StatusMessage = Strings.Mock_HtmlSaved;
             // 保存先パス付きの完了メッセージを明示する（ステータスバーだけでは見落としやすいため）
-            _dialogs.ShowInformation(
-                string.Format(Strings.Mock_HtmlSavedMessageFormat, picked.Path),
-                Strings.Mock_WindowTitle
-            );
+            var message = string.Format(Strings.Mock_HtmlSavedMessageFormat, picked.Path);
+
+            if (collisions.Count == 0)
+            {
+                _dialogs.ShowInformation(message, Strings.Mock_WindowTitle);
+            }
+            else
+            {
+                _dialogs.ShowInformationDetails(
+                    message + "\n\n" + Strings.Mock_HtmlNameCollisionsNote,
+                    string.Join(
+                        "\n",
+                        collisions.Select(collision =>
+                            $"{collision.Name}: {string.Join(", ", collision.Files)}"
+                        )
+                    ),
+                    Strings.Mock_WindowTitle
+                );
+            }
         }
         catch (Exception ex)
         {
@@ -1197,7 +1225,8 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     /// </summary>
     /// <remarks>
     /// 生成は <see cref="MockDesignDocExporter"/>（AI 不使用・決定的）。一度書き出せば以降は画面の保存・削除に
-    /// <see cref="RegenerateDesignDocIfPresent"/> が自動追従する。BOM なし UTF-8・改行はエクスポータ既定（LF）。
+    /// <see cref="RegenerateDesignDocIfPresent"/> が自動追従する。既にあるファイルが QuickER の書いたままでなければ、
+    /// 置き換えてよいかを確認する（<see cref="MockDesignDocFile"/>）。
     /// モックプロジェクトの生成中は書かない（<see cref="CanExportDesignDoc"/>）。
     /// </remarks>
     [RelayCommand(CanExecute = nameof(CanExportDesignDoc))]
@@ -1208,15 +1237,34 @@ public partial class MockGenerationDialogViewModel : ObservableObject
             return;
         }
 
-        var path = Path.Combine(_store.Folder, MockDesignDocExporter.FileName);
+        var store = _store;
+        var path = MockDesignDocFile.PathOf(store);
 
         try
         {
             // Open 検証が入口の防波堤だが、エクスポート実行時の読み取り失敗（画面 HTML の実体が
             // 差し替えられている等）も同じ経路で拾い、未処理例外でアプリを落とさない
             // （RegenerateDesignDocIfPresent と同じ形）。
-            var markdown = MockDesignDocExporter.Export(_store);
-            AtomicFile.WriteAllText(path, markdown, TextEncodings.Utf8NoBomLenient);
+            var markdown = MockDesignDocExporter.Export(store);
+            var origin = MockDesignDocFile.Inspect(store, markdown);
+
+            if (origin is MockDesignDocOrigin.Edited or MockDesignDocOrigin.Foreign)
+            {
+                if (
+                    !_dialogs.ConfirmWarning(
+                        string.Format(Strings.Mock_DesignDocOverwriteConfirmFormat, path),
+                        Strings.Mock_WindowTitle
+                    )
+                )
+                {
+                    return;
+                }
+
+                // 確認を出している間にも、ターンの中の AI が画面を保存できるので、書く内容を作り直す
+                markdown = MockDesignDocExporter.Export(store);
+            }
+
+            MockDesignDocFile.Write(store, markdown, origin);
             StatusMessage = Strings.Mock_DesignDocSaved;
             // 保存先パス付きの完了メッセージを明示する（ステータスバーだけでは見落としやすいため）
             _dialogs.ShowInformation(
@@ -1231,35 +1279,46 @@ public partial class MockGenerationDialogViewModel : ObservableObject
     }
 
     /// <summary>
-    /// モックフォルダ直下に設計書（README.md）が既にあれば、現在の内容で無音再生成して上書きする
+    /// モックフォルダ直下の設計書（README.md）が QuickER の書いたままなら、現在の内容で無音再生成する
     /// </summary>
     /// <remarks>
     /// 設計書出力ボタンで一度書き出したフォルダにだけ追従する（README.md が無いフォルダには何も書かない＝オプトイン維持）。
+    /// 利用者が置いた README.md と、書いた後に手で直された README.md には触らない（<see cref="MockDesignDocFile"/>）。
     /// 画面の保存・削除で呼ぶ（共有 CSS 保存・スキーマ更新は設計書の内容に影響しないため呼ばない）。
     /// 成功時は無音（ステータス・ダイアログを出さない）・書き込み失敗のみステータスへ通知する。
     /// </remarks>
-    private void RegenerateDesignDocIfPresent()
+    /// <returns>
+    /// 手で直されているので更新しなかったことを伝える文（そうでなければ null）。保存・削除のシステムメッセージへ添える
+    /// （ステータスへ出すと、直前の失敗の文を消す）
+    /// </returns>
+    private string? RegenerateDesignDocIfPresent()
     {
-        if (_store is null)
+        if (_store is null || !File.Exists(MockDesignDocFile.PathOf(_store)))
         {
-            return;
-        }
-
-        var path = Path.Combine(_store.Folder, MockDesignDocExporter.FileName);
-
-        if (!File.Exists(path))
-        {
-            return;
+            return null;
         }
 
         try
         {
             var markdown = MockDesignDocExporter.Export(_store);
-            AtomicFile.WriteAllText(path, markdown, TextEncodings.Utf8NoBomLenient);
+            var origin = MockDesignDocFile.Inspect(_store, markdown);
+
+            if (origin is MockDesignDocOrigin.Own)
+            {
+                MockDesignDocFile.Write(_store, markdown, origin);
+            }
+
+            return origin is MockDesignDocOrigin.Edited
+                ? string.Format(
+                    Strings.Mock_DesignDocNotUpdatedNoteFormat,
+                    MockDesignDocExporter.FileName
+                )
+                : null;
         }
         catch (Exception ex)
         {
             StatusMessage = string.Format(Strings.Mock_DesignDocSaveFailedFormat, ex.Message);
+            return null;
         }
     }
 
@@ -1948,10 +2007,16 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         ShowScreen(e.File);
 
         // 設計書（README.md）を出力済みなら、画面変更に無音で追従して再生成する
-        RegenerateDesignDocIfPresent();
+        var designDocNote = RegenerateDesignDocIfPresent();
 
-        AddSystemMessage(BuildScreenSavedNote(e.RevisionNote, e.Warnings));
+        AddSystemMessage(
+            WithDesignDocNote(BuildScreenSavedNote(e.RevisionNote, e.Warnings), designDocNote)
+        );
     }
+
+    /// <summary>システムメッセージへ、設計書を更新しなかったことの文があれば次の行に添える</summary>
+    private static string WithDesignDocNote(string message, string? designDocNote) =>
+        designDocNote is null ? message : message + "\n" + designDocNote;
 
     /// <summary>画面保存のシステムメッセージ（変更点＋警告）を組み立てる</summary>
     private static string BuildScreenSavedNote(string revisionNote, IReadOnlyList<string> warnings)
@@ -1991,9 +2056,11 @@ public partial class MockGenerationDialogViewModel : ObservableObject
         }
 
         // 設計書（README.md）を出力済みなら、画面削除に無音で追従して再生成する
-        RegenerateDesignDocIfPresent();
+        var designDocNote = RegenerateDesignDocIfPresent();
 
-        AddSystemMessage(string.Format(Strings.Mock_ScreenRemovedResult, file));
+        AddSystemMessage(
+            WithDesignDocNote(string.Format(Strings.Mock_ScreenRemovedResult, file), designDocNote)
+        );
     }
 
     /// <summary>共有スタイルシート保存で、表示中の画面をリロードする（CSS 変更を反映）</summary>

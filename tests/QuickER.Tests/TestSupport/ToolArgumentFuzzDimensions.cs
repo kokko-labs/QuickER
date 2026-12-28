@@ -7,12 +7,12 @@ namespace QuickER.Tests.TestSupport;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ケースは、<see cref="ToolArgumentFuzz.Generate"/> が作った崩したケース 1 件。観測は 3 つのテスト
-/// （MCP の ER 図操作・内蔵チャット・MCP のコード生成）がケースを数える位置（<c>caseCount++</c> の隣）で、ケースが持つ
+/// ケースは、<see cref="ToolArgumentFuzz.Generate"/> が作った崩したケース 1 件。観測は 5 つの入口のテスト
+/// （MCP の ER 図操作・内蔵チャット・MCP のコード生成・モック生成の会話・モックプロジェクトの提出）がケースを数える位置（<c>caseCount++</c> の隣）で、ケースが持つ
 /// 崩し方・型・必須・深さを読むだけ（ケースの ID・並び・数は変えない）。
 /// </para>
 /// <para>
-/// 範囲は入口（<see cref="McpScope"/>・<see cref="ChatScope"/>・<see cref="CodegenScope"/>）。種を持たないので、網羅しない組は
+/// 範囲は入口（<see cref="Scopes"/>）。種を持たないので、網羅しない組は
 /// 毎回照合する。
 /// </para>
 /// </remarks>
@@ -26,6 +26,16 @@ internal static class ToolArgumentFuzzDimensions
 
     /// <summary>MCP のコード生成ツールの範囲</summary>
     public const string CodegenScope = "codegen";
+
+    /// <summary>モック生成の会話のツールの範囲</summary>
+    public const string MockDesignScope = "mock-design";
+
+    /// <summary>モックプロジェクトの生成の提出のツールの範囲</summary>
+    public const string MockEmitScope = "mock-emit";
+
+    /// <summary>範囲の全部（ツールの定義の持ち主の宣言と照合する）</summary>
+    public static IReadOnlyList<string> Scopes { get; } =
+    [McpScope, ChatScope, CodegenScope, MockDesignScope, MockEmitScope];
 
     /// <summary>崩し方</summary>
     public const string Breakage = "Breakage";
@@ -100,7 +110,7 @@ internal static class ToolArgumentFuzzDimensions
             isValid: IsValid
         );
 
-    /// <summary>どのツールも宣言していない型（3 つの入口に共通）</summary>
+    /// <summary>どのツールも宣言していない型（どの入口にも共通）</summary>
     private static readonly string[] UndeclaredTypes = ["number", "integer", Untyped];
 
     /// <summary>網羅しない組の一覧（範囲は入口）</summary>
@@ -108,8 +118,10 @@ internal static class ToolArgumentFuzzDimensions
         CoverageGap.Set(
             EngineIds.DiagramEdit,
             [
-                .. new[] { McpScope, ChatScope, CodegenScope }.SelectMany(UndeclaredTypeGaps),
+                .. Scopes.SelectMany(UndeclaredTypeGaps),
                 .. ScopeGaps(),
+                .. MockDesignGaps(),
+                .. MockEmitGaps(),
             ]
         );
 
@@ -118,7 +130,7 @@ internal static class ToolArgumentFuzzDimensions
         new(
             EngineIds.DiagramEdit,
             "ToolArgument",
-            "ツールの引数の形の総当たり（MCP・内蔵チャット・コード生成）",
+            "ツールの引数の形の総当たり（MCP・内蔵チャット・コード生成・モック生成の会話と提出）",
             Table,
             0,
             [
@@ -130,6 +142,8 @@ internal static class ToolArgumentFuzzDimensions
                 "tests/QuickER.Tests/Mcp.Tools/ToolArgumentShapeFuzzTests.cs",
                 "tests/QuickER.Tests/AI.Chat/ChatToolArgumentShapeFuzzTests.cs",
                 "tests/QuickER.Tests/Cli/CodeGenToolArgumentShapeFuzzTests.cs",
+                "tests/QuickER.Tests/AI.Mock/Folder/MockToolArgumentShapeFuzzTests.cs",
+                "tests/QuickER.Tests/AI.Mock/MockEmitToolArgumentShapeFuzzTests.cs",
             ],
             [
                 "src/QuickER.Mcp/ToolArgumentShape.cs",
@@ -139,6 +153,10 @@ internal static class ToolArgumentFuzzDimensions
                 "src/QuickER.Mcp.Tools",
                 "src/QuickER.AI.Chat/ErDiagramHostChatAdapter.cs",
                 "src/QuickER.Cli/CodeGenToolSet.cs",
+                "src/QuickER.AI.Mock/MockFolderDesignTools.cs",
+                "src/QuickER.AI.Mock/MockFolderDesignSession.cs",
+                "src/QuickER.AI.Mock/MockProjectEmitTools.cs",
+                "src/QuickER.AI.Mock/ApiKeyMockProjectAgent.cs",
             ]
         );
 
@@ -325,6 +343,159 @@ internal static class ToolArgumentFuzzDimensions
             Position,
             (type, position) =>
                 position != ToolArgumentFuzz.Positions.NotApplicable || type is "array" or "object"
+        );
+    }
+
+    /// <summary>辞書の値・配列の要素の崩し方か</summary>
+    private static bool IsContainerBreakage(string breakage) =>
+        breakage
+            is ToolArgumentFuzz.Breakages.Element
+                or ToolArgumentFuzz.Breakages.ElementAfterOk
+                or ToolArgumentFuzz.Breakages.DictionaryValue;
+
+    /// <summary>モック生成の会話のツールの網羅しない組（引数は文字列と、省略できるオブジェクトの配列だけ）</summary>
+    private static IEnumerable<CoverageGapEntry> MockDesignGaps()
+    {
+        const string schema =
+            "モック生成の会話のツール（save_screen・remove_screen・save_stylesheet・get_screen）の引数は、文字列と、省略できるオブジェクトの配列（transitions・entities。要素の中は文字列だけ）で、真偽・オブジェクト・辞書を持たない（ツールのスキーマの事実で、エンジンを直しても作れない）";
+        const string dictionary = ToolArgumentFuzz.Breakages.DictionaryValue;
+
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            Breakage,
+            ArgumentType,
+            (breakage, type) =>
+                type is "boolean" or "object"
+                || (breakage == ToolArgumentFuzz.Breakages.Missing && type == "array")
+        );
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            Breakage,
+            Required,
+            (breakage, required) =>
+                breakage == dictionary || (required == "Yes" && IsContainerBreakage(breakage))
+        );
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            Breakage,
+            Nesting,
+            (breakage, nesting) =>
+                breakage == dictionary
+                || (nesting == "InArrayElement" && IsContainerBreakage(breakage))
+        );
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            Breakage,
+            Position,
+            (breakage, _) => breakage == dictionary
+        );
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            ArgumentType,
+            Required,
+            (type, required) =>
+                type is "boolean" or "object" || (type == "array" && required == "Yes")
+        );
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            ArgumentType,
+            Nesting,
+            (type, nesting) =>
+                type is "boolean" or "object" || (type == "array" && nesting == "InArrayElement")
+        );
+        yield return AcceptedGap(
+            MockDesignScope,
+            schema,
+            ArgumentType,
+            Position,
+            (type, _) => type is "boolean" or "object"
+        );
+    }
+
+    /// <summary>モックプロジェクトの生成の提出のツールの網羅しない組（引数は必須の文字列 2 つだけ）</summary>
+    private static IEnumerable<CoverageGapEntry> MockEmitGaps()
+    {
+        const string schema =
+            "モックプロジェクトの生成の提出のツール（emit_file）の引数は必須の文字列 2 つ（path・content）だけで、省略できる引数もほかの型も容器も持たない（ツールのスキーマの事実で、エンジンを直しても作れない）";
+        var other = new[] { "boolean", "array", "object" };
+
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Breakage,
+            ArgumentType,
+            (_, type) => other.Contains(type)
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Breakage,
+            Required,
+            (breakage, required) => required == "No" || IsContainerBreakage(breakage)
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Breakage,
+            Nesting,
+            (breakage, nesting) => nesting == "InArrayElement" || IsContainerBreakage(breakage)
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Breakage,
+            Position,
+            (_, position) => position != ToolArgumentFuzz.Positions.NotApplicable
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            ArgumentType,
+            Required,
+            (type, required) => required == "No" || other.Contains(type)
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            ArgumentType,
+            Nesting,
+            (type, nesting) => nesting == "InArrayElement" || other.Contains(type)
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            ArgumentType,
+            Position,
+            (type, position) =>
+                position != ToolArgumentFuzz.Positions.NotApplicable || other.Contains(type)
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Required,
+            Nesting,
+            (required, nesting) => required == "No" || nesting == "InArrayElement"
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Required,
+            Position,
+            (required, position) =>
+                required == "No" || position != ToolArgumentFuzz.Positions.NotApplicable
+        );
+        yield return AcceptedGap(
+            MockEmitScope,
+            schema,
+            Nesting,
+            Position,
+            (_, position) => position != ToolArgumentFuzz.Positions.NotApplicable
         );
     }
 

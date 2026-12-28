@@ -79,8 +79,8 @@ public class ErChatProfileTests
             .Equal(definitions.Select(definition => definition.Name));
     }
 
-    /// <summary>モックフォルダ生成プロファイルが 4 つのフォルダツールを持つことを検証する</summary>
-    [Fact(DisplayName = "モックフォルダ生成プロファイルは save_screen 等の 4 ツールを持つ")]
+    /// <summary>モックフォルダ生成プロファイルがフォルダツールの全部を持つことを検証する</summary>
+    [Fact(DisplayName = "モックフォルダ生成プロファイルは save_screen 等の 5 ツールを持つ")]
     public void FolderMockDesign_HasFolderTools()
     {
         MockDesignProfile
@@ -90,7 +90,8 @@ public class ErChatProfileTests
                 MockFolderDesignTools.SaveScreenToolName,
                 MockFolderDesignTools.RemoveScreenToolName,
                 MockFolderDesignTools.SaveStylesheetToolName,
-                MockFolderDesignTools.GetScreenToolName
+                MockFolderDesignTools.GetScreenToolName,
+                MockFolderDesignTools.GetStylesheetToolName
             );
     }
 }

@@ -13,14 +13,31 @@ namespace QuickER.AI.Mock;
 internal static class MockScreenLinks
 {
     /// <summary>
-    /// <c>href="*.html"</c>（任意の <c>#フラグメント</c> 付き）を捕捉する正規表現。
-    /// 群 1＝引用符・群 2＝リンク先・群 3＝フラグメント（<c>#</c> を含む・無ければ空）。
+    /// <c>href="*.html"</c>（任意の <c>?問い合わせ</c> と <c>#フラグメント</c> 付き）を捕捉する正規表現。
+    /// 群 1＝引用符・群 2＝リンク先・群 3＝問い合わせとフラグメント（無ければ空）・群 4＝スクリプトで値を継ぎ足す <c>+</c>。
     /// 閉じの引用符は開きと同じものに限る（<c>href="X.html'</c> のような食い違いはリンクとして扱わない）
     /// </summary>
+    /// <remarks>スクリプトの中の <c>location.href = "X.html"</c> も同じ綴りなので、これで捕捉する。</remarks>
     internal static readonly Regex RelativeScreenLink = new(
-        "href\\s*=\\s*([\"'])([^\"']+?\\.html)(#[^\"']*)?\\1",
+        "href\\s*=\\s*([\"'])([^\"'?#]+?\\.html)((?:\\?[^\"'#]*)?(?:#[^\"']*)?)\\1(\\s*\\+)?",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant
     );
+
+    /// <summary>
+    /// <see cref="RelativeScreenLink"/> の一致が、単一 HTML で画面へ移れる（<c>#画面ID</c> へ書き換えられる）リンクか
+    /// </summary>
+    /// <remarks>
+    /// 値を継ぎ足す形（<c>location.href = "X.html?id=" + id</c>）は、書き換えると継ぎ足した値まで画面 ID の一部になり、
+    /// 無い画面を指すので移れない。
+    /// </remarks>
+    /// <param name="link">一致</param>
+    /// <param name="fileName">リンク先の画面ファイル名（移れるとき）</param>
+    internal static bool IsMovable(Match link, out string fileName)
+    {
+        fileName = string.Empty;
+
+        return !link.Groups[4].Success && TryGetScreenFile(link.Groups[2].Value, out fileName);
+    }
 
     /// <summary>
     /// リンク先（<see cref="RelativeScreenLink"/> の群 2）から画面ファイル名を取り出す。

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using AwesomeAssertions;
 using QuickER.AI.Mock;
 using QuickER.Model;
@@ -270,6 +271,81 @@ internal static partial class MockFolderRows
                     result.Should().Contain("OrderList.html");
                 }
             ),
+            .. new (string Id, string? Css, bool Exists)[]
+            {
+                ("exists", "body{color:#111}\r\n.a{}\r\n", true),
+                ("missing", null, false),
+                ("blank", " \n", false),
+            }.Select(c =>
+                Row(
+                    $"session-tool-get-stylesheet-{c.Id}",
+                    $"get_stylesheet は共有 CSS（{c.Id}）を、あれば全文そのまま返し、無いか空白だけなら作るツールを成功の結果で案内する",
+                    MockFolderEntry.SessionTool,
+                    MockFolderOutcome.Succeeds,
+                    h =>
+                    {
+                        Start(h);
+
+                        if (c.Css is not null)
+                        {
+                            h.PlaceUserFile(MockManifest.StylesheetFileName, c.Css);
+                        }
+
+                        var (result, success) = h.Execute(
+                            MockFolderDesignTools.GetStylesheetToolName,
+                            "{}"
+                        );
+
+                        success.Should().BeTrue();
+
+                        if (c.Exists)
+                        {
+                            result.Should().Be(c.Css);
+                        }
+                        else
+                        {
+                            result.Should().Contain(MockFolderDesignTools.SaveStylesheetToolName);
+                        }
+                    }
+                )
+            ),
+            Row(
+                "session-tool-changes-outside-store-lock",
+                "保存と削除の通知の受け手がほかのスレッドの変更を待っても、変更は進む（通知はストアのロックの外で出す）",
+                MockFolderEntry.SessionTool,
+                MockFolderOutcome.Succeeds,
+                h =>
+                {
+                    Start(h);
+                    var changes = new List<Task>();
+
+                    // 画面のスレッドが設計書を記録する形。ロックの中で通知すると、受け手が待つ変更はこの通知が戻るまで進まない
+                    void ChangeElsewhere() =>
+                        changes.Add(
+                            Interrupt(() => h.Store.RecordDesignDoc($"hash{changes.Count}"))
+                        );
+
+                    h.Session.ScreenSaved += (_, _) => ChangeElsewhere();
+                    h.Session.ScreenRemoved += (_, _) => ChangeElsewhere();
+                    h.Session.StylesheetSaved += (_, _) => ChangeElsewhere();
+                    var endedInside = new List<bool>();
+
+                    foreach (
+                        var (tool, arguments) in new[]
+                        {
+                            (SaveScreenTool, SaveScreenArgs("A.html", "A", ScreenHtml("A"))),
+                            (MockFolderDesignTools.SaveStylesheetToolName, "{\"css\":\"a{}\"}"),
+                            (MockFolderDesignTools.RemoveScreenToolName, "{\"file\":\"A.html\"}"),
+                        }
+                    )
+                    {
+                        h.Execute(tool, arguments).Success.Should().BeTrue();
+                        endedInside.Add(changes[^1].IsCompletedSuccessfully);
+                    }
+
+                    endedInside.Should().Equal(true, true, true);
+                }
+            ),
             Row(
                 "session-tool-unknown-tool-fails",
                 "知らないツールは、その名前を含む失敗の結果になる",
@@ -311,7 +387,7 @@ internal static partial class MockFolderRows
             ),
             Row(
                 "session-tool-save-screen-write-failure-fails-without-notification",
-                "mock.json へ書けない save_screen は、フォルダの読み書きの失敗の結果を返し、ScreenSaved を出さず、メモリを変えない（失敗で残る一時の食い違い：宣言の無い HTML の OrderList.html）",
+                "mock.json へ書けない save_screen は、フォルダの読み書きの失敗の結果を返し、ScreenSaved を出さず、メモリを変えず、書いた HTML を残さない",
                 MockFolderEntry.SessionTool,
                 MockFolderOutcome.IoFailure,
                 h =>
@@ -713,6 +789,86 @@ internal static partial class MockFolderRows
                     var reopened = h.Reopen();
                     reopened.SourceSchema.Should().Contain("Orders");
                     reopened.SourceSchema.Should().NotContain("旧スキーマ");
+                }
+            ),
+            RowAsync(
+                "session-start-resume-without-recorded-schema-omits-changed-note",
+                "元のスキーマの記録が無いモック（一度もターンが成功していない）の再開は、スキーマの変更の注記を出さず、成功したターンで今のスキーマを記録する",
+                MockFolderEntry.SessionStart,
+                MockFolderOutcome.Succeeds,
+                async h =>
+                {
+                    Start(h, "");
+
+                    await h.StartResumeAsync(Diagram("Orders"));
+
+                    h.Engine.SentPrompts.Single()
+                        .Should()
+                        .NotContain(MockStrings.Mock_ResumePromptSchemaChangedNote);
+                    h.Reopen().SourceSchema.Should().Contain("Orders");
+                }
+            ),
+            .. new[] { true, false }.Select(exists =>
+                RowAsync(
+                    $"session-start-resume-stylesheet-{(exists ? "exists" : "missing")}-is-told",
+                    $"共有 CSS が{(exists ? "ある" : "無い")}モックの再開のプロンプトは、そのとおりに伝える",
+                    MockFolderEntry.SessionStart,
+                    MockFolderOutcome.Succeeds,
+                    async h =>
+                    {
+                        Start(h, "# schema");
+
+                        if (exists)
+                        {
+                            h.SaveStylesheet("body{color:#111}", "CSS");
+                        }
+
+                        await h.StartResumeAsync(Diagram("Orders"));
+
+                        var prompt = h.Engine.SentPrompts.Single();
+                        prompt
+                            .Contains(MockStrings.Mock_ResumePromptStylesheetExistsNote)
+                            .Should()
+                            .Be(exists);
+                        prompt
+                            .Contains(MockStrings.Mock_ResumePromptNoStylesheet)
+                            .Should()
+                            .Be(!exists);
+                    }
+                )
+            ),
+            Row(
+                "session-tool-save-screen-other-case-omitting-transitions-warns",
+                "大文字小文字だけ違う名前で画面を保存し直して transitions を省いたときも、消えた遷移を警告で知らせる",
+                MockFolderEntry.SessionTool,
+                MockFolderOutcome.Succeeds,
+                h =>
+                {
+                    Start(h);
+                    h.SaveScreen(
+                        "A.html",
+                        "A",
+                        "",
+                        ScreenHtml("<a href=\"B.html\">B</a>"),
+                        [new MockTransition { To = "B.html", Trigger = "開く" }],
+                        "準備"
+                    );
+
+                    var (result, success) = h.Execute(
+                        SaveScreenTool,
+                        JsonSerializer.Serialize(
+                            new
+                            {
+                                file = "a.html",
+                                name = "A",
+                                html = ScreenHtml("<h1>A</h1>"),
+                            }
+                        )
+                    );
+
+                    success.Should().BeTrue(result);
+                    result.Should().Contain("transitions argument was omitted");
+                    h.Store.Manifest.Transitions.Should().BeEmpty();
                 }
             ),
             RowAsync(

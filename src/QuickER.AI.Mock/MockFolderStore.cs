@@ -17,6 +17,18 @@ namespace QuickER.AI.Mock;
 /// <c>mock.json</c> の書き込みが成功してから保持中のマニフェストへ反映する（書き込みに失敗した変更が
 /// メモリだけに残って次の保存へ紛れ込まないため）。時刻は <see cref="Func{DateTimeOffset}"/> をコンストラクタ注入して
 /// テスト可能にしている（改訂履歴のタイムスタンプに用いる）。
+/// <para>
+/// 変更する手はどれも <see cref="_gate"/> を持って直列に流す（AI のツールの保存と、画面のスレッドの設計書の記録が重なると、
+/// 後から書いた側が先の変更を消すため）。ロックの中で行うのはファイルの読み書きと時計の読み取りだけで、通知はセッションが
+/// ロックの外で発火する。画面の HTML と共有 CSS の読み取り（<see cref="GetScreenHtml"/>・<see cref="GetStylesheet"/>）も
+/// 同じロックを通す（開いている間に別のスレッドが消す・置き換えると、どちらかが共有違反で失敗する）。
+/// <see cref="Manifest"/> はメモリの写しを返すだけなので待たない。
+/// </para>
+/// <para>
+/// 利用者が置いた同名のファイルは上書きしない。QuickER の物かどうかは、画面の HTML は <c>mock.json</c> の画面の一覧、
+/// 共有 CSS は <see cref="MockManifest.StylesheetWritten"/> で決め、まだ QuickER の物でない名前へは置き換えない書き込みで作る
+/// （<see cref="WriteFirst"/>）。
+/// </para>
 /// </remarks>
 public sealed class MockFolderStore
 {
@@ -29,19 +41,38 @@ public sealed class MockFolderStore
     /// <summary>現在時刻の供給元（改訂履歴用・テスト差し替え可能）</summary>
     private readonly Func<DateTimeOffset> _clock;
 
+    /// <summary>変更する手を直列にするロック</summary>
+    private readonly Lock _gate = new();
+
     /// <summary>
-    /// 確定済みのマニフェスト（<c>mock.json</c> へ書き込めた内容）。確定後はその場で書き換えず、
+    /// 確定済みの状態（<c>mock.json</c> へ書き込めた内容）。確定後はその場で書き換えず、
     /// 変更は複製へ適用してから <see cref="Commit"/> で差し替える
     /// </summary>
-    private MockManifest _manifest;
+    private volatile Confirmed _confirmed;
 
-    /// <summary>読み取り用の複製（次の確定まで使い回す。確定のたびに破棄する）</summary>
-    private MockManifest? _snapshot;
+    /// <summary>確定済みのマニフェストと、その読み取り用の複製（最初に読まれたときに 1 回だけ作る）</summary>
+    /// <remarks>2 つを 1 つの参照で差し替えるので、確定と重なった読み取りが古い複製を残すことが無い。</remarks>
+    private sealed class Confirmed(MockManifest manifest)
+    {
+        private readonly Lazy<MockManifest> _snapshot = new(() => CloneManifest(manifest));
+
+        /// <summary>確定済みのマニフェスト</summary>
+        public MockManifest Manifest => manifest;
+
+        /// <summary>読み取り用の複製</summary>
+        public MockManifest Snapshot => _snapshot.Value;
+    }
+
+    /// <summary>
+    /// 最初の書き込み（<see cref="WriteFirst"/>）がファイルを書いてから <c>mock.json</c> を書くまでの間に呼ぶ処理
+    /// （テストが、その間のほかの書き手を再現するため。null なら何もしない）
+    /// </summary>
+    internal Action? BeforeFirstWriteCommit { get; set; }
 
     private MockFolderStore(string folder, MockManifest manifest, Func<DateTimeOffset> clock)
     {
         _folder = folder;
-        _manifest = manifest;
+        _confirmed = new Confirmed(manifest);
         _clock = clock;
     }
 
@@ -55,7 +86,7 @@ public sealed class MockFolderStore
     /// 書き換えても内部状態と <c>mock.json</c> には影響しないが、同じインスタンスを受け取った
     /// 他の読み手にはその書き換えが見える。
     /// </remarks>
-    public MockManifest Manifest => _snapshot ??= CloneManifest(_manifest);
+    public MockManifest Manifest => _confirmed.Snapshot;
 
     /// <summary>指定フォルダがモックフォルダ（<c>mock.json</c> を持つ）かどうかを返す</summary>
     public static bool IsMockFolder(string folder) =>
@@ -107,6 +138,7 @@ public sealed class MockFolderStore
             Version = MockManifest.CurrentVersion,
             Title = title ?? string.Empty,
             SourceSchema = sourceSchema ?? string.Empty,
+            StylesheetWritten = false,
         };
 
         beforeManifestWrite?.Invoke();
@@ -248,6 +280,12 @@ public sealed class MockFolderStore
             }
         }
 
+        // 記録の無い mock.json（この記録を持たない版が作った物）では、開いた時点である共有 CSS をモックの物とみなす。
+        // 断ると、共有 CSS を直せなくなる
+        manifest.StylesheetWritten ??= File.Exists(
+            Path.Combine(folder, MockManifest.StylesheetFileName)
+        );
+
         return new MockFolderStore(folder, manifest, clock ?? (() => DateTimeOffset.Now));
     }
 
@@ -259,8 +297,10 @@ public sealed class MockFolderStore
     /// そのまま AI へ返る機械向けメッセージであり、UI 表示文言ではないため（言語方針＝機械向け診断は英語固定）。
     /// </remarks>
     /// <param name="file">画面ファイル名（フォルダ直下・<c>.html</c>・パス区切りや <c>".."</c> 不可）</param>
-    /// <param name="name">画面の表示名</param>
-    /// <param name="description">画面の役割説明</param>
+    /// <param name="name">画面の表示名（空は拒否）</param>
+    /// <param name="description">
+    /// 画面の役割説明。<c>null</c>＝既存の説明を維持（新しい画面は空）・空文字＝消去
+    /// </param>
     /// <param name="html">画面 HTML 全体（空・<c>&lt;html</c> を含まない場合は拒否）</param>
     /// <param name="transitions">この画面を起点とする遷移（既存の同起点遷移を差し替える）</param>
     /// <param name="revisionNote">改訂メモ</param>
@@ -269,10 +309,12 @@ public sealed class MockFolderStore
     /// 非空＝正規化して全置換（transitions の毎回全置換とは意図的に非対称。付け忘れで宣言が剝がれるのを防ぐ）
     /// </param>
     /// <returns>機械検証の警告一覧（保存は拒否しない）</returns>
+    /// <exception cref="ArgumentException">引数の値を断る（ファイル名・表示名・HTML）</exception>
+    /// <exception cref="InvalidOperationException">一覧に無い同名のファイルが、保存する内容と違う（利用者の物を上書きしない）</exception>
     public IReadOnlyList<string> SaveScreen(
         string file,
         string name,
-        string description,
+        string? description,
         string html,
         IReadOnlyList<MockTransition> transitions,
         string revisionNote,
@@ -280,6 +322,14 @@ public sealed class MockFolderStore
     )
     {
         ValidateScreenFileName(file);
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException(
+                "name is empty. Provide the display name of the screen.",
+                nameof(name)
+            );
+        }
 
         if (string.IsNullOrWhiteSpace(html))
         {
@@ -299,8 +349,67 @@ public sealed class MockFolderStore
 
         var normalizedTransitions = transitions ?? Array.Empty<MockTransition>();
 
+        MockManifest saved;
+
+        lock (_gate)
+        {
+            saved = SaveScreenCore(
+                file,
+                name,
+                description,
+                html,
+                normalizedTransitions,
+                revisionNote,
+                entities
+            );
+        }
+
+        // 検証は警告を作るだけなので、ロックの外で行う（ほかの画面は 1 つずつロックを取って読む）。
+        // 他の画面が宣言した遷移の To も「予告済み」のリンク先として渡す（保存後のマニフェスト＝
+        // いま保存した画面自身の遷移を含む）。既知の画面の集合へは混ぜない＝「宣言と実装の乖離」の
+        // 検査は実在する画面だけを見る
+        return
+        [
+            .. MockContentValidator.ValidateScreen(
+                file,
+                html,
+                normalizedTransitions,
+                CollectKnownScreenFiles(saved),
+                saved.Transitions.Select(t => t.To).ToList()
+            ),
+            .. MockContentValidator.DetectScriptNameCollisions(
+                file,
+                saved.Screens.Select(screen => (screen.File, ReadForValidation(screen.File)))
+            ),
+        ];
+    }
+
+    /// <summary>検証のために画面 HTML を読む（無い・読めないなら空＝保存は済んでいるので、警告を作れないだけで失敗にしない）</summary>
+    private string ReadForValidation(string file)
+    {
+        try
+        {
+            return GetScreenHtml(file) ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary><see cref="SaveScreen"/> の本体（引数の検査の後・ロックの中）。確定したマニフェストを返す</summary>
+    private MockManifest SaveScreenCore(
+        string file,
+        string name,
+        string? description,
+        string html,
+        IReadOnlyList<MockTransition> transitions,
+        string revisionNote,
+        IReadOnlyList<MockScreenEntity>? entities
+    )
+    {
         // 変更は複製へ適用し、ファイルの書き込みが成功してから確定する
-        var next = CloneManifest(_manifest);
+        var next = CloneManifest(_confirmed.Manifest);
 
         // 画面を upsert（ファイル名一致・大文字小文字無視）
         var existing = next.Screens.FirstOrDefault(s =>
@@ -312,7 +421,7 @@ public sealed class MockFolderStore
             var added = new MockScreen
             {
                 File = file,
-                Name = name ?? string.Empty,
+                Name = name,
                 Description = description ?? string.Empty,
             };
             // 新規画面は entities 省略（null）なら宣言なし・指定ありなら正規化して設定する
@@ -322,8 +431,9 @@ public sealed class MockFolderStore
         else
         {
             existing.File = file;
-            existing.Name = name ?? string.Empty;
-            existing.Description = description ?? string.Empty;
+            existing.Name = name;
+            // null=既存維持・空文字=消去（entities と同じ。付け忘れで説明が消えるのを防ぐ）
+            existing.Description = description ?? existing.Description;
             // upsert 意味論: null=既存維持・空=消去・非空=正規化して全置換
             existing.Entities = ResolveEntities(existing.Entities, entities);
         }
@@ -333,7 +443,7 @@ public sealed class MockFolderStore
             string.Equals(t.From, file, StringComparison.OrdinalIgnoreCase)
         );
         next.Transitions.AddRange(
-            normalizedTransitions.Select(t => new MockTransition
+            transitions.Select(t => new MockTransition
             {
                 From = string.IsNullOrWhiteSpace(t.From) ? file : t.From,
                 To = t.To,
@@ -347,28 +457,24 @@ public sealed class MockFolderStore
         );
 
         // HTML→mock.json の順に書き出す。HTML だけ書けて mock.json で失敗した場合、mock.json と
-        // メモリは変更前のまま一致する。ディスクに残るのは、新しい画面なら宣言の無い HTML、
-        // 既存の画面なら「HTML は新しい内容・名前・遷移・改訂は前のまま」の食い違いで、どちらも
-        // 次の save_screen で解消する
-        Directory.CreateDirectory(_folder);
-        AtomicFile.WriteAllText(Path.Combine(_folder, file), html, Utf8NoBom);
-        Commit(next);
+        // メモリは変更前のまま一致する。新しい画面なら書いた HTML を消し（WriteFirst）、既存の画面なら
+        // 「HTML は新しい内容・名前・遷移・改訂は前のまま」の食い違いが残って、次の save_screen で解消する
+        if (existing is null)
+        {
+            WriteFirst(
+                file,
+                html,
+                next,
+                $"A file named '{file}' already exists in the mock folder and is not a screen of this mock. "
+                    + "It was not overwritten because it may belong to the user. Save the screen under a different file name."
+            );
+        }
+        else
+        {
+            WriteOwned(file, html, next);
+        }
 
-        // 保存後のフォルダ状態＋マニフェスト宣言を既知集合として検証する
-        var knownScreens = CollectKnownScreenFiles();
-
-        // 他の画面が宣言した遷移の To も「予告済み」のリンク先として渡す（保存後のマニフェスト＝
-        // いま保存した画面自身の遷移を含む）。既知の画面の集合へは混ぜない＝後段の「宣言と実装の乖離」の
-        // 検査は従来どおり実在する画面だけを見る
-        var declaredTargets = _manifest.Transitions.Select(t => t.To).ToList();
-
-        return MockContentValidator.ValidateScreen(
-            file,
-            html,
-            normalizedTransitions,
-            knownScreens,
-            declaredTargets
-        );
+        return next;
     }
 
     /// <summary>
@@ -379,7 +485,16 @@ public sealed class MockFolderStore
     {
         ValidateScreenFileName(file);
 
-        var existing = _manifest.Screens.FirstOrDefault(s =>
+        lock (_gate)
+        {
+            RemoveScreenCore(file);
+        }
+    }
+
+    /// <summary><see cref="RemoveScreen"/> の本体（引数の検査の後・ロックの中）</summary>
+    private void RemoveScreenCore(string file)
+    {
+        var existing = _confirmed.Manifest.Screens.FirstOrDefault(s =>
             string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)
         );
 
@@ -399,7 +514,7 @@ public sealed class MockFolderStore
             File.Delete(path);
         }
 
-        var next = CloneManifest(_manifest);
+        var next = CloneManifest(_confirmed.Manifest);
 
         next.Screens.RemoveAll(s =>
             string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase)
@@ -416,26 +531,131 @@ public sealed class MockFolderStore
     }
 
     /// <summary>共有 CSS（<c>style.css</c>）を書き出し、改訂追記・保存する</summary>
-    /// <param name="css">CSS 全体</param>
+    /// <remarks>例外の文言は <see cref="SaveScreen"/> と同じく英語で固定する（ツールの失敗結果として AI へ返る）。</remarks>
+    /// <param name="css">CSS 全体（空・空白だけは拒否）</param>
     /// <param name="revisionNote">改訂メモ</param>
     /// <returns>機械検証の警告一覧（保存は拒否しない）</returns>
+    /// <exception cref="ArgumentException">CSS が空</exception>
+    /// <exception cref="InvalidOperationException">QuickER が書いていない <c>style.css</c> が、保存する内容と違う（利用者の物を上書きしない）</exception>
     public IReadOnlyList<string> SaveStylesheet(string css, string revisionNote)
     {
+        if (string.IsNullOrWhiteSpace(css))
+        {
+            throw new ArgumentException(
+                "css is empty. Provide the entire CSS content.",
+                nameof(css)
+            );
+        }
+
+        lock (_gate)
+        {
+            var next = CloneManifest(_confirmed.Manifest);
+            AppendRevision(
+                next,
+                string.IsNullOrWhiteSpace(revisionNote) ? "Saved shared stylesheet." : revisionNote
+            );
+
+            // CSS→mock.json の順。最初の保存が mock.json で失敗したら書いた CSS を消し（WriteFirst）、
+            // 2 回目からは新しい CSS が残って、次の save_stylesheet で解消する
+            if (next.StylesheetWritten == true)
+            {
+                WriteOwned(MockManifest.StylesheetFileName, css, next);
+            }
+            else
+            {
+                next.StylesheetWritten = true;
+                WriteFirst(
+                    MockManifest.StylesheetFileName,
+                    css,
+                    next,
+                    $"'{MockManifest.StylesheetFileName}' already exists in the mock folder but was not saved by this tool. "
+                        + "It was not overwritten because it may belong to the user. "
+                        + $"Read it with {MockFolderDesignTools.GetStylesheetToolName}; to replace it, the user has to move or rename the file first."
+                );
+            }
+        }
+
+        return MockContentValidator.ValidateStylesheet(css);
+    }
+
+    /// <summary>既に QuickER の物のファイルを書き換え、変更を確定する（ロックの中で呼ぶ）</summary>
+    private void WriteOwned(string fileName, string content, MockManifest next)
+    {
         Directory.CreateDirectory(_folder);
-        AtomicFile.WriteAllText(
-            Path.Combine(_folder, MockManifest.StylesheetFileName),
-            css ?? string.Empty,
-            Utf8NoBom
-        );
-
-        var next = CloneManifest(_manifest);
-        AppendRevision(
-            next,
-            string.IsNullOrWhiteSpace(revisionNote) ? "Saved shared stylesheet." : revisionNote
-        );
+        AtomicFile.WriteAllText(Path.Combine(_folder, fileName), content, Utf8NoBom);
         Commit(next);
+    }
 
-        return MockContentValidator.ValidateStylesheet(css ?? string.Empty);
+    /// <summary>
+    /// まだ QuickER の物でない名前のファイルを、置き換えずに作って変更を確定する（ロックの中で呼ぶ）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 先に有無を見て分けず、置き換えない書き込みの失敗で見分ける（見てから書くまでの間に利用者が置いた物も上書きしない）。
+    /// 同名のファイルの中身が書く内容と同じなら、失う物が無いので書かずに通す。
+    /// </para>
+    /// <para>
+    /// <c>mock.json</c> で失敗したら、作ったファイルを消す（残すと、次の保存が自分の残り物を利用者の物と見て断る）。
+    /// 消すのは、この呼び出しが作り、中身が書いたままのときだけ。
+    /// </para>
+    /// </remarks>
+    /// <param name="fileName">フォルダ直下のファイル名</param>
+    /// <param name="content">書く内容</param>
+    /// <param name="next">確定する変更</param>
+    /// <param name="refusal">利用者の物があったときの例外の文言（英語）</param>
+    private void WriteFirst(string fileName, string content, MockManifest next, string refusal)
+    {
+        var path = Path.Combine(_folder, fileName);
+        var created = false;
+        Directory.CreateDirectory(_folder);
+
+        try
+        {
+            AtomicFile.CreateText(path, content, Utf8NoBom);
+            created = true;
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            if (!HasContent(path, content))
+            {
+                throw new InvalidOperationException(refusal);
+            }
+        }
+
+        try
+        {
+            BeforeFirstWriteCommit?.Invoke();
+            Commit(next);
+        }
+        catch
+        {
+            if (created)
+            {
+                DeleteIfUnchanged(path, content);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>ファイルの中身が、この内容を書いたときのバイト列と同じか</summary>
+    private static bool HasContent(string path, string content) =>
+        AtomicFile.ReadAllBytes(path).AsSpan().SequenceEqual(Utf8NoBom.GetBytes(content));
+
+    /// <summary>中身が書いたままのときだけ消す（消せなくても、元の失敗を隠さない）</summary>
+    private static void DeleteIfUnchanged(string path, string content)
+    {
+        try
+        {
+            if (HasContent(path, content))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 残っても、同じ内容の保存は通る。違う内容の保存は利用者の物と見て断る（上書きしない側）
+        }
     }
 
     /// <summary>画面 HTML を読む（未存在なら null）</summary>
@@ -446,7 +666,10 @@ public sealed class MockFolderStore
 
         var path = Path.Combine(_folder, file);
 
-        return File.Exists(path) ? File.ReadAllText(path) : null;
+        lock (_gate)
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
     }
 
     /// <summary>共有 CSS が存在するか</summary>
@@ -458,20 +681,46 @@ public sealed class MockFolderStore
     {
         var path = Path.Combine(_folder, MockManifest.StylesheetFileName);
 
-        return File.Exists(path) ? File.ReadAllText(path) : null;
+        lock (_gate)
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
     }
+
+    /// <summary>会話で作った物（画面か共有 CSS）がフォルダにあるか</summary>
+    public bool HasSavedContent => _confirmed.Manifest.Screens.Count > 0 || HasStylesheet;
 
     /// <summary>再開時などに、スキーマスナップショットを現在図の内容へ更新して保存する</summary>
     /// <param name="schema">最新の ER スキーマ記述テキスト</param>
     public void UpdateSourceSchema(string schema)
     {
-        var next = CloneManifest(_manifest);
-        next.SourceSchema = schema ?? string.Empty;
-        Commit(next);
+        lock (_gate)
+        {
+            var next = CloneManifest(_confirmed.Manifest);
+            next.SourceSchema = schema ?? string.Empty;
+            Commit(next);
+        }
+    }
+
+    /// <summary>書いた設計書の内容のハッシュを記録する（改訂履歴には積まない）</summary>
+    /// <param name="hash">ハッシュ（<see cref="MockDesignDocFile"/> が作る）</param>
+    internal void RecordDesignDoc(string hash)
+    {
+        lock (_gate)
+        {
+            if (string.Equals(_confirmed.Manifest.DesignDocHash, hash, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            var next = CloneManifest(_confirmed.Manifest);
+            next.DesignDocHash = hash;
+            Commit(next);
+        }
     }
 
     /// <summary>フォルダ内の実 HTML ファイル ∪ マニフェスト宣言画面を既知画面集合として集める</summary>
-    private IReadOnlyCollection<string> CollectKnownScreenFiles()
+    private IReadOnlyCollection<string> CollectKnownScreenFiles(MockManifest manifest)
     {
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -483,7 +732,7 @@ public sealed class MockFolderStore
             }
         }
 
-        foreach (var screen in _manifest.Screens)
+        foreach (var screen in manifest.Screens)
         {
             if (!string.IsNullOrWhiteSpace(screen.File))
             {
@@ -636,13 +885,12 @@ public sealed class MockFolderStore
 
     /// <summary>
     /// 変更を適用した複製を <c>mock.json</c> へ書き出し、成功したときだけ保持中のマニフェストを差し替える
-    /// （書き込みが例外で終われば、保持中のマニフェストと読み取り用の複製は変更前のまま）
+    /// （書き込みが例外で終われば、保持中のマニフェストと読み取り用の複製は変更前のまま）。ロックの中で呼ぶ
     /// </summary>
     private void Commit(MockManifest next)
     {
         WriteManifest(_folder, next);
-        _manifest = next;
-        _snapshot = null;
+        _confirmed = new Confirmed(next);
     }
 
     /// <summary>マニフェストを <c>mock.json</c> へ BOM なし UTF-8 で原子的に書き出す</summary>

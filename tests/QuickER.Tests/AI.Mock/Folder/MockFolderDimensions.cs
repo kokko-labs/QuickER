@@ -43,29 +43,24 @@ internal static class MockFolderDimensions
             EngineIds.Ai,
             [
                 Accepted(
-                    MockFolderEntry.SaveStylesheet,
-                    MockFolderOutcome.Refused,
-                    "SaveStylesheet に入力を断る経路は無い（検証は警告を返すだけ。src/QuickER.AI.Mock/MockFolderStore.cs:405-422）"
-                ),
-                Accepted(
                     MockFolderEntry.UpdateSourceSchema,
                     MockFolderOutcome.Refused,
-                    "UpdateSourceSchema に入力を断る経路は無い（src/QuickER.AI.Mock/MockFolderStore.cs:449-454）"
+                    "UpdateSourceSchema に入力を断る経路は無い（src/QuickER.AI.Mock/MockFolderStore.cs）"
                 ),
                 Accepted(
                     MockFolderEntry.Normalize,
                     MockFolderOutcome.Refused,
-                    "NormalizeOperations・NormalizeEntities は断らない純関数（無効な入力は捨てて返す。src/QuickER.AI.Mock/MockFolderStore.cs:508-584）"
+                    "NormalizeOperations・NormalizeEntities は断らない純関数（無効な入力は捨てて返す。src/QuickER.AI.Mock/MockFolderStore.cs）"
                 ),
                 Accepted(
                     MockFolderEntry.Normalize,
                     MockFolderOutcome.IoFailure,
-                    "NormalizeOperations・NormalizeEntities はファイルを読み書きしない（src/QuickER.AI.Mock/MockFolderStore.cs:508-584）"
+                    "NormalizeOperations・NormalizeEntities はファイルを読み書きしない（src/QuickER.AI.Mock/MockFolderStore.cs）"
                 ),
                 Accepted(
                     MockFolderEntry.SessionFeedback,
                     MockFolderOutcome.IoFailure,
-                    "SendFeedbackAsync はエンジンへ送るだけでストアを書かない（src/QuickER.AI.Mock/MockFolderDesignSession.cs:293-302）"
+                    "SendFeedbackAsync はエンジンへ送るだけでストアを書かない（src/QuickER.AI.Mock/MockFolderDesignSession.cs）"
                 ),
             ]
         );
@@ -105,6 +100,8 @@ internal static class MockFolderDimensions
                 "tests/QuickER.Tests/AI.Mock/Folder/MockFolderDimensions.cs",
                 "tests/QuickER.Tests/AI.Mock/Folder/MockFolderHarness.cs",
                 "tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.cs",
+                "tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Omissions.cs",
+                "tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Ownership.cs",
                 "tests/QuickER.Tests/AI.Mock/Folder/MockFolderRows.Session.cs",
                 "tests/QuickER.Tests/AI.Mock/Folder/MockFolderScenario.cs",
                 "tests/QuickER.Tests/AI.Mock/Folder/MockFolderTests.cs",

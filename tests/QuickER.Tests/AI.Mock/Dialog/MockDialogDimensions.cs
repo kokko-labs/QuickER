@@ -107,13 +107,18 @@ internal static class MockDialogDimensions
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Backend.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Connection.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Conversation.cs",
+                "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.DesignDoc.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Folder.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Generate.cs",
+                "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Knowledge.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Screen.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.Shutdown.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogRows.StateGaps.cs",
                 "tests/QuickER.Tests/AI.Mock/Dialog/MockDialogTests.cs",
             ],
-            ["src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs"]
+            [
+                "src/QuickER.AI.Mock/MockGenerationDialogViewModel.cs",
+                "src/QuickER.AI.Mock/MockDesignDocFile.cs",
+            ]
         );
 }

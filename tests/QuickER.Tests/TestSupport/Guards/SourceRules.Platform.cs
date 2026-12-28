@@ -315,8 +315,8 @@ internal static partial class SourceRules
                 new(
                     "src/QuickER.AI.Mock/MockFolderStore.cs",
                     "File.Delete",
-                    1,
-                    "remove_screen が、ツールの名指しした画面の HTML をモックフォルダから消す（名前は ValidateScreenFileName を通る）"
+                    2,
+                    "remove_screen が、ツールの名指しした画面の HTML をモックフォルダから消す（名前は ValidateScreenFileName を通る）。もう 1 つは、mock.json に書けなかった最初の保存が、自分の作ったファイルを中身が同じときだけ消す"
                 ),
                 new(
                     "src/QuickER.AI.Mock/MockProjectFiles.cs",

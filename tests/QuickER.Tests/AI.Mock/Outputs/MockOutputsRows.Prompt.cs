@@ -52,10 +52,14 @@ internal static partial class MockOutputsRows
             },
         };
 
-    private static string ResumeJa(MockManifest manifest, bool schemaChanged) =>
+    private static string ResumeJa(
+        MockManifest manifest,
+        bool schemaChanged,
+        bool hasStylesheet = false
+    ) =>
         WithUiCulture(
             "ja",
-            () => MockResumePrompt.Build("# 現在スキーマ", manifest, schemaChanged)
+            () => MockResumePrompt.Build("# 現在スキーマ", manifest, schemaChanged, hasStylesheet)
         );
 
     /// <summary>再開のプロンプトとスキーマの変更の判定</summary>
@@ -111,6 +115,18 @@ internal static partial class MockOutputsRows
                             .Should()
                             .Be(changed);
                     }
+                )
+            ),
+            .. new[] { true, false }.Select(exists =>
+                Row(
+                    $"resume-stylesheet-{(exists ? "exists" : "missing")}",
+                    $"共有 CSS が{(exists ? "あれば、直す前に読むツールを案内する" : "無ければ、まだ無いことと作るツールを伝える（読むツールは案内しない）")}",
+                    [(MockOutputSut.ResumePrompt, "resume-stylesheet")],
+                    _ =>
+                        ResumeJa(SampleManifest(), schemaChanged: false, hasStylesheet: exists)
+                            .Contains("get_stylesheet", StringComparison.Ordinal)
+                            .Should()
+                            .Be(exists)
                 )
             ),
             // 根拠：MockResumePrompt.RecentRevisionCount の XmlDoc「改訂履歴として表示する直近件数」（5 件。
@@ -176,7 +192,12 @@ internal static partial class MockOutputsRows
                         using var scope = new CultureScope(culture);
 
                         MockResumePrompt
-                            .Build("# schema", SampleManifest(), schemaChanged: false)
+                            .Build(
+                                "# schema",
+                                SampleManifest(),
+                                schemaChanged: false,
+                                hasStylesheet: false
+                            )
                             .Should()
                             .Contain("- 2026-07-20 09:00", culture);
                     }

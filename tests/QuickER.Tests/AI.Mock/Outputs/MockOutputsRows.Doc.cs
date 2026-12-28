@@ -220,7 +220,13 @@ internal static partial class MockOutputsRows
 
                     WithUiCulture(
                             "ja",
-                            () => MockResumePrompt.Build("# 現在スキーマ", store.Manifest, false)
+                            () =>
+                                MockResumePrompt.Build(
+                                    "# 現在スキーマ",
+                                    store.Manifest,
+                                    schemaChanged: false,
+                                    hasStylesheet: false
+                                )
                         )
                         .Should()
                         .Contain("エンティティ: Order(CRUD), Ghost(CRUD)");

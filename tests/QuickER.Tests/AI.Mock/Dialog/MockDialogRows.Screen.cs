@@ -119,31 +119,6 @@ internal static partial class MockDialogRows
                 }
             ),
             Row(
-                "screen-saved-with-readme-regenerates-silently",
-                "README.md がある状態で画面を保存すると、無音（ダイアログなし）で新しい画面を含む内容へ再生成する",
-                [(Conversation, Screen)],
-                async h =>
-                {
-                    var vm = h.Create();
-                    await h.SaveScreenOnClaudeCodeAsync(vm);
-                    var readmePath = Path.Combine(h.MockFolder, MockDesignDocExporter.FileName);
-                    File.WriteAllText(readmePath, DesignDocSentinel);
-                    var dialogsBefore = h.Dialogs.InformationMessages.Count;
-
-                    await MockDialogHarness.SaveScreenViaEngine(
-                        vm,
-                        h.Engine,
-                        "Detail.html",
-                        "注文詳細"
-                    );
-
-                    var content = File.ReadAllText(readmePath);
-                    content.Should().NotContain(DesignDocSentinel);
-                    content.Should().Contain("注文詳細");
-                    h.Dialogs.InformationMessages.Count.Should().Be(dialogsBefore);
-                }
-            ),
-            Row(
                 "screen-saved-without-readme-does-not-create-readme",
                 "README.md が無い状態で画面を保存しても README.md を作らない（オプトインを保つ）",
                 [(Conversation, Screen)],
@@ -165,43 +140,15 @@ internal static partial class MockDialogRows
                 }
             ),
             Row(
-                "screen-removed-with-readme-regenerates",
-                "README.md がある状態で画面を削除すると追従して再生成する",
-                [(Conversation, Screen)],
-                async h =>
-                {
-                    var vm = h.Create();
-                    await h.SaveScreenOnClaudeCodeAsync(vm);
-                    await MockDialogHarness.SaveScreenViaEngine(
-                        vm,
-                        h.Engine,
-                        "Detail.html",
-                        "注文詳細"
-                    );
-                    var readmePath = Path.Combine(h.MockFolder, MockDesignDocExporter.FileName);
-                    File.WriteAllText(readmePath, DesignDocSentinel);
-
-                    await MockDialogHarness.RunToolViaEngine(
-                        vm,
-                        h.Engine,
-                        MockFolderDesignTools.RemoveScreenToolName,
-                        new Dictionary<string, object?> { ["file"] = "Detail.html" }
-                    );
-
-                    var content = File.ReadAllText(readmePath);
-                    content.Should().NotContain(DesignDocSentinel);
-                    content.Should().NotContain("注文詳細");
-                }
-            ),
-            Row(
                 "screen-stylesheet-saved-does-not-regenerate-readme",
-                "共有のスタイルシートの保存では README.md を再生成しない",
+                "共有のスタイルシートの保存では設計書を見に行かない（手で直した設計書があっても、更新しなかったとは知らせない）",
                 [(Conversation, Screen)],
                 async h =>
                 {
                     var vm = h.Create();
                     await h.SaveScreenOnClaudeCodeAsync(vm);
                     var readmePath = Path.Combine(h.MockFolder, MockDesignDocExporter.FileName);
+                    vm.ExportDesignDocCommand.Execute(null);
                     File.WriteAllText(readmePath, DesignDocSentinel);
 
                     await MockDialogHarness.RunToolViaEngine(
@@ -216,6 +163,43 @@ internal static partial class MockDialogRows
                     );
 
                     File.ReadAllText(readmePath).Should().Be(DesignDocSentinel);
+                    vm.Messages.Should()
+                        .NotContain(m => m.Content.Contains(MockDesignDocExporter.FileName));
+                }
+            ),
+            Row(
+                "export-bundle-lists-colliding-script-names",
+                "別々の画面のスクリプトに同じ名前があれば、出力の完了の知らせに名前と画面を並べる",
+                [(Ready, Export)],
+                h =>
+                {
+                    var store = MockFolderStore.CreateNew(h.MockFolder, "受注管理", "# schema");
+
+                    foreach (var file in new[] { "A.html", "B.html" })
+                    {
+                        store.SaveScreen(
+                            file,
+                            file,
+                            "",
+                            "<html><body><script>const items = [];</script></body></html>",
+                            [],
+                            "v1"
+                        );
+                    }
+
+                    h.Files.SaveResult = new FileDialogResult(h.PathOf("out.html"), 1);
+                    var vm = h.CreateApiKeyReady(setMockFolder: false);
+                    vm.MockFolder = h.MockFolder;
+
+                    vm.ExportBundleCommand.Execute(null);
+
+                    var (message, details, _) = h
+                        .Dialogs.InformationDetailsMessages.Should()
+                        .ContainSingle()
+                        .Which;
+                    message.Should().Contain(h.PathOf("out.html"));
+                    details.Should().Be("items: A.html, B.html");
+                    h.Dialogs.InformationMessages.Should().BeEmpty();
                 }
             ),
             Row(

@@ -40,6 +40,12 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
     /// <summary>生成された契約要約の最大文字数（トークン浪費を避けるための上限）</summary>
     private const int GeneratedSummaryMaxChars = 8000;
 
+    /// <summary>emit_file の入力スキーマ（形の検査が呼び出しのたびに定義を作り直さないように持つ）</summary>
+    private static readonly object EmitFileSchema = MockProjectEmitTools
+        .GetDefinitions()
+        .Single(definition => definition.Name == MockProjectEmitTools.EmitFileToolName)
+        .InputSchema;
+
     /// <summary>修正ターンへ添えるビルド出力の最大文字数（契約要約と同じ上限）</summary>
     internal const int BuildOutputMaxChars = GeneratedSummaryMaxChars;
 
@@ -425,6 +431,13 @@ public sealed class ApiKeyMockProjectAgent : IMockProjectAgent, IErDiagramToolHo
                 string.IsNullOrWhiteSpace(argumentsJson) ? "{}" : argumentsJson
             );
             var root = document.RootElement;
+
+            // 形の崩れはほかのツールの入口と同じ文で断る（配列の要素を読み飛ばす引数は無いので全体を見る）
+            if (ToolArgumentShape.Check(EmitFileSchema, root) is { } problem)
+            {
+                return RejectEmit(ToolArgumentShape.DescribeEnglish(problem));
+            }
+
             path = ToolArguments.GetString(root, "path") ?? string.Empty;
             content = ToolArguments.GetString(root, "content") ?? string.Empty;
         }

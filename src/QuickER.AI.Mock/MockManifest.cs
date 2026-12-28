@@ -43,6 +43,27 @@ public sealed class MockManifest
     /// <summary>元になった ER スキーマ記述テキストのスナップショット（<see cref="MockSchemaSerializer.Serialize"/> の結果）</summary>
     public string SourceSchema { get; set; } = string.Empty;
 
+    /// <summary>
+    /// フォルダの共有 CSS（<see cref="StylesheetFileName"/>）を QuickER が書いたか（<c>null</c>＝記録の無い <c>mock.json</c>）
+    /// </summary>
+    /// <remarks>
+    /// 画面の HTML は <see cref="Screens"/> に載るが、共有 CSS は載らないので、利用者が置いた物と見分けるために持つ。
+    /// 記録が無ければ、<see cref="MockFolderStore.Open"/> が開いた時点のファイルの有無で決める。
+    /// 追加的フィールド（フォーマット版は上げない。古い版で保存すると消え、記録の無い形に戻るだけで開ける）。
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? StylesheetWritten { get; set; }
+
+    /// <summary>
+    /// 最後に QuickER が書いた設計書（<see cref="MockDesignDocExporter.FileName"/>）の内容のハッシュ（書いていなければ <c>null</c>）
+    /// </summary>
+    /// <remarks>
+    /// 今のファイルが QuickER の書いたままかを <see cref="MockDesignDocFile"/> が見分けるために持つ。
+    /// 追加的フィールド（フォーマット版は上げない。消えると、設計書は利用者の物として扱われる＝上書きしない側）。
+    /// </remarks>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DesignDocHash { get; set; }
+
     /// <summary>画面一覧</summary>
     public List<MockScreen> Screens { get; set; } = new();
 
