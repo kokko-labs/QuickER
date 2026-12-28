@@ -52,7 +52,7 @@ internal static class ImportSyncDimensions
                         ImportSyncOp.Close,
                         ImportSyncOp.Save,
                     ],
-                    "DB 取込のコマンドは 1 回の取込（接続 → 取込 → 確認 → 置き換え → 通知）だけで、差分の選択・再計算・閉じる・スクリプトの保存の手を持たない（src/QuickER.Db.UI/DbImportCommandService.cs:43-134）"
+                    "DB 取込のコマンドは 1 回の取込（接続 → 取込 → 確認 → 置き換え → 通知）だけで、差分の選択・再計算・閉じる・スクリプトの保存の手を持たない（src/QuickER.Db.UI/DbImportCommandService.cs:43-143）"
                 ),
                 .. Accepted(
                     [ImportSyncState.ImportEmpty],
@@ -69,7 +69,7 @@ internal static class ImportSyncDimensions
                         ImportSyncOp.Close,
                         ImportSyncOp.Save,
                     ],
-                    "DB 同期のコマンドは接続ダイアログを開き、確定したら図を 1 回読んで同期のダイアログを開くだけで、確認・失敗の経路・差分の手を持たない（src/QuickER.Db.UI/DbSyncCommandService.cs:45-73）"
+                    "DB 同期のコマンドは接続ダイアログを開き、確定したら図を 1 回読んで同期のダイアログを開き、同期の後に読んだ物の一覧を図へ中継するだけで、確認・失敗の経路・差分の手を持たない（src/QuickER.Db.UI/DbSyncCommandService.cs:46-88）"
                 ),
                 .. Accepted(
                     [ImportSyncState.SyncFresh, ImportSyncState.SyncDiff, ImportSyncState.SyncBusy],
@@ -107,7 +107,7 @@ internal static class ImportSyncDimensions
         new(
             EngineIds.Ai,
             "DbImportSync",
-            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 20 個を見張る）",
+            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 21 個を見張る）",
             Table,
             ImportSyncRows.Table.Count,
             [
@@ -125,6 +125,7 @@ internal static class ImportSyncDimensions
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDestructive.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDefaultSchema.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.ImportLoss.cs",
+                "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.DatabaseObjects.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncTests.cs",
             ],
             [

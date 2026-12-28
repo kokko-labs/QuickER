@@ -112,7 +112,15 @@ public sealed class DbImportCommandService
                 TargetDbms = picked.Provider.Name,
                 Queries = merged.SurvivingQueries.ToList(),
             };
-            _host.ReplaceDiagram(diagram);
+            // マージが取り込んだ表の Id を図の側へ書き換えた後に、Id で引く形へ直す
+            _host.ReplaceDiagram(
+                diagram,
+                SchemaDatabaseObjects.ForImportedTables(
+                    result.DatabaseObjects,
+                    picked.Provider.Name,
+                    DateTimeOffset.UtcNow
+                )
+            );
             completedWarnings = result.Warnings;
         }
         catch (Exception ex)

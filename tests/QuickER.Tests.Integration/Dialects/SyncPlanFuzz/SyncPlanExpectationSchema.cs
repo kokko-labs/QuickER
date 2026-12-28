@@ -306,6 +306,7 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                     new SchemaImportResult
                     {
                         AutoIncrementColumns = Live.AutoIncrementColumns,
+                        DatabaseObjects = [],
                         PrimaryKeyNames = SyncPlanFuzzDialect.PrimaryKeyNames(
                             Capability,
                             Live.Entities,

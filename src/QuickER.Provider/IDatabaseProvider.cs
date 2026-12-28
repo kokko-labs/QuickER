@@ -127,6 +127,19 @@ public sealed class SchemaImportResult
     /// 判定に要るので、読めない列の無い DB でも埋める。ほかの方言は <c>null</c>。同期の画面が <see cref="SyncPlanContext.ColumnRewriteCheck"/> へ渡し、計画がその列を壊す変更を外す。
     /// </remarks>
     public IColumnRewriteCheck? ColumnRewriteCheck { get; init; }
+
+    /// <summary>取り込んだ表の、データベースにだけある物（インデックス・トリガー・CHECK 制約など。物の無い表は載らない）</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>null</c> は読めなかったことを表し（<see cref="SchemaImportWarningKind.DatabaseObjectsUnavailable"/> が付く）、空は物が無かったことを
+    /// 表す。同じにすると、読めなかった取り込み直しが、前に読んだ一覧を消す。省略できない項目にして、方言が書き忘れたらビルドで止まる形にする。
+    /// </para>
+    /// <para>
+    /// 画面に出すためだけの情報で、差分・同期の計画は読まない（<see cref="SyncPlanContext"/> へ渡さない）。計画が読む事実は、ほかの項目に
+    /// 目的ごとに持つ。
+    /// </para>
+    /// </remarks>
+    public required IReadOnlyList<SchemaTableObjects>? DatabaseObjects { get; init; }
 }
 
 /// <summary>接続文字列から DB スキーマを取得して意味モデルへ変換するインポーター（DB 方言ごとに実装）</summary>

@@ -145,7 +145,8 @@ public sealed class CodeReverseCommandService
             TargetDbms = current.TargetDbms,
             Queries = merged.SurvivingQueries.ToList(),
         };
-        _host.ReplaceDiagram(diagram);
+        // DB は読んでいないので、前に読んだ物の一覧は残るテーブルの分を引き継ぐ
+        _host.ReplaceDiagram(diagram, databaseObjects: null);
         NotifyImportCompleted(reversed);
     }
 

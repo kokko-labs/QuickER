@@ -25,15 +25,15 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <para>取込（src/QuickER.Db.UI/DbImportCommandService.cs）の不変条件：</para>
 /// <list type="number">
 /// <item>取込の接続ダイアログは取込モード・新規作成なし・取込の題名で、初期選択の方言は対象の DBMS をホストで解決したもの（:46-54）。</item>
-/// <item>図の置き換えは高々 1 回で、置き換えるのは取込が成功し、確認が要らないか承認され、図を読んだ時点と置き換える時点の世代が同じときだけ。置き換えた図の方言は取込先の方言（:77・:87-102・:107-114）。</item>
-/// <item>図を読んだ後に世代が変わり、確認を断らなかったら、置き換えずに取りやめをモーダル（ShowInformation）で 1 件知らせる。変わらなければ取りやめを知らせない（:94-102。src/QuickER.Gui/ViewModels/CLAUDE.md「確認の間に変わった図」）。</item>
-/// <item>終端の通知はちょうど 1 件：取り消し・確認を断ったときは 0 件、ほかは成功（ShowInformation か ShowInformationDetails）・取りやめ・失敗（ShowError）のどれか 1 件。成功の通知は置き換えたときだけ、失敗の通知は Db_ImportFailed の文言（:117-133）。警告の整形が例外で抜けるとき（置き換えの後）だけは通知が無い（:126-133）。</item>
-/// <item>確認は未保存なら警告つき（ConfirmWarning）・そうでなければ通常（Confirm）で、出すなら 1 回だけ。詳細つきの確認は使わない（:142-173・src/QuickER.Gui.Abstractions/DialogServiceExtensions.cs:19-27）。</item>
+/// <item>図の置き換えは高々 1 回で、置き換えるのは取込が成功し、確認が要らないか承認され、図を読んだ時点と置き換える時点の世代が同じときだけ。置き換えた図の方言は取込先の方言（:77・:87-103・:108-123）。</item>
+/// <item>図を読んだ後に世代が変わり、確認を断らなかったら、置き換えずに取りやめをモーダル（ShowInformation）で 1 件知らせる。変わらなければ取りやめを知らせない（:95-103。src/QuickER.Gui/ViewModels/CLAUDE.md「確認の間に変わった図」）。</item>
+/// <item>終端の通知はちょうど 1 件：取り消し・確認を断ったときは 0 件、ほかは成功（ShowInformation か ShowInformationDetails）・取りやめ・失敗（ShowError）のどれか 1 件。成功の通知は置き換えたときだけ、失敗の通知は Db_ImportFailed の文言（:126-142）。警告の整形が例外で抜けるとき（置き換えの後）だけは通知が無い（:135-142）。</item>
+/// <item>確認は未保存なら警告つき（ConfirmWarning）・そうでなければ通常（Confirm）で、出すなら 1 回だけ。詳細つきの確認は使わない（:151-194・src/QuickER.Gui.Abstractions/DialogServiceExtensions.cs:19-27）。</item>
 /// </list>
 /// <para>同期のコマンド（src/QuickER.Db.UI/DbSyncCommandService.cs）の不変条件：</para>
 /// <list type="number" start="6">
-/// <item>同期の接続ダイアログは同期モード・新規作成あり・同期の題名で、固定する方言は対象の DBMS をホストで解決したもの（:48-58）。ダイアログは何も出さない。</item>
-/// <item>接続を取り消したら同期のダイアログを開かず、確定したら 1 回だけ、確定した方言・接続設定と、接続の確定の後に読んだ図（:66）で開く。</item>
+/// <item>同期の接続ダイアログは同期モード・新規作成あり・同期の題名で、固定する方言は対象の DBMS をホストで解決したもの（:49-59）。ダイアログは何も出さない。</item>
+/// <item>接続を取り消したら同期のダイアログを開かず、確定したら 1 回だけ、確定した方言・接続設定と、接続の確定の後に読んだ図（:68）で開く。</item>
 /// </list>
 /// <para>同期のダイアログ（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs）の不変条件：</para>
 /// <list type="number" start="8">
@@ -51,6 +51,10 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <item>取り直した直後の選択は、既定の選択から、利用者がこのダイアログで外した変更（全解除を含む）を引いたものと同じ。入れ直した変更は外したと数えず、既定で外れている変更を利用者が入れても引き継がない（RefreshCoreAsync）。</item>
 /// <item>スクリプトに破壊的な変更が残る実行・保存の確認は、作り直す表の有無に依らず要約でそう知らせ、消える表・列を詳細で名指しする。残らなければ知らせない（ConfirmExecution・ConfirmSave）。</item>
 /// </list>
+/// <para>取込と同期の両方の不変条件：</para>
+/// <list type="number" start="21">
+/// <item>データベースにだけある物の一覧を図へ渡すのは、取込では図の置き換えと一緒に（読めなかったら null）、同期では実行がコミットし、取り直しが成功して一覧を読めたときだけちょうど 1 回で、閉じるより前。渡す Id は、置き換える図・同期の目標のテーブルの Id だけ（DbImportCommandService・PassDatabaseObjects）。</item>
+/// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
 internal sealed partial class ImportSyncHarness
@@ -60,6 +64,10 @@ internal sealed partial class ImportSyncHarness
     private readonly List<SchemaSyncDialogViewModel> _syncVms = [];
     private readonly Dictionary<SchemaSyncDialogViewModel, ImportSyncProvider> _providers = [];
     private readonly Dictionary<SchemaSyncDialogViewModel, List<bool>> _closes = [];
+    private readonly Dictionary<
+        SchemaSyncDialogViewModel,
+        List<IReadOnlyDictionary<Guid, TableDatabaseObjects>>
+    > _databaseObjects = [];
     private readonly List<Task> _running = [];
 
     /// <summary>組を作る（モーダルの直前に不変条件 9 を見張る）</summary>
@@ -113,6 +121,7 @@ internal sealed partial class ImportSyncHarness
                 {
                     PrimaryKeyNames = [],
                     AutoIncrementColumns = [],
+                    DatabaseObjects = [],
                     Entities = entities,
                     Warnings = warnings ?? [],
                 }
@@ -215,6 +224,19 @@ internal sealed partial class ImportSyncHarness
             {
                 Violate("不変条件 2：置き換えた図の方言が取込先の方言でない");
             }
+
+            // 不変条件 21
+            var objects = host.ReplacedObjects[^1];
+            var imported = (picked?.Provider as ImportSyncProvider)?.Importer.LastResult;
+
+            if ((objects is null) != (imported?.DatabaseObjects is null))
+            {
+                Violate(
+                    "不変条件 21：置き換えと一緒に渡した物の一覧の有無が、読めたかどうかと食い違う"
+                );
+            }
+
+            CheckObjectIds(objects, diagram.Entities, "取込");
         }
 
         // 不変条件 3
@@ -377,7 +399,13 @@ internal sealed partial class ImportSyncHarness
         new(
             dialect,
             new ImportSyncImporter(
-                live ?? new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+                live
+                    ?? new SchemaImportResult
+                    {
+                        PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
+                        DatabaseObjects = [],
+                    }
             ),
             new ImportSyncExecutor()
         );
@@ -390,15 +418,26 @@ internal sealed partial class ImportSyncHarness
         IReadOnlyList<Relationship>? relationships = null
     )
     {
+        var closes = new List<bool>();
+        var received = new List<IReadOnlyDictionary<Guid, TableDatabaseObjects>>();
         var vm = new SchemaSyncDialogViewModel(
             provider,
             settings ?? new DbConnectionSettings(),
             target ?? [],
             relationships ?? [],
+            objects =>
+            {
+                if (closes.Count != 0)
+                {
+                    Violate("不変条件 21：同期のダイアログを閉じた後に物の一覧を渡した");
+                }
+
+                CheckObjectIds(objects, target ?? [], "同期");
+                received.Add(objects);
+            },
             Dialogs,
             Files
         );
-        var closes = new List<bool>();
         vm.CloseAction = closes.Add;
 
         lock (_lock)
@@ -406,6 +445,7 @@ internal sealed partial class ImportSyncHarness
             _syncVms.Add(vm);
             _providers[vm] = provider;
             _closes[vm] = closes;
+            _databaseObjects[vm] = received;
         }
 
         WatchSelection(vm);
@@ -415,6 +455,11 @@ internal sealed partial class ImportSyncHarness
 
     /// <summary>同期のダイアログが閉じた記録</summary>
     public IReadOnlyList<bool> Closes(SchemaSyncDialogViewModel vm) => _closes[vm];
+
+    /// <summary>同期のダイアログが図へ渡した、データベースにだけある物の一覧</summary>
+    public IReadOnlyList<IReadOnlyDictionary<Guid, TableDatabaseObjects>> DatabaseObjects(
+        SchemaSyncDialogViewModel vm
+    ) => _databaseObjects[vm];
 
     /// <summary>差分を再計算する（止めた取込なら実行中のまま返る。不変条件 12 を終わった後に見る）</summary>
     public Task RefreshAsync(SchemaSyncDialogViewModel vm) => Track(RefreshCoreAsync(vm));
@@ -716,8 +761,15 @@ internal sealed partial class ImportSyncHarness
         var importer = _providers[vm].Importer;
         var wasBusy = vm.IsBusy;
         var importCalls = importer.Calls;
+        var passed = _databaseObjects[vm].Count;
 
         await vm.RefreshCommand.ExecuteAsync(null);
+
+        // 不変条件 21（最中に始めた再計算は、走っている実行が渡しうるので見ない）
+        if (!wasBusy && _databaseObjects[vm].Count != passed)
+        {
+            Violate("不変条件 21：差分を見るだけの再計算で物の一覧を渡した");
+        }
 
         // 不変条件 14（最中に始めた再計算は取込を呼ばない）
         if (wasBusy && importer.Calls != importCalls)
@@ -740,6 +792,7 @@ internal sealed partial class ImportSyncHarness
         var executorCalls = provider.Executor.Calls;
         var importCalls = provider.Importer.Calls;
         var closes = _closes[vm].Count;
+        var passed = _databaseObjects[vm].Count;
         var blocked = string.IsNullOrWhiteSpace(vm.ScriptPreview) || vm.IsBusy;
         var destructive = DestructiveInScript(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
@@ -826,11 +879,40 @@ internal sealed partial class ImportSyncHarness
             Violate("不変条件 11：実行器を呼ばない実行でダイアログを閉じた");
         }
 
+        // 不変条件 21
+        var expectedPasses =
+            executed == 1
+            && provider.Executor.LastOutcome == ExecutorOutcome.Committed
+            && !provider.Importer.LastFailed
+            && provider.Importer.LastResult?.DatabaseObjects is not null
+                ? 1
+                : 0;
+
+        if (_databaseObjects[vm].Count - passed != expectedPasses)
+        {
+            Violate(
+                $"不変条件 21：実行の後に物の一覧を {_databaseObjects[vm].Count - passed} 回渡した（{expectedPasses} 回のはず）"
+            );
+        }
+
         CheckClearedAfterFailedRefresh(vm, "実行");
 
         if (provider.Importer.Calls != importCalls)
         {
             CheckSelectionKept(vm, "実行");
+        }
+    }
+
+    /// <summary>不変条件 21（渡す Id は図のテーブルの Id だけ）</summary>
+    private void CheckObjectIds(
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? objects,
+        IReadOnlyList<Entity> tables,
+        string op
+    )
+    {
+        if (objects?.Keys.Except(tables.Select(table => table.Id)).Any() == true)
+        {
+            Violate($"不変条件 21：{op}が図に無いテーブルの Id で物の一覧を渡した");
         }
     }
 

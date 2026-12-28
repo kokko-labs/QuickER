@@ -256,6 +256,10 @@ public sealed class DialectDocsTableTests
         [
             SchemaImportWarningKind.ColumnDefinitionUnreadable,
         ],
+        ["List of what exists only in the database could not be read"] =
+        [
+            SchemaImportWarningKind.DatabaseObjectsUnavailable,
+        ],
     };
 
     /// <summary>
@@ -265,7 +269,8 @@ public sealed class DialectDocsTableTests
     /// 宣言が無いので、取込のコードが警告を出す箇所から決める。範囲外の外部キーは、全スキーマを取り込み、別の DB を
     /// 参照する外部キーを作れない SQL Server だけが出さない。表名・列名の衝突（<c>SchemaTableEntry</c>）とドットを含む
     /// 表名（<c>SchemaImportTableNames</c>）は 5 方言の取込が共有の部品で判定する。1 つの CREATE 文でない DB の定義は SQLite の取込だけが、
-    /// カタログが正しく返さない列の定義は MySQL の取込だけが出す。
+    /// カタログが正しく返さない列の定義は MySQL の取込だけが出す。データベースにだけある物の一覧が読めなかったことは、一覧のための
+    /// 問い合わせを流す 4 方言（<see cref="DatabaseObjectCollector.ReadAsync"/> の呼び出し側）が出す。
     /// </remarks>
     private static readonly IReadOnlyDictionary<
         SchemaImportWarningKind,
@@ -280,6 +285,8 @@ public sealed class DialectDocsTableTests
         [SchemaImportWarningKind.SchemaStatementNotSingle] = [false, false, false, false, true],
         // 列の定義の全部を書き直す方言（MySQL）の取込だけが、カタログの化ける定義を調べる
         [SchemaImportWarningKind.ColumnDefinitionUnreadable] = [false, false, true, false, false],
+        // SQLite は同期のために読んだ定義から一覧を作り、一覧のためだけの問い合わせを流さない
+        [SchemaImportWarningKind.DatabaseObjectsUnavailable] = [true, true, true, true, false],
     };
 
     /// <summary>T-G：図がモデル化する範囲（英語の行見出し → 図で表せない定義の種類。種類の無い行は null）</summary>

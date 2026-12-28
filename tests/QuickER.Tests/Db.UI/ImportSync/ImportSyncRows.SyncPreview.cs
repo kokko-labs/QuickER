@@ -146,6 +146,7 @@ internal static partial class ImportSyncRows
                     {
                         PrimaryKeyNames = [],
                         AutoIncrementColumns = [],
+                        DatabaseObjects = [],
                         Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
                     };
                     var targetTable = TableOf("Customer", Col("Id", "INTEGER", pk: true));
@@ -311,6 +312,7 @@ internal static partial class ImportSyncRows
                     {
                         PrimaryKeyNames = [],
                         AutoIncrementColumns = [],
+                        DatabaseObjects = [],
                         Entities =
                         [
                             TableOf(
@@ -412,6 +414,7 @@ internal static partial class ImportSyncRows
                 {
                     PrimaryKeyNames = [],
                     AutoIncrementColumns = [],
+                    DatabaseObjects = [],
                     Entities =
                     [
                         TableOf(
@@ -509,6 +512,7 @@ internal static partial class ImportSyncRows
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Entities = [parent, child],
             Relationships = [rel],
         };
@@ -548,6 +552,7 @@ internal static partial class ImportSyncRows
         {
             PrimaryKeyNames = [],
             AutoIncrementColumns = [],
+            DatabaseObjects = [],
             Entities = [parent, child],
             Relationships = [rel],
         };

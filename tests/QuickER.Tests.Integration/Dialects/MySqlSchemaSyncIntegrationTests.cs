@@ -202,6 +202,7 @@ public sealed class MySqlSchemaSyncIntegrationTests(MySqlContainerFixture fixtur
         {
             PrimaryKeyNames = r.PrimaryKeyNames,
             AutoIncrementColumns = r.AutoIncrementColumns,
+            DatabaseObjects = r.DatabaseObjects,
             Entities = r.Entities,
             Relationships = r.Relationships,
         };

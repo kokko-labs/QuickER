@@ -57,8 +57,8 @@ public partial class MainViewModel : IDiagramTransferHost
     /// <summary>最終読込／上書き保存時点の Undo 世代（この値と現在世代が異なればダーティ）</summary>
     private int _savedChangeGeneration;
 
-    /// <summary>復元時に「未保存の変更あり」状態だったことを引き継ぐフラグ（世代比較に依らずダーティ扱いにする）</summary>
-    private bool _restoredDirty;
+    /// <summary>変更の世代に現れない未保存の変更があるか（復元時に未保存だった状態と、データベースにだけある物の一覧の差し替え）</summary>
+    private bool _dirtyOutsideHistory;
 
     // ---------------- External change detection (Stage B) ----------------
 
@@ -515,9 +515,10 @@ public partial class MainViewModel : IDiagramTransferHost
     /// </summary>
     /// <remarks>
     /// Undo 世代の比較で判定する。Undo で保存時点の内容へ戻しても世代は進むため「変更あり」扱いになる
-    /// （安全側）。復元時に未保存だった状態も引き継ぐ（<see cref="_restoredDirty"/>）。
+    /// （安全側）。世代に現れない変更は <see cref="_dirtyOutsideHistory"/> が持つ。
     /// </remarks>
-    public bool IsDirty => _restoredDirty || UndoRedo.ChangeGeneration != _savedChangeGeneration;
+    public bool IsDirty =>
+        _dirtyOutsideHistory || UndoRedo.ChangeGeneration != _savedChangeGeneration;
 
     /// <summary>図を丸ごと置き換えても失うものが無いか（エンティティ・名前付きクエリ・未保存変更のいずれも無い）</summary>
     /// <remarks>
@@ -627,8 +628,16 @@ public partial class MainViewModel : IDiagramTransferHost
     /// <summary>現在の Undo 世代をクリーン基準として記録し、ダーティ／タイトルを更新する</summary>
     private void MarkClean()
     {
-        _restoredDirty = false;
+        _dirtyOutsideHistory = false;
         _savedChangeGeneration = UndoRedo.ChangeGeneration;
+        OnPropertyChanged(nameof(IsDirty));
+        OnPropertyChanged(nameof(WindowTitle));
+    }
+
+    /// <summary>変更の世代を進めずに、図を未保存にする（次の保存・読込の <see cref="MarkClean"/> まで残る）</summary>
+    private void MarkDirtyOutsideHistory()
+    {
+        _dirtyOutsideHistory = true;
         OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(WindowTitle));
     }
@@ -858,9 +867,7 @@ public partial class MainViewModel : IDiagramTransferHost
                 CurrentFilePath = null;
                 _lastKnownFileHash = null;
                 MarkClean();
-                _restoredDirty = true;
-                OnPropertyChanged(nameof(IsDirty));
-                OnPropertyChanged(nameof(WindowTitle));
+                MarkDirtyOutsideHistory();
                 NotifyStatus(Strings.Status_AutoSaveRestoredUntitled);
                 return;
             }
@@ -872,9 +879,7 @@ public partial class MainViewModel : IDiagramTransferHost
             // 前回終了時に未保存だった場合はダーティ状態を引き継ぐ（タイトルへ * を再現する）
             if (meta.IsDirty)
             {
-                _restoredDirty = true;
-                OnPropertyChanged(nameof(IsDirty));
-                OnPropertyChanged(nameof(WindowTitle));
+                MarkDirtyOutsideHistory();
             }
         }
         catch
@@ -948,7 +953,14 @@ public partial class MainViewModel : IDiagramTransferHost
         {
             Schema = ToDiagramModel(),
             Layout = Entities.ToDictionary(entity => entity.Id, entity => entity.ToLayout()),
+            DatabaseObjects = CurrentDatabaseObjects(),
         };
+
+    /// <summary>今の図のテーブルの Id → データベースにだけある物の一覧（持つテーブルの分だけ）</summary>
+    private Dictionary<Guid, TableDatabaseObjects> CurrentDatabaseObjects() =>
+        Entities
+            .Where(entity => entity.DatabaseObjects is not null)
+            .ToDictionary(entity => entity.Id, entity => entity.DatabaseObjects!);
 
     /// <summary>ファイル選択ダイアログで選択したファイルの形式に応じて ER 図を取り込む（実行本体は <see cref="DiagramImportService"/>）</summary>
     [RelayCommand]
@@ -1320,7 +1332,8 @@ public partial class MainViewModel : IDiagramTransferHost
                 document.Schema.Entities,
                 document.Schema.Relationships,
                 autoLayout: true,
-                document.Schema.Queries
+                document.Schema.Queries,
+                document.DatabaseObjects
             );
             return;
         }
@@ -1330,7 +1343,8 @@ public partial class MainViewModel : IDiagramTransferHost
             document.Schema.Relationships,
             clearUndoHistory: true,
             document.Layout,
-            document.Schema.Queries
+            document.Schema.Queries,
+            document.DatabaseObjects
         );
 
         // 部分欠落: layout を持たないエンティティのみ、既存配置を保ったまま空き領域へ追記配置する

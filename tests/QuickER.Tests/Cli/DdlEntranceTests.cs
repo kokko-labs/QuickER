@@ -857,7 +857,15 @@ public partial class DdlEntranceTests
     private static string SaveDiagram(string folder, ErDiagram diagram, bool newerFormat)
     {
         var path = Path.Combine(folder, "diagram.json");
-        var document = new DiagramDocument { Schema = diagram, Layout = null };
+        // DDL は、データベースにだけある物の一覧が図のファイルにあっても変わらない（比べる相手は図だけから書く）
+        var document = new DiagramDocument
+        {
+            Schema = diagram,
+            Layout = null,
+            DatabaseObjects = diagram
+                .Entities.DistinctBy(entity => entity.Id)
+                .ToDictionary(entity => entity.Id, entity => DatabaseObjectSamples.Of(entity.Id)),
+        };
 
         if (newerFormat)
         {

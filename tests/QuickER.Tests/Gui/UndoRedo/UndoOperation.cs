@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using QuickER.Documents;
+using QuickER.Model;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using QuickER.UndoRedo;
@@ -248,6 +249,9 @@ internal static class UndoOperationRunner
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（準備の直後）");
         DiagramListInvariant.Assert(vm, $"{row.Id}（準備の直後）");
 
+        // データベースにだけある物の一覧は Undo の対象でなく、テーブルと一緒に外れ・戻る（段ごとに見る）
+        var databaseObjects = DatabaseObjectSamples.Attach(vm);
+
         var before = SavedSnapshot(row, vm, "準備の直後");
         var undone = WithConditions(row, before, scenario.ConditionsAfterUndo);
         var distinctConstraintNames = HasDistinctDdlConstraintNames(vm);
@@ -281,6 +285,7 @@ internal static class UndoOperationRunner
             }
 
             Stage(row, vm, distinctConstraintNames, UndoStage.Operated, "操作の直後");
+            CheckDatabaseObjects(row, vm, databaseObjects, "操作の直後");
             return;
         }
 
@@ -298,14 +303,17 @@ internal static class UndoOperationRunner
         }
 
         Stage(row, vm, distinctConstraintNames, UndoStage.Operated, "操作の直後");
+        CheckDatabaseObjects(row, vm, databaseObjects, "操作の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
         Expect(row, "Undo の直後", undone, SavedSnapshot(row, vm, "Undo の直後"));
         Stage(row, vm, distinctConstraintNames, UndoStage.Undone, "Undo の直後");
+        CheckDatabaseObjects(row, vm, databaseObjects, "Undo の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Redo);
         Expect(row, "Redo の直後", redone, SavedSnapshot(row, vm, "Redo の直後"));
         Stage(row, vm, distinctConstraintNames, UndoStage.Redone, "Redo の直後");
+        CheckDatabaseObjects(row, vm, databaseObjects, "Redo の直後");
 
         Repeat(scenario.Commands.Count, vm.UndoRedo.Undo);
         Expect(row, "2 回目の Undo の直後", undone, SavedSnapshot(row, vm, "2 回目の Undo の直後"));
@@ -313,6 +321,25 @@ internal static class UndoOperationRunner
         LogicalKeyMarkInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         RelationshipLaneInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
         DiagramListInvariant.Assert(vm, $"{row.Id}（2 回目の Undo の直後）");
+    }
+
+    /// <summary>付けた物の一覧が、図に残るテーブルにだけそのまま残っていることを確かめる（足した・複製したテーブルは持たない）</summary>
+    private static void CheckDatabaseObjects(
+        ScenarioRow<UndoOperationScenario> row,
+        MainViewModel vm,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects> attached,
+        string label
+    )
+    {
+        var document = vm.ToDocument();
+        var tables = document.Schema.Entities.Select(entity => entity.Id);
+
+        if (
+            DatabaseObjectSamples.Problem(attached, tables, document.DatabaseObjects) is { } problem
+        )
+        {
+            Fail(row, label, problem);
+        }
     }
 
     /// <summary>図の写しの、名前付きクエリの条件だけを置き換える（写しと同じ綴りの宣言は赤）</summary>

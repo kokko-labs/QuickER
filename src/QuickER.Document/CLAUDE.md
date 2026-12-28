@@ -18,7 +18,8 @@
   - `Relationship.ExcludeFromGraphSave`（グラフ保存の対象にしない印）は欠落＝false＝グラフ保存の対象で、失われるのは「グラフ保存・IncludeGraph・カスケード削除で辿らない」指定だけ（リレーションそのものは残る）。古い版で生成し直すと、生成コードがそのナビゲーションをグラフ保存で辿るように戻り、再生成の差分で見える。`true` のときだけ書き、`bool` なので明示 null は読込を拒否する（論理の印と同じ）。ガード：`DocumentFormatTests`（行 `roundtrip-graph-save-exclusion-flag-preserved-and-false-omitted`・`load-json-without-exclude-from-graph-save-yields-false`・`load-json-with-exclude-from-graph-save-true-yields-true`・`tryload-explicit-null-exclude-from-graph-save-rejected-as-invalid-json`）。
   - `Entity.ExcludeFromSync`（同期の対象にしない印）は欠落＝false＝同期の対象で、失われるのは「同期しない」指定だけ（テーブルそのものは残る）。古い版で生成し直すと、そのテーブルが同期の対象へ戻り、再生成の差分（同期の記述子が増える）と生成時の Info で見える。`true` のときだけ書き、`bool` なので明示 null は読込を拒否する（グラフ保存の対象にしない印と同じ）。ガード：`DocumentFormatTests`（行 `roundtrip-sync-exclusion-flag-preserved-and-false-omitted`・`load-json-without-exclude-from-sync-yields-false`・`load-json-with-exclude-from-sync-true-yields-true`・`tryload-explicit-null-exclude-from-sync-rejected-as-invalid-json`）。
   - `QueryParameter.OmitWhen`（名前付きクエリのパラメータの、値が無いときに条件の項を外す印）は欠落＝`Never`＝項を外さないで、失われるのは「外す」指定だけ（クエリ・パラメータ・条件は残る）。古い版で生成すると、そのパラメータは NULL を受けない型に戻り、null を渡していた呼び出し側はコンパイルエラーになる（黙って違う行を返すのでなく、ビルドで見える）。`Never` でないときだけ名前で書く（`[JsonIgnore(Condition = WhenWritingDefault)]`）。知らない名前は列挙の値の読込検査（「図ファイルの読込検査」）が断る。ガード：`DocumentFormatTests`（行 `roundtrip-query-parameter-omission-preserved-and-never-omitted`・`load-json-without-omit-when-yields-never`・`tryload-unknown-omit-when-name-rejected-as-invalid-json`）。
-- 0.1.0 以降に v1 のまま足した公開プロパティは上の 9 つ。`Entity.UniqueConstraints`・`Relationship.ColumnPairs` は 0.1.0 以前（`git diff v0.1.0..HEAD -- src/QuickER.Model src/QuickER.Document` で確認済み）。
+  - `DiagramDocument.DatabaseObjects`（データベースにだけある物の一覧）は欠落＝null＝DB から読んでいないで、失われるのはプロパティパネルの表示だけ（DDL・差分・生成は読まない）。DB を取り込み直せば戻る。読み書きの決まりは「データベースにだけある物の一覧」。ガード：`DocumentFormatTests`（行 `load-json-without-database-objects-yields-null`）。
+- 0.1.0 以降に v1 のまま足した公開プロパティは上の 10 個。`Entity.UniqueConstraints`・`Relationship.ColumnPairs` は 0.1.0 以前（`git diff v0.1.0..HEAD -- src/QuickER.Model src/QuickER.Document` で確認済み）。
 - 規則そのものは設計判断で機械検査できないため、ガードはない。
 
 ## 図ファイルの読込検査
@@ -52,3 +53,16 @@ Id 重複・必須の値の欠落・図に無い表や列を指す参照の検�
   - 変換器は `RemoteJson` の `DeclaredNameEnumConverterFactory`（`_06_RemoteSaveInfraAndDI.scriban`）の写しで、違いは大文字小文字を無視することと文言にパスを入れることの 2 つだけ。どちらかを変えるときはもう片方も見て、違いをこの 2 つに保つ。
   - 図に列挙のプロパティを足すとき、`[Flags]` の列挙・大文字小文字だけ違う名前の組・型紙の無い持ち主の型は、受け入れの表の生成が名指しで止める（変換器は前の 2 つを扱わない。持ち主の型紙は表の `EnumOwners` に足す）。
 - ガード：`DocumentFormatTests`（行 `tryload-duplicate-*`＝拒否 4 種＋文言にテーブル名と Id＋非対象 Id の受理、TryLoad の分類の行 `tryload-*-invalid-json` / `tryload-*-not-diagram-document`、必須の値の行 `tryload-null-*`・`tryload-missing-*`〔6 つの文字列ごとに明示の null とキーの欠落、表・列の Id ごとに空の Guid（行 `tryload-empty-*`）とキーの欠落を対にした行〕・`tryload-missing-required-text-reported-before-duplicate-id`、参照の行 `tryload-dangling-*`・`tryload-missing-relationship-*`・`tryload-missing-column-pair-*`・`tryload-column-pair-column-of-other-table-rejected`、断らない参照の行 `tryload-*-is-kept`・`tryload-missing-unreferenced-ids-get-new-ids`、列挙の値の行 `tryload-enum-*`〔図の列挙のプロパティごとに、断る 10 水準・宣言された名前ごとの読み書き・大文字小文字だけの違い〕・`saveatomic-enum-*`〔定義に無い値の保存が断られて前のファイルが変わらない〕）・`DocumentFileTests`（行 `doc-restore-duplicate-ids-empty`＝起動時の復元、行 `openfail-*`＝開くの文言〔切れた参照は決まった形の行 `openfail-broken-reference-dedicated-message`。乱数の手の列はこの中身の種類を作らないので、種の指紋と網羅の水準は変わらない〕。乱数の手の列は断った読込の後に図・パス・未保存・ディスクが変わらないことを毎手で表明する）・`DocumentFile/Format`。mutation 実証済み。
+
+## データベースにだけある物の一覧
+
+`DiagramDocument.DatabaseObjects`（エンティティ Id → 読み取った日時・DBMS・物の一覧）は、DB を読んだ時点の控えで、プロパティパネルのカードだけが読む。読み書きの決まりは `DatabaseObjectsJson` の 1 か所に置き、Model の型に JSON の属性を付けない。
+
+- `Schema` の外に置く。中に置くと、`Schema` を読む DDL・差分・C# 生成・エクスポートへ、取り込んだかどうかで結果の変わる情報が入る。
+- トリガーの本文・`CHECK` とインデックスの式・既定値の値は、`DatabaseObject` に置く場所を作らない。図のファイルは git などで共有するので、本文に書かれた秘密や業務の値が漏れる。式の列は `HasExpression` の印だけを持つ。
+- 書くのは図に在るテーブルの、物のある一覧だけ（`WriteOnlyTablesInDiagram`）。絞り込みは直列化の設定の側に置き、GUI・MCP・新規の保存のどの入口でも、テーブルを消した経路に依らず残りが出ない。渡された文書は変えない。1 つも無ければキーを書かない（一覧の無い図のバイトが変わらない）。付いていない印と空の列もキーを書かない。
+- 読込は、図の意味を変えない分だけを `Normalize` で落として図を開く。欠けたキー・`null` のテーブルと列・知らない種類の名前・列の無い既定値は、その物かそのテーブルの分を落とす。種類は後の版で増えるので、ほかの列挙と違って知らない名前を断らない。
+  - 日時の欠けた一覧はテーブルごと落とす（いつの内容か言えない一覧を、西暦 1 年と出さない）。
+  - 型の合わない値（日時・種類の `null`、日時として読めない文字列、数の種類など）は、ほかのフィールドと同じく図全体を `InvalidJson` で断る。
+- 図に無いテーブルの分は読込で断らない（レイアウトの余分なキーと同じ扱い。次の保存で落ちる）。
+- ガード：`DocumentFormatTests`（行 `roundtrip-database-objects-every-kind-and-flag-restored`・`saveatomic-database-objects-written-form`・`roundtrip-database-objects-of-removed-table-not-written`・読む形と断る形の `DocumentFormatRows.DatabaseObjects.cs` の行）・`table:DatabaseObjectImport`（取り込んだ一覧を保存したファイルに、式と本文の目印が無い）。

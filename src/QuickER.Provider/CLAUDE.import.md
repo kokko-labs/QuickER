@@ -46,6 +46,22 @@
 - Provider の外に種別での分岐が無いことと、全種別 × 英日の文言は `SchemaImportWarningTextTests`（種別での分岐の走査ほか）と `DialectImportWarningTableTests`（全種別の文と見出し）が固定する。
 - ガード：`Dialect/ImportWarnings`。
 
+### データベースにだけある物の一覧
+
+- 取込は、図に入らない物の名前と対象の列を `SchemaImportResult.DatabaseObjects` で返す。組み立ては `DatabaseObjectCollector` の 1 か所、カタログの読み方は方言ごとの `*DatabaseObjectReader`（SQLite は、取込が先に読んだ索引・トリガー・既定値をそのまま使う）。
+- 画面に出すためだけの情報で、差分・同期の計画・DDL・C# 生成は読まない。計画に要る事実は `SyncPlanContext` の項目に足し、読む規則をガードの表に宣言する。
+- 読めないとき（DB が断った・値のあるはずの列が NULL）は、読めた分も捨てて一覧の全体を `null` にし、`DatabaseObjectsUnavailable` で告げて、図の取込は続ける。警告に書くのは DB のエラーの文だけで、流した SQL と接続の情報を書かない。取り消しとプログラムの誤りは伝える。
+- 式・本文・既定値の値は `SELECT` しない。式の列は、式があるかだけを DB の側で真偽値にする。
+- 物は、取り込んだ表へ綴りまで一致で引いて付ける（`DatabaseObjectCollector.Find`）。大文字小文字だけ違うために捨てた表や、範囲の外の表の物を、残った表へ付けない。
+- 図に入っている物は出さない。主キーと一意制約が使うインデックスを除く条件は、方言ごとに次を守る。
+  - PostgreSQL は `pg_constraint.conindid` を `contype IN ('p', 'u')` で絞って引く。絞らないと、外部キーに参照される一意のインデックスまで消える（外部キーの行の `conindid` は親のインデックスを指す）。
+  - MySQL の一意のインデックスは、一意制約として取り込まなかったもの（前方一致か式を含むもの）だけを出す。
+  - Oracle の CHECK は、NOT NULL の分を DB の側で除く。
+- MySQL の CHECK は 8.0.16 から問い合わせる（前の版は `ENFORCED` の列が無く、問い合わせが失敗する）。
+- 並びはカタログの返す順に依らず、種類 → 一意が先 → 名前（序数）→ 相手の表で決める。照合順序で変わる並びだと、何も変わっていない取り直しで図が未保存になる。
+- SQLite の CHECK は、カタログに無く、表の定義の原文を解くことになるので読まない（画面と docs で案内する）。
+- ガード：`table:DatabaseObjectImport`（物の形 × 5 方言。出る物か出ない理由のどちらかを必ず持つ）・`DatabaseObjectCollectorTests`・`rule:database-objects-not-read`・`rule:sync-plan-context-readers`・`parity:sync-plan-context-members-declared`。
+
 ### 範囲外を参照する外部キー
 
 - 範囲外を参照する外部キーは親が図に無いのでリレーションにできない。除外して `ForeignKeyOutsideScope` で告げる。

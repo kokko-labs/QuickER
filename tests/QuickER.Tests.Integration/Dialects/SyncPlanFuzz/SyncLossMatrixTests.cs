@@ -388,6 +388,7 @@ public sealed partial class SyncLossMatrixTests(ITestOutputHelper output)
                 Relationships = schema.Relationships,
                 PrimaryKeyNames = [],
                 AutoIncrementColumns = [],
+                DatabaseObjects = [],
                 ColumnDefaults = withDefault ? [new SchemaColumnDefault("c", "u", "0")] : [],
             };
         }

@@ -110,6 +110,8 @@ public static class SchemaImportWarningText
                     Strings.ImportWarningHeading_UndeclaredColumnType,
                 SchemaImportWarningKind.ColumnDefinitionUnreadable =>
                     Strings.ImportWarningHeading_ColumnDefinitionUnreadable,
+                SchemaImportWarningKind.DatabaseObjectsUnavailable =>
+                    Strings.ImportWarningHeading_DatabaseObjectsUnavailable,
                 SchemaImportWarningKind.SchemaStatementNotSingle =>
                     Strings.ImportWarningHeading_SchemaStatementNotSingle,
                 _ => throw new ArgumentOutOfRangeException(
@@ -248,6 +250,10 @@ public static class SchemaImportWarningText
                 Strings.ImportWarning_ColumnDefinitionUnreadable,
                 table,
                 subject,
+                detail
+            ),
+            SchemaImportWarningKind.DatabaseObjectsUnavailable => string.Format(
+                Strings.ImportWarning_DatabaseObjectsUnavailable,
                 detail
             ),
             // {0} = 物の種類・{1} = 物の名前・{2} = 物の表

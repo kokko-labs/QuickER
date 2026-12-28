@@ -294,6 +294,7 @@ internal static partial class DocumentFormatRows
             .. QueryParameterAllowNullRows(),
             .. QueryIncludeGraphRows(),
             .. EnumNameRows(),
+            .. DatabaseObjectRows(),
         ];
 
     /// <summary>行を作る</summary>

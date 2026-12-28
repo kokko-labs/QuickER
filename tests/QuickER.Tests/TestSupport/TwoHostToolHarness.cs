@@ -222,6 +222,12 @@ internal abstract class ToolHostSession : IDisposable
     /// </remarks>
     public abstract void EditSchema(Action<ErDiagram> edit);
 
+    /// <summary>図の全部のテーブルに、データベースにだけある物の一覧の見本を付け、付けた一覧を返す</summary>
+    public abstract IReadOnlyDictionary<Guid, TableDatabaseObjects> AttachDatabaseObjects();
+
+    /// <summary>図の、データベースにだけある物の一覧（File は図のファイルに書かれているもの）</summary>
+    public abstract IReadOnlyDictionary<Guid, TableDatabaseObjects>? DatabaseObjects { get; }
+
     /// <summary>後始末（既定は何もしない）</summary>
     public virtual void Dispose() { }
 }
@@ -286,6 +292,12 @@ internal sealed class GuiToolHostSession(MainViewModel viewModel) : ToolHostSess
         edit(diagram);
         ViewModel.ReplaceDiagramFromModule(diagram);
     }
+
+    public override IReadOnlyDictionary<Guid, TableDatabaseObjects> AttachDatabaseObjects() =>
+        DatabaseObjectSamples.Attach(ViewModel);
+
+    public override IReadOnlyDictionary<Guid, TableDatabaseObjects>? DatabaseObjects =>
+        ViewModel.ToDocument().DatabaseObjects;
 }
 
 /// <summary>MCP 側のセッション（<see cref="DocumentErDiagramToolHost"/>＋一時ディレクトリの図ファイル）</summary>
@@ -354,6 +366,21 @@ internal sealed class FileToolHostSession(string directory, string filePath) : T
         edit(document.Schema);
         JsonStorageService.SaveAtomic(FilePath, document);
     }
+
+    public override IReadOnlyDictionary<Guid, TableDatabaseObjects> AttachDatabaseObjects()
+    {
+        var document = JsonStorageService.Load(FilePath);
+        document.DatabaseObjects = document.Schema.Entities.ToDictionary(
+            entity => entity.Id,
+            entity => DatabaseObjectSamples.Of(entity.Id)
+        );
+        JsonStorageService.SaveAtomic(FilePath, document);
+
+        return document.DatabaseObjects;
+    }
+
+    public override IReadOnlyDictionary<Guid, TableDatabaseObjects>? DatabaseObjects =>
+        JsonStorageService.Load(FilePath).DatabaseObjects;
 
     public override void Dispose()
     {

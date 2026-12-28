@@ -842,6 +842,7 @@ public static class ValuePoolUseDeclarations
         ),
         ValuePoolSubject.NotReceiving("table:DiagramList", NamesAndText),
         ValuePoolSubject.NotReceiving("table:DiagramListWindow", GuiOrOsOperations),
+        ValuePoolSubject.NotReceiving("table:DatabaseObjectCard", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("table:NameReplacement", NamesAndText),
         ValuePoolSubject.NotReceiving("table:Converters", GuiOrOsOperations),
         ValuePoolSubject.NotReceiving("table:QueryToolFormatter", NamesAndText),
@@ -945,6 +946,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving(
             "table:DatabaseStatement",
             "ドライバと文の段の失敗の起こし方と操作を受け、書く行はロック・トリガー・COMMIT で失敗を起こすための代表の値（顧客の番号 1 と名前）で、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:DatabaseObjectImport",
+            "カタログに現れる物の形（インデックス・トリガー・CHECK・既定値）と名前を受け、行の値を書かない。式と既定値の値は、漏れを見る目印の文字列だけ"
         ),
     ];
 

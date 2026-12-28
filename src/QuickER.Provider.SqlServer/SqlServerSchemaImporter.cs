@@ -97,7 +97,13 @@ public class SqlServerSchemaImporter : ISchemaImporter
                 ct
             )
             .ConfigureAwait(false);
-        await LoadDisabledForeignKeysAsync(conn, tables, commandTimeoutSeconds, warnings, ct)
+        var disabledForeignKeys = await LoadDisabledForeignKeysAsync(
+                conn,
+                tables,
+                commandTimeoutSeconds,
+                warnings,
+                ct
+            )
             .ConfigureAwait(false);
         await LoadPartitionedTablesAsync(conn, tables, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
@@ -121,6 +127,34 @@ public class SqlServerSchemaImporter : ISchemaImporter
         // 前後に空白のある DB の名前は、図では空白を除いた名前になる。取込完了時に名指しする
         warnings.AddRange(SchemaImportWarnings.DetectTrimmedNames(tables.Values));
 
+        // データベースにだけある物は、図の取込が終わった後に読む（読めなくても取込は成功にする）
+        var databaseObjects = await DatabaseObjectCollector
+            .ReadAsync(
+                tables,
+                objects =>
+                {
+                    objects.AddDefaults(defaults);
+
+                    foreach (var (table, name) in disabledForeignKeys)
+                    {
+                        objects.AddDisabledConstraint(table, name);
+                    }
+
+                    return SqlServerDatabaseObjectReader.ReadAsync(
+                        conn,
+                        objects,
+                        TableKey,
+                        // 取込の範囲は全スキーマ
+                        schema: null,
+                        commandTimeoutSeconds,
+                        ct
+                    );
+                },
+                warnings,
+                ct
+            )
+            .ConfigureAwait(false);
+
         return new SchemaImportResult
         {
             Entities = tables.Values.Select(t => t.Entity).ToList(),
@@ -128,6 +162,7 @@ public class SqlServerSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             PrimaryKeyNames = primaryKeyNames,
+            DatabaseObjects = databaseObjects,
             AutoIncrementColumns = [],
         };
     }
@@ -859,7 +894,9 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
     /// <see cref="ForeignKeysSql"/> の <c>WHERE fk.is_disabled = 0</c> により無効な FK はそもそも
     /// リレーションへ現れない。ここでは告知専用に別途拾う（既存クエリの意味は変えない）。
     /// </remarks>
-    private static async Task LoadDisabledForeignKeysAsync(
+    private static async Task<
+        List<(SchemaTableEntry Table, string Name)>
+    > LoadDisabledForeignKeysAsync(
         SqlConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
@@ -867,6 +904,7 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
         CancellationToken ct
     )
     {
+        var disabled = new List<(SchemaTableEntry Table, string Name)>();
         await using var cmd = DbCommands.Create(
             conn,
             DisabledForeignKeysSql,
@@ -894,7 +932,10 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
                     "FOREIGN KEY"
                 )
             );
+            disabled.Add((entry, fkName));
         }
+
+        return disabled;
     }
 
     /// <summary>UNIQUE 制約を読み込み、各エンティティの一意制約としてモデルへ載せる</summary>

@@ -67,7 +67,15 @@ public sealed class MainViewModelErDiagramHost : IErDiagramHost
         JsonStorageService.QueriesToJson(queries);
 
     /// <inheritdoc />
-    public void ReplaceDiagram(ErDiagram diagram) => _viewModel.ReplaceDiagramFromModule(diagram);
+    public void ReplaceDiagram(
+        ErDiagram diagram,
+        IReadOnlyDictionary<Guid, TableDatabaseObjects>? databaseObjects
+    ) => _viewModel.ReplaceDiagramFromModule(diagram, databaseObjects);
+
+    /// <inheritdoc />
+    public void UpdateDatabaseObjects(
+        IReadOnlyDictionary<Guid, TableDatabaseObjects> databaseObjects
+    ) => _viewModel.UpdateDatabaseObjects(databaseObjects);
 
     /// <inheritdoc />
     public string TargetDbms => _viewModel.CurrentProvider.Name;

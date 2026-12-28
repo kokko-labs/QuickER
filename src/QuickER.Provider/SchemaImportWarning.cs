@@ -318,6 +318,13 @@ public enum SchemaImportWarningKind
     /// <c>Subject</c> = 列名 / <c>Detail</c> = カタログが返した表記（型か式）。
     /// </remarks>
     ColumnDefinitionUnreadable,
+
+    /// <summary>データベースにだけある物（インデックス・トリガー・CHECK 制約など）の一覧を読めなかった（DB が問い合わせを断ったか、想定の外の NULL が返った）</summary>
+    /// <remarks>
+    /// 図の取込は成功していて、一覧が新しくならないだけ（<see cref="SchemaImportResult.DatabaseObjects"/> が <c>null</c>）。取込の全体で 1 件で、
+    /// 表を名指ししない（<c>TableName</c> は空）。<c>Detail</c> = エラーの文（流した SQL と接続の情報は入れない）。
+    /// </remarks>
+    DatabaseObjectsUnavailable,
 }
 
 /// <summary>

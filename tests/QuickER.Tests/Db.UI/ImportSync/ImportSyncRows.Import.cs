@@ -264,7 +264,7 @@ internal static partial class ImportSyncRows
                     await h.RunImportAsync(host, presenter);
 
                     // 失敗は確認より前（取込の段）で起きるので、通常・警告つきのどちらの確認も出さない
-                    // （src/QuickER.Db.UI/DbImportCommandService.cs:117-124。終端の通知はちょうど 1 件）
+                    // （src/QuickER.Db.UI/DbImportCommandService.cs:126-133。終端の通知はちょうど 1 件）
                     h.Dialogs.ConfirmMessages.Should().BeEmpty();
                     h.Dialogs.WarningConfirmMessages.Should().BeEmpty();
                     host.Replaced.Should().BeEmpty();

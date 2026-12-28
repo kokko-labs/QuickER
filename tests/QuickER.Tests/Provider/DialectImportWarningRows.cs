@@ -119,6 +119,10 @@ internal static class DialectImportWarningRows
             )
         );
 
+    /// <summary>取込の全体で 1 件の種別（名指しする表が無く、DB のエラーの文を書く）</summary>
+    private const SchemaImportWarningKind WholeImportKind =
+        SchemaImportWarningKind.DatabaseObjectsUnavailable;
+
     /// <summary>行を流して照合し、問題を返す（無ければ空）</summary>
     /// <param name="row">行</param>
     public static IReadOnlyList<string> Check(DialectImportWarningCase row) =>
@@ -155,10 +159,20 @@ internal static class DialectImportWarningRows
             problems.Add($"改行がある：{text}");
         }
 
-        if (
-            !text.Contains("tbl_x", StringComparison.Ordinal)
-            && !text.Contains("subj_y", StringComparison.Ordinal)
-        )
+        var named =
+            text.Contains("tbl_x", StringComparison.Ordinal)
+            || text.Contains("subj_y", StringComparison.Ordinal);
+
+        if (row.Kind == WholeImportKind)
+        {
+            if (named || !text.Contains("det_z", StringComparison.Ordinal))
+            {
+                problems.Add(
+                    $"取込の全体で 1 件の種別なのに、名前を書くか、DB のエラーの文を書かない：{text}"
+                );
+            }
+        }
+        else if (!named)
         {
             problems.Add($"対象の名前を名指ししない：{text}");
         }

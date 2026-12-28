@@ -245,6 +245,24 @@ internal static partial class SourceRules
                     ),
                 GuardFinder.File(GuardReader.SyntaxNodes, FindSchemaNameComparisons),
                 new(
+                    "src/QuickER.Model/DatabaseObjects.cs",
+                    "publicboolEquals(DatabaseObject?other)=>otherisnotnull&&Kind==other.Kind&&string.Equals(Na",
+                    1,
+                    "図の名前の照合ではない（DB から読んだ物の綴りが前の一覧と同じかを見る。綴りだけの変更も未保存にする）"
+                ),
+                new(
+                    "src/QuickER.Provider/DatabaseObjectCollector.cs",
+                    "publicIReadOnlyList<SchemaTableObjects>Build()=>[..tables.Values.Where(entry=>_byTable.Con",
+                    1,
+                    "同一性の判定ではない（DB の物の名前を序数の順に並べて、一覧の並びをカタログの返す順に依らなくする）"
+                ),
+                new(
+                    "src/QuickER.Provider/DatabaseObjectCollector.cs",
+                    "varfound=items.FindLast(item=>item.Kind==kind&&string.Equals(item.Name,name,StringComparis",
+                    1,
+                    "図の名前の照合ではない（カタログの行を物ごとにまとめる。大文字小文字だけ違う 2 つの物を 1 つに混ぜない）"
+                ),
+                new(
                     "src/QuickER.Provider/SchemaDiffService.cs",
                     "varrenameColumns=columnPairs.Any(pair=>!string.Equals(pair.Key.Name,pair.Value.Name,String",
                     1,

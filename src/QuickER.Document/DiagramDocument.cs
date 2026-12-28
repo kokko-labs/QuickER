@@ -40,4 +40,17 @@ public sealed class DiagramDocument
     /// 欠いた JSON をデシリアライズしても非 null（空辞書）になる（＝null になるのは明示代入時のみ）。
     /// </remarks>
     public Dictionary<Guid, EntityLayout>? Layout { get; set; } = new();
+
+    /// <summary>エンティティ ID → データベースにだけある物の一覧（DB から取り込んだテーブルの分だけ）</summary>
+    /// <remarks>
+    /// <para>
+    /// 取り込んだ時点の控えで、プロパティパネルの表示だけが読む。<see cref="Schema"/> の外に置くので、DDL・C# 生成・同期の差分は読まない。
+    /// 欠けても取り込み直せば戻るので、足しても <see cref="CurrentVersion"/> は変わらない。
+    /// </para>
+    /// <para>
+    /// 書き出すのは <see cref="Schema"/> に在るテーブルの分だけで、1 つも無ければキーを書かない（<see cref="JsonStorageService"/> が絞る）。
+    /// 読込は、図に無いテーブルの分を断らない。
+    /// </para>
+    /// </remarks>
+    public Dictionary<Guid, TableDatabaseObjects>? DatabaseObjects { get; set; }
 }

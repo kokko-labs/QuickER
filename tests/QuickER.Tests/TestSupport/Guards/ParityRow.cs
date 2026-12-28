@@ -61,6 +61,7 @@ internal static partial class ParityRows
             .. AiMock(),
             .. Integration(),
             .. Provider(),
+            .. SyncPlanInputs(),
         ]
     );
 

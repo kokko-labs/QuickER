@@ -91,6 +91,17 @@ When the constraints behind the marker shown are all logical (for `FK`, every re
 One real constraint is enough to drop the underline, and `PK` is never underlined.
 Print and PNG / SVG export draw the same underline, and the card keeps its size.
 
+### Database-only settings
+
+When a table imported from a database has settings the diagram cannot hold, such as indexes, triggers, `CHECK` constraints, and default values, a "Database-only settings" card appears below the "Unique Constraints" card.
+Its title shows the count, and the button to the left of the title expands or collapses it.
+The list is for reference only, so you cannot edit or delete anything in it.
+
+Deleting the table removes the list, and Undo brings both back.
+Duplicating a table does not copy the list.
+A table without the card either has no such settings or has not been read from the database yet, and the screen does not tell the two apart.
+For what is listed, what is not, and when the list is updated, see [Database-only settings](database.md#database-only-settings).
+
 ## Relationships
 
 ### Creating

@@ -680,6 +680,57 @@
   <data name="Property_UniqueConstraintsToggleTooltip" xml:space="preserve">
     <value>Expand or collapse the unique constraint list</value>
   </data>
+  <data name="Property_DatabaseObjectsHeader" xml:space="preserve">
+    <value>Database-only settings ({0})</value>
+  </data>
+  <data name="Property_DatabaseObjectsHint" xml:space="preserve">
+    <value>Settings of this table that the diagram cannot hold. They are shown for reference and are not written to DDL or generated code.</value>
+  </data>
+  <data name="Property_DatabaseObjectsToggleTooltip" xml:space="preserve">
+    <value>Expand or collapse the database-only settings</value>
+  </data>
+  <data name="DatabaseObjects_UniqueIndex" xml:space="preserve">
+    <value>Unique indexes</value>
+  </data>
+  <data name="DatabaseObjects_Index" xml:space="preserve">
+    <value>Indexes</value>
+  </data>
+  <data name="DatabaseObjects_Trigger" xml:space="preserve">
+    <value>Triggers</value>
+  </data>
+  <data name="DatabaseObjects_CheckConstraint" xml:space="preserve">
+    <value>CHECK constraints</value>
+  </data>
+  <data name="DatabaseObjects_ColumnDefault" xml:space="preserve">
+    <value>Columns with a default value</value>
+  </data>
+  <data name="DatabaseObjects_InboundForeignKey" xml:space="preserve">
+    <value>Foreign keys from tables outside the import</value>
+  </data>
+  <data name="DatabaseObjects_DisabledConstraint" xml:space="preserve">
+    <value>Disabled constraints</value>
+  </data>
+  <data name="DatabaseObjects_Expression" xml:space="preserve">
+    <value>expression</value>
+  </data>
+  <data name="DatabaseObjects_Partial" xml:space="preserve">
+    <value>Some rows only</value>
+  </data>
+  <data name="DatabaseObjects_Disabled" xml:space="preserve">
+    <value>Disabled</value>
+  </data>
+  <data name="DatabaseObjects_FromTable" xml:space="preserve">
+    <value>from {0}</value>
+  </data>
+  <data name="DatabaseObjects_ReadAt" xml:space="preserve">
+    <value>Read from the database at {0}. Later changes to the database are not shown.</value>
+  </data>
+  <data name="DatabaseObjects_ReadAtFrom" xml:space="preserve">
+    <value>Read from {1} at {0}. Later changes to the database are not shown.</value>
+  </data>
+  <data name="DatabaseObjects_SqliteCheckNotRead" xml:space="preserve">
+    <value>CHECK constraints are not read from SQLite, so they are not listed here.</value>
+  </data>
   <data name="Property_Memo" xml:space="preserve">
     <value>Notes</value>
   </data>

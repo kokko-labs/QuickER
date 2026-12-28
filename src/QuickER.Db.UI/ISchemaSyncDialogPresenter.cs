@@ -14,11 +14,17 @@ namespace QuickER.Db.UI;
 public interface ISchemaSyncDialogPresenter
 {
     /// <summary>スキーマ同期ダイアログを表示する（方言・接続設定・目標スキーマを渡す）</summary>
+    /// <param name="provider">同期先の DB プロバイダ</param>
+    /// <param name="settings">同期先 DB の接続設定</param>
+    /// <param name="entities">同期の目標エンティティ</param>
+    /// <param name="relationships">同期の目標リレーション</param>
+    /// <param name="onDatabaseRead">同期が成功した後に読み直した、データベースにだけある物の一覧の渡し先（目標エンティティの Id で引く形）</param>
     void Show(
         IDatabaseProvider provider,
         DbConnectionSettings settings,
         IReadOnlyList<Entity> entities,
-        IReadOnlyList<Relationship> relationships
+        IReadOnlyList<Relationship> relationships,
+        Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead
     );
 }
 
@@ -30,10 +36,17 @@ public sealed class SchemaSyncDialogPresenter : ISchemaSyncDialogPresenter
         IDatabaseProvider provider,
         DbConnectionSettings settings,
         IReadOnlyList<Entity> entities,
-        IReadOnlyList<Relationship> relationships
+        IReadOnlyList<Relationship> relationships,
+        Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead
     )
     {
-        var viewModel = new SchemaSyncDialogViewModel(provider, settings, entities, relationships);
+        var viewModel = new SchemaSyncDialogViewModel(
+            provider,
+            settings,
+            entities,
+            relationships,
+            onDatabaseRead
+        );
         var dialog = new SchemaSyncDialog(viewModel) { Owner = DialogOwner.Resolve() };
 
         dialog.ShowDialog();

@@ -113,6 +113,10 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
             Exclusion.OutsideHistory,
             "ツールバーの表示設定"
         ),
+        ["EntityViewModel.DatabaseObjects"] = (
+            Exclusion.OutsideHistory,
+            "データベースから読んだ控えで、利用者が編集しない。未保存にするのは一覧だけの差し替え（MainViewModel.UpdateDatabaseObjects）"
+        ),
         ["EntityViewModel.IsCompactView"] = (Exclusion.OutsideHistory, "ツールバーの表示設定"),
         ["EntityViewModel.IsSelected"] = (Exclusion.OutsideHistory, "選択の表示状態"),
         ["EntityViewModel.IsDimmed"] = (Exclusion.OutsideHistory, "強調表示の表示状態"),
@@ -196,6 +200,10 @@ public class TrackedPropertyUndoExhaustiveTests : IDisposable
         ["MainViewModel.PropertyPanelWidth"] = (Exclusion.OutsideHistory, "パネルの表示設定"),
         ["MainViewModel.IsFullScreen"] = (Exclusion.OutsideHistory, "ウィンドウの表示設定"),
         ["MainViewModel.IsUniqueConstraintCardExpanded"] = (
+            Exclusion.OutsideHistory,
+            "プロパティパネルの開閉状態"
+        ),
+        ["MainViewModel.IsDatabaseObjectCardExpanded"] = (
             Exclusion.OutsideHistory,
             "プロパティパネルの開閉状態"
         ),

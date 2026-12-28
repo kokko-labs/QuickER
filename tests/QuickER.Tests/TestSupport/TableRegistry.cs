@@ -115,6 +115,16 @@ internal static class TableRegistry
             ["src/QuickER.Gui/MainWindow.DiagramList.cs", "src/QuickER.Gui/MainWindow.xaml"]
         ),
         new(
+            "DatabaseObjectCard",
+            "プロパティパネルの「データベースにだけある設定」のカードの表（種類ごとの並びと行の文・題の件数・日時と DBMS の名前・実ウィンドウでの出す条件と開閉）",
+            ["tests/QuickER.Tests/Gui/Views/DatabaseObjectCardTests.cs"],
+            [
+                "src/QuickER.Gui/ViewModels/DatabaseObjectCard.cs",
+                "src/QuickER.Gui/Converters/DatabaseObjectCardConverter.cs",
+                "src/QuickER.Gui/MainWindow.xaml",
+            ]
+        ),
+        new(
             "NameReplacement",
             "名前の置換の判定の表（一括の一覧で選べる行と理由・古い名前が残った箇所）",
             ["tests/QuickER.Tests/Gui/ViewModels/NameReplacementTests.cs"],

@@ -161,6 +161,8 @@ public class CodeReverseCommandServiceTests
 
             host.LastReplacedDiagram.Should().NotBeNull();
             host.LastReplacedDiagram!.TargetDbms.Should().Be("sqlserver");
+            host.LastReplacedDatabaseObjects.Should()
+                .BeNull("DB を読んでいないので、前に読んだ物の一覧を消さずに引き継がせる");
             host.LastReplacedDiagram.Queries.Should()
                 .ContainSingle()
                 .Which.Name.Should()

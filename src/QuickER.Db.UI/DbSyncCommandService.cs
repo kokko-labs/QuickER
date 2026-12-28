@@ -1,5 +1,6 @@
 using QuickER.Db.UI.Resources;
 using QuickER.Extensibility;
+using QuickER.Model;
 
 namespace QuickER.Db.UI;
 
@@ -63,12 +64,24 @@ public sealed class DbSyncCommandService
         }
 
         // 接続確定時点の図をスナップショットして同期の目標スキーマとする
+        var revision = _host.DiagramRevision;
         var target = _host.GetDiagram();
         _syncPresenter.Show(
             picked.Provider,
             picked.Settings,
             target.Entities,
-            target.Relationships
+            target.Relationships,
+            UpdateDatabaseObjects
         );
+
+        // ダイアログを開いている間に図が変わっていたら（入れ子のメッセージループの中で走った外部変更の自動再読込など）、
+        // 前の図のテーブルと組んだ一覧を当てない（当てると、Id の合わないテーブルの一覧を「物が無い」と消す）
+        void UpdateDatabaseObjects(IReadOnlyDictionary<Guid, TableDatabaseObjects> databaseObjects)
+        {
+            if (_host.DiagramRevision == revision)
+            {
+                _host.UpdateDatabaseObjects(databaseObjects);
+            }
+        }
     }
 }
