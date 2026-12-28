@@ -1371,6 +1371,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:changelog-entry-limits-probe-empty-unreleased` | 正本と写しの照合 |
 | `parity:ci-paths-ignore-forms-probe` | 正本と写しの照合 |
 | `parity:ci-paths-ignore-globs-probe` | 正本と写しの照合 |
+| `parity:ci-test-filters-cover-probe` | 正本と写しの照合 |
+| `parity:ci-test-filters-calls-probe` | 正本と写しの照合 |
 | `parity:claude-md-index-lines-within-limits` | 正本と写しの照合 |
 | `parity:claude-md-index-limits-probe` | 正本と写しの照合 |
 | `parity:claude-md-files-within-limits` | 正本と写しの照合 |

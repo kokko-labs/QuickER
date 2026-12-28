@@ -94,6 +94,7 @@ internal static class GuardTextDimensions
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Resources.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Workflow.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.WorkflowPaths.cs",
+                "tests/QuickER.Tests/TestSupport/Guards/ParityRows.WorkflowTestFilters.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityTests.cs",
             ],
             ["docs", "CHANGELOG.md", "CHANGELOG.ja.md", ".github/workflows", "src"]

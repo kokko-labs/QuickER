@@ -1,21 +1,19 @@
 # QuickER CI: push / PR ごとにビルドと全テストを実行する
 #
-# - build-and-test（windows-latest）: 全体のビルド＋QuickER.Tests（net10.0-windows / WPF 依存のため Windows が必須）
-#   ＋変異テストの環境の同期の計画のテスト＋サンプル＋パッケージの検証
-# - integration-tests-windows-sync / integration-tests-windows-rest（windows-latest）: QuickER.Tests.Integration を Windows で
-#   流す（どちらも Integration だけをビルドする）。2 つのジョブは互いに裏返しの絞り込み（GeneratedRuntime の Sync で始まる型と
-#   それ以外）で、どのテストもちょうど 1 回流れる。
-#   Windows ランナーは Linux コンテナを起動できないため、Testcontainers 系はフィクスチャの Docker 検出によりスキップされる。
-#   build-and-test と 1 つのジョブで流すと 2 つのテストのプロジェクトが同じ 4 コアを取り合い、Integration を 1 つのジョブで
-#   流すと遅いランナーでは 30 分に収まらないので分けている
-# - integration-tests-linux-sync / integration-tests-linux-rest（ubuntu-latest）: QuickER.Tests.Integration（net10.0）を
-#   実 DB コンテナで実行する＝実 DB 検証の唯一の CI 経路。2 つのジョブは互いに裏返しの絞り込み（名前が Sync で始まる
-#   名前空間・型・メソッドとそれ以外）で、どのテストもちょうど 1 回流れる。1 つのジョブでは 30 分に収まらないので分けている。
+# - build-and-test（windows-latest）: 全体のビルド＋QuickER.Tests（net10.0-windows / WPF 依存のため Windows が必須）のうち
+#   コード生成のほか＋変異テストの環境の同期の計画のテスト＋サンプル＋パッケージの検証
+# - unit-tests-codegen（windows-latest）: QuickER.Tests のうちコード生成（QuickER.Tests だけをビルドする）
+# - integration-tests-windows-sync-remote / integration-tests-windows-sync-rest / integration-tests-windows-rest
+#   （windows-latest）: QuickER.Tests.Integration を Windows で流す（どれも Integration だけをビルドする）。Windows ランナーは
+#   Linux コンテナを起動できないため、Testcontainers 系はフィクスチャの Docker 検出によりスキップされる
+# - integration-tests-linux-sync / integration-tests-linux-parity / integration-tests-linux-rest（ubuntu-latest）:
+#   QuickER.Tests.Integration（net10.0）を実 DB コンテナで実行する＝実 DB 検証の唯一の CI 経路。
 #   厳格モード（QUICKER_REQUIRE_DOCKER=1）によりコンテナ起動失敗はスキップでなく失敗になる（壊れた Docker 構成が
 #   スキップ緑に化けない）
-# - どのテストのプロジェクトも Windows のどれかのジョブで流れ、Integration は厳格の Ubuntu でも流れる
-#   （WorkflowGuardTests が固定する）
-# - 生成コードの Roslyn コンパイル検証（CodegenCaseTests の行 compile-*）は build-and-test で常時実行される
+# - 分けるのは、1 つのジョブでは遅いランナーで上限に収まらず、push ごとの待ちも長くなるため。テストは減らさず、
+#   どのテストも Windows で 1 回、Integration は厳格の Ubuntu でもう 1 回流れる。ジョブの絞り込みは同じ項の肯定と否定で
+#   分けるので、名前が変わっても抜けも重なりも出ない（WorkflowGuardTests が固定する）
+# - 生成コードの Roslyn コンパイル検証（CodegenCaseTests の行 compile-*）は unit-tests-codegen で常時実行される
 name: CI
 
 on:
@@ -55,9 +53,10 @@ env:
 jobs:
   # 実 DB 統合テスト（ubuntu＝Linux コンテナが使える唯一の GitHub ホストランナー）。
   # イメージ pull（SQL Server / PostgreSQL / MySQL / Oracle）を毎回行う。windows のジョブと並走するので壁時計時間はほぼ増えない。
-  # 1 つのジョブでは 30 分に収まらないので、互いに裏返しの絞り込みの 2 つのジョブに分ける（式を変えるときは両方を同時に
-  # 変える。WorkflowGuardTests が肯定と否定の対を固定する）。こちらは名前空間・型・メソッドのどれかの名前が Sync で始まる
-  # テスト（双方向同期と同期計画の総当たり。`~` は大文字小文字を区別しないので、Async で終わる名前に当たらないようドットから書く）
+  # 1 つのジョブでは 30 分に収まらないので、絞り込みで 3 つのジョブに分ける（同じ値の肯定と否定で 2 つに分け、否定の側をまた
+  # 2 つに分ける。式を変えるときは 3 つを同時に変える。どのテストも 1 回ずつ流れる形かは WorkflowGuardTests が確かめる）。
+  # こちらは名前空間・型・メソッドのどれかの名前が Sync で始まるテスト（双方向同期と同期計画の総当たり。`~` は大文字小文字を
+  # 区別しないので、Async で終わる名前に当たらないようドットから書く）
   integration-tests-linux-sync:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -93,7 +92,38 @@ jobs:
           path: ${{ runner.temp }}/test-results/*.trx
           retention-days: 14
 
-  # 実 DB 統合テストの残り（integration-tests-linux-sync の絞り込みの裏返し）
+  # 実 DB 統合テストのうち、Sync でなく、名前に Parity を含むもの（実装先どうしの一致・翻訳パリティなど）
+  integration-tests-linux-parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK をセットアップ
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: ビルド
+        run: dotnet build tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj
+
+      - name: テスト
+        # 厳格モードと TRX は integration-tests-linux-sync と同じ
+        env:
+          QUICKER_REQUIRE_DOCKER: "1"
+        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName!~.Sync&FullyQualifiedName~Parity" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+
+      - name: テストの結果を保存
+        # 失敗した実行にも残す（確かめたいのは失敗の結果）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-tests-linux-parity-trx
+          path: ${{ runner.temp }}/test-results/*.trx
+          retention-days: 14
+
+  # 実 DB 統合テストの残り（Sync でも Parity でもないもの）
   integration-tests-linux-rest:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -113,7 +143,7 @@ jobs:
         # 厳格モードと TRX は integration-tests-linux-sync と同じ
         env:
           QUICKER_REQUIRE_DOCKER: "1"
-        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName!~.Sync" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName!~.Sync&FullyQualifiedName!~Parity" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
 
       - name: テストの結果を保存
         # 失敗した実行にも残す（確かめたいのは失敗の結果）
@@ -127,11 +157,44 @@ jobs:
   # Integration の Windows の実行（Docker の要るテストはスキップ＝SQLite・インメモリ・生成コードのランタイムなど）。
   # Integration は QuickER.Tests を参照せず（共有の部品はソースを Compile のリンクで取り込む）、ほかのプロジェクトの出力も
   # 読まないので、Integration だけをビルドする（全体のビルドより短い）。
-  # 1 つのジョブでは遅いランナーで 30 分に収まらないので、互いに裏返しの絞り込みの 2 つのジョブに分ける（式を変えるときは
-  # 両方を同時に変える。WorkflowGuardTests が肯定と否定の対を固定する）。こちらは GeneratedRuntime の Sync で始まる型（同期）
-  integration-tests-windows-sync:
+  # 1 つのジョブでは遅いランナーで 30 分に収まらないので、Ubuntu と同じ形の絞り込みで 3 つのジョブに分ける（式を変えるときは
+  # 3 つを同時に変える）。こちらは GeneratedRuntime の Sync で始まる型（同期）のうち、HTTP 越しの共通シナリオ
+  integration-tests-windows-sync-remote:
     runs-on: windows-latest
-    # 遅いランナーでは 27〜28 分かかるので、build-and-test と同じ 45 分にする。
+    timeout-minutes: 30
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK をセットアップ
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: ビルド
+        run: dotnet build tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj
+
+      - name: テスト
+        # 一時ファイル（SQLite の実ファイル DB など）はランナーの一時領域（D: ドライブ）へ置く（build-and-test のテストの手順と同じ理由）。
+        # 結果は TRX でも書く（テストのクラスごとの時間は TRX の完全修飾名で読む）
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.Integration.GeneratedRuntime.Sync&FullyQualifiedName~SyncSupportRemote" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+
+      - name: テストの結果を保存
+        # 失敗した実行にも残す（確かめたいのは失敗の結果）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: integration-tests-windows-sync-remote-trx
+          path: ${{ runner.temp }}/test-results/*.trx
+          retention-days: 14
+
+  # 同期の残り（直結の共通シナリオ・同期のモデルベースなど）
+  integration-tests-windows-sync-rest:
+    runs-on: windows-latest
+    # 1 つのクラスの直列が所要の下限になり、ランナーの遅さがそのまま出るので、build-and-test と同じ 45 分にする。
     # 決まりは tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md
     timeout-minutes: 45
     steps:
@@ -152,18 +215,18 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.Integration.GeneratedRuntime.Sync" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+        run: dotnet test tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.Integration.GeneratedRuntime.Sync&FullyQualifiedName!~SyncSupportRemote" --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
 
       - name: テストの結果を保存
         # 失敗した実行にも残す（確かめたいのは失敗の結果）
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-tests-windows-sync-trx
+          name: integration-tests-windows-sync-rest-trx
           path: ${{ runner.temp }}/test-results/*.trx
           retention-days: 14
 
-  # Integration の Windows の実行の残り（integration-tests-windows-sync の絞り込みの裏返し）
+  # Integration の Windows の実行の残り（同期でないもの）
   integration-tests-windows-rest:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -196,9 +259,45 @@ jobs:
           path: ${{ runner.temp }}/test-results/*.trx
           retention-days: 14
 
+  # QuickER.Tests のうち、コード生成のテスト（名前空間が QuickER.Tests.CodeGen. で始まるもの）。残りは build-and-test が流す。
+  # 1 つのジョブで流すと、このジョブだけが全体の長さを決めるので 2 つに分ける（式は両方を同時に変える）。
+  # こちらの側はほかのプロジェクトの出力を読まないので、QuickER.Tests だけをビルドする
+  unit-tests-codegen:
+    runs-on: windows-latest
+    # 遅いランナーでは 23 分ほどかかる見込みなので、build-and-test と同じ 45 分にする
+    timeout-minutes: 45
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK をセットアップ
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: ビルド
+        run: dotnet build tests/QuickER.Tests/QuickER.Tests.csproj
+
+      - name: テスト
+        # 一時ファイルはランナーの一時領域（D: ドライブ）へ置く（build-and-test のテストの手順と同じ理由）。
+        # 結果は TRX でも書く（テストのクラスごとの時間は TRX の完全修飾名で読む）
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.CodeGen." --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+
+      - name: テストの結果を保存
+        # 失敗した実行にも残す（確かめたいのは失敗の結果）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-tests-codegen-trx
+          path: ${{ runner.temp }}/test-results/*.trx
+          retention-days: 14
+
   build-and-test:
     runs-on: windows-latest
-    # 遅いランナーでは 25〜30 分かかるので、30 分のジョブより長くする。
+    # 遅いランナーでは 24 分ほどかかる見込みなので、30 分のジョブより長くする。
     # 所要の内訳は tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md
     timeout-minutes: 45
     steps:
@@ -261,11 +360,12 @@ jobs:
         # （SQLite のジャーナルはトランザクションごとにファイルを作って消す）。
         # 結果は TRX でも書く（コンソールは表示名だけなので、テストのクラスごとの時間は TRX の完全修飾名で読む）。
         # ファイル名は指定しない（アセンブリ名_TFM_アーキテクチャ.trx で書かれる）。
-        # 流すのは QuickER.Tests だけ（Integration は integration-tests-windows-sync / -rest が流す。QuickER.slnx に戻すと Windows で 2 回流す）
+        # 流すのは QuickER.Tests のうち unit-tests-codegen の裏返しの側（Integration は integration-tests-windows- で始まるジョブが流す）。
+        # ほかのプロジェクトの出力を読むテスト（CLI の exe の起動・src の obj を読むガード）は、全体をビルドするこちらの側にある
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --filter "FullyQualifiedName!~QuickER.Tests.CodeGen." --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
 
       - name: 変異テストの環境で同期の計画のテストを流す
         # 週 1 回の変異テストの同期の計画の範囲（provider-sync-selection・provider-sync-selection-rules・provider-sync-steps。3 つは同じ環境）の最初のテストの実行と

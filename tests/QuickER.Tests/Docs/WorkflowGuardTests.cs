@@ -200,42 +200,29 @@ public sealed class WorkflowGuardTests
         workflow.Should().NotMatchRegex(@"cancel-in-progress:\s*true");
     }
 
-    /// <summary>サンプルは slnx のビルドを使い、ステップの中でビルドし直さない</summary>
+    /// <summary>ci.yml のビルドは、ジョブの表が決めた対象を 1 回ずつだけ</summary>
     /// <remarks>
     /// サンプルの csproj は QuickER.slnx に入っている。ステップの中でビルドし直すと重複するうえ、
     /// 複数行の run では途中のビルドの失敗が後続の成功で隠れる。
     /// </remarks>
     [Fact(
-        DisplayName = "ci.yml の dotnet build は build-and-test の QuickER.slnx の 1 回と、Windows と Ubuntu の Integration の 4 つのジョブの Integration の 1 回ずつだけ"
+        DisplayName = "ci.yml の dotnet build は、build-and-test の QuickER.slnx の 1 回と、ほかのジョブが自分の流すプロジェクトの 1 回ずつだけ"
     )]
     public void SampleSteps_DoNotRebuild()
     {
         var jobs = Jobs(ReadWorkflow("ci.yml"));
-        var builds = jobs.ToDictionary(
-            job => job.Key,
-            job =>
-                Regex
-                    .Matches(job.Value, @"dotnet build[^\r\n]*")
-                    .Select(match => match.Value)
-                    .ToList()
-        );
 
-        builds["build-and-test"].Should().Equal("dotnet build QuickER.slnx");
-        foreach (var job in IntegrationJobs)
+        jobs.Keys.Should()
+            .BeEquivalentTo(CiTestJobs.Select(row => row.Job), "ci.yml のジョブは表のものだけ");
+
+        foreach (var row in CiTestJobs)
         {
-            builds[job]
+            Regex
+                .Matches(jobs[row.Job], @"dotnet build[^\r\n]*")
+                .Select(match => match.Value)
                 .Should()
-                .Equal(
-                    [$"dotnet build {IntegrationProject}"],
-                    $"{job} は Integration だけを 1 回ビルドする"
-                );
+                .Equal([$"dotnet build {row.BuildTarget}"], $"{row.Job} のビルドは 1 回だけ");
         }
-
-        builds
-            .Where(job => job.Key != "build-and-test" && !IntegrationJobs.Contains(job.Key))
-            .SelectMany(job => job.Value)
-            .Should()
-            .BeEmpty("ほかのジョブは dotnet build の手順を持たない");
     }
 
     /// <summary>Windows のテストの一時ファイルはランナーの一時領域へ置く</summary>
@@ -246,26 +233,8 @@ public sealed class WorkflowGuardTests
     /// 公開の前に打ち切られる）。公開の 2 つのワークフローは 2 つのテストのプロジェクトを 1 つの手順で順に流すので、行は
     /// 1 本目の呼び出しで手順を確かめる（順と 2 本目は <see cref="PublishingWorkflows_RunTestProjectsInSequence"/>）。
     /// </remarks>
-    [Theory(
-        DisplayName = "Windows で全件を流すテストの手順は TEMP と TMP をランナーの一時領域へ向ける"
-    )]
-    [InlineData("ci.yml", "build-and-test", "dotnet test " + UnitTestProject + " --no-build")]
-    [InlineData(
-        "ci.yml",
-        WindowsIntegrationSyncJob,
-        "dotnet test " + IntegrationProject + " --no-build"
-    )]
-    [InlineData(
-        "ci.yml",
-        WindowsIntegrationRestJob,
-        "dotnet test " + IntegrationProject + " --no-build"
-    )]
-    [InlineData("publish.yml", "publish", "dotnet test " + UnitTestProject + " --no-build")]
-    [InlineData(
-        "release.yml",
-        "release",
-        "dotnet test " + UnitTestProject + " -c Release --no-build"
-    )]
+    [Theory(DisplayName = "Windows のテストの手順は TEMP と TMP をランナーの一時領域へ向ける")]
+    [MemberData(nameof(WindowsTestSteps))]
     public void WindowsTestStep_PutsTempFilesOnRunnerTemp(
         string workflow,
         string job,
@@ -513,26 +482,15 @@ public sealed class WorkflowGuardTests
     /// MTP のコンソールは表示名だけを出すので、テストのクラスごとの時間（P5 の時間の比較・ジョブの分け方の見直し）は TRX の
     /// 完全修飾名で読む（Integration の方言の派生は表示名が同じなので、コンソールからはクラスへ戻せない）。
     /// TRX のファイル名は指定しない（アセンブリ名_TFM_アーキテクチャ.trx で書かれ、手元で slnx を流しても上書きし合わない）。
-    /// 成果物の名前はジョブごとに別にする（重ならないことは <see cref="TestProjects_RunInWindowsJobsAndIntegrationAlsoOnStrictLinux"/>）。
+    /// 成果物の名前はジョブの名前から付ける（重ならないことは <see cref="TestProjects_RunOnceOnWindowsAndIntegrationAlsoOnStrictLinux"/>）。
     /// </remarks>
     [Theory(
         DisplayName = "ci.yml のテストは TRX を書き、if: always() の upload-artifact で保存する"
     )]
-    [InlineData("build-and-test", UnitTestProject, "build-and-test-trx")]
-    [InlineData(
-        WindowsIntegrationSyncJob,
-        IntegrationProject,
-        "integration-tests-windows-sync-trx"
-    )]
-    [InlineData(
-        WindowsIntegrationRestJob,
-        IntegrationProject,
-        "integration-tests-windows-rest-trx"
-    )]
-    [InlineData(LinuxIntegrationSyncJob, IntegrationProject, "integration-tests-linux-sync-trx")]
-    [InlineData(LinuxIntegrationRestJob, IntegrationProject, "integration-tests-linux-rest-trx")]
-    public void TestStep_KeepsTestResultsAsArtifacts(string job, string project, string artifact)
+    [MemberData(nameof(CiTestJobNames))]
+    public void TestStep_KeepsTestResultsAsArtifacts(string job)
     {
+        var project = CiTestJobs.Single(row => row.Job == job).Project;
         var body = Jobs(ReadWorkflow("ci.yml"))[job];
         var testSteps = NamedTestSteps(body);
 
@@ -551,91 +509,155 @@ public sealed class WorkflowGuardTests
             )
             .And.NotContain("--report-trx-filename", "ファイル名はアセンブリ名から付ける");
         AssertKeptArtifact(body, $"{CiResultsDirectory}/*.trx", job);
-        ArtifactNames(body).Should().Equal(artifact);
+        ArtifactNames(body).Should().Equal($"{job}-trx");
     }
 
-    /// <summary>どのテストのプロジェクトも Windows のジョブで流れ、Integration は厳格の Ubuntu でも流れる</summary>
+    /// <summary>ci.yml のテストのジョブは、条件で止まらず、失敗を許さない</summary>
+    /// <remarks>
+    /// ジョブか手順に <c>if:</c> を足して止めても、<c>continue-on-error:</c> で失敗を許しても、絞り込みの式の集まりは変わらないので、
+    /// <see cref="TestProjects_RunOnceOnWindowsAndIntegrationAlsoOnStrictLinux"/> は緑のまま。複数のジョブに分けているので、1 つだけ
+    /// 止まってもほかのジョブが緑で気づけない。<c>needs:</c> は、先のジョブが失敗か飛ばされたときに後のジョブを飛ばす。
+    /// 手順はビルドとテストだけを見る（結果の保存の <c>if: always()</c> と、数えの保存の <c>if:</c> は要る）。
+    /// </remarks>
+    [Theory(
+        DisplayName = "ci.yml のテストのジョブは if・needs・continue-on-error を持たず、ビルドとテストの手順は if・continue-on-error を持たない"
+    )]
+    [MemberData(nameof(CiTestJobNames))]
+    public void TestJobs_RunUnconditionallyAndFailOnErrors(string job)
+    {
+        var body = Jobs(ReadWorkflow("ci.yml"))[job];
+
+        // ジョブの段のキー（字下げ 4）
+        Regex
+            .Matches(body, @"(?m)^    [""']?(?:if|needs|continue-on-error)[""']?\s*:.*$")
+            .Select(match => match.Value.Trim())
+            .Should()
+            .BeEmpty($"{job} は条件でもほかのジョブの結果でも止まらず、失敗を許さない");
+
+        var steps = JobSteps(body)
+            .Where(step =>
+                IsNamedTestStep(step)
+                || step.Contains("run: dotnet build ", StringComparison.Ordinal)
+            )
+            .ToList();
+
+        steps.Should().HaveCount(2, $"{job} のビルドとテストの手順を 1 つずつ見る");
+
+        foreach (var step in steps)
+        {
+            // 手順の段のキー（字下げ 8 か、手順の先頭の「- 」の直後）
+            Regex
+                .Matches(step, @"(?m)^      (?:- |  )[""']?(?:if|continue-on-error)[""']?\s*:.*$")
+                .Select(match => match.Value.Trim())
+                .Should()
+                .BeEmpty($"{job} のビルドとテストの手順は必ず流れ、失敗すれば赤になる");
+        }
+
+        // 終了コードを隠す続き（|| true など）を書かない
+        steps
+            .Single(IsNamedTestStep)
+            .Should()
+            .MatchRegex(
+                $@"(?m)^        run: dotnet test .*{Regex.Escape($"--results-directory \"{CiResultsDirectory}\"")}\s*$",
+                $"{job} のテストの呼び出しの後に何も続けない"
+            );
+    }
+
+    /// <summary>どのテストのプロジェクトも Windows でちょうど 1 回流れ、Integration は厳格の Ubuntu でもちょうど 1 回流れる</summary>
     /// <remarks>
     /// <para>
-    /// Windows のテストは build-and-test（QuickER.Tests）と、Integration を互いに裏返しの絞り込みで流す 2 つのジョブ
-    /// （integration-tests-windows-sync / -rest）に分けている（1 つのジョブで流すと 2 つのプロジェクトが同じ 4 コアを取り合い、
-    /// Integration を 1 つのジョブで流しても遅いランナーでは 30 分に収まらない）。分けた形を崩すと、テストのプロジェクトや
-    /// Integration の一部がどの Windows のジョブからも黙って落ちるか、Windows で 2 回流す。
-    /// テストのプロジェクトは照合の行 <c>test-projects-run-on-mtp</c> と同じ関数で集める（写しを作らない）。
-    /// Windows のプロジェクトの 1 回は、絞り込みの無い全件の手順 1 つか、同じ項の肯定（<c>~</c>）と否定（<c>!~</c>）の絞り込みの
-    /// 手順の対で数え、多重集合で比べるので、足りない・2 回流す・プロジェクトでないもの（slnx）を流す・絞り込みを片方だけ変える、
-    /// のどれでも赤になる。
+    /// 1 つのジョブに収まらないテストのプロジェクトは、絞り込みで複数のジョブへ分けている（分け方と所要は
+    /// <c>tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md</c>「MTP の実行器」）。式を片方だけ変える・ジョブを落とす・絞り込みの無い手順を足すと、
+    /// 一部のテストが黙って流れなくなるか、2 回流れる。
     /// </para>
     /// <para>
-    /// Ubuntu の実 DB の Integration も、1 つのジョブでは 30 分に収まらないので、裏返しの絞り込みの 2 つのジョブ
-    /// （integration-tests-linux-sync / -rest）に分けている。対の形（2 つのジョブ・同じ項の肯定と否定・Integration だけのビルドの後の
-    /// <c>--no-build</c>）は Windows と同じ関数で確かめ、加えて、Ubuntu には絞り込みの無い Integration の手順が無いこと（2 回流さない）と、
-    /// 2 つのジョブがどちらも厳格モード（<c>QUICKER_REQUIRE_DOCKER: "1"</c>）で流すことを見る。片方だけ厳格を外すと、
-    /// そちらの実 DB のテストがコンテナの起動の失敗でスキップの緑に化ける。
+    /// 呼び出しは、ci.yml の全部のジョブの <c>dotnet test</c> から集め（表に無いジョブの呼び出しも数える）、プロジェクトと OS の組ごとに
+    /// <see cref="WorkflowTestFilters.FindProblem(IReadOnlyList{string})"/> で確かめる。数えないのは単発のテストの数えの 1 つだけで、
+    /// 式の全文の一致で外す（名前の一部で外すと、似た式の手順が素通りする）。
+    /// テストのプロジェクトは照合の行 <c>test-projects-run-on-mtp</c> と同じ関数で集める（写しを作らない）。
+    /// </para>
+    /// <para>
+    /// Ubuntu のジョブはどれも厳格モード（<c>QUICKER_REQUIRE_DOCKER: "1"</c>）で流す。1 つでも外すと、そのジョブの実 DB のテストが
+    /// コンテナの起動の失敗でスキップの緑に化ける。
     /// </para>
     /// </remarks>
     [Fact(
-        DisplayName = "ci.yml はどのテストのプロジェクトも Windows のジョブで 1 回ずつ流し、Integration は Integration だけをビルドした裏返しの絞り込みの 2 つのジョブと、厳格の Ubuntu の裏返しの絞り込みの 2 つのジョブでも流す"
+        DisplayName = "ci.yml はどのテストのプロジェクトも Windows でちょうど 1 回流し、Integration は厳格の Ubuntu でもちょうど 1 回流す（ジョブに分けた絞り込みに漏れと重なりが無い）"
     )]
-    public void TestProjects_RunInWindowsJobsAndIntegrationAlsoOnStrictLinux()
+    public void TestProjects_RunOnceOnWindowsAndIntegrationAlsoOnStrictLinux()
     {
-        var jobs = Jobs(ReadWorkflow("ci.yml"));
-        var runs = jobs.Select(job =>
-                (
-                    Job: job.Key,
-                    RunsOn: Regex
-                        .Match(job.Value, @"(?m)^    runs-on: (?<os>\S+)\s*$")
-                        .Groups["os"]
-                        .Value,
-                    Steps: FullTestSteps(job.Value)
-                )
-            )
-            .ToList();
-        var testProjects = TestSupport
-            .Guards.ParityRows.TestProjectFiles()
-            .Select(path => Path.GetRelativePath(Root, path).Replace('\\', '/'))
-            .ToList();
+        var workflow = ReadWorkflow("ci.yml");
+        var jobs = Jobs(workflow);
+        var calls = WorkflowTestFilters.Calls(workflow).ToList();
+        var census = new WorkflowTestFilters.Call(
+            "build-and-test",
+            WindowsRunner,
+            UnitTestProject,
+            CensusFilter
+        );
 
-        testProjects.Should().Contain([UnitTestProject, IntegrationProject]);
+        calls
+            .Where(call => call == census)
+            .Should()
+            .ContainSingle("単発のテストの数えはちょうど 1 つ");
+        calls.Remove(census);
 
-        // Integration の絞り込みつきの手順は、OS ごとに同じ項の肯定と否定の対でちょうど 1 回と数える
-        AssertIntegrationSplit(jobs, runs, "windows-latest", WindowsIntegrationJobs);
-        AssertIntegrationSplit(jobs, runs, "ubuntu-latest", LinuxIntegrationJobs);
-
-        runs.Where(run => run.RunsOn == "windows-latest")
-            .SelectMany(run => run.Steps.Select(TestedTarget))
-            .Append(IntegrationProject)
+        // どのジョブが何をどの OS で流すか（表に無いジョブ・1 つのジョブの 2 つめの呼び出し・ほかの対象や OS は赤）
+        calls
+            .Select(call => (call.Job, call.RunsOn, call.Target))
             .Should()
             .BeEquivalentTo(
-                testProjects,
-                "どのテストのプロジェクトも Windows のどれかのジョブでちょうど 1 回流れる（Integration は裏返しの対で 1 回）"
-            );
-        runs.Single(run => run.Job == "build-and-test")
-            .Steps.Select(TestedTarget)
-            .Should()
-            .Equal(
-                [UnitTestProject],
-                "build-and-test は Integration を流さない（Integration は Windows の Integration の 2 つのジョブが流す）"
+                CiTestJobs.Select(row => (row.Job, row.RunsOn, row.Project)),
+                "テストを流すのは表のジョブだけで、1 つずつ"
             );
 
-        // Ubuntu：Integration は裏返しの対だけで流し（絞り込みの無い手順と重ねない）、どちらも厳格モード（実 DB の唯一の CI 経路）
-        runs.Where(run => run.RunsOn == "ubuntu-latest")
-            .SelectMany(run => run.Steps)
-            .Where(step => TestedTarget(step) == IntegrationProject)
+        // 組の過不足（テストのプロジェクトを足したら Windows のジョブが要る）と、組ごとの漏れ・重なり
+        var groups = calls.GroupBy(call => (call.RunsOn, call.Target)).ToList();
+
+        groups
+            .Select(group => group.Key)
             .Should()
-            .BeEmpty(
-                "Ubuntu の Integration は裏返しの絞り込みの 2 つのジョブだけで流す（全件の手順を足すと 2 回流す）"
+            .BeEquivalentTo(
+                TestSupport
+                    .Guards.ParityRows.TestProjectFiles()
+                    .Select(path =>
+                        (WindowsRunner, Path.GetRelativePath(Root, path).Replace('\\', '/'))
+                    )
+                    .Append((LinuxRunner, IntegrationProject)),
+                "どのテストのプロジェクトも Windows で流し、Integration は Ubuntu でも流す"
             );
-        foreach (var job in LinuxIntegrationJobs)
+
+        foreach (var group in groups)
         {
-            FilteredTestSteps(jobs[job], IntegrationProject)
+            WorkflowTestFilters
+                .FindProblem([.. group.Select(call => call.Filter)])
                 .Should()
-                .ContainSingle()
-                .Which.Should()
-                .MatchRegex(
-                    @"(?m)^\s+QUICKER_REQUIRE_DOCKER: ""1""\s*$",
-                    $"{job} は厳格モードで流す（コンテナが動かなければ赤）"
-                );
+                .BeNull($"{group.Key} のジョブの絞り込みは、どのテストもちょうど 1 回流す");
+        }
+
+        foreach (var row in CiTestJobs)
+        {
+            var steps = JobSteps(jobs[row.Job]);
+            var build = steps.FindIndex(step =>
+                Regex.IsMatch(
+                    step,
+                    $@"(?m)^\s+run: dotnet build {Regex.Escape(row.BuildTarget)}\s*$"
+                )
+            );
+            var test = steps.FindIndex(IsNamedTestStep);
+
+            build.Should().BeGreaterThanOrEqualTo(0, $"{row.Job} にビルドの手順がある");
+            test.Should().BeGreaterThan(build, $"{row.Job} のテストの手順はビルドの後");
+
+            if (row.RunsOn == LinuxRunner)
+            {
+                steps[test]
+                    .Should()
+                    .MatchRegex(
+                        @"(?m)^\s+QUICKER_REQUIRE_DOCKER: ""1""\s*$",
+                        $"{row.Job} は厳格モードで流す（コンテナが動かなければ赤）"
+                    );
+            }
         }
 
         jobs.Values.SelectMany(ArtifactNames)
@@ -749,12 +771,12 @@ public sealed class WorkflowGuardTests
     /// 0 件と数えるのを避ける）を通らない。版を書いた <c>dotnet tool install</c> はマニフェストと別の版を入れ得る。
     /// 並列度を書かないと Stryker の既定（コアの半分＝4 vCPU で 2）になり、Model でも時間の上限に届く見込み。
     /// <c>--break-at</c>・<c>-b</c>・<c>--threshold-*</c> は設定の thresholds を上書きする。
-    /// ci.yml の build-and-test は、全件のテストの後に、起動スクリプトの <c>-TestsOnly</c> で同期の計画の範囲（provider-sync-selection）の環境のテストを
+    /// ci.yml の build-and-test は、QuickER.Tests のテストの後に、起動スクリプトの <c>-TestsOnly</c> で同期の計画の範囲（provider-sync-selection）の環境のテストを
     /// 流す（Stryker の最初のテストの実行と同じ環境でだけ落ちるテストを、週 1 回の実行より前に PR で捕まえる）。
     /// 手順が無い・スイッチが無い・<c>continue-on-error</c> があると、その環境の失敗が週 1 回まで隠れる。
     /// </remarks>
     [Fact(
-        DisplayName = "mutation.yml は tool restore の Stryker を起動スクリプトから範囲の設定と並列度 4 で呼び、点数で赤にせず、結果を成果物に残す。ci.yml は同じ起動スクリプトの -TestsOnly で同期の計画の範囲の環境のテストを全件の後に流す"
+        DisplayName = "mutation.yml は tool restore の Stryker を起動スクリプトから範囲の設定と並列度 4 で呼び、点数で赤にせず、結果を成果物に残す。ci.yml は同じ起動スクリプトの -TestsOnly で同期の計画の範囲の環境のテストを QuickER.Tests のテストの後に流す"
     )]
     public void Mutation_RunsStrykerFromToolManifestAndKeepsReports()
     {
@@ -822,7 +844,7 @@ public sealed class WorkflowGuardTests
         AssertTempOnRunnerTemp(stryker);
         AssertKeptArtifact(job, MutationResultsDirectory, "mutation");
 
-        // ci.yml：変異テストの環境のテストは、起動スクリプトのスイッチで呼ぶ手順がちょうど 1 つ（全件のテストの後・失敗で赤）
+        // ci.yml：変異テストの環境のテストは、起動スクリプトのスイッチで呼ぶ手順がちょうど 1 つ（QuickER.Tests のテストの後・失敗で赤）
         var ciSteps = JobSteps(Jobs(ReadWorkflow("ci.yml"))["build-and-test"]);
         var environmentSteps = ciSteps
             .Select((step, index) => (step, index))
@@ -849,8 +871,8 @@ public sealed class WorkflowGuardTests
         environmentIndex
             .Should()
             .BeGreaterThan(
-                ciSteps.FindIndex(step => IsFullTestStep(step, UnitTestProject)),
-                "QuickER.Tests の全件のテストの後に流す（ビルドを使い回す）"
+                ciSteps.FindIndex(IsNamedTestStep),
+                "QuickER.Tests のテストの後に流す（ビルドを使い回す）"
             );
         AssertTempOnRunnerTemp(environmentStep);
     }
@@ -1243,7 +1265,7 @@ public sealed class WorkflowGuardTests
         var save = steps.FindIndex(step =>
             step.Contains("uses: actions/cache/save@", StringComparison.Ordinal)
         );
-        var test = steps.FindIndex(step => IsFullTestStep(step, UnitTestProject));
+        var test = steps.FindIndex(IsNamedTestStep);
 
         new[] { build, restore, census, save, test }
             .Should()
@@ -1355,151 +1377,67 @@ public sealed class WorkflowGuardTests
     private const string IntegrationProject =
         "tests/QuickER.Tests.Integration/QuickER.Tests.Integration.csproj";
 
-    /// <summary>ci.yml の Integration を Windows で流すジョブのうち、肯定の絞り込みのもの</summary>
-    private const string WindowsIntegrationSyncJob = "integration-tests-windows-sync";
+    /// <summary>ci.yml の Windows のジョブの <c>runs-on</c></summary>
+    private const string WindowsRunner = "windows-latest";
 
-    /// <summary>ci.yml の Integration を Windows で流すジョブのうち、否定の絞り込み（裏返し）のもの</summary>
-    private const string WindowsIntegrationRestJob = "integration-tests-windows-rest";
+    /// <summary>ci.yml の実 DB のジョブの <c>runs-on</c></summary>
+    private const string LinuxRunner = "ubuntu-latest";
 
-    /// <summary>ci.yml の Integration を Windows で流す 2 つのジョブ</summary>
-    private static readonly string[] WindowsIntegrationJobs =
+    /// <summary>単発のテストの数えの手順の絞り込みの式（全文）</summary>
+    private const string CensusFilter =
+        "FullyQualifiedName~"
+        + nameof(TestSupport.OneOffTestCensusTests)
+        + "."
+        + nameof(TestSupport.OneOffTestCensusTests.WriteSummary_FromEnvironment);
+
+    /// <summary>ci.yml のジョブの表：ジョブ・OS・ビルドの対象・流すテストのプロジェクト（絞り込みの式は写さず、集まりの形で確かめる）</summary>
+    private static readonly (
+        string Job,
+        string RunsOn,
+        string BuildTarget,
+        string Project
+    )[] CiTestJobs =
     [
-        WindowsIntegrationSyncJob,
-        WindowsIntegrationRestJob,
+        ("build-and-test", WindowsRunner, "QuickER.slnx", UnitTestProject),
+        ("unit-tests-codegen", WindowsRunner, UnitTestProject, UnitTestProject),
+        (
+            "integration-tests-windows-sync-remote",
+            WindowsRunner,
+            IntegrationProject,
+            IntegrationProject
+        ),
+        (
+            "integration-tests-windows-sync-rest",
+            WindowsRunner,
+            IntegrationProject,
+            IntegrationProject
+        ),
+        ("integration-tests-windows-rest", WindowsRunner, IntegrationProject, IntegrationProject),
+        ("integration-tests-linux-sync", LinuxRunner, IntegrationProject, IntegrationProject),
+        ("integration-tests-linux-parity", LinuxRunner, IntegrationProject, IntegrationProject),
+        ("integration-tests-linux-rest", LinuxRunner, IntegrationProject, IntegrationProject),
     ];
 
-    /// <summary>ci.yml の Integration を Ubuntu の実 DB で流すジョブのうち、肯定の絞り込みのもの</summary>
-    private const string LinuxIntegrationSyncJob = "integration-tests-linux-sync";
+    /// <summary>ci.yml のジョブの名前（表の順）</summary>
+    public static TheoryData<string> CiTestJobNames => [.. CiTestJobs.Select(row => row.Job)];
 
-    /// <summary>ci.yml の Integration を Ubuntu の実 DB で流すジョブのうち、否定の絞り込み（裏返し）のもの</summary>
-    private const string LinuxIntegrationRestJob = "integration-tests-linux-rest";
+    /// <summary>Windows のテストの手順（ワークフロー・ジョブ・呼び出し）。ci.yml の行はジョブの表から作る</summary>
+    public static TheoryData<string, string, string> WindowsTestSteps =>
+        [
+            .. CiTestJobs
+                .Where(row => row.RunsOn == WindowsRunner)
+                .Select(row => ("ci.yml", row.Job, $"dotnet test {row.Project} --no-build")),
+            ("publish.yml", "publish", $"dotnet test {UnitTestProject} --no-build"),
+            ("release.yml", "release", $"dotnet test {UnitTestProject} -c Release --no-build"),
+        ];
 
-    /// <summary>ci.yml の Integration を Ubuntu の実 DB で流す 2 つのジョブ</summary>
-    private static readonly string[] LinuxIntegrationJobs =
-    [
-        LinuxIntegrationSyncJob,
-        LinuxIntegrationRestJob,
-    ];
-
-    /// <summary>ci.yml の Integration だけをビルドして流す 4 つのジョブ（Windows の 2 つと Ubuntu の 2 つ）</summary>
-    private static readonly string[] IntegrationJobs =
-    [
-        .. WindowsIntegrationJobs,
-        .. LinuxIntegrationJobs,
-    ];
+    /// <summary>手順の名前が「テスト」か</summary>
+    private static bool IsNamedTestStep(string step) =>
+        Regex.IsMatch(step, @"^\s*- name: テスト\s*$", RegexOptions.Multiline);
 
     /// <summary>ジョブの名前が「テスト」の手順</summary>
     private static List<string> NamedTestSteps(string jobBody) =>
-        JobSteps(jobBody)
-            .Where(step => Regex.IsMatch(step, @"^\s*- name: テスト\s*$", RegexOptions.Multiline))
-            .ToList();
-
-    /// <summary><paramref name="project"/> を絞り込みつきで流す <c>dotnet test</c> の手順</summary>
-    private static List<string> FilteredTestSteps(string body, string project) =>
-        JobSteps(body)
-            .Where(step =>
-                Regex.IsMatch(step, $@"(?m)^\s+run: dotnet test {Regex.Escape(project)} ")
-                && step.Contains("--filter", StringComparison.Ordinal)
-            )
-            .ToList();
-
-    /// <summary>
-    /// <paramref name="runsOn"/> のジョブのうち Integration を絞り込みつきで流すのが <paramref name="expectedJobs"/> の 2 つで 1 つずつ、
-    /// 2 つの式が同じ項の肯定と否定で、どちらも Integration だけのビルドの後に <c>--no-build</c> で流すことを確かめる
-    /// </summary>
-    private static void AssertIntegrationSplit(
-        IReadOnlyDictionary<string, string> jobs,
-        IEnumerable<(string Job, string RunsOn, List<string> Steps)> runs,
-        string runsOn,
-        string[] expectedJobs
-    )
-    {
-        var partitions = runs.Where(run => run.RunsOn == runsOn)
-            .SelectMany(run =>
-                FilteredTestSteps(jobs[run.Job], IntegrationProject)
-                    .Select(step => (run.Job, Step: step))
-            )
-            .ToList();
-
-        partitions
-            .Select(part => part.Job)
-            .Should()
-            .BeEquivalentTo(
-                expectedJobs,
-                $"{runsOn} の Integration を絞り込みつきで流すのは 2 つのジョブで、1 つずつ"
-            );
-        AreComplementaryFilters(FilterOf(partitions[0].Step), FilterOf(partitions[1].Step))
-            .Should()
-            .BeTrue(
-                $"{runsOn} の 2 つのジョブの絞り込みは同じ項の肯定と否定（どのテストもちょうど 1 回流れる）: "
-                    + $"{FilterOf(partitions[0].Step)} / {FilterOf(partitions[1].Step)}"
-            );
-
-        // テストの手順の前に Integration のビルドを持ち、テストは --no-build で流す
-        foreach (var job in expectedJobs)
-        {
-            var steps = JobSteps(jobs[job]);
-            var build = steps.FindIndex(step =>
-                Regex.IsMatch(
-                    step,
-                    $@"(?m)^\s+run: dotnet build {Regex.Escape(IntegrationProject)}\s*$"
-                )
-            );
-            var test = steps.FindIndex(step =>
-                Regex.IsMatch(
-                    step,
-                    $@"(?m)^\s+run: dotnet test {Regex.Escape(IntegrationProject)} "
-                ) && step.Contains("--filter", StringComparison.Ordinal)
-            );
-
-            build
-                .Should()
-                .BeGreaterThanOrEqualTo(0, $"{job} に Integration だけをビルドする手順がある");
-            test.Should().BeGreaterThan(build, $"{job} のテストの手順はビルドの後");
-            steps[test]
-                .Should()
-                .Contain(
-                    $"dotnet test {IntegrationProject} --no-build",
-                    $"{job} は上のビルドを使い回す"
-                );
-        }
-    }
-
-    /// <summary><c>dotnet test</c> の手順の絞り込みの式（<c>--filter "..."</c> の中身）</summary>
-    private static string FilterOf(string step) =>
-        Regex.Match(step, @"--filter ""(?<filter>[^""]+)""").Groups["filter"].Value;
-
-    /// <summary>2 つの絞り込みが、同じ 1 つの項の肯定（<c>名前~値</c>）と否定（<c>名前!~値</c>）か（どのテストもちょうど 1 回当たる）</summary>
-    private static bool AreComplementaryFilters(string first, string second)
-    {
-        var term = new Regex(@"^(?<name>[A-Za-z]+)(?<op>!?~)(?<value>[^&|()!~=]+)$");
-        var a = term.Match(first);
-        var b = term.Match(second);
-
-        return a.Success
-            && b.Success
-            && a.Groups["name"].Value == b.Groups["name"].Value
-            && a.Groups["value"].Value == b.Groups["value"].Value
-            && a.Groups["op"].Value != b.Groups["op"].Value;
-    }
-
-    /// <summary>
-    /// ジョブの全件を流す <c>dotnet test</c> の手順（絞り込みの無いもの。単発のテストの報告の入口は <c>--filter</c> つきなので入らない）
-    /// </summary>
-    private static List<string> FullTestSteps(string jobBody) =>
-        JobSteps(jobBody)
-            .Where(step => Regex.IsMatch(step, @"(?m)^\s+run: dotnet test \S+"))
-            .Where(step => !step.Contains("--filter", StringComparison.Ordinal))
-            .ToList();
-
-    /// <summary>手順が <paramref name="project"/> の全件を流す <c>dotnet test</c> の手順か</summary>
-    private static bool IsFullTestStep(string step, string project) =>
-        Regex.IsMatch(step, $@"(?m)^\s+run: dotnet test {Regex.Escape(project)} ")
-        && !step.Contains("--filter", StringComparison.Ordinal);
-
-    /// <summary><c>dotnet test</c> の手順が流す対象（プロジェクトかソリューションのパス）</summary>
-    private static string TestedTarget(string step) =>
-        Regex.Match(step, @"(?m)^\s+run: dotnet test (?<target>\S+)").Groups["target"].Value;
+        JobSteps(jobBody).Where(IsNamedTestStep).ToList();
 
     /// <summary>ジョブが保存する成果物の名前（upload-artifact の手順の <c>name:</c>）</summary>
     private static IEnumerable<string> ArtifactNames(string jobBody) =>
