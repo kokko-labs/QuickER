@@ -68,6 +68,14 @@ public sealed class SchemaImportResult
     /// </remarks>
     public required IReadOnlyList<ConstraintNameUse> PrimaryKeyNames { get; init; }
 
+    /// <summary>取り込んだ自動採番の列と、その列で始まる索引の事実（図には保存しない・MySQL だけが埋める）</summary>
+    /// <remarks>
+    /// MySQL は、自動採番の列で始まる最後の索引を外す文を断る。意味モデルは自動採番を持たないので、差分が、外せない一意制約の削除を
+    /// 出さないための材料として、ここにだけ持つ（<see cref="SchemaDiffService.Compute"/>）。省略できない項目にして、方言が書き忘れたら
+    /// ビルドで止まる形にする。採番の列が索引を要らない方言は空を明示する。
+    /// </remarks>
+    public required IReadOnlyList<SchemaAutoIncrementColumn> AutoIncrementColumns { get; init; }
+
     /// <summary>取り込んだ外部キーが結び付いた親のキーの事実（図には保存しない・Oracle だけが埋める）</summary>
     /// <remarks>
     /// 同期の計画が、残す外部キーを支えうる親のキーを外す文が、ほかのキーが残っても断られるか（そのキーに結び付いているか）を

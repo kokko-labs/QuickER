@@ -51,6 +51,7 @@ internal static partial class ImportSyncRows
         var live = new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Entities =
             [
                 Table("P1"),

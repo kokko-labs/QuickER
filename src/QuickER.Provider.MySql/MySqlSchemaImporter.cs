@@ -96,6 +96,14 @@ public class MySqlSchemaImporter : ISchemaImporter
             )
             .ConfigureAwait(false);
 
+        var autoIncrementColumns = await LoadAutoIncrementColumnsAsync(
+                conn,
+                tables,
+                commandTimeoutSeconds,
+                ct
+            )
+            .ConfigureAwait(false);
+
         // 列が 1 本も取れなかったテーブルは DDL を生成できないため、黙って通さず名指しで告げる
         // （information_schema.COLUMNS は MySQL でも権限でフィルタされる）
         warnings.AddRange(
@@ -127,6 +135,7 @@ public class MySqlSchemaImporter : ISchemaImporter
             ColumnByteLengths = byteLengths,
             ColumnRewriteCheck = rewriteCheck,
             PrimaryKeyNames = [],
+            AutoIncrementColumns = autoIncrementColumns,
             UnmodeledConstraints = unmodeledConstraints,
         };
     }
@@ -679,6 +688,62 @@ ORDER BY kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.CONSTRAINT_NAME, kcu.ORDINAL_POSI
         }
 
         return builder.Build();
+    }
+
+    /// <summary>自動採番の列と、その列で始まる索引の名前を取得するクエリ</summary>
+    /// <remarks>
+    /// 索引は種類を問わずに読む（主キー・一意でない索引も、自動採番の列を支える）。1 つの表の自動採番の列は 1 本だけ。
+    /// </remarks>
+    private const string AutoIncrementColumnsSql =
+        @"
+SELECT c.TABLE_NAME, c.COLUMN_NAME, s.INDEX_NAME
+FROM information_schema.COLUMNS c
+JOIN information_schema.STATISTICS s
+  ON s.TABLE_SCHEMA = c.TABLE_SCHEMA AND s.TABLE_NAME = c.TABLE_NAME
+ AND s.COLUMN_NAME = c.COLUMN_NAME AND s.SEQ_IN_INDEX = 1
+WHERE c.TABLE_SCHEMA = DATABASE() AND INSTR(c.EXTRA, 'auto_increment') > 0
+ORDER BY BINARY c.TABLE_NAME, s.INDEX_NAME;";
+
+    /// <summary>自動採番の列と、その列で始まる索引の事実を読む（図へは入れず、差分の材料にする）</summary>
+    private static async Task<
+        IReadOnlyList<SchemaAutoIncrementColumn>
+    > LoadAutoIncrementColumnsAsync(
+        MySqlConnection conn,
+        Dictionary<string, SchemaTableEntry> tables,
+        int commandTimeoutSeconds,
+        CancellationToken ct
+    )
+    {
+        var rows = new List<(string Table, string Column, string Index)>();
+
+        await using var cmd = DbCommands.Create(
+            conn,
+            AutoIncrementColumnsSql,
+            commandTimeoutSeconds
+        );
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            // 衝突して捨てた表と列の事実を、採用したほうへ付け替えない
+            if (
+                SchemaTableEntry.TryGetExact(tables, reader.GetString(0), out var entry)
+                && entry.TryGetColumnExact(reader.GetString(1), out var column)
+            )
+            {
+                rows.Add((entry.Entity.TableName, column.Name, reader.GetString(2)));
+            }
+        }
+
+        return
+        [
+            .. rows.GroupBy(row => (row.Table, row.Column))
+                .Select(g => new SchemaAutoIncrementColumn(
+                    g.Key.Table,
+                    g.Key.Column,
+                    [.. g.Select(row => row.Index)]
+                )),
+        ];
     }
 
     /// <summary>外部キーを読み込み、複合列を集約してリレーションへ変換する</summary>

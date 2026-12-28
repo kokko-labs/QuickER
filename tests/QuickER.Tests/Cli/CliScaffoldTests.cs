@@ -84,7 +84,12 @@ public class CliScaffoldTests
         var provider = new FakeImportProvider(
             (_, _) =>
                 Task.FromResult(
-                    new SchemaImportResult { PrimaryKeyNames = [], Entities = [entity] }
+                    new SchemaImportResult
+                    {
+                        PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
+                        Entities = [entity],
+                    }
                 )
         );
 
@@ -121,6 +126,7 @@ public class CliScaffoldTests
                     new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities = [entity],
                         Warnings = warnings,
                     }

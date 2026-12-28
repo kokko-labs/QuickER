@@ -36,12 +36,15 @@ public enum IdentifierLengthUnit
 /// <para>
 /// 長さに加えて、方言が表せない文字を宣言する（<see cref="RepresentsSupplementaryCharacters"/>）。MySQL は識別子の文字集合が
 /// <c>utf8mb3</c> で、BMP の外の文字（サロゲート対）を断らずに黙って <c>?</c> へ置き換えるため、名前の入口で断る
-/// （<see cref="Accepts"/> / <see cref="AcceptsTableName"/> が長さと文字の両方を見る）。
+/// （<see cref="Accepts"/> / <see cref="AcceptsTableName"/> が長さと文字の両方を見る。空の名前は見ない＝断るのは DDL・同期の入口）。
 /// MySQL の説明（<c>COMMENT</c>）も同じ文字集合のデータ辞書に入るので、同じ宣言で保存する形を求める（<see cref="StoredText"/>）。
 /// </para>
 /// </remarks>
 /// <param name="Unit">数える単位</param>
 /// <param name="Max">上限（<see cref="IdentifierLengthUnit.Unlimited"/> のときは使わない）</param>
+/// <param name="AcceptsBlankNames">
+/// 名前が空（空白だけも同じ）の表と列を作れるか（SQLite だけ <c>true</c>）。既定値を持たない
+/// </param>
 /// <param name="TableFileNameMax">
 /// 表の名前をファイル名へ符号化したときの長さの上限（MySQL だけ。<see cref="MySqlFileNameEncoding"/> を参照）。
 /// <c>null</c> は検査しない
@@ -52,12 +55,14 @@ public enum IdentifierLengthUnit
 public sealed record IdentifierLengthLimit(
     IdentifierLengthUnit Unit,
     int Max,
+    bool AcceptsBlankNames,
     int? TableFileNameMax = null,
     bool RepresentsSupplementaryCharacters = true
 )
 {
-    /// <summary>上限なし</summary>
-    public static IdentifierLengthLimit Unlimited { get; } = new(IdentifierLengthUnit.Unlimited, 0);
+    /// <summary>上限なし（空の名前も受け付ける）</summary>
+    public static IdentifierLengthLimit Unlimited { get; } =
+        new(IdentifierLengthUnit.Unlimited, 0, AcceptsBlankNames: true);
 
     /// <summary>上限が無いか</summary>
     public bool IsUnlimited => Unit == IdentifierLengthUnit.Unlimited;
@@ -288,23 +293,25 @@ public static class IdentifierLengthLimits
 {
     /// <summary>SQL Server</summary>
     public static IdentifierLengthLimit SqlServer { get; } =
-        new(IdentifierLengthUnit.Utf16CodeUnits, 128);
+        new(IdentifierLengthUnit.Utf16CodeUnits, 128, AcceptsBlankNames: false);
 
     /// <summary>PostgreSQL</summary>
     public static IdentifierLengthLimit PostgreSql { get; } =
-        new(IdentifierLengthUnit.Utf8Bytes, 63);
+        new(IdentifierLengthUnit.Utf8Bytes, 63, AcceptsBlankNames: false);
 
     /// <summary>MySQL</summary>
     public static IdentifierLengthLimit MySql { get; } =
         new(
             IdentifierLengthUnit.Characters,
             64,
+            AcceptsBlankNames: false,
             TableFileNameMax: 251,
             RepresentsSupplementaryCharacters: false
         );
 
     /// <summary>Oracle</summary>
-    public static IdentifierLengthLimit Oracle { get; } = new(IdentifierLengthUnit.Utf8Bytes, 128);
+    public static IdentifierLengthLimit Oracle { get; } =
+        new(IdentifierLengthUnit.Utf8Bytes, 128, AcceptsBlankNames: false);
 
     /// <summary>SQLite</summary>
     public static IdentifierLengthLimit Sqlite { get; } = IdentifierLengthLimit.Unlimited;

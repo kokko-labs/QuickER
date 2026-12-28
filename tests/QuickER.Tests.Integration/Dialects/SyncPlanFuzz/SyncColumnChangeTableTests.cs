@@ -412,7 +412,8 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
             live.Relationships,
             target.Entities,
             target.Relationships,
-            capabilities
+            capabilities,
+            []
         );
         testCase.Select(diff.Items);
 

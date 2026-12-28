@@ -48,6 +48,10 @@ internal sealed partial class SyncLossFacts
     /// <summary>カタログが定義を元の文字で返さない列（表・列・取込が読む型の綴り）</summary>
     public List<(string Table, string Column, string ImportedType)> UnreadableColumns { get; } = [];
 
+    /// <summary>カタログが返した既定値の式を、元の式へ戻せない列（表・列・カタログが返した式）</summary>
+    public List<(string Table, string Column, string Expression)> UnreadableExpressions { get; } =
+    [];
+
     /// <summary>標準でないキー（列を先頭に持つだけの索引）への参照を許すサーバーか（MySQL の設定）</summary>
     public bool AllowsNonStandardKeys { get; set; }
 

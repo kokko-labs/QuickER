@@ -95,6 +95,12 @@ SQL Server と PostgreSQL の同期の SQL は、修飾の無い表を既定の�
   - 削除する表を参照する外部キーは、その前の FK 解除で外れている（`InjectVanishingForeignKeyDrops`）。
   - 暗黙コミットの方言では、削除の後の作成が失敗すると古い表は消えたまま残る（docs に明記）。
 - SQLite の同期スクリプトは独自の順序のまま（一意制約の名前がスキーマの中の名前を取らない）。
+- 列を消す文は、同じ表の中で計算列 → 普通の列の順に並べ、計算列どうしは DB の列順の後ろから並べる（組み立ての `ColumnDropOrder.Arrange`。種類の順に並べた後に当てる）。
+  - 計算列が読む列を先に消す文は DB が断る。図は式を持たず、どの列を読むかが分からないので、同じ表の計算列を全部先に消す。計算列を読む計算列を作れるのは MySQL だけで、読む列は読まれる列より後ろに並ぶ。
+  - 計算列かは DB の列で決める。動かすのは列を消す文どうしだけで、ほかの文の位置と普通の列どうしの順は変えない。
+  - 残る穴：計算列を消し、式が読んでいた列の型を変える同期は、列の変更の段が先なので SQL Server・PostgreSQL・Oracle が断る（行 `realdb-computed-dropped-while-source-type-changes`）。
+  - 壊すと：計算列が元の列より後ろに並ぶ表で、両方を消す同期を SQLite のほかの 4 方言が断り、暗黙コミットの方言では前の文が適用されたまま残る。
+  - ガード：期待の行 `realdb-computed-and-source-dropped-*`（5 方言の実 DB と網）・`SyncPlan/LossMatrix`（規則 L3）。台帳の項目 `m4-pe3`。mutation 実証済み。
 - 固定は期待の行 `plan-sections-are-in-fixed-order` と実 DB の行 `realdb-rename-table-keeping-unique-name-drops-old-table-first`（5 方言）。mutation 実証済み。
 
 ### 同期の総当たりと期待の行

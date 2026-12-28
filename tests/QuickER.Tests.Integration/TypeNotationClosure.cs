@@ -180,7 +180,8 @@ internal static class TypeNotationClosure
             live.Relationships,
             target,
             [],
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
 
         foreach (var item in create.Items)
@@ -252,7 +253,8 @@ internal static class TypeNotationClosure
             reimported.Relationships,
             target,
             [],
-            capabilities
+            capabilities,
+            reimported.AutoIncrementColumns
         );
 
         after

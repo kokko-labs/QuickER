@@ -10,7 +10,7 @@ namespace QuickER.Tests.Provider;
 /// <summary>SqlNameText が名前を集める 1 か所（<c>names.Add</c> の 1 本）の宣言</summary>
 /// <param name="Method"><c>names.Add</c> を持つメソッドの名前</param>
 /// <param name="Expression"><c>names.Add</c> の第 1 引数の式のテキスト（ソースの綴りのまま）</param>
-/// <param name="IsTable">表の名前として測るか（<c>names.Add</c> の第 2 引数）</param>
+/// <param name="IsTable">表の名前として測るか（<c>names.Add</c> の第 2 引数が <c>NameRole.Table</c> か <c>NameRole.UnwrittenTable</c> か）</param>
 /// <param name="Location">例外文の置き場所の表記（<c>TABLE</c> / <c>COLUMN</c> / <c>UNIQUE</c> / <c>FOREIGN KEY</c>）</param>
 /// <param name="Routes">この出どころへ名前を 1 つだけ差し込んだ入力を作る経路（1 本以上）</param>
 /// <param name="Arm">
@@ -30,7 +30,19 @@ internal sealed record DdlNameSource(
     /// ソースを走査するガードが <c>names.Add</c> 1 本を表す表記（所属のメソッドと switch の腕・出どころの式・表の位置か・置き場所）
     /// </summary>
     public string What =>
-        $"{Method}{(Arm is null ? "" : "/" + Arm)}: names.Add({Expression}, {(IsTable ? "true" : "false")}, {Location})";
+        $"{Method}{(Arm is null ? "" : "/" + Arm)}: names.Add({Expression}, NameRole.{Role}, {Location})";
+
+    /// <summary>名前の役割（<c>names.Add</c> の第 2 引数）</summary>
+    private string Role =>
+        (IsWritten ? "" : "Unwritten")
+        + (
+            IsTable ? "Table"
+            : Location == "COLUMN" ? "Column"
+            : "Constraint"
+        );
+
+    /// <summary>文が名前を SQL に書くか（制約を外す文の構成列と参照先の表は書かないので、空でも断らない）</summary>
+    public bool IsWritten { get; init; } = true;
 }
 
 /// <summary>出どころへ名前を 1 つだけ差し込んだ入力を作る経路</summary>
@@ -61,7 +73,7 @@ internal sealed record DdlNameRoute(
 /// 宣言の一覧（<see cref="NameSources"/>）が正本で、行はそこから作る。一覧と製品の <c>names.Add</c> の食い違いは、ソースの規則
 /// <c>sql-name-text-name-sources</c> が 2 方向で照合する（足したのに一覧へ載せ忘れる・消したのに一覧に残る）。
 /// </para>
-/// <para>水準は 2 つ。</para>
+/// <para>水準は 3 つ。</para>
 /// <list type="bullet">
 /// <item><description>
 /// 改行入り：ほかの名前はすべて安全な入力に、その出どころだけ改行入りの名前を入れる。5 方言とも置き場所を名指しして断る。
@@ -70,6 +82,11 @@ internal sealed record DdlNameRoute(
 /// <item><description>
 /// 表の位置の印：MySQL だけ。文字数は上限内で、ファイル名へ符号化すると上限を超える名前を入れる。表の位置の出どころは断り、
 /// 列・制約の位置の出どころは断らない（印は MySQL のファイル名の長さでだけ効く）。
+/// </description></item>
+/// <item><description>
+/// 空：その出どころだけ空の名前を入れる。表と列の出どころは、SQLite のほかの 4 方言が置き場所を名指しして断り、SQLite は断らない。
+/// 断る文の末尾は、同期の入口だけが、DB の側の空の名前の直し方を足す。
+/// 制約の出どころ（既定の名前で書く）と、制約を外す文の構成列・参照先の表（SQL に書かない）は、どの方言も断らない。
 /// </description></item>
 /// </list>
 /// <para>
@@ -266,7 +283,13 @@ internal static partial class DialectDdlRows
                     "DropUniqueConstraintStep.TableName",
                     name =>
                         NsSteps(
-                            new DropUniqueConstraintStep(NsOrigin, name, "uq_orders_memo", ["memo"])
+                            new DropUniqueConstraintStep(
+                                NsOrigin,
+                                name,
+                                "uq_orders_memo",
+                                ["memo"],
+                                false
+                            )
                         )
                 )
             ),
@@ -281,7 +304,9 @@ internal static partial class DialectDdlRows
                     "一意制約を外す文の制約名",
                     "DropUniqueConstraintStep.Name",
                     name =>
-                        NsSteps(new DropUniqueConstraintStep(NsOrigin, "orders", name, ["memo"]))
+                        NsSteps(
+                            new DropUniqueConstraintStep(NsOrigin, "orders", name, ["memo"], false)
+                        )
                 )
             ),
             NsStepSource(
@@ -300,11 +325,15 @@ internal static partial class DialectDdlRows
                                 NsOrigin,
                                 "orders",
                                 "uq_orders_memo",
-                                [name]
+                                [name],
+                                false
                             )
                         )
                 )
-            ),
+            ) with
+            {
+                IsWritten = false,
+            },
             NsStepSource(
                 "AddUniqueConstraintStep",
                 "s.TableName",
@@ -380,7 +409,10 @@ internal static partial class DialectDdlRows
                     "DropForeignKeyStep.ParentTable",
                     name => NsSteps(NsDropForeignKey(parentTable: name))
                 )
-            ),
+            ) with
+            {
+                IsWritten = false,
+            },
             NsStepSource(
                 "DropForeignKeyStep",
                 "s.Name",
@@ -406,7 +438,10 @@ internal static partial class DialectDdlRows
                     "DropForeignKeyStep.ColumnPairs",
                     name => NsSteps(NsDropForeignKey(parentColumn: name))
                 )
-            ),
+            ) with
+            {
+                IsWritten = false,
+            },
             NsStepSource(
                 "DropForeignKeyStep",
                 "pair.ChildColumn",
@@ -419,7 +454,10 @@ internal static partial class DialectDdlRows
                     "DropForeignKeyStep.ColumnPairs",
                     name => NsSteps(NsDropForeignKey(childColumn: name))
                 )
-            ),
+            ) with
+            {
+                IsWritten = false,
+            },
             NsStepSource(
                 "AddForeignKeyStep",
                 "s.ChildTable",
@@ -737,13 +775,13 @@ internal static partial class DialectDdlRows
             ),
         ];
 
-    /// <summary>出どころの行（改行入り・表の位置の印の 2 水準を、宣言の一覧の経路ごとに作る）</summary>
+    /// <summary>出どころの行（改行入り・表の位置の印・空の 3 水準を、宣言の一覧の経路ごとに作る）</summary>
     private static IEnumerable<DialectDdlRow> NameSourceRows() =>
         NameSources.SelectMany(source =>
             source.Routes.SelectMany(route => NameSourceRows(source, route))
         );
 
-    /// <summary>出どころ 1 つの経路 1 つの行（2 水準）</summary>
+    /// <summary>出どころ 1 つの経路 1 つの行（3 水準）</summary>
     private static IEnumerable<DialectDdlRow> NameSourceRows(
         DdlNameSource source,
         DdlNameRoute route
@@ -801,6 +839,37 @@ internal static partial class DialectDdlRows
                     overflow
                 )
                 .Expect(My, e => e.NoException());
+
+        var refusesBlank = source is { IsWritten: true, Location: "TABLE" or "COLUMN" };
+        var blank = NsRow(
+            $"{prefix}{route.Id}-blank",
+            refusesBlank
+                    ? $"{entrance}の入口は、{route.Description}が空なら {source.Location} として名指しで断る（空の名前の表と列を作れる SQLite は断らない）"
+                : source.IsWritten
+                    ? $"{entrance}の入口は、{route.Description}が空でも断らない（既定の名前で書く）"
+                : $"{entrance}の入口は、{route.Description}が空でも断らない（制約の名前で外すので、SQL に書かない）",
+            route,
+            element,
+            string.Empty
+        );
+
+        // 図に名前を付けても DB の側の空の名前は変わらないので、同期の入口だけが、その変更を外す直し方を足す
+        var advice =
+            route.Path == P.Ddl
+                ? "both sides of the first dot need a name."
+                : "both sides of the first dot need a name. If the name is blank in the database, deselect the changes to that table or column to run the rest.";
+
+        yield return refusesBlank
+            ? blank
+                .Expect(
+                    [Ss, Pg, My, Or],
+                    e =>
+                        e.Throws(
+                            $"InvalidOperationException: The following names are blank and cannot be used in this database: {source.Location} '*{advice}"
+                        )
+                )
+                .Expect(Sl, e => e.NoException())
+            : blank.ExpectAll(e => e.NoException());
     }
 
     /// <summary>経路の入力に名前を差し込んだ行</summary>

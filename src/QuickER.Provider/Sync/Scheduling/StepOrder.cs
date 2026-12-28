@@ -61,6 +61,7 @@ internal enum StepStage
 /// 外部キーは、参照される主キー・一意制約・列が変わる区間の外側で外して付ける。一意制約は外部キーの内側（外すのは外部キーを
 /// 外した直後、付けるのは外部キーを付ける直前）。主キーは、列の変更を挟んで外して付ける（旧い主キーの列の NULL 許容化と、新しい
 /// 主キーの列の NOT NULL 化を 1 回の同期で通す）。表の削除は表の追加より前（新しい表が古い表の制約の名前を引き継げる）。
+/// 同じ種類の中を並べ替えるのは、列を消す文（<see cref="ColumnDropOrder"/>）と外部キーを付ける文（<see cref="ForeignKeyAddOrder"/>）だけ。
 /// </para>
 /// </remarks>
 internal static class StepOrder

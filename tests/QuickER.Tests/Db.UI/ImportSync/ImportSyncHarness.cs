@@ -112,6 +112,7 @@ internal sealed partial class ImportSyncHarness
                 new SchemaImportResult
                 {
                     PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
                     Entities = entities,
                     Warnings = warnings ?? [],
                 }
@@ -375,7 +376,9 @@ internal sealed partial class ImportSyncHarness
     ) =>
         new(
             dialect,
-            new ImportSyncImporter(live ?? new SchemaImportResult { PrimaryKeyNames = [] }),
+            new ImportSyncImporter(
+                live ?? new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+            ),
             new ImportSyncExecutor()
         );
 

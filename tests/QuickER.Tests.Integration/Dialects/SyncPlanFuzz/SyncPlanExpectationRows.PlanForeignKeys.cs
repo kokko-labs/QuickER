@@ -158,7 +158,8 @@ internal static partial class SyncPlanExpectationRows
                 w.Live.Relationships,
                 targetEntities,
                 [targetRel],
-                w.Capabilities
+                w.Capabilities,
+                w.Live.AutoIncrementColumns
             )
             .Items.Single(i => i.Kind == SchemaDiffKind.AlterForeignKey);
         alter.IsSelected = true;

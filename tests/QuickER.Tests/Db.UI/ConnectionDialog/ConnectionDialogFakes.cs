@@ -61,7 +61,10 @@ internal sealed class ConnectionDialogImporter : ISchemaImporter
 
     /// <summary>次の取込の振る舞い</summary>
     public Func<Task<SchemaImportResult>> Behavior { get; set; } =
-        () => Task.FromResult(new SchemaImportResult { PrimaryKeyNames = [] });
+        () =>
+            Task.FromResult(
+                new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] }
+            );
 
     /// <summary>止めた取込の門（行の終わりに組が開ける）</summary>
     public IReadOnlyList<ImportGate> Gates => _gates;
@@ -85,7 +88,7 @@ internal sealed class ConnectionDialogImporter : ISchemaImporter
         {
             gate.Started.TrySetResult();
             await gate.Release.Task.ConfigureAwait(false);
-            return new SchemaImportResult { PrimaryKeyNames = [] };
+            return new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] };
         };
         return gate;
     }
@@ -97,6 +100,7 @@ internal sealed class ConnectionDialogImporter : ISchemaImporter
                 new SchemaImportResult
                 {
                     PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
                     Entities = Enumerable
                         .Range(1, tables)
                         .Select(i => new QuickER.Model.Entity { TableName = "t" + i })

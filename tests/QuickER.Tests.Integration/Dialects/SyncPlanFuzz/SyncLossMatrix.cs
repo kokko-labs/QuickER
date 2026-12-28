@@ -34,6 +34,9 @@ internal enum LossHidden
     /// <summary>手で作った <c>AUTO_INCREMENT</c> の列と、それを支える一意制約 1 つ</summary>
     AutoIncrementUnique,
 
+    /// <summary>手で作った <c>AUTO_INCREMENT</c> の列と、それを支える一意制約 2 つ（片方は列が 1 つ多い）</summary>
+    AutoIncrementTwoUniques,
+
     /// <summary>外部キーのために DB が作った索引だけが支える <c>AUTO_INCREMENT</c> の列</summary>
     AutoIncrementOnForeignKeyIndex,
 
@@ -49,8 +52,14 @@ internal enum LossHidden
     /// <summary>カタログが定義を元の文字で返さない列</summary>
     UnreadableDefinition,
 
+    /// <summary>カタログが返した既定値の式を、元の式へ戻せない列</summary>
+    UnreadableExpression,
+
     /// <summary>列を読む計算列</summary>
     ComputedColumn,
+
+    /// <summary>列を読む計算列と、その計算列を読む計算列（ほかの 3 方言は、計算列の式に計算列を書けない）</summary>
+    ComputedColumnChain,
 
     /// <summary>1 行の大きさが上限に近い表</summary>
     NearRowLimit,
@@ -236,10 +245,13 @@ internal static class SyncLossMatrix
                 c.Hidden
                     is LossHidden.SerialIndex
                         or LossHidden.AutoIncrementUnique
+                        or LossHidden.AutoIncrementTwoUniques
                         or LossHidden.AutoIncrementOnForeignKeyIndex
                         or LossHidden.UniqueNamedLikeForeignKey
                         or LossHidden.NonStandardKeyReference
                         or LossHidden.UnreadableDefinition
+                        or LossHidden.UnreadableExpression
+                        or LossHidden.ComputedColumnChain
                         or LossHidden.NearRowLimit
                         or LossHidden.UnusableDateDefault
                 || c.Statement == LossStatement.Reorder
@@ -281,13 +293,17 @@ internal static class SyncLossMatrix
                 is LossStatement.DropColumn
                     or LossStatement.ChangeType
                     or LossStatement.MakeNotNull,
+            // 列だけの変更は、計算列 1 つの組が見る
+            LossHidden.ComputedColumnChain => c.Statement is LossStatement.DropColumn,
             LossHidden.InboundForeignKey => c.Statement
                 is LossStatement.DropTable
                     or LossStatement.ChangePrimaryKey
                     or LossStatement.ChangeType
                     or LossStatement.DropUnique
                     or LossStatement.DropColumn,
-            LossHidden.SerialIndex or LossHidden.AutoIncrementUnique => c.Statement
+            LossHidden.SerialIndex
+            or LossHidden.AutoIncrementUnique
+            or LossHidden.AutoIncrementTwoUniques => c.Statement
                 is LossStatement.DropUnique
                     or LossStatement.DropColumn,
             LossHidden.AutoIncrementOnForeignKeyIndex => c.Statement
@@ -303,6 +319,13 @@ internal static class SyncLossMatrix
                     or LossStatement.Reorder
                     or LossStatement.CreateTable
                     or LossStatement.AddColumn,
+            // 列の削除・表と列の追加は式を書き直さない（読めない選択肢の組が見る）
+            LossHidden.UnreadableExpression => c.Statement
+                is LossStatement.ChangeType
+                    or LossStatement.MakeNotNull
+                    or LossStatement.ChangePrimaryKey
+                    or LossStatement.Describe
+                    or LossStatement.Reorder,
             LossHidden.NearRowLimit => c.Statement
                 is LossStatement.AddColumn
                     or LossStatement.ChangeType,
@@ -350,7 +373,8 @@ internal static class SyncLossMatrix
                 world.Live.Relationships,
                 world.Target.Entities,
                 world.Target.Relationships,
-                world.Capabilities
+                world.Capabilities,
+                world.Live.AutoIncrementColumns
             )
             .Items;
 
@@ -385,7 +409,10 @@ internal static class SyncLossMatrix
             ],
             ColumnRewriteCheck =
                 c.Dialect == DialectNames.MySql
-                    ? new MySqlColumnRewriteCheck(facts.UnreadableColumns, [])
+                    ? new MySqlColumnRewriteCheck(
+                        facts.UnreadableColumns,
+                        facts.UnreadableExpressions
+                    )
                     : null,
         };
         var plan = new SyncPlanner().BuildPlan(items, world.Capabilities, context);
@@ -402,6 +429,7 @@ internal static class SyncLossMatrix
                 world.Live.Entities,
                 world.Live.Relationships,
                 plan,
+                script,
                 facts
             ),
             SyncPassingStatements.CommitsEachStatement.Contains(c.Dialect)
@@ -507,6 +535,12 @@ internal static class SyncLossMatrix
                             or LossHidden.NonStandardKeyReference
                         ):
                     s.Unique("eo", c.Hidden == LossHidden.SerialIndex ? "a" : "uq_s", "a");
+
+                    if (c.Hidden == LossHidden.AutoIncrementTwoUniques)
+                    {
+                        s.Unique("eo", "uq_t", "a", "b");
+                    }
+
                     break;
                 case LossStatement.ChangeAction:
                     s.Table("sp", S.Pk("id", _int));
@@ -631,18 +665,37 @@ internal static class SyncLossMatrix
                     break;
                 case LossHidden.SerialIndex:
                 case LossHidden.AutoIncrementUnique:
+                case LossHidden.AutoIncrementTwoUniques:
                     s.Col("eo", "a").IsIdentity = true;
                     facts.AutoIncrements["eo"] = "a";
+                    s.AutoIncrementColumns.Add(
+                        new SchemaAutoIncrementColumn(
+                            "eo",
+                            "a",
+                            c.Hidden switch
+                            {
+                                LossHidden.SerialIndex => ["a"],
+                                LossHidden.AutoIncrementUnique => ["uq_s"],
+                                _ => ["uq_s", "uq_t"],
+                            }
+                        )
+                    );
 
                     if (c.Statement == LossStatement.DropColumn)
                     {
                         s.Unique("eo", c.Hidden == LossHidden.SerialIndex ? "a" : "uq_s", "a");
+
+                        if (c.Hidden == LossHidden.AutoIncrementTwoUniques)
+                        {
+                            s.Unique("eo", "uq_t", "a", "b");
+                        }
                     }
 
                     break;
                 case LossHidden.AutoIncrementOnForeignKeyIndex:
                     s.Col("eo", "a").IsIdentity = true;
                     facts.AutoIncrements["eo"] = "a";
+                    s.AutoIncrementColumns.Add(new SchemaAutoIncrementColumn("eo", "a", ["fk_s"]));
 
                     if (c.Statement != LossStatement.ChangeAction)
                     {
@@ -681,11 +734,18 @@ internal static class SyncLossMatrix
                         c.Statement is LossStatement.ChangePrimaryKey or LossStatement.MakeNotNull;
                     facts.UnreadableColumns.Add(("eo", "a", column.DataType));
                     break;
+                case LossHidden.UnreadableExpression:
+                    s.Col("eo", "a").IsNullable =
+                        c.Statement is LossStatement.ChangePrimaryKey or LossStatement.MakeNotNull;
+                    facts.UnreadableExpressions.Add(("eo", "a", "concat(_latin1 0xE9)"));
+                    break;
                 case LossHidden.ComputedColumn:
-                    var total = S.Nullable("total", _int);
-                    total.IsComputed = true;
-                    s["eo"].Columns.Add(total);
-                    facts.Computed.Add(("eo", "total", ["a"]));
+                    AddComputed(s, "total", "a");
+                    break;
+                case LossHidden.ComputedColumnChain:
+                    // MySQL の計算列は、自分より前に定義した計算列だけを読める
+                    AddComputed(s, "total", "a");
+                    AddComputed(s, "grand", "total");
                     break;
                 case LossHidden.NearRowLimit:
                     for (var i = 1; i <= 31; i++)
@@ -708,6 +768,15 @@ internal static class SyncLossMatrix
                 default:
                     throw new InvalidOperationException(c.Hidden.ToString());
             }
+        }
+
+        /// <summary>表 <c>eo</c> の最後へ、列 1 つを読む計算列を足す</summary>
+        private void AddComputed(S s, string name, string source)
+        {
+            var computed = S.Nullable(name, _int);
+            computed.IsComputed = true;
+            s["eo"].Columns.Add(computed);
+            facts.Computed.Add(("eo", name, [source]));
         }
 
         private void ApplyVictim(S s)
@@ -747,9 +816,9 @@ internal static class SyncLossMatrix
             {
                 case LossStatement.DropColumn:
                     // 計算列は、読む列と一緒に消す
-                    if (c.Hidden == LossHidden.ComputedColumn)
+                    if (c.Hidden is LossHidden.ComputedColumn or LossHidden.ComputedColumnChain)
                     {
-                        eo.Columns.Remove(s.Col("eo", "total"));
+                        eo.Columns.RemoveAll(column => column.IsComputed);
                     }
 
                     eo.UniqueConstraints.RemoveAll(u => u.ColumnIds.Contains(s.Col("eo", "a").Id));
@@ -768,7 +837,7 @@ internal static class SyncLossMatrix
                         LossHidden.SerialIndex => ("eo", "a"),
                         _ => ("eo", "uq_s"),
                     };
-                    s[table].UniqueConstraints.RemoveAll(u => u.Name == name);
+                    s[table].UniqueConstraints.RemoveAll(u => u.Name == name || u.Name == "uq_t");
                     break;
                 case LossStatement.ChangePrimaryKey:
                     var added = s.Col("eo", "a");

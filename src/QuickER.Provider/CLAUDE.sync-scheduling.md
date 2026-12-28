@@ -17,7 +17,7 @@
   4. 同期後に在れば外す文と付け直す文の対を、無ければ外す文だけを作る（`Readds`）。
   5. `[一意制約を外す文, 外部キーを外す文, 選んだ文, 外部キーを付け直す文, 一意制約を付け直す文, 主キーの外す文と付け直す文]` の順に並べる（外す文は選んだ文より前、付け直す文は後ろ）。
   6. `ReferencedKeyRequiresSameColumnOrder` の方言では、外部キーを付ける文の列の組を参照先の同期後のキーの並びへ並べ替える（`ForeignKeyPairOrder`）。
-  7. 種類の固定の順に、安定に並べる（`StepOrder`。順は「セクションの順序」と同じ）。
+  7. 種類の固定の順に、安定に並べる（`StepOrder`。順は「セクションの順序」と同じ）。列を消す文どうしは、続けて計算列を先に並べる（`ColumnDropOrder`）。
   8. 暗黙コミットの方言では、外部キーを付ける文を断られにくい順に並べる（`ForeignKeyAddOrder`。順位は「外部キーの追加の並び」と同じ）。
   9. 列順を同期する方言では、列を動かす文を足す（`Sync/Scheduling/ColumnReorders.cs` の `ColumnReorders.BuildReorderPlans`）。
 - 外し直しの宣言（`RebuildDeclarations` の partial・1 宣言 1 ファイル＝`RebuildDeclarations.{宣言}.cs` が原則。変える列の一意制約と主キーの 2 宣言は `RebuildDeclarations.AlteredKeyColumns.cs` の 1 ファイル）は、どれも同じ形（`RebuildDeclaration`）：選んだ文・同期後の事実・DB の今の図・方言の宣言（`SchedulingInput`）を受け、外れていなければならない DB の今の制約（`LiveConstraint`＝外部キー・一意制約・主キー）を返す。掛けるかどうかの門（方言の宣言）は宣言の中に置く。宣言の並びは宣言の表（`RebuildDeclarations.All`）が持つ。

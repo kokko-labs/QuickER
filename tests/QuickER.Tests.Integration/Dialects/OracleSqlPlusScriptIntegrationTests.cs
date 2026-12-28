@@ -158,7 +158,8 @@ public sealed class OracleSqlPlusScriptIntegrationTests(OracleContainerFixture f
             live.Relationships,
             targets,
             relationships,
-            caps
+            caps,
+            live.AutoIncrementColumns
         );
 
         if (selectAll)

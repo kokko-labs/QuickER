@@ -148,7 +148,8 @@ IF OBJECT_ID(N'{ItemTable}', N'U') IS NOT NULL DROP TABLE [{ItemTable}];";
             live1.Relationships,
             new[] { parent, child },
             new[] { rel },
-            TestDialectCapabilities.Neutral
+            TestDialectCapabilities.Neutral,
+            live1.AutoIncrementColumns
         );
 
         diff1
@@ -180,7 +181,8 @@ IF OBJECT_ID(N'{ItemTable}', N'U') IS NOT NULL DROP TABLE [{ItemTable}];";
             live2.Relationships,
             new[] { parent, child },
             new[] { rel },
-            TestDialectCapabilities.Neutral
+            TestDialectCapabilities.Neutral,
+            live2.AutoIncrementColumns
         );
         // ID は importer が新しい Guid を振り直すので、リレーションは「FK が DB 側に存在するか」で判定される
         diff2.Items.Where(i => i.Kind == SchemaDiffKind.AddTable).Should().BeEmpty();
@@ -198,7 +200,8 @@ IF OBJECT_ID(N'{ItemTable}', N'U') IS NOT NULL DROP TABLE [{ItemTable}];";
             live2.Relationships,
             new[] { parent, child },
             new[] { rel },
-            TestDialectCapabilities.Neutral
+            TestDialectCapabilities.Neutral,
+            live2.AutoIncrementColumns
         );
         diff3
             .Items.Should()
@@ -277,7 +280,8 @@ CREATE TABLE [{ChildTable}] (
             live.Relationships,
             new[] { child },
             new List<Relationship>(),
-            TestDialectCapabilities.Neutral
+            TestDialectCapabilities.Neutral,
+            live.AutoIncrementColumns
         );
 
         diff.Items.Should()
@@ -377,7 +381,8 @@ CREATE TABLE [{ChildTable}] (
             live1.Relationships,
             new[] { parent },
             new List<Relationship>(),
-            capabilities
+            capabilities,
+            live1.AutoIncrementColumns
         );
 
         diff1.Items.Should().Contain(i => i.Kind == SchemaDiffKind.AddTable);
@@ -445,7 +450,8 @@ CREATE TABLE [{ChildTable}] (
             live2.Relationships,
             new[] { updatedTarget },
             new List<Relationship>(),
-            capabilities
+            capabilities,
+            live2.AutoIncrementColumns
         );
         diff2
             .Items.Should()
@@ -515,7 +521,8 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-002', 2);"
             live.Relationships,
             new[] { target },
             new List<Relationship>(),
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
 
         // 主キー変更は既定で未選択のため、対象項目だけを明示的に選択する
@@ -624,7 +631,8 @@ INSERT INTO [{ChildTable}] ([Id], [ParentCode]) VALUES (1, N'P-1');"
             live.Relationships,
             new[] { parentTarget, childTarget },
             new[] { relKeep },
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
 
         // FK 差分は出ない（図上は維持）ことと、列定義変更が 1 件出ることを確認する
@@ -745,7 +753,8 @@ INSERT INTO [{ChildTable}] ([Id], [ParentId]) VALUES (1, 1);"
             live.Relationships,
             new[] { parentTarget, childTarget },
             new[] { relKeep },
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
 
         var alterPk = diff
@@ -822,7 +831,8 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
             live.Relationships,
             new[] { target },
             new List<Relationship>(),
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
         var add = addDiff
             .Items.Should()
@@ -858,7 +868,8 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
             live2.Relationships,
             new[] { target2 },
             new List<Relationship>(),
-            capabilities
+            capabilities,
+            live2.AutoIncrementColumns
         );
         var drop = dropDiff
             .Items.Should()
@@ -923,7 +934,8 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
             live.Relationships,
             new[] { target },
             new List<Relationship>(),
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
 
         // 一意制約は図と DB で一致しているため差分は出ず、列定義変更だけが出る

@@ -158,7 +158,8 @@ internal static class DialectDdlRunner
                     diff.LiveRelationships,
                     diff.TargetEntities,
                     diff.TargetRelationships,
-                    capabilities
+                    capabilities,
+                    []
                 );
 
                 if (diff.Select is { } select)

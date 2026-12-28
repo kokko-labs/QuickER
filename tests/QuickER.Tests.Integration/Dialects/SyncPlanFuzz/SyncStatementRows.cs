@@ -807,6 +807,22 @@ internal static class SyncStatementRows
                     w.Step = W.DropKey("t", "uq_t", "n");
                 }
             ),
+            // 先頭の列を同じ同期が消すなら、外す文が AUTO_INCREMENT も外すので通る
+            .. Row(
+                [DialectNames.MySql],
+                "drop-unique-of-auto-increment-with-column",
+                StatementAnswer.MayBeRefused,
+                SyncPassingStatements.RemovalReason,
+                true,
+                w =>
+                {
+                    AutoIncrementUnique(w);
+                    w.Step = (DropUniqueConstraintStep)W.DropKey("t", "uq_t", "n") with
+                    {
+                        LeadingColumnDropped = true,
+                    };
+                }
+            ),
             .. Refused(
                 Both,
                 "drop-primary-key-referenced-from-outside",

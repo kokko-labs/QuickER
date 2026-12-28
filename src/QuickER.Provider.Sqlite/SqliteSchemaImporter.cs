@@ -190,6 +190,7 @@ public class SqliteSchemaImporter : ISchemaImporter
             RebuildBlockers = rebuildBlockers,
             UncheckableParentKeys = uncheckableParentKeys,
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             ColumnTypeRestrictions = strictTables
                 .Select(table => (ITableColumnTypeRestriction)new SqliteStrictTable(table))
                 .ToList(),

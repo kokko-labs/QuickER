@@ -969,7 +969,8 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
                 live.Relationships,
                 diagram.Entities,
                 diagram.Relationships,
-                capabilities
+                capabilities,
+                live.AutoIncrementColumns
             );
             var item = diff.Items.Should().ContainSingle().Subject;
             item.IsSelectable.Should().BeTrue();

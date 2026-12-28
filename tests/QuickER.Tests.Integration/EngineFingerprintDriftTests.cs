@@ -371,6 +371,7 @@ public sealed class EngineFingerprintDriftTests
         var before = new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Entities = [.. live.Diagram.Entities],
             Relationships = [.. live.Diagram.Relationships],
         };
@@ -389,7 +390,8 @@ public sealed class EngineFingerprintDriftTests
             before.Relationships,
             targetEntities,
             targetRelationships,
-            dialect.Provider.SyncCapabilities
+            dialect.Provider.SyncCapabilities,
+            before.AutoIncrementColumns
         );
         text.Append("selection ").Append(generator.Select(diff.Items)).Append('\n');
 

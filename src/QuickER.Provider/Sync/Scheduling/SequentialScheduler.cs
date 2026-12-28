@@ -18,7 +18,7 @@ namespace QuickER.Provider.Sync.Scheduling;
 /// 選んだ文より前、付け直す文は選んだ文より後ろへ置く。DB の今の図が無ければ足さない。</item>
 /// <item>参照する列の並びがキーの並びと一致しないと外部キーを作れない方言では、外部キーを付ける文の列の組を参照先の同期後の
 /// キーの並びへ並べ替える（<see cref="ForeignKeyPairOrder"/>）。</item>
-/// <item>種類の固定の順に並べる（<see cref="StepOrder"/>）。</item>
+/// <item>種類の固定の順に並べ（<see cref="StepOrder"/>）、列を消す文どうしは計算列を先にする（<see cref="ColumnDropOrder"/>）。</item>
 /// <item>DDL が暗黙コミットされる方言では、外部キーを付ける文を断られにくい順に並べる（<see cref="ForeignKeyAddOrder"/>）。</item>
 /// <item>列順を同期する方言では、列を動かす文を後ろへ足す。</item>
 /// </list>
@@ -77,7 +77,7 @@ internal static class SequentialScheduler
             steps = ForeignKeyPairOrder.Arrange(steps, postSync, live);
         }
 
-        var ordered = StepOrder.Arrange(steps);
+        var ordered = ColumnDropOrder.Arrange(StepOrder.Arrange(steps), live);
 
         if (!capabilities.TransactionalDdl)
         {

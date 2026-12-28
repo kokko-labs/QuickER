@@ -86,7 +86,8 @@ public class SchemaDiffServiceTests
                         TestDialectCapabilities.Neutral with
                         {
                             ColumnReorder = ColumnReorderMode.Native,
-                        }
+                        },
+                        []
                     )
                     .Items.Should()
                     .ContainSingle(i => i.Kind == SchemaDiffKind.ReorderColumns)
@@ -108,7 +109,8 @@ public class SchemaDiffServiceTests
                         new List<Relationship>(),
                         [target],
                         new List<Relationship>(),
-                        TestDialectCapabilities.Neutral
+                        TestDialectCapabilities.Neutral,
+                        []
                     )
                     .Items.Should()
                     .ContainSingle()
@@ -123,7 +125,7 @@ public class SchemaDiffServiceTests
                 var target = Tbl("orders", ("id", "int", true), ("name", "varchar(100)", false));
 
                 var alter = new SchemaDiffService()
-                    .Compute([live], [], [target], [], TestDialectCapabilities.Neutral)
+                    .Compute([live], [], [target], [], TestDialectCapabilities.Neutral, [])
                     .Items.Should()
                     .ContainSingle(i => i.Kind == SchemaDiffKind.AlterColumn)
                     .Which;
@@ -165,7 +167,8 @@ public class SchemaDiffServiceTests
                         [],
                         [targetOrders, targetCustomers, targetItems],
                         [relationship],
-                        TestDialectCapabilities.Neutral
+                        TestDialectCapabilities.Neutral,
+                        []
                     )
                     .Items.Should()
                     .ContainSingle(i => i.Kind == SchemaDiffKind.AlterColumn)

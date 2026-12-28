@@ -13,7 +13,7 @@ namespace QuickER.Tests.Provider;
 /// <remarks>
 /// <para>
 /// 期待：名前の無い表と列は、入口が断るか、計画が外して名指しする。名前の無い制約は既定の名前で作る。どの形でも、空の識別子を
-/// SQL に書かない。SQLite だけは空の名前の表と列を作れるので、作った DB を取り込み直して差分が空になるなら、書いてもよい。
+/// SQL に書かない。SQLite だけは空の名前の表と列を作れるので、断らずに書き、作った DB を取り込み直した差分が空になることを求める。
 /// </para>
 /// <para>
 /// 空の識別子は SQL の文字から探す（方言の引用符の間が空か空白だけ）。製品の引用の関数と名前の検査は使わない。
@@ -98,9 +98,10 @@ internal static partial class BlankNameGrid
         }
         catch (InvalidOperationException)
         {
-            return NameForms.IsBlank(blankCase.Form) && !IsConstraint(blankCase.Subject)
-                ? null
-                : "作れる名前を断った";
+            return !NameForms.IsBlank(blankCase.Form) || IsConstraint(blankCase.Subject)
+                    ? "作れる名前を断った"
+                : AcceptsBlankName(blankCase) ? "作れる空の名前を断った"
+                : null;
         }
 
         if (MissesRebuild(blankCase, sql))
@@ -110,13 +111,8 @@ internal static partial class BlankNameGrid
 
         var hasEmpty = HasEmptyIdentifier(sql, adapter);
 
-        // SQLite はスキーマを持てない（修飾した名前の表は、どの形でも作れない）ので、修飾の無い形だけを実ファイルで流す。
-        // ふつうの名前も流す（それが通ることが、空の名前の食い違いを読む前提になる）
-        if (
-            blankCase.Dialect == DialectNames.Sqlite
-            && blankCase.Subject
-                is not (BlankNameSubject.TableAfterSchema or BlankNameSubject.SchemaBeforeTable)
-        )
+        // 修飾の無い形だけを実ファイルで流す。ふつうの名前も流す（それが通ることが、空の名前の食い違いを読む前提になる）
+        if (AcceptsBlankName(blankCase))
         {
             var difference = await SqliteDifferenceAsync(
                 adapter.Provider,
@@ -160,6 +156,13 @@ internal static partial class BlankNameGrid
 
         return warnings.Except(usual.Warnings).Any() ? null : "名前の無い物が名指しなしに消えた";
     }
+
+    /// <summary>DB が、空の名前の表と列を作れる組か（SQLite の、修飾の無い名前）</summary>
+    /// <remarks>SQLite はスキーマを持てないので、修飾した名前の表は、どの形でも作れない。</remarks>
+    private static bool AcceptsBlankName(BlankNameCase blankCase) =>
+        blankCase.Dialect == DialectNames.Sqlite
+        && blankCase.Subject
+            is not (BlankNameSubject.TableAfterSchema or BlankNameSubject.SchemaBeforeTable);
 
     /// <summary>SQL の注記を除いた文字に、引用符の間が空か空白だけの識別子があるか</summary>
     /// <remarks>
@@ -229,7 +232,8 @@ internal static partial class BlankNameGrid
                     imported.Relationships,
                     target.Entities,
                     target.Relationships,
-                    provider.SyncCapabilities
+                    provider.SyncCapabilities,
+                    imported.AutoIncrementColumns
                 )
                 .Items.Select(item => item.Kind)
                 .Distinct()

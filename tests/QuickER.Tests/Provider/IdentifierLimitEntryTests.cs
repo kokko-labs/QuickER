@@ -131,7 +131,8 @@ public class IdentifierLimitEntryTests
             [],
             diagram.Entities,
             diagram.Relationships,
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            []
         );
         var plan = new SyncPlanner().BuildPlan(
             diff.Items,

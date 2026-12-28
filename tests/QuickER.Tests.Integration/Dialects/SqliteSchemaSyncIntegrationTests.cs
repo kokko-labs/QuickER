@@ -172,7 +172,8 @@ public sealed class SqliteSchemaSyncIntegrationTests
             live.Relationships,
             finalEntities,
             finalRelationships,
-            capabilities
+            capabilities,
+            live.AutoIncrementColumns
         );
 
         // 統合テストでは検出された差分をすべて選択する

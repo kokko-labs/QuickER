@@ -6466,7 +6466,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "s2dd4",
-                "S2DD4：名前が空か空白だけの表・列・修飾の片側を、DDL と同期が断らずに空の識別子として SQL へ書く（SQLite は空の名前の表と列を作れる。ほかの 4 方言で断られた後に DB に残る物は、実 DB のテスト BlankNameSyncIntegrationTests が確かめる）（腕：表・列の名前の入口の検証・計画が表と列の追加を外す規則）",
+                "S2DD4：名前が空か空白だけの表・列・修飾の片側を、DDL と同期が断らずに空の識別子として SQL へ書く（SQLite は空の名前の表と列を作れる。ほかの 4 方言で断られた後に DB に残る物は、実 DB のテスト BlankNameSyncIntegrationTests が確かめる）（腕：表・列の名前の入口の検証＝SqlNameText が表・修飾の左右・列の空の名前を断り、SQLite は修飾の無い空の名前だけを通す。制約を外す文が書かない列と参照先は断らない）",
                 BlankName,
                 Dialects,
                 [],
@@ -17588,7 +17588,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-su1",
-                "MySQL で外部キー・主キーを外すと、同じ名前で残る索引と AUTO_INCREMENT の列の支えを、ほかの索引を見ずに決めるので、付け直しが 1061 で・索引の片付けが 1553 で断られ、外した外部キーが消えたまま残るか、残せる AUTO_INCREMENT まで外す（7b-SU1・7b-SU4・7b-UB6 の隣の枝）",
+                "MySQL で外部キー・主キーを外すと、同じ名前で残る索引と AUTO_INCREMENT の列の支えを、ほかの索引を見ずに決めるので、付け直しが 1061 で・索引の片付けが 1553 で断られ、外した外部キーが消えたまま残るか、残せる AUTO_INCREMENT まで外す（7b-SU1・7b-SU4・7b-UB6 の隣の枝）。図に無い一意制約が AUTO_INCREMENT の列の最後の支えだと、その削除が差分に出て 1075 で断られる（腕：差分の AutoIncrementIndexDrops・列も消すときに AUTO_INCREMENT も外す一意制約の文）",
                 SyncPlan,
                 ["mysql"],
                 [
@@ -17616,7 +17616,9 @@ internal static class BranchAxisLedgerEntries
                             "selected",
                             Expect("realdb-mysql-fk-drop-does-not-rename-index-to-other-column-fk"),
                             Expect("realdb-mysql-pk-move-auto-increment-under-unique"),
-                            Expect("realdb-mysql-pk-move-auto-increment-under-trailing-index")
+                            Expect("realdb-mysql-pk-move-auto-increment-under-trailing-index"),
+                            Expect("realdb-mysql-auto-increment-support-only-unique"),
+                            Expect("realdb-mysql-auto-increment-support-two-uniques-missing")
                         ),
                         InWith(
                             "fk-alter-columns",
@@ -17654,8 +17656,14 @@ internal static class BranchAxisLedgerEntries
                                 "MySQL は列の変更でキーを外し直さず、一意制約の文は索引をその名前で外すだけで、残る索引を片付けない"
                             ),
                             "implicit-pk",
-                            "implicit-unique",
-                            "unique-alter-renamed"
+                            "implicit-unique"
+                        ),
+                        Out(
+                            "unique-alter-renamed",
+                            LevelReason.Pending(
+                                Round2SecondFixesSlice,
+                                "AUTO_INCREMENT の列を支えるただ 1 つの一意制約の作り直しは、外す文が 1075 で断られる（行 realdb-mysql-auto-increment-support-rebuilt-unique-fails）"
+                            )
                         ),
                         Out("table-rebuild", AcceptPlan("再構築の方言（SQLite）は範囲の外")),
                     ]
@@ -17681,7 +17689,9 @@ internal static class BranchAxisLedgerEntries
                             "unique",
                             Expect(
                                 "realdb-mysql-support-index-referenced-by-grandchild-under-unique"
-                            )
+                            ),
+                            Expect("realdb-mysql-auto-increment-support-only-unique"),
+                            Expect("realdb-mysql-auto-increment-support-only-wide-unique")
                         ),
                         InWith(
                             "composite",
@@ -17721,6 +17731,14 @@ internal static class BranchAxisLedgerEntries
                                 "mysql/AutoIncrementOnForeignKeyIndex/ChangeType/RebuiltForeignKey/None"
                             )
                         ),
+                        // 列と、列を支える一意制約を一緒に消す
+                        InWith(
+                            "drop-column",
+                            Expect("realdb-mysql-auto-increment-support-column-dropped"),
+                            Expect(
+                                "realdb-mysql-auto-increment-support-column-dropped-under-wide-unique"
+                            )
+                        ),
                     ],
                     [
                         .. OutEach(
@@ -17734,7 +17752,6 @@ internal static class BranchAxisLedgerEntries
                             "precision-scale",
                             "nullability",
                             "not-null",
-                            "drop-column",
                             "drop-column-read-by-generated",
                             "type-spelling-only"
                         ),
@@ -17856,14 +17873,19 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-unreadable-column-spelled-type-with-description"),
                             Expect("plan-unreadable-column-inherited-type-with-description"),
                             Expect("plan-unreadable-column-reorder-of-unreadable-column"),
-                            Expect("plan-unreadable-column-added-column-moved")
+                            Expect("plan-unreadable-column-added-column-moved"),
+                            Expect("plan-unreadable-column-new-table-enum")
                         ),
-                        // 主キーへ足す列を、足す前に NOT NULL で書き直す
+                        // 主キーへ足す列の NOT NULL 化は、主キーの付与が済ませるので、列の定義を書き直さない
                         InWith(
                             "implicit-pk",
                             Loss(
                                 "mysql/UnreadableDefinition/ChangePrimaryKey/RebuiltForeignKey/None"
-                            )
+                            ),
+                            Expect(
+                                "realdb-mysql-primary-key-keeps-column-definition-enum-key-only"
+                            ),
+                            Expect("realdb-mysql-primary-key-keeps-column-definition-two-columns")
                         ),
                     ],
                     [
@@ -17911,16 +17933,21 @@ internal static class BranchAxisLedgerEntries
                             "composite",
                             Loss("mysql/UnreadableDefinition/ChangePrimaryKey/RebuiltUnique/None")
                         ),
+                        InWith(
+                            "no-key",
+                            Expect(
+                                "realdb-mysql-primary-key-keeps-column-definition-expression-default-value-without-primary-key"
+                            )
+                        ),
                     ],
                     [
                         .. OutEach(
                             LevelReason.Pending(
                                 Round2SecondFixesSlice,
-                                "読み戻せない列が一意制約の構成列・計算列のキーである形と、主キーの無い表に在る形は流していない"
+                                "読み戻せない列が一意制約の構成列・計算列のキーである形は流していない"
                             ),
                             "unique",
-                            "computed-key",
-                            "no-key"
+                            "computed-key"
                         ),
                         Out(
                             "unnamed-unique-twin",
@@ -21137,7 +21164,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m4-pe3",
-                "計算列（生成列）が読む列の削除を断られうる文に数えず（Refusals.RowDependentChange に列の削除の腕が無い）、暗黙コミットの方言で削除の前で外した外部キーが名指しされずに消えたまま残る（review-measure4 v2）",
+                "計算列（生成列）が読む列の削除を断られうる文に数えず（Refusals.RowDependentChange に列の削除の腕が無い）、暗黙コミットの方言で削除の前で外した外部キーが名指しされずに消えたまま残る（review-measure4 v2）。計算列と式が読む列を一緒に消すと、読まれる列を先に消して断られる（腕：列の削除の段の中の並び＝ColumnDropOrder。5 方言の行が流す）",
                 SyncPlan,
                 ["mysql", "oracle"],
                 [
@@ -21213,7 +21240,16 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "column-change",
-                    In("drop-column-read-by-generated"),
+                    [
+                        InWith(
+                            "drop-column-read-by-generated",
+                            Expect(
+                                "realdb-computed-and-source-dropped-two-computed-reading-one-source"
+                            ),
+                            Expect("realdb-computed-and-source-dropped-computed-before-source"),
+                            Expect("realdb-computed-and-source-dropped-computed-chain")
+                        ),
+                    ],
                     [
                         Out(
                             "drop-column",

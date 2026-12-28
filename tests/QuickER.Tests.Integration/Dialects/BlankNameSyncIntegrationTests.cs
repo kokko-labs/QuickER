@@ -83,15 +83,9 @@ public abstract class BlankNameSyncTestsBase(ITestOutputHelper output)
 
         output.WriteLine($"{Dialect.Name}：{cases.Count} 組");
         CoverageGuard.AtLeast($"{Dialect.Name}: 流した組", cases.Count, CasesPerDialect);
-        var known = BlankNameSyncKnownFailures
-            .For(Dialect.Name)
-            .Classify(failures, scope => scope == Scope);
+        var known = BlankNameSyncKnownFailures.Set.Classify(failures, scope => scope == Scope);
         known.AssertClean("名前の無い表と列の同期", report);
-        KnownSpread.AssertDeclared(
-            known.Matched,
-            spreads,
-            BlankNameSyncKnownFailures.SpreadsOf(Dialect.Name)
-        );
+        KnownSpread.AssertDeclared(known.Matched, spreads, BlankNameSyncKnownFailures.Spreads);
     }
 
     /// <summary>1 組を流し、食い違い（無ければ null）を返す</summary>
@@ -167,7 +161,8 @@ public abstract class BlankNameSyncTestsBase(ITestOutputHelper output)
             after.Relationships,
             target.Entities,
             target.Relationships,
-            provider.SyncCapabilities
+            provider.SyncCapabilities,
+            []
         );
 
         return left.Items.Count == 0

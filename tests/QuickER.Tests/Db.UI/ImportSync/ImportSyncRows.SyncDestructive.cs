@@ -75,6 +75,7 @@ internal static partial class ImportSyncRows
                 var live = new SchemaImportResult
                 {
                     PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
                     Entities =
                     [
                         TableOf("Emptied", Col("A", "int"), Col("B", "int")),
@@ -116,6 +117,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities =
                         [
                             TableOf(
@@ -170,6 +172,7 @@ internal static partial class ImportSyncRows
         var live = new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Entities =
             [
                 TableOf(

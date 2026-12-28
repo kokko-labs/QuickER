@@ -19,6 +19,7 @@ internal static partial class ImportSyncRows
             new SchemaImportResult
             {
                 PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
                 Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
             },
             [TableOf("Customer", Col("Id", "INTEGER", pk: true), Col("Name", "TEXT"))]
@@ -118,6 +119,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities =
                         [
                             TableOf(
@@ -200,6 +202,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities = [TableOf("Customer", Col("Id", "INTEGER", pk: true))],
                     };
                     h.Dialogs.ConfirmResult = false;
@@ -280,6 +283,7 @@ internal static partial class ImportSyncRows
                     provider.Importer.Result = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities =
                         [
                             TableOf(
@@ -372,6 +376,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities = [parent, child],
                         Relationships =
                         [
@@ -445,6 +450,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities =
                         [
                             TableOf("item", Col("id", "int", pk: true), Col("v", "varchar(20)")),
@@ -492,6 +498,7 @@ internal static partial class ImportSyncRows
                     var live = new SchemaImportResult
                     {
                         PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
                         Entities = [orders, orderLine],
                         Relationships =
                         [
@@ -575,6 +582,7 @@ internal static partial class ImportSyncRows
                             provider.Importer.Result = new SchemaImportResult
                             {
                                 PrimaryKeyNames = [],
+                                AutoIncrementColumns = [],
                                 Entities =
                                 [
                                     TableOf(

@@ -33,6 +33,7 @@ internal static partial class ImportSyncRows
                             new SchemaImportResult
                             {
                                 PrimaryKeyNames = [],
+                                AutoIncrementColumns = [],
                                 Entities =
                                 [
                                     TableOf(
@@ -74,6 +75,7 @@ internal static partial class ImportSyncRows
                             new SchemaImportResult
                             {
                                 PrimaryKeyNames = [],
+                                AutoIncrementColumns = [],
                                 Entities = [TableOf("Orders", Col("Id", "int", pk: true))],
                             }
                         ),

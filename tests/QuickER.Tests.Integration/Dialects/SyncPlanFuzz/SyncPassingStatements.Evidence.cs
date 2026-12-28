@@ -87,7 +87,7 @@ internal static partial class SyncPassingStatements
         mysql | CreateTable | Refused | type-over-limit | 行列
         mysql | CreateTable | Refused | unknown-type | 行列
         mysql | DropColumn | MayBeRefused | removal | 行列
-        mysql | DropColumn | Refused | computed-column | 行列
+        mysql | DropColumn | Refused | computed-column | 読み
         mysql | DropColumn | Refused | inbound-foreign-key | 読み
         mysql | DropColumn | Refused | multi-column-check | 行列
         mysql | DropColumn | Refused | outside-foreign-key | 行列
@@ -105,7 +105,7 @@ internal static partial class SyncPassingStatements
         mysql | DropTable | Refused | inbound-foreign-key | 読み
         mysql | DropTable | Refused | referenced-table | 読み
         mysql | DropUniqueConstraint | MayBeRefused | removal | 行列
-        mysql | DropUniqueConstraint | Refused | auto-increment-loses-index | 行列
+        mysql | DropUniqueConstraint | Refused | auto-increment-loses-index | 読み
         mysql | DropUniqueConstraint | Refused | inbound-foreign-key | 読み
         mysql | DropUniqueConstraint | Refused | supports-foreign-key | 行列
         mysql | DropUniqueConstraint | Refused | unusable-date-default | 行列
@@ -164,7 +164,7 @@ internal static partial class SyncPassingStatements
         oracle | CreateTable | Refused | unknown-type | 行列
         oracle | CreateTable | Refused | unreported-object-name-taken | 行列
         oracle | DropColumn | MayBeRefused | removal | 行列
-        oracle | DropColumn | Refused | computed-column | 行列
+        oracle | DropColumn | Refused | computed-column | 読み
         oracle | DropColumn | Refused | inbound-foreign-key | 読み
         oracle | DropColumn | Refused | multi-column-check | 行列
         oracle | DropColumn | Refused | outside-foreign-key | 読み
@@ -560,6 +560,7 @@ internal static partial class SyncPassingStatements
         mysql/drop-unique-beside-date-default | Invalid default value for 'd'
         mysql/drop-unique-beside-dates | committed
         mysql/drop-unique-of-auto-increment | Incorrect table definition; there can be only one auto column and it must be defined as a key
+        mysql/drop-unique-of-auto-increment-with-column | committed
         mysql/drop-unique-referenced | Cannot drop index 'uq_p': needed in a foreign key constraint
         mysql/drop-unique-referenced-from-outside | Cannot drop index 'uq_t': needed in a foreign key constraint
         mysql/drop-unique-supporting-child | Cannot drop index 'uq_c': needed in a foreign key constraint
@@ -824,7 +825,9 @@ internal static partial class SyncPassingStatements
             [(DialectNames.MySql, typeof(DropPrimaryKeyStep))] =
                 "DROP PRIMARY KEY, MODIFY COLUMN, DROP PRIMARY KEY",
             [(DialectNames.MySql, typeof(AddPrimaryKeyStep))] = "ADD",
-            [(DialectNames.MySql, typeof(DropUniqueConstraintStep))] = "DROP INDEX",
+            // 先頭の列も消す同期では、その AUTO_INCREMENT を外すために、列をカタログの定義で書き直しながら索引を外す
+            [(DialectNames.MySql, typeof(DropUniqueConstraintStep))] =
+                "DROP INDEX / DROP INDEX, MODIFY COLUMN, DROP INDEX",
             [(DialectNames.MySql, typeof(AddUniqueConstraintStep))] = "ADD",
             // 外部キーのために DB が作った同じ名前の索引を片付ける
             [(DialectNames.MySql, typeof(DropForeignKeyStep))] =

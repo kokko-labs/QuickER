@@ -29,15 +29,15 @@ public class IdentifierLengthLimitTests
     [InlineData("a" + Emoji + Kanji, 4, 8, 3)]
     public void Measure_CountsInEachUnit(string name, int utf16, int utf8, int characters)
     {
-        new IdentifierLengthLimit(IdentifierLengthUnit.Utf16CodeUnits, 1)
+        new IdentifierLengthLimit(IdentifierLengthUnit.Utf16CodeUnits, 1, AcceptsBlankNames: false)
             .Measure(name)
             .Should()
             .Be(utf16);
-        new IdentifierLengthLimit(IdentifierLengthUnit.Utf8Bytes, 1)
+        new IdentifierLengthLimit(IdentifierLengthUnit.Utf8Bytes, 1, AcceptsBlankNames: false)
             .Measure(name)
             .Should()
             .Be(utf8);
-        new IdentifierLengthLimit(IdentifierLengthUnit.Characters, 1)
+        new IdentifierLengthLimit(IdentifierLengthUnit.Characters, 1, AcceptsBlankNames: false)
             .Measure(name)
             .Should()
             .Be(characters);

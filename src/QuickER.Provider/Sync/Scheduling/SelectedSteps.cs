@@ -29,6 +29,14 @@ internal static class SelectedSteps
     /// <returns>文の並び（表せない項目があれば null と理由）</returns>
     public static (List<ScheduledStep>? Steps, string? Unrepresentable) From(
         IReadOnlyList<SchemaDiffItem> items
+    ) => From(items, PostSyncSchema.DroppedObjects.From(items));
+
+    /// <summary><see cref="From(IReadOnlyList{SchemaDiffItem})"/> の本体</summary>
+    /// <param name="items">文へ写す項目</param>
+    /// <param name="droppedObjects">選んだ項目の最終形の全部が削除する表・列</param>
+    private static (List<ScheduledStep>? Steps, string? Unrepresentable) From(
+        IReadOnlyList<SchemaDiffItem> items,
+        PostSyncSchema.DroppedObjects droppedObjects
     )
     {
         var steps = new List<ScheduledStep>();
@@ -119,7 +127,11 @@ internal static class SelectedSteps
                             origin,
                             table,
                             item.UniqueConstraintName,
-                            item.UniqueConstraintColumns
+                            item.UniqueConstraintColumns,
+                            droppedObjects.TouchesColumns(
+                                table,
+                                item.UniqueConstraintColumns.Take(1)
+                            )
                         )
                     );
                     break;
@@ -213,13 +225,16 @@ internal static class SelectedSteps
     /// <returns>一意制約を外す文（項目の順）</returns>
     /// <remarks>
     /// 一意制約の削除の項目は、文に要るメンバーの欠けで表せなくなることが無いので、いつも全部を写せる。由来の決め方は
-    /// <see cref="From"/> と同じ。
+    /// <see cref="From(IReadOnlyList{SchemaDiffItem})"/> と同じ。
     /// </remarks>
     public static List<DropUniqueConstraintStep> UniqueConstraintDrops(
         IReadOnlyList<SchemaDiffItem> items
     )
     {
-        var (steps, _) = From([.. items.Where(i => i.Kind == SchemaDiffKind.DropUniqueConstraint)]);
+        var (steps, _) = From(
+            [.. items.Where(i => i.Kind == SchemaDiffKind.DropUniqueConstraint)],
+            PostSyncSchema.DroppedObjects.From(items)
+        );
 
         return [.. (steps ?? []).Select(s => s.Step).OfType<DropUniqueConstraintStep>()];
     }

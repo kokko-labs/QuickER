@@ -128,6 +128,7 @@ public class SqlServerSchemaImporter : ISchemaImporter
             Warnings = warnings,
             ColumnDefaults = defaults,
             PrimaryKeyNames = primaryKeyNames,
+            AutoIncrementColumns = [],
         };
     }
 

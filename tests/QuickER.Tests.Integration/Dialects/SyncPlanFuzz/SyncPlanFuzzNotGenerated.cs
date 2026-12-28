@@ -219,14 +219,22 @@ internal static class SyncPlanFuzzNotGenerated
                         + " の行 `realdb-grid-upsert-key-*-type-change-other-column-*` / `realdb-grid-vanishing-fk-rebuild-add-column-target-with-collate-rolls-back`"
                 ),
                 NotGenerated.Pending(
-                    "mysql-serial-index-dropped-from-auto-increment-column",
-                    "MySQL で、主キーでない採番の列（AUTO_INCREMENT。serial で作った列を含む）を支える唯一のキーである一意制約の削除",
-                    "（未起動）TN-S1：MySQL の採番の列を支えるキーの削除",
-                    "serial は一意の索引も作るが図に無いので、作った直後の差分に一意制約の削除が残る。主キーでない serial の列では DB が 1075 で断り（差分は何度流しても残る）、計画は前もって名指ししない。"
+                    "mysql-auto-increment-support-rebuilt",
+                    "MySQL で、主キーでない採番の列（AUTO_INCREMENT。serial で作った列を含む）を支えるただ 1 つの一意制約の作り直し（列を足す・並べ替える）",
+                    "（未起動）MySQL の採番の列を支えるキーの作り直し",
+                    "一意制約を外す文だけを先に流すと、採番の列で始まる索引が無くなるので DB が 1075 で断る。計画は前もって名指ししない。"
                         + "同じ同期が外部キーを外して付け直すなら（参照動作の変更・両端の型の変更）、先に外した外部キーが消えたまま残る。"
-                        + "主キーの列では通り、重なる索引だけが消えて差分が無くなる（MySQL 8.4 の実測）。DB は QuickER の DDL で作り、生成器は採番の略記の型を引かないので水準では埋まらない",
+                        + "外す文と付ける文を 1 つの ALTER TABLE にまとめれば通る（MySQL 8.4 の実測）。DB は QuickER の DDL で作り、生成器は採番の列を作らないので水準では埋まらない",
                     Expectations
-                        + " の行 `realdb-mysql-serial-index-supporting-auto-increment-drop-fails` / `realdb-mysql-serial-index-beside-primary-key-is-dropped`"
+                        + " の行 `realdb-mysql-auto-increment-support-rebuilt-unique-fails`"
+                ),
+                NotGenerated.Pending(
+                    "computed-dropped-while-source-type-changes",
+                    "計算列を消し、式が読んでいた列の型を同じ同期で変える",
+                    "（未起動）列の変更の段より後の、計算列の削除",
+                    "列の変更の段は列の削除の段より前にあるので、計算列が残っている間に式が読む列の型を変え、SQL Server・PostgreSQL・Oracle が断る。"
+                        + "計算列の削除だけを先に反映すれば、次の同期で型を変えられる。生成器の計算列は式の読む列を持たない図から作るので水準では埋まらない",
+                    Expectations + " の行 `realdb-computed-dropped-while-source-type-changes`"
                 ),
                 NotGenerated
                     .Pending(

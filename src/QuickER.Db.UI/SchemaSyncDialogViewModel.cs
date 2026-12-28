@@ -41,7 +41,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     private readonly SyncPlanner _planner = new();
 
     /// <summary>直近の取込の結果（計画の入力＝<see cref="SyncPlanContext.FromImport"/> の材料。取り込む前と取り直しに失敗した後は空）</summary>
-    private SchemaImportResult _live = new() { PrimaryKeyNames = [] };
+    private SchemaImportResult _live = new() { PrimaryKeyNames = [], AutoIncrementColumns = [] };
 
     /// <summary>直近の <see cref="UpdatePreview"/> で組み立てた実行計画（実行確認の文言分岐に用いる）</summary>
     private SyncPlan _currentPlan = new();
@@ -194,7 +194,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 live.Relationships,
                 _targetEntities,
                 _targetRelationships,
-                _provider.SyncCapabilities
+                _provider.SyncCapabilities,
+                live.AutoIncrementColumns
             );
 
             // 列順変更の扱いは方言のケーパビリティで分岐する。
@@ -270,7 +271,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     {
         DiffItems.Clear();
         HasDiff = false;
-        _live = new SchemaImportResult { PrimaryKeyNames = [] };
+        _live = new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] };
         _currentPlan = new SyncPlan();
         ScriptPreview = string.Empty;
     }

@@ -96,11 +96,12 @@ internal static class SyncStepSwitches
         "IReadOnlyDictionary<UniqueConstraint,string>?",
     };
 
-    /// <summary>名前を運ばない型（文の由来と参照アクション）</summary>
+    /// <summary>名前を運ばない型（文の由来・参照アクション・真偽）</summary>
     private static readonly HashSet<string> NotNameTypes = new(StringComparer.Ordinal)
     {
         "StepOrigin",
         "ForeignKeyReferentialAction",
+        "bool",
     };
 
     /// <summary>位置指定の引数 1 つの表記（名前を運ばない型は null）</summary>

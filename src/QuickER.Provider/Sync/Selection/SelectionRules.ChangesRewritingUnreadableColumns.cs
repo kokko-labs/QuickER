@@ -13,7 +13,7 @@ internal static partial class SelectionRules
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 壊すかの判定は方言の事実（<see cref="IColumnRewriteCheck"/>＝MySQL）が持つ。説明と列順の文は、同じ同期の列の追加・列の変更の後に
+    /// 壊すかの判定は方言の事実（<see cref="IColumnRewriteCheck"/>＝MySQL）が持つ。説明と列順の文は、同じ同期の表の追加・列の追加・列の変更の後に
     /// 流れて列の定義をもう一度読むので、その文が書く型で判定する：図に本当の選択肢を書いた型の変更は残しても、続けて説明を変えると壊れる。
     /// 選択肢のある型をやめる変更が残れば、説明も列順も壊れない。
     /// </para>
@@ -94,14 +94,22 @@ internal static partial class SelectionRules
         }
     }
 
-    /// <summary>選んだ列の追加・列の変更が書く、その列の型の表記（どちらも無ければ <c>null</c>）</summary>
+    /// <summary>選んだ表の追加・列の追加・列の変更が書く、その列の型の表記（どれも無ければ <c>null</c>）</summary>
     private static string? WrittenType(SelectionState state, string table, string column) =>
         state
-            .Items.FirstOrDefault(i =>
-                i.Kind is SchemaDiffKind.AddColumn or SchemaDiffKind.AlterColumn
-                && i.Column is not null
-                && SchemaNames.AreSame(i.Column.Name, column)
-                && SchemaNames.AreSame(SchemaNames.ToStoredForm(i.TableName), table)
+            .Items.Where(i => SchemaNames.AreSame(SchemaNames.ToStoredForm(i.TableName), table))
+            .Select(i =>
+                i.Kind switch
+                {
+                    SchemaDiffKind.AddTable => i
+                        .Entity?.Columns.FirstOrDefault(c => SchemaNames.AreSame(c.Name, column))
+                        ?.DataType,
+                    SchemaDiffKind.AddColumn
+                    or SchemaDiffKind.AlterColumn
+                        when i.Column is { } written && SchemaNames.AreSame(written.Name, column) =>
+                        i.Column.DataType,
+                    _ => null,
+                }
             )
-            ?.Column!.DataType;
+            .FirstOrDefault(type => type is not null);
 }

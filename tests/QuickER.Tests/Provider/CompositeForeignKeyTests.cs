@@ -193,7 +193,8 @@ public sealed class CompositeForeignKeyTests
             [],
             target.Entities,
             target.Relationships,
-            TestDialectCapabilities.Neutral
+            TestDialectCapabilities.Neutral,
+            []
         );
         var addItem = diff.Items.Single(i => i.Kind == SchemaDiffKind.AddForeignKey);
         addItem.IsSelected = true;

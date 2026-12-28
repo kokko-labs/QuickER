@@ -127,6 +127,7 @@ internal static partial class ImportSyncRows
                             new SchemaImportResult
                             {
                                 PrimaryKeyNames = [],
+                                AutoIncrementColumns = [],
                                 Entities = imported,
                                 Relationships = loss.ForeignKeyInDatabase
                                     ? [ForeignKey(imported[0], imported[1], 1, null)]

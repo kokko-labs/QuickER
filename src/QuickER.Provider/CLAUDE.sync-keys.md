@@ -42,6 +42,13 @@
   - 列集合だけで組むと、名前を保って列を変え・元の列に名前の無い制約を足した図で、名前を保った制約の追加が同じ名前で失敗する。
 - 名前の段で組まなかった、同じ実効名（図の名前か合成名 vs DB の実名）の追加と削除は `AlterUniqueConstraint`（既定未選択・`IsDestructive`）1 項目へ畳む（`SchemaDiffService.PairUniqueConstraintAlters`）。DB 側に名前の無い制約と選べない案内項目は組まない。
 - `PlanSelection.ExpandAlters` が `AlterForeignKey` と一緒に削除＋追加へ展開する。文の種類（`SyncStep`）にも方言のレンダラーにも作り直しの種別は無いので、展開を外すと選んだ作り直しが黙って消える。依存の除外（`ExcludeItemsRequiringUnselected`）は展開の前。
+- 自動採番の列を支える最後の索引になる一意制約の削除は、差分に出さない（`AutoIncrementIndexDrops.Exclude`。作り直しへ畳み、論理の制約の削除を外した後に当てる）。図は自動採番を持たないので、採番のために作った一意制約（`serial` の列の索引など）が「図に無い制約」に見える。
+  - 支えは取込の事実 `SchemaImportResult.AutoIncrementColumns`（その列で始まる索引の名前。MySQL だけが埋める）のうち、同期の後も今の形で残る索引：主キー・図が持たない一意でない索引・削除も作り直しも差分に無い一意制約。残る索引があれば、削除は全部出す。
+  - 無ければ、削除になった一意制約のうち DB の並びで最初の 1 つだけを外し、ほかの削除は出す。作り直す一意制約は、作り直しの間に外れるので支えに数えない。
+  - 列そのものを消す差分があるときは外さない。一意制約を外す文が、消える列の `AUTO_INCREMENT` も一緒に外す（`src/QuickER.Provider.MySql/CLAUDE.md`「外部キーと索引」）。
+  - 残る穴：支えがただ 1 つの一意制約の作り直しは、外す文が 1075 で断られる（計画は警告しない。台帳の項目 `m7-su1` の Pending）。
+  - 壊すと：MySQL で、選ぶと必ず 1075 で断られ、選ばなければ消えない差分が毎回出る。
+  - ガード：期待の行 `plan-auto-increment-support-*`（差分だけ）・`realdb-mysql-auto-increment-support-*`（実 MySQL）。mutation 実証済み。
 - 選んだ一意制約の追加・作り直しの列の並びが、選んだ削除・作り直し（展開した後の明示の削除）で外れない live の一意制約と同じなら、依存の除外がその項目を外し、`SelectedItemRequiresUnselectedItem`（Detail＝「追加する制約の名前 (残る live の一意制約の名前)」）で名指しする（方言に依らない。照合は `UniqueConstraintKey`）。
   - 名前の段が UQ_x(a)→(b) を作り直し（既定で未選択）にし、列の並びの段が (a) への名前の無い一意制約を追加（既定で選択）にする図で、作り直しを選ばないと UQ_x(a) が残ったまま (a) に一意制約が重なる（Oracle は ORA-02261 で断る）。差分の既定の選択は変えない（利用者が追加だけを選べば同じ重なりが出るので、計画の側で外す）。
   - ガード：期待の行 `diff-uq-name-step-unnamed-add-on-old-columns-default-selection-is-excluded-with-warning`・`diff-uq-name-step-unnamed-add-on-old-columns-all-selected-applies-both`・実 DB の行 `realdb-uq-name-step-change-named-and-add-unnamed-on-old-columns-default-selection`（5 方言）・静的な規則 R9・形の行の因子 `ExplicitOp`=RenameKeepAndAddUnnamedOnOld。

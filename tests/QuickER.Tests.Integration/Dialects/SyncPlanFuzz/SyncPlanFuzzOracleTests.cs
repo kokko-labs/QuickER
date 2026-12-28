@@ -1163,6 +1163,7 @@ public sealed class SyncPlanFuzzOracleTests
         var before = new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Warnings = [warning],
             UnmodeledConstraints = constraintColumns is null
                 ? []
@@ -1179,7 +1180,7 @@ public sealed class SyncPlanFuzzOracleTests
                     ),
                 ],
         };
-        var after = new SchemaImportResult { PrimaryKeyNames = [] };
+        var after = new SchemaImportResult { PrimaryKeyNames = [], AutoIncrementColumns = [] };
         var selected = new List<SchemaDiffItem>
         {
             new()
@@ -1550,7 +1551,8 @@ public sealed class SyncPlanFuzzOracleTests
             before.Relationships,
             target.Entities,
             target.Relationships,
-            capabilities
+            capabilities,
+            before.AutoIncrementColumns
         );
         var selected = diff.Items.Where(i => c.Select.Contains(i.Kind)).ToList();
         selected.Select(i => i.Kind).Should().BeEquivalentTo(c.Select, c.Name);
@@ -1653,6 +1655,7 @@ public sealed class SyncPlanFuzzOracleTests
         return new SchemaImportResult
         {
             PrimaryKeyNames = [],
+            AutoIncrementColumns = [],
             Entities = entities,
             Relationships = relationships,
         };
@@ -2699,7 +2702,8 @@ public sealed class SyncPlanFuzzOracleTests
                 [
                     .. c.Steps.Select(step =>
                         step == "key"
-                            ? (SyncStep)new DropUniqueConstraintStep(origin, "mp", "uq_mp", ["k"])
+                            ? (SyncStep)
+                                new DropUniqueConstraintStep(origin, "mp", "uq_mp", ["k"], false)
                             : new DropForeignKeyStep(
                                 origin,
                                 "mc",
@@ -3370,7 +3374,8 @@ public sealed class SyncPlanFuzzOracleTests
                 live.Relationships,
                 target.Entities,
                 target.Relationships,
-                capabilities
+                capabilities,
+                live.AutoIncrementColumns
             )
             .Items;
         var foreignKey = items.Single(i => i.Kind == SchemaDiffKind.AlterForeignKey);
@@ -3843,6 +3848,7 @@ public sealed class SyncPlanFuzzOracleTests
             new()
             {
                 PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
                 Entities =
                 [
                     new Entity

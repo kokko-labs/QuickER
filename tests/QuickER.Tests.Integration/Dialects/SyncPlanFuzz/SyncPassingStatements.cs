@@ -292,7 +292,14 @@ internal static partial class SyncPassingStatements
                 DropColumnStep drop => JudgeDropColumn(dialect, drop, state, facts),
                 // 主キーの無い表では、文が DB の主キーを確かめて何もしない
                 DropPrimaryKeyStep drop => state.PrimaryKey(drop.TableName) is { } columns
-                    ? JudgeDropKey(dialect, drop.TableName, columns, state, facts, primary: true)
+                    ? JudgeDropKey(
+                        dialect,
+                        drop.TableName,
+                        columns,
+                        state,
+                        facts,
+                        removesAutoIncrement: true
+                    )
                     : StatementVerdict.Passes("no-primary-key"),
                 DropUniqueConstraintStep drop => JudgeDropKey(
                     dialect,
@@ -300,7 +307,7 @@ internal static partial class SyncPassingStatements
                     drop.Columns,
                     state,
                     facts,
-                    primary: false
+                    removesAutoIncrement: drop.LeadingColumnDropped
                 ),
                 AddPrimaryKeyStep add => JudgeAddKey(
                     dialect,
@@ -783,7 +790,7 @@ internal static partial class SyncPassingStatements
         IReadOnlyList<string> columns,
         SyncLossState state,
         SyncLossFacts facts,
-        bool primary
+        bool removesAutoIncrement
     )
     {
         var others = state.OtherKeys(table, columns);
@@ -818,8 +825,11 @@ internal static partial class SyncPassingStatements
                 : StatementVerdict.MayBeRefused(RemovalReason);
         }
 
-        // 主キーを外す文は、主キーの AUTO_INCREMENT を同じ文で外す
-        if (!primary && LosesAutoIncrementIndex(table, columns, state, facts, withoutKey: columns))
+        // 主キーを外す文と、先頭の列も消す同期の一意制約を外す文は、支えを失う AUTO_INCREMENT を同じ文で外す
+        if (
+            !removesAutoIncrement
+            && LosesAutoIncrementIndex(table, columns, state, facts, withoutKey: columns)
+        )
         {
             return StatementVerdict.Refused("auto-increment-loses-index");
         }

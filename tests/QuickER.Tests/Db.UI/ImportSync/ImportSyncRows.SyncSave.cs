@@ -82,6 +82,7 @@ internal static partial class ImportSyncRows
             new SchemaImportResult
             {
                 PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
                 Entities = [TableOf("Customer", Col("Id", from, pk: true), Col("Age", from))],
             },
             [TableOf("Customer", Col("Id", from, pk: true), Col("Age", to))]
@@ -109,7 +110,12 @@ internal static partial class ImportSyncRows
         );
 
         return (
-            new SchemaImportResult { PrimaryKeyNames = [], Entities = [parent, child] },
+            new SchemaImportResult
+            {
+                PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
+                Entities = [parent, child],
+            },
             [parent.Clone(preserveId: true), child.Clone(preserveId: true)],
             new Relationship
             {

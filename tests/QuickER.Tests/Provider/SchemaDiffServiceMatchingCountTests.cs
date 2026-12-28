@@ -56,7 +56,8 @@ public sealed class SchemaDiffServiceMatchingCountTests
             TestDialectCapabilities.Neutral with
             {
                 ColumnReorder = ColumnReorderMode.Native,
-            }
+            },
+            []
         );
 
         service.TableMatchings.Should().Be(1);
