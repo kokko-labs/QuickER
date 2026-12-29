@@ -26,6 +26,22 @@ public sealed partial class CSharpCodeGenerationService
     /// <summary>生成モデルを API リファレンス Markdown へ描画する Scriban レンダラー</summary>
     private readonly ApiReferenceDocRenderer _apiDocRenderer = new();
 
+    /// <summary>生成先の方言が使う、図のスキーマの名前（どの方言も使わなければ <c>null</c>）</summary>
+    /// <remarks>
+    /// 見るのは図の対象の方言と、QuickER 版 Repository を生成するときの出力先の方言。対象の方言が知らない名前なら、既定の方言として見る
+    /// （<see cref="IdentifierLengthLimits.ForDiagramTarget"/> と同じ）。
+    /// </remarks>
+    private static string? FindUnsupportedTableSchema(
+        ErDiagram diagram,
+        CodeGenerationOptions options,
+        IReadOnlyList<string> effectiveDialects
+    ) =>
+        effectiveDialects
+            .Where(_ => options.GenerateRepositories)
+            .Append(DialectNames.Find(diagram.TargetDbms) ?? DialectNames.SqlServer)
+            .Select(dialect => DefaultTableSchemas.Resolve(dialect, diagram.TableSchema))
+            .FirstOrDefault(schema => schema is not null);
+
     /// <summary>
     /// ER 図定義から C# コードを生成する（単一方言。共有バケット・Repository 実装ともに <paramref name="columnTypes"/> を使う）
     /// </summary>
@@ -131,6 +147,17 @@ public sealed partial class CSharpCodeGenerationService
         catch (ArgumentException ex)
         {
             diagnostics.Add(GenerationDiagnostic.Error(ex.Message));
+            return new CodeGenerationResult { Files = [], Diagnostics = diagnostics };
+        }
+
+        // 図のスキーマの名前は、生成コードがまだ書けない（書かずに生成すると、既定のスキーマの同じ名前の表を読み書きする）
+        if (FindUnsupportedTableSchema(diagram, options, effectiveDialects) is { } tableSchema)
+        {
+            diagnostics.Add(
+                GenerationDiagnostic.Error(
+                    string.Format(Strings.CodeGen_Error_TableSchemaNotSupported, tableSchema)
+                )
+            );
             return new CodeGenerationResult { Files = [], Diagnostics = diagnostics };
         }
 

@@ -972,6 +972,30 @@ public sealed partial record SyncDialectCapabilities
             || SchemaNames.AreSame(firstSchema, secondSchema);
     }
 
+    /// <summary>
+    /// 図が持つスキーマの名前の外にある DB の表か（図がスキーマの名前を持たなければ常に偽。取込は、そのスキーマの表だけを修飾の無い名前で返す）
+    /// </summary>
+    /// <param name="liveTableName">DB の取込が返した表の名前</param>
+    /// <remarks>
+    /// 差分は、この表が図に無くても削除の候補に出さない。図のスキーマの名前を変えると、前のスキーマの表が全部「図に無い表」になるため。
+    /// </remarks>
+    public bool IsOutsideDiagramSchema(string liveTableName) =>
+        _hasDiagramSchema && SchemaQualifiedName.IsQualified(liveTableName);
+
+    /// <summary>修飾の無い表のスキーマが、図のスキーマの名前か（方言の宣言からは立てられない）</summary>
+    private bool _hasDiagramSchema;
+
+    /// <summary>修飾の無い表のスキーマを、図のスキーマの名前に差し替えた宣言（指定が無いか、名前を持たない方言なら同じインスタンス）</summary>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ <c>null</c>）</param>
+    public SyncDialectCapabilities ForTableSchema(string? tableSchema) =>
+        tableSchema is null || UnqualifiedTableSchema is null
+            ? this
+            : this with
+            {
+                UnqualifiedTableSchema = tableSchema,
+                _hasDiagramSchema = true,
+            };
+
     /// <summary>この方言の DB で実際に効く <c>ON DELETE</c> の参照アクション</summary>
     public ForeignKeyReferentialAction EffectiveOnDelete(ForeignKeyReferentialAction action) =>
         action == ForeignKeyReferentialAction.SetDefault && !SupportsSetDefaultAction

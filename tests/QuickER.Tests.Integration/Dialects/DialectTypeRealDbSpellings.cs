@@ -125,6 +125,13 @@ public abstract partial class DialectTypeSpellingTestsBase
                 await judge.JudgeAsync($"{word} {tail}", shortForms, ct);
             }
 
+            // スキーマで修飾した名前（書ける方言だけが DB まで届く）
+            foreach (var qualified in new[] { $"sales.{word}", $"{word}.status" })
+            {
+                await judge.JudgeAsync(qualified, set.Forms, ct);
+                judge.RequireRefused($"{qualified} {word}");
+            }
+
             // 後ろの語の並びに無い語は、語だけでも、続きがあっても、製品が受け付けない
             // （2 語以上の型を引用符で書く SQLite と、LONG RAW のような決まった名前になる組を除く）
             var listed =

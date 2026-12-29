@@ -101,6 +101,7 @@ public sealed class FormatSameDatabaseTests
 
         var result = await provider.SchemaImporter.ImportAsync(
             connectionString,
+            tableSchema: null,
             30,
             TestContext.Current.CancellationToken
         );

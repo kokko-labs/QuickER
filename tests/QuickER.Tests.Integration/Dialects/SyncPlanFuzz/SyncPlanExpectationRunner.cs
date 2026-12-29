@@ -108,7 +108,10 @@ internal static class SyncPlanExpectationRunner
     {
         var facets = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var isDialect = SyncPlanExpectationCapabilities.IsDialect(key);
-        var world = new ExpectationWorld(key, SyncPlanExpectationCapabilities.Get(key));
+        var world = new ExpectationWorld(
+            key,
+            SyncPlanExpectationCapabilities.Get(key, input.TableSchema)
+        );
         input.Live(world);
         var labels = new Dictionary<SchemaDiffItem, int>(ReferenceEqualityComparer.Instance);
         List<SchemaDiffItem> items;
@@ -222,7 +225,7 @@ internal static class SyncPlanExpectationRunner
                 {
                     problems.AddRange(
                         SyncPlanTableQualification
-                            .Problems(key, script, context.LiveEntities, plan)
+                            .Problems(key, script, context.LiveEntities, plan, input.TableSchema)
                             .Select(p => $"[{key}] {p}")
                     );
                 }
@@ -265,6 +268,7 @@ internal static class SyncPlanExpectationRunner
             {
                 var verdict = SyncPlanStaticRules.Evaluate(
                     key,
+                    input.TableSchema,
                     world.Live.Entities,
                     world.Live.Relationships,
                     [.. items.Where(i => i.IsSelected)],

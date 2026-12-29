@@ -92,7 +92,7 @@ public class LongDefaultConstraintNameTests
     [MemberData(nameof(LimitedDialects))]
     public void DefaultNames_AreShortenedWithinLimitAndDistinct(string dbms)
     {
-        var limit = ProviderOf(dbms).SyncCapabilities.IdentifierLengthLimit;
+        var limit = ProviderOf(dbms).GetSyncCapabilities(null).IdentifierLengthLimit;
         var names = ExpectedNames(LongNameDiagrams.Build(limit, dbms), limit);
 
         names.Should().AllSatisfy(pair => limit.Fits(pair.Name).Should().BeTrue(pair.Name));

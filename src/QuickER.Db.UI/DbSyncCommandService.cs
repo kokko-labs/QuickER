@@ -69,6 +69,7 @@ public sealed class DbSyncCommandService
         _syncPresenter.Show(
             picked.Provider,
             picked.Settings,
+            target.TableSchema,
             target.Entities,
             target.Relationships,
             UpdateDatabaseObjects

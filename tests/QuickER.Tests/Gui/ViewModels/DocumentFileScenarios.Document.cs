@@ -757,6 +757,48 @@ internal static partial class DocumentFileScenarios
             ),
         ];
 
+    /// <summary>図のスキーマの名前（<see cref="ErDiagram.TableSchema"/>）の往復（開く → 自動再読込 → 保存 → 新規）</summary>
+    private static IEnumerable<ScenarioRow<DocScenario>> TableSchemaRows() =>
+        [
+            Row(
+                "table-schema-open-reload-save-new",
+                "Open・外部変更の自動再読込・SaveAs で図のスキーマの名前が往復し、新規作成で消える",
+                Doc.WriteDocument(A, "schema-app", () => TableSchemaDocument("app")),
+                Doc.Open(A).Expect(o => o.Vm.TableSchema.Should().Be("app")),
+                Doc.WriteDocument(A, "schema-sales", () => TableSchemaDocument("sales")),
+                Doc.Modified()
+                    .Expect(o =>
+                    {
+                        o.IsDirty.Should().BeFalse("クリーンなので自動再読込する");
+                        o.Vm.TableSchema.Should().Be("sales");
+                    }),
+                Doc.SaveAs(B)
+                    .Expect(o =>
+                    {
+                        JsonStorageService
+                            .Load(o.PathOf(B))
+                            .Schema.TableSchema.Should()
+                            .Be("sales", "保存したファイルが値を持つ");
+                        o.DiskVersion(B).Should().Be(2, "値のある図は 2 で書く");
+                    }),
+                Doc.Open(B)
+                    .Expect(o =>
+                    {
+                        o.WarningConfirms.Should().BeEmpty("2 は、この版が確認なしに開く");
+                        o.Vm.TableSchema.Should().Be("sales");
+                    }),
+                Doc.New().Expect(o => o.Vm.ToDocument().Schema.TableSchema.Should().BeNull())
+            ),
+        ];
+
+    /// <summary>表 1 つと、図のスキーマの名前を持つ図</summary>
+    private static DiagramDocument TableSchemaDocument(string tableSchema)
+    {
+        var document = OrderDocumentWithQuery();
+        document.Schema.TableSchema = tableSchema;
+        return document;
+    }
+
     /// <summary>Shop の一意制約 2 本・Customer → Shop の外部キー 2 本の論理の印（一意制約の並び → 外部キーの並び）</summary>
     private static IEnumerable<bool> LogicalFlags(MainViewModel vm) =>
         vm

@@ -21,7 +21,7 @@ public class OracleTypeNotationTests
     [Fact(DisplayName = "Oracle の capabilities は参照アクションの畳み込みを配線している")]
     public void Provider_WiresNormalizationAndActionFolding()
     {
-        var capabilities = new OracleProvider().SyncCapabilities;
+        var capabilities = new OracleProvider().GetSyncCapabilities(null);
 
         capabilities
             .EffectiveOnUpdate(ForeignKeyReferentialAction.Cascade)

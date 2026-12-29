@@ -275,6 +275,9 @@ internal static class FuzzShape
     /// </summary>
     public const string OtherSchemaNamedConstraint = "other-schema-named-constraint";
 
+    /// <summary>図がスキーマの名前を持つ（修飾の無い表が、方言の既定のスキーマと違うスキーマにある）。網でだけ</summary>
+    public const string DiagramTableSchema = "diagram-table-schema";
+
     /// <summary>DB の名前つきの一意制約の列の並びだけを目標の図で替え、名前を外す（一意制約の列の並びの水準）</summary>
     public const string UniqueReorderUnnamed = "unique-reorder-unnamed";
 
@@ -401,6 +404,7 @@ internal static class FuzzShape
         PrimaryKeyOntoComputed,
         ComputedTypeChangeOntoKey,
         OtherSchemaNamedConstraint,
+        DiagramTableSchema,
         UniqueReorderUnnamed,
         ReorderedUniqueTwinAdd,
         UniqueReorderedFromPrimaryKey,
@@ -450,8 +454,7 @@ internal static class FuzzShape
                         && !realDatabase,
                     OtherSchemaSameName => dialect.OtherSchema is not null,
                     PrimaryKeyTwinUnique => dialect
-                        .Provider
-                        .SyncCapabilities
+                        .Provider.GetSyncCapabilities(null)
                         .SupportsUniqueConstraintOnPrimaryKey,
                     KindChange
                     or BothEndsKindChange
@@ -500,22 +503,30 @@ internal static class FuzzShape
                     or DescriptionBlank
                     or DescriptionSupplementary
                     or DescriptionNewElement => !realDatabase
-                        && dialect.Provider.SyncCapabilities.SupportsDescriptions,
+                        && dialect.Provider.GetSyncCapabilities(null).SupportsDescriptions,
                     ColumnDefault or ColumnDefaultTypeChange => !realDatabase
                         && dialect.AddColumnDefaultSql("t", "c", "0") is not null,
                     LongDefaultName => !realDatabase
-                        && !dialect.Provider.SyncCapabilities.IdentifierLengthLimit.IsUnlimited,
+                        && !dialect
+                            .Provider.GetSyncCapabilities(null)
+                            .IdentifierLengthLimit.IsUnlimited,
                     // 除外の連鎖が起きる選び方は網でだけ求める（実 DB の普段の種で出ない種の集合がありうる。実 DB は期待の行が受け持つ）。
                     // どの方言で組むかは生成器（SyncPlanFuzzGenerator.ExclusionChainForms）と同じ宣言で決める
                     ExclusionChainLastColumnUnique => !realDatabase
-                        && dialect.Provider.SyncCapabilities.ConstraintNamesCollide(
-                            new ConstraintNameUse("n", "a", ConstraintNameKind.UniqueConstraint),
-                            new ConstraintNameUse("n", "b", ConstraintNameKind.UniqueConstraint)
-                        ),
+                        && dialect
+                            .Provider.GetSyncCapabilities(null)
+                            .ConstraintNamesCollide(
+                                new ConstraintNameUse(
+                                    "n",
+                                    "a",
+                                    ConstraintNameKind.UniqueConstraint
+                                ),
+                                new ConstraintNameUse("n", "b", ConstraintNameKind.UniqueConstraint)
+                            ),
                     ExclusionChainUnrebuiltPrimaryKey => !realDatabase
                         && (
-                            !dialect.Provider.SyncCapabilities.SupportsAlterColumn
-                            || !dialect.Provider.SyncCapabilities.SupportsForeignKeyAlter
+                            !dialect.Provider.GetSyncCapabilities(null).SupportsAlterColumn
+                            || !dialect.Provider.GetSyncCapabilities(null).SupportsForeignKeyAlter
                         ),
                     ExclusionChainTypeMismatch => !realDatabase
                         && !dialect.AllowDuplicateForeignKeys,
@@ -529,6 +540,8 @@ internal static class FuzzShape
                     // ありうる。実 DB は期待の行 realdb-name-collision-*-in-other-schema-sqlserver が受け持つ）。別のスキーマを持つ方言だけ
                     OtherSchemaNamedConstraint => !realDatabase
                         && (dialect.OtherSchema ?? dialect.NetOtherSchema) is not null,
+                    // 図のスキーマの名前は網でだけ付ける（実 DB は期待の行 realdb-table-schema-* が受け持つ）。スキーマを持つ方言だけ
+                    DiagramTableSchema => !realDatabase && dialect.NetTableSchema is not null,
                     // 一意制約の列の並びは網でだけ求める（実 DB は期待の行 uq-order-* が 5 方言で受け持つ）
                     UniqueReorderUnnamed
                     or ReorderedUniqueTwinAdd
@@ -536,10 +549,12 @@ internal static class FuzzShape
                     // 既定の主キー名の重なりは網でだけ作り、主キーの名前がスキーマで重なれない方言でだけ求める（実 DB は期待の行
                     // plan-default-pk-name-collision-* が受け持つ）
                     ConstraintNameCollision => !realDatabase
-                        && dialect.Provider.SyncCapabilities.ConstraintNamesCollide(
-                            new ConstraintNameUse("n", "a", ConstraintNameKind.PrimaryKey),
-                            new ConstraintNameUse("n", "b", ConstraintNameKind.PrimaryKey)
-                        ),
+                        && dialect
+                            .Provider.GetSyncCapabilities(null)
+                            .ConstraintNamesCollide(
+                                new ConstraintNameUse("n", "a", ConstraintNameKind.PrimaryKey),
+                                new ConstraintNameUse("n", "b", ConstraintNameKind.PrimaryKey)
+                            ),
                     // DB にある名前との重なりは網でだけ作る（実 DB は期待の行 plan-held-constraint-name-* が受け持つ）
                     HeldConstraintName => !realDatabase,
                     // 目標の図の中の重なりも網でだけ作る（実 DB は期待の行 plan-diagram-constraint-name-* が受け持つ）
@@ -765,6 +780,9 @@ internal interface ISyncPlanFuzzCase
     /// <param name="items">差分の項目</param>
     FuzzSelection Select(IReadOnlyList<SchemaDiffItem> items);
 
+    /// <summary>図のスキーマの名前（DDL・取込・差分・計画へ渡す値。既定は指定なし）</summary>
+    string? TableSchema => null;
+
     /// <summary>DB に流すスクリプト（既定は計画から作ったスクリプトそのまま）</summary>
     /// <param name="script">計画から作ったスクリプト</param>
     string ScriptToRun(string script) => script;
@@ -837,6 +855,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     Random? diagramNameRng,
     Random? foreignKeyRenameRng,
     Random? uniqueRenameRng,
+    Random? tableSchemaRng,
     SyncPlanFuzzDialect dialect,
     bool realDatabase
 ) : ISyncPlanFuzzCase
@@ -884,6 +903,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
             levels ? new Random(DiagramNameSeed(seed)) : null,
             levels ? new Random(ForeignKeyRenameSeed(seed)) : null,
             levels ? new Random(UniqueRenameSeed(seed)) : null,
+            levels ? new Random(TableSchemaSeed(seed)) : null,
             dialect,
             realDatabase
         );
@@ -1026,7 +1046,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         // 後から足した水準（既存の行で断られる文の乱数の列。本流の乱数は引かない）：表名を識別子の上限の半分を超える長さへ伸ばし、
         // 大文字を混ぜる。名前の無い外部キーの既定名（FK_{子}_{親}）が上限を超えて縮められ（末尾に縮める前の名前のハッシュ）、大文字
         // 小文字を畳む DB の綴り（関係 N2）で既定名を求め直すとハッシュが変わる形を作る。上限の無い方言（SQLite）では伸ばさない
-        var limit = dialect.Provider.SyncCapabilities.IdentifierLengthLimit;
+        var limit = dialect.Provider.GetSyncCapabilities(null).IdentifierLengthLimit;
         var longNames = dataLevelRng is not null && !limit.IsUnlimited && dataLevelRng.Next(6) == 0;
 
         if (longNames)
@@ -1074,6 +1094,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         AddDiagramNameLive(live);
         AddForeignKeyRenameLive(live);
         AddUniqueRenameLive(live);
+        MarkTableSchema(live);
         BuildInserts(live, dialect);
         AddComputedColumn(live);
 
@@ -1609,7 +1630,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     {
         if (
             levelRng is null
-            || !dialect.Provider.SyncCapabilities.SupportsUniqueConstraintOnPrimaryKey
+            || !dialect.Provider.GetSyncCapabilities(null).SupportsUniqueConstraintOnPrimaryKey
         )
         {
             return;
@@ -1803,7 +1824,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
     /// </remarks>
     private void DeclareEmptyColumnChanges(List<Entity> entities, FuzzLiveSchema live)
     {
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(null);
 
         foreach (var entity in entities)
         {
@@ -2335,7 +2356,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         FuzzDataFailure failure
     )
     {
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(null);
         var entity = entities.FirstOrDefault(e => SchemaNames.AreSame(e.TableName, failure.Table));
         var column = entity?.Columns.FirstOrDefault(c => SchemaNames.AreSame(c.Name, failure.Name));
 
@@ -2828,7 +2849,7 @@ internal sealed partial class SyncPlanFuzzGenerator(
         // データのある日時の列の精度を下げる変更を DB が断る方言（Oracle の ORA-30082＝方言の宣言
         // PrecisionDecreaseRequiresEmptyColumn）では、既存の行で断られる文の水準のときだけ作る（断られる文として宣言する＝下）。
         // ほかは作らない
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(null);
 
         if (
             kind == FuzzTypeKind.DateTime

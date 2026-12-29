@@ -941,6 +941,7 @@ public partial class MainViewModel : IDiagramTransferHost
             Entities = Entities.Select(entity => entity.ToModel()).ToList(),
             Relationships = Relationships.Select(relationship => relationship.ToModel()).ToList(),
             TargetDbms = CurrentProvider.Name,
+            TableSchema = TableSchema,
             // クエリ一覧は独立コピー（新リスト）として渡す。フィーチャーモジュール（AI チャットのクエリツール）は
             // 取得した図の Queries を直接 add/remove/置換して更新し、成功時のみ ReplaceQueries で VM へ書き戻す。
             // 同一参照を返すと検証途中の破壊的変更が VM の実体へ漏れる（QueryDefinition 自体は不変運用のため浅いコピーで十分）。
@@ -1326,6 +1327,8 @@ public partial class MainViewModel : IDiagramTransferHost
     /// </remarks>
     private void LoadDocumentIntoDiagram(DiagramDocument document)
     {
+        TableSchema = document.Schema.TableSchema;
+
         if (HasNoLayout(document) && document.Schema.Entities.Count > 0)
         {
             ReplaceDiagramWithoutHistory(

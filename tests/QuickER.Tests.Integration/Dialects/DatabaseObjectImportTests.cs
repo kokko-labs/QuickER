@@ -222,6 +222,7 @@ public abstract class DatabaseObjectImportTestsBase
         var saved = SchemaDatabaseObjects.ForImportedTables(
             result.DatabaseObjects,
             DialectName,
+            tableSchema: null,
             new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero)
         );
         using var folder = new TestTempFolder();
@@ -262,7 +263,7 @@ public abstract class DatabaseObjectImportTestsBase
     }
 
     /// <summary>全部の項目を並びのまま書く</summary>
-    private static string Describe(IEnumerable<DatabaseObject> objects) =>
+    internal static string Describe(IEnumerable<DatabaseObject> objects) =>
         "["
         + string.Join(
             "; ",
@@ -342,7 +343,7 @@ public sealed class DatabaseObjectImportSqlServerTests(SqlServerContainerFixture
     protected override Task<SchemaImportResult> ImportAsync(
         DbConnection conn,
         CancellationToken ct
-    ) => new SqlServerSchemaImporter().ImportAsync((SqlConnection)conn, ct);
+    ) => new SqlServerSchemaImporter().ImportAsync((SqlConnection)conn, tableSchema: null, ct);
 
     private static async Task<DbConnection> OpenAsync(
         SqlConnectionStringBuilder builder,
@@ -418,7 +419,7 @@ public sealed class DatabaseObjectImportPostgreSqlTests(PostgreSqlContainerFixtu
     protected override Task<SchemaImportResult> ImportAsync(
         DbConnection conn,
         CancellationToken ct
-    ) => new PostgreSqlSchemaImporter().ImportAsync((NpgsqlConnection)conn, ct);
+    ) => new PostgreSqlSchemaImporter().ImportAsync((NpgsqlConnection)conn, tableSchema: null, ct);
 }
 
 /// <summary>MySQL の「データベースにだけある物」の取込を検証するテストクラス</summary>

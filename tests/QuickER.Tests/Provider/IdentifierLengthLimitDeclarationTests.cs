@@ -39,7 +39,7 @@ public class IdentifierLengthLimitDeclarationTests
         var expected = IdentifierLengthLimits.ForDbms(provider.Name);
 
         provider.Name.Should().Be(dbms);
-        provider.SyncCapabilities.IdentifierLengthLimit.Should().BeSameAs(expected);
+        provider.GetSyncCapabilities(null).IdentifierLengthLimit.Should().BeSameAs(expected);
         identifierLimit.Should().BeSameAs(expected);
     }
 
@@ -66,6 +66,6 @@ public class IdentifierLengthLimitDeclarationTests
 
         ((DdlGeneratorBase)provider.DdlGenerator)
             .ConstraintNameScope.Should()
-            .Be(provider.SyncCapabilities.ConstraintNameScope);
+            .Be(provider.GetSyncCapabilities(null).ConstraintNameScope);
     }
 }

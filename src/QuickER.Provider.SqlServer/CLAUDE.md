@@ -7,7 +7,7 @@
 
 ### スキーマの畳み方と既定スキーマ
 
-- 取込の範囲は全スキーマで、`dbo` だけを素の名前へ畳む（`DisplayTableName`）。
+- 取込の範囲は全スキーマで、図のスキーマの名前（指定が無ければ `dbo`）の表だけを素の名前へ畳む（`DisplayTableName`）。図が値を持てば、`dbo` の表は `dbo.Widget` で返る（`src/QuickER.Provider/CLAUDE.sync-diff.md`「図のスキーマの名前」）。下の `dbo` は、図が値を持たないときの話。
 - スキーマ修飾の無い表名の行き先は、同期と DDL で違う。
   - 同期の SQL は、作る表も含めて `[dbo].[Widget]` と書く（`src/QuickER.Provider/CLAUDE.sync-plan.md`「SQL に書く表のスキーマ」）。説明の文も、計画がスキーマを付けた名前を受け取る。
   - DDL は `CREATE TABLE [Widget]` と書き、流す接続ユーザーの既定スキーマにできる。説明の文も `SqlServerExtendedProperty` が `SCHEMA_NAME()` で同じ表を指す（`SqlServerDefaultSchemaDescriptionIntegrationTests`）。
@@ -19,6 +19,7 @@
 
 - 大文字小文字を区別する照合順序（例 `Latin1_General_100_CS_AS`）の DB で同名の表が共存する。キーは `[schema].[name]` の複合で、比較はキー全体・警告へは表示名を出す。
 - 生き残る側を決める並びは `COLLATE Latin1_General_BIN2` で照合順序に依らなくする。
+- スキーマの綴りだけが違う表（`Sales.t` と `sales.t`）がぶつかるときは、並びに依らず、図のスキーマ（指定が無ければ `dbo`）の表を残す。並びで決めると図の表が捨てられ、同期が DB にある表を作ろうとする。固定は `Import_TableSchema_DecidesUnqualifiedTables` の行 `both-cases-sensitive-*`。
 
 ### パーティション・無効化された制約・テンポラル表
 

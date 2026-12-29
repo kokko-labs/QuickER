@@ -207,7 +207,9 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>修飾の無い新しい表と結ぶ外部キーの、子と親の表がどのスキーマにあるか</summary>
-    private static void ExpectPlainTableLinks(RealStage r)
+    /// <param name="r">実 DB の段</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ null）</param>
+    private static void ExpectPlainTableLinks(RealStage r, string? tableSchema = null)
     {
         r.Query(
                 "new-table-links",
@@ -232,13 +234,14 @@ internal static partial class SyncPlanExpectationRows
             .Expect(e =>
             {
                 foreach (
-                    var (dialect, schema) in new[]
+                    var (dialect, defaultSchema) in new[]
                     {
                         (DialectNames.SqlServer, "dbo"),
                         (DialectNames.PostgreSql, "public"),
                     }
                 )
                 {
+                    var schema = tableSchema ?? defaultSchema;
                     e.For(
                         dialect,
                         x =>

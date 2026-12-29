@@ -66,6 +66,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Error_TableSchemaNotSupported {
+            get {
+                return ResourceManager.GetString("CodeGen_Error_TableSchemaNotSupported", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Error_TypeMismatch {
             get {
                 return ResourceManager.GetString("CodeGen_Error_TypeMismatch", resourceCulture);

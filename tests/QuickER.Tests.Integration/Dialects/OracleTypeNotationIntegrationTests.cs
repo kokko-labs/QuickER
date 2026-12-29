@@ -183,13 +183,18 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
         var provider = new OracleProvider();
         var settings = fixture.ToDbConnectionSettings();
         var connectionString = provider.BuildConnectionString(settings);
-        var live = await provider.SchemaImporter.ImportAsync(connectionString, 60, Ct);
+        var live = await provider.SchemaImporter.ImportAsync(
+            connectionString,
+            tableSchema: null,
+            60,
+            Ct
+        );
         var create = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
             [parent, child],
             relationships,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             live.AutoIncrementColumns
         );
 
@@ -201,7 +206,7 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
         var script = provider.SyncScriptBuilder.Build(
             new SyncPlanner().BuildPlan(
                 create.Items,
-                provider.SyncCapabilities,
+                provider.GetSyncCapabilities(null),
                 new SyncPlanContext
                 {
                     LiveEntities = live.Entities,
@@ -212,7 +217,12 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
         var result = await provider.SyncExecutor.ExecuteAsync(settings, script, Ct);
         result.Committed.Should().BeTrue($"同期に失敗: {result.Error}\n{script}");
 
-        var reimported = await provider.SchemaImporter.ImportAsync(connectionString, 60, Ct);
+        var reimported = await provider.SchemaImporter.ImportAsync(
+            connectionString,
+            tableSchema: null,
+            60,
+            Ct
+        );
         reimported
             .Relationships.Single(r => r.ConstraintName == "FK_FKA_UPDATE")
             .OnDelete.Should()
@@ -223,7 +233,7 @@ public sealed class OracleTypeNotationIntegrationTests(OracleContainerFixture fi
             reimported.Relationships,
             [parent, child],
             relationships,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             reimported.AutoIncrementColumns
         );
 

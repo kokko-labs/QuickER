@@ -75,15 +75,27 @@ DB が大文字小文字だけの違う 2 つの制約名を別の名前とし�
 - 限界：SQL Server は DB の照合順序で決まる。区別する照合順序の DB では、受ける組も重なるとみなす（保守側）。
 - ガード：期待の行 `plan-constraint-name-casing-*`（計画の段は 5 方言の能力・実 DB の段は 5 方言）・`DialectDdlTableTests`（行 `ddl-default-primary-key-name-differing-only-in-case-is-rejected-where-case-is-ignored`・`ddl-constraint-name-collision-differing-only-in-case*`）・`DialectDocsTableTests.SyncCapabilitiesTable_MatchesDeclarations`。
 
+## 既定のスキーマの名前（DefaultTableSchemas）
+
+名前にスキーマを書いていない表が属する既定のスキーマの名前は、方言名で引く宣言 `DefaultTableSchemas` だけが持つ（SQL Server は `dbo`・PostgreSQL は `public`・ほかは null。既定値なしで、知らない方言名は `ArgumentException`）。
+
+- null は、既定のスキーマの名前を図が持たない方言（MySQL＝接続のデータベース・Oracle＝接続のユーザー・SQLite）。この方言は図のスキーマの名前（`ErDiagram.TableSchema`）も使わない。
+- 図の値は、対象 DBMS を切り替えても残る。書き出す側は図の値をそのまま使わず、`Resolve(方言, 図の値)` を通す。
+- 図に `dbo`・`public` と書いた値は、空とは別の値として扱う（空へそろえない。DDL はスキーマを書き、差分は外の表を削除の候補に出さない）。
+- 図の値の使い方は `src/QuickER.Provider/CLAUDE.sync-diff.md`「図のスキーマの名前」。
+- 壊すと：綴りを写した所だけが図の値を読まず、既定のスキーマの同じ名前の表を読み書きする。`Resolve` を通さないと、SQL Server から切り替えた図の値を Oracle・MySQL・SQLite の SQL に書く。
+- ガード：`SourceRuleTests` の規則 `table-schema-default-name-literals`（綴りの写し）・`table-schema-diagram-readers`（図の値を読む所の宣言）・`DialectDdlTableTests`（行 `ddl-table-schema-*`）。
+
 ## 型の名前に使える語（TypeNameWords）
 
 型の書き方の方言の違いは、方言名で引く宣言 `TypeNameWords` だけが持つ（既定値なし。知らない方言名は `ArgumentException`）。
 
 - `AcceptsAnyWords`：任意の 2 語以上の型を書けるか。SQLite だけ真（宣言型が自由な文字列）。
 - `NonTypeFirstWords`：表の作成・列の追加・列の変更のどれかの文で、1 語目に来ても型の名前として読まれない語。Oracle だけが持つ。
+- `AcceptsSchemaQualifiedName`：スキーマで修飾した型の名前（`sales.status`）を書けるか。PostgreSQL だけ真（カタログが、接続の探すスキーマに無い利用者定義の型をこの形で返す。ほかの 4 方言の取込は型のスキーマを持ち帰らない）。
 - 4 方言に共通の名前と後ろの語の並びは、判定の側（`SqlTypeText`）が持つ。書き方の全体は `src/QuickER.Provider/CLAUDE.type-notation.md`「SqlTypeText の安全パターン」。
-- 壊すと：SQLite を偽にすると、SQLite の取込が持ち帰る 2 語以上の型の列 1 つで図全体の DDL・同期が止まる。ほかの方言を真にすると、その方言の型の書き方に無い語の並びを SQL へ書く。
-- ガード：`DialectTypeTableTests.TypeNameWords_MatchTable`・安全性の行 `safe-unlisted-*`・`safe-first-word-*`。
+- 壊すと：SQLite を偽にすると、SQLite の取込が持ち帰る 2 語以上の型の列 1 つで図全体の DDL・同期が止まる。ほかの方言を真にすると、その方言の型の書き方に無い語の並びを SQL へ書く。PostgreSQL の修飾を偽にすると、別のスキーマの型の列 1 つで図全体の DDL・同期が止まる。
+- ガード：`DialectTypeTableTests.TypeNameWords_MatchTable`・安全性の行 `safe-unlisted-*`・`safe-first-word-*`・`safe-qualified-*`。
 
 ## 双方向同期の補助の物の名前（SyncAuxiliaryNames）
 

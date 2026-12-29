@@ -33,6 +33,7 @@ public class OracleSchemaImporter : ISchemaImporter
     /// <summary>接続文字列で接続を開きスキーマを取得する（<see cref="ISchemaImporter"/> 実装・CLI scaffold 用）</summary>
     public async Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     )

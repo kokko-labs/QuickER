@@ -37,6 +37,28 @@ public sealed class SchemaNameStoredFormTests
             .BeNull();
     }
 
+    [Theory(
+        DisplayName = "図のスキーマの名前は代入したとき前後の空白が除かれ、空と空白だけは指定なし（null）になる"
+    )]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData(" \t　", null)]
+    [InlineData("app", "app")]
+    [InlineData("\tApp　", "App")]
+    [InlineData("a b", "a b")]
+    [InlineData("dbo", "dbo")]
+    public void TableSchema_IsStoredTrimmedOrNull(string? written, string? stored)
+    {
+        new ErDiagram { TableSchema = written }
+            .TableSchema.Should()
+            .Be(stored);
+
+        var json = JsonSerializer.Serialize(
+            new Dictionary<string, string?> { ["TableSchema"] = written }
+        );
+        JsonSerializer.Deserialize<ErDiagram>(json)!.TableSchema.Should().Be(stored);
+    }
+
     /// <remarks>
     /// 残す理由（P3-6）：結果の型名は名前の総当たりの名前の種類に無い（保存形と null）。クエリ名・パラメータ名・射影のフィールド名の保存形は
     /// 名前の総当たりのクエリ・パラメータ・射影のフィールドの保存形の照合へ移した。

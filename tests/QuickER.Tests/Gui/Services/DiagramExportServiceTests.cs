@@ -200,7 +200,7 @@ public class DiagramExportServiceTests
     /// この版が表現できないデータを黙って消す（上書き保存の経路だけ確認していた抜け道）。
     /// </remarks>
     [Theory(DisplayName = "Schema JSON: 将来版の図へ書き出すときは確認し、キャンセルなら書かない")]
-    [InlineData("{\"Version\":2,\"Schema\":{\"Entities\":[]}}")]
+    [InlineData("{\"Version\":3,\"Schema\":{\"Entities\":[]}}")]
     [InlineData("{\"Version\":\"2\",\"Schema\":{\"Entities\":[]}}")]
     public void SchemaJson_NewerFormatTarget_ConfirmsAndCancels(string existing)
     {
@@ -247,7 +247,7 @@ public class DiagramExportServiceTests
         var newer = Path.Combine(dir, "newer.json");
         var current = Path.Combine(dir, "current.json");
         var fresh = Path.Combine(dir, "fresh.json");
-        File.WriteAllText(newer, "{\"Version\":2,\"Schema\":{\"Entities\":[]}}");
+        File.WriteAllText(newer, "{\"Version\":3,\"Schema\":{\"Entities\":[]}}");
         File.WriteAllText(current, "{\"Version\":1,\"Schema\":{\"Entities\":[]}}");
 
         try

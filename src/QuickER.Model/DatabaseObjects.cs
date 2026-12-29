@@ -85,6 +85,12 @@ public sealed class TableDatabaseObjects
     /// <summary>読み取った DBMS の名前</summary>
     public required string Dbms { get; init; }
 
+    /// <summary>
+    /// 読み取ったスキーマの名前（図がスキーマの名前を持ち、テーブルの名前にスキーマを書いていないときだけ。ほかは <c>null</c>）
+    /// </summary>
+    /// <remarks>図のスキーマの名前を変えた後に、一覧が前のスキーマの内容であることを画面に出すための控え。</remarks>
+    public string? TableSchema { get; init; }
+
     /// <summary>物の一覧（並べる順）</summary>
     public required IReadOnlyList<DatabaseObject> Objects { get; init; }
 
@@ -100,6 +106,7 @@ public sealed class TableDatabaseObjects
         }
 
         return string.Equals(left.Dbms, right.Dbms, StringComparison.Ordinal)
+            && string.Equals(left.TableSchema, right.TableSchema, StringComparison.Ordinal)
             && left.Objects.SequenceEqual(right.Objects);
     }
 }

@@ -143,7 +143,7 @@ internal static class DialectDdlRunner
             {
                 var plan = new SyncPlanner().BuildPlan(
                     items.Items,
-                    items.Capabilities ?? provider.SyncCapabilities,
+                    items.Capabilities ?? provider.GetSyncCapabilities(null),
                     items.Context
                 );
                 warnings = Warnings(plan);
@@ -152,7 +152,7 @@ internal static class DialectDdlRunner
 
             case DdlSyncDiff diff:
             {
-                var capabilities = provider.SyncCapabilities;
+                var capabilities = provider.GetSyncCapabilities(diff.TableSchema);
                 var computed = new SchemaDiffService().Compute(
                     diff.LiveEntities,
                     diff.LiveRelationships,

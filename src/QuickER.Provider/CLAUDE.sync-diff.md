@@ -26,6 +26,21 @@ DB の取込は、既定のスキーマ（既定値なしの宣言 `UnqualifiedT
 - 取込元が DB でないマージ（Excel 定義書・C# リバース）は読み替えない（書いたとおりの名前を運ぶ）。
 - ガード：期待の行 `plan-default-schema-name-*`・`realdb-default-schema-name-*`・`ImportSyncTests`（行 `sync-dialog-default-schema-name-*`）・`FormatMergeTests`（行 `same-db-qualified-*`・`merge-reconcile-sqlserver-both-qualified-and-plain-name-plain-first`・`merge-excel-default-schema-in-name-is-not-read-through`）。mutation 実証済み。
 
+### 図のスキーマの名前
+
+図は、名前にスキーマを書いていない表のスキーマを 1 つ持てる（`ErDiagram.TableSchema`。指定が無ければ null＝方言の既定のスキーマ）。使うのは SQL Server と PostgreSQL だけ（`DefaultTableSchemas.Resolve`）。
+
+- 渡し方：取込は `ISchemaImporter.ImportAsync` の引数、差分と計画は `IDatabaseProvider.GetSyncCapabilities(図の値)` が返す宣言（`UnqualifiedTableSchema` を差し替えたもの）で受ける。どちらも省略できず、同じ図の値を渡す。片方だけに渡すと、読んだスキーマと書くスキーマが食い違う。
+- 取込は、そのスキーマの表を修飾なしの名前で返す。SQL Server はほかのスキーマ（`dbo` を含む）の表を `dbo.X` の形で返し、PostgreSQL はそのスキーマだけを読む。
+- スキーマが DB に無ければ、`ImportedTableSchema.FindAsync` が表を読む前に例外で止める。止めないと、差分が図の全部の表の追加になり、DB 取込が図を空にする。QuickER はスキーマを作らない。
+  - 表の振り分けには、図の綴りでなく DB の綴りを使う（SQL Server の同じ名前かの判定は DB の照合順序が決める）。
+- 差分は、図が値を持つとき、図に無いほかのスキーマの表とその外部キーを削除の候補に出さない（`SyncDialectCapabilities.IsOutsideDiagramSchema`）。図の値を変えると、前のスキーマの表が全部「図に無い表」になるため。図に書いた外の表は比べる。値が無い図は、ほかのスキーマの表も候補に出す。
+- 同期の SQL は修飾の無い表にこのスキーマを付ける（`src/QuickER.Provider/CLAUDE.sync-plan.md`「SQL に書く表のスキーマ」）。DDL も、値があるときだけ付ける。スキーマを作る文は書かず、先頭の注記で知らせる。制約の既定名は、どちらも図の表名から作る（付けた名前から作ると、DDL と同期で名前が食い違う）。
+- 名前の検証は `SqlNameText`：DDL は図の値、同期は計画の文の `TableSchema` を見て、制御文字・空・長さのほかに `.` を断る。`a.b` を付けた `a.b.Orders` は、最初の `.` で分けてスキーマ `a` の表 `b.Orders` と読まれる。
+- 図のスキーマで修飾した表と修飾の無い同じ名前の表が両方ある図は、差分と、値のある図の DDL が断る（同じ表を指す）。
+- C# の生成は、まだスキーマを書けないのでエラーで止める（`CSharpCodeGenerationService`）。書かずに生成すると、既定のスキーマの同じ名前の表を読み書きする。
+- ガード：期待の行 `plan-table-schema-changed-*`・`realdb-table-schema-*`（既定のスキーマに同じ名前のおとりの表を置く）・`DialectDdlTableTests`（行 `ddl-table-schema-*`・`sync-table-schema-name-*`・`sync-plan-name-source-step-table-schema-*`）・`ImportSyncTests`（行 `sync-dialog-table-schema-*`・`import-passes-table-schema-to-import-and-diagram`・`import-database-objects-keep-table-schema-*`）・`CodegenCaseTests`（行 `diag-table-schema-refused-*`・`compile-table-schema-ignored-*`）・`SourceRuleTests` の規則 `table-schema-diagram-readers`・`table-schema-capability-readers`・`table-schema-null-arguments`・`table-schema-diagram-creations`。
+
 ### DB の取り直しのマージ
 
 `DiagramMergeReconciler.Reconcile` に取込元の DB の宣言（引数 `database`）を渡すと、DB が持てないものを現在の図から保つ。Excel 定義書と C# リバースは `null` を渡し、取込の値をそのまま採る（どちらも図だけの印を自分で運ぶ）。引数は省略できない。

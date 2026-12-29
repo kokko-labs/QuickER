@@ -93,7 +93,7 @@ public sealed class NameIdentityDdlFuzzTests
                 [],
                 diagram.Entities,
                 diagram.Relationships,
-                provider.SyncCapabilities,
+                provider.GetSyncCapabilities(null),
                 []
             )
         );

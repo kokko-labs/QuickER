@@ -80,7 +80,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
             await using var conn = new SqlConnection(caseSensitiveConnectionString);
             await conn.OpenAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             // "dup" は 1 エンティティへ潰れず、生存は BIN2 昇順で先に来る "Dup"（'D' < 'd'）
             result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("Dup", "Child");
@@ -173,7 +177,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
 
             await using var conn = new SqlConnection(caseSensitiveConnectionString);
             await conn.OpenAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             CollidedColumnImportAssertions.ShouldNotMoveConstraintsOfDroppedColumns(
                 result,
@@ -222,7 +230,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var entity = result.Entities.Should().ContainSingle().Subject;
         var computed = entity.Columns.Where(c => c.IsComputed).Select(c => c.Name).ToList();
@@ -261,7 +269,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result.Entities.Single().Columns.Should().OnlyContain(c => !c.IsComputed);
         result
@@ -303,7 +311,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // 無効化された FK だけが除外される（未信頼だが有効な FK は残る）
         var relationship = result.Relationships.Should().ContainSingle().Subject;
@@ -349,7 +357,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
             );
 
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             // 履歴表は独立したエンティティとして取り込まれない（本表だけが残る）
             result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("products");
@@ -435,7 +447,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
             );
 
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             var entity = result.Entities.Single(e => e.TableName == "orders");
             // HIDDEN でも SELECT * には現れない列がカタログには現れ、通常どおり取り込める
@@ -480,7 +496,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
         try
         {
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("customers");
             var warning = result.Warnings.Should().ContainSingle().Subject;
@@ -531,7 +551,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
             );
 
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result
                 .Warnings.Select(w => (w.Kind, w.TableName, w.Subject, w.Detail))
@@ -605,7 +629,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
             Ct
         );
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("pad_parent", "pad_child");
         result.Relationships.Should().ContainSingle().Which.ConstraintName.Should().Be("fk_pad");
@@ -657,7 +681,7 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         DottedTableNameImportAssertions.ShouldExcludeDottedTable(result, "dbo");
     }
@@ -690,7 +714,11 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
             );
 
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result
                 .Entities.Select(e =>
@@ -721,5 +749,231 @@ public sealed class SqlServerImportFidelityIntegrationTests(SqlServerContainerFi
                 Ct
             );
         }
+    }
+
+    /// <summary>図のスキーマの名前を渡した取込の行（既定のスキーマは <c>dbo</c>）</summary>
+    public static TheoryData<TableSchemaImportRow> TableSchemaRows() =>
+        [
+            new TableSchemaImportRow("none", false, ["sales"], null, ["t", "sales.t"]),
+            new TableSchemaImportRow(
+                "own-schema",
+                false,
+                ["sales", "hr"],
+                "sales",
+                ["t", "dbo.t", "hr.t"]
+            ),
+            // 区別しない照合順序の DB は、綴りの違う名前でも同じスキーマを指す
+            new TableSchemaImportRow(
+                "other-case-insensitive",
+                false,
+                ["sales"],
+                "SALES",
+                ["t", "dbo.t"]
+            ),
+            new TableSchemaImportRow("other-case-sensitive", true, ["sales"], "Sales", null),
+            // 大文字小文字だけ違うスキーマの表は、図では同じ名前になる。並びに依らず、図が指すスキーマの表を残す
+            new TableSchemaImportRow(
+                "both-cases-sensitive-upper",
+                true,
+                ["sales", "Sales"],
+                "Sales",
+                ["t", "dbo.t"],
+                Dropped: "sales.t"
+            ),
+            new TableSchemaImportRow(
+                "both-cases-sensitive-lower",
+                true,
+                ["sales", "Sales"],
+                "sales",
+                ["t", "dbo.t"],
+                Dropped: "Sales.t"
+            ),
+            new TableSchemaImportRow("explicit-default", false, ["sales"], "dbo", ["t", "sales.t"]),
+            new TableSchemaImportRow("needs-quoting", false, ["a]b'c"], "a]b'c", ["t", "dbo.t"]),
+            new TableSchemaImportRow("missing", false, ["sales"], "missing", null),
+            new TableSchemaImportRow("system-sys", false, [], "sys", null),
+            new TableSchemaImportRow(
+                "system-information-schema",
+                false,
+                [],
+                "INFORMATION_SCHEMA",
+                null
+            ),
+        ];
+
+    [Theory(
+        DisplayName = "[Integration] SQL Server: 図のスキーマの表を修飾なしで取り込み、ほかのスキーマの表は dbo も修飾つきで取り込む。無いスキーマは名指しして止まる"
+    )]
+    [MemberData(nameof(TableSchemaRows))]
+    public async Task Import_TableSchema_DecidesUnqualifiedTables(TableSchemaImportRow row)
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+
+        await InTableSchemaDatabaseAsync(
+            row.CaseSensitive ? "Latin1_General_100_CS_AS" : null,
+            async conn =>
+            {
+                await ExecuteAsync(conn, "CREATE TABLE dbo.t (id int NOT NULL PRIMARY KEY);");
+
+                foreach (var schema in row.Schemas)
+                {
+                    var quoted = $"[{schema.Replace("]", "]]", StringComparison.Ordinal)}]";
+                    await ExecuteAsync(conn, $"CREATE SCHEMA {quoted};");
+                    await ExecuteAsync(
+                        conn,
+                        $"CREATE TABLE {quoted}.t (id int NOT NULL PRIMARY KEY);"
+                    );
+                }
+
+                await TableSchemaImportAssertions.ShouldMatchAsync(
+                    row,
+                    tableSchema => new SqlServerSchemaImporter().ImportAsync(conn, tableSchema, Ct)
+                );
+            }
+        );
+    }
+
+    [Fact(
+        DisplayName = "[Integration] SQL Server: 図のスキーマの表の取込は、同じ表を dbo に置いて指定なしで取り込んだ結果と同じで、dbo の同じ名前の表が混ざらない"
+    )]
+    public async Task Import_TableSchema_ReadsTheSameAsDefaultSchema()
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+
+        IReadOnlyList<string> expected = [];
+        await InTableSchemaDatabaseAsync(
+            null,
+            async conn =>
+            {
+                await CreateAllKindsAsync(conn, "dbo");
+                expected = TableSchemaImportAssertions.Describe(
+                    await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct)
+                );
+            }
+        );
+        expected.Should().Contain(line => line.StartsWith("warning Disabled"));
+        expected.Should().Contain(line => line.StartsWith("objects child"));
+
+        await InTableSchemaDatabaseAsync(
+            null,
+            async conn =>
+            {
+                await ExecuteAsync(conn, "CREATE SCHEMA sales;");
+                await CreateAllKindsAsync(conn, "sales");
+                await ExecuteAsync(
+                    conn,
+                    """
+                    CREATE TABLE dbo.parent (
+                        id int NOT NULL CONSTRAINT pk_parent PRIMARY KEY,
+                        code int NOT NULL CONSTRAINT uq_parent UNIQUE,
+                        decoy int NOT NULL CONSTRAINT df_qty DEFAULT (1)
+                    );
+                    CREATE TABLE dbo.child (
+                        a int NOT NULL,
+                        b int NOT NULL CONSTRAINT pk_child PRIMARY KEY,
+                        parent_id int NOT NULL CONSTRAINT fk_child REFERENCES dbo.parent (code)
+                    );
+                    CREATE INDEX ix_child ON dbo.child (a);
+                    EXEC sys.sp_addextendedproperty N'MS_Description', N'decoy',
+                        N'SCHEMA', N'dbo', N'TABLE', N'parent';
+                    EXEC sys.sp_addextendedproperty N'MS_Description', N'decoy',
+                        N'SCHEMA', N'dbo', N'TABLE', N'child', N'COLUMN', N'a';
+                    """
+                );
+                var result = await new SqlServerSchemaImporter().ImportAsync(conn, "sales", Ct);
+
+                // 外した表の警告だけは、DB のスキーマの名前を名指しする
+                string.Join('\n', TableSchemaImportAssertions.Describe(result))
+                    .Should()
+                    .Be(string.Join('\n', expected).Replace("dot.ted dbo ", "dot.ted sales "));
+                result
+                    .Entities.Single(e => e.TableName == "dbo.parent")
+                    .Columns.Should()
+                    .HaveCount(3);
+            }
+        );
+    }
+
+    /// <summary>取込が読む種類の物を 1 つずつ、スキーマ <paramref name="schema"/> に作る</summary>
+    private static async Task CreateAllKindsAsync(SqlConnection conn, string schema)
+    {
+        await ExecuteAsync(
+            conn,
+            $"""
+            CREATE TABLE {schema}.parent (
+                id int NOT NULL CONSTRAINT pk_parent PRIMARY KEY,
+                code nvarchar(20) NOT NULL CONSTRAINT uq_parent UNIQUE,
+                qty int NOT NULL CONSTRAINT df_qty DEFAULT (0) CONSTRAINT ck_qty CHECK (qty >= 0),
+                twice AS (qty * 2)
+            );
+            CREATE TABLE {schema}.child_target (id int NOT NULL CONSTRAINT pk_target PRIMARY KEY);
+            CREATE TABLE {schema}.child (
+                a int NOT NULL,
+                b int NOT NULL,
+                parent_id int NOT NULL
+                    CONSTRAINT fk_child REFERENCES {schema}.parent (id) ON DELETE CASCADE,
+                off_id int NULL CONSTRAINT fk_off REFERENCES {schema}.child_target (id),
+                seq int IDENTITY(1, 1),
+                CONSTRAINT pk_child PRIMARY KEY (b, a)
+            );
+            ALTER TABLE {schema}.child NOCHECK CONSTRAINT fk_off;
+            CREATE INDEX ix_child ON {schema}.child (parent_id) WHERE off_id IS NOT NULL;
+            CREATE TABLE {schema}.[dot.ted] (id int NOT NULL CONSTRAINT pk_dotted PRIMARY KEY);
+            CREATE TABLE {schema}.versioned (
+                id int NOT NULL CONSTRAINT pk_versioned PRIMARY KEY,
+                since datetime2 GENERATED ALWAYS AS ROW START NOT NULL,
+                until datetime2 GENERATED ALWAYS AS ROW END NOT NULL,
+                PERIOD FOR SYSTEM_TIME (since, until)
+            ) WITH (SYSTEM_VERSIONING = ON (HISTORY_TABLE = {schema}.versioned_history));
+            EXEC sys.sp_addextendedproperty N'MS_Description', N'parent table',
+                N'SCHEMA', N'{schema}', N'TABLE', N'parent';
+            EXEC sys.sp_addextendedproperty N'MS_Description', N'child column',
+                N'SCHEMA', N'{schema}', N'TABLE', N'child', N'COLUMN', N'a';
+            """
+        );
+        await ExecuteAsync(
+            conn,
+            $"CREATE TRIGGER {schema}.tr_child ON {schema}.child AFTER INSERT AS SET NOCOUNT ON;"
+        );
+    }
+
+    /// <summary>専用のデータベースを作り、開いた接続を渡し、終わったら消す</summary>
+    private async Task InTableSchemaDatabaseAsync(string? collation, Func<SqlConnection, Task> body)
+    {
+        const string dbName = "quicker_table_schema_test";
+        var dropDatabase = $"""
+            IF DB_ID(N'{dbName}') IS NOT NULL
+            BEGIN
+                ALTER DATABASE [{dbName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                DROP DATABASE [{dbName}];
+            END
+            """;
+
+        await fixture.ExecuteAsync(dropDatabase, Ct);
+        await fixture.CreateDatabaseAsync(dbName, collation, Ct);
+
+        try
+        {
+            await using var conn = new SqlConnection(
+                new SqlConnectionStringBuilder(fixture.ConnectionString)
+                {
+                    InitialCatalog = dbName,
+                    Pooling = false,
+                }.ConnectionString
+            );
+            await conn.OpenAsync(Ct);
+            await body(conn);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync(dropDatabase, CancellationToken.None);
+        }
+    }
+
+    private static async Task ExecuteAsync(SqlConnection conn, string sql)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        await cmd.ExecuteNonQueryAsync(Ct);
     }
 }

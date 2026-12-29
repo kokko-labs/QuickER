@@ -107,7 +107,7 @@ internal static class ImportSyncDimensions
         new(
             EngineIds.Ai,
             "DbImportSync",
-            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 21 個を見張る）",
+            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 22 個を見張る）",
             Table,
             ImportSyncRows.Table.Count,
             [

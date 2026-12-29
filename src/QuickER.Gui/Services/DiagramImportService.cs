@@ -206,6 +206,7 @@ internal sealed class DiagramImportService(
             Entities = merged.Entities.ToList(),
             Relationships = merged.Relationships.ToList(),
             TargetDbms = declaredTargetDbms ?? current.TargetDbms,
+            TableSchema = current.TableSchema,
             Queries = merged.SurvivingQueries.ToList(),
         };
         host.ReplaceMerged(mergedDiagram);

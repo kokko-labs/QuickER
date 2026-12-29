@@ -21,6 +21,9 @@ public sealed record SyncScriptFileContent
     /// <summary>比べた DB の名前（ファイル型の DB はフォルダを含まないファイル名。サーバー名・利用者名は渡さない）</summary>
     public required string DatabaseName { get; init; }
 
+    /// <summary>スキーマを書いていないテーブルを比べたスキーマ（図がスキーマの名前を持たないか、方言が使わなければ <c>null</c>）</summary>
+    public required string? TableSchema { get; init; }
+
     /// <summary>手で流す人への注意と接続を整える文（<see cref="ISyncScriptBuilder.ManualRunNotes"/>）</summary>
     public required ManualRunNotes ManualRunNotes { get; init; }
 
@@ -64,6 +67,12 @@ public static class SyncScriptFile
         sb.AppendLine(HeaderLine);
         AppendComment(sb, "Database type: " + content.DatabaseType);
         AppendComment(sb, "Compared with database: " + content.DatabaseName);
+
+        if (content.TableSchema is { } tableSchema)
+        {
+            AppendComment(sb, "Compared with schema: " + tableSchema);
+        }
+
         AppendComment(sb, string.Empty);
         AppendComment(
             sb,

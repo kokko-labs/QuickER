@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using QuickER.Dialects;
 using QuickER.Model;
+using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Provider;
 
@@ -37,6 +38,14 @@ internal static class DefaultSchemaTables
             ? name
             : stored;
     }
+
+    /// <summary>SQL に書く表の名前（修飾の無い図の名前にだけ、スキーマを前に付ける）</summary>
+    /// <param name="tableName">図の表の名前</param>
+    /// <param name="schema">修飾の無い表のスキーマ（付けないなら <c>null</c>）</param>
+    public static string WrittenName(string tableName, string? schema) =>
+        SchemaQualifiedName.IsQualified(tableName)
+            ? tableName
+            : SyncStep.WrittenTableName(schema, tableName);
 
     /// <summary>図の表と DB の表の組（書いたとおりの名前で先に組み、残りを既定のスキーマを外した名前で組む）</summary>
     /// <param name="diagramTables">図の表</param>

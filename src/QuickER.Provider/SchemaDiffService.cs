@@ -437,7 +437,7 @@ public class SchemaDiffService
         {
             var name = NormalizeTable(live);
 
-            if (!matchedLive.Contains(live))
+            if (!matchedLive.Contains(live) && !capabilities.IsOutsideDiagramSchema(name))
             {
                 diff.Items.Add(
                     new SchemaDiffItem
@@ -549,6 +549,16 @@ public class SchemaDiffService
             }
 
             var (rel, parent, child, columnPairs) = fk;
+
+            // 表そのものを削除の候補に出さない DB の表は、その外部キーも出さない
+            if (
+                !matchedLive.Contains(child)
+                && capabilities.IsOutsideDiagramSchema(NormalizeTable(child))
+            )
+            {
+                continue;
+            }
+
             fkDrops.Add(
                 new SchemaDiffItem
                 {

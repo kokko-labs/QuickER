@@ -166,7 +166,7 @@ public sealed class SqliteSchemaSyncIntegrationTests
         var targetRelationships = live.Relationships.Select(CloneRelationship).ToList();
         var (finalEntities, finalRelationships) = buildTarget(targetEntities, targetRelationships);
 
-        var capabilities = provider.SyncCapabilities;
+        var capabilities = provider.GetSyncCapabilities(null);
         var diff = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
@@ -212,6 +212,7 @@ public sealed class SqliteSchemaSyncIntegrationTests
         return await provider
             .SchemaImporter.ImportAsync(
                 db.ReadOnlyConnectionString,
+                tableSchema: null,
                 DbCommands.DefaultTimeoutSeconds,
                 Ct
             )

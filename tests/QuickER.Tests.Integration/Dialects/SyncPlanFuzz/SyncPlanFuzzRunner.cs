@@ -211,15 +211,17 @@ internal static class SyncPlanFuzzRunner
     /// </summary>
     /// <param name="dialect">方言</param>
     /// <param name="outcome">1 回目の結果（コミットしたもの）</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ null）</param>
     /// <param name="ct">取り消し</param>
     /// <remarks>「反映した後に、もう一度比べてください」と名指しした項目が、次の同期で本当に反映できるかを確かめる。</remarks>
     internal static async Task<IReadOnlyList<string>> SyncAgainAsync(
         SyncPlanFuzzDialect dialect,
         FuzzSeedOutcome outcome,
+        string? tableSchema,
         CancellationToken ct
     )
     {
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(tableSchema);
         var items = outcome.AfterDiffItems!;
 
         foreach (var item in items)
@@ -239,7 +241,7 @@ internal static class SyncPlanFuzzRunner
                 ct
             )
             .ConfigureAwait(false);
-        var after = await ImportAsync(dialect, ct).ConfigureAwait(false);
+        var after = await ImportAsync(dialect, tableSchema, ct).ConfigureAwait(false);
         var (entities, relationships) = outcome.Target!.Value;
         var remaining = new SchemaDiffService().Compute(
             after.Entities,
@@ -285,11 +287,13 @@ internal static class SyncPlanFuzzRunner
     )
     {
         var provider = dialect.Provider;
-        var capabilities = provider.SyncCapabilities;
+        var tableSchema = generator.TableSchema;
+        var capabilities = provider.GetSyncCapabilities(tableSchema);
 
         await dialect.ResetAsync(ct).ConfigureAwait(false);
         var liveSchema = generator.BuildLive();
         liveSchema.Diagram.TargetDbms = provider.Name;
+        liveSchema.Diagram.TableSchema = tableSchema;
 
         foreach (var admin in liveSchema.AdminStatements)
         {
@@ -337,11 +341,12 @@ internal static class SyncPlanFuzzRunner
         // 表明 5f の同期の前の状態（ビューの出力の列ごとの元の列）
         var viewOriginsBefore = dialect.ViewColumnOrigins();
         var importFrom = generator.ImportConnectionString(dialect);
-        var before = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
+        var before = await ImportAsync(dialect, tableSchema, ct, importFrom).ConfigureAwait(false);
         outcome.Before = before;
         outcome.Violations.AddRange(ForeignKeysWithoutBinding(dialect.Name, before));
         await generator.OnImportedAsync(dialect, before, ct).ConfigureAwait(false);
-        var beforeRows = await ProfileRowsAsync(dialect, before, ct).ConfigureAwait(false);
+        var beforeRows = await ProfileRowsAsync(dialect, before, tableSchema, ct)
+            .ConfigureAwait(false);
 
         // 目標の図＝DB の図を新しい Guid 空間へ写したものに変更を加える（GUI と同じく live と別の ID）
         var (targetEntities, targetRelationships) = CloneWithFreshIds(before);
@@ -420,6 +425,7 @@ internal static class SyncPlanFuzzRunner
         // 静的な規則（SyncPlanStaticRules）を取り込んだ DB の図と実際の計画に当てる（規則の正しさの突き合わせ）
         var staticVerdict = SyncPlanStaticRules.Evaluate(
             dialect.Name,
+            tableSchema,
             before.Entities,
             before.Relationships,
             selected,
@@ -453,7 +459,13 @@ internal static class SyncPlanFuzzRunner
 
         // 既定のスキーマの表を修飾なしで指す文（規則 Q1）は、総当たりの DB の既定のスキーマでは結果に出ないので、スクリプトで見る
         outcome.Violations.AddRange(
-            SyncPlanTableQualification.Problems(dialect.Name, outcome.Script, before.Entities, plan)
+            SyncPlanTableQualification.Problems(
+                dialect.Name,
+                outcome.Script,
+                before.Entities,
+                plan,
+                tableSchema
+            )
         );
 
         var result = await provider
@@ -506,7 +518,8 @@ internal static class SyncPlanFuzzRunner
 
             // 表明 1b: 失敗しても、制約は消えてよい理由のあるものだけが消えている（DDL を暗黙コミットする方言の部分適用で
             // 外部キー・一意制約・主キーが消えたまま残る形）。規則は FailedSyncConstraintLosses
-            var failedState = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
+            var failedState = await ImportAsync(dialect, tableSchema, ct, importFrom)
+                .ConfigureAwait(false);
             outcome.After = failedState;
             var (losses, notes) = FailedSyncConstraintLosses(
                 before,
@@ -561,9 +574,10 @@ internal static class SyncPlanFuzzRunner
             return outcome;
         }
 
-        var after = await ImportAsync(dialect, ct, importFrom).ConfigureAwait(false);
+        var after = await ImportAsync(dialect, tableSchema, ct, importFrom).ConfigureAwait(false);
         outcome.After = after;
-        var afterRows = await ProfileRowsAsync(dialect, after, ct).ConfigureAwait(false);
+        var afterRows = await ProfileRowsAsync(dialect, after, tableSchema, ct)
+            .ConfigureAwait(false);
         var afterDiff = new SchemaDiffService().Compute(
             after.Entities,
             after.Relationships,
@@ -2420,12 +2434,14 @@ internal static class SyncPlanFuzzRunner
 
     private static async Task<SchemaImportResult> ImportAsync(
         SyncPlanFuzzDialect dialect,
+        string? tableSchema,
         CancellationToken ct,
         string? connectionString = null
     ) =>
         await dialect
             .Provider.SchemaImporter.ImportAsync(
                 connectionString ?? dialect.ImportConnectionString,
+                tableSchema,
                 DbCommands.DefaultTimeoutSeconds,
                 ct
             )
@@ -2638,6 +2654,7 @@ internal static class SyncPlanFuzzRunner
     private static async Task<Dictionary<string, RowProfile>> ProfileRowsAsync(
         SyncPlanFuzzDialect dialect,
         SchemaImportResult schema,
+        string? tableSchema,
         CancellationToken ct
     )
     {
@@ -2647,7 +2664,13 @@ internal static class SyncPlanFuzzRunner
 
         foreach (var entity in schema.Entities)
         {
-            var (table, columns) = await DatabaseSpellingsAsync(connection, dialect, entity, ct)
+            var (table, columns) = await DatabaseSpellingsAsync(
+                    connection,
+                    dialect,
+                    entity,
+                    tableSchema,
+                    ct
+                )
                 .ConfigureAwait(false);
             await using var command = connection.CreateCommand();
             // NULL は IS NULL で数える（SQL Server の COUNT(列) は text・ntext・image を受けない）。行が 0 なら SUM は NULL
@@ -2658,7 +2681,7 @@ internal static class SyncPlanFuzzRunner
                         $", SUM(CASE WHEN {dialect.Quote(c)} IS NULL THEN 1 ELSE 0 END)"
                     )
                 )
-                + $" FROM {dialect.QuoteTable(table)}";
+                + $" FROM {TableReference(dialect, tableSchema, table)}";
             await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
             await reader.ReadAsync(ct).ConfigureAwait(false);
             var rows = Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture);
@@ -2690,6 +2713,7 @@ internal static class SyncPlanFuzzRunner
         DbConnection connection,
         SyncPlanFuzzDialect dialect,
         Entity entity,
+        string? tableSchema,
         CancellationToken ct
     )
     {
@@ -2698,7 +2722,8 @@ internal static class SyncPlanFuzzRunner
 
         try
         {
-            names = await ColumnNamesAsync(connection, dialect, table, ct).ConfigureAwait(false);
+            names = await ColumnNamesAsync(connection, dialect, tableSchema, table, ct)
+                .ConfigureAwait(false);
         }
         catch (DbException)
         {
@@ -2711,7 +2736,8 @@ internal static class SyncPlanFuzzRunner
             }
 
             table = padded;
-            names = await ColumnNamesAsync(connection, dialect, table, ct).ConfigureAwait(false);
+            names = await ColumnNamesAsync(connection, dialect, tableSchema, table, ct)
+                .ConfigureAwait(false);
         }
 
         List<string> columns =
@@ -2728,16 +2754,28 @@ internal static class SyncPlanFuzzRunner
         return (table, columns);
     }
 
+    /// <summary>取り込んだ表を指す SQL の綴り（図のスキーマの指定があれば、修飾の無い表はそのスキーマの表）</summary>
+    private static string TableReference(
+        SyncPlanFuzzDialect dialect,
+        string? tableSchema,
+        string table
+    ) =>
+        tableSchema is null || table.Contains('.')
+            ? dialect.QuoteTable(table)
+            : $"{dialect.Quote(tableSchema)}.{dialect.Quote(table)}";
+
     /// <summary>DB の表の列名（行は読まない）</summary>
     private static async Task<List<string>> ColumnNamesAsync(
         DbConnection connection,
         SyncPlanFuzzDialect dialect,
+        string? tableSchema,
         string table,
         CancellationToken ct
     )
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT * FROM {dialect.QuoteTable(table)} WHERE 1 = 0";
+        command.CommandText =
+            $"SELECT * FROM {TableReference(dialect, tableSchema, table)} WHERE 1 = 0";
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         return [.. Enumerable.Range(0, reader.FieldCount).Select(reader.GetName)];

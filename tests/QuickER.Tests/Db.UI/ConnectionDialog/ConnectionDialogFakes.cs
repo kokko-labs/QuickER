@@ -31,7 +31,8 @@ internal sealed class ConnectionDialogProvider(IDatabaseProvider inner) : IDatab
 
     public ISyncScriptBuilder SyncScriptBuilder => inner.SyncScriptBuilder;
 
-    public SyncDialectCapabilities SyncCapabilities => inner.SyncCapabilities;
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+        inner.GetSyncCapabilities(tableSchema);
 
     public ISchemaSyncExecutor SyncExecutor =>
         throw new NotSupportedException("接続ダイアログは同期の実行器を使わない");
@@ -76,6 +77,7 @@ internal sealed class ConnectionDialogImporter : ISchemaImporter
 
     public Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     )

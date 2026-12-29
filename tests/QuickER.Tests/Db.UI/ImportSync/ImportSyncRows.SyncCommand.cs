@@ -88,6 +88,7 @@ internal static partial class ImportSyncRows
                         {
                             Entities = { new Entity { TableName = "Customer" } },
                             TargetDbms = SqlServerProvider.ProviderName,
+                            TableSchema = "app",
                         },
                         target: SqlServerProvider.ProviderName
                     );
@@ -102,6 +103,7 @@ internal static partial class ImportSyncRows
                     var shown = sync.Calls.Should().ContainSingle().Subject;
                     shown.Provider.Should().BeSameAs(provider);
                     shown.Settings.Should().BeSameAs(settings);
+                    shown.TableSchema.Should().Be("app");
                     shown.Entities.Should().ContainSingle().Which.TableName.Should().Be("Customer");
                 }
             ),

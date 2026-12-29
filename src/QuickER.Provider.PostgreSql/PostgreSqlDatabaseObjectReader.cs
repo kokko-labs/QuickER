@@ -75,7 +75,9 @@ ORDER BY c.relname COLLATE ""C"", con.conname COLLATE ""C"", a.attnum;";
         CancellationToken ct
     )
     {
-        await using (var cmd = CreateCommand(conn, IndexesSql, schema, commandTimeoutSeconds))
+        await using (
+            var cmd = DbCommands.CreateForSchema(conn, IndexesSql, schema, commandTimeoutSeconds)
+        )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -94,7 +96,9 @@ ORDER BY c.relname COLLATE ""C"", con.conname COLLATE ""C"", a.attnum;";
             }
         }
 
-        await using (var cmd = CreateCommand(conn, TriggersSql, schema, commandTimeoutSeconds))
+        await using (
+            var cmd = DbCommands.CreateForSchema(conn, TriggersSql, schema, commandTimeoutSeconds)
+        )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -107,7 +111,12 @@ ORDER BY c.relname COLLATE ""C"", con.conname COLLATE ""C"", a.attnum;";
         }
 
         await using (
-            var cmd = CreateCommand(conn, CheckConstraintsSql, schema, commandTimeoutSeconds)
+            var cmd = DbCommands.CreateForSchema(
+                conn,
+                CheckConstraintsSql,
+                schema,
+                commandTimeoutSeconds
+            )
         )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
@@ -123,22 +132,5 @@ ORDER BY c.relname COLLATE ""C"", con.conname COLLATE ""C"", a.attnum;";
                 }
             }
         }
-    }
-
-    /// <summary>読むスキーマを引数に付けたコマンドを作る</summary>
-    private static DbCommand CreateCommand(
-        DbConnection conn,
-        string sql,
-        string schema,
-        int commandTimeoutSeconds
-    )
-    {
-        var cmd = DbCommands.Create(conn, sql, commandTimeoutSeconds);
-        var parameter = cmd.CreateParameter();
-        parameter.ParameterName = "schema";
-        parameter.Value = schema;
-        cmd.Parameters.Add(parameter);
-
-        return cmd;
     }
 }

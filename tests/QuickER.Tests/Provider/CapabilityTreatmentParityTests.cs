@@ -218,7 +218,7 @@ public sealed class CapabilityTreatmentParityTests
         var mismatches = (
             from provider in Providers
             from rule in Rules
-            let expected = rule.Expected(provider.SyncCapabilities)
+            let expected = rule.Expected(provider.GetSyncCapabilities(null))
             let actual = UnsupportedTreatments.For(rule.Kind, rule.Feature, provider.Name)
             where expected != actual
             select (
@@ -230,7 +230,7 @@ public sealed class CapabilityTreatmentParityTests
             .Concat(
                 from provider in Providers
                 from rule in SetRules
-                let allowed = rule.Allowed(provider.SyncCapabilities)
+                let allowed = rule.Allowed(provider.GetSyncCapabilities(null))
                 let actual = UnsupportedTreatments.For(rule.Kind, rule.Feature, provider.Name)
                 where !allowed.Contains(actual)
                 select (

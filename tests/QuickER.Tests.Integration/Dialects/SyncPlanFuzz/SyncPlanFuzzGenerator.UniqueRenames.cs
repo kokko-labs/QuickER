@@ -157,7 +157,7 @@ internal sealed partial class SyncPlanFuzzGenerator
     private string UniqueRenameDefaultKeyName =>
         ConstraintNames.PrimaryKey(
             UniqueRenameTable,
-            dialect.Provider.SyncCapabilities.IdentifierLengthLimit
+            dialect.Provider.GetSyncCapabilities(null).IdentifierLengthLimit
         );
 
     /// <summary>作る側の制約の名前（一意制約を主キーへ替える形は、部品の表の既定の主キー名）</summary>
@@ -209,7 +209,7 @@ internal sealed partial class SyncPlanFuzzGenerator
         if (
             shape == UniqueRenameShape.Twins && !dialect.AllowDuplicateUniqueConstraints
             || shape == UniqueRenameShape.PrimaryKeyCovered
-                && !dialect.Provider.SyncCapabilities.SupportsUniqueConstraintOnPrimaryKey
+                && !dialect.Provider.GetSyncCapabilities(null).SupportsUniqueConstraintOnPrimaryKey
         )
         {
             shape = UniqueRenameShape.Shifted;

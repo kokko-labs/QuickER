@@ -92,7 +92,10 @@ internal sealed partial class SyncPlanFuzzGenerator
         if (pick == 1)
         {
             // 制約名の範囲の無い方言は、名前の重なりの規則も先回りの並びも読まないので作らない
-            if (dialect.Provider.SyncCapabilities.ConstraintNameScope == ConstraintNameScope.None)
+            if (
+                dialect.Provider.GetSyncCapabilities(null).ConstraintNameScope
+                == ConstraintNameScope.None
+            )
             {
                 return;
             }
@@ -138,7 +141,7 @@ internal sealed partial class SyncPlanFuzzGenerator
                 return;
             case PrimaryKeyNameForm.QualifiedAndUnqualified:
                 var schema =
-                    dialect.Provider.SyncCapabilities.UnqualifiedTableSchema
+                    dialect.Provider.GetSyncCapabilities(TableSchema).UnqualifiedTableSchema
                     ?? dialect.NetDefaultSideSchema;
 
                 if (schema is null)

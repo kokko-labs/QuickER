@@ -35,7 +35,11 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
     /// 型表記の比較は <see cref="PostgreSqlTypeNotation.Normalize"/>（取込が返す短縮語彙の表記）へ寄せてから行う
     /// （素の <c>timestamp</c> は <c>timestamp(6)</c>、<c>numeric(18,0)</c> は <c>numeric(18)</c> として返るため）。
     /// </remarks>
-    public SyncDialectCapabilities SyncCapabilities { get; } =
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+        Capabilities.ForTableSchema(tableSchema);
+
+    /// <summary>同期の方言の宣言（図のスキーマの名前を当てる前）</summary>
+    private static SyncDialectCapabilities Capabilities { get; } =
         new()
         {
             SupportsAlterColumn = true,
@@ -77,7 +81,7 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.KeysInSchemaForeignKeysInTable,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
-            UnqualifiedTableSchema = "public",
+            UnqualifiedTableSchema = DefaultTableSchemas.Find(ProviderName),
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = true,
             IdentifierLengthLimit = PgIdentifier.Limit,

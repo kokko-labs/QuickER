@@ -330,7 +330,7 @@ internal sealed class SyncColumnChangeCase(SyncColumnChangeRow row, SyncPlanFuzz
     /// </summary>
     public (List<Entity> Entities, List<Relationship> Relationships) BuildLiveDiagram()
     {
-        var normalize = dialect.Provider.SyncCapabilities.NormalizeTypeNotation;
+        var normalize = dialect.Provider.GetSyncCapabilities(null).NormalizeTypeNotation;
         var number = normalize(dialect.Name == DialectNames.Oracle ? "NUMBER(10)" : "int");
         var table = Entity(Table, Number("y"), Number("z"));
 

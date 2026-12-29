@@ -49,6 +49,7 @@ public class SqliteSchemaImporter : ISchemaImporter
     /// </remarks>
     public async Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     )

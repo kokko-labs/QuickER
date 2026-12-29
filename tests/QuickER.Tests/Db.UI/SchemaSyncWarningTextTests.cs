@@ -19,7 +19,7 @@ public class SchemaSyncWarningTextTests
 {
     /// <summary>警告の文言化（private static）を呼ぶ</summary>
     private static string Describe(SyncPlanWarningKind kind, SyncPlanWarning warning) =>
-        Describe(kind, warning, new SqlServerProvider().SyncCapabilities);
+        Describe(kind, warning, new SqlServerProvider().GetSyncCapabilities(null));
 
     /// <summary>警告の文言化（private static）を、方言のケーパビリティを指定して呼ぶ</summary>
     private static string Describe(
@@ -75,6 +75,7 @@ public class SchemaSyncWarningTextTests
                         Script = "SELECT 1;",
                         DatabaseType = "SQL Server",
                         DatabaseName = "shop\r\nGO\rGO\u0085GO\u2028GO",
+                        TableSchema = "sales\r\nGO\rGO\u0085GO\u2028GO",
                         ManualRunNotes = new() { Comments = [], SetupStatement = null },
                         ContainsDestructiveChanges = false,
                         Warnings = english,

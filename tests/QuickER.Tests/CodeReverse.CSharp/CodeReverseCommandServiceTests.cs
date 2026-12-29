@@ -74,8 +74,8 @@ public class CodeReverseCommandServiceTests
         dialogs.ConfirmMessages.Should().BeEmpty();
     }
 
-    /// <summary>取込成功時は現在図の方言を維持し、参照が保たれるクエリが生存する</summary>
-    [Fact(DisplayName = "取込でクエリが生存し TargetDbms は現在図の方言を維持する")]
+    /// <summary>取込成功時は現在図の方言とスキーマの名前を維持し、参照が保たれるクエリが生存する</summary>
+    [Fact(DisplayName = "取込でクエリが生存し TargetDbms とスキーマの名前は現在図の値を維持する")]
     public void Run_Success_QuerySurvives_KeepsTargetDbms()
     {
         var entityId = Guid.NewGuid();
@@ -83,6 +83,7 @@ public class CodeReverseCommandServiceTests
         var current = new ErDiagram
         {
             TargetDbms = "sqlserver",
+            TableSchema = "sales",
             Entities =
             {
                 new Entity
@@ -161,6 +162,7 @@ public class CodeReverseCommandServiceTests
 
             host.LastReplacedDiagram.Should().NotBeNull();
             host.LastReplacedDiagram!.TargetDbms.Should().Be("sqlserver");
+            host.LastReplacedDiagram.TableSchema.Should().Be("sales");
             host.LastReplacedDatabaseObjects.Should()
                 .BeNull("DB を読んでいないので、前に読んだ物の一覧を消さずに引き継がせる");
             host.LastReplacedDiagram.Queries.Should()

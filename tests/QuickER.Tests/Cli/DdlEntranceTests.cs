@@ -905,6 +905,7 @@ public partial class DdlEntranceTests
                         Script = "ALTER TABLE [mine] ADD [x] int NULL;\r\n",
                         DatabaseType = "SQL Server",
                         DatabaseName = "shop",
+                        TableSchema = null,
                         ManualRunNotes = new() { Comments = [], SetupStatement = null },
                         ContainsDestructiveChanges = false,
                         Warnings = string.Empty,

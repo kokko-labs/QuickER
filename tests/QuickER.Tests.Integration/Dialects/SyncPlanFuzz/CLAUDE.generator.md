@@ -108,6 +108,8 @@
 - 外す一意制約と作る一意制約（主キーを含む）が同じ列の集合を持つ変更の水準は、18 本目の乱数の列（`UniqueRenameSeed`＝`ForeignKeyRenameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.UniqueRenames.cs`・種の 6 分の 1・網でだけ作る＝同じく種の指紋は変わらない）。SQLite では作らない（差分が名前を見ず列の集合で組むので、組が差分に出ない）。
   - 因子は、形（ずらす・鎖・列の並びも変える・同じ列の 2 本・主キーが同じ列を覆う・主キーと一意制約の間の 3 つの形）× 作る側が外れる理由 × 既定の主キー名の取り合い（`UsesDefaultKeyName`）。必須の形は `unique-replacement`・`primary-key-replacement` と、それぞれの `-split`・`withdrawn-key-name-reused`。
   - 一意性を失う形と外しすぎは W8、空いたままの既定の主キー名を理由にした外しすぎは W5 が見る。実 DB は期待の行 `plan-unique-replacement-*` の実 DB の段が受け持つ。
+- 図のスキーマの名前の水準は、19 本目の乱数の列（`TableSchemaSeed`）だけで引く（`SyncPlanFuzzGenerator.TableSchemas.cs`・種の 8 分の 1・必須の形 `diagram-table-schema`・網でだけ作る＝同じく種の指紋は変わらない）。SQL Server と PostgreSQL だけで、名前は宣言 `NetTableSchema`。
+  - 既定の主キー名の重なりの水準の修飾した表と同じスキーマにして、修飾の無い表と本当に名前が重なる組も出す。実 DB は期待の行 `realdb-table-schema-*` が受け持つ。
 
 - 2026-11-29 に 3 つの水準（行の水準 `computed-source-drop` と 11・12 本目の列）を足したときの種の指紋の書き直しで変わった種は、SQL Server 10／100（種 1・4・17・23・24・38・44・47・54・71＝12 本目の列が DB 側の図に部品の表を足した種）だけで、ほかの方言は 0（12 本目の列を止めると全方言で記録と全種一致することを確かめた）。
 - 指紋の要約（`EngineFingerprintDriftTests.SyncPlanSummary`）は取込の代わりに生成器の DB 側の図を使う。DDL の後に生の文で足す計算列（と同じ文で足す列）は、網と同じ関数（`SyncPlanCapabilityNetRunner.AddComputedColumns`）で取込の結果の形で図に足してから、目標の図の変更を引く。どの表のどの列が計算列か・NULL 許容は図の行、式が読む列と仮想か永続かは足す文と列の情報が書く。

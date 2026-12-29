@@ -172,7 +172,7 @@ public abstract class DialectTypeRealDbTestsBase
                 Expect(
                     problems,
                     "取り込み直した表記",
-                    Provider.SyncCapabilities.NormalizeTypeNotation(spelling),
+                    Provider.GetSyncCapabilities(null).NormalizeTypeNotation(spelling),
                     await ImportedTypeAsync(ct)
                 );
                 break;
@@ -897,7 +897,12 @@ public abstract class DialectTypeRealDbTestsBase
     /// <summary>手順の表を取り込み、ただ 1 つの列の型の表記を返す</summary>
     private async Task<string> ImportedTypeAsync(CancellationToken ct)
     {
-        var import = await Provider.SchemaImporter.ImportAsync(ConnectionString, 0, ct);
+        var import = await Provider.SchemaImporter.ImportAsync(
+            ConnectionString,
+            tableSchema: null,
+            0,
+            ct
+        );
         var entity = import
             .Entities.Should()
             .ContainSingle(e =>

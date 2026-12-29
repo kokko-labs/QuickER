@@ -47,9 +47,13 @@ public sealed class PostgreSqlDdlGenerator : DdlGeneratorBase
         PostgreSqlNewColumnNullability.Clause(column);
 
     /// <inheritdoc />
-    protected override void AppendAfterCreateTable(StringBuilder sb, Entity entity)
+    protected override void AppendAfterCreateTable(
+        StringBuilder sb,
+        string writtenTable,
+        Entity entity
+    )
     {
-        var table = PgIdentifier.Quote(entity.TableName);
+        var table = PgIdentifier.Quote(writtenTable);
 
         foreach (var column in entity.Columns)
         {
@@ -65,15 +69,20 @@ public sealed class PostgreSqlDdlGenerator : DdlGeneratorBase
     /// 最後のセクションに置く順序とも一致する）。新値は空でないもののみ対象のため <c>IS NULL</c>（削除）は出さない。
     /// 識別子・リテラルの整形は <see cref="PostgreSqlSyncScriptBuilder"/> の <c>COMMENT ON</c> 出力と揃える。
     /// </remarks>
-    protected override void AppendDescriptions(StringBuilder sb, ErDiagram diagram) =>
+    protected override void AppendDescriptions(
+        StringBuilder sb,
+        ErDiagram diagram,
+        Func<Entity, string> writtenTable
+    ) =>
         AppendDescriptionStatements(
             sb,
             diagram,
-            entity =>
-                $"COMMENT ON TABLE {PgIdentifier.Quote(entity.TableName)} "
-                + $"IS '{PgIdentifier.EscapeStringLiteral(entity.Description)}';",
-            (entity, column) =>
-                $"COMMENT ON COLUMN {PgIdentifier.Quote(entity.TableName)}.{PgIdentifier.QuoteSimple(column.Name)} "
+            writtenTable,
+            (table, description) =>
+                $"COMMENT ON TABLE {PgIdentifier.Quote(table)} "
+                + $"IS '{PgIdentifier.EscapeStringLiteral(description)}';",
+            (table, column) =>
+                $"COMMENT ON COLUMN {PgIdentifier.Quote(table)}.{PgIdentifier.QuoteSimple(column.Name)} "
                 + $"IS '{PgIdentifier.EscapeStringLiteral(column.Description)}';"
         );
 }

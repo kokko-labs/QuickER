@@ -88,6 +88,7 @@ internal static partial class ImportSyncRows
                 .. SyncSelectionRows(),
                 .. SyncDestructiveRows(),
                 .. SyncDefaultSchemaRows(),
+                .. DiagramSchemaRows(),
                 .. ImportLossRows(),
                 .. DatabaseObjectRows(),
             ]

@@ -221,7 +221,7 @@ internal static partial class DocumentFileScenarios
                     .Expect(o =>
                     {
                         o.WarningConfirms.Should().Contain(Strings.Confirm_OverwriteNewerFormat);
-                        o.DiskVersion(A).Should().Be(DiagramDocument.CurrentVersion);
+                        o.DiskVersion(A).Should().Be(1, "スキーマの名前の無い図は 1 で書く");
                         o.IsDirty.Should().BeFalse();
                     })
             ),
@@ -303,8 +303,7 @@ internal static partial class DocumentFileScenarios
                 Doc.Write(A, "Original", content: DocContentKind.Newer),
                 Doc.Open(A),
                 Doc.Add(),
-                Doc.Save()
-                    .Expect(o => o.DiskVersion(A).Should().Be(DiagramDocument.CurrentVersion)),
+                Doc.Save().Expect(o => o.DiskVersion(A).Should().Be(1)),
                 Doc.Add(),
                 Doc.Save()
                     .Expect(o =>

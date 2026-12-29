@@ -9,7 +9,7 @@ namespace QuickER.ViewModels;
 /// <summary>プロパティパネルの「データベースにだけある設定」のカードに出す中身</summary>
 /// <param name="Title">カードの題（件数つき。畳んでいる間も出す）</param>
 /// <param name="Groups">種類ごとの物（並べる順）</param>
-/// <param name="ReadAt">読み取った日時の文（図の対象と違う DBMS から読んだときは、その名前も入る）</param>
+/// <param name="ReadAt">読み取った日時の文（図の対象と違う DBMS か、図と違うスキーマから読んだときは、その名前も入る）</param>
 /// <param name="UnreadNote">この DBMS では読まない物の案内（無ければ <c>null</c>）</param>
 /// <remarks>
 /// 一覧（<see cref="TableDatabaseObjects"/>）から画面の文を組む所をここに集め、XAML は並べるだけにする。一覧は書き換えない。
@@ -23,12 +23,16 @@ public sealed record DatabaseObjectCard(
 {
     /// <summary>1 つのテーブルの一覧から、カードの中身を組む</summary>
     /// <param name="table">テーブルの一覧</param>
+    /// <param name="tableName">テーブルの名前</param>
     /// <param name="diagramDbms">図の対象の DBMS の名前</param>
+    /// <param name="diagramTableSchema">図のスキーマの名前（指定が無ければ <c>null</c>）</param>
     /// <param name="providers">DBMS の表示名を引く一覧（無い DBMS は、図のファイルに書かれた名前のまま出す）</param>
     /// <param name="timeZone">日時を出すタイムゾーン</param>
     public static DatabaseObjectCard Create(
         TableDatabaseObjects table,
+        string tableName,
         string diagramDbms,
+        string? diagramTableSchema,
         IReadOnlyList<IDatabaseProvider> providers,
         TimeZoneInfo timeZone
     )
@@ -49,18 +53,59 @@ public sealed record DatabaseObjectCard(
         return new DatabaseObjectCard(
             string.Format(Strings.Property_DatabaseObjectsHeader, table.Objects.Sum(CountOf)),
             groups,
-            IsSameDbms(table.Dbms, diagramDbms)
-                ? string.Format(Strings.DatabaseObjects_ReadAt, readAt)
-                : string.Format(
-                    Strings.DatabaseObjects_ReadAtFrom,
-                    readAt,
-                    providers.FirstOrDefault(p => IsSameDbms(p.Name, table.Dbms))?.DisplayName
-                        ?? table.Dbms
-                ),
+            DescribeReadAt(),
             IsSameDbms(table.Dbms, DialectNames.Sqlite)
                 ? Strings.DatabaseObjects_SqliteCheckNotRead
                 : null
         );
+
+        string DescribeReadAt()
+        {
+            if (!IsSameDbms(table.Dbms, diagramDbms))
+            {
+                return string.Format(
+                    Strings.DatabaseObjects_ReadAtFrom,
+                    readAt,
+                    providers.FirstOrDefault(p => IsSameDbms(p.Name, table.Dbms))?.DisplayName
+                        ?? table.Dbms
+                );
+            }
+
+            return FindOtherSchema(table, tableName, diagramTableSchema) is { } schema
+                ? string.Format(Strings.DatabaseObjects_ReadAtFromSchema, readAt, schema)
+                : string.Format(Strings.DatabaseObjects_ReadAt, readAt);
+        }
+    }
+
+    /// <summary>一覧を読み取ったスキーマのうち、図のテーブルが今指すスキーマと違うもの（同じか、スキーマに依らなければ <c>null</c>）</summary>
+    /// <param name="table">テーブルの一覧（図の対象と同じ DBMS から読んだもの）</param>
+    /// <param name="tableName">テーブルの名前（スキーマを書いた名前は、図のスキーマの名前に依らない）</param>
+    /// <param name="diagramTableSchema">図のスキーマの名前（指定が無ければ <c>null</c>）</param>
+    private static string? FindOtherSchema(
+        TableDatabaseObjects table,
+        string tableName,
+        string? diagramTableSchema
+    )
+    {
+        // 図のファイルに書かれた DBMS の名前は、この版が知らないことがある
+        if (
+            DialectNames.Find(table.Dbms) is not { } dialect
+            || DefaultTableSchemas.Find(dialect) is not { } defaultSchema
+            || SchemaQualifiedName.IsQualified(tableName)
+        )
+        {
+            return null;
+        }
+
+        var readSchema = table.TableSchema ?? defaultSchema;
+
+        return string.Equals(
+            readSchema,
+            diagramTableSchema ?? defaultSchema,
+            StringComparison.Ordinal
+        )
+            ? null
+            : readSchema;
     }
 
     /// <summary>題の件数に数える数</summary>

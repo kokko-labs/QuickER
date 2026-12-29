@@ -37,11 +37,48 @@ internal static partial class MockScaffoldRows
             [
                 .. Skeleton(),
                 .. Dialects(),
+                .. TableSchemas(),
                 .. ReadmeNamespaces(),
                 .. ApiKeyPromptNamespaces(),
                 .. ProjectNames(),
                 .. Regeneration(),
             ]
+        );
+
+    /// <summary>スキーマの名前を持つ図（生成コードはまだスキーマを書けない）</summary>
+    private static IEnumerable<ScenarioRow<MockScaffoldScenario>> TableSchemas() =>
+        new[] { SqlServer, PostgreSql }.Select(dialect =>
+            Row(
+                $"table-schema-refused-before-files-are-written-{dialect}",
+                "スキーマの名前を持つ図は、名前を挙げて断り、出力フォルダにファイルを 1 つも書かない",
+                Wpf,
+                dialect,
+                ScaffoldExisting.None,
+                (c, s) =>
+                {
+                    var folder = c.NewPath("out");
+                    var diagram = MockScaffoldContext.Diagram(s.Dialect);
+                    diagram.TableSchema = "sales";
+                    var act = () =>
+                        c.Service.Scaffold(
+                            diagram,
+                            folder,
+                            MockScaffoldContext.ProjectName,
+                            c.SeedJapaneseMock(),
+                            s.Target.Profile
+                        );
+
+                    act.Should().Throw<InvalidOperationException>().WithMessage("*sales*");
+                    Directory
+                        .EnumerateFiles(
+                            Directory.CreateDirectory(folder).FullName,
+                            "*",
+                            SearchOption.AllDirectories
+                        )
+                        .Should()
+                        .BeEmpty();
+                }
+            )
         );
 
     /// <summary>構成物（VS 標準の配置・sln の構文・プロジェクトの GUID）</summary>

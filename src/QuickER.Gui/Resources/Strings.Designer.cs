@@ -1474,6 +1474,12 @@ namespace QuickER.Resources {
             }
         }
 
+        public static string DatabaseObjects_ReadAtFromSchema {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_ReadAtFromSchema", resourceCulture);
+            }
+        }
+
         public static string DatabaseObjects_SqliteCheckNotRead {
             get {
                 return ResourceManager.GetString("DatabaseObjects_SqliteCheckNotRead", resourceCulture);

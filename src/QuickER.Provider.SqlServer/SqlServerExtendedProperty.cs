@@ -37,10 +37,10 @@ public static class SqlServerExtendedProperty
     /// <summary><c>@level0type</c> 〜 <c>@level2name</c> の引数を組み立てる（<paramref name="columnName"/> が null ならテーブルの説明）</summary>
     public static string LevelArguments(string tableName, string? columnName)
     {
-        var schemaArgument = UsesDefaultSchema(tableName)
+        var (schema, table) = SchemaQualifiedName.Split(tableName);
+        var schemaArgument = schema is null
             ? DefaultSchemaVariable
-            : $"N'{SqlIdentifier.EscapeStringLiteral(SqlIdentifier.SchemaOf(tableName))}'";
-        var table = SqlIdentifier.TableNameOnly(tableName);
+            : $"N'{SqlIdentifier.EscapeStringLiteral(schema)}'";
 
         var levelArgs =
             $"@level0type=N'SCHEMA', @level0name={schemaArgument}, "

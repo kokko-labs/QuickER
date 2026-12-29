@@ -202,6 +202,55 @@ public class MainViewModelMergeImportTests : IDisposable
             .Equal(positions, "取込の自動整列は AI 生成直後の格子整列と同じでなければならない");
     }
 
+    /// <summary>ファイルの取込は、形式がスキーマの名前を持たないので、図のスキーマの名前を変えない</summary>
+    /// <param name="extension">書き出して取り込み直す形式の拡張子</param>
+    [Theory(DisplayName = "ファイルの取込は図のスキーマの名前を残す")]
+    [InlineData(".mmd")]
+    [InlineData(".dbml")]
+    [InlineData(".xlsx")]
+    public void ImportFile_KeepsTableSchema(string extension)
+    {
+        var path = Path.Combine(_folder, "diagram" + extension);
+        var files = new StubFileDialogService
+        {
+            SaveResult = new FileDialogResult(path, 1),
+            OpenResult = new FileDialogResult(path, 1),
+        };
+        var dialogs = new StubDialogService { ConfirmResult = true };
+        var vm = CreateViewModel(files, dialogs);
+        vm.ReplaceDiagramFromModule(
+            new ErDiagram
+            {
+                TableSchema = "sales",
+                Entities =
+                {
+                    new Entity
+                    {
+                        TableName = "Orders",
+                        Columns =
+                        {
+                            new Column
+                            {
+                                Name = "ID",
+                                DataType = "int",
+                                IsPrimaryKey = true,
+                                IsNullable = false,
+                            },
+                        },
+                    },
+                },
+            }
+        );
+        vm.ExportDiagramCommand.Execute(null);
+        vm.Entities[0].TableName = "Renamed";
+
+        vm.ImportDiagramCommand.Execute(null);
+
+        dialogs.ErrorMessages.Should().BeEmpty();
+        vm.Entities.Should().ContainSingle().Which.TableName.Should().Be("Orders", "取り込んだ");
+        vm.TableSchema.Should().Be("sales");
+    }
+
     /// <summary>構造同一の Excel 再取込でも、説明が取込値で上書きされる場合は確認が出て件数が載る</summary>
     /// <remarks>
     /// 構造署名は説明・Memo を含まないため、実差分を見ないと書き出し後に手書きした説明が

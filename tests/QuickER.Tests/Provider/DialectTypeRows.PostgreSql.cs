@@ -128,6 +128,72 @@ internal static partial class DialectTypeRows
             )
             .Expect(DialectNames.SqlServer, $"converted type={expected}");
 
+    /// <summary>スキーマで修飾した型の名前の行（組み込みの型の別名へ読み替えない・C# の型は修飾の無い利用者定義の型と同じ）</summary>
+    private static IEnumerable<DialectTypeRow> PostgreSqlQualifiedRows()
+    {
+        const string description =
+            "スキーマで修飾した型は利用者定義の型で、組み込みの型の別名と同じ名前でも読み替えない";
+
+        foreach (var name in new[] { "status", "numeric", "int4", "serial", "timestamp", "bpchar" })
+        {
+            yield return PgNorm($"qualified-{name}", description, $"sales.{name}", $"sales.{name}");
+            yield return PgParse($"qualified-{name}", description, $"sales.{name}", "fail");
+            yield return PgMap(
+                $"qualified-{name}",
+                description,
+                $"sales.{name}",
+                "ok type=string ref=1 fallback=1"
+            );
+        }
+
+        yield return PgNorm(
+            "qualified-numeric-zero-scale",
+            description,
+            "sales.numeric(18,0)",
+            "sales.numeric(18,0)"
+        );
+        yield return PgNorm("qualified-array", description, "sales.int4[3][3]", "sales.int4[]");
+        yield return PgNorm(
+            "qualified-postgis-spaced",
+            description,
+            "gis.geometry (Point, 4326)",
+            "gis.geometry(Point,4326)"
+        );
+        yield return PgMap(
+            "unqualified-status",
+            description,
+            "status",
+            "ok type=string ref=1 fallback=1"
+        );
+        yield return PgMap(
+            "qualified-status-array",
+            description,
+            "sales.status[]",
+            "ok type=string[] ref=1"
+        );
+        yield return PgMap(
+            "unqualified-status-array",
+            description,
+            "status[]",
+            "ok type=string[] ref=1"
+        );
+
+        foreach (
+            var (id, left, right, expected) in new[]
+            {
+                ("case-only", "sales.status", "Sales.STATUS", "same"),
+                ("other-schema", "sales.status", "hr.status", "different"),
+                ("unqualified", "sales.status", "status", "different"),
+                ("built-in-alias", "sales.int4", "integer", "different"),
+                ("array", "sales.status[]", "sales.status[3]", "same"),
+            }
+        )
+        {
+            yield return SameType($"same-type-postgresql-qualified-{id}", description, left, right)
+                .Expect(DialectNames.PostgreSql, expected);
+        }
+    }
+
     private static IEnumerable<DialectTypeRow> PostgreSqlRows() =>
         [
             // ---- 型カタログの事実 ----
@@ -660,6 +726,7 @@ internal static partial class DialectTypeRows
                 "time with time zone"
             ),
             PgNorm("integer-padded", PgNormalize, " integer ", "integer"),
+            .. PostgreSqlQualifiedRows(),
             Normalize(
                     "normalize-postgresql-idempotent-timestamp-without-time-zone",
                     PgIdempotent,

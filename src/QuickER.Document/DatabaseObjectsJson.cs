@@ -125,6 +125,7 @@ internal static class DatabaseObjectsJson
                 {
                     ReadAt = table.ReadAt,
                     Dbms = table.Dbms,
+                    TableSchema = table.TableSchema,
                     Objects = objects,
                 };
             }

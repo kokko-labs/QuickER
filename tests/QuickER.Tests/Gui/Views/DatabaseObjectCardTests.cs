@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -196,6 +197,56 @@ public class DatabaseObjectCardTests
             .Be(readFrom == "sqlite" ? Strings.DatabaseObjects_SqliteCheckNotRead : null);
     }
 
+    [Theory(
+        DisplayName = "データベースにだけある設定のカード: 図のテーブルが今指すスキーマと違うスキーマから読んだときだけ、読んだスキーマの名前を出す"
+    )]
+    [InlineData("sqlserver", null, "sales", "Orders", "dbo")]
+    [InlineData("sqlserver", "sales", null, "Orders", "sales")]
+    [InlineData("sqlserver", "sales", "dbo", "Orders", "sales")]
+    [InlineData("sqlserver", "sales", "sales", "Orders", null)]
+    [InlineData("sqlserver", "sales", "Sales", "Orders", "sales")]
+    [InlineData("sqlserver", null, "dbo", "Orders", null)]
+    [InlineData("sqlserver", null, null, "Orders", null)]
+    [InlineData("sqlserver", null, "sales", "hr.Orders", null)]
+    [InlineData("postgresql", null, "sales", "Orders", "public")]
+    [InlineData("postgresql", null, "public", "Orders", null)]
+    [InlineData("sqlite", null, "sales", "Orders", null)]
+    [InlineData("unknown-dbms", "sales", null, "Orders", null)]
+    public void Card_ShowsSchemaItWasReadFrom(
+        string dbms,
+        string? readFrom,
+        string? diagramSchema,
+        string tableName,
+        string? shownSchema
+    )
+    {
+        var table = Table(dbms, [Of(DatabaseObjectKind.Trigger, "t")], readFrom);
+
+        CardOf(table, dbms, tableName, diagramSchema)
+            .ReadAt.Should()
+            .Be(
+                shownSchema is null
+                    ? string.Format(Strings.DatabaseObjects_ReadAt, "2026/01/02 12:04")
+                    : string.Format(
+                        Strings.DatabaseObjects_ReadAtFromSchema,
+                        "2026/01/02 12:04",
+                        shownSchema
+                    )
+            );
+    }
+
+    [Fact(
+        DisplayName = "データベースにだけある設定のカード: 違う DBMS から読んだときは、DBMS の名前だけを出す"
+    )]
+    public void Card_OtherDbmsGoesBeforeSchema() =>
+        CardOf(
+            Table("sqlite", [Of(DatabaseObjectKind.Trigger, "t")]),
+            "sqlserver",
+            diagramSchema: "sales"
+        )
+            .ReadAt.Should()
+            .Be(string.Format(Strings.DatabaseObjects_ReadAtFrom, "2026/01/02 12:04", "SQLite"));
+
     [Fact(
         DisplayName = "データベースにだけある設定のカード: 一覧のあるテーブルでだけ出し、差し替えと開閉に追従する"
     )]
@@ -207,6 +258,7 @@ public class DatabaseObjectCardTests
         vm.ReplaceDiagramFromModule(
             new ErDiagram
             {
+                TableSchema = "sales",
                 Entities =
                 {
                     new Entity { Id = TableId, TableName = "Orders" },
@@ -249,6 +301,21 @@ public class DatabaseObjectCardTests
                 "Status"
             );
         Children<TextBoxBase>(card).Should().BeEmpty("読み取り専用");
+
+        // 図のスキーマの名前（sales）と違う所から読んだ文は、テーブルの名前にスキーマを書けば消える
+        // （画面は手元の時刻帯で出す）
+        var readFromDefault = string.Format(
+            Strings.DatabaseObjects_ReadAtFromSchema,
+            new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero).LocalDateTime.ToString(
+                "yyyy/MM/dd HH:mm",
+                CultureInfo.InvariantCulture
+            ),
+            "dbo"
+        );
+        VisibleTexts(card).Should().Contain(readFromDefault);
+        vm.SelectedEntity!.TableName = "hr.Orders";
+        Flush(window);
+        VisibleTexts(card).Should().NotContain(readFromDefault);
 
         // 見出しの開閉：畳むと中身だけが消え、開くと戻る
         var toggle = Children<ToggleButton>(card).Should().ContainSingle().Subject;
@@ -304,19 +371,31 @@ public class DatabaseObjectCardTests
         };
 
     /// <summary>1 つのテーブルの一覧</summary>
-    private static TableDatabaseObjects Table(string dbms, DatabaseObject[] objects) =>
+    private static TableDatabaseObjects Table(
+        string dbms,
+        DatabaseObject[] objects,
+        string? tableSchema = null
+    ) =>
         new()
         {
+            TableSchema = tableSchema,
             ReadAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero),
             Dbms = dbms,
             Objects = objects,
         };
 
     /// <summary>カードの中身（協定世界時より 9 時間進んだ所で見る）</summary>
-    private static DatabaseObjectCard CardOf(TableDatabaseObjects table, string diagramDbms) =>
+    private static DatabaseObjectCard CardOf(
+        TableDatabaseObjects table,
+        string diagramDbms,
+        string tableName = "Orders",
+        string? diagramSchema = null
+    ) =>
         DatabaseObjectCard.Create(
             table,
+            tableName,
             diagramDbms,
+            diagramSchema,
             new IDatabaseProvider[] { new SqlServerProvider(), new SqliteProvider() },
             TimeZoneInfo.CreateCustomTimeZone("test+9", TimeSpan.FromHours(9), null, null)
         );

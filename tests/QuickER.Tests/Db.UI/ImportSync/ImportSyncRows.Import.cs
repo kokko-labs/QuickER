@@ -84,6 +84,26 @@ internal static partial class ImportSyncRows
                 }
             ),
             Row(
+                "import-passes-table-schema-to-import-and-diagram",
+                "図のスキーマの名前が取込まで届き、置き換えた図にも残る",
+                [(ImportClean, Apply)],
+                async h =>
+                {
+                    var diagram = DiagramWith("Existing");
+                    diagram.TableSchema = "app";
+                    var host = ImportSyncHarness.Host(diagram);
+                    var provider = ImportSyncHarness.ImportProvider(ImportedEntities("Imported"));
+                    var presenter = ImportSyncHarness.Presenter(host);
+                    presenter.Result = Picked(provider);
+
+                    await h.RunImportAsync(host, presenter);
+
+                    provider.Importer.LastTableSchema.Should().Be("app");
+                    host.Replaced.Should().ContainSingle();
+                    host.Replaced[0].Diagram.TableSchema.Should().Be("app");
+                }
+            ),
+            Row(
                 "import-opens-connection-dialog-in-import-mode-without-file-creation",
                 "取込は接続ダイアログを取込モード・SQLite の新規作成なしで開く",
                 [(ImportEmpty, Pick)],

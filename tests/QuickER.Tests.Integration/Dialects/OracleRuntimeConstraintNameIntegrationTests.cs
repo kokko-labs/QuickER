@@ -282,7 +282,7 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
             var script = new OracleSyncScriptBuilder().Build(
                 new SyncPlanner().BuildPlan(
                     [MovePrimaryKeyToCode("T")],
-                    new OracleProvider().SyncCapabilities
+                    new OracleProvider().GetSyncCapabilities(null)
                 )
             );
 
@@ -354,7 +354,10 @@ public sealed class OracleRuntimeConstraintNameIntegrationTests(OracleContainerF
     /// <summary>差分項目を計画→スクリプト化して実行し、使ったスクリプトを返す</summary>
     private async Task<string> ApplyAsync(params SchemaDiffItem[] items)
     {
-        var plan = new SyncPlanner().BuildPlan(items, new OracleProvider().SyncCapabilities);
+        var plan = new SyncPlanner().BuildPlan(
+            items,
+            new OracleProvider().GetSyncCapabilities(null)
+        );
         var script = new OracleSyncScriptBuilder().Build(plan);
         var result = await new OracleSchemaSyncExecutor().ExecuteAsync(
             fixture.ToDbConnectionSettings(),

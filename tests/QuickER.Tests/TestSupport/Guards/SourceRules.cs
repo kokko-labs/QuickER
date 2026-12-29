@@ -24,6 +24,7 @@ internal static partial class SourceRules
             .. Claims(),
             .. SqliteRowNumber(),
             .. DatabaseObjectBoundary(),
+            .. TableSchemas(),
         ]
     );
 

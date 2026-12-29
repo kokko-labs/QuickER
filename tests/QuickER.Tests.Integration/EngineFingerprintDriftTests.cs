@@ -391,7 +391,7 @@ public sealed class EngineFingerprintDriftTests
             before.Relationships,
             targetEntities,
             targetRelationships,
-            dialect.Provider.SyncCapabilities,
+            dialect.Provider.GetSyncCapabilities(null),
             before.AutoIncrementColumns
         );
         text.Append("selection ").Append(generator.Select(diff.Items)).Append('\n');

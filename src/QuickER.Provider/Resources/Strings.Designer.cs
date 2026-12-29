@@ -144,6 +144,12 @@ namespace QuickER.Provider.Resources {
             }
         }
 
+        public static string Import_TableSchemaNotFound {
+            get {
+                return ResourceManager.GetString("Import_TableSchemaNotFound", resourceCulture);
+            }
+        }
+
         public static string Diff_DropTable {
             get {
                 return ResourceManager.GetString("Diff_DropTable", resourceCulture);

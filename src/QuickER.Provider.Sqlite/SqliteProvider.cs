@@ -7,7 +7,7 @@ namespace QuickER.Provider.Sqlite;
 /// <remarks>
 /// SQLite はファイル型 DB のため既定ポートを持たない（<see cref="DefaultPort"/> は <c>null</c>）。
 /// DB 同期（<see cref="SyncScriptBuilder"/> / <see cref="SyncExecutor"/>）はテーブル再構築方式で対応する
-/// （<see cref="SyncCapabilities"/> が rebuild を宣言し、<see cref="SyncPlanner"/> が合成計画を組み立てる）。
+/// （<see cref="GetSyncCapabilities"/> が rebuild を宣言し、<see cref="SyncPlanner"/> が合成計画を組み立てる）。
 /// </remarks>
 public sealed class SqliteProvider : IDatabaseProvider
 {
@@ -40,7 +40,11 @@ public sealed class SqliteProvider : IDatabaseProvider
     /// SQLite は逐次 DDL での列型変更・列削除・FK 変更が制限され、多くの変更はテーブル再構築が必要。
     /// 制約名も永続化されない（合成名）ため、対応能力は最小に宣言する。
     /// </remarks>
-    public SyncDialectCapabilities SyncCapabilities { get; } =
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+        Capabilities.ForTableSchema(tableSchema);
+
+    /// <summary>同期の方言の宣言（図のスキーマの名前を当てる前）</summary>
+    private static SyncDialectCapabilities Capabilities { get; } =
         new()
         {
             SupportsAlterColumn = false,

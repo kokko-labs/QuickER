@@ -138,7 +138,7 @@ public abstract class NameFuzzDdlRoundTripTestsBase
                     coverage,
                     name,
                     role,
-                    Provider.SyncCapabilities
+                    Provider.GetSyncCapabilities(null)
                 );
                 await RoundTripAsync(
                     ledger,
@@ -226,7 +226,7 @@ public abstract class NameFuzzDdlRoundTripTestsBase
     }
 
     /// <summary>この方言の識別子の長さの上限（入口が断る名前の判定）</summary>
-    private IdentifierLengthLimit Limit => Provider.SyncCapabilities.IdentifierLengthLimit;
+    private IdentifierLengthLimit Limit => Provider.GetSyncCapabilities(null).IdentifierLengthLimit;
 
     /// <summary>DB を空にして図の DDL を流し、取り込み直した結果と図の差分を失敗として記録する</summary>
     /// <param name="accepted">
@@ -284,6 +284,7 @@ public abstract class NameFuzzDdlRoundTripTestsBase
         {
             imported = await Provider.SchemaImporter.ImportAsync(
                 ConnectionString,
+                tableSchema: null,
                 DbCommands.DefaultTimeoutSeconds,
                 ct
             );
@@ -302,7 +303,7 @@ public abstract class NameFuzzDdlRoundTripTestsBase
             imported.Relationships,
             diagram.Entities,
             diagram.Relationships,
-            Provider.SyncCapabilities,
+            Provider.GetSyncCapabilities(null),
             imported.AutoIncrementColumns
         );
 

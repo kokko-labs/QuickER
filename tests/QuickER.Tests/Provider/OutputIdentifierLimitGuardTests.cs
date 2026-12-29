@@ -49,7 +49,7 @@ public class OutputIdentifierLimitGuardTests
     public void OutputIdentifiers_AllFitTheDialect(string dbms)
     {
         var provider = Providers.Single(p => p.Name == dbms);
-        var limit = provider.SyncCapabilities.IdentifierLengthLimit;
+        var limit = provider.GetSyncCapabilities(null).IdentifierLengthLimit;
         var shape = Shape.Build(provider);
 
         var scripts = new[]
@@ -93,7 +93,7 @@ public class OutputIdentifierLimitGuardTests
             liveRelationships,
             diagram.Entities,
             diagram.Relationships,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             []
         );
 
@@ -102,7 +102,11 @@ public class OutputIdentifierLimitGuardTests
             item.IsSelected = true;
         }
 
-        var plan = new SyncPlanner().BuildPlan(diff.Items, provider.SyncCapabilities, context);
+        var plan = new SyncPlanner().BuildPlan(
+            diff.Items,
+            provider.GetSyncCapabilities(null),
+            context
+        );
 
         return provider.SyncScriptBuilder.Build(plan);
     }
@@ -218,7 +222,7 @@ public class OutputIdentifierLimitGuardTests
     {
         public static Shape Build(IDatabaseProvider provider)
         {
-            var limit = provider.SyncCapabilities.IdentifierLengthLimit;
+            var limit = provider.GetSyncCapabilities(null).IdentifierLengthLimit;
             var length = limit.IsUnlimited ? 200 : limit.Max;
             string Name(char c) => new(c, length);
 

@@ -43,7 +43,7 @@ public sealed class OracleSqlPlusScriptIntegrationTests(OracleContainerFixture f
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
         await fixture.ResetSchemaAsync(Ct);
-        var caps = new OracleProvider().SyncCapabilities;
+        var caps = new OracleProvider().GetSyncCapabilities(null);
 
         // ---- 1 回目: 空の DB へ表 2 つ・外部キー・説明（1 行と改行入り）を作る ----
         var parent = new Entity { TableName = "parent", Description = MultilineDescription };

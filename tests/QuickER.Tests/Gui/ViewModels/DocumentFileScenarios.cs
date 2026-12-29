@@ -34,6 +34,7 @@ internal static partial class DocumentFileScenarios
             .. DragCancelRows(),
             .. QueriesRows(),
             .. LogicalConstraintRows(),
+            .. TableSchemaRows(),
             .. AccessRows(),
             .. LayoutRows(),
         ];

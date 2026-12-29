@@ -254,7 +254,8 @@ public class CliScaffoldTests
 
         public ISyncScriptBuilder SyncScriptBuilder => _inner.SyncScriptBuilder;
 
-        public SyncDialectCapabilities SyncCapabilities => _inner.SyncCapabilities;
+        public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+            _inner.GetSyncCapabilities(tableSchema);
 
         public ISchemaSyncExecutor SyncExecutor => _inner.SyncExecutor;
 
@@ -273,6 +274,7 @@ public class CliScaffoldTests
     {
         public Task<SchemaImportResult> ImportAsync(
             string connectionString,
+            string? tableSchema,
             int commandTimeoutSeconds,
             CancellationToken cancellationToken = default
         ) => import(connectionString, cancellationToken);

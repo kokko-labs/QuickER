@@ -131,12 +131,12 @@ public class IdentifierLimitEntryTests
             [],
             diagram.Entities,
             diagram.Relationships,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             []
         );
         var plan = new SyncPlanner().BuildPlan(
             diff.Items,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             new SyncPlanContext()
         );
 
@@ -146,7 +146,7 @@ public class IdentifierLimitEntryTests
     /// <summary>種類の場所に試す名前を置いた図（親 p・子 c・外部キー 1 本・一意制約 1 つ）と、その名前</summary>
     private static (ErDiagram Diagram, string Name) Build(IDatabaseProvider provider, Kind kind)
     {
-        var limit = provider.SyncCapabilities.IdentifierLengthLimit;
+        var limit = provider.GetSyncCapabilities(null).IdentifierLengthLimit;
         var over = new string('a', (limit.IsUnlimited ? 128 : limit.Max) + 1);
         var name = kind switch
         {

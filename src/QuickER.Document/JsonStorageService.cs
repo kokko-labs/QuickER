@@ -221,9 +221,12 @@ public static class JsonStorageService
         JsonSerializer.Serialize(queries, Options);
 
     /// <summary>保存文書を図ファイルの正準形（<see cref="Options"/>）で JSON 文字列へ直列化する</summary>
-    /// <remarks><see cref="SaveAtomic"/>・<see cref="SaveNew"/>・<see cref="ToJson"/> で出力を完全に一致させるための共有ヘルパ。</remarks>
+    /// <remarks>
+    /// <see cref="SaveAtomic"/>・<see cref="SaveNew"/>・<see cref="ToJson"/> で出力を完全に一致させるための共有ヘルパ。
+    /// 書くバージョンもここだけで決める（<see cref="DiagramDocument.WithWrittenVersion"/>）。
+    /// </remarks>
     private static string Serialize(DiagramDocument document) =>
-        JsonSerializer.Serialize(document, Options);
+        JsonSerializer.Serialize(document.WithWrittenVersion(), Options);
 
     /// <summary>ファイルから保存文書を読み込み、非 null 契約を満たすよう正規化して返す</summary>
     /// <remarks>

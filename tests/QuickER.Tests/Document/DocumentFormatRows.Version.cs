@@ -1,5 +1,8 @@
+using System.Text.Json.Nodes;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Documents;
+using QuickER.Model;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Document;
@@ -54,9 +57,15 @@ internal static partial class DocumentFormatRows
                 false
             ),
             VersionProbeRow(
-                "versionprobe-future-number-is-newer",
+                "versionprobe-table-schema-version-is-not-newer",
                 "Version が 2",
                 "{\"Version\":2}",
+                false
+            ),
+            VersionProbeRow(
+                "versionprobe-future-number-is-newer",
+                "Version が 3",
+                "{\"Version\":3}",
                 true
             ),
             VersionProbeRow(
@@ -89,7 +98,122 @@ internal static partial class DocumentFormatRows
                 "{\"Version\":[1]}",
                 true
             ),
+            // 書くバージョン × 図のスキーマの名前。キーは値があるときだけ書く
+            WrittenVersionRow("none-from-1", "値の無い図", 1, null, 1),
+            WrittenVersionRow("none-from-2", "値を空へ戻した図（読んだときは 2）", 2, null, 1),
+            WrittenVersionRow("value-from-1", "値を入れた図（読んだときは 1）", 1, "sales", 2),
+            WrittenVersionRow("value-from-2", "値のある図", 2, "sales", 2),
+            WrittenVersionRow(
+                "default-name",
+                "既定のスキーマの名前を書いた図（空とは別の値）",
+                1,
+                "dbo",
+                2
+            ),
+            WrittenVersionRow("none-from-3", "値の無い、この版より新しい図", 3, null, 3),
+            WrittenVersionRow("value-from-3", "値のある、この版より新しい図", 3, "sales", 3),
+            Row(
+                "saveatomic-written-version-with-unsupported-dbms",
+                "図のスキーマの名前は、名前を持たない DBMS へ切り替えた図でも残り、2 で書く",
+                new FormatCase
+                {
+                    Stage = FormatStage.SaveAtomic,
+                    Result = FormatResult.Written,
+                    Document = () => SchemaDocument(1, "sales", DialectNames.MySql),
+                    Expect = o => AssertWritten(o.FileText!, 2, "sales"),
+                }
+            ),
+            Row(
+                "savenew-written-version-with-table-schema",
+                "SaveNew も、図のスキーマの名前を持つ図を 2 で書く",
+                new FormatCase
+                {
+                    Stage = FormatStage.SaveNew,
+                    Result = FormatResult.Written,
+                    Document = () => SchemaDocument(1, "sales"),
+                    Expect = o => AssertWritten(o.FileText!, 2, "sales"),
+                }
+            ),
+            // 手で書いた JSON。値はそろえて読み、知らない版の値は 2 でなくても読む
+            .. new (string Id, string Json, string? Stored)[]
+            {
+                ("absent", "", null),
+                ("null", ", \"TableSchema\": null", null),
+                ("empty", ", \"TableSchema\": \"\"", null),
+                ("blank", ", \"TableSchema\": \"  \"", null),
+                ("padded", ", \"TableSchema\": \" sales \"", "sales"),
+                ("value", ", \"TableSchema\": \"sales\"", "sales"),
+            }.Select(item =>
+                Row(
+                    $"load-table-schema-{item.Id}-in-version-1",
+                    $"版 1 の JSON の図のスキーマの名前（{item.Id}）は、そろえて読み、書き戻すと版が値に合う",
+                    new FormatCase
+                    {
+                        Stage = FormatStage.Load,
+                        Result = FormatResult.Loaded,
+                        Json =
+                            "{\"Version\":1,\"Schema\":{\"Entities\":[],\"Relationships\":[]"
+                            + item.Json
+                            + "}}",
+                        Expect = o =>
+                        {
+                            o.Loaded!.Schema.TableSchema.Should().Be(item.Stored);
+                            AssertWritten(
+                                JsonStorageService.ToJson(o.Loaded!),
+                                item.Stored is null ? 1 : 2,
+                                item.Stored
+                            );
+                        },
+                    }
+                )
+            ),
         ];
+
+    /// <summary>書くバージョンの 1 行（保存は渡された文書のバージョンを変えない）</summary>
+    private static ScenarioRow<FormatCase> WrittenVersionRow(
+        string id,
+        string shape,
+        int version,
+        string? tableSchema,
+        int expected
+    ) =>
+        Row(
+            $"saveatomic-written-version-{id}",
+            $"SaveAtomic: 書くバージョンは図のスキーマの名前で決まり、新しい版の番号は下げない（{shape}）",
+            new FormatCase
+            {
+                Stage = FormatStage.SaveAtomic,
+                Result = FormatResult.Written,
+                Document = () => SchemaDocument(version, tableSchema),
+                Expect = o =>
+                {
+                    AssertWritten(o.FileText!, expected, tableSchema);
+                    o.Written!.Version.Should().Be(version, "保存は渡された文書を変えない");
+                },
+            }
+        );
+
+    /// <summary>図のスキーマの名前だけを持つ文書</summary>
+    private static DiagramDocument SchemaDocument(
+        int version,
+        string? tableSchema,
+        string dbms = DialectNames.SqlServer
+    ) =>
+        new()
+        {
+            Version = version,
+            Schema = new ErDiagram { TargetDbms = dbms, TableSchema = tableSchema },
+        };
+
+    /// <summary>書いた JSON のバージョンと、図のスキーマの名前（無ければキーごと無い）を確かめる</summary>
+    private static void AssertWritten(string json, int version, string? tableSchema)
+    {
+        var root = JsonNode.Parse(json)!.AsObject();
+        root["Version"]!.GetValue<int>().Should().Be(version);
+        var schema = root["Schema"]!.AsObject();
+        schema.ContainsKey("TableSchema").Should().Be(tableSchema is not null);
+        schema["TableSchema"]?.GetValue<string>().Should().Be(tableSchema);
+    }
 
     /// <summary>版の判定の 1 行（content が null ならファイルを置かない）</summary>
     private static ScenarioRow<FormatCase> VersionProbeRow(

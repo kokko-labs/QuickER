@@ -161,7 +161,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var table = result.Entities.Single(e => e.TableName == "types_all");
         var catalog = new PostgreSqlTypeCatalog();
@@ -214,7 +214,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         foreach (var column in result.Entities.Single(e => e.TableName == "types_all").Columns)
         {
@@ -262,7 +262,11 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
                 await setRole.ExecuteNonQueryAsync(Ct);
             }
 
-            var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             var table = result.Entities.Single(e => e.TableName == "secret");
             table
@@ -301,7 +305,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // 旧実装は relkind = 'r' で絞っていたため、親（'p'）が丸ごと落ちて図が空になっていた
         result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("sales");
@@ -345,7 +349,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result
             .Entities.Single()
@@ -386,7 +390,11 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         try
         {
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("po");
             result.Relationships.Should().BeEmpty("親テーブルが図に無いためリレーションは作れない");
@@ -434,7 +442,11 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         try
         {
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result
                 .Warnings.Where(w => w.Kind == SchemaImportWarningKind.ForeignKeyOutsideScope)
@@ -468,7 +480,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // relname 昇順で先に来た "Dup" を採り、後着の dup は捨てる
         var entity = result.Entities.Should().ContainSingle().Subject;
@@ -505,7 +517,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // 宣言順（attnum）で先に来た "Dup" を採り、後着の dup は捨てる
         var entity = result.Entities.Should().ContainSingle().Subject;
@@ -544,7 +556,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         CollidedColumnImportAssertions.ShouldNotMoveConstraintsOfDroppedColumns(
             result,
@@ -580,7 +592,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // 取込自体は成功する（型を直せば使える図なので、取り込めないことにするほうが損失が大きい）
         var column = result
@@ -628,7 +640,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var entity = result.Entities.Should().ContainSingle().Subject;
         entity.Columns.Where(c => c.IsComputed).Select(c => c.Name).Should().Equal("total");
@@ -660,7 +672,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         await fixture.ExecuteAsync("CREATE TABLE empty_table ();", Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var warning = result.Warnings.Should().ContainSingle().Subject;
         warning.Kind.Should().Be(SchemaImportWarningKind.TableColumnsUnavailable);
@@ -695,7 +707,11 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
             );
 
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("base", "sales");
             result
@@ -742,7 +758,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result
             .Relationships.Should()
@@ -790,7 +806,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result
             .Warnings.Where(w => w.Kind != SchemaImportWarningKind.ComputedColumnExpressionLost)
@@ -853,7 +869,7 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
             Ct
         );
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("pad_parent", "pad_child");
         result.Relationships.Should().ContainSingle().Which.ConstraintName.Should().Be("fk_pad");
@@ -905,8 +921,180 @@ public sealed class PostgreSqlImportFidelityIntegrationTests(PostgreSqlContainer
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         DottedTableNameImportAssertions.ShouldExcludeDottedTable(result, "");
     }
+
+    /// <summary>図のスキーマの名前を渡した取込の行（既定のスキーマは <c>public</c>）</summary>
+    public static TheoryData<TableSchemaImportRow> TableSchemaRows() =>
+        [
+            new TableSchemaImportRow("none", true, ["sales"], null, ["t"]),
+            new TableSchemaImportRow("own-schema", true, ["sales", "hr"], "sales", ["t"]),
+            new TableSchemaImportRow("other-case", true, ["sales"], "Sales", null),
+            new TableSchemaImportRow("both-cases", true, ["sales", "Sales"], "Sales", ["t"]),
+            new TableSchemaImportRow("explicit-default", true, ["sales"], "public", ["t"]),
+            new TableSchemaImportRow("needs-quoting", true, ["a\"b'c"], "a\"b'c", ["t"]),
+            new TableSchemaImportRow("missing", true, ["sales"], "missing", null),
+            new TableSchemaImportRow("system-pg-catalog", true, [], "pg_catalog", null),
+            new TableSchemaImportRow(
+                "system-information-schema",
+                true,
+                [],
+                "information_schema",
+                null
+            ),
+        ];
+
+    [Theory(
+        DisplayName = "[Integration] PG: 図のスキーマの表だけを修飾なしで取り込む。無いスキーマは名指しして止まる"
+    )]
+    [MemberData(nameof(TableSchemaRows))]
+    public async Task Import_TableSchema_DecidesImportedTables(TableSchemaImportRow row)
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+        await fixture.ResetSchemaAsync(Ct);
+
+        try
+        {
+            await fixture.ExecuteAsync("CREATE TABLE public.t (in_public integer);", Ct);
+
+            for (var i = 0; i < row.Schemas.Length; i++)
+            {
+                var quoted = Quote(row.Schemas[i]);
+                await fixture.ExecuteAsync(
+                    $"DROP SCHEMA IF EXISTS {quoted} CASCADE; CREATE SCHEMA {quoted}; "
+                        + $"CREATE TABLE {quoted}.t (in_{i} integer);",
+                    Ct
+                );
+            }
+
+            await using var conn = await fixture.OpenConnectionAsync(Ct);
+            await TableSchemaImportAssertions.ShouldMatchAsync(
+                row,
+                async tableSchema =>
+                {
+                    var result = await new PostgreSqlSchemaImporter().ImportAsync(
+                        conn,
+                        tableSchema,
+                        Ct
+                    );
+                    var index = Array.IndexOf(row.Schemas, tableSchema);
+                    result
+                        .Entities.Single()
+                        .Columns.Single()
+                        .Name.Should()
+                        .Be(index < 0 ? "in_public" : $"in_{index}", "同じ名前の別の表でないこと");
+                    return result;
+                }
+            );
+        }
+        finally
+        {
+            foreach (var schema in row.Schemas)
+            {
+                await fixture.ExecuteAsync(
+                    $"DROP SCHEMA IF EXISTS {Quote(schema)} CASCADE;",
+                    CancellationToken.None
+                );
+            }
+        }
+    }
+
+    [Fact(
+        DisplayName = "[Integration] PG: 図のスキーマの表の取込は、同じ表を public に置いて指定なしで取り込んだ結果と同じで、public の同じ名前の表が混ざらない"
+    )]
+    public async Task Import_TableSchema_ReadsTheSameAsDefaultSchema()
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+
+        const string dropSchemas =
+            "DROP SCHEMA IF EXISTS sales CASCADE; DROP SCHEMA IF EXISTS hr CASCADE;";
+
+        try
+        {
+            await fixture.ResetSchemaAsync(Ct);
+            await fixture.ExecuteAsync(dropSchemas, Ct);
+            await fixture.ExecuteAsync(AllKindsSql("public"), Ct);
+            var expected = await DescribeAsync(tableSchema: null);
+            expected.Should().Contain(line => line.StartsWith("warning ForeignKeyOutsideScope"));
+            expected.Should().Contain(line => line.StartsWith("objects child"));
+
+            await fixture.ResetSchemaAsync(Ct);
+            await fixture.ExecuteAsync(dropSchemas + " CREATE SCHEMA sales;", Ct);
+            await fixture.ExecuteAsync(AllKindsSql("sales"), Ct);
+            await fixture.ExecuteAsync(
+                """
+                CREATE TABLE public.parent (
+                    id integer CONSTRAINT pk_parent PRIMARY KEY,
+                    code integer NOT NULL CONSTRAINT uq_parent UNIQUE,
+                    decoy integer NOT NULL DEFAULT 1
+                );
+                CREATE TABLE public.child (
+                    a integer NOT NULL,
+                    b integer CONSTRAINT pk_child PRIMARY KEY,
+                    parent_id integer NOT NULL CONSTRAINT fk_child REFERENCES public.parent (code)
+                );
+                CREATE INDEX ix_child ON public.child (a);
+                COMMENT ON TABLE public.parent IS 'decoy';
+                COMMENT ON COLUMN public.child.a IS 'decoy';
+                """,
+                Ct
+            );
+
+            (await DescribeAsync("sales")).Should().Equal(expected);
+        }
+        finally
+        {
+            await fixture.ExecuteAsync(dropSchemas, CancellationToken.None);
+        }
+
+        async Task<IReadOnlyList<string>> DescribeAsync(string? tableSchema)
+        {
+            await using var conn = await fixture.OpenConnectionAsync(Ct);
+            return TableSchemaImportAssertions.Describe(
+                await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema, Ct)
+            );
+        }
+    }
+
+    /// <summary>取込が読む種類の物を 1 つずつスキーマ <paramref name="schema"/> に作る文（範囲の外の表はスキーマ hr）</summary>
+    private static string AllKindsSql(string schema) =>
+        $"""
+            CREATE SCHEMA hr;
+            CREATE TABLE hr.outside (id integer PRIMARY KEY);
+            CREATE TABLE {schema}.parent (
+                id integer CONSTRAINT pk_parent PRIMARY KEY,
+                code varchar(20) NOT NULL CONSTRAINT uq_parent UNIQUE,
+                qty integer NOT NULL DEFAULT 0 CONSTRAINT ck_qty CHECK (qty >= 0),
+                twice integer GENERATED ALWAYS AS (qty * 2) STORED
+            );
+            CREATE TABLE {schema}.child (
+                a integer NOT NULL,
+                b integer NOT NULL,
+                parent_id integer NOT NULL
+                    CONSTRAINT fk_child REFERENCES {schema}.parent (id) ON DELETE CASCADE,
+                outside_id integer CONSTRAINT fk_outside REFERENCES hr.outside (id),
+                seq integer GENERATED ALWAYS AS IDENTITY,
+                CONSTRAINT pk_child PRIMARY KEY (b, a)
+            );
+            CREATE TABLE hr.outside_child (
+                id integer PRIMARY KEY,
+                parent_id integer CONSTRAINT fk_from_outside REFERENCES {schema}.parent (id)
+            );
+            CREATE INDEX ix_child ON {schema}.child (parent_id) WHERE a > 0;
+            CREATE TABLE {schema}.ranged (id integer, d integer) PARTITION BY RANGE (d);
+            CREATE TABLE {schema}.ranged_1 PARTITION OF {schema}.ranged FOR VALUES FROM (0) TO (10);
+            CREATE TABLE {schema}."dot.ted" (id integer PRIMARY KEY);
+            CREATE MATERIALIZED VIEW {schema}.parent_ids AS SELECT id FROM {schema}.parent;
+            CREATE FUNCTION {schema}.touch() RETURNS trigger LANGUAGE plpgsql
+                AS 'BEGIN RETURN NEW; END';
+            CREATE TRIGGER tr_child BEFORE INSERT ON {schema}.child
+                FOR EACH ROW EXECUTE FUNCTION {schema}.touch();
+            COMMENT ON TABLE {schema}.parent IS 'parent table';
+            COMMENT ON COLUMN {schema}.child.a IS 'child column';
+            """;
+
+    private static string Quote(string name) =>
+        $"\"{name.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 }

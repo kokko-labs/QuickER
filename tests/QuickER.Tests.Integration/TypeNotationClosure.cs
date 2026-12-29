@@ -140,7 +140,7 @@ internal static class TypeNotationClosure
         CancellationToken ct
     )
     {
-        var capabilities = provider.SyncCapabilities;
+        var capabilities = provider.GetSyncCapabilities(null);
         var target = new List<Entity>();
         var declaredByTable = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -174,7 +174,12 @@ internal static class TypeNotationClosure
 
         // ---------- 図に書いた表記のまま同期でテーブルを作る ----------
         var connectionString = provider.BuildConnectionString(settings);
-        var live = await provider.SchemaImporter.ImportAsync(connectionString, 60, ct);
+        var live = await provider.SchemaImporter.ImportAsync(
+            connectionString,
+            tableSchema: null,
+            60,
+            ct
+        );
         var create = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
@@ -213,7 +218,12 @@ internal static class TypeNotationClosure
             .BeTrue($"型ごとのテーブルの作成に失敗: {result.Error}{Environment.NewLine}{script}");
 
         // ---------- 取り込み直して、正規化した図の表記と取込の表記を突き合わせる ----------
-        var reimported = await provider.SchemaImporter.ImportAsync(connectionString, 60, ct);
+        var reimported = await provider.SchemaImporter.ImportAsync(
+            connectionString,
+            tableSchema: null,
+            60,
+            ct
+        );
         var mismatches = new List<string>();
 
         foreach (var (tableName, declared) in declaredByTable)

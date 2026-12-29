@@ -34,9 +34,10 @@ internal static partial class UndoOperationRows
             .Commands(typeof(ChangeTargetDbmsCommand))
             .Check(
                 UndoStage.Operated,
-                "方言が SQLite になり、行バージョン列の型が変わり、確認は 1 回だけ出る",
+                "方言が SQLite になり、行バージョン列の型が変わり、確認は 1 回だけ出る。図のスキーマの名前は、使わない方言でも残る",
                 vm =>
                 {
+                    vm.TableSchema.Should().Be("sales");
                     vm.CurrentProvider.Name.Should().Be(DialectNames.Sqlite);
                     ColumnNamed(vm, "T", "RowVer").DataType.Should().NotBe("rowversion");
                     Recall<StubDialogService>(vm, "dialogs")
@@ -49,6 +50,7 @@ internal static partial class UndoOperationRows
                 "方言と行バージョン列の型が戻る",
                 vm =>
                 {
+                    vm.TableSchema.Should().Be("sales");
                     vm.CurrentProvider.Name.Should().Be(DialectNames.SqlServer);
                     ColumnNamed(vm, "T", "RowVer").DataType.Should().Be("rowversion");
                 }
@@ -176,6 +178,7 @@ internal static partial class UndoOperationRows
             new ErDiagram
             {
                 TargetDbms = DialectNames.SqlServer,
+                TableSchema = "sales",
                 Entities =
                 {
                     new Entity

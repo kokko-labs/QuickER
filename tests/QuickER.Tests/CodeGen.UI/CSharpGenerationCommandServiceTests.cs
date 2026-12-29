@@ -173,6 +173,37 @@ public class CSharpGenerationCommandServiceTests
         }
     }
 
+    /// <summary>図がスキーマの名前を持つときは、理由をエラーで知らせ、出力フォルダにファイルを 1 つも書かない</summary>
+    [Fact(DisplayName = "スキーマの名前を持つ図は、エラーで知らせてファイルを書かない")]
+    public void Run_TableSchema_ShowsErrorAndWritesNothing()
+    {
+        using var output = new TempOutputDirectory();
+        var dialogs = new StubDialogService();
+        var diagram = DiagramWithEntity();
+        diagram.TableSchema = "sales";
+        var host = new StubErDiagramHost
+        {
+            DiagramToReturn = diagram,
+            ProvidersToReturn = SqlServerRegistry(),
+        };
+        var presenter = new FakeCSharpPresenter(
+            new CSharpGenerationDialogResult(
+                new CodeGenerationOptions { RootNamespace = "Sample.Domain" },
+                output.Path
+            )
+        );
+
+        new CSharpGenerationCommandService(host, dialogs, presenter).Run();
+
+        dialogs
+            .ErrorDetailsMessages.Should()
+            .ContainSingle()
+            .Which.Details.Should()
+            .Contain("sales");
+        dialogs.InformationDetailsMessages.Should().BeEmpty();
+        Directory.GetFileSystemEntries(output.Path).Should().BeEmpty();
+    }
+
     /// <summary>生成エラー時は、導入文（message）と診断一覧（details）を分けてエラー詳細ダイアログで提示する</summary>
     [Fact(DisplayName = "生成エラーは ShowErrorDetails（message=導入文・details に診断）")]
     public void Run_Error_ShowsErrorDetails()

@@ -18,6 +18,7 @@ internal static partial class SourceRuleProbes
             .. Claims(),
             .. SqliteRowNumber(),
             .. DatabaseObjectBoundary(),
+            .. TableSchemas(),
         ]
     );
 

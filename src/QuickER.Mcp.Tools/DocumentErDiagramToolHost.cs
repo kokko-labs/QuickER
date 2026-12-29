@@ -298,7 +298,6 @@ public static partial class DocumentErDiagramToolHost
         // Layout=null によりスキーマのみ文書となり、GUI で開くと全体自動整列される
         var document = new DiagramDocument
         {
-            Version = DiagramDocument.CurrentVersion,
             Schema = new ErDiagram { TargetDbms = dbms },
             Layout = null,
         };

@@ -290,9 +290,12 @@ internal static class SyncPlanExpectationCapabilities
     public static bool IsDialect(string key) => Providers.ContainsKey(key);
 
     /// <summary>鍵の能力の宣言</summary>
-    public static SyncDialectCapabilities Get(string key) =>
-        Providers.TryGetValue(key, out var provider) ? provider.SyncCapabilities
-        : Synthetic.TryGetValue(key, out var capabilities) ? capabilities
+    /// <param name="key">能力の鍵</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ null）</param>
+    public static SyncDialectCapabilities Get(string key, string? tableSchema = null) =>
+        Providers.TryGetValue(key, out var provider) ? provider.GetSyncCapabilities(tableSchema)
+        : Synthetic.TryGetValue(key, out var capabilities)
+            ? capabilities.ForTableSchema(tableSchema)
         : throw new KeyNotFoundException($"能力の鍵 {key} が無い");
 
     /// <summary>実方言のプロバイダ</summary>

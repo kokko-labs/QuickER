@@ -18,7 +18,9 @@ public class SqlServerSyncScriptBuilderTests
 {
     /// <summary>差分項目からプランナー経由で同期スクリプトを生成する</summary>
     private static string BuildScript(ISyncScriptBuilder builder, params SchemaDiffItem[] items) =>
-        builder.Build(new SyncPlanner().BuildPlan(items, new SqlServerProvider().SyncCapabilities));
+        builder.Build(
+            new SyncPlanner().BuildPlan(items, new SqlServerProvider().GetSyncCapabilities(null))
+        );
 
     /// <summary>AddTable が文の区切りの GO を出すことを検証する（実行器はこの行でバッチを分ける）</summary>
     [Fact(DisplayName = "AddTable は CREATE TABLE と PK を含む")]

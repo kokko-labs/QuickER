@@ -933,6 +933,14 @@ public class ConstraintNamesTests
             ),
             // 構成列を解決できない制約は名前を決めない（DDL が出さない）
             new UniqueNameRow("unresolvable", [("t", [(null, [])])], null, 0, [null]),
+            // 構成列の無い制約は、図の名前があっても DDL の名前を決めない（名前を使っている制約の一覧には、図の名前で入る）
+            new UniqueNameRow(
+                "named-without-columns",
+                [("t", [("UQ_named", [])])],
+                null,
+                0,
+                [null]
+            ),
             // 上限のある方言では、縮めた合成名がほかの名前とぶつかれば、番号つきの名前も上限に収める
             new UniqueNameRow(
                 "limit",
@@ -1014,6 +1022,26 @@ public class ConstraintNamesTests
                 .Should()
                 .Equal(constraint.Id);
         }
+
+        // 図に名前のある一意制約は、DDL の名前が決まらなくても、その名前・Id・持つ表の名前で 1 件ずつ入る
+        holders
+            .Where(holder => holder.Kind == ConstraintNameHolderKind.Unique)
+            .Where(holder =>
+                constraints.Any(c => c.Id == holder.ElementId && !string.IsNullOrWhiteSpace(c.Name))
+            )
+            .Should()
+            .Equal(
+                entities.SelectMany(entity =>
+                    entity
+                        .UniqueConstraints.Where(c => !string.IsNullOrWhiteSpace(c.Name))
+                        .Select(c => new ConstraintNameHolder(
+                            c.Name!,
+                            ConstraintNameHolderKind.Unique,
+                            c.Id,
+                            entity.TableName
+                        ))
+                )
+            );
     }
 
     [Fact(DisplayName = "外部キーの名前の解決は、図全体で決めた一意制約の名前を避ける")]

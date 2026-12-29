@@ -169,7 +169,7 @@ public sealed class OracleMultilineCommentIntegrationTests(OracleContainerFixtur
             },
         };
         var script = new OracleSyncScriptBuilder().Build(
-            new SyncPlanner().BuildPlan(items, new OracleProvider().SyncCapabilities)
+            new SyncPlanner().BuildPlan(items, new OracleProvider().GetSyncCapabilities(null))
         );
         var result = await new OracleSchemaSyncExecutor().ExecuteAsync(
             fixture.ToDbConnectionSettings(),

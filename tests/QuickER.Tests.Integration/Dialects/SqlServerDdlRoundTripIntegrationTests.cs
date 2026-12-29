@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider.SqlServer;
 using QuickER.Tests.Integration;
@@ -146,7 +147,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
 
         // ---------- 取込 ----------
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // ---------- 検証: テーブル ----------
         result
@@ -241,7 +242,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
         await fixture.ExecuteAsync(ddl, Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("Customer");
     }
@@ -298,7 +299,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
         await fixture.ApplyDdlAsync(diagram, Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var imported = result.Entities.Single(e => e.TableName == "inventory");
         var columnNamesById = imported.Columns.ToDictionary(c => c.Id, c => c.Name);
@@ -383,7 +384,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
         await fixture.ApplyDdlAsync(diagram, Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new SqlServerSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
         var importedParent = result.Entities.Single(e => e.TableName == "composite_parent");
         var importedChild = result.Entities.Single(e => e.TableName == "composite_child");
         var parentColumnNames = importedParent.Columns.ToDictionary(c => c.Id, c => c.Name);
@@ -472,7 +473,11 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
 
         await using (var conn = await fixture.OpenConnectionAsync(Ct))
         {
-            var imported = await new SqlServerSchemaImporter().ImportAsync(conn, Ct);
+            var imported = await new SqlServerSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
             firstEntities = imported.Entities.ToList();
             firstRelationships = imported.Relationships.ToList();
         }
@@ -509,7 +514,7 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
         await fixture.ExecuteAsync(regenerated, Ct);
 
         await using var reconn = await fixture.OpenConnectionAsync(Ct);
-        var second = await new SqlServerSchemaImporter().ImportAsync(reconn, Ct);
+        var second = await new SqlServerSchemaImporter().ImportAsync(reconn, tableSchema: null, Ct);
 
         SchemaReapplyAssertions.ShouldRoundTrip(
             firstEntities,
@@ -517,5 +522,64 @@ public sealed class SqlServerDdlRoundTripIntegrationTests(SqlServerContainerFixt
             second.Entities,
             second.Relationships
         );
+    }
+
+    /// <summary>図のスキーマの名前を持つ図の DDL を、既定のスキーマに同じ名前の表がある DB へ流して取り込む</summary>
+    [Theory(
+        DisplayName = "[Integration] A: 図のスキーマの名前を持つ図の DDL は、そのスキーマに作り、既定のスキーマの同じ名前の表に触らない"
+    )]
+    [MemberData(
+        nameof(TableSchemaDdlRoundTrip.TableSchemas),
+        MemberType = typeof(TableSchemaDdlRoundTrip)
+    )]
+    public async Task TableSchema_RoundTrips(string tableSchema)
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+        await fixture.ResetSchemaAsync(Ct);
+        var quoted = SqlIdentifier.BracketSimple(tableSchema);
+
+        try
+        {
+            foreach (
+                var statement in new[]
+                {
+                    "CREATE TABLE p (z int);",
+                    "CREATE TABLE c (z int);",
+                    $"CREATE SCHEMA {quoted};",
+                }
+            )
+            {
+                await fixture.ExecuteAsync(statement, Ct);
+            }
+
+            await fixture.ExecuteAsync(
+                new SqlServerDdlGenerator().Build(
+                    TableSchemaDdlRoundTrip.Diagram(DialectNames.SqlServer, tableSchema)
+                ),
+                Ct
+            );
+
+            await using var conn = await fixture.OpenConnectionAsync(Ct);
+            var importer = new SqlServerSchemaImporter();
+            TableSchemaDdlRoundTrip.ShouldRoundTrip(
+                DialectNames.SqlServer,
+                await importer.ImportAsync(conn, tableSchema, Ct),
+                await importer.ImportAsync(conn, tableSchema: null, Ct)
+            );
+        }
+        finally
+        {
+            foreach (
+                var statement in new[]
+                {
+                    $"DROP TABLE IF EXISTS {quoted}.c;",
+                    $"DROP TABLE IF EXISTS {quoted}.p;",
+                    $"DROP SCHEMA IF EXISTS {quoted};",
+                }
+            )
+            {
+                await fixture.ExecuteAsync(statement, CancellationToken.None);
+            }
+        }
     }
 }

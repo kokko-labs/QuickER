@@ -15,6 +15,24 @@ public class ErDiagram
     /// </remarks>
     public string TargetDbms { get; set; } = DialectNames.SqlServer;
 
+    /// <summary>スキーマを書いていないテーブルが属するスキーマの名前（指定が無ければ <c>null</c>）</summary>
+    /// <remarks>
+    /// <para>
+    /// <c>null</c> は方言の既定のスキーマ（<see cref="DefaultTableSchemas"/>）を表す。既定のスキーマの名前を持たない方言（MySQL・Oracle・SQLite）は、
+    /// 値があっても使わない（対象 DBMS を切り替えても値は残る）。<c>sales.Order</c> のように名前にスキーマを書いたテーブルには効かない。
+    /// </para>
+    /// <para>
+    /// 前後の空白を除き、空と空白だけは <c>null</c> にそろえる。ファイルの読込もほかの入口もここを通るので、使う側はそろえ直さない。
+    /// </para>
+    /// </remarks>
+    public string? TableSchema
+    {
+        get => _tableSchema;
+        set => _tableSchema = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    }
+
+    private string? _tableSchema;
+
     /// <summary>ER 図に含まれる全エンティティ</summary>
     public List<Entity> Entities { get; set; } = new();
 

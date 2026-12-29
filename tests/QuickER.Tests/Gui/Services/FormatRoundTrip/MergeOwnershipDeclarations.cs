@@ -65,6 +65,12 @@ internal static class MergeOwnershipDeclarations
         ),
         new(
             typeof(ErDiagram),
+            nameof(ErDiagram.TableSchema),
+            MergeOwner.Derived,
+            "取り直しで読むスキーマを決める図の値で、入口が同じ値を取り込んだ図へ書く（マージは値を受け取らない。行 import-passes-table-schema-to-import-and-diagram）"
+        ),
+        new(
+            typeof(ErDiagram),
             nameof(ErDiagram.Entities),
             MergeOwner.Database,
             "表の有無は DB が決める（同じ DB の表を指す 2 つの名前の片方は DroppedDuplicateTables が名指しする）"

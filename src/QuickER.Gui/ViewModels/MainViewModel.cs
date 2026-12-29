@@ -130,6 +130,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// </remarks>
     public List<QueryDefinition> Queries { get; private set; } = new();
 
+    /// <summary>図のスキーマの名前（<see cref="ErDiagram.TableSchema"/>。指定が無ければ <c>null</c>）</summary>
+    /// <remarks>
+    /// 図の値なので、ファイルを開く・再読込・復元と機能モジュールの置き換えで入れ替わり、新規の図で消える。DBML・Mermaid の取込と対象 DBMS の
+    /// 切り替えでは残る。落とすと、欄に値のある図を開いて保存しただけで、別のスキーマの表を指す図になる。
+    /// </remarks>
+    public string? TableSchema
+    {
+        get => _tableSchema;
+        private set => SetProperty(ref _tableSchema, value);
+    }
+
+    /// <summary><see cref="TableSchema"/> の値</summary>
+    private string? _tableSchema;
+
     /// <summary>主選択エンティティ（未選択時は null）</summary>
     /// <remarks>
     /// 選択の正はエンティティごとの <see cref="EntityViewModel.IsSelected"/> フラグであり、
@@ -828,6 +842,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         databaseObjects ??= CurrentDatabaseObjects();
         SetCurrentProviderFromDbms(diagram.TargetDbms);
+        TableSchema = diagram.TableSchema;
 
         // 新図のエンティティ Id と現在図の Id の積集合＝マージで現在図へ寄った一致エンティティ
         var currentIds = Entities.Select(entity => entity.Id).ToHashSet();
@@ -985,6 +1000,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         ReplaceDiagram(Array.Empty<Entity>(), Array.Empty<Relationship>(), clearUndoHistory: true);
+        TableSchema = null;
 
         // 新規図はどのファイルにも紐付かないため、現在パス・内容ハッシュをクリアし、
         // 空の新規文書としてクリーン状態にする（ウィンドウタイトルは既定の QuickER へ戻る）

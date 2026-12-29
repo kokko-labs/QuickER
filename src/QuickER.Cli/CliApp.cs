@@ -465,6 +465,8 @@ public static class CliApp
             imported = await provider
                 .SchemaImporter.ImportAsync(
                     connectionString,
+                    // 図を作る前なので、図のスキーマの名前がまだ無い
+                    tableSchema: null,
                     commandTimeoutSeconds,
                     cancellationToken
                 )

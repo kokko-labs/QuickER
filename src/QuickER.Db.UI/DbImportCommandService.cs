@@ -1,4 +1,5 @@
 using QuickER.Db.UI.Resources;
+using QuickER.Dialects;
 using QuickER.Extensibility;
 using QuickER.Gui.Abstractions;
 using QuickER.Model;
@@ -60,13 +61,18 @@ public sealed class DbImportCommandService
 
         // 取込が最後まで成功したときだけ非 null になる（確認キャンセル・例外では null のまま）
         IReadOnlyList<SchemaImportWarning>? completedWarnings = null;
+        // 完了の知らせに添える、読んだスキーマ（図がスキーマの名前を持たないか、方言が使わなければ null のまま）
+        string? completedSchema = null;
 
         try
         {
             var connectionString = picked.Provider.BuildConnectionString(picked.Settings);
+            // 読むスキーマは、図のスキーマの名前で決まる（取り込んだ図も同じ名前を持つ）
+            var tableSchema = _host.GetDiagram().TableSchema;
             var result = await picked
                 .Provider.SchemaImporter.ImportAsync(
                     connectionString,
+                    tableSchema,
                     picked.Settings.CommandTimeoutSeconds
                 )
                 .ConfigureAwait(true);
@@ -76,12 +82,25 @@ public sealed class DbImportCommandService
             // 署名比較は「マージ後」に行う（新規 Guid のままだとリレーションのある図で署名が常に不一致になるため）。
             var revision = _host.DiagramRevision;
             var current = _host.GetDiagram();
+
+            // DB を読んでいる間に図のスキーマの名前が変わっていたら（外部変更の自動再読込など）、前のスキーマから読んだ結果を当てずに
+            // 取りやめる（当てると、図のスキーマの名前と中身の表が食い違う）
+            if (!string.Equals(current.TableSchema, tableSchema, StringComparison.Ordinal))
+            {
+                _dialogs.ShowInformation(
+                    Strings.Db_ImportTableSchemaChanged,
+                    Strings.Common_Confirm
+                );
+
+                return;
+            }
+
             var merged = DiagramMergeReconciler.Reconcile(
                 current,
                 result.Entities,
                 result.Relationships,
                 preserveExistingMemo: true,
-                picked.Provider.SyncCapabilities
+                picked.Provider.GetSyncCapabilities(tableSchema)
             );
 
             // 構造差分がある場合のみ置換確認を行う（壊れクエリがあれば削除対象名を確認メッセージへ付加する）
@@ -110,6 +129,7 @@ public sealed class DbImportCommandService
                 Entities = merged.Entities.ToList(),
                 Relationships = merged.Relationships.ToList(),
                 TargetDbms = picked.Provider.Name,
+                TableSchema = tableSchema,
                 Queries = merged.SurvivingQueries.ToList(),
             };
             // マージが取り込んだ表の Id を図の側へ書き換えた後に、Id で引く形へ直す
@@ -118,10 +138,12 @@ public sealed class DbImportCommandService
                 SchemaDatabaseObjects.ForImportedTables(
                     result.DatabaseObjects,
                     picked.Provider.Name,
+                    tableSchema,
                     DateTimeOffset.UtcNow
                 )
             );
             completedWarnings = result.Warnings;
+            completedSchema = DefaultTableSchemas.Resolve(picked.Provider.Name, tableSchema);
         }
         catch (Exception ex)
         {
@@ -138,7 +160,7 @@ public sealed class DbImportCommandService
         // 「取込に失敗しました」へ化けるのを防ぐため＝取込は既に成功している
         if (completedWarnings is not null)
         {
-            NotifyImportCompleted(completedWarnings);
+            NotifyImportCompleted(completedWarnings, completedSchema);
         }
     }
 
@@ -213,11 +235,22 @@ public sealed class DbImportCommandService
     /// 単文の完了は <c>ShowInformation</c>、内訳・警告を添えるときは <c>ShowInformationDetails</c>
     /// （<see cref="IDialogService"/> の XmlDoc が正本の規則）。警告ゼロの取込は従来どおり単文。
     /// </remarks>
-    private void NotifyImportCompleted(IReadOnlyList<SchemaImportWarning> warnings)
+    /// <param name="warnings">取込の警告</param>
+    /// <param name="tableSchema">読んだスキーマ（図がスキーマの名前を持たないか、方言が使わなければ <c>null</c>＝添えない）</param>
+    private void NotifyImportCompleted(
+        IReadOnlyList<SchemaImportWarning> warnings,
+        string? tableSchema
+    )
     {
+        var completed = tableSchema is null
+            ? Strings.Db_ImportCompleted
+            : Strings.Db_ImportCompleted
+                + Environment.NewLine
+                + string.Format(Strings.Db_TableSchemaLine, tableSchema);
+
         if (warnings.Count == 0)
         {
-            _dialogs.ShowInformation(Strings.Db_ImportCompleted, Strings.Common_Complete);
+            _dialogs.ShowInformation(completed, Strings.Common_Complete);
             return;
         }
 
@@ -234,10 +267,7 @@ public sealed class DbImportCommandService
         );
 
         _dialogs.ShowInformationDetails(
-            Strings.Db_ImportCompleted
-                + Environment.NewLine
-                + Environment.NewLine
-                + Strings.Db_ImportWarningsHeader,
+            completed + Environment.NewLine + Environment.NewLine + Strings.Db_ImportWarningsHeader,
             details,
             Strings.Common_Complete
         );

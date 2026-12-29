@@ -125,12 +125,12 @@ public class UnnamedForeignKeyNamingTests
                 [],
                 diagram.Entities,
                 diagram.Relationships,
-                provider.SyncCapabilities,
+                provider.GetSyncCapabilities(null),
                 []
             );
             var plan = new SyncPlanner().BuildPlan(
                 diff.Items,
-                provider.SyncCapabilities,
+                provider.GetSyncCapabilities(null),
                 new SyncPlanContext()
             );
 
@@ -148,7 +148,7 @@ public class UnnamedForeignKeyNamingTests
     {
         foreach (
             var provider in Providers.Where(p =>
-                p.SyncCapabilities.PersistsForeignKeyConstraintNames
+                p.GetSyncCapabilities(null).PersistsForeignKeyConstraintNames
             )
         )
         {
@@ -161,7 +161,7 @@ public class UnnamedForeignKeyNamingTests
                 live.Relationships,
                 target.Entities,
                 target.Relationships,
-                provider.SyncCapabilities,
+                provider.GetSyncCapabilities(null),
                 []
             );
 
@@ -172,7 +172,7 @@ public class UnnamedForeignKeyNamingTests
             var script = provider.SyncScriptBuilder.Build(
                 new SyncPlanner().BuildPlan(
                     [alter],
-                    provider.SyncCapabilities,
+                    provider.GetSyncCapabilities(null),
                     new SyncPlanContext
                     {
                         LiveEntities = live.Entities,

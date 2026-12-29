@@ -1049,6 +1049,24 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
+        public static string Db_ImportTableSchemaChanged {
+            get {
+                return ResourceManager.GetString("Db_ImportTableSchemaChanged", resourceCulture);
+            }
+        }
+
+        public static string Db_TableSchemaLine {
+            get {
+                return ResourceManager.GetString("Db_TableSchemaLine", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_TargetWithSchema {
+            get {
+                return ResourceManager.GetString("SchemaSync_TargetWithSchema", resourceCulture);
+            }
+        }
+
         public static string Db_ImportWarningsHeader {
             get {
                 return ResourceManager.GetString("Db_ImportWarningsHeader", resourceCulture);

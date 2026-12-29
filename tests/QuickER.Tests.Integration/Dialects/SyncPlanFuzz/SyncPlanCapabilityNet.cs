@@ -508,9 +508,10 @@ internal static class SyncPlanCapabilityNetRunner
     )
     {
         var provider = dialect.Provider;
-        var capabilities = provider.SyncCapabilities;
+        var capabilities = provider.GetSyncCapabilities(generator.TableSchema);
         var live = generator.BuildLive();
         live.Diagram.TargetDbms = provider.Name;
+        live.Diagram.TableSchema = generator.TableSchema;
         AddComputedColumns(live, dialect);
         var before = new SchemaImportResult
         {
@@ -614,6 +615,7 @@ internal static class SyncPlanCapabilityNetRunner
 
         var verdict = SyncPlanStaticRules.Evaluate(
             dialect.Name,
+            generator.TableSchema,
             before.Entities,
             before.Relationships,
             selected,
@@ -637,11 +639,18 @@ internal static class SyncPlanCapabilityNetRunner
             )
         );
         outcome.Violations.AddRange(
-            SyncPlanTableQualification.Problems(dialect.Name, outcome.Script, before.Entities, plan)
+            SyncPlanTableQualification.Problems(
+                dialect.Name,
+                outcome.Script,
+                before.Entities,
+                plan,
+                generator.TableSchema
+            )
         );
         outcome.Violations.AddRange(
             PrimaryKeyNullableFlagProblems(
                 provider,
+                capabilities,
                 before,
                 targetEntities,
                 targetRelationships,
@@ -669,7 +678,7 @@ internal static class SyncPlanCapabilityNetRunner
         {
             outcome.Violations.AddRange(
                 CaseFoldedLiveProblems(
-                    provider,
+                    capabilities,
                     before,
                     targetEntities,
                     targetRelationships,
@@ -711,6 +720,7 @@ internal static class SyncPlanCapabilityNetRunner
     /// </remarks>
     internal static IEnumerable<string> PrimaryKeyNullableFlagProblems(
         IDatabaseProvider provider,
+        SyncDialectCapabilities capabilities,
         SchemaImportResult before,
         IReadOnlyList<Entity> targetEntities,
         IReadOnlyList<Relationship> targetRelationships,
@@ -719,7 +729,6 @@ internal static class SyncPlanCapabilityNetRunner
         string script
     )
     {
-        var capabilities = provider.SyncCapabilities;
         var flaggedTarget = FlagPrimaryKeyColumnsNullable(targetEntities);
         var flaggedItems = new SchemaDiffService()
             .Compute(
@@ -2141,7 +2150,7 @@ internal static class SyncPlanCapabilityNetRunner
     /// </para>
     /// </remarks>
     internal static IEnumerable<string> CaseFoldedLiveProblems(
-        IDatabaseProvider provider,
+        SyncDialectCapabilities capabilities,
         SchemaImportResult before,
         IReadOnlyList<Entity> targetEntities,
         IReadOnlyList<Relationship> targetRelationships,
@@ -2149,7 +2158,6 @@ internal static class SyncPlanCapabilityNetRunner
         SyncPlan plan
     )
     {
-        var capabilities = provider.SyncCapabilities;
         var (foldedEntities, foldedRelationships) = FoldLiveNames(before, capabilities);
         var foldedItems = new SchemaDiffService()
             .Compute(
@@ -2520,7 +2528,7 @@ public abstract class SyncPlanCapabilityNetTestsBase
         var plan = SeedSource.Resolve(Seeds);
         plan.WriteWarnings();
         var dialect = CreateDialect();
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(null);
         var coverage = new CoverageCounter(
             SyncPlanCapabilityNetDimensions.Table,
             SyncPlanCapabilityNetDimensions.FixedLevelsFor(dialect.Name)

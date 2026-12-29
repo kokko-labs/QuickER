@@ -728,6 +728,9 @@
   <data name="DatabaseObjects_ReadAtFrom" xml:space="preserve">
     <value>Read from {1} at {0}. Later changes to the database are not shown.</value>
   </data>
+  <data name="DatabaseObjects_ReadAtFromSchema" xml:space="preserve">
+    <value>Read from the schema {1} of the database at {0}. Later changes to the database are not shown.</value>
+  </data>
   <data name="DatabaseObjects_SqliteCheckNotRead" xml:space="preserve">
     <value>CHECK constraints are not read from SQLite, so they are not listed here.</value>
   </data>
