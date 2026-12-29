@@ -68,7 +68,7 @@
     - 直結の組は `EngineSuite`：既知の失敗の一覧は `SyncModelKnownFailures.EngineSet`（空）、網羅しない組は範囲 `SyncModelDimensions.EngineScope` の `SyncModelDimensions.EngineGaps` と `SyncModelOutcomeDimensions.EngineGaps`（空）、空振りの守りは `SyncModelRuntimeTests.GuardedRunChecks` と夜間だけの `carry-edit-lost`。
     - 種の指紋の記録は `SyncModelRuntimeTests.Seeds`・`WideSeeds` の決め方で照合する（指紋は生成器の設定と最初の形の中身から作り、端末に依らない）。
     - 夜間の目印を持つ（`NightlyEngineTrait.Selected`）。種の決め方は組が持ち（`SyncModelRandomSuite.Seeds`・`WideSeeds`）、直結の組は `SyncModelRuntimeTests.Seeds`・`WideSeeds` そのもの（夜間は 1200＋広い世界 240）。
-    - 種を全部のコアで並列に流すので、流れている間は同じジョブのほかのテストも遅れる。夜間の 3 夜（2026-11-24・25）は 400＋広い世界 80 の種で 1.1〜1.7 分で、今の数では約 3 倍（遅いランナーで約 5 分）に伸びる。伸びる分とほかのテストの遅れを足しても、integration-nightly-rest の段は目安の 50 分に余裕を残す（`tests/QuickER.Tests/TestSupport/CLAUDE.md`「夜間の深い実行」）。
+    - 種を全部のコアで並列に流すので、流れている間は同じジョブのほかのテストも遅れる。夜間の 3 夜（2026-11-24・25）は 400＋広い世界 80 の種で 1.1〜1.7 分で、今の数では約 3 倍（遅いランナーで約 5 分）に伸びる。伸びる分とほかのテストの遅れを足しても、integration-nightly-sync の段は目安の 50 分に余裕を残す（`tests/QuickER.Tests/TestSupport/CLAUDE.md`「夜間の深い実行」）。
 - 直結のほかの転送の乱数の種は、転送のクラス（`SyncModelTransportRuntimeTests.cs`）が本体 `SyncModelSignatures.RunSeedsAsync`（種の決め方・正規化）にエンジンの端末の世界の作り方を渡して流す（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.sync-scenarios.md`「HTTP・実 SQL Server の派生」）。
   - `SyncModelHttpRuntimeTests.RandomSeeds_OnlyKnownFailures`（HTTP・SQLite のサーバー役・コンテナなし）。
   - `SyncModelSqlServerRuntimeTests.RandomSeeds_OnlyKnownFailures`・`SyncModelSqlServerRuntimeTests.RandomFaultSeeds_OnlyKnownFailures`（実 SQL Server・Docker・`SqlServerSecondContainerCollection`。失敗の注入なしの組と注入の組）。`SyncSupportRemoteAdoSqlServerRuntimeTests` の同じ名前の 2 つ（HTTP × 実 SQL Server）。
@@ -97,7 +97,7 @@
   - 空振りの守り：塊の道を通った実行のある行が 0 行なら赤。印 `SyncModelScenario.CarriesAcrossChunks` のある行は、持ち越しが 1 行以上起きなければ赤。
 - 乱数の種（`SyncSupportAdoSqliteEngineRuntimeTests.SmallChunkRandomSeeds_ConvergeWithoutLoss`）：直結の組 `EngineSuite` と同じ本体に、組 `SmallChunkSuite`（端末の作り方・夜間の数・夜間だけの空振りの守りだけが違う）を渡す。生成器・次元表・作らない形の宣言・種の指紋の記録は直結の組と共有する（新しい生成器の部分を持たない）。
   - 普段の数は直結の組と同じ（60＋広い世界 48）。夜間の数は普段の 4 倍（240）で、広い世界の種は普段と同じ 48。
-    - 理由：この組の種も並列に流れてランナーを使い切る。夜間の Integration のジョブが目安の 50 分を超えていた間は普段の数のままにし、ジョブを 2 つに分けた後の 3 夜（2026-11-24・25）で integration-nightly-rest の段が目安の内（13.1〜21.1 分）に戻り、この組が 0.5 分だったので上げた（上げた後の 4 夜〔2026-11-26〜28〕の実測で 0.94・0.92・1.29・1.03 分）。塊の経路の形は、普段の CI で直結の Theory との照合が全行を流す。
+    - 理由：この組の種も並列に流れてランナーを使い切る。夜間の Integration のジョブが目安の 50 分を超えていた間は普段の数のままにし、ジョブを分けた後の 3 夜（2026-11-24・25）で、同期を流すジョブの段が目安の内（13.1〜21.1 分）に戻り、この組が 0.5 分だったので上げた（上げた後の 4 夜〔2026-11-26〜28〕の実測で 0.94・0.92・1.29・1.03 分）。塊の経路の形は、普段の CI で直結の Theory との照合が全行を流す。
   - 既定の種の数のとき、道 Single と Chunked がどちらも 1 回以上起きたことを `CoverageGuard` で表明する（Refused は乱数の種では起きず、決まった形の行 `chunk-download-route-cells` が持つ）。
   - 夜間だけの空振りの守り（`NightlyGuardedRunChecks`＝戻せなかった行の決定の後の編集の照合）は、この組は持たない。その照合が起きるのは未送信の行がある実行だけで、未送信のある実行は小さい塊の端末でも 1 回で全部の道を通る。守りは直結の組が持つ。
 - 塊をまたぐ形の決定的なシナリオ（`SyncModelScenarios.Engine.LargeDownload.cs`・全転送。小さい塊の端末で形の両端が別の塊に入るよう、詰め物の行と版の順を決めてある）：

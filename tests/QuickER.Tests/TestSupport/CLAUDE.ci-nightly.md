@@ -38,28 +38,33 @@
 ## 夜間の深い実行
 
 - `.github/workflows/nightly.yml`：トリガーは schedule の `0 18 * * *`（日本時間 3:00）と workflow_dispatch だけ。`permissions: contents: read`。前の実行は取り消さずに待つ。
-  - 3 ジョブとも `timeout-minutes: 60`。ubuntu の 2 つ（integration-nightly-dsl・integration-nightly-rest）が `QuickER.Tests.Integration`（厳格モード）を、windows の unit-nightly が `QuickER.Tests`（TEMP / TMP はランナーの一時領域）を、`QUICKER_ENGINE_PROFILE=nightly` で流す。絞り込みは unit-nightly が `NightlyEngine=true`、Integration の 2 つが `NightlyEngine=true&FullyQualifiedName~NamedQueryDslConditionFuzz` とその裏返し（`!~`）で、どのテストもちょうど 1 回流れる。式を変えるときは両方を同時に変える（2 つの式は 1 つの項からテストの側で組み立てて照合する）。
+  - 4 ジョブとも `timeout-minutes: 60`。ubuntu の 3 つ（integration-nightly-dsl・integration-nightly-sync・integration-nightly-rest）が `QuickER.Tests.Integration`（厳格モード）を、windows の unit-nightly が `QuickER.Tests`（TEMP / TMP はランナーの一時領域）を、`QUICKER_ENGINE_PROFILE=nightly` で流す。絞り込みはどれも `NightlyEngine=true` で始め、Integration の 3 つは、続けて下の「時間の予算」の表の項で分ける。形は ci.yml と同じ入れ子（同じ項の肯定と否定。「MTP の実行器」）で、どのテストもちょうど 1 回流れる。式を変えるときは、その項を持つジョブと、テストの側の表 `WorkflowGuardTests.NightlyJobs` を同時に変える。
+  - ジョブは `if:`・`needs:`・`continue-on-error:` を持たず、テストの手順も `if:`・`continue-on-error:` を持たない（結果の保存の `if: always()` は要る。理由は ci.yml のジョブと同じ）。
   - アクションは ci.yml か release.yml と同じ commit SHA で固定する。
   - schedule は既定のブランチでだけ動き、リポジトリに 60 日間活動が無いと GitHub が止める。
   - 普段の CI（ci.yml）は変えない。
-- テストの結果は TRX で残す：どのジョブのテストの手順も、コンソールの詳細（`--output detailed`）に加えて `--report-trx --report-trx-filename <ジョブ名>.trx`（MTP の TrxReport 拡張。テストの出力は各結果の StdOut に入り、VSTest の logger の TRX と同じ形。xunit の `--report-xunit-trx` は出力を TextMessages に分けて書くので使わない）と `--results-directory "${{ runner.temp }}/nightly-results"` を持つ。続く `if: always()` の `actions/upload-artifact` が、ジョブごとに別の名前（`integration-nightly-dsl-trx` / `integration-nightly-rest-trx` / `unit-nightly-trx`）で `retention-days: 14` の成果物として保存する（失敗した夜にも残す）。
+- テストの結果は TRX で残す：どのジョブのテストの手順も、コンソールの詳細（`--output detailed`）に加えて `--report-trx --report-trx-filename <ジョブ名>.trx`（MTP の TrxReport 拡張。テストの出力は各結果の StdOut に入り、VSTest の logger の TRX と同じ形。xunit の `--report-xunit-trx` は出力を TextMessages に分けて書くので使わない）と `--results-directory "${{ runner.temp }}/nightly-results"` を持つ。続く `if: always()` の `actions/upload-artifact` が、ジョブごとに別の名前（`integration-nightly-dsl-trx` / `integration-nightly-sync-trx` / `integration-nightly-rest-trx` / `unit-nightly-trx`）で `retention-days: 14` の成果物として保存する（失敗した夜にも残す）。
   - コンソールのログに出ないテストの出力（`ITestOutputHelper` に書く網羅の要約・夜間なら埋まる組・種の数の警告）と、方言の派生ごとの時間（同期計画の総当たり・名前の DDL の往復の派生は同じ表示名なので、TRX のクラス名で見分ける）はこれで読む。
   - ガード：`WorkflowGuardTests.Nightly_JobsKeepTestResultsAsArtifacts`（TRX とコンソールの引数・結果のフォルダ・保存の手順が 1 つ・`if: always()`・path・保持日数・名前の重複なし）と `ParityTests`（行 `nightly-actions-pinned-like-other-workflows`）。
 - 夜間の種の数は各エンジンの `SeedSettings` の第 3 引数（`NightlyCount`＝普段の数以上・普段の種を先頭に含む）に置く。ここに表は持たない。
-- 時間の予算：3 ジョブとも 50 分未満を目安にし、`timeout-minutes: 60` は上げずに仕事を減らすか並べ方を変える。
-  - unit-nightly は `DslConditionFuzzTests` がほぼ全部の時間を占める。種の段の族の単位を間引く（「簡易 DSL の総当たり」）。
-  - Integration の夜間は、1 つのジョブでは 53.5 分（2026-11-22・テストの段 50.6 分）と目安を超えたので、簡易 DSL の総当たり（4 クラス）とそれ以外の 2 つのジョブに分けた。分けた後の 3 夜の実測（2026-11-24・25・ea3fe701。段＝TRX の最初の開始から最後の終了まで・ジョブ＝段＋準備とビルド約 3 分。2 回目は速いランナーで、ほかの夜の約 0.65 倍）：
-    - unit-nightly：段 40.0・38.6・22.7 分（ジョブ 44.1・42.8・25.5 分）。DslConditionFuzzTests が 36.7・35.3・20.7 分。
-    - integration-nightly-dsl：段 23.5・15.3・21.8 分（ジョブ 26.3・18.1・24.3 分）。4 方言のクラスが別々のコンテナのコレクションで 4 枠に同時に入り（0〜1 分で始まる）、PostgreSQL（23.4・15.3・21.5 分）と、0.3〜1.0 分遅れて始まる Oracle（22.5・15.1・20.8 分）が終わりを決める。
-    - integration-nightly-rest：段 21.1・13.1・20.8 分（ジョブ 24.1・16.0・23.7 分）・テストの時間の和 76.4・48.9・75.2 分。遅い夜のコレクションの直列は SQL Server 18.1 分（うち SyncSupportRemoteAdoSqlServerRuntimeTests 12.6 分）・SQL Server の 2 つ目 15.2 分・MySQL 8.9 分・Oracle 6.4 分。段の終わりは後ろへ回ったコンテナでない BackendParityRuntimeTests（7.2 分）が決め、和 ÷ 4 との差は約 2 分。
-    - 3 夜の後に rest の夜間の種を増やした（同期のモデルの転送 100＋広い世界 20 → 200＋40・直結のエンジンの端末 400＋80 → 1200＋240・小さい塊の組 60 → 240・Oracle の同期計画の総当たり 120 → 300）。増やした後の 4 夜の実測（2026-11-26・27・28・28 の 2 回目。run 45737451130・45923358909〔種 555 で赤＝区切り e で直した〕・46092133274・46201734044。3・4 回目は 1・2 回目より約 1.2 倍遅いランナー）：
-      - integration-nightly-rest：段 24.1・24.4・29.9・28.5 分（ジョブ 27.3・27.5・33.1・31.8 分）・テストの時間の和 89.9・89.6・109.3・106.4 分。コレクションの直列は SQL Server 24.0・23.3・27.0・28.5 分（うち SyncSupportRemoteAdoSqlServerRuntimeTests 18.9・18.0・21.1・22.2 分）・SQL Server の 2 つ目 18.0・17.6・21.6・21.4 分・Oracle の同期計画の総当たり 5.6・5.5・8.1・6.0 分。段の終わりは SQL Server のコレクション（SyncSupportRemoteAdoSqlServerRuntimeTests）が決め、和 ÷ 4 との差は 1〜3 分。
-      - 増やす前の見込み（遅い夜で段 約 29〜30 分・ジョブ約 33 分・和 約 98 分・SQL Server の直列 約 23.3 分・Oracle 約 12.7 分）に比べ、遅い夜の段とジョブは見込みどおり、和は約 10 分・SQL Server の直列は約 4〜5 分長く、Oracle は見込みの約半分だった。速いランナーの夜の段（24 分）は見込みの換算（約 20 分）より長い。
-      - 同じ 4 夜の unit-nightly のジョブ 34.3・43.1・35.2・34.9 分・integration-nightly-dsl のジョブ 25.0・19.8・23.6・17.7 分（どれも目安の 50 分の内）。
-  - しきい値：integration-nightly-rest のテストの段（TRX の最初の開始から最後の終了まで）が速いランナーの換算（遅いランナーの値は 1.5 で割る）で 40 分を超えたら、SyncSupportRemoteAdoSqlServerRuntimeTests を 2 つのクラスに分ける。Integration の夜間の 1 つのジョブが 50 分に近づいたら、もう 1 つ分けるか、夜間に流す集合の線引きを検討する。
+- 時間の予算：4 ジョブとも 50 分未満を目安にし、`timeout-minutes: 60` は上げずに仕事を減らすか並べ方を変える。
+
+    | ジョブ | 絞り込み（`NightlyEngine=true` の続き・`FullyQualifiedName` は略） | 速い夜（2026-12-27） | 遅い夜（2026-12-29） | いちばん遅い夜 |
+    |---|---|---|---|---|
+    | integration-nightly-dsl | `~NamedQueryDslConditionFuzz` | 実測 20.3 分 | 実測 29.1 分 | — |
+    | integration-nightly-sync | `!~NamedQueryDslConditionFuzz` かつ `~.Sync` | 計算 21.4 分 | 計算 29.1 分 | 見積もり 39.8 分 |
+    | integration-nightly-rest | `!~NamedQueryDslConditionFuzz` かつ `!~.Sync` | 計算 24.2 分 | 計算 31.2 分 | 見積もり 44.6 分 |
+    | unit-nightly | なし | 実測 32.8 分 | 実測 31.7 分 | 実測 45.0 分（2026-12-22） |
+
+  - 値はジョブの始まりから終わりまで。計算は、分ける前のジョブのログのテストごとの時間を 4 つの枠に詰め直し、準備とビルドの約 3 分を足したもの（分ける前の形で計算すると、テストの段の実測と 1 分以内で合う）。見積もりは、2026-12-24 の夜（分ける前でいちばん遅かった）の時間に、その後に増えたテストの分を足したもので、実測ではない。分けた後の 3 夜以上の実測で、この表を置き換える。
+  - integration-nightly-rest を分けたのは、同期も流していた間に 2026-12-29 の夜が 53.6 分（実測）になり、上限の 60 分に近づいたため。2 日前は同じ件数と種の数で 40.3 分（実測）で、差はほぼランナーの遅さと読む。
+  - `.Sync` で分けるのは、増え続ける同期計画の総当たりと同期のモデルを、グラフ保存・条件の言い換えと別のジョブに置き、遅い夜に 27.8 分直列に流れる SQL Server のコレクションを 20.9 分と 6.9 分に分けるため（どれも 2026-12-29 のログからの計算）。
+  - どれかのジョブが 50 分に近づいたら、上限を延ばさずに分ける。同期の側は `~.Dialects.`（同期計画の総当たり）と `!~.Dialects.`（同期のモデル）で分けられる。
+  - しきい値：integration-nightly-sync のテストの段（TRX の最初の開始から最後の終了まで）が速いランナーの換算（遅いランナーの値は 1.5 で割る）で 40 分を超えたら、SyncSupportRemoteAdoSqlServerRuntimeTests を 2 つのクラスに分ける。
+  - unit-nightly は `DslConditionFuzzTests` がほぼ全部の時間を占める。種の段の族の単位を間引く（「簡易 DSL の総当たり」）。1 つのメソッドが約 22〜37 分を占め、ジョブを分けてもそれより短くならないので、分けない。
   - Integration の夜間の各ジョブは xunit が同時に流すコレクションの数（`maxParallelThreads`＝CPU の数・CI は 4）で詰め方が決まる。xunit v3 の既定（Collections・Conservative）は、コレクションが枠を取ってから最後のテストが終わるまで枠を持ち、枠を待つコレクションをコレクションの順の宣言の順に並べる。
-  - `ContainerCollectionOrderer`（Integration の直下・`[assembly: TestCollectionOrderer]`）が、コンテナのコレクションを夜間の実測の長い順（1 つのジョブだった頃の値で SQL Server・Oracle・MySQL・SQL Server の 2 つ目・SQL Server の簡易 DSL・PostgreSQL・PostGIS）に先頭へ置き、残りは xunit の既定の順のまま。2 つのジョブに分けた後は、どちらのジョブも先頭の 4 つのコレクションが同時に始まり、順で終わりが変わらないので、順はそのままにしている（3 夜の実測で、どちらのジョブも先頭の 4 つが 0〜1 分で始まった。種を増やした後も、rest で長い 2 つの SQL Server のコレクションは先頭の 4 つに入る）。既定の順だけだと、コンテナ 1 つで直列に流れる SQL Server のコレクションが後ろに並んだとき、それがジョブの終わりを決める。普段の CI と手元の Integration も同じ順で流れる。
-  - SQL Server のテストは 2 つのコレクション（`SqlServerContainerCollection`・`SqlServerSecondContainerCollection`）に、測った時間で分けて別々のコンテナで流す（普段の時間を釣り合わせ、夜間に重い実 SQL Server の同期のモデルと HTTP 越しの実 SQL Server を別々に置く。中身は `SqlServerSecondContainerCollection` の remarks）。1 つのコレクションだった間は、開発機の Docker の部分で SQL Server だけが 15 分直列に流れ（ほかは 5.5 分で終わる）、夜間は SQL Server だけで 49 分だった（2026-11-21 の測定）。分けた後の夜間の 3 夜（2026-11-24・25）は、`SqlServerContainerCollection` が 12.5〜18.1 分・`SqlServerSecondContainerCollection` が 10.1〜15.2 分。CI は同時に 4 コレクションまで（4 vCPU）なので、分けた後の夜間は仕事の総量を 4 枠に詰めた下限で止まる。
+  - `ContainerCollectionOrderer`（Integration の直下・`[assembly: TestCollectionOrderer]`）が、コンテナのコレクションを夜間の実測の長い順（1 つのジョブだった頃の値で SQL Server・Oracle・MySQL・SQL Server の 2 つ目・SQL Server の簡易 DSL・PostgreSQL・PostGIS）に先頭へ置き、残りは xunit の既定の順のまま。ジョブを分けた後も、順はそのままにしている（どのジョブも、そこに流れるコレクションの先頭の 4 つが同時に始まり、長い 2 つの SQL Server のコレクションはその 4 つに入る）。既定の順だけだと、コンテナ 1 つで直列に流れる SQL Server のコレクションが後ろに並んだとき、それがジョブの終わりを決める。普段の CI と手元の Integration も同じ順で流れる。
+  - SQL Server のテストは 2 つのコレクション（`SqlServerContainerCollection`・`SqlServerSecondContainerCollection`）に、測った時間で分けて別々のコンテナで流す（普段の時間を釣り合わせ、夜間に重い実 SQL Server の同期のモデルと HTTP 越しの実 SQL Server を別々に置く。中身は `SqlServerSecondContainerCollection` の remarks）。1 つのコレクションだった間は、開発機の Docker の部分で SQL Server だけが 15 分直列に流れ（ほかは 5.5 分で終わる）、夜間は SQL Server だけで 49 分だった（2026-11-21 の測定）。2026-12-29 の夜の直列は、`SqlServerContainerCollection` が 27.8 分・`SqlServerSecondContainerCollection` が 22.2 分（ログからの計算）。CI は同時に 4 コレクションまで（4 vCPU）なので、分けた後の夜間は仕事の総量を 4 枠に詰めた下限で止まる。
   - SQL Server のコンテナはどれも `MSSQL_MEMORY_LIMIT_MB=2048`（Linux 版の最小）で起動する（`SqlServerContainerFixture`）。付けないと SQL Server は VM の 80% までを使ってよく、SQL Server のコンテナが 3 つ同時に動く最初の数分に開発機の WSL2 の VM（上限 10 GB）を取り合う。
   - コンテナのコレクション（`CollectionDefinition` を持ち `ICollectionFixture` を実装するクラス）を足したら `ContainerCollectionOrderer.Order` に載せる。ガード：`parity:integration-container-collections-ordered`（載せ漏れ・コンテナのコレクションでない型・重複を名指しする。mutation 実証済み）。
 - 選び漏れを防ぐ：`SeedSource.Resolve` は、プロセスの環境変数で種を決めるとき、いま走っているテストが `[Trait("NightlyEngine", "true")]`（夜間に流す）か `"false"`（種を使うが夜間に流さない・理由のコメントを添える）の**ちょうど一方**を宣言していなければ、テストの名前と直し方を書いた `XunitException` で赤にする（`NightlyEngineTrait`。テストの外と、環境の読み取りを差し替えた呼び出しでは検査しない）。
@@ -70,7 +75,7 @@
 - 同期計画の総当たりの表明 1b（失敗の後に制約が消えていない）の規則 1〜5（`SyncPlanFuzzRunner.FailedSyncConstraintLosses`）、注 `warned-alter-foreign-key-exempt:{own-failure|collateral}`、違反の文の `(rule n; warned=…; dropped-before-failure=…)`、規則を固定する `SyncPlanFuzzOracleTests`（DB なし・1 規則 1 行の表）は `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「表明 1b の規則」を参照する。
   1 種の処理の予期しない例外を `seed threw:` として記録して次の種へ進める `SyncPlanFuzzRunner.RunGuardedAsync`（例外でテストごと止まると、それより前の種の違反が隠れる。取り消しは止める）も `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「1 種の例外」を参照する。
 - 同期計画の総当たりは、必須の形の表明と網羅しない組の照合を普段の既定の種の数が 50 以上の方言で行う（5 方言とも 50 以上。普段の種に出ない形は形の種で足す。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「照合のまとめ方」）。必須の形の表明は、流す種の数が普段の既定の数以上のときだけ行う（夜間の数は既定以上なので表明する。網も同じ）。既知の失敗の照合と必須の形の表明は両方を集めて 1 つの失敗にする（どちらかの赤がもう一方を隠さない）。失敗した種の警告の内訳と「失敗を予告しない種類の警告しか無いのに失敗した種」は出力する（測るだけ）。
-- ガード：`SeedSourceTests`（目印の判定と `Resolve` の検査）・`KnownFailureSetTests.NightlyOnlyRandomEntry_NotObservedOnlyAtNightlyDefaultCount`・`CoverageCounterTests` の夜間の 4 件・`SyncPlanFuzzRunnerGuardTests`（Integration・Docker 不要）・`WorkflowGuardTests` の `Nightly_*` 6 件・`ParityTests`（行 `nightly-actions-pinned-like-other-workflows`・`nightly-jobs`・`nightly-job-test-commands`・`nightly-job-engine-profile`）・`parity:nightly-jobs`・`parity:nightly-job-test-commands`・`parity:nightly-job-engine-profile`。`SchemaNamesTests` の目印の付け忘れも `SeedSource` が拾う。mutation 実証済み。
+- ガード：`SeedSourceTests`（目印の判定と `Resolve` の検査）・`KnownFailureSetTests.NightlyOnlyRandomEntry_NotObservedOnlyAtNightlyDefaultCount`・`CoverageCounterTests` の夜間の 4 件・`SyncPlanFuzzRunnerGuardTests`（Integration・Docker 不要）・`WorkflowGuardTests` の `Nightly_*` 8 件（漏れと重なりは `WorkflowGuardTests.Nightly_JobsRunEachEngineOnce`・条件で止めないことは `WorkflowGuardTests.Nightly_JobsRunUnconditionallyAndFailOnErrors`）・`ParityTests`（行 `nightly-actions-pinned-like-other-workflows`・`nightly-jobs`・`nightly-job-test-commands`・`nightly-job-engine-profile`）・`parity:nightly-jobs`・`parity:nightly-job-test-commands`・`parity:nightly-job-engine-profile`。`SchemaNamesTests` の目印の付け忘れも `SeedSource` が拾う。mutation 実証済み。
 
 ## 単発のテストの報告
 

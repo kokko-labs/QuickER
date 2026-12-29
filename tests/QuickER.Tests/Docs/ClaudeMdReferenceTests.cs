@@ -92,6 +92,11 @@ public partial class ClaudeMdReferenceTests
         ),
         (
             "tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md",
+            "integration-nightly-sync-trx",
+            "nightly.yml の成果物の名前（ワークフローの値で、テストのソースには無い）"
+        ),
+        (
+            "tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md",
             "integration-nightly-rest-trx",
             "nightly.yml の成果物の名前（ワークフローの値で、テストのソースには無い）"
         ),
