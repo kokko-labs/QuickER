@@ -43,7 +43,7 @@ internal static partial class ParityRows
             ),
             new(
                 "nightly-jobs",
-                "nightly.yml のジョブは、テストの側の NightlyJobs の 3 つ（Integration の裏返しの絞り込みの 2 つと QuickER.Tests）だけ",
+                "nightly.yml のジョブは、テストの側の NightlyJobs の表のもの（絞り込みで分けた Integration と、QuickER.Tests）だけ",
                 ParityCompare.Multiset,
                 () => [.. WorkflowGuardTests.NightlyJobs.Keys],
                 () => [.. NightlyWorkflowJobs().Keys]
@@ -51,8 +51,8 @@ internal static partial class ParityRows
             new(
                 "nightly-job-test-commands",
                 "nightly.yml の各ジョブの dotnet test の手順（ちょうど 1 つ）は、そのジョブのプロジェクトの NightlyEngine の目印の"
-                    + "テストだけを流す（絞り込みが消えるとエンジン以外の全テストが流れて時間の上限を超える）。Integration の 2 つのジョブの"
-                    + "絞り込みは同じ 1 つの項の肯定と否定（片方を変えると、テストが流れないか 2 回流れる）",
+                    + "テストだけを、NightlyJobs の表の式で流す（絞り込みが消えるとエンジン以外の全テストが流れて時間の上限を超える）。"
+                    + "分けた式の集まりに漏れと重なりが無いことは WorkflowGuardTests が見る",
                 ParityCompare.Multiset,
                 () =>
                     [

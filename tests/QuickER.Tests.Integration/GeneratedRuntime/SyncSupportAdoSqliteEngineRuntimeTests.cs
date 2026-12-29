@@ -36,7 +36,7 @@ public sealed class SyncSupportAdoSqliteEngineRuntimeTests(ITestOutputHelper out
     /// <remarks>
     /// 種を全部のコアで並列に流すので、流れている間は同じジョブのほかのテストも遅れる。夜間の 3 夜の実測（2026-11-24・25）では
     /// 400＋広い世界 80 の種で 1.1〜1.7 分で、今の数では約 3 倍（遅いランナーで約 5 分）に伸びる。伸びる分と、その間にほかのテストが
-    /// 遅れる分を足しても、integration-nightly-rest の段は目安の 50 分に十分な余裕を残す
+    /// 遅れる分を足しても、integration-nightly-sync の段は目安の 50 分に十分な余裕を残す
     /// （<c>tests/QuickER.Tests/TestSupport/CLAUDE.md</c>「夜間の深い実行」）。
     /// </remarks>
     internal static SyncModelRandomSuite EngineSuite { get; } =
@@ -75,7 +75,7 @@ public sealed class SyncSupportAdoSqliteEngineRuntimeTests(ITestOutputHelper out
     /// どちらも 1 回以上）で受ける。
     /// <para>
     /// 夜間の種の数は普段の 4 倍（240）、広い世界の種は普段と同じ（48）。この組の種も並列に流れてランナーを使い切るが、夜間の
-    /// 3 夜の実測（2026-11-24・25）で普段と同じ数の種が 0.5 分なので、この数でも約 1.3 分の見込みで、integration-nightly-rest の段
+    /// 3 夜の実測（2026-11-24・25）で普段と同じ数の種が 0.5 分なので、この数でも約 1.3 分の見込みで、同期を流すジョブの段
     /// （同じ 3 夜で 13.1〜21.1 分）は目安の 50 分の内に収まる。塊の経路の形は、普段の CI で直結の Theory との照合
     /// （<see cref="SmallChunkScenarios_MatchDirect"/>）が全行を流す。
     /// </para>

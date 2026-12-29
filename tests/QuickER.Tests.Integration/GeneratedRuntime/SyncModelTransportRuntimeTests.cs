@@ -66,7 +66,7 @@ internal static class SyncModelSignatures
 
     /// <summary>
     /// 夜間の既定の種の数。夜間のジョブ（目安 50 分未満）の 3 夜の実測（2026-11-24・25）で、100＋広い世界 20 の種の乱数の Fact が
-    /// 1 つ 0.4〜3.0 分・integration-nightly-rest のテストの段が 13.1〜21.1 分だったので、この数でも rest の段は遅いランナーで約 30 分に収まる
+    /// 1 つ 0.4〜3.0 分・同期を流すジョブのテストの段が 13.1〜21.1 分だったので、この数でも、その段は遅いランナーで約 30 分に収まる
     /// </summary>
     public const int NightlySeedCount = 200;
 

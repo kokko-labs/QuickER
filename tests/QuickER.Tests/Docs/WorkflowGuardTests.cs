@@ -333,7 +333,7 @@ public sealed class WorkflowGuardTests
 
     /// <summary>夜間のワークフローは定時と手動でだけ動く</summary>
     /// <remarks>
-    /// push・pull_request で動くと、夜間の種の数（1 ジョブ 30〜60 分）が普段の変更のたびに走る。
+    /// push・pull_request で動くと、夜間の種の数（どのジョブも数十分）が普段の変更のたびに走る。
     /// </remarks>
     [Fact(DisplayName = "nightly.yml のトリガーは schedule と workflow_dispatch だけ")]
     public void Nightly_RunsOnlyOnScheduleAndDispatch()
@@ -360,7 +360,87 @@ public sealed class WorkflowGuardTests
             .Equal("contents: read");
     }
 
-    /// <summary>夜間の実 DB のジョブ（Integration を流す 2 つ）は厳格モードで流す</summary>
+    /// <summary>夜間のエンジンのテストは、どれもちょうど 1 回流れる</summary>
+    /// <remarks>
+    /// <para>
+    /// 1 つのジョブに収まらないテストのプロジェクトは、絞り込みで複数のジョブへ分けている（分け方と所要は
+    /// <c>tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md</c>「夜間の深い実行」）。式を片方だけ変える・ジョブを落とす・手順を足すと、
+    /// 一部のテストが黙って流れなくなるか、2 回流れる。
+    /// </para>
+    /// <para>
+    /// 呼び出しは全部のジョブの <c>dotnet test</c> から集め、目印（<c>NightlyEngine=true</c>）の後ろの式を、ci.yml と同じ
+    /// <see cref="WorkflowTestFilters.FindProblem(IReadOnlyList{string})"/> で確かめる。式の全文は照合の行 <c>nightly-job-test-commands</c> が
+    /// <see cref="NightlyJobs"/> と比べるが、両方を同じ間違った式にそろえると緑になるので、漏れと重なりはここで見る。
+    /// </para>
+    /// </remarks>
+    [Fact(
+        DisplayName = "nightly.yml は夜間のエンジンのテストをどれもちょうど 1 回流す（ジョブに分けた絞り込みに漏れと重なりが無い）"
+    )]
+    public void Nightly_JobsRunEachEngineOnce()
+    {
+        var calls = WorkflowTestFilters.Calls(ReadWorkflow("nightly.yml"));
+
+        calls
+            .Select(call => (call.Job, call.Target))
+            .Should()
+            .BeEquivalentTo(
+                NightlyJobs.Select(job => (job.Key, job.Value.Project)),
+                "テストを流すのは NightlyJobs のジョブだけで、1 つずつ"
+            );
+
+        foreach (var group in calls.GroupBy(call => call.Target))
+        {
+            var filters = group.Select(call => call.Filter).ToList();
+
+            filters
+                .Where(filter =>
+                    filter != NightlyEngineFilter
+                    && !filter.StartsWith(NightlyEngineFilter + "&", StringComparison.Ordinal)
+                )
+                .Should()
+                .BeEmpty($"{group.Key} の絞り込みは夜間の目印 {NightlyEngineFilter} で始める");
+
+            WorkflowTestFilters
+                .FindProblem([
+                    .. filters.Select(filter =>
+                        filter == NightlyEngineFilter
+                            ? ""
+                            : filter[(NightlyEngineFilter.Length + 1)..]
+                    ),
+                ])
+                .Should()
+                .BeNull($"{group.Key} のジョブの絞り込みは、夜間のテストをちょうど 1 回流す");
+        }
+    }
+
+    /// <summary>夜間のジョブは、条件で止まらず、失敗を許さない</summary>
+    /// <remarks>
+    /// 複数のジョブに分けているので、1 つだけ止まってもほかのジョブが緑で気づけない（ci.yml の
+    /// <see cref="TestJobs_RunUnconditionallyAndFailOnErrors"/> と同じ判定を通す）。結果の保存の <c>if: always()</c> は要るので、手順は
+    /// テストだけを見る。
+    /// </remarks>
+    [Fact(
+        DisplayName = "nightly.yml のジョブは if・needs・continue-on-error を持たず、テストの手順は if・continue-on-error を持たない"
+    )]
+    public void Nightly_JobsRunUnconditionallyAndFailOnErrors()
+    {
+        var jobs = Jobs(ReadWorkflow("nightly.yml"));
+
+        foreach (var job in NightlyJobs.Keys)
+        {
+            var testStep = NightlyTestStep(jobs[job]);
+
+            AssertRunsUnconditionallyAndFailsOnErrors(
+                job,
+                jobs[job],
+                [testStep],
+                testStep,
+                NightlyResultsDirectory
+            );
+        }
+    }
+
+    /// <summary>夜間の実 DB のジョブ（Integration を流す全部）は厳格モードで流す</summary>
     [Fact(DisplayName = "nightly.yml の Ubuntu のジョブは QUICKER_REQUIRE_DOCKER=1 で流す")]
     public void Nightly_IntegrationJob_IsStrict()
     {
@@ -370,9 +450,7 @@ public sealed class WorkflowGuardTests
             .Select(job => job.Key)
             .ToList();
 
-        integrationJobs
-            .Should()
-            .HaveCount(2, "夜間の Integration は裏返しの絞り込みの 2 つのジョブで流す");
+        integrationJobs.Should().NotBeEmpty("夜間の Integration を流すジョブがある");
 
         foreach (var job in integrationJobs)
         {
@@ -526,14 +604,6 @@ public sealed class WorkflowGuardTests
     public void TestJobs_RunUnconditionallyAndFailOnErrors(string job)
     {
         var body = Jobs(ReadWorkflow("ci.yml"))[job];
-
-        // ジョブの段のキー（字下げ 4）
-        Regex
-            .Matches(body, @"(?m)^    [""']?(?:if|needs|continue-on-error)[""']?\s*:.*$")
-            .Select(match => match.Value.Trim())
-            .Should()
-            .BeEmpty($"{job} は条件でもほかのジョブの結果でも止まらず、失敗を許さない");
-
         var steps = JobSteps(body)
             .Where(step =>
                 IsNamedTestStep(step)
@@ -542,6 +612,35 @@ public sealed class WorkflowGuardTests
             .ToList();
 
         steps.Should().HaveCount(2, $"{job} のビルドとテストの手順を 1 つずつ見る");
+        AssertRunsUnconditionallyAndFailsOnErrors(
+            job,
+            body,
+            steps,
+            steps.Single(IsNamedTestStep),
+            CiResultsDirectory
+        );
+    }
+
+    /// <summary>ジョブが条件で止まらず、見る手順が必ず流れて失敗すれば赤になることを表明する（ci.yml と nightly.yml で共有）</summary>
+    /// <param name="job">ジョブの名前</param>
+    /// <param name="jobBody">ジョブの本文</param>
+    /// <param name="steps">条件と失敗の扱いを見る手順（テストの手順を含む）</param>
+    /// <param name="testStep">テストの手順</param>
+    /// <param name="resultsDirectory">テストの呼び出しの最後の引数が指す、結果のフォルダ</param>
+    private static void AssertRunsUnconditionallyAndFailsOnErrors(
+        string job,
+        string jobBody,
+        IReadOnlyList<string> steps,
+        string testStep,
+        string resultsDirectory
+    )
+    {
+        // ジョブの段のキー（字下げ 4）
+        Regex
+            .Matches(jobBody, @"(?m)^    [""']?(?:if|needs|continue-on-error)[""']?\s*:.*$")
+            .Select(match => match.Value.Trim())
+            .Should()
+            .BeEmpty($"{job} は条件でもほかのジョブの結果でも止まらず、失敗を許さない");
 
         foreach (var step in steps)
         {
@@ -554,11 +653,10 @@ public sealed class WorkflowGuardTests
         }
 
         // 終了コードを隠す続き（|| true など）を書かない
-        steps
-            .Single(IsNamedTestStep)
+        testStep
             .Should()
             .MatchRegex(
-                $@"(?m)^        run: dotnet test .*{Regex.Escape($"--results-directory \"{CiResultsDirectory}\"")}\s*$",
+                $@"(?m)^        run: dotnet test .*{Regex.Escape($"--results-directory \"{resultsDirectory}\"")}\s*$",
                 $"{job} のテストの呼び出しの後に何も続けない"
             );
     }
@@ -1660,19 +1758,14 @@ public sealed class WorkflowGuardTests
         }
     }
 
-    /// <summary>
-    /// 夜間の Integration の 2 つのジョブを分ける項（integration-nightly-dsl は肯定・integration-nightly-rest は否定）。
-    /// 2 つの絞り込みを 1 つの項から組み立てるので、照合の行 <c>nightly-job-test-commands</c> が、ワークフローの 2 つの式を
-    /// 同じ項の肯定と否定に固定する（片方の項や演算子を変えると、どのテストもちょうど 1 回流れる形が崩れて赤になる）
-    /// </summary>
-    private const string NightlyIntegrationSplitTerm =
-        "FullyQualifiedName~NamedQueryDslConditionFuzz";
-
     /// <summary>夜間に流すテストの目印の絞り込み（<c>NightlyEngine=true</c>）</summary>
     private const string NightlyEngineFilter =
         NightlyEngineTrait.Name + "=" + NightlyEngineTrait.Selected;
 
     /// <summary>夜間のワークフローのジョブと、それが流すテストのプロジェクトと絞り込み</summary>
+    /// <remarks>
+    /// 式はワークフローと同じ全文で書く。集まりに漏れと重なりが無いことは <see cref="Nightly_JobsRunEachEngineOnce"/> が見る。
+    /// </remarks>
     internal static readonly IReadOnlyDictionary<
         string,
         (string Project, string Filter)
@@ -1680,11 +1773,15 @@ public sealed class WorkflowGuardTests
     {
         ["integration-nightly-dsl"] = (
             IntegrationProject,
-            $"{NightlyEngineFilter}&{NightlyIntegrationSplitTerm}"
+            $"{NightlyEngineFilter}&FullyQualifiedName~NamedQueryDslConditionFuzz"
+        ),
+        ["integration-nightly-sync"] = (
+            IntegrationProject,
+            $"{NightlyEngineFilter}&FullyQualifiedName!~NamedQueryDslConditionFuzz&FullyQualifiedName~.Sync"
         ),
         ["integration-nightly-rest"] = (
             IntegrationProject,
-            $"{NightlyEngineFilter}&{NightlyIntegrationSplitTerm.Replace("~", "!~", StringComparison.Ordinal)}"
+            $"{NightlyEngineFilter}&FullyQualifiedName!~NamedQueryDslConditionFuzz&FullyQualifiedName!~.Sync"
         ),
         ["unit-nightly"] = (UnitTestProject, NightlyEngineFilter),
     };

@@ -281,7 +281,7 @@ public sealed class SqlServerSecondContainerCollection
 /// </para>
 /// <para>
 /// 小さい塊の決定的なシナリオ（<c>SyncSupportAdoSqlServerSmallChunkRuntimeTests</c>・普段の CI で約 2 分）も置く。種を使わず夜間の目印を
-/// 持たないので夜間のジョブには流れず（夜間の 2 つのジョブはどちらも NightlyEngine=true で絞る）、効くのは普段の CI だけ。普段の
+/// 持たないので夜間のジョブには流れず（夜間のジョブはどれも NightlyEngine=true で絞る）、効くのは普段の CI だけ。普段の
 /// ubuntu のジョブの終わりは 2 つの SQL Server のコレクションが決め（2026-11-25 の main の CI：テストの段 11.5 分のうち、このコレクションは
 /// 約 6 分で終わった）、このコレクションには空きがある。2 つの SQL Server のコレクションのどちらに置いても、ジョブの終わりを押す。
 /// 世界ごとにデータベースを作るので、総当たりと同じくコンテナの状態を共有しない。
