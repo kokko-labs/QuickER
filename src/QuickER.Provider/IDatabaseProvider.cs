@@ -147,6 +147,10 @@ public interface ISchemaImporter
 {
     /// <summary>接続文字列で DB へ接続し、スキーマを取得する</summary>
     /// <param name="connectionString">接続文字列</param>
+    /// <param name="tableSchema">
+    /// 図のスキーマの名前（<see cref="ErDiagram.TableSchema"/>。指定が無ければ <c>null</c>）。素の名前で図へ入れるスキーマを決める。
+    /// 名前を持たない方言（MySQL・Oracle・SQLite）は使わない。既定値を持たせないのは、渡し忘れをビルドで止めるため
+    /// </param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。<c>0</c> は無制限（ADO.NET の規約）。
     /// 既定値を持たせないのは、呼び出し側（GUI の接続設定・CLI のオプション）に必ず選ばせるため
@@ -154,6 +158,7 @@ public interface ISchemaImporter
     /// <param name="cancellationToken">キャンセルトークン</param>
     Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     );
@@ -196,9 +201,16 @@ public interface IDatabaseProvider
     /// <summary>同期スクリプト生成</summary>
     ISyncScriptBuilder SyncScriptBuilder { get; }
 
-    /// <summary>この方言がスキーマ同期でどこまで表現できるかを宣言するケーパビリティ</summary>
-    /// <remarks><see cref="SyncPlanner"/> が実行計画を組み立てる際の振り分けに用いる。</remarks>
-    SyncDialectCapabilities SyncCapabilities { get; }
+    /// <summary>この方言がスキーマ同期でどこまで表現できるかを宣言するケーパビリティ（図のスキーマの名前を当てたもの）</summary>
+    /// <param name="tableSchema">図のスキーマの名前（<see cref="ErDiagram.TableSchema"/>。指定が無ければ <c>null</c>）</param>
+    /// <remarks>
+    /// <para><see cref="SyncPlanner"/> が実行計画を組み立てる際の振り分けに用いる。</para>
+    /// <para>
+    /// 図のスキーマの名前は、ここで <see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/> へ入り、差分・計画・マージはそれだけを読む。
+    /// 引数を省略できない形にするのは、渡し忘れた入口だけが既定のスキーマの表と比べて、その表を変えるスクリプトを作らないようにするため。
+    /// </para>
+    /// </remarks>
+    SyncDialectCapabilities GetSyncCapabilities(string? tableSchema);
 
     /// <summary>同期スクリプトの実行</summary>
     ISchemaSyncExecutor SyncExecutor { get; }

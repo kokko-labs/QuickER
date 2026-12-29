@@ -161,7 +161,7 @@ public abstract class BlankNameSyncTestsBase(ITestOutputHelper output)
             after.Relationships,
             target.Entities,
             target.Relationships,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             []
         );
 
@@ -175,6 +175,7 @@ public abstract class BlankNameSyncTestsBase(ITestOutputHelper output)
     {
         var schema = await Dialect.Provider.SchemaImporter.ImportAsync(
             Dialect.ImportConnectionString,
+            tableSchema: null,
             DbCommands.DefaultTimeoutSeconds,
             ct
         );

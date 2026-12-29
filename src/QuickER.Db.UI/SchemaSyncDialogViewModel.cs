@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using QuickER.Db.UI.Resources;
+using QuickER.Dialects;
 using QuickER.Gui.Abstractions;
 using QuickER.Gui.Common;
 using QuickER.Model;
@@ -24,6 +25,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
     /// <summary>同期先 DB の接続設定</summary>
     private readonly DbConnectionSettings _settings;
+
+    /// <summary>図のスキーマの名前（指定が無ければ <c>null</c>）。取込と <see cref="_capabilities"/> の両方へ同じ値を渡す</summary>
+    private readonly string? _tableSchema;
+
+    /// <summary>図のスキーマの名前を当てた、同期の方言の宣言（差分・計画・付随情報の組み合わせが同じものを読む）</summary>
+    private readonly SyncDialectCapabilities _capabilities;
 
     /// <summary>同期の目標とするエンティティ（ダイアグラム側の状態）</summary>
     private readonly IReadOnlyList<Entity> _targetEntities;
@@ -110,6 +117,15 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>実行の確認に出す同期先の名前（方言が答える、実際につなぐ DB の名前。SQLite はファイルのパス）</summary>
     private string SyncTargetDisplayName => _provider.GetDatabaseName(_settings);
 
+    /// <summary>スキーマを書いていないテーブルを比べるスキーマ（図がスキーマの名前を持たないか、方言が使わなければ <c>null</c>）</summary>
+    private string? UsedTableSchema => DefaultTableSchemas.Resolve(_provider.Name, _tableSchema);
+
+    /// <summary>実行の確認の文に入れる同期先（図がスキーマの名前を持てば、DB の名前の後ろに添える）</summary>
+    private string SyncTargetInConfirm =>
+        UsedTableSchema is { } tableSchema
+            ? string.Format(Strings.SchemaSync_TargetWithSchema, SyncTargetDisplayName, tableSchema)
+            : SyncTargetDisplayName;
+
     /// <summary>保存するファイルに書く DB の名前（SQLite はフォルダを除いたファイル名）</summary>
     /// <remarks>フルパスは利用者名を含みうるので、ほかの人へ渡すファイルには書かない。</remarks>
     private string SavedDatabaseName =>
@@ -120,6 +136,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>同期先プロバイダ・設定と目標スキーマを指定して ViewModel を生成する</summary>
     /// <param name="provider">同期先の DB プロバイダ</param>
     /// <param name="settings">同期先 DB の接続設定</param>
+    /// <param name="tableSchema">図のスキーマの名前（<see cref="ErDiagram.TableSchema"/>。指定が無ければ <c>null</c>）</param>
     /// <param name="targetEntities">同期の目標エンティティ</param>
     /// <param name="targetRelationships">同期の目標リレーション</param>
     /// <param name="onDatabaseRead">同期が成功した後に読み直した、データベースにだけある物の一覧の渡し先（目標エンティティの Id で引く形）</param>
@@ -128,6 +145,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     public SchemaSyncDialogViewModel(
         IDatabaseProvider provider,
         DbConnectionSettings settings,
+        string? tableSchema,
         IReadOnlyList<Entity> targetEntities,
         IReadOnlyList<Relationship> targetRelationships,
         Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead,
@@ -137,6 +155,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     {
         _provider = provider;
         _settings = settings;
+        _tableSchema = tableSchema;
+        _capabilities = provider.GetSyncCapabilities(tableSchema);
         _targetEntities = targetEntities;
         _targetRelationships = targetRelationships;
         _onDatabaseRead = onDatabaseRead;
@@ -192,7 +212,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         {
             var connectionString = _provider.BuildConnectionString(_settings);
             var live = await _provider
-                .SchemaImporter.ImportAsync(connectionString, _settings.CommandTimeoutSeconds)
+                .SchemaImporter.ImportAsync(
+                    connectionString,
+                    _tableSchema,
+                    _settings.CommandTimeoutSeconds
+                )
                 .ConfigureAwait(true);
 
             // rebuild 方言（SQLite）の再構築計画は「DB 現状（live）＋選択差分のみ」を合成するため、
@@ -205,7 +229,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 live.Relationships,
                 _targetEntities,
                 _targetRelationships,
-                _provider.SyncCapabilities,
+                _capabilities,
                 live.AutoIncrementColumns
             );
 
@@ -213,12 +237,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             // 対応方言（MySQL=Native / SQLite=Rebuild）では Compute が選択可能な ReorderColumns 項目を生成するため、
             // ここでは何もしない（重複案内を出さない）。非対応方言（None）でのみ、検知した列順差分を
             // 選択不可の案内項目として追加する。
-            if (_provider.SyncCapabilities.ColumnReorder == ColumnReorderMode.None)
+            if (_capabilities.ColumnReorder == ColumnReorderMode.None)
             {
                 var orderChangedTables = SchemaDiffService.DetectColumnOrderChanges(
                     live.Entities,
                     _targetEntities,
-                    _provider.SyncCapabilities
+                    _capabilities
                 );
 
                 foreach (var tableName in orderChangedTables)
@@ -312,11 +336,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         // WPF の未処理例外になりアプリごと落ちる。失敗は既存の流儀どおりステータス行で伝える。
         try
         {
-            _currentPlan = _planner.BuildPlan(
-                DiffItems,
-                _provider.SyncCapabilities,
-                BuildPlanContext()
-            );
+            _currentPlan = _planner.BuildPlan(DiffItems, _capabilities, BuildPlanContext());
             ScriptPreview = _provider.SyncScriptBuilder.Build(_currentPlan);
             return true;
         }
@@ -499,8 +519,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             _live.DatabaseObjects,
             _targetEntities,
             _live.Entities,
-            _provider.SyncCapabilities.UnqualifiedTableSchema,
+            _capabilities.UnqualifiedTableSchema,
             _provider.Name,
+            _tableSchema,
             DateTimeOffset.UtcNow
         );
 
@@ -549,7 +570,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                 destructive
                     ? Strings.SchemaSync_ExecuteConfirmRebuildDestructive
                     : Strings.SchemaSync_ExecuteConfirmRebuild,
-                SyncTargetDisplayName,
+                SyncTargetInConfirm,
                 rebuildTables.Count
             );
         }
@@ -557,12 +578,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         {
             summary = string.Format(
                 Strings.SchemaSync_ExecuteConfirmDestructive,
-                SyncTargetDisplayName
+                SyncTargetInConfirm
             );
         }
         else
         {
-            summary = string.Format(Strings.SchemaSync_ExecuteConfirm, SyncTargetDisplayName);
+            summary = string.Format(Strings.SchemaSync_ExecuteConfirm, SyncTargetInConfirm);
         }
 
         var details = BuildConfirmDetails(rebuildTables);
@@ -637,6 +658,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             Script = ScriptPreview,
             DatabaseType = _provider.DisplayName,
             DatabaseName = SavedDatabaseName,
+            TableSchema = UsedTableSchema,
             ManualRunNotes = _provider.SyncScriptBuilder.ManualRunNotes,
             ContainsDestructiveChanges = PlannedDestructiveItems().Count > 0,
             Warnings = BuildEnglishDetails(rebuildTables),
@@ -705,6 +727,16 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         else
         {
             return true;
+        }
+
+        // 保存した SQL は後から手で流されるので、どのスキーマの表に着くかを詳細の先頭に出す
+        if (UsedTableSchema is { } tableSchema)
+        {
+            var schemaLine = string.Format(Strings.Db_TableSchemaLine, tableSchema);
+            details =
+                details.Length == 0
+                    ? schemaLine
+                    : schemaLine + Environment.NewLine + Environment.NewLine + details;
         }
 
         return details.Length == 0
@@ -777,7 +809,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
             if (warnings.Count > 0)
             {
-                sections.Add(Describe(kind, warnings, _provider.SyncCapabilities));
+                sections.Add(Describe(kind, warnings, _capabilities));
             }
         }
 

@@ -46,13 +46,13 @@ public static class SqlNameDuplicates
         }
     }
 
-    /// <summary>既定のスキーマを付けた名前と付けない名前で同じ表を 2 回書いた図なら、名指しで例外を投げる（差分同期の入口）</summary>
+    /// <summary>修飾の無い表のスキーマを付けた名前と付けない名前で同じ表を 2 回書いた図なら、名指しで例外を投げる（差分同期と DDL の入口）</summary>
     /// <param name="entities">図の表</param>
-    /// <param name="defaultSchema">既定のスキーマ（名前を宣言しない方言は <c>null</c>＝断らない）</param>
+    /// <param name="defaultSchema">修飾の無い表のスキーマ（分からなければ <c>null</c>＝断らない）</param>
     /// <exception cref="InvalidOperationException">同じ表を指す名前が 2 つ以上ある場合</exception>
     /// <remarks>
-    /// どちらの表を DB の表と比べるかを決められず、残した側は新しい表の追加として、既にある表を作ろうとする。DDL の生成は断らない
-    /// （修飾の無い名前のスキーマは、スクリプトを流す接続が決める）。
+    /// どちらの表を DB の表と比べるかを決められず、残した側は新しい表の追加として、既にある表を作ろうとする。DDL の生成が断るのは、図が
+    /// スキーマの名前を持つときだけ（持たない図の修飾の無い名前のスキーマは、スクリプトを流す接続が決める）。
     /// </remarks>
     public static void ValidateDefaultSchema(IReadOnlyList<Entity> entities, string? defaultSchema)
     {
@@ -86,6 +86,7 @@ public static class SqlNameDuplicates
     /// <param name="limit">識別子の長さの上限（DDL の方言の上限）</param>
     /// <param name="scope">DDL の方言の制約名の範囲（<see cref="DdlGeneratorBase.ConstraintNameScope"/>）</param>
     /// <param name="dialect">DDL の方言名（制約名の大文字小文字を区別するかと、作る制約を並べ替え・省くかを引く）</param>
+    /// <param name="tableSchema">修飾の無い表を書くスキーマ（図が持たなければ <c>null</c>）</param>
     /// <exception cref="InvalidOperationException">名前の重なる制約がある場合</exception>
     /// <remarks>
     /// <para>
@@ -99,8 +100,8 @@ public static class SqlNameDuplicates
     /// 数えない。
     /// </para>
     /// <para>
-    /// 残余：修飾した表名と修飾の無い表名（SQL Server の <c>dbo.Orders</c> と <c>dbo_Orders</c>）の制約は、修飾の無い名前のスキーマを DDL が
-    /// 知らないので比べない（DB が断る）。同期は宣言 <see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/> で比べる。
+    /// 残余：図がスキーマの名前を持たないとき、修飾した表名と修飾の無い表名（SQL Server の <c>dbo.Orders</c> と <c>dbo_Orders</c>）の制約は、
+    /// 修飾の無い名前のスキーマを DDL が知らないので比べない（DB が断る）。同期は宣言 <see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/> で比べる。
     /// </para>
     /// </remarks>
     public static void ValidateConstraintNames(
@@ -109,7 +110,8 @@ public static class SqlNameDuplicates
         IReadOnlyDictionary<Relationship, string> foreignKeyNames,
         IdentifierLengthLimit limit,
         ConstraintNameScope scope,
-        string dialect
+        string dialect,
+        string? tableSchema
     )
     {
         if (scope == ConstraintNameScope.None)
@@ -169,11 +171,13 @@ public static class SqlNameDuplicates
                 _ => "FOREIGN KEY",
             } + $" '{use.Name}' of TABLE '{use.Table}'";
 
-        // 修飾した名前と修飾の無い名前は違うスキーマとみなす（修飾の無い名前のスキーマを DDL は知らない）
-        static bool InSameSchema(string first, string second)
+        // 図がスキーマの名前を持たなければ、修飾した名前と修飾の無い名前は違うスキーマとみなす（修飾の無い名前のスキーマを DDL は知らない）
+        bool InSameSchema(string first, string second)
         {
-            var firstSchema = SchemaQualifiedName.Split(SchemaNames.ToStoredForm(first)).Schema;
-            var secondSchema = SchemaQualifiedName.Split(SchemaNames.ToStoredForm(second)).Schema;
+            var firstSchema =
+                SchemaQualifiedName.Split(SchemaNames.ToStoredForm(first)).Schema ?? tableSchema;
+            var secondSchema =
+                SchemaQualifiedName.Split(SchemaNames.ToStoredForm(second)).Schema ?? tableSchema;
 
             return firstSchema is null || secondSchema is null
                 ? firstSchema is null && secondSchema is null

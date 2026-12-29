@@ -86,7 +86,7 @@ internal static class DialectTypeRunner
                 );
             }
 
-            var wired = adapter.Provider.SyncCapabilities.NormalizeTypeNotation(input);
+            var wired = adapter.Provider.GetSyncCapabilities(null).NormalizeTypeNotation(input);
 
             if (wired != once)
             {
@@ -478,7 +478,7 @@ internal static class DialectTypeRunner
 
     private static TypeOutcome SameType(DialectTypeAdapter adapter, SameTypeInput input) =>
         TypeOutcome.Of(
-            adapter.Provider.SyncCapabilities.AreSameType(input.Left, input.Right)
+            adapter.Provider.GetSyncCapabilities(null).AreSameType(input.Left, input.Right)
                 ? "same"
                 : "different"
         );

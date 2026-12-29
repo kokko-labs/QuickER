@@ -38,6 +38,9 @@ namespace QuickER.Provider;
 ///   外部キーになる）。型の名前にもなる語（<c>KEY</c> など）は、1 語目なら通す。
 ///   <c>#</c> を語の構成文字から外しているのは、MySQL では <c>#</c> が行末コメントの開始で、<c>int#</c> が
 ///   通ると <c>MODIFY COLUMN</c> の後続句（NOT NULL / COMMENT / AFTER）が黙って消えるため</item>
+///   <item>スキーマで修飾した名前（<see cref="TypeNameWords.AcceptsSchemaQualifiedName"/> の PostgreSQL だけ）。例 <c>sales.status</c> /
+///   <c>gis.geometry(Point,4326)</c>。点は 1 つだけで前後に空白を置けず、両側は 1 語ずつ。後ろに置けるのは括弧の引数と <c>[]</c> だけ。
+///   列定義の句を導く語は、1 語目で通す語も含めて、点の両側で通さない</item>
 ///   <item>名前と引数の後ろに置ける、決まった語の並び（<see cref="Qualifiers"/>・<c>interval</c> の範囲の
 ///   <see cref="IntervalRanges"/>・文字集合の <see cref="CharacterSetIntroducers"/>）。その後ろに <c>array</c> も置ける。
 ///   例 <c>int unsigned</c> / <c>TIMESTAMP WITH TIME ZONE</c> / <c>varchar(10) character set latin1</c></item>
@@ -113,6 +116,14 @@ public static partial class SqlTypeText
         if (dataType.Length > MaxLength)
         {
             return false;
+        }
+
+        // スキーマで修飾した名前は 1 つの名前として見る（語へ分けると 2 語の型に見え、後ろの語の並びを続けられてしまう）
+        if (SchemaQualifiedTypePattern().Match(dataType) is { Success: true } qualified)
+        {
+            return TypeNameWords.AcceptsSchemaQualifiedName(dialect)
+                && !ColumnClauseKeywords.Contains(qualified.Groups["schema"].Value)
+                && !ColumnClauseKeywords.Contains(qualified.Groups["name"].Value);
         }
 
         if (!SafeTypePattern().IsMatch(dataType) || ContainsSmuggledColumnClause(dataType))
@@ -499,20 +510,42 @@ public static partial class SqlTypeText
             + "optionally followed by arguments such as (max), (50) or (10,2), by type words such as unsigned, "
             + "with time zone or character set utf8mb4, and by [] or [3]. "
             + (
+                TypeNameWords.AcceptsSchemaQualifiedName(dialect)
+                    ? "A type in another schema can be written as schema.type, optionally followed by arguments and by [] or [3]. "
+                    : string.Empty
+            )
+            + (
                 nonTypeWords.Count == 0
                     ? string.Empty
                     : $"In {dialect}, a word that starts a column clause, such as {nonTypeWords.Order(StringComparer.Ordinal).Last()}, cannot be the type name. "
             );
     }
 
+    /// <summary>語 1 つの正規表現</summary>
+    private const string Word = @"[\p{L}_][\p{L}\p{Nd}_$]*";
+
+    /// <summary>名前の直後の、省略可能な括弧引数の正規表現</summary>
+    private const string Arguments =
+        @"(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?";
+
+    /// <summary>末尾の、省略可能な配列表記の正規表現</summary>
+    private const string ArraySizes = @"(?: ?\[ ?(?:[0-9]{1,10} ?)?\])*";
+
     // 語 ＋ 省略可能な括弧引数（数値 / 語＝max・PostGIS の Point 等・Oracle の BYTE / CHAR 単位語つき）の
     // 空白区切りの並び、末尾に省略可能な配列表記 [] / [3]（多次元のため繰り返し可。大きさは ASCII の数字だけ）。
     // 区切りは空白のみ（改行・タブは通さない＝1 行で書ける表記だけを許す）。
     [GeneratedRegex(
-        @"^[\p{L}_][\p{L}\p{Nd}_$]*(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?(?: +[\p{L}_][\p{L}\p{Nd}_$]*(?: ?\( ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*)(?: ?, ?(?:[+-]?[0-9]{1,10}|\*|[\p{L}_][\p{L}\p{Nd}_]*))?(?: +[\p{L}][\p{L}\p{Nd}_]*)? ?\))?)*(?: ?\[ ?(?:[0-9]{1,10} ?)?\])*$",
+        "^" + Word + Arguments + "(?: +" + Word + Arguments + ")*" + ArraySizes + "$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex SafeTypePattern();
+
+    // スキーマで修飾した名前（点は 1 つ・前後に空白なし）＋ 省略可能な括弧引数 ＋ 省略可能な配列表記
+    [GeneratedRegex(
+        "^(?<schema>" + Word + @")\.(?<name>" + Word + ")" + Arguments + ArraySizes + "$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
+    )]
+    private static partial Regex SchemaQualifiedTypePattern();
 
     // MySQL の値リスト型 enum('a','b') / set('x','y')。リテラルの中身は ' と \ と制御文字を含まない
     // （'' による ' の表現は許す）。取込が COLUMN_TYPE を無加工で持ち帰るため、この形だけ引用符を通す。

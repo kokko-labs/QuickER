@@ -619,6 +619,12 @@ internal abstract partial class SyncPlanFuzzDialect
     public virtual string? NetOtherSchema => null;
 
     /// <summary>
+    /// 網でだけ付ける、図のスキーマの名前（生成器の形 diagram-table-schema。方言の既定のスキーマとも <see cref="OtherSchema"/>・
+    /// <see cref="NetOtherSchema"/> とも違う名前）。図のスキーマの名前を使わない方言は null
+    /// </summary>
+    public virtual string? NetTableSchema => null;
+
+    /// <summary>
     /// 網の別のスキーマの名前つきの制約の形で、既定の側の表を修飾するスキーマ（<see cref="NetOtherSchema"/> と違う名前）。既定のスキーマの
     /// 名前を図が持たない方言（Oracle＝接続のユーザー・MySQL＝接続のデータベース）では、修飾の無い名前と修飾した名前が同じスキーマかが
     /// 決まらないので、両方を修飾する。既定のスキーマの名前が決まる方言（SQL Server の dbo・PostgreSQL の public）は null（修飾しない）
@@ -1350,6 +1356,9 @@ internal sealed class SqlServerSyncPlanFuzzDialect(SqlServerContainerFixture fix
 
     public override string OtherSchema => "fz";
 
+    /// <inheritdoc/>
+    public override string? NetTableSchema => "fs";
+
     public override string QuoteTable(string table) =>
         SchemaQualifiedName.Split(table) is ({ } schema, var name)
             ? $"{Quote(schema)}.{Quote(name)}"
@@ -1449,6 +1458,9 @@ internal sealed class PostgreSqlSyncPlanFuzzDialect(PostgreSqlContainerFixture f
 
     /// <inheritdoc/>
     public override string? NetOtherSchema => "fz";
+
+    /// <inheritdoc/>
+    public override string? NetTableSchema => "fs";
 }
 
 /// <summary>Oracle（Testcontainers・既定では流さない＝<see cref="OracleSyncPlanFuzzTests"/> を参照）</summary>

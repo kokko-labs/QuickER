@@ -59,21 +59,20 @@ public sealed class OracleDdlGenerator : DdlGeneratorBase
     /// 文の組み立ては <see cref="OracleSyncScriptBuilder"/> と同じ <see cref="OracleCommentStatement"/> を使う。
     /// 改行・<c>&amp;</c> を含む説明は PL/SQL ブロックになるため、SQL*Plus が実行するよう後ろに <c>/</c> だけの行を置く。
     /// </remarks>
-    protected override void AppendDescriptions(StringBuilder sb, ErDiagram diagram) =>
+    protected override void AppendDescriptions(
+        StringBuilder sb,
+        ErDiagram diagram,
+        Func<Entity, string> writtenTable
+    ) =>
         AppendDescriptionStatements(
             sb,
             diagram,
-            entity =>
+            writtenTable,
+            (table, description) =>
+                TerminateForDdl(OracleCommentStatement.ForTable(table, description)),
+            (table, column) =>
                 TerminateForDdl(
-                    OracleCommentStatement.ForTable(entity.TableName, entity.Description)
-                ),
-            (entity, column) =>
-                TerminateForDdl(
-                    OracleCommentStatement.ForColumn(
-                        entity.TableName,
-                        column.Name,
-                        column.Description
-                    )
+                    OracleCommentStatement.ForColumn(table, column.Name, column.Description)
                 )
         );
 

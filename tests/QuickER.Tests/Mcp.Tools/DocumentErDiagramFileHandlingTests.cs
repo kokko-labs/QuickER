@@ -230,7 +230,7 @@ public sealed class DocumentErDiagramFileHandlingTests : IDisposable
         var file = Path.Combine(_dir, "newer.json");
         WriteSeed(file);
         var json = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
-        json["Version"] = 2;
+        json["Version"] = DiagramDocument.CurrentVersion + 1;
         json["Schema"]!["Relationships"]![0]!["Type"] = "SomeFutureType";
         File.WriteAllText(file, json.ToJsonString());
 

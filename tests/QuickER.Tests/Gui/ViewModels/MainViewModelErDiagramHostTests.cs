@@ -210,6 +210,7 @@ public class MainViewModelErDiagramHostTests : IDisposable
         var diagram = new ErDiagram
         {
             TargetDbms = "postgresql",
+            TableSchema = "app",
             Entities = { new Entity { TableName = "Book" } },
         };
 
@@ -219,6 +220,8 @@ public class MainViewModelErDiagramHostTests : IDisposable
         vm.CurrentProvider.Name.Should().Be("postgresql");
         // エンティティが丸ごと差し替えられる
         vm.Entities.Should().ContainSingle(entity => entity.TableName == "Book");
+        // 図のスキーマの名前も、置き換えた図の値になる
+        host.GetDiagram().TableSchema.Should().Be("app");
     }
 
     /// <summary>TargetDbms が現在プロバイダの名前を返すことを検証する</summary>

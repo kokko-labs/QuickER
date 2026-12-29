@@ -33,16 +33,6 @@ public static class SqlIdentifier
     /// <summary>識別子内の <c>]</c> を SQL Server の規則（二重化）に従ってエスケープする</summary>
     public static string Escape(string name) => (name ?? string.Empty).Replace("]", "]]");
 
-    /// <summary><c>schema.table</c> 形式から <c>table</c> 部分のみを抽出する</summary>
-    public static string TableNameOnly(string fullName) =>
-        string.IsNullOrEmpty(fullName) ? string.Empty : SchemaQualifiedName.Split(fullName).Name;
-
-    /// <summary><c>schema.table</c> 形式から <c>schema</c> 部分を抽出する（省略時は <c>dbo</c>）</summary>
-    public static string SchemaOf(string fullName) =>
-        string.IsNullOrEmpty(fullName)
-            ? "dbo"
-            : SchemaQualifiedName.Split(fullName).Schema ?? "dbo";
-
     /// <summary>SQL 文字列リテラル用に <c>'</c> を二重化してエスケープする</summary>
     public static string EscapeStringLiteral(string s) => (s ?? string.Empty).Replace("'", "''");
 

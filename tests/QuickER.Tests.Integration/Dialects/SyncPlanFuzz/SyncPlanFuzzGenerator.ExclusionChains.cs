@@ -78,7 +78,7 @@ internal sealed partial class SyncPlanFuzzGenerator
     /// <summary>この方言で組める形（方言の宣言で決める）</summary>
     private List<ExclusionChainForm> ExclusionChainForms()
     {
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(null);
         var forms = new List<ExclusionChainForm>();
 
         // 一意制約の名前が別の表の一意制約の名前とぶつかる方言（列が残らない表の列の削除が外れると、残る一意制約と名前が重なる）

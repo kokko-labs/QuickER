@@ -282,7 +282,7 @@ public sealed class CultureInvariantDialectOutputTests
             foreach (var type in source.TypeCatalog.DataTypes.Concat(ExtraTypeNotations))
             {
                 builder.Append(source.Name).Append(':').Append(type).Append(" normalize=");
-                builder.Append(source.SyncCapabilities.NormalizeTypeNotation(type));
+                builder.Append(source.GetSyncCapabilities(null).NormalizeTypeNotation(type));
 
                 if (!source.TypeCatalog.TryParse(type, out var canonical))
                 {

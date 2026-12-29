@@ -15,10 +15,14 @@ namespace QuickER.Documents;
 /// </remarks>
 public sealed class DiagramDocument
 {
-    /// <summary>現在の保存フォーマットバージョン（初回リリースを 1 とする）</summary>
-    public const int CurrentVersion = 1;
+    /// <summary>読める保存フォーマットの最新のバージョン（初回リリースを 1 とする）</summary>
+    /// <remarks>
+    /// 書くバージョンは図の中身で決まる（<see cref="WithWrittenVersion"/>）。2 は、図のスキーマの名前（<see cref="ErDiagram.TableSchema"/>）を
+    /// 持つ図だけが使う。
+    /// </remarks>
+    public const int CurrentVersion = 2;
 
-    /// <summary>保存フォーマットのバージョン</summary>
+    /// <summary>保存フォーマットのバージョン（ファイルから読んだ値。書く値は <see cref="WithWrittenVersion"/> が決める）</summary>
     public int Version { get; set; } = CurrentVersion;
 
     /// <summary>このバージョンが対応するより新しいフォーマットで保存された文書かどうか</summary>
@@ -53,4 +57,24 @@ public sealed class DiagramDocument
     /// </para>
     /// </remarks>
     public Dictionary<Guid, TableDatabaseObjects>? DatabaseObjects { get; set; }
+
+    /// <summary>ファイルへ書くバージョンを入れた写し（元の文書は変えない。中身は共有する）</summary>
+    /// <remarks>
+    /// <para>
+    /// 図のスキーマの名前を知らない版の QuickER は、値を黙って読み捨てて既定のスキーマの表を変えるので、値のある図だけを 2 で書いて
+    /// 気付かせる。値の無い図は 1 で書き、古い版でも確認なしに開ける。
+    /// </para>
+    /// <para>この版より新しいバージョンの文書は、知らない中身を持つ印を消さないように番号を下げない。</para>
+    /// </remarks>
+    internal DiagramDocument WithWrittenVersion()
+    {
+        var written = (DiagramDocument)MemberwiseClone();
+
+        if (!IsNewerFormat)
+        {
+            written.Version = Schema?.TableSchema is null ? 1 : 2;
+        }
+
+        return written;
+    }
 }

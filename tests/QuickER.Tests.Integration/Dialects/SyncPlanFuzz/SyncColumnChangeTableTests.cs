@@ -403,7 +403,7 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
         SyncColumnChangeRow row
     )
     {
-        var capabilities = dialect.Provider.SyncCapabilities;
+        var capabilities = dialect.Provider.GetSyncCapabilities(null);
         var testCase = new SyncColumnChangeCase(row, dialect);
         var (live, target) = (testCase.BuildLiveDiagram(), testCase.BuildLiveDiagram());
         testCase.Mutate(target.Entities, target.Relationships, new FuzzLiveSchema());

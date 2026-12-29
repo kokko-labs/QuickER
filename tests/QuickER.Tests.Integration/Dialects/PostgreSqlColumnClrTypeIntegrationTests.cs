@@ -160,7 +160,11 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
         // 取込の型表記と、マッパーが解決する CLR 型
         await using (var conn = await fixture.OpenConnectionAsync(Ct))
         {
-            var import = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var import = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
             var declared = import
                 .Entities.Single(entity => entity.TableName == "arr_rw")
                 .Columns.ToDictionary(column => column.Name, column => column.DataType);
@@ -333,7 +337,11 @@ public sealed class PostgreSqlColumnClrTypeIntegrationTests(PostgreSqlContainerF
 
         await using (var conn = await fixture.OpenConnectionAsync(Ct))
         {
-            var import = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var import = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
             var declared = import
                 .Entities.Single(entity => entity.TableName == "net_rw")
                 .Columns.ToDictionary(column => column.Name, column => column.DataType);

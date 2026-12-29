@@ -28,6 +28,11 @@
   - 後ろの語は、語ごとでなく並びごとに持つ（`Qualifiers`・`interval` の範囲の `IntervalRanges`・文字集合の `CharacterSetIntroducers`）。引数を取るのは範囲の語だけ。
   - 一覧は SQL Server・PostgreSQL・MySQL・Oracle に共通の 1 つ。方言ごとに分けない（その方言に無い名前は DB が断る）。並びを足すときは、`DialectTypeRows` の写しにも足し、実 DB の総当たり（`*DialectTypeSpellingTests`）で、普通の型と同じ列ができることを確かめる。
   - 方言の違いは `TypeNameWords`（Dialects）の宣言だけが持つ：任意の語の並びを受けるのは SQLite だけ・Oracle は 1 語目に置けない語を持つ。
+  - スキーマで修飾した名前（`sales.status`）を受けるのは PostgreSQL だけ（`AcceptsSchemaQualifiedName`）。カタログの `format_type` が、接続の探すスキーマに無い利用者定義の型をこの形で返すので、断るとその列 1 つで図全体が止まる。
+    - 点は 1 つだけで前後に空白を置けず、両側は 1 語ずつ。後ろに置けるのは括弧の引数と `[]` だけ（決まった後ろの語は続けられない）。列定義句キーワードは、1 語目で通す 5 語も含めて両側で断る。
+    - 正規化と型マッパーは、修飾した名前を組み込みの型の別名と読まない（`sales.serial` は採番の略記でなく利用者定義の型）。
+    - 引用符の付く表記（`"Sales".status`・予約語・`$`・ASCII の外の文字を含む名前）は断る。取込が警告で知らせる。
+    - `format_type` は、接続の探すスキーマの型を修飾なしで返す。図に `public.kind` と手で書くと、同期しても差分が残る（docs に書く）。
   - 判定の方言は書き出す先の方言で、省略できない引数で渡す（図の方言や既定の方言で判定すると、方言を切り替えた図で答えが割れる）。
 - SQLite は 2 語以上の型と、数値でない引数を持つ型を二重引用符で包んで書く（`SqliteDdlGenerator.FormatDeclaredType`）。素で書くのは、1 語の型と、数値の引数だけを持つ 1 語の型。取込は引用を外した同じ文字列を読み、列の親和性も変わらない。
 - 括弧引数は「数値・語・`*`」を通す。語は `[\p{L}_][\p{L}\p{Nd}_]*` で、通す文字の集合は「語・数字・カンマ・`*`」で閉じる。
@@ -42,7 +47,7 @@
   - 1 語目に置けるのは、型の名前にもなる 5 語（`SqlTypeText.ColumnClauseKeywordsUsableAsTypeName`＝`KEY`・`GENERATED`・`IDENTITY`・`AUTO_INCREMENT`・`AUTOINCREMENT`）だけ。PostgreSQL・SQL Server・SQLite は、この名前の利用者定義の型を引用符なしで参照でき、1 語目で句として働く方言は無い（5 方言の実測）。断ると、その型の列 1 つで図全体が止まる。
 - 長さの上限 200 は値リスト型（MySQL の `enum`／`set`）に掛けない（十数個の値の実在の enum で超え、その 1 列のせいで図全体が止まる）。
   - `IsSafe` の順は「前後の空白の拒否 → 値リストなら true → 長さ上限 → 安全パターン＋句の密輸判定」。`ValueListTypePattern` は線形の正規表現なので長さで先に切らなくてよい。
-- 固定は `DialectTypeTableTests`（安全性の行 `safe-*`＝取込の実在表記の全数照合・PostGIS の表記・`NUMBER(*,2)`・`integer[][]`・句の密輸・一覧の全部の語 × 1 語目と 2 語目の `safe-clause-*`、5 方言カタログの全表記の `catalog-safe-all-data-types`、受け付ける書き方の `safe-listed-*`・一覧に無い並びの `safe-unlisted-*`・Oracle が 1 語目に置けない語の `safe-first-word-*`、語の一覧と宣言の写しとの 2 方向の照合 `ClauseKeywords_MatchSqlTypeText`・`TypeWords_MatchSqlTypeText`・`TypeNameWords_MatchTable`）・5 方言の実 DB の総当たり（`SqlServerDialectTypeSpellingTests`・`PostgreSqlDialectTypeSpellingTests`・`MySqlDialectTypeSpellingTests`・`OracleDialectTypeSpellingTests`・`SqliteDialectTypeSpellingTests`＝受け付ける綴りの文が普通の型と同じ列を作る）・`SqlTypeTextTests`（長い enum）・`DialectDdlTableTests`（行 `ddl-type-unsafe-data-type-is-rejected`・`sync-add-table-unsafe-data-type-is-rejected`・`sync-other-alter-column-unsafe-data-type-is-rejected`・`sync-other-drop-table-with-unsafe-data-type-is-allowed`＝DDL と同期の入口・型を書き出さない表の削除）と `PostGisImportIntegrationTests`（実 PostGIS コンテナで取込→図全体の DDL 生成→再適用）。mutation 実証済み。
+- 固定は `DialectTypeTableTests`（安全性の行 `safe-*`＝取込の実在表記の全数照合・PostGIS の表記・`NUMBER(*,2)`・`integer[][]`・句の密輸・一覧の全部の語 × 1 語目と 2 語目の `safe-clause-*`、5 方言カタログの全表記の `catalog-safe-all-data-types`、受け付ける書き方の `safe-listed-*`・一覧に無い並びの `safe-unlisted-*`・Oracle が 1 語目に置けない語の `safe-first-word-*`・スキーマで修飾した名前の `safe-qualified-*`、語の一覧と宣言の写しとの 2 方向の照合 `ClauseKeywords_MatchSqlTypeText`・`TypeWords_MatchSqlTypeText`・`TypeNameWords_MatchTable`）・5 方言の実 DB の総当たり（`SqlServerDialectTypeSpellingTests`・`PostgreSqlDialectTypeSpellingTests`・`MySqlDialectTypeSpellingTests`・`OracleDialectTypeSpellingTests`・`SqliteDialectTypeSpellingTests`＝受け付ける綴りの文が普通の型と同じ列を作る）・`SqlTypeTextTests`（長い enum）・`DialectDdlTableTests`（行 `ddl-type-unsafe-data-type-is-rejected`・`sync-add-table-unsafe-data-type-is-rejected`・`sync-other-alter-column-unsafe-data-type-is-rejected`・`sync-other-drop-table-with-unsafe-data-type-is-allowed`＝DDL と同期の入口・型を書き出さない表の削除）と `PostGisImportIntegrationTests`（実 PostGIS コンテナで取込→図全体の DDL 生成→再適用）。mutation 実証済み。
 
 ### TryFormat が書き出さない型
 

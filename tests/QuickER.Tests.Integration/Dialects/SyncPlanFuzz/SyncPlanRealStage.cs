@@ -286,6 +286,8 @@ internal sealed class ExpectationRealCase(
 
     public List<string> Mutations { get; } = [];
 
+    public string? TableSchema => input.TableSchema;
+
     /// <summary>選び方を当てる前の差分の行（網の差分の面と同じく既定の選択のまま）</summary>
     public IReadOnlyList<string> DiffLines { get; private set; } = [];
 
@@ -486,6 +488,7 @@ internal sealed class ExpectationRealCase(
                         Script = script,
                         DatabaseType = dialect.Provider.DisplayName,
                         DatabaseName = "saved",
+                        TableSchema = null,
                         ManualRunNotes = dialect.Provider.SyncScriptBuilder.ManualRunNotes,
                         ContainsDestructiveChanges = false,
                         Warnings = string.Empty,
@@ -502,7 +505,8 @@ internal sealed class ExpectationRealCase(
         _real.UnimportedDatabase is not null
         && warning.Kind == SchemaImportWarningKind.ForeignKeyOutsideScope;
 
-    private ExpectationWorld NewWorld() => new(dialect.Name, dialect.Provider.SyncCapabilities);
+    private ExpectationWorld NewWorld() =>
+        new(dialect.Name, dialect.Provider.GetSyncCapabilities(input.TableSchema));
 }
 
 /// <summary>期待の行の実 DB の段を流して照合する</summary>
@@ -576,7 +580,7 @@ internal static class SyncPlanRealRunner
             if (real.SyncsAgain && outcome.Committed)
             {
                 facets[ExpectationFacet.ProbePrefix + "again"] = await SyncPlanFuzzRunner
-                    .SyncAgainAsync(dialect, outcome, ct)
+                    .SyncAgainAsync(dialect, outcome, row.Input.TableSchema, ct)
                     .ConfigureAwait(false);
             }
 

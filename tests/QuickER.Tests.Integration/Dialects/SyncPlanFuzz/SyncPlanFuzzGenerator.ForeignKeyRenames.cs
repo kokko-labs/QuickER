@@ -207,7 +207,7 @@ internal sealed partial class SyncPlanFuzzGenerator
     /// <summary>方言が DB に作れる形を選ぶ（同じ列の組の 2 本を持てない方言は、1 本の改名へ寄せる）</summary>
     private ForeignKeyRenameShape PickForeignKeyRenameShape(int shape)
     {
-        if (!dialect.Provider.SyncCapabilities.PersistsForeignKeyConstraintNames)
+        if (!dialect.Provider.GetSyncCapabilities(null).PersistsForeignKeyConstraintNames)
         {
             return shape % 2 == 0
                 ? ForeignKeyRenameShape.RebuiltPair

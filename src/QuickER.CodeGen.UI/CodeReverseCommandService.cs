@@ -143,6 +143,7 @@ public sealed class CodeReverseCommandService
             Entities = merged.Entities.ToList(),
             Relationships = finalRelationships,
             TargetDbms = current.TargetDbms,
+            TableSchema = current.TableSchema,
             Queries = merged.SurvivingQueries.ToList(),
         };
         // DB は読んでいないので、前に読んだ物の一覧は残るテーブルの分を引き継ぐ

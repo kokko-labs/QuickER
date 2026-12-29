@@ -686,7 +686,12 @@ public partial class DbConnectionDialogViewModel : ObservableObject
         {
             var connectionString = SelectedProvider.BuildConnectionString(ToSettings());
             var result = await SelectedProvider
-                .SchemaImporter.ImportAsync(connectionString, commandTimeoutSeconds)
+                .SchemaImporter.ImportAsync(
+                    connectionString,
+                    // 接続できるかを確かめるだけで、図の値を持たない
+                    tableSchema: null,
+                    commandTimeoutSeconds
+                )
                 .ConfigureAwait(true);
             StatusMessage = string.Format(
                 Strings.DbConnection_ConnectSucceeded,

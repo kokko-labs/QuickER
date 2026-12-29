@@ -39,7 +39,11 @@ public sealed class MySqlProvider : IDatabaseProvider
     /// InnoDB は参照アクションの <c>SET DEFAULT</c> を宣言として受け付けるが効かせない（親を消すと外部キーエラー＝
     /// <c>NO ACTION</c> と同じ）ので、DDL・同期は句を省いて注意コメントを置き、差分の比較でも <c>NO ACTION</c> へ畳む。
     /// </remarks>
-    public SyncDialectCapabilities SyncCapabilities { get; } =
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+        Capabilities.ForTableSchema(tableSchema);
+
+    /// <summary>同期の方言の宣言（図のスキーマの名前を当てる前）</summary>
+    private static SyncDialectCapabilities Capabilities { get; } =
         new()
         {
             SupportsAlterColumn = true,

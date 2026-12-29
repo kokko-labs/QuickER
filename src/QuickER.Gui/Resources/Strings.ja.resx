@@ -753,6 +753,9 @@
   <data name="DatabaseObjects_ReadAtFrom" xml:space="preserve">
     <value>{0} に {1} から読み取った内容です。その後にデータベースで変わった分は出ません。</value>
   </data>
+  <data name="DatabaseObjects_ReadAtFromSchema" xml:space="preserve">
+    <value>{0} にデータベースのスキーマ {1} から読み取った内容です。その後にデータベースで変わった分は出ません。</value>
+  </data>
   <data name="DatabaseObjects_SqliteCheckNotRead" xml:space="preserve">
     <value>SQLite の CHECK 制約は読み取らないので、ここには出ません。</value>
   </data>

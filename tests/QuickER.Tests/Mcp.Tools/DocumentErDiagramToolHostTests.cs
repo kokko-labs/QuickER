@@ -124,7 +124,7 @@ public sealed class DocumentErDiagramToolHostTests : IDisposable
         var document = JsonStorageService.Load(file);
         document.Schema.TargetDbms.Should().Be("postgresql");
         document.Schema.Entities.Should().BeEmpty();
-        document.Version.Should().Be(DiagramDocument.CurrentVersion);
+        document.Version.Should().Be(1, "スキーマの名前の無い図は 1 で書く");
     }
 
     /// <summary>create_diagram の 1 ケース（呼び出しの形と期待）</summary>

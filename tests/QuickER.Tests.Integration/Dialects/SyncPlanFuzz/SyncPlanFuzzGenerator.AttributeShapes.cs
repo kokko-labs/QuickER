@@ -70,7 +70,7 @@ internal sealed partial class SyncPlanFuzzGenerator
     {
         if (
             attributeShapeRng is null
-            || !dialect.Provider.SyncCapabilities.SupportsDescriptions
+            || !dialect.Provider.GetSyncCapabilities(null).SupportsDescriptions
             || attributeShapeRng.Next(16) >= (realDatabase ? 1 : 4)
         )
         {
@@ -219,7 +219,7 @@ internal sealed partial class SyncPlanFuzzGenerator
     private void ChangeDescription(List<Entity> entities, FuzzLiveSchema live)
     {
         if (
-            !dialect.Provider.SyncCapabilities.SupportsDescriptions
+            !dialect.Provider.GetSyncCapabilities(null).SupportsDescriptions
             || attributeShapeRng!.Next(12) != 0
         )
         {

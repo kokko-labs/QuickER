@@ -38,7 +38,11 @@ public sealed class SqlServerProvider : IDatabaseProvider
     /// プランナーにそれらの自動 DROP / ADD を組ませる。型表記の比較は <see cref="SqlServerTypeNotation.Normalize"/>
     /// （取込が返す表記）へ寄せてから行う。
     /// </remarks>
-    public SyncDialectCapabilities SyncCapabilities { get; } =
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+        Capabilities.ForTableSchema(tableSchema);
+
+    /// <summary>同期の方言の宣言（図のスキーマの名前を当てる前）</summary>
+    private static SyncDialectCapabilities Capabilities { get; } =
         new()
         {
             SupportsAlterColumn = true,
@@ -80,7 +84,7 @@ public sealed class SqlServerProvider : IDatabaseProvider
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.Schema,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
-            UnqualifiedTableSchema = "dbo",
+            UnqualifiedTableSchema = DefaultTableSchemas.Find(ProviderName),
             AllowsDuplicateForeignKeyDefinitions = true,
             TransactionalDdl = true,
             IdentifierLengthLimit = SqlIdentifier.Limit,

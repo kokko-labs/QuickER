@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
 
@@ -29,31 +30,35 @@ public class SqlServerSchemaImporter : ISchemaImporter
     /// <summary>接続文字列で接続を開きスキーマを取得する（<see cref="ISchemaImporter"/> 実装・CLI scaffold 用）</summary>
     public async Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     )
     {
         await using var conn = new SqlConnection(connectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return await ImportAsync(conn, cancellationToken, commandTimeoutSeconds)
+        return await ImportAsync(conn, tableSchema, cancellationToken, commandTimeoutSeconds)
             .ConfigureAwait(false);
     }
 
     /// <summary>指定の接続設定で接続を開きスキーマを取得する</summary>
     public async Task<SchemaImportResult> ImportAsync(
         SqlConnectionSettings settings,
+        string? tableSchema,
         CancellationToken ct = default
     )
     {
         var connStr = settings.Build();
         await using var conn = new SqlConnection(connStr);
         await conn.OpenAsync(ct).ConfigureAwait(false);
-        return await ImportAsync(conn, ct, settings.CommandTimeoutSeconds).ConfigureAwait(false);
+        return await ImportAsync(conn, tableSchema, ct, settings.CommandTimeoutSeconds)
+            .ConfigureAwait(false);
     }
 
     /// <summary>既に開かれた接続でスキーマを取得する（テストや接続再利用向け）</summary>
     /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく。</remarks>
     /// <param name="conn">既に開かれた接続</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ <c>null</c>）</param>
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。既定値付きで <paramref name="ct"/> の後ろに置くのは、
@@ -61,24 +66,44 @@ public class SqlServerSchemaImporter : ISchemaImporter
     /// </param>
     public async Task<SchemaImportResult> ImportAsync(
         SqlConnection conn,
+        string? tableSchema,
         CancellationToken ct = default,
         int commandTimeoutSeconds = DbCommands.DefaultTimeoutSeconds
     )
     {
+        // 素の名前で図へ入れるスキーマ（DB の綴り）。図のスキーマの名前が DB に無ければここで止まる
+        var unqualifiedSchema = await ImportedTableSchema
+            .FindAsync(
+                conn,
+                SqlServerProvider.ProviderName,
+                SqlIdentifier.Limit,
+                FindSchemaSql,
+                tableSchema,
+                commandTimeoutSeconds,
+                ct
+            )
+            .ConfigureAwait(false);
         var warnings = new List<SchemaImportWarning>();
         // 名前に . を含むため取り込まなかったテーブル（そのテーブルを参照する外部キーを名指しするため）
         var excludedTables = new HashSet<string>(StringComparer.Ordinal);
         var tables = await LoadTablesAsync(
                 conn,
+                unqualifiedSchema,
                 commandTimeoutSeconds,
                 warnings,
                 excludedTables,
                 ct
             )
             .ConfigureAwait(false);
-        await LoadTemporalHistoryTablesAsync(conn, commandTimeoutSeconds, warnings, ct)
+        await LoadTemporalHistoryTablesAsync(
+                conn,
+                unqualifiedSchema,
+                commandTimeoutSeconds,
+                warnings,
+                ct
+            )
             .ConfigureAwait(false);
-        await LoadExcludedObjectsAsync(conn, commandTimeoutSeconds, warnings, ct)
+        await LoadExcludedObjectsAsync(conn, unqualifiedSchema, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
         await LoadColumnsAsync(conn, tables, warnings, commandTimeoutSeconds, ct)
             .ConfigureAwait(false);
@@ -90,6 +115,7 @@ public class SqlServerSchemaImporter : ISchemaImporter
             .ConfigureAwait(false);
         var rels = await LoadForeignKeysAsync(
                 conn,
+                unqualifiedSchema,
                 tables,
                 excludedTables,
                 commandTimeoutSeconds,
@@ -172,9 +198,19 @@ public class SqlServerSchemaImporter : ISchemaImporter
     /// <summary>スキーマ・テーブル名からテーブルキー（<c>[schema].[name]</c> 形式）を組み立てる</summary>
     private static string TableKey(string schema, string name) => $"[{schema}].[{name}]";
 
-    /// <summary>スキーマ・テーブル名から表示名（<c>dbo</c> なら素の名前、他は <c>schema.name</c>）を組み立てる</summary>
-    private static string DisplayTableName(string schema, string name) =>
-        schema == "dbo" ? name : $"{schema}.{name}";
+    /// <summary>スキーマ・テーブル名から表示名（図が指すスキーマなら素の名前、他は <c>schema.name</c>）を組み立てる</summary>
+    /// <param name="unqualifiedSchema">素の名前にするスキーマ（<see cref="ImportedTableSchema"/> が返した DB の綴り）</param>
+    /// <param name="schema">表のスキーマ</param>
+    /// <param name="name">表の名前</param>
+    private static string DisplayTableName(string unqualifiedSchema, string schema, string name) =>
+        schema == unqualifiedSchema ? name : $"{schema}.{name}";
+
+    /// <summary>図のスキーマの名前から、DB のスキーマの綴りを引くクエリ（同じ名前かは DB の照合順序が決める）</summary>
+    private const string FindSchemaSql =
+        @"
+SELECT s.name
+FROM sys.schemas s
+WHERE s.name = @schema AND s.name NOT IN (N'sys', N'INFORMATION_SCHEMA');";
 
     /// <summary>ユーザー定義テーブル一覧を取得するクエリ</summary>
     /// <remarks>
@@ -365,12 +401,14 @@ WHERE ep.class = 1 AND ep.name = N'MS_Description';";
     /// 辞書は 5 方言共通の大文字小文字非依存だが、SQL Server も大文字小文字を区別する照合順序
     /// （例: <c>Latin1_General_100_CS_AS</c>）の DB では <c>Dup</c> と <c>dup</c> が共存する。
     /// 黙って上書きすると 1 エンティティへ潰れて両テーブルの列が混ざるため、
-    /// 後着（<c>BIN2</c> 昇順で後ろ）を取り込まず警告として告げる。
+    /// 後着（<c>BIN2</c> 昇順で後ろ）を取り込まず警告として告げる。スキーマの綴りだけが違うときは、図が指すスキーマ
+    /// （<c>unqualifiedSchema</c>）の表を並びに依らず残す：外すと、図の表が DB に無いことになり、同期が作ろうとする。
     /// テーブル名かスキーマ名に <c>.</c> を含むテーブルは、図に入れる名前が別のテーブルとして読まれるので取り込まない
     /// （<see cref="SchemaImportTableNames"/>。衝突の判定より先に見る）。
     /// </remarks>
     private static async Task<Dictionary<string, SchemaTableEntry>> LoadTablesAsync(
         SqlConnection conn,
+        string unqualifiedSchema,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         HashSet<string> excludedTables,
@@ -386,7 +424,7 @@ WHERE ep.class = 1 AND ep.name = N'MS_Description';";
             var schema = reader.GetString(0);
             var name = reader.GetString(1);
             var key = TableKey(schema, name);
-            var displayName = DisplayTableName(schema, name);
+            var displayName = DisplayTableName(unqualifiedSchema, schema, name);
 
             if (SchemaImportTableNames.ExcludeIfNotRoundTrip(displayName, schema, name, warnings))
             {
@@ -396,15 +434,28 @@ WHERE ep.class = 1 AND ep.name = N'MS_Description';";
 
             if (dict.TryGetValue(key, out var existing))
             {
+                var existingName = existing.Entity.TableName;
+
+                // 大文字小文字だけ違うスキーマが並ぶときは、図が指すスキーマの表を残す
+                var keepsNew =
+                    schema == unqualifiedSchema
+                    && SchemaQualifiedName.TrySplit(existingName, out _, out _);
+                var (dropped, kept) = keepsNew
+                    ? (existingName, displayName)
+                    : (displayName, existingName);
                 warnings.Add(
                     new SchemaImportWarning(
                         SchemaImportWarningKind.TableNameCollision,
-                        displayName,
-                        displayName,
-                        existing.Entity.TableName
+                        dropped,
+                        dropped,
+                        kept
                     )
                 );
-                continue;
+
+                if (!keepsNew)
+                {
+                    continue;
+                }
             }
 
             dict[key] = new SchemaTableEntry
@@ -576,6 +627,7 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
     /// <summary>取り込まないオブジェクトを、種別ごとの取込警告（段 2）で名指しする</summary>
     private static async Task LoadExcludedObjectsAsync(
         SqlConnection conn,
+        string unqualifiedSchema,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         CancellationToken ct
@@ -586,7 +638,11 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            var name = DisplayTableName(reader.GetString(0), reader.GetString(1));
+            var name = DisplayTableName(
+                unqualifiedSchema,
+                reader.GetString(0),
+                reader.GetString(1)
+            );
             var kind = reader.GetString(2) switch
             {
                 "view" => SchemaImportWarningKind.ViewExcluded,
@@ -606,6 +662,7 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
     /// </remarks>
     private static async Task LoadTemporalHistoryTablesAsync(
         SqlConnection conn,
+        string unqualifiedSchema,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         CancellationToken ct
@@ -620,8 +677,16 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
-            var historyName = DisplayTableName(reader.GetString(0), reader.GetString(1));
-            var baseName = DisplayTableName(reader.GetString(2), reader.GetString(3));
+            var historyName = DisplayTableName(
+                unqualifiedSchema,
+                reader.GetString(0),
+                reader.GetString(1)
+            );
+            var baseName = DisplayTableName(
+                unqualifiedSchema,
+                reader.GetString(2),
+                reader.GetString(3)
+            );
 
             warnings.Add(
                 new SchemaImportWarning(
@@ -819,6 +884,7 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
     /// </remarks>
     private static async Task<List<Relationship>> LoadForeignKeysAsync(
         SqlConnection conn,
+        string unqualifiedSchema,
         Dictionary<string, SchemaTableEntry> tables,
         HashSet<string> excludedTables,
         int commandTimeoutSeconds,
@@ -866,7 +932,7 @@ ORDER BY s.name COLLATE Latin1_General_BIN2, t.name COLLATE Latin1_General_BIN2,
                             SchemaImportWarningKind.ForeignKeyToExcludedTable,
                             child.Entity.TableName,
                             fkName,
-                            DisplayTableName(refSchema, refTable)
+                            DisplayTableName(unqualifiedSchema, refSchema, refTable)
                         )
                     );
                 }

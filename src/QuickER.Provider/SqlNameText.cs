@@ -53,6 +53,24 @@ public static class SqlNameText
     public static void Validate(ErDiagram diagram, IdentifierLengthLimit limit) =>
         Validate(DiagramNames(diagram), limit, string.Empty);
 
+    /// <summary>図のスキーマの名前を検証し、出せない名前なら名指しで例外を投げる（取込と DDL 生成の入口）</summary>
+    /// <param name="tableSchema">この方言で使う図のスキーマの名前（使わないなら <c>null</c>＝検証しない）</param>
+    /// <param name="limit">方言の識別子の長さの上限（方言の識別子クラスの <c>Limit</c>）</param>
+    /// <exception cref="InvalidOperationException">改行・制御文字か <c>.</c> を含むとき、上限を超えるとき、表せない文字を含むとき</exception>
+    public static void ValidateTableSchema(string? tableSchema, IdentifierLengthLimit limit)
+    {
+        if (tableSchema is null)
+        {
+            return;
+        }
+
+        Validate(
+            [new(tableSchema, NameRole.TableSchema, TableSchemaLocation)],
+            limit,
+            blankAdvice: string.Empty
+        );
+    }
+
     /// <summary>実行計画が同期スクリプトへ書く全名前を検証し、出せない名前があれば名指しで例外を投げる（同期生成の入口）</summary>
     /// <remarks>
     /// <para>
@@ -76,7 +94,7 @@ public static class SqlNameText
     private const string BlankDatabaseNameAdvice =
         " If the name is blank in the database, deselect the changes to that table or column to run the rest.";
 
-    /// <summary>名前の一覧を、制御文字 → 空の名前 → 長さと文字の順に検証する（例外文は英語が正本）</summary>
+    /// <summary>名前の一覧を、制御文字 → 空の名前 → スキーマの名前の <c>.</c> → 長さと文字の順に検証する（例外文は英語が正本）</summary>
     /// <remarks>
     /// 名前そのものを文面へ載せるが、表示前に制御文字を空白へ畳む（例外文を表示する側の行構造を壊さないため）。
     /// 制御文字を先に見るのは、制御文字を含む名前の長さを数えても意味が無いため。
@@ -116,6 +134,20 @@ public static class SqlNameText
                     + string.Join(", ", blankNames.Distinct(StringComparer.Ordinal))
                     + ". Name the tables and columns in the diagram. In a schema-qualified table name, both sides of the first dot need a name."
                     + blankAdvice
+            );
+        }
+
+        // 表の名前の前に付けた a.b.Orders は、最初の . で分けてスキーマ a の表 b.Orders と読まれ、別の表を指す
+        var dottedSchema = names.FirstOrDefault(occurrence =>
+            occurrence is { Role: NameRole.TableSchema, Name: { } name }
+            && SchemaQualifiedName.TrySplit(name, out _, out _)
+        );
+
+        if (dottedSchema.Name is { } dotted)
+        {
+            throw new InvalidOperationException(
+                $"The schema name of the diagram contains a dot and cannot be used: {dottedSchema.Locate(dotted)}."
+                    + " A table name is split into the schema and the table at its first dot."
             );
         }
 
@@ -206,6 +238,9 @@ public static class SqlNameText
 
         /// <summary>一意制約か外部キーの名前（空なら、書き出す側が既定の名前を付ける）</summary>
         Constraint,
+
+        /// <summary>図のスキーマの名前（<c>.</c> を含むと断る）</summary>
+        TableSchema,
     }
 
     /// <summary>名前と、名前の役割・置き場所の表記</summary>
@@ -246,6 +281,9 @@ public static class SqlNameText
 
         foreach (var step in StepSections.Of(plan).SelectMany(section => section.Steps))
         {
+            // 計画器が付けるスキーマは 1 つの計画で同じ（外部キーの親の表のスキーマも同じ値）
+            names.Add(new(step.TableSchema, NameRole.TableSchema, TableSchemaLocation));
+
             switch (step)
             {
                 case CreateTableStep s:
@@ -514,4 +552,7 @@ public static class SqlNameText
 
     /// <inheritdoc cref="TableLocation" />
     private static string ForeignKeyLocation(string name) => $"FOREIGN KEY '{name}'";
+
+    /// <summary>図のスキーマの名前の場所の書き方</summary>
+    private static string TableSchemaLocation(string name) => $"SCHEMA '{name}'";
 }

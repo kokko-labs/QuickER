@@ -17,6 +17,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <param name="Plans">計画を作るか（偽なら差分の期待だけ。実方言では静的な規則のため常に作る）</param>
 /// <param name="LiveIsModel">DB 側の図を行の <c>Live</c> で組んだか（偽なら空の図＝実 DB の段で生の SQL だけで DB を作る行）</param>
 /// <param name="Real">実 DB の段（null なら網でだけ流す）</param>
+/// <param name="TableSchema">図のスキーマの名前（null なら指定なし）</param>
 internal sealed record SyncPlanExpectationInput(
     IReadOnlyList<string> Capabilities,
     Action<ExpectationWorld> Live,
@@ -27,7 +28,8 @@ internal sealed record SyncPlanExpectationInput(
     ExpectationBuilder Expect,
     bool Plans,
     bool LiveIsModel = true,
-    RealStageInput? Real = null
+    RealStageInput? Real = null,
+    string? TableSchema = null
 )
 {
     /// <summary>網で流すか（実 DB だけの行でない）</summary>
@@ -113,12 +115,14 @@ internal static partial class SyncPlanExpectationRows
                 + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.SqlServer)
                 + DefaultSchemaNameRealRowCount
                 + DefaultSchemaUserRealRowCount
+                + TableSchemaRealRowCount
                 + RealViewRowCount(QuickER.Dialects.DialectNames.SqlServer),
             [QuickER.Dialects.DialectNames.PostgreSql] =
                 RealPostgreSqlRowCount
                 + RealCrossDialectRowCount(QuickER.Dialects.DialectNames.PostgreSql)
                 + DefaultSchemaNameRealRowCount
                 + DefaultSchemaUserRealRowCount
+                + TableSchemaRealRowCount
                 + RealViewRowCount(QuickER.Dialects.DialectNames.PostgreSql),
             [QuickER.Dialects.DialectNames.MySql] =
                 RealMySqlRowCount
@@ -375,6 +379,7 @@ internal static partial class SyncPlanExpectationRows
             .. DiffColumnOrderRows(),
             .. DefaultSchemaNameRows(),
             .. DefaultSchemaUserRows(),
+            .. TableSchemaRows(),
             .. PlanSectionRows(),
             .. PlanRebuildRows(),
             .. PlanRebuildColumnRows(),
@@ -459,6 +464,7 @@ internal sealed class ExpectationRow(string id, string description, string[] cap
     private readonly ExpectationBuilder _expect = new();
     private bool _plans;
     private RowTag? _tag;
+    private string? _tableSchema;
 
     /// <summary>DB 側の図を組む</summary>
     public ExpectationRow Live(Action<ExpectationSchema> build)
@@ -542,6 +548,13 @@ internal sealed class ExpectationRow(string id, string description, string[] cap
         return this;
     }
 
+    /// <summary>図のスキーマの名前を決める（網は能力の宣言へ、実 DB の段は DDL・取込にも渡す）</summary>
+    public ExpectationRow InTableSchema(string tableSchema)
+    {
+        _tableSchema = tableSchema;
+        return this;
+    }
+
     /// <summary>期待を書く</summary>
     public ExpectationRow Expect(Action<ExpectationBuilder> expect)
     {
@@ -572,7 +585,8 @@ internal sealed class ExpectationRow(string id, string description, string[] cap
                 row._expect,
                 row._plans,
                 row._liveIsModel || row._real is null,
-                row._real
+                row._real,
+                row._tableSchema
             )
         )
         {

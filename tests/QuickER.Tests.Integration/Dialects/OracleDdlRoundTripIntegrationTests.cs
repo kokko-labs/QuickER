@@ -421,7 +421,7 @@ public sealed class OracleDdlRoundTripIntegrationTests(OracleContainerFixture fi
                         IsSelected = true,
                     },
                 ],
-                provider.SyncCapabilities,
+                provider.GetSyncCapabilities(null),
                 new SyncPlanContext()
             )
         );

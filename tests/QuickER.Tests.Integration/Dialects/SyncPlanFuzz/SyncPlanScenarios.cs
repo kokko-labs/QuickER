@@ -1053,7 +1053,7 @@ internal sealed class SyncPlanScenarioCase(
             _named = SyncPlanHistories.Apply(
                 applied,
                 live.Diagram,
-                dialect.Provider.SyncCapabilities.IdentifierLengthLimit
+                dialect.Provider.GetSyncCapabilities(null).IdentifierLengthLimit
             );
             live.Shapes.UnionWith(SyncPlanHistoryRows.LiveShapes(applied, _named));
         }

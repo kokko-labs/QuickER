@@ -64,6 +64,9 @@
   <data name="CodeGen_Error_MultiTargetEfCoreExclusive" xml:space="preserve">
     <value>EF Core generation cannot be combined with multi-target QuickER Repositories (two or more effective dialects). Narrow it to a single dialect or disable EF Core (the two are mutually exclusive).</value>
   </data>
+  <data name="CodeGen_Error_TableSchemaNotSupported" xml:space="preserve">
+    <value>C# code cannot be generated from this diagram yet, because the diagram has a schema name ('{0}').</value>
+  </data>
   <data name="CodeGen_Error_TypeMismatch" xml:space="preserve">
     <value>Column '{1}' of table '{0}' resolves to different C# types across dialects ({2}: {3} / {4}: {5}). The shared Entity is a single type, so both dialects must resolve to the same C# type.</value>
   </data>

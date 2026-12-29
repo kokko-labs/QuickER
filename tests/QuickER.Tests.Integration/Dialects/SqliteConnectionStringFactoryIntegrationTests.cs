@@ -70,6 +70,7 @@ public sealed class SqliteConnectionStringFactoryIntegrationTests
         // 取込専用の接続文字列で取込が成功すること
         var result = await new SqliteSchemaImporter().ImportAsync(
             connectionString,
+            tableSchema: null,
             settings.CommandTimeoutSeconds,
             Ct
         );

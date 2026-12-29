@@ -390,7 +390,7 @@ public class CliReverseCommandTests
     /// 出力先が将来版の図なら、--force なしでは何も書かず終了コード 2 で止まる（generate の「上書きを断った」と同じ値）
     /// </summary>
     [Theory(DisplayName = "reverse は将来版の図を --force なしで上書きしない")]
-    [InlineData("{\"Version\":2,\"Schema\":{\"Entities\":[]}}")]
+    [InlineData("{\"Version\":3,\"Schema\":{\"Entities\":[]}}")]
     [InlineData("{\"Version\":\"2\",\"Schema\":{\"Entities\":[]}}")]
     public async Task Reverse_NewerFormatOutput_RefusesWithoutForce(string existing)
     {
@@ -495,7 +495,7 @@ public class CliReverseCommandTests
     public async Task Reverse_NewerFormatOutput_OverwritesWithForce()
     {
         var (sourcePath, outPath, root) = CreateGeneratedSource();
-        File.WriteAllText(outPath, "{\"Version\":2,\"Schema\":{\"Entities\":[]}}");
+        File.WriteAllText(outPath, "{\"Version\":3,\"Schema\":{\"Entities\":[]}}");
 
         try
         {
@@ -506,7 +506,7 @@ public class CliReverseCommandTests
             );
 
             exit.Should().Be(0);
-            JsonStorageService.Load(outPath).Version.Should().Be(DiagramDocument.CurrentVersion);
+            JsonStorageService.Load(outPath).Version.Should().Be(1);
         }
         finally
         {

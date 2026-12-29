@@ -89,6 +89,10 @@ public class DatabaseObjectHostTests
                     ListFor(Orders, [First, Second], dbms: "mysql"),
                     dirty: true
                 ),
+                ["update-with-other-table-schema"] = Updates(
+                    ListFor(Orders, [First, Second], tableSchema: "sales"),
+                    dirty: true
+                ),
                 ["update-with-other-order"] = Updates(
                     ListFor(Orders, [Second, First]),
                     dirty: true
@@ -239,6 +243,7 @@ public class DatabaseObjectHostTests
         public void Show(
             IDatabaseProvider provider,
             DbConnectionSettings settings,
+            string? tableSchema,
             IReadOnlyList<Entity> entities,
             IReadOnlyList<Relationship> relationships,
             Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead
@@ -289,7 +294,8 @@ public class DatabaseObjectHostTests
         Guid table,
         DatabaseObject[] objects,
         string dbms = "sqlserver",
-        int day = 2
+        int day = 2,
+        string? tableSchema = null
     ) =>
         new()
         {
@@ -297,6 +303,7 @@ public class DatabaseObjectHostTests
             {
                 ReadAt = new DateTimeOffset(2026, 1, day, 3, 4, 5, TimeSpan.Zero),
                 Dbms = dbms,
+                TableSchema = tableSchema,
                 Objects = objects,
             },
         };

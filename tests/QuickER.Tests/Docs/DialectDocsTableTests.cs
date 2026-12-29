@@ -326,9 +326,9 @@ public sealed class DialectDocsTableTests
                 p.Name
             ) == UnsupportedTreatment.Preserve,
         ["Altering a column keeps the `DEFAULT`"] = p =>
-            p.SyncCapabilities.ChecksDefaultOnColumnTypeChange,
+            p.GetSyncCapabilities(null).ChecksDefaultOnColumnTypeChange,
         ["Changing the kind of type of a column with a default is confirmed"] = p =>
-            p.SyncCapabilities.ChecksDefaultOnColumnTypeChange,
+            p.GetSyncCapabilities(null).ChecksDefaultOnColumnTypeChange,
     };
 
     private static readonly Regex CodeSpan = new(@"`([^`]+)`", RegexOptions.CultureInvariant);
@@ -658,7 +658,7 @@ public sealed class DialectDocsTableTests
 
             for (var i = 0; i < Providers.Length; i++)
             {
-                var capabilities = Providers[i].SyncCapabilities;
+                var capabilities = Providers[i].GetSyncCapabilities(null);
                 var limit = capabilities.IdentifierLengthLimit;
                 var row = table.Rows[i];
                 var where = $"{file} の {Providers[i].DisplayName} の行";
@@ -837,7 +837,7 @@ public sealed class DialectDocsTableTests
 
         for (var i = 0; i < Providers.Length; i++)
         {
-            var normalize = Providers[i].SyncCapabilities.NormalizeTypeNotation;
+            var normalize = Providers[i].GetSyncCapabilities(null).NormalizeTypeNotation;
             var declared = CodeSpans(english.Rows[i][1]);
             var imported = CodeSpans(english.Rows[i][2]);
             var where = $"{marker} の {Providers[i].DisplayName} の行";
@@ -881,7 +881,7 @@ public sealed class DialectDocsTableTests
 
         for (var i = 0; i < Providers.Length; i++)
         {
-            var capabilities = Providers[i].SyncCapabilities;
+            var capabilities = Providers[i].GetSyncCapabilities(null);
             var where = $"{marker} の {Providers[i].DisplayName} の行";
 
             foreach (var (column, same) in new[] { (1, true), (2, false) })
@@ -925,7 +925,7 @@ public sealed class DialectDocsTableTests
             for (var i = 0; i < Providers.Length; i++)
             {
                 var provider = Providers[i];
-                var capabilities = provider.SyncCapabilities;
+                var capabilities = provider.GetSyncCapabilities(null);
                 var row = table.Rows[i];
                 var where = $"{marker} の {provider.DisplayName} の行（{(ja ? "日" : "英")}）";
 
@@ -1125,7 +1125,7 @@ public sealed class DialectDocsTableTests
 
                 row.Should().HaveCount(4, where);
 
-                if (!provider.SyncCapabilities.SupportsDescriptions)
+                if (!provider.GetSyncCapabilities(null).SupportsDescriptions)
                 {
                     // 説明の機構が無い方言だけが、取込元と書き方を — にし、BMP の列を空にする
                     Symbol(row[1]).Should().Be(No, where + "の取込元");
@@ -1152,9 +1152,8 @@ public sealed class DialectDocsTableTests
                     .Should()
                     .Be(
                         provider
-                            .SyncCapabilities
-                            .IdentifierLengthLimit
-                            .RepresentsSupplementaryCharacters
+                            .GetSyncCapabilities(null)
+                            .IdentifierLengthLimit.RepresentsSupplementaryCharacters
                             ? Yes
                             : No,
                         where + "の BMP の外の文字"
@@ -2402,7 +2401,7 @@ public sealed class DialectDocsTableTests
 
             for (var i = 0; i < Providers.Length; i++)
             {
-                var expected = rows[row[0]](Providers[i].SyncCapabilities) ? Yes : No;
+                var expected = rows[row[0]](Providers[i].GetSyncCapabilities(null)) ? Yes : No;
 
                 Symbol(row[i + 1])
                     .Should()
@@ -2416,7 +2415,7 @@ public sealed class DialectDocsTableTests
 
     /// <summary>能力の宣言のインスタンスを持つ方言の名前（方言名で引く宣言を、能力の表と同じ対応表に並べるため）</summary>
     private static string DialectOf(SyncDialectCapabilities capabilities) =>
-        Providers.Single(p => ReferenceEquals(p.SyncCapabilities, capabilities)).Name;
+        Providers.Single(p => ReferenceEquals(p.GetSyncCapabilities(null), capabilities)).Name;
 
     /// <summary>セルの記号（✅ / — で始まればその記号、空なら空、それ以外は語）</summary>
     private static string Symbol(string cell) =>

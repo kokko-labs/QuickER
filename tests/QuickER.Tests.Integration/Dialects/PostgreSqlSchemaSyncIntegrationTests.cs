@@ -90,7 +90,7 @@ public sealed class PostgreSqlSchemaSyncIntegrationTests(PostgreSqlContainerFixt
     private async Task<SchemaImportResult> ImportAsync()
     {
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var r = await _importer.ImportAsync(conn, Ct);
+        var r = await _importer.ImportAsync(conn, tableSchema: null, Ct);
         return new SchemaImportResult
         {
             PrimaryKeyNames = r.PrimaryKeyNames,

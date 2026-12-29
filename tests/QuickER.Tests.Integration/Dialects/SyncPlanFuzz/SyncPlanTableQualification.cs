@@ -52,17 +52,20 @@ internal static class SyncPlanTableQualification
     /// <param name="script">同期スクリプト</param>
     /// <param name="liveTables">DB の今の表（取込が返した名前）</param>
     /// <param name="plan">計画（作る表の名前を読む）</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ null）</param>
     public static IEnumerable<string> Problems(
         string dialect,
         string script,
         IEnumerable<Entity> liveTables,
-        SyncPlan plan
+        SyncPlan plan,
+        string? tableSchema
     ) =>
         Problems(
             dialect,
             script,
             liveTables,
-            plan.Steps.OfType<CreateTableStep>().Select(step => step.TableName)
+            plan.Steps.OfType<CreateTableStep>().Select(step => step.TableName),
+            tableSchema
         );
 
     /// <summary>同期スクリプトの違反を返す</summary>
@@ -70,30 +73,41 @@ internal static class SyncPlanTableQualification
     /// <param name="script">同期スクリプト</param>
     /// <param name="liveTables">DB の今の表（取込が返した名前）</param>
     /// <param name="createdTables">同期が作る表の、図の綴りの名前</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ null）</param>
     public static IEnumerable<string> Problems(
         string dialect,
         string script,
         IEnumerable<Entity> liveTables,
-        IEnumerable<string> createdTables
+        IEnumerable<string> createdTables,
+        string? tableSchema
     )
     {
-        if (SchemaOf(dialect) is not { } schema)
+        if (SchemaOf(dialect) is not { } defaultSchema)
         {
             yield break;
         }
 
+        var schema = tableSchema ?? defaultSchema;
+
         // 作る表の名前をスクリプトの CREATE TABLE から拾うと、その文の書き方を読み違えたときに表ごと見失うので、計画の文から受け取る
-        var names = liveTables
+        var allNames = liveTables
             .Select(t => t.TableName)
             .Concat(createdTables)
             .Select(name => name.Trim())
-            .Where(name => name.Length > 0 && !name.Contains('.'))
             .Distinct(StringComparer.Ordinal)
             .ToList();
+        var names = allNames.Where(name => name.Length > 0 && !name.Contains('.')).ToList();
 
         foreach (var table in names)
         {
             var quoted = Quote(dialect, table);
+
+            // 図のスキーマの指定があるとき、修飾の無い表を方言の既定のスキーマで書くと、同じ名前の別の表へ当たる
+            var wrongSchema =
+                schema != defaultSchema
+                && !allNames.Contains($"{defaultSchema}.{table}", StringComparer.OrdinalIgnoreCase)
+                    ? Quote(dialect, defaultSchema) + "."
+                    : null;
 
             // 動的 SQL の文字列リテラルの中では ' が二重になる
             foreach (var form in new[] { quoted, Literal(quoted) }.Distinct(StringComparer.Ordinal))
@@ -101,6 +115,14 @@ internal static class SyncPlanTableQualification
                 foreach (var at in Occurrences(script, form))
                 {
                     var before = script[Math.Max(0, at - 400)..at];
+
+                    if (
+                        wrongSchema is not null
+                        && before.EndsWith(wrongSchema, StringComparison.Ordinal)
+                    )
+                    {
+                        yield return $"{Prefix} the script refers to {defaultSchema}.{table} instead of {schema}.{table}: {LineAt(script, at)}";
+                    }
 
                     if (!before.EndsWith('.') && !ColumnOrConstraintBefore.IsMatch(before))
                     {

@@ -676,7 +676,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 
 ### `Ai/DbImportSync`
 
-- 名前：DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 21 個を見張る）
+- 名前：DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 22 個を見張る）
 - テストのソース：`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncDimensions.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncFakes.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncHarness.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncHarness.Selection.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.Import.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncCommand.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncExecute.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncPreview.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncSave.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncSelection.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDestructive.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDefaultSchema.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.ImportLoss.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.DatabaseObjects.cs`・`tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncTests.cs`
 - 範囲：`src/QuickER.Db.UI/DbImportCommandService.cs`・`src/QuickER.Db.UI/DbSyncCommandService.cs`・`src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs`・`src/QuickER.Provider/SyncScriptFile.cs`
 
@@ -1383,6 +1383,11 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `rule:conservative-side-names-decision` | tests/**/*.cs（除外 70 件） |
 | `rule:template-sqlite-row-number-alias` | src/**/*.scriban |
 | `rule:sync-plan-context-readers` | src/**/*.cs（除外 27 件） |
+| `rule:table-schema-diagram-readers` | src/**/*.cs |
+| `rule:table-schema-capability-readers` | src/**/*.cs |
+| `rule:table-schema-null-arguments` | src/**/*.cs |
+| `rule:table-schema-default-name-literals` | src/**/*.cs（除外 1 件） |
+| `rule:table-schema-diagram-creations` | src/**/*.cs |
 | `parity:licensing-mit-row` | 正本と写しの照合 |
 | `parity:licensing-ja-mit-row` | 正本と写しの照合 |
 | `parity:license-nc-scope-holds-nc-packages` | 正本と写しの照合 |

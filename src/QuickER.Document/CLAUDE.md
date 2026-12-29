@@ -4,7 +4,7 @@
 
 ## 図ファイル形式の前方互換
 
-`DiagramDocument.Version` は 1 のまま据え置き、`ExtensionData` による未知プロパティの保持も入れない（最小案）。
+`DiagramDocument.Version` は、図のスキーマの名前を持つ図だけ 2、ほかは 1 で書く（「書く版の決め方」）。`ExtensionData` による未知プロパティの保持も入れない（最小案）。
 
 - 帰結：古い QuickER（0.1.0）で開いて保存すると、それ以降に足したフィールドは消える。System.Text.Json の既定で未知のプロパティは読み捨てるため。
 - この帰結を「無害」に限定する規則：Version 1 のまま足すフィールドは、読み手が欠落・古い値を無害に扱える形に限る。無害でないフィールドを足すときは Version を上げる。
@@ -21,6 +21,16 @@
   - `DiagramDocument.DatabaseObjects`（データベースにだけある物の一覧）は欠落＝null＝DB から読んでいないで、失われるのはプロパティパネルの表示だけ（DDL・差分・生成は読まない）。DB を取り込み直せば戻る。読み書きの決まりは「データベースにだけある物の一覧」。ガード：`DocumentFormatTests`（行 `load-json-without-database-objects-yields-null`）。
 - 0.1.0 以降に v1 のまま足した公開プロパティは上の 10 個。`Entity.UniqueConstraints`・`Relationship.ColumnPairs` は 0.1.0 以前（`git diff v0.1.0..HEAD -- src/QuickER.Model src/QuickER.Document` で確認済み）。
 - 規則そのものは設計判断で機械検査できないため、ガードはない。
+
+### 書く版の決め方
+
+- 書く版は `DiagramDocument.WithWrittenVersion` だけが決め、直列化の 1 か所（`JsonStorageService` の共有ヘルパ）だけが呼ぶ。上書き保存・新規の保存・文字列化のどの入口でも同じ版になる。
+  - 図のスキーマの名前（`ErDiagram.TableSchema`）に値があれば 2、無ければ 1。
+  - 読んだ文書の版が `CurrentVersion` より新しければ、番号を下げない（知らない中身を持つ印を消さない）。
+  - 元の文書は変えずに写しへ入れる（保存しただけで、開いている文書の版が変わらない）。
+- 理由：この名前は「読み手が欠落を無害に扱える形」に当たらない。知らない版は値を黙って捨てて `dbo`・`public` の表を変えるので、2 で書いて気付かせる。値の無い図まで 2 にすると、古い版の利用者の全部の図で確認が出る。
+- 読める最新の版は `CurrentVersion`（2）。無害でないフィールドを次に足すときは 3 にし、書く版の条件をここへ足す。
+- ガード：`DocumentFormatTests`（行 `saveatomic-written-version-*`・`savenew-written-version-with-table-schema`・`versionprobe-table-schema-version-is-not-newer`・`versionprobe-future-number-is-newer`・`load-table-schema-*`）。mutation 実証済み。
 
 ## 図ファイルの読込検査
 

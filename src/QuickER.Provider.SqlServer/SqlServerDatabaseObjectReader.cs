@@ -1,4 +1,3 @@
-using System.Data;
 using System.Data.Common;
 using QuickER.Provider;
 
@@ -94,7 +93,9 @@ ORDER BY s.name, t.name, c.column_id;";
         CancellationToken ct
     )
     {
-        await using (var cmd = CreateCommand(conn, IndexesSql, schema, commandTimeoutSeconds))
+        await using (
+            var cmd = DbCommands.CreateForSchema(conn, IndexesSql, schema, commandTimeoutSeconds)
+        )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -113,7 +114,9 @@ ORDER BY s.name, t.name, c.column_id;";
             }
         }
 
-        await using (var cmd = CreateCommand(conn, TriggersSql, schema, commandTimeoutSeconds))
+        await using (
+            var cmd = DbCommands.CreateForSchema(conn, TriggersSql, schema, commandTimeoutSeconds)
+        )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -126,7 +129,12 @@ ORDER BY s.name, t.name, c.column_id;";
         }
 
         await using (
-            var cmd = CreateCommand(conn, CheckConstraintsSql, schema, commandTimeoutSeconds)
+            var cmd = DbCommands.CreateForSchema(
+                conn,
+                CheckConstraintsSql,
+                schema,
+                commandTimeoutSeconds
+            )
         )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
@@ -145,7 +153,12 @@ ORDER BY s.name, t.name, c.column_id;";
         }
 
         await using (
-            var cmd = CreateCommand(conn, HiddenDefaultsSql, schema, commandTimeoutSeconds)
+            var cmd = DbCommands.CreateForSchema(
+                conn,
+                HiddenDefaultsSql,
+                schema,
+                commandTimeoutSeconds
+            )
         )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
@@ -157,23 +170,5 @@ ORDER BY s.name, t.name, c.column_id;";
                 }
             }
         }
-    }
-
-    /// <summary>読むスキーマを引数に付けたコマンドを作る</summary>
-    private static DbCommand CreateCommand(
-        DbConnection conn,
-        string sql,
-        string? schema,
-        int commandTimeoutSeconds
-    )
-    {
-        var cmd = DbCommands.Create(conn, sql, commandTimeoutSeconds);
-        var parameter = cmd.CreateParameter();
-        parameter.ParameterName = "@schema";
-        parameter.DbType = DbType.String;
-        parameter.Value = (object?)schema ?? DBNull.Value;
-        cmd.Parameters.Add(parameter);
-
-        return cmd;
     }
 }

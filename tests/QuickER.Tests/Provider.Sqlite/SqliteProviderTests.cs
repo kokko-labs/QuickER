@@ -122,7 +122,7 @@ public class SqliteProviderTests
                     IsSelected = true,
                 },
             ],
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             new SyncPlanContext()
         );
 

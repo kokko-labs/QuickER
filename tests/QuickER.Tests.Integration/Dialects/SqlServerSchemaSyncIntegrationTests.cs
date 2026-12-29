@@ -142,7 +142,7 @@ IF OBJECT_ID(N'{ItemTable}', N'U') IS NOT NULL DROP TABLE [{ItemTable}];";
 
         // ---------- 2) DB から現状を取得して差分計算 ----------
         var importer = new SqlServerSchemaImporter();
-        var live1 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live1 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var diff1 = new SchemaDiffService().Compute(
             live1.Entities,
             live1.Relationships,
@@ -175,7 +175,7 @@ IF OBJECT_ID(N'{ItemTable}', N'U') IS NOT NULL DROP TABLE [{ItemTable}];";
             .BeTrue($"スクリプト実行に失敗: {result1.Error}\nSQL:\n{script1}");
 
         // ---------- 4) もう一度 diff を取って空になることを確認 ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var diff2 = new SchemaDiffService().Compute(
             live2.Entities,
             live2.Relationships,
@@ -274,7 +274,7 @@ CREATE TABLE [{ChildTable}] (
         child.Columns.Add(new Column { Name = "ToBeAltered", DataType = "nvarchar(100)" }); // 型を 20→100 に変更
 
         var importer = new SqlServerSchemaImporter();
-        var live = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var diff = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
@@ -352,7 +352,7 @@ CREATE TABLE [{ChildTable}] (
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
 
         // 説明の文は表のスキーマを要るので、計画は画面と同じ宣言で組む
-        var capabilities = new SqlServerProvider().SyncCapabilities;
+        var capabilities = new SqlServerProvider().GetSyncCapabilities(null);
 
         // ---------- 1) 期待状態 (説明付き) ----------
         var parent = new Entity { TableName = ParentTable, Description = "親テーブルの説明" };
@@ -375,7 +375,7 @@ CREATE TABLE [{ChildTable}] (
 
         // ---------- 2) DB は空なので AddTable + SetTableDescription + SetColumnDescription が出る ----------
         var importer = new SqlServerSchemaImporter();
-        var live1 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live1 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var diff1 = new SchemaDiffService().Compute(
             live1.Entities,
             live1.Relationships,
@@ -412,7 +412,7 @@ CREATE TABLE [{ChildTable}] (
         result.Committed.Should().BeTrue($"説明同期に失敗: {result.Error}\nSQL:\n{script}");
 
         // ---------- 3) 再 Import して説明が取得できることを確認 ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var imported = live2
             .Entities.Should()
             .ContainSingle(e =>
@@ -476,7 +476,7 @@ CREATE TABLE [{ChildTable}] (
         );
         result2.Committed.Should().BeTrue($"説明更新に失敗: {result2.Error}\nSQL:\n{script2}");
 
-        var live3 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live3 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var imported2 = live3.Entities.First(e =>
             e.TableName.EndsWith(ParentTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -505,7 +505,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-002', 2);"
         );
 
         var importer = new SqlServerSchemaImporter();
-        var live = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var liveItem = live.Entities.Single(e =>
             e.TableName.EndsWith(ItemTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -515,7 +515,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-002', 2);"
         target.Columns.Single(c => c.Name == "Id").IsPrimaryKey = false;
         target.Columns.Single(c => c.Name == "Code").IsPrimaryKey = true;
 
-        var capabilities = new SqlServerProvider().SyncCapabilities;
+        var capabilities = new SqlServerProvider().GetSyncCapabilities(null);
         var diff = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
@@ -551,7 +551,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-002', 2);"
         result.Committed.Should().BeTrue($"主キー変更に失敗: {result.Error}\nSQL:\n{script}");
 
         // ---------- 再取込: 主キーが Code へ移っている ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var item2 = live2.Entities.Single(e =>
             e.TableName.EndsWith(ItemTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -596,7 +596,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentCode]) VALUES (1, N'P-1');"
         );
 
         var importer = new SqlServerSchemaImporter();
-        var live = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var liveParent = live.Entities.Single(e =>
             e.TableName.EndsWith(ParentTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -625,7 +625,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentCode]) VALUES (1, N'P-1');"
             ConstraintName = liveFk.ConstraintName,
         };
 
-        var capabilities = new SqlServerProvider().SyncCapabilities;
+        var capabilities = new SqlServerProvider().GetSyncCapabilities(null);
         var diff = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
@@ -669,7 +669,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentCode]) VALUES (1, N'P-1');"
         result.Committed.Should().BeTrue($"FK 参加列の変更に失敗: {result.Error}\nSQL:\n{script}");
 
         // ---------- 再取込: 列定義が変わり、FK は存続している ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var child2 = live2.Entities.Single(e =>
             e.TableName.EndsWith(ChildTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -717,7 +717,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentId]) VALUES (1, 1);"
         );
 
         var importer = new SqlServerSchemaImporter();
-        var live = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var liveParent = live.Entities.Single(e =>
             e.TableName.EndsWith(ParentTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -747,7 +747,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentId]) VALUES (1, 1);"
             ConstraintName = liveFk.ConstraintName,
         };
 
-        var capabilities = new SqlServerProvider().SyncCapabilities;
+        var capabilities = new SqlServerProvider().GetSyncCapabilities(null);
         var diff = new SchemaDiffService().Compute(
             live.Entities,
             live.Relationships,
@@ -787,7 +787,7 @@ INSERT INTO [{ChildTable}] ([Id], [ParentId]) VALUES (1, 1);"
         result.Error.Should().NotBeNullOrEmpty();
 
         // ---------- SQL Server は単一トランザクションのため DB は元のまま ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var parent2 = live2.Entities.Single(e =>
             e.TableName.EndsWith(ParentTable, StringComparison.OrdinalIgnoreCase)
         );
@@ -816,10 +816,10 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
         );
 
         var importer = new SqlServerSchemaImporter();
-        var capabilities = new SqlServerProvider().SyncCapabilities;
+        var capabilities = new SqlServerProvider().GetSyncCapabilities(null);
 
         // ---------- 1) 一意制約の追加 ----------
-        var live = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var liveItem = SingleItemEntity(live);
         var target = liveItem.Clone(preserveId: true);
         target.UniqueConstraints.Add(
@@ -856,7 +856,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
         (await QueryScalarIntAsync(UniqueConstraintCountSql)).Should().Be(1);
 
         // ---------- 2) 一意制約の削除（取込 → 図から外す） ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var liveItem2 = SingleItemEntity(live2);
         liveItem2.UniqueConstraints.Should().ContainSingle();
 
@@ -920,8 +920,8 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
         );
 
         var importer = new SqlServerSchemaImporter();
-        var capabilities = new SqlServerProvider().SyncCapabilities;
-        var live = await importer.ImportAsync(Settings, TestCancellationToken);
+        var capabilities = new SqlServerProvider().GetSyncCapabilities(null);
+        var live = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var liveItem = SingleItemEntity(live);
         liveItem.UniqueConstraints.Should().ContainSingle();
 
@@ -967,7 +967,7 @@ INSERT INTO [{ItemTable}] ([Code], [Id]) VALUES (N'A-001', 1);"
             .BeTrue($"UNIQUE 構成列の変更に失敗: {result.Error}\nSQL:\n{script}");
 
         // ---------- 再取込: 列定義が変わり、一意制約は存続している ----------
-        var live2 = await importer.ImportAsync(Settings, TestCancellationToken);
+        var live2 = await importer.ImportAsync(Settings, tableSchema: null, TestCancellationToken);
         var item2 = SingleItemEntity(live2);
         item2.Columns.Single(c => c.Name == "Code").DataType.Should().Be("nvarchar(40)");
         item2.UniqueConstraints.Should().ContainSingle();

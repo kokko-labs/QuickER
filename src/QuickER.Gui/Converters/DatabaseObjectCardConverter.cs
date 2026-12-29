@@ -6,9 +6,9 @@ using QuickER.ViewModels;
 
 namespace QuickER.Converters;
 
-/// <summary>テーブルの一覧・図の対象の DBMS・DBMS の一覧の 3 つから、カードの中身（<see cref="DatabaseObjectCard"/>）を組むコンバーター</summary>
+/// <summary>テーブルの一覧と名前・図の対象の DBMS とスキーマの名前・DBMS の一覧の 5 つから、カードの中身（<see cref="DatabaseObjectCard"/>）を組むコンバーター</summary>
 /// <remarks>
-/// 一覧の差し替え・テーブルの選び直し・対象の DBMS の切替のどれでも束縛が組み直すので、ViewModel は組んだ中身を持たない。
+/// 一覧の差し替え・テーブルの選び直しと改名・対象の DBMS とスキーマの名前の切替のどれでも束縛が組み直すので、ViewModel は組んだ中身を持たない。
 /// </remarks>
 public class DatabaseObjectCardConverter : IMultiValueConverter
 {
@@ -22,10 +22,19 @@ public class DatabaseObjectCardConverter : IMultiValueConverter
         values
             is [
                 TableDatabaseObjects table,
+                string tableName,
                 IDatabaseProvider diagram,
+                var tableSchema,
                 IReadOnlyList<IDatabaseProvider> providers,
             ]
-            ? DatabaseObjectCard.Create(table, diagram.Name, providers, TimeZoneInfo.Local)
+            ? DatabaseObjectCard.Create(
+                table,
+                tableName,
+                diagram.Name,
+                tableSchema as string,
+                providers,
+                TimeZoneInfo.Local
+            )
             : null;
 
     /// <summary>逆変換は非対応</summary>

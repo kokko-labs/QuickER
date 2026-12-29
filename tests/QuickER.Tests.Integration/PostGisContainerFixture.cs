@@ -69,17 +69,20 @@ public sealed class PostGisContainerFixture : IAsyncLifetime
         }
     }
 
-    /// <summary>public スキーマを作り直し、PostGIS 拡張を入れ直す</summary>
-    /// <remarks>
-    /// <c>DROP SCHEMA public CASCADE</c> は public に作られた拡張のオブジェクトごと落とすため、
-    /// 拡張の作成もここでやり直す。
-    /// </remarks>
-    public async Task ResetSchemaAsync(CancellationToken ct = default) =>
+    /// <summary>public と sales のスキーマを作り直し、PostGIS 拡張を指定のスキーマへ入れ直す</summary>
+    /// <param name="extensionSchema">拡張（空間型）を置くスキーマ（<c>public</c> か <c>gis</c>）</param>
+    /// <param name="ct">取り消し</param>
+    public async Task ResetSchemaAsync(string extensionSchema, CancellationToken ct = default) =>
         await ExecuteAsync(
-                """
+                $"""
+                DROP EXTENSION IF EXISTS postgis CASCADE;
                 DROP SCHEMA public CASCADE;
+                DROP SCHEMA IF EXISTS gis CASCADE;
+                DROP SCHEMA IF EXISTS sales CASCADE;
                 CREATE SCHEMA public;
-                CREATE EXTENSION IF NOT EXISTS postgis WITH SCHEMA public;
+                CREATE SCHEMA gis;
+                CREATE SCHEMA sales;
+                CREATE EXTENSION postgis WITH SCHEMA {extensionSchema};
                 """,
                 ct
             )

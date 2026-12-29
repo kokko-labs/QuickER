@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider.PostgreSql;
 using QuickER.Tests.Integration;
@@ -143,7 +144,7 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
 
         // ---------- 取込 ----------
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         // ---------- 検証: テーブル ----------
         result
@@ -243,7 +244,7 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
         await fixture.ExecuteAsync($"CREATE TABLE \"types_all\" (\n{cols}\n);", Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var table = result.Entities.Single(e => e.TableName == "types_all");
         var catalog = new PostgreSqlTypeCatalog();
@@ -282,7 +283,11 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
         try
         {
             await using var conn = await fixture.OpenConnectionAsync(Ct);
-            var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var result = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
 
             result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("customer");
         }
@@ -345,7 +350,7 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
         await fixture.ExecuteAsync(new PostgreSqlDdlGenerator().Build(diagram), Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
 
         var imported = result.Entities.Single(e => e.TableName == "inventory");
         var columnNamesById = imported.Columns.ToDictionary(c => c.Id, c => c.Name);
@@ -432,7 +437,7 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
         await fixture.ExecuteAsync(ddl, Ct);
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
         var importedParent = result.Entities.Single(e => e.TableName == "composite_parent");
         var importedChild = result.Entities.Single(e => e.TableName == "composite_child");
         var parentColumnNames = importedParent.Columns.ToDictionary(c => c.Id, c => c.Name);
@@ -523,7 +528,11 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
 
         await using (var conn = await fixture.OpenConnectionAsync(Ct))
         {
-            var imported = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var imported = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
             firstEntities = imported.Entities.ToList();
             firstRelationships = imported.Relationships.ToList();
         }
@@ -545,7 +554,11 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
         await fixture.ExecuteAsync(regenerated, Ct);
 
         await using var reconn = await fixture.OpenConnectionAsync(Ct);
-        var second = await new PostgreSqlSchemaImporter().ImportAsync(reconn, Ct);
+        var second = await new PostgreSqlSchemaImporter().ImportAsync(
+            reconn,
+            tableSchema: null,
+            Ct
+        );
 
         SchemaReapplyAssertions.ShouldRoundTrip(
             firstEntities,
@@ -553,5 +566,57 @@ public sealed class PostgreSqlDdlRoundTripIntegrationTests(PostgreSqlContainerFi
             second.Entities,
             second.Relationships
         );
+    }
+
+    /// <summary>図のスキーマの名前を持つ図の DDL を、既定のスキーマに同じ名前の表がある DB へ流して取り込む</summary>
+    [Theory(
+        DisplayName = "[Integration] A: 図のスキーマの名前を持つ図の DDL は、そのスキーマに作り、既定のスキーマの同じ名前の表に触らない"
+    )]
+    [MemberData(
+        nameof(TableSchemaDdlRoundTrip.TableSchemas),
+        MemberType = typeof(TableSchemaDdlRoundTrip)
+    )]
+    public async Task TableSchema_RoundTrips(string tableSchema)
+    {
+        Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
+        await fixture.ResetSchemaAsync(Ct);
+        var quoted = PgIdentifier.QuoteSimple(tableSchema);
+
+        try
+        {
+            foreach (
+                var statement in new[]
+                {
+                    "CREATE TABLE p (z integer);",
+                    "CREATE TABLE c (z integer);",
+                    $"CREATE SCHEMA {quoted};",
+                }
+            )
+            {
+                await fixture.ExecuteAsync(statement, Ct);
+            }
+
+            await fixture.ExecuteAsync(
+                new PostgreSqlDdlGenerator().Build(
+                    TableSchemaDdlRoundTrip.Diagram(DialectNames.PostgreSql, tableSchema)
+                ),
+                Ct
+            );
+
+            await using var conn = await fixture.OpenConnectionAsync(Ct);
+            var importer = new PostgreSqlSchemaImporter();
+            TableSchemaDdlRoundTrip.ShouldRoundTrip(
+                DialectNames.PostgreSql,
+                await importer.ImportAsync(conn, tableSchema, Ct),
+                await importer.ImportAsync(conn, tableSchema: null, Ct)
+            );
+        }
+        finally
+        {
+            await fixture.ExecuteAsync(
+                $"DROP SCHEMA IF EXISTS {quoted} CASCADE;",
+                CancellationToken.None
+            );
+        }
     }
 }

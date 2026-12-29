@@ -220,6 +220,7 @@ internal static partial class BlankNameGrid
 
         var imported = await provider.SchemaImporter.ImportAsync(
             connectionString,
+            tableSchema: null,
             30,
             cancellationToken
         );
@@ -232,7 +233,7 @@ internal static partial class BlankNameGrid
                     imported.Relationships,
                     target.Entities,
                     target.Relationships,
-                    provider.SyncCapabilities,
+                    provider.GetSyncCapabilities(null),
                     imported.AutoIncrementColumns
                 )
                 .Items.Select(item => item.Kind)

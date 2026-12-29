@@ -99,7 +99,10 @@ public sealed class SqlServerRuntimeConstraintNameIntegrationTests(
     /// <summary>差分項目を計画→スクリプト化して実行し、使ったスクリプトを返す</summary>
     private async Task<string> ApplyAsync(params SchemaDiffItem[] items)
     {
-        var plan = new SyncPlanner().BuildPlan(items, new SqlServerProvider().SyncCapabilities);
+        var plan = new SyncPlanner().BuildPlan(
+            items,
+            new SqlServerProvider().GetSyncCapabilities(null)
+        );
         return await ExecuteAsync(new SqlServerSyncScriptBuilder().Build(plan));
     }
 

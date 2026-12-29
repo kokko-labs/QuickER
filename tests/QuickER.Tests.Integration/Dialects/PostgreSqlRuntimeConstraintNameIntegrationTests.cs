@@ -203,7 +203,10 @@ public sealed class PostgreSqlRuntimeConstraintNameIntegrationTests(
     /// <summary>差分項目を計画→スクリプト化して実行し、使ったスクリプトを返す</summary>
     private async Task<string> ApplyAsync(params SchemaDiffItem[] items)
     {
-        var plan = new SyncPlanner().BuildPlan(items, new PostgreSqlProvider().SyncCapabilities);
+        var plan = new SyncPlanner().BuildPlan(
+            items,
+            new PostgreSqlProvider().GetSyncCapabilities(null)
+        );
         return await ExecuteAsync(new PostgreSqlSyncScriptBuilder().Build(plan));
     }
 

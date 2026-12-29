@@ -53,10 +53,33 @@ public static class TypeNameWords
             }
         );
 
+    /// <summary>方言名（<see cref="DialectNames"/> の正規の綴り）→ スキーマで修飾した型の名前（<c>sales.status</c>）を書けるか</summary>
+    /// <remarks>
+    /// PostgreSQL のカタログは、接続の探すスキーマに無い利用者定義の型を <c>スキーマ.型</c> で返す。断ると、その型の列を 1 つ持つだけで
+    /// 図全体の DDL と同期が止まる。ほかの 4 方言の取込は、型のスキーマを持ち帰らない。
+    /// </remarks>
+    private static readonly IReadOnlyDictionary<string, bool> AcceptsSchemaQualifiedByDialect =
+        new ReadOnlyDictionary<string, bool>(
+            new Dictionary<string, bool>
+            {
+                { DialectNames.SqlServer, false },
+                { DialectNames.PostgreSql, true },
+                { DialectNames.MySql, false },
+                { DialectNames.Oracle, false },
+                { DialectNames.Sqlite, false },
+            }
+        );
+
     /// <summary>任意の 2 語以上の型を書けるか</summary>
     /// <param name="dialect">方言名（大文字小文字を問わない）</param>
     /// <exception cref="ArgumentException">知らない方言名</exception>
     public static bool AcceptsAnyWords(string dialect) => AcceptsAnyWordsByDialect[Find(dialect)];
+
+    /// <summary>スキーマで修飾した型の名前（<c>sales.status</c>）を書けるか</summary>
+    /// <param name="dialect">方言名（大文字小文字を問わない）</param>
+    /// <exception cref="ArgumentException">知らない方言名</exception>
+    public static bool AcceptsSchemaQualifiedName(string dialect) =>
+        AcceptsSchemaQualifiedByDialect[Find(dialect)];
 
     /// <summary>型の 1 語目に来ても、型の名前として読まれない語（大文字小文字を問わずに比べる）</summary>
     /// <param name="dialect">方言名（大文字小文字を問わない）</param>

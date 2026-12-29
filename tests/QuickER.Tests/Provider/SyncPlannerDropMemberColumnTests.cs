@@ -44,7 +44,7 @@ public class SyncPlannerDropMemberColumnTests
             [],
             [target],
             [],
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             []
         );
 
@@ -55,7 +55,7 @@ public class SyncPlannerDropMemberColumnTests
 
         var plan = new SyncPlanner().BuildPlan(
             diff.Items,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             Context(live)
         );
 

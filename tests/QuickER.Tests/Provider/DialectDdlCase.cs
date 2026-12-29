@@ -204,12 +204,14 @@ internal sealed record DdlSyncItems(
 /// <param name="TargetEntities">目標の表</param>
 /// <param name="TargetRelationships">目標のリレーション</param>
 /// <param name="Select">差分の項目の選び方（null なら選べる項目をすべて選ぶ）</param>
+/// <param name="TableSchema">図のスキーマの名前（null なら指定なし）</param>
 internal sealed record DdlSyncDiff(
     IReadOnlyList<Entity> LiveEntities,
     IReadOnlyList<Relationship> LiveRelationships,
     IReadOnlyList<Entity> TargetEntities,
     IReadOnlyList<Relationship> TargetRelationships,
-    Action<IReadOnlyList<SchemaDiffItem>>? Select = null
+    Action<IReadOnlyList<SchemaDiffItem>>? Select = null,
+    string? TableSchema = null
 );
 
 /// <summary>DDL の表の 1 行の中身</summary>

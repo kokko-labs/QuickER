@@ -1,4 +1,5 @@
 using QuickER.Db.UI;
+using QuickER.Dialects;
 using QuickER.Documents;
 using QuickER.Extensibility;
 using QuickER.Model;
@@ -141,6 +142,7 @@ internal sealed class ImportSyncSchemaSyncPresenter : ISchemaSyncDialogPresenter
     public List<(
         IDatabaseProvider Provider,
         DbConnectionSettings Settings,
+        string? TableSchema,
         IReadOnlyList<Entity> Entities,
         IReadOnlyList<Relationship> Relationships
     )> Calls { get; } = [];
@@ -151,12 +153,13 @@ internal sealed class ImportSyncSchemaSyncPresenter : ISchemaSyncDialogPresenter
     public void Show(
         IDatabaseProvider provider,
         DbConnectionSettings settings,
+        string? tableSchema,
         IReadOnlyList<Entity> entities,
         IReadOnlyList<Relationship> relationships,
         Action<IReadOnlyDictionary<Guid, TableDatabaseObjects>> onDatabaseRead
     )
     {
-        Calls.Add((provider, settings, entities, relationships));
+        Calls.Add((provider, settings, tableSchema, entities, relationships));
         OnShow?.Invoke(onDatabaseRead);
     }
 }
@@ -176,8 +179,8 @@ internal sealed class ImportSyncProvider(
 {
     private readonly CountingScriptBuilder _builder = new(inner.SyncScriptBuilder);
 
-    /// <summary>取込のプロバイダの名前（同期の行の方言でないもの）</summary>
-    public const string ImportOnlyName = "fakeimport";
+    /// <summary>取込のプロバイダの名前（図の既定の対象と違う方言。取込の完了の知らせが方言の宣言を引くので、実在する方言の名前にする）</summary>
+    public const string ImportOnlyName = DialectNames.MySql;
 
     /// <summary>スキーマ取込</summary>
     public ImportSyncImporter Importer => importer;
@@ -202,7 +205,8 @@ internal sealed class ImportSyncProvider(
 
     public ISyncScriptBuilder SyncScriptBuilder => _builder;
 
-    public SyncDialectCapabilities SyncCapabilities => inner.SyncCapabilities;
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+        inner.GetSyncCapabilities(tableSchema);
 
     public ISchemaSyncExecutor SyncExecutor => executor;
 
@@ -246,7 +250,7 @@ internal sealed class ImportOnlyDialect : IDatabaseProvider
 
     public ISyncScriptBuilder SyncScriptBuilder => null!;
 
-    public SyncDialectCapabilities SyncCapabilities => null!;
+    public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) => null!;
 
     public ISchemaSyncExecutor SyncExecutor => null!;
 
@@ -274,6 +278,9 @@ internal sealed class ImportSyncImporter(SchemaImportResult result) : ISchemaImp
     /// <summary>直近の取込のタイムアウト</summary>
     public int? LastCommandTimeoutSeconds { get; private set; }
 
+    /// <summary>直近の取込に渡された、図のスキーマの名前</summary>
+    public string? LastTableSchema { get; private set; }
+
     /// <summary>直近の取込が例外で失敗したか</summary>
     public bool LastFailed { get; private set; }
 
@@ -285,12 +292,14 @@ internal sealed class ImportSyncImporter(SchemaImportResult result) : ISchemaImp
 
     public async Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     )
     {
         Calls++;
         LastCommandTimeoutSeconds = commandTimeoutSeconds;
+        LastTableSchema = tableSchema;
         LastFailed = false;
 
         try

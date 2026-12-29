@@ -185,6 +185,9 @@
   <data name="Sync_Error_RolledBack" xml:space="preserve">
     <value>{0} (The transaction was rolled back, so no changes were applied.)</value>
   </data>
+  <data name="Import_TableSchemaNotFound" xml:space="preserve">
+    <value>The schema "{0}" cannot be read. It is not in the database, this connection cannot see it, or it is a system schema. Create the schema in the database, or correct the schema name of the diagram.</value>
+  </data>
   <data name="ImportWarning_ColumnNameCollision" xml:space="preserve">
     <value>Column "{1}" of table "{0}" was not imported because it differs from "{2}" only in letter case or surrounding spaces, and the diagram cannot keep both apart.</value>
   </data>

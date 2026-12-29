@@ -114,6 +114,13 @@ public class SqlTypeTextTests
                 .Be(dialect != DialectNames.Sqlite, dialect);
             message
                 .Contains(
+                    "A type in another schema can be written as schema.type",
+                    StringComparison.Ordinal
+                )
+                .Should()
+                .Be(dialect == DialectNames.PostgreSql, dialect);
+            message
+                .Contains(
                     "In oracle, a word that starts a column clause, such as SORT, cannot be the type name.",
                     StringComparison.Ordinal
                 )

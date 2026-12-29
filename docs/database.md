@@ -1327,8 +1327,14 @@ A type may contain:
 - A MySQL value list: `enum('a','b')`, `set('x','y')`
 
 These forms are the same for SQL Server, PostgreSQL, MySQL, and Oracle; a name that your database does not have is reported by the database.
-Two dialects differ:
+Three dialects differ:
 
+- **PostgreSQL** also takes a type in another schema, written as `schema.type`: `sales.status`, `gis.geometry(Point,4326)`, `sales.status[]`.
+  Only parenthesised arguments and `[]` can follow it.
+  Schema import returns this form only for a type whose schema is not on the connection's `search_path`.
+  A type in `public`, for example, comes back as the type name alone, so `public.status` in the diagram stays in the diff even after a sync.
+  Write only the type name there.
+  A name that needs quotes, such as `"Sales".status`, is not accepted
 - **SQLite** takes any words separated by single spaces, each optionally with arguments, because a declared type there is free text: `UNSIGNED BIG INT`, `my custom type`.
   QuickER writes a type of two or more words in double quotes; the database keeps the same text and the same type affinity
 - **Oracle** cannot take a word that starts a column clause, such as `SORT`, as the type name

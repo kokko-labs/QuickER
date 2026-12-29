@@ -138,11 +138,13 @@ QuickER.Db.UI      → Extensibility, Gui.Abstractions, Gui.Common, Provider, Pl
 ### 方言の宣言
 - **方言の違いは方言の宣言だけが持ち、宣言は既定値を持たない**：既定値を足すと能力を足したとき書き忘れた方言が旧来の値で黙って動く。→ `src/QuickER.Dialects/CLAUDE.md`「宣言は既定値を持たない」
 - **図のテーブル名を最初の `.` でスキーマと表に分ける規則は `SchemaQualifiedName` だけが持つ**：別々の規則で分けると `a.b.c` のような名前で DDL と CRUD が別の表を指す。→ `src/QuickER.Dialects/CLAUDE.md`「スキーマ修飾名の分け方（SchemaQualifiedName）」
+- **修飾の無い表が属する既定のスキーマの名前（`dbo`・`public`）は `DefaultTableSchemas` だけが持ち、図のスキーマの名前は `Resolve` で方言に通してから使う**：写すと既定のスキーマの同じ名前の表を読み書きする所が残り、図の値をそのまま使うとスキーマを使わない方言の SQL に書く。→ `src/QuickER.Dialects/CLAUDE.md`「既定のスキーマの名前（DefaultTableSchemas）」
 - **DB が制約名の大文字小文字を区別するかは方言名で引く `ConstraintNameCasing` だけが持ち、制約名が重なるかの判定（同期の計画・DDL の入口）だけが読む**：図の名前の同一性（`SchemaNames`）で比べると、PostgreSQL・Oracle が受ける制約の追加を同期が外し、通る図を DDL が断る。→ `src/QuickER.Dialects/CLAUDE.md`「制約名の大文字小文字（ConstraintNameCasing）」
-- **型の書き方の方言の違い（任意の語の並びを受けるか・1 語目に置けない語）は `TypeNameWords` だけが持ち、型の表記の判定は書き出す先の方言を省略できない引数で受ける**：図の方言や既定の方言で判定すると、方言を切り替えた図で DDL・同期・取込の警告の答えが割れる。→ `src/QuickER.Dialects/CLAUDE.md`「型の名前に使える語（TypeNameWords）」
+- **型の書き方の方言の違い（任意の語の並びを受けるか・1 語目に置けない語・スキーマで修飾した名前を受けるか）は `TypeNameWords` だけが持ち、型の表記の判定は書き出す先の方言を省略できない引数で受ける**：図の方言や既定の方言で判定すると、方言を切り替えた図で DDL・同期・取込の警告の答えが割れる。→ `src/QuickER.Dialects/CLAUDE.md`「型の名前に使える語（TypeNameWords）」
 
 ### 図ファイル
 - **Version 1 のまま足すフィールドは、読み手が欠落を無害に扱える形に限り、無害でなければ Version を上げる**：古い版で保存すると新しいフィールドが消える。ガードなし（設計判断）。→ `src/QuickER.Document/CLAUDE.md`「図ファイル形式の前方互換」
+- **ファイルへ書く版は図の中身で決め（図のスキーマの名前があれば 2・無ければ 1・新しい版は下げない）、直列化の 1 か所だけが決める**：いつも 2 だと値の無い図まで古い版で確認が出て、1 のままだと古い版が値を黙って捨て、既定のスキーマの表を変える。→ `src/QuickER.Document/CLAUDE.md`「書く版の決め方」
 - **Id 重複・必須の値の欠落・図に無い表や列を指す参照の検査は `JsonStorageService.TryLoad` の 1 箇所で拒否だけを行い、修復しない。主キーの順序の古い Id・クエリの参照・レイアウトの余分なキーは断らない**：呼び出し側に散らすと起動時の復元が検証の外に残り、最悪経路でクラッシュする。キーの欠落を既定値（`NewTable`・`int`・新しい Guid）で埋めると上書き保存で元の内容が失われ、切れた参照は GUI がリレーション・列ペアを黙って読み飛ばして保存で消える。断らない参照は普通の操作・公開版の図で生じる。→ `src/QuickER.Document/CLAUDE.md`「図ファイルの読込検査」
 - **データベースにだけある物の一覧（`DiagramDocument.DatabaseObjects`）は表示だけの控えで、Version 1 のまま足し、図に在る表の分だけを書き、欠けた値と知らない種類はその分だけ落として図を開く。トリガーの本文・式・既定値の値は置く場所を型に作らない**：断ると表示だけの情報で図が開けず、本文を置くと DB の中の秘密が共有した図から漏れる。→ `src/QuickER.Document/CLAUDE.md`「データベースにだけある物の一覧」
 

@@ -40,6 +40,14 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         // あわせて方言の上限を超える名前・方言が表せない文字を含む名前も、場所を名指しして止める
         SqlNameText.Validate(diagram, IdentifierLimit);
 
+        // 修飾の無い表を書くスキーマ（図が持たなければ null＝図の名前のまま書き、流す接続が決める）。付けるのは SQL に書く表の名前だけで、
+        // 制約の既定名・検査・注記は図の名前で決める（同期の計画と同じ。付けた名前から作ると、既定名が同期と食い違う）
+        var tableSchema = DefaultTableSchemas.Resolve(DialectName, diagram.TableSchema);
+        SqlNameText.ValidateTableSchema(tableSchema, IdentifierLimit);
+
+        string WrittenTable(Entity entity) =>
+            DefaultSchemaTables.WrittenName(entity.TableName, tableSchema);
+
         // 列の無い表は CREATE TABLE を出せない（5 方言とも同じ判定で、表を名指しして図全体を止める）
         SqlTableShape.Validate(diagram);
 
@@ -48,6 +56,8 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
         // 同じ名前の表・表の中で同じ名前の列は同じものを 2 回作ることになる（名指しして図全体を止める）
         SqlNameDuplicates.Validate(diagram.Entities);
+        // スキーマが決まっていれば、修飾した名前と修飾の無い名前が同じ表を指すこともある
+        SqlNameDuplicates.ValidateDefaultSchema(diagram.Entities, tableSchema);
 
         // 一意制約の名前を図全体で 1 回だけ決める（名前の無い制約の合成名がほかの制約とぶつかれば番号つき）
         var uniqueConstraintNames = ConstraintNames.ResolveUniqueConstraintNames(
@@ -70,7 +80,8 @@ public abstract class DdlGeneratorBase : IDdlGenerator
             foreignKeyNames,
             IdentifierLimit,
             ConstraintNameScope,
-            DialectName
+            DialectName,
+            tableSchema
         );
 
         var sb = new StringBuilder();
@@ -78,11 +89,21 @@ public abstract class DdlGeneratorBase : IDdlGenerator
         sb.AppendLine(DdlScriptFile.HeaderLine);
         sb.AppendLine();
 
+        if (tableSchema is not null)
+        {
+            // スキーマを作る文は書かない（権限と所有者は利用者が決める）
+            sb.AppendLine(
+                $"-- Schema: {SqlComment.Sanitize(tableSchema)}. Create the schema before you run this script."
+            );
+            sb.AppendLine();
+        }
+
         // 先に全テーブルを作成し、FOREIGN KEY は後段で ALTER TABLE 追加する
         // （テーブル定義順に依存せず参照整合性制約を張れるようにするため）
         foreach (var entity in diagram.Entities)
         {
             var table = entity.TableName;
+            var writtenTable = WrittenTable(entity);
 
             // ドットを含む表名を表せない方言だけ、扱いの表のマスに従って書き添える
             SchemaQualifiedTableNameNote.Append(sb, table, DialectName);
@@ -90,7 +111,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
             // 説明の BMP の外の文字を保存できない方言（MySQL）では、置き換わることを書き添える
             DescriptionCharacterNote.AppendForTable(sb, entity, IdentifierLimit);
 
-            sb.AppendLine($"CREATE TABLE {QuoteQualifiedName(table)} (");
+            sb.AppendLine($"CREATE TABLE {QuoteQualifiedName(writtenTable)} (");
 
             // 列定義の後に続く制約行（PRIMARY KEY → UNIQUE の順）を先に組み立てる。
             // 列定義の末尾カンマ判定に「後続制約行の有無」が必要なため。
@@ -98,7 +119,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
             var constraintLines = TableConstraintLineBuilder.Build(
                 entity,
                 table,
-                QuoteQualifiedName(table),
+                QuoteQualifiedName(writtenTable),
                 QuoteSimpleName,
                 QuoteConstraintName,
                 uniqueConstraintNames,
@@ -145,7 +166,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
             // 閉じ括弧の直後・文末セミコロンの前に方言固有のテーブルオプション（MySQL の COMMENT= 句等）を付ける
             sb.AppendLine($"){BuildTableOptionsSuffix(entity)};");
-            AppendAfterCreateTable(sb, entity);
+            AppendAfterCreateTable(sb, writtenTable, entity);
             TableConstraintLineBuilder.AppendAfterCreate(sb, constraintLines);
             sb.AppendLine();
         }
@@ -189,8 +210,8 @@ public abstract class DdlGeneratorBase : IDdlGenerator
             // 参照先のキーの並びを求める方言（SQL Server・MySQL）では、扱いの表のマスに従ってキーの並びへ並べ替える
             columnPairs = ForeignKeyColumnOrder.ArrangeForDdl(columnPairs, pkEntity, DialectName);
 
-            var fkTable = fkEntity.TableName;
-            var pkTable = pkEntity.TableName;
+            var fkTable = WrittenTable(fkEntity);
+            var pkTable = WrittenTable(pkEntity);
             // 親子を引けたリレーションは必ず名前を持つ（モデルの名前、無ければ既定名か一意化した名前）
             var constraintName = foreignKeyNames[rel];
 
@@ -222,7 +243,7 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
         // 全 CREATE TABLE / FK の後に、テーブル・列の説明を方言別の構文で出力する
         // （説明を持つ図でのみ出力＝説明が無い図では 1 行も出さない）
-        AppendDescriptions(sb, diagram);
+        AppendDescriptions(sb, diagram, WrittenTable);
 
         return sb.ToString();
     }
@@ -276,10 +297,10 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     /// <summary>外部キーを足す文を出力する</summary>
     /// <remarks>参照先の表の名前の引き方が違う方言（MySQL）だけが上書きする。</remarks>
     /// <param name="sb">出力先</param>
-    /// <param name="childTable">子の表の名前（スキーマで修飾されうる）</param>
+    /// <param name="childTable">SQL に書く子の表の名前（スキーマで修飾されうる）</param>
     /// <param name="constraintName">外部キーの名前</param>
     /// <param name="childColumns">子の列の並び（クォート済み）</param>
-    /// <param name="parentTable">親の表の名前（スキーマで修飾されうる）</param>
+    /// <param name="parentTable">SQL に書く親の表の名前（スキーマで修飾されうる）</param>
     /// <param name="parentColumns">親の列の並び（クォート済み）</param>
     /// <param name="referentialActions">参照アクションの句（前置スペース込み。無ければ空）</param>
     protected virtual void AppendForeignKeyStatement(
@@ -317,8 +338,13 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
     /// <summary><c>CREATE TABLE</c> の直後（後付けの一意制約・外部キーより前）に、表の定義を補う文を出力するフック（既定は何もしない）</summary>
     /// <param name="sb">出力先</param>
+    /// <param name="writtenTable">SQL に書く表の名前（スキーマで修飾されうる。クォートの前）</param>
     /// <param name="entity">作った表</param>
-    protected virtual void AppendAfterCreateTable(StringBuilder sb, Entity entity) { }
+    protected virtual void AppendAfterCreateTable(
+        StringBuilder sb,
+        string writtenTable,
+        Entity entity
+    ) { }
 
     /// <summary>列定義行の末尾（NULL 許容句の後）に付与する方言固有の句を返す（既定は空）</summary>
     /// <remarks>MySQL のインライン列 <c>COMMENT '…'</c> のように、列定義の一部として説明を書く方言で用いる。</remarks>
@@ -334,7 +360,14 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     /// MySQL は列定義インラインの <c>COMMENT</c> で表現するため本フックは使わず、<see cref="BuildColumnDefinitionSuffix"/> /
     /// <see cref="BuildTableOptionsSuffix"/> を用いる。
     /// </remarks>
-    protected virtual void AppendDescriptions(StringBuilder sb, ErDiagram diagram) { }
+    /// <param name="sb">出力先</param>
+    /// <param name="diagram">対象の ER 図定義</param>
+    /// <param name="writtenTable">SQL に書く表の名前（スキーマで修飾されうる。クォートの前）を返す関数</param>
+    protected virtual void AppendDescriptions(
+        StringBuilder sb,
+        ErDiagram diagram,
+        Func<Entity, string> writtenTable
+    ) { }
 
     /// <summary>説明を独立した文で出力する方言向けの共通ループ（SQL Server / PostgreSQL / Oracle が共有する）</summary>
     /// <remarks>
@@ -345,13 +378,15 @@ public abstract class DdlGeneratorBase : IDdlGenerator
     /// </remarks>
     /// <param name="sb">出力先</param>
     /// <param name="diagram">対象の ER 図定義</param>
-    /// <param name="tableStatement">テーブルの説明文を組み立てるデリゲート</param>
-    /// <param name="columnStatement">カラムの説明文を組み立てるデリゲート（テーブル・列を受け取る）</param>
+    /// <param name="writtenTable">SQL に書く表の名前を返す関数</param>
+    /// <param name="tableStatement">テーブルの説明文を組み立てるデリゲート（SQL に書く表の名前・説明を受け取る）</param>
+    /// <param name="columnStatement">カラムの説明文を組み立てるデリゲート（SQL に書く表の名前・列を受け取る）</param>
     protected static void AppendDescriptionStatements(
         StringBuilder sb,
         ErDiagram diagram,
-        Func<Entity, string> tableStatement,
-        Func<Entity, Column, string> columnStatement
+        Func<Entity, string> writtenTable,
+        Func<string, string, string> tableStatement,
+        Func<string, Column, string> columnStatement
     )
     {
         // 先に全説明文を収集し、1 件も無ければ前置の空行ごと何も出力しない
@@ -359,16 +394,18 @@ public abstract class DdlGeneratorBase : IDdlGenerator
 
         foreach (var entity in diagram.Entities)
         {
+            var table = writtenTable(entity);
+
             if (DescriptionText.IsPresent(entity.Description))
             {
-                statements.Add(tableStatement(entity));
+                statements.Add(tableStatement(table, entity.Description));
             }
 
             foreach (var col in entity.Columns)
             {
                 if (DescriptionText.IsPresent(col.Description))
                 {
-                    statements.Add(columnStatement(entity, col));
+                    statements.Add(columnStatement(table, col));
                 }
             }
         }

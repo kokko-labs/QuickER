@@ -129,7 +129,7 @@ internal static class DialectTypeSpellingSweep
 
         foreach (var spelling in spellings)
         {
-            var imported = provider.SyncCapabilities.NormalizeTypeNotation(spelling);
+            var imported = provider.GetSyncCapabilities(null).NormalizeTypeNotation(spelling);
             var written = Describe(provider, spelling);
             var read = Describe(provider, imported);
 
@@ -166,7 +166,7 @@ internal static class DialectTypeSpellingSweep
         diagram.Entities.Add(entity);
         var mapped = provider.TypeMapper.ResolveColumnTypes(diagram)[column.Id];
         var efType = mapped.EfCoreColumnType is { } text
-            ? provider.SyncCapabilities.NormalizeTypeNotation(text)
+            ? provider.GetSyncCapabilities(null).NormalizeTypeNotation(text)
             : "-";
         var csharp =
             $"{mapped.TypeName} fallback={mapped.IsFallbackType} unbounded={mapped.IsUnboundedBinary} ef={efType}";
@@ -177,7 +177,7 @@ internal static class DialectTypeSpellingSweep
         }
 
         var native = provider.TypeCatalog.TryFormat(canonical, out var formatted)
-            ? provider.SyncCapabilities.NormalizeTypeNotation(formatted)
+            ? provider.GetSyncCapabilities(null).NormalizeTypeNotation(formatted)
             : null;
 
         return new Reading(csharp, canonical.Kind, native);

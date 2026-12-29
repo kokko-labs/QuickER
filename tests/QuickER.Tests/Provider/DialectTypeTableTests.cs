@@ -346,6 +346,10 @@ public sealed class DialectTypeTableTests(ITestOutputHelper output)
                 .Should()
                 .Be(dialect == DialectNames.Sqlite, dialect);
             TypeNameWords
+                .AcceptsSchemaQualifiedName(dialect)
+                .Should()
+                .Be(dialect == DialectNames.PostgreSql, dialect);
+            TypeNameWords
                 .NonTypeFirstWords(dialect)
                 .Should()
                 .BeEquivalentTo(

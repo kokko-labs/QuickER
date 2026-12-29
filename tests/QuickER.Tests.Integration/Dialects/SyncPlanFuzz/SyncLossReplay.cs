@@ -175,6 +175,7 @@ internal static class SyncLossReplay
     ) =>
         dialect.Provider.SchemaImporter.ImportAsync(
             dialect.ImportConnectionString,
+            tableSchema: null,
             DbCommands.DefaultTimeoutSeconds,
             ct
         );

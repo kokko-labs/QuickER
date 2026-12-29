@@ -183,7 +183,17 @@ internal static class DialectTypeStatements
         new(
             DialectNames.PostgreSql,
             [
-                "CREATE TABLE \"type_other\" (\"id\" int NOT NULL)",
+                // ほかのスキーマの型（スキーマで修飾した綴りの相手）も、表と同じくどの文も触らない
+                """
+                DROP SCHEMA IF EXISTS sales CASCADE;
+                CREATE SCHEMA sales;
+                CREATE TYPE sales.status AS ENUM ('a');
+                CREATE DOMAIN sales.code AS text;
+                CREATE DOMAIN sales.int4 AS integer;
+                CREATE DOMAIN sales.serial AS integer;
+                CREATE DOMAIN sales.unsigned AS integer;
+                CREATE TABLE "type_other" ("id" int NOT NULL);
+                """,
                 "CREATE TABLE \"type_probe\" (\"c\" varchar(77) NULL, \"s\" varchar(77) COLLATE \"C\" NULL)",
                 // 列の変更の相手は行を持つ（値は NULL のまま残る）
                 "CREATE TABLE \"type_rows\" (\"c\" varchar(77) NULL, \"s\" varchar(77) COLLATE \"C\" NULL)",

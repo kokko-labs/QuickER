@@ -37,6 +37,19 @@ public sealed class MergeOwnershipTests(ITestOutputHelper output)
                 .Be(dialect.KeepsForeignKeyNames, dialect.Name);
             product.UnqualifiedTableSchema.Should().Be(dialect.DefaultSchema, dialect.Name);
 
+            // 図のスキーマの名前は、既定のスキーマの名前を持つ方言でだけ宣言へ入り、ほかのスキーマの表を図の外とみなす。ほかの宣言は変えない
+            var inSchema = FormatSameDatabase.CapabilitiesOf(dialect.Name, "app");
+            var usesSchema = dialect.DefaultSchema is not null;
+            inSchema.Should().Be(product.ForTableSchema("app"), dialect.Name);
+            inSchema.UnqualifiedTableSchema.Should().Be(usesSchema ? "app" : null, dialect.Name);
+            inSchema.IsOutsideDiagramSchema("hr.t").Should().Be(usesSchema, dialect.Name);
+            inSchema.IsOutsideDiagramSchema("t").Should().BeFalse(dialect.Name);
+            product.IsOutsideDiagramSchema("hr.t").Should().BeFalse(dialect.Name);
+            FormatSameDatabase
+                .CapabilitiesOf(dialect.Name)
+                .Should()
+                .BeSameAs(product, dialect.Name);
+
             foreach (var action in Enum.GetValues<ForeignKeyReferentialAction>())
             {
                 (product.EffectiveOnDelete(action) == action)
@@ -56,7 +69,7 @@ public sealed class MergeOwnershipTests(ITestOutputHelper output)
     {
         var capabilities = DialectNames.All.ToDictionary(
             name => name,
-            FormatSameDatabase.CapabilitiesOf
+            name => FormatSameDatabase.CapabilitiesOf(name)
         );
         var coverage = new CoverageCounter(MergeOwnershipDimensions.Table);
         var report = new EngineReport(EngineIds.FormatRoundTrip);

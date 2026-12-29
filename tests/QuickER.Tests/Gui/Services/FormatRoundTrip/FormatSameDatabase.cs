@@ -92,14 +92,14 @@ internal static class FormatSameDatabase
     ];
 
     /// <summary>製品の方言の宣言（マージへ渡す）</summary>
-    public static SyncDialectCapabilities CapabilitiesOf(string dbms) =>
+    public static SyncDialectCapabilities CapabilitiesOf(string dbms, string? tableSchema = null) =>
         dbms switch
         {
-            DialectNames.SqlServer => new SqlServerProvider().SyncCapabilities,
-            DialectNames.PostgreSql => new PostgreSqlProvider().SyncCapabilities,
-            DialectNames.MySql => new MySqlProvider().SyncCapabilities,
-            DialectNames.Oracle => new OracleProvider().SyncCapabilities,
-            DialectNames.Sqlite => new SqliteProvider().SyncCapabilities,
+            DialectNames.SqlServer => new SqlServerProvider().GetSyncCapabilities(tableSchema),
+            DialectNames.PostgreSql => new PostgreSqlProvider().GetSyncCapabilities(tableSchema),
+            DialectNames.MySql => new MySqlProvider().GetSyncCapabilities(tableSchema),
+            DialectNames.Oracle => new OracleProvider().GetSyncCapabilities(tableSchema),
+            DialectNames.Sqlite => new SqliteProvider().GetSyncCapabilities(tableSchema),
             _ => throw new ArgumentOutOfRangeException(nameof(dbms), dbms, null),
         };
 

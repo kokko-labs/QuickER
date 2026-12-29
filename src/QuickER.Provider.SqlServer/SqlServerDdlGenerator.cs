@@ -47,14 +47,18 @@ public sealed class SqlServerDdlGenerator : DdlGeneratorBase
     /// スキーマ・テーブル・列を指す引数は <see cref="SqlServerSyncScriptBuilder"/> の説明文出力と共有する（<see cref="SqlServerExtendedProperty"/>）。
     /// スキーマ修飾の無い表は接続ユーザーの既定スキーマを指すので、既定スキーマの変数を最初に使う文の前で 1 回だけ宣言する。
     /// </remarks>
-    protected override void AppendDescriptions(StringBuilder sb, ErDiagram diagram)
+    protected override void AppendDescriptions(
+        StringBuilder sb,
+        ErDiagram diagram,
+        Func<Entity, string> writtenTable
+    )
     {
         // 修飾の無い表の説明は既定スキーマの変数を使うので、最初に使う文の前で 1 回だけ宣言する（DDL は 1 バッチ）
         var declared = false;
 
-        string WithDeclaration(Entity entity, string statement)
+        string WithDeclaration(string table, string statement)
         {
-            if (declared || !SqlServerExtendedProperty.UsesDefaultSchema(entity.TableName))
+            if (declared || !SqlServerExtendedProperty.UsesDefaultSchema(table))
             {
                 return statement;
             }
@@ -66,16 +70,11 @@ public sealed class SqlServerDdlGenerator : DdlGeneratorBase
         AppendDescriptionStatements(
             sb,
             diagram,
-            entity =>
-                WithDeclaration(
-                    entity,
-                    BuildAddDescription(entity.TableName, entity.Description, columnName: null)
-                ),
-            (entity, column) =>
-                WithDeclaration(
-                    entity,
-                    BuildAddDescription(entity.TableName, column.Description, column.Name)
-                )
+            writtenTable,
+            (table, description) =>
+                WithDeclaration(table, BuildAddDescription(table, description, columnName: null)),
+            (table, column) =>
+                WithDeclaration(table, BuildAddDescription(table, column.Description, column.Name))
         );
     }
 

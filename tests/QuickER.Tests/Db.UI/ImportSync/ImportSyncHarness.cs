@@ -54,6 +54,7 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <para>取込と同期の両方の不変条件：</para>
 /// <list type="number" start="21">
 /// <item>データベースにだけある物の一覧を図へ渡すのは、取込では図の置き換えと一緒に（読めなかったら null）、同期では実行がコミットし、取り直しが成功して一覧を読めたときだけちょうど 1 回で、閉じるより前。渡す Id は、置き換える図・同期の目標のテーブルの Id だけ（DbImportCommandService・PassDatabaseObjects）。</item>
+/// <item>図のスキーマの名前は、取込では図を読んだときの値のまま取込の引数と置き換える図へ、同期では目標の図と一緒に同期のダイアログへ渡し、同期のダイアログの取込も同じ値を受ける（DbImportCommandService・DbSyncCommandService・RefreshCoreAsync）。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
@@ -109,7 +110,7 @@ internal sealed partial class ImportSyncHarness
     /// <summary>接続ダイアログの提示の偽物を作る（答えは null＝取り消し）</summary>
     public static ImportSyncConnectionPresenter Presenter(ImportSyncHost host) => new(host);
 
-    /// <summary>取込のプロバイダ（取込先の方言の名前は fakeimport）を作る</summary>
+    /// <summary>取込のプロバイダ（取込先の方言の名前は <see cref="ImportSyncProvider.ImportOnlyName"/>）を作る</summary>
     public static ImportSyncProvider ImportProvider(
         IReadOnlyList<Entity> entities,
         IReadOnlyList<SchemaImportWarning>? warnings = null
@@ -180,7 +181,9 @@ internal sealed partial class ImportSyncHarness
         var confirms = (after.Confirm - before.Confirm) + (after.Warning - before.Warning);
         var declined = confirms > 0 && !confirmAnswer;
         var replacedNow = host.Replaced.Skip(replaced).ToList();
-        var read = host.Reads.Skip(reads).ToList();
+        // 接続を確定すると、図のスキーマの名前を知るために取込の前に 1 回読み、取込の後にマージの相手として読み直す
+        var beforeImport = host.Reads.Skip(reads).Take(1).ToList();
+        var read = host.Reads.Skip(reads + 1).ToList();
         var abandon = Dialogs
             .InformationMessages.Skip(before.Information)
             .Count(message => message == Strings.Db_ImportDiagramChangedDuringConfirm);
@@ -188,6 +191,36 @@ internal sealed partial class ImportSyncHarness
             (after.Information - before.Information)
             + (after.InformationDetails - before.InformationDetails)
             + (after.Error - before.Error);
+
+        // 不変条件 22
+        if (picked?.Provider is ImportSyncProvider { Importer.Calls: > 0 } asked)
+        {
+            var tableSchema = beforeImport[0].Diagram.TableSchema;
+
+            if (
+                asked.Importer.LastTableSchema != tableSchema
+                || replacedNow.Any(item => item.Diagram.TableSchema != tableSchema)
+            )
+            {
+                Violate("不変条件 22：取込か置き換えた図のスキーマの名前が、図の値と違う");
+            }
+
+            // 読んでいる間に図の値が変わったら、前のスキーマから読んだ結果を当てずに知らせる
+            var changedWhileReading = read.Count > 0 && read[0].Diagram.TableSchema != tableSchema;
+            var toldChanged = Dialogs
+                .InformationMessages.Skip(before.Information)
+                .Contains(Strings.Db_ImportTableSchemaChanged);
+
+            if (
+                changedWhileReading != toldChanged
+                || (changedWhileReading && (replacedNow.Count != 0 || confirms != 0))
+            )
+            {
+                Violate(
+                    "不変条件 22：読んでいる間にスキーマの名前が変わったのに、取りやめなかったか知らせなかった"
+                );
+            }
+        }
 
         // 不変条件 5
         if (after.WarningDetails != before.WarningDetails || confirms > 1)
@@ -281,7 +314,9 @@ internal sealed partial class ImportSyncHarness
                 after.InformationDetails > before.InformationDetails
                 || Dialogs
                     .InformationMessages.Skip(before.Information)
-                    .Contains(Strings.Db_ImportCompleted);
+                    .Any(message =>
+                        message.StartsWith(Strings.Db_ImportCompleted, StringComparison.Ordinal)
+                    );
 
             if (succeeded != (replacedNow.Count == 1))
             {
@@ -373,7 +408,7 @@ internal sealed partial class ImportSyncHarness
             return;
         }
 
-        var (provider, settings, entities, relationships) = sync.Calls[^1];
+        var (provider, settings, tableSchema, entities, relationships) = sync.Calls[^1];
 
         if (
             !ReferenceEquals(provider, picked.Provider)
@@ -386,6 +421,12 @@ internal sealed partial class ImportSyncHarness
             Violate(
                 "不変条件 7：同期のダイアログへ渡したものが、確定した接続と確定の後に読んだ図でない"
             );
+        }
+
+        // 不変条件 22
+        if (tableSchema != read[0].Diagram.TableSchema)
+        {
+            Violate("不変条件 22：同期のダイアログへ渡したスキーマの名前が、図の値と違う");
         }
     }
 
@@ -415,7 +456,8 @@ internal sealed partial class ImportSyncHarness
         ImportSyncProvider provider,
         DbConnectionSettings? settings = null,
         IReadOnlyList<Entity>? target = null,
-        IReadOnlyList<Relationship>? relationships = null
+        IReadOnlyList<Relationship>? relationships = null,
+        string? tableSchema = null
     )
     {
         var closes = new List<bool>();
@@ -423,6 +465,7 @@ internal sealed partial class ImportSyncHarness
         var vm = new SchemaSyncDialogViewModel(
             provider,
             settings ?? new DbConnectionSettings(),
+            tableSchema,
             target ?? [],
             relationships ?? [],
             objects =>
@@ -653,6 +696,30 @@ internal sealed partial class ImportSyncHarness
             paragraph[0].StartsWith("This script contains destructive", StringComparison.Ordinal)
         );
         var shown = Paragraphs(details.ReplaceLineEndings("\n").Split('\n'));
+        const string SchemaPrefix = "-- Compared with schema: ";
+
+        // 図のスキーマの名前は警告ではないので、確認の詳細の先頭の 1 行を外してから警告どうしを比べる
+        if (
+            header.FirstOrDefault(line =>
+                line.StartsWith(SchemaPrefix, StringComparison.Ordinal)
+            ) is
+            { } schemaLine
+        )
+        {
+            var expected = string.Format(
+                Strings.Db_TableSchemaLine,
+                schemaLine[SchemaPrefix.Length..]
+            );
+
+            if (confirmed && (shown.Count == 0 || !shown[0].SequenceEqual([expected])))
+            {
+                Violate("不変条件 16：ファイルに書いたスキーマの名前が、確認の詳細の先頭に無い");
+            }
+            else if (confirmed)
+            {
+                shown.RemoveAt(0);
+            }
+        }
 
         if (confirmed != (destructive + notices.Count > 0))
         {

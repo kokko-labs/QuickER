@@ -621,7 +621,8 @@ public class MainViewModelTargetDbmsTests
 
         public ISyncScriptBuilder SyncScriptBuilder { get; } = new NullSyncScriptBuilder();
 
-        public SyncDialectCapabilities SyncCapabilities { get; } = TestDialectCapabilities.Neutral;
+        public SyncDialectCapabilities GetSyncCapabilities(string? tableSchema) =>
+            TestDialectCapabilities.Neutral;
 
         public ISchemaSyncExecutor SyncExecutor { get; } = new NullSyncExecutor();
 
@@ -670,6 +671,7 @@ public class MainViewModelTargetDbmsTests
     {
         public Task<SchemaImportResult> ImportAsync(
             string connectionString,
+            string? tableSchema,
             int commandTimeoutSeconds,
             CancellationToken cancellationToken = default
         ) =>

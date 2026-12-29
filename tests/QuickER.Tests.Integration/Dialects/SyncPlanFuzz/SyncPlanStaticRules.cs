@@ -166,6 +166,7 @@ internal static class SyncPlanStaticRules
 
     /// <summary>計画を規則で判定する</summary>
     /// <param name="dialect">方言名（名前の範囲の規則 R4 に使う）</param>
+    /// <param name="tableSchema">図のスキーマの名前（無ければ <c>null</c>。名前の範囲の規則 R4・W3・W5・W6 が、修飾の無い表のスキーマに使う）</param>
     /// <param name="liveEntities">DB 側の表</param>
     /// <param name="liveRelationships">DB 側の外部キー</param>
     /// <param name="selected">利用者が選んだ差分項目（計画が足した項目と見分ける）</param>
@@ -186,6 +187,7 @@ internal static class SyncPlanStaticRules
     /// </param>
     public static SyncPlanStaticVerdict Evaluate(
         string dialect,
+        string? tableSchema,
         IReadOnlyList<Entity> liveEntities,
         IReadOnlyList<Relationship> liveRelationships,
         IReadOnlyCollection<SchemaDiffItem> selected,
@@ -292,7 +294,14 @@ internal static class SyncPlanStaticRules
 
         // W3（名前の重なりで外した項目が、方言の名前の範囲で本当に重なる）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(
-            NameScopeOverExclusions(dialect, liveEntities, liveRelationships, plan, capabilities)
+            NameScopeOverExclusions(
+                dialect,
+                tableSchema,
+                liveEntities,
+                liveRelationships,
+                plan,
+                capabilities
+            )
         );
 
         // W4（残る一意制約を前提に外した一意制約の追加が、その一意制約と同じ列の並び）も、失敗の予言の有無に依らず掛ける
@@ -300,13 +309,14 @@ internal static class SyncPlanStaticRules
 
         // W5（計画が作る制約どうしの名前の重なりで外した項目が、計画の作る制約と本当に重なる）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(
-            CollidingNameOverExclusions(dialect, liveEntities, plan, capabilities)
+            CollidingNameOverExclusions(dialect, tableSchema, liveEntities, plan, capabilities)
         );
 
         // W6（DB にある制約との名前の重なりで外した項目が、本当に重なり、名指しの種類が最後の計画と合う）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(
             HeldNameOverExclusions(
                 dialect,
+                tableSchema,
                 liveEntities,
                 liveRelationships,
                 unmodeledNames ?? [],
@@ -358,7 +368,7 @@ internal static class SyncPlanStaticRules
         // DB 側の図を読み込んだ、文を当てる前の状態
         State LiveState()
         {
-            var state = new State(dialect, capabilities);
+            var state = new State(dialect, tableSchema, capabilities);
             state.Load(
                 liveEntities,
                 liveRelationships,
@@ -1709,7 +1719,11 @@ internal static class SyncPlanStaticRules
     );
 
     /// <summary>DB 側の制約と列の型の状態</summary>
-    private sealed class State(string dialect, SyncDialectCapabilities capabilities)
+    private sealed class State(
+        string dialect,
+        string? tableSchema,
+        SyncDialectCapabilities capabilities
+    )
     {
         private readonly List<ForeignKey> _foreignKeys = [];
         private readonly List<Key> _keys = [];
@@ -2510,6 +2524,7 @@ internal static class SyncPlanStaticRules
                     && SameConstraintName(dialect, n.Name, name)
                     && NameScopeCollides(
                         dialect,
+                        tableSchema,
                         isForeignKey,
                         table,
                         n.IsForeignKey,
@@ -2691,6 +2706,7 @@ internal static class SyncPlanStaticRules
     /// <see cref="SyncDialectCapabilities.ConstraintNameScope"/> は読まない）
     /// </summary>
     /// <param name="dialect">方言名</param>
+    /// <param name="tableSchema">図のスキーマの名前（無ければ <c>null</c>）</param>
     /// <param name="addedIsForeignKey">足す制約が外部キーか（偽なら主キーか一意制約）</param>
     /// <param name="addedTable">足す制約の表（外部キーは子の表）</param>
     /// <param name="liveIsForeignKey">DB の制約が外部キーか</param>
@@ -2712,6 +2728,7 @@ internal static class SyncPlanStaticRules
     /// </remarks>
     internal static bool NameScopeCollides(
         string dialect,
+        string? tableSchema,
         bool addedIsForeignKey,
         string addedTable,
         bool liveIsForeignKey,
@@ -2719,7 +2736,7 @@ internal static class SyncPlanStaticRules
         bool foreignKeyIndexCollides
     )
     {
-        if (!SameSchema(dialect, addedTable, liveTable))
+        if (!SameSchema(dialect, tableSchema, addedTable, liveTable))
         {
             return false;
         }
@@ -2737,18 +2754,18 @@ internal static class SyncPlanStaticRules
     }
 
     /// <summary>
-    /// 2 つの表が同じスキーマにあるか（最初の <c>.</c> で分ける＝<see cref="SchemaQualifiedName"/>）。修飾の無い名前は、SQL Server は
-    /// <c>dbo</c>・PostgreSQL は <c>public</c> とみなす。Oracle・MySQL は既定のスキーマ（接続のユーザー・データベース）の名前を図が持たないので、
+    /// 2 つの表が同じスキーマにあるか（最初の <c>.</c> で分ける＝<see cref="SchemaQualifiedName"/>）。SQL Server と PostgreSQL の
+    /// 修飾の無い名前は、図のスキーマ（無ければ <c>dbo</c>・<c>public</c>）とみなす。Oracle・MySQL は既定のスキーマ（接続のユーザー・データベース）の名前を図が持たないので、
     /// 修飾の無い名前と修飾した名前を同じスキーマとみなす（修飾した名前どうしはスキーマの名前で比べる）
     /// </summary>
-    internal static bool SameSchema(string dialect, string a, string b)
+    internal static bool SameSchema(string dialect, string? tableSchema, string a, string b)
     {
         var schemaA = SchemaQualifiedName.Split(Lower(a)).Schema;
         var schemaB = SchemaQualifiedName.Split(Lower(b)).Schema;
         var defaultSchema = dialect switch
         {
-            DialectNames.SqlServer => "dbo",
-            DialectNames.PostgreSql => "public",
+            DialectNames.SqlServer => Lower(tableSchema ?? "dbo"),
+            DialectNames.PostgreSql => Lower(tableSchema ?? "public"),
             _ => null,
         };
 
@@ -2885,6 +2902,7 @@ internal static class SyncPlanStaticRules
     /// </remarks>
     private static IEnumerable<string> NameScopeOverExclusions(
         string dialect,
+        string? tableSchema,
         IReadOnlyList<Entity> liveEntities,
         IReadOnlyList<Relationship> liveRelationships,
         SyncPlan plan,
@@ -3009,6 +3027,7 @@ internal static class SyncPlanStaticRules
                             && SameConstraintName(dialect, l.Name, name)
                             && NameScopeCollides(
                                 dialect,
+                                tableSchema,
                                 addedIsForeignKey ?? false,
                                 table,
                                 l.IsForeignKey,
@@ -3069,6 +3088,7 @@ internal static class SyncPlanStaticRules
     /// </remarks>
     private static IEnumerable<string> CollidingNameOverExclusions(
         string dialect,
+        string? tableSchema,
         IReadOnlyList<Entity> liveEntities,
         SyncPlan plan,
         SyncDialectCapabilities capabilities
@@ -3127,6 +3147,7 @@ internal static class SyncPlanStaticRules
                                 .Any(c =>
                                     NameScopeCollides(
                                         dialect,
+                                        tableSchema,
                                         c.IsForeignKey,
                                         table,
                                         p.IsForeignKey,
@@ -3212,6 +3233,7 @@ internal static class SyncPlanStaticRules
     /// </remarks>
     private static IEnumerable<string> HeldNameOverExclusions(
         string dialect,
+        string? tableSchema,
         IReadOnlyList<Entity> liveEntities,
         IReadOnlyList<Relationship> liveRelationships,
         IReadOnlyCollection<ConstraintNameUse> unmodeledNames,
@@ -3306,6 +3328,7 @@ internal static class SyncPlanStaticRules
                             && added.Any(c =>
                                 NameScopeCollides(
                                     dialect,
+                                    tableSchema,
                                     c.IsForeignKey,
                                     table,
                                     l.Kind == ConstraintNameKind.ForeignKey,
@@ -3337,6 +3360,7 @@ internal static class SyncPlanStaticRules
                                     SameConstraintName(dialect, c.Name, name)
                                     && NameScopeCollides(
                                         dialect,
+                                        tableSchema,
                                         c.IsForeignKey,
                                         i.TableName,
                                         added.All(a => a.IsForeignKey),

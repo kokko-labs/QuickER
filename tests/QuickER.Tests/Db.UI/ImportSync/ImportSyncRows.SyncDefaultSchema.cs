@@ -95,6 +95,35 @@ internal static partial class ImportSyncRows
                     vm.StatusMessage.Should().Contain($"{schema}.Orders");
                 }
             );
+            yield return Row(
+                $"sync-dialog-table-schema-reaches-import-and-diff-{schema}",
+                "図のスキーマの名前が取込と差分の両方へ届き、その名前を付けた表を、取込が素の名前で返す表と組む",
+                [(SyncDiff, Refresh)],
+                async h =>
+                {
+                    var sync = ImportSyncHarness.SyncProvider(
+                        provider,
+                        new SchemaImportResult
+                        {
+                            PrimaryKeyNames = [],
+                            AutoIncrementColumns = [],
+                            DatabaseObjects = [],
+                            Entities = [TableOf("Orders", Col("Id", "int", pk: true))],
+                        }
+                    );
+                    var vm = h.CreateSync(
+                        sync,
+                        null,
+                        [TableOf("app.Orders", Col("Id", "int", pk: true))],
+                        tableSchema: "app"
+                    );
+
+                    await h.RefreshAsync(vm);
+
+                    sync.Importer.LastTableSchema.Should().Be("app");
+                    vm.DiffItems.Should().BeEmpty();
+                }
+            );
         }
     }
 }

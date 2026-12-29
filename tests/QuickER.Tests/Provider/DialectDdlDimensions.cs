@@ -253,7 +253,7 @@ internal static class DialectDdlDimensions
         // テーブルの再構築は、ALTER COLUMN か外部キーの後付けを持たない方言の同期だけが使う（SyncPlanner と同じ宣言の読み方）
         if (dialect is not null && path == DialectDdlPaths.SyncRebuild)
         {
-            var capabilities = DialectDdlAxis.Get(dialect).Provider.SyncCapabilities;
+            var capabilities = DialectDdlAxis.Get(dialect).Provider.GetSyncCapabilities(null);
 
             if (capabilities.SupportsAlterColumn && capabilities.SupportsForeignKeyAlter)
             {

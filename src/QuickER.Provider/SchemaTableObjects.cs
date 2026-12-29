@@ -1,3 +1,4 @@
+using QuickER.Dialects;
 using QuickER.Model;
 
 namespace QuickER.Provider;
@@ -17,11 +18,13 @@ public static class SchemaDatabaseObjects
     /// <summary>DB 取込の結果を、マージの後の表の Id で引く形へ直す（マージの後に呼ぶ）</summary>
     /// <param name="imported">取込の結果（読めなかったときは <c>null</c>）</param>
     /// <param name="dbms">読み取った DBMS の名前</param>
+    /// <param name="tableSchema">取込に渡した、図のスキーマの名前（指定が無ければ <c>null</c>）</param>
     /// <param name="readAt">読み取った日時</param>
     /// <returns>表の Id → 一覧（読めなかったときは <c>null</c>）</returns>
     public static IReadOnlyDictionary<Guid, TableDatabaseObjects>? ForImportedTables(
         IReadOnlyList<SchemaTableObjects>? imported,
         string dbms,
+        string? tableSchema,
         DateTimeOffset readAt
     ) =>
         imported is null
@@ -30,6 +33,7 @@ public static class SchemaDatabaseObjects
                 imported,
                 imported.Select(item => (item.Table, item.Table)),
                 dbms,
+                tableSchema,
                 readAt
             );
 
@@ -39,6 +43,7 @@ public static class SchemaDatabaseObjects
     /// <param name="databaseTables">取り直した DB の表</param>
     /// <param name="defaultSchema">既定のスキーマ（名前を宣言しない方言は <c>null</c>）</param>
     /// <param name="dbms">読み取った DBMS の名前</param>
+    /// <param name="tableSchema">取込に渡した、図のスキーマの名前（指定が無ければ <c>null</c>）</param>
     /// <param name="readAt">読み取った日時</param>
     /// <returns>表の Id → 一覧（読めなかったときは <c>null</c>）</returns>
     public static IReadOnlyDictionary<Guid, TableDatabaseObjects>? ForDiagramTables(
@@ -47,6 +52,7 @@ public static class SchemaDatabaseObjects
         IReadOnlyList<Entity> databaseTables,
         string? defaultSchema,
         string dbms,
+        string? tableSchema,
         DateTimeOffset readAt
     ) =>
         imported is null
@@ -55,6 +61,7 @@ public static class SchemaDatabaseObjects
                 imported,
                 DefaultSchemaTables.Match(diagramTables, databaseTables, defaultSchema),
                 dbms,
+                tableSchema,
                 readAt
             );
 
@@ -63,6 +70,7 @@ public static class SchemaDatabaseObjects
         IReadOnlyList<SchemaTableObjects> imported,
         IEnumerable<(Entity Diagram, Entity Database)> pairs,
         string dbms,
+        string? tableSchema,
         DateTimeOffset readAt
     )
     {
@@ -77,6 +85,7 @@ public static class SchemaDatabaseObjects
             utc.Ticks - utc.Ticks % TimeSpan.TicksPerSecond,
             TimeSpan.Zero
         );
+        var usedSchema = DefaultTableSchemas.Resolve(dbms, tableSchema);
         var result = new Dictionary<Guid, TableDatabaseObjects>();
 
         foreach (var (diagram, database) in pairs)
@@ -87,6 +96,9 @@ public static class SchemaDatabaseObjects
                 {
                     ReadAt = seconds,
                     Dbms = dbms,
+                    TableSchema = SchemaQualifiedName.IsQualified(diagram.TableName)
+                        ? null
+                        : usedSchema,
                     Objects = list,
                 };
             }

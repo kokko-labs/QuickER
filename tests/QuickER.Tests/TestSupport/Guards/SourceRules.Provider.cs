@@ -167,14 +167,14 @@ internal static partial class SourceRules
                 new(
                     SchemaCommandFiles[10],
                     "DbCommands.Create",
-                    1,
-                    "SQL Server のデータベースにだけある物（3 本の問い合わせが 1 か所を通る）"
+                    4,
+                    "SQL Server のデータベースにだけある物（読むスキーマを引数に付ける DbCommands.CreateForSchema）"
                 ),
                 new(
                     SchemaCommandFiles[11],
                     "DbCommands.Create",
-                    1,
-                    "PostgreSQL のデータベースにだけある物（3 本の問い合わせが 1 か所を通る）"
+                    3,
+                    "PostgreSQL のデータベースにだけある物（読むスキーマを引数に付ける DbCommands.CreateForSchema）"
                 ),
                 new(
                     SchemaCommandFiles[12],
@@ -1381,6 +1381,7 @@ internal static partial class SourceRules
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["TableLocation"] = "TABLE",
+            ["TableSchemaLocation"] = "SCHEMA",
             ["ColumnLocation"] = "COLUMN",
             ["UniqueLocation"] = "UNIQUE",
             ["ForeignKeyLocation"] = "FOREIGN KEY",

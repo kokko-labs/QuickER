@@ -38,6 +38,7 @@ internal sealed record DdlNameSource(
         + (
             IsTable ? "Table"
             : Location == "COLUMN" ? "Column"
+            : Location == "SCHEMA" ? "TableSchema"
             : "Constraint"
         );
 
@@ -113,6 +114,19 @@ internal static partial class DialectDdlRows
     /// <summary>出どころの宣言の一覧（SqlNameText の <c>names.Add</c> の 1 本に 1 つ）</summary>
     public static IReadOnlyList<DdlNameSource> NameSources =>
         [
+            // ---- PlanNames：どの文にも計画器が付ける、図のスキーマの名前 ----
+            NsSource(
+                "PlanNames",
+                "step.TableSchema",
+                false,
+                "SCHEMA",
+                NsRoute(
+                    "step-table-schema",
+                    P.SyncOther,
+                    "文の図のスキーマの名前",
+                    name => NsSteps(new DropTableStep(NsOrigin, "orders") { TableSchema = name })
+                )
+            ),
             // ---- PlanNames：セクションに入る文（文の型の腕ごと。経路は文を直接組み、StepMember はその文のメンバー） ----
             NsStepSource(
                 "CreateTableStep",
@@ -792,7 +806,7 @@ internal static partial class DialectDdlRows
         var entrance = route.Path == P.Ddl ? "DDL" : "同期スクリプト";
         var element = source.Location switch
         {
-            "TABLE" => E.Table,
+            "TABLE" or "SCHEMA" => E.Table,
             "COLUMN" => E.Column,
             "UNIQUE" => E.Unique,
             "FOREIGN KEY" => E.ForeignKey,
@@ -840,7 +854,7 @@ internal static partial class DialectDdlRows
                 )
                 .Expect(My, e => e.NoException());
 
-        var refusesBlank = source is { IsWritten: true, Location: "TABLE" or "COLUMN" };
+        var refusesBlank = source is { IsWritten: true, Location: "TABLE" or "COLUMN" or "SCHEMA" };
         var blank = NsRow(
             $"{prefix}{route.Id}-blank",
             refusesBlank

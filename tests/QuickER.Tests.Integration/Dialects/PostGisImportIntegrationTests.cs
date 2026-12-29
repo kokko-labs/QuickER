@@ -21,6 +21,10 @@ namespace QuickER.Tests.Integration.Dialects;
 /// <b>この 1 列のせいで図全体の DDL 生成・同期生成が止まる</b>（入口の検証はテーブル単位でなく図単位）。
 /// 実際に PostGIS の DB を取り込んで DDL を作るところまでを通しで固定する。
 /// </para>
+/// <para>
+/// 拡張を public の外（<c>gis</c>）へ置いた DB では、<c>format_type()</c> が <c>gis.geometry(Point,4326)</c> のように修飾して返す。
+/// ほかのスキーマの列挙型・ドメインも同じ形で返るので、修飾の無い同じ名前の型と並べて往復させる。
+/// </para>
 /// </remarks>
 [Trait("Category", "Integration")]
 [Collection(PostGisContainerCollection.Name)]
@@ -29,51 +33,78 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
 {
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
-    /// <summary>(列名, 作成する型, 取込で期待される表記)</summary>
-    private static readonly (string Column, string CreateType, string Expected)[] GeometryCases =
-    [
-        new("g_plain", "geometry", "geometry"),
-        new("g_point", "geometry(Point,4326)", "geometry(Point,4326)"),
-        new("g_mpoly", "geometry(MultiPolygon)", "geometry(MultiPolygon)"),
-        new("g_pointz", "geometry(PointZ,4326)", "geometry(PointZ,4326)"),
-        new("gg_point", "geography(Point,4326)", "geography(Point,4326)"),
-    ];
+    /// <summary>列の名前と型（取込で期待される表記も同じ）</summary>
+    /// <param name="extensionSchema">空間型を置いたスキーマ</param>
+    private static (string Column, string Type)[] TypeCases(string extensionSchema)
+    {
+        var prefix = extensionSchema == "public" ? string.Empty : $"{extensionSchema}.";
+
+        return
+        [
+            ("g_plain", $"{prefix}geometry"),
+            ("g_point", $"{prefix}geometry(Point,4326)"),
+            ("g_mpoly", $"{prefix}geometry(MultiPolygon)"),
+            ("g_pointz", $"{prefix}geometry(PointZ,4326)"),
+            ("gg_point", $"{prefix}geography(Point,4326)"),
+            ("g_points", $"{prefix}geometry(Point,4326)[]"),
+            ("s_public", "status"),
+            ("s_sales", "sales.status"),
+            ("s_sales_array", "sales.status[]"),
+            // 組み込みの型の別名と同じ名前の、別のスキーマの型
+            ("s_alias_name", "sales.int4"),
+        ];
+    }
+
+    /// <summary>空間型のほかの利用者定義の型（同じ名前の型を public と sales に置く）</summary>
+    private const string UserTypes = """
+        CREATE TYPE public.status AS ENUM ('p');
+        CREATE TYPE sales.status AS ENUM ('s');
+        CREATE TYPE sales.int4 AS ENUM ('i');
+
+        """;
 
     /// <summary>
     /// PostGIS の型を取り込み、表記が宣言どおりで、かつ DDL 生成が図全体として成功することを検証する
     /// </summary>
-    [Fact(
+    [Theory(
         DisplayName = "[Integration] PostGIS: 型修飾つきの空間型を取り込み、図全体の DDL 生成が成功する"
     )]
-    public async Task Import_PostGisTypes_AreCarriedThroughAndDdlCanBeGenerated()
+    [InlineData("public")]
+    [InlineData("gis")]
+    public async Task Import_PostGisTypes_AreCarriedThroughAndDdlCanBeGenerated(
+        string extensionSchema
+    )
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
-        await fixture.ResetSchemaAsync(Ct);
+        await fixture.ResetSchemaAsync(extensionSchema, Ct);
 
-        var geometryColumns = string.Join(
-            ",\n",
-            GeometryCases.Select(c => $"    \"{c.Column}\" {c.CreateType}")
-        );
+        var cases = TypeCases(extensionSchema);
+        var typedColumns = string.Join(",\n", cases.Select(c => $"    \"{c.Column}\" {c.Type}"));
 
         // 空間列を持たない普通のテーブルも置く＝「1 列の型のせいで図全体が止まる」ことの検出用
         await fixture.ExecuteAsync(
-            $"""
-            CREATE TABLE "site" (
-                "id" integer NOT NULL,
-                "name" varchar(50) NOT NULL,
-                CONSTRAINT "PK_site" PRIMARY KEY ("id")
-            );
-            CREATE TABLE "shape" (
-                "id" integer NOT NULL,
-            {geometryColumns},
-                CONSTRAINT "PK_shape" PRIMARY KEY ("id")
-            );
-            """,
+            UserTypes
+                + $"""
+                CREATE TABLE "site" (
+                    "id" integer NOT NULL,
+                    "name" varchar(50) NOT NULL,
+                    CONSTRAINT "PK_site" PRIMARY KEY ("id")
+                );
+                CREATE TABLE "shape" (
+                    "id" integer NOT NULL,
+                {typedColumns},
+                    CONSTRAINT "PK_shape" PRIMARY KEY ("id")
+                );
+                """,
             Ct
         );
 
         await using var conn = await fixture.OpenConnectionAsync(Ct);
-        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+        var result = await new PostgreSqlSchemaImporter().ImportAsync(conn, tableSchema: null, Ct);
+
+        result
+            .Warnings.Should()
+            .NotContain(warning => warning.Kind == SchemaImportWarningKind.ColumnTypeNotEmittable);
 
         // PostGIS 拡張が所有するテーブル（spatial_ref_sys 等）は従来どおり取込対象外
         result.Entities.Select(e => e.TableName).Should().BeEquivalentTo("site", "shape");
@@ -81,10 +112,10 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
         var shape = result.Entities.Single(e => e.TableName == "shape");
         var catalog = new PostgreSqlTypeCatalog();
 
-        foreach (var (columnName, createType, expected) in GeometryCases)
+        foreach (var (columnName, expected) in cases)
         {
             var column = shape.Columns.Single(c => c.Name == columnName);
-            column.DataType.Should().Be(expected, $"列 {columnName}（{createType}）の取込型表記");
+            column.DataType.Should().Be(expected, $"列 {columnName} の取込型表記");
 
             SqlTypeText
                 .IsSafe(column.DataType, DialectNames.PostgreSql)
@@ -104,34 +135,38 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
             }
         );
 
-        ddl.Should().Contain("geometry(Point,4326)").And.Contain("geography(Point,4326)");
+        foreach (var (_, type) in cases)
+        {
+            ddl.Should().Contain($" {type} ");
+        }
 
         // 空間型を持たないテーブルも巻き添えで落ちていないこと
         ddl.Should().Contain("\"site\"");
     }
 
     /// <summary>生成した DDL を実 PostGIS へ再適用でき、再取込が 1 回目と一致することを検証する</summary>
-    [Fact(
+    [Theory(
         DisplayName = "[Integration] PostGIS: 取込→DDL 再生成→再適用が成功し、再取込が 1 回目と一致する"
     )]
-    public async Task ImportedPostGisSchema_RegeneratedDdl_CanBeReapplied()
+    [InlineData("public")]
+    [InlineData("gis")]
+    public async Task ImportedPostGisSchema_RegeneratedDdl_CanBeReapplied(string extensionSchema)
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
-        await fixture.ResetSchemaAsync(Ct);
+        await fixture.ResetSchemaAsync(extensionSchema, Ct);
 
-        var geometryColumns = string.Join(
-            ",\n",
-            GeometryCases.Select(c => $"    \"{c.Column}\" {c.CreateType}")
-        );
+        var cases = TypeCases(extensionSchema);
+        var typedColumns = string.Join(",\n", cases.Select(c => $"    \"{c.Column}\" {c.Type}"));
 
         await fixture.ExecuteAsync(
-            $"""
-            CREATE TABLE "shape" (
-                "id" integer NOT NULL,
-            {geometryColumns},
-                CONSTRAINT "PK_shape" PRIMARY KEY ("id")
-            );
-            """,
+            UserTypes
+                + $"""
+                CREATE TABLE "shape" (
+                    "id" integer NOT NULL,
+                {typedColumns},
+                    CONSTRAINT "PK_shape" PRIMARY KEY ("id")
+                );
+                """,
             Ct
         );
 
@@ -140,7 +175,11 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
 
         await using (var conn = await fixture.OpenConnectionAsync(Ct))
         {
-            var imported = await new PostgreSqlSchemaImporter().ImportAsync(conn, Ct);
+            var imported = await new PostgreSqlSchemaImporter().ImportAsync(
+                conn,
+                tableSchema: null,
+                Ct
+            );
             firstEntities = imported.Entities.ToList();
             firstRelationships = imported.Relationships.ToList();
         }
@@ -149,11 +188,15 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
             new ErDiagram { Entities = firstEntities, Relationships = firstRelationships }
         );
 
-        await fixture.ResetSchemaAsync(Ct);
-        await fixture.ExecuteAsync(regenerated, Ct);
+        await fixture.ResetSchemaAsync(extensionSchema, Ct);
+        await fixture.ExecuteAsync(UserTypes + regenerated, Ct);
 
         await using var reconn = await fixture.OpenConnectionAsync(Ct);
-        var second = await new PostgreSqlSchemaImporter().ImportAsync(reconn, Ct);
+        var second = await new PostgreSqlSchemaImporter().ImportAsync(
+            reconn,
+            tableSchema: null,
+            Ct
+        );
 
         SchemaReapplyAssertions.ShouldRoundTrip(
             firstEntities,
@@ -161,5 +204,18 @@ public sealed class PostGisImportIntegrationTests(PostGisContainerFixture fixtur
             second.Entities,
             second.Relationships
         );
+
+        // 同期の差分も、同じ型と読む
+        new SchemaDiffService()
+            .Compute(
+                second.Entities,
+                second.Relationships,
+                firstEntities,
+                firstRelationships,
+                new PostgreSqlProvider().GetSyncCapabilities(null),
+                second.AutoIncrementColumns
+            )
+            .Items.Should()
+            .BeEmpty();
     }
 }

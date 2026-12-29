@@ -28,19 +28,21 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
     /// <summary>接続文字列で接続を開きスキーマを取得する（<see cref="ISchemaImporter"/> 実装・CLI scaffold 用）</summary>
     public async Task<SchemaImportResult> ImportAsync(
         string connectionString,
+        string? tableSchema,
         int commandTimeoutSeconds,
         CancellationToken cancellationToken = default
     )
     {
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
-        return await ImportAsync(conn, cancellationToken, commandTimeoutSeconds)
+        return await ImportAsync(conn, tableSchema, cancellationToken, commandTimeoutSeconds)
             .ConfigureAwait(false);
     }
 
     /// <summary>既に開かれた接続でスキーマを取得する（テストや接続再利用向け）</summary>
     /// <remarks>テーブル→カラム→主キー→説明→外部キーの順に段階的に補完していく。</remarks>
     /// <param name="conn">既に開かれた接続</param>
+    /// <param name="tableSchema">図のスキーマの名前（指定が無ければ <c>null</c>）</param>
     /// <param name="ct">キャンセルトークン</param>
     /// <param name="commandTimeoutSeconds">
     /// カタログ照会 1 本ごとの実行タイムアウト（秒）。既定値付きで <paramref name="ct"/> の後ろに置くのは、
@@ -48,27 +50,55 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
     /// </param>
     public async Task<SchemaImportResult> ImportAsync(
         NpgsqlConnection conn,
+        string? tableSchema,
         CancellationToken ct = default,
         int commandTimeoutSeconds = DbCommands.DefaultTimeoutSeconds
     )
     {
+        // 読むスキーマ（DB の綴り）。図のスキーマの名前が DB に無ければここで止まる
+        var schema = await ImportedTableSchema
+            .FindAsync(
+                conn,
+                PostgreSqlProvider.ProviderName,
+                PgIdentifier.Limit,
+                FindSchemaSql,
+                tableSchema,
+                commandTimeoutSeconds,
+                ct
+            )
+            .ConfigureAwait(false);
         var warnings = new List<SchemaImportWarning>();
-        var tables = await LoadTablesAsync(conn, commandTimeoutSeconds, warnings, ct)
+        var tables = await LoadTablesAsync(conn, schema, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
-        await LoadExcludedRelationsAsync(conn, commandTimeoutSeconds, warnings, ct)
+        await LoadExcludedRelationsAsync(conn, schema, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
-        await LoadColumnsAsync(conn, tables, commandTimeoutSeconds, warnings, ct)
+        await LoadColumnsAsync(conn, schema, tables, commandTimeoutSeconds, warnings, ct)
             .ConfigureAwait(false);
-        var primaryKeyNames = await LoadPrimaryKeysAsync(conn, tables, commandTimeoutSeconds, ct)
+        var primaryKeyNames = await LoadPrimaryKeysAsync(
+                conn,
+                schema,
+                tables,
+                commandTimeoutSeconds,
+                ct
+            )
             .ConfigureAwait(false);
-        await LoadDescriptionsAsync(conn, tables, commandTimeoutSeconds, ct).ConfigureAwait(false);
+        await LoadDescriptionsAsync(conn, schema, tables, commandTimeoutSeconds, ct)
+            .ConfigureAwait(false);
         // 一意制約は FK の 1 対 1 判定の材料になるため、外部キーより先にモデルへ載せる
-        await LoadUniqueConstraintsAsync(conn, tables, commandTimeoutSeconds, ct)
+        await LoadUniqueConstraintsAsync(conn, schema, tables, commandTimeoutSeconds, ct)
             .ConfigureAwait(false);
-        var rels = await LoadForeignKeysAsync(conn, tables, commandTimeoutSeconds, warnings, ct)
+        var rels = await LoadForeignKeysAsync(
+                conn,
+                schema,
+                tables,
+                commandTimeoutSeconds,
+                warnings,
+                ct
+            )
             .ConfigureAwait(false);
         var defaults = await LoadColumnAttributesAsync(
                 conn,
+                schema,
                 tables,
                 commandTimeoutSeconds,
                 warnings,
@@ -107,7 +137,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
                     return PostgreSqlDatabaseObjectReader.ReadAsync(
                         conn,
                         objects,
-                        schema: "public",
+                        schema,
                         commandTimeoutSeconds,
                         ct
                     );
@@ -131,7 +161,14 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
 
     // ---------------- 内部実装 ----------------
 
-    /// <summary>取込対象を public スキーマの通常テーブル・パーティション親に絞る共通述語</summary>
+    /// <summary>図のスキーマの名前から、DB のスキーマの綴りを引くクエリ（<c>pg_</c> で始まる名前は PostgreSQL の予約）</summary>
+    private const string FindSchemaSql =
+        @"
+SELECT n.nspname::text
+FROM pg_catalog.pg_namespace n
+WHERE n.nspname = @schema AND n.nspname !~ '^pg_' AND n.nspname <> 'information_schema';";
+
+    /// <summary>取込対象を、読むスキーマ（<c>@schema</c>）の通常テーブル・パーティション親に絞る共通述語</summary>
     /// <remarks>
     /// <para>
     /// <c>relkind = 'r'</c> は通常テーブル、<c>'p'</c> はパーティション親。親は列・制約の宣言を持つ
@@ -144,7 +181,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
     /// </para>
     /// </remarks>
     private const string TableScopePredicate =
-        @"n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+        @"n.nspname = @schema AND c.relkind IN ('r', 'p') AND NOT c.relispartition
   AND NOT EXISTS (
       SELECT 1
       FROM pg_catalog.pg_depend d
@@ -154,7 +191,7 @@ public partial class PostgreSqlSchemaImporter : ISchemaImporter
         AND d.deptype = 'e'
   )";
 
-    /// <summary>public スキーマの取込対象テーブル一覧を取得するクエリ</summary>
+    /// <summary>読むスキーマの取込対象テーブル一覧を取得するクエリ</summary>
     private const string TablesSql =
         @"
 SELECT c.relname AS table_name, c.relkind = 'p' AS is_partitioned
@@ -167,7 +204,7 @@ WHERE "
 -- （衝突時にどちらを採るかを決定的にする）
 ORDER BY c.relname COLLATE ""C"";";
 
-    /// <summary>public スキーマの取り込まない関係（ビュー・MV・外部テーブル・子パーティション）を名指しするクエリ</summary>
+    /// <summary>読むスキーマの取り込まない関係（ビュー・MV・外部テーブル・子パーティション）を名指しするクエリ</summary>
     /// <remarks>
     /// 取込の対象（<see cref="TableScopePredicate"/>）は変えず、告げるためだけに読む。子パーティションは
     /// 種別（<c>relkind</c>）より先に判定する（外部テーブルも子パーティションになり得るが、親の実体として告げる）。
@@ -184,7 +221,7 @@ SELECT c.relname AS name,
         LIMIT 1) AS parent_name
 FROM pg_catalog.pg_class c
 JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
-WHERE n.nspname = 'public'
+WHERE n.nspname = @schema
   AND (c.relkind IN ('v', 'm', 'f') OR (c.relispartition AND c.relkind IN ('r', 'p')))
   AND NOT EXISTS (
       SELECT 1
@@ -273,7 +310,7 @@ JOIN pg_catalog.pg_class c ON con.conrelid = c.oid
 JOIN pg_catalog.pg_namespace ns ON c.relnamespace = ns.oid
 CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS k(attnum, n)
 JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
-WHERE con.contype = 'p' AND ns.nspname = 'public'
+WHERE con.contype = 'p' AND ns.nspname = @schema
 ORDER BY c.relname, k.n;";
 
     /// <summary>UNIQUE 制約の構成列を宣言順に取得するクエリ（モデルの一意制約・1 対 1 判定に用いる）</summary>
@@ -290,7 +327,7 @@ JOIN pg_catalog.pg_class c ON con.conrelid = c.oid
 JOIN pg_catalog.pg_namespace ns ON c.relnamespace = ns.oid
 CROSS JOIN LATERAL unnest(con.conkey) WITH ORDINALITY AS k(attnum, n)
 JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
-WHERE con.contype = 'u' AND ns.nspname = 'public'
+WHERE con.contype = 'u' AND ns.nspname = @schema
 ORDER BY c.relname, con.conname, k.n;";
 
     /// <summary>外部キーの親子テーブル・列・参照アクションを取得するクエリ</summary>
@@ -300,7 +337,7 @@ ORDER BY c.relname, con.conname, k.n;";
     /// d=SetDefault を表す。<c>conkey</c> / <c>confkey</c> の序数を突き合わせて複合 FK の列対応を復元する。
     /// </para>
     /// <para>
-    /// 参照先の名前空間 <c>ref_schema</c> も選ぶ。取込範囲は <c>public</c> スキーマだけなので、他スキーマを
+    /// 参照先の名前空間 <c>ref_schema</c> も選ぶ。取込範囲は読むスキーマだけなので、他スキーマを
     /// 参照する FK は参照先テーブルが図に無く、リレーションを作れない。クエリで落とさず C# 側で弾くのは、
     /// 「黙って消えた」ではなく警告として告げるため。
     /// </para>
@@ -328,7 +365,7 @@ JOIN pg_catalog.pg_namespace parent_ns ON parent.relnamespace = parent_ns.oid
 CROSS JOIN LATERAL unnest(con.conkey, con.confkey) WITH ORDINALITY AS cols(conkey, confkey, n)
 JOIN pg_catalog.pg_attribute ca ON ca.attrelid = child.oid AND ca.attnum = cols.conkey
 JOIN pg_catalog.pg_attribute pa ON pa.attrelid = parent.oid AND pa.attnum = cols.confkey
-WHERE con.contype = 'f' AND ns.nspname = 'public'
+WHERE con.contype = 'f' AND ns.nspname = @schema
 ORDER BY con.conname, cols.n;";
 
     /// <summary>テーブル・カラムのコメント（obj_description / col_description）を一括取得するクエリ</summary>
@@ -356,13 +393,19 @@ WHERE "
     /// </remarks>
     private static async Task<Dictionary<string, SchemaTableEntry>> LoadTablesAsync(
         NpgsqlConnection conn,
+        string schema,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         CancellationToken ct
     )
     {
         var dict = new Dictionary<string, SchemaTableEntry>(SchemaTableEntry.KeyComparer);
-        await using var cmd = DbCommands.Create(conn, TablesSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            TablesSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -411,13 +454,19 @@ WHERE "
     /// <summary>各テーブルへカラム定義を読み込み、型表記を整形して追加する</summary>
     private static async Task LoadColumnsAsync(
         NpgsqlConnection conn,
+        string schema,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         CancellationToken ct
     )
     {
-        await using var cmd = DbCommands.Create(conn, ColumnsSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            ColumnsSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -487,13 +536,19 @@ WHERE "
     /// <returns>表ごとの主キーの制約名（図には入れない）</returns>
     private static async Task<IReadOnlyList<ConstraintNameUse>> LoadPrimaryKeysAsync(
         NpgsqlConnection conn,
+        string schema,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
     {
         var names = new HashSet<ConstraintNameUse>();
-        await using var cmd = DbCommands.Create(conn, PrimaryKeysSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            PrimaryKeysSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -525,12 +580,18 @@ WHERE "
     /// <summary>テーブル・カラムのコメントを取得し、エンティティ・カラムの説明へ反映する</summary>
     private static async Task LoadDescriptionsAsync(
         NpgsqlConnection conn,
+        string schema,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
     {
-        await using var cmd = DbCommands.Create(conn, DescriptionsSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            DescriptionsSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -593,6 +654,7 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     /// </remarks>
     private static async Task<List<SchemaColumnDefault>> LoadColumnAttributesAsync(
         NpgsqlConnection conn,
+        string schema,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
@@ -600,7 +662,12 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     )
     {
         var defaults = new List<SchemaColumnDefault>();
-        await using var cmd = DbCommands.Create(conn, ColumnAttributesSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            ColumnAttributesSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -691,12 +758,18 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     /// <summary>取り込まない関係を、種別ごとの取込警告（段 2）で名指しする</summary>
     private static async Task LoadExcludedRelationsAsync(
         NpgsqlConnection conn,
+        string schema,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
         CancellationToken ct
     )
     {
-        await using var cmd = DbCommands.Create(conn, ExcludedRelationsSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            ExcludedRelationsSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -730,6 +803,7 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     /// </remarks>
     private static async Task<List<Relationship>> LoadForeignKeysAsync(
         NpgsqlConnection conn,
+        string schema,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         List<SchemaImportWarning> warnings,
@@ -741,7 +815,12 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
         // PostgreSQL の外部キー名は表ごとに一意なので、制約は (子表, 名前) で識別する
         var reportedOutOfScope = new HashSet<(string Table, string Name)>();
 
-        await using var cmd = DbCommands.Create(conn, ForeignKeysSql, commandTimeoutSeconds);
+        await using var cmd = DbCommands.CreateForSchema(
+            conn,
+            ForeignKeysSql,
+            schema,
+            commandTimeoutSeconds
+        );
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -760,9 +839,9 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
             var refSchema = reader.GetString(8);
             var isDeclared = reader.GetBoolean(9);
 
-            // 参照先が public 以外＝図に親テーブルが無いのでリレーションを作れない。除外して告げる
+            // 参照先が読むスキーマの外＝図に親テーブルが無いのでリレーションを作れない。除外して告げる
             // （取り込まなかった子表＝大文字小文字の衝突で捨てた表の外部キーは、図に載らないので名指ししない）
-            if (!string.Equals(refSchema, "public", StringComparison.Ordinal))
+            if (!string.Equals(refSchema, schema, StringComparison.Ordinal))
             {
                 if (
                     SchemaTableEntry.TryGetExact(tables, parentKey, out _)
@@ -782,7 +861,7 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
                 continue;
             }
 
-            // 参照先が public にあって取込が外した表（子パーティション・拡張が所有する表）なら、
+            // 参照先が読むスキーマにあって取込が外した表（子パーティション・拡張が所有する表）なら、
             // リレーションにできないことを告げる（衝突で捨てた表は TableNameCollision が告げているので黙る）
             if (
                 isDeclared
@@ -820,6 +899,7 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     /// <summary>UNIQUE 制約を読み込み、各エンティティの一意制約としてモデルへ載せる</summary>
     private static async Task LoadUniqueConstraintsAsync(
         NpgsqlConnection conn,
+        string schema,
         Dictionary<string, SchemaTableEntry> tables,
         int commandTimeoutSeconds,
         CancellationToken ct
@@ -827,7 +907,14 @@ ORDER BY c.relname COLLATE ""C"", a.attnum;";
     {
         var builder = new UniqueConstraintImportBuilder();
 
-        await using (var cmd = DbCommands.Create(conn, UniqueConstraintSql, commandTimeoutSeconds))
+        await using (
+            var cmd = DbCommands.CreateForSchema(
+                conn,
+                UniqueConstraintSql,
+                schema,
+                commandTimeoutSeconds
+            )
+        )
         await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
         {
             while (await reader.ReadAsync(ct).ConfigureAwait(false))

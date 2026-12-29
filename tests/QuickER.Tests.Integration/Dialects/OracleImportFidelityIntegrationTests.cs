@@ -963,7 +963,7 @@ public sealed class OracleImportFidelityIntegrationTests(OracleContainerFixture 
             diagram.Entities[0].Columns.Single(c => c.Name == "KIND").DataType = "VARCHAR2(50)";
             generate.Should().NotThrow();
 
-            var capabilities = new OracleProvider().SyncCapabilities;
+            var capabilities = new OracleProvider().GetSyncCapabilities(null);
             var diff = new SchemaDiffService().Compute(
                 live.Entities,
                 live.Relationships,

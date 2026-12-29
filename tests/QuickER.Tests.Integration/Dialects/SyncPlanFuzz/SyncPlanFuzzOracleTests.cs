@@ -1549,7 +1549,7 @@ public sealed class SyncPlanFuzzOracleTests
     [MemberData(nameof(Cases))]
     public void FailedSyncConstraintLosses_FollowsRules(Case c)
     {
-        var capabilities = new MySqlProvider().SyncCapabilities;
+        var capabilities = new MySqlProvider().GetSyncCapabilities(null);
         var before = Build(c.Before ?? Live);
         var target = Build(c.Target);
         var diff = new SchemaDiffService().Compute(
@@ -2700,6 +2700,7 @@ public sealed class SyncPlanFuzzOracleTests
 
         var verdict = SyncPlanStaticRules.Evaluate(
             DialectNames.MySql,
+            tableSchema: null,
             live.Entities,
             live.Relationships,
             [],
@@ -2875,6 +2876,7 @@ public sealed class SyncPlanFuzzOracleTests
 
         var verdict = SyncPlanStaticRules.Evaluate(
             c.Dialect,
+            tableSchema: null,
             live.Entities,
             live.Relationships,
             [],
@@ -2983,11 +2985,48 @@ public sealed class SyncPlanFuzzOracleTests
     )]
     // スキーマの名前を図が持たない方言は見ない
     [InlineData("oracle-alter", "oracle", "ALTER TABLE \"t\" ADD (\"c\" NUMBER);", false)]
+    // 図がスキーマの名前を持つときは、方言の既定のスキーマで修飾した文も違反になる
+    [InlineData(
+        "table-schema",
+        "sqlserver",
+        "ALTER TABLE [sales].[t] ADD [c] int NULL;",
+        false,
+        "sales"
+    )]
+    [InlineData(
+        "table-schema-unqualified",
+        "sqlserver",
+        "ALTER TABLE [t] ADD [c] int NULL;",
+        true,
+        "sales"
+    )]
+    [InlineData(
+        "table-schema-default",
+        "sqlserver",
+        "ALTER TABLE [dbo].[t] ADD [c] int NULL;",
+        true,
+        "sales"
+    )]
+    [InlineData(
+        "table-schema-default-regclass",
+        "postgresql",
+        "con.conrelid = to_regclass('\"public\".\"t\"')",
+        true,
+        "sales"
+    )]
+    [InlineData(
+        "table-schema-default-description",
+        "sqlserver",
+        "@level0type=N'SCHEMA', @level0name=N'dbo', @level1type=N'TABLE',  @level1name=N't'",
+        true,
+        "sales"
+    )]
     public void UnqualifiedTableReference_IsReportedOnlyForTables(
         string name,
         string dialect,
         string script,
-        bool violates
+        bool violates,
+        string? tableSchema = null
     )
     {
         var live = new ExpectationSchema();
@@ -2995,7 +3034,7 @@ public sealed class SyncPlanFuzzOracleTests
         live.Table("app.t2", ExpectationSchema.Pk("id", "int"));
 
         SyncPlanTableQualification
-            .Problems(dialect, script, live.Entities, ["new", "app.new2"])
+            .Problems(dialect, script, live.Entities, ["new", "app.new2"], tableSchema)
             .Any()
             .Should()
             .Be(violates, name);
@@ -3052,6 +3091,7 @@ public sealed class SyncPlanFuzzOracleTests
 
         var verdict = SyncPlanStaticRules.Evaluate(
             dialect,
+            tableSchema: null,
             live.Entities,
             live.Relationships,
             [],
@@ -3217,6 +3257,7 @@ public sealed class SyncPlanFuzzOracleTests
 
         var verdict = SyncPlanStaticRules.Evaluate(
             DialectNames.MySql,
+            tableSchema: null,
             live.Entities,
             live.Relationships,
             selected,
@@ -3300,6 +3341,7 @@ public sealed class SyncPlanFuzzOracleTests
         SchemaDiffItem[] items = [.. excluded.Split(" + ").Select(Item)];
         var verdict = SyncPlanStaticRules.Evaluate(
             DialectNames.Oracle,
+            tableSchema: null,
             live.Entities,
             live.Relationships,
             items,
@@ -3389,6 +3431,7 @@ public sealed class SyncPlanFuzzOracleTests
         var column = items.Single(i => i.Kind == SchemaDiffKind.AlterColumn);
         var verdict = SyncPlanStaticRules.Evaluate(
             DialectNames.Oracle,
+            tableSchema: null,
             live.Entities,
             live.Relationships,
             [foreignKey, column],
@@ -3610,7 +3653,7 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
-        DisplayName = "[Integration] 同期計画の静的な規則 R4・W3: 名前の範囲はスキーマの中だけ（修飾の無い名前は SQL Server が dbo・PostgreSQL が public、Oracle・MySQL はどのスキーマとも同じ）"
+        DisplayName = "[Integration] 同期計画の静的な規則 R4・W3: 名前の範囲はスキーマの中だけ（修飾の無い名前は図のスキーマ、無ければ SQL Server が dbo・PostgreSQL が public、Oracle・MySQL はどのスキーマとも同じ）"
     )]
     [InlineData(
         "sqlserver-other-schemas-differ",
@@ -3725,6 +3768,61 @@ public sealed class SyncPlanFuzzOracleTests
         false
     )]
     [InlineData("sqlite-never", "sqlite", false, "t", false, "t", true, false)]
+    [InlineData(
+        "sqlserver-diagram-schema",
+        "sqlserver",
+        false,
+        "Sales.t",
+        false,
+        "u",
+        false,
+        true,
+        "sales"
+    )]
+    [InlineData(
+        "sqlserver-diagram-schema-not-dbo",
+        "sqlserver",
+        false,
+        "dbo.t",
+        false,
+        "u",
+        false,
+        false,
+        "sales"
+    )]
+    [InlineData(
+        "postgresql-diagram-schema",
+        "postgresql",
+        false,
+        "sales.t",
+        false,
+        "u",
+        false,
+        true,
+        "Sales"
+    )]
+    [InlineData(
+        "postgresql-diagram-schema-not-public",
+        "postgresql",
+        false,
+        "public.t",
+        false,
+        "u",
+        false,
+        false,
+        "sales"
+    )]
+    [InlineData(
+        "oracle-ignores-diagram-schema",
+        "oracle",
+        false,
+        "hr.t",
+        false,
+        "u",
+        false,
+        true,
+        "sales"
+    )]
     public void NameScopeCollides_StaysInsideSchema(
         string name,
         string dialect,
@@ -3733,11 +3831,13 @@ public sealed class SyncPlanFuzzOracleTests
         bool liveIsForeignKey,
         string liveTable,
         bool foreignKeyIndexCollides,
-        bool collides
+        bool collides,
+        string? tableSchema = null
     ) =>
         SyncPlanStaticRules
             .NameScopeCollides(
                 dialect,
+                tableSchema,
                 addedIsForeignKey,
                 addedTable,
                 liveIsForeignKey,

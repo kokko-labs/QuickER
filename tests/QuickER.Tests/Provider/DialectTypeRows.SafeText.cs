@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using QuickER.Dialects;
 using QuickER.Provider;
+using QuickER.Tests.TestSupport.ValuePools;
 using static QuickER.Tests.Provider.DialectTypeRow;
 
 namespace QuickER.Tests.Provider;
@@ -21,6 +22,7 @@ internal static partial class DialectTypeRows
             .. SafeTextListedRows(),
             .. SafeTextUnlistedRows(),
             .. SafeTextOracleFirstWordRows(),
+            .. SafeTextQualifiedRows(),
             .. SafeTextRejectedRows(
                 "safe-unsafe",
                 "SQL を壊せる型表記は安全パターンを通らない",
@@ -402,6 +404,140 @@ internal static partial class DialectTypeRows
                     $"{word}_t"
                 )
                 .ExpectAll("safe");
+        }
+    }
+
+    /// <summary>スキーマで修飾した型の名前の行（PostgreSQL だけが通す形と、どの方言も断る形）</summary>
+    private static IEnumerable<DialectTypeRow> SafeTextQualifiedRows()
+    {
+        (string Id, string DataType)[] accepted =
+        [
+            ("enum", "sales.status"),
+            ("upper-case", "SALES.STATUS"),
+            ("non-ascii", TextEdges.KanjiNihon + "." + TextEdges.KanjiGo),
+            ("digits-and-symbols", "s_1.t$2"),
+            ("array", "sales.status[]"),
+            ("sized-array", "sales.status[3][3]"),
+            ("spaced-array", "sales.status []"),
+            ("number-argument", "sales.code(3)"),
+            ("spaced-argument", "sales.code (3)"),
+            ("postgis", "gis.geometry(Point,4326)"),
+            ("postgis-array", "gis.geometry(Point,4326)[]"),
+            // 組み込みの型の別名・複数語の名前・後ろの語と同じ綴りも、修飾があれば利用者定義の型
+            ("alias-name", "sales.int4"),
+            ("auto-number-name", "sales.serial"),
+            ("qualifier-name", "sales.unsigned"),
+            // 句の語を含むだけの名前
+            ("longer-clause-word", "not_sales.default_status"),
+            ("max-length", $"s.{new string('a', SqlTypeText.MaxLength - 2)}"),
+        ];
+
+        foreach (var (id, dataType) in accepted)
+        {
+            var row = SafeText(
+                $"safe-qualified-{id}",
+                "スキーマで修飾した型の名前は、取込がその形で持ち帰る PostgreSQL だけが通す",
+                dataType
+            );
+
+            foreach (var dialect in DialectNames.All)
+            {
+                row.Expect(dialect, dialect == DialectNames.PostgreSql ? "safe" : "unsafe");
+            }
+
+            yield return row;
+        }
+
+        (string Id, string DataType)[] rejected =
+        [
+            // 点は 1 つだけで、前後に空白を置かず、両側に 1 語ずつ置く
+            ("three-parts", "a.b.c"),
+            ("space-after-dot", "sales. status"),
+            ("space-before-dot", "sales .status"),
+            ("spaces-around-dot", "sales . status"),
+            ("no-schema", ".status"),
+            ("no-name", "sales."),
+            ("two-dots", "sales..status"),
+            ("only-dot", "."),
+            ("digit-schema", "1sales.status"),
+            ("digit-name", "sales.1status"),
+            ("argument-before-dot", "sales(1).status"),
+            ("array-before-dot", "sales[].status"),
+            ("dot-in-argument", "sales.code(a.b)"),
+            ("too-long", $"s.{new string('a', SqlTypeText.MaxLength - 1)}"),
+            // 後ろに置けるのは括弧の引数と [] だけ
+            ("time-zone", "sales.status with time zone"),
+            ("argument-time-zone", "sales.timestamp(3) with time zone"),
+            ("unsigned", "sales.status unsigned"),
+            ("array-word", "sales.status array"),
+            ("interval-range", "sales.interval day to second"),
+            ("character-set", "sales.status character set latin1"),
+            ("multi-word-name", "sales.double precision"),
+            ("qualified-second-word", "double sales.precision"),
+            ("qualified-qualifier", "int sales.unsigned"),
+            ("not-null", "sales.status NOT NULL"),
+            ("default", "sales.status DEFAULT 0"),
+            ("array-not-null", "sales.status[] NOT NULL"),
+            ("two-arguments", "sales.code(1)(2)"),
+            // 値リスト型の名前は修飾できない
+            ("value-list", "sales.enum('a')"),
+            // 文を終わらせる・文字列を開く・コメントを始める文字
+            ("semicolon-schema", "sales;.status"),
+            ("semicolon-name", "sales.;status"),
+            ("semicolon-end", "sales.status;DROP"),
+            ("double-quoted-schema", "\"sales\".status"),
+            ("double-quoted-name", "sales.\"status\""),
+            ("single-quote-schema", "sales'.status"),
+            ("single-quote-name", "sales.'status"),
+            ("backtick-schema", "`sales`.status"),
+            ("backtick-name", "sales.`status`"),
+            ("bracket-schema", "[sales].status"),
+            ("bracket-name", "sales.[status]"),
+            ("line-comment-schema", "sales--.status"),
+            ("line-comment-name", "sales.--status"),
+            ("block-comment-schema", "sales/**/.status"),
+            ("block-comment-name", "sales./**/status"),
+            ("hash-schema", "sales#.status"),
+            ("hash-name", "sales.#status"),
+            ("backslash-schema", "sales\\.status"),
+            ("backslash-name", "sales.\\status"),
+            ("newline-schema", "sales\n.status"),
+            ("newline-name", "sales.\nstatus"),
+            ("newline-end", "sales.status\n"),
+            ("tab-name", "sales.\tstatus"),
+            // 点に見える別の文字
+            ("full-width-dot", "sales\uFF0Estatus"),
+        ];
+
+        foreach (var (id, dataType) in rejected)
+        {
+            yield return SafeText(
+                    $"safe-qualified-rejected-{id}",
+                    "スキーマで修飾した型の名前は、点 1 つ・両側に 1 語ずつ・後ろは引数と [] だけを通す",
+                    dataType
+                )
+                .ExpectAll("unsafe");
+        }
+
+        // 句の語は、修飾の無い 1 語目で通す語も含めて、点の両側で断る
+        foreach (var word in ClauseOnlyKeywords.Concat(ClauseKeywordsUsableAsTypeName))
+        {
+            foreach (
+                var (side, dataType) in new[]
+                {
+                    ("schema", $"{word}.status"),
+                    ("name", $"sales.{word}"),
+                    ("lower-case-name", $"sales.{word.ToLowerInvariant()}(3)"),
+                }
+            )
+            {
+                yield return SafeText(
+                        $"safe-qualified-clause-{word.ToLowerInvariant()}-{side}",
+                        "列定義の句の語は、スキーマで修飾した型の名前の点の両側で通らない",
+                        dataType
+                    )
+                    .ExpectAll("unsafe");
+            }
         }
     }
 

@@ -161,7 +161,7 @@ internal static partial class BlankNameGrid
             live.Relationships,
             target.Entities,
             target.Relationships,
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             []
         );
         // 利用者が全部の変更を選んだ同期（計画は選んだ印も読む）
@@ -172,7 +172,7 @@ internal static partial class BlankNameGrid
 
         var plan = new SyncPlanner().BuildPlan(
             diff.Items.Where(item => item.IsSelected),
-            provider.SyncCapabilities,
+            provider.GetSyncCapabilities(null),
             new SyncPlanContext
             {
                 LiveEntities = live.Entities,
