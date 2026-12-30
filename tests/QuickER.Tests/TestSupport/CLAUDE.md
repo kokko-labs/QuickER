@@ -82,7 +82,7 @@
 - **`ToolHostKind` を引数に取る Theory は、どの引数の組にも GUI と File の両方の行を持つ**：片方だけだと、その引数の組がもう一方のホストで流れない。→ `tests/QuickER.Tests/TestSupport/CLAUDE.shared-parts.md`「共有の土台」
 
 ### MTP の実行器
-- **CI のテストは Windows の 5 つのジョブ（QuickER.Tests を 2 つ・Integration を 3 つ）と厳格の ubuntu の 3 つのジョブ（Integration）に、同じ項の肯定と否定の絞り込みで分け、どのテストも Windows で 1 回、Integration は ubuntu でも 1 回流す。ジョブとそのビルド・テストの手順は、条件で止めず、失敗を許さない**：分けた形を崩すと、テストの一部が黙って流れないか 2 回流れ、1 つのジョブに戻すと遅いランナーで上限を超える。`if:` や `continue-on-error:` を足すと、1 つのジョブが止まるか落ちても、ほかが緑で気づけない。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`「MTP の実行器」
+- **CI のテストは Windows の 6 つのジョブ（QuickER.Tests を 3 つ・Integration を 3 つ）と厳格の ubuntu の 3 つのジョブ（Integration）に、同じ項の肯定と否定の絞り込みで分け、どのテストも Windows で 1 回、Integration は ubuntu でも 1 回流す。ジョブとそのビルド・テストの手順は、条件で止めず、失敗を許さない**：分けた形を崩すと、テストの一部が黙って流れないか 2 回流れ、1 つのジョブに戻すと遅いランナーで上限を超える。`if:` や `continue-on-error:` を足すと、1 つのジョブが止まるか落ちても、ほかが緑で気づけない。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`「MTP の実行器」
 
 ### 夜間の深い実行
 - **夜間の深い実行は `nightly.yml`（`NightlyEngine` の目印）。種を使うテストは目印の true / false のどちらかを必ず宣言し、結果は TRX で残す**：宣言漏れは `SeedSource.Resolve` が赤にする。夜間なら埋まる組は赤にせず出力へ書く。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`「夜間の深い実行」
