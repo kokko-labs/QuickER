@@ -11,17 +11,17 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 計画の段と実 DB の段の期待の行（図の 2 つの制約が同じ名前で、同じ同期が両方を作る）。名前の範囲で重なる方言は、制約を作る文が後に流れるほうの
-/// 項目を外して名指しし、重ならない方言は両方を計画に残して DB が受ける
+/// 項目が必ず断られると名指しし、重ならない方言は DB が両方を受ける
 /// </summary>
 /// <remarks>
 /// <para>
-/// 残す側は図の並びに依らないので、どの行も、図の表・一意制約・外部キーの並びを逆にした行（<c>-reversed</c>。計画の段だけ）と組にし、
-/// 同じ期待で確かめる。
+/// どの行も、図の表・一意制約・外部キーの並びを逆にした行（<c>-reversed</c>。計画の段だけ）と組にする。同じ段どうしの重なりでは、名指しする側が
+/// 図の並びで決まる（どちらを名指ししても、相手の表と名前が出る）。
 /// </para>
 /// <para>
-/// 名前を保った作り直しと、その名前を使う項目の組では、作り直しを外すと DB の古い制約が残って相手も足せない。段の順が後でも作り直しを残す。
-/// 外部キーの名前の変更は、古い名前の削除と新しい名前の追加の 2 項目になる（一意制約の名前だけの違いは差分にしない）。追加が外れたら、選んだ削除も
-/// 外して外部キーを残す（組の決め方は <c>plan-fk-replacement-*</c> の行）。
+/// 名前を保った作り直しと、その名前を使う項目の組では、作り直しが断られる。古い側を残す方言（Oracle）では、その名前が空かないので相手も断られる。
+/// 外部キーの名前の変更は、古い名前の削除と新しい名前の追加の 2 項目になる（一意制約の名前だけの違いは差分にしない）。追加が断られると、DDL が
+/// 暗黙コミットされる方言では、選んだ削除だけが流れて止まる（外れたままの制約の一覧に出て、戻せる）。
 /// </para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
@@ -29,8 +29,8 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>計画が作る制約どうしの名前の重なりの行の札</summary>
     private static RowTag DiagramConstraintNameTag => RowTag.Ledger("e16-diagram-names");
 
-    /// <summary>主キーの変更と外部キーの作り直しの、どちらも先回りに残らない組の行の札（SQL Server だけに流す）</summary>
-    private static RowTag RevivedForeignKeyTag =>
+    /// <summary>主キーの変更と外部キーの作り直しの名前が重なる行の札（SQL Server だけに流す）</summary>
+    private static RowTag KeyAndRebuiltForeignKeyTag =>
         AllDialects
             .Where(d => d != DialectNames.SqlServer)
             .Aggregate(
@@ -69,12 +69,12 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         KeyNameSchemaScopedDialects,
-                        "AddTable dn_b",
-                        "dn_b): dn_n (dn_a)"
+                        ["AddTable dn_b: NameHeld dn_n (dn_a.dn_n)"],
+                        reversedRefused: ["AddTable dn_a: NameHeld dn_n (dn_b.dn_n)"]
                     ),
                     DiagramNameRows(
                         "new-table-and-unique",
-                        "DB の表 dn_a に足す一意制約 dn_n と、足す表 dn_b の一意制約 dn_n（表の名前の順は dn_a が先でも、先に流れる表の追加を残す）",
+                        "DB の表 dn_a に足す一意制約 dn_n と、足す表 dn_b の一意制約 dn_n（表の名前の順は dn_a が先でも、先に流れる表の追加を受ける）",
                         s => s.Table("dn_a"),
                         s =>
                         {
@@ -82,8 +82,7 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         KeyNameSchemaScopedDialects,
-                        "AddUniqueConstraint dn_a*",
-                        "dn_a): dn_n (dn_b)"
+                        ["AddUniqueConstraint dn_a*: NameHeld dn_n (dn_b.dn_n)"]
                     ),
                     DiagramNameRows(
                         "new-table-and-foreign-key",
@@ -95,8 +94,7 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         AnyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_b)"
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"]
                     ),
                     // ---- 主キーの付与 × 一意制約・外部キー（主キーが先に流れる） ----
                     DiagramNameRows(
@@ -105,8 +103,7 @@ internal static partial class SyncPlanExpectationRows
                         s => s.Table("dn_a").Keyless("dn_b"),
                         s => s.Table("dn_a").Table("dn_b").Unique("dn_a", "PK_dn_b", "v"),
                         KeyNameSchemaScopedDialects,
-                        "AddUniqueConstraint dn_a*",
-                        "dn_a): PK_dn_b (dn_b)"
+                        ["AddUniqueConstraint dn_a*: NameHeld PK_dn_b (dn_b.PK_dn_b)"]
                     ),
                     DiagramNameRows(
                         "primary-key-and-foreign-key",
@@ -114,8 +111,7 @@ internal static partial class SyncPlanExpectationRows
                         s => s.Table("dn_a").Keyless("dn_b"),
                         s => s.Table("dn_a").Table("dn_b").Fk("dn_a", "PK_dn_b", "v"),
                         AnyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): PK_dn_b (dn_b)"
+                        ["AddForeignKey dn_a*: NameHeld PK_dn_b (dn_b.PK_dn_b)"]
                     ),
                     // ---- 一意制約 × 外部キー（MySQL は、外部キーが自分の名前の索引を作るときだけ重なる） ----
                     DiagramNameRows(
@@ -123,9 +119,10 @@ internal static partial class SyncPlanExpectationRows
                         "dn_a に足す v の一意制約 dn_n と w の外部キー dn_n（w の索引が無いので MySQL も重なる）",
                         s => s.Table("dn_a"),
                         s => s.Table("dn_a").Unique("dn_a", "dn_n", "v").Fk("dn_a", "dn_n", "w"),
-                        NamedConstraintDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_a)"
+                        KeyNameSchemaScopedDialects,
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_a.dn_n)"],
+                        mySqlShares: "ForeignKeySharesUniqueConstraintName(dn_a): dn_n (dn_n)",
+                        mySqlRefuses: true
                     ),
                     DiagramNameRows(
                         "unique-and-foreign-key-on-its-index",
@@ -136,8 +133,7 @@ internal static partial class SyncPlanExpectationRows
                                 .Unique("dn_a", "dn_n", "w", "v")
                                 .Fk("dn_a", "dn_n", "w"),
                         KeyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_a)"
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_a.dn_n)"]
                     ),
                     DiagramNameRows(
                         "unique-and-foreign-key-on-primary-key",
@@ -149,8 +145,7 @@ internal static partial class SyncPlanExpectationRows
                                 .Unique("dn_a", "dn_n", "v")
                                 .Fk("dn_a", "dn_n", "id", "dn_b"),
                         KeyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_a)"
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_a.dn_n)"]
                     ),
                     DiagramNameRows(
                         "unique-and-foreign-key-other-table",
@@ -162,8 +157,7 @@ internal static partial class SyncPlanExpectationRows
                                 .Unique("dn_b", "dn_n", "v")
                                 .Fk("dn_a", "dn_n", "v"),
                         AnyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_b)"
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"]
                     ),
                     // ---- 同じ段どうし（表の名前の順。同じ表では列の並びの順） ----
                     DiagramNameRows(
@@ -173,9 +167,7 @@ internal static partial class SyncPlanExpectationRows
                         s =>
                             s.Table("dn_a").Unique("dn_a", "dn_n", "v").Unique("dn_a", "dn_n", "w"),
                         NamedConstraintDialects,
-                        "AddUniqueConstraint dn_a*",
-                        "dn_a): dn_n (dn_a)",
-                        kept: "AddUniqueConstraint > * uqcols=(v) *"
+                        ["AddUniqueConstraint dn_a*: NameHeld dn_n (dn_a.dn_n)"]
                     ),
                     DiagramNameRows(
                         "uniques-same-table-differing-only-in-case",
@@ -184,9 +176,8 @@ internal static partial class SyncPlanExpectationRows
                         s =>
                             s.Table("dn_a").Unique("dn_a", "DN_N", "v").Unique("dn_a", "dn_n", "w"),
                         [DialectNames.SqlServer, DialectNames.MySql],
-                        "AddUniqueConstraint dn_a*",
-                        "dn_a): dn_n (dn_a)",
-                        kept: "AddUniqueConstraint > * uqcols=(v) *"
+                        ["AddUniqueConstraint dn_a*: NameHeld dn_n (dn_a.DN_N)"],
+                        reversedRefused: ["AddUniqueConstraint dn_a*: NameHeld DN_N (dn_a.dn_n)"]
                     ),
                     DiagramNameRows(
                         "uniques-other-table",
@@ -198,8 +189,8 @@ internal static partial class SyncPlanExpectationRows
                                 .Unique("dn_a", "dn_n", "v")
                                 .Unique("dn_b", "dn_n", "v"),
                         KeyNameSchemaScopedDialects,
-                        "AddUniqueConstraint dn_b*",
-                        "dn_b): dn_n (dn_a)"
+                        ["AddUniqueConstraint dn_b*: NameHeld dn_n (dn_a.dn_n)"],
+                        reversedRefused: ["AddUniqueConstraint dn_a*: NameHeld dn_n (dn_b.dn_n)"]
                     ),
                     DiagramNameRows(
                         "foreign-keys-same-table",
@@ -207,8 +198,8 @@ internal static partial class SyncPlanExpectationRows
                         s => s.Table("dn_a"),
                         s => s.Table("dn_a").Fk("dn_a", "dn_n", "v").Fk("dn_a", "dn_n", "w"),
                         NamedConstraintDialects,
-                        "AddForeignKey dn_a.w*",
-                        "dn_a): dn_n (dn_a)"
+                        ["AddForeignKey dn_a.w*: NameHeld dn_n (dn_a.dn_n)"],
+                        reversedRefused: ["AddForeignKey dn_a.v*: NameHeld dn_n (dn_a.dn_n)"]
                     ),
                     DiagramNameRows(
                         "foreign-keys-other-table",
@@ -220,8 +211,8 @@ internal static partial class SyncPlanExpectationRows
                                 .Fk("dn_a", "dn_n", "v")
                                 .Fk("dn_b", "dn_n", "v"),
                         ForeignKeyNameSchemaScopedDialects,
-                        "AddForeignKey dn_b*",
-                        "dn_b): dn_n (dn_a)"
+                        ["AddForeignKey dn_b*: NameHeld dn_n (dn_a.dn_n)"],
+                        reversedRefused: ["AddForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"]
                     ),
                     // ---- 1 つの表の追加の中 ----
                     DiagramNameRows(
@@ -234,8 +225,7 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_a").Unique("dn_a", "PK_dn_a", "v");
                         },
                         KeyNameSchemaScopedDialects,
-                        "AddTable dn_a",
-                        "dn_a): PK_dn_a (dn_a)"
+                        ["AddTable dn_a: NameHeld PK_dn_a (dn_a.PK_dn_a)"]
                     ),
                     DiagramNameRows(
                         "new-table-own-uniques",
@@ -247,12 +237,11 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_a").Unique("dn_a", "dn_n", "v").Unique("dn_a", "dn_n", "w");
                         },
                         NamedConstraintDialects,
-                        "AddTable dn_a",
-                        "dn_a): dn_n (dn_a)"
+                        ["AddTable dn_a: NameHeld dn_n (dn_a.dn_n)"]
                     ),
                     DiagramNameRows(
                         "new-table-own-uniques-and-other-new-table",
-                        "足す表 dn_a の v と w の一意制約 dn_n と、足す表 dn_b の一意制約 dn_n（外すのは、自分の中で重なる dn_a だけ）",
+                        "足す表 dn_a の v と w の一意制約 dn_n と、足す表 dn_b の一意制約 dn_n（自分の中で重なる dn_a と、dn_a の後に足す dn_b の両方が断られる。dn_b を先に足せば、dn_a の 2 本がどちらも dn_b と重なる。MySQL の一意制約の名前は表の中だけ）",
                         s => s.Spare(),
                         s =>
                         {
@@ -261,8 +250,23 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         NamedConstraintDialects,
-                        "AddTable dn_a",
-                        "dn_a): dn_n (dn_a*)"
+                        [
+                            "AddTable dn_a: NameHeld dn_n (dn_a.dn_n)",
+                            "AddTable dn_b: NameHeld dn_n (dn_a.dn_n)",
+                        ],
+                        reversedRefused:
+                        [
+                            "AddTable dn_a: NameHeld dn_n (dn_b.dn_n)",
+                            "AddTable dn_a: NameHeld dn_n (dn_b.dn_n)",
+                        ],
+                        reversedRefusedIn: (
+                            DialectNames.MySql,
+                            ["AddTable dn_a: NameHeld dn_n (dn_a.dn_n)"]
+                        ),
+                        refusedIn: (
+                            DialectNames.MySql,
+                            ["AddTable dn_a: NameHeld dn_n (dn_a.dn_n)"]
+                        )
                     ),
                     // ---- 主キーを付け直させる列の変更（SQL Server だけが、今の名前で付け直す。最後の形は DDL が図を断るので実 DB へ流せない） ----
                     DiagramNameRows(
@@ -271,8 +275,7 @@ internal static partial class SyncPlanExpectationRows
                         s => s.AliasedKey("dn_a", "dn_old"),
                         s => s.WideKey("dn_a").Table("dn a"),
                         [],
-                        "",
-                        ""
+                        []
                     ),
                     DiagramNameRows(
                         "re-added-primary-key-of-two-columns",
@@ -280,8 +283,7 @@ internal static partial class SyncPlanExpectationRows
                         s => s.PairKey("dn_a"),
                         s => s.PairKey("dn_a", wide: true),
                         [],
-                        "",
-                        ""
+                        []
                     ),
                     DiagramNameRows(
                         "re-added-primary-keys",
@@ -289,14 +291,13 @@ internal static partial class SyncPlanExpectationRows
                         s => s.AliasedKey("dn a", "dn_old_1").AliasedKey("dn_a", "dn_old_2"),
                         s => s.WideKey("dn a").WideKey("dn_a"),
                         [],
-                        "",
-                        "",
+                        [],
                         planOnly: true
                     ),
-                    // ---- 名前を保った作り直し（外すと DB の古い制約が残るので、作り直しを残す） ----
+                    // ---- 名前を保った作り直し（Oracle は断られる作り直しの古い側を残すので、相手も断られる） ----
                     DiagramNameRows(
                         "rebuilt-unique-and-new-table",
-                        "名前 dn_n のまま列を変える dn_a の一意制約と、足す表 dn_b の一意制約 dn_n（先に流れる表の追加を残しても足せないので、作り直しを残す）",
+                        "名前 dn_n のまま列を変える dn_a の一意制約と、足す表 dn_b の一意制約 dn_n（先に流れる表の追加が名前を取り、作り直しが断られる）",
                         s => s.Table("dn_a").Unique("dn_a", "dn_n", "v"),
                         s =>
                         {
@@ -304,12 +305,18 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         KeyNameSchemaScopedDialects,
-                        "AddTable dn_b",
-                        "dn_b): dn_n (dn_a)"
+                        ["AlterUniqueConstraint dn_a*: NameHeld dn_n (dn_b.dn_n)"],
+                        refusedIn: (
+                            DialectNames.Oracle,
+                            [
+                                "AlterUniqueConstraint dn_a*: NameHeld dn_n (dn_b.dn_n)",
+                                "AddTable dn_b: NameHeld dn_n (dn_a.dn_n)",
+                            ]
+                        )
                     ),
                     DiagramNameRows(
                         "rebuilt-foreign-key-and-new-table",
-                        "名前 dn_n のまま列を変える dn_a の外部キーと、足す表 dn_b の一意制約 dn_n（作り直しを残す）",
+                        "名前 dn_n のまま列を変える dn_a の外部キーと、足す表 dn_b の一意制約 dn_n（先に流れる表の追加が名前を取り、作り直しが断られる）",
                         s => s.Table("dn_a").Fk("dn_a", "dn_n", "v"),
                         s =>
                         {
@@ -317,12 +324,18 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         AnyNameSchemaScopedDialects,
-                        "AddTable dn_b",
-                        "dn_b): dn_n (dn_a)"
+                        ["AlterForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"],
+                        refusedIn: (
+                            DialectNames.Oracle,
+                            [
+                                "AlterForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)",
+                                "AddTable dn_b: NameHeld dn_n (dn_a.dn_n)",
+                            ]
+                        )
                     ),
                     DiagramNameRows(
                         "rebuilt-foreign-key-and-renamed-foreign-key",
-                        "名前 dn_n のまま列を変える dn_b の外部キーと、dn_old から dn_n へ名前を変える dn_a の外部キー（表の名前の順は dn_a が先でも、作り直しを残す）",
+                        "名前 dn_n のまま列を変える dn_b の外部キーと、dn_old から dn_n へ名前を変える dn_a の外部キー（SQL Server は図の並びの後の側、MySQL・Oracle は作り直しの古い側を残すので名前の変更の側が断られる）",
                         s =>
                             s.Table("dn_a")
                                 .Table("dn_b")
@@ -334,9 +347,12 @@ internal static partial class SyncPlanExpectationRows
                                 .Fk("dn_a", "dn_n", "v")
                                 .Fk("dn_b", "dn_n", "w"),
                         ForeignKeyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_b)",
-                        replaced: "dn_a fk=dn_old"
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"],
+                        reversedRefused: ["AddForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"],
+                        refusedIn: (
+                            DialectNames.SqlServer,
+                            ["AlterForeignKey dn_b*: NameHeld dn_n (dn_a.dn_n)"]
+                        )
                     ),
                     // ---- 名前の変更（一意制約は差分にならず、外部キーは削除と追加の 2 項目になる） ----
                     DiagramNameRows(
@@ -349,12 +365,11 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         [],
-                        "",
-                        ""
+                        []
                     ),
                     DiagramNameRows(
                         "renamed-foreign-key-and-new-table",
-                        "dn_old から dn_n へ名前を変える dn_a の外部キーと、足す表 dn_b の一意制約 dn_n（表の追加を残して外部キーの追加を外して名指しし、選んだ dn_old の削除も外す）",
+                        "dn_old から dn_n へ名前を変える dn_a の外部キーと、足す表 dn_b の一意制約 dn_n（外部キーの追加が断られる。DDL が暗黙コミットされる Oracle では、選んだ dn_old の削除だけが流れて止まる）",
                         s => s.Table("dn_a").Fk("dn_a", "dn_old", "v"),
                         s =>
                         {
@@ -362,9 +377,8 @@ internal static partial class SyncPlanExpectationRows
                             s.Table("dn_b").Unique("dn_b", "dn_n", "v");
                         },
                         AnyNameSchemaScopedDialects,
-                        "AddForeignKey dn_a*",
-                        "dn_a): dn_n (dn_b)",
-                        replaced: "dn_a fk=dn_old"
+                        ["AddForeignKey dn_a*: NameHeld dn_n (dn_b.dn_n)"],
+                        lost: "fk dn_a dn_old *"
                     ),
                     // ---- 同じ列の別の外部キーが先に索引を作る形（MySQL は、その索引を後の外部キーの名前の索引へ置き換える） ----
                     DiagramNameRows(
@@ -377,14 +391,15 @@ internal static partial class SyncPlanExpectationRows
                                 .Unique("dn_a", "dn_n", "v")
                                 .Fk("dn_a", "dn_first", "w")
                                 .Fk("dn_a", "dn_n", "w", "dn_b"),
-                        NamedConstraintDialects,
-                        "AddForeignKey dn_a*dn_n*",
-                        "dn_a): dn_n (dn_a)"
+                        KeyNameSchemaScopedDialects,
+                        ["AddForeignKey dn_a*dn_n*: NameHeld dn_n (dn_a.dn_n)"],
+                        mySqlShares: "ForeignKeySharesUniqueConstraintName(dn_a): dn_n (dn_n)",
+                        mySqlRefuses: true
                     ),
-                    // ---- 列がより多い別の外部キーの索引だけが支える形（決めた保守側（除外）の答え。DDL は受ける） ----
+                    // ---- 列がより多い別の外部キーの索引だけが支える形（MySQL は付ける順で答えが変わるので、断られることがあると知らせる） ----
                     DiagramNameRows(
                         "unique-and-foreign-key-on-index-of-longer-foreign-key",
-                        "dn_a に足す v の一意制約 dn_n と w の外部キー dn_n の前に、w・v の外部キー dn_first を足す（MySQL は dn_first の索引が先にあれば受けるが、付ける順に依るので外す。DDL は図の並びで付けるので受ける）",
+                        "dn_a に足す v の一意制約 dn_n と w の外部キー dn_n の前に、w・v の外部キー dn_first を足す（MySQL は dn_first の索引が先にあれば受ける）",
                         s => s.Table("dn_a").Table("dn_b").PairKey("dn_c"),
                         s =>
                             s.Table("dn_a")
@@ -393,28 +408,27 @@ internal static partial class SyncPlanExpectationRows
                                 .Unique("dn_a", "dn_n", "v")
                                 .PairFk("dn_a", "dn_first", "w", "v", "dn_c")
                                 .Fk("dn_a", "dn_n", "w", "dn_b"),
-                        NamedConstraintDialects,
-                        "AddForeignKey dn_a*dn_n*",
-                        "dn_a): dn_n (dn_a)",
-                        planOnly: true,
-                        kept: "AddForeignKey > * fk=dn_first *"
+                        KeyNameSchemaScopedDialects,
+                        ["AddForeignKey dn_a*dn_n*: NameHeld dn_n (dn_a.dn_n)"],
+                        mySqlShares: "ForeignKeySharesUniqueConstraintName(dn_a): dn_n (dn_n)",
+                        planOnly: true
                     ),
-                    // ---- 先に残す側の外部キーを、別の規則がどうせ外す形（先回りがその外部キーを候補に数えない） ----
+                    // ---- 先に流れる側の外部キーも、別の理由で断られる形（両方を名指しする） ----
                     [
                         DoomedForeignKeyRow(
                             "set-null-foreign-key-and-foreign-key",
-                            "dn_a の NOT NULL の列 v に足す SET NULL の外部キー dn_n と、dn_b に足す外部キー dn_n（SQL Server・MySQL は dn_a の外部キーを作れないので、dn_b を残す）",
+                            "dn_a の NOT NULL の列 v に足す SET NULL の外部キー dn_n と、dn_b に足す外部キー dn_n（SQL Server・MySQL は dn_a の外部キーも作れない）",
                             s => s.Table("dn_a").Table("dn_b"),
                             s =>
                                 s.Table("dn_a")
                                     .Table("dn_b")
                                     .SetNullFk("dn_a", "dn_n", "v")
                                     .Fk("dn_b", "dn_n", "v"),
-                            "SetNullOnNotNullColumn(dn_a): dn_n (v)"
+                            "ChildColumnNotNullable dn_n (dn_a.v *)"
                         ),
                         DoomedForeignKeyRow(
                             "mismatched-foreign-key-and-foreign-key",
-                            "dn_a の v から 8 バイトの整数の主キーの表 dn_p へ足す外部キー dn_n と、dn_b に足す外部キー dn_n（SQL Server・MySQL は型の食い違う dn_a の外部キーを作れないので、dn_b を残す）",
+                            "dn_a の v から 8 バイトの整数の主キーの表 dn_p へ足す外部キー dn_n と、dn_b に足す外部キー dn_n（SQL Server・MySQL は型の食い違う dn_a の外部キーも作れない）",
                             s => s.Table("dn_a").Table("dn_b").WideKey("dn_p"),
                             s =>
                                 s.Table("dn_a")
@@ -422,30 +436,21 @@ internal static partial class SyncPlanExpectationRows
                                     .WideKey("dn_p")
                                     .Fk("dn_a", "dn_n", "v", "dn_p")
                                     .Fk("dn_b", "dn_n", "v"),
-                            "ForeignKeyColumnTypeMismatch(dn_a): *"
+                            "TypesRefused dn_n (dn_a.v * > dn_p.id *)"
                         ),
-                        RevivedForeignKeyRow(
-                            "rebuilt-foreign-key-revived-by-withdrawn-key-column",
-                            "主キーの変更を重なりで外し、作り直せる外部キーを残す",
+                        KeyAndRebuiltForeignKeyRow(
+                            "primary-key-and-rebuilt-foreign-key",
+                            "先に流れる主キーの変更は受け、外部キーの作り直しが断られる",
                             _ => { },
                             _ => { },
-                            ["AlterPrimaryKey dn_a*"],
-                            ["ConstraintNameCollision(dn_a): PK_dn_a (dn_a)"]
-                        ),
-                        RevivedForeignKeyRow(
-                            "rebuilt-foreign-key-revived-by-two-withdrawn-partners",
-                            "一意制約 PK_dn_a を持つ表 dn_b も足す。外部キーと重なる 2 つ（表の追加と主キーの変更）を外し、外部キーを残す",
-                            _ => { },
-                            s => s.Table("dn_b").Unique("dn_b", "PK_dn_a", "v"),
-                            ["AddTable dn_b", "AlterPrimaryKey dn_a*"],
                             [
-                                "ConstraintNameCollision(dn_b): PK_dn_a (dn_a)",
-                                "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)",
+                                "AlterForeignKey dn_a*: NameHeld PK_dn_a (dn_a.PK_dn_a)",
+                                "AlterForeignKey dn_a*: ChildColumnNotNullable PK_dn_a (dn_a.v *)",
                             ]
                         ),
-                        RevivedForeignKeyRow(
-                            "rebuilt-foreign-key-revived-by-three-withdrawn-partners",
-                            "一意制約 PK_dn_a を持つ表 dn_b・dn_c と、重ならない表 dn_d も足す。相手を 1 つだけ外しても外部キーは残らないので、重なる 3 つを全部外す。重ならない表の追加は残る",
+                        KeyAndRebuiltForeignKeyRow(
+                            "primary-key-rebuilt-foreign-key-and-new-tables",
+                            "一意制約 PK_dn_a を持つ表 dn_b・dn_c と、重ならない表 dn_d も足す。先に流れる dn_b のほかの、重なる 3 つを全部名指しする",
                             _ => { },
                             s =>
                                 s.Table("dn_b")
@@ -453,61 +458,13 @@ internal static partial class SyncPlanExpectationRows
                                     .Table("dn_c")
                                     .Unique("dn_c", "PK_dn_a", "v")
                                     .Table("dn_d"),
-                            ["AddTable dn_b", "AddTable dn_c", "AlterPrimaryKey dn_a*"],
                             [
-                                "ConstraintNameCollision(dn_b): PK_dn_a (dn_a)",
-                                "ConstraintNameCollision(dn_c): PK_dn_a (dn_a)",
-                                "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)",
+                                "AddTable dn_c: NameHeld PK_dn_a (dn_b.PK_dn_a)",
+                                "AlterPrimaryKey dn_a*: NameHeld PK_dn_a (dn_b.PK_dn_a)",
+                                "AlterForeignKey dn_a*: NameHeld PK_dn_a (dn_*.PK_dn_a)",
+                                "AlterForeignKey dn_a*: ChildColumnNotNullable PK_dn_a (dn_a.v *)",
                             ]
                         ),
-                        RevivedForeignKeyRow(
-                            "rebuilt-foreign-key-revived-beside-doomed-partner",
-                            "dn_c の NOT NULL の列にも SET NULL の外部キー PK_dn_a を足す。dn_c の外部キーは重なりでは外さず、作れない本当の理由で名指しする",
-                            s => s.Table("dn_c"),
-                            s => s.Table("dn_c").SetNullFk("dn_c", "PK_dn_a", "v"),
-                            ["AlterPrimaryKey dn_a*", "AddForeignKey dn_c*"],
-                            [
-                                "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)",
-                                "SetNullOnNotNullColumn(dn_c): PK_dn_a (v)",
-                            ]
-                        ),
-                        Row(
-                                "realdb-diagram-constraint-name-rebuilt-foreign-key-revived",
-                                "[Integration] SQL Server 同期: 主キーの無い dn_a へ PK_dn_a の主キーを付ける変更を外し、PK_dn_a の名前を保つ外部キーを SET NULL へ作り直して成功する",
-                                DialectNames.SqlServer
-                            )
-                            .TargetWith(w =>
-                                new DiagramNameSchema(w.Target, w.Capability)
-                                    .Table("dn_p")
-                                    .KeyOnV("dn_a")
-                                    .SetNullFk("dn_a", "PK_dn_a", "v", "dn_p")
-                            )
-                            .Select(SelectWithoutColumnChanges)
-                            .OnRealDatabase(r =>
-                                r.LiveSql(
-                                        "CREATE TABLE [dn_p] ([id] int NOT NULL CONSTRAINT [PK_dn_p] PRIMARY KEY, [v] int NOT NULL, [w] int NOT NULL);"
-                                            + " CREATE TABLE [dn_a] ([id] int NOT NULL, [v] int NULL, [w] int NOT NULL, "
-                                            + "CONSTRAINT [PK_dn_a] FOREIGN KEY ([v]) REFERENCES [dn_p] ([id]));"
-                                    )
-                                    .Setup(
-                                        "INSERT INTO [dn_p] ([id], [v], [w]) VALUES (1, 1, 1); INSERT INTO [dn_a] ([id], [v], [w]) VALUES (1, 1, 1);"
-                                    )
-                                    .Expect(e =>
-                                    {
-                                        e.Excluded.Exact("AlterPrimaryKey dn_a*");
-                                        e.Warnings.Exact(
-                                            "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)"
-                                        );
-                                        e.Outcome.Exact("committed");
-                                        e.After.Single("fk dn_a PK_dn_a (v) -> dn_p(id) *SetNull*");
-                                        e.After.Absent("pk dn_a *");
-                                        e.AfterDiff.Unordered(
-                                            "AlterColumn dn_a.v*",
-                                            "AlterPrimaryKey dn_a*"
-                                        );
-                                    })
-                            )
-                            .Tagged(RevivedForeignKeyTag),
                     ],
                 ]
         ).SelectMany(rows => rows);
@@ -517,30 +474,38 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="description">形の説明</param>
     /// <param name="live">DB の形</param>
     /// <param name="target">図の形</param>
-    /// <param name="colliding">名前が重なって項目を外す方言</param>
-    /// <param name="excluded">重なる方言で、重なりを理由に外す項目（ちょうど 1 つ）</param>
-    /// <param name="warning">重なる方言の名指しの、種類と開きかっこの後ろ</param>
+    /// <param name="colliding">名前が重なって DB が項目を断る方言</param>
+    /// <param name="refused">重なる方言の、断られる項目と理由の全部</param>
+    /// <param name="reversedRefused">図の並びを逆にした行の、断られる項目と理由（省けば同じ）</param>
+    /// <param name="refusedIn">
+    /// 断られる項目と理由がほかの方言と違う方言（<paramref name="reversedRefused"/> が無ければ、図の並びを逆にした行も同じ）
+    /// </param>
+    /// <param name="reversedRefusedIn">図の並びを逆にした行だけの、断られる項目と理由がほかの方言と違う方言</param>
     /// <param name="planOnly">計画の段だけで流すか</param>
-    /// <param name="kept">重なる方言で計画に残る項目（外した項目の書式だけでは、どちらを残したか見分けられない形で書く）</param>
-    /// <param name="replaced">外す項目が作る外部キーと入れ替わる、選んだ削除（重なる方言で一緒に外す。項目の鍵の種類の後ろ）</param>
+    /// <param name="mySqlShares">MySQL が、断られることがあると知らせる警告（同じ表の外部キーと一意制約の重なりのほかは <c>null</c>）</param>
+    /// <param name="mySqlRefuses"><paramref name="mySqlShares"/> の形を MySQL が実際に断るか</param>
+    /// <param name="lost">DDL が暗黙コミットされる方言で、選んだ削除だけが流れて無くなる制約（無ければ <c>null</c>）</param>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> DiagramNameRows(
         string shape,
         string description,
         Action<DiagramNameSchema> live,
         Action<DiagramNameSchema> target,
         string[] colliding,
-        string excluded,
-        string warning,
+        string[] refused,
+        string[]? reversedRefused = null,
+        (string Dialect, string[] Refused)? refusedIn = null,
+        (string Dialect, string[] Refused)? reversedRefusedIn = null,
         bool planOnly = false,
-        string? kept = null,
-        string? replaced = null
+        string? mySqlShares = null,
+        bool mySqlRefuses = false,
+        string? lost = null
     )
     {
         foreach (var reversed in (bool[])[false, true])
         {
             var row = Row(
                     $"plan-diagram-constraint-name-{shape}{(reversed ? "-reversed" : "")}",
-                    $"計画が作る制約どうしの名前: {description}{(reversed ? "。図の並びを逆にしても同じ" : "")}",
+                    $"計画が作る制約どうしの名前: {description}{(reversed ? "。図の並びを逆にする" : "")}",
                     AllDialects
                 )
                 .LiveWith(w => live(new DiagramNameSchema(w.Live, w.Capability)))
@@ -564,29 +529,23 @@ internal static partial class SyncPlanExpectationRows
                             dialect,
                             x =>
                             {
+                                x.Excluded.Empty();
+
                                 if (colliding.Contains(dialect))
                                 {
-                                    x.Excluded.Exact(
-                                            replaced is null
-                                                ? [excluded]
-                                                : [excluded, $"DropForeignKey {replaced}"]
-                                        )
-                                        .Warnings.Single($"ConstraintNameCollision({warning}")
-                                        .Warnings.Count("ConstraintName*", 1)
-                                        .Warnings.Count(
-                                            "ForeignKeyReplacementWithdrawn*",
-                                            replaced is null ? 0 : 1
-                                        );
-
-                                    if (kept is not null)
-                                    {
-                                        x.Items.Single(kept);
-                                    }
-
+                                    x.Refused.Unordered(RefusedOf(dialect, reversed));
                                     return;
                                 }
 
-                                x.Excluded.Empty().Warnings.Absent("ConstraintName*");
+                                x.Refused.Empty();
+
+                                if (dialect == DialectNames.MySql && mySqlShares is not null)
+                                {
+                                    x.Warnings.Single(mySqlShares);
+                                    return;
+                                }
+
+                                x.Warnings.Absent("ForeignKeySharesUniqueConstraintName*");
                             }
                         );
                     }
@@ -597,26 +556,9 @@ internal static partial class SyncPlanExpectationRows
                 row = row.OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
-
                         foreach (var dialect in AllDialects)
                         {
-                            e.For(
-                                dialect,
-                                x =>
-                                {
-                                    if (colliding.Contains(dialect))
-                                    {
-                                        // 外した項目が差分に残る（差分の行は項目の後ろに制約の名前と列が付く）
-                                        x.AfterDiff.Contains(
-                                            excluded.EndsWith('*') ? excluded : $"{excluded} *"
-                                        );
-                                        return;
-                                    }
-
-                                    x.AfterDiff.Empty();
-                                }
-                            );
+                            e.For(dialect, x => ExpectResult(x, dialect));
                         }
                     })
                 );
@@ -624,23 +566,55 @@ internal static partial class SyncPlanExpectationRows
 
             yield return row.Tagged(DiagramConstraintNameTag);
         }
+
+        string[] RefusedOf(string dialect, bool reversed) =>
+            reversed && reversedRefusedIn is { } only && only.Dialect == dialect ? only.Refused
+            : reversed && reversedRefused is not null ? reversedRefused
+            : refusedIn is { } other && other.Dialect == dialect ? other.Refused
+            : refused;
+
+        // 断られると、巻き戻る方言では何も変わらない。DDL が暗黙コミットされる方言では、名前を先に取った側だけが流れて止まることがある
+        void ExpectResult(ExpectationBuilder x, string dialect)
+        {
+            if (
+                colliding.Contains(dialect)
+                && dialect is DialectNames.SqlServer or DialectNames.PostgreSql
+            )
+            {
+                ExpectStoppedUnchanged(x);
+                return;
+            }
+
+            if (colliding.Contains(dialect) || (dialect == DialectNames.MySql && mySqlRefuses))
+            {
+                x.Outcome.Exact("failed: *");
+
+                if (lost is not null)
+                {
+                    x.Before.Single(lost).After.Absent(lost);
+                }
+
+                return;
+            }
+
+            x.Outcome.Exact("committed").AfterDiff.Empty();
+        }
     }
 
     /// <summary>
-    /// 名前の重なりでは先に残す側の外部キー（dn_a）を、別の規則がどうせ外す行。先回りがその外部キーを候補に数えないので、残せる外部キー（dn_b）を
-    /// 重なりで外さない（先回りの規則の表から規則を落とすと、相手のいない dn_b を外す）
+    /// 名前が重なる 2 つの外部キーのうち、先に流れる側（dn_a）も別の理由で断られる行。先に流れる側が付いたものとみなして、後の側（dn_b）も名指しする
     /// </summary>
     /// <param name="shape">行の Id の後ろ</param>
     /// <param name="description">行の説明</param>
     /// <param name="live">DB 側の図</param>
     /// <param name="target">目標の図</param>
-    /// <param name="warning">dn_a の外部キーを外す規則の警告（SQL Server・MySQL。Oracle は外さないので、dn_b が重なりで外れる）</param>
+    /// <param name="reason">dn_a の外部キーが断られる理由（SQL Server・MySQL。Oracle は受けるので、dn_b だけが断られる）</param>
     private static ScenarioRow<SyncPlanExpectationInput> DoomedForeignKeyRow(
         string shape,
         string description,
         Action<DiagramNameSchema> live,
         Action<DiagramNameSchema> target,
-        string warning
+        string reason
     ) =>
         Row(
                 $"plan-diagram-constraint-name-{shape}",
@@ -657,45 +631,43 @@ internal static partial class SyncPlanExpectationRows
                     e.For(
                         dialect,
                         x =>
-                            x.Excluded.Exact("AddForeignKey dn_a*")
-                                .Items.Single("AddForeignKey > * dn_b*")
-                                .Warnings.Single(warning)
-                                .Warnings.Absent("ConstraintName*")
+                            x.Excluded.Empty()
+                                .Refused.Unordered(
+                                    $"AddForeignKey dn_a*: {reason}",
+                                    "AddForeignKey dn_b*: NameHeld dn_n (dn_a.dn_n)"
+                                )
                     );
                 }
 
                 e.For(
                     DialectNames.Oracle,
                     x =>
-                        x.Excluded.Exact("AddForeignKey dn_b*")
-                            .Warnings.Single("ConstraintNameCollision(dn_b): dn_n (dn_a)")
+                        x.Excluded.Empty()
+                            .Refused.Exact("AddForeignKey dn_b*: NameHeld dn_n (dn_a.dn_n)")
                 );
 
                 foreach (var dialect in new[] { DialectNames.PostgreSql, DialectNames.Sqlite })
                 {
-                    e.For(dialect, x => x.Excluded.Empty().Warnings.Absent("ConstraintName*"));
+                    e.For(dialect, x => x.Excluded.Empty().Refused.Empty());
                 }
             })
             .Tagged(DiagramConstraintNameTag);
 
     /// <summary>
-    /// どちらも先回りに残らない組の行（SQL Server）：主キーの無い dn_a の NULL 許容の列 v へ主キー（既定名 PK_dn_a）を付け、v から dn_p への
-    /// 外部キー PK_dn_a を SET NULL へ作り直す。主キーを付けると v が NOT NULL になって外部キーを作れず、外部キーが外れると DB に残る名前が主キーの
-    /// 変更を外す。どの行でも外部キーは計画に残る。v を NOT NULL にする列の変更は選ばない（選ぶと、主キーの変更が無くても外部キーを作れない）
+    /// 主キーの変更と外部キーの作り直しの名前が重なる行（SQL Server）：主キーの無い dn_a の NULL 許容の列 v へ主キー（既定名 PK_dn_a）を付け、
+    /// v から dn_p への外部キー PK_dn_a を SET NULL へ作り直す。v を NOT NULL にする列の変更は選ばない
     /// </summary>
     /// <param name="shape">行の Id の後ろ</param>
     /// <param name="description">行の説明の後ろ</param>
     /// <param name="live">DB 側の図に足すもの</param>
     /// <param name="target">目標の図に足すもの</param>
-    /// <param name="excluded">外す項目（外した順）</param>
-    /// <param name="warnings">外した項目の名指し</param>
-    private static ScenarioRow<SyncPlanExpectationInput> RevivedForeignKeyRow(
+    /// <param name="refused">断られる項目と理由</param>
+    private static ScenarioRow<SyncPlanExpectationInput> KeyAndRebuiltForeignKeyRow(
         string shape,
         string description,
         Action<DiagramNameSchema> live,
         Action<DiagramNameSchema> target,
-        string[] excluded,
-        string[] warnings
+        string[] refused
     ) =>
         Row(
                 $"plan-diagram-constraint-name-{shape}",
@@ -719,16 +691,9 @@ internal static partial class SyncPlanExpectationRows
                 )
             )
             .Select(SelectWithoutColumnChanges)
-            .Expect(e =>
-                e.For(
-                    DialectNames.SqlServer,
-                    x =>
-                        x.Excluded.Exact(excluded)
-                            .Warnings.Exact(warnings)
-                            .Items.Single("AddForeignKey > * fk=PK_dn_a *")
-                )
-            )
-            .Tagged(RevivedForeignKeyTag);
+            .Expect(e => e.Excluded.Empty().Refused.Contains(refused))
+            .OnRealDatabase(r => r.Expect(ExpectStoppedUnchanged))
+            .Tagged(KeyAndRebuiltForeignKeyTag);
 
     /// <summary>列の変更のほかの、選べる項目を全部選ぶ</summary>
     private static void SelectWithoutColumnChanges(IReadOnlyList<SchemaDiffItem> items)

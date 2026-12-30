@@ -3,6 +3,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:resources="clr-namespace:QuickER.Db.UI.Resources"
+  xmlns:local="clr-namespace:QuickER.Db.UI"
   Title="{x:Static resources:Strings.SchemaSync_Title}"
   Width="900"
   Height="600"
@@ -17,6 +18,7 @@
         <!-- 配色・ボタン等の共通スタイルは共有テーマ辞書から取り込む -->
         <ResourceDictionary Source="pack://application:,,,/QuickER.Gui.Common;component/Themes/DialogTheme.xaml" />
       </ResourceDictionary.MergedDictionaries>
+      <local:SelectionHoldTextConverter x:Key="SelectionHoldText" />
     </ResourceDictionary>
   </Window.Resources>
   <DockPanel Margin="10">
@@ -184,7 +186,11 @@
           Margin="0,0,0,4"
         />
         <!-- 再計算・実行の最中に選択を変えると、流している SQL と画面の選択が食い違うので、一覧ごと無効にする -->
-        <ListBox ItemsSource="{Binding DiffItems}" HorizontalContentAlignment="Stretch">
+        <ListBox
+          ItemsSource="{Binding DiffItems}"
+          HorizontalContentAlignment="Stretch"
+          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+        >
           <ListBox.Style>
             <Style TargetType="ListBox">
               <Style.Triggers>
@@ -204,18 +210,33 @@
                   VerticalAlignment="Center"
                   Margin="0,0,6,0"
                 />
+                <!-- 幅は一番長い種類の名前が切れない値 -->
                 <TextBlock
+                  x:Name="KindText"
                   Text="{Binding Kind}"
-                  Width="110"
+                  Width="160"
                   Foreground="{StaticResource MutedText}"
                   VerticalAlignment="Center"
                 />
-                <TextBlock
-                  Text="{Binding Description}"
-                  TextWrapping="Wrap"
-                  VerticalAlignment="Center"
-                />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                  <!-- 初めから選ばない理由と待つ相手（選べば、止まるかどうかは実行の確認が知らせるので出さない） -->
+                  <TextBlock
+                    x:Name="HoldText"
+                    Text="{Binding Converter={StaticResource SelectionHoldText}, Mode=OneWay}"
+                    Foreground="{StaticResource MutedText}"
+                    TextWrapping="Wrap"
+                  />
+                </StackPanel>
               </DockPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Holds.Count}" Value="0">
+                  <Setter TargetName="HoldText" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                  <Setter TargetName="HoldText" Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </DataTemplate.Triggers>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>

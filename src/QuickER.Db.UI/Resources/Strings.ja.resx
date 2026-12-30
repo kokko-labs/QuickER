@@ -374,7 +374,7 @@
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyTypeMismatch" xml:space="preserve">
-    <value>注意: 同期後に、以下の外部キーの両端の列の型が一致しなくなります。外部キーは外して付け直さず、選んだ追加・作り直しもしません。外部キーが張られたままでは DB が型を変えられない列の変更は失敗します（DB は変わりません）。両端の列を同じ型へ揃えてください:
+    <value>注意: 同期後に、以下の外部キーの両端の列の型が一致しなくなります。外部キーが付いたままでは DB が型を変えられない列の変更は、失敗します。両端の列を同じ型へそろえてください:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmDescriptionCharactersReplaced" xml:space="preserve">
@@ -429,10 +429,6 @@
     <value>注意: 以下の表への変更は実行しません（列の追加のような、表を作り直さない変更はそのまま実行します）。このデータベースは表を作り直して変更します。しかし、DB の外（アプリなど）で登録した照合順序・関数を使う物（表ごとに後ろへ示します）は、QuickER の接続では作り直すことも読むこともできないため、同期が巻き戻されます。そうした照合順序を使うインデックスと、主キー・一意制約に直に書いたそうした照合順序は、ほかの表の作り直しも止めます。これらの表を同期するには、先に DB 側でその物を消すか、組み込みの照合順序・関数を使う形に直してから、もう一度取り込んでください:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn" xml:space="preserve">
-    <value>注意: 以下の表の主キーの変更は実行しません。新しい主キーに、このデータベースが主キーへ入れられない計算列（生成列。表ごとに後ろへ示します）が入るためです。SQL Server は NULL 許容の計算列を、MySQL は仮想の生成列を断ります（図は仮想と永続を見分けないので、永続の生成列も外します）。新しい主キーを前提にする変更も実行しません。主キーを変えるには、先に DB 側でその列を直してから、もう一度取り込んでください:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable" xml:space="preserve">
     <value>注意: 以下の列は追加しません。表が受ける列の型が決まっていて（SQLite の STRICT の表は INT・INTEGER・REAL・TEXT・BLOB・ANY だけを受けます）、列に書く型（列ごとに後ろへ示します）を断るため、同期が巻き戻されます。これらの列を追加するには、図で列の型を表が受ける型に変えてください:
 {0}</value>
@@ -441,24 +437,16 @@
     <value>注意: 以下の列の、型・NULL の可否・説明・列順の変更は実行しません。MySQL はこれらの変更で列の定義の全部を書き直しますが、この列の定義は DB が正しく返さず（返った表記を列ごとに後ろへ示します）、書き直すと enum・set の選択肢や式が壊れるためです。MySQL は絵文字などを「?」で返すので、本当の「?」とも区別できません。enum・set の列の型か NULL の可否を変えるには、図に本当の選択肢を書いてから、もう一度同期してください。ほかの変更は DB で直接行ってください:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync" xml:space="preserve">
-    <value>注意: 以下の表は、今回は追加しません。表が使う制約の名前（表ごとに、DB でその名前の主キーを持つ表と一緒に後ろへ示します）を、この同期が外す主キーがまだ使っているためです。反映した後に、もう一度比べてください:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase" xml:space="preserve">
-    <value>注意: 以下の表の、制約を作るか付け直す変更は反映しません（追加する表の制約なら、その表も追加しません）。同じ名前の制約（名前と、DB でその制約を持つ表を後ろへ示します）が DB にあり、DB が断るためです。反映するには、図の表か制約の名前を変えるか、DB の制約の名前を変えてから、もう一度比べてください:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintNameCollision" xml:space="preserve">
-    <value>注意: 以下の表の、制約を作る変更は適用しません。図の 2 つの制約が同じ名前で、DB が 2 つ目を断るためです。表ごとに、その名前と、もう一方の制約の表をかっこの中に示します（2 つとも同じ表の制約なら、同じ表の名前になります）。適用するには、図でどちらかの制約の名前を変えてから、もう一度同期してください。主キーの名前は、PK_ の後ろに表名のドットと空白を下線に変えた名前を付けたものなので、表の名前を変えてください:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition" xml:space="preserve">
-    <value>注意: 以下の外部キーは作りません。表ごとに、その表の作らない外部キーと、かっこの中に同じ表の残すほうの外部キーを示します。2 本は同じ列から同じ表の同じ列を参照していて、この DB はそのような外部キーを 2 本持てません。作らないほうは、この後も差分に出ます。解消するには、図でどちらかのリレーションを消すか、作らないほうを「DB に作らない（論理のみ）」にしてから、もう一度同期してください。残すほうがすでに DB にあるなら、図でもう一方を直してください。DB の外部キーを消す必要はありません:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey" xml:space="preserve">
     <value>注意: 以下の外部キーは追加しません（追加する表の外部キーなら、その表も追加しません）。参照先の親のキー（外部キーごとに後ろへ示します）が、DB の外（アプリなど）で登録した照合順序か、列の既定と違う照合順序を使うため、同期の後の外部キーの検査が QuickER の接続では断られ、同期が巻き戻されます。追加するには、先に DB 側で、そのキーを列の既定の照合順序を使う形に直し、列の既定も組み込みの照合順序にしてから、もう一度取り込んでください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmForeignKeySharesUniqueName" xml:space="preserve">
+    <value>注意: 以下の外部キーは、同じ表の一意制約（かっこの中）と同じ名前です。DB によっては、名前の重複で断られます。断られたら、図でどちらかの名前を変えてから、もう一度同期してください:
+{0}</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmForeignKeyTypesUncertain" xml:space="preserve">
+    <value>注意: 以下の外部キーは、両端の列の型が違います（かっこの中が、子の列と親の列）。DB が外部キーを断ることや、外部キーが付いても、親と同じ値の行を断ることがあります。両端の列の型をそろえると、確実に反映できます:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmForeignKeyReplacementWithdrawn" xml:space="preserve">
@@ -518,7 +506,7 @@
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmSetNullOnNotNullColumnExcluded" xml:space="preserve">
-    <value>注意: 以下の SET NULL の外部キーは、子の列（括弧内）が同期後に NOT NULL になります。この DB はこの外部キーを作れないので、選んだ追加・作り直しは計画から外し、DB にある外部キーは外して付け直しません。DB が断る列の変更は失敗し、通った場合は参照される親の行の削除・更新が失敗します。子の列を NULL 許容にするか、参照アクションを変えてください:
+    <value>注意: 以下の SET NULL の外部キーは、子の列（括弧内）が同期後に NOT NULL になります。この DB はこの外部キーを付け直せないので、外さずに残します。DB が断る列の変更は失敗し、通った場合は参照される親の行の削除・更新が失敗します。子の列を NULL 許容にするか、参照アクションを変えてください:
 {0}</value>
   </data>
   <data name="SchemaSync_ExecuteConfirmRebuildDropsAttributes" xml:space="preserve">
@@ -690,5 +678,47 @@
   </data>
   <data name="DbConnection_LastUsedSaveFailed" xml:space="preserve">
     <value>この接続を次にダイアログを開いたとき用に記録できませんでした。接続はこのまま続けます: {0}</value>
+  </data>
+  <data name="SchemaSync_StopsSummary" xml:space="preserve">
+    <value>選んだ変更のうち {0} 件は、データベースが受け付けません。このままでは同期が止まります。</value>
+  </data>
+  <data name="SchemaSync_StopsHeader" xml:space="preserve">
+    <value>このままでは同期が止まります。このデータベースは、次の変更を受け付けません。差分一覧で選択を外してください。</value>
+  </data>
+  <data name="SchemaSync_StopsKeepsEarlierChanges" xml:space="preserve">
+    <value>止まる前に流れた変更は、データベースに残ります。</value>
+  </data>
+  <data name="SchemaSync_StopsPassesWith" xml:space="preserve">
+    <value>次の変更も一緒に選ぶと通ります:</value>
+  </data>
+  <data name="SchemaSync_HoldWaitsFor" xml:space="preserve">
+    <value>追加するには、次の変更も選んでください: {0}</value>
+  </data>
+  <data name="SchemaSync_ReasonNameHeld" xml:space="preserve">
+    <value>名前「{0}」を、テーブル「{1}」の制約が使っています。</value>
+  </data>
+  <data name="SchemaSync_ReasonNameFreedAfterSync" xml:space="preserve">
+    <value>名前「{0}」を、テーブル「{1}」の主キーが使っています。その主キーを無くす変更を先に同期してから、差分を計算し直すと追加できます。</value>
+  </data>
+  <data name="SchemaSync_ReasonSameForeignKeyExists" xml:space="preserve">
+    <value>同じ列どうしの外部キー「{0}」が、テーブル「{1}」にもうあります。</value>
+  </data>
+  <data name="SchemaSync_ReasonTypesRefused" xml:space="preserve">
+    <value>外部キーの両端の列の型が合いません: {0}</value>
+  </data>
+  <data name="SchemaSync_ReasonRowsMayBeRefused" xml:space="preserve">
+    <value>外部キーの両端の列の型が違うので、親と同じ値の行をデータベースが断ることがあります: {0}</value>
+  </data>
+  <data name="SchemaSync_ReasonChildColumnNotNullable" xml:space="preserve">
+    <value>SET NULL の外部キーですが、子の列が NULL を持てません: {0}</value>
+  </data>
+  <data name="SchemaSync_ReasonComputedColumnInPrimaryKey" xml:space="preserve">
+    <value>この計算列は、主キーに入れられません: {0}</value>
+  </data>
+  <data name="SchemaSync_ReasonColumnHeldByForeignKey" xml:space="preserve">
+    <value>列 {0} は、テーブル「{2}」の外部キー「{1}」が付いている間は変えられません。</value>
+  </data>
+  <data name="SchemaSync_ReasonReplacedConstraintKept" xml:space="preserve">
+    <value>テーブル「{1}」の今の制約「{0}」を残すので、同じ名前の新しい制約は作れません（新しい制約が断られると、今の制約に戻せないためです）。</value>
   </data>
 </root>

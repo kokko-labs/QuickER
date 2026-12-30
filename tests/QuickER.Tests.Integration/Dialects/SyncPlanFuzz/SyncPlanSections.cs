@@ -104,6 +104,7 @@ internal static class SyncPlanSections
             IsSelectable = item.IsSelectable,
             IsSelected = item.IsSelected,
             PlanMark = item.PlanMark,
+            Holds = item.Holds,
         };
 
     /// <summary>計画の文の並びを、セクションと差分の項目の並びへ写す</summary>

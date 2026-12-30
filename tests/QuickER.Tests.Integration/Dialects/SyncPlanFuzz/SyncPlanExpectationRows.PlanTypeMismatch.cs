@@ -29,7 +29,7 @@ internal static partial class SyncPlanExpectationRows
             ("postgresql", DialectNames.PostgreSql, "varchar(10)", "varchar(20)", true),
             ("mysql", DialectNames.MySql, "varchar(10)", "varchar(20)", true),
             ("oracle-char", DialectNames.Oracle, "VARCHAR2(10 CHAR)", "VARCHAR2(20 CHAR)", true),
-            ("oracle-byte", DialectNames.Oracle, "VARCHAR2(10 CHAR)", "VARCHAR2(20 BYTE)", false),
+            ("oracle-byte", DialectNames.Oracle, "VARCHAR2(10)", "VARCHAR2(20 CHAR)", true),
             ("sqlite", DialectNames.Sqlite, "VARCHAR(10)", "VARCHAR(20)", true),
         ];
 
@@ -147,7 +147,7 @@ internal static partial class SyncPlanExpectationRows
                 (ScenarioRow<SyncPlanExpectationInput>)
                     Row(
                             $"plan-type-mismatch-pk-change-string-length-only-fk-{shape.Shape}",
-                            "型の食い違い: 長さだけ違う外部キーの付け直しは SQL Server 以外の方言で許す（単位語の違いは食い違い）",
+                            "型の食い違い: 長さだけ違う外部キーの付け直しは SQL Server 以外の方言で許す（Oracle は単位語の違いも許す）",
                             shape.Dialect
                         )
                         .Live(s =>
@@ -184,8 +184,8 @@ internal static partial class SyncPlanExpectationRows
             .. new[] { false, true }.Select(childChangedToo =>
                 (ScenarioRow<SyncPlanExpectationInput>)
                     Row(
-                            $"plan-type-mismatch-selected-fk-alter-{(childChangedToo ? "child-changed-too-is-kept" : "is-excluded-as-a-whole")}",
-                            "型の食い違い: 選んだ外部キーの作り直しも、同期後に両端の型が食い違うなら削除ごと外して警告する",
+                            $"plan-type-mismatch-selected-fk-alter-{(childChangedToo ? "child-changed-too-is-kept" : "child-kept-is-named")}",
+                            "型の食い違い: 選んだ外部キーの作り直しは、親の列だけを違う型へ変えても計画に残り、DB が断ると分かっている方言（SQL Server・MySQL）で断られると名指しする",
                             AllDialects
                         )
                         // 別の表の外部キー FK_invoice_customer（子の列も同じ型へ変えるので同期後に型が揃う）。列の変更で
@@ -223,10 +223,11 @@ internal static partial class SyncPlanExpectationRows
                         })
                         .Select(SelectAll)
                         .Expect(e => SelectedForeignKeyAlterMismatchExpectation(e, childChangedToo))
+                        .Tagged(RefusedSelectionTag)
             ),
             Row(
-                    "plan-type-mismatch-selected-fk-add-is-excluded",
-                    "型の食い違い: 選んだ外部キーの追加も、同期後に両端の型が食い違うなら外して警告する",
+                    "plan-type-mismatch-selected-fk-add",
+                    "型の食い違い: 選んだ外部キーの追加は、同期後の両端の型を DB が断ると分かっている方言（SQL Server・MySQL）で断られると名指しする",
                     AllDialects
                 )
                 .Live(s =>
@@ -254,21 +255,36 @@ internal static partial class SyncPlanExpectationRows
                                 if (C.Get(dialect).ColumnReorder == ColumnReorderMode.Rebuild)
                                 {
                                     // テーブル再構築の方言（SQLite）は追加をそのまま再構築へ畳む
-                                    x.Warnings.Absent("ForeignKeyColumnTypeMismatch*")
-                                        .Rebuilds.Contains("*");
+                                    x.Refused.Empty().Rebuilds.Contains("*");
                                     return;
                                 }
 
-                                x.Warnings.Count("ForeignKeyColumnTypeMismatch*", 1)
-                                    .Warnings.Single(
-                                        "ForeignKeyColumnTypeMismatch(orders): FK_orders_customer"
+                                x.Refused.Exact(
+                                        dialect is DialectNames.SqlServer or DialectNames.MySql
+                                            ?
+                                            [
+                                                "AddForeignKey orders*: TypesRefused FK_orders_customer (*",
+                                            ]
+                                            : []
                                     )
-                                    .Sections.Absent("AddForeignKey: *")
-                                    .Sections.Contains("AlterColumn: *");
+                                    .Excluded.Empty()
+                                    // SQL Server は、親の主キーの列の型を変えるために主キーを外して付け直す
+                                    .Sections.Exact(
+                                        dialect == DialectNames.SqlServer
+                                            ?
+                                            [
+                                                "AlterPrimaryKey/Drop: *",
+                                                "AlterColumn: *",
+                                                "AlterPrimaryKey/Add: *",
+                                                "AddForeignKey: *",
+                                            ]
+                                            : ["AlterColumn: *", "AddForeignKey: *"]
+                                    );
                             }
                         );
                     }
-                }),
+                })
+                .Tagged(RefusedSelectionTag),
             Row(
                     "plan-type-mismatch-live-types-only-fk-alter-is-kept",
                     "型の食い違い: 構成列の型を変えない外部キーの作り直しは、live の型が食い違って見えても外さない",
@@ -601,8 +617,8 @@ internal static partial class SyncPlanExpectationRows
             // 作り直しを外して名指しする。警告はその項目の新しい組（新しい親）を名指しするので、静的な規則 W1 も外した項目の組で判定する
             // （DB にある同じ名前の外部キーの組＝古い親では、型を変える列が無く偽の警告に見える）
             Row(
-                    "plan-type-mismatch-parent-retargeted-alter-is-excluded-and-named",
-                    "型の食い違い: 親の表だけを変える外部キーの作り直しで、新しい親の列だけ型を変えると、作り直しを外して名指しする",
+                    "plan-type-mismatch-parent-retargeted-alter-is-named",
+                    "型の食い違い: 親の表だけを変える外部キーの作り直しで、新しい親の列だけ型を変えると、作り直しが断られると名指しする",
                     DialectNames.SqlServer,
                     DialectNames.MySql
                 )
@@ -622,22 +638,38 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(SelectAll)
                 .Expect(e =>
-                    e.Excluded.Contains("AlterForeignKey *")
-                        .Warnings.Contains("ForeignKeyColumnTypeMismatch(c): fk_x")
+                    e.Excluded.Empty()
+                        .Refused.Exact(
+                            "AlterForeignKey c*: TypesRefused fk_x (c.pid * > p_new.id *)"
+                        )
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
+                        e.Outcome.Exact("failed: *");
                         e.After.Single("fk c fk_x *");
                     })
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が 5 方言で受ける）"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が 5 方言で受ける）"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が 5 方言で受ける）"
+                        )
                 ),
-            // 型の食い違いで外す外部キーの作り直し（古い外部キーが DB に残る）と、その古い外部キーと同じ定義の外部キーの追加。同じ定義の
-            // 外部キーを 2 本持てない方言（Oracle の ORA-02275）では、作り直しが外れると古い外部キーが残る。作り直しの古い側と追加は同じ定義の
-            // 外部キーを外す項目と作る項目の組なので、追加も外す
+            // 両端の型を必ず断られる外部キーの作り直しと、その古い外部キーと同じ定義の外部キーの追加。DDL が暗黙コミットされ、同じ定義の外部キーを
+            // 2 本持てない方言（Oracle の ORA-02275）では、断られる作り直しの古い外部キーを残すので、追加も断られると名指しする
             Row(
-                    "plan-type-mismatch-excluded-alter-keeps-live-fk-with-same-definition-as-added-fk",
-                    "型の食い違い: 作り直しを外した外部キーと同じ定義の外部キーの追加は、同じ定義を 2 本持てない方言では外して名指しする",
+                    "plan-type-mismatch-refused-alter-keeps-live-fk-with-same-definition-as-added-fk",
+                    "型の食い違い: 断られる作り直しの古い外部キーと同じ定義の外部キーの追加も、同じ定義を 2 本持てない方言では断られると名指しする",
                     DialectNames.Oracle
                 )
                 .Live(s =>
@@ -657,24 +689,43 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(SelectAll)
                 .Expect(e =>
-                    e.Excluded.Contains("AlterForeignKey *")
-                        .Excluded.Contains("AddForeignKey *")
-                        .Warnings.Contains("ForeignKeyColumnTypeMismatch(c): fk_x")
-                        .Warnings.Contains("ForeignKeyReplacementWithdrawn(c): fk_x → fk_y")
+                    e.Excluded.Empty()
+                        .Refused.Unordered(
+                            "AlterForeignKey c*: TypesRefused fk_x (c.pid * > p_new.id *)",
+                            "AddForeignKey c*: SameForeignKeyExists fk_y (c.fk_x)"
+                        )
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
+                        e.Outcome.Exact("failed: *");
                         e.After.Count("fk *", 1);
                         e.After.Single("fk c fk_x *");
                     })
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.SqlServer,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.MySql,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
                 ),
-            // 上と同じ形で、足す外部キーが SET NULL・子の列が NOT NULL。SET NULL を作れる方言（Oracle）は外さずに警告だけを出すが、
-            // 外部キーの追加が組の相手と一緒に外れたら、計画に無い外部キーの SET NULL の警告は残さない（警告は外し終えた項目で 1 回だけ決める）
+            // 上と同じ形で、足す外部キーが SET NULL・子の列が NOT NULL。SET NULL を作れる方言（Oracle）は断られる理由に数えず、警告だけを出す
             Row(
-                    "plan-type-mismatch-excluded-add-with-same-definition-is-not-warned-for-set-null",
-                    "型の食い違い: 同じ定義の外部キーの作り直しと一緒に外した SET NULL の外部キーの追加には、SET NULL の警告を残さない",
+                    "plan-type-mismatch-refused-add-with-same-definition-for-set-null",
+                    "型の食い違い: 断られる作り直しの古い外部キーと同じ定義の、SET NULL の外部キーの追加は、同じ定義の外部キーがあることだけを断られる理由に挙げる",
                     DialectNames.Oracle
                 )
                 .Live(s =>
@@ -695,18 +746,39 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(SelectAll)
                 .Expect(e =>
-                    e.Excluded.Contains("AlterForeignKey *")
-                        .Excluded.Contains("AddForeignKey *")
-                        .Warnings.Contains("ForeignKeyReplacementWithdrawn(c): fk_x → fk_y")
-                        .Warnings.Absent("SetNullOnNotNullColumn*")
+                    e.Excluded.Empty()
+                        .Refused.Unordered(
+                            "AlterForeignKey c*: TypesRefused fk_x (c.pid * > p_new.id *)",
+                            "AddForeignKey c*: SameForeignKeyExists fk_y (c.fk_x)"
+                        )
+                        .Warnings.Single("SetNullOnNotNullColumn(c): fk_y (pid)")
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
+                        e.Outcome.Exact("failed: *");
                         e.After.Count("fk *", 1);
                         e.After.Single("fk c fk_x *");
                     })
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.SqlServer,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.MySql,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "DDL を文ごとに確定し、同じ定義の外部キーを 2 本持てないのは Oracle だけ（ほかの方言は fk-addition・kept-old-side の行が受ける）"
+                        )
                 ),
             // 両端の変更の組：DB は宣言では並べられない型の組（子 bigint・親 int）の外部キーを持つ（DB が受け入れている）。両端をそれぞれ
             // 相手の今の型へ寄せると（子 → int・親 → bigint）、どちらの変更も単独では今の相手の端と並べられるが、同期後の両端は並べられない
@@ -966,14 +1038,14 @@ internal static partial class SyncPlanExpectationRows
                     if (capabilities.ColumnReorder == ColumnReorderMode.Rebuild)
                     {
                         // テーブル再構築の方言（SQLite）は外部キーの型を確かめず、作り直しを再構築へ畳む
-                        x.Warnings.Absent("ForeignKeyColumnTypeMismatch*").Rebuilds.Contains("*");
+                        x.Refused.Empty().Rebuilds.Contains("*");
                         return;
                     }
 
                     if (childChangedToo)
                     {
                         // 子の列も同じ型へ変えれば食い違わないので、作り直しを残して警告しない
-                        x.Warnings.Absent("ForeignKeyColumnTypeMismatch*")
+                        x.Refused.Empty()
                             .Sections.Count("AddForeignKey: *", 1)
                             .Items.Contains(
                                 "AddForeignKey > * fk=FK_orders_customer sel=* del=Cascade *"
@@ -981,47 +1053,57 @@ internal static partial class SyncPlanExpectationRows
                         return;
                     }
 
-                    x.Warnings.Count("ForeignKeyColumnTypeMismatch*", 1)
-                        .Warnings.Single("ForeignKeyColumnTypeMismatch(orders): FK_orders_customer")
-                        .Items.Contains("AlterColumn > AlterColumn customer.id *")
-                        .Items.Absent("* fk=FK_orders_customer *");
+                    x.Items.Contains(
+                        "AlterColumn > AlterColumn customer.id *",
+                        "AddForeignKey > * fk=FK_orders_customer sel=* del=Cascade *"
+                    );
 
                     // 両端を同じ型へ変える FK_invoice_customer は、どの方言でも外して付け直す（列の変更で外し直す方言は
                     // 列の変更のため、外し直さない方言は片側だけ変えた途中の状態＝整数と小数が宣言で並べられないため。
                     // 宣言は保守側（外し直し）＝DB が受け入れる組でも付け直す）。食い違う外部キーがほかの外部キーの外し直しを止めることは無い
-                    x.Sections.Contains(
-                        "DropForeignKey: DropForeignKey invoice fk=FK_invoice_customer",
-                        "AddForeignKey: AddForeignKey invoice.customer_id fk=FK_invoice_customer"
-                    );
+                    const string dropped =
+                        "DropForeignKey: DropForeignKey invoice fk=FK_invoice_customer";
+                    const string changed =
+                        "AlterColumn: AlterColumn customer.id; AlterColumn invoice.customer_id";
+                    const string rebuilt = "AddForeignKey orders.customer_id fk=FK_orders_customer";
+                    const string readded =
+                        "AddForeignKey invoice.customer_id fk=FK_invoice_customer";
 
-                    // DDL が暗黙コミットされる方言のうち列の変更で外部キーを外し直す MySQL では、食い違う外部キーに阻まれて必ず
-                    // 断られる列の変更を計画の先頭へ移し、何も変えずに失敗させる（外部キーを外す文より前）。外し直さない Oracle は
-                    // 外部キーを張ったまま NUMBER どうしの変更を受ける（整数の子と小数の親＝2026-11-29 の実測）ので前寄せしない
-                    // （4PE2）。トランザクションの方言は並びを変えない
-                    if (
-                        !capabilities.TransactionalDdl
-                        && !capabilities.AlterColumnRequiresForeignKeyRebuild
-                    )
-                    {
-                        x.Sections.Exact(
-                            "DropForeignKey: DropForeignKey invoice fk=FK_invoice_customer",
-                            "AlterColumn: AlterColumn customer.id; AlterColumn invoice.customer_id",
-                            "AddForeignKey: AddForeignKey invoice.customer_id fk=FK_invoice_customer"
-                        );
-                    }
-                    else if (!capabilities.TransactionalDdl)
-                    {
-                        x.Sections.Exact(
-                            "AlterColumn: AlterColumn customer.id",
-                            "DropForeignKey: DropForeignKey invoice fk=FK_invoice_customer",
-                            "AlterColumn: AlterColumn invoice.customer_id",
-                            "AddForeignKey: AddForeignKey invoice.customer_id fk=FK_invoice_customer"
-                        );
-                    }
-                    else
-                    {
-                        x.Sections.Count("AlterColumn: *", 1);
-                    }
+                    // DDL が暗黙コミットされる方言のうち、作り直しを断る MySQL は、古い外部キーを残し、同じ名前の追加を計画の先頭へ移して、
+                    // 何も変えずに失敗させる（ほかの外部キーを外す文より前）。作り直しを受ける Oracle は、付け直す外部キーを作り直しより先に
+                    // 付ける。トランザクションの方言は並びを変えない
+                    x.Sections.Exact(
+                        dialect switch
+                        {
+                            DialectNames.MySql =>
+                            [
+                                $"AddForeignKey: {rebuilt}",
+                                dropped,
+                                changed,
+                                $"AddForeignKey: {readded}",
+                            ],
+                            DialectNames.Oracle =>
+                            [
+                                $"{dropped}; DropForeignKey orders fk=FK_orders_customer",
+                                changed,
+                                $"AddForeignKey: {readded}; {rebuilt}",
+                            ],
+                            DialectNames.SqlServer =>
+                            [
+                                $"{dropped}; DropForeignKey orders fk=FK_orders_customer",
+                                "AlterPrimaryKey/Drop: AlterPrimaryKey customer",
+                                changed,
+                                "AlterPrimaryKey/Add: AlterPrimaryKey customer",
+                                $"AddForeignKey: {rebuilt}; {readded}",
+                            ],
+                            _ => new[]
+                            {
+                                $"{dropped}; DropForeignKey orders fk=FK_orders_customer",
+                                changed,
+                                $"AddForeignKey: {rebuilt}; {readded}",
+                            },
+                        }
+                    );
                 }
             );
         }

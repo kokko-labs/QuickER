@@ -84,6 +84,13 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings { get; init; } = [];
 
+    /// <summary>取り込んだ仮想の生成列（図には保存しない・MySQL だけが埋める）</summary>
+    /// <remarks>
+    /// 図は生成列が仮想か永続かを持たない。同期の計画が、新しい主キーへ入れる生成列を DB が断るか（MySQL は仮想だけを断る）を判定するための
+    /// 材料として、ここにだけ持つ（<see cref="ComputedColumnInPrimaryKey.RefusedWhenVirtual"/>）。ほかの方言は種別で答えが割れないので空。
+    /// </remarks>
+    public IReadOnlyList<SchemaVirtualGeneratedColumn> VirtualGeneratedColumns { get; init; } = [];
+
     /// <summary>DB のビューとトリガー（図には入れない）が同期後の表の形でも読める・発火できるかを試す入口（図の外の情報）</summary>
     /// <remarks>
     /// 現状は SQLite だけが、ビューかトリガーがあるときに埋める（取込で読んだ表・索引・ビュー・トリガーの原文を持つ）。ほかの方言と、ビューも

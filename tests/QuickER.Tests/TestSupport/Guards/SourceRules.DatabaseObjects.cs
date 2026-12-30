@@ -110,6 +110,18 @@ internal static partial class SourceRules
                     "外部キーを張ったまま列を伸ばせるか"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/Assessment/RefusedChanges.cs",
+                    "UnmodeledConstraintNames",
+                    1,
+                    "必ず断られる変更：DB にある制約の名前との重なり"
+                ),
+                new(
+                    "src/QuickER.Provider/Sync/State/PlanFacts.cs",
+                    "VirtualGeneratedColumns",
+                    1,
+                    "主キーへ入れられない生成列（MySQL の仮想の生成列）"
+                ),
+                new(
                     "src/QuickER.Provider/Sync/Selection/PlanSelection.cs",
                     "ImportWarnings",
                     1,
@@ -164,7 +176,7 @@ internal static partial class SourceRules
                     "検査できない親のキーへの外部キー"
                 ),
                 new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithHeldConstraintNames.cs",
+                    "src/QuickER.Provider/Sync/Selection/ConstraintNameHolders.cs",
                     "UnmodeledConstraintNames",
                     1,
                     "DB にある制約の名前との重なり"

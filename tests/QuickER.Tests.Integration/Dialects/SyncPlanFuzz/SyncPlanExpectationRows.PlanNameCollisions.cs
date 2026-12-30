@@ -12,11 +12,11 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 計画の段と実 DB の段の期待の行（同期後も残る DB の制約と、方言の名前の範囲で同じ名前・Oracle では同じ定義になる制約の追加を、
-/// その削除を前提にする項目として外して名指しする）
+/// 初めから選ばず、選べば計画に残したまま、必ず断られる変更として名指しする）
 /// </summary>
 /// <remarks>
 /// 差分の既定の選び方は、制約の追加を選び、削除を選ばない。DB に残る制約と名前か定義が重なる追加は、SQL Server（2714）・MySQL（1826）・
-/// PostgreSQL（42P07）・Oracle（ORA-02264・ORA-02275）が断る。計画はその追加を外して名指しし、削除も選べば両方を流す。
+/// PostgreSQL（42P07）・Oracle（ORA-02264・ORA-02275）が断る。その追加は初めから選ばず、選べば必ず断られると名指しし、削除も選べば両方が流れる。
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
 {
@@ -30,7 +30,7 @@ internal static partial class SyncPlanExpectationRows
                 NameCollisionScenarios.ForeignKeyMovedTarget,
                 [DialectNames.SqlServer, DialectNames.MySql, DialectNames.Oracle],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(c2b): fk_mv (c2a.fk_mv)"
+                "NameHeld fk_mv (c2a.fk_mv)"
             ),
             .. NameCollisionRows(
                 "uq-moved-to-other-table",
@@ -39,7 +39,7 @@ internal static partial class SyncPlanExpectationRows
                 NameCollisionScenarios.UniqueMovedTarget,
                 [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(t3b): uq_mv (t3a.uq_mv)"
+                "NameHeld uq_mv (t3a.uq_mv)"
             ),
             .. NameCollisionRows(
                 "fk-renamed-same-definition",
@@ -48,21 +48,16 @@ internal static partial class SyncPlanExpectationRows
                 NameCollisionScenarios.ForeignKeyRenamedTarget,
                 [DialectNames.Oracle],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(c1): fk_new (c1.fk_old)"
+                "SameForeignKeyExists fk_new (c1.fk_old)"
             ),
             .. NameCollisionRows(
                 "fk-named-like-unique-of-same-table",
-                "一意制約を外して、同じ表に同じ名前の外部キーを足す（種類をまたぐ名前の範囲。MySQL は外部キーの列の一意制約の索引を使うので実際には通るが、索引の有無を判定できないので外す）",
+                "一意制約を外して、同じ表に同じ名前の外部キーを足す（種類をまたぐ名前の範囲。MySQL は外部キーの列を先頭に持つ一意制約の索引を使うので通り、何も知らせない）",
                 NameCollisionScenarios.UniqueThenForeignKeyLive,
                 NameCollisionScenarios.UniqueThenForeignKeyTarget,
-                [
-                    DialectNames.SqlServer,
-                    DialectNames.PostgreSql,
-                    DialectNames.MySql,
-                    DialectNames.Oracle,
-                ],
+                KeyNameSchemaScopedDialects,
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(c4): uq_x (c4.uq_x)"
+                "NameHeld uq_x (c4.uq_x)"
             ),
             .. NameCollisionRows(
                 "fk-named-like-unique-of-other-table",
@@ -71,25 +66,25 @@ internal static partial class SyncPlanExpectationRows
                 NameCollisionScenarios.UniqueThenOtherForeignKeyTarget,
                 [DialectNames.SqlServer, DialectNames.Oracle],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(c5): uq_y (t5.uq_y)"
+                "NameHeld uq_y (t5.uq_y)"
             ),
             .. NameCollisionRows(
                 "new-table-keeps-unique-name-of-old-table",
-                "表の名前を変え、新しい表が古い表の一意制約の名前を引き継ぐ（表の追加を外す）",
+                "表の名前を変え、新しい表が古い表の一意制約の名前を引き継ぐ（表の追加が断られる）",
                 NameCollisionScenarios.RenamedTableLive,
                 NameCollisionScenarios.RenamedTableTarget,
                 [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
                 "AddTable *",
-                "SelectedItemRequiresUnselectedItem(new_t): uq_keep (old_t.uq_keep)"
+                "NameHeld uq_keep (old_t.uq_keep)"
             ),
             .. NameCollisionRows(
                 "new-table-unique-named-like-live-fk",
-                "新しい表の一意制約が、残る外部キーと同じ名前（表の追加を外す・種類をまたぐ名前の範囲がスキーマの方言だけ）",
+                "新しい表の一意制約が、残る外部キーと同じ名前（表の追加が断られる・種類をまたぐ名前の範囲がスキーマの方言だけ）",
                 NameCollisionScenarios.NewTableUniqueLikeForeignKeyLive,
                 NameCollisionScenarios.NewTableUniqueLikeForeignKeyTarget,
                 [DialectNames.SqlServer, DialectNames.Oracle],
                 "AddTable *",
-                "SelectedItemRequiresUnselectedItem(nt): fk_same (c6.fk_same)"
+                "NameHeld fk_same (c6.fk_same)"
             ),
             .. OtherSchemaNameCollisionRows(),
             .. ExcludedLastColumnOtherSchemaRows(),
@@ -98,7 +93,7 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>
     /// 除外の周の中で外れる項目（列が残らない表の列の削除）と、別のスキーマの同じ名前の制約の重なりを組む網の行（区切り EL の除外の周 ×
     /// 4PB2 のスキーマの門）。列の削除を外すとその列の一意制約が残るが、同じ名前の一意制約を足す表が別のスキーマならどの方言も重ならない。
-    /// 対照は同じスキーマの中の 2 つの表で、一意制約の名前がスキーマの中で一意な方言は追加も外して名指しする
+    /// 対照は同じスキーマの中の 2 つの表で、一意制約の名前がスキーマの中で一意な方言は、追加が必ず断られると名指しする
     /// </summary>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
@@ -141,19 +136,18 @@ internal static partial class SyncPlanExpectationRows
                             dialect,
                             x =>
                             {
-                                x.Warnings.Single($"TableLeftWithoutColumns({droppedTable}): u");
+                                x.Warnings.Single($"TableLeftWithoutColumns({droppedTable}): u")
+                                    .Excluded.Exact("DropColumn *");
 
                                 if (colliding.Contains(dialect))
                                 {
-                                    x.Excluded.Count("*", 2)
-                                        .Warnings.Single(
-                                            $"SelectedItemRequiresUnselectedItem({addTable}): uq_left ({droppedTable}.uq_left)"
-                                        );
+                                    x.Refused.Exact(
+                                        $"AddUniqueConstraint {addTable}*: NameHeld uq_left ({droppedTable}.uq_left)"
+                                    );
                                     return;
                                 }
 
-                                x.Excluded.Count("*", 1)
-                                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                                x.Refused.Empty();
                             }
                         );
                     }
@@ -162,7 +156,7 @@ internal static partial class SyncPlanExpectationRows
 
         yield return Build(
             "plan-name-collision-unique-with-excluded-last-column-drop-in-other-schema-same-table-name",
-            "名前の重なり: スキーマ sa の表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の一意制約を別のスキーマ sb の同じ名前の表へ足す。外した列の削除の一意制約は残るが、スキーマが違うのでどの方言も追加を外さない",
+            "名前の重なり: スキーマ sa の表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の一意制約を別のスキーマ sb の同じ名前の表へ足す。外した列の削除の一意制約は残るが、スキーマが違うのでどの方言も受ける",
             "sa.t9",
             "sb.t9",
             []
@@ -170,7 +164,7 @@ internal static partial class SyncPlanExpectationRows
 
         yield return Build(
             "plan-name-collision-unique-with-excluded-last-column-drop-within-other-schema",
-            "名前の重なり: スキーマ sb の表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の一意制約を同じスキーマの別の表へ足す。一意制約の名前がスキーマの中で一意な方言は追加も外して名指しする",
+            "名前の重なり: スキーマ sb の表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の一意制約を同じスキーマの別の表へ足す。一意制約の名前がスキーマの中で一意な方言は、追加が必ず断られると名指しする",
             "sb.t9a",
             "sb.t9b",
             [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle]
@@ -182,7 +176,7 @@ internal static partial class SyncPlanExpectationRows
     /// </summary>
     /// <remarks>
     /// 修飾の無い表名は、SQL Server では dbo、PostgreSQL では public のスキーマの表とみなす。Oracle・MySQL は既定のスキーマの名前が図から
-    /// 分からないので、修飾の無い名前と修飾した名前は同じスキーマとみなして保守側（除外）に外す。修飾の違う 2 つ（sa と sb）はどの方言も外さない。
+    /// 分からないので、修飾の無い名前と修飾した名前は同じスキーマとみなして重なると答える。修飾の違う 2 つ（sa と sb）はどの方言も重ならない。
     /// 方言ごとの名前の範囲は <see cref="SyncDialectCapabilities.ConstraintNameScope"/>（MySQL の一意制約と PostgreSQL の外部キーは表の中の範囲、
     /// SQLite は範囲なし）。実 DB の段は SQL Server だけ（ほかの方言の取込は既定のスキーマだけを読む）＝実 DB の行
     /// <c>realdb-name-collision-*-in-other-schema-sqlserver</c>。
@@ -198,17 +192,17 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "sa.t3a"),
                 [],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (sa.t3a.uq_os)",
+                "NameHeld uq_os (sa.t3a.uq_os)",
                 OtherSchemaTag
             ),
             .. NameCollisionRows(
                 "uq-moved-from-unqualified-to-other-schema",
-                "修飾の無い表の一意制約を同じ名前のまま別のスキーマの表へ移す（Oracle は既定のスキーマが分からないので外す）",
+                "修飾の無い表の一意制約を同じ名前のまま別のスキーマの表へ移す（Oracle は既定のスキーマが分からないので重なるとみなす）",
                 (s, d) => NameCollisionScenarios.OtherSchemaUniqueLive(s, d, "t3a"),
                 (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "t3a"),
                 [DialectNames.Oracle],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (t3a.uq_os)",
+                "NameHeld uq_os (t3a.uq_os)",
                 OtherSchemaTag
             ),
             .. NameCollisionRows(
@@ -218,7 +212,7 @@ internal static partial class SyncPlanExpectationRows
                 NameCollisionScenarios.DefaultSchemaUniqueTarget,
                 [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(t3b): uq_os (*.t3a.uq_os)",
+                "NameHeld uq_os (*.t3a.uq_os)",
                 OtherSchemaControlTag("uq-moved-to-other-schema")
             ),
             .. NameCollisionRows(
@@ -228,7 +222,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "sb.t3a"),
                 [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (sb.t3a.uq_os)",
+                "NameHeld uq_os (sb.t3a.uq_os)",
                 OtherSchemaControlTag("uq-moved-to-other-schema")
             ),
             .. NameCollisionRows(
@@ -238,7 +232,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.OtherSchemaUniqueTarget(s, d, "SB.t3a"),
                 [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(sb.t3b): uq_os (SB.t3a.uq_os)",
+                "NameHeld uq_os (SB.t3a.uq_os)",
                 OtherSchemaControlTag("uq-moved-to-other-schema")
             ),
             .. NameCollisionRows(
@@ -248,7 +242,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.DottedUniqueTarget(s, d, "sa.t3.a"),
                 [],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(sb.t3.b): uq.os (sa.t3.a.uq.os)",
+                "NameHeld uq.os (sa.t3.a.uq.os)",
                 OtherSchemaTag
             ),
             .. NameCollisionRows(
@@ -258,7 +252,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.DottedUniqueTarget(s, d, "sb.u3.a"),
                 [DialectNames.SqlServer, DialectNames.PostgreSql, DialectNames.Oracle],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(sb.t3.b): uq.os (sb.u3.a.uq.os)",
+                "NameHeld uq.os (sb.u3.a.uq.os)",
                 OtherSchemaControlTag("uq-dotted-name-moved-to-other-schema")
             ),
             .. NameCollisionRows(
@@ -268,7 +262,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.OtherSchemaForeignKeyTarget(s, d, "sa"),
                 [],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(sb.c2b): fk_os (sa.c2a.fk_os)",
+                "NameHeld fk_os (sa.c2a.fk_os)",
                 OtherSchemaTag
             ),
             .. NameCollisionRows(
@@ -278,7 +272,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, d) => NameCollisionScenarios.OtherSchemaForeignKeyTarget(s, d, null),
                 [DialectNames.MySql, DialectNames.Oracle],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(sb.c2b): fk_os (c2a.fk_os)",
+                "NameHeld fk_os (c2a.fk_os)",
                 OtherSchemaTag
             ),
             .. NameCollisionRows(
@@ -288,7 +282,7 @@ internal static partial class SyncPlanExpectationRows
                 NameCollisionScenarios.OtherSchemaRenamedTableTarget,
                 [],
                 "AddTable *",
-                "SelectedItemRequiresUnselectedItem(sb.new_t): uq_keep (sa.old_t.uq_keep)",
+                "NameHeld uq_keep (sa.old_t.uq_keep)",
                 OtherSchemaTag
             ),
             OtherSchemaRebuildRow(
@@ -314,8 +308,8 @@ internal static partial class SyncPlanExpectationRows
     /// 選べる項目を全部選ぶ
     /// </summary>
     /// <remarks>
-    /// 製品の名前の重なりの除外は、外部キー・一意制約の追加と同じく作り直し（<see cref="SchemaDiffKind.AlterForeignKey"/>・
-    /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/>）も残る制約の名前と比べる。修飾の違う 2 つ（sa と sb）はどの方言も外さず、作り直しは
+    /// 製品の名前の重なりの判定は、外部キー・一意制約の追加と同じく作り直し（<see cref="SchemaDiffKind.AlterForeignKey"/>・
+    /// <see cref="SchemaDiffKind.AlterUniqueConstraint"/>）も残る制約の名前と比べる。修飾の違う 2 つ（sa と sb）はどの方言も重ならず、作り直しは
     /// 計画に残る（逐次 DDL の方言は付け直しの文が出る。SQLite は再構築へ畳む）。実 DB の段は SQL Server の行
     /// <c>realdb-name-collision-*-rebuild-*-in-other-schema-sqlserver</c>。
     /// </remarks>
@@ -329,7 +323,7 @@ internal static partial class SyncPlanExpectationRows
     ) =>
         Row(
                 $"plan-name-collision-{shape}-selected-rebuild-is-kept",
-                $"名前の重なり: {description}。作り直しを選べば、どの方言でも作り直しを外さない",
+                $"名前の重なり: {description}。作り直しを選べば、どの方言でも流れる",
                 AllDialects
             )
             .LiveWith(w => live(w.Live, w.Capability))
@@ -337,9 +331,7 @@ internal static partial class SyncPlanExpectationRows
             .Select(X.SelectSelectable)
             .Expect(e =>
             {
-                e.Diff.Single(alterItem)
-                    .Excluded.Empty()
-                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                e.Diff.Single(alterItem).Excluded.Empty().Refused.Empty();
 
                 foreach (var dialect in AllDialects.Where(d => d != DialectNames.Sqlite))
                 {
@@ -351,32 +343,107 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>別のスキーマの名前の重なりの行の札（4PB2・全方言で流す）</summary>
     private static RowTag OtherSchemaTag => RowTag.Ledger("m4-pb2");
 
-    /// <summary>別のスキーマの名前の重なりの対照の札（同じスキーマの中の重なりは今も外す）</summary>
+    /// <summary>別のスキーマの名前の重なりの対照の札（同じスキーマの中の重なりは断られると名指しする）</summary>
     private static RowTag OtherSchemaControlTag(string shape) =>
         RowTag.Control(
-            $"plan-name-collision-{shape}-default-selection-excludes-where-it-collides",
-            "同じスキーマ（既定のスキーマを修飾した名前を含む）の中の名前の重なりは外し続ける（スキーマで範囲を絞る直しが外しすぎないことを照らす）"
+            $"plan-name-collision-{shape}-additions-selected-refused-where-it-collides",
+            "同じスキーマ（既定のスキーマを修飾した名前を含む）の中の名前の重なりは断られると名指しする（スキーマで範囲を絞る直しが見逃さないことを照らす）"
         );
 
-    /// <summary>形 1 つの網の 2 行（既定の選び方・全部を選ぶ）</summary>
+    /// <summary>
+    /// DB が必ず断る項目の期待。計画は外さずに、断られる理由・作る制約の名前・相手を名指しする。追加なら、同じ理由で初めから選ばれていない
+    /// </summary>
+    /// <param name="expect">期待</param>
+    /// <param name="item">断られる項目</param>
+    /// <param name="refused">断られる理由（<c>理由 作る制約の名前 (相手の表.相手の名前)</c>）</param>
+    /// <param name="heldInDatabase">相手が DB にあるか（図の中の 2 つの追加どうしなら偽）</param>
+    /// <param name="hold">初めから選ばない理由（省けば断られる理由と同じ）</param>
+    /// <remarks>
+    /// 作り直しと主キーの変更は初めから選ばれないので理由を持たない。図の中の 2 つの追加どうしの重なりも、図を直すほかに通す道が無いので
+    /// 理由を持たず、初めから選ばれたままになる。
+    /// </remarks>
+    private static void ExpectRefused(
+        ExpectationBuilder expect,
+        string item,
+        string refused,
+        bool heldInDatabase = true,
+        string? hold = null
+    )
+    {
+        expect.Excluded.Empty().Refused.Contains($"{item}: {refused}");
+
+        if (heldInDatabase && item.StartsWith("Add", StringComparison.Ordinal))
+        {
+            expect.Holds.Contains($"{item}: {hold ?? refused} waits=[*]");
+            return;
+        }
+
+        expect.Holds.Empty();
+    }
+
+    /// <summary>実 DB の段：必ず断られる変更のある同期の期待（断られて止まり、暗黙にコミットする方言でも DB が変わらない）</summary>
+    private static void ExpectStoppedUnchanged(ExpectationBuilder expect) =>
+        expect.Outcome.Exact("failed: *").Unchanged();
+
+    /// <summary>実 DB の段：名前が重なる方言は断られて DB が変わらず、ほかの方言は成功する</summary>
+    /// <param name="expect">期待</param>
+    /// <param name="colliding">名前が重なる方言</param>
+    /// <param name="committed">成功する方言の、同期の後の期待</param>
+    /// <param name="dialects">行が流す方言（省略は 5 方言）</param>
+    private static void ExpectOutcomeByCollision(
+        ExpectationBuilder expect,
+        string[] colliding,
+        Action<ExpectationBuilder> committed,
+        IReadOnlyList<string>? dialects = null
+    )
+    {
+        foreach (var dialect in dialects ?? AllDialects)
+        {
+            expect.For(
+                dialect,
+                x =>
+                {
+                    if (colliding.Contains(dialect))
+                    {
+                        ExpectStoppedUnchanged(x);
+                        return;
+                    }
+
+                    x.Outcome.Exact("committed");
+                    committed(x);
+                }
+            );
+        }
+    }
+
+    /// <summary>形 1 つの網の 2 行（初めから選ばなかった追加も選ぶ・全部を選ぶ）</summary>
+    /// <param name="shape">形の名前（行の Id に入る）</param>
+    /// <param name="description">形の説明</param>
+    /// <param name="live">DB 側の図の作り方</param>
+    /// <param name="target">目標の図の作り方</param>
+    /// <param name="colliding">名前が重なる方言</param>
+    /// <param name="refusedItem">重なる方言で DB が断る項目</param>
+    /// <param name="refused">重なる方言の断られる理由（<see cref="ExpectRefused"/>）</param>
+    /// <param name="tag">行の札（<c>null</c> なら、断られる側の行は <see cref="RefusedSelectionTag"/>・ほかは減るだけの写しに在る）</param>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> NameCollisionRows(
         string shape,
         string description,
         Action<ExpectationSchema, string> live,
         Action<ExpectationSchema, string> target,
         string[] colliding,
-        string excludedItem,
-        string warning,
+        string refusedItem,
+        string refused,
         RowTag? tag = null
     )
     {
         var defaultRow = Row(
-                $"plan-name-collision-{shape}-default-selection-excludes-where-it-collides",
-                $"名前の重なり: {description}。既定の選び方では、重なる方言で追加を外して名指しする",
+                $"plan-name-collision-{shape}-additions-selected-refused-where-it-collides",
+                $"名前の重なり: {description}。重なる方言は追加を初めから選ばず、選べば必ず断られると名指しする",
                 AllDialects
             )
             .LiveWith(w => live(w.Live, w.Capability))
             .TargetWith(w => target(w.Target, w.Capability))
+            .Select(X.SelectHeldAdditions)
             .Expect(e =>
             {
                 foreach (var dialect in AllDialects)
@@ -387,12 +454,14 @@ internal static partial class SyncPlanExpectationRows
                         {
                             if (colliding.Contains(dialect))
                             {
-                                x.Excluded.Exact(excludedItem).Warnings.Single(warning);
+                                ExpectRefused(x, refusedItem, refused);
                                 return;
                             }
 
-                            x.Excluded.Empty()
-                                .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            x.Holds.Empty()
+                                .Excluded.Empty()
+                                .Refused.Empty()
+                                .Warnings.Absent("ForeignKeySharesUniqueConstraintName*");
                         }
                     );
                 }
@@ -400,15 +469,15 @@ internal static partial class SyncPlanExpectationRows
 
         var allSelectedRow = Row(
                 $"plan-name-collision-{shape}-all-selected-applies-both",
-                $"名前の重なり: {description}。削除も選べば、どの方言でも追加を外さない",
+                $"名前の重なり: {description}。削除も選べば、どの方言でも両方が流れる",
                 AllDialects
             )
             .LiveWith(w => live(w.Live, w.Capability))
             .TargetWith(w => target(w.Target, w.Capability))
             .Select(X.SelectSelectable)
-            .Expect(e => e.Excluded.Empty().Warnings.Absent("SelectedItemRequiresUnselectedItem*"));
+            .Expect(e => e.Excluded.Empty().Refused.Empty());
 
-        yield return tag is null ? defaultRow : defaultRow.Tagged(tag);
+        yield return defaultRow.Tagged(tag ?? RefusedSelectionTag);
         yield return tag is null ? allSelectedRow : allSelectedRow.Tagged(tag);
     }
 
@@ -416,7 +485,7 @@ internal static partial class SyncPlanExpectationRows
     private const string OtherSchemaWitnessMySqlDatabase = "quicker_other_scope";
 
     /// <summary>
-    /// 静的な規則 R4・W3 の名前の範囲を「スキーマの中だけ」に緩めた根拠の証人（PostgreSQL・MySQL・Oracle）。DB の別のスキーマに一意制約
+    /// 静的な規則 R4 の名前の範囲を「スキーマの中だけ」に緩めた根拠の証人（PostgreSQL・MySQL・Oracle）。DB の別のスキーマに一意制約
     /// uq_os と外部キー fk_os を置き、同期が接続先のスキーマへ同じ名前の一意制約と外部キーを足して、DB が受けてコミットする
     /// </summary>
     /// <remarks>
@@ -435,7 +504,7 @@ internal static partial class SyncPlanExpectationRows
 
         return Row(
                 "realdb-name-collision-same-names-in-other-schema-are-accepted",
-                "[Integration] 同期: 別のスキーマに一意制約 uq_os と外部キー fk_os がある DB へ、同じ名前の一意制約と外部キーを足す同期を流すと、DB が受けてコミットする（R4・W3 の名前の範囲はスキーマの中だけ）",
+                "[Integration] 同期: 別のスキーマに一意制約 uq_os と外部キー fk_os がある DB へ、同じ名前の一意制約と外部キーを足す同期を流すと、DB が受けてコミットする（R4 の名前の範囲はスキーマの中だけ）",
                 dialects
             )
             .LiveWith(w =>
@@ -559,8 +628,8 @@ internal static partial class SyncPlanExpectationRows
             .Tagged(
                 RowTag
                     .Control(
-                        "plan-name-collision-uq-moved-to-other-schema-default-selection-excludes-where-it-collides",
-                        "DB が別のスキーマに同じ名前の一意制約・外部キーを持てる事実を照らす（静的な規則 R4・W3 の名前の範囲をスキーマの中だけにした根拠）"
+                        "plan-name-collision-uq-moved-to-other-schema-additions-selected-refused-where-it-collides",
+                        "DB が別のスキーマに同じ名前の一意制約・外部キーを持てる事実を照らす（静的な規則 R4 の名前の範囲をスキーマの中だけにした根拠）"
                     )
                     .Except(
                         DialectNames.SqlServer,
@@ -582,7 +651,7 @@ internal static partial class SyncPlanExpectationRows
             OtherSchemaSameNamesWitnessRow(),
             Row(
                     "realdb-name-collision-new-table-keeps-unique-name-of-old-table-default-selection",
-                    "[Integration] 同期: 表の名前を変え、新しい表が古い表の一意制約の名前を引き継ぐ図を既定の選び方で流すと、名前がスキーマで一意な方言では表の追加を外して名指しし、成功する",
+                    "[Integration] 同期: 表の名前を変え、新しい表が古い表の一意制約の名前を引き継ぐ図を既定の選び方で流すと、名前がスキーマで一意な方言では表の追加を初めから選ばず、成功する",
                     AllDialects
                 )
                 .LiveWith(w => NameCollisionScenarios.RenamedTableLive(w.Live, w.Capability))
@@ -609,9 +678,7 @@ internal static partial class SyncPlanExpectationRows
                                             return;
                                         }
 
-                                        x.Warnings.Single(
-                                            "SelectedItemRequiresUnselectedItem(new_t): uq_keep (old_t.uq_keep)"
-                                        );
+                                        x.Warnings.Empty();
                                         x.After.Count("table *", 1);
                                         x.After.Single("table old_t");
                                     }
@@ -621,7 +688,7 @@ internal static partial class SyncPlanExpectationRows
                 ),
             Row(
                     "realdb-name-collision-new-table-unique-named-like-live-fk-default-selection",
-                    "[Integration] 同期: 新しい表の一意制約が残る外部キーと同じ名前の図を既定の選び方で流すと、制約名がスキーマで 1 つの範囲の方言では表の追加を外して名指しし、成功する",
+                    "[Integration] 同期: 新しい表の一意制約が残る外部キーと同じ名前の図を既定の選び方で流すと、制約名がスキーマで 1 つの範囲の方言では表の追加を初めから選ばず、成功する",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -655,9 +722,7 @@ internal static partial class SyncPlanExpectationRows
                                             dialect is DialectNames.SqlServer or DialectNames.Oracle
                                         )
                                         {
-                                            x.Warnings.Single(
-                                                "SelectedItemRequiresUnselectedItem(nt): fk_same (c6.fk_same)"
-                                            );
+                                            x.Warnings.Empty();
                                             x.After.Count("table *", 2);
                                             return;
                                         }
@@ -671,7 +736,7 @@ internal static partial class SyncPlanExpectationRows
                 ),
             Row(
                     "realdb-name-collision-fk-moved-to-other-child-default-selection",
-                    "[Integration] 同期: 外部キーを同じ名前のまま別の子の表へ移した図を既定の選び方で流すと、名前がスキーマで一意な方言では追加を外して名指しし、成功する",
+                    "[Integration] 同期: 外部キーを同じ名前のまま別の子の表へ移した図を既定の選び方で流すと、名前がスキーマで一意な方言では追加を初めから選ばず、成功する",
                     AllDialects
                 )
                 .LiveWith(w => NameCollisionScenarios.ForeignKeyMovedLive(w.Live, w.Capability))
@@ -713,9 +778,7 @@ internal static partial class SyncPlanExpectationRows
                                             return;
                                         }
 
-                                        x.Warnings.Single(
-                                            "SelectedItemRequiresUnselectedItem(c2b): fk_mv (c2a.fk_mv)"
-                                        );
+                                        x.Warnings.Empty();
                                         x.After.Count("fk *", 1);
                                         x.After.Single("fk c2a fk_mv *");
                                     }
@@ -725,7 +788,7 @@ internal static partial class SyncPlanExpectationRows
                 ),
             Row(
                     "realdb-name-collision-uq-moved-to-other-table-default-selection",
-                    "[Integration] 同期: 一意制約を同じ名前のまま別の表へ移した図を既定の選び方で流すと、名前がスキーマで一意な方言では追加を外して名指しし、成功する",
+                    "[Integration] 同期: 一意制約を同じ名前のまま別の表へ移した図を既定の選び方で流すと、名前がスキーマで一意な方言では追加を初めから選ばず、成功する",
                     AllDialects
                 )
                 .LiveWith(w => NameCollisionScenarios.UniqueMovedLive(w.Live, w.Capability))
@@ -760,9 +823,7 @@ internal static partial class SyncPlanExpectationRows
                                             return;
                                         }
 
-                                        x.Warnings.Single(
-                                            "SelectedItemRequiresUnselectedItem(t3b): uq_mv (t3a.uq_mv)"
-                                        );
+                                        x.Warnings.Empty();
                                         x.After.Count("uq *", 1);
                                         x.After.Single("uq t3a uq_mv (u)");
                                     }
@@ -772,7 +833,7 @@ internal static partial class SyncPlanExpectationRows
                 ),
             Row(
                     "realdb-name-collision-fk-renamed-same-definition-default-selection",
-                    "[Integration] 同期: 外部キーの名前だけを変えた図を既定の選び方で流すと、同じ定義の外部キーを 2 本持てない方言では追加を外して名指しし、成功する",
+                    "[Integration] 同期: 外部キーの名前だけを変えた図を既定の選び方で流すと、同じ定義の外部キーを 2 本持てない方言では追加を初めから選ばず、成功する",
                     AllDialects
                 )
                 .LiveWith(w => NameCollisionScenarios.ForeignKeyRenamedLive(w.Live, w.Capability))
@@ -802,9 +863,7 @@ internal static partial class SyncPlanExpectationRows
                                         switch (dialect)
                                         {
                                             case DialectNames.Oracle:
-                                                x.Warnings.Single(
-                                                    "SelectedItemRequiresUnselectedItem(c1): fk_new (c1.fk_old)"
-                                                );
+                                                x.Warnings.Empty();
                                                 x.After.Count("fk *", 1);
                                                 x.After.Single("fk c1 fk_old *");
                                                 return;
@@ -870,7 +929,7 @@ internal static partial class SyncPlanExpectationRows
         {
             yield return Row(
                     $"realdb-name-collision-{shape}-with-excluded-key-column-drop",
-                    $"[Integration] 同期: 主キーの列の削除（主キーの変更を選ばない＝外す）と、その列を参照する外部キーと同じ名前の{(onNewTable ? "新しい表の" : "")}一意制約の追加を選ぶと、名前が重なる方言では追加も外して名指しし、成功する",
+                    $"[Integration] 同期: 主キーの列の削除（主キーの変更を選ばない＝外す）と、その列を参照する外部キーと同じ名前の{(onNewTable ? "新しい表の" : "")}一意制約の追加を選ぶと、名前が重なる方言では追加が断られると知らせ、断られて DB は変わらない",
                     AllDialects
                 )
                 .LiveWith(w => NameCollisionScenarios.DroppedKeyColumnLive(w.Live, w.Capability))
@@ -891,19 +950,29 @@ internal static partial class SyncPlanExpectationRows
                             x =>
                             {
                                 x.Warnings.Single(
-                                    "SelectedItemRequiresUnselectedItem(p7): id (PRIMARY KEY)"
-                                );
+                                        "SelectedItemRequiresUnselectedItem(p7): id (PRIMARY KEY)"
+                                    )
+                                    .Excluded.Exact("DropColumn *");
 
-                                if (colliding.Contains(dialect))
+                                // MySQL は同じ表の外部キーと一意制約の重なりを、断られることがあると知らせる
+                                if (dialect == DialectNames.MySql && !onNewTable)
                                 {
-                                    x.Excluded.Count("*", 2)
+                                    x.Refused.Empty()
                                         .Warnings.Single(
-                                            $"SelectedItemRequiresUnselectedItem({subject}): fk_keep (c7.fk_keep)"
+                                            "ForeignKeySharesUniqueConstraintName(c7): fk_keep (fk_keep)"
                                         );
                                     return;
                                 }
 
-                                x.Excluded.Count("*", 1);
+                                if (colliding.Contains(dialect))
+                                {
+                                    x.Refused.Exact(
+                                        $"{kind} {subject}*: NameHeld fk_keep (c7.fk_keep)"
+                                    );
+                                    return;
+                                }
+
+                                x.Refused.Empty();
                             }
                         );
                     }
@@ -917,15 +986,13 @@ internal static partial class SyncPlanExpectationRows
                                 + X.Insert(d, "c7", ["id", "pid", "u"], "1, 1, 1")
                         )
                         .Expect(e =>
-                        {
-                            e.Outcome.Exact("committed");
-                            e.After.Count("fk c7 *", 1);
-                        })
+                            ExpectOutcomeByCollision(e, colliding, x => x.After.Count("fk c7 *", 1))
+                        )
                 );
         }
 
         // 列が残らない表として外す列の削除（依存の除外の周の後で外れる）で消えるはずだった一意制約と、同じ名前の一意制約の追加。
-        // 一意制約の名前がスキーマの中で一意な方言では、外した列の削除の一意制約が残るので、追加も外して名指しする
+        // 一意制約の名前がスキーマの中で一意な方言では、外した列の削除の一意制約が残るので、追加が必ず断られる
         string[] lastColumnColliding =
         [
             DialectNames.SqlServer,
@@ -935,7 +1002,7 @@ internal static partial class SyncPlanExpectationRows
 
         yield return Row(
                 "realdb-name-collision-unique-with-excluded-last-column-drop",
-                "[Integration] 同期: 表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の別の表の一意制約の追加を選ぶと、名前が重なる方言では追加も外して名指しし、成功する",
+                "[Integration] 同期: 表の最後の列の削除（列が残らないので外す）と、その列の一意制約と同じ名前の別の表の一意制約の追加を選ぶと、名前が重なる方言では追加が必ず断られると名指しし、断られて DB は変わらない",
                 AllDialects
             )
             .LiveWith(w => NameCollisionScenarios.DroppedLastColumnLive(w.Live, w.Capability))
@@ -955,18 +1022,18 @@ internal static partial class SyncPlanExpectationRows
                         dialect,
                         x =>
                         {
-                            x.Warnings.Single("TableLeftWithoutColumns(t9a): u");
+                            x.Warnings.Single("TableLeftWithoutColumns(t9a): u")
+                                .Excluded.Exact("DropColumn *");
 
                             if (lastColumnColliding.Contains(dialect))
                             {
-                                x.Excluded.Count("*", 2)
-                                    .Warnings.Single(
-                                        "SelectedItemRequiresUnselectedItem(t9b): uq_left (t9a.uq_left)"
-                                    );
+                                x.Refused.Exact(
+                                    "AddUniqueConstraint t9b*: NameHeld uq_left (t9a.uq_left)"
+                                );
                                 return;
                             }
 
-                            x.Excluded.Count("*", 1);
+                            x.Refused.Empty();
                         }
                     );
                 }
@@ -980,10 +1047,12 @@ internal static partial class SyncPlanExpectationRows
                             + X.Insert(d, "t9b", ["id", "w"], "1, 1")
                     )
                     .Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-                        e.After.Count("col t9a.*", 1);
-                    })
+                        ExpectOutcomeByCollision(
+                            e,
+                            lastColumnColliding,
+                            x => x.After.Count("col t9a.*", 1)
+                        )
+                    )
             );
 
         // 同じ表の一意制約と同じ名前の外部キーの追加（MySQL は外部キーの列に索引が無ければ、外部キーと同じ名前の索引を作る）
@@ -997,7 +1066,7 @@ internal static partial class SyncPlanExpectationRows
 
         yield return Row(
                 "realdb-name-collision-fk-named-like-unique-on-other-column-of-same-table-default-selection",
-                "[Integration] 同期: 同じ表の別の列の一意制約と同じ名前の外部キーを足す図を既定の選び方で流すと、名前が重なる方言（MySQL は外部キーの索引が名前を取る）では外部キーの追加を外して名指しし、成功する",
+                "[Integration] 同期: 同じ表の別の列の一意制約と同じ名前の外部キーを足す図を既定の選び方で流すと、名前が重なる方言（MySQL は外部キーの索引が名前を取る）では外部キーの追加を初めから選ばず、成功する",
                 AllDialects
             )
             .LiveWith(w => NameCollisionScenarios.SameTableUniqueLive(w.Live, w.Capability))
@@ -1012,14 +1081,14 @@ internal static partial class SyncPlanExpectationRows
                         {
                             if (sameTableColliding.Contains(dialect))
                             {
-                                x.Excluded.Exact("AddForeignKey *")
-                                    .Warnings.Single(
-                                        "SelectedItemRequiresUnselectedItem(c8): fk_rev (c8.fk_rev)"
-                                    );
+                                x.Holds.Exact(
+                                        "AddForeignKey *: NameHeld fk_rev (c8.fk_rev) waits=[*]"
+                                    )
+                                    .Excluded.Empty();
                                 return;
                             }
 
-                            x.Excluded.Empty();
+                            x.Holds.Empty().Excluded.Empty();
                         }
                     );
                 }

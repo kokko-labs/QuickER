@@ -680,6 +680,10 @@ internal static partial class SyncPlanExpectationRows
                     r.ExpectsUnwarnedFailure(
                             "モデルの外の物：計算列 calc の式が x を参照するので、x の型の変更を DB が断る（図は式の依存を持たない）"
                         )
+                        .PlanDiffersFromNet(
+                            "網の図は計算列を持たない（実 DB の段の Setup で足す）",
+                            DialectNames.Oracle
+                        )
                         .Expect(e =>
                         {
                             foreach (var dialect in AllDialects)
@@ -733,12 +737,12 @@ internal static partial class SyncPlanExpectationRows
     /// <remarks>
     /// <para>
     /// 主キーの並べ替え（fd_q）で外部キー fk_fd_r をそのまま付け直し（段 0）、fk_fd_ca の ON DELETE を NOT NULL の子の列への SET NULL へ
-    /// （段 1。定義で断られる形がある＝作れない方言は外して名指しし、作れる方言は警告する）、fk_fd_cu の ON UPDATE を CASCADE へ（段 1。ON UPDATE を
+    /// （段 1。定義で断られる形がある＝作れない方言は断られると名指しし、作れる方言は警告する）、fk_fd_cu の ON UPDATE を CASCADE へ（段 1。ON UPDATE を
     /// 持たない Oracle は畳むので差分が無い）、fk_fd_cb の親を行 0 の fd_p2 へ移す（段 2。fd_c.b の値が fd_p2 に無いので DB が断る）。
     /// </para>
     /// <para>
-    /// 暗黙コミットの方言（MySQL・Oracle）は、段 2 の付ける文が断られて fk_fd_cb だけが外れたまま残り、前に並べた段 0・段 1 の付け直しは済む
-    /// （実 DB の表明 1b は名指しした fk_fd_cb の消失だけを受ける）。トランザクションの方言は巻き戻る。並びは静的な規則の D9 の並び（3 段）も網で照らす。
+    /// Oracle は、段 2 の付ける文が断られて fk_fd_cb だけが外れたまま残り、前に並べた段 0・段 1 の付け直しは済む（実 DB の表明 1b は名指しした
+    /// fk_fd_cb の消失だけを受ける）。MySQL は fk_fd_ca の古い側を残し、必ず断られる追加を先頭へ移すので、何も変わらない。トランザクションの方言は巻き戻る。並びは静的な規則の D9 の並び（3 段）も網で照らす。
     /// </para>
     /// </remarks>
     private static ScenarioRow<SyncPlanExpectationInput> ForeignKeyAddTiersRow() =>
@@ -755,13 +759,16 @@ internal static partial class SyncPlanExpectationRows
                         DialectNames.MySql,
                         x =>
                             x.Sections.Contains(
+                                    "AddForeignKey: AddForeignKey fd_c.a fk=fk_fd_ca",
                                     "AddForeignKey: AddForeignKey fd_r.* fk=fk_fd_r; AddForeignKey fd_c.u fk=fk_fd_cu; AddForeignKey fd_c.b fk=fk_fd_cb"
                                 )
                                 .Warnings.Contains(
                                     "ConstraintRebuildAroundRowDependentChange(fd_c): fk_fd_cb (FOREIGN KEY fd_c (b) REFERENCES fd_p2 (id))"
                                 )
                                 .Warnings.Count("ConstraintRebuild*", 1)
-                                .Excluded.Exact("AlterForeignKey fd_c*fk_fd_ca*")
+                                .Refused.Exact(
+                                    "AlterForeignKey fd_c*fk_fd_ca*: ChildColumnNotNullable fk_fd_ca (fd_c.a *)"
+                                )
                     )
                     .For(
                         DialectNames.Oracle,
@@ -774,8 +781,16 @@ internal static partial class SyncPlanExpectationRows
                                     "ConstraintRebuildAroundRowDependentChange(fd_c): fk_fd_cb (FOREIGN KEY fd_c (b) REFERENCES fd_p2 (id))"
                                 )
                                 .Warnings.Count("ConstraintRebuild*", 1)
-                                .Excluded.Empty()
+                                .Refused.Empty()
                     )
+                    .For(
+                        DialectNames.SqlServer,
+                        x =>
+                            x.Refused.Exact(
+                                "AlterForeignKey fd_c*fk_fd_ca*: ChildColumnNotNullable fk_fd_ca (fd_c.a *)"
+                            )
+                    )
+                    .Excluded.Empty()
             )
             .OnRealDatabase(r =>
             {
@@ -803,26 +818,19 @@ internal static partial class SyncPlanExpectationRows
                     ),
                     "データの都合：fd_c.b の値（1）が新しい親 fd_p2 に無いので、親を移す外部キーの付け直しを DB が断る（計画は列の値を見ない）",
                     ErrorFragments(
-                        sqlServer: "FOREIGN KEY constraint",
+                        // SQL Server は、fk_fd_ca の SET NULL を NOT NULL の子の列の定義で先に断る
+                        sqlServer: "with the SET NULL referential action",
                         postgreSql: "violates foreign key constraint",
-                        mySql: "foreign key constraint fails",
+                        mySql: "foreign key constraint",
                         oracle: "ORA-02298",
                         sqlite: ""
                     )
                 );
 
-                // 暗黙コミットの方言は、段 2 の fk_fd_cb だけが外れたまま残り、前に並べた付け直しは済んでいる
+                // MySQL は 1 文目（fk_fd_ca の追加）を定義で断り、何も変わらない。Oracle は、段 2 の fk_fd_cb だけが外れたまま残り、
+                // 前に並べた付け直しは済んでいる
                 r.Expect(e =>
-                    e.For(
-                            DialectNames.MySql,
-                            x =>
-                                x.After.Absent("fk fd_c * -> fd_p2*", "fk fd_c fk_fd_cb *")
-                                    .After.Contains(
-                                        "fk fd_r fk_fd_r *",
-                                        "fk fd_c fk_fd_cu * upd=Cascade*",
-                                        "fk fd_c fk_fd_ca *"
-                                    )
-                        )
+                    e.For(DialectNames.MySql, x => x.Unchanged())
                         .For(
                             DialectNames.Oracle,
                             x =>
@@ -1388,20 +1396,20 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>
-    /// 製品の宣言（<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）は食い違いとみなすが DB が受け入れる外部キーの型の組
-    /// （docs の割り切り。総当たりの静的な規則はこの組を予言しない＝<see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/>）
+    /// 型の名前は違うが DB が受け入れる外部キーの型の組（総当たりの静的な規則はこの組を予言しない＝
+    /// <see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/>）
     /// </summary>
     /// <remarks>
-    /// 外部キーを張ったまま列を変えられる同期は、名指しして通る。外部キーを外して付け直す必要がある同期（参照する主キーの変更）は、
-    /// 外し直さないのでその段で止まる。
+    /// 足す文を DB が受けて行も入ると測った組（<see cref="ForeignKeyAdditionVerdict.Accepts"/>）は名指しせず、外部キーを外して付け直す
+    /// 必要がある同期（参照する主キーの変更）でも付け直す。
     /// </remarks>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
     > RealCrossDialectAcceptedTypeDifferenceRows() =>
         [
             Row(
-                    "realdb-fk-integer-child-decimal-parent-is-named-and-commits",
-                    "[Integration] 外部キーの親の列だけを整数から小数へ変えると、食い違いとして名指しするが、外部キーを張ったまま DB が受け入れて同期できる",
+                    "realdb-fk-integer-child-decimal-parent-is-accepted-without-warning",
+                    "[Integration] 外部キーの親の列だけを整数から小数へ変えると、外部キーを張ったまま DB が受け入れ、名指しせずに同期できる",
                     DialectNames.PostgreSql,
                     DialectNames.Oracle
                 )
@@ -1420,15 +1428,16 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            e.Warnings.Exact("ForeignKeyColumnTypeMismatch(iw_child): iw_fk");
+                            e.Warnings.Empty();
                             e.Outcome.Exact("committed");
                             e.After.Count("fk *", 1);
                             e.AfterDiff.Empty();
                         })
-                ),
+                )
+                .Tagged(AcceptedTypeDifferenceTag),
             Row(
-                    "realdb-fk-fixed-and-variable-string-is-named-and-accepted-only-where-the-database-accepts",
-                    "[Integration] 外部キーの親の列だけを可変長から固定長の文字列へ変えると、食い違いとして名指しし、PostgreSQL は受け入れて同期でき、Oracle は ORA-02267 で断る",
+                    "realdb-fk-fixed-and-variable-string-is-accepted-only-where-the-database-accepts",
+                    "[Integration] 外部キーの親の列だけを可変長から固定長の文字列へ変えると、PostgreSQL は名指しせずに同期でき、Oracle は食い違いとして名指しして ORA-02267 で断る",
                     DialectNames.PostgreSql,
                     DialectNames.Oracle
                 )
@@ -1442,21 +1451,29 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            e.Warnings.Exact("ForeignKeyColumnTypeMismatch(sk_child): sk_fk");
                             e.For(
                                 DialectNames.PostgreSql,
-                                x => x.Outcome.Exact("committed").AfterDiff.Empty()
+                                x => x.Warnings.Empty().Outcome.Exact("committed").AfterDiff.Empty()
                             );
                             e.For(
                                 DialectNames.Oracle,
-                                x => x.Outcome.Exact("failed: *ORA-02267*").Unchanged()
+                                x =>
+                                    x.Warnings.Exact(
+                                            "ForeignKeyColumnTypeMismatch(sk_child): sk_fk"
+                                        )
+                                        .Refused.Exact(
+                                            "AlterColumn sk_parent.code*: ColumnHeldByForeignKey*(sk_child.sk_fk > sk_parent.code CHAR(20 CHAR))"
+                                        )
+                                        .Outcome.Exact("failed: *ORA-02267*")
+                                        .Unchanged()
                             );
                         })
-                ),
+                )
+                .Tagged(AcceptedTypeDifferenceTag),
             AcceptedTypeDifferenceAddRow(),
             Row(
-                    "realdb-pk-change-with-type-difference-accepted-by-database-is-named-and-stops",
-                    "[Integration] 参照される複合主キーを並べ替えながら、その列を整数から小数へ変えると、外部キーを食い違いとして名指しして外し直さないので、主キーの解除で止まる",
+                    "realdb-pk-change-with-type-difference-accepted-by-database-rebuilds-fk",
+                    "[Integration] 参照される複合主キーを並べ替えながら、その列を整数から小数へ変えると、DB が受ける型の組なので、外部キーを外して付け直して同期できる",
                     DialectNames.PostgreSql,
                     DialectNames.Oracle
                 )
@@ -1477,14 +1494,38 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            // 主キーの解除が外部キーに阻まれて、何も変えずに止まる（暗黙コミットの Oracle も解除が最初の文）
-                            e.Warnings.Contains("ForeignKeyColumnTypeMismatch(ck_child): ck_fk");
-                            e.Unchanged();
-                            e.For(DialectNames.PostgreSql, x => x.Outcome.Exact("failed: *2BP01*"));
-                            e.For(DialectNames.Oracle, x => x.Outcome.Exact("failed: *ORA-02273*"));
+                            // 暗黙コミットの Oracle は、主キーの付与の前で外す外部キーと主キーを名指しする
+                            e.Warnings.Absent("ForeignKeyColumnTypeMismatch*");
+                            e.Outcome.Exact("committed");
+                            e.After.Count("fk *", 1);
+                            e.AfterDiff.Empty();
+                            e.For(DialectNames.PostgreSql, x => x.Warnings.Empty());
+                            e.For(
+                                DialectNames.Oracle,
+                                x =>
+                                    x.Warnings.Exact(
+                                        "ConstraintRebuildAroundRowDependentChange(ck_child): ck_fk (PRIMARY KEY ck_parent (b, a))",
+                                        "ConstraintRebuildAroundRowDependentChange(ck_parent): PRIMARY KEY (PRIMARY KEY ck_parent (b, a))"
+                                    )
+                            );
                         })
-                ),
+                )
+                .Tagged(AcceptedTypeDifferenceTag),
         ];
+
+    /// <summary>型の名前は違うが DB が受け入れる外部キーの行の札</summary>
+    private static RowTag AcceptedTypeDifferenceTag =>
+        RowTag
+            .Reason(
+                RowTagKind.NewFeature,
+                "DB が受けると測った型の組の外部キーを、名指しせずに張ったままにし、要るときは外して付け直すことを確かめる"
+            )
+            .Except(DialectNames.SqlServer, "型の違う外部キーをどれも断る（受ける組が無い）")
+            .Except(
+                DialectNames.MySql,
+                "整数と小数・行の入る固定長と可変長の組を断る（断る組と行を断る組の行が受ける）"
+            )
+            .Except(DialectNames.Sqlite, "外部キーの型を検査せず、表の作り直しで付け直す");
 
     /// <summary>
     /// 親 sk_parent(code) と、それを参照する子 sk_child(parent_code)（外部キー sk_fk）。子の列は可変長の文字列、親の列は
@@ -1509,13 +1550,12 @@ internal static partial class SyncPlanExpectationRows
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 製品の宣言（<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>）はどちらの組も並べられないとみなすので、逐次 DDL の 4 方言では
-    /// 計画が 2 つの追加を外して <c>ForeignKeyColumnTypeMismatch</c> で名指しし、同期は何も変えずにコミットする（docs の割り切り。DB に無い組は
-    /// 型の決まらない列どうしでも数える）。外した追加は静的な規則に届かないので、R8 は何も予言しない。SQLite は外部キーの型を検査せず、
-    /// 作り直しが 2 つの外部キーを付ける。
+    /// 計画は、DB が断ると測った組（SQL Server は 2 つとも・Oracle は文字列）だけを <see cref="RefusedChangeReason.TypesRefused"/> で名指しする。
+    /// 断られる追加は最後に流れるので、Oracle では小数の外部キーが付いてから止まる。PostgreSQL・MySQL は 2 つとも付き、行を断ることがある
+    /// MySQL の小数は警告も出す。SQLite は外部キーの型を検査せず、作り直しが 2 つの外部キーを付ける。
     /// </para>
     /// <para>
-    /// DB がこの組を受けることは、同期の後に同じ外部キーを直接足す問い合わせ（witness-*）で照らす。MySQL は小数どうしも char と varchar も受ける
+    /// DB がこの組を受けることは、同期の後に、名前だけが違う外部キーを直接足す問い合わせ（witness-*）で照らす。MySQL は小数どうしも char と varchar も受ける
     /// （判定役の事実 <see cref="SyncPlanFuzzDialect.RefusesForeignKeyTypes"/> が予言しない組）。ただし MySQL の精度の違う小数の外部キーは、
     /// 親と同じ値の子の行を断る（witness-decimal-matching-row。子の値が NULL の行だけを持てるので、値のある子の行を持つ表への追加はデータで断られる）。
     /// ほかの方言の答えも同じ問い合わせで書き下す。
@@ -1532,8 +1572,8 @@ internal static partial class SyncPlanExpectationRows
         };
 
         return Row(
-                "realdb-fk-add-with-type-difference-accepted-by-mysql-is-named-and-commits",
-                "[Integration] 精度の違う小数どうし・固定長と可変長の文字列の外部キーを足す同期：計画は食い違いとして外して名指しし、何も変えずにコミットする（MySQL の DB はどちらの組の外部キーも受ける）",
+                "realdb-fk-add-with-type-difference",
+                "[Integration] 精度の違う小数どうし・固定長と可変長の文字列の外部キーを足す同期：DB が断る組だけを断られると名指しして止まり、受ける組は外部キーが付く",
                 AllDialects
             )
             .LiveWith(w =>
@@ -1545,23 +1585,26 @@ internal static partial class SyncPlanExpectationRows
             .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddForeignKey))
             .Expect(e =>
             {
-                foreach (var dialect in sequential)
-                {
-                    e.For(
-                        dialect,
+                const string refusedDecimal =
+                    "AddForeignKey at_c*fk_at_d*: TypesRefused fk_at_d (at_c.d * > at_p.d *)";
+                const string refusedString =
+                    "AddForeignKey at_c*fk_at_s*: TypesRefused fk_at_s (at_c.s * > at_p.s *)";
+                e.Excluded.Empty()
+                    .For(
+                        DialectNames.SqlServer,
+                        x => x.Refused.Unordered(refusedDecimal, refusedString)
+                    )
+                    .For(DialectNames.Oracle, x => x.Refused.Exact(refusedString))
+                    .For(
+                        DialectNames.MySql,
                         x =>
-                            x.Excluded.Exact(
-                                    "AddForeignKey at_c*fk_at_d*",
-                                    "AddForeignKey at_c*fk_at_s*"
-                                )
+                            x.Refused.Empty()
                                 .Warnings.Exact(
-                                    "ForeignKeyColumnTypeMismatch(at_c): fk_at_d",
-                                    "ForeignKeyColumnTypeMismatch(at_c): fk_at_s"
+                                    "SelectedForeignKeyTypesUncertain(at_c): fk_at_d (*"
                                 )
-                    );
-                }
-
-                e.For(DialectNames.Sqlite, x => x.Excluded.Empty());
+                    )
+                    .For(DialectNames.PostgreSql, x => x.Refused.Empty().Warnings.Empty())
+                    .For(DialectNames.Sqlite, x => x.Refused.Empty());
             })
             .OnRealDatabase(r =>
             {
@@ -1606,21 +1649,29 @@ internal static partial class SyncPlanExpectationRows
                     )
                     .Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
-
-                        foreach (var dialect in sequential)
+                        foreach (var dialect in AllDialects)
                         {
-                            e.For(dialect, x => x.Unchanged());
+                            e.For(
+                                dialect,
+                                x =>
+                                    x.Outcome.Exact(
+                                            dialect is DialectNames.SqlServer or DialectNames.Oracle
+                                                ? "failed: *"
+                                                : "committed"
+                                        )
+                                        .After.Count(
+                                            "fk at_c * (d) -> at_p(d)*",
+                                            dialect == DialectNames.SqlServer ? 0 : 1
+                                        )
+                                        .After.Count(
+                                            "fk at_c * (s) -> at_p(s)*",
+                                            dialect is DialectNames.SqlServer or DialectNames.Oracle
+                                                ? 0
+                                                : 1
+                                        )
+                            );
                         }
 
-                        e.For(
-                            DialectNames.Sqlite,
-                            x =>
-                                x.After.Contains(
-                                    "fk at_c * (d) -> at_p(d)*",
-                                    "fk at_c * (s) -> at_p(s)*"
-                                )
-                        );
                         // MySQL は外部キーの定義としてどちらの組も受ける（3780 にならない）。ただし精度の違う小数の外部キーは、親と同じ値の子の行も
                         // 断る（子の値が NULL の行だけを持てる）。char と varchar の外部キーは値のある子の行（'a'）を持ったまま作れる
                         e.For(
@@ -1657,12 +1708,13 @@ internal static partial class SyncPlanExpectationRows
                                     .Probe("witness-decimal-matching-row")
                                     .Empty()
                         );
-                        // Oracle は NUMBER どうしを受けて親と同じ値の子の行を持て、固定長と可変長を断る（ORA-02267）
+                        // Oracle は NUMBER どうしを受けて親と同じ値の子の行を持て、固定長と可変長を断る（ORA-02267）。同じ定義の外部キーは
+                        // 2 本持てない（ORA-02275）
                         e.For(
                             DialectNames.Oracle,
                             x =>
                                 x.Probe("witness-decimal")
-                                    .Empty()
+                                    .Exact("error OracleException: ORA-02275*")
                                     .Probe("witness-string")
                                     .Exact("error OracleException: ORA-02267*")
                                     .Probe("witness-decimal-matching-row")
@@ -2025,6 +2077,10 @@ internal static partial class SyncPlanExpectationRows
                                     ["id", "a", "b"],
                                     "1, 1, 1"
                                 )
+                        )
+                        .PlanDiffersFromNet(
+                            "取込が一意制約の名前を持ち帰らないので、名前の段で組まない",
+                            DialectNames.Sqlite
                         )
                         .Expect(e =>
                         {
@@ -2480,6 +2536,15 @@ internal static class RealCrossDialectScenarios
         }
 
         return stage;
+    }
+
+    /// <summary>初めから選ばなかった追加も選ぶ（ほかの項目は初めの選択のまま）</summary>
+    public static void SelectHeldAdditions(IReadOnlyList<SchemaDiffItem> items)
+    {
+        foreach (var item in items.Where(i => i.Holds.Count > 0))
+        {
+            item.IsSelected = true;
+        }
     }
 
     /// <summary>選べる項目だけを選ぶ（選べない案内の項目は選ばない）</summary>

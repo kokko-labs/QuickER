@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using QuickER.Provider.Sync.State;
+using QuickER.Provider.Sync.TableRebuilds;
 
 namespace QuickER.Provider.Sync.Selection;
 
@@ -16,6 +17,28 @@ namespace QuickER.Provider.Sync.Selection;
 /// </remarks>
 internal sealed record SelectionContext
 {
+    /// <summary>
+    /// 初めの選択の判定（<see cref="SelectionHolds"/>）が読む文脈。除外の周だけが読む材料（作り直さない表・置き換えの組・作るはずだった
+    /// キー）は空
+    /// </summary>
+    /// <param name="capabilities">対象方言の同期の宣言</param>
+    /// <param name="planContext">計画の入力</param>
+    public static SelectionContext ForInitialSelection(
+        SyncDialectCapabilities capabilities,
+        SyncPlanContext planContext
+    ) =>
+        new()
+        {
+            Capabilities = capabilities,
+            PlanContext = planContext,
+            LiveSchema = LiveSchema.From(planContext),
+            IsRebuildDialect = TableRebuildDialects.Requires(capabilities),
+            ImportDiscardedTables = new Dictionary<string, IReadOnlyList<string>>(),
+            RebuildBlockedTables = new Dictionary<string, IReadOnlyList<string>>(),
+            ForeignKeyReplacements = [],
+            PromisedKeys = new HashSet<KeyColumnsId>(),
+        };
+
     /// <summary>対象方言の同期の宣言</summary>
     public required SyncDialectCapabilities Capabilities { get; init; }
 

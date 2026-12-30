@@ -21,10 +21,12 @@
 各行は「何を守るか：壊すと何が起きるか。→ 詳細の場所」。ガードは詳細の側に書く。
 
 ### 静的な規則
-- **同期計画の総当たりは、実 DB の総当たりに静的な規則（R1〜R13・前寄せの M1・M2）と警告の正しさの規則 W1・W2 などを足し、同じランナーと既知の失敗の一覧で照合する**：実 DB が断る形を予言できない規則や、網羅の行を夜間だけに回すと、普段の実行で偽の欠け・見逃しが出る。W1 が無いと、偽の警告が予言された失敗として合格する。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「網羅の行」
+- **同期計画の総当たりは、実 DB の総当たりに静的な規則（R1〜R15・前寄せの M1・M2）と警告の正しさの規則 W1・W2 などを足し、同じランナーと既知の失敗の一覧で照合する**：実 DB が断る形を予言できない規則や、網羅の行を夜間だけに回すと、普段の実行で偽の欠け・見逃しが出る。W1 が無いと、偽の警告が予言された失敗として合格する。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「網羅の行」
 
 ### 能力の組の網
-- **能力の組の網は、計画が外した項目を最初から選ばずに計画を作り直しても、新しく外れる項目が無く同期スクリプトが同じこと（関係 N3＝除外の不動点）を表明する。除外の連鎖の形は生成器の 9 本目の乱数の列が組み、起きた形を網で必須にする**：外すと、除外を周の外へ出す退行のうち、静的な規則が判定しない SQLite の形と、予告の警告があって静的な規則が通す Oracle の形が、種からは赤にならない（期待の行とソースの規則だけが残る）。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」
+- **能力の組の網は、計画が外した項目を最初から選ばずに計画を作り直しても、新しく外れる項目が無く同期スクリプトが同じこと（関係 N3＝除外の不動点）を表明する。除外の連鎖の形は生成器の 9 本目の乱数の列が組み、起きた形を網で必須にする**：外すと、除外を周の外へ出す退行のうち、静的な規則が判定しない SQLite の形が、種からは赤にならない（期待の行とソースの規則だけが残る）。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」
+- **計画が「必ず断られる」と名指しした変更は、テストの側の事実で断られる変更と両方向に一致し（静的な規則 W9）、添えた「一緒に選べば通る変更」は選んで計画し直すと通る（関係 N7）**：片方向だけだと、止まる変更の知らせ漏れか、通る変更を止まると偽る退行が緑のまま残る。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`「静的な規則」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」
+- **差分が初めから選ぶ追加に、DB が必ず断る変更が入らないこと（関係 N6）を、計画・警告・製品の宣言を読まずに、DB の事実だけから判定する**：製品の答えで判定すると、断られる追加を受けるとみなす誤りが網にも入り、何も触らずに流した同期が必ず止まる形が緑のまま残る。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」
 - **同期計画のテストが読むセクションと差分の項目の形（`plan.Sections`）は、計画の文の並びから導くテスト側の写し（`SyncPlanSections`）で、文を落とさない**：写しが文を落とすか取り違えると、期待の行・静的な規則が計画の一部を見ないまま緑になる。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」
 
 ### 同期の消失

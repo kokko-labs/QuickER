@@ -78,6 +78,7 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
             IncompatibleForeignKeyTypeVerdict = PostgreSqlForeignKeyTypes.Verdict,
+            DifferingForeignKeyTypesOnAddition = PostgreSqlForeignKeyTypes.OnAddition,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.KeysInSchemaForeignKeysInTable,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),

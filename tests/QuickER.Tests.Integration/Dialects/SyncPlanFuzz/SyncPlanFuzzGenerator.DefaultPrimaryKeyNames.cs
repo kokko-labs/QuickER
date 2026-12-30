@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <remarks>
 /// <para>
 /// 既定の主キー名は <c>PK_{SafeName(表)}</c> なので、空白・ドットと下線だけが違う表名は同じ名前になる。主キーの名前がスキーマで重なれない
-/// 方言（SQL Server・PostgreSQL・Oracle）では、計画が片方の項目を外す（<c>src/QuickER.Provider/CLAUDE.ddl-names.md</c>
+/// 方言（SQL Server・PostgreSQL・Oracle）では、後から作る側が断られる（<c>src/QuickER.Provider/CLAUDE.ddl-names.md</c>
 /// 「図の中の制約名の重なり」）。目標の図で次の形のどれかを組む（どれも <see cref="FuzzShape.ConstraintNameCollision"/>）。
 /// </para>
 /// <list type="bullet">
@@ -22,12 +22,12 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// （主キーの変更は既定で選ばないので、選び方が両方を選んだときだけ重なる）。</item>
 /// <item>主キーの付与 2 つと SET NULL の外部キー（別の 8 分の 1。制約名の範囲のある方言だけ）：DB の主キーの無い <c>pkf r</c> と <c>pkf_r</c> の
 /// NULL 許容の列 c に主キーを付け、<c>pkf_r.c</c> の外部キーを SET NULL にし（種の 3 分の 1 は名前も変える）、その外部キーと同じ名前の一意制約を
-/// 持つ表 <c>pkf_s</c> を足す。種の 3 分の 2 は、c の NOT NULL 化を選び方に依らず選ばない。<c>pkf_r</c> の主キーの変更が重なりで外れると
-/// 外部キーが計画に戻るので、外した後の並びで先回りをやり直さないと、外部キーと <c>pkf_s</c> の重なりを数え損ねる。</item>
+/// 持つ表 <c>pkf_s</c> を足す。種の 3 分の 2 は、c の NOT NULL 化を選び方に依らず選ばない。主キーの変更と外部キーの両方が、名前と NULL の可否の
+/// 2 つの理由で断られる。</item>
 /// </list>
 /// <para>
 /// 実 DB の種では作らない（引く回数は同じ）。種の指紋は実 DB の種で取るので変わらない。実 DB は期待の行
-/// <c>plan-default-pk-name-collision-*</c> の実 DB の段が受け持つ。外しすぎは静的な規則 W5 が見る。
+/// <c>plan-default-pk-name-collision-*</c> の実 DB の段が受け持つ。必ず断られる変更の名指しは静的な規則 W9 が見る。
 /// </para>
 /// </remarks>
 internal sealed partial class SyncPlanFuzzGenerator

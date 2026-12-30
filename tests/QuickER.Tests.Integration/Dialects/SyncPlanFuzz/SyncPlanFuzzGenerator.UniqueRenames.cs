@@ -11,8 +11,8 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </summary>
 /// <remarks>
 /// <para>
-/// 行 0 の部品の表 <c>uqr_c</c> の一意制約の名前をずらし、作る側が計画から外れる理由を重ねる（どれも <see cref="FuzzShape.UniqueReplacement"/>）。
-/// 古い名前の一意制約は別の列へ作り直しになるので、作る側だけが外れた計画は、元の列の一意性を失う。
+/// 行 0 の部品の表 <c>uqr_c</c> の一意制約の名前をずらし、作る側が断られる理由を重ねる（どれも <see cref="FuzzShape.UniqueReplacement"/>）。
+/// 古い名前の一意制約は別の列へ作り直しになるので、外す文が通った後に作る側が断られると、元の列の一意性を失う。
 /// </para>
 /// <list type="bullet">
 /// <item>形（<see cref="UniqueRenameShape"/>）：1 本をずらす・2 本の鎖・列の並びも変える・同じ列の 2 本を両方とも外す・主キーが同じ列を覆う・
@@ -20,7 +20,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <item>理由（<see cref="UniqueRenameBlocker"/>）：無し・別の表に足す一意制約・別の表の残る一意制約・同じ表の残る外部キーが、作る側の名前を持つ。
 /// 一意制約を主キーへ替える形では、残る制約が既定の主キー名を持つか、新しい主キーの列が計算列</item>
 /// <item>既定の主キー名の取り合い（<c>UsesDefaultKeyName</c>）：主キーを一意制約へ替える形と入れ替える形の半分で、DB の主キーが既定名でない名前を持ち、
-/// 別の表に既定の主キー名の一意制約を足す。主キーの変更が後から外れると、その名前は空いたまま残る（外しすぎは静的な規則 W5 が見る）</item>
+/// 別の表に既定の主キー名の一意制約を足す</item>
 /// </list>
 /// <para>
 /// 種の 3 分の 2 は、部品の表の項目を選び方に依らず全部選ぶ（名前を持つ制約の削除と、主キーが同じ列を覆う形の主キーの変更だけは選ばない）。

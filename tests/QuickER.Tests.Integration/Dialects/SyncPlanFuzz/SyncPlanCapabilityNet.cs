@@ -120,7 +120,7 @@ internal static class SyncPlanCapabilityNetDimensions
         ("SupportsSetDefaultAction", ["True", "True", "False", "False", "True"]),
         (
             "ComputedColumnInPrimaryKey",
-            ["RefusedWhenNullable", "Accepted", "Refused", "Accepted", "Accepted"]
+            ["RefusedWhenNullable", "Accepted", "RefusedWhenVirtual", "Accepted", "Accepted"]
         ),
     ];
 
@@ -377,6 +377,8 @@ internal static class SyncPlanCapabilityNetDimensions
             SyncPlanScenarios.Table.Count + SyncPlanCoverageRows.Table.Count,
             [
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanCapabilityNet.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncDefaultSelectionRelation.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingCompanionRelation.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureRelation.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureWorld.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanCoverageRows.cs",
@@ -536,6 +538,10 @@ internal static class SyncPlanCapabilityNetRunner
                 live.Diagram.Entities,
                 live.Diagram.Relationships
             ),
+            VirtualGeneratedColumns = SyncPlanFuzzDialect.VirtualGeneratedColumns(
+                dialect.Name,
+                live.Diagram.Entities
+            ),
             Warnings = [.. live.ImportWarnings],
         };
         var (targetEntities, targetRelationships) = SyncPlanFuzzRunner.CloneWithFreshIds(before);
@@ -551,6 +557,11 @@ internal static class SyncPlanCapabilityNetRunner
             capabilities,
             before.AutoIncrementColumns
         );
+        // 選び方を当てると印が変わるので、差分が初めから選んだ項目を先に控える
+        // 同期の画面・実 DB のランナーと同じ写し方で取込の結果から計画の入力を作り、同じ初めの選択を当てる
+        var context = SyncPlanContext.FromImport(before);
+        InitialSelection.Apply(diff.Items, capabilities, context);
+        List<SchemaDiffItem> selectedByDefault = [.. diff.Items.Where(i => i.IsSelected)];
         outcome.Selection = generator.Select(diff.Items);
         var selected = diff.Items.Where(i => i.IsSelected).ToList();
         outcome.Selected.AddRange(selected.Select(i => $"{i.Kind}: {i.Description}"));
@@ -561,8 +572,15 @@ internal static class SyncPlanCapabilityNetRunner
         );
 
         SyncPlan plan;
-        // 同期の画面・実 DB のランナーと同じ写し方で取込の結果から計画の入力を作る
-        var context = SyncPlanContext.FromImport(before);
+        outcome.DefaultSelection = SyncDefaultSelectionRelation.Run(
+            dialect.Name,
+            generator.TableSchema,
+            capabilities,
+            before.Entities,
+            before.Relationships,
+            context.UnmodeledConstraintNames,
+            selectedByDefault
+        );
 
         try
         {
@@ -578,58 +596,16 @@ internal static class SyncPlanCapabilityNetRunner
         outcome.Plan = plan;
         outcome.Warnings.AddRange(plan.Warnings.Select(w => $"{w.Kind}({w.TableName})"));
 
-        if (plan.Warnings.Any(w => w.Kind == SyncPlanWarningKind.ForeignKeyReplacementWithdrawn))
-        {
-            outcome.Shapes.Add(FuzzShape.ForeignKeyReplacementSplit);
-        }
-
-        if (plan.Warnings.Any(w => w.Kind == SyncPlanWarningKind.KeyRemovalWithdrawn))
-        {
-            outcome.Shapes.Add(FuzzShape.UniqueReplacementSplit);
-        }
-
-        var keptPrimaryKeys = plan
-            .Warnings.Where(w =>
-                w.Kind == SyncPlanWarningKind.KeyRemovalWithdrawn
-                && w.Detail.StartsWith("PRIMARY KEY (", StringComparison.Ordinal)
-            )
-            .Select(w =>
-                ConstraintNames.PrimaryKey(w.TableName, capabilities.IdentifierLengthLimit)
-            )
-            .ToHashSet(StringComparer.Ordinal);
-
-        if (keptPrimaryKeys.Count > 0)
-        {
-            outcome.Shapes.Add(FuzzShape.PrimaryKeyReplacementSplit);
-        }
-
-        if (
-            selected.Any(i =>
-                i.Kind == SchemaDiffKind.AddUniqueConstraint
-                && i.UniqueConstraintName is { } name
-                && keptPrimaryKeys.Contains(name)
-                && !plan.ExcludedItems.Contains(i, ReferenceEqualityComparer.Instance)
-            )
-        )
-        {
-            outcome.Shapes.Add(FuzzShape.WithdrawnKeyNameReused);
-        }
-
-        var verdict = SyncPlanStaticRules.Evaluate(
-            dialect.Name,
-            generator.TableSchema,
-            before.Entities,
-            before.Relationships,
-            selected,
+        var verdict = Judge(selected, plan);
+        outcome.Violations.AddRange(verdict.Violations);
+        outcome.Companions = SyncPassingCompanionRelation.Run(
+            diff.Items,
             plan,
             capabilities,
-            live.DataFailures,
-            live.ColumnDefaults,
-            before.ColumnByteLengths,
-            before.ForeignKeyBindings,
-            unmodeledNames: context.UnmodeledConstraintNames
+            context,
+            (chosen, extended) => Judge(chosen, extended).Violations
         );
-        outcome.Violations.AddRange(verdict.Violations);
+        outcome.Violations.AddRange(outcome.Companions.Problems);
         outcome.Losses.AddRange(
             SyncPlanLossRules.Evaluate(
                 dialect.Name,
@@ -734,6 +710,23 @@ internal static class SyncPlanCapabilityNetRunner
         }
 
         return outcome;
+
+        SyncPlanStaticVerdict Judge(IReadOnlyList<SchemaDiffItem> chosen, SyncPlan planned) =>
+            SyncPlanStaticRules.Evaluate(
+                dialect.Name,
+                generator.TableSchema,
+                before.Entities,
+                before.Relationships,
+                chosen,
+                planned,
+                capabilities,
+                live.DataFailures,
+                live.ColumnDefaults,
+                before.ColumnByteLengths,
+                before.ForeignKeyBindings,
+                unmodeledNames: context.UnmodeledConstraintNames,
+                virtualGeneratedColumns: context.VirtualGeneratedColumns
+            );
     }
 
     /// <summary>関係 N1 の違反の頭</summary>
@@ -823,6 +816,7 @@ internal static class SyncPlanCapabilityNetRunner
                     ColumnDefaults = before.ColumnDefaults,
                     ColumnByteLengths = before.ColumnByteLengths,
                     ForeignKeyBindings = before.ForeignKeyBindings,
+                    VirtualGeneratedColumns = before.VirtualGeneratedColumns,
                     UnmodeledConstraintNames = SyncPlanContext
                         .FromImport(before)
                         .UnmodeledConstraintNames,
@@ -1157,7 +1151,7 @@ internal static class SyncPlanCapabilityNetRunner
 
         try
         {
-            planned = StepPlanner.Plan(items, capabilities, context);
+            planned = StepPlanner.Plan([.. items.Where(i => i.IsSelected)], capabilities, context);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1194,15 +1188,8 @@ internal static class SyncPlanCapabilityNetRunner
             );
         }
 
+        steps = WithReaddsAfterDrops(steps);
         var problems = new List<string>(StepShapeProblems(steps));
-
-        // 名前の重なりの規則が候補を数える先回りの並びが、最終の計画の、主キーを作りうる項目を落とさない
-        if (!rebuildDialect)
-        {
-            problems.AddRange(
-                ProjectedPrimaryKeyProblems(items, capabilities, context, planned.Facts)
-            );
-        }
 
         // 歩きの終わりの状態（文の並びだけを読む）。テーブル再構築の方言の計画には掛けない（位置の状態は再構築の文を当てない。
         // 再構築の結果が同期後の図と合うことは実 SQLite の総当たりが確かめる）
@@ -1526,65 +1513,6 @@ internal static class SyncPlanCapabilityNetRunner
             index < source.Count ? source[index].Trim() : "(end)";
     }
 
-    /// <summary>
-    /// 選んだ項目の先回りの並び（<see cref="PlanSelection.SettleMonotoneRules"/>）に、最終の計画に残った主キーを作りうる項目（表の追加・主キーの変更・
-    /// 列の変更）が無い違反（関係 N4 の先回りの並び）
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 計画が作る制約どうしの名前の規則は、先回りの並びに残る候補だけを数える。残るはずの主キーを先回りが落とすと、途中の周で重なりを数え損ね、
-    /// 相手のいない項目を外すか、残す側を取り違える。最終の計画の誤りは静的な規則 R4・W5 が見るので、ここは誤りが計画に出る前の
-    /// 先回りの側を名指しする。
-    /// </para>
-    /// <para>
-    /// 主キー以外の項目は確かめない：SET NULL の外部キーは、子の列を NOT NULL にする主キーの変更が重なりで外れると最終の計画へ戻る。
-    /// 列の変更は項目の一部だけを外すと別の実体になるので、項目は種類・表・列の名前で比べる。テーブル再構築の方言には制約名の範囲が無く、
-    /// 規則が先回りを読まないので掛けない（作り直す表の先回りは <c>ProjectedRebuildProblems</c> が見る）。
-    /// </para>
-    /// </remarks>
-    private static IEnumerable<string> ProjectedPrimaryKeyProblems(
-        IReadOnlyList<SchemaDiffItem> items,
-        SyncDialectCapabilities capabilities,
-        SyncPlanContext? context,
-        AssessmentFacts facts
-    )
-    {
-        var noTables = new Dictionary<string, IReadOnlyList<string>>();
-        List<SchemaDiffItem> chosen = [.. items.Where(i => i.IsSelected)];
-        var projected = PlanSelection
-            .SettleMonotoneRules(
-                chosen,
-                new SelectionContext
-                {
-                    Capabilities = capabilities,
-                    PlanContext = context,
-                    LiveSchema = facts.Live,
-                    IsRebuildDialect = false,
-                    ImportDiscardedTables = noTables,
-                    RebuildBlockedTables = noTables,
-                    ForeignKeyReplacements = ForeignKeyReplacements.Of(chosen, capabilities),
-                    PromisedKeys = PromisedKeys.Of(chosen, facts.Live),
-                }
-            )
-            .Items.Select(KeyOf)
-            .ToHashSet();
-
-        return facts
-            .Settled.Items.Where(i =>
-                i.Kind
-                    is SchemaDiffKind.AddTable
-                        or SchemaDiffKind.AlterPrimaryKey
-                        or SchemaDiffKind.AlterColumn
-                && !projected.Contains(KeyOf(i))
-            )
-            .Select(i =>
-                $"{StepPlanRelationPrefix}the look-ahead misses a planned item that can create a primary key: {i.Kind} {i.TableName}"
-            );
-
-        static (SchemaDiffKind, string, string?) KeyOf(SchemaDiffItem item) =>
-            (item.Kind, item.TableName, item.Column?.Name);
-    }
-
     /// <summary>外した制約と同じ身元を後ろで付ける文が、外す文と同じ対を持たない違反（関係 N4 の付け直しの対）</summary>
     /// <remarks>
     /// <para>
@@ -1625,6 +1553,47 @@ internal static class SyncPlanCapabilityNetRunner
                     + $"a re-add of the same constraint has no re-add pair with its drop: #{drop.Index} {DescribeStep(drop.Step)} / #{readd.Index} {DescribeStep(readd.Step)}";
             }
         }
+    }
+
+    /// <summary>必ず断られる変更のために先頭へ移した付け直しの文を、対の外す文の直後へ戻した計画</summary>
+    /// <remarks>
+    /// その計画は先頭で止まって何も外さない（静的な規則 M1 が確かめる）。対の並びと歩きの終わりの状態は、断られなかったときの並びで確かめる。
+    /// </remarks>
+    private static SyncPlan WithReaddsAfterDrops(SyncPlan plan)
+    {
+        if (plan.RefusedChanges.Count == 0 || plan.MovedFirstCount == 0)
+        {
+            return plan;
+        }
+
+        var steps = plan.Steps.ToList();
+
+        foreach (
+            var add in plan
+                .Steps.Take(plan.MovedFirstCount)
+                .Where(s => s.Pair is not null && ConstraintOf(s) is (_, true, _))
+        )
+        {
+            var index = steps.FindIndex(s => ReferenceEquals(s, add));
+            var drop = steps.FindIndex(s =>
+                !ReferenceEquals(s, add) && ReferenceEquals(s.Pair, add.Pair)
+            );
+
+            if (drop > index)
+            {
+                steps.RemoveAt(index);
+                steps.Insert(drop, add);
+            }
+        }
+
+        return new SyncPlan
+        {
+            Steps = steps,
+            MovedFirstCount = plan.MovedFirstCount,
+            Warnings = plan.Warnings,
+            RefusedChanges = plan.RefusedChanges,
+            ExcludedItems = plan.ExcludedItems,
+        };
     }
 
     /// <summary>文の由来と対の形の違反（関係 N4 の 4 つ目の面）</summary>
@@ -2267,6 +2236,15 @@ internal static class SyncPlanCapabilityNetRunner
                             }
                         ),
                     ],
+                    VirtualGeneratedColumns =
+                    [
+                        .. before.VirtualGeneratedColumns.Select(
+                            v => new SchemaVirtualGeneratedColumn(
+                                Fold(v.TableName),
+                                Fold(v.ColumnName)
+                            )
+                        ),
+                    ],
                     // 制約名の綴りは畳まない（外部キー・一意制約の名前と同じ）
                     UnmodeledConstraintNames =
                     [
@@ -2515,12 +2493,16 @@ public abstract class SyncPlanCapabilityNetTestsBase
             var rows = SyncPlanExpectationRows.ForDialect(dialect.Name).ToList();
             var stepPlans = new List<SyncPlanCapabilityNetRunner.StepPlanResult>();
             var losses = new List<(string Id, SyncLoss Loss)>();
+            var defaults = new List<(string Id, SyncDefaultSelectionRelation.Result Result)>();
+            var companions = new List<SyncPassingCompanionRelation.Result>();
             var problems = rows.SelectMany(row =>
                     SyncPlanExpectationRunner.Run(
                         row,
                         [dialect.Name],
                         onStepPlan: stepPlans.Add,
-                        onLoss: loss => losses.Add((row.Id, loss))
+                        onLoss: loss => losses.Add((row.Id, loss)),
+                        onDefaultSelection: result => defaults.Add((row.Id, result)),
+                        onCompanions: companions.Add
                     )
                 )
                 .ToList();
@@ -2531,8 +2513,19 @@ public abstract class SyncPlanCapabilityNetTestsBase
                     SyncLossKnownFailures.Observe(lossSource, losses)
                 )
             );
+            var defaultSource = SyncDefaultSelectionRelation.Expectations(dialect.Name);
+            problems.AddRange(SyncDefaultSelectionRelation.Problems(defaultSource, defaults));
+
+            foreach (var line in SyncDefaultSelectionRelation.Describe(defaultSource, defaults))
+            {
+                TestContext.Current.TestOutputHelper?.WriteLine(line);
+            }
+
             TestContext.Current.TestOutputHelper?.WriteLine(
                 $"{dialect.Name}: expectation rows {rows.Count}, problems {problems.Count}"
+            );
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"{dialect.Name}: {SyncPassingCompanionRelation.DescribeCounts(companions)}"
             );
             // 関係 N3 を掛けない行は、手で項目を組む行だけ（差分が作らない項目の組み合わせを持ちうる）
             var handBuilt = rows.Count(row => row.Input.Items is not null);
@@ -2669,6 +2662,10 @@ public abstract class SyncPlanCapabilityNetTestsBase
                 + $"{DescribeStepPlans([.. scenarioOutcomes, .. coverageOutcomes])} scenario and coverage rows"
         );
 
+        output?.WriteLine(
+            $"{dialect.Name}: {SyncPassingCompanionRelation.DescribeCounts(outcomes.Concat(scenarioOutcomes).Concat(coverageOutcomes).Select(o => o.Companions).OfType<SyncPassingCompanionRelation.Result>())}"
+        );
+
         // 関係 N5 の、止めた位置の数・一覧が 1 件以上になるはずの位置の数・答えを動かした決まりごとの計画の数
         var failures = outcomes
             .Concat(scenarioOutcomes)
@@ -2688,6 +2685,27 @@ public abstract class SyncPlanCapabilityNetTestsBase
                 )
                 + $"; {SyncFailureRelation.DescribeCells(failures)}"
         );
+
+        // 関係 N6：初めから選ばれている断られる変更の種類ごとの数と、答えを持たない型の組
+        foreach (
+            var line in SyncDefaultSelectionRelation
+                .Describe(
+                    SyncDefaultSelectionRelation.Seeds(dialect.Name),
+                    SyncDefaultSelectionRelation.ResultsOf(outcomes)
+                )
+                .Concat(
+                    SyncDefaultSelectionRelation.Describe(
+                        SyncDefaultSelectionRelation.Rows(dialect.Name),
+                        SyncDefaultSelectionRelation.ResultsOf([
+                            .. scenarioOutcomes,
+                            .. coverageOutcomes,
+                        ])
+                    )
+                )
+        )
+        {
+            output?.WriteLine(line);
+        }
 
         // 計画を作れなかったケース（結果の無いケース）は数えない
         static string DescribeStepPlans(IEnumerable<FuzzSeedOutcome> source) =>
@@ -2877,11 +2895,26 @@ public abstract class SyncPlanCapabilityNetTestsBase
 
         // 途中で断られたときに知らされずに失われうる形（L1〜L3）。決定的な行・網羅の行は、流したときだけ照合する
         problems.AddRange(LossProblems(dialect.Name, outcomes, plan));
+        problems.AddRange(
+            SyncDefaultSelectionRelation.Problems(
+                SyncDefaultSelectionRelation.Seeds(dialect.Name),
+                SyncDefaultSelectionRelation.ResultsOf(outcomes)
+            )
+        );
 
         if (!plan.IsSingle)
         {
             problems.AddRange(
                 LossProblems(dialect.Name, [.. scenarioOutcomes, .. coverageOutcomes], null)
+            );
+            problems.AddRange(
+                SyncDefaultSelectionRelation.Problems(
+                    SyncDefaultSelectionRelation.Rows(dialect.Name),
+                    SyncDefaultSelectionRelation.ResultsOf([
+                        .. scenarioOutcomes,
+                        .. coverageOutcomes,
+                    ])
+                )
             );
         }
 

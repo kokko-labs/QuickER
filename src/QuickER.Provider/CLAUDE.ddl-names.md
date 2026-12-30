@@ -132,7 +132,7 @@
 
 ### 図の中の制約名の重なり
 
-図の 2 つの制約（既定名 `ConstraintNames.PrimaryKey` の主キー・一意制約・外部キー。論理の制約は数えない）を DB が同じ名前で持てない組を、DDL は図全体を断り、同期は片方の項目を外して名指しする。`Order Items` と `Order_Items` の既定の主キー名（どちらも `PK_Order_Items`）も同じ判定。
+図の 2 つの制約（既定名 `ConstraintNames.PrimaryKey` の主キー・一意制約・外部キー。論理の制約は数えない）を DB が同じ名前で持てない組を、DDL は図全体を断り、同期は 2 つ目を必ず断られる変更として名指しする。`Order Items` と `Order_Items` の既定の主キー名（どちらも `PK_Order_Items`）も同じ判定。
 
 - 重なるかの式は `ConstraintNameCollisions.Collide` の 1 か所。材料は、名前の範囲（`ConstraintNameScope`）・大文字小文字（`ConstraintNameCasing`＝`src/QuickER.Dialects/CLAUDE.md`「制約名の大文字小文字（ConstraintNameCasing）」）・スキーマが同じか（呼び出し側が渡す）・外部キーが既にある索引を使うか（`ConstraintNameUse.UsesExistingIndex`）。
   - MySQL の主キーはいつも PRIMARY なのでどの制約とも重ならない。同じ表の外部キーと一意制約は、外部キーが自分の名前の索引を作るときだけ重なる（子の列を先頭に持つ主キー・一意制約か、列がより多い先の外部キーの索引があれば作らない。先の外部キーの列が同じなら、DB がその索引を後の外部キーの名前の索引へ置き換えるので重なる。2026-12-24 の実測・mysql:8.4）。
@@ -140,15 +140,12 @@
 - DDL：`SqlNameDuplicates.ValidateConstraintNames` を `DdlGeneratorBase.Build` が同じ名前の表・列の判定の後に呼び、重なる名前と持つ表を名指しして断る。GUI・CLI・MCP の 3 つの入口は同じ `DdlScriptFile.Write` を通るので、判定も文も同じ。
   - 名前の範囲は生成器の抽象の宣言 `DdlGeneratorBase.ConstraintNameScope`（既定値なし）。生成器はプロバイダーを知らないので同期の宣言の写しを持ち、一致を照合で固定する。
   - 組にするのは名前のスキーマの部分が同じ表だけ。残余：修飾した名前と修飾の無い名前（SQL Server の `dbo.Orders` と `dbo_Orders`）は、修飾の無い名前のスキーマを生成器が知らないので断らず、DB が 2 つ目を断る。
-- 同期：除外の周の規則 `ExcludeItemsWithCollidingConstraintNames`（`EachRound` の `ExcludeItemsWithHeldConstraintNames` の直後）が、計画が作る制約どうしの重なりが無くなるまで項目を外し、`ConstraintNameCollision`（Detail「重なる制約名 (その名前の制約を作る表, …)」）で名指しする。
-  - 残す側の順：制約を作る文の段（`StepStage`。表の追加 → 主キー → 一意制約 → 外部キー）→ 表の名前（`SchemaNames.Key` の序数）→ 同じ表では一意制約は列の並び・外部キーは参照先の表と列の組。図の並びと選んだ順に依らない。1 つの表の追加の中で重なれば、その表の追加を外す。
-  - 残すのは、ほかの候補を外したときに計画に残る見込み（`SelectionState.SurvivorsOfMonotoneRules`。「除外の周」）の候補だけ。名前を保った作り直しは、外すと DB の古い制約が残って相手も足せないので、段が後でも残る。
-  - どの候補も残る見込みの無い組は、ほかの規則に任せて外さない。ただし、重なる相手を全部外せば残る候補があれば、その相手を外す（SQL Server で、主キーの無い表へ既定名 `PK_{表}` の主キーを付ける変更と、その名前を持つ外部キーの SET NULL への作り直し。主キーの変更が子の列を NOT NULL にして外部キーを外し、外れた外部キーが残す名前が主キーの変更を外すので、任せると両方が外れ、外部キーの名指しは当てはまらない理由になる）。
-  - 外し終えたら、戻しても重なる組ができず、残っていた候補が消えない候補を戻す。
-  - SQL Server の、主キーを付け直させる主キーの列の変更は、主キーを作る項目に数えない（今の名前で付け直すので、その名前は DB にある名前として前の規則が見る）。
-  - 外部キーの名前の変更は、差分では古い名前の削除と新しい名前の追加の 2 項目。この規則が外すのは追加だけで、両方を選んでいれば、同じ周の別の規則が削除も外す（`src/QuickER.Provider/CLAUDE.sync-selection.md`「外す側と作る側に分かれた変更」）。一意制約の名前だけの違いは差分にしない。
+- 同期：後に流れる文を、必ず断られる変更（`src/QuickER.Provider/CLAUDE.sync-refused.md`「必ず断られる変更（RefusedChanges）」）として名指しする。項目は外さず、初めの選択でも外さない（どちらを残すかは図でしか決められない）。
+  - 先に流れるのは、文の種類の順（表の追加 → 主キー → 一意制約 → 外部キー）で前の文。1 つの表の追加の中で重なれば、その表の追加を名指しする。
+  - SQL Server の、主キーを付け直させる主キーの列の変更は、主キーを作る項目に数えない（今の名前で付け直すので、その名前は DB にある名前として数える）。
+  - 外部キーの名前の変更は、差分では古い名前の削除と新しい名前の追加の 2 項目。一意制約の名前だけの違いは差分にしない。
   - 同期は宣言 `UnqualifiedTableSchema` で修飾の無い名前のスキーマを知るので、DDL の入口が組まない `dbo.Orders` と `dbo_Orders` も組む。Oracle は宣言が無いので、別のスキーマで修飾した名前とも組む（保守側）。
-  - 残余（どれも保守側（除外）＝DB が受ける項目を外して名指しするだけ）：候補の選び方は組ごとの欲張りなので、組どうしが互いの結果に依る形で外しすぎうる。MySQL で、取込が持ち帰らない一意でない索引か、同じ計画の別の外部キーの索引だけが外部キーを支える形は、重なるとみなす。
-- 壊すと：2 つ目の制約の文が DB に断られ（SQL Server 2714・PostgreSQL 42P07 / 42710・MySQL 1061 / 1826・Oracle ORA-02264）、暗黙コミットの方言では前の文が適用されたまま残る。項目の順で最初を残すだけにすると、残した項目がほかの規則で外れたときに外しすぎる。
+  - 残余：MySQL で、取込が持ち帰らない一意でない索引か、同じ計画の別の外部キーの索引だけが外部キーを支える形は、重なるとみなす（DB が受ける変更を知らせるだけで、流すのは止めない）。
+- 壊すと：2 つ目の制約の文が DB に断られ（SQL Server 2714・PostgreSQL 42P07 / 42710・MySQL 1061 / 1826・Oracle ORA-02264）、暗黙コミットの方言では前の文が適用されたまま残る。知らせないと、利用者は図の中の重なりが原因と分からない。
 - 根拠の範囲：重なる組は 4 方言の実 DB で、制約の種類の組 × 同じ表か別の表かで測った。
-- ガード：`DialectDdlTableTests`（行 `ddl-constraint-name-collision-*`・`ddl-default-primary-key-name-*`）・`DdlEntranceTests`（行 `refused-constraint-names-keeps-output-*`＝3 つの入口が理由を出して出力先を変えない）・`IdentifierLengthLimitDeclarationTests.ConstraintNameScope_MatchesSyncDeclaration`・`table:SyncPlanExpectations`（行 `plan-diagram-constraint-name-*`・`realdb-diagram-constraint-name-*`・`plan-default-pk-name-*`）・`SyncPlan/CapabilityNet`（必須の形 `diagram-constraint-name`・`default-pk-name-collision`、静的な規則 R4〔外し足りない〕・W5〔外しすぎ〕）。
+- ガード：`DialectDdlTableTests`（行 `ddl-constraint-name-collision-*`・`ddl-default-primary-key-name-*`）・`DdlEntranceTests`（行 `refused-constraint-names-keeps-output-*`＝3 つの入口が理由を出して出力先を変えない）・`IdentifierLengthLimitDeclarationTests.ConstraintNameScope_MatchesSyncDeclaration`・`table:SyncPlanExpectations`（行 `plan-diagram-constraint-name-*`・`plan-default-pk-name-*`）・`SyncPlan/CapabilityNet`（必須の形 `diagram-constraint-name`・`default-pk-name-collision`、静的な規則 R4・W9〔名指しの過不足〕）。

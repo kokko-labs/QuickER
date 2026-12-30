@@ -18,6 +18,7 @@
 - DDL の生成・DDL のファイルの書き出し・名前の検証・識別子のクォートを直す：`src/QuickER.Provider/CLAUDE.ddl-names.md` → DDL の制約の行と列ペアの並びは `src/QuickER.Provider/CLAUDE.sync-keys.md`、NULL 許容・説明・参照アクション・論理の制約・主キーと同じ列集合の一意制約の出し方は `src/QuickER.Provider/CLAUDE.sync-diff.md`
 - 差分の比べ方（`SchemaDiffService`）・列の属性・論理の制約を直す：`src/QuickER.Provider/CLAUDE.sync-diff.md` → 外部キー・一意制約・主キーの差分は `src/QuickER.Provider/CLAUDE.sync-keys.md`、列の型の比べ方は `src/QuickER.Provider/CLAUDE.type-notation.md`
 - 同期の計画に、項目を外す規則を足す・直す：`src/QuickER.Provider/CLAUDE.sync-selection.md` → 規則が読む同期後の状態は `src/QuickER.Provider/CLAUDE.sync-plan.md`
+- DB が断る変更の初めの選択・「止まります」の知らせ・必ず断られる文の並べ替え・一緒に選べば通る変更を直す：`src/QuickER.Provider/CLAUDE.sync-refused.md` → 名前の相手の求め方は `src/QuickER.Provider/CLAUDE.sync-selection.md`、画面の側は `src/QuickER.Db.UI/CLAUDE.md`
 - 文の型を足す・方言ビルダーを直す：`src/QuickER.Provider/CLAUDE.sync-plan.md` → 文を組む側は `src/QuickER.Provider/CLAUDE.sync-scheduling.md`、SQL に書く名前・コメント・固定文は `src/QuickER.Provider/CLAUDE.ddl-names.md`、列の変更の文が保つ属性は `src/QuickER.Provider/CLAUDE.sync-diff.md`
 - 計画の警告を足す・直す：`src/QuickER.Provider/CLAUDE.sync-scheduling.md`（計画の評価の規則）→ 既存の行で断られうる文の名指しは `src/QuickER.Provider/CLAUDE.sync-keys.md`
 - 主キー・一意制約・候補キーの同期を直す：`src/QuickER.Provider/CLAUDE.sync-keys.md` → `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`、主キーと同じ列集合の一意制約は `src/QuickER.Provider/CLAUDE.sync-diff.md`
@@ -156,7 +157,7 @@
 
 #### 主キーの同期
 - **主キーの同期は 3 フェーズで、旧主キーに支えられた FK を外して付け直し、新しい主キー列は NOT NULL にする**：→ `src/QuickER.Provider/CLAUDE.sync-keys.md`「主キーの同期」
-- **DB が主キーへ入れられない計算列（既定値なしの宣言 `ComputedColumnInPrimaryKey`＝SQL Server は NULL 許容の計算列・MySQL はどの計算列も）を新しい主キーへ入れる主キーの変更は、除外の周の前の規則 `ExcludePrimaryKeyChangesOntoComputedColumns` が外して `PrimaryKeyOnComputedColumn` で名指しし、主キーに入る計算列には NOT NULL 化の列の変更を足さない**：外さないと主キーの解除の後に付与が断られ（8111・3106）、MySQL では主キーが消えたまま残る。計算列へ NOT NULL 化を足すと SQL Server が 4928 で断る。→ `src/QuickER.Provider/CLAUDE.sync-keys.md`「主キーの同期」
+- **DB が主キーへ入れられない計算列（既定値なしの宣言 `ComputedColumnInPrimaryKey`＝SQL Server は NULL 許容の計算列・MySQL は仮想の生成列）を新しい主キーへ入れる主キーの変更は、必ず断られる変更として知らせ、主キーに入る計算列には NOT NULL 化の列の変更を足さない。生成列が仮想かは取込が計画の文脈へだけ持ち帰る**：知らせずに流すと、MySQL では主キーが消えたまま残る。永続の生成列まで数えると、通る変更を偽って知らせる。計算列へ NOT NULL 化を足すと SQL Server が 4928 で断る。→ `src/QuickER.Provider/CLAUDE.sync-refused.md`「計算列を主キーへ入れる変更」
 
 #### 候補キーの証明
 - **候補キーは列の集合の完全一致で、暗黙に付け直すすべての外部キーについて証明し、証明できない付け直しは警告して暗黙コミットの方言では最後へ回す**：並べないと警告していない外部キーまで巻き添えで消え、主キーの変更の付け直しにだけ掛けると、参照先の一意制約を外しながら列の変更で付け直す外部キーが名指しされずに消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-keys.md`「候補キーの証明」
@@ -172,7 +173,7 @@
 - **前寄せ（判定は `Refusals.FindCertain`・移すのは `MoveFirst.Apply`）は先頭の位置で断られる文を選ぶ。キーの削除の組は後ろで付け直す削除を最後へ回し、付け直すキーが 2 つ以上なら一意制約の作り直し 1 つを取り下げて名指しし、取り下げた項目を除いて選択からやり直す（`UniqueRebuildWithdrawal`）**：同期後の両端で判定すると通る文を先頭へ移し、断られる文が元の位置に残って、その間に外した制約が消えたまま残る。付け直す削除を組の前に置くと、それが通った後に組の最後が断られ、作り直す一意制約が消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
 - **断られるとみなす文（前寄せの等級 Presumed）は、同じキー・同じ列に触る制約を外す文を追い越して前寄せしない。前提が付け直しの無い利用者の選んだ削除だけなら連れて移し、付け直す前提か計画が足した削除があれば移さずに名指しする（`MoveFirstPrerequisites`）**：追い越すと、MySQL・Oracle で通るはずの同期が 1 文目で必ず断られる。付け直す前提を連れて移すと、断られたときに外部キーが消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
 - **外部キーを張ったまま列を伸ばす変更を DB が受けるかは、既定値なしの宣言 `ForeignKeyColumnWidening` と取込の列の最大バイト数（MySQL だけが埋める・図に保存しない）で `WidensForeignKeyColumnInPlace` の 1 か所が決め、前寄せは受ける変更を断られる文に数えない。事実の無い列・割り切れない事実・文字集合を変える変更は断られる文に数える（保守側）**：数えると、MySQL が受ける子の端の長さだけの変更を前寄せし、断られる親の変更が後ろに残って、その間に外した外部キーが名指しされずに消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
-- **外部キーの暗黙の外し直しは付け直せない外部キーを外したまま残さない。「この同期で型が決まる列」は `PostSyncSchema.TypeDecidingColumns`、型の食い違いは組単位で `IsMismatchedUnacceptedPair` の 1 か所が決める。列が空でないと通らない列の変更を挟んで外して付け直す制約は、`RefusableChangeNaming.Constraints` が全部名指しする。外し直さない方言の前寄せの型の判定は、既定値なしの 3 値の宣言 `IncompatibleForeignKeyTypeVerdict`（断る・受ける・分からない）で読み、断ると測った組を先に、分からない組は必ず断られる文が無いときだけ前寄せする**：暗黙コミットの方言で外部キーが消えたまま残る。DB が受け入れている型の違う外部キーを偽の型の食い違いで残し、主キーの解除が必ず失敗する。Oracle で行のある列の精度を下げると、名指しされずに外した制約が消えたまま残る。DB が受ける列の変更を前寄せすると、その変更が先頭で通り、断られる文が後ろに残る。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
+- **外部キーの暗黙の外し直しは付け直せない外部キーを外したまま残さない。「この同期で型が決まる列」は `PostSyncSchema.TypeDecidingColumns`、付け直せるかは組単位で `PlanFacts.CannotReaddWithPostSyncTypes` の 1 か所が決める。列が空でないと通らない列の変更を挟んで外して付け直す制約は、`RefusableChangeNaming.Constraints` が全部名指しする。外し直さない方言の前寄せの型の判定は、既定値なしの 3 値の宣言 `IncompatibleForeignKeyTypeVerdict`（断る・受ける・分からない）で読み、断ると測った組を先に、分からない組は必ず断られる文が無いときだけ前寄せする**：暗黙コミットの方言で外部キーが消えたまま残る。DB が受け入れている型の違う外部キーを偽の型の食い違いで残し、主キーの解除が必ず失敗する。Oracle で行のある列の精度を下げると、名指しされずに外した制約が消えたまま残る。DB が受ける列の変更を前寄せすると、その変更が先頭で通り、断られる文が後ろに残る。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
 - **暗黙コミットの方言で、断られるとみなす文（前寄せの等級 Presumed）を前寄せした計画は、後ろに残った断られるとみなす文の前で外して後ろで付け直す制約を `ConstraintRebuildAroundPresumedRefusal` で名指しする（必ず断られる文を前寄せした計画では名指ししない）**：名指ししないと、Oracle の測っていない型の組の列の変更・MySQL の子の端のキーの削除が 2 つある同期で、前寄せした文が通って後ろの文が断られ、外した外部キーが知らされずに消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
 - **選んだ外部キーの追加・作り直しを警告で名指しする名前は、スクリプトが付ける名前（`SelectedForeignKeyName`）の 1 か所で作る**：名前の無い同じ組の 2 本目の警告が、DB にある無関係な外部キーを名指しする。→ `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」
 
@@ -183,14 +184,20 @@
 
 #### 選んでいない変更を前提にする項目
 - **選んでいない変更を前提にする項目は外して名指しし、依存先を自動で選ばない**：そのまま実行すると存在しない表・列を参照して失敗するか部分的な定義のまま成功する。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「選んでいない変更を前提にする項目」
-- **選んだ外部キー・一意制約の追加（追加する表の一意制約を含む）の名前が、同期後も残る DB の制約と方言の名前の範囲（`ConstraintNameScope`）で同じなら、Oracle では同じ定義の外部キーが残るなら、その削除を前提にする項目として外して名指しする（判定は `RemainingLiveConstraints` の 1 か所。MySQL は同じ表の外部キーと一意制約も重なるとみなす。範囲はスキーマの中だけで、修飾の無い名前は既定値なしの宣言 `UnqualifiedTableSchema` のスキーマ〔SQL Server は dbo・PostgreSQL は public〕とみなす）**：外さないと、制約を同じ名前で別の表へ移した図・名前だけを変えた外部キー・一意制約の名前を保って名前を変えた表を既定の選び方で流すと追加が断られ、暗黙コミットの方言では前の文が適用されたまま残る。スキーマを比べないと、別のスキーマの同じ名前との重なりで DB が受ける追加・作り直し・表の追加を外す。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「選んでいない変更を前提にする項目」
+- **同期後も残る DB の制約（名前の相手と同じ定義の相手）は `RemainingLiveConstraints` の 1 か所が、図に入らない制約の名前は `ConstraintNameHolders` が答える。名前の範囲はスキーマの中だけで、修飾の無い名前は既定値なしの宣言 `UnqualifiedTableSchema` のスキーマ〔SQL Server は dbo・PostgreSQL は public〕とみなす**：初めの選択と「止まります」の判定が別に求めると答えが割れる。スキーマを比べないと、別のスキーマの同じ名前との重なりで、DB が受ける追加を初めから外し、止まると偽って知らせる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「選んでいない変更を前提にする項目」
+
+#### DB が断る変更
+- **既定のまま流すと DB が断る追加（名前か定義の重なり・受けない型の組・SET NULL の子の列）は、差分を作った直後の `InitialSelection` が選択を外して理由と待つ相手を付け、待つ相手が全部選ばれたら画面が選ぶ。利用者が外した項目は選ばず、逆向きは作らない**：外さないと、制約を同じ名前で別の表へ移した図を何も触らずに流した同期が必ず止まる。→ `src/QuickER.Provider/CLAUDE.sync-refused.md`「初めの選択（InitialSelection）」
+- **外部キーを足す文の型の答えは既定値なしの宣言 `DifferingForeignKeyTypesOnAddition` の 5 つで、外して付け直すのは、受けると後の行を断ることがあるの 2 つだけ**：今の行も断ることがある組まで付け直すと、付け直しが断られて外部キーが消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-refused.md`「外部キーを足す文の型の答え」
+- **DB が必ず断る変更は計画から外さず、`SyncPlan.RefusedChanges` で名指しして文も流す。答えるのは断ると測った形だけ。暗黙コミットの方言では、断られる文を先頭（外部キーの追加は最後）へ移し、新しい側が必ず断られる作り直しは古い側を外さない（`KeptReplacements`）**：黙って外すと選んだ変更が流れず、移さないか古い側を外すと、止まったときに外した制約が外れたまま残る。測っていない形まで答えると、通る変更を止まると偽る。→ `src/QuickER.Provider/CLAUDE.sync-refused.md`「必ず断られる変更（RefusedChanges）」
+- **一緒に選べば通る変更は、計画を作り直して確かめたものだけを `SyncPlanner.ExplainRefusedChanges` が返し、探す手間の上限（時間でなく手間）を超えたら全部を `null`（調べていない）にする。空は調べて無かった**：確かめないと通らないものを勧め、上限が無いと断られる変更の多い同期で確認が出るまでに数十秒掛かり、一部だけを出すと出なかった変更が「無い」と読める。→ `src/QuickER.Provider/CLAUDE.sync-refused.md`「一緒に選べば通る変更（PassingCompanions）」
 
 #### 図に入らない制約に断られる変更
 - **図に出ないのに DB に文を断らせる制約（Oracle の無効化された制約・ほかのスキーマの表の外部キー、MySQL のほかのデータベースの表の外部キー）を取込が計画の文脈へ持ち帰り（`UnmodeledConstraints`）、断られる変更を計画から外して名指しする（`ExcludeChangesBlockedByUnmodeledConstraints`）。権限が無くて見えない外部キーは名指しできない**：外さないと、キー・列・表の文が断られ、その前で外した外部キーが知らされずに消えたまま残る。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「図に入らない制約に断られる変更」
 
 #### 除外の周
 - **計画が選んだ項目を外す規則（`SelectionRules` の `Exclude*`）は、どれも同じ形の `SelectionRule` で、規則の表（`SelectionRules.BeforeRounds`・`EachRound`）に並べ、何も外れなくなるまで繰り返す周（`PlanSelection.ExcludeUntilStable`）が表を順に回して取り下げを当てる（当て方は `SelectionWithdrawals.Apply` の 1 か所）。規則は同期後の事実を状態（`SelectionState`）から読んで自分で求め直さず、状態は並びごとに 1 つで、取り下げで並びが変わるたびに周が作り直す。規則の並びは仕様で、規則は周の中からだけ使い、項目を外さずに積む警告（作れる方言の SET NULL）は周の後に、周が止まったときの状態で 1 回だけ決める**：状態を作り直さないと、後ろの規則と周の後の警告が外す前の事実で判定する。周の外で外すと、周の中の判定が外れた項目を選ばれていると数えたまま残り、追加が名指しなしに DB で断られる。周の中で警告だけを積むと、後の周で外れた外部キーの警告が残る。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「除外の周」
-- **制約を外す変更と、同じ制約を作る変更（外部キーは同じ定義・一意制約と主キーは同じ列の集合）の両方を選んだ同期では、片方だけを計画に残さず、残りも外して名指しする。組と列の集合は、除外の周の前の選んだ項目から決める**：名前の重なりや型の食い違いで作る側だけが外れると、選んだ削除か作り直しが流れて、外部キーか列の値の一意性が DB から消える。周の途中の並びから決めると、既に外れた相手が見えない。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「外す側と作る側に分かれた変更」
+- **制約を外す変更と、同じ制約を作る変更（外部キーは同じ定義・一意制約と主キーは同じ列の集合）の両方を選んだ同期では、片方だけを計画に残さず、残りも外して名指しする。組と列の集合は、除外の周の前の選んだ項目から決める**：前提の欠けなどで作る側だけが外れると、選んだ削除か作り直しが流れて、外部キーか列の値の一意性が DB から消える。周の途中の並びから決めると、既に外れた相手が見えない。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「外す側と作る側に分かれた変更」
 
 #### 計画の文と由来と対
 - **計画（`SyncPlan`）は文（`SyncStep`）の並びを持ち、文は由来と外して付け直す対を持つ。方言ビルダーと入口の検証は文だけを読み、製品のコードは文から差分の項目を作らない。計画器は選択の前半で自分で作った差分の項目に印（`SchemaDiffItem.PlanMark`）を付け、計画・同期スクリプト・警告・画面は印を読まない（読むのは組み立てが項目を文へ写す `SelectedSteps` の 2 か所だけ）**：方言ビルダーが文のほかの形を読むと、計画器の作った文と違う物から SQL を組む経路ができる。印を付け忘れると計画器が足した項目が利用者の選んだ項目に見え、計画・画面が印を読むと印を持たない項目と振る舞いが割れる。→ `src/QuickER.Provider/CLAUDE.sync-plan.md`「計画の文と由来と対」
@@ -199,7 +206,7 @@
 - **文の型で振り分ける所（`StepSections.SectionOf`・基底と Oracle のビルダーの `AppendStep`・`SqlNameText.PlanNames`）は、セクションに入る文の型の全部を腕に持ち、知らない型は名指しの例外にする**：文の型を足したのに振り分けへ足し忘れると、その文が SQL に出ないか、その名前が検証されない。→ `src/QuickER.Provider/CLAUDE.sync-plan.md`「文を読む方言ビルダー」
 
 #### 逐次 DDL の組み立て
-- **計画器の入口（`StepPlanner.Plan`）を呼ぶのは製品の入口 `SyncPlanner.BuildPlan` の 1 か所だけで、逐次 DDL の方言は選択 → 組み立て（`SequentialScheduler`）→ 評価 → 前寄せと取り下げの輪 → 前後の名指し、再構築の方言は選択 → 組み立て〔`TableRebuildScheduler`〕→ 評価で計画を組む。外し直しは、宣言の表（`RebuildDeclarations` の `Require*`）が「選んだ文を流す間、外れていなければならない制約」を答え、付け直せない制約は外さず、同期後に在れば対で付け直す。組み立ては文だけを組み、差分の項目も警告も作らない**：組み立てを変えると同期スクリプトの文の並び・前寄せ・外し直しが黙って変わり、入口をほかの所から呼ぶと製品の計画と別の経路で計画を作る所が増える。表から抜けた宣言は一度も流れず、外れていなければならない制約を外さない計画が DB で断られる。→ `src/QuickER.Provider/CLAUDE.sync-scheduling.md`「逐次 DDL の組み立て」
+- **計画器の入口（`StepPlanner.Plan`）を呼ぶのは`SyncPlanner.BuildSelected` の 1 か所だけで、逐次 DDL の方言は選択 → 組み立て（`SequentialScheduler`）→ 評価 → 前寄せと取り下げの輪 → 前後の名指し、再構築の方言は選択 → 組み立て〔`TableRebuildScheduler`〕→ 評価で計画を組む。外し直しは、宣言の表（`RebuildDeclarations` の `Require*`）が「選んだ文を流す間、外れていなければならない制約」を答え、付け直せない制約は外さず、同期後に在れば対で付け直す。組み立ては文だけを組み、差分の項目も警告も作らない**：組み立てを変えると同期スクリプトの文の並び・前寄せ・外し直しが黙って変わり、入口をほかの所から呼ぶと製品の計画と別の経路で計画を作る所が増える。表から抜けた宣言は一度も流れず、外れていなければならない制約を外さない計画が DB で断られる。→ `src/QuickER.Provider/CLAUDE.sync-scheduling.md`「逐次 DDL の組み立て」
 
 #### 位置の状態と歩き
 - **計画器の位置の状態（`ConstraintState`）は制約を外す・付ける文と表の作成・削除だけを当て（表の作り直しの文は当てず、再構築の方言の計画は歩かない）、逐次 DDL の方言の文の並びを歩いた終わりの状態は同期後に在る制約と合う。必ず断られる文の前寄せ・前後の名指しは文で書き（`Refusals`・`MoveFirst`・`RefusableChangeNaming`）、前寄せの組から一意制約の作り直しを取り下げたら、取り下げた項目を除いて選択からやり直す（`UniqueRebuildWithdrawal`）**：当て方を誤ると身元と残す外部キーが割れて前寄せ・名指しが誤った答えになり、取り下げの後に前寄せだけをやり直すと取り下げる前に決めた警告と外部キーの追加の並びが見直されない（除外の不動点が破れる）。→ `src/QuickER.Provider/CLAUDE.sync-scheduling.md`「位置の状態と歩き」
@@ -220,8 +227,8 @@
 - **同じ名前（`SchemaNames` の規則）の表・表の中で同じ名前の列を持つ図は、Model の `DiagramNameDuplicates` の 1 つの判定で、DDL 生成と差分同期の入口（`SchemaDiffService.Compute`）が名指しして図全体を断る（5 方言同じ・DB の側の同じ名前は断らない）**：通すと DDL が同じ表・列を 2 回作って DB に途中で断られ、差分は名前で表を組めずに同じ表の追加を 2 つ出す。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「同じ名前の表と列」
 
 #### 図の中の制約名の重なり
-- **図の 2 つの制約（既定名の主キー・一意制約・外部キー）を DB が同じ名前で持てない組は、式の 1 か所（`ConstraintNameCollisions.Collide`）で決め、DDL は図全体を断り、同期は後から作る側を外して名指しする（名前を保った作り直しは残す）**：通すと 2 つ目の文が DB に断られ、暗黙コミットの方言では前の文が残る。DDL の名前の範囲の宣言が同期の宣言と割れると、断るべき方言で通すか、作れる方言で断る。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」
-- **取込は主キーの実際の名前と、図へ入れなかった制約の名前を計画の文脈へだけ持ち帰り（`required`）、足す制約の名前がその名前と重なる項目を外して名指しする。主キーの実際の名前は図・差分・DDL へ出さない**：方言が持ち帰りを忘れるか数えないと、暗黙コミットの方言で前の文が適用されたまま名前の重なりで止まる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
+- **図の 2 つの制約（既定名の主キー・一意制約・外部キー）を DB が同じ名前で持てない組は、式の 1 か所（`ConstraintNameCollisions.Collide`）で決め、DDL は図全体を断り、同期は 2 つ目を必ず断られる変更として名指しする**：通すと 2 つ目の文が DB に断られ、暗黙コミットの方言では前の文が残る。DDL の名前の範囲の宣言が同期の宣言と割れると、断るべき方言で通すか、作れる方言で断る。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」
+- **取込は主キーの実際の名前と、図へ入れなかった制約の名前を計画の文脈へだけ持ち帰り（`required`）、足す制約の名前がその名前と重なる追加を初めから選ばず、選ばれていれば名指しする。主キーの実際の名前は図・差分・DDL へ出さない**：方言が持ち帰りを忘れるか数えないと、暗黙コミットの方言で前の文が適用されたまま名前の重なりで止まる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
 - **同期は DB にある主キーを、変えても外して付け直しても今の名前のまま付ける（名前を答えるのは `PostSyncPrimaryKeyNames` の 1 か所。既定名は、同期が作る表と主キーの無い表だけ）**：既定名で付け直すと、列の型を変えただけで主キーの名前が変わり、その名前で書いた利用者のスクリプトが止まる。文と名前の重なりの判定が別に決めると、DB が断る組を通す。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
 
 #### 止まった同期の後の制約

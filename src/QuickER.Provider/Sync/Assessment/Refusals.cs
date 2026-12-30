@@ -159,6 +159,39 @@ internal static class Refusals
     }
 
     /// <summary>
+    /// 計画が残す外部キーに阻まれて必ず断られる列の変更の文の位置と、阻む外部キー（両端の変更の組は 2 つ目の文）
+    /// </summary>
+    /// <param name="walk">文の並びを DB の今の図から歩いた結果</param>
+    /// <param name="facts">計画の事実（DB の今の図があること）</param>
+    /// <remarks>
+    /// 前寄せ（<see cref="FindCertain"/>）と同じ候補のうち、等級 <see cref="RefusalGrade.Certain"/> の列の変更の全部。
+    /// </remarks>
+    public static IReadOnlyDictionary<int, ResolvedForeignKeyRelationship> FindCertainColumnChanges(
+        PlanWalk walk,
+        AssessmentFacts facts
+    )
+    {
+        var candidates = Candidates(walk, facts);
+        var found = new Dictionary<int, ResolvedForeignKeyRelationship>();
+
+        foreach (var refusal in candidates.Singles.Concat(candidates.Pairs))
+        {
+            var index = refusal.Moved[^1];
+
+            if (
+                refusal.Grade == RefusalGrade.Certain
+                && refusal.BlockingForeignKey is { } blocking
+                && walk.Positions[index].Step is AlterColumnStep
+            )
+            {
+                found.TryAdd(index, blocking);
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// 計画が残す外部キーに阻まれて断られる文の候補（文ごとの判定を並びの順に、両端の変更の組を組の順に。等級は問わない）
     /// </summary>
     /// <param name="walk">文の並びを DB の今の図から歩いた結果</param>
@@ -502,47 +535,48 @@ internal static class Refusals
             // 外し直しの方言でも、外部キーを張ったまま DB が受ける変更（宣言 ForeignKeyColumnWidening・取込の列の最大バイト数）は断られない
             // 外し直さない方言は組ごとの宣言の答えで、断る組があれば必ず断られ、分からない組だけなら断られるとみなす
             RefusalGrade? typeGrade = null;
+            RetainedForeignKey? blocking = null;
 
             if (typeDecidingColumns.TryGetValue(column, out var newType))
             {
                 if (capabilities.AlterColumnRequiresForeignKeyRebuild)
                 {
-                    if (
-                        !capabilities.WidensForeignKeyColumnInPlace(
-                            liveColumn.DataType,
-                            newType,
-                            OctetLengthOf(facts, table, liveColumn.Name)
-                        )
-                        && retained.Any(fk =>
+                    blocking = capabilities.WidensForeignKeyColumnInPlace(
+                        liveColumn.DataType,
+                        newType,
+                        OctetLengthOf(facts, table, liveColumn.Name)
+                    )
+                        ? null
+                        : retained.Find(fk =>
                             Touches(fk, column)
-                            && PlanFacts.HasPostSyncTypeMismatch(
+                            && PlanFacts.CannotReaddWithPostSyncTypes(
                                 fk.Relationship,
                                 fk.Child,
                                 fk.Parent,
                                 typeDecidingColumns,
                                 capabilities
                             )
-                        )
-                    )
-                    {
-                        typeGrade = RefusalGrade.Certain;
-                    }
+                        );
+                    typeGrade = blocking is null ? null : RefusalGrade.Certain;
                 }
                 else
                 {
-                    typeGrade = GradeOf(
+                    (typeGrade, blocking) = GradeOf(
                         retained.SelectMany(fk =>
                             OtherEnds(fk, column)
                                 .Select(other =>
-                                    other.IsParent
-                                        ? capabilities.ForeignKeyTypeVerdictOf(
-                                            newType,
-                                            other.LiveType
-                                        )
-                                        : capabilities.ForeignKeyTypeVerdictOf(
-                                            other.LiveType,
-                                            newType
-                                        )
+                                    (
+                                        other.IsParent
+                                            ? capabilities.ForeignKeyTypeVerdictOf(
+                                                newType,
+                                                other.LiveType
+                                            )
+                                            : capabilities.ForeignKeyTypeVerdictOf(
+                                                other.LiveType,
+                                                newType
+                                            ),
+                                        fk
+                                    )
                                 )
                         )
                     );
@@ -551,7 +585,7 @@ internal static class Refusals
 
             if (typeGrade == RefusalGrade.Certain)
             {
-                return new CertainRefusal([index], null, 0);
+                return new CertainRefusal([index], blocking!.Relationship, 0);
             }
 
             // 残す SET NULL の外部キーの子の列を NOT NULL にする（必ず断られるので、断られるとみなす型の変更より先に数える）
@@ -559,15 +593,16 @@ internal static class Refusals
                 capabilities.SetNullRequiresNullableChildColumn
                 && ColumnNullability.AllowsNull(liveColumn)
                 && !ColumnNullability.AllowsNull(alter.Column)
-                && retained.Any(fk =>
+                && retained.Find(fk =>
                     PlanFacts.UsesSetNull(fk.Relationship.Relationship, capabilities)
                     && fk.Relationship.ColumnPairs.Any(p =>
                         ColumnId.Of(fk.Child, p.ChildColumn) == column
                     )
                 )
+                    is { } setNull
             )
             {
-                return new CertainRefusal([index], null, 0);
+                return new CertainRefusal([index], setNull.Relationship, 0);
             }
 
             return typeGrade is null
@@ -575,16 +610,19 @@ internal static class Refusals
                 : new CertainRefusal([index], null, 0, Grade: RefusalGrade.Presumed);
         }
 
-        // 宣言の答えの並びの確かさ（断る答えがあれば必ず断られ、分からない答えだけなら断られるとみなし、どちらも無ければ断られない）
-        static RefusalGrade? GradeOf(IEnumerable<ForeignKeyTypeVerdict> verdicts)
+        // 宣言の答えの並びの確かさと、断る答えの外部キー（断る答えがあれば必ず断られ、分からない答えだけなら断られるとみなし、
+        // どちらも無ければ断られない）
+        static (RefusalGrade? Grade, RetainedForeignKey? Blocking) GradeOf(
+            IEnumerable<(ForeignKeyTypeVerdict Verdict, RetainedForeignKey ForeignKey)> answers
+        )
         {
             RefusalGrade? grade = null;
 
-            foreach (var verdict in verdicts)
+            foreach (var (verdict, foreignKey) in answers)
             {
                 if (verdict == ForeignKeyTypeVerdict.Refuses)
                 {
-                    return RefusalGrade.Certain;
+                    return (RefusalGrade.Certain, foreignKey);
                 }
 
                 if (verdict == ForeignKeyTypeVerdict.Unknown)
@@ -593,7 +631,7 @@ internal static class Refusals
                 }
             }
 
-            return grade;
+            return (grade, null);
         }
 
         // 外部キーの組の両端を変える列の変更の組（断られる組と断られるとみなす組の全部を、組の順に）
@@ -628,20 +666,23 @@ internal static class Refusals
                         continue;
                     }
 
-                    var grade = GradeOf(
+                    var (grade, blocking) = GradeOf(
                         retained.SelectMany(fk =>
                             OtherEnds(fk, alters[first].Column)
                                 .Where(other => other.Column == alters[second].Column)
                                 .Select(other =>
-                                    other.IsParent
-                                        ? capabilities.ForeignKeyTypeVerdictOf(
-                                            firstType,
-                                            secondType
-                                        )
-                                        : capabilities.ForeignKeyTypeVerdictOf(
-                                            secondType,
-                                            firstType
-                                        )
+                                    (
+                                        other.IsParent
+                                            ? capabilities.ForeignKeyTypeVerdictOf(
+                                                firstType,
+                                                secondType
+                                            )
+                                            : capabilities.ForeignKeyTypeVerdictOf(
+                                                secondType,
+                                                firstType
+                                            ),
+                                        fk
+                                    )
                                 )
                         )
                     );
@@ -651,7 +692,7 @@ internal static class Refusals
                         pairs.Add(
                             new CertainRefusal(
                                 [alters[first].Index, alters[second].Index],
-                                null,
+                                blocking?.Relationship,
                                 0,
                                 Grade: found
                             )
@@ -1364,7 +1405,9 @@ internal static class Refusals
 
 /// <summary>必ず断られる文の判定</summary>
 /// <param name="Moved">先頭へ移す文の位置（移す順）</param>
-/// <param name="BlockingForeignKey">キーの削除の組を阻む残す外部キー（キーの削除でなければ <c>null</c>）</param>
+/// <param name="BlockingForeignKey">
+/// 文を阻む残す外部キー（キーの削除の組と、必ず断られる列の変更。断られるとみなす列の変更と、ほかの理由で断られる文では <c>null</c>）
+/// </param>
 /// <param name="ReaddedDrops">組の中の、後ろで付け直すキーの削除の数（キーの削除でなければ 0）</param>
 /// <param name="FirstReaddedUniqueDrop">
 /// 組（付け直すキーの削除を最後へ並べた後）の最初の、後ろで付け直す一意制約を外す文の位置（無ければ <c>null</c>）

@@ -112,6 +112,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>後の修正の区切り：同期の計画の直し残し（4 回目の効果測定）</summary>
     public const string SyncPlanSlice = "区切り「同期の計画の直し残し（4 回目の効果測定）」";
 
+    /// <summary>後の修正の区切り：計算列を含む一意制約の追加と作り直しを 4 方言の実 DB で流す行</summary>
+    public const string ComputedUniqueSlice = "区切り「計算列を含む一意制約の行」";
+
     /// <summary>後の修正の区切り：値の束縛と翻訳器の直し残し（4 回目の効果測定）</summary>
     public const string BindingSlice = "区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」";
 
@@ -3115,8 +3118,12 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "fk-alter-parent",
                             Accept(
-                                "親の表の付け替えは前寄せの型の判定を読まない（型の食い違いの除外が受ける）"
-                            )
+                                    "親の表の付け替えは前寄せの型の判定を読まない（必ず断られる変更の判定が受ける）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow("plan-type-mismatch-parent-retargeted-alter-is-named")
+                                )
                         ),
                     ]
                 ),
@@ -3190,8 +3197,12 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "nullability",
                             Accept(
-                                "NULL 許容だけの変更は型の食い違いに数えない（IsMismatchedUnacceptedPair）ので前寄せの型の判定に入らない"
-                            )
+                                    "NULL 許容だけの変更は型の決まる列に数えない（PostSyncSchema.TypeDecidingColumns）ので前寄せの型の判定に入らない"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow("realdb-not-null-on-child-of-no-action-fk-commits")
+                                )
                         ),
                         Out(
                             "not-null",
@@ -3212,10 +3223,13 @@ internal static class BranchAxisLedgerEntries
                     ],
                     with: [new("ReferencingFks", "1")]
                 ),
-                AxisAnswer.Irrelevant(
-                    "name-scope",
-                    "前寄せの型の判定は制約の名前を読まない（名前の重なりは選択の除外の規則が受ける）"
-                ),
+                AxisAnswer
+                    .Irrelevant(
+                        "name-scope",
+                        "前寄せの型の判定は制約の名前を読まない（名前の重なりは必ず断られる変更の判定が受ける）",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(ExpectRow("plan-unique-replacement-name-held-by-primary-key")),
             ],
             FixedIn: null
         ),
@@ -3478,8 +3492,12 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "fk-alter-parent",
                         Accept(
-                            "親の表の付け替えは前寄せの型の判定を読まない（型の食い違いの除外が受ける）"
-                        )
+                                "親の表の付け替えは前寄せの型の判定を読まない（必ず断られる変更の判定が受ける）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow("plan-type-mismatch-parent-retargeted-alter-is-named")
+                            )
                     ),
                 ]
             ),
@@ -3558,8 +3576,10 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "nullability",
                         Accept(
-                            "NULL 許容だけの変更は型の食い違いに数えない（IsMismatchedUnacceptedPair）ので前寄せの型の判定に入らない"
-                        )
+                                "NULL 許容だけの変更は型の決まる列に数えない（PostSyncSchema.TypeDecidingColumns）ので前寄せの型の判定に入らない"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(ExpectRow("realdb-not-null-on-child-of-no-action-fk-commits"))
                     ),
                     Out(
                         "not-null",
@@ -3580,10 +3600,13 @@ internal static class BranchAxisLedgerEntries
                 ],
                 with: [new("ReferencingFks", "1")]
             ),
-            AxisAnswer.Irrelevant(
-                "name-scope",
-                "前寄せの型の判定は制約の名前を読まない（名前の重なりは選択の除外の規則が受ける）"
-            )
+            AxisAnswer
+                .Irrelevant(
+                    "name-scope",
+                    "前寄せの型の判定は制約の名前を読まない（名前の重なりは必ず断られる変更の判定が受ける）",
+                    SyncPlanWholeScope
+                )
+                .ProvedBy(ExpectRow("plan-unique-replacement-name-held-by-primary-key"))
         ),
         BoundFixed(
             "pe3",
@@ -3899,10 +3922,13 @@ internal static class BranchAxisLedgerEntries
                 "column-change",
                 "外部キーを付ける文の順位は外部キーの身元（子の表・実効名）と定義（親の表・列の組の集合・参照アクション）と候補キーの証明だけで決め、列の変更の種類を読まない"
             ),
-            AxisAnswer.Irrelevant(
-                "name-scope",
-                "外す文と付ける文は子の表と実効名で組み、親の表は名前の同一性（SchemaNames）で比べる。名前の重なりの範囲は判定しない（名前の重なりは選択の除外の規則 R4 が受ける）"
-            )
+            AxisAnswer
+                .Irrelevant(
+                    "name-scope",
+                    "外す文と付ける文は子の表と実効名で組み、親の表は名前の同一性（SchemaNames）で比べる。名前の重なりの範囲は判定しない（名前の重なりは必ず断られる変更の判定と静的な規則 R4 が受ける）",
+                    SyncPlanWholeScope
+                )
+                .ProvedBy(ExpectRow("plan-unique-replacement-name-held-by-primary-key"))
         ),
         BoundFixed(
             "m4-pe2",
@@ -3993,8 +4019,12 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "fk-alter-parent",
                         Accept(
-                            "親の表の付け替えは前寄せの型の判定を読まない（型の食い違いの除外が受ける）"
-                        )
+                                "親の表の付け替えは前寄せの型の判定を読まない（必ず断られる変更の判定が受ける）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow("plan-type-mismatch-parent-retargeted-alter-is-named")
+                            )
                     ),
                 ]
             ),
@@ -4062,8 +4092,10 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "nullability",
                         Accept(
-                            "NULL 許容だけの変更は型の食い違いに数えない（IsMismatchedUnacceptedPair）ので前寄せの型の判定に入らない"
-                        )
+                                "NULL 許容だけの変更は型の決まる列に数えない（PostSyncSchema.TypeDecidingColumns）ので前寄せの型の判定に入らない"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(ExpectRow("realdb-not-null-on-child-of-no-action-fk-commits"))
                     ),
                     Out(
                         "not-null",
@@ -4084,10 +4116,13 @@ internal static class BranchAxisLedgerEntries
                 ],
                 with: [new("ReferencingFks", "1")]
             ),
-            AxisAnswer.Irrelevant(
-                "name-scope",
-                "前寄せの型の判定は制約の名前を読まない（名前の重なりは選択の除外の規則が受ける）"
-            )
+            AxisAnswer
+                .Irrelevant(
+                    "name-scope",
+                    "前寄せの型の判定は制約の名前を読まない（名前の重なりは必ず断られる変更の判定が受ける）",
+                    SyncPlanWholeScope
+                )
+                .ProvedBy(ExpectRow("plan-unique-replacement-name-held-by-primary-key"))
         ),
         BoundFixed(
             "ha1",
@@ -12326,10 +12361,13 @@ internal static class BranchAxisLedgerEntries
                     "column-change",
                     "順位は外部キーの身元（子の表・実効名・列ペアの集合・参照アクション）と候補キーの証明だけで決め、列の変更の種類を読まない"
                 ),
-                AxisAnswer.Irrelevant(
-                    "name-scope",
-                    "順位の身元は実効名の一致を見るが、名前の重なりの範囲は判定しない（名前の重なりは選択の除外の規則）"
-                )
+                AxisAnswer
+                    .Irrelevant(
+                        "name-scope",
+                        "順位の身元は実効名の一致を見るが、名前の重なりの範囲は判定しない（名前の重なりは必ず断られる変更の判定）",
+                        SyncPlanWholeScope
+                    )
+                    .ProvedBy(ExpectRow("plan-unique-replacement-name-held-by-primary-key"))
             ),
             AnswerOnly(
                 "fix-g1a",
@@ -12467,7 +12505,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "fix-el",
-                "区切り EL（96dbf520）の、後ろの 5 つの除外（列が残らない表の列の削除・取込が捨てた物と DB の外の定義で作り直せない表・型の食い違う外部キー・NOT NULL の列への SET NULL）を何も外れなくなる周の中へ入れた枝を答える。SQL Server の SET DEFAULT の警告を同期後の NULL 許容で読む枝は項目 pe3 が答え、この項目は答えない",
+                "区切り EL（96dbf520）の、後ろの除外（列が残らない表の列の削除・取込が捨てた物と DB の外の定義で作り直せない表）を何も外れなくなる周の中へ入れた枝と、その周の後の並びで型の食い違う外部キー・NOT NULL の列への SET NULL を必ず断られる変更と名指しする枝を答える。SQL Server の SET DEFAULT の警告を同期後の NULL 許容で読む枝は項目 pe3 が答え、この項目は答えない",
                 SyncPlan,
                 Dialects,
                 [],
@@ -12475,15 +12513,15 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Decl(
                         "SyncDialectCapabilities.SetNullRequiresNullableChildColumn",
-                        "真の方言は NOT NULL の列への SET NULL を周の中で外し、偽の方言は周の後に警告だけを積む"
+                        "真の方言は NOT NULL の列への SET NULL を必ず断られる変更と名指しし、偽の方言は警告だけを積む"
                     ),
                     Decl(
                         "SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions",
-                        "偽の Oracle は同じ定義の外部キーの追加を周の中で外し、真の方言は外さない"
+                        "偽の Oracle は同じ定義の外部キーの追加を必ず断られる変更と名指しし、真の方言は名指ししない"
                     ),
                     Decl(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "名前の範囲がスキーマの方言は別の表の同じ名前の制約を周の中で外し、表の中の方言は外さない"
+                        "名前の範囲がスキーマの方言は別の表の同じ名前の制約を必ず断られる変更と名指しし、表の中の方言は名指ししない"
                     )
                 ),
                 AxisAnswer.Cross(
@@ -12493,8 +12531,14 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique-alter-renamed",
                             Accept(
-                                "周の中の 5 つの除外はどれも一意制約の作り直しの名前を読まない（作り直しの展開は周の後）"
-                            )
+                                    "周の中の除外はどれも一意制約の作り直しの名前を読まない（作り直しの展開は周の後）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-uq-name-step-change-named-and-add-unnamed-on-old-columns"
+                                    )
+                                )
                         ),
                         Out(
                             "table-rebuild",
@@ -12512,8 +12556,17 @@ internal static class BranchAxisLedgerEntries
                         ),
                         .. OutEach(
                             Accept(
-                                "型の食い違いの除外は作り直しの理由を問わず同じ規則で、fk-alter-columns が受ける"
-                            ),
+                                    "型の組の判定は作り直しの理由を問わず同じで、fk-alter-columns が受ける"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-type-mismatch-parent-retargeted-alter-is-named"
+                                    ),
+                                    ExpectRow(
+                                        "realdb-mysql-fk-alter-with-type-mismatch-refused-and-changes-nothing"
+                                    )
+                                ),
                             "fk-alter-action",
                             "fk-alter-parent"
                         ),
@@ -12550,8 +12603,14 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unnamed-unique-twin",
                             Accept(
-                                "名前の重なりの除外は名前のある制約だけを数え、名前の無い双子は判定に入らない"
-                            )
+                                    "名前の重なりの判定は名前のある制約だけを数え、名前の無い双子は判定に入らない"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-uq-name-step-change-named-and-add-unnamed-on-old-columns"
+                                    )
+                                )
                         ),
                         .. OutEach(
                             Accept("除外の規則はキーの列の数を読まない"),
@@ -12575,13 +12634,25 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "type-spelling-only",
                             Accept(
-                                "型の食い違いの除外は AreSameType で比べ、綴りだけの違いを数えない（期待の行 plan-type-mismatch-equivalent-notation-uses-dialect-normalization は SQL Server だけで流れる）"
-                            )
+                                    "型の組の判定は AreSameType で比べ、綴りだけの違いを数えない（期待の行 plan-type-mismatch-equivalent-notation-uses-dialect-normalization は SQL Server だけで流れる）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(ExpectRow("realdb-rebuild-keeps-type-alias-spellings"))
                         ),
                         .. OutEach(
                             Accept(
-                                "型の食い違いの除外は種類を問わず同じ判定（IsMismatchedUnacceptedPair）で type-kind が受ける"
-                            ),
+                                    "型の組の判定（ForeignKeyAdditions.TypedPairs）は変更の種類を問わず同じで、type-kind が受ける"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-fk-integer-width-difference-is-accepted-without-warning"
+                                    ),
+                                    ExpectRow(
+                                        "realdb-mysql-fk-string-length-change-one-end-keeps-fk"
+                                    ),
+                                    ExpectRow("realdb-fk-add-with-type-difference")
+                                ),
                             "integer-width",
                             "string-length",
                             "fixed-variable-swap",
@@ -20014,7 +20085,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Decl(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "どの範囲もスキーマの中だけで、ConstraintNamesCollide がスキーマの違う 2 つの表を範囲の腕より前に外す（Schema・KeysInSchemaForeignKeysInTable・ForeignKeysInSchemaAnyInTable・None の 4 つの腕のどれにも届かない）。表の中の範囲（MySQL の一意制約・PostgreSQL の外部キー）は別の表と重ならない。判定役の R4・W3 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides・SameSchema）で判定する"
+                        "どの範囲もスキーマの中だけで、ConstraintNamesCollide がスキーマの違う 2 つの表を範囲の腕より前に外す（Schema・KeysInSchemaForeignKeysInTable・ForeignKeysInSchemaAnyInTable・None の 4 つの腕のどれにも届かない）。表の中の範囲（MySQL の一意制約・PostgreSQL の外部キー）は別の表と重ならない。判定役の R4・W9 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides・SameSchema）で判定する"
                     ),
                     Reads(
                         "SyncDialectCapabilities.UnqualifiedTableSchema",
@@ -20132,16 +20203,16 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "other-schema",
                             Expect(
-                                "plan-name-collision-uq-moved-to-other-schema-default-selection-excludes-where-it-collides"
+                                "plan-name-collision-uq-moved-to-other-schema-additions-selected-refused-where-it-collides"
                             )
                         ),
                         InWith(
                             "other-schema-named-constraint",
                             Expect(
-                                "plan-name-collision-uq-moved-to-other-schema-default-selection-excludes-where-it-collides"
+                                "plan-name-collision-uq-moved-to-other-schema-additions-selected-refused-where-it-collides"
                             ),
                             Expect(
-                                "plan-name-collision-fk-moved-to-other-schema-default-selection-excludes-where-it-collides"
+                                "plan-name-collision-fk-moved-to-other-schema-additions-selected-refused-where-it-collides"
                             )
                         ),
                         // スキーマは表名を最初の . で分けた成分で比べる：ドットを 2 つ含む表名とドットを含む制約名の網の行（別のスキーマへ
@@ -20149,10 +20220,10 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "delimited-name",
                             Expect(
-                                "plan-name-collision-uq-dotted-name-moved-to-other-schema-default-selection-excludes-where-it-collides"
+                                "plan-name-collision-uq-dotted-name-moved-to-other-schema-additions-selected-refused-where-it-collides"
                             ),
                             Expect(
-                                "plan-name-collision-uq-dotted-name-moved-within-other-schema-default-selection-excludes-where-it-collides"
+                                "plan-name-collision-uq-dotted-name-moved-within-other-schema-additions-selected-refused-where-it-collides"
                             )
                         ),
                     ],
@@ -20183,7 +20254,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.ConstraintNamesDistinguishCase",
-                        "真（PostgreSQL・Oracle）は綴りが一致する名前だけを重なるとみなし、偽（SQL Server・MySQL）は大文字小文字だけの違いも重なるとみなす。値の正本は方言名で引く宣言 ConstraintNameCasing で、DDL の入口も同じ正本を引く。判定役の R4・W3・W5 は宣言を読まず、方言名で分けた独立の写し（SyncPlanStaticRules.SameConstraintName）で比べる",
+                        "真（PostgreSQL・Oracle）は綴りが一致する名前だけを重なるとみなし、偽（SQL Server・MySQL）は大文字小文字だけの違いも重なるとみなす。値の正本は方言名で引く宣言 ConstraintNameCasing で、DDL の入口も同じ正本を引く。判定役の R4・W9 は宣言を読まず、方言名で分けた独立の写し（SyncPlanStaticRules.SameConstraintName）で比べる",
                         ExpectRow("plan-constraint-name-casing-unique-like-unique-of-other-table")
                     ),
                     Decl(
@@ -20328,7 +20399,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "None（SQLite）は規則の門で何も外さない。Schema（SQL Server・Oracle）は種類に依らず重なり、KeysInSchemaForeignKeysInTable（PostgreSQL）は別の表の主キーと外部キーは重ならず、ForeignKeysInSchemaAnyInTable（MySQL）は主キーの名前がいつも PRIMARY なので主キーと重ならず、図に入らない外部キーとだけ重なる。判定役の R4・W6 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する",
+                        "None（SQLite）は何も名指ししない。Schema（SQL Server・Oracle）は種類に依らず重なり、KeysInSchemaForeignKeysInTable（PostgreSQL）は別の表の主キーと外部キーは重ならず、ForeignKeysInSchemaAnyInTable（MySQL）は主キーの名前がいつも PRIMARY なので主キーと重ならず、図に入らない外部キーとだけ重なる。判定役の R4・W9 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する",
                         ExpectRow("plan-held-constraint-name-fk-like-unchanged-pk-of-other-table")
                     ),
                     Reads(
@@ -20383,7 +20454,12 @@ internal static class BranchAxisLedgerEntries
                             Accept(
                                     "暗黙の付け直しは、同じ同期が外した外部キー・一意制約を同じ表へ同じ名前で付け直すので、ほかの DB の制約と新しく重ならない"
                                 )
-                                .Within(SyncPlanWholeScope),
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-mysql-computed-fk-column-type-change-rebuilds-fk"
+                                    )
+                                ),
                             "implicit-fk",
                             "implicit-unique",
                             "collateral-fk"
@@ -20515,7 +20591,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "None（SQLite）は規則の門で何も外さない。Schema（SQL Server・Oracle）は種類に依らず重なり、KeysInSchemaForeignKeysInTable（PostgreSQL）は別の表の外部キーが重ならず、ForeignKeysInSchemaAnyInTable（MySQL）は別の表の一意制約と重ならない。判定の式（ConstraintNameCollisions.Collide）は DDL の入口と同じ 1 か所。判定役の R4・W5 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する",
+                        "None（SQLite）は何も名指ししない。Schema（SQL Server・Oracle）は種類に依らず重なり、KeysInSchemaForeignKeysInTable（PostgreSQL）は別の表の外部キーが重ならず、ForeignKeysInSchemaAnyInTable（MySQL）は別の表の一意制約と重ならない。判定の式（ConstraintNameCollisions.Collide）は DDL の入口と同じ 1 か所。判定役の R4・W9 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する",
                         ExpectRow("plan-diagram-constraint-name-unique-and-foreign-key-other-table")
                     ),
                     Reads(
@@ -20555,7 +20631,7 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-diagram-constraint-name-re-added-primary-keys"),
                             Fuzz("diagram-constraint-name")
                         ),
-                        // 名前を保った作り直しは、段が後でも残す（外すと DB の古い制約が残って相手も足せない）
+                        // 名前を保った作り直しは、相手の表の追加より後に流れるので、作り直しの側が断られる
                         InWith(
                             "fk-alter-columns",
                             Expect(
@@ -20567,9 +20643,14 @@ internal static class BranchAxisLedgerEntries
                     [
                         .. OutEach(
                             Accept(
-                                    "暗黙の付け直しは、同じ同期が外した外部キー・一意制約を同じ表へ同じ名前で付け直す。その名前は同期の後も残る DB の制約の名前で、使う項目は m4-pb2 の規則（RemainingLiveConstraints）が外す"
+                                    "暗黙の付け直しは、同じ同期が外した外部キー・一意制約を同じ表へ同じ名前で付け直す。その名前は同期の後も残る DB の制約の名前で、使う項目は m4-pb2 の判定（RemainingLiveConstraints）が断られる変更と名指しする"
                                 )
-                                .Within(SyncPlanWholeScope),
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "realdb-mysql-computed-fk-column-type-change-rebuilds-fk"
+                                    )
+                                ),
                             "implicit-fk",
                             "implicit-unique",
                             "collateral-fk"
@@ -20700,7 +20781,7 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Reads(
                         "SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions",
-                        "真の方言だけが同じ定義の 2 本を持て、1 対 1 の組が要る。偽の方言（Oracle）は 1 本ずつで、作り直しの古い側が残るときの追加をこの規則が先に外す",
+                        "真の方言だけが同じ定義の 2 本を持て、1 対 1 の組が要る。偽の方言（Oracle）は 1 本ずつで、作り直しの古い側が残るときの追加は必ず断られる変更として名指しする",
                         ExpectRow("plan-fk-replacement-two-to-one")
                     ),
                     Reads(
@@ -20725,8 +20806,7 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-fk-replacement-name-taken-in-diagram"),
                             Expect("plan-fk-replacement-drop-only"),
                             Expect("plan-fk-replacement-both-applied"),
-                            Fuzz("fk-replacement"),
-                            Fuzz("fk-replacement-split")
+                            Fuzz("fk-replacement")
                         ),
                         InWith(
                             "table-rebuild",
@@ -20739,11 +20819,11 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "fk-alter-columns",
                             Expect("plan-fk-replacement-shifted-names-create-withdrawn"),
-                            Expect("plan-fk-replacement-shifted-names-rebuild-withdrawn")
+                            Expect("plan-fk-replacement-shifted-names-rebuild-refused")
                         ),
                         InWith(
                             "fk-alter-parent",
-                            Expect("plan-fk-replacement-swapped-names-rebuild-withdrawn")
+                            Expect("plan-fk-replacement-swapped-names-rebuild-refused")
                         ),
                         // 参照アクションだけの作り直しは 1 つの項目が同じ定義の外部キーを外して作るので、組に入れない
                         InWith(
@@ -20979,7 +21059,7 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Reads(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "作る側が名前の重なりで外れる範囲。表の中だけの方言（MySQL）では同じ表の外部キーとの重なりと作り直しの取り下げだけが外し、範囲の無い方言（SQLite）では外れない",
+                        "作る側が名前の重なりで断られる範囲。表の中だけの方言（MySQL）では同じ表の外部キーとの重なりだけが断られ、範囲の無い方言（SQLite）では断られない",
                         ExpectRow("plan-unique-replacement-name-held-by-primary-key")
                     ),
                     Reads(
@@ -20989,7 +21069,7 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Reads(
                         "SyncDialectCapabilities.ComputedColumnInPrimaryKey",
-                        "計算列を主キーへ入れられない方言（MySQL と、NULL 許容の計算列の SQL Server）では、一意制約から主キーへ替える変更の作る側が外れる",
+                        "計算列を主キーへ入れられない方言（MySQL と、NULL 許容の計算列の SQL Server）では、一意制約から主キーへ替える変更の作る側が断られる",
                         ExpectRow("plan-unique-replacement-unique-to-computed-key")
                     ),
                     Decl(
@@ -21013,10 +21093,7 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-unique-replacement-key-kept-unique-kept"),
                             Expect("plan-unique-replacement-key-change-only"),
                             Fuzz("unique-replacement"),
-                            Fuzz("unique-replacement-split"),
-                            Fuzz("primary-key-replacement"),
-                            Fuzz("primary-key-replacement-split"),
-                            Fuzz("withdrawn-key-name-reused")
+                            Fuzz("primary-key-replacement")
                         ),
                         // 再構築の方言は、外す側と作る側が同じ表の作り直しに入り、必ず一緒に外れる
                         InWith(
@@ -21026,7 +21103,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                         InWith(
                             "unique-alter-renamed",
-                            Expect("plan-unique-replacement-unnamed-rebuild-withdrawn")
+                            Expect("plan-unique-replacement-unnamed-rebuild-refused")
                         ),
                         // 残した一意制約を参照する外部キーは支えを失わない
                         InWith(
@@ -21065,17 +21142,16 @@ internal static class BranchAxisLedgerEntries
                         InWith(
                             "primary-key",
                             Expect("plan-unique-replacement-primary-key-covers"),
-                            Expect("plan-unique-replacement-primary-key-moved-away"),
                             Expect("plan-unique-replacement-key-to-unique-held-by-foreign-key"),
                             Expect("plan-unique-replacement-key-columns-in-other-order")
                         ),
-                        InWith("unique", Expect("plan-unique-replacement-twins-both-moved")),
+                        InWith(
+                            "unique",
+                            Expect("plan-unique-replacement-twins-in-other-order-both-moved")
+                        ),
                         InWith(
                             "no-key",
-                            Expect("plan-unique-replacement-twin-moved-and-new-column-referenced"),
-                            Expect(
-                                "plan-unique-replacement-twin-moved-and-new-column-referenced-held-by-foreign-key"
-                            )
+                            Expect("plan-unique-replacement-twin-moved-and-new-column-referenced")
                         ),
                         InWith(
                             "composite",
@@ -21142,10 +21218,7 @@ internal static class BranchAxisLedgerEntries
                             "other-table",
                             Expect("plan-unique-replacement-name-held-by-unselected-unique"),
                             Expect("plan-unique-replacement-name-taken-in-diagram"),
-                            Expect("plan-unique-replacement-key-kept-default-name-used"),
-                            Expect(
-                                "plan-unique-replacement-key-kept-default-name-used-held-by-foreign-key"
-                            )
+                            Expect("plan-unique-replacement-key-name-kept")
                         ),
                         InWith(
                             "dialect-scope",
@@ -21190,7 +21263,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Decl(
                         "SyncDialectCapabilities.ConstraintNameScope",
-                        "None（SQLite）は規則の門で何も外さない。ほかの範囲は ConstraintNamesCollide（主キーは外部キーでない制約）で決め、Schema・KeysInSchemaForeignKeysInTable（SQL Server・Oracle・PostgreSQL）は別の表の主キーと重なり、ForeignKeysInSchemaAnyInTable（MySQL）は重ならない。DDL の入口は生成器の同名の宣言（DdlGeneratorBase.ConstraintNameScope）を読み、一致は IdentifierLengthLimitDeclarationTests が照合する。判定役の W5 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する"
+                        "None（SQLite）は何も名指ししない。ほかの範囲は ConstraintNamesCollide（主キーは外部キーでない制約）で決め、Schema・KeysInSchemaForeignKeysInTable（SQL Server・Oracle・PostgreSQL）は別の表の主キーと重なり、ForeignKeysInSchemaAnyInTable（MySQL）は重ならない。DDL の入口は生成器の同名の宣言（DdlGeneratorBase.ConstraintNameScope）を読み、一致は IdentifierLengthLimitDeclarationTests が照合する。判定役の W9 は宣言を読まず、方言名から名前の範囲を組む独立の写し（SyncPlanStaticRules.NameScopeCollides）で判定する"
                     ),
                     Reads(
                         "SyncDialectCapabilities.UnqualifiedTableSchema",
@@ -21209,10 +21282,8 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith(
                             "selected",
-                            Expect("plan-default-pk-name-collision-two-added-tables-keeps-first"),
-                            Expect(
-                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-table"
-                            )
+                            Expect("plan-default-pk-name-collision-two-added-tables"),
+                            Expect("plan-default-pk-name-collision-pk-change-and-added-table")
                         ),
                         InWith(
                             "implicit-pk",
@@ -21268,15 +21339,13 @@ internal static class BranchAxisLedgerEntries
                         .. In("primary-key"),
                         // 主キーの無い表の追加は主キーの名前を作らないので数えない（CreatesPrimaryKey の HasNewPrimaryKeyColumns の腕）。
                         // DB の主キーの無い表に主キーを付ける側は pk-change の行が受ける。主キーの解除と、解除する主キーと同じ名前の表の追加は
-                        // 項目 a1-held-names の規則（ExcludeItemsWithHeldConstraintNames）が先に外す
+                        // 項目 a1-held-names が受ける
                         InWith(
                             "no-key",
                             Expect(
                                 "plan-default-pk-name-collision-ignores-items-creating-no-primary-key"
                             ),
-                            Expect(
-                                "plan-default-pk-name-collision-pk-change-and-added-table-keeps-table"
-                            )
+                            Expect("plan-default-pk-name-collision-pk-change-and-added-table")
                         ),
                     ],
                     [
@@ -21323,7 +21392,7 @@ internal static class BranchAxisLedgerEntries
                     [
                         InWith(
                             "other-table",
-                            Expect("plan-default-pk-name-collision-two-added-tables-keeps-first")
+                            Expect("plan-default-pk-name-collision-two-added-tables")
                         ),
                         InWith(
                             "other-schema",
@@ -21333,7 +21402,7 @@ internal static class BranchAxisLedgerEntries
                         ),
                         InWith(
                             "dialect-scope",
-                            Expect("plan-default-pk-name-collision-two-added-tables-keeps-first")
+                            Expect("plan-default-pk-name-collision-two-added-tables")
                         ),
                         // 修飾した既定のスキーマの表と、ドットを下線にした修飾の無い表（SQL Server の dbo.Orders と dbo_Orders）
                         InWith(
@@ -21370,8 +21439,14 @@ internal static class BranchAxisLedgerEntries
                     new(
                         "postgresql",
                         Accept(
-                            "PostgreSQL 13〜17 の生成列は STORED だけで、主キーへ入れる変更を受け、主キーの付与が NULL 許容の生成列を NOT NULL にする（実測は 16。宣言 ComputedColumnInPrimaryKey は Accepted で、計算列が NULL の行で断られる付与は巻き戻る＝期待の行 realdb-pk-change-onto-computed-column-with-null-row-rolls-back-where-transactional）。PostgreSQL 18 の仮想の生成列（18 の既定）は、NOT NULL でも主キー・一意制約・索引に入らない（2026-12-01 の実測：PostgreSQL 18.7 で primary keys on virtual generated columns are not supported・unique constraints … are not supported。STORED は受ける）が、トランザクションの中で巻き戻り、元の主キーが残る。図は仮想と永続を見分けない（Column.IsComputed だけ）ので、Refused に倒すと 13〜17 と 18 の STORED の受ける変更まで外す。取込の attgenerated を図に保存しない事実として持って外す案は、きっかけを待つ（指揮の状態の後の区切りの候補）。テストのコンテナは 16 なので実 DB の行では照らせない"
-                        ),
+                                "PostgreSQL 13〜17 の生成列は STORED だけで、主キーへ入れる変更を受け、主キーの付与が NULL 許容の生成列を NOT NULL にする（実測は 16。宣言 ComputedColumnInPrimaryKey は Accepted で、計算列が NULL の行で断られる付与は巻き戻る＝期待の行 realdb-pk-change-onto-computed-column-with-null-row-rolls-back-where-transactional）。PostgreSQL 18 の仮想の生成列（18 の既定）は、NOT NULL でも主キー・一意制約・索引に入らない（2026-12-01 の実測：PostgreSQL 18.7 で primary keys on virtual generated columns are not supported・unique constraints … are not supported。STORED は受ける）が、トランザクションの中で巻き戻り、元の主キーが残る。図は仮想と永続を見分けない（Column.IsComputed だけ）ので、Refused に倒すと 13〜17 と 18 の STORED の受ける変更まで断られると知らせる。取込の attgenerated を図に保存しない事実として持って知らせる案は、きっかけを待つ（指揮の状態の後の区切りの候補）。テストのコンテナは 16 なので実 DB の行では照らせない"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow(
+                                    "realdb-pk-change-onto-computed-column-with-null-row-rolls-back-where-transactional"
+                                )
+                            ),
                         "SyncDialectCapabilities.ComputedColumnInPrimaryKey"
                     ),
                     new(
@@ -21393,7 +21468,7 @@ internal static class BranchAxisLedgerEntries
                     "dialect-declaration",
                     Reads(
                         "SyncDialectCapabilities.ComputedColumnInPrimaryKey",
-                        "RefusedWhenNullable（SQL Server）は NULL 許容の計算列を入れる主キーの変更だけを外し（NOT NULL の計算列は受ける）、Refused（MySQL）はどの計算列も外し、Accepted（PostgreSQL・Oracle・SQLite）は外さない。図は仮想と永続を見分けないので、MySQL は DB が受ける STORED の生成列を含む変更も外す（受け入れた割り切り。根拠は docs/database.md「Primary key sync」）。判定役（静的な規則 R14 と期待の行の実 DB の段）は宣言を読まない。RefusedWhenNullable は式の性質を見ない：2026-12-01 の実測（SQL Server 2022）で、NOT NULL の計算列のうち非永続の決定的で正確な式と永続の float は主キーへ入り、非永続の float は Msg 2799、非決定的な式は Msg 2729 で断られてトランザクションの中で巻き戻る。図は式も永続かも持たないので宣言では判定できず、受け入れた割り切りにする（期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver。取込の is_persisted・IsDeterministic・IsPrecise を図に保存しない事実として持って外す案は、きっかけを待つ）",
+                        "RefusedWhenNullable（SQL Server）は NULL 許容の計算列を入れる主キーの変更だけを必ず断られる変更と名指しし（NOT NULL の計算列は受ける）、RefusedWhenVirtual（MySQL）は仮想の生成列だけを名指しし（取込が計画の文脈へ持ち帰る VirtualGeneratedColumns で見分ける。STORED は受ける）、Accepted（PostgreSQL・Oracle・SQLite）は名指ししない。判定役（静的な規則 R14 と期待の行の実 DB の段）は宣言を読まない。RefusedWhenNullable は式の性質を見ない：2026-12-01 の実測（SQL Server 2022）で、NOT NULL の計算列のうち非永続の決定的で正確な式と永続の float は主キーへ入り、非永続の float は Msg 2799、非決定的な式は Msg 2729 で断られてトランザクションの中で巻き戻る。図は式も永続かも持たないので宣言では判定できず、受け入れた割り切りにする（期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver。取込の is_persisted・IsDeterministic・IsPrecise を図に保存しない事実として持って知らせる案は、きっかけを待つ）",
                         ExpectRow("plan-pk-change-onto-computed-column-nullable-virtual")
                     ),
                     Decl(
@@ -21411,8 +21486,9 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out(
                             "unique-alter-renamed",
-                            Accept(
-                                "計算列を主キーへ入れる除外は主キーの変更だけを読み、一意制約の作り直しを通らない"
+                            LevelReason.Pending(
+                                ComputedUniqueSlice,
+                                "計算列を主キーへ入れる変更の判定は主キーの変更だけを読み、一意制約の作り直しを通らない。計算列を含む一意制約の作り直しを実 DB で流す行が無いので、足して確かめる"
                             )
                         ),
                         .. OutEach(
@@ -21460,8 +21536,9 @@ internal static class BranchAxisLedgerEntries
                     [
                         Out(
                             "unique",
-                            Accept(
-                                "計算列への一意制約の追加は、主キーの規則（ExcludePrimaryKeyChangesOntoComputedColumns）が読まない。張れるかは式の性質で決まり（2026-12-01 の実測：SQL Server は非決定的な式で Msg 2729・永続化していない不正確な型で Msg 2799、PostgreSQL 18 は仮想の生成列で unique constraints on virtual generated columns are not supported）、図は式も仮想か永続かも持たないので宣言では判定できない。どちらもトランザクションの方言で、断られても巻き戻り制約は消えない（受け入れた割り切り。主キーの変更の同じ形は期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver が照らす）。MySQL の InnoDB は仮想列にも二次索引を張れる"
+                            LevelReason.Pending(
+                                ComputedUniqueSlice,
+                                "計算列への一意制約の追加は、計算列の主キーの判定（RefusedChanges）が読まない。張れるかは式の性質で決まり（2026-12-01 の実測：SQL Server は非決定的な式で Msg 2729・永続化していない不正確な型で Msg 2799、PostgreSQL 18 は仮想の生成列で unique constraints on virtual generated columns are not supported）、図は式も仮想か永続かも持たないので宣言では判定できない。どちらもトランザクションの方言で、断られても巻き戻り制約は消えない（受け入れた割り切り。主キーの変更の同じ形は期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver が照らす）。MySQL の InnoDB は仮想列にも二次索引を張れる。計算列を含む一意制約の追加を実 DB で流す行が無いので、足して確かめる"
                             )
                         ),
                         .. OutEach(

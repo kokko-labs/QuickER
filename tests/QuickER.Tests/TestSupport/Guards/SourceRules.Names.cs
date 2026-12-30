@@ -275,24 +275,6 @@ internal static partial class SourceRules
                     "図の名前の照合ではない（どちらも DB から読んだ制約名。大文字小文字だけ違う同じ定義の 2 本のうち、消えた方を答えるために綴りのまま比べる）"
                 ),
                 new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
-                    "SyncPlanWarningNameCollisionWarning(intcandidate,List<int>partners)=>new(SyncPlanWarningKi",
-                    1,
-                    "照合ではない（重なると決まった制約名を、名指しの文で綴りごとにまとめる）"
-                ),
-                new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
-                    "return[..candidates.OrderBy(c=>c.Stage).ThenBy(c=>SchemaNames.Key(c.Table),StringComparer.",
-                    1,
-                    "同一性の判定ではない（残す側の順を決めるため、SchemaNames.Key で畳んだ表と制約の名前を序数の順に並べる）"
-                ),
-                new(
-                    "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
-                    "privatestaticDictionary<(int,int),IReadOnlyList<string>>CollisionsOf(List<ConstraintNameCa",
-                    1,
-                    "同一性の判定ではない（比べる組を SchemaNames.Key で絞るだけ。重なるかは ConstraintNamesCollide が決める）。残る素の比較は、名指しに出す綴りの重複を除くもの"
-                ),
-                new(
                     "src/QuickER.Provider/Sync/Selection/ForeignKeyReplacements.cs",
                     "created.OrderBy(s=>s.Name,StringComparer.Ordinal)",
                     1,

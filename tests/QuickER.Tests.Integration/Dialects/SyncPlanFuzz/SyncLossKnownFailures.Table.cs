@@ -36,10 +36,6 @@ internal static partial class SyncLossKnownFailures
     private const string Table = """
 
         # S2AA1 @ round2-second-fixes
-        seeds/mysql | nightly | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/mysql | nightly | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> FOREIGN KEY (paired) named for another statement only
-        seeds/mysql | nightly | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> PRIMARY KEY (paired) named for another statement only
-        seeds/mysql | nightly | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> PRIMARY KEY (paired) unnamed
         matrix | 1 504ed17e | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> FOREIGN KEY (paired) unnamed
         matrix | 1 9f2bf7d6 | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> UNIQUE (paired) unnamed
         matrix | 1 b2f264d1 | L1 mysql: AlterColumn [Refused: kept-foreign-key] -> FOREIGN KEY (unpaired) unnamed
@@ -48,7 +44,6 @@ internal static partial class SyncLossKnownFailures
         spellings | 4 704d3533 | L1 mysql: AlterColumn [MayBeRefused: narrowed-length] -> FOREIGN KEY (paired) unnamed
         # S2AA3 @ round2-second-fixes
         seeds/mysql | nightly | L1 mysql: AlterColumn [MayBeRefused: padding-in-key] -> PRIMARY KEY (paired) unnamed
-        seeds/oracle | nightly | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) named by its own warning only
         seeds/oracle | nightly | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) unnamed
         seeds/oracle | nightly | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> PRIMARY KEY (paired) named for another statement only
         seeds/oracle | nightly | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> PRIMARY KEY (paired) unnamed
@@ -58,6 +53,7 @@ internal static partial class SyncLossKnownFailures
         seeds/mysql | 1 f37f3f2b | L1 mysql: AlterColumn [MayBeRefused: padding-in-key] -> UNIQUE (paired) named for another statement only
         seeds/mysql | 2 198a0942 | L1 mysql: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) named for another statement only
         seeds/mysql | 2 746dedcc | L1 mysql: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) unnamed
+        seeds/oracle | 1 5f193b35 | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (unpaired) unnamed
         seeds/oracle | 1 62f4d89d | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) named for another statement only
         spellings | 6 c4d6558d | L1 mysql: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) unnamed
         spellings | 8 09c4d0b9 | L1 oracle: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (paired) unnamed
@@ -98,11 +94,12 @@ internal static partial class SyncLossKnownFailures
         matrix | 174 eaeccea1 | L1 oracle: AlterColumn [Refused: kept-foreign-key] -> FOREIGN KEY (unpaired) unnamed
         matrix | 332 c7e526e0 | L1 mysql: DropUniqueConstraint [Refused: supports-foreign-key] -> FOREIGN KEY (unpaired) unnamed
         # S2AB9 @ round2-second-fixes
+        expectations/mysql | 2 fbd58936 | L1 mysql: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
         expectations/oracle | 2 fbd58936 | L1 oracle: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
         matrix | 6 22bd3f86 | L1 oracle: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
         matrix | 8 893a02fa | L1 mysql: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 9 78804d69 | L1 mysql: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 21 9a48066f | L1 oracle: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 31 47553876 | L1 mysql: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 17 95bd5975 | L1 oracle: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) unnamed
         # S2NM3 @ round2-second-fixes
         matrix | 1 af5847b1 | L1 mysql: AddForeignKey [Refused: index-name-taken] -> FOREIGN KEY (unpaired) unnamed
         matrix | 4 c6557072 | L1 mysql: AddForeignKey [Refused: index-name-taken] -> FOREIGN KEY (paired) unnamed
@@ -111,48 +108,52 @@ internal static partial class SyncLossKnownFailures
         # LG1 @ round2-second-fixes
         seeds/mysql | nightly | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named by its own warning only
         seeds/mysql | nightly | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named by its own warning only
-        seeds/oracle | nightly | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named by its own warning only
-        expectations/mysql | 2 edb8ee85 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        expectations/mysql | 2 2b90b4f8 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         expectations/mysql | 2 78aefb63 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        expectations/mysql | 2 8f47bfcc | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        expectations/mysql | 4 c1fd2bc8 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        expectations/mysql | 2 edb8ee85 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        expectations/mysql | 5 15a63b6b | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        expectations/mysql | 5 462842ad | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        expectations/mysql | 5 a10dc717 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        expectations/mysql | 6 bc7cf15b | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         expectations/mysql | 7 95ac1af4 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        expectations/mysql | 6 42cbed63 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        expectations/mysql | 7 eed21de2 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         expectations/mysql | 9 4e1db0d7 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        expectations/mysql | 19 8cfea581 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        expectations/oracle | 1 674c8c65 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        expectations/mysql | 17 a87d1a56 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         expectations/oracle | 1 754b7b02 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
         expectations/oracle | 1 ac1e94b1 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        expectations/oracle | 2 2b90b4f8 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 2 71035e1b | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         expectations/oracle | 2 78aefb63 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         expectations/oracle | 4 734bb859 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
         expectations/oracle | 5 9e693810 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         expectations/oracle | 5 cfbde06c | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        expectations/oracle | 13 0c54bf1a | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        expectations/oracle | 6 bc7cf15b | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 15 afec53c7 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 1 147187e9 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 1 2ef0ad87 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 1 4b9bc8b8 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        matrix | 1 4de2a5e9 | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         matrix | 1 4ec9acfd | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 5abcaecc | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        matrix | 3 cfaf0b46 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 1 6dabe7a2 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 7a526c6c | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        matrix | 2 a976ee32 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        matrix | 2 4c8f4f5e | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         matrix | 1 ea652ac0 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        matrix | 2 4c8f4f5e | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        matrix | 2 52488906 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         matrix | 2 7a7b1977 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         matrix | 2 8ff5e322 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        matrix | 3 2f928229 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        matrix | 2 a976ee32 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 3 24cf6231 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        matrix | 7 1f3d7be8 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        matrix | 3 2f928229 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 3 54f8ecd8 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        matrix | 3 cfaf0b46 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 4 1e7a40b5 | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        matrix | 9 490c4712 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        matrix | 7 d28aba35 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        matrix | 5 9856bccf | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        matrix | 8 3d3d55fa | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        matrix | 7 b8689f68 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         matrix | 4 eebb26cb | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        matrix | 5 9856bccf | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        matrix | 7 1f3d7be8 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        matrix | 7 b8689f68 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        matrix | 7 d28aba35 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        matrix | 8 3d3d55fa | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        matrix | 9 490c4712 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         matrix | 11 5a1875fc | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         rows/mysql | 2 62f0a76a | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
         rows/mysql | 2 62f0a76a | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
@@ -161,7 +162,7 @@ internal static partial class SyncLossKnownFailures
         rows/mysql | 10 50bc2a4b | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         rows/mysql | 13 aede282b | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         rows/mysql | 13 f4b30b9c | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        rows/mysql | 45 14160f52 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        rows/mysql | 43 482b1183 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         rows/oracle | 2 9102aef7 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         rows/oracle | 4 81a78ed2 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         rows/oracle | 6 464c682e | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
@@ -170,56 +171,62 @@ internal static partial class SyncLossKnownFailures
         seeds/mysql | 1 ef689ce8 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
         seeds/mysql | 1 ef689ce8 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
         seeds/mysql | 1 ef689ce8 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
+        seeds/mysql | 7 edfdcdfa | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
         seeds/mysql | 9 4f24336b | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         seeds/mysql | 9 a06312d1 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/mysql | 9 cbd3cfb6 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/mysql | 14 2bb865d6 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) unnamed
+        seeds/mysql | 13 b420b140 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) unnamed
         seeds/mysql | 17 f5ed9d34 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        seeds/mysql | 21 e59c6cf9 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        seeds/mysql | 22 4d75e763 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        seeds/mysql | 22 890b037a | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 30 c8056f7f | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 33 330170a4 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        seeds/mysql | 39 ad745f86 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        seeds/mysql | 41 32cbdde2 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 57 9c0d6b47 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/mysql | 70 415fabf2 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/mysql | 70 cfad606c | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/mysql | 100 757844dc | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) named for another statement only
-        seeds/mysql | 114 a5d438ec | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/mysql | 163 7d546f0f | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        seeds/mysql | 289 4838ce85 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        seeds/mysql | 336 f1714535 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/mysql | 21 e8ed7057 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        seeds/mysql | 27 895ec1ae | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        seeds/mysql | 31 67bd7aca | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        seeds/mysql | 38 ebbff6c5 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        seeds/mysql | 40 482efab1 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 50 de312d82 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 55 ea700452 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
+        seeds/mysql | 65 ab776404 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/mysql | 70 04cf7757 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 76 f1627d05 | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/mysql | 92 0fa20a30 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) named for another statement only
+        seeds/mysql | 114 73141981 | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/mysql | 147 5f8a41b0 | L1 mysql: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/mysql | 264 d7ed95bf | L1 mysql: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/mysql | 324 50179d9d | L1 mysql: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         seeds/oracle | 1 c3938f1b | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | 1 e2135c76 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | 3 cfb143e7 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
+        seeds/oracle | 2 aa5d29c7 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) named by its own warning only
         seeds/oracle | 4 5e3381ef | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        seeds/oracle | 10 1b4b5d5a | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        seeds/oracle | 12 63082906 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
-        seeds/oracle | 15 6cf9a09c | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/oracle | 17 f8bea2ac | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) unnamed
-        seeds/oracle | 16 cce04d09 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        seeds/oracle | 19 472f2b9b | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/oracle | 24 4b30159d | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        seeds/oracle | 26 897cdcad | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
-        seeds/oracle | 29 7d5e536a | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/oracle | 31 01fb2197 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/oracle | 31 2e4cdc0c | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 48 c62e6714 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 58 c1ad0cff | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 78 3cd84a5a | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/oracle | 96 efd466d4 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/oracle | 118 1c89073d | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) named for another statement only
-        seeds/oracle | 120 a8956a64 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        seeds/oracle | 214 17a8a55e | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        seeds/oracle | 340 3a1bcb39 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        matrix | 2 52488906 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        matrix | 1 4de2a5e9 | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/oracle | 6 cab63c39 | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        seeds/oracle | 6 f31609b4 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
+        seeds/oracle | 12 86a5cf40 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
+        seeds/oracle | 13 61a3f08b | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        seeds/oracle | 16 679721eb | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) unnamed
+        seeds/oracle | 17 7d49b01a | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
+        seeds/oracle | 20 4b1f5f07 | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/oracle | 20 5b05edce | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        seeds/oracle | 20 d76d1b07 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
+        seeds/oracle | 22 e6197ac6 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/oracle | 28 b68e36d2 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 44 55aaa2f7 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 52 ffef2ba4 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 61 262ab3c0 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/oracle | 80 5f4b1d45 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/oracle | 81 f1f29a47 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) named for another statement only
+        seeds/oracle | 85 c0134205 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
+        seeds/oracle | 158 fab4db83 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/oracle | 260 c6a409f0 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         # LG2 @ round2-second-fixes
         seeds/mysql | nightly | L1 mysql: AlterColumn [MayBeRefused: padding-in-key] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | nightly | L1 oracle: AddPrimaryKey [MayBeRefused: nullable-key-column] -> FOREIGN KEY (unpaired) unnamed
         seeds/oracle | nightly | L1 oracle: AlterColumn [MayBeRefused: value-does-not-fit] -> FOREIGN KEY (unpaired) unnamed
-        expectations/mysql | 2 6096faf7 | L1 mysql: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        expectations/mysql | 2 f8ba4c7b | L1 mysql: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        expectations/mysql | 2 fbd58936 | L1 mysql: AddForeignKey [Refused: set-null-on-not-null] -> FOREIGN KEY (unpaired) unnamed
+        expectations/mysql | 4 889b53b6 | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (unpaired) unnamed
+        expectations/mysql | 6 f1c94064 | L1 mysql: AddForeignKey [MayBeRefused: foreign-key-types] -> FOREIGN KEY (unpaired) unnamed
+        expectations/mysql | 8 74d63bdf | L1 mysql: AddForeignKey [Refused: index-name-taken] -> FOREIGN KEY (unpaired) unnamed
+        expectations/mysql | 14 dd2832a5 | L1 mysql: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 2 f8ba4c7b | L1 oracle: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 4 889b53b6 | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 6 f1c94064 | L1 oracle: AddForeignKey [MayBeRefused: foreign-key-types] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 6 f1c94064 | L1 oracle: AlterColumn [Unmeasured: type-spelling] -> FOREIGN KEY (unpaired) unnamed
+        expectations/oracle | 12 f2077bf8 | L1 oracle: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 2435d1ed | L1 mysql: AddForeignKey [MayBeRefused: row-copy] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 447a4118 | L1 oracle: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 53bcf643 | L1 oracle: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
@@ -227,43 +234,49 @@ internal static partial class SyncLossKnownFailures
         matrix | 1 92f7b569 | L1 mysql: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 e86b945a | L1 mysql: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
         matrix | 1 f5b80124 | L1 oracle: AlterColumn [Refused: computed-column] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 1 48be9979 | L1 mysql: AlterColumn [Unmeasured: type-spelling] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 1 899fe985 | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 1 9cd129f8 | L1 mysql: AlterColumn [MayBeRefused: value-does-not-fit] -> FOREIGN KEY (unpaired) unnamed
         seeds/mysql | 1 ab79acbd | L1 mysql: AlterColumn [MayBeRefused: narrowed-digits] -> FOREIGN KEY (unpaired) unnamed
         seeds/mysql | 3 b50f6779 | L1 mysql: AlterColumn [MayBeRefused: row-copy] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 6 c79b0ad7 | L1 mysql: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 7 4a0e479a | L1 mysql: AlterColumn [MayBeRefused: narrowed-length] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 11 431c7dbd | L1 mysql: AddForeignKey [MayBeRefused: row-copy] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 13 9cb93cc1 | L1 mysql: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
-        seeds/mysql | 21 00fcc8fb | L1 mysql: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 4 31d8113b | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 4 c5b58e74 | L1 mysql: AlterColumn [Unmeasured: type-spelling] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 9 757ef995 | L1 mysql: AlterColumn [MayBeRefused: narrowed-length] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 11 1da67989 | L1 mysql: AddForeignKey [MayBeRefused: row-copy] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 14 542c795e | L1 mysql: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 15 c7f84ef8 | L1 mysql: AddForeignKey [Refused: set-null-on-not-null] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 22 8711332d | L1 mysql: AddForeignKey [Refused: index-name-taken] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 42 e4cc539d | L1 mysql: AddForeignKey [MayBeRefused: foreign-key-types] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 43 0dfc2091 | L1 mysql: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/mysql | 57 c6a012b6 | L1 mysql: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 1 2289b221 | L1 oracle: AddPrimaryKey [MayBeRefused: nullable-key-column] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 1 bba155c5 | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (unpaired) unnamed
         seeds/oracle | 2 66746276 | L1 oracle: AlterColumn [MayBeRefused: narrowed-digits] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 6 5a019341 | L1 oracle: AlterColumn [MayBeRefused: narrowed-length] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 9 5366095a | L1 oracle: AddColumn [MayBeRefused: not-null-column] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 13 70f9febe | L1 oracle: AlterColumn [Unmeasured: type-spelling] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 21 aab2b647 | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 30 6cfa02e9 | L1 oracle: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 33 73c642a8 | L1 oracle: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 2 f9f514b7 | L1 oracle: AlterColumn [Unmeasured: type-spelling] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 7 244a553a | L1 oracle: AlterColumn [MayBeRefused: narrowed-length] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 10 e9990b08 | L1 oracle: AddColumn [MayBeRefused: not-null-column] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 21 ab652dcd | L1 oracle: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 24 a034ed20 | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (unpaired) unnamed
+        seeds/oracle | 56 ecdf763b | L1 oracle: AddUniqueConstraint [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) unnamed
         # LG3 @ round2-second-fixes
         seeds/mysql | nightly | L1 mysql: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (unpaired) named by its own warning only
         seeds/mysql | nightly | L1 mysql: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | nightly | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (unpaired) named by its own warning only
+        seeds/oracle | nightly | L1 oracle: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) named by its own warning only
         seeds/mysql | 1 ef689ce8 | L1 mysql: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) named by its own warning only
         seeds/mysql | 2 228af1d3 | L1 mysql: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named by its own warning only
         seeds/mysql | 15 80e343f9 | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named by its own warning only
         seeds/oracle | 1 6195df46 | L1 oracle: AlterColumn [Unmeasured: type-spelling] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | 1 e2135c76 | L1 oracle: AlterColumn [MayBeRefused: not-null] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | 2 2dbee902 | L1 oracle: AddColumn [MayBeRefused: not-null-column] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | 2 2dbee902 | L1 oracle: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) named by its own warning only
-        seeds/oracle | 6 909e5cf9 | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/oracle | 36 35858260 | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named by its own warning only
+        seeds/oracle | 1 c3938f1b | L1 oracle: AddColumn [MayBeRefused: not-null-column] -> FOREIGN KEY (unpaired) named by its own warning only
+        seeds/oracle | 1 c3938f1b | L1 oracle: AddPrimaryKey [MayBeRefused: new-key] -> FOREIGN KEY (unpaired) named by its own warning only
+        seeds/oracle | 5 92ba427d | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named by its own warning only
+        seeds/oracle | 33 b84b01ad | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named by its own warning only
         # LG4 @ round2-second-fixes
+        expectations/oracle | 1 c929beb3 | L1 oracle: AddForeignKey [MayBeRefused: foreign-key-types] -> FOREIGN KEY (paired) named for another statement only
         rows/mysql | 1 02262d2f | L1 mysql: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named for another statement only
         rows/mysql | 6 c1a4b67f | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named for another statement only
         rows/oracle | 25 b150c609 | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named for another statement only
         seeds/mysql | 21 74810407 | L1 mysql: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named for another statement only
-        seeds/mysql | 89 8743fc37 | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named for another statement only
-        seeds/oracle | 28 1630c317 | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named for another statement only
-        seeds/oracle | 67 bf4f7ca8 | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named for another statement only
+        seeds/mysql | 88 06482806 | L1 mysql: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named for another statement only
+        seeds/oracle | 22 34c4eeaf | L1 oracle: AddForeignKey [MayBeRefused: new-foreign-key] -> FOREIGN KEY (paired) named for another statement only
+        seeds/oracle | 55 595d9197 | L1 oracle: AddForeignKey [MayBeRefused: no-candidate-key] -> FOREIGN KEY (paired) named for another statement only
         # LG5 @ round2-second-fixes
         matrix | 1 192a166e | L1 mysql: DropColumn [Refused: unusable-date-default] -> FOREIGN KEY (paired) unnamed
         matrix | 1 4a15a375 | L1 mysql: AddUniqueConstraint [Refused: unusable-date-default] -> FOREIGN KEY (unpaired) unnamed

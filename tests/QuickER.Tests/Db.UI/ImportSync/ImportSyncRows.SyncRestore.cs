@@ -545,6 +545,14 @@ internal static partial class ImportSyncRows
                         sync.ChildDropped = true;
                         return sync.StopsAfterDropping()(script);
                     });
+                    // 作り直す子の表の外部キーは、図の型どうしになる親の列の型の変更（既定で外れている）を待つ
+                    h.AwaitedBy = item =>
+                        sync.ChildDropped && item.Kind == SchemaDiffKind.AddForeignKey
+                            ? sync.Dialog.DiffItems.Where(other =>
+                                other.Kind == SchemaDiffKind.AlterColumn
+                                && other.TableName == "customers"
+                            )
+                            : [];
                     await sync.RunAsync(restore: false);
                     sync.OfferedList().Should().Contain(ForeignKeyName);
 

@@ -14,14 +14,22 @@ namespace QuickER.Db.UI;
 /// </para>
 /// <para>
 /// 控えは外す向きにだけ当てる。既定で外れている変更（破壊的な変更・列の並べ替え）は、利用者が入れていても取り直しで外れる。
+/// 初めから選ばなかった追加（<see cref="SchemaDiffItem.Holds"/>）は、全解除のときに <see cref="Add"/> で控える。外れたままの項目は選択が
+/// 変わらないので、購読だけでは控えに入らず、理由が無くなったときに選ばれてしまう。
 /// </para>
 /// </remarks>
 internal sealed class DeselectedChanges
 {
     private readonly HashSet<string?> _keys = new(SchemaNames.Comparer);
 
+    /// <summary>利用者が外した項目か</summary>
+    public bool Contains(SchemaDiffItem item) => _keys.Contains(KeyOf(item));
+
+    /// <summary>選択が既に外れている項目を、利用者が外したものとして控える</summary>
+    public void Add(SchemaDiffItem item) => _keys.Add(KeyOf(item));
+
     /// <summary>差分の項目に、控えにある外した印を当て、以後の選択の変化を控える</summary>
-    /// <remarks>呼ぶのは、項目の選択が既定のまま（差分が作った直後）のときに、項目ごとに 1 回だけ。</remarks>
+    /// <remarks>呼ぶのは、項目の選択が既定のまま（<see cref="InitialSelection.Apply"/> の直後）のときに、項目ごとに 1 回だけ。</remarks>
     /// <param name="item">差分が作った直後の項目</param>
     public void Track(SchemaDiffItem item)
     {

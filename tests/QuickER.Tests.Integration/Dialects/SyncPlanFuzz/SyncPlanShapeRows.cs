@@ -579,7 +579,8 @@ internal static class SyncPlanShapeRows
             Tag = RowTag.Ledger("pa1"),
         },
         // 外し直しの方言の前寄せ（3 回目の効果測定の PE1・MySQL）：外部キーの両端を別々の型へ変え（子は可変長の文字列の長さだけを
-        // 伸ばし、親は互換でない型へ）、表 d の外部キーを作り直す。外部キー単位の同期後の両端で「必ず断られる」と判定して、MySQL が
+        // 伸ばし、親は互換でない型へ）、表 d の外部キーを作り直す（最初の子は一意制約の列 u を、d は主キーを参照する。同じ列を参照させると、
+        // d の作り直しが先に断られて、列の変更の前寄せへ入らない）。外部キー単位の同期後の両端で「必ず断られる」と判定して、MySQL が
         // 外部キーを張ったまま受ける子の変更を前寄せし、断られる親の変更が元の位置に残って、先に外した d の外部キーが消えたまま残った
         new RequiredRow(
             "pe1-divergent-ends-string-length",
@@ -589,8 +590,8 @@ internal static class SyncPlanShapeRows
                 [ReferencingFks] = "1",
                 [TypeChange] = "DivergentEndsStringLength",
                 [ExplicitOp] = "None",
-                [UniqueMultiplicity] = "0",
-                [ReferencedKey] = "PrimaryKey",
+                [UniqueMultiplicity] = "1",
+                [ReferencedKey] = "Unique",
                 [ForeignKeyTypes] = "Same",
                 [CollateralFk] = "AlterOtherForeignKey",
                 [PrimaryKeyTwin] = "0",
@@ -653,8 +654,7 @@ internal static class SyncPlanShapeRows
         // 外し直さない方言の前寄せの小数の精度（4 回目の効果測定の 4PE2・Oracle）：外部キーの両端を別々の型へ変え（子は小数の精度を
         // decimal(10,2) から (12,2) へ伸ばし、親は文字列へ）、表 d の外部キーを作り直す。製品の宣言（AreForeignKeyCompatibleTypes）が
         // 保守側（名指し・除外・外し直し）に数える精度の違いを「必ず断られる」と判定して、Oracle が外部キーを張ったまま受ける子の変更を前寄せし、断られる親の変更が
-        // 後ろに残って、子の列の型だけが変わったまま残る（再現では先に外した別の外部キーが消えたまま残った。この行の d の作り直しは、d の
-        // 列と親の新しい型が食い違うので計画が外して名指しする＝静的な規則 M1 と実 DB の表明 1c が見る）
+        // 後ろに残って、子の列の型だけが変わったまま残り、先に外した d の外部キーが消えたまま残る（静的な規則 M1 と実 DB の表明 1c が見る）
         new RequiredRow(
             "m4-pe2-divergent-ends-decimal-precision",
             new Dictionary<string, string>
@@ -663,8 +663,8 @@ internal static class SyncPlanShapeRows
                 [ReferencingFks] = "1",
                 [TypeChange] = "DivergentEndsDecimalPrecision",
                 [ExplicitOp] = "None",
-                [UniqueMultiplicity] = "0",
-                [ReferencedKey] = "PrimaryKey",
+                [UniqueMultiplicity] = "1",
+                [ReferencedKey] = "Unique",
                 [ForeignKeyTypes] = "Same",
                 [CollateralFk] = "AlterOtherForeignKey",
                 [PrimaryKeyTwin] = "0",
@@ -688,8 +688,8 @@ internal static class SyncPlanShapeRows
                 [ReferencingFks] = "1",
                 [TypeChange] = "DivergentEndsDateTimePrecision",
                 [ExplicitOp] = "None",
-                [UniqueMultiplicity] = "0",
-                [ReferencedKey] = "PrimaryKey",
+                [UniqueMultiplicity] = "1",
+                [ReferencedKey] = "Unique",
                 [ForeignKeyTypes] = "Same",
                 [CollateralFk] = "AlterOtherForeignKey",
                 [PrimaryKeyTwin] = "0",

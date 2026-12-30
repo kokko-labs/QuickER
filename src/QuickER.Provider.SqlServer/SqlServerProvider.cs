@@ -81,6 +81,7 @@ public sealed class SqlServerProvider : IDatabaseProvider
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Refused,
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
+            DifferingForeignKeyTypesOnAddition = static (_, _) => ForeignKeyAdditionVerdict.Refuses,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.Schema,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),

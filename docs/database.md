@@ -593,7 +593,9 @@ The sync names such foreign keys in the confirmation dialog: those it adds or re
 A referencing column that has a DEFAULT constraint in the database is not named, because the database accepts the foreign key.
 Naming does not stop the sync.
 A `SET NULL` foreign key on a NOT NULL referencing column cannot set the column to NULL.
-SQL Server and MySQL refuse to create it (errors 1761 and 1830), so the sync leaves out such foreign keys that you add or recreate, and does not drop and re-add one that the database already has.
+SQL Server and MySQL refuse to create it (errors 1761 and 1830).
+Adding such a foreign key is unselected at first, and if you select it, the dialog tells you that the sync will stop (see [Changes the database does not accept](#changes-the-database-does-not-accept)).
+The sync does not drop and re-add such a foreign key that the database already has.
 In MySQL, a column change that makes the referencing column of such a foreign key NOT NULL then fails before any foreign key is dropped.
 In SQL Server, that column change goes through, and deleting or updating a referenced parent row then fails.
 PostgreSQL, Oracle and SQLite create the foreign key, but deleting or updating a referenced parent row fails.
@@ -703,7 +705,7 @@ flowchart LR
 ```
 
 Tables are dropped before tables are added, so a table you rename in the diagram can keep the unique constraint names of the old table when you select dropping the old table too.
-If you select only the addition, the old table keeps the names; where such names are unique (see [Detected differences](#detected-differences)), the addition of the new table is left out of the script and named in the confirmation together with the old constraint.
+With only the addition, the old table keeps the names; where such names are unique (see [Detected differences](#detected-differences)), the addition of the new table is unselected at first, and it is selected together with the drop of the old table.
 On MySQL and Oracle, where DDL is committed implicitly, the old table stays dropped if adding the new one fails.
 Running the sync again adds it.
 Among the column drops, the computed columns of a table go first, because the database refuses to drop a column that an expression still uses.
@@ -720,15 +722,9 @@ SQLite rebuilds tables and uses its own order.
   Dropping a column of the primary key needs the primary key change that removes the column.
   A foreign key you add or change needs the primary key change when it refers to the parent's new primary key, and that key is neither the primary key nor a unique constraint without the change.
   A unique constraint you add or change needs the change of a unique constraint in the database when both have the same columns in the same order and you selected neither dropping nor changing the one in the database (for example, you move a named unique constraint to other columns, add an unnamed one on its old columns, and select only the addition).
-  A foreign key or unique constraint you add, including a unique constraint of a table you add, needs dropping a foreign key or unique constraint in the database that keeps the same name, where the table in [Detected differences](#detected-differences) says such names are unique (for example, you move a named constraint to another table, or rename a table that keeps the names of its unique constraints, and select only the addition).
-  Names that differ only in letter case count as the same name on SQL Server and MySQL, and as different names on PostgreSQL and Oracle.
-  Those names are unique only within a schema, so a constraint with the same name in another schema is not counted.
-  A table name without a schema is in `dbo` on SQL Server and in `public` on PostgreSQL.
-  On MySQL and Oracle the diagram does not hold the name of the connected schema, so a table name without a schema counts as being in every schema.
-  Schema names are compared ignoring case, so on PostgreSQL two schemas whose quoted names differ only in case count as one schema, and the addition is left out (a conservative choice).
-  On Oracle, a foreign key you add also needs dropping a foreign key in the database with the same columns and referenced table (for example, you only rename a foreign key and select only the addition).
-  Name clashes with constraints the diagram does not show, such as primary keys, are checked as described in [Tables and columns with the same name](#tables-and-columns-with-the-same-name).
   QuickER does not select the needed change for you
+- A change the database does not accept, such as an addition whose name a remaining constraint uses, is not left out of the script.
+  Such an addition is unselected at first, and the dialog tells you that the sync will stop if you select it (see [Changes the database does not accept](#changes-the-database-does-not-accept))
 - When you select both a change that drops a foreign key and one that creates a foreign key with the same columns and referenced table (for example, you only rename a foreign key), leaving one of them out of the script leaves out the other too.
   Running only one of them would remove the foreign key from the database or leave two copies of it.
   The confirmation names the table and the foreign key
@@ -738,9 +734,6 @@ SQLite rebuilds tables and uses its own order.
   The drop still runs when another unique constraint or primary key on the same columns remains
 - In both cases, another note in the confirmation gives the reason the other change was left out, so fix the diagram and sync again.
   When you select only the drop, it runs as selected
-- On Oracle, when two of the foreign keys you add or change have the same columns and referenced table, one of them is left out of the script, because Oracle cannot hold two such foreign keys (ORA-02275).
-  A changed foreign key is kept before an added one, and otherwise the one whose name comes first is kept.
-  The confirmation names both, so delete one of the two relationships in the diagram or make it a logical constraint
 - When the selected column drops would leave a table without any column, those column drops are left out of the script, and the confirmation names the table and the columns.
   A database table needs at least one column (SQL Server, MySQL and Oracle refuse to drop the last one, and a PostgreSQL table without columns cannot be imported back), so delete the table from the diagram and select dropping the table instead.
   Removing the primary key and dropping unique constraints of that table still run
@@ -758,6 +751,58 @@ SQLite rebuilds tables and uses its own order.
   SQL Server and PostgreSQL have no such check (the whole script rolls back when a statement is refused, and the constraints stay as they were)
 - Composite (multi-column) foreign keys are handled as first-class: a relationship holds an ordered list of column pairs, so import, DDL generation, and sync all carry every pair.
   That includes the implicit drop-and-recreate triggered by a primary-key change and SQLite's table rebuilds, and a composite foreign key is never silently narrowed to a single column
+
+#### Changes the database does not accept
+
+QuickER does not leave a change out of the script only because the database is certain to refuse it.
+Instead, additions that would be refused are unselected at first, and the dialog tells you while such a change is selected.
+
+The following additions are unselected at first.
+The diff list shows the reason below each one, and the changes to select together with it.
+
+| Reason | Example |
+| --- | --- |
+| A constraint that stays in the database uses the name | You moved a foreign key or unique constraint to another table under the same name, or renamed a table that keeps the names of its unique constraints |
+| A foreign key with the same columns and referenced table stays (Oracle only, ORA-02275) | You only renamed a foreign key |
+| The database refuses the types on the two ends of the foreign key | `varchar(50)` and `varchar(100)` on SQL Server |
+| The foreign key can be created, but rows with the same value as the parent may be refused | See the list below |
+| The referencing column of a `SET NULL` foreign key cannot be NULL (SQL Server and MySQL) | See [Referential actions](#referential-actions) |
+
+- When you select every change that an addition waits for, the addition is selected too (selecting the drop of a foreign key's old name selects the addition of its new name, for example).
+  An addition you deselected yourself is not selected, and deselecting a change does not deselect the addition
+- Names are compared within the scope shown in [Detected differences](#detected-differences).
+  Names that differ only in letter case count as the same name on SQL Server and MySQL, and as different names on PostgreSQL and Oracle.
+  A constraint with the same name in another schema is not counted.
+  A table name without a schema is in `dbo` on SQL Server and in `public` on PostgreSQL.
+  On MySQL and Oracle the diagram does not hold the name of the connected schema, so such a table name counts as being in every schema.
+  Schema names are compared ignoring case
+- These pairs of types can be created but may refuse rows with the same value as the parent:
+  - MySQL: decimals with different digits, date and time types with different fractional seconds, `datetime` and `timestamp`, `binary` of different lengths, `binary` and `varbinary`, a `varchar` that refers to a `char`, and `enum` with different members
+  - Oracle: two `CHAR` or two `NCHAR` columns that differ in length or length unit
+- On MySQL, `enum` columns whose members are in a different order may refuse a row even when the value is the same.
+  Two `enum` columns that start with the same members, where one only has more, do work, but they are unselected at first too.
+  Select the addition to create the foreign key
+
+When a selected change is certain to be refused, the dialog lists it with the reason under "The sync will stop if you run it as it is".
+Besides the additions above (except those that only may refuse rows), these changes are listed:
+
+- A change that creates a second constraint with a name the diagram uses twice (selected at first, because only fixing the diagram helps; see [Tables and columns with the same name](#tables-and-columns-with-the-same-name))
+- A change that puts in a primary key a computed column the database cannot have there (see [Primary key sync](#primary-key-sync))
+- On MySQL and Oracle, a column change that a foreign key kept by the sync blocks
+
+When selecting other changes as well would make it go through, those changes are named too.
+For a very large diff they are not named, because finding them takes too long.
+The confirmations for running and for saving the SQL show the same list first.
+The list only informs you, so you can still run or save the script.
+
+- On SQL Server and PostgreSQL, running it rolls the whole script back
+- On MySQL and Oracle, changes made before the sync stops stay in the database.
+  A foreign key addition that will be refused is therefore placed after the other foreign key additions, and any other refused change is placed first in the script.
+  When the new side of a recreated constraint will be refused, the old constraint is not dropped
+- SQLite rebuilds the table to add constraints, so nothing is listed
+
+For some pairs of types QuickER cannot tell in advance whether the database accepts them (`cidr` and `inet` on PostgreSQL, for example).
+Adding such a foreign key is selected at first, and the confirmation before running says that it may be refused.
 
 #### Running the script
 
@@ -821,6 +866,8 @@ SQLite rebuilds tables and uses its own order.
   The list of tables to rebuild and notes such as recreated foreign keys appear in full in the details area too
 - A change you deselect stays deselected until you close the dialog, even when the diff is recalculated or re-read after a run.
   A difference that is unselected by default is unselected again after a re-read, even if you had selected it
+- Additions that the database refuses are unselected at first, with the reason below them.
+  While a change that will be refused is selected, it is listed under "The sync will stop if you run it as it is" (see [Changes the database does not accept](#changes-the-database-does-not-accept))
 - When every selected change is left out of the script and there is no SQL to run, the status line shows the changes left out and the reasons
 - When the initial diff detection finds no differences at all, the dialog reports that and stays open.
   Once a sync has been applied, it re-reads the diff and closes automatically if no differences remain.
@@ -884,8 +931,8 @@ Use it when someone else runs the script or when it runs later, such as when you
 You can save the script only before you run it.
 After a successful run the diff is read again and the SQL in the preview changes, so save the SQL before running it if you want to keep it.
 
-If the selected changes include table rebuilds, destructive changes, or warnings, a confirmation shows the same details as a run before the file is saved.
-The same warnings are also written, in English, in the comment at the top of the file.
+If the selected changes include table rebuilds, destructive changes, changes the database does not accept, or warnings, a confirmation shows the same details as a run before the file is saved.
+The changes that will be refused and the warnings are also written, in English, in the comment at the top of the file.
 That comment also holds the dialect, the name of the database that was compared, and notes for the dialect.
 It does not hold the server name, the user name, or the password.
 The SQL after the comment is the same as the SQL on screen.
@@ -979,10 +1026,9 @@ The script drops the old key first, applies any selected column alterations, and
 A column that joins the new key becomes `NOT NULL` as part of the primary-key change, even when that column's own change is not selected (its type stays as it is in the database).
 A computed (generated) column that joins the new key is not altered, though.
 SQL Server cannot alter a computed column, and PostgreSQL and Oracle make the column `NOT NULL` when they add the primary key.
-A primary key change that puts in the new key a computed column the database cannot have in a primary key is left out of the script, and the confirmation names the table and the columns.
-SQL Server refuses a computed column that allows NULL, and MySQL refuses a virtual generated column.
-The diagram does not tell a virtual generated column from a stored one, so on MySQL a primary key change that puts a stored generated column in the key is left out too, although MySQL accepts it.
-A change that needs the left-out primary key change, such as a foreign key that refers to the new key, is left out with it.
+SQL Server refuses a computed column that allows NULL in a primary key, and MySQL refuses a virtual generated column.
+When you select a primary key change that puts such a column in the new key, the dialog tells you that the sync will stop (see [Changes the database does not accept](#changes-the-database-does-not-accept)).
+A stored generated column can be part of a primary key on MySQL.
 
 Foreign keys that rely on the changed primary key (they refer to the same columns as the old key) are dropped and re-created automatically around the change, while foreign keys that refer to a unique constraint are left alone.
 
@@ -1011,11 +1057,11 @@ To avoid it, add the column as nullable, fill in the values, and then make it `N
 A primary key dropped by a key column change (see the table above) is added back with its original name.
 When the primary key itself changes, the new primary key also gets the name of the old one.
 A primary key added to a table that had none is named `PK_{table}`.
-A change that gives another constraint the name a primary key keeps is left out of the script and named (see [Tables and columns with the same name](#tables-and-columns-with-the-same-name)).
+The database refuses a change that gives another constraint the name a primary key keeps (see [Tables and columns with the same name](#tables-and-columns-with-the-same-name)).
 Some settings other than the name can change (see [What changes in a re-added constraint](#what-changes-in-a-re-added-constraint)).
 On MySQL, a foreign key of the table whose primary key changes is also dropped and re-created when its columns lead the old primary key, because the primary key cannot be dropped while it is the only index supporting that foreign key.
 The same applies when dropping a unique constraint whose index is the only one supporting a foreign key (MySQL refuses with error 1553 otherwise).
-When a change leaves the two ends of a foreign key with different types after the sync (altering the type of only one side, for example), the foreign key is not dropped and re-added, and the column change fails as it is (the database stays unchanged).
+When a change leaves the two ends of a foreign key in the database with types that do not match after the sync (altering the type of only one side, for example), the foreign key is not dropped and re-added, and the column change fails as it is (the database stays unchanged).
 The confirmation names such a foreign key on every dialect, also on PostgreSQL and Oracle, which change the column with the foreign key in place.
 When the sync changes both ends to types that match, PostgreSQL and Oracle still drop the foreign key and re-add it after the column changes if the ends do not match while only one of them has changed, because the database refuses the first column change otherwise.
 Where the table above says a column change needs the column to be empty (a change of the type kind, that is the base type name such as `NUMBER` to `NVARCHAR2`, lowering the precision, scale or fractional seconds, and adding or removing the time zone part), the confirmation names every constraint (foreign key, primary key or unique constraint) that the script drops before such a change and adds back after it, or drops for a later change.
@@ -1023,13 +1069,15 @@ Swapping a fixed-length and a variable-length string of the same family (`CHAR` 
 If the column has data, the change fails and the dropped constraints stay dropped.
 QuickER treats such a type difference as one that can make re-adding the foreign key fail, and on MySQL / Oracle a failed re-add leaves the foreign key missing.
 Integer types that differ only in width are not a mismatch where the table above allows them on the two ends.
-The databases accept some other combinations as well (decimal precisions on PostgreSQL, MySQL and Oracle, integers referring to decimals on PostgreSQL, and any pair of `char`, `varchar` and `text` on PostgreSQL), but QuickER still treats them as a mismatch, and the confirmation names the foreign key.
+Other pairs of different types that the database accepts, along with rows that have the same value as the parent, are not a mismatch either, and the foreign key is dropped and re-added as usual (decimal precisions on PostgreSQL and Oracle, integers referring to decimals on PostgreSQL, and a `char` that refers to a `varchar` on PostgreSQL and MySQL, for example).
+A pair that can be created but may refuse existing rows counts as a mismatch, so that a foreign key already in place is not lost when it is re-added (the MySQL pairs listed in [Changes the database does not accept](#changes-the-database-does-not-accept)).
 A sync that can change the column with the foreign key in place goes through when the database accepts the types.
-A sync that has to drop and re-add the foreign key, such as one that changes the primary key the foreign key refers to, stops at that step, because QuickER does not drop such a foreign key.
+A sync that has to drop and re-add a mismatched foreign key, such as one that changes the primary key the foreign key refers to, stops at that step, because QuickER does not drop such a foreign key.
 Only a change of type counts, pair by pair: a column pair whose two ends already have different types that the database accepts is not counted when the sync changes only the nullability of its columns, the primary key it refers to, or the types of another pair of the same foreign key.
-An addition or a recreate of a foreign key that you selected is left out of the script for the same reason, and the confirmation names it.
-For such a foreign key, a column pair that no foreign key in the database has yet counts even when the sync changes neither column, because the database has never accepted its types.
-A recreate is left out together with its drop, so the foreign key keeps its current definition.
+An addition or a recreate of a foreign key is not left out of the script.
+An addition whose types are not accepted is unselected at first, and the dialog tells you that the sync will stop if you select it (see [Changes the database does not accept](#changes-the-database-does-not-accept)).
+A column pair that no foreign key in the database has yet is checked even when the sync changes neither column, because the database has never accepted its types.
+On MySQL and Oracle, a recreate whose new side will be refused does not drop the old foreign key, so the foreign key keeps its current definition.
 SQLite rebuilds the table and does not check the types of a foreign key, so it applies the addition or the recreate as selected.
 String types that differ only in length (`varchar(50)` and `varchar(100)`, for example) are not a mismatch where the table above allows them on the two ends; on Oracle the length unit (`CHAR` / `BYTE`) must be the same on both ends.
 Changing the length of one end drops and re-adds the foreign key as usual.
@@ -1037,7 +1085,7 @@ SQL Server cannot create a foreign key whose ends differ in length (error 1753),
 The confirmation dialog lists those foreign keys so that you can change both ends to the same type.
 The other foreign keys are still dropped and re-added as usual, so the script contains those statements.
 Where the table above says DDL is committed implicitly, the change that the remaining foreign key refuses is placed first in the script, so the sync fails before anything is dropped.
-A column change that the database accepts with the foreign key in place is not placed first, even when QuickER treats the types as a mismatch (decimal precisions on PostgreSQL and Oracle, for example).
+A column change that the database accepts with the foreign key in place is not placed first.
 Where the table above says a failed re-add can leave the foreign key dropped, the confirmation names a foreign key that the sync re-creates with another referenced table or other column pairs, because rows whose values the new parent does not have refuse the re-creation.
 If the referenced columns of a foreign key that the sync re-creates (around a primary key change, a column change or a dropped index) are not exactly the primary key or a unique constraint after the sync, the confirmation dialog warns that re-creating those foreign keys may fail.
 Such a failure rolls the whole script back, or, where the table above says so, leaves the warned foreign key dropped (partially applied); those re-creations run after every other foreign key addition, so no other foreign key is left dropped.
@@ -1530,28 +1578,22 @@ Rename the unique constraint or foreign key, or rename the table for a primary k
 Only tables whose names have the same schema part are compared.
 A schema-qualified name and an unqualified one (`dbo.Orders` and `dbo_Orders` on SQL Server) are not refused, and the database refuses the second table when you run the DDL.
 
-When constraints that the same sync creates have clashing names, diff sync leaves changes out of the script until no two clash.
+When constraints that the same sync creates have clashing names, diff sync does not leave changes out of the script.
+It lists the change that creates the later one under "The sync will stop if you run it as it is", and names the table of the constraint that uses the name first (see [Changes the database does not accept](#changes-the-database-does-not-accept)).
 For a primary key that is already in the database, it compares the current name, which the primary key keeps, instead of `PK_{table}`.
-The confirmation names the table of each change left out and the table whose constraint gets the name.
-The sync keeps the constraint it creates first, in the order of added tables, primary keys, unique constraints and foreign keys.
-Within the same kind, it keeps the one whose table name comes first.
-A constraint that is rebuilt under the same name is kept even when it is created later, because leaving it out would leave the old constraint in the database.
-When names clash within one added table, that table is not added.
-A change that needs what was left out, such as a foreign key that refers to the new primary key, is left out with it.
-Renaming a foreign key gives two differences: dropping the old name and adding the new one.
-When you select both and the addition is left out, the drop is left out too and the database keeps the foreign key (see [Changes that depend on each other](#changes-that-depend-on-each-other)).
-Fix the name clash in the diagram and sync again.
+Deselecting either change lets the sync through, but to create both, fix the name clash in the diagram.
 Unlike DDL generation, the sync also pairs a schema-qualified name with an unqualified one in the default schema (`dbo.Orders` and `dbo_Orders` on SQL Server, `public.Orders` and `public_Orders` on PostgreSQL).
 On Oracle, the diagram does not hold the name of the connected schema, so an unqualified name is also paired with a qualified one in any schema (`sa.Orders` and `sa_Orders`).
-On MySQL, when only a non-unique index supports the foreign key columns, the sync treats the foreign key as clashing with a unique constraint of the same name and leaves it out, although the database would accept it.
+On MySQL, whether a foreign key and a unique constraint of the same table can have the same name depends on the indexes in the database, so the confirmation before running only names them.
 
 Diff sync also compares the names of the constraints it creates with those of the constraints in the database that the diagram does not show.
 These are primary keys (the diagram does not store their names), disabled constraints, and foreign keys that refer to tables that are not imported.
-When a constraint with the same name stays within the scope shown in [Detected differences](#detected-differences), the sync leaves out adding the table, changing the primary key, or adding the unique constraint or foreign key, and the confirmation names the constraint and the database table that has it.
-A primary key keeps its name even when a column change drops and re-adds it, so a change that gives that name to another constraint is left out too.
+When a constraint with the same name stays within the scope shown in [Detected differences](#detected-differences), adding the table, unique constraint or foreign key is unselected at first, and the diff list shows the constraint and the database table that has it.
+If you select it anyway, or select a primary key change that gets such a name, the dialog tells you that the sync will stop.
+A primary key keeps its name even when a column change drops and re-adds it, so the same goes for a change that gives that name to another constraint.
 Rename the table or constraint in the diagram, or rename the constraint in the database, then compare again.
-A table being added is also left out of a sync that drops the primary key whose name it uses, because tables are added before primary keys are dropped.
-Compare again after applying the sync, and add the table then.
+A table that uses the name of a primary key this sync can remove cannot be added in the same sync either, because tables are added before primary keys are dropped.
+Sync the change that removes the primary key first, then compare again and add the table.
 On Oracle, if an index with that name remains after the primary key is dropped, the database refuses the table in the next sync too.
 The names of indexes, CHECK constraints and default constraints, and those of constraints on tables that are not imported, are not compared, so the database refuses such a statement while the script runs.
 

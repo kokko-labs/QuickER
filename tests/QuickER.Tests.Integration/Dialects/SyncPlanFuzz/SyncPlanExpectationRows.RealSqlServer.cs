@@ -194,8 +194,8 @@ internal static partial class SyncPlanExpectationRows
                     })
                 ),
             Row(
-                    "realdb-fk-alter-with-type-mismatch-excluded-and-fails",
-                    "[Integration] SQL Server 同期: 型が食い違う外部キーの作り直しは外して警告し、実行しても外部キーは元のまま",
+                    "realdb-fk-alter-with-type-mismatch-refused-and-rolls-back",
+                    "[Integration] SQL Server 同期: 型が食い違う外部キーの作り直しは断られると名指しし、実行しても外部キーは元のまま",
                     DialectNames.SqlServer
                 )
                 .Live(s => RealScenarios.ParentChild(s, null))
@@ -208,16 +208,33 @@ internal static partial class SyncPlanExpectationRows
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Warnings.Single(
-                            "ForeignKeyColumnTypeMismatch(*)*",
-                            "ForeignKeyColumnTypeMismatch(*): FK_sd_child_sd_parent"
+                        e.Refused.Exact(
+                            "AlterForeignKey sd_child.parent_id*: TypesRefused FK_sd_child_sd_parent (*"
                         );
-                        e.Sections.Absent("DropForeignKey*", "AddForeignKey*");
                         e.Outcome.Exact("failed: *");
                         e.After.Single("col sd_parent.id int *");
                         e.After.Count("fk *", 1);
                         e.After.Single("fk * del=NoAction *");
                     })
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.MySql,
+                            "同じ形の行 realdb-mysql-fk-alter-with-type-mismatch-refused-and-changes-nothing が受ける"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が受ける）"
+                        )
                 ),
             Row(
                     "realdb-fk-set-null-child-not-null-keeps-that-fk",

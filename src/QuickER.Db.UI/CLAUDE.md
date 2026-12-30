@@ -46,6 +46,17 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
 - 控えは選択の購読より先に当てる（当てるたびにプレビューを作り直さない）。
 - ガード：`ImportSyncTests`（組の不変条件 19 と行 `sync-dialog-deselected-*`・`sync-dialog-select-all-clears-deselected-changes`・`sync-dialog-change-off-by-default-is-not-counted-as-deselected`・`sync-dialog-each-change-deselected-alone-stays-alone`）。mutation 実証済み。
 
+## 初めから選ばない追加と「このままでは止まります」の欄
+
+- 初めから選ばない追加の理由と待つ相手・止まる変更の理由と通し方は、計画の側（`src/QuickER.Provider/CLAUDE.sync-refused.md`）が答え、画面は文にするだけ。文は `ChangeRefusalText` の 1 か所で組み、差分一覧の行の下の文（`Hold`）と、確認の詳細・保存した SQL の先頭の段落（`Stops`）が同じ理由に同じ文を使う。知らない理由は例外にする。
+  - 1 つでも、この差分の変更では無くならない理由が残るなら、待つ相手を出さない（選んでも通らないものを勧めない）。
+  - 一緒に選べば通る変更が `null`（調べていない）なら、その行を出さない。「無い」とは書かない。
+- 止まる変更があれば、実行と保存の確認は要約の先頭で件数を、詳細の先頭で変更の全部を知らせる。知らせても、ボタンは止めず、確認も増やさない。
+- 選択を変えるたびに、待つ相手が全部選ばれた追加を選ぶ（`InitialSelection.ItemsToFollow`）。利用者が外した追加は選ばず、相手を外しても自動では外さない。
+- 差分一覧の行は、理由の文が付くので折り返す。種類の列は、一番長い表示名が 1 行に収まる幅にする。
+- 壊すと：断られる変更が知らされずに同期が止まり、暗黙コミットの方言では前の変更が残る。文を写すと、一覧と確認で同じ変更の理由が食い違う。
+- ガード：`ImportSyncTests`（組の不変条件 27・28 と行 `sync-dialog-waiting-*`・`sync-dialog-stops-*`）・`SchemaSyncDialogViewTests`（折り返しと種類の列の幅）。mutation 実証済み。
+
 ## 同期先の名前
 
 - 同期のダイアログが出す DB の名前（実行の確認・保存するファイルの先頭）は、`IDatabaseProvider.GetDatabaseName` で方言に聞く。接続設定（`DbConnectionSettings`）は方言をまたぐ共用の型で、使わない欄にほかの方言の値が残りうるので、画面が欄を選ばない。

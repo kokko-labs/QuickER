@@ -955,7 +955,7 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
         // 生成列は式と VIRTUAL / STORED の別を復元する（DEFAULT_GENERATED とは別物なので文字列判定を分ける）
         sb.AppendLine(
             "IF(@gen = '', '', CONCAT(' GENERATED ALWAYS AS (', @gen, ') ', "
-                + "IF(INSTR(c.EXTRA, 'STORED GENERATED') > 0, 'STORED', 'VIRTUAL'))),"
+                + $"IF({MySqlSchemaImporter.IsStoredGeneratedSql}, 'STORED', 'VIRTUAL'))),"
         );
         sb.AppendLine(
             nullableOverride switch

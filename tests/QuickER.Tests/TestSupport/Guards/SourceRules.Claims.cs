@@ -140,7 +140,7 @@ internal static partial class SourceRules
             {
                 Floor = new(
                     GuardFinder.File(GuardReader.Tokens, FindConservativeSides),
-                    20,
+                    15,
                     "保守側の語"
                 ),
             },

@@ -11,8 +11,8 @@ using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenar
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 計画の段と実 DB の段の期待の行（DB にある制約と名前が重なる制約を作る同期）。名前の範囲で重なる方言はその項目を外して名指しし、重ならない
-/// 方言は計画に残して DB が受ける
+/// 計画の段と実 DB の段の期待の行（DB にある制約と名前が重なる制約を作る同期）。名前の範囲で重なる方言はその項目が必ず断られると名指しし、
+/// 重ならない方言は DB が受ける
 /// </summary>
 /// <remarks>
 /// <para>
@@ -20,8 +20,8 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// 主キーは既定名と別名の両方を置く（別名は <see cref="ExpectationSchema.PrimaryKeyNames"/>。実 DB の段は DDL の後に名前を変える）。
 /// </para>
 /// <para>
-/// この同期が外す主キーの名前を使う表の追加は、実 DB の段で 2 回目の同期まで流し、差分が無くなることを確かめる
-/// （<see cref="RealStage.SyncAgain"/>）。
+/// この同期が外す主キーの名前を使う表の追加は、一緒に選ぶと断られ、主キーの解除を先に流せば 2 回目の同期で足せる
+/// （<see cref="HeldNameInTwoSyncsRow"/>）。
 /// </para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
@@ -54,7 +54,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn x*",
-                "ConstraintNameHeldInDatabase(hn x): PK_hn_x (hn_x)"
+                "NameHeld PK_hn_x (hn_x.PK_hn_x)"
             ),
             HeldNameRow(
                 "new-table-like-unchanged-aliased-pk",
@@ -71,7 +71,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)"
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)"
             ),
             HeldNameRow(
                 "new-table-like-dropped-default-pk",
@@ -84,9 +84,20 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn x*",
-                "ConstraintNameFreedByThisSync(hn x): PK_hn_x (hn_x)",
+                "NameHeld PK_hn_x (hn_x.PK_hn_x)",
                 selectAll: true,
-                again: true
+                hold: "NameFreedAfterSync PK_hn_x (hn_x.PK_hn_x)"
+            ),
+            HeldNameInTwoSyncsRow(
+                "new-table-like-dropped-default-pk",
+                "hn_x の主キー PK_hn_x の解除だけを先に流し、既定の主キー名が同じ表 hn x の追加を次の同期で流す",
+                (s, type) => HeldNameTable(s, type, "hn_x"),
+                (s, type) =>
+                {
+                    HeldNameKeylessTable(s, type, "hn_x");
+                    HeldNameTable(s, type, "hn x");
+                },
+                "AddTable hn x*"
             ),
             HeldNameRow(
                 "new-table-like-dropped-aliased-pk",
@@ -103,9 +114,24 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameFreedByThisSync(hn_new): PK_hn_new (hn_a)",
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)",
                 selectAll: true,
-                again: true
+                hold: "NameFreedAfterSync PK_hn_new (hn_a.PK_hn_new)"
+            ),
+            HeldNameInTwoSyncsRow(
+                "new-table-like-dropped-aliased-pk",
+                "hn_a の主キー（別名 PK_hn_new）の解除だけを先に流し、既定の主キー名が同じ表 hn_new の追加を次の同期で流す",
+                (s, type) =>
+                {
+                    HeldNameTable(s, type, "hn_a");
+                    s.PrimaryKeyNames["hn_a"] = "PK_hn_new";
+                },
+                (s, type) =>
+                {
+                    HeldNameKeylessTable(s, type, "hn_a");
+                    HeldNameTable(s, type, "hn_new");
+                },
+                "AddTable hn_new*"
             ),
             HeldNameRow(
                 "new-table-like-pk-whose-drop-is-unselected",
@@ -118,9 +144,9 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn x*",
-                "ConstraintNameHeldInDatabase(hn x): PK_hn_x (hn_x)",
-                remains: ["AlterPrimaryKey hn_x*", "AddTable hn x*"],
-                remainsElsewhere: ["AlterPrimaryKey hn_x*"]
+                "NameHeld PK_hn_x (hn_x.PK_hn_x)",
+                remainsElsewhere: ["AlterPrimaryKey hn_x*"],
+                hold: "NameFreedAfterSync PK_hn_x (hn_x.PK_hn_x)"
             ),
             HeldNameRow(
                 "new-table-like-moved-aliased-pk",
@@ -137,8 +163,9 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)",
-                selectAll: true
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)",
+                selectAll: true,
+                alsoRefused: "AlterPrimaryKey hn_a*: NameHeld PK_hn_new (hn_new.PK_hn_new)"
             ),
             HeldNameRow(
                 "new-table-like-moved-default-pk",
@@ -151,8 +178,9 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn x*",
-                "ConstraintNameHeldInDatabase(hn x): PK_hn_x (hn_x)",
-                selectAll: true
+                "NameHeld PK_hn_x (hn_x.PK_hn_x)",
+                selectAll: true,
+                alsoRefused: "AlterPrimaryKey hn_x*: NameHeld PK_hn_x (hn x.PK_hn_x)"
             ),
             HeldNameRow(
                 "new-table-like-pk-of-kept-table",
@@ -169,8 +197,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn x*",
-                "ConstraintNameHeldInDatabase(hn x): PK_hn_x (hn_x)",
-                remains: ["AddTable hn x*", "DropTable hn_x*"],
+                "NameHeld PK_hn_x (hn_x.PK_hn_x)",
                 remainsElsewhere: ["DropTable hn_x*"]
             ),
             HeldNameRow(
@@ -206,7 +233,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AlterPrimaryKey hn_k*",
-                "ConstraintNameHeldInDatabase(hn_k): PK_hn_k (hn_a)",
+                "NameHeld PK_hn_k (hn_a.PK_hn_k)",
                 selectAll: true
             ),
             HeldNameRow(
@@ -269,7 +296,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)"
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)"
             ),
             HeldNameRow(
                 "new-table-pk-like-dropped-unique",
@@ -302,7 +329,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AlterPrimaryKey hn_k*",
-                "ConstraintNameHeldInDatabase(hn_k): PK_hn_k (hn_k)",
+                "NameHeld PK_hn_k (hn_k.PK_hn_k)",
                 selectAll: true
             ),
             HeldNameRow(
@@ -323,7 +350,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 AnyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)"
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)"
             ),
             // ---- 足す一意制約・外部キー × DB の主キー ----
             HeldNameRow(
@@ -337,7 +364,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddUniqueConstraint hn_a*",
-                "ConstraintNameHeldInDatabase(hn_a): PK_hn_a (hn_a)"
+                "NameHeld PK_hn_a (hn_a.PK_hn_a)"
             ),
             HeldNameRow(
                 "unique-like-unchanged-pk-of-other-table",
@@ -355,7 +382,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddUniqueConstraint hn_b*",
-                "ConstraintNameHeldInDatabase(hn_b): PK_hn_a (hn_a)"
+                "NameHeld PK_hn_a (hn_a.PK_hn_a)"
             ),
             HeldNameRow(
                 "new-table-unique-like-unchanged-pk",
@@ -369,11 +396,11 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_a (hn_a)"
+                "NameHeld PK_hn_a (hn_a.PK_hn_a)"
             ),
             HeldNameRow(
                 "renamed-unique-like-unchanged-pk",
-                "一意制約 uq_hn_b (id, v) を、別の表 hn_a の変えない主キーの名前 PK_hn_a と逆の並び (v, id) へ変える（作り直しごと外し、今の一意制約を残す）",
+                "一意制約 uq_hn_b (id, v) を、別の表 hn_a の変えない主キーの名前 PK_hn_a と逆の並び (v, id) へ変える（作り直しが断られ、今の一意制約が残る）",
                 (s, type) =>
                 {
                     HeldNameTable(s, type, "hn_a");
@@ -388,7 +415,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AlterUniqueConstraint hn_b*",
-                "ConstraintNameHeldInDatabase(hn_b): PK_hn_a (hn_a)",
+                "NameHeld PK_hn_a (hn_a.PK_hn_a)",
                 selectAll: true
             ),
             HeldNameRow(
@@ -424,7 +451,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddForeignKey *",
-                "ConstraintNameHeldInDatabase(hn_a): PK_hn_a (hn_a)"
+                "NameHeld PK_hn_a (hn_a.PK_hn_a)"
             ),
             HeldNameRow(
                 "fk-like-unchanged-pk-of-other-table",
@@ -442,7 +469,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 AnyNameSchemaScopedDialects,
                 "AddForeignKey *",
-                "ConstraintNameHeldInDatabase(hn_a): PK_hn_p (hn_p)"
+                "NameHeld PK_hn_p (hn_p.PK_hn_p)"
             ),
             // ---- 大文字小文字だけ違う名前（重なるかは方言の宣言が決める） ----
             HeldNameRow(
@@ -460,7 +487,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.SqlServer],
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)"
+                "NameHeld PK_hn_new (hn_a.pk_HN_new)"
             ),
             // ---- 取込が図へ入れない制約（無効化された制約・取り込まない表や DB に無い表を参照する外部キー） ----
             HeldNameRow(
@@ -485,7 +512,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)",
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)",
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleDisablesKeys,
                 setup: r =>
@@ -515,8 +542,9 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)",
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)",
                 selectAll: true,
+                alsoRefused: "AlterPrimaryKey hn_a*: NameHeld PK_hn_new (hn_new.PK_hn_new)",
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleDisablesKeys,
                 setup: r =>
@@ -546,7 +574,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddUniqueConstraint hn_a*",
-                "ConstraintNameHeldInDatabase(hn_a): uq_hn (hn_a)",
+                "NameHeld uq_hn (hn_a.uq_hn)",
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleDisablesKeys,
                 setup: r =>
@@ -556,7 +584,7 @@ internal static partial class SyncPlanExpectationRows
             ),
             HeldNameRow(
                 "unique-like-disabled-unique-of-table-changing-pk",
-                "hn_a の主キーの変更は主キーだけを外すので、hn_a の無効化された一意制約 uq_hn（列 v）と同じ名前の一意制約は、主キーの変更を一緒に選んでも足せない",
+                "hn_a の主キーの変更は主キーだけを外すので、hn_a の無効化された一意制約 uq_hn（列 v, id）と同じ名前の一意制約（列 v）は、主キーの変更を一緒に選んでも足せない",
                 (s, type) =>
                 {
                     HeldNameTable(s, type, "hn_a");
@@ -576,12 +604,14 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddUniqueConstraint hn_a*",
-                "ConstraintNameHeldInDatabase(hn_a): uq_hn (hn_a)",
+                "NameHeld uq_hn (hn_a.uq_hn)",
                 selectAll: true,
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleDisablesKeys,
                 setup: r =>
-                    r.Setup("ALTER TABLE \"hn_a\" ADD CONSTRAINT \"uq_hn\" UNIQUE (\"v\") DISABLE;")
+                    r.Setup(
+                        "ALTER TABLE \"hn_a\" ADD CONSTRAINT \"uq_hn\" UNIQUE (\"v\", \"id\") DISABLE;"
+                    )
             ),
             HeldNameRow(
                 "fk-like-disabled-fk-of-same-table",
@@ -607,7 +637,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 AnyNameSchemaScopedDialects,
                 "AddForeignKey *",
-                "ConstraintNameHeldInDatabase(hn_a): fk_hn (hn_a)",
+                "NameHeld fk_hn (hn_a.fk_hn)",
                 dialects: AnyNameSchemaScopedDialects,
                 notApplicable: NoDisabledForeignKeys,
                 setup: r =>
@@ -648,7 +678,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 HeldForeignKeyNameDialects,
                 "AddForeignKey *",
-                "ConstraintNameHeldInDatabase(hn_a): fk_hn (hn_a)",
+                "NameHeld fk_hn (hn_a.fk_hn)",
                 dialects: HeldForeignKeyNameDialects,
                 notApplicable: SqliteStoresNoNames,
                 setup: SetUpUnimportedForeignKey
@@ -679,7 +709,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.SqlServer, DialectNames.MySql, DialectNames.Oracle],
                 "AddForeignKey *",
-                "ConstraintNameHeldInDatabase(hn_b): fk_hn (hn_a)",
+                "NameHeld fk_hn (hn_a.fk_hn)",
                 dialects: HeldForeignKeyNameDialects,
                 notApplicable: SqliteStoresNoNames,
                 setup: SetUpUnimportedForeignKey
@@ -702,7 +732,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AlterForeignKey hn_a*",
-                "ConstraintNameHeldInDatabase(hn_a): FK_HN (hn_b)",
+                "NameHeld FK_HN (hn_b.FK_HN)",
                 selectAll: true,
                 dialects: [DialectNames.PostgreSql, DialectNames.Oracle],
                 notApplicable: CaseTwinsNeedCaseSensitiveNames
@@ -726,8 +756,9 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a), uq_hn (hn_b)",
-                selectAll: true
+                "NameHeld uq_hn (hn_b.uq_hn)",
+                selectAll: true,
+                alsoRefused: "AddTable hn_new*: NameHeld PK_hn_new (hn_a.PK_hn_new)"
             ),
             HeldNameRow(
                 "new-table-like-dropped-pk-and-unchanged-pk-in-other-schema",
@@ -747,11 +778,12 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddTable hn_new*",
-                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a, hn_s.hn_b)",
+                "NameHeld PK_hn_new (hn_a.PK_hn_new)",
                 selectAll: true,
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleHasUnknownSchema,
-                planOnly: true
+                planOnly: true,
+                hold: "NameHeld PK_hn_new (hn_s.hn_b.PK_hn_new)"
             ),
             // ---- 主キーの列の変更（SQL Server だけが主キーを外して、今の名前で付け直す。既定の主キー名は使わない） ----
             HeldNameRow(
@@ -793,7 +825,7 @@ internal static partial class SyncPlanExpectationRows
             ),
             HeldNameRow(
                 "dropped-pk-with-altered-column-like-unchanged-pk",
-                "主キー（別名 PK_hn_old）を外し、その列 id の型も変える表 hn_a の既定の主キー名と、変えない表 hn_b の主キーの別名 PK_hn_a が同じ（主キーは付け直さないので外さない）",
+                "主キー（別名 PK_hn_old）を外し、その列 id の型も変える表 hn_a の既定の主キー名と、変えない表 hn_b の主キーの別名 PK_hn_a が同じ（主キーは付け直さないので重ならない）",
                 (s, type) =>
                 {
                     HeldNameTable(s, type, "hn_a");
@@ -961,33 +993,33 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="description">形の説明</param>
     /// <param name="live">DB の形（列の型を受け取る）</param>
     /// <param name="target">図の形（列の型を受け取る）</param>
-    /// <param name="held">名前が重なって項目を外す方言（空ならどの方言も外さない）</param>
-    /// <param name="excluded">重なる方言で外す項目</param>
-    /// <param name="warning">重なる方言の名指し</param>
-    /// <param name="selectAll">選べる項目を全部選ぶか（偽なら既定の選び方）</param>
-    /// <param name="remains">重なる方言で、反映の後に残る差分（省けば外した項目だけ）</param>
+    /// <param name="held">名前が重なって DB が項目を断る方言（空ならどの方言も受ける）</param>
+    /// <param name="refusedItem">重なる方言で断られる項目</param>
+    /// <param name="refused">重なる方言の断られる理由（<see cref="ExpectRefused"/>）</param>
+    /// <param name="selectAll">選べる項目を全部選ぶか（偽なら、初めの選択に、初めから選ばなかった追加を足す）</param>
     /// <param name="remainsElsewhere">重ならない方言で、反映の後に残る差分（省けば無し）</param>
-    /// <param name="again">重なる方言で 2 回目の同期を流し、差分が無くなることを確かめるか</param>
     /// <param name="dialects">流す方言（省けば 5 方言）</param>
     /// <param name="notApplicable">流さない方言の理由（<paramref name="dialects"/> を絞るときに書く）</param>
     /// <param name="setup">実 DB の段で、DDL の後に相手の制約を作る（取込が図へ入れない制約）</param>
     /// <param name="planOnly">計画の段だけで流すか</param>
+    /// <param name="hold">重なる方言で初めから選ばない理由（省けば断られる理由と同じ）</param>
+    /// <param name="alsoRefused">重なる方言で、ほかにも断られる項目と理由（省けば無し）</param>
     private static ScenarioRow<SyncPlanExpectationInput> HeldNameRow(
         string shape,
         string description,
         Action<ExpectationSchema, string> live,
         Action<ExpectationSchema, string> target,
         string[] held,
-        string excluded = "",
-        string warning = "",
+        string refusedItem = "",
+        string refused = "",
         bool selectAll = false,
-        string[]? remains = null,
         string[]? remainsElsewhere = null,
-        bool again = false,
         string[]? dialects = null,
         string notApplicable = "",
         Action<RealStage>? setup = null,
-        bool planOnly = false
+        bool planOnly = false,
+        string? hold = null,
+        string? alsoRefused = null
     )
     {
         var rowDialects = dialects ?? AllDialects;
@@ -1008,13 +1040,17 @@ internal static partial class SyncPlanExpectationRows
                         {
                             if (held.Contains(dialect))
                             {
-                                x.Excluded.Exact(excluded)
-                                    .Warnings.Single(warning)
-                                    .Warnings.Count("ConstraintName*", 1);
+                                ExpectRefused(x, refusedItem, refused, hold: hold);
+
+                                if (alsoRefused is not null)
+                                {
+                                    x.Refused.Contains(alsoRefused);
+                                }
+
                                 return;
                             }
 
-                            x.Excluded.Empty().Warnings.Absent("ConstraintName*");
+                            x.Excluded.Empty().Refused.Empty();
                         }
                     );
                 }
@@ -1025,43 +1061,23 @@ internal static partial class SyncPlanExpectationRows
             row = row.OnRealDatabase(r =>
             {
                 setup?.Invoke(r);
-
-                if (again)
-                {
-                    r.SyncAgain();
-                }
-
                 r.Expect(e =>
-                {
-                    e.Outcome.Exact("committed");
-
-                    foreach (var dialect in rowDialects)
-                    {
-                        e.For(
-                            dialect,
-                            x =>
+                    ExpectOutcomeByCollision(
+                        e,
+                        held,
+                        x =>
+                        {
+                            if (remainsElsewhere is null)
                             {
-                                var rest = held.Contains(dialect)
-                                    ? remains ?? [excluded]
-                                    : remainsElsewhere ?? [];
-
-                                if (rest.Length == 0)
-                                {
-                                    x.AfterDiff.Empty();
-                                }
-                                else
-                                {
-                                    x.AfterDiff.Exact(rest);
-                                }
-
-                                if (again)
-                                {
-                                    x.Probe("again").Exact("committed");
-                                }
+                                x.AfterDiff.Empty();
+                                return;
                             }
-                        );
-                    }
-                });
+
+                            x.AfterDiff.Exact(remainsElsewhere);
+                        },
+                        rowDialects
+                    )
+                );
             });
         }
 
@@ -1069,6 +1085,50 @@ internal static partial class SyncPlanExpectationRows
             .Except(rowDialects)
             .Aggregate(HeldConstraintNameTag, (t, dialect) => t.Except(dialect, notApplicable));
 
-        return (selectAll ? row.Select(X.SelectSelectable) : row).Tagged(tag);
+        return row.Select(selectAll ? X.SelectSelectable : X.SelectHeldAdditions).Tagged(tag);
     }
+
+    /// <summary>
+    /// この同期が外す主キーの名前を使う表の追加を、2 回の同期に分けて流す行。1 回目は表の追加のほかを全部選んで成功し、2 回目は残った追加を選んで
+    /// 成功し、差分が無くなる
+    /// </summary>
+    /// <param name="shape">行の Id に入れる形の名前</param>
+    /// <param name="description">形の説明</param>
+    /// <param name="live">DB の形（列の型を受け取る）</param>
+    /// <param name="target">図の形（列の型を受け取る）</param>
+    /// <param name="added">2 回目に流す表の追加</param>
+    private static ScenarioRow<SyncPlanExpectationInput> HeldNameInTwoSyncsRow(
+        string shape,
+        string description,
+        Action<ExpectationSchema, string> live,
+        Action<ExpectationSchema, string> target,
+        string added
+    ) =>
+        Row(
+                $"plan-held-constraint-name-{shape}-in-two-syncs",
+                $"DB にある制約の名前: {description}",
+                AllDialects
+            )
+            .LiveWith(w => live(w.Live, X.IntType(w.Capability)))
+            .TargetWith(w => target(w.Target, X.IntType(w.Capability)))
+            .Select(items =>
+            {
+                X.SelectSelectable(items);
+
+                foreach (var item in items.Where(i => i.Kind == SchemaDiffKind.AddTable))
+                {
+                    item.IsSelected = false;
+                }
+            })
+            .Expect(e => e.Excluded.Empty().Refused.Empty())
+            .OnRealDatabase(r =>
+                r.SyncAgain()
+                    .Expect(e =>
+                        e.Outcome.Exact("committed")
+                            .AfterDiff.Exact(added)
+                            .Probe("again")
+                            .Exact("committed")
+                    )
+            )
+            .Tagged(HeldConstraintNameTag);
 }

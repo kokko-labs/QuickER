@@ -12,7 +12,7 @@ using QuickER.Provider.Sync.TableRebuilds;
 namespace QuickER.Provider.Sync;
 
 /// <summary>
-/// 同期の計画を文の並びとして作る（呼ぶのは製品の入口 <see cref="SyncPlanner.BuildPlan"/> の 1 か所だけ）。逐次 DDL の方言は選択 → 組み立て → 評価 → 前寄せと取り下げの輪 → 前後の名指し、テーブル再構築の方言は
+/// 同期の計画を文の並びとして作る（呼ぶのは製品の入口 <see cref="SyncPlanner"/> の 1 か所だけ）。逐次 DDL の方言は選択 → 組み立て → 評価 → 前寄せと取り下げの輪 → 前後の名指し、テーブル再構築の方言は
 /// 選択 → 組み立て → 評価
 /// </summary>
 /// <remarks>
@@ -28,9 +28,17 @@ namespace QuickER.Provider.Sync;
 /// （<see cref="PlanSelection.PrepareSelection"/>）。警告と外した項目の積み先は周ごとに新しく作る。
 /// </item>
 /// <item>組み立て：文の並びを組む（<see cref="SequentialScheduler"/>）。</item>
+/// <item>
+/// 断られる変更（DB の今の図があるときだけ）：文の並びを歩き、DB が必ず断る変更を決める（<see cref="RefusedChanges"/>。外さずに計画の
+/// <see cref="SyncPlan.RefusedChanges"/> へ載せる）。DDL が暗黙コミットされる方言では、新しい側が断られる作り直しの古い側を残すと決めて
+/// （<see cref="KeptReplacements"/>）、周の先頭（選択）へ戻る。
+/// </item>
 /// <item>評価：規則の表を流して、項目を外さずに積む警告を決める（<see cref="AssessmentRules.Assess"/>）。</item>
 /// <item>
-/// 前寄せと取り下げ（DDL が暗黙コミットされる方言で、DB の今の図があるときだけ）：文の並びを歩き、必ず断られる最初の文（キーの削除は組）を
+/// 前寄せと取り下げ（DDL が暗黙コミットされる方言で、DB の今の図があるときだけ）：先頭に置いても必ず断られる文（名前・定義・計算列の理由）が
+/// あれば、それを先頭へ移す（<see cref="RefusedChangeFindings.StopFirst"/>）。無ければ、先頭へ移すと通りうる外部キーの追加（型・SET NULL・
+/// 同期の途中でできる相手の理由と、一意制約と名前を分け合う新しい外部キー。<see cref="RefusedChangeFindings.StopLast"/>）を外部キーの追加の最後へ移し
+/// （<see cref="RefusedChanges.MoveForeignKeysLast"/>）、残す外部キーに必ず断られる最初の文（キーの削除は組）を
 /// 決める（<see cref="Refusals.FindCertain"/>）。組に後ろで付け直すキーの削除が 2 つ以上あり、取り下げる一意制約の作り直しが見つかれば
 /// （<see cref="UniqueRebuildWithdrawal"/>）、その項目を取り下げて周の先頭（選択）へ戻る。見つからなければ組を先頭へ移す
 /// （<see cref="MoveFirst"/>）。
@@ -41,8 +49,8 @@ namespace QuickER.Provider.Sync;
 /// </item>
 /// </list>
 /// <para>
-/// 周の数は選んだ項目の数 + 1 までで、超えたら <see cref="InvalidOperationException"/>（取り下げは選んだ項目を 1 つずつ減らすだけなので、
-/// 超えるのは取り下げた項目を次の周の選択から除いていないとき）。
+/// 周の数は選んだ項目の数の 2 倍 + 1 までで、超えたら <see cref="InvalidOperationException"/>（1 周は、選んだ項目を 1 つ取り下げるか、古い側を
+/// 残す作り直しを 1 つ以上増やすだけなので、超えるのは、決めた項目を次の周の選択へ伝えていないとき）。
 /// </para>
 /// <para>
 /// 警告の並びは、選択の名指し → 評価の規則 → 取り下げの名指し（取り下げた順）→ 前後の名指し。外した項目の並びは、選択が外した項目 →
@@ -52,7 +60,7 @@ namespace QuickER.Provider.Sync;
 internal static class StepPlanner
 {
     /// <summary>選んだ差分の項目から、文の並びの計画を作る</summary>
-    /// <param name="items">全差分項目（未選択の項目は読まない）</param>
+    /// <param name="selected">選んだ差分項目（項目の選択の印は読まない）</param>
     /// <param name="capabilities">対象方言の同期ケーパビリティ（逐次 DDL の方言とテーブル再構築の方言）</param>
     /// <param name="context">計画の入力（無ければ <c>null</c>。テーブル再構築の方言では要る）</param>
     /// <returns>計画か、文で表せない理由</returns>
@@ -60,22 +68,22 @@ internal static class StepPlanner
     /// 周の数が上限を超えた（逐次 DDL の方言）か、テーブル再構築の方言で計画の入力が無い
     /// </exception>
     public static StepPlannerResult Plan(
-        IEnumerable<SchemaDiffItem> items,
+        IReadOnlyList<SchemaDiffItem> selected,
         SyncDialectCapabilities capabilities,
         SyncPlanContext? context
     )
     {
-        var all = items.ToList();
         var live = LiveSchema.From(context);
-        var promisedKeys = PromisedKeys.Of([.. all.Where(i => i.IsSelected)], live);
+        var promisedKeys = PromisedKeys.Of(selected, live);
 
         if (TableRebuildDialects.Requires(capabilities))
         {
-            return PlanTableRebuilds(all, capabilities, context, live, promisedKeys);
+            return PlanTableRebuilds(selected, capabilities, context, live, promisedKeys);
         }
 
         var carried = new List<WithdrawnRebuild>();
-        var rounds = all.Count(i => i.IsSelected) + 1;
+        var kept = new HashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
+        var rounds = selected.Count * 2 + 1;
 
         for (var round = 0; round < rounds; round++)
         {
@@ -87,11 +95,12 @@ internal static class StepPlanner
             var excluded = new List<SchemaDiffItem>();
 
             var prepared = PlanSelection.PrepareSelection(
-                all.Where(i => !withdrawn.Contains(i)),
+                selected.Where(i => !withdrawn.Contains(i)),
                 capabilities,
                 context,
                 live,
                 promisedKeys,
+                kept,
                 warnings,
                 excluded
             );
@@ -113,7 +122,28 @@ internal static class StepPlanner
                 );
             }
 
+            var walk = live is null ? null : PlanWalk.Over(steps, live, capabilities);
+            var findings = walk is null ? null : RefusedChanges.Find(walk, prepared.Facts);
+
+            // DDL が暗黙コミットされる方言では、新しい側が断られる作り直しの古い側を外さない（残すと決めて選択からやり直す）
+            if (!capabilities.TransactionalDdl && findings is not null)
+            {
+                var newlyKept = KeptReplacements.Find(
+                    walk!,
+                    findings.Refused,
+                    prepared.Facts,
+                    kept
+                );
+
+                if (newlyKept.Count > 0)
+                {
+                    kept.UnionWith(newlyKept);
+                    continue;
+                }
+            }
+
             AssessmentRules.Assess(new PlanAssessment(prepared.Facts, schedule), warnings);
+            AssessmentRules.Add(warnings, findings?.SharedNames ?? []);
 
             var movedFirst = 0;
             CertainRefusal? moved = null;
@@ -122,10 +152,16 @@ internal static class StepPlanner
             // 取り下げて選択からやり直す）、移した後の並びで断られうる文の前後の制約を名指しする
             if (!capabilities.TransactionalDdl && live is not null)
             {
-                var refusal = Refusals.FindCertain(
-                    PlanWalk.Over(steps, live, capabilities),
-                    prepared.Facts
-                );
+                var refusal = findings!.StopFirst;
+
+                if (refusal is null)
+                {
+                    steps = RefusedChanges.MoveForeignKeysLast(steps, findings.StopLast);
+                    refusal = Refusals.FindCertain(
+                        PlanWalk.Over(steps, live, capabilities),
+                        prepared.Facts
+                    );
+                }
 
                 if (refusal is not null)
                 {
@@ -161,6 +197,7 @@ internal static class StepPlanner
                     Steps = WithTableSchemas(steps, capabilities.UnqualifiedTableSchema),
                     MovedFirstCount = movedFirst,
                     Warnings = warnings,
+                    RefusedChanges = findings?.Refused ?? [],
                     ExcludedItems = excluded,
                 },
                 null,
@@ -170,7 +207,7 @@ internal static class StepPlanner
         }
 
         throw new InvalidOperationException(
-            "The step planner did not settle within the round limit (the selected items + 1)."
+            "The step planner did not settle within the round limit (twice the selected items + 1)."
         );
     }
 
@@ -182,7 +219,7 @@ internal static class StepPlanner
     /// 計画の入力か DB の今の図が無ければ、選択の後に <see cref="InvalidOperationException"/>。
     /// </remarks>
     private static StepPlannerResult PlanTableRebuilds(
-        List<SchemaDiffItem> all,
+        IReadOnlyList<SchemaDiffItem> selected,
         SyncDialectCapabilities capabilities,
         SyncPlanContext? context,
         LiveSchema? live,
@@ -193,11 +230,12 @@ internal static class StepPlanner
         var excluded = new List<SchemaDiffItem>();
 
         var prepared = PlanSelection.PrepareSelection(
-            all,
+            selected,
             capabilities,
             context,
             live,
             promisedKeys,
+            new HashSet<SchemaDiffItem>(),
             warnings,
             excluded
         );

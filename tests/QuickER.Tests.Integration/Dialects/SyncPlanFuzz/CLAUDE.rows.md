@@ -55,7 +55,9 @@
   - 目標の図：`Target` / `TargetFromLive`。
   - 選び方。
   - 行を流す方言（能力）。
-- 網（DB を使わない）では `SyncPlanCapabilityNetTestsBase.ExpectationRows_Match` が、差分と計画の期待を面ごとに照合する。面は `diff` / `items` / `sections` / `warnings` / `excluded` / `rebuilds` / `reorders` / `exception`。
+- 網（DB を使わない）では `SyncPlanCapabilityNetTestsBase.ExpectationRows_Match` が、差分と計画の期待を面ごとに照合する。面は `diff` / `holds` / `follows` / `refused` / `passes` / `items` / `sections` / `warnings` / `excluded` / `rebuilds` / `reorders` / `sources` / `exception`。
+  - `holds`・`follows` は、初めから選ばない追加の理由と、選び方を当てた後に続けて選ばれる項目。`refused`・`passes` は、必ず断られる変更と、一緒に選べば通る変更。
+  - 選び方を書かない行は、製品の初めの選択（差分に `InitialSelection.Apply` を当てた直後）のまま流す。
 - 新しく足す行（減るだけの写しに無い行）は札を持ち、実方言を 1 つでも持つなら全実方言に流す（網の能力の鍵と、実 DB の段を持てば実 DB の段の方言の両方）。外す方言は札の `Except(方言, 理由)` に書く（`tests/QuickER.Tests/TestSupport/CLAUDE.md`「分岐の軸の台帳と新しい行の札」）。
 
 ### 実 DB の段
@@ -86,6 +88,7 @@
 - 行の実 DB の期待の面は `outcome` / `error` / `script` / `before` / `after` / `afterdiff` / `probe:名前` / `probe-before:名前`。前後が同じことは `Unchanged()` / `ProbeUnchanged()`。
 - 行数と NULL の数を数える SQL は、図の表の名前で引き、DB に断られたときだけ、前後の空白を除くと同じ名前になるただ 1 つの表の綴りで引き直す（`SyncPlanFuzzRunner` の `DatabaseSpellingsAsync`）。図は名前の前後の空白を除いて持つので、空白だけの名前の表を図の名前では引けない。同期スクリプトには使わない（製品が書いた SQL をそのまま流す）。
 - 既知の失敗の一覧は通さない。違反はすべて赤にする。
+- 計画の面の期待は、実 DB の計画でも網の計画と比べる。取込が持ち帰る事実か並びが網の図と違う行は `RealStage.PlanDiffersFromNet(理由, 方言)` に書く。宣言した方言で食い違いが無ければ、余分な宣言として赤になる。
 - ランナーの計画の文脈には取込の `ColumnDefaults` も渡す（画面と同じ。既定値のある列の型の種類の変更を J2 の警告で名指しする。総当たりの種も同じ文脈で計画する）。
 - 実 DB の段の Fact は種を使わないので、夜間の目印を付けずに普段の CI で流し、網羅の計数に数えない（決定的な行と同じ）。
 

@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// DDL が暗黙コミットされる方言（MySQL・Oracle）で、順番どおりなら通る変更を通す行：無効化された主キーを持つ表の主キーの変更・
-/// 前寄せが追い越してはいけない外部キーの削除・同じ定義の新しい外部キー 2 本
+/// 前寄せが追い越してはいけない外部キーの削除・同じ定義の新しい外部キー 2 本・一意制約と名前を分け合う外部キー
 /// </summary>
 internal static partial class SyncPlanExpectationRows
 {
@@ -22,7 +22,93 @@ internal static partial class SyncPlanExpectationRows
             .. ChildSideKeyDropPrerequisiteRows(),
             .. UnmeasuredTypePrerequisiteRows(),
             .. NewSameDefinitionForeignKeyRows(),
+            SharedNameForeignKeyOrderRow(rebuilt: false),
+            SharedNameForeignKeyOrderRow(rebuilt: true),
         ];
+
+    // ---- 一意制約と名前を分け合う外部キーの並び（MySQL） ----
+
+    /// <summary>
+    /// 同じ同期が足す一意制約と名前を分け合い、断られることがある外部キー n の並び（MySQL）
+    /// </summary>
+    /// <remarks>
+    /// 新しい外部キーは、付け直す外部キーより前に流すと、断られたときに付け直す外部キーが外れたまま残るので、最後に流す。作り直しは元の外部キーが
+    /// 外れているので、新しい外部キーより前のまま動かさない。
+    /// </remarks>
+    /// <param name="rebuilt">n が作り直しか（偽なら新しい外部キー）</param>
+    private static ScenarioRow<SyncPlanExpectationInput> SharedNameForeignKeyOrderRow(
+        bool rebuilt
+    ) =>
+        Row(
+                $"plan-shared-name-fk-{(rebuilt ? "rebuild-stays-before-new-fk" : "add-goes-after-readded-fk")}-mysql",
+                rebuilt
+                    ? "名前の分け合い: 一意制約と名前を分け合う外部キーの作り直しは、新しい外部キーより先に流す"
+                    : "名前の分け合い: 一意制約と名前を分け合う新しい外部キーは、付け直す外部キーより後に流す",
+                DialectNames.MySql
+            )
+            .Live(s =>
+            {
+                s.Tbl("so_p", ("id", "int", true), ("u", "int", false));
+                s.Unique("so_p", "uq_u", "u");
+                s.Tbl(
+                    "so_c",
+                    ("id", "int", true),
+                    ("a", "int", false),
+                    ("b", "int", false),
+                    ("x", "int", false)
+                );
+
+                if (rebuilt)
+                {
+                    s.Fk("so_p", "so_c", "n", ("id", "a"));
+                }
+                else
+                {
+                    s.Fk("so_p", "so_c", "fk_b", ("u", "b"));
+                }
+            })
+            .TargetFromLive(s =>
+            {
+                s.Unique("so_c", "n", "x");
+
+                if (rebuilt)
+                {
+                    s.Relationships.Single(r => r.ConstraintName == "n").OnDelete =
+                        ForeignKeyReferentialAction.Cascade;
+                    s.Fk("so_p", "so_c", "fk_b", ("id", "b"));
+                    return;
+                }
+
+                // 親のキーを外し、両端の型を変えるので、fk_b の付け直しは候補キーを証明できず、新しい外部キーより後ろに並ぶ
+                s["so_p"].UniqueConstraints.Clear();
+                s.Col("so_p", "u").DataType = "bigint";
+                s.Col("so_c", "b").DataType = "bigint";
+                s.Fk("so_p", "so_c", "n", ("id", "a"));
+            })
+            .Select(X.SelectSelectable)
+            .Expect(e =>
+                e.Refused.Empty()
+                    .Warnings.Contains("ForeignKeySharesUniqueConstraintName(so_c): n (n)")
+                    .Sections.Contains(
+                        rebuilt
+                            ? "AddForeignKey: AddForeignKey so_c.a fk=n; AddForeignKey so_c.b fk=fk_b"
+                            : "AddForeignKey: AddForeignKey so_c.b fk=fk_b; AddForeignKey so_c.a fk=n"
+                    )
+            )
+            .Tagged(
+                RowTag
+                    .Reason(
+                        RowTagKind.NewFeature,
+                        "断られることがある外部キーの追加を、外さずに流す同期の並びを確かめる"
+                    )
+                    .Except(DialectNames.SqlServer, SharedNameMySqlOnly)
+                    .Except(DialectNames.PostgreSql, SharedNameMySqlOnly)
+                    .Except(DialectNames.Oracle, SharedNameMySqlOnly)
+                    .Except(DialectNames.Sqlite, SharedNameMySqlOnly)
+            );
+
+    private const string SharedNameMySqlOnly =
+        "外部キーと一意制約の名前の重なりを、断られることがあると知らせるのは MySQL だけ（ほかの方言は必ず断るか、必ず受ける）";
 
     // ---- 無効化された主キー（Oracle） ----
 
@@ -54,7 +140,7 @@ internal static partial class SyncPlanExpectationRows
             // ほかの表の一意制約が、外す主キーの名前を使う（付ける主キーが同じ名前を使い続けるので、名前は空かない）
             DisabledPrimaryKeyRow(
                 "name-reused-by-unique-of-other-table",
-                "無効化された主キーの名前は、付ける主キーが使い続けるので、その名前をほかの表の一意制約へ付ける変更を外して名指しする",
+                "無効化された主キーの名前は、付ける主キーが使い続けるので、その名前をほかの表の一意制約へ付ける変更は断られると名指しする",
                 "uq_dk",
                 s =>
                 {
@@ -63,16 +149,13 @@ internal static partial class SyncPlanExpectationRows
                 },
                 X.SelectSelectable,
                 e =>
-                    e.Sections.Exact("AlterPrimaryKey/Drop: *", "AlterPrimaryKey/Add: *")
-                        .Excluded.Exact("AddUniqueConstraint dk_b*")
-                        .Warnings.Single("ConstraintNameCollision(dk_b): uq_dk (dk_a)"),
-                e => e.After.Single("pk dk_a (id)").After.Absent("uq dk_b *"),
-                null,
-                "AddUniqueConstraint dk_b*"
+                    e.Excluded.Empty()
+                        .Refused.Exact("AddUniqueConstraint dk_b*: NameHeld uq_dk (dk_a.uq_dk)"),
+                null
             ),
             DisabledPrimaryKeyRow(
                 "name-reused-by-fk-of-other-table",
-                "無効化された主キーの名前は、付ける主キーが使い続けるので、その名前をほかの表の外部キーへ付ける変更を外して名指しする",
+                "無効化された主キーの名前は、付ける主キーが使い続けるので、その名前をほかの表の外部キーへ付ける変更は断られると名指しする",
                 "fk_dk",
                 s =>
                 {
@@ -81,17 +164,14 @@ internal static partial class SyncPlanExpectationRows
                 },
                 X.SelectSelectable,
                 e =>
-                    e.Sections.Exact("AlterPrimaryKey/Drop: *", "AlterPrimaryKey/Add: *")
-                        .Excluded.Exact("AddForeignKey dk_b*")
-                        .Warnings.Single("ConstraintNameCollision(dk_b): fk_dk (dk_a)"),
-                e => e.After.Single("pk dk_a (id)").After.Absent("fk dk_b *"),
-                null,
-                "AddForeignKey dk_b*"
+                    e.Excluded.Empty()
+                        .Refused.Exact("AddForeignKey dk_b*: NameHeld fk_dk (dk_a.fk_dk)"),
+                null
             ),
             // 主キーの変更を選ばなければ外す文が流れないので、名前は空かない
             DisabledPrimaryKeyRow(
                 "name-held-while-pk-change-is-unselected",
-                "主キーの変更を選ばなければ、無効化された主キーの名前を使う一意制約を外して名指しする",
+                "主キーの変更を選ばなければ、無効化された主キーの名前を使う一意制約は断られると名指しする",
                 "uq_dk",
                 s =>
                 {
@@ -100,17 +180,14 @@ internal static partial class SyncPlanExpectationRows
                 },
                 items => RealScenarios.SelectKinds(items, SchemaDiffKind.AddUniqueConstraint),
                 e =>
-                    e.Excluded.Exact("AddUniqueConstraint dk_b*")
-                        .Warnings.Single("ConstraintNameHeldInDatabase(dk_b): uq_dk (dk_a)"),
-                e => e.After.Absent("uq dk_b *", "pk dk_a *"),
-                null,
-                "AddUniqueConstraint dk_b*",
-                "AlterPrimaryKey dk_a*"
+                    e.Excluded.Empty()
+                        .Refused.Exact("AddUniqueConstraint dk_b*: NameHeld uq_dk (dk_a.uq_dk)"),
+                null
             ),
             // 主キーの変更が別の理由（主キーへ入れる列の追加を選ばない）で外れると、無効化された主キーは残る
             DisabledPrimaryKeyRow(
                 "name-held-while-pk-change-is-excluded",
-                "主キーの変更が計画から外れれば、無効化された主キーの名前を使う一意制約も外して名指しする",
+                "主キーの変更が計画から外れれば、無効化された主キーの名前を使う一意制約は断られると名指しする",
                 "uq_dk",
                 s =>
                 {
@@ -129,16 +206,10 @@ internal static partial class SyncPlanExpectationRows
                         SchemaDiffKind.AddUniqueConstraint
                     ),
                 e =>
-                    e.Excluded.Unordered("AlterPrimaryKey dk_a*", "AddUniqueConstraint dk_b*")
-                        .Warnings.Single(
-                            "SelectedItemRequiresUnselectedItem(dk_a): *",
-                            "ConstraintNameHeldInDatabase(dk_b): uq_dk (dk_a)"
-                        ),
-                e => e.After.Absent("uq dk_b *", "pk dk_a *"),
-                null,
-                "AddUniqueConstraint dk_b*",
-                "AddColumn dk_a.nk*",
-                "AlterPrimaryKey dk_a*"
+                    e.Excluded.Exact("AlterPrimaryKey dk_a*")
+                        .Warnings.Single("SelectedItemRequiresUnselectedItem(dk_a): *")
+                        .Refused.Exact("AddUniqueConstraint dk_b*: NameHeld uq_dk (dk_a.uq_dk)"),
+                null
             ),
         ];
 
@@ -150,10 +221,9 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="disabledName">無効化された主キーの名前</param>
     /// <param name="target">目標の図の dk_a と、dk_b・dk_c への変更（dk_b・dk_c は DB と同じ形で先に在る）</param>
     /// <param name="select">選び方</param>
-    /// <param name="plan">計画の期待（何も期待で外さなければ、外した項目も名指しも無いことを足す）</param>
-    /// <param name="after">反映の後の期待</param>
+    /// <param name="plan">計画の期待（<paramref name="after"/> があれば、外した項目も断られる項目も無いことを足す）</param>
+    /// <param name="after">反映の後の期待（null なら、断られて何も変わらない）</param>
     /// <param name="heldName">DB の dk_c が持つ一意制約の名前（無ければ null）</param>
-    /// <param name="remains">反映の後に残る差分（計画が外したか、選ばなかった項目）</param>
     private static ScenarioRow<SyncPlanExpectationInput> DisabledPrimaryKeyRow(
         string shape,
         string description,
@@ -161,9 +231,8 @@ internal static partial class SyncPlanExpectationRows
         Action<ExpectationSchema> target,
         Action<IReadOnlyList<SchemaDiffItem>> select,
         Action<ExpectationBuilder> plan,
-        Action<ExpectationBuilder> after,
-        string? heldName = null,
-        params string[] remains
+        Action<ExpectationBuilder>? after,
+        string? heldName = null
     )
     {
         return Row(
@@ -200,9 +269,9 @@ internal static partial class SyncPlanExpectationRows
             {
                 plan(e);
 
-                if (remains.Length == 0)
+                if (after is not null)
                 {
-                    e.Excluded.Empty().Warnings.Absent("ConstraintName*");
+                    e.Excluded.Empty().Refused.Empty();
                 }
             })
             .OnRealDatabase(r =>
@@ -211,17 +280,14 @@ internal static partial class SyncPlanExpectationRows
                     )
                     .Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
-                        after(e);
+                        if (after is null)
+                        {
+                            ExpectStoppedUnchanged(e);
+                            return;
+                        }
 
-                        if (remains.Length == 0)
-                        {
-                            e.AfterDiff.Empty();
-                        }
-                        else
-                        {
-                            e.AfterDiff.Exact(remains);
-                        }
+                        e.Outcome.Exact("committed").AfterDiff.Empty();
+                        after(e);
                     })
             )
             .Tagged(
@@ -410,11 +476,11 @@ internal static partial class SyncPlanExpectationRows
                 )
                 .Live(s =>
                 {
-                    s.Tbl("sa_p", ("k", "varchar(10)", true));
+                    s.Tbl("sa_p", ("k", "varbinary(10)", true));
                     s.Tbl(
                         "sa_c",
                         ("id", "int", !primary),
-                        ("x", "char(10)", primary),
+                        ("x", "binary(10)", primary),
                         ("y", "int", primary)
                     );
 
@@ -439,12 +505,12 @@ internal static partial class SyncPlanExpectationRows
                         s.UnimportedIndex("sa_c", "x");
                     }
 
-                    s.Tbl("sa_q", ("x", "char(10)", true), ("y", "int", true));
+                    s.Tbl("sa_q", ("x", "binary(10)", true), ("y", "int", true));
                     s.PrimaryKeyOrder("sa_q", "x", "y");
                     s.Tbl(
                         "sa_e",
                         ("id", "int", true),
-                        ("x", "char(10)", false),
+                        ("x", "binary(10)", false),
                         ("y", "int", false)
                     );
                     s.Fk("sa_q", "sa_e", "fk_e", ("x", "x"), ("y", "y"));
@@ -458,7 +524,7 @@ internal static partial class SyncPlanExpectationRows
                         s.Tbl(
                             table,
                             ("id", "int", true),
-                            ("x", "char(10)", false),
+                            ("x", "binary(10)", false),
                             ("y", "int", false)
                         );
 
@@ -475,7 +541,7 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .TargetFromLive(s =>
                 {
-                    s.Col("sa_p", "k").DataType = "varchar(20)";
+                    s.Col("sa_p", "k").DataType = "varbinary(20)";
 
                     if (primary)
                     {
@@ -779,18 +845,19 @@ internal static partial class SyncPlanExpectationRows
         [
             .. NewSameDefinitionForeignKeyRow(
                 "two-new",
-                "新しい 2 本の 2 本目を外す",
+                "新しい 2 本の 2 本目が断られると名指しする",
                 s =>
                 {
                     s.Fk("sd_p", "sd_c", "fk_a", ("id", "pid"));
                     s.Fk("sd_p", "sd_c", "fk_b", ("id", "pid"));
                 },
-                "fk_b"
+                "fk_b",
+                swapped: true
             ),
-            // 作り直しは外す文を先に持つので、外すなら新しいほう（作り直しを外すと、元の外部キーが図と違うまま残る）
+            // 名指しするのは、図の並びに依らず新しいほう（作り直しは元の外部キーが図と違うまま残るので、先に流す）
             .. NewSameDefinitionForeignKeyRow(
                 "new-and-rebuilt",
-                "別の列から付け替える 1 本と同じ定義の、新しい 1 本を外す",
+                "別の列から付け替える 1 本と同じ定義の、新しい 1 本が断られると名指しする",
                 s =>
                 {
                     s.Relationships.RemoveAll(r => r.ConstraintName == "fk_z");
@@ -800,10 +867,10 @@ internal static partial class SyncPlanExpectationRows
                 "fk_a",
                 kept: "fk_z"
             ),
-            // 列の組の並びを残す側の順に使うと、組の並びの先な新しいほうが残り、作り直しが外れる
+            // 列の組の並びを残す側の順に使うと、組の並びの先な新しいほうが先に流れ、作り直しが断られる
             .. NewSameDefinitionForeignKeyRow(
                 "new-and-rebuilt-composite-reordered",
-                "列の組の並びだけが違う作り直しと新しい 1 本でも、新しい 1 本を外す",
+                "列の組の並びだけが違う作り直しと新しい 1 本でも、新しい 1 本が断られると名指しする",
                 s =>
                 {
                     s.Relationships.RemoveAll(r => r.ConstraintName == "fk_z");
@@ -813,10 +880,10 @@ internal static partial class SyncPlanExpectationRows
                 "fk_a",
                 kept: "fk_z"
             ),
-            // どちらも DB にある 2 本を同じ定義へ作り直す。外したほうは、元の定義のまま DB に残る
+            // どちらも DB にある 2 本を同じ定義へ作り直す。断られるほうは、元の定義のまま DB に残る
             .. NewSameDefinitionForeignKeyRow(
                 "two-rebuilt",
-                "同じ定義になる作り直し 2 本の 2 本目を外す",
+                "同じ定義になる作り直し 2 本の 2 本目が断られると名指しする",
                 s =>
                 {
                     s.Relationships.RemoveAll(r => r.ConstraintName is "fk_y" or "fk_z");
@@ -825,24 +892,26 @@ internal static partial class SyncPlanExpectationRows
                 },
                 "fk_z",
                 kept: "fk_y",
-                excludedKind: "AlterForeignKey",
+                swapped: true,
+                refusedKind: "AlterForeignKey",
                 live: s => s.Fk("sd_p", "sd_c", "fk_y", ("id", "qa"))
             ),
-            // 残す側は実効名の順（名前の無い外部キーは、DDL が付ける既定名で比べる。空の名前で比べると fk_a のほうが外れる）
+            // 名前の無い外部キーは、DDL が付ける既定名で名指しする
             .. NewSameDefinitionForeignKeyRow(
                 "two-new-unnamed",
-                "名前の無い外部キーと名前のある外部キーの、実効名の順で後のほうを外す",
+                "名前の無い外部キーと名前のある外部キーの、2 本目が断られると名指しする",
                 s =>
                 {
                     s.Fk("sd_p", "sd_c", "fk_a", ("id", "pid"));
                     s.Fk("sd_p", "sd_c", null, ("id", "pid"));
                 },
-                "FK_sd_c_sd_p"
+                "FK_sd_c_sd_p",
+                swapped: true
             ),
             // 参照アクションは定義に数えない
             .. NewSameDefinitionForeignKeyRow(
                 "two-new-other-action",
-                "参照アクションだけが違う新しい 2 本の 2 本目も外す",
+                "参照アクションだけが違う新しい 2 本の 2 本目も断られると名指しする",
                 s =>
                 {
                     s.Fk("sd_p", "sd_c", "fk_a", ("id", "pid"));
@@ -853,17 +922,19 @@ internal static partial class SyncPlanExpectationRows
                     s.Relationships.Single(r => r.ConstraintName == "fk_b").OnDelete =
                         ForeignKeyReferentialAction.Cascade;
                 },
-                "fk_b"
+                "fk_b",
+                swapped: true
             ),
             .. NewSameDefinitionForeignKeyRow(
                 "two-new-composite-reordered",
-                "列の組の並びだけが違う新しい 2 本の 2 本目も外す",
+                "列の組の並びだけが違う新しい 2 本の 2 本目も断られると名指しする",
                 s =>
                 {
                     s.Fk("sd_q", "sd_c", "fk_a", ("a", "qa"), ("b", "qb"));
                     s.Fk("sd_q", "sd_c", "fk_b", ("b", "qb"), ("a", "qa"));
                 },
-                "fk_b"
+                "fk_b",
+                swapped: true
             ),
             // 列の組の相手が違えば別の定義で、2 本とも作れる
             .. NewSameDefinitionForeignKeyRow(
@@ -902,13 +973,17 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>
     /// 計画が作る同じ定義の外部キーの行（作り直す fk_z が消えないことも見る）と、目標の図の外部キーの並びを逆にした行（<c>-reversed</c>。計画だけ）
     /// </summary>
-    /// <remarks>残す側は図の並びに依らないので、並びを逆にした行も同じ期待で照らす。</remarks>
+    /// <remarks>
+    /// 新しい 2 本どうし・作り直し 2 本どうしは、図の並びで先の側が先に流れるので、並びを逆にすると断られる側が替わる。作り直しと新しい 1 本の組は、
+    /// 図の並びに依らず作り直しが先に流れる。
+    /// </remarks>
     /// <param name="shape">行の Id に入れる形の名前</param>
     /// <param name="description">形の説明</param>
     /// <param name="target">DB と同じ図への変更</param>
-    /// <param name="excluded">Oracle で計画から外す外部キー（外さなければ null）</param>
-    /// <param name="kept">Oracle で残す外部キー</param>
-    /// <param name="excludedKind">Oracle で計画から外す項目の種類</param>
+    /// <param name="refused">Oracle で断られると名指しする外部キー（無ければ null）</param>
+    /// <param name="kept">Oracle で先に流れる外部キー</param>
+    /// <param name="swapped">図の並びを逆にすると、断られる側と先に流れる側が替わるか</param>
+    /// <param name="refusedKind">Oracle で断られると名指しする項目の種類</param>
     /// <param name="live">DB の図への追加（無ければ null）</param>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
@@ -916,17 +991,19 @@ internal static partial class SyncPlanExpectationRows
         string shape,
         string description,
         Action<ExpectationSchema> target,
-        string? excluded,
+        string? refused,
         string kept = "fk_a",
-        string excludedKind = "AddForeignKey",
+        bool swapped = false,
+        string refusedKind = "AddForeignKey",
         Action<ExpectationSchema>? live = null
     )
     {
         foreach (var reversed in (bool[])[false, true])
         {
+            var (named, holder) = reversed && swapped ? (kept, refused) : (refused, kept);
             var row = Row(
                     $"plan-same-definition-fk-{shape}{(reversed ? "-reversed" : "")}",
-                    $"[Integration] 同じ定義の外部キー: Oracle は{description}{(reversed ? "。図の外部キーの並びを逆にしても同じ" : "")}",
+                    $"[Integration] 同じ定義の外部キー: Oracle は{description}{(!reversed ? "" : swapped ? "。図の外部キーの並びを逆にすると、名指しする側も替わる" : "。図の外部キーの並びを逆にしても同じ")}",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -969,16 +1046,17 @@ internal static partial class SyncPlanExpectationRows
                             dialect,
                             x =>
                             {
-                                if (dialect == DialectNames.Oracle && excluded is not null)
+                                x.Excluded.Empty();
+
+                                if (dialect == DialectNames.Oracle && named is not null)
                                 {
-                                    x.Excluded.Exact($"{excludedKind} sd_c*fk={excluded}")
-                                        .Warnings.Single(
-                                            $"DuplicateForeignKeyDefinition(sd_c): {excluded} ({kept})"
-                                        );
+                                    x.Refused.Exact(
+                                        $"{refusedKind} sd_c*fk={named}: SameForeignKeyExists {named} (sd_c.{holder})"
+                                    );
                                     return;
                                 }
 
-                                x.Excluded.Empty();
+                                x.Refused.Empty();
                             }
                         );
                     }
@@ -990,22 +1068,29 @@ internal static partial class SyncPlanExpectationRows
                 row = row.OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
-
                         foreach (var dialect in AllDialects)
                         {
                             e.For(
                                 dialect,
                                 x =>
                                 {
-                                    if (dialect == DialectNames.Oracle && excluded is not null)
+                                    if (dialect == DialectNames.Oracle && refused is not null)
                                     {
-                                        x.AfterDiff.Exact($"{excludedKind} sd_c*fk={excluded} *");
-                                        x.After.Single("fk sd_c fk_z *");
+                                        // 作り直しは古い側を残すので、同じ名前の追加が 1 文目で断られ、何も変わらない
+                                        if (refusedKind == "AlterForeignKey")
+                                        {
+                                            ExpectStoppedUnchanged(x);
+                                            return;
+                                        }
+
+                                        // 断られる追加は最後に流れるので、ほかの変更は済んでいる
+                                        x.Outcome.Exact("failed: *");
+                                        x.After.Single("fk sd_c fk_z *", $"fk sd_c {kept} *")
+                                            .After.Absent($"fk sd_c {refused} *");
                                         return;
                                     }
 
-                                    x.AfterDiff.Empty();
+                                    x.Outcome.Exact("committed").AfterDiff.Empty();
                                 }
                             );
                         }

@@ -27,7 +27,7 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>
-    /// MySQL の子の端：付け直せない外部キー fk_c（子の char の列 x・親の varchar を伸ばす）の子の列 x を先頭に並べる一意制約 2 つを、どちらも
+    /// MySQL の子の端：付け直せない外部キー fk_c（子の binary の列 x・親の varbinary を伸ばす）の子の列 x を先頭に並べる一意制約 2 つを、どちらも
     /// x を先頭に並べたまま作り直す（付け直せる外部キーなら、索引を失う外し直しの宣言が外して付け直すので前寄せに届かない）。断られるとみなす子の端の
     /// 組でも、付け直す削除が 2 つなら最初の作り直しを取り下げて名指しする（取り下げは判定の確かさを読まない＝通っても失うものが無い側）。
     /// 実 MySQL は取込が持ち帰らない索引を持たないので、取り下げないと 2 つ目の削除が 1553 で断られ、1 つ目の作り直しが消えたまま残る
@@ -40,11 +40,11 @@ internal static partial class SyncPlanExpectationRows
             )
             .Live(s =>
             {
-                s.Tbl("m6_p", ("k", "varchar(10)", true));
+                s.Tbl("m6_p", ("k", "varbinary(10)", true));
                 s.Tbl(
                     "m6_c",
                     ("id", "int", true),
-                    ("x", "char(10)", false),
+                    ("x", "binary(10)", false),
                     ("y", "int", false),
                     ("z", "int", false)
                 );
@@ -54,7 +54,7 @@ internal static partial class SyncPlanExpectationRows
             })
             .TargetFromLive(s =>
             {
-                s.Col("m6_p", "k").DataType = "varchar(20)";
+                s.Col("m6_p", "k").DataType = "varbinary(20)";
                 var table = s["m6_c"];
                 table.UniqueConstraints.Single(u => u.Name == "uq_a").ColumnIds =
                 [
@@ -141,11 +141,20 @@ internal static partial class SyncPlanExpectationRows
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
                     e.Sections.Exact(
-                        $"AlterColumn: AlterColumn {movedColumn}",
-                        "DropForeignKey: DropForeignKey e6_c fk=fk_e",
-                        $"AlterColumn: AlterColumn {(movedColumn == "b6_c.s" ? "a6_c.t" : "b6_c.s")}",
-                        "AddForeignKey: AddForeignKey e6_c.q fk=fk_e"
-                    )
+                            $"AlterColumn: AlterColumn {movedColumn}",
+                            "DropForeignKey: DropForeignKey e6_c fk=fk_e",
+                            $"AlterColumn: AlterColumn {(movedColumn == "b6_c.s" ? "a6_c.t" : "b6_c.s")}",
+                            "AddForeignKey: AddForeignKey e6_c.q fk=fk_e"
+                        )
+                        .Refused.Unordered([
+                            "AlterColumn b6_c.s*: ColumnHeldByForeignKey*(b6_c.fk_b > b6_c.s VARCHAR2(10))",
+                            .. movedColumn == "a6_c.t"
+                                ? new[]
+                                {
+                                    "AlterColumn a6_c.t*: ColumnHeldByForeignKey*(a6_c.fk_a > a6_c.t BINARY_DOUBLE)",
+                                }
+                                : [],
+                        ])
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
@@ -341,7 +350,7 @@ internal static partial class SyncPlanExpectationRows
                     s["kb_p"],
                     [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                 );
-                s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 s.Col("b6_c", "s").DataType = "VARCHAR2(10)";
             })
             .Select(RealScenarios.SelectAll)
@@ -360,6 +369,9 @@ internal static partial class SyncPlanExpectationRows
                         "AddForeignKey: AddForeignKey kb_d.da fk=fk_d"
                     )
                     .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
+                    .Refused.Exact(
+                        "AlterColumn b6_c.s*: ColumnHeldByForeignKey*(b6_c.fk_b > b6_c.s VARCHAR2(10))"
+                    )
             )
             // 実 DB の取込は結びの事実（fk_c は主キー kb_p に結ぶ）を持ち帰るので、主キーの解除も必ず断られる文になり、並びの順で先の
             // 解除を移して ORA-02273 で何も変えずに止まる（網の行は事実を渡さず、断られるとみなす解除より必ず断られる列の変更を選ぶ）
@@ -459,7 +471,7 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="dialect">方言（MySQL か Oracle）</param>
     /// <param name="primary">外すキーが主キーか（偽なら一意制約）</param>
     /// <param name="support">支えの形</param>
-    /// <param name="readdable">fk_c を付け直せるか（MySQL の子の列 x を親の列と同じ varchar にする。偽なら char＝宣言が並べられない組）</param>
+    /// <param name="readdable">fk_c を付け直せるか（MySQL の子の列 x を親の列と同じ varbinary にする。偽なら binary＝親と同じ値の行を断る組）</param>
     /// <param name="certainBehind">
     /// 後ろに必ず断られる文を置くか（付け直せない外部キー fk_s の親の列 m6_r.id を整数から文字列へ変える。前寄せはこの変更だけを移し、DB はそれを断る）
     /// </param>
@@ -473,9 +485,9 @@ internal static partial class SyncPlanExpectationRows
     {
         var mysql = dialect == DialectNames.MySql;
         var integer = mysql ? "int" : "NUMBER(10)";
-        var parentType = mysql ? "varchar(10)" : "VARCHAR2(10)";
-        var widened = mysql ? "varchar(20)" : "VARCHAR2(20)";
-        var childType = mysql && !readdable ? "char(10)" : parentType;
+        var parentType = mysql ? "varbinary(10)" : "VARCHAR2(10)";
+        var widened = mysql ? "varbinary(20)" : "VARCHAR2(20)";
+        var childType = mysql && !readdable ? "binary(10)" : parentType;
         var key = primary ? "pk" : "unique";
         var shape = support switch
         {
@@ -588,7 +600,7 @@ internal static partial class SyncPlanExpectationRows
 
                 if (certainBehind)
                 {
-                    s.Col("m6_r", "id").DataType = parentType;
+                    s.Col("m6_r", "id").DataType = mysql ? "varchar(10)" : parentType;
                 }
 
                 if (primary)
@@ -611,7 +623,17 @@ internal static partial class SyncPlanExpectationRows
                 LiveRelationships = w.Live.Relationships,
                 ColumnByteLengths = SyncPlanFuzzDialect.ColumnByteLengths(dialect, w.Live.Entities),
             })
-            .Expect(e => e.Sections.Exact(sections))
+            .Expect(e =>
+            {
+                e.Sections.Exact(sections);
+
+                if (certainBehind)
+                {
+                    e.Refused.Exact(
+                        "AlterColumn m6_r.id*: ColumnHeldByForeignKey*(m6_s.fk_s > m6_r.id *)"
+                    );
+                }
+            })
             .OnRealDatabase(r =>
             {
                 r.Expect(e =>

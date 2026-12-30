@@ -89,10 +89,7 @@ internal static partial class SyncPlanExpectationRows
                 DialectNames.PostgreSql,
                 "生成列の式は決定的でなければならない（PostgreSQL は非決定的な式の生成列を作れない）。PostgreSQL 18 の仮想の生成列が主キーに入らない形は、テストのコンテナ（16）で作れないので台帳の m4-pb1 の Accepted に実測を書く"
             )
-            .Except(
-                DialectNames.MySql,
-                "MySQL は計算列を入れる主キーの変更をどれも計画が外す（宣言 ComputedColumnInPrimaryKey が Refused）"
-            )
+            .Except(DialectNames.MySql, "MySQL は計算列を入れる主キーの変更をどれも計画が外す")
             .Except(
                 DialectNames.Oracle,
                 "Oracle の仮想列の式は決定的でなければならず、非決定的な式の仮想列を作れない"
@@ -141,7 +138,7 @@ internal static partial class SyncPlanExpectationRows
     /// 足した計算列でも、主キーの変更を選ばなければ NOT NULL にしない。計算列の型を式を保って変えられる方言（宣言
     /// <see cref="SyncDialectCapabilities.SupportsComputedColumnTypeChange"/>＝PostgreSQL・MySQL）だけが項目を選べ、ほかの方言は選べない案内の項目で
     /// 計画に列の変更の文が無い。主キーの変更も選ぶ行の主キーの扱いは、計算列を主キーへ入れる行（<see cref="ComputedPrimaryKeyRows"/>）と同じ
-    /// （MySQL は計画が主キーの変更を外し、PostgreSQL は主キーの付与が計算列を NOT NULL にする）。
+    /// （SQL Server・MySQL は断られると名指しし、PostgreSQL は主キーの付与が計算列を NOT NULL にする）。
     /// </para>
     /// <para>
     /// 判定役は、網の静的な規則 U1（選んでいない列の変更）と実 DB の表明 4（取り込み直した DB の列の属性の差）。行は項目の列の詳細
@@ -228,14 +225,11 @@ internal static partial class SyncPlanExpectationRows
                                             .Contains(dialect)
                                     )
                                     {
-                                        x.Excluded.Exact("AlterPrimaryKey pk_calc")
-                                            .Warnings.Exact(
-                                                "PrimaryKeyOnComputedColumn(pk_calc): calc"
-                                            );
+                                        x.Excluded.Empty().Refused.Exact(ComputedKeyRefused);
                                         return;
                                     }
 
-                                    x.Excluded.Empty();
+                                    x.Excluded.Empty().Refused.Empty();
                                     ExpectNullableComputedKeyNaming(x, dialect, nullable);
                                 }
                             );
@@ -256,23 +250,34 @@ internal static partial class SyncPlanExpectationRows
 
                         r.Expect(e =>
                         {
-                            e.Outcome.Exact("committed");
-
-                            foreach (var dialect in ComputedTypeChangeDialects)
+                            foreach (var dialect in AllDialects)
                             {
-                                // 型は変わり、NULL 許容は DB のまま（主キーの付与が NOT NULL にする PostgreSQL の主キーの変更を除く）
-                                var keyAdded =
+                                var refused =
                                     keyChange
-                                    && !ComputedPrimaryKeyRefusing[
+                                    && ComputedPrimaryKeyRefusing[
                                         ComputedTypeChangeShapes[(nullable, dialect)]
                                     ]
                                         .Contains(dialect);
                                 e.For(
                                     dialect,
                                     x =>
-                                        x.After.Contains(
-                                            $"col pk_calc.calc {X.BigIntType(dialect)} {(nullable && !keyAdded ? "null" : "notnull")} *"
-                                        )
+                                    {
+                                        if (refused)
+                                        {
+                                            ExpectStoppedUnchanged(x);
+                                            return;
+                                        }
+
+                                        x.Outcome.Exact("committed");
+
+                                        if (ComputedTypeChangeDialects.Contains(dialect))
+                                        {
+                                            // 型は変わり、NULL 許容は DB のまま（主キーの付与が NOT NULL にする PostgreSQL の主キーの変更を除く）
+                                            x.After.Contains(
+                                                $"col pk_calc.calc {X.BigIntType(dialect)} {(nullable && !keyChange ? "null" : "notnull")} *"
+                                            );
+                                        }
+                                    }
                                 );
                             }
                         });
@@ -460,7 +465,7 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>
-    /// 計算列を新しい主キーへ入れる主キーの変更を DB が断る方言（形ごと）。MySQL は図が仮想と永続を見分けないので、どの形も保守側（除外）に外す
+    /// 計算列を新しい主キーへ入れる主キーの変更を DB が断る方言（形ごと）。MySQL が仮想の生成列かは、取込が計画の文脈へ持ち帰る
     /// </summary>
     private static Dictionary<string, string[]> ComputedPrimaryKeyRefusing =>
         new(StringComparer.Ordinal)
@@ -468,10 +473,10 @@ internal static partial class SyncPlanExpectationRows
             // SQL Server は NULL 許容の計算列を主キーにできない（8111・暗黙の NOT NULL 化の ALTER COLUMN は 4928）。MySQL は仮想列を断る（3106）。
             // Oracle は仮想列でも受ける。SQLite の再構築は生成列を普通の列として作り直す（式を落とす警告）ので断られない
             ["nullable-virtual"] = [DialectNames.SqlServer, DialectNames.MySql],
-            // PostgreSQL の STORED は NOT NULL にしてから主キーにできる。MySQL の STORED は受けるが、図が仮想と見分けないので外す
-            ["nullable-stored"] = [DialectNames.SqlServer, DialectNames.MySql],
+            // PostgreSQL の STORED は NOT NULL にしてから主キーにできる。MySQL の STORED は受ける
+            ["nullable-stored"] = [DialectNames.SqlServer],
             // SQL Server の NOT NULL の永続化計算列は主キーにできる
-            ["not-null-stored"] = [DialectNames.MySql],
+            ["not-null-stored"] = [],
             // SQL Server は決定的な式の NOT NULL の非永続の計算列（is_nullable=0）を主キーにできる。MySQL は NOT NULL でも仮想列を断る（3106）。
             // Oracle は仮想列でも受ける。PostgreSQL 16 は非永続の生成列を作れない
             ["not-null-virtual"] = [DialectNames.MySql],
@@ -482,8 +487,8 @@ internal static partial class SyncPlanExpectationRows
     /// （NULL 許容の非永続・NULL 許容の永続・NOT NULL の永続・NOT NULL の非永続）で、方言が作れない形は札で外す
     /// </summary>
     /// <remarks>
-    /// DB が断る方言（宣言 <see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/>）では、計画が主キーの変更を外して
-    /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> で名指しする（DB は変わらない）。DB が受ける方言（PostgreSQL・Oracle と SQL Server の NOT NULL の計算列〔永続・非永続〕）はそのまま流れてコミットする。SQLite の再構築は生成列を
+    /// DB が断る方言（宣言 <see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/>）では、計画が主キーの変更を
+    /// <see cref="RefusedChangeReason.ComputedColumnInPrimaryKey"/> で名指しする（止まり、DB は変わらない）。DB が受ける方言（PostgreSQL・Oracle と、SQL Server の NOT NULL の計算列〔永続・非永続〕・MySQL の永続の生成列）はそのまま流れてコミットする。SQLite の再構築は生成列を
     /// 普通の列として作り直し、式を落とすことを告げてコミットする（docs/database.md「Modeling fidelity」。生の SQL で主キーに生成列を書けば SQLite は
     /// 断るが、製品の再構築はその文を作らない）。
     /// 実測は区切り「同期の計画の直し残し（4 回目の効果測定）」の探り Q1。
@@ -499,7 +504,7 @@ internal static partial class SyncPlanExpectationRows
 
             yield return Row(
                     $"plan-pk-change-onto-computed-column-{shape}",
-                    $"[Integration] 計算列（{shape}）を新しい主キーへ入れる主キーの変更だけを選ぶ：DB が断る方言は計画が外して名指しし、受ける方言はコミットする",
+                    $"[Integration] 計算列（{shape}）を新しい主キーへ入れる主キーの変更だけを選ぶ：DB が断る方言は断られると名指しして止まり、受ける方言はコミットする",
                     dialects
                 )
                 .LiveWith(w =>
@@ -511,6 +516,11 @@ internal static partial class SyncPlanExpectationRows
                         S.Nullable("base", type),
                         ComputedColumn("calc", type, nullable)
                     );
+
+                    if (shape.EndsWith("stored", StringComparison.Ordinal))
+                    {
+                        w.Live.StoredGeneratedColumns.Add(("pk_calc", "calc"));
+                    }
                 })
                 .TargetFromLive(s =>
                 {
@@ -528,15 +538,14 @@ internal static partial class SyncPlanExpectationRows
                             {
                                 if (refusing.Contains(dialect))
                                 {
-                                    x.Excluded.Exact("AlterPrimaryKey pk_calc")
-                                        .Warnings.Exact(
-                                            "PrimaryKeyOnComputedColumn(pk_calc): calc"
-                                        );
+                                    x.Excluded.Empty().Refused.Exact(ComputedKeyRefused);
                                     return;
                                 }
 
                                 // 主キーに入る計算列へ NOT NULL 化の列の変更を足さない（主キーの付与が列を NOT NULL にする）
-                                x.Excluded.Empty().Sections.Absent("AlterColumn: *");
+                                x.Excluded.Empty()
+                                    .Refused.Empty()
+                                    .Sections.Absent("AlterColumn: *");
                                 ExpectNullableComputedKeyNaming(x, dialect, nullable);
                             }
                         );
@@ -549,10 +558,13 @@ internal static partial class SyncPlanExpectationRows
                         r.Setup(RecreateComputedPrimaryKeyTableSql(dialect, shape), dialect);
                     }
 
+                    if (dialects.Contains(DialectNames.Sqlite))
+                    {
+                        r.PlanDiffersFromNet(LostGeneratedColumnReason, DialectNames.Sqlite);
+                    }
+
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
-
                         foreach (var dialect in dialects)
                         {
                             e.For(
@@ -561,11 +573,12 @@ internal static partial class SyncPlanExpectationRows
                                 {
                                     if (refusing.Contains(dialect))
                                     {
-                                        x.Unchanged();
+                                        ExpectStoppedUnchanged(x);
                                         return;
                                     }
 
-                                    x.After.Contains("pk pk_calc (id,calc)");
+                                    x.Outcome.Exact("committed")
+                                        .After.Contains("pk pk_calc (id,calc)");
 
                                     if (dialect == DialectNames.Sqlite)
                                     {
@@ -604,21 +617,17 @@ internal static partial class SyncPlanExpectationRows
                 s.PrimaryKeyOrder("pk_kc", "id", "calc", "other");
             })
             .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterPrimaryKey))
-            .Expect(e =>
-                e.Excluded.Empty()
-                    .Warnings.Absent("PrimaryKeyOnComputedColumn*")
-                    .Warnings.Absent("ConstraintRebuild*")
-            )
+            .Expect(e => e.Excluded.Empty().Refused.Empty().Warnings.Absent("ConstraintRebuild*"))
             .Tagged(RowTag.Ledger("m4-pb1"));
 
         // 主キーの無い表へ、NULL 許容の計算列を含む主キーを付ける。DB の今の主キーに無い計算列を新しい主キーへ入れる形なので、
-        // DB が断る方言（SQL Server の NULL 許容の計算列・MySQL のどの計算列）は主キーの変更を外して名指しし、受ける方言は外さず、
+        // DB が断る方言（SQL Server の NULL 許容の計算列・MySQL の仮想の生成列）は断られると名指しし、受ける方言は
         // 主キーに入る計算列へ NOT NULL 化の列の変更を足さない（網だけ）
         string[] keylessRefusing = [DialectNames.SqlServer, DialectNames.MySql];
 
         yield return Row(
                 "plan-pk-change-onto-computed-column-on-table-without-primary-key",
-                "計算列（NULL 許容）を含む主キーを主キーの無い表へ付ける主キーの変更だけを選ぶ：DB が断る方言は計画が外して名指しし、受ける方言は外さず NOT NULL 化を足さない",
+                "計算列（NULL 許容）を含む主キーを主キーの無い表へ付ける主キーの変更だけを選ぶ：DB が断る方言は断られると名指しし、受ける方言は NOT NULL 化を足さない",
                 AllDialects
             )
             .LiveWith(w =>
@@ -648,14 +657,14 @@ internal static partial class SyncPlanExpectationRows
                         {
                             if (keylessRefusing.Contains(dialect))
                             {
-                                x.Excluded.Exact("AlterPrimaryKey pk_nk")
-                                    .Warnings.Exact("PrimaryKeyOnComputedColumn(pk_nk): calc");
+                                x.Excluded.Empty()
+                                    .Refused.Exact(
+                                        "AlterPrimaryKey pk_nk: ComputedColumnInPrimaryKey * (pk_nk.calc*)"
+                                    );
                                 return;
                             }
 
-                            x.Excluded.Empty()
-                                .Sections.Absent("AlterColumn: *")
-                                .Warnings.Absent("PrimaryKeyOnComputedColumn*");
+                            x.Excluded.Empty().Refused.Empty().Sections.Absent("AlterColumn: *");
                         }
                     );
                 }
@@ -665,13 +674,13 @@ internal static partial class SyncPlanExpectationRows
         // 計算列が NULL の行を持つ表で、計算列を新しい主キーへ入れる。計画は DB の計算列を NOT NULL にする文を作らないので、受ける方言では
         // 主キーの付与そのものが NULL の行で断られる。トランザクションの方言（PostgreSQL・SQLite）は警告なしに巻き戻るので
         // ExpectsUnwarnedFailure つきの行、暗黙コミットの方言（Oracle）は名指しするので免除なしの行（表明 1 を生かす）に分ける。
-        // SQL Server・MySQL は除外の周の前の規則が主キーの変更を外すので、免除なしの行で流す
+        // SQL Server・MySQL は断られると名指しするので、免除なしの行で流す
         string[] transactional = [DialectNames.PostgreSql, DialectNames.Sqlite];
         string[] warned = [DialectNames.SqlServer, DialectNames.MySql, DialectNames.Oracle];
 
         yield return ComputedNullKeyRow(
                 "realdb-pk-change-onto-computed-column-with-null-row-names-primary-key",
-                "[Integration] 計算列が NULL の行を持つ表の主キーを (id, calc) へ広げる主キーの変更だけを選ぶ：暗黙コミットの方言（Oracle）は付与が断られて名指しした主キーだけが外れたまま残り、DB が受けない方言は計画が外す",
+                "[Integration] 計算列が NULL の行を持つ表の主キーを (id, calc) へ広げる主キーの変更だけを選ぶ：暗黙コミットの方言（Oracle）は付与が断られて名指しした主キーだけが外れたまま残り、DB が受けない方言は断られると名指しして止まる",
                 warned,
                 exemptUnwarnedFailure: false
             )
@@ -691,7 +700,7 @@ internal static partial class SyncPlanExpectationRows
             .Tagged(
                 ComputedNullKeyTag(
                     warned,
-                    "暗黙コミットの方言の名指しと、計画が外す方言は、表明 1 を免除しない行 realdb-pk-change-onto-computed-column-with-null-row-names-primary-key が受け持つ"
+                    "暗黙コミットの方言の名指しと、断られると名指しする方言は、表明 1 を免除しない行 realdb-pk-change-onto-computed-column-with-null-row-names-primary-key が受け持つ"
                 )
             );
     }
@@ -708,8 +717,8 @@ internal static partial class SyncPlanExpectationRows
         };
 
     /// <summary>
-    /// 計算列が NULL の行を持つ表の主キーを (id, calc) へ広げる主キーの変更だけを選ぶ行（<paramref name="dialects"/> だけ）。DB が受けない方言は計画が
-    /// 外して DB は変わらず、受ける方言は付与が NULL の行で断られる（暗黙コミットの方言は名指しした主キーだけが外れたまま残り、トランザクションの方言は
+    /// 計算列が NULL の行を持つ表の主キーを (id, calc) へ広げる主キーの変更だけを選ぶ行（<paramref name="dialects"/> だけ）。DB が受けない方言は断られると
+    /// 名指しして DB は変わらず、受ける方言は付与が NULL の行で断られる（暗黙コミットの方言は名指しした主キーだけが外れたまま残り、トランザクションの方言は
     /// 巻き戻る）。<paramref name="exemptUnwarnedFailure"/> が真の行だけ、計画が警告しない失敗を受ける（表明 1 を外す）
     /// </summary>
     private static ExpectationRow ComputedNullKeyRow(
@@ -748,12 +757,11 @@ internal static partial class SyncPlanExpectationRows
                                     .Contains(dialect)
                             )
                             {
-                                x.Excluded.Exact("AlterPrimaryKey pk_calc")
-                                    .Warnings.Exact("PrimaryKeyOnComputedColumn(pk_calc): calc");
+                                x.Excluded.Empty().Refused.Exact(ComputedKeyRefused);
                                 return;
                             }
 
-                            x.Excluded.Empty().Sections.Absent("AlterColumn: *");
+                            x.Excluded.Empty().Refused.Empty().Sections.Absent("AlterColumn: *");
                             ExpectNullableComputedKeyNaming(x, dialect, nullable: true);
                         }
                     );
@@ -793,8 +801,7 @@ internal static partial class SyncPlanExpectationRows
                                         .Contains(dialect)
                                 )
                                 {
-                                    x.Outcome.Exact("committed");
-                                    x.Unchanged();
+                                    ExpectStoppedUnchanged(x);
                                     return;
                                 }
 
@@ -828,6 +835,10 @@ internal static partial class SyncPlanExpectationRows
 
         return tag;
     }
+
+    /// <summary>計算列 calc を入れる主キーの変更が必ず断られることの名指し</summary>
+    private const string ComputedKeyRefused =
+        "AlterPrimaryKey pk_calc: ComputedColumnInPrimaryKey * (pk_calc.calc*)";
 
     /// <summary>計算列 calc を入れる主キーの付与を、暗黙コミットの方言が既存の行で断られうる文として名指しする警告</summary>
     private const string NullableComputedKeyNaming =
@@ -935,6 +946,7 @@ internal static partial class SyncPlanExpectationRows
                 r.ExpectsUnwarnedFailure(
                         "モデルの外の物：計算列 c の式が a を読むので、a の削除を DB が断る（図は式の依存を持たない）"
                     )
+                    .PlanDiffersFromNet(LostGeneratedColumnReason, DialectNames.Sqlite)
                     .Expect(e =>
                     {
                         var errors = ErrorFragments(
@@ -1179,6 +1191,10 @@ internal static partial class SyncPlanExpectationRows
                 "\"calc\" INTEGER GENERATED ALWAYS AS (IFNULL(\"base\", 0) + 1) VIRTUAL NOT NULL",
             _ => null,
         };
+
+    /// <summary>実 SQLite の計画だけが、式を落とすことを告げる理由</summary>
+    private const string LostGeneratedColumnReason =
+        "網の図の DDL は計算列を式なしで書き、式を落とす警告は取込が持ち帰る定義の原文から出る";
 
     /// <summary>
     /// DDL が普通の列で作った表 pk_calc を、計算列 calc を持つ表へ作り直して 1 行（id, base は <paramref name="values"/>）入れる文。

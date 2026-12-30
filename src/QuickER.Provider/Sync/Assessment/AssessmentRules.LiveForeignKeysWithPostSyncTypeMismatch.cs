@@ -13,9 +13,10 @@ internal static partial class AssessmentRules
     /// <returns>名指しの警告（DB の今の図の外部キーの並び。Detail は制約の実効名）</returns>
     /// <remarks>
     /// <para>
-    /// 逐次 DDL の方言（どの方言も）で名指しする。計画はこの外部キーを外し直さない（付け直しが必ず断られる）ので、外部キーを張ったまま
-    /// 列を変え、DB が断れば列の変更が何も変えずに失敗する。判定は <see cref="PlanFacts.HasPostSyncTypeMismatch"/>（DB が受け入れている
-    /// 組は数えない）。
+    /// 逐次 DDL の方言（どの方言も）で名指しする。計画は、付け直せると言い切れない外部キー
+    /// （<see cref="PlanFacts.CannotReaddWithPostSyncTypes"/>）を外し直さないので、外部キーを張ったまま列を変え、DB が断れば列の変更が何も
+    /// 変えずに失敗する。Oracle の固定長の長さ違いのように、付けられるが後の行を断ることがある組は、外し直す外部キーもここで名指しする。
+    /// 判定は <see cref="PlanFacts.HasPostSyncTypeMismatch"/>（DB が受け入れている組は数えない）。
     /// </para>
     /// <para>
     /// テーブル再構築の方言（<see cref="AssessmentFacts.IsTableRebuildDialect"/>）では何も返さない。再構築の方言は外部キーを外し直さず、

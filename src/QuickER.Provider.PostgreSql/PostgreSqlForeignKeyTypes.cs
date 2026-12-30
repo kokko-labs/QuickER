@@ -35,6 +35,57 @@ internal static class PostgreSqlForeignKeyTypes
         };
     }
 
+    /// <summary>
+    /// 子の型と親の型の違う組を、外部キーを足す文で DB が受けるかの答え（<see cref="SyncDialectCapabilities.DifferingForeignKeyTypesOnAddition"/> の宣言）
+    /// </summary>
+    /// <param name="childType">子の列の型（<see cref="PostgreSqlTypeNotation.Normalize"/> を通した表記）</param>
+    /// <param name="parentType">親の列の型（同上）</param>
+    /// <remarks>
+    /// 出典は 2026-12-30 のコンテナ（postgres:16）での実測。<see cref="Verdict"/> が言い切る組はその答えのまま。ほかに、日時・時刻・区間の精度の違い、
+    /// <c>timestamp</c> と <c>timestamptz</c>・<c>date</c> と <c>timestamp</c>、子が <c>time</c> で親が時間帯つきの時刻の組、ビット列どうしを受け
+    /// （どれも、親と同じ値の子の行が入る）、逆向きの時刻の組と、子が uuid で親が文字列の組を断る（42804）。
+    /// </remarks>
+    public static ForeignKeyAdditionVerdict OnAddition(string childType, string parentType)
+    {
+        switch (Verdict(childType, parentType))
+        {
+            case ForeignKeyTypeVerdict.Accepts:
+                return ForeignKeyAdditionVerdict.Accepts;
+            case ForeignKeyTypeVerdict.Refuses:
+                return ForeignKeyAdditionVerdict.Refuses;
+        }
+
+        return (BaseNameOf(childType), BaseNameOf(parentType)) switch
+        {
+
+            ("timestamp" or "timestamptz", "timestamp" or "timestamptz")
+            or
+            ("date", "timestamp")
+            or
+            ("timestamp", "date")
+            or
+            ("time", "time" or "time with time zone")
+            or
+            ("interval", "interval")
+            or ("bit" or "bit varying", "bit" or "bit varying") =>
+                ForeignKeyAdditionVerdict.Accepts,
+            ("time with time zone", "time") => ForeignKeyAdditionVerdict.Refuses,
+            ("uuid", _) when FamilyOf(parentType) == Family.String =>
+                ForeignKeyAdditionVerdict.Refuses,
+            _ => ForeignKeyAdditionVerdict.Unknown,
+        };
+    }
+
+    /// <summary>括弧の部分を除いた型の名前（<c>time(3) with time zone</c> は <c>time with time zone</c>。配列は <c>[]</c> が残り、どの名前にも一致しない）</summary>
+    private static string BaseNameOf(string type)
+    {
+        var paren = type.IndexOf('(', System.StringComparison.Ordinal);
+        var close = type.LastIndexOf(')');
+        var name = paren < 0 || close < paren ? type : type[..paren] + type[(close + 1)..];
+
+        return name.Trim().ToLowerInvariant();
+    }
+
     /// <summary>型の系統（括弧より前の基本の名前で見分ける。別名は正規化で解けている）</summary>
     private static Family FamilyOf(string type)
     {

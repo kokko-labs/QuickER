@@ -117,6 +117,9 @@ internal static partial class SyncPlanExpectationRows
                         "AddForeignKey: AddForeignKey e6_c.q fk=fk_e"
                     )
                     .Warnings.Absent("ConstraintRebuildAroundPresumedRefusal*")
+                    .Refused.Exact(
+                        "AlterColumn b6_c.s*: ColumnHeldByForeignKey*(b6_c.fk_b > b6_c.s *)"
+                    )
             )
             .OnRealDatabase(r =>
                 r.Expect(e =>
@@ -195,7 +198,7 @@ internal static partial class SyncPlanExpectationRows
             .Tagged(MoveFirstGradeTag());
 
     /// <summary>
-    /// MySQL：付け直せない外部キー fk_c6・fk_c7（子の char の列 x・親の varchar を伸ばす）の列 x を先頭に並べる一意制約を、子の表 m6_c・m7_c の
+    /// MySQL：付け直せない外部キー fk_c6・fk_c7（子の binary の列 x・親の varbinary を伸ばす）の列 x を先頭に並べる一意制約を、子の表 m6_c・m7_c の
     /// 2 つとも外す（子の端のキーの削除＝断られるとみなす組が 2 つ）。前寄せは m6_c の削除を移し、m7_c の削除の前で外して後ろで付け直す fk_e を
     /// 名指しする。実 MySQL は m6_c にだけ取込が持ち帰らない索引 (x) を置くので、移した m6_c の削除が通り、fk_e を外した後で m7_c の削除が
     /// 1553 で断られ、名指しした fk_e だけが外れたまま残る（表明 1b はその消失を受け入れる。静的な規則 R3 が m7_c の削除を予言し、D9 は
@@ -209,14 +212,14 @@ internal static partial class SyncPlanExpectationRows
             )
             .Live(s =>
             {
-                s.Tbl("m6_p", ("k", "varchar(10)", true));
+                s.Tbl("m6_p", ("k", "varbinary(10)", true));
 
                 foreach (var child in new[] { "m6_c", "m7_c" })
                 {
                     s.Tbl(
                         child,
                         ("id", "int", true),
-                        ("x", "char(10)", false),
+                        ("x", "binary(10)", false),
                         ("y", "int", false)
                     );
                     s.Unique(child, $"uq_{child}", "x", "y");
@@ -230,7 +233,7 @@ internal static partial class SyncPlanExpectationRows
             })
             .TargetFromLive(s =>
             {
-                s.Col("m6_p", "k").DataType = "varchar(20)";
+                s.Col("m6_p", "k").DataType = "varbinary(20)";
                 s["m6_c"].UniqueConstraints.Clear();
                 s["m7_c"].UniqueConstraints.Clear();
                 s.Relationships.Single(r => r.ConstraintName == "fk_e").OnDelete =

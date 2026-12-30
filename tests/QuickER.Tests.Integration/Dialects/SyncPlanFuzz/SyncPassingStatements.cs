@@ -598,8 +598,14 @@ internal static partial class SyncPassingStatements
             var sameName =
                 SyncColumnChangeRows.TypeName(oldType) == SyncColumnChangeRows.TypeName(newType);
 
-            // 外部キーを残したまま変えられるのは、Oracle は同じ名前の型、MySQL は長さを書くバイト数が変わらない可変長の型
-            if (!sameName || dialect == DialectNames.MySql && !KeepsLengthBytes(oldType, newType))
+            // 外部キーを残したまま変えられるのは、Oracle は同じ名前の型（列の変更では文字集合の違いを検査し直さないので、N の有無だけが違う
+            // 型も同じ名前とみなす）、MySQL は長さを書くバイト数が変わらない可変長の型
+            var keepsForeignKeys =
+                dialect == DialectNames.MySql
+                    ? sameName && KeepsLengthBytes(oldType, newType)
+                    : WithoutNational(oldType) == WithoutNational(newType);
+
+            if (!keepsForeignKeys)
             {
                 if (facts.UsesOutsideForeignKey(table, column))
                 {
@@ -960,15 +966,12 @@ internal static partial class SyncPassingStatements
         {
             var parent = state.Column(add.ParentTable, pair.ParentColumn)?.Type ?? "";
             var child = state.Column(add.ChildTable, pair.ChildColumn)?.Type ?? "";
-            var sameName =
-                SyncColumnChangeRows.TypeName(parent) == SyncColumnChangeRows.TypeName(child);
+            // Oracle は、同じ名前の型なら長さ・桁が違っても行のある表へ付く。MySQL は、違う型なら、行まで入ると測った文字列の組だけ
             var fits =
-                sameName
-                && (
-                    dialect == DialectNames.Oracle
-                    || StringBytes(child) > 0
-                    || Squeeze(parent) == Squeeze(child)
-                );
+                dialect == DialectNames.Oracle
+                    ? SyncColumnChangeRows.TypeName(parent) == SyncColumnChangeRows.TypeName(child)
+                    : Squeeze(parent) == Squeeze(child)
+                        || SyncPlanFuzzDialect.AcceptsRowsOfMySqlStringTypes(child, parent);
 
             // DB が今も持つ組（両端とも型を変えていない）は、型の綴りが違っても DB が受けている
             if (
@@ -1182,6 +1185,15 @@ internal static partial class SyncPassingStatements
 
     private static bool IsFixedLength(string type) =>
         SyncColumnChangeRows.TypeName(type) is "char" or "binary" or "nchar";
+
+    /// <summary>Oracle の型の名前から、文字列の型の頭の N を除いた名前</summary>
+    private static string WithoutNational(string type) =>
+        SyncColumnChangeRows.TypeName(type) switch
+        {
+            "nvarchar2" => "varchar2",
+            "nchar" => "char",
+            var name => name,
+        };
 
     /// <summary>MySQL の文字列・バイト列の型が使う最大のバイト数（文字コードを書かない型は 1 文字 4 バイト。ほかの型は 0）</summary>
     private static int StringBytes(string type)

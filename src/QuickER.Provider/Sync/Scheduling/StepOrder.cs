@@ -6,8 +6,7 @@ namespace QuickER.Provider.Sync.Scheduling;
 
 /// <summary>計画の文の段（宣言の順が、文を流す種類の固定の順）</summary>
 /// <remarks>
-/// 順の理由は <see cref="StepOrder"/>。計画の作る制約どうしの名前が重なるときにどちらを外すかも、この順で決める
-/// （<c>SelectionRules.ExcludeItemsWithCollidingConstraintNames</c>＝後の段が作る側を外す）。並びをここのほかに書き写さない。
+/// 順の理由は <see cref="StepOrder"/>。計画の作る制約どうしの名前が重なるときは、後の段が作る側が断られる。並びをここのほかに書き写さない。
 /// </remarks>
 internal enum StepStage
 {

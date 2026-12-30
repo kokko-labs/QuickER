@@ -76,10 +76,10 @@ internal abstract partial class SyncPlanFuzzDialect
     ///   確かめ直す）。同じ系統の組（NUMBER どうしの精度・スケール、CHAR の単位語、CHAR と NCHAR・VARCHAR2 と NVARCHAR2）は断るとは言わない
     ///   （N 付きの型と N の無い型の組は、外部キーの追加は断るが張ったままの列の変更は通す）。</item>
     ///   <item>MySQL（3780）：小数（decimal / numeric）どうしは精度・スケールを問わず受け入れ（decimal(12,2) と decimal(10,2)・decimal(10,3) と
-    ///   decimal(10,2)）、char と varchar のどの組も受け入れる。ほかの組は断る（測った断る組は int と decimal・decimal(10,0) と int・varchar と int・
+    ///   decimal(10,2)）、char と varchar・binary と varbinary・datetime と timestamp・time どうし・enum どうし・set どうし・bit どうしのどの組も受け入れる。ほかの組は断る（測った断る組は int と decimal・decimal(10,0) と int・varchar と int・
     ///   double と decimal・int unsigned と int。測っていない組も、宣言の否定と同じく断る側に置く＝予言を受ける組だけ減らす）。精度の違う小数の
     ///   外部キーは、作れても親と同じ値の子の行を断る（子の値が NULL の行だけを持てる。期待の行
-    ///   realdb-fk-add-with-type-difference-accepted-by-mysql-is-named-and-commits の witness-decimal-matching-row）ので、値のある子の行への追加は
+    ///   realdb-fk-add-with-type-difference の witness-decimal-matching-row）ので、値のある子の行への追加は
     ///   データで断られる。「必ず断る」組ではないので予言しない（データの失敗はケースの宣言＝R10 の受け持ち）。</item>
     ///   <item>SQL Server・SQLite：製品の宣言の否定のまま（SQL Server 1778 / 1753 は宣言と同じ範囲で断る。SQLite は静的な規則が判定しない）。</item>
     /// </list>
@@ -126,12 +126,8 @@ internal abstract partial class SyncPlanFuzzDialect
                 _ => false,
             },
             DialectNames.Oracle => OracleRefusedFamilyPairs.Contains((child, parent)),
-            DialectNames.MySql => (child, parent) switch
-            {
-                (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.Decimal) => false,
-                (ForeignKeyTypeFamily.String, ForeignKeyTypeFamily.String) => false,
-                _ => true,
-            },
+            DialectNames.MySql => MySqlForeignKeyAnswer(childType, parentType)
+                == ForeignKeyAdditionAnswer.Refused,
             _ => true,
         };
 
@@ -140,6 +136,217 @@ internal abstract partial class SyncPlanFuzzDialect
                 is ForeignKeyTypeFamily.String
                     or ForeignKeyTypeFamily.FixedString
                     or ForeignKeyTypeFamily.VariableString;
+    }
+
+    /// <summary>外部キーを足す文を、両端の型の組で DB が断るか（関係 N6）</summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <param name="capabilities">方言の能力</param>
+    /// <param name="childType">子の列の型</param>
+    /// <param name="parentType">親の列の型</param>
+    /// <remarks>
+    /// 張ったままの列の変更も断る組（<see cref="RefusesForeignKeyTypes"/>）に、Oracle が足す文だけを断ると測った組（文字列の N 付きの型と N の
+    /// 無い型）と、足す文でだけ測った違う系統の組（Oracle と PostgreSQL）を加える。測った組は <see cref="SyncForeignKeyAdditionFacts"/>。
+    /// </remarks>
+    public static bool RefusesForeignKeyAddition(
+        string dialect,
+        SyncDialectCapabilities capabilities,
+        string childType,
+        string parentType
+    )
+    {
+        if (RefusesForeignKeyTypes(dialect, capabilities, childType, parentType))
+        {
+            return true;
+        }
+
+        if (dialect == DialectNames.PostgreSql)
+        {
+            return (childType, parentType) is ("timetz", "time") or ("uuid", "text");
+        }
+
+        if (dialect != DialectNames.Oracle)
+        {
+            return false;
+        }
+
+        var pair = (TypeFamilyOf(dialect, childType), TypeFamilyOf(dialect, parentType));
+
+        return pair
+                is
+                    (ForeignKeyTypeFamily.Decimal, ForeignKeyTypeFamily.Timestamp)
+                    or
+                    (ForeignKeyTypeFamily.Raw, ForeignKeyTypeFamily.Decimal)
+            || pair
+                is
+                    (ForeignKeyTypeFamily.FixedString, ForeignKeyTypeFamily.FixedString)
+                    or
+                    (ForeignKeyTypeFamily.VariableString, ForeignKeyTypeFamily.VariableString)
+                && IsNational(childType) != IsNational(parentType);
+
+        static bool IsNational(string type) =>
+            type.TrimStart().StartsWith('N') || type.TrimStart().StartsWith('n');
+    }
+
+    /// <summary>外部キーは作れるのに、親と同じ値の子の行を DB が断ることのある型の組か（MySQL と Oracle）</summary>
+    /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
+    /// <param name="childType">子の列の型</param>
+    /// <param name="parentType">親の列の型</param>
+    /// <remarks>
+    /// 測った組は <see cref="SyncForeignKeyAdditionFacts"/>。MySQL は <see cref="MySqlForeignKeyAnswer"/>。Oracle は、長さか単位の違う CHAR
+    /// どうしと、長さの違う NCHAR どうし（単位だけが違う組は、1 文字が 2 バイト以上の値だけを断る）。
+    /// </remarks>
+    public static bool RefusesRowsOfForeignKeyTypes(
+        string dialect,
+        string childType,
+        string parentType
+    )
+    {
+        if (dialect == DialectNames.MySql)
+        {
+            return MySqlForeignKeyAnswer(childType, parentType)
+                == ForeignKeyAdditionAnswer.RowsRefused;
+        }
+
+        var (child, childArguments, _) = SplitType(childType);
+        var (parent, parentArguments, _) = SplitType(parentType);
+
+        return dialect == DialectNames.Oracle
+            && child is "char" or "nchar"
+            && child == parent
+            && WithUnit(childArguments) != WithUnit(parentArguments);
+
+        // 単位の無い長さは、Oracle の既定の BYTE とみなす
+        static string WithUnit(string arguments) =>
+            arguments.Length > 0 && char.IsAsciiDigit(arguments[^1])
+                ? arguments + "byte"
+                : arguments;
+    }
+
+    /// <summary>MySQL の文字列とバイト列の違う型の組で、親と同じ値の子の行まで入ると測った組か（規則 L1 の付け直し）</summary>
+    /// <param name="childType">子の列の型</param>
+    /// <param name="parentType">親の列の型</param>
+    /// <remarks>
+    /// 文字集合か照合順序の指定が片方だけ違う組は、測っていないので偽（MySQL は文字集合の違う組を断る）。文字列とバイト列のほかの型の組も偽。
+    /// </remarks>
+    public static bool AcceptsRowsOfMySqlStringTypes(string childType, string parentType)
+    {
+        var (child, _, childSuffix) = SplitType(childType);
+        var (parent, _, parentSuffix) = SplitType(parentType);
+
+        return IsString(child)
+            && IsString(parent)
+            && childSuffix == parentSuffix
+            && MySqlForeignKeyAnswer(childType, parentType)
+                == ForeignKeyAdditionAnswer.RowsAccepted;
+
+        static bool IsString(string name) =>
+            name is "char" or "varchar" or "nchar" or "nvarchar" or "binary" or "varbinary";
+    }
+
+    /// <summary>MySQL の外部キーを足す文と、親と同じ値の子の行への答え</summary>
+    /// <param name="childType">子の列の型</param>
+    /// <param name="parentType">親の列の型</param>
+    /// <remarks>
+    /// <para>
+    /// 値は格納のバイトのまま比べられる。固定長の値（小数・日時・時刻・binary）は、格納のバイト数が同じ組だけ行が入る：小数は整数部と小数部の
+    /// それぞれのバイト数、日時と時刻は秒の小数のバイト数（2 桁ごとに 1 バイト）。datetime と timestamp は形が違うのでどの行も断る。binary は
+    /// 足りないバイトを 0 で埋めるので、長さか種類の違う組は値が合わない。
+    /// </para>
+    /// <para>
+    /// 文字列は、可変長の子と固定長の親だけが、末尾の空白を無視しない照合順序で断る（照合順序は図に無いので、断ることがある組とする）。
+    /// enum と set は番号で比べるので、片方の並びがもう片方の先頭と同じ組だけ行が入る。
+    /// </para>
+    /// </remarks>
+    private static ForeignKeyAdditionAnswer MySqlForeignKeyAnswer(
+        string childType,
+        string parentType
+    )
+    {
+        var (child, childArguments, childSuffix) = SplitType(childType);
+        var (parent, parentArguments, parentSuffix) = SplitType(parentType);
+
+        return (Alias(child), Alias(parent)) switch
+        {
+            ("decimal", "decimal") => RowsWhen(
+                DecimalBytes(childArguments) == DecimalBytes(parentArguments)
+            ),
+            ("varchar", "char") => ForeignKeyAdditionAnswer.RowsRefused,
+            ("char" or "varchar", "char" or "varchar") => ForeignKeyAdditionAnswer.RowsAccepted,
+            ("varbinary", "varbinary") => ForeignKeyAdditionAnswer.RowsAccepted,
+            ("binary" or "varbinary", "binary" or "varbinary") => RowsWhen(
+                child == parent && childArguments == parentArguments
+            ),
+            ("datetime", "datetime") or ("timestamp", "timestamp") or ("time", "time") => RowsWhen(
+                FractionBytes(childArguments) == FractionBytes(parentArguments)
+            ),
+            ("datetime", "timestamp") or ("timestamp", "datetime") =>
+                ForeignKeyAdditionAnswer.RowsRefused,
+            ("enum", "enum")
+            or ("set", "set")
+                when IsHead(childArguments, parentArguments)
+                    || IsHead(parentArguments, childArguments) =>
+                ForeignKeyAdditionAnswer.RowsAccepted,
+            // 並べ替えは enum だけを測った。選択肢の違う組と set の並べ替えは測っていないので、断る側に置く
+            ("enum", "enum") when SameMembers(childArguments, parentArguments) =>
+                ForeignKeyAdditionAnswer.RowsRefused,
+            ("bit", "bit") => ForeignKeyAdditionAnswer.RowsAccepted,
+            // 引数だけが違うほかの型（float(10,2) と float など）は測っていないので、断る側に置く
+            _ when child == parent
+                    && childArguments == parentArguments
+                    && childSuffix == parentSuffix => ForeignKeyAdditionAnswer.RowsAccepted,
+            _ => ForeignKeyAdditionAnswer.Refused,
+        };
+
+        static ForeignKeyAdditionAnswer RowsWhen(bool accepted) =>
+            accepted ? ForeignKeyAdditionAnswer.RowsAccepted : ForeignKeyAdditionAnswer.RowsRefused;
+
+        static string Alias(string name) => name is "numeric" or "dec" ? "decimal" : name;
+
+        static bool IsHead(string head, string list) =>
+            (list + ",").StartsWith(head + ",", StringComparison.Ordinal);
+
+        static bool SameMembers(string first, string second) =>
+            first.Split(',').Order().SequenceEqual(second.Split(',').Order());
+
+        static int FractionBytes(string arguments) =>
+            arguments.Length == 0
+                ? 0
+                : (int.Parse(arguments, CultureInfo.InvariantCulture) + 1) / 2;
+
+        // 省いた引数は MySQL の既定（10,0）
+        static (int Whole, int Fraction) DecimalBytes(string arguments)
+        {
+            var parts = (arguments.Length == 0 ? "10" : arguments).Split(',');
+            var precision = int.Parse(parts[0], CultureInfo.InvariantCulture);
+            var scale = parts.Length < 2 ? 0 : int.Parse(parts[1], CultureInfo.InvariantCulture);
+            return (Bytes(precision - scale), Bytes(scale));
+        }
+
+        // 9 桁ごとに 4 バイト、余りの桁は 2 桁ごとに 1 バイト（7 桁以上は 4 バイト）
+        static int Bytes(int digits) => digits / 9 * 4 + (digits % 9 + 1) / 2;
+    }
+
+    /// <summary>型の表記を、括弧より前の名前・空白を除いた引数・括弧の後ろの語に分ける（どれも小文字）</summary>
+    /// <param name="type">型の表記</param>
+    private static (string Name, string Arguments, string Suffix) SplitType(string type)
+    {
+        var text = type.Trim().ToLowerInvariant();
+        var open = text.IndexOf('(', StringComparison.Ordinal);
+        var close = text.LastIndexOf(')');
+
+        if (open < 0 || close < open)
+        {
+            var space = text.IndexOf(' ', StringComparison.Ordinal);
+            return space < 0
+                ? (text, string.Empty, string.Empty)
+                : (text[..space], string.Empty, text[(space + 1)..].Trim());
+        }
+
+        return (
+            text[..open].Trim(),
+            text[(open + 1)..close].Replace(" ", string.Empty, StringComparison.Ordinal),
+            text[(close + 1)..].Trim()
+        );
     }
 
     /// <summary>
@@ -313,6 +520,29 @@ internal abstract partial class SyncPlanFuzzDialect
 
         static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
     }
+
+    /// <summary>
+    /// MySQL の仮想の生成列（取込が読む事実の代わり。MySQL だけ・ほかの方言は空）
+    /// </summary>
+    /// <param name="dialect">方言名</param>
+    /// <param name="entities">DB 側の図の表</param>
+    /// <param name="stored">永続（STORED）の生成列（省くと無し＝図の計算列は全部仮想）</param>
+    public static IReadOnlyList<SchemaVirtualGeneratedColumn> VirtualGeneratedColumns(
+        string dialect,
+        IEnumerable<Entity> entities,
+        IReadOnlyCollection<(string Table, string Column)>? stored = null
+    ) =>
+        dialect != DialectNames.MySql
+            ? []
+            :
+            [
+                .. entities.SelectMany(e =>
+                    e.Columns.Where(c =>
+                            c.IsComputed && stored?.Contains((e.TableName, c.Name)) != true
+                        )
+                        .Select(c => new SchemaVirtualGeneratedColumn(e.TableName, c.Name))
+                ),
+            ];
 
     /// <summary>
     /// Oracle の DB の外部キーが結び付いた親のキー（取込が読む <c>R_CONSTRAINT_NAME</c> の事実の代わり。Oracle だけ・ほかの方言は空）
@@ -588,28 +818,20 @@ internal abstract partial class SyncPlanFuzzDialect
     /// <remarks>
     /// 出典は 2026-11-29 のコンテナでの実測。SQL Server は NULL 許容の計算列（非永続・永続のどちらも）を含む主キーの付与を Msg 8111 で断り、
     /// NOT NULL の永続化計算列なら受ける。PostgreSQL・MySQL・Oracle は主キーの付与が列を NOT NULL にする（MySQL は仮想の生成列を別の理由で
-    /// 断る＝<see cref="RefusesPrimaryKeyOnComputedColumn"/>）。
+    /// 断る＝<see cref="RefusesPrimaryKeyOnVirtualColumn"/>）。
     /// </remarks>
     public static bool RefusesPrimaryKeyOnNullableComputedColumn(string dialect) =>
         dialect == DialectNames.SqlServer;
 
     /// <summary>
-    /// 計算列を含む主キーの付与を、計算列の NULL 許容に依らず DB が断るか（静的な規則 R14）
+    /// 仮想の生成列を含む主キーの付与を、列の NULL 許容に依らず DB が断るか（静的な規則 R14）
     /// </summary>
     /// <param name="dialect">方言名（<see cref="DialectNames"/> の値）</param>
     /// <remarks>
-    /// <para>
     /// 出典は 2026-11-29 のコンテナでの実測。MySQL は仮想の生成列（VIRTUAL）を含む主キーを 3106 で断り、STORED の生成列なら受ける。
     /// PostgreSQL（STORED だけ・VIRTUAL は構文エラー）と Oracle（VIRTUAL）は受ける。
-    /// </para>
-    /// <para>
-    /// 図は VIRTUAL と STORED を見分けない（<c>Column.IsComputed</c> だけ）。総当たりと網の計算列は VIRTUAL
-    /// （<see cref="MySqlSyncPlanFuzzDialect.AddComputedColumnSql"/>）なので、MySQL の計算列はどれも VIRTUAL とみなす。STORED の計算列を
-    /// 作る期待の行（<c>plan-pk-change-onto-computed-column-nullable-stored</c>・<c>…-not-null-stored</c>）の MySQL では、この事実は外れる
-    /// （DB は受ける）。
-    /// </para>
     /// </remarks>
-    public static bool RefusesPrimaryKeyOnComputedColumn(string dialect) =>
+    public static bool RefusesPrimaryKeyOnVirtualColumn(string dialect) =>
         dialect == DialectNames.MySql;
 
     /// <summary>
@@ -748,15 +970,6 @@ internal abstract partial class SyncPlanFuzzDialect
                 _ => ForeignKeyTypeFamily.Unknown,
             },
             DialectNames.Oracle => OracleTypeFamilyOf(type, name),
-            DialectNames.MySql => name switch
-            {
-                "tinyint" or "smallint" or "mediumint" or "int" or "integer" or "bigint" =>
-                    ForeignKeyTypeFamily.Integer,
-                "decimal" or "numeric" or "dec" => ForeignKeyTypeFamily.Decimal,
-                "float" or "double" or "real" => ForeignKeyTypeFamily.Float,
-                "char" or "varchar" => ForeignKeyTypeFamily.String,
-                _ => ForeignKeyTypeFamily.Unknown,
-            },
             _ => ForeignKeyTypeFamily.Unknown,
         };
     }
@@ -794,6 +1007,9 @@ internal abstract partial class SyncPlanFuzzDialect
             or "decimal"
             or "numeric"
             or "dec"
+            or "integer"
+            or "int"
+            or "smallint"
             or "float"
             or "real"
             or "double precision" => ForeignKeyTypeFamily.Decimal,

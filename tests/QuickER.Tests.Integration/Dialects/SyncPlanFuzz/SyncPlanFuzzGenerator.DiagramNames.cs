@@ -18,7 +18,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// 一意制約の名前だけの変更。</item>
 /// <item>2 つを同じ表に置くか。</item>
 /// <item>名前の関係（<see cref="HeldNameRelation"/>）。</item>
-/// <item>目標の図での 2 つの表の順（外す側の決まりは図の並びに依らない）。</item>
+/// <item>目標の図での 2 つの表の順（断られる側は図の並びに依らない）。</item>
 /// <item>外部キーの列を先頭に持つキーがあるか（MySQL は、あれば外部キーと同じ名前の索引を作らないので、同じ名前の一意制約を受ける）。</item>
 /// </list>
 /// <para>
@@ -27,7 +27,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </para>
 /// <para>
 /// 実 DB の種では作らない（引く回数は同じ）。種の指紋は実 DB の種で取るので変わらない。実 DB は期待の行
-/// <c>plan-diagram-constraint-name-*</c> の実 DB の段が受け持つ。外し足りない形は静的な規則 R4 が、外しすぎは W5 が見る。
+/// <c>plan-diagram-constraint-name-*</c> の実 DB の段が受け持つ。必ず断られる変更の名指しは静的な規則 W9 が見る。
 /// </para>
 /// </remarks>
 internal sealed partial class SyncPlanFuzzGenerator

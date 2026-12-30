@@ -389,6 +389,7 @@ internal static class SyncLossMatrix
             LiveEntities = full.LiveEntities,
             LiveRelationships = full.LiveRelationships,
             ForeignKeyBindings = full.ForeignKeyBindings,
+            VirtualGeneratedColumns = full.VirtualGeneratedColumns,
             UnmodeledConstraintNames = full.UnmodeledConstraintNames,
             UnmodeledConstraints = full.UnmodeledConstraints,
             ColumnByteLengths = full.ColumnByteLengths,
@@ -579,12 +580,12 @@ internal static class SyncLossMatrix
                 }
                 else
                 {
-                    s.Table("kp", S.Pk("k", "varchar(10)"));
-                    s.Table("kq", S.Pk("x", "char(10)"), S.Pk("y", _int));
+                    s.Table("kp", S.Pk("k", "varbinary(10)"));
+                    s.Table("kq", S.Pk("x", "binary(10)"), S.Pk("y", _int));
                     s.Table(
                         "kc",
                         S.Pk("id", _int),
-                        S.NotNull("x", "char(10)"),
+                        S.NotNull("x", "binary(10)"),
                         S.NotNull("y", _int)
                     );
                     s.Fk("kp", "kc", "fk_k", ("k", "x"));
@@ -594,7 +595,7 @@ internal static class SyncLossMatrix
             }
             else if (c.MoveFirst == LossMoveFirst.KeyGroup)
             {
-                var type = _oracle ? "NUMBER(10,2)" : _int;
+                var type = _oracle ? "VARCHAR2(10 CHAR)" : _int;
                 // 支えるキーが 2 つ：Oracle は主キー (a, b) と一意制約 (b, a)、MySQL は同じ並びの一意制約 2 つ
                 s.Table(
                     "kp",
@@ -921,7 +922,7 @@ internal static class SyncLossMatrix
                 }
                 else
                 {
-                    s.Col("kp", "k").DataType = "varchar(20)";
+                    s.Col("kp", "k").DataType = "varbinary(20)";
                     s["kc"].UniqueConstraints.RemoveAll(u => u.Name == "uq_k");
                 }
             }
@@ -940,8 +941,8 @@ internal static class SyncLossMatrix
                         column.IsNullable = false;
                     }
 
-                    // 子の列の型が食い違うと、外部キーを外し直さずに残す
-                    s.Col("kc", "cb").DataType = "NUMBER(12,2)";
+                    // 子の列を N 付きの型へ変えると、張ったままなら受けるが付け直せないので、外部キーを外し直さずに残す
+                    s.Col("kc", "cb").DataType = "NVARCHAR2(20)";
                 }
             }
         }

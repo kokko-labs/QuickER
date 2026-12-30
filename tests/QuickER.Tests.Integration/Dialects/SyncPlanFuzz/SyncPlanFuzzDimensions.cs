@@ -137,6 +137,19 @@ internal static class SyncPlanFuzzDimensions
                                         )
                                     )
                                 ),
+                                // 外部キーの追加は、足す文が両端の型の組を受けるか（関数の宣言＝方言の固定の水準にできない）を読む。答えごとの
+                                // 組は期待の行 plan-fk-addition-* が 5 方言で流す
+                                "add fk" => new Level(
+                                    kind,
+                                    CapabilitySource(
+                                        nameof(
+                                            QuickER
+                                                .Provider
+                                                .SyncDialectCapabilities
+                                                .DifferingForeignKeyTypesOnAddition
+                                        )
+                                    )
+                                ),
                                 _ => new Level(kind),
                             }
                         )

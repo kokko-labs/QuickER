@@ -76,6 +76,12 @@ internal sealed class FuzzSeedOutcome
     /// <summary>関係 N5（どの位置で止まっても一覧が同じ）の結果（網だけが足す。「同じ定義が 2 本」の水準の分も入る）</summary>
     public List<SyncFailureRelation.Result> Failures { get; } = [];
 
+    /// <summary>関係 N6（初めから選ばれる追加が DB に断られない）の結果（網だけが置く）</summary>
+    public SyncDefaultSelectionRelation.Result? DefaultSelection { get; set; }
+
+    /// <summary>関係 N7 の結果（計画を作れなければ null）</summary>
+    public SyncPassingCompanionRelation.Result? Companions { get; set; }
+
     /// <summary>同期の前に取り込んだ図（取り込めたときだけ。期待の行の実 DB の段が読む）</summary>
     public SchemaImportResult? Before { get; set; }
 
@@ -127,7 +133,8 @@ internal sealed class FuzzSeedOutcome
 /// <remarks>
 /// <para>表明は次の 5 つ（どれか 1 つでも破れたら、その種は違反）:</para>
 /// <list type="number">
-/// <item>実行がコミットする。または、計画の <see cref="SyncPlan.Warnings"/> が空でない（失敗したのに事前の警告が無い＝違反）。
+/// <item>実行がコミットする。または、計画の <see cref="SyncPlan.Warnings"/> か <see cref="SyncPlan.RefusedChanges"/> が空でない
+/// （失敗したのに事前の知らせが無い＝違反。どの変更が断られるかは静的な規則 W9 が見る）。
 /// 警告が「本当に失敗を予言していたか」は見ない（誤った警告は個別の再現テストで固定する。例えば MySQL の正当な
 /// 長さ違いの外部キーに「型の食い違い」と警告して失敗させる形は、警告が出ているのでこの表明では拾えない）。
 /// 失敗したときは取り込み直し、選んでいない制約（外部キー・一意制約・主キー）が 1 つも消えていないことも確かめる
@@ -385,6 +392,8 @@ internal static class SyncPlanFuzzRunner
             capabilities,
             before.AutoIncrementColumns
         );
+        // 同期の画面と同じく、差分を作った直後に初めの選択を当てる
+        InitialSelection.Apply(diff.Items, capabilities, SyncPlanContext.FromImport(before));
         outcome.Selection = generator.Select(diff.Items);
         outcome.DiffItems = diff.Items;
         var selected = diff.Items.Where(i => i.IsSelected).ToList();
@@ -459,19 +468,17 @@ internal static class SyncPlanFuzzRunner
             before.ColumnByteLengths,
             before.ForeignKeyBindings,
             liveSchema.UnimportedIndexes,
-            SyncPlanContext.FromImport(before).UnmodeledConstraintNames
+            SyncPlanContext.FromImport(before).UnmodeledConstraintNames,
+            before.VirtualGeneratedColumns
         );
 
-        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・名前の重なりの外しすぎ W3・残る一意制約の外しすぎ W4・既定の主キー名の外しすぎ W5・DB にある名前との重なりの外しすぎと種類 W6・外部キーの改名の片方だけの残り W7・作り直す一意性の消失 W8・前寄せ M1・M2・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
+        // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・残る一意制約の外しすぎ W4・外部キーの改名の片方だけの残り W7・作り直す一意性の消失 W8・前寄せ M1・M2・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
         // 結果にも加える（DB の断る文の並びの違反は実 DB の表明 1・1b が見るので加えない）
         outcome.Violations.AddRange(
             staticVerdict.Violations.Where(v =>
                 v.StartsWith(SyncPlanStaticRules.W1Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W2Prefix, StringComparison.Ordinal)
-                || v.StartsWith(SyncPlanStaticRules.W3Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W4Prefix, StringComparison.Ordinal)
-                || v.StartsWith(SyncPlanStaticRules.W5Prefix, StringComparison.Ordinal)
-                || v.StartsWith(SyncPlanStaticRules.W6Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W7Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.W8Prefix, StringComparison.Ordinal)
                 || v.StartsWith(SyncPlanStaticRules.M1Prefix, StringComparison.Ordinal)
@@ -529,6 +536,7 @@ internal static class SyncPlanFuzzRunner
         {
             if (
                 plan.Warnings.Count == 0
+                && plan.RefusedChanges.Count == 0
                 && !IsDeclaredDataFailure(
                     result,
                     liveSchema.DataFailures,
@@ -911,7 +919,11 @@ internal static class SyncPlanFuzzRunner
 
         try
         {
-            planned = QuickER.Provider.Sync.StepPlanner.Plan(items, capabilities, context);
+            planned = QuickER.Provider.Sync.StepPlanner.Plan(
+                [.. items.Where(i => i.IsSelected)],
+                capabilities,
+                context
+            );
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
