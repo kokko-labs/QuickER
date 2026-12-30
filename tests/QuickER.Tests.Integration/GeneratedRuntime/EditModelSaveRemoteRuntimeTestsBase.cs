@@ -77,16 +77,20 @@ public abstract class EditModelSaveRemoteRuntimeTestsBase
         await SeedAsync();
     }
 
-    /// <summary>応答を待つ間に触る形：新しい行か保存済みの行か × 根か子か × Entity の触り方 × 画面の側の触り方（送った状態のままになる印だけの形は、待つ間は何も変えないので除く。新しい行の更新の印も、挿入の印のまま変わらない）</summary>
+    /// <summary>応答を待つ間に触る形：新しい行か保存済みの行か × 根か子か × Entity の触り方 × 画面の側の触り方（送った状態のままになる印だけの形は、待つ間は何も変えないので除く。新しい行の更新の印も、挿入の印のまま変わらない。保存の後に消される形は、待つ間の触り方と関わらないので除く）</summary>
     public static TheoryData<bool, bool, RowTouch, ScreenEdit> TouchedWhileWaiting()
     {
         var rows = new TheoryData<bool, bool, RowTouch, ScreenEdit>();
 
         foreach (var row in TouchedAfterSave())
         {
-            var (newRow, asChild, touch, screen) = row.Data;
+            var (newRow, asChild, touch, screen, deletedByOthers) = row.Data;
 
-            if (touch != RowTouch.MarkUpdated && !(newRow && touch == RowTouch.MarkAdded))
+            if (
+                !deletedByOthers
+                && touch != RowTouch.MarkUpdated
+                && !(newRow && touch == RowTouch.MarkAdded)
+            )
             {
                 rows.Add(newRow, asChild, touch, screen);
             }

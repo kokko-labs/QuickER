@@ -30,14 +30,17 @@ namespace QuickER.Tests.GeneratedFixture;
 /// </remarks>
 internal static class EditModelPlaceKnownFailures
 {
-    /// <summary>直す区切り</summary>
-    private const string FixedIn = "round2-fixes";
-
-    /// <summary>主キーの重複の断りの断片</summary>
-    private const string DuplicateKey = "with the same primary key already exists";
+    /// <summary>店の行と食い違う答えを直す区切り（新しい親を消した行・削除を保存した行・一度も保存していない行）</summary>
+    private const string AnswersSlice = "row-state-answers";
 
     /// <summary>項目と、当たる列の本数と集まりの要約値</summary>
-    private static readonly IReadOnlyList<Known> Entries = [.. Moves(), .. Accepts()];
+    private static readonly IReadOnlyList<Known> Entries =
+    [
+        .. Moves(),
+        .. Accepts(),
+        .. Aways(),
+        .. Origins(),
+    ];
 
     /// <summary>一覧</summary>
     public static KnownFailureSet Set { get; } =
@@ -108,6 +111,7 @@ internal static class EditModelPlaceKnownFailures
             // 新しい親の下へ移した保存済みの行は、その親を消しても店に残る
             .. Pending(
                 "R2MC6",
+                AnswersSlice,
                 PlFamilies.Moves,
                 [
                     ("order", 1260, "89594d3c"),
@@ -127,69 +131,57 @@ internal static class EditModelPlaceKnownFailures
             // 削除を保存に出した親（保存済みの親・印を付けた新しい親）の下へ後から移した行は、親を戻さずに保存しても店に残る
             .. Pending(
                 "row-moved-below-deleted-parent",
+                AnswersSlice,
                 PlFamilies.Moves,
                 [
-                    ("order", 1320, "7f7fbe03"),
-                    ("order-with-lines", 1320, "beeae8c8"),
-                    ("line", 1080, "382f1c1f"),
-                    ("self-reference", 1080, "b2b4fb5a"),
+                    ("order", 1260, "b03b7625"),
+                    ("order-with-lines", 1260, "a3bc1d6e"),
+                    ("line", 1020, "76fec384"),
+                    ("self-reference", 1020, "723686a0"),
                     ("profile", 144, "f6f105e9"),
                 ],
                 outcome =>
                     outcome[PlFamilies.Destination] is "deleted" or "discarded"
-                    && outcome[PlFamilies.After] != "revive"
+                    && outcome[PlFamilies.After] is not ("revive" or "back")
+                    && !IsTakenOutOfDiscarded(outcome)
                     && outcome.Has(PlSymptom.Remained)
             ),
-            // 保存と受け入れの間に、残る親の一覧を削除した親へ渡すと、店にある行が新しい行になる
+            // 捨てた新しい親の下から外した保存済みの行が、新しい行になる。行をまだ見せている一覧の保存は、主キーの重複で断られる
             .. Pending(
-                "R2MC13",
+                "moved-row-taken-out-of-discarded-parent",
+                AnswersSlice,
                 PlFamilies.Moves,
                 [
-                    ("order", 6, "99b4f283"),
-                    ("order-with-lines", 6, "697bca9a"),
-                    ("self-reference", 6, "d51d2cf7"),
+                    ("order", 60, "8b37f119"),
+                    ("order-with-lines", 60, "f8d15aea"),
+                    ("line", 60, "070e534a"),
+                    ("self-reference", 60, "7c07edbf"),
                 ],
-                outcome =>
-                    GivesWholeList(outcome)
-                    && outcome[PlFamilies.Destination] == "deleted"
-                    && outcome[PlFamilies.When] == "before-accept"
-                    && outcome[PlFamilies.After] == "revive"
-                    && outcome.Has(PlSymptom.Refused),
-                DuplicateKey
+                outcome => IsTakenOutOfDiscarded(outcome) && outcome.Has(PlSymptom.StoredRow)
             ),
-            // 元の側を先に空にした移動は、外部キーの直し忘れを断らない
+            // 保存の後・受け入れの前に、一覧ごと消した親へ渡した行を元の親へ戻しても、消した親の受け入れが、渡した一覧の行を店から消えたとみなす
             .. Pending(
-                "R2MC10",
+                "rows-back-from-list-given-to-deleted-parent",
+                AnswersSlice,
                 PlFamilies.Moves,
                 [
-                    ("order", 108, "7fcf32f1"),
-                    ("order-with-lines", 108, "e204150f"),
-                    ("line", 108, "de9a7efc"),
-                    ("self-reference", 108, "e697e053"),
-                    ("profile", 54, "7e12f538"),
+                    ("order", 24, "0a576e7b"),
+                    ("order-with-lines", 24, "16a85b7b"),
+                    ("line", 12, "6674ce3d"),
+                    ("self-reference", 24, "eb8bed1d"),
                 ],
                 outcome =>
-                    outcome[PlFamilies.Entrance]
-                        is "clear-add-range"
-                            or "list-take-first"
-                            or "single-take-first"
-                    && outcome.Has(PlSymptom.Succeeded)
-            ),
-            // 保存と受け入れの間の移動は、受け入れが変更の印を消し、外部キーの直し忘れを断らない
-            .. Pending(
-                "R2MA2",
-                PlFamilies.Moves,
-                [
-                    ("order", 42, "5f596987"),
-                    ("order-with-lines", 42, "7966ff7f"),
-                    ("line", 42, "d43e0d9b"),
-                    ("self-reference", 42, "0b7725a3"),
-                    ("profile", 6, "1db500ec"),
-                ],
-                outcome =>
-                    outcome[PlFamilies.When] == "before-accept" && outcome.Has(PlSymptom.Succeeded)
+                    outcome[PlFamilies.Destination] is "deleted" or "discarded"
+                    && outcome[PlFamilies.After] == "back"
+                    && outcome.Has(PlSymptom.Refused)
             ),
         ];
+
+    /// <summary>保存した後・受け入れの前に、捨てる新しい親の下へ移した行を、そこから外した列か</summary>
+    private static bool IsTakenOutOfDiscarded(PlOutcome outcome) =>
+        outcome[PlFamilies.Destination] == "discarded"
+        && outcome[PlFamilies.After] == "row-out"
+        && outcome[PlFamilies.When] == "before-accept";
 
     /// <summary>族「受け入れの入口」の項目</summary>
     private static IEnumerable<Known> Accepts() =>
@@ -197,47 +189,163 @@ internal static class EditModelPlaceKnownFailures
             // 削除した根の AcceptChanges が、店に無い下の行を Unchanged にする
             .. Pending(
                 "R2MA4",
+                AnswersSlice,
                 PlFamilies.Accepts,
                 [
-                    ("customer", 30, "747744b7"),
-                    ("customer-with-profile", 24, "11fbf8d0"),
-                    ("order", 30, "74a9be60"),
+                    ("customer", 72, "660c9acb"),
+                    ("customer-with-profile", 24, "78094b60"),
+                    ("order", 72, "3ba48bed"),
                 ],
                 outcome =>
                     outcome[PlFamilies.Accept].Contains("AcceptChanges", StringComparison.Ordinal)
                     && outcome.Has(PlSymptom.State),
                 "が Unchanged だが、店に無い"
             ),
-            // 子の無い根の削除を受け入れた後に移した保存済みの行を、MarkAdded が新しい行にする
+            // 同じく Unchanged になった、子の無い根の下へ、親を付けずに読み込んだ行を入れると、根と一緒に消えずに店に残る
             .. Pending(
-                "R2MC8",
+                "R2MA4",
+                AnswersSlice,
                 PlFamilies.Accepts,
-                [("customer-childless", 2, "6cb82cca")],
+                [("customer-childless", 3, "303e771f")],
                 outcome =>
-                    outcome[PlFamilies.Below] == "move-in"
-                    && outcome[PlFamilies.Restore] == "mark-added"
-                    && outcome.Has(PlSymptom.Refused),
-                DuplicateKey
+                    outcome[PlFamilies.Accept].Contains("AcceptChanges", StringComparison.Ordinal)
+                    && outcome[PlFamilies.Below] == "load-in"
+                    && outcome.Has(PlSymptom.Remained)
             ),
+            // 削除を保存した親の下へ後から移した行は、移す前の親を含む保存でも、消えずに店に残る
             .. Pending(
                 "row-moved-below-deleted-parent",
+                AnswersSlice,
                 PlFamilies.Accepts,
                 [
-                    ("customers", 10, "447af142"),
-                    ("customers-childless", 10, "5b71a9e8"),
-                    ("customers-with-profile", 10, "a6b3f418"),
-                    ("customer-childless", 3, "9bb6884c"),
+                    ("customers", 20, "5d1b6199"),
+                    ("customers-childless", 10, "d359d54b"),
+                    ("customers-with-profile", 10, "8319c90a"),
                 ],
                 outcome =>
                     outcome[PlFamilies.Below] == "move-in"
                     && outcome[PlFamilies.Restore] == "none"
                     && outcome.Has(PlSymptom.Remained)
             ),
+            // 削除を保存した根の下へ後から移した行を、移す前の親を含まない保存が消すか、外部キーを書き換える
+            .. Pending(
+                "row-moved-below-deleted-root",
+                AnswersSlice,
+                PlFamilies.Accepts,
+                [
+                    ("customer", 4, "71a26297"),
+                    ("customer-childless", 5, "7243e95f"),
+                    ("customer-with-profile", 2, "9b18e83e"),
+                    ("order", 4, "f5458800"),
+                ],
+                outcome =>
+                    outcome[PlFamilies.Below] == "move-in"
+                    && outcome[PlFamilies.Restore] == "none"
+                    && (outcome.Has(PlSymptom.Vanished) || outcome.Has(PlSymptom.Changed))
+            ),
+            // まだ保存していない行を捨てるか外すと、一緒に捨てるはずの新しい明細を、明細だけを見せる一覧の保存が挿入する
+            .. Pending(
+                "new-row-below-discarded-in-another-list",
+                AnswersSlice,
+                PlFamilies.Accepts,
+                [
+                    ("customers", 4, "4a6a2ab1"),
+                    ("customer", 2, "e15d53d1"),
+                    ("order", 1, "3600f16f"),
+                ],
+                outcome =>
+                    outcome[PlFamilies.LinesView] == "shown"
+                    && outcome[PlFamilies.Below] is "mark" or "remove"
+                    && outcome.Has(PlSymptom.Remained)
+            ),
         ];
+
+    /// <summary>族「外している間の手」の項目</summary>
+    private static IEnumerable<Known> Aways() =>
+        [
+            // 削除を保存し、受け入れた行に MarkUnchanged か代入か AcceptChanges を当てると、店に無いのに保存済みの行として扱う。
+            // 言い切った行の下の行も、同じく保存済みと読む。答えは直す区切りで「何もしない」になる
+            .. Pending(
+                "state-asserted-after-saved-deletion",
+                AnswersSlice,
+                PlFamilies.Aways,
+                [
+                    ("order", 156, "7897b237"),
+                    ("root", 210, "affbaa4a"),
+                    ("self-reference", 156, "7f4bf45f"),
+                ],
+                outcome =>
+                    AssertsStored(outcome)
+                    && (
+                        outcome[PlFamilies.SaveAt] == "accepted-away"
+                        || (
+                            outcome[PlFamilies.SaveAt] == "row-saved-away"
+                            && outcome[PlFamilies.Hand] != "accept-changes"
+                        )
+                    )
+            ),
+            // 外してあるか、削除の印のある、一度も保存していない行に MarkUnchanged か代入か AcceptChanges を当てると、店に無いのに保存済みの行として扱う
+            .. Pending(
+                "state-asserted-on-unsaved-row",
+                AnswersSlice,
+                PlFamilies.Aways,
+                [("new-order", 135, "fdc6cc82")],
+                outcome =>
+                    AssertsStored(outcome)
+                    && (
+                        outcome[PlFamilies.SaveAt]
+                            is not ("built-before-out" or "accepted-before-back")
+                        || outcome[PlFamilies.Before] == "marked"
+                    )
+            ),
+            // 削除の印を付けて 1 つだけ保存した行の AcceptChanges が、店に無い行と下の行を Unchanged にする
+            .. Pending(
+                "R2MA4",
+                AnswersSlice,
+                PlFamilies.Aways,
+                [("root", 9, "ae2dcf39")],
+                outcome =>
+                    outcome[PlFamilies.SaveAt] == "row-saved-away"
+                    && outcome[PlFamilies.Out] == "row-remove-shown-released"
+                    && outcome[PlFamilies.Hand] == "accept-changes"
+                    && outcome.Has(PlSymptom.State),
+                "が Unchanged だが、店に無い"
+            ),
+            // 削除を保存した行の行の編集の中で MarkAdded すると、編集がそこで終わり、後の CancelEdit が何も戻さずに、次の保存が行を店へ戻す
+            .. Pending(
+                "mark-added-ends-row-edit-of-deleted-row",
+                AnswersSlice,
+                PlFamilies.Aways,
+                [("root", 7, "05ab861a")],
+                outcome =>
+                    outcome[PlFamilies.SaveAt] == "row-saved-away"
+                    && outcome[PlFamilies.Hand] == "edit-mark-added-cancel-back"
+                    && outcome.Has(PlSymptom.Remained)
+            ),
+        ];
+
+    /// <summary>族「移す前の側」の項目（新しい親を消しても、下へ移した保存済みの行が店に残る）</summary>
+    private static IEnumerable<Known> Origins() =>
+        Pending(
+            "R2MC6",
+            AnswersSlice,
+            PlFamilies.Origins,
+            [("same-customer", 40, "13365bca"), ("other-customer", 40, "2d4b012e")],
+            outcome => outcome.Has(PlSymptom.Remained)
+        );
+
+    /// <summary>行が店にあると言い切る手か（<c>Unchanged</c> か <c>Updated</c>）</summary>
+    private static bool AssertsStored(PlOutcome outcome) =>
+        outcome[PlFamilies.Hand]
+            is "mark-unchanged"
+                or "assign-unchanged"
+                or "assign-updated"
+                or "accept-changes";
 
     /// <summary>直す区切りのある項目を、範囲ごとに作る</summary>
     private static IEnumerable<Known> Pending(
         string finding,
+        string fixedIn,
         PlFamily family,
         IReadOnlyList<(string Level, int Count, string Digest)> scopes,
         Func<PlOutcome, bool> matches,
@@ -247,7 +355,7 @@ internal static class EditModelPlaceKnownFailures
             new KnownEntry(
                 finding,
                 KnownKind.Pending,
-                FixedIn,
+                fixedIn,
                 Reason: null,
                 PlRunner.ScopeOf(family, scope.Level),
                 KnownMatch.Predicate,
@@ -263,8 +371,4 @@ internal static class EditModelPlaceKnownFailures
     /// <param name="Count">当たる列の本数</param>
     /// <param name="Digest">当たる列と現れ方の集まりの要約値（<see cref="DigestOf"/>）</param>
     private sealed record Known(KnownEntry Entry, int Count, string Digest);
-
-    /// <summary>一覧ごと別の親へ渡す入口か</summary>
-    private static bool GivesWholeList(PlOutcome outcome) =>
-        outcome[PlFamilies.Entrance] is "list-give-first" or "list-take-first";
 }

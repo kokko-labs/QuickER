@@ -180,7 +180,7 @@ internal sealed record EmSnapshotRow(
 /// そのまま残る（開いていた行の編集は手放される）。Clear は画面を空にするだけで削除しない
 /// （外していた行の印も外す前へ戻る）。外している間の編集は、画面の上の編集と同じく値の変更として残り、戻した後（Clear で手放した後も）の
 /// 保存が書く（docs の Add し直しの段落）。BeginEdit…CancelEdit は間の編集を取り消し、間の取り外しは取り外しのまま残る。BeginEdit の後に
-/// 開いたまま残した行の編集は、CancelEdit が BeginEdit の時点の値と印へ戻す（コレクションから外すと行の編集は手放され、取り消せなくなる）。開いた行の編集が無いときの CancelEdit は何もしない。
+/// 開いたまま残した行の編集は、CancelEdit が BeginEdit の時点の値と印へ戻す（画面から外している間に始めた編集も同じで、外してあること自体は写しに入らない。コレクションから外すと行の編集は手放され、取り消せなくなる）。開いた行の編集が無いときの CancelEdit は何もしない。
 /// 単一の子の null は外すだけで削除しない。親を外すと子孫ごと削除の意図になる。根の削除の印は子孫ごと削除の意図になる。
 /// もう一方の親へ移す手（外部キーを直して移した先へ Add する）は行の付け替えで、移した先で外す前の印へ戻り、元の親の下には削除の意図を残さない。
 /// </para>
@@ -233,11 +233,6 @@ internal sealed class EmOracle
 
     /// <summary>最後の受け入れの直前に、対象の行の編集が開いていたか（受け入れの後の CancelEdit を当てる列を決める）</summary>
     private bool _editOpenBeforeAccept;
-
-    /// <summary>
-    /// 開いている行の編集を、対象を画面から外している間に始めたか（受け入れの後の CancelEdit は作らない形 cancel-edit-begun-while-set-aside）
-    /// </summary>
-    private bool _editBegunOffScreen;
 
     /// <summary>行の編集を開いた時点の対象の値（CancelEdit がこれへ戻す）</summary>
     private string _editValue = "";
@@ -305,7 +300,7 @@ internal sealed class EmOracle
         oracle.Restore(run.Restore);
         var moves = new List<EmMove>();
 
-        if (oracle._editOpenBeforeAccept && !oracle._editBegunOffScreen)
+        if (oracle._editOpenBeforeAccept)
         {
             moves.Add(EmMove.CancelEdit);
         }
@@ -465,7 +460,6 @@ internal sealed class EmOracle
                 if (!_editOpen)
                 {
                     _editOpen = true;
-                    _editBegunOffScreen = target.Place != EmPlace.OnScreen;
                     _editValue = target.Value;
                     _editMarked = target.Marked;
                 }

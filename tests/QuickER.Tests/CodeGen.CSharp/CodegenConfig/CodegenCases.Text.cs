@@ -2709,20 +2709,21 @@ internal static partial class CodegenCases
                         "EditModelBaseCore? OwnerModel { get; set; }",
                         modifiers: "internal"
                     ),
+                    Calls("EditModelCollection<T>", "OwnerModel", "PutBelow", count: 1),
                     CallArguments(
                         "EditModelCollection<T>",
-                        "OwnerModel",
+                        "PutBelow",
                         "PlaceBelow",
-                        ["this", "value"],
+                        ["this", "below"],
                         receiver: "item"
                     ),
                     Member(
                         "EditModelBaseCore",
                         "PlaceBelow",
-                        "void PlaceBelow(IList? home, EditModelBaseCore parent)",
+                        "void PlaceBelow(IList? home, ChildPlace below)",
                         modifiers: "internal"
                     ),
-                    CallArguments("EditModelBaseCore", "PlaceBelow", "SetParentModel", ["parent"]),
+                    CallArguments("EditModelBaseCore", "PlaceBelow", "SetBelow", ["below"]),
                     Member(
                         "EditModelCollection<T>",
                         "CollectErrors",

@@ -23,7 +23,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 
 - 保存の SQL（INSERT・UPDATE・DELETE とその WHERE）・版と競合・Save フック・一括挿入・トランザクションの失敗・届かない失敗の分類・重複の事前チェック・接続を指定した行の読み書き（`ILocalRowStore`）を直す：`src/QuickER.Runtime/CLAUDE.crud.md` → グラフ保存は `src/QuickER.Runtime/CLAUDE.graph-save.md`、識別子の引用は `src/QuickER.Runtime/CLAUDE.expressions.md`、除外した無制限バイナリ列は `src/QuickER.Runtime/CLAUDE.binary-columns.md`、書き込みから外す計算列・採番列は `src/QuickER.CodeGen.CSharp/CLAUDE.md`「DB が値を作る列の書き込み除外」
 - グラフ取得（Include）・グラフ保存・カスケード削除を直す：`src/QuickER.Runtime/CLAUDE.graph-save.md` → 保存の後の受け入れ（`AcceptSaved`）は `src/QuickER.Runtime/CLAUDE.accept-saved.md`、保存の SQL は `src/QuickER.Runtime/CLAUDE.crud.md`
-- EditModel・Mapper・行の編集・一意性の検証・参照チェックを直す：`src/QuickER.Runtime/CLAUDE.edit-model.md` → 値オブジェクトの入力は `src/QuickER.Runtime/CLAUDE.value-objects.md`、保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.accept-saved.md`、除外した無制限バイナリ列の扱いは `src/QuickER.Runtime/CLAUDE.binary-columns.md`
+- EditModel・Mapper・行の編集・一意性の検証・参照チェックを直す：`src/QuickER.Runtime/CLAUDE.edit-model.md` → 値オブジェクトの入力は `src/QuickER.Runtime/CLAUDE.value-objects.md`、行の状態（`RowState`・削除の印・外した行）は `src/QuickER.Runtime/CLAUDE.row-state.md`、保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.accept-saved.md`、除外した無制限バイナリ列の扱いは `src/QuickER.Runtime/CLAUDE.binary-columns.md`
 - 条件式・並び替えの SQL への翻訳を直す：`src/QuickER.Runtime/CLAUDE.expressions.md` → 文字列一致の翻訳の判定は `src/QuickER.Runtime/CLAUDE.extension-shims.md`、方言の側は `src/QuickER.Runtime.SqlServer/CLAUDE.md` と `src/QuickER.Runtime.Sqlite/CLAUDE.md`、EF Core 版は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`
 - 生 SQL の束縛・無制限バイナリ列・Stream アクセサ・ドライバが返した値の型変換を直す：`src/QuickER.Runtime/CLAUDE.binary-columns.md` → Save フックの blob の書き込みは `src/QuickER.Runtime/CLAUDE.graph-save.md`、保存の後の受け入れは `src/QuickER.Runtime/CLAUDE.accept-saved.md`
 - 値オブジェクトの生成・検証・型独自の入力を直す：`src/QuickER.Runtime/CLAUDE.value-objects.md` → 基底と生成側の分け方は `src/QuickER.Runtime/CLAUDE.extension-shims.md`、外から来た値の型変換は `src/QuickER.Runtime/CLAUDE.binary-columns.md`
@@ -50,8 +50,15 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 #### カスケード子と削除行
 - **削除追跡に載せるのは保存先に行がある行だけで、新しい行（`IsAdded`）と、足して削除の印を付けた行（`IsDiscardedNewRow`）は載せない**：足して印を付けた行を載せると、保存の受け入れがその行を Added にし、同じインスタンスを戻すと利用者が捨てた行を挿入する。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「カスケード子と削除行」
 
+#### 行の状態
+- **EditModel の `RowState` は 5 つの控え（店の行・消す印・変えた印・外してある印・店での親と違う印）から計算し、控えを書くのは `MoveTo` の 1 か所だけにする。一覧から外してある行では、状態を言い切る口（`MarkAdded`・`MarkUnchanged`・同じ代入）は何もせず、行の編集の取り消しと読み込みは外してある印を変えない**：状態を 1 つの値で上書きすると、消したはずの行が店に残るか、画面に戻した行を次の保存が黙って消す。→ `src/QuickER.Runtime/CLAUDE.row-state.md`「行の状態の控え（RowFacts）」
+- **上の行と一緒に店から消えた行は、上の行が戻るまで、どの一覧に見えていても Removed と読む**：Added にすると、明細だけを見せる一覧の保存が、消した行を店へ戻すか、親の無い行の挿入で失敗する。→ `src/QuickER.Runtime/CLAUDE.row-state.md`「上の行と一緒に消えた行」
+
+#### 店での親
+- **行は店の行がどの親の下にあるかを覚え、違う親の下に居れば Updated と読む。書くのは、親と一緒の読み込み・親の下で組み立てた保存の受け入れ・店のとおりだという言い切りだけ**：画面で移しただけで書くと、外部キーを直し忘れた移動が断られずに捨てられる。→ `src/QuickER.Runtime/CLAUDE.row-state.md`「店での親」
+
 #### 別の親への移動
-- **外した行を別の親の下へ入れたら、元の追跡を断りの検査の後に解いて移動として保存し（足してから外す順も同じ）、親の変わった行は Updated にする。親を持たない一覧へ入れただけでは追跡を解かない**：解かないと、画面に見えている行を次の保存が消し、Updated にしないと、外部キーを直し忘れた移動が何も知らされずに保存されない。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「別の親への移動」
+- **外した行を別の親の下へ入れたら、元の追跡を断りの検査の後に解いて移動として保存し（足してから外す順も同じ）、店での親と違う親の下に居る行は Updated と読む。親を持たない一覧へ入れただけでは追跡を解かない**：解かないと、画面に見えている行を次の保存が消し、Updated にしないと、外部キーを直し忘れた移動が何も知らされずに保存されない。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「別の親への移動」
 
 #### 保存済みの行の主キー
 - **保存済みの行の主キーの打ち直しは、保存用の組み立てと `Validate` が同じ判定（`IsEditedKey`）で書く前に断り、画面に出ていた文字列へ打ち直せば、変換せずに保存済みのキーそのものへ戻す**：主キーは WHERE に入り SET に入らないので、通すと別の行を黙って書き換えるか消す。変換に任せると、空白の詰まった固定長のキーに触れただけで保存を断り続ける。→ `src/QuickER.Runtime/CLAUDE.edit-model.md`「保存済みの行の主キー」

@@ -29,7 +29,7 @@ internal static partial class CodegenCases
             $"exec-edit-model-rings{(valueObjects ? "-vo" : "")}",
             null,
             "EditModel の輪：1 対 1 の自己参照の輪は木で止まるように読み、行を自分の下へ入れる代入は断る（足した子を通る形も）。"
-                + "輪の行の読み込みと保存の往復、2 本の外部キーで届いた同じ親の親の親の補いは、どの実装先でも同じ答えになる"
+                + "輪の行の読み込みと保存の往復、2 本の外部キーで届いた同じ親の親の親の補いと、同じ親の 2 つの一覧の間の移動は、どの実装先でも同じ答えになる"
                 + $"（値オブジェクト {valueObjects}）",
             new CodegenCase(
                 EditModelRing_Diagram,
@@ -45,7 +45,7 @@ internal static partial class CodegenCases
                 DialectNames.Sqlite,
                 DiagnosticExpectation.Contains(),
                 Compile: true,
-                ExtraSources: [EditModelRing_UsageSource()],
+                ExtraSources: [EditModelRing_UsageSource(), EditModelLink_UsageSource()],
                 // 足した子を使う手順は最後：足した子が 1 つでも登録されると、「どこにも入っていない行」の近道が使われなくなる
                 Exec:
                 [
@@ -54,6 +54,7 @@ internal static partial class CodegenCases
                     EditModelRing_Check("edit-model-ring-single-swap", "SingleSwap"),
                     EditModelRing_Check("edit-model-two-lists-of-one-parent", "TwoLists"),
                     EditModelRing_StoresAgree(),
+                    EditModelLink_Check(valueObjects),
                     EditModelRing_Check("edit-model-ring-extra-children", "ExtraChildren"),
                     EditModelRing_Check(
                         "edit-model-ring-extra-children-read-inside",

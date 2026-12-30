@@ -20,6 +20,9 @@ internal interface IEditModelOpWorld
     /// </summary>
     bool RefusesStaleAccept => true;
 
+    /// <summary>根と対象の実体（名前つき。答えの書き出し <see cref="EditModelAnswers"/> が読む）</summary>
+    IEnumerable<(string Name, object Item)> Subjects { get; }
+
     /// <summary>手を対象へ加える</summary>
     /// <param name="step">手と、判定役が決めた値</param>
     void Apply(EmStep step);
@@ -74,6 +77,9 @@ internal interface IEditModelOpWorld
 
     /// <summary>世界の全部の表（根の表を含む）を Repository の GetAll で読む（表 → キー → 値）</summary>
     Task<IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>> ReadStoreAsync();
+
+    /// <summary>世界の全部の行と、外部キーが指す親（どちらも <see cref="EditModelAnswerObserver.NameOfRow"/> の名前。根の表の行は null）</summary>
+    Task<IReadOnlyDictionary<string, string?>> ReadParentsAsync();
 
     /// <summary>根の HasGraphChanges</summary>
     bool HasGraphChanges();
@@ -205,6 +211,9 @@ internal static class EmCheck
     /// <see cref="InvalidOperationException"/> で断り、店に無い行と保存に入らない行なら断らない。元のキーへ戻せば組み立てられる
     /// </summary>
     public const string KeyEdit = "key-edit";
+
+    /// <summary>表明 14：受け入れの後、画面から届く全部の行が覚えている店の行と店での親が、本当の店と一致する（<see cref="EditModelStoredRowCheck"/>）</summary>
+    public const string StoredRow = "stored-row";
 }
 
 /// <summary>位置 F の保存で、世界の Before フックが投げる例外（保存の失敗を作る）</summary>
@@ -266,9 +275,23 @@ internal static class EditModelOpRunner
 {
     /// <summary>列を流す</summary>
     /// <param name="run">列</param>
+    /// <param name="answers">手ごとの答えの書き出し（書かなければ null）</param>
+    /// <param name="counts">覚えている店の行の突き合わせの数を足す先（要らなければ null）</param>
     /// <returns>最初の違反（無ければ null）</returns>
-    public static Task<EmViolation?> RunAsync(EmRun run) =>
-        RunInAsync(run, run.Group.CreateWorld(), stopAfterFirstAccept: false);
+    public static Task<EmViolation?> RunAsync(
+        EmRun run,
+        EditModelAnswers? answers = null,
+        EditModelStoredRowCounts? counts = null
+    )
+    {
+        var world = run.Group.CreateWorld();
+        return RunInAsync(
+            run,
+            answers?.Wrap(run, world) ?? world,
+            stopAfterFirstAccept: false,
+            counts
+        );
+    }
 
     /// <summary>列を世界で流す</summary>
     /// <param name="run">列</param>
@@ -278,10 +301,12 @@ internal static class EditModelOpRunner
     private static async Task<EmViolation?> RunInAsync(
         EmRun run,
         IEditModelOpWorld world,
-        bool stopAfterFirstAccept
+        bool stopAfterFirstAccept,
+        EditModelStoredRowCounts? counts = null
     )
     {
         var oracle = EmOracle.Start(run.Group.Layout);
+        var stored = new EditModelStoredRowCheck(counts ?? new());
         EmViolation? Fail(string check, int round, string detail) => new(run, check, round, detail);
 
         foreach (var move in run.Stage1)
@@ -490,6 +515,25 @@ internal static class EditModelOpRunner
 
         oracle.Accept(snapshot);
 
+        if (run.Accept == EmAccept.AcceptChanges)
+        {
+            stored.Assert(RowsOf(world).Select(EditModelAnswerObserver.NameOfRow));
+        }
+        else
+        {
+            stored.Accept(EditModelAnswerObserver.NamesIn(saved));
+
+            if (skipsDeletes)
+            {
+                stored.Skip(EditModelAnswerObserver.RemovedSinglesIn(saved));
+            }
+        }
+
+        if (await StoredRowProblemAsync(world, stored) is { } storedRow1)
+        {
+            return Fail(EmCheck.StoredRow, 1, storedRow1);
+        }
+
         if (await AcceptedProblemAsync(world, oracle, checkPending: true) is { } accepted1)
         {
             return Fail(accepted1.Check, 1, accepted1.Detail);
@@ -570,6 +614,12 @@ internal static class EditModelOpRunner
         }
 
         oracle.Accept(snapshot2);
+        stored.Accept(EditModelAnswerObserver.NamesIn(graph2));
+
+        if (await StoredRowProblemAsync(world, stored) is { } storedRow2)
+        {
+            return Fail(EmCheck.StoredRow, 2, storedRow2);
+        }
 
         if (await AcceptedProblemAsync(world, oracle, checkPending: true) is { } accepted2)
         {
@@ -580,6 +630,33 @@ internal static class EditModelOpRunner
         return KeyEditProblem(world, oracle) is { } keyEdit
             ? Fail(EmCheck.KeyEdit, 2, keyEdit)
             : null;
+    }
+
+    /// <summary>画面から届く全部の行</summary>
+    private static IReadOnlyList<object> RowsOf(IEditModelOpWorld world) =>
+        EditModelAnswerObserver.RowsFrom(world.Subjects.Select(subject => subject.Item));
+
+    /// <summary>表明 14 の最初の違反</summary>
+    private static async Task<string?> StoredRowProblemAsync(
+        IEditModelOpWorld world,
+        EditModelStoredRowCheck stored
+    )
+    {
+        var rows = RowsOf(world)
+            .Select(row =>
+                (Name: EditModelAnswerObserver.NameOfRow(row), EditModelStoredRow.Of(row))
+            )
+            .Select(row =>
+                (
+                    row.Name,
+                    row.Item2.IsStored,
+                    row.Item2.Parent is { } parent
+                        ? EditModelAnswerObserver.NameOfRow(parent)
+                        : null
+                )
+            );
+        var wrong = stored.Compare(rows, await world.ReadParentsAsync());
+        return wrong.Count == 0 ? null : string.Join(", ", wrong.Select(row => row.Detail));
     }
 
     /// <summary>段 1 の後の表明 13 を確かめる列か（段 1 が同じ列のうち 1 本だけ）</summary>

@@ -31,6 +31,10 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
     public static TheoryData<string> GroupIds { get; } =
         new(EditModelOpGroups.All.Select(group => group.Id));
 
+    /// <summary>群の範囲の名前（居場所の列の範囲と重ならない）</summary>
+    /// <param name="group">群</param>
+    internal static string ScopeOf(EmGroup group) => $"EditModelOps/{group.Id}";
+
     /// <summary>群の全部の列が判定役と一致し、網羅が宣言どおり</summary>
     [Theory(DisplayName = "EditModel の操作の列: 判定役と一致し、網羅が宣言どおり")]
     [MemberData(nameof(GroupIds))]
@@ -43,8 +47,10 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
         );
         var failures = new List<EngineFailure>();
         var report = new EngineReport(EngineIds.GeneratedRuntime);
+        using var answers = EditModelAnswers.Open(ScopeOf(group));
         var runs = 0;
         var afterRestoreRuns = 0;
+        var storedRows = new EditModelStoredRowCounts();
         var missingRequired = new HashSet<string>(group.RequiredRunIds, StringComparer.Ordinal);
 
         foreach (var run in EditModelOpSequence.Runs(group))
@@ -54,7 +60,7 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
             counter.Observe(run.Assignment);
             missingRequired.Remove(run.Id);
 
-            if (await EditModelOpRunner.RunAsync(run) is { } violation)
+            if (await EditModelOpRunner.RunAsync(run, answers, storedRows) is { } violation)
             {
                 var failure = violation.ToFailure();
                 failures.Add(failure);
@@ -72,6 +78,7 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
             )
         );
         CoverageGuard.AtLeast($"群 {group.Id} の列", runs, 100);
+        output.WriteLine($"  覚えている店の行: {storedRows}");
         Assert.True(
             missingRequired.Count == 0,
             $"群 {group.Id} の必ず作る列を生成器が作らなかった: {string.Join(", ", missingRequired.Order(StringComparer.Ordinal))}"
@@ -82,6 +89,9 @@ public sealed class EditModelOpSequenceTests(ITestOutputHelper output)
             ownsScope: scope => string.Equals(scope, group.Id, StringComparison.Ordinal)
         );
         known.AssertClean($"EditModel の操作の列（{group.Id}）", report);
+
+        var notCompared = EditModelNotComparedCounts.Mismatch(ScopeOf(group), storedRows);
+        Assert.True(notCompared is null, notCompared);
 
         var coverage = counter.Report();
         coverage.WriteSummary(output);

@@ -822,6 +822,9 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelPlaces", EditModelPlaces),
         ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelMoves", EditModelPlaces),
         ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelAccepts", EditModelPlaces),
+        ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelAways", EditModelPlaces),
+        ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelAwayTouches", EditModelPlaces),
+        ValuePoolSubject.NotReceiving("GeneratedRuntime/EditModelOrigins", EditModelPlaces),
         // ---- 値を受けない部分（QuickER.Tests の単体の表） ----
         ValuePoolSubject.NotReceiving(
             "table:ValueObjectScenarios",

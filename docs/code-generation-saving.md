@@ -250,11 +250,13 @@ Edits made while the row was out, and the children below it, stay as they are.
 
 - If the foreign key still holds the old parent's key, the graph save throws an `InvalidOperationException` that names the row and both values, and writes nothing.
   The save writes the foreign key column, so letting the mismatch through would leave the screen and the database with different parents.
-- In two kinds of move, a foreign key you forgot to change is not reported when the save has no other change, and nothing is saved.
-  - Setting a single cascade child to null on the old parent before assigning it to another parent.
-    Assign it to the new parent directly, without setting the old side to null.
-  - Moving a row that refers to one parent through two foreign keys between that parent's two collections.
-    Always change both foreign key columns when you move it.
+  The order of the steps does not matter.
+  It throws as well when you set the old side of a single cascade child to null first, and when you move a row that refers to one parent through two foreign keys between that parent's two collections.
+- For a row you loaded on its own instead of with its parent, or edited and saved on its own, a foreign key you forgot to change can go unreported.
+  The edit model does not know which parent the row was under.
+  When the save has no other change, nothing is saved and no exception is thrown, so always change the foreign key.
+- A row you move back to its original parent returns to `Unchanged` when you did not change its foreign key and it has no other change.
+  If you changed the foreign key, the row stays `Updated` even after you set the old value back.
 - A save with the row still in both collections is refused before anything is written.
   Remove it from the old collection, and it is saved as a move.
 - Adding the row to a collection that has no parent, such as a list of removed rows on screen, leaves the deletion pending (see [Another collection that shows the same rows](#another-collection-that-shows-the-same-rows)).
@@ -281,6 +283,8 @@ It saves the rows that collection shows and deletes the rows you removed from it
 - A row that one save deleted stays in the other collection as `Removed`.
   Saving the other collection does not put it back into the database, and accepting that save takes the row out of that collection too.
   This is the same whether you accept the save with `mapper.AcceptSaved`, `AcceptChanges()`, or `AcceptRemoved()`.
+- The rows below a deleted row are gone from the database too, so they become `Removed` in any other collection, such as a list of order lines only.
+  Calling `MarkAdded()` on the row above turns them back to `Added`.
 - To save the row again, add it back to a collection and then call `MarkAdded()`.
   If you do not, **the save leaves the row out without throwing an exception**.
   `MarkAdded()` inserts it together with the rows below it.

@@ -20,6 +20,9 @@ internal enum PlOp
     /// <summary>新しい行を作る（どの一覧にも入れない）</summary>
     NewRow,
 
+    /// <summary>新しい行を、主キーを空のまま作る（どの一覧にも入れない）</summary>
+    NewRowWithoutKey,
+
     /// <summary>一覧へ <c>Add</c> で足す</summary>
     Add,
 
@@ -71,11 +74,29 @@ internal enum PlOp
     /// <summary>行に <c>MarkUnchanged</c> を付ける（保存していない削除の印を外す）</summary>
     MarkUnchanged,
 
+    /// <summary>行の <c>RowState</c> へ <c>Added</c> を代入する</summary>
+    AssignAdded,
+
+    /// <summary>行の <c>RowState</c> へ <c>Unchanged</c> を代入する</summary>
+    AssignUnchanged,
+
+    /// <summary>行の <c>RowState</c> へ <c>Updated</c> を代入する</summary>
+    AssignUpdated,
+
+    /// <summary>行の <c>BeginEdit</c> を呼ぶ</summary>
+    BeginEdit,
+
+    /// <summary>行の <c>CancelEdit</c> を呼ぶ</summary>
+    CancelEdit,
+
     /// <summary>行の外部キーを別の親へ直す</summary>
     SetForeignKey,
 
     /// <summary>行の値を編集する</summary>
     Edit,
+
+    /// <summary>行の主キーを、どの行も使っていないキーへ打ち替える</summary>
+    EditKey,
 
     /// <summary>保存用に組み立てて保存する</summary>
     Save,
@@ -85,6 +106,9 @@ internal enum PlOp
 
     /// <summary>根でなく、見せる一覧を保存用に組み立てて保存する</summary>
     SaveList,
+
+    /// <summary>行 1 つだけを保存用に組み立てて保存する</summary>
+    SaveRow,
 
     /// <summary>見せる一覧の保存を <c>AcceptSaved</c> で受け入れる</summary>
     AcceptList,
@@ -97,6 +121,12 @@ internal enum PlOp
 
     /// <summary>根の下の行自身の <c>AcceptChanges()</c> で受け入れる</summary>
     AcceptRowChanges,
+
+    /// <summary>根の下の行自身の <c>AcceptChanges(false)</c> で受け入れる</summary>
+    AcceptRowChangesOnly,
+
+    /// <summary>行 1 つだけを、その行の Entity と一緒に <c>AcceptSaved</c> へ渡して受け入れる</summary>
+    AcceptSavedRow,
 }
 
 /// <summary>1 手と、その相手</summary>
@@ -238,13 +268,15 @@ internal static class PlSeeds
 /// <param name="Root">保存する根（<see cref="PlIds.Roots"/>＝根の一覧・行の Id＝その行だけ）</param>
 /// <param name="Target">対象の行（戻した行の下が戻ったかを見る基点）</param>
 /// <param name="Steps">手</param>
+/// <param name="NotAsserted">流すが店と突き合わせない理由の、作らない形の宣言の Id（突き合わせるなら null）</param>
 internal sealed record PlRun(
     PlFamily Family,
     IReadOnlyDictionary<string, string> Assignment,
     PlWorldKind World,
     string Root,
     string Target,
-    IReadOnlyList<PlStep> Steps
+    IReadOnlyList<PlStep> Steps,
+    string? NotAsserted = null
 )
 {
     /// <summary>報告に出す列の Id（因子の水準を並べたもの）</summary>
@@ -253,6 +285,10 @@ internal sealed record PlRun(
 
     /// <summary>対象を戻す手（戻した行の下の行が戻るかを見る列か）</summary>
     public bool RestoresTarget =>
-        Steps.Any(step => step.Op == PlOp.MarkAdded && step.Row == Target)
+        (
+            Family != PlFamilies.Aways
+            && Family != PlFamilies.AwayTouches
+            && Steps.Any(step => step.Op == PlOp.MarkAdded && step.Row == Target)
+        )
         || Assignment.GetValueOrDefault(PlFamilies.Restore) == "undo";
 }

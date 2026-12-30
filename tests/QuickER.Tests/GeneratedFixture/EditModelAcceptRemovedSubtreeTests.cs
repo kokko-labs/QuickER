@@ -6,15 +6,14 @@ using Xunit;
 namespace QuickER.Tests.GeneratedQueryFixture;
 
 /// <summary>
-/// 保存確定（AcceptChanges / AcceptRemoved）で解放された削除行の「部分木ごと Added」を、
+/// 保存確定（AcceptChanges / AcceptRemoved）で解放された削除行を戻すと、部分木ごと Added になることを、
 /// 3 段（customers → orders → order_lines）のコミット済みフィクスチャ
 /// （<c>QueryFixture.g.cs</c>）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
-/// 固定する規則: 退避要素の受理は行本体だけでなくカスケード子孫も Added にし、子コレクションの削除追跡も
-/// 解放する（<c>MarkSubtreeAdded</c>）。行本体だけ Added にすると、同じインスタンスを戻して保存したとき
-/// 親だけが INSERT され、Unchanged のままの子孫が黙って保存から抜け落ちる（グラフ保存は Unchanged の行を
-/// 書かない＝無音の部分書き込み）。
+/// 固定する規則: 退避要素の受理は行本体を Added にし、カスケード子孫は行本体が戻るまで Removed と読む。戻せば
+/// 子孫も Added になる。子コレクションの削除追跡も解放する（<c>MarkSubtreeAdded</c>）。子孫が Added へ戻らないと、
+/// 同じインスタンスを戻して保存したとき親だけが INSERT され、子孫が黙って保存から抜け落ちる。
 /// </remarks>
 public sealed class EditModelAcceptRemovedSubtreeTests
 {
@@ -66,11 +65,16 @@ public sealed class EditModelAcceptRemovedSubtreeTests
         order.RowState.Should().Be(RowState.Added, "行の実体は消えたので戻すなら挿入");
         line.RowState.Should()
             .Be(
-                RowState.Added,
-                "カスケード削除は子孫も消した＝子孫も挿入でなければ親だけが保存され黙って欠落する"
+                RowState.Removed,
+                "カスケード削除が一緒に消した行は、上の行が戻るまで Removed と読む"
             );
 
         model.Orders.Add(order);
+        line.RowState.Should()
+            .Be(
+                RowState.Added,
+                "上の行を戻しても挿入にならなければ、親だけが保存され黙って欠落する"
+            );
         var graph = new CustomerMapper().CreateEntity(model, includeRemoved: true);
 
         var reAdded = graph.Orders.Should().ContainSingle().Subject;

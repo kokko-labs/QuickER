@@ -363,7 +363,7 @@ internal static partial class EditModelScenarioRows
                 ),
                 MovedAfterBuildRow(
                     "single-moved-after-build-of-update-updates",
-                    "更新を組み立てた単一の子を別の根へ移すと、移した先の受け入れでは決着せず、元の根の受け入れの後の編集だけが移した先の保存に残る",
+                    "更新を組み立てた単一の子を別の根へ移すと、移した先の受け入れでは決着せず、元の根の受け入れの後も、店での親と違う行として Updated のまま、移した先の保存が書く",
                     delete: false
                 ),
             ]
@@ -448,7 +448,9 @@ internal static partial class EditModelScenarioRows
                 }
                 else
                 {
-                    profile.RowState.Should().Be(RowState.Unchanged);
+                    profile
+                        .RowState.Should()
+                        .Be(RowState.Updated, "店ではまだ元の根の下に在り、今の根と違う");
                 }
 
                 profile.BindingCustomerId = "2";

@@ -38,6 +38,42 @@ internal sealed class PlSingleChildWorld : PlWorld
     }
 
     /// <inheritdoc/>
+    public override object? SavedGraph => _saved;
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> SavedRows()
+    {
+        var rows = new List<string>();
+        Walk(_saved);
+        return rows;
+
+        void Walk(object? entity)
+        {
+            switch (entity)
+            {
+                case System.Collections.IEnumerable entities:
+                    foreach (var item in entities)
+                    {
+                        Walk(item);
+                    }
+
+                    return;
+                case CustomerEntity customer:
+                    rows.Add(PlIds.Customer(customer.CustomerId));
+                    Walk(customer.Orders);
+                    Walk(customer.CustomerProfile);
+                    return;
+                case OrderEntity order:
+                    rows.Add(PlIds.Order(order.OrderId));
+                    return;
+                case CustomerProfileEntity profile:
+                    rows.Add(PlIds.Profile(profile.ProfileId));
+                    return;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
     public override bool HasChanges() =>
         Root == PlIds.Roots ? _customers.HasChanges : Model(Root).HasGraphChanges();
 
@@ -370,6 +406,9 @@ internal sealed class PlList<T>(
     public EditModelCollection<T> Inner => list;
 
     /// <inheritdoc/>
+    public object Source => list;
+
+    /// <inheritdoc/>
     public IReadOnlyList<string> Rows => [.. list.Select(idOf)];
 
     /// <inheritdoc/>
@@ -421,6 +460,9 @@ internal sealed class PlRow(
     public EditModelBaseCore Model => model;
 
     /// <inheritdoc/>
+    public object Source => model;
+
+    /// <inheritdoc/>
     public string State => model.RowState.ToString();
 
     /// <inheritdoc/>
@@ -434,6 +476,15 @@ internal sealed class PlRow(
 
     /// <inheritdoc/>
     public void MarkUnchanged() => model.MarkUnchanged();
+
+    /// <inheritdoc/>
+    public void AssignState(string state) => model.RowState = Enum.Parse<RowState>(state);
+
+    /// <inheritdoc/>
+    public void BeginEdit() => model.BeginEdit();
+
+    /// <inheritdoc/>
+    public void CancelEdit() => model.CancelEdit();
 
     /// <inheritdoc/>
     public void AcceptChanges(bool includeChildren) => model.AcceptChanges(includeChildren);

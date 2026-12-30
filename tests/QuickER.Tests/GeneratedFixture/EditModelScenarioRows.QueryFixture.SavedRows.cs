@@ -44,6 +44,7 @@ internal static partial class EditModelScenarioRows
                 .. RebuiltListRows(),
                 .. ListPlaceRows(),
                 .. SavedElsewhereRows(),
+                .. LostRows(),
                 .. StoredKeyRows(),
             ]
         );
@@ -984,7 +985,7 @@ internal static partial class EditModelScenarioRows
             ),
             ReplaceListRow(
                 "list-replaced-after-build-of-deletion-settles",
-                "根の削除を組み立てた後に子の一覧を差し替えても、店から消えた行はどれも新しい行になる",
+                "根の削除を組み立てた後に子の一覧を差し替えても、根と一緒に店から消えた行は、一覧に居る間は Removed になり、一覧の外へ出た行は新しい行になる",
                 deleteRoot: true
             ),
             ReplaceListRow(
@@ -1200,7 +1201,7 @@ internal static partial class EditModelScenarioRows
                 desk.Mapper.AcceptSaved(root, entity);
 
                 var expected = deleteRoot ? RowState.Added : RowState.Unchanged;
-                kept.RowState.Should().Be(expected);
+                kept.RowState.Should().Be(deleteRoot && !undo ? RowState.Removed : expected);
                 gone.RowState.Should().Be(expected);
             }
         );

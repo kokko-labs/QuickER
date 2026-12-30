@@ -39,6 +39,9 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
+    public IEnumerable<(string Name, object Item)> Subjects => [("根", _root), ("対象", _target)];
+
+    /// <inheritdoc/>
     public void Apply(EmStep step) =>
         EditModelOpCollection.Apply(
             _root.GadgetNotes,
@@ -146,6 +149,27 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
                 note => note.Note.Value
             ),
         };
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, string?>> ReadParentsAsync()
+    {
+        var parents = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var gadget in await new InMemoryGadgetRepository(_store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(gadget)] = null;
+        }
+
+        foreach (var note in await new InMemoryGadgetNoteRepository(_store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(note)] = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Gadget{note.GadgetId.Value}"
+            );
+        }
+
+        return parents;
     }
 
     /// <inheritdoc/>

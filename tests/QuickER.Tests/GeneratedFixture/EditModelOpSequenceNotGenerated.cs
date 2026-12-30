@@ -134,15 +134,6 @@ internal static class EditModelOpSequenceNotGenerated
                         + "は持たない。どちらも決まった形の行が受け持つ",
                     "`table:EditModelScenarios`（行 `undo-delete-root-abandons` / `undo-delete-child-abandons` / `undo-delete-set-aside-abandons` / `undo-delete-descendant-abandons` / `accept-saved-input-same-value-hook-rewrites` / `accept-saved-input-derived-value` / `accept-saved-input-same-value-keeps-spelling`）"
                 ),
-                NotGenerated.Pending(
-                    "cancel-edit-begun-while-set-aside",
-                    "対象を画面から外している間に行の編集を始め、戻すか移した後の、受け入れの後の CancelEdit",
-                    "後の区切り（外している間の行の編集の写しの扱いを決める区切り）",
-                    "行の編集の写しは外した行の状態（Removed）を持ち、行を戻しても移しても写しは変わらないので、その後の CancelEdit が行を Removed へ"
-                        + "戻す。戻した形でも移した形でも、次の保存は断らずに行を黙って消す。外している間に始めた編集の CancelEdit が何へ戻すべきかを"
-                        + " docs が決めていないので、判定役が期待を言えない",
-                    NotGenerated.Unguarded
-                ),
                 NotGenerated
                     .Accepted(
                         "accept-changes-on-deleted-root",

@@ -24,7 +24,8 @@ internal static partial class CodegenCases
             null,
             "EditModel の値が変わったかの判定：複合キーのどの列の打ち直しも（大文字小文字・時差だけの違いも）断り、内容が同じバイナリは"
                 + "断らない。読み込んだときに画面に出ていた文字列へ打ち直せば（前後に空白を持つキーも）元のキーに戻る。"
-                + "時差だけを変えた DateTimeOffset の編集は保存する行になり、受け入れの間に打っても残る"
+                + "時差だけを変えた DateTimeOffset の編集は保存する行になり、受け入れの間に打っても残る。"
+                + "一覧から外した行への読み込みは、全部のキーの列が同じ店の行だけを受け、比べるために別の EditModel を作らない"
                 + $"（値オブジェクト {valueObjects}）",
             new CodegenCase(
                 EditModelStoredValue_Diagram,
@@ -44,6 +45,7 @@ internal static partial class CodegenCases
                     EditModelStoredValue_Check("edit-model-stored-key-edited", "KeyEdited"),
                     EditModelStoredValue_Check("edit-model-stored-key-restored", "KeyRestored"),
                     EditModelStoredValue_Check("edit-model-offset-only-edit", "OffsetOnlyEdit"),
+                    EditModelStoredValue_Check("edit-model-load-while-out", "LoadedWhileOut"),
                 ]
             )
         )
@@ -62,6 +64,8 @@ internal static partial class CodegenCases
         MapperDisplay_Column(stamps, "slot", "time(7)", key: true);
         MapperDisplay_Column(stamps, "held_on", "date", key: true);
         MapperDisplay_Column(stamps, "rate", "decimal(10,4)", key: true);
+        // 基底の bool のプロパティを、型の違うキーの列が隠す名前
+        MapperDisplay_Column(stamps, "has_changes", "int", key: true);
         MapperDisplay_Column(stamps, "noted_at", "datetimeoffset(7)", nullable: true);
         MapperDisplay_Column(stamps, "price", "decimal(10,2)", nullable: true);
         MapperDisplay_Column(stamps, "memo", "nvarchar(20)", nullable: true);
@@ -100,6 +104,12 @@ internal static partial class CodegenCases
                         /// <summary>Keeps the leading and trailing whitespace of the input (off: the default trimming).</summary>
                         internal bool KeepsSpaces { get; set; }
 
+                        /// <summary>The number of edit models created so far.</summary>
+                        internal static int Created { get; private set; }
+
+                        /// <summary>Counts the edit model.</summary>
+                        public StampEditModel() => Created++;
+
                         /// <inheritdoc />
                         protected override void CustomizeInputNormalization(string propertyName, string rawValue, ref string normalizedValue)
                         {
@@ -129,6 +139,7 @@ internal static partial class CodegenCases
                             input.BindingSlot = "10:00:00.1234567";
                             input.BindingHeldOn = "2026-12-24";
                             input.BindingRate = "1.2500";
+                            input.BindingHasChanges = "7";
                             input.BindingNotedAt = Nine;
                             input.BindingPrice = "1.5";
                             input.BindingMemo = "note  ";
@@ -399,6 +410,93 @@ internal static partial class CodegenCases
                             mapper.AcceptSaved(hooked, written);
                             Same(problems, "保存フックの時差だけの値", hooked.RowState, RowState.Unchanged);
                             Same(problems, "保存フックの時差だけの値の実体", IsUtc(mapper.CreateEntity(hooked, includeRemoved: true)), true);
+
+                            return problems;
+                        }
+
+                        public static List<string> LoadedWhileOut()
+                        {
+                            var problems = new List<string>();
+                            var mapper = new StampMapper();
+
+                            StampEntity Row(Action<StampEditModel> change, RowState state)
+                            {
+                                var input = mapper.CreateEditModel(mapper.CreateEntity(Loaded(), includeRemoved: false));
+                                input.MarkAdded();
+                                input.BindingMemo = "read";
+                                change(input);
+                                var row = mapper.CreateEntity(input, includeRemoved: false);
+                                row.RowState = state;
+                                return row;
+                            }
+
+                            foreach (var (what, change, state, sameRow) in new (string, Action<StampEditModel>, RowState, bool)[]
+                            {
+                                ("同じ行", _ => { }, RowState.Unchanged, true),
+                                ("同じ行（キーでない列が違う）", row => row.BindingPrice = "9", RowState.Unchanged, true),
+                                ("バイナリが違う", row => row.BindingCode = "AQIDBQ==", RowState.Unchanged, false),
+                                ("日時が違う", row => row.BindingStartedAt = "2026-12-25 10:00:00 +09:00", RowState.Unchanged, false),
+                                ("時差だけ違う", row => row.BindingStartedAt = Utc, RowState.Unchanged, false),
+                                ("文字列が違う", row => row.BindingRegion = "west", RowState.Unchanged, false),
+                                ("時刻が違う", row => row.BindingSlot = "10:00:00.1234568", RowState.Unchanged, false),
+                                ("小数が違う", row => row.BindingRate = "1.2501", RowState.Unchanged, false),
+                                ("基底のメンバーを隠す列が違う", row => row.BindingHasChanges = "8", RowState.Unchanged, false),
+                                ("新しい行（キーは同じ）", _ => { }, RowState.Added, false),
+                            })
+                            {
+                                var entity = Row(change, state);
+
+                                foreach (var isOut in new[] { true, false })
+                                {
+                                    var model = Loaded();
+                                    var list = new EditModelCollection<StampEditModel> { model };
+
+                                    if (isOut)
+                                    {
+                                        list.Remove(model);
+                                        Same(problems, $"{what}: 外した行が待つ数", list.RemovedItems.Count, 1);
+                                    }
+
+                                    var built = mapper.CreateEntity(model, includeRemoved: true);
+                                    model.BeginEdit();
+                                    model.BindingPrice = "7";
+                                    var where = $"{what}・{(isOut ? "外した行" : "一覧の行")}";
+                                    var created = StampEditModel.Created;
+                                    var before = (model.BindingMemo, model.BindingRegion, model.RowState);
+                                    var refused = false;
+
+                                    try
+                                    {
+                                        mapper.ApplyToEditModel(entity, model);
+                                    }
+                                    catch (InvalidOperationException)
+                                    {
+                                        refused = true;
+                                    }
+
+                                    Same(problems, $"{where}: 作った EditModel の数", StampEditModel.Created - created, 0);
+                                    Same(problems, $"{where}: 断り", refused, isOut && !sameRow);
+                                    Same(problems, $"{where}: 読んだ値", model.BindingMemo, refused ? before.BindingMemo : "read");
+                                    Same(problems, $"{where}: 状態", model.RowState, isOut ? RowState.Removed : state);
+                                    Same(problems, $"{where}: 行の編集の途中か", model.IsEditing, refused);
+
+                                    if (refused)
+                                    {
+                                        Same(problems, $"{where}: 断った後の行", (model.BindingMemo, model.BindingRegion, model.RowState), before);
+
+                                        // まだ保存していない削除では、行自身の受け入れも何も変えない
+                                        model.AcceptChanges();
+                                        Same(problems, $"{where}: 済んでいない削除の受け入れの後", (model.IsEditing, model.BindingPrice, model.RowState), (true, "7", RowState.Removed));
+
+                                        // 断る前に組み立てた削除の記録も、取り消せる行の編集も残っている
+                                        model.CancelEdit();
+                                        Same(problems, $"{where}: 断った後に取り消した編集", model.BindingPrice, "1.5");
+                                        built.IsKeptBySave = false;
+                                        model.AcceptChanges();
+                                        Same(problems, $"{where}: 断った後に受け入れた、済んだ削除", model.RowState, RowState.Added);
+                                    }
+                                }
+                            }
 
                             return problems;
                         }

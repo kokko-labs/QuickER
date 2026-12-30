@@ -182,6 +182,15 @@ internal static class BranchAxisLedgerEntries
     /// <summary>照らす先の生成の表：EditModel の居場所の列の族「受け入れの入口」（QuickER.Tests の台帳の部分の名前）</summary>
     public const string EditModelAcceptsTable = "GeneratedRuntime/EditModelAccepts";
 
+    /// <summary>照らす先の生成の表：EditModel の居場所の列の族「外している間の手」（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelAwaysTable = "GeneratedRuntime/EditModelAways";
+
+    /// <summary>照らす先の生成の表：EditModel の居場所の列の族「外した行と下の行への手」（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelAwayTouchesTable = "GeneratedRuntime/EditModelAwayTouches";
+
+    /// <summary>照らす先の生成の表：EditModel の居場所の列の族「移す前の側」（QuickER.Tests の台帳の部分の名前）</summary>
+    public const string EditModelOriginsTable = "GeneratedRuntime/EditModelOrigins";
+
     /// <summary>照らす先の決まった形の行の表：EditModel のシナリオの表（QuickER.Tests の札の対象の表の名前）</summary>
     public const string EditModelScenarioRows = "EditModelScenarios";
 
@@ -231,6 +240,9 @@ internal static class BranchAxisLedgerEntries
         EditModelPlacesTable,
         EditModelMovesTable,
         EditModelAcceptsTable,
+        EditModelAwaysTable,
+        EditModelAwayTouchesTable,
+        EditModelOriginsTable,
         EditModelScenarioRows,
         MergeOwnershipTable,
         ToolNameFormsTable,
@@ -250,6 +262,12 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>修正の区切り：2 巡目のレビューの EditModel の指摘（居場所の列の既知の失敗の Pending と同じ区切り）</summary>
     public const string Round2FixesSlice = "修正の区切り「round2-fixes」";
+
+    /// <summary>修正の区切り：行の持ち方の差し替えと、一覧の出入りの答え（居場所の列の既知の失敗の Pending と同じ区切り）</summary>
+    public const string RowStateAxesSlice = "修正の区切り「row-state-axes」";
+
+    /// <summary>修正の区切り：店の行と食い違う行の状態の答え（居場所の列の既知の失敗の Pending と同じ区切り）</summary>
+    public const string RowStateAnswersSlice = "修正の区切り「row-state-answers」";
 
     /// <summary>後の修正の区切り：途中で断られた同期で消えたまま残る制約の直し（LG1〜LG8）</summary>
     public const string Round2SecondFixesSlice = "修正の区切り「round2-second-fixes」";
@@ -8303,7 +8321,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelAnswerOnly(
                 "editmodel-accept-changed-after-save",
-                "7 回目の効果測定の 7SV7・7RM3 の受け入れで見つけた形：EditModel の受け入れは、保存が何をしたかを Entity の状態だけで決め、保存が書いた行に After フックか応答を待つ間のコードが印を付け直すと、飛ばした行か消した行として受け入れた。次の保存は行を挿入し直すか、古い版で偽の競合になった。反対に、保存が消した行の Entity の印を外すと、残った行として受け入れ、画面へ戻した行が知らせなしに失われた。保存が残したか消したかの印（EntityBaseCore.IsKeptBySave）を確定の 1 か所で付け、残したか・消したか・飛ばした削除かの 3 つの判定が読む（腕：Entity の状態 4 つ × 画面の編集・削除の印・外して戻す、消した行・飛ばした行・歩かない行・変更の無い根、2 回の保存、消した行の印を外す・もう 1 度保存する、組み立て直し。EditModelSaveRuntimeTestsBase の表 TouchedAfterSave・SavedTwice・HookMarks・MarkedAgain・KeptShapes・UndoneDeletions・SavesAfterDeletion・SkippedDeletions・TakenOffRows・WaysToSendDeletedRowAgain が流す。判定を 1 か所に寄せるために残し、今の道では答えを変えない腕が 4 つある：残したかの判定が変更の無い行の「消した」の印を除く腕（受け入れは消したかの判定を先に見て抜ける。先に見ない単一の子の捨てた新しい行でも、どちらに読んでも削除の印のまま残り、次の保存は書かない）、画面の行の飛ばした削除・追跡中の行の受け入れ・追跡中の飛ばした削除が、消したかを印でなく Entity の状態で決める腕（飛ばしたかの判定が消した行を先に除き、受け入れから漏れた追跡中の行は最後の SettleMovedRows が同じ形に決着させ、同じ行の 2 度目の受け入れは記録が無いので何もしない）。リモートの応答はどの行を書いたかを運ばないので、消した行を送り直してサーバーの Before が印を外した形だけは、直結と答えが違う）",
+                "7 回目の効果測定の 7SV7・7RM3 の受け入れで見つけた形：EditModel の受け入れは、保存が何をしたかを Entity の状態だけで決め、保存が書いた行に After フックか応答を待つ間のコードが印を付け直すと、飛ばした行か消した行として受け入れた。次の保存は行を挿入し直すか、古い版で偽の競合になった。反対に、保存が消した行の Entity の印を外すと、残った行として受け入れ、画面へ戻した行が知らせなしに失われた。保存が残したか消したかの印（EntityBaseCore.IsKeptBySave）を確定の 1 か所で付け、残したか・消したか・飛ばした削除かの 3 つの判定が読む（腕：Entity の状態 4 つ × 画面の編集・削除の印・外して戻す、消した行・飛ばした行・歩かない行・変更の無い根、2 回の保存、消した行の印を外す・もう 1 度保存する、組み立て直し。EditModelSaveRuntimeTestsBase の表 TouchedAfterSave・SavedTwice・HookMarks・MarkedAgain・KeptShapes・UndoneDeletions・SavesAfterDeletion・SkippedDeletions・TakenOffRows・WaysToSendDeletedRowAgain・RowsSavedAlone が流す。判定を 1 か所に寄せるために残し、今の道では答えを変えない腕が 4 つある：残したかの判定が変更の無い行の「消した」の印を除く腕（受け入れは消したかの判定を先に見て抜ける。先に見ない単一の子の捨てた新しい行でも、どちらに読んでも削除の印のまま残り、次の保存は書かない）、画面の行の飛ばした削除・追跡中の行の受け入れ・追跡中の飛ばした削除が、消したかを印でなく Entity の状態で決める腕（飛ばしたかの判定が消した行を先に除き、受け入れから漏れた追跡中の行は最後の SettleMovedRows が同じ形に決着させ、同じ行の 2 度目の受け入れは記録が無いので何もしない）。リモートの応答はどの行を書いたかを運ばないので、消した行を送り直してサーバーの Before が印を外した形だけは、直結と答えが違う）",
                 AxisAnswer.Cross(
                     "operation-sequence",
                     In("edit", "accept-saved", "remove", "rebuild"),
@@ -8688,7 +8706,9 @@ internal static class BranchAxisLedgerEntries
                     Level(
                         "new",
                         "新しい",
-                        LevelTarget.Generated(EditModelMovesTable, "Destination", "new")
+                        LevelTarget.Generated(EditModelMovesTable, "Destination", "new"),
+                        LevelTarget.Generated(EditModelOriginsTable, "FreshKey", "typed"),
+                        LevelTarget.Generated(EditModelOriginsTable, "FreshKey", "empty")
                     ),
                     Level(
                         "deleted",
@@ -8708,7 +8728,9 @@ internal static class BranchAxisLedgerEntries
                         "single-row",
                         "1 行",
                         LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-add"),
-                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-set-item")
+                        LevelTarget.Generated(EditModelMovesTable, "Entrance", "remove-set-item"),
+                        LevelTarget.Generated(EditModelAwaysTable, "Out", "remove"),
+                        LevelTarget.Generated(EditModelAwaysTable, "Out", "row-remove-shown")
                     ),
                     Level(
                         "range",
@@ -8873,6 +8895,7 @@ internal static class BranchAxisLedgerEntries
             answer =>
                 EditModelLevels(
                     axis,
+                    Round2FixesSlice,
                     answer.Arm,
                     axis switch
                     {
@@ -8887,9 +8910,15 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>EditModel の軸の答え（入れない水準は、流した行を名指しできない Pending）</summary>
     /// <param name="axis">軸の Id</param>
+    /// <param name="slice">入れない水準を埋める区切り</param>
     /// <param name="arm">項目の腕</param>
     /// <param name="included">入れる水準</param>
-    private static AxisAnswer EditModelLevels(string axis, string arm, params string[] included) =>
+    private static AxisAnswer EditModelLevels(
+        string axis,
+        string slice,
+        string arm,
+        params string[] included
+    ) =>
         AxisAnswer.Cross(
             axis,
             In(included),
@@ -8902,7 +8931,7 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             level.Id,
                             LevelReason.Pending(
-                                Round2FixesSlice,
+                                slice,
                                 $"{arm}を、水準「{level.Name}」で通す行も列も無い。コードを読んだだけなので、関係しないとは言い切らない"
                             )
                         )
@@ -8950,6 +8979,7 @@ internal static class BranchAxisLedgerEntries
         [
             EditModelPlaceItem(
                 "r2mc2",
+                Round2FixesSlice,
                 "2 巡目のレビュー R2MC2（中・修正済み）：親の下の保存済みの行を、見せるだけの親の無い一覧へ足し、その一覧から外すと、親の下に残っているのに次の保存が行を消す（腕：InsertItem と、一覧を受けるコンストラクタの持ち主の付け替え・RemoveItem・SetItem・範囲の削除の TrackRemoval）",
                 "見せる一覧から外した行の削除の予定",
                 ["load", "accept-saved", "remove"],
@@ -8960,6 +8990,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc3",
+                Round2FixesSlice,
                 "2 巡目のレビュー R2MC3（中・修正済み）：親へ渡す前に見せるだけの一覧へ入れた行は、見せる一覧が持ち主のまま残り、渡した後に親の一覧から外しても削除の予定にならず、行が DB に残る（腕：TrackRemoval の先頭の持ち主の判定・OwnerModel の setter が渡した一覧の持ち主を直さない枝）",
                 "親へ渡す前に見せた行の、親の一覧からの取り外し",
                 ["load", "accept-saved", "remove"],
@@ -8970,6 +9001,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc4",
+                Round2FixesSlice,
                 "2 巡目のレビュー R2MC4（中・修正済み）：同じ行を見せる一覧と親の一覧の両方から外すと 2 つの一覧が削除の予定を持ち、見せる一覧の片づけ（Clear・足し直し）が行の状態だけを戻して、親の一覧の予定が Removed でないまま残る。行は DB に残り、変更なしと答える（腕：ClearItems の戻し・CancelRemovalOf の親の無い枝）",
                 "2 つの一覧が削除の予定を持つ行の片づけ",
                 ["load", "accept-saved", "remove"],
@@ -8980,6 +9012,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc6",
+                RowStateAnswersSlice,
                 "2 巡目のレビュー R2MC6（中・未修正）：保存済みの行を保存していない新しい親の下へ移し、その親を外すか削除の印を付けて保存すると、行が元の外部キーのまま DB に残り、画面からは消える（腕：TrackRemoval の新しい行の早抜け・SettleDeparted の新しい行の枝）",
                 "新しい親と一緒に消える、移した保存済みの行",
                 ["accept-saved", "remove"],
@@ -8990,6 +9023,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2ma4",
+                RowStateAnswersSlice,
                 "2 巡目のレビュー R2MA4（中・未修正）：根に削除の印を付けて保存し、AcceptChanges で受け入れてから MarkAdded で戻すと、根だけが DB に戻り、下の行は Unchanged のまま DB に無い（腕：AcceptChanges の削除を保存した根の枝・MarkSubtreeAdded の各リンク）",
                 "AcceptChanges で受け入れた、削除した根の下の行",
                 ["edit", "accept-saved", "remove"],
@@ -9000,7 +9034,8 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc8",
-                "2 巡目のレビュー R2MC8（低・未修正）：子の無い根の削除を保存して受け入れた後に、保存済みの行をその下へ移して MarkAdded すると、移した行まで新しい行になり、次の保存が主キーの重複で失敗する（腕：MarkSubtreeAdded が組み立てたときに居た行かを見る判定）",
+                RowStateAxesSlice,
+                "2 巡目のレビュー R2MC8（低・修正済み）：子の無い根の削除を保存して受け入れた後に、保存済みの行をその下へ移して MarkAdded すると、移した行まで新しい行になり、次の保存が主キーの重複で失敗していた。MarkAdded は、保存した削除が一緒に消した下の行だけを新しい行へ戻す（腕：BringBackRowsBelow の、上の行と一緒に消えた行だけを戻す判定）",
                 "削除した根の下へ後から移した行の MarkAdded",
                 ["accept-saved", "remove"],
                 ["within-build", "across-restore"],
@@ -9010,7 +9045,8 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc10",
-                "2 巡目のレビュー R2MC10（低・未修正）：元の側を先に空にして（Clear してから足す・元の一覧や単一の子を先に差し替える）別の親へ移し、外部キーを直し忘れると、保存が断らずに成功し、移動が黙って書かれない（腕：SetParentModel の更新の印・StaysElsewhere）",
+                RowStateAxesSlice,
+                "2 巡目のレビュー R2MC10（低・修正済み）：元の側を先に空にして（Clear してから足す・元の一覧や単一の子を先に差し替える）別の親へ移し、外部キーを直し忘れると、保存が断らずに成功し、移動が黙って書かれなかった。行が覚えている店での親と違う親の下に居れば Updated と読む（腕：IsAwayFromStored の、店での親が分からない枝・同じ場所の枝・違う場所の枝）",
                 "元を先に空ける移動の、外部キーの直し忘れの断り",
                 ["accept-saved", "remove"],
                 ["within-build", "across-build"],
@@ -9020,7 +9056,8 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2mc13",
-                "2 巡目のレビュー R2MC13（低・未修正）：保存と受け入れの間に、残る親の一覧を削除した親へ一覧ごと渡すと、受け入れが DB にある行を新しい行にし、親を戻した次の保存が主キーの重複で失敗する（腕：SettleMovedRows）",
+                RowStateAxesSlice,
+                "2 巡目のレビュー R2MC13（低・修正済み）：保存と受け入れの間に、残る親の一覧を削除した親へ一覧ごと渡すと、受け入れが DB にある行を新しい行にし、親を戻した次の保存が主キーの重複で失敗していた。その保存で組み立てたときに付いていた子だけを、消えた行にする（腕：AttachedChild の、組み立てたときの子と今の子が違う枝）",
                 "保存と受け入れの間に、削除した親へ渡した行の決着",
                 ["accept-saved", "remove"],
                 ["within-build", "across-build", "across-restore"],
@@ -9030,7 +9067,8 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "r2ma2",
-                "2 巡目のレビュー R2MA2（低・未修正）：保存と受け入れの間に別の親へ移して外部キーを直し忘れると、受け入れが更新の印を消し、次の保存が何も書かずに成功する（腕：受け入れが移動の更新の印を落とす枝）",
+                RowStateAxesSlice,
+                "2 巡目のレビュー R2MA2（低・修正済み）：保存と受け入れの間に別の親へ移して外部キーを直し忘れると、受け入れが更新の印を消し、次の保存が何も書かずに成功していた。受け入れは組み立てたときの親を店での親として覚え、今の親と違えば Updated のままにする（腕：SettleKept の、覚える親を選ぶ 3 つの枝）",
                 "保存と受け入れの間の移動の更新の印",
                 ["accept-saved", "remove"],
                 ["within-build", "across-build"],
@@ -9039,7 +9077,162 @@ internal static class BranchAxisLedgerEntries
                 ["single-row", "range", "whole-list", "single-child", "accept"]
             ),
             EditModelPlaceItem(
+                "editmodel-state-while-set-aside",
+                RowStateAxesSlice,
+                "行の持ち方の調べ（中・修正済み）：外してある行へ MarkAdded・MarkUnchanged か同じ意味の RowState への代入をすると、行の状態だけが変わって、一覧の削除の予定が残る。保存が行を消さずに書くか、主キーの重複で断られ、戻した行は変更なしと答える（腕：RowFacts.Asserted の外してある行の枝・RowState の setter が、保存が消した行だけを新しい行へ戻す枝）",
+                "一覧が消すのを待つ行への、状態を言い切る手",
+                ["load", "edit", "accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-edit-copy-while-set-aside",
+                RowStateAxesSlice,
+                "行の持ち方の調べ（中・修正済み）：外してある間に行の編集を始め、戻してから取り消すと、行が Removed へ戻って次の保存が黙って消す。削除の印を付けた行の編集を始め、MarkAdded してから取り消すと、Removed に見えるのに保存に出ない（腕：KeepRowForCancel・PutBackRowBeforeEdit が、外してある印だけを今のままにする枝）",
+                "行の編集の取り消しが戻す行の状態",
+                ["load", "edit", "accept-saved", "remove", "cancel-edit"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-own-deletion-accepted-by-row",
+                RowStateAxesSlice,
+                "行の持ち方の差し替えの調べ（中・修正済み）：外した行を 1 つだけ保存して消し、その行の AcceptChanges を呼んでも、一覧が消すのを待ったまま残り、一覧の次の保存が EF Core で「削除する行が無い」と断られる（腕：AcceptChanges の、保存が消した外してある行の枝と、ほかの一覧が見せているかで新しい行か捨てた行にする 2 つの枝）。版の無い表をリモートで保存する形は流した行が無く、未確認",
+                "1 つだけ保存して消した行の、行の側の受け入れ",
+                ["load", "accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-own-acceptance-while-set-aside",
+                RowStateAxesSlice,
+                "行の持ち方の差し替えのレビュー（中・修正済み）：外してある行自身の AcceptChanges が、削除の予定だけを守り、保存した値の控え・記録した Entity・行の編集・下の行は受け入れていた。打ち替えたキーが保存した値になって、次の保存が下の行だけを消すか、先に外した下の行の予定が消えて、親なしで店に残った。済ませていない削除では、何も受け入れずに返る（腕：AcceptChanges の、外してある行の枝の早い return）",
+                "一覧が消すのを待つ行の、行の側の受け入れ",
+                ["load", "edit", "accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-load-other-row-while-set-aside",
+                RowStateAxesSlice,
+                "行の持ち方の差し替えのレビュー（中・修正済み）：外してある行へ別の行の Entity を読み込むと、一覧が消すのを待つ行のキーがすり替わり、次の保存が読み込んだ行を下の行ごと消して、外した行が店に残った。その行が指す店の行の Entity だけを受け、ほかは何も変える前に断る（腕：RefuseOtherRow の、新しい行・店の行の有無・キーの列ごとの比べ。キーの型ごとの行は codegen の exec-edit-model-stored-values）。DB が空白で詰める char のキーは、短い値で保存した後に読み直した同じ行の Entity も断る（SQL Server の char(10) で 1 回測った。削除は残り、次の保存で消える。可変長と、長さちょうどの値では断らない）。PostgreSQL と Oracle の固定長の文字列・精度の低い日時のキーは流した行が無く、未確認",
+                "一覧が消すのを待つ行への、別の行の読み込み",
+                ["load", "edit", "accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-accept-saved-other-row-unbuilt",
+                RowStateAnswersSlice,
+                "行の持ち方の差し替えの調べ（中・未修正）：保存のために組み立てていない行へ、別の行の Entity で行のマッパーの AcceptSaved を呼ぶと、断られずに、保存した値と画面の値が別の行に替わる。外してある行なら、次の保存がその別の行を消す（腕：AcceptSaved が、記録した Entity の無い行を、渡した Entity の行として受ける枝）",
+                "組み立てていない行の、別の行での受け入れ",
+                ["load", "accept-saved", "remove"],
+                ["within-build"],
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-below-set-aside-accepted",
+                RowStateAnswersSlice,
+                "行の持ち方の差し替えの調べ（中・未修正）：外してある親の下の一覧か行で AcceptChanges を呼ぶと、先に外した下の行の予定が消え、親の削除を保存した後に、その行が親なしで店に残る（腕：下の一覧と行の AcceptChanges が、上の行が外してあるかを見ない枝）",
+                "外してある行の下の、一覧と行の受け入れ",
+                ["load", "accept-saved", "remove"],
+                ["within-build"],
+                ["one"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-deleted-row-accepted-alone-while-shown",
+                RowStateAxesSlice,
+                "行の持ち方の差し替えの調べ（中・修正済み）：外した行をほかの一覧も見せているとき、その行を 1 つだけ保存して消し、行のマッパーの AcceptSaved で受け入れると、行が新しい行になり、見せている一覧の次の保存が消した行を店へ戻していた。一覧の側の受け入れと同じ口で決着し、見せている一覧があれば捨てた行にする（腕：SettleDeleted の、外してある行の枝の、ほかに持つものの有無と、新しい行へ戻した後かの判定）",
+                "ほかの一覧も見せている行の、1 つだけの保存の受け入れ",
+                ["load", "accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-mark-added-ends-row-edit",
+                RowStateAnswersSlice,
+                "行の持ち方の差し替えの調べ（低・未修正）：1 つだけ保存して消した行の行の編集を始め、その中で MarkAdded すると、編集がそこで終わる。後の CancelEdit は何も戻さず、取り消したつもりの行を次の保存が店へ戻す（腕：RowState の setter の、保存が消した行を新しい行へ戻す枝の AbandonRowEdit）",
+                "保存が消した行の、行の編集の中の MarkAdded",
+                ["load", "accept-saved", "remove", "cancel-edit"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["not-moved", "stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-new-row-below-discarded-shown-elsewhere",
+                RowStateAnswersSlice,
+                "行の持ち方の差し替えの調べ（低・未修正）：まだ保存していない行を捨てたとき、その下の新しい行を親の無い一覧にも見せていると、その一覧の保存が、親の無い新しい行を挿入する（腕：Added の行が、上の行が捨てる行かを見ない枝）",
+                "捨てた新しい行の下の、ほかの一覧に残る新しい行",
+                ["accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-moved-row-out-of-discarded-parent",
+                RowStateAnswersSlice,
+                "行の持ち方の差し替えの調べ（中・未修正）：保存済みの行を、保存していない新しい親の下へ移してからそこで外し、その親を捨てると、行は店に残るのに新しい行になる。その行を見せているほかの一覧の保存が、主キーの重複で断られる（腕：SettleDeparted の、保存していない行を捨てる枝が呼ぶ ReleaseSetAsideRows）",
+                "捨てた新しい親の下で外した、移した保存済みの行",
+                ["accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["new"],
+                ["single-row", "range", "whole-list", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-rows-back-from-list-given-to-deleted-parent",
+                RowStateAnswersSlice,
+                "行の持ち方の差し替えの調べ（中・未修正）：保存の後・受け入れの前に、削除を保存した親へ、残る親の一覧をまるごと渡し、行を残る親の新しい一覧へ戻してから受け入れると、店に在る行が新しい行になり、次の保存が主キーの重複で断られる（腕：MarkSubtreeAdded が、置き換わった一覧の組み立ての記録まで片づける枝）",
+                "削除した親へ渡した一覧から、元の親へ戻した行の決着",
+                ["accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view"],
+                ["deleted", "new"],
+                ["whole-list", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-deleted-with-parent-shown-elsewhere",
+                RowStateAxesSlice,
+                "行の持ち方の調べ（中・修正済み）：親の削除と一緒に消えた行を、親の無い一覧にも見せていると、その一覧の保存が、消えた行を店へ戻すか、断られていた。上の行が戻るまで Removed と読む（腕：BecomeLost・BringBackRowsBelow・SettlePutBack の、親が戻ったか、ほかの一覧だけが見せているかの枝）",
+                "親の削除と一緒に消えた、ほかの一覧に残る行",
+                ["accept-saved", "remove"],
+                ["within-build"],
+                ["one", "parent-and-view"],
+                ["not-moved"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
+                "editmodel-move-between-links",
+                RowStateAxesSlice,
+                "行の持ち方の調べ（低・修正済み）：同じ親を指す 2 本の外部キーの一覧の間で行を移し、外部キーを直し忘れると、保存が断らずに成功し、移動が黙って書かれなかった。店での親を、親と子の口の名前の組で比べる（腕：ChildPlace.IsSameAs の、子の口の名前の枝。行は codegen の exec-edit-model-rings の、移す向き・手の順・元へ戻すか・外部キーを直すか・受け入れの時期・相手の一覧の全積）",
+                "同じ親の 2 つの一覧の間の移動",
+                ["accept-saved", "remove"],
+                ["within-build", "across-build"],
+                ["one", "parent-and-view"],
+                ["stored"],
+                ["single-row", "accept"]
+            ),
+            EditModelPlaceItem(
                 "editmodel-rebuilt-list",
+                Round2FixesSlice,
                 "行の持ち主の決まりを直す前の調べ（中・修正済み）：同じ行で一覧を作り直すと、外した時点では、見せるだけの一覧から外した形（r2mc2）と見分けられない。前の一覧を片づけていなくても、作り直した一覧から外した行は、その一覧を保存すると消えなければならない。直す前は、子の一覧を作り直し、前の一覧を Clear してから親へ渡すと、その後に外した行が削除の予定にならず、エラーなしに DB へ残った（腕：TrackRemoval の IsHeldElsewhere・ClearItems の LetGo・一覧を受けるコンストラクタの持ち主の付け替え・OwnerModel の setter が持ち主を付けない枝。行は em-saved-rows の rebuilt-* と new-row-*）",
                 "作り直した一覧から外した行の削除の予定",
                 ["load", "edit", "accept-saved", "remove"],
@@ -9050,6 +9243,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelPlaceItem(
                 "editmodel-deletion-saved-elsewhere",
+                Round2FixesSlice,
                 "行の持ち主の決まりを直した後の調べ（中・修正済み）：同じ行を持つ 2 つの一覧の片方が、外した行の削除を保存すると、もう片方では新しい行になり、もう片方の保存が消したばかりの行を下の行ごと DB へ戻していた（読んでいないバイナリ列は NULL になる）。もう片方では捨てる行にし、MarkAdded を付けるまで保存に入れない（腕：AcceptSaved が追跡していた削除を決着させる SettleTracked の、まだ持つものがある枝・持つものが無い枝・挿入の印がある枝と、同じ決着を通る一覧の AcceptChanges・AcceptRemoved。行は em-saved-rows の deletion-* と grandchild-deletion-* と new-row-remembered-in-view-*、em-saved-single-rows の single-deletion-*）",
                 "片方の一覧の保存が消した、もう片方の一覧に残る行",
                 ["edit", "accept-saved", "remove"],
@@ -9062,6 +9256,7 @@ internal static class BranchAxisLedgerEntries
 
     /// <summary>行の居場所の指摘の項目（領域の 5 つの軸へ、入れる水準だけを書く）</summary>
     /// <param name="id">項目の Id</param>
+    /// <param name="slice">入れない水準を埋める区切り</param>
     /// <param name="finding">指摘</param>
     /// <param name="arm">項目の腕</param>
     /// <param name="operations">操作の並びの入れる水準</param>
@@ -9071,6 +9266,7 @@ internal static class BranchAxisLedgerEntries
     /// <param name="entrances">入口の入れる水準</param>
     private static BranchAxisItem EditModelPlaceItem(
         string id,
+        string slice,
         string finding,
         string arm,
         string[] operations,
@@ -9082,11 +9278,11 @@ internal static class BranchAxisLedgerEntries
         EditModelAnswerOnly(
             id,
             finding,
-            EditModelLevels("operation-sequence", arm, operations),
-            EditModelLevels("crossing", arm, crossings),
-            EditModelLevels("holding-lists", arm, lists),
-            EditModelLevels("destination-parent", arm, parents),
-            EditModelLevels("place-entrance", arm, entrances)
+            EditModelLevels("operation-sequence", slice, arm, operations),
+            EditModelLevels("crossing", slice, arm, crossings),
+            EditModelLevels("holding-lists", slice, arm, lists),
+            EditModelLevels("destination-parent", slice, arm, parents),
+            EditModelLevels("place-entrance", slice, arm, entrances)
         );
 
     /// <summary>6 回目の効果測定の API の指摘の EditModel の項目（修正の区切り F-a1「EditModel・保存・インメモリ」）</summary>

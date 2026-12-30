@@ -263,6 +263,7 @@ internal static partial class CodegenCases
                 .. BaseMemberResultFieldRows(),
                 .. EditModelRingRows(),
                 .. EditModelStoredValueRows(),
+                .. EditModelSyncLocalSaveRows(),
                 .. SampleKeyRows(),
                 .. WriteStatementRows(),
                 .. TableSchemaRows(),

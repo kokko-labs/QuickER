@@ -447,10 +447,10 @@ public abstract class EditModelSaveRuntimeTestsBase
         TakeOffAndPutBack,
     }
 
-    /// <summary>保存の後に触る形：新しい行か保存済みの行か × 根か子か × Entity の触り方 × 画面の側の触り方（コレクションから外すのは子だけ）</summary>
-    public static TheoryData<bool, bool, RowTouch, ScreenEdit> TouchedAfterSave()
+    /// <summary>保存の後に触る形：新しい行か保存済みの行か × 根か子か × Entity の触り方 × 画面の側の触り方（コレクションから外すのは子だけ）× 次の保存の前に、ほかの手がその行を消すか（更新になる子だけ）</summary>
+    public static TheoryData<bool, bool, RowTouch, ScreenEdit, bool> TouchedAfterSave()
     {
-        var rows = new TheoryData<bool, bool, RowTouch, ScreenEdit>();
+        var rows = new TheoryData<bool, bool, RowTouch, ScreenEdit, bool>();
 
         foreach (var newRow in new[] { true, false })
         {
@@ -465,7 +465,12 @@ public abstract class EditModelSaveRuntimeTestsBase
                             || screen is not (ScreenEdit.TakeOff or ScreenEdit.TakeOffAndPutBack)
                         )
                         {
-                            rows.Add(newRow, asChild, touch, screen);
+                            rows.Add(newRow, asChild, touch, screen, false);
+                        }
+
+                        if (asChild && AcceptedState(touch, screen) == RowState.Updated)
+                        {
+                            rows.Add(newRow, asChild, touch, screen, true);
                         }
                     }
                 }
@@ -483,16 +488,26 @@ public abstract class EditModelSaveRuntimeTestsBase
         bool newRow,
         bool asChild,
         RowTouch touch,
-        ScreenEdit screen
-    ) => SaveTouchAcceptAndSaveAgainAsync(newRow, asChild, touch, screen, whileSaving: false);
+        ScreenEdit screen,
+        bool deletedByOthers
+    ) =>
+        SaveTouchAcceptAndSaveAgainAsync(
+            newRow,
+            asChild,
+            touch,
+            screen,
+            whileSaving: false,
+            deletedByOthers
+        );
 
     /// <summary>受け入れた後の行の状態（Entity の状態 × 画面の側の触り方。どちらの側でも消す印が勝ち、画面の値の編集は残る）</summary>
     private static RowState AcceptedState(RowTouch touch, ScreenEdit screen) =>
         (touch, screen) switch
         {
             (_, ScreenEdit.MarkRemoved or ScreenEdit.TakeOff) => RowState.Removed,
-            // 外した行を戻すのは消す印の取り消しで、Entity の側の変更だけが残る
-            (RowTouch.MarkRemoved, ScreenEdit.TakeOffAndPutBack) => RowState.Updated,
+            // 外した行を戻すのは消す印の取り消しで、Entity の側の変更だけが残る。行は保存先にあるので、挿入の印も更新として残る
+            (RowTouch.MarkRemoved or RowTouch.MarkAdded, ScreenEdit.TakeOffAndPutBack) =>
+                RowState.Updated,
             (RowTouch.MarkRemoved, _) => RowState.Removed,
             (RowTouch.MarkAdded, _) => RowState.Added,
             (RowTouch.None, not ScreenEdit.EditColumn) => RowState.Unchanged,
@@ -508,12 +523,14 @@ public abstract class EditModelSaveRuntimeTestsBase
     /// <param name="touch">Entity の触り方</param>
     /// <param name="screen">画面の側の触り方</param>
     /// <param name="whileSaving">保存の間（After フックの中）に触るか（偽は保存の後）</param>
+    /// <param name="deletedByOthers">次の保存の前に、ほかの手がその行を保存先から消すか</param>
     protected async Task SaveTouchAcceptAndSaveAgainAsync(
         bool newRow,
         bool asChild,
         RowTouch touch,
         ScreenEdit screen,
-        bool whileSaving
+        bool whileSaving,
+        bool deletedByOthers = false
     )
     {
         await ResetAsync();
@@ -609,6 +626,18 @@ public abstract class EditModelSaveRuntimeTestsBase
         }
 
         var again = Mapper.CreateEntity(root, includeRemoved: true);
+
+        if (deletedByOthers)
+        {
+            // 更新のつもりの行が無くなっていれば、挿入し直さずに断る
+            await DeleteRowAsync(id, asChild);
+            AssertMissingRow(
+                await Record.ExceptionAsync(() => Gadgets.SaveAsync(again, cancellationToken: Ct))
+            );
+            (await ReadRowAsync(id, asChild)).Should().BeNull("断った保存は何も書かない");
+            return;
+        }
+
         (await Gadgets.SaveAsync(again, cancellationToken: Ct))
             .Count.Should()
             .Be(state == RowState.Unchanged ? 0 : 1, "触った 1 行だけを書く");
@@ -1163,6 +1192,125 @@ public abstract class EditModelSaveRuntimeTestsBase
         var entity = Mapper.CreateEntity(root, includeRemoved: true);
         (await Gadgets.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(expected);
         Mapper.AcceptSaved(root, entity);
+    }
+
+    /// <summary>コレクションから外したメモを 1 つだけ保存して消した後、根を保存する前に行へ呼ぶ口</summary>
+    public enum RowSettled
+    {
+        /// <summary>何も呼ばない</summary>
+        None,
+
+        /// <summary>行自身の <c>AcceptChanges()</c></summary>
+        AcceptChanges,
+
+        /// <summary>行だけのマッパーの <c>AcceptSaved</c></summary>
+        AcceptSaved,
+
+        /// <summary>行自身の <c>MarkUnchanged()</c></summary>
+        MarkUnchanged,
+
+        /// <summary>行自身の <c>MarkAdded()</c></summary>
+        MarkAdded,
+    }
+
+    /// <summary>行の受け入れ方 × 外したメモの画面での扱い（受け入れない口は、外したままの形だけ）</summary>
+    /// <remarks>
+    /// 受け入れずに画面へ戻した行は、店に無いまま変更なしになる。その答えは単体の列（<c>table:EditModelPlace</c> の
+    /// <c>EditModelAways</c>）が既知の失敗として固定しているので、ここでは流さない。
+    /// </remarks>
+    public static TheoryData<RowSettled, TakenOffRow> RowsSavedAlone()
+    {
+        var rows = new TheoryData<RowSettled, TakenOffRow>();
+
+        foreach (var settled in Enum.GetValues<RowSettled>())
+        {
+            foreach (var screen in Enum.GetValues<TakenOffRow>())
+            {
+                if (
+                    screen == TakenOffRow.Left
+                    || settled is RowSettled.AcceptChanges or RowSettled.AcceptSaved
+                )
+                {
+                    rows.Add(settled, screen);
+                }
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>
+    /// 外したメモを 1 つだけ保存して消してから、行の側で受け入れる形。受け入れた行の削除はもう済んでいるので、根の次の保存は
+    /// 消しに行かず、画面へ戻せば挿入する。受け入れない口では削除の予定が残り、無い行の削除を断る実装先だけが断る
+    /// </summary>
+    [Theory(
+        DisplayName = "EditModel の保存: 外したメモを 1 つだけ保存して消し、行の側で受け入れると、根の次の保存は消しに行かず、戻せば挿入する"
+    )]
+    [MemberData(nameof(RowsSavedAlone))]
+    public async Task RemovedRowSavedAlone_IsSettledByItsOwnAcceptance(
+        RowSettled settled,
+        TakenOffRow screen
+    )
+    {
+        await ResetAsync();
+        var root = Mapper.CreateEditModel((await GetWithNotesAsync(1))!);
+        var other = Mapper.CreateEditModel((await GetWithNotesAsync(2))!);
+        var note = root.GadgetNotes.Single(item => item.NoteId!.Value == 10);
+        root.GadgetNotes.Remove(note);
+        var noteMapper = new GadgetNoteMapper();
+        var noteEntity = noteMapper.CreateEntity(note, includeRemoved: true);
+        (await Notes.SaveAsync(noteEntity, cancellationToken: Ct)).Count.Should().Be(1);
+        (await NoteExistsAsync(10)).Should().BeFalse();
+
+        switch (settled)
+        {
+            case RowSettled.AcceptChanges:
+                note.AcceptChanges();
+                break;
+            case RowSettled.AcceptSaved:
+                noteMapper.AcceptSaved(note, noteEntity);
+                break;
+            case RowSettled.MarkUnchanged:
+                note.MarkUnchanged();
+                break;
+            case RowSettled.MarkAdded:
+                note.MarkAdded();
+                break;
+        }
+
+        var accepted = settled is RowSettled.AcceptChanges or RowSettled.AcceptSaved;
+        note.RowState.Should().Be(accepted ? RowState.Added : RowState.Removed);
+        root.GadgetNotes.RemovedItems.Should().HaveCount(accepted ? 0 : 1);
+
+        MoveOnScreen(note, screen, root, other);
+
+        if (!accepted)
+        {
+            var failure = await Record.ExceptionAsync(() =>
+                Gadgets.SaveAsync(
+                    Mapper.CreateEntity(root, includeRemoved: true),
+                    cancellationToken: Ct
+                )
+            );
+
+            if (RefusesMissingDeletion)
+            {
+                AssertMissingRow(failure);
+            }
+            else
+            {
+                failure.Should().BeNull();
+            }
+
+            (await NoteExistsAsync(10)).Should().BeFalse();
+            return;
+        }
+
+        await SaveAndAcceptAsync(root, expected: screen == TakenOffRow.PutBack ? 1 : 0);
+        await SaveAndAcceptAsync(other, expected: screen == TakenOffRow.Moved ? 1 : 0);
+        (await NoteExistsAsync(10)).Should().Be(screen != TakenOffRow.Left);
+        root.HasGraphChanges().Should().BeFalse();
+        other.HasGraphChanges().Should().BeFalse();
     }
 
     /// <summary>1 回目の保存が消したメモを、同じ Entity の 2 回目の保存がどう扱うか</summary>
