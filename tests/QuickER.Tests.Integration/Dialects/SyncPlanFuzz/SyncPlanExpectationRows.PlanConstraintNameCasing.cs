@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 計画の段と実 DB の段の期待の行（大文字小文字だけが違う制約名を足す同期）。同じ名前とみなす方言（SQL Server・MySQL）は名前の範囲で重なる
-/// 追加を外して名指しし、別の名前とみなす方言（PostgreSQL・Oracle）は計画に残して DB が受け、取り込み直した差分が無くなる
+/// 追加を必ず断られると名指しし、別の名前とみなす方言（PostgreSQL・Oracle）は計画に残して DB が受け、取り込み直した差分が無くなる
 /// </summary>
 /// <remarks>
 /// 比べ方の宣言は <see cref="ConstraintNameCasing"/>。どの行も DB の制約を図に残したまま、別の綴りの制約だけを足す（既定の選び方）。
@@ -55,7 +55,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, _) => s.Unique("cs_b", "UQ_CS", "w"),
                 [DialectNames.SqlServer],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(cs_b): UQ_CS (cs_a.uq_cs)"
+                "NameHeld UQ_CS (cs_a.uq_cs)"
             ),
             ConstraintNameCasingRow(
                 "unique-like-unique-of-same-table",
@@ -68,7 +68,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, _) => s.Unique("cs_a", "UQ_CS", "w"),
                 [DialectNames.SqlServer, DialectNames.MySql],
                 "AddUniqueConstraint *",
-                "SelectedItemRequiresUnselectedItem(cs_a): UQ_CS (cs_a.uq_cs)"
+                "NameHeld UQ_CS (cs_a.uq_cs)"
             ),
             ConstraintNameCasingRow(
                 "fk-like-fk-of-other-table",
@@ -83,7 +83,7 @@ internal static partial class SyncPlanExpectationRows
                 (s, _) => s.Fk("cs_p", "cs_b", "FK_CS", ("id", "pid")),
                 [DialectNames.SqlServer, DialectNames.MySql],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(cs_b): FK_CS (cs_a.fk_cs)"
+                "NameHeld FK_CS (cs_a.fk_cs)"
             ),
             ConstraintNameCasingRow(
                 "fk-like-unique-of-same-table",
@@ -95,9 +95,10 @@ internal static partial class SyncPlanExpectationRows
                     s.Unique("cs_a", "uq_cs", "u");
                 },
                 (s, _) => s.Fk("cs_p", "cs_a", "UQ_CS", ("id", "pid")),
-                [DialectNames.SqlServer, DialectNames.MySql],
+                [DialectNames.SqlServer],
                 "AddForeignKey *",
-                "SelectedItemRequiresUnselectedItem(cs_a): UQ_CS (cs_a.uq_cs)"
+                "NameHeld UQ_CS (cs_a.uq_cs)",
+                mySqlShares: "ForeignKeySharesUniqueConstraintName(cs_a): UQ_CS (uq_cs)"
             ),
             ConstraintNameCasingRow(
                 "new-table-unique-like-unique",
@@ -114,7 +115,7 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.SqlServer],
                 "AddTable *",
-                "SelectedItemRequiresUnselectedItem(cs_n): UQ_CS (cs_a.uq_cs)"
+                "NameHeld UQ_CS (cs_a.uq_cs)"
             ),
             ConstraintNameCasingRow(
                 "two-default-primary-keys",
@@ -127,7 +128,8 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.SqlServer],
                 "AddTable CS_x*",
-                "ConstraintNameCollision(CS_x): PK_CS_x (cs x)"
+                "NameHeld PK_CS_x (cs x.PK_cs_x)",
+                heldInDatabase: false
             ),
             // DB が大文字小文字だけ違う 2 つの制約を持つとき、差分は綴りまで一致する相手と組む（DB の並びと図の並びを逆にする）
             Row(
@@ -436,20 +438,27 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="live">DB の形（列の型を受け取る）</param>
     /// <param name="add">DB の形へ足す分（列の型を受け取る）</param>
     /// <param name="colliding">大文字小文字だけの違いを同じ名前とみなし、名前の範囲でも重なる方言</param>
-    /// <param name="excludedItem">重なる方言で外す項目</param>
-    /// <param name="warning">重なる方言の名指し</param>
+    /// <param name="refusedItem">重なる方言で DB が断る項目</param>
+    /// <param name="refused">重なる方言の断られる理由（<see cref="ExpectRefused"/>）</param>
+    /// <param name="heldInDatabase">相手が DB にあるか（図の中の 2 つの追加どうしなら偽）</param>
+    /// <param name="mySqlShares">
+    /// MySQL が、断られることがあると知らせる警告（同じ表の外部キーと一意制約の重なりのほかは <c>null</c>。DB は外部キーの列の索引を同じ名前で
+    /// 作ろうとして断る）
+    /// </param>
     private static ScenarioRow<SyncPlanExpectationInput> ConstraintNameCasingRow(
         string shape,
         string description,
         Action<ExpectationSchema, string> live,
         Action<ExpectationSchema, string> add,
         string[] colliding,
-        string excludedItem,
-        string warning
+        string refusedItem,
+        string refused,
+        bool heldInDatabase = true,
+        string? mySqlShares = null
     ) =>
         Row(
                 $"plan-constraint-name-casing-{shape}",
-                $"制約名の大文字小文字: {description}。同じ名前とみなす方言だけが外して名指しし、ほかの方言は足して差分が無くなる",
+                $"制約名の大文字小文字: {description}。同じ名前とみなす方言だけが必ず断られると名指しし、ほかの方言は足して差分が無くなる",
                 AllDialects
             )
             .LiveWith(w => live(w.Live, X.IntType(w.Capability)))
@@ -458,6 +467,7 @@ internal static partial class SyncPlanExpectationRows
                 live(w.Target, X.IntType(w.Capability));
                 add(w.Target, X.IntType(w.Capability));
             })
+            .Select(X.SelectHeldAdditions)
             .Expect(e =>
             {
                 foreach (var dialect in AllDialects)
@@ -468,39 +478,34 @@ internal static partial class SyncPlanExpectationRows
                         {
                             if (colliding.Contains(dialect))
                             {
-                                x.Excluded.Exact(excludedItem).Warnings.Single(warning);
+                                ExpectRefused(x, refusedItem, refused, heldInDatabase);
                                 return;
                             }
 
-                            x.Excluded.Empty()
-                                .Warnings.Absent("SelectedItemRequiresUnselectedItem*")
-                                .Warnings.Absent("ConstraintNameCollision*");
+                            x.Excluded.Empty().Refused.Empty();
+
+                            // MySQL の同じ表の外部キーと一意制約の重なりは、初めは選ばず、選べば断られることがあると知らせる
+                            if (dialect == DialectNames.MySql && mySqlShares is not null)
+                            {
+                                x.Holds.Contains($"{refusedItem}: {refused} waits=[*]")
+                                    .Warnings.Single(mySqlShares);
+                                return;
+                            }
+
+                            x.Holds.Empty()
+                                .Warnings.Absent("ForeignKeySharesUniqueConstraintName*");
                         }
                     );
                 }
             })
             .OnRealDatabase(r =>
                 r.Expect(e =>
-                {
-                    e.Outcome.Exact("committed");
-
-                    foreach (var dialect in AllDialects)
-                    {
-                        e.For(
-                            dialect,
-                            x =>
-                            {
-                                if (colliding.Contains(dialect))
-                                {
-                                    x.AfterDiff.Exact(excludedItem);
-                                    return;
-                                }
-
-                                x.AfterDiff.Empty();
-                            }
-                        );
-                    }
-                })
+                    ExpectOutcomeByCollision(
+                        e,
+                        mySqlShares is null ? colliding : [.. colliding, DialectNames.MySql],
+                        x => x.AfterDiff.Empty()
+                    )
+                )
             )
             .Tagged(ConstraintNameCasingTag);
 }

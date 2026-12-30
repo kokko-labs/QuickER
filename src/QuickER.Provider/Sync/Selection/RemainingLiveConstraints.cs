@@ -13,7 +13,7 @@ namespace QuickER.Provider.Sync.Selection;
 /// </summary>
 /// <remarks>
 /// 主キーは数えない（図に名前が無く、同期が実行時に逆引きして外す。DB の主キーの名前との重なりは
-/// <see cref="SelectionRules.EachRound"/> の規則が <see cref="SyncPlanContext.UnmodeledConstraintNames"/> から読む）。端が消える外部キー・構成列が消える一意制約は、同期が追加より前の
+/// <see cref="ConstraintNameHolders.UnmodeledHolders"/> が答える）。端が消える外部キー・構成列が消える一意制約は、同期が追加より前の
 /// 段で暗黙に外すので残る側に数えない（<see cref="PostSyncDifferenceItems.InjectVanishingForeignKeyDrops"/>・<see cref="PostSyncDifferenceItems.InjectVanishingUniqueConstraintDrops"/>）。
 /// 選んだ主キーの変更が置き換える一意制約（主キーと同じ列集合の一意制約を持てない逐次 DDL の方言）も、同期が暗黙に外すので数えない
 /// （判定は <see cref="PostSyncDifferenceItems.IsReplacedByPrimaryKey"/> を暗黙の削除と共有する）。
@@ -121,14 +121,6 @@ internal sealed class RemainingLiveConstraints
         return remaining;
     }
 
-    /// <summary>足す制約と、方言の名前の範囲で名前が重なる残る制約（「表.名前」）</summary>
-    /// <param name="added">足す制約</param>
-    /// <param name="capabilities">方言のケーパビリティ（名前の比べ方と範囲）</param>
-    public IEnumerable<string> NamedLike(
-        ConstraintNameUse added,
-        SyncDialectCapabilities capabilities
-    ) => Colliding(added, capabilities).Select(live => $"{live.Table}.{live.Name}");
-
     /// <summary>足す制約と、方言の名前の範囲で名前が重なる残る制約</summary>
     /// <param name="added">足す制約</param>
     /// <param name="capabilities">方言のケーパビリティ（名前の比べ方と範囲）</param>
@@ -148,9 +140,9 @@ internal sealed class RemainingLiveConstraints
             .Where(live => capabilities.ConstraintNamesCollide(added, live));
 
     /// <summary>
-    /// 同じ定義の外部キーを 2 本持てない方言で、足す外部キーと定義（子の表・親の表・列の組の集合）が同じ残る外部キー（「表.名前」）
+    /// 同じ定義の外部キーを 2 本持てない方言で、足す外部キーと定義（子の表・親の表・列の組の集合）が同じ残る外部キー
     /// </summary>
-    public IEnumerable<string> SameDefinitionAs(
+    public IEnumerable<ConstraintNameUse> SameDefinitionAs(
         string child,
         string parent,
         IReadOnlyList<ForeignKeyColumnNamePair> pairs,
@@ -169,6 +161,6 @@ internal sealed class RemainingLiveConstraints
                 && SchemaNames.AreSame(f.Parent, parent)
                 && f.PairSet == pairSet
             )
-            .Select(f => $"{f.Child}.{f.Name}");
+            .Select(f => new ConstraintNameUse(f.Name, f.Child, ConstraintNameKind.ForeignKey));
     }
 }

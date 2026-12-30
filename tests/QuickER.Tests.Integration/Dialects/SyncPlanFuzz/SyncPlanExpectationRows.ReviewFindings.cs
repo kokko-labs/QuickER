@@ -28,7 +28,7 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// PB1：主キーを一意制約の列へ移し、その一意制約と同じ名前の一意制約を別の表へ足す。主キーと同じ列集合の一意制約を持てない
-    /// 方言（Oracle）は、主キーの変更がその一意制約を暗黙に外すので、残る制約に数えず、追加を外さない
+    /// 方言（Oracle）は、主キーの変更がその一意制約を暗黙に外すので、名前を持つ制約に数えない
     /// </summary>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
@@ -54,7 +54,7 @@ internal static partial class SyncPlanExpectationRows
 
         yield return Row(
                 "plan-name-collision-unique-named-like-unique-replaced-by-pk-pk-change-and-add",
-                "同期: 主キーを一意制約の列へ移し、同じ名前の一意制約を別の表へ足す（主キーの変更と追加だけを選ぶ）。主キーと同じ列集合の一意制約を持てない方言は、主キーが置き換える一意制約を残る制約に数えず、追加を外さない",
+                "同期: 主キーを一意制約の列へ移し、同じ名前の一意制約を別の表へ足す（主キーの変更と追加だけを選ぶ）。主キーと同じ列集合の一意制約を持てない方言は、主キーが置き換える一意制約を数えず、ほかの SQL Server・PostgreSQL は追加が断られると名指しする",
                 AllDialects
             )
             .LiveWith(w => Live(w.Live, w.Capability))
@@ -70,46 +70,44 @@ internal static partial class SyncPlanExpectationRows
                 e.For(
                         DialectNames.Oracle,
                         d =>
-                            d.Excluded.Empty()
-                                .Warnings.Absent("SelectedItemRequiresUnselectedItem*")
+                            d.Refused.Empty()
                                 .Warnings.Single("UniqueConstraintReplacedByPrimaryKey(pb1_t): *")
                     )
                     .For(
                         DialectNames.SqlServer,
                         d =>
-                            d.Excluded.Exact("AddUniqueConstraint *")
-                                .Warnings.Single(
-                                    "SelectedItemRequiresUnselectedItem(pb1_s): uq_pb1 (pb1_t.uq_pb1)"
-                                )
+                            d.Refused.Exact(
+                                "AddUniqueConstraint pb1_s*: NameHeld uq_pb1 (pb1_t.uq_pb1)"
+                            )
                     )
                     .For(
                         DialectNames.PostgreSql,
                         d =>
-                            d.Excluded.Exact("AddUniqueConstraint *")
-                                .Warnings.Single(
-                                    "SelectedItemRequiresUnselectedItem(pb1_s): uq_pb1 (pb1_t.uq_pb1)"
-                                )
+                            d.Refused.Exact(
+                                "AddUniqueConstraint pb1_s*: NameHeld uq_pb1 (pb1_t.uq_pb1)"
+                            )
                     )
-                    .For(DialectNames.MySql, d => d.Excluded.Empty())
-                    .For(DialectNames.Sqlite, d => d.Excluded.Empty())
+                    .For(DialectNames.MySql, d => d.Refused.Empty())
+                    .For(DialectNames.Sqlite, d => d.Refused.Empty())
+                    .Excluded.Empty()
             )
             .Tagged(tag);
 
         yield return Row(
                 "plan-name-collision-unique-named-like-unique-replaced-by-pk-all-selected",
-                "同期: 同じ形で選べる項目を全部選ぶと、どの方言も追加を外さない",
+                "同期: 同じ形で選べる項目を全部選ぶと、どの方言も断られる変更が無い",
                 AllDialects
             )
             .LiveWith(w => Live(w.Live, w.Capability))
             .TargetWith(w => Target(w.Target, w.Capability))
             .Select(RealScenarios.SelectAll)
-            .Expect(e => e.Excluded.Empty().Warnings.Absent("SelectedItemRequiresUnselectedItem*"))
+            .Expect(e => e.Excluded.Empty().Refused.Empty())
             .Tagged(tag);
 
         // 複合のキー：複合の主キーが置き換える複合の一意制約（同じ列の並び）と同じ名前の一意制約を別の表へ足す
         yield return PrimaryKeyReplacedUniqueNameRow(
             "plan-name-collision-composite-unique-named-like-unique-replaced-by-composite-pk-pk-change-and-add",
-            "同期: 主キーを複合の一意制約の列 (code, code2) へ移し、同じ名前の一意制約を別の表へ足す（主キーの変更と追加だけを選ぶ）。複合の主キーが置き換える複合の一意制約も残る制約に数えない",
+            "同期: 主キーを複合の一意制約の列 (code, code2) へ移し、同じ名前の一意制約を別の表へ足す（主キーの変更と追加だけを選ぶ）。複合の主キーが置き換える複合の一意制約も数えない",
             "pb1c_t",
             "pb1c_s",
             "uq_pb1c",
@@ -118,10 +116,10 @@ internal static partial class SyncPlanExpectationRows
         );
 
         // 別のスキーマ：主キーが置き換える一意制約と同じ名前の一意制約を、別のスキーマの同じ名前の表へ足す。スキーマが違うので、
-        // 一意制約が残る方言（SQL Server・PostgreSQL）でも重ならず、どの方言も追加を外さない
+        // 一意制約が残る方言（SQL Server・PostgreSQL）でも重ならず、どの方言も名指ししない
         yield return PrimaryKeyReplacedUniqueNameRow(
             "plan-name-collision-unique-named-like-unique-replaced-by-pk-in-other-schema-same-table-name",
-            "同期: スキーマ sa の表の主キーを一意制約の列へ移し、同じ名前の一意制約を別のスキーマ sb の同じ名前の表へ足す（主キーの変更と追加だけを選ぶ）。スキーマが違うので、どの方言も追加を外さない",
+            "同期: スキーマ sa の表の主キーを一意制約の列へ移し、同じ名前の一意制約を別のスキーマ sb の同じ名前の表へ足す（主キーの変更と追加だけを選ぶ）。スキーマが違うので、どの方言も断られると名指ししない",
             "sa.pb1o_t",
             "sb.pb1o_t",
             "uq_pb1o",
@@ -129,10 +127,10 @@ internal static partial class SyncPlanExpectationRows
             []
         );
 
-        // 対照：同じスキーマ sb の中の 2 つの表なら、一意制約が残る方言は今も追加を外す
+        // 対照：同じスキーマ sb の中の 2 つの表なら、一意制約が残る方言は追加が断られると名指しする
         yield return PrimaryKeyReplacedUniqueNameRow(
             "plan-name-collision-unique-named-like-unique-replaced-by-pk-within-other-schema",
-            "同期: スキーマ sb の表の主キーを一意制約の列へ移し、同じ名前の一意制約を同じスキーマの別の表へ足す（主キーの変更と追加だけを選ぶ）。一意制約が残る方言は追加を外して名指しする",
+            "同期: スキーマ sb の表の主キーを一意制約の列へ移し、同じ名前の一意制約を同じスキーマの別の表へ足す（主キーの変更と追加だけを選ぶ）。一意制約が残る方言は追加が断られると名指しする",
             "sb.pb1w_t",
             "sb.pb1w_s",
             "uq_pb1w",
@@ -144,7 +142,7 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>
     /// PB1 の形 1 つ：<paramref name="keyTable"/> の主キーを一意制約 <paramref name="name"/> の列へ移し、同じ名前の一意制約を
     /// <paramref name="addTable"/> へ足す（主キーの変更と追加だけを選ぶ）。主キーと同じ列集合の一意制約を持てない方言（Oracle）は、主キーが
-    /// 置き換える一意制約を残る制約に数えず、<paramref name="colliding"/> の方言は残る一意制約と名前が重なるので追加を外して名指しする
+    /// 置き換える一意制約を数えず、<paramref name="colliding"/> の方言は残る一意制約と名前が重なるので追加が断られると名指しする
     /// </summary>
     private static ScenarioRow<SyncPlanExpectationInput> PrimaryKeyReplacedUniqueNameRow(
         string id,
@@ -192,6 +190,8 @@ internal static partial class SyncPlanExpectationRows
             )
             .Expect(e =>
             {
+                e.Excluded.Empty();
+
                 foreach (var dialect in AllDialects)
                 {
                     e.For(
@@ -200,8 +200,7 @@ internal static partial class SyncPlanExpectationRows
                         {
                             if (dialect == DialectNames.Oracle)
                             {
-                                d.Excluded.Empty()
-                                    .Warnings.Absent("SelectedItemRequiresUnselectedItem*")
+                                d.Refused.Empty()
                                     .Warnings.Single(
                                         $"UniqueConstraintReplacedByPrimaryKey({keyTable}): *"
                                     );
@@ -210,15 +209,13 @@ internal static partial class SyncPlanExpectationRows
 
                             if (colliding.Contains(dialect))
                             {
-                                d.Excluded.Exact("AddUniqueConstraint *")
-                                    .Warnings.Single(
-                                        $"SelectedItemRequiresUnselectedItem({addTable}): {name} ({keyTable}.{name})"
-                                    );
+                                d.Refused.Exact(
+                                    $"AddUniqueConstraint {addTable}*: NameHeld {name} ({keyTable}.{name})"
+                                );
                                 return;
                             }
 
-                            d.Excluded.Empty()
-                                .Warnings.Absent("SelectedItemRequiresUnselectedItem*");
+                            d.Refused.Empty();
                         }
                     );
                 }

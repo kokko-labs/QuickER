@@ -38,6 +38,11 @@ internal sealed class ExpectationSchema
     public Dictionary<string, string> PrimaryKeyNames { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// DB の計算列のうち、永続（STORED）のもの（表と列。MySQL の計画の段は、ほかの計算列を仮想として文脈へ渡す。実 DB の段は取込が読む）
+    /// </summary>
+    public List<(string Table, string Column)> StoredGeneratedColumns { get; } = [];
+
     /// <summary>DB の自動採番の列と、その列で始まる索引（計画の段は差分へ渡す。実 DB の段は取込が読む）</summary>
     public List<SchemaAutoIncrementColumn> AutoIncrementColumns { get; } = [];
 
@@ -300,6 +305,11 @@ internal sealed class ExpectationWorld(string capability, SyncDialectCapabilitie
                 Capability,
                 Live.Entities,
                 Live.Relationships
+            ),
+            VirtualGeneratedColumns = SyncPlanFuzzDialect.VirtualGeneratedColumns(
+                Capability,
+                Live.Entities,
+                Live.StoredGeneratedColumns
             ),
             UnmodeledConstraintNames = SyncPlanContext
                 .FromImport(

@@ -65,7 +65,7 @@
   - 1 種に 1 回だけ引き、その方言で組める形ごとに種の 8 分の 1 で、その形を 1 つ組む（組める形が 2 つの Oracle は種の 4 分の 1 がどちらかを組む。形の数で割ると、形ごとの種の数が半分になる）。どの形を組むかは方言の宣言で決め、方言名で分けない（再構築の方言かの判定も生成器が自分で持ち、製品の `TableRebuildDialects.Requires` を呼ばない）。DB 側の部品は新しい表で組み（属性の形の水準の直後・データを入れる前）、目標の図の変更は属性の形の水準の直後に加える。本流の変更が部品を変えていたら目標の図の変更を加えない。組める形の無い方言（MySQL）は 1 つも変わらない。
   - 列が残らない表と同じ名前の一意制約（一意制約の名前の範囲が表より広い方言＝`ConstraintNamesCollide` が別の表の一意制約どうしで真＝SQL Server・PostgreSQL・Oracle）：DB 側は主キーの無い 1 列の表（NOT NULL の整数・行 0〜2）とその列の名前つきの一意制約。目標の図はその列を消し、同じ名前の一意制約を別の表の一意制約の候補の列へ足す（`drop column`・`drop unique`・`add unique`）。
   - 作り直さない表の主キーの変更とそれを前提にする外部キー（再構築の方言＝SQLite）：DB 側は主キー id と NOT NULL で一意な整数の列 k の表 P と、データの後の生の文で P に足す欠けた表への外部キーの列（取込が外部キーを捨てて `ForeignKeyOutsideScope` で告げる）、行 0 の表 C。網は取込の代わりに、その列を DB 側の図に足し（`FuzzLiveSchema.StatementColumns`）、宣言した取込警告（`FuzzLiveSchema.ImportWarnings`＝実際の取込と同じ種別・表・Subject）を計画の文脈へ渡す（関係 N1・N2 の計画も同じ。N2 は表名を畳む）。目標の図は P の主キーを k へ移し、C から P.k への外部キーを足す（`move pk`・`add fk`）。実 SQLite で生の文が通り、取込が `RebuildLosesTableContent` が真の警告を出すことを確かめたので、実 DB の種でも作る。
-  - 型の食い違いで外れる作り直しと同じ定義の外部キー（同じ定義の外部キーを 2 本持てない方言＝`AllowDuplicateForeignKeys` が偽＝Oracle）：期待の行 `plan-type-mismatch-excluded-alter-keeps-live-fk-with-same-definition-as-added-fk` の図（行 0 の子の名前つきの外部キーの親を、型の種類を変える行 0 の別の表へ付け替え、古い定義と同じ外部キーを別の名前で足す）。半々で足す外部キーを SET NULL にする（`…is-not-warned-for-set-null` の形）。変更の文は `alter type`・`retarget fk`・`add fk`。
+  - 型の食い違いで断られる作り直しと同じ定義の外部キー（同じ定義の外部キーを 2 本持てない方言＝`AllowDuplicateForeignKeys` が偽＝Oracle）：期待の行 `plan-type-mismatch-refused-alter-keeps-live-fk-with-same-definition-as-added-fk` の図（行 0 の子の名前つきの外部キーの親を、型の種類を変える行 0 の別の表へ付け替え、古い定義と同じ外部キーを別の名前で足す）。半々で足す外部キーを SET NULL にする（`plan-type-mismatch-refused-add-with-same-definition-for-set-null` の形）。変更の文は `alter type`・`retarget fk`・`add fk`。
   - 変更の文は既存の頭だけで書く（次元表は変えない）。
   - 組んだ形の印（`exclusion-chain-ready-*`）は生成器が付ける。連鎖が起きる選び方（列が残らない表：列の削除と同じ名前の一意制約の追加を選び、その一意制約の削除を選ばない・作り直さない表：主キーの変更と外部キーの追加を両方選ぶ・型の食い違い：列の変更・作り直し・追加を全部選ぶ）は生成器が `FuzzLiveSchema.ExclusionChains` に宣言し、総当たりと網が選んだ項目から起きた形（`exclusion-chain-last-column-unique`・`exclusion-chain-unrebuilt-pk-fk`・`exclusion-chain-type-mismatch-fk`）を決める（`SyncPlanFuzzRunner.ExclusionChainShapes`＝計画の結果は見ない）。起きた形は網でだけ、その形を組む方言で必須（実 DB は同じ形の期待の行が受け持つ）。この形を壊したときに赤にするのは、関係 N3 と静的な規則 R4（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`「能力の組の網」）。
   - 網の普段の 5000 種で起きた形の種の数（2026-11-16）：列が残らない表は SQL Server 25・PostgreSQL 17・Oracle 14、作り直さない表は SQLite 131、型の食い違いは Oracle 95（組んだ形は順に 364・333・339、459、330）。列が残らない表は、列の削除を選んで一意制約の削除を選ばない選び方（Random・ByKinds の一部）でだけ起きるので少ない。
@@ -83,7 +83,7 @@
   - DB 側の図：既定の側の表 `osc_d` と別のスキーマの表 `{スキーマ}.osc_o`（どちらも行 0・整数の主キー id と NULL 許容の整数の列 u・p）を置き、形に応じて片方に名前つきの一意制約（u）と自己参照の名前つきの外部キー（p → id）を持たせる。
   - 目標の図：形は 3 つ（同じ確率）。DB の既定の側の表の制約と同じ名前の一意制約・外部キーを別のスキーマの表へ足す・DB の別のスキーマの表の制約と同じ名前を既定の側の表へ足す・同じ名前の制約を持つ新しい表を別のスキーマへ足す（既存の頭 `add unique`・`add fk`・`add table`）。本流の変更が部品の表・列・制約を変えていたら加えない。
   - 別のスキーマは、SQL Server が `OtherSchema`（`fz`・実 DB の種でも作る。リセットが全スキーマの表を消し、取込が `fz.` の表を持ち帰る）、PostgreSQL・MySQL・Oracle が網でだけ `NetOtherSchema`（`fz`）。既定のスキーマの名前を図が持たない Oracle・MySQL は、既定の側の表も `NetDefaultSideSchema`（`fy`）で修飾する（修飾の無い名前と修飾した名前は同じスキーマとみなすので、修飾しないと重なりの外しすぎの形にならない）。SQLite は名前の範囲が無いので作らない。網の種と実 DB の種は、PostgreSQL・MySQL・Oracle でこの形が出た種だけが違うケースになる（`SyncPlanFuzzGenerator.ForSeed` の `realDatabase`。引く回数は同じ）。
-  - DB はどの方言でも受ける（名前の範囲はスキーマの中だけ）。製品の名前の範囲がスキーマを見ず、別のスキーマの同じ名前との重なりで追加を外す形（4 回目の効果測定の 4PB2）を、警告の正しさの規則 W3 と組んで網が DB なしに捕まえる。
+  - DB はどの方言でも受ける（名前の範囲はスキーマの中だけ）。製品の名前の範囲がスキーマを見ず、別のスキーマの同じ名前との重なりで追加を断られると名指しする形（4 回目の効果測定の 4PB2）を、名指しの規則 W9 と組んで網が DB なしに捕まえる。
   - 普段の 5,000 種の網で形が出た種は PostgreSQL 343・SQL Server 343・MySQL 343・Oracle 338。
 - 一意制約の列の並びの水準は、13 本目の乱数の列（`UniqueOrderSeed`＝`OtherSchemaConstraintSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.UniqueOrder.cs`・種の 8 分の 1・網でだけ必須）。
   - DB 側の図：行 0 の部品の表 `uo_t` を 1 つ置く。一意制約の 2 つの形は整数の主キー id と NOT NULL の整数の列 c・d と名前つきの一意制約 (c, d)、主キーの形は NOT NULL の整数の列 a・b の主キー (b, a)。
@@ -92,22 +92,22 @@
   - 2026-12-01 の種の指紋の書き直しで変わった種は、この列の水準が図を変えた種だけ（SQLite 252／2000・MySQL 18／150・SQL Server 9／100・PostgreSQL 9／100・Oracle 6／60。この列だけを止めると記録と全種一致することを確かめた）。
 - 既定の主キー名の重なりの水準は、14 本目の乱数の列（`PrimaryKeyNameSeed`＝`UniqueOrderSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.DefaultPrimaryKeyNames.cs`・種の 8 分の 1・網でだけ作る＝実 DB の種では作らない）。
   - 目標の図：形は 3 つ（同じ確率。どれも必須の形 `default-pk-name-collision`）。表 `pkn a` と `pkn_a` をこの順に足す・修飾の無い表名のスキーマ（`UnqualifiedTableSchema`。無ければ網の `NetDefaultSideSchema`）で修飾した `{スキーマ}.pkq` と修飾の無い `{スキーマ}_pkq` を足す（スキーマの無い方言は 1 つ目の形）・DB の主キーの無い行 0 の部品の表 `pkk_t`（NOT NULL の整数の列 id）に主キーを付け（既存の頭 `extend pk`）、表 `pkk t` を足す（主キーの変更は既定で選ばないので、選び方が両方を選んだときだけ重なる）。表の変更の頭は `add table`。本流の変更が部品の表を変えていたら加えない。
-  - もう 1 つの形（別の 8 分の 1・制約名の範囲のある方言だけ・同じ必須の形）：DB の主キーの無い行 0 の表 `pkf r` と `pkf_r` の NULL 許容の列 c に主キーを付け、`pkf_r.c` の外部キーを SET NULL にし（3 分の 1 は名前も変える＝差分は削除と追加になる）、その外部キーと同じ名前の一意制約を持つ表 `pkf_s` を足す（頭は `extend pk`・`fk action`・`add table`）。種の 3 分の 2 は、c の NOT NULL 化を選び方に依らず選ばない（選ぶと外部キーがどうせ外れ、主キーの変更が重なりで外れたときに外部キーが計画に戻る形が出ない）。先回りの並びのやり直しを守る（関係 N4 の先回りの並び・W5）。
-  - 必須の形は、主キーの名前が別の表の主キーと重なる方言（`ConstraintNamesCollide` が別の表の主キーどうしで真＝SQL Server・PostgreSQL・Oracle）の網でだけ求める（実 DB は期待の行 `plan-default-pk-name-collision-*` の実 DB の段が受け持つ）。製品が計画の作る主キーどうしの重なりを見ずに 2 つ目の付与を DB に断らせる形を、静的な規則 R4（主キーどうしの名前の重なり）と、外しすぎを W5 が見る。
+  - もう 1 つの形（別の 8 分の 1・制約名の範囲のある方言だけ・同じ必須の形）：DB の主キーの無い行 0 の表 `pkf r` と `pkf_r` の NULL 許容の列 c に主キーを付け、`pkf_r.c` の外部キーを SET NULL にし（3 分の 1 は名前も変える＝差分は削除と追加になる）、その外部キーと同じ名前の一意制約を持つ表 `pkf_s` を足す（頭は `extend pk`・`fk action`・`add table`）。種の 3 分の 2 は、c の NOT NULL 化を選び方に依らず選ばない。主キーの変更と外部キーの両方が、名前と NULL の可否の 2 つの理由で断られる形を作る。
+  - 必須の形は、主キーの名前が別の表の主キーと重なる方言（`ConstraintNamesCollide` が別の表の主キーどうしで真＝SQL Server・PostgreSQL・Oracle）の網でだけ求める（実 DB は期待の行 `plan-default-pk-name-collision-*` の実 DB の段が受け持つ）。製品が計画の作る主キーどうしの重なりを見ずに 2 つ目の付与を DB に断らせる形と、受ける組まで断られると知らせる形を、静的な規則 W9 が見る。
   - 実 DB の種では作らない（引く回数は同じ）ので、種の指紋（実 DB の種で取る）は変わらない（2026-12-20 に `EngineFingerprintDriftTests` が記録と全種一致することを確かめた）。網の種は、この列の水準が出た種だけが違うケースになる。
 - DB にある制約の名前との重なりの水準は、15 本目の乱数の列（`HeldNameSeed`＝`PrimaryKeyNameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.HeldNames.cs`・種の 6 分の 1・網でだけ作る＝実 DB の種では作らず、種の指紋は変わらない）。
   - 行 0 の部品の表 `hnd_t` の制約 1 つ（相手）と、目標の図が足す制約 1 つの組。因子は、相手の種類（既定名の主キー・別名の主キー・取込が図へ入れない制約・一意制約・外部キー）× 相手の行く末（残る・外す・主キーの列を替える・表ごと消す）× 足す制約（表の追加の既定の主キー・主キーの付与・一意制約・外部キー・別名の主キーの列の型の変更〔SQL Server は別名のまま付け直す〕）× 名前の関係（同じ・大文字小文字だけ違う・別）。どれも必須の形 `held-constraint-name`。
   - 作らない形：既定名の主キーの列を替えて、同じ名前の一意制約・外部キーを足すか、同じ既定名の主キーを付け直す（目標の図の中の名前の重なり。16 本目の列が作る）。既定名の主キーどうしの大文字小文字だけ違う組（表名の大小が違う組になり、表名を小文字へ畳む関係 N2 が名前の関係まで変える。大文字小文字の関係は別名の主キーが作る）。本流の変更が部品の表を変えていたら加えない。
-  - 外し足りない形は静的な規則 R4、外しすぎと名指しの種類の誤りは W6 が見る。実 DB は期待の行 `plan-held-constraint-name-*` の実 DB の段が受け持つ。
+  - 初めから選ばない追加は関係 N6、必ず断られる変更の名指しは静的な規則 W9 が見る。実 DB は期待の行 `plan-held-constraint-name-*` の実 DB の段が受け持つ。
 - 計画が作る制約どうしの名前の重なりの水準は、16 本目の乱数の列（`DiagramNameSeed`＝`HeldNameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.DiagramNames.cs`・網でだけ作る＝実 DB の種では作らず、種の指紋は変わらない）。
   - 因子は、作る側の種類 2 つ（表の追加の既定の主キー・表の追加の一意制約・主キーの付与・主キーの付け直し・一意制約と外部キーの追加と作り直し）× 同じ表か × 名前の関係 × 図の並び × 外部キーの列を先頭に持つキーの有無。どれも必須の形 `diagram-constraint-name`。作らない形はファイルの remarks に書く。
-  - 外し足りない形は R4、外しすぎは W5 が見る。MySQL の同じ表の外部キーと一意制約は R4 が数えないので、期待の行 `plan-diagram-constraint-name-*` が受け持つ（実 DB の段も）。
+  - 必ず断られる変更の名指しは W9 が見る。MySQL の同じ表の外部キーと一意制約は R4 が数えないので、期待の行 `plan-diagram-constraint-name-*` が受け持つ（実 DB の段も）。
 - 外す外部キーと作る外部キーが同じ定義を持つ変更の水準は、17 本目の乱数の列（`ForeignKeyRenameSeed`＝`DiagramNameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.ForeignKeyRenames.cs`・種の 6 分の 1・網でだけ作る＝実 DB の種では作らず、種の指紋は変わらない）。
-  - 因子は、形（1 本の改名・2 本の名前をずらす・入れ替える・2 本を 1 本へ・2 本の片方だけ・名前を保存しない方言の 2 つの形）× 作る側が外れる理由（無し・子の型・親の型・足す一意制約の名前・残る一意制約の名前）× 理由を掛ける側 × 参照アクション × 図の並び。必須の形は `fk-replacement` と、片方が外れた計画の `fk-replacement-split`。
+  - 因子は、形（1 本の改名・2 本の名前をずらす・入れ替える・2 本を 1 本へ・2 本の片方だけ・名前を保存しない方言の 2 つの形）× 作る側が断られる理由（無し・子の型・親の型・足す一意制約の名前・残る一意制約の名前）× 理由を掛ける側 × 参照アクション × 図の並び。必須の形は `fk-replacement`。片方が計画から外れる形は作らない（作らない形の宣言 `fk-replacement-composite-and-key-loss`）。
   - 片方だけが残る形は W7 が見る。実 DB は期待の行 `plan-fk-replacement-*` の実 DB の段が受け持つ。
 - 外す一意制約と作る一意制約（主キーを含む）が同じ列の集合を持つ変更の水準は、18 本目の乱数の列（`UniqueRenameSeed`＝`ForeignKeyRenameSeed` から決定的に作る）だけで引く（`SyncPlanFuzzGenerator.UniqueRenames.cs`・種の 6 分の 1・網でだけ作る＝同じく種の指紋は変わらない）。SQLite では作らない（差分が名前を見ず列の集合で組むので、組が差分に出ない）。
-  - 因子は、形（ずらす・鎖・列の並びも変える・同じ列の 2 本・主キーが同じ列を覆う・主キーと一意制約の間の 3 つの形）× 作る側が外れる理由 × 既定の主キー名の取り合い（`UsesDefaultKeyName`）。必須の形は `unique-replacement`・`primary-key-replacement` と、それぞれの `-split`・`withdrawn-key-name-reused`。
-  - 一意性を失う形と外しすぎは W8、空いたままの既定の主キー名を理由にした外しすぎは W5 が見る。実 DB は期待の行 `plan-unique-replacement-*` の実 DB の段が受け持つ。
+  - 因子は、形（ずらす・鎖・列の並びも変える・同じ列の 2 本・主キーが同じ列を覆う・主キーと一意制約の間の 3 つの形）× 作る側が断られる理由 × 既定の主キー名の取り合い（`UsesDefaultKeyName`）。必須の形は `unique-replacement`・`primary-key-replacement`。作る側が計画から外れる形は作らない（作らない形の宣言 `unique-replacement-withdrawn-rebuild-and-references`）。
+  - 一意性を失う形と外しすぎは W8、既定の主キー名の取り合いの名指しは W9 が見る。実 DB は期待の行 `plan-unique-replacement-*` の実 DB の段が受け持つ。
 - 図のスキーマの名前の水準は、19 本目の乱数の列（`TableSchemaSeed`）だけで引く（`SyncPlanFuzzGenerator.TableSchemas.cs`・種の 8 分の 1・必須の形 `diagram-table-schema`・網でだけ作る＝同じく種の指紋は変わらない）。SQL Server と PostgreSQL だけで、名前は宣言 `NetTableSchema`。
   - 既定の主キー名の重なりの水準の修飾した表と同じスキーマにして、修飾の無い表と本当に名前が重なる組も出す。実 DB は期待の行 `realdb-table-schema-*` が受け持つ。
 

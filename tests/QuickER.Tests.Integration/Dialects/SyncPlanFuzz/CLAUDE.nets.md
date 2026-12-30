@@ -19,13 +19,13 @@
     - 縮めた既定名の食い違いは、生成器の長い名前の水準（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md`「生成器と方言の宣言」）が作る形で捕まえる。
   - 関係 N3（除外の不動点。`SyncPlanCapabilityNetRunner.ExclusionFixedPointProblems`・違反の頭 `relation N3:`）：計画が外した項目（`SyncPlan.ExcludedItems`）を最初から選ばずに計画を作り直しても、新しく外れる項目が無く、計画の形（実方言は同期スクリプト）が元と同じことを表明する。計画が何も外さなかったケースは何もしない。
     - N3 は外しすぎ（外さなくてよい項目を外した形）を見ない。外した項目を最初から選ばない計画は外しすぎの前と同じ計画になるので、「新しく外れる項目が無い」が破れない。周をまたいでビューの規則が作り直しの理由を数える外しすぎ（`src/QuickER.Provider/CLAUDE.md`「除外の周」の単調でない規則）は、実 SQLite の期待の行と、「期待の行と実 DB の段」の表明 5e（先回りの並び）が受け持つ（網はビューの判定器を持たない）。
-    - 製品は除外を何も外れなくなるまで繰り返す周の中で呼ぶ（`src/QuickER.Provider/CLAUDE.md`「除外の周」）。周の外で項目を外すと、2 回目の計画では周の中の判定がその先の項目を外すので、「新しく外れる項目が無い」が破れる。DB の規則を知らずに周の約束そのものを見るので、静的な規則が判定しない再構築の方言（SQLite）にも、予告の警告があって静的な規則が通す形（型の食い違いの除外の後の同じ定義の外部キー）にも掛かる。
+    - 製品は除外を何も外れなくなるまで繰り返す周の中で呼ぶ（`src/QuickER.Provider/CLAUDE.md`「除外の周」）。周の外で項目を外すと、2 回目の計画では周の中の判定がその先の項目を外すので、「新しく外れる項目が無い」が破れる。DB の規則を知らずに周の約束そのものを見るので、静的な規則が判定しない再構築の方言（SQLite）にも掛かる。
     - 警告は比べない（外した項目の名指しは 2 回目には出ない）。選び方は元の項目の印を一時的に落として渡し、必ず戻す（差分を作り直さない）。
     - 一部だけ外す項目（型の変更も含む列の変更。製品は NULL 許容化だけを外して型の変更を残し、元の項目を外した一覧に載せる）は、2 回目も選んだままにして、同じ項目がもう一度外れることを見る。選ばないと、残るはずの型の変更まで消えて計画の形が変わる（夜間の網の種 SQLite 11416・PostgreSQL 9214・SQL Server 5254 で、関係の言い過ぎとして見つかった。普段の種には出ない）。見分ける条件（列の変更で、`AreSameType` で型が違う）は製品の枝と同じ 1 行。
     - 掛けるのは、乱数の種・決定的な行（形の行・来歴の行を含む）・網羅の行の全部と、期待の行のうち差分から項目を作る行（`SyncPlanExpectationRunner`。手で項目を組む行は、差分が作らない組み合わせを持ちうるので掛けない。能力の組だけの行は、同期スクリプトの代わりにセクション・再構築・列順の 3 面で比べる）。
     - 網の出力に「relation N3 on X of Y seeds」（計画が項目を外した種の数）と、除外の連鎖の形の種の数を書く。2026-11-16 の普段の 5000 種で、N3 が 2 回目の計画を作った種は SQLite 691・PostgreSQL 612・SQL Server 660・MySQL 384・Oracle 884。
     - 取り下げのあるケースにも掛かる。計画器は前寄せの組から一意制約の作り直しを取り下げた後、取り下げた項目を除いて選択からやり直すので、取り下げた項目を最初から選ばない計画と同じになる（`src/QuickER.Provider/CLAUDE.md`「位置の状態と歩き」）。既知の失敗の一覧（`SyncPlanCapabilityNetKnownFailures`）は空。MySQL の形の行の必ず含む行 `ah2-two-readded-uniques` が回帰の網として残る。
-    - mutation 実証済み（2026-11-16）：列が残らない表・作り直さない表・型の食い違いの除外を 1 つずつ周の外へ出すと、網の種だけで赤になる（順に SQL Server・PostgreSQL・Oracle の 16・25・13 種、SQLite の 131 種、Oracle の 95 種）。後ろの 2 つは静的な規則の違反が 0 で、N3 だけが赤にする。除外の連鎖の水準を止めると、後ろの 2 つは種からは赤にならない。
+    - mutation 実証済み（2026-11-16）：列が残らない表・作り直さない表の除外を 1 つずつ周の外へ出すと、網の種だけで赤になる（順に SQL Server・PostgreSQL・Oracle の 16・25・13 種、SQLite の 131 種）。後ろの 1 つは静的な規則の違反が 0 で、N3 だけが赤にする。除外の連鎖の水準を止めると、後ろの 1 つは種からは赤にならない。
   - 関係 N4（文の並びの計画の形。`SyncPlanCapabilityNetRunner.StepPlanProblems`・違反の頭 `relation N4:`）：製品の計画（`SyncPlanner.BuildPlan` が返す、計画器 `StepPlanner` の文の並びの計画＝`SyncPlan`）の、文の由来と対・歩きの終わりの状態・取り下げ・前寄せの印が約束を守り、テストが読むセクションと項目の形（テスト側の写し `SyncPlanSections`）が文の並びを落とさず取り違えないことを表明する（`src/QuickER.Provider/CLAUDE.md`「計画の文と由来と対」「文を読む方言ビルダー」「逐次 DDL の組み立て」「位置の状態と歩き」）。
     - テストが読むセクションと差分の項目の形（`plan.Sections`）は、テスト側の写し（`SyncPlanSections.cs`。C# の拡張プロパティ）が計画の文の並びから導く。まとめ方は製品の `StepSections.Of`。選んだ項目から来て種類の変わらない文は元の項目そのもの（参照を保つ）、列の組を並べ替えた外部キーの追加は列の組だけ違う複製（`SyncPlanSections.WithForeignKeyColumnPairs`）、作り直しを展開した文と計画器が足した文は文の値から組み立てた項目（説明は由来から）、対になった主キーの解除と付与は同じ 1 つの項目。計画ごとに 1 回だけ導いて覚える（何度読んでも同じ参照）。複製が列の組のほかの全部のプロパティを写すことは `SyncPlanFuzzOracleTests.WithForeignKeyColumnPairs_CopiesEveryOtherProperty` が見る。
     - 表明すること。
@@ -34,7 +34,6 @@
       - 文で表せない計画では、製品が理由を名指しした `InvalidOperationException` で断る（違反の頭 `relation N4: product plan:`）。
       - 文の由来と対の形（`StepShapeProblems`）：1 つの対は外す文 1 つと付ける文 1 つ（同じ種類の制約・同じ表・外す文が前）。暗黙の理由ごとの対の有無（外部キー・主キーの外し直しは必ず対・一意制約の外し直しの付ける文は必ず対・ほかの理由は対なし）と文の種類。外すだけの一意制約の削除（列と一緒に消える・主キーが置き換える）は、理由ごとの警告が同じ表・同じ構成列を名指しする。作り直しを展開した外す文と付ける文は同じ対を持つ。
       - 歩きの終わりの状態（違反の頭 `relation N4: end state:`・`SyncPlanCapabilityNetRunner.EndStateProblems`）：逐次 DDL の方言の計画（計画器の結果の事実 `AssessmentFacts.IsTableRebuildDialect` が偽）だけに掛け、文の並びを DB の今の図から歩いた終わりの状態（`PlanWalk.Over(...).End`）が同期後に在る制約と合う。期待は計画の事実（`StepPlannerResult.Facts`）の同期後の事実と DB の今の図から組む：主キーは同期後に在る表ごとに `PostSyncSchema.PrimaryKeyOf` の列の並び、一意制約は同じ表の `PostSyncSchema.UniqueKeys` の列集合の多重集合、外部キーは DB の外部キーから選んだ項目の最終形の削除（項目の DB のリレーション）を除いて追加を足した多重集合（子と親の表・列の組の集合・実効名・参照アクション）。照合はテストの中にだけ置く。再構築の方言の計画に掛けないのは、位置の状態が表の作り直しの文を当てないため（作り直した表が同期後の図と合うことは実 SQLite の総当たりが確かめる）。
-      - 先回りの並び（`ProjectedPrimaryKeyProblems`・違反の文 `the look-ahead misses …`）：逐次 DDL の方言で、選んだ項目の先回りの並び（`PlanSelection.SettleMonotoneRules`）が、最終の計画に残った主キーを作りうる項目（表の追加・主キーの変更・列の変更）を全部含む。先回りが項目を落とす退行を、計画に誤りが出る前に名指しする（計画の誤りは静的な規則 R4・W5 が見る）。ほかの項目は確かめない（SET NULL の外部キーは最終の計画にだけ残りうる）。mutation 実証済み（2026-12-24：先回りから主キーの変更・表の追加・列の変更を 1 種類ずつ落とす）。
       - 取り下げの名指しと位置（違反の頭 `relation N4: withdrawal:`）：取り下げた項目の並び K（`StepPlannerResult.Withdrawn`）について、種別 `UniqueConstraintRebuildKeptForForeignKey` の警告は K の数だけあり、断られうる文の前後の名指しの 4 種別より前・ほかの警告より後に並び、外した項目の末尾は K の順の K（K が空ならその種別の警告は無い）。
       - 再構築の成分のうち面の行が書かないもの（`TableRebuildPlan.RowidAliasNullGuardColumn`・索引とトリガーの `TableName` と `CreateSql`）は、製品の計画と、同じ入力で計画器を呼んだ計画を位置で突き合わせて比べる（計画が決定的であることの照合）。
     - 掛けるのは、乱数の種・決定的な行（形の行・来歴の行を含む）・網羅の行と、期待の行の全部（差分から項目を作る行と手で項目を組む行の両方）。計画が何も外さないケースにも掛ける。文で表せないのは、例外を期待する手で組んだ行だけで、理由ごとに数える。
@@ -44,6 +43,17 @@
     - 外すだけの暗黙の一意制約の外し直し（表ごと消える一意制約。構成列が消える形は、先に「列と一緒に消える一意制約」として外れる）は、差分が作らない入力でしか起きず、乱数の種・決定的な行には出ない。手で項目を組む期待の行 `plan-implicit-unique-rebuild-on-dropped-table-drops-only` が受け持つ（この文に対を付けると、対の形の違反で赤になる）。
     - 計画の事実だけを読む評価の規則と積み方（`AssessmentRules.Add`）、テーブル再構築の合成（`src/QuickER.Provider/CLAUDE.md`「テーブル再構築の合成」）、両端の変更の組と SET NULL の子の列の NOT NULL 化の前寄せは、N4 が比べる相手を持たないので N4 では赤にならない。守りは期待の行（`plan-warning-order-*`・`plan-rebuild-*`・`plan-move-first-pair-changes-of-both-ends-oracle-like`〔合成の能力 `Neutral-NonTransactional`＝Oracle の DB はこの形の組をどれも受け入れ、静的な規則 M1 が実方言の行を赤にするため〕・`plan-move-first-not-null-on-child-of-retained-non-set-null-fk-stays-mysql`）と実 DB の総当たり。
     - mutation 実証済み（2026-11-19）：位置の状態が一意制約を外す文・外部キーを付ける文を当てない（2 通り）・取り下げの名指しを前後の名指しの後に積む・取り下げた項目を外した項目へ積まない・再構築の方言の判定を常に偽にする・終わりの状態の照合の呼び出しを外す・前寄せを当てない（静的な規則 M1 が赤）・セクションの鍵から前寄せを外す（前寄せの印が赤）。写しの形の自己検査は、写しが対の主キーに別々の項目を作る・文を 1 つ落とす・選んだ項目の代わりに文の値から組んだ項目を返す、の 3 通りがどれも赤。
+  - 関係 N6（初めから選ばれる追加。`SyncDefaultSelectionRelation`・違反の指摘 `relation N6`）：初めの選択（差分に製品の `InitialSelection.Apply` を当てた直後＝利用者が何も触らずに流す同期）に、DB が必ず断る追加と、作れても親と同じ値の子の行を断る外部キーの追加が入らないことを表明する。
+    - 初めの選択を、選び方を当てる前に控えて判定する。判定は計画も警告も製品の宣言も読まず、DB の今の図・選ばれた追加・取込が名指しした図に入らない制約の名前だけから、テストの側の事実（静的な規則 R4・R7・R8・R11・R12・R14 と同じ関数と `SyncPlanFuzzDialect.RefusesForeignKeyAddition`・`RefusesRowsOfForeignKeyTypes`）で決める。
+    - 種類は、外部キー・一意制約・表の追加が DB に在る名前と重なる・同じ定義の外部キーが在る・両端の型を断る・親と同じ値の行を断る・NULL にできない子の列への SET NULL の 7 つ。図の中の制約どうしの名前の重なりは違反に数えない（図を直さないと解けない）。
+    - MySQL の同じ表の外部キーと一意制約の同じ名前は、DB が受ける形と断る形が混ざるので違反に数えず、DB の制約との重なりと図の中の重なりを分けて数だけ出力に書く。型の答えを測っていない組も、方言ごとに並べて出力に書く。
+    - 掛けるのは、乱数の種・決定的な行・網羅の行・期待の行のうち差分から項目を作る行。SQLite は制約名を保存せず型も見ないので、いつも 0 件。
+    - 外部キーの型の答えの正本は `SyncForeignKeyAdditionFacts`（実 DB で測った組・断る／親と同じ値の行を断る／行も入る）で、`SyncPlanFuzzOracleTests.ForeignKeyAdditionOracle_FollowsMeasuredFacts` がテストの側の答えと、`SyncPlanFuzzOracleTests.ProductAdditionVerdict_ForMeasuredAdditions_IsNeverLessCautious` が製品の宣言の今の答えと照らす。外部キーを張ったまま列を変える文の答えとは別（Oracle の N 付きの型と N の無い型は、足す文だけを断る）。
+  - 関係 N7（一緒に選べば通る変更。`SyncPassingCompanionRelation`・違反の頭 `relation N7:`）：必ず断られる変更に添える「一緒に選べば通る変更」（`SyncPlanner.ExplainRefusedChanges`）を実際に選んで計画し直すと、その変更が断られも外されもせず、添えた変更とほかの変更に新しい断りが出ないことを表明する。
+    - 作り直した計画は静的な規則 W9 にも渡し、断られないという答えを製品と別の状態で確かめる。2 つ以上を添えた答えは、どの 1 つを除いても通らないことも見る。
+    - 答えが空のときは、選んでいない変更を 1 つずつ足して計画し直し、どれを足しても通らないことを見る。2 つ以上を足して初めて通る形は見ない（製品もそこまで探さない）。
+    - 調べていないという答え（`null`）は、選んだ変更が 100 件以上の図でだけ受け、断られる変更の全部がそうであることを見る。
+    - 掛けるのは、断られる変更のある計画の全部（乱数の種・決定的な行・網羅の行・期待の行の実方言）。数は「relation N7 on X refused changes」の行に書く。
   - N1 について、種を減らすと見逃しうる：N1 で捕まえる形のうち、同期後の NULL 許容（`PostSyncSchema.AllowsNull`）は既定の 5000 種のうち Oracle の網の種 2269 だけ、SQLite の再構築の列の追加の写しは SQLite の網の種 6 つ（632・825・3749・4276・4277・4665）だけが捕まえる（2026-11-09 の測定。どちらも種を 500 に減らす変異テストの環境では捕まえない）。こうした形は期待の行（`plan-set-null-post-sync-nullability-alter-to-key-column-flagged-nullable`・`plan-rebuild-column-changes-of-key-columns-flagged-nullable-stay-not-null`）が受け持つ。N1 だけに守りを任せる形は、網の既定の種で何種が捕まえるかを確かめて、少なければ行を足す。
 - 次元表 `SyncPlanCapabilityNetDimensions` の中身は次のとおり。
   - 選び方・変更の種類・同期計画の形を変える `SyncDialectCapabilities` の 30 項目。派生ごとの固定の水準で、書き下ろしの表とプロバイダの値の食い違いは宣言の誤り。能力どうしの組は数えない。
@@ -52,8 +62,8 @@
     - `ReferencingFks`：主キーの変更で参照する外部キーの数。
     - `ReferentialAction`：参照アクションの変更の行き先。
 - 因子の棚卸しの同期計画の能力の除外 17 件と、名前の DDL の往復の識別子の上限・`TruncatesLongIdentifiers` の除外は、この次元表の Source になっている。
-- 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `IncompatibleForeignKeyTypeVerdict`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）、`drop unique` は `ForeignKeySupportAfterKeyDrop`（前寄せのキーの削除で残るキーが外部キーを支えるか・SQLite は null）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
-- ガード：`SyncPlan/CapabilityNet`（関係 N3・必須の形 `exclusion-chain-*`）。
+- 方言の固定の水準にできない宣言（関数・null を持つ値）は、それを読む変更の種類の水準の Source にする（`SyncPlanFuzzDimensions` の変更の種類）：`move pk` は `SingleColumnPrimaryKeyReplacesNull`、`alter type` は `IncompatibleForeignKeyTypeVerdict`（外部キーを外し直さない方言の前寄せの型の判定）、`add unique` は `UnqualifiedTableSchema`（名前の重なりの判定の修飾の無い表のスキーマ）、`drop unique` は `ForeignKeySupportAfterKeyDrop`（前寄せのキーの削除で残るキーが外部キーを支えるか・SQLite は null）、`add fk` は `DifferingForeignKeyTypesOnAddition`（足す文が両端の型の組を受けるか）。宣言を足して次元表にも除外にも載せないと、因子の棚卸し `FactorInventoryGuardTests.EveryMember_IsSourcedOrExcluded` が赤にする。
+- ガード：`SyncPlan/CapabilityNet`（関係 N3・N6・必須の形 `exclusion-chain-*`）。
 
 ## 実 DB の突き合わせ
 

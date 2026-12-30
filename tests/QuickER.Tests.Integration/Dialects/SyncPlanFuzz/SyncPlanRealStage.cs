@@ -69,6 +69,11 @@ internal sealed class RealStageInput
     public string? UnwarnedFailureReason { get; set; }
 
     /// <summary>
+    /// 実 DB の計画が網の計画と違ってよい方言とその理由（取込が持ち帰る事実か並びが、網の図と違う形だけ。<see cref="RealStage.PlanDiffersFromNet"/>）
+    /// </summary>
+    public Dictionary<string, string> PlanDiffersFromNet { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// 製品の取込と同期の実行器がつなぐ利用者（null なら方言の接続設定のまま）。前提の文・探針・問い合わせは方言の接続設定で流す
     /// </summary>
     public (string UserId, string Password)? ConnectionUser { get; set; }
@@ -222,6 +227,22 @@ internal sealed class RealStage(RealStageInput input)
     }
 
     /// <summary>
+    /// 実 DB の計画が、網の計画と違う（<see cref="SyncPlanExpectationRunner"/> が、この方言の実 DB の段の計画の期待を網の計画と比べない）
+    /// </summary>
+    /// <param name="reason">取込が持ち帰る何が網の図と違うか（必須）</param>
+    /// <param name="dialects">方言</param>
+    /// <remarks>宣言した方言で食い違いが 1 つも無ければ、余分な宣言として行が赤になる。</remarks>
+    public RealStage PlanDiffersFromNet(string reason, params string[] dialects)
+    {
+        foreach (var dialect in dialects)
+        {
+            input.PlanDiffersFromNet.Add(dialect, reason);
+        }
+
+        return this;
+    }
+
+    /// <summary>
     /// 製品の取込と同期の実行器を、別の利用者でつなぐ（既定のスキーマがほかにある接続など。利用者は <see cref="Setup"/> で作る）
     /// </summary>
     public RealStage ConnectAs(string userId, string password)
@@ -288,7 +309,7 @@ internal sealed class ExpectationRealCase(
 
     public string? TableSchema => input.TableSchema;
 
-    /// <summary>選び方を当てる前の差分の行（網の差分の面と同じく既定の選択のまま）</summary>
+    /// <summary>選び方を当てる前の差分の行（網の差分の面と同じく初めの選択のまま）</summary>
     public IReadOnlyList<string> DiffLines { get; private set; } = [];
 
     /// <summary>行の DB の外に置いたファイルのパス（<see cref="RealStageInput.OutsideFile"/> が null なら null）</summary>

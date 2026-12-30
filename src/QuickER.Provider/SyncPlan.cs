@@ -84,10 +84,8 @@ public enum SyncPlanWarningKind
     /// 暗黙コミットされる方言では外部キーが消えたまま残る。そのため外さずに列定義変更・主キーの解除の時点で失敗させ
     /// （データも定義も変わらない）、両端の列を揃えるよう知らせる。食い違う外部キーが 1 本でもあれば、列の変更が必ず
     /// 失敗するので、ほかの外部キーも外し直さない。
-    /// 選んだ外部キーの追加・作り直しが同期後に両端の型の食い違う外部キーになる場合も、同じ理由で計画から外して名指しする
-    /// （作り直しは削除ごと外すので、外部キーは live の定義のまま残る。逐次 DDL の方言のみ）。
-    /// 比較は <see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>（差分の型比較と同じ規則に加え、
-    /// MySQL では同じ文字列型の長さだけの違いを許す）。
+    /// 付け直せる型の組かは <see cref="SyncDialectCapabilities.CanReaddForeignKeyTypes"/> が決める。選んだ外部キーの追加・作り直しの型が
+    /// 断られるときは、この種別でなく <see cref="SyncPlan.RefusedChanges"/> が名指しする。
     /// </remarks>
     ForeignKeyColumnTypeMismatch,
 
@@ -133,7 +131,7 @@ public enum SyncPlanWarningKind
     /// </para>
     /// <para>
     /// <see cref="SyncDialectCapabilities.SetNullRequiresNullableChildColumn"/> が <c>true</c> の方言（SQL Server・MySQL）は
-    /// この外部キーを作れないので、選んだ追加・作り直しを計画から外し（作り直しは削除ごと）、DB にある外部キーは外し直さない。
+    /// この外部キーを作れないので、DB にある外部キーは外し直さない（選んだ追加・作り直しは <see cref="SyncPlan.RefusedChanges"/> が名指しする）。
     /// <c>false</c> の方言は作れるが、参照される親の行の削除・キーの更新が失敗するので、警告だけを出す。
     /// </para>
     /// </remarks>
@@ -336,17 +334,6 @@ public enum SyncPlanWarningKind
     TableRebuildBlockedByExternalDefinition,
 
     /// <summary>
-    /// 選んだ主キーの変更が、DB が主キーへ入れられない計算列（生成列）を新しい主キーへ入れるので、その主キーの変更を計画から外した
-    /// （<see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/> が受けない方言＝SQL Server の NULL 許容の計算列・MySQL の計算列）
-    /// </summary>
-    /// <remarks>
-    /// SQL Server は NULL 許容の計算列を主キーにできず（8111）、計算列を ALTER COLUMN で NOT NULL にもできない（4928）。MySQL は仮想の生成列を
-    /// 主キーにできない（3106）。図は計算列の式も永続か仮想かも持たないので、MySQL では永続の生成列（DB は受ける）を含む変更も外す。
-    /// 主キーの変更を外すので、その新しい主キーを前提にする項目も外れる。主キーの変更ごとに 1 件。
-    /// </remarks>
-    PrimaryKeyOnComputedColumn,
-
-    /// <summary>
     /// 選んだ列の追加の型を、足す先の DB の表が断るので、その列の追加を計画から外した（<see cref="SyncPlanContext.ColumnTypeRestrictions"/>＝
     /// SQLite の STRICT の表）
     /// </summary>
@@ -365,54 +352,6 @@ public enum SyncPlanWarningKind
     /// 書き直すと選択肢が <c>?</c> に変わる。図に本当の選択肢を書いた型の変更は外さない。壊れる列ごとに 1 件。
     /// </remarks>
     ColumnDefinitionUnreadable,
-
-    /// <summary>
-    /// 選んだ制約を作る項目（表の追加・主キーの変更・一意制約と外部キーの追加と作り直し）の制約名が、同じ計画が作るほかの制約の名前と
-    /// 方言の名前の範囲（<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、その項目を計画から外した。
-    /// 図の表か制約の名前を変えるまで、両方は作れない
-    /// </summary>
-    /// <remarks>
-    /// 2 つ目の制約を作る文は名前の重複で断られ、暗黙コミットの方言では前の文が適用されたまま残る。残すのは、制約を作る文が先に流れるほう
-    /// （同じ種類の文では表の名前の順で先のほう）で、選んだ順と図の並びには依らない。既定の主キー名は <c>PK_</c> に安全化した表名を付けたもので、
-    /// <c>a b</c> と <c>a_b</c> のように違う表で同じになる。DB にある主キーは、変えても付け直しても今の名前を使い続けるので、その名前を同じ同期で
-    /// 使う一意制約・外部キーは外れる。1 つの表の追加の中で名前が重なるときは、その表の追加を外す（Detail の表は外した表自身）。
-    /// 外した項目を前提にする項目も外れる。外した項目ごとに 1 件。
-    /// </remarks>
-    ConstraintNameCollision,
-
-    /// <summary>
-    /// 選んだ制約を作る項目（表の追加・主キーの変更・一意制約と外部キーの追加と作り直し）の制約名が、DB にある制約の名前と方言の名前の範囲
-    /// （<see cref="SyncDialectCapabilities.ConstraintNamesCollide"/>）で重なるので、その項目を計画から外した。
-    /// 図の表か制約の名前、または DB の制約の名前を変えるまで足せない
-    /// </summary>
-    /// <remarks>
-    /// 相手は、図に入らない制約（主キー・取込が図へ入れなかった外部キー・無効化された制約＝
-    /// <see cref="SyncPlanContext.UnmodeledConstraintNames"/>）と、付ける主キーの名前に対しては同期の後も残る一意制約・外部キー。
-    /// 足す一意制約・外部キーが、同期の後も残る一意制約・外部キーと重なるときは
-    /// <see cref="SelectedItemRequiresUnselectedItem"/> で名指しする。外した項目を前提にする項目も外れる。外した項目ごとに 1 件。
-    /// </remarks>
-    ConstraintNameHeldInDatabase,
-
-    /// <summary>
-    /// 選んだ表の追加の制約名が、この同期が外す DB の主キーの名前だけと重なるので、その表の追加を計画から外した
-    /// </summary>
-    /// <remarks>
-    /// 表の追加は主キーを外す文より前に流れるので、同じ同期では名前がまだ空いていない。反映の後にもう一度比べると、名前が空いていれば
-    /// 足せる（Oracle では主キーの索引が同じ名前で残ることがある）。相手の主キーを外す変更が最後の計画に残るときだけ、この種類で名指しする
-    /// （ほかの理由で外れたら <see cref="ConstraintNameHeldInDatabase"/>）。外した項目ごとに 1 件。
-    /// </remarks>
-    ConstraintNameFreedByThisSync,
-
-    /// <summary>
-    /// 選んだ外部キーの追加・作り直しの定義（子の表・親の表・列の組の集合）が、同じ計画が作るほかの外部キーと同じで、方言が同じ定義の外部キーを
-    /// 2 本持てない（<see cref="SyncDialectCapabilities.AllowsDuplicateForeignKeyDefinitions"/>＝Oracle）ので、その項目を計画から外した
-    /// </summary>
-    /// <remarks>
-    /// 2 本目を付ける文は断られ（ORA-02275）、暗黙コミットの方言では前の文が適用されたまま残る。残すのは作り直しのほう、どちらも同じ種類なら
-    /// 制約名の順で先のほう。DB に残る外部キーと同じ定義のときは <see cref="SelectedItemRequiresUnselectedItem"/> で名指しする。外した項目
-    /// ごとに 1 件。
-    /// </remarks>
-    DuplicateForeignKeyDefinition,
 
     /// <summary>
     /// 選んだ外部キーの参照先の親のキーが、DB の外で登録した照合順序か列の既定と違う照合順序を使い、同期の後の外部キーの検査が断られるので、その外部キーの追加・作り直し
@@ -466,6 +405,24 @@ public enum SyncPlanWarningKind
     /// </summary>
     /// <remarks>列の追加は計画に残す。サーバーの設定によっては現在の日時で埋まる。列ごとに 1 件。</remarks>
     AddedTimestampMayFillZeroDate,
+
+    /// <summary>
+    /// 選んだ変更が作る外部キーか一意制約が、同じ表の一意制約か外部キーと名前を分け合い、DB が名前の重複で断りうる（MySQL だけ）
+    /// </summary>
+    /// <remarks>
+    /// 変更は計画に残す。外部キーの列を先頭に持つ別の索引が先に在れば DB は受け、無ければ断る。取込は一意でない索引を持ち帰らないので、
+    /// どちらになるかは決められない。名前の組ごとに 1 件。
+    /// </remarks>
+    ForeignKeySharesUniqueConstraintName,
+
+    /// <summary>
+    /// 選んだ変更が作る外部キーの両端の型の組を、DB が受けると測っていないか、付いても行を断ることがある
+    /// （<see cref="ForeignKeyAdditionVerdict"/> が受けるとも断るとも答えない組）
+    /// </summary>
+    /// <remarks>
+    /// 変更は計画に残す。DB が必ず断る型の組は <see cref="SyncPlan.RefusedChanges"/> が受け持つ。外部キーごとに 1 件。
+    /// </remarks>
+    SelectedForeignKeyTypesUncertain,
 }
 
 /// <summary>
@@ -504,15 +461,8 @@ public enum SyncPlanWarningKind
 /// ビュー → トリガーの順にカンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.TableRebuildBlockedByExternalDefinition"/> では作り直しを外した表（Detail は作り直しを止める物の名指し
 /// ＝<see cref="TableRebuildBlocker.Detail"/> をカンマ区切りで並べたもの）、
-/// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> では主キーの変更を外した表（Detail は DB が主キーへ入れられない計算列の名前を
-/// カンマ区切りで並べたもの）、
 /// <see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/> では列の追加を外した表（Detail は「列名 (表が断る型)」）、
 /// <see cref="SyncPlanWarningKind.ColumnDefinitionUnreadable"/> では列の変更・説明・列順を外した表（Detail は「列名 (カタログが返した定義)」）、
-/// <see cref="SyncPlanWarningKind.ConstraintNameCollision"/> では制約を作る項目を外した表（Detail は「重なる制約名 (その名前の制約を作る表)」）、
-/// <see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/> と <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/> では
-/// 制約を作る項目を外した表（Detail は「重なる制約名 (DB でその名前の制約を持つ表)」）、
-/// <see cref="SyncPlanWarningKind.DuplicateForeignKeyDefinition"/> では外部キーを保有する子テーブル（Detail は「外した外部キーの名前
-/// (計画に残る同じ定義の外部キーの名前)」）、
 /// <see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (親の表: 親のキーの名指し)」
 /// ＝名指しは <see cref="UncheckableParentKey.Detail"/>）、
 /// <see cref="SyncPlanWarningKind.ForeignKeyReplacementWithdrawn"/> では外部キーを保有する子テーブル（Detail は「外す外部キーの名前 → 作る外部キーの名前」。
@@ -521,12 +471,14 @@ public enum SyncPlanWarningKind
 /// 「PRIMARY KEY (主キーの列, …)」）、
 /// <see cref="SyncPlanWarningKind.BlockedByUnmodeledConstraint"/> では外した項目の表（Detail は「外した対象 (断らせる制約, …)」。対象は制約名・列名・
 /// <c>PRIMARY KEY</c> か表の削除の <c>TABLE</c>、制約は <see cref="UnmodeledConstraint.DisplayName"/>）、
-/// <see cref="SyncPlanWarningKind.ColumnWithoutType"/> と <see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/> では列の表（Detail は列名）
+/// <see cref="SyncPlanWarningKind.ColumnWithoutType"/> と <see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/> では列の表（Detail は列名）、
+/// <see cref="SyncPlanWarningKind.ForeignKeySharesUniqueConstraintName"/> では 2 つの制約を持つ表（Detail は「外部キーの名前 (一意制約の名前)」）、
+/// <see cref="SyncPlanWarningKind.SelectedForeignKeyTypesUncertain"/> では外部キーを保有する子テーブル（Detail は「外部キーの名前 (子の列 型 → 親の列 型, …)」）
 /// </param>
 /// <param name="Detail">
 /// 補足（外部キー制約名など。無ければ空文字）。
 /// <see cref="SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey"/> では「子の表.壊れうる外部キーの制約名」。
-/// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/> では外し直さない外部キー、または計画から外した追加・作り直しの外部キーの制約名。
+/// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/> では外し直さない外部キーの制約名。
 /// <see cref="SyncPlanWarningKind.TableRebuildDropsColumnAttribute"/> では失われる属性の SQL キーワードを
 /// カンマ区切りで並べたもの（<c>AUTOINCREMENT, DEFAULT</c> 等）。SQL の綴りそのものなので言語中立に扱える。
 /// <see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/> では「外した項目の対象 (足りないもの)」
@@ -593,16 +545,19 @@ public sealed class SyncPlan
     public IReadOnlyList<SyncPlanWarning> Warnings { get; init; } = [];
 
     /// <summary>
+    /// 選んだ変更のうち、このまま流すと DB が必ず断るもの（計画から外さず、文も流す。文を先頭へ移す前の並びの順。テーブル再構築の方言では空）
+    /// </summary>
+    /// <remarks>1 つの変更が複数の理由で断られるなら、理由ごとに 1 件。DB の今の図の無い計画では空。</remarks>
+    public IReadOnlyList<RefusedChange> RefusedChanges { get; init; } = [];
+
+    /// <summary>
     /// 利用者が選んだのに、計画が外した項目（選んだ元の項目そのもの）。外した理由はそれぞれ警告（<see cref="Warnings"/>）で名指しする
     /// </summary>
     /// <remarks>
     /// 外す理由は、外した項目を名指しする警告の種別のとおり。
     /// <list type="bullet">
-    /// <item>選んでいない変更を前提にする項目と、同期後も残る DB の制約と名前・定義・列集合が重なる追加
+    /// <item>選んでいない変更を前提にする項目と、同期後も残る DB の一意制約と列の並びが同じ一意制約の追加
     /// （<see cref="SyncPlanWarningKind.SelectedItemRequiresUnselectedItem"/>）。</item>
-    /// <item>同期後に両端の型が食い違う外部キーの追加と作り直し（<see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/>）。</item>
-    /// <item>作れない方言の、子の列が NOT NULL になる SET NULL の外部キーの追加と作り直し
-    /// （<see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/>）。</item>
     /// <item>列の無い表の追加（<see cref="SyncPlanWarningKind.TableWithoutColumns"/>）と、表の列が 1 本も残らなくなる列の削除
     /// （<see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/>）。</item>
     /// <item>取込が捨てた物のある表・DB の外の物で作り直せない表を作り直す項目
@@ -614,15 +569,8 @@ public sealed class SyncPlan
     /// （<see cref="SyncPlanWarningKind.TableChangeShiftsPositionalDependent"/>）。</item>
     /// <item>外部キーを支え続けるために残した一意制約の作り直し
     /// （<see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>）。</item>
-    /// <item>DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更
-    /// （<see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/>）。</item>
     /// <item>作り直さない表へ、その表が断る型の列を足す項目（<see cref="SyncPlanWarningKind.AddColumnTypeRefusedByTable"/>）。</item>
     /// <item>カタログが正しく返さない列の定義を書き直して壊す列の変更・説明・列順（<see cref="SyncPlanWarningKind.ColumnDefinitionUnreadable"/>）。</item>
-    /// <item>計画のほかの項目が作る制約（か、項目自身のほかの制約）と名前が重なる制約を作る項目（<see cref="SyncPlanWarningKind.ConstraintNameCollision"/>）。</item>
-    /// <item>DB にある制約と名前が重なる制約を作る項目（<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・
-    /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。</item>
-    /// <item>計画のほかの外部キーと定義が同じ外部キーの追加・作り直し
-    /// （<see cref="SyncPlanWarningKind.DuplicateForeignKeyDefinition"/>）。</item>
     /// <item>検査に使えない照合順序の親のキーへの外部キーの追加・作り直しと、そうした外部キーを持つ表の追加
     /// （<see cref="SyncPlanWarningKind.ForeignKeyToUncheckableParentKey"/>）。</item>
     /// <item>同じ定義の外部キーを外す項目と作る項目の、もう片方が外れた項目

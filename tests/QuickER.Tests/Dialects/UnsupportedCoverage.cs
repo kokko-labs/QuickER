@@ -1267,7 +1267,7 @@ public static class UnsupportedCoverage
             null,
             [
                 "SyncPlanExpectationRows:plan-set-null-selected-add-on-not-null-child-*",
-                "SyncPlanExpectationRows:plan-set-null-selected-recreate-on-not-null-child-is-excluded-with-its-drop",
+                "SyncPlanExpectationRows:plan-set-null-selected-recreate-on-not-null-child",
                 "SyncPlanExpectationRows:plan-set-null-post-sync-nullability-*",
                 "SyncPlanExpectationRows:plan-set-null-alter-child-to-not-null-names-live-fk-and-does-not-rebuild-it",
                 "SyncPlanExpectationRows:plan-set-null-alter-child-to-not-null-with-other-rebuild",

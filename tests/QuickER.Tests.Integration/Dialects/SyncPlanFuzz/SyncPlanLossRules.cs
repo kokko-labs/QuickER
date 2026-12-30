@@ -86,6 +86,9 @@ internal static class SyncPlanLossRules
     }
 
     /// <summary>L1：外してから付け直すまでの間に、通ると言い切れない文があるのに名指しの無い制約</summary>
+    /// <remarks>
+    /// 計画が「必ず断られる」と名指しした最初の文までを見る。その文で止まるので、後ろの文は流れない。
+    /// </remarks>
     private static List<SyncLoss> UnnamedLosses(
         string dialect,
         SyncPlan plan,
@@ -96,8 +99,12 @@ internal static class SyncPlanLossRules
         var steps = plan.Steps;
         var gaps = Gaps(steps);
         var losses = new List<SyncLoss>();
+        var refusedAt = SyncFailureRelation.StepsBeforeRefusal(plan);
 
-        foreach (var (k, verdict, afterFirstDdl) in Walk(dialect, plan, state, facts))
+        foreach (
+            var (k, verdict, afterFirstDdl) in Walk(dialect, plan, state, facts)
+                .TakeWhile(x => x.Index <= refusedAt)
+        )
         {
             Report(verdict, k, afterFirstDdl);
         }

@@ -8,8 +8,26 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <summary>期待を照合する面（差分と計画を、決まった書式の行の並びへ写したもの＝<see cref="SyncPlanProjection"/>）</summary>
 internal static class ExpectationFacet
 {
-    /// <summary>差分の項目（選び方を当てる前の既定の選択のまま・差分の並び）</summary>
+    /// <summary>差分の項目（選び方を当てる前の、初めの選択のまま・差分の並び）</summary>
     public const string Diff = "diff";
+
+    /// <summary>
+    /// 初めから選ばない理由（1 理由につき 1 行・<c>{項目の鍵}: {理由の種類} {足す制約の名前} ({相手か列}) waits=[{一緒に選ぶと無くなる変更}]</c>）
+    /// </summary>
+    public const string Holds = "holds";
+
+    /// <summary>選び方を当てた後に、続けて選ばれる項目（初めから選ばなかった追加のうち、理由が全部無くなったもの）</summary>
+    public const string Follows = "follows";
+
+    /// <summary>
+    /// このまま流すと DB が必ず断る変更（1 理由につき 1 行・<c>{項目の鍵}: {理由の種類} {作る制約の名前} ({相手と列})</c>・計画の並び）
+    /// </summary>
+    public const string Refused = "refused";
+
+    /// <summary>
+    /// 必ず断られる変更と一緒に選べば通る変更（1 変更につき 1 行・<c>{項目の鍵}: [{一緒に選ぶ項目の鍵}; …]</c>・計画の並び）
+    /// </summary>
+    public const string PassesWith = "passes";
 
     /// <summary>計画のセクション（1 行＝1 セクション・実行順）</summary>
     public const string Sections = "sections";
@@ -115,6 +133,10 @@ internal sealed record SyncPlanExpectation(
     string? Capability = null
 )
 {
+    /// <summary>面の 1 行を、この期待のどれかの書き方が名指ししているか</summary>
+    /// <param name="line">面の 1 行</param>
+    public bool Lists(string line) => Patterns.Any(p => Glob.Of(p).IsMatch(line));
+
     /// <summary>行の並びを照合し、食い違いを問題の文にする（合えば null）</summary>
     /// <param name="lines">面の行</param>
     public string? Check(IReadOnlyList<string> lines)
@@ -284,6 +306,18 @@ internal sealed class ExpectationBuilder
 
     /// <summary>差分の項目</summary>
     public FacetExpectations Diff => new(this, ExpectationFacet.Diff);
+
+    /// <summary>初めから選ばない理由</summary>
+    public FacetExpectations Holds => new(this, ExpectationFacet.Holds);
+
+    /// <summary>選び方を当てた後に、続けて選ばれる項目</summary>
+    public FacetExpectations Follows => new(this, ExpectationFacet.Follows);
+
+    /// <summary>このまま流すと DB が必ず断る変更</summary>
+    public FacetExpectations Refused => new(this, ExpectationFacet.Refused);
+
+    /// <summary>必ず断られる変更と一緒に選べば通る変更</summary>
+    public FacetExpectations PassesWith => new(this, ExpectationFacet.PassesWith);
 
     /// <summary>計画のセクション</summary>
     public FacetExpectations Sections => new(this, ExpectationFacet.Sections);

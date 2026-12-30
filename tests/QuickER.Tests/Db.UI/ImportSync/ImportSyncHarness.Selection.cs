@@ -1,18 +1,20 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using QuickER.Db.UI;
+using QuickER.Db.UI.Resources;
 using QuickER.Provider;
 
 namespace QuickER.Tests.Db.UI.ImportSync;
 
-/// <summary>同期のダイアログの、選択の引き継ぎ（不変条件 19）と破壊的な変更の知らせ（不変条件 20）の見張り</summary>
+/// <summary>同期のダイアログの、選択の引き継ぎ（不変条件 19）・破壊的な変更の知らせ（不変条件 20）・自動の選択（不変条件 27）・止まる変更の知らせ（不変条件 28）の見張り</summary>
 internal sealed partial class ImportSyncHarness
 {
     private readonly Dictionary<SchemaSyncDialogViewModel, HashSet<string>> _deselected = [];
 
     /// <summary>差分の項目の選択の変化を覚える（外した変更を足し、入れ直した変更を除く）</summary>
     /// <remarks>
-    /// 項目が最初から持つ既定の選択は変化でないので数えない。全解除も、実際に外れた項目だけが変化として届く。
+    /// 項目が最初から持つ既定の選択は変化でないので数えない。全解除も、実際に外れた項目だけが変化として届く（待つ追加は
+    /// <see cref="MarkWaitingDeselected"/> が足す）。
     /// </remarks>
     private void WatchSelection(SchemaSyncDialogViewModel vm)
     {
@@ -53,6 +55,47 @@ internal sealed partial class ImportSyncHarness
         }
     }
 
+    /// <summary>全解除の手を覚える（初めから外れている待つ追加も、利用者が外した変更に数える）</summary>
+    private void MarkWaitingDeselected(SchemaSyncDialogViewModel vm) =>
+        _deselected[vm].UnionWith(vm.DiffItems.Where(i => AwaitedBy(i).Any()).Select(SelectionKey));
+
+    /// <summary>項目が待つ相手の変更（行が宣言する。既定は無し＝自動で選ばれてよい項目が無い）</summary>
+    public Func<SchemaDiffItem, IEnumerable<SchemaDiffItem>> AwaitedBy { get; set; } = _ => [];
+
+    /// <summary>利用者が項目 1 つの選択を変える（不変条件 27）</summary>
+    /// <remarks>この手の間に選択が変わったほかの項目は、画面が自動で変えたもの。</remarks>
+    /// <param name="vm">同期のダイアログ</param>
+    /// <param name="item">利用者が触る項目</param>
+    /// <param name="selected">選ぶか外すか</param>
+    public void Choose(SchemaSyncDialogViewModel vm, SchemaDiffItem item, bool selected)
+    {
+        var before = vm.DiffItems.ToDictionary(other => other, other => other.IsSelected);
+        var deselected = _deselected[vm].ToHashSet(StringComparer.Ordinal);
+
+        item.IsSelected = selected;
+
+        foreach (var other in vm.DiffItems.Where(o => o != item && o.IsSelected != before[o]))
+        {
+            var key = SelectionKey(other);
+            var awaited = AwaitedBy(other).ToList();
+
+            if (!other.IsSelected)
+            {
+                Violate($"不変条件 27：選択を変えていない項目が自動で外れた: {key}");
+            }
+            else if (deselected.Contains(key))
+            {
+                Violate($"不変条件 27：利用者が外した項目が自動で選ばれた: {key}");
+            }
+            else if (awaited.Count == 0 || awaited.Any(a => !a.IsSelected))
+            {
+                Violate(
+                    $"不変条件 27：待つ相手が全部は選ばれていないのに、項目が自動で選ばれた: {key}"
+                );
+            }
+        }
+    }
+
     /// <summary>同じ変更かを決める鍵（型・説明の中身は入れない。中身が変わっても、外した意思は同じ）</summary>
     private static string SelectionKey(SchemaDiffItem item) =>
         string.Join(
@@ -90,7 +133,9 @@ internal sealed partial class ImportSyncHarness
         foreach (var item in vm.DiffItems)
         {
             var key = SelectionKey(item);
-            var expected = !IsOffByDefault(item) && !_deselected[vm].Contains(key);
+            // 待つ相手がある追加は、相手（既定で外れている変更）が選ばれるまで外れている
+            var expected =
+                !IsOffByDefault(item) && !AwaitedBy(item).Any() && !_deselected[vm].Contains(key);
 
             if (item.IsSelected != expected)
             {
@@ -109,6 +154,77 @@ internal sealed partial class ImportSyncHarness
 
     /// <summary>計画が外すと行が宣言した変更（既定は無し）</summary>
     public Func<SchemaDiffItem, bool> ExcludedByPlan { get; set; } = _ => false;
+
+    /// <summary>DB が必ず断ると行が宣言した変更（既定は無し）</summary>
+    public Func<SchemaDiffItem, bool> RefusedByDatabase { get; set; } = _ => false;
+
+    /// <summary>選んだままの、DB が必ず断る変更の、差分一覧での文</summary>
+    private List<string> RefusedInScript(SchemaSyncDialogViewModel vm) =>
+        vm
+            .DiffItems.Where(item => item.IsSelected && RefusedByDatabase(item))
+            .Select(item => item.Description)
+            .ToList();
+
+    /// <summary>不変条件 28（止まる変更は要約と詳細の先頭で知らせ、無ければ知らせない）</summary>
+    /// <param name="refused">確認を出す前に写した、選んだままの断られる変更</param>
+    /// <param name="summary">確認の要約</param>
+    /// <param name="details">確認の詳細（無ければ空）</param>
+    /// <param name="op">手の名前</param>
+    private void CheckStopsNotice(
+        IReadOnlyList<string> refused,
+        string summary,
+        string details,
+        string op
+    )
+    {
+        var notice = string.Format(Strings.SchemaSync_StopsSummary, refused.Count);
+        var told =
+            refused.Count == 0
+                ? !summary.Contains(
+                    Strings.SchemaSync_StopsSummary.Split("{0}")[1],
+                    StringComparison.Ordinal
+                )
+                : summary.StartsWith(notice, StringComparison.Ordinal);
+
+        if (!told)
+        {
+            Violate(
+                $"不変条件 28：{op}の確認の要約が、止まる変更 {refused.Count} 件と食い違う: {summary}"
+            );
+        }
+
+        var paragraphs = Paragraphs(details.ReplaceLineEndings("\n").Split('\n'));
+        var at = paragraphs.FindIndex(p => p[0] == Strings.SchemaSync_StopsHeader);
+        var named =
+            at < 0
+                ? []
+                : Bullets([paragraphs[at]]).Select(line => line.TrimStart(' ', '•')).ToList();
+
+        if (
+            !named
+                .Order(StringComparer.Ordinal)
+                .SequenceEqual(refused.Order(StringComparer.Ordinal))
+        )
+        {
+            Violate(
+                $"不変条件 28：{op}の確認の詳細が名指しした止まる変更が食い違う: {string.Join(" / ", named)}"
+            );
+        }
+
+        if (
+            at > 0
+            && paragraphs
+                .Take(at)
+                .Any(p =>
+                    p[0] == Strings.SchemaSync_ExecuteConfirmRebuildTablesHeader
+                    || p[0] == Strings.SchemaSync_ExecuteConfirmDroppedTablesHeader
+                    || p[0] == Strings.SchemaSync_ExecuteConfirmDroppedColumnsHeader
+                )
+        )
+        {
+            Violate($"不変条件 28：{op}の確認の詳細で、止まる変更が失われるものより後ろにある");
+        }
+    }
 
     /// <summary>不変条件 20（破壊的な変更が残る確認は、いつもそう知らせ、消える表・列を名指しする）</summary>
     /// <param name="destructive">確認を出す前に写した、スクリプトに残る破壊的な変更</param>

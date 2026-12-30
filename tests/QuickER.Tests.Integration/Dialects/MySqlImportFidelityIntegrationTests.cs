@@ -421,6 +421,12 @@ public sealed class MySqlImportFidelityIntegrationTests(MySqlContainerFixture fi
             .Should()
             .BeEquivalentTo(["total_virtual", "total_stored", "total_invisible"]);
 
+        // 主キーに入れられない仮想の生成列（不可視を含む）だけを、同期の計画の材料として持ち帰る
+        result
+            .VirtualGeneratedColumns.Select(c => $"{c.TableName}.{c.ColumnName}")
+            .Should()
+            .BeEquivalentTo(["invoices.total_virtual", "invoices.total_invisible"]);
+
         // 型は従来どおり（運ぶのは「書き込めない」事実だけ）
         entity.Columns.Single(c => c.Name == "total_stored").DataType.Should().Be("decimal(21,2)");
 

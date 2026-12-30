@@ -42,7 +42,7 @@ internal static partial class SyncPlanExpectationRows
             // 名指しする
             Row(
                     "plan-selection-order-fk-add-missing-column-and-type-mismatch-is-named-as-missing-column",
-                    "規則の並び: 選んでいない列の追加を前提にし、同じ同期で親の列の型も食い違う外部キーの追加は、前提の欠けの規則が名指しする（型の食い違いの規則は外した後の並びを受ける）",
+                    "規則の並び: 選んでいない列の追加を前提にし、同じ同期で親の列の型も食い違う外部キーの追加は、前提の欠けの規則が名指しして外す（断られる変更は、外した後の並びで探す）",
                     DialectNames.SqlServer
                 )
                 .Live(s =>
@@ -67,13 +67,13 @@ internal static partial class SyncPlanExpectationRows
                 .Expect(e =>
                     e.Excluded.Exact("AddForeignKey sel_c* fk=fk_sel_c_p")
                         .Warnings.Single("SelectedItemRequiresUnselectedItem(sel_c): *")
-                        .Warnings.Absent("ForeignKeyColumnTypeMismatch*")
+                        .Refused.Empty()
                 ),
             // 前提の欠けは NOT NULL の列への SET NULL より前：選んでいない表の追加を前提にし、子の列が NOT NULL の SET NULL の外部キーの
             // 追加は、前提の欠けで名指しする
             Row(
                     "plan-selection-order-fk-add-missing-prerequisite-and-set-null-on-not-null-is-named-as-missing-prerequisite",
-                    "規則の並び: SET NULL を作れない方言で、選んでいない表の追加を前提にし、子の列が NOT NULL の SET NULL の外部キーの追加は、前提の欠けの規則が名指しする（SET NULL の規則は外した後の並びを受ける）",
+                    "規則の並び: SET NULL を作れない方言で、選んでいない表の追加を前提にし、子の列が NOT NULL の SET NULL の外部キーの追加は、前提の欠けの規則が名指しして外す（SET NULL の警告も断られる変更も、外した後の並びで決める）",
                     DialectNames.MySql
                 )
                 .Live(s => s.Table("sel_c", S.Pk("id", "int"), S.NotNull("pid", "int")))
@@ -100,12 +100,12 @@ internal static partial class SyncPlanExpectationRows
                     e.Excluded.Exact("AddForeignKey sel_c* fk=fk_sel_c_p")
                         .Warnings.Single("SelectedItemRequiresUnselectedItem(sel_c): *")
                         .Warnings.Absent("SetNullOnNotNullColumn*")
+                        .Refused.Empty()
                 ),
-            // 名前の重なる表の追加は前提の欠けより前：項目の並びでは前提の欠けの項目（選んでいない列の説明）が表の追加より前にあっても、
-            // 警告と外した項目は「名前の重なり → 前提の欠け」の順に並ぶ
+            // 前提の欠けの項目（選んでいない列の説明）は外し、同じ同期の名前の重なる表の追加は計画に残して断られると名指しする
             Row(
-                    "plan-selection-order-colliding-table-is-named-before-missing-prerequisite",
-                    "規則の並び: 名前の重なる表の追加と、別の表の前提の欠けの項目（項目の並びでは表の追加より前）を同時に選ぶと、警告と外した項目は規則の表の順（名前の重なり → 前提の欠け）に並ぶ",
+                    "plan-selection-order-colliding-table-beside-missing-prerequisite",
+                    "断られる変更: 名前の重なる表の追加と、別の表の前提の欠けの項目を同時に選ぶと、前提の欠けの項目だけを外し、表の追加は断られると名指しする",
                     DialectNames.PostgreSql
                 )
                 .Live(s =>
@@ -133,18 +133,30 @@ internal static partial class SyncPlanExpectationRows
                     }
                 })
                 .Expect(e =>
-                    e.Excluded.Exact("AddTable new_t", "SetColumnDescription sel_a.x")
-                        .Warnings.Exact(
-                            "SelectedItemRequiresUnselectedItem(new_t): uq_keep (old_t.uq_keep)",
-                            "SelectedItemRequiresUnselectedItem(sel_a): *"
+                    e.Excluded.Exact("SetColumnDescription sel_a.x")
+                        .Warnings.Exact("SelectedItemRequiresUnselectedItem(sel_a): *")
+                        .Refused.Exact("AddTable new_t: NameHeld uq_keep (old_t.uq_keep)")
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.SqlServer,
+                            "名前の重なりは plan-name-collision-* の行が 5 方言で受け、前提の欠けと並ぶ順は方言に依らない"
                         )
-                        .Sections.Empty()
+                        .Except(
+                            DialectNames.MySql,
+                            "一意制約の名前は表の中だけの範囲なので、別の表の名前と重ならない"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "名前の重なりは plan-name-collision-* の行が 5 方言で受け、前提の欠けと並ぶ順は方言に依らない"
+                        )
+                        .Except(DialectNames.Sqlite, "制約名を保存しないので名前が重ならない")
                 ),
-            // 型の食い違いは NOT NULL の列への SET NULL より前：同期後に両端の型が食い違い、子の列が NOT NULL の SET NULL の外部キーの
-            // 追加は、型の食い違いで名指しする
+            // 断られる理由が 2 つある変更：同期後の両端の型を DB が断り、子の列も NOT NULL の SET NULL の外部キーの追加は、両方の理由を挙げる
             Row(
-                    "plan-selection-order-fk-add-type-mismatch-and-set-null-on-not-null-is-named-as-type-mismatch",
-                    "規則の並び: SET NULL を作れない方言で、同期後に両端の型が食い違い、子の列が NOT NULL の SET NULL の外部キーの追加は、型の食い違いの規則が名指しする（SET NULL の規則は外した後の並びを受ける）",
+                    "plan-selection-order-fk-add-type-mismatch-and-set-null-on-not-null-names-both",
+                    "断られる変更: SET NULL を作れない方言で、同期後の両端の型を DB が断り、子の列が NOT NULL の SET NULL の外部キーの追加は、両方の理由で名指しする",
                     DialectNames.MySql
                 )
                 .Live(s =>
@@ -173,9 +185,27 @@ internal static partial class SyncPlanExpectationRows
                     }
                 })
                 .Expect(e =>
-                    e.Excluded.Exact("AddForeignKey sel_c* fk=fk_sel_c_p")
-                        .Warnings.Single("ForeignKeyColumnTypeMismatch(sel_c): fk_sel_c_p")
-                        .Warnings.Absent("SetNullOnNotNullColumn*")
+                    e.Excluded.Empty()
+                        .Refused.Unordered(
+                            "AddForeignKey sel_c*: TypesRefused fk_sel_c_p (*",
+                            "AddForeignKey sel_c*: ChildColumnNotNullable fk_sel_c_p (sel_c.pid *)"
+                        )
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.SqlServer,
+                            "2 つの理由を並べる判定は MySQL と同じ 1 か所で、理由ごとの答えは 5 方言の行が受ける"
+                        )
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "NOT NULL の列への SET NULL を DB が受けるので、断られる理由が 2 つにならない"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "NOT NULL の列への SET NULL を DB が受けるので、断られる理由が 2 つにならない"
+                        )
+                        .Except(DialectNames.Sqlite, "再構築の方言は型の組も SET NULL も断らない")
                 ),
             // 1 つの規則が 2 つ以上の項目を外すときは、取り下げの順（項目の並びの順）に警告と外した項目が並ぶ
             Row(
@@ -256,11 +286,11 @@ internal static partial class SyncPlanExpectationRows
                         .Sections.Exact("AlterColumn: AlterColumn sel_t.a; AlterColumn sel_t.c")
                         .Items.Contains("AlterColumn > AlterColumn sel_t.a * col=bigint notnull*")
                 ),
-            // 後ろの規則と周の後の警告は、前の規則が外した後の並びの同期後の事実を読む：前提の欠けで外れた主キーの変更は、同じ周の SET NULL の
-            // 規則（作れない方言）にも、周の後の SET NULL の警告（作れる方言）にも、子の列を NOT NULL にする変更として数えない
+            // 後ろの規則と周の後の警告は、前の規則が外した後の並びの同期後の事実を読む：前提の欠けで外れた主キーの変更は、断られる変更の名指し
+            // （作れない方言）にも、周の後の SET NULL の警告にも、子の列を NOT NULL にする変更として数えない
             Row(
                     "plan-selection-facts-follow-withdrawal-pk-change-excluded-keeps-set-null-fk-add",
-                    "同期後の事実: 選んでいない列の追加を前提にする主キーの変更が外れると、その主キーに入るはずだった NULL 許容の子の列への SET NULL の外部キーの追加は、外れず警告も出ない（外した後の並びの同期後の NULL 許容で判定する）",
+                    "同期後の事実: 選んでいない列の追加を前提にする主キーの変更が外れると、その主キーに入るはずだった NULL 許容の子の列への SET NULL の外部キーの追加は、名指しも警告も出ない（外した後の並びの同期後の NULL 許容で判定する）",
                     DialectNames.MySql,
                     DialectNames.PostgreSql
                 )
@@ -296,13 +326,14 @@ internal static partial class SyncPlanExpectationRows
                         .Warnings.Exact(
                             "SelectedItemRequiresUnselectedItem(sel_c): PRIMARY KEY (sel_c.y)"
                         )
+                        .Refused.Empty()
                         .Sections.Exact("AddForeignKey: AddForeignKey sel_c* fk=fk_sel_c_p")
                 ),
             // 代わりの項目に差し替える取り下げの後も、後ろの規則は差し替えた後の並びの同期後の事実を読む：NULL 許容化だけを外した列は
-            // NOT NULL のままなので、その列への SET NULL の外部キーの追加は、作れない方言で同じ周の SET NULL の規則が外す
+            // NOT NULL のままなので、その列への SET NULL の外部キーの追加は、作れない方言で断られると名指しする
             Row(
-                    "plan-selection-facts-follow-replacement-kept-not-null-excludes-set-null-fk-add",
-                    "同期後の事実: 主キーに残る列の型の変更と NULL 許容化から NULL 許容化だけが外れると、その列への SET NULL の外部キーの追加は、SET NULL を作れない方言で外して名指しする（差し替えた後の並びの同期後の NULL 許容で判定する）",
+                    "plan-selection-facts-follow-replacement-kept-not-null-refuses-set-null-fk-add",
+                    "同期後の事実: 主キーに残る列の型の変更と NULL 許容化から NULL 許容化だけが外れると、その列への SET NULL の外部キーの追加は、SET NULL を作れない方言で断られると名指しする（差し替えた後の並びの同期後の NULL 許容で判定する）",
                     DialectNames.MySql,
                     DialectNames.SqlServer
                 )
@@ -332,13 +363,32 @@ internal static partial class SyncPlanExpectationRows
                     }
                 })
                 .Expect(e =>
-                    e.Excluded.Exact("AlterColumn sel_c.a", "AddForeignKey sel_c* fk=fk_sel_c_p")
-                        .Warnings.Exact(
-                            "SelectedItemRequiresUnselectedItem(sel_c): a (PRIMARY KEY)",
-                            "SetNullOnNotNullColumn(sel_c): fk_sel_c_p (a)"
+                    e.Excluded.Exact("AlterColumn sel_c.a")
+                        .Refused.Exact(
+                            "AddForeignKey sel_c*: ChildColumnNotNullable fk_sel_c_p (sel_c.a *)"
                         )
-                        .Sections.Contains("AlterColumn: AlterColumn sel_c.a")
-                        .Sections.Absent("AddForeignKey*")
+                        .Warnings.Exact(
+                            "SelectedItemRequiresUnselectedItem(sel_c): a (PRIMARY KEY)"
+                        )
+                        .Sections.Contains(
+                            "AlterColumn: AlterColumn sel_c.a",
+                            "AddForeignKey: AddForeignKey sel_c.a fk=fk_sel_c_p"
+                        )
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "NOT NULL の列への SET NULL を DB が受けるので断られない"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "NOT NULL の列への SET NULL を DB が受けるので断られない"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "NOT NULL の列への SET NULL を DB が受けるので断られない"
+                        )
                 ),
         ];
 }

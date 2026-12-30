@@ -797,33 +797,9 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmConstraintNameCollision {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintNameCollision", resourceCulture);
             }
         }
 
@@ -833,15 +809,21 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmForeignKeySharesUniqueName {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeySharesUniqueName", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmForeignKeyTypesUncertain {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyTypesUncertain", resourceCulture);
             }
         }
 
@@ -1202,6 +1184,90 @@ namespace QuickER.Db.UI.Resources {
         public static string Db_SyncTitle {
             get {
                 return ResourceManager.GetString("Db_SyncTitle", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StopsSummary {
+            get {
+                return ResourceManager.GetString("SchemaSync_StopsSummary", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StopsHeader {
+            get {
+                return ResourceManager.GetString("SchemaSync_StopsHeader", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StopsKeepsEarlierChanges {
+            get {
+                return ResourceManager.GetString("SchemaSync_StopsKeepsEarlierChanges", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StopsPassesWith {
+            get {
+                return ResourceManager.GetString("SchemaSync_StopsPassesWith", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_HoldWaitsFor {
+            get {
+                return ResourceManager.GetString("SchemaSync_HoldWaitsFor", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonNameHeld {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonNameHeld", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonNameFreedAfterSync {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonNameFreedAfterSync", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonSameForeignKeyExists {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonSameForeignKeyExists", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonTypesRefused {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonTypesRefused", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonRowsMayBeRefused {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonRowsMayBeRefused", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonChildColumnNotNullable {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonChildColumnNotNullable", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonComputedColumnInPrimaryKey {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonComputedColumnInPrimaryKey", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonColumnHeldByForeignKey {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonColumnHeldByForeignKey", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonReplacedConstraintKept {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonReplacedConstraintKept", resourceCulture);
             }
         }
 

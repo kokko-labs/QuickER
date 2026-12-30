@@ -204,7 +204,12 @@ internal static partial class SyncPlanExpectationRows
 
             if (
                 input.Items is not null
-                && input.Expect.Expectations.Any(e => e.Facet == ExpectationFacet.Diff)
+                && input.Expect.Expectations.Any(e =>
+                    e.Facet
+                        is ExpectationFacet.Diff
+                            or ExpectationFacet.Holds
+                            or ExpectationFacet.Follows
+                )
             )
             {
                 problems.Add($"{row.Id}: 手で組む項目の行に差分の期待がある");
@@ -404,6 +409,10 @@ internal static partial class SyncPlanExpectationRows
             .. PlanDefaultPrimaryKeyNameRows(),
             .. PlanConstraintNameCasingRows(),
             .. PlanHeldConstraintNameRows(),
+            .. KeptOldSideRows(),
+            .. ForeignKeyAdditionAnswerRows(),
+            .. InitialSelectionRows(),
+            .. RefusedSelectionRows(),
             .. DisabledConstraintRows(),
             .. OutsideForeignKeyRows(),
             .. ColumnWithoutTypeRows(),

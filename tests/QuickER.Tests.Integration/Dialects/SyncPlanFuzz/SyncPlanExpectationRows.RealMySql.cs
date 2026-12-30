@@ -360,10 +360,11 @@ internal static partial class SyncPlanExpectationRows
                         })
                 ),
             Row(
-                    "realdb-mysql-fk-alter-with-type-mismatch-excluded-and-changes-nothing",
-                    "[Integration] MySQL 同期: 型が食い違う外部キーの作り直しは外して警告し、実行しても外部キーは元のまま",
+                    "realdb-mysql-fk-alter-with-type-mismatch-refused-and-changes-nothing",
+                    "[Integration] MySQL 同期: 型が食い違う外部キーの作り直しは断られると名指しし、古い側を外さずに 1 文目で止まって何も変えない",
                     DialectNames.MySql
                 )
+                .Live(s => RealScenarios.ParentChild(s, "fk_md", "md_parent", "md_child"))
                 .TargetFromLive(s =>
                 {
                     s.Col("md_parent", "id").DataType = "bigint";
@@ -371,20 +372,39 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
-                    r.LiveSql(RealMySqlScenarios.ParentChildSql)
-                        .Setup(RealMySqlScenarios.ParentChildRowsSql)
+                    r.Setup(RealMySqlScenarios.ParentChildRowsSql)
                         .Expect(e =>
                         {
-                            e.Warnings.Single(
-                                "ForeignKeyColumnTypeMismatch(*)*",
-                                "ForeignKeyColumnTypeMismatch(*): fk_md"
+                            // 残した古い外部キーが、親の列の変更も断らせる
+                            e.Refused.Exact(
+                                "AlterColumn md_parent.id*: ColumnHeldByForeignKey*(md_child.fk_md > md_parent.id bigint)",
+                                "AlterForeignKey md_child.parent_id*: TypesRefused fk_md (*"
                             );
-                            e.Sections.Absent("DropForeignKey*", "AddForeignKey*");
+                            e.Sections.Absent("DropForeignKey*");
                             e.Outcome.Exact("failed: *");
                             e.After.Single("col md_parent.id int *");
                             e.After.Count("fk *", 1);
                             e.After.Single("fk md_child fk_md * del=NoAction *");
                         })
+                )
+                .Tagged(
+                    RefusedSelectionTag
+                        .Except(
+                            DialectNames.SqlServer,
+                            "同じ形の行 realdb-fk-alter-with-type-mismatch-refused-and-rolls-back が受ける"
+                        )
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が受ける）"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "整数の幅の違う組を DB が受けるので断られない（断る組は plan-fk-addition-retargeted-* の行が受ける）"
+                        )
                 ),
             Row(
                     "realdb-mysql-fk-set-null-child-not-null-names-fk-and-changes-nothing",

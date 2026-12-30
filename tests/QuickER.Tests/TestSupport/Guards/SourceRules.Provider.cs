@@ -384,8 +384,7 @@ internal static partial class SourceRules
             ),
             // 同期の計画の選んだ項目を外す規則（SelectionRules の Exclude*）は、何も外れなくなるまで繰り返す周（PlanSelection.ExcludeUntilStable）の
             // 中からだけ流す。周の外で項目を外すと、周の中の判定（名前の重なり・前提の欠け）が外れた項目を「選ばれている」と数えたまま残り、
-            // 追加が名指しなしに DB で断られた（列が残らない表の除外の後の同じ名前の一意制約・作り直しを外した表の主キーの変更を前提にする
-            // 外部キー・型の食い違いで外した作り直しと同じ定義の外部キー）。警告だけの関数は Warn* で、周の後に置く。周は規則の表
+            // 追加が名指しなしに DB で断られる（作り直しを外した表の主キーの変更を前提にする外部キー）。警告だけの関数は Warn* で、周の後に置く。周は規則の表
             // （SelectionRules.BeforeRounds・EachRound）を回すので、規則への参照（呼び出しとメソッドグループ）を許すのは、表の初期化子と
             // ほかの規則の中だけ。規則の表を読むのを許すのは周の中だけ（表を別の所から回すと、周の外で項目が外れる）。例外は 1 つで、単調で
             // ない規則を除いた表（SelectionRules.MonotoneRounds＝初期化子が EachRound を読み単調でない規則を名指す）を、先回りの並びの
@@ -398,12 +397,12 @@ internal static partial class SourceRules
                 GuardFinder.Nodes(SyncExclusionCalls.Describe)
             ) with
             {
-                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 9 つと、作り直さない表の規則 2 つから
-                // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、単調でない規則を除いた表の初期化子の 2 つ
-                // （EachRound の読みと単調でない規則の 1 つ）と、先回りの並びの関数がその表を読む 1 か所＝16）
+                // 規則と規則の表への参照を見つけられること（許す場所の参照も数える。下限は規則の表の要素 14 と、作り直さない表の規則 2 つから
+                // 本体 ExcludeRebuildsOfProtectedTables への呼び出し 2 つと、周が表を読む 2 か所と、単調でない規則を除いた表の初期化子が名指す 2 つと、
+                // 先回りの並びの関数がその表を読む 1 か所＝21。初期化子の EachRound.Where は、受け手の名前なので数えない）
                 Floor = new(
                     GuardFinder.Nodes(SyncExclusionCalls.DescribeCandidate),
-                    16,
+                    21,
                     "選んだ項目を外す規則と規則の表への参照"
                 ),
             },
@@ -1048,7 +1047,7 @@ internal static partial class SourceRules
                     ]
                 ),
             },
-            // 計画器の入口（StepPlanner.Plan）を呼ぶのは、製品の入口（public の BuildPlan）の 1 か所だけ。ほかの所から呼ぶと、
+            // 計画器の入口（StepPlanner.Plan）を呼ぶのは、製品の入口（SyncPlanner の BuildSelected）の 1 か所だけ。ほかの所から呼ぶと、
             // 製品の計画と別の経路で計画を作る所が増える
             SourceRule.Forbid(
                 "sync-step-planner-callers",
@@ -1057,9 +1056,9 @@ internal static partial class SourceRules
                 GuardFinder.Nodes(SyncSchedulingBoundaries.DescribeStepPlannerCall),
                 new GuardKnown(
                     "src/QuickER.Provider/SyncPlanner.cs",
-                    "BuildPlan: StepPlanner.Plan",
+                    "BuildSelected: StepPlanner.Plan",
                     1,
-                    "製品の入口（public の BuildPlan）が文の並びの計画を作って写す"
+                    "製品の入口（BuildPlan と、断られる変更の説明が候補を足した計画を作る所）が共に通る"
                 )
             ),
             // 同期は、DB にある主キーを今の名前のまま付ける。既定名を直に組む所が同期の中に増えると、付ける文と名前の重なりの判定の

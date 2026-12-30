@@ -17,7 +17,7 @@ internal static partial class AssessmentRules
     /// <item>参照アクションが SET NULL で、子の列が同期後に NOT NULL になる（作れない方言＝
     /// <see cref="PlanFacts.BlocksSetNullRebuild"/>）：<see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/>
     /// （Detail は「制約名 (同期後に NOT NULL の子の列, …)」）。計画はこの外部キーを外さない。</item>
-    /// <item>同期後に両端の型が並べられない（<see cref="PlanFacts.HasPostSyncTypeMismatch"/>）：何も返さない
+    /// <item>同期後の両端の型で付け直せるとは言えない（<see cref="PlanFacts.CannotReaddWithPostSyncTypes"/>）：何も返さない
     /// （<see cref="WarnLiveForeignKeysWithPostSyncTypeMismatch"/> が名指しする。計画はこの外部キーも外さない）。</item>
     /// <item>参照先の列が、同期後の主キーにも一意制約にも列の集合で一致しない（<see cref="PlanFacts.StaysCandidateKey"/>）：
     /// <see cref="SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey"/>（Detail は制約の実効名）。計画は外して付け直す。</item>
@@ -88,7 +88,7 @@ internal static partial class AssessmentRules
             }
 
             if (
-                PlanFacts.HasPostSyncTypeMismatch(
+                PlanFacts.CannotReaddWithPostSyncTypes(
                     fk,
                     childTable,
                     parentTable,

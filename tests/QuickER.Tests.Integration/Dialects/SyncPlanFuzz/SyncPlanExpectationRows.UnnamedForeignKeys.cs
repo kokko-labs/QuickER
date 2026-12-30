@@ -167,16 +167,33 @@ internal static partial class SyncPlanExpectationRows
         [
             Row(
                     "plan-warning-names-added-fk-type-mismatch",
-                    "型の食い違いで外す名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（名前を保存する 4 方言）",
+                    "型を断られる名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（名前を保存する 4 方言）",
                     PersistedForeignKeyNameDialects
                 )
                 .Live(s => AddedSecondForeignKeySchema(s, UnnamedBillName, "int", null))
                 .Target(s => AddedSecondForeignKeySchema(s, null, "decimal(12,2)", ship => { }))
                 .Select(SelectAll)
                 .Expect(e =>
-                    e.Warnings.Single($"ForeignKeyColumnTypeMismatch(orders): {UnnamedShipName}")
-                        .Excluded.Single("AddForeignKey *")
-                ),
+                {
+                    e.Excluded.Empty();
+
+                    foreach (var dialect in PersistedForeignKeyNameDialects)
+                    {
+                        // 小数の列から整数の列への外部キーは、Oracle だけが受ける
+                        e.For(
+                            dialect,
+                            x =>
+                                x.Refused.Exact(
+                                    dialect == DialectNames.Oracle
+                                        ? []
+                                        :
+                                        [
+                                            $"AddForeignKey orders*: TypesRefused {UnnamedShipName} (*",
+                                        ]
+                                )
+                        );
+                    }
+                }),
             Row(
                     "plan-warning-names-added-fk-not-on-candidate-key",
                     "候補キーでない列を参照する名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（名前を保存する 4 方言）",
@@ -206,10 +223,33 @@ internal static partial class SyncPlanExpectationRows
                 )
                 .Select(SelectAll)
                 .Expect(e =>
-                    e.Warnings.Single(
-                        $"SetNullOnNotNullColumn(orders): {UnnamedShipName} (ship_customer_id)"
-                    )
-                ),
+                {
+                    e.Excluded.Empty();
+
+                    foreach (var dialect in PersistedForeignKeyNameDialects)
+                    {
+                        // 作れない方言は断られると名指しし、作れる方言は警告する
+                        e.For(
+                            dialect,
+                            x =>
+                            {
+                                if (dialect is DialectNames.SqlServer or DialectNames.MySql)
+                                {
+                                    x.Warnings.Absent("SetNullOnNotNullColumn*")
+                                        .Refused.Exact(
+                                            $"AddForeignKey orders*: ChildColumnNotNullable {UnnamedShipName} (orders.ship_customer_id *)"
+                                        );
+                                    return;
+                                }
+
+                                x.Refused.Empty()
+                                    .Warnings.Single(
+                                        $"SetNullOnNotNullColumn(orders): {UnnamedShipName} (ship_customer_id)"
+                                    );
+                            }
+                        );
+                    }
+                }),
             Row(
                     "plan-warning-names-added-fk-set-default",
                     "NOT NULL の子の列への SET DEFAULT の名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（SQL Server）",

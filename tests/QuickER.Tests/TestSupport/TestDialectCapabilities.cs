@@ -52,6 +52,7 @@ public static class TestDialectCapabilities
             ForeignKeyAllowsIntegerWidthDifference = false,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
+            DifferingForeignKeyTypesOnAddition = static (_, _) => ForeignKeyAdditionVerdict.Refuses,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.None,
             ConstraintNamesDistinguishCase = false,

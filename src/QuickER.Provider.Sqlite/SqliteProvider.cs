@@ -80,6 +80,7 @@ public sealed class SqliteProvider : IDatabaseProvider
             ForeignKeyAllowsIntegerWidthDifference = true,
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Accepts,
+            DifferingForeignKeyTypesOnAddition = static (_, _) => ForeignKeyAdditionVerdict.Accepts,
             UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.None,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),

@@ -13,7 +13,7 @@ public sealed class SyncPlanContext
 {
     /// <summary>取込の結果から、計画の入力（live のスキーマと図の外の情報）を作る</summary>
     /// <remarks>
-    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・図に入らない制約・列の定義を書き直せるかの判定）は
+    /// 取込の結果から計画へ渡す項目（表・リレーション・補助オブジェクト・<c>CREATE TABLE</c> の原文・列の既定値・列の最大バイト数・仮想の生成列・図に入らない制約の名前・取込の警告・ビューの判定・作り直しを止める物・列の型を限る表・外部キーの検査が断られる親のキー・図に入らない制約・列の定義を書き直せるかの判定）は
     /// ここで 1 回だけ写す。呼び出し側（同期の画面・同期計画の総当たり）ごとに写すと、項目を足したときに写し忘れた側だけが
     /// 黙ってその入力の無い計画を作る（警告・除外が画面とテストで割れる）。
     /// </remarks>
@@ -31,6 +31,7 @@ public sealed class SyncPlanContext
             ColumnDefaults = live.ColumnDefaults,
             ColumnByteLengths = live.ColumnByteLengths,
             ForeignKeyBindings = live.ForeignKeyBindings,
+            VirtualGeneratedColumns = live.VirtualGeneratedColumns,
             UnmodeledConstraintNames =
             [
                 .. live.PrimaryKeyNames,
@@ -97,14 +98,21 @@ public sealed class SyncPlanContext
     /// </remarks>
     public IReadOnlyList<SchemaForeignKeyBinding> ForeignKeyBindings { get; init; } = [];
 
+    /// <summary>DB の仮想の生成列（取込の結果＝<see cref="SchemaImportResult.VirtualGeneratedColumns"/>）</summary>
+    /// <remarks>
+    /// 合成にも差分にも使わない。新しい主キーへ入れる生成列を DB が断るかを判定するためだけに参照する
+    /// （<see cref="ComputedColumnInPrimaryKey.RefusedWhenVirtual"/>）。事実の無い生成列は断られると言い切らない。
+    /// </remarks>
+    public IReadOnlyList<SchemaVirtualGeneratedColumn> VirtualGeneratedColumns { get; init; } = [];
+
     /// <summary>
     /// 図に入らない DB の制約の名前（主キーの名前＝<see cref="SchemaImportResult.PrimaryKeyNames"/> と、取込が図へ入れなかった外部キー・
     /// 無効化された制約の名前＝<see cref="SchemaImportWarnings.ExcludedConstraintNames"/>）
     /// </summary>
     /// <remarks>
     /// 合成にも差分にも使わない（主キーの名前を図・差分・DDL へ出さない）。使うのは 2 つ：同期が主キーを付け直す文の名前
-    /// （<see cref="Sync.State.PostSyncPrimaryKeyNames"/>）と、足す制約の名前が DB で重なる項目を外す名指し
-    /// （<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・<see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。
+    /// （<see cref="Sync.State.PostSyncPrimaryKeyNames"/>）と、足す制約の名前が DB で重なるかの判定
+    /// （初めの選択 <see cref="InitialSelection"/> と、必ず断られる変更 <see cref="SyncPlan.RefusedChanges"/>）。
     /// </remarks>
     public IReadOnlyList<ConstraintNameUse> UnmodeledConstraintNames { get; init; } = [];
 

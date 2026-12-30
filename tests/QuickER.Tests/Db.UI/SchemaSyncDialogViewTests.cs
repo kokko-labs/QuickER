@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using AwesomeAssertions;
 using QuickER.Db.UI;
@@ -144,6 +145,109 @@ public class SchemaSyncDialogViewTests
         public string BuildConnectionString(DbConnectionSettings settings) => "Offline";
 
         public string GetDatabaseName(DbConnectionSettings settings) => settings.Database;
+    }
+
+    /// <summary>
+    /// 差分一覧は、初めから選ばない追加の下に理由と待つ相手を出し、選ばれたら消す。理由の無い変更の下には何も出さない。
+    /// 種類の列には、どの種類の名前も切れずに収まる
+    /// </summary>
+    [Fact(
+        DisplayName = "SchemaSyncDialog の差分一覧は、初めから選ばない追加の理由と待つ相手を出す"
+    )]
+    public void DiffList_ShowsWhyAdditionIsNotSelected()
+    {
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var live = TableOf("orders", "int");
+            live.UniqueConstraints.Add(
+                new UniqueConstraint { Name = "UQ_keep", ColumnIds = [live.Columns[0].Id] }
+            );
+            var target = TableOf("new_orders", "int");
+            target.UniqueConstraints.Add(
+                new UniqueConstraint { Name = "UQ_keep", ColumnIds = [target.Columns[0].Id] }
+            );
+            var viewModel = new SchemaSyncDialogViewModel(
+                ImportSyncHarness.SyncProvider(
+                    new SqlServerProvider(),
+                    new SchemaImportResult
+                    {
+                        PrimaryKeyNames = [],
+                        AutoIncrementColumns = [],
+                        DatabaseObjects = [],
+                        Entities = [live],
+                    }
+                ),
+                new DbConnectionSettings(),
+                tableSchema: null,
+                [target],
+                [],
+                _ => { },
+                new StubDialogService()
+            );
+            viewModel.RefreshCommand.ExecuteAsync(null).IsCompleted.Should().BeTrue();
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new SchemaSyncDialog(viewModel)
+            );
+            var list = LogicalDescendants<ListBox>(dialog).Single();
+            var add = viewModel.DiffItems.Single(i => i.Kind == SchemaDiffKind.AddTable);
+            var drop = viewModel.DiffItems.Single(i => i.Kind == SchemaDiffKind.DropTable);
+
+            ScrollViewer
+                .GetHorizontalScrollBarVisibility(list)
+                .Should()
+                .Be(ScrollBarVisibility.Disabled, "理由は一覧の幅で折り返し、右端で切れない");
+            HoldText(add)
+                .Should()
+                .Be(
+                    string.Join(
+                        Environment.NewLine,
+                        string.Format(Strings.SchemaSync_ReasonNameHeld, "UQ_keep", "orders"),
+                        string.Format(Strings.SchemaSync_HoldWaitsFor, drop.Description)
+                    )
+                );
+            HoldText(drop).Should().BeNull();
+            drop.IsSelected = true;
+            HoldText(add).Should().BeNull("待つ相手を選ぶと、追加も選ばれる");
+
+            var kind = (TextBlock)list.ItemTemplate.FindName("KindText", RowOf(add));
+            var columnWidth = kind.Width;
+            kind.Width = double.NaN;
+            Enum.GetValues<SchemaDiffKind>()
+                .Where(k => WidthOf(k) > columnWidth)
+                .Should()
+                .BeEmpty("種類の列（幅 {0}）で名前が切れない", columnWidth);
+
+            double WidthOf(SchemaDiffKind value)
+            {
+                kind.Text = value.ToString();
+                kind.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return kind.DesiredSize.Width;
+            }
+
+            // 見えている理由の文を返す
+            string? HoldText(SchemaDiffItem item)
+            {
+                var text = (TextBlock)list.ItemTemplate.FindName("HoldText", RowOf(item));
+
+                return text.Visibility == Visibility.Visible ? text.Text : null;
+            }
+
+            // 項目の行を、一覧のテンプレートと文字の大きさで組む
+            ContentPresenter RowOf(SchemaDiffItem item)
+            {
+                var row = new ContentPresenter
+                {
+                    Content = item,
+                    ContentTemplate = list.ItemTemplate,
+                };
+                TextElement.SetFontFamily(row, list.FontFamily);
+                TextElement.SetFontSize(row, list.FontSize);
+                row.ApplyTemplate();
+                row.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+
+                return row;
+            }
+        });
     }
 
     /// <summary>

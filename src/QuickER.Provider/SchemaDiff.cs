@@ -212,6 +212,10 @@ public sealed class SchemaDiffItem : INotifyPropertyChanged
         }
     }
 
+    /// <summary>初めから選ばない理由（<see cref="InitialSelection.Apply"/> が付ける。空なら理由なし）</summary>
+    /// <remarks>利用者が選んでも消えない（理由は差分を作った時点の既定の選択で決まる）。</remarks>
+    public IReadOnlyList<SelectionHold> Holds { get; internal set; } = [];
+
     /// <summary>破壊的操作 (DROP/ALTER) の場合 true</summary>
     /// <remarks>
     /// 主キー変更（<see cref="SchemaDiffKind.AlterPrimaryKey"/>）も破壊的に数える。

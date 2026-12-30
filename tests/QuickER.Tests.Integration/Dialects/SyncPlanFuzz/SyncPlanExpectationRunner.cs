@@ -20,12 +20,16 @@ internal static class SyncPlanExpectationRunner
     /// 計画を作った能力ごとに 1 回呼ぶ（関係 N4 の結果。計画を文で表せずに掛けなかったら、その理由を持つ）
     /// </param>
     /// <param name="onLoss">途中で断られたときに知らされずに失われうる形（<see cref="SyncPlanLossRules"/>）ごとに呼ぶ</param>
+    /// <param name="onDefaultSelection">差分を作った実方言ごとに 1 回呼ぶ（関係 N6 の結果）</param>
+    /// <param name="onCompanions">計画を作った実方言ごとに 1 回呼ぶ（関係 N7 の結果）</param>
     public static IReadOnlyList<string> Run(
         ScenarioRow<SyncPlanExpectationInput> row,
         IEnumerable<string>? capabilities = null,
         IReadOnlyDictionary<string, string>? scopeAlias = null,
         Action<SyncPlanCapabilityNetRunner.StepPlanResult>? onStepPlan = null,
-        Action<SyncLoss>? onLoss = null
+        Action<SyncLoss>? onLoss = null,
+        Action<SyncDefaultSelectionRelation.Result>? onDefaultSelection = null,
+        Action<SyncPassingCompanionRelation.Result>? onCompanions = null
     )
     {
         var input = row.Input;
@@ -35,7 +39,15 @@ internal static class SyncPlanExpectationRunner
 
         foreach (var key in capabilities ?? input.Capabilities)
         {
-            var facets = Project(input, key, problems, onStepPlan, onLoss);
+            var facets = Project(
+                input,
+                key,
+                problems,
+                onStepPlan,
+                onLoss,
+                onDefaultSelection,
+                onCompanions
+            );
             projections.Add((key, facets));
             var scope =
                 scopeAlias is not null && scopeAlias.TryGetValue(key, out var aliased)
@@ -103,7 +115,9 @@ internal static class SyncPlanExpectationRunner
         string key,
         List<string> problems,
         Action<SyncPlanCapabilityNetRunner.StepPlanResult>? onStepPlan,
-        Action<SyncLoss>? onLoss
+        Action<SyncLoss>? onLoss,
+        Action<SyncDefaultSelectionRelation.Result>? onDefaultSelection,
+        Action<SyncPassingCompanionRelation.Result>? onCompanions
     )
     {
         var facets = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
@@ -140,8 +154,35 @@ internal static class SyncPlanExpectationRunner
                         world.Live.AutoIncrementColumns
                     )
                     .Items;
+                // 同期の画面と同じく、差分を作った直後に初めの選択を当てる
+                var initial = input.Context(world) is { } planContext
+                    ? InitialSelection.Apply(items, world.Capabilities, planContext)
+                    : null;
                 facets[ExpectationFacet.Diff] = SyncPlanProjection.Diff(items, labels);
+                facets[ExpectationFacet.Holds] = SyncPlanProjection.Holds(items, labels);
+
+                if (isDialect)
+                {
+                    onDefaultSelection?.Invoke(
+                        SyncDefaultSelectionRelation.Run(
+                            key,
+                            input.TableSchema,
+                            world.Capabilities,
+                            world.Live.Entities,
+                            world.Live.Relationships,
+                            input.Context(world)?.UnmodeledConstraintNames ?? [],
+                            [.. items.Where(i => i.IsSelected)]
+                        )
+                    );
+                }
+
                 input.Select?.Invoke(items);
+                facets[ExpectationFacet.Follows] =
+                [
+                    .. (initial?.ItemsToFollow(_ => false) ?? []).Select(i =>
+                        SyncPlanProjection.Key(i, labels)
+                    ),
+                ];
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -177,6 +218,11 @@ internal static class SyncPlanExpectationRunner
             facets[facet] = lines;
         }
 
+        facets[ExpectationFacet.PassesWith] = SyncPlanProjection.PassesWith(
+            new SyncPlanner().ExplainRefusedChanges(plan, items, world.Capabilities, context),
+            labels
+        );
+
         // 計画が空か（IsEmpty）は、セクション・再構築・列順の移動の 3 面が空であることと一致する（行は 3 面で「空」を書く）
         if (
             plan.IsEmpty
@@ -208,6 +254,7 @@ internal static class SyncPlanExpectationRunner
         }
 
         RelationsOnStepPlan(plan);
+        problems.AddRange(RealStageProblems(input, key, facets).Select(p => $"[{key}] {p}"));
 
         if (isDialect)
         {
@@ -266,20 +313,16 @@ internal static class SyncPlanExpectationRunner
 
             try
             {
-                var verdict = SyncPlanStaticRules.Evaluate(
-                    key,
-                    input.TableSchema,
-                    world.Live.Entities,
-                    world.Live.Relationships,
-                    [.. items.Where(i => i.IsSelected)],
+                var verdict = Judge([.. items.Where(i => i.IsSelected)], plan);
+                var companions = SyncPassingCompanionRelation.Run(
+                    items,
                     plan,
                     world.Capabilities,
-                    columnDefaults: context?.ColumnDefaults,
-                    columnByteLengths: context?.ColumnByteLengths,
-                    foreignKeyBindings: context?.ForeignKeyBindings,
-                    unimportedIndexes: world.Live.UnimportedIndexes,
-                    unmodeledNames: context?.UnmodeledConstraintNames
+                    context,
+                    (chosen, extended) => Judge(chosen, extended).Violations
                 );
+                problems.AddRange(companions.Problems.Select(p => $"[{key}] {p}"));
+                onCompanions?.Invoke(companions);
                 // 静的な規則 U1（選んでいない列の変更）は差分から作った項目の行にだけ掛ける（関係 N3 と同じ。手で組んだ項目は、差分が必ず
                 // 持たせる変更前の列〔OldColumn〕を持たないか、DB 側の図と違う列を持ちうるので、項目が述べる変更を読めない）
                 problems.AddRange(
@@ -300,6 +343,23 @@ internal static class SyncPlanExpectationRunner
 
         return facets;
 
+        SyncPlanStaticVerdict Judge(IReadOnlyList<SchemaDiffItem> chosen, SyncPlan planned) =>
+            SyncPlanStaticRules.Evaluate(
+                key,
+                input.TableSchema,
+                world.Live.Entities,
+                world.Live.Relationships,
+                [.. chosen],
+                planned,
+                world.Capabilities,
+                columnDefaults: context?.ColumnDefaults,
+                columnByteLengths: context?.ColumnByteLengths,
+                foreignKeyBindings: context?.ForeignKeyBindings,
+                unimportedIndexes: world.Live.UnimportedIndexes,
+                unmodeledNames: context?.UnmodeledConstraintNames,
+                virtualGeneratedColumns: context?.VirtualGeneratedColumns
+            );
+
         // 関係 N4 を製品の計画（製品が例外を投げたら null）に掛ける
         void RelationsOnStepPlan(SyncPlan? product)
         {
@@ -316,6 +376,102 @@ internal static class SyncPlanExpectationRunner
                 problems.AddRange(stepPlan.Problems.Select(p => $"[{key}] {p}"));
                 onStepPlan?.Invoke(stepPlan);
             }
+        }
+    }
+
+    /// <summary>
+    /// 行の実 DB の段の期待が、網で作った計画と食い違う所（DB を使わずに分かる分だけ）
+    /// </summary>
+    /// <param name="input">行の入力</param>
+    /// <param name="key">流した能力の鍵</param>
+    /// <param name="facets">網で作った差分と計画の面</param>
+    /// <remarks>
+    /// <para>
+    /// 実 DB の段の期待は、実 DB で流すまで誰も読まない。計画の知らせ方を変えた後に期待の直し忘れが残っても、ここが普段の実行で名指しする。
+    /// </para>
+    /// <para>
+    /// DB を生の SQL だけで作る行（<see cref="SyncPlanExpectationInput.RunsOnNet"/> が偽の行）は、計画を作れないので見ない。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<string> RealStageProblems(
+        SyncPlanExpectationInput input,
+        string key,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> facets
+    )
+    {
+        if (input.Real is not { } real || !input.RealDialects.Contains(key, StringComparer.Ordinal))
+        {
+            yield break;
+        }
+
+        var expectations = real
+            .Expect.Expectations.Where(e => e.Capability is null || e.Capability == key)
+            .ToList();
+        var outcomes = expectations.Where(e => e.Facet == ExpectationFacet.Outcome).ToList();
+        var refused = facets[ExpectationFacet.Refused];
+
+        // 必ず断られると名指しした変更を含む計画は、通らない
+        if (refused.Count > 0 && !outcomes.Any(e => e.Check(["committed"]) is not null))
+        {
+            yield return "real stage: the plan names changes the database will refuse, but the row does not expect a failure\n      refused:\n        "
+                + string.Join("\n        ", refused);
+        }
+
+        // 名指しは、行の期待に全部書く（期待に無い名指しは、一部だけを見る期待の行と、名指しを見ない行では緑のまま残る）
+        var listed = input
+            .Expect.Expectations.Where(e => e.Capability is null || e.Capability == key)
+            .Concat(expectations)
+            .Where(e => e.Facet == ExpectationFacet.Refused)
+            .ToList();
+        var unlisted = refused.Where(line => !listed.Any(e => e.Lists(line))).ToList();
+
+        if (unlisted.Count > 0)
+        {
+            yield return $"real stage: the plan names {refused.Count} refused changes, and the row does not list {unlisted.Count} of them\n      not listed:\n        "
+                + string.Join("\n        ", unlisted);
+        }
+
+        // 止まった同期の後は、同期の後の差分の面が空になる（中身を期待する行は、実 DB で必ず食い違う）
+        if (refused.Count > 0)
+        {
+            foreach (
+                var problem in expectations
+                    .Where(e => e.Facet == ExpectationFacet.AfterDiff)
+                    .Select(e => e.Check([]))
+                    .OfType<string>()
+            )
+            {
+                yield return $"real stage: the sync stops, so there is no diff after it: {problem}";
+            }
+        }
+
+        // 断られる計画は、欄か警告のどちらかで知らせている
+        if (
+            refused.Count == 0
+            && facets[ExpectationFacet.Warnings].Count == 0
+            && real.UnwarnedFailureReason is null
+            && outcomes.Any(e => e.Check(["committed"]) is not null)
+        )
+        {
+            yield return "real stage: the row expects a failure that the plan neither names nor warns about";
+        }
+
+        var differences = expectations
+            .Where(e => e.Match != ExpectationMatch.SameAs && facets.ContainsKey(e.Facet))
+            .Select(e => e.Check(facets[e.Facet]))
+            .OfType<string>()
+            .ToList();
+
+        if (!real.PlanDiffersFromNet.ContainsKey(key))
+        {
+            foreach (var difference in differences)
+            {
+                yield return $"real stage: {difference}";
+            }
+        }
+        else if (differences.Count == 0)
+        {
+            yield return "real stage: PlanDiffersFromNet is declared, but every expectation on the plan holds on the net";
         }
     }
 

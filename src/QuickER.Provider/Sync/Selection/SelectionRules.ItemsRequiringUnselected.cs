@@ -87,8 +87,6 @@ internal static partial class SelectionRules
         var postSyncUniques = expanded.UniqueColumnSets;
         // 選んだ削除・作り直しで外す DB の一意制約（照合キー）
         var droppedUniques = expanded.DroppedUniqueConstraints;
-        // 同期後も残る DB の外部キー・一意制約（選んだ削除・作り直しで外れず、表・構成列も消えないもの）。名前・定義の重なりの判定に使う
-        var remaining = state.RemainingConstraints;
 
         var withdrawals = new List<Withdrawal>();
 
@@ -186,21 +184,6 @@ internal static partial class SelectionRules
                         capabilities.IdentifierLengthLimit
                     );
 
-                    // 同期後も残る DB の制約と名前が重なる追加・同じ定義の外部キーを 2 本持てない方言での同じ定義の追加は、その制約の
-                    // 削除を前提にする（外さずに足すと、名前の重なり・定義の重なりで断られる）
-                    if (missing.Count == 0)
-                    {
-                        missing.AddRange(
-                            remaining.NamedLike(
-                                new ConstraintNameUse(name, child, ConstraintNameKind.ForeignKey),
-                                capabilities
-                            )
-                        );
-                        missing.AddRange(
-                            remaining.SameDefinitionAs(child, parent, pairs, capabilities)
-                        );
-                    }
-
                     return (name, missing);
                 }
 
@@ -245,21 +228,6 @@ internal static partial class SelectionRules
                         item.UniqueConstraintColumns,
                         capabilities.IdentifierLengthLimit
                     );
-
-                    // 同期後も残る DB の制約と、方言の名前の範囲で名前が重なるなら、その制約の削除を前提にする
-                    if (missing.Count == 0)
-                    {
-                        missing.AddRange(
-                            remaining.NamedLike(
-                                new ConstraintNameUse(
-                                    uniqueName,
-                                    table,
-                                    ConstraintNameKind.UniqueConstraint
-                                ),
-                                capabilities
-                            )
-                        );
-                    }
 
                     return (uniqueName, missing);
 

@@ -5,12 +5,12 @@
 ### 2 段構造と方言の宣言
 
 - スキーマ同期は「`SchemaDiffService.Compute`（差分検出・方言中立）→ `SyncPlanner.BuildPlan`（選択済み差分から方言中立の `SyncPlan`）→ `ISyncScriptBuilder.Build`（方言別の SQL）」の 2 段。
-- `SyncPlanner.BuildPlan` は、計画器（`Sync/StepPlanner.cs` の `StepPlanner.Plan`）が作った文の並びの計画（`SyncPlan`）をそのまま返す（「逐次 DDL の組み立て」「計画の文と由来と対」）。方言ビルダーと入口の検証は、その文を読む（「文を読む方言ビルダー」）。
+- `SyncPlanner.BuildPlan`（と、断られる変更の説明 `SyncPlanner.ExplainRefusedChanges`）は、計画器（`Sync/StepPlanner.cs` の `StepPlanner.Plan`）が作った文の並びの計画（`SyncPlan`）をそのまま返す（「逐次 DDL の組み立て」「計画の文と由来と対」）。方言ビルダーと入口の検証は、その文を読む（「文を読む方言ビルダー」）。
 - 文で表せない項目（差分が必ず持たせるメンバーの無い項目）を渡すと、`BuildPlan` は項目の種類と無いメンバーを名指しした `InvalidOperationException` で断る（差分〔`SchemaDiffService.Compute`〕が作る項目はどれも文で表せる）。
   - 壊すと：項目が黙って計画から落ちるか、方言ビルダーの奥で別の例外になる。
   - ガード：期待の行 `plan-item-without-required-member-is-refused`・能力の組の網の関係 N4（製品が文で表せない計画を理由つきで断る＝違反の頭 `relation N4: product plan:`。`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「能力の組の網」）。
 - 方言差は `SyncDialectCapabilities` でプランナーと差分へ宣言する。全プロパティは `required` で既定値を持たない（足した能力を書き忘れた方言が旧来の値で黙って動かないため）。
-  - 主なもの：`SupportsAlterColumn`・`SupportsForeignKeyAlter`・`SupportsDescriptions`・`PersistsForeignKeyConstraintNames`・`ColumnReorder`・`AlterColumnRequiresForeignKeyRebuild`・`AlterColumnRequiresKeyConstraintRebuild`・`ForeignKeyRequiresLeadingIndex`・`TransactionalDdl`・`ReferencedKeyRequiresSameColumnOrder`・`SetDefaultRequiresColumnDefault`・`SupportsComputedColumnTypeChange`・`SupportsUniqueConstraintOnPrimaryKey`・`SupportsOnUpdateAction`・`SupportsSetDefaultAction`・`ChecksDefaultOnColumnTypeChange`・`SupportsSchemaQualifiedTableNames`・`ForeignKeyAllowsStringLengthDifference`・`ForeignKeyAllowsIntegerWidthDifference`・`ForeignKeyColumnWidening`・`IncompatibleForeignKeyTypeVerdict`・`UniqueConstraintComparesPartiallyNullKeys`・`TypeKindChangeRequiresEmptyColumn`・`PrecisionDecreaseRequiresEmptyColumn`・`FillOfAddedNotNullColumn`・`AllowsColumnWithoutType`・`WidensType`・`RevalidatesOnRowCopy`・`LengthLimits`・`AlterColumnBlockedByComputedColumn`・`ComputedColumnInPrimaryKey`・`ConstraintNameScope`・`UnqualifiedTableSchema`・`AllowsDuplicateForeignKeyDefinitions`。
+  - 主なもの：`SupportsAlterColumn`・`SupportsForeignKeyAlter`・`SupportsDescriptions`・`PersistsForeignKeyConstraintNames`・`ColumnReorder`・`AlterColumnRequiresForeignKeyRebuild`・`AlterColumnRequiresKeyConstraintRebuild`・`ForeignKeyRequiresLeadingIndex`・`TransactionalDdl`・`ReferencedKeyRequiresSameColumnOrder`・`SetDefaultRequiresColumnDefault`・`SupportsComputedColumnTypeChange`・`SupportsUniqueConstraintOnPrimaryKey`・`SupportsOnUpdateAction`・`SupportsSetDefaultAction`・`ChecksDefaultOnColumnTypeChange`・`SupportsSchemaQualifiedTableNames`・`ForeignKeyAllowsStringLengthDifference`・`ForeignKeyAllowsIntegerWidthDifference`・`ForeignKeyColumnWidening`・`IncompatibleForeignKeyTypeVerdict`・`DifferingForeignKeyTypesOnAddition`・`UniqueConstraintComparesPartiallyNullKeys`・`TypeKindChangeRequiresEmptyColumn`・`PrecisionDecreaseRequiresEmptyColumn`・`FillOfAddedNotNullColumn`・`AllowsColumnWithoutType`・`WidensType`・`RevalidatesOnRowCopy`・`LengthLimits`・`AlterColumnBlockedByComputedColumn`・`ComputedColumnInPrimaryKey`・`ConstraintNameScope`・`UnqualifiedTableSchema`・`AllowsDuplicateForeignKeyDefinitions`。
   - 能力の値と扱いの表のマスの一致は `CapabilityTreatmentParityTests` が照合する。方言ごとの値の一覧は `docs/database.md`（.ja）の方言の表。
 - 逐次 DDL の方言（SQL Server・PostgreSQL・MySQL・Oracle）は差分をそのままセクション化する。SQLite はテーブル再構築方式（「テーブル再構築の合成」）。
 - 列順の同期は SQLite（再構築へ畳む）と MySQL（`SyncPlan.Reorders`）だけ。選択可能な `ReorderColumns` 項目（既定未選択）として出し、ほかの 3 方言（`ColumnReorder=None`）は選択不可の案内項目だけ。
@@ -91,7 +91,7 @@ SQL Server と PostgreSQL の同期の SQL は、修飾の無い表を既定の�
 ### セクションの順序
 
 - 文の種類の順（組み立ての `StepOrder`）は DropFK → DropUnique → DropTable → AddTable → AddColumn → PK:Drop → AlterColumn → PK:Add → DropColumn → AddUnique → AddFK → SetTableDescription → SetColumnDescription。セクションは、`StepSections.Of` がこの順の文をまとめたもの（「文を読む方言ビルダー」）。
-- 表の削除を表の追加より前に置く。表の名前を変える同期で新しい表が古い表の一意制約の名前を引き継ぐと、制約名がスキーマの中で一意な方言では、追加が先だと同じ名前とぶつかって失敗する。古い表の削除を選ばなければ、表の追加は名前の重なりで外して名指しする（「選んでいない変更を前提にする項目」）。
+- 表の削除を表の追加より前に置く。表の名前を変える同期で新しい表が古い表の一意制約の名前を引き継ぐと、制約名がスキーマの中で一意な方言では、追加が先だと同じ名前とぶつかって失敗する。古い表の削除を選ばなければ、表の追加は名前の重なりで初めから選ばれず、選べば止まると知らせる（`src/QuickER.Provider/CLAUDE.sync-refused.md`）。
   - 削除する表を参照する外部キーは、その前の FK 解除で外れている（`InjectVanishingForeignKeyDrops`）。
   - 暗黙コミットの方言では、削除の後の作成が失敗すると古い表は消えたまま残る（docs に明記）。
 - SQLite の同期スクリプトは独自の順序のまま（一意制約の名前がスキーマの中の名前を取らない）。

@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 計画の段の期待の行（参照アクション SET NULL の外部キーの子の列が同期後に NOT NULL になるとき：作れない方言＝SQL Server・MySQL は
-/// 選んだ追加・作り直しを外し、DB にある外部キーを外し直さない。作れる方言は計画をそのままにして警告だけを出す）
+/// 選んだ追加・作り直しを断られると名指しし、DB にある外部キーを外し直さない。作れる方言は計画をそのままにして警告だけを出す）
 /// </summary>
 /// <remarks>
 /// 図は親 parent(id)・other(id) ← 子 child(id, parent_id, other_id)。外部キーは FK_child_parent（子の列 parent_id）と
@@ -23,6 +23,10 @@ internal static partial class SyncPlanExpectationRows
     private const string SetNullParentWarning =
         "SetNullOnNotNullColumn(child): FK_child_parent (parent_id)";
 
+    /// <summary>子の列が NOT NULL なので FK_child_parent の追加・作り直しが必ず断られることの名指し（項目の種類を除く）</summary>
+    private const string SetNullParentRefused =
+        "ForeignKey child*fk=FK_child_parent: ChildColumnNotNullable FK_child_parent (child.parent_id *)";
+
     /// <summary>計画の外部キーの追加に FK_child_parent がある（逐次 DDL の方言）</summary>
     private const string SetNullParentAdd =
         "AddForeignKey > AddForeignKey child* fk=FK_child_parent sel=*";
@@ -30,8 +34,8 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>SQLite の再構築で子の表に張る、parent を参照する外部キー</summary>
     private const string SetNullParentRebuildForeignKey = "child fk * -> parent(*";
 
-    /// <summary>同期後の NULL 許容の決め方の形（形, 作れない方言で外すか）</summary>
-    private static (string Shape, bool Excluded)[] SetNullPostSyncNullabilityShapes =>
+    /// <summary>同期後の NULL 許容の決め方の形（形, 作れない方言で断られるか）</summary>
+    private static (string Shape, bool Refused)[] SetNullPostSyncNullabilityShapes =>
         [
             ("alter-to-not-null", true),
             ("alter-to-nullable", false),
@@ -47,7 +51,7 @@ internal static partial class SyncPlanExpectationRows
                 (ScenarioRow<SyncPlanExpectationInput>)
                     Row(
                             $"plan-set-null-selected-add-on-not-null-child-{(onDelete ? "on-delete" : "on-update")}",
-                            "追加: NOT NULL の子の列への SET NULL は、作れない方言で計画から外し、5 方言とも名指しする",
+                            "追加: NOT NULL の子の列への SET NULL は、作れない方言で断られると名指しし、作れる方言で警告する",
                             onDelete
                                 ? AllDialects
                                 :
@@ -77,8 +81,12 @@ internal static partial class SyncPlanExpectationRows
                         .Select(SelectSelectable(_ => true))
                         .Expect(e =>
                         {
-                            e.Warnings.Exact(SetNullParentWarning);
                             ExpectSetNullParentForeignKey(e, onDelete ? AllDialects : null);
+                            ExpectSetNullParentRefused(
+                                e,
+                                "Add",
+                                onDelete ? AllDialects : AllDialects.Except([DialectNames.Oracle])
+                            );
                         })
             ),
             Row(
@@ -105,8 +113,8 @@ internal static partial class SyncPlanExpectationRows
                 .Select(SelectSelectable(_ => true))
                 .Expect(e => e.Warnings.Empty().Items.Contains(SetNullParentAdd)),
             Row(
-                    "plan-set-null-selected-recreate-on-not-null-child-is-excluded-with-its-drop",
-                    "作り直し: NOT NULL の子の列への SET NULL への作り直しは、作れない方言で削除ごと外す",
+                    "plan-set-null-selected-recreate-on-not-null-child",
+                    "作り直し: NOT NULL の子の列への SET NULL への作り直しは、作れない方言で断られると名指しし、MySQL は古い外部キーを外さない",
                     AllDialects
                 )
                 .Live(s =>
@@ -122,13 +130,8 @@ internal static partial class SyncPlanExpectationRows
                 .Select(SelectSelectable(_ => true))
                 .Expect(e =>
                 {
-                    e.Warnings.Exact(SetNullParentWarning);
-
-                    // 作れない方言は作り直しを削除ごと外す
-                    foreach (var dialect in new[] { DialectNames.SqlServer, DialectNames.MySql })
-                    {
-                        e.For(dialect, d => d.Sections.Empty());
-                    }
+                    ExpectSetNullParentRefused(e, "Alter", AllDialects);
+                    e.For(DialectNames.MySql, d => d.Sections.Exact("AddForeignKey: *"));
 
                     e.For(
                         DialectNames.Sqlite,
@@ -137,14 +140,22 @@ internal static partial class SyncPlanExpectationRows
                                 .Rebuilds.Single("child fk * -> parent(*) del=SetNull *")
                     );
 
-                    foreach (var dialect in new[] { DialectNames.PostgreSql, DialectNames.Oracle })
+                    foreach (
+                        var dialect in new[]
+                        {
+                            DialectNames.SqlServer,
+                            DialectNames.PostgreSql,
+                            DialectNames.Oracle,
+                        }
+                    )
                     {
                         e.For(
                             dialect,
                             d => d.Sections.Exact("DropForeignKey: *", "AddForeignKey: *")
                         );
                     }
-                }),
+                })
+                .Tagged(RefusedSelectionTag),
             .. SetNullPostSyncNullabilityShapes.Select(shape =>
                 (ScenarioRow<SyncPlanExpectationInput>)
                     Row(
@@ -168,17 +179,19 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            if (shape.Excluded)
+                            e.Excluded.Empty().Items.Contains(SetNullParentAdd);
+
+                            if (shape.Refused)
                             {
-                                e.Items.Absent(SetNullParentAdd)
-                                    .Rebuilds.Absent(SetNullParentRebuildForeignKey)
-                                    .Warnings.Contains(SetNullParentWarning);
+                                e.Refused.Exact("Add" + SetNullParentRefused);
                             }
                             else
                             {
-                                e.Items.Contains(SetNullParentAdd)
-                                    .Warnings.Absent("SetNullOnNotNullColumn*");
+                                e.Refused.Empty();
                             }
+
+                            // 断られると名指しする方言なので、警告は重ねない
+                            e.Warnings.Absent("SetNullOnNotNullColumn*");
                         })
             ),
             Row(
@@ -341,8 +354,7 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>
-    /// FK_child_parent の追加が計画にある・無いを方言ごとに書く（作れない方言＝SQL Server・MySQL は無い。逐次 DDL の方言は外部キーの
-    /// 追加の項目、SQLite は子の表の再構築の外部キー）
+    /// FK_child_parent の追加が計画にあることを方言ごとに書く（逐次 DDL の方言は外部キーの追加の項目、SQLite は子の表の再構築の外部キー）
     /// </summary>
     /// <param name="e">期待</param>
     /// <param name="dialects">行の方言（null なら Oracle を除く 4 方言）</param>
@@ -362,16 +374,7 @@ internal static partial class SyncPlanExpectationRows
                 ]
         )
         {
-            if (dialect is DialectNames.SqlServer or DialectNames.MySql)
-            {
-                e.For(
-                    dialect,
-                    d =>
-                        d.Items.Absent(SetNullParentAdd)
-                            .Rebuilds.Absent(SetNullParentRebuildForeignKey)
-                );
-            }
-            else if (dialect == DialectNames.Sqlite)
+            if (dialect == DialectNames.Sqlite)
             {
                 e.For(dialect, d => d.Rebuilds.Count(SetNullParentRebuildForeignKey, 1));
             }
@@ -379,6 +382,36 @@ internal static partial class SyncPlanExpectationRows
             {
                 e.For(dialect, d => d.Items.Contains(SetNullParentAdd));
             }
+        }
+    }
+
+    /// <summary>
+    /// どの方言も項目を外さず、作れない方言（SQL Server・MySQL）だけが FK_child_parent の <paramref name="kind"/>（<c>Add</c>・<c>Alter</c>）を
+    /// 断られると名指しし、作れる方言だけが警告する期待
+    /// </summary>
+    private static void ExpectSetNullParentRefused(
+        ExpectationBuilder e,
+        string kind,
+        IEnumerable<string> dialects
+    )
+    {
+        e.Excluded.Empty();
+
+        foreach (var dialect in dialects)
+        {
+            e.For(
+                dialect,
+                d =>
+                {
+                    if (dialect is DialectNames.SqlServer or DialectNames.MySql)
+                    {
+                        d.Refused.Exact(kind + SetNullParentRefused).Warnings.Empty();
+                        return;
+                    }
+
+                    d.Refused.Empty().Warnings.Exact(SetNullParentWarning);
+                }
+            );
         }
     }
 

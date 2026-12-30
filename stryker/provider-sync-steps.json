@@ -74,10 +74,13 @@
       "**/AssessmentRules.ForeignKeysLosingCandidateKeyByTableRebuild.cs",
       "**/SelectionRules.AddColumnsRefusedByTableTypes.cs",
       "**/SelectionRules.ChangesRewritingUnreadableColumns.cs",
-      "**/SelectionRules.PrimaryKeyChangesOntoComputedColumns.cs",
       "**/AssessmentRules.AddedTimestampsFilledWithZeroDates.cs",
       "**/SelectionRules.ColumnsWithoutType.cs",
-      "**/ForeignKeyStepDefinitions.cs"
+      "**/ForeignKeyStepDefinitions.cs",
+      "**/ForeignKeyAdditions.cs",
+      "**/KeptReplacements.cs",
+      "**/RefusedChanges.cs",
+      "**/AssessmentRules.SelectedForeignKeysWithUncertainTypes.cs"
     ]
   }
 }

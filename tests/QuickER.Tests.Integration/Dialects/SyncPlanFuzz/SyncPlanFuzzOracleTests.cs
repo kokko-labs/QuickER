@@ -1969,6 +1969,71 @@ public sealed class SyncPlanFuzzOracleTests
             .Should()
             .Be(c.Refused, c.Name);
 
+    /// <summary>外部キーを足す文で測った型の組（<see cref="SyncForeignKeyAdditionFacts"/>）</summary>
+    public static TheoryData<ForeignKeyAdditionFact> ForeignKeyAdditionFactCases() =>
+        new(SyncForeignKeyAdditionFacts.All);
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の関係 N6: 外部キーを足す文が断られる型の組・親と同じ値の子の行が断られる型の組を、測った事実どおりに答える"
+    )]
+    [MemberData(nameof(ForeignKeyAdditionFactCases))]
+    public void ForeignKeyAdditionOracle_FollowsMeasuredFacts(ForeignKeyAdditionFact c)
+    {
+        var refused = SyncPlanFuzzDialect.RefusesForeignKeyAddition(
+            c.Dialect,
+            SyncPlanExpectationCapabilities.Get(c.Dialect),
+            c.Child,
+            c.Parent
+        );
+        var answer =
+            refused ? ForeignKeyAdditionAnswer.Refused
+            : SyncPlanFuzzDialect.RefusesRowsOfForeignKeyTypes(c.Dialect, c.Child, c.Parent)
+                ? ForeignKeyAdditionAnswer.RowsRefused
+            : ForeignKeyAdditionAnswer.RowsAccepted;
+
+        answer.Should().Be(c.Answer);
+    }
+
+    /// <summary>
+    /// 製品の宣言（<see cref="SyncDialectCapabilities.ForeignKeyAdditionVerdictOf"/>）が、測った組へ DB の答えと同じか、慎重な側の答えを返す
+    /// </summary>
+    [Theory(
+        DisplayName = "[Integration] 製品の宣言 DifferingForeignKeyTypesOnAddition が、外部キーを足す文で測った型の組へ、DB の答えか慎重な側の答えだけを返す"
+    )]
+    [MemberData(nameof(ForeignKeyAdditionFactCases))]
+    public void ProductAdditionVerdict_ForMeasuredAdditions_IsNeverLessCautious(
+        ForeignKeyAdditionFact c
+    )
+    {
+        var product = SyncPlanExpectationCapabilities
+            .Get(c.Dialect)
+            .ForeignKeyAdditionVerdictOf(c.Child, c.Parent);
+
+        SyncForeignKeyAdditionFacts
+            .IsNeverLessCautious(c, product)
+            .Should()
+            .BeTrue($"DB の答えは {c.Answer}、製品の答えは {product}");
+    }
+
+    /// <summary>慎重な側へ外れた組の数を固定する（宣言を直して差が減っても増えても赤になる）</summary>
+    [Fact(
+        DisplayName = "[Integration] 製品の宣言 DifferingForeignKeyTypesOnAddition が DB の答えより慎重に答える組の数は、表が宣言した数と同じ"
+    )]
+    public void ProductAdditionVerdict_CautiousDifferences_AreAsDeclared() =>
+        SyncForeignKeyAdditionFacts
+            .All.Select(c =>
+                (
+                    Fact: c,
+                    Product: SyncPlanExpectationCapabilities
+                        .Get(c.Dialect)
+                        .ForeignKeyAdditionVerdictOf(c.Child, c.Parent)
+                )
+            )
+            .Where(c => c.Product != SyncForeignKeyAdditionFacts.Matching(c.Fact))
+            .CountBy(c => (c.Fact.Dialect, c.Fact.Answer, c.Product))
+            .Should()
+            .BeEquivalentTo(SyncForeignKeyAdditionFacts.CautiousDifferences);
+
     /// <summary>
     /// 静的な規則 M1 が前寄せを判定しない「測っていない型の組」（<see cref="SyncPlanFuzzDialect.UnmeasuredForeignKeyTypes"/>）は、Oracle の違う系統で
     /// 断る組に無い組と、系統の分からない組だけ。同じ系統（精度だけの違い＝4PE2 の形）・測って断る組・ほかの方言は判定する側に残る
@@ -3320,28 +3385,17 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
-        DisplayName = "[Integration] 同期計画の静的な規則 W4・W5: 同じ名前で外した一意制約が 2 つあっても、組の列の集合と並びが合うときだけ違反にしない"
+        DisplayName = "[Integration] 同期計画の静的な規則 W4: 同じ名前で外した一意制約が 2 つあっても、どれかが残る一意制約と同じ列の並びのときだけ違反にしない"
     )]
-    // DB の n(v, w) を外す作り直しと、同じ名前で v, w の一意性を作るはずだった追加の組だけが W5 の例外
-    [InlineData("n:v,w>v,w,x + n:v,w", false, false)]
-    // 集合が同じなら W5 は並びを見ないが、W4 は残る一意制約と同じ並びの項目を求める
-    [InlineData("n:v,w>v,w,x + n:w,v", true, false)]
-    // 作り直しだけ・列の集合が違う追加・名前が違う追加は、作り直しの外しすぎ
-    [InlineData("n:v,w>v,w,x", true, true)]
-    [InlineData("n:v,w>v,w,x + n:v,x", true, true)]
-    [InlineData("n:v,w>v,w,x + m:v,w", true, true)]
-    // 組に入らない 3 つ目の項目は、組が隠さない
-    [InlineData("n:v,w>v,w,x + n:v,w + n:x", false, true)]
-    // 作り直しの無い追加だけの組は、例外に入らない
-    [InlineData("n:v,w + n:v,x", false, true)]
-    // 組があっても、重なる相手として名指しした表が別なら例外に入らない
-    [InlineData("n:v,w>v,w,x + n:v,w", false, true, "u")]
-    public void SameNameUniqueExclusions_AreJudgedByColumns(
-        string excluded,
-        bool remainingViolation,
-        bool collisionViolation,
-        string collidingTable = "t"
-    )
+    [InlineData("n:v,w>v,w,x + n:v,w", false)]
+    [InlineData("n:v,w + n:v,x", false)]
+    // 列の集合が同じでも、並びが違えば DB は別の制約として持てる
+    [InlineData("n:v,w>v,w,x + n:w,v", true)]
+    // 作り直しだけ・列の集合が違う追加・名前が違う追加は、外しすぎ
+    [InlineData("n:v,w>v,w,x", true)]
+    [InlineData("n:v,w>v,w,x + n:v,x", true)]
+    [InlineData("n:v,w>v,w,x + m:v,w", true)]
+    public void SameNameUniqueExclusions_AreJudgedByColumns(string excluded, bool violation)
     {
         var live = new ExpectationSchema();
         live.Table(
@@ -3398,11 +3452,6 @@ public sealed class SyncPlanFuzzOracleTests
                 Warnings =
                 [
                     new SyncPlanWarning(
-                        SyncPlanWarningKind.ConstraintNameCollision,
-                        "t",
-                        $"n ({collidingTable})"
-                    ),
-                    new SyncPlanWarning(
                         SyncPlanWarningKind.SelectedItemRequiresUnselectedItem,
                         "t",
                         "n (n)"
@@ -3412,15 +3461,12 @@ public sealed class SyncPlanFuzzOracleTests
             SyncPlanExpectationCapabilities.Get(DialectNames.Oracle)
         );
 
-        bool Violates(string prefix) =>
-            verdict.Violations.Any(v => v.StartsWith(prefix, StringComparison.Ordinal));
-
-        (Violates(SyncPlanStaticRules.W4Prefix), Violates(SyncPlanStaticRules.W5Prefix))
+        verdict
+            .Violations.Any(v =>
+                v.StartsWith(SyncPlanStaticRules.W4Prefix, StringComparison.Ordinal)
+            )
             .Should()
-            .Be(
-                (remainingViolation, collisionViolation),
-                $"{excluded}: {string.Join(" / ", verdict.Violations)}"
-            );
+            .Be(violation, $"{excluded}: {string.Join(" / ", verdict.Violations)}");
     }
 
     [Theory(
@@ -3693,13 +3739,13 @@ public sealed class SyncPlanFuzzOracleTests
             .Should()
             .Be(nullableComputedKey, $"{dialect} nullable computed key");
         SyncPlanFuzzDialect
-            .RefusesPrimaryKeyOnComputedColumn(dialect)
+            .RefusesPrimaryKeyOnVirtualColumn(dialect)
             .Should()
             .Be(computedKey, $"{dialect} computed key");
     }
 
     [Theory(
-        DisplayName = "[Integration] 同期計画の静的な規則 R4・W3: 名前の範囲はスキーマの中だけ（修飾の無い名前は図のスキーマ、無ければ SQL Server が dbo・PostgreSQL が public、Oracle・MySQL はどのスキーマとも同じ）"
+        DisplayName = "[Integration] 同期計画の静的な規則 R4: 名前の範囲はスキーマの中だけ（修飾の無い名前は図のスキーマ、無ければ SQL Server が dbo・PostgreSQL が public、Oracle・MySQL はどのスキーマとも同じ）"
     )]
     [InlineData(
         "sqlserver-other-schemas-differ",
@@ -4154,6 +4200,14 @@ public sealed class SyncPlanFuzzOracleTests
         if (type == typeof(IReadOnlyList<string>))
         {
             return new List<string> { property.Name };
+        }
+
+        if (type == typeof(IReadOnlyList<SelectionHold>))
+        {
+            return new List<SelectionHold>
+            {
+                new() { Reason = SelectionHoldReason.NameHeld, ConstraintName = property.Name },
+            };
         }
 
         if (type == typeof(IReadOnlyList<ForeignKeyColumnNamePair>))

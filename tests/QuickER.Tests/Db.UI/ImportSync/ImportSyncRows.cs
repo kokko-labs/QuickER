@@ -101,6 +101,8 @@ internal static partial class ImportSyncRows
                 .. SyncExecuteRows(),
                 .. SyncSaveRows(),
                 .. SyncSelectionRows(),
+                .. SyncWaitingRows(),
+                .. SyncStopsRows(),
                 .. SyncDestructiveRows(),
                 .. SyncDefaultSchemaRows(),
                 .. DiagramSchemaRows(),

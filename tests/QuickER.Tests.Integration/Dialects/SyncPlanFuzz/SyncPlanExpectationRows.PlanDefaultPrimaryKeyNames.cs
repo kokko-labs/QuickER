@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using QuickER.Dialects;
@@ -10,14 +11,14 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// 計画の段と実 DB の段の期待の行（同期が作る主キーどうしの既定の名前が、主キーの名前がスキーマで重なれない方言で同じになるとき、
-/// 先に流れる主キーを残し、後ろの表の追加・主キーの変更を外して名指しする）
+/// 後ろに流れる表の追加・主キーの変更が断られると名指しする）
 /// </summary>
 /// <remarks>
 /// <para>既定の主キー名は <c>PK_{SafeName(表)}</c> なので、<c>pkn x</c> と <c>pkn_x</c>、SQL Server の <c>dbo.pkq</c> と
 /// <c>dbo_pkq</c> は同じ名前になる。SQL Server・PostgreSQL・Oracle は 2 つ目の主キーの作成を断り（暗黙コミットの Oracle は前の文が
 /// 適用されたまま残る）、主キーの名前がいつも PRIMARY の MySQL と制約名を保存しない SQLite は両方を作る。</para>
 /// <para>修飾の無い表名のスキーマは宣言 <see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/> で読む（SQL Server は dbo・
-/// PostgreSQL は public、Oracle は修飾の無い名前をどのスキーマとも同じとみなす＝保守側（除外））。</para>
+/// PostgreSQL は public、Oracle は修飾の無い名前をどのスキーマとも同じとみなす）。</para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
 {
@@ -35,8 +36,8 @@ internal static partial class SyncPlanExpectationRows
     > PlanDefaultPrimaryKeyNameRows() =>
         [
             Row(
-                    "plan-default-pk-name-collision-two-added-tables-keeps-first",
-                    "既定の主キー名: 表 pkn x と pkn_x を足す（既定の主キー名はどちらも PK_pkn_x）。名前の重なれない方言では後ろの表の追加を外して名指しし、MySQL・SQLite は両方を足す",
+                    "plan-default-pk-name-collision-two-added-tables",
+                    "既定の主キー名: 表 pkn x と pkn_x を足す（既定の主キー名はどちらも PK_pkn_x）。名前の重なれない方言では後ろの表の追加が断られると名指しし、MySQL・SQLite は両方を足す",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.SpareLive(w.Live, w.Capability))
@@ -52,39 +53,22 @@ internal static partial class SyncPlanExpectationRows
                     ExpectCollision(
                         e,
                         DefaultPrimaryKeyNameCollidingDialects,
-                        ["AddTable pkn_x"],
-                        ["ConstraintNameCollision(pkn_x): PK_pkn_x (pkn x)"]
+                        "AddTable pkn_x: NameHeld PK_pkn_x (pkn x.PK_pkn_x)"
                     )
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-
-                        foreach (var dialect in AllDialects)
-                        {
-                            e.For(
-                                dialect,
-                                x =>
-                                {
-                                    if (DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
-                                    {
-                                        x.After.Contains("table pkn x");
-                                        x.After.Absent("table pkn_x");
-                                        return;
-                                    }
-
-                                    x.After.Contains("table pkn x");
-                                    x.After.Contains("table pkn_x");
-                                }
-                            );
-                        }
-                    })
+                        ExpectCollisionOutcome(
+                            e,
+                            x => x.After.Contains("table pkn x").After.Absent("table pkn_x"),
+                            x => x.After.Contains("table pkn x", "table pkn_x")
+                        )
+                    )
                 )
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
-                    "plan-default-pk-name-collision-pk-change-and-added-table-keeps-table",
-                    "既定の主キー名: 主キーの無い DB の表 pkn_k に主キーを付け、表 pkn k を足す（既定の主キー名はどちらも PK_pkn_k）。名前の重なれない方言では、表の追加が先に流れるので、主キーの変更を外して名指しする",
+                    "plan-default-pk-name-collision-pk-change-and-added-table",
+                    "既定の主キー名: 主キーの無い DB の表 pkn_k に主キーを付け、表 pkn k を足す（既定の主キー名はどちらも PK_pkn_k）。名前の重なれない方言では、表の追加が先に流れるので、主キーの変更が断られると名指しする",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.KeylessLive(w.Live, w.Capability))
@@ -96,40 +80,22 @@ internal static partial class SyncPlanExpectationRows
                     ExpectCollision(
                         e,
                         DefaultPrimaryKeyNameCollidingDialects,
-                        ["AlterPrimaryKey pkn_k"],
-                        ["ConstraintNameCollision(pkn_k): PK_pkn_k (pkn k)"]
+                        "AlterPrimaryKey pkn_k: NameHeld PK_pkn_k (pkn k.PK_pkn_k)"
                     )
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-
-                        foreach (var dialect in AllDialects)
-                        {
-                            e.For(
-                                dialect,
-                                x =>
-                                {
-                                    x.After.Contains("pk pkn k (id)");
-                                    x.After.Count("table pkn*", 2);
-
-                                    if (DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
-                                    {
-                                        x.After.Absent("pk pkn_k (id)");
-                                        return;
-                                    }
-
-                                    x.After.Contains("pk pkn_k (id)");
-                                }
-                            );
-                        }
-                    })
+                        ExpectCollisionOutcome(
+                            e,
+                            x => x.After.Contains("pk pkn k (id)").After.Absent("pk pkn_k (id)"),
+                            x => x.After.Contains("pk pkn k (id)", "pk pkn_k (id)")
+                        )
+                    )
                 )
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
-                    "plan-default-pk-name-collision-excluded-table-takes-its-dependents",
-                    "既定の主キー名: 表 pkn y と pkn_y と、pkn_y を参照する表 pkn_c を足す。名前の重なれない方言では pkn_y の追加を外し、それを前提にする外部キーの追加も外して名指しする",
+                    "plan-default-pk-name-collision-table-with-dependents",
+                    "既定の主キー名: 表 pkn y と pkn_y と、pkn_y を参照する表 pkn_c を足す。名前の重なれない方言では pkn_y の追加だけを断られると名指しする（それを前提にする外部キーの追加は計画に残り、名指ししない）",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.SpareLive(w.Live, w.Capability))
@@ -140,17 +106,13 @@ internal static partial class SyncPlanExpectationRows
                     ExpectCollision(
                         e,
                         DefaultPrimaryKeyNameCollidingDialects,
-                        ["AddTable pkn_y", "AddForeignKey *"],
-                        [
-                            "ConstraintNameCollision(pkn_y): PK_pkn_y (pkn y)",
-                            "SelectedItemRequiresUnselectedItem(pkn_c): *",
-                        ]
+                        "AddTable pkn_y: NameHeld PK_pkn_y (pkn y.PK_pkn_y)"
                     )
                 )
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
                     "plan-default-pk-name-collision-qualified-and-unqualified-in-default-schema",
-                    "既定の主キー名: 既定のスキーマで修飾した表（SQL Server の dbo.pkq・PostgreSQL の public.pkq・ほかは sa.pkq）と、修飾の無い {スキーマ}_pkq を足す。修飾の無い名前は既定のスキーマの表なので、名前の重なれない方言では後ろの表の追加を外す（DDL の入口は修飾の無い名前のスキーマを知らないので断らない）",
+                    "既定の主キー名: 既定のスキーマで修飾した表（SQL Server の dbo.pkq・PostgreSQL の public.pkq・ほかは sa.pkq）と、修飾の無い {スキーマ}_pkq を足す。修飾の無い名前は既定のスキーマの表なので、名前の重なれない方言では後ろの表の追加が断られると名指しする（DDL の入口は修飾の無い名前のスキーマを知らないので断らない）",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.SpareLive(w.Live, w.Capability))
@@ -166,6 +128,8 @@ internal static partial class SyncPlanExpectationRows
                 )
                 .Expect(e =>
                 {
+                    e.Excluded.Empty();
+
                     foreach (var dialect in AllDialects)
                     {
                         var qualified = NameCollisionScenarios.DefaultSchemaQualified(
@@ -179,14 +143,13 @@ internal static partial class SyncPlanExpectationRows
                             {
                                 if (DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
                                 {
-                                    x.Excluded.Exact($"AddTable {unqualified}")
-                                        .Warnings.Exact(
-                                            $"ConstraintNameCollision({unqualified}): PK_{unqualified} ({qualified})"
-                                        );
+                                    x.Refused.Exact(
+                                        $"AddTable {unqualified}: NameHeld PK_{unqualified} ({qualified}.PK_{unqualified})"
+                                    );
                                     return;
                                 }
 
-                                x.Excluded.Empty().Warnings.Absent("ConstraintNameCollision*");
+                                x.Refused.Empty();
                             }
                         );
                     }
@@ -194,7 +157,7 @@ internal static partial class SyncPlanExpectationRows
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
                     "plan-default-pk-name-in-other-schema-collides-only-where-schema-is-unknown",
-                    "既定の主キー名: 別のスキーマの表 sa.pko と、修飾の無い sa_pko を足す（既定の主キー名はどちらも PK_sa_pko）。修飾の無い名前を dbo・public とみなす SQL Server・PostgreSQL は重ならないので外さず、既定のスキーマの名前を図が持たない Oracle だけが保守側（除外）に外す",
+                    "既定の主キー名: 別のスキーマの表 sa.pko と、修飾の無い sa_pko を足す（既定の主キー名はどちらも PK_sa_pko）。修飾の無い名前を dbo・public とみなす SQL Server・PostgreSQL は重ならず、既定のスキーマの名前を図が持たない Oracle だけが同じスキーマかもしれないので名指しする",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.SpareLive(w.Live, w.Capability))
@@ -210,25 +173,24 @@ internal static partial class SyncPlanExpectationRows
                     ExpectCollision(
                         e,
                         [DialectNames.Oracle],
-                        ["AddTable sa_pko"],
-                        ["ConstraintNameCollision(sa_pko): PK_sa_pko (sa.pko)"]
+                        "AddTable sa_pko: NameHeld PK_sa_pko (sa.pko.PK_sa_pko)"
                     )
                 )
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
                     "plan-default-pk-name-collision-ignores-items-creating-no-primary-key",
-                    "既定の主キー名: 主キーの無い表 pkn e と主キーのある表 pkn_e をこの順に足す。主キーの無い表の追加は既定の主キー名を作らないので、どの方言でも何も外さない",
+                    "既定の主キー名: 主キーの無い表 pkn e と主キーのある表 pkn_e をこの順に足す。主キーの無い表の追加は既定の主キー名を作らないので、どの方言でも何も名指ししない",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.SpareLive(w.Live, w.Capability))
                 .TargetWith(w =>
                     DefaultPrimaryKeyNameScenarios.KeylessThenKeyedTarget(w.Target, w.Capability)
                 )
-                .Expect(e => ExpectCollision(e, [], [], []))
+                .Expect(e => ExpectCollision(e, []))
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
-                    "plan-default-pk-name-collision-keeps-candidate-surviving-the-dropped-column",
-                    "既定の主キー名（道 1）: DB の表 pkn_t の主キー (id, c) と c の一意制約 uq_pkn_d を持ち、表 pkn d（c の一意制約 uq_pkn_d）と pkn_d をこの順に足して pkn_t から c を消す（主キーの変更と一意制約の削除は選ばない）。c の削除が依存の除外で外れて uq_pkn_d が残り、pkn d の追加が後の周の名前の重なりで外れるので、pkn_d の追加は外さずに作る。項目の順で先の pkn d を残して pkn_d を外すと、重なる相手の無い外しすぎが残る",
+                    "plan-default-pk-name-collision-beside-withdrawn-column-drop",
+                    "既定の主キー名: DB の表 pkn_t の主キー (id, c) と c の一意制約 uq_pkn_d を持ち、表 pkn d（c の一意制約 uq_pkn_d）と pkn_d をこの順に足して pkn_t から c を消す（主キーの変更と一意制約の削除は選ばない）。c の削除が依存の除外で外れて uq_pkn_d が残るので、pkn d は一意制約の名前で、pkn_d は既定の主キー名で断られると名指しする",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -259,62 +221,48 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Expect(e =>
                 {
+                    // c の削除は、選んでいない主キーの変更を前提にするのでどの方言でも外れる
+                    e.Excluded.Exact("DropColumn pkn_t.c")
+                        .Warnings.Exact(
+                            "SelectedItemRequiresUnselectedItem(pkn_t): c (PRIMARY KEY)"
+                        );
+
                     foreach (var dialect in AllDialects)
                     {
                         e.For(
                             dialect,
                             x =>
                             {
-                                x.Warnings.Absent("ConstraintNameCollision*");
-
                                 if (DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
                                 {
-                                    x.Excluded.Exact("DropColumn pkn_t.c", "AddTable pkn d")
-                                        .Warnings.Exact(
-                                            "SelectedItemRequiresUnselectedItem(pkn_t): c (PRIMARY KEY)",
-                                            "SelectedItemRequiresUnselectedItem(pkn d): uq_pkn_d (pkn_t.uq_pkn_d)"
-                                        );
+                                    x.Refused.Unordered(
+                                        "AddTable pkn d: NameHeld uq_pkn_d (pkn_t.uq_pkn_d)",
+                                        "AddTable pkn_d: NameHeld PK_pkn_d (pkn d.PK_pkn_d)"
+                                    );
                                     return;
                                 }
 
-                                x.Excluded.Exact("DropColumn pkn_t.c")
-                                    .Warnings.Exact(
-                                        "SelectedItemRequiresUnselectedItem(pkn_t): c (PRIMARY KEY)"
-                                    );
+                                x.Refused.Empty();
                             }
                         );
                     }
                 })
                 .OnRealDatabase(r =>
                     r.Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-
-                        foreach (var dialect in AllDialects)
-                        {
-                            e.For(
-                                dialect,
-                                x =>
-                                {
-                                    x.After.Contains("table pkn_d");
-                                    x.After.Contains("pk pkn_t (id,c)");
-
-                                    if (DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
-                                    {
-                                        x.After.Count("table pkn*", 2);
-                                        return;
-                                    }
-
-                                    x.After.Count("table pkn*", 3);
-                                }
-                            );
-                        }
-                    })
+                        ExpectCollisionOutcome(
+                            e,
+                            // 始めの DB に在る名前と重なる表の追加が先頭で断られる
+                            x => x.Unchanged(),
+                            x =>
+                                x.After.Contains("table pkn_d", "pk pkn_t (id,c)")
+                                    .After.Count("table pkn*", 3)
+                        )
+                    )
                 )
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
-                    "plan-default-pk-name-collision-puts-back-withdrawal-of-other-group",
-                    "既定の主キー名（組をまたぐ形・Oracle の道）: 主キーの無い DB の表 pkn_y の u に一意制約 uq_pkn_g を持ち、表 pkn x（c の一意制約 uq_pkn_g）・pkn_x・pkn y をこの順に足して pkn_y に主キー u を付ける（全部を選ぶ）。Oracle では主キーが uq_pkn_g を置き換えるときだけ pkn x が生き残る。組 PK_pkn_x では pkn x を残して pkn_x を外し、組 PK_pkn_y では pkn y を残して主キーの変更を外すので pkn x が後の周で外れる。外し終えた後に pkn_x を戻して作る",
+                    "plan-default-pk-name-collision-two-groups",
+                    "既定の主キー名（組が 2 つ）: 主キーの無い DB の表 pkn_y の u に一意制約 uq_pkn_g を持ち、表 pkn x（c の一意制約 uq_pkn_g）・pkn_x・pkn y をこの順に足して pkn_y に主キー u を付ける（全部を選ぶ）。後ろの pkn_x と主キーの変更を既定の主キー名で名指しし、主キーが uq_pkn_g を置き換えない SQL Server・PostgreSQL は pkn x も一意制約の名前で名指しする",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -326,46 +274,37 @@ internal static partial class SyncPlanExpectationRows
                 .Select(X.SelectSelectable)
                 .Expect(e =>
                 {
-                    e.For(
-                        DialectNames.Oracle,
-                        x =>
-                            x.Excluded.Exact("AlterPrimaryKey pkn_y", "AddTable pkn x")
-                                .Warnings.Exact(
-                                    "ConstraintNameCollision(pkn_y): PK_pkn_y (pkn y)",
-                                    "SelectedItemRequiresUnselectedItem(pkn x): uq_pkn_g (pkn_y.uq_pkn_g)"
-                                )
-                    );
-                    e.For(
-                        DialectNames.SqlServer,
-                        x =>
-                            x.Excluded.Exact("AddTable pkn x", "AlterPrimaryKey pkn_y")
-                                .Warnings.Exact(
-                                    "SelectedItemRequiresUnselectedItem(pkn x): uq_pkn_g (pkn_y.uq_pkn_g)",
-                                    "ConstraintNameCollision(pkn_y): PK_pkn_y (pkn y)"
-                                )
-                    );
-                    e.For(
-                        DialectNames.PostgreSql,
-                        x =>
-                            x.Excluded.Exact("AddTable pkn x", "AlterPrimaryKey pkn_y")
-                                .Warnings.Exact(
-                                    "SelectedItemRequiresUnselectedItem(pkn x): uq_pkn_g (pkn_y.uq_pkn_g)",
-                                    "ConstraintNameCollision(pkn_y): PK_pkn_y (pkn y)"
-                                )
-                    );
+                    e.Excluded.Empty();
 
-                    foreach (var dialect in new[] { DialectNames.MySql, DialectNames.Sqlite })
+                    foreach (var dialect in AllDialects)
                     {
+                        string[] refused =
+                        [
+                            "AddTable pkn_x: NameHeld PK_pkn_x (pkn x.PK_pkn_x)",
+                            "AlterPrimaryKey pkn_y: NameHeld PK_pkn_y (pkn y.PK_pkn_y)",
+                        ];
                         e.For(
                             dialect,
-                            x => x.Excluded.Empty().Warnings.Absent("ConstraintNameCollision*")
+                            x =>
+                                x.Refused.Unordered(
+                                    dialect switch
+                                    {
+                                        DialectNames.MySql or DialectNames.Sqlite => [],
+                                        DialectNames.Oracle => refused,
+                                        _ =>
+                                        [
+                                            .. refused,
+                                            "AddTable pkn x: NameHeld uq_pkn_g (pkn_y.uq_pkn_g)",
+                                        ],
+                                    }
+                                )
                         );
                     }
                 })
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
-                    "plan-default-pk-name-collision-oracle-keeps-candidate-replacing-the-unique",
-                    "既定の主キー名（Oracle だけの道）: DB の主キーの無い表 pkn_o(id, u) が u の一意制約 uq_pkn_o を持ち、表 pkn o（主キー id と一意制約 uq_pkn_o）を先に足して pkn_o の u へ主キーを付ける（全部を選ぶ）。Oracle は主キーが同じ列の一意制約を置き換えるので、主キーの変更を外すと uq_pkn_o が残って表の追加も外れる。生き残る主キーの変更を残して表の追加を外す。SQL Server・PostgreSQL は uq_pkn_o がいつも残るので、表の追加を名前の重なりで外す",
+                    "plan-default-pk-name-collision-beside-replaced-unique",
+                    "既定の主キー名: DB の主キーの無い表 pkn_o(id, u) が u の一意制約 uq_pkn_o を持ち、表 pkn o（主キー id と一意制約 uq_pkn_o）を先に足して pkn_o の u へ主キーを付ける（全部を選ぶ）。主キーの変更を既定の主キー名で名指しし、主キーが uq_pkn_o を置き換えない SQL Server・PostgreSQL は表の追加も一意制約の名前で名指しする",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -377,15 +316,14 @@ internal static partial class SyncPlanExpectationRows
                 .Select(X.SelectSelectable)
                 .Expect(e =>
                 {
-                    e.For(
-                        DialectNames.Oracle,
-                        x =>
-                            x.Excluded.Exact("AddTable pkn o")
-                                .Warnings.Exact(
-                                    "ConstraintNameCollision(pkn o): PK_pkn_o (pkn_o)",
-                                    "UniqueConstraintReplacedByPrimaryKey(pkn_o): uq_pkn_o (u)"
+                    e.Excluded.Empty()
+                        .For(
+                            DialectNames.Oracle,
+                            x =>
+                                x.Refused.Exact(
+                                    "AlterPrimaryKey pkn_o: NameHeld PK_pkn_o (pkn o.PK_pkn_o)"
                                 )
-                    );
+                        );
 
                     foreach (
                         var dialect in new[] { DialectNames.SqlServer, DialectNames.PostgreSql }
@@ -394,43 +332,27 @@ internal static partial class SyncPlanExpectationRows
                         e.For(
                             dialect,
                             x =>
-                                x.Excluded.Exact("AddTable pkn o")
-                                    .Warnings.Absent("ConstraintNameCollision*")
+                                x.Refused.Unordered(
+                                    "AddTable pkn o: NameHeld uq_pkn_o (pkn_o.uq_pkn_o)",
+                                    "AlterPrimaryKey pkn_o: NameHeld PK_pkn_o (pkn o.PK_pkn_o)"
+                                )
                         );
                     }
 
                     foreach (var dialect in new[] { DialectNames.MySql, DialectNames.Sqlite })
                     {
-                        e.For(
-                            dialect,
-                            x => x.Excluded.Empty().Warnings.Absent("ConstraintNameCollision*")
-                        );
+                        e.For(dialect, x => x.Refused.Empty());
                     }
                 })
                 .OnRealDatabase(r =>
                     r.Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-
-                        foreach (var dialect in AllDialects)
-                        {
-                            e.For(
-                                dialect,
-                                x =>
-                                {
-                                    x.After.Contains("pk pkn_o (u)");
-
-                                    if (DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
-                                    {
-                                        x.After.Count("table pkn*", 1);
-                                        return;
-                                    }
-
-                                    x.After.Count("table pkn*", 2);
-                                }
-                            );
-                        }
-                    })
+                        ExpectCollisionOutcome(
+                            e,
+                            // 表の追加と主キーの変更は互いの名前に断られるので、主キーは付かない
+                            x => x.After.Absent("pk pkn_o (u)"),
+                            x => x.After.Contains("pk pkn_o (u)").After.Count("table pkn*", 2)
+                        )
+                    )
                 )
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
@@ -473,8 +395,8 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
-                    "plan-default-pk-name-collision-returns-set-null-foreign-key",
-                    "既定の主キー名: 主キーの無い DB の表 pkn r と pkn_r の NULL 許容の列 c に主キーを付け（NOT NULL 化は選ばない）、pkn_r.c の外部キー fk_pkn_r を SET NULL にし、同じ名前の一意制約を持つ表 pkn_s を足す。SQL Server では、先回りの並びでは c が NOT NULL になるので外部キーが外れるが、pkn_r の主キーの変更を重なりで外すと c が NULL 許容のまま残って外部キーが戻り、今度は pkn_s と重なる（外した後の並びで先回りをやり直す）",
+                    "plan-default-pk-name-collision-beside-set-null-foreign-key",
+                    "既定の主キー名: 主キーの無い DB の表 pkn r と pkn_r の NULL 許容の列 c に主キーを付け（NOT NULL 化は選ばない）、pkn_r.c の外部キー fk_pkn_r を SET NULL にし、同じ名前の一意制約を持つ表 pkn_s を足す。SQL Server・MySQL では、主キーの列が NOT NULL になるので外部キーの作り直しも断られると名指しする",
                     AllDialects
                 )
                 .LiveWith(w => DefaultPrimaryKeyNameScenarios.SetNullPairLive(w.Live, w.Capability))
@@ -492,42 +414,35 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Expect(e =>
                 {
-                    foreach (var dialect in new[] { DialectNames.SqlServer, DialectNames.Oracle })
-                    {
-                        e.For(
-                            dialect,
+                    const string key = "AlterPrimaryKey pkn_r: NameHeld PK_pkn_r (pkn r.PK_pkn_r)";
+                    const string rebuilt =
+                        "AlterForeignKey pkn_r.c fk=fk_pkn_r: NameHeld fk_pkn_r (pkn_s.fk_pkn_r)";
+                    const string notNull =
+                        "AlterForeignKey pkn_r.c fk=fk_pkn_r: ChildColumnNotNullable fk_pkn_r (pkn_r.c *)";
+                    e.Excluded.Empty()
+                        .For(
+                            DialectNames.SqlServer,
+                            x => x.Refused.Unordered(key, rebuilt, notNull)
+                        )
+                        // DDL が暗黙コミットされる方言は、断られる作り直しの古い側を残すので、足す表も断られる
+                        .For(
+                            DialectNames.Oracle,
                             x =>
-                                x.Excluded.Exact("AddTable pkn_s", "AlterPrimaryKey pkn_r")
-                                    .Warnings.Contains(
-                                        "ConstraintNameCollision(pkn_s): fk_pkn_r (pkn_r)",
-                                        "ConstraintNameCollision(pkn_r): PK_pkn_r (pkn r)"
-                                    )
-                                    .Warnings.Absent("SetNullOnNotNullColumn*")
+                                x.Refused.Unordered(
+                                    key,
+                                    rebuilt,
+                                    "AddTable pkn_s: NameHeld fk_pkn_r (pkn_r.fk_pkn_r)"
+                                )
+                        )
+                        // 外部キーの名前は表の中だけで重なれないので、pkn_s とは重ならない
+                        .For(DialectNames.PostgreSql, x => x.Refused.Exact(key))
+                        .For(DialectNames.MySql, x => x.Refused.Exact(notNull))
+                        .For(
+                            DialectNames.Sqlite,
+                            x =>
+                                x.Refused.Empty()
+                                    .Warnings.Exact("SetNullOnNotNullColumn(pkn_r): fk_pkn_r (c)")
                         );
-                    }
-
-                    // 外部キーの名前は表の中だけで重なれないので、pkn_s は残る
-                    e.For(
-                        DialectNames.PostgreSql,
-                        x =>
-                            x.Excluded.Exact("AlterPrimaryKey pkn_r")
-                                .Warnings.Exact("ConstraintNameCollision(pkn_r): PK_pkn_r (pkn r)")
-                    );
-
-                    // 主キーの名前が重ならないので、c は NOT NULL になり、外部キーは作れない
-                    e.For(
-                        DialectNames.MySql,
-                        x =>
-                            x.Excluded.Exact("AlterForeignKey pkn_r.c fk=fk_pkn_r")
-                                .Warnings.Contains("SetNullOnNotNullColumn(pkn_r): fk_pkn_r (c)")
-                                .Warnings.Absent("ConstraintNameCollision*")
-                    );
-                    e.For(
-                        DialectNames.Sqlite,
-                        x =>
-                            x.Excluded.Empty()
-                                .Warnings.Exact("SetNullOnNotNullColumn(pkn_r): fk_pkn_r (c)")
-                    );
                 })
                 .Tagged(DefaultPrimaryKeyNameTag),
             // 外部キーの親のキーが検査できない規則は単調な周に入り、既定の主キー名の重なりの規則の先回りの並びで外れる。先回りに残らない
@@ -582,14 +497,15 @@ internal static partial class SyncPlanExpectationRows
                 .Tagged(RowTag.Ledger("g2-fk-uncheckable-parent-key")),
         ];
 
-    /// <summary>重なる方言では外す項目と警告がちょうどそれだけ、ほかの方言では何も外さず既定の主キー名の警告を出さない</summary>
+    /// <summary>重なる方言では断られると名指しする項目がちょうどそれだけ、ほかの方言では何も名指ししない（どの方言も項目を外さない）</summary>
     private static void ExpectCollision(
         ExpectationBuilder e,
         string[] colliding,
-        string[] excluded,
-        string[] warnings
+        params string[] refused
     )
     {
+        e.Excluded.Empty();
+
         foreach (var dialect in AllDialects)
         {
             e.For(
@@ -598,11 +514,44 @@ internal static partial class SyncPlanExpectationRows
                 {
                     if (colliding.Contains(dialect))
                     {
-                        x.Excluded.Exact(excluded).Warnings.Exact(warnings);
+                        x.Refused.Unordered(refused);
                         return;
                     }
 
-                    x.Excluded.Empty().Warnings.Absent("ConstraintNameCollision*");
+                    x.Refused.Empty();
+                }
+            );
+        }
+    }
+
+    /// <summary>重なる方言の同期が止まり（1 つのトランザクションの方言は何も変わらない）、ほかの方言は全部を流す期待</summary>
+    /// <param name="e">期待の組み立て</param>
+    /// <param name="oracle">Oracle の、断られるまでに流れた文の後の DB</param>
+    /// <param name="committed">重ならない方言の同期の後の DB</param>
+    private static void ExpectCollisionOutcome(
+        ExpectationBuilder e,
+        Action<ExpectationBuilder> oracle,
+        Action<ExpectationBuilder> committed
+    )
+    {
+        foreach (var dialect in AllDialects)
+        {
+            e.For(
+                dialect,
+                x =>
+                {
+                    if (!DefaultPrimaryKeyNameCollidingDialects.Contains(dialect))
+                    {
+                        committed(x.Outcome.Exact("committed"));
+                    }
+                    else if (dialect == DialectNames.Oracle)
+                    {
+                        oracle(x.Outcome.Exact("failed: *"));
+                    }
+                    else
+                    {
+                        ExpectStoppedUnchanged(x);
+                    }
                 }
             );
         }

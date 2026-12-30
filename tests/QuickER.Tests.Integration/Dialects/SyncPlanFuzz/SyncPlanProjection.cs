@@ -37,6 +37,45 @@ internal static class SyncPlanProjection
         IReadOnlyDictionary<SchemaDiffItem, int> labels
     ) => [.. items.Select(item => Line(item, labels))];
 
+    /// <summary>初めから選ばない理由の行</summary>
+    /// <param name="items">項目</param>
+    /// <param name="labels">手で組んだ項目の番号（無ければ空）</param>
+    public static IReadOnlyList<string> Holds(
+        IEnumerable<SchemaDiffItem> items,
+        IReadOnlyDictionary<SchemaDiffItem, int> labels
+    ) =>
+        [
+            .. items.SelectMany(item =>
+                item.Holds.Select(hold =>
+                {
+                    var subject =
+                        hold.Columns.Count > 0
+                            ? string.Join(
+                                " > ",
+                                hold.Columns.Select(c => $"{c.Table}.{c.Column} {c.DataType}")
+                            )
+                            : $"{hold.HolderTable}.{hold.HolderName}";
+                    var waits = string.Join("; ", hold.WaitsFor.Select(i => Key(i, labels)));
+                    return $"{Key(item, labels)}: {hold.Reason} {hold.ConstraintName} ({subject}) waits=[{waits}]";
+                })
+            ),
+        ];
+
+    /// <summary>必ず断られる変更と一緒に選べば通る変更の行</summary>
+    /// <param name="changes">断られる変更の説明</param>
+    /// <param name="labels">手で組んだ項目の番号（無ければ空）</param>
+    public static IReadOnlyList<string> PassesWith(
+        IEnumerable<StoppingChange> changes,
+        IReadOnlyDictionary<SchemaDiffItem, int> labels
+    ) =>
+        [
+            .. changes.Select(c =>
+                c.PassesWith is { } companions
+                    ? $"{Key(c.Item, labels)}: [{string.Join("; ", companions.Select(i => Key(i, labels)))}]"
+                    : $"{Key(c.Item, labels)}: not searched"
+            ),
+        ];
+
     /// <summary>計画の面の行（面の名前ごと）</summary>
     /// <param name="plan">計画</param>
     /// <param name="labels">手で組んだ項目の番号</param>
@@ -67,6 +106,18 @@ internal static class SyncPlanProjection
                         ? $"{w.Kind}({w.TableName})"
                         : $"{w.Kind}({w.TableName}): {w.Detail}"
                 ),
+            ],
+            [ExpectationFacet.Refused] =
+            [
+                .. plan.RefusedChanges.Select(refused =>
+                {
+                    var holder =
+                        refused.HolderName.Length > 0
+                            ? [$"{refused.HolderTable}.{refused.HolderName}"]
+                            : Array.Empty<string>();
+                    var columns = refused.Columns.Select(c => $"{c.Table}.{c.Column} {c.DataType}");
+                    return $"{Key(refused.Item, labels)}: {refused.Reason} {refused.ConstraintName} ({string.Join(" > ", holder.Concat(columns))})";
+                }),
             ],
             [ExpectationFacet.Excluded] = [.. plan.ExcludedItems.Select(i => Key(i, labels))],
             [ExpectationFacet.Rebuilds] =

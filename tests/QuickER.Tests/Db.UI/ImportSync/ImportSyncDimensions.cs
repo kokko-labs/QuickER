@@ -140,7 +140,7 @@ internal static class ImportSyncDimensions
         new(
             EngineIds.Ai,
             "DbImportSync",
-            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 26 個を見張る）",
+            "DB 取込・DB 同期のコマンドと同期のダイアログの操作の列の表（状態 × 手の種類・どの手の後にも不変条件 27 個を見張る）",
             Table,
             ImportSyncRows.Table.Count,
             [
@@ -155,6 +155,7 @@ internal static class ImportSyncDimensions
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncPreview.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncSave.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncSelection.cs",
+                "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncWaiting.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDestructive.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDefaultSchema.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncHarness.Restore.cs",

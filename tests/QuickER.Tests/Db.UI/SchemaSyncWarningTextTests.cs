@@ -91,15 +91,121 @@ public class SchemaSyncWarningTextTests
         }
     }
 
+    /// <summary>
+    /// 初めから選ばない理由と必ず断られる理由の全部に、材料（制約の名前・相手の表・列と型）を名指しする文があり、中立の言語では英語だけで書く
+    /// </summary>
+    [Fact(
+        DisplayName = "DB が受け付けない変更: 理由の全種類が、名前と列を名指しする文になり、英語にほかの言語が混ざらない"
+    )]
+    public void EveryRefusalReason_HasText()
+    {
+        var item = new SchemaDiffItem { TableName = "orders", Description = "the change" };
+        IReadOnlyList<SelectionHoldColumn> columns =
+        [
+            new("orders", "customer_ref", "type_a"),
+            new("customers", "id", "type_b"),
+        ];
+
+        foreach (var reason in Enum.GetValues<SelectionHoldReason>())
+        {
+            var hasColumns =
+                reason
+                is SelectionHoldReason.TypesRefused
+                    or SelectionHoldReason.RowsMayBeRefused
+                    or SelectionHoldReason.ChildColumnNotNullable;
+            var held = new SchemaDiffItem { TableName = "orders" };
+            HoldsProperty.SetValue(
+                held,
+                new List<SelectionHold>
+                {
+                    new()
+                    {
+                        Reason = reason,
+                        ConstraintName = "held_name",
+                        HolderTable = hasColumns ? string.Empty : "holders",
+                        HolderName = hasColumns ? string.Empty : "held_name",
+                        Columns = hasColumns ? columns : [],
+                        WaitsFor = [item],
+                    },
+                }
+            );
+            CheckText(
+                $"{reason}",
+                () =>
+                    (string)
+                        new SelectionHoldTextConverter().Convert(
+                            held,
+                            typeof(string),
+                            null,
+                            CultureInfo.InvariantCulture
+                        ),
+                hasColumns ? ["orders.customer_ref"] : ["held_name", "holders"]
+            );
+        }
+
+        foreach (var reason in Enum.GetValues<RefusedChangeReason>())
+        {
+            var hasColumns =
+                reason
+                is RefusedChangeReason.TypesRefused
+                    or RefusedChangeReason.ChildColumnNotNullable
+                    or RefusedChangeReason.ComputedColumnInPrimaryKey
+                    or RefusedChangeReason.ColumnHeldByForeignKey;
+            var hasHolder = !hasColumns || reason == RefusedChangeReason.ColumnHeldByForeignKey;
+            var refused = new RefusedChange
+            {
+                Reason = reason,
+                Item = item,
+                ConstraintName = "held_name",
+                HolderTable = hasHolder ? "holders" : string.Empty,
+                HolderName = hasHolder ? "held_name" : string.Empty,
+                Columns = hasColumns ? columns : [],
+            };
+            CheckText(
+                $"{reason}",
+                () => DescribeStops([new StoppingChange(item, [refused], [item])]),
+                [
+                    .. hasHolder ? ["held_name", "holders"] : Array.Empty<string>(),
+                    .. hasColumns ? ["orders.customer_ref"] : Array.Empty<string>(),
+                ]
+            );
+        }
+
+        static void CheckText(string reason, Func<string> compose, string[] names)
+        {
+            compose().Should().ContainAll([.. names, "the change"], reason);
+            InEnglish(compose)
+                .Should()
+                .ContainAll([.. names, "the change"], reason)
+                .And.NotMatchRegex(CjkText.Pattern, reason);
+        }
+    }
+
+    private static readonly PropertyInfo HoldsProperty = typeof(SchemaDiffItem).GetProperty(
+        nameof(SchemaDiffItem.Holds)
+    )!;
+
+    /// <summary>止まる変更の段落（内部の型の関数）を呼ぶ</summary>
+    private static string DescribeStops(IReadOnlyList<StoppingChange> changes) =>
+        (string)
+            typeof(SchemaSyncDialogViewModel)
+                .Assembly.GetType("QuickER.Db.UI.ChangeRefusalText", throwOnError: true)!
+                .GetMethod("Stops")!
+                .Invoke(null, [changes, true, (Func<SchemaDiffItem, string>)(i => i.Description)])!;
+
     /// <summary>UI の言語を中立（英語）にして警告を文言化する</summary>
-    private static string DescribeInEnglish(SyncPlanWarningKind kind, SyncPlanWarning warning)
+    private static string DescribeInEnglish(SyncPlanWarningKind kind, SyncPlanWarning warning) =>
+        InEnglish(() => Describe(kind, warning));
+
+    /// <summary>UI の言語を中立（英語）にして組み立てる</summary>
+    private static string InEnglish(Func<string> compose)
     {
         var previous = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 
         try
         {
-            return Describe(kind, warning);
+            return compose();
         }
         finally
         {

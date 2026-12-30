@@ -40,6 +40,85 @@ internal static class MySqlForeignKeyTypes
             : ForeignKeyTypeVerdict.Unknown;
     }
 
+    /// <summary>
+    /// 子の型と親の型の違う組を、外部キーを足す文で DB が受けるかの答え（<see cref="SyncDialectCapabilities.DifferingForeignKeyTypesOnAddition"/> の宣言）
+    /// </summary>
+    /// <param name="childType">子の列の型（<see cref="MySqlTypeNotation.Normalize"/> を通した表記）</param>
+    /// <param name="parentType">親の列の型（同上）</param>
+    /// <remarks>
+    /// <para>
+    /// 出典は 2026-12-30 のコンテナ（mysql:8.4）での実測。MySQL は外部キーの値を格納のバイトのまま比べるので、付いても、親と同じ値の行がある表への
+    /// 追加と、付けた後の行を断る（1452）組がある。次の組は行があると断られることがある組（<see cref="ForeignKeyAdditionVerdict.RefusesExistingRows"/>）。
+    /// </para>
+    /// <list type="bullet">
+    /// <item>桁の違う小数（符号の有無の違いを含む）・精度の違う日時と時刻・datetime と timestamp・並びか数の違う enum。</item>
+    /// <item>長さの違う binary・binary と varbinary。</item>
+    /// <item>子が varchar で親が char の組（末尾の空白を無視しない既定の照合順序で、親の長さに満たない値）。</item>
+    /// </list>
+    /// <para>
+    /// 格納のバイト数が同じ小数・日時・時刻と、先頭から同じ並びの enum は行も入るが、分けずに同じ答えにする（慎重な側。選べば付く）。set・bit と、
+    /// 文字集合の指定か <c>zerofill</c> の付いた違う型の組は <see cref="ForeignKeyAdditionVerdict.Unknown"/>。
+    /// </para>
+    /// </remarks>
+    public static ForeignKeyAdditionVerdict OnAddition(string childType, string parentType)
+    {
+        var (childName, childSuffix) = SplitType(childType);
+        var (parentName, parentSuffix) = SplitType(parentType);
+
+        // 長さだけが違う同じ文字列の型（文字集合・照合順序の指定が同じもの）は受ける
+        if (
+            childName == parentName
+            && childSuffix == parentSuffix
+            && childName is "char" or "varchar" or "nchar" or "nvarchar" or "varbinary"
+        )
+        {
+            return ForeignKeyAdditionVerdict.Accepts;
+        }
+
+        if (childSuffix is not ("" or "unsigned") || parentSuffix is not ("" or "unsigned"))
+        {
+            return ForeignKeyAdditionVerdict.Unknown;
+        }
+
+        return (childName, parentName) switch
+        {
+            ("char", "varchar") => ForeignKeyAdditionVerdict.Accepts,
+
+            ("varchar", "char") => ForeignKeyAdditionVerdict.RefusesExistingRows,
+            ("binary" or "varbinary", "binary" or "varbinary") =>
+                ForeignKeyAdditionVerdict.RefusesExistingRows,
+            ("decimal", "decimal") => ForeignKeyAdditionVerdict.RefusesExistingRows,
+            ("time", "time") => ForeignKeyAdditionVerdict.RefusesExistingRows,
+            ("datetime" or "timestamp", "datetime" or "timestamp") =>
+                ForeignKeyAdditionVerdict.RefusesExistingRows,
+            ("enum", "enum") => ForeignKeyAdditionVerdict.RefusesExistingRows,
+            // 整数は幅と符号の両方が同じでないと断る（同じ幅と符号で表記だけが違う組は測っていない）
+            _ when IsInteger(childName) && IsInteger(parentName) => childName == parentName
+            && childSuffix == parentSuffix
+                ? ForeignKeyAdditionVerdict.Unknown
+                : ForeignKeyAdditionVerdict.Refuses,
+
+            ("float", "double") => ForeignKeyAdditionVerdict.Refuses,
+            ("double", "float") => ForeignKeyAdditionVerdict.Refuses,
+            ("decimal", "double") => ForeignKeyAdditionVerdict.Refuses,
+            ("date", "datetime") => ForeignKeyAdditionVerdict.Refuses,
+            ("datetime", "date") => ForeignKeyAdditionVerdict.Refuses,
+            ("enum", "varchar") => ForeignKeyAdditionVerdict.Refuses,
+            ("varchar", "enum") => ForeignKeyAdditionVerdict.Refuses,
+            ("varchar", "datetime") => ForeignKeyAdditionVerdict.Refuses,
+            ("binary", "char") => ForeignKeyAdditionVerdict.Refuses,
+            _ when IsInteger(childName) && parentName is "varchar" or "char" or "date" or "year" =>
+                ForeignKeyAdditionVerdict.Refuses,
+            ("year", _) when IsInteger(parentName) => ForeignKeyAdditionVerdict.Refuses,
+            _ => MeasuredRefusals.Contains((FamilyOf(childType), FamilyOf(parentType)))
+                ? ForeignKeyAdditionVerdict.Refuses
+                : ForeignKeyAdditionVerdict.Unknown,
+        };
+
+        static bool IsInteger(string name) =>
+            name is "tinyint" or "smallint" or "mediumint" or "int" or "bigint";
+    }
+
     /// <summary>3780 で断ると測った子の系統・親の系統の組（int と decimal の両向き・varchar と int・double と decimal・int unsigned と int）</summary>
     private static readonly HashSet<(Family Child, Family Parent)> MeasuredRefusals =
     [
@@ -53,7 +132,20 @@ internal static class MySqlForeignKeyTypes
     /// <summary>
     /// 型の系統（括弧より前の基本の名前と、括弧の後ろの修飾語で見分ける。測っていない修飾語は測っていない系統とみなす）
     /// </summary>
-    private static Family FamilyOf(string type)
+    private static Family FamilyOf(string type) =>
+        SplitType(type) switch
+        {
+            ("char" or "varchar", "") => Family.Character,
+            ("tinyint" or "smallint" or "mediumint" or "int" or "bigint", "") => Family.Integer,
+            ("tinyint" or "smallint" or "mediumint" or "int" or "bigint", "unsigned") =>
+                Family.UnsignedInteger,
+            ("decimal", "") => Family.Decimal,
+            ("double" or "float", "") => Family.Float,
+            _ => Family.Unknown,
+        };
+
+    /// <summary>型の表記を、基本の名前と、括弧の後ろの修飾語に分ける（どちらも小文字）</summary>
+    private static (string Name, string Suffix) SplitType(string type)
     {
         var text = string.Join(
                 ' ',
@@ -72,16 +164,7 @@ internal static class MySqlForeignKeyTypes
             suffix = space < 0 ? string.Empty : text[(space + 1)..];
         }
 
-        return (name, suffix) switch
-        {
-            ("char" or "varchar", "") => Family.Character,
-            ("tinyint" or "smallint" or "mediumint" or "int" or "bigint", "") => Family.Integer,
-            ("tinyint" or "smallint" or "mediumint" or "int" or "bigint", "unsigned") =>
-                Family.UnsignedInteger,
-            ("decimal", "") => Family.Decimal,
-            ("double" or "float", "") => Family.Float,
-            _ => Family.Unknown,
-        };
+        return (name, suffix);
     }
 
     /// <summary>型の系統</summary>

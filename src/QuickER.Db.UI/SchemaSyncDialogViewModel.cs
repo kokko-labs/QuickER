@@ -63,6 +63,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     /// <summary>利用者が外した変更（ダイアログを閉じるまで、差分の取り直しをまたいで残す）</summary>
     private readonly DeselectedChanges _deselected = new();
 
+    /// <summary>直近の差分の初めの選択（待っていた追加を、待つ相手が選ばれたときに続けて選ぶ。差分が無い間は <c>null</c>）</summary>
+    private InitialSelection? _initialSelection;
+
     /// <summary>止まった同期の後に外れたままの制約の、一覧と「元に戻す」</summary>
     public ConstraintRestoreViewModel Restore { get; }
 
@@ -105,7 +108,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     [NotifyCanExecuteChangedFor(nameof(CloseCommand))]
     private bool _isExecuting;
 
-    /// <summary>全選択・全解除で項目の選択をまとめて変えている最中か（項目ごとのプレビュー再生成を抑える）</summary>
+    /// <summary>全選択・全解除・待っていた追加の選択で項目の選択をまとめて変えている最中か（項目ごとのプレビュー再生成を抑える）</summary>
     /// <remarks>
     /// 項目ごとに計画とスクリプトを作り直すと、N 件の一括変更で N 回の全再生成＝O(N²) になる。
     /// 一括変更の間は抑え、最後に 1 回だけ作り直す。
@@ -255,14 +258,12 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             isRead = true;
             Restore.Observe(live);
 
-            // 対象方言のケーパビリティを渡す（SQLite は説明差分を抑止し FK 制約名を比較から除外する）
-            var diff = new SchemaDiffService().Compute(
-                live.Entities,
-                live.Relationships,
-                _targetEntities,
-                _targetRelationships,
+            var diff = ComputeDiff();
+            // DB が断ると分かっている追加は、初めから選ばない（利用者が外した変更の控えより先に当てる）
+            _initialSelection = InitialSelection.Apply(
+                diff.Items,
                 _capabilities,
-                live.AutoIncrementColumns
+                BuildPlanContext()
             );
 
             // 列順変更の扱いは方言のケーパビリティで分岐する。
@@ -333,11 +334,24 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         }
     }
 
+    /// <summary>直近の取込結果と図の差分を作る</summary>
+    /// <remarks>対象方言のケーパビリティを渡す（SQLite は説明差分を抑止し FK 制約名を比較から除外する）。</remarks>
+    private SchemaDiff ComputeDiff() =>
+        new SchemaDiffService().Compute(
+            _live.Entities,
+            _live.Relationships,
+            _targetEntities,
+            _targetRelationships,
+            _capabilities,
+            _live.AutoIncrementColumns
+        );
+
     /// <summary>差分・スクリプト・計画・取込結果を空にする（取り直しに失敗したとき＝実行できない状態へ戻す）</summary>
     private void ClearDiffState()
     {
         DiffItems.Clear();
         HasDiff = false;
+        _initialSelection = null;
         _live = new SchemaImportResult
         {
             PrimaryKeyNames = [],
@@ -369,6 +383,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         // WPF の未処理例外になりアプリごと落ちる。失敗は既存の流儀どおりステータス行で伝える。
         try
         {
+            SelectReleasedAdditions();
             _currentPlan = _planner.BuildPlan(DiffItems, _capabilities, BuildPlanContext());
             ScriptPreview = _provider.SyncScriptBuilder.Build(_currentPlan);
             Restore.SetPlan(_currentPlan, _live);
@@ -381,6 +396,37 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             Restore.SetPlan(null, _live);
             StatusMessage = string.Format(Strings.SchemaSync_PreviewFailed, ex.Message);
             return false;
+        }
+    }
+
+    /// <summary>初めから選ばなかった追加のうち、いまの選択で理由が全部無くなったものを選ぶ</summary>
+    /// <remarks>
+    /// 利用者が外した追加は選ばない。選んだ変更を後から外しても、続けて選んだ追加は外さない（選択を自動で変えるのは入れる向きだけ）。
+    /// 続けて選んだ追加が、ほかの追加の理由を無くすことがあるので、選ぶものが無くなるまで繰り返す。
+    /// </remarks>
+    private void SelectReleasedAdditions()
+    {
+        if (_initialSelection is null)
+        {
+            return;
+        }
+
+        var bulkSelecting = _bulkSelecting;
+        _bulkSelecting = true;
+
+        try
+        {
+            while (_initialSelection.ItemsToFollow(_deselected.Contains) is { Count: > 0 } released)
+            {
+                foreach (var item in released)
+                {
+                    item.IsSelected = true;
+                }
+            }
+        }
+        finally
+        {
+            _bulkSelecting = bulkSelecting;
         }
     }
 
@@ -407,6 +453,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             foreach (var i in DiffItems.Where(i => i.IsSelectable))
             {
                 i.IsSelected = selected;
+
+                if (!selected && i.Holds.Count > 0)
+                {
+                    _deselected.Add(i);
+                }
             }
         }
         finally
@@ -544,7 +595,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     /// <summary>流すスクリプトが無いことの知らせ（選んだ変更を計画が全部外したときは、外した変更と理由を続ける）</summary>
     private string DescribeEmptyScript()
     {
-        var reasons = BuildConfirmDetails(TablesToRebuild());
+        var reasons = BuildConfirmDetails(TablesToRebuild(), DescribeStops(FindStops()));
 
         return reasons.Length == 0
             ? Strings.SchemaSync_NoScript
@@ -599,15 +650,58 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         // 前の同期で外れたままの制約は、図に無ければこの同期を流しても戻らないので、流す前に必ず見せる
         var details = string.Join(
             Environment.NewLine + Environment.NewLine,
-            new[] { Restore.DescribeForNextSync(), BuildConfirmDetails(rebuildTables) }.Where(
-                section => section.Length > 0
-            )
+            new[]
+            {
+                Restore.DescribeForNextSync(),
+                BuildConfirmDetails(rebuildTables, DescribeStops(FindStops())),
+            }.Where(section => section.Length > 0)
         );
+        summary = WithStopsSummary(summary);
 
         return details.Length == 0
             ? _dialogs.ConfirmWarning(summary, Strings.Common_Confirm)
             : _dialogs.ConfirmWarningDetails(summary, details, Strings.Common_Confirm);
     }
+
+    /// <summary>このままでは止まる変更があるとき、その件数の知らせを要約の先頭へ足す</summary>
+    /// <remarks>詳細はスクロールしないと読めないことがあるので、止まることだけは要約で必ず見せる。実行・保存は止めない。</remarks>
+    private string WithStopsSummary(string summary)
+    {
+        var count = _currentPlan.RefusedChanges.Select(refused => refused.Item).Distinct().Count();
+
+        return count == 0
+            ? summary
+            : string.Format(Strings.SchemaSync_StopsSummary, count)
+                + Environment.NewLine
+                + Environment.NewLine
+                + summary;
+    }
+
+    /// <summary>このままでは DB が必ず断って同期が止まる変更（理由と、一緒に選べば通る変更つき）</summary>
+    private IReadOnlyList<StoppingChange> FindStops() =>
+        _planner.ExplainRefusedChanges(_currentPlan, DiffItems, _capabilities, BuildPlanContext());
+
+    /// <summary>このままでは止まる変更の段落（画面の言語。変更は差分一覧と同じ文で名指しする）</summary>
+    private string DescribeStops(IReadOnlyList<StoppingChange> stops) =>
+        ChangeRefusalText.Stops(stops, !_capabilities.TransactionalDdl, item => item.Description);
+
+    /// <summary>このままでは止まる変更の段落（英語。保存するファイルに書く）</summary>
+    /// <remarks>
+    /// 差分の項目の文は、差分を作ったときの UI 言語で決まる。同じ取込結果と図から差分を英語で作り直し、同じ位置の項目の文で名指しする。
+    /// </remarks>
+    private string DescribeStopsInEnglish(IReadOnlyList<StoppingChange> stops) =>
+        stops.Count == 0
+            ? string.Empty
+            : SqlFileSaver.InEnglish(() =>
+            {
+                var english = ComputeDiff().Items;
+
+                return ChangeRefusalText.Stops(
+                    stops,
+                    !_capabilities.TransactionalDdl,
+                    item => english[DiffItems.IndexOf(item)].Description
+                );
+            });
 
     /// <summary>計画が作り直すテーブルの名前（新規テーブル作成のみは含まない）</summary>
     private List<string> TablesToRebuild() =>
@@ -668,7 +762,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         }
 
         var rebuildTables = TablesToRebuild();
-        var details = BuildConfirmDetails(rebuildTables);
+        var stops = FindStops();
+        var details = BuildConfirmDetails(rebuildTables, DescribeStops(stops));
         var content = new SyncScriptFileContent
         {
             Script = ScriptPreview,
@@ -677,7 +772,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             TableSchema = UsedTableSchema,
             ManualRunNotes = _provider.SyncScriptBuilder.ManualRunNotes,
             ContainsDestructiveChanges = PlannedDestructiveItems().Count > 0,
-            Warnings = BuildEnglishDetails(rebuildTables),
+            Warnings = BuildEnglishDetails(rebuildTables, stops),
         };
 
         if (!ConfirmSave(rebuildTables.Count, content.ContainsDestructiveChanges, details))
@@ -728,6 +823,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
                     : schemaLine + Environment.NewLine + Environment.NewLine + details;
         }
 
+        summary = WithStopsSummary(summary);
+
         return details.Length == 0
             ? _dialogs.ConfirmWarning(summary, Strings.Common_Confirm)
             : _dialogs.ConfirmWarningDetails(summary, details, Strings.Common_Confirm);
@@ -738,20 +835,34 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     /// SQL の中の固定文は英語が正本なので、同じ図と DB からは表示言語に依らず同じファイルを書く。文言を写さずに
     /// <see cref="BuildConfirmDetails"/> を通し、呼び出しの間だけ UI 言語を中立（resx の英語）にする。
     /// </remarks>
-    private string BuildEnglishDetails(IReadOnlyList<string> rebuildTables) =>
-        SqlFileSaver.InEnglish(() => BuildConfirmDetails(rebuildTables));
+    private string BuildEnglishDetails(
+        IReadOnlyList<string> rebuildTables,
+        IReadOnlyList<StoppingChange> stops
+    ) =>
+        SqlFileSaver.InEnglish(() =>
+            BuildConfirmDetails(rebuildTables, DescribeStopsInEnglish(stops))
+        );
 
     /// <summary>
-    /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧・消えるテーブルと列の一覧・計画の警告）を整形する
+    /// 実行確認の詳細領域へ載せる判断材料（このままでは止まる変更・再構築するテーブルの一覧・消えるテーブルと列の一覧・計画の警告）を
+    /// 整形する
     /// </summary>
+    /// <param name="rebuildTables">作り直すテーブル</param>
+    /// <param name="stops">このままでは止まる変更の段落（無ければ空）</param>
     /// <remarks>
     /// どれも無ければ空文字を返す（＝単文の確認にする）。文言は UI 言語追従（resx）で、
     /// スクリプト内コメント（英語固定）とは別系統である点に注意。
     /// 保存するファイルには <see cref="BuildEnglishDetails"/> が英語で書く。
     /// </remarks>
-    private string BuildConfirmDetails(IReadOnlyList<string> rebuildTables)
+    private string BuildConfirmDetails(IReadOnlyList<string> rebuildTables, string stops)
     {
         var sections = new List<string>();
+
+        // 流しても通らない変更は、流してよい変更の注意に混ぜずに先頭で知らせる
+        if (stops.Length > 0)
+        {
+            sections.Add(stops);
+        }
 
         if (rebuildTables.Count > 0)
         {
@@ -836,7 +947,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
                 Strings.SchemaSync_ExecuteConfirmRebuildDropsAttributes,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
-            // 同期後に両端の型が食い違う外部キーは外し直さず、選んだ追加・作り直しも計画から外した
+            // DB にある外部キーの両端の型が、同期後に食い違う（外部キーを張ったまま変える列の変更は、DB が断りうる）
             SyncPlanWarningKind.ForeignKeyColumnTypeMismatch => string.Format(
                 Strings.SchemaSync_ExecuteConfirmForeignKeyTypeMismatch,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
@@ -856,7 +967,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
                 Strings.SchemaSync_ExecuteConfirmSetDefaultOnNotNullColumn,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
-            // SET NULL の外部キーの子の列が同期後に NOT NULL になる。作れない方言は計画から外して外し直さず、作れる方言は
+            // SET NULL の外部キーの子の列が同期後に NOT NULL になる。作れない方言は DB にある外部キーを外さずに残し、作れる方言は
             // 参照される親の行の削除・更新が失敗する（方言名でなく宣言で選ぶ）
             SyncPlanWarningKind.SetNullOnNotNullColumn => string.Format(
                 capabilities.SetNullRequiresNullableChildColumn
@@ -961,12 +1072,6 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
                 Strings.SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
-            // DB が主キーへ入れられない計算列を新しい主キーへ入れる主キーの変更は、付与が断られるので計画から外した（SQL Server の NULL 許容の
-            // 計算列・MySQL の計算列。Detail は計算列の名前）
-            SyncPlanWarningKind.PrimaryKeyOnComputedColumn => string.Format(
-                Strings.SchemaSync_ExecuteConfirmPrimaryKeyOnComputedColumn,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
             // 表が断る型の列の追加は、ALTER TABLE が断られるので計画から外した（SQLite の STRICT の表。Detail は「列名 (表が断る型)」）
             SyncPlanWarningKind.AddColumnTypeRefusedByTable => string.Format(
                 Strings.SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable,
@@ -976,27 +1081,6 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             SyncPlanWarningKind.ColumnDefinitionUnreadable => string.Format(
                 Strings.SchemaSync_ExecuteConfirmColumnDefinitionUnreadable,
                 BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
-            ),
-            // 計画が作る制約どうしの名前が重なる項目は、2 つ目を作る文が名前の重複で断られるので計画から外した
-            // （Detail は「重なる制約名 (その名前の制約を作る表)」。1 つの表の中で重なれば、その表自身の名前になる）
-            SyncPlanWarningKind.ConstraintNameCollision => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintNameCollision,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // DB に残る制約と名前が重なる制約を作る項目は、名前の重複で断られるので計画から外した（Detail は「制約名 (DB でその名前の制約を持つ表)」）
-            SyncPlanWarningKind.ConstraintNameHeldInDatabase => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintNameHeldInDatabase,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // この同期が外す主キーと名前が重なる表の追加は、表の追加のほうが先に流れるので計画から外した（Detail は同上）
-            SyncPlanWarningKind.ConstraintNameFreedByThisSync => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintNameFreedByThisSync,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // 同じ定義の外部キーを 2 本持てない方言で、2 本目を作る変更を計画から外した（Detail は「外した外部キー (残る外部キー)」。どちらも同じ表の外部キー）
-            SyncPlanWarningKind.DuplicateForeignKeyDefinition => string.Format(
-                Strings.SchemaSync_ExecuteConfirmDuplicateForeignKeyDefinition,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             // DB の外の照合順序を使う親のキーへの外部キーは、同期の後の外部キーの検査が断られるので計画から外した
             // （SQLite。子の表がこの同期で足す表なら表の追加ごと。Detail は「外部キーの名前 (親の表: 親のキーの名指し)」）
@@ -1031,6 +1115,16 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             SyncPlanWarningKind.AddedTimestampMayFillZeroDate => string.Format(
                 Strings.SchemaSync_ExecuteConfirmAddedTimestampMayFillZeroDate,
                 BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
+            ),
+            // 同じ表の一意制約と名前を分け合う外部キーを作るので、DB が断りうる（変更は流す。Detail は「外部キーの名前 (一意制約の名前)」）
+            SyncPlanWarningKind.ForeignKeySharesUniqueConstraintName => string.Format(
+                Strings.SchemaSync_ExecuteConfirmForeignKeySharesUniqueName,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
+            ),
+            // 作る外部キーの両端の型の組を、DB が断るか、後の行を断りうる（変更は流す。Detail は「外部キーの名前 (子の列 型 → 親の列 型, …)」）
+            SyncPlanWarningKind.SelectedForeignKeyTypesUncertain => string.Format(
+                Strings.SchemaSync_ExecuteConfirmForeignKeyTypesUncertain,
+                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };

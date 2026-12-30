@@ -196,7 +196,7 @@ internal static partial class SyncPlanExpectationRows
             // 足す表の、主キー (a, b) と並びの違う一意制約 (b, a) は表の作成が省かないので、残る DB の制約と名前が重なれば数える
             Row(
                     "uq-order-new-table-unique-reordered-from-pk-counts-for-name-collision",
-                    "[Integration] 一意制約の並び: 足す表の主キーと並びだけが違う一意制約が残る一意制約と同じ名前なら、名前がスキーマで一意な方言では表の追加を外して名指しする",
+                    "[Integration] 一意制約の並び: 足す表の主キーと並びだけが違う一意制約が残る一意制約と同じ名前なら、名前がスキーマで一意な方言では表の追加が断られると名指しする",
                     AllDialects
                 )
                 .Live(s =>
@@ -214,6 +214,7 @@ internal static partial class SyncPlanExpectationRows
                     );
                     s.Unique("uo_new", "uq_uo_shared", "b", "a");
                 })
+                .Select(RealCrossDialectScenarios.SelectHeldAdditions)
                 .Expect(e =>
                 {
                     foreach (var dialect in AllDialects)
@@ -225,14 +226,17 @@ internal static partial class SyncPlanExpectationRows
                                 if (dialect is DialectNames.MySql or DialectNames.Sqlite)
                                 {
                                     // MySQL は一意制約の名前を表ごとに持ち、SQLite は名前を持たない
-                                    x.Warnings.Empty();
+                                    x.Warnings.Empty().Refused.Empty();
                                     return;
                                 }
 
-                                x.Warnings.Exact(
-                                    "SelectedItemRequiresUnselectedItem(uo_new): uq_uo_shared (uo_old.uq_uo_shared)"
+                                x.Refused.Exact(
+                                    "AddTable uo_new: NameHeld uq_uo_shared (uo_old.uq_uo_shared)"
                                 );
-                                x.Excluded.Exact("AddTable uo_new*");
+                                x.Holds.Exact(
+                                    "AddTable uo_new*: NameHeld uq_uo_shared (uo_old.uq_uo_shared) waits=[]"
+                                );
+                                x.Excluded.Empty();
                             }
                         );
                     }
@@ -240,17 +244,14 @@ internal static partial class SyncPlanExpectationRows
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
-                        e.Outcome.Exact("committed");
-
                         foreach (var dialect in AllDialects)
                         {
+                            var added = dialect is DialectNames.MySql or DialectNames.Sqlite;
                             e.For(
                                 dialect,
                                 x =>
-                                    x.After.Count(
-                                        "table *",
-                                        dialect is DialectNames.MySql or DialectNames.Sqlite ? 2 : 1
-                                    )
+                                    x.Outcome.Exact(added ? "committed" : "failed: *")
+                                        .After.Count("table *", added ? 2 : 1)
                             );
                         }
                     })

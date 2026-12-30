@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using AwesomeAssertions;
@@ -62,6 +63,11 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <item>外れたままの制約が残っているか、止まった後に DB をまだ読めていない間は、閉じる前に警告つきの確認をちょうど 1 回出す。どちらでもなければ聞かない。残っている間は、次の実行の確認の詳細の先頭にも一覧を出す（ConfirmClose・DescribeForNextSync）。</item>
 /// <item>利用者が一覧から外した制約を付ける文は、また一覧に出るまで「元に戻す」で流さない（Dismiss）。</item>
 /// <item>実行器を呼ぶのは、実行の確認か「元に戻す」に承知した後だけ。元に戻す・一覧から外す・戻す SQL の保存は、ダイアログを閉じない。</item>
+/// </list>
+/// <para>選択の連動（同期のダイアログ）の不変条件：</para>
+/// <list type="number" start="27">
+/// <item>利用者が項目 1 つの選択を変えた手（<see cref="Choose"/>）で画面がほかの項目を自動で選ぶのは、その項目が待つ相手の変更（<see cref="AwaitedBy"/>）が全部選ばれているときだけで、利用者が外した項目は選ばず、ほかの項目を自動で外さない。</item>
+/// <item>DB が必ず断ると行が宣言した変更（<see cref="RefusedByDatabase"/>）を選んだままの実行・保存の確認は、要約の先頭で件数を、詳細の先頭（外れたままの制約の一覧とスキーマの行の次）で変更の全部を知らせる。無ければどちらにも出さない。知らせても、承知した実行・保存は止めない（WithStopsSummary・BuildConfirmDetails）。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
@@ -537,6 +543,7 @@ internal sealed partial class ImportSyncHarness
     public void DeselectAll(SchemaSyncDialogViewModel vm)
     {
         vm.DeselectAllCommand.Execute(null);
+        MarkWaitingDeselected(vm);
         CheckOperable(vm, "全解除");
     }
 
@@ -579,6 +586,7 @@ internal sealed partial class ImportSyncHarness
         var picks = Files.SaveDialogCallCount;
         var bytes = ReadOrNull(path);
         var destructive = DestructiveInScript(vm);
+        var refused = RefusedInScript(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
         Files.SaveResult = path is null ? null : new FileDialogResult(path, 1);
 
@@ -631,10 +639,24 @@ internal sealed partial class ImportSyncHarness
                     : string.Empty,
                 "保存"
             );
+            CheckStopsNotice(
+                refused,
+                warningDetails == 1
+                    ? Dialogs.WarningConfirmDetailsMessages[^1].Message
+                    : Dialogs.WarningConfirmMessages[^1],
+                warningDetails == 1
+                    ? Dialogs.WarningConfirmDetailsMessages[^1].Details
+                    : string.Empty,
+                "保存"
+            );
         }
         else if (!blocked && destructive.Count > 0)
         {
             Violate("不変条件 20：破壊的な変更が残る保存で、確認を出さなかった");
+        }
+        else if (!blocked && refused.Count > 0)
+        {
+            Violate("不変条件 28：止まる変更が残る保存で、確認を出さなかった");
         }
 
         // 不変条件 18
@@ -752,6 +774,21 @@ internal sealed partial class ImportSyncHarness
             Violate("不変条件 16：確認を出したかどうかが、ファイルに書いた警告の有無と食い違う");
         }
 
+        // 止まる変更は差分一覧と同じ文（画面の言語）で名指しするので、ファイルの英語の段落とは行の数だけを比べる
+        var shownStops = TakeStops(shown, Strings.SchemaSync_StopsHeader);
+        var savedStops = TakeStops(
+            notices,
+            Strings.ResourceManager.GetString(
+                nameof(Strings.SchemaSync_StopsHeader),
+                CultureInfo.InvariantCulture
+            )!
+        );
+
+        if (shownStops?.Count != savedStops?.Count)
+        {
+            Violate("不変条件 16：確認の詳細に出した止まる変更と、ファイルに書いたものが食い違う");
+        }
+
         if (
             notices.Count != shown.Count
             || !Bullets(notices).SequenceEqual(Bullets(shown), StringComparer.Ordinal)
@@ -759,6 +796,19 @@ internal sealed partial class ImportSyncHarness
         {
             Violate("不変条件 16：確認の詳細に出した警告と、ファイルに書いた警告が食い違う");
         }
+    }
+
+    /// <summary>止まる変更の段落を並びから取り出す（無ければ <c>null</c>）</summary>
+    private static List<string>? TakeStops(List<List<string>> paragraphs, string header)
+    {
+        var stops = paragraphs.Find(paragraph => paragraph[0] == header);
+
+        if (stops is not null)
+        {
+            paragraphs.Remove(stops);
+        }
+
+        return stops;
     }
 
     /// <summary>空行で分けた段落</summary>
@@ -890,6 +940,7 @@ internal sealed partial class ImportSyncHarness
         var passed = _databaseObjects[vm].Count;
         var blocked = string.IsNullOrWhiteSpace(vm.ScriptPreview) || vm.IsBusy;
         var destructive = DestructiveInScript(vm);
+        var refused = RefusedInScript(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
         var listed = vm.Restore.HasMissing;
 
@@ -950,6 +1001,16 @@ internal sealed partial class ImportSyncHarness
             var detailed = after.WarningDetails - before.WarningDetails > offers;
             CheckDestructiveNotice(
                 destructive,
+                detailed
+                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Message
+                    : Dialogs.WarningConfirmMessages[before.Warning],
+                detailed
+                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
+                    : string.Empty,
+                "実行"
+            );
+            CheckStopsNotice(
+                refused,
                 detailed
                     ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Message
                     : Dialogs.WarningConfirmMessages[before.Warning],

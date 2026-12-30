@@ -43,15 +43,10 @@
       "!**/SelectionRules.ChangesBreakingLiveDependents.cs",
       "!**/SelectionRules.DropsLeavingNoColumns.cs",
       "!**/SelectionRules.ForeignKeysToUncheckableParentKeys.cs",
-      "!**/SelectionRules.ForeignKeysWithPostSyncTypeMismatch.cs",
       "!**/SelectionRules.ItemsRequiringUnselected.cs",
-      "!**/SelectionRules.ItemsWithHeldConstraintNames.cs",
-      "!**/SelectionRules.ItemsWithCollidingConstraintNames.cs",
       "!**/SelectionRules.RebuildsOfProtectedTables.cs",
       "!**/SelectionRules.RemovalsLosingPromisedKeys.cs",
-      "!**/SelectionRules.SetNullForeignKeysOnNotNullColumns.cs",
       "!**/SelectionRules.SplitForeignKeyReplacements.cs",
-      "!**/SelectionRules.TablesWithCollidingConstraintNames.cs",
       "!**/SelectionRules.TablesWithoutColumns.cs",
       "!**/ImplicitStepReason.cs",
       "!**/PlanItemMark.cs",
@@ -112,7 +107,6 @@
       "!**/SelectionRules.AddColumnsRefusedByTableTypes.cs",
       "!**/SelectionRules.ChangesRewritingUnreadableColumns.cs",
       "!**/SelectionRules.ChangesShiftingPositionalDependents.cs",
-      "!**/SelectionRules.PrimaryKeyChangesOntoComputedColumns.cs",
       "!**/AssessmentRules.AddedTimestampsFilledWithZeroDates.cs",
       "!**/SelectionRules.ChangesBlockedByUnmodeledConstraints.cs",
       "!**/SelectionRules.ColumnsWithoutType.cs",
@@ -130,7 +124,16 @@
       "!**/DdlGeneratorBase.cs",
       "!**/DatabaseProviderRegistry.cs",
       "!**/SchemaTableEntry.cs",
-      "!**/QueryParameterTypeResolver.cs"
+      "!**/QueryParameterTypeResolver.cs",
+      "!**/ConstraintNameHolders.cs",
+      "!**/SelectionHolds.cs",
+      "!**/ReleasingChanges.cs",
+      "!**/PassingCompanions.cs",
+      "!**/InitialSelection.cs",
+      "!**/ForeignKeyAdditions.cs",
+      "!**/KeptReplacements.cs",
+      "!**/RefusedChanges.cs",
+      "!**/AssessmentRules.SelectedForeignKeysWithUncertainTypes.cs"
     ]
   }
 }

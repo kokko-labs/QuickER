@@ -88,7 +88,7 @@ public class MySqlSchemaImporter : ISchemaImporter
                 ct
             )
             .ConfigureAwait(false);
-        var (defaults, byteLengths, rewriteCheck) = await LoadColumnAttributesAsync(
+        var (defaults, byteLengths, rewriteCheck, virtualColumns) = await LoadColumnAttributesAsync(
                 conn,
                 tables,
                 commandTimeoutSeconds,
@@ -155,6 +155,7 @@ public class MySqlSchemaImporter : ISchemaImporter
             ColumnDefaults = defaults,
             ColumnByteLengths = byteLengths,
             ColumnRewriteCheck = rewriteCheck,
+            VirtualGeneratedColumns = virtualColumns,
             PrimaryKeyNames = [],
             DatabaseObjects = databaseObjects,
             AutoIncrementColumns = autoIncrementColumns,
@@ -251,16 +252,28 @@ WHERE s.TABLE_SCHEMA = DATABASE() AND s.NON_UNIQUE = 0 AND s.INDEX_NAME <> 'PRIM
   )
 ORDER BY s.TABLE_NAME, s.INDEX_NAME, s.SEQ_IN_INDEX;";
 
+    /// <summary>
+    /// 生成列（<c>information_schema.COLUMNS</c> の別名 <c>c</c>）が永続（<c>STORED</c>）か。生成列でこの式が偽なら仮想（<c>VIRTUAL</c>）
+    /// </summary>
+    /// <remarks>
+    /// <c>EXTRA</c> は <c>VIRTUAL GENERATED INVISIBLE</c> のように語を並べるので、部分一致で読む。取込の事実
+    /// （<see cref="SchemaImportResult.VirtualGeneratedColumns"/>）と、同期スクリプトの列の定義の組み直しが同じ式を使う。
+    /// </remarks>
+    internal const string IsStoredGeneratedSql = "INSTR(c.EXTRA, 'STORED GENERATED') > 0";
+
     /// <summary>図が持たない列の属性（既定値・自動採番・照合順序・INVISIBLE・ON UPDATE・SRID）を名指しするクエリ</summary>
     /// <remarks>
     /// 取込の列の読み込み（<see cref="ColumnsSql"/>）は変えず、告げるためと、同期の計画の材料（既定値・文字列とバイト列の列の最大バイト数と
-    /// 文字集合）のために読む。照合順序はテーブルの既定
+    /// 文字集合・仮想の生成列）のために読む。照合順序はテーブルの既定
     /// （<c>TABLES.TABLE_COLLATION</c>）と違う列だけを告げる。<c>SRS_ID</c> は MySQL 8.0 の列。
     /// </remarks>
     private const string ColumnAttributesSql =
         @"
 SELECT c.TABLE_NAME, c.COLUMN_NAME, c.COLUMN_DEFAULT, c.EXTRA, c.COLLATION_NAME,
-       t.TABLE_COLLATION, c.SRS_ID, c.GENERATION_EXPRESSION, c.CHARACTER_SET_NAME, c.CHARACTER_OCTET_LENGTH
+       t.TABLE_COLLATION, c.SRS_ID, c.GENERATION_EXPRESSION, c.CHARACTER_SET_NAME, c.CHARACTER_OCTET_LENGTH,
+       "
+        + IsStoredGeneratedSql
+        + @"
 FROM information_schema.COLUMNS c
 JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
 WHERE c.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE'
@@ -268,7 +281,7 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
 
     /// <summary>
     /// 図が持たない列の属性を、列ごとの取込警告（段 1）で名指しし、既定値の事実・文字列とバイト列の列の最大バイト数の事実・列の定義を
-    /// 書き直せるかの判定を返す
+    /// 書き直せるかの判定・仮想の生成列の事実を返す
     /// </summary>
     /// <remarks>
     /// 式の既定値（<c>DEFAULT_GENERATED</c>）は、元の式へ戻して告げる（<see cref="MySqlColumnRewriteCheck.RestoreExpression"/>。リテラルの既定値は
@@ -280,7 +293,8 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
     private static async Task<(
         List<SchemaColumnDefault> Defaults,
         List<SchemaColumnByteLength> ByteLengths,
-        IColumnRewriteCheck RewriteCheck
+        IColumnRewriteCheck RewriteCheck,
+        List<SchemaVirtualGeneratedColumn> VirtualColumns
     )> LoadColumnAttributesAsync(
         MySqlConnection conn,
         Dictionary<string, SchemaTableEntry> tables,
@@ -291,6 +305,7 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
     {
         var defaults = new List<SchemaColumnDefault>();
         var byteLengths = new List<SchemaColumnByteLength>();
+        var virtualColumns = new List<SchemaVirtualGeneratedColumn>();
         var members = new List<(string Table, string Column, string Definition)>();
         var expressions = new List<(string Table, string Column, string Definition)>();
         await using var cmd = DbCommands.Create(conn, ColumnAttributesSql, commandTimeoutSeconds);
@@ -315,6 +330,15 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
             var tableCollation = reader.IsDBNull(5) ? null : reader.GetString(5);
             var generationExpression = reader.IsDBNull(7) ? string.Empty : reader.GetString(7);
             var generated = generationExpression.Length > 0;
+
+            if (
+                generated
+                && Convert.ToInt64(reader.GetValue(10), CultureInfo.InvariantCulture) == 0
+            )
+            {
+                virtualColumns.Add(new SchemaVirtualGeneratedColumn(table, column.Name));
+            }
+
             // 今の時刻の既定値（CURRENT_TIMESTAMP）にも DEFAULT_GENERATED が付く
             var expression =
                 generated ? generationExpression
@@ -446,7 +470,12 @@ ORDER BY BINARY c.TABLE_NAME, c.ORDINAL_POSITION;";
                 ))
         );
 
-        return (defaults, byteLengths, new MySqlColumnRewriteCheck(members, expressions));
+        return (
+            defaults,
+            byteLengths,
+            new MySqlColumnRewriteCheck(members, expressions),
+            virtualColumns
+        );
     }
 
     /// <summary><c>EXTRA</c> の「on update 式」から式を取り出す</summary>

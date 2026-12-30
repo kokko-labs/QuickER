@@ -28,7 +28,8 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </para>
 /// <para>
 /// 実 DB の種では作らない（引く回数は同じ）。種の指紋は実 DB の種で取るので変わらない。実 DB は期待の行
-/// <c>plan-held-constraint-name-*</c> の実 DB の段が受け持つ。外し足りない形は静的な規則 R4 が、外しすぎと種類の誤りは W6 が見る。
+/// <c>plan-held-constraint-name-*</c> の実 DB の段が受け持つ。初めから選ばない追加は関係 N6 が、必ず断られる変更の名指しは
+/// 静的な規則 W9 が見る。
 /// </para>
 /// </remarks>
 internal sealed partial class SyncPlanFuzzGenerator

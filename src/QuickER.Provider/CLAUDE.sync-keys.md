@@ -83,10 +83,8 @@
   - 一意制約を参照する FK は主キーの解除に巻き込まれないので外さない（`DependsOnOldPrimaryKey`）。
   - 同じ計画が明示に外す FK は外し直さず、付け直さない。
 - 主キーの変更で新しく主キーに加わる NULL 許容の列は、選んでいなくても live の型のまま NOT NULL にする（`InjectPrimaryKeyNotNullChanges`＝主キーの変更の意図に含まれる）。DB の計算列（生成列）には足さない（SQL Server は計算列を ALTER COLUMN で変えられない＝4928。PostgreSQL の STORED・Oracle の仮想列は、主キーの付与が NULL 許容の計算列を NOT NULL にする＝2026-11-29 の実測。計算列が NULL の行があれば付与そのものが断られるので、その付与は既存の行で断られうる文に数える＝「既存の行で断られうる文の名指し」）。
-- 計算列を新しく主キーへ入れる変更を DB が受けるかは、既定値なしの宣言 `ComputedColumnInPrimaryKey`（Accepted＝PostgreSQL・Oracle・SQLite〔作り直しが生成列を普通の列にする〕・RefusedWhenNullable＝SQL Server の 8111・Refused＝MySQL の仮想の生成列の 3106）で決める。受けない方言では、選んだ主キーの変更のうち、DB の今の主キーに無い DB の計算列（RefusedWhenNullable は NULL 許容のものだけ）を新しい主キーへ入れるものを、除外の周の前の規則 `SelectionRules.ExcludePrimaryKeyChangesOntoComputedColumns` が外し、`SyncPlanWarningKind.PrimaryKeyOnComputedColumn`（Detail は計算列の名前）で名指しする。外した主キーの変更を前提にする項目は依存の除外が外す。
-  - 図は計算列の式も仮想か永続かも持たないので、MySQL は STORED の生成列（DB は受ける）を含む変更も外す（保守側の割り切り。docs/database.md「Primary key sync」）。
-  - 壊すと：主キーの解除の後に付与が断られ（SQL Server は 4928 か 8111 で巻き戻る）、暗黙コミットの MySQL では主キーが消えたまま残る（4 回目の効果測定の 4PB1）。NOT NULL 化を計算列に足すと、SQL Server の NOT NULL の計算列は付与できるのに ALTER COLUMN で断られる。
-  - ガード：期待の行 `plan-pk-change-onto-computed-column-nullable-virtual`・`plan-pk-change-onto-computed-column-nullable-stored`・`plan-pk-change-onto-computed-column-not-null-stored`・`plan-pk-change-onto-computed-column-not-null-virtual`（網と 5 方言の実 DB。受ける方言は NOT NULL 化の列の変更を持たない）・`plan-pk-change-keeping-computed-key-column-is-not-excluded`（DB の主キーに入っている計算列は数えない）・静的な規則 R14（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・生成器の水準 `pk-onto-computed`・`SyncDialectCapabilitiesNoDefaultsTests`・`SchemaSyncWarningTextTests`。
+- 計算列を新しく主キーへ入れる変更を DB が受けるかと、受けないときの知らせ方は `src/QuickER.Provider/CLAUDE.sync-refused.md`「計算列を主キーへ入れる変更」。
+  - NOT NULL 化を計算列に足すと、SQL Server の NOT NULL の計算列は付与できるのに ALTER COLUMN で断られる。
 - 固定は期待の行 `plan-implicit-fk-pk-change-skips-fk-on-unique-constraint`・`plan-implicit-fk-pk-change-rebuilds-fk-on-old-pk-prefix-for-mysql-like`・`plan-sections-are-in-fixed-order`・実 DB の行 `realdb-pk-change-only-makes-new-key-column-not-null`・`DialectDdlTableTests` の行 `sync-other-primary-key-composite-follows-primary-key-column-ids`（付与の文は、複合の主キーの列を主キーの中の並びの順に書く。逐次 DDL の 4 方言）。
 
 ### 候補キーの証明

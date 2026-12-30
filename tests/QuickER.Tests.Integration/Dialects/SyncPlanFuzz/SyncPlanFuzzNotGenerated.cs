@@ -118,6 +118,20 @@ internal static class SyncPlanFuzzNotGenerated
         )
     );
 
+    /// <summary>
+    /// MySQL が受ける型の組の外部キーを生成器で作らない判断の根拠の範囲（確かめたのは、足す文を 5 方言の実 DB で流す期待の行
+    /// <c>realdb-fk-add-with-type-difference</c> と、測った組の答えの全部を製品の宣言と照らす表。組の答えは両端の型だけで決まり、
+    /// 親と子のどちらの端か・断られる文の数に依らない）
+    /// </summary>
+    private static readonly EvidenceScope AcceptedTypeDifferenceScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("dialect", ["sqlite", "sqlserver", "postgresql", "mysql", "oracle"]),
+            ("type-family", ["measured", "unmeasured"]),
+            ("position", ["parent", "child"]),
+            ("presumed", ["at-most-one", "two-or-more"])
+        )
+    );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -160,16 +174,18 @@ internal static class SyncPlanFuzzNotGenerated
                     Expectations
                         + " の行 `plan-implicit-unique-drop-warns-for-fk-on-its-leading-columns-mysql-like` / `plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like`"
                 ),
-                NotGenerated.Accepted(
-                    "mysql-accepted-foreign-key-type-differences",
-                    "MySQL の、製品の宣言では並べられないが DB が受ける型の組（精度・スケールの違う小数どうし・char と varchar）の外部キー",
-                    "製品は宣言（AreForeignKeyCompatibleTypes）で並べられない組の外部キーの追加・作り直しを外して名指しし（docs/database.md の割り切り）、"
-                        + "MySQL は外部キーを張ったまま列の型を変える文を断る（1832）ので、計画にこの組の外部キーを付ける文が現れず、生成器の水準を足しても"
-                        + "静的な規則 R7・R8 に届かない。判定役の事実（この組を予言しない）は事実の表と、DB の答えを直接の問い合わせで照らす期待の行が受け持つ",
-                    "`SyncPlanFuzzOracleTests.RefusesForeignKeyTypes_FollowsMeasuredFacts`・"
-                        + Expectations
-                        + " の行 `realdb-fk-add-with-type-difference-accepted-by-mysql-is-named-and-commits`"
-                ),
+                NotGenerated
+                    .Accepted(
+                        "mysql-accepted-foreign-key-type-differences",
+                        "MySQL の、製品の宣言では並べられないが DB が受ける型の組（精度・スケールの違う小数どうし・char と varchar）の外部キー",
+                        "足す文はこの組を受けるので静的な規則 R8 は何も予言せず、MySQL は外部キーを張ったまま列の型を変える文を断る（1832）ので R7 にも届かない。"
+                            + "精度の違う小数は値のある子の行だけが断られ、行の宣言（R10）の受け持ちになる。判定役と製品の答えは測った組の表が全部の組で照らし、"
+                            + "DB の答えは期待の行が直接の問い合わせで照らす",
+                        "`SyncPlanFuzzOracleTests.RefusesForeignKeyTypes_FollowsMeasuredFacts`・"
+                            + Expectations
+                            + " の行 `realdb-fk-add-with-type-difference`"
+                    )
+                    .Within(AcceptedTypeDifferenceScope),
                 NotGenerated.Accepted(
                     "oracle-kind-change-with-rows",
                     "Oracle の行のある列の型の種類の変更",
@@ -329,7 +345,7 @@ internal static class SyncPlanFuzzNotGenerated
                 NotGenerated
                     .Accepted(
                         "fk-replacement-composite-and-key-loss",
-                        "名前を変える外部キー（必須の形 fk-replacement）のうち、複合の列の組・SET NULL の子の列の NOT NULL 化・親のキーが無くなる形",
+                        "名前を変える外部キー（必須の形 fk-replacement）のうち、組の片方が計画から外れてもう片方も外す形・複合の列の組・SET NULL の子の列の NOT NULL 化・親のキーが無くなる形",
                         "組は列の組の集合だけで決め、作る側がどの規則で外れたかと残した外部キーを DB が断るかを読まない。決まった形の行で足りる",
                         Expectations + " の行 `plan-fk-replacement-*`"
                     )
@@ -337,7 +353,7 @@ internal static class SyncPlanFuzzNotGenerated
                 NotGenerated
                     .Accepted(
                         "unique-replacement-withdrawn-rebuild-and-references",
-                        "一意制約の名前をずらす変更（必須の形 unique-replacement）のうち、外す側か作る側を外部キーが参照する形・計画器が作り直しを取り下げて作る側が無くなる形・同じ列の一意制約と主キーを両方とも別の列へ移す形・外した主キーの変更をほかの項目が前提にする形",
+                        "一意制約の名前をずらす変更（必須の形 unique-replacement）のうち、作る側が計画から外れて外す側も外す形・外す側か作る側を外部キーが参照する形・計画器が作り直しを取り下げて作る側が無くなる形・同じ列の一意制約と主キーを両方とも別の列へ移す形・外した主キーの変更をほかの項目が前提にする形",
                         "規則は作るはずだった列の集合と同期の後のキーだけを読み、外部キーと作る側が外れた理由を読まない。前提にする項目は既存の依存の規則が外す。決まった形の行で足りる",
                         Expectations + " の行 `plan-unique-replacement-*`"
                     )

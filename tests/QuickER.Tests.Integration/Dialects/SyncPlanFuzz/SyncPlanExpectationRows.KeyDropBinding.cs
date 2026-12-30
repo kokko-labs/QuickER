@@ -16,8 +16,8 @@ internal static partial class SyncPlanExpectationRows
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> KeyDropBindingRows() =>
         [
             // QuickER の DDL は主キーと一意制約を表を作る文に書き、外部キーを後で足すので、Oracle は外部キーを主キーへ結ぶ。主キー (a, b) を
-            // (a, b, c) へ変えると、同じ列集合の一意制約 uq_ba が残っても主キーの解除は ORA-02273 で断られる。子 ch の列の精度だけを上げる
-            // 変更は DB が受けるので前寄せせず（宣言は食い違いとして名指しし fk_c を外さない）、主キーの解除を先頭へ移して何も変えずに失敗させる
+            // (a, b, c) へ変えると、同じ列集合の一意制約 uq_ba が残っても主キーの解除は ORA-02273 で断られる。子 ch の列を N 付きの
+            // 型へ変える文は、張ったままなら DB が受けるので前寄せせず（付け直しは断られるので、名指しして fk_c を外さない）、主キーの解除を先頭へ移して何も変えずに失敗させる
             // （移さないと、外し直す fk_d が解除の失敗で消えたまま残る）
             Row(
                     "plan-move-first-key-drop-bound-pk-under-remaining-unique-oracle",
@@ -31,7 +31,7 @@ internal static partial class SyncPlanExpectationRows
                         s["kb_p"],
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
@@ -66,18 +66,18 @@ internal static partial class SyncPlanExpectationRows
                         s["kb_p"],
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
                     r.LiveSql(
-                            "CREATE TABLE \"kb_p\" (\"a\" NUMBER(10) NOT NULL, \"b\" NUMBER(10,2) NOT NULL, "
+                            "CREATE TABLE \"kb_p\" (\"a\" NUMBER(10) NOT NULL, \"b\" VARCHAR2(10 CHAR) NOT NULL, "
                                 + "\"c\" NUMBER(10) NOT NULL, CONSTRAINT \"uq_ba\" UNIQUE (\"b\", \"a\"));\n"
                                 + "ALTER TABLE \"kb_p\" ADD CONSTRAINT \"PK_kb_p\" PRIMARY KEY (\"a\", \"b\");\n"
-                                + "CREATE TABLE \"kb_ch\" (\"id\" NUMBER(10) NOT NULL, \"ca\" NUMBER(10), \"cb\" NUMBER(10,2), "
+                                + "CREATE TABLE \"kb_ch\" (\"id\" NUMBER(10) NOT NULL, \"ca\" NUMBER(10), \"cb\" VARCHAR2(10 CHAR), "
                                 + "CONSTRAINT \"PK_kb_ch\" PRIMARY KEY (\"id\"), "
                                 + "CONSTRAINT \"fk_c\" FOREIGN KEY (\"ca\", \"cb\") REFERENCES \"kb_p\" (\"a\", \"b\"));\n"
-                                + "CREATE TABLE \"kb_d\" (\"id\" NUMBER(10) NOT NULL, \"da\" NUMBER(10), \"db\" NUMBER(10,2), "
+                                + "CREATE TABLE \"kb_d\" (\"id\" NUMBER(10) NOT NULL, \"da\" NUMBER(10), \"db\" VARCHAR2(10 CHAR), "
                                 + "CONSTRAINT \"PK_kb_d\" PRIMARY KEY (\"id\"), "
                                 + "CONSTRAINT \"fk_d\" FOREIGN KEY (\"da\", \"db\") REFERENCES \"kb_p\" (\"a\", \"b\"));"
                         )
@@ -103,7 +103,7 @@ internal static partial class SyncPlanExpectationRows
                         s["kb_p"],
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .Context(w => new SyncPlanContext
@@ -148,7 +148,7 @@ internal static partial class SyncPlanExpectationRows
                         s["kb_p"],
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .Context(w => new SyncPlanContext
@@ -222,7 +222,7 @@ internal static partial class SyncPlanExpectationRows
                         s["kb_p"],
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .Context(w => new SyncPlanContext
@@ -254,7 +254,7 @@ internal static partial class SyncPlanExpectationRows
                 {
                     BoundKeyTables(s);
                     s.Relationships.RemoveAll(r => r.ConstraintName == "fk_d");
-                    s.Tbl("kb_q", ("a", "NUMBER(10)", true), ("b", "NUMBER(10,2)", true));
+                    s.Tbl("kb_q", ("a", "NUMBER(10)", true), ("b", "VARCHAR2(10 CHAR)", true));
                     s.PrimaryKeyOrder("kb_q", "a", "b");
                     s.Fk("kb_q", "kb_p", "fk_q", ("a", "a"), ("b", "b"));
                 })
@@ -264,7 +264,7 @@ internal static partial class SyncPlanExpectationRows
                         s["kb_p"],
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                     s.Relationships.Single(r => r.ConstraintName == "fk_q").OnDelete =
                         ForeignKeyReferentialAction.Cascade;
                 })
@@ -452,7 +452,7 @@ internal static partial class SyncPlanExpectationRows
                     s.Col("kb_p", "a").IsNullable = false;
                     s.Col("kb_p", "b").IsNullable = false;
                     ReplaceUnique(s, "kb_p", "uq_ba", "b", "a", "c");
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
@@ -490,7 +490,7 @@ internal static partial class SyncPlanExpectationRows
                         [s.Col("kb_p", "a"), s.Col("kb_p", "b"), s.Col("kb_p", "c")]
                     );
                     ReplaceUnique(s, "kb_p", "uq_ba", "b", "a", "c");
-                    s.Col("kb_ch", "cb").DataType = "NUMBER(12,2)";
+                    s.Col("kb_ch", "cb").DataType = "NVARCHAR2(20)";
                 })
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
@@ -540,7 +540,7 @@ internal static partial class SyncPlanExpectationRows
         s.Tbl(
             "kb_p",
             ("a", "NUMBER(10)", true),
-            ("b", "NUMBER(10,2)", true),
+            ("b", "VARCHAR2(10 CHAR)", true),
             ("c", "NUMBER(10)", false)
         );
         s.Col("kb_p", "c").IsNullable = false;
@@ -550,13 +550,13 @@ internal static partial class SyncPlanExpectationRows
             "kb_ch",
             ("id", "NUMBER(10)", true),
             ("ca", "NUMBER(10)", false),
-            ("cb", "NUMBER(10,2)", false)
+            ("cb", "VARCHAR2(10 CHAR)", false)
         );
         s.Tbl(
             "kb_d",
             ("id", "NUMBER(10)", true),
             ("da", "NUMBER(10)", false),
-            ("db", "NUMBER(10,2)", false)
+            ("db", "VARCHAR2(10 CHAR)", false)
         );
         s.Fk("kb_p", "kb_ch", "fk_c", ("a", "ca"), ("b", "cb"));
         s.Fk("kb_p", "kb_d", "fk_d", ("a", "da"), ("b", "db"));

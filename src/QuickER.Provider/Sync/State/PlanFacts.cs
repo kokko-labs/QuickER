@@ -271,73 +271,95 @@ internal static class PlanFacts
     }
 
     /// <summary>
-    /// 端の型がこの同期で決まる組のうち、同期後（その型を当てた後）に両端の列の型が並べられない組がある外部キーか
+    /// 端の型がこの同期で決まる組のうち、同期後（その型を当てた後）の両端の型で、外部キーを足す文を DB が問題なく受けるとは言い切れない組が
+    /// ある外部キーか（知らせの判定）
     /// </summary>
     /// <param name="fk">live の外部キー</param>
     /// <param name="childTable">子表</param>
     /// <param name="parentTable">親表</param>
     /// <param name="typeDecidingColumns">この同期で型が決まる列（<see cref="PostSyncSchema.TypeDecidingColumns"/>）</param>
     /// <param name="capabilities">型の比較に使う方言のケーパビリティ</param>
-    /// <param name="column">null でなければ、この列（列の照合キー）を端に持つ組だけを見る</param>
     /// <remarks>
-    /// 判定は組単位（<see cref="IsMismatchedUnacceptedPair"/>）。型の比較は差分の型比較と同じ規則
-    /// （<see cref="SyncDialectCapabilities.AreForeignKeyCompatibleTypes"/>＝方言の取込表記へ寄せる）。live の表記と図の表記が
-    /// 混ざって比べられるため、正規化を通さないと綴りだけ違う同じ型を「食い違う」と判定し、外し直しを止めてしまう。
+    /// <para>
+    /// 判定は組単位で、答えは <see cref="SyncDialectCapabilities.ForeignKeyAdditionVerdictOf"/>（受けて行も入ると測った組でなければ真）。外して
+    /// 付け直してよいかは別の問いで、<see cref="CannotReaddWithPostSyncTypes"/> が答える（Oracle の CHAR の長さ違いは、知らせるが付け直せる）。
+    /// </para>
+    /// <para>
     /// 型の決まらない端は live の型で比べる。どちらの端の型も決まらない組は数えない（DB が今の両端の型のまま受け入れている）。
     /// 外部キー単位で見ると、複合外部キーのほかの組の型を変えたとき、DB が受け入れている型の違う組まで食い違いに数え、外部キーを
-    /// 外し直さずに主キーの解除・列の変更を必ず失敗させた。
+    /// 外し直さずに主キーの解除・列の変更を必ず失敗させる。
+    /// </para>
     /// </remarks>
     internal static bool HasPostSyncTypeMismatch(
         ResolvedForeignKeyRelationship fk,
         string childTable,
         string parentTable,
         IReadOnlyDictionary<ColumnId, string> typeDecidingColumns,
-        SyncDialectCapabilities capabilities,
-        ColumnId? column = null
+        SyncDialectCapabilities capabilities
+    ) =>
+        AnyDecidedPair(
+            fk,
+            childTable,
+            parentTable,
+            typeDecidingColumns,
+            (child, parent) =>
+                capabilities.ForeignKeyAdditionVerdictOf(child, parent)
+                != ForeignKeyAdditionVerdict.Accepts
+        );
+
+    /// <summary>
+    /// 端の型がこの同期で決まる組のうち、同期後の両端の型で必ず付け直せるとは言えない組がある外部キーか
+    /// （<see cref="SyncDialectCapabilities.CanReaddForeignKeyTypes"/>）
+    /// </summary>
+    /// <param name="fk">live の外部キー</param>
+    /// <param name="childTable">子表</param>
+    /// <param name="parentTable">親表</param>
+    /// <param name="typeDecidingColumns">この同期で型が決まる列（<see cref="PostSyncSchema.TypeDecidingColumns"/>）</param>
+    /// <param name="capabilities">方言のケーパビリティ</param>
+    /// <remarks>
+    /// 真の外部キーは外さない。同じ答えを、外し直し（<see cref="Scheduling.UnreaddableConstraints"/>）・外し直しの警告
+    /// （<see cref="Assessment.AssessmentRules.WarnDetachedForeignKeysAtRisk"/>）・外し直す方言の必ず断られる文
+    /// （<see cref="Assessment.Refusals.FindCertain"/>）が読む。3 つの答えが割れると、外さずに残した外部キーに断られる文を前寄せせず、
+    /// その間に外した制約が消えたまま残る。数える組の決まりは <see cref="HasPostSyncTypeMismatch"/> と同じ。
+    /// </remarks>
+    internal static bool CannotReaddWithPostSyncTypes(
+        ResolvedForeignKeyRelationship fk,
+        string childTable,
+        string parentTable,
+        IReadOnlyDictionary<ColumnId, string> typeDecidingColumns,
+        SyncDialectCapabilities capabilities
+    ) =>
+        AnyDecidedPair(
+            fk,
+            childTable,
+            parentTable,
+            typeDecidingColumns,
+            (child, parent) => !capabilities.CanReaddForeignKeyTypes(child, parent)
+        );
+
+    /// <summary>live の外部キーの、端の型がこの同期で決まる組のうち、同期後の型（子・親）が条件に当たる組があるか</summary>
+    private static bool AnyDecidedPair(
+        ResolvedForeignKeyRelationship fk,
+        string childTable,
+        string parentTable,
+        IReadOnlyDictionary<ColumnId, string> typeDecidingColumns,
+        Func<string, string, bool> matches
     )
     {
         return fk.ColumnPairs.Any(pair =>
-            (
-                column is null
-                || PlanIdentity.ColumnKey(childTable, pair.ChildColumn) == column
-                || PlanIdentity.ColumnKey(parentTable, pair.ParentColumn) == column
-            )
-            // live の外部キーの組は DB が今受け入れている組
-            && IsMismatchedUnacceptedPair(
-                PostSyncType(fk.Child, childTable, pair.ChildColumn),
-                PostSyncType(fk.Parent, parentTable, pair.ParentColumn),
-                liveHasPair: true,
-                capabilities
-            )
-        );
+        {
+            var child = PostSyncType(fk.Child, childTable, pair.ChildColumn);
+            var parent = PostSyncType(fk.Parent, parentTable, pair.ParentColumn);
+
+            // どちらの端の型も決まらない組は、DB が今の両端の型のまま受け入れている
+            return (child.Decided || parent.Decided) && matches(child.Type, parent.Type);
+        });
 
         (string Type, bool Decided) PostSyncType(Entity entity, string table, string name) =>
             typeDecidingColumns.TryGetValue(PlanIdentity.ColumnKey(table, name), out var decided)
                 ? (decided, true)
                 : (ColumnTypeOf(entity, name), false);
     }
-
-    /// <summary>
-    /// 外部キーの 1 組が、DB が受け入れた組でなく、同期後に両端が並べられないか（型の食い違いの判定の正本）
-    /// </summary>
-    /// <param name="child">子の端の同期後の型と、その型がこの同期で決まるか</param>
-    /// <param name="parent">親の端の同期後の型と、その型がこの同期で決まるか</param>
-    /// <param name="liveHasPair">live にこの組（子の表と列・親の表と列）を持つ外部キーがあるか</param>
-    /// <param name="capabilities">型の比較に使う方言のケーパビリティ</param>
-    /// <remarks>
-    /// 「DB が受け入れた組」は、どちらの端の型もこの同期で決まらず、live の外部キーが同じ組を持つ組（DB が今その両端の型のまま
-    /// 受け入れている）。端の型が決まる組と、DB にまだ無い組（選んだ外部キーの追加・列ペアを変える作り直しの新しい組）は数える。
-    /// DB にまだ無い組まで「型が決まらないから受け入れている」とみなすと、live の列どうしで型の違う外部キーの追加
-    /// （親 int・子 bigint など）が名指しされずに MySQL（エラー 3780）・SQL Server（Msg 1778）で断られる。
-    /// </remarks>
-    internal static bool IsMismatchedUnacceptedPair(
-        (string Type, bool Decided) child,
-        (string Type, bool Decided) parent,
-        bool liveHasPair,
-        SyncDialectCapabilities capabilities
-    ) =>
-        (child.Decided || parent.Decided || !liveHasPair)
-        && !capabilities.AreForeignKeyCompatibleTypes(child.Type, parent.Type);
 
     /// <summary>主キーが変わる表を参照する外部キーの被参照列が、同期後も候補キーであることを証明できるか</summary>
     /// <remarks>
@@ -368,6 +390,84 @@ internal static class PlanFacts
             postSyncUniques.TryGetValue(parentTable, out var signatures)
             && signatures.Contains(UniqueConstraintNaming.ColumnSetSignature(referencedColumns))
         );
+
+    /// <summary>
+    /// 表を作る文が作る一意制約の実効名（主キーと同じ列の一意制約を持てない方言で省く一意制約を除く）
+    /// </summary>
+    /// <param name="definition">作る表の定義</param>
+    /// <param name="names">図全体で決めた一意制約の名前（無ければ <c>null</c>）</param>
+    /// <param name="capabilities">方言の宣言</param>
+    internal static IEnumerable<string> CreatedUniqueConstraintNames(
+        Entity definition,
+        IReadOnlyDictionary<UniqueConstraint, string>? names,
+        SyncDialectCapabilities capabilities
+    )
+    {
+        var primaryKey = definition.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
+
+        return UniqueConstraintNaming
+            .ResolveAll(definition, names, capabilities.IdentifierLengthLimit)
+            .Where(u =>
+                capabilities.SupportsUniqueConstraintOnPrimaryKey
+                || !UniqueConstraintNaming.IsSameColumnList(primaryKey, u.ColumnNames)
+            )
+            .Select(u => u.Name);
+    }
+
+    /// <summary>
+    /// 新しい主キーの列のうち、DB が主キーへ入れられない計算列（方言の宣言
+    /// <see cref="SyncDialectCapabilities.ComputedColumnInPrimaryKey"/>。DB の今の列を返す）
+    /// </summary>
+    /// <param name="table">表</param>
+    /// <param name="primaryKey">新しい主キーの列</param>
+    /// <param name="live">DB の今の図</param>
+    /// <param name="capabilities">方言の宣言</param>
+    /// <param name="context">計画の文脈（仮想の生成列の事実。事実の無い生成列は数えない）</param>
+    /// <remarks>DB の今の主キーに在る計算列は数えない（DB が持てている）。</remarks>
+    internal static IReadOnlyList<Column> ColumnsRefusedInPrimaryKey(
+        string table,
+        IReadOnlyList<string> primaryKey,
+        LiveSchema live,
+        SyncDialectCapabilities capabilities,
+        SyncPlanContext? context
+    )
+    {
+        var treatment = capabilities.ComputedColumnInPrimaryKey;
+
+        if (
+            treatment == ComputedColumnInPrimaryKey.Accepted
+            || !live.Tables.TryGet(table, out var liveTable)
+        )
+        {
+            return [];
+        }
+
+        var current = liveTable.GetPrimaryKeyColumnsInOrder().Select(c => c.Name).ToList();
+
+        return
+        [
+            .. primaryKey
+                .Select(name =>
+                    liveTable.Columns.FirstOrDefault(c => SchemaNames.AreSame(c.Name, name))
+                )
+                .OfType<Column>()
+                .Where(c =>
+                    c.IsComputed
+                    && !current.Any(name => SchemaNames.AreSame(name, c.Name))
+                    && treatment switch
+                    {
+                        ComputedColumnInPrimaryKey.RefusedWhenNullable =>
+                            ColumnNullability.AllowsNull(c),
+                        ComputedColumnInPrimaryKey.RefusedWhenVirtual =>
+                            context?.VirtualGeneratedColumns.Any(v =>
+                                SchemaNames.AreSame(v.TableName, table)
+                                && SchemaNames.AreSame(v.ColumnName, c.Name)
+                            ) == true,
+                        _ => false,
+                    }
+                ),
+        ];
+    }
 
     /// <summary>
     /// 作れない方言で、この外部キーの付け直しが必ず失敗するか（参照アクション <c>SET NULL</c> で、子の列が同期後に NOT NULL）

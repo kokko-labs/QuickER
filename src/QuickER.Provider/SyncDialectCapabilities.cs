@@ -103,6 +103,32 @@ public enum ForeignKeyTypeVerdict
 }
 
 /// <summary>
+/// 外部キーを足す文で、両端の型の組（子の型・親の型）を DB が受けるかの答え
+/// </summary>
+/// <remarks>
+/// 列を変える文の答え（<see cref="ForeignKeyTypeVerdict"/>）とは別に持つ。Oracle は N 付きの型と N の無い型の組を、足す文では断り、
+/// 外部キーを張ったままの列の変更では受ける。行を断る答えを 2 つに分けるのは、付け直してよいかが逆になるため（<see cref="RefusesLaterRows"/> は
+/// 付け直しが通り、<see cref="RefusesExistingRows"/> は行のある表で断られて外部キーが消えたまま残る）。
+/// </remarks>
+public enum ForeignKeyAdditionVerdict
+{
+    /// <summary>DB が受け、親と同じ値の子の行も入る（コンテナでの実測）</summary>
+    Accepts,
+
+    /// <summary>行のある表へも付くが、付けた後に、親と同じ値の子の行を断ることがある（Oracle の CHAR の長さ違いなど）</summary>
+    RefusesLaterRows,
+
+    /// <summary>行の無い表へは付くが、親と同じ値の子の行があると、足す文を断ることがある（MySQL の桁の違う小数など）</summary>
+    RefusesExistingRows,
+
+    /// <summary>足す文を必ず断る（コンテナでの実測）</summary>
+    Refuses,
+
+    /// <summary>言い切れない（測っていない型の系統を含む組）</summary>
+    Unknown,
+}
+
+/// <summary>
 /// 外部キーを支える親のキーを外したとき、ほかのキーが残れば外部キーが残るかの区分（2026-12-03 のコンテナでの実測）
 /// </summary>
 /// <remarks>
@@ -151,9 +177,8 @@ public enum ForeignKeySupportAfterKeyDrop
 /// 計算列（生成列）を新しく主キーへ入れる変更を DB が受けるかの区分（2026-11-29 のコンテナ・実ファイルでの実測）
 /// </summary>
 /// <remarks>
-/// 図は計算列の式と、永続か仮想かを持たない（取込は計算列の印 <see cref="Column.IsComputed"/> と NULL 許容だけを持ち帰る）。
-/// 断る方言では、計画がその主キーの変更を外して <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> で名指しする
-/// （<see cref="Sync.Selection.SelectionRules"/> の主キーの変更の規則）。
+/// 図は計算列の式と、永続か仮想かを持たない（取込が図へ持ち帰るのは計算列の印 <see cref="Column.IsComputed"/> と NULL 許容だけ）。
+/// 断る方言では、計画がその主キーの変更を、必ず断られる変更として名指しする（<see cref="RefusedChangeReason.ComputedColumnInPrimaryKey"/>）。
 /// </remarks>
 public enum ComputedColumnInPrimaryKey
 {
@@ -170,10 +195,10 @@ public enum ComputedColumnInPrimaryKey
     RefusedWhenNullable,
 
     /// <summary>
-    /// 計算列を主キーへ入れる変更をどれも断るとみなす（MySQL は仮想の生成列を主キーにできない＝3106。STORED は受けるが、図が見分けない
-    /// ので保守側に外す）
+    /// 仮想の生成列を主キーへ入れられない（MySQL の 3106）。永続（STORED）の生成列は入れられる。どちらかは取込の事実
+    /// （<see cref="SyncPlanContext.VirtualGeneratedColumns"/>）で見分ける
     /// </summary>
-    Refused,
+    RefusedWhenVirtual,
 }
 
 /// <summary>
@@ -299,7 +324,7 @@ public sealed partial record SyncDialectCapabilities
     /// <para>
     /// <see cref="SyncPlanner"/> は、同期後に子の列が NOT NULL になる <c>SET NULL</c> の外部キーを
     /// <see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/> で名指しする。<c>true</c> の方言では、選んだ追加・作り直しを
-    /// 計画から外し、DB にある外部キーは外し直さない。
+    /// 必ず断られる変更として名指しし（<see cref="RefusedChangeReason.ChildColumnNotNullable"/>）、DB にある外部キーは外し直さない。
     /// </para>
     /// </remarks>
     public required bool SetNullRequiresNullableChildColumn { get; init; }
@@ -445,10 +470,9 @@ public sealed partial record SyncDialectCapabilities
     /// <summary>計算列（生成列）を新しく主キーへ入れる変更を DB が受けるか（区分は <see cref="Provider.ComputedColumnInPrimaryKey"/>）</summary>
     /// <remarks>
     /// <see cref="Provider.ComputedColumnInPrimaryKey.Accepted"/> 以外の方言では、選んだ主キーの変更のうち、DB の今の主キーに無い計算列を
-    /// 新しい主キーへ入れ、その列を DB が断る（<see cref="Provider.ComputedColumnInPrimaryKey.Refused"/> はどの計算列も・
-    /// <see cref="Provider.ComputedColumnInPrimaryKey.RefusedWhenNullable"/> は NULL 許容の計算列）ものを、計画が外して
-    /// <see cref="SyncPlanWarningKind.PrimaryKeyOnComputedColumn"/> で名指しする。外さないと、主キーの解除の後に付与が断られ、
-    /// 暗黙コミットの方言（MySQL）では主キーが消えたまま残る。主キーに入る計算列へは、どの方言でも NOT NULL 化の列の変更を足さない
+    /// 新しい主キーへ入れ、その列を DB が断る（<see cref="Provider.ComputedColumnInPrimaryKey.RefusedWhenVirtual"/> は仮想の生成列・
+    /// <see cref="Provider.ComputedColumnInPrimaryKey.RefusedWhenNullable"/> は NULL 許容の計算列）ものを、計画が必ず断られる変更として
+    /// 名指しし、暗黙コミットの方言（MySQL）では主キーを外さずに止まる並びにする。主キーに入る計算列へは、どの方言でも NOT NULL 化の列の変更を足さない
     /// （計算列は ALTER COLUMN で変えられない方言がある。受ける方言の主キーの付与は列を NOT NULL にする）。
     /// </remarks>
     public required ComputedColumnInPrimaryKey ComputedColumnInPrimaryKey { get; init; }
@@ -574,6 +598,36 @@ public sealed partial record SyncDialectCapabilities
         string,
         ForeignKeyTypeVerdict
     > IncompatibleForeignKeyTypeVerdict { get; init; }
+
+    /// <summary>
+    /// 外部キーの両端の違う型の組（子の型・親の型。どちらも <see cref="NormalizeTypeNotation"/> を通した表記）を、外部キーを足す文で DB が受けるかの答え
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 読むときは <see cref="ForeignKeyAdditionVerdictOf"/> を通す（同じ型の組はここへ来ない）。<see cref="ForeignKeyAdditionVerdict.Refuses"/> と
+    /// <see cref="ForeignKeyAdditionVerdict.Accepts"/> は測った組と同じ系統の組だけに返し、測っていない系統を含む組は
+    /// <see cref="ForeignKeyAdditionVerdict.Unknown"/> とする。Refuses を広げると、DB が受ける外部キーを「受け付けない」と知らせる。Accepts を
+    /// 広げると、外して付け直した外部キーが消えたまま残る。
+    /// </para>
+    /// <para>
+    /// 答えと実測の照合は <c>SyncPlanFuzzOracleTests.ProductAdditionVerdict_ForMeasuredAdditions_IsNeverLessCautious</c>（測った組の表は
+    /// <c>SyncForeignKeyAdditionFacts</c>）。
+    /// </para>
+    /// <list type="bullet">
+    /// <item>SQL Server（1778・1753）：違う型の組をどれも断る。</item>
+    /// <item>PostgreSQL（42804）：<c>PostgreSqlForeignKeyTypes</c> の系統の組で答える。</item>
+    /// <item>
+    /// MySQL（3780・1452）：<c>MySqlForeignKeyTypes</c>。値を格納のバイトのまま比べるので、桁か精度だけが違う組は、付いても行を断ることがある。
+    /// </item>
+    /// <item>Oracle（ORA-02267・ORA-02291）：<c>OracleForeignKeyTypes</c>。固定長の文字列の長さか単位が違う組は、付いた後の行を断ることがある。</item>
+    /// <item>SQLite：外部キーの型を検査しないので、どの組も受ける。</item>
+    /// </list>
+    /// </remarks>
+    public required Func<
+        string,
+        string,
+        ForeignKeyAdditionVerdict
+    > DifferingForeignKeyTypesOnAddition { get; init; }
 
     /// <summary>
     /// 一意制約が、構成列の全部が NULL の行だけを検査の外に置き、一部が NULL の行は残りの列で比べるか（Oracle）
@@ -723,6 +777,34 @@ public sealed partial record SyncDialectCapabilities
                 NormalizeTypeNotation(childType ?? string.Empty),
                 NormalizeTypeNotation(parentType ?? string.Empty)
             );
+
+    /// <summary>外部キーを足す文で、両端の型の組（子の型・親の型）を DB が受けるかの答え</summary>
+    /// <remarks>
+    /// 同じ型の組（<see cref="AreSameType"/>）は <see cref="ForeignKeyAdditionVerdict.Accepts"/>。違う型の組は、両側を
+    /// <see cref="NormalizeTypeNotation"/> に通して <see cref="DifferingForeignKeyTypesOnAddition"/> で決める。
+    /// </remarks>
+    public ForeignKeyAdditionVerdict ForeignKeyAdditionVerdictOf(
+        string? childType,
+        string? parentType
+    ) =>
+        AreSameType(childType, parentType)
+            ? ForeignKeyAdditionVerdict.Accepts
+            : DifferingForeignKeyTypesOnAddition(
+                NormalizeTypeNotation(childType ?? string.Empty),
+                NormalizeTypeNotation(parentType ?? string.Empty)
+            );
+
+    /// <summary>
+    /// 外した外部キーを、両端の型の組（子の型・親の型）で必ず付け直せるか（足す文が受けると測った組で、行のある表でも断られないもの）
+    /// </summary>
+    /// <remarks>
+    /// 測っていない組と、行があると断られることがある組は付け直せないとみなす（保守側）。付け直せるとみなすと、DDL を暗黙にコミットする方言で、
+    /// 付け直しが断られたときに外部キーが消えたまま残る。
+    /// </remarks>
+    public bool CanReaddForeignKeyTypes(string? childType, string? parentType) =>
+        ForeignKeyAdditionVerdictOf(childType, parentType)
+            is ForeignKeyAdditionVerdict.Accepts
+                or ForeignKeyAdditionVerdict.RefusesLaterRows;
 
     /// <summary>2 つの型表記が、どちらも整数型か（幅が同じでも真）</summary>
     /// <remarks>

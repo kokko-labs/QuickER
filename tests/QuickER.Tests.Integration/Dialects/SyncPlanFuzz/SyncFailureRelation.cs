@@ -218,6 +218,9 @@ internal static class SyncFailureOracle
         /// <summary>利用者が削除を選んだ</summary>
         public const string ChosenDrop = "chosen-drop";
 
+        /// <summary>選んだ削除が、選んだ同じ定義の追加（改名など）の前で止まって「無い」に残った</summary>
+        public const string ChosenDropAwaitingSameAdd = "chosen-drop-awaiting-same-add";
+
         /// <summary>この同期で付いた主キーが置き換えた</summary>
         public const string ReplacedByPrimaryKey = "replaced-by-primary-key";
 
@@ -263,6 +266,14 @@ internal static class SyncFailureOracle
                 .Take(Math.Max(0, count))
                 .ToHashSet(ReferenceEqualityComparer.Instance);
             Settle(Arm.ChosenDrop, candidates.Contains);
+
+            if (
+                choices.Adds.Any(a => a.Definition == drops.Key)
+                && missing.Any(c => c.Definition == drops.Key)
+            )
+            {
+                arms.Add(Arm.ChosenDropAwaitingSameAdd);
+            }
         }
 
         if (!capabilities.SupportsUniqueConstraintOnPrimaryKey)
@@ -337,7 +348,8 @@ internal static class SyncFailureOracle
 /// </para>
 /// <para>
 /// 同期の前の状態へ計画の文を先頭から 1 つずつ当て、当てるたびに「そこで止まった DB」を取込の結果の形で製品へ渡す。断られる理由は
-/// 一切読まないので、断られる理由が増えても直さなくてよい。
+/// 一切読まないので、断られる理由が増えても直さなくてよい。計画が「必ず断られる」と名指しした文だけは、その手前までで止める（その後ろの
+/// 状態は起きないので、「選んだ変更が残った」「戻した後も一覧に残る」と偽の答えを出す）。
 /// </para>
 /// <para>
 /// DDL をトランザクションで流す方言は、失敗すれば位置 0（同期の前のまま）になり、一覧は空。巻き戻らなかったと仮定した残りの位置も同じ関係で
@@ -389,6 +401,7 @@ internal static class SyncFailureRelation
                 :
                 [
                     SyncFailureOracle.Arm.SameDefinition,
+                    SyncFailureOracle.Arm.ChosenDropAwaitingSameAdd,
                     SyncFailureChoices.HandoverName(
                         SyncFailureConstraintKind.ForeignKey,
                         SyncFailureConstraintKind.ForeignKey
@@ -502,7 +515,10 @@ internal static class SyncFailureRelation
         // 位置 0：巻き戻った同期と、最初の文が断られた同期。何も失われていない
         Stop(0, SyncFailurePosition.Between);
 
-        for (var i = 0; i < plan.Steps.Count; i++)
+        // 必ず断られる文の後の状態は、どの DB にも無い
+        var reached = StepsBeforeRefusal(plan);
+
+        for (var i = 0; i < reached; i++)
         {
             var step = plan.Steps[i];
             var count = world.Constraints.Count;
@@ -537,7 +553,12 @@ internal static class SyncFailureRelation
         }
 
         problems.AddRange(world.Problems.Select(p => $"{Prefix}the assumed database: {p}"));
-        problems.AddRange(EndProblems());
+
+        if (reached == plan.Steps.Count)
+        {
+            problems.AddRange(EndProblems());
+        }
+
         return new Result(problems, losses, positions, listed, arms, cells);
 
         void Stop(int applied, string position)
@@ -832,6 +853,34 @@ internal static class SyncFailureRelation
                 .Count(u => u.Name is { } used && SchemaNames.AreSame(used, name)) > 1;
     }
 
+    /// <summary>計画が「必ず断られる」と名指しした最初の文より前の文の数（名指しが無ければ全部）</summary>
+    /// <remarks>
+    /// 名指しした変更の、制約を外す文は通る（巻き戻る方言の作り直しと、主キーの変更）。断られるのは、表を作る・列を変える・制約を付ける文。名指しが
+    /// 正しいことは、静的な規則 W9 が製品と別の状態で 2 方向に確かめる。
+    /// </remarks>
+    /// <param name="plan">計画</param>
+    internal static int StepsBeforeRefusal(SyncPlan plan)
+    {
+        var refused = plan
+            .RefusedChanges.Select(r => r.Item)
+            .ToHashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
+
+        return plan
+            .Steps.TakeWhile(step =>
+                step
+                    is not (
+                        CreateTableStep
+                        or AlterColumnStep
+                        or AddPrimaryKeyStep
+                        or AddUniqueConstraintStep
+                        or AddForeignKeyStep
+                    )
+                || step.Origin is not SelectedOrigin(var item)
+                || !refused.Contains(item)
+            )
+            .Count();
+    }
+
     /// <summary>
     /// 「同じ定義の制約が 2 本ある DB」の水準：DB と目標の図の両方へ、名前だけが違う写しを足して計画を作り直し、どの位置でも止めてみる
     /// </summary>
@@ -942,6 +991,7 @@ internal static class SyncFailureRelation
             ColumnDefaults = before.ColumnDefaults,
             ColumnByteLengths = before.ColumnByteLengths,
             ForeignKeyBindings = before.ForeignKeyBindings,
+            VirtualGeneratedColumns = before.VirtualGeneratedColumns,
             Warnings = before.Warnings,
         };
         List<Entity> entities = [.. targetEntities.Select(e => With(e, targetUniques))];
