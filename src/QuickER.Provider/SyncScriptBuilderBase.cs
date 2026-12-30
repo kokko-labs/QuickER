@@ -185,6 +185,9 @@ public abstract class SyncScriptBuilderBase : ISyncScriptBuilder
     /// <inheritdoc/>
     public abstract ManualRunNotes ManualRunNotes { get; }
 
+    /// <inheritdoc/>
+    public abstract ManualRunNotes? RestoreRunNotes { get; }
+
     /// <summary>CREATE TABLE 文（主キー制約を含む）を書き出す</summary>
     protected abstract void AppendCreateTable(StringBuilder sb, CreateTableStep step);
 

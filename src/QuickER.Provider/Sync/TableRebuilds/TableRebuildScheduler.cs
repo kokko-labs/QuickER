@@ -47,9 +47,10 @@ internal static class TableRebuildScheduler
         var synthesis = TableRebuildSynthesis.Synthesize(postSync, live, context, capabilities);
 
         // 再構築へ畳まなかった項目（項目の順のまま）を文にする
-        var (remaining, unrepresentable) = SelectedSteps.From([
-            .. postSync.Items.Where(i => !synthesis.Folded.Contains(i)),
-        ]);
+        var (remaining, unrepresentable) = SelectedSteps.From(
+            [.. postSync.Items.Where(i => !synthesis.Folded.Contains(i))],
+            live
+        );
 
         if (remaining is null)
         {

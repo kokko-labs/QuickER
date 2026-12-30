@@ -29,8 +29,8 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>計画が作る制約どうしの名前の重なりの行の札</summary>
     private static RowTag DiagramConstraintNameTag => RowTag.Ledger("e16-diagram-names");
 
-    /// <summary>主キーの列の変更が主キーを既定名で付け直す形の行の札（SQL Server だけに流す）</summary>
-    private static RowTag ReaddedKeyNameTag =>
+    /// <summary>主キーの変更と外部キーの作り直しの、どちらも先回りに残らない組の行の札（SQL Server だけに流す）</summary>
+    private static RowTag RevivedForeignKeyTag =>
         AllDialects
             .Where(d => d != DialectNames.SqlServer)
             .Aggregate(
@@ -38,7 +38,7 @@ internal static partial class SyncPlanExpectationRows
                 (tag, dialect) =>
                     tag.Except(
                         dialect,
-                        "主キーの列の型の変更が主キーを外して既定名で付け直すのは、宣言 AlterColumnRequiresKeyConstraintRebuild が真の SQL Server だけ。ほかの方言では列の変更が制約の名前を作らず、外部キーと重ならない"
+                        "NOT NULL になる列への SET NULL の外部キーを DB が断り（SetNullRequiresNullableChildColumn＝SQL Server・MySQL）、主キーと外部キーの名前も重なる（ConstraintNameScope＝SQL Server・Oracle）のは SQL Server だけ"
                     )
             );
 
@@ -264,15 +264,15 @@ internal static partial class SyncPlanExpectationRows
                         "AddTable dn_a",
                         "dn_a): dn_n (dn_a*)"
                     ),
-                    // ---- 主キーを既定名で付け直させる列の変更（SQL Server だけが付け直す。最後の形は DDL が図を断るので実 DB へ流せない） ----
+                    // ---- 主キーを付け直させる列の変更（SQL Server だけが、今の名前で付け直す。最後の形は DDL が図を断るので実 DB へ流せない） ----
                     DiagramNameRows(
                         "re-added-primary-key-and-new-table",
-                        "主キーの別名を持つ dn_a の主キーの列の型を変え（SQL Server は PK_dn_a で付け直す）、表 dn a を足す",
+                        "主キーの別名を持つ dn_a の主キーの列の型を変え（SQL Server は dn_old のまま付け直す）、既定の主キー名が PK_dn_a の表 dn a を足す",
                         s => s.AliasedKey("dn_a", "dn_old"),
                         s => s.WideKey("dn_a").Table("dn a"),
-                        [DialectNames.SqlServer],
-                        "AlterColumn dn_a.id*",
-                        "dn_a): PK_dn_a (dn a)"
+                        [],
+                        "",
+                        ""
                     ),
                     DiagramNameRows(
                         "re-added-primary-key-of-two-columns",
@@ -285,12 +285,12 @@ internal static partial class SyncPlanExpectationRows
                     ),
                     DiagramNameRows(
                         "re-added-primary-keys",
-                        "主キーの別名を持つ dn a と dn_a の主キーの列の型を変える（SQL Server はどちらも PK_dn_a で付け直す）",
+                        "主キーの別名を持つ dn a と dn_a の主キーの列の型を変える（既定の主キー名は同じ。SQL Server はどちらも別名のまま付け直す）",
                         s => s.AliasedKey("dn a", "dn_old_1").AliasedKey("dn_a", "dn_old_2"),
                         s => s.WideKey("dn a").WideKey("dn_a"),
-                        [DialectNames.SqlServer],
-                        "AlterColumn dn_a.id*",
-                        "dn_a): PK_dn_a (dn a)",
+                        [],
+                        "",
+                        "",
                         planOnly: true
                     ),
                     // ---- 名前を保った作り直し（外すと DB の古い制約が残るので、作り直しを残す） ----
@@ -426,18 +426,18 @@ internal static partial class SyncPlanExpectationRows
                         ),
                         RevivedForeignKeyRow(
                             "rebuilt-foreign-key-revived-by-withdrawn-key-column",
-                            "id の変更を重なりで外し、作り直せる外部キーを残す",
+                            "主キーの変更を重なりで外し、作り直せる外部キーを残す",
                             _ => { },
                             _ => { },
-                            ["AlterColumn dn_a.id*"],
+                            ["AlterPrimaryKey dn_a*"],
                             ["ConstraintNameCollision(dn_a): PK_dn_a (dn_a)"]
                         ),
                         RevivedForeignKeyRow(
                             "rebuilt-foreign-key-revived-by-two-withdrawn-partners",
-                            "一意制約 PK_dn_a を持つ表 dn_b も足す。外部キーと重なる 2 つ（表の追加と id の変更）を外し、外部キーを残す",
+                            "一意制約 PK_dn_a を持つ表 dn_b も足す。外部キーと重なる 2 つ（表の追加と主キーの変更）を外し、外部キーを残す",
                             _ => { },
                             s => s.Table("dn_b").Unique("dn_b", "PK_dn_a", "v"),
-                            ["AddTable dn_b", "AlterColumn dn_a.id*"],
+                            ["AddTable dn_b", "AlterPrimaryKey dn_a*"],
                             [
                                 "ConstraintNameCollision(dn_b): PK_dn_a (dn_a)",
                                 "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)",
@@ -453,7 +453,7 @@ internal static partial class SyncPlanExpectationRows
                                     .Table("dn_c")
                                     .Unique("dn_c", "PK_dn_a", "v")
                                     .Table("dn_d"),
-                            ["AddTable dn_b", "AddTable dn_c", "AlterColumn dn_a.id*"],
+                            ["AddTable dn_b", "AddTable dn_c", "AlterPrimaryKey dn_a*"],
                             [
                                 "ConstraintNameCollision(dn_b): PK_dn_a (dn_a)",
                                 "ConstraintNameCollision(dn_c): PK_dn_a (dn_a)",
@@ -465,7 +465,7 @@ internal static partial class SyncPlanExpectationRows
                             "dn_c の NOT NULL の列にも SET NULL の外部キー PK_dn_a を足す。dn_c の外部キーは重なりでは外さず、作れない本当の理由で名指しする",
                             s => s.Table("dn_c"),
                             s => s.Table("dn_c").SetNullFk("dn_c", "PK_dn_a", "v"),
-                            ["AlterColumn dn_a.id*", "AddForeignKey dn_c*"],
+                            ["AlterPrimaryKey dn_a*", "AddForeignKey dn_c*"],
                             [
                                 "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)",
                                 "SetNullOnNotNullColumn(dn_c): PK_dn_a (v)",
@@ -473,36 +473,41 @@ internal static partial class SyncPlanExpectationRows
                         ),
                         Row(
                                 "realdb-diagram-constraint-name-rebuilt-foreign-key-revived",
-                                "[Integration] SQL Server 同期: 主キーを PK_dn_a で付け直させる id の型の変更を外し、PK_dn_a の名前を保つ外部キーを付け替えて成功する（図の DDL は同じ制約名を断るので、元の DB は SQL で作る）",
+                                "[Integration] SQL Server 同期: 主キーの無い dn_a へ PK_dn_a の主キーを付ける変更を外し、PK_dn_a の名前を保つ外部キーを SET NULL へ作り直して成功する",
                                 DialectNames.SqlServer
                             )
                             .TargetWith(w =>
                                 new DiagramNameSchema(w.Target, w.Capability)
-                                    .WideKey("dn_a")
-                                    .Fk("dn_a", "PK_dn_a", "w")
+                                    .Table("dn_p")
+                                    .KeyOnV("dn_a")
+                                    .SetNullFk("dn_a", "PK_dn_a", "v", "dn_p")
                             )
-                            .Select(X.SelectSelectable)
+                            .Select(SelectWithoutColumnChanges)
                             .OnRealDatabase(r =>
                                 r.LiveSql(
-                                        "CREATE TABLE [dn_a] ([id] int NOT NULL CONSTRAINT [PK_old] PRIMARY KEY, [v] int NOT NULL, [w] int NOT NULL, "
-                                            + "CONSTRAINT [PK_dn_a] FOREIGN KEY ([v]) REFERENCES [dn_a] ([id]));"
+                                        "CREATE TABLE [dn_p] ([id] int NOT NULL CONSTRAINT [PK_dn_p] PRIMARY KEY, [v] int NOT NULL, [w] int NOT NULL);"
+                                            + " CREATE TABLE [dn_a] ([id] int NOT NULL, [v] int NULL, [w] int NOT NULL, "
+                                            + "CONSTRAINT [PK_dn_a] FOREIGN KEY ([v]) REFERENCES [dn_p] ([id]));"
                                     )
-                                    .Setup("INSERT INTO [dn_a] ([id], [v], [w]) VALUES (1, 1, 1);")
+                                    .Setup(
+                                        "INSERT INTO [dn_p] ([id], [v], [w]) VALUES (1, 1, 1); INSERT INTO [dn_a] ([id], [v], [w]) VALUES (1, 1, 1);"
+                                    )
                                     .Expect(e =>
                                     {
-                                        e.Excluded.Exact("AlterColumn dn_a.id*");
+                                        e.Excluded.Exact("AlterPrimaryKey dn_a*");
                                         e.Warnings.Exact(
                                             "ConstraintNameCollision(dn_a): PK_dn_a (dn_a)"
                                         );
                                         e.Outcome.Exact("committed");
-                                        e.After.Single(
-                                            "col dn_a.id int *",
-                                            "fk dn_a PK_dn_a (w) -> dn_a(id) *"
+                                        e.After.Single("fk dn_a PK_dn_a (v) -> dn_p(id) *SetNull*");
+                                        e.After.Absent("pk dn_a *");
+                                        e.AfterDiff.Unordered(
+                                            "AlterColumn dn_a.v*",
+                                            "AlterPrimaryKey dn_a*"
                                         );
-                                        e.AfterDiff.Exact("AlterColumn dn_a.id*");
                                     })
                             )
-                            .Tagged(ReaddedKeyNameTag),
+                            .Tagged(RevivedForeignKeyTag),
                     ],
                 ]
         ).SelectMany(rows => rows);
@@ -674,9 +679,9 @@ internal static partial class SyncPlanExpectationRows
             .Tagged(DiagramConstraintNameTag);
 
     /// <summary>
-    /// どちらも先回りに残らない組の行（SQL Server）：主キーの名前が既定名でない dn_a の id を 8 バイトの整数にし（主キーを PK_dn_a で付け直す）、
-    /// 名前が PK_dn_a の外部キーを v から w へ付け替える。id の変更を当てると外部キーの型が食い違い、外部キーが外れると DB に残る名前が id の変更を
-    /// 外す。どの行でも外部キーは計画に残る
+    /// どちらも先回りに残らない組の行（SQL Server）：主キーの無い dn_a の NULL 許容の列 v へ主キー（既定名 PK_dn_a）を付け、v から dn_p への
+    /// 外部キー PK_dn_a を SET NULL へ作り直す。主キーを付けると v が NOT NULL になって外部キーを作れず、外部キーが外れると DB に残る名前が主キーの
+    /// 変更を外す。どの行でも外部キーは計画に残る。v を NOT NULL にする列の変更は選ばない（選ぶと、主キーの変更が無くても外部キーを作れない）
     /// </summary>
     /// <param name="shape">行の Id の後ろ</param>
     /// <param name="description">行の説明の後ろ</param>
@@ -694,24 +699,26 @@ internal static partial class SyncPlanExpectationRows
     ) =>
         Row(
                 $"plan-diagram-constraint-name-{shape}",
-                $"計画が作る制約どうしの名前: 主キーを PK_dn_a で付け直させる id の型の変更と、PK_dn_a の名前を保つ外部キーの作り直し。{description}",
+                $"計画が作る制約どうしの名前: 主キーの無い表へ PK_dn_a の主キーを付ける変更と、PK_dn_a の名前を保つ外部キーの SET NULL への作り直し。{description}",
                 [DialectNames.SqlServer]
             )
             .LiveWith(w =>
                 live(
                     new DiagramNameSchema(w.Live, w.Capability)
-                        .AliasedKey("dn_a", "PK_old")
-                        .Fk("dn_a", "PK_dn_a", "v")
+                        .Table("dn_p")
+                        .NullableV("dn_a")
+                        .Fk("dn_a", "PK_dn_a", "v", "dn_p")
                 )
             )
             .TargetWith(w =>
                 target(
                     new DiagramNameSchema(w.Target, w.Capability)
-                        .WideKey("dn_a")
-                        .Fk("dn_a", "PK_dn_a", "w")
+                        .Table("dn_p")
+                        .KeyOnV("dn_a")
+                        .SetNullFk("dn_a", "PK_dn_a", "v", "dn_p")
                 )
             )
-            .Select(X.SelectSelectable)
+            .Select(SelectWithoutColumnChanges)
             .Expect(e =>
                 e.For(
                     DialectNames.SqlServer,
@@ -721,7 +728,16 @@ internal static partial class SyncPlanExpectationRows
                             .Items.Single("AddForeignKey > * fk=PK_dn_a *")
                 )
             )
-            .Tagged(ReaddedKeyNameTag);
+            .Tagged(RevivedForeignKeyTag);
+
+    /// <summary>列の変更のほかの、選べる項目を全部選ぶ</summary>
+    private static void SelectWithoutColumnChanges(IReadOnlyList<SchemaDiffItem> items)
+    {
+        foreach (var item in items)
+        {
+            item.IsSelected = item.IsSelectable && item.Kind != SchemaDiffKind.AlterColumn;
+        }
+    }
 
     /// <summary>計画が作る制約どうしの行の図の組み立て（どの表も整数の列 id・v・w を持ち、主キーは id）</summary>
     private sealed class DiagramNameSchema(ExpectationSchema schema, string dialect)
@@ -747,6 +763,25 @@ internal static partial class SyncPlanExpectationRows
                 S.NotNull("v", _type),
                 S.NotNull("w", _type)
             );
+            return this;
+        }
+
+        /// <summary>主キーが無く、v が NULL 許容の表</summary>
+        public DiagramNameSchema NullableV(string table)
+        {
+            schema.Table(
+                table,
+                S.NotNull("id", _type),
+                S.Nullable("v", _type),
+                S.NotNull("w", _type)
+            );
+            return this;
+        }
+
+        /// <summary>主キー v の表</summary>
+        public DiagramNameSchema KeyOnV(string table)
+        {
+            schema.Table(table, S.NotNull("id", _type), S.Pk("v", _type), S.NotNull("w", _type));
             return this;
         }
 
@@ -791,11 +826,16 @@ internal static partial class SyncPlanExpectationRows
             return this;
         }
 
-        /// <summary>自分の表の主キー id への、ON DELETE SET NULL の外部キー</summary>
-        public DiagramNameSchema SetNullFk(string child, string name, string column)
+        /// <summary>ON DELETE SET NULL の外部キー（参照先の主キー id。省けば自分の表）</summary>
+        public DiagramNameSchema SetNullFk(
+            string child,
+            string name,
+            string column,
+            string? parent = null
+        )
         {
             schema.Fk(
-                child,
+                parent ?? child,
                 child,
                 name,
                 QuickER.Model.ForeignKeyReferentialAction.SetNull,

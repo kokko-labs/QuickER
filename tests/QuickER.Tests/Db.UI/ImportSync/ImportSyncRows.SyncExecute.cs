@@ -64,7 +64,7 @@ internal static partial class ImportSyncRows
                     h.Dialogs.WarningConfirmMessages.Should().ContainSingle();
                     h.Dialogs.ConfirmMessages.Should().BeEmpty();
                     h.Dialogs.ErrorMessages.Should()
-                        .Equal(DbStrings.SchemaSync_ExecuteFailedMessage + "\n" + "boom");
+                        .Equal(string.Format(DbStrings.SchemaSync_StoppedNothingMissing, "boom"));
                     h.Dialogs.InformationMessages.Should().BeEmpty();
                     h.Dialogs.InformationDetailsMessages.Should().BeEmpty();
                     provider.Executor.Calls.Should().Be(1);

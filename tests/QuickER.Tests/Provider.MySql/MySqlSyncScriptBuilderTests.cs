@@ -649,7 +649,11 @@ public class MySqlSyncScriptBuilderTests
         );
         SyncStep[] steps = keyTable is null
             ? [alter]
-            : [alter, new AddPrimaryKeyStep(new MergedOrigin([]), keyTable, ["id", keyColumn!])];
+            :
+            [
+                alter,
+                new AddPrimaryKeyStep(new MergedOrigin([]), keyTable, null, ["id", keyColumn!]),
+            ];
 
         new MySqlSyncScriptBuilder()
             .Build(HandBuiltSyncPlans.FromSteps(steps))

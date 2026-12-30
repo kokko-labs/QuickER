@@ -124,7 +124,7 @@ internal static partial class SyncPlanExpectationRows
             ),
             HeldNameRow(
                 "new-table-like-moved-aliased-pk",
-                "この同期が列を替える hn_a の主キーの別名 PK_hn_new と、足す表 hn_new の既定の主キー名が同じ（付け直した主キーは既定名 PK_hn_a になる）",
+                "この同期が列を替える hn_a の主キーの別名 PK_hn_new と、足す表 hn_new の既定の主キー名が同じ（付け直した主キーも PK_hn_new なので、反映の後も空かない）",
                 (s, type) =>
                 {
                     HeldNameTable(s, type, "hn_a");
@@ -137,9 +137,8 @@ internal static partial class SyncPlanExpectationRows
                 },
                 KeyNameSchemaScopedDialects,
                 "AddTable hn_new*",
-                "ConstraintNameFreedByThisSync(hn_new): PK_hn_new (hn_a)",
-                selectAll: true,
-                again: true
+                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)",
+                selectAll: true
             ),
             HeldNameRow(
                 "new-table-like-moved-default-pk",
@@ -212,7 +211,7 @@ internal static partial class SyncPlanExpectationRows
             ),
             HeldNameRow(
                 "moved-pk-like-unchanged-pk-of-other-table",
-                "変えない表 hn_a の主キーの別名 PK_hn_k と、主キーの列を替える表 hn_k の既定の主キー名が同じ（hn_k の今の主キーの名前は別）",
+                "変えない表 hn_a の主キーの別名 PK_hn_k と、主キーの列を替える表 hn_k の既定の主キー名が同じ（hn_k の主キーは今の名前 PK_hn_other のまま付け直すので重ならない）",
                 (s, type) =>
                 {
                     HeldNameTable(s, type, "hn_a");
@@ -225,9 +224,7 @@ internal static partial class SyncPlanExpectationRows
                     HeldNameTable(s, type, "hn_a");
                     HeldNameMovedKeyTable(s, type, "hn_k");
                 },
-                KeyNameSchemaScopedDialects,
-                "AlterPrimaryKey hn_k*",
-                "ConstraintNameHeldInDatabase(hn_k): PK_hn_k (hn_a)",
+                [],
                 selectAll: true
             ),
             HeldNameRow(
@@ -498,7 +495,7 @@ internal static partial class SyncPlanExpectationRows
             ),
             HeldNameRow(
                 "new-table-like-disabled-pk-of-table-gaining-pk",
-                "hn_a の無効化された主キー PK_hn_new を、hn_a へ主キーを付ける変更が外す（表の追加のほうが先に流れるので、反映の後に空く）",
+                "hn_a の無効化された主キー PK_hn_new を、hn_a へ主キーを付ける変更が外す（付ける主キーも PK_hn_new なので、反映の後も空かない）",
                 (s, type) =>
                 {
                     HeldNameKeylessTable(s, type, "hn_a");
@@ -518,9 +515,8 @@ internal static partial class SyncPlanExpectationRows
                 },
                 [DialectNames.Oracle],
                 "AddTable hn_new*",
-                "ConstraintNameFreedByThisSync(hn_new): PK_hn_new (hn_a)",
+                "ConstraintNameHeldInDatabase(hn_new): PK_hn_new (hn_a)",
                 selectAll: true,
-                again: true,
                 dialects: [DialectNames.Oracle],
                 notApplicable: OnlyOracleDisablesKeys,
                 setup: r =>
@@ -757,7 +753,7 @@ internal static partial class SyncPlanExpectationRows
                 notApplicable: OnlyOracleHasUnknownSchema,
                 planOnly: true
             ),
-            // ---- 主キーの列の変更が付け直す既定の主キー名（SQL Server だけが主キーを外して付け直す） ----
+            // ---- 主キーの列の変更（SQL Server だけが主キーを外して、今の名前で付け直す。既定の主キー名は使わない） ----
             HeldNameRow(
                 "re-added-pk-like-remaining-unique",
                 "主キーの列 id の型を変える表 hn_a（主キーは別名 PK_hn_old）の既定の主キー名と、変えない表 hn_b の一意制約 PK_hn_a が同じ",
@@ -774,12 +770,8 @@ internal static partial class SyncPlanExpectationRows
                     HeldNameTable(s, type, "hn_b");
                     s.Unique("hn_b", "PK_hn_a", "v");
                 },
-                [DialectNames.SqlServer],
-                "AlterColumn hn_a*",
-                "ConstraintNameHeldInDatabase(hn_a): PK_hn_a (hn_b)",
-                selectAll: true,
-                // DDL は主キーを既定名で作ってから別名へ変えるので、この DB を DDL から作れない（実 DB の拒否は次の行が確かめる）
-                planOnly: true
+                [],
+                selectAll: true
             ),
             HeldNameRow(
                 "re-added-pk-like-unchanged-pk-of-other-table",
@@ -796,9 +788,7 @@ internal static partial class SyncPlanExpectationRows
                     s.Table("hn_a", S.Pk("id", HeldNameWideType(type)), S.NotNull("v", type));
                     HeldNameTable(s, type, "hn_b");
                 },
-                [DialectNames.SqlServer],
-                "AlterColumn hn_a*",
-                "ConstraintNameHeldInDatabase(hn_a): PK_hn_a (hn_b)",
+                [],
                 selectAll: true
             ),
             HeldNameRow(
@@ -819,9 +809,9 @@ internal static partial class SyncPlanExpectationRows
                 [],
                 selectAll: true
             ),
-            // ---- 主キーの実際の名前は、名指しのほかに使わない ----
+            // ---- 主キーの実際の名前は、名指しと、付け直す主キーの名前のほかに使わない ----
             AliasedPrimaryKeyIsNotADifferenceRow(),
-            AliasedPrimaryKeyIsReplacedWithTheDefaultNameRow(),
+            AliasedPrimaryKeyKeepsItsNameRow(),
         ];
 
     /// <summary>無効化された主キー・一意制約の行を流さない方言の理由</summary>
@@ -905,12 +895,12 @@ internal static partial class SyncPlanExpectationRows
             .Tagged(HeldConstraintNameTag);
 
     /// <summary>
-    /// 主キーの列を替える同期スクリプトは、DB の主キーの別名を書かず（名前はカタログから引いて外す）、付け直した主キーは既定名になる
+    /// 主キーの列を替える同期スクリプトは、主キーを DB の別名のまま付ける。別名は差分・計画の項目・警告には出ない
     /// </summary>
-    private static ScenarioRow<SyncPlanExpectationInput> AliasedPrimaryKeyIsReplacedWithTheDefaultNameRow() =>
+    private static ScenarioRow<SyncPlanExpectationInput> AliasedPrimaryKeyKeepsItsNameRow() =>
         Row(
-                "plan-held-constraint-name-aliased-pk-is-not-in-the-script",
-                "DB にある制約の名前: 主キーの列を替える同期スクリプトに、DB の主キーの別名が出ない",
+                "plan-held-constraint-name-aliased-pk-keeps-its-name",
+                "DB にある制約の名前: 主キーの列を替える同期スクリプトは、主キーを DB の別名のまま付ける（主キーが名前を持たない方言のスクリプトには出ない）",
                 AllDialects
             )
             .LiveWith(w =>
@@ -927,8 +917,26 @@ internal static partial class SyncPlanExpectationRows
             )
             .OnRealDatabase(r =>
                 r.Expect(e =>
-                    e.Outcome.Exact("committed").Script.Absent("*PK_hn_alias*").AfterDiff.Empty()
-                )
+                {
+                    e.Outcome.Exact("committed").AfterDiff.Empty();
+
+                    foreach (var dialect in AllDialects)
+                    {
+                        e.For(
+                            dialect,
+                            x =>
+                            {
+                                if (KeyNameSchemaScopedDialects.Contains(dialect))
+                                {
+                                    x.Script.Contains("*PK_hn_alias*");
+                                    return;
+                                }
+
+                                x.Script.Absent("*PK_hn_alias*");
+                            }
+                        );
+                    }
+                })
             )
             .Tagged(HeldConstraintNameTag);
 

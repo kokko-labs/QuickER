@@ -321,7 +321,8 @@ internal static class FuzzShape
     public const string PrimaryKeyReplacementSplit = "primary-key-replacement-split";
 
     /// <summary>
-    /// <see cref="PrimaryKeyReplacementSplit"/> の計画に、外した主キーの変更が使うはずだった既定の主キー名の一意制約の追加が残る（計画で決める。網でだけ）
+    /// <see cref="PrimaryKeyReplacementSplit"/> の計画に、外した主キーの変更の表の既定の主キー名を付ける一意制約の追加が残る（計画で決める。網でだけ。
+    /// DB の主キーは別の名前を保つので、既定の主キー名は空いている）
     /// </summary>
     public const string WithdrawnKeyNameReused = "withdrawn-key-name-reused";
 

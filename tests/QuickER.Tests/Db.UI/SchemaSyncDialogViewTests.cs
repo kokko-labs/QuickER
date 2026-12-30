@@ -1,11 +1,17 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using AwesomeAssertions;
 using QuickER.Db.UI;
 using QuickER.Db.UI.Resources;
+using QuickER.Model;
 using QuickER.Provider;
+using QuickER.Provider.MySql;
 using QuickER.Provider.SqlServer;
+using QuickER.Tests.Db.UI.ImportSync;
+using QuickER.Tests.TestDoubles;
 using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.Db.UI;
@@ -55,6 +61,23 @@ public class SchemaSyncDialogViewTests
             viewModel.IsBusy = true;
             save.IsEnabled.Should().BeFalse();
             viewModel.IsBusy = false;
+
+            // 同じ文字の「戻す SQL を保存」が 2 つ並ぶので、何を戻す SQL かを説明で分ける
+            LogicalDescendants<Button>(dialog)
+                .Where(button => Equals(button.Content, Strings.SchemaSync_SaveRestoreSql))
+                .Select(button => (button.Command, button.ToolTip))
+                .Should()
+                .BeEquivalentTo<(System.Windows.Input.ICommand, object)>([
+                    (
+                        viewModel.Restore.SaveMissingCommand,
+                        Strings.SchemaSync_SaveMissingSqlToolTip
+                    ),
+                    (
+                        viewModel.Restore.SavePlannedCommand,
+                        Strings.SchemaSync_SaveRestoreSqlToolTip
+                    ),
+                ]);
+
             var changes = LogicalDescendants<ListBox>(dialog).Single();
             changes.IsEnabled.Should().BeTrue();
             viewModel.IsBusy = true;
@@ -167,4 +190,114 @@ public class SchemaSyncDialogViewTests
             }
         });
     }
+
+    /// <summary>
+    /// 閉じるボタンと × のどちらで閉じても、止まった同期の後の確認は 1 度だけ聞き、断れば閉じない
+    /// </summary>
+    /// <remarks>
+    /// 閉じるボタンは Esc の口（IsCancel）でもあるので、ボタンのコマンドと、窓を閉じるときの確認で 2 度聞きうる。
+    /// </remarks>
+    [Theory(DisplayName = "SchemaSyncDialog は止まった同期の後、閉じる前に 1 度だけ聞く")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Close_AfterStoppedSync_AsksOnce(bool byButton)
+    {
+        WpfApplicationTestSupport.RunSta(() =>
+        {
+            var provider = ImportSyncHarness.SyncProvider(
+                new MySqlProvider(),
+                new SchemaImportResult
+                {
+                    PrimaryKeyNames = [],
+                    AutoIncrementColumns = [],
+                    DatabaseObjects = [],
+                    Entities = [TableOf("customers", "int")],
+                }
+            );
+            var dialogs = new StubDialogService { ConfirmResult = true };
+            var viewModel = new SchemaSyncDialogViewModel(
+                provider,
+                new DbConnectionSettings { Database = "shop" },
+                tableSchema: null,
+                [TableOf("customers", "bigint")],
+                [],
+                _ => { },
+                dialogs
+            );
+            var dialog = WpfApplicationTestSupport.LoadXamlComponent(() =>
+                new SchemaSyncDialog(viewModel)
+            );
+            dialog.ShowActivated = false;
+            var (before, declined, stillOpen) = (0, 0, false);
+
+            async Task StopAndCloseAsync()
+            {
+                try
+                {
+                    await viewModel.RefreshCommand.ExecuteAsync(null);
+                    viewModel.SelectAllCommand.Execute(null);
+                    provider.Executor.OnCalled = () => provider.Importer.Fail("network down");
+                    provider.Executor.Fail("boom");
+                    await viewModel.ExecuteCommand.ExecuteAsync(null);
+                    before = dialogs.WarningConfirmMessages.Count;
+                    dialogs.ConfirmResult = false;
+                    await CloseAsync();
+                    declined = dialogs.WarningConfirmMessages.Count - before;
+                    stillOpen = dialog.IsVisible;
+                    dialogs.ConfirmResult = true;
+                    await CloseAsync();
+                }
+                finally
+                {
+                    dialogs.ConfirmResult = true;
+
+                    if (dialog.IsVisible)
+                    {
+                        dialog.Close();
+                    }
+                }
+            }
+
+            async Task CloseAsync()
+            {
+                if (byButton)
+                {
+                    var close = LogicalDescendants<Button>(dialog)
+                        .Single(button => button.IsCancel);
+                    ((IInvokeProvider)new ButtonAutomationPeer(close)).Invoke();
+                }
+                else
+                {
+                    dialog.Close();
+                }
+
+                // ボタンの押下は後から届くので、済むのを待つ
+                await dialog.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+            }
+
+            var steps = Task.CompletedTask;
+            dialog.ContentRendered += (_, _) => steps = StopAndCloseAsync();
+            dialog.ShowDialog();
+
+            // 窓が閉じた後の続きは届かない（この糸はもう知らせを回さない）ので待たず、途中で投げた例外だけを見る
+            steps.Exception.Should().BeNull();
+            var accepted = dialogs.WarningConfirmMessages.Count - before - declined;
+            (declined, stillOpen, accepted).Should().Be((1, true, 1));
+        });
+    }
+
+    private static Entity TableOf(string name, string type) =>
+        new()
+        {
+            TableName = name,
+            Columns =
+            [
+                new Column
+                {
+                    Name = "id",
+                    DataType = type,
+                    IsPrimaryKey = true,
+                },
+            ],
+        };
 }

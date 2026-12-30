@@ -303,6 +303,42 @@ internal static partial class ImportSyncRows
                 }
             ),
             Row(
+                "sync-dialog-preview-refuses-unwritable-primary-key-name",
+                "DB の主キーの名前を SQL に書けないとき、付け直す変更を、表と名前を名指しして断り、外せばほかの変更を流せる",
+                [(SyncDiff, Select)],
+                async h =>
+                {
+                    var live = new SchemaImportResult
+                    {
+                        PrimaryKeyNames =
+                        [
+                            new("pk\ncustomers", "customers", ConstraintNameKind.PrimaryKey),
+                        ],
+                        AutoIncrementColumns = [],
+                        DatabaseObjects = [],
+                        Entities = [TableOf("customers", Col("id", "int", pk: true))],
+                    };
+                    var vm = h.CreateSync(
+                        ImportSyncHarness.SyncProvider(new SqlServerProvider(), live),
+                        new DbConnectionSettings { Database = "shop" },
+                        [TableOf("customers", Col("id", "bigint", pk: true), Col("memo", "int"))]
+                    );
+                    await h.RefreshAsync(vm);
+
+                    h.SelectAll(vm);
+
+                    vm.ScriptPreview.Should().BeEmpty();
+                    vm.StatusMessage.Should()
+                        .Contain("PRIMARY KEY 'customers'.'pk customers'")
+                        .And.Contain("If the name is in the database");
+
+                    vm.DiffItems.Single(i => i.Kind == SchemaDiffKind.AlterColumn).IsSelected =
+                        false;
+
+                    vm.ScriptPreview.Should().Contain("[memo]").And.NotContain("PRIMARY KEY");
+                }
+            ),
+            Row(
                 "sync-dialog-select-all-and-deselect-all-build-script-once",
                 "全選択・全解除はスクリプトを 1 回だけ組み直す（項目ごとに組み直さない）",
                 [(SyncDiff, Select)],

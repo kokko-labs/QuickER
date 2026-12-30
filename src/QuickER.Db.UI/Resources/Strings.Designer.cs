@@ -923,12 +923,6 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteFailedStatus {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteFailedStatus", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteFailedMessage {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteFailedMessage", resourceCulture);
@@ -944,6 +938,132 @@ namespace QuickER.Db.UI.Resources {
         public static string SchemaSync_ExecuteError {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteError", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_CheckingMissing {
+            get {
+                return ResourceManager.GetString("SchemaSync_CheckingMissing", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StoppedMissing {
+            get {
+                return ResourceManager.GetString("SchemaSync_StoppedMissing", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StoppedNothingMissing {
+            get {
+                return ResourceManager.GetString("SchemaSync_StoppedNothingMissing", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_StoppedUnreadable {
+            get {
+                return ResourceManager.GetString("SchemaSync_StoppedUnreadable", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_MissingHeading {
+            get {
+                return ResourceManager.GetString("SchemaSync_MissingHeading", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_MissingChangedTo {
+            get {
+                return ResourceManager.GetString("SchemaSync_MissingChangedTo", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_AutoIncrementNotRestored {
+            get {
+                return ResourceManager.GetString("SchemaSync_AutoIncrementNotRestored", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_Restore {
+            get {
+                return ResourceManager.GetString("SchemaSync_Restore", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_Restoring {
+            get {
+                return ResourceManager.GetString("SchemaSync_Restoring", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_RestoreSucceeded {
+            get {
+                return ResourceManager.GetString("SchemaSync_RestoreSucceeded", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_RestoreIncomplete {
+            get {
+                return ResourceManager.GetString("SchemaSync_RestoreIncomplete", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_RestoreNotNeeded {
+            get {
+                return ResourceManager.GetString("SchemaSync_RestoreNotNeeded", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_RestoreNotRun {
+            get {
+                return ResourceManager.GetString("SchemaSync_RestoreNotRun", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DismissMissing {
+            get {
+                return ResourceManager.GetString("SchemaSync_DismissMissing", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_MissingDismissed {
+            get {
+                return ResourceManager.GetString("SchemaSync_MissingDismissed", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ExecuteConfirmMissing {
+            get {
+                return ResourceManager.GetString("SchemaSync_ExecuteConfirmMissing", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_CloseConfirmMissing {
+            get {
+                return ResourceManager.GetString("SchemaSync_CloseConfirmMissing", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_CloseConfirmUnchecked {
+            get {
+                return ResourceManager.GetString("SchemaSync_CloseConfirmUnchecked", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveRestoreSql {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveRestoreSql", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveRestoreSqlToolTip {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveRestoreSqlToolTip", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_SaveMissingSqlToolTip {
+            get {
+                return ResourceManager.GetString("SchemaSync_SaveMissingSqlToolTip", resourceCulture);
             }
         }
 

@@ -11,7 +11,8 @@ namespace QuickER.Provider.Sync.Scheduling;
 /// <remarks>
 /// <para>
 /// 1 項目 1 文。主キーの変更だけは解除の文と付与の文の 2 つになり、新しい主キーの列を持つときは 2 つが同じ対を持つ（主キーを
-/// 外すだけの変更は解除の文だけ）。作り直しを展開した項目の対は、展開が項目に付けた対をそのまま持つ。
+/// 外すだけの変更は解除の文だけ）。付与の文は、DB の主キーの今の名前を持つ（主キーの無かった表へ足すなら持たない）。
+/// 作り直しを展開した項目の対は、展開が項目に付けた対をそのまま持つ。
 /// </para>
 /// <para>
 /// 由来は項目の印から決める：印の無い項目は選んだ項目、暗黙の理由を持つ項目は暗黙の文、元の項目を持つ項目（作り直しの展開）は
@@ -26,16 +27,20 @@ internal static class SelectedSteps
 {
     /// <summary>項目の並びを文へ写す</summary>
     /// <param name="items">選んだ項目の最終形</param>
+    /// <param name="live">DB の今の図（主キーの今の名前を読む。無ければ <c>null</c>）</param>
     /// <returns>文の並び（表せない項目があれば null と理由）</returns>
     public static (List<ScheduledStep>? Steps, string? Unrepresentable) From(
-        IReadOnlyList<SchemaDiffItem> items
-    ) => From(items, PostSyncSchema.DroppedObjects.From(items));
+        IReadOnlyList<SchemaDiffItem> items,
+        LiveSchema? live
+    ) => From(items, live, PostSyncSchema.DroppedObjects.From(items));
 
-    /// <summary><see cref="From(IReadOnlyList{SchemaDiffItem})"/> の本体</summary>
+    /// <summary><see cref="From(IReadOnlyList{SchemaDiffItem}, LiveSchema?)"/> の本体</summary>
     /// <param name="items">文へ写す項目</param>
+    /// <param name="live">DB の今の図（無ければ <c>null</c>）</param>
     /// <param name="droppedObjects">選んだ項目の最終形の全部が削除する表・列</param>
     private static (List<ScheduledStep>? Steps, string? Unrepresentable) From(
         IReadOnlyList<SchemaDiffItem> items,
+        LiveSchema? live,
         PostSyncSchema.DroppedObjects droppedObjects
     )
     {
@@ -103,6 +108,7 @@ internal static class SelectedSteps
                                 new AddPrimaryKeyStep(
                                     origin,
                                     table,
+                                    live?.PrimaryKeyName(table),
                                     [
                                         .. item.Entity!.GetPrimaryKeyColumnsInOrder()
                                             .Select(c => c.Name),
@@ -225,7 +231,7 @@ internal static class SelectedSteps
     /// <returns>一意制約を外す文（項目の順）</returns>
     /// <remarks>
     /// 一意制約の削除の項目は、文に要るメンバーの欠けで表せなくなることが無いので、いつも全部を写せる。由来の決め方は
-    /// <see cref="From(IReadOnlyList{SchemaDiffItem})"/> と同じ。
+    /// <see cref="From(IReadOnlyList{SchemaDiffItem}, LiveSchema?)"/> と同じ。
     /// </remarks>
     public static List<DropUniqueConstraintStep> UniqueConstraintDrops(
         IReadOnlyList<SchemaDiffItem> items
@@ -233,6 +239,7 @@ internal static class SelectedSteps
     {
         var (steps, _) = From(
             [.. items.Where(i => i.Kind == SchemaDiffKind.DropUniqueConstraint)],
+            null,
             PostSyncSchema.DroppedObjects.From(items)
         );
 

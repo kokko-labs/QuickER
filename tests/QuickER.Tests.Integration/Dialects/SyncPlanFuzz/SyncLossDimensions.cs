@@ -62,6 +62,7 @@ internal static class SyncLossDimensions
             Table,
             SyncLossMatrix.Cases().Count(),
             [
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureReplay.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossDimensions.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossKnownFailures.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncLossKnownFailures.Table.cs",
@@ -72,6 +73,7 @@ internal static class SyncLossDimensions
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingStatements.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingStatements.Evidence.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanLossRules.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncRestoreFileTests.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncStatementRows.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncStatementTests.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncStatementWorld.cs",

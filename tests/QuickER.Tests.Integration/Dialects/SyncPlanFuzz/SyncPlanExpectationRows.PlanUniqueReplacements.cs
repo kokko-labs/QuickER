@@ -32,6 +32,10 @@ internal static partial class SyncPlanExpectationRows
         "SelectedItemRequiresUnselectedItem(ur_c): n (ur_c.n)";
     private const string KeyNameHeldReason = "ConstraintNameHeldInDatabase(ur_c): PK_ur_c (ur_a)";
 
+    /// <summary>ur_c の主キーにする列と同じ並びの、無効化された一意制約（Oracle だけが残す）</summary>
+    private static HiddenConstraint DisabledTwin =>
+        HiddenConstraint.Unique("ur_c", "uq_off", "v", "w");
+
     /// <summary>一意制約を外す項目と作る項目の組の行の札</summary>
     private static RowTag UniqueReplacementTag => RowTag.Ledger("e59-unique-replacement");
 
@@ -636,12 +640,15 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "unique-to-key",
-            "一意制約 uq_a(v) を主キーへ替え、既定の主キー名を別の表の一意制約が使う（一意制約の削除も外す）",
+            "主キーの無い表の一意制約 uq_a(v) を主キーへ替え、既定の主キー名を別の表の一意制約が使う（一意制約の削除も外す）",
             (s, d) => HeldKeyName(UniqueReplacementTables(s, d)).WithUnique("ur_c", "uq_a", "v"),
             (s, d) => WithKey(HeldKeyName(UniqueReplacementTables(s, d)), "v"),
             d =>
                 SchemaScoped(d)
-                    ? UniqueKept([KeyNameHeldReason], "ur_a PK_ur_c (v)")
+                    ? UniqueKept([KeyNameHeldReason], "ur_a PK_ur_c (v)") with
+                    {
+                        Keys = [],
+                    }
                     : KeyMoved("ur_a PK_ur_c (v)")
         );
         yield return UniqueReplacementRows(
@@ -695,35 +702,61 @@ internal static partial class SyncPlanExpectationRows
             unselected: i => i.Kind == SchemaDiffKind.DropForeignKey
         );
         yield return UniqueReplacementRows(
-            "key-name-held-in-swap",
-            "主キー id と一意制約 uq_a(v) の列を入れ替え、主キーの変更が名前で外れる（id は主キーのまま、uq_a を残し、n(id) は持てる DB にだけ足す）",
-            (s, d) => HeldKeyName(UniqueReplacementTables(s, d)).WithUnique("ur_c", "uq_a", "v"),
-            (s, d) => KeyToUnique(HeldKeyName(UniqueReplacementTables(s, d))),
-            d =>
-                d switch
+            "default-key-name-held-in-swap",
+            "主キー id と一意制約 uq_a(v) の列を入れ替え、既定の主キー名を別の表の一意制約が使う（主キーは今の名前 ur_c_key のまま付け直すので外れない）",
+            (s, d) =>
+            {
+                UniqueReplacementTables(s, d)
+                    .WithUnique(UniqueReplacementHolder, "PK_ur_c", "v")
+                    .WithUnique("ur_c", "uq_a", "v");
+                s.PrimaryKeyNames["ur_c"] = "ur_c_key";
+            },
+            (s, d) =>
+                KeyToUnique(
+                    UniqueReplacementTables(s, d)
+                        .WithUnique(UniqueReplacementHolder, "PK_ur_c", "v")
+                ),
+            d => KeyMoved("ur_a PK_ur_c (v)", "ur_c n (id)")
+        );
+        yield return UniqueReplacementRows(
+            "key-blocked-in-swap",
+            "主キー id と一意制約 uq_a(w, v) の列を入れ替える。Oracle は同じ列 (v, w) の無効化された一意制約が主キーの変更を断る（id は主キーのまま、uq_a を残し、id の一意制約 n は持てないので外す）",
+            (s, d) =>
+            {
+                UniqueReplacementTables(s, d).WithUnique("ur_c", "uq_a", "w", "v");
+
+                if (d == DialectNames.Oracle)
                 {
-                    DialectNames.Oracle => UniqueKept(
-                        [
-                            KeyNameHeldReason,
-                            "SelectedItemRequiresUnselectedItem(ur_c): n (PRIMARY KEY)",
-                        ],
-                        "ur_a PK_ur_c (v)"
-                    ) with
-                    {
-                        Excluded =
+                    s.HiddenConstraints.Add(DisabledTwin with { IsDisabled = true });
+                    s.ExcludedConstraints.Add(DisabledTwin.ToWarning());
+                }
+            },
+            (s, d) =>
+                WithKey(UniqueReplacementTables(s, d), "v", "w").WithUnique("ur_c", "n", "id"),
+            d =>
+                d == DialectNames.Oracle
+                    ? new(
                         [
                             "AlterPrimaryKey ur_c",
                             "DropUniqueConstraint ur_c uq=uq_a",
                             "AddUniqueConstraint ur_c uq=n",
                         ],
+                        ["ur_c uq_a (w, v)"],
+                        ["ur_c uq_a (w,v)"]
+                    )
+                    {
+                        Reasons =
+                        [
+                            "BlockedByUnmodeledConstraint(ur_c): PRIMARY KEY (ur_c.uq_off)",
+                            "SelectedItemRequiresUnselectedItem(ur_c): n (PRIMARY KEY)",
+                        ],
+                        Keys = ["ur_c (id)"],
+                    }
+                    : KeyMoved("ur_c n (id)") with
+                    {
+                        Keys = ["ur_c (v,w)"],
                     },
-                    _ when SchemaScoped(d) => UniqueKept(
-                        [KeyNameHeldReason],
-                        "ur_a PK_ur_c (v)",
-                        "ur_c n (id)"
-                    ),
-                    _ => KeyMoved("ur_a PK_ur_c (v)", "ur_c n (id)"),
-                }
+            setup: d => d == DialectNames.Oracle ? $"{DisabledTwin.ToSql()};" : null
         );
         yield return UniqueReplacementRows(
             "key-kept-new-key-referenced",
@@ -842,10 +875,10 @@ internal static partial class SyncPlanExpectationRows
         // 主キーを v へ移し、元の列 id に一意制約 n を足す
         static S KeyToUnique(S s) => WithKey(s, "v").WithUnique("ur_c", "n", "id");
 
-        // ur_c の既定の主キー名を ur_a の一意制約が持ち、ur_c の主キーは別の名前を持つ
+        // ur_c の既定の主キー名を ur_a の一意制約が持ち、ur_c は主キーを持たない
         static S HeldKeyName(S s)
         {
-            s.PrimaryKeyNames["ur_c"] = "ur_c_key";
+            SyncPlanFuzzGenerator.SetPrimaryKey(s["ur_c"], []);
             return s.WithUnique(UniqueReplacementHolder, "PK_ur_c", "v");
         }
 
@@ -902,7 +935,7 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="unselected">選ばない項目</param>
     /// <param name="exceptOracle">Oracle に流さない理由（流すなら省く）</param>
     /// <param name="reversedExpected">並びを逆にした行の期待（省けば <paramref name="expected"/>）</param>
-    /// <param name="setup">実 DB の段の、同期の前に流す文</param>
+    /// <param name="setup">実 DB の段の、同期の前に流す文（流さない方言は null）</param>
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> UniqueReplacementRows(
         string shape,
         string description,
@@ -912,7 +945,7 @@ internal static partial class SyncPlanExpectationRows
         Func<SchemaDiffItem, bool>? unselected = null,
         string? exceptOracle = null,
         Func<string, UniqueReplacementExpectation>? reversedExpected = null,
-        Func<string, string>? setup = null
+        Func<string, string?>? setup = null
     )
     {
         string[] dialects =
@@ -961,9 +994,12 @@ internal static partial class SyncPlanExpectationRows
             {
                 row = row.OnRealDatabase(r =>
                 {
-                    foreach (var dialect in setup is null ? [] : dialects)
+                    foreach (var dialect in dialects)
                     {
-                        r.Setup(setup!(dialect), dialect);
+                        if (setup?.Invoke(dialect) is { } sql)
+                        {
+                            r.Setup(sql, dialect);
+                        }
                     }
 
                     r.Expect(e =>

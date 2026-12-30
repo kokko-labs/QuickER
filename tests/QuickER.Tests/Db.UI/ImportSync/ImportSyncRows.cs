@@ -26,6 +26,12 @@ internal enum ImportSyncState
 
     /// <summary>同期のダイアログ：再計算か実行の最中</summary>
     SyncBusy,
+
+    /// <summary>同期のダイアログ：止まった同期の後で、外れたままの制約の一覧がある</summary>
+    SyncMissing,
+
+    /// <summary>同期のダイアログ：止まった同期の後に、DB をまだ読み直せていない</summary>
+    SyncUnchecked,
 }
 
 /// <summary>取込と同期の表の行の手の種類</summary>
@@ -54,6 +60,15 @@ internal enum ImportSyncOp
 
     /// <summary>同期スクリプトを実行せずにファイルへ保存する（断る・取り消し・書き込みの失敗を含む）</summary>
     Save,
+
+    /// <summary>外れたままの制約を元に戻す（一部を断られる・途中で切れる・もう付いているを含む）</summary>
+    Restore,
+
+    /// <summary>外れたままの制約を一覧から外す</summary>
+    Dismiss,
+
+    /// <summary>制約を元に戻す SQL をファイルへ保存する（同期の前・止まった後）</summary>
+    SaveRestore,
 }
 
 /// <summary>取込と同期の表の行の入力（触る状態と手の種類・本体）</summary>
@@ -91,6 +106,9 @@ internal static partial class ImportSyncRows
                 .. DiagramSchemaRows(),
                 .. ImportLossRows(),
                 .. DatabaseObjectRows(),
+                .. SyncRestoreRows(),
+                .. SyncRestoreListRows(),
+                .. SyncRestoreScriptRows(),
             ]
         );
 

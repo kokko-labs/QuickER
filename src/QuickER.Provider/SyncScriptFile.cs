@@ -130,6 +130,6 @@ public static class SyncScriptFile
     /// 文は図と DB の名前を含む。改行として読まれる文字は <see cref="SqlComment.Sanitize"/> が空白へ畳むので、
     /// 名前がコメントの外へ出ない。複数行の警告は、呼び出し側が行に分けて 1 行ずつ渡す。
     /// </remarks>
-    private static void AppendComment(StringBuilder sb, string text) =>
+    internal static void AppendComment(StringBuilder sb, string text) =>
         sb.AppendLine($"-- {SqlComment.Sanitize(text)}".TrimEnd());
 }

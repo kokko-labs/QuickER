@@ -51,7 +51,7 @@ public static class SqlNameText
     /// 改行・制御文字を含む名前、空の表か列の名前、または上限を超える・表せない文字を含む名前がある場合
     /// </exception>
     public static void Validate(ErDiagram diagram, IdentifierLengthLimit limit) =>
-        Validate(DiagramNames(diagram), limit, string.Empty);
+        Validate(DiagramNames(diagram), limit, string.Empty, string.Empty);
 
     /// <summary>図のスキーマの名前を検証し、出せない名前なら名指しで例外を投げる（取込と DDL 生成の入口）</summary>
     /// <param name="tableSchema">この方言で使う図のスキーマの名前（使わないなら <c>null</c>＝検証しない）</param>
@@ -67,6 +67,7 @@ public static class SqlNameText
         Validate(
             [new(tableSchema, NameRole.TableSchema, TableSchemaLocation)],
             limit,
+            unsafeAdvice: string.Empty,
             blankAdvice: string.Empty
         );
     }
@@ -88,7 +89,11 @@ public static class SqlNameText
     /// 改行・制御文字を含む名前、空の表か列の名前、または上限を超える・表せない文字を含む名前がある場合
     /// </exception>
     public static void Validate(SyncPlan plan, IdentifierLengthLimit limit) =>
-        Validate(PlanNames(plan), limit, BlankDatabaseNameAdvice);
+        Validate(PlanNames(plan), limit, UnsafeDatabaseNameAdvice, BlankDatabaseNameAdvice);
+
+    /// <summary>改行・制御文字を含む名前が DB の側にあるときの直し方（付け直す主キーの名前は図に出ない）</summary>
+    private const string UnsafeDatabaseNameAdvice =
+        " If the name is in the database, rename it there, or deselect the changes to that table or column to run the rest.";
 
     /// <summary>空の名前が DB の側にあるときの直し方（図に名前を付けても、DB の表と列の名前は変わらない）</summary>
     private const string BlankDatabaseNameAdvice =
@@ -101,10 +106,12 @@ public static class SqlNameText
     /// </remarks>
     /// <param name="names">検証する名前の一覧</param>
     /// <param name="limit">方言の識別子の長さの上限</param>
+    /// <param name="unsafeAdvice">改行・制御文字を含む名前を断る文の末尾に足す、入口ごとの直し方（無ければ空文字列）</param>
     /// <param name="blankAdvice">空の名前を断る文の末尾に足す、入口ごとの直し方（無ければ空文字列）</param>
     private static void Validate(
         List<NameOccurrence> names,
         IdentifierLengthLimit limit,
+        string unsafeAdvice,
         string blankAdvice
     )
     {
@@ -119,6 +126,7 @@ public static class SqlNameText
                 "The following names contain a line break or control character and cannot be written into SQL safely: "
                     + string.Join(", ", unsafeNames.Distinct(StringComparer.Ordinal))
                     + ". Remove the line breaks and control characters from the names in the diagram."
+                    + unsafeAdvice
             );
         }
 
@@ -341,6 +349,13 @@ public static class SqlNameText
 
                 case AddPrimaryKeyStep s:
                     names.Add(new(s.TableName, NameRole.Table, TableLocation));
+                    names.Add(
+                        new(
+                            s.Name,
+                            NameRole.Constraint,
+                            name => PrimaryKeyLocation(s.TableName, name)
+                        )
+                    );
 
                     foreach (var column in s.Columns)
                     {
@@ -549,6 +564,10 @@ public static class SqlNameText
     /// <inheritdoc cref="TableLocation" />
     private static string UniqueLocation(string? tableName, string name) =>
         $"UNIQUE '{SqlComment.Sanitize(tableName)}'.'{name}'";
+
+    /// <inheritdoc cref="TableLocation" />
+    private static string PrimaryKeyLocation(string tableName, string name) =>
+        $"PRIMARY KEY '{SqlComment.Sanitize(tableName)}'.'{name}'";
 
     /// <inheritdoc cref="TableLocation" />
     private static string ForeignKeyLocation(string name) => $"FOREIGN KEY '{name}'";

@@ -47,6 +47,18 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
             SetupStatement = null,
         };
 
+    /// <inheritdoc/>
+    public override ManualRunNotes? RestoreRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "In psql, do not use -1 or ON_ERROR_STOP; with either of them, one refused statement keeps the others from being applied.",
+                "This file is encoded in UTF-8. Set the client encoding to UTF8 (psql: PGCLIENTENCODING=UTF8); with another encoding the script can be refused.",
+            ],
+            SetupStatement = null,
+        };
+
     // ---------------- 表の名前 ----------------
 
     /// <summary>SQL に書く表の名前（修飾の無い名前の表は、既定のスキーマを付けて書く）</summary>
@@ -279,7 +291,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
     /// <summary>主キー変更の付与フェーズ（新主キー制約の ADD）文を生成する</summary>
     /// <remarks>
     /// 新しい主キー構成は文の主キーの列名（<see cref="AddPrimaryKeyStep.Columns"/>＝主キーの中の並びの順）で読み、
-    /// 制約名は CREATE TABLE と同じ <c>PK_{テーブル名}</c> 規則で組み立てる。
+    /// 制約名は <see cref="SyncScriptBuilderHelper.PrimaryKeyNameToAdd"/>（DB の主キーの今の名前。無ければ CREATE TABLE と同じ既定名）。
     /// 主キー列が 1 つも無い場合（主キーの解除のみ）は付与文を出さない。
     /// </remarks>
     protected override void AppendAddPrimaryKey(StringBuilder sb, AddPrimaryKeyStep step)
@@ -294,7 +306,7 @@ public sealed class PostgreSqlSyncScriptBuilder : SyncScriptBuilderBase
 
         var pkCols = string.Join(", ", pks.Select(PgIdentifier.QuoteSimple));
         sb.AppendLine(
-            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT \"{PgIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, IdentifierLimit))}\" "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT \"{PgIdentifier.Escape(SyncScriptBuilderHelper.PrimaryKeyNameToAdd(step, IdentifierLimit))}\" "
                 + $"PRIMARY KEY ({pkCols});"
         );
     }

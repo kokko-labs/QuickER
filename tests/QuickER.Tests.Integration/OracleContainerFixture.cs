@@ -333,6 +333,37 @@ public sealed class OracleContainerFixture : IAsyncLifetime
         return (result.ExitCode ?? -1, result.Stdout + result.Stderr);
     }
 
+    /// <summary>コンテナの中の SQL*Plus でファイルを流し、出力を返す（<c>SET DEFINE OFF</c> だけを先に流し、断られた文の後も続ける）</summary>
+    public async Task<string> RunSqlPlusFileAsync(byte[] file, CancellationToken ct)
+    {
+        const string Path = "/tmp/quicker-restore.sql";
+        const string DriverPath = "/tmp/quicker-restore-driver.sql";
+        await _container!
+            .CopyAsync(
+                System.Text.Encoding.UTF8.GetBytes($"SET DEFINE OFF\n@{Path}\nEXIT\n"),
+                DriverPath,
+                ct: ct
+            )
+            .ConfigureAwait(false);
+        return await ContainerTools
+            .RunFileAsync(
+                _container!,
+                file,
+                Path,
+                [
+                    "env",
+                    "NLS_LANG=.AL32UTF8",
+                    "sqlplus",
+                    "-S",
+                    "-L",
+                    $"{Username}/{Password}@//localhost:1521/{ServiceName}",
+                    $"@{DriverPath}",
+                ],
+                ct
+            )
+            .ConfigureAwait(false);
+    }
+
     /// <summary>コンテナの接続情報から共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
     /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる。</remarks>
     public DbConnectionSettings ToDbConnectionSettings()

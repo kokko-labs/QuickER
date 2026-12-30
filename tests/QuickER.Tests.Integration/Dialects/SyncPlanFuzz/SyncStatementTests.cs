@@ -227,6 +227,84 @@ public abstract class SyncStatementTestsBase(ITestOutputHelper output)
 
         problems.Should().BeEmpty();
     }
+
+    [Fact(
+        DisplayName = "[Integration] 途中で止まった同期: 実 DB で止めた位置ごとに、外れたままの制約が漏れなく一覧に出て、「元に戻す」で同じ名前・同じ定義へ戻る"
+    )]
+    public async Task StoppedSyncs_ListAndRestoreWhatIsMissing()
+    {
+        Assert.SkipUnless(UnavailableReason is null, UnavailableReason ?? "");
+
+        var ct = TestContext.Current.CancellationToken;
+        var dialect = CreateDialect();
+        var positions = SyncFailureReplay.Positions(dialect.Name);
+        var rows = SyncFailureReplay.Rows(dialect.Name);
+        var results = new List<SyncFailureReplayResult>();
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            // 一覧に出た回の少ない位置から試し、計画に無い位置は次へ送る（取れる計画の少ない位置を、取れる計画に当てる）
+            foreach (
+                var position in positions
+                    .OrderBy(p => results.Count(r => r.Position == p && r.Missing.Count > 0))
+                    .ToList()
+            )
+            {
+                var result = await SyncFailureReplay.RunAsync(
+                    dialect,
+                    rows[i],
+                    position,
+                    disconnects: i == 0 && dialect.Name == DialectNames.MySql,
+                    ct
+                );
+
+                if (result is not null)
+                {
+                    results.Add(result);
+                    break;
+                }
+            }
+        }
+
+        foreach (var r in results)
+        {
+            output.WriteLine(
+                $"{r.RowId} | {r.Position} | missing {r.Missing.Count} | refused {r.Refused.Count} {string.Join(" / ", r.Refused)}"
+            );
+        }
+
+        results
+            .SelectMany(r => r.Problems.Select(p => $"{r.RowId} | {r.Position} | {p}"))
+            .Should()
+            .BeEmpty();
+
+        // 空振りの検査：どの位置でも、どの種類の制約でも、一覧に出て戻った回が在る
+        CoverageGuard.ContainsAll(
+            $"{dialect.Name}: 外れたままの制約が在った位置",
+            results.Where(r => r.Missing.Count > 0).Select(r => r.Position),
+            positions
+        );
+        CoverageGuard.ContainsAll(
+            $"{dialect.Name}: 一覧に出た制約の種類",
+            results.SelectMany(r => r.Missing).Select(c => c.Kind),
+            Enum.GetValues<ConstraintNameKind>()
+        );
+        CoverageGuard.AtLeast(
+            $"{dialect.Name}: 全部戻った回",
+            results.Count(r => r.Missing.Count > 0 && r.Refused.Count == 0),
+            positions.Count
+        );
+
+        // 許している断られ方（行の使えない日付）が起きなくなったら、許しごと消す
+        if (dialect.Name == DialectNames.MySql)
+        {
+            CoverageGuard.AtLeast(
+                $"{dialect.Name}: 行の使えない日付で戻せなかった回",
+                results.Count(r => r.Refused.Any(SyncFailureReplay.IsUnusableDate)),
+                1
+            );
+        }
+    }
 }
 
 /// <summary>MySQL 8.4（Testcontainers）</summary>

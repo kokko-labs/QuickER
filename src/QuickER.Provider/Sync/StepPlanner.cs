@@ -247,7 +247,7 @@ internal static class StepPlanner
     /// <param name="schema">
     /// 修飾の無い表のスキーマ（<see cref="SyncDialectCapabilities.UnqualifiedTableSchema"/>。名前を宣言しない方言は <c>null</c> で、付けない）
     /// </param>
-    private static IReadOnlyList<SyncStep> WithTableSchemas(
+    internal static IReadOnlyList<SyncStep> WithTableSchemas(
         IReadOnlyList<SyncStep> steps,
         string? schema
     )

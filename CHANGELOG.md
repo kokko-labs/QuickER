@@ -59,6 +59,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 #### DB sync & DDL
 
 - **You can save the diff sync SQL to a file without running it** — "Save SQL" in the "DB Schema Sync" dialog shows the tables to be rebuilt and the warnings, then writes the file. A comment at the top holds the same warnings and notes on how to run the script on that dialect
+- **When "DB Schema Sync" stops partway on MySQL or Oracle, you can restore the constraints it left dropped** — The failure message lists them, and OK adds them all back. See [Restoring constraints after a sync stops partway](docs/database.md#restoring-constraints-after-a-sync-stops-partway) for what is not restored
+- **You can save the SQL that adds back the constraints a sync drops before you run the sync** — Write it with "Save Restore SQL", and use it when a saved sync script you run by hand stops partway. The button is not shown on SQLite
 - **DDL files and saved sync SQL for MySQL start by switching the connection to UTF-8** — With `SET NAMES utf8mb4;` at the top, non-ASCII names, descriptions, `enum` members and expression defaults no longer turn into other characters when the client connects with another encoding
 
 #### AI chat & MCP
@@ -200,6 +202,8 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **On SQL Server, when the schemas `DBO` and `dbo` both have a table of the same name, the one in `dbo` is now always imported** — This happens only in a case-sensitive database. The sort order used to keep the table in `DBO`, and schema sync could then try to create the `dbo` table that already exists
 - **Importing a database again no longer removes what only the diagram holds** — Many-to-many relationships, relationships without column pairs, one-to-one relationships based on a logical unique constraint, and descriptions and constraint names on SQLite now stay. The confirmation names each relationship removed because its table or column is gone
 - **A change you deselect in "DB Schema Sync" is no longer selected again when the diff is refreshed** — It stays deselected until you close the dialog. The selection cannot be changed while a diff or a sync is running
+- **"DB Schema Sync" no longer renames a primary key to `PK_{table}`** — On SQL Server, PostgreSQL and Oracle, a sync that drops and adds a primary key now uses its original name. A change that gives that name to another constraint in the same sync is left out, and the confirmation names it
+- **On SQL Server, sync SQL no longer stops at a foreign key that is already gone** — When another schema had a foreign key of the same name, the SQL stopped if you ran a saved script again or someone else had dropped the foreign key first
 - **The "DB Schema Sync" confirmation now names the tables and columns to drop** — A sync that rebuilds tables on SQLite did not say that it also included drops or type changes. When every selected change is left out and there is no SQL to run, the dialog now shows the reasons
 
 #### Import and export

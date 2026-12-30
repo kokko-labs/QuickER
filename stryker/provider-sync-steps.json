@@ -15,6 +15,13 @@
     "mutate": [
       "**/SchemaIds.cs",
       "**/LiveSchema.cs",
+      "**/PostSyncPrimaryKeyNames.cs",
+      "**/SchemaConstraint.cs",
+      "**/SchemaConstraints.cs",
+      "**/PlannedConstraintChanges.cs",
+      "**/MissingConstraint.cs",
+      "**/MissingConstraintTracker.cs",
+      "**/ConstraintRestorePlans.cs",
       "**/PostSyncSchema.cs",
       "**/ImplicitStepReason.cs",
       "**/PlanItemMark.cs",

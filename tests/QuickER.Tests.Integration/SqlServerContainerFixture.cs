@@ -212,6 +212,35 @@ public sealed class SqlServerContainerFixture : IAsyncLifetime
     public Task ApplyDdlAsync(ErDiagram diagram, CancellationToken ct = default) =>
         ExecuteAsync(new SqlServerDdlGenerator().Build(diagram), ct);
 
+    /// <summary>コンテナの中の <c>sqlcmd</c> でファイルを流し、出力を返す（断られた文の後も続ける＝<c>-b</c> を付けない）</summary>
+    /// <remarks><c>-C</c> は、開発用の自己署名証明書を信頼するため。</remarks>
+    public Task<string> RunSqlcmdFileAsync(byte[] file, CancellationToken ct)
+    {
+        const string Path = "/tmp/quicker-restore.sql";
+        var b = new SqlConnectionStringBuilder(ConnectionString);
+        return ContainerTools.RunFileAsync(
+            _container!,
+            file,
+            Path,
+            [
+                "/opt/mssql-tools18/bin/sqlcmd",
+                "-C",
+                "-S",
+                "localhost",
+                "-U",
+                b.UserID,
+                "-P",
+                b.Password,
+                "-d",
+                string.IsNullOrEmpty(b.InitialCatalog) ? "master" : b.InitialCatalog,
+                "-I",
+                "-i",
+                Path,
+            ],
+            ct
+        );
+    }
+
     /// <summary>コンテナの接続文字列を分解して共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
     public DbConnectionSettings ToDbConnectionSettings()
     {

@@ -19,6 +19,18 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
 - 書き込みに失敗したらモーダルで知らせ、既存のファイルは元のまま残る（`src/QuickER.Provider/CLAUDE.ddl-names.md`「同期スクリプトのファイルの書き出し（SyncScriptFile）」）。
 - ガード：`ImportSyncTests`（組の不変条件 15〜18 と行 `sync-dialog-save-*`）・`SchemaSyncDialogViewTests`（ボタンの配線と有効・無効）。mutation 実証済み。
 
+## 外れたままの制約の知らせと「元に戻す」
+
+- 止まった同期の後に外れたままの制約は、`ConstraintRestoreViewModel`（同期のダイアログの `Restore`）が、知らせ・一覧の帯・「元に戻す」・「一覧から外す」・戻す SQL の保存を受け持つ。何が外れたままかは `MissingConstraintTracker` だけが答え、画面は当てない（`src/QuickER.Provider/CLAUDE.sync-restore.md`「外れたままの制約の一覧」）。
+- 同期が止まったら（断られた・実行器が例外で抜けた）、DB を読み直してから 1 件だけ知らせる。外れたままの制約があれば「元に戻すか」を同じ知らせで聞き、無いか、DB を読めなければエラーで知らせる。読み直しの間も閉じられない。
+- 戻すのは利用者が承知したときだけで、流す前に必ず読み直す（知らせを読んでいる間に、つながったままの前の文が終わっていることも、ほかの人が付けていることもある）。1 つずつ流し、断られても次へ進む。実行器が例外で抜けたら残りを流さず、流さなかったと理由に書く。終わったらもう 1 度読み直して、結果を 1 件で知らせる。
+- 外れたままの制約がある間は、自動で閉じず、閉じる前に確かめ、次の実行の確認の先頭にも一覧を出す。控えは閉じると失われるので、止まった後に DB をまだ読めていない間も、閉じる前に確かめる。
+- 一覧は制約ごとに 2 行（名指しと、字下げした定義）で書き、変える途中だったことの知らせと断られた理由はその下に置く。名指し・定義・理由の文は `ConstraintText` の 1 か所で組む。
+- 戻す SQL は、同期の前（選んだ変更の計画が外す制約）と、止まった後（外れたままの制約）の 2 か所で保存できる。実行器も取込も呼ばず、ダイアログを閉じない。前の方は、計画が外す制約が 1 つも無ければ押せない。選んだ削除は数えない。2 つのボタンは帯と見出しに分かれるので、それぞれに ToolTip を付ける。
+- SQLite では、一覧も戻す SQL のボタンも出さない（`ISyncScriptBuilder.RestoreRunNotes` が `null`。同期が 1 つのトランザクションで巻き戻る）。
+- 壊すと：消えた外部キーに利用者が気づかず、親の無い行が入る。読み直さずに流すと、在る制約を付けようとして断られ、戻せなかったと知らせる。
+- ガード：`ImportSyncTests`（組の不変条件 11・23〜26 と行 `sync-dialog-stopped-*`・`sync-dialog-restore-*`・`sync-dialog-dismissed-*`・`sync-dialog-unchecked-*`・`sync-dialog-save-restore-sql-*`）・`SchemaSyncDialogViewTests`（2 つの保存のボタンのコマンドと ToolTip の組）。mutation 実証済み。
+
 ## 破壊的な変更の知らせ
 
 - 実行と保存の確認は、流すスクリプトに破壊的な変更（削除・型の変更）が残れば、作り直す表の有無に依らず要約でそう知らせ、消える表と列を詳細で名指しする。作り直しの文だけを出すと、SQLite で表や列の削除が知らされずに流れる。
@@ -85,9 +97,9 @@ DB 取込／DB 同期ダイアログ・接続プロファイル（connections.js
 - DB 取込（`DbImportCommandService`）は、図を高々 1 回だけ、取込が成功し・確認が要らないか承認され・図を読んだ時点と置き換える時点の世代が同じときだけ置き換える。終端の通知はちょうど 1 件（取り消し・確認を断ったときは 0 件）で、失敗はモーダル。確認は未保存なら警告つき。
   - 確認が要らないのは `DiagramReplacementCheck.CanSkipConfirmation` が真のとき（失うものが無いか構造が同じで、壊れるクエリ・説明の上書き・落ちる線と表・種類の変わる線のどれも無い。名指しする物は `src/QuickER.Provider/CLAUDE.sync-diff.md`「DB の取り直しのマージ」）。未保存の変更があっても、構造が同じならこの判定で確認を省く（未保存かどうかは「失うものが無い」の枝だけが見る）。行 `import-dirty-same-structure-skips-confirmation-and-replaces`。
 - DB 同期は接続を確定した時点の図を目標にし、世代は比べない（確認を挟まずに図を 1 回読むだけ。「確認の間に変わった図」は取込だけ）。
-- 同期のダイアログ（`SchemaSyncDialogViewModel`）は、実行中は閉じられず、最中は操作を受け付けない（最中に始めた再計算は DB を読み直さない）。確認を断ったら実行器を呼ばず、実行の結果はモーダル 1 件で知らせてから差分を取り直す。取り直しに失敗したら差分とスクリプトを残さない（古いスクリプトを流さない）。
-  - 自動で閉じるのは、コミットし、取り直しが成功し、差分が 0 件のときだけ。取り直しの失敗も差分を空にするので、件数だけで閉じると、成功のモーダルの直後に失敗の理由（ステータス行）ごと黙って閉じる。コミットの後の取り直しの失敗は閉じずに `ShowError`（`SchemaSync_RefreshAfterCommitFailedMessage`）で知らせる（`RefreshCoreAsync` が失敗の例外を返す）。
-  - 実行の失敗・例外の後の取り直しの失敗はステータス行だけで知らせる（失敗のモーダルは出した後で、ダイアログは閉じないので理由が残る。モーダルを 2 件続けない）。
+- 同期のダイアログ（`SchemaSyncDialogViewModel`）は、実行中は閉じられず、最中は操作を受け付けない（最中に始めた再計算は DB を読み直さない）。確認を断ったら実行器を呼ばない。コミットした結果はモーダル 1 件で知らせてから差分を取り直し、止まった同期は、差分を取り直した後に 1 件で知らせる（「外れたままの制約の知らせと「元に戻す」」）。取り直しに失敗したら差分とスクリプトを残さない（古いスクリプトを流さない）。
+  - 自動で閉じるのは、コミットし、取り直しが成功し、差分も外れたままの制約も 0 件のときだけ。取り直しの失敗も差分を空にするので、件数だけで閉じると、成功のモーダルの直後に失敗の理由（ステータス行）ごと黙って閉じる。コミットの後の取り直しの失敗は閉じずに `ShowError`（`SchemaSync_RefreshAfterCommitFailedMessage`）で知らせる（`RefreshCoreAsync` が失敗の例外を返す）。
+  - 実行の失敗・例外の後の取り直しの失敗は、止まった理由と同じ 1 件のモーダルで知らせる（モーダルを 2 件続けない）。取り直しの理由はステータス行に残り、ダイアログは閉じない。
 - 壊すと：同期の固定した方言と違う接続先へ DDL を流す・画面に出ていない別方言のプロファイルの名前を変える／消す・テスト中の確定で同じ DB を同時に叩く・失敗が黙って消える・読めなかった一覧や壊れたファイルを空として黙って出し、同じ名前のプロファイルを 2 つ作る・開いた後にほかのプロセスが保存した同名を確認なしに複製する・確認の間の変更を古い取込結果で上書きする・取り直せなかった古いスクリプトを流す・取り直せなかった同期を「図と DB が一致した」と見せて閉じる。
 - ガード：`ConnectionDialogTests`・`ImportSyncTests`（どの行でも組が見張る。不変条件の一覧と出典の行は各組 `ConnectionDialogHarness`・`ImportSyncHarness` の XmlDoc。取り直しの失敗で閉じないことは組の不変条件 11 と行 `sync-dialog-execute-success-then-refresh-failure-stays-open-and-shows-error`。最中に始めた再計算が DB を読み直さないことは `ImportSyncHarness` の不変条件 14 と行 `sync-dialog-refresh-during-execute-does-not-reread-database`）・`Ai/DbImportSync`（どの行でも組が見張る）。mutation 実証済み。
   - 同期モードの一覧と選択：`ConnectionDialogHarness` の不変条件 3（同期モードの一覧と選択中のプロファイルは固定した方言のものだけ）と 13（選択を付け替えた手の後、保存名の欄が選んだプロファイルの名前）。行 `sync-mode-lists-only-fixed-dialect-profiles`・`rename-and-delete-sync-with-other-dialect-in-store-touch-only-listed-profile`・`rename-sync-to-name-of-other-dialect-profile-does-not-ask-and-keeps-it`。

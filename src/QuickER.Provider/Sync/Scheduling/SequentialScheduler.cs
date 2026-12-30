@@ -44,7 +44,7 @@ internal static class SequentialScheduler
         SyncDialectCapabilities capabilities
     )
     {
-        var (selected, unrepresentable) = SelectedSteps.From(postSync.Items);
+        var (selected, unrepresentable) = SelectedSteps.From(postSync.Items, live);
 
         if (selected is null)
         {

@@ -38,8 +38,9 @@ internal static partial class SelectionRules
     /// <para>
     /// どちらも先回りに残らない組：残る候補に重なる組が無くなったら、残らない候補のうち、重なる相手（同じく残らない候補）を全部外せば残るものを
     /// 残す側の順に探し、最初に見つかった候補の相手を外して、残る候補の組から見直す。互いに相手を外す理由になる組で、両方を外さないため
-    /// （SQL Server で、主キーを既定名で付け直させる列の型の変更と、その既定名を持つ外部キーの作り直し。列の変更は外部キーの型を食い違わせ、外れた
-    /// 外部キーは DB に名前を残して列の変更を外す）。相手を全部外しても残らない候補の組は、この規則が 1 つも外さず、ほかの規則に任せる。
+    /// （SQL Server で、主キーの無い表へ既定名の主キーを付ける変更と、その既定名を持つ外部キーの SET NULL への作り直し。主キーの変更は子の列を
+    /// NOT NULL にして外部キーを外し、外れた外部キーは DB に名前を残して主キーの変更を外す）。相手を全部外しても残らない候補の組は、この規則が
+    /// 1 つも外さず、ほかの規則に任せる。
     /// </para>
     /// <para>
     /// 戻す段：外し終えたら、外した候補を順に 1 つずつ戻してみて、戻しても残る候補に重なる組ができず、残っていた候補が 1 つも消えなければ戻す。
@@ -52,7 +53,6 @@ internal static partial class SelectionRules
     /// 何も外さない。その並びの先回りは並び自身と同じなので、最後の周のこの規則は、残る候補を全部数えて重なる組が無いことを確かめている。
     /// </para>
     /// <para>
-    /// 主キーを既定名で付け直させる主キーの列の変更は、同じ表の分を 1 つの候補にまとめる（1 つでも残れば主キーを付け直す）。
     /// 外した項目を前提にする項目（新しい主キーを参照する外部キーなど）は、同じ周の依存の除外（<see cref="ExcludeItemsRequiringUnselected"/>）が外す。
     /// Detail は「重なる制約名 (その名前の制約を作る表, …)」を並べたもので、表は外し終えた並びの先回りに残る候補の表（無ければ外していない候補の表、
     /// それも無ければ重なる候補の表）。1 つの項目の中の重なりでは、外した表自身の名前になる。
@@ -97,16 +97,14 @@ internal static partial class SelectionRules
         List<int> Alive(IReadOnlyCollection<int> withdrawn)
         {
             var survivors = state.SurvivorsOfMonotoneRules([
-                .. withdrawn.SelectMany(c => candidates[c].Items),
+                .. withdrawn.Select(c => candidates[c].Item),
             ]);
 
             return
             [
                 .. Enumerable
                     .Range(0, candidates.Count)
-                    .Where(c =>
-                        !withdrawn.Contains(c) && candidates[c].Items.Any(survivors.Contains)
-                    ),
+                    .Where(c => !withdrawn.Contains(c) && survivors.Contains(candidates[c].Item)),
             ];
         }
 
@@ -180,7 +178,7 @@ internal static partial class SelectionRules
         [
             .. withdrawn
                 .Order()
-                .SelectMany(candidate =>
+                .Select(candidate =>
                 {
                     var partners = settled.Where(o => Collide(candidate, o)).ToList();
 
@@ -233,8 +231,7 @@ internal static partial class SelectionRules
                         );
                     }
 
-                    return candidates[candidate]
-                        .Items.Select(item => new Withdrawal(item, warnings));
+                    return new Withdrawal(candidates[candidate].Item, warnings);
                 }),
         ];
 
@@ -257,14 +254,13 @@ internal static partial class SelectionRules
             );
     }
 
-    /// <summary>制約を作る項目を候補にまとめ、残す側の順に並べる</summary>
+    /// <summary>制約を作る項目を候補にし、残す側の順に並べる</summary>
     private static List<ConstraintNameCandidate> ConstraintNameCandidates(
         SelectionState state,
         SelectionContext context
     )
     {
         var candidates = new List<ConstraintNameCandidate>();
-        var readded = new Dictionary<string, ConstraintNameCandidate>(SchemaNames.Comparer);
 
         foreach (var item in state.Items)
         {
@@ -276,28 +272,15 @@ internal static partial class SelectionRules
                 continue;
             }
 
-            if (
-                item.Kind == SchemaDiffKind.AlterColumn
-                && readded.TryGetValue(table, out var sameTable)
-            )
-            {
-                sameTable.Items.Add(item);
-                continue;
-            }
-
-            var candidate = new ConstraintNameCandidate(
-                [item],
-                table,
-                CreatingStage(item),
-                DefinitionKey(item),
-                names
+            candidates.Add(
+                new ConstraintNameCandidate(
+                    item,
+                    table,
+                    CreatingStage(item),
+                    DefinitionKey(item),
+                    names
+                )
             );
-            candidates.Add(candidate);
-
-            if (item.Kind == SchemaDiffKind.AlterColumn)
-            {
-                readded[table] = candidate;
-            }
         }
 
         return
@@ -306,7 +289,7 @@ internal static partial class SelectionRules
                 .OrderBy(c => c.Stage)
                 .ThenBy(c => SchemaNames.Key(c.Table), StringComparer.Ordinal)
                 .ThenBy(c => c.DefinitionKey, StringComparer.Ordinal)
-                .ThenBy(c => c.Items[0].Kind == SchemaDiffKind.AlterForeignKey ? 0 : 1)
+                .ThenBy(c => c.Item.Kind == SchemaDiffKind.AlterForeignKey ? 0 : 1)
                 .ThenBy(c => SchemaNames.Key(c.Names[0].Name), StringComparer.Ordinal),
         ];
     }
@@ -316,7 +299,7 @@ internal static partial class SelectionRules
         item.Kind switch
         {
             SchemaDiffKind.AddTable => StepStage.CreateTable,
-            SchemaDiffKind.AlterPrimaryKey or SchemaDiffKind.AlterColumn => StepStage.AddPrimaryKey,
+            SchemaDiffKind.AlterPrimaryKey => StepStage.AddPrimaryKey,
             SchemaDiffKind.AddUniqueConstraint or SchemaDiffKind.AlterUniqueConstraint =>
                 StepStage.AddUniqueConstraint,
             SchemaDiffKind.AddForeignKey or SchemaDiffKind.AlterForeignKey =>
@@ -389,7 +372,7 @@ internal static partial class SelectionRules
         return
         [
             .. candidates
-                .Select((c, index) => (Item: c.Items[0], c.Table, Index: index))
+                .Select((c, index) => (c.Item, c.Table, Index: index))
                 .Where(c =>
                     c.Item.Kind is SchemaDiffKind.AddForeignKey or SchemaDiffKind.AlterForeignKey
                 )
@@ -411,9 +394,9 @@ internal static partial class SelectionRules
         item.Kind is SchemaDiffKind.AddTable or SchemaDiffKind.AlterPrimaryKey
         && PlanFacts.HasNewPrimaryKeyColumns(item);
 
-    /// <summary>名前の重なりの規則の候補（一緒に外す項目・その表の保存する形の名前・作る文の段・同じ段と表の中の順の鍵・作る制約の名前）</summary>
+    /// <summary>名前の重なりの規則の候補（外す項目・その表の保存する形の名前・作る文の段・同じ段と表の中の順の鍵・作る制約の名前）</summary>
     private sealed record ConstraintNameCandidate(
-        List<SchemaDiffItem> Items,
+        SchemaDiffItem Item,
         string Table,
         StepStage Stage,
         string DefinitionKey,

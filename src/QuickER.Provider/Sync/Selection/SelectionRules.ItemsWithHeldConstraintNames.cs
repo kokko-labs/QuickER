@@ -11,15 +11,14 @@ namespace QuickER.Provider.Sync.Selection;
 internal static partial class SelectionRules
 {
     /// <summary>
-    /// 制約を作る項目（表の追加・新しい主キーの列を持つ主キーの変更・一意制約と外部キーの追加と作り直し・主キーを既定名で付け直させる主キーの
-    /// 列の変更）のうち、作る制約の名前が、その文を
+    /// 制約を作る項目（表の追加・新しい主キーの列を持つ主キーの変更・一意制約と外部キーの追加と作り直し）のうち、作る制約の名前が、その文を
     /// 流す時点の DB の制約と方言の名前の範囲で重なるものを計画から外し、<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/> で
     /// 名指しする
     /// </summary>
     /// <remarks>
     /// <para>
     /// 相手は、図に入らない制約（<see cref="SyncPlanContext.UnmodeledConstraintNames"/>＝主キーの実際の名前・取込が図へ入れなかった外部キー・
-    /// 無効化された制約）と、既定の主キー名に対しては同期の後も残る一意制約・外部キー（<see cref="RemainingLiveConstraints"/>）。足す一意制約・
+    /// 無効化された制約）と、付ける主キーの名前に対しては同期の後も残る一意制約・外部キー（<see cref="RemainingLiveConstraints"/>）。足す一意制約・
     /// 外部キーと残る一意制約・外部キーの重なりは、削除を選べば足せるので、<see cref="ExcludeTablesWithCollidingConstraintNames"/> と
     /// <see cref="ExcludeItemsRequiringUnselected"/> が外す（ここでは数えない）。重なるかは
     /// <see cref="SyncDialectCapabilities.ConstraintNamesCollide"/> だけが決める。
@@ -27,11 +26,13 @@ internal static partial class SelectionRules
     /// <para>
     /// 選んだ削除で消える表の制約は数えない（表の削除は、制約を作るどの文よりも前に流れる）。選んだ主キーの変更が外す主キーは、表の追加にだけ
     /// 数える（主キーを外す文は、表の追加より後で、主キー・一意制約・外部キーを付ける文より前に流れる）。DB の図の表が主キーの列を持たない
-    /// 主キー（Oracle の無効化された主キー）も、主キーの変更が外すので同じに数える。
+    /// 主キー（Oracle の無効化された主キー）も、主キーの変更が外すので同じに数える。新しい主キーの列を持つ主キーの変更は、外した主キーと
+    /// 同じ名前で付ける（<see cref="PostSyncPrimaryKeyNames"/>）ので、名前は空かない。その名前を使う一意制約・外部キーの追加は、計画が作る制約
+    /// どうしの重なりとして次の規則（<see cref="ExcludeItemsWithCollidingConstraintNames"/>）が外す。
     /// </para>
     /// <para>
-    /// 列の変更でキーの制約の外し直しを要する方言（SQL Server）は、主キーの列を変えるときに主キーを外して既定名で付け直す。別名の主キーは名前が
-    /// 変わるので、既定名をほかの制約が持っていれば DB が断る。主キーの変更も選んだ表は、その変更が名前を作る。
+    /// 列の変更でキーの制約の外し直しを要する方言（SQL Server）は、主キーの列を変えるときに主キーを外して付け直すが、今の名前で付けるので、
+    /// 列の変更は制約を作る項目に数えない（その名前は、DB にある名前としてほかの項目に数える）。
     /// </para>
     /// <para>
     /// 計画が作る制約どうしの規則（<see cref="ExcludeItemsWithCollidingConstraintNames"/>）より前に置く：DB が必ず断る項目を先に外し、残した
@@ -93,7 +94,7 @@ internal static partial class SelectionRules
     /// <param name="warnings">周が積んだ名指し（置き換える）</param>
     /// <remarks>
     /// 主キーの変更は、表の追加を外した後の規則に外されることがある。周の中で種類を決めると、「反映の後に名前が空く」という名指しが
-    /// 最後の計画と食い違う。残った主キーの変更が同じ名前を付け直すとき（既定名の主キーの列を替えるとき）は、名前が空かない。
+    /// 最後の計画と食い違う。残った主キーの変更が同じ名前を付け直すとき（主キーの列を替えるとき）は、名前が空かない。
     /// </remarks>
     internal static void SettleHeldConstraintNameWarnings(
         IReadOnlyList<Withdrawal> withdrawals,
@@ -116,7 +117,7 @@ internal static partial class SelectionRules
             var collisions = HeldNameCollisions(withdrawal.Item, settled, context);
             var freed = collisions.All(c =>
                 c.Holders.All(h => IsFreedBySelectedPrimaryKeyChange(h, settled))
-                && !settled.Items.Any(i => CreatesDefaultPrimaryKeyNamed(i, c.Added, context))
+                && !settled.Items.Any(i => CreatesPrimaryKeyNamed(i, c.Added, context))
             );
 
             warnings[warnings.IndexOf(held)] = HeldNameWarning(
@@ -155,12 +156,6 @@ internal static partial class SelectionRules
                         SchemaNames.ToStoredForm(held.Table)
                     )
                     && !(
-                        // 主キーを付け直す列の変更は、自分の表の主キーを先に外す
-                        item.Kind == SchemaDiffKind.AlterColumn
-                        && held.Kind == ConstraintNameKind.PrimaryKey
-                        && SchemaNames.AreSame(held.Table, table)
-                    )
-                    && !(
                         item.Kind != SchemaDiffKind.AddTable
                         && IsFreedBySelectedPrimaryKeyChange(held, state)
                     )
@@ -192,13 +187,9 @@ internal static partial class SelectionRules
         var capabilities = context.Capabilities;
         var limit = capabilities.IdentifierLengthLimit;
 
-        if (CreatesPrimaryKey(item) || ReaddsPrimaryKey(item, state, context))
+        if (CreatesPrimaryKey(item))
         {
-            yield return new ConstraintNameUse(
-                ConstraintNames.PrimaryKey(table, limit),
-                table,
-                ConstraintNameKind.PrimaryKey
-            );
+            yield return CreatedPrimaryKey(table, context);
         }
 
         switch (item.Kind)
@@ -290,29 +281,6 @@ internal static partial class SelectionRules
                 );
     }
 
-    /// <summary>
-    /// 計画が主キーを外して既定名で付け直す列の変更か（列の変更でキーの制約の外し直しを要する方言で、DB の主キーの列を変え、その表の主キーの
-    /// 変更を選んでいない）
-    /// </summary>
-    /// <remarks>
-    /// 付け直しの文は <see cref="Scheduling.Readds.PrimaryKeys"/> が作る（外す主キーは
-    /// <c>RebuildDeclarations.RequirePrimaryKeysOffAlteredColumns</c> が同じ宣言で決める）。
-    /// </remarks>
-    private static bool ReaddsPrimaryKey(
-        SchemaDiffItem item,
-        SelectionState state,
-        SelectionContext context
-    ) =>
-        item.Kind == SchemaDiffKind.AlterColumn
-        && context.Capabilities.AlterColumnRequiresKeyConstraintRebuild
-        && context.LiveSchema is { } schema
-        && schema.Tables.TryGet(item.TableName, out var live)
-        && live.Columns.Any(c => c.IsPrimaryKey && SchemaNames.AreSame(c.Name, item.ColumnName))
-        && !state.Items.Any(i =>
-            i.Kind == SchemaDiffKind.AlterPrimaryKey
-            && SchemaNames.AreSame(i.TableName, item.TableName)
-        );
-
     /// <summary>選んだ主キーの変更が外す主キーか（無効化された主キーを含む）</summary>
     /// <remarks>
     /// 主キーの変更の項目は DB に在る表にだけ出る。主キーの変更は、DB の図の表が主キーの列を持つかに依らず主キーを外す文を先に流し、その文は
@@ -327,25 +295,29 @@ internal static partial class SelectionRules
             i.Kind == SchemaDiffKind.AlterPrimaryKey && SchemaNames.AreSame(i.TableName, held.Table)
         );
 
-    /// <summary>項目が作る主キーの既定の名前が、足す制約の名前と重なるか</summary>
-    private static bool CreatesDefaultPrimaryKeyNamed(
+    /// <summary>項目が作る主キーの名前が、足す制約の名前と重なるか</summary>
+    private static bool CreatesPrimaryKeyNamed(
         SchemaDiffItem item,
         ConstraintNameUse added,
         SelectionContext context
-    )
-    {
-        var table = SchemaNames.ToStoredForm(item.TableName);
+    ) =>
+        CreatesPrimaryKey(item)
+        && context.Capabilities.ConstraintNamesCollide(
+            added,
+            CreatedPrimaryKey(SchemaNames.ToStoredForm(item.TableName), context)
+        );
 
-        return CreatesPrimaryKey(item)
-            && context.Capabilities.ConstraintNamesCollide(
-                added,
-                new ConstraintNameUse(
-                    ConstraintNames.PrimaryKey(table, context.Capabilities.IdentifierLengthLimit),
-                    table,
-                    ConstraintNameKind.PrimaryKey
-                )
-            );
-    }
+    /// <summary>項目が作る主キー（名前は <see cref="PostSyncPrimaryKeyNames.OfLiveTable"/>。足す表は DB に無いので既定名になる）</summary>
+    private static ConstraintNameUse CreatedPrimaryKey(string table, SelectionContext context) =>
+        new(
+            PostSyncPrimaryKeyNames.OfLiveTable(
+                table,
+                context.LiveSchema,
+                context.Capabilities.IdentifierLengthLimit
+            ),
+            table,
+            ConstraintNameKind.PrimaryKey
+        );
 
     /// <summary>外した項目の名指し（Detail は「重なる制約名 (その名前の制約を持つ表, …)」を並べたもの）</summary>
     private static SyncPlanWarning HeldNameWarning(

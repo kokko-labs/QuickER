@@ -763,6 +763,7 @@ SQLite rebuilds tables and uses its own order.
 
 - On SQL Server, PostgreSQL, and SQLite the script runs in a transaction and rolls back on failure.
   On MySQL / Oracle, DDL is implicitly committed by design, so a warning explains that a mid-script failure can leave changes partially applied.
+  Constraints that stay dropped after such a failure are listed, and you can restore them (see [Restoring constraints after a sync stops partway](#restoring-constraints-after-a-sync-stops-partway)).
   On these dialects a statement that the sync knows will be refused (a column change, a primary key drop, or a unique constraint drop that a foreign key kept by the sync blocks; when the sync drops every key that can support such a foreign key, those drops) runs first, so the database stays unchanged.
   A column change that the database accepts with the foreign key in place (lengthening a variable-length column where the table below says so) is not counted as refused.
   On MySQL this depends on the column's maximum length in bytes, which the sync reads on import.
@@ -823,11 +824,56 @@ SQLite rebuilds tables and uses its own order.
 - When every selected change is left out of the script and there is no SQL to run, the status line shows the changes left out and the reasons
 - When the initial diff detection finds no differences at all, the dialog reports that and stays open.
   Once a sync has been applied, it re-reads the diff and closes automatically if no differences remain.
-  After a failed run the diff is also re-read automatically, so the list reflects any partially applied changes (relevant on MySQL / Oracle).
+  After a failed run the diff is also re-read automatically, so it reflects any partially applied changes (relevant on MySQL / Oracle).
   If re-reading the diff itself fails (for example, the connection drops), the diff and the script are cleared and nothing can be run until a recalculation succeeds, so a stale script is never run
 - While the diff is being recalculated or the script is running, Recalculate Diff, Execute, Save SQL, Select All, and Deselect All are disabled, and the selection in the list cannot be changed.
-  While the sync script is running the dialog cannot be closed either, because the run would carry on outside the dialog.
+  While the sync script is running or constraints are being restored, the dialog cannot be closed either, because the run would carry on outside the dialog.
   It can be closed during a recalculation
+
+#### Restoring constraints after a sync stops partway
+
+To change a column type or a key, the sync sometimes drops a primary key, unique constraint, or foreign key and adds it back later.
+On MySQL and Oracle, a sync that stops in between leaves those constraints dropped.
+When a sync stops, QuickER reads the database again, and the failure message lists the constraints that existed before the sync and are now missing.
+Constraints you chose to drop are not listed.
+On SQL Server, PostgreSQL, and SQLite the whole sync rolls back, so no constraints are missing.
+
+- Click OK in the message to add the listed constraints back one at a time, with the name and definition they had before the sync.
+  When the database refuses one, QuickER goes on with the rest and then shows the ones it could not restore, with the reasons
+- Click Cancel to leave the database as it is.
+  The list stays in a band at the top of the dialog, where you can click Restore at any time.
+  Remove from List only takes a constraint you do not need off the list, and does not change the database.
+  A constraint you removed is listed again if it comes back and then goes missing again
+- To finish the sync, fix the cause, select the changes to run again, and then click Execute.
+  The confirmation before the run also lists the missing constraints.
+  A constraint that the next sync adds with the definition in the diagram leaves the list.
+  A sync does not bring back a constraint that is not in the diagram, so use Restore for it
+- When you add a constraint with another tool, click Recalculate Diff to take it off the list
+
+The list is lost when you close the dialog, so a confirmation appears first if constraints are still missing.
+The list is also lost if QuickER exits while the sync is running.
+To prepare for that, save the SQL with [Save Restore SQL](#saving-the-restore-sql) before you run the sync.
+
+In the following cases, a constraint cannot be added back or something is not restored.
+
+| What happens | When | How to fix it |
+|---|---|---|
+| MySQL refuses to add a constraint with `Incorrect date value` (error 1292) | A row of the table holds `0000-00-00` in a date column | Fix the date in that row (set another date, or NULL if the column allows it), and then click Restore |
+| Oracle refuses to add a foreign key with ORA-02270 | The referenced columns have no primary key or unique constraint | Add the referenced key first, and then click Restore |
+| Oracle refuses to add a foreign key with ORA-02298 | The original foreign key was `NOVALIDATE`, and some rows have no parent | Fix those rows and click Restore, or run your own SQL with `ENABLE NOVALIDATE` |
+| `AUTO_INCREMENT` of a MySQL column is not restored | The sync stopped after it removed `AUTO_INCREMENT` from the column | After restoring the primary key, add `AUTO_INCREMENT` with `ALTER TABLE … MODIFY COLUMN` to the column named in the message |
+
+#### What changes in a re-added constraint
+
+A constraint that the sync drops and adds back keeps its name, columns, and referential actions.
+QuickER does not read the following settings, so they change to the default.
+This applies to a sync that runs to the end and to Restore alike.
+
+| Dialect | What changes | To get the original setting back |
+|---|---|---|
+| SQL Server | A `NONCLUSTERED` primary key becomes `CLUSTERED` when the table has no other clustered index | Drop the primary key and add it with `PRIMARY KEY NONCLUSTERED` |
+| Oracle | A `DEFERRABLE` foreign key becomes `NOT DEFERRABLE` | Drop the foreign key and add it with `DEFERRABLE` |
+| Oracle | A `NOVALIDATE` foreign key becomes `VALIDATE` (rows without a parent make Oracle refuse it with ORA-02298) | Drop the foreign key and add it with `ENABLE NOVALIDATE` |
 
 ### Saving the SQL and applying it by hand
 
@@ -897,6 +943,34 @@ On SQLite, always back up the database file before you run the script.
 - Only QuickER checks foreign keys, views, and triggers when it runs the script itself.
   After running the file, check each child table with `PRAGMA foreign_key_check(table);`
 
+#### Saving the restore SQL
+
+When a sync script you run by hand stops partway, QuickER cannot tell you which constraints are missing.
+The "Save Restore SQL" button in the preview heading writes a file (`schema-restore.sql` by default) with the SQL that adds back the constraints the next sync drops.
+Save it together with the sync script, and run it only if the sync stops partway.
+
+- Constraints you chose to drop are not in the file.
+  The button is disabled when the sync drops no constraint
+- The same file works wherever the sync stopped.
+  For a constraint that is still there, the database only refuses the statement because the name exists
+- Statements for constraints whose name or definition the sync changes, or that go away with a column or table, are written as comments.
+  Uncomment one only after you check that neither the old constraint nor its replacement exists
+- When the list of missing constraints is shown after a sync, the "Save Restore SQL" button in that band saves the SQL for only the constraints that are missing now
+- On SQLite the button is not shown.
+  If a script you run by hand stops partway, go back to the backup you made before running it
+
+Unlike the sync script, run this file to the end even when a statement is refused.
+
+| Dialect | How to run it |
+|---|---|
+| SQL Server | `sqlcmd -I -i schema-restore.sql` (without `-b`) |
+| PostgreSQL | `psql -f schema-restore.sql` (without `-1` and `ON_ERROR_STOP`) |
+| MySQL | `mysql --default-character-set=utf8mb4 -e "source schema-restore.sql" --force database_name` (put `--force` after `-e`; before it, the option has no effect and the client stops at the first refused statement) |
+| Oracle | In SQL*Plus, run `SET DEFINE OFF` and then `@schema-restore.sql` (without `WHENEVER SQLERROR EXIT`) |
+
+The notes on character sets are the same as [for the sync script](#notes-on-running-the-script).
+After running the file, compare the diagram with the database and check that the constraints are all there.
+
 ### Primary key sync
 
 Changing a table's primary key in the diagram (adding or removing it, or changing the set or order of its key columns) is detected as a single per-table diff item, unselected by default.
@@ -934,8 +1008,11 @@ On MySQL, adding a `NOT NULL` `timestamp` column fills the existing rows with `0
 The confirmation before running names that column (a column of a new table is not named, because the table has no rows).
 To avoid it, add the column as nullable, fill in the values, and then make it `NOT NULL`.
 
-A primary key dropped and re-added by a key column change (see the table above) is named `PK_{table}`.
-When another constraint in the database has that name, the column change is left out of the script and named (see [Tables and columns with the same name](#tables-and-columns-with-the-same-name)).
+A primary key dropped by a key column change (see the table above) is added back with its original name.
+When the primary key itself changes, the new primary key also gets the name of the old one.
+A primary key added to a table that had none is named `PK_{table}`.
+A change that gives another constraint the name a primary key keeps is left out of the script and named (see [Tables and columns with the same name](#tables-and-columns-with-the-same-name)).
+Some settings other than the name can change (see [What changes in a re-added constraint](#what-changes-in-a-re-added-constraint)).
 On MySQL, a foreign key of the table whose primary key changes is also dropped and re-created when its columns lead the old primary key, because the primary key cannot be dropped while it is the only index supporting that foreign key.
 The same applies when dropping a unique constraint whose index is the only one supporting a foreign key (MySQL refuses with error 1553 otherwise).
 When a change leaves the two ends of a foreign key with different types after the sync (altering the type of only one side, for example), the foreign key is not dropped and re-added, and the column change fails as it is (the database stays unchanged).
@@ -1454,6 +1531,7 @@ Only tables whose names have the same schema part are compared.
 A schema-qualified name and an unqualified one (`dbo.Orders` and `dbo_Orders` on SQL Server) are not refused, and the database refuses the second table when you run the DDL.
 
 When constraints that the same sync creates have clashing names, diff sync leaves changes out of the script until no two clash.
+For a primary key that is already in the database, it compares the current name, which the primary key keeps, instead of `PK_{table}`.
 The confirmation names the table of each change left out and the table whose constraint gets the name.
 The sync keeps the constraint it creates first, in the order of added tables, primary keys, unique constraints and foreign keys.
 Within the same kind, it keeps the one whose table name comes first.
@@ -1470,7 +1548,7 @@ On MySQL, when only a non-unique index supports the foreign key columns, the syn
 Diff sync also compares the names of the constraints it creates with those of the constraints in the database that the diagram does not show.
 These are primary keys (the diagram does not store their names), disabled constraints, and foreign keys that refer to tables that are not imported.
 When a constraint with the same name stays within the scope shown in [Detected differences](#detected-differences), the sync leaves out adding the table, changing the primary key, or adding the unique constraint or foreign key, and the confirmation names the constraint and the database table that has it.
-On SQL Server, a column change that drops and re-adds the primary key is left out in the same way.
+A primary key keeps its name even when a column change drops and re-adds it, so a change that gives that name to another constraint is left out too.
 Rename the table or constraint in the diagram, or rename the constraint in the database, then compare again.
 A table being added is also left out of a sync that drops the primary key whose name it uses, because tables are added before primary keys are dropped.
 Compare again after applying the sync, and add the table then.

@@ -1204,6 +1204,52 @@ public sealed class SyncPlanFuzzOracleTests
     }
 
     [Theory(
+        DisplayName = "[Integration] 同期計画の総当たりの表明 5h: 前後の両方で主キーを持つ表の主キーの名前は、選んだ表の追加・削除のほかでは綴りまで変わらない"
+    )]
+    [InlineData("same", "pk_old", "pk_old", null, false)]
+    [InlineData("renamed", "pk_old", "PK_t", null, true)]
+    [InlineData("other-case", "pk_t", "PK_t", null, true)]
+    [InlineData("other-item-of-table", "pk_old", "PK_t", "AlterPrimaryKey", true)]
+    [InlineData("key-removed", "pk_old", null, "AlterPrimaryKey", false)]
+    [InlineData("key-added", null, "PK_t", "AlterPrimaryKey", false)]
+    [InlineData("table-replaced", "pk_old", "PK_t", "DropTable", false)]
+    public void PrimaryKeyNameChanges_CountsEveryRenamedKeyOfKeptTables(
+        string name,
+        string? before,
+        string? after,
+        string? selectedKind,
+        bool violation
+    )
+    {
+        SyncPlanFuzzRunner
+            .PrimaryKeyNameChanges(Import(before), Import(after), Selected())
+            .Should()
+            .HaveCount(violation ? 1 : 0, name);
+
+        static SchemaImportResult Import(string? key) =>
+            new()
+            {
+                PrimaryKeyNames = key is null
+                    ? []
+                    : [new ConstraintNameUse(key, "t", ConstraintNameKind.PrimaryKey)],
+                AutoIncrementColumns = [],
+                DatabaseObjects = [],
+            };
+
+        List<SchemaDiffItem> Selected() =>
+            selectedKind is null
+                ? []
+                :
+                [
+                    new SchemaDiffItem
+                    {
+                        Kind = Enum.Parse<SchemaDiffKind>(selectedKind),
+                        TableName = "t",
+                    },
+                ];
+    }
+
+    [Theory(
         DisplayName = "[Integration] 同期計画の総当たりの表明 5: 新しい取込警告は、図が採番の略記で書いた列を作ったときの AutoIncrementLost だけを説明できるとみなす"
     )]
     [InlineData("added-column", "AutoIncrementLost", "AddColumn", "serial", "c", false, 0)]

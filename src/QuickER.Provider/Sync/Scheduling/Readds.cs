@@ -221,7 +221,7 @@ internal static class Readds
     /// <param name="input">外し直しを決める段の入力</param>
     /// <returns>表ごとに、外す文・付け直す文の順（DB の今の図の表の並び）</returns>
     /// <remarks>
-    /// 主キーの変更を選んだ表は対象にしない（その変更が外して付ける）。主キーの列の並びは DB の今のまま付け直す。
+    /// 主キーの変更を選んだ表は対象にしない（その変更が外して付ける）。主キーの名前と列の並びは DB の今のまま付け直す。
     /// </remarks>
     public static List<ScheduledStep> PrimaryKeys(HashSet<Entity> required, SchedulingInput input)
     {
@@ -249,7 +249,17 @@ internal static class Readds
 
             steps.Add(new ScheduledStep(new DropPrimaryKeyStep(origin, tableName) { Pair = pair }));
             steps.Add(
-                new ScheduledStep(new AddPrimaryKeyStep(origin, tableName, columns) { Pair = pair })
+                new ScheduledStep(
+                    new AddPrimaryKeyStep(
+                        origin,
+                        tableName,
+                        input.Live.PrimaryKeyName(tableName),
+                        columns
+                    )
+                    {
+                        Pair = pair,
+                    }
+                )
             );
         }
 

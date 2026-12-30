@@ -866,7 +866,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Diff.Single("AlterPrimaryKey *");
                             e.Script.Contains("*QUOTENAME(@pk)*");
                             e.Outcome.Exact("committed");
-                            e.Probe("keys").Exact("keys dbo.odd_orders kind=PK name=PK_odd_orders");
+                            e.Probe("keys").Exact("keys dbo.odd_orders kind=PK name=PK_odd]name'x");
                         })
                 ),
             Row(
@@ -891,7 +891,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Outcome.Exact("committed");
                             e.Probe("keys")
                                 .Exact(
-                                    "keys dbo.Orders kind=PK name=PK_Orders",
+                                    "keys dbo.Orders kind=PK name=PK_dbo_Orders",
                                     "keys other.Orders kind=PK name=PK_other_Orders"
                                 );
                         })
@@ -1721,11 +1721,11 @@ internal static partial class SyncPlanExpectationRows
                                 "*WHERE kc.type = 'PK' AND kc.parent_object_id = OBJECT_ID(N'[dbo].[Order]');*",
                                 "*DECLARE @sql nvarchar(max) = N'ALTER TABLE [dbo].[Order] DROP CONSTRAINT ' + QUOTENAME(@pk);*",
                                 "*IF @pk IS NOT NULL EXEC sys.sp_executesql @sql;*",
-                                "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [PK_Order] PRIMARY KEY ([OrderId], [LineNo]);*"
+                                "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [PK_Order_Old] PRIMARY KEY ([OrderId], [LineNo]);*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk Order (OrderId,LineNo)");
-                            e.Probe("keys").Exact("keys dbo.Order kind=PK name=PK_Order");
+                            e.Probe("keys").Exact("keys dbo.Order kind=PK name=PK_Order_Old");
                         })
                 ),
             Row(
@@ -1805,7 +1805,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Script.Contains(
                                 "DECLARE @pk sysname;",
                                 "ALTER TABLE [dbo].[Order] ALTER COLUMN [OldId] int NULL;",
-                                "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [PK_Order] PRIMARY KEY ([OrderId]);*"
+                                "*ALTER TABLE [dbo].[Order] ADD CONSTRAINT [PK_Order_Old] PRIMARY KEY ([OrderId]);*"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk Order (OrderId)", "col Order.OldId int null");
@@ -1836,7 +1836,7 @@ internal static partial class SyncPlanExpectationRows
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk o'rders (code)");
-                            e.Probe("keys").Exact("keys dbo.o'rders kind=PK name=PK_o'rders");
+                            e.Probe("keys").Exact("keys dbo.o'rders kind=PK name=PK_o_old");
                         })
                 ),
             Row(
@@ -1865,7 +1865,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Probe("keys")
                                 .Exact(
                                     "keys dbo.Orders kind=PK name=PK_dbo_Orders",
-                                    "keys sales.Orders kind=PK name=PK_sales_Orders"
+                                    "keys sales.Orders kind=PK name=PK_sales_Orders_Old"
                                 );
                         })
                 ),

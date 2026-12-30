@@ -1,6 +1,7 @@
 using System.Linq;
 using QuickER.Dialects;
 using QuickER.Model;
+using QuickER.Provider.Sync.State;
 using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Provider;
@@ -79,6 +80,13 @@ public static class SyncScriptBuilderHelper
     /// </remarks>
     public static string ForeignKeyNameToAdd(AddForeignKeyStep step, IdentifierLengthLimit limit) =>
         ForeignKeyStepNames.Added(step, limit);
+
+    /// <summary>付ける主キーの名前を返す（文の名前。無ければ既定名）</summary>
+    /// <param name="step">主キーを付ける文</param>
+    /// <param name="limit">既定名に使う識別子の長さの上限（同期の方言の上限）</param>
+    /// <remarks>文の名前は、計画器が入れた DB の主キーの今の名前。外して付け直しても名前は変わらない。</remarks>
+    public static string PrimaryKeyNameToAdd(AddPrimaryKeyStep step, IdentifierLengthLimit limit) =>
+        PostSyncPrimaryKeyNames.Effective(step.Name, step.TableName, limit);
 
     /// <summary>外部キーを付ける文の ON DELETE / ON UPDATE 参照アクション句を生成する</summary>
     /// <param name="step">外部キーを付ける文</param>

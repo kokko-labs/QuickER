@@ -131,7 +131,7 @@ public sealed class MySqlSchemaSyncExecutor : ISchemaSyncExecutor
     /// スクリプトを <c>;</c> 終端で文へ分割する。文字列リテラル（<c>'...'</c> / <c>"..."</c> / <c>`...`</c>）内および
     /// 行コメント（<c>--</c>）内の <c>;</c> は区切りとして扱わない単純パーサ
     /// </summary>
-    internal static List<string> SplitStatements(string script)
+    public static List<string> SplitStatements(string script)
     {
         var statements = new List<string>();
         var current = new StringBuilder();
