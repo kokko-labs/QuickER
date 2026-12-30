@@ -207,7 +207,8 @@ internal static class ColumnTypeRoleKnownFailures
                 ColumnTypeRoleScenario.Order,
                 ColumnTypeRoleScenario.Update,
             ],
-            cell => IsUnmappedBySqlite(cell) && IsMadeByDatabase(cell),
+            // cidr は、値の変換が文字列から読む
+            cell => IsComparedByIdentity(cell) && IsMadeByDatabase(cell),
             "could not be mapped to HolderEntity.Val"
         ),
         new(
@@ -215,7 +216,8 @@ internal static class ColumnTypeRoleKnownFailures
             SpecialColumnsSlice,
             Sqlite,
             [ColumnTypeRoleScenario.Uniqueness, ColumnTypeRoleScenario.EditModelUniqueness],
-            cell => IsArray(cell) && IsMadeByDatabase(cell) && cell.Role.IsUnique,
+            cell =>
+                PassesUnmappedValueToSqlite(cell) && IsMadeByDatabase(cell) && cell.Role.IsUnique,
             NoSqliteMapping
         ),
         new(
@@ -223,7 +225,8 @@ internal static class ColumnTypeRoleKnownFailures
             SpecialColumnsSlice,
             Sqlite,
             [ColumnTypeRoleScenario.References, ColumnTypeRoleScenario.EditModelReferences],
-            cell => IsArray(cell) && IsMadeByDatabase(cell) && IsReferenced(cell),
+            cell =>
+                PassesUnmappedValueToSqlite(cell) && IsMadeByDatabase(cell) && IsReferenced(cell),
             NoSqliteMapping
         ),
         new(
@@ -241,64 +244,6 @@ internal static class ColumnTypeRoleKnownFailures
             [ColumnTypeRoleScenario.References, ColumnTypeRoleScenario.EditModelReferences],
             cell => IsIpNetwork(cell) && IsUnsetButPresent(cell) && IsReferenced(cell),
             "op_Equality of IPNetwork"
-        ),
-        // 複製と転送の JSON が、IP アドレスとネットワークを読み書きできない
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            InMemory,
-            [ColumnTypeRoleScenario.Clone, ColumnTypeRoleScenario.Transfer],
-            cell => IsIpAddress(cell) && !IsMadeByDatabase(cell) && !DoesNotCompile(cell),
-            "SocketException"
-        ),
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            InMemory,
-            [ColumnTypeRoleScenario.Clone],
-            cell => IsIpNetwork(cell) && !IsMadeByDatabase(cell),
-            "が 0.0.0.0/0 になった"
-        ),
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            InMemory,
-            [ColumnTypeRoleScenario.Transfer],
-            cell => IsIpNetwork(cell) && (!IsMadeByDatabase(cell) || IsUnsetButPresent(cell)),
-            "SocketException"
-        ),
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            Sqlite,
-            [ColumnTypeRoleScenario.Transfer],
-            // 値を書く組は 1 行も足せない（CN-2）
-            cell => IsIpNetwork(cell) && IsUnsetButPresent(cell),
-            "SocketException"
-        ),
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            EfCore,
-            [ColumnTypeRoleScenario.Clone, ColumnTypeRoleScenario.Transfer],
-            cell => IsIpAddress(cell) && !DoesNotCompile(cell) && !HasNoModel(cell),
-            "SocketException"
-        ),
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            EfCore,
-            [ColumnTypeRoleScenario.Clone],
-            cell => IsIpNetwork(cell) && !HasNoModel(cell),
-            "が 0.0.0.0/0 になった"
-        ),
-        new(
-            "7EN4",
-            SpecialColumnsSlice,
-            EfCore,
-            [ColumnTypeRoleScenario.Transfer],
-            cell => IsIpNetwork(cell) && !HasNoModel(cell),
-            "SocketException"
         ),
         // 配列と inet を参照の等値で比べる
         new(
@@ -498,6 +443,10 @@ internal static class ColumnTypeRoleKnownFailures
 
     private static bool IsUnmappedBySqlite(ColumnRoleCell cell) =>
         IsComparedByIdentity(cell) || IsIpNetwork(cell);
+
+    /// <summary>事前チェックが、SQLite のドライバの受けない値をパラメータに渡す組か（配列と、値オブジェクトの cidr。値オブジェクトを使わない cidr は、その前の値の比較で終わる）</summary>
+    private static bool PassesUnmappedValueToSqlite(ColumnRoleCell cell) =>
+        IsArray(cell) || (IsIpNetwork(cell) && cell.Variant == ColumnRoleVariant.ValueObjects);
 
     private static bool IsInEditModel(ColumnRoleCell cell) => !IsComparedByIdentity(cell);
 

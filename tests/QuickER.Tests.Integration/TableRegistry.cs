@@ -141,6 +141,22 @@ internal static class TableRegistry
             ]
         ),
         new(
+            "SqliteStoredText",
+            "SQLite の列に文字列で保存された日時と経過時間の表（時差の無い日時は UTC と読み、日の区切りの無い 24 時以上の時刻は断る。エンティティ・射影・単一値のどの口でも、流した機械の時差に依らず同じ値に読む。QuickER 版と EF Core 版の、値オブジェクトあり・なしが同じ行を流す）",
+            [
+                Runtime + "SqliteStoredTextRows.cs",
+                Runtime + "SqliteStoredTextRuntimeTests.cs",
+                "tests/QuickER.Tests/TestSupport/ValuePools/StoredTextForms.cs",
+            ],
+            [
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_01_ValueObjects.scriban",
+                "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.Runtime",
+                "src/QuickER.Runtime.Sqlite",
+                "src/QuickER.Runtime.EntityFrameworkCore",
+            ]
+        ),
+        new(
             "SqliteBinaryStream",
             "SQLite の無制限バイナリ列の Stream の表（行の番号の別名と同じ名前の列 × 表の形 × 列に入っている値の種類ごとに、リポジトリ・Save フック・ローカルの行の口の読み書きが、名指した行だけに届くか）",
             [

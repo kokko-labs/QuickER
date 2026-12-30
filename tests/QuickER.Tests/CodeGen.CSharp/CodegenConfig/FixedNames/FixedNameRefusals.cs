@@ -44,6 +44,10 @@ internal static class FixedNameRefusals
     private const string SyncSection =
         "src/QuickER.CodeGen.CSharp/CLAUDE.md「同期の記述子の一覧のメンバー名」";
 
+    /// <summary>射影の結果型を宣言する名前空間の中に、生成器が作る名前空間の語（コンパイラの答えとの照合は <see cref="FixedNameContractNamespaceTests"/>）</summary>
+    public static IReadOnlyList<string> ContractNamespaceWords { get; } =
+    ["EntityFrameworkCore", "InMemory", "Repositories", "SqlServer", "Sqlite", "Sync"];
+
     /// <summary>宣言</summary>
     public static IReadOnlyList<FixedNameRefusal> All { get; } =
     [
@@ -228,6 +232,14 @@ internal static class FixedNameRefusals
             (_, entry) => IsResultTypeIn(entry, GeneratedFixedTypeNames.External),
             nameof(Strings.CodeGen_Query_ReservedResultTypeName),
             "生成コードが単純名で使う型を隠し、関係の無いメソッドまでコンパイルできなくなる",
+            ResultTypeSection
+        ),
+        new(
+            (_, entry) =>
+                entry.Source == FixedNameSource.ResultType
+                && ContractNamespaceWords.Contains(entry.Text),
+            nameof(Strings.CodeGen_Query_ReservedResultTypeName),
+            "分割か 1 ファイルの同期・2 方言の出力で、結果型と同じ名前の名前空間ができる（CS0101。書き方では避けられない）。オプションで判定を変えない",
             ResultTypeSection
         ),
         new(

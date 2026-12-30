@@ -202,7 +202,7 @@ internal static partial class FixedNameHiding
     }
 
     /// <summary>修飾の付かない名前か（<c>X.Y</c> の <c>Y</c>・<c>global::X</c> の <c>X</c> を除く）</summary>
-    private static bool IsUnqualified(IdentifierNameSyntax name) =>
+    internal static bool IsUnqualified(IdentifierNameSyntax name) =>
         name.Parent switch
         {
             MemberAccessExpressionSyntax access => access.Expression == name,
@@ -247,7 +247,7 @@ internal static partial class FixedNameHiding
     /// <param name="keepsPlural">
     /// 複数形の s を残して <c>{0}s</c> にするか（DbSet の名前は必ず s で終わるので、s で終わらない型の名前を隠さない）
     /// </param>
-    private static string? Template(
+    internal static string? Template(
         string name,
         IReadOnlyList<string> stems,
         bool keepsPlural = false
@@ -279,7 +279,7 @@ internal static partial class FixedNameHiding
     private static partial Regex DiagramWord();
 
     /// <summary>図の名前から、単数形と複数形で変わる末尾を除いたもの</summary>
-    private static List<string> StemsOf(ErDiagram diagram) =>
+    internal static List<string> StemsOf(ErDiagram diagram) =>
         [
             .. diagram
                 .Entities.SelectMany(table =>
@@ -444,6 +444,13 @@ public sealed class FixedNameHidingTests
             )
             .ToHashSet(StringComparer.Ordinal);
 
+    /// <summary>式の中に単純名で書く、図から決まる型の型紙</summary>
+    internal static IReadOnlySet<string> HideableTemplates { get; } =
+        Hideable
+            .Values.SelectMany(names => names)
+            .Except(HideableNames)
+            .ToHashSet(StringComparer.Ordinal);
+
     private static readonly Lazy<FixedNameHidingSurvey> Grid = new(() =>
         Union(
             FixedNameConfig.All,
@@ -488,9 +495,9 @@ public sealed class FixedNameHidingTests
     }
 
     /// <remarks>
-    /// 値オブジェクトの型は、総当たりの図の列の全部から作った名前を試す（<see cref="FixedNameContext.DerivedIdentifiers"/>）。
-    /// その表のエンティティの型と同じ名前の列は、エンティティのクラスの中で囲む型と同じ名前になるので、生成が断る
-    /// （CodegenCaseTests の列のインターフェイスの行）。
+    /// 図から決まる型（エンティティと値オブジェクト）は、名前の一覧に入らない。値オブジェクトの型は、総当たりの図の列の全部から作った名前を
+    /// 試す（<see cref="FixedNameContext.DerivedIdentifiers"/>）。図の名前から作るメンバーが図から決まる型を隠す形は、型紙どうしの重なりを
+    /// 計算して流す（<see cref="FixedNameTemplateOverlapTests"/>）。生成が断るのは、列の名前がエンティティのクラスの名前と同じ形だけ。
     /// </remarks>
     [Fact(
         DisplayName = "[生成の構成/名前] 式の中に単純名で書く型の名前は、どれも総当たりが試す名前に入っている"

@@ -338,6 +338,8 @@ Removing that column or its table does not change the query: the GUI status bar 
 The result type name of a projection becomes a class in the generated namespace, so it must not collide with another type there.
 QuickER refuses a name that is a generated class or interface (`OrderEntity`, `IOrderRepository`, a value object such as `AmountValue`), a runtime type, or a library type the generated code uses by its simple name (`Task`, `Expression`, and the like).
 It also refuses `_` and `notnull`, which C# gives a meaning of their own where the generated code uses them.
+The words the generated namespaces use (`EntityFrameworkCore`, `InMemory`, `Repositories`, `SqlServer`, `Sqlite` and `Sync`) are refused whatever the output settings are.
+A name that matches a namespace of your own is a generation error only when the output you chose could not compile with it (see [Names generation refuses](code-generation.md#names-generation-refuses)).
 The error names the query and the type.
 The GUI's query definition dialog and `set_query` run the same check before saving.
 
@@ -698,6 +700,10 @@ It does not write such a value: `InsertAsync`, `UpdateAsync`, `BulkInsertAsync` 
 > Equality and `IN` give the C# answer for any value, but an ordering comparison (`<` and the like) and sorting follow the order of the text, and give the C# answer only between values from 0 to under 24 hours.
 > The EF Core Repository refuses an ordering comparison and sorting on a `TimeSpan` column (a limitation of the EF Core SQLite provider).
 
+> **Known limitation**: when another program has stored a time of 24 hours or more without its days in a SQLite `TimeSpan` column, such as `30:10:00`, reading that row throws an exception.
+> Store it with the days, as `1.06:10:00`.
+> Only when the EF Core Repository reads an entity does the provider read it as 30 days and 10 hours.
+
 A comparison on a `DateTimeOffset` column compares instants, as C# does.
 Two values with different offsets that mark the same instant are equal (`2024-01-01 12:00 +09:00` equals `2024-01-01 03:00 +00:00`), and `<` orders by the instant, not by the local time.
 
@@ -705,6 +711,9 @@ Two values with different offsets that mark the same instant are equal (`2024-01
 > Equality, `IN`, an ordering comparison, and sorting give the C# answer only between values with the same offset.
 > Values with different offsets compare by their text, so the same instant with another offset is not equal.
 > The EF Core Repository refuses an ordering comparison and sorting on a `DateTimeOffset` column (a limitation of the EF Core SQLite provider).
+
+> **Known limitation**: a value without an offset in a SQLite `DateTimeOffset` column, the form SQL's `CURRENT_TIMESTAMP` and `datetime()` write, is read as UTC (offset 0).
+> A condition compares text that carries the offset, so using the value you read as a condition does not find that row.
 
 > **Known limitation**: on the EF Core Repository, a PostgreSQL `timestamp with time zone` (`timestamptz`) column takes only UTC values (offset 0).
 > Npgsql refuses to write a `DateTimeOffset` with another offset, or to send one as a compared value, with an `ArgumentException`, so convert the value with `ToUniversalTime()` first.

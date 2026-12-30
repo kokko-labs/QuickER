@@ -274,6 +274,7 @@
       "ulong-ulong-max",
       "ulong-zero"
     ],
+    "SqliteStoredTextRows": [],
     "SyncColumnChanges": [
       "mysql-add-binary",
       "mysql-add-bit",

@@ -232,6 +232,12 @@ The columns `display_name` and `get_display_name` do not stop generation.
 It leaves the display name support out of that class and reports a warning.
 You can enter these two in the diagram as well.
 
+Generation also stops when a type name made from a table, a column or the result type of a named query clashes with a namespace of the output.
+This happens only when the output has two or more namespaces.
+For example, with `RepositoryNamespace` set to `App.Data` and `EntityNamespace` to `App.Data.Models`, a result type named `Models` and the namespace would both be `App.Data.Models`.
+The error names the type and the namespace, so rename one of them.
+You can enter such a name, because the answer depends on the output settings.
+
 Each DBMS also has rules for the length and characters of a name (see [Identifier length limits](database.md#identifier-length-limits)).
 Table names that start with `quicker_sync_` are for QuickER itself, so the diagram editor and the AI tools refuse them (see [What the import looks at](database.md#what-the-import-looks-at)).
 
@@ -332,6 +338,9 @@ Keep a number of months in an integer column.
 **Reading an `inet` value as `IPAddress` drops its netmask** (the `/24` in `192.168.0.1/24`), as Npgsql does by default.
 **`inet` columns are left out of edit models and value objects** (an edit model is one text input per column and has no way to build an `IPAddress` from the input).
 As with array columns, generation names those columns, and a UNIQUE constraint that contains one is left out of the edit model's duplicate check.
+
+The QuickER Repository for SQLite cannot write a value to a `cidr`, `inet` or array column (the SQLite driver does not take these types, and the write throws an exception).
+A `cidr` column can be saved as NULL and a value already in it can be read, but the duplicate and reference checks of a row that has a value throw an exception.
 
 PostgreSQL's `date`, `timestamp`, `time with time zone`, `json`, `jsonb` and `xml` columns, and arrays of them, get their column type declared in EF Core mode, so EF Core can write them (see [EF Core mode](code-generation-backends.md#ef-core-mode-generateefcorerepositories)).
 
@@ -448,7 +457,7 @@ In layered output, `RootNamespace` does not appear in the derived defaults, sinc
 Points worth knowing about layered output:
 
 - **Only namespaces, file placement, and the fixed runtime's visibility change.**
-  Apart from the `namespace` declarations and `using` directives, the schema-dependent code is identical to plain split output, and the API reference (`.g.md`) shows the actual, derived namespaces.
+  Apart from the `namespace` declarations, the `using` directives and the namespace of a type written with its full name, the schema-dependent code is identical to plain split output, and the API reference (`.g.md`) shows the actual, derived namespaces.
   The fixed runtime (`Runtime*.g.cs`) is emitted with `public` visibility, because the layers are separate assemblies, so the runtime surface follows the same rule as the NuGet packages, which publish the same types as `public` for the same reason.
   The generated projects therefore build with plain project references, and no `InternalsVisibleTo` is needed.
 - The repository contracts sit in the domain layer as DDD-style ports.

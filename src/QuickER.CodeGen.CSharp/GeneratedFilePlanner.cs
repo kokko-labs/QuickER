@@ -631,6 +631,24 @@ public static class GeneratedFilePlanner
             ? "Sqlite"
             : "SqlServer";
 
+    /// <summary>射影の結果型を宣言する名前空間のすぐ中に、QuickER が決まった語で作る名前空間の語</summary>
+    /// <remarks>
+    /// 同じ名前の結果型は、名前空間と同じ名前の型を宣言することになり（CS0101）、書き方では避けられないので、クエリを定義するときに断る。
+    /// どの語が現れるかは出力の設定で決まるが、出力の設定を知らない保存時（GUI・MCP）と答えを揃えるため、現れうる語の全部を断る。
+    /// 結果型を宣言するのは契約のファイルで、その名前空間の中に方言別の実装・EF Core・インメモリ・同期の名前空間が並ぶ。1 ファイルの
+    /// 出力ではルート名前空間が契約を持ち、その中に <c>Repositories</c> が並ぶ。
+    /// </remarks>
+    internal static IReadOnlySet<string> WordsInsideContractNamespace { get; } =
+        new HashSet<string>(StringComparer.Ordinal)
+        {
+            DefaultSuffix(GenerationBucket.Repository),
+            DefaultSuffix(GenerationBucket.EfCore),
+            DefaultSuffix(GenerationBucket.InMemory),
+            DefaultSuffix(GenerationBucket.Sync),
+            DialectNamespaceSuffix(QuickER.Dialects.DialectNames.SqlServer),
+            DialectNamespaceSuffix(QuickER.Dialects.DialectNames.Sqlite),
+        };
+
     /// <summary>
     /// 出力ファイルの計画を作成する
     /// </summary>

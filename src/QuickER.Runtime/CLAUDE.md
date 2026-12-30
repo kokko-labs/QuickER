@@ -201,7 +201,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - **UPDATE の WHERE のキーと版は、SET の列のパラメータと重ならない名前（`EntitySaveMetadata` の定数の `@key_id`・`@original_row_version`）で束縛する**：重なると、キーでない列 `id`・`original_row_version` を持つ表の UPDATE を、SQL Server がパラメータ名の重複（Msg 134）で断る。→ `src/QuickER.Runtime/CLAUDE.crud.md`「更新できる列が無い表の UPDATE」
 
 ### ドライバが返した値の型変換
-- **ドライバが返した値の型変換は `RawValueConverter.ConvertRaw` を通す（`Convert.ChangeType` 単独にしない）。外から来た値（`ConvertInput`）だけは整数の型へ小数部のある数を丸めずに断る**：`IConvertible` を実装しない型が SQLite で必ず `InvalidCastException` になる。外から来た `2.5` を丸めると、値オブジェクトの `TryCreateFrom` が黙って `2` を作る。→ `src/QuickER.Runtime/CLAUDE.binary-columns.md`「ドライバが返した値の型変換」
+- **ドライバが返した値の型変換は `RawValueConverter.ConvertRaw` を通す（`Convert.ChangeType` 単独にしない）。外から来た値（`ConvertInput`）だけは整数の型へ小数部のある数を丸めずに断る**：`IConvertible` を実装しない型が SQLite で必ず `InvalidCastException` になる。外から来た `2.5` を丸めると、値オブジェクトの `TryCreateFrom` が黙って `2` を作る。別の値に読める文字列（`30:10:00`・`10.0.0.1/8`）はどちらも断り、時差の無い日時は、DB の値なら UTC とみなす。→ `src/QuickER.Runtime/CLAUDE.binary-columns.md`「ドライバが返した値の型変換」
 
 ### 接続を指定して行を読み書きする契約（ILocalRowStore）
 - **`ILocalRowStore` はどの操作もトランザクションを始めも終わりもせず、呼び出し側が接続を開いて始め、同じ接続を全操作へ渡して自分で終える。署名はドライバの型を名指ししない（BCL の型と `EntityBaseCore` だけ）**：同期のエンジンが自分の接続とトランザクションの中で行を読み書きする、方言中立の口だから。→ `src/QuickER.Runtime/CLAUDE.crud.md`「接続を指定して行を読み書きする契約（ILocalRowStore）」

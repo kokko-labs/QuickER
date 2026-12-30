@@ -1457,11 +1457,33 @@ public abstract class EditModelBaseCore
         Unparsable,
     }
 
-    /// <summary>Parses a normalized input string as <typeparamref name="TValue"/> (the same semantics as the type's own TryParse with the current culture).</summary>
+    /// <summary>Parses a normalized input string as <typeparamref name="TValue"/> (the same semantics as the type's own TryParse with the current culture, except for the two types below).</summary>
+    /// <remarks>
+    /// The TryParse of <see cref="TimeSpan"/> and of <see cref="global::System.Net.IPNetwork"/> reads some text as a value other
+    /// than the one it states ("30:10:00" as 30 days, "10.0.0.1/8" as 10.0.0.0/8). Those two go through
+    /// <see cref="RawValueConverter.ConvertInput"/>, which refuses such text, so the screen and an import give the same answer.
+    /// </remarks>
     /// <param name="normalized">The normalized input string.</param>
     /// <param name="parsed">The parsed value.</param>
     protected static bool TryParseInput<TValue>(string normalized, out TValue parsed)
-        where TValue : IParsable<TValue> => TValue.TryParse(normalized, null, out parsed!);
+        where TValue : IParsable<TValue>
+    {
+        if (typeof(TValue) != typeof(TimeSpan) && typeof(TValue) != typeof(global::System.Net.IPNetwork))
+        {
+            return TValue.TryParse(normalized, null, out parsed!);
+        }
+
+        try
+        {
+            parsed = (TValue)RawValueConverter.ConvertInput(normalized, typeof(TValue), CultureInfo.CurrentCulture);
+            return true;
+        }
+        catch (Exception ex) when (ex is FormatException or OverflowException)
+        {
+            parsed = default!;
+            return false;
+        }
+    }
 
     /// <summary>Converts a normalized input string to binary (empty becomes an empty array; Base64 otherwise).</summary>
     /// <param name="normalized">The normalized input string.</param>

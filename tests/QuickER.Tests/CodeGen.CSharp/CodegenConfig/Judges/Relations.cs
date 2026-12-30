@@ -211,7 +211,7 @@ internal static class Relations
 
     /// <summary>
     /// 層別を外して分割にした変種と比べる：ファイル名の並びが同じ。<c>.g.cs</c> は namespace 宣言・using 行・内容ハッシュの行と、
-    /// 名指しの型 <c>{Repository}UniquenessConstraints</c>・<c>{Repository}ReferenceChecks</c> の宣言の可視性を除けば同じで、Runtime 系はさらに可視性（<c>public</c> / <c>internal</c>）
+    /// 名指しの型 <c>{Repository}UniquenessConstraints</c>・<c>{Repository}ReferenceChecks</c> の宣言の可視性と、完全名で書いた型の名前空間を除けば同じで、Runtime 系はさらに可視性（<c>public</c> / <c>internal</c>）
     /// だけが違ってよい（元の <c>LayeredOutputTests.Generate_Layered_KeepsContentIdenticalExceptNamespaces</c> の比較を Runtime 系・一意制約のある図まで広げたもの）
     /// </summary>
     /// <remarks>
@@ -255,8 +255,8 @@ internal static class Relations
             }
 
             var runtime = layered.FileName.StartsWith("Runtime", StringComparison.Ordinal);
-            var left = StripNamespaceLines(layered.Content, runtime);
-            var right = StripNamespaceLines(splitFile.Content, runtime);
+            var left = StripNamespaceLines(NameByFile(layered.Content, input.Result), runtime);
+            var right = StripNamespaceLines(NameByFile(splitFile.Content, split), runtime);
 
             if (!string.Equals(left, right, StringComparison.Ordinal))
             {
@@ -268,6 +268,59 @@ internal static class Relations
 
         return problems;
     }
+
+    /// <summary>生成物が宣言する型の完全名（<c>global::</c> つき）の名前空間を、その型を宣言するファイルの名前へ書き換える</summary>
+    /// <remarks>
+    /// 層別と分割は名前空間だけが違うので、完全名で書いた型は違う文字になる。名前空間を消さずにファイルの名前へ替えるので、
+    /// 片方だけが別のファイルの型を指す誤りは違いとして残る。宣言が見つからない型（.NET の型など）は書き換えない。
+    /// </remarks>
+    /// <param name="content">書き換える本文</param>
+    /// <param name="result">本文を含む生成結果</param>
+    private static string NameByFile(string content, CodeGenerationResult result) =>
+        QualifiedTypeName.Replace(
+            content,
+            match =>
+            {
+                var parts = match.Groups["path"].Value.Split('.');
+
+                // 完全名の後ろにはメンバーの名前も続くので、名前空間と型の境目を長い名前空間から順に探す
+                for (var length = parts.Length - 1; length > 0; length--)
+                {
+                    var declaring = result.Files.FirstOrDefault(file =>
+                        Declares(file.Content, string.Join('.', parts[..length]), parts[length])
+                    );
+
+                    if (declaring is not null)
+                    {
+                        return $"global::({declaring.FileName}).{string.Join('.', parts[length..])}";
+                    }
+                }
+
+                return match.Value;
+            }
+        );
+
+    /// <summary>生成物の本文が、名前空間の中に型を宣言するか</summary>
+    /// <param name="content">生成物の本文</param>
+    /// <param name="namespaceName">名前空間の名前</param>
+    /// <param name="type">型の名前</param>
+    private static bool Declares(string content, string namespaceName, string type) =>
+        Regex.IsMatch(
+            content,
+            $@"^\s*namespace {Regex.Escape(namespaceName)}\b(?!\.)",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant
+        )
+        && Regex.IsMatch(
+            content,
+            $@"\b(?:class|struct|interface|record|enum) {type}\b",
+            RegexOptions.CultureInvariant
+        );
+
+    /// <summary><c>global::</c> つきの完全名</summary>
+    private static readonly Regex QualifiedTypeName = new(
+        @"global::(?<path>\w+(?:\.\w+)+)",
+        RegexOptions.CultureInvariant
+    );
 
     /// <summary>2 つのテキストが初めて食い違う行（失敗の文に添える）</summary>
     private static string FirstDifference(string left, string right)

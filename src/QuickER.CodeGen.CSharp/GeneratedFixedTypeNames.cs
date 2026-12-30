@@ -117,6 +117,7 @@ public static class GeneratedFixedTypeNames
             "MapperBaseCore",
             "NavigationJson",
             "NavigationReferenceAttribute",
+            "NetworkJsonConverterFactory",
             "NonClosingStream",
             "NpgsqlValueObjectListNulls",
             "ObservedSqlConnectionFactory",

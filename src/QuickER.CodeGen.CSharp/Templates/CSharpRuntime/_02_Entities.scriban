@@ -251,7 +251,9 @@ public abstract class EntityBaseCore
         IgnoreReadOnlyProperties = true,
         ReferenceHandler = ReferenceHandler.IgnoreCycles,
         {{~ if generate_value_objects ~}}
-        Converters = { new ValueObjectJsonConverterFactory() },
+        Converters = { new NetworkJsonConverterFactory(), new ValueObjectJsonConverterFactory() },
+        {{~ else ~}}
+        Converters = { new NetworkJsonConverterFactory() },
         {{~ end ~}}
     };
 
@@ -262,7 +264,9 @@ public abstract class EntityBaseCore
         ReferenceHandler = ReferenceHandler.IgnoreCycles,
         WriteIndented = true,
         {{~ if generate_value_objects ~}}
-        Converters = { new ValueObjectJsonConverterFactory() },
+        Converters = { new NetworkJsonConverterFactory(), new ValueObjectJsonConverterFactory() },
+        {{~ else ~}}
+        Converters = { new NetworkJsonConverterFactory() },
         {{~ end ~}}
     };
 

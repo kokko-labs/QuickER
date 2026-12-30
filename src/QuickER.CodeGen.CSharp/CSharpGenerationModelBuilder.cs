@@ -76,6 +76,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         );
         _diagram = diagram;
         _options = options;
+        _importedTypeNames = new ImportedTypeNames(options);
         _identifierLimit = IdentifierLengthLimits.ForDiagramTarget(diagram.TargetDbms);
         _uniqueConstraintNames = ConstraintNames.ResolveUniqueConstraintNames(
             diagram.Entities,
@@ -194,6 +195,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         // 重複（CS0102 でコンパイル不能になる出力）を検出する。ナビゲーション名と EditModel の
         // 派生名はここでしか確定しないため、生成前検証ではなくこの位置で行う
         ValidateGeneratedMemberNames(model, diagnostics);
+        ValidateTypeNamesAgainstNamespaces(model, options, diagnostics);
 
         return model;
     }
@@ -405,7 +407,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             )
             .ToList();
 
-        var uniquenessBlocks = BuildEditModelUniquenessBlocks(entity, options);
+        var uniquenessBlocks = BuildEditModelUniquenessBlocks(entity, options, typeNames);
 
         return new CSharpEditModelClassModel
         {

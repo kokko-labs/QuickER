@@ -94,6 +94,9 @@
   <data name="CodeGen_Error_GeneratedTypeNameCollision" xml:space="preserve">
     <value>{0} would all generate the type names {1}, so the same type would be declared more than once and the code would fail to compile. Rename the tables or columns so that the generated type names differ. Table names are singularized and given a suffix such as 'Entity', 'EditModel', 'Mapper' or 'Repository' only when they do not already end with it, so 'customer' and 'customers' both become 'CustomerEntity', 'order_edit_model' gives 'OrderEditModel', the EditModel of 'order', and 'i_order' gives 'IOrderRepository', the repository contract of 'order'. The check covers every name the generator can emit, whatever the options and the output layout.</value>
   </data>
+  <data name="CodeGen_Error_GeneratedTypeNameIsNamespace" xml:space="preserve">
+    <value>{0} would generate the type name '{1}', which is also the name of the namespace '{2}' in this output. C# would read the name as the namespace and the code would fail to compile. Change the namespace or the layer folder that contains '{1}', or rename the table, the column, or the result type.</value>
+  </data>
   <data name="CodeGen_Error_GeneratedTypeNameReserved" xml:space="preserve">
     <value>{0} would generate the type name '{1}', which the generated code already declares or refers to by its simple name (a QuickER runtime type, a fixed generated type, or a .NET type). The two would clash and the code would fail to compile. Rename the table or column. The check covers every name the generator can emit, whatever the options and the output layout.</value>
   </data>
@@ -141,6 +144,9 @@
   </data>
   <data name="CodeGen_Origin_TableColumn" xml:space="preserve">
     <value>column '{0}'.'{1}'</value>
+  </data>
+  <data name="CodeGen_Origin_QueryResultType" xml:space="preserve">
+    <value>the result type of named query '{0}'</value>
   </data>
   <data name="CodeGen_Origin_Navigation" xml:space="preserve">
     <value>navigation '{0}'</value>
@@ -536,7 +542,7 @@
     <value>Named query '{0}': result type name '{1}' is already used by another query. Result type names must be unique within the generated namespace.</value>
   </data>
   <data name="CodeGen_Query_ReservedResultTypeName" xml:space="preserve">
-    <value>Named query '{0}': result type name '{1}' is already a type name of the generated code (a generated class or interface, the runtime, or a library type the generated code uses by its simple name). Choose a different result type name.</value>
+    <value>Named query '{0}': result type name '{1}' is already a type name of the generated code (a generated class or interface, the runtime, or a library type the generated code uses by its simple name) or a word of a namespace the generator can create (such as Repositories or Sync). Choose a different result type name.</value>
   </data>
   <data name="CodeGen_Query_RawSqlUndeclaredParameter" xml:space="preserve">
     <value>The parameter '@{0}' is used in the raw SQL but is not declared.</value>

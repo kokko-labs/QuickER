@@ -94,6 +94,9 @@
   <data name="CodeGen_Error_GeneratedTypeNameCollision" xml:space="preserve">
     <value>{0} がいずれも型名 {1} を作るため、同じ型が重複して宣言され、コンパイルできません。生成される型名が重ならないように、テーブルか列の名前を変えてください。テーブル名は単数形にしてから、まだその語で終わっていないときだけ 'Entity'・'EditModel'・'Mapper'・'Repository' などの接尾辞を付けるため、'customer' と 'customers' はどちらも 'CustomerEntity' になり、'order_edit_model' は 'order' の EditModel と同じ 'OrderEditModel' に、'i_order' は 'order' の Repository 契約と同じ 'IOrderRepository' になります。判定は、オプションと出力の形に依らず、生成し得るすべての名前で行います。</value>
   </data>
+  <data name="CodeGen_Error_GeneratedTypeNameIsNamespace" xml:space="preserve">
+    <value>{0} が型名 '{1}' を作りますが、この出力には同じ名前の名前空間 '{2}' があります。C# が名前を名前空間と読むので、コンパイルできません。'{1}' を含む名前空間か層フォルダを変えるか、テーブル・列・DTO 型の名前を変えてください。</value>
+  </data>
   <data name="CodeGen_Error_GeneratedTypeNameReserved" xml:space="preserve">
     <value>{0} が型名 '{1}' を作りますが、この名前は生成コードがすでに宣言しているか、単純名で参照している型（QuickER のランタイムの型・固定の生成物・.NET の型）と同じです。2 つがぶつかり、コンパイルできません。テーブルか列の名前を変えてください。判定は、オプションと出力の形に依らず、生成し得るすべての名前で行います。</value>
   </data>
@@ -141,6 +144,9 @@
   </data>
   <data name="CodeGen_Origin_TableColumn" xml:space="preserve">
     <value>列 '{0}'.'{1}'</value>
+  </data>
+  <data name="CodeGen_Origin_QueryResultType" xml:space="preserve">
+    <value>名前付きクエリ '{0}' の DTO 型</value>
   </data>
   <data name="CodeGen_Origin_Navigation" xml:space="preserve">
     <value>ナビゲーション '{0}'</value>
@@ -536,7 +542,7 @@
     <value>名前付きクエリ '{0}': DTO 型名 '{1}' は別のクエリで使用済みです。DTO 型名は生成 namespace 内で一意にしてください。</value>
   </data>
   <data name="CodeGen_Query_ReservedResultTypeName" xml:space="preserve">
-    <value>名前付きクエリ '{0}': DTO 型名 '{1}' は生成コードの型名（生成されるクラス・インターフェイス、ランタイム、生成コードが単純名で使うライブラリの型）と衝突します。別の DTO 型名にしてください。</value>
+    <value>名前付きクエリ '{0}': DTO 型名 '{1}' は生成コードの型名（生成されるクラス・インターフェイス、ランタイム、生成コードが単純名で使うライブラリの型）か、生成器が作る名前空間の語（Repositories・Sync など）と衝突します。別の DTO 型名にしてください。</value>
   </data>
   <data name="CodeGen_Query_RawSqlUndeclaredParameter" xml:space="preserve">
     <value>生 SQL 内で使用されているパラメータ '@{0}' が宣言されていません。</value>

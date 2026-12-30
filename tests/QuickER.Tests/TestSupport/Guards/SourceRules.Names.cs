@@ -973,6 +973,18 @@ internal static partial class SourceRules
                     "名前空間を区間に分ける（テーブル名ではない）"
                 ),
                 new(
+                    "src/QuickER.CodeGen.CSharp/NamespaceLookup.cs",
+                    "Contains",
+                    1,
+                    "名前空間の外側があるか（テーブル名ではない）"
+                ),
+                new(
+                    "src/QuickER.CodeGen.CSharp/NamespaceLookup.cs",
+                    "LastIndexOf",
+                    1,
+                    "名前空間の 1 つ外側へ進む（テーブル名ではない）"
+                ),
+                new(
                     "src/QuickER.CodeGen.CSharp/Queries/QueryConditionTypeChecker.cs",
                     "Contains",
                     1,

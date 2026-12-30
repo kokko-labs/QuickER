@@ -73,6 +73,19 @@ internal sealed class ExpressionTypeNames(
     public string OfValueObject(string className) =>
         Qualify(className, () => GeneratedFilePlanner.ResolveValueObjectNamespace(options));
 
+    /// <summary>エンティティの型の名前</summary>
+    /// <remarks>EditModel の入力欄の名前（<c>Binding{列}</c>）は、表 <c>binding_x</c> の列 <c>x_entity</c> でその表のエンティティの型と同じになる。</remarks>
+    /// <param name="className">エンティティのクラス名</param>
+    public string OfEntity(string className) =>
+        Qualify(
+            className,
+            () =>
+                GeneratedFilePlanner
+                    .Plan(options)
+                    .First(spec => spec.Buckets.Contains(GenerationBucket.Entity))
+                    .NamespaceName
+        );
+
     private string Qualify(string typeName, Func<string> namespaceOf) =>
         members.Contains(typeName) ? $"global::{namespaceOf()}.{typeName}" : typeName;
 }

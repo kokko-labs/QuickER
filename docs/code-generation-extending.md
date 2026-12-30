@@ -196,6 +196,14 @@ private static T? ReadCell<T>(IXLTableRow row, int column, IFormatProvider? cult
   An integral target still rejects a decimal point, so `1,234.5` does not pass as an `int`.
   A number that is not text is held to the same rule: an integral target (an enum included) rejects a `double`, `float` or `decimal` with a fractional part instead of rounding it.
   A whole number such as `2.0`, the shape a spreadsheet's numeric cell arrives in, still passes.
+- **A date and time without an offset takes the time zone of the PC running the code.**
+  A `DateTimeOffset` value object gets that PC's offset both from text without an offset and from a spreadsheet's date cell (a `DateTime`).
+  Only a `DateTime` of `DateTimeKind.Utc` gets offset 0.
+  A `TimeSpan` value object cannot be created from a date cell.
+- **Text that would be read as another value is refused.**
+  Write a time of 24 hours or more with its days, as `1.06:10:00`, not as `30:10:00`.
+  A PostgreSQL `cidr` value refuses `10.0.0.1/8`, which has a bit set outside the network, and a shortened address such as `1/32`.
+  The edit models' input fields refuse the same forms.
 - **Binary text is read as Base64**, the same notation the edit models' binding input accepts, so the screen and an import never disagree on the spelling.
   A `byte[]` value passes through as is.
 - Past the conversion this is the ordinary `TryCreate`, so the type's own validation applies unchanged: maximum length, precision, and `OnValidate`.

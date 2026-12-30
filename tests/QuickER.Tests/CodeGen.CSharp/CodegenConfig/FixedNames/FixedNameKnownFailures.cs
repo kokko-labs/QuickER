@@ -56,7 +56,7 @@ internal static class FixedNameKnownFailures
             [
                 .. (
                     from cause in Causes
-                    from config in FixedNameConfig.All
+                    from config in FixedNameConfig.All.Concat(FixedNameLayouts.Configs)
                     from source in Enum.GetValues<FixedNameSource>()
                     from entry in FixedNameGrid.CasesOf(source)
                     where cause.Applies(config, entry)

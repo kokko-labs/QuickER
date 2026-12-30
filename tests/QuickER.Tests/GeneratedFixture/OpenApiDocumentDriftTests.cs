@@ -237,7 +237,7 @@ public sealed class OpenApiDocumentDriftTests
     }
 
     /// <summary>アプリを起動して説明書（OpenAPI 3.1 の JSON・改行は LF）を作る</summary>
-    private static async Task<string> RenderAsync(
+    internal static async Task<string> RenderAsync(
         Action<IServiceCollection> register,
         Action<WebApplication> map,
         Action<OpenApiOptions>? configure

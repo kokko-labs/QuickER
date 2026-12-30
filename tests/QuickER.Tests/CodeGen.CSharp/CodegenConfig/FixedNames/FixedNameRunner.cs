@@ -36,7 +36,19 @@ internal static partial class FixedNameRunner
     /// <param name="sheet">1 つの図にまとめる出どころの組</param>
     public static void Run(FixedNameConfig config, FixedNameSheet sheet)
     {
-        var cases = FixedNameGrid.CasesOf(sheet);
+        Run(config, sheet, FixedNameGrid.CasesOf(sheet));
+    }
+
+    /// <summary>出力の分け方 × 出どころの組のうち、選んだ組を流し、失敗を既知の失敗と照合する</summary>
+    /// <param name="config">構成（分け方つき）</param>
+    /// <param name="sheet">1 つの図にまとめる出どころの組</param>
+    /// <param name="cases">流す組</param>
+    public static void Run(
+        FixedNameConfig config,
+        FixedNameSheet sheet,
+        IReadOnlyList<FixedNameCase> cases
+    )
+    {
         var scopes = cases
             .Select(entry => FixedNameGrid.Scope(config, entry))
             .ToHashSet(StringComparer.Ordinal);
@@ -114,9 +126,9 @@ internal static partial class FixedNameRunner
     /// <param name="result">生成結果</param>
     public static string? CompileProblem(CodeGenerationResult result)
     {
-        if (Refusals(result) is { Count: > 0 } refusals)
+        if (RefusalProblem(result) is { } refused)
         {
-            return $"生成が断った: {refusals[0].Message}";
+            return refused;
         }
 
         var compiled = GeneratedCodeCompiler.Diagnose(result, $"FixedNames.{Guid.NewGuid():N}");
@@ -131,6 +143,11 @@ internal static partial class FixedNameRunner
                     .Select(GeneratedCodeDiagnostics.Describe)
             );
     }
+
+    /// <summary>生成が断ったときの問題の文（断っていなければ null）</summary>
+    /// <param name="result">生成結果</param>
+    public static string? RefusalProblem(CodeGenerationResult result) =>
+        Refusals(result) is [var refusal, ..] ? $"生成が断った: {refusal.Message}" : null;
 
     /// <summary>断りの診断（エラーと、クエリを飛ばす警告）</summary>
     private static List<IdentifiedDiagnostic> Refusals(CodeGenerationResult result) =>

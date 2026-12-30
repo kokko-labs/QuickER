@@ -303,6 +303,7 @@ These definitions are:
 - A parameter named `cancellationToken`, or `take`/`skip` with paging
 - The same parameter or field name twice
 - A result type name already used by another query
+- A result type name that is a word the generated namespaces use (`EntityFrameworkCore`, `InMemory`, `Repositories`, `SqlServer`, `Sqlite` or `Sync`)
 - A result type name that collides with a type of the generated code (a generated class or interface such as `OrderEntity` or `IOrderRepository`, a runtime type, or a library type the generated code uses by its simple name, such as `Task`)
 - `scalar` with `dsl`
 - `paging` outside `list` and `projection`
