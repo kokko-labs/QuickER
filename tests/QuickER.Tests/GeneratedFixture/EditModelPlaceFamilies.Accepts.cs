@@ -20,6 +20,9 @@ internal static partial class PlFamilies
     /// <summary>戻しの因子</summary>
     public const string Restore = "Restore";
 
+    /// <summary>明細だけを見せる一覧の因子</summary>
+    public const string LinesView = "LinesView";
+
     /// <summary>族「受け入れの入口」</summary>
     public static PlFamily Accepts { get; } =
         new(
@@ -37,27 +40,40 @@ internal static partial class PlFamilies
                     "order",
                     "profile"
                 ),
-                F(Delete, "消す手", "mark", "remove"),
+                F(
+                    Delete,
+                    "消す手（none＝消さずに下の行を編集して保存する）",
+                    "mark",
+                    "remove",
+                    "none"
+                ),
                 F(
                     Accept,
-                    "受け入れの口（row＝消した単一の子自身の AcceptChanges）",
+                    "受け入れの口（row＝消した単一の子自身の AcceptChanges・below-first＝根で組み立てた下の 1 行を先に受け入れてから、根を受け入れる）",
                     "AcceptSaved",
                     "AcceptChanges",
                     "AcceptChangesOnly",
                     "AcceptSaved+AcceptChanges",
                     "row",
-                    "AcceptSaved+row"
+                    "AcceptSaved+row",
+                    "below-first"
                 ),
                 F(
                     Below,
-                    "消した行の下への手（move-in＝保存済みの行をほかの親から移して入れる）",
+                    "消した行の下への手（move-in＝保存済みの行をほかの親から移して入れる・load-in＝親を付けずに読み込んだ保存済みの行を入れる）",
                     "none",
                     "edit",
                     "mark",
                     "remove",
-                    "move-in"
+                    "move-in",
+                    "load-in"
                 ),
-                F(When, "下への手の時点", "before-accept", "after-accept"),
+                F(
+                    When,
+                    "下への手の時点（below-first では、下の 1 行の受け入れの前・後）",
+                    "before-accept",
+                    "after-accept"
+                ),
                 F(
                     Restore,
                     "戻し（mark-added＝受け入れの後に、一覧の行は入れ直してから MarkAdded・undo＝保存の後の受け入れの前に、削除をやめる）",
@@ -65,8 +81,17 @@ internal static partial class PlFamilies
                     "mark-added",
                     "undo"
                 ),
+                F(
+                    LinesView,
+                    "明細だけを見せる、親の無い一覧（shown＝最後の保存を受け入れてから、その一覧だけを保存する）",
+                    "none",
+                    "shown"
+                ),
             ],
-            [new FactorGroup(RootKind, Accept, Below, Restore)],
+            [
+                new FactorGroup(RootKind, Accept, Below, Restore),
+                new FactorGroup(RootKind, Accept, LinesView),
+            ],
             BuildAccept
         );
 
@@ -158,6 +183,29 @@ internal static partial class PlFamilies
         var inList = root.Root == PlIds.Roots;
         var below = of[Below];
         var accept = of[Accept];
+        var shown = of[LinesView] == "shown";
+
+        // 明細を持つのは、3 階層の世界の下の行のある根だけ
+        if (shown && (root.World != PlWorldKind.ThreeLevels || root.Child is null))
+        {
+            return null;
+        }
+
+        // 消さない列は、下の 1 行を先に受け入れる順のためだけにある
+        if (of[Delete] == "none" || accept == "below-first")
+        {
+            return
+                of[Delete] == "none"
+                && accept == "below-first"
+                && root.Child is { } child
+                && PlIds.TableOf(child) == 'o'
+                && below is not "move-in" and not "load-in"
+                && of[Restore] == "none"
+                && !shown
+                && (below != "none" || of[When] == "after-accept")
+                ? BuildBelowFirst(family, of, root, child)
+                : null;
+        }
 
         // 一覧から外せるのは、根の一覧の行だけ
         if (of[Delete] == "remove" && !inList)
@@ -173,6 +221,8 @@ internal static partial class PlFamilies
 
         if (
             (below == "move-in" && root.Incoming is null)
+            // 根の一覧を保存する列では、読み直す前の同じ行も画面に残って保存に出る。親を付けずに読み込む口は 3 階層の世界だけが持つ
+            || (below == "load-in" && (inList || root.World != PlWorldKind.ThreeLevels))
             || (below is "edit" or "mark" && root.Child is null)
             || (below == "remove" && root.ChildList is null)
         )
@@ -202,6 +252,16 @@ internal static partial class PlFamilies
             "move-in" =>
             [
                 new(PlOp.Remove, root.IncomingList, root.Incoming),
+                new(
+                    PlOp.Add,
+                    PlIds.ChildList(PlIds.TableOf(root.Incoming!), root.Target),
+                    root.Incoming
+                ),
+                new(PlOp.SetForeignKey, Row: root.Incoming, Parent: root.Target),
+            ],
+            "load-in" =>
+            [
+                new(PlOp.LoadList, PlIds.Loaded, Rows: [root.Incoming!]),
                 new(
                     PlOp.Add,
                     PlIds.ChildList(PlIds.TableOf(root.Incoming!), root.Target),
@@ -247,6 +307,40 @@ internal static partial class PlFamilies
         }
 
         steps.Add(new(PlOp.Save));
+
+        if (shown)
+        {
+            steps.Insert(0, new(PlOp.NewListOf, PlIds.View1, Rows: ["l1000"]));
+            steps.AddRange([new(PlOp.AcceptSaved), new(PlOp.SaveList, PlIds.View1)]);
+        }
+
+        return new PlBuild(new PlRun(family, of, root.World, root.Root, root.Target, steps), null);
+    }
+
+    /// <summary>根で組み立てて保存し、下の 1 行を先に、根を後に受け入れる列を作る</summary>
+    private static PlBuild BuildBelowFirst(
+        PlFamily family,
+        IReadOnlyDictionary<string, string> of,
+        AcceptRoot root,
+        string child
+    )
+    {
+        PlStep[] hands = of[Below] switch
+        {
+            "edit" => [new(PlOp.Edit, Row: child)],
+            "mark" => [new(PlOp.MarkRemoved, Row: child)],
+            "remove" => [new(PlOp.Remove, root.ChildList, child)],
+            _ => [],
+        };
+        var first = new PlStep(PlOp.AcceptSavedRow, Row: child);
+        PlStep[] steps =
+        [
+            new(PlOp.Edit, Row: child),
+            new(PlOp.Save),
+            .. of[When] == "before-accept" ? [.. hands, first] : (PlStep[])[first, .. hands],
+            new(PlOp.AcceptSaved),
+            new(PlOp.Save),
+        ];
         return new PlBuild(new PlRun(family, of, root.World, root.Root, root.Target, steps), null);
     }
 }

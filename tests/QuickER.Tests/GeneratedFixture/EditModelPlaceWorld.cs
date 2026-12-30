@@ -8,6 +8,9 @@ namespace QuickER.Tests.GeneratedFixture;
 /// <summary>EditModel の行 1 つ（フィクスチャの型を隠した口）</summary>
 internal interface IPlRow
 {
+    /// <summary>EditModel の実体</summary>
+    object Source { get; }
+
     /// <summary>行の状態の名前（Added・Updated・Removed・Unchanged）</summary>
     string State { get; }
 
@@ -23,6 +26,16 @@ internal interface IPlRow
     /// <summary><c>MarkUnchanged</c> を呼ぶ</summary>
     void MarkUnchanged();
 
+    /// <summary><c>RowState</c> へ代入する</summary>
+    /// <param name="state">状態の名前</param>
+    void AssignState(string state);
+
+    /// <summary><c>BeginEdit</c> を呼ぶ</summary>
+    void BeginEdit();
+
+    /// <summary><c>CancelEdit</c> を呼ぶ</summary>
+    void CancelEdit();
+
     /// <summary><c>AcceptChanges</c> を呼ぶ</summary>
     /// <param name="includeChildren">子へ下りるか</param>
     void AcceptChanges(bool includeChildren);
@@ -37,6 +50,9 @@ internal interface IPlRow
 /// <summary>EditModel の一覧 1 つ（フィクスチャの型を隠した口。行は Id で渡す）</summary>
 internal interface IPlList
 {
+    /// <summary>一覧の実体</summary>
+    object Source { get; }
+
     /// <summary>行の Id（入っている順）</summary>
     IReadOnlyList<string> Rows { get; }
 
@@ -84,6 +100,9 @@ internal abstract class PlWorld
 {
     private int _edits;
 
+    // 読み直した行の、前の実体（ほかの行が店での親として覚えていることがある）
+    private readonly Dictionary<object, string> _replaced = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>保存する根</summary>
     protected string Root { get; }
 
@@ -121,10 +140,18 @@ internal abstract class PlWorld
                 Lists[step.List!] = CreateList(PlIds.TableOf(step.Rows![0]), step.Rows);
                 return;
             case PlOp.LoadList:
+                foreach (var row in step.Rows!)
+                {
+                    _replaced[Rows[row].Source] = row;
+                }
+
                 Lists[step.List!] = LoadList(step.Rows!);
                 return;
             case PlOp.NewRow:
                 CreateRow(step.Row!, step.Parent);
+                return;
+            case PlOp.NewRowWithoutKey:
+                CreateRowWithoutKey(step.Row!, step.Parent!);
                 return;
             case PlOp.Add:
                 // 既にある行の足し直しは製品が断る。判定役と同じく何もしない手とみなし、一覧の食い違いは店の違いとして見る
@@ -200,12 +227,30 @@ internal abstract class PlWorld
             case PlOp.MarkUnchanged:
                 Rows[step.Row!].MarkUnchanged();
                 return;
+            case PlOp.AssignAdded:
+                Rows[step.Row!].AssignState("Added");
+                return;
+            case PlOp.AssignUnchanged:
+                Rows[step.Row!].AssignState("Unchanged");
+                return;
+            case PlOp.AssignUpdated:
+                Rows[step.Row!].AssignState("Updated");
+                return;
+            case PlOp.BeginEdit:
+                Rows[step.Row!].BeginEdit();
+                return;
+            case PlOp.CancelEdit:
+                Rows[step.Row!].CancelEdit();
+                return;
             case PlOp.SetForeignKey:
                 Rows[step.Row!].SetForeignKey(PlIds.KeyOf(step.Parent!));
                 return;
             case PlOp.Edit:
                 _edits++;
                 Rows[step.Row!].Edit(PlOracle.EditedValue(_edits));
+                return;
+            case PlOp.EditKey:
+                EditKey(step.Row!, PlOracle.EditedKey(step.Row!));
                 return;
             case PlOp.Save:
                 await SaveAsync();
@@ -226,9 +271,101 @@ internal abstract class PlWorld
             case PlOp.AcceptRowChanges:
                 Rows[step.Row!].AcceptChanges(includeChildren: true);
                 return;
+            case PlOp.AcceptRowChangesOnly:
+                Rows[step.Row!].AcceptChanges(includeChildren: false);
+                return;
+            case PlOp.SaveRow:
+                await SaveRowAsync(step.Row!);
+                return;
+            case PlOp.AcceptSavedRow:
+                AcceptSavedRow(step.Row!);
+                return;
             default:
                 throw new ArgumentOutOfRangeException(nameof(step), step.Op, null);
         }
+    }
+
+    /// <summary>全部の行が覚えている、店の行と店での親（親は行の Id。分からなければ null）</summary>
+    public IReadOnlyList<(string Row, bool IsStored, string? Parent)> StoredRows()
+    {
+        var names = NamesOfRows();
+        return
+        [
+            .. Rows.Select(row =>
+            {
+                var stored = EditModelStoredRow.Of(row.Value.Source);
+                return (
+                    row.Key,
+                    stored.IsStored,
+                    stored.Parent is { } parent ? names[parent] : null
+                );
+            }),
+        ];
+    }
+
+    /// <summary>根から辿れる行と、どれかの一覧が削除の予定として覚えている行と、その下の行の Id</summary>
+    public IReadOnlyList<string> RowsOnScreen() =>
+        WithRowsBelow(
+            VisibleRows()
+                .Select(row => row.Row)
+                .Concat(Lists.Values.SelectMany(list => list.RemovedRows))
+        );
+
+    /// <summary>行の Id と実体と、状態の読み口</summary>
+    public IEnumerable<(string Row, object Model, Func<string> State)> RowModels() =>
+        Rows.Select(row => (row.Key, row.Value.Source, (Func<string>)(() => row.Value.State)));
+
+    /// <summary>一覧が削除の予定として覚えている行と、その下の行の Id</summary>
+    /// <param name="list">一覧の Id</param>
+    public IReadOnlyList<string> RemovedFrom(string list) => WithRowsBelow(Lists[list].RemovedRows);
+
+    /// <summary>根の行と、根の一覧から外した行とその下の行の Id</summary>
+    public IReadOnlyList<string> RootRows() =>
+        [
+            .. VisibleRows().Where(row => row.Parent is null).Select(row => row.Row),
+            .. Lists.TryGetValue(PlIds.Roots, out var roots)
+                ? WithRowsBelow(roots.RemovedRows)
+                : [],
+        ];
+
+    /// <summary>行と、画面でその下に居る行の Id</summary>
+    /// <param name="rows">行の Id（世界に無い Id は数えない）</param>
+    public IReadOnlyList<string> WithRowsBelow(IEnumerable<string> rows)
+    {
+        var tops = rows.Where(Rows.ContainsKey)
+            .Select(row => Rows[row].Source)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+        return [.. Rows.Where(other => IsAtOrBelow(other.Value.Source)).Select(other => other.Key)];
+
+        bool IsAtOrBelow(object model)
+        {
+            for (
+                object? current = model;
+                current is not null;
+                current = EditModelStoredRow.ParentOf(current)
+            )
+            {
+                if (tops.Contains(current))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>EditModel の実体 → 行の Id（読み直す前の古い実体も引ける）</summary>
+    private Dictionary<object, string> NamesOfRows()
+    {
+        var names = new Dictionary<object, string>(_replaced, ReferenceEqualityComparer.Instance);
+
+        foreach (var (id, row) in Rows)
+        {
+            names[row.Source] = id;
+        }
+
+        return names;
     }
 
     /// <summary>どれかの一覧の <c>RemovedItems</c> にあるのに、Removed でない行（一覧と行。見せる一覧も親の一覧も見る）</summary>
@@ -276,6 +413,17 @@ internal abstract class PlWorld
     /// <param name="row">行の Id</param>
     public string StateOf(string row) => Rows[row].State;
 
+    /// <summary>行と一覧の実体（名前つき。答えの書き出し <see cref="EditModelAnswers"/> が読む）</summary>
+    public IEnumerable<(string Name, object Item)> Subjects =>
+        Rows.Select(row => (row.Key, row.Value.Source))
+            .Concat(Lists.Select(list => (list.Key, list.Value.Source)));
+
+    /// <summary>最後に保存用に組み立てた Entity（根か並び。まだ無ければ null）</summary>
+    public abstract object? SavedGraph { get; }
+
+    /// <summary>最後に組み立てた Entity の木にある行の Id（木をたどった順。主キーが空の行は除く）</summary>
+    public abstract IReadOnlyList<string> SavedRows();
+
     /// <summary>根（一覧か 1 つの行）に、保存する変更が残っているか</summary>
     public abstract bool HasChanges();
 
@@ -293,6 +441,34 @@ internal abstract class PlWorld
 
     /// <summary>新しい行を作って登録する</summary>
     protected abstract void CreateRow(string row, string? parent);
+
+    /// <summary>新しい行を、主キーを空のまま作って登録する</summary>
+    protected virtual void CreateRowWithoutKey(string row, string parent) =>
+        throw new NotSupportedException("主キーが空の行は 3 階層の世界の注文だけが作る");
+
+    /// <summary>行の主キーを打ち替える（行の Id は元のまま）</summary>
+    /// <param name="row">行の Id</param>
+    /// <param name="key">打ち替えるキー</param>
+    protected virtual void EditKey(string row, int key) =>
+        throw new NotSupportedException("キーの打ち替えは、単一の子を持たない世界だけが作る");
+
+    /// <summary>Entity を、行の EditModel へ <c>ApplyToEditModel</c> で読み込む</summary>
+    /// <param name="row">行の Id</param>
+    /// <param name="load">読み込む Entity</param>
+    public virtual void ReloadRow(string row, PlLoad load) =>
+        throw new NotSupportedException("行の読み込み直しは 3 階層の世界の顧客と注文だけが作る");
+
+    /// <summary>行 1 つだけを保存用に組み立てて保存する</summary>
+    /// <param name="row">行の Id</param>
+    protected virtual Task SaveRowAsync(string row) =>
+        throw new NotSupportedException("行 1 つだけの保存は、単一の子を持たない世界だけが作る");
+
+    /// <summary>行 1 つだけの保存を受け入れる（根から保存した後なら、その行の分だけ）</summary>
+    /// <param name="row">行の Id</param>
+    protected virtual void AcceptSavedRow(string row) =>
+        throw new NotSupportedException(
+            "行 1 つだけの受け入れは、単一の子を持たない世界だけが作る"
+        );
 
     /// <summary>一覧を親へ代入する</summary>
     protected abstract void AssignList(string parent, string list);

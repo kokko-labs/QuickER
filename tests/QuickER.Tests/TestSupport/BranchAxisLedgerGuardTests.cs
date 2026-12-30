@@ -182,6 +182,11 @@ public sealed class BranchAxisLedgerGuardTests
                 [BranchAxisLedgerEntries.EditModelPlacesTable] = PlaceTable(PlFamilies.Owners),
                 [BranchAxisLedgerEntries.EditModelMovesTable] = PlaceTable(PlFamilies.Moves),
                 [BranchAxisLedgerEntries.EditModelAcceptsTable] = PlaceTable(PlFamilies.Accepts),
+                [BranchAxisLedgerEntries.EditModelAwaysTable] = PlaceTable(PlFamilies.Aways),
+                [BranchAxisLedgerEntries.EditModelAwayTouchesTable] = PlaceTable(
+                    PlFamilies.AwayTouches
+                ),
+                [BranchAxisLedgerEntries.EditModelOriginsTable] = PlaceTable(PlFamilies.Origins),
                 [BranchAxisLedgerEntries.MergeOwnershipTable] = GridTable(
                     MergeOwnershipDimensions.Table,
                     MergeOwnershipDimensions.All().Select(MergeOwnershipDimensions.Assign),

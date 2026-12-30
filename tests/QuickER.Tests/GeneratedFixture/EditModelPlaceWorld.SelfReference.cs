@@ -13,7 +13,14 @@ internal sealed class PlSelfReferenceWorld : PlWorld
 {
     private readonly InMemoryDataStore _store = new();
     private readonly NodeMapper _mapper = new();
-    private NodeEntity? _saved;
+
+    // キーを打ち替えた行の、元の Id
+    private readonly Dictionary<EditModelBaseCore, string> _named = new(
+        ReferenceEqualityComparer.Instance
+    );
+
+    // 1 つの行の保存なら NodeEntity、一覧の保存なら List<NodeEntity>
+    private object? _saved;
 
     /// <summary>世界を作る</summary>
     /// <param name="root">保存する根</param>
@@ -53,6 +60,37 @@ internal sealed class PlSelfReferenceWorld : PlWorld
         }
 
         Register(_mapper.CreateEditModel(entities[root]));
+    }
+
+    /// <inheritdoc/>
+    public override object? SavedGraph => _saved;
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> SavedRows()
+    {
+        var rows = new List<string>();
+
+        switch (_saved)
+        {
+            case NodeEntity root:
+                Walk(root);
+                break;
+            case List<NodeEntity> roots:
+                roots.ForEach(Walk);
+                break;
+        }
+
+        return rows;
+
+        void Walk(NodeEntity node)
+        {
+            rows.Add(PlIds.Node(node.NodeId.Value));
+
+            foreach (var child in node.Nodes)
+            {
+                Walk(child);
+            }
+        }
     }
 
     /// <inheritdoc/>
@@ -110,6 +148,14 @@ internal sealed class PlSelfReferenceWorld : PlWorld
     }
 
     /// <inheritdoc/>
+    protected override void EditKey(string row, int key)
+    {
+        var node = Model(row);
+        _named[node] = row;
+        node.BindingNodeId = key.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <inheritdoc/>
     protected override void AssignList(string parent, string list) =>
         Model(parent).Nodes = ((PlList<NodeEditModel>)Lists[list]).Inner;
 
@@ -118,18 +164,33 @@ internal sealed class PlSelfReferenceWorld : PlWorld
         throw new NotSupportedException("自己参照の世界は単一の子を持たない");
 
     /// <inheritdoc/>
-    protected override async Task SaveAsync()
+    protected override Task SaveAsync() => SaveRowAsync(Root);
+
+    /// <inheritdoc/>
+    protected override async Task SaveRowAsync(string row)
     {
-        _saved = _mapper.CreateEntity(Model(Root), includeRemoved: true);
-        await new InMemoryNodeRepository(_store).SaveAsync(_saved);
+        var entity = _mapper.CreateEntity(Model(row), includeRemoved: true);
+        _saved = entity;
+        await new InMemoryNodeRepository(_store).SaveAsync(entity);
     }
 
     /// <inheritdoc/>
-    protected override void AcceptSaved() => _mapper.AcceptSaved(Model(Root), _saved!);
+    protected override void AcceptSavedRow(string row) =>
+        _mapper.AcceptSaved(Model(row), (NodeEntity)_saved!);
 
     /// <inheritdoc/>
-    protected override Task SaveListAsync(string list) =>
-        throw new NotSupportedException("見せる一覧の保存は族「持ち主」だけが作る");
+    protected override void AcceptSaved() => _mapper.AcceptSaved(Model(Root), (NodeEntity)_saved!);
+
+    /// <inheritdoc/>
+    protected override async Task SaveListAsync(string list)
+    {
+        var entities = _mapper.CreateEntities(
+            ((PlList<NodeEditModel>)Lists[list]).Inner,
+            includeRemoved: true
+        );
+        _saved = entities;
+        await new InMemoryNodeRepository(_store).SaveAsync(entities);
+    }
 
     /// <inheritdoc/>
     protected override void AcceptList(string list) =>
@@ -164,5 +225,6 @@ internal sealed class PlSelfReferenceWorld : PlWorld
         new(list, Model, IdOf);
 
     /// <summary>EditModel の行の Id</summary>
-    private static string IdOf(NodeEditModel node) => PlIds.Node(node.NodeId!.Value);
+    private string IdOf(NodeEditModel node) =>
+        _named.TryGetValue(node, out var row) ? row : PlIds.Node(node.NodeId!.Value);
 }

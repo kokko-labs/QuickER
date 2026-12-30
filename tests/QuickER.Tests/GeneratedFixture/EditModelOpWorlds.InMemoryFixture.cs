@@ -40,6 +40,9 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
+    public IEnumerable<(string Name, object Item)> Subjects => [("根", _root), ("対象", _target)];
+
+    /// <inheritdoc/>
     public void Apply(EmStep step)
     {
         switch (step.Move)
@@ -187,6 +190,27 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
                 profile => profile.Bio ?? "(null)"
             ),
         };
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, string?>> ReadParentsAsync()
+    {
+        var parents = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var customer in await new InMemoryCustomerRepository(_store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(customer)] = null;
+        }
+
+        foreach (var profile in await new InMemoryCustomerProfileRepository(_store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(profile)] = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Customer{profile.CustomerId}"
+            );
+        }
+
+        return parents;
     }
 
     /// <inheritdoc/>

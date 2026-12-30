@@ -13,6 +13,11 @@ internal sealed class PlThreeLevelWorld : PlWorld
 {
     private readonly InMemoryDataStore _store = new();
     private readonly EditModelCollection<CustomerEditModel> _customers;
+
+    // キーから Id を作れない行（主キーが空の行と、キーを打ち替えた行）の Id
+    private readonly Dictionary<EditModelBaseCore, string> _named = new(
+        ReferenceEqualityComparer.Instance
+    );
     private object? _saved;
 
     /// <summary>世界を作る</summary>
@@ -33,6 +38,47 @@ internal sealed class PlThreeLevelWorld : PlWorld
         foreach (var customer in _customers)
         {
             Register(customer);
+        }
+    }
+
+    /// <inheritdoc/>
+    public override object? SavedGraph => _saved;
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<string> SavedRows()
+    {
+        var rows = new List<string>();
+        Walk(_saved);
+        return rows;
+
+        void Walk(object? entity)
+        {
+            switch (entity)
+            {
+                case System.Collections.IEnumerable entities:
+                    foreach (var item in entities)
+                    {
+                        Walk(item);
+                    }
+
+                    return;
+                case CustomerEntity customer:
+                    rows.Add(PlIds.Customer(customer.CustomerId.Value));
+                    Walk(customer.Orders);
+                    return;
+                case OrderEntity order:
+                    // 主キーが空の新しい注文は、行の Id を言えない
+                    if (order.OrderId is { } key)
+                    {
+                        rows.Add(PlIds.Order(key.Value));
+                    }
+
+                    Walk(order.OrderLines);
+                    return;
+                case OrderLineEntity line:
+                    rows.Add(PlIds.Line(line.LineId.Value));
+                    return;
+            }
         }
     }
 
@@ -126,10 +172,25 @@ internal sealed class PlThreeLevelWorld : PlWorld
     /// <inheritdoc/>
     protected override IPlList LoadList(IReadOnlyList<string> rows)
     {
-        var entities = EditModelOpQueryStore
-            .Load(_store)
-            .SelectMany(customer => customer.Orders)
-            .Where(order => rows.Contains(PlIds.Order(order.OrderId.Value)));
+        var orders = EditModelOpQueryStore.Load(_store).SelectMany(customer => customer.Orders);
+
+        if (PlIds.TableOf(rows[0]) == 'l')
+        {
+            var lines = new OrderLineMapper().CreateEditModels(
+                orders
+                    .SelectMany(order => order.OrderLines)
+                    .Where(line => rows.Contains(PlIds.Line(line.LineId.Value)))
+            );
+
+            foreach (var line in lines)
+            {
+                Register(line);
+            }
+
+            return Wrap(lines);
+        }
+
+        var entities = orders.Where(order => rows.Contains(PlIds.Order(order.OrderId.Value)));
         var loaded = new OrderMapper().CreateEditModels(entities);
 
         foreach (var order in loaded)
@@ -163,6 +224,106 @@ internal sealed class PlThreeLevelWorld : PlWorld
     }
 
     /// <inheritdoc/>
+    protected override void CreateRowWithoutKey(string row, string parent)
+    {
+        var order = new OrderMapper().CreateEditModel();
+        order.BindingCustomerId = PlIds.KeyOf(parent).ToString(CultureInfo.InvariantCulture);
+        order.BindingMemo = PlOracle.SeedValue(row);
+        _named[order] = row;
+        Register(order);
+    }
+
+    /// <inheritdoc/>
+    protected override void EditKey(string row, int key)
+    {
+        var (model, text) = (Model(row), key.ToString(CultureInfo.InvariantCulture));
+        _named[model] = row;
+
+        switch (model)
+        {
+            case CustomerEditModel customer:
+                customer.BindingCustomerId = text;
+                return;
+            case OrderEditModel order:
+                order.BindingOrderId = text;
+                return;
+            case OrderLineEditModel line:
+                line.BindingLineId = text;
+                return;
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void ReloadRow(string row, PlLoad load)
+    {
+        var key = PlIds.KeyOf(row) + (load == PlLoad.Other ? 5000 : 0);
+        var state = load == PlLoad.New ? RowState.Added : RowState.Unchanged;
+
+        if (Model(row) is CustomerEditModel customer)
+        {
+            var entity = new CustomerEntity
+            {
+                CustomerId = CustomerIdValue.Create(key),
+                Name = customer.Name!,
+                RowState = state,
+            };
+            new CustomerMapper().ApplyToEditModel(entity, customer);
+            return;
+        }
+
+        var order = (OrderEditModel)Model(row);
+        new OrderMapper().ApplyToEditModel(
+            new OrderEntity
+            {
+                OrderId = OrderIdValue.Create(key),
+                CustomerId = order.CustomerId!,
+                RowState = state,
+            },
+            order
+        );
+    }
+
+    /// <inheritdoc/>
+    protected override async Task SaveRowAsync(string row)
+    {
+        if (Model(row) is CustomerEditModel customer)
+        {
+            var entity = new CustomerMapper().CreateEntity(customer, includeRemoved: true);
+            _saved = entity;
+            await new InMemoryCustomerRepository(_store).SaveAsync(entity);
+        }
+        else
+        {
+            var entity = new OrderMapper().CreateEntity(
+                (OrderEditModel)Model(row),
+                includeRemoved: true
+            );
+            _saved = entity;
+            await new InMemoryOrderRepository(_store).SaveAsync(entity);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void AcceptSavedRow(string row)
+    {
+        switch (_saved)
+        {
+            case OrderEntity saved:
+                new OrderMapper().AcceptSaved((OrderEditModel)Model(row), saved);
+                return;
+            case CustomerEntity saved when PlIds.Customer(saved.CustomerId.Value) == row:
+                new CustomerMapper().AcceptSaved((CustomerEditModel)Model(row), saved);
+                return;
+        }
+
+        var customers = _saved as IEnumerable<CustomerEntity> ?? [(CustomerEntity)_saved!];
+        var order = customers
+            .SelectMany(customer => customer.Orders)
+            .Single(order => PlIds.Order(order.OrderId.Value) == row);
+        new OrderMapper().AcceptSaved((OrderEditModel)Model(row), order);
+    }
+
+    /// <inheritdoc/>
     protected override void AssignList(string parent, string list)
     {
         if (Model(parent) is CustomerEditModel customer)
@@ -190,20 +351,9 @@ internal sealed class PlThreeLevelWorld : PlWorld
             _saved = entities;
             await new InMemoryCustomerRepository(_store).SaveAsync(entities);
         }
-        else if (Model(Root) is CustomerEditModel customer)
-        {
-            var entity = new CustomerMapper().CreateEntity(customer, includeRemoved: true);
-            _saved = entity;
-            await new InMemoryCustomerRepository(_store).SaveAsync(entity);
-        }
         else
         {
-            var entity = new OrderMapper().CreateEntity(
-                (OrderEditModel)Model(Root),
-                includeRemoved: true
-            );
-            _saved = entity;
-            await new InMemoryOrderRepository(_store).SaveAsync(entity);
+            await SaveRowAsync(Root);
         }
     }
 
@@ -375,9 +525,10 @@ internal sealed class PlThreeLevelWorld : PlWorld
         rows is null ? [] : new EditModelCollection<T>(rows.Select(row => (T)Model(row)));
 
     /// <summary>EditModel の行の Id</summary>
-    private static string IdOf(EditModelBaseCore model) =>
+    private string IdOf(EditModelBaseCore model) =>
         model switch
         {
+            _ when _named.TryGetValue(model, out var row) => row,
             CustomerEditModel customer => PlIds.Customer(customer.CustomerId!.Value),
             OrderEditModel order => PlIds.Order(order.OrderId!.Value),
             OrderLineEditModel line => PlIds.Line(line.LineId!.Value),
@@ -398,6 +549,9 @@ internal sealed class PlList<T>(
 {
     /// <summary>一覧</summary>
     public EditModelCollection<T> Inner => list;
+
+    /// <inheritdoc/>
+    public object Source => list;
 
     /// <inheritdoc/>
     public IReadOnlyList<string> Rows => [.. list.Select(idOf)];
@@ -451,6 +605,9 @@ internal sealed class PlRow(
     public EditModelBaseCore Model => model;
 
     /// <inheritdoc/>
+    public object Source => model;
+
+    /// <inheritdoc/>
     public string State => model.RowState.ToString();
 
     /// <inheritdoc/>
@@ -464,6 +621,15 @@ internal sealed class PlRow(
 
     /// <inheritdoc/>
     public void MarkUnchanged() => model.MarkUnchanged();
+
+    /// <inheritdoc/>
+    public void AssignState(string state) => model.RowState = Enum.Parse<RowState>(state);
+
+    /// <inheritdoc/>
+    public void BeginEdit() => model.BeginEdit();
+
+    /// <inheritdoc/>
+    public void CancelEdit() => model.CancelEdit();
 
     /// <inheritdoc/>
     public void AcceptChanges(bool includeChildren) => model.AcceptChanges(includeChildren);

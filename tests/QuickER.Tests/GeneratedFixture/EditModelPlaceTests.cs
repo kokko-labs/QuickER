@@ -38,14 +38,22 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
         var counter = new CoverageCounter(family.Table, family.FixedLevels(level));
         var failures = new List<EngineFailure>();
         var report = new EngineReport(EngineIds.GeneratedRuntime);
-        var (runs, exempted) = (0, 0);
+        var (runs, exempted, notAsserted) = (0, 0, 0);
+        var storedRows = new EditModelStoredRowCounts();
+        using var answers = EditModelAnswers.Open(scope);
 
         foreach (var run in family.Runs(level))
         {
             runs++;
             counter.Observe(run.Assignment);
-            var outcome = await PlRunner.RunAsync(run);
+            var outcome = await PlRunner.RunAsync(run, storedRows);
             exempted += outcome.AcceptedDeletedRoot ? 1 : 0;
+            notAsserted += run.NotAsserted is null ? 0 : 1;
+
+            if (answers is not null)
+            {
+                await answers.WriteAsync(run);
+            }
 
             if (outcome.Broken.Count > 0)
             {
@@ -62,10 +70,11 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
         output.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{scope}: 列 {runs} 本・違反 {failures.Count} 本・削除した根の AcceptChanges を例外にした列 {exempted} 本"
+                $"{scope}: 列 {runs} 本・違反 {failures.Count} 本・削除した根の AcceptChanges を例外にした列 {exempted} 本・店と突き合わせない列 {notAsserted} 本"
             )
         );
         CoverageGuard.AtLeast($"{scope} の列", runs, 10);
+        output.WriteLine($"  覚えている店の行: {storedRows}");
 
         var known = EditModelPlaceKnownFailures.Set.Classify(
             failures,
@@ -93,6 +102,7 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
         string?[] problems =
         [
             known.Problem(title, report),
+            EditModelNotComparedCounts.Mismatch(scope, storedRows),
             counts.Count == 0
                 ? null
                 : $"{title}: 既知の失敗に当たった列の本数か集まりが宣言と違う（直ったか、別の欠陥が同じ現れ方で混ざった）\n  "
@@ -111,6 +121,158 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
         );
         coverage.WriteGapUsage(gaps, level, output);
         coverage.AssertGaps(gaps, level, output: output);
+    }
+
+    /// <summary>赤にしない行の数の宣言が、流す範囲だけを名指しする（名前を変えた範囲の宣言が残らない）</summary>
+    [Fact(DisplayName = "EditModel の店との突き合わせ: 数の宣言が、流す範囲だけを名指しする")]
+    public void NotComparedCounts_NameExistingScopes()
+    {
+        string[] scopes =
+        [
+            .. PlFamilies.All.SelectMany(family =>
+                family.Scopes.Select(level => PlRunner.ScopeOf(family, level))
+            ),
+            .. EditModelOpGroups.All.Select(group => EditModelOpSequenceTests.ScopeOf(group)),
+        ];
+        Assert.Empty(EditModelNotComparedCounts.Scopes.Except(scopes));
+    }
+
+    /// <summary>行の状態を決める控えの組の名前</summary>
+    public static TheoryData<string> RowFactIds { get; } =
+        new(PlRowFacts.All.Select(fact => fact.Id));
+
+    /// <summary>表の手で、行が表の組になり、<c>RowState</c> と次の保存への出方が表のとおり</summary>
+    [Theory(DisplayName = "EditModel の行の控え: 作れる組の RowState と保存への出方が表のとおり")]
+    [MemberData(nameof(RowFactIds))]
+    public async Task RowFacts_MatchTable(string id)
+    {
+        var fact = PlRowFacts.All.Single(fact => fact.Id == id);
+        var world = PlWorld.Create(PlWorldKind.ThreeLevels, fact.Root);
+
+        foreach (var step in fact.Steps)
+        {
+            await world.ApplyAsync(step);
+        }
+
+        var model = world.Subjects.Single(subject => subject.Name == fact.Row).Item;
+        Assert.Equal((fact.Id, fact.State), (PlRowFacts.Read(model), world.StateOf(fact.Row)));
+
+        Assert.Equal(fact.Saved, await SavedAsync(world, fact.Row));
+    }
+
+    /// <summary>次の保存が、店の行へすること</summary>
+    private async Task<string> SavedAsync(PlWorld world, string row)
+    {
+        var before = (await world.ReadStoreAsync()).GetValueOrDefault(row);
+
+        try
+        {
+            await world.ApplyAsync(new(PlOp.Save));
+            var after = (await world.ReadStoreAsync()).GetValueOrDefault(row);
+            return before == after ? "なし"
+                : before is null ? "挿入"
+                : after is null ? "削除"
+                : "更新";
+        }
+        catch (InvalidOperationException ex)
+        {
+            output.WriteLine(ex.Message);
+            return PlRowFacts.Refused;
+        }
+    }
+
+    /// <summary>どの組の行でも、行の側の口を呼んだ後の組が表のとおり</summary>
+    [Theory(DisplayName = "EditModel の行の控え: 作れる組へ行の側の口を当てた後の組が表のとおり")]
+    [MemberData(nameof(RowFactIds))]
+    public async Task RowHands_MatchTable(string id)
+    {
+        var fact = PlRowFacts.All.Single(fact => fact.Id == id);
+        var hands = PlRowFacts.Hands.Single(hands => hands.From == PlRowFacts.ShortOf(id));
+        var wrong = new List<string>();
+
+        foreach (var (hand, to) in hands.Answers)
+        {
+            await CheckAsync(
+                hand.ToString(),
+                to,
+                world => world.ApplyAsync(new(hand, Row: fact.Row))
+            );
+        }
+
+        foreach (var (load, to) in hands.Loads)
+        {
+            await CheckAsync(
+                $"Load {load}",
+                to,
+                world =>
+                {
+                    world.ReloadRow(fact.Row, load);
+                    return Task.CompletedTask;
+                }
+            );
+        }
+
+        Assert.Empty(wrong);
+
+        async Task CheckAsync(string hand, string to, Func<PlWorld, Task> apply)
+        {
+            var world = PlWorld.Create(PlWorldKind.ThreeLevels, fact.Root);
+
+            foreach (var step in fact.Steps)
+            {
+                await world.ApplyAsync(step);
+            }
+
+            var refused = false;
+
+            try
+            {
+                await apply(world);
+            }
+            catch (InvalidOperationException ex)
+            {
+                output.WriteLine(ex.Message);
+                refused = true;
+            }
+
+            var model = world.Subjects.Single(subject => subject.Name == fact.Row).Item;
+            var facts = PlRowFacts.ShortOf(PlRowFacts.Read(model));
+            var actual = refused ? PlRowFacts.Refused : facts;
+
+            if (actual != to)
+            {
+                wrong.Add($"{hand}: 期待 {to}・実際 {actual}");
+            }
+
+            // 断った口は、行に何も残さない（控えも、次の保存が店へすることも、呼ぶ前のまま）
+            if (
+                refused
+                && (facts, await SavedAsync(world, fact.Row)) is var left
+                && left != (hands.From, fact.Saved)
+            )
+            {
+                wrong.Add($"{hand}: 断った後に行が変わった {left}");
+            }
+        }
+    }
+
+    /// <summary>表は、製品の控えの水準の全部の組を、作れる組か作れない組のどちらかに 1 回ずつ持つ</summary>
+    [Fact(DisplayName = "EditModel の行の控え: 表が製品の控えの全部の組を 1 回ずつ持つ")]
+    public void RowFacts_CoverEveryCombination()
+    {
+        Assert.Equal(
+            PlRowFacts.EveryCombination().Order(StringComparer.Ordinal),
+            PlRowFacts
+                .All.Select(fact => fact.Id)
+                .Concat(PlRowFacts.Unreachable.Keys)
+                .Order(StringComparer.Ordinal)
+        );
+        Assert.Equal(
+            PlRowFacts
+                .All.Select(fact => PlRowFacts.ShortOf(fact.Id))
+                .Order(StringComparer.Ordinal),
+            PlRowFacts.Hands.Select(hands => hands.From).Order(StringComparer.Ordinal)
+        );
     }
 
     /// <summary>既知に当たった列の食い違う行だけが変わると、本数も現れ方も同じまま、その項目だけを名指す</summary>

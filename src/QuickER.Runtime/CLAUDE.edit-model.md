@@ -12,7 +12,7 @@
 - 確定値が変わったかの比べ方は `EditModelBaseCore.ConfirmedValueEquals` の 1 か所だけが持つ（型の既定の等値＋`DateTimeOffset` は値オブジェクトの中も時差まで）。生成の setter・`EditsMadeSinceApplied`・`RestoreEditsMadeSinceApplied`・主キーの打ち直しの判定が通す。`DateTimeOffset` の等値は瞬間だけを比べるので、素の等値へ戻すと、時差だけの編集が黙って捨てられる。decimal の綴り（`1.0` と `1.00`）・`DateTime` の Kind は列の値が同じなので変更に数えない。重複の検査は DB の一意制約と同じく瞬間で比べるので、ここを通さない。
   - ガード：`CodegenCaseTests` の行 `exec-edit-model-stored-values*`（手順 `edit-model-offset-only-edit`）。mutation 実証済み（時差を比べない・値オブジェクトの中を見ない・3 か所を 1 つずつ素の等値へ戻すと赤）。
 - 行編集のキャンセル（`CancelEdit`）も確定値を正本にする。
-  - `BeginEditCore` が確定値を基底の `_valueSnapshot`（`object?[]`・列テーブル順）へ、RowState を `_rowStateSnapshot` へ退避する。
+  - `BeginEditCore` が確定値を基底の `_valueSnapshot`（`object?[]`・列テーブル順）へ、行の状態の控えを `KeepRowForCancel` で退避する（`src/QuickER.Runtime/CLAUDE.row-state.md`「行の状態の控え（RowFacts）」）。
   - `CancelEditCore` は確定値を内部セッターで戻し、`ExecuteRevert(RevertCore)` で入力文字列を導出し直す。取り消した入力が生んだエラーも `RevertCore` の `ClearInputErrors`（入力エラーの全枠）で消える。
   - 復元の順は restore → `ExecuteRevert` → `ClearDuplicateErrors(DuplicateErrorSource.Database)` → `OnCancelEditCore` → RowState。
   - バインディング文字列を戻してセッターに再パースさせると、無損失ロードで保たれた秒未満・Kind を落とす。RowState は Unchanged のままなので、劣化値が黙って保存され得る。
@@ -41,12 +41,12 @@
 - 保存済みの行を元の一覧から外して別の親の下へ入れたら、削除でなく移動として保存する。行は自分を削除として追跡している一覧を覚え（`_removalTrackers`）、親の下へ入れる口（一覧の挿入・置き換え・範囲の挿入・一覧ごとの代入〔`OwnerModel`〕・1 対 1 の代入〔`SetChild`〕）が、断りの検査の後に `CancelRemovals` で全部の追跡を解いて外す前の状態へ戻す。解かないと、行が `Removed` のまま新しい親の下に入り、画面には見えているのに次の保存が消す。検査の前に解くと、断られた手が元の一覧の削除を取り消す。
 - 先に別の親へ入れてから元の一覧で外す順も移動にする。一覧から出る口は全部 `IsHeldElsewhere`（持ち主が自分でなく、親を持つ）を先に聞き、当たれば手放すだけで、追跡も、今の持ち主と親の消去もしない（`StaysElsewhere`・`LetGo`）。1 対 1 の子も、親がまだ自分のときだけ親を消す。
 - 親を持たない一覧へ入れても移動とみなさない（追跡を残す）。外した行をごみ箱の一覧に並べる画面で、並べただけで削除が取り消されるのを防ぐ。
-- 親が変わった行は Updated にする（`CancelRemoval`・`SetParentModel`・`StaysElsewhere`）。印を付けないと、外部キーを直し忘れたとき、ほかに変更の無い保存は整合の検査の前に終わり、画面だけが移って何も知らされない。元の親へ戻した行は外す前の状態のまま。
+- 店での親（`_storedBelow`）と違う親の下に居る行は Updated と読む（`src/QuickER.Runtime/CLAUDE.row-state.md`「店での親」）。読まないと、外部キーを直し忘れたとき、ほかに変更の無い保存は整合の検査の前に終わり、画面だけが移って何も知らされない。移す順（元を先に空にする・受け入れの前に移す）にも、同じ親の 2 つの一覧の間の移動にも依らない。元の親へ戻した行は、ほかに変更が無ければ Unchanged に戻る。
 - 組み立ての後に移した行は、組み立てた場所の受け入れが決着させる（`src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」）。
-- 守っていない形：先に 1 対 1 の子の側を null にしてから別の親へ付けた行と、同じ親の 2 つの一覧の間の移動には Updated の印が付かない（外部キーを直せば、その編集で付く）。
-- 居場所の列（`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelAccepts`）が未修正として受けている形がある。親を持たない一覧に並べた行の持ち主の取り違え、消した親の下へ移した行の残り、直し忘れを断らない移動の順など。一覧は `EditModelPlaceKnownFailures`（項目ごとに起きること・当たる本数・集まりの要約値）で、直したら項目を消す。
+- 守っていない形：親と一緒に読み込んでいない行は店での親が分からないので、一度も親の下に居ない間に別の親の下へ入れても Updated にならない（外部キーを直せば、その編集でなる）。
+- 居場所の列（`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelAccepts`・`GeneratedRuntime/EditModelAways`・`GeneratedRuntime/EditModelOrigins`）が未修正として受けている形がある。親を持たない一覧に並べた行の持ち主の取り違え、消した親の下へ移した行の残り、直し忘れを断らない移動の順など。一覧は `EditModelPlaceKnownFailures`（項目ごとに起きること・当たる本数・集まりの要約値）で、直したら項目を消す。
 - 公開の口を足したら、`EditModelPlaceEntrances` に「手がある／状態を変えない（理由）／作らない（理由）」のどれか 1 つを宣言する。宣言の無い口・実在しない口・どの列も流さない手は赤（`EditModelPlaceEntranceTests`）。
-- ガード：`GeneratedRuntime/EditModelPlaces`（1 行を持つ一覧の作り方 × 外す手 2 つ × 片づけの全積）・`GeneratedRuntime/EditModelMoves`（移す入口 × 先の親の状態 × 時点 × 外部キー × 後の手の全積）・`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`。mutation 実証済み。
+- ガード：`GeneratedRuntime/EditModelPlaces`（1 行を持つ一覧の作り方 × 外す手 2 つ × 片づけの全積）・`GeneratedRuntime/EditModelMoves`（移す入口 × 先の親の状態 × 時点 × 外部キー × 後の手の全積）・`GeneratedRuntime/EditModelAways`（行が一覧から外してある間の印・編集の手と、戻した後の手の全積）・`GeneratedRuntime/EditModelOrigins`（移した行の移す前の親の状態の全積）・`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`・`edit-model-move-between-links`・`edit-model-sync-local-save`。mutation 実証済み。
   - 行の等しさを主キーへ変えた型でも、一覧の操作がその行自身に当たる：`GeneratedRuntime/EditModelRowIdentity`・`rule:runtime-row-equality-lookups`（未修正の所は既知の失敗に載る）。
 
 ### 保存済みの行の主キー
@@ -160,7 +160,7 @@
 
 ### 表示用の変換
 
-- Mapper の `CreateDisplayEntity`・`CreateDisplayEntities` は、EditModel を親参照つきの新しい Entity へ変換する。保存の変換（`ApplyToEntity`・`CreateEntity`）と共有するのは列の写し `ApplyColumns`（列と RowState）だけで、保存の変換は親参照を書かず、表示用の変換は保存の組み立ての記録（`AppliedRow`）を置き換えない。
+- Mapper の `CreateDisplayEntity`・`CreateDisplayEntities` は、EditModel を親参照つきの新しい Entity へ変換する。保存の変換（`ApplyToEntity`・`CreateEntity`）と共有するのは列の写し `ApplyColumns`（列と RowState）だけで、保存の変換は親参照を書かず、表示用の変換は保存の組み立ての記録（`BuiltRow`）を置き換えない。
   - 親参照は、EditModel が親の EditModel を持ち、外部キーが親のキーと合うとき（`ForeignKeyMatches`＝`IncludeKeys.Normalize` で比べる）だけ書き、それ以外は null。親の側は `CreateDisplayParentEntity` で子を組まずに上へだけ辿り、子の方向はグラフ保存が辿る子（`IsGraphSaveChild`）だけを辿る。外部キーか親の側の列が EditModel に載らない関係（`NavigationInfo.ForeignKeyOnEditModels` が偽）は書かない。
   - 共有の表は **呼び出しの引数の `DisplayEntityContext` だけが持つ**（静的な場所に置かない）。同じインスタンスか、新しい行でなければ（型・鍵の列の名前・`IncludeKeys.Normalize` したキー）が同じ行は 1 つの Entity になる。鍵は主キーが 1 列のときだけ（`DisplayKey`）。Entity は辿る前に表へ登録する（循環をそこで止める）。
   - 同じキーのインスタンスが 2 つあれば、列と親参照は、変換する行（根と、その下のグラフ保存が辿る子の全段）を、親参照としてだけ持つ写しより先に採る。どちらに先に着いても同じ答えにするため、変換の前に全部の行を context へ控え（`AddRow`。渡された列挙を回すのは 1 回）、親参照は控えた行を鍵で引く（`FindRow`）。一覧から外す行は控えず、新しい行は鍵で引かせない。行どうし・親参照どうしは先に変換した方

@@ -614,7 +614,7 @@ internal static partial class CodegenCases
         var centerKey = MapperDisplay_Column(center, "row_no", "int", key: true);
         diagram.Entities.Add(center);
 
-        // AppliedEntity は基底のメンバーではない。基底の AppliedRow が、このクラスと同じ名前に戻らないように置く
+        // AppliedEntity は基底のメンバーではない。組み立ての記録の入れ物が、このクラスと同じ名前にならないように置く
         foreach (var name in BaseMember_ChildNames.Union(["AppliedEntity"]))
         {
             var child = new Entity { TableName = BaseMember_Snake(name) };

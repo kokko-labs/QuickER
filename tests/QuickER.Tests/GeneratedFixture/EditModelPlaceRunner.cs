@@ -9,7 +9,7 @@ namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>EditModel の居場所の列の表明（番号は報告と既知の失敗の一覧で使う）</summary>
 /// <remarks>
-/// 族「移動」はどの表明も見る。族「持ち主」は 1〜3 だけ、族「受け入れの入口」は 1〜4 だけを見る（当たる列を作らない。理由は各表明に書く）。
+/// 店の突き合わせと変更の有無と追跡（1〜3）と、同じ行を 2 回保存しないこと（10）は、どの族も見る。ほかの表明は、見る族を各表明に書く。
 /// </remarks>
 internal enum PlRule
 {
@@ -33,13 +33,14 @@ internal enum PlRule
 
     /// <summary>戻した行は、下の行ごと店へ戻る</summary>
     /// <remarks>
-    /// 見る族は「移動」と「受け入れの入口」。「持ち主」の戻す手は保存の前だけなので、戻らない行は <see cref="StoreMatchesScreen"/> で赤になる。
+    /// 見る族は「移動」「受け入れの入口」「移す前の側」。「持ち主」「外している間の手」の戻す手は保存の前だけなので、戻らない行は <see cref="StoreMatchesScreen"/> で赤になる。
     /// </remarks>
     RestoredWithRowsBelow = 4,
 
-    /// <summary>外部キーを直し忘れた移動の保存が、黙って成功しない</summary>
+    /// <summary>外部キーを直し忘れた移動の保存と、保存済みの行のキーを打ち替えた保存が、黙って成功しない</summary>
     /// <remarks>
-    /// 見る族は「移動」だけ。「持ち主」は行を別の親へ移さず、「受け入れの入口」の移す手は外部キーを必ず直す。
+    /// 見る族は「移動」（外部キー）と「外した行と下の行への手」（キー）。「持ち主」は行を別の親へ移さず、ほかの族の移す手は外部キーを
+    /// 必ず直す。
     /// </remarks>
     ForgottenKeyIsRefused = 5,
 
@@ -66,6 +67,36 @@ internal enum PlRule
     /// 見る族は「持ち主」だけ（理由は <see cref="TracksWhatItDeletes"/> と同じ）。
     /// </remarks>
     ShowsWhatStays = 9,
+
+    /// <summary>1 つの保存に、同じ行が 2 回出ない</summary>
+    /// <remarks>
+    /// 見る族は全部。
+    /// </remarks>
+    SavesEachRowOnce = 10,
+
+    /// <summary>行が覚えている店の行と店での親が、本当の店と一致する（<see cref="EditModelStoredRowCheck"/>）</summary>
+    /// <remarks>
+    /// 見る族は全部。
+    /// </remarks>
+    KnowsItsStoredRow = 11,
+
+    /// <summary>上の行と一緒に消えた行は、上の行が戻るまで、どの一覧に見えていても Removed</summary>
+    /// <remarks>
+    /// 見る族は全部。上の行が戻った後に下の行も戻ることは <see cref="RestoredWithRowsBelow"/> と <see cref="StoreMatchesScreen"/> で見る。
+    /// </remarks>
+    LostRowsAreRemoved = 12,
+
+    /// <summary>行の状態が変わったら、変わった後の状態で <c>RowState</c> の変更通知が届き、受け入れの間は 1 行に 1 回まで（<see cref="EditModelStateNotices"/>）</summary>
+    /// <remarks>
+    /// 見る族は全部（保存の手の間も）。
+    /// </remarks>
+    StateChangesAreNotified = 13,
+
+    /// <summary>何も書き換えていない行が、店での親の下に居るのに Updated にならない（別の親へ移して戻した行も）</summary>
+    /// <remarks>
+    /// 見る族は全部。外部キーを書いて元へ戻した行は、値の編集として Updated のままでよいので見ない。
+    /// </remarks>
+    UntouchedRowIsNotUpdated = 14,
 }
 
 /// <summary>破れた表明 1 つ</summary>
@@ -123,6 +154,21 @@ internal static class PlSymptom
 
     /// <summary>一覧に見えている行が違う</summary>
     public const string Shown = "見えている行";
+
+    /// <summary>1 つの保存に同じ行が 2 回出た</summary>
+    public const string Twice = "2 回保存";
+
+    /// <summary>行が覚えている店の行か店での親が、本当の店と違う</summary>
+    public const string StoredRow = "覚えた店の行";
+
+    /// <summary>上の行と一緒に消えた行が Removed でない</summary>
+    public const string NotLost = "上の行と消えた行";
+
+    /// <summary>行の状態の変更通知が届かないか、途中の状態まで届いた</summary>
+    public const string NotNotified = "状態の通知";
+
+    /// <summary>何も書き換えていない行が Updated</summary>
+    public const string Needless = "要らない更新";
 }
 
 /// <summary>列 1 本の結果</summary>
@@ -187,27 +233,47 @@ internal static class PlRunner
 
     /// <summary>列を流す</summary>
     /// <param name="run">列</param>
-    public static async Task<PlOutcome> RunAsync(PlRun run)
+    /// <param name="counts">覚えている店の行の突き合わせの数を足す先（要らなければ null）</param>
+    public static async Task<PlOutcome> RunAsync(PlRun run, EditModelStoredRowCounts? counts = null)
     {
         var world = PlWorld.Create(run.World, run.Root);
         var oracle = new PlOracle(run.World, run.Root);
         var broken = new List<PlBreak>();
+        var stored = new EditModelStoredRowCheck(counts ?? new());
+        var notices = new EditModelStateNotices();
         var saves = 0;
+        IReadOnlyList<string> savedRows = [];
+
+        if (run.NotAsserted is not null)
+        {
+            await WalkAsync(run, world);
+            return new PlOutcome(run, broken, AcceptedDeletedRoot: false);
+        }
+
+        notices.Wrong(world.RowModels(), settlesOnce: false);
 
         foreach (var step in run.Steps)
         {
-            if (step.Op is PlOp.Save or PlOp.SaveList)
+            if (step.Op is PlOp.Save or PlOp.SaveList or PlOp.SaveRow)
             {
                 saves++;
+                var before = oracle.Store.Keys.ToList();
 
                 if (!await SaveAsync(run, step, world, oracle, saves, broken))
                 {
                     break;
                 }
 
+                // 消した行は、保存の後の Entity から外れている。ここに来た列では、判定役の店は本当の店と同じ
+                savedRows = world.WithRowsBelow(
+                    world.SavedRows().Concat(before.Except(oracle.Store.Keys))
+                );
+                stored.Save(savedRows);
+                CheckNotices(world, notices, step, broken);
                 continue;
             }
 
+            var (asserted, accepted) = SaidStored(step, world, savedRows);
             oracle.Apply(step);
 
             try
@@ -227,6 +293,17 @@ internal static class PlRunner
                 break;
             }
 
+            CheckNotices(world, notices, step, broken);
+            stored.Assert(asserted);
+            stored.Accept(accepted);
+
+            if (IsAcceptance(step.Op))
+            {
+                await CheckStoredRowsAsync(world, stored, step, broken);
+                CheckLostRows(world, oracle, $"{step.Describe()} の後", broken);
+                CheckUntouchedRows(world, oracle, $"{step.Describe()} の後", broken);
+            }
+
             if (
                 step.Op
                 is PlOp.AcceptSaved
@@ -241,6 +318,190 @@ internal static class PlRunner
         }
 
         return new PlOutcome(run, broken, oracle.AcceptedDeletedRoot is not null);
+    }
+
+    /// <summary>手が、店のことを言い切る行と、保存の結果を受け入れる行（手を当てる前の画面で決める）</summary>
+    /// <param name="step">手</param>
+    /// <param name="world">世界</param>
+    /// <param name="saved">最後の保存に入った行と、そのとき下に居た行（削除は下の行ごと消す）</param>
+    private static (IReadOnlyList<string> Asserted, IReadOnlyList<string> Accepted) SaidStored(
+        PlStep step,
+        PlWorld world,
+        IReadOnlyList<string> saved
+    ) =>
+        step.Op switch
+        {
+            PlOp.MarkAdded
+            or PlOp.MarkUnchanged
+            or PlOp.AssignAdded
+            or PlOp.AssignUnchanged
+            or PlOp.AssignUpdated
+            or PlOp.AcceptRowChangesOnly => ([step.Row!], []),
+            PlOp.AcceptRowChanges => (world.WithRowsBelow([step.Row!]), []),
+            PlOp.AcceptRemoved => (world.RemovedFrom(step.List!), []),
+            PlOp.AcceptChanges => (world.RowsOnScreen(), []),
+            PlOp.AcceptChangesOnly => (world.RootRows(), []),
+            PlOp.AcceptSaved or PlOp.AcceptList => ([], saved),
+            PlOp.AcceptSavedRow => (
+                [],
+                [.. world.WithRowsBelow([step.Row!]).Intersect(saved, StringComparer.Ordinal)]
+            ),
+            _ => ([], []),
+        };
+
+    /// <summary>全部の行が覚えている店の行と店での親を、本当の店と比べる</summary>
+    private static async Task CheckStoredRowsAsync(
+        PlWorld world,
+        EditModelStoredRowCheck stored,
+        PlStep step,
+        List<PlBreak> broken
+    )
+    {
+        var store = (await world.ReadStoreAsync()).ToDictionary(
+            row => row.Key,
+            row => row.Value.Parent,
+            StringComparer.Ordinal
+        );
+        var wrong = stored.Compare(world.StoredRows(), store);
+
+        if (wrong.Count > 0)
+        {
+            broken.Add(
+                new(
+                    PlRule.KnowsItsStoredRow,
+                    PlSymptom.StoredRow,
+                    $"{step.Describe()} の後: {string.Join(", ", wrong.Select(row => row.Detail))}",
+                    [.. wrong.Select(row => $"{step.Op} {row.Detail}")]
+                )
+            );
+        }
+    }
+
+    /// <summary>保存の結果か画面の変更を受け入れる手か（<see cref="PlOp.AcceptRemoved"/> は一覧の削除の予定だけを受け入れるので数えない）</summary>
+    private static bool IsAcceptance(PlOp op) =>
+        op
+            is PlOp.AcceptSaved
+                or PlOp.AcceptList
+                or PlOp.AcceptSavedRow
+                or PlOp.AcceptRowChanges
+                or PlOp.AcceptRowChangesOnly
+                or PlOp.AcceptChanges
+                or PlOp.AcceptChangesOnly;
+
+    /// <summary>手の間に状態が変わった行に、変更通知が正しく届いたか</summary>
+    private static void CheckNotices(
+        PlWorld world,
+        EditModelStateNotices notices,
+        PlStep step,
+        List<PlBreak> broken
+    )
+    {
+        var wrong = notices.Wrong(world.RowModels(), settlesOnce: IsAcceptance(step.Op));
+
+        if (wrong.Count > 0)
+        {
+            broken.Add(
+                new(
+                    PlRule.StateChangesAreNotified,
+                    PlSymptom.NotNotified,
+                    $"{step.Describe()} の状態の通知が正しくない: {string.Join(", ", wrong)}",
+                    [.. wrong.Select(row => $"{step.Op} {row}")]
+                )
+            );
+        }
+    }
+
+    /// <summary>上の行と一緒に消えて、まだ戻っていない行が Removed か</summary>
+    private static void CheckLostRows(
+        PlWorld world,
+        PlOracle oracle,
+        string when,
+        List<PlBreak> broken
+    )
+    {
+        var wrong = oracle
+            .LostRows()
+            .Where(row => world.StateOf(row) != "Removed")
+            .Select(row => $"{row}={world.StateOf(row)}")
+            .ToList();
+
+        if (wrong.Count > 0)
+        {
+            broken.Add(
+                new(
+                    PlRule.LostRowsAreRemoved,
+                    PlSymptom.NotLost,
+                    $"{when}、上の行と一緒に消えた行が Removed でない: {string.Join(", ", wrong)}",
+                    [$"{when} {string.Join(" ", wrong)}"]
+                )
+            );
+        }
+    }
+
+    /// <summary>何も書き換えておらず、店での親の下に居る行が Updated でないか</summary>
+    private static void CheckUntouchedRows(
+        PlWorld world,
+        PlOracle oracle,
+        string when,
+        List<PlBreak> broken
+    )
+    {
+        var wrong = oracle
+            .UntouchedRowsAtHome()
+            .Where(row => world.StateOf(row) == "Updated")
+            .ToList();
+
+        if (wrong.Count > 0)
+        {
+            broken.Add(
+                new(
+                    PlRule.UntouchedRowIsNotUpdated,
+                    PlSymptom.Needless,
+                    $"{when}、何も書き換えていない行が Updated: {string.Join(", ", wrong)}",
+                    [$"{when} {string.Join(" ", wrong)}"]
+                )
+            );
+        }
+    }
+
+    /// <summary>店と突き合わせない列を、断られるまで流す（製品が、断る以外の例外を投げないことだけを見る）</summary>
+    private static async Task WalkAsync(PlRun run, PlWorld world)
+    {
+        foreach (var step in run.Steps)
+        {
+            try
+            {
+                await world.ApplyAsync(step);
+            }
+            catch (Exception ex) when (IsRefusal(ex))
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>1 つの保存に、同じ行が 2 回出ていないか</summary>
+    private static void CheckSavedOnce(PlWorld world, int number, List<PlBreak> broken)
+    {
+        var twice = world
+            .SavedRows()
+            .GroupBy(row => row, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        if (twice.Count > 0)
+        {
+            broken.Add(
+                new(
+                    PlRule.SavesEachRowOnce,
+                    PlSymptom.Twice,
+                    $"保存 {number} に同じ行が 2 回出た: {string.Join(", ", twice)}",
+                    [$"保存 {number}", .. twice]
+                )
+            );
+        }
     }
 
     /// <summary>保存し、保存の前の答えと、保存の後の店を比べる</summary>
@@ -263,6 +524,8 @@ internal static class PlRunner
         );
 
         CheckIntents(run, world, oracle, $"保存 {number} の前", broken);
+        CheckLostRows(world, oracle, $"保存 {number} の前", broken);
+        CheckUntouchedRows(world, oracle, $"保存 {number} の前", broken);
         var refused = save.Op == PlOp.Save ? oracle.RefusedRow : null;
 
         // 直し忘れの保存は断られるのが正しい答えなので、変更の有無でなく保存の結果で見る
@@ -317,6 +580,8 @@ internal static class PlRunner
             return false;
         }
 
+        CheckSavedOnce(world, number, broken);
+
         if (refused is not null)
         {
             var store = Text(await world.ReadStoreAsync());
@@ -324,7 +589,7 @@ internal static class PlRunner
                 new(
                     PlRule.ForgottenKeyIsRefused,
                     PlSymptom.Succeeded,
-                    $"保存 {number} が {refused} の外部キーの直し忘れを断らず成功した。店: {store}",
+                    $"保存 {number} が {refused} の外部キーの直し忘れかキーの打ち替えを断らず成功した。店: {store}",
                     [$"保存 {number}", refused, store]
                 )
             );

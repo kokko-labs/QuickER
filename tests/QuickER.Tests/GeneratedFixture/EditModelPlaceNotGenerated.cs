@@ -25,6 +25,9 @@ internal static class EditModelPlaceNotGenerated
                 ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelPlaces"),
                 ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelMoves"),
                 ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelAccepts"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelAways"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelAwayTouches"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "EditModelOrigins"),
             ],
             [
                 NotGenerated
@@ -62,6 +65,26 @@ internal static class EditModelPlaceNotGenerated
                         "AcceptChanges は保存を見ずにこのモデルを Unchanged にし、削除を保存した根も Unchanged になる（docs/code-generation-saving.md「Edit model"
                             + " save workflow」）。外すのは根の 1 行の Unchanged だけで、根のほかの状態・根の下の行・次の保存の結果はどれも表明する。当たった列の数は"
                             + "テストの出力に出す",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "key-edited-after-saved-deletion",
+                        "行の削除を保存した後・受け入れの前に、その行か下の行のキーを打ち替える",
+                        "店の行が消えた後の打ち替えは、新しいキーの行としての挿入になる。判定役は行をキーで見分けるので、店の行と画面の行を対にできない。"
+                            + "保存の前の打ち替えは、断られることを全部の列で見る",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(WholeScope),
+                NotGenerated
+                    .Accepted(
+                        "state-asserted-against-the-store",
+                        "列は流すが店と突き合わせない組：一覧に置いたままの行に、店と違う状態を言い切る（店にある行の MarkAdded・編集した行の"
+                            + " MarkUnchanged・店に無い行の MarkUnchanged と、同じ意味の RowState への代入）",
+                        "行の状態を言い切る口は、呼んだ側の言い分をそのまま行の状態にする（src/QuickER.Runtime/CLAUDE.row-state.md）。店と違う言い分なら、"
+                            + "次の保存が主キーの重複で断られるか、書かずに終わるのが仕様どおりで、店と画面の食い違いを判定役が言えない。断る以外の例外を"
+                            + "投げないことだけを見る。外してある行と、削除を保存した行への同じ手は突き合わせる。当たった列の数はテストの出力に出す",
                         NotGenerated.Unguarded
                     )
                     .Within(WholeScope),

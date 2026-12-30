@@ -75,8 +75,9 @@ internal static partial class PlFamilies
                 F(ForeignKey, "移した行の外部キー", "fixed", "forgotten"),
                 F(
                     After,
-                    "移した後の手（revive＝先の親の削除をやめる・*-after-build＝保存と受け入れの間に当てる）",
+                    "移した後の手（back＝元の親へ戻す。外部キーも直した列では元へ直す・revive＝先の親の削除をやめる・*-after-build＝保存と受け入れの間に当てる）",
                     "none",
+                    "back",
                     "row-out",
                     "parent-remove",
                     "parent-mark",
@@ -92,7 +93,13 @@ internal static partial class PlFamilies
                     "AcceptChanges",
                     "AcceptChangesOnly"
                 ),
-                F(View, "移す行を見せる、親の無い一覧", "none", "before-move", "after-move"),
+                F(
+                    View,
+                    "移す行を見せる、親の無い一覧（最後の保存を受け入れてから、その一覧だけを保存する）",
+                    "none",
+                    "before-move",
+                    "after-move"
+                ),
             ],
             [
                 new FactorGroup(Origin, Entrance, Destination, After),
@@ -308,6 +315,9 @@ internal static partial class PlFamilies
 
         switch (after)
         {
+            case "back":
+                move.AddRange(BackHands(of, origin, parent, sourceList, targetList, rows));
+                break;
             case "row-out":
                 move.Add(rowOut);
                 break;
@@ -364,6 +374,12 @@ internal static partial class PlFamilies
         }
 
         steps.Add(new(PlOp.Save));
+
+        if (of[View] != "none")
+        {
+            steps.AddRange([new(PlOp.AcceptSaved), new(PlOp.SaveList, PlIds.View1)]);
+        }
+
         return new PlBuild(
             new PlRun(
                 family,
@@ -375,6 +391,42 @@ internal static partial class PlFamilies
             ),
             null
         );
+    }
+
+    /// <summary>移した行を、元の親へ戻す手</summary>
+    private static IEnumerable<PlStep> BackHands(
+        IReadOnlyDictionary<string, string> of,
+        MoveOrigin origin,
+        string parent,
+        string source,
+        string target,
+        IReadOnlyList<string> rows
+    )
+    {
+        if (of[Origin] == "profile")
+        {
+            yield return new(PlOp.ClearSingle, target, Parent: parent);
+            yield return new(PlOp.AssignSingle, source, origin.Target, origin.Source);
+        }
+
+        // 一覧ごと渡した入口では、元の親は新しい空の一覧を持っている
+        var home = of[Entrance].StartsWith("list-", StringComparison.Ordinal)
+            ? source + "/new"
+            : source;
+
+        foreach (var row in rows)
+        {
+            if (of[Origin] != "profile")
+            {
+                yield return new(PlOp.Remove, target, row);
+                yield return new(PlOp.Add, home, row);
+            }
+
+            if (of[ForeignKey] == "fixed")
+            {
+                yield return new(PlOp.SetForeignKey, Row: row, Parent: origin.Source);
+            }
+        }
     }
 
     /// <summary>元の一覧の全部の行を移す入口か</summary>

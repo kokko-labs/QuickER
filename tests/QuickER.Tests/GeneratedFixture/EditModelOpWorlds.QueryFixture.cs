@@ -72,6 +72,14 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
+    public IEnumerable<(string Name, object Item)> Subjects =>
+        [
+            ("根", _root),
+            ("注文", _order),
+            ("対象", (object?)_targetLine ?? (object?)_targetOrder ?? _root),
+        ];
+
+    /// <inheritdoc/>
     public void Apply(EmStep step)
     {
         // 孫の群の親を外す手と、根の群の注文 100 を外す手は、どちらも根のコレクションから注文 100 を外す
@@ -334,6 +342,10 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
         EditModelOpQueryStore.ReadAsync(_store);
 
     /// <inheritdoc/>
+    public Task<IReadOnlyDictionary<string, string?>> ReadParentsAsync() =>
+        EditModelOpQueryStore.ReadParentsAsync(_store);
+
+    /// <inheritdoc/>
     public bool HasGraphChanges() => _root.HasGraphChanges();
 
     /// <inheritdoc/>
@@ -454,6 +466,10 @@ internal sealed class EditModelOpCustomerListWorld : IEditModelOpWorld
 
     /// <inheritdoc/>
     public bool RefusesStaleAccept => false;
+
+    /// <inheritdoc/>
+    public IEnumerable<(string Name, object Item)> Subjects =>
+        [("根", _customers), ("対象", _customer), ("注文", _order), ("明細", _line)];
 
     /// <inheritdoc/>
     public void Apply(EmStep step)
@@ -608,6 +624,10 @@ internal sealed class EditModelOpCustomerListWorld : IEditModelOpWorld
     /// <inheritdoc/>
     public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<int, string>>> ReadStoreAsync() =>
         EditModelOpQueryStore.ReadAsync(_store);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyDictionary<string, string?>> ReadParentsAsync() =>
+        EditModelOpQueryStore.ReadParentsAsync(_store);
 
     /// <inheritdoc/>
     /// <remarks>根のコレクションの <c>HasChanges</c>（削除の追跡か、要素の HasGraphChanges）。</remarks>
@@ -812,6 +832,38 @@ internal static class EditModelOpQueryStore
                 line => EmLayout.ValueUnder(line.ItemName.Value, line.OrderId.Value)
             ),
         };
+    }
+
+    /// <summary>世界の全部の行と、外部キーが指す親を読む</summary>
+    /// <param name="store">ストア</param>
+    public static async Task<IReadOnlyDictionary<string, string?>> ReadParentsAsync(
+        InMemoryDataStore store
+    )
+    {
+        var parents = new Dictionary<string, string?>(StringComparer.Ordinal);
+
+        foreach (var customer in await new InMemoryCustomerRepository(store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(customer)] = null;
+        }
+
+        foreach (var order in await new InMemoryOrderRepository(store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(order)] = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Customer{order.CustomerId.Value}"
+            );
+        }
+
+        foreach (var line in await new InMemoryOrderLineRepository(store).GetAllAsync())
+        {
+            parents[EditModelAnswerObserver.NameOfRow(line)] = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Order{line.OrderId.Value}"
+            );
+        }
+
+        return parents;
     }
 
     /// <summary>行を新しい行としてストアへ書く（読み込みのシードと同じ形）</summary>

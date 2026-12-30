@@ -192,11 +192,14 @@ internal sealed class PlFamily
     }
 }
 
-/// <summary>EditModel の居場所の列の 3 つの族（持ち主・移動・受け入れの入口）</summary>
+/// <summary>EditModel の居場所の列の族（持ち主・移動・受け入れの入口・外している間の手・外した行と下の行への手・移す前の側）</summary>
 /// <remarks>
 /// <para>
 /// 持ち主：1 つの行がいくつかの一覧に居るときに、どの一覧から・どの順で外し、どう片づけるか。移動：保存済みの行を別の親へ移す入口と、
 /// 先の親の状態と、その後に先の親を消す手。受け入れの入口：消した行を保存した後に、どの口で受け入れ、下をどう変えて戻すか。
+/// 外している間の手：一覧から外した行の状態を変えるか編集を始め、戻してから保存するか。外した行と下の行への手：外す行のキーか下の行を
+/// 変えてから、外してある行の口を呼ぶか。移す前の側：移した先の新しい親を消したときに、移す前の親が残っているか・消えているか・別に
+/// 保存するか。
 /// </para>
 /// <para>
 /// どの列も最後は保存で終わる（受け入れの後に残った食い違いは、もう 1 度の保存が店へ出す）。
@@ -205,7 +208,8 @@ internal sealed class PlFamily
 internal static partial class PlFamilies
 {
     /// <summary>族の一覧</summary>
-    public static IReadOnlyList<PlFamily> All => [Owners, Moves, Accepts];
+    public static IReadOnlyList<PlFamily> All =>
+        [Owners, Moves, Accepts, Aways, AwayTouches, Origins];
 
     /// <summary>因子を作る</summary>
     private static Factor F(string name, string description, params string[] levels) =>
