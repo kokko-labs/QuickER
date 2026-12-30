@@ -104,6 +104,30 @@ public sealed class PostgreSqlContainerFixture : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>コンテナの中の <c>psql</c> でファイルを流し、出力を返す（断られた文の後も続ける）</summary>
+    public Task<string> RunPsqlFileAsync(byte[] file, CancellationToken ct)
+    {
+        const string Path = "/tmp/quicker-restore.sql";
+        var b = new NpgsqlConnectionStringBuilder(ConnectionString);
+        return ContainerTools.RunFileAsync(
+            _container!,
+            file,
+            Path,
+            [
+                "env",
+                "PGCLIENTENCODING=UTF8",
+                "psql",
+                "-U",
+                b.Username!,
+                "-d",
+                b.Database!,
+                "-f",
+                Path,
+            ],
+            ct
+        );
+    }
+
     /// <summary>コンテナの接続文字列を分解して共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
     /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる。</remarks>
     public DbConnectionSettings ToDbConnectionSettings()

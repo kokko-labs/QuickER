@@ -102,9 +102,9 @@ public sealed class SyncPlanContext
     /// 無効化された制約の名前＝<see cref="SchemaImportWarnings.ExcludedConstraintNames"/>）
     /// </summary>
     /// <remarks>
-    /// 合成にも差分にも使わない（主キーの名前を図・差分・DDL・同期スクリプトへ出さない）。足す制約の名前が DB で重なる項目を外して
-    /// 名指しするためだけに参照する（<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・
-    /// <see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。
+    /// 合成にも差分にも使わない（主キーの名前を図・差分・DDL へ出さない）。使うのは 2 つ：同期が主キーを付け直す文の名前
+    /// （<see cref="Sync.State.PostSyncPrimaryKeyNames"/>）と、足す制約の名前が DB で重なる項目を外す名指し
+    /// （<see cref="SyncPlanWarningKind.ConstraintNameHeldInDatabase"/>・<see cref="SyncPlanWarningKind.ConstraintNameFreedByThisSync"/>）。
     /// </remarks>
     public IReadOnlyList<ConstraintNameUse> UnmodeledConstraintNames { get; init; } = [];
 

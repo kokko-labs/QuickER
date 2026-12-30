@@ -99,6 +99,12 @@ internal static partial class SourceRules
                     "計画の文の表にスキーマを付ける"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/Restore/ConstraintRestorePlans.cs",
+                    "UnqualifiedTableSchema",
+                    1,
+                    "止まった同期が外したままの制約を付け直す文の表にスキーマを付ける"
+                ),
+                new(
                     "src/QuickER.Provider/SyncDialectCapabilities.cs",
                     "UnqualifiedTableSchema",
                     3,

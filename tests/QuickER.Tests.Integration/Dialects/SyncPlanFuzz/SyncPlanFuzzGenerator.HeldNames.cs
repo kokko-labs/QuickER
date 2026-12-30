@@ -19,7 +19,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <item>相手の種類（<see cref="HeldNameHolder"/>）：既定名の主キー・別名の主キー・取込が図へ入れない制約・一意制約・外部キー。</item>
 /// <item>相手の行く末（<see cref="HeldNameFate"/>）：残る・外す・主キーの列を替える・表ごと消す。</item>
 /// <item>足す制約（<see cref="HeldNameAdded"/>）：表の追加の既定の主キー・DB の主キーの無い表への主キーの付与・一意制約・外部キー・主キーの列の
-/// 型の変更（SQL Server は別名の主キーを既定名で付け直す）。</item>
+/// 型の変更（SQL Server は主キーを別名のまま付け直す）。</item>
 /// <item>名前の関係（<see cref="HeldNameRelation"/>）：同じ・大文字小文字だけ違う・別。</item>
 /// </list>
 /// <para>
@@ -83,7 +83,7 @@ internal sealed partial class SyncPlanFuzzGenerator
         /// <summary>別の表への名前つきの外部キー</summary>
         ForeignKey,
 
-        /// <summary>別名の主キーを持つ表の、主キーの列の型の変更（SQL Server は主キーを既定名で付け直す。ほかの方言は名前を作らない）</summary>
+        /// <summary>別名の主キーを持つ表の、主キーの列の型の変更（SQL Server は主キーを別名のまま付け直す。どの方言も新しい名前を作らない）</summary>
         ReaddedPrimaryKey,
     }
 

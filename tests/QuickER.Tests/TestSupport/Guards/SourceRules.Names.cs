@@ -269,6 +269,12 @@ internal static partial class SourceRules
                     "同一性の判定ではなく、SchemaNames が同じとみなして組んだ相手と綴りまで一致するかを見る判定（違えば DB の綴りへ揃える）。同一性は SchemaNames が決める"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/Restore/SchemaConstraint.cs",
+                    "internalboolHasSameName(SchemaConstraintother)=>string.Equals(Name,other.Name,StringCompar",
+                    1,
+                    "図の名前の照合ではない（どちらも DB から読んだ制約名。大文字小文字だけ違う同じ定義の 2 本のうち、消えた方を答えるために綴りのまま比べる）"
+                ),
+                new(
                     "src/QuickER.Provider/Sync/Selection/SelectionRules.ItemsWithCollidingConstraintNames.cs",
                     "SyncPlanWarningNameCollisionWarning(intcandidate,List<int>partners)=>new(SyncPlanWarningKi",
                     1,

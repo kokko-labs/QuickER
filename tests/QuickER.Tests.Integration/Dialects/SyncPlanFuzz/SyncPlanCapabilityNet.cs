@@ -377,6 +377,8 @@ internal static class SyncPlanCapabilityNetDimensions
             SyncPlanScenarios.Table.Count + SyncPlanCoverageRows.Table.Count,
             [
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanCapabilityNet.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureRelation.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureWorld.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanCoverageRows.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanStaticRules.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanFuzzGenerator.cs",
@@ -673,6 +675,44 @@ internal static class SyncPlanCapabilityNetRunner
         var stepPlan = StepPlanProblems(diff.Items, plan, capabilities, context)!;
         outcome.Violations.AddRange(stepPlan.Problems);
         outcome.StepPlan = stepPlan;
+
+        outcome.Failures.Add(
+            SyncFailureRelation.Run(
+                dialect.Name,
+                capabilities,
+                before,
+                targetEntities,
+                targetRelationships,
+                diff.Items,
+                plan,
+                provider.SyncScriptBuilder.Build,
+                generator.TableSchema
+            )
+        );
+
+        // 「同じ定義が 2 本」の水準は、差分と計画をもう 1 回作るので、関係 N2 と同じ種にだけ掛ける
+        if (
+            caseFoldRelation
+            && capabilities.AllowsDuplicateForeignKeyDefinitions
+            && !dialect.PlansTableRebuilds
+            && SyncFailureRelation.RunWithDuplicates(
+                dialect.Name,
+                capabilities,
+                before,
+                targetEntities,
+                targetRelationships,
+                diff.Items,
+                provider.SyncScriptBuilder.Build,
+                generator.TableSchema
+            )
+                is { } duplicates
+        )
+        {
+            outcome.Failures.Add(duplicates);
+        }
+
+        outcome.Violations.AddRange(outcome.Failures.SelectMany(f => f.Problems));
+        outcome.Losses.AddRange(outcome.Failures.SelectMany(f => f.Losses));
 
         if (caseFoldRelation)
         {
@@ -2629,6 +2669,26 @@ public abstract class SyncPlanCapabilityNetTestsBase
                 + $"{DescribeStepPlans([.. scenarioOutcomes, .. coverageOutcomes])} scenario and coverage rows"
         );
 
+        // 関係 N5 の、止めた位置の数・一覧が 1 件以上になるはずの位置の数・答えを動かした決まりごとの計画の数
+        var failures = outcomes
+            .Concat(scenarioOutcomes)
+            .Concat(coverageOutcomes)
+            .SelectMany(o => o.Failures)
+            .ToList();
+        output?.WriteLine(
+            $"{dialect.Name}: relation N5 stopped {failures.Count} plans at {failures.Sum(f => f.Positions)} positions, "
+                + $"{failures.Sum(f => f.ListedPositions)} with constraints missing; "
+                + string.Join(
+                    ", ",
+                    failures
+                        .SelectMany(f => f.Arms)
+                        .CountBy(arm => arm)
+                        .OrderBy(g => g.Key, StringComparer.Ordinal)
+                        .Select(g => $"{g.Key}={g.Value}")
+                )
+                + $"; {SyncFailureRelation.DescribeCells(failures)}"
+        );
+
         // 計画を作れなかったケース（結果の無いケース）は数えない
         static string DescribeStepPlans(IEnumerable<FuzzSeedOutcome> source) =>
             SyncPlanCapabilityNetRunner.DescribeStepPlans([
@@ -2792,6 +2852,15 @@ public abstract class SyncPlanCapabilityNetTestsBase
 
         if (assertsRequiredShapes)
         {
+            problems.AddRange(
+                SyncFailureRelation.CoverageProblems(
+                    dialect.Name,
+                    capabilities,
+                    dialect.PlansTableRebuilds,
+                    [.. outcomes.SelectMany(o => o.Failures)]
+                )
+            );
+
             try
             {
                 CoverageGuard.ContainsAll(

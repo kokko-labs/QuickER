@@ -395,7 +395,7 @@ internal static partial class SyncPlanExpectationRows
                             // 旧主キーが外れて新主キーへ置き換わる
                             e.Probe("keys")
                                 .Exact(
-                                    "keys public.odd_orders kind=PK name=PK_odd_orders columns=code"
+                                    "keys public.odd_orders kind=PK name=pk_odd'name columns=code"
                                 );
                         })
                 ),
@@ -426,7 +426,7 @@ internal static partial class SyncPlanExpectationRows
                             // public の orders だけが付け替わる
                             e.Probe("keys")
                                 .Exact(
-                                    "keys public.orders kind=PK name=PK_orders columns=code",
+                                    "keys public.orders kind=PK name=pk_orders columns=code",
                                     "keys sales.orders kind=PK name=PK_sales_orders columns=code"
                                 );
                         })
@@ -1110,20 +1110,20 @@ internal static partial class SyncPlanExpectationRows
                         .Probe("keys")
                         .Expect(e =>
                         {
-                            // 旧主キーの名前は差分に無いので pg_constraint から逆引きして DO ブロックで外す
+                            // 旧主キーは pg_constraint から名前を逆引きして DO ブロックで外し、同じ名前で付ける
                             e.Script.Contains(
                                 "DO $$",
                                 "*FROM pg_constraint con",
                                 "*WHERE con.contype = 'p' AND con.conrelid = to_regclass('\"public\".\"orders\"');",
                                 "*IF pk_name IS NOT NULL THEN",
                                 "*EXECUTE 'ALTER TABLE \"public\".\"orders\" DROP CONSTRAINT ' || quote_ident(pk_name);",
-                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\", \"line_no\");"
+                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"pk_orders_old\" PRIMARY KEY (\"order_id\", \"line_no\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk orders (order_id,line_no)");
                             e.Probe("keys")
                                 .Exact(
-                                    "keys public.orders kind=PK name=PK_orders columns=order_id,line_no"
+                                    "keys public.orders kind=PK name=pk_orders_old columns=order_id,line_no"
                                 );
                         })
                 ),
@@ -1210,7 +1210,7 @@ internal static partial class SyncPlanExpectationRows
                                 "DO $$",
                                 "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"old_id\" TYPE integer;",
                                 "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"old_id\" DROP NOT NULL;",
-                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\");"
+                                "ALTER TABLE \"public\".\"orders\" ADD CONSTRAINT \"pk_orders_old\" PRIMARY KEY (\"order_id\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single(
@@ -1266,7 +1266,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Outcome.Exact("committed");
                             e.After.Single("pk o'rders (code)");
                             e.Probe("keys")
-                                .Exact("keys public.o'rders kind=PK name=PK_o'rders columns=code");
+                                .Exact("keys public.o'rders kind=PK name=pk_o_old columns=code");
                         })
                 ),
             Row(

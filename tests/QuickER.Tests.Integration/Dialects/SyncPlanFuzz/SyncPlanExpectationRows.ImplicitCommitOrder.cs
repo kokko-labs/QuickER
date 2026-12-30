@@ -51,10 +51,10 @@ internal static partial class SyncPlanExpectationRows
                 e => e.Sections.Exact("AlterPrimaryKey/Drop: *", "AlterPrimaryKey/Add: *"),
                 e => e.After.Single("pk dk_a (id)")
             ),
-            // ほかの表の一意制約が、外す主キーの名前を使う（一意制約を付ける文は主キーを外す文より後ろ）
+            // ほかの表の一意制約が、外す主キーの名前を使う（付ける主キーが同じ名前を使い続けるので、名前は空かない）
             DisabledPrimaryKeyRow(
                 "name-reused-by-unique-of-other-table",
-                "無効化された主キーの名前を、主キーの変更と一緒にほかの表の一意制約へ付ける",
+                "無効化された主キーの名前は、付ける主キーが使い続けるので、その名前をほかの表の一意制約へ付ける変更を外して名指しする",
                 "uq_dk",
                 s =>
                 {
@@ -63,16 +63,16 @@ internal static partial class SyncPlanExpectationRows
                 },
                 X.SelectSelectable,
                 e =>
-                    e.Sections.Exact(
-                        "AlterPrimaryKey/Drop: *",
-                        "AlterPrimaryKey/Add: *",
-                        "AddUniqueConstraint: *"
-                    ),
-                e => e.After.Single("pk dk_a (id)", "uq dk_b uq_dk (v)")
+                    e.Sections.Exact("AlterPrimaryKey/Drop: *", "AlterPrimaryKey/Add: *")
+                        .Excluded.Exact("AddUniqueConstraint dk_b*")
+                        .Warnings.Single("ConstraintNameCollision(dk_b): uq_dk (dk_a)"),
+                e => e.After.Single("pk dk_a (id)").After.Absent("uq dk_b *"),
+                null,
+                "AddUniqueConstraint dk_b*"
             ),
             DisabledPrimaryKeyRow(
                 "name-reused-by-fk-of-other-table",
-                "無効化された主キーの名前を、主キーの変更と一緒にほかの表の外部キーへ付ける",
+                "無効化された主キーの名前は、付ける主キーが使い続けるので、その名前をほかの表の外部キーへ付ける変更を外して名指しする",
                 "fk_dk",
                 s =>
                 {
@@ -81,12 +81,12 @@ internal static partial class SyncPlanExpectationRows
                 },
                 X.SelectSelectable,
                 e =>
-                    e.Sections.Exact(
-                        "AlterPrimaryKey/Drop: *",
-                        "AlterPrimaryKey/Add: *",
-                        "AddForeignKey: *"
-                    ),
-                e => e.After.Single("pk dk_a (id)", "fk dk_b fk_dk *")
+                    e.Sections.Exact("AlterPrimaryKey/Drop: *", "AlterPrimaryKey/Add: *")
+                        .Excluded.Exact("AddForeignKey dk_b*")
+                        .Warnings.Single("ConstraintNameCollision(dk_b): fk_dk (dk_a)"),
+                e => e.After.Single("pk dk_a (id)").After.Absent("fk dk_b *"),
+                null,
+                "AddForeignKey dk_b*"
             ),
             // 主キーの変更を選ばなければ外す文が流れないので、名前は空かない
             DisabledPrimaryKeyRow(
@@ -107,27 +107,37 @@ internal static partial class SyncPlanExpectationRows
                 "AddUniqueConstraint dk_b*",
                 "AlterPrimaryKey dk_a*"
             ),
-            // 主キーの変更が別の理由（付ける主キーの名前を、残る一意制約が持つ）で外れると、無効化された主キーは残る
+            // 主キーの変更が別の理由（主キーへ入れる列の追加を選ばない）で外れると、無効化された主キーは残る
             DisabledPrimaryKeyRow(
                 "name-held-while-pk-change-is-excluded",
                 "主キーの変更が計画から外れれば、無効化された主キーの名前を使う一意制約も外して名指しする",
                 "uq_dk",
                 s =>
                 {
-                    HeldNameTable(s, "NUMBER(10)", "dk_a");
-                    s.Unique("dk_c", "PK_dk_a", "v");
+                    s.Table(
+                        "dk_a",
+                        S.NotNull("id", "NUMBER(10)"),
+                        S.NotNull("v", "NUMBER(10)"),
+                        S.Pk("nk", "NUMBER(10)")
+                    );
                     s.Unique("dk_b", "uq_dk", "v");
                 },
-                X.SelectSelectable,
+                items =>
+                    RealScenarios.SelectKinds(
+                        items,
+                        SchemaDiffKind.AlterPrimaryKey,
+                        SchemaDiffKind.AddUniqueConstraint
+                    ),
                 e =>
-                    e.Excluded.Exact("AlterPrimaryKey dk_a*", "AddUniqueConstraint dk_b*")
+                    e.Excluded.Unordered("AlterPrimaryKey dk_a*", "AddUniqueConstraint dk_b*")
                         .Warnings.Single(
-                            "ConstraintNameHeldInDatabase(dk_a): PK_dk_a (dk_c)",
+                            "SelectedItemRequiresUnselectedItem(dk_a): *",
                             "ConstraintNameHeldInDatabase(dk_b): uq_dk (dk_a)"
                         ),
                 e => e.After.Absent("uq dk_b *", "pk dk_a *"),
-                "PK_dk_a",
+                null,
                 "AddUniqueConstraint dk_b*",
+                "AddColumn dk_a.nk*",
                 "AlterPrimaryKey dk_a*"
             ),
         ];

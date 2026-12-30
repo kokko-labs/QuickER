@@ -416,7 +416,7 @@ internal sealed class StatementWorld(string dialect)
     /// <summary>主キー（名前が null）か一意制約を付ける文</summary>
     public static SyncStep AddKey(string table, string? unique, params string[] columns) =>
         unique is null
-            ? new AddPrimaryKeyStep(Origin, table, columns)
+            ? new AddPrimaryKeyStep(Origin, table, null, columns)
             : new AddUniqueConstraintStep(Origin, table, unique, columns);
 
     /// <summary>主キー（名前が null）か一意制約を外す文</summary>

@@ -23,6 +23,7 @@
 - 主キー・一意制約・候補キーの同期を直す：`src/QuickER.Provider/CLAUDE.sync-keys.md` → `src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`、主キーと同じ列集合の一意制約は `src/QuickER.Provider/CLAUDE.sync-diff.md`
 - 外部キーの外し直し・前寄せ・追加の並びを直す：`src/QuickER.Provider/CLAUDE.sync-foreign-keys.md` → `src/QuickER.Provider/CLAUDE.sync-keys.md` と、位置の状態の `src/QuickER.Provider/CLAUDE.sync-scheduling.md`
 - テーブルの再構築（SQLite）を直す：`src/QuickER.Provider/CLAUDE.table-rebuild.md` → `src/QuickER.Provider.Sqlite/CLAUDE.md`
+- 止まった同期の後の、外れたままの制約の一覧と戻す文を直す：`src/QuickER.Provider/CLAUDE.sync-restore.md` → 確かめる網は `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「途中で止まった同期の一覧（関係 N5）」
 - 上のどの同期の変更でも、確かめる総当たりと期待の行：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`
 
 ## 設計判断と不変条件の索引
@@ -220,7 +221,11 @@
 
 #### 図の中の制約名の重なり
 - **図の 2 つの制約（既定名の主キー・一意制約・外部キー）を DB が同じ名前で持てない組は、式の 1 か所（`ConstraintNameCollisions.Collide`）で決め、DDL は図全体を断り、同期は後から作る側を外して名指しする（名前を保った作り直しは残す）**：通すと 2 つ目の文が DB に断られ、暗黙コミットの方言では前の文が残る。DDL の名前の範囲の宣言が同期の宣言と割れると、断るべき方言で通すか、作れる方言で断る。→ `src/QuickER.Provider/CLAUDE.ddl-names.md`「図の中の制約名の重なり」
-- **取込は主キーの実際の名前と、図へ入れなかった制約の名前を計画の文脈へだけ持ち帰り（`required`）、足す制約の名前がその名前と重なる項目を外して名指しする。主キーの実際の名前は図・差分・DDL・同期スクリプトへ出さない**：方言が持ち帰りを忘れるか数えないと、暗黙コミットの方言で前の文が適用されたまま名前の重なりで止まる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
+- **取込は主キーの実際の名前と、図へ入れなかった制約の名前を計画の文脈へだけ持ち帰り（`required`）、足す制約の名前がその名前と重なる項目を外して名指しする。主キーの実際の名前は図・差分・DDL へ出さない**：方言が持ち帰りを忘れるか数えないと、暗黙コミットの方言で前の文が適用されたまま名前の重なりで止まる。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
+- **同期は DB にある主キーを、変えても外して付け直しても今の名前のまま付ける（名前を答えるのは `PostSyncPrimaryKeyNames` の 1 か所。既定名は、同期が作る表と主キーの無い表だけ）**：既定名で付け直すと、列の型を変えただけで主キーの名前が変わり、その名前で書いた利用者のスクリプトが止まる。文と名前の重なりの判定が別に決めると、DB が断る組を通す。→ `src/QuickER.Provider/CLAUDE.sync-selection.md`「DB にある制約の名前との重なり」
+
+#### 止まった同期の後の制約
+- **外れたままの制約の一覧は `MissingConstraintTracker` だけが、同期の前と読み直した後の DB の差から作り、断られた理由も止まった文も読まない。戻す文は `ConstraintRestorePlans` が、同期が制約を付けるときと同じ文の型で作る**：理由や位置から当てると、知らない断られ方で漏れ、消えた制約に利用者が気づけない。戻す SQL の写しを持つと、同期が付ける制約と違う制約を付ける。→ `src/QuickER.Provider/CLAUDE.sync-restore.md`「外れたままの制約の一覧」「戻す文」
 
 #### セクションの順序
 - **同期スクリプトのセクションは固定順で、表の削除を追加より前に置く**：追加が先だと引き継いだ一意制約の名前がぶつかる。→ `src/QuickER.Provider/CLAUDE.sync-plan.md`「セクションの順序」

@@ -224,6 +224,8 @@ internal sealed class ImportSyncProvider(
 
         public ManualRunNotes ManualRunNotes => inner.ManualRunNotes;
 
+        public ManualRunNotes? RestoreRunNotes => inner.RestoreRunNotes;
+
         public string Build(SyncPlan plan)
         {
             Count++;
@@ -333,9 +335,6 @@ internal sealed class ImportSyncImporter(SchemaImportResult result) : ISchemaImp
 /// <summary>同期の実行器の結果</summary>
 internal enum ExecutorOutcome
 {
-    /// <summary>まだ実行していない</summary>
-    None,
-
     /// <summary>コミットした</summary>
     Committed,
 
@@ -356,8 +355,14 @@ internal sealed class ImportSyncExecutor : ISchemaSyncExecutor
     /// <summary>実行された回数</summary>
     public int Calls { get; private set; }
 
-    /// <summary>直近の実行の結果</summary>
-    public ExecutorOutcome LastOutcome { get; private set; }
+    /// <summary>実行器へ渡された文（呼ばれた順）</summary>
+    public List<string> Scripts { get; } = [];
+
+    /// <summary>呼ばれた直後に実行するフック（既定は無し。実行の確認とその後の問いを分けて数えるために使う）</summary>
+    public Action? OnCalled { get; set; }
+
+    /// <summary>実行の結果（終わった順。同期の後に制約を元に戻す文の結果も入る）</summary>
+    public List<ExecutorOutcome> Outcomes { get; } = [];
 
     /// <summary>止めた実行の門（行の終わりに組が開ける）</summary>
     public IReadOnlyList<(TaskCompletionSource Started, TaskCompletionSource Release)> Gates =>
@@ -370,16 +375,18 @@ internal sealed class ImportSyncExecutor : ISchemaSyncExecutor
     )
     {
         Calls++;
+        Scripts.Add(script);
+        OnCalled?.Invoke();
 
         try
         {
             var result = await _behavior().ConfigureAwait(true);
-            LastOutcome = result.Committed ? ExecutorOutcome.Committed : ExecutorOutcome.Failed;
+            Outcomes.Add(result.Committed ? ExecutorOutcome.Committed : ExecutorOutcome.Failed);
             return result;
         }
         catch
         {
-            LastOutcome = ExecutorOutcome.Threw;
+            Outcomes.Add(ExecutorOutcome.Threw);
             throw;
         }
     }
@@ -391,6 +398,10 @@ internal sealed class ImportSyncExecutor : ISchemaSyncExecutor
             onExecute?.Invoke();
             return Task.FromResult(new SchemaSyncResult { Committed = false, Error = error });
         };
+
+    /// <summary>渡された文を読んで結果を決める</summary>
+    public void Behave(Func<string, SchemaSyncResult> run) =>
+        _behavior = () => Task.FromResult(run(Scripts[^1]));
 
     /// <summary>例外で抜ける。実行の副作用を <paramref name="onExecute"/> で再現する</summary>
     public void Throw(string message, Action? onExecute = null) =>

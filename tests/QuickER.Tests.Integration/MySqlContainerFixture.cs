@@ -239,6 +239,29 @@ public sealed class MySqlContainerFixture : IAsyncLifetime
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>コンテナの中の <c>mysql</c> でファイルを流し、出力を返す（断られた文の後も続ける <c>--force</c> は、<c>-e</c> の後ろでだけ効く）</summary>
+    public Task<string> RunMySqlFileAsync(byte[] file, CancellationToken ct)
+    {
+        const string Path = "/tmp/quicker-restore.sql";
+        var b = new MySqlConnectionStringBuilder(ConnectionString);
+        return ContainerTools.RunFileAsync(
+            _container!,
+            file,
+            Path,
+            [
+                "mysql",
+                "--default-character-set=utf8mb4",
+                $"--user={b.UserID}",
+                $"--password={b.Password}",
+                "-e",
+                $"source {Path}",
+                "--force",
+                b.Database,
+            ],
+            ct
+        );
+    }
+
     /// <summary>コンテナの接続文字列を分解して共通接続設定 <see cref="DbConnectionSettings"/> を組み立てる</summary>
     /// <remarks>接続文字列ファクトリの実接続検証（D）で用いる。</remarks>
     public DbConnectionSettings ToDbConnectionSettings()

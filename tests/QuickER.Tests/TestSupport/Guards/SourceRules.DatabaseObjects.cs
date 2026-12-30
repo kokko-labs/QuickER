@@ -182,6 +182,12 @@ internal static partial class SourceRules
                     "DB の今の外部キー"
                 ),
                 new(
+                    "src/QuickER.Provider/Sync/State/LiveSchema.cs",
+                    "UnmodeledConstraintNames",
+                    1,
+                    "DB の主キーの今の名前（同期は主キーをこの名前のまま付け直す）"
+                ),
+                new(
                     "src/QuickER.Provider/Sync/TableRebuilds/TableRebuildSynthesis.cs",
                     "AuxiliaryObjects",
                     1,

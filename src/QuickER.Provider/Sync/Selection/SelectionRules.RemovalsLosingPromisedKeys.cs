@@ -31,7 +31,7 @@ internal static partial class SelectionRules
     /// </para>
     /// <para>
     /// 単調でない（同じ集合を外す別の項目が先に外れていれば、外さなくなる）が、先回りの並び（<see cref="MonotoneRounds"/>）に入れる。名前の重なりの規則が、
-    /// この規則の外す主キーの変更を「残る」と数えて、その既定の主キー名を使う別の表の制約を余計に外さないため。先回りが最終の計画を含まなくても
+    /// この規則の外す主キーの変更を「残る」と数えて、その主キーの名前を使う別の表の制約を余計に外さないため。先回りが最終の計画を含まなくても
     /// よい理由は <see cref="PlanSelection.SettleMonotoneRules"/> に書く。
     /// </para>
     /// </remarks>

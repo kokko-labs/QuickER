@@ -98,10 +98,14 @@ public sealed record DropPrimaryKeyStep(StepOrigin Origin, string TableName) : S
 /// <summary>主キーを付ける</summary>
 /// <param name="Origin">この文がどこから来たか</param>
 /// <param name="TableName">表名</param>
+/// <param name="Name">
+/// 付ける制約名（DB の主キーの今の名前。<c>null</c> なら同期スクリプトが既定名を作る。主キーの名前を持たない MySQL はいつも <c>null</c>）
+/// </param>
 /// <param name="Columns">主キーの列名（主キーの中の並びの順）</param>
 public sealed record AddPrimaryKeyStep(
     StepOrigin Origin,
     string TableName,
+    string? Name,
     IReadOnlyList<string> Columns
 ) : SyncStep(Origin);
 

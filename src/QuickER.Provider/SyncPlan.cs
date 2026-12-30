@@ -374,8 +374,9 @@ public enum SyncPlanWarningKind
     /// <remarks>
     /// 2 つ目の制約を作る文は名前の重複で断られ、暗黙コミットの方言では前の文が適用されたまま残る。残すのは、制約を作る文が先に流れるほう
     /// （同じ種類の文では表の名前の順で先のほう）で、選んだ順と図の並びには依らない。既定の主キー名は <c>PK_</c> に安全化した表名を付けたもので、
-    /// <c>a b</c> と <c>a_b</c> のように違う表で同じになる。1 つの表の追加の中で名前が重なるときは、その表の追加を外す（Detail の表は外した表自身）。
-    /// 外した項目を前提にする項目も外れる。外した項目ごとに 1 件（主キーを既定名で付け直させる主キーの列の変更は、同じ表の分を 1 件にまとめる）。
+    /// <c>a b</c> と <c>a_b</c> のように違う表で同じになる。DB にある主キーは、変えても付け直しても今の名前を使い続けるので、その名前を同じ同期で
+    /// 使う一意制約・外部キーは外れる。1 つの表の追加の中で名前が重なるときは、その表の追加を外す（Detail の表は外した表自身）。
+    /// 外した項目を前提にする項目も外れる。外した項目ごとに 1 件。
     /// </remarks>
     ConstraintNameCollision,
 
@@ -386,10 +387,9 @@ public enum SyncPlanWarningKind
     /// </summary>
     /// <remarks>
     /// 相手は、図に入らない制約（主キー・取込が図へ入れなかった外部キー・無効化された制約＝
-    /// <see cref="SyncPlanContext.UnmodeledConstraintNames"/>）と、既定の主キー名に対しては同期の後も残る一意制約・外部キー。
+    /// <see cref="SyncPlanContext.UnmodeledConstraintNames"/>）と、付ける主キーの名前に対しては同期の後も残る一意制約・外部キー。
     /// 足す一意制約・外部キーが、同期の後も残る一意制約・外部キーと重なるときは
-    /// <see cref="SelectedItemRequiresUnselectedItem"/> で名指しする。外した項目を前提にする項目も外れる。外した項目ごとに 1 件
-    /// （主キーを既定名で付け直させる主キーの列の変更は、同じ表の分を 1 件にまとめる）。
+    /// <see cref="SelectedItemRequiresUnselectedItem"/> で名指しする。外した項目を前提にする項目も外れる。外した項目ごとに 1 件。
     /// </remarks>
     ConstraintNameHeldInDatabase,
 

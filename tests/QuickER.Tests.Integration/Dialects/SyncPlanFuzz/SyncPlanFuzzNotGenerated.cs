@@ -103,6 +103,21 @@ internal static class SyncPlanFuzzNotGenerated
         )
     );
 
+    /// <summary>同じ定義の制約が 2 本ある DB を、途中で止めた同期の水準で作らない形の根拠の範囲</summary>
+    /// <remarks>
+    /// Oracle が 2 本目を断るか（ORA-02275・ORA-02261）は表と列の組だけで決まり、SQLite の同期が途中の状態を残さないことは計画の中身に
+    /// 依らない。型の系統・外部キーの端・断られるとみなす文の数は読まないので、どの値でも主張は同じになる（覆わない箱は無い）。
+    /// SQL Server・PostgreSQL・MySQL は <c>SyncFailureRelation.RunWithDuplicates</c> が作る。
+    /// </remarks>
+    private static readonly EvidenceScope DuplicateConstraintScope = EvidenceScope.All(
+        ScopeBox.Of(
+            ("dialect", ["sqlite", "sqlserver", "postgresql", "mysql", "oracle"]),
+            ("type-family", ["measured", "unmeasured"]),
+            ("position", ["parent", "child"]),
+            ("presumed", ["at-most-one", "two-or-more"])
+        )
+    );
+
     /// <summary>宣言</summary>
     public static NotGeneratedDeclaration Declaration { get; } =
         new(
@@ -261,6 +276,16 @@ internal static class SyncPlanFuzzNotGenerated
                     Expectations
                         + " の行 `realdb-uq-unnamed-twin-same-order-is-imported-as-one-sqlite`"
                 ),
+                NotGenerated
+                    .Accepted(
+                        "duplicate-constraints-in-stopped-sync",
+                        "途中で止めた同期（関係 N5）の「同じ定義が 2 本」の水準のうち、Oracle の同じ定義の外部キー 2 本（ORA-02275）・同じ列の並びの一意制約 2 つ（ORA-02261）と、SQLite の計画",
+                        "Oracle の DB は同じ定義（子の表・親の表・列の組）の外部キーも、同じ列の並びの一意制約も 2 本持てない。SQLite の計画は表の作り直しで、"
+                            + "1 つのトランザクションの始めか終わりでしか止まらないので、同じ定義の 1 本だけが外れた位置が無い。"
+                            + "ほかの 3 方言は、生成器のケースの DB と図の両方へ名前だけ違う写しを足して作る",
+                        NotGenerated.Unguarded
+                    )
+                    .Within(DuplicateConstraintScope),
                 NotGenerated.Accepted(
                     "duplicate-unnamed-unique-constraints",
                     "同じ列の並びの名前の無い一意制約 2 つ",

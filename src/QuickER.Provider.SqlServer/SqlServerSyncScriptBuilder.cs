@@ -47,6 +47,18 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
             SetupStatement = null,
         };
 
+    /// <inheritdoc/>
+    public override ManualRunNotes? RestoreRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "In sqlcmd, do not use -b; with it, sqlcmd stops at the first refused statement.",
+                "Run it with QUOTED_IDENTIFIER ON (sqlcmd: -I); with it off, adding a constraint on a computed column can be refused.",
+            ],
+            SetupStatement = null,
+        };
+
     // ---------------- 表の名前 ----------------
 
     /// <summary>SQL に書く表の名前（修飾の無い名前の表は、既定のスキーマを付けて書く）</summary>
@@ -290,7 +302,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
     /// <summary>主キー変更の付与フェーズ（新主キー制約の ADD）文を生成する</summary>
     /// <remarks>
     /// 新しい主キー構成は文の主キーの列名（<see cref="AddPrimaryKeyStep.Columns"/>＝主キーの中の並びの順）で読み、
-    /// 制約名は CREATE TABLE と同じ <c>PK_{テーブル名}</c> 規則で組み立てる。
+    /// 制約名は <see cref="SyncScriptBuilderHelper.PrimaryKeyNameToAdd"/>（DB の主キーの今の名前。無ければ CREATE TABLE と同じ既定名）。
     /// 主キー列が 1 つも無い場合（主キーの解除のみ）は付与文を出さない。
     /// </remarks>
     protected override void AppendAddPrimaryKey(StringBuilder sb, AddPrimaryKeyStep step)
@@ -305,7 +317,7 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
 
         var pkCols = string.Join(", ", pks.Select(SqlIdentifier.BracketSimple));
         sb.AppendLine(
-            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT [{SqlIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, IdentifierLimit))}] "
+            $"ALTER TABLE {Table(step.TableSchema, step.TableName)} ADD CONSTRAINT [{SqlIdentifier.Escape(SyncScriptBuilderHelper.PrimaryKeyNameToAdd(step, IdentifierLimit))}] "
                 + $"PRIMARY KEY ({pkCols});"
         );
         sb.AppendLine("GO");
@@ -452,19 +464,22 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
 
     /// <summary>外部キー制約を削除する文を生成する</summary>
     /// <remarks>
-    /// 制約名が判明していれば存在チェック付きで直接 DROP する。不明な場合は親子テーブル名から
-    /// sys.foreign_keys を逆引きし、動的 SQL で削除する。
+    /// 制約名が判明していれば存在チェック付きで直接 DROP する。存在チェックは子の表（<c>OBJECT_ID</c>）まで絞る：名前だけで見ると、
+    /// 子の表に外部キーが無く、別のスキーマに同じ名前の外部キーがあるとき、無い外部キーを外そうとして断られる（3728）。
+    /// 不明な場合は親子テーブル名から sys.foreign_keys を逆引きし、動的 SQL で削除する。
     /// </remarks>
     protected override void AppendDropForeignKey(StringBuilder sb, DropForeignKeyStep step)
     {
         var childTbl = SchemaDiffService.NormalizeTable(step.ChildTable);
         var parentTbl = SchemaDiffService.NormalizeTable(step.ParentTable);
+        // 括弧付けした名前を文字列リテラルへ埋めるため、リテラルエスケープ込みのヘルパーを通す
+        var child = TableInLiteral(step.TableSchema, childTbl);
 
         // 制約名が判明している場合は存在チェックのうえ直接 DROP する
         if (!string.IsNullOrWhiteSpace(step.Name))
         {
             sb.AppendLine(
-                $"IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'{SqlIdentifier.EscapeStringLiteral(step.Name)}')"
+                $"IF EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'{SqlIdentifier.EscapeStringLiteral(step.Name)}' AND parent_object_id = OBJECT_ID(N'{child}'))"
             );
             sb.AppendLine(
                 $"    ALTER TABLE {Table(step.TableSchema, childTbl)} DROP CONSTRAINT [{SqlIdentifier.Escape(step.Name)}];"
@@ -475,8 +490,6 @@ public sealed class SqlServerSyncScriptBuilder : SyncScriptBuilderBase
 
         // 制約名不明時は親子テーブルからカタログビューを逆引きして特定する。
         // 主キーの解除と同じく OBJECT_ID でスキーマまで絞り、読んだ名前は QUOTENAME を通して埋める
-        // 括弧付けした名前を文字列リテラルへ埋めるため、リテラルエスケープ込みのヘルパーを通す
-        var child = TableInLiteral(step.TableSchema, childTbl);
         var parent = TableInLiteral(step.ParentTableSchema, parentTbl);
         sb.AppendLine("DECLARE @fk sysname;");
         sb.AppendLine("SELECT @fk = fk.name FROM sys.foreign_keys fk");

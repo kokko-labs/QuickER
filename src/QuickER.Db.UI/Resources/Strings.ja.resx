@@ -534,9 +534,6 @@
   <data name="SchemaSync_ExecuteSucceededStatus" xml:space="preserve">
     <value>適用しました。</value>
   </data>
-  <data name="SchemaSync_ExecuteFailedStatus" xml:space="preserve">
-    <value>失敗: {0}</value>
-  </data>
   <data name="SchemaSync_ExecuteFailedMessage" xml:space="preserve">
     <value>実行に失敗しました:</value>
   </data>
@@ -545,6 +542,75 @@
   </data>
   <data name="SchemaSync_ExecuteError" xml:space="preserve">
     <value>実行に失敗しました: {0}</value>
+  </data>
+  <data name="SchemaSync_CheckingMissing" xml:space="preserve">
+    <value>失敗しました: {0} 外れたままの制約がないか調べています…</value>
+  </data>
+  <data name="SchemaSync_StoppedMissing" xml:space="preserve">
+    <value>同期が途中で止まりました。{0}
+
+同期の前にあった次の制約が、いまはありません。OK を押すと元に戻します。同期の続きを流すときは、キャンセルを押して原因を直し、流す変更を選び直してから、もう一度実行してください。</value>
+  </data>
+  <data name="SchemaSync_StoppedNothingMissing" xml:space="preserve">
+    <value>同期が途中で止まりました。{0}
+
+外れたままの制約はありません。</value>
+  </data>
+  <data name="SchemaSync_StoppedUnreadable" xml:space="preserve">
+    <value>同期が途中で止まり、データベースも読めませんでした。{0}
+
+外れたままの制約があるかもしれません。データベースの側で処理が続いていることもあります。接続が戻ったら「差分を再計算」を押してください。</value>
+  </data>
+  <data name="SchemaSync_MissingHeading" xml:space="preserve">
+    <value>外れたままの制約が {0} 個あります</value>
+  </data>
+  <data name="SchemaSync_MissingChangedTo" xml:space="preserve">
+    <value>この同期で {0} へ変える途中でした。元に戻すと、前の定義になります。</value>
+  </data>
+  <data name="SchemaSync_AutoIncrementNotRestored" xml:space="preserve">
+    <value>AUTO_INCREMENT は戻りません: {0}</value>
+  </data>
+  <data name="SchemaSync_Restore" xml:space="preserve">
+    <value>元に戻す</value>
+  </data>
+  <data name="SchemaSync_Restoring" xml:space="preserve">
+    <value>制約を元に戻しています…</value>
+  </data>
+  <data name="SchemaSync_RestoreSucceeded" xml:space="preserve">
+    <value>制約をすべて元に戻しました。</value>
+  </data>
+  <data name="SchemaSync_RestoreIncomplete" xml:space="preserve">
+    <value>次の制約は元に戻せませんでした。列の型や行が、同期の前と変わっていることがあります。</value>
+  </data>
+  <data name="SchemaSync_RestoreNotNeeded" xml:space="preserve">
+    <value>外れたままの制約はもうありません。何も変更していません。</value>
+  </data>
+  <data name="SchemaSync_RestoreNotRun" xml:space="preserve">
+    <value>前の制約で処理が止まったため、実行していません。</value>
+  </data>
+  <data name="SchemaSync_DismissMissing" xml:space="preserve">
+    <value>一覧から外す</value>
+  </data>
+  <data name="SchemaSync_MissingDismissed" xml:space="preserve">
+    <value>この制約は元に戻しません。データベースは変わりません。</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmMissing" xml:space="preserve">
+    <value>前の同期で外れたままの制約があります。この同期を流しても、図に無い制約は戻りません:</value>
+  </data>
+  <data name="SchemaSync_CloseConfirmMissing" xml:space="preserve">
+    <value>外れたままの制約が {0} 個あります。閉じると、この一覧は失われます。閉じますか？</value>
+  </data>
+  <data name="SchemaSync_CloseConfirmUnchecked" xml:space="preserve">
+    <value>前の同期が途中で止まり、外れたままの制約があるか、まだ確かめていません。閉じますか？</value>
+  </data>
+  <data name="SchemaSync_SaveRestoreSql" xml:space="preserve">
+    <value>💾 戻す SQL を保存</value>
+  </data>
+  <data name="SchemaSync_SaveRestoreSqlToolTip" xml:space="preserve">
+    <value>これから流す同期が外す制約を元に戻す SQL を保存します。同期が途中で止まったときだけ使います。</value>
+  </data>
+  <data name="SchemaSync_SaveMissingSqlToolTip" xml:space="preserve">
+    <value>いま外れたままの制約を元に戻す SQL を保存します。データベースは変更しません。</value>
   </data>
   <data name="SchemaSync_Save" xml:space="preserve">
     <value>💾 SQL を保存</value>

@@ -63,6 +63,9 @@ public sealed class SqliteSyncScriptBuilder : SyncScriptBuilderBase
             SetupStatement = null,
         };
 
+    /// <summary>持たない（<c>ALTER TABLE</c> に制約を足す文が無く、同期は 1 つのトランザクションで巻き戻るので、外れたままの制約も残らない）</summary>
+    public override ManualRunNotes? RestoreRunNotes => null;
+
     /// <inheritdoc />
     public override string Build(SyncPlan plan)
     {

@@ -1757,6 +1757,53 @@ internal static partial class SourceRuleProbes
             {
                 InactiveBranch = true,
             },
+            // 主キーの既定名の呼び出し（修飾の有無とも）とメソッドグループを拾い、ほかの既定名・ほかのクラスの PrimaryKey・文字列・
+            // コメントは拾わない
+            new SourceRuleProbe(
+                "sync-primary-key-name-forms",
+                "sync-primary-key-name",
+                [
+                    new ProbeFile(
+                        "Probe.cs",
+                        """
+                        using System;
+                        using QuickER.Dialects;
+                        using QuickER.Model;
+                        using QuickER.Provider;
+
+                        internal static class Probe
+                        {
+                            public static string Plain(string table, IdentifierLengthLimit limit) =>
+                                ConstraintNames.PrimaryKey(table, limit);
+
+                            public static string Qualified(string table, IdentifierLengthLimit limit) =>
+                                QuickER.Model.ConstraintNames.PrimaryKey(table, limit);
+
+                            public static string Held(string table, IdentifierLengthLimit limit)
+                            {
+                                Func<string, IdentifierLengthLimit, string> name = ConstraintNames.PrimaryKey;
+                                return name(table, limit);
+                            }
+
+                            public static string Allowed(string table, IdentifierLengthLimit limit)
+                            {
+                                // ConstraintNames.PrimaryKey(table, limit)
+                                var kind = ConstraintNameKind.PrimaryKey;
+                                return "ConstraintNames.PrimaryKey(table, limit)" + kind + Other.PrimaryKey(table);
+                            }
+                        }
+
+                        internal static class Other
+                        {
+                            public static string PrimaryKey(string table) => table;
+                        }
+                        """,
+                        "Plain: ConstraintNames.PrimaryKey",
+                        "Qualified: ConstraintNames.PrimaryKey",
+                        "Held: ConstraintNames.PrimaryKey"
+                    ),
+                ]
+            ),
             // 計画器の入口の呼び出し（修飾の有無とも）・メソッドグループ・フィールドの初期化子の中の呼び出しを拾い、入口の宣言・
             // ほかのクラスの Plan・StepPlanner のほかのメンバー・nameof でない文字列・コメントは拾わない
             new SourceRuleProbe(

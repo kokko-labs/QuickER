@@ -20241,7 +20241,7 @@ internal static class BranchAxisLedgerEntries
                             Expect("plan-held-constraint-name-fk-like-unchanged-pk-of-same-table"),
                             Fuzz("held-constraint-name")
                         ),
-                        // SQL Server の主キーの列の変更は、変えない主キーを外して既定名で付け直す（別名の主キーは名前が変わる）
+                        // SQL Server の主キーの列の変更は、変えない主キーを外して今の名前で付け直す（その名前はほかの制約へ空かない）
                         InWith(
                             "implicit-pk",
                             Expect(
@@ -20430,7 +20430,7 @@ internal static class BranchAxisLedgerEntries
                             ),
                             Fuzz("diagram-constraint-name")
                         ),
-                        // SQL Server の主キーの列の変更は、別名の主キーを外して既定名で付け直す
+                        // SQL Server の主キーの列の変更は、主キーを外して今の名前で付け直す
                         InWith(
                             "implicit-pk",
                             Expect("plan-diagram-constraint-name-re-added-primary-keys"),

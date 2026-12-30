@@ -22,12 +22,77 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>図のスキーマの名前</summary>
     private const string DiagramSchema = "sales";
 
-    /// <summary>図のスキーマの実 DB の行の数（方言ごと）</summary>
-    private const int TableSchemaRealRowCount = 4;
+    /// <summary>図のスキーマの実 DB の行の数（SQL Server と PostgreSQL のどちらも流す行）</summary>
+    private const int TableSchemaRealRowCount = 5;
 
     /// <summary>図がスキーマの名前を持つ行</summary>
     private static IEnumerable<ExpectationRow> TableSchemaRows() =>
-        [.. TableSchemaChangedRows(), .. TableSchemaRealRows()];
+        [.. TableSchemaChangedRows(), .. TableSchemaRealRows(), VanishedForeignKeyRow()];
+
+    /// <summary>
+    /// 外す外部キーが、比べた後に DB から消えていても、名前つきで外す文は断られない。別のスキーマにある同じ名前の外部キーは、外す外部キーが
+    /// 在る証拠に数えず、外しもしない
+    /// </summary>
+    private static ExpectationRow VanishedForeignKeyRow() =>
+        Row(
+                "realdb-table-schema-dropped-foreign-key-already-gone-beside-same-name",
+                "[Integration] 比べた後に外部キーが消えていても、名前つきで外す文は断られず、別のスキーマにある同じ名前の外部キーを外さない",
+                DefaultSchemaDialects
+            )
+            .InTableSchema(DiagramSchema)
+            .LiveWith(w =>
+            {
+                DefaultSchemaUserTables(w.Live, w.Capability, schema: null);
+
+                // PostgreSQL の取込は図のスキーマだけを読むので、おとりは図に入れず、SQL で作る
+                if (w.Capability == DialectNames.SqlServer)
+                {
+                    DecoyTables(w.Live, w.Capability, "dbo");
+                }
+            })
+            .TargetFromLive(s =>
+            {
+                RemoveOutsideTables(s, "dbo");
+                s.Relationships.Clear();
+            })
+            .Select(RealScenarios.SelectAll)
+            .Expect(e => e.Sections.Exact("DropForeignKey: *").Excluded.Empty())
+            .OnRealDatabase(r =>
+                r.Prepare(
+                        $"IF SCHEMA_ID(N'{DiagramSchema}') IS NULL EXEC(N'CREATE SCHEMA [{DiagramSchema}]');",
+                        DialectNames.SqlServer
+                    )
+                    .Prepare(
+                        $"DROP SCHEMA IF EXISTS \"{DiagramSchema}\" CASCADE; CREATE SCHEMA \"{DiagramSchema}\";",
+                        DialectNames.PostgreSql
+                    )
+                    .Setup(PostgreSqlDecoyTablesSql, DialectNames.PostgreSql)
+                    // 流す文の前に、外す外部キーを消す
+                    .RunSavedFileAfter(
+                        $"ALTER TABLE \"{DiagramSchema}\".\"ds_c\" DROP CONSTRAINT \"fk_ds\";"
+                    )
+                    .Query(
+                        "decoy",
+                        DecoyQuery(SqlServerUserSchemaQuery, "dbo"),
+                        DialectNames.SqlServer
+                    )
+                    .Query(
+                        "decoy",
+                        DecoyQuery(PostgreSqlUserSchemaQuery, "public"),
+                        DialectNames.PostgreSql
+                    )
+                    .Teardown(
+                        $"DROP SCHEMA IF EXISTS \"{DiagramSchema}\" CASCADE;",
+                        DialectNames.PostgreSql
+                    )
+                    .Expect(e =>
+                    {
+                        e.Outcome.Exact("committed");
+                        e.AfterDiff.Empty();
+                        e.Probe("decoy").Exact(DecoyLines);
+                    })
+            )
+            .Tagged(DefaultSchemaNameRealTag);
 
     /// <summary>
     /// 図のスキーマの名前 × DB の表 × 図の表の、差分に出る項目。DB の表は、取込が図のスキーマの名前で返す形（図のスキーマの表は修飾なし）

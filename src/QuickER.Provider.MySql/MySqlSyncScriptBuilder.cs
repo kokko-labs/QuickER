@@ -77,6 +77,22 @@ public sealed class MySqlSyncScriptBuilder : SyncScriptBuilderBase
             SetupStatement = "SET NAMES utf8mb4;",
         };
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <c>mysql</c> は引数を順に読み、<c>-e</c> を読むと <c>--force</c> を打ち消す。前に書いた <c>--force</c> は黙って効かず、
+    /// まだ付いている制約の文が断られた所で止まって、残りの制約が戻らない。
+    /// </remarks>
+    public override ManualRunNotes? RestoreRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "Run it with mysql --force. With -e, put --force after -e: mysql -e \"source file.sql\" --force database_name",
+                "Without --force, or with --force before -e, the client stops at the first refused statement.",
+            ],
+            SetupStatement = "SET NAMES utf8mb4;",
+        };
+
     /// <summary>スクリプトへ書くセクション（主キーを付ける文が済ませる、計画器が足した列の NOT NULL 化を除く）</summary>
     /// <remarks>
     /// <para>

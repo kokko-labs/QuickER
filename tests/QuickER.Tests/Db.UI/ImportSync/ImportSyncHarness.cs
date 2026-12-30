@@ -37,12 +37,12 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// </list>
 /// <para>同期のダイアログ（src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs）の不変条件：</para>
 /// <list type="number" start="8">
-/// <item>実行中（IsExecuting）は閉じられず、再計算・実行の最中（IsBusy）は再計算・実行・全選択・全解除・保存ができない（CanOperate・CanSaveScript・CanClose）。行の終わりにはどちらも解けている。</item>
-/// <item>実行の結果のモーダル（ShowError / ShowInformation）は実行器を待ち終えた後（IsExecuting が解けた後）に出す（ExecuteAsync）。</item>
+/// <item>実行中（IsExecuting）は閉じられず、再計算・実行の最中（IsBusy）は再計算・実行・全選択・全解除・保存・制約を元に戻す・一覧から外すができない（CanOperate・CanSaveScript・CanClose・ConstraintRestoreViewModel）。行の終わりにはどちらも解けている。</item>
+/// <item>実行の結果のモーダル（ShowError / ShowErrorDetails / ShowInformation）は実行器を待ち終えた後（IsExecuting が解けた後）に出す（ExecuteAsync）。</item>
 /// <item>スクリプトが空か実行の最中なら、確認も実行器も呼ばない（ExecuteAsync）。確認は警告つき（詳細つきを含む）だけで 1 回、断ったら実行器を呼ばない（ConfirmExecution）。</item>
-/// <item>実行器を呼んだら、結果はモーダル 1 件（失敗・例外は ShowError・コミットは ShowInformation）で知らせ、どの結果でも差分を取り直す。自動で閉じるのはコミットし、取り直しが成功し、差分が 0 件のときだけ。コミットの後の取り直しが失敗したら閉じずに ShowError をもう 1 件出す（成功のモーダルの後に黙って閉じない）。失敗・例外の後の取り直しの失敗はステータス行だけ（失敗のモーダルは出した後で、閉じないので理由が残る）（ExecuteAsync）。</item>
+/// <item>実行器を呼んだら、コミットは ShowInformation 1 件で知らせ（止まったときは不変条件 23）、どの結果でも差分を取り直す。自動で閉じるのはコミットし、取り直しが成功し、差分も外れたままの制約も 0 件のときだけ。コミットの後の取り直しが失敗したら閉じずに ShowError をもう 1 件出す（成功のモーダルの後に黙って閉じない）。失敗・例外の後の取り直しの失敗はステータス行だけ（失敗のモーダルは出した後で、閉じないので理由が残る）（ExecuteAsync）。</item>
 /// <item>取り直しが失敗したら、差分・スクリプトを残さない（差分 0 件・HasDiff 偽・スクリプト空。RefreshCoreAsync・ClearDiffState）。</item>
-/// <item>閉じるのは実行中でないときだけで、閉じるときは CloseAction(true)（Close）。</item>
+/// <item>閉じるのは実行中でなく、聞いたなら承知したときだけで、閉じるときは CloseAction(true)（Close・ConfirmClose）。</item>
 /// <item>再計算・実行の最中（IsBusy）に始めた再計算は、取込を呼ばない（再計算中の実行・実行中の再計算を作らない。RefreshAsync）。</item>
 /// <item>保存は、どの結果でも実行器と取込を呼ばず、差分の項目を変えず、ダイアログを閉じない。スクリプトが空か最中なら、確認も保存先の選択も書き込みもしない（SaveScript）。</item>
 /// <item>保存の確認は、作り直す表・破壊的変更・計画の警告のどれかがあるときだけ警告つき（詳細があれば詳細つき）で 1 回出し、断ったら保存先を選ばせない。確認の詳細に出した項目と段落は、ファイルの先頭のコメントにもそろっている（ConfirmSave・BuildEnglishDetails）。</item>
@@ -55,6 +55,13 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <list type="number" start="21">
 /// <item>データベースにだけある物の一覧を図へ渡すのは、取込では図の置き換えと一緒に（読めなかったら null）、同期では実行がコミットし、取り直しが成功して一覧を読めたときだけちょうど 1 回で、閉じるより前。渡す Id は、置き換える図・同期の目標のテーブルの Id だけ（DbImportCommandService・PassDatabaseObjects）。</item>
 /// <item>図のスキーマの名前は、取込では図を読んだときの値のまま取込の引数と置き換える図へ、同期では目標の図と一緒に同期のダイアログへ渡し、同期のダイアログの取込も同じ値を受ける（DbImportCommandService・DbSyncCommandService・RefreshCoreAsync）。</item>
+/// </list>
+/// <para>止まった同期の後（src/QuickER.Db.UI/ConstraintRestoreViewModel.cs）の不変条件：</para>
+/// <list type="number" start="23">
+/// <item>止まった同期の知らせは、DB を読み直した後の 1 件だけ（外れたままの制約があれば「元に戻すか」の問い・無いか読めなければ ShowError）。問いに承知したときだけ、戻した結果がもう 1 件続く（HandleStoppedAsync・RestoreAllAsync）。</item>
+/// <item>外れたままの制約が残っているか、止まった後に DB をまだ読めていない間は、閉じる前に警告つきの確認をちょうど 1 回出す。どちらでもなければ聞かない。残っている間は、次の実行の確認の詳細の先頭にも一覧を出す（ConfirmClose・DescribeForNextSync）。</item>
+/// <item>利用者が一覧から外した制約を付ける文は、また一覧に出るまで「元に戻す」で流さない（Dismiss）。</item>
+/// <item>実行器を呼ぶのは、実行の確認か「元に戻す」に承知した後だけ。元に戻す・一覧から外す・戻す SQL の保存は、ダイアログを閉じない。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
@@ -70,6 +77,15 @@ internal sealed partial class ImportSyncHarness
         List<IReadOnlyDictionary<Guid, TableDatabaseObjects>>
     > _databaseObjects = [];
     private readonly List<Task> _running = [];
+
+    /// <summary>止まった同期の後に、DB をまだ読み直せていないダイアログ</summary>
+    private readonly HashSet<SchemaSyncDialogViewModel> _unchecked = [];
+
+    /// <summary>実行の確認か「元に戻す」に承知した後に、実行器を呼んだ回数</summary>
+    private readonly Dictionary<SchemaSyncDialogViewModel, int> _allowedExecutorCalls = [];
+
+    /// <summary>利用者が一覧から外した制約の名前</summary>
+    private readonly Dictionary<SchemaSyncDialogViewModel, HashSet<string>> _dismissed = [];
 
     /// <summary>組を作る（モーダルの直前に不変条件 9 を見張る）</summary>
     public ImportSyncHarness()
@@ -524,17 +540,27 @@ internal sealed partial class ImportSyncHarness
         CheckOperable(vm, "全解除");
     }
 
-    /// <summary>閉じるのコマンドを実行する（不変条件 13）</summary>
+    /// <summary>閉じるのコマンドを実行する（不変条件 13・24）</summary>
     public void Close(SchemaSyncDialogViewModel vm)
     {
         var executing = vm.IsExecuting;
         var closes = _closes[vm].Count;
+        var before = Counts();
+        var asks = !executing && (vm.Restore.HasMissing || _unchecked.Contains(vm));
+        var answer = Dialogs.ConfirmResult;
         vm.CloseCommand.Execute(null);
         var closed = _closes[vm].Skip(closes).ToList();
 
-        if (executing ? closed.Count != 0 : !closed.SequenceEqual([true]))
+        if (Counts() != before with { Warning = before.Warning + (asks ? 1 : 0) })
         {
-            Violate("不変条件 13：閉じるの結果が実行中かどうかと食い違う");
+            Violate(
+                "不変条件 24：閉じる前に聞いたかどうかが、外れたままの制約の一覧か控えの有無と食い違う"
+            );
+        }
+
+        if (executing || (asks && !answer) ? closed.Count != 0 : !closed.SequenceEqual([true]))
+        {
+            Violate("不変条件 13：閉じるの結果が、実行中かどうかか確認の答えと食い違う");
         }
     }
 
@@ -811,6 +837,7 @@ internal sealed partial class ImportSyncHarness
             }
 
             CheckOperable(vm, "行の終わり");
+            CheckExecutorCalls(vm);
         }
 
         List<string> violations;
@@ -848,6 +875,7 @@ internal sealed partial class ImportSyncHarness
 
         if (importer.Calls != importCalls)
         {
+            TrackUnchecked(vm, stopped: false);
             CheckSelectionKept(vm, "再計算");
         }
     }
@@ -863,13 +891,24 @@ internal sealed partial class ImportSyncHarness
         var blocked = string.IsNullOrWhiteSpace(vm.ScriptPreview) || vm.IsBusy;
         var destructive = DestructiveInScript(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
+        var listed = vm.Restore.HasMissing;
 
         await vm.ExecuteCommand.ExecuteAsync(null);
 
         var after = Counts();
+        // 失敗の知らせと「元に戻すか」の問いは題名がエラーで、実行の確認と同じ口に出る
+        var offers = Dialogs
+            .WarningConfirmDetailsMessages.Skip(before.WarningDetails)
+            .Count(message => message.Title == Strings.Common_Error);
         var confirms =
-            (after.Warning - before.Warning) + (after.WarningDetails - before.WarningDetails);
-        var executed = provider.Executor.Calls - executorCalls;
+            (after.Warning - before.Warning)
+            + (after.WarningDetails - before.WarningDetails)
+            - offers;
+        // 最初の 1 回が同期、残りは「元に戻す」を承知した後の、制約を付ける文
+        var executed = Math.Min(1, provider.Executor.Calls - executorCalls);
+        var restored = provider.Executor.Calls - executorCalls - executed;
+        _allowedExecutorCalls[vm] =
+            _allowedExecutorCalls.GetValueOrDefault(vm) + executed + restored;
 
         // 不変条件 10
         if (after.Confirm != before.Confirm || confirms > 1)
@@ -887,10 +926,28 @@ internal sealed partial class ImportSyncHarness
             Violate("不変条件 10：確認を断ったのに実行器を呼んだ");
         }
 
+        if (
+            confirms == 1
+            && listed
+                != Dialogs
+                    .WarningConfirmDetailsMessages.Skip(before.WarningDetails)
+                    .Any(message =>
+                        message.Details.StartsWith(
+                            Strings.SchemaSync_ExecuteConfirmMissing,
+                            StringComparison.Ordinal
+                        )
+                    )
+        )
+        {
+            Violate(
+                "不変条件 24：実行の確認の先頭に出した一覧が、外れたままの制約の有無と食い違う"
+            );
+        }
+
         // 不変条件 20
         if (confirms == 1)
         {
-            var detailed = after.WarningDetails > before.WarningDetails;
+            var detailed = after.WarningDetails - before.WarningDetails > offers;
             CheckDestructiveNotice(
                 destructive,
                 detailed
@@ -904,25 +961,57 @@ internal sealed partial class ImportSyncHarness
         }
 
         // 不変条件 11
-        if (executed > 1)
+        if (restored > 0 && (offers != 1 || !Dialogs.ConfirmResult))
         {
-            Violate("不変条件 11：1 回の実行で実行器を 2 回以上呼んだ");
+            Violate("不変条件 26：「元に戻すか」を聞かないか断られたのに、制約を付ける文を流した");
+        }
+
+        if (restored > 0)
+        {
+            CheckDismissedNotRestored(
+                vm,
+                executorCalls + 1,
+                Dialogs.WarningConfirmDetailsMessages[^1].Details
+            );
         }
 
         if (executed == 1)
         {
-            var outcome = provider.Executor.LastOutcome;
+            var outcome = provider.Executor.Outcomes[executorCalls];
             var refreshFailed = provider.Importer.LastFailed;
             var errors = after.Error - before.Error;
+            var errorDetails = after.ErrorDetails - before.ErrorDetails;
             var information = after.Information - before.Information;
-            var expected =
-                outcome == ExecutorOutcome.Committed ? (refreshFailed ? 1 : 0, 1) : (1, 0);
 
-            if ((errors, information) != expected)
+            if (outcome == ExecutorOutcome.Committed)
             {
-                Violate(
-                    $"不変条件 11：実行器の結果 {outcome} のモーダルが エラー {errors} 件・情報 {information} 件"
-                );
+                if (
+                    (errors, information) != (refreshFailed ? 1 : 0, 1)
+                    || offers + errorDetails != 0
+                )
+                {
+                    Violate(
+                        $"不変条件 11：コミットの後のモーダルが エラー {errors} 件・情報 {information} 件"
+                    );
+                }
+            }
+            else
+            {
+                // 失敗の知らせは 1 件。問いの形で出して承知したときだけ、戻した結果がもう 1 件続く
+                var restoring = offers == 1 && Dialogs.ConfirmResult;
+
+                if (
+                    offers > 1
+                    || errors + errorDetails + information != (offers == 0 || restoring ? 1 : 0)
+                    || (offers == 0 && errors != 1)
+                )
+                {
+                    Violate(
+                        $"不変条件 23：止まった同期（{outcome}）の知らせが 問い {offers} 件・エラー {errors + errorDetails} 件・情報 {information} 件"
+                    );
+                }
+
+                TrackUnchecked(vm, stopped: true);
             }
 
             if (provider.Importer.Calls <= importCalls)
@@ -932,12 +1021,15 @@ internal sealed partial class ImportSyncHarness
 
             var autoClosed = _closes[vm].Skip(closes).Contains(true);
             var shouldClose =
-                outcome == ExecutorOutcome.Committed && !refreshFailed && vm.DiffItems.Count == 0;
+                outcome == ExecutorOutcome.Committed
+                && !refreshFailed
+                && vm.DiffItems.Count == 0
+                && !vm.Restore.HasMissing;
 
             if (autoClosed != shouldClose)
             {
                 Violate(
-                    "不変条件 11：自動で閉じたかどうかが、コミットして取り直しが成功し差分 0 件と食い違う"
+                    "不変条件 11：自動で閉じたかどうかが、コミットして取り直しが成功し、差分も外れたままの制約も 0 件と食い違う"
                 );
             }
         }
@@ -949,7 +1041,7 @@ internal sealed partial class ImportSyncHarness
         // 不変条件 21
         var expectedPasses =
             executed == 1
-            && provider.Executor.LastOutcome == ExecutorOutcome.Committed
+            && provider.Executor.Outcomes[executorCalls] == ExecutorOutcome.Committed
             && !provider.Importer.LastFailed
             && provider.Importer.LastResult?.DatabaseObjects is not null
                 ? 1
@@ -1025,6 +1117,10 @@ internal sealed partial class ImportSyncHarness
                 || vm.SelectAllCommand.CanExecute(null)
                 || vm.DeselectAllCommand.CanExecute(null)
                 || vm.SaveScriptCommand.CanExecute(null)
+                || vm.Restore.RestoreCommand.CanExecute(null)
+                || vm.Restore.SaveMissingCommand.CanExecute(null)
+                || vm.Restore.SavePlannedCommand.CanExecute(null)
+                || vm.Restore.Rows.Any(vm.Restore.DismissCommand.CanExecute)
             )
         )
         {
@@ -1066,16 +1162,18 @@ internal sealed partial class ImportSyncHarness
             Dialogs.WarningConfirmDetailsMessages.Count,
             Dialogs.InformationMessages.Count,
             Dialogs.InformationDetailsMessages.Count,
-            Dialogs.ErrorMessages.Count
+            Dialogs.ErrorMessages.Count,
+            Dialogs.ErrorDetailsMessages.Count
         );
 
-    /// <summary>ダイアログの記録の件数（確認・警告つきの確認・詳細つきの確認・情報・内訳つきの情報・エラー）</summary>
+    /// <summary>ダイアログの記録の件数（確認・警告つきの確認・詳細つきの確認・情報・内訳つきの情報・エラー・内訳つきのエラー）</summary>
     private readonly record struct DialogCounts(
         int Confirm,
         int Warning,
         int WarningDetails,
         int Information,
         int InformationDetails,
-        int Error
+        int Error,
+        int ErrorDetails
     );
 }

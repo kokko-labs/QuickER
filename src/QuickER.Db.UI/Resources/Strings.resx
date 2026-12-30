@@ -534,9 +534,6 @@ Do you want to save it to a file? This does not change the database.</value>
   <data name="SchemaSync_ExecuteSucceededStatus" xml:space="preserve">
     <value>Applied.</value>
   </data>
-  <data name="SchemaSync_ExecuteFailedStatus" xml:space="preserve">
-    <value>Failed: {0}</value>
-  </data>
   <data name="SchemaSync_ExecuteFailedMessage" xml:space="preserve">
     <value>Execution failed:</value>
   </data>
@@ -545,6 +542,75 @@ Do you want to save it to a file? This does not change the database.</value>
   </data>
   <data name="SchemaSync_ExecuteError" xml:space="preserve">
     <value>Execution failed: {0}</value>
+  </data>
+  <data name="SchemaSync_CheckingMissing" xml:space="preserve">
+    <value>Failed: {0} Checking for missing constraints...</value>
+  </data>
+  <data name="SchemaSync_StoppedMissing" xml:space="preserve">
+    <value>The sync stopped partway. {0}
+
+The following constraints existed before the sync and are now missing. Click OK to restore them. To finish the sync instead, click Cancel, fix the cause, select the changes to run again, and then click Execute.</value>
+  </data>
+  <data name="SchemaSync_StoppedNothingMissing" xml:space="preserve">
+    <value>The sync stopped partway. {0}
+
+No constraints are missing.</value>
+  </data>
+  <data name="SchemaSync_StoppedUnreadable" xml:space="preserve">
+    <value>The sync stopped partway and the database could not be read. {0}
+
+Some constraints may be missing, and the database may still be working. When the connection is back, click Recalculate Diff.</value>
+  </data>
+  <data name="SchemaSync_MissingHeading" xml:space="preserve">
+    <value>Missing constraints: {0}</value>
+  </data>
+  <data name="SchemaSync_MissingChangedTo" xml:space="preserve">
+    <value>This sync was changing it to {0}. Restoring brings back the previous definition.</value>
+  </data>
+  <data name="SchemaSync_AutoIncrementNotRestored" xml:space="preserve">
+    <value>AUTO_INCREMENT is not restored: {0}</value>
+  </data>
+  <data name="SchemaSync_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="SchemaSync_Restoring" xml:space="preserve">
+    <value>Restoring constraints...</value>
+  </data>
+  <data name="SchemaSync_RestoreSucceeded" xml:space="preserve">
+    <value>All constraints were restored.</value>
+  </data>
+  <data name="SchemaSync_RestoreIncomplete" xml:space="preserve">
+    <value>The following constraints could not be restored. A column type or some rows may have changed since the sync started.</value>
+  </data>
+  <data name="SchemaSync_RestoreNotNeeded" xml:space="preserve">
+    <value>No constraints are missing anymore. Nothing was changed.</value>
+  </data>
+  <data name="SchemaSync_RestoreNotRun" xml:space="preserve">
+    <value>Not run, because restoring stopped at an earlier constraint.</value>
+  </data>
+  <data name="SchemaSync_DismissMissing" xml:space="preserve">
+    <value>Remove from List</value>
+  </data>
+  <data name="SchemaSync_MissingDismissed" xml:space="preserve">
+    <value>This constraint will not be restored. The database is not changed.</value>
+  </data>
+  <data name="SchemaSync_ExecuteConfirmMissing" xml:space="preserve">
+    <value>These constraints are still missing from an earlier sync. Running this sync does not restore the ones that are not in the diagram:</value>
+  </data>
+  <data name="SchemaSync_CloseConfirmMissing" xml:space="preserve">
+    <value>Some constraints are still missing ({0}). This list is lost when you close the window. Close anyway?</value>
+  </data>
+  <data name="SchemaSync_CloseConfirmUnchecked" xml:space="preserve">
+    <value>An earlier sync stopped partway, and QuickER has not checked for missing constraints yet. Close anyway?</value>
+  </data>
+  <data name="SchemaSync_SaveRestoreSql" xml:space="preserve">
+    <value>💾 Save Restore SQL</value>
+  </data>
+  <data name="SchemaSync_SaveRestoreSqlToolTip" xml:space="preserve">
+    <value>Saves the SQL that puts back the constraints the next sync removes. Use it only if the sync stops partway.</value>
+  </data>
+  <data name="SchemaSync_SaveMissingSqlToolTip" xml:space="preserve">
+    <value>Saves the SQL that puts back the constraints that are missing now. The database is not changed.</value>
   </data>
   <data name="SchemaSync_Save" xml:space="preserve">
     <value>💾 Save SQL</value>

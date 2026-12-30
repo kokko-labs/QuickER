@@ -107,6 +107,16 @@ public sealed partial class SyncLossMatrixTests(ITestOutputHelper output)
             .BeEquivalentTo(SyncPassingStatements.KnownSteps);
 
     [Fact(
+        DisplayName = "[同期の消失の行列] 計画の文の型の全部に、DB の定義を何回変えるかの答えがある（2 回以上なら、文の途中で止まる位置を網が足す）"
+    )]
+    public void EveryStepType_DeclaresHowOftenItChangesTheDatabase() =>
+        typeof(SyncStep)
+            .Assembly.GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(SyncStep)) && !type.IsAbstract)
+            .Should()
+            .BeEquivalentTo(SyncStatementChanges.Counts.Keys);
+
+    [Fact(
         DisplayName = "[同期の消失の行列] 文だけを流す行の全部に、一覧が宣言どおりの答えを返す（計画が作らない文も）"
     )]
     public void EveryStatementRow_IsAnsweredAsDeclared()

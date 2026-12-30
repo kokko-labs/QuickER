@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// </para>
 /// <list type="bullet">
 /// <item>作る側の種類（<see cref="DiagramNameMaker"/>）を 2 つ：足す表の既定の主キー・足す表の一意制約・主キーの付与・主キーの列の型の変更
-/// （SQL Server は別名の主キーを既定名で付け直す）・一意制約と外部キーの追加・作り直し（名前が同じままの形と、外部キーの名前が変わる形）・
+/// （SQL Server は主キーを別名のまま付け直す）・一意制約と外部キーの追加・作り直し（名前が同じままの形と、外部キーの名前が変わる形）・
 /// 一意制約の名前だけの変更。</item>
 /// <item>2 つを同じ表に置くか。</item>
 /// <item>名前の関係（<see cref="HeldNameRelation"/>）。</item>
@@ -44,7 +44,7 @@ internal sealed partial class SyncPlanFuzzGenerator
         /// <summary>DB の主キーの無い表への主キーの付与（既定の主キー名）</summary>
         PrimaryKey,
 
-        /// <summary>別名の主キーを持つ表の、主キーの列の型の変更（SQL Server は主キーを既定名で付け直す。ほかの方言は名前を作らない）</summary>
+        /// <summary>別名の主キーを持つ表の、主キーの列の型の変更（SQL Server は主キーを別名のまま付け直す。どの方言も新しい名前を作らない）</summary>
         ReaddedPrimaryKey,
 
         /// <summary>一意制約の追加</summary>

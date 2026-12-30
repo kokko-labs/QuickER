@@ -73,6 +73,9 @@ internal sealed class FuzzSeedOutcome
     /// <summary>関係 N4（文の並びの計画の形）の結果（網だけが置く。計画を作れなかったなら null）</summary>
     public SyncPlanCapabilityNetRunner.StepPlanResult? StepPlan { get; set; }
 
+    /// <summary>関係 N5（どの位置で止まっても一覧が同じ）の結果（網だけが足す。「同じ定義が 2 本」の水準の分も入る）</summary>
+    public List<SyncFailureRelation.Result> Failures { get; } = [];
+
     /// <summary>同期の前に取り込んだ図（取り込めたときだけ。期待の行の実 DB の段が読む）</summary>
     public SchemaImportResult? Before { get; set; }
 
@@ -149,7 +152,8 @@ internal sealed class FuzzSeedOutcome
 /// <item>残った表の行数は変わらない。取込の警告の種類（種別と表）は増えない。残った列の NULL の行の数は変わらない
 /// （表明 5b・<see cref="NullCountChanges"/>）。残った列の既定値の式は変わらない（表明 5c・<see cref="ColumnDefaultChanges"/>）。
 /// 同期の前に発火できたトリガーは、同期の後も発火できる（表明 5d・<see cref="NewlyBrokenTriggers"/>）。
-/// 同期の前後で読めるビューの出力の列は、元の列が残る限り同じ元の列を読む（表明 5f・<see cref="ShiftedViewColumns"/>）。</item>
+/// 同期の前後で読めるビューの出力の列は、元の列が残る限り同じ元の列を読む（表明 5f・<see cref="ShiftedViewColumns"/>）。
+/// 前後の両方で主キーを持つ表の、主キーの名前は変わらない（表明 5h・<see cref="PrimaryKeyNameChanges"/>）。</item>
 /// </list>
 /// </remarks>
 internal static class SyncPlanFuzzRunner
@@ -272,23 +276,19 @@ internal static class SyncPlanFuzzRunner
             ct
         );
 
-    /// <summary>
-    /// 1 つのケース（乱数の種か決定的な行）を流して結果を返す（表明の違反は <see cref="FuzzSeedOutcome.Violations"/> に入る）
-    /// </summary>
+    /// <summary>ケースの DB 側の図・データ・生の文から、実 DB を作り直す</summary>
     /// <param name="dialect">方言</param>
     /// <param name="generator">ケースの作り方</param>
-    /// <param name="outcome">結果を書き込む先（種・方言・行の Id を入れて渡す）</param>
     /// <param name="ct">取り消し</param>
-    public static async Task<FuzzSeedOutcome> RunCaseAsync(
+    /// <returns>作った DB 側の図</returns>
+    internal static async Task<FuzzLiveSchema> PrepareLiveAsync(
         SyncPlanFuzzDialect dialect,
         ISyncPlanFuzzCase generator,
-        FuzzSeedOutcome outcome,
         CancellationToken ct
     )
     {
         var provider = dialect.Provider;
         var tableSchema = generator.TableSchema;
-        var capabilities = provider.GetSyncCapabilities(tableSchema);
 
         await dialect.ResetAsync(ct).ConfigureAwait(false);
         var liveSchema = generator.BuildLive();
@@ -334,6 +334,29 @@ internal static class SyncPlanFuzzRunner
         {
             await dialect.ExecuteRawAsync(raw, ct).ConfigureAwait(false);
         }
+
+        return liveSchema;
+    }
+
+    /// <summary>
+    /// 1 つのケース（乱数の種か決定的な行）を流して結果を返す（表明の違反は <see cref="FuzzSeedOutcome.Violations"/> に入る）
+    /// </summary>
+    /// <param name="dialect">方言</param>
+    /// <param name="generator">ケースの作り方</param>
+    /// <param name="outcome">結果を書き込む先（種・方言・行の Id を入れて渡す）</param>
+    /// <param name="ct">取り消し</param>
+    public static async Task<FuzzSeedOutcome> RunCaseAsync(
+        SyncPlanFuzzDialect dialect,
+        ISyncPlanFuzzCase generator,
+        FuzzSeedOutcome outcome,
+        CancellationToken ct
+    )
+    {
+        var provider = dialect.Provider;
+        var tableSchema = generator.TableSchema;
+        var capabilities = provider.GetSyncCapabilities(tableSchema);
+
+        var liveSchema = await PrepareLiveAsync(dialect, generator, ct).ConfigureAwait(false);
 
         // 表明 5d の同期の前の状態（もとから発火できないトリガーは数えない）
         var brokenTriggersBefore = dialect.BrokenTriggers();
@@ -695,6 +718,9 @@ internal static class SyncPlanFuzzRunner
 
         // 表明 5c: 残った列の既定値の式は変わらない
         outcome.Violations.AddRange(ColumnDefaultChanges(before, after, selected, plan.Warnings));
+
+        // 表明 5h: 前後の両方で主キーを持つ表の、主キーの名前は変わらない
+        outcome.Violations.AddRange(PrimaryKeyNameChanges(before, after, selected));
 
         // 表明 5d: 同期の前に発火できたトリガーは、コミットした同期の後も発火できる
         outcome.Violations.AddRange(
@@ -2432,7 +2458,7 @@ internal static class SyncPlanFuzzRunner
         }
     }
 
-    private static async Task<SchemaImportResult> ImportAsync(
+    internal static async Task<SchemaImportResult> ImportAsync(
         SyncPlanFuzzDialect dialect,
         string? tableSchema,
         CancellationToken ct,
@@ -2543,6 +2569,40 @@ internal static class SyncPlanFuzzRunner
             )
             .Items.Select(i => $"{ChangedAfterRollbackPrefix} {i.Kind}: {i.Description}")
             .Concat(ColumnDefaultChanges(before, after, [], []));
+
+    /// <summary>違反の文の頭（表明 5h の主キーの名前）</summary>
+    public const string PrimaryKeyNameChangedPrefix = "primary key name changed:";
+
+    /// <summary>
+    /// 表明 5h（主キーの名前は変わらない）：コミットした同期の前後の両方で主キーを持つ表の、主キーの実際の名前
+    /// （<see cref="SchemaImportResult.PrimaryKeyNames"/>）が綴りまで同じでなければ違反の文にする
+    /// </summary>
+    /// <remarks>
+    /// 主キーの列を替えた表も比べる。比べないのは、選んだ表の追加・削除の表だけ。主キーが名前を持たない方言（MySQL・SQLite）は、取込が
+    /// 名前を返さないので何も比べない。
+    /// </remarks>
+    internal static IEnumerable<string> PrimaryKeyNameChanges(
+        SchemaImportResult before,
+        SchemaImportResult after,
+        IReadOnlyList<SchemaDiffItem> selected
+    )
+    {
+        var replacedTables = selected
+            .Where(i => i.Kind is SchemaDiffKind.AddTable or SchemaDiffKind.DropTable)
+            .Select(i => i.TableName.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return from old in before.PrimaryKeyNames
+            where !replacedTables.Contains(old.Table.Trim())
+            from now in after.PrimaryKeyNames
+            where
+                string.Equals(
+                    now.Table.Trim(),
+                    old.Table.Trim(),
+                    StringComparison.OrdinalIgnoreCase
+                ) && !string.Equals(now.Name, old.Name, StringComparison.Ordinal)
+            select $"{PrimaryKeyNameChangedPrefix} {old.Table} {old.Name} -> {now.Name}";
+    }
 
     /// <summary>違反の文の頭（表明 5c の列の既定値）</summary>
     public const string ColumnDefaultChangedPrefix = "column default changed:";

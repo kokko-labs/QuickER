@@ -695,6 +695,8 @@ public class MainViewModelTargetDbmsTests
     {
         public ManualRunNotes ManualRunNotes => new() { Comments = [], SetupStatement = null };
 
+        public ManualRunNotes? RestoreRunNotes => null;
+
         public string Build(SyncPlan plan) => string.Empty;
     }
 

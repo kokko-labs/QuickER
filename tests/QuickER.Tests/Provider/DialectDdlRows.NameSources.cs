@@ -269,7 +269,20 @@ internal static partial class DialectDdlRows
                     P.SyncOther,
                     "主キーを付ける文のテーブル名",
                     "AddPrimaryKeyStep.TableName",
-                    name => NsSteps(new AddPrimaryKeyStep(NsOrigin, name, ["id"]))
+                    name => NsSteps(new AddPrimaryKeyStep(NsOrigin, name, null, ["id"]))
+                )
+            ),
+            NsStepSource(
+                "AddPrimaryKeyStep",
+                "s.Name",
+                false,
+                "PRIMARY KEY",
+                NsStepRoute(
+                    "step-add-primary-key-name",
+                    P.SyncOther,
+                    "主キーを付ける文の制約名（DB の主キーの今の名前）",
+                    "AddPrimaryKeyStep.Name",
+                    name => NsSteps(new AddPrimaryKeyStep(NsOrigin, "orders", name, ["id"]))
                 )
             ),
             NsStepSource(
@@ -282,7 +295,7 @@ internal static partial class DialectDdlRows
                     P.SyncOther,
                     "主キーを付ける文の主キーの列名",
                     "AddPrimaryKeyStep.Columns",
-                    name => NsSteps(new AddPrimaryKeyStep(NsOrigin, "orders", ["id", name]))
+                    name => NsSteps(new AddPrimaryKeyStep(NsOrigin, "orders", null, ["id", name]))
                 )
             ),
             NsStepSource(
@@ -808,6 +821,7 @@ internal static partial class DialectDdlRows
         {
             "TABLE" or "SCHEMA" => E.Table,
             "COLUMN" => E.Column,
+            "PRIMARY KEY" => E.PrimaryKey,
             "UNIQUE" => E.Unique,
             "FOREIGN KEY" => E.ForeignKey,
             _ => throw new DdlRowDeclarationException(

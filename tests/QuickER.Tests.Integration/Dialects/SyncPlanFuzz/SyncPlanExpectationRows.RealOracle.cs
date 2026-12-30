@@ -1011,20 +1011,20 @@ internal static partial class SyncPlanExpectationRows
                         .Probe("keys")
                         .Expect(e =>
                         {
-                            // 旧主キーの名前は差分に無いので、現在のスキーマの all_constraints から逆引きして PL/SQL ブロックで外す
+                            // 旧主キーは、現在のスキーマの all_constraints から名前を逆引きして PL/SQL ブロックで外し、同じ名前で付ける
                             e.Script.Contains(
                                 "DECLARE",
                                 "*FROM all_constraints c",
                                 "*WHERE c.constraint_type = 'P' AND c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND c.table_name = 'orders';",
                                 "*EXECUTE IMMEDIATE 'ALTER TABLE \"orders\" DROP CONSTRAINT \"' || v_name || '\"';",
                                 "*WHEN NO_DATA_FOUND THEN NULL;",
-                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\", \"line_no\");"
+                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"pk_orders_old\" PRIMARY KEY (\"order_id\", \"line_no\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single("pk orders (order_id,line_no)");
                             e.Probe("keys")
                                 .Exact(
-                                    "keys orders kind=PK name=PK_orders columns=order_id,line_no"
+                                    "keys orders kind=PK name=pk_orders_old columns=order_id,line_no"
                                 );
                         })
                 ),
@@ -1112,7 +1112,7 @@ internal static partial class SyncPlanExpectationRows
                                 "DECLARE",
                                 "*WHERE c.constraint_type = 'P' AND c.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AND c.table_name = 'orders';",
                                 "ALTER TABLE \"orders\" MODIFY (\"old_id\" NULL);",
-                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"PK_orders\" PRIMARY KEY (\"order_id\");"
+                                "ALTER TABLE \"orders\" ADD CONSTRAINT \"pk_orders_old\" PRIMARY KEY (\"order_id\");"
                             );
                             e.Outcome.Exact("committed");
                             e.After.Single(
@@ -1168,7 +1168,7 @@ internal static partial class SyncPlanExpectationRows
                             e.Outcome.Exact("committed");
                             e.After.Single("pk o'rders (code)");
                             e.Probe("keys")
-                                .Exact("keys o'rders kind=PK name=PK_o'rders columns=code");
+                                .Exact("keys o'rders kind=PK name=pk_o_old columns=code");
                         })
                 ),
             Row(

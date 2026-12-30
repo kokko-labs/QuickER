@@ -25,7 +25,7 @@ public sealed class StubDialogService : IDialogService
     )> WarningConfirmDetailsMessages { get; } = new();
 
     /// <summary>
-    /// <see cref="ShowInformation"/> / <see cref="ShowError"/> の呼び出し直前に実行するフック（既定は無し）。
+    /// <see cref="ShowInformation"/> / <see cref="ShowError"/> / <see cref="ShowErrorDetails"/> の呼び出し直前に実行するフック（既定は無し）。
     /// モーダルを出す時点の呼び出し側の状態を観測するために使う（例: 実行中フラグが解除済みか）
     /// </summary>
     public Action? OnBeforeShow { get; set; }
@@ -108,6 +108,9 @@ public sealed class StubDialogService : IDialogService
         InformationDetailsMessages.Add((message, details, title));
 
     /// <summary>要約＋詳細のエラー表示を (要約, 詳細, タイトル) として記録する</summary>
-    public void ShowErrorDetails(string message, string details, string title) =>
+    public void ShowErrorDetails(string message, string details, string title)
+    {
+        OnBeforeShow?.Invoke();
         ErrorDetailsMessages.Add((message, details, title));
+    }
 }

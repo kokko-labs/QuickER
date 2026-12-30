@@ -11,7 +11,7 @@ namespace QuickER.Provider.Sync.State;
 /// （外部キーの実効名だけは、直前に求めた 1 つの上限の結果を覚え、違う上限で求めると求め直す）。
 /// </para>
 /// <para>
-/// 持つのは live の表・リレーションから決まるものだけ。索引・トリガー・<c>CREATE TABLE</c> の原文・列の既定値・取込の警告・
+/// 持つのは live の表・リレーションから決まるものと、主キーの名前だけ。索引・トリガー・<c>CREATE TABLE</c> の原文・列の既定値・取込の警告・
 /// ビューの判定・作り直しを止める物は <see cref="SyncPlanContext"/> から読む。
 /// </para>
 /// </remarks>
@@ -21,8 +21,23 @@ internal sealed class LiveSchema
 
     private IdentifierLengthLimit? _foreignKeyNamesLimit;
 
-    private LiveSchema(IReadOnlyList<Entity> entities, IReadOnlyList<Relationship> relationships)
+    private readonly NameLookup<PrimaryKeyNameEntry> _primaryKeyNames;
+
+    private LiveSchema(
+        IReadOnlyList<Entity> entities,
+        IReadOnlyList<Relationship> relationships,
+        IEnumerable<ConstraintNameUse> unmodeledNames
+    )
     {
+        _primaryKeyNames = new NameLookup<PrimaryKeyNameEntry>(
+            unmodeledNames
+                .Where(use => use.Kind == ConstraintNameKind.PrimaryKey)
+                .Select(use => new PrimaryKeyNameEntry(
+                    SchemaNames.ToStoredForm(use.Table),
+                    use.Name
+                )),
+            entry => entry.Table
+        );
         Entities = entities;
         Relationships = relationships;
         Tables = new NameLookup<Entity>(entities, SchemaDiffService.NormalizeTable);
@@ -55,7 +70,29 @@ internal sealed class LiveSchema
     /// <param name="context">計画の入力（<c>null</c> なら live の図も無い）</param>
     /// <returns>live の図。<paramref name="context"/> が <c>null</c> なら <c>null</c></returns>
     public static LiveSchema? From(SyncPlanContext? context) =>
-        context is null ? null : new LiveSchema(context.LiveEntities, context.LiveRelationships);
+        context is null
+            ? null
+            : new LiveSchema(
+                context.LiveEntities,
+                context.LiveRelationships,
+                context.UnmodeledConstraintNames
+            );
+
+    /// <summary>
+    /// 表の主キーの、DB での今の名前（主キーが無い・名前を持たない方言・取込が名前を持ち帰らなければ <c>null</c>）
+    /// </summary>
+    /// <remarks>
+    /// 無効化された主キー（Oracle。図の表は主キーの列を持たない）の名前も返す。主キーを付ける文は、その主キーを外してから付けるので、
+    /// 名前は空いている。同期の後の名前は <see cref="PostSyncPrimaryKeyNames"/> が答える。
+    /// </remarks>
+    /// <param name="tableName">表名</param>
+    public string? PrimaryKeyName(string tableName) =>
+        _primaryKeyNames.TryGet(SchemaNames.ToStoredForm(tableName), out var entry)
+            ? entry.Name
+            : null;
+
+    /// <summary>主キーの名前 1 つ</summary>
+    private sealed record PrimaryKeyNameEntry(string Table, string Name);
 
     /// <summary>DB の今の表（取込の並びのまま）</summary>
     public IReadOnlyList<Entity> Entities { get; }

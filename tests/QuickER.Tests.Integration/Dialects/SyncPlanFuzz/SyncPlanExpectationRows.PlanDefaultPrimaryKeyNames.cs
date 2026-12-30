@@ -365,7 +365,7 @@ internal static partial class SyncPlanExpectationRows
                 .Tagged(DefaultPrimaryKeyNameTag),
             Row(
                     "plan-default-pk-name-collision-oracle-keeps-candidate-replacing-the-unique",
-                    "既定の主キー名（Oracle だけの道）: DB の表 pkn_o(id, u) の主キー id（既定名でない名前 pk_pkn_o_old）と u の一意制約 uq_pkn_o を持ち、表 pkn o（主キー id と一意制約 uq_pkn_o）を先に足して pkn_o の主キーを u へ移す（全部を選ぶ）。Oracle は主キーが同じ列の一意制約を置き換えるので、主キーの変更を外すと uq_pkn_o が残って表の追加も外れる。生き残る主キーの変更を残して表の追加を外す。SQL Server・PostgreSQL は uq_pkn_o がいつも残るので、表の追加を名前の重なりで外す",
+                    "既定の主キー名（Oracle だけの道）: DB の主キーの無い表 pkn_o(id, u) が u の一意制約 uq_pkn_o を持ち、表 pkn o（主キー id と一意制約 uq_pkn_o）を先に足して pkn_o の u へ主キーを付ける（全部を選ぶ）。Oracle は主キーが同じ列の一意制約を置き換えるので、主キーの変更を外すと uq_pkn_o が残って表の追加も外れる。生き残る主キーの変更を残して表の追加を外す。SQL Server・PostgreSQL は uq_pkn_o がいつも残るので、表の追加を名前の重なりで外す",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -706,12 +706,11 @@ internal static class DefaultPrimaryKeyNameScenarios
     public static void ReplacedUniqueLive(ExpectationSchema s, string dialect)
     {
         var type = X.IntType(dialect);
-        s.Table("pkn_o", S.Pk("id", type), S.NotNull("u", type));
+        s.Table("pkn_o", S.NotNull("id", type), S.NotNull("u", type));
         s.Unique("pkn_o", "uq_pkn_o", "u");
-        s.PrimaryKeyNames["pkn_o"] = "pk_pkn_o_old";
     }
 
-    /// <summary>表 pkn o（主キー id と列 u、u の一意制約 uq_pkn_o）を先に足し、pkn_o の主キーを u へ移す（一意制約は図に残す）</summary>
+    /// <summary>表 pkn o（主キー id と列 u、u の一意制約 uq_pkn_o）を先に足し、pkn_o の u へ主キーを付ける（一意制約は図に残す）</summary>
     public static void ReplacedUniqueTarget(ExpectationSchema s, string dialect)
     {
         var type = X.IntType(dialect);

@@ -112,6 +112,35 @@ public sealed class MatrixAxisGuardTests
         );
 
     [Fact(
+        DisplayName = "戻す SQL を道具で流すテストの派生クラスは、SQLite を除いて方言の名前の正本と一対一に対応する"
+    )]
+    public void SyncRestoreFileDialects_CoverDialectNames() =>
+        MatrixAxisGuard.DerivedClassesCover(
+            typeof(SyncRestoreFileTestsBase),
+            SyncRestoreFileTestsBase.DialectAxis,
+            DialectNames.All,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [DialectNames.Sqlite] =
+                    "同期が 1 つのトランザクションで巻き戻り、戻す SQL を書かない（RestoreRunNotes が null）",
+            }
+        );
+
+    [Fact(
+        DisplayName = "戻す SQL を道具で流すテストの派生クラスが名乗る方言は、作る方言の部品の名前に一致する（Docker なし）"
+    )]
+    public void SyncRestoreFileDialects_DeclareTheirRealDialect() =>
+        MatrixAxisGuard.DeclaredValuesMatch(
+            typeof(SyncRestoreFileTestsBase),
+            SyncRestoreFileTestsBase.DialectAxis,
+            type =>
+                WithInstance<SyncRestoreFileTestsBase, string>(
+                    type,
+                    test => test.CreateDialect().Name
+                )
+        );
+
+    [Fact(
         DisplayName = "名前の総当たりの DDL の往復の派生クラスは、方言の名前の正本と一対一に対応する"
     )]
     public void NameFuzzDdlDialects_CoverDialectNames() =>

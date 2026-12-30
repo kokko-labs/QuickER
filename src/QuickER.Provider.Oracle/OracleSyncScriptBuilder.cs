@@ -51,6 +51,19 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
             SetupStatement = null,
         };
 
+    /// <inheritdoc/>
+    public ManualRunNotes? RestoreRunNotes { get; } =
+        new()
+        {
+            Comments =
+            [
+                "In SQL*Plus, do not set WHENEVER SQLERROR EXIT; with it, SQL*Plus stops at the first refused statement.",
+                "In SQL*Plus, run SET DEFINE OFF first; otherwise an ampersand in a name is read as a substitution variable.",
+                "SQL*Plus may report SP2-0734 for the first line because of the byte order mark. Only that comment line is ignored.",
+            ],
+            SetupStatement = null,
+        };
+
     /// <summary>実行計画を Oracle DDL へ変換する</summary>
     public string Build(SyncPlan plan)
     {
@@ -294,7 +307,7 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
     /// <summary>主キー変更の付与フェーズ（新主キー制約の ADD）文を生成する（解除のみなら null）</summary>
     /// <remarks>
     /// 新しい主キー構成は文の主キーの列名（<see cref="AddPrimaryKeyStep.Columns"/>＝主キーの中の並びの順）で読み、
-    /// 制約名は CREATE TABLE と同じ <c>PK_{テーブル名}</c> 規則で組み立てる。
+    /// 制約名は <see cref="SyncScriptBuilderHelper.PrimaryKeyNameToAdd"/>（DB の主キーの今の名前。無ければ CREATE TABLE と同じ既定名）。
     /// </remarks>
     private static string? BuildAddPrimaryKey(AddPrimaryKeyStep step)
     {
@@ -307,7 +320,7 @@ public sealed class OracleSyncScriptBuilder : ISyncScriptBuilder
         }
 
         var pkCols = string.Join(", ", pks.Select(OracleIdentifier.QuoteSimple));
-        return $"ALTER TABLE {OracleIdentifier.Quote(step.TableName)} ADD CONSTRAINT \"{OracleIdentifier.Escape(ConstraintNames.PrimaryKey(step.TableName, OracleIdentifier.Limit))}\" "
+        return $"ALTER TABLE {OracleIdentifier.Quote(step.TableName)} ADD CONSTRAINT \"{OracleIdentifier.Escape(SyncScriptBuilderHelper.PrimaryKeyNameToAdd(step, OracleIdentifier.Limit))}\" "
             + $"PRIMARY KEY ({pkCols});";
     }
 

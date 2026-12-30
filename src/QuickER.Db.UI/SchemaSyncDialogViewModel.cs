@@ -1,6 +1,5 @@
 ﻿using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,7 +17,7 @@ using QuickER.Provider.Sync.Steps;
 namespace QuickER.Db.UI;
 
 /// <summary>ダイアグラムを既存 DB と同期（差分 ALTER 実行）するためのダイアログ ViewModel</summary>
-public partial class SchemaSyncDialogViewModel : ObservableObject
+public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRestoreHost
 {
     /// <summary>同期先の DB プロバイダ（取込・スクリプト生成・実行を担う）</summary>
     private readonly IDatabaseProvider _provider;
@@ -44,8 +43,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <summary>確認・通知ダイアログの表示先（テストではスタブへ差し替える）</summary>
     private readonly IDialogService _dialogs;
 
-    /// <summary>同期スクリプトの保存先を選ぶダイアログ（テストではスタブへ差し替える）</summary>
-    private readonly IFileDialogService _files;
+    /// <summary>SQL のファイルの保存（保存先を選ばせ、結果を知らせる）</summary>
+    private readonly SqlFileSaver _saver;
 
     /// <summary>差分から方言中立の実行計画を組み立てるプランナー</summary>
     private readonly SyncPlanner _planner = new();
@@ -63,6 +62,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
     /// <summary>利用者が外した変更（ダイアログを閉じるまで、差分の取り直しをまたいで残す）</summary>
     private readonly DeselectedChanges _deselected = new();
+
+    /// <summary>止まった同期の後に外れたままの制約の、一覧と「元に戻す」</summary>
+    public ConstraintRestoreViewModel Restore { get; }
 
     /// <summary>差分項目一覧（UI のチェックボックスツリー用）</summary>
     public ObservableCollection<SchemaDiffItem> DiffItems { get; } = new();
@@ -90,10 +92,13 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SaveScriptCommand))]
     private bool _isBusy;
 
-    /// <summary>同期スクリプトを DB に対して実行している最中か（このあいだはダイアログを閉じられない）</summary>
+    partial void OnIsBusyChanged(bool value) => Restore.NotifyBusyChanged();
+
+    /// <summary>DB を変えているか、止まった同期の後を調べている最中か（このあいだはダイアログを閉じられない）</summary>
     /// <remarks>
-    /// 閉じると呼び出し側へ制御が戻り、DDL の実行がダイアログの外で走り続ける。止めるのは実行器を
-    /// 待っている間だけで、実行後の再計算（DB を読むだけ）の最中は閉じてよい。
+    /// 閉じると呼び出し側へ制御が戻り、DDL の実行がダイアログの外で走り続ける。止めるのは、実行器を待っている間と、
+    /// 止まった同期の後の読み直しの間と、制約を元に戻している間。成功した後の取り直しと「差分を再計算」（DB を読むだけ）の
+    /// 最中は閉じてよい。
     /// × ボタンでの閉じ方はビュー（<see cref="SchemaSyncDialog"/>）がこのフラグを見て取り消す。
     /// </remarks>
     [ObservableProperty]
@@ -161,8 +166,26 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         _targetRelationships = targetRelationships;
         _onDatabaseRead = onDatabaseRead;
         _dialogs = dialogService ?? new MessageBoxDialogService();
-        _files = fileDialogService ?? new WpfFileDialogService();
+        _saver = new SqlFileSaver(_dialogs, fileDialogService ?? new WpfFileDialogService());
+        Restore = new ConstraintRestoreViewModel(
+            this,
+            provider,
+            settings,
+            _capabilities,
+            _dialogs,
+            _saver
+        );
     }
+
+    /// <inheritdoc/>
+    string IConstraintRestoreHost.SavedDatabaseName => SavedDatabaseName;
+
+    /// <inheritdoc/>
+    string? IConstraintRestoreHost.UsedTableSchema => UsedTableSchema;
+
+    /// <inheritdoc/>
+    Task<SchemaReread> IConstraintRestoreHost.RereadAsync(string progress) =>
+        RefreshCoreAsync(progress);
 
     /// <summary>差分計算・実行中でないか（再計算・実行・全選択・全解除を受け付けるか）</summary>
     private bool CanOperate() => !IsBusy;
@@ -171,7 +194,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <remarks>差分の取り直しとプレビューの生成に失敗した後は SQL が空なので、ここで止まる。</remarks>
     private bool CanSaveScript() => !IsBusy && !string.IsNullOrWhiteSpace(ScriptPreview);
 
-    /// <summary>同期の実行中でないか（ダイアログを閉じてよいか）</summary>
+    /// <summary>ダイアログを閉じられるか（DB を変えていないか、止まった同期の後を調べていない）</summary>
     private bool CanClose() => !IsExecuting;
 
     /// <summary>DB スキーマを取り込み、目標スキーマとの差分を再計算する</summary>
@@ -187,7 +210,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
         try
         {
-            await RefreshCoreAsync().ConfigureAwait(true);
+            await RefreshCoreAsync(Strings.SchemaSync_Fetching).ConfigureAwait(true);
         }
         finally
         {
@@ -197,16 +220,23 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
 
     /// <summary>差分の再計算の本体（<see cref="IsBusy"/> を触らない＝実行の後の取り直しからも呼ぶ）</summary>
     /// <remarks>
+    /// <para>
     /// 失敗したときは前回の差分・スクリプト・計画・取込結果をすべて捨てる。残すと、回線断などで
     /// 取り直せなかったのに古いスクリプトを実行できてしまう（MySQL / Oracle の部分適用の後に取り直しが
     /// 失敗した場合、回線が戻ってから古いスクリプトを再実行することになる）。
     /// 失敗は例外を返して呼び出し側へ知らせる。差分を空にするので、差分の件数だけでは「一致した」と区別できない
     /// （実行の後の取り直しが、失敗を差分 0 件と読んでダイアログを閉じないようにするため）。
+    /// </para>
+    /// <para>
+    /// 外れたままの制約の一覧は、DB を読めたらすぐに作り直す。差分を作れないこと（図の名前の重なりなど）は、
+    /// DB に何が在るかと関係が無いため。
+    /// </para>
     /// </remarks>
-    /// <returns>失敗したときの例外（成功なら <c>null</c>）</returns>
-    private async Task<Exception?> RefreshCoreAsync()
+    /// <param name="progress">読んでいる間のステータス行</param>
+    private async Task<SchemaReread> RefreshCoreAsync(string progress)
     {
-        StatusMessage = Strings.SchemaSync_Fetching;
+        StatusMessage = progress;
+        var isRead = false;
 
         try
         {
@@ -222,6 +252,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             // rebuild 方言（SQLite）の再構築計画は「DB 現状（live）＋選択差分のみ」を合成するため、
             // 取込結果を保持して以降の UpdatePreview へ SyncPlanContext として渡せるようにする
             _live = live;
+            isRead = true;
+            Restore.Observe(live);
 
             // 対象方言のケーパビリティを渡す（SQLite は説明差分を抑止し FK 制約名を比較から除外する）
             var diff = new SchemaDiffService().Compute(
@@ -291,13 +323,13 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
                     : Strings.SchemaSync_NoDiff;
             }
 
-            return null;
+            return new SchemaReread(isRead, Failure: null);
         }
         catch (Exception ex)
         {
             ClearDiffState();
             StatusMessage = string.Format(Strings.SchemaSync_DiffFailed, ex.Message);
-            return ex;
+            return new SchemaReread(isRead, ex);
         }
     }
 
@@ -314,6 +346,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         };
         _currentPlan = new SyncPlan();
         ScriptPreview = string.Empty;
+        Restore.SetPlan(null, _live);
     }
 
     /// <summary>直近の取込結果から、計画組み立て用の live スキーマ入力を作る</summary>
@@ -338,12 +371,14 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         {
             _currentPlan = _planner.BuildPlan(DiffItems, _capabilities, BuildPlanContext());
             ScriptPreview = _provider.SyncScriptBuilder.Build(_currentPlan);
+            Restore.SetPlan(_currentPlan, _live);
             return true;
         }
         catch (Exception ex)
         {
             _currentPlan = new SyncPlan();
             ScriptPreview = string.Empty;
+            Restore.SetPlan(null, _live);
             StatusMessage = string.Format(Strings.SchemaSync_PreviewFailed, ex.Message);
             return false;
         }
@@ -408,94 +443,68 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         try
         {
             SchemaSyncResult? result = null;
-            Exception? failure = null;
-
-            // 閉じられないのは実行器を待っている間だけ（後の取り直しは DB を読むだけなので閉じてよい。
-            // 成功して差分が無くなったときの自動クローズもこの外で行う）。例外は捕まえて外で扱う＝
-            // 失敗のモーダルと取り直しを、閉じられない状態のまま出さない
+            string? stopped = null;
             IsExecuting = true;
+            Restore.Begin(_live, _currentPlan);
 
             try
             {
                 result = await _provider
                     .SyncExecutor.ExecuteAsync(_settings, ScriptPreview)
                     .ConfigureAwait(true);
+
+                if (!result.Committed)
+                {
+                    stopped = result.Error ?? string.Empty;
+                }
             }
             catch (Exception ex)
             {
-                failure = ex;
-            }
-            finally
-            {
-                IsExecuting = false;
+                // 実行器が例外で抜けるのは接続断などの途中でも起き、MySQL / Oracle では部分適用の後かもしれないので、
+                // Committed=false と同じに扱う
+                stopped = ex.Message;
             }
 
-            if (failure is not null)
+            if (stopped is not null)
             {
-                // 実行器が例外で抜けるのは接続断などの途中でも起き、MySQL / Oracle では部分適用の後かもしれない。
-                // Committed=false の失敗と同じく、モーダルで知らせてから取り直す（取り直しも失敗すれば
-                // 差分とスクリプトが空になり、古いスクリプトを再実行できなくなる）
-                StatusMessage = string.Format(Strings.SchemaSync_ExecuteError, failure.Message);
-                _dialogs.ShowError(
-                    Strings.SchemaSync_ExecuteFailedMessage + "\n" + failure.Message,
-                    Strings.Common_Error
-                );
-                await RefreshCoreAsync().ConfigureAwait(true);
+                await Restore.HandleStoppedAsync(stopped).ConfigureAwait(true);
                 return;
             }
 
-            if (result!.Committed)
+            Restore.Commit();
+            IsExecuting = false;
+
+            // ダイアログ内は簡潔な状態表示、モーダルは結果の要約（実行バッチ数）と役割を分ける。
+            // 同じ文字列を 2 箇所へ出すと重複した通知に見えるため、文言を分けて重ねる意味を持たせる
+            StatusMessage = Strings.SchemaSync_ExecuteSucceededStatus;
+            _dialogs.ShowInformation(
+                string.Format(Strings.SchemaSync_ExecuteSucceeded, result!.Batches.Count),
+                Strings.Common_Complete
+            );
+            // 適用後の最新状態を反映するため差分を再計算する
+            var reread = await RefreshCoreAsync(Strings.SchemaSync_Fetching).ConfigureAwait(true);
+
+            if (reread.Failure is not null)
             {
-                // ダイアログ内は簡潔な状態表示、モーダルは結果の要約（実行バッチ数）と役割を分ける。
-                // 同じ文字列を 2 箇所へ出すと重複した通知に見えるため、文言を分けて重ねる意味を持たせる
-                StatusMessage = Strings.SchemaSync_ExecuteSucceededStatus;
-                _dialogs.ShowInformation(
-                    string.Format(Strings.SchemaSync_ExecuteSucceeded, result.Batches.Count),
-                    Strings.Common_Complete
-                );
-                // 適用後の最新状態を反映するため差分を再計算する
-                var refreshFailure = await RefreshCoreAsync().ConfigureAwait(true);
-
-                if (refreshFailure is not null)
-                {
-                    // 取り直しの失敗は差分を空にするので、件数では「一致した」と区別できない。閉じずに、
-                    // 成功のモーダルの直後に失敗をモーダルで知らせる（ステータス行だけだと、成功だけが見えて
-                    // 図と DB が一致したと読み違える）
-                    _dialogs.ShowError(
-                        Strings.SchemaSync_RefreshAfterCommitFailedMessage
-                            + "\n"
-                            + refreshFailure.Message,
-                        Strings.Common_Error
-                    );
-                }
-                else
-                {
-                    PassDatabaseObjects();
-
-                    if (DiffItems.Count == 0)
-                    {
-                        // 差分が完全に無くなった（案内項目すら残らない＝図と DB が一致した）ときは、
-                        // 役目を終えたダイアログを自動で閉じる
-                        CloseAction?.Invoke(true);
-                    }
-                }
-            }
-            else
-            {
-                StatusMessage = string.Format(Strings.SchemaSync_ExecuteFailedStatus, result.Error);
-
-                // 見出しは方言中立に留める。ロールバック済みか部分適用の可能性があるかは方言によって異なり、
-                // その説明は各 Executor が result.Error に詰めている（見出しで断定すると自己矛盾表示になる）
+                // 取り直しの失敗は差分を空にするので、件数では「一致した」と区別できない。閉じずに、
+                // 成功のモーダルの直後に失敗をモーダルで知らせる（ステータス行だけだと、成功だけが見えて
+                // 図と DB が一致したと読み違える）
                 _dialogs.ShowError(
-                    Strings.SchemaSync_ExecuteFailedMessage + "\n" + result.Error,
+                    Strings.SchemaSync_RefreshAfterCommitFailedMessage
+                        + "\n"
+                        + reread.Failure.Message,
                     Strings.Common_Error
                 );
+                return;
+            }
 
-                // 部分適用が起こりうる方言（MySQL / Oracle）では、失敗しても DB が変わっていることがある。
-                // 古い差分を出し続けないよう、エラーを読み終えた（＝モーダルを閉じた）後に取り直す。
-                // 取り直しの失敗はステータス行だけで知らせる（失敗のモーダルは出した後で、ダイアログは閉じないので
-                // 理由が残る。モーダルを 2 件続けない。例外で抜けた枝も同じ）
-                await RefreshCoreAsync().ConfigureAwait(true);
+            PassDatabaseObjects();
+
+            if (DiffItems.Count == 0 && !Restore.HasMissing)
+            {
+                // 差分が完全に無くなった（案内項目すら残らない＝図と DB が一致した）ときは、
+                // 役目を終えたダイアログを自動で閉じる。前の同期で外れたままの制約が残る間は、一覧を失わないよう閉じない
+                CloseAction?.Invoke(true);
             }
         }
         catch (Exception ex)
@@ -504,6 +513,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
         }
         finally
         {
+            IsExecuting = false;
             IsBusy = false;
         }
     }
@@ -586,7 +596,13 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             summary = string.Format(Strings.SchemaSync_ExecuteConfirm, SyncTargetInConfirm);
         }
 
-        var details = BuildConfirmDetails(rebuildTables);
+        // 前の同期で外れたままの制約は、図に無ければこの同期を流しても戻らないので、流す前に必ず見せる
+        var details = string.Join(
+            Environment.NewLine + Environment.NewLine,
+            new[] { Restore.DescribeForNextSync(), BuildConfirmDetails(rebuildTables) }.Where(
+                section => section.Length > 0
+            )
+        );
 
         return details.Length == 0
             ? _dialogs.ConfirmWarning(summary, Strings.Common_Confirm)
@@ -669,34 +685,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
             return;
         }
 
-        var picked = _files.PickSaveFile(
-            Strings.SchemaSync_SqlFileFilter,
-            DdlScriptFile.Extension.TrimStart('.'),
-            SyncScriptFile.DefaultFileName
-        );
-
-        if (picked is null)
-        {
-            return;
-        }
-
-        try
-        {
-            SyncScriptFile.Write(content, picked.Path);
-        }
-        catch (Exception ex)
-        {
-            _dialogs.ShowError(
-                Strings.SchemaSync_SaveFailedMessage + "\n" + ex.Message,
-                Strings.Common_Error
-            );
-            return;
-        }
-
-        _dialogs.ShowInformation(
-            string.Format(Strings.SchemaSync_SaveSucceeded, picked.Path),
-            Strings.Common_Complete
-        );
+        _saver.Save(SyncScriptFile.DefaultFileName, path => SyncScriptFile.Write(content, path));
     }
 
     /// <summary>保存の前の確認を出し、続けてよいかを返す（知らせることが無ければ確認を出さずに真）</summary>
@@ -748,22 +737,9 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     /// <remarks>
     /// SQL の中の固定文は英語が正本なので、同じ図と DB からは表示言語に依らず同じファイルを書く。文言を写さずに
     /// <see cref="BuildConfirmDetails"/> を通し、呼び出しの間だけ UI 言語を中立（resx の英語）にする。
-    /// 間に <c>await</c> やダイアログをはさまない。
     /// </remarks>
-    private string BuildEnglishDetails(IReadOnlyList<string> rebuildTables)
-    {
-        var previousUICulture = CultureInfo.CurrentUICulture;
-        CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
-
-        try
-        {
-            return BuildConfirmDetails(rebuildTables);
-        }
-        finally
-        {
-            CultureInfo.CurrentUICulture = previousUICulture;
-        }
-    }
+    private string BuildEnglishDetails(IReadOnlyList<string> rebuildTables) =>
+        SqlFileSaver.InEnglish(() => BuildConfirmDetails(rebuildTables));
 
     /// <summary>
     /// 実行確認の詳細領域へ載せる判断材料（再構築するテーブルの一覧・消えるテーブルと列の一覧・計画の警告）を整形する
@@ -1068,11 +1044,13 @@ public partial class SchemaSyncDialogViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanClose))]
     private void Close()
     {
-        if (IsExecuting)
+        if (ConfirmClose())
         {
-            return;
+            CloseAction?.Invoke(true);
         }
-
-        CloseAction?.Invoke(true);
     }
+
+    /// <summary>閉じてよいか（DB を変えている最中は偽。外れたままの制約の一覧か控えを失うときは、聞いて答えを返す）</summary>
+    /// <remarks>閉じるボタンと、ビューの × ボタン・Esc が、どれもこの 1 か所を通す。</remarks>
+    public bool ConfirmClose() => CanClose() && Restore.ConfirmClose();
 }

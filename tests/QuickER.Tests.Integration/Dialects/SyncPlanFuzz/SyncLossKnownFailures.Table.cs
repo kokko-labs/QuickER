@@ -197,22 +197,22 @@ internal static partial class SyncLossKnownFailures
         seeds/oracle | 10 1b4b5d5a | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) unnamed
         seeds/oracle | 12 63082906 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) unnamed
         seeds/oracle | 15 6cf9a09c | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/oracle | 16 91bb1a34 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) unnamed
+        seeds/oracle | 17 f8bea2ac | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) unnamed
         seeds/oracle | 16 cce04d09 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         seeds/oracle | 19 472f2b9b | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
         seeds/oracle | 24 4b30159d | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         seeds/oracle | 26 897cdcad | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) unnamed
         seeds/oracle | 29 7d5e536a | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
-        seeds/oracle | 30 8d0a5923 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/oracle | 31 01fb2197 | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         seeds/oracle | 31 2e4cdc0c | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         seeds/oracle | 48 c62e6714 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
         seeds/oracle | 58 c1ad0cff | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (unpaired) unnamed
-        seeds/oracle | 77 9b048825 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
+        seeds/oracle | 78 3cd84a5a | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         seeds/oracle | 96 efd466d4 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named by its own warning only
-        seeds/oracle | 115 2d6cc3cf | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) named for another statement only
+        seeds/oracle | 118 1c89073d | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> PRIMARY KEY (paired) named for another statement only
         seeds/oracle | 120 a8956a64 | L1 oracle: DropColumn [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        seeds/oracle | 212 475ae23c | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
-        seeds/oracle | 337 b187f0f1 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/oracle | 214 17a8a55e | L1 oracle: DropUniqueConstraint [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
+        seeds/oracle | 340 3a1bcb39 | L1 oracle: DropPrimaryKey [MayBeRefused: removal] -> FOREIGN KEY (paired) named for another statement only
         matrix | 2 52488906 | L1 mysql: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         matrix | 1 4de2a5e9 | L1 oracle: DropColumn [MayBeRefused: removal] -> UNIQUE (paired) named for another statement only
         # LG2 @ round2-second-fixes

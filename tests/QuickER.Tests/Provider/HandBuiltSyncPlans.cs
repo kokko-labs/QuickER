@@ -48,7 +48,7 @@ internal static class HandBuiltSyncPlans
         IReadOnlyList<TableReorderPlan> reorders
     )
     {
-        var (selected, unrepresentable) = SelectedSteps.From(items);
+        var (selected, unrepresentable) = SelectedSteps.From(items, null);
 
         if (selected is null)
         {

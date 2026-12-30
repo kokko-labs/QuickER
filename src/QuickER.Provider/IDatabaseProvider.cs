@@ -61,9 +61,9 @@ public sealed class SchemaImportResult
 
     /// <summary>取り込んだ表の主キーの、DB での制約名の事実（図には保存しない）</summary>
     /// <remarks>
-    /// 意味モデルは主キーの名前を持たない（DDL と同期は既定名で付ける）。同期の計画が、足す制約の名前と DB の主キーの名前が
-    /// 重なるかを判定するための材料として、ここにだけ持つ（<see cref="SyncPlanContext.UnmodeledConstraintNames"/>）。省略できない
-    /// 項目にして、方言が書き忘れたらビルドで止まる形にする。名前を持たない方言は空を明示する（MySQL の主キーの名前はいつも
+    /// 意味モデルは主キーの名前を持たない（DDL は既定名で付ける）。同期の計画が、主キーを同じ名前で付け直すためと、足す制約の名前と
+    /// DB の主キーの名前が重なるかを判定するための材料として、ここにだけ持つ（<see cref="SyncPlanContext.UnmodeledConstraintNames"/>）。
+    /// 省略できない項目にして、方言が書き忘れたらビルドで止まる形にする。名前を持たない方言は空を明示する（MySQL の主キーの名前はいつも
     /// <c>PRIMARY</c>、SQLite は名前を取り込まない）。
     /// </remarks>
     public required IReadOnlyList<ConstraintNameUse> PrimaryKeyNames { get; init; }

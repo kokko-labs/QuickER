@@ -1062,6 +1062,46 @@ internal static partial class SourceRules
                     "製品の入口（public の BuildPlan）が文の並びの計画を作って写す"
                 )
             ),
+            // 同期は、DB にある主キーを今の名前のまま付ける。既定名を直に組む所が同期の中に増えると、付ける文と名前の重なりの判定の
+            // 答えが割れ、名前を付けた主キーが既定名に変わる
+            SourceRule.Forbid(
+                "sync-primary-key-name",
+                "主キーの既定名（ConstraintNames.PrimaryKey）を組むのは、DDL の生成・名前の入力の判定と、同期の主キーの名前を答える PostSyncPrimaryKeyNames だけ",
+                SourceScope.Under("src"),
+                GuardFinder.Nodes(node =>
+                    StaticMemberReferences.Describe(node, "ConstraintNames", "PrimaryKey")
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/Sync/State/PostSyncPrimaryKeyNames.cs",
+                    "Effective: ConstraintNames.PrimaryKey",
+                    1,
+                    "DB に名前が無いとき（同期が作る表・主キーの無い表）の名前"
+                ),
+                new GuardKnown(
+                    "src/QuickER.CodeGen.CSharp/NameInputRules.cs",
+                    "FindForTable: ConstraintNames.PrimaryKey",
+                    1,
+                    "入力した表の名前から付く主キーの既定名が、ほかの制約とぶつかるか"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/SqlNameDuplicates.cs",
+                    "CreatedConstraints: ConstraintNames.PrimaryKey",
+                    1,
+                    "DDL の入口が、図の中の制約名の重なりを断る"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider/TableConstraintLineBuilder.cs",
+                    "Build: ConstraintNames.PrimaryKey",
+                    1,
+                    "作る表の主キーの行"
+                ),
+                new GuardKnown(
+                    "src/QuickER.Provider.Sqlite/SqliteDdlGenerator.cs",
+                    "BuildPrimaryKeyConstraintLine: ConstraintNames.PrimaryKey",
+                    1,
+                    "作る表の主キーの行（SQLite の書き方）"
+                )
+            ),
             // 図の写しへ型の変換の計画を当てる（DiagramTypeConverter.Apply）のは、方言の切替の写しを作る 1 か所だけ。
             // CLI の quicker ddl と MCP の generate_ddl がこの 1 か所を共有するので、入口ごとに写すと、写しが関連・一意制約・
             // 採番の印・対象 DBMS のどれかを落とす入口ができ、GUI で切り替えて書き出した DDL とバイトが割れる。
@@ -1383,6 +1423,7 @@ internal static partial class SourceRules
             ["TableLocation"] = "TABLE",
             ["TableSchemaLocation"] = "SCHEMA",
             ["ColumnLocation"] = "COLUMN",
+            ["PrimaryKeyLocation"] = "PRIMARY KEY",
             ["UniqueLocation"] = "UNIQUE",
             ["ForeignKeyLocation"] = "FOREIGN KEY",
         };

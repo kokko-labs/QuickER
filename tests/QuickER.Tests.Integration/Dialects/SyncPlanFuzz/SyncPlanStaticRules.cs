@@ -309,7 +309,14 @@ internal static class SyncPlanStaticRules
 
         // W5（計画が作る制約どうしの名前の重なりで外した項目が、計画の作る制約と本当に重なる）も、失敗の予言の有無に依らず掛ける
         warningViolations.AddRange(
-            CollidingNameOverExclusions(dialect, tableSchema, liveEntities, plan, capabilities)
+            CollidingNameOverExclusions(
+                dialect,
+                tableSchema,
+                liveEntities,
+                unmodeledNames ?? [],
+                plan,
+                capabilities
+            )
         );
 
         // W6（DB にある制約との名前の重なりで外した項目が、本当に重なり、名指しの種類が最後の計画と合う）も、失敗の予言の有無に依らず掛ける
@@ -1731,6 +1738,9 @@ internal static class SyncPlanStaticRules
         /// <summary>図に入らない DB の制約（無効化された制約・範囲の外を参照する外部キー。表を消すまで名前が残る）</summary>
         private readonly List<ConstraintNameUse> _excludedConstraints = [];
 
+        /// <summary>DB の主キーの今の名前（キーは表。外しても残り、付け直す主キーと主キーの変更が同じ名前を使う）</summary>
+        private readonly Dictionary<string, string> _primaryKeyNames = new(StringComparer.Ordinal);
+
         /// <summary>
         /// Oracle の外部キーが結び付いた親のキー（R1。外部キーは作ったときに列集合の同じキー 1 つへ結び付き、そのキーを外す文はほかのキーが
         /// 残っても断られる＝ORA-02273。2026-12-03 の実測）
@@ -1820,6 +1830,12 @@ internal static class SyncPlanStaticRules
                 var liveNames = unmodeledNames
                     .Where(n => Lower(n.Table) == Lower(entity.TableName))
                     .ToList();
+
+                foreach (var name in liveNames.Where(n => n.Kind == ConstraintNameKind.PrimaryKey))
+                {
+                    _primaryKeyNames[Lower(entity.TableName)] = name.Name;
+                }
+
                 AddTable(
                     entity,
                     uniqueNames,
@@ -1973,7 +1989,11 @@ internal static class SyncPlanStaticRules
                         ?? (
                             IsMySql
                                 ? null
-                                : CheckName(step.Table, PrimaryKeyName(step.Item.TableName), false)
+                                : CheckName(
+                                    step.Table,
+                                    KeptPrimaryKeyName(step.Item.TableName),
+                                    false
+                                )
                         ),
                 SchemaDiffKind.AddForeignKey => CheckForeignKeyAdd(step),
                 SchemaDiffKind.AddTable => CheckTableAdd(step),
@@ -2006,6 +2026,7 @@ internal static class SyncPlanStaticRules
                     break;
                 case SchemaDiffKind.DropTable:
                     _excludedConstraints.RemoveAll(n => Lower(n.Table) == step.Table);
+                    _primaryKeyNames.Remove(step.Table);
                     _keys.RemoveAll(k => k.Table == step.Table);
                     _foreignKeys.RemoveAll(f => f.Child == step.Table);
                     _foreignKeyIndexes.RemoveAll(i => i.Table == step.Table);
@@ -2039,7 +2060,7 @@ internal static class SyncPlanStaticRules
                             new Key(
                                 step.Table,
                                 [.. key.Select(c => Lower(c.Name))],
-                                PrimaryKeyName(item.TableName),
+                                KeptPrimaryKeyName(item.TableName),
                                 true
                             )
                         );
@@ -2681,7 +2702,12 @@ internal static class SyncPlanStaticRules
                 Limit
             );
 
+        /// <summary>作る表の主キーの名前（既定名）</summary>
         private string PrimaryKeyName(string table) => ConstraintNames.PrimaryKey(table, Limit);
+
+        /// <summary>DB にある表に付ける主キーの名前（外した主キーの名前。無ければ既定名）</summary>
+        private string KeptPrimaryKeyName(string table) =>
+            _primaryKeyNames.GetValueOrDefault(Lower(table)) ?? PrimaryKeyName(table);
 
         private static string Describe(Key key) =>
             $"{(key.Primary ? "primary key" : "unique constraint")} {key.Name} of {key.Table}({string.Join(",", key.Columns)})";
@@ -3090,6 +3116,7 @@ internal static class SyncPlanStaticRules
         string dialect,
         string? tableSchema,
         IReadOnlyList<Entity> liveEntities,
+        IReadOnlyCollection<ConstraintNameUse> unmodeledNames,
         SyncPlan plan,
         SyncDialectCapabilities capabilities
     )
@@ -3120,7 +3147,7 @@ internal static class SyncPlanStaticRules
                     .Select(i =>
                         (
                             Item: i,
-                            Names: CreatedNames(dialect, liveEntities, limit, i)
+                            Names: CreatedNames(dialect, liveEntities, unmodeledNames, limit, i)
                                 .Where(c => SameConstraintName(dialect, c.Name, name))
                                 .ToList()
                         )
@@ -3139,7 +3166,9 @@ internal static class SyncPlanStaticRules
                     var itself = Lower(other) == table && added.Any(a => a.Names.Count > 1);
                     var partner = planned
                         .Where(i => Lower(i.TableName) == Lower(other))
-                        .SelectMany(i => CreatedNames(dialect, liveEntities, limit, i))
+                        .SelectMany(i =>
+                            CreatedNames(dialect, liveEntities, unmodeledNames, limit, i)
+                        )
                         .Any(p =>
                             SameConstraintName(dialect, p.Name, name)
                             && added
@@ -3309,7 +3338,7 @@ internal static class SyncPlanStaticRules
             {
                 var added = plan
                     .ExcludedItems.Where(i => Lower(i.TableName) == table)
-                    .SelectMany(i => CreatedNames(dialect, liveEntities, limit, i))
+                    .SelectMany(i => CreatedNames(dialect, liveEntities, unmodeledNames, limit, i))
                     .Where(c => string.Equals(c.Name, name, StringComparison.Ordinal))
                     .ToList();
 
@@ -3355,7 +3384,7 @@ internal static class SyncPlanStaticRules
                         )
                         && !planned.Any(i =>
                             i.Kind is SchemaDiffKind.AddTable or SchemaDiffKind.AlterPrimaryKey
-                            && CreatedNames(dialect, liveEntities, limit, i)
+                            && CreatedNames(dialect, liveEntities, unmodeledNames, limit, i)
                                 .Any(c =>
                                     SameConstraintName(dialect, c.Name, name)
                                     && NameScopeCollides(
@@ -3383,16 +3412,28 @@ internal static class SyncPlanStaticRules
 
     /// <summary>項目が作る制約の名前と、それが外部キーか（W5・W6。製品の宣言を読まない独立の写し）</summary>
     /// <remarks>
-    /// 主キーは PK_ ＋ 安全化した表名（MySQL の主キーの名前はいつも PRIMARY なので数えない）。SQL Server の主キーの列の変更は主キーを
-    /// 付け直す。
+    /// 足す表と、DB に主キーの名前の無い表の主キーは PK_ ＋ 安全化した表名、DB に主キーのある表はその今の名前（MySQL の主キーの名前はいつも
+    /// PRIMARY なので数えない）。SQL Server の主キーの列の変更は主キーを付け直す。
     /// </remarks>
     private static IEnumerable<(string Name, bool IsForeignKey)> CreatedNames(
         string dialect,
         IReadOnlyList<Entity> liveEntities,
+        IReadOnlyCollection<ConstraintNameUse> unmodeledNames,
         IdentifierLengthLimit limit,
         SchemaDiffItem item
     )
     {
+        var defaultName = ConstraintNames.PrimaryKey(item.TableName, limit);
+        var keptName =
+            unmodeledNames
+                .Where(n =>
+                    n.Kind == ConstraintNameKind.PrimaryKey
+                    && Lower(n.Table) == Lower(item.TableName)
+                )
+                .Select(n => n.Name)
+                .FirstOrDefault()
+            ?? defaultName;
+
         switch (item.Kind)
         {
             case SchemaDiffKind.AlterColumn
@@ -3403,7 +3444,7 @@ internal static class SyncPlanStaticRules
                             c.IsPrimaryKey && Lower(c.Name) == Lower(item.ColumnName ?? "")
                         )
                     ):
-                yield return (ConstraintNames.PrimaryKey(item.TableName, limit), false);
+                yield return (keptName, false);
                 break;
             case SchemaDiffKind.AddTable or SchemaDiffKind.AlterPrimaryKey:
                 if (
@@ -3411,7 +3452,10 @@ internal static class SyncPlanStaticRules
                     && item.Entity?.Columns.Any(c => c.IsPrimaryKey) == true
                 )
                 {
-                    yield return (ConstraintNames.PrimaryKey(item.TableName, limit), false);
+                    yield return (
+                        item.Kind == SchemaDiffKind.AddTable ? defaultName : keptName,
+                        false
+                    );
                 }
 
                 if (item.Kind == SchemaDiffKind.AddTable && item.Entity is { } entity)
