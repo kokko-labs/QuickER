@@ -1497,7 +1497,8 @@ public sealed class WorkflowGuardTests
     )[] CiTestJobs =
     [
         ("build-and-test", WindowsRunner, "QuickER.slnx", UnitTestProject),
-        ("unit-tests-codegen", WindowsRunner, UnitTestProject, UnitTestProject),
+        ("unit-tests-codegen-names", WindowsRunner, UnitTestProject, UnitTestProject),
+        ("unit-tests-codegen-rest", WindowsRunner, UnitTestProject, UnitTestProject),
         (
             "integration-tests-windows-sync-remote",
             WindowsRunner,

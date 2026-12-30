@@ -2,7 +2,8 @@
 #
 # - build-and-test（windows-latest）: 全体のビルド＋QuickER.Tests（net10.0-windows / WPF 依存のため Windows が必須）のうち
 #   コード生成のほか＋変異テストの環境の同期の計画のテスト＋サンプル＋パッケージの検証
-# - unit-tests-codegen（windows-latest）: QuickER.Tests のうちコード生成（QuickER.Tests だけをビルドする）
+# - unit-tests-codegen-names / unit-tests-codegen-rest（windows-latest）: QuickER.Tests のうちコード生成を、名前の総当たりと
+#   それ以外に分けて流す（どちらも QuickER.Tests だけをビルドする）
 # - integration-tests-windows-sync-remote / integration-tests-windows-sync-rest / integration-tests-windows-rest
 #   （windows-latest）: QuickER.Tests.Integration を Windows で流す（どれも Integration だけをビルドする）。Windows ランナーは
 #   Linux コンテナを起動できないため、Testcontainers 系はフィクスチャの Docker 検出によりスキップされる
@@ -13,7 +14,7 @@
 # - 分けるのは、1 つのジョブでは遅いランナーで上限に収まらず、push ごとの待ちも長くなるため。テストは減らさず、
 #   どのテストも Windows で 1 回、Integration は厳格の Ubuntu でもう 1 回流れる。ジョブの絞り込みは同じ項の肯定と否定で
 #   分けるので、名前が変わっても抜けも重なりも出ない（WorkflowGuardTests が固定する）
-# - 生成コードの Roslyn コンパイル検証（CodegenCaseTests の行 compile-*）は unit-tests-codegen で常時実行される
+# - 生成コードの Roslyn コンパイル検証（CodegenCaseTests の行 compile-*）は unit-tests-codegen-rest で常時実行される
 name: CI
 
 on:
@@ -260,11 +261,12 @@ jobs:
           retention-days: 14
 
   # QuickER.Tests のうち、コード生成のテスト（名前空間が QuickER.Tests.CodeGen. で始まるもの）。残りは build-and-test が流す。
-  # 1 つのジョブで流すと、このジョブだけが全体の長さを決めるので 2 つに分ける（式は両方を同時に変える）。
-  # こちらの側はほかのプロジェクトの出力を読まないので、QuickER.Tests だけをビルドする
-  unit-tests-codegen:
+  # 1 つのジョブで流すと遅いランナーで上限に近づくので、生成コードの名前の総当たり（名前空間が FixedNames のもの）とそれ以外の
+  # 2 つに分ける（式を変えるときは、build-and-test と合わせた 3 つを同時に変える）。どちらもほかのプロジェクトの出力を読まないので、
+  # QuickER.Tests だけをビルドする。こちらは名前の総当たり
+  unit-tests-codegen-names:
     runs-on: windows-latest
-    # 遅いランナーでは 23 分ほどかかる見込みなので、build-and-test と同じ 45 分にする
+    # 遅いランナーでは 25 分ほどかかる見込みなので、build-and-test と同じ 45 分にする
     timeout-minutes: 45
     steps:
       - name: リポジトリを取得
@@ -284,14 +286,48 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.CodeGen." --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.CodeGen.&FullyQualifiedName~.FixedNames." --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
 
       - name: テストの結果を保存
         # 失敗した実行にも残す（確かめたいのは失敗の結果）
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-tests-codegen-trx
+          name: unit-tests-codegen-names-trx
+          path: ${{ runner.temp }}/test-results/*.trx
+          retention-days: 14
+
+  # コード生成のテストの残り（名前の総当たりでないもの）
+  unit-tests-codegen-rest:
+    runs-on: windows-latest
+    # 遅いランナーでは 19 分ほどかかる見込みなので、build-and-test と同じ 45 分にする
+    timeout-minutes: 45
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK をセットアップ
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: ビルド
+        run: dotnet build tests/QuickER.Tests/QuickER.Tests.csproj
+
+      - name: テスト
+        # 一時ファイルはランナーの一時領域（D: ドライブ）へ置く（build-and-test のテストの手順と同じ理由）。
+        # 結果は TRX でも書く（テストのクラスごとの時間は TRX の完全修飾名で読む）
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --no-build --filter "FullyQualifiedName~QuickER.Tests.CodeGen.&FullyQualifiedName!~.FixedNames." --output detailed --report-trx --results-directory "${{ runner.temp }}/test-results"
+
+      - name: テストの結果を保存
+        # 失敗した実行にも残す（確かめたいのは失敗の結果）
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-tests-codegen-rest-trx
           path: ${{ runner.temp }}/test-results/*.trx
           retention-days: 14
 
@@ -360,7 +396,7 @@ jobs:
         # （SQLite のジャーナルはトランザクションごとにファイルを作って消す）。
         # 結果は TRX でも書く（コンソールは表示名だけなので、テストのクラスごとの時間は TRX の完全修飾名で読む）。
         # ファイル名は指定しない（アセンブリ名_TFM_アーキテクチャ.trx で書かれる）。
-        # 流すのは QuickER.Tests のうち unit-tests-codegen の裏返しの側（Integration は integration-tests-windows- で始まるジョブが流す）。
+        # 流すのは QuickER.Tests のうち unit-tests-codegen- で始まるジョブの裏返しの側（Integration は integration-tests-windows- で始まるジョブが流す）。
         # ほかのプロジェクトの出力を読むテスト（CLI の exe の起動・src の obj を読むガード）は、全体をビルドするこちらの側にある
         env:
           TEMP: ${{ runner.temp }}

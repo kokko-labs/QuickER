@@ -10,21 +10,23 @@
 - 書き方：絞り込みは VSTest の書式の `--filter` のまま（xunit v3 が MTP でも受ける。`RegenerationRequest.Command` が組む再生成のコマンドも同じ）。VSTest だけのオプション（`--logger`・`--settings`・`--collect`）は MTP の `dotnet test` が受けず、終了コード 5 でテストを 1 件も流さずに止まる。コンソールの詳細は `--output detailed`、TRX は `--report-trx --report-trx-filename <名前>`（Microsoft.Testing.Extensions.TrxReport）、カバレッジは coverlet.MTP の `--coverlet --coverlet-output-format cobertura`。
 - 流れたテストが 0 件なら MTP は終了コード 8 で失敗にする（スキップは流れた数に入る）。ワークフロー・スクリプトの `dotnet test` はどれも 0 件にならない絞り込みだけを使い、0 件を許す `--ignore-exit-code 8` は付けない（0 件は絞り込みの誤り）。
 - ワークフローは最上位の env に `TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"` を持つ（MTP は既定で利用状況を送る。`dotnet stryker` も中で MTP のテストを流すので同じ）。
-- CI のテストは 8 つのジョブに分けて並走させる（Windows の 5 つでどのテストも 1 回、厳格の ubuntu の 3 つで Integration をもう 1 回）。1 つのジョブで `QuickER.slnx` を流すと 2 つのプロジェクトが 4 コアを取り合い、プロジェクトごとのジョブでも遅いランナーで上限に近づくため。
+- CI のテストは 9 つのジョブに分けて並走させる（Windows の 6 つでどのテストも 1 回、厳格の ubuntu の 3 つで Integration をもう 1 回）。1 つのジョブで `QuickER.slnx` を流すと 2 つのプロジェクトが 4 コアを取り合い、プロジェクトごとのジョブでも遅いランナーで上限に近づくため。
 
-    | ジョブ | ビルド | 絞り込み（`FullyQualifiedName` は略） | 上限 | 見込み |
+    | ジョブ | ビルド | 絞り込み（`FullyQualifiedName` は略） | 上限 | 所要（最小〜最大・中央） |
     |---|---|---|---|---|
-    | build-and-test | `QuickER.slnx` | `!~QuickER.Tests.CodeGen.` | 45 分 | 14.0〜24.0 分 |
-    | unit-tests-codegen | QuickER.Tests | `~QuickER.Tests.CodeGen.` | 45 分 | 14.0〜22.8 分 |
-    | integration-tests-windows-sync-remote | Integration | `~QuickER.Tests.Integration.GeneratedRuntime.Sync` かつ `~SyncSupportRemote` | 30 分 | 7.8〜15.1 分 |
-    | integration-tests-windows-sync-rest | Integration | `~QuickER.Tests.Integration.GeneratedRuntime.Sync` かつ `!~SyncSupportRemote` | 45 分 | 9.2〜19.2 分 |
-    | integration-tests-windows-rest | Integration | `!~QuickER.Tests.Integration.GeneratedRuntime.Sync` | 30 分 | 9.8〜16.5 分 |
-    | integration-tests-linux-sync | Integration | `~.Sync` | 30 分 | 11.4〜17.7 分 |
-    | integration-tests-linux-parity | Integration | `!~.Sync` かつ `~Parity` | 30 分 | 9.9〜15.2 分 |
-    | integration-tests-linux-rest | Integration | `!~.Sync` かつ `!~Parity` | 30 分 | 9.4〜12.4 分 |
+    | build-and-test | `QuickER.slnx` | `!~QuickER.Tests.CodeGen.` | 45 分 | 12.6〜18.8 分・16.1 分 |
+    | unit-tests-codegen-names | QuickER.Tests | `~QuickER.Tests.CodeGen.` かつ `~.FixedNames.` | 45 分 | 計算 14.9〜25.1 分・18.4 分 |
+    | unit-tests-codegen-rest | QuickER.Tests | `~QuickER.Tests.CodeGen.` かつ `!~.FixedNames.` | 45 分 | 計算 11.4〜19.0 分・14.0 分 |
+    | integration-tests-windows-sync-remote | Integration | `~QuickER.Tests.Integration.GeneratedRuntime.Sync` かつ `~SyncSupportRemote` | 30 分 | 7.3〜8.8 分・7.8 分 |
+    | integration-tests-windows-sync-rest | Integration | `~QuickER.Tests.Integration.GeneratedRuntime.Sync` かつ `!~SyncSupportRemote` | 45 分 | 9.2〜19.3 分・12.8 分 |
+    | integration-tests-windows-rest | Integration | `!~QuickER.Tests.Integration.GeneratedRuntime.Sync` | 30 分 | 9.8〜17.8 分・14.4 分 |
+    | integration-tests-linux-sync | Integration | `~.Sync` | 30 分 | 13.7〜19.1 分・17.1 分 |
+    | integration-tests-linux-parity | Integration | `!~.Sync` かつ `~Parity` | 30 分 | 11.2〜17.6 分・14.0 分 |
+    | integration-tests-linux-rest | Integration | `!~.Sync` かつ `!~Parity` | 30 分 | 13.1〜17.1 分・15.9 分 |
 
-  - 見込みは、分ける前の main の CI 7 回のログのテストごとの時間を、4 つの枠に詰め直した計算の値（速い回〜遅い回）。全体は 17.0〜24.0 分・中央 18.8 分（分ける前は 24.4〜36.1 分・中央 28.5 分）。ランナーのばらつきがあるので、実際の値は push の後の 3 回以上で確かめる。
-  - 上限は、遅い回の見込みの約 1.5 倍を収める値。遅いランナーで 40 分（上限 30 分のジョブは 25 分）に近づいたら、上限を延ばさずにジョブを分ける。次に分けるときの下限は 1 クラスの直列で、integration-tests-windows-sync-rest は `SyncSupportAdoSqliteEngineRuntimeTests` の直列で決まる（絞り込みでは縮まないので、クラスを分ける）。
+  - 所要は、2026-12-28〜30 の main の CI 7 回のジョブの始まりから終わりまでの実測。「計算」の 2 行は、コード生成を 1 つのジョブで流していた 2026-12-30 の回（39.6 分）のログのテストごとの時間を側ごとに 4 つの枠に詰め直し、7 回のランナーの速さの幅（どの回にもある 3,084 件の時間の和で、いちばん速い回の 1.00〜1.76 倍・中央 1.27 倍。この回は 1.70 倍）と、準備とビルドの 3.1〜4.4 分を当てたもの。分けた後の 3 回以上の実測で置き換える。
+  - コード生成を分けたのは、名前の総当たりが 80 件から 596 件に増え、遅いランナーで 1 つのジョブが 39.6 分になって上限の 45 分に近づいたため。
+  - 上限は、遅い回の所要の約 1.5 倍を収める値。遅いランナーで 40 分（上限 30 分のジョブは 25 分）に近づいたら、上限を延ばさずにジョブを分ける。次に分けるときの下限は 1 クラスの直列で、integration-tests-windows-sync-rest は `SyncSupportAdoSqliteEngineRuntimeTests` の直列で決まる（絞り込みでは縮まないので、クラスを分ける）。
   - 絞り込みの形：同じ項の肯定と否定で 2 つに分け、片方の側をまた別の項の肯定と否定で分ける入れ子だけを使う。テストのクラス・名前空間の名前が変わっても抜けも重なりも出ず、崩れるのは釣り合いだけ。式を変えるときは、その項を持つジョブを全部同時に変える。行列（matrix）にしないのは、ガードが式をジョブの本体から読むため。
   - `~` は大文字小文字を区別しない。ドットを付けずに `Sync` と書くと Async で終わるメソッドまで当たるので、ubuntu の項は `.Sync` と書く（名前空間・型・メソッドのどれかの名前が Sync で始まるテスト）。Windows と同じ項にしないのは、実 DB の時間の大きい同期計画の総当たり（Dialects.SyncPlanFuzz の名前空間）を同期の側へ寄せて釣り合わせるため。
   - 1 つのクラスのメソッドが分け目をまたぐことがある（`EngineFingerprintDriftTests`・`MatrixAxisGuardTests`・`OracleSqlPlusScriptIntegrationTests`）。どれも結果を同じプロセスのほかのテストと共有しないので、またいでよい。ほかのテストの結果を同じプロセスで集めるテストを足すときは、集める側と集められる側を同じ側に置く（同期のモデルの直結の結果の使い回し `SyncModelDirectRuns` を使うのは同期の側のクラスだけ）。

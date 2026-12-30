@@ -31,7 +31,7 @@ csharpier format .                                       # 整形（グローバ
 ### テストの構成
 
 - テストは 2 プロジェクト構成: `tests/QuickER.Tests`（net10.0-windows / WPF 依存＝**Windows でのみ実行可能**）と `tests/QuickER.Tests.Integration`（net10.0・WPF 非依存＝クロスプラットフォーム。実 DB 統合＋生成コードのランタイムテスト）
-  - CI は 8 ジョブ：windows-latest の build-and-test（全体ビルド＋QuickER.Tests のコード生成のほか）・unit-tests-codegen（QuickER.Tests のコード生成）・integration-tests-windows-{sync-remote,sync-rest,rest}（Integration・Docker の要るテストはスキップ）と、ubuntu-latest の integration-tests-linux-{sync,parity,rest}（Integration・実コンテナ＝実 DB 検証の唯一の CI 経路）。Windows のジョブのテストは TEMP / TMP をランナーの一時領域へ向ける。分ける理由と固定は → `tests/QuickER.Tests/TestSupport/CLAUDE.md`「MTP の実行器」
+  - CI は 9 ジョブ：windows-latest の build-and-test（全体ビルド＋QuickER.Tests のコード生成のほか）・unit-tests-codegen-{names,rest}（コード生成）・integration-tests-windows-{sync-remote,sync-rest,rest}（Integration・Docker の要るテストはスキップ）と、ubuntu-latest の integration-tests-linux-{sync,parity,rest}（Integration・実コンテナ＝実 DB 検証の唯一の CI 経路）。Windows のジョブのテストは TEMP / TMP をランナーの一時領域へ向ける。分ける理由と固定は → `tests/QuickER.Tests/TestSupport/CLAUDE.md`「MTP の実行器」
   - 補助の console exe `tests/QuickER.Tests.FakeCodexAppServer`（Codex の app-server と Copilot のランタイムの偽物で、起動の引数で型を分ける＝CodexAppServerClient と CopilotRuntimeClient のテストが実プロセスとして起動する・テストは持たない）を QuickER.Tests が参照して出力へコピーする
 - **テストのフォルダ構成は src のプロジェクト構成をミラー**する（`tests/QuickER.Tests/{Dialects|Model|Document|Provider|Provider.SqlServer|Provider.PostgreSql|Provider.MySql|Provider.Oracle|Provider.Sqlite|CodeGen.CSharp|CodeGen.UI|CodeReverse.CSharp|Db.UI|AI|AI.UI|AI.Chat|AI.Mock|Extensibility|Platform|Settings|Gui|Gui.Common|Cli|Mcp|Mcp.Tools}/`＝SUT の所在プロジェクトに対応・namespace はフォルダ追従で `QuickER.Tests.{フォルダ}`）
   - Gui/ 配下はさらに Behaviors/Converters/Services/ViewModels/Views/UndoRedo をミラーする
