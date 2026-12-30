@@ -1203,7 +1203,11 @@ public class CSharpCodeGenerationServiceTests
         // Entity の型が VO（非 NULL PK は null! 初期化）
         content.Should().Contain("public CustomerIdValue CustomerId { get; set; } = null!;");
         // EntityBase / Repository の JSON オプションに VO 変換器が登録される
-        content.Should().Contain("Converters = { new ValueObjectJsonConverterFactory() },");
+        content
+            .Should()
+            .Contain(
+                "Converters = { new NetworkJsonConverterFactory(), new ValueObjectJsonConverterFactory() },"
+            );
     }
 
     /// <summary>

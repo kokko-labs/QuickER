@@ -1013,6 +1013,11 @@ public sealed class BranchAxisLedgerTests
                 RuntimeTarget.AdoSqlite,
                 RuntimeTarget.EfCoreSqlite
             ),
+            [BranchAxisLedgerEntries.SqliteStoredText] = RunsOn(
+                SqliteStoredTextRows.Table.Select(row => row.Id),
+                RuntimeTarget.AdoSqlite,
+                RuntimeTarget.EfCoreSqlite
+            ),
             [BranchAxisLedgerEntries.SqliteBinaryStream] = RunsOn(
                 SqliteBinaryStreamRows.Table.Select(row => row.Id),
                 RuntimeTarget.AdoSqlite

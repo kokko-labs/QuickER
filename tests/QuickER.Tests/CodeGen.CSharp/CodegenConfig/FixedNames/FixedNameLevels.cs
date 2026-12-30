@@ -189,6 +189,8 @@ internal static partial class FixedNameLevels
                 .Concat(RecordMembers)
                 // 生成コードが修飾して書く型（単純名で書くと、列 json・media_type_header の値オブジェクトと結果型が隠す）
                 .Concat(["Json", "JsonValue", "MediaTypeHeader", "MediaTypeHeaderValue"])
+                // 生成器が決まった語で作る名前空間のうち、射影の結果型を宣言する名前空間の中に並ぶ語（FixedNameContractNamespaceTests）
+                .Concat(FixedNameRefusals.ContractNamespaceWords)
                 // 表にすると、末尾の Entity を外した Repository の基本名が空になる
                 .Append("Entity")
         )

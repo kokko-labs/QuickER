@@ -222,6 +222,11 @@ internal sealed partial class CSharpGenerationModelBuilder
         return baseType switch
         {
             "bool" => 2 + nullRow,
+            "decimal"
+                when HoldsOnlyZero(
+                    _columnTypes[column.Id].Precision,
+                    _columnTypes[column.Id].Scale
+                ) => 1 + nullRow,
             _ when baseType.EndsWith("[]", StringComparison.Ordinal) && baseType != "byte[]" => 1,
             _ when IsKnownSampleType(baseType) => MaxSampleRows,
             _ => 1,
@@ -434,7 +439,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 桁を合わせる必要があるのも既知のときだけで、未知（自由記述の decimal 等）は従来の固定値のままにする。
     /// 組み立ての不変条件は「小数部の桁数＝宣言 scale（宣言の全桁を実際に使う）・index=1..3 を掛けても
     /// 整数部が precision - scale 桁に収まる（整数部は最大 3 桁に抑え、繰り上がり分も 1 桁目に収まる 5 を使う）」。
-    /// どの形も <c>index</c> の倍数なので、行ごとに違う値になる。
+    /// どの形も <c>index</c> の倍数なので、行ごとに違う値になる。例外は 0 しか入らない列（<see cref="HoldsOnlyZero"/>）で、
+    /// 全部の行が 0 になる。
     /// </remarks>
     private static string BuildSampleDecimalExpression(int? precision, int? scale)
     {
@@ -443,12 +449,18 @@ internal sealed partial class CSharpGenerationModelBuilder
             return "index * 100.50m";
         }
 
-        // ValidateDecimal と同じ解釈（scale 省略は 0）。範囲外の宣言は防御的に 0..precision へ丸める
-        var s = Math.Clamp(scale ?? 0, 0, p);
-        var integralDigits = p - s;
+        if (HoldsOnlyZero(precision, scale))
+        {
+            return "0m";
+        }
 
-        // 整数部が使えない列（precision == scale）は最小桁の刻み＝index * 10^-s（index=3 でも 1 未満）
-        if (integralDigits == 0)
+        // ValidateDecimal と同じ解釈（scale 省略は 0）。decimal で表せない小数部の桁は使わない
+        var declaredScale = Math.Max(scale ?? 0, 0);
+        var s = Math.Min(declaredScale, MaxDecimalPlaces);
+        var integralDigits = p - declaredScale;
+
+        // 整数部が使えない列（precision <= scale）は最小桁の刻み＝index * 10^-s（最後の 1 桁だけを使う）
+        if (integralDigits <= 0)
         {
             return $"index * 0.{new string('0', s - 1)}1m";
         }
@@ -456,6 +468,10 @@ internal sealed partial class CSharpGenerationModelBuilder
         var integral = "1" + new string('0', Math.Min(integralDigits, 3) - 1);
         return s == 0 ? $"index * {integral}m" : $"index * {integral}.{new string('0', s - 1)}5m";
     }
+
+    /// <summary>精度とスケールの列に、<see cref="decimal"/> で表せる値が 0 しか無いか（<c>numeric(1,29)</c> など、値のある桁が小数点の後ろの 29 桁目から始まる）</summary>
+    private static bool HoldsOnlyZero(int? precision, int? scale) =>
+        precision is int p and > 0 && scale is int s && s - p >= MaxDecimalPlaces;
 
     /// <summary>string 列のサンプル値式を構築する（主キーは "{列名の大文字}-00n"・それ以外は "{列名} n"）</summary>
     /// <remarks>

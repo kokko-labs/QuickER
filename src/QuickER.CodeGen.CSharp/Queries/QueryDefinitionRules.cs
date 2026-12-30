@@ -131,14 +131,18 @@ public static class QueryDefinitionRules
         && !NamesReadAsSyntax.Contains(name);
 
     /// <summary>
-    /// 射影 DTO の型名が、生成コードの型名と衝突するか（衝突すると重複宣言か、単純名で使う型を隠してコンパイルできない）
+    /// 射影 DTO の型名が、生成コードの型名か、決まった名前空間の語と衝突するか（衝突すると重複宣言か、単純名で使う型を隠して
+    /// コンパイルできない）
     /// </summary>
     /// <param name="name">DTO の型名</param>
     /// <param name="generatedTypeNames">図から決まる生成型名（<see cref="GeneratedTypeNames.Collect"/>）</param>
     internal static bool IsReservedResultTypeName(
         string name,
         IReadOnlySet<string> generatedTypeNames
-    ) => GeneratedFixedTypeNames.IsReserved(name) || generatedTypeNames.Contains(name);
+    ) =>
+        GeneratedFixedTypeNames.IsReserved(name)
+        || GeneratedFilePlanner.WordsInsideContractNamespace.Contains(name)
+        || generatedTypeNames.Contains(name);
 
     /// <summary>C# 識別子として妥当か（先頭は文字か _、以降は文字・数字・_。予約語は不可）</summary>
     /// <remarks>

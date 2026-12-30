@@ -54,11 +54,13 @@ internal enum FixedNameSheet
 /// <param name="HasValueObjects">値オブジェクトを使うか</param>
 /// <param name="HasInlineRuntime">ランタイムを生成物に含めるか（偽ならパッケージ参照）</param>
 /// <param name="Dialect">図の方言（列の型を決める）</param>
+/// <param name="Layout">出力の分け方（<see cref="FixedNameLayouts.Layouts"/> の名前。null なら名前空間が 1 つの 1 ファイル）</param>
 internal sealed record FixedNameConfig(
     bool HasSync,
     bool HasValueObjects,
     bool HasInlineRuntime,
-    string Dialect = DialectNames.SqlServer
+    string Dialect = DialectNames.SqlServer,
+    string? Layout = null
 )
 {
     /// <summary>構成の全部（SQL Server の図は 3 つの選び方の組の全部で、ランタイムを含めない形が先。PostgreSQL の図は値オブジェクトの有無だけ）</summary>
@@ -78,7 +80,7 @@ internal sealed record FixedNameConfig(
 
     /// <summary>構成の名前（行と組の Id の先頭）</summary>
     public string Name =>
-        $"{(HasSync ? "Sync" : "EfCore")}{(HasValueObjects ? "Vo" : "Plain")}{(HasInlineRuntime ? "Inline" : "")}{(Dialect == DialectNames.SqlServer ? "" : $"@{Dialect}")}";
+        $"{(HasSync ? "Sync" : "EfCore")}{(HasValueObjects ? "Vo" : "Plain")}{(HasInlineRuntime ? "Inline" : "")}{(Dialect == DialectNames.SqlServer ? "" : $"@{Dialect}")}{(Layout is null ? "" : $"+{Layout}")}";
 
     /// <inheritdoc />
     public override string ToString() => Name;
@@ -226,7 +228,7 @@ internal static class FixedNameGrid
         string rootNamespace = CodegenRunner.RootNamespace
     )
     {
-        return new CodeGenerationOptions
+        var options = new CodeGenerationOptions
         {
             RootNamespace = rootNamespace,
             GenerateEditModels = true,
@@ -248,6 +250,8 @@ internal static class FixedNameGrid
             GenerateValueObjects = config.HasValueObjects,
             ExcludeUnboundedBinaryColumns = true,
         };
+
+        return config.Layout is { } layout ? FixedNameLayouts.Apply(layout, options) : options;
     }
 
     /// <summary>組をまとめた図と、診断が組を名指すときの名前</summary>

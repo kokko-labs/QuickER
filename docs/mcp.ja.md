@@ -327,6 +327,7 @@ GUI では 1 回の呼び出しが 1 つの操作で、1 回の元に戻すで�
 - `cancellationToken`（ページングありなら `take`/`skip` も）と重なるパラメータ名
 - 同じパラメータ名・フィールド名の重複
 - 別のクエリが使っている結果型名
+- 生成コードの名前空間に使う語と同じ結果型名（`EntityFrameworkCore`・`InMemory`・`Repositories`・`SqlServer`・`Sqlite`・`Sync`）
 - 生成コードの型名（`OrderEntity` や `IOrderRepository` のような生成されるクラス・インターフェイス、ランタイムの型、`Task` のように生成コードが単純名で使うライブラリの型）と衝突する結果型名
 - `dsl` での `scalar`
 - `list` と `projection` 以外での `paging`

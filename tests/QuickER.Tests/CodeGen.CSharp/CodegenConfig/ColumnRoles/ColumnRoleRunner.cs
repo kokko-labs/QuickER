@@ -171,7 +171,10 @@ internal static class ColumnRoleRunner
         }
     }
 
-    private static void UseProvider(DbContextOptionsBuilder builder, string dialect)
+    /// <summary>方言のプロバイダを、接続しない接続先で指定する</summary>
+    /// <param name="builder">DbContext の構成</param>
+    /// <param name="dialect">方言</param>
+    internal static void UseProvider(DbContextOptionsBuilder builder, string dialect)
     {
         switch (dialect)
         {

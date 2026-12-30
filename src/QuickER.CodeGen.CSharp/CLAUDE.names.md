@@ -68,7 +68,24 @@
   - 通すクラスは、エンティティ・EditModel・同期の記述子の一覧（`GeneratedSyncTables`）の 3 つ。テンプレートは `*_reference` の値（`sql_db_type_reference` など）を書く
   - 型だけが来る場所（`new X()`・型引数・宣言の型・属性の名前）はメンバーに隠れないので、通さない
 - 名前空間は、ランタイムの型なら `GeneratedFilePlanner.ResolveFixedRuntimeNamespace`、値オブジェクトなら `ResolveValueObjectNamespace` から引く。出力の計画と別に組み立てると、分割・層別・パッケージ参照のどれかでだけ外れる
-- ガード：`CodegenConfig/FixedNames`（名前の全部を列・表・ナビゲーションに置いてコンパイルする総当たり・式に書く型の一覧との照合 `FixedNameHidingTests`・分割と層別の出力 `FixedNameLayoutTests`）
+- ガード：`CodegenConfig/FixedNames`（名前の全部を列・表・ナビゲーションに置いてコンパイルする総当たり・式に書く型の一覧との照合 `FixedNameHidingTests`・分割と層別の出力 `FixedNameLayoutGuardTests`）
+
+### 名前空間の分かれる出力に書く図の型（ImportedTypeNames）
+
+- 図から決まる型を `using` で取り込んで書くファイルでは、同じ `using` が取り込む標準ライブラリの型と名前が重なるとコンパイルできない（CS0104。結果型 `Version`・説明書の変換のファイルの値オブジェクト `JsonValue`）。外側の名前空間の途中の語と同じ名前なら、名前空間のほうに当たる（CS0118）
+- 射影の結果型と、説明書の変換の表に書く型は `ImportedTypeNames.Of` を通す。型を宣言する名前空間の中（自身か入れ子）に書くファイルでは単純名のまま、ほかでは `global::` から書く
+  - いつも修飾すると、名前空間が 1 つの出力まで全部変わる
+  - ほかの図の型は通さない。末尾が `Entity`・`EditModel` などに決まっていて `using` の型と重ならず、重ならないことは総当たりが計算して確かめる
+- ガード：`FixedNameUsingOverlapTests`・`FixedNameLayoutSplitTests`・`FixedNameLayoutSplitNamedTests`・`FixedNameLayoutLayeredTests`・`FixedNameLayoutTwoDialectsTests`
+
+### 図から決まる型と同じ名前の名前空間
+
+- 名前空間が 2 つ以上の出力では、図から決まる型の名前が名前空間の語とぶつかり、修飾しても直らない形がある。型の完全名が名前空間の完全名と同じ形（CS0101）と、単純名で書く所から型より先に名前空間へ当たる形（CS0118）
+- `ValidateTypeNamesAgainstNamespaces` が、組み終えた生成モデルの型と出力の計画を照らし、`CodeGen_Error_GeneratedTypeNameIsNamespace` で止める。射影の結果型は書く側で修飾するので、CS0101 の形だけを断る
+- 修飾するかの判定と断るかの判定は、どちらも `NamespaceLookup` を通す。別々に書くと、修飾もせず断りもしない形ができる
+- 既定の名前空間の語（`EntityFrameworkCore`・`InMemory`・`Repositories`・`SqlServer`・`Sqlite`・`Sync`）と同じ名前の結果型は、出力の設定に依らず、クエリを定義する入口で断る（名簿は `GeneratedFixedTypeNames`）。設定で決まる名前空間の語は、入力の判定が設定に依らない決まりなので、生成の診断だけが断る
+- どの入口でも、断る生成は前の生成物を 1 つも変えない（断るのは書き始める前）
+- ガード：`FixedNameNamespaceTypeRemoteSplitTests`・`FixedNameNamespaceTypeRemoteTests`・`FixedNameNamespaceTypeSyncSplitTests`・`FixedNameNamespaceTypeSyncTests`（断る答えとコンパイラの答えの一致。断りすぎも赤）・`FixedNameContractNamespaceTests`（既定の語の一覧）・`FixedNameNamespaceEntryTests`（入口）
 
 ### 修飾名は global:: から書く
 

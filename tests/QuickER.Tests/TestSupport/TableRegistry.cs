@@ -70,6 +70,46 @@ internal static class TableRegistry
             [Templates + "_01_ValueObjects.scriban", "src/QuickER.Runtime"]
         ),
         new(
+            "ValueConversionGrid",
+            "値の変換の表（型 × 文字の形 × 3 つの入口〔値オブジェクトの TryCreateFrom・EditModel の入力欄・DB から読む口〕を、決めた時間帯とカルチャで流す）",
+            [
+                Fixture + "ValueConversionGrid.cs",
+                Fixture + "ValueConversionGridTests.cs",
+                "tests/QuickER.Tests/TestSupport/ValuePools/StoredTextForms.cs",
+                "tests/QuickER.Tests/TestSupport/LocalTimeZoneScope.cs",
+            ],
+            [
+                Templates + "_01_ValueObjects.scriban",
+                Templates + "_03_EditModelsAndMappers.scriban",
+                "src/QuickER.Runtime",
+            ]
+        ),
+        new(
+            "DecimalRanges",
+            "精度とスケールの関係の表（値オブジェクトの検証・OpenAPI の説明書の範囲・インメモリの見本の値が、列に入る同じ範囲に収まる）",
+            ["tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/DecimalRanges/DecimalRangeTests.cs"],
+            [
+                Templates + "_01_ValueObjects.scriban",
+                Templates + "_11_OpenApi.scriban",
+                "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.OpenApi.cs",
+                "src/QuickER.CodeGen.CSharp/CSharpGenerationModelBuilder.SampleData.cs",
+                "src/QuickER.Runtime",
+            ]
+        ),
+        new(
+            "JsonRoundTrips",
+            "列の型の全部 × 値の形の JSON の往復の表（エンティティの写しとリモートの通信が同じ値を返す）",
+            [
+                "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/JsonRoundTrips/JsonRoundTripTests.cs",
+            ],
+            [
+                Templates + "_01_ValueObjects.scriban",
+                Templates + "_02_Entities.scriban",
+                Templates + "_06_RemoteSaveInfraAndDI.scriban",
+                "src/QuickER.Runtime",
+            ]
+        ),
+        new(
             "ForeignKeyReferentialActions",
             "参照アクションと文字列表現の相互変換の表（SQL 表記の往復・表記ゆれの読み取り）",
             ["tests/QuickER.Tests/Model/ForeignKeyReferentialActionTests.cs"],

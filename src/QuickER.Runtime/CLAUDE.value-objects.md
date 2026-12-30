@@ -19,6 +19,7 @@
   - per-VO の `ValidateCore` は、共有ヘルパ呼び出し（定数は引数渡し＝総称ディクショナリ参照を増やさない）＋ `OnValidate` の定型のみ。
   - 文言フック 5 種（`Customize{MaxLength,Scale,Precision,ValueRequired}ErrorMessage`＋`CustomizeDisplayName`）は代替の拡張点を新設せず廃止した。文言の正本は `ValueObjectValidationMessages`（全エントリの第 1 引数が displayName。既定文面には埋め込まない。差し替え側が分岐・埋め込みに使う材料として渡す）。
   - 型ごとの文言・表示名は `displayName == XxxValue.DisplayName` 比較 / `GeneratedDisplayNames.Resolve` の `nameof(Entity.Prop)` 比較で行う（型・プロパティが消えるとビルドエラーになるのでコンパイル安全）。
+- `ValueObjectDecimalRules` は、小数の桁（scale）が全体の桁（precision）より多い列（`numeric(2,4)`）も、絶対値が 10 の（precision − scale）乗より小さいかで見る。整数部の桁数で見ると桁数が負になり、0 も含めて全部の値を断る。OpenAPI の説明書の範囲とインメモリの見本の値も、同じ範囲に収める。ガード：`DecimalRangeTests`
 - 拡張点の一般基準は「他の手段で実現不能な生成パイプラインへの挿入のみ。ただし上位基準は利用者の使いやすさ」。意味系フック（`OnValidate` / `GetDefinedInstance` / `ConvertCustomInput`）は存続する。汎用検証ヘルパ（桁数・範囲・半角英数・ASCII の印字可能な文字・正規表現の全体の一致〔最初の一致が値の先頭から末尾まで届くこと。アンカーの無いパターンの選択は最初の一致で断る＝XmlDoc と docs に明記〕・メール〔'@' 1 つ・前後非空・空白なしの実用最小で、RFC 完全検証は意図的にしない〕）は、利用者の `OnValidate` から呼ぶ public API。
 - 成功経路の割り当てゼロ（`ref List<string>?` 素通し）は共有後も維持する（割り当て実測テストが固定）。
 

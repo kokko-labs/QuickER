@@ -1,6 +1,6 @@
 # CodegenConfig（生成の構成のエンジン）
 
-`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/` の総当たり 2 つ（`ColumnRoles/`＝列の型 × 列の役割、`FixedNames/`＝名前 × 名前の出どころ）の規則。
+`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/` の総当たり 2 つ（`ColumnRoles/`＝列の型 × 列の役割、`FixedNames/`＝名前 × 名前の出どころ）と、値の表 2 つ（`DecimalRanges/`・`JsonRoundTrips/`）の規則。
 網羅の配列（Errors・Success）と決まった行（`Cases/`）の作り、作らない形の宣言・次元表は `tests/QuickER.Tests/TestSupport/CLAUDE.dimensions.md`、`ColumnRoles` の組を保存先で動かす段は `tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.shape-matrix.md`「列の型 × 列の役割を動かす段」にある。
 
 ## 2 つの総当たりの共通の決まり
@@ -51,7 +51,14 @@
   - 一覧に型を足すときは、同じ名前のメンバーがあるときに修飾して書くようにする。一覧の型は、どれも総当たりが試す名前に入っていなければ赤。
   - Mapper は図の名前のメンバーを持たないので、一覧に現れない。
 - 利用者の名前空間の途中の語（`Sample.System.Domain`）も、修飾名の先頭を隠す。`FixedNameNamespaces` が全部の構成で照らし、`global::` の無い修飾名の先頭の語は `FixedNameHidingTests.Qualifiers_MatchOutput` が照合する。
-- 隠れる型は名前空間を付けて書くので、名前空間の分かれる出力（個別に指定した分割・層別）を `FixedNameLayouts` が全部の構成で流す。総当たりの本体は 1 ファイルの出力だけで、名前空間が 1 つしか無く、修飾の誤りが見えない。流す名前は、隠しうる型の一覧（`FixedNameHidingTests.HideableNames`）と値オブジェクトの型だけでよい。
+- 出力の分け方は `FixedNameLayouts` が軸にする（既定の名前空間の分割・個別に指定した分割・層別・2 方言の Repository をルートの外に置く 1 ファイル）。総当たりの本体は名前空間が 1 つの 1 ファイルだけで、名前空間が分かれて初めて起きる 2 つの誤り（隠れる型に付ける名前空間の間違い・`using` で取り込む型どうしの重なり）が見えない。
+  - 流す名前は 3 つ：隠しうる型の一覧（`FixedNameHidingTests.HideableNames`）・値オブジェクトの型・生成物の `using` が取り込む型の全部（`FixedNameUsingOverlap` が意味モデルから集める）。残りの名前が重ならないことは `FixedNameUsingOverlapTests` が、図の型を取り込んで使う所の全部から計算して確かめる。
+- 図の名前から作るメンバーが、図から決まる型（エンティティ・値オブジェクト）を隠す形は、型紙どうしの重なりを `FixedNameTemplateOverlaps` が計算し、全部の構成と分け方で流す（表 `binding_x` の列 `x_entity` は、入力欄 `BindingXEntity` が表のエンティティの型を隠す）。
+- 図から決まる型と同じ名前の名前空間は `FixedNameNamespaceTypes` が、構成 × 語の置き場所 × 型の全部で流す。生成が断る組と、コンパイルできない組が、ちょうど一致することを見る。
+  - 断った組は、仮の語（`Placeholder`）で生成した物の語だけを型の名前へ書き換えてコンパイルし、確かにコンパイルできないことを確かめる。射影の結果型は、型と名前空間の 2 重の宣言（CS0101）になる組だけを断ってよい（書き方で避けられる形を断ると赤）。
+  - 名前空間を決める設定か出力の分け方を足したら、`Places` に置き場所を足す。型は生成物から集めるので、手で足さない。
+  - 時間がかかるので、行を 4 つのクラスへ分ける。クラスの和が行とちょうど一致することは `FixedNameNamespaceTypeTests.Classes_CoverEveryRow` が確かめる。
+- 射影の結果型に使えない名前空間の語（`QueryDefinitionRules` が断る）は、`FixedNameContractNamespaceTests` がコンパイラの答えから集めた語と 2 方向に照合する。クエリを定義する入口が同じ語を断ることは `FixedNameNamespaceEntryTests` が見る。
 - 名前がぶつかるときに断らず名前を変えるもの（DbSet）は、変えた後の名前と警告を `CodegenCases.RenamedMembers.cs` の行で照らす。総当たりはコンパイルできることだけを見る。
 - 名前は 1 つの図にまとめて流し、失敗したら半分ずつに分けて 1 件まで絞る。診断が名指した組は 1 件だけの図で生成し直し、名前どうしのぶつかりを、その名前の失敗に数えない。既知の失敗の組はまとめた図に入れず、1 件ずつ流す（ほかの名前の失敗を隠さない）。
 - 名前の入力の判定（`NameInputRules`）との照合は `FixedNameInputs`。期待は、生成と照合済みの宣言（`FixedNameRefusals` と docs の「組み合わせで断る名前」の表）から取り、製品の判定から取らない。
@@ -59,4 +66,14 @@
   - 名前 1 つを空いた図に置く形で作れないもの（C# と無関係の理由・図に前からあるぶつかり・一括・リレーションを通して決まる名前）は `NameInputScenes` に行を足す。行は、生成が断るかも書く。生成が断るのに期待が空の行は、リレーションの側の操作で起きる重なりと、取り込んだ名前だけに置く。
 - 生成とコンパイルだけでは見えない rowid の別名（`rowid`・`oid`・`_rowid_`）の列は、SQLite で無制限バイナリの読み書きを動かす（`FixedNameRowIdTests`）。
 - `this.` の無い呼び出し（クエリの本体の `Query()` など）を利用者の名前が隠す誤りは、`CodegenCaseTests` の決まった行では見つからず、この総当たりが見つける。
-- ガード：`FixedNameGridTests`（名簿・型紙・網羅・分け方・宣言の空振り）・`FixedNameHidingTests`（隠しうる型・修飾名の先頭・列の型の全部）・`FixedNameNamespaceTests`・`FixedNameLayoutTests`（名前空間の分かれる出力）・`FixedNameTests`・`FixedNameInputTests`（入力の判定との照合）・`FixedNameRowIdTests`・`FixedNameNightlyTests`（組の全部）・`CodegenConfig/FixedNames`。名簿に名前を足すこと、クエリの本体の `this.` を外すこと、隠しうる型の一覧から型を外すことで赤になることを確かめた。
+- ガード：`FixedNameGridTests`（名簿・型紙・網羅・分け方・宣言の空振り）・`FixedNameHidingTests`（隠しうる型・修飾名の先頭・列の型の全部）・`FixedNameNamespaceTests`・`FixedNameLayoutGuardTests`・`FixedNameLayout{Split,SplitNamed,Layered,TwoDialects}Tests`（名前空間の分かれる出力）・`FixedNameUsingOverlapTests`（取り込む型の重なり）・`FixedNameTemplateOverlapTests`（図から決まる型とメンバーの重なり）・`FixedNameNamespaceType{,Remote,RemoteSplit,Sync,SyncSplit}Tests`（型と同じ名前の名前空間）・`FixedNameContractNamespaceTests`・`FixedNameNamespaceEntryTests`（結果型に使えない語）・`FixedNameTests`・`FixedNameInputTests`（入力の判定との照合）・`FixedNameRowIdTests`・`FixedNameNightlyTests`（組の全部）・`CodegenConfig/FixedNames`。名簿に名前を足すこと、クエリの本体の `this.` を外すこと、隠しうる型の一覧から型を外すことで赤になることを確かめた。
+
+## 値の表（DecimalRanges・JsonRoundTrips）
+
+総当たりは生成とコンパイルまでで、値を渡さない。生成物を動かして初めて見える 2 つの約束を、図 1 つに列の水準を並べて流す。
+
+- `DecimalRanges/`：精度とスケールの関係（スケール 0・精度より小さい・等しい・大きい・decimal で表せないほど大きい）。値オブジェクトの検証・OpenAPI の説明書の範囲・インメモリの見本の値の 3 か所が、手で書いた同じ範囲に収まることと、EF Core のモデルが図と同じ桁数を宣言することを見る。スケールが精度より大きい宣言を受けない SQL Server と MySQL は流さない。
+- `JsonRoundTrips/`：列の型の全部 × 値の形。エンティティの写し（`Clone`）とリモートの通信が、書いた値と同じ値を返すことを見る。
+  - 期待は、同じ値か、値ごとに宣言した断り方（`Refusal`・`CloneRefusal`）だけ。値が黙って変わる形は、既知の失敗（`Today` と、直す区切り `FixedIn`）に載せる。直ったら消す。
+  - `ColumnRoleGrid.Types` に型の水準を足すと、値を足すまで赤になる。
+- ガード：`DecimalRangeTests`・`JsonRoundTripTests`。

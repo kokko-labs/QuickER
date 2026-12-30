@@ -476,6 +476,7 @@ public static class RemoteJson
     /// IsUpdated, IsRemoved, HasChanges, DisplayName) carry [JsonIgnore], so they are not on the wire.
     /// An enum (RowState, ConcurrencyMode) travels by its declared name only (see <see cref="DeclaredNameEnumConverterFactory"/>).
     /// A DateTime (also inside a nullable, a collection or a value object) travels without its kind (see <see cref="KindlessDateTimeConverter"/>).
+    /// An IP address and an IP network travel as text (see <see cref="NetworkJsonConverterFactory"/>).
     /// </remarks>
     public static JsonSerializerOptions Options { get; } =
         new()
@@ -487,10 +488,16 @@ public static class RemoteJson
             {
                 new KindlessDateTimeConverter(),
                 new DeclaredNameEnumConverterFactory(),
+                new NetworkJsonConverterFactory(),
                 new ValueObjectJsonConverterFactory(),
             },
 {{~ else ~}}
-            Converters = { new KindlessDateTimeConverter(), new DeclaredNameEnumConverterFactory() },
+            Converters =
+            {
+                new KindlessDateTimeConverter(),
+                new DeclaredNameEnumConverterFactory(),
+                new NetworkJsonConverterFactory(),
+            },
 {{~ end ~}}
         };
 

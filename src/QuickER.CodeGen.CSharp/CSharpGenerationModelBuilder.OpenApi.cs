@@ -25,16 +25,27 @@ internal sealed partial class CSharpGenerationModelBuilder
         CodeGenerationOptions options
     )
     {
+        string NameOf(string typeName, GenerationBucket declaredIn) =>
+            _importedTypeNames.Of(typeName, declaredIn, GenerationBucket.OpenApi);
+
         var wireTypes = model
-            .EntityClasses.Select(entity => entity.ClassName)
-            .Concat(model.ValueObjectClasses.Select(vo => vo.ClassName))
-            .Concat(_queryDtoNames)
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .Select(name => $"        typeof({name}),");
+            .EntityClasses.Select(entity => (entity.ClassName, DeclaredIn: GenerationBucket.Entity))
+            .Concat(
+                model.ValueObjectClasses.Select(vo =>
+                    (vo.ClassName, DeclaredIn: GenerationBucket.ValueObject)
+                )
+            )
+            .Concat(
+                _queryDtoNames.Keys.Select(name =>
+                    (ClassName: name, DeclaredIn: GenerationBucket.Repository)
+                )
+            )
+            .DistinctBy(type => type.ClassName, StringComparer.Ordinal)
+            .OrderBy(type => type.ClassName, StringComparer.Ordinal)
+            .Select(type => $"        typeof({NameOf(type.ClassName, type.DeclaredIn)}),");
 
         var valueObjects = model.ValueObjectClasses.Select(vo =>
-            $"        [typeof({vo.ClassName})] = new(typeof({vo.ValueTypeName}), {Literal(vo.MaxLength)}, {DecimalBound(vo, negative: true)}, {DecimalBound(vo, negative: false)}),"
+            $"        [typeof({NameOf(vo.ClassName, GenerationBucket.ValueObject)})] = new(typeof({vo.ValueTypeName}), {Literal(vo.MaxLength)}, {DecimalBound(vo, negative: true)}, {DecimalBound(vo, negative: false)}),"
         );
 
         var entities = model.EntityClasses.Select(entity =>
@@ -100,6 +111,11 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 値オブジェクトの検証（<c>ValueObjectDecimalRules</c>）は整数部の桁を精度−スケールまで、小数部の桁をスケールまで許すので、
     /// 端は整数部・小数部とも 9 を並べた値になる。説明書の <c>minimum</c> / <c>maximum</c> は文字列で持つ（Microsoft.OpenApi の型）。
     /// </para>
+    /// <para>
+    /// スケールが精度より大きい列（PostgreSQL・Oracle の <c>numeric(2,4)</c>）は、小数点の後ろの（スケール−精度）桁が 0 で、残りの桁だけに
+    /// 9 が並ぶ（±0.0099）。decimal の小数部は <see cref="MaxDecimalPlaces"/> 桁までなので、この形の端はそこまでの桁で書き、値のある桁が
+    /// 残らなければ 0 になる。
+    /// </para>
     /// </remarks>
     private static string DecimalBound(CSharpValueObjectModel valueObject, bool negative)
     {
@@ -110,20 +126,35 @@ internal sealed partial class CSharpGenerationModelBuilder
             valueObject.ValueTypeName != "decimal"
             || valueObject.Precision is null
             || valueObject.Scale is null
-            || precision < scale
             || precision <= 0
         )
         {
             return "null";
         }
 
-        var integral = precision - scale;
+        var integral = Math.Max(precision - scale, 0);
+        var leadingZeros = Math.Max(scale - precision, 0);
+        // 値のある桁が小数点の直後から始まる列は、宣言の桁をそのまま並べる
+        var nines = leadingZeros == 0 ? scale : Math.Min(scale, MaxDecimalPlaces) - leadingZeros;
+
+        if (leadingZeros > 0 && nines <= 0)
+        {
+            return "\"0\"";
+        }
+
         var text = new StringBuilder()
             .Append(negative ? "-" : string.Empty)
             .Append(integral > 0 ? new string('9', integral) : "0")
-            .Append(scale > 0 ? "." + new string('9', scale) : string.Empty)
+            .Append(
+                scale > 0
+                    ? "." + new string('0', leadingZeros) + new string('9', nines)
+                    : string.Empty
+            )
             .ToString();
 
         return $"\"{text}\"";
     }
+
+    /// <summary><see cref="decimal"/> が持てる小数部の桁の上限</summary>
+    private const int MaxDecimalPlaces = 28;
 }

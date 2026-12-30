@@ -209,7 +209,8 @@ public sealed class GeneratedTypeNameDriftTests
     public void ReferencedExternalTypes_AreCoveredByExternal()
     {
         // 足りない名前は単純名の参照だけで、余分な名前は修飾名の参照も入れて調べる。修飾名でだけ書く型は、利用者の名前に隠れないので
-        // 名簿に無くてよい（載せてもよい。結果型の断りすぎは FixedNameNeedlessRefusals が見張る）
+        // 名簿に無くてよい（載せてもよい。結果型の断りすぎは FixedNameNeedlessRefusals が見張る）。var が推論した型も、名前を
+        // 書いていないので同じに扱う
         var referenced = new SortedSet<string>(StringComparer.Ordinal);
         var qualified = new SortedSet<string>(StringComparer.Ordinal);
 
@@ -236,6 +237,14 @@ public sealed class GeneratedTypeNameDriftTests
 
                     if (type is null || type.Locations.Any(location => location.IsInSource))
                     {
+                        continue;
+                    }
+
+                    if (node is IdentifierNameSyntax { IsVar: true })
+                    {
+                        referenced.Add(node.Identifier.Text);
+                        qualified.Add(type.Name);
+
                         continue;
                     }
 

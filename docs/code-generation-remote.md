@@ -116,6 +116,9 @@ The requests that concern one row (`InsertAsync`, `UpdateAsync`, `CheckUniquenes
 **An enum travels by its declared name only.**
 `RowState` and `ConcurrencyMode` are the enums on the wire, written as `"Added"` or `"Optimistic"`.
 Only the exact declared name is read: a number, a name in another case, a name with surrounding spaces and a comma-separated combination are answered with HTTP 400.
+
+**A PostgreSQL `cidr` or `inet` value travels as text.**
+It is written as `"10.0.0.0/8"` or `"10.0.0.1"`, and a shortened address (`"10.1"`) or a `cidr` with a bit set outside the network (`"10.0.0.1/8"`) is answered with HTTP 400.
 `ToJson` and `Clone` write the number.
 The computed members of an entity (`IsAdded`, `IsUpdated`, `IsRemoved`, `HasChanges` and `DisplayName`) are not on the wire.
 Parent-reference navigations carry `[JsonIgnore]`, so the graphs the repositories read have no cycle.
@@ -539,10 +542,11 @@ The transforms make the description match what travels:
 **Serve the description only while developing.**
 The generated endpoints are meant for a trusted network (see [Authorization and the network boundary](#authorization-and-the-network-boundary)), and the description lists every table and column they reach.
 
-**A client generated from the description still needs to know three things the schemas cannot say.**
+**A client generated from the description still needs to know four things the schemas cannot say.**
 
 - Large numbers: a `long` beyond 2^53 and a `decimal` travel as JSON numbers, and a JavaScript client that reads them as `number` loses digits.
 - `DateTime`: it travels without an offset or `Z`, and the server stores it as written.
+- `DateTimeOffset`: always send the offset. Without one, the server takes the time zone of the PC it runs on.
 - Graph saves: the meaning of `RowState` and matching the `Saved` and `Unsaved` rows to the sent rows by position are described in [What travels over the wire](#what-travels-over-the-wire), and the 409 a conflict answers with, which a client reloads and retries after, in [How errors are classified](#how-errors-are-classified).
   The description of the graph save operations says the same in short.
 

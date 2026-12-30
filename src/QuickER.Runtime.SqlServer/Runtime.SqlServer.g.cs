@@ -16,7 +16,6 @@ using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using System.Text.RegularExpressions;
@@ -1186,7 +1185,8 @@ public sealed class SqlServerSqlQueryExecutor<TEntity>(ISqlConnectionFactory con
     // Navigations may carry [JsonIgnore] (to break parent-reference cycles), but loading with Include
     // needs to restore them too, so a resolver modifier adds navigation properties back to the read set.
     // Numbers may arrive as strings: the FOR JSON projection writes float / real columns as text so they keep every digit
-    // (see JsonQueryPlanner). These options read FOR JSON results only.
+    // (see JsonQueryPlanner). These options read FOR JSON results only, so they have no converter for an IP address or an IP
+    // network (ToJson, Clone and the remote transport do): SQL Server has no column type that is read as one.
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,

@@ -231,8 +231,8 @@ internal static class GeneratedFileUsings
                     yield return "System.IO";
                 }
 
-                // 生値変換 RawValueConverter（CultureInfo / NumberStyles）は、リポジトリ契約が無く値オブジェクト
-                // だけを出す構成でも ValueObjectBaseCore.TryCreateFrom の依存として Runtime 側へ出る。
+                // 生値変換 RawValueConverter（CultureInfo / NumberStyles）は、リポジトリ契約が無い構成でも、
+                // ValueObjectBaseCore.TryCreateFrom と EditModel の入力欄の読み取りの依存として Runtime 側へ出る。
                 // EditModel の固定 infra（EditModelInputFormat＝秒未満を持つ日時の表示書式）も CultureInfo を使う
                 if (options.GenerateValueObjects || options.GenerateEditModels)
                 {
@@ -328,13 +328,6 @@ internal static class GeneratedFileUsings
                 if (spec.ContractOnly || !spec.MultiDialect)
                 {
                     yield return "Microsoft.Extensions.DependencyInjection";
-                }
-
-                // 射影セレクタの compile-once キャッシュ（QuerySelectorCache）が ConditionalWeakTable を使う。
-                // 宣言は契約かつ固定 infra を出すスペックだけが持つ（テンプレートの render_contract && emit_shared_infra と同条件）
-                if ((spec.ContractOnly || !spec.MultiDialect) && spec.EmitSharedInfra)
-                {
-                    yield return "System.Runtime.CompilerServices";
                 }
 
                 // EntitySaveMetadata の列判定は [Column]（DataAnnotations.Schema）を許可リストとして読むため常時要求する

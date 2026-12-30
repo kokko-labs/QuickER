@@ -34,6 +34,9 @@ internal static class BranchAxisLedgerEntries
     /// <summary>札の対象の表の名前：SQLite の列の端の値の行（読む口ごとの答え）</summary>
     public const string SqliteColumnEdge = "SqliteColumnEdgeRows";
 
+    /// <summary>札の対象の表の名前：SQLite の列に文字列で保存された日時と経過時間の行（読む口ごとの答え）</summary>
+    public const string SqliteStoredText = "SqliteStoredTextRows";
+
     /// <summary>札の対象の表の名前：SQLite の Stream の表の形の行</summary>
     public const string SqliteBinaryStream = "SqliteBinaryStreamRows";
 
@@ -2921,7 +2924,7 @@ internal static class BranchAxisLedgerEntries
                 new(
                     "column-value",
                     "列の値",
-                    "列へ書いて読み戻す値（ulong・decimal・コードページの文字列の、範囲の中と外）のどれで値が変わるか",
+                    "列へ書いて読み戻す値（ulong・decimal・コードページの文字列の範囲の中と外・日時と経過時間を保存した文字列の形）のどれで値が変わるか",
                     [
                         Level(
                             "ulong-within-long",
@@ -2976,6 +2979,33 @@ internal static class BranchAxisLedgerEntries
                             "nvarchar の上限を超える ASCII の外の文字",
                             TextParameterTarget("varchar-8000-at-4000"),
                             TextParameterTarget("varchar-8000-over-4000")
+                        ),
+                        Level(
+                            "offset-text-with-offset",
+                            "時差を書いた日時の文字列",
+                            StoredTextTarget("offset-offset-positive"),
+                            StoredTextTarget("offset-offset-negative-half-hour"),
+                            StoredTextTarget("offset-utc-letter")
+                        ),
+                        Level(
+                            "offset-text-without-offset",
+                            "時差の無い日時の文字列",
+                            StoredTextTarget("offset-no-offset"),
+                            StoredTextTarget("offset-no-offset-date-only"),
+                            StoredTextTarget("offset-no-offset-first-day")
+                        ),
+                        Level(
+                            "span-text-within-day",
+                            "24 時までの時刻か、日の区切りのある経過時間の文字列",
+                            StoredTextTarget("span-time-of-day"),
+                            StoredTextTarget("span-day-and-time")
+                        ),
+                        Level(
+                            "span-text-beyond-day",
+                            "日の区切りの無い 24 時以上の時刻の文字列",
+                            StoredTextTarget("span-hours-24"),
+                            StoredTextTarget("span-hours-beyond-day"),
+                            StoredTextTarget("span-hours-beyond-day-negative")
                         ),
                     ]
                 ),
@@ -6860,7 +6890,11 @@ internal static class BranchAxisLedgerEntries
                             "decimal-beyond-15-digits",
                             "ascii-text",
                             "non-ascii-text",
-                            "non-ascii-text-over-4000"
+                            "non-ascii-text-over-4000",
+                            "offset-text-with-offset",
+                            "offset-text-without-offset",
+                            "span-text-within-day",
+                            "span-text-beyond-day"
                         )
                     ),
                     AxisAnswer.Irrelevant(
@@ -6901,7 +6935,11 @@ internal static class BranchAxisLedgerEntries
                             "ulong-beyond-long",
                             "ascii-text",
                             "non-ascii-text",
-                            "non-ascii-text-over-4000"
+                            "non-ascii-text-over-4000",
+                            "offset-text-with-offset",
+                            "offset-text-without-offset",
+                            "span-text-within-day",
+                            "span-text-beyond-day"
                         )
                     ),
                     AxisAnswer.Irrelevant(
@@ -6945,13 +6983,17 @@ internal static class BranchAxisLedgerEntries
                         "column-value",
                         In("ascii-text", "non-ascii-text", "non-ascii-text-over-4000"),
                         RawSqlOut(
-                            "型を替えるのは varchar・char・text の列の文字列だけで、数の列と NULL は列の型のまま送る（NULL の対照は行 varchar-null）",
+                            "型を替えるのは varchar・char・text の列の文字列だけで、数と日時の列と NULL は列の型のまま送る（NULL の対照は行 varchar-null）",
                             "ulong-within-long",
                             "ulong-beyond-long",
                             "decimal-within-15-digits",
                             "decimal-beyond-15-digits",
                             "computed-number",
-                            "null"
+                            "null",
+                            "offset-text-with-offset",
+                            "offset-text-without-offset",
+                            "span-text-within-day",
+                            "span-text-beyond-day"
                         )
                     ),
                     AxisAnswer.Irrelevant(
@@ -6964,6 +7006,20 @@ internal static class BranchAxisLedgerEntries
                     ),
                     AxisAnswer.Range("backend"),
                 ]
+            ),
+            StoredTextAnswerOnly(
+                "sqlite-offset-text-without-offset",
+                "SQLite の列に時差なしで保存された日時（CURRENT_TIMESTAMP と datetime() が書く形）を、QuickER 版と、EF Core 版の射影と単一値が、流した機械の時差で読み、同じ行の値が機械と口ごとに違った。EF Core のプロバイダと同じ UTC で読むように直した（読んだ値を条件にしても、時差の無い文字列には当たらない）",
+                "戻すのは日時の文字列だけで、ほかの型の列は腕に入らない",
+                "offset-text-with-offset",
+                "offset-text-without-offset"
+            ),
+            StoredTextAnswerOnly(
+                "sqlite-span-text-beyond-day",
+                "SQLite の列に保存された 30:10:00 のような 24 時以上の時刻を、.NET の TimeSpan.Parse が 30 日と 10 時間 として黙って読んでいた。日の区切りの無い 24 時以上の時刻を断るように直した（EF Core 版のエンティティの列はプロバイダが読むので、30 日と 10 時間のまま。docs に書く）",
+                "断るのは経過時間の文字列だけで、ほかの型の列は腕に入らない",
+                "span-text-within-day",
+                "span-text-beyond-day"
             ),
             RawSqlAnswerOnly(
                 "m7-sm9-duplicate-column",
@@ -7037,6 +7093,65 @@ internal static class BranchAxisLedgerEntries
             ]
         );
 
+    /// <summary>SQLite の列に文字列で保存された値の読み取りだけを直した項目</summary>
+    /// <param name="id">項目の Id</param>
+    /// <param name="finding">指摘の文</param>
+    /// <param name="outsideReason">ほかの列の値を入れない理由</param>
+    /// <param name="levels">入れる列の値の水準</param>
+    private static BranchAxisItem StoredTextAnswerOnly(
+        string id,
+        string finding,
+        string outsideReason,
+        params string[] levels
+    ) =>
+        RawSqlAnswerOnly(
+            id,
+            finding,
+            ["AdoSqlite", "EfCoreSqlite"],
+            "日時と経過時間を文字列で保存するのは SQLite だけで、ほかのドライバは型のある値を返す",
+            [
+                AxisAnswer.Cross(
+                    "entry",
+                    In("entity", "projection", "scalar"),
+                    RawSqlOut(
+                        "Repository の口はエンティティの取得と同じ行の読み取りで、実行と保存のフックは行を読まない",
+                        "execute",
+                        "repository",
+                        "save-hook"
+                    )
+                ),
+                AxisAnswer.Cross(
+                    "column-value",
+                    In(levels),
+                    RawSqlOut(outsideReason, [.. ColumnValueLevels.Except(levels)])
+                ),
+                AxisAnswer.Irrelevant(
+                    "result-column",
+                    "読み直すのは列を選んだ後の値で、列の名前を読まない",
+                    RawSqlWholeScope
+                ),
+                .. NoRawSqlArguments("読み取りの変換だけを直し、引数の結び方を通らない"),
+            ]
+        );
+
+    /// <summary>列の値の軸の水準の全部</summary>
+    private static string[] ColumnValueLevels =>
+        [
+            "ulong-within-long",
+            "ulong-beyond-long",
+            "decimal-within-15-digits",
+            "decimal-beyond-15-digits",
+            "computed-number",
+            "null",
+            "ascii-text",
+            "non-ascii-text",
+            "non-ascii-text-over-4000",
+            "offset-text-with-offset",
+            "offset-text-without-offset",
+            "span-text-within-day",
+            "span-text-beyond-day",
+        ];
+
     /// <summary>引数だけを直した項目の、結果の列と列の値の軸の答え（項目が自分で答えた軸には当てない）</summary>
     private static AxisAnswer[] RawSqlArgumentDefaults =>
         [
@@ -7064,6 +7179,10 @@ internal static class BranchAxisLedgerEntries
     /// <summary>照らす先：SQLite の列の端の値の行</summary>
     private static LevelTarget EdgeRowTarget(string rowId) =>
         LevelTarget.Row(SqliteColumnEdge, rowId);
+
+    /// <summary>照らす先：SQLite の列に文字列で保存された日時と経過時間の行</summary>
+    private static LevelTarget StoredTextTarget(string rowId) =>
+        LevelTarget.Row(SqliteStoredText, rowId);
 
     /// <summary>照らす先：SQL Server の文字列の列の値を送るパラメータの型の行</summary>
     private static LevelTarget TextParameterTarget(string rowId) =>

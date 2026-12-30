@@ -62,6 +62,55 @@ internal static class GeneratedCodeCompiler
         );
 
     /// <summary>
+    /// <see cref="Diagnose"/> と同じ参照集合・同じ判定の診断を、宣言・選んだファイルの本体の順に 1 つずつ返す
+    /// （1 つの図を何百回も調べる総当たり用。列挙を途中で止めれば、残りのファイルの本体は調べない）
+    /// </summary>
+    /// <param name="files">コンパイルするファイル（全部を 1 つのアセンブリにする）</param>
+    /// <param name="assemblyName">アセンブリ名</param>
+    /// <param name="reads">本体を調べるファイルか（選ばないファイルは宣言だけを調べる）</param>
+    /// <param name="parsed">パースした構文木の置き場（同じパスと中身のファイルは、呼び出しをまたいで使い回す）</param>
+    public static IEnumerable<Diagnostic> DiagnoseLazily(
+        IEnumerable<(string FileName, string Content)> files,
+        string assemblyName,
+        Func<string, bool> reads,
+        IDictionary<(string FileName, string Content), SyntaxTree> parsed
+    )
+    {
+        var trees = files
+            .Select(file => (Tree: ParseOnce(file), IsRead: reads(file.Content)))
+            .ToList();
+
+        var compilation = CreateCompilationCore(
+            [.. trees.Select(file => file.Tree)],
+            assemblyName,
+            MetadataReferences
+        );
+
+        return compilation
+            .GetDeclarationDiagnostics()
+            .Concat(
+                trees
+                    .Where(file => file.IsRead)
+                    .SelectMany(file => compilation.GetSemanticModel(file.Tree).GetDiagnostics())
+            )
+            .Where(diagnostic =>
+                diagnostic.Severity >= DiagnosticSeverity.Warning
+                && diagnostic.Id is not ("CS1701" or "CS1702")
+            );
+
+        SyntaxTree ParseOnce((string FileName, string Content) file)
+        {
+            if (!parsed.TryGetValue(file, out var tree))
+            {
+                tree = Parse(file.Content, file.FileName, DocumentationMode.Diagnose);
+                parsed.Add(file, tree);
+            }
+
+            return tree;
+        }
+    }
+
+    /// <summary>
     /// ファイル群を 1 プロジェクト（1 アセンブリ）としてコンパイルし、成功時は他プロジェクトから参照できる
     /// メタデータ参照も返す（層別出力の「別アセンブリに分けても参照グラフだけでビルドが通る」検証用）
     /// </summary>

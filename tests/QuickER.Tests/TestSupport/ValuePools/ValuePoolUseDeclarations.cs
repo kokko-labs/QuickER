@@ -830,6 +830,18 @@ public static class ValuePoolUseDeclarations
             "table:ValueObjectScenarios",
             "値オブジェクトの C# の中の判定（呼び出し・同一性・等値・作成時の検証）を受け、DB の比較・束縛の分岐へ値の端を渡さない（精度の検証の値は値オブジェクトの検証の腕を見る代表）"
         ),
+        ValuePoolSubject.NotReceiving(
+            "table:ValueConversionGrid",
+            "型へ変える前の文字列の形（時差の有無・日の区切り・桁の詰め方）と日付のセルを受け、C# の中の変換の答えだけを見る。DB の比較・束縛の分岐へ値の端を渡さない（文字列の形の正本は StoredTextForms）"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:DecimalRanges",
+            "精度とスケールの関係（スケール 0・小さい・等しい・大きい）を受け、値はその列に入る範囲の両側に固定する。検証・説明書・見本の値だけを見て、DB の比較・束縛の分岐へ渡さない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:JsonRoundTrips",
+            "列の型と、JSON に書いたときの値の形を受け、写しと通信の JSON の往復だけを見る。DB の比較・束縛の分岐へ値の端を渡さない"
+        ),
         ValuePoolSubject.NotReceiving("table:ForeignKeyReferentialActions", NamesAndText),
         ValuePoolSubject.NotReceiving(
             "table:RelationshipSameForeignKey",
@@ -909,6 +921,10 @@ public static class ValuePoolUseDeclarations
         ValuePoolSubject.NotReceiving(
             "table:SqliteColumnEdge",
             "読む口と値オブジェクトの有無を受け、値は口ごとに読み方が割れる境目（decimal の 15 桁・ulong の long の上限）の両側に固定し、値の端の水準を選ばない"
+        ),
+        ValuePoolSubject.NotReceiving(
+            "table:SqliteStoredText",
+            "列に置く文字列の形（時差の有無・日の区切り）を受け、日時と経過時間は形を見分ける代表の値に固定し、値の端の水準を選ばない（文字列の形の正本は StoredTextForms）"
         ),
         ValuePoolSubject.NotReceiving(
             "table:SqliteBinaryStream",

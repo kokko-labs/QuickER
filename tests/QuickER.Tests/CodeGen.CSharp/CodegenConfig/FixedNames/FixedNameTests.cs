@@ -498,30 +498,110 @@ public sealed class FixedNameNamespaceTests
         FixedNameNamespaces.Run(FixedNameConfig.All.Single(config => config.Name == name));
 }
 
-/// <summary>型を隠す名前を、名前空間の分かれる出力の形で流す行（<see cref="FixedNameLayouts"/>。構成ごと）</summary>
-public sealed class FixedNameLayoutTests
+/// <summary>出力の分け方の行（分け方ごとのクラスが受け持つ）</summary>
+internal static class FixedNameLayoutRows
 {
-    /// <summary>構成の名前</summary>
-    public static TheoryData<string> Configs() =>
-        new(FixedNameConfig.All.Select(config => config.Name));
+    /// <summary>テストの表示名</summary>
+    public const string Title =
+        "[生成の構成/名前] 型を隠す名前と using の型と同じ名前は、名前空間の分かれる出力でも、警告 0 でコンパイルが通る";
 
-    [Theory(
-        DisplayName = "[生成の構成/名前] 型を隠す名前の列・表・ナビゲーションは、分割と層別の出力でも、警告 0 でコンパイルが通る"
-    )]
-    [MemberData(nameof(Configs))]
-    public void Layout_Compiles(string name) =>
-        FixedNameLayouts.Run(FixedNameConfig.All.Single(config => config.Name == name));
+    /// <summary>1 つの分け方の行</summary>
+    /// <param name="layout">分け方の名前</param>
+    public static TheoryData<string, string> Of(string layout)
+    {
+        var rows = new TheoryData<string, string>();
+
+        foreach (var config in FixedNameLayouts.Configs.Where(config => config.Layout == layout))
+        {
+            foreach (var sheet in Enum.GetNames<FixedNameSheet>())
+            {
+                rows.Add(config.Name, sheet);
+            }
+        }
+
+        return rows;
+    }
+
+    /// <summary>行を流す</summary>
+    /// <param name="config">構成の名前</param>
+    /// <param name="sheet">出どころの組の名前</param>
+    public static void Run(string config, string sheet) =>
+        FixedNameLayouts.Run(
+            FixedNameLayouts.Configs.Single(candidate => candidate.Name == config),
+            Enum.Parse<FixedNameSheet>(sheet)
+        );
+}
+
+/// <summary>既定の名前空間で分ける出力の行（<see cref="FixedNameLayouts"/>。構成 × 出どころの組）</summary>
+public sealed class FixedNameLayoutSplitTests
+{
+    /// <summary>構成 × 出どころの組</summary>
+    public static TheoryData<string, string> RowIds() => FixedNameLayoutRows.Of("split");
+
+    [Theory(DisplayName = FixedNameLayoutRows.Title)]
+    [MemberData(nameof(RowIds))]
+    public void Row_Compiles(string config, string sheet) => FixedNameLayoutRows.Run(config, sheet);
+}
+
+/// <summary>名前空間を個別に指定して分ける出力の行（<see cref="FixedNameLayouts"/>。構成 × 出どころの組）</summary>
+public sealed class FixedNameLayoutSplitNamedTests
+{
+    /// <summary>構成 × 出どころの組</summary>
+    public static TheoryData<string, string> RowIds() => FixedNameLayoutRows.Of("split-named");
+
+    [Theory(DisplayName = FixedNameLayoutRows.Title)]
+    [MemberData(nameof(RowIds))]
+    public void Row_Compiles(string config, string sheet) => FixedNameLayoutRows.Run(config, sheet);
+}
+
+/// <summary>層別の出力の行（<see cref="FixedNameLayouts"/>。構成 × 出どころの組）</summary>
+public sealed class FixedNameLayoutLayeredTests
+{
+    /// <summary>構成 × 出どころの組</summary>
+    public static TheoryData<string, string> RowIds() => FixedNameLayoutRows.Of("layered");
+
+    [Theory(DisplayName = FixedNameLayoutRows.Title)]
+    [MemberData(nameof(RowIds))]
+    public void Row_Compiles(string config, string sheet) => FixedNameLayoutRows.Run(config, sheet);
+}
+
+/// <summary>方言ごとの Repository をルートの外の名前空間に置く 1 ファイルの出力の行（<see cref="FixedNameLayouts"/>。構成 × 出どころの組）</summary>
+public sealed class FixedNameLayoutTwoDialectsTests
+{
+    /// <summary>構成 × 出どころの組</summary>
+    public static TheoryData<string, string> RowIds() => FixedNameLayoutRows.Of("two-dialects");
+
+    [Theory(DisplayName = FixedNameLayoutRows.Title)]
+    [MemberData(nameof(RowIds))]
+    public void Row_Compiles(string config, string sheet) => FixedNameLayoutRows.Run(config, sheet);
+}
+
+/// <summary>出力の分け方の軸のガード（クラスの和・流す名前）</summary>
+public sealed class FixedNameLayoutGuardTests
+{
+    [Fact(DisplayName = "[生成の構成/名前] 出力の分け方は、どれもちょうど 1 つのクラスが流す")]
+    public void Layouts_HaveOneClassEach() =>
+        typeof(FixedNameLayoutGuardTests)
+            .Assembly.GetTypes()
+            .Where(type =>
+                type.Namespace == typeof(FixedNameLayoutGuardTests).Namespace
+                && type.Name.StartsWith("FixedNameLayout", StringComparison.Ordinal)
+                && type.GetMethod("RowIds") is not null
+            )
+            .SelectMany(type =>
+                (TheoryData<string, string>)type.GetMethod("RowIds")!.Invoke(null, null)!
+            )
+            .Select(row => row.Data.Item1)
+            .Distinct()
+            .Should()
+            .BeEquivalentTo(FixedNameLayouts.Configs.Select(config => config.Name));
 
     [Fact(
         DisplayName = "[生成の構成/名前] 出力の形で流す組は、型を隠す名前の全部を、列か表のどちらかで含む"
     )]
     public void Cases_CoverEveryHideableName() =>
-        FixedNameConfig
-            .All.SelectMany(config =>
-                new[] { FixedNameSheet.Columns, FixedNameSheet.Tables }.SelectMany(sheet =>
-                    FixedNameLayouts.CasesOf(config, sheet)
-                )
-            )
+        new[] { FixedNameSheet.Columns, FixedNameSheet.Tables }
+            .SelectMany(sheet => FixedNameLayouts.CasesOf(FixedNameLayouts.Configs[0], sheet))
             .Select(entry => entry.Name.Identifier)
             .Where(FixedNameHidingTests.HideableNames.Contains)
             .Should()

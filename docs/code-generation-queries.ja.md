@@ -360,6 +360,8 @@ C# は `DateTime` を、実行する機械の時間帯で `DateTimeOffset` に�
 射影の結果型名は生成 namespace のクラスになるため、そこにある別の型と衝突してはいけません。
 QuickER は、生成されるクラス・インターフェイス（`OrderEntity`、`IOrderRepository`、`AmountValue` のような値オブジェクト）、ランタイムの型、生成コードが単純名で使うライブラリの型（`Task`・`Expression` など）と同じ名前を断ります。
 生成コードの中で C# が別の意味に読む `_` と `notnull` も断ります。
+生成コードの名前空間に使う `EntityFrameworkCore`・`InMemory`・`Repositories`・`SqlServer`・`Sqlite`・`Sync` も、出力の設定に依らず断ります。
+自分で決めた名前空間と同じ名前は、選んだ出力の形でコンパイルできないときだけ、生成がエラーで知らせます（[生成が断る名前](code-generation.ja.md#生成が断る名前)を参照）。
 エラーはクエリと型の名前を示します。
 GUI のクエリ定義ダイアログと `set_query` も保存前に同じ検査をします。
 
@@ -733,6 +735,10 @@ PostgreSQL の EF Core 版 Repository は、クエリ（名前付きクエリ・
 > 等値と `IN` はどの値でも C# と同じ答えですが、順序比較（`<` など）と並び替えは文字列の順になり、0〜24 時間未満の値どうしでだけ C# と同じ答えになります。
 > EF Core 版 Repository は、`TimeSpan` の列の順序比較と並び替えを断ります（EF Core の SQLite プロバイダの制限）。
 
+> **既知の割り切り**：ほかのプログラムが SQLite の `TimeSpan` の列に `30:10:00` のような日の無い 24 時間以上の時刻を保存していると、その行の読み取りは例外になります。
+> 日を付けて `1.06:10:00` と保存してください。
+> EF Core 版 Repository がエンティティを読むときだけは、プロバイダが 30 日と 10 時間と読みます。
+
 `DateTimeOffset` の列の比較は C# と同じく瞬間で比べます。
 時差が違っても同じ瞬間を表す 2 つの値は等しく（`2024-01-01 12:00 +09:00` と `2024-01-01 03:00 +00:00` は等しい）、`<` は局所の時刻でなく瞬間の順で比べます。
 
@@ -740,6 +746,9 @@ PostgreSQL の EF Core 版 Repository は、クエリ（名前付きクエリ・
 > 等値・`IN`・順序比較・並び替えは、時差の同じ値どうしでだけ C# と同じ答えになります。
 > 時差の違う値は文字列で比べるので、時差の違う同じ瞬間は等しくなりません。
 > EF Core 版 Repository は、`DateTimeOffset` の列の順序比較と並び替えを断ります（EF Core の SQLite プロバイダの制限）。
+
+> **既知の割り切り**：SQLite の `DateTimeOffset` の列に時差の無い値（SQL の `CURRENT_TIMESTAMP` や `datetime()` が書く形）があると、UTC（時差 0）と読みます。
+> 条件は時差つきの文字列で比べるので、読んだ値を条件にしても、その行には当たりません。
 
 > **既知の割り切り**：EF Core 版 Repository では、PostgreSQL の `timestamp with time zone`（`timestamptz`）の列は UTC（時差 0）の値だけを扱えます。
 > Npgsql は時差 0 でない `DateTimeOffset` の書き込みと、比べる値としての送信を `ArgumentException` で断るので、値は先に `ToUniversalTime()` で変換してください。

@@ -198,6 +198,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
             }
         }
 
+        public static string CodeGen_Error_GeneratedTypeNameIsNamespace {
+            get {
+                return ResourceManager.GetString("CodeGen_Error_GeneratedTypeNameIsNamespace", resourceCulture);
+            }
+        }
+
         public static string CodeGen_Error_GeneratedMemberNameCollision {
             get {
                 return ResourceManager.GetString("CodeGen_Error_GeneratedMemberNameCollision", resourceCulture);
@@ -225,6 +231,12 @@ namespace QuickER.CodeGen.CSharp.Resources {
         public static string CodeGen_Origin_Column {
             get {
                 return ResourceManager.GetString("CodeGen_Origin_Column", resourceCulture);
+            }
+        }
+
+        public static string CodeGen_Origin_QueryResultType {
+            get {
+                return ResourceManager.GetString("CodeGen_Origin_QueryResultType", resourceCulture);
             }
         }
 

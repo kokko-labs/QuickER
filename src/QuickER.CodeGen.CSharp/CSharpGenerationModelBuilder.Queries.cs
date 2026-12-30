@@ -36,8 +36,11 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>パラメータが型を借りる列の引き当て（図のどの表の列でもよい）。Build 呼び出し時に図から作る</summary>
     private QueryParameterSources _queryParameterSources = QueryParameterSources.Of([]);
 
-    /// <summary>ビルド全体で射影 DTO 名の重複を検出するための集合（namespace 単位で一意が必要）</summary>
-    private readonly HashSet<string> _queryDtoNames = new(StringComparer.Ordinal);
+    /// <summary>ビルド全体で射影 DTO 名の重複を検出するための表（DTO 名 → 宣言するクエリの名前。namespace 単位で一意が必要）</summary>
+    private readonly Dictionary<string, string> _queryDtoNames = new(StringComparer.Ordinal);
+
+    /// <summary>図から決まる型の名前の、書くファイルごとの綴り</summary>
+    private ImportedTypeNames _importedTypeNames = new(new CodeGenerationOptions());
 
     /// <summary>
     /// 結果が null になりうる参照型の名前付きクエリの operationId（<c>{ルート}_{操作}</c>。単一戻り形のエンティティと参照型のスカラー）。
@@ -92,7 +95,7 @@ internal sealed partial class CSharpGenerationModelBuilder
     );
 
     /// <summary>1 クエリ分のメソッド形状（リモート転送メソッド・サーバーハンドラの生成素材）</summary>
-    /// <remarks><c>ResponseTypeName</c> はサーバーのエンドポイントが説明書に宣言する 200 の本文の型（<c>typeof</c> に書ける綴り＝参照型の <c>?</c> を外す）。<c>HasIncludes</c> は Include のあるクエリか（応答を <c>RemoteJson.WithParentReferences</c> で書いて読む）。</remarks>
+    /// <remarks><c>ReturnTypeName</c> はクライアントに書く綴り。<c>ResponseTypeName</c> はサーバーのエンドポイントが説明書に宣言する 200 の本文の型（<c>typeof</c> に書ける綴り＝参照型の <c>?</c> を外す）。<c>HasIncludes</c> は Include のあるクエリか（応答を <c>RemoteJson.WithParentReferences</c> で書いて読む）。</remarks>
     private sealed record QueryMethodShape(
         string MethodName,
         string ParameterList,
@@ -365,11 +368,18 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 1 クエリ分の検証済み生成計画（検証フェーズの成果物）。
     /// テキスト組み立て（エミットフェーズ）に必要な素材だけを運ぶ
     /// </summary>
+    /// <remarks>
+    /// 射影の結果型は、契約・実装・クライアント・サーバーのファイルで名前空間が分かれると書き方が変わる（<see cref="ImportedTypeNames"/>）。
+    /// <c>ReturnTypeName</c> は契約、<c>ImplementationReturnTypeName</c> と <c>ResultTypeName</c> は実装、<c>ClientReturnTypeName</c> は
+    /// クライアントに書く綴り。
+    /// </remarks>
     private sealed record QueryMethodPlan(
         string MethodName,
         string EntityClassName,
         string ResultTypeName,
         string ReturnTypeName,
+        string ImplementationReturnTypeName,
+        string ClientReturnTypeName,
         string ParameterList,
         string Summary,
         IReadOnlyList<string> BoundArgumentNames,
@@ -796,6 +806,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         string? dtoClass = null;
         string? projectionSelector = null;
         var resultTypeName = query.ResultTypeName ?? string.Empty;
+        var implementationResultTypeName = resultTypeName;
 
         if (query.Returns == QueryReturnShape.Projection)
         {
@@ -803,7 +814,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 QueryDefinitionRules.CheckProjectionHeader(
                     query,
                     _reservedTypeNames,
-                    _queryDtoNames.Add
+                    name => _queryDtoNames.TryAdd(name, methodName)
                 ) is
                 { } headerViolation
             )
@@ -811,6 +822,14 @@ internal sealed partial class CSharpGenerationModelBuilder
                 AddRuleError(diagnostics, headerViolation);
                 return null;
             }
+
+            implementationResultTypeName = _importedTypeNames.Of(
+                resultTypeName,
+                GenerationBucket.Repository,
+                GenerationBucket.Repository,
+                GenerationBucket.EfCore,
+                GenerationBucket.InMemory
+            );
 
             dtoClass = BuildProjectionDto(
                 entity,
@@ -830,7 +849,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 projectionSelector = BuildProjectionSelector(
                     entity,
                     query,
-                    resultTypeName,
+                    implementationResultTypeName,
                     columnBindings,
                     lambdaVar,
                     diagnostics
@@ -865,19 +884,29 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         // ---- 戻り値型（スカラーのみ型トークン解決を伴うため表に載せず個別に解決する） ----
         var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
-        var returnTypeName = query.Returns switch
-        {
-            QueryReturnShape.Scalar => BuildScalarReturnType(query, diagnostics),
-            var shape => string.Format(
-                GetReturnShapeInfo(shape).ReturnTypeFormat,
-                shape == QueryReturnShape.Projection ? resultTypeName : entityClassName
-            ),
-        };
+        var returnTypeName =
+            query.Returns == QueryReturnShape.Scalar
+                ? BuildScalarReturnType(query, diagnostics)
+                : ReturnTypeWith(resultTypeName);
 
         if (returnTypeName is null)
         {
             return null;
         }
+
+        // 結果型を持つ射影だけが、書くファイルごとに戻り値の型の綴りを変える
+        string ReturnTypeWith(string resultType) =>
+            string.Format(
+                GetReturnShapeInfo(query.Returns).ReturnTypeFormat,
+                query.Returns == QueryReturnShape.Projection ? resultType : entityClassName
+            );
+
+        string ReturnTypeIn(GenerationBucket bucket) =>
+            query.Returns == QueryReturnShape.Projection
+                ? ReturnTypeWith(
+                    _importedTypeNames.Of(resultTypeName, GenerationBucket.Repository, bucket)
+                )
+                : returnTypeName;
 
         var parameterList = string.Join(", ", parameterDecls);
         var summary = string.IsNullOrWhiteSpace(query.Description)
@@ -893,8 +922,12 @@ internal sealed partial class CSharpGenerationModelBuilder
         return new QueryMethodPlan(
             methodName,
             entityClassName,
-            resultTypeName,
+            implementationResultTypeName,
             returnTypeName,
+            query.Returns == QueryReturnShape.Projection
+                ? ReturnTypeWith(implementationResultTypeName)
+                : returnTypeName,
+            ReturnTypeIn(GenerationBucket.Http),
             parameterList,
             summary,
             boundArgumentNames,
@@ -903,7 +936,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             orderCalls,
             dtoClass,
             projectionSelector,
-            ResponseTypeOf(query, returnTypeName),
+            ResponseTypeOf(query, ReturnTypeIn(GenerationBucket.RemoteServer)),
             includeCalls,
             hasIncludes,
             includedParents,
@@ -1150,7 +1183,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             new QueryMethodShape(
                 plan.MethodName,
                 plan.ParameterList,
-                plan.ReturnTypeName,
+                plan.ClientReturnTypeName,
                 plan.Summary,
                 plan.PayloadParameters,
                 plan.ResponseTypeName,
@@ -1339,7 +1372,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append(parameterList)
             .Append(')');
 
-    /// <summary>生成計画のシグネチャでメソッドヘッダを追記する（<see cref="AppendMethodHeader(StringBuilder, string, string, string, string)"/> の糖衣）</summary>
+    /// <summary>生成計画のシグネチャで実装のメソッドヘッダを追記する（<see cref="AppendMethodHeader(StringBuilder, string, string, string, string)"/> の糖衣）</summary>
     private static StringBuilder AppendMethodHeader(
         StringBuilder builder,
         string modifiers,
@@ -1348,7 +1381,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         AppendMethodHeader(
             builder,
             modifiers,
-            plan.ReturnTypeName,
+            plan.ImplementationReturnTypeName,
             plan.MethodName,
             plan.ParameterList
         );
@@ -1366,7 +1399,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             );
         }
 
-        return AppendMethodHeader(builder, string.Empty, plan).Append(';').ToString();
+        return AppendMethodHeader(
+                builder,
+                string.Empty,
+                plan.ReturnTypeName,
+                plan.MethodName,
+                plan.ParameterList
+            )
+            .Append(';')
+            .ToString();
     }
 
     /// <summary>ミニ DSL の共有実装メンバー（Query() パイプライン経由・全実装先共通）を構築する</summary>

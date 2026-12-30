@@ -719,9 +719,9 @@ SQLite の接続を開くたびに busy timeout を待ち時間（Default Timeou
 SQLite の格納値から列の型への変換（TEXT から TimeSpan 等・REAL から decimal・long から ulong）
 
 - QuickER 版 SQL Server：非該当＝SQL Server は対応する SQL 型を持ち、この変換経路を通らない
-- QuickER 版 SQLite：担当＝`ValueConversionAdoSqliteColumnEdgePlainRuntimeTests`・`ValueConversionAdoSqliteColumnEdgeRuntimeTests`・`ValueConversionAdoSqliteRuntimeTests`
+- QuickER 版 SQLite：担当＝`ValueConversionAdoSqliteColumnEdgePlainRuntimeTests`・`ValueConversionAdoSqliteColumnEdgeRuntimeTests`・`ValueConversionAdoSqliteRuntimeTests`・`ValueConversionAdoSqliteStoredTextPlainRuntimeTests`・`ValueConversionAdoSqliteStoredTextRuntimeTests`
 - EF Core SQL Server：非該当＝SQL Server は対応する SQL 型を持ち、この変換経路を通らない
-- EF Core SQLite：担当＝`ValueConversionEfCoreSqliteColumnEdgeRuntimeTests`
+- EF Core SQLite：担当＝`ValueConversionEfCoreSqliteColumnEdgeRuntimeTests`・`ValueConversionEfCoreSqliteStoredTextPlainRuntimeTests`・`ValueConversionEfCoreSqliteStoredTextRuntimeTests`
 - EF Core PostgreSQL：非該当＝値変換は EF Core の ValueConverter の責務
 - EF Core MySQL：非該当＝値変換は EF Core の ValueConverter の責務
 - EF Core Oracle：非該当＝値変換は EF Core の ValueConverter の責務

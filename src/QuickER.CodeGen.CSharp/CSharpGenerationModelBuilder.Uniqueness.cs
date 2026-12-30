@@ -361,9 +361,13 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// EditModel の重複検証ブロック（制約テーブルの override と、Repository へ問い合わせる
     /// <c>ValidateUniquenessAsync</c>・<c>CheckReferencesAsync</c>）を構築する
     /// </summary>
+    /// <param name="entity">対象エンティティ</param>
+    /// <param name="options">生成オプション</param>
+    /// <param name="typeNames">EditModel のクラスの式に書く型の名前</param>
     private EditModelUniquenessBlocks BuildEditModelUniquenessBlocks(
         Entity entity,
-        CodeGenerationOptions options
+        CodeGenerationOptions options,
+        ExpressionTypeNames typeNames
     )
     {
         // 配列列を含む制約は EditModel 側の検証から外す（下記 IsEditableConstraint の理由）
@@ -381,7 +385,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 ? BuildEditModelConstraintsTable(entity, constraints, options)
                 : string.Empty,
             hasRepositoryFace
-                ? BuildEditModelValidateUniquenessMethod(entity, faceName)
+                ? BuildEditModelValidateUniquenessMethod(entity, faceName, typeNames)
                     + "\n\n"
                     + BuildEditModelCheckReferencesMethod(entity, faceName)
                 : string.Empty,
@@ -511,9 +515,15 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>DB 照合糖衣 <c>ValidateUniquenessAsync</c>（EditModel の現在値から Entity を組んで Repository へ問い合わせる）を構築する</summary>
-    private string BuildEditModelValidateUniquenessMethod(Entity entity, string faceName)
+    private string BuildEditModelValidateUniquenessMethod(
+        Entity entity,
+        string faceName,
+        ExpressionTypeNames typeNames
+    )
     {
         var entityClassName = _nameConverter.ToEntityClassName(entity.TableName);
+        // nameof の先頭は、型より先に同じ名前の入力欄に当たる（new の後ろは型だけが来るので単純名でよい）
+        var entityTypeName = typeNames.OfEntity(entityClassName);
 
         // EditModel が持つ列（配列列・inet の列は持たない）。照合用の Entity へは全部写す＝カスタムチェック
         // （CollectCustomUniquenessChecks）は構成列以外の列も読むため、構成列と主キーだけだと既定値で判定させてしまう
@@ -527,7 +537,7 @@ internal sealed partial class CSharpGenerationModelBuilder
         var excludedNames = entity
             .Columns.Where(IsExcludedFromEditModelColumn)
             .Select(column =>
-                $"nameof({entityClassName}.{_nameConverter.ToPropertyName(column.Name)})"
+                $"nameof({entityTypeName}.{_nameConverter.ToPropertyName(column.Name)})"
             )
             .ToList();
         // 写さずに置くと Entity の初期値で照合される列＝値型（CLR 既定値）と、NOT NULL の文字列・バイナリ
@@ -580,7 +590,7 @@ internal sealed partial class CSharpGenerationModelBuilder
                 string.Empty,
                 $"        if ({propertyName} is null)",
                 "        {",
-                $"            uncheckedProperties.Add(nameof({entityClassName}.{propertyName}));",
+                $"            uncheckedProperties.Add(nameof({entityTypeName}.{propertyName}));",
                 "        }",
             ]);
         }

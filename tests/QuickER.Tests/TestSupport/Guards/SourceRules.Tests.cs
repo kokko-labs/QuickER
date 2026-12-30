@@ -382,6 +382,12 @@ internal static partial class SourceRules
                 SourceScope.Under("tests"),
                 GuardFinder.Nodes(DescribeDirectParse),
                 new(
+                    "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/FixedNames/FixedNameNamespaceTypes.cs",
+                    "ParseText",
+                    1,
+                    DirectParseGeneratedOutput
+                ),
+                new(
                     "tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/FixedNames/FixedNameTests.cs",
                     "ParseText",
                     1,
