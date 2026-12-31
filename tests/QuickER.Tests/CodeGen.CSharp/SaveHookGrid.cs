@@ -39,6 +39,22 @@ internal enum HookMove
 
     /// <summary>値だけを変える</summary>
     Edit,
+
+    /// <summary>印を外す（<see cref="SaveHookUnmarks"/> の組だけが使う）</summary>
+    Unmark,
+}
+
+/// <summary>変更の無い後ろの根の下に置く、親と食い違う外部キーを持つ変更なしの子</summary>
+/// <remarks>変更のある根の下にあれば、保存は書く前に断る。変更の無い根は検査しないので、保存は通る。</remarks>
+internal enum HookStray
+{
+    None,
+
+    /// <summary>子を置き、手はその親（根）に入れる</summary>
+    BelowTarget,
+
+    /// <summary>子を置き、手はその子に入れる</summary>
+    IsTarget,
 }
 
 /// <summary>手を入れる先の、フックが当たる行から見た場所</summary>
@@ -127,6 +143,15 @@ internal sealed record HookCase(
     /// <summary>足す行の形（<see cref="SaveHookAddedRows"/> の組だけが持つ）</summary>
     public HookAddedRow? Added { get; init; }
 
+    /// <summary>手を入れたフックが、当たっている行の操作を飛ばすか</summary>
+    public bool Skips { get; init; }
+
+    /// <summary>フックの当たる新しい子の外部キーを入れずにおき、保存に埋めさせるか</summary>
+    public bool LeavesForeignKey { get; init; }
+
+    /// <summary>後ろの根の下に置く、親と食い違う子</summary>
+    public HookStray Stray { get; init; }
+
     /// <summary>手を入れる先が根か</summary>
     public bool TargetIsRoot =>
         Place
@@ -188,8 +213,12 @@ internal sealed record HookCase(
     /// <summary>手が主キーを変えるか</summary>
     public bool IsRekey => Move is HookMove.RekeyToFree or HookMove.RekeyToOther;
 
+    /// <summary>Before が、保存済みの行の主キーを変えるか</summary>
+    public bool RekeysStoredBefore =>
+        IsRekey && Timing == HookTiming.Before && Target != RowState.Added;
+
     public override string ToString() =>
-        $"{Timing}（{(Timing == HookTiming.ByHand ? "-" : Operation)}）が {Place}（{Target}）に {Move}・隣 {Neighbour}・{Shape}{(Added is null ? "" : $"・{Added}")}";
+        $"{Timing}（{(Timing == HookTiming.ByHand ? "-" : Operation)}）が {Place}（{Target}）に {Move}・隣 {Neighbour}・{Shape}{(Added is null ? "" : $"・{Added}")}{(Skips ? "・飛ばす" : "")}{(LeavesForeignKey ? "・外部キーは保存が埋める" : "")}{(Stray == HookStray.None ? "" : $"・食い違う子 {Stray}")}";
 }
 
 /// <summary>Save フックが行を変える形の総当たり</summary>
@@ -228,7 +257,7 @@ internal static class SaveHookGrid
 
     /// <summary>作らない実装先を除いた、この網の実装先（除く理由は <see cref="SaveHookGridNotGenerated"/>）</summary>
     public static IReadOnlyList<HookBackend> Backends { get; } =
-    [.. Enum.GetValues<HookBackend>().Where(backend => backend != HookBackend.RemoteInMemory)];
+    [HookBackend.AdoSqlite, HookBackend.InMemory, HookBackend.EfCoreSqlite, HookBackend.Remote];
 
     /// <summary>組に型と表の形を割り当てる（配列で持てない組は List にする）</summary>
     public static HookCase WithShape(HookCase move, HookShape shape) =>
@@ -246,10 +275,17 @@ internal static class SaveHookGrid
                     hookCase.Place == HookPlace.Child || hookCase.Operation != SaveOperation.Delete
                 );
 
+    /// <summary>この網の手（印を外す手は、別の総当たり <see cref="SaveHookUnmarks"/> が受け持つ）</summary>
+    public static IReadOnlyList<HookMove> OwnMoves { get; } =
+    [.. Enum.GetValues<HookMove>().Where(move => move != HookMove.Unmark)];
+
     /// <summary>成り立つ手の全部（形は割り当てる前）</summary>
-    public static IEnumerable<HookCase> Moves() =>
+    public static IEnumerable<HookCase> Moves() => Moves(OwnMoves);
+
+    /// <summary><paramref name="moves"/> の、成り立つ組の全部（形は割り当てる前）</summary>
+    public static IEnumerable<HookCase> Moves(IReadOnlyList<HookMove> moves) =>
         from timing in Enum.GetValues<HookTiming>()
-        from move in Enum.GetValues<HookMove>()
+        from move in moves
         from operation in Enum.GetValues<SaveOperation>()
         from target in Enum.GetValues<RowState>()
         from place in Enum.GetValues<HookPlace>()
@@ -277,6 +313,15 @@ internal static class SaveHookGrid
             }
         }
         else if (hookCase.IsSelf && hookCase.Target != StateOf(hookCase.Operation))
+        {
+            return false;
+        }
+
+        // 外す印の無い行には入れない（フックの外で外した形は、比べる相手として流す）
+        if (
+            hookCase.Move == HookMove.Unmark
+            && (hookCase.Target == RowState.Unchanged || hookCase.Timing == HookTiming.ByHand)
+        )
         {
             return false;
         }

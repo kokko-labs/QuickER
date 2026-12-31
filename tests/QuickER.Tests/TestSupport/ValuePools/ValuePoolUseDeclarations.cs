@@ -804,6 +804,10 @@ public static class ValuePoolUseDeclarations
             "短い ASCII の文字列と小さい整数だけを行の目印に使い、値は等しいか違うかだけを見る（DB の比較・束縛の分岐へ渡さない）"
         ),
         ValuePoolSubject.NotReceiving(
+            "GeneratedRuntime/SaveHookUnmarks",
+            "短い ASCII の文字列と小さい整数だけを行の目印に使い、行の印だけを変える（DB の比較・束縛の分岐へ値の端を渡さない）"
+        ),
+        ValuePoolSubject.NotReceiving(
             "GeneratedRuntime/EditModelRowIdentity",
             "小さい整数のキーが等しいか違うかだけを見る"
         ),

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Reflection;
 using AwesomeAssertions;
 using QuickER.Runtime;
 using Xunit;
@@ -8,13 +9,13 @@ using Xunit;
 namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>
-/// ランタイムパッケージの <see cref="GraphSaveOrder"/> が、削除を含む保存を「削除しない書き込み → 削除 → 後回しの行」の
-/// 3 段に分け、削除する行の値を取る行だけを後回しにすることを検証するテストクラス
+/// ランタイムパッケージの <see cref="GraphSavePlan"/> が、値を作る行・手放す行・消す行の前後だけを決め、ほかは素の並び
+/// （新しい行と更新をグラフの順に、続けて削除を子から）のまま残すことを検証するテストクラス
 /// </summary>
 /// <remarks>
-/// 実装先ごとの書く順は実行時のテスト（実装先の一致の graph-* のシナリオ）が見る。ここでは規則そのもの
-/// （段の始点の並び・どの値を削除する行の値として集めるか・どう突き合わせるか・どの行を飛ばすか）を、手書きのエンティティで
-/// 直接確かめる。
+/// 実装先ごとの書く順は実行時のテスト（実装先の一致の graph-* のシナリオ）が、通る順を見つけるかは書く順の網
+/// （<see cref="GraphSaveOrderGridTests"/>）が見る。ここでは規則そのもの（どの値を消す行の値として数えるか・どう突き合わせるか・
+/// 並びをどれだけ動かすか）を、手書きのエンティティで直接確かめる。
 /// </remarks>
 public class GraphSaveOrderTests
 {
@@ -60,6 +61,9 @@ public class GraphSaveOrderTests
 
         [Column("code")]
         public string Code { get; set; } = string.Empty;
+
+        [NavigationReference("parents", "parent_id", "children", "parent_id", false, false, true)]
+        public ParentEntity? Parent { get; set; }
     }
 
     [Table("code_children")]
@@ -75,6 +79,17 @@ public class GraphSaveOrderTests
 
         [Column("code")]
         public string Code { get; set; } = string.Empty;
+
+        [NavigationReference(
+            "parents",
+            "parent_id",
+            "code_children",
+            "parent_id",
+            false,
+            false,
+            true
+        )]
+        public ParentEntity? Parent { get; set; }
     }
 
     [Table("parts")]
@@ -90,18 +105,15 @@ public class GraphSaveOrderTests
 
         [Column("label")]
         public string Label { get; set; } = string.Empty;
+
+        [NavigationReference("parents", "parent_id", "parts", "parent_id", false, false, true)]
+        public ParentEntity? Parent { get; set; }
     }
 
     [Table("nodes")]
     [UniqueConstraint("Name", Name = "UQ_nodes_name")]
     private sealed class NodeEntity : EntityBaseCore
     {
-        /// <summary>子の一覧を読んだ回数（計算量の行が数える。テストは並列に流れるのでスレッドごとに持つ）</summary>
-        [ThreadStatic]
-        public static int ChildReads;
-
-        private List<NodeEntity> _below = [];
-
         [Key]
         [Column("node_id")]
         public int NodeId { get; set; }
@@ -116,15 +128,10 @@ public class GraphSaveOrderTests
         public int? LinkId { get; set; }
 
         [NavigationReference("nodes", "node_id", "nodes", "above_id", true, true, false)]
-        public List<NodeEntity> Below
-        {
-            get
-            {
-                ChildReads++;
-                return _below;
-            }
-            set => _below = value;
-        }
+        public List<NodeEntity> Below { get; set; } = [];
+
+        [NavigationReference("nodes", "node_id", "nodes", "above_id", false, false, true)]
+        public NodeEntity? Above { get; set; }
 
         [NavigationReference("nodes", "node_id", "nodes", "link_id", false, false, true)]
         public NodeEntity? Link { get; set; }
@@ -158,6 +165,9 @@ public class GraphSaveOrderTests
 
         [NavigationReference("details", "detail_id", "extras", "extra_id", false, true, false)]
         public ExtraEntity? Extra { get; set; }
+
+        [NavigationReference("owners", "owner_id", "details", "detail_id", false, false, true)]
+        public OwnerEntity? Owner { get; set; }
     }
 
     [Table("extras")]
@@ -166,6 +176,9 @@ public class GraphSaveOrderTests
         [Key]
         [Column("extra_id")]
         public int ExtraId { get; set; }
+
+        [NavigationReference("details", "detail_id", "extras", "extra_id", false, false, true)]
+        public DetailEntity? Detail { get; set; }
     }
 
     [Table("notes")]
@@ -191,6 +204,9 @@ public class GraphSaveOrderTests
 
         [NavigationReference("extras", "extra_id", "notes", "extra_id", false, false, true)]
         public ExtraEntity? Extra { get; set; }
+
+        [NavigationReference("owners", "owner_id", "notes", "owner_id", false, false, true)]
+        public OwnerEntity? Owner { get; set; }
     }
 
     /// <summary>主キーが、同じ表の行を指す外部キーを兼ねる表（親参照だけで輪を作れる）</summary>
@@ -267,6 +283,9 @@ public class GraphSaveOrderTests
         [NavigationReference("folders", "folder_id", "folders", "upper_id", true, true, false)]
         public List<FolderEntity> Below { get; set; } = [];
 
+        [NavigationReference("folders", "folder_id", "folders", "upper_id", false, false, true)]
+        public FolderEntity? Upper { get; set; }
+
         [NavigationReference("folders", "code", "folders", "peer_code", false, false, true)]
         public FolderEntity? Peer { get; set; }
 
@@ -281,6 +300,53 @@ public class GraphSaveOrderTests
             IsLogical = true
         )]
         public FolderEntity? LogicalPeer { get; set; }
+    }
+
+    /// <summary>消す行の一意な値・消す行への外部キー・新しい行への外部キーが、別々の表にまたがる 3 つの表</summary>
+    [Table("areas")]
+    [UniqueConstraint("Name", Name = "UQ_areas_name")]
+    private sealed class AreaEntity : EntityBaseCore
+    {
+        [Key]
+        [Column("area_id")]
+        public int AreaId { get; set; }
+
+        [Column("name")]
+        public string Name { get; set; } = "";
+    }
+
+    [Table("desks")]
+    private sealed class DeskEntity : EntityBaseCore
+    {
+        [Key]
+        [Column("desk_id")]
+        public int DeskId { get; set; }
+
+        [Column("area_id")]
+        public int? AreaId { get; set; }
+
+        [NavigationReference("areas", "area_id", "desks", "area_id", false, false, true)]
+        public AreaEntity? Area { get; set; }
+    }
+
+    [Table("seats")]
+    private sealed class SeatEntity : EntityBaseCore
+    {
+        [Key]
+        [Column("seat_id")]
+        public int SeatId { get; set; }
+
+        [Column("area_id")]
+        public int? AreaId { get; set; }
+
+        [Column("desk_id")]
+        public int? DeskId { get; set; }
+
+        [NavigationReference("areas", "area_id", "seats", "area_id", false, false, true)]
+        public AreaEntity? Area { get; set; }
+
+        [NavigationReference("desks", "desk_id", "seats", "desk_id", false, false, true)]
+        public DeskEntity? Desk { get; set; }
     }
 
     private static NodeEntity Node(int id, string name, RowState state) =>
@@ -326,203 +392,400 @@ public class GraphSaveOrderTests
             RowState = state,
         };
 
-    [Fact(
-        DisplayName = "GraphSaveOrder: 行を削除しない保存は計画を作らない（グラフの順のまま保存する）"
-    )]
-    public void For_WithoutDeletion_ReturnsNull()
-    {
-        var roots = new[] { Parent(1, "A", RowState.Added), Parent(2, "B", RowState.Updated) };
-
-        GraphSaveOrder
-            .For(roots, cascadeSave: true, cascadeDelete: true, storedRows: [])
-            .Should()
-            .BeNull();
-    }
-
-    [Fact(
-        DisplayName = "GraphSaveOrder: 削除を含む保存は、削除しない書き込み・削除・後回しの行の順に段の始点を並べる"
-    )]
-    public void For_OrdersStartingPointsInThreeStages()
-    {
-        var deleted = Parent(1, "A", RowState.Removed);
-        var updated = Parent(2, "B", RowState.Updated);
-        var added = Parent(3, "C", RowState.Added);
-        var takesValue = Parent(4, "A", RowState.Added);
-
-        var order = GraphSaveOrder.For(
-            [deleted, takesValue, updated, added],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order.StartingPoints.Should().Equal(updated, added, deleted, takesValue);
-        order.Deletions.Should().Equal(deleted);
-        order.HeldBack.Should().Equal(takesValue);
-    }
-
-    [Fact(
-        DisplayName = "GraphSaveOrder: 削除する行の主キー・一意な値を取る新しい行と、一意な値（主キーを除く）を取る更新する行を後回しにし、拾った順に並べる"
-    )]
-    public void For_HoldsBackOnlyRowsThatTakeDeletedValues()
-    {
-        var deleted = Parent(1, "Dan", RowState.Removed);
-        var takesName = Parent(2, "Dan", RowState.Added);
-        var takesKey = Parent(1, "Other", RowState.Added);
-        var unrelated = Parent(3, "Eve", RowState.Added);
-        var updatedTakesName = Parent(4, "Dan", RowState.Updated);
-        var order = GraphSaveOrder.For(
-            [deleted, takesName, unrelated, updatedTakesName, takesKey],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order
-            .HeldBack.Should()
-            .Equal(
-                [takesName, updatedTakesName, takesKey],
-                "値が重ならない行と、主キーが重なるだけの更新する行は並びどおり"
-            );
-        order.Defers(unrelated).Should().BeFalse();
-        order
-            .TakesDeletedValue(Parent(1, "Zed", RowState.Updated), ["ParentId", "Name"])
-            .Should()
-            .BeFalse(
-                "更新する行の主キーは数えない（同じキーの更新する行を同じグラフに置くと、同じ行を 2 回書く形として整合の検査が断る）"
-            );
-    }
-
-    [Fact(
-        DisplayName = "GraphSaveOrder: 文字列は大文字小文字を区別せずに突き合わせ、null を含む値は何にも重ならない"
-    )]
-    public void For_MatchesTextIgnoringCase_AndNullMatchesNothing()
-    {
-        var upperCase = Parent(3, "DAN", RowState.Added);
-        var withoutName = Parent(4, null, RowState.Added);
-
-        var order = GraphSaveOrder.For(
-            [
-                Parent(1, "dan", RowState.Removed),
-                Parent(2, null, RowState.Removed),
-                upperCase,
-                withoutName,
-            ],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order.HeldBack.Should().Equal(upperCase);
-        order.Defers(withoutName).Should().BeFalse();
-    }
-
-    [Fact(
-        DisplayName = "GraphSaveOrder: 削除が連鎖するときは、削除する行の下の既存の行の値も集める（新しい行の値は集めない）"
-    )]
-    public void For_CollectsTheSubtreeOfADeletedRow_WhenDeletionCascades()
-    {
-        GraphSaveOrder Plan(
-            bool cascadeDelete,
-            out ChildEntity takesExisting,
-            out ChildEntity takesNew
-        )
+    /// <summary>
+    /// 書く順の行：行 Id・子も保存するか・消す行の子も消すか・書く順（文を流す行の名前。d で始まる行は消す行）
+    /// </summary>
+    public static TheoryData<string, bool, bool, string> WriteOrderRows =>
+        new()
         {
-            var deleted = Parent(1, "A", RowState.Removed);
-            deleted.Children.Add(Child(10, 1, "x", RowState.Unchanged));
-            deleted.Children.Add(Child(11, 1, "y", RowState.Added));
-            // 削除する親と同じキーの、変更の無い別のインスタンス（子の外部キーとナビゲーションをそろえる）
-            var other = Parent(1, "A", RowState.Unchanged);
-            takesExisting = Child(20, 1, "x", RowState.Added);
-            takesNew = Child(21, 1, "y", RowState.Added);
-            other.Children.Add(takesExisting);
-            other.Children.Add(takesNew);
+            { "write-order-without-deletion", true, true, "new,updated" },
+            { "write-order-deletions-after-the-other-rows", true, true, "updated,new,d,takes" },
+            { "write-order-only-takers-wait", true, true, "other,d,name,updated,key" },
+            {
+                "write-order-text-ignores-case-and-null-matches-nothing",
+                true,
+                true,
+                "null,d,upper,d-null"
+            },
+            { "write-order-text-ignores-trailing-spaces", true, true, "d,padded" },
+            { "write-order-counts-the-rows-below-a-deleted-row", true, true, "y,d-x,x,d" },
+            { "write-order-keeps-the-rows-below-without-cascade-delete", true, false, "x,y,d" },
+            { "write-order-reaches-a-removed-child", true, true, "d" },
+            { "write-order-stops-at-the-root-without-cascade-save", false, true, "" },
+            { "write-order-does-not-match-across-types", true, true, "child,d" },
+            { "write-order-deletion-below-a-waiting-row", true, true, "d,taker,d-a,a" },
+            { "write-order-child-waits-for-a-parent-without-a-key", true, true, "d,taker,child" },
+            { "write-order-kept-value-waits-for-nobody", true, true, "kept,released" },
+            {
+                "write-order-later-parent-without-a-key-before-the-row-below",
+                true,
+                true,
+                "parent,filled"
+            },
+            { "write-order-unset-foreign-key-names-no-row", true, true, "child,parent" },
+        };
 
-            return GraphSaveOrder.For(
-                [deleted, other],
-                cascadeSave: true,
-                cascadeDelete,
-                storedRows: []
-            )!;
+    /// <summary>消す行が手放す値を取る行だけが、その行を消した後へ回る（ほかの行は素の並びのまま）</summary>
+    [Theory(DisplayName = "GraphSavePlan: 書く順の行（消す行の値を取る行だけが待つ）")]
+    [MemberData(nameof(WriteOrderRows))]
+    public void Deletions_LetTheTakingRowWait(
+        string id,
+        bool cascadeSave,
+        bool cascadeDelete,
+        string expected
+    )
+    {
+        var names = new Dictionary<EntityBaseCore, string>(ReferenceEqualityComparer.Instance);
+
+        T Row<T>(string name, T row)
+            where T : EntityBaseCore
+        {
+            names[row] = name;
+            return row;
         }
 
-        var cascading = Plan(cascadeDelete: true, out var existing, out var added);
-        cascading
-            .HeldBack.Should()
-            .Equal([existing], "既存の子の値は削除で空き、新しい子は保存先に行を持たない");
-        cascading.Defers(added).Should().BeFalse();
+        EntityBaseCore[] roots = id switch
+        {
+            "write-order-without-deletion" =>
+            [
+                Row("new", Parent(1, "A", RowState.Added)),
+                Row("updated", Parent(2, "B", RowState.Updated)),
+            ],
+            "write-order-deletions-after-the-other-rows" =>
+            [
+                Row("d", Parent(1, "A", RowState.Removed)),
+                Row("takes", Parent(4, "A", RowState.Added)),
+                Row("updated", Parent(2, "B", RowState.Updated)),
+                Row("new", Parent(3, "C", RowState.Added)),
+            ],
+            "write-order-only-takers-wait" =>
+            [
+                Row("d", Parent(1, "Dan", RowState.Removed)),
+                Row("name", Parent(2, "Dan", RowState.Added)),
+                Row("other", Parent(3, "Eve", RowState.Added)),
+                Row("updated", Parent(4, "Dan", RowState.Updated)),
+                Row("key", Parent(1, "Other", RowState.Added)),
+            ],
+            "write-order-text-ignores-case-and-null-matches-nothing" =>
+            [
+                Row("d", Parent(1, "dan", RowState.Removed)),
+                Row("d-null", Parent(2, null, RowState.Removed)),
+                Row("upper", Parent(3, "DAN", RowState.Added)),
+                Row("null", Parent(4, null, RowState.Added)),
+            ],
+            "write-order-text-ignores-trailing-spaces" =>
+            [
+                Row("d", Parent(1, "dan", RowState.Removed)),
+                Row("padded", Parent(2, "dan  ", RowState.Added)),
+            ],
+            // 消す親の下の既存の子は一緒に消えて値を空け、新しい子は保存先に行を持たない
+            "write-order-counts-the-rows-below-a-deleted-row"
+            or "write-order-keeps-the-rows-below-without-cascade-delete" =>
+            [
+                Above(
+                    Row("d", Node(1, "A", RowState.Removed)),
+                    Row("d-x", Node(10, "x", RowState.Unchanged)),
+                    Row("d-y", Node(11, "y", RowState.Added))
+                ),
+                Above(
+                    Node(2, "B", RowState.Unchanged),
+                    Row("x", Node(20, "x", RowState.Added)),
+                    Row("y", Node(21, "y", RowState.Added))
+                ),
+            ],
+            "write-order-reaches-a-removed-child"
+            or "write-order-stops-at-the-root-without-cascade-save" =>
+            [
+                With(
+                    Parent(1, "A", RowState.Unchanged),
+                    Row("d", Child(10, 1, "x", RowState.Removed))
+                ),
+            ],
+            "write-order-does-not-match-across-types" =>
+            [
+                Row("d", Parent(1, "A", RowState.Removed)),
+                With(
+                    Parent(2, "B", RowState.Unchanged),
+                    Row("child", Child(1, 2, "z", RowState.Added))
+                ),
+            ],
+            "write-order-deletion-below-a-waiting-row" =>
+            [
+                Row("d", Parent(1, "Dan", RowState.Removed)),
+                With(
+                    Row("taker", Parent(2, "Dan", RowState.Updated)),
+                    Row("d-a", Child(10, 2, "a", RowState.Removed)),
+                    Row("a", Child(11, 2, "a", RowState.Added))
+                ),
+            ],
+            // DB が主キーを採番する親は、書くまでキーが未設定なので、子の外部キーの値からは親が分からない
+            "write-order-child-waits-for-a-parent-without-a-key" =>
+            [
+                Row("d", Parent(1, "Dan", RowState.Removed)),
+                With(
+                    Row("taker", Parent(0, "Dan", RowState.Added)),
+                    Row("child", Child(0, 0, "a", RowState.Added))
+                ),
+            ],
+            // 名前を変えない行は、綴りだけ違う名前を手放す行を待たない
+            "write-order-kept-value-waits-for-nobody" =>
+            [
+                Row("kept", Parent(1, "DAN-BEFORE", RowState.Updated)),
+                Row("released", Parent(2, "dan", RowState.Updated)),
+            ],
+            // 自己参照の表の、キーが未設定の 2 行（値は自分のキーとも同じなので、前後を決めるのは親参照だけ）
+            "write-order-later-parent-without-a-key-before-the-row-below" => FilledByLaterParent(),
+            // 未設定（0）の外部キーと、まだ採番されていない主キーは、同じ 0 でも同じ値ではない
+            "write-order-unset-foreign-key-names-no-row" =>
+            [
+                Row("child", Child(10, 0, "a", RowState.Added)),
+                Row("parent", Parent(0, "A", RowState.Added)),
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
+        };
 
-        var notCascading = Plan(cascadeDelete: false, out existing, out _);
-        notCascading.HeldBack.Should().BeEmpty("子は削除されない");
-        notCascading.Defers(existing).Should().BeFalse();
-    }
-
-    [Fact(DisplayName = "GraphSaveOrder: カスケードの子をたどらない保存は、子の削除の印を数えない")]
-    public void For_WithoutCascadeSave_IgnoresRemovedChildren()
-    {
-        var root = Parent(1, "A", RowState.Unchanged);
-        var removed = Child(10, 1, "x", RowState.Removed);
-        root.Children.Add(removed);
-
-        GraphSaveOrder
-            .For([root], cascadeSave: false, cascadeDelete: true, storedRows: [])
+        string.Join(
+                ',',
+                PlannedSave
+                    .OrderOf(roots, Read, cascadeSave, cascadeDelete)
+                    .Select(row => names[row])
+            )
             .Should()
-            .BeNull();
+            .Be(expected, id);
 
-        var order = GraphSaveOrder.For(
-            [root],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-        order.StartingPoints.Should().Equal(root, removed);
-        order.Defers(removed).Should().BeTrue("子の削除は 2 段目の始点になる");
+        // 更新する行は、kept のほかは名前を手元の値へ変える（保存先は別の名前を持つ）
+        object?[] Read(GraphSavePlan.StoredRow request) =>
+            [
+                .. PlannedSave
+                    .AsHeld(request)
+                    .Select(value =>
+                        value is string text
+                        && request.Row.IsUpdated
+                        && names[request.Row] != "kept"
+                            ? $"{text}-before"
+                            : value
+                    ),
+            ];
+
+        EntityBaseCore[] FilledByLaterParent()
+        {
+            var parent = Row("parent", Node(0, "p", RowState.Added));
+            var filled = Row("filled", Node(0, "f", RowState.Added));
+            filled.Link = parent;
+            return [filled, parent];
+        }
+
+        static ParentEntity With(ParentEntity parent, params ChildEntity[] children)
+        {
+            parent.Children.AddRange(children);
+            return parent;
+        }
+
+        static NodeEntity Above(NodeEntity above, params NodeEntity[] below)
+        {
+            Array.ForEach(below, row => row.AboveId = above.NodeId);
+            above.Below.AddRange(below);
+            return above;
+        }
     }
 
-    [Fact(DisplayName = "GraphSaveOrder: 型の違う行どうしは、主キーの値が同じでも重ならない")]
-    public void For_DoesNotMatchAcrossEntityTypes()
-    {
-        var root = Parent(2, "B", RowState.Unchanged);
-        var child = Child(1, 2, "z", RowState.Added);
-        root.Children.Add(child);
-
-        var order = GraphSaveOrder.For(
-            [Parent(1, "A", RowState.Removed), root],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order.HeldBack.Should().BeEmpty();
-        order.Defers(child).Should().BeFalse();
-    }
-
+    /// <summary>保存先から読まない外部キーは手元の値で並べるが、輪になればその前後だけをあきらめる</summary>
+    /// <remarks>
+    /// 消す机は、手元では消す区画 1 を、保存先では別の区画を指す。手元の値を保存先の値と同じ強さで守ると、
+    /// 消す区画 → 新しい区画（名前を取る）→ 席（新しい区画を指し、机を離れる）→ 消す机 → 消す区画 の輪になり、
+    /// 席が離れるより先に机を消す。
+    /// </remarks>
     [Fact(
-        DisplayName = "GraphSaveOrder: 後回しの行の下の削除は 2 段目へ回し、後回しの行の下の行は個別には後回しにしない"
+        DisplayName = "GraphSavePlan: 保存先から読まない外部キーは、読んだ値で決まる前後を崩さない"
     )]
-    public void For_DeletionsBelowAHeldBackRowGoToTheSecondStage()
+    public void UnreadForeignKey_GivesWayInARing()
     {
-        var deleted = Parent(1, "Dan", RowState.Removed);
-        var heldBack = Parent(2, "Dan", RowState.Updated);
-        var removedChild = Child(10, 2, "a", RowState.Removed);
-        var addedChild = Child(11, 2, "a", RowState.Added);
-        heldBack.Children.Add(removedChild);
-        heldBack.Children.Add(addedChild);
+        var desk = new DeskEntity
+        {
+            DeskId = 10,
+            AreaId = 1,
+            RowState = RowState.Removed,
+        };
+        var removed = new AreaEntity
+        {
+            AreaId = 1,
+            Name = "Dan",
+            RowState = RowState.Removed,
+        };
+        var added = new AreaEntity
+        {
+            AreaId = 2,
+            Name = "Dan",
+            RowState = RowState.Added,
+        };
+        var seat = new SeatEntity
+        {
+            SeatId = 20,
+            AreaId = 2,
+            RowState = RowState.Updated,
+        };
+        EntityBaseCore[] roots = [added, seat, desk, removed];
 
-        var order = GraphSaveOrder.For(
-            [deleted, heldBack],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order.StartingPoints.Should().Equal(deleted, removedChild, heldBack);
-        order.Defers(heldBack).Should().BeTrue();
-        order.Defers(removedChild).Should().BeTrue("削除は 2 段目で済ませ、3 段目の歩きでは飛ばす");
-        order
-            .Defers(addedChild)
+        PlannedSave.RowsToRead(roots).Select(request => request.Row).Should().NotContain(desk);
+        PlannedSave
+            .OrderOf(
+                roots,
+                request =>
+                    request.Row == seat
+                        ? [.. request.Properties.Select(DeskOnly)]
+                        : PlannedSave.AsHeld(request)
+            )
             .Should()
-            .BeFalse("後回しの行の下の行は、後回しの行と一緒に 3 段目で書く");
+            .Equal(removed, added, seat, desk);
+
+        // 席は、保存先では区画を持たず、机 10 を指す
+        static object? DeskOnly(PropertyInfo property) =>
+            property.Name == nameof(SeatEntity.DeskId) ? 10 : null;
+    }
+
+    /// <summary>一括の連鎖の削除は、上の表を通して行を絞り込むので、外部キーの無い上の表もその文より後に消す</summary>
+    /// <remarks>
+    /// 机は、席の外部キーが指すので席の後まで待つ。机の上の表（外部キーでは机とつながらない）を待たせないと、
+    /// その表が先に消え、机の文がどの行も見つけない。
+    /// </remarks>
+    [Fact(
+        DisplayName = "GraphSavePlan: 一括の連鎖の削除は、待たせた表の上の表も、その後まで待たせる"
+    )]
+    public void BulkDeletions_KeepTheTableAboveUntilItsRowsAreFound() =>
+        GraphSavePlan
+            .ArrangeDeletions([
+                (typeof(DeskEntity), 1),
+                (typeof(OwnerEntity), 3),
+                (typeof(SeatEntity), 3),
+                (typeof(AreaEntity), -1),
+            ])
+            .Should()
+            .Equal(2, 0, 1, 3);
+
+    /// <summary>消す行を指す行の断りの行：行 Id・書く前に断るか</summary>
+    public static TheoryData<string, bool> DeletedReferenceRows =>
+        new()
+        {
+            { "deleted-reference-by-the-key-of-an-updated-row", false },
+            { "deleted-reference-by-the-key-of-a-new-row", true },
+            { "deleted-reference-to-the-stored-code", true },
+            { "deleted-reference-to-a-code-only-in-hand", false },
+        };
+
+    /// <summary>
+    /// 前から指しているかは、主キーを兼ねる外部キーなら保存先を読まずに分かり、消す行の代替キーは保存先の値で決まる
+    /// </summary>
+    /// <remarks>
+    /// 主キーは保存で変わらないので、それを兼ねる外部キーを持つ更新する行は、前から指している。知らない値として扱うと、
+    /// 明細を更新して親を消す保存を、参照アクションに任せずに断る。
+    /// </remarks>
+    [Theory(
+        DisplayName = "GraphSaveDeletedReferences: 断りの行（主キーを兼ねる外部キー・消す行の代替キー）"
+    )]
+    [MemberData(nameof(DeletedReferenceRows))]
+    public void DeletedReferences_AreJudgedByTheStoredValues(string id, bool refused)
+    {
+        EntityBaseCore[] roots = id switch
+        {
+            "deleted-reference-by-the-key-of-an-updated-row" =>
+            [
+                Part(1, 1, RowState.Updated),
+                Parent(1, "A", RowState.Removed),
+            ],
+            "deleted-reference-by-the-key-of-a-new-row" =>
+            [
+                Part(1, 1, RowState.Added),
+                Parent(1, "A", RowState.Removed),
+            ],
+            "deleted-reference-to-the-stored-code" => NamesFolder("stored"),
+            "deleted-reference-to-a-code-only-in-hand" => NamesFolder("hand"),
+            _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
+        };
+
+        var save = () => PlannedSave.OrderOf(roots, Read);
+
+        if (refused)
+        {
+            save.Should()
+                .Throw<InvalidOperationException>(id)
+                .WithMessage("The graph cannot be saved: *which the same save deletes*");
+        }
+        else
+        {
+            save.Should().NotThrow(id);
+        }
+
+        // 消すフォルダの代替キーは、保存先では stored、手元では hand
+        static object?[] Read(GraphSavePlan.StoredRow request) =>
+            [
+                .. PlannedSave
+                    .AsHeld(request)
+                    .Select(value => value is "hand" && request.Row.IsRemoved ? "stored" : value),
+            ];
+
+        static EntityBaseCore[] NamesFolder(string code) =>
+            [
+                new FolderEntity
+                {
+                    FolderId = 2,
+                    PeerCode = code,
+                    RowState = RowState.Added,
+                },
+                new FolderEntity
+                {
+                    FolderId = 1,
+                    Code = "hand",
+                    RowState = RowState.Removed,
+                },
+            ];
+    }
+
+    /// <summary>フックの後に読み足す行は、先に読んだ列も名指しする</summary>
+    /// <remarks>読んだ値は後の一覧で置き換わるので、先の列を落とすと、一意な値の受け渡しを手元の値で並べる。</remarks>
+    [Fact(
+        DisplayName = "GraphSaveDeletedReferences: 読み足す行は、先に読んだ列と、読んでいない外部キーの両方を名指しする"
+    )]
+    public void UnreadForeignKeys_KeepThePropertiesReadBefore()
+    {
+        var writer = new FolderEntity
+        {
+            FolderId = 2,
+            Name = "W",
+            UpperId = 1,
+            RowState = RowState.Updated,
+        };
+        var other = new FolderEntity
+        {
+            FolderId = 3,
+            Name = "O",
+            RowState = RowState.Updated,
+        };
+        var removed = new FolderEntity { FolderId = 1, RowState = RowState.Removed };
+        GraphSavePlan.Row[] rows = [new(writer, RowState.Updated), new(other, RowState.Updated)];
+
+        var read = GraphSavePlan.StoredRowsToRead(rows);
+        var before = read.Single(request => request.Row == writer).Properties;
+        before.Select(property => property.Name).Should().Contain(nameof(FolderEntity.Name));
+
+        GraphSaveDeletedReferences
+            .UnreadForeignKeys([.. rows, new(removed, RowState.Removed)], read)
+            .Should()
+            .ContainSingle(request => request.Row == writer)
+            .Which.Properties.Select(property => property.Name)
+            .Should()
+            .Equal([.. before.Select(property => property.Name), nameof(FolderEntity.UpperId)]);
+    }
+
+    /// <summary>書く順で、消す行の後に書くか</summary>
+    private static bool IsWrittenAfter(
+        IReadOnlyList<EntityBaseCore> order,
+        EntityBaseCore row,
+        EntityBaseCore deleted
+    )
+    {
+        var rows = order.ToList();
+        rows.Should().Contain(row).And.Contain(deleted);
+        return rows.IndexOf(row) > rows.IndexOf(deleted);
     }
 
     /// <summary>
@@ -572,10 +835,11 @@ public class GraphSaveOrderTests
     /// 削除より先に挿入して一意制約に断られる）。code だけの一意制約（without-fk）は親に依らず値 "x" を取る（対照）。
     /// </para>
     /// <para>
-    /// 親のキーを親の Before フックが決める形は、計画の時点で値が分からないので数えない（docs の制限）。
+    /// EF Core 版は、外部キーを埋める前に、消す行の値を取る行を拾う（<see cref="GraphSavePlan.ValuesTakenFromDeletedRows"/>）。
+    /// 親のキーを親の Before フックが決める形は、その時点で値が分からないので数えない（docs の制限）。
     /// </para>
     /// </remarks>
-    [Theory(DisplayName = "GraphSaveOrder: 書く順の判定の行（一意制約の形 × 外部キー × 親）")]
+    [Theory(DisplayName = "GraphSavePlan: 書く順の判定の行（一意制約の形 × 外部キー × 親）")]
     [MemberData(nameof(HoldBackRows))]
     public void HoldBack_ReadsUnsetForeignKeyFromParent(
         string id,
@@ -589,6 +853,7 @@ public class GraphSaveOrderTests
         var parentId = parent == "existing" ? 1 : 3;
         var setKey = foreignKey == "set" ? parentId : 0;
         EntityBaseCore added;
+        EntityBaseCore removed;
         List<EntityBaseCore> roots = [holder];
         var newParent = Parent(3, "C", RowState.Added);
 
@@ -601,28 +866,36 @@ public class GraphSaveOrderTests
 
         if (shape == "with-fk")
         {
-            holder.Children.Add(Child(10, 1, "x", RowState.Removed));
+            var old = Child(10, 1, "x", RowState.Removed);
+            holder.Children.Add(old);
+            removed = old;
             var child = Child(20, setKey, "x", RowState.Added);
             target.Children.Add(child);
             added = child;
         }
         else
         {
-            holder.CodeChildren.Add(CodeChild(10, 1, "x", RowState.Removed));
+            var old = CodeChild(10, 1, "x", RowState.Removed);
+            holder.CodeChildren.Add(old);
+            removed = old;
             var child = CodeChild(20, setKey, "x", RowState.Added);
             target.CodeChildren.Add(child);
             added = child;
         }
 
-        var order = GraphSaveOrder.For(
-            roots,
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order.Defers(added).Should().Be(heldBack, id);
-        order.HeldBack.Contains(added).Should().Be(heldBack, id);
+        // 埋める前に、消す行の値を取る行だけを拾う（書く順は、埋めた後に決める）
+        GraphSavePlan
+            .ValuesTakenFromDeletedRows(
+                [new(added, RowState.Added), new(removed, RowState.Removed)],
+                [],
+                GraphConsistency.Check(roots, cascadeSave: true, cascadeDelete: true)
+            )
+            .Select(value => value.Row)
+            .Should()
+            .Equal(heldBack ? [added] : [], id);
+        IsWrittenAfter(PlannedSave.OrderOf(roots, PlannedSave.AsHeld), added, removed)
+            .Should()
+            .Be(heldBack, id);
     }
 
     /// <summary>
@@ -640,36 +913,36 @@ public class GraphSaveOrderTests
     /// <summary>
     /// 削除する行の主キーを取る新しい行だけを後回しにし、複合の主キーは全部の列の組で比べる（最初の列だけ同じ行は取らない）
     /// </summary>
-    [Theory(DisplayName = "GraphSaveOrder: 主キーの形の行（主キーは全部の列の組で比べる）")]
+    [Theory(DisplayName = "GraphSavePlan: 主キーの形の行（主キーは全部の列の組で比べる）")]
     [MemberData(nameof(CompositeKeyHoldBackRows))]
     public void HoldBack_ComparesTheWholeKey(string id, string shape, bool heldBack)
     {
         var holder = Parent(10, "A", RowState.Unchanged);
         EntityBaseCore added;
+        EntityBaseCore removed;
 
         if (shape == "single")
         {
-            holder.Children.Add(Child(10, 10, "x", RowState.Removed));
+            var old = Child(10, 10, "x", RowState.Removed);
+            holder.Children.Add(old);
+            removed = old;
             var child = Child(10, 10, "y", RowState.Added);
             holder.Children.Add(child);
             added = child;
         }
         else
         {
-            holder.Parts.Add(Part(10, 1, RowState.Removed));
+            var old = Part(10, 1, RowState.Removed);
+            holder.Parts.Add(old);
+            removed = old;
             var part = Part(10, shape == "composite-all-same" ? 1 : 2, RowState.Added);
             holder.Parts.Add(part);
             added = part;
         }
 
-        var order = GraphSaveOrder.For(
-            [holder],
-            cascadeSave: true,
-            cascadeDelete: true,
-            storedRows: []
-        )!;
-
-        order.Defers(added).Should().Be(heldBack, id);
+        IsWrittenAfter(PlannedSave.OrderOf([holder], PlannedSave.AsHeld), added, removed)
+            .Should()
+            .Be(heldBack, id);
     }
 
     /// <summary>
@@ -736,62 +1009,64 @@ public class GraphSaveOrderTests
     /// <remarks>
     /// <para>
     /// 位置の行（release-chain-below-*・release-roots-cross-below・release-new-parent-*・release-swap-beside-*・release-keeps-*）は、
-    /// 手放す行が別の取る行の下にある形と、その並べ替えが新しい行の前後（親の後に子・指す行の前に指される行）を崩さない形。
+    /// 手放す行が別の取る行の下にある形と、取る行を下げても新しい行の前後（親の後に子・指す行の前に指される行）を崩さない形。
     /// </para>
     /// <para>
     /// 形は、取る行と手放す行の並び（根どうし・同じ親の子どうし・取る行が手放す行の祖先）× 連鎖の長さ（2・3 行）× 並びの向き
-    /// （手放す行が先・取る行が先・混ざる）× 取る行（更新する行・新しい行）と、並べ替えない形（入れ替え・回転・新しい行が自分の
-    /// 下の行の値を取る・保存先に行が無い・大文字小文字だけ違う値）と、大文字小文字だけ違う値を取る行と、削除を含む保存（1 段目と 3 段目）。
+    /// （手放す行が先・取る行が先・混ざる）× 取る行（更新する行・新しい行）と、素の並びのままの形（入れ替え・回転・新しい行が自分の
+    /// 下の行の値を取る・保存先に行が無い・大文字小文字だけ違う値）と、大文字小文字だけ違う値を取る行と、削除を含む保存（手放す行が消す行の前・取る行が消す行の後）。
     /// </para>
     /// <para>
-    /// 保存先の値は行ごとに手で書き、<see cref="GraphSaveOrder.StoredRowsToRead"/> が並べた行にだけ渡す（実装先の読み方は
+    /// 保存先の値は行ごとに手で書き、<see cref="GraphSavePlan.StoredRowsToRead"/> が並べた行にだけ渡す（実装先の読み方は
     /// 実装先の一致のシナリオ graph-updated-rows-take-unique-values-* が見る）。
     /// </para>
     /// </remarks>
-    public static TheoryData<string, string?, string> ReleaseOrderRows =>
+    public static TheoryData<string, string> ReleaseOrderRows =>
         new()
         {
-            { "release-roots-releaser-first-keeps-order", null, "" },
-            { "release-roots-taker-first", "r,t", "" },
-            { "release-chain-of-three-reversed", "r1,t2,t3", "" },
-            { "release-chain-of-three-mixed", "r1,t2,t3", "" },
-            { "release-siblings-taker-first", "root,c1", "c1" },
-            { "release-root-takes-from-child", "n2,n1", "n2" },
-            { "release-swap-keeps-order", null, "" },
-            { "release-rotation-keeps-order", null, "" },
-            { "release-new-row-taker-first", "r,t", "" },
-            { "release-new-row-above-releaser-keeps-order", null, "" },
-            { "release-gone-row-releases-nothing", null, "" },
-            { "release-case-only-difference-releases-nothing", null, "" },
-            { "release-taker-differs-only-in-case-taker-first", "r,t", "" },
-            { "release-first-stage-before-deletions", "r,t,d", "d" },
-            { "release-third-stage-below-held-back-row", "d,h,c1", "d,h,c1" },
-            { "release-chain-below-the-taker", "n3,n2,n1", "n2,n3" },
-            { "release-roots-cross-below", "cb,a,b", "cb" },
-            { "release-new-parent-below-the-taker", "p,t", "p" },
-            { "release-swap-beside-a-late-pair", "a,b,r,t", "" },
-            { "release-keeps-new-row-before-the-row-that-links-to-it", "x,r,t", "x,r" },
-            { "release-keeps-new-row-before-the-row-filled-from-it", "x,n,t", "x,n" },
-            { "release-keeps-a-row-before-a-later-new-row-it-links-to", "a,x,r,t", "" },
-            { "release-leaves-a-row-below-its-waiting-parent", "r,s,a", "" },
-            { "release-rows-around-a-swap", "b,r,t,a,c,d", "" },
-            { "release-follows-a-reference-in-other-case", "r,t,k", "" },
-            { "release-follows-a-reference-that-two-new-rows-match", "x,r,t,k", "" },
-            { "release-ignores-a-logical-reference", "k,r,t", "" },
-            { "release-follows-a-reference-to-a-key-that-is-filled", "r,t,k", "" },
+            { "release-roots-releaser-first-keeps-order", "r,t" },
+            { "release-roots-taker-first", "r,t" },
+            { "release-chain-of-three-reversed", "r1,t2,t3" },
+            { "release-chain-of-three-mixed", "r1,t2,t3" },
+            { "release-siblings-taker-first", "c2,c1" },
+            { "release-row-moving-to-another-parent-releaser-first", "r,t" },
+            { "release-row-moving-to-another-parent-taker-first", "r,t" },
+            { "release-row-moving-to-another-parent-new-taker-first", "r,t" },
+            { "release-root-takes-from-child", "n2,n1" },
+            { "release-swap-keeps-order", "a,b" },
+            { "release-rotation-keeps-order", "a,b,c" },
+            { "release-new-row-taker-first", "r,t" },
+            { "release-new-row-above-releaser-keeps-order", "n1,n2" },
+            { "release-gone-row-releases-nothing", "t,r" },
+            { "release-case-only-difference-releases-nothing", "t,r" },
+            { "release-taker-differs-only-in-case-taker-first", "r,t" },
+            { "release-first-stage-before-deletions", "r,t,d" },
+            { "release-third-stage-below-held-back-row", "d,h,c2,c1" },
+            { "release-chain-below-the-taker", "n3,n2,n1" },
+            { "release-roots-cross-below", "ca,b,cb,a" },
+            { "release-new-parent-below-the-taker", "p,r,t" },
+            { "release-swap-beside-a-late-pair", "a,b,r,t" },
+            { "release-keeps-new-row-before-the-row-that-links-to-it", "x,r,t" },
+            { "release-keeps-new-row-before-the-row-filled-from-it", "x,n,r,t" },
+            { "release-writes-a-later-new-row-before-the-row-that-links-to-it", "x,r,t,a" },
+            { "release-leaves-a-row-below-its-waiting-parent", "r,s,a,c" },
+            { "release-rows-around-a-swap", "b,r,t,a,c,d" },
+            { "release-follows-a-reference-in-other-case", "r,t,new,k" },
+            { "release-follows-a-reference-that-two-new-rows-match", "x,r,t,new,k" },
+            { "release-ignores-a-logical-reference", "k,r,t,new" },
+            { "release-follows-a-reference-to-a-key-that-is-filled", "r,t,detail,k" },
+            { "release-ring-writes-the-named-value-before-the-taken-one", "a,b" },
+            { "release-ring-writes-the-value-again-before-the-row-that-gives-it-up", "b,a" },
+            { "release-ring-writes-a-named-value-after-both-of-its-holders", "z,y,x" },
         };
 
     /// <summary>
-    /// 更新する行が手放す一意な値を取る更新する行は、手放す行の後に書く（元の並びにいちばん近い順を行ごとに決め、親の歩きの順から
-    /// 外れる行だけを始点にする）。入れ替え・回転・新しい行・手放さない値の保存は並びを変えず、計画も作らない
+    /// 更新する行が手放す一意な値を取る行は、手放す行の後に書く。待つ行だけが後ろへ下がり、入れ替え・回転・手放さない値の保存は
+    /// 素の並びを変えない
     /// </summary>
-    [Theory(DisplayName = "GraphSaveOrder: 手放す値の行（取る行を手放す行の後に書く）")]
+    [Theory(DisplayName = "GraphSavePlan: 手放す値の行（取る行を手放す行の後に書く）")]
     [MemberData(nameof(ReleaseOrderRows))]
-    public void Releases_WriteTheTakingRowAfterTheGivingRow(
-        string id,
-        string? startingPoints,
-        string deferred
-    )
+    public void Releases_WriteTheTakingRowAfterTheGivingRow(string id, string expected)
     {
         var rows = new Dictionary<string, EntityBaseCore>();
         var stored = new Dictionary<EntityBaseCore, object?[]?>(ReferenceEqualityComparer.Instance);
@@ -837,6 +1112,21 @@ public class GraphSaveOrderTests
                 Updated("t3", 3, "b", "c"),
             ],
             "release-siblings-taker-first" => [Siblings()],
+            "release-row-moving-to-another-parent-releaser-first" =>
+            [
+                Destination(),
+                Origin(RowState.Updated),
+            ],
+            "release-row-moving-to-another-parent-taker-first" =>
+            [
+                Origin(RowState.Updated),
+                Destination(),
+            ],
+            "release-row-moving-to-another-parent-new-taker-first" =>
+            [
+                Origin(RowState.Added),
+                Destination(),
+            ],
             "release-root-takes-from-child" => [Ancestor()],
             "release-new-row-above-releaser-keeps-order" => [Ancestor(RowState.Added)],
             "release-swap-keeps-order" => [Updated("a", 1, "y", "x"), Updated("b", 2, "x", "y")],
@@ -882,7 +1172,7 @@ public class GraphSaveOrderTests
                 Upper("a", 1, "y", "a-old", Below("ca", 3, 1, "z1", "x")),
                 Upper("b", 2, "x", "b-old", Below("cb", 4, 2, "z2", "y")),
             ],
-            // 新しい行 p の下の行が手放すので、p ごと取る行の前へ出す
+            // 新しい行 p の下の行が手放すので、取る行 t は p とその下の行の後へ下がる
             "release-new-parent-below-the-taker" =>
             [
                 Upper("t", 1, "x", "t-old", NewParent("p", 2, 1, Below("r", 3, 2, "z", "x"))),
@@ -894,7 +1184,7 @@ public class GraphSaveOrderTests
                 Upper("t", 3, "free", "t-old"),
                 Upper("r", 4, "z", "free"),
             ],
-            // r は新しい行 x を指すので、t の前へ出すときも x を先に書く
+            // r は新しい行 x を指すので、x・r・t の順に書く
             "release-keeps-new-row-before-the-row-that-links-to-it" =>
             [
                 Upper(
@@ -917,15 +1207,15 @@ public class GraphSaveOrderTests
                 ),
             ],
             "release-keeps-new-row-before-the-row-filled-from-it" => [FilledFromNewRow()],
-            // a は後ろの新しい行 x を指すが、元の並びで先なので前後を変えない
-            "release-keeps-a-row-before-a-later-new-row-it-links-to" =>
+            // a は、後ろにある新しい行 x と、値を取る t を指すので、どちらよりも後に書く
+            "release-writes-a-later-new-row-before-the-row-that-links-to-it" =>
             [
                 Linked("a", 6, 5, "a", "a"),
                 Row("x", Node(5, "x", RowState.Added), null),
                 Upper("t", 1, "free", "t-old"),
                 Upper("r", 2, "z", "free"),
             ],
-            // c の待つ r を書いても、上の a が s を待つ間は c だけを先に始めない
+            // c の待つ r を書いても、上の a が s を待つ間は c だけを先に書かない
             "release-leaves-a-row-below-its-waiting-parent" =>
             [
                 Upper("r", 1, "z", "k1"),
@@ -969,7 +1259,11 @@ public class GraphSaveOrderTests
                     {
                         OwnerId = 2,
                         Name = "free",
-                        Detail = new DetailEntity { RowState = RowState.Added },
+                        Detail = Row(
+                            "detail",
+                            new DetailEntity { RowState = RowState.Added },
+                            null
+                        ),
                         RowState = RowState.Updated,
                     },
                     "t-old"
@@ -996,36 +1290,61 @@ public class GraphSaveOrderTests
                     "free"
                 ),
             ],
+            // a は b の名前を取り、b は a の新しいキーを指す（どの順も通らない）。指す値を先に作れば、DB が名前の重複で断る
+            "release-ring-writes-the-named-value-before-the-taken-one" =>
+            [
+                Referring(Folder("b", 2, "kb", "free", "kb", "nb"), "kn"),
+                Folder("a", 1, "kn", "nb", "ka", "na"),
+            ],
+            // a は手放したキー ka を指し、ka は b が取って、b は a の新しいキーを指す。先に書いた a は、b でなく自分を指して残る
+            "release-ring-writes-the-value-again-before-the-row-that-gives-it-up" =>
+            [
+                Referring(Folder("a", 1, "kf", "na", "ka", "na"), "ka"),
+                Referring(Folder("b", 2, "ka", "nb", "kb", "nb"), "kf"),
+            ],
+            // x の指す kv は y が手放して z が作る。y より先に書いた x は、y の新しいキーへ付いていく
+            "release-ring-writes-a-named-value-after-both-of-its-holders" =>
+            [
+                Referring(Folder("x", 1, "kx", "nx", "kx", "nx"), "kv"),
+                Referring(Folder("y", 2, "kf", "ny", "kv", "ny"), "kv"),
+                Folder("z", 3, "kv", "nz", "kz", "nz"),
+            ],
             _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
         };
 
-        var requests = GraphSaveOrder.StoredRowsToRead(
-            roots,
-            cascadeSave: true,
-            cascadeDelete: true
+        var names = rows.ToDictionary(
+            pair => pair.Value,
+            pair => pair.Key,
+            (IEqualityComparer<EntityBaseCore>)ReferenceEqualityComparer.Instance
         );
+        string.Join(',', PlannedSave.OrderOf(roots, Read).Select(row => names[row]))
+            .Should()
+            .Be(expected, id);
 
-        foreach (var request in requests)
+        // 手で書いた値は一意な列の順で、外部キーは手元の値のまま（保存先に無い行は、どの値も無い）
+        object?[]? Read(GraphSavePlan.StoredRow request)
         {
-            request.Values = stored.GetValueOrDefault(request.Row);
-        }
+            if (stored.GetValueOrDefault(request.Row) is not { } values)
+            {
+                return null;
+            }
 
-        var order = GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true, requests);
-
-        if (startingPoints is null)
-        {
-            order.Should().BeNull(id);
-            return;
-        }
-
-        order.Should().NotBeNull(id);
-        order!
-            .StartingPoints.Should()
-            .Equal(startingPoints.Split(',').Select(label => rows[label]), id);
-
-        foreach (var (label, row) in rows)
-        {
-            order.Defers(row).Should().Be(deferred.Split(',').Contains(label), $"{id}: {label}");
+            var unique = request
+                .Row.GetType()
+                .GetCustomAttributes(typeof(UniqueConstraintAttribute), inherit: false)
+                .Cast<UniqueConstraintAttribute>()
+                .OrderBy(constraint => constraint.Name, StringComparer.Ordinal)
+                .SelectMany(constraint => constraint.PropertyNames)
+                .ToList();
+            unique.Should().HaveCount(values.Length);
+            return
+            [
+                .. request.Properties.Select(property =>
+                    unique.IndexOf(property.Name) is var at and >= 0
+                        ? values[at]
+                        : property.GetValue(request.Row)
+                ),
+            ];
         }
 
         ParentEntity Siblings()
@@ -1034,6 +1353,29 @@ public class GraphSaveOrderTests
             root.CodeChildren.Add(Row("c1", CodeChild(10, 1, "k", RowState.Updated), "j"));
             root.CodeChildren.Add(Row("c2", CodeChild(11, 1, "m", RowState.Updated), "k"));
             return root;
+        }
+
+        // 一意な値（親の外部キー, code）の code は変えずに、親 1 から移る r が手放す
+        ParentEntity Destination()
+        {
+            var parent = Row("p2", Parent(2, "p2", RowState.Unchanged), null);
+            parent.Children.Add(Row("r", Child(11, 2, "x", RowState.Updated), null));
+            stored[rows["r"]] = [1, "x"];
+            return parent;
+        }
+
+        // 親 1 の下で、r の手放す値 (1, "x") を取る
+        ParentEntity Origin(RowState taking)
+        {
+            var parent = Row("p1", Parent(1, "p1", RowState.Unchanged), null);
+            parent.Children.Add(Row("t", Child(10, 1, "x", taking), null));
+
+            if (taking == RowState.Updated)
+            {
+                stored[rows["t"]] = [1, "w"];
+            }
+
+            return parent;
         }
 
         NodeEntity Upper(
@@ -1102,19 +1444,29 @@ public class GraphSaveOrderTests
             return folder;
         }
 
+        static FolderEntity Referring(FolderEntity folder, string peerCode)
+        {
+            folder.PeerCode = peerCode;
+            return folder;
+        }
+
         // t の下の新しい行 abc（code）を、k が外部キー ABC（logical なら abc の論理の関係）で指す
         EntityBaseCore[] ReferringFolders(bool logical, string code = "abc")
         {
             var taker = Folder("t", 1, "t", "free", "t", "t-old");
             taker.Below.Add(
-                new FolderEntity
-                {
-                    FolderId = 2,
-                    Code = code,
-                    Name = "x",
-                    UpperId = 1,
-                    RowState = RowState.Added,
-                }
+                Row(
+                    "new",
+                    new FolderEntity
+                    {
+                        FolderId = 2,
+                        Code = code,
+                        Name = "x",
+                        UpperId = 1,
+                        RowState = RowState.Added,
+                    },
+                    null
+                )
             );
             var referring = Folder("k", 3, "k", "k", "k", "k");
             referring.PeerCode = logical ? null : "ABC";
@@ -1137,7 +1489,7 @@ public class GraphSaveOrderTests
 
         EntityBaseCore[] ThirdStage()
         {
-            // h は削除する d の名前を取るので 3 段目へ回り、その下の子どうしで c1 が c2 の手放す値を取る
+            // h は削除する d の名前を取るので d の後へ下がり、その下の子どうしで c1 が c2 の手放す値を取る
             var deletedRow = Row("d", Parent(9, "held", RowState.Removed), "held");
             var heldBack = Row("h", Parent(2, "held", RowState.Updated), null);
             heldBack.Children.Add(Row("c1", Child(10, 2, "x", RowState.Updated), null));
@@ -1150,18 +1502,16 @@ public class GraphSaveOrderTests
 
     /// <summary>
     /// 保存先の値を読む行は、一意な値（主キーを除く）を持つ型の、同じ型の行を 2 行以上書く保存の更新する行と、同じ型の新しい行か
-    /// 更新する行を持つ保存の削除する行（連鎖の下の既存の行を含む）だけ（新しい行・変更の無い行・一意制約の無い型は読まない）
+    /// 更新する行を持つ保存の削除する行（連鎖の下の既存の行を含む）と、指す先の型の行を消す保存の、外部キーを持つ更新する行だけ
+    /// （新しい行・変更の無い行は読まない。主キーの一部の外部キーも読まない）
     /// </summary>
     [Fact(
-        DisplayName = "GraphSaveOrder: 保存先の値を読む行は、値を受け渡しうる更新する行と削除する行だけ"
+        DisplayName = "GraphSavePlan: 保存先の値を読む行は、値を受け渡しうる更新する行と削除する行だけ"
     )]
     public void StoredRowsToRead_ListsRowsThatCanHandAValueOver()
     {
         var alone = Parent(1, "a", RowState.Updated);
-        GraphSaveOrder
-            .StoredRowsToRead([alone], cascadeSave: true, cascadeDelete: true)
-            .Should()
-            .BeEmpty("同じ型の行が 1 行だけ");
+        PlannedSave.RowsToRead([alone]).Should().BeEmpty("同じ型の行が 1 行だけ");
 
         var updated = Parent(2, "b", RowState.Updated);
         var added = Parent(3, "c", RowState.Added);
@@ -1172,11 +1522,7 @@ public class GraphSaveOrderTests
         unchanged.Parts.Add(Part(4, 1, RowState.Updated));
         unchanged.Parts.Add(Part(4, 2, RowState.Updated));
 
-        var requests = GraphSaveOrder.StoredRowsToRead(
-            [updated, added, unchanged, removed],
-            cascadeSave: true,
-            cascadeDelete: true
-        );
+        var requests = PlannedSave.RowsToRead([updated, added, unchanged, removed]);
 
         requests
             .Select(request => request.Row)
@@ -1186,12 +1532,21 @@ public class GraphSaveOrderTests
                 "削除する行の下の行の型には、値を取りうる新しい行も更新する行も無い"
             );
         requests[0].Properties.Select(property => property.Name).Should().Equal("Name");
-        GraphSaveOrder
-            .StoredRowsToRead(
-                [updated, Parent(6, "f", RowState.Updated)],
-                cascadeSave: false,
-                cascadeDelete: true
+
+        var kept = Parent(7, "g", RowState.Unchanged);
+        kept.CodeChildren.Add(CodeChild(70, 7, "x", RowState.Updated));
+        kept.Parts.Add(Part(7, 1, RowState.Updated));
+        var moved = PlannedSave
+            .RowsToRead([kept, Parent(8, "h", RowState.Removed)])
+            .Should()
+            .ContainSingle(
+                "消す親から移ってきた行は外部キーを読み、主キーの一部の外部キーは変わらない"
             )
+            .Subject;
+        moved.Row.Should().BeSameAs(kept.CodeChildren[0]);
+        moved.Properties.Select(property => property.Name).Should().Equal("ParentId");
+        PlannedSave
+            .RowsToRead([updated, Parent(6, "f", RowState.Updated)], cascadeSave: false)
             .Should()
             .HaveCount(2);
     }
@@ -1308,7 +1663,7 @@ public class GraphSaveOrderTests
     /// <summary>
     /// 削除する行の一意な値は、書き換えた今の値でなく保存先に残る値で読む（保存先の行が削除まで持つのは元の値）
     /// </summary>
-    [Theory(DisplayName = "GraphSaveOrder: 削除する行の値の行（一意な値は保存先の値で読む）")]
+    [Theory(DisplayName = "GraphSavePlan: 削除する行の値の行（一意な値は保存先の値で読む）")]
     [MemberData(nameof(DeletedValueRows))]
     public void HoldBack_ReadsStoredValuesOfDeletedRows(
         string id,
@@ -1343,43 +1698,36 @@ public class GraphSaveOrderTests
         }
 
         EntityBaseCore[] roots = [taker, start];
-        var requests = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave: true, cascadeDelete);
-        requests.Any(request => ReferenceEquals(request.Row, deleted)).Should().Be(read, id);
+        PlannedSave
+            .RowsToRead(roots, cascadeDelete: cascadeDelete)
+            .Any(request => ReferenceEquals(request.Row, deleted))
+            .Should()
+            .Be(read, id);
 
-        foreach (var request in requests)
-        {
-            request.Values = ReferenceEquals(request.Row, deleted)
-                ? storedCode is null
-                    ? null
-                    : [storedCode]
-                : ["taker-old"];
-        }
+        var order = PlannedSave.OrderOf(
+            roots,
+            request =>
+                !ReferenceEquals(request.Row, deleted) ? ["taker-old"]
+                : storedCode is null ? null
+                : [storedCode],
+            cascadeDelete: cascadeDelete
+        );
 
-        var order = GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete, requests)!;
-
-        order.Defers(taker).Should().Be(heldBack, id);
+        // 文を流さない行（変更の無い取る行・消す親の下の新しい行）には前後が無い
+        (order.Contains(taker) && order.Contains(deleted) && IsWrittenAfter(order, taker, deleted))
+            .Should()
+            .Be(heldBack, id);
     }
 
     [Fact(
-        DisplayName = "GraphSaveOrder: 保存先に無い削除する行の主キーを取る新しい行は、後回しのまま（先に書くと削除がその行を消す）"
+        DisplayName = "GraphSavePlan: 保存先に無い削除する行の主キーを取る新しい行は、後回しのまま（先に書くと削除がその行を消す）"
     )]
     public void HoldBack_CountsTheKeyOfADeletedRowThatIsGone()
     {
         var deleted = CodeChild(10, 1, "a", RowState.Removed);
         var replacement = CodeChild(10, 1, "b", RowState.Added);
         EntityBaseCore[] roots = [replacement, deleted];
-        var requests = GraphSaveOrder.StoredRowsToRead(
-            roots,
-            cascadeSave: true,
-            cascadeDelete: true
-        );
-        requests.Should().ContainSingle().Which.Values.Should().BeNull();
-
-        GraphSaveOrder
-            .For(roots, cascadeSave: true, cascadeDelete: true, requests)!
-            .Defers(replacement)
-            .Should()
-            .BeTrue();
+        PlannedSave.OrderOf(roots, _ => null).Should().Equal(deleted, replacement);
     }
 
     /// <summary>
@@ -1461,9 +1809,11 @@ public class GraphSaveOrderTests
             ExtraId = parent == "extra" ? 2 : null,
             RowState = RowState.Removed,
         };
-        GraphSaveOrder
-            .For([.. takerRoots, removed], cascadeSave: true, cascadeDelete: true, storedRows: [])!
-            .Defers(taker)
+        IsWrittenAfter(
+                PlannedSave.OrderOf([.. takerRoots, removed], PlannedSave.AsHeld),
+                taker,
+                removed
+            )
             .Should()
             .BeTrue(id);
     }
@@ -1770,79 +2120,134 @@ public class GraphSaveOrderTests
     }
 
     /// <summary>
-    /// 一意な値を 1 つずつずらす保存で、計画が子の一覧を読む回数は行の数に比例する（行の数の 2 乗・3 乗で歩き直さない）
+    /// 計画の手数は行の数に比例する（行の数を 4 倍にしても、計画が確保する量は 5 倍を超えない）
     /// </summary>
     /// <remarks>
-    /// 時間は機械で変わるので、子の一覧を読んだ回数で見る。上限は 1 行あたり 10 回（計画の歩きは 1 行あたり 7 回）で、行の数を倍に
-    /// しても同じ上限に収まる。
+    /// 時間は機械で変わるので、確保した量で見る。行の組ごとに矢印を持つか、行の数だけ全部を見直すと、4 倍の行で 16 倍になる。
+    /// 形は、値を 1 つずつずらす行（根どうし・同じ親の下・深い 1 本の鎖）、同じ値を大勢が指す行（同じ親から移る行）、
+    /// 輪になる行（端の行が先頭の値を取る回転）、消す行の値を 1 つずつ取る新しい行（どれも残る 1 行を指す）。
     /// </remarks>
-    [Theory(DisplayName = "GraphSaveOrder: 計画の歩きは行の数に比例する")]
-    [InlineData("roots", 100)]
-    [InlineData("roots", 200)]
-    [InlineData("children", 100)]
-    [InlineData("children", 200)]
-    [InlineData("deep", 100)]
-    [InlineData("deep", 200)]
-    public void Releases_WalkEachRowAFixedNumberOfTimes(string shape, int count)
+    [Theory(DisplayName = "GraphSavePlan: 計画の手数は行の数に比例する")]
+    [InlineData("roots")]
+    [InlineData("children")]
+    [InlineData("deep")]
+    [InlineData("moving-away")]
+    [InlineData("ring")]
+    [InlineData("replaced")]
+    public void Releases_WalkEachRowAFixedNumberOfTimes(string shape)
     {
-        var rows = Enumerable
-            .Range(1, count)
-            .Select(id => Node(id, $"s{id + 1}", RowState.Updated))
-            .ToArray();
-        NodeEntity[] roots;
+        Measure(shape, 250);
+        var few = Measure(shape, 250);
+        var many = Measure(shape, 1000);
 
-        if (shape == "roots")
+        many.Should()
+            .BeLessThan(5 * few, $"{shape}: 250 行で {few} バイト、1000 行で {many} バイト");
+
+        static long Measure(string shape, int count)
         {
-            roots = rows;
-        }
-        else if (shape == "children")
-        {
-            var parent = Node(count + 1, "parent", RowState.Unchanged);
-            parent.Below = [.. rows];
-            Array.ForEach(rows, row => row.AboveId = parent.NodeId);
-            roots = [parent];
-        }
-        else
-        {
-            for (var index = 1; index < count; index++)
+            var rows = Enumerable
+                .Range(1, count)
+                .Select(id => Node(id, $"s{id + 1}", RowState.Updated))
+                .ToArray();
+            NodeEntity[] roots = rows;
+
+            switch (shape)
             {
-                rows[index].AboveId = rows[index - 1].NodeId;
-                rows[index - 1].Below = [rows[index]];
+                case "children":
+                    var parent = Node(count + 1, "parent", RowState.Unchanged);
+                    parent.Below = [.. rows];
+                    Array.ForEach(rows, row => row.AboveId = parent.NodeId);
+                    roots = [parent];
+                    break;
+                case "deep":
+                    for (var index = 1; index < count; index++)
+                    {
+                        rows[index].AboveId = rows[index - 1].NodeId;
+                        rows[index - 1].Below = [rows[index]];
+                    }
+
+                    roots = [rows[0]];
+                    break;
+                case "moving-away":
+                    Array.ForEach(rows, row => row.Name = $"s{row.NodeId}");
+                    roots = [Node(count + 1, "gone", RowState.Removed), .. rows];
+                    break;
+                case "ring":
+                    rows[^1].Name = "s1";
+                    break;
+                case "replaced":
+                    Array.ForEach(rows, row => row.RowState = RowState.Removed);
+                    roots =
+                    [
+                        .. rows,
+                        .. rows.Select(row =>
+                        {
+                            var taker = Node(
+                                count + 1 + row.NodeId,
+                                $"s{row.NodeId}",
+                                RowState.Added
+                            );
+                            taker.AboveId = count + 1;
+                            return taker;
+                        }),
+                    ];
+                    break;
             }
 
-            roots = [rows[0]];
+            var operations = PlannedSave.Ask(roots);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var stored = operations.StoredRowsToRead();
+
+            foreach (var request in stored)
+            {
+                request.Values =
+                [
+                    .. request.Properties.Select(property =>
+                        property.Name == nameof(NodeEntity.Name)
+                            ? $"s{((NodeEntity)request.Row).NodeId}"
+                            : (object?)(count + 1)
+                    ),
+                ];
+            }
+
+            operations.Arrange(stored);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            var order = operations.Operations.Select(operation => operation.Entity).ToList();
+
+            if (shape == "replaced")
+            {
+                order.Should().HaveCount(2 * count);
+                order
+                    .Zip(order.Skip(1))
+                    .Count(pair =>
+                        pair.First.IsRemoved
+                        && ((NodeEntity)pair.Second).Name == $"s{((NodeEntity)pair.First).NodeId}"
+                    )
+                    .Should()
+                    .Be(count, "値を取る行は、手放す行のすぐ後ろに書く");
+            }
+            else if (shape is "moving-away" or "ring")
+            {
+                order.Should().Equal(shape == "ring" ? rows : [.. rows, roots[0]]);
+            }
+            else
+            {
+                order.Should().Equal(rows.Reverse(), "最後の行から逆の順に書く");
+            }
+
+            return allocated;
         }
-
-        NodeEntity.ChildReads = 0;
-        var requests = GraphSaveOrder.StoredRowsToRead(
-            roots,
-            cascadeSave: true,
-            cascadeDelete: true
-        );
-
-        foreach (var request in requests)
-        {
-            request.Values = [$"s{((NodeEntity)request.Row).NodeId}"];
-        }
-
-        var plan = GraphSaveOrder.For(roots, true, true, requests);
-
-        plan.Should().NotBeNull("最後の行から逆の順に書く計画が要る");
-        plan!.StartingPoints.Should().HaveCountGreaterThanOrEqualTo(count);
-        NodeEntity.ChildReads.Should().BeLessThanOrEqualTo(10 * count);
     }
 
     /// <summary>
     /// 4 行までの木の全部の形 × 行の状態（更新・新しい）× 一意な値の受け渡しを総当たりし、正しい順が 1 つでもあれば計画がそれを
-    /// 見つけることを確かめる。歩きの順のままで書ける保存は計画を作らず、どの計画も全部の行をちょうど 1 回書く
+    /// 見つけることを確かめる。グラフの順のままで書ける保存は並びを変えず、どの計画も全部の行をちょうど 1 回書く
     /// </summary>
     /// <remarks>
     /// 判定役は製品の関数を呼ばない：順を、一意な値の表（同じ値を 2 行が持てない）と、新しい行の下の行はその行の後、という 2 つの
     /// 決まりで流し、計画の順が断られたときだけ全部の順（最大 4!）を試す。
     /// </remarks>
-    [Theory(
-        DisplayName = "GraphSaveOrder: 小さい木の総当たり（正しい順が 1 つでもあれば見つける）"
-    )]
+    [Theory(DisplayName = "GraphSavePlan: 小さい木の総当たり（正しい順が 1 つでもあれば見つける）")]
     [InlineData(2)]
     [InlineData(3)]
     [InlineData(4)]
@@ -1881,35 +2286,26 @@ public class GraphSaveOrderTests
                     }
 
                     var roots = nodes.Where((_, index) => above[index] < 0).ToArray();
-                    var requests = GraphSaveOrder.StoredRowsToRead(
-                        roots,
-                        cascadeSave: true,
-                        cascadeDelete: true
-                    );
-
-                    foreach (var request in requests)
-                    {
-                        request.Values = [$"s{((NodeEntity)request.Row).NodeId - 1}"];
-                    }
-
-                    var plan = GraphSaveOrder.For(roots, true, true, requests);
-                    var walked = Written(roots, plan: null);
-                    var planned = plan is null
-                        ? walked
-                        : Written(plan.StartingPoints.Cast<NodeEntity>(), plan);
+                    var walked = Walked(roots);
+                    int[] planned =
+                    [
+                        .. PlannedSave
+                            .OrderOf(roots, request => [$"s{((NodeEntity)request.Row).NodeId - 1}"])
+                            .Select(row => ((NodeEntity)row).NodeId - 1),
+                    ];
                     var label =
                         $"above=[{string.Join(',', above)}] added={added:b} takes=[{string.Join(',', takes)}] order=[{string.Join(',', planned)}]";
 
-                    if (planned.Count != count || planned.Distinct().Count() != count)
+                    if (planned.Length != count || planned.Distinct().Count() != count)
                     {
                         Assert.Fail($"each row once: {label}");
                     }
 
                     if (Accepted(walked))
                     {
-                        if (plan is not null)
+                        if (!planned.SequenceEqual(walked))
                         {
-                            Assert.Fail($"the walk's order fits: {label}");
+                            Assert.Fail($"the graph order fits: {label}");
                         }
                     }
                     else if (Accepted(planned))
@@ -1963,8 +2359,8 @@ public class GraphSaveOrderTests
         reordered.Should().BeGreaterThan(0, "並べ替えて書ける保存を作っている");
         impossible.Should().BeGreaterThan(0, "どの順でも書けない保存（入れ替えなど）を作っている");
 
-        // 保存と同じ歩き方（始点から深さ優先で、ほかの歩きへ回す子を飛ばす）
-        static List<int> Written(IEnumerable<NodeEntity> starts, GraphSaveOrder? plan)
+        // グラフの順（親が子より先の、深さ優先）
+        static List<int> Walked(IEnumerable<NodeEntity> starts)
         {
             var order = new List<int>();
 
@@ -1978,14 +2374,7 @@ public class GraphSaveOrderTests
             void Walk(NodeEntity node)
             {
                 order.Add(node.NodeId - 1);
-
-                foreach (var child in node.Below)
-                {
-                    if (plan is null || !plan.Defers(child))
-                    {
-                        Walk(child);
-                    }
-                }
+                node.Below.ForEach(Walk);
             }
         }
 

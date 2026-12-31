@@ -61,7 +61,7 @@
 - 後勝ちは復活までは含まない。更新として開始した行を他者が削除していれば `SaveConflictException.NotFound` で失敗する。さもなければ削除済みの行を UPDATE が蘇らせる。黙って捨てるのも不可で、rows は保存フェーズで計上済み・`GraphSaveOperations.Settle` も無条件なので、「戻り値 1 件・RowState=Unchanged・ストアに行なし」になる（実測）。
 - staged が削除マークなら競合にしない（既に無い行の削除は実 DB でも no-op。版の有無に依らない）。
 - 取り込み時に行が無かった削除（基準 null・staged 削除）は、検証も適用もしない。公開時にそのキーにある行は After 待機中に他者が入れた行で、この保存が見た行ではない。適用すると他者の行を消し、版あり×Optimistic では偽の Modified になる。判定は `InMemorySaveStaging.StartedWithoutRow`。
-  - 同じ保存で同じキーを削除して足すと、削除が先に走る（`GraphSaveOrder`：削除する行のキーを取る新しい行は削除の後に書く）。取り込み時に行が無ければ削除は何もせず、新しい行が残る。並びに依らない。
+  - 同じ保存で同じキーを削除して足すと、削除が先に走る（`GraphSavePlan`：キーを手放す行を、取る行より先に並べる）。取り込み時に行が無ければ削除は何もせず、新しい行が残る。並びに依らない。
   - 公開の一意制約の検査（`VerifyStagedUniqueness` が引く `ComposeView` の view）と適用は、削除を同じ判定 `InMemorySaveStaging.RemovesStoredRow`（削除マークで、取り込み時に行があった）で決める。view だけが削除を無条件に外すと、適用が残す他者の行が検査から消え、その行と同じ一意な値をこの保存の新しい行が取って、同じ値の行が 2 つストアに残る。
 - 同じ保存で削除して同じキーで足した行は、取り込み時に行があっても、公開の前に他者が消していれば、削除が 0 行に当たったとみなして新しい行を書く（QuickER 版の DELETE と INSERT と同じ）。判定は削除の印（`Stage(null)` が覚える `InMemorySaveStaging.WritesAfterDeleting`）で、全件必須（`RequireAllOperations`）なら削除の `NotFound`。印を見ないと、ステージが新しい行でも基準の行の消失で NotFound になる。
 - 版なしと ForceOverwrite の後勝ちは列ごと：ステージは行の写しと保存が書いた列の集合（`StageColumns`・`WrittenColumns`）を持ち、公開と `ComposeView` は `PublishedRow` の 1 か所で、書いた列だけを公開の時点の行へ重ねる。INSERT と除外列を引き継がない UPDATE は全列、`PreserveUnset` が引き継いだ除外列は書いていない列、After の `WriteColumnValue` はその列と版だけ。両方が書いた列は保存の値。行全体を置くと、After 待機中に他者が書いた blob・列が古い値へ戻る。版あり × Optimistic は Modified で断るので届かない。

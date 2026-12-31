@@ -54,6 +54,7 @@ internal static partial class ParityRows
             .. ClaudeMdSplit(),
             .. DocLinks(),
             .. ClassDiagrams(),
+            .. FlowDiagrams(),
             .. RefusedNames(),
             .. Workflow(),
             .. Resources(),

@@ -47,7 +47,9 @@
 - DI 登録は `ISaveHook<T>`（0..N）＋各 `AddGenerated*` の `TryAddScoped<ISaveHookRegistry>`（keyed 版はファクトリで `GetService` を明示）。Repository 基底 / 具象に省略可能な第 2 引数 `ISaveHookRegistry? saveHooks = null`（手動 new は不変）。
 - DI なし経路も公式サポートする。`SaveHookRegistry`（`new SaveHookRegistry().Add<T>(hook)` の連鎖でリポジトリのコンストラクタへ渡す）は、追加順に発火して DI 版と同じ意味論にする。型消去した辞書＋型付き `SaveHookInvoker<T>` でリフレクションなし。組み立てはスレッドセーフでないので、リポジトリへ渡す前に全部追加し、以後は読み取り専用にする。
 - DI 経路の登録糖衣 `AddSaveHook(services, object hook)` は、インスタンスが実装する `ISaveHook<TEntity>` を全部走査して singleton 登録する（エンティティ型ごとの分岐を登録コードから消す）。1 つも実装していなければ、黙って何も登録しないのを避けるため `ArgumentException`。
-- 操作の一覧は、どの実装先も `GraphSaveOperations.CollectAsync`（`_06`）だけが作る。最初の行を書く前に、書く順（`GraphSaveOrder` の段）で行をたどり、外部キーを埋めて Before を全部呼び、操作（`GraphSaveOperation`）を決める。フックの無い保存も同じ道を通る。実装先は一覧を順に書くだけで、自分ではたどらない。
+- 操作の一覧は、どの実装先も `GraphSaveOperations.AskAsync`（`_06`）だけが作る。接続を開く前に、新しい行と更新する行（親が先）→ 削除する行（子が先）→ フックが後から印を付けた行の 3 回に分けて行をたどり、外部キーを埋めて Before を全部呼び、操作（`GraphSaveOperation`）を決める。書く順はその後に `Arrange` が決める（→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く順」）。フックの無い保存も同じ道を通る。実装先は一覧を順に書くだけで、自分ではたどらない。
+  - docs が約束するフックの順は 3 つだけ：新しい行と更新する行の Before は親が先・削除する行の Before は子が先・削除の Before は後。After は書いた順。
+  - Before の結果で通せなくなった保存は `GraphConsistency.CheckAfterHooks` の 1 か所が断る（→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く前に断る保存」）。変更の無い根の下に足した行も、ほかのフックに聞いてから書く。
   - 操作は Before に渡した時点で決まり、フックが後から `RowState` を変えても変わらない。Before が、たどり終えた変更の無い行に `MarkUpdated()` で印を付けると、その行の Before を呼んでから、その行の本来の位置の更新に加える（`AskEditedRowsAsync`。新しい印が無くなるまで繰り返す）。後から付けた削除・新規の印は次の保存へ残す。
   - 登録順で最初の `SaveHookDecision.Skip` で短絡し、その 1 件だけを一覧に入れない（RowState は据え置き）。整合はフック実装者の責任（削除は子から順なので、「root だけスキップ」は子が消え root が残る。矛盾スキップは FK 制約→例外→全ロールバック）。
   - 後始末は `GraphSaveOperations.Settle`（コミットの後）だけが行う。一覧にある行だけを Unchanged にし、残した親のコレクションから、消した子を外す。
@@ -86,7 +88,7 @@
 
 ## トランザクション失敗経路
 
-- 生成 Repository のトランザクション失敗経路は、catch から共有ヘルパー `SqlTransactions.RollbackQuietlyAsync` だけを呼ぶ（Save〔単一 / 複数で共通の `SaveRootsAsync`〕・SQLite の BulkInsert / blob write・ExecuteDelete・複数の文を流す `ExecuteSqlBatchAsync` の 5 箇所）。Save の catch だけは、続けて保存が埋めた外部キーを戻す（`GraphConsistency.RestoreFilled`。例外を投げない）。コミット後処理（`versions.Apply()`・`GraphSaveOperations.Settle`）は try の外に置く。
+- 生成 Repository のトランザクション失敗経路は、catch から共有ヘルパー `SqlTransactions.RollbackQuietlyAsync` だけを呼ぶ（Save〔単一 / 複数で共通の `SaveRootsAsync`〕・SQLite の BulkInsert / blob write・ExecuteDelete・複数の文を流す `ExecuteSqlBatchAsync` の 5 箇所）。Save の catch だけは、続けて保存が埋めた外部キーを戻す（`GraphConsistency.RestoreKeys`。例外を投げない）。コミット後処理（`versions.Apply()`・`GraphSaveOperations.Settle`）は try の外に置く。
 - ヘルパーは「完了済み（`Connection is null`）なら何もしない・Rollback 自身の例外は握り潰す・常に `CancellationToken.None`」。完了済みトランザクションへの Rollback は `InvalidOperationException` になり、catch から出た例外が伝播中の元の例外を置き換えて、失敗原因が完全に消える（ビルドでも型検査でも出ない）。
 - トランザクションの破棄も失敗経路の一部で、生成テンプレートはトランザクションを `using`（`await using var`・`using var`・`using (var`・`await using (var` のどの書き方も）で受けず、`try` の `finally` から `SqlTransactions.DisposeQuietlyAsync` を呼ぶ。対象は QuickER 版の Save（単一 / 複数で共通）・BulkInsert・`ExecuteSqlBatchAsync`・SQLite の blob の読み取り（自分で張ったトランザクションだけ）と書き込み・カスケードの ExecuteDelete と、EF Core 版の ExecuteDelete・`UpdateWritingOwnColumnsAsync`・`SaveTrackedGraphAsync` の 9 か所。
   - 終わっていないトランザクションの破棄は巻き戻しを流す。網が切った接続では、catch の `RollbackQuietlyAsync` が巻き戻しの失敗を握った後もトランザクションが終わらずに残り、破棄の巻き戻しが投げる（SqlClient は `SqlTransaction.Dispose` → 「接続は閉じています」の `InvalidOperationException`。EF Core の `IDbContextTransaction` も同じ所を通る）。`finally` から出た例外は伝播中の元の例外（網の `SqlException`・フックの例外）を置き換え、利用者に網の失敗が見えず `RemoteConnectivity.IsUnreachable` も偽になる。

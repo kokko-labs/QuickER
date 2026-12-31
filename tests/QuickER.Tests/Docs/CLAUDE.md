@@ -1,6 +1,6 @@
 # tests/QuickER.Tests/Docs
 
-CLAUDE.md・docs・方言の宣言の整合ガード（依存図・フォルダ一覧を実体と機械照合、docs 索引・ライセンス文書のパリティ、docs の方言の表と宣言の照合、docs のクラス図と型の照合、ワークフロー〔`.github/workflows`〕の照合）。
+CLAUDE.md・docs・方言の宣言の整合ガード（依存図・フォルダ一覧を実体と機械照合、docs 索引・ライセンス文書のパリティ、docs の方言の表と宣言の照合、docs のクラス図と型の照合、docs のグラフ保存の図と早見表の照合、ワークフロー〔`.github/workflows`〕の照合）。
 テストのフォルダ構成全体は、ルートの `CLAUDE.md` の索引に従う。
 
 ## docs の方言の表
@@ -68,6 +68,17 @@ docs の Mermaid のクラス図は、ランタイムと生成フィクスチャ
   - 自己検査の行 `class-diagram-parse-probe`（合成の図で読み取りの誤りを行の番号で名指しする）と `class-diagram-compare-probe`（実際の図を 1 か所ずつ壊した写しを、決めた照合だけが名指しする）。
 - 図を足すときは、目印と `ClassDiagramDocs.Entries` の登録（下限の数とテーブルごとの型を引くフィクスチャ）を同じ区切りで足す。下限は図の今の数から決める（`-uniform` はフィクスチャの数で増えるので実測の値より低めに置く）。
 - ガード：`ParityTests`（行 `class-diagram-value-objects-edges`・`class-diagram-entity-edit-model-mapper-edges`・`class-diagram-repositories-edges`・`class-diagram-markers`・`class-diagram-parse-probe`・`class-diagram-compare-probe`）・`parity:class-diagram-value-objects-edges`・`parity:class-diagram-value-objects-runtime-edges`・`parity:class-diagram-value-objects-uniform`・`parity:class-diagram-value-objects-nodes`・`parity:class-diagram-value-objects-constraints-and-members`・`parity:class-diagram-value-objects-ja-matches-en`・`parity:class-diagram-markers`・`parity:class-diagram-parse-probe`・`parity:class-diagram-compare-probe`。mutation 実証済み（docs の側は、矢印の種類・向き・欠け・類の改名・注記・型引数の名前・メンバー・制約とプロパティのラベル・ランタイムの矢印・右向きの矢印・目印の削除・日本語だけの変更のどれも、決めた行が赤。読み取りの側は、基底の型のインターフェイスを除かない・実装を継承と読む・拡張面の判定を外す・型引数の名前を図から取る・継承のラベルを断らない・1 つのフィクスチャの関係を落とす、のどれも赤）。
+
+## docs のグラフ保存の図と早見表
+
+`docs/code-generation-saving(.ja).md` の、保存の流れと書く順の図・断る形の図・早見表は、製品の答えと一致する。手で描くと、断る形を足すか変えたときに、通らない保存を通ると教えるか、通る保存を避けさせる。
+
+- 目印：図は `<!-- flow-diagram: 名前 -->`、表は `<!-- save-table: 名前 -->`。置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.FlowDiagrams.cs`（登録と読み取りは `GraphSaveDocs`・自己検査は `GraphSaveDocsProbes`）。
+- 図：英日で箱の Id・矢印・色分けの並びが同じ。断る箱の Id は登録（`Refusals`）と、テンプレートの `The graph cannot be saved` で始まる例外の全部と、2 方向に一致する。断る文を足すと、登録と箱が無ければ赤になる。
+- 早見表：マスの記号と決まった語は `GraphSaveAnswerTables` の答えと一致する。その答えは `GraphSaveAnswerTablesTests` が、マスごとの保存を 3 実装先で実際に流して確かめる。
+  - 空のマスと、見出しの食い違いは赤。実装先で違うマスは注を付け、違いを受け持つテストの型を答えに書く。
+- 図か表を足すとき・答えを変えるとき：答えの表 → 登録 → docs の英日を同じ区切りで直す。断る理由の説明の文は照合しないので、手で読み直す。
+- ガード：`ParityTests`（行 `flow-diagram-markers`・`flow-diagram-graph-save-flow-ja-matches-en`・`flow-diagram-graph-save-refusals`・`flow-diagram-graph-save-refused-boxes`・`save-table-markers`・`graph-save-docs-probe`）・`GraphSaveAnswerTablesTests`。
 
 ## docs の生成が断る名前の表
 

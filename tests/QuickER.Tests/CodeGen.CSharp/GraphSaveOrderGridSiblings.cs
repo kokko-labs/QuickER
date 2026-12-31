@@ -15,6 +15,7 @@ namespace QuickER.Tests.CodeGen.CSharp;
 
 /// <summary>2 つの子の表を持つ親（子の並びは、型がコレクションを宣言した順）</summary>
 internal interface ISiblingOrder<TLine>
+    where TLine : SiblingLineRow
 {
     int RowId { get; set; }
 
@@ -22,7 +23,7 @@ internal interface ISiblingOrder<TLine>
 
     List<TLine> Lines { get; set; }
 
-    List<SiblingShipment> Shipments { get; set; }
+    List<SiblingShipment<TLine>> Shipments { get; set; }
 }
 
 /// <summary>明細のコレクションを先に持つ親</summary>
@@ -41,7 +42,7 @@ internal sealed class SiblingOrderLinesFirst<TLine> : EntityBaseCore, ISiblingOr
     public List<TLine> Lines { get; set; } = [];
 
     [NavigationReference("orders", "row_id", "shipments", "above_id", true, true, false)]
-    public List<SiblingShipment> Shipments { get; set; } = [];
+    public List<SiblingShipment<TLine>> Shipments { get; set; } = [];
 }
 
 /// <summary>出荷のコレクションを先に持つ親</summary>
@@ -57,7 +58,7 @@ internal sealed class SiblingOrderShipmentsFirst<TLine> : EntityBaseCore, ISibli
     public string? Name { get; set; }
 
     [NavigationReference("orders", "row_id", "shipments", "above_id", true, true, false)]
-    public List<SiblingShipment> Shipments { get; set; } = [];
+    public List<SiblingShipment<TLine>> Shipments { get; set; } = [];
 
     [NavigationReference("orders", "row_id", "lines", "above_id", true, true, false)]
     public List<TLine> Lines { get; set; } = [];
@@ -79,18 +80,20 @@ internal abstract class SiblingLineRow : EntityBaseCore
 
 /// <summary>出荷へのリレーションを、グラフ保存の対象から外した明細</summary>
 [Table("lines")]
+[UniqueConstraint("Name", Name = "UQ_lines_name")]
 internal sealed class SiblingLineWithExcludedLink : SiblingLineRow
 {
     [NavigationReference("lines", "row_id", "shipments", "link_id", true, false, false)]
-    public List<SiblingShipment> Shipments { get; set; } = [];
+    public List<SiblingShipment<SiblingLineWithExcludedLink>> Shipments { get; set; } = [];
 }
 
 /// <summary>参照される側の子（明細）</summary>
 [Table("lines")]
+[UniqueConstraint("Name", Name = "UQ_lines_name")]
 internal sealed class SiblingLine : SiblingLineRow
 {
     [NavigationReference("lines", "row_id", "shipments", "link_id", true, true, false)]
-    public List<SiblingShipment> Shipments { get; set; } = [];
+    public List<SiblingShipment<SiblingLine>> Shipments { get; set; } = [];
 }
 
 /// <summary>出荷が明細を参照する形（一括の連鎖の削除の水準）</summary>
@@ -108,7 +111,8 @@ internal enum SiblingLink
 
 /// <summary>もう一方の子（明細）を参照する子（出荷）</summary>
 [Table("shipments")]
-internal sealed class SiblingShipment : EntityBaseCore
+internal sealed class SiblingShipment<TLine> : EntityBaseCore
+    where TLine : SiblingLineRow
 {
     [Key]
     [Column("row_id")]
@@ -124,11 +128,11 @@ internal sealed class SiblingShipment : EntityBaseCore
     public int? LinkId { get; set; }
 
     [NavigationReference("lines", "row_id", "shipments", "link_id", false, false, true)]
-    public SiblingLine? Line { get; set; }
+    public TLine? Line { get; set; }
 }
 
 /// <summary>
-/// 根 1 行と子 2 行の組を、子が 2 つの表に分かれる型へ写して保存する（参照を持つ子を出荷、もう一方を明細とする）
+/// 根 1 行と子の組を、子が 2 つの表に分かれる型へ写して保存する（参照を持つ子を出荷、ほかを明細とする）
 /// </summary>
 /// <remarks>
 /// 出荷は注文の直下にだけ置く。先に並ぶ子が出荷の組は、出荷のコレクションを先に宣言した親で保存する。
@@ -139,15 +143,125 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
         rule,
         action =>
             "CREATE TABLE orders (row_id INTEGER PRIMARY KEY, name TEXT NOT NULL); "
-            + $"CREATE TABLE lines (row_id INTEGER PRIMARY KEY, name TEXT NOT NULL, above_id INTEGER REFERENCES orders (row_id) {action}); "
+            + $"CREATE TABLE lines (row_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, above_id INTEGER REFERENCES orders (row_id) {action}); "
             + $"CREATE TABLE shipments (row_id INTEGER PRIMARY KEY, name TEXT NOT NULL, above_id INTEGER REFERENCES orders (row_id) {action}, "
             + $"link_id INTEGER REFERENCES lines (row_id) {action})"
     )
 {
     /// <summary>写せる組（根の下に子が 2 行あり、片方の子だけがもう一方を参照するか、参照していた）</summary>
-    /// <remarks>名前は、保存先の行は元のまま、新しい行は空いている名前だけにする（名前の受け渡しは 1 つの表の網が見る）。</remarks>
+    /// <remarks>名前は、保存先の行は元のまま、新しい行は空いている名前だけにする（名前の受け渡しは <see cref="HandoverCases"/> が作る）。</remarks>
     public static IEnumerable<GridCase> Cases() =>
         GraphSaveOrderGrid.All(3).Where(gridCase => IsBuilt(gridCase.Rows));
+
+    /// <summary>
+    /// 注文 1・明細 2・出荷 1 の組のうち、明細がもう一方の明細の名前を取り、出荷がどちらかの明細を指すか指していたものの全部
+    /// </summary>
+    /// <remarks>
+    /// 一意な値は表ごとなので、受け渡しは表をまたがない。1 つの表の中の受け渡しと、ほかの表からの参照が重なる形だけを作る。
+    /// </remarks>
+    public static IEnumerable<GridCase> HandoverCases()
+    {
+        foreach (var shipment in new[] { 1, 3 })
+        {
+            var (first, second) = shipment == 1 ? (2, 3) : (1, 2);
+
+            // 名前の持ち主は保存先にある明細なので、注文も保存先にある
+            foreach (var root in new[] { RowState.Updated, RowState.Unchanged })
+            {
+                foreach (var one in Lines(second))
+                {
+                    foreach (var other in Lines(first))
+                    {
+                        // 取る名前は保存先の行が持つものに限り、2 行が同じ名前を書かない
+                        if (
+                            (one.TakenFrom < 0 && other.TakenFrom < 0)
+                            || (one.TakenFrom >= 0 && !other.IsStored)
+                            || (other.TakenFrom >= 0 && !one.IsStored)
+                        )
+                        {
+                            continue;
+                        }
+
+                        foreach (
+                            var sent in Shipments([
+                                .. new[] { (first, one), (second, other) }
+                                    .Where(pair => pair.Item2.IsStored)
+                                    .Select(pair => pair.Item1),
+                            ])
+                        )
+                        {
+                            var rows = new GridRow[4];
+                            rows[0] = new(root, -1, -1, GridName.Kept, -1);
+                            rows[first] = one;
+                            rows[second] = other;
+                            rows[shipment] = sent;
+                            yield return new GridCase(rows);
+                        }
+                    }
+                }
+            }
+
+            IEnumerable<GridRow> Lines(int sibling) =>
+                [
+                    new(RowState.Added, 0, -1, GridName.Free, -1),
+                    new(RowState.Added, 0, -1, GridName.Taken, sibling),
+                    new(RowState.Updated, 0, 0, GridName.Kept, -1),
+                    new(RowState.Updated, 0, 0, GridName.Free, -1),
+                    new(RowState.Updated, 0, 0, GridName.Taken, sibling),
+                    new(RowState.Unchanged, 0, 0, GridName.Kept, -1),
+                    new(RowState.Removed, 0, 0, GridName.Kept, -1),
+                ];
+
+            IEnumerable<GridRow> Shipments(int[] stored)
+            {
+                foreach (var link in new[] { first, second })
+                {
+                    yield return new(RowState.Added, 0, -1, GridName.Free, -1, link);
+                }
+
+                foreach (var link in new[] { -1, first, second })
+                {
+                    foreach (var storedLink in stored.Prepend(-1))
+                    {
+                        if (link >= 0 || storedLink >= 0)
+                        {
+                            yield return new(
+                                RowState.Updated,
+                                0,
+                                0,
+                                GridName.Kept,
+                                -1,
+                                link,
+                                storedLink
+                            );
+                        }
+                    }
+                }
+
+                foreach (var storedLink in stored)
+                {
+                    yield return new(
+                        RowState.Unchanged,
+                        0,
+                        0,
+                        GridName.Kept,
+                        -1,
+                        storedLink,
+                        storedLink
+                    );
+                    yield return new(
+                        RowState.Removed,
+                        0,
+                        0,
+                        GridName.Kept,
+                        -1,
+                        storedLink,
+                        storedLink
+                    );
+                }
+            }
+        }
+    }
 
     public override Task<GridSave> SaveAsync(
         GridBackend backend,
@@ -174,7 +288,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
         && rows.Count(row => row.Link > 0 || row.StoredLink > 0) == 1;
 
     private static int ShipmentOf(IReadOnlyList<GridRow> rows) =>
-        rows[1].Link > 0 || rows[1].StoredLink > 0 ? 1 : 2;
+        rows[1].Link > 0 || rows[1].StoredLink > 0 ? 1 : rows.Count - 1;
 
     private async Task<GridSave> SaveAsync<TOrder, TLine>(
         GridBackend backend,
@@ -188,7 +302,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
         var hooks = new SaveHookRegistry()
             .Add(new GridRecorder<TOrder>(log, row => row.RowId))
             .Add(new GridRecorder<TLine>(log, row => row.RowId))
-            .Add(new GridRecorder<SiblingShipment>(log, row => row.RowId));
+            .Add(new GridRecorder<SiblingShipment<TLine>>(log, row => row.RowId));
         var store = new InMemoryDataStore();
 
         if (backend == GridBackend.InMemory)
@@ -211,7 +325,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
             if (index == shipmentRow)
             {
                 order.Shipments.Add(
-                    Shipment(index, gridCase.NameOf(index), row.Above, row.Link, row.State)
+                    Shipment<TLine>(index, gridCase.NameOf(index), row.Above, row.Link, row.State)
                 );
             }
             else
@@ -221,7 +335,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
         }
 
         return await ObserveAsync(
-            gridCase,
+            IsWritten(gridCase),
             log,
             () => repository.SaveAsync(order, cancellationToken: cancellationToken),
             backend == GridBackend.InMemory
@@ -306,7 +420,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
 
         var deleted = 0;
         var save = await ObserveAsync(
-            gridCase,
+            IsWritten(gridCase),
             new GridHookLog(),
             async () =>
                 deleted = await Repository<TOrder, TLine>(backend, store, new SaveHookRegistry())
@@ -357,7 +471,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
     {
         var orders = new HandwrittenRepositories.Memory<TOrder>(store);
         var lines = new HandwrittenRepositories.Memory<TLine>(store);
-        var shipments = new HandwrittenRepositories.Memory<SiblingShipment>(store);
+        var shipments = new HandwrittenRepositories.Memory<SiblingShipment<TLine>>(store);
 
         foreach (var (row, index) in gridCase.Rows.Select((row, index) => (row, index)))
         {
@@ -371,7 +485,13 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
                     ? orders.InsertAsync(Order<TOrder, TLine>(RowState.Added, 0), cancellationToken)
                 : index == ShipmentOf(gridCase.Rows)
                     ? shipments.InsertAsync(
-                        Shipment(index, index, row.StoredAbove, row.StoredLink, RowState.Added),
+                        Shipment<TLine>(
+                            index,
+                            index,
+                            row.StoredAbove,
+                            row.StoredLink,
+                            RowState.Added
+                        ),
                         cancellationToken
                     )
                 : lines.InsertAsync(
@@ -391,7 +511,7 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
     {
         var orders = new HandwrittenRepositories.Memory<TOrder>(store);
         var lines = new HandwrittenRepositories.Memory<TLine>(store);
-        var shipments = new HandwrittenRepositories.Memory<SiblingShipment>(store);
+        var shipments = new HandwrittenRepositories.Memory<SiblingShipment<TLine>>(store);
         return Dump(
             (await orders.GetAllAsync(cancellationToken))
                 .Select(row => (row.RowId, row.Name, (int?)null, (int?)null))
@@ -428,13 +548,14 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
             RowState = state,
         };
 
-    private static SiblingShipment Shipment(
+    private static SiblingShipment<TLine> Shipment<TLine>(
         int row,
         int name,
         int above,
         int link,
         RowState state
-    ) =>
+    )
+        where TLine : SiblingLineRow =>
         new()
         {
             RowId = row + 1,
@@ -455,7 +576,14 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
             "DELETE FROM orders",
         };
 
-        foreach (var row in new[] { 0, 3 - shipment, shipment }.Where(row => rows[row].IsStored))
+        int[] order =
+        [
+            0,
+            .. Enumerable.Range(1, rows.Count - 1).Where(row => row != shipment),
+            shipment,
+        ];
+
+        foreach (var row in order.Where(row => rows[row].IsStored))
         {
             var (table, references) =
                 row == 0 ? ("orders", "")
@@ -510,24 +638,19 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
                 .HasForeignKey(row => row.AboveId)
                 .OnDelete(TRule.Behavior);
             order
-                .HasMany<SiblingShipment>(nameof(ISiblingOrder<TLine>.Shipments))
+                .HasMany<SiblingShipment<TLine>>(nameof(ISiblingOrder<TLine>.Shipments))
                 .WithOne()
                 .HasForeignKey(row => row.AboveId)
                 .OnDelete(TRule.Behavior);
             var line = HandwrittenRepositories.Plain(modelBuilder.Entity<TLine>());
             line.Property(row => row.RowId).ValueGeneratedNever();
-            var shipment = HandwrittenRepositories.Plain(modelBuilder.Entity<SiblingShipment>());
+            line.HasIndex(row => row.Name).IsUnique();
+            var shipment = HandwrittenRepositories.Plain(
+                modelBuilder.Entity<SiblingShipment<TLine>>()
+            );
             shipment.Property(row => row.RowId).ValueGeneratedNever();
-            var isLinkSaved = typeof(TLine) == typeof(SiblingLine);
-
-            // 出荷の側の参照は、対象から外していない明細の型を指す
-            if (!isLinkSaved)
-            {
-                shipment.Ignore(row => row.Line);
-            }
-
-            line.HasMany<SiblingShipment>(nameof(SiblingLine.Shipments))
-                .WithOne(isLinkSaved ? nameof(SiblingShipment.Line) : null)
+            line.HasMany<SiblingShipment<TLine>>(nameof(SiblingLine.Shipments))
+                .WithOne(row => row.Line)
                 .HasForeignKey(row => row.LinkId)
                 .OnDelete(TRule.Behavior);
         }

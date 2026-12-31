@@ -41,8 +41,17 @@ public enum SaveOrderShape
     /// <summary>注文ごと消す出荷が、保存先では一緒に消す明細を参照し、手元では参照を外してある</summary>
     RemovedShipmentWithClearedLink,
 
-    /// <summary>更新する出荷が、一覧で先にあり、キーでは後ろの出荷が同じ保存で手放す名前を、大文字小文字だけ違う綴りで取る</summary>
+    /// <summary>更新する出荷が、後ろの出荷が同じ保存で手放す名前を、大文字小文字だけ違う綴りで取る</summary>
     TakesFreedNameInOtherCase,
+
+    /// <summary>更新する出荷が、後ろの出荷が同じ保存で手放す名前を、末尾の空白だけ違う綴りで取る</summary>
+    TakesFreedNameWithTrailingSpace,
+
+    /// <summary>名前の列が固定長（DB が空白で埋める）で、更新する出荷が、後ろの出荷が同じ保存で手放す名前を取る</summary>
+    TakesFreedPaddedName,
+
+    /// <summary>新しい出荷が、更新する明細の手放す名前を取る新しい明細を参照する</summary>
+    NewShipmentOfLineTakingFreedName,
 }
 
 /// <summary>書く順の 1 組</summary>
@@ -54,6 +63,9 @@ public sealed record SaveOrderCase(SaveOrderShape Shape, bool LinesFirst, bool C
     /// <summary>ケースの名前</summary>
     public string Id =>
         $"{Shape}-{(LinesFirst ? "LinesFirst" : "ShipmentsFirst")}-{(Cascade ? "Cascade" : "NoAction")}";
+
+    /// <summary>出荷の名前の列が固定長か</summary>
+    public bool PadsNames => Shape == SaveOrderShape.TakesFreedPaddedName;
 
     /// <summary>流す組</summary>
     public static IReadOnlyList<SaveOrderCase> All { get; } =
@@ -126,6 +138,7 @@ internal abstract class SaveOrderLineRow : EntityBaseCore
 
 /// <summary>明細</summary>
 [Table("lines")]
+[UniqueConstraint("Name", Name = "UQ_lines_name")]
 internal sealed class SaveOrderLine : SaveOrderLineRow
 {
     [NavigationReference("lines", "row_id", "shipments", "link_id", true, true, false)]
@@ -134,6 +147,7 @@ internal sealed class SaveOrderLine : SaveOrderLineRow
 
 /// <summary>出荷へのリレーションを、グラフ保存の対象から外した明細</summary>
 [Table("lines")]
+[UniqueConstraint("Name", Name = "UQ_lines_name")]
 internal sealed class SaveOrderUnsavedLinkLine : SaveOrderLineRow
 {
     [NavigationReference("lines", "row_id", "shipments", "link_id", true, false, false)]
@@ -142,6 +156,7 @@ internal sealed class SaveOrderUnsavedLinkLine : SaveOrderLineRow
 
 /// <summary>明細を参照する出荷</summary>
 [Table("shipments")]
+[UniqueConstraint("Name", Name = "UQ_shipments_name")]
 internal sealed class SaveOrderShipment<TLine> : EntityBaseCore
     where TLine : SaveOrderLineRow
 {
@@ -163,12 +178,14 @@ internal sealed class SaveOrderShipment<TLine> : EntityBaseCore
 }
 
 /// <summary>書く順の組を、手書きの型の Repository で SQL Server へ流す</summary>
+/// <remarks>表の一意制約は、生成したエンティティと同じく型にも宣言する（宣言が無いと、保存は名前の受け渡しを知らずに順を決める）。</remarks>
 internal static class SaveOrderWorld
 {
     /// <summary>外部キーの規則ごとに表を作り直す</summary>
     public static async Task CreateTablesAsync(
         SqlServerContainerFixture fixture,
         bool cascade,
+        bool padsNames,
         CancellationToken cancellationToken
     )
     {
@@ -176,7 +193,7 @@ internal static class SaveOrderWorld
         await fixture.ExecuteAsync(
             "CREATE TABLE orders (row_id int NOT NULL PRIMARY KEY); "
                 + "CREATE TABLE lines (row_id int NOT NULL PRIMARY KEY, name nvarchar(20) NOT NULL UNIQUE, above_id int NOT NULL REFERENCES orders (row_id)); "
-                + "CREATE TABLE shipments (row_id int NOT NULL PRIMARY KEY, name nvarchar(20) NOT NULL UNIQUE, above_id int NOT NULL REFERENCES orders (row_id), "
+                + $"CREATE TABLE shipments (row_id int NOT NULL PRIMARY KEY, name {(padsNames ? "nchar(4)" : "nvarchar(20)")} NOT NULL UNIQUE, above_id int NOT NULL REFERENCES orders (row_id), "
                 + $"link_id int NULL REFERENCES lines (row_id) ON DELETE {(cascade ? "CASCADE" : "NO ACTION")})",
             cancellationToken
         );
@@ -223,6 +240,9 @@ internal static class SaveOrderWorld
             SaveOrderShape.BulkDeleteWithUnsavedLink => "3 []",
             SaveOrderShape.RemovedShipmentWithClearedLink => "3 []",
             SaveOrderShape.TakesFreedNameInOtherCase => "2 [o1 s12@1:=B s13@1:=c]",
+            SaveOrderShape.TakesFreedNameWithTrailingSpace => "2 [o1 s12@1:=b  s13@1:=c]",
+            SaveOrderShape.NewShipmentOfLineTakingFreedName => "3 [l11@1=c l14@1=a o1 s12@1:14=a]",
+            SaveOrderShape.TakesFreedPaddedName => "2 [o1 s12@1:=b    s13@1:=c   ]",
             _ => throw new ArgumentOutOfRangeException(nameof(orderCase)),
         };
 
@@ -357,10 +377,14 @@ internal static class SaveOrderWorld
             orderCase.Shape switch
             {
                 SaveOrderShape.NewShipmentOfNewLine => "",
+                SaveOrderShape.NewShipmentOfLineTakingFreedName => Order1
+                    + "INSERT INTO lines VALUES (11, N'a', 1)",
                 SaveOrderShape.TakerLeavesRemovedLine => Order1
                     + "INSERT INTO lines VALUES (11, N'a', 1); "
                     + "INSERT INTO shipments VALUES (12, N'a', 1, NULL), (13, N'b', 1, 11)",
-                SaveOrderShape.TakesFreedNameInOtherCase => Order1
+                SaveOrderShape.TakesFreedNameInOtherCase
+                or SaveOrderShape.TakesFreedNameWithTrailingSpace
+                or SaveOrderShape.TakesFreedPaddedName => Order1
                     + "INSERT INTO shipments VALUES (12, N'a', 1, NULL), (13, N'b', 1, NULL)",
                 SaveOrderShape.ShipmentOfLineTakingRemovedName => Order1
                     + "INSERT INTO lines VALUES (11, N'a', 1); "
@@ -417,17 +441,29 @@ internal static class SaveOrderWorld
                     [Line(11, 1, "a", RowState.Removed)],
                     [Shipment(12, 1, "a", null, RowState.Removed)]
                 ),
-                SaveOrderShape.TakesFreedNameInOtherCase => Order(
+                SaveOrderShape.NewShipmentOfLineTakingFreedName => Order(
                     1,
                     RowState.Unchanged,
-                    [],
-                    [
-                        Shipment(13, 1, "c", null, RowState.Updated),
-                        Shipment(12, 1, "B", null, RowState.Updated),
-                    ]
+                    [Line(14, 1, "a", RowState.Added), Line(11, 1, "c", RowState.Updated)],
+                    [Shipment(12, 1, "a", 14, RowState.Added)]
                 ),
+                SaveOrderShape.TakesFreedNameInOtherCase => TakesFreedName("B"),
+                SaveOrderShape.TakesFreedNameWithTrailingSpace => TakesFreedName("b "),
+                SaveOrderShape.TakesFreedPaddedName => TakesFreedName("b"),
                 _ => throw new InvalidOperationException($"グラフを持たない形 {orderCase.Shape}"),
             };
+
+        /// <summary>出荷 12 が、後ろの出荷 13 の手放す名前（b）を取る</summary>
+        private static TOrder TakesFreedName(string taken) =>
+            Order(
+                1,
+                RowState.Unchanged,
+                [],
+                [
+                    Shipment(12, 1, taken, null, RowState.Updated),
+                    Shipment(13, 1, "c", null, RowState.Updated),
+                ]
+            );
 
         private static TOrder Order(
             int key,

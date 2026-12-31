@@ -1,3 +1,4 @@
+using QuickER.Tests.CodeGen.CSharp;
 using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
@@ -6,7 +7,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// SQL Server の保存の途中で行が書かれる網と、外のトランザクションの組が作らない形の宣言（QuickER.Tests にもリンクで入るので、
 /// Integration の型を cref でも参照しない）
 /// </summary>
-/// <remarks>純粋なデータ（Engines の型と BCL だけを参照する）。</remarks>
+/// <remarks>純粋なデータ（Engines の型・直す区切りの名前・BCL だけを参照する）。</remarks>
 internal static class UserTriggerSqlServerGridNotGenerated
 {
     /// <summary>宣言</summary>
@@ -75,18 +76,27 @@ internal static class UserTriggerSqlServerGridNotGenerated
                 NotGenerated
                     .Pending(
                         "outer-transaction-not-enlisting",
-                        "外のトランザクションに加わらない実装先（SQLite・インメモリ・リモート）を TransactionScope で囲む組",
-                        "round2-fixes",
-                        "外を巻き戻しても保存が残る見込みで、docs に決まりが無い。何を正しいとするかを先に決める",
+                        "外のトランザクションに加わらない実装先（QuickER 版の SQLite・インメモリ・リモート）を TransactionScope で囲む組",
+                        GraphSaveRedesignSlices.Record,
+                        "外を巻き戻しても保存は残るのが正しい。docs に書き、テストで固定する",
                         NotGenerated.Unguarded
                     )
-                    .InCells(["GraphSave"], "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                    .InCells(["GraphSave"], "AdoSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Pending(
+                        "outer-transaction-not-enlisting-efcore",
+                        "EF Core 版の SQLite を TransactionScope で囲む組",
+                        GraphSaveRedesignSlices.EfCore,
+                        "QuickER 版の SQLite と同じく、外を巻き戻しても保存は残るのが正しい。docs に書き、テストで固定する",
+                        NotGenerated.Unguarded
+                    )
+                    .InCells(["GraphSave"], "EfCoreSqlite"),
                 NotGenerated
                     .Pending(
                         "outer-transaction-direct-sync",
                         "サーバーへ直結した双方向同期を TransactionScope で囲む組",
-                        "round2-fixes",
-                        "サーバーの書き込みだけが巻き戻り、端末が送信済みとする見込み。流すには同期のシナリオの置き場が要る",
+                        GraphSaveRedesignSlices.Record,
+                        "サーバーの書き込みだけが巻き戻り、端末が送信済みとするので、同期を始める前に断るのが正しい。流すには同期のシナリオの置き場が要る",
                         NotGenerated.Unguarded
                     )
                     .WithoutCell(

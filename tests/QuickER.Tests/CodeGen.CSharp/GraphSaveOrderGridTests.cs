@@ -11,7 +11,7 @@ using Xunit;
 
 namespace QuickER.Tests.CodeGen.CSharp;
 
-/// <summary><see cref="GraphSaveOrder"/> が決める文の順を、行の操作 × 親と元の親 × 名前の受け渡し × 外部キーの規則の総当たりで検証するテストクラス</summary>
+/// <summary><see cref="GraphSavePlan"/> が決める文の順を、行の操作 × 親と元の親 × 名前の受け渡し × 外部キーの規則の総当たりで検証するテストクラス</summary>
 /// <remarks>
 /// <para>
 /// 表明は 1 つ：計画の順を断る店（<see cref="GridStore"/>）が、同じ文の別の並びをどれか受けるなら、計画が順を間違えている。
@@ -30,7 +30,7 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
     [Fact(DisplayName = "[保存の順] 3 行までの全部の組で、通る並びがあるなら計画の順も通る")]
     public void Order_FitsWheneverSomeOrderFits()
     {
-        var tally = new Tally(GraphSaveOrderGridKnownFailures.AllRows);
+        using var tally = new Tally(GraphSaveOrderGridKnownFailures.AllRows);
 
         foreach (
             var gridCase in GraphSaveOrderGrid
@@ -38,6 +38,8 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
                 .Concat(GraphSaveOrderGrid.All(3))
                 .Concat(GraphSaveOrderGrid.ChildrenMovingBelowTaker())
                 .Concat(GraphSaveOrderGrid.MovingAwayFromTwoDeletedRows())
+                .Concat(GraphSaveOrderGrid.LeavingCascadedRow())
+                .Concat(GraphSaveOrderGrid.LeavingRingOfDeletedRows())
         )
         {
             tally.Add(gridCase, seed: null);
@@ -45,7 +47,6 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
 
         tally.WriteSummary(output);
         tally.AssertNotVacuous();
-        tally.AssertMovesBelowHeldBackAreRefused(output);
         var known = GraphSaveOrderGridKnownFailures.Set.Classify(
             tally.Failures,
             ownsScope: scope => scope == GraphSaveOrderGridKnownFailures.AllRows
@@ -53,7 +54,6 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
         tally.WriteKnown(known, output);
         known.AssertClean("グラフ保存の書く順（3 行までの全部）", tally.Report);
         tally.AssertSpreads(known, GraphSaveOrderGridKnownFailures.AllRowsSpreads);
-        tally.AssertAcceptedApartFromMoves(known, output);
 
         var coverage = tally.Coverage.Report();
         coverage.WriteSummary(output);
@@ -64,13 +64,37 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
         );
     }
 
+    [Theory(
+        DisplayName = "[保存の順] 決まった集まりの 4 行の組の全部で、通る並びがあるなら計画の順も通る"
+    )]
+    [InlineData(GraphSaveOrderGridKnownFailures.LeavingRows)]
+    [InlineData(GraphSaveOrderGridKnownFailures.HandoverRows)]
+    public void Order_FitsWheneverSomeOrderFits_HandoversAcrossRows(string scope)
+    {
+        using var tally = new Tally(scope);
+
+        foreach (
+            var gridCase in scope == GraphSaveOrderGridKnownFailures.LeavingRows
+                ? GraphSaveOrderGrid.LeavingAnotherRowThanTheReleaser()
+                : GridSiblingBackends.HandoverCases()
+        )
+        {
+            tally.Add(gridCase, seed: null);
+        }
+
+        tally.WriteSummary(output);
+        GraphSaveOrderGridKnownFailures
+            .Set.Classify(tally.Failures, ownsScope: owned => owned == scope)
+            .AssertClean($"グラフ保存の書く順（{scope}）", tally.Report);
+    }
+
     [Fact(DisplayName = "[保存の順] 乱数の 4 行の組で、通る並びがあるなら計画の順も通る")]
     [Trait(NightlyEngineTrait.Name, NightlyEngineTrait.Selected)]
     public void Order_FitsWheneverSomeOrderFits_FourRows()
     {
         var plan = SeedSource.Resolve(GraphSaveOrderGrid.Seeds);
         plan.WriteWarnings(output);
-        var tally = new Tally(GraphSaveOrderGridKnownFailures.RandomRows, plan);
+        using var tally = new Tally(GraphSaveOrderGridKnownFailures.RandomRows, plan);
 
         foreach (var seed in plan.Seeds)
         {
@@ -93,8 +117,6 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
         {
             tally.AssertSpreads(known, GraphSaveOrderGridKnownFailures.RandomRowsSpreads);
         }
-
-        tally.AssertAcceptedApartFromMoves(known, output);
     }
 
     [Fact(
@@ -114,7 +136,7 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
 
             foreach (var gridCase in cases)
             {
-                foreach (var order in Permutations(StatementRows(gridCase)))
+                foreach (var order in Permutations(gridCase.StatementRows()))
                 {
                     var store = new GridStore(gridCase, rule);
                     sqlite.Begin(gridCase);
@@ -176,13 +198,6 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
     }
 
     /// <summary>文を流す行</summary>
-    private static int[] StatementRows(GridCase gridCase) =>
-        [
-            .. Enumerable
-                .Range(0, gridCase.Rows.Count)
-                .Where(row => gridCase.StatementOf(row) is not null),
-        ];
-
     /// <summary>行の並べ方の全部</summary>
     internal static IEnumerable<int[]> Permutations(int[] items) =>
         items.Length <= 1
@@ -197,19 +212,16 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
 
     /// <summary>流した組の数え上げと、断られた順の種類（規則・答え・原因の組）ごとの件数と最初の 1 件</summary>
     /// <remarks>断られた順は数万件あるので、1 件ずつは持たない。</remarks>
-    private sealed class Tally(string scope, SeedPlan? plan = null)
+    private sealed class Tally(string scope, SeedPlan? plan = null) : IDisposable
     {
-        /// <summary>後回しの行の下の行が消す行から離れる組の印</summary>
-        private const string BelowHeldBackMark = "（後回しの行の下から離れる）";
-
         private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly SaveAnswerLog _answers = SaveAnswerLog.Open($"order-{scope}");
         private readonly HashSet<string> _observed = [];
         private readonly int[] _fits = new int[3];
         private readonly int[] _impossible = new int[3];
         private readonly int[] _refused = new int[3];
         private int _cases;
-        private int _movesBelowHeldBack;
-        private int _fittingMovesBelowHeldBack;
+        private int _refusedReferences;
 
         private readonly Dictionary<string, KnownSpread> _counts = [];
         private readonly List<EngineFailure> _failures = [];
@@ -225,11 +237,19 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
         public void Add(GridCase gridCase, int? seed)
         {
             _cases++;
-            var order = GridPlan.OrderOf(gridCase);
+            var order = GridPlan.OrderOrRefusalOf(gridCase);
+
+            if (order is null != gridCase.NamesDeletedRowAnew())
+            {
+                Assert.Fail(
+                    $"書く前に断るのは、書く行が、同じ保存で消す行を新しく指すときだけ：{gridCase.Describe()} ｜ {(order is null ? "断った" : "断らない")}"
+                );
+            }
+
             order
-                .Order()
+                ?.Order()
                 .Should()
-                .Equal(StatementRows(gridCase), "計画は文を流す行をちょうど 1 回ずつ並べる");
+                .Equal(gridCase.StatementRows(), "計画は文を流す行をちょうど 1 回ずつ並べる");
 
             var levels = GraphSaveOrderGridDimensions.Assign(gridCase);
 
@@ -241,26 +261,35 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
                 }
             }
 
+            if (order is null)
+            {
+                AddRefused(gridCase);
+                return;
+            }
+
             foreach (var rule in Enum.GetValues<GridForeignKeyRule>())
             {
                 var (outcome, row) = GridStore.Run(gridCase, rule, order);
 
-                if (GridCauses.MovesBelowHeldBack(gridCase, rule))
-                {
-                    _movesBelowHeldBack++;
-                    _fittingMovesBelowHeldBack += outcome == GridOutcome.Accepted ? 1 : 0;
-                }
-
                 if (outcome == GridOutcome.Accepted)
                 {
                     _fits[(int)rule]++;
+                    WriteAnswer("");
                     continue;
+                }
+
+                if (outcome == GridOutcome.Lost && !gridCase.NamesDeletedRowFromBefore())
+                {
+                    Assert.Fail(
+                        $"行が消える・外部キーが空になるのは、消す行を前から指していたときだけ：{rule}・{gridCase.Describe()} ｜ {Show(order)}"
+                    );
                 }
 
                 var fitting = Permutations([.. order])
                     .FirstOrDefault(other =>
                         GridStore.Run(gridCase, rule, other).Outcome == GridOutcome.Accepted
                     );
+                WriteAnswer(fitting is null ? "どの順も通らない" : $"{Show(fitting)} なら通る");
 
                 if (fitting is null)
                 {
@@ -269,11 +298,8 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
                 }
 
                 _refused[(int)rule]++;
-                var causes = GridCauses.Of(gridCase, rule, order);
-                var signature =
-                    $"{rule} {outcome}: {string.Join(" + ", causes.Order())}"
-                    + (GridCauses.MovesBelowHeldBack(gridCase, rule) ? BelowHeldBackMark : "");
-
+                var cause = GridCauses.Of(gridCase, rule, order, outcome);
+                var signature = $"{rule} {outcome}: {cause}";
                 _counts[signature] = _counts
                     .GetValueOrDefault(signature)
                     .With($"{signature}|{gridCase.Describe()}|{Show(order)}|{row + 1}");
@@ -288,15 +314,53 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
                     signature,
                     $"{gridCase.Describe()} ｜ 期待：{Show(fitting)} の順なら通る ｜ 実際：{Show(order)} の順は {row + 1} の {gridCase.StatementOf(row)} で {outcome}",
                     seed,
-                    new GridRefusal(gridCase, rule, causes)
+                    new GridRefusal(gridCase, rule, cause)
                 );
                 _failures.Add(failure);
                 Report.Add(
                     failure,
                     seed is { } value ? plan!.ReproductionFor(value) : "同じテストを流す（決定的）"
                 );
+
+                void WriteAnswer(string note) =>
+                    _answers.Write(() =>
+                        (
+                            $"{rule}｜{gridCase.Describe()}",
+                            outcome == GridOutcome.Accepted ? $"{outcome}" : $"{outcome} {row + 1}",
+                            Show(order),
+                            note
+                        )
+                    );
             }
         }
+
+        /// <summary>書く前に断る組には、通る順が無いことを確かめる</summary>
+        private void AddRefused(GridCase gridCase)
+        {
+            foreach (var rule in Enum.GetValues<GridForeignKeyRule>())
+            {
+                _refusedReferences++;
+
+                if (
+                    Permutations(gridCase.StatementRows())
+                        .FirstOrDefault(order =>
+                            GridStore.Run(gridCase, rule, order).Outcome == GridOutcome.Accepted
+                        ) is
+                    { } fitting
+                )
+                {
+                    Assert.Fail(
+                        $"通る順がある保存は断らない：{rule}・{gridCase.Describe()} ｜ {Show(fitting)} なら通る"
+                    );
+                }
+
+                _answers.Write(() =>
+                    ($"{rule}｜{gridCase.Describe()}", "RefusedReference", "[]", "どの順も通らない")
+                );
+            }
+        }
+
+        public void Dispose() => _answers.Dispose();
 
         /// <summary>どの規則でも、通る組・通らない組・並べ替えれば通る組が出たことを確かめる</summary>
         public void AssertNotVacuous()
@@ -305,22 +369,9 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
             _impossible.Should().OnlyContain(count => count > 0);
         }
 
-        /// <summary>
-        /// R2EN1 の条件に当たる組は、どれも計画の順で断られることを確かめる（通る組が出たら、直っているか、条件が広すぎる）
-        /// </summary>
-        /// <remarks>R2EN1 を直した区切りは、この確かめと、既知の失敗の R2EN1 の項目を一緒に消す。</remarks>
-        public void AssertMovesBelowHeldBackAreRefused(ITestOutputHelper output)
-        {
-            output.WriteLine(
-                $"後回しの行の下の行が消す行から離れる組 {_movesBelowHeldBack}・そのうち計画の順で通る組 {_fittingMovesBelowHeldBack}"
-            );
-            _movesBelowHeldBack.Should().BePositive();
-            _fittingMovesBelowHeldBack.Should().Be(0);
-        }
-
         public void WriteSummary(ITestOutputHelper output) =>
             output.WriteLine(
-                $"組 {_cases}・通る {string.Join(',', _fits)}・どの順も通らない {string.Join(',', _impossible)}・並べ替えれば通る {string.Join(',', _refused)}（NoAction,Cascade,SetNull）・{_clock.ElapsedMilliseconds} ms"
+                $"組 {_cases}・通る {string.Join(',', _fits)}・どの順も通らない {string.Join(',', _impossible)}・並べ替えれば通る {string.Join(',', _refused)}（NoAction,Cascade,SetNull）・書く前に断る {_refusedReferences}・{_clock.ElapsedMilliseconds} ms"
             );
 
         /// <summary>項目ごとの件数と最初の 1 件を書く</summary>
@@ -339,21 +390,6 @@ public sealed class GraphSaveOrderGridTests(ITestOutputHelper output)
                     $"{group.Key}：{group.Sum(CountOf)} 件（{string.Join(", ", answers)}）・例 {group.First().Failure.Detail}"
                 );
             }
-        }
-
-        /// <summary>後回しの行の下の行が消す行から離れる組が、受け入れた差に 1 つも当たっていないことを確かめる</summary>
-        public void AssertAcceptedApartFromMoves(KnownReport known, ITestOutputHelper output)
-        {
-            var overlap = known
-                .Matched.Where(match =>
-                    match.Entry.Kind == KnownKind.Accepted
-                    && match.Failure.Signature.EndsWith(BelowHeldBackMark, StringComparison.Ordinal)
-                )
-                .Sum(CountOf);
-            output.WriteLine(
-                $"受け入れた差のうち、後回しの行の下の行が消す行から離れる組：{overlap}"
-            );
-            overlap.Should().Be(0);
         }
 
         /// <summary>項目ごとに当たった組の集まりが、宣言と同じことを確かめる</summary>

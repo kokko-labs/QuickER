@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
+using QuickER.Tests.CodeGen.CSharp;
 using QuickER.Tests.GeneratedConcurrencyFixture;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
@@ -38,7 +39,7 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
                 new KnownEntry(
                     "S2RS1",
                     KnownKind.Pending,
-                    "round2-second-fixes",
+                    GraphSaveRedesignSlices.Record,
                     null,
                     Scope,
                     KnownMatch.ExactSignature,

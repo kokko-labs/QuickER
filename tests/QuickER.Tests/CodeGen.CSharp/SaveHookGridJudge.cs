@@ -22,11 +22,23 @@ internal enum HookJudgement
     /// <summary>変更なしの行の値は、保存先の行と同じになる</summary>
     UnchangedIsStored,
 
-    /// <summary>After が、保存の書いた行・消す行の主キーを変えた保存は、断って何も書かない</summary>
+    /// <summary>
+    /// Before が保存済みの行の主キーを変えた保存と、After が保存の書いた行・消す行の主キーを変えた保存は、断って何も書かない。
+    /// Before の例外は行を名指しし、手元の行の主キーは始めの値へ戻る
+    /// </summary>
     RefusesRekey,
 
     /// <summary>足した子は、親のキーを持って保存される</summary>
     SavesAddedChild,
+
+    /// <summary>子の Before が新しい親の主キーを変えても、手元で入れた子の外部キーは書き換えない</summary>
+    KeepsGivenForeignKey,
+
+    /// <summary>
+    /// リモートのサーバーは子を List で持つので、手元の配列の子へサーバーのフックが付けた削除を断らずに消す。手元の配列からは外せず、
+    /// 子は印の付いたまま残るので、次の保存は送る前に断る
+    /// </summary>
+    RemoteKeepsDeletedChildInArray,
 }
 
 /// <summary>判定から外した理由（外した組は理由ごとに数えて出力する）</summary>
@@ -34,11 +46,6 @@ internal enum HookExcuse
 {
     /// <summary>フックが、この保存の書かない行に、印を付けずに値を入れた（docs：その保存では書かない）</summary>
     ValueOfUnwrittenRow,
-
-    /// <summary>
-    /// 子の Before が親の主キーを変えた（親と子の食い違いの検査は Before より前に済む。docs に答えが無い）
-    /// </summary>
-    KeyOfParentChangedAfterCheck,
 
     /// <summary>QuickER 版の答えそのものが、ほかの判定で期待と違う</summary>
     QuickErIsWrong,
@@ -60,6 +67,12 @@ internal enum HookExcuse
 
     /// <summary>リモートの応答は、変更が無いまま親と一緒に消えた行の値を運ばない（docs のリモートの節）</summary>
     RemoteDropsCascadedValues,
+
+    /// <summary>
+    /// リモートのサーバーは子を List で持つので、手元で配列でも、サーバーのフックが付けた削除の印を断らない
+    /// （答えは <see cref="HookJudgement.RemoteKeepsDeletedChildInArray"/> が確かめる）
+    /// </summary>
+    RemoteHoldsList,
 }
 
 /// <summary>期待と違った 1 組</summary>
@@ -114,6 +127,7 @@ internal sealed class SaveHookGridJudge
     public static async Task<HookVerdict> RunAsync(
         HookWorld world,
         HookCase hookCase,
+        SaveAnswerLog log,
         CancellationToken cancellationToken
     )
     {
@@ -123,6 +137,7 @@ internal sealed class SaveHookGridJudge
         foreach (var backend in SaveHookGrid.Backends)
         {
             var saves = await world.RunAsync(backend, hookCase, Saves, null, cancellationToken);
+            log.Write(() => HookSave.LineOf(backend, hookCase, saves));
 
             if (ado is not null)
             {
@@ -131,6 +146,7 @@ internal sealed class SaveHookGridJudge
 
             await judge.CompareWithHandAsync(world, backend, saves, cancellationToken);
             judge.JudgeSaves(backend, saves);
+            await judge.JudgeRemovedFromArrayAsync(world, backend, saves, cancellationToken);
             ado ??= saves;
         }
 
@@ -151,12 +167,18 @@ internal sealed class SaveHookGridJudge
 
         switch (backend)
         {
+            case HookBackend.Remote when RemovesFromArray:
+                _excused.Add(HookExcuse.RemoteHoldsList);
+                return;
             case HookBackend.InMemory
                 when ado.Any(save => save.Answer == HookSave.ForeignKey)
-                    || (_case.IsRekey && _case.DeletesTarget):
+                    || (
+                        _case is { IsRekey: true, RekeysStoredBefore: false } && _case.DeletesTarget
+                    ):
                 _excused.Add(HookExcuse.InMemoryIgnoresForeignKeys);
                 return;
-            case HookBackend.EfCoreSqlite when _case.IsRekey:
+            case HookBackend.EfCoreSqlite
+                when _case is { IsRekey: true, RekeysStoredBefore: false }:
                 _excused.Add(HookExcuse.EfCoreRefusesKeyChange);
                 return;
             case HookBackend.EfCoreSqlite
@@ -175,10 +197,11 @@ internal sealed class SaveHookGridJudge
         CancellationToken cancellationToken
     )
     {
-        // After の主キーの変更は断るのが期待で、手で変えてから保存する形とは違う（期待は手で書いてある）
+        // 保存済みの行の主キーの変更は断るのが期待で、手で変えてから保存する形とは違う（期待は手で書いてある）
         if (
             _case.Timing == HookTiming.ByHand
             || _case is { IsRekey: true, Timing: HookTiming.After }
+            || _case.RekeysStoredBefore
         )
         {
             return;
@@ -190,15 +213,21 @@ internal sealed class SaveHookGridJudge
             return;
         }
 
+        // 手で変えた親と子の食い違いは書く前に断られるが、フックが変えたキーの期待は別に決まっている（手で書いてある）
         if (_case is { IsRekey: true, Place: HookPlace.Parent })
         {
-            _excused.Add(HookExcuse.KeyOfParentChangedAfterCheck);
             return;
         }
 
         if (backend == HookBackend.Remote && _case.IsDeferredChild)
         {
             _excused.Add(HookExcuse.RemoteDropsAddedRow);
+            return;
+        }
+
+        if (backend == HookBackend.Remote && RemovesFromArray)
+        {
+            _excused.Add(HookExcuse.RemoteHoldsList);
             return;
         }
 
@@ -217,6 +246,57 @@ internal sealed class SaveHookGridJudge
 
         Compare(HookJudgement.SameAsByHand, backend, control, saves, first);
     }
+
+    /// <summary>手元で配列の子を、サーバーのフックが消したリモートの保存を確かめる（1 回目の DB の行は、子を List で持つ直結と同じ）</summary>
+    private async Task JudgeRemovedFromArrayAsync(
+        HookWorld world,
+        HookBackend backend,
+        IReadOnlyList<HookSave> saves,
+        CancellationToken cancellationToken
+    )
+    {
+        if (backend != HookBackend.Remote || !RemovesFromArray)
+        {
+            return;
+        }
+
+        _judged.Add(HookJudgement.RemoteKeepsDeletedChildInArray);
+        var list = await world.RunAsync(
+            HookBackend.AdoSqlite,
+            _case with
+            {
+                Shape = _case.Shape with { Array = false },
+            },
+            1,
+            null,
+            cancellationToken
+        );
+        var (first, second) = (saves[0], saves[1]);
+        var difference =
+            !first.IsAccepted || !list[0].IsAccepted ? "1 回目を断る"
+            : first.Stored != list[0].Stored ? "1 回目の DB の行"
+            : first
+                .Graph.Split(' ')
+                .Count(row =>
+                    row.StartsWith('c') && row.EndsWith("/Removed", StringComparison.Ordinal)
+                ) != 1
+                ? "消した子が手元に印付きで残らない"
+            : second.Answer != HookSave.RefusedGraph || second.Stored != first.Stored
+                ? "2 回目を断らない"
+            : null;
+
+        if (difference is not null)
+        {
+            Add(HookJudgement.RemoteKeepsDeletedChildInArray, backend, difference, list, saves);
+        }
+    }
+
+    /// <summary>この保存が消す子を、残す親の配列から外せない手か（直結は断る）</summary>
+    private bool RemovesFromArray =>
+        _case is { Timing: HookTiming.Before, Move: HookMove.Remove, Shape.Array: true }
+        && !_case.TargetIsRoot
+        && !_case.DeletesTarget
+        && !_case.IsDeferredRemoval;
 
     /// <summary>フックの外で入れる手（After が保存の書いた行の値を変えると、保存は印が無くてももう一度書く）</summary>
     private HookCase ByHandCase() =>
@@ -289,6 +369,29 @@ internal sealed class SaveHookGridJudge
             }
         }
 
+        if (_case.RekeysStoredBefore)
+        {
+            _judged.Add(HookJudgement.RefusesRekey);
+            var difference =
+                first.IsAccepted ? "断らない"
+                : first.Stored != first.StoredBefore ? "書いた行が残る"
+                : first.Answer != RekeyAnswerOf(backend) ? $"断り方が違う {first.Answer}"
+                : first
+                    .Graph.Split(' ')
+                    .Any(row => row.StartsWith(RekeyedRow, StringComparison.Ordinal))
+                    ? "変えた主キーが手元に残る"
+                : null;
+
+            if (difference is not null)
+            {
+                Add(HookJudgement.RefusesRekey, backend, difference, saves, saves);
+            }
+        }
+        else if (_case is { Timing: HookTiming.Before, IsRekey: true, Place: HookPlace.Parent })
+        {
+            JudgeRekeyedParent(backend, saves);
+        }
+
         if (!first.IsAccepted)
         {
             return;
@@ -345,6 +448,44 @@ internal sealed class SaveHookGridJudge
                 HookJudgement.SavesAddedChild,
                 backend,
                 "親のキーを持って保存されない",
+                saves,
+                saves
+            );
+        }
+    }
+
+    /// <summary>Before が主キーを変えた保存済みの行を名指しして断った答え（リモートの例外はサーバーの文を運ばない）</summary>
+    private string RekeyAnswerOf(HookBackend backend) =>
+        backend == HookBackend.Remote
+            ? "remote-500"
+            : HookSave.RekeyedAnswer(
+                _case.TargetIsRoot,
+                HookWorld.NewKeyOf(_case.Move, _case.TargetIsRoot)
+            );
+
+    /// <summary>手の入れたキーを持つ行の、グラフの表記の始まり（始めのグラフは、このキーの行を持たない）</summary>
+    private string RekeyedRow =>
+        $"{(_case.TargetIsRoot ? 'p' : 'c')}{HookWorld.NewKeyOf(_case.Move, _case.TargetIsRoot)}=";
+
+    /// <summary>子の Before が、新しい親の主キーを変えた 1 回目の保存を確かめる（子の外部キーは、どの組も手元で 1 を入れてある）</summary>
+    private void JudgeRekeyedParent(HookBackend backend, IReadOnlyList<HookSave> saves)
+    {
+        _judged.Add(HookJudgement.KeepsGivenForeignKey);
+
+        if (
+            _case.Operation != SaveOperation.Delete
+            && !saves[0]
+                .Graph.Split(' ')
+                .Any(row =>
+                    row.StartsWith("c11=", StringComparison.Ordinal)
+                    && row.Contains("@1/", StringComparison.Ordinal)
+                )
+        )
+        {
+            Add(
+                HookJudgement.KeepsGivenForeignKey,
+                backend,
+                "手元で入れた外部キーが変わる",
                 saves,
                 saves
             );

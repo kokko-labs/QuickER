@@ -36,8 +36,7 @@ public sealed class SaveHookGridTests(ITestOutputHelper output)
         ["EntityBaseCore.MarkRemoved"] = "手の水準 Remove",
         ["EntityBaseCore.MarkUpdated"] = "手の水準 EditMarked",
         ["EntityBaseCore.MarkAdded"] = "手の水準 AddChild（足す子の印）",
-        ["EntityBaseCore.MarkUnchanged"] =
-            "作らない（フックが保存の書く行の印を外す形は、docs に決まりが無い）",
+        ["EntityBaseCore.MarkUnchanged"] = "別の総当たり SaveHookUnmarks の手",
         ["SaveHookDecision.Proceed"] = "どの組も続ける",
         ["SaveHookDecision.Skip"] = "作らない形 skipping-hook",
         ["ISaveHookContext.ExecuteSqlAsync"] = "作らない形 session-writes",
@@ -95,6 +94,7 @@ public sealed class SaveHookGridTests(ITestOutputHelper output)
         var excused = new Dictionary<HookExcuse, int>();
         var judged = new Dictionary<HookJudgement, int>();
         var cases = 0;
+        using var log = SaveAnswerLog.Open("hooks-moves");
 
         foreach (
             var world in plan
@@ -113,6 +113,7 @@ public sealed class SaveHookGridTests(ITestOutputHelper output)
                 var verdict = await SaveHookGridJudge.RunAsync(
                     hooks,
                     hookCase,
+                    log,
                     TestContext.Current.CancellationToken
                 );
 

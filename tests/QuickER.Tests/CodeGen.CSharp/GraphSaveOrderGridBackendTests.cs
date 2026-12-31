@@ -17,14 +17,18 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// 実装先の保存の歩き方がそこから離れると、総当たりは緑のまま実物と違う順を確かめる。
 /// </para>
 /// <para>
-/// QuickER 版の SQLite は、フックの順・断り・残る行の全部を <see cref="GridStore"/> と比べる。
-/// インメモリ（外部キーを見ない）と EF Core（文の順を自分で決める）は、フックの順と、通った保存の書いた値だけを比べる。
+/// QuickER 版の SQLite は、After の順・断り・残る行の全部を <see cref="GridStore"/> と比べる。
+/// インメモリ（外部キーを見ない）と EF Core（文の順を自分で決める）は、After の順と、通った保存の書いた値だけを比べる。
+/// Before の順は、書く順とは別の約束（<see cref="GridBeforeOrder"/>）で、どの実装先でも同じ。
 /// </para>
 /// </remarks>
 public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
 {
     /// <summary>流す 3 行の組の間隔（素数にして、組を作る順の周期と重ねない）</summary>
     private const int Stride = 211;
+
+    /// <summary>流す、明細どうしの値の持ち替えの組の間隔（素数）</summary>
+    private const int HandoverStride = 23;
 
     /// <summary>どの順でも、断られるか、DB の参照の規則が書いた値を変える組</summary>
     private const string NothingFits = "どの順も通らない";
@@ -56,6 +60,35 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
     }
 
     [Theory(
+        DisplayName = "[保存の順] 値を手放す行と子が離れる行が別の保存と、明細どうしの値の持ち替えを出荷が指す保存は、網の順に行を扱う"
+    )]
+    [InlineData(nameof(GridForeignKeyRule.NoAction))]
+    [InlineData(nameof(GridForeignKeyRule.Cascade))]
+    [InlineData(nameof(GridForeignKeyRule.SetNull))]
+    public async Task Save_WalksHandoversAcrossRowsLikeThePlan(string ruleName)
+    {
+        var rule = Enum.Parse<GridForeignKeyRule>(ruleName);
+
+        using (var rows = new GridBackends(rule))
+        {
+            await CompareAsync(
+                rows,
+                "leaving-another-row",
+                rule,
+                GraphSaveOrderGrid.LeavingAnotherRowThanTheReleaser()
+            );
+        }
+
+        using var tables = new GridSiblingBackends(rule);
+        await CompareAsync(
+            tables,
+            "sibling-handover",
+            rule,
+            GridSiblingBackends.HandoverCases().Where((_, index) => index % HandoverStride == 0)
+        );
+    }
+
+    [Theory(
         DisplayName = "[保存の順] 消す行の外部キーを手元で書き換えても、保存の答え・フックの順・残る行は変わらない"
     )]
     [InlineData(nameof(GridForeignKeyRule.NoAction))]
@@ -77,36 +110,50 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         );
     }
 
-    /// <remarks>インメモリは名前の列の照合順序を持たないので流さない。</remarks>
     [Theory(
         DisplayName = "[保存の順] 大文字小文字を区別しない列では、取る名前の綴りが違っても、保存の答えとフックの順は変わらず、書いた綴りが残る"
     )]
     [InlineData(nameof(GridForeignKeyRule.NoAction))]
     [InlineData(nameof(GridForeignKeyRule.Cascade))]
     [InlineData(nameof(GridForeignKeyRule.SetNull))]
-    public async Task Save_IgnoresCaseOfTakenNames(string ruleName)
+    public Task Save_IgnoresCaseOfTakenNames(string ruleName) =>
+        CompareSpellingsAsync(ruleName, GridSpelling.OtherCase, "NOCASE", "other-spelling");
+
+    [Theory(
+        DisplayName = "[保存の順] 末尾の空白を無視して比べる列では、取る名前の末尾に空白が付いても、保存の答えとフックの順は変わらず、書いた綴りが残る"
+    )]
+    [InlineData(nameof(GridForeignKeyRule.NoAction))]
+    [InlineData(nameof(GridForeignKeyRule.Cascade))]
+    [InlineData(nameof(GridForeignKeyRule.SetNull))]
+    public Task Save_IgnoresTrailingSpaceOfTakenNames(string ruleName) =>
+        CompareSpellingsAsync(ruleName, GridSpelling.TrailingSpace, "RTRIM", "trailing-space");
+
+    /// <summary>取る名前の綴りだけを変えた組を、その違いを同じ名前とみなす列で比べる</summary>
+    /// <remarks>インメモリは名前の列の照合順序を持たないので流さない。</remarks>
+    private async Task CompareSpellingsAsync(
+        string ruleName,
+        GridSpelling spelling,
+        string collation,
+        string level
+    )
     {
         var rule = Enum.Parse<GridForeignKeyRule>(ruleName);
-        using var world = new GridBackends(rule, ignoresNameCase: true);
+        using var world = new GridBackends(rule, collation);
         await CompareAnswersAsync(
             world,
-            "other-spelling",
+            level,
             rule,
             [GridBackend.AdoSqlite, GridBackend.EfCoreSqlite],
             Cases()
                 .Where(gridCase => gridCase.Rows.Any(row => row.Name == GridName.Taken))
-                .Select(gridCase => (gridCase, gridCase with { TakesOtherSpelling = true })),
+                .Select(gridCase => (gridCase, gridCase with { TakenSpelling = spelling })),
             SpellingFactorsOf
         );
     }
 
     /// <summary>手元の値か綴りだけが違う組の、既知の失敗（答えの違う組の集まりを要約値で固定する）</summary>
     /// <remarks>
-    /// <para>EF Core 版は、削除だけの保存で保存先の外部キーを読まず、一意な値を綴りのまま比べて文を並べる。</para>
-    /// <para>
-    /// 7FC4 の、綴りをそろえれば通る 865 組は、<see cref="SpellingFactorsOf"/> の因子で説明できていない 193 組を含む（更新する行が
-    /// 消す行の名前だけを取る組。NO ACTION 59・CASCADE 64・SET NULL 70）。親子と参照の因子は、まだ数えていない。
-    /// </para>
+    /// EF Core は文の順を自分で決め、消す行の外部キーを手元の値で読み、一意な値を綴りのまま比べる。
     /// </remarks>
     private static readonly KnownCaseLedger SameAnswerLedger = new(
         EngineIds.GeneratedRuntime,
@@ -122,19 +169,37 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "other-spelling",
                 GridForeignKeyRule.NoAction,
                 "7FC4",
-                "825 組 1fdd03f0390bb3f6"
+                "756 組 533c0e077d8a1c65"
             ),
             Different(
                 "other-spelling",
                 GridForeignKeyRule.Cascade,
                 "7FC4",
-                "734 組 2950ce35a8362f13"
+                "721 組 4a5c1143e10947f0"
             ),
             Different(
                 "other-spelling",
                 GridForeignKeyRule.SetNull,
                 "7FC4",
-                "832 組 8febe404e09c8933"
+                "759 組 b9928c2e4cba5bf2"
+            ),
+            Different(
+                "trailing-space",
+                GridForeignKeyRule.NoAction,
+                "7FC4",
+                "756 組 11f7186e96f72edf"
+            ),
+            Different(
+                "trailing-space",
+                GridForeignKeyRule.Cascade,
+                "7FC4",
+                "721 組 2bc559b17d2d45a0"
+            ),
+            Different(
+                "trailing-space",
+                GridForeignKeyRule.SetNull,
+                "7FC4",
+                "759 組 e4172fbefdeedb0e"
             ),
         ]
     );
@@ -148,7 +213,7 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         KnownCaseLedger.Case(
             $"{GridBackend.EfCoreSqlite}-{level}-{rule}",
             finding,
-            "グラフ保存の作り直しの区切り 3",
+            GraphSaveRedesignSlices.EfCore,
             $"［{spread}］"
         );
 
@@ -172,6 +237,7 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
             StringComparer.Ordinal
         );
         var different = new Dictionary<GridBackend, KnownSpread>();
+        using var log = SaveAnswerLog.Open($"backends-{level}-{rule}");
 
         foreach (var (plain, changed) in pairs)
         {
@@ -189,6 +255,7 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 );
                 var isSame =
                     TextOf(expected, StoredOf(changed, expected)) == TextOf(actual, actual.Stored);
+                log.Write(() => LineOf(backend, rule, changed, actual, isSame ? "" : "違う"));
                 answers.Add(
                     $"{backend}：{expected.Answer} → {actual.Answer}{(isSame ? "" : "（違う）")}",
                     $"{changed.Describe()} ｜ {TextOf(expected, expected.Stored)} → {TextOf(actual, actual.Stored)}"
@@ -266,7 +333,9 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
     {
         var takers = Enumerable
             .Range(0, changed.Rows.Count)
-            .Where(index => !changed.IsDeleted(index) && changed.WritesOtherSpelling(index))
+            .Where(index =>
+                !changed.IsDeleted(index) && changed.SpellingOf(index) != GridSpelling.Same
+            )
             .Select(index =>
             {
                 var owner = changed.Rows[index].TakenFrom;
@@ -298,9 +367,14 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                     var values = text.Split(':');
                     var row = int.Parse(values[0], CultureInfo.InvariantCulture);
 
-                    if (!changed.IsDeleted(row) && changed.WritesOtherSpelling(row))
+                    if (!changed.IsDeleted(row))
                     {
-                        values[1] += "^";
+                        values[1] += changed.SpellingOf(row) switch
+                        {
+                            GridSpelling.OtherCase => "^",
+                            GridSpelling.TrailingSpace => "_",
+                            _ => "",
+                        };
                     }
 
                     return string.Join(':', values);
@@ -330,43 +404,6 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         return data;
     }
 
-    /// <summary>一括の連鎖の削除の行の既知の失敗（参照される側の子の表を、対象から外したリレーションで参照する側より先に消す形）</summary>
-    private static readonly KnownCaseLedger BulkDeleteLedger = new(
-        EngineIds.GeneratedRuntime,
-        [
-            .. new[] { GridBackend.AdoSqlite, GridBackend.EfCoreSqlite }.SelectMany(backend =>
-                new[]
-                {
-                    Pending(
-                        backend,
-                        nameof(GridForeignKeyRule.NoAction),
-                        "GS2-3b（一括の連鎖の削除が断られる）",
-                        "foreign-key"
-                    ),
-                    Pending(
-                        backend,
-                        nameof(GridForeignKeyRule.Cascade),
-                        "GS2-3c（DB が連鎖で消した行を戻り値に数えない）",
-                        "2 行"
-                    ),
-                }
-            ),
-        ]
-    );
-
-    private static KnownEntry Pending(
-        GridBackend backend,
-        string rule,
-        string finding,
-        string answer
-    ) =>
-        KnownCaseLedger.Case(
-            BulkDeleteId($"{backend}", rule, linesFirst: true, nameof(SiblingLink.Excluded)),
-            finding,
-            "round2-fixes",
-            answer
-        );
-
     [Theory(
         DisplayName = "[保存の順] 一括の連鎖の削除は、子の表の並びと子どうしの参照に依らず、全部の行を消して数える"
     )]
@@ -387,7 +424,42 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         );
         var id = BulkDeleteId(backend, ruleName, linesFirst, link);
         output.WriteLine($"{id}：{answer}・残り [{stored}]");
-        BulkDeleteLedger.Run(id, () => $"{answer}・残り [{stored}]".Should().Be("3 行・残り []"));
+
+        using (var log = SaveAnswerLog.Open($"bulk-{id}"))
+        {
+            log.Write(() => (id, $"{answer}・残り [{stored}]", "", ""));
+        }
+
+        $"{answer}・残り [{stored}]".Should().Be("3 行・残り []");
+    }
+
+    [Theory(
+        DisplayName = "[保存の順] 一括の連鎖の削除は、孫の表が別の子の表を指していても、全部の行を消して数える"
+    )]
+    [MemberData(nameof(BulkDeletes))]
+    public async Task BulkDelete_RemovesGrandchildrenReferencingSibling(
+        string backend,
+        string ruleName,
+        bool linesFirst,
+        string link
+    )
+    {
+        using var world = new GridDeepBulkBackends(Enum.Parse<GridForeignKeyRule>(ruleName));
+        var (answer, stored) = await world.DeleteAsync(
+            Enum.Parse<GridBackend>(backend),
+            linesFirst,
+            Enum.Parse<SiblingLink>(link),
+            TestContext.Current.CancellationToken
+        );
+        var id = $"deep-{BulkDeleteId(backend, ruleName, linesFirst, link)}";
+        output.WriteLine($"{id}：{answer}・残り [{stored}]");
+
+        using (var log = SaveAnswerLog.Open($"bulk-{id}"))
+        {
+            log.Write(() => (id, $"{answer}・残り [{stored}]", "", ""));
+        }
+
+        $"{answer}・残り [{stored}]".Should().Be("4 行・残り []");
     }
 
     private static string BulkDeleteId(string backend, string rule, bool linesFirst, string link) =>
@@ -406,23 +478,20 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "one-table",
                 GridForeignKeyRule.Cascade,
                 "circular",
-                EfCoreOrder,
-                "101 組 e61ddd0d64bb780b"
+                "109 組 f390b1f3debb2344"
             ),
             Refused(
                 GridBackend.EfCoreSqlite,
                 "one-table",
                 GridForeignKeyRule.Cascade,
                 "no-row",
-                EfCoreOrder,
-                "216 組 8b5e2a4c38d2b1aa"
+                "220 組 649a139c5449b21b"
             ),
             Refused(
                 GridBackend.EfCoreSqlite,
                 "one-table",
                 GridForeignKeyRule.Cascade,
                 "unique",
-                EfCoreOrder,
                 "2 組 471cbd2400e62d7c"
             ),
             Refused(
@@ -430,7 +499,6 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "one-table",
                 GridForeignKeyRule.NoAction,
                 "circular",
-                EfCoreOrder,
                 "60 組 99682d4bc08e240f"
             ),
             Refused(
@@ -438,7 +506,6 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "one-table",
                 GridForeignKeyRule.NoAction,
                 "foreign-key",
-                EfCoreOrder,
                 "128 組 7f99212958894529"
             ),
             Refused(
@@ -446,7 +513,6 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "one-table",
                 GridForeignKeyRule.NoAction,
                 "unique",
-                EfCoreOrder,
                 "2 組 471cbd2400e62d7c"
             ),
             Refused(
@@ -454,15 +520,13 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "one-table",
                 GridForeignKeyRule.SetNull,
                 "circular",
-                EfCoreOrder,
-                "222 組 837fae0977685152"
+                "230 組 90f282eff167fc8b"
             ),
             Refused(
                 GridBackend.EfCoreSqlite,
                 "one-table",
                 GridForeignKeyRule.SetNull,
                 "unique",
-                EfCoreOrder,
                 "76 組 79075c6b826a2825"
             ),
             Refused(
@@ -470,7 +534,6 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "sibling-tables",
                 GridForeignKeyRule.Cascade,
                 "no-row",
-                EfCoreOrder,
                 "6 組 1bf046be7351a5d4"
             ),
             Refused(
@@ -478,16 +541,13 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                 "sibling-tables",
                 GridForeignKeyRule.NoAction,
                 "foreign-key",
-                EfCoreOrder,
                 "6 組 1bf046be7351a5d4"
             ),
-            Refused(
-                GridBackend.InMemory,
-                "one-table",
-                GridForeignKeyRule.Cascade,
-                "unique",
-                "GS2-5（連鎖で消える行の名前）",
-                "2 組 f79ee074a0296817"
+            KnownCaseLedger.Accepted(
+                RefusalId(GridBackend.InMemory, "one-table", GridForeignKeyRule.Cascade, "unique"),
+                GraphSaveAcceptedShapes.Finding,
+                GraphSaveAcceptedShapes.Reason,
+                "［2 組 f79ee074a0296817］"
             ),
         ]
     );
@@ -499,13 +559,12 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         string tables,
         GridForeignKeyRule rule,
         string answer,
-        string finding,
         string spread
     ) =>
         KnownCaseLedger.Case(
             RefusalId(backend, tables, rule, answer),
-            finding,
-            "round2-fixes",
+            EfCoreOrder,
+            GraphSaveRedesignSlices.EfCore,
             $"［{spread}］"
         );
 
@@ -557,13 +616,22 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         var answers = new Tally();
         var refused = new Dictionary<(GridBackend Backend, string Answer), KnownSpread>();
         var cases = 0;
+        using var log = SaveAnswerLog.Open($"backends-{tables}-{rule}");
 
         foreach (var gridCase in gridCases)
         {
             cases++;
+
+            if (gridCase.NamesDeletedRowAnew())
+            {
+                await CompareRefusedAsync(gridCase);
+                continue;
+            }
+
             var order = GridPlan.OrderOf(gridCase);
             var (outcome, row) = GridStore.Run(gridCase, rule, order);
             var kind = KindOf(gridCase, rule, order, outcome);
+            IReadOnlyList<int>? asked = null;
 
             foreach (var backend in Enum.GetValues<GridBackend>())
             {
@@ -572,9 +640,26 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                     gridCase,
                     TestContext.Current.CancellationToken
                 );
+                log.Write(() => LineOf(backend, rule, gridCase, save, kind));
                 answers.Add($"{kind} ｜ {backend}={save.Answer}", gridCase.Describe());
-                // Before は、どの実装先も書く前に全部呼ぶ。After は、QuickER 版は 1 行書くたびに呼ぶので断られた行の手前で
-                // 終わり、インメモリは一意制約を見る前に全部呼び、EF Core は全部の文が通った後に呼ぶ
+                var beforeProblem =
+                    GridBeforeOrder.ProblemOf(
+                        save.Before,
+                        order,
+                        at => gridCase.Rows[at].Above,
+                        gridCase.IsDeleted
+                    ) ?? (save.Before.SequenceEqual(asked ??= save.Before) ? null : "実装先で違う");
+
+                if (beforeProblem is not null)
+                {
+                    mismatches.Add(
+                        $"{backend}: Before の順（{beforeProblem}）",
+                        $"{gridCase.Describe()} ｜ Before {Show(save.Before)}"
+                    );
+                }
+
+                // After は書いた順に呼ぶ。QuickER 版は 1 行書くたびに呼ぶので断られた行の手前で終わり、インメモリは
+                // 一意制約を見る前に全部呼び、EF Core は全部の文が通った後に呼ぶ
                 var written = backend switch
                 {
                     GridBackend.AdoSqlite => save.IsAccepted
@@ -584,11 +669,11 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
                     _ => save.IsAccepted ? order : [],
                 };
 
-                if (!save.Before.SequenceEqual(order) || !save.After.SequenceEqual(written))
+                if (!save.After.SequenceEqual(written))
                 {
                     mismatches.Add(
-                        $"{backend}: フックの順（{save.Answer}）",
-                        $"{gridCase.Describe()} ｜ 網 {Show(order)} ｜ Before {Show(save.Before)} ｜ After {Show(save.After)}"
+                        $"{backend}: After の順（{save.Answer}）",
+                        $"{gridCase.Describe()} ｜ 網 {Show(order)} ｜ After {Show(save.After)}"
                     );
                 }
 
@@ -622,6 +707,42 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         cases.Should().BePositive();
         mismatches.Counts.Should().BeEmpty();
         AssertRefusals(tables, rule, refused);
+
+        // 3 つの実装先とも、Before を全部聞いた後、1 行も書かずに断る
+        async Task CompareRefusedAsync(GridCase gridCase)
+        {
+            var before = new GridStore(gridCase, rule).Dump();
+
+            foreach (var backend in Enum.GetValues<GridBackend>())
+            {
+                var save = await world.SaveAsync(
+                    backend,
+                    gridCase,
+                    TestContext.Current.CancellationToken
+                );
+                log.Write(() => LineOf(backend, rule, gridCase, save, NothingFits));
+                answers.Add($"書く前に断る ｜ {backend}={save.Answer}", gridCase.Describe());
+
+                if (
+                    save.Answer != GridDatabase.RefusedReference
+                    || save.After.Count > 0
+                    || save.Stored != before
+                    || GridBeforeOrder.ProblemOf(
+                        save.Before,
+                        gridCase.StatementRows(),
+                        at => gridCase.Rows[at].Above,
+                        gridCase.IsDeleted
+                    )
+                        is not null
+                )
+                {
+                    mismatches.Add(
+                        $"{backend}: 書く前に断らない（{save.Answer}）",
+                        $"{gridCase.Describe()} ｜ Before {Show(save.Before)} After {Show(save.After)} ｜ {save.Stored}"
+                    );
+                }
+            }
+        }
 
         void CompareWithStore(
             GridCase gridCase,
@@ -666,6 +787,21 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>1 組の答えを書き出す行</summary>
+    private static (string Case, string Answer, string Hooks, string Note) LineOf(
+        GridBackend backend,
+        GridForeignKeyRule rule,
+        GridCase gridCase,
+        GridSave save,
+        string note
+    ) =>
+        (
+            $"{backend}｜{rule}｜{gridCase.Describe()}",
+            $"{save.Answer} [{save.Stored}]",
+            $"Before {Show(save.Before)} After {Show(save.After)}",
+            note
+        );
+
     private readonly Stopwatch _clock = Stopwatch.StartNew();
 
     private static IEnumerable<GridCase> Cases() =>
@@ -674,7 +810,9 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
             .Concat(GraphSaveOrderGrid.All(3).Where((_, index) => index % Stride == 0))
             .Concat(GraphSaveOrderGrid.ChildrenMovingBelowTaker())
             .Concat(GraphSaveOrderGrid.MovingAwayFromTwoDeletedRows())
-            .Concat(GraphSaveOrderGrid.TakingNameOfCascadedRow());
+            .Concat(GraphSaveOrderGrid.TakingNameOfCascadedRow())
+            .Concat(GraphSaveOrderGrid.LeavingCascadedRow())
+            .Concat(GraphSaveOrderGrid.LeavingRingOfDeletedRows());
 
     /// <summary>組の種類（計画の順で通る・どの順も通らない・並べ替えれば通るときの原因）</summary>
     private static string KindOf(
@@ -692,7 +830,7 @@ public sealed class GraphSaveOrderGridBackendTests(ITestOutputHelper output)
         return GraphSaveOrderGridTests
             .Permutations([.. order])
             .Any(other => GridStore.Run(gridCase, rule, other).Outcome == GridOutcome.Accepted)
-            ? string.Join(" + ", GridCauses.Of(gridCase, rule, order).Order())
+            ? GridCauses.Of(gridCase, rule, order, outcome).ToString()
             : NothingFits;
     }
 

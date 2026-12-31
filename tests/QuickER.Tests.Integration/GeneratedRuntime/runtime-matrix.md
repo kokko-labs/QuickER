@@ -144,9 +144,9 @@ EditModel の保存の受け入れ（AcceptSaved＝版・DB とフックが書�
 
 ISaveHook（Before のスキップ・After のトランザクション参加）
 
-- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`SaveHookAdoSqlServerBinaryWriteRuntimeTests`・`SaveHookAdoSqlServerRuntimeTests`
+- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`SaveHookAdoSqlServerBinaryWriteRuntimeTests`・`SaveHookAdoSqlServerRuntimeTests`・`SaveHookSqlServerGridRuntimeTests`
 - QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 SaveHook・SaveHookFullSurface・SaveHookBlobStream・SaveHookForeignKey・SaveHookWriteBack）・`SaveHookAdoSqliteBinaryWriteRuntimeTests`・`SaveHookAdoSqliteRuntimeTests`
-- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`CrudParityEfCoreSqlServerCommandTimeoutRuntimeTests`
+- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`CrudParityEfCoreSqlServerCommandTimeoutRuntimeTests`・`SaveHookSqlServerGridRuntimeTests`
 - EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 SaveHook・SaveHookFullSurface・SaveHookBlobStream・SaveHookForeignKey・SaveHookWriteBack）・`SaveHookEfCoreSqliteRuntimeTests`
 - EF Core PostgreSQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
@@ -242,15 +242,15 @@ UNIQUE 制約の事前チェック（重複検出・自分自身の除外）
 
 グラフ保存がカスケードの閉包だけを保存する（親への逆参照を辿らない・削除の根の子孫。グラフ保存の外の印のリレーションを辿らないことは、SQLite の 2 つ・インメモリ・リモートの決まった形のシナリオだけが流し、SQL Server の列の担当は流さない）
 
-- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`GraphSaveSqlServerOrderRuntimeTests`
-- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveAdoSqliteRuntimeTests`。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：round2-fixes）
-- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`GraphSaveEfCoreSqlServerRuntimeTests`・`GraphSaveSqlServerOrderRuntimeTests`
-- EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveEfCoreSqliteRuntimeTests`・`GraphSaveEfCoreSqliteStatementsRuntimeTests`。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：round2-fixes）
+- QuickER 版 SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`GraphSaveReplacedKeySqlServerRuntimeTests`・`GraphSaveSqlServerKeyOrderRuntimeTests`・`GraphSaveSqlServerOrderRuntimeTests`
+- QuickER 版 SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveAdoSqliteRuntimeTests`。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：グラフ保存の作り直しの区切り 2）
+- EF Core SQL Server：担当＝`BackendParitySqlServerRuntimeTests`・`GraphSaveEfCoreSqlServerRuntimeTests`・`GraphSaveReplacedKeySqlServerRuntimeTests`・`GraphSaveSqlServerKeyOrderRuntimeTests`・`GraphSaveSqlServerOrderRuntimeTests`
+- EF Core SQLite：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`GraphSaveEfCoreSqliteRuntimeTests`・`GraphSaveEfCoreSqliteStatementsRuntimeTests`。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting-efcore`（Pending：グラフ保存の作り直しの区切り 3）
 - EF Core PostgreSQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core MySQL：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
 - EF Core Oracle：空き（きっかけ待ち）＝この機能を EF Core 版のこの方言の実 DB で流すテストは無い（EF Core の列を方言ごとに分けて見えた空き）
-- インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：round2-fixes）
-- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`GraphSaveSqlServerOrderRuntimeTests`（サーバー：QuickER 版 SQL Server・EF Core SQL Server）。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：round2-fixes）
+- インメモリ：担当＝`BackendParityRuntimeTests`（シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：グラフ保存の作り直しの区切り 2）
+- リモート：担当＝`BackendParityRuntimeTests`（サーバー：QuickER 版 SQLite・EF Core SQLite／シナリオの群 GraphSaveOrder・GraphSaveRuntime・GraphSaveRuntimeRemote）・`BackendParitySqlServerRuntimeTests`（サーバー：QuickER 版 SQL Server）・`GraphSaveSqlServerOrderRuntimeTests`（サーバー：QuickER 版 SQL Server・EF Core SQL Server）。作らない形＝`UserTriggerSqlServerGrid/outer-transaction-not-enlisting`（Pending：グラフ保存の作り直しの区切り 2）
 
 ### `BackendParity`
 

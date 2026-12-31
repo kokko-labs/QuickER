@@ -71,6 +71,10 @@ internal static class GraphSaveOrderGridDimensions
                 "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGridBackendTests.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGridBackends.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGridSiblings.cs",
+                "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGridDeepBulk.cs",
+                "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGridRingTests.cs",
+                "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveCodeGrid.cs",
+                "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveCodeGridTests.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGrid.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/GraphSaveOrderGridCauses.cs",
                 "tests/QuickER.Tests/CodeGen.CSharp/KnownSpread.cs",
@@ -102,7 +106,7 @@ internal static class GraphSaveOrderGridDimensions
             [PlaceFactor] =
                 leaving.Length == 0 ? None
                 : takers.Contains(leaving[0]) ? TakerItself
-                : GridCauses.IsHeldBack(gridCase, leaving[0]) ? BelowTaker
+                : GridCauses.IsAtOrBelowTaker(gridCase, leaving[0]) ? BelowTaker
                 : "elsewhere",
             [DeletedFactor] = Count(deleted.Length),
             [LinkFactor] =

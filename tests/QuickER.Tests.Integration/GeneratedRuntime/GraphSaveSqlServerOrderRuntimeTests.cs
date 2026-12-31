@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using QuickER.Tests.CodeGen.CSharp;
 using QuickER.Tests.TestSupport;
 using QuickER.Tests.TestSupport.Engines;
 using Xunit;
@@ -35,14 +36,19 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
             from orderCase in SaveOrderCase.All
             let cause = CauseOf(backend, orderCase)
             where cause is not null
-            select KnownCaseLedger.Case(
-                $"{backend}/{orderCase.Id}",
-                cause.Value.Finding,
-                cause.Value.Finding is ClearedLink or OtherCase
-                    ? "グラフ保存の作り直しの区切り 3"
-                    : "round2-fixes",
-                $"実際 {cause.Value.Answer} "
-            ),
+            select cause.Value.Finding == GraphSaveAcceptedShapes.Finding
+                ? KnownCaseLedger.Accepted(
+                    $"{backend}/{orderCase.Id}",
+                    cause.Value.Finding,
+                    GraphSaveAcceptedShapes.Reason,
+                    $"実際 {cause.Value.Answer} "
+                )
+                : KnownCaseLedger.Case(
+                    $"{backend}/{orderCase.Id}",
+                    cause.Value.Finding,
+                    GraphSaveRedesignSlices.EfCore,
+                    $"実際 {cause.Value.Answer} "
+                ),
         ]
     );
 
@@ -61,16 +67,6 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
         SaveOrderCase orderCase
     )
     {
-        // 一括の削除は、EF Core 版も自分の文で消す順を決める
-        if (orderCase.Shape == SaveOrderShape.BulkDeleteWithUnsavedLink)
-        {
-            return !orderCase.LinesFirst
-                || backend is TriggerGridBackend.RemoteAdo or TriggerGridBackend.RemoteEfCore
-                    ? null
-                : orderCase.Cascade ? ("GS2-3c", "2")
-                : ("GS2-3b", "foreign-key");
-        }
-
         // グラフ保存では、EF Core が書く順を決める。DB の連鎖が消した出荷も件数に入れる
         if (backend is TriggerGridBackend.EfCore or TriggerGridBackend.RemoteEfCore)
         {
@@ -85,7 +81,9 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
                     : remote ? "remote-500"
                     : "foreign-key"
                 ),
-                SaveOrderShape.TakesFreedNameInOtherCase => (
+                SaveOrderShape.TakesFreedNameInOtherCase
+                or SaveOrderShape.TakesFreedNameWithTrailingSpace
+                or SaveOrderShape.TakesFreedPaddedName => (
                     OtherCase,
                     remote ? "remote-500" : "unique"
                 ),
@@ -93,44 +91,13 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
             };
         }
 
-        // 明細の削除の連鎖が先に消した出荷を、削除の件数に入れない
-        if (
-            orderCase is
-            {
-                Shape: SaveOrderShape.RemovedShipmentOfRemovedLine
-                    or SaveOrderShape.RemovedShipmentWithClearedLink,
-                LinesFirst: true,
-                Cascade: true
-            }
-        )
-        {
-            return (CascadedCount, "2");
-        }
-
-        (string Finding, string Answer)? cause = orderCase switch
-        {
-            { Shape: SaveOrderShape.NewShipmentOfNewLine, LinesFirst: false } => (
-                "GS2-4",
-                "foreign-key"
-            ),
-            {
-                Shape: SaveOrderShape.RemovedShipmentOfRemovedLine
-                    or SaveOrderShape.RemovedShipmentWithClearedLink,
-                LinesFirst: true,
-                Cascade: false
-            } => ("GS2-3", "foreign-key"),
-            { Shape: SaveOrderShape.TakerLeavesRemovedLine } => ("GS2-1", "unique"),
-            { Shape: SaveOrderShape.ShipmentOfLineTakingRemovedName, LinesFirst: true } => (
-                "GS2-2",
-                "unique"
-            ),
-            { Shape: SaveOrderShape.ShipmentOfLineTakingRemovedName } => ("GS2-4", "foreign-key"),
-            { Shape: SaveOrderShape.TakesNameOfCascadedShipment } => ("GS2-5", "unique"),
-            _ => null,
-        };
-        return cause is { } found && backend == TriggerGridBackend.RemoteAdo
-            ? (found.Finding, "remote-500")
-            : cause;
+        // 連鎖で消える変更なしの出荷の名前を取る形だけが残る（docs のグラフ保存の節の制限）
+        return orderCase.Shape == SaveOrderShape.TakesNameOfCascadedShipment
+            ? (
+                GraphSaveAcceptedShapes.Finding,
+                backend == TriggerGridBackend.RemoteAdo ? "remote-500" : "unique"
+            )
+            : null;
     }
 
     public ValueTask InitializeAsync()
@@ -153,12 +120,22 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var problems = new List<string>();
+        using var log = SaveAnswerLog.Open($"order-sql-server-{backend}");
 
-        foreach (var rule in SaveOrderCase.All.GroupBy(orderCase => orderCase.Cascade))
+        foreach (
+            var tables in SaveOrderCase.All.GroupBy(orderCase =>
+                (orderCase.Cascade, orderCase.PadsNames)
+            )
+        )
         {
-            await SaveOrderWorld.CreateTablesAsync(fixture, rule.Key, cancellationToken);
+            await SaveOrderWorld.CreateTablesAsync(
+                fixture,
+                tables.Key.Cascade,
+                tables.Key.PadsNames,
+                cancellationToken
+            );
 
-            foreach (var orderCase in rule)
+            foreach (var orderCase in tables)
             {
                 // 一括の削除は、リモートの口に無い
                 if (
@@ -176,6 +153,7 @@ public sealed class GraphSaveSqlServerOrderRuntimeTests(SqlServerContainerFixtur
                     orderCase,
                     cancellationToken
                 );
+                log.Write(() => (orderCase.Id, actual, "", ""));
                 Ledger.Run(
                     $"{backend}/{orderCase.Id}",
                     () => Assert.True(expected == actual, $"期待 {expected}\n  実際 {actual}"),

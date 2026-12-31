@@ -6,12 +6,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using QuickER.Runtime;
-using QuickER.Runtime.EntityFrameworkCore;
 using QuickER.Runtime.InMemory;
 using QuickER.Runtime.Sqlite;
-using QuickER.Tests.TestSupport;
 
 namespace QuickER.Tests.CodeGen.CSharp;
 
@@ -49,50 +46,33 @@ internal sealed record GridSave(
     public const string Accepted = "accepted";
 }
 
-/// <summary>網の組を、手書きの型を使う本物の Repository で保存する土台（外部キーの規則ごとに 1 つ作る）</summary>
+/// <summary>網の組を保存する SQLite と、保存の答えの読み方</summary>
 /// <remarks>
 /// SQLite は名前つきのメモリ内の DB で、接続を 1 本開いたままにして残す。1 組ごとに行を入れ直す。
 /// </remarks>
-internal abstract class GridWorld : IDisposable
+internal abstract class GridDatabase : IDisposable
 {
     /// <summary>EF Core が、文の順を決められないと断った答え</summary>
     public const string Circular = "circular";
+
+    /// <summary>書く行が、同じ保存で消す行を新しく指すので、書く前に断った答え</summary>
+    public const string RefusedReference = "refused-reference";
 
     private const int UniqueViolation = 2067;
     private const int ForeignKeyViolation = 787;
 
     private readonly SqliteConnection _kept;
 
-    /// <summary>規則の参照アクションを受けて表を作る DDL を流し、空の DB を作る</summary>
-    protected GridWorld(GridForeignKeyRule rule, Func<string, string> ddl)
+    /// <summary>表を作る DDL を流し、空の DB を作る</summary>
+    protected GridDatabase(string ddl)
     {
-        Rule = rule;
         _kept = new SqliteConnection(ConnectionString);
         _kept.Open();
-        Execute(
-            ddl(
-                rule switch
-                {
-                    GridForeignKeyRule.NoAction => "ON DELETE NO ACTION",
-                    GridForeignKeyRule.Cascade => "ON DELETE CASCADE",
-                    GridForeignKeyRule.SetNull => "ON DELETE SET NULL",
-                    _ => throw new InvalidOperationException($"知らない規則 {rule}"),
-                }
-            )
-        );
+        Execute(ddl);
     }
-
-    protected GridForeignKeyRule Rule { get; }
 
     protected string ConnectionString { get; } =
         $"Data Source=grid-{Guid.NewGuid():N};Mode=Memory;Cache=Shared;Foreign Keys=True";
-
-    /// <summary>保存の前の行を入れ直し、組のグラフを 1 回保存する</summary>
-    public abstract Task<GridSave> SaveAsync(
-        GridBackend backend,
-        GridCase gridCase,
-        CancellationToken cancellationToken
-    );
 
     public void Dispose()
     {
@@ -101,8 +81,9 @@ internal abstract class GridWorld : IDisposable
     }
 
     /// <summary>保存を流して答えの種類を読み、残った行を読み直す</summary>
+    /// <param name="isWritten">行に文を流す保存か（流さない行のフックは記録から外す）</param>
     protected static async Task<GridSave> ObserveAsync(
-        GridCase gridCase,
+        Func<int, bool> isWritten,
         GridHookLog log,
         Func<Task> save,
         Func<Task<string>> dump
@@ -123,29 +104,8 @@ internal abstract class GridWorld : IDisposable
         return new GridSave(answer, Written(log.Before), Written(log.After), await dump());
 
         // 消す行の下の新しい行は、文を流さずにフックだけ走る
-        int[] Written(IEnumerable<int> hooked) =>
-            [.. hooked.Where(row => gridCase.StatementOf(row) is not null)];
+        int[] Written(IEnumerable<int> hooked) => [.. hooked.Where(isWritten)];
     }
-
-    /// <summary>
-    /// 残った行を <see cref="GridStore.Dump"/> と同じ形で書く（キーは 1 から・番号は 0 から。大文字の綴りの名前には <c>^</c> を付ける）
-    /// </summary>
-    protected static string Dump(
-        IEnumerable<(int Key, string? Name, int? Above, int? Link)> rows
-    ) =>
-        string.Join(
-            " ",
-            rows.OrderBy(row => row.Key)
-                .Select(row =>
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{row.Key - 1}:{row.Name![1..]}{(row.Name[0] == 'N' ? "^" : "")}:{(row.Above ?? 0) - 1}:{(row.Link ?? 0) - 1}"
-                    )
-                )
-        );
-
-    /// <summary>行の番号をキーへ直す（-1 は NULL）</summary>
-    protected static int? KeyOrNull(int row) => row < 0 ? null : row + 1;
 
     /// <summary>問い合わせの行を全部読む</summary>
     protected List<TRow> Query<TRow>(string sql, Func<SqliteDataReader, TRow> read)
@@ -170,7 +130,8 @@ internal abstract class GridWorld : IDisposable
         command.ExecuteNonQuery();
     }
 
-    private static string AnswerOf(Exception thrown)
+    /// <summary>断りの例外を、答えの種類へ直す</summary>
+    protected static string AnswerOf(Exception thrown)
     {
         for (var at = thrown; at is not null; at = at.InnerException)
         {
@@ -182,6 +143,8 @@ internal abstract class GridWorld : IDisposable
                     return "foreign-key";
                 case SaveConflictException:
                     return "no-row";
+                case InvalidOperationException refusal when GridPlan.IsRefusedReference(refusal):
+                    return RefusedReference;
                 case InvalidOperationException when Says(at, "circular dependency"):
                     return Circular;
                 case InvalidOperationException when Says(at, "violates the UNIQUE constraint"):
@@ -194,6 +157,47 @@ internal abstract class GridWorld : IDisposable
         static bool Says(Exception thrown, string text) =>
             thrown.Message.Contains(text, StringComparison.Ordinal);
     }
+}
+
+/// <summary>網の組を、手書きの型を使う本物の Repository で保存する土台（外部キーの規則ごとに 1 つ作る）</summary>
+/// <param name="rule">外部キーの規則</param>
+/// <param name="ddl">規則の参照アクションを受けて、表を作る DDL を組む関数</param>
+internal abstract class GridWorld(GridForeignKeyRule rule, Func<string, string> ddl)
+    : GridDatabase(ddl(GridForeignKeyRules.ActionOf(rule)))
+{
+    protected GridForeignKeyRule Rule { get; } = rule;
+
+    /// <summary>保存の前の行を入れ直し、組のグラフを 1 回保存する</summary>
+    public abstract Task<GridSave> SaveAsync(
+        GridBackend backend,
+        GridCase gridCase,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>行に文を流す保存か</summary>
+    protected static Func<int, bool> IsWritten(GridCase gridCase) =>
+        row => gridCase.StatementOf(row) is not null;
+
+    /// <summary>
+    /// 残った行を <see cref="GridStore.Dump"/> と同じ形で書く（キーは 1 から・番号は 0 から。大文字の綴りの名前には <c>^</c>、
+    /// 末尾に空白のある名前には <c>_</c> を付ける）
+    /// </summary>
+    protected static string Dump(
+        IEnumerable<(int Key, string? Name, int? Above, int? Link)> rows
+    ) =>
+        string.Join(
+            " ",
+            rows.OrderBy(row => row.Key)
+                .Select(row =>
+                    string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{row.Key - 1}:{row.Name!.TrimEnd()[1..]}{(row.Name[0] == 'N' ? "^" : "")}{(row.Name[^1] == ' ' ? "_" : "")}:{(row.Above ?? 0) - 1}:{(row.Link ?? 0) - 1}"
+                    )
+                )
+        );
+
+    /// <summary>行の番号をキーへ直す（-1 は NULL）</summary>
+    protected static int? KeyOrNull(int row) => row < 0 ? null : row + 1;
 }
 
 /// <summary>フックが呼ばれた行の番号（前後に分け、呼ばれた順に記録する）</summary>
@@ -231,81 +235,15 @@ internal sealed class GridRecorder<TEntity>(GridHookLog log, Func<TEntity, int> 
     }
 }
 
-/// <summary>EF Core の外部キーの設定（生成器と同じく、CASCADE のほかは ClientNoAction）</summary>
-internal interface IGridDeleteRule
-{
-    static abstract DeleteBehavior Behavior { get; }
-}
-
-/// <summary>CASCADE の外部キーの設定</summary>
-internal sealed class GridCascadeRule : IGridDeleteRule
-{
-    public static DeleteBehavior Behavior => DeleteBehavior.Cascade;
-}
-
-/// <summary>CASCADE のほかの外部キーの設定</summary>
-internal sealed class GridClientRule : IGridDeleteRule
-{
-    public static DeleteBehavior Behavior => DeleteBehavior.ClientNoAction;
-}
-
-/// <summary>手書きの型の 3 つの実装先</summary>
-internal static class HandwrittenRepositories
-{
-    public sealed class Ado<TEntity>(ISqlConnectionFactory factory, ISaveHookRegistry? hooks = null)
-        : SqliteRepositoryCore<TEntity, int>(factory, hooks)
-        where TEntity : EntityBaseCore, new();
-
-    public sealed class Memory<TEntity>(InMemoryDataStore store, ISaveHookRegistry? hooks = null)
-        : InMemoryRepositoryCore<TEntity, int>(store, hooks)
-        where TEntity : EntityBaseCore, new();
-
-    public sealed class Ef<TEntity, TContext>(
-        string connectionString,
-        ISaveHookRegistry? hooks = null
-    )
-        : EfCoreRepositoryCore<TEntity, int, TContext>(
-            new Contexts<TContext>(connectionString),
-            hooks
-        )
-        where TEntity : EntityBaseCore, new()
-        where TContext : DbContext;
-
-    private sealed class Contexts<TContext>(string connectionString) : IDbContextFactory<TContext>
-        where TContext : DbContext
-    {
-        private readonly DbContextOptions<TContext> _options =
-            new DbContextOptionsBuilder<TContext>()
-                .UseSqlite(connectionString)
-                .IgnoreServiceProviderCacheLimit()
-                .Options;
-
-        public TContext CreateDbContext() =>
-            (TContext)Activator.CreateInstance(typeof(TContext), _options)!;
-    }
-
-    /// <summary>行の操作のメンバーを列から外す（生成したモデルと同じ）</summary>
-    public static EntityTypeBuilder<TEntity> Plain<TEntity>(EntityTypeBuilder<TEntity> entity)
-        where TEntity : EntityBaseCore
-    {
-        entity.Ignore(row => row.RowState);
-        entity.Ignore(row => row.IsAdded);
-        entity.Ignore(row => row.IsUpdated);
-        entity.Ignore(row => row.IsRemoved);
-        entity.Ignore(row => row.HasChanges);
-        return entity;
-    }
-}
-
 /// <summary>網の 1 つの表（<see cref="GridEntity"/>）を保存する</summary>
 /// <param name="rule">外部キーの規則</param>
-/// <param name="ignoresNameCase">DB の名前の列が、大文字小文字を区別せずに比べるか</param>
-internal sealed class GridBackends(GridForeignKeyRule rule, bool ignoresNameCase = false)
+/// <param name="nameCollation">名前の列の照合順序（既定は綴りのまま比べる <c>BINARY</c>）</param>
+internal sealed class GridBackends(GridForeignKeyRule rule, string nameCollation = "BINARY")
     : GridWorld(
         rule,
         action =>
             "CREATE TABLE grid_rows (row_id INTEGER PRIMARY KEY, "
-            + $"name TEXT NOT NULL{(ignoresNameCase ? " COLLATE NOCASE" : "")} UNIQUE, "
+            + $"name TEXT NOT NULL COLLATE {nameCollation} UNIQUE, "
             + $"above_id INTEGER REFERENCES grid_rows (row_id) {action}, "
             + $"link_id INTEGER REFERENCES grid_rows (row_id) {action})"
     )
@@ -351,7 +289,7 @@ internal sealed class GridBackends(GridForeignKeyRule rule, bool ignoresNameCase
         };
 
         return await ObserveAsync(
-            gridCase,
+            IsWritten(gridCase),
             log,
             () =>
                 repository.SaveAsync(
@@ -429,7 +367,7 @@ internal sealed class GridBackends(GridForeignKeyRule rule, bool ignoresNameCase
     }
 
     /// <summary>網の表の文脈（モデルは文脈の型ごとに控えられるので、設定ごとに型を分ける）</summary>
-    private sealed class GridContext<TRule>(DbContextOptions<GridContext<TRule>> options)
+    internal sealed class GridContext<TRule>(DbContextOptions<GridContext<TRule>> options)
         : DbContext(options)
         where TRule : IGridDeleteRule
     {
@@ -442,7 +380,7 @@ internal sealed class GridBackends(GridForeignKeyRule rule, bool ignoresNameCase
                 entity.HasIndex(row => row.Name).IsUnique();
                 entity
                     .HasMany(row => row.Below)
-                    .WithOne()
+                    .WithOne(row => row.Above)
                     .HasForeignKey(row => row.AboveId)
                     .OnDelete(TRule.Behavior);
                 entity

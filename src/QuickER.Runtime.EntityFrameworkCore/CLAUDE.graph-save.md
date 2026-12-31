@@ -10,7 +10,7 @@
   - 削除の根の子孫は、`cascadeDelete` のとき `cascadeSave` に依らず削除対象とする（ADO と同じ）。
   - 歩き（`TrackNode`・`TrackDeletedNode`）が辿る子は、登録の前のグラフの子（`NavigationSnapshot.ChildrenOf`＝保存の前に写した各エンティティの子の配列）で、生きたコレクションを辿らない。登録の fix-up は、外部キーだけで同じ保存の別の親を指す子をその親のコレクションへ足し、同じ親を 2 本の外部キーで指す子をもう 1 本のコレクションへ足すので、生きたコレクションを辿ると子に 2 回届いてフックが 2 回鳴り、外部キーの循環では歩きが終わらない。登録の後で読む・訪ねた集合で止めるだけでは、同じインスタンスに 2 本目の道で届いたときに fix-up の後の一覧を読む。
   - ガード：`GeneratedRuntime/Parity`（形の印 `ContactOtherParent`・`ContactSameParentTwice`・`ReferrerHeld`・`EmployeeOtherParent`・`EmployeeSameParentTwice` を次元表が必須の組として数える）。
-- 新しい行（Added）は、歩きで記録だけを取り（`TrackNode`。エントリは取るが状態は付けない＝Detached のまま）、操作の一覧（`GraphSaveOperations.CollectAsync`）を作り終えた後に `RegisterOperations` が Added にする。フックの無い保存も同じ。Before が飛ばした新しい行は一覧に無いので登録しない（追跡に入らないので書かれない）。ほかの操作（更新・削除・変更なし）は歩きで登録し、一覧に無い行（飛ばした行・フックが印なしで直した行）は Unchanged に戻す。
+- 新しい行（Added）は、歩きで記録だけを取り（`TrackNode`。エントリは取るが状態は付けない＝Detached のまま）、操作の一覧（`GraphSaveOperations.AskAsync`）を作り終えた後に `RegisterOperations` が Added にする。フックの無い保存も同じ。Before が飛ばした新しい行は一覧に無いので登録しない（追跡に入らないので書かれない）。ほかの操作（更新・削除・変更なし）は歩きで登録し、一覧に無い行（飛ばした行・フックが印なしで直した行）は Unchanged に戻す。
   - 理由：Before のフックが新しい行のキーを決める保存で、キーが未設定（既定値）の同じ型の新しい行が 2 つ以上あると、フックより前に Added で登録した時点で EF Core の追跡がキーの重複で `InvalidOperationException` を出す（QuickER 版・インメモリは通る）。
   - フックの順（記録の順）・飛ばし・例外・外部キーを親の今のキーで埋める順（`GraphSaveOperations` の Fill → Before → 登録）は、QuickER 版と同じ。登録の順だけが変わり、fix-up の差は `NavigationSnapshot` が戻す。
   - 飛ばした新しい行を Unchanged で登録しない：キーが未設定の飛ばした行が 2 つあると、登録でぶつかる。追跡に入らない行は、親のコレクションに残っても変更検出が足さない（親の登録の時点の写しに含まれる）。
@@ -55,8 +55,13 @@
 
 ## 書く順への対応
 
-書く順の規則本体（`GraphSaveOrder`）は `src/QuickER.Runtime/CLAUDE.md`「書く順」を参照する。
-EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、文の順は 1 回の SaveChanges の中で EF Core が決める。次の 3 つで補う（削除する行の値を代替キーで取る行だけは、3 段目を 2 つめの SaveChanges に分ける＝「変わった代替キーを自分で書く」）。
+書く順の規則本体（`GraphSavePlan`）は `src/QuickER.Runtime/CLAUDE.md`「書く順」を参照する。
+EF Core では、文の順は 1 回の SaveChanges の中で EF Core が決め、計画の順は登録の順と自分で書く代替キーの順にだけ使う。
+- 削除する行を、書く行より先に登録する。後に登録すると、EF Core が、同じキーの新しい行を既に指している子まで、消す行と一緒に消す。ガード：`GraphSaveReplacedKeyTests`・`GraphSaveDeletedReferenceTests`。
+- 順番のための保存先の値は、登録の前に読む。Before が後から削除の印を付けて増えた外部キーだけは、聞き終えた後にもう 1 度読む（`GraphSaveDeletedReferences.UnreadForeignKeys`。ガード：`GraphSaveDeletedReferenceTests.EfCore_ReadsUnknownForeignKeysOnce`）。
+- 実行戦略のやり直しは、試行の前にグラフの主キー・印・コレクションを渡されたときの姿へ戻してから、フックを聞き直す。戻さないと、前の試行のフックが変えた主キーで別の行を書くか、足した行が二重になる。ガード：`SaveHookRetryTests`。
+
+文の順は次の 3 つで補う（削除する行の値を代替キーで取る行だけは、2 つめの SaveChanges に分ける＝「変わった代替キーを自分で書く」）。
 
 - 外部キーの保存先の値を読む（`AdoptStoredForeignKeysAsync`）。
   - 削除を含む保存は、試行ごとに SaveChanges の直前・同じトランザクションの中で、Modified のエントリの外部キー（`entry.Metadata.GetForeignKeys()` から一般に求める。自己参照・複数の外部キーを含む）の保存先の値を射影 1 クエリ（除外 blob は読まない）で読み、`OriginalValue` へ入れる。
@@ -65,7 +70,7 @@ EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、
 - 更新する行が手放す一意な値を読む（`AdoptReleasedUniqueValuesAsync`）。
   - 主キー・代替キーの列を含まない一意の索引（`ReleasableUniqueIndexes`）を持つ表の行を更新し、その表のほかの行も書く保存（`UpdatesUniqueValues`）は、試行ごとに SaveChanges の直前・同じトランザクションの中で（代替キーを書いた後）、更新する行のその索引の列の保存先の値を読む。保存先の値を今の値が持たず、同じ保存のほかの行（更新・挿入）の今の値が持つなら、手放す行のその索引の列の `OriginalValue` へ保存先の値を入れる。EF Core は一意の索引の元の値で手放す文を取る文より先に流すので、グラフの順に依らず手放しが先に走る。
   - 連鎖（値を取って別の値を手放す行）はどの段も入れ、EF Core の並べ替えが段の順に流す。互いの値を取り合う循環（2 行の入れ替え）は入れない（入れると EF Core が書く前に循環の例外で断る。入れなければ DB が最初の更新で断り、ほかの実装先と同じ）。NULL を含む値は手放しに数えない。
-  - 2 つめの文脈（削除する行の値を取る行）に分けず、1 回の SaveChanges の並べ替えで解く。2 つめの文脈に回すと、連鎖の後ろの段どうしを EF Core がキーの順に並べて断られるため。記録の順（＝フックの順）は `GraphSaveOrder` が手放す行を先に並べたもので、ほかの実装先と同じ（`src/QuickER.Runtime/CLAUDE.md`「書く順」）。SaveChanges の文の順は EF Core が一意の索引の元の値から決めるので、記録の順に依らない。
+  - 2 つめの文脈（削除する行の値を取る行）に分けず、1 回の SaveChanges の並べ替えで解く。2 つめの文脈に回すと、連鎖の後ろの段どうしを EF Core がキーの順に並べて断られるため。SaveChanges の文の順は EF Core が一意の索引の元の値から決めるので、記録の順に依らない。
   - ガード：`GeneratedRuntime/Parity`（乱数の列の手 `TakeReleasedName`＝形の印 `TakesReleasedName` を次元表が必須の組として数える）・`BackendParityRuntimeTests` の `graph-updated-rows-take-unique-values-released-in-chain-against-keys`（連鎖の 2 段目が手放す行よりキーの小さい行で取る形。乱数の列ではまれ）。
 - 消す行の保存先の一意な値（`AdoptUniqueValuesOfDeletedRows`）。消す行の手元の値は保存先と違いうるので、同じ保存のほかの行がその値を取るときだけ、消す行のその索引の `OriginalValue` へ保存先の値を入れる（取る行が無ければ入れず、普通の保存の文の順を変えない。NULL を含む値は除く）。値は順番の計画のために試行ごとに読んだもの（`ReadStoredRowsAsync`）で、照会は増えない。
   - フックの無い、挿入と削除だけの保存（明示のトランザクションを張らない道）では入れない。EF Core は同じ表の削除を挿入より先に書くので、取る行が挿入だけなら順は変わらない（文の並びの行 `insert-takes-stored-value-of-deleted` が見る）。

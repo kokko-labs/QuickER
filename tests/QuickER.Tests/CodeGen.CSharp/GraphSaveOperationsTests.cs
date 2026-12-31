@@ -3,7 +3,6 @@ using System.ComponentModel.DataAnnotations.Schema;
 using AwesomeAssertions;
 using QuickER.Runtime;
 using QuickER.Runtime.InMemory;
-using QuickER.Tests.TestSupport.Engines;
 using Xunit;
 
 namespace QuickER.Tests.CodeGen.CSharp;
@@ -37,12 +36,13 @@ public class GraphSaveOperationsTests
 
         [NavigationReference("nodes", "node_id", "nodes", "above_id", true, true, false)]
         public List<NodeEntity> Below { get; set; } = [];
+
+        [NavigationReference("nodes", "node_id", "nodes", "above_id", false, false, true)]
+        public NodeEntity? Above { get; set; }
     }
 
-    /// <summary>名指しした操作の Before で、名指しした行に更新の印を付けるフック（呼び出しを順に控える）</summary>
-    private sealed class MarkingHook(string call, NodeEntity target)
-        : ISaveHookRegistry,
-            ISaveHookInvoker
+    /// <summary>名指しした操作の Before で、行に印を付けるフック（呼び出しを順に控える）</summary>
+    private sealed class MarkingHook(string call, Action mark) : ISaveHookRegistry, ISaveHookInvoker
     {
         public List<string> Calls { get; } = [];
 
@@ -59,7 +59,7 @@ public class GraphSaveOperationsTests
 
             if (name == call)
             {
-                target.MarkUpdated();
+                mark();
             }
 
             return Task.FromResult<(SaveHookDecision, Type?)>((SaveHookDecision.Proceed, null));
@@ -124,16 +124,16 @@ public class GraphSaveOperationsTests
         }
 
         NodeEntity[] roots = [holder, second];
-        var hook = new MarkingHook(call, shared);
-        var operations = await GraphSaveOperations.CollectAsync(
+        var hook = new MarkingHook(call, shared.MarkUpdated);
+        var operations = await GraphSaveOperations.AskAsync(
             roots,
             cascadeSave: true,
             cascadeDelete: true,
-            GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true, []),
             GraphConsistency.Check(roots, cascadeSave: true, cascadeDelete: true),
-            new SaveHookSession(hook, _ => null!, requireAllOperations: false),
+            new SaveHookSession(hook, requireAllOperations: false),
             TestContext.Current.CancellationToken
         );
+        operations.Arrange([]);
 
         shared.IsUpdated.Should().BeTrue(id);
         operations
@@ -147,6 +147,167 @@ public class GraphSaveOperationsTests
             .Operations.Where(operation => operation.Operation == SaveOperation.Update)
             .Should()
             .NotContain(operation => ReferenceEquals(operation.Entity, shared), id);
+    }
+
+    /// <summary>
+    /// Before が、同じ行の変更の無いインスタンスに削除の印を付ける行：行 Id・ほかのインスタンスの状態・印を付けるインスタンスの置き場所
+    /// （変更のある根の下か、変更の無い根か）・書く操作。行 Id が <c>-marked-too</c> で終わる行は、ほかのインスタンスにも印を付ける
+    /// </summary>
+    public static TheoryData<string, RowState[], bool[], string[]> ReplacedRows =>
+        new()
+        {
+            // 手で消して足す置き換えと同じに扱う（消してから足す）
+            {
+                "replaced-below-a-changed-root",
+                [RowState.Added],
+                [true],
+                ["Update:1", "Delete:3", "Insert:3"]
+            },
+            {
+                "replaced-unchanged-root",
+                [RowState.Added],
+                [false],
+                ["Update:1", "Delete:3", "Insert:3"]
+            },
+            // 消す行は 1 つなので、印が 2 つに付いても 1 度だけ消す
+            {
+                "replaced-two-marks",
+                [RowState.Added],
+                [true, false],
+                ["Update:1", "Delete:3", "Insert:3"]
+            },
+            {
+                "replaced-by-hand-already",
+                [RowState.Removed, RowState.Added],
+                [false],
+                ["Update:1", "Delete:3", "Insert:3"]
+            },
+            // どのインスタンスも書かない行は、印の付いたインスタンスで消す（印が 2 つでも 1 度だけ）
+            { "deleted-unchanged-row", [RowState.Unchanged], [false], ["Update:1", "Delete:3"] },
+            {
+                "deleted-unchanged-row-two-marks",
+                [RowState.Unchanged],
+                [false, false],
+                ["Update:1", "Delete:3"]
+            },
+            // 印が全部のインスタンスに付いても、行を消すのは 1 度だけ
+            {
+                "deleted-unchanged-row-marked-too",
+                [RowState.Unchanged],
+                [false],
+                ["Update:1", "Delete:3"]
+            },
+            {
+                "deleted-updated-row-marked-too",
+                [RowState.Updated],
+                [false],
+                ["Update:1", "Delete:3"]
+            },
+            // 更新する行は消せない（期待が空の行は、保存を断る）
+            { "replaced-row-is-updated", [RowState.Updated], [false], [] },
+        };
+
+    [Theory(
+        DisplayName = "GraphSaveOperations: 変更の無い 2 つめのインスタンスに付いた削除の印は、行を消すか、同じ行を足す保存なら置き換えになる"
+    )]
+    [MemberData(nameof(ReplacedRows))]
+    public async Task Ask_ReplacesTheRowAHookRemoved(
+        string id,
+        RowState[] others,
+        bool[] placesBelow,
+        string[] expected
+    )
+    {
+        var holder = Node(1, RowState.Updated);
+        var marked = new List<NodeEntity>();
+        List<NodeEntity> roots = [holder, .. others.Select(state => Node(3, state))];
+
+        foreach (var isBelow in placesBelow)
+        {
+            var second = Node(3, RowState.Unchanged);
+            marked.Add(second);
+
+            if (isBelow)
+            {
+                second.AboveId = 1;
+                holder.Below.Add(second);
+            }
+            else
+            {
+                roots.Add(second);
+            }
+        }
+
+        if (id.EndsWith("-marked-too", StringComparison.Ordinal))
+        {
+            marked.AddRange(roots.Skip(1).Take(others.Length));
+        }
+
+        var hook = new MarkingHook("Update:1", () => marked.ForEach(row => row.MarkRemoved()));
+        var ask = () =>
+            GraphSaveOperations.AskAsync(
+                roots,
+                cascadeSave: true,
+                cascadeDelete: true,
+                GraphConsistency.Check(roots, cascadeSave: true, cascadeDelete: true),
+                new SaveHookSession(hook, requireAllOperations: false),
+                TestContext.Current.CancellationToken
+            );
+
+        if (expected.Length == 0)
+        {
+            await ask.Should()
+                .ThrowAsync<InvalidOperationException>(id)
+                .WithMessage("*NodeEntity with key 3 *both Update and Delete*");
+            return;
+        }
+
+        var operations = await ask();
+        operations.Arrange([]);
+
+        operations
+            .Operations.Select(operation =>
+                $"{operation.Operation}:{((NodeEntity)operation.Entity).NodeId}"
+            )
+            .Should()
+            .Equal(expected, id);
+        hook.Calls.Should().BeEquivalentTo(expected, id);
+    }
+
+    /// <summary>保存は、行の Before が終わった時の子を書く（後の Before がコレクションを変えても、聞き終えた行を落とさず、足した行を書かない）</summary>
+    [Fact(
+        DisplayName = "GraphSaveOperations: 後の Before が子のコレクションを変えても、書く行は変わらない"
+    )]
+    public async Task Ask_WritesTheChildrenOfTheMomentTheParentWasAsked()
+    {
+        var parent = Node(1, RowState.Updated);
+        var added = Node(4, RowState.Added);
+        parent.Below.Add(Node(2, RowState.Updated));
+        parent.Below.Add(Node(3, RowState.Updated));
+        parent.Below.ForEach(row => row.AboveId = 1);
+        var hook = new MarkingHook(
+            "Update:3",
+            () =>
+            {
+                parent.Below.RemoveAt(0);
+                parent.Below.Add(added);
+            }
+        );
+        var operations = await GraphSaveOperations.AskAsync(
+            [parent],
+            cascadeSave: true,
+            cascadeDelete: true,
+            GraphConsistency.Check([parent], cascadeSave: true, cascadeDelete: true),
+            new SaveHookSession(hook, requireAllOperations: false),
+            TestContext.Current.CancellationToken
+        );
+        operations.Arrange([]);
+
+        operations
+            .Operations.Select(operation => ((NodeEntity)operation.Entity).NodeId)
+            .Should()
+            .Equal(1, 2, 3);
+        added.IsAdded.Should().BeTrue();
     }
 
     /// <summary>書いた後に行を変える形の行：行 Id・変え方・見つける列</summary>
@@ -186,19 +347,6 @@ public class GraphSaveOperationsTests
             .Equal(expected, id);
     }
 
-    /// <summary>値の比べ方の行の既知の失敗</summary>
-    private static readonly KnownCaseLedger SameValues = new(
-        nameof(GraphSaveOperationsTests),
-        [
-            KnownCaseLedger.Case(
-                "written-offset-only",
-                "R2EN8",
-                "round2-fixes",
-                "written-offset-only"
-            ),
-        ]
-    );
-
     [Theory(DisplayName = "HasSameValues: 保存が書き直す列の違いがある行を、同じ値と答えない")]
     [MemberData(nameof(WrittenRows))]
     public void HasSameValues_SeesTheSameDifferences(string id, string change, string[] expected)
@@ -212,7 +360,7 @@ public class GraphSaveOperationsTests
         }
 
         Change(after, change);
-        SameValues.Run(id, () => after.HasSameValues(before).Should().Be(expected.Length == 0, id));
+        after.HasSameValues(before).Should().Be(expected.Length == 0, id);
     }
 
     /// <summary>行を、行の変え方（<see cref="WrittenRows"/>）のとおりに変える</summary>

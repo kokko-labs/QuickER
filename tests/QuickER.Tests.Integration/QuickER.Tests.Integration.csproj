@@ -144,6 +144,46 @@
 
   <ItemGroup>
     <!--
+      Save フックが行を変える形の網の組と世界（実体は QuickER.Tests の CodeGen.CSharp。リモートの部分だけは
+      リンクせず、代わりに SQL Server の部分を GeneratedRuntime/SaveHookSqlServerGridWorld.cs が持つ）
+    -->
+    <Compile Include="..\QuickER.Tests\CodeGen.CSharp\SaveHookGrid.cs" LinkBase="CodeGen.CSharp" />
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\SaveHookGridWorld.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\SaveHookAddedRow.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\HandwrittenRepositories.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+    <Compile Include="..\QuickER.Tests\CodeGen.CSharp\SaveAnswerLog.cs" LinkBase="CodeGen.CSharp" />
+    <!-- グラフ保存の既知の失敗を直す区切りの名前 -->
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\GraphSaveRedesignSlices.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+    <!-- 同じ主キーの置き換えの組と答えの表・外部キーの規則（SQLite の答えを SQL Server でも確かめる） -->
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\GraphSaveReplacedKeyWorld.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\GridForeignKeyRule.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+    <!-- 代替キーの表と、孫が別の子を指す 3 段の表 -->
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\GraphSaveKeyOrderTables.cs"
+      LinkBase="CodeGen.CSharp"
+    />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
       簡易 DSL の条件の総当たり（実体は QuickER.Tests の TestSupport と CodeGen.CSharp。
       生成器・オラクル・既知の失敗の一覧・生成→コンパイル→照合の本体を 1 か所で持ち、ここでは SQL Server の実装先だけを足す）
     -->

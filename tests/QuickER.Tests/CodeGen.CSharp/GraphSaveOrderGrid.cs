@@ -9,19 +9,6 @@ using QuickER.Tests.TestSupport.Engines;
 
 namespace QuickER.Tests.CodeGen.CSharp;
 
-/// <summary>外部キーの参照先の行を消したときの規則（網の水準）</summary>
-internal enum GridForeignKeyRule
-{
-    /// <summary>参照する行が残っていれば、削除を断る</summary>
-    NoAction,
-
-    /// <summary>参照する行も消す</summary>
-    Cascade,
-
-    /// <summary>参照する行の外部キーを NULL にする</summary>
-    SetNull,
-}
-
 /// <summary>行が書く一意な名前の決め方（網の水準）</summary>
 internal enum GridName
 {
@@ -33,6 +20,19 @@ internal enum GridName
 
     /// <summary>ほかの行が保存先で持っている名前</summary>
     Taken,
+}
+
+/// <summary>ほかの行の名前を取る行が書く綴り（網の水準。どちらも、DB の列の照合順序では同じ名前になる）</summary>
+internal enum GridSpelling
+{
+    /// <summary>持ち主と同じ綴り</summary>
+    Same,
+
+    /// <summary>大文字小文字だけ違う綴り</summary>
+    OtherCase,
+
+    /// <summary>末尾の空白だけ違う綴り</summary>
+    TrailingSpace,
 }
 
 /// <summary>順の総当たりの 1 行</summary>
@@ -63,8 +63,8 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
 {
     private readonly bool[] _deleted = DeletedRows(Rows);
 
-    /// <summary>ほかの行の名前を取る行が、その名前を大文字小文字だけ違う綴りで書くか</summary>
-    public bool TakesOtherSpelling { get; init; }
+    /// <summary>ほかの行の名前を取る行が、その名前を書く綴り</summary>
+    public GridSpelling TakenSpelling { get; init; }
 
     /// <summary>行と、その上の行をグラフの下から順に並べる</summary>
     public IEnumerable<int> SelfAndAbove(int row)
@@ -94,6 +94,34 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
                 ),
             };
 
+    /// <summary>保存が文を流す行の番号</summary>
+    public int[] StatementRows() =>
+        [.. Enumerable.Range(0, Rows.Count).Where(row => StatementOf(row) is not null)];
+
+    /// <summary>新しい行か、この保存で外部キーを変える行が、同じ保存で消す行を指すか（保存は書く前に断る）</summary>
+    public bool NamesDeletedRowAnew() =>
+        Enumerable
+            .Range(0, Rows.Count)
+            .Any(row =>
+                StatementOf(row) is GridStatement.Insert or GridStatement.Update
+                && NamesDeletedRow(row)
+                && (Rows[row].State == RowState.Added || Rows[row].Link != Rows[row].StoredLink)
+            );
+
+    /// <summary>残る行が、同じ保存で消す行を前から指しているか（行がどうなるかは、参照アクションが決める）</summary>
+    public bool NamesDeletedRowFromBefore() =>
+        Enumerable
+            .Range(0, Rows.Count)
+            .Any(row =>
+                !IsDeleted(row)
+                && NamesDeletedRow(row)
+                && Rows[row].State != RowState.Added
+                && Rows[row].Link == Rows[row].StoredLink
+            );
+
+    private bool NamesDeletedRow(int row) =>
+        Rows[row].Link is var link and >= 0 && StatementOf(link) == GridStatement.Delete;
+
     /// <summary>行が書く名前の番号（保存先の名前は持ち主の番号、空いている名前は行の数より大きい番号）</summary>
     public int NameOf(int row) =>
         Rows[row].Name switch
@@ -103,9 +131,9 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
             _ => Rows[row].TakenFrom,
         };
 
-    /// <summary>行が、名前の持ち主と違う綴りで名前を書くか</summary>
-    public bool WritesOtherSpelling(int row) =>
-        TakesOtherSpelling && Rows[row].Name == GridName.Taken;
+    /// <summary>行が名前を書く綴り</summary>
+    public GridSpelling SpellingOf(int row) =>
+        Rows[row].Name == GridName.Taken ? TakenSpelling : GridSpelling.Same;
 
     /// <summary>消す行の、グラフの親でない外部キーの手元の値を、保存先の値へそろえた組</summary>
     public GridCase WithStoredLinksOfDeletedRows() =>
@@ -131,7 +159,14 @@ internal sealed record GridCase(IReadOnlyList<GridRow> Rows)
                             : ""
                     )
             )
-        ) + (TakesOtherSpelling ? " / 取る名前の綴り=大文字小文字違い" : "");
+        )
+        + TakenSpelling switch
+        {
+            GridSpelling.Same => "",
+            GridSpelling.OtherCase => " / 取る名前の綴り=大文字小文字違い",
+            GridSpelling.TrailingSpace => " / 取る名前の綴り=末尾の空白違い",
+            _ => throw new InvalidOperationException($"知らない綴り {TakenSpelling}"),
+        };
 
     private static bool[] DeletedRows(IReadOnlyList<GridRow> rows)
     {
@@ -281,6 +316,67 @@ internal static class GraphSaveOrderGrid
     }
 
     /// <summary>
+    /// 消す行への参照を持つ変更なしの行を指すのをやめ、もう 1 つの消す行の名前を取る行の 4 行の組（やめる外部キー × 名前の持ち主の並びの位置の全部）
+    /// </summary>
+    /// <remarks>名前を取る行は持ち主の削除を待つ。持ち主が後ろに並ぶと、変更なしの行を連鎖で消す削除が先に流れる。</remarks>
+    public static IEnumerable<GridCase> LeavingCascadedRow()
+    {
+        foreach (var ownerLast in new[] { true, false })
+        {
+            var (deleted, owner) = ownerLast ? (1, 3) : (3, 1);
+
+            foreach (var leavesLink in new[] { false, true })
+            {
+                GridRow deletion = new(RowState.Removed, -1, -1, GridName.Kept, -1);
+                yield return new GridCase([
+                    new(RowState.Unchanged, -1, -1, GridName.Kept, -1, deleted, deleted),
+                    deletion,
+                    new(
+                        RowState.Updated,
+                        -1,
+                        leavesLink ? -1 : 0,
+                        GridName.Taken,
+                        owner,
+                        StoredLink: leavesLink ? 0 : -1
+                    ),
+                    deletion,
+                ]);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 互いを指す 2 つの消す行の片方を指すのをやめ、もう 1 つの消す行の名前を取る行の 4 行の組（やめる先 × やめる外部キー × 名前の持ち主の並びの位置の全部）
+    /// </summary>
+    public static IEnumerable<GridCase> LeavingRingOfDeletedRows()
+    {
+        foreach (var ownerLast in new[] { true, false })
+        {
+            var (first, second, taker, owner) = ownerLast ? (0, 1, 2, 3) : (1, 2, 3, 0);
+
+            foreach (var left in new[] { first, second })
+            {
+                foreach (var leavesLink in new[] { false, true })
+                {
+                    var rows = new GridRow[4];
+                    rows[first] = new(RowState.Removed, -1, -1, GridName.Kept, -1, second, second);
+                    rows[second] = new(RowState.Removed, -1, -1, GridName.Kept, -1, first, first);
+                    rows[owner] = new(RowState.Removed, -1, -1, GridName.Kept, -1);
+                    rows[taker] = new(
+                        RowState.Updated,
+                        -1,
+                        leavesLink ? -1 : left,
+                        GridName.Taken,
+                        owner,
+                        StoredLink: leavesLink ? left : -1
+                    );
+                    yield return new GridCase(rows);
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// 消す行が 2 つある 4 行の組（先に消す行の名前を取る行の操作と元の親 × もう 1 行の置き場所・元の親・名前 × 消す行の並びの位置の全部）
     /// </summary>
     public static IEnumerable<GridCase> MovingAwayFromTwoDeletedRows()
@@ -321,6 +417,59 @@ internal static class GraphSaveOrderGrid
                                     ? [.. deletions, taking, move]
                                     : [taking, move, .. deletions]
                             );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 名前を手放す行と、子が離れる消す行が別の 4 行の組（手放す行の操作 × 取る行の操作 × 離れる行の置き場所 × 離れる外部キー × 並びの全部）
+    /// </summary>
+    /// <remarks>
+    /// 離れる行（更新）は、取る行の下か根にあり、グラフの親の外部キーか、親でない外部キーで消す行を指していた。
+    /// 消す行を 2 つ並べた形（<see cref="MovingAwayFromTwoDeletedRows"/>）が置かない並びと、手放す行が更新する行の形を作る。
+    /// </remarks>
+    public static IEnumerable<GridCase> LeavingAnotherRowThanTheReleaser()
+    {
+        foreach (var positions in GraphSaveOrderGridTests.Permutations([0, 1, 2, 3]))
+        {
+            var (releaser, left, taker, leaver) = (
+                positions[0],
+                positions[1],
+                positions[2],
+                positions[3]
+            );
+
+            foreach (var releasing in new[] { RowState.Removed, RowState.Updated })
+            {
+                foreach (var taking in new[] { RowState.Added, RowState.Updated })
+                {
+                    // グラフの親は、先に並ぶ行だけ
+                    foreach (var above in taker < leaver ? [taker, -1] : new[] { -1 })
+                    {
+                        foreach (var leavesLink in new[] { false, true })
+                        {
+                            var rows = new GridRow[4];
+                            rows[releaser] = new(
+                                releasing,
+                                -1,
+                                -1,
+                                releasing == RowState.Removed ? GridName.Kept : GridName.Free,
+                                -1
+                            );
+                            rows[left] = new(RowState.Removed, -1, -1, GridName.Kept, -1);
+                            rows[taker] = new(taking, -1, -1, GridName.Taken, releaser);
+                            rows[leaver] = new(
+                                RowState.Updated,
+                                above,
+                                leavesLink ? -1 : left,
+                                GridName.Kept,
+                                -1,
+                                StoredLink: leavesLink ? left : -1
+                            );
+                            yield return new GridCase(rows);
                         }
                     }
                 }
@@ -575,7 +724,7 @@ internal static class GraphSaveOrderGrid
 /// 文を 1 つずつ受ける小さい店（一意な名前・2 本の外部キー・参照先を消したときの規則だけを持つ）
 /// </summary>
 /// <remarks>
-/// 製品の順の計算（<see cref="GraphSaveOrder"/>）を一切呼ばない。規則は実物の SQLite と突き合わせる
+/// 製品の順の計算（<see cref="GraphSavePlan"/>）を一切呼ばない。規則は実物の SQLite と突き合わせる
 /// （<see cref="GraphSaveOrderGridTests.Store_AnswersLikeSqlite"/>）。
 /// </remarks>
 internal sealed class GridStore
@@ -667,7 +816,8 @@ internal sealed class GridStore
         _link[row] = written.Link;
         return GridOutcome.Accepted;
 
-        bool IsNullOrStored(int target) => target < 0 || _exists[target];
+        // 自分を指す新しい行は、その文が自分を入れるので受ける
+        bool IsNullOrStored(int target) => target < 0 || target == row || _exists[target];
     }
 
     /// <summary>店の答えを、SQLite が見分ける種類へ畳む（外部キーの断りは向きを分けない）</summary>
@@ -770,14 +920,17 @@ internal sealed class GridEntity : EntityBaseCore
     [NavigationReference("grid_rows", "row_id", "grid_rows", "above_id", true, true, false)]
     public List<GridEntity> Below { get; set; } = [];
 
+    [NavigationReference("grid_rows", "row_id", "grid_rows", "above_id", false, false, true)]
+    public GridEntity? Above { get; set; }
+
     [NavigationReference("grid_rows", "row_id", "grid_rows", "link_id", false, false, true)]
     public GridEntity? Link { get; set; }
 }
 
-/// <summary>製品の <see cref="GraphSaveOrder"/> に 1 組の保存を計画させ、保存が文を流す順を読む</summary>
+/// <summary>製品の <see cref="GraphSavePlan"/> に 1 組の保存を計画させ、保存が文を流す順を読む</summary>
 /// <remarks>
-/// 計画の後の歩き方（段の始点から子へ・消す行は子から）はここに書いてあり、実装先の保存の歩き方とは
-/// <see cref="GraphSaveOrderGridBackendTests"/> がフックの順で突き合わせる。
+/// 保存と同じ入口を通す（<see cref="PlannedSave"/>）。実装先の保存がこの順に書くことは
+/// <see cref="GraphSaveOrderGridBackendTests"/> が After の順で突き合わせる。
 /// </remarks>
 internal static class GridPlan
 {
@@ -790,10 +943,7 @@ internal static class GridPlan
                     new GridEntity
                     {
                         RowId = index + 1,
-                        Name = NameText(
-                            gridCase.NameOf(index),
-                            gridCase.WritesOtherSpelling(index)
-                        ),
+                        Name = NameText(gridCase.NameOf(index), gridCase.SpellingOf(index)),
                         AboveId = KeyOrNull(row.Above),
                         LinkId = KeyOrNull(row.Link),
                         RowState = row.State,
@@ -813,63 +963,107 @@ internal static class GridPlan
     }
 
     /// <summary>保存が文を流す行の番号を、流す順に並べる</summary>
-    public static IReadOnlyList<int> OrderOf(GridCase gridCase)
+    public static IReadOnlyList<int> OrderOf(GridCase gridCase) =>
+        [
+            .. PlannedSave
+                .OrderOf(RootsOf(gridCase), request => StoredValuesOf(gridCase, request))
+                .Select(row => ((GridEntity)row).RowId - 1),
+        ];
+
+    /// <summary>計画が、同じ保存で消す行への参照を断った文か</summary>
+    public static bool IsRefusedReference(InvalidOperationException thrown) =>
+        thrown.Message.StartsWith("The graph cannot be saved: ", StringComparison.Ordinal)
+        && thrown.Message.Contains("which the same save deletes", StringComparison.Ordinal);
+
+    /// <summary>流す順に並べる（計画が、同じ保存で消す行への参照を断ったら <c>null</c>）</summary>
+    public static IReadOnlyList<int>? OrderOrRefusalOf(GridCase gridCase)
     {
-        var roots = RootsOf(gridCase);
-        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave: true, cascadeDelete: true);
-
-        foreach (var request in stored)
+        try
         {
-            request.Values = [NameText(((GridEntity)request.Row).RowId - 1)];
+            return OrderOf(gridCase);
         }
-
-        var plan = GraphSaveOrder.For(roots, cascadeSave: true, cascadeDelete: true, stored);
-        var order = new List<int>();
-
-        foreach (var start in plan is null ? roots : plan.StartingPoints.Cast<GridEntity>())
+        catch (InvalidOperationException ex) when (IsRefusedReference(ex))
         {
-            Walk(start);
+            return null;
         }
+    }
 
-        return order;
+    /// <summary>計画が読む、保存先の行の値</summary>
+    private static object?[] StoredValuesOf(GridCase gridCase, GraphSavePlan.StoredRow request)
+    {
+        var row = ((GridEntity)request.Row).RowId - 1;
+        var stored = gridCase.Rows[row];
 
-        void Walk(GridEntity entity)
-        {
-            if (entity.IsRemoved)
-            {
-                Delete(entity);
-                return;
-            }
-
-            if (entity.IsAdded || entity.IsUpdated)
-            {
-                order.Add(entity.RowId - 1);
-            }
-
-            foreach (var child in entity.Below.Where(child => plan is null || !plan.Defers(child)))
-            {
-                Walk(child);
-            }
-        }
-
-        // 消す行の下は子から消す。新しい行には文を流さない
-        void Delete(GridEntity entity)
-        {
-            foreach (var child in entity.Below)
-            {
-                Delete(child);
-            }
-
-            if (!entity.IsAdded)
-            {
-                order.Add(entity.RowId - 1);
-            }
-        }
+        return
+        [
+            .. request.Properties.Select(property =>
+                property.Name switch
+                {
+                    nameof(GridEntity.Name) => (object?)NameText(row),
+                    nameof(GridEntity.AboveId) => KeyOrNull(stored.StoredAbove),
+                    nameof(GridEntity.LinkId) => KeyOrNull(stored.StoredLink),
+                    var name => throw new InvalidOperationException(
+                        $"保存先の値を知らない列 {name}"
+                    ),
+                }
+            ),
+        ];
     }
 
     private static int? KeyOrNull(int row) => row < 0 ? null : row + 1;
 
-    /// <summary>名前の番号を、行に書く文字へ直す（<paramref name="otherSpelling"/> なら大文字の綴り）</summary>
-    public static string NameText(int name, bool otherSpelling = false) =>
-        string.Create(CultureInfo.InvariantCulture, $"{(otherSpelling ? 'N' : 'n')}{name}");
+    /// <summary>名前の番号を、行に書く文字へ直す</summary>
+    public static string NameText(int name, GridSpelling spelling = GridSpelling.Same) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{(spelling == GridSpelling.OtherCase ? 'N' : 'n')}{name}{(spelling == GridSpelling.TrailingSpace ? " " : "")}"
+        );
+}
+
+/// <summary>保存が Before を呼ぶ順について、docs が約束すること</summary>
+/// <remarks>書く順とは別の約束なので、計画（<see cref="GridPlan"/>）を通さず、組の形だけから確かめる。</remarks>
+internal static class GridBeforeOrder
+{
+    /// <summary>約束に合わない所（無ければ <c>null</c>）</summary>
+    /// <param name="before">Before が呼ばれた行（呼ばれた順）</param>
+    /// <param name="written">文を流す行（順は見ない）</param>
+    /// <param name="aboveOf">グラフの親の番号（-1 は根）</param>
+    /// <param name="isDeleted">行を消すか</param>
+    public static string? ProblemOf(
+        IReadOnlyList<int> before,
+        IReadOnlyList<int> written,
+        Func<int, int> aboveOf,
+        Func<int, bool> isDeleted
+    )
+    {
+        if (!before.Order().SequenceEqual(written.Order()))
+        {
+            return "文を流す行に 1 回ずつ呼ばれない";
+        }
+
+        if (before.SkipWhile(row => !isDeleted(row)).Any(row => !isDeleted(row)))
+        {
+            return "削除が後でない";
+        }
+
+        var placeOf = before.Select((row, index) => (row, index)).ToDictionary();
+
+        foreach (var row in before)
+        {
+            // 間に変更の無い行を挟む先祖とも比べる
+            for (var above = aboveOf(row); above >= 0; above = aboveOf(above))
+            {
+                if (
+                    placeOf.TryGetValue(above, out var place)
+                    && isDeleted(above) == isDeleted(row)
+                    && place < placeOf[row] == isDeleted(row)
+                )
+                {
+                    return isDeleted(row) ? "削除で子が先でない" : "親が先でない";
+                }
+            }
+        }
+
+        return null;
+    }
 }

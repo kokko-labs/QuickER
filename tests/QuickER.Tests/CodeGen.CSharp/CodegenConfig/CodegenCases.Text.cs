@@ -4832,9 +4832,22 @@ internal static partial class CodegenCases
                         "SaveRootsAsync",
                         count: 2
                     ),
-                    CallArguments(
+                    // トランザクションは、Before のフックを全部聞いた後に書くメソッドだけが始める
+                    Calls(
                         "SqlServerRepositoryCore<TEntity, TKey>",
                         "SaveRootsAsync",
+                        "WriteAsync",
+                        count: 1
+                    ),
+                    Calls(
+                        "SqlServerRepositoryCore<TEntity, TKey>",
+                        "SaveRootsAsync",
+                        "BeginTransactionAsync",
+                        count: 0
+                    ),
+                    CallArguments(
+                        "SqlServerRepositoryCore<TEntity, TKey>",
+                        "WriteAsync",
                         "BeginTransactionAsync",
                         ["cancellationToken"],
                         receiver: "connection",
@@ -5801,16 +5814,24 @@ internal static partial class CodegenCases
                         "EnumerateCascadeChildren",
                         count: 0
                     ),
-                    Calls("NavigationSnapshot", "Take", "EnumerateCascadeChildren"),
-                    // Take は子の並びを配列へ写して表へ入れ（生きたコレクションを覚えない）、ChildrenOf はその表を引く
-                    // （表に無い行だけを生きたコレクションで答える）
-                    Calls("NavigationSnapshot", "Take", "ToArray", count: 1),
+                    Calls("NavigationSnapshot", "Record", "EnumerateCascadeChildren"),
+                    // Take は自分の表 _children を Record へ渡す。Record は子の並びを配列へ写して表へ入れ（生きたコレクションを
+                    // 覚えない）、ChildrenOf はその表を引く（表に無い行だけを生きたコレクションで答える）
                     CallArguments(
                         "NavigationSnapshot",
                         "Take",
+                        "Record",
+                        ["roots", "_children"],
+                        receiver: "snapshot"
+                    ),
+                    // 2 つの Record の合計（子の並びと、行ごとのナビゲーションの中身）
+                    Calls("NavigationSnapshot", "Record", "ToArray", count: 2),
+                    CallArguments(
+                        "NavigationSnapshot",
+                        "Record",
                         "Add",
                         ["entity", "children"],
-                        receiver: "_children"
+                        receiver: "walked"
                     ),
                     CallArguments(
                         "NavigationSnapshot",
@@ -5819,12 +5840,12 @@ internal static partial class CodegenCases
                         ["entity", "children"],
                         receiver: "_children"
                     ),
-                    // グラフ保存は保存の前に Take で 1 回だけ写す（子をたどらない TakeRows は一括挿入の写し）
+                    // グラフ保存は保存の前に、変更のある根と変更の無い根を 1 回ずつ Take で写す（子をたどらない TakeRows は一括挿入の写し）
                     Calls(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",
                         "ExecuteGraphSaveAsync",
                         "NavigationSnapshot.Take",
-                        count: 1
+                        count: 2
                     ),
                     Calls(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",
@@ -5836,12 +5857,11 @@ internal static partial class CodegenCases
                     CallArguments(
                         "EfCoreRepositoryCore<TEntity, TKey, TContext>",
                         "SaveTrackedGraphAsync",
-                        "GraphSaveOperations.CollectAsync",
+                        "GraphSaveOperations.AskAsync",
                         [
                             "roots",
                             "cascadeSave",
                             "cascadeDelete",
-                            "order",
                             "consistency",
                             "session",
                             "cancellationToken",

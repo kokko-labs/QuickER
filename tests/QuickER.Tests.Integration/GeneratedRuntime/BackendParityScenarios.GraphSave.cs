@@ -54,6 +54,18 @@ public static partial class BackendParityScenarios
             new CustomerRow(5, "Eve")
         );
 
+        // 同じ保存で消す行を、新しい行か、この保存で外部キーを変えた行が指す
+        yield return NewReferenceToDeletedRow(
+            "graph-new-row-names-deleted-row",
+            new CustomerRow(7, "Gil", Referrer: 5),
+            RowState.Added
+        );
+        yield return NewReferenceToDeletedRow(
+            "graph-changed-foreign-key-names-deleted-row",
+            new CustomerRow(6, "Fay", Referrer: 5),
+            RowState.Updated
+        );
+
         // 削除する親の下の新しい行（同じキーの行の在りか × 根の並び）
         foreach (var place in DeleteAddedUnderRemovedPlaces)
         {
@@ -371,6 +383,35 @@ public static partial class BackendParityScenarios
             "order_lines/102",
         ];
 
+    /// <summary>
+    /// 同じ保存で消す Eve(5) を、書く行 <paramref name="writer"/> の外部キーが新しく指す。どの実装先も書く前に断り、何も書かない
+    /// （サーバーの側で断るので、リモートは 500）
+    /// </summary>
+    private static ParityScenario NewReferenceToDeletedRow(
+        string name,
+        CustomerRow writer,
+        RowState state
+    ) =>
+        new(
+            name,
+            MoveSeeds,
+            [
+                new NewRootOp("W", writer, state),
+                new NewRootOp("X", new CustomerRow(5, "Eve"), RowState.Removed),
+                new SaveManyCustomersOp(["W", "X"]),
+                ParityExpect.OutcomeByKind(
+                    $"{name}-refused",
+                    "throws InvalidOperationException",
+                    remote: ParityStep.StoreRejected,
+                    remoteEfCoreOnly: ParityStep.StoreRejected
+                ),
+                ParityExpect.StateKeys($"{name}-rows", KeysWithCustomers(1, 2, 4, 5, 6)),
+                ParityExpect.StateRow($"{name}-referrer", "customers/6", "referrer=4"),
+            ],
+            new ParityBackendOptions(WithHooks: false),
+            CompareWithBaseline: false
+        );
+
     /// <summary>新しい親 Gil(7)・それを指す Fay(6)・消す行 <paramref name="deleted"/> を、別々の根として 1 回で保存する</summary>
     private static ParityScenario NewRowReferencedByAnotherRoot(string name, CustomerRow deleted) =>
         new(
@@ -613,8 +654,8 @@ public static partial class BackendParityScenarios
             noHooks
         );
 
-        // 4HB4：同じ連鎖を、取る行を手放す行より前に渡す（C・B・A の順）。どの実装先も A → B → C の順に書いて通り、Save フックも
-        // その順に鳴る（GraphSaveOrder が取る行を手放す行の後の歩きへ回す）
+        // 4HB4：同じ連鎖を、取る行を手放す行より前に渡す（C・B・A の順）。どの実装先も A → B → C の順に書いて通り、After も
+        // その順に鳴る（GraphSavePlan が取る行を手放す行の後ろへ送る）
         yield return new(
             "graph-updated-rows-take-unique-values-released-taker-first",
             [
@@ -811,8 +852,16 @@ public static partial class BackendParityScenarios
                 ParityExpect.Succeeds("held-back-referral-takes-succeeds"),
                 ParityExpect.Outcome("held-back-referral-takes-rows", "rows=4"),
                 ParityExpect.Hooks(
-                    "held-back-referral-takes-order",
+                    "held-back-referral-takes-asked-order",
                     "Before",
+                    "Update:customers/5",
+                    "Update:customers/6",
+                    "Update:customers/7",
+                    "Delete:customers/4"
+                ),
+                ParityExpect.Hooks(
+                    "held-back-referral-takes-written-order",
+                    "After",
                     "Delete:customers/4",
                     "Update:customers/5",
                     "Update:customers/7",
@@ -829,7 +878,7 @@ public static partial class BackendParityScenarios
         );
 
         // 4HB4：新しい顧客 7 が、後ろに渡した更新する顧客 4 の手放す名前 Dan を取る。どの実装先も顧客 4 を先に書き、
-        // 新しい顧客を後に挿入する（Save フックもその順）
+        // 新しい顧客を後に挿入する（Before は渡した順・After は書いた順）
         yield return new(
             "graph-new-row-takes-unique-value-released-by-later-update",
             [.. Basic, new SeedOp(new CustomerRow(4, "Dan"))],
@@ -840,8 +889,14 @@ public static partial class BackendParityScenarios
                 ParityExpect.Succeeds("new-row-takes-from-later-update-succeeds"),
                 ParityExpect.Outcome("new-row-takes-from-later-update-rows", "rows=2"),
                 ParityExpect.Hooks(
-                    "new-row-takes-from-later-update-order",
+                    "new-row-takes-from-later-update-asked-order",
                     "Before",
+                    "Insert:customers/7",
+                    "Update:customers/4"
+                ),
+                ParityExpect.Hooks(
+                    "new-row-takes-from-later-update-written-order",
+                    "After",
                     "Update:customers/4",
                     "Insert:customers/7"
                 ),
@@ -858,9 +913,8 @@ public static partial class BackendParityScenarios
             ]
         );
 
-        // 4HB4 の既知の差（段をまたぐ組）：1 段目の顧客 6 が、3 段目（消す顧客 4 の名前を取る顧客 5 の下）の紹介先 7 の手放す
-        // 名前 Gus を取る。QuickER 版は段をまたいで並べ替えないので断り、EF Core は 1 回の SaveChanges の中で並べて通す。
-        // インメモリは保存が残す状態で一意制約を判定するので通す（既知の違いは BackendParityKnownDifferences の同じシナリオ）
+        // 名前の受け渡しが 2 つ重なる組：顧客 6 は、顧客 5 の下の顧客 7 が手放す名前 Gus を取り、顧客 5 は、消す顧客 4 の名前 Dan を取る。
+        // どの実装先も、手放す行を先に書いて通す
         yield return new(
             "graph-row-takes-unique-value-released-in-held-back-stage",
             [
@@ -881,13 +935,11 @@ public static partial class BackendParityScenarios
                 ),
                 new NewRootOp("R", new CustomerRow(4, "Dan"), RowState.Removed),
                 new SaveManyCustomersOp(["S", "U", "R"]),
-                ParityExpect.OutcomeByKind(
-                    "cross-stage-take-outcome",
-                    ParityStep.StoreRejected,
-                    efCore: "rows=4",
-                    inMemory: "rows=4",
-                    remoteEfCoreOnly: "rows=4"
-                ),
+                ParityExpect.Outcome("cross-stage-take-outcome", "rows=4"),
+                ParityExpect.StateRow("cross-stage-take-taker", "customers/6", "name=Gus"),
+                ParityExpect.StateRow("cross-stage-take-releaser", "customers/7", "name=Hal"),
+                ParityExpect.StateRow("cross-stage-take-middle", "customers/5", "name=Dan"),
+                ParityExpect.NoStateRow("cross-stage-take-deleted", "customers/4"),
             ]
         );
 

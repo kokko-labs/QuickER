@@ -125,12 +125,6 @@ A row the save deleted is accepted as deleted, whatever `RowState` you give its 
 If you put that row back on the screen, it becomes `Added` and the next save inserts it.
 Only a row that another save wrote again before you accept is accepted as kept.
 
-> **Known limitation**: when a Before hook takes the `Added` mark off a new row, the save does not write the row, and `AcceptSaved` accepts it as a row without changes.
-> This holds for every backend: the row stays on the screen although it is missing from the store, and the next save does not insert it either.
-> A remote save does the same for a deleted row you send again as `Added` before accepting the save, when a hook on the server takes that mark off (the response does not tell which rows the server wrote).
-> A hook that keeps a row from being written should return `SaveHookDecision.Skip` instead of taking the mark off.
-> A skipped row stays `Added`, and the next save inserts it.
-
 The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
 Deleted rows stay `Removed`, and every other row becomes Unchanged, rows a hook skipped included; nothing is read back.
 Use `AcceptSaved` after a save.
@@ -614,66 +608,259 @@ When one of them does, the save reaches it through two paths and is refused as a
 
 Every backend runs these checks; a remote client runs them before it sends the graph.
 
-**A save that deletes rows writes in three stages.**
-A graph save that deletes no row walks each root in graph order: a new or updated row is written before its children.
-A save that deletes rows runs in three stages:
+### The flow of a save and the order of the writes
 
-1. the new and updated rows, walking each root in graph order;
-2. the deletions, in the order the walk reached them, each deleting its subtree children first;
-3. the rows held back, with the rows below them, in the order the walk reached them.
+A save checks the graph, calls every Before hook, checks the graph again, and then writes the rows in one transaction.
+
+<!-- flow-diagram: graph-save-flow -->
 
 ```mermaid
 flowchart TD
-  q{"Does the save delete rows?"}
-  q -- "No" --> g["Walk each root in graph order, writing a new or updated row before its children"]
-  q -- "Yes" --> s1["1. The new and updated rows, walking each root in graph order"]
-  s1 --> s2["2. The deletions, in the order the walk reached them (each subtree children first)"]
-  s2 --> s3["3. The rows held back, with the rows below them, in the order the walk reached them"]
+  check["Check the graph"]
+  before_write["Before hooks: new and updated rows (parents first)"]
+  before_delete["Before hooks: deleted rows (children first)"]
+  check_again["Check the graph the hooks changed"]
+  subgraph tx["One transaction"]
+    order["Decide the order of the writes"]
+    write["Write the rows and call the After hooks"]
+    rewrite["Write the columns After changed once more"]
+    commit["Commit"]
+  end
+  local["Update your entities (state, row version, deleted children leave their collections)"]
+  undone["On a failure at any point, undo everything (the rows keep the state they had before the save)"]
+  check --> before_write --> before_delete --> check_again --> tx --> local
+  order --> write --> rewrite --> commit
+  tx -.-> undone
 ```
 
-A new row (`Added`) below a deleted row was never stored, so the deletion sends nothing for it: a delete by its key could remove another row that holds the same key.
-Its save hooks run as they do for the other deleted rows.
+Whether the After hooks run row by row or in a batch once every row is written depends on the backend (see [Differences by implementation target](#differences-by-implementation-target)).
 
-A row is held back when it takes a value that a row the same save deletes still holds: a new row that takes the primary key or a unique value of a deleted row, or an updated row that takes a unique value (other than the primary key) of one.
-A row can therefore move away from a parent the same save deletes, and take a deleted row's value, wherever the rows sit in the collection or in the list of roots.
-The unique values of a deleted row are read from its stored row, so a row you changed before marking it as deleted still counts with the value the database holds.
-Text is compared without regard to case, and a value with a null part takes nothing.
-Under SQLite's default collation, which tells the cases apart, two values that differ only in case do not collide in the database, yet the save still orders the two rows, and fires their save hooks, as if one took the other's value.
-An unset foreign key of a new row counts as its parent's key here, since the save fills it in before writing the row.
-When the save fills that parent's key as well (a one-to-one child whose primary key is its foreign key, for example), the key of the parent above it counts.
-A parent key that the parent's own Before hook assigns is not known yet when the save plans the order, so that part still counts as unset.
-SQL Server is the exception: its unique constraint allows a single NULL, so a new row that takes the NULL of a row the same save deletes is not held back and can be refused there.
-For a key, removing a row and adding a new row with the same key in one save replaces the row, whichever comes first.
-Where no row with that key exists, the deletion does nothing and the new row stays; an EF Core graph save reports that deletion as a conflict instead, the no-row delete asymmetry described in [Removing rows](#removing-rows-remove-versus-markremoved).
-An EF Core graph save counts the replacement as one row, where the other backends count the deletion and the insert.
-With an EF Core graph save, though, the replaced row can keep old values from the database, and a changed child attached to the new row can be deleted without an error.
-With EF Core, change the values of the loaded row and save it instead of replacing it.
-Within a stage, rows keep graph order, so a row that refers to a new row is written after it.
-Every backend fires the save hooks in this order, and the QuickER and in-memory repositories also write the rows in it.
-EF Core orders the statements of its single `SaveChanges` itself; how it follows the same rules is described in [EF Core mode](code-generation-backends.md#ef-core-mode-generateefcorerepositories).
-Swapping unique values between two rows in one save is refused by the database at the first update; the in-memory repository accepts it.
-When a row of the save takes a unique value, an alternate key (a unique column a foreign key references) included, that an updated row of the same save gives up, every backend writes the row that gives the value up first, whichever of the two is passed first.
-The row that takes it may be a new row, a row `InsertWhenUpdateMissing` inserts in place of one another writer deleted, or an updated row.
-This also holds along a chain of such rows, and when the row that takes the value is above the row that gives it up in the graph.
-A new row is written before the rows below it, so it cannot take a value a row below it gives up; the QuickER repositories refuse that save, and the EF Core repositories refuse it as a circular dependency (`InvalidOperationException`).
-To know which values a row gives up, every backend reads the stored row of every updated row whose type has two or more rows written in the save.
-It also reads the stored row of a deleted row when the save holds a new or updated row of the same type.
-The save hooks follow the same order on every backend, so the row that gives a value up fires its hooks before the row that takes it.
-A row written before the deletions is not moved behind them, so it cannot take a value from a row the save holds back until after the deletions; the QuickER repositories refuse that save.
-The order is the other way round for a row that refers to such a value.
-When a save changes an alternate key and, in the same save, points the rows that refer to its old value at another row, the backends differ.
-The QuickER repositories write in graph order, so the save succeeds when the rows that change their foreign key are passed before the row that changes its alternate key, and is refused by the foreign key otherwise.
-The EF Core repositories write the changed alternate key before every other statement, so the foreign key refuses the save whatever the order.
-To change such a value on every backend, point the referring rows elsewhere in one save and change the value in the next.
-When a save is refused on every backend, for example because two rows swap their values, and it also holds a row another writer deleted, the backends may report different failures.
-The QuickER repositories report the first failure in graph order, which can be a `SaveConflictException` for the deleted row.
-The EF Core repositories write the changed alternate keys first, so they report the database's refusal.
-Either way the save writes nothing, and it cannot succeed until the cause of the refusal is fixed.
+**The save decides the order of the writes.**
+You do not have to care about the order you pass the rows in.
+The save keeps three rules:
 
-One shape cannot be saved in a single call: deleting a row, adding a new row that takes its unique value, and pointing the rows that referred to the deleted row at the new one, such as moving the children of a parent under its replacement.
-With a `NO ACTION` foreign key, writing the new row first is refused by the unique constraint, and deleting the old row first is refused by the foreign key of the rows that still point to it.
+1. A new row, or a row whose alternate key (a unique column that a foreign key references) changes, is written before the rows that name the new value.
+2. A row that gives up a primary key or a unique value is written before the row that takes it.
+3. A row is deleted, or its alternate key changed, after the rows that stop naming the old value.
+
+A save that cannot keep all three is refused if the database does not accept it, and nothing is written.
+Swapping the unique values of two rows is one example; split it into two saves.
+The in-memory repository accepts that swap.
+
+To decide the order, every backend reads the stored row of only those rows whose values another row of the save gives up, takes or names.
+A save of one row, and a save that only adds rows, reads nothing.
+The values of a deleted row are the stored ones, so a row you changed before marking it as deleted still counts with the value the database holds.
+Text is compared without regard to case and trailing spaces.
+
+The order of the writes cannot help in these cases:
+
+- A unique value that contains a null is not treated as handed over.
+  A unique constraint of SQL Server allows a single NULL, so a new row that takes the NULL of a row the same save deletes can be refused there.
+- The save does not see that the database deletes an unchanged row through `ON DELETE CASCADE`.
+  A row that takes the unique value of such a row can be written before the deletion and refused.
+  A row that stops naming such a row can be written after the deletion and refused.
+  Mark the row that goes away as deleted as well.
+- The EF Core repositories write a changed alternate key before every other statement.
+  When a save changes an alternate key and points the rows that name its old value at another row, the foreign key refuses it.
+  Point the rows elsewhere in one save and change the value in the next.
+  A deleted row whose alternate key was changed in memory can also be refused when the same save writes a row that stops naming it or takes its stored value.
+  Leave the alternate key of a row you delete as it is.
+- When a save has more than one reason to be refused, the backends may report different failures.
+  Either way the save writes nothing.
+
+**One shape cannot be saved in a single call.**
+It deletes a row, adds a new row that takes its unique value, and points the rows that named the deleted row at the new one, such as moving the children of a parent under its replacement.
+With a `NO ACTION` foreign key, writing the new row first is refused by the unique constraint, and deleting the old row first is refused by the foreign key of the rows that still name it.
 Split it into three saves around a temporary value: add the new row with a temporary value and point the rows at it, then delete the old row, then give the new row its value.
 The in-memory repository accepts the single save, as it does not check foreign keys (see [In-memory repositories for tests](code-generation-backends.md#in-memory-repositories-for-tests-generateinmemoryrepositories)).
+
+### Which saves go through and which are refused
+
+A save is refused at one of three points, and it leaves nothing behind at any of them.
+
+- Before the hooks: the graph alone shows that it cannot be saved
+- After every Before hook was called: the graph the hooks changed cannot be saved
+- While writing: the database refuses a row, a row is missing or has another version, or an After hook throws
+
+A green border and ✓ mark what goes through, a red border and ✕ what is refused, and a yellow border and → what waits for the next save.
+
+Refused before the hooks:
+
+<!-- flow-diagram: graph-save-before-hooks -->
+
+```mermaid
+flowchart LR
+  start["Call the save"]
+  twice["✕ One instance with changes is in two places of the graph"]
+  two_changed["✕ Two instances of one row have changes"]
+  two_parents["✕ Two parents hold a new child whose foreign key is unset"]
+  mismatch["✕ The foreign key of a child differs from the key of the parent that holds it"]
+  fixed_list["✕ A kept parent holds a deleted child in a collection that cannot remove items, such as an array"]
+  asked["✓ Call the Before hooks"]
+  nothing["Nothing is written and no hook is called"]
+  start -- "none of these" --> asked
+  start --> twice --> nothing
+  start --> two_changed --> nothing
+  start --> two_parents --> nothing
+  start --> mismatch --> nothing
+  start --> fixed_list --> nothing
+  classDef saved stroke:#2da44e,stroke-width:3px
+  classDef refused stroke:#cf222e,stroke-width:3px
+  class asked saved
+  class twice,two_changed,two_parents,mismatch,fixed_list refused
+```
+
+Refused after the Before hooks:
+
+<!-- flow-diagram: graph-save-after-hooks -->
+
+```mermaid
+flowchart LR
+  before["Call every Before hook"]
+  unmarked["✕ A hook took the mark off a new or updated row that had not been asked yet"]
+  rekeyed["✕ A hook changed the primary key of a stored row"]
+  both["✕ With the marks of the hooks, one row would be both updated and deleted"]
+  fixed_list_after["✕ A hook marked a child as deleted in a collection that cannot remove items"]
+  names_deleted["✕ A new row, or a row whose foreign key changed, names a row the same save deletes"]
+  nothing_written["Nothing is written"]
+  write["Write the rows and call the After hooks"]
+  failed["✕ The database refuses a row, a row is missing or has another version, or an After hook throws"]
+  undone["Everything written is undone"]
+  saved["✓ Saved"]
+  later["→ Waits for the next save"]
+  before -- "none of these" --> write
+  before --> unmarked --> nothing_written
+  before --> rekeyed --> nothing_written
+  before --> both --> nothing_written
+  before --> fixed_list_after --> nothing_written
+  before --> names_deleted --> nothing_written
+  write --> saved
+  write --> failed --> undone
+  saved -- "a mark made after the save has passed the row" --> later
+  classDef saved stroke:#2da44e,stroke-width:3px
+  classDef refused stroke:#cf222e,stroke-width:3px
+  classDef later stroke:#bf8700,stroke-width:3px
+  class saved saved
+  class unmarked,rekeyed,both,fixed_list_after,names_deleted,failed refused
+  class later later
+```
+
+When the database refuses a row, the exception is the one of the database provider (with EF Core, a `DbUpdateException`, or an `InvalidOperationException` that reports a circular dependency between the writes).
+A missing row or another version is a `SaveConflictException`.
+Every other refusal is an `InvalidOperationException` whose message names the row and the remedy.
+
+**A save is refused when a row starts to name a row the same save deletes.**
+This applies to a new row and to a row whose foreign key the save changes.
+Such a row would be deleted along with the other one, lose the reference, or be refused by the database.
+When the same save adds a row with the key of the deleted one, the reference names that new row and goes through.
+A row that named the deleted row before the save is left to the `ON DELETE` of the foreign key.
+A logical foreign key does not count, since the database does not check it.
+A reference that differs from the key of the deleted row only in case or trailing spaces is not noticed, and the collation of the database decides.
+Spell a foreign key the way the parent's key is spelled.
+
+**A save is refused when it would both update and delete one row.**
+The exception is a mark made after the save has passed the row, which waits for the next save.
+
+Some examples follow. An order and its lines are a parent and its children, and an order has a unique slip number and a foreign key that names its original order.
+
+<!-- save-table: examples -->
+
+| What you do | Result | What to do instead |
+|---|---|---|
+| Delete order A and add a new order with the same primary key | ✓ | |
+| Delete order A and move its line to order B | ✓ | |
+| Delete order A and add a new order that names A as its original order | ✕ Before writing | Name an order that stays, or do not delete A |
+| Delete order A and add a new order with the same primary key and a new line | ✓ | |
+| Delete order A and attach its stored line to a new order with the same primary key | △ Depends on the foreign key and the backend | Change the values of the loaded order and save it instead of replacing it |
+| Swap the slip numbers of two orders | ✕ By the database (in-memory accepts it) | Split it into two saves |
+| Give the slip number of the deleted order A to a new order, and have the Before hook of A skip the deletion | ✕ By the database | Give the new order another number when A stays |
+| The Before hook of a line takes the mark off an order that has not been asked yet, with `MarkUnchanged()` | ✕ After the Before hooks | Return `Skip` from the Before hook of the row that should not be written |
+| The Before hook of a new order takes the order's own mark off with `MarkUnchanged()` | ✓ The order is written | Return `Skip` to leave it out |
+| The Before hook of a new order assigns its primary key | ✓ The foreign keys of its lines follow | |
+| The Before hook of a stored order changes its primary key | ✕ After the Before hooks | Delete the old order and add a new one |
+| Load the same order twice, update one instance and delete the other | ✕ Before the hooks | Make the changes on one instance |
+| Update one instance, and have a Before hook mark the other one as deleted | ✕ After the Before hooks | Make the changes on one instance |
+| Update one instance, and have an After hook mark the other one as deleted | → The deletion waits for the next save | Save again |
+
+### Quick reference: when additions, updates and deletions overlap
+
+✓ goes through, ✕ is refused, → waits for the next save, and △ depends on a condition.
+The words after ✕ tell when the save is refused.
+
+**Two instances of the same row**
+
+The answer is the same whichever you pass first.
+
+<!-- save-table: same-row -->
+
+| One instance \ the other | New | Updated | Deleted | Unchanged |
+|---|---|---|---|---|
+| **New** | ✕ Before the hooks | ✕ Before the hooks | ✓ Replaces the row | ✕ By the database |
+| **Updated** | ✕ Before the hooks | ✕ Before the hooks | ✕ Before the hooks | ✓ Updates it |
+| **Deleted** | ✓ Replaces the row | ✕ Before the hooks | ✕ Before the hooks | ✓ Deletes it |
+| **Unchanged** | ✕ By the database | ✓ Updates it | ✓ Deletes it | ✓ Writes nothing |
+
+The `Count` of a save that replaces a row is 1 with EF Core only; the other backends count the deletion and the insert, 2.
+Where no row with that key is stored, the deletion does nothing and the new row stays.
+The EF Core repositories report that deletion as a conflict instead, the no-row delete asymmetry described in [Removing rows](#removing-rows-remove-versus-markremoved).
+
+When one instance has no changes and a Before hook marks it as deleted:
+
+<!-- save-table: same-row-marked-by-hook -->
+
+| When the mark is made \ the other instance | Updated | Unchanged |
+|---|---|---|
+| **Before the save has passed the row** | ✕ After the Before hooks | ✓ Deletes it |
+| **After it has** | → The deletion waits for the next save (the update is written) | → The deletion waits for the next save |
+
+**A parent and a child in its collection**
+
+`CascadeSave` and `CascadeDelete` have their default, `true`.
+
+<!-- save-table: parent-and-child -->
+
+| Parent \ child | New | Updated | Deleted | Unchanged |
+|---|---|---|---|---|
+| **New** | ✓ Adds both | ✓ Adds the parent and moves the child | ✓ Adds the parent and deletes the child | ✕ Before the hooks |
+| **Updated** | ✓ Updates the parent and adds the child | ✓ Updates both | ✓ Updates the parent and deletes the child | ✓ Updates the parent only |
+| **Deleted** | ✓ Deletes the parent. **The new child is not written** | ✓ Deletes both | ✓ Deletes both | ✓ Deletes both |
+| **Unchanged** | ✓ Adds the child | ✓ Updates the child | ✓ Deletes the child | ✓ Writes nothing |
+
+A new child below a deleted parent is left unwritten without an exception.
+Its Before hooks run as a deletion, and the child stays `Added`.
+Move a child you want to keep to a parent that stays before you save.
+
+An unchanged child below a new parent still names its old parent in the database, so the save refuses it.
+To move the child, set its foreign key to the key of the new parent and mark it with `MarkUpdated()`.
+If you only change the foreign key and leave the mark out, the save goes through, adds the parent alone, and the child stays with its old parent.
+
+**A row that names a deleted row from outside it**
+
+<!-- save-table: deleted-row-named -->
+
+| The row that names it | A new row | A row whose foreign key this save changes | A row that named it before |
+|---|---|---|---|
+| **Answer** | ✕ Before writing | ✕ Before writing | △ As the `ON DELETE` of the foreign key says |
+
+The in-memory repository has no foreign keys, so a row that named the deleted row before keeps the value.
+
+**Handing over a primary key or a unique value**
+
+The answer is the same whichever you pass first.
+
+<!-- save-table: handover -->
+
+| The row that holds the value \ the row that takes it | New | Updated |
+|---|---|---|
+| **Deleted** | ✓ Takes the value | ✓ Takes the value |
+| **Updated** | ✓ Takes the value | ✓ Takes the value |
+| **Keeps it** | ✕ By the database | ✕ By the database |
+
+The primary key of a stored row cannot change, so a primary key passes only from a deleted row to a new one.
+
+When an EF Core repository replaces a row (deletes it and adds one with the same primary key), the replaced row can keep old values from the database, and a changed child attached to the new row can be deleted without an error.
+With EF Core, change the values of the loaded row and save it instead of replacing it.
+How EF Core orders its statements is described in [EF Core mode](code-generation-backends.md#ef-core-mode-generateefcorerepositories).
 
 ### Children the graph save does not follow
 
@@ -796,7 +983,11 @@ A skipped deletion of a root cannot be told apart from a deletion that ran, beca
 Because a skip is isolated, consistency is the hook author's responsibility.
 In particular, deletes run children-first, so **skipping only the root of a subtree delete leaves the children deleted and the root behind**.
 Every backend runs the delete hooks of a deleted entity's descendants children first, and runs them for an `Added` descendant too, although it has no row to delete.
-When a save deletes rows, the hooks follow its three stages: the hooks of the new and updated rows, then those of the deletions, then those of the rows held back and the rows below them (see [Graph save](#graph-save-save-parent-and-children-in-one-call)).
+Three things about the order of the hooks are promised.
+The Before hooks of new and updated rows run parents first.
+The Before hooks of deleted rows run children first.
+The Before hooks of deleted rows run after those of the new and updated rows.
+The After hooks run in the order the rows were written.
 To stop the parent, the children's hooks must also skip.
 An inconsistent skip, such as skipping a new parent while saving a new child, falls to the safe side through an FK constraint violation, an exception, and a full rollback, provided the FK constraint is actually defined in the database.
 
@@ -874,9 +1065,26 @@ A hook can change the values of any row of the graph, not only the row it was gi
 When you change a row that had no changes, mark it with `MarkUpdated()`, as code outside a hook does.
 The save then calls that row's own Before hooks and writes the row.
 A value set on a row without the mark is not saved.
-Rewriting `RowState` does not change the operation Before was given.
+The same holds for a row below a root without changes: the save writes it as its mark says.
+A mark that does not fit the stored row, such as `Added` on a row that exists, is refused by the database.
+
+Rewriting the mark of a row that has been asked does not change the operation Before was given, and the save writes the row.
 Return `SaveHookDecision.Skip` to stop an operation.
 A removal marked on a row whose Before hooks have run is left for the next save.
+Taking the mark off a new or updated row that has not been asked yet would lose its changes, so the save is refused with an `InvalidOperationException`.
+The removal mark of a row that has not been asked yet can be taken off.
+The row then stays, so a row of the same save that takes its primary key or a unique value is refused by the database.
+
+**Before can assign the primary key of a new row.**
+The foreign keys the save fills in on its children follow, even when a later hook assigns the key.
+A foreign key your own code set is not rewritten.
+The primary key of a stored row cannot change, whether the save updates, deletes or skips the row.
+If it is changed, the save is refused with an `InvalidOperationException`.
+A save that is refused or fails puts the primary keys the hooks changed back.
+
+Under a retrying execution strategy of EF Core, Before runs once per attempt.
+Before it tries again, the save puts the primary keys, the marks and the collections of the graph back to what you passed in.
+The state a hook keeps itself is not put back, so a hook that counts its calls counts every attempt.
 
 **When After changes a value of a row the save writes, the save writes the changed columns once more before the commit.**
 That write does not call the hooks again and does not count in `SaveResult.Count`.
@@ -908,6 +1116,8 @@ The in-memory store has no real transaction, but the save unit is all-or-nothing
 
 With remote services, a row the server skipped in Before travels back in the save response, so the client-side `RowState` is left untouched as well (the row stays pending and is retried on the next save), exactly as on a direct connection.
 The values the server's hooks set on the rows it saved travel back too.
+When the server refuses a graph its hooks changed, the client receives only a `RemoteRepositoryException` with `StatusCode` 500, and the message with the reason stays on the server.
+The same holds when a row starts to name a row the same save deletes.
 
 ## Uniqueness pre-check (CheckUniquenessAsync)
 

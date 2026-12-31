@@ -24,6 +24,7 @@ public sealed class SaveHookAddedRowsTests(ITestOutputHelper output)
         var spreads = new Dictionary<string, KnownSpread>(StringComparer.Ordinal);
         var judged = new Dictionary<AddedRowJudgement, int>();
         var cases = 0;
+        using var log = SaveAnswerLog.Open("hooks-added-rows");
 
         foreach (
             var world in SaveHookAddedRows
@@ -43,6 +44,7 @@ public sealed class SaveHookAddedRowsTests(ITestOutputHelper output)
                         hooks,
                         hookCase,
                         judgement => judged[judgement] = judged.GetValueOrDefault(judgement) + 1,
+                        log,
                         TestContext.Current.CancellationToken
                     )
                 )
