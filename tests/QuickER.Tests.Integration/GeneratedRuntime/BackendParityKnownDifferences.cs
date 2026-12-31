@@ -318,29 +318,6 @@ public static class BackendParityKnownDifferences
                     )
             )
         ),
-        // 1 つの実体を 2 か所に置いた保存（受容・直さない）: サーバーでは場所ごとに別の実体になり、削除の印の親の下の写しは、その親を
-        // 書いた後に書かれる。1 つの実体のままの直接の接続は、先に歩いた親の下で書く。保存先・戻り値・手元の値と状態はそろう
-        Accepted(
-            "response-states-hook-keeps-deleted-holder",
-            Remote,
-            "hooks-after",
-            "2 か所に置いた実体",
-            RemoteTwoPlacesReason
-        ),
-        Accepted(
-            "response-states-hook-keeps-deleted-holder",
-            RemoteEfCoreOnly,
-            "hooks-after",
-            "2 か所に置いた実体",
-            RemoteTwoPlacesReason
-        ),
-        Accepted(
-            "response-states-hook-keeps-deleted-holder-no-cascade-delete",
-            Remote,
-            "hooks-after",
-            "2 か所に置いた実体",
-            RemoteTwoPlacesReason
-        ),
         // 同じ行の 2 つの実体の片方を Before が書き換える（直す区切りは EF Core の保存の 2 回目）: 子へ削除を広げない保存は、削除の印の
         // 親の下の写しを始めに登録しないので、残る親の下の変更なしの写しだけを追跡する。Before が印を外した親の下の写しを書き換えると、
         // 同じキーの 2 つめの登録を EF Core が断る（実測：InvalidOperationException の cannot be tracked。QuickER 版は書いて rows=4）
@@ -352,30 +329,6 @@ public static class BackendParityKnownDifferences
                 "Before が書き換えた 2 つめの実体",
                 "EF Core の保存の 2 回目"
             )
-        ),
-        // 段をまたぐ一意な値の受け渡し（受容・直さない）: 削除の前に書く行が、削除の後まで後回しにする行の手放す名前を取る。
-        // QuickER 版は段をまたいで並べ替えないので断る。EF Core は代替キーでない一意な値を 1 回の SaveChanges の中で並べて
-        // 通し、インメモリは保存が残す状態で判定して通す。通した保存なので戻り値・保存先・メモリ・フックの記録が基準と違う
-        .. AcceptedAspects(
-            "graph-row-takes-unique-value-released-in-held-back-stage",
-            EfCore,
-            [.. AllSaveAspects, "deleted"],
-            "4HB4 の段をまたぐ組",
-            CrossStageEfCoreReason
-        ),
-        .. AcceptedAspects(
-            "graph-row-takes-unique-value-released-in-held-back-stage",
-            RemoteEfCoreOnly,
-            [.. AllSaveAspects, "deleted"],
-            "4HB4 の段をまたぐ組",
-            CrossStageEfCoreReason
-        ),
-        .. AcceptedAspects(
-            "graph-row-takes-unique-value-released-in-held-back-stage",
-            InMemory,
-            [.. AllSaveAspects, "deleted"],
-            "4HB4 の段をまたぐ組",
-            InMemoryUniqueEndStateReason
         ),
         // 下の行が手放す値を新しい行が取る（受容・直さない）: 新しい行は下の行より先に書くので、QuickER 版は断る。EF Core も
         // 外部キーと一意な値の受け渡しの循環として断る（例外の型が違う）。インメモリは保存が残す状態で判定して通す
@@ -489,14 +442,10 @@ public static class BackendParityKnownDifferences
         "同じキーの削除と挿入の行数（区切り 39 の決定で直さない）";
     private const string RemoteRejectedSaveReason =
         "リモートの Save フックの書き換えは保存の応答が運び、断られた保存は値を運ばない（docs のリモートサービスの「サーバーが入れた値も戻ります」）";
-    private const string RemoteTwoPlacesReason =
-        "リモートのサーバーでは 1 つの実体が場所ごとに別の実体になり、After の順番だけが変わる";
     private const string InMemoryForeignKeyReason =
         "インメモリは外部キーと参照動作を再現しない（決定 2026-10-13・docs の実 DB との既知の違い）";
     private const string InMemoryNotNullReason =
         "インメモリは NOT NULL を検査しない（決定 2026-11-12・docs の実 DB との既知の違い）";
-    private const string CrossStageEfCoreReason =
-        "EF Core は代替キーでない一意な値を 1 回の SaveChanges の中で並べるので、削除の前に書く行が後回しの行の手放す値を取れる（docs の EF Core モードの代替キーの項・グラフ保存の書く順）";
     private const string InMemoryUniqueEndStateReason =
         "インメモリはグラフ保存を保存が残す状態で一意制約を判定する（docs のインメモリの実 DB との既知の違いの UNIQUE の項）";
     private const string NewRowAboveReleaserEfCoreReason =

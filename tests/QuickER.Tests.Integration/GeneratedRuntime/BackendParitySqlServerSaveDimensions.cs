@@ -309,7 +309,7 @@ internal static class BackendParitySqlServerSaveDimensions
         "他者が消した部品の削除（単独の削除・消す kit のカスケード）は、0 行の削除を実装先ごとに違って扱うことを受け入れた差（行なし削除の非対称・kits の行の F4 と同じ）で、比べると結果が割れる";
 
     private const string ReleaserPartsReason =
-        "1 段目で code を手放す kit（code を変える・手放す code を取る・入れ替える）の部品は、同じ保存で付け替えると EF Core 版が代替キーを先に書いて外部キーに断られ、QuickER 版は付け替え先を先に渡せば通る（docs のグラフ保存と EF Core モードに書いた受け入れた差。決まった形のケース alternate-key-part-moved-off-released-* が両方の値を固定する）。単独で消すか残すと、どの実装先でも参照された code の変更として断られる。生成器はそうした kit に部品を持たせない";
+        "1 段目で code を手放す kit（code を変える・手放す code を取る・入れ替える）の部品は、同じ保存で付け替えると EF Core 版が代替キーを先に書いて外部キーに断られ、QuickER 版は付け替えを先に書いて通る（docs のグラフ保存と EF Core モードに書いた受け入れた差。決まった形のケース alternate-key-part-moved-off-released-* が両方の値を固定する）。単独で消すか残すと、どの実装先でも参照された code の変更として断られる。生成器はそうした kit に部品を持たせない";
 
     /// <summary>台帳の行</summary>
     public static EngineDescriptor Descriptor { get; } =

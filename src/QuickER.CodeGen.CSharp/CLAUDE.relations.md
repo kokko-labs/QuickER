@@ -39,7 +39,7 @@
   - EditModel に載せると、保存しない子を編集できるように見える。親参照の腕で書いて、コンパイルもできない。
   - 閉包の辺を写すと、`IncludeGraph()` が保存しない子を読む。
 - 多対多の印は効かない（ナビゲーションを作らない）。診断も出さない。
-- 論理の制約は属性の名前つきの `IsLogical = true` で書く（`[NavigationReference]` の両側・`[UniqueConstraint]`）。論理でなければ書かない。生成器が論理の印を読むのは次の所だけで、EF Core の関係・`HasIndex`・事前チェック・`GraphSaveOrder` は本物と同じに扱う。
+- 論理の制約は属性の名前つきの `IsLogical = true` で書く（`[NavigationReference]` の両側・`[UniqueConstraint]`）。論理でなければ書かない。生成器が論理の印を読むのは次の所だけで、EF Core の関係・`HasIndex`・事前チェックは本物と同じに扱う（実行時の `GraphSavePlan` と `GraphSaveDeletedReferences` は、DB が確かめない論理の外部キーを順番にも断りにも使わない）。
   - その属性
   - ナビゲーションの XmlDoc・API リファレンスの注記
   - 同期の記述子の `SyncParentReference.IsLogical`・`LogicalUniqueConstraintNames`

@@ -2,6 +2,7 @@
 // 手編集しない。更新は QUICKER_REGEN_FIXTURES=1 での再生成（失敗メッセージにコマンドあり）。
 
 public static class QuickER.Runtime.InMemory.EntityGraphSaver
+    public static System.Collections.Generic.IReadOnlyList<TEntity> RootsToSave<TEntity>(System.Collections.Generic.IEnumerable<TEntity> roots, bool cascade, bool hasHooks)
     public static bool HasChanges(QuickER.Runtime.EntityBaseCore entity, bool cascade)
 
 public sealed class QuickER.Runtime.InMemory.EntitySaveMetadata
@@ -28,8 +29,12 @@ public sealed class QuickER.Runtime.InMemory.GraphSaveOperation
 
 public sealed class QuickER.Runtime.InMemory.GraphSaveOperations
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> DeletedRows { get; }
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> Roots { get; }
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> StoredRowsToRead()
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> UnreadForeignKeys(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> storedRows)
     public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.InMemory.GraphSaveOperation> Operations { get; }
-    public static System.Threading.Tasks.Task<QuickER.Runtime.InMemory.GraphSaveOperations> CollectAsync(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, QuickER.Runtime.GraphSaveOrder order, QuickER.Runtime.GraphConsistency consistency, QuickER.Runtime.InMemory.SaveHookSession hooks, System.Threading.CancellationToken cancellationToken, System.Func<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore>> childrenOf = null)
+    public static System.Threading.Tasks.Task<QuickER.Runtime.InMemory.GraphSaveOperations> AskAsync(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, QuickER.Runtime.GraphConsistency consistency, QuickER.Runtime.InMemory.SaveHookSession hooks, System.Threading.CancellationToken cancellationToken, System.Func<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore>> childrenOf = null)
+    public void Arrange(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> storedRows)
     public void Settle()
 
 public sealed class QuickER.Runtime.InMemory.InMemoryDataStore
@@ -102,13 +107,16 @@ public static class QuickER.Runtime.InMemory.InMemoryUniqueness
     public static void Verify(System.Type entityType, QuickER.Runtime.EntityBaseCore row, object key, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<object, QuickER.Runtime.EntityBaseCore>> existing)
 
 public sealed class QuickER.Runtime.InMemory.SaveHookSession
-    public .ctor(QuickER.Runtime.ISaveHookRegistry registry, System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory, bool requireAllOperations)
+    public .ctor(QuickER.Runtime.ISaveHookRegistry registry, bool requireAllOperations)
+    public QuickER.Runtime.InMemory.SaveHookSession.AfterHooks ForWriting(System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.ISaveHookContext> contextFactory)
+    public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
+    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.InMemory.SaveHookSession hooks, int rows, QuickER.Runtime.InMemory.GraphSaveOperations operations)
+
+public sealed class QuickER.Runtime.InMemory.SaveHookSession.AfterHooks
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, object>> BinaryColumnWrites { get; }
     public System.Threading.Tasks.Task InvokeAfterAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
-    public System.Threading.Tasks.Task<bool> InvokeBeforeAsync(QuickER.Runtime.EntityBaseCore entity, QuickER.Runtime.SaveOperation operation, System.Threading.CancellationToken cancellationToken)
     public bool BinaryColumnWritten { get; }
     public bool HasHooksFor(QuickER.Runtime.InMemory.GraphSaveOperations operations)
-    public static QuickER.Runtime.SaveResult ResultOf(QuickER.Runtime.InMemory.SaveHookSession hooks, int rows, QuickER.Runtime.InMemory.GraphSaveOperations operations)
 
 public sealed class QuickER.Runtime.InMemory.WrittenRowValues
     public .ctor()

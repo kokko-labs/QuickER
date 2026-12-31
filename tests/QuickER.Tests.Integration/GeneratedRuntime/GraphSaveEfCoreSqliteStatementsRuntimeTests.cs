@@ -57,10 +57,11 @@ public sealed class GraphSaveEfCoreSqliteStatementsRuntimeTests : System.IDispos
                     "UPDATE customers",
                 ]
             },
-            // 消す行の手元の値が保存先と同じ（普通の保存）
+            // 消す行の手元の値が保存先と同じ（普通の保存）。顧客は顧客を指すので、更新する行の外部キーも読む
             {
                 "update-one-delete-one",
                 [
+                    "SELECT customers",
                     "SELECT customers",
                     "SELECT customers",
                     "SELECT customers",
@@ -75,6 +76,7 @@ public sealed class GraphSaveEfCoreSqliteStatementsRuntimeTests : System.IDispos
                     "SELECT customers",
                     "SELECT customers",
                     "SELECT customers",
+                    "SELECT customers",
                     "DELETE customers",
                     "UPDATE customers",
                 ]
@@ -84,10 +86,11 @@ public sealed class GraphSaveEfCoreSqliteStatementsRuntimeTests : System.IDispos
                 "update-takes-stored-value-of-deleted",
                 [
                     "SELECT customers",
+                    "SELECT orders",
+                    "SELECT customers",
                     "SELECT customers",
                     "SELECT customers",
                     "SELECT orders",
-                    "SELECT customers",
                     "UPDATE orders",
                     "DELETE customers",
                     "UPDATE customers",

@@ -17,26 +17,37 @@
 
 ### 書く順
 
-- グラフ保存の書く順は `GraphSaveOrder`（Core）の規則 1 つで、Save フックは 4 つの実装先が同じ順に走る。文の順は QuickER 版とインメモリがこの順で、EF Core は SaveChanges が決める（EF Core の補いは `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「書く順への対応」）。
-  - 手放す行を先に：同じ保存で、新しい行か更新する行（取る行・insertWhenUpdateMissing の挿入になる行を含む）の今の一意な値（主キーを除く `[UniqueConstraint]`＝代替キーを含む）が、更新する行（手放す行）の保存先の値と同じで、手放す行の今の値と違うなら、取る行を手放す行の歩きの後へ移す（`GraphSaveOrder` の `OrderByReleases`。①の段の中と③の段の中だけで並べ替え、段をまたぐ組は移さない）。順は行ごとに決める：「手放す行 → 取る行」と「新しい行 → その下の行・その行を外部キーで参照する行」を辺にし、辺を満たす行のうち元の並びで一番前の行から書く（親の歩きの順から外れた行だけが始点になる）。輪に入る辺（互いに取り合う組・新しい行が下の行の手放す値を取る形）だけを捨て、ほかの組は並べる（輪は DB が断る＝ほかの形と同じ）。Save フックの順も手放す行が先になる（今の順で通る保存は計画を作らず、順は変わらない）。計画の歩きは行の数に比例させる（組ごとに木を歩き直すと行の数の 3 乗になる）。
-    - 並べ替えない組：参照される一意な列（代替キー）の値を更新する行と、その新しい値を指す行の前後は辺に入れない。
-  - 保存先の値は実装先ごとに読む（`GraphSaveOrder.StoredRowsToRead` が、同じ保存で 2 行以上を書く型の更新する行と、同じ型の新しい行か更新する行がある削除する行〔`cascadeDelete` ならその下の行も〕を名指し、`For` の引数 `storedRows` で受ける）：QuickER 版はトランザクションの中の `SelectByIdSql`（`ReadStoredRowsAsync`）、インメモリはストアの行、EF Core は試行ごとの追跡しない読み取り。書く順の規則は `GraphSaveOrder` の 1 か所のままで、読み方だけが実装先ごと。外すと、取る行を先に渡した保存が QuickER 版で DB に断られ、EF Core と結果が割れる（フックの順も手放す行が先になる）。
-  - ガード：`GraphSaveOrderTests.Releases_WriteTheTakingRowAfterTheGivingRow`（行 `release-*`）・`Releases_FindAnOrderWheneverOneExists`（4 行までの木の総当たり：正しい順が 1 つでもあれば見つける）・`Releases_WalkEachRowAFixedNumberOfTimes`（子の一覧を読む回数が行の数に比例）・`StoredRowsToRead_ListsRowsThatCanHandAValueOver`、`GeneratedRuntime/Parity`（乱数の列の手 `TakeReleasedName` が別の乱数の列で取る行の順を混ぜ、形の印 `TakesReleasedNameEarly` を次元表が必須の組として数える）・`BackendParityRuntimeTests` のシナリオ `graph-edited-then-deleted-*`・`graph-updated-rows-take-unique-values-released-taker-first`・`graph-updated-root-takes-unique-value-released-by-referral`・`graph-updated-referral-takes-unique-value-released-by-later-referral`・`graph-held-back-referral-takes-unique-value-released-by-later-referral`・`graph-new-row-takes-unique-value-released-by-later-update`、`BackendParitySqlServerRuntimeTests` のケース `alternate-key-new-takes-released-*`・`alternate-key-gone-insert-takes-released-*`（新しい行・insertWhenUpdateMissing の挿入が代替キーを取る形）。
-  - 行を削除しない保存はグラフの順（各ルートをたどり、新しい行と更新する行は子より先）。
-  - 行を削除する保存は 3 段：①削除しない書き込みをグラフの順に（削除する行と後回しの行は、その下の行ごと飛ばす）②削除をたどった順に（サブツリーは子から）③後回しの行を、その下の行と一緒にたどった順に。
-  - `GraphSaveOrder.For` が根を 1 回たどって `StartingPoints`（削除も後回しもしない根 → `Deletions` → `HeldBack`）を作る。歩く側はその始点から順に歩き、子のループで `Defers(child)` の子を飛ばす（後回しの行の下の削除も 2 段目へ回し、3 段目の歩きでは飛ばす。後回しの行の下の行は個別には後回しにしない）。
-- 後回しにするのは、同じ保存で削除する行がまだ持つ値を取る行だけ。
-  - 削除する行の主キーか一意な値（`[Key]` と `[UniqueConstraint]`）を取る新しい行と、一意な値（主キーを除く）を取る更新する行。
-  - 新しい行の未設定の外部キーは、整合の検査が埋める値（今の親のキー。親のキーも同じ保存が埋めるなら、埋まる元まで上の親を辿る）で読む（`GraphSaveOrder.For` が `GraphConsistency.Check` を呼び、`TryGetFilledValue` を読む）。親のキーを親の Before のフックが決める形は、計画の時点で親のキーが未設定なので null を含む値として何にも重ならない（docs の制限）。行のキーは全部の `[Key]` の組で比べる（複合主キーの子に届くのは EF Core だけ）。外すと、外部キーを含む一意制約の値を取る新しい子を後回しにせず、DB に断られる。ガード：`GraphSaveOrderTests` の `HoldBack_ReadsUnsetForeignKeyFromParent`（行 `hold-back-unfilled-fk-*`）・`Fill_ReadsAParentKeyThatIsFilledItself`・`HoldBack_ComparesTheWholeKey`（行 `composite-key-hold-back-*`）。実装先どうしの一致は `BackendParityNotGenerated` の Pending（BackendParity の世界に外部キーを含む一意制約の子と複合主キーの表が無い）。
-  - 値は削除する行と、削除が連鎖するときはその下の既存の行から集める（新しい行の値は集めない）。一意な値は保存先の行の値で、主キーは行の値で読む（変えてから消す行も、DB の行は元の値を持つ）。今の値で読むと、元の値を取る行を後回しにせず DB に断られる。保存先に行が無ければ一意な値は何も持たない。ガード：`GraphSaveOrderTests` の `HoldBack_ReadsStoredValuesOfDeletedRows`・`HoldBack_CountsTheKeyOfADeletedRowThatIsGone`、`GeneratedRuntime/Parity`（形の印 `TakesDeletedName`）。`IncludeKeys.Normalize` の形で、文字列は大文字小文字を区別せずに比べ、null を含む値は何にも重ならない。`[UniqueConstraint]` は属性型を出す構成でだけ読む。
-- 削除を後ろへ回すので、子を別の親へ移して元の親を消す保存が根の並びに依らず通る。削除が先に走ると、外部キーに断られるか、CASCADE が移した行まで消して続く更新が偽の NotFound になる。
-- 段の中はグラフの順なので、新しい行を参照する行はその後に書く。値が重なる新しい行を、それより前に書く行が参照する形は 1 回では通らない（docs の既知の制限＝3 回の保存に分ける）。2 行の一意な値の入れ替えも DB が最初の更新で断る（インメモリは通す）。逆に、代替キーを手放す行を参照する行を同じ保存で別の行へ向け直す形は、QuickER 版は向け直す行を先に渡せば通り、EF Core 版は渡す順に依らず外部キーに断られる（docs に書いた受け入れた差。`src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「変わった代替キーを自分で書く」）。
-- キーも同じで、同じ保存で行を削除し同じキーの行を足すと置き換わる（DB に無いキーでは新しい行が残る）。EF Core は同じキーの削除と挿入を 1 つの UPDATE に畳むので、戻り値の行数だけが 1 になる（BackendParity の既知の違い）。
-- 実装：QuickER 版は `EntityGraphSaver.SaveGraphsAsync`（Repository の単一・複数の入口が通る。既存の `SaveAsync` はグラフの順のまま）、インメモリは Before の走査と書き込みの走査が同じ計画を歩く。
-- EF Core で 3 段に従うのは記録の順（＝フックの順）だけで、文の順は 1 回の SaveChanges の中で EF Core が決める。補いは `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「書く順への対応」「変わった代替キーを自分で書く」（試行ごとの外部キーの読み取りと、一意制約ごとの `HasIndex(…).IsUnique()`。削除する行の値を代替キーで取る行があるときは、3 段目を 2 つめの文脈の SaveChanges で書く。分ける判定は `GraphSaveOrder.TakesDeletedValue`＝後回しの判定の本体を列で絞ったもの）。
-- ガード：`GraphSaveOrderTests`、`BackendParityRuntimeTests` のシナリオ（`graph-delete-then-add-same-unique-value-*`・`graph-remove-and-add-same-key-*`・`graph-move-*`・J3 の `graph-updated-row-takes-deleted-unique-value-*` と、子を持つ形の `graph-updated-row-takes-unique-value-of-deleted-row-with-children-*`、新しい行を後回しにしない `graph-new-row-referenced-by-another-root-*`・`graph-save-new-row-without-shared-value-keeps-order`、順序を固定する `graph-save-*-keeps-order` など）、`GraphSaveEfCoreSqlServerRuntimeTests`、`GraphSaveSqliteFileRuntimeTestsBase.NullUniqueValues_DoNotOrderTheSave`、`BackendParitySqlServerRuntimeTests`（`move-stale-note-and-delete-old-gadget`）、`ConcurrencyInMemoryRuntimeTests.SaveAsync_RemoveAndAddSameKeyInOneSave_KeepsNewRow`。mutation 実証済み。
-  - 書く順の総当たり `GeneratedRuntime/GraphSaveOrder`：3 行までの木の全部と 4 行の抜き出しを、`GraphSaveOrderGridTests` が計画と網の店で、`GraphSaveOrderGridBackendTests` が 3 実装先の保存（フックの順・残る行・断った組の集まり）で確かめる。SQL Server は `GraphSaveSqlServerOrderRuntimeTests`（子の表が 2 つ・Docker）。
-  - 総当たりが見分けない分岐の受け持ち：後回しの行の下を個別に後回しにしない（`belowHeldBack`）は `GraphSaveOrderTests`（断られる組の数が変わらない）、3 段目の中の並べ替えは同じ表の行 `release-third-stage-below-held-back-row`（普段の抜き出しで捕まえるのは 1 組だけ）、網の店の親の SET NULL は `GraphSaveOrderGridBackendTests` の SQLite との突き合わせ。
+- 書く順は `GraphSavePlan`（Core）の 1 つが、Before を全部聞いた後の操作の一覧だけから決める。グラフもフックも知らない。一覧は素の順（新しい行と更新する行をグラフの順・削除を子から）で渡し、次の 3 つを満たすのに要るだけ後ろへずらす。
+  1. 外部キーが指す値を作る行は、その値を指す行より先に書く。
+  2. 一意な値を手放す行は、その値を取る行より先に書く。
+  3. 外部キーが指す値を消す行（削除・代替キーの変更）は、その値を指さなくなる行（向け直す行・同じ保存で消す行）より後に書く。
+- 待つ行は、待つ相手の最後の行のすぐ後ろへ移す。待たれる行を前へは動かさない（要らないずれを作らないため）。
+- 輪になったら、輪の中の辺だけを、輪が無くなるまで `GraphSaveLinks.Strength` の弱い順に外す：推測の辺 → 決まり 3（更新する行が消す値）→ 決まり 3 の残り → 決まり 2 → 決まり 1。輪の行とほかの行の間の決まりは外さない。どの順でも通らない保存は DB が断る。
+  - 決まり 1 を最後まで残す理由：手放す前の行が持つ値を先に指すと、`ON UPDATE CASCADE` が新しい値へ連れていき、エラーにならない。値を早く取る方は一意制約が断る。
+- 保存先の値は、`GraphSavePlan.StoredRowsToRead` が名指した行と列だけを実装先が読み（`StoredRow.Values`）、計画へ渡す。1 行だけの保存と、足すだけの保存は何も読まない。
+  - 更新する行の一意な値は同じ型のほかの行を書くとき、削除する行の一意な値は同じ型の行を書くとき、代替キーはそれを参照する外部キーを持つ行があるとき、外部キーは指す先の行を消すか代替キーを変えうるときに読む。
+  - 手元の値で読むと、変えてから消した行の元の値を取る行を並べられず、通る保存を DB が断る。
+- 値は `IncludeKeys.Normalize` の形で、文字列は大文字小文字と末尾の空白を無視して比べる（照合順序がどちらも同じとみなしうるので、並べすぎる側に倒す）。null を含む一意な値は何にも当たらない。論理の関係の外部キーは見ない。新しい行の未設定の外部キーは、整合の検査が埋める元の行（`GraphConsistency`）から読む。
+- 1 つの値を指す行がいくつあっても、辺は値の節を通して行ごとに 1 本にする（組ごとに張ると行の数の 2 乗）。歩きは再帰にしない（深いグラフでスタックを使い切る）。待つ行を 1 つも見つけなければ、並べ替えずに素の順を返す（`GraphSaveLinks` の `_rowsWait`。立て忘れると並べ替えが黙って止まる）。
+- 型の分け方：`GraphSavePlan` が 3 つの決まりを辺へ直す。辺と輪のほどき方は `GraphSaveLinks`（行の番号と値だけを受け取り、エンティティも保存も知らない）、型ごとの一意な組・外部キーと値の比べ方は `GraphSaveShape`、消す行を指す保存の断りは `GraphSaveDeletedReferences`（下の「書く前に断る保存」）が持つ。読んだ値の引き方は計画の `TryGetStoredValue` だけで、断りも同じ関数で引く（写すと、並べ方と断りで同じ行の元の値が割れる）。
+- 使う側：QuickER 版は `EntityGraphSaver.SaveGraphsAsync`（トランザクションの中で保存先の値を読み、並べて書く）、インメモリはステージングの前、EF Core は登録の順と、自分で書く代替キーの順（`ArrangeUniqueValues`）だけに使い、文の順は SaveChanges が決める（→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.graph-save.md`「書く順への対応」）。一括のカスケード削除の文も同じ決まり 3 で並べる（`ArrangeDeletions`）。
+- キーの受け渡しも同じ決まりで、同じ保存で行を削除し同じキーの行を足すと置き換わる（DB に無いキーでは新しい行が残る）。EF Core は同じキーの削除と挿入を 1 つの UPDATE に畳むので、戻り値の行数だけが 1 になる（BackendParity の既知の違い）。
+- 通らない形（docs の既知の制限）：消す行の一意な値を取る新しい行へ、消す行を指していた行を付け替える保存（3 回に分ける）・2 行の一意な値の入れ替え・連鎖で DB が消す変更なしの行の値を取る保存。前の 2 つはインメモリだけが通す。
+- ガード：
+  - `GeneratedRuntime/GraphSaveOrder`：3 行までの木の全部と 4 行の抜き出しを `GraphSaveOrderGridTests`（計画と網の店）と `GraphSaveOrderGridBackendTests`（3 実装先の保存）が、輪を `GraphSaveOrderGridRingTests` が、代替キーを外部キーが指す表を `GraphSaveCodeGridTests` が流す。どれも「通せる順が 1 つでもあれば通る」ことを、計画の並べ方を使わない判定で確かめる。SQL Server は `GraphSaveSqlServerOrderRuntimeTests`・`GraphSaveSqlServerKeyOrderRuntimeTests`（Docker）。
+  - `GraphSaveOrderTests`：読む行と列（`StoredRowsToRead_ListsRowsThatCanHandAValueOver`）・保存先の値（`HoldBack_ReadsStoredValuesOfDeletedRows`）・埋める外部キー（`HoldBack_ReadsUnsetForeignKeyFromParent`・`Fill_ReadsAParentKeyThatIsFilledItself`）・複合の主キー（`HoldBack_ComparesTheWholeKey`）・歩きの回数（`Releases_WalkEachRowAFixedNumberOfTimes`）。
+  - `BackendParityRuntimeTests` のシナリオ（`graph-delete-then-add-same-unique-value-*`・`graph-remove-and-add-same-key-*`・`graph-move-*`・`graph-updated-row-takes-deleted-unique-value-*`・`graph-save-*-keeps-order` など）と、乱数の列（形の印 `TakesReleasedNameEarly`・`TakesDeletedName`）、`BackendParitySqlServerRuntimeTests` のケース `alternate-key-new-takes-released-*`・`alternate-key-gone-insert-takes-released-*`・`alternate-key-part-moved-off-released-*`。
+
+### 書く前に断る保存
+
+- 保存は、利用者の変更が黙って失われる形を、`The graph cannot be saved` で始まる `InvalidOperationException` で書く前に断る。断る所は 3 つだけ。
+  - フックの前：`GraphConsistency.Check`（下の「整合の検査」）。
+  - Before を全部聞いた後：`GraphConsistency.CheckAfterHooks`。まだ聞いていない新しい行・更新する行の印が外れた、保存済みの行の主キーが変わった、フックの印で同じ行を更新もし消しもする、外せないコレクションの子に削除の印が付いた。
+  - 保存先の値を読んだ後：`GraphSaveDeletedReferences.Check`。新しい行か、この保存で外部キーを変えた行が、同じ保存で消す行を指す。書くと、連鎖で一緒に消えるか外部キーを失い、保存は成功と答える。
+    - 前から指している行は参照アクションに任せる。同じ値を作り直す行（置き換え）があれば断らない。綴りだけ違う組は、照合順序を DB だけが知るので DB に任せる。
+- 同じ行を更新もし消しもする形の例外は、保存がそのインスタンスを通り過ぎた後に付いた印で、次の保存まで残す。
+- 文を足したら docs の図（`flow-diagram: graph-save-before-hooks`・`graph-save-after-hooks`）に箱を足す。早見表の答えの正本は `GraphSaveAnswerTables`。
+- ガード：`GraphSaveAnswerTablesTests`（docs の表のマスを 3 実装先で実際に保存する）・`GraphSaveDeletedReferenceTests`・`GraphSaveDeletedReferenceKeyTests`・`GraphSaveOrderTests.DeletedReferences_AreJudgedByTheStoredValues`・`GraphSaveOrderTests.UnreadForeignKeys_KeepThePropertiesReadBefore`・`SaveHookUnmarksTests`・`SaveHookRekeyTests`・`SaveHookSecondInstanceTests`・`parity:flow-diagram-graph-save-refusals`・`parity:flow-diagram-graph-save-refused-boxes`。
 
 ### 削除した子の外れ方
 
@@ -73,13 +84,13 @@
   - 入口：QuickER 版の `EntityGraphSaver.SaveGraphsAsync`・インメモリの `SaveRootsAsync`・EF Core のグラフ保存（DbContext を作る前）・リモートのクライアントの `SaveAsync` の単一と複数（送る前＝サーバーまで届けて 500 にしない）。
   - たどるのは保存がたどる行だけ（削除する行は `cascadeDelete` のときだけ下へ、ほかは `cascadeSave` のときだけ下へ）。
 - 外部キーとナビゲーションの食い違い：親が持つナビゲーション（単一・コレクション）の子の外部キーが親の主キーと違えば `InvalidOperationException` で断る（削除する子は見ない。変更の無い子も見る）。
-  - 新しい子で外部キーが既定値のものだけは、断らずに親のキーで埋める（`Fill`）。埋めるのは子の Before のフックの直前なので、親の Before のフックが決めたキーが子へ届く（どの実装先も `GraphSaveOperations.CollectAsync` の 1 か所。フックの無い保存も同じ）。
-  - 保存が失敗したら、埋めた外部キーを未設定へ戻す（`RestoreFilled`。コミットまでを囲む catch が呼ぶ）。埋めた値から変わっていれば触らない。戻さないと、親のキーを変えてからの保存のやり直しが食い違いとして断られる。ガード：`BackendParityRuntimeTests` のシナリオ `failed-save-restores-keys-*`（原因 × 深さ × 保存の経路と、番号を変えたやり直し）・`GraphSaveOrderTests`。
+  - 新しい子で外部キーが既定値のものだけは、断らずに親のキーで埋める（`Fill`）。埋めるのは子の Before のフックの直前なので、親の Before のフックが決めたキーが子へ届く（どの実装先も `GraphSaveOperations.AskAsync` の 1 か所。フックの無い保存も同じ）。
+  - 保存が失敗したら、埋めた外部キーを未設定へ、フックが変えた保存済みの行の主キーを始めの値へ戻す（`RestoreKeys`。Before からコミットまでを囲む catch が呼ぶ）。埋めた外部キーは、埋めた値から変わっていれば触らない。主キーを戻さないと、送り直しが別の行へ書く。戻さないと、親のキーを変えてからの保存のやり直しが食い違いとして断られる。ガード：`BackendParityRuntimeTests` のシナリオ `failed-save-restores-keys-*`（原因 × 深さ × 保存の経路と、番号を変えたやり直し）・`GraphSaveOrderTests`。
   - 2 つめの別の親に持たれた新しい子は断る。
   - 保存済みの行（`Added` でない行）の文字列の外部キーは、大文字小文字と末尾の空白だけの違いなら断らない（DB の照合順序が受けた行。照合順序は図に無いので、DB が区別する構成でも通す）。新しい行は綴りまで同じを求める。外部キーは書き換えない：EF Core は登録の fix-up で親の代替キーの綴りを外部キーへ書くので、その組（`SpelledApart`）のナビゲーションだけを登録の前に外す（→ `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.graph-save.md`「渡したエンティティのナビゲーションを変えない」）。ガード：`GraphSaveOrderTests.Pairs_AcceptASpellingOnlyTheCollationSeesAsEqual`・`BackendParityRuntimeTests` のシナリオ `graph-foreign-key-spelled-as-stored-*`・`BackendParitySqlServerRuntimeTests` のケース `foreign-key-spelled-*`。
 - 同じ行を 2 回書く：同じ (型, 正規化したキー) の行に複数のインスタンスで届くとき、書き込み（更新・新しい行）が 2 つ以上、削除が 2 つ以上、削除と更新の両方、のどれかなら断る。
   - 削除する行の下の新しい行は書かないので、どちらにも数えない（ガード：`GraphSaveOrderTests.SameRows_DoNotCountANewRowBelowADeletedOne`〔削除する行の下の更新する行は、削除 1 回と数える〕）。
-  - 削除と新しい行の組（置き換え）は断らない（`GraphSaveOrder` の後回しが置き換えにする）。
+  - 削除と新しい行の組（置き換え）は断らない（`GraphSavePlan` が削除を先に並べ、置き換えになる）。
   - どのインスタンスも変更を持たなければ、2 つめ以降を EF Core が追跡しない（`IsUntracked`。追跡すると同じキーの 2 つのインスタンスで EF Core が断る）。キーが未設定の行は数えない。
 - 同じインスタンスに 2 つの道で届く：保存の 2 つのコレクションに持った同じインスタンスや、複数のルートの保存の一覧に 2 回渡した同じ根が、自分の変更（新しい行・更新・削除）を持てば、`Collect` が 2 度目に届いたところで断る（キーが未設定の新しい行も）。
   - 変更の無いインスタンスへの 2 度目は通す。ただし、2 つの道がどちらもインスタンスを削除するか、下に変更を持つ行（削除の道が消し、ほかの道が書くか、両方の道が書く）があれば同じく断る（`WrittenOnBothPaths`。道の順に依らない）。削除の道と保存の道で届き、下に変更の無い行だけなら、消すのは削除の道 1 回だけなので通す。変更の無いインスタンスに 2 度届く道はどちらも必ずその下を歩くので（子として届くのは親の道が子を歩くとき＝保存の道は `cascadeSave`・削除の道は `cascadeDelete`、根として届くのは `cascadeSave` で下に変更があるときだけ）、カスケードの指定は見ない。道ごとに下を歩き直すので、QuickER 版は下の新しい行を 2 回挿入して主キーで断られ、EF Core は 1 回書いて After のフックを道の数だけ鳴らしていた（3 回目の効果測定の HB8）。ガード：`BackendParityRuntimeTests` のシナリオ `n3-unchanged-instance-*`（道の数 2・3 × 単数の SaveAsync の紹介先のコレクション・複数形の SaveAsync の根 × 変更の位置＝子・孫・下に変更の無い対照）と `n3-unchanged-instance-{deleted-twice|deleted-then-saved|saved-then-deleted}-{none|unchanged|added}`（削除の道を含む組 × 下の行）。
@@ -94,7 +105,7 @@
 ### 自分の下に自分を持つ行
 
 - 自己参照の表の行は、自分の下に自分と同じ実体を持つことがある（`GetAllAsync` の一覧を外部キーでつないで木に組んだとき、自分か自分の下の行を親に持つ行がなる。追跡ありの DbContext のクエリでもなる。生成した Repository の Include は置き場所ごとに別の実体を返すのでならない）。グラフ保存は、上にある行へ戻らずに歩く。
-  - 行を集める・書く・印を戻す歩きは、`GraphSaveWalk.ChildrenOf` を通す（QuickER 版の `EntityGraphSaver`・インメモリの `InMemoryCascade`・EF Core の `TrackNode` ほか・書く順の `GraphSaveOrder`・リモートの `RemoteEntityGraph` とクライアント）。飛ばすのは今たどっている道の上にある行だけで、2 つのコレクションに入った同じ実体は 2 回たどる。
+  - 行を集める・書く・印を戻す歩きは、`GraphSaveWalk.ChildrenOf` を通す（QuickER 版の `EntityGraphSaver`・インメモリの `InMemoryCascade`・EF Core の `TrackNode` ほか・リモートの `RemoteEntityGraph` とクライアント）。飛ばすのは今たどっている道の上にある行だけで、2 つのコレクションに入った同じ実体は 2 回たどる。
   - 訪問済みの集合で飛ばす形にすると、変更の無い同じ実体が 2 つのコレクションに入ったグラフで、クライアントが 1 回・サーバー（本文では別の 2 行）が 2 回と数え、保存の応答の突き合わせが断る。
   - 有無だけを見る `GraphSaveWalk.HasChanges` と、印を付けるだけの `MarkAdded(includeChildren: true)` は、数に意味が無いので訪問済みの集合で止まる。`HasChanges` は、保存が階層ごとに呼ぶので、子を持つ行を 1,000 行見るまでは集合に入れない（始めから入れると、深いグラフの保存が目に見えて遅くなる）。
   - 上にある行は、16 行までは 1 つずつ比べ、超えたら集合で引く（浅いグラフの保存で集合を作らない）。

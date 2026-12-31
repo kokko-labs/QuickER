@@ -523,9 +523,10 @@ internal static partial class CodegenCases
                 foreach (
                     var (store, before) in new[]
                     {
-                        ("Sqlite", ""),
-                        // EF Core 版は、更新する行の代替キー（items が参照する groups.code）の保存先の値を先に読む
-                        ("EfCore", "SELECT groups; "),
+                        // 書く順を決めるために、代替キー（items が参照する groups.code）の保存先の値と、それを指す外部キーの値を先に読む
+                        ("Sqlite", "SELECT groups; SELECT items; "),
+                        // EF Core 版は、代替キーを自分で書くための読みがもう 1 つ続く
+                        ("EfCore", "SELECT groups; SELECT items; SELECT groups; "),
                     }
                 )
                 {
@@ -583,7 +584,7 @@ internal static partial class CodegenCases
             }
         );
 
-    /// <summary>親・子・孫を消す保存の文の並び（QuickER 版が行の有無を先に読むのは全件必須のときだけで、始めに消す行は読まない）</summary>
+    /// <summary>親・子・孫を消す保存の文の並び（QuickER 版は、書く順のために外部キーが指す代替キーを読む。行の有無を先に読むのは全件必須のときだけで、始めに消す行は読まない）</summary>
     private static ExecCheck WriteStatement_Remove() =>
         new(
             "delete-statements-with-and-without-require-all",
@@ -591,8 +592,8 @@ internal static partial class CodegenCases
                 WriteStatement_Compare(
                     "Sqlite",
                     WriteStatement_Run(assembly, "RemoveAsync", "Sqlite", null),
-                    "rows=3 DELETE notes; DELETE items; DELETE groups",
-                    "rows=3 SELECT items; SELECT groups; DELETE notes; DELETE items; DELETE groups",
+                    "rows=3 SELECT groups; DELETE notes; DELETE items; DELETE groups",
+                    "rows=3 SELECT groups; SELECT items; SELECT groups; DELETE notes; DELETE items; DELETE groups",
                     ""
                 )
         );

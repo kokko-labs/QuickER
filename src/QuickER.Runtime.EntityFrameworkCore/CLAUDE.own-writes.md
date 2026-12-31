@@ -9,7 +9,7 @@
   - 保存先のキーと行バージョンを読む。値が同じなら書かない（比べ方は `StoredValueEquals`：バイト列は中身で、`DateTimeOffset`〔値オブジェクトの中も〕は瞬間とオフセットの両方で比べる。`DateTimeOffset` の等値は瞬間だけを比べるので、オフセットだけを変えた代替キーを書かずに成功を返していた＝3 回目の効果測定の HB6。ガード：`BackendParitySqlServerRuntimeTests` の `alternate-key-offset-only-update`・`alternate-key-offset-only-graph-save`＝ConcurrencyFixture の `slots.starts_at`）。行が無い・Optimistic で版が古いなら書かず、下の「最初の当たらなかった行で止める」に従って知らせる。
   - 変わった列だけを `ExecuteUpdate` で保存と同じトランザクションの中で書く（Optimistic は版も条件にする）。値はホルダー経由のパラメータで送り、リテラルを埋め込まない。
   - 書いたら版を読み直して並行性トークンの元の値に入れ、代替キーの元の値を今の値にする（変更検出がキーの変更と見ない）。
-- 最初の当たらなかった行で止める：行を保存の順（記録の順＝`GraphSaveOrder` の順）に書き、行が無い・Optimistic で版が古い行が最初に出たところで、その 1 行の `OwnWriteMissedException` を投げて後ろの行の代替キーを書かない（`SaveChanges` が書く行かに依らない）。呼び出し側は `SaveChanges` の `DbUpdateConcurrencyException` と同じに扱う（ロールバック → 試行の記録を戻す → 分類）。投げる前に、その行と書いていない後ろの行の代替キーの元の値を今の値にする（分類が走らせる変更検出がキーの変更と見ない）。
+- 最初の当たらなかった行で止める：行を `GraphSavePlan.ArrangeUniqueValues` の順（手放す行が先）に書き、行が無い・Optimistic で版が古い行が最初に出たところで、その 1 行の `OwnWriteMissedException` を投げて後ろの行の代替キーを書かない（`SaveChanges` が書く行かに依らない）。呼び出し側は `SaveChanges` の `DbUpdateConcurrencyException` と同じに扱う（ロールバック → 試行の記録を戻す → 分類）。投げる前に、その行と書いていない後ろの行の代替キーの元の値を今の値にする（分類が走らせる変更検出がキーの変更と見ない）。
   - 理由：代替キーの書き込みは `SaveChanges` のどの文よりも先に走る。当たらなかった行を飛ばして続けると、その行がまだ持つ代替キーを後ろの行が取る書き込みが先に一意制約に断られ、同じ順に書く QuickER 版なら前の行の `SaveConflictException`（NotFound / Modified）を報告する保存が DB の例外になる（docs の EF Core モードの「版が古ければ書かずに SaveConflictException」に反する）。
   - 消えた行を insertWhenUpdateMissing で挿入へ切り替える行が 2 行以上あると、1 回の試行で 1 行ずつ切り替える。やり直しの上限は行ごとに数えるので掛からない（`SaveChanges` も当たらなかった文を 1 つずつ報告する）。
   - 代替キーを持たない表の行は、この書き込みを通らないので、`SaveChanges` の順で報告される。そうした行が前にあって後ろの代替キーの書き込みが断られる形（どの実装先でも断られる順＝code の入れ替えの保存に、他者が消した行がある）は、QuickER 版が前の行の競合を、EF Core 版が代替キーの断りを報告する。docs に受け入れた差として書き、決まった形のケース `alternate-key-gone-part-then-swap`（kit_parts の消えた行）が両方の値を固定する。実装先の一致の乱数の保存はこの形を作らない（作らない形の宣言 `BackendParitySqlServerSaveNotGenerated`）。
@@ -26,7 +26,7 @@
   - 理由：前の試行の `KeepStoredUnboundedBinaries` が Unchanged へ落とした行（リモートの要求の中の、代替キーと除外した列だけを変えた行）を、ほかの行の理由でやり直した次の試行の前にほかの書き手が消すと、状態では「更新でない」と読まれる。insertWhenUpdateMissing でも NotFound で断り、挿入する QuickER 版と割れる。
   - Unchanged から Added へ変えても、INSERT は今の値を書くので、除外した列にも送られた値（空か NULL。空でない値を持つ更新は、QuickER 版もリモートのクライアントも書く前に断る）が入る（QuickER 版の挿入と同じ）。登録も Insert へ変えるので、次の試行は自分で書かず、After のフックは Insert を受け取る。
   - 保存が登録していない行（利用者の `SaveChangesInterceptor` などが文脈へ足した行）が消えていたら、insertWhenUpdateMissing でも挿入せず NotFound で断る（オプションは保存へ渡した行のもので、登録の無い行を黙って挿入しない。設計の理由で、守りは置かない）。
-  - 3 段目の行（2 つめの文脈）も同じ道を通る：2 つの文脈の行は同じ登録の一覧にあり、試行ごとに同じ `SaveContextAsync` が自分で書く処理と `KeepStoredUnboundedBinaries` を呼び、競合の分類もその一覧を受け取る。
+  - 2 つめの文脈の行も同じ道を通る：2 つの文脈の行は同じ登録の一覧にあり、試行ごとに同じ `SaveContextAsync` が自分で書く処理と `KeepStoredUnboundedBinaries` を呼び、競合の分類もその一覧を受け取る。
   - ガード：`BackendParitySqlServerRuntimeTests` の `own-write-alternate-key-and-excluded-blob-gone-between-attempts-graph-save-insert-when-missing`（リモートの EF Core のサーバーで Unchanged の行が当たる）・`own-write-alternate-key-and-version-gone-between-attempts-graph-save-insert-when-missing`（状態が Modified のままの対照）。EF Core のコマンドの割り込みが、2 回目の試行の最初の文の前に親の行を消す。割り込みが 1 回だけ起きて行を 1 つ消したことを、結果を比べる前に確かめる。フックの Before・After の操作と除外した列の値も比べる。
   - 切り替えるのは更新の登録だけで、削除の登録の行が消えていたら insertWhenUpdateMissing でも NotFound で断る。切り替えると、消すつもりの行を入れ直して保存が成功を返す。ガード：`BackendParitySqlServerRuntimeTests` の `own-write-alternate-key-and-version-deleted-gone-between-attempts-graph-save-insert-when-missing`・`own-write-alternate-key-and-excluded-blob-deleted-gone-between-attempts-graph-save-insert-when-missing`。
   - やり直しは必ず終わる：切り替えは登録を更新から挿入へ 1 度だけ変え、挿入の登録は自分で書く行にも切り替えの対象にも戻らないので、回数は更新の行の数で抑えられる（保存先の値を採るやり直しは行ごとの上限 `MaxConcurrencyAttempts` を持つ）。挿入の登録も更新と読む判定や、切り替えで登録を変えない形にすると、代替キーの書き込みが当たらない行で終わらないやり直しになる。
@@ -36,13 +36,13 @@
 - 呼ぶ位置：グラフ保存では Before のフックの後・明示のトランザクションの試行ごとの最初（`KeepStoredUnboundedBinaries` と `AdoptStoredForeignKeysAsync` は変更検出を走らせるので、その前）。`UpdateAsync` では、自分で書く行の表（`WritesOwnColumns` が真＝代替キーを持つ、または `SaveChanges` が書く列を持たない表）のときだけ、実行戦略の中の試行ごとのトランザクション（`UpdateWritingOwnColumnsAsync`）。
 - 同じ保存で消す行がまだ持つ値を代替キーで取る更新は、削除の後に書く（`HeldBackContextAsync`）。
   - SaveChanges の前に書くと、消す前の行とぶつかって一意制約に断られる。1 回の SaveChanges の中では文の間に何も挟めず、一意インデックスの並べ替えはキーの列に効かない。
-  - そのため、3 段目（`GraphSaveOrder.HeldBack` から歩く行）を、接続とトランザクションを共有する 2 つめの文脈（`SetDbConnection`＋試行のトランザクションごとの `UseTransaction`）で追跡し、1 つめの SaveChanges の後に、代替キー → SaveChanges の順で書く。3 段目の新しい子が新しい値を参照しても通る。
+  - そのため、その行（とその下の行）を、接続とトランザクションを共有する 2 つめの文脈（`SetDbConnection`＋試行のトランザクションごとの `UseTransaction`）で追跡し、1 つめの SaveChanges の後に、代替キー → SaveChanges の順で書く。3 段目の新しい子が新しい値を参照しても通る。
   - 2 つめの文脈（`HeldBackContext`）は、破棄の前にトランザクションから外し、自分の接続を戻す（→ 下の「2 つめの文脈の接続の戻し方」）。
     - 作った文脈をコンストラクタが投げたら、破棄して投げ直す（プールへ戻らなくなる）。
-  - 分けるかの判定は `GraphSaveOrder.TakesDeletedValue`（後回しの判定と同じ本体を、モデルの代替キーの列だけに絞る）。代替キーでない一意な値の後回しは分けず、1 回の SaveChanges の中で `HasIndex` が並べる（分けると下の `HasIndex` のガードが効かなくなる）。
+  - 分けるかの判定は `GraphSavePlan.ValuesTakenFromDeletedRows` を、モデルの代替キーの列だけに絞ったもの。代替キーでない一意な値を取る行は分けず、1 回の SaveChanges の中で `HasIndex` が並べる（分けると下の `HasIndex` のガードが効かなくなる）。
   - 両方の文脈のエントリはコミットまで保留のまま（`acceptAllChangesOnSuccess: false`）。そのため、0 行の文の分類とやり直し（`IsRowGoneAsync`）・実行戦略の試行の組み直し・採番値のコミット後の反映は、1 つの文脈のときと同じに効く。競合のロールバックの後は、2 つめの文脈をトランザクションから外してから保存先を読む。
-- 代替キーを `SaveChanges` の前に書くので、保存が挿入する行（新しい行・insertWhenUpdateMissing の挿入）は、後ろに渡した更新する行が手放す代替キーを取れる。自分で書く行は保存の記録の順（`GraphSaveOrder` が手放す行を先に並べた順）に書く。QuickER 版も `GraphSaveOrder` が手放す行を先に書くので同じ保存が通り、決まった形のケース `alternate-key-new-takes-released-taker-first`・`alternate-key-gone-insert-takes-released-taker-first` が基準の値（`ExpectedLines`）で両方を比べる。
-- ほかの行が参照している値は DB が断る（`NO ACTION`。QuickER 版と同じ）。同じ保存で参照する行を別の行へ向け直しても、代替キーの書き込みがその行より先に走るので断られる。QuickER 版はグラフの順に書くので、向け直す行を先に渡せば通る。docs に受け入れた差として書き、決まった形のケース `alternate-key-part-moved-off-released-taker-first`・`alternate-key-part-moved-off-released-releaser-first` が両方の値を固定する（既知の違いの一覧 `Known` の Accepted・H2-D1）。実装先の一致の乱数の保存は、1 段目で code を手放す kit に部品を持たせない。
+- 代替キーを `SaveChanges` の前に書くので、保存が挿入する行（新しい行・insertWhenUpdateMissing の挿入）は、後ろに渡した更新する行が手放す代替キーを取れる。自分で書く行は手放す行を先に書く。QuickER 版も `GraphSavePlan` が手放す行を先に書くので同じ保存が通り、決まった形のケース `alternate-key-new-takes-released-taker-first`・`alternate-key-gone-insert-takes-released-taker-first` が基準の値（`ExpectedLines`）で両方を比べる。
+- ほかの行が参照している値は DB が断る（`NO ACTION`。QuickER 版と同じ）。同じ保存で参照する行を別の行へ向け直しても、代替キーの書き込みがその行より先に走るので断られる。QuickER 版は `GraphSavePlan` が向け直す行を先に並べるので、渡す順に依らず通る。docs に受け入れた差として書き、決まった形のケース `alternate-key-part-moved-off-released-taker-first`・`alternate-key-part-moved-off-released-releaser-first` が両方の値を固定する（既知の違いの一覧 `Known` の Accepted・H2-D1）。実装先の一致の乱数の保存は、1 段目で code を手放す kit に部品を持たせない。
 - 自分の代替キーを参照する行（自己参照の外部キーの保存先の値＝自分の代替キー）は、代替キーを変える UPDATE の中で外部キーも古いキーから外す（`OwnKeyReferences`）。外さないと、その UPDATE の時点で外部キーが無くなった値を指し、1 つの UPDATE で書く QuickER 版が通す保存を DB が断る。
   - 対象は、同じ表の主キーでないキーを参照する 1 列の外部キー（列ペアが 2 組以上の外部キーは生成のモデルに無い）。外部キーの列自身も代替キーなら、同じ UPDATE が保存する値をもう書いているので重ねない（`SaveChanges` はキーを書かないので、間の値を入れるとそれが残り、QuickER 版が一意制約で断る保存が別の値で通る）。
   - UPDATE と `SaveChanges` の間の値（`OwnKeyInterim`）：その列の外部キーが 1 本だけなら自分の新しいキー（NOT NULL でも一意でも通る）。別の外部キーも使う列は、NULL を持てて一意な索引に入っていなければ NULL、どちらかに当たれば保存する値そのもの。保存する値は、続く `SaveChanges` が必ず書く。

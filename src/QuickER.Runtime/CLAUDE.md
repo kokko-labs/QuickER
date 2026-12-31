@@ -101,7 +101,7 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 - **rowversion の有無がそのまま楽観排他のポリシー。`ConcurrencyMode` の未定義値は入口で fail-fast、「行なし」と「版が古い」は実在確認で区別**：未定義値が黙って強制上書きになる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「rowversion による楽観排他」
 
 ### Save フック
-- **Save フックはグラフ保存の 2 形態だけで発火し、操作の一覧と Before は、どの実装先も最初の行を書く前に `GraphSaveOperations.CollectAsync` で済ませる。Before の `Skip` はその 1 件だけを飛ばし、After はコミット前・同一トランザクション。基底の型の登録も全部の表で呼ぶ**：実装先ごとにたどるか、書き込みと交互に呼ぶと、フックが直した値が失われ、答えが実装先で割れる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
+- **Save フックはグラフ保存の 2 形態だけで発火し、操作の一覧と Before は、どの実装先も最初の行を書く前に `GraphSaveOperations.AskAsync` で済ませる。Before の `Skip` はその 1 件だけを飛ばし、After はコミット前・同一トランザクション。基底の型の登録も全部の表で呼ぶ**：実装先ごとにたどるか、書き込みと交互に呼ぶと、フックが直した値が失われ、答えが実装先で割れる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
 - **After が書き終えた行の値を直したら、コミットの前に変わった列だけをもう 1 度書く（フックは呼び直さない・行が無ければ NotFound で全体を失敗させる・版は自分の返した版から進んだときだけ採る）**：書かないと、直した値が Unchanged になって失われる。版をいつも採ると、フックの生 SQL の変更を次の保存が黙って上書きする。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
 - **QuickER 版は、削除する行の有無と版を最初の行を書く前に（Before の後に）読み、自分の削除が動かしたトリガーを競合にしない**：読まないと、正しい保存が他者との競合として断られる。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
 - **Save フックが飛ばした操作は `SaveHookSession.InvokeBeforeAsync` の 1 か所で記録して `SaveResult.Skipped` に返し、全件必須（`SaveOptions.RequireAllOperations`）はそこで `SaveOperationRejectedException` にして断る（リモートは 422）。全件必須の行の無い削除はどの実装先も NotFound の競合**：実装先ごとに記録すると飛ばした操作の報告が割れ、断る所を写すと 1 実装先だけが飛ばしたまま書き続けて全件必須の保存が部分的に残る。→ `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」
@@ -167,7 +167,8 @@ ADO の 2 方言が共有する `EntitySaveMetadata` の規則もここに置く
 ### グラフ保存
 
 #### 書く順
-- **グラフ保存の書く順は `GraphSaveOrder` の 1 つで、フックの順は 4 実装先で同じ・文の順は QuickER 版とインメモリが同じで、EF Core は SaveChanges が決める。新しい行の未設定の外部キーは整合の検査が埋めるキー（親のキーも埋まるなら上の親まで辿る）、手放す行と削除する行の一意な値は保存先の値で読む**：子を別の親へ移して元の親を消す保存や、削除した一意な値の再利用が実装先ごとに割れる。埋める前の値・変えた後の値で読むと、通る保存が断られる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く順」
+- **グラフ保存の書く順は `GraphSavePlan` の 1 つが、Before を全部聞いた後の操作の一覧から 3 つの決まり（値を作る行が先・値を手放す行が先・指されている値を消す行は後）で決め、値は保存先の値で読む。EF Core だけは文の順を SaveChanges が決める**：手元の値で読むか順を写すと、通せる順がある保存を断り、実装先ごとに結果が割れる。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く順」
+- **利用者の変更が黙って失われる保存は、書く前の 3 か所（フックの前・Before を全部聞いた後・保存先の値を読んだ後）だけで断り、断る例外は docs の図の箱と 1 対 1 にする**：通すと、新しい行が連鎖で一緒に消えるか、変更が書かれないまま成功と答える。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「書く前に断る保存」
 
 #### 削除した子の外れ方
 - **グラフ保存が成功したら削除した子は親のコレクションから外れる（`CascadeCollections.RemoveDeletedChildren`）。削除する行の下の新しい行には DELETE を送らない**：外れないと再保存で削除済みの子が残る。新しい行のキーで DELETE を送ると、同じキーの既存の行を消す。→ `src/QuickER.Runtime/CLAUDE.graph-save.md`「削除した子の外れ方」

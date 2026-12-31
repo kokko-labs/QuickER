@@ -542,7 +542,7 @@ public static class BackendParitySqlServerSaveGenerator
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 値を取る kit を、その値をまだ持つ kit より前に渡す順は数えない。書く順（<c>GraphSaveOrder</c>）が持つ kit を先に書くので、
+    /// 値を取る kit を、その値をまだ持つ kit より前に渡す順は数えない。書く順（<c>GraphSavePlan</c>）が持つ kit を先に書くので、
     /// どの実装先でも取りは通り、他者が消した部品の競合だけが残る（決まった形のケース <c>alternate-key-gone-part-then-taker-first</c>）。
     /// 数えると、その形の保存に他者が消した部品を置かなくなる。
     /// </para>

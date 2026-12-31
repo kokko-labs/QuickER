@@ -1,4 +1,6 @@
+using System;
 using System.Threading.Tasks;
+using AwesomeAssertions;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Tests.GeneratedConcurrencyFixture;
 using Xunit;
@@ -27,7 +29,12 @@ public abstract class EditModelSaveRemoteRuntimeTestsBase
     protected abstract void RegisterServerServices(IServiceCollection services);
 
     /// <inheritdoc />
-    protected override bool KnowsWrittenRows => false;
+    protected override void AssertRefusedAfterHooks(Exception? failure) =>
+        failure
+            .Should()
+            .BeOfType<RemoteRepositoryException>()
+            .Which.StatusCode.Should()
+            .Be(500, "断った理由はサーバーに残る");
 
     /// <summary>保存先を空にする（テストごとに空で起動するサーバーなら何もしない）</summary>
     protected abstract Task ClearStoreAsync();

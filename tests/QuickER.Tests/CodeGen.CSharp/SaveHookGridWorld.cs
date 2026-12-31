@@ -2,20 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Data.Common;
 using System.Globalization;
 using System.Linq;
-using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using QuickER.Runtime;
-using QuickER.Runtime.AspNetCore;
 using QuickER.Runtime.InMemory;
 using QuickER.Runtime.Sqlite;
 
@@ -33,6 +27,12 @@ internal enum HookBackend
 
     /// <summary>サーバーがインメモリで保存するリモート</summary>
     RemoteInMemory,
+
+    /// <summary>QuickER 版の SQL Server（実 DB のテストのプロジェクトだけが流す）</summary>
+    AdoSqlServer,
+
+    /// <summary>EF Core 版の SQL Server（実 DB のテストのプロジェクトだけが流す）</summary>
+    EfCoreSqlServer,
 }
 
 /// <summary>親（子の型ごとに 1 つの型になる）</summary>
@@ -67,36 +67,52 @@ internal abstract class HookChild : EntityBaseCore
     public abstract void SetParent(int? value);
 }
 
-/// <summary>NOT NULL の外部キーを持つ子</summary>
-[Table("children")]
-[UniqueConstraint(nameof(Code), Name = "UQ_children_code")]
-internal class RequiredChild : HookChild
+/// <summary>NOT NULL の外部キーを持つ子の列</summary>
+/// <typeparam name="TSelf">派生の型（親は、子の型ごとに 1 つの型になる）</typeparam>
+internal abstract class RequiredChildRow<TSelf> : HookChild
+    where TSelf : HookChild, new()
 {
     [Column("parent_id")]
     public int ParentId { get; set; }
+
+    [NavigationReference("parents", "parent_id", "children", "parent_id", false, false, true)]
+    public HookParent<TSelf>? Parent { get; set; }
 
     public override int? GetParent() => ParentId;
 
     public override void SetParent(int? value) => ParentId = value ?? 0;
 }
 
-/// <summary>NULL を持てる外部キーを持つ子</summary>
-[Table("children")]
-[UniqueConstraint(nameof(Code), Name = "UQ_children_code")]
-internal class OptionalChild : HookChild
+/// <summary>NULL を持てる外部キーを持つ子の列</summary>
+/// <typeparam name="TSelf">派生の型（親は、子の型ごとに 1 つの型になる）</typeparam>
+internal abstract class OptionalChildRow<TSelf> : HookChild
+    where TSelf : HookChild, new()
 {
     [Column("parent_id")]
     public int? ParentId { get; set; }
+
+    [NavigationReference("parents", "parent_id", "children", "parent_id", false, false, true)]
+    public HookParent<TSelf>? Parent { get; set; }
 
     public override int? GetParent() => ParentId;
 
     public override void SetParent(int? value) => ParentId = value;
 }
 
+/// <summary>NOT NULL の外部キーを持つ子</summary>
+[Table("children")]
+[UniqueConstraint(nameof(Code), Name = "UQ_children_code")]
+internal sealed class RequiredChild : RequiredChildRow<RequiredChild>;
+
+/// <summary>NULL を持てる外部キーを持つ子</summary>
+[Table("children")]
+[UniqueConstraint(nameof(Code), Name = "UQ_children_code")]
+internal sealed class OptionalChild : OptionalChildRow<OptionalChild>;
+
 /// <summary>等しさを主キーで決める、NOT NULL の外部キーを持つ子</summary>
 [Table("children")]
 [UniqueConstraint(nameof(Code), Name = "UQ_children_code")]
-internal sealed class RequiredChildByKey : RequiredChild
+internal sealed class RequiredChildByKey : RequiredChildRow<RequiredChildByKey>
 {
     public override bool Equals(object? obj) =>
         obj is RequiredChildByKey other && other.ChildId == ChildId;
@@ -107,7 +123,7 @@ internal sealed class RequiredChildByKey : RequiredChild
 /// <summary>等しさを主キーで決める、NULL を持てる外部キーを持つ子</summary>
 [Table("children")]
 [UniqueConstraint(nameof(Code), Name = "UQ_children_code")]
-internal sealed class OptionalChildByKey : OptionalChild
+internal sealed class OptionalChildByKey : OptionalChildRow<OptionalChildByKey>
 {
     public override bool Equals(object? obj) =>
         obj is OptionalChildByKey other && other.ChildId == ChildId;
@@ -127,13 +143,36 @@ internal sealed record HookSave(string Answer, int Count, string Stored, string 
     public const string ForeignKey = "foreign-key";
     public const string Rejected = "rejected";
 
+    /// <summary>保存が、行を書く前にグラフを断った答え</summary>
+    public const string RefusedGraph = "refused-graph";
+
+    /// <summary>保存済みの行の主キーを変えたことを、行の型と新しいキーで名指しして断った答え</summary>
+    public static string RekeyedAnswer(bool isParent, int key) =>
+        $"refused-rekey {(isParent ? 'p' : 'c')}{key}";
+
     /// <summary>飛ばした操作（呼んだ順）</summary>
     public string Skipped { get; init; } = "";
 
-    /// <summary>保存の前の DB の行（足す行の形を持つ組だけが控える）</summary>
+    /// <summary>保存の前の DB の行</summary>
     public string StoredBefore { get; init; } = "";
 
+    /// <summary>フックの呼ばれた順（<c>b</c> は Before・<c>a</c> は After。後ろは操作と、行の表とキー）</summary>
+    public string Hooks { get; init; } = "";
+
     public bool IsAccepted => Answer == Accepted;
+
+    /// <summary>続けた保存の答えを書き出す行</summary>
+    public static (string Case, string Answer, string Hooks, string Note) LineOf(
+        HookBackend backend,
+        HookCase hookCase,
+        IReadOnlyList<HookSave> saves
+    ) =>
+        (
+            $"{backend}｜{hookCase}",
+            string.Join(" ‖ ", saves),
+            string.Join(" ‖ ", saves.Select(save => save.Hooks)),
+            ""
+        );
 
     public override string ToString() =>
         $"{Answer} {Count} [{Stored}] <{Graph}>{(Skipped.Length == 0 ? "" : $" 飛ばした {Skipped}")}";
@@ -148,16 +187,28 @@ internal abstract class HookWorld : IAsyncDisposable
 
     /// <summary>手が足す子と、手が入れるどの行も持たないキー</summary>
     public const int NewChild = 50;
+
+    /// <summary>後ろの根の下に置く、親と食い違う子のキー（<see cref="HookStray"/>）</summary>
+    protected const int StrayChild = 21;
     protected const int FreeKey = 70;
 
+    /// <summary>主キーを変える手が入れるキー</summary>
+    public static int NewKeyOf(HookMove move, bool isParent) =>
+        move == HookMove.RekeyToFree ? FreeKey
+        : isParent ? OtherParent
+        : OtherChild;
+
+    /// <summary>表を作ってある SQL Server の接続文字列（SQL Server へ流すときだけ入れる）</summary>
+    public string SqlServer { get; init; } = "";
+
     /// <summary>形に合う世界を作る（子の並びの型は組が決めるので、世界は分けない）</summary>
-    public static HookWorld Create(HookShape shape) =>
+    public static HookWorld Create(HookShape shape, string sqlServer = "") =>
         (shape.Optional, shape.KeyEquality) switch
         {
-            (false, false) => new HookWorld<RequiredChild>(shape),
-            (false, true) => new HookWorld<RequiredChildByKey>(shape),
-            (true, false) => new HookWorld<OptionalChild>(shape),
-            (true, true) => new HookWorld<OptionalChildByKey>(shape),
+            (false, false) => new HookWorld<RequiredChild>(shape) { SqlServer = sqlServer },
+            (false, true) => new HookWorld<RequiredChildByKey>(shape) { SqlServer = sqlServer },
+            (true, false) => new HookWorld<OptionalChild>(shape) { SqlServer = sqlServer },
+            (true, true) => new HookWorld<OptionalChildByKey>(shape) { SqlServer = sqlServer },
         };
 
     /// <summary>行を入れ直し、手を時点に入れて <paramref name="saves"/> 回続けて保存する</summary>
@@ -178,7 +229,10 @@ internal abstract class HookWorld : IAsyncDisposable
 }
 
 /// <summary>子の型を決めた世界</summary>
-internal sealed class HookWorld<TChild> : HookWorld
+/// <remarks>
+/// SQLite とインメモリはここが流し、ほかの実装先（リモート・SQL Server）は、テストのプロジェクトごとの部分が流す。
+/// </remarks>
+internal sealed partial class HookWorld<TChild> : HookWorld
     where TChild : HookChild, new()
 {
     private readonly string _connectionString =
@@ -186,8 +240,12 @@ internal sealed class HookWorld<TChild> : HookWorld
 
     private readonly SqliteConnection _kept;
     private readonly HookShape _shape;
-    private readonly HttpClient _client = new();
-    private WebApplication? _server;
+
+    /// <summary>今の組の行を持つ DB</summary>
+    private DbConnection _tables;
+
+    /// <summary>今の保存で呼ばれたフック（サーバーの Repository も書く）</summary>
+    private readonly List<string> _hooked = [];
 
     /// <summary>今の保存の手（サーバーの Repository も読む）</summary>
     private Intervention _intervention = Intervention.None;
@@ -195,14 +253,12 @@ internal sealed class HookWorld<TChild> : HookWorld
     /// <summary>今の組の、足す行の形（無ければ、フックは手を入れる 1 つだけ）</summary>
     private HookAddedRow? _added;
 
-    /// <summary>サーバーがインメモリで保存するときのストア（無ければ SQLite で保存する）</summary>
-    private InMemoryDataStore? _serverStore;
-
     public HookWorld(HookShape shape)
     {
         _shape = shape;
         _kept = new SqliteConnection(_connectionString);
         _kept.Open();
+        _tables = _kept;
         Execute(
             "CREATE TABLE parents (parent_id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE); "
                 + $"CREATE TABLE children (child_id INTEGER PRIMARY KEY, parent_id INTEGER {(shape.Optional ? "" : "NOT NULL")} "
@@ -212,13 +268,7 @@ internal sealed class HookWorld<TChild> : HookWorld
 
     public override async ValueTask DisposeAsync()
     {
-        _client.Dispose();
-
-        if (_server is not null)
-        {
-            await _server.DisposeAsync();
-        }
-
+        await DisposeOthersAsync();
         SqliteConnection.ClearPool(_kept);
         await _kept.DisposeAsync();
     }
@@ -234,12 +284,10 @@ internal sealed class HookWorld<TChild> : HookWorld
         var graph = new Graph(hookCase);
         var store = new InMemoryDataStore();
         var target = backend is HookBackend.InMemory or HookBackend.RemoteInMemory ? store : null;
-        _serverStore = backend == HookBackend.RemoteInMemory ? store : null;
+        _tables = await OpenOtherAsync(backend, store, cancellationToken) ?? _kept;
         _added = hookCase.Added;
         await SeedAsync(graph.Stored, target, cancellationToken);
-        var stored = _added is null
-            ? ""
-            : string.Join(' ', await StoredAsync(target, cancellationToken));
+        var stored = string.Join(' ', await StoredAsync(target, cancellationToken));
         var results = new List<HookSave>();
 
         for (var index = 0; index < saves; index++)
@@ -255,7 +303,8 @@ internal sealed class HookWorld<TChild> : HookWorld
                 index == 0 && handBefore is null && hookCase.Timing != HookTiming.ByHand
                     ? new Intervention(hookCase)
                     : Intervention.None;
-            var repository = await RepositoryAsync(backend, store, cancellationToken);
+            var repository = Repository(backend, store);
+            _hooked.Clear();
             string answer;
             var count = -1;
             var skipped = "";
@@ -299,6 +348,7 @@ internal sealed class HookWorld<TChild> : HookWorld
                 {
                     Skipped = skipped,
                     StoredBefore = stored,
+                    Hooks = string.Join(' ', _hooked),
                 }
             );
             stored = string.Join(' ', rows);
@@ -309,6 +359,22 @@ internal sealed class HookWorld<TChild> : HookWorld
 
     private static string AnswerOf(Exception exception)
     {
+        // 型の名前は「HookParent`1」か子の型
+        if (
+            exception is InvalidOperationException
+            && System.Text.RegularExpressions.Regex.Match(
+                exception.Message,
+                @"^The graph cannot be saved: a save hook changed the primary key of the stored (\S+) from \d+ to (\d+)\."
+            )
+                is { Success: true } rekeyed
+        )
+        {
+            return HookSave.RekeyedAnswer(
+                rekeyed.Groups[1].Value == typeof(HookParent<TChild>).Name,
+                int.Parse(rekeyed.Groups[2].Value, CultureInfo.InvariantCulture)
+            );
+        }
+
         for (var current = exception; current is not null; current = current.InnerException)
         {
             switch (current)
@@ -322,10 +388,15 @@ internal sealed class HookWorld<TChild> : HookWorld
                 case SaveConflictException conflict:
                     return $"conflict-{conflict.Reason}";
                 case InvalidOperationException when Says("circular dependency"):
-                    return GridWorld.Circular;
+                    return "circular";
                 case InvalidOperationException
                     when Says("violates the UNIQUE constraint") || Says("already exists"):
                     return "unique";
+            }
+
+            if (OtherAnswerOf(current) is { } other)
+            {
+                return other;
             }
 
             bool Says(string text) => current.Message.Contains(text, StringComparison.Ordinal);
@@ -337,16 +408,32 @@ internal sealed class HookWorld<TChild> : HookWorld
                 when exception.Message.StartsWith(
                     "The graph cannot be saved",
                     StringComparison.Ordinal
-                ) => "refused-graph",
+                ) => HookSave.RefusedGraph,
             RemoteRepositoryException remote => $"remote-{(int?)remote.StatusCode}",
             _ => $"{exception.GetType().Name}: {exception.Message.Split('\n')[0].Trim()}",
         };
     }
 
-    private async Task<IRemoteRepositoryCore<HookParent<TChild>, int>> RepositoryAsync(
+    /// <summary>ここが流さない実装先を用意する（今の組の行を持つ DB を返す。SQLite かインメモリなら null）</summary>
+    private partial Task<DbConnection?> OpenOtherAsync(
         HookBackend backend,
         InMemoryDataStore store,
         CancellationToken cancellationToken
+    );
+
+    /// <summary>ここが流さない実装先の Repository</summary>
+    private partial IRemoteRepositoryCore<HookParent<TChild>, int> OtherRepository(
+        HookBackend backend
+    );
+
+    private partial ValueTask DisposeOthersAsync();
+
+    /// <summary>ここが知らない DB の例外を、答えの種類へ直す（知らなければ null）</summary>
+    private static partial string? OtherAnswerOf(Exception exception);
+
+    private IRemoteRepositoryCore<HookParent<TChild>, int> Repository(
+        HookBackend backend,
+        InMemoryDataStore store
     )
     {
         switch (backend)
@@ -371,11 +458,8 @@ internal sealed class HookWorld<TChild> : HookWorld
                     ),
                     this
                 );
-            case HookBackend.Remote or HookBackend.RemoteInMemory:
-                await EnsureServerAsync(cancellationToken);
-                return new RemoteRepository(_client);
             default:
-                throw new InvalidOperationException($"知らない実装先 {backend}");
+                return OtherRepository(backend);
         }
     }
 
@@ -390,6 +474,10 @@ internal sealed class HookWorld<TChild> : HookWorld
 
     private Capturing MemoryRepository(InMemoryDataStore store) =>
         new(new HandwrittenRepositories.Memory<HookParent<TChild>>(store, Hooks()), this);
+
+    /// <summary>呼ばれたフックを覚える（行は、手を入れる前の値で書く）</summary>
+    private void NoteHook(char timing, EntityBaseCore row, SaveOperation operation) =>
+        _hooked.Add($"{timing}:{operation}:{Text(row).Split('=')[0]}");
 
     private SaveHookRegistry Hooks()
     {
@@ -406,31 +494,9 @@ internal sealed class HookWorld<TChild> : HookWorld
         );
     }
 
-    private async Task EnsureServerAsync(CancellationToken cancellationToken)
-    {
-        if (_server is not null)
-        {
-            return;
-        }
-
-        var builder = WebApplication.CreateBuilder();
-        builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Services.AddScoped(_ =>
-            _serverStore is { } store ? MemoryRepository(store) : AdoRepository()
-        );
-        _server = builder.Build();
-        RemoteServerEngine.MapCrud<HookParent<TChild>, int, Capturing>(
-            _server.MapGroup(RemotePaths.DefaultPrefix),
-            RemoteRepository.Route
-        );
-        await _server.StartAsync(cancellationToken);
-        _client.BaseAddress = new Uri($"{_server.Urls.First()}{RemotePaths.DefaultPrefix}/");
-    }
-
     private void Execute(string sql)
     {
-        using var command = _kept.CreateCommand();
+        using var command = _tables.CreateCommand();
         command.CommandText = sql;
         command.ExecuteNonQuery();
     }
@@ -503,15 +569,23 @@ internal sealed class HookWorld<TChild> : HookWorld
         }
 
         var rows = new List<string>();
-        using var command = _kept.CreateCommand();
+        using var command = _tables.CreateCommand();
         command.CommandText =
-            "SELECT 'p' || parent_id || '=' || code FROM (SELECT * FROM parents ORDER BY parent_id) UNION ALL "
-            + "SELECT 'c' || child_id || '=' || code || '@' || COALESCE(parent_id, '-') FROM (SELECT * FROM children ORDER BY child_id)";
+            "SELECT 0 AS kind, parent_id AS row_id, code, NULL AS parent_id FROM parents "
+            + "UNION ALL SELECT 1, child_id, code, parent_id FROM children ORDER BY kind, row_id";
         using var reader = command.ExecuteReader();
 
         while (reader.Read())
         {
-            rows.Add(reader.GetString(0));
+            var row = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{reader.GetInt32(1)}={reader.GetString(2)}"
+            );
+            rows.Add(
+                reader.GetInt32(0) == 0 ? $"p{row}"
+                : reader.IsDBNull(3) ? $"c{row}@-"
+                : string.Create(CultureInfo.InvariantCulture, $"c{row}@{reader.GetInt32(3)}")
+            );
         }
 
         return rows;
@@ -622,6 +696,17 @@ internal sealed class HookWorld<TChild> : HookWorld
                     break;
             }
 
+            if (hookCase.LeavesForeignKey)
+            {
+                children[0].SetParent(null);
+            }
+
+            if (hookCase.Stray != HookStray.None)
+            {
+                second.Children = Collection([Child(StrayChild, OtherParent, RowState.Unchanged)]);
+                others.Add(NewRow(StrayChild, OtherParent, StoredCode(StrayChild)));
+            }
+
             first.Children = Collection(children);
             Roots = roots;
             _target = Locate(hookCase, roots, ofTarget: true);
@@ -687,6 +772,10 @@ internal sealed class HookWorld<TChild> : HookWorld
                 HookPlace.EarlierSibling => ChildAt(ofTarget ? child : child + 1),
                 HookPlace.LaterSibling => ChildAt(ofTarget ? child + 1 : child),
                 HookPlace.EarlierRoot => roots[ofTarget ? root : root + 1],
+                HookPlace.LaterRoot when ofTarget && hookCase.Stray == HookStray.IsTarget => roots[
+                    root + 1
+                ]
+                    .Children.Single(),
                 HookPlace.LaterRoot => roots[ofTarget ? root + 1 : root],
                 _ => throw new InvalidOperationException($"知らない場所 {hookCase.Place}"),
             };
@@ -715,11 +804,8 @@ internal sealed class HookWorld<TChild> : HookWorld
                     }
 
                     break;
-                case HookMove.RekeyToFree:
-                    Rekey(FreeKey, FreeKey);
-                    break;
-                case HookMove.RekeyToOther:
-                    Rekey(OtherParent, OtherChild);
+                case HookMove.RekeyToFree or HookMove.RekeyToOther:
+                    Rekey();
                     break;
                 case HookMove.EditMarked:
                     Edit();
@@ -728,19 +814,22 @@ internal sealed class HookWorld<TChild> : HookWorld
                 case HookMove.Edit:
                     Edit();
                     break;
+                case HookMove.Unmark:
+                    row.MarkUnchanged();
+                    break;
                 default:
                     throw new InvalidOperationException($"知らない手 {hookCase.Move}");
             }
 
-            void Rekey(int parentKey, int childKey)
+            void Rekey()
             {
                 if (row is HookParent<TChild> parent)
                 {
-                    parent.ParentId = parentKey;
+                    parent.ParentId = NewKeyOf(hookCase.Move, isParent: true);
                 }
                 else
                 {
-                    ((TChild)row).ChildId = childKey;
+                    ((TChild)row).ChildId = NewKeyOf(hookCase.Move, isParent: false);
                 }
             }
 
@@ -834,7 +923,9 @@ internal sealed class HookWorld<TChild> : HookWorld
             _hooked = hookCase is null ? null : Graph.Locate(hookCase, roots, ofTarget: false);
         }
 
-        public void Run(HookTiming timing, EntityBaseCore row)
+        /// <summary>時点と行が合えば、手を 1 度だけ入れる</summary>
+        /// <returns>当たっている行の操作を飛ばすか</returns>
+        public bool Run(HookTiming timing, EntityBaseCore row)
         {
             if (
                 _done
@@ -843,11 +934,12 @@ internal sealed class HookWorld<TChild> : HookWorld
                 || !ReferenceEquals(row, _hooked)
             )
             {
-                return;
+                return false;
             }
 
             _done = true;
             Graph.Apply(hookCase, _roots);
+            return hookCase.Skips;
         }
     }
 
@@ -859,8 +951,12 @@ internal sealed class HookWorld<TChild> : HookWorld
             CancellationToken cancellationToken = default
         )
         {
-            world._intervention.Run(HookTiming.Before, entity);
-            return Task.FromResult(SaveHookDecision.Proceed);
+            world.NoteHook('b', entity, operation);
+            return Task.FromResult(
+                world._intervention.Run(HookTiming.Before, entity)
+                    ? SaveHookDecision.Skip(HookAddedRow.SkipReason)
+                    : SaveHookDecision.Proceed
+            );
         }
 
         public Task AfterSaveAsync(
@@ -870,6 +966,7 @@ internal sealed class HookWorld<TChild> : HookWorld
             CancellationToken cancellationToken = default
         )
         {
+            world.NoteHook('a', entity, operation);
             world._intervention.Run(HookTiming.After, entity);
             return Task.CompletedTask;
         }
@@ -960,12 +1057,6 @@ internal sealed class HookWorld<TChild> : HookWorld
         ) => inner.CheckReferencesAsync(entity, cancellationToken);
     }
 
-    private sealed class RemoteRepository(HttpClient client)
-        : HttpRemoteRepositoryCore<HookParent<TChild>, int>(client, Route)
-    {
-        public const string Route = "Parent";
-    }
-
     /// <summary>文脈（モデルは文脈の型ごとに控えられるので、設定ごとに型を分ける）</summary>
     private sealed class Context<TRule>(DbContextOptions<Context<TRule>> options)
         : DbContext(options)
@@ -977,7 +1068,7 @@ internal sealed class HookWorld<TChild> : HookWorld
             parent.Property(row => row.ParentId).ValueGeneratedNever();
             parent
                 .HasMany(row => row.Children)
-                .WithOne()
+                .WithOne("Parent")
                 .HasForeignKey("ParentId")
                 .OnDelete(TRule.Behavior);
             HandwrittenRepositories

@@ -85,15 +85,17 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
     /// </remarks>
     private static readonly IReadOnlyList<KnownEntry> Known =
     [
-        .. new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
-            "H2-D1",
-            KnownKind.Accepted,
-            null,
-            "code を手放す行を参照する行を同じ保存で別の行へ付け替える保存は、QuickER 版が付け替え先を先に渡されると付け替えを先に書いて通り、EF Core 版が代替キーを保存のほかの文より先に書いて外部キーに断られる（docs のグラフ保存の書く順と EF Core の代替キーの節。値は ExpectedLines と ExpectedEfCoreLines が固定する）",
-            "alternate-key-part-moved-off-released-taker-first",
-            KnownMatch.ExactSignature,
-            signature
-        )),
+        .. new[] { "taker-first", "releaser-first" }.SelectMany(order =>
+            new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
+                "H2-D1",
+                KnownKind.Accepted,
+                null,
+                "code を手放す行を参照する行を同じ保存で別の行へ付け替える保存は、QuickER 版が渡す順に依らず付け替えを先に書いて通り、EF Core 版が代替キーを保存のほかの文より先に書いて外部キーに断られる（docs のグラフ保存の書く順と EF Core の代替キーの節。値は ExpectedLines と ExpectedEfCoreLines が固定する）",
+                $"alternate-key-part-moved-off-released-{order}",
+                KnownMatch.ExactSignature,
+                signature
+            ))
+        ),
         .. new[] { "differs", "remote-efcore-differs" }.Select(signature => new KnownEntry(
             "H2-D2",
             KnownKind.Accepted,
@@ -210,6 +212,13 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
         {
             // 部品の付け替えより先に K1 を手放す代替キーを書くので、まだ K1 を参照する部品の外部キーに断られる
             ["alternate-key-part-moved-off-released-taker-first"] =
+            [
+                "throws store-rejected",
+                "kits/1 code=K1 name=k1",
+                "kits/2 code=K2 name=k2",
+                "kit_parts/10 kit_code=K1",
+            ],
+            ["alternate-key-part-moved-off-released-releaser-first"] =
             [
                 "throws store-rejected",
                 "kits/1 code=K1 name=k1",
@@ -514,16 +523,16 @@ public sealed partial class BackendParitySqlServerRuntimeTests(SqlServerContaine
             "kits/1 code=K9 name=k1",
             "kits/2 code=K1 name=k2",
         ],
-        // K1 を手放す kit 1 を先に渡すと、まだ K1 を参照する部品 10 の外部キーにどの実装先でも断られる
+        // K1 を手放す kit 1 を先に渡しても、QuickER 版は K1 を参照する部品 10 の付け替えを先に書いて通る（EF Core の値は
+        // ExpectedEfCoreLines。受け入れた差）
         ["alternate-key-part-moved-off-released-releaser-first"] =
         [
-            "throws store-rejected",
-            "kits/1 code=K1 name=k1",
+            "rows=3",
+            "kits/1 code=K9 name=k1",
             "kits/2 code=K2 name=k2",
-            "kit_parts/10 kit_code=K1",
+            "kit_parts/10 kit_code=K2",
         ],
-        // 部品 10 を持たせる kit 2 を先に渡すと、QuickER 版はグラフの順に付け替えを先に書いて通る（EF Core の値は
-        // ExpectedEfCoreLines。受け入れた差）
+        // 部品 10 を持たせる kit 2 を先に渡しても同じ
         ["alternate-key-part-moved-off-released-taker-first"] =
         [
             "rows=3",

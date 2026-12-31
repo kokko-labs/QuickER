@@ -83,6 +83,7 @@ internal static class EngineRegistry
         CodeGen.CSharp.GraphSaveOrderGridDimensions.Descriptor,
         CodeGen.CSharp.SaveHookGridDimensions.Descriptor,
         CodeGen.CSharp.SaveHookAddedRows.Descriptor,
+        CodeGen.CSharp.SaveHookUnmarks.Descriptor,
         CodeGen.CSharp.EditModelRowIdentityTests.Descriptor,
         CodeGen.CSharp.ForeignKeyFillTests.Descriptor,
         .. GeneratedFixture.EditModelPlaceDescriptors.All,

@@ -4043,13 +4043,6 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entity);
         options ??= SaveOptions.Default;
         ConcurrencyModes.Validated(options.Mode);
-
-        // If the entire graph has no changes, return without even opening a connection
-        if (!EntityGraphSaver.HasChanges(entity, options.CascadeSave))
-        {
-            return SaveResult.Empty;
-        }
-
         return await SaveRootsAsync("Save", [entity], options, cancellationToken).ConfigureAwait(false);
     }
 
@@ -4070,53 +4063,34 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entities);
         options ??= SaveOptions.Default;
         ConcurrencyModes.Validated(options.Mode);
-
-        // Target only graphs with changes (filter before opening the connection and transaction)
-        var targets = entities
-            .Where(entity => entity is not null && EntityGraphSaver.HasChanges(entity, options.CascadeSave))
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            return SaveResult.Empty;
-        }
-
-        return await SaveRootsAsync("SaveMany", targets, options, cancellationToken).ConfigureAwait(false);
+        return await SaveRootsAsync("SaveMany", entities, options, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Saves the graphs both <c>SaveAsync</c> overloads hand over, already known to have changes, in one transaction over one connection.</summary>
+    /// <summary>Saves the graphs both <c>SaveAsync</c> overloads hand over: settles the operations, asking the Before hooks, and then writes them.</summary>
     /// <param name="operation">The name the operation has in a message about an unknown outcome.</param>
-    /// <param name="roots">The roots. All of them go through one call, so a new root can take a unique value a deleted root held.</param>
+    /// <param name="entities">The roots. All of them go through one call, so a new root can take a unique value a deleted root held.</param>
     /// <param name="options">The save options.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     private async Task<SaveResult> SaveRootsAsync(
         string operation,
-        IReadOnlyList<TEntity> roots,
+        IEnumerable<TEntity> entities,
         SaveOptions options,
         CancellationToken cancellationToken
     )
     {
+        var roots = EntityGraphSaver.RootsToSave(entities, options.CascadeSave, _saveHooks is not null);
+
+        // If no graph has changes, return without even opening a connection
+        if (roots.Count == 0)
+        {
+            return SaveResult.Empty;
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
         var consistency = GraphConsistency.Check(roots, options.CascadeSave, options.CascadeDelete);
-
-        await using var connection = _connectionFactory.CreateConnection();
-        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
-
-        // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
-        var transaction = ({{ sql_transaction_type }})
-            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
-        var hooks =
-            _saveHooks is null
-                ? null
-                : new SaveHookSession(
-                    _saveHooks,
-                    e => new SqlSaveHookContext(connection, transaction, e.GetType()),
-                    options.RequireAllOperations
-                );
+        var hooks = _saveHooks is null ? null : new SaveHookSession(_saveHooks, options.RequireAllOperations);
 
 {{~ if repository_dialect == "sqlserver" ~}}
         // Row versions the database assigns are collected during the transaction and applied only after it commits
@@ -4128,40 +4102,33 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
 
         try
         {
-            (rows, operations) = await EntityGraphSaver.SaveGraphsAsync(
+            // Every Before hook is asked before the connection is opened: no transaction, and no lock, is held while they run
+            operations = await GraphSaveOperations.AskAsync(
                 roots,
-                consistency,
-                connection,
-                transaction,
                 options.CascadeSave,
                 options.CascadeDelete,
-                options.InsertWhenUpdateMissing,
-                hooks,{{ if repository_dialect == "sqlserver" }}
-                options.Mode,
-                versions,{{ end }}
-                options.RequireAllOperations,
+                consistency,
+                hooks,
                 cancellationToken
             ).ConfigureAwait(false);
-
-            await DirectWriteOutcome.RunAsync(operation, ownsOutcome, () => transaction.CommitAsync(cancellationToken))
-                .ConfigureAwait(false);
+            rows = await WriteAsync(
+                operation,
+                operations,
+                options,
+                hooks,{{ if repository_dialect == "sqlserver" }}
+                versions,{{ end }}
+                cancellationToken
+            ).ConfigureAwait(false);
         }
         catch
         {
-            await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
-
-            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset
-            consistency.RestoreFilled();
+            // The rows of a failed save are saved again: they go back to the keys they came with
+            consistency.RestoreKeys();
             throw;
-        }
-        finally
-        {
-            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
 
         // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
-        // has already committed, so there is nothing left to roll back, and routing a failure here through the catch
-        // would trade the real exception for a rollback error.
+        // has already committed, so the foreign keys of the saved rows stay, and a failure here is reported as it is.
 {{~ if repository_dialect == "sqlserver" ~}}
 
         // The commit made the new row versions visible, so settle them on the entities
@@ -4171,6 +4138,55 @@ public abstract class {{ repository_base_class }}Core<TEntity, TKey>(
         // Settle the state of the rows written (Added/Updated → Unchanged) so that saving the graph again does not write them again
         operations.Settle();
         return SaveHookSession.ResultOf(hooks, rows, operations);
+    }
+
+    /// <summary>Writes the operations of a save in one transaction over one connection and returns the number of records saved.</summary>
+    private async Task<int> WriteAsync(
+        string operation,
+        GraphSaveOperations operations,
+        SaveOptions options,
+        SaveHookSession? hooks,{{ if repository_dialect == "sqlserver" }}
+        RowVersionCollector versions,{{ end }}
+        CancellationToken cancellationToken
+    )
+    {
+        await using var connection = _connectionFactory.CreateConnection();
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
+
+        // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
+        var transaction = ({{ sql_transaction_type }})
+            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // The After hooks get a context participating in the in-progress (connection, transaction)
+        var afterHooks = hooks?.ForWriting(e => new SqlSaveHookContext(connection, transaction, e.GetType()));
+
+        try
+        {
+            var rows = await EntityGraphSaver.SaveGraphsAsync(
+                operations,
+                connection,
+                transaction,
+                options.InsertWhenUpdateMissing,
+                afterHooks,{{ if repository_dialect == "sqlserver" }}
+                options.Mode,
+                versions,{{ end }}
+                options.RequireAllOperations,
+                cancellationToken
+            ).ConfigureAwait(false);
+
+            await DirectWriteOutcome.RunAsync(operation, ownsOutcome, () => transaction.CommitAsync(cancellationToken))
+                .ConfigureAwait(false);
+            return rows;
+        }
+        catch
+        {
+            await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
+            throw;
+        }
+        finally
+        {
+            await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Executes a raw SQL SELECT and maps the result rows to {TEntity}.</summary>

@@ -89,6 +89,7 @@ internal static class GuardTextDimensions
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.CodeGen.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.DocLinks.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Docs.cs",
+                "tests/QuickER.Tests/TestSupport/Guards/ParityRows.FlowDiagrams.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Provider.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.RefusedNames.cs",
                 "tests/QuickER.Tests/TestSupport/Guards/ParityRows.Resources.cs",

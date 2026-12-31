@@ -40,7 +40,7 @@ internal static class BackendParitySqlServerSaveNotGenerated
                     .Accepted(
                         "first-stage-releaser-parts",
                         "1 段目で code を手放す kit（code を変える・手放す code を取る・入れ替える kit）の部品の付け替え・単独の削除・残す形",
-                        "付け替えると、EF Core 版は代替キーを先に書いて外部キーに断られ、QuickER 版は付け替え先を先に渡せば通る（docs のグラフ保存の書く順と EF Core モードの代替キーの段落に書いた受け入れた差・H2-D1）。単独で消すか残すと、どの実装先でも参照された code の変更として断られる。次元表の網羅しない組（H2-D1）にも単独の削除が受け入れとして載る",
+                        "付け替えると、EF Core 版は代替キーを先に書いて外部キーに断られ、QuickER 版は付け替えを先に書いて通る（docs のグラフ保存の書く順と EF Core モードの代替キーの段落に書いた受け入れた差・H2-D1）。単独で消すか残すと、どの実装先でも参照された code の変更として断られる。次元表の網羅しない組（H2-D1）にも単独の削除が受け入れとして載る",
                         Cases
                             + " の行 `alternate-key-part-moved-off-released-taker-first` / `alternate-key-part-moved-off-released-releaser-first`"
                     )

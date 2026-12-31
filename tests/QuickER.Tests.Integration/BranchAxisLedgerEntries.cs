@@ -8497,7 +8497,7 @@ internal static class BranchAxisLedgerEntries
             ),
             EditModelAnswerOnly(
                 "editmodel-accept-changed-after-save",
-                "7 回目の効果測定の 7SV7・7RM3 の受け入れで見つけた形：EditModel の受け入れは、保存が何をしたかを Entity の状態だけで決め、保存が書いた行に After フックか応答を待つ間のコードが印を付け直すと、飛ばした行か消した行として受け入れた。次の保存は行を挿入し直すか、古い版で偽の競合になった。反対に、保存が消した行の Entity の印を外すと、残った行として受け入れ、画面へ戻した行が知らせなしに失われた。保存が残したか消したかの印（EntityBaseCore.IsKeptBySave）を確定の 1 か所で付け、残したか・消したか・飛ばした削除かの 3 つの判定が読む（腕：Entity の状態 4 つ × 画面の編集・削除の印・外して戻す、消した行・飛ばした行・歩かない行・変更の無い根、2 回の保存、消した行の印を外す・もう 1 度保存する、組み立て直し。EditModelSaveRuntimeTestsBase の表 TouchedAfterSave・SavedTwice・HookMarks・MarkedAgain・KeptShapes・UndoneDeletions・SavesAfterDeletion・SkippedDeletions・TakenOffRows・WaysToSendDeletedRowAgain・RowsSavedAlone が流す。判定を 1 か所に寄せるために残し、今の道では答えを変えない腕が 4 つある：残したかの判定が変更の無い行の「消した」の印を除く腕（受け入れは消したかの判定を先に見て抜ける。先に見ない単一の子の捨てた新しい行でも、どちらに読んでも削除の印のまま残り、次の保存は書かない）、画面の行の飛ばした削除・追跡中の行の受け入れ・追跡中の飛ばした削除が、消したかを印でなく Entity の状態で決める腕（飛ばしたかの判定が消した行を先に除き、受け入れから漏れた追跡中の行は最後の SettleMovedRows が同じ形に決着させ、同じ行の 2 度目の受け入れは記録が無いので何もしない）。リモートの応答はどの行を書いたかを運ばないので、消した行を送り直してサーバーの Before が印を外した形だけは、直結と答えが違う）",
+                "7 回目の効果測定の 7SV7・7RM3 の受け入れで見つけた形：EditModel の受け入れは、保存が何をしたかを Entity の状態だけで決め、保存が書いた行に After フックか応答を待つ間のコードが印を付け直すと、飛ばした行か消した行として受け入れた。次の保存は行を挿入し直すか、古い版で偽の競合になった。反対に、保存が消した行の Entity の印を外すと、残った行として受け入れ、画面へ戻した行が知らせなしに失われた。保存が残したか消したかの印（EntityBaseCore.IsKeptBySave）を確定の 1 か所で付け、残したか・消したか・飛ばした削除かの 3 つの判定が読む（腕：Entity の状態 4 つ × 画面の編集・削除の印・外して戻す、消した行・飛ばした行・歩かない行・変更の無い根、2 回の保存、消した行の印を外す・もう 1 度保存する、組み立て直し。EditModelSaveRuntimeTestsBase の表 TouchedAfterSave・SavedTwice・HookMarks・MarkedAgain・KeptShapes・UndoneDeletions・SavesAfterDeletion・SkippedDeletions・UnmarkedNotes・RowsSavedAlone が流す。判定を 1 か所に寄せるために残し、今の道では答えを変えない腕が 4 つある：残したかの判定が変更の無い行の「消した」の印を除く腕（受け入れは消したかの判定を先に見て抜ける。先に見ない単一の子の捨てた新しい行でも、どちらに読んでも削除の印のまま残り、次の保存は書かない）、画面の行の飛ばした削除・追跡中の行の受け入れ・追跡中の飛ばした削除が、消したかを印でなく Entity の状態で決める腕（飛ばしたかの判定が消した行を先に除き、受け入れから漏れた追跡中の行は最後の SettleMovedRows が同じ形に決着させ、同じ行の 2 度目の受け入れは記録が無いので何もしない）。書く行の印を Before が外した保存は、書く前に断る）",
                 AxisAnswer.Cross(
                     "operation-sequence",
                     In("edit", "accept-saved", "remove", "rebuild"),
@@ -8717,7 +8717,7 @@ internal static class BranchAxisLedgerEntries
             ["m6api-a1-hold-back-unfilled-fk"] = (
                 Runs("一意な値を手放す行と取る行の状態の組は、書く順の総当たりが流す"),
                 Runs(
-                    "親のキーを Before が決める形は計画の時点で分からない。キーを変える手は SaveHookGridTests が流す"
+                    "書く順は Before を全部聞いた後のキーで決める。Before がキーを変える手は SaveHookGridTests が流す"
                 ),
                 NoTriggerBeforeFirstWrite
             ),
@@ -9638,7 +9638,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m6api-a1-hold-back-unfilled-fk",
-                "6 回目の効果測定の API の指摘 D2：グラフ保存の書く順（GraphSaveOrder.For）は、新しい行を削除の後へ回すかを一意な値で判定するとき、新しい行の未設定の外部キーをそのままの値（既定値）で読み、保存が親の値で埋めた後に削除する行の一意な値と重なる形を見落として、一意制約に断られた。書く順の判定は整合の検査（GraphConsistency.Check）の埋めの一覧を受け取り、未設定の外部キーを親のキーで読む。親のキーを親の Before フックが決める形は計画の時点で分からず、未設定のまま数える（src/QuickER.Runtime/CLAUDE.md「書く順」・docs の制限。腕：埋めの一覧にある外部キー・無い外部キー・設定済みの外部キー）",
+                "6 回目の効果測定の API の指摘 D2：グラフ保存の書く順（GraphSavePlan）は、新しい行を削除の後へ回すかを一意な値で判定するとき、新しい行の未設定の外部キーをそのままの値（既定値）で読み、保存が親の値で埋めた後に削除する行の一意な値と重なる形を見落として、一意制約に断られた。書く順の判定は整合の検査（GraphConsistency.Check）の埋めの一覧を受け取り、未設定の外部キーを親のキーで読む。親のキーを親の Before フックが決める形は計画の時点で分からず、未設定のまま数える（src/QuickER.Runtime/CLAUDE.md「書く順」・docs の制限。腕：埋めの一覧にある外部キー・無い外部キー・設定済みの外部キー）",
                 Navigation,
                 RuntimeTargets,
                 [],
@@ -9727,7 +9727,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m6api-a1-composite-key-shape",
-                "6 回目の効果測定の API の指摘 D20：書く順と整合の検査（GraphSaveOrder の ResolveUniqueGroups・GraphConsistency の Shape）は行のキーを最初の [Key] の列だけで数え、主キーが複数列の子の表で最初の列だけ同じ 2 行を同じ行とみなして断るか、書く順を誤った。行のキーを全 [Key] の組（CompositeKey）にする（腕：Shape のキー・ResolveUniqueGroups のキー）",
+                "6 回目の効果測定の API の指摘 D20：書く順と整合の検査（GraphSavePlan・GraphConsistency の Shape）は行のキーを最初の [Key] の列だけで数え、主キーが複数列の子の表で最初の列だけ同じ 2 行を同じ行とみなして断るか、書く順を誤った。行のキーを全 [Key] の組（CompositeKey）にする（腕：Shape のキー・書く順のキー）",
                 Navigation,
                 [.. EfCoreTargets],
                 [
@@ -9898,7 +9898,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-deleted-row-stored-value",
-                "7 回目の効果測定の 7EN3：書く順（GraphSaveOrder）は、削除する行が手放す一意な値を行の今の値で読み、値を変えてから削除の印を付けた行の元の値を取る行を後回しにせず、一意制約に断られた。同じ型の新しい行か更新する行がある保存では、削除する行の保存先の値も読む（腕：根の削除・カスケードの下の削除・新しい行と更新する行が取る・保存先に行が無い・主キーは行の値のまま）",
+                "7 回目の効果測定の 7EN3：書く順（GraphSavePlan）は、削除する行が手放す一意な値を行の今の値で読み、値を変えてから削除の印を付けた行の元の値を取る行を後回しにせず、一意制約に断られた。同じ型の新しい行か更新する行がある保存では、削除する行の保存先の値も読む（腕：根の削除・カスケードの下の削除・新しい行と更新する行が取る・保存先に行が無い・主キーは行の値のまま）",
                 Navigation,
                 RuntimeTargets,
                 [],
@@ -9927,7 +9927,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "m7-release-order-over-tree",
-                "7 回目の効果測定の 7EN2（7EN5 の計算量も）：更新する行どうしの一意な値の受け渡しの順（GraphSaveOrder.OrderByReleases）は、組ごとに木の部分を動かし、連鎖が取る行の下にある形と、2 本の木に交差する形で、正しい順があるのに見つけられず DB に断られ、行の数の 3 乗の時間がかかった。手放す行 → 取る行と、新しい行 → その下の行・参照する行を辺にして、元の並びにいちばん近い順を行ごとに決め、輪に入る辺だけを捨てる（腕：連鎖・交差・取る行が祖先・新しい行の下・参照する新しい行・輪・計算量）",
+                "7 回目の効果測定の 7EN2（7EN5 の計算量も）：更新する行どうしの一意な値の受け渡しの順（GraphSavePlan）は、組ごとに木の部分を動かし、連鎖が取る行の下にある形と、2 本の木に交差する形で、正しい順があるのに見つけられず DB に断られ、行の数の 3 乗の時間がかかった。手放す行 → 取る行と、新しい行 → その下の行・参照する行を辺にして、元の並びにいちばん近い順を行ごとに決め、輪に入る辺だけを捨てる（腕：連鎖・交差・取る行が祖先・新しい行の下・参照する新しい行・輪・計算量）",
                 Navigation,
                 RuntimeTargets,
                 [],

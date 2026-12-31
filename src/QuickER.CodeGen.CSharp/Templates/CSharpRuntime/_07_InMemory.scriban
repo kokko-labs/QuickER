@@ -3010,12 +3010,6 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         var cascadeDelete = options.CascadeDelete;
         var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
-        // Do nothing if the whole graph has no changes (the change check happens exactly once here and is passed to later phases as already verified).
-        if (!EntityGraphSaver.HasChanges(entity, cascadeSave))
-        {
-            return SaveResult.Empty;
-        }
-
         return await SaveRootsAsync(
             [entity],
             cascadeSave,
@@ -3046,18 +3040,9 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         var cascadeSave = options.CascadeSave;
         var cascadeDelete = options.CascadeDelete;
         var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
-        // Target only graphs with changes (the change check happens exactly once here and is passed to later phases as already verified).
-        var roots = entities
-            .Where(entity => entity is not null && EntityGraphSaver.HasChanges(entity, cascadeSave))
-            .ToList();
-
-        if (roots.Count == 0)
-        {
-            return SaveResult.Empty;
-        }
 
         return await SaveRootsAsync(
-            roots,
+            entities,
             cascadeSave,
             cascadeDelete,
             insertWhenUpdateMissing,
@@ -3067,9 +3052,9 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         ).ConfigureAwait(false);
     }
 
-    /// <summary>The 3 phases both <c>SaveAsync</c> overloads share, over roots already known to have changes (see the single-root overload).</summary>
+    /// <summary>The 3 phases both <c>SaveAsync</c> overloads share (see the single-root overload).</summary>
     private async Task<SaveResult> SaveRootsAsync(
-        IReadOnlyList<TEntity> roots,
+        IEnumerable<TEntity> entities,
         bool cascadeSave,
         bool cascadeDelete,
         bool insertWhenUpdateMissing,
@@ -3078,6 +3063,14 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         CancellationToken cancellationToken
     )
     {
+        var roots = EntityGraphSaver.RootsToSave(entities, cascadeSave, _saveHooks is not null);
+
+        // Do nothing if no graph has changes
+        if (roots.Count == 0)
+        {
+            return SaveResult.Empty;
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
@@ -3098,8 +3091,8 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         }
         catch
         {
-            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset
-            consistency.RestoreFilled();
+            // The rows of a failed save are saved again: they go back to the keys they came with
+            consistency.RestoreKeys();
             throw;
         }
     }
@@ -3116,25 +3109,25 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         CancellationToken cancellationToken
     )
     {
+        var hooks = _saveHooks is null ? null : new SaveHookSession(_saveHooks, requireAllOperations);
+
+        // Phase 1 (outside the lock): settle the operations, filling the unset foreign keys and calling every Before hook.
+        var operations = await GraphSaveOperations.AskAsync(
+            roots,
+            cascadeSave,
+            cascadeDelete,
+            consistency,
+            hooks,
+            cancellationToken
+        ).ConfigureAwait(false);
+
         // Copy-on-write staging shared by every root, so the whole call is one all-or-nothing unit: every write goes here and
         // reaches the store only once the last phase has succeeded.
         var staging = new InMemorySaveStaging();
 
-        // If hooks are registered, build a session that supplies a context participating in the in-progress store write.
-        var hooks =
-            _saveHooks is null
-                ? null
-                : new SaveHookSession(
-                    _saveHooks,
-                    e => new InMemorySaveHookContext(Store, e.GetType(){{ if exclude_unbounded_binary || runtime_package_export }}, staging{{ end }}),
-                    requireAllOperations
-                );
-
-        // The order every backend shares (GraphSaveOrder): when the save deletes rows, the new and updated rows come first,
-        // then the deletions, then the rows held back because they take a value a deleted row holds.
-        // The unique values the updated rows give up and the deleted rows hold are read from the store (as the QuickER
-        // repositories read the database)
-        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave, cascadeDelete);
+        // The order every backend shares (GraphSavePlan).
+        // The stored values it needs are read from the store (as the QuickER repositories read them from the database)
+        var stored = operations.StoredRowsToRead();
 
         if (stored.Count > 0)
         {
@@ -3152,18 +3145,7 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
             });
         }
 
-        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
-
-        // Phase 1 (outside the lock): list the operations, filling the unset foreign keys and calling every Before hook.
-        var operations = await GraphSaveOperations.CollectAsync(
-            roots,
-            cascadeSave,
-            cascadeDelete,
-            order,
-            consistency,
-            hooks,
-            cancellationToken
-        ).ConfigureAwait(false);
+        operations.Arrange(stored);
 
         // Phase 2 (inside the lock): stage the operations.
         var rows = Store.Write(
@@ -3182,7 +3164,11 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
         // "row written but the hook's follow-up failed" half state cannot survive.
         if (hooks is not null)
         {
-            var written = hooks.HasHooksFor(operations) ? new WrittenRowValues() : null;
+            // The context participates in the in-progress store write.
+            var afterHooks = hooks.ForWriting(e =>
+                new InMemorySaveHookContext(Store, e.GetType(){{ if exclude_unbounded_binary || runtime_package_export }}, staging{{ end }})
+            );
+            var written = afterHooks.HasHooksFor(operations) ? new WrittenRowValues() : null;
 
             if (written is not null)
             {
@@ -3198,7 +3184,7 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
 
             foreach (var operation in operations.Operations)
             {
-                await hooks.InvokeAfterAsync(operation.Entity, operation.Operation, cancellationToken).ConfigureAwait(false);
+                await afterHooks.InvokeAfterAsync(operation.Entity, operation.Operation, cancellationToken).ConfigureAwait(false);
             }
 
             // What the After hooks changed in the rows written goes into their staged rows, before anything is published

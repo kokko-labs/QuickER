@@ -1790,8 +1790,14 @@ public static partial class BackendParityScenarios
                 new SaveManyCustomersOp(roots),
                 ParityExpect.Succeeds("J3-succeeds"),
                 ParityExpect.Hooks(
-                    "J3-delete-before-update",
+                    "J3-asks-update-before-delete",
                     "Before",
+                    "Update:customers/5",
+                    "Delete:customers/4"
+                ),
+                ParityExpect.Hooks(
+                    "J3-writes-delete-before-update",
+                    "After",
                     "Delete:customers/4",
                     "Update:customers/5"
                 ),

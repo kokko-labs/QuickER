@@ -279,24 +279,38 @@ public static class QuickER.Runtime.GeneratedDisplayNames
     public static System.Func<string, string, string> Resolve { get; set; }
 
 public sealed class QuickER.Runtime.GraphConsistency
+    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> InstancesOf(QuickER.Runtime.EntityBaseCore entity)
     public System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Reflection.PropertyInfo, QuickER.Runtime.EntityBaseCore>> SpelledApart { get; }
+    public bool IsChangedRoot(QuickER.Runtime.EntityBaseCore root)
+    public bool IsChecked(QuickER.Runtime.EntityBaseCore entity)
     public bool IsUntracked(QuickER.Runtime.EntityBaseCore entity)
     public static QuickER.Runtime.GraphConsistency Check(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete)
     public static object KeyValueOf(QuickER.Runtime.EntityBaseCore entity)
     public static void SettleRow(QuickER.Runtime.EntityBaseCore row, bool isKept, bool isWritten)
+    public void AddRows(QuickER.Runtime.EntityBaseCore parent, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> children)
+    public void CheckAfterHooks(System.Func<QuickER.Runtime.EntityBaseCore, QuickER.Runtime.SaveOperation?> operationOf, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> keptRows, System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> markedInstances)
     public void Fill(QuickER.Runtime.EntityBaseCore entity)
-    public void RestoreFilled()
+    public void KeepBeginnings()
+    public void RestoreBeginnings()
+    public void RestoreKeys()
 
-public sealed class QuickER.Runtime.GraphSaveOrder
-    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> Deletions { get; }
-    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> HeldBack { get; }
-    public System.Collections.Generic.IReadOnlyList<QuickER.Runtime.EntityBaseCore> StartingPoints { get; }
-    public bool Defers(QuickER.Runtime.EntityBaseCore entity)
-    public bool TakesDeletedValue(QuickER.Runtime.EntityBaseCore entity, System.Collections.Generic.IReadOnlyCollection<string> propertyNames)
-    public static QuickER.Runtime.GraphSaveOrder For(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSaveOrder.StoredRow> storedRows)
-    public static System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSaveOrder.StoredRow> StoredRowsToRead(System.Collections.Generic.IEnumerable<QuickER.Runtime.EntityBaseCore> roots, bool cascadeSave, bool cascadeDelete)
+public static class QuickER.Runtime.GraphSaveDeletedReferences
+    public static System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> UnreadForeignKeys(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.Row> rows, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> stored)
+    public static void Check(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.Row> rows, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> stored)
 
-public sealed class QuickER.Runtime.GraphSaveOrder.StoredRow
+public static class QuickER.Runtime.GraphSavePlan
+    public static System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> StoredRowsToRead(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.Row> rows)
+    public static System.Collections.Generic.IReadOnlyList<System.ValueTuple<QuickER.Runtime.EntityBaseCore, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo>>> ValuesTakenFromDeletedRows(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.Row> rows, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> stored, QuickER.Runtime.GraphConsistency consistency)
+    public static System.Collections.Generic.IReadOnlyList<int> Arrange(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.Row> rows, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> stored, QuickER.Runtime.GraphConsistency consistency = null)
+    public static System.Collections.Generic.IReadOnlyList<int> ArrangeDeletions(System.Collections.Generic.IReadOnlyList<System.ValueTuple<System.Type, int>> statements)
+    public static System.Collections.Generic.IReadOnlyList<int> ArrangeUniqueValues(System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.Row> rows, System.Collections.Generic.IReadOnlyList<QuickER.Runtime.GraphSavePlan.StoredRow> stored)
+
+public struct QuickER.Runtime.GraphSavePlan.Row : System.IEquatable<QuickER.Runtime.GraphSavePlan.Row>
+    public .ctor(QuickER.Runtime.EntityBaseCore Entity, QuickER.Runtime.RowState Operation)
+    public QuickER.Runtime.EntityBaseCore Entity { get; init; }
+    public QuickER.Runtime.RowState Operation { get; init; }
+
+public sealed class QuickER.Runtime.GraphSavePlan.StoredRow
     public QuickER.Runtime.EntityBaseCore Row { get; }
     public System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> Properties { get; }
     public object[] Values { get; set; }

@@ -181,7 +181,6 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   変わった代替キーを先に書くので、保存が挿入する行は、後ろに渡した更新する行が手放す代替キーを取れます（QuickER 版 Repository は手放す行を先に書いて通します。[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)を参照）。
   同じ理由で、どの実装先でも DB に断られる保存は、前に渡した行を他者が削除していても DB の断りを報告します（QuickER 版 Repository はその行の `SaveConflictException` を報告します）。
   ほかの一意な値は `SaveChanges` が並べます：前に渡した更新する行が手放す一意な値を取る更新する行は、そうした行が鎖になっていても手放す行の後に書き、2 行の値の入れ替えは QuickER 版 Repository と同じく DB が最初の更新で断ります（[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)を参照）。
-  同じ理由で、QuickER 版 Repository が削除の前に書く行は、削除の後まで後回しにする行が手放す一意な値を取れます：EF Core 版 Repository はその保存を通し、QuickER 版 Repository は断ります（[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)を参照）。
   2 つめの文脈は保存の後に自分の接続を戻すので、プールの文脈は元のまま次の保存へ貸し出されます。
   `AddGeneratedEfCoreRepositories` は、利用者の構成の後で DbContext のオプションに `HeldBackConnectionInterceptor` を足します。
   2 つめの文脈が共有の接続へ切り替える間、EF Core が文脈自身の接続を破棄しないようにし、文脈には同じ接続を元の持ち主のまま戻します（パスワードを含む接続文字列・データソースの設定・`contextOwnsConnection: true` で渡した接続も、そのまま残ります）。

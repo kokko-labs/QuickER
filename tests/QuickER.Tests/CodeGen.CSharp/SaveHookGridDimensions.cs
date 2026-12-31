@@ -31,7 +31,11 @@ internal static class SaveHookGridDimensions
             EngineIds.GeneratedRuntime,
             [
                 Of<HookTiming>(TimingFactor, "手を入れる時点"),
-                Of<HookMove>(MoveFactor, "入れる手"),
+                new(
+                    MoveFactor,
+                    [.. SaveHookGrid.OwnMoves.Select(move => new Level(move.ToString()))],
+                    "入れる手"
+                ),
                 new(
                     OperationFactor,
                     [
@@ -123,6 +127,14 @@ internal static class SaveHookGridDimensions
                 or HookPlace.LaterSibling;
 
         // フックを使わない組には、フックの当たる行が無い
+        if (
+            move == HookMove.Unmark
+            && (target == RowState.Unchanged || timing == HookTiming.ByHand || operation == NoHook)
+        )
+        {
+            return false;
+        }
+
         if (timing is not null && operation is not null)
         {
             if ((timing == HookTiming.ByHand) != (operation == NoHook))

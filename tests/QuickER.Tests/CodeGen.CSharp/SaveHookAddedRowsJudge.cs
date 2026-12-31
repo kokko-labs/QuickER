@@ -19,10 +19,10 @@ internal enum AddedRowJudgement
     /// <summary>通した行は、印のとおりに書かれる</summary>
     ProceedWritesRow,
 
-    /// <summary>歩き終えて消す親に足した行には、保存が触れない（親が消えるので、次の保存も扱わない）</summary>
+    /// <summary>消す親の子を聞き始めた後に足した行には、保存が触れない（親が消えるので、次の保存も扱わない）</summary>
     DeletedParentIgnoresRow,
 
-    /// <summary>フックが足した行は、同じ行をフックの外で足して保存したのと同じ結果になる</summary>
+    /// <summary>フックが足した行は、同じ行をフックの外で足して保存したのと同じ答え（断り方を含む）・DB の行・手元の印になる</summary>
     SameAsByHand,
 
     /// <summary>どの実装先も QuickER 版と同じ結果になる</summary>
@@ -43,7 +43,7 @@ internal sealed record AddedRowMismatch(
 /// <remarks>
 /// 期待は docs の Save フックの節から手で書く：Before は保存するすべての行について走る・飛ばした行だけが書かれない・例外は
 /// 保存全体を巻き戻す・リモートは直結と同じ。リモートの応答は足した行を運ばない（docs のリモートの節）ので、リモートは
-/// 1 回目の保存の答えと DB の行だけを比べる。
+/// 1 回目の保存だけを比べ、手で足した保存とは、足した行を除いた手元の行も比べる。
 /// </remarks>
 internal static class SaveHookAddedRowsJudge
 {
@@ -54,6 +54,7 @@ internal static class SaveHookAddedRowsJudge
         HookWorld world,
         HookCase hookCase,
         Action<AddedRowJudgement> judged,
+        SaveAnswerLog log,
         CancellationToken cancellationToken
     )
     {
@@ -64,10 +65,11 @@ internal static class SaveHookAddedRowsJudge
         var reached = hookCase.IsDeferredChild ? 1 : 0;
         var isIgnored = IsAddedToDeletedParent(hookCase);
 
-        foreach (var backend in Enum.GetValues<HookBackend>())
+        foreach (var backend in SaveHookGrid.Backends.Append(HookBackend.RemoteInMemory))
         {
             var isRemote = backend is HookBackend.Remote or HookBackend.RemoteInMemory;
             var saves = await world.RunAsync(backend, hookCase, Saves, null, cancellationToken);
+            log.Write(() => HookSave.LineOf(backend, hookCase, saves));
 
             if (!hookCase.DeletesTarget && !(isRemote && reached > 0))
             {
@@ -196,6 +198,18 @@ internal static class SaveHookAddedRowsJudge
             }
         }
 
+        // 足した行の代わりになる、足していない側の手元の行
+        static string WithoutAddedRow(string graph) =>
+            string.Join(
+                ' ',
+                graph
+                    .Split(' ')
+                    .Where(row =>
+                        !row.StartsWith($"c{HookWorld.OtherChild}=", StringComparison.Ordinal)
+                        && !row.StartsWith($"c{HookWorld.NewChild}=", StringComparison.Ordinal)
+                    )
+            );
+
         void Compare(
             AddedRowJudgement judgement,
             HookBackend backend,
@@ -207,14 +221,21 @@ internal static class SaveHookAddedRowsJudge
         )
         {
             judged(judgement);
+            var isByHand = judgement == AddedRowJudgement.SameAsByHand;
 
             for (var index = from; index < to; index++)
             {
                 var (left, right) = (expected[index], actual[index]);
+                var isSameAnswer = isByHand
+                    ? left.Answer == right.Answer
+                    : left.IsAccepted == right.IsAccepted;
                 var difference =
-                    left.IsAccepted != right.IsAccepted ? $"{left.Answer} → {right.Answer}"
+                    !isSameAnswer ? $"{left.Answer} → {right.Answer}"
                     : left.Stored != right.Stored ? "DB の行"
-                    : isRemote ? null
+                    : isRemote
+                        ? isByHand && WithoutAddedRow(left.Graph) != WithoutAddedRow(right.Graph)
+                                ? "グラフの行"
+                            : null
                     : left.Skipped != right.Skipped ? "飛ばした操作"
                     : left.Graph != right.Graph ? "グラフの行"
                     : null;
@@ -237,14 +258,14 @@ internal static class SaveHookAddedRowsJudge
         }
     }
 
-    /// <summary>消す親のフックが済んだ後に、その親へ足す手か（消す行は、子から順にフックが走る）</summary>
+    /// <summary>消す親の子を聞き始めた後に、その親へ足す手か（消す行は、子から順にフックが走る）</summary>
     private static bool IsAddedToDeletedParent(HookCase hookCase) =>
         hookCase.DeletesTarget
         && (
             hookCase.Timing == HookTiming.After
             || (
                 hookCase.Operation == SaveOperation.Delete
-                && hookCase.Place is HookPlace.SelfRoot or HookPlace.EarlierRoot
+                && hookCase.Place is HookPlace.SelfRoot or HookPlace.Parent or HookPlace.EarlierRoot
             )
         );
 

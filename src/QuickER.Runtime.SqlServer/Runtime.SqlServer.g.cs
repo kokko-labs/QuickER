@@ -787,13 +787,6 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entity);
         options ??= SaveOptions.Default;
         ConcurrencyModes.Validated(options.Mode);
-
-        // If the entire graph has no changes, return without even opening a connection
-        if (!EntityGraphSaver.HasChanges(entity, options.CascadeSave))
-        {
-            return SaveResult.Empty;
-        }
-
         return await SaveRootsAsync("Save", [entity], options, cancellationToken).ConfigureAwait(false);
     }
 
@@ -812,53 +805,34 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entities);
         options ??= SaveOptions.Default;
         ConcurrencyModes.Validated(options.Mode);
-
-        // Target only graphs with changes (filter before opening the connection and transaction)
-        var targets = entities
-            .Where(entity => entity is not null && EntityGraphSaver.HasChanges(entity, options.CascadeSave))
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            return SaveResult.Empty;
-        }
-
-        return await SaveRootsAsync("SaveMany", targets, options, cancellationToken).ConfigureAwait(false);
+        return await SaveRootsAsync("SaveMany", entities, options, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Saves the graphs both <c>SaveAsync</c> overloads hand over, already known to have changes, in one transaction over one connection.</summary>
+    /// <summary>Saves the graphs both <c>SaveAsync</c> overloads hand over: settles the operations, asking the Before hooks, and then writes them.</summary>
     /// <param name="operation">The name the operation has in a message about an unknown outcome.</param>
-    /// <param name="roots">The roots. All of them go through one call, so a new root can take a unique value a deleted root held.</param>
+    /// <param name="entities">The roots. All of them go through one call, so a new root can take a unique value a deleted root held.</param>
     /// <param name="options">The save options.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     private async Task<SaveResult> SaveRootsAsync(
         string operation,
-        IReadOnlyList<TEntity> roots,
+        IEnumerable<TEntity> entities,
         SaveOptions options,
         CancellationToken cancellationToken
     )
     {
+        var roots = EntityGraphSaver.RootsToSave(entities, options.CascadeSave, _saveHooks is not null);
+
+        // If no graph has changes, return without even opening a connection
+        if (roots.Count == 0)
+        {
+            return SaveResult.Empty;
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
 
         // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
         var consistency = GraphConsistency.Check(roots, options.CascadeSave, options.CascadeDelete);
-
-        await using var connection = _connectionFactory.CreateConnection();
-        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
-
-        // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
-        var transaction = (SqlTransaction)
-            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        // If hooks are registered, build a session that supplies a context participating in the in-progress (connection, transaction)
-        var hooks =
-            _saveHooks is null
-                ? null
-                : new SaveHookSession(
-                    _saveHooks,
-                    e => new SqlSaveHookContext(connection, transaction, e.GetType()),
-                    options.RequireAllOperations
-                );
+        var hooks = _saveHooks is null ? null : new SaveHookSession(_saveHooks, options.RequireAllOperations);
 
         // Row versions the database assigns are collected during the transaction and applied only after it commits
         var versions = new RowVersionCollector();
@@ -868,15 +842,70 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
 
         try
         {
-            (rows, operations) = await EntityGraphSaver.SaveGraphsAsync(
+            // Every Before hook is asked before the connection is opened: no transaction, and no lock, is held while they run
+            operations = await GraphSaveOperations.AskAsync(
                 roots,
-                consistency,
-                connection,
-                transaction,
                 options.CascadeSave,
                 options.CascadeDelete,
-                options.InsertWhenUpdateMissing,
+                consistency,
                 hooks,
+                cancellationToken
+            ).ConfigureAwait(false);
+            rows = await WriteAsync(
+                operation,
+                operations,
+                options,
+                hooks,
+                versions,
+                cancellationToken
+            ).ConfigureAwait(false);
+        }
+        catch
+        {
+            // The rows of a failed save are saved again: they go back to the keys they came with
+            consistency.RestoreKeys();
+            throw;
+        }
+
+        // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
+        // has already committed, so the foreign keys of the saved rows stay, and a failure here is reported as it is.
+
+        // The commit made the new row versions visible, so settle them on the entities
+        versions.Apply();
+
+        // Settle the state of the rows written (Added/Updated → Unchanged) so that saving the graph again does not write them again
+        operations.Settle();
+        return SaveHookSession.ResultOf(hooks, rows, operations);
+    }
+
+    /// <summary>Writes the operations of a save in one transaction over one connection and returns the number of records saved.</summary>
+    private async Task<int> WriteAsync(
+        string operation,
+        GraphSaveOperations operations,
+        SaveOptions options,
+        SaveHookSession? hooks,
+        RowVersionCollector versions,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var connection = _connectionFactory.CreateConnection();
+        var ownsOutcome = await DirectWriteOutcome.OpenAsync(connection, cancellationToken).ConfigureAwait(false);
+
+        // One connection and one transaction for every graph, cascades included (avoids MSDTC promotion)
+        var transaction = (SqlTransaction)
+            await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // The After hooks get a context participating in the in-progress (connection, transaction)
+        var afterHooks = hooks?.ForWriting(e => new SqlSaveHookContext(connection, transaction, e.GetType()));
+
+        try
+        {
+            var rows = await EntityGraphSaver.SaveGraphsAsync(
+                operations,
+                connection,
+                transaction,
+                options.InsertWhenUpdateMissing,
+                afterHooks,
                 options.Mode,
                 versions,
                 options.RequireAllOperations,
@@ -885,30 +914,17 @@ public abstract class SqlServerRepositoryCore<TEntity, TKey>(
 
             await DirectWriteOutcome.RunAsync(operation, ownsOutcome, () => transaction.CommitAsync(cancellationToken))
                 .ConfigureAwait(false);
+            return rows;
         }
         catch
         {
             await SqlTransactions.RollbackQuietlyAsync(transaction).ConfigureAwait(false);
-
-            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset
-            consistency.RestoreFilled();
             throw;
         }
         finally
         {
             await SqlTransactions.DisposeQuietlyAsync(transaction).ConfigureAwait(false);
         }
-
-        // What follows is settled state, not database work, and it is kept outside the try on purpose: the transaction
-        // has already committed, so there is nothing left to roll back, and routing a failure here through the catch
-        // would trade the real exception for a rollback error.
-
-        // The commit made the new row versions visible, so settle them on the entities
-        versions.Apply();
-
-        // Settle the state of the rows written (Added/Updated → Unchanged) so that saving the graph again does not write them again
-        operations.Settle();
-        return SaveHookSession.ResultOf(hooks, rows, operations);
     }
 
     /// <summary>Executes a raw SQL SELECT and maps the result rows to {TEntity}.</summary>
@@ -6494,7 +6510,7 @@ public sealed class EntitySaveMetadata
 /// <summary>Planner that builds the cascade-delete DELETE statements from FK metadata (database-independent, pure).</summary>
 public static class CascadeDeletePlanner
 {
-    /// <summary>Returns the DELETE statements that remove the rootType rows matching the condition and their descendants, in child-to-parent execution order.</summary>
+    /// <summary>Returns the DELETE statements that remove the rootType rows matching the condition and their descendants, in execution order (see <see cref="GraphSavePlan.ArrangeDeletions"/>).</summary>
     /// <param name="rootType">The entity type at which the delete starts</param>
     /// <param name="rootTable">The quoted root table name</param>
     /// <param name="whereClause">The root WHERE clause (" WHERE ..." or an empty string)</param>
@@ -6504,26 +6520,28 @@ public static class CascadeDeletePlanner
         string whereClause
     )
     {
-        var statements = new List<string>();
-        AppendDescendantDeletes(
-            rootType,
-            rootTable,
-            whereClause,
-            new HashSet<Type> { rootType },
-            statements
-        );
-        statements.Add($"DELETE FROM {rootTable}{whereClause};");
-        return statements;
+        var statements = new List<(Type Type, int Above, string Sql)>();
+        AppendDeletes(rootType, rootTable, whereClause, new HashSet<Type> { rootType }, statements);
+
+        return
+        [
+            .. GraphSavePlan
+                .ArrangeDeletions([.. statements.Select(statement => (statement.Type, statement.Above))])
+                .Select(index => statements[index].Sql),
+        ];
     }
 
-    private static void AppendDescendantDeletes(
+    /// <summary>Appends the deletes of a table and of the tables below it, children first, and returns the index of the one of the table itself.</summary>
+    private static int AppendDeletes(
         Type parentType,
         string parentTable,
         string parentScopeWhere,
         HashSet<Type> visited,
-        List<string> statements
+        List<(Type Type, int Above, string Sql)> statements
     )
     {
+        var below = new List<int>();
+
         foreach (var navigation in EntitySaveMetadata.For(parentType).CascadeNavigations)
         {
             // Cyclic cascades (self-references etc.) cannot be expressed with fixed nesting, so they are unsupported
@@ -6538,28 +6556,27 @@ public static class CascadeDeletePlanner
             var childScopeWhere =
                 $" WHERE {EntitySaveMetadata.QuoteIdentifier(navigation.DependentColumn)} IN (SELECT {EntitySaveMetadata.QuoteIdentifier(navigation.PrincipalColumn)} FROM {parentTable}{parentScopeWhere})";
 
-            // Delete grandchildren and below first, then the children (FK consistency)
-            AppendDescendantDeletes(
-                navigation.ChildType,
-                childTable,
-                childScopeWhere,
-                visited,
-                statements
-            );
-            statements.Add($"DELETE FROM {childTable}{childScopeWhere};");
-
+            below.Add(AppendDeletes(navigation.ChildType, childTable, childScopeWhere, visited, statements));
             visited.Remove(navigation.ChildType);
         }
+
+        statements.Add((parentType, -1, $"DELETE FROM {parentTable}{parentScopeWhere};"));
+
+        foreach (var index in below)
+        {
+            statements[index] = statements[index] with { Above = statements.Count - 1 };
+        }
+
+        return statements.Count - 1;
     }
 }
 
-/// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and the skipped operations).</summary>
+/// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry and the skipped operations).</summary>
 /// <remarks>
 /// <para>
-/// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
-/// context captured inside. The session hands After a context that notes the row of every unbounded binary column written
-/// through it (<see cref="BinaryColumnWrites"/>), so a backend can tell which row versions its own statements returned may
-/// have moved on.
+/// The session itself calls the Before hooks only. The After hooks are called through the object <see cref="ForWriting"/>
+/// returns, which the backend makes once its transaction has begun: the save asks every Before hook before that, so no
+/// context of the write exists while they run.
 /// </para>
 /// <para>
 /// A skip is recorded in exactly one place, <see cref="InvokeBeforeAsync"/>, as the Before hooks answer: the backends only
@@ -6572,35 +6589,15 @@ public static class CascadeDeletePlanner
 /// leaves the save through the failure path it already has for an exception a hook throws.
 /// </para>
 /// </remarks>
-public sealed class SaveHookSession(
-    ISaveHookRegistry registry,
-    Func<EntityBaseCore, ISaveHookContext> contextFactory
-,
-    bool requireAllOperations
-)
+public sealed class SaveHookSession(ISaveHookRegistry registry, bool requireAllOperations)
 {
     private readonly ISaveHookRegistry _registry = registry;
-    private readonly Func<EntityBaseCore, ISaveHookContext> _contextFactory = contextFactory;
     private readonly bool _requireAllOperations = requireAllOperations;
     private readonly List<(EntityBaseCore Entity, SaveOperation Operation, string? Reason, string? HookTypeName)> _skips = new();
 
-    /// <summary>Returns whether any of the rows a save writes has a save hook of its type.</summary>
-    public bool HasHooksFor(GraphSaveOperations operations)
-    {
-        var types = new HashSet<Type>();
-
-        foreach (var operation in operations.Operations)
-        {
-            var type = operation.Entity.GetType();
-
-            if (types.Add(type) && _registry.GetInvoker(type) is not null)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
+    /// <summary>Starts calling the After hooks, for the rows the backend writes from here on.</summary>
+    /// <param name="contextFactory">Makes the context of the write in progress for the row an After hook is called for.</param>
+    public AfterHooks ForWriting(Func<EntityBaseCore, ISaveHookContext> contextFactory) => new(_registry, contextFactory);
 
     /// <summary>Builds the result of a save from the rows it wrote and the operations the session's hooks skipped (none without a session).</summary>
     /// <remarks>
@@ -6626,26 +6623,6 @@ public sealed class SaveHookSession(
                     .ToList(),
                 operations.DeletedRows
             );
-
-    private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = new();
-
-    /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
-    /// <remarks>
-    /// <para>
-    /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
-    /// row's other values stay as the entity holds them, but its version moves on past the one the save's own statement
-    /// returned: a backend that carries versions back reads the versions of these rows again before committing.
-    /// </para>
-    /// <para>
-    /// Raw SQL (<see cref="ISaveHookContext.ExecuteSqlAsync"/>) is not counted. It can change any column, which a version
-    /// read again would hide from the next save, so a saved row it writes keeps the version the save returned and the next
-    /// save of the same instance reports a conflict, unless a blob of that row was written too.
-    /// </para>
-    /// </remarks>
-    public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
-
-    /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
-    public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
 
     /// <summary>Calls Before in registration order, short-circuiting at the first skip, and tells whether the operation runs (types with no hooks run)</summary>
     /// <remarks>
@@ -6694,54 +6671,110 @@ public sealed class SaveHookSession(
         return false;
     }
 
-    /// <summary>Calls After in registration order (types with no hooks do nothing). The context is created bound to the entity type.</summary>
-    public async Task InvokeAfterAsync(
-        EntityBaseCore entity,
-        SaveOperation operation,
-        CancellationToken cancellationToken
-    )
+    /// <summary>The After hooks of a save, called with a context of the write in progress (see <see cref="ForWriting"/>).</summary>
+    /// <remarks>
+    /// The context factory is supplied by the backend (QuickER dialect, EF Core, InMemory) with the in-progress transaction
+    /// context captured inside. After is handed a context that notes the row of every unbounded binary column written
+    /// through it (<see cref="BinaryColumnWrites"/>), so a backend can tell which row versions its own statements returned may
+    /// have moved on.
+    /// </remarks>
+    public sealed class AfterHooks
     {
-        var invoker = _registry.GetInvoker(entity.GetType());
+        private readonly ISaveHookRegistry _registry;
+        private readonly Func<EntityBaseCore, ISaveHookContext> _contextFactory;
+        private readonly List<(Type EntityType, object Key)> _binaryColumnWrites = [];
 
-        if (invoker is null)
+        internal AfterHooks(ISaveHookRegistry registry, Func<EntityBaseCore, ISaveHookContext> contextFactory)
         {
-            return;
+            _registry = registry;
+            _contextFactory = contextFactory;
         }
 
-        await invoker
-            .InvokeAfterAsync(
-                entity,
-                operation,
-                new WriteNotingContext(_contextFactory(entity), entity.GetType(), this),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-    }
+        /// <summary>Returns whether any of the rows a save writes has a save hook of its type.</summary>
+        public bool HasHooksFor(GraphSaveOperations operations)
+        {
+            var types = new HashSet<Type>();
 
-    /// <summary>Hands every call on to the backend's context, noting on the session the row of every unbounded binary column a hook writes through it</summary>
-    private sealed class WriteNotingContext(
-        ISaveHookContext inner,
-        Type entityType,
-        SaveHookSession session
-    ) : ISaveHookContext
-    {
-        public Task<int> ExecuteSqlAsync(
-            string sql,
-            object? parameters = null,
-            CancellationToken cancellationToken = default
-        ) => inner.ExecuteSqlAsync(sql, parameters, cancellationToken);
+            foreach (var operation in operations.Operations)
+            {
+                var type = operation.Entity.GetType();
 
-        public Task<bool> WriteBinaryColumnAsync(
-            string propertyName,
-            object key,
-            Stream? source,
-            long? length = null,
-            CancellationToken cancellationToken = default
+                if (types.Add(type) && _registry.GetInvoker(type) is not null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Gets the rows a hook's After wrote an unbounded binary column of through the context it was handed (the entity type the context was bound to and the key passed), whether or not the write succeeded</summary>
+        /// <remarks>
+        /// <para>
+        /// Such a write can touch a row the save itself wrote. The column is one the save's statements leave alone, so the
+        /// row's other values stay as the entity holds them, but its version moves on past the one the save's own statement
+        /// returned: a backend that carries versions back reads the versions of these rows again before committing.
+        /// </para>
+        /// <para>
+        /// Raw SQL (<see cref="ISaveHookContext.ExecuteSqlAsync"/>) is not counted. It can change any column, which a version
+        /// read again would hide from the next save, so a saved row it writes keeps the version the save returned and the next
+        /// save of the same instance reports a conflict, unless a blob of that row was written too.
+        /// </para>
+        /// </remarks>
+        public IReadOnlyList<(Type EntityType, object Key)> BinaryColumnWrites => _binaryColumnWrites;
+
+        /// <summary>Gets whether a hook's After wrote an unbounded binary column through the context it was handed (<see cref="BinaryColumnWrites"/> is not empty)</summary>
+        public bool BinaryColumnWritten => _binaryColumnWrites.Count > 0;
+
+        /// <summary>Calls After in registration order (types with no hooks do nothing). The context is created bound to the entity type.</summary>
+        public async Task InvokeAfterAsync(
+            EntityBaseCore entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken
         )
         {
-            session._binaryColumnWrites.Add((entityType, key));
+            var invoker = _registry.GetInvoker(entity.GetType());
 
-            return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
+            if (invoker is null)
+            {
+                return;
+            }
+
+            await invoker
+                .InvokeAfterAsync(
+                    entity,
+                    operation,
+                    new WriteNotingContext(_contextFactory(entity), entity.GetType(), this),
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>Hands every call on to the backend's context, noting the row of every unbounded binary column a hook writes through it</summary>
+        private sealed class WriteNotingContext(
+            ISaveHookContext inner,
+            Type entityType,
+            AfterHooks hooks
+        ) : ISaveHookContext
+        {
+            public Task<int> ExecuteSqlAsync(
+                string sql,
+                object? parameters = null,
+                CancellationToken cancellationToken = default
+            ) => inner.ExecuteSqlAsync(sql, parameters, cancellationToken);
+
+            public Task<bool> WriteBinaryColumnAsync(
+                string propertyName,
+                object key,
+                Stream? source,
+                long? length = null,
+                CancellationToken cancellationToken = default
+            )
+            {
+                hooks._binaryColumnWrites.Add((entityType, key));
+
+                return inner.WriteBinaryColumnAsync(propertyName, key, source, length, cancellationToken);
+            }
         }
     }
 }
@@ -6769,37 +6802,55 @@ public sealed class GraphSaveOperation(
 /// <summary>The rows a graph save writes, in the order it writes them, settled before the first of them is written.</summary>
 /// <remarks>
 /// <para>
-/// Every backend lists the operations here and then writes them, so all of them call the Before hooks in one sequence, with
-/// no row written yet, and agree on which rows a hook's edits reach.
+/// Every backend settles the operations here (<see cref="AskAsync"/>), arranges them (<see cref="Arrange"/>)
+/// and then writes them. So all of them call the Before hooks in one sequence, before the transaction begins, and agree on
+/// which rows a hook's edits reach.
+/// </para>
+/// <para>
+/// The Before hooks are called in three rounds: the new and updated rows as the graph holds them (a parent before the rows
+/// below it), the deletions (the rows below a deleted row before it), and the rows a hook marked updated after the walk had
+/// passed them. The children of a row are the ones it holds right after its own Before hook, so a child a hook adds further
+/// down the walk is not reached.
 /// </para>
 /// <para>
 /// A Before hook can edit any row of the save. A row that was unchanged when the walk passed it and that a hook marked
 /// updated afterwards joins the save at its own place, after its own Before hook was asked: a value the save does not write
 /// must not be settled as saved. A row marked removed or added after the walk passed it keeps the mark for the next save,
-/// and a row whose Before hook was asked already is written with the values it holds when it is written.
+/// and a row whose Before hook was asked already is written with the values it holds when it is written. What a hook did that
+/// the save cannot carry out ends the save (<see cref="GraphConsistency.CheckAfterHooks"/>).
 /// </para>
 /// </remarks>
 public sealed class GraphSaveOperations
 {
     private readonly bool _cascadeSave;
     private readonly bool _cascadeDelete;
-    private readonly GraphSaveOrder? _order;
     private readonly GraphConsistency _consistency;
     private readonly SaveHookSession? _hooks;
     private readonly Func<EntityBaseCore, IEnumerable<EntityBaseCore>> _childrenOf;
     private readonly CancellationToken _cancellationToken;
     private readonly GraphSaveWalk _walk = new();
 
-    /// <summary>The places of the rows the walk reached, in the order they are written.</summary>
+    /// <summary>The places of the rows the walk reached, in the order it reached them.</summary>
     private readonly List<Place> _places = [];
 
-    private readonly HashSet<EntityBaseCore> _kept = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<EntityBaseCore> _deleted = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EntityBaseCore, Place> _kept = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EntityBaseCore, Place> _deleted = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The rows marked removed the walk reached, whose hooks are asked after those of the new and updated rows.</summary>
+    private readonly List<(EntityBaseCore Entity, EntityBaseCore Root)> _removed = [];
+
+    /// <summary>The rows a hook marked removed on an unchanged second instance (told by the list of their instances), each with the instance the deletion runs on.</summary>
+    private readonly Dictionary<IReadOnlyList<EntityBaseCore>, EntityBaseCore> _deletingInstances = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The unchanged second instances a hook had marked by the time the walk reached them.</summary>
+    private readonly HashSet<EntityBaseCore> _markedInstances = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>The roots the hooks were asked about a row of.</summary>
+    private readonly HashSet<EntityBaseCore> _askedRoots = new(ReferenceEqualityComparer.Instance);
 
     private GraphSaveOperations(
         bool cascadeSave,
         bool cascadeDelete,
-        GraphSaveOrder? order,
         GraphConsistency consistency,
         SaveHookSession? hooks,
         Func<EntityBaseCore, IEnumerable<EntityBaseCore>> childrenOf,
@@ -6808,15 +6859,17 @@ public sealed class GraphSaveOperations
     {
         _cascadeSave = cascadeSave;
         _cascadeDelete = cascadeDelete;
-        _order = order;
         _consistency = consistency;
         _hooks = hooks;
         _childrenOf = childrenOf;
         _cancellationToken = cancellationToken;
     }
 
-    /// <summary>Gets the operations to run, in order (a row a hook skipped is not among them).</summary>
+    /// <summary>Gets the operations to run, in the order <see cref="Arrange"/> gave them (a row a hook skipped is not among them).</summary>
     public IReadOnlyList<GraphSaveOperation> Operations { get; private set; } = [];
+
+    /// <summary>Gets the roots the save takes up, in the order they were given: a root without changes is among them when a hook had a row of it written.</summary>
+    public IReadOnlyList<EntityBaseCore> Roots { get; private set; } = [];
 
     /// <summary>Gets the rows the save deletes (a new row below a deleted one included, although it has no stored row).</summary>
     public IReadOnlyList<EntityBaseCore> DeletedRows =>
@@ -6826,20 +6879,19 @@ public sealed class GraphSaveOperations
                 .Select(operation => operation.Entity),
         ];
 
-    /// <summary>Lists the operations of a save, filling the unset foreign keys and calling every Before hook on the way.</summary>
-    /// <param name="roots">The roots of the save, already known to have changes.</param>
+    /// <summary>Settles the operations of a save, filling the unset foreign keys and calling every Before hook on the way (<see cref="Arrange"/> puts them in order).</summary>
+    /// <param name="roots">The roots of the save (see <see cref="EntityGraphSaver.RootsToSave"/>).</param>
     /// <param name="cascadeSave">Whether the save walks the cascade children.</param>
     /// <param name="cascadeDelete">Whether deleting a row deletes the rows below it.</param>
-    /// <param name="order">The stages the rows are written in (null when the save deletes nothing).</param>
-    /// <param name="consistency">The foreign keys to fill.</param>
+    /// <param name="consistency">The check of <paramref name="roots"/>, with the foreign keys to fill.</param>
     /// <param name="hooks">The session of the save (null when no hook is registered).</param>
     /// <param name="cancellationToken">The cancellation token handed to the hooks.</param>
     /// <param name="childrenOf">Reads the cascade children of a row (null reads them off its navigations).</param>
-    public static async Task<GraphSaveOperations> CollectAsync(
+    /// <exception cref="InvalidOperationException">A hook did something to the graph the save cannot carry out (see <see cref="GraphConsistency.CheckAfterHooks"/>).</exception>
+    public static async Task<GraphSaveOperations> AskAsync(
         IReadOnlyList<EntityBaseCore> roots,
         bool cascadeSave,
         bool cascadeDelete,
-        GraphSaveOrder? order,
         GraphConsistency consistency,
         SaveHookSession? hooks,
         CancellationToken cancellationToken,
@@ -6849,30 +6901,93 @@ public sealed class GraphSaveOperations
         var operations = new GraphSaveOperations(
             cascadeSave,
             cascadeDelete,
-            order,
             consistency,
             hooks,
             childrenOf ?? (static entity => entity.EnumerateCascadeChildren()),
             cancellationToken
         );
 
-        // Each stage starts from its own points: the roots, then the deleted rows, then the rows held back
-        foreach (var start in order?.StartingPoints ?? roots)
+        if (hooks is not null)
         {
-            await operations.VisitAsync(start).ConfigureAwait(false);
+            consistency.KeepBeginnings();
+        }
+
+        foreach (var root in roots)
+        {
+            await operations.VisitAsync(root, root).ConfigureAwait(false);
+        }
+
+        // A hook can take the mark off a row still to be deleted: the row is kept then, and the walk goes on below it, where
+        // it can reach further rows marked removed
+        for (var index = 0; index < operations._removed.Count; index++)
+        {
+            var (entity, root) = operations._removed[index];
+
+            if (entity.IsRemoved)
+            {
+                await operations.DeleteAsync(entity, root).ConfigureAwait(false);
+            }
+            else
+            {
+                await operations.VisitAsync(entity, root).ConfigureAwait(false);
+            }
         }
 
         if (hooks is not null)
         {
             await operations.AskEditedRowsAsync().ConfigureAwait(false);
+            consistency.CheckAfterHooks(
+                operations.OperationOf,
+                cascadeSave && operations._deleted.Count > 0
+                    ? operations._kept.Keys.Where(row => !operations._deleted.ContainsKey(row))
+                    : [],
+                operations._markedInstances.Where(row => operations._deleted.GetValueOrDefault(row) is not { IsSkipped: true })
+            );
         }
 
-        operations.Operations =
-        [
-            .. operations._places.Where(place => place.Operation is not null).Select(place => place.Operation!),
-        ];
+        operations.Roots = [.. roots.Where(root => consistency.IsChangedRoot(root) || operations._askedRoots.Contains(root))];
         return operations;
     }
+
+    /// <summary>Lists the rows whose stored values decide the order of the operations (see <see cref="GraphSavePlan.StoredRowsToRead"/>).</summary>
+    public IReadOnlyList<GraphSavePlan.StoredRow> StoredRowsToRead() => GraphSavePlan.StoredRowsToRead(PlannedRows(PlainOrder()));
+
+    /// <summary>Lists the rows to read as well when the stored values were read before the Before hooks (see <see cref="GraphSaveDeletedReferences.UnreadForeignKeys"/>).</summary>
+    /// <param name="storedRows">The rows read so far.</param>
+    public IReadOnlyList<GraphSavePlan.StoredRow> UnreadForeignKeys(IReadOnlyList<GraphSavePlan.StoredRow> storedRows) =>
+        GraphSaveDeletedReferences.UnreadForeignKeys(PlannedRows(PlainOrder()), storedRows);
+
+    /// <summary>Puts the operations in the order they are written in.</summary>
+    /// <param name="storedRows">The rows <see cref="StoredRowsToRead"/> listed, with the values the backend read.</param>
+    /// <exception cref="InvalidOperationException">A row the save writes newly names a row it deletes (see <see cref="GraphSaveDeletedReferences.Check"/>).</exception>
+    public void Arrange(IReadOnlyList<GraphSavePlan.StoredRow> storedRows)
+    {
+        var plain = PlainOrder();
+        var rows = PlannedRows(plain);
+        GraphSaveDeletedReferences.Check(rows, storedRows);
+        Operations = [.. GraphSavePlan.Arrange(rows, storedRows, _consistency).Select(index => plain[index].Operation!)];
+    }
+
+    /// <summary>Lists the rows with an operation in the order the plan starts from, that of the walk: the new and updated rows as the graph holds them, then the deletions, children first (and last the rows below one a hook kept from being deleted).</summary>
+    private Place[] PlainOrder() => [.. _places.Where(place => place.Operation is not null)];
+
+    private static GraphSavePlan.Row[] PlannedRows(Place[] places) =>
+        [
+            .. places.Select(place => new GraphSavePlan.Row(
+                place.Entity,
+                place.Operation!.Operation switch
+                {
+                    SaveOperation.Insert => RowState.Added,
+                    SaveOperation.Update => RowState.Updated,
+                    // No statement is sent for a new row below a deleted one
+                    _ => place.Operation.HasStoredRow ? RowState.Removed : RowState.Unchanged,
+                }
+            )),
+        ];
+
+    /// <summary>Returns the operation the save runs on a row (null for a row it does not write, a skipped one included).</summary>
+    private SaveOperation? OperationOf(EntityBaseCore entity) =>
+        (_deleted.GetValueOrDefault(entity) ?? _kept.GetValueOrDefault(entity))?.Operation?.Operation;
 
     /// <summary>
     /// Settles the rows after the commit: the inserted and updated rows become <see cref="RowState.Unchanged"/>, and (when
@@ -6880,7 +6995,7 @@ public sealed class GraphSaveOperations
     /// </summary>
     /// <remarks>
     /// Only what the save wrote is settled. A row it left alone keeps the state a hook gave it, and so does a written row a
-    /// hook marked removed: the next save deletes it.
+    /// hook marked removed: the next save deletes it. A root the save did not take up (<see cref="Roots"/>) is left as it is.
     /// </remarks>
     public void Settle()
     {
@@ -6902,7 +7017,9 @@ public sealed class GraphSaveOperations
             }
         }
 
-        foreach (var place in _places)
+        var roots = new HashSet<EntityBaseCore>(Roots, ReferenceEqualityComparer.Instance);
+
+        foreach (var place in _places.Where(place => _consistency.IsChecked(place.Entity) || roots.Contains(place.Root)))
         {
             // A row without anything to write is kept as well, and a skipped one keeps the mark an earlier save gave it
             if (deleted.Contains(place.Entity))
@@ -6920,32 +7037,37 @@ public sealed class GraphSaveOperations
             return;
         }
 
-        foreach (var kept in _kept)
+        foreach (var kept in _kept.Keys)
         {
             CascadeCollections.RemoveDeletedChildren(kept, child => !deleted.Contains(child));
         }
     }
 
-    /// <summary>Lists one row and the rows below it (a row the walk reached already is passed over).</summary>
-    private async Task VisitAsync(EntityBaseCore entity)
+    /// <summary>Asks about one row and the rows below it (a row the walk reached already is passed over, and one marked removed is left for later).</summary>
+    private async Task VisitAsync(EntityBaseCore entity, EntityBaseCore root)
     {
-        // An unchanged second instance of a row the save holds elsewhere is not written, whatever a hook does to it: the walk
-        // only goes below it
+        // An unchanged second instance of a row the save holds elsewhere is not written: the walk only goes below it, unless a
+        // hook marked it removed to have the row deleted (or replaced, when another instance adds it)
         var isSecondInstance = _consistency.IsUntracked(entity);
 
-        if (entity.IsRemoved && !isSecondInstance)
+        if (isSecondInstance && entity.HasChanges)
         {
-            await DeleteAsync(entity, _cascadeDelete).ConfigureAwait(false);
+            _markedInstances.Add(entity);
+        }
+
+        if (entity.IsRemoved && (!isSecondInstance || DeletesItsRow(entity)))
+        {
+            _removed.Add((entity, root));
             return;
         }
 
-        if (_deleted.Contains(entity) || !_kept.Add(entity))
+        var place = new Place(entity, root);
+
+        if (_deleted.ContainsKey(entity) || !_kept.TryAdd(entity, place))
         {
             return;
         }
 
-        // Inserts and updates write the row itself first, then the rows below it (their foreign keys reference its key)
-        var place = new Place(entity);
         _places.Add(place);
 
         if (isSecondInstance)
@@ -6956,11 +7078,11 @@ public sealed class GraphSaveOperations
         {
             // An unset foreign key takes the parent's key as it stands now, after the parent's own Before hook
             _consistency.Fill(entity);
-            await AskAsync(place, SaveOperation.Insert, hasStoredRow: false).ConfigureAwait(false);
+            await AskAboutAsync(place, SaveOperation.Insert, hasStoredRow: false).ConfigureAwait(false);
         }
         else if (entity.IsUpdated)
         {
-            await AskAsync(place, SaveOperation.Update, hasStoredRow: true).ConfigureAwait(false);
+            await AskAboutAsync(place, SaveOperation.Update, hasStoredRow: true).ConfigureAwait(false);
         }
 
         if (!_cascadeSave)
@@ -6968,36 +7090,66 @@ public sealed class GraphSaveOperations
             return;
         }
 
-        foreach (var child in _walk.ChildrenOf(entity, _childrenOf(entity)))
+        EntityBaseCore[] children = [.. _childrenOf(entity)];
+
+        if (_hooks is not null)
         {
-            // A deleted or held-back child starts a later stage (see GraphSaveOrder)
-            if (_order is null || !_order.Defers(child))
-            {
-                await VisitAsync(child).ConfigureAwait(false);
-            }
+            _consistency.AddRows(entity, children);
+        }
+
+        foreach (var child in _walk.ChildrenOf(entity, children))
+        {
+            await VisitAsync(child, root).ConfigureAwait(false);
         }
     }
 
-    /// <summary>Lists the deletion of a row, after those of the rows below it when the deletion cascades.</summary>
-    private async Task DeleteAsync(EntityBaseCore entity, bool cascade)
+    /// <summary>
+    /// Whether a second instance marked removed is the one its row is deleted through (not when another instance updates the
+    /// row or deletes it already: the row would be written twice)
+    /// </summary>
+    private bool DeletesItsRow(EntityBaseCore entity)
     {
-        if (!_deleted.Add(entity))
+        var instances = _consistency.InstancesOf(entity);
+
+        if (
+            instances.Count == 0
+            || instances.Any(other =>
+                other.IsUpdated || (other.IsRemoved && !_consistency.IsUntracked(other) && !_kept.ContainsKey(other))
+            )
+        )
+        {
+            return false;
+        }
+
+        return _deletingInstances.TryAdd(instances, entity) || ReferenceEquals(_deletingInstances[instances], entity);
+    }
+
+    /// <summary>Asks about the deletion of a row, after those of the rows below it when the deletion cascades.</summary>
+    /// <param name="entity">The row.</param>
+    /// <param name="root">The root it was reached from.</param>
+    private async Task DeleteAsync(EntityBaseCore entity, EntityBaseCore root)
+    {
+        var place = new Place(entity, root);
+
+        if (!_deleted.TryAdd(entity, place))
         {
             return;
         }
 
-        if (cascade)
+        if (_cascadeDelete)
         {
-            foreach (var child in _walk.ChildrenOf(entity, _childrenOf(entity)))
+            // Read once, apart from the collections: a hook asked further down can change those
+            EntityBaseCore[] children = [.. _childrenOf(entity)];
+
+            foreach (var child in _walk.ChildrenOf(entity, children))
             {
-                await DeleteAsync(child, cascade: true).ConfigureAwait(false);
+                await DeleteAsync(child, root).ConfigureAwait(false);
             }
         }
 
         // A skip leaves this row alone in place: the rows below it are deleted all the same
-        var place = new Place(entity);
         _places.Add(place);
-        await AskAsync(place, SaveOperation.Delete, hasStoredRow: !entity.IsAdded).ConfigureAwait(false);
+        await AskAboutAsync(place, SaveOperation.Delete, hasStoredRow: !entity.IsAdded).ConfigureAwait(false);
     }
 
     /// <summary>Asks the Before hooks of the rows a hook marked updated after the walk had passed them, until no such row is left (a hook asked here can edit further rows).</summary>
@@ -7011,19 +7163,20 @@ public sealed class GraphSaveOperations
 
             foreach (var place in _places)
             {
-                if (!place.IsAsked && place.Entity.IsUpdated && !_deleted.Contains(place.Entity))
+                if (!place.IsAsked && place.Entity.IsUpdated && !_deleted.ContainsKey(place.Entity))
                 {
-                    await AskAsync(place, SaveOperation.Update, hasStoredRow: true).ConfigureAwait(false);
+                    await AskAboutAsync(place, SaveOperation.Update, hasStoredRow: true).ConfigureAwait(false);
                     asked = true;
                 }
             }
         } while (asked);
     }
 
-    /// <summary>Asks the Before hooks of a row once and lists its operation unless one of them skips it.</summary>
-    private async Task AskAsync(Place place, SaveOperation operation, bool hasStoredRow)
+    /// <summary>Asks the Before hooks of a row once and settles its operation unless one of them skips it.</summary>
+    private async Task AskAboutAsync(Place place, SaveOperation operation, bool hasStoredRow)
     {
         place.IsAsked = true;
+        _askedRoots.Add(place.Root);
 
         if (
             _hooks is null
@@ -7039,9 +7192,12 @@ public sealed class GraphSaveOperations
     }
 
     /// <summary>Where the walk reached a row: the operation goes here even when it is settled after the walk has passed.</summary>
-    private sealed class Place(EntityBaseCore entity)
+    private sealed class Place(EntityBaseCore entity, EntityBaseCore root)
     {
         public EntityBaseCore Entity { get; } = entity;
+
+        /// <summary>The root the row was first reached from.</summary>
+        public EntityBaseCore Root { get; } = root;
 
         /// <summary>Whether the Before hooks were asked (once per row, whatever they answered).</summary>
         public bool IsAsked { get; set; }
@@ -7155,7 +7311,7 @@ public sealed class RowVersionCollector
     /// <summary>Reads the version each recorded row a save hook wrote an unbounded binary column of holds now, within the save's transaction, in place of the one its statement returned</summary>
     /// <remarks>
     /// <para>
-    /// Called before the commit. A blob write through a hook's context (<see cref="SaveHookSession.BinaryColumnWrites"/>)
+    /// Called before the commit. A blob write through a hook's context (<see cref="SaveHookSession.AfterHooks.BinaryColumnWrites"/>)
     /// may have touched a row the save wrote, and moved its version on. Only the rows the save wrote and a hook wrote a blob
     /// of are read again (<see cref="WasBlobWritten"/>): a row of the graph the save left alone holds what was read earlier,
     /// and a saved row only raw SQL changed keeps its returned version so that the next save reports a conflict; taking
@@ -7168,7 +7324,7 @@ public sealed class RowVersionCollector
     /// </para>
     /// </remarks>
     public async Task RereadAsync(
-        SaveHookSession? hooks,
+        SaveHookSession.AfterHooks? hooks,
         SqlConnection connection,
         SqlTransaction transaction,
         CancellationToken cancellationToken
@@ -7348,34 +7504,42 @@ public static class EntityGraphSaver
     public static bool HasChanges(EntityBaseCore entity, bool cascade) =>
         GraphSaveWalk.HasChanges(entity, cascade);
 
+    /// <summary>Lists the roots a save goes on with (none when no root has changes: the save has nothing to do).</summary>
+    /// <remarks>With save hooks, a root without changes stays in, because a Before hook of another root can mark a row of it.</remarks>
+    /// <param name="roots">The roots the save was given (null elements are passed over).</param>
+    /// <param name="cascade">Whether the save walks the cascade children.</param>
+    /// <param name="hasHooks">Whether the repository has save hooks.</param>
+    public static IReadOnlyList<TEntity> RootsToSave<TEntity>(IEnumerable<TEntity> roots, bool cascade, bool hasHooks)
+        where TEntity : EntityBaseCore
+    {
+        var list = roots.Where(root => root is not null).ToList();
+        var changed = list.FindAll(root => HasChanges(root, cascade));
+        return hasHooks && changed.Count > 0 ? list : changed;
+    }
+
     /// <summary>
-    /// Saves the graphs of the given roots within the transaction and returns the number of saved records with the operations
-    /// performed, for <see cref="GraphSaveOperations.Settle"/> after the commit
+    /// Arranges and writes the operations of a save within the transaction and returns the number of saved records
+    /// (<see cref="GraphSaveOperations.Settle"/> is left to the caller, after the commit)
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The operations run in the order <see cref="GraphSaveOrder"/> describes: when the save deletes rows, the new and
-    /// updated rows come first, then the deletions, then the rows held back because they take a value a deleted row holds.
-    /// The roots are expected to have changes already (<see cref="HasChanges"/>).
+    /// The operations run in the order <see cref="GraphSavePlan"/> gives them.
     /// With <paramref name="requireAllOperations"/>, a deletion that removes no row (the row is already gone) is a
     /// <see cref="SaveConflictReason.NotFound"/> conflict rather than the silent no-op it is otherwise: a save that requires
     /// every operation to take effect counts a delete that removed nothing as an operation that did not run. A new row
     /// under a deleted row is not counted, as no DELETE is sent for it.
     /// </para>
     /// <para>
-    /// With <paramref name="hooks"/>, every Before hook is called before the first row is written, and the After hooks of a row
-    /// right after it was written. What the After hooks change in the rows already written is written once more at the end.
+    /// The Before hooks were all called when the operations were settled. With <paramref name="hooks"/>, the After hooks of a
+    /// row are called right after it was written. What they change in the rows already written is written once more at the end.
     /// </para>
     /// </remarks>
-    public static async Task<(int Rows, GraphSaveOperations Operations)> SaveGraphsAsync(
-        IReadOnlyList<EntityBaseCore> roots,
-        GraphConsistency consistency,
+    public static async Task<int> SaveGraphsAsync(
+        GraphSaveOperations operations,
         SqlConnection connection,
         SqlTransaction transaction,
-        bool cascadeSave,
-        bool cascadeDelete,
         bool insertWhenUpdateMissing,
-        SaveHookSession? hooks,
+        SaveHookSession.AfterHooks? hooks,
         ConcurrencyMode mode,
         RowVersionCollector versions,
         bool requireAllOperations,
@@ -7383,20 +7547,10 @@ public static class EntityGraphSaver
     )
     {
         // The unique values the updated rows give up and the deleted rows hold are read from the database, in the save's transaction
-        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave, cascadeDelete);
+        var stored = operations.StoredRowsToRead();
         await ReadStoredRowsAsync(stored, connection, transaction, cancellationToken).ConfigureAwait(false);
+        operations.Arrange(stored);
 
-        var operations = await GraphSaveOperations.CollectAsync(
-            roots,
-            cascadeSave,
-            cascadeDelete,
-            GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored),
-            consistency,
-            hooks,
-            cancellationToken
-        ).ConfigureAwait(false);
-
-        // Read after the Before hooks, so that the locks the read takes are not held while they run
         var deletable = await ReadDeletableRowsAsync(
             operations.Operations,
             connection,
@@ -7499,7 +7653,7 @@ public static class EntityGraphSaver
             ).ConfigureAwait(false);
         }
 
-        return (rows, operations);
+        return rows;
     }
 
     /// <summary>Writes the columns an After hook changed in a row the save has written already, leaving alone the ones the stored row holds by now (the hook wrote them itself).</summary>
@@ -7605,9 +7759,9 @@ public static class EntityGraphSaver
             ? $"{statement[..^1]}{number};"
             : throw new InvalidOperationException($"The statement does not end with its key parameter: {statement}");
 
-    /// <summary>Reads the stored values <see cref="GraphSaveOrder.StoredRowsToRead"/> listed, each row by its primary key (a row that is gone keeps null values).</summary>
+    /// <summary>Reads the stored values <see cref="GraphSavePlan.StoredRowsToRead"/> listed, each row by its primary key (a row that is gone keeps null values).</summary>
     private static async Task ReadStoredRowsAsync(
-        IReadOnlyList<GraphSaveOrder.StoredRow> stored,
+        IReadOnlyList<GraphSavePlan.StoredRow> stored,
         SqlConnection connection,
         SqlTransaction transaction,
         CancellationToken cancellationToken

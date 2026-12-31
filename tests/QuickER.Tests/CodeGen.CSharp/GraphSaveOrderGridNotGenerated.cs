@@ -39,8 +39,32 @@ internal static class GraphSaveOrderGridNotGenerated
                 NotGenerated.Accepted(
                     "sibling-tables-referencing-each-other",
                     "2 つの子の表が、互いを参照する外部キーを両方とも持つ形",
-                    "互いを指す 2 行の組は、どの順でも片方の文が断られるので順の正しさを問えない。一方だけが指す組は、外部キーが片方だけの形と同じ",
+                    "一方だけが指す組は、外部キーが片方だけの形と同じになる（名前の持ち替えとの重なりも、片方だけの形で全部作る）。互いを指す 2 行の答えは、1 つの表の輪の形の行が持つ",
+                    "`GraphSaveOrderGridRingTests`"
+                ),
+                NotGenerated.Accepted(
+                    "handover-across-tables",
+                    "ある表の行の名前を、別の表の行が取る形",
+                    "一意な値は表ごとなので、別の表の行の名前とはぶつからない",
                     NotGenerated.Unguarded
+                ),
+                NotGenerated.Accepted(
+                    "composite-alternate-key",
+                    "外部キーが、2 列以上の代替キーを指す形",
+                    "複合の外部キーにはナビゲーションを生成しないので、保存の部品は指す関係を知らず、前後を決められない",
+                    NotGenerated.Unguarded
+                ),
+                NotGenerated.Accepted(
+                    "alternate-key-with-tree",
+                    "代替キーを指す外部キーが、グラフの親子や連鎖の削除と重なる形",
+                    "代替キーの網は、更新する行が指される値を作る・消す前後だけを、根の並びで全部作る。親子と連鎖の削除の前後は主キーの網が作る",
+                    NotGenerated.Unguarded
+                ),
+                NotGenerated.Accepted(
+                    "child-refers-to-its-parent",
+                    "グラフの子が、親への参照も持つ形",
+                    "書く順は外部キーの列から決める。参照も読むのは EF Core だけで、答えが変わるのは、消す行の主キーを新しい親が取る形だけになる。その形は置き換えの総当たりが、参照の有無の両方で作る",
+                    "`GraphSaveReplacedKeyTests`"
                 ),
                 NotGenerated.Accepted(
                     "taken-primary-key",
@@ -50,8 +74,8 @@ internal static class GraphSaveOrderGridNotGenerated
                 ),
                 NotGenerated.Accepted(
                     "other-spelling-in-memory",
-                    "取る名前の綴りだけを変えた組を、インメモリへ流す形",
-                    "インメモリは列の照合順序を持たないので、大文字小文字だけ違う名前は別の値になり、名前の受け渡しにならない",
+                    "取る名前の綴り（大文字小文字・末尾の空白）だけを変えた組を、インメモリへ流す形",
+                    "インメモリは列の照合順序を持たないので、綴りだけ違う名前は別の値になり、名前の受け渡しにならない",
                     NotGenerated.Unguarded
                 ),
             ]

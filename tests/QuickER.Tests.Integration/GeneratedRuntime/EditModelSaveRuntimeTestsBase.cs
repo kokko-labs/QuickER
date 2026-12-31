@@ -912,19 +912,21 @@ public abstract class EditModelSaveRuntimeTestsBase
         root.HasGraphChanges().Should().BeFalse();
     }
 
-    /// <summary>gadget の Before がメモの印を外して書かせず、After が付け直す印：新しいメモか保存済みのメモか × 付け直す印</summary>
+    /// <summary>フックが飛ばしたメモに、gadget の After が付け直す印：新しいメモか保存済みのメモか × 付け直す印</summary>
     public static MatrixTheoryData<bool, RowState> MarkedAgain() =>
         new([true, false], [RowState.Added, RowState.Updated, RowState.Removed]);
 
     /// <summary>
-    /// 保存が書かなかったメモも、画面の行は Entity の印のとおりになる。次の保存の結果は印のとおりで、
-    /// 保存先に無いメモの更新と、保存先にあるメモの挿入は断られる（無い行の削除は、することが無いので通る）
+    /// 保存が飛ばしたメモは、フックが Entity に付け直した印に依らず、画面の印と入力を残し、次の保存がその印で書く
     /// </summary>
     [Theory(
-        DisplayName = "EditModel の保存: Save フックが印を外して書かせず、付け直したメモは、付け直した印のまま受け入れ、次の保存がその印で書く"
+        DisplayName = "EditModel の保存: Save フックが飛ばしたメモは、After が Entity の印を付け直しても画面の印を残し、次の保存がその印で書く"
     )]
     [MemberData(nameof(MarkedAgain))]
-    public async Task RowMarkedAgainWithoutBeingWritten_KeepsTheMark(bool newRow, RowState mark)
+    public async Task SkippedRowMarkedAgainByHook_KeepsTheMarkOfTheScreen(
+        bool newRow,
+        RowState mark
+    )
     {
         await ResetAsync();
         var id = newRow ? 12 : 10;
@@ -934,10 +936,10 @@ public abstract class EditModelSaveRuntimeTestsBase
         GadgetNoteEntity NoteOf(GadgetEntity gadget) =>
             gadget.GadgetNotes.Single(item => item.NoteId.Value == id);
 
-        Hooks.BeforeGadget = gadget => NoteOf(gadget).MarkUnchanged();
+        Hooks.BeforeNote = static _ => SaveHookDecision.Skip();
         Hooks.AfterGadget = gadget => NoteOf(gadget).RowState = mark;
         (await Gadgets.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(1);
-        Hooks.BeforeGadget = null;
+        Hooks.BeforeNote = null;
         Hooks.AfterGadget = null;
         (await ReadRowAsync(id, asChild: true))
             ?.Value.Should()
@@ -945,44 +947,12 @@ public abstract class EditModelSaveRuntimeTestsBase
 
         Mapper.AcceptSaved(root, entity);
 
-        note!.RowState.Should().Be(mark);
+        note!.RowState.Should().Be(newRow ? RowState.Added : RowState.Updated);
         note.Note!.Value.Should().Be("edited");
 
-        var again = Mapper.CreateEntity(root, includeRemoved: true);
-        var failure = await Record.ExceptionAsync(() =>
-            Gadgets.SaveAsync(again, cancellationToken: Ct)
-        );
-        var stored = (await ReadRowAsync(id, asChild: true))?.Value;
-
-        switch (newRow, mark)
-        {
-            case (true, RowState.Added):
-            case (false, RowState.Updated):
-                failure.Should().BeNull();
-                stored.Should().Be("edited");
-                break;
-            case (true, RowState.Removed) when RefusesMissingDeletion:
-                AssertMissingRow(failure);
-                stored.Should().BeNull();
-                break;
-            case (_, RowState.Removed):
-                failure.Should().BeNull();
-                stored.Should().BeNull();
-                break;
-            case (false, _):
-                failure.Should().NotBeNull("保存先にある行の挿入は、主キーの重複になる");
-                failure.Should().NotBeOfType<SaveConflictException>();
-                stored.Should().Be("first");
-                break;
-            default:
-                failure
-                    .Should()
-                    .BeOfType<SaveConflictException>("保存先に無い行の更新は、行が無い競合になる")
-                    .Which.Reason.Should()
-                    .Be(SaveConflictReason.NotFound);
-                stored.Should().BeNull();
-                break;
-        }
+        await SaveAndAcceptAsync(root, expected: 1);
+        note.RowState.Should().Be(RowState.Unchanged);
+        (await ReadRowAsync(id, asChild: true))!.Value.Value.Should().Be("edited");
     }
 
     /// <summary>保存が「残した」と答える行の形（gadget 1・メモ 10・gadget 2 と、その下のメモ 12）</summary>
@@ -1548,102 +1518,104 @@ public abstract class EditModelSaveRuntimeTestsBase
             .Which.Reason.Should()
             .Be(SaveConflictReason.NotFound);
 
-    /// <summary>保存の後の行の印が、保存がどの行を書いたかを知っているか（リモートの応答は運ばない）</summary>
-    protected virtual bool KnowsWrittenRows => true;
+    /// <summary>Before フックが断らせた保存の例外（リモートでは、サーバーの失敗になる）</summary>
+    protected virtual void AssertRefusedAfterHooks(Exception? failure) =>
+        failure
+            .Should()
+            .BeOfType<InvalidOperationException>()
+            .Which.Message.Should()
+            .StartWith("The graph cannot be saved: a save hook took the ");
 
-    /// <summary>外したメモの画面での扱い</summary>
-    public static TheoryData<TakenOffRow> TakenOffRows() => new(Enum.GetValues<TakenOffRow>());
+    /// <summary>gadget の Before が印を外すメモ</summary>
+    public enum UnmarkedNote
+    {
+        /// <summary>新しいメモ</summary>
+        Added,
+
+        /// <summary>変更した保存済みのメモ</summary>
+        Updated,
+
+        /// <summary>保存が消したメモを、受け入れの前に Entity の側で挿入に変えて送り直す</summary>
+        SentAgain,
+
+        /// <summary>保存が消したメモを、受け入れてから画面へ戻し、挿入で送り直す</summary>
+        SentAgainAfterAccept,
+    }
+
+    /// <summary>印を外すメモの全部</summary>
+    public static TheoryData<UnmarkedNote> UnmarkedNotes() => new(Enum.GetValues<UnmarkedNote>());
 
     /// <summary>
-    /// 消したメモを挿入で送り直し、Before フックが印を外して書かせなかった形。直結は「消した」のままにする。リモートの応答は、
-    /// 書いた行も印を外した行も「変更なし」と列の値で返すので、クライアントは書いた行とみなし、画面へ戻したメモを次の保存が書かない（既知の割り切り：`docs/code-generation-saving.ja.md`「EditModel の保存ワークフロー」）
+    /// 保存は、まだ聞いていない行の印を Before が外すと、何も書かずに断る。画面の印は残り、フックを外した次の保存が書く
     /// </summary>
     [Theory(
-        DisplayName = "EditModel の保存: 消した行を挿入で送り直し、Before が印を外して書かせなかった形は、直結だけが消えた行として受け入れる"
+        DisplayName = "EditModel の保存: 書く行の印を Before が外した保存は断られ、画面の印は残り、次の保存がその行を書く"
     )]
-    [MemberData(nameof(TakenOffRows))]
-    public async Task DeletedRowSentAgainAndUnmarkedByHook_IsKnownOnlyOnDirectConnection(
-        TakenOffRow screen
-    )
+    [MemberData(nameof(UnmarkedNotes))]
+    public async Task RowUnmarkedByHook_RefusesTheSaveAndKeepsTheMark(UnmarkedNote unmarked)
     {
         await ResetAsync();
-        var root = Mapper.CreateEditModel((await GetWithNotesAsync(1))!);
-        var other = Mapper.CreateEditModel((await GetWithNotesAsync(2))!);
-        var note = root.GadgetNotes.Single(item => item.NoteId!.Value == 10);
-        root.GadgetNotes.Remove(note);
-        var entity = Mapper.CreateEntity(root, includeRemoved: true);
-        var noteEntity = entity.GadgetNotes.Single(item => item.NoteId.Value == 10);
-        await Gadgets.SaveAsync(entity, cancellationToken: Ct);
+        var sentAgain = unmarked is UnmarkedNote.SentAgain or UnmarkedNote.SentAgainAfterAccept;
+        var id = unmarked == UnmarkedNote.Added ? 12 : 10;
+        GadgetEditModel root;
+        GadgetNoteEditModel? note;
+        GadgetEntity entity;
 
-        entity.GadgetNotes.Add(noteEntity);
-        entity.Name = NameValue.Create("renamed");
-        entity.MarkUpdated();
-        noteEntity.RowState = RowState.Added;
-        Hooks.BeforeGadget = static gadget =>
-            gadget.GadgetNotes.Single(item => item.NoteId.Value == 10).MarkUnchanged();
-        (await Gadgets.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(1);
-        Hooks.BeforeGadget = null;
-
-        noteEntity.RowState.Should().Be(RowState.Unchanged);
-        noteEntity.IsKeptBySave.Should().Be(!KnowsWrittenRows);
-        (await NoteExistsAsync(10)).Should().BeFalse();
-
-        MoveOnScreen(note, screen, root, other);
-        Mapper.AcceptSaved(root, entity);
-
-        note.RowState.Should()
-            .Be(
-                screen switch
-                {
-                    TakenOffRow.Left => RowState.Removed,
-                    _ when KnowsWrittenRows => RowState.Added,
-                    TakenOffRow.PutBack => RowState.Unchanged,
-                    _ => RowState.Updated,
-                }
-            );
-
-        await SaveAndAcceptAsync(
-            root,
-            expected: KnowsWrittenRows && screen == TakenOffRow.PutBack ? 1 : 0
-        );
-        var moved = await Record.ExceptionAsync(() =>
-            SaveAndAcceptAsync(other, expected: screen == TakenOffRow.Moved ? 1 : 0)
-        );
-
-        if (!KnowsWrittenRows && screen == TakenOffRow.Moved)
+        if (sentAgain)
         {
-            moved
-                .Should()
-                .BeOfType<SaveConflictException>()
-                .Which.Reason.Should()
-                .Be(SaveConflictReason.NotFound);
+            (root, note, entity) = await DeletedNoteSentAgainAsync(
+                acceptsFirst: unmarked == UnmarkedNote.SentAgainAfterAccept
+            );
         }
         else
         {
-            moved.Should().BeNull();
+            (root, note) = await EditedRowAsync(id, unmarked == UnmarkedNote.Added, asChild: true);
+            entity = Mapper.CreateEntity(root, includeRemoved: true);
         }
 
-        (await NoteExistsAsync(10)).Should().Be(KnowsWrittenRows && screen != TakenOffRow.Left);
+        entity.Name = NameValue.Create("renamed");
+        entity.MarkUpdated();
+        Hooks.BeforeGadget = gadget =>
+            gadget.GadgetNotes.Single(item => item.NoteId.Value == id).MarkUnchanged();
+
+        AssertRefusedAfterHooks(
+            await Record.ExceptionAsync(() => Gadgets.SaveAsync(entity, cancellationToken: Ct))
+        );
+        Hooks.BeforeGadget = null;
+
+        (await ReadNameAsync(1)).Should().Be("alpha", "何も書かない");
+        (await ReadRowAsync(id, asChild: true))
+            ?.Value.Should()
+            .Be(unmarked == UnmarkedNote.Updated ? "first" : null);
+
+        if (unmarked == UnmarkedNote.SentAgain)
+        {
+            // 消した保存をまだ受け入れていない画面は、外したメモを消す行として持つ。戻すと、保存先に残っている行と読む
+            Mapper.AcceptSaved(root, entity);
+            root.GadgetNotes.Add(note!);
+        }
+
+        note!
+            .RowState.Should()
+            .Be(unmarked == UnmarkedNote.Updated ? RowState.Updated : RowState.Added);
+        root.BindingName = "renamed";
+        await SaveAndAcceptAsync(root, expected: 2);
+
+        (await ReadNameAsync(1)).Should().Be("renamed");
+        (await ReadRowAsync(id, asChild: true))!
+            .Value.Value.Should()
+            .Be(sentAgain ? "first" : "edited");
+        root.HasGraphChanges().Should().BeFalse();
     }
 
-    /// <summary>1 回目の保存を先に受け入れるか × 書かせないフックが飛ばすと返すか（偽は印を外す）</summary>
-    public static MatrixTheoryData<bool, bool> WaysToSendDeletedRowAgain() =>
-        new([false, true], [false, true]);
-
-    /// <summary>
-    /// 消したメモを画面へ戻し、挿入で送り直して、フックが書かせなかった形の避け方。飛ばすと返せば、どの実装先でも次の保存が挿入する。
-    /// 印を外すと、先に受け入れていても、フックが「書くものは無い」と答えた行として受け入れる
-    /// </summary>
-    [Theory(
-        DisplayName = "EditModel の保存: 消した行を送り直してフックが書かせないとき、飛ばすと返せば、次の保存がどの実装先でも挿入する"
-    )]
-    [MemberData(nameof(WaysToSendDeletedRowAgain))]
-    public async Task DeletedRowSentAgainAndDeclined_IsInsertedLaterWhenSkipped(
-        bool acceptsFirst,
-        bool skips
-    )
+    /// <summary>保存がメモ 10 を消し、そのメモを挿入で送り直す形を組む（まだ送らない）</summary>
+    /// <param name="acceptsFirst">消した保存を受け入れてから、画面へ戻して組み立て直すか（偽なら Entity の側だけで挿入に変える）</param>
+    private async Task<(
+        GadgetEditModel Root,
+        GadgetNoteEditModel Note,
+        GadgetEntity Entity
+    )> DeletedNoteSentAgainAsync(bool acceptsFirst)
     {
-        await ResetAsync();
         var root = Mapper.CreateEditModel((await GetWithNotesAsync(1))!);
         var note = root.GadgetNotes.Single(item => item.NoteId!.Value == 10);
         root.GadgetNotes.Remove(note);
@@ -1664,15 +1636,26 @@ public abstract class EditModelSaveRuntimeTestsBase
             noteEntity.RowState = RowState.Added;
         }
 
+        return (root, note, entity);
+    }
+
+    /// <summary>
+    /// 消したメモを画面へ戻し、挿入で送り直した保存で、フックがその行だけを書かせない形。飛ばすと返せば、メモは挿入の印のまま残り、
+    /// どの実装先でも次の保存が挿入する
+    /// </summary>
+    [Theory(
+        DisplayName = "EditModel の保存: 消した行を送り直してフックが飛ばすと、次の保存がどの実装先でも挿入する"
+    )]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletedRowSentAgainAndSkipped_IsInsertedLater(bool acceptsFirst)
+    {
+        await ResetAsync();
+        var (root, note, entity) = await DeletedNoteSentAgainAsync(acceptsFirst);
         entity.MarkUpdated();
-        Hooks.BeforeNote = skips ? static _ => SaveHookDecision.Skip() : null;
-        Hooks.BeforeGadget = skips
-            ? null
-            : static gadget =>
-                gadget.GadgetNotes.Single(item => item.NoteId.Value == 10).MarkUnchanged();
+        Hooks.BeforeNote = static _ => SaveHookDecision.Skip();
         (await Gadgets.SaveAsync(entity, cancellationToken: Ct)).Count.Should().Be(1);
         Hooks.BeforeNote = null;
-        Hooks.BeforeGadget = null;
         (await NoteExistsAsync(10)).Should().BeFalse();
 
         if (!acceptsFirst)
@@ -1682,10 +1665,9 @@ public abstract class EditModelSaveRuntimeTestsBase
 
         Mapper.AcceptSaved(root, entity);
 
-        var isPending = skips || (!acceptsFirst && KnowsWrittenRows);
-        note.RowState.Should().Be(isPending ? RowState.Added : RowState.Unchanged);
-        await SaveAndAcceptAsync(root, expected: isPending ? 1 : 0);
-        (await NoteExistsAsync(10)).Should().Be(isPending);
+        note.RowState.Should().Be(RowState.Added);
+        await SaveAndAcceptAsync(root, expected: 1);
+        (await NoteExistsAsync(10)).Should().BeTrue();
     }
 
     /// <summary>前の保存がメモを消して挿入し直したか × 外したメモの画面での扱い</summary>

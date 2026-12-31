@@ -3153,12 +3153,17 @@ internal static class CultureStringComparisonRefusal
                 .ToList();
             var predicate = Expression.Lambda<Func<TEntity, bool>>(OrBalanced(comparisons, 0, comparisons.Count), parameter);
 
-            rows += await DeleteSubtreeAsync(
-                context,
-                context.Set<TEntity>().Where(predicate),
-                new HashSet<Type> { typeof(TEntity) },
-                cancellationToken
-            ).ConfigureAwait(false);
+            var deletes = new List<(Type Type, int Above, IQueryable Rows)>();
+            AddDeletes(context, context.Set<TEntity>().Where(predicate), typeof(TEntity), deletes);
+
+            foreach (var index in GraphSavePlan.ArrangeDeletions([.. deletes.Select(delete => (delete.Type, delete.Above))]))
+            {
+                var delete = _executeDeletes.GetOrAdd(
+                    deletes[index].Type,
+                    static type => _executeDeleteDefinition.MakeGenericMethod(type).CreateDelegate<DeleteExecutor>()
+                );
+                rows += await delete(deletes[index].Rows, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return rows;
@@ -3197,48 +3202,45 @@ internal static class CultureStringComparisonRefusal
         }
     }
 
-    /// <summary>Method info used to expand DeleteSubtreeAsync generically with the runtime child type.</summary>
-    private static readonly MethodInfo _deleteSubtreeMethod = typeof(
+    /// <summary>The open definition of <see cref="ExecuteDeleteOfAsync{TRow}"/>.</summary>
+    private static readonly MethodInfo _executeDeleteDefinition = typeof(
         EfCoreSqlQueryExecutor<TEntity, TContext>
-    ).GetMethod(nameof(DeleteSubtreeAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+    ).GetMethod(nameof(ExecuteDeleteOfAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
 
-    /// <summary>Deletes the descendants of the rows matching the query starting from the leaves (grandchildren), then deletes the rows themselves (returns the number of deleted rows).</summary>
-    /// <remarks>
-    /// <see cref="ThrowIfCascadeIsCyclic"/> has refused a cyclic cascade before the transaction, so the check on the path here
-    /// does not fire; it stays so that the walk cannot recurse for ever should that order ever change.
-    /// </remarks>
-    private static async Task<int> DeleteSubtreeAsync<TCurrent>(
+    /// <summary>Deletes the rows of a query (see <see cref="ExecuteDeleteOfAsync{TRow}"/>).</summary>
+    private delegate Task<int> DeleteExecutor(IQueryable rows, CancellationToken cancellationToken);
+
+    /// <summary>Caches <see cref="ExecuteDeleteOfAsync{TRow}"/> closed over each entity type.</summary>
+    private static readonly ConcurrentDictionary<Type, DeleteExecutor> _executeDeletes = new();
+
+    private static Task<int> ExecuteDeleteOfAsync<TRow>(IQueryable rows, CancellationToken cancellationToken)
+        where TRow : class => ((IQueryable<TRow>)rows).ExecuteDeleteAsync(cancellationToken);
+
+    /// <summary>Lists the deletions of the rows matching the query and of their descendants, children first, and returns the index of the one of the rows themselves.</summary>
+    /// <remarks><see cref="ThrowIfCascadeIsCyclic"/> has refused a cyclic cascade before, so the walk ends.</remarks>
+    private static int AddDeletes(
         TContext context,
-        IQueryable<TCurrent> query,
-        ISet<Type> visited,
-        CancellationToken cancellationToken
+        IQueryable query,
+        Type type,
+        List<(Type Type, int Above, IQueryable Rows)> deletes
     )
-        where TCurrent : class
     {
-        var rows = 0;
+        var below = new List<int>();
 
-        foreach (var navigation in EntitySaveMetadata.For(typeof(TCurrent)).CascadeNavigations)
+        foreach (var navigation in EntitySaveMetadata.For(type).CascadeNavigations)
         {
-            if (!visited.Add(navigation.ChildType))
-            {
-                throw new NotSupportedException(
-                    $"Cyclic cascade ({navigation.ChildType.Name}) is not supported by ExecuteDeleteAsync. Load the graph and use SaveAsync, or rely on the database's ON DELETE CASCADE."
-                );
-            }
-
             // Child query: child => parent query's primary key set.Contains(child.FK) (EF Core translates this into an IN subquery).
-            var childQuery = BuildChildQuery(context, query, typeof(TCurrent), navigation);
-            var subtreeTask = (Task<int>)
-                _deleteSubtreeMethod
-                    .MakeGenericMethod(navigation.ChildType)
-                    .Invoke(null, new object[] { context, childQuery, visited, cancellationToken })!;
-            rows += await subtreeTask.ConfigureAwait(false);
-
-            visited.Remove(navigation.ChildType);
+            below.Add(AddDeletes(context, BuildChildQuery(context, query, type, navigation), navigation.ChildType, deletes));
         }
 
-        rows += await query.ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
-        return rows;
+        deletes.Add((type, -1, query));
+
+        foreach (var index in below)
+        {
+            deletes[index] = deletes[index] with { Above = deletes.Count - 1 };
+        }
+
+        return deletes.Count - 1;
     }
 
     /// <summary>Method info used to invoke DbContext.Set&lt;T&gt;() with a runtime type.</summary>
@@ -3644,28 +3646,45 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         public static NavigationSnapshot Take(IEnumerable<EntityBaseCore> roots)
         {
             var snapshot = new NavigationSnapshot();
-            var pending = new Stack<EntityBaseCore>(roots.Where(root => root is not null));
+            snapshot.Record(roots, snapshot._children);
+            return snapshot;
+        }
+
+        /// <summary>
+        /// Records the navigations below the roots without changes, which the save does not register, as the Before hooks left them.
+        /// </summary>
+        /// <remarks>
+        /// EF Core tracks nothing below such a root until a row a hook marked there is written, so what the hooks did to its
+        /// collections is the caller's own: a row they added stays, as it does in the QuickER repositories. Called after the
+        /// Before hooks of every attempt and before those rows are registered; the last one recorded is the one put back.
+        /// </remarks>
+        /// <param name="roots">The roots of the save (the ones <see cref="Take"/> walked are left as they were recorded).</param>
+        public void TakeUnregistered(IEnumerable<EntityBaseCore> roots) =>
+            Record(roots, new Dictionary<EntityBaseCore, EntityBaseCore[]>(ReferenceEqualityComparer.Instance));
+
+        /// <summary>Records the navigations below the roots, and the cascade children of each row in <paramref name="walked"/>; a row recorded already is left out.</summary>
+        private void Record(IEnumerable<EntityBaseCore> roots, Dictionary<EntityBaseCore, EntityBaseCore[]> walked)
+        {
+            var pending = new Stack<EntityBaseCore>(roots);
 
             while (pending.Count > 0)
             {
                 var entity = pending.Pop();
 
-                if (snapshot._children.ContainsKey(entity))
+                if (_children.ContainsKey(entity) || walked.ContainsKey(entity))
                 {
                     continue;
                 }
 
-                snapshot.Record(entity);
+                Record(entity);
                 var children = entity.EnumerateCascadeChildren().ToArray();
-                snapshot._children.Add(entity, children);
+                walked.Add(entity, children);
 
                 foreach (var child in children)
                 {
                     pending.Push(child);
                 }
             }
-
-            return snapshot;
         }
 
         /// <summary>
@@ -3677,7 +3696,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         /// Registering an entity makes EF Core fix up the collections of the other tracked entities: a row whose foreign key
         /// points at another row of the save is added to that row's collection although the graph holds it elsewhere. The
         /// graph save walks these lists instead of the live collections, so it reaches each child as
-        /// <see cref="GraphSaveOrder"/> and <see cref="GraphConsistency"/> did (once per place the graph holds it), records each
+        /// <see cref="GraphConsistency"/> did (once per place the graph holds it), records each
         /// row once, and does not loop over a cycle of foreign keys among the rows of the save.
         /// </para>
         /// </remarks>
@@ -5255,7 +5274,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// <param name="storedRows">The stored values read for the plan.</param>
     private static void AdoptUniqueValuesOfDeletedRows(
         DbContext context,
-        IReadOnlyList<GraphSaveOrder.StoredRow> storedRows
+        IReadOnlyList<GraphSavePlan.StoredRow> storedRows
     )
     {
         var writes = context
@@ -5278,6 +5297,12 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
             foreach (var index in ReleasableUniqueIndexes(deleted.Metadata))
             {
+                // Only the foreign keys were read of a row whose unique values nobody can take
+                if (index.Properties.Any(property => !names.Contains(property.Name)))
+                {
+                    continue;
+                }
+
                 var values = index.Properties.Select(property => read[names.IndexOf(property.Name)]).ToArray();
                 var takers = writes.Values.Where(entry => Takes(entry, index, values)).ToList();
 
@@ -5376,7 +5401,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     }
 
     /// <summary>
-    /// Reads the stored values <see cref="GraphSaveOrder.StoredRowsToRead"/> listed, each row by its primary key and without
+    /// Reads the stored values <see cref="GraphSavePlan.StoredRowsToRead"/> listed, each row by its primary key and without
     /// tracking (a row that is gone keeps null values).
     /// </summary>
     /// <remarks>
@@ -5386,7 +5411,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// </remarks>
     private static async Task ReadStoredRowsAsync(
         DbContext context,
-        IReadOnlyList<GraphSaveOrder.StoredRow> stored,
+        IReadOnlyList<GraphSavePlan.StoredRow> stored,
         CancellationToken cancellationToken
     )
     {
@@ -5584,12 +5609,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         var cascadeDelete = options.CascadeDelete;
         var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
-        // If there are no changes anywhere in the graph, return without even creating a DbContext.
-        if (!EntityGraphSaver.HasChanges(entity, cascadeSave))
-        {
-            return SaveResult.Empty;
-        }
-
         return await ExecuteGraphSaveAsync(
             "Save",
             [entity],
@@ -5623,19 +5642,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         var cascadeDelete = options.CascadeDelete;
         var insertWhenUpdateMissing = options.InsertWhenUpdateMissing;
 
-        // Only graphs with changes are targeted (narrowed down before creating a DbContext).
-        var targets = entities
-            .Where(entity => entity is not null && EntityGraphSaver.HasChanges(entity, cascadeSave))
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            return SaveResult.Empty;
-        }
-
         return await ExecuteGraphSaveAsync(
             "SaveMany",
-            targets,
+            entities,
             cascadeSave,
             cascadeDelete,
             insertWhenUpdateMissing,
@@ -5650,15 +5659,16 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// A retrying execution strategy (such as SQL Server's <c>EnableRetryOnFailure</c>) refuses a transaction opened
     /// outside it, and the hook path (and a save that deletes some rows and updates others) opens one, so the whole save is
     /// handed to the strategy. Every attempt starts from an
-    /// empty change tracker and registers the graph again with a fresh hook session, so a failed attempt leaves nothing
-    /// behind for the next one (the entities' RowState is settled only after a successful commit). As a consequence a save
+    /// empty change tracker and registers the graph again with a fresh hook session, from the navigations, the marks and
+    /// the primary keys of the stored rows the save was given (<see cref="GraphConsistency.RestoreBeginnings"/>), so a failed
+    /// attempt leaves nothing behind for the next one (the entities' RowState is settled only after a successful commit). As a consequence a save
     /// hook runs once per attempt: its database writes roll back with the failed attempt, but a side effect outside the
     /// database is repeated. The result is the one the committed attempt returns, so the skips it reports are that
     /// attempt's own, never those a failed attempt's hooks recorded.
     /// </remarks>
     private async Task<SaveResult> ExecuteGraphSaveAsync(
         string operation,
-        IReadOnlyList<TEntity> roots,
+        IEnumerable<TEntity> entities,
         bool cascadeSave,
         bool cascadeDelete,
         bool insertWhenUpdateMissing,
@@ -5667,7 +5677,15 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         CancellationToken cancellationToken
     )
     {
-        // A cancelled save stops before the save hooks run, as the QuickER repositories stop when they open the connection
+        var roots = EntityGraphSaver.RootsToSave(entities, cascadeSave, _saveHooks is not null);
+
+        // If no graph has changes, return without even creating a DbContext.
+        if (roots.Count == 0)
+        {
+            return SaveResult.Empty;
+        }
+
+        // A cancelled save stops before the save hooks run, as in the QuickER repositories
         cancellationToken.ThrowIfCancellationRequested();
 
         // A navigation and a foreign key that disagree, or a row changed through two instances, stop the save before anything runs
@@ -5675,8 +5693,16 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
 
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
 
+        // A root without changes is not registered: its rows are not checked, so EF Core could take a navigation of theirs
+        // for a changed foreign key. A row of it a Before hook marks is registered on its own when it is written
+        var changedRoots = roots.Where(consistency.IsChangedRoot).ToList();
+
         // Taken before EF Core tracks anything, and put back before every attempt walks the graph and after the save
-        var navigations = NavigationSnapshot.Take(roots);
+        var navigations = NavigationSnapshot.Take(changedRoots);
+
+        // The navigations below the other roots are put back only before an attempt that runs again: what the hooks of the
+        // failed one added there would be written beside what they add this time
+        var unregistered = NavigationSnapshot.Take(roots.Where(root => !consistency.IsChangedRoot(root)));
 
         try
         {
@@ -5688,49 +5714,60 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 .ExecuteAsync(
                     async attemptToken =>
                     {
-                        // A failed attempt may have left its registrations behind, and the navigations EF Core fixed up
+                        // A failed attempt may have left its registrations behind, the navigations EF Core fixed up, and what
+                        // its save hooks did to the graph
                         context.ChangeTracker.Clear();
                         navigations.Restore();
+                        unregistered.Restore();
+                        consistency.RestoreBeginnings();
 
                         var tracked = new List<TrackedOperation>();
                         var entries = new Dictionary<EntityBaseCore, EntityEntry>(ReferenceEqualityComparer.Instance);
 
-                        // The same stages as the QuickER repositories (GraphSaveOrder), so the save hooks fire in the same
-                        // sequence; EF Core still orders the statements of its SaveChanges itself. The unique values the
-                        // updated rows give up and the deleted rows hold are read on every attempt, as the plan is
-                        var stored = GraphSaveOrder.StoredRowsToRead(roots, cascadeSave, cascadeDelete);
+                        // The rows are registered as they stand before the Before hooks are asked; EF Core still orders the
+                        // statements of its SaveChanges itself. The stored values the plan needs are read on every attempt
+                        var planned = PlannedRows(changedRoots, cascadeSave, cascadeDelete);
+                        var stored = GraphSavePlan.StoredRowsToRead(planned);
                         await ReadStoredRowsAsync(context, stored, attemptToken).ConfigureAwait(false);
 
-                        var order = GraphSaveOrder.For(roots, cascadeSave, cascadeDelete, stored);
-                        IReadOnlyList<EntityBaseCore> startingPoints = order?.StartingPoints ?? roots;
-
-                        // A held-back row that takes the alternate key of a deleted row is saved by a second context
-                        // after the deletions (see HeldBackContextAsync)
-                        await using var heldBack = await HeldBackContextAsync(context, order, cascadeSave, attemptToken)
-                            .ConfigureAwait(false);
+                        // A row that takes the alternate key of a deleted row is saved by a second context after the
+                        // deletions (see HeldBackContextAsync)
+                        var taken = GraphSavePlan.ValuesTakenFromDeletedRows(planned, stored, consistency);
+                        await using var heldBack = await HeldBackContextAsync(context, taken, attemptToken).ConfigureAwait(false);
 
                         // A foreign key the database accepted in another spelling than the parent's keeps that spelling
                         NavigationSnapshot.Detach(consistency.SpelledApart);
 
-                        // The held-back rows are the last starting points
-                        var firstHeldBack = startingPoints.Count - (order?.HeldBack.Count ?? 0);
+                        var heldBackRows = new HashSet<EntityBaseCore>(
+                            heldBack is null ? [] : taken.Select(value => value.Row),
+                            ReferenceEqualityComparer.Instance
+                        );
+                        var later = new List<EntityBaseCore>();
                         var walk = new GraphSaveWalk();
 
-                        for (var index = 0; index < startingPoints.Count; index++)
+                        // The deletions come first. EF Core deletes a tracked child along with a row it is told to delete, even
+                        // when the child already refers to the new row that takes over the key
+                        foreach (var row in planned.Where(row => row.Operation == RowState.Removed))
                         {
-                            var target = heldBack is not null && index >= firstHeldBack ? heldBack.Context : context;
-                            TrackNode(
-                                target,
-                                startingPoints[index],
-                                cascadeSave,
-                                cascadeDelete,
-                                tracked,
-                                entries,
-                                order,
-                                consistency,
-                                navigations,
-                                walk
-                            );
+                            context.Entry(row.Entity).State = EntityState.Deleted;
+                        }
+
+                        foreach (var root in changedRoots)
+                        {
+                            TrackNode(context, root, cascadeSave, tracked, entries, heldBackRows, later, consistency, navigations, walk);
+                        }
+
+                        // The second context takes them all
+                        heldBackRows.Clear();
+
+                        foreach (var row in later.Where(row => !row.IsRemoved).ToList())
+                        {
+                            TrackNode(heldBack!.Context, row, cascadeSave, tracked, entries, heldBackRows, later, consistency, navigations, walk);
+                        }
+
+                        foreach (var row in later.Where(row => row.IsRemoved))
+                        {
+                            TrackDeletedNode(context, row, cascadeDelete, tracked, entries, navigations, walk);
                         }
 
                         return await SaveTrackedGraphAsync(
@@ -5741,7 +5778,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                             tracked,
                             entries,
                             navigations,
-                            order,
                             stored,
                             consistency,
                             cascadeSave,
@@ -5761,14 +5797,63 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             // What the After hooks did to the graph stays, as on a direct write; what they wrote to the database rolled back
             navigations.RestoreKeepingHookChanges();
 
-            // The new rows of a failed save are saved again: they go back to the foreign keys the caller left unset
-            consistency.RestoreFilled();
+            // The rows of a failed save are saved again: they go back to the keys they came with
+            consistency.RestoreKeys();
             throw;
         }
     }
 
     /// <summary>
-    /// Returns a second context for the held-back rows (the third stage of <see cref="GraphSaveOrder"/>) when one of them
+    /// Lists the rows the save is going to write, as they are marked before the Before hooks are asked: the new and updated
+    /// rows in graph order, then the deletions, children first (the order <see cref="GraphSavePlan"/> starts from)
+    /// </summary>
+    private static List<GraphSavePlan.Row> PlannedRows(IReadOnlyList<TEntity> roots, bool cascadeSave, bool cascadeDelete)
+    {
+        var rows = new List<GraphSavePlan.Row>();
+        var deleted = new List<GraphSavePlan.Row>();
+        var walk = new GraphSaveWalk();
+
+        foreach (var root in roots)
+        {
+            Add(root);
+        }
+
+        rows.AddRange(deleted);
+        return rows;
+
+        void Add(EntityBaseCore entity)
+        {
+            if (entity.IsRemoved)
+            {
+                AddDeleted(entity);
+                return;
+            }
+
+            if (entity.RowState != RowState.Unchanged)
+            {
+                rows.Add(new GraphSavePlan.Row(entity, entity.RowState));
+            }
+
+            foreach (var child in cascadeSave ? walk.ChildrenOf(entity) : [])
+            {
+                Add(child);
+            }
+        }
+
+        void AddDeleted(EntityBaseCore entity)
+        {
+            foreach (var child in cascadeDelete ? walk.ChildrenOf(entity) : [])
+            {
+                AddDeleted(child);
+            }
+
+            // No statement is sent for a new row below a deleted one
+            deleted.Add(new GraphSavePlan.Row(entity, entity.IsAdded ? RowState.Unchanged : RowState.Removed));
+        }
+    }
+
+    /// <summary>
+    /// Returns a second context for the rows that take a value of a deleted row, with the rows below them, when one of them
     /// takes, in an alternate key, a value a row of the save deletes still holds; otherwise null, and the whole save runs
     /// in one SaveChanges.
     /// </summary>
@@ -5777,10 +5862,10 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// EF Core never writes an alternate key, so the save writes it itself before SaveChanges (see
     /// <see cref="WriteOwnColumnsAsync"/>). Nothing can run between the statements of one SaveChanges, and the unique
     /// indexes that order the rows that take a unique value (<c>HasIndex(...).IsUnique()</c>) do not order a key: written
-    /// before SaveChanges, the key would meet the row the save is about to delete and be refused. So the held-back rows are
+    /// before SaveChanges, the key would meet the row the save is about to delete and be refused. So those held-back rows are
     /// tracked by a second context that shares the connection and the transaction, and are saved after the SaveChanges of
     /// the first one: their alternate keys are written after the deletions, and the rows below them (a new row that refers
-    /// to the new value) after those keys, as the QuickER repositories write the three stages.
+    /// to the new value) after those keys, as the QuickER repositories write them.
     /// </para>
     /// <para>
     /// Both contexts keep their entries pending until the commit (SaveChanges runs with acceptAllChangesOnSuccess=false),
@@ -5791,17 +5876,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// </remarks>
     private async Task<HeldBackContext?> HeldBackContextAsync(
         TContext context,
-        GraphSaveOrder? order,
-        bool cascadeSave,
+        IReadOnlyList<(EntityBaseCore Row, IReadOnlyList<PropertyInfo> Properties)> taken,
         CancellationToken cancellationToken
     )
     {
-        if (
-            order is null
-            || !order.HeldBack.Any(row =>
-                TakesDeletedAlternateKey(context.Model, order, row, cascadeSave, new GraphSaveWalk())
-            )
-        )
+        if (!taken.Any(value => value.Row.IsUpdated && IsAlternateKey(value.Row, value.Properties)))
         {
             return null;
         }
@@ -5818,6 +5897,10 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             await heldBack.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+
+        bool IsAlternateKey(EntityBaseCore row, IReadOnlyList<PropertyInfo> properties) =>
+            context.Model.FindEntityType(row.GetType()) is { } entityType
+            && properties.All(property => AlternateKeyColumns(entityType).Any(column => column.Name == property.Name));
     }
 
     /// <summary>
@@ -5966,37 +6049,6 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     }
 
     /// <summary>
-    /// Whether <paramref name="entity"/>, or a row the save writes below it, updates an alternate key to a value a row of the
-    /// save deletes still holds (the rule <see cref="GraphSaveOrder"/> holds rows back by, limited to the alternate keys).
-    /// </summary>
-    private static bool TakesDeletedAlternateKey(
-        global::Microsoft.EntityFrameworkCore.Metadata.IModel model,
-        GraphSaveOrder order,
-        EntityBaseCore entity,
-        bool cascadeSave,
-        GraphSaveWalk walk
-    )
-    {
-        if (entity.IsUpdated && model.FindEntityType(entity.GetType()) is { } entityType)
-        {
-            var alternateKeys = AlternateKeyColumns(entityType);
-
-            if (
-                alternateKeys.Length > 0
-                && order.TakesDeletedValue(entity, alternateKeys.Select(column => column.Name).ToArray())
-            )
-            {
-                return true;
-            }
-        }
-
-        // A deleted row below is saved by the second stage, not with the held-back row
-        return cascadeSave
-            && walk.ChildrenOf(entity)
-                .Any(child => !order.Defers(child) && TakesDeletedAlternateKey(model, order, child, cascadeSave, walk));
-    }
-
-    /// <summary>
     /// Saves the tracked graph. It runs SaveChanges within an explicit transaction (Before → SaveChanges → After → Commit) when
     /// any of the recorded types has a save hook registration, or when the save deletes some rows and updates others (the
     /// stored foreign keys are read in the same transaction, see <see cref="AdoptStoredForeignKeysAsync"/>), or when it
@@ -6019,8 +6071,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         List<TrackedOperation> tracked,
         IReadOnlyDictionary<EntityBaseCore, EntityEntry> entries,
         NavigationSnapshot navigations,
-        GraphSaveOrder? order,
-        IReadOnlyList<GraphSaveOrder.StoredRow> stored,
+        IReadOnlyList<GraphSavePlan.StoredRow> stored,
         GraphConsistency consistency,
         bool cascadeSave,
         bool cascadeDelete,
@@ -6051,7 +6102,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         if (!hasHooks && !readsStoredForeignKeys && !writesOwnColumns && !readsStoredUniqueValues && heldBack is null)
         {
             // Lists the operations as the hook path does, which fills the unset foreign keys, and registers the inserts
-            var plain = await CollectAsync(null).ConfigureAwait(false);
+            var plain = await AskAsync(null).ConfigureAwait(false);
             RegisterOperations(tracked);
 
             // No hooks: SaveChanges without an explicit transaction (executed internally as a single transaction), on the
@@ -6068,13 +6119,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             return SaveHookSession.ResultOf(null, rowsWithoutHooks, plain);
         }
 
-        // Hook path: a session that supplies After with a context enclosing the in-progress context (and its CurrentTransaction).
-        var hooks = hasHooks
-            ? new SaveHookSession(_saveHooks!, _ => new EfCoreSaveHookContext(context), requireAllOperations)
-            : null;
+        var hooks = hasHooks ? new SaveHookSession(_saveHooks!, requireAllOperations) : null;
 
         // Before pass (prior to SaveChanges): the hooks can still assign the key of a new row, which is not registered yet
-        var operations = await CollectAsync(hooks).ConfigureAwait(false);
+        var operations = await AskAsync(hooks).ConfigureAwait(false);
+        navigations.TakeUnregistered(roots);
         var survivors = operations
             .Operations.Select(op => new TrackedOperation(op.Entity, EntryOf(op), op.Operation))
             .ToList();
@@ -6187,7 +6236,9 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                 // After pass (pre-commit): fires in recorded order with the operation actually performed (Insert when switched).
                 if (hooks is not null)
                 {
-                    var hooksApply = hooks.HasHooksFor(operations);
+                    // The context encloses the in-progress context (and its CurrentTransaction)
+                    var afterHooks = hooks.ForWriting(_ => new EfCoreSaveHookContext(context));
+                    var hooksApply = afterHooks.HasHooksFor(operations);
                     var written = hooksApply ? KeepWrittenValues(survivors) : null;
                     var beforeHooks = hooksApply ? navigations.Current() : null;
 
@@ -6195,7 +6246,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
                     {
                         foreach (var op in survivors)
                         {
-                            await hooks.InvokeAfterAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false);
+                            await afterHooks.InvokeAfterAsync(op.Entity, op.Operation, cancellationToken).ConfigureAwait(false);
                         }
                     }
                     finally
@@ -6250,23 +6301,45 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         operations.Settle();
         return SaveHookSession.ResultOf(hooks, rows, operations);
 
-        // The entry of a row (null for a new row below a deleted one, which has no row to delete)
-        EntityEntry? EntryOf(GraphSaveOperation op) =>
-            op.Operation == SaveOperation.Delete && !op.HasStoredRow
-                ? null
-                : entries.TryGetValue(op.Entity, out var entry) ? entry : context.Entry(op.Entity);
+        // The entry of a row (null for a new row below a deleted one, which has no row to delete). A row deleted through an
+        // unchanged second instance is deleted by the entry of the instance the context tracks, if it tracks one
+        EntityEntry? EntryOf(GraphSaveOperation op)
+        {
+            if (op.Operation == SaveOperation.Delete && !op.HasStoredRow)
+            {
+                return null;
+            }
 
-        Task<GraphSaveOperations> CollectAsync(SaveHookSession? session) =>
-            GraphSaveOperations.CollectAsync(
+            var tracks = entries.ContainsKey(op.Entity)
+                ? op.Entity
+                : consistency.InstancesOf(op.Entity).FirstOrDefault(other => !other.IsAdded && entries.ContainsKey(other));
+            return tracks is null ? context.Entry(op.Entity) : entries[tracks];
+        }
+
+        // Asks the Before hooks and puts the operations in the order the After hooks are called in, planned from what the hooks
+        // left of the marks and the values read before they ran
+        async Task<GraphSaveOperations> AskAsync(SaveHookSession? session)
+        {
+            var asked = await GraphSaveOperations.AskAsync(
                 roots,
                 cascadeSave,
                 cascadeDelete,
-                order,
                 consistency,
                 session,
                 cancellationToken,
                 navigations.ChildrenOf
-            );
+            ).ConfigureAwait(false);
+
+            // A hook that marked a row removed can leave the foreign key of a row that names it unread
+            if (session is not null && asked.UnreadForeignKeys(stored) is { Count: > 0 } unread)
+            {
+                await ReadStoredRowsAsync(context, unread, cancellationToken).ConfigureAwait(false);
+                stored = [.. stored, .. unread];
+            }
+
+            asked.Arrange(stored);
+            return asked;
+        }
 
         // Writes what SaveChanges would not write for the surviving entries one context tracks, then runs its SaveChanges
         // (the rows written here that SaveChanges does not write count among the rows of the save)
@@ -6274,11 +6347,14 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         {
             // First, before anything that runs the change detection (see WriteOwnColumnsAsync). The entries are chosen by
             // the operation recorded for them, which a retry keeps, not by their state, which can change on the way
+            var ownWrites = survivors
+                .Where(op => WritesOwnColumns(op) && ReferenceEquals(op.Entry!.Context, target))
+                .ToList();
             var ownRows = await WriteOwnColumnsAsync(
                 target,
-                survivors
-                    .Where(op => WritesOwnColumns(op) && ReferenceEquals(op.Entry!.Context, target))
-                    .Select(op => op.Entry!),
+                GraphSavePlan
+                    .ArrangeUniqueValues([.. ownWrites.Select(op => new GraphSavePlan.Row(op.Entity, RowState.Updated))], stored)
+                    .Select(index => ownWrites[index].Entry!),
                 mode,
                 attempt,
                 cancellationToken
@@ -6288,7 +6364,7 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
             KeepStoredUnboundedBinaries(target);
 {{~ end ~}}
 
-            // The held-back context deletes nothing (the deletions are the second stage), so this reads nothing there
+            // The held-back context deletes nothing (the first context does), so this reads nothing there
             if (readsStoredForeignKeys)
             {
                 await AdoptStoredForeignKeysAsync(target, cancellationToken).ConfigureAwait(false);
@@ -6388,44 +6464,27 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     /// parent, and would write a parent the save was never asked to write.
     /// </para>
     /// <para>
-    /// The recording order is the order the save hooks' Before/After fire in, and it follows the QuickER repositories (the
-    /// stages of <see cref="GraphSaveOrder"/>; a child <paramref name="order"/> leaves to another stage is skipped): an
-    /// entity that is kept is recorded before its children, and a deleted entity after its descendants (children first). The
-    /// descendants of a deleted entity are recorded as a deletion group when <paramref name="cascadeDelete"/> is
-    /// <c>true</c>, whatever <paramref name="cascadeSave"/> says (the QuickER repositories delete the children of a removed
-    /// root first in that case as well); <paramref name="cascadeSave"/> only decides whether the children of an entity that
-    /// is kept are saved.
+    /// A deleted row and a row the second context saves (<paramref name="heldBack"/>) are left out with the rows below them and
+    /// added to <paramref name="later"/>. The recording order decides neither the order of the statements (EF Core orders
+    /// those of its SaveChanges itself) nor the one of the save hooks (<see cref="GraphSaveOperations"/>).
     /// </para>
     /// </remarks>
     private static void TrackNode(
         TContext context,
         EntityBaseCore entity,
         bool cascadeSave,
-        bool cascadeDelete,
         List<TrackedOperation> tracked,
         Dictionary<EntityBaseCore, EntityEntry> entries,
-        GraphSaveOrder? order,
+        HashSet<EntityBaseCore> heldBack,
+        List<EntityBaseCore> later,
         GraphConsistency consistency,
         NavigationSnapshot navigations,
         GraphSaveWalk walk
     )
     {
-        if (entity.IsRemoved)
+        if (entity.IsRemoved || heldBack.Contains(entity))
         {
-            // Children first, as the QuickER repositories delete them
-            if (cascadeDelete)
-            {
-                foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
-                {
-                    TrackDeletedNode(context, child, tracked, entries, navigations, walk);
-                }
-            }
-
-            var removedEntry = context.Entry(entity);
-            removedEntry.State = EntityState.Deleted;
-            entries[entity] = removedEntry;
-            RecordOperation(tracked, entity, removedEntry);
-
+            later.Add(entity);
             return;
         }
 
@@ -6457,28 +6516,11 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
         // The children are the ones the graph held before the registrations fixed up the collections (see NavigationSnapshot.ChildrenOf)
         foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
         {
-            // A deleted or held-back child starts a later stage (see GraphSaveOrder)
-            if (order is not null && order.Defers(child))
-            {
-                continue;
-            }
-
-            TrackNode(
-                context,
-                child,
-                cascadeSave,
-                cascadeDelete,
-                tracked,
-                entries,
-                order,
-                consistency,
-                navigations,
-                walk
-            );
+            TrackNode(context, child, cascadeSave, tracked, entries, heldBack, later, consistency, navigations, walk);
         }
     }
 
-    /// <summary>Registers a descendant of a deleted entity for deletion, after its own descendants (children first).</summary>
+    /// <summary>Registers a deleted entity, after its own descendants when the deletion cascades (children first).</summary>
     /// <remarks>
     /// An Added descendant (not inserted into the database yet) has no row to delete, so it is not registered with EF Core;
     /// it is still recorded, without an entry, so that the delete hooks run for it as they do in the QuickER repositories,
@@ -6487,15 +6529,16 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     private static void TrackDeletedNode(
         TContext context,
         EntityBaseCore entity,
+        bool cascadeDelete,
         List<TrackedOperation> tracked,
         Dictionary<EntityBaseCore, EntityEntry> entries,
         NavigationSnapshot navigations,
         GraphSaveWalk walk
     )
     {
-        foreach (var child in walk.ChildrenOf(entity, navigations.ChildrenOf(entity)))
+        foreach (var child in cascadeDelete ? walk.ChildrenOf(entity, navigations.ChildrenOf(entity)) : [])
         {
-            TrackDeletedNode(context, child, tracked, entries, navigations, walk);
+            TrackDeletedNode(context, child, cascadeDelete, tracked, entries, navigations, walk);
         }
 
         if (entity.IsAdded)
@@ -6511,6 +6554,10 @@ public abstract class EfCoreRepositoryCore<TEntity, TKey, TContext>(
     }
 
     /// <summary>Gives the entry of every operation the state that makes SaveChanges run it.</summary>
+    /// <remarks>
+    /// The context takes a new row with the key of a deleted one only after it was told of the deletion. The rows marked
+    /// removed are registered before the Before hooks, and the new rows here, after them.
+    /// </remarks>
     private static void RegisterOperations(IReadOnlyList<TrackedOperation> operations)
     {
         foreach (var op in operations)

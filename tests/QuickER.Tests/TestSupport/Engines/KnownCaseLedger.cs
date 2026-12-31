@@ -58,6 +58,27 @@ public sealed class KnownCaseLedger
             ReasonContains: reasonContains
         );
 
+    /// <summary>docs に書いて受け入れたケースの項目を作る</summary>
+    /// <param name="caseId">ケース ID</param>
+    /// <param name="finding">指摘の番号</param>
+    /// <param name="reason">受け入れた理由と、書いてある場所</param>
+    /// <param name="reasonContains">失敗のメッセージに含まれるべき理由の断片</param>
+    public static KnownEntry Accepted(
+        string caseId,
+        string finding,
+        string reason,
+        string reasonContains
+    ) =>
+        new(
+            finding,
+            KnownKind.Accepted,
+            null,
+            reason,
+            caseId,
+            KnownMatch.KeyOnly,
+            ReasonContains: reasonContains
+        );
+
     /// <summary>ケース ID の失敗を台帳と突き合わせる</summary>
     /// <param name="caseId">ケース ID</param>
     /// <param name="body">検証本体</param>

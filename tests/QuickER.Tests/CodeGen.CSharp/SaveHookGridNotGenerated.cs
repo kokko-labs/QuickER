@@ -13,14 +13,15 @@ internal static class SaveHookGridNotGenerated
             [
                 ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "SaveHookMoves"),
                 ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "SaveHookAddedRows"),
+                ProtectionNames.EnginePart(EngineIds.GeneratedRuntime, "SaveHookUnmarks"),
             ],
             [
                 NotGenerated.Accepted(
                     "skipping-hook",
                     "グラフに初めからある行の操作をスキップするフック",
                     "飛ばした操作は行を変えない。スキップの意味論は決まった形の行と実装先の一致が受け持つ。"
-                        + "フックの足した行を飛ばす形は、足した行の総当たりが作る",
-                    "`SaveHookAdoSqliteRuntimeTests`・`GeneratedRuntime/SaveHookAddedRows`"
+                        + "フックの足した行を飛ばす形は足した行の総当たりが、印を外した行を飛ばす形は印を外す総当たりが作る",
+                    "`SaveHookAdoSqliteRuntimeTests`・`GeneratedRuntime/SaveHookAddedRows`・`GeneratedRuntime/SaveHookUnmarks`"
                 ),
                 NotGenerated.Accepted(
                     "remote-in-memory-backend",
@@ -41,13 +42,6 @@ internal static class SaveHookGridNotGenerated
                     "保存と同じトランザクションで DB へ直に書く口で、グラフの行を変えない",
                     "`SaveHookAdoSqliteRuntimeTests`・`SaveHookAdoSqliteBinaryWriteRuntimeTests`"
                 ),
-                NotGenerated.Pending(
-                    "unmarking-hook",
-                    "フックが MarkUnchanged で、保存の書く行の印を外す形",
-                    "round2-fixes",
-                    "docs のフックの節に決まりが無く、何を正しいとするかを先に決める",
-                    NotGenerated.Unguarded
-                ),
                 NotGenerated.Accepted(
                     "refused-before-hooks",
                     "Before より前の検査が断るグラフ（値を変えた行と、同じ主キーの新しい行を一緒に持つ形・消す子を配列で持つ形）",
@@ -67,18 +61,22 @@ internal static class SaveHookGridNotGenerated
                     NotGenerated.Unguarded
                 ),
                 NotGenerated.Accepted(
+                    "child-refers-to-its-parent",
+                    "グラフの子が、親への参照も持つ形",
+                    "書く順は外部キーの列から決める。参照も読むのは EF Core だけで、答えが変わるのは、消す行の主キーを新しい親が取る形だけになる。その形は置き換えの総当たりが、参照の有無の両方で作る",
+                    "`GraphSaveReplacedKeyTests`"
+                ),
+                NotGenerated.Accepted(
                     "three-levels",
                     "孫の行を変えるフック",
                     "親と子の間の前後と同じ規則が段ごとに当たる。段の深さが効く書く順は、書く順の総当たりが 3 段と 4 段で作る",
                     "`GeneratedRuntime/GraphSaveOrder`"
                 ),
-                NotGenerated.Pending(
+                NotGenerated.Accepted(
                     "sql-server-backend",
-                    "SQL Server の Repository で、フックがグラフの行の印・キー・値を変える形",
-                    "round2-fixes",
-                    "SQL Server では、After フックの SQL が行を書く形とトリガーだけを UserTriggerSqlServerGridRuntimeTests が流す。"
-                        + "手元の行を変える手は、直した後の答えが決まってから同じ表へ足す",
-                    NotGenerated.Unguarded
+                    "SQL Server の Repository で保存する組",
+                    "QuickER 版の SQL Server は SQLite と同じ保存の部品を通る。時点・手・操作・先の印ごとの 1 組を、SQLite と答えを比べて流す",
+                    "`SaveHookSqlServerGridRuntimeTests`"
                 ),
             ]
         )

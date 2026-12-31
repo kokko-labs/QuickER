@@ -107,20 +107,7 @@ public sealed class ForeignKeyFillTests(ITestOutputHelper output)
             ]
         );
 
-    private static readonly KnownFailureSet Known = new(
-        EngineIds.GeneratedRuntime,
-        [
-            new(
-                "R2EN6",
-                KnownKind.Pending,
-                "round2-fixes",
-                null,
-                Part,
-                KnownMatch.Predicate,
-                Predicate: failure => failure.Source is ("byte[]", EmptyLevel)
-            ),
-        ]
-    );
+    private static readonly KnownFailureSet Known = new(EngineIds.GeneratedRuntime, []);
 
     [Fact(
         DisplayName = "[外部キーを埋める] 新しい子の未設定の外部キーには、どの型・どの書き方でも親のキーが入る"
