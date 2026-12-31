@@ -25,7 +25,11 @@ internal sealed record PlStored(string? Parent, string Value);
 /// </para>
 /// <para>
 /// 行の側の口は、親のある一覧に働く。無ければ、まだ居る一覧のうち最後に入れたものに働く。親のある行の状態は、親の一覧だけが変える。
-/// 状態を変える一覧へ、最後に外した一覧として戻した行は、保存していない新しい行も含めて、外す直前の状態に戻る。
+/// 削除の予定の行に、印を付けるか外す口は何もしない。予定を取り消すのは一覧へ戻す手だけで、戻した行は外す直前の印のまま戻る。
+/// </para>
+/// <para>
+/// 削除の保存を受け入れた行は、どの消し方でも同じ「消した行」になる。新しい行として保存されるのは、親のある一覧か、ほかに誰も持たない
+/// 一覧へ入れ直したときと、<c>MarkAdded</c> を呼んだとき。ほかの口は何もしない。下の行は、その行と一緒に戻る。
 /// </para>
 /// <para>
 /// 親を消すと、その下の行も一緒に消える（親が保存していない新しい行でも同じ）。削除した親の下へ後から移した行も、親を戻さずに保存すれば
@@ -38,6 +42,7 @@ internal sealed class PlOracle
     private readonly Dictionary<string, Row> _rows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Held> _lists = new(StringComparer.Ordinal);
     private readonly string _root;
+    private readonly HashSet<string> _everStored = new(StringComparer.Ordinal);
     private int _sequence;
     private int _edits;
     private Plan? _saved;
@@ -62,6 +67,7 @@ internal sealed class PlOracle
                 seed.Id
             );
             Store[seed.Id] = new PlStored(seed.Parent, SeedValue(seed.Id));
+            _everStored.Add(seed.Id);
         }
     }
 
@@ -73,11 +79,6 @@ internal sealed class PlOracle
 
     /// <summary>いま保存すると、外部キーの直し忘れかキーの打ち替えで断られるはずか</summary>
     public bool WouldRefuse => RefusedRow is not null;
-
-    /// <summary>
-    /// 受け入れた後に「変更なし」になるのが仕様の行（削除した根へ <c>AcceptChanges</c> を呼んだときの、その根だけ）
-    /// </summary>
-    public string? AcceptedDeletedRoot { get; private set; }
 
     /// <summary>最初の行の値</summary>
     public static string SeedValue(string row) =>
@@ -110,7 +111,7 @@ internal sealed class PlOracle
         TrackedBy(list).Count > 0
         || _lists[list].Items.Any(row => _rows[row].IsDeleted || !Store.ContainsKey(row));
 
-    /// <summary>行が <c>Removed</c> でよいか（利用者が印を付けたか、削除の予定か、削除を保存した後か、上の行の削除が済んだと利用者が言った後）</summary>
+    /// <summary>行が <c>Removed</c> でよいか（利用者が印を付けたか、削除の予定か、削除を保存した後か、その行か上の行の削除が済んだと利用者が言った後）</summary>
     public bool MayBeRemoved(string row)
     {
         if (_rows[row].IsDeleted || _rows[row].Dead)
@@ -118,7 +119,7 @@ internal sealed class PlOracle
             return true;
         }
 
-        for (var at = ParentOnScreen(row); at is not null; at = ParentOnScreen(at))
+        for (var at = row; at is not null; at = ParentOnScreen(at))
         {
             if (_rows[at].SaidDeleted && !IsHeld(at))
             {
@@ -129,11 +130,11 @@ internal sealed class PlOracle
         return false;
     }
 
-    /// <summary>上の行と一緒に消え、その行がまだ戻っていない行（どの一覧に見えていても <c>Removed</c> のはず。並びは Id の順）</summary>
+    /// <summary>店から消えて、まだ戻していない行（消した行と、上の行と一緒に消えた行。どの一覧に見えていても <c>Removed</c> のはず。並びは Id の順）</summary>
     public IReadOnlyList<string> LostRows() =>
         [
             .. _rows
-                .Where(row => row.Value.Lost)
+                .Where(row => row.Value.Lost || row.Value is { Gone: true, Dead: true })
                 .Select(row => row.Key)
                 .Order(StringComparer.Ordinal),
         ];
@@ -237,6 +238,7 @@ internal sealed class PlOracle
                 foreach (var row in step.Rows!)
                 {
                     _rows[row].LoadedAlone = true;
+                    _saved?.ReloadedSince.Add(row);
                 }
 
                 return;
@@ -291,15 +293,16 @@ internal sealed class PlOracle
                     Drop(step.List!, row);
                     _rows[row].SaidDeleted = true;
 
-                    if (_rows[row].LastOutOf == step.List)
-                    {
-                        _rows[row].LastOutOf = null;
-                    }
-
                     if (_rows[row].Trackers.Count == 0 && _rows[row].Planned)
                     {
                         (_rows[row].Planned, _rows[row].Marked) = (false, IsHeld(row));
                     }
+                }
+
+                // この一覧から外した、保存していない新しい行も手放す（印は変わらない）
+                foreach (var intent in _rows.Values.Where(row => row.PlannedBy == step.List))
+                {
+                    (intent.Planned, intent.PlannedBy) = (false, null);
                 }
 
                 return;
@@ -335,17 +338,27 @@ internal sealed class PlOracle
 
                 return;
             case PlOp.MarkRemoved:
-                MarkDeleted(_rows[step.Row!]);
+                // 消した行にはもう消す物が無い
+                if (_rows[step.Row!] is { Planned: false, Gone: false } unmarked)
+                {
+                    (unmarked.Marked, unmarked.SaidNew) = (true, false);
+                }
+
                 return;
             case PlOp.MarkUnchanged:
             case PlOp.AssignUnchanged:
             case PlOp.AssignUpdated:
-                // 一覧が消すのを待つ行の状態は、戻すか片づけるまで動かない。一覧に置いたまま印だけが付いた行は、どの口でも印が消える
-                // （RowState = Updated も同じ。Mark の口と対になるのは、ほかの 3 つの状態だけ）
-                if (!AwaitsRemoval(step.Row!))
+                // 外してある行の状態は、戻すか片づけるまで動かず、消した行は、新しい行だと言うまで動かない。一覧に置いたまま印だけが付いた行は、
+                // どの口でも印が消える（RowState = Updated も同じ。Mark の口と対になるのは、ほかの 3 つの状態だけ）
+                if (_rows[step.Row!] is { Planned: false, Gone: false, Lost: false })
                 {
                     SayState(step.Row!);
-                    Unmark(_rows[step.Row!]);
+                    _rows[step.Row!].Marked = false;
+                }
+                else if (_rows[step.Row!].Lost && step.Op != PlOp.AssignUpdated)
+                {
+                    // 上の行と一緒に消えた行では、印だけが消える
+                    _rows[step.Row!].Marked = false;
                 }
 
                 // 外してある行への Updated の代入は、行を変えたとだけ伝える（戻した行は、次の保存が書く）
@@ -353,10 +366,10 @@ internal sealed class PlOracle
                 return;
             case PlOp.MarkAdded:
             case PlOp.AssignAdded:
-                if (!AwaitsRemoval(step.Row!))
+                if (!_rows[step.Row!].Planned)
                 {
                     SayState(step.Row!);
-                    Unmark(_rows[step.Row!]);
+                    _rows[step.Row!].Marked = false;
                     _rows[step.Row!].Gone = false;
                     // 保存が消した後・受け入れの前なら、受け入れがこの言い分を残す
                     _rows[step.Row!].SaidNew = _saved?.Erased.Contains(step.Row!) == true;
@@ -397,21 +410,25 @@ internal sealed class PlOracle
             case PlOp.Save:
                 (_savedList, _savedRow) = (null, null);
                 _saved = PlanSave();
-                _saved.ApplyTo(Store);
+                Commit(_saved);
+                return;
+            case PlOp.SaveRefused:
+                // 断られた保存は何も書かないので、画面の意図も店も変わらない（新しい行を組み立てる列は作らない）。消す行を保存に出したことだけが残る
+                Send(PlanSave());
                 return;
             case PlOp.SaveList:
                 (_savedList, _savedRow) = (step.List, null);
                 _saved = new Plan { OfList = true };
                 VisitList(step.List!, deleting: false, _saved);
                 TakeOver(_saved);
-                _saved.ApplyTo(Store);
+                Commit(_saved);
                 return;
             case PlOp.SaveRow:
                 (_savedList, _savedRow) = (null, step.Row);
                 _saved = new Plan();
                 Visit(step.Row!, null, deleting: false, _saved);
                 TakeOver(_saved);
-                _saved.ApplyTo(Store);
+                Commit(_saved);
                 return;
             case PlOp.AcceptList:
                 Accept(PlOp.AcceptSaved);
@@ -426,18 +443,11 @@ internal sealed class PlOracle
                 // 保存が消した行を一覧がまだ待っていれば、行の保存を受け入れたのと同じになる
                 if (AwaitsRemoval(step.Row!) && _saved?.Erased.Contains(step.Row!) == true)
                 {
-                    Accept(PlOp.AcceptSaved);
+                    Accept(step.Op, step.Row);
                 }
-                else
+                else if (_rows[step.Row!] is { Planned: false, Gone: false, Lost: false } accepted)
                 {
-                    // 一覧が消すのを待つ行のほかは、保存していない削除の印も消える
-                    if (!AwaitsRemoval(step.Row!))
-                    {
-                        SayState(step.Row!);
-                        Unmark(_rows[step.Row!]);
-                    }
-
-                    AcceptGone(step.Row!);
+                    AcceptRow(step.Row!, accepted);
                 }
 
                 return;
@@ -533,25 +543,26 @@ internal sealed class PlOracle
         held.Entered[row] = ++_sequence;
 
         var intent = _rows[row];
-        var back = intent.LastOutOf == list;
+
+        // 消した行は、頼み直した所でだけ新しい行になる。ほかでも見せている行を、親の無い一覧にも見せるのは、頼み直しではない
+        if (held.Parent is not null || !IsHeldBesides(list, row))
+        {
+            intent.Gone = false;
+
+            // 頼み直したのは一覧の側の操作で、開いている編集の中身ではない。後から取り消しても、また消した行にはならない
+            if (intent.Editing is { } editing)
+            {
+                editing.Gone = false;
+            }
+        }
 
         if (held.Parent is not null)
         {
             PlaceBelow(row);
-            intent.Marked = back ? intent.BeforeLastOut.Marked : intent.Marked;
-            intent.LastOutOf = null;
             return;
         }
 
-        if (back)
-        {
-            Drop(list, row);
-            // 外している間に付けた削除の印は、ここで消える。修正の区切り「row-state-answers」では、ほかの一覧も見せている行
-            // （root × remove-shown × mark-removed・edit-mark-removed・mark-removed-edit × same）の印が残るように変わる
-            Restore(intent);
-            intent.LastOutOf = null;
-        }
-        else if (
+        if (
             intent.PlannedBy == list
             || intent.Trackers.Contains(list)
             || intent.Trackers.Count == 0
@@ -560,24 +571,6 @@ internal sealed class PlOracle
             // 覚えている一覧の無い予定は、まだ保存していない新しい行の分だけ。どの一覧へ入れても消える
             Release(list, row);
         }
-    }
-
-    /// <summary>最後に外した一覧へ戻った行を、外す直前の状態へ戻す</summary>
-    /// <remarks>
-    /// 外す前からあった削除の予定は、予定にした一覧がまだ覚えている間だけ続く。片づけられていれば、予定になる前の印へ戻る。
-    /// </remarks>
-    private static void Restore(Row intent)
-    {
-        var before = intent.BeforeLastOut;
-
-        if (before.Planned && intent.Planned && intent.PlannedBy == before.PlannedBy)
-        {
-            intent.Marked = before.Marked;
-            return;
-        }
-
-        (intent.Planned, intent.PlannedBy) = (false, null);
-        intent.Marked = before.Planned ? before.MarkedBeforeRemoval : before.Marked;
     }
 
     /// <summary>行が親の下へ入った（待っていた削除は全部消え、先に見せていた一覧は行の居場所でなくなる）</summary>
@@ -603,6 +596,9 @@ internal sealed class PlOracle
             return;
         }
 
+        // 削除を保存した行も、次の保存が挿入する所へ戻っていれば、もう新しい行
+        _rows[row].NewAgain |= _rows[row].Dead && PlanSave().Written.ContainsKey(row);
+
         // 後から別の親の下へ入った行は、移っただけ
         var moved =
             place is not null
@@ -616,8 +612,6 @@ internal sealed class PlOracle
         {
             return;
         }
-
-        NoteOut(list, row, hadParent: place is not null);
 
         // 一度も保存に出していない新しい行は、消す相手の行が店に無い。ほかの一覧がまだ持っていれば、外しても何も残らず、
         // その一覧を保存すれば書かれる。保存が消したことは、受け入れるまで画面に届かないので、店に行がある間と同じに扱う
@@ -642,51 +636,11 @@ internal sealed class PlOracle
         }
     }
 
-    /// <summary>行の状態を変える一覧から外したことを、外す直前の状態と一緒に控える</summary>
-    /// <remarks>
-    /// 親のある行（親の一覧に居たか、最後に外した一覧に親がある行）の状態は、親の一覧だけが変える。親の無い一覧から外しても控えない。
-    /// </remarks>
-    private void NoteOut(string list, string row, bool hadParent)
-    {
-        var intent = _rows[row];
-        hadParent |= intent.LastOutOf is { } lastOut && _lists[lastOut].Parent is not null;
-
-        if (_lists[list].Parent is not null || !hadParent)
-        {
-            intent.LastOutOf = list;
-            intent.BeforeLastOut = (
-                intent.Marked,
-                intent.MarkedBeforeRemoval,
-                intent.Planned,
-                intent.PlannedBy
-            );
-        }
-    }
-
-    /// <summary>行に削除の印を付ける</summary>
-    /// <remarks>
-    /// どこにも居ない新しい行には取り消す削除が無いので、外した一覧とは別の一覧へ入れても、外している間の印は残る。外した一覧へ
-    /// 戻したときに消えるのは、保存済みの行と同じ（<see cref="Restore"/>）。
-    /// </remarks>
-    private static void MarkDeleted(Row intent)
-    {
-        (intent.Marked, intent.SaidNew) = (true, false);
-        intent.MarkedBeforeRemoval |= intent.Planned && intent.Trackers.Count == 0;
-    }
-
-    /// <summary>行の削除の印を外す（どこにも居ない新しい行では、別の一覧へ入れたときに戻す印も外す）</summary>
-    private static void Unmark(Row intent)
-    {
-        intent.Marked = false;
-        intent.MarkedBeforeRemoval &= !(intent.Planned && intent.Trackers.Count == 0);
-    }
-
-    /// <summary>行を削除の予定にする（外す前の印を控える）</summary>
+    /// <summary>行を削除の予定にする</summary>
     private void PlanRemoval(string list, string row)
     {
         if (!_rows[row].Planned)
         {
-            _rows[row].MarkedBeforeRemoval = _rows[row].Marked;
             _rows[row].Planned = true;
             _rows[row].PlannedBy = list;
         }
@@ -712,7 +666,7 @@ internal sealed class PlOracle
         }
     }
 
-    /// <summary>削除の予定を続ける一覧が無くなった行を、外す前の印へ戻す</summary>
+    /// <summary>削除の予定を続ける一覧が無くなった行の、予定を終える（印は、予定の間に変わらないので外す前のまま）</summary>
     /// <remarks>
     /// 続けるのは、親のある一覧の分と、行の側の口で消した分と、行がどこにも居ない間の分。ほかに居る行の、親の無い一覧の分は、
     /// 覚えているだけに戻る。
@@ -734,7 +688,6 @@ internal sealed class PlOracle
         )
         {
             (intent.Planned, intent.PlannedBy) = (false, null);
-            intent.Marked = intent.MarkedBeforeRemoval;
         }
     }
 
@@ -750,11 +703,6 @@ internal sealed class PlOracle
 
         _lists[list].Items.Clear();
         _lists[list].Entered.Clear();
-
-        foreach (var intent in _rows.Values.Where(intent => intent.LastOutOf == list))
-        {
-            intent.LastOutOf = null;
-        }
 
         // 覚えていた一覧があるまま、どこにも居なくなった行は、削除の予定になる
         foreach (var row in cleared.Where(row => !IsHeld(row) && _rows[row].Trackers.Count > 0))
@@ -804,15 +752,23 @@ internal sealed class PlOracle
     }
 
     /// <summary>保存を受け入れる</summary>
-    private void Accept(PlOp entrance)
+    /// <param name="entrance">受け入れの口</param>
+    /// <param name="alone">行自身の口で受け入れた行（一覧は受け入れていないので、行はまだどの一覧からも出ない）</param>
+    private void Accept(PlOp entrance, string? alone = null)
     {
+        // 保存に出していない削除の無い根だけの受け入れは、保存が無くても通り、何も変えない
+        if (_saved is null && entrance == PlOp.AcceptChangesOnly)
+        {
+            return;
+        }
+
         var saved = _saved ?? throw new InvalidOperationException("受け入れは保存の後にだけ置ける");
 
         foreach (var id in saved.Written.Keys)
         {
             (_rows[id].Editing, _rows[id].HomeLost) = (null, false);
-            // 親の下で書けば、次からは店での親が分かる
-            _rows[id].LoadedAlone &= ParentOnScreen(id) is null;
+            // 親の下で書けば、次からは店での親が分かる。保存の後に読み直した行は、保存した行とは別のインスタンスなので、分からないまま
+            _rows[id].LoadedAlone &= ParentOnScreen(id) is null || saved.ReloadedSince.Contains(id);
         }
 
         var lost = new List<string>();
@@ -821,7 +777,7 @@ internal sealed class PlOracle
         {
             var row = _rows[id];
             var settledBefore = row.Dead;
-            row.Dead = true;
+            (row.Dead, row.NewAgain) = (true, false);
             // 受け入れが、言い切った状態を本当の結果で上書きする（保存の後・受け入れの前に新しい行だと言い切った行だけは、言い分が残る）
             row.SaidState = row.SaidNew;
 
@@ -845,16 +801,15 @@ internal sealed class PlOracle
             if (erased)
             {
                 // 消えた行は店に無い。もう一度入れれば、下の行ごと新しい行として保存される
-                row.LastOutOf = null;
                 row.Trackers.Clear();
                 row.DeletedBy.Clear();
                 SettlePlan(id);
             }
 
-            if (row.Marked || takenOut)
+            // 行自身の口で先に受け入れた行も、一覧の受け入れで一覧を出る
+            if ((row.Marked || takenOut || row.Gone) && id != alone)
             {
-                // 消えた行は、保存した一覧と、その下の一覧を出る（保存していない見せる一覧には残る）。印で消した行は、MarkAdded を
-                // 付けるまで保存されない
+                // 消えた行は、保存した一覧と、その下の一覧を出る（保存していない見せる一覧には残る）
                 foreach (var list in _lists.Values.Where(list => list.Items.Contains(id)))
                 {
                     if (LeavesOnAccept(id, list, saved))
@@ -865,15 +820,14 @@ internal sealed class PlOracle
                 }
             }
 
-            if (erased && takenOut)
+            // 消し方に依らず、消した行になる（受け入れより先に、新しい行だと言うか、画面へ戻してあれば、新しい行のまま）。受け入れより先に
+            // 行自身の AcceptChanges を呼んでいた行は、もう片づいている
+            if (erased && (row.Marked || takenOut))
             {
-                // 外して消した行は、外す前の印に依らず新しい行へ戻る。どれかの一覧に見えたまま消えた行だけは、MarkAdded を付けるまで保存されない
-                // （受け入れより先に付けてあれば、もう付いている）
-                (row.Marked, row.Gone) = (false, held && !row.SaidNew);
+                (row.Marked, row.Gone) = (false, !row.SaidNew);
             }
-            else if (erased && !row.Marked && !settledBefore)
+            else if (erased && !settledBefore)
             {
-                // 保存の後に画面へ戻した行は、受け入れより先に行自身の AcceptChanges を呼んでいても、新しい行になる
                 row.Gone = false;
             }
 
@@ -886,20 +840,9 @@ internal sealed class PlOracle
         }
 
         // AcceptChanges は保存を見ないので、一緒に消えた行のことを言わない
-        if (entrance == PlOp.AcceptSaved)
+        if (alone is not null || entrance == PlOp.AcceptSaved)
         {
             LoseRowsBelow(lost);
-        }
-
-        if (
-            entrance != PlOp.AcceptSaved
-            && _root != PlIds.Roots
-            && saved.Deleted.Contains(_root)
-            && _rows[_root].Marked
-        )
-        {
-            AcceptGone(_root);
-            AcceptedDeletedRoot = _root;
         }
     }
 
@@ -926,13 +869,99 @@ internal sealed class PlOracle
             && (held.Parent is not null || ReferenceEquals(held, _lists[PlIds.Roots]));
     }
 
-    /// <summary>店に行の無い行を <c>AcceptChanges</c> で受け入れる（MarkAdded を付けるまで、画面にあっても保存に入らない）</summary>
-    private void AcceptGone(string row)
+    /// <summary>外してもいないし、消えてもいない行を、行自身の <c>AcceptChanges</c> で受け入れる</summary>
+    private void AcceptRow(string id, Row row)
     {
-        if (!Store.ContainsKey(row))
+        if (!row.Marked)
         {
-            _rows[row].Marked = false;
-            _rows[row].Gone = true;
+            SayState(id);
+            // 店に無い行をこう受け入れると、もう保存に入らない。保存が消したことをまだ受け入れていない行は、その受け入れが決める
+            row.Gone = !Store.ContainsKey(id) && (row.Dead || _saved?.Erased.Contains(id) != true);
+        }
+        else if (_everStored.Contains(id))
+        {
+            // 保存に出した削除だけが、ここへ来る（出していない削除は断る＝RefusedAcceptance）。捨てる新しい行は、捨てる行のまま
+            (row.Marked, row.Gone, row.Dead) = (false, true, true);
+        }
+    }
+
+    /// <summary>削除を一度も保存に出していないので、受け入れを断るはずの行（断らなければ null。店は変わらず、画面の意図も変わらない）</summary>
+    /// <remarks>
+    /// 断るのは、店にある行の削除だけ。保存していない新しい行を捨てたことと、外してある行自身の <c>AcceptChanges</c>（何も受け入れない）と、
+    /// 親の無い一覧の <c>AcceptRemoved</c>（選んだ行の片づけに使う）は断らない。
+    /// </remarks>
+    /// <param name="step">受け入れの手</param>
+    public string? RefusedAcceptance(PlStep step)
+    {
+        switch (step.Op)
+        {
+            case PlOp.AcceptRemoved:
+                return _lists[step.List!].Parent is null
+                    ? null
+                    : TrackedBy(step.List!)
+                        .FirstOrDefault(row => _rows[row].Planned && IsUnsentDeletion(row));
+            case PlOp.AcceptRowChanges:
+                return _rows[step.Row!].Planned ? null : FindUnsent(step.Row!);
+            case PlOp.AcceptRowChangesOnly:
+                return
+                    _rows[step.Row!] is { Planned: false, Marked: true }
+                    && IsUnsentDeletion(step.Row!)
+                    ? step.Row
+                    : null;
+            case PlOp.AcceptChanges:
+                return _root == PlIds.Roots ? FindUnsentIn(PlIds.Roots) : FindUnsent(_root);
+            case PlOp.AcceptChangesOnly:
+                return _root == PlIds.Roots ? FindUnsentIn(PlIds.Roots, below: false)
+                    : _rows[_root].Marked && IsUnsentDeletion(_root) ? _root
+                    : null;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>行が、状態を言い切るこの口で変わらないか（外してある行と、消した行。消した行を新しい行だと言う口だけは働く）</summary>
+    /// <param name="step">手</param>
+    public bool IgnoresHand(PlStep step) =>
+        step.Op switch
+        {
+            PlOp.MarkAdded or PlOp.AssignAdded => _rows[step.Row!].Planned,
+            PlOp.MarkUnchanged or PlOp.AssignUnchanged or PlOp.AssignUpdated => _rows[step.Row!]
+                is { Planned: true }
+                    or { Gone: true },
+            _ => false,
+        };
+
+    /// <summary>店にある行の、最後の保存が消していない削除か</summary>
+    private bool IsUnsentDeletion(string row) =>
+        Store.ContainsKey(row) && !_rows[row].SentAsDeletion;
+
+    /// <summary>行か、その下の、保存に出していない削除（消す行の下は、その行と一緒に消えるので見ない）</summary>
+    private string? FindUnsent(string row)
+    {
+        if (_rows[row].IsDeleted || _rows[row].Gone)
+        {
+            return IsUnsentDeletion(row) ? row : null;
+        }
+
+        return _lists
+            .Where(list => list.Value.Parent == row)
+            .Select(list => FindUnsentIn(list.Key))
+            .FirstOrDefault(found => found is not null);
+    }
+
+    /// <summary>一覧に見えている行と、一覧が消すのを待つ行の中の、保存に出していない削除</summary>
+    private string? FindUnsentIn(string list, bool below = true) =>
+        ItemsOf(list)
+            .Select(row => below || _rows[row].IsDeleted ? FindUnsent(row) : null)
+            .Concat(TrackedBy(list).Where(row => _rows[row].Planned && IsUnsentDeletion(row)))
+            .FirstOrDefault(found => found is not null);
+
+    /// <summary>保存に出た行が、消す行として出たかを控える</summary>
+    private void Send(Plan plan)
+    {
+        foreach (var id in plan.Visited)
+        {
+            _rows[id].SentAsDeletion = plan.Deleted.Contains(id);
         }
     }
 
@@ -950,7 +979,8 @@ internal sealed class PlOracle
             VisitList(PlIds.Roots, deleting: false, plan);
         }
 
-        // 削除を保存して画面を出た親の下へ後から移した行も、親を戻さない限り一緒に消える
+        // 削除を保存して画面を出た親の下へ後から移した行も、親を戻さない限り、移す前の親が引き取って消す。親を付けずに読み込んだ行は、
+        // いま居る親がもう保存に出ないので、一緒に消えずに店に残る
         foreach (
             var list in _lists
                 .Where(list => list.Value.Parent is { } parent && _rows[parent].Dead)
@@ -959,6 +989,7 @@ internal sealed class PlOracle
         {
             if (!plan.Visited.Contains(list.Value.Parent!))
             {
+                plan.Departed.Add(list.Value.Parent!);
                 VisitList(list.Key, deleting: true, plan);
             }
         }
@@ -995,6 +1026,14 @@ internal sealed class PlOracle
         return false;
     }
 
+    /// <summary>保存を店へ書く</summary>
+    private void Commit(Plan plan)
+    {
+        plan.ApplyTo(Store);
+        _everStored.UnionWith(Store.Keys);
+        Send(plan);
+    }
+
     /// <summary>店に無い親と一緒に消える保存済みの行を、店での親が引き取って消す</summary>
     /// <remarks>
     /// <para>
@@ -1003,7 +1042,8 @@ internal sealed class PlOracle
     /// </para>
     /// <para>
     /// 引き取らずに店へ残るのは、移す前の親がもう店に無いとき、移した後に移す前の一覧を <c>Clear</c> か差し替えで空にしたとき、移す前の親が
-    /// いまその行の下に居るとき（引き取ると親子が輪になる）。
+    /// いまその行の下に居るとき（引き取ると親子が輪になる）、店での親が画面から分からないとき、1 対 1 の子（欄から離すだけでは削除に
+    /// ならないので、移す前の親の子のまま残る）。
     /// </para>
     /// </remarks>
     private void TakeOver(Plan plan)
@@ -1015,6 +1055,8 @@ internal sealed class PlOracle
                 !plan.Visited.Contains(id)
                 && Store[id].Parent is { } home
                 && !_rows[id].HomeLost
+                && !_rows[id].LoadedAlone
+                && !IsSingle(id)
                 && Store.ContainsKey(home)
                 && plan.Visited.Contains(home)
                 && !IsOnScreenBelow(home, id)
@@ -1088,14 +1130,16 @@ internal sealed class PlOracle
     {
         var row = _rows[id];
 
-        // 店に無い親と一緒に消える保存済みの行は、店での親が引き取るかを後で決める。親を付けずに読み込んだ行は、引き取る側が画面に無いので、
-        // いま居る親と一緒に消える
+        // 店に無い親と一緒に消える保存済みの行は、店での親が引き取るかを後で決める。親がこの保存で店へ入るなら、その親が自分で消す。
+        // 親を付けずに読み込んだ行は、引き取る側が画面に無いので、いま居る親と一緒に消える（その親が一度も保存されていなければ、
+        // 一緒に消す相手が無いので店に残る）
         if (
             deleting
             && parent is not null
-            && !row.LoadedAlone
+            && !(row.LoadedAlone && _everStored.Contains(parent) && !plan.Departed.Contains(parent))
             && Store.ContainsKey(id)
             && !Store.ContainsKey(parent)
+            && !plan.Written.ContainsKey(parent)
         )
         {
             plan.Orphans.Enqueue(id);
@@ -1104,8 +1148,14 @@ internal sealed class PlOracle
 
         var deleted = deleting || row.Gone || row.IsDeleted;
 
-        // 削除を保存した行は、根から見える所へ戻していなければ、見せる一覧に残っていても書かない
-        if (!deleted && plan.OfList && row.Dead && !PlanSave().Written.ContainsKey(id))
+        // 削除を保存した行は、根から見える所へ戻していなければ、見せる一覧に残っていても書かない。戻って新しい行になった後に外した行は、
+        // 保存していないほかの新しい行と同じで、見せる一覧が書く
+        if (
+            !deleted
+            && plan.OfList
+            && row is { Dead: true, NewAgain: false }
+            && !PlanSave().Written.ContainsKey(id)
+        )
         {
             return;
         }
@@ -1163,25 +1213,11 @@ internal sealed class PlOracle
         /// <summary>削除の印があるか</summary>
         public bool Marked { get; set; }
 
-        /// <summary>一覧から外したときの削除の印（戻すとこれに戻る）</summary>
-        public bool MarkedBeforeRemoval { get; set; }
-
         /// <summary>行を外し、削除の対象として持つ一覧（外した順）</summary>
         public List<string> Trackers { get; } = [];
 
         /// <summary>行の側の口（<c>RemoveFromParent</c>）で消したときに、外した一覧</summary>
         public HashSet<string> DeletedBy { get; } = new(StringComparer.Ordinal);
-
-        /// <summary>行の状態を変える一覧のうち、最後に外したもの（そこへ戻すか、親の下へ入れば null）</summary>
-        public string? LastOutOf { get; set; }
-
-        /// <summary>最後に外す直前の状態</summary>
-        public (
-            bool Marked,
-            bool MarkedBeforeRemoval,
-            bool Planned,
-            string? PlannedBy
-        ) BeforeLastOut { get; set; }
 
         /// <summary>外したことで削除の予定になっているか</summary>
         public bool Planned { get; set; }
@@ -1207,8 +1243,14 @@ internal sealed class PlOracle
         /// <summary>削除を保存したか</summary>
         public bool Dead { get; set; }
 
-        /// <summary>店の行が消えた後に、削除の印まで消えたか</summary>
+        /// <summary>削除を保存した後に戻って新しい行になり、それから一覧を外したか（次に消えるまで続く）</summary>
+        public bool NewAgain { get; set; }
+
+        /// <summary>消した行か（削除の保存を受け入れ、まだどこへも戻していない。保存していない行を <c>AcceptChanges</c> で受け入れた後も、同じく保存に入らない）</summary>
         public bool Gone { get; set; }
+
+        /// <summary>最後に保存に出たとき、消す行として出たか</summary>
+        public bool SentAsDeletion { get; set; }
 
         /// <summary>保存が行を消した後・受け入れの前に、新しい行だと言い切ったか（<c>MarkAdded</c>）</summary>
         public bool SaidNew { get; set; }
@@ -1241,8 +1283,8 @@ internal sealed class PlOracle
         /// <summary>削除の印</summary>
         public bool Marked { get; } = row.Marked;
 
-        /// <summary>店の行が消えた後に、削除の印まで消えたか</summary>
-        public bool Gone { get; } = row.Gone;
+        /// <summary>消した行だったか（編集の間に一覧へ戻すと、偽になる）</summary>
+        public bool Gone { get; set; } = row.Gone;
 
         /// <summary>保存が行を消した後・受け入れの前に、新しい行だと言い切ったか</summary>
         public bool SaidNew { get; } = row.SaidNew;
@@ -1287,6 +1329,12 @@ internal sealed class PlOracle
 
         /// <summary>店に無い親と一緒に消える、保存済みの行（枝ごとの一番上の行）</summary>
         public Queue<string> Orphans { get; } = new();
+
+        /// <summary>この保存の後に読み直した行（保存した行とは別のインスタンス）</summary>
+        public HashSet<string> ReloadedSince { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>この保存を辿る前に、もう画面を出ていた親（下の行を運ばない）</summary>
+        public HashSet<string> Departed { get; } = new(StringComparer.Ordinal);
 
         /// <summary>外部キーの直し忘れかキーの打ち替えで断る行</summary>
         public string? Refused { get; set; }

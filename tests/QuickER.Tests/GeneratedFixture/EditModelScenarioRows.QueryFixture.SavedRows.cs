@@ -44,7 +44,11 @@ internal static partial class EditModelScenarioRows
                 .. RebuiltListRows(),
                 .. ListPlaceRows(),
                 .. SavedElsewhereRows(),
+                .. ReloadedCopyRows(),
+                .. MovedRowStaysRows(),
+                .. WaitingRows(),
                 .. LostRows(),
+                .. GoneRows(),
                 .. StoredKeyRows(),
             ]
         );
@@ -284,7 +288,7 @@ internal static partial class EditModelScenarioRows
                     await desk.SaveRootAsync(root);
 
                     root.Orders.RemovedItems.Should().BeEmpty();
-                    order.IsAdded.Should().BeTrue();
+                    order.IsRemoved.Should().BeTrue();
                     root.MarkAdded();
                     await desk.SaveRootAsync(root);
 
@@ -322,8 +326,8 @@ internal static partial class EditModelScenarioRows
                 }
             ),
             Saved(
-                "deleted-root-other-state-forgets",
-                "削除を保存した根の状態をほかの値へ変えた後の MarkAdded は、下の行の状態を変えない",
+                "deleted-root-unchanged-is-ignored",
+                "削除を保存した根への MarkUnchanged は何もせず、その後の MarkAdded は下の行ごと新しい行にする",
                 SavedDeletionTag,
                 async desk =>
                 {
@@ -332,9 +336,10 @@ internal static partial class EditModelScenarioRows
                     await desk.SaveRootAsync(root);
 
                     root.MarkUnchanged();
+                    root.IsRemoved.Should().BeTrue();
                     root.MarkAdded();
 
-                    root.Orders.Should().OnlyContain(order => order.RowState == RowState.Unchanged);
+                    root.Orders.Should().OnlyContain(order => order.RowState == RowState.Added);
                 }
             ),
             Saved(
@@ -349,6 +354,29 @@ internal static partial class EditModelScenarioRows
                     desk.Root.Orders.Should()
                         .OnlyContain(order => order.RowState == RowState.Unchanged);
                     return Task.CompletedTask;
+                }
+            ),
+            Saved(
+                "failed-save-then-accept-changes-forgets-the-deletion",
+                "削除を組み立てた後の AcceptChanges は、保存に失敗していても通り、削除の予定を手放す（行は店に残る。成功した保存の後にだけ呼ぶ口）",
+                SavedDeletionTag,
+                async desk =>
+                {
+                    var order = desk.Order(100);
+                    desk.Root.Orders.Remove(order);
+                    desk.Root.Invoking(root => root.AcceptChanges())
+                        .Should()
+                        .Throw<InvalidOperationException>();
+                    desk.Root.Orders.RemovedItems.Should().Equal(order);
+
+                    // 組み立てた削除は、保存先へ届いていない
+                    desk.BuildAll();
+                    desk.Root.AcceptChanges();
+                    desk.Root.Orders.RemovedItems.Should().BeEmpty();
+                    order.IsRemoved.Should().BeTrue();
+
+                    await desk.SaveAllAsync();
+                    (await desk.RowsAsync()).Should().Be("100>1 101>1 1000>100 1001>100");
                 }
             ),
             Saved(
@@ -368,7 +396,7 @@ internal static partial class EditModelScenarioRows
                     mapper.AcceptSaved(order, entity);
 
                     desk.Root.Orders.RemovedItems.Should().BeEmpty();
-                    order.IsAdded.Should().BeTrue();
+                    order.IsRemoved.Should().BeTrue();
                     desk.Root.HasGraphChanges().Should().BeFalse();
 
                     desk.Root.Orders.Add(order);
@@ -1380,6 +1408,17 @@ internal sealed class EditModelSavedRowsDesk
                 .Select(row => $"{Text(row.Key)}>{Text(row.Parent)}")
         );
     }
+
+    /// <summary>店の明細の品名（行が無ければ null）</summary>
+    public async Task<string?> ItemNameAsync(int key) =>
+        (
+            await new InMemoryOrderLineRepository(Store).GetByIdAsync(
+                LineIdValue.Create(key),
+                TestContext.Current.CancellationToken
+            )
+        )
+            ?.ItemName
+            ?.Value;
 
     /// <summary>店の注文のメモ</summary>
     public async Task<string?> MemoAsync(int key) =>

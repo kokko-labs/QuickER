@@ -197,15 +197,6 @@ internal static class EditModelOpDimensions
         }
 
         if (
-            group.TargetKind == EmTargetKind.Root
-            && assignment[AcceptFactor] == nameof(EmAccept.AcceptChanges)
-            && RootMarkedAtSave(beforeSave[0], beforeSave[1], beforeSave[2])
-        )
-        {
-            return "accept-changes-on-deleted-root";
-        }
-
-        if (
             assignment[AcceptFactor] == nameof(EmAccept.AcceptSavedInTwoSaves)
             && !EmOracle.BuildsTarget(
                 new EmRun(
@@ -224,43 +215,6 @@ internal static class EditModelOpDimensions
         }
 
         return null;
-    }
-
-    /// <summary>根の削除の印が保存の組み立てで立っているか（段 1 の 2 手と位置 F の手を当てた後）</summary>
-    private static bool RootMarkedAtSave(string move1, string move2, string failedSaveMove)
-    {
-        var marked = false;
-        var open = false;
-        var snapshot = false;
-
-        foreach (var move in new[] { move1, move2, failedSaveMove })
-        {
-            switch (move)
-            {
-                case "MR":
-                    marked = true;
-                    break;
-                case "BM":
-                    if (!open)
-                    {
-                        open = true;
-                        snapshot = marked;
-                    }
-
-                    marked = true;
-                    break;
-                case "BE" or "CE":
-                    if (open)
-                    {
-                        marked = snapshot;
-                        open = false;
-                    }
-
-                    break;
-            }
-        }
-
-        return marked;
     }
 
     /// <summary>

@@ -99,9 +99,6 @@ internal enum EditModelNotCompared
 
     /// <summary>保存したが、結果をまだ受け入れていない行（削除した行の下の行も）</summary>
     Waiting,
-
-    /// <summary>フックが削除を飛ばした単一の子（根の Entity からは消した子と見分けられないので、消した行として受け入れる決まり）</summary>
-    SkippedSingle,
 }
 
 /// <summary>突き合わせた行の数と、食い違っても赤にしなかった行の数</summary>
@@ -124,7 +121,7 @@ internal sealed class EditModelStoredRowCounts
     public override string ToString() =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"突き合わせた行 {Compared}・赤にしない食い違い（言い切り {this[EditModelNotCompared.Asserted]}・親が不明 {this[EditModelNotCompared.UnknownParent]}・待ち {this[EditModelNotCompared.Waiting]}・飛ばした単一の子 {this[EditModelNotCompared.SkippedSingle]}）"
+            $"突き合わせた行 {Compared}・赤にしない食い違い（言い切り {this[EditModelNotCompared.Asserted]}・親が不明 {this[EditModelNotCompared.UnknownParent]}・待ち {this[EditModelNotCompared.Waiting]}）"
         );
 }
 
@@ -143,7 +140,6 @@ internal sealed class EditModelStoredRowCheck(EditModelStoredRowCounts counts)
 {
     private readonly HashSet<string> _asserted = new(StringComparer.Ordinal);
     private readonly HashSet<string> _waiting = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _skippedSingles = new(StringComparer.Ordinal);
 
     /// <summary>利用者が状態を言い切った</summary>
     /// <param name="rows">言い切った行</param>
@@ -160,10 +156,6 @@ internal sealed class EditModelStoredRowCheck(EditModelStoredRowCounts counts)
     /// <param name="rows">保存した Entity の行と、その下の行</param>
     public void Save(IEnumerable<string> rows) => _waiting.UnionWith(rows);
 
-    /// <summary>フックが、単一の子の削除を飛ばした</summary>
-    /// <param name="rows">飛ばした行</param>
-    public void Skip(IEnumerable<string> rows) => _skippedSingles.UnionWith(rows);
-
     /// <summary>保存の結果を受け入れた（言い切りも、本当の結果で上書きされる）</summary>
     /// <param name="rows">受け入れた行</param>
     public void Accept(IEnumerable<string> rows)
@@ -172,7 +164,6 @@ internal sealed class EditModelStoredRowCheck(EditModelStoredRowCounts counts)
         {
             _asserted.Remove(row);
             _waiting.Remove(row);
-            _skippedSingles.Remove(row);
         }
     }
 
@@ -218,10 +209,6 @@ internal sealed class EditModelStoredRowCheck(EditModelStoredRowCounts counts)
             else if (_asserted.Contains(row))
             {
                 counts.Add(EditModelNotCompared.Asserted);
-            }
-            else if (_skippedSingles.Contains(row))
-            {
-                counts.Add(EditModelNotCompared.SkippedSingle);
             }
             else
             {

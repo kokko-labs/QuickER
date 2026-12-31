@@ -75,7 +75,8 @@ internal static partial class PlFamilies
                     "V.Add",
                     "V.AcceptRemoved",
                     "W.Clear",
-                    "P.Add"
+                    "P.Add",
+                    "P.AcceptRemoved"
                 ),
                 F(SavedList, "保存する一覧（根・見せる一覧の 1 つ目）", "root", "view"),
             ],
@@ -179,7 +180,12 @@ internal static partial class PlFamilies
         if (
             single
             && hands.Any(hand =>
-                hand is "P.Remove" or "P.RemoveAll" or "P.RemoveRange" or "P.SetItem"
+                hand
+                    is "P.Remove"
+                        or "P.RemoveAll"
+                        or "P.RemoveRange"
+                        or "P.SetItem"
+                        or "P.AcceptRemoved"
             )
         )
         {

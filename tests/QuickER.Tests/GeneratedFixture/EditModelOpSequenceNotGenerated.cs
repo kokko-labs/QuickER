@@ -3,7 +3,7 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.GeneratedFixture;
 
 /// <summary>
-/// EditModel の操作の列の生成器（<see cref="EditModelOpSequence"/>）が作らない形の宣言。Id のうち段 1〜3 の因子で表せる 4 つは、
+/// EditModel の操作の列の生成器（<see cref="EditModelOpSequence"/>）が作らない形の宣言。Id のうち段 1〜3 の因子で表せる 3 つは、
 /// 次元表の作らない形の規則（<see cref="EditModelOpDimensions.ExclusionOf"/>）が同じ Id で外し、網羅しない組の一覧もその Id から作る
 /// </summary>
 /// <remarks>純粋なデータ（Engines の型と BCL だけを参照する）。</remarks>
@@ -134,20 +134,6 @@ internal static class EditModelOpSequenceNotGenerated
                         + "は持たない。どちらも決まった形の行が受け持つ",
                     "`table:EditModelScenarios`（行 `undo-delete-root-abandons` / `undo-delete-child-abandons` / `undo-delete-set-aside-abandons` / `undo-delete-descendant-abandons` / `accept-saved-input-same-value-hook-rewrites` / `accept-saved-input-derived-value` / `accept-saved-input-same-value-keeps-spelling`）"
                 ),
-                NotGenerated
-                    .Accepted(
-                        "accept-changes-on-deleted-root",
-                        "このエンジンの根の群で、根の削除を保存した後に AcceptChanges で受け入れる（居場所の列の族「受け入れの入口」は作る）",
-                        "AcceptChanges は保存の結果を見ずにこのモデルを Unchanged にする（AcceptChanges の XmlDoc の「marks this model Unchanged」と"
-                            + "「This accepts every change without looking at the save.」）。根には保存した削除を取り出すコレクションが無いので、"
-                            + "行の消えた根と子孫が Unchanged で画面に残り、表明 9（店に無いのに Unchanged の行が無い）が成り立たない。docs も、"
-                            + "削除を保存したルートが Unchanged になることを書く（docs/code-generation-saving.md「Edit model save workflow」の AcceptChanges の"
-                            + "段落・docs/code-generation-saving.ja.md「EditModel の保存ワークフロー」の同じ段落）。保存の後の受け入れは Mapper の AcceptSaved で、"
-                            + "根は Removed のまま残る（作って網羅に数える）。根が Unchanged になることだけを例外にして、その後に戻した行と下の行が店へ"
-                            + "戻るかは、居場所の列が見る",
-                        "`GeneratedRuntime/EditModelAccepts`"
-                    )
-                    .Within(WholeScope),
                 NotGenerated
                     .Accepted(
                         "self-reference-rows",

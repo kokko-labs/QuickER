@@ -20,6 +20,9 @@ internal static partial class PlFamilies
     /// <summary>戻しの因子</summary>
     public const string Restore = "Restore";
 
+    /// <summary>受け入れの前に保存したかの因子</summary>
+    public const string Sent = "Sent";
+
     /// <summary>明細だけを見せる一覧の因子</summary>
     public const string LinesView = "LinesView";
 
@@ -76,10 +79,19 @@ internal static partial class PlFamilies
                 ),
                 F(
                     Restore,
-                    "戻し（mark-added＝受け入れの後に、一覧の行は入れ直してから MarkAdded・undo＝保存の後の受け入れの前に、削除をやめる）",
+                    "戻し（mark-added＝受け入れの後に、一覧の行は入れ直してから MarkAdded・put-back＝一覧へ入れ直すだけ・undo＝保存の後の受け入れの前に、削除をやめる・stays-*＝その場に残る消した行を、編集するか、書き換えたと言い切ってから、もう一度保存する）",
                     "none",
                     "mark-added",
-                    "undo"
+                    "put-back",
+                    "undo",
+                    "stays-edited",
+                    "stays-updated"
+                ),
+                F(
+                    Sent,
+                    "受け入れの前に保存したか（never＝保存せずに受け入れを呼び、その後で保存する）",
+                    "saved",
+                    "never"
                 ),
                 F(
                     LinesView,
@@ -91,6 +103,7 @@ internal static partial class PlFamilies
             [
                 new FactorGroup(RootKind, Accept, Below, Restore),
                 new FactorGroup(RootKind, Accept, LinesView),
+                new FactorGroup(RootKind, Delete, Accept, Below, Sent),
             ],
             BuildAccept
         );
@@ -191,7 +204,12 @@ internal static partial class PlFamilies
             return null;
         }
 
-        // 消さない列は、下の 1 行を先に受け入れる順のためだけにある
+        if (of[Sent] == "never")
+        {
+            return BuildAcceptWithoutSave(family, of, root);
+        }
+
+        // 保存した列で消さないのは、下の 1 行を先に受け入れる順のためだけ
         if (of[Delete] == "none" || accept == "below-first")
         {
             return
@@ -225,6 +243,15 @@ internal static partial class PlFamilies
             || (below == "load-in" && (inList || root.World != PlWorldKind.ThreeLevels))
             || (below is "edit" or "mark" && root.Child is null)
             || (below == "remove" && root.ChildList is null)
+        )
+        {
+            return null;
+        }
+
+        // 入れ直す一覧があるのは一覧の行だけで、その場に残るのは、1 つだけ保存した根と単一の子だけ
+        if (
+            of[Restore] == "put-back" && !inList
+            || (of[Restore].StartsWith("stays-", StringComparison.Ordinal) && inList)
         )
         {
             return null;
@@ -296,14 +323,22 @@ internal static partial class PlFamilies
                 : [.. undo, .. accepts, .. hands]
         );
 
-        if (of[Restore] == "mark-added")
+        if (inList && of[Restore] is "mark-added" or "put-back")
         {
-            if (inList)
-            {
-                steps.Add(new(PlOp.Add, PlIds.Roots, root.Target));
-            }
+            steps.Add(new(PlOp.Add, PlIds.Roots, root.Target));
+        }
 
-            steps.Add(new(PlOp.MarkAdded, Row: root.Target));
+        switch (of[Restore])
+        {
+            case "mark-added":
+                steps.Add(new(PlOp.MarkAdded, Row: root.Target));
+                break;
+            case "stays-edited":
+                steps.Add(new(PlOp.Edit, Row: root.Target));
+                break;
+            case "stays-updated":
+                steps.Add(new(PlOp.AssignUpdated, Row: root.Target));
+                break;
         }
 
         steps.Add(new(PlOp.Save));
@@ -314,6 +349,80 @@ internal static partial class PlFamilies
             steps.AddRange([new(PlOp.AcceptSaved), new(PlOp.SaveList, PlIds.View1)]);
         }
 
+        // 根だけの受け入れは、単一の子の削除を受け入れない。その子を書き換えたと言い切ると、店に無い行を在ると言うことになる
+        var saysStored = single && accept == "AcceptChangesOnly" && of[Restore] == "stays-updated";
+        return new PlBuild(
+            new PlRun(
+                family,
+                of,
+                root.World,
+                root.Root,
+                root.Target,
+                steps,
+                saysStored ? "state-asserted-against-the-store" : null
+            ),
+            null
+        );
+    }
+
+    /// <summary>削除を保存せずに受け入れの口を呼び、その後で保存する列を作る</summary>
+    /// <remarks>
+    /// 保存に出していない削除があれば、受け入れは断られて何も変わらず、次の保存が消す。根だけの受け入れは、下の行の削除を見ない。
+    /// </remarks>
+    private static PlBuild? BuildAcceptWithoutSave(
+        PlFamily family,
+        IReadOnlyDictionary<string, string> of,
+        AcceptRoot root
+    )
+    {
+        var single = of[RootKind] == "profile";
+        var inList = root.Root == PlIds.Roots;
+        var (delete, accept, below) = (of[Delete], of[Accept], of[Below]);
+
+        // 保存の結果を受け入れる口は、保存が無ければ呼べない。手は全部、受け入れの前に当てる
+        if (
+            accept is not ("AcceptChanges" or "AcceptChangesOnly" or "row")
+            || (accept == "row" && !single)
+            || of[When] != "before-accept"
+            || of[Restore] != "none"
+            || of[LinesView] != "none"
+            || (delete == "remove" && !inList)
+            || below is not ("none" or "mark" or "remove")
+            || (below == "mark" && root.Child is null)
+            || (below == "remove" && root.ChildList is null)
+            || (delete == "none" && below == "none")
+        )
+        {
+            return null;
+        }
+
+        var steps = new List<PlStep>();
+
+        // 下の行を先に消しておく（後から親を消しても、断りの理由は親の削除のまま）
+        if (below != "none")
+        {
+            steps.Add(
+                below == "mark"
+                    ? new(PlOp.MarkRemoved, Row: root.Child)
+                    : new(PlOp.Remove, root.ChildList, root.Child)
+            );
+        }
+
+        if (delete != "none")
+        {
+            steps.Add(
+                delete == "mark"
+                    ? new(PlOp.MarkRemoved, Row: root.Target)
+                    : new(PlOp.Remove, PlIds.Roots, root.Target)
+            );
+        }
+
+        steps.AddRange([
+            accept == "row" ? new(PlOp.AcceptRowChanges, Row: root.Target) : AcceptStep(accept),
+            new(PlOp.Save),
+            new(PlOp.AcceptSaved),
+            new(PlOp.Save),
+        ]);
         return new PlBuild(new PlRun(family, of, root.World, root.Root, root.Target, steps), null);
     }
 

@@ -42,7 +42,7 @@ internal static partial class PlFamilies
                 ),
                 F(
                     Entrance,
-                    "移す入口（remove-list＝外した行を別の一覧に入れ、その一覧ごと渡す・list-*＝元の一覧ごと・single-*＝単一の子の代入。give-first＝先へ渡してから元を空ける・take-first＝元を先に空ける）",
+                    "移す入口（remove-list＝外した行を別の一覧に入れ、その一覧ごと渡す・list-*＝元の一覧ごと・single-*＝単一の子の代入・load-add＝元の一覧を Clear で空にし、親を付けずに読み直した行を入れる。give-first＝先へ渡してから元を空ける・take-first＝元を先に空ける）",
                     "remove-add",
                     "add-remove",
                     "remove-add-range",
@@ -54,7 +54,8 @@ internal static partial class PlFamilies
                     "list-give-first",
                     "list-take-first",
                     "single-give-first",
-                    "single-take-first"
+                    "single-take-first",
+                    "load-add"
                 ),
                 F(
                     Destination,
@@ -212,6 +213,20 @@ internal static partial class PlFamilies
         )
         {
             return null;
+        }
+
+        // 親を付けずに読み込む口は 3 階層の世界だけが持つ。読み直す前に見せた一覧は、古いインスタンスだけを見せる別の形になる
+        if (
+            of[Entrance] == "load-add"
+            && (origin.World != PlWorldKind.ThreeLevels || of[View] == "before-move")
+        )
+        {
+            return null;
+        }
+
+        if (of[Entrance] == "load-add" && of[ForeignKey] == "forgotten")
+        {
+            return PlBuild.Excluded("forgotten-key-of-row-loaded-alone");
         }
 
         // 削除をやめるのは、消した先の親だけ。組み立ての後に外す手は、組み立ての前に移した列だけ
@@ -489,6 +504,12 @@ internal static partial class PlFamilies
                 remove,
                 new(PlOp.NewListOf, target, Rows: [row]),
                 new(PlOp.AssignList, target, Parent: parent),
+            ],
+            "load-add" =>
+            [
+                new(PlOp.Clear, source),
+                new(PlOp.LoadList, PlIds.Loaded, Rows: [row]),
+                new(PlOp.Add, target, row),
             ],
             "list-give-first" => [give, emptied],
             "list-take-first" => [emptied, give],

@@ -78,4 +78,81 @@ public sealed class EditModelPlaceEntranceTests(ITestOutputHelper output)
             problem => problem.Contains("PlOp.RemoveRange", StringComparison.Ordinal)
         );
     }
+
+    /// <summary>行の居場所か上の親の状態を変える口の全部が、引き取りを決め直すかを、その手を流す列の名前つきで答える</summary>
+    /// <remarks>
+    /// 入れる・外す・受け入れる公開の口を足すと、この答えが無いので赤になる。答えずに足すと、移した先の親を捨てたのに行が店に残る口ができる。
+    /// </remarks>
+    [Fact(
+        DisplayName = "EditModel の公開の口: 居場所を変える口は、移す前の親の引き取りを決め直すかを答える"
+    )]
+    public void Entrances_AnswerWaiting() =>
+        NotGeneratedGuard.Verify(
+            "EditModel の公開の口の、引き取りの答えが合わない",
+            PlEntrances.WaitingProblems(PlEntrances.Declarations, PlEntrances.HandsOf)
+        );
+
+    /// <summary>引き取りの答えを 1 つ外す・関わらない口へ足す・列を空にする・無い水準か手を流さない列を名指すと、その口を名指す問題が 1 件出る</summary>
+    [Fact(
+        DisplayName = "EditModel の公開の口: 引き取りの答えを 1 つ崩すと、その口を名指して赤になる"
+    )]
+    public void BrokenWaiting_IsNamed()
+    {
+        var declarations = PlEntrances.Declarations;
+        IReadOnlySet<Enum> all = declarations.SelectMany(item => item.Hands).ToHashSet();
+        var missing = new PlColumn("EditModelMoves", PlFamilies.Entrance, "no-such-level");
+        var answered = declarations.Where(item => item.Waiting is not null).ToList();
+        Assert.NotEmpty(answered);
+
+        foreach (var item in answered)
+        {
+            AssertNamed("引き取りの答えが無い口", item, item with { Waiting = null });
+            AssertNamed(
+                "引き取りの答えが列を名指さない口",
+                item,
+                item with
+                {
+                    Waiting = item.Waiting! with { Columns = [] },
+                }
+            );
+            AssertNamed(
+                "引き取りの答えが名指す水準が無い",
+                item,
+                item with
+                {
+                    Waiting = item.Waiting! with { Columns = [missing] },
+                }
+            );
+        }
+
+        var reads = declarations.First(item => item.Events.Count == 0);
+        AssertNamed(
+            "引き取りに関わらない口の答え",
+            reads,
+            reads with
+            {
+                Waiting = answered[0].Waiting,
+            }
+        );
+
+        var problems = PlEntrances.WaitingProblems(declarations, _ => new HashSet<Enum>());
+        Assert.Equal(
+            answered.Where(item => item.Hands.Count > 0).Sum(item => item.Waiting!.Columns.Count),
+            problems.Count(problem =>
+                problem.StartsWith("引き取りの答えが名指す列が", StringComparison.Ordinal)
+            )
+        );
+
+        void AssertNamed(string kind, PlEntrance original, PlEntrance broken)
+        {
+            var problem = Assert.Single(
+                PlEntrances.WaitingProblems(
+                    [.. declarations.Select(item => item == original ? broken : item)],
+                    column => column == missing ? null : all
+                )
+            );
+            Assert.StartsWith(kind, problem, StringComparison.Ordinal);
+            Assert.Contains(original.Entrance, problem, StringComparison.Ordinal);
+        }
+    }
 }

@@ -67,7 +67,8 @@ public abstract class EditModelSaveRuntimeTestsBase
             Note = NoteValue.Create(note),
         };
 
-    private static GadgetEditModel NewInput(int id, string name)
+    /// <summary>キーと名前を打った新しい gadget</summary>
+    protected static GadgetEditModel NewInput(int id, string name)
     {
         var editModel = Mapper.CreateEditModel();
         editModel.BindingGadgetId = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -79,7 +80,8 @@ public abstract class EditModelSaveRuntimeTestsBase
     private async Task<string?> ReadNameAsync(int id) =>
         (await Gadgets.GetByIdAsync(GadgetIdValue.Create(id), Ct))?.Name.Value;
 
-    private async Task<bool> NoteExistsAsync(int noteId) =>
+    /// <summary>保存先にメモの行があるか</summary>
+    protected async Task<bool> NoteExistsAsync(int noteId) =>
         await Notes.GetByIdAsync(NoteIdValue.Create(noteId), Ct) is not null;
 
     [Fact(
@@ -368,7 +370,7 @@ public abstract class EditModelSaveRuntimeTestsBase
     }
 
     [Fact(
-        DisplayName = "EditModel の保存: 片方の一覧の保存で消した行は、もう片方の一覧の保存で戻らず、MarkAdded を付けて足し直すと子ごと入る"
+        DisplayName = "EditModel の保存: 片方の一覧の保存で消した行は、もう片方の一覧の保存で戻らず、足し直すと子ごと入る"
     )]
     public async Task RowDeletedByOneList_DoesNotComeBackWithTheOther()
     {
@@ -389,12 +391,9 @@ public abstract class EditModelSaveRuntimeTestsBase
         (await NoteExistsAsync(10)).Should().BeFalse();
         all.Should().NotContain(gone);
 
+        // どちらの一覧からも去っているので、足し直すだけで新しい行になる
         all.Add(gone);
-        await SaveAndAcceptAsync(all);
-        (await ReadNameAsync(1)).Should().BeNull("MarkAdded を付けるまでは保存に入らない");
-
-        all.Add(gone);
-        gone.MarkAdded();
+        gone.RowState.Should().Be(RowState.Added);
         await SaveAndAcceptAsync(all);
         (await ReadNameAsync(1)).Should().Be("alpha");
         (await NoteExistsAsync(10)).Should().BeTrue();
@@ -402,7 +401,7 @@ public abstract class EditModelSaveRuntimeTestsBase
     }
 
     /// <summary>一覧を組み立てて保存し、受け入れる</summary>
-    private async Task SaveAndAcceptAsync(EditModelCollection<GadgetEditModel> list)
+    protected async Task SaveAndAcceptAsync(EditModelCollection<GadgetEditModel> list)
     {
         var entities = Mapper.CreateEntities(list, includeRemoved: true);
         await Gadgets.SaveAsync(entities, cancellationToken: Ct);
@@ -1164,16 +1163,8 @@ public abstract class EditModelSaveRuntimeTestsBase
         }
 
         // 画面へ戻さなければ、書くものは残っていない（更新の印へ外していても、行が無い競合にならない）。
-        // 消した根は Removed のまま残るので、次の保存は、もう無い行の削除をもう 1 度送る
-        if (rootDeleted && RefusesMissingDeletion)
-        {
-            var refused = await Record.ExceptionAsync(() => SaveAndAcceptAsync(root, expected: 0));
-            AssertMissingRow(refused);
-        }
-        else
-        {
-            await SaveAndAcceptAsync(root, expected: putBack ? 1 : 0);
-        }
+        // 消した根は Removed のまま残るが、もう無い行の削除は送らないので、無い行の削除を断る実装先も断らない
+        await SaveAndAcceptAsync(root, expected: putBack ? 1 : 0);
 
         (await NoteExistsAsync(10)).Should().Be(putBack);
         (await ReadRowAsync(1, asChild: false)).HasValue.Should().Be(!rootDeleted);
@@ -1215,8 +1206,8 @@ public abstract class EditModelSaveRuntimeTestsBase
 
     /// <summary>行の受け入れ方 × 外したメモの画面での扱い（受け入れない口は、外したままの形だけ）</summary>
     /// <remarks>
-    /// 受け入れずに画面へ戻した行は、店に無いまま変更なしになる。その答えは単体の列（<c>table:EditModelPlace</c> の
-    /// <c>EditModelAways</c>）が既知の失敗として固定しているので、ここでは流さない。
+    /// 受け入れずに画面へ戻した行は、消えたことを知らされていないので、店に無いまま変更なしになる。保存の結果を受け入れない使い方の
+    /// 答えなので、ここでは流さない。
     /// </remarks>
     public static TheoryData<RowSettled, TakenOffRow> RowsSavedAlone()
     {
@@ -1279,7 +1270,7 @@ public abstract class EditModelSaveRuntimeTestsBase
         }
 
         var accepted = settled is RowSettled.AcceptChanges or RowSettled.AcceptSaved;
-        note.RowState.Should().Be(accepted ? RowState.Added : RowState.Removed);
+        note.RowState.Should().Be(RowState.Removed);
         root.GadgetNotes.RemovedItems.Should().HaveCount(accepted ? 0 : 1);
 
         MoveOnScreen(note, screen, root, other);
@@ -1311,6 +1302,106 @@ public abstract class EditModelSaveRuntimeTestsBase
         (await NoteExistsAsync(10)).Should().Be(screen != TakenOffRow.Left);
         root.HasGraphChanges().Should().BeFalse();
         other.HasGraphChanges().Should().BeFalse();
+    }
+
+    /// <summary>新しい gadget のキーを打ってあるか × 捨てた側の一覧を先に保存するか</summary>
+    public static MatrixTheoryData<bool, bool> DiscardedMoves() =>
+        new([true, false], [true, false]);
+
+    /// <summary>
+    /// 保存済みのメモを新しい gadget へ移してから、その gadget を保存せずに捨てる形。メモの削除は元の gadget の保存に、読んだときの版と一緒に入り、
+    /// 捨てた側の一覧の保存は何も書かない
+    /// </summary>
+    [Theory(
+        DisplayName = "EditModel の保存: 保存済みのメモを新しい gadget へ移して捨てると、元の gadget の保存だけがメモを消す"
+    )]
+    [MemberData(nameof(DiscardedMoves))]
+    public async Task RowMovedToDiscardedNewParent_IsDeletedByItsStoredParent(
+        bool keyTyped,
+        bool discardedFirst
+    )
+    {
+        await ResetAsync();
+        var home = Mapper.CreateEditModels([(await GetWithNotesAsync(1))!]);
+        var screen = new EditModelCollection<GadgetEditModel>();
+        var created = keyTyped ? NewInput(9, "discarded") : Mapper.CreateEditModel();
+        created.IsAdded.Should().BeTrue();
+        screen.Add(created);
+
+        var note = home[0].GadgetNotes.Single(item => item.NoteId!.Value == 10);
+        home[0].GadgetNotes.Remove(note);
+
+        if (keyTyped)
+        {
+            note.BindingGadgetId = "9";
+        }
+
+        created.GadgetNotes.Add(note);
+        screen.Remove(created);
+
+        if (discardedFirst)
+        {
+            await SaveAndAcceptAsync(screen);
+            (await NoteExistsAsync(10)).Should().BeTrue("捨てた側はメモを消さない");
+        }
+
+        await SaveAndAcceptAsync(home);
+        (await NoteExistsAsync(10)).Should().BeFalse("元の gadget の保存がメモを消す");
+        (await NoteExistsAsync(11)).Should().BeTrue();
+        (await ReadNameAsync(9)).Should().BeNull();
+        home.HasChanges.Should().BeFalse();
+        screen.HasChanges.Should().BeFalse();
+
+        home[0].BindingName = "again";
+        await SaveAndAcceptAsync(home);
+        (await ReadNameAsync(1)).Should().Be("again");
+    }
+
+    /// <summary>消した gadget を画面に残したまま編集するか × 全件必須の保存か</summary>
+    public static MatrixTheoryData<bool, bool> DeletedRootsSavedAgain() =>
+        new([false, true], [false, true]);
+
+    /// <summary>
+    /// 削除を保存して受け入れた gadget を、画面に残したままもう 1 度保存する形。間にほかの人が同じキーの行を入れ直していても、消しも書きもせず、
+    /// 全件必須の保存も「行が無い」と断らない。もう一度入れるのは、新しい行だと言ったときだけ
+    /// </summary>
+    [Theory(
+        DisplayName = "EditModel の保存: 消した gadget をもう 1 度保存しても、ほかの人が入れ直した行に触らず、全件必須でも断らない"
+    )]
+    [MemberData(nameof(DeletedRootsSavedAgain))]
+    public async Task DeletedRootSavedAgain_LeavesTheRowPutBackByOthers(
+        bool edited,
+        bool requiresAll
+    )
+    {
+        await ResetAsync();
+        var options = new SaveOptions { RequireAllOperations = requiresAll };
+        var root = Mapper.CreateEditModel((await GetWithNotesAsync(1))!);
+        root.MarkRemoved();
+        await SaveAndAcceptAsync(root, expected: 3);
+        root.IsRemoved.Should().BeTrue();
+
+        if (edited)
+        {
+            root.BindingName = "edited";
+        }
+
+        var missing = Mapper.CreateEntity(root, includeRemoved: true);
+        (await Gadgets.SaveAsync(missing, options, Ct)).Count.Should().Be(0);
+        Mapper.AcceptSaved(root, missing);
+
+        await Gadgets.InsertAsync(NewGadget(1, "put back by others"), Ct);
+        var again = Mapper.CreateEntity(root, includeRemoved: true);
+        (await Gadgets.SaveAsync(again, options, Ct)).Count.Should().Be(0);
+        Mapper.AcceptSaved(root, again);
+        (await ReadNameAsync(1)).Should().Be("put back by others");
+        root.IsRemoved.Should().BeTrue();
+
+        await Gadgets.DeleteAsync(GadgetIdValue.Create(1), Ct);
+        root.MarkAdded();
+        await SaveAndAcceptAsync(root, expected: 3);
+        (await ReadNameAsync(1)).Should().Be(edited ? "edited" : "alpha");
+        (await NoteExistsAsync(10)).Should().BeTrue();
     }
 
     /// <summary>1 回目の保存が消したメモを、同じ Entity の 2 回目の保存がどう扱うか</summary>
@@ -1420,7 +1511,8 @@ public abstract class EditModelSaveRuntimeTestsBase
                     (true, TakenOffRow.PutBack) => RowState.Unchanged,
                     (true, TakenOffRow.Left) => RowState.Removed,
                     (true, TakenOffRow.Moved) => RowState.Updated,
-                    // 消えた行は、画面にあれば挿入し、外したままなら捨てる（どちらも挿入の対象）
+                    // 消えた行は、外したままなら「削除」のまま、画面へ戻してあれば挿入する
+                    (false, TakenOffRow.Left) => RowState.Removed,
                     _ => RowState.Added,
                 }
             );
@@ -1501,14 +1593,13 @@ public abstract class EditModelSaveRuntimeTestsBase
 
         note.RowState.Should()
             .Be(
-                KnowsWrittenRows
-                    ? RowState.Added
-                    : screen switch
-                    {
-                        TakenOffRow.Left => RowState.Removed,
-                        TakenOffRow.PutBack => RowState.Unchanged,
-                        _ => RowState.Updated,
-                    }
+                screen switch
+                {
+                    TakenOffRow.Left => RowState.Removed,
+                    _ when KnowsWrittenRows => RowState.Added,
+                    TakenOffRow.PutBack => RowState.Unchanged,
+                    _ => RowState.Updated,
+                }
             );
 
         await SaveAndAcceptAsync(

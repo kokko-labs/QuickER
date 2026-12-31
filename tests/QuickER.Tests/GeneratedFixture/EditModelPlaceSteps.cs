@@ -104,6 +104,9 @@ internal enum PlOp
     /// <summary>保存を <c>AcceptSaved</c> で受け入れる</summary>
     AcceptSaved,
 
+    /// <summary>保存用に組み立てたが、保存先が断って何も書かない（受け入れは呼ばない）</summary>
+    SaveRefused,
+
     /// <summary>根でなく、見せる一覧を保存用に組み立てて保存する</summary>
     SaveList,
 

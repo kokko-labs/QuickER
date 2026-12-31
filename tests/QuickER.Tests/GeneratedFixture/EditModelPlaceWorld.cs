@@ -255,6 +255,9 @@ internal abstract class PlWorld
             case PlOp.Save:
                 await SaveAsync();
                 return;
+            case PlOp.SaveRefused:
+                BuildForSave();
+                return;
             case PlOp.AcceptSaved:
                 AcceptSaved();
                 return;
@@ -478,6 +481,10 @@ internal abstract class PlWorld
 
     /// <summary>保存用に組み立てて保存する</summary>
     protected abstract Task SaveAsync();
+
+    /// <summary>根を保存用に組み立てるだけで、保存しない</summary>
+    protected virtual void BuildForSave() =>
+        throw new NotSupportedException("この世界は、断られた保存を流さない");
 
     /// <summary>最後の保存を受け入れる</summary>
     protected abstract void AcceptSaved();

@@ -92,6 +92,7 @@ It looks at each entity the mapper built, and at its state after the save:
 - A row that is not part of the save you pass keeps its state and its deletion tracking.
   When you save rows one at a time, the others keep waiting for their own save.
 - A child deletion a hook skipped stays pending: a `Remove()` row stays in the deletion tracking, and a `MarkRemoved()` row stays in the collection.
+  A single cascade child stays `Removed` too, and the next save tries the deletion again.
 - A deleted row is cleaned up as described in [Removing rows](#removing-rows-remove-versus-markremoved).
   A deleted root stays `Removed`, and so does a deleted single cascade child.
 - The entity of a root does not show whether a hook skipped its deletion.
@@ -124,10 +125,6 @@ A row the save deleted is accepted as deleted, whatever `RowState` you give its 
 If you put that row back on the screen, it becomes `Added` and the next save inserts it.
 Only a row that another save wrote again before you accept is accepted as kept.
 
-> **Known limitation**: a single cascade child whose deletion a hook skipped is accepted as deleted, since its parent's entity does not show the skip.
-> When that deletion was undone after the build, the child becomes `Added`, and the next save tries to insert a row that is still stored and fails on the primary key.
-> The deletion tracking below that child is released as well, so a row set aside under it by `Remove()` becomes `Added` and fails the same way.
-
 > **Known limitation**: when a Before hook takes the `Added` mark off a new row, the save does not write the row, and `AcceptSaved` accepts it as a row without changes.
 > This holds for every backend: the row stays on the screen although it is missing from the store, and the next save does not insert it either.
 > A remote save does the same for a deleted row you send again as `Added` before accepting the save, when a hook on the server takes that mark off (the response does not tell which rows the server wrote).
@@ -135,9 +132,18 @@ Only a row that another save wrote again before you accept is accepted as kept.
 > A skipped row stays `Added`, and the next save inserts it.
 
 The edit model's own `AcceptChanges()` accepts the edit model without looking at the save.
-It marks every row Unchanged, rows a hook skipped included, and reads nothing back.
-A root whose deletion was saved becomes Unchanged too, although its row is gone, since a root has no collection to leave.
+Deleted rows stay `Removed`, and every other row becomes Unchanged, rows a hook skipped included; nothing is read back.
 Use `AcceptSaved` after a save.
+
+**`AcceptChanges()` throws while a deletion has not been built for a save.**
+Accepting it would forget the pending deletion and leave the row in the database.
+The `InvalidOperationException` names the row, and nothing is accepted.
+`AcceptRemoved()` on a collection that has a parent does the same.
+
+- When you save with your own SQL, write the entities built with `CreateEntity(editModel, includeRemoved: true)` first, and accept afterwards.
+- The check covers only whether the deletion was built.
+  Calling `AcceptChanges()` after a failed save accepts the changes and deletions that were not written.
+- To empty a selection on screen, call `Clear()` instead.
 
 **Loading, accepting or removing an edit model ends a row edit in progress.**
 An edit model is an `IEditableObject`: a `DataGrid` row edit copies the values at `BeginEdit`, and `CancelEdit` puts the copy back.
@@ -182,6 +188,51 @@ Adding an instance it already holds, or assigning one to another position, throw
 `AddRange`, `InsertRange` and the constructor check the whole list first, and refuse it without inserting anything when one of its instances is already held or listed twice.
 An edit made while the row was out counts as it would on screen, here and in `Clear()`: a row that comes back `Unchanged` comes back `Updated` instead, so the next save writes the edit.
 
+**The state of a row (`RowState`) moves like this:**
+
+```mermaid
+flowchart TD
+  load(["Load"]) --> U
+  make(["Create"]) --> A
+
+  subgraph s1["The row is stored"]
+    U["Unchanged"]
+    M["Updated"]
+    D["Removed<br/>marked with MarkRemoved()"]
+    O["Removed<br/>taken out of its collection"]
+  end
+
+  subgraph s2["The row is not stored"]
+    A["Added"]
+    X["Removed<br/>dropped without a save"]
+  end
+
+  subgraph s3["The deletion was saved"]
+    G["Removed"]
+  end
+
+  U -- "Change a value, move to another parent" --> M
+  U & M -- "MarkRemoved()" --> D
+  U & M -- "Remove()" --> O
+  O -- "Put back into a collection" --> U & M
+  A -- "MarkRemoved()" --> X
+  X -- "MarkAdded()" --> A
+  M & A -- "Accept the save" --> U
+  D & O -- "Accept the save" --> G
+  G -- "Add to a parent's collection, MarkAdded()" --> A
+```
+
+- Only the outcome of a save changes whether the row is stored.
+  What you do on screen changes only whether it is to be deleted, whether it has changed, and which parent it is under.
+- Calling `MarkAdded()`, `MarkUnchanged()` or `MarkRemoved()` on a row you took out of its collection does nothing.
+  To cancel the deletion, put the row back into a collection.
+  To insert it as a copy, put it back first and then call `MarkAdded()`.
+- `MarkAdded()` and `MarkUnchanged()` both take the deletion mark off a new row, which is then a new row again.
+  If you took the marked row out of its collection, call them after you add it to a collection.
+  Called while the row is out, they do nothing: the row stays `Removed` in the collection you add it to, and the save does not insert it.
+- A row whose deletion was saved stays `Removed` and is not saved, even when you change a value, call `MarkUnchanged()` or assign `RowState = RowState.Updated`.
+  To write it again, add it back to a parent's collection or call `MarkAdded()`.
+
 **A row of a self-referencing table cannot be put below itself.**
 Making a row a child of itself, or of a row below it, throws an `InvalidOperationException` and changes nothing.
 This holds for adding to a child collection, replacing an element, assigning a whole collection, and assigning a one-to-one child.
@@ -203,24 +254,20 @@ The errors themselves stay registered on the row, so a per-row display (`HasErro
 
 The cleanup after a confirmed save (`mapper.AcceptSaved` or `AcceptChanges()`) is automatic.
 
-- Rows set aside by `Remove()` leave the tracking list and become Added again, subtree and all.
-  Their stored rows are gone together with their cascade descendants, so adding the same instance back means inserting the whole graph as new rows.
-  A row that another collection still holds stays `Removed` (see [Another collection that shows the same rows](#another-collection-that-shows-the-same-rows)).
-  Descendants marked with `MarkRemoved()` stay out of that graph: they are dropped like a new row removed before it was saved.
-  The rows below such a descendant become Added the same way, so marking it with `MarkAdded()` afterwards inserts it together with them.
-- Rows left in the collection by `MarkRemoved()` leave the collection.
-  A deleted row must not come back as an ordinary one.
-  The departed row stays `Removed`, and adding it back does not make it a deletion target: it is left out of the save like a new row removed before it was saved.
-  `MarkAdded()` inserts it together with the rows below it, except descendants marked with `MarkRemoved()`, since its deletion took their stored rows too.
-- Under a row whose deletion was saved, the deletion tracking below it is released the same way, since the deletion took those rows with it.
-  Rows set aside by `Remove()` under a deleted root, a deleted element or a deleted single child leave the tracking list and become Added, subtree and all, unless a hook skipped that deletion.
+- Rows set aside by `Remove()` leave the deletion tracking, and rows left in the collection by `MarkRemoved()` leave the collection.
+  Both stay `Removed`, and the next save leaves them out.
+- The rows below them are gone from the database too, so they become `Removed` in whichever collection shows them.
+  Rows set aside by `Remove()` below them leave the tracking as well, unless a hook skipped the deletion.
+- Adding a deleted row back to a parent's collection makes it `Added` together with the rows below it, and the next save inserts them.
+  A root and a single cascade child have no collection to leave, so call `MarkAdded()` on them.
+  Descendants marked with `MarkRemoved()` are not inserted.
+  Calling `MarkAdded()` on such a descendant afterwards inserts it together with the rows below it.
+- Saving a deleted root again while it is still on screen neither writes nor deletes its row, even when someone else has inserted a row with the same key since.
 
 A single cascade child is the one exception, because it has no collection to leave.
-A `MarkRemoved()` single child stays on the navigation property, still `Removed`.
-Assign null to it once the save is confirmed.
-Left in place, the next save attempts the same delete again.
-`MarkAdded()` on a root or a single child whose deletion was saved inserts it together with the rows below it, like a row that left its collection.
-A no-row delete is silently accepted by the QuickER repositories but throws in an EF Core graph save, a known asymmetry, so nulling it out is the safe move.
+After its deletion is saved it stays on the navigation property, still `Removed`, and the next save leaves it out.
+To delete a single cascade child, leave it on the property of its current parent, call `MarkRemoved()`, save, and assign null once the save is confirmed.
+Assigning null first is not a deletion, and the row stays in the database.
 
 **A new row removed before it was ever saved is simply dropped.**
 It has no stored row to delete, so the mapper leaves it out of the entity graph, and its key does not need to be filled in.
@@ -231,6 +278,7 @@ Under a row whose deletion was part of the save, nothing was inserted, so accept
 If that save throws instead, the row stays in `RemovedItems` and keeps `HasChanges` true.
 The next build for saving leaves it out, and accepting that save drops it.
 A single cascade child of this kind stays on its navigation, still `Removed`, as above.
+New rows below a dropped new row are `Removed` as well until you put that row back, so saving a list of order lines only does not insert them.
 
 ### Moving a row to another parent
 
@@ -257,11 +305,49 @@ Edits made while the row was out, and the children below it, stay as they are.
   When the save has no other change, nothing is saved and no exception is thrown, so always change the foreign key.
 - A row you move back to its original parent returns to `Unchanged` when you did not change its foreign key and it has no other change.
   If you changed the foreign key, the row stays `Updated` even after you set the old value back.
+- Dropping or deleting the new parent deletes the moved row too.
+  When that parent was never saved, the row goes into the `RemovedItems` of its old parent, and saving the old parent deletes it (see [Dropping the parent a row moved to](#dropping-the-parent-a-row-moved-to)).
 - A save with the row still in both collections is refused before anything is written.
   Remove it from the old collection, and it is saved as a move.
 - Adding the row to a collection that has no parent, such as a list of removed rows on screen, leaves the deletion pending (see [Another collection that shows the same rows](#another-collection-that-shows-the-same-rows)).
 - When the old parent is deleted too, save both at once or save the moved row first.
   Deleting the old parent first can make the database's cascade delete take the row before it has moved.
+
+### Dropping the parent a row moved to
+
+When you move a saved row under a new parent and then drop that parent without saving it, the moved row is deleted with it.
+
+```csharp
+var draft = new OrderEditModel();
+customer.Orders.Add(draft);
+
+from.OrderLines.Remove(line);
+draft.OrderLines.Add(line);
+customer.Orders.Remove(draft);  // line goes into from.OrderLines.RemovedItems
+```
+
+The save that includes the old parent (`from` in this example) deletes the row.
+Putting the dropped parent back into its collection cancels that deletion.
+If you loaded the same row into the old collection again, that copy stays and the moved row is let go.
+
+**Emptying a collection is not a deletion.**
+`Clear()` and replacing a whole collection only rebuild the screen.
+To delete rows, call `Remove()` on each one before you drop the parent, or mark each one with `MarkRemoved()` and save.
+In these cases the row stays in the database:
+
+- After the move, you called `Clear()` on, or replaced, the collection of the old parent or of the dropped parent.
+- You did not save the old parent, or its deletion had already been saved (except for rows the database's cascade delete took).
+- You stopped using a new parent that was never in a collection.
+- The edit model does not know the old parent, as for a row you loaded on its own, and you dropped the row with a parent that was never saved, or with one that left the screen after its deletion was saved.
+  Under a stored parent, the row is deleted together with that parent.
+- You moved a single cascade child to another parent and then dropped or deleted that parent.
+  The row stays even when it is marked with `MarkRemoved()`.
+- You swapped a parent and its child in a self-referencing table, so the old parent is now below the row.
+
+When you loaded the same row again somewhere other than the old collection:
+
+- In another parent's collection with its foreign key changed, the save is refused and names both.
+- In a collection that only shows rows, the row is deleted from the database and stays visible in that collection.
 
 ### Another collection that shows the same rows
 
@@ -284,22 +370,25 @@ It saves the rows that collection shows and deletes the rows you removed from it
   Saving the other collection does not put it back into the database, and accepting that save takes the row out of that collection too.
   This is the same whether you accept the save with `mapper.AcceptSaved`, `AcceptChanges()`, or `AcceptRemoved()`.
 - The rows below a deleted row are gone from the database too, so they become `Removed` in any other collection, such as a list of order lines only.
-  Calling `MarkAdded()` on the row above turns them back to `Added`.
-- To save the row again, add it back to a collection and then call `MarkAdded()`.
-  If you do not, **the save leaves the row out without throwing an exception**.
-  `MarkAdded()` inserts it together with the rows below it.
-- Call `AcceptChanges()` only after a save.
-  If you call it without saving, the rows you removed become `Removed` in the other collection too.
-  Saving the other collection then takes them off the screen **without throwing an exception**, and edits to them are not saved (the rows stay in the database).
+  Adding the row above back to a parent's collection, or calling `MarkAdded()` on it, turns them back to `Added`.
+- To save the row again, add it back to a parent's collection, which inserts it together with the rows below it.
+  For a row that is still in a collection that only shows it, call `MarkAdded()`.
+- Call `AcceptChanges()` only after a save (see [Edit model save workflow](#edit-model-save-workflow)).
   To empty a selection, call `Clear()` instead.
 
 For a row that has a parent, only the parent's collection changes its state (`RowState`).
 A collection without a parent leaves the state alone, whether you add the row to it or remove it.
 Putting the same row back in the same place (`list[i] = list[i]`, or assigning the same child again) changes neither its state nor a deletion another collection remembers.
-Putting a row back into the collection it was last removed from restores the state it had just before the removal.
+Putting a row back into a collection undoes only the removal.
+The state it had before, and the values edited while it was out, stay.
 
-- For a row without a parent (a root row), taking it out with `Remove()`, marking it with `MarkRemoved()` and putting it back into the same collection clears the mark.
-  Mark the row after you put it back.
+- A mark on a row that is in no collection does nothing, so mark the row for deletion after you put it back.
+- A mark on a row that another collection still shows stays, also after you put the row back.
+  A row you marked with `MarkRemoved()` is deleted by the next save.
+  To keep it, call `MarkUnchanged()` after you put it back.
+  Assign `RowState = RowState.Updated` instead to save the edited values too, and call `MarkAdded()` on a row that was never saved.
+- A save refuses a stored row that you turned into `Added`, and a row that is not stored that you turned into `Updated`.
+  Correct the state first, with `MarkUnchanged()` on a stored row or `MarkAdded()` on one that is not, and then mark the change or the deletion again.
 
 The operations on the row itself, such as `RemoveFromParent()` and `MoveToNext()`, act on the collection that has a parent.
 Without one, they act on the collection the row entered last, among those that still hold it.
@@ -700,7 +789,8 @@ A skipped row does not get an After call, and its `RowState` is left unchanged.
 A value Before wrote to the entity stays on it when the row is skipped, and when it is deleted, on every backend and over the remote services alike.
 The mapper's `AcceptSaved` therefore keeps the edit model of a skipped insert or update as it was, and the next save tries it again (see [Edit model save workflow](#edit-model-save-workflow)).
 A skipped deletion of a child in a collection also stays pending, because the child stays in its parent's collection.
-A skipped deletion of a root or of a single cascade child cannot be told apart from a deletion that ran: both leave the entity `Removed`.
+A skipped deletion of a single cascade child leaves the edit model `Removed` too, and the next save tries it again.
+A skipped deletion of a root cannot be told apart from a deletion that ran, because both leave the entity `Removed`.
 `AcceptSaved` treats it as deleted and leaves the edit model `Removed`, unless you pass `deletionSkipped` for a root or a root collection.
 
 Because a skip is isolated, consistency is the hook author's responsibility.

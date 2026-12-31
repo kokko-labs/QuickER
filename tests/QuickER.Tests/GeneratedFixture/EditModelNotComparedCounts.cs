@@ -23,29 +23,25 @@ internal static class EditModelNotComparedCounts
         Counts
     >(StringComparer.Ordinal)
     {
-        ["EditModelAccepts/customer"] = new(Asserted: 264, UnknownParent: 6, Waiting: 96),
-        ["EditModelAccepts/customer-childless"] = new(Asserted: 18, UnknownParent: 3),
-        ["EditModelAccepts/customer-with-profile"] = new(Asserted: 56, Waiting: 16),
-        ["EditModelAccepts/order"] = new(Asserted: 168, UnknownParent: 28, Waiting: 48),
-        ["EditModelAccepts/profile"] = new(Asserted: 4, Waiting: 2),
-        ["EditModelAways/new-order"] = new(Asserted: 238),
-        ["EditModelAways/order"] = new(Asserted: 183, UnknownParent: 3),
-        ["EditModelAways/root"] = new(Asserted: 399, UnknownParent: 54),
-        ["EditModelAways/self-reference"] = new(Asserted: 146, UnknownParent: 2),
-        ["EditModelMoves/line"] = new(Waiting: 1797),
-        ["EditModelMoves/order"] = new(Waiting: 372),
-        ["EditModelMoves/order-with-lines"] = new(Waiting: 564),
+        ["EditModelAccepts/customer"] = new(UnknownParent: 10),
+        ["EditModelAccepts/customer-childless"] = new(UnknownParent: 5),
+        ["EditModelAccepts/order"] = new(UnknownParent: 50),
+        ["EditModelAccepts/profile"] = new(Waiting: 3),
+        ["EditModelAways/new-order"] = new(Asserted: 14),
+        ["EditModelAways/root"] = new(Asserted: 18),
+        ["EditModelMoves/line"] = new(UnknownParent: 114, Waiting: 1851),
+        ["EditModelMoves/order"] = new(UnknownParent: 133, Waiting: 772),
+        ["EditModelMoves/order-with-lines"] = new(UnknownParent: 133, Waiting: 1188),
         ["EditModelMoves/profile"] = new(Waiting: 30),
         ["EditModelMoves/self-reference"] = new(Waiting: 2325),
         ["EditModelOps/order-new"] = new(UnknownParent: 208),
         ["EditModelOps/order-saved"] = new(UnknownParent: 364),
-        ["EditModelOps/profile-saved"] = new(SkippedSingle: 828),
         ["EditModelPlaces/line"] = new(Asserted: 36),
-        ["EditModelPlaces/loaded"] = new(Asserted: 56, UnknownParent: 15123),
-        ["EditModelPlaces/new-order"] = new(UnknownParent: 1776),
+        ["EditModelPlaces/loaded"] = new(Asserted: 56, UnknownParent: 17621),
+        ["EditModelPlaces/new-order"] = new(UnknownParent: 2008),
         ["EditModelPlaces/order"] = new(Asserted: 36),
         ["EditModelPlaces/profile"] = new(Asserted: 56, UnknownParent: 280),
-        ["EditModelPlaces/root"] = new(Asserted: 120),
+        ["EditModelPlaces/root"] = new(Asserted: 1346),
     };
 
     /// <summary>宣言のある範囲</summary>
@@ -60,8 +56,7 @@ internal static class EditModelNotComparedCounts
         var counted = new Counts(
             Asserted: actual[EditModelNotCompared.Asserted],
             UnknownParent: actual[EditModelNotCompared.UnknownParent],
-            Waiting: actual[EditModelNotCompared.Waiting],
-            SkippedSingle: actual[EditModelNotCompared.SkippedSingle]
+            Waiting: actual[EditModelNotCompared.Waiting]
         );
         return counted == declared
             ? null
@@ -72,10 +67,5 @@ internal static class EditModelNotComparedCounts
     }
 
     /// <summary>理由ごとの数</summary>
-    private sealed record Counts(
-        int Asserted = 0,
-        int UnknownParent = 0,
-        int Waiting = 0,
-        int SkippedSingle = 0
-    );
+    private sealed record Counts(int Asserted = 0, int UnknownParent = 0, int Waiting = 0);
 }

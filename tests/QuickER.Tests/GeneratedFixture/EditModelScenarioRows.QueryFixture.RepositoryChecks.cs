@@ -287,12 +287,13 @@ internal static partial class EditModelScenarioRows
             new(
                 "accept-changes-on-deleted-root-forgets",
                 null,
-                "削除の印の根の AcceptChanges の後は、根も、その下の行（一覧の要素と孫）も照会しない（保存先の行が無い）",
+                "削除を組み立てた根の AcceptChanges の後は、根も、その下の行（一覧の要素と孫）も照会しない（保存先の行が無い）",
                 new(async world =>
                 {
                     var customer = world.Mapper.CreateEditModel(world.Graph(1));
                     var order = customer.Orders.Single();
                     customer.MarkRemoved();
+                    world.Mapper.CreateEntity(customer, includeRemoved: true);
                     customer.AcceptChanges();
 
                     await world.ExpectNotAskedAsync(customer);
@@ -362,6 +363,7 @@ internal static partial class EditModelScenarioRows
                     var models = world.Mapper.CreateEditModels([world.Entity(1), world.Entity(2)]);
                     var removed = models[1];
                     removed.MarkRemoved();
+                    world.Mapper.CreateEntities(models, includeRemoved: true);
                     models.AcceptChanges();
                     removed.MarkUnchanged();
 
@@ -394,7 +396,7 @@ internal static partial class EditModelScenarioRows
             new(
                 "held-removed-saved-forgets",
                 null,
-                "Remove でコレクションが抱えた行の削除を保存すると、挿入の対象へ戻した行もその子も、印を外しても照会しない",
+                "Remove でコレクションが抱えた行の削除を保存すると、消した行もその子も、MarkUnchanged を呼んでも照会しない",
                 new(async world =>
                 {
                     var models = world.Mapper.CreateEditModels([world.Graph(1)]);
@@ -405,10 +407,12 @@ internal static partial class EditModelScenarioRows
 
                     await world.SaveAsync(models);
 
-                    customer.IsAdded.Should().BeTrue("削除を保存した抱えた行は挿入の対象へ戻る");
+                    customer
+                        .IsRemoved.Should()
+                        .BeTrue("削除を保存した行は、足し直すまで消した行のまま");
                     order
                         .IsDiscardedNewRow.Should()
-                        .BeTrue("削除の印の子は保存しない新しい行になる");
+                        .BeTrue("削除の印の子も、保存しない消した行になる");
                     customer.MarkUnchanged();
                     order.MarkUnchanged();
 

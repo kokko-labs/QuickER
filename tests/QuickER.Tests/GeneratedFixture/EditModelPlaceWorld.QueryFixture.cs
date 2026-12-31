@@ -358,6 +358,10 @@ internal sealed class PlThreeLevelWorld : PlWorld
     }
 
     /// <inheritdoc/>
+    protected override void BuildForSave() =>
+        _ = new CustomerMapper().CreateEntity((CustomerEditModel)Model(Root), includeRemoved: true);
+
+    /// <inheritdoc/>
     protected override void AcceptSaved()
     {
         switch (_saved)

@@ -226,6 +226,8 @@ public sealed class EditModelLifecycleTests
         m.Orders.RemovedItems.Should().HaveCount(1);
         m.HasGraphChanges().Should().BeTrue();
 
+        // 削除の予定は、保存用に組み立てた後でなければ受け入れられない
+        new CustomerMapper().CreateEntity(m, includeRemoved: true);
         m.AcceptChanges(includeChildren: true);
 
         m.RowState.Should().Be(RowState.Unchanged);
@@ -478,6 +480,8 @@ public sealed class EditModelLifecycleTests
 
         m.HasGraphChanges().Should().BeTrue();
 
+        // 削除の予定は、保存用に組み立てた後でなければ受け入れられない
+        mapper.CreateEntity(m, includeRemoved: true);
         m.AcceptChanges();
 
         m.Orders[0].RowState.Should().Be(RowState.Unchanged);

@@ -52,8 +52,9 @@ internal enum PlLoad
 /// <param name="Edit">値を変えた後</param>
 /// <param name="MarkRemoved"><c>MarkRemoved()</c> の後</param>
 /// <param name="MarkAdded"><c>MarkAdded()</c> の後（<c>RowState = Added</c> も同じ）</param>
-/// <param name="MarkUnchanged"><c>MarkUnchanged()</c> の後（<c>RowState = Unchanged</c> と、行自身の <c>AcceptChanges()</c> も同じ）</param>
+/// <param name="MarkUnchanged"><c>MarkUnchanged()</c> の後（<c>RowState = Unchanged</c> も同じ）</param>
 /// <param name="AssignUpdated"><c>RowState = Updated</c> の後</param>
+/// <param name="Accept">行自身の <c>AcceptChanges()</c> の後（<see cref="PlRowFacts.Refused"/>＝保存に出していない削除なので断る）</param>
 /// <param name="Load">同じキーの変更なしの Entity を <c>ApplyToEditModel</c> で読み込んだ後（<see cref="PlRowFacts.Refused"/>＝断る）</param>
 /// <param name="LoadOther">別のキーの変更なしの Entity を読み込んだ後</param>
 /// <param name="LoadNew">同じキーの <c>Added</c> の Entity を読み込んだ後</param>
@@ -64,6 +65,7 @@ internal sealed record PlRowHands(
     string MarkAdded,
     string MarkUnchanged,
     string AssignUpdated,
+    string Accept,
     string Load,
     string LoadOther,
     string LoadNew
@@ -82,16 +84,16 @@ internal sealed record PlRowHands(
             (PlOp.AssignAdded, MarkAdded),
             (PlOp.MarkUnchanged, MarkUnchanged),
             (PlOp.AssignUnchanged, MarkUnchanged),
-            (PlOp.AcceptRowChanges, MarkUnchanged),
-            (PlOp.AcceptRowChangesOnly, MarkUnchanged),
             (PlOp.AssignUpdated, AssignUpdated),
+            (PlOp.AcceptRowChanges, Accept),
+            (PlOp.AcceptRowChangesOnly, Accept),
         ];
 }
 
 /// <summary>行の状態を決める控え（店の行 4 × 消す印 2 × 変えた印 2 × 外してある印 2 × 違う親の下に居る印 2）の 64 通りの表</summary>
 /// <remarks>
 /// <para>
-/// 44 通り（<see cref="All"/>）は公開の操作だけで作れ、残りの 20 通り（<see cref="Unreachable"/>）は作れない。答え（<see cref="PlRowFact.State"/> と
+/// 41 通り（<see cref="All"/>）は公開の操作だけで作れ、残りの 23 通り（<see cref="Unreachable"/>）は作れない。答え（<see cref="PlRowFact.State"/> と
 /// <see cref="PlRowFact.Saved"/>）は手で書く。製品の計算は使わない。
 /// </para>
 /// <para>
@@ -151,6 +153,20 @@ internal static class PlRowFacts
 
     /// <summary><see cref="StoredAgainBuilt"/> の注文を、違う親の下へ移す手（外部キーは直さない）</summary>
     private static readonly PlStep[] MovedAgainBuilt = [.. StoredAgainBuilt, .. Move()];
+
+    /// <summary>保存していない顧客</summary>
+    private const string NewAbove = "c9";
+
+    /// <summary><see cref="StoredAgainBuilt"/> の注文を、保存していない顧客の下へ移し、その顧客を捨てる手</summary>
+    private static readonly PlStep[] DiscardedAbove =
+    [
+        .. StoredAgainBuilt,
+        new(PlOp.NewRow, Row: NewAbove),
+        Put(PlIds.Roots, NewAbove),
+        Out(Orders, Order),
+        Put(PlIds.ChildList('o', NewAbove), Order),
+        Mark(NewAbove),
+    ];
 
     /// <summary>表</summary>
     public static IReadOnlyList<PlRowFact> All { get; } =
@@ -215,28 +231,18 @@ internal static class PlRowFacts
         Again("ESM", "Removed", "なし", Out(Others, Order), Edit(Order)),
         Again("DSM", "Removed", "なし", Mark(Order), Out(Others, Order)),
         Again("DESM", "Removed", "なし", Mark(Order), Edit(Order), Out(Others, Order)),
-        // 保存が行を消し、モデルはその場に残った（保存には削除として出るが、店に行が無いので何も起きない）
-        Deleted("", "Removed", "なし"),
-        Deleted("E", "Removed", "なし", Edit(Alone)),
-        Deleted("S", "Removed", "なし", Out(PlIds.Roots, Alone)),
-        Deleted("ES", "Removed", "なし", Edit(Alone), Out(PlIds.Roots, Alone)),
-        Deleted("D", "Removed", "なし", Out(PlIds.Roots, Alone), Back()),
-        Deleted("DE", "Removed", "なし", Out(PlIds.Roots, Alone), Back(), Edit(Alone)),
-        Deleted("DS", "Removed", "なし", Out(PlIds.Roots, Alone), Back(), Out(PlIds.Roots, Alone)),
-        Deleted(
-            "DES",
-            "Removed",
-            "なし",
-            Out(PlIds.Roots, Alone),
-            Back(),
-            Edit(Alone),
-            Out(PlIds.Roots, Alone)
-        ),
+        // 保存が行を消した。どこにも戻していない間は、値を変えても言い切っても、この組のまま（MarkAdded のほかは何もしない）
+        Fact("Deleted", "", "Removed", "なし", Alone, Alone, DeletedAlone),
         // 上の行の削除と一緒に店から消え、上の行はまだ戻っていない
         Lost(""),
         Lost("E", Edit(Below)),
         Lost("D", Mark(Below)),
         Lost("DE", Edit(Below), Mark(Below)),
+        // 捨てた新しい行の下の、まだ店に無い行も同じ。読み込んだときの親を覚えていれば、違う親の下に居る印が付く
+        Abandoned("M"),
+        Abandoned("EM", Edit(Order)),
+        Abandoned("DM", Mark(Order)),
+        Abandoned("DEM", Edit(Order), Mark(Order)),
     ];
 
     /// <summary>どの操作でも作れない組の名前と理由</summary>
@@ -245,69 +251,135 @@ internal static class PlRowFacts
             from stored in new[] { "Deleted", "Lost" }
             from marks in new[] { "", "D", "E", "DE", "S", "DS", "ES", "DES" }
             from moved in new[] { "", "M" }
-            where moved != "" || (stored == "Lost" && marks.Contains('S'))
+            where stored == "Deleted" ? marks + moved != "" : marks.Contains('S')
             select (
                 Id: IdOf(stored, marks + moved),
-                Reason: moved != ""
-                    ? "店の行が消えると、店での親も忘れる"
-                    : "店に無い行の削除を、待つ一覧は無い"
+                Reason: marks.Contains('S') ? "店に無い行の削除を、待つ一覧は無い"
+                : moved != "" ? "店の行が消えると、店での親も忘れる"
+                : "消した行は、新しい行だと言うか一覧へ戻すまで、印も値の変更も受けない"
             )
         ).ToDictionary(row => row.Id, row => row.Reason, StringComparer.Ordinal);
 
     /// <summary>行の側の口の表（有＝店に行がある・未＝まだ無い・消＝保存が消した・失＝上の行と一緒に消えた。D＝消す印・E＝変えた印・S＝外してある印・M＝違う親の下に居る印）</summary>
     /// <remarks>
-    /// 外してある行（S）は、一覧が消すのを待っているので、状態を言い切る口では変わらない。変えた印だけが付く。保存が消した行は、待つ相手の行が
-    /// 店に無いので、外してあっても <c>MarkAdded</c> で新しい行へ戻る。読み込みは、一覧が消すのを待っている店の行そのものだけを受け、外してある
-    /// 印を残す。別の行を受けると、一覧の次の保存が、消すと言った行でなく読み込んだ行を消す。
+    /// 外してある行（S）は、一覧が消すのを待っているので、状態を言い切る口では変わらない。変えた印だけが付く。
+    /// 消した行（消）は、<c>MarkAdded</c> だけが新しい行へ戻し、ほかの口は何もしない。上の行と一緒に消えた行（失）は、上の行を待つ間も自分の印を
+    /// 受ける。捨てる新しい行（未D）への <c>MarkUnchanged</c> は、印を外すだけ。
+    /// 行自身の <c>AcceptChanges</c> は、保存に出していない削除（有D）を断り、外してある行と捨てる行はそのままにする。
+    /// 読み込みは、一覧が消すのを待っている店の行そのものだけを受け、外してある印を残す。別の行を受けると、一覧の次の保存が、消すと言った行で
+    /// なく読み込んだ行を消す。
     /// 違う親の下に居る印（M）を消すのは、店のとおりだという言い切りと、覚えている値と違う値の読み込み（どの親の下にあるかが分からなくなる。
     /// 表の Entity は注文の備考と金額を持たないので、同じキーでもこれに当たる）。
     /// </remarks>
     public static IReadOnlyList<PlRowHands> Hands { get; } =
     [
-        new("有", "有E", "有D", "未", "有", "有E", "有", "有", "未"),
-        new("有E", "有E", "有DE", "未", "有", "有E", "有", "有", "未"),
-        new("有D", "有DE", "有D", "未", "有", "有E", "有", "有", "未"),
-        new("有DE", "有DE", "有DE", "未", "有", "有E", "有", "有", "未"),
-        new("有S", "有ES", "有S", "有S", "有S", "有ES", "有S", Refused, Refused),
-        new("有ES", "有ES", "有ES", "有ES", "有ES", "有ES", "有S", Refused, Refused),
-        new("有DS", "有DES", "有DS", "有DS", "有DS", "有DES", "有S", Refused, Refused),
-        new("有DES", "有DES", "有DES", "有DES", "有DES", "有DES", "有S", Refused, Refused),
-        new("未", "未", "未D", "未", "有", "有E", "有", "有", "未"),
-        new("未E", "未E", "未DE", "未", "有", "有E", "有", "有", "未"),
-        new("未D", "未DE", "未D", "未", "有", "有E", "有", "有", "未"),
-        new("未DE", "未DE", "未DE", "未", "有", "有E", "有", "有", "未"),
-        new("未S", "未ES", "未S", "未S", "未S", "未ES", Refused, Refused, Refused),
-        new("未ES", "未ES", "未ES", "未ES", "未ES", "未ES", Refused, Refused, Refused),
-        new("未DS", "未DES", "未DS", "未DS", "未DS", "未DES", Refused, Refused, Refused),
-        new("未DES", "未DES", "未DES", "未DES", "未DES", "未DES", Refused, Refused, Refused),
-        new("消", "消E", "消", "未", "有", "有E", "有", "有", "未"),
-        new("消E", "消E", "消E", "未", "有", "有E", "有", "有", "未"),
-        new("消D", "消DE", "消D", "未", "有", "有E", "有", "有", "未"),
-        new("消DE", "消DE", "消DE", "未", "有", "有E", "有", "有", "未"),
-        new("消S", "消ES", "消S", "未", "消S", "消ES", Refused, Refused, Refused),
-        new("消ES", "消ES", "消ES", "未", "消ES", "消ES", Refused, Refused, Refused),
-        new("消DS", "消DES", "消DS", "未", "消DS", "消DES", Refused, Refused, Refused),
-        new("消DES", "消DES", "消DES", "未", "消DES", "消DES", Refused, Refused, Refused),
-        new("有M", "有EM", "有DM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("有EM", "有EM", "有DEM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("有DM", "有DEM", "有DM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("有DEM", "有DEM", "有DEM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("有SM", "有ESM", "有SM", "有SM", "有SM", "有ESM", "有S", Refused, Refused),
-        new("有ESM", "有ESM", "有ESM", "有ESM", "有ESM", "有ESM", "有S", Refused, Refused),
-        new("有DSM", "有DESM", "有DSM", "有DSM", "有DSM", "有DESM", "有S", Refused, Refused),
-        new("有DESM", "有DESM", "有DESM", "有DESM", "有DESM", "有DESM", "有S", Refused, Refused),
-        new("未M", "未M", "未DM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("未EM", "未EM", "未DEM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("未DM", "未DEM", "未DM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("未DEM", "未DEM", "未DEM", "未M", "有", "有EM", "有", "有", "未M"),
-        new("未SM", "未ESM", "未SM", "未SM", "未SM", "未ESM", Refused, Refused, Refused),
-        new("未ESM", "未ESM", "未ESM", "未ESM", "未ESM", "未ESM", Refused, Refused, Refused),
-        new("未DSM", "未DESM", "未DSM", "未DSM", "未DSM", "未DESM", Refused, Refused, Refused),
-        new("未DESM", "未DESM", "未DESM", "未DESM", "未DESM", "未DESM", Refused, Refused, Refused),
-        new("失", "失E", "失D", "未", "有", "有E", "有", "有", "未"),
-        new("失E", "失E", "失DE", "未", "有", "有E", "有", "有", "未"),
-        new("失D", "失DE", "失D", "未", "有", "有E", "有", "有", "未"),
-        new("失DE", "失DE", "失DE", "未", "有", "有E", "有", "有", "未"),
+        new("有", "有E", "有D", "未", "有", "有E", "有", "有", "有", "未"),
+        new("有E", "有E", "有DE", "未", "有", "有E", "有", "有", "有", "未"),
+        new("有D", "有DE", "有D", "未", "有", "有E", Refused, "有", "有", "未"),
+        new("有DE", "有DE", "有DE", "未", "有", "有E", Refused, "有", "有", "未"),
+        new("有S", "有ES", "有S", "有S", "有S", "有ES", "有S", "有S", Refused, Refused),
+        new("有ES", "有ES", "有ES", "有ES", "有ES", "有ES", "有ES", "有S", Refused, Refused),
+        new("有DS", "有DES", "有DS", "有DS", "有DS", "有DES", "有DS", "有S", Refused, Refused),
+        new("有DES", "有DES", "有DES", "有DES", "有DES", "有DES", "有DES", "有S", Refused, Refused),
+        new("未", "未", "未D", "未", "有", "有E", "有", "有", "有", "未"),
+        new("未E", "未E", "未DE", "未", "有", "有E", "有", "有", "有", "未"),
+        new("未D", "未DE", "未D", "未", "未", "有E", "未D", "有", "有", "未"),
+        new("未DE", "未DE", "未DE", "未", "未E", "有E", "未DE", "有", "有", "未"),
+        new("未S", "未ES", "未S", "未S", "未S", "未ES", "未S", Refused, Refused, Refused),
+        new("未ES", "未ES", "未ES", "未ES", "未ES", "未ES", "未ES", Refused, Refused, Refused),
+        new("未DS", "未DES", "未DS", "未DS", "未DS", "未DES", "未DS", Refused, Refused, Refused),
+        new(
+            "未DES",
+            "未DES",
+            "未DES",
+            "未DES",
+            "未DES",
+            "未DES",
+            "未DES",
+            Refused,
+            Refused,
+            Refused
+        ),
+        new("消", "消", "消", "未", "消", "消", "消", "有", "有", "未"),
+        new("有M", "有EM", "有DM", "未M", "有", "有EM", "有", "有", "有", "未M"),
+        new("有EM", "有EM", "有DEM", "未M", "有", "有EM", "有", "有", "有", "未M"),
+        new("有DM", "有DEM", "有DM", "未M", "有", "有EM", Refused, "有", "有", "未M"),
+        new("有DEM", "有DEM", "有DEM", "未M", "有", "有EM", Refused, "有", "有", "未M"),
+        new("有SM", "有ESM", "有SM", "有SM", "有SM", "有ESM", "有SM", "有S", Refused, Refused),
+        new("有ESM", "有ESM", "有ESM", "有ESM", "有ESM", "有ESM", "有ESM", "有S", Refused, Refused),
+        new(
+            "有DSM",
+            "有DESM",
+            "有DSM",
+            "有DSM",
+            "有DSM",
+            "有DESM",
+            "有DSM",
+            "有S",
+            Refused,
+            Refused
+        ),
+        new(
+            "有DESM",
+            "有DESM",
+            "有DESM",
+            "有DESM",
+            "有DESM",
+            "有DESM",
+            "有DESM",
+            "有S",
+            Refused,
+            Refused
+        ),
+        new("未M", "未M", "未DM", "未M", "有", "有EM", "有", "有", "有", "未M"),
+        new("未EM", "未EM", "未DEM", "未M", "有", "有EM", "有", "有", "有", "未M"),
+        new("未DM", "未DEM", "未DM", "未M", "未M", "有EM", "未D", "有", "有", "未M"),
+        new("未DEM", "未DEM", "未DEM", "未M", "未EM", "有EM", "未DE", "有", "有", "未M"),
+        new("未SM", "未ESM", "未SM", "未SM", "未SM", "未ESM", "未SM", Refused, Refused, Refused),
+        new(
+            "未ESM",
+            "未ESM",
+            "未ESM",
+            "未ESM",
+            "未ESM",
+            "未ESM",
+            "未ESM",
+            Refused,
+            Refused,
+            Refused
+        ),
+        new(
+            "未DSM",
+            "未DESM",
+            "未DSM",
+            "未DSM",
+            "未DSM",
+            "未DESM",
+            "未DSM",
+            Refused,
+            Refused,
+            Refused
+        ),
+        new(
+            "未DESM",
+            "未DESM",
+            "未DESM",
+            "未DESM",
+            "未DESM",
+            "未DESM",
+            "未DESM",
+            Refused,
+            Refused,
+            Refused
+        ),
+        new("失", "失E", "失D", "未", "失", "失", "失", "有", "有", "未"),
+        new("失E", "失E", "失DE", "未", "失E", "失E", "失E", "有", "有", "未"),
+        new("失D", "失DE", "失D", "未", "失", "失D", "失D", "有", "有", "未"),
+        new("失DE", "失DE", "失DE", "未", "失E", "失DE", "失DE", "有", "有", "未"),
+        new("失M", "失EM", "失DM", "未M", "失M", "失M", "失M", "有", "有", "未M"),
+        new("失EM", "失EM", "失DEM", "未M", "失EM", "失EM", "失EM", "有", "有", "未M"),
+        new("失DM", "失DEM", "失DM", "未M", "失M", "失DM", "失DM", "有", "有", "未M"),
+        new("失DEM", "失DEM", "失DEM", "未M", "失EM", "失DEM", "失DEM", "有", "有", "未M"),
     ];
 
     /// <summary>組の短い名前（<see cref="Hands"/> の書き方）</summary>
@@ -444,13 +516,9 @@ internal static class PlRowFacts
     private static PlRowFact Lost(string marks, params PlStep[] steps) =>
         Fact("Lost", marks, "Removed", "なし", Alone, Below, [.. DeletedAlone, .. steps]);
 
-    /// <summary>保存が行を消した組</summary>
-    private static PlRowFact Deleted(
-        string marks,
-        string state,
-        string saved,
-        params PlStep[] steps
-    ) => Fact("Deleted", marks, state, saved, Alone, Alone, [.. DeletedAlone, .. steps]);
+    /// <summary>捨てた新しい行の下で、その行を待つ組</summary>
+    private static PlRowFact Abandoned(string marks, params PlStep[] steps) =>
+        Fact("Lost", marks, "Removed", "なし", PlIds.Roots, Order, [.. DiscardedAbove, .. steps]);
 
     /// <summary>組（<paramref name="marks"/> は <see cref="IdOf(string, string)"/> と同じ）</summary>
     private static PlRowFact Fact(

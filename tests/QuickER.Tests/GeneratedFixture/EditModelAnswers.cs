@@ -370,44 +370,31 @@ internal sealed class EditModelAnswerObserver(
     /// <summary>Entity の木（行か、行の並び）にある行の名前</summary>
     /// <param name="graph">根の Entity か、その並び</param>
     public static IReadOnlyList<string> NamesIn(object graph) =>
-        [.. EntitiesIn(graph).Select(entity => NameOfRow(entity.Row))];
+        [.. EntitiesIn(graph).Select(NameOfRow)];
 
-    /// <summary>Entity の木（行か、行の並び）にある、削除する単一の子の名前</summary>
-    /// <param name="graph">根の Entity か、その並び</param>
-    public static IReadOnlyList<string> RemovedSinglesIn(object graph) =>
-        [
-            .. EntitiesIn(graph)
-                .Where(entity =>
-                    entity.IsSingle
-                    && ShapeOf(entity.Row.GetType()).RowState!.GetValue(entity.Row)!.ToString()
-                        == "Removed"
-                )
-                .Select(entity => NameOfRow(entity.Row)),
-        ];
-
-    /// <summary>Entity の木にある行と、行が単一の子か（木をたどった順）</summary>
-    private static List<(object Row, bool IsSingle)> EntitiesIn(object graph)
+    /// <summary>Entity の木にある行（木をたどった順）</summary>
+    private static List<object> EntitiesIn(object graph)
     {
-        var found = new List<(object Row, bool IsSingle)>();
-        Append(graph, isSingle: false);
+        var found = new List<object>();
+        Append(graph);
         return found;
 
-        void Append(object? node, bool isSingle)
+        void Append(object? node)
         {
             if (node is IEnumerable rows)
             {
                 foreach (var row in rows)
                 {
-                    Append(row, isSingle: false);
+                    Append(row);
                 }
             }
             else if (node is not null)
             {
-                found.Add((node, isSingle));
+                found.Add(node);
 
                 foreach (var child in ShapeOf(node.GetType()).Children)
                 {
-                    Append(child.GetValue(node), isSingle: true);
+                    Append(child.GetValue(node));
                 }
             }
         }

@@ -11,7 +11,7 @@ namespace QuickER.Tests.GeneratedQueryFixture;
 /// （<c>QueryFixture.g.cs</c>）の実型で検証する（DB 不要・CI 常時実行）
 /// </summary>
 /// <remarks>
-/// 固定する規則: 退避要素の受理は行本体を Added にし、カスケード子孫は行本体が戻るまで Removed と読む。戻せば
+/// 固定する規則: 組み立てた削除を受理した退避要素は、カスケード子孫ごと、足し直すまで Removed と読む。足し直せば
 /// 子孫も Added になる。子コレクションの削除追跡も解放する（<c>MarkSubtreeAdded</c>）。子孫が Added へ戻らないと、
 /// 同じインスタンスを戻して保存したとき親だけが INSERT され、子孫が黙って保存から抜け落ちる。
 /// </remarks>
@@ -60,9 +60,12 @@ public sealed class EditModelAcceptRemovedSubtreeTests
         var line = order.OrderLines[0];
 
         model.Orders.Remove(order);
+        new CustomerMapper().CreateEntity(model, includeRemoved: true);
         model.AcceptChanges();
 
-        order.RowState.Should().Be(RowState.Added, "行の実体は消えたので戻すなら挿入");
+        order
+            .RowState.Should()
+            .Be(RowState.Removed, "削除を保存した行は、足し直すまで Removed と読む");
         line.RowState.Should()
             .Be(
                 RowState.Removed,
@@ -70,6 +73,7 @@ public sealed class EditModelAcceptRemovedSubtreeTests
             );
 
         model.Orders.Add(order);
+        order.RowState.Should().Be(RowState.Added, "行の実体は消えたので戻すなら挿入");
         line.RowState.Should()
             .Be(
                 RowState.Added,
@@ -96,11 +100,16 @@ public sealed class EditModelAcceptRemovedSubtreeTests
         // 先に明細を Remove して注文の削除追跡へ入れてから、注文ごと削除する
         order.OrderLines.Remove(line);
         model.Orders.Remove(order);
+        new CustomerMapper().CreateEntity(model, includeRemoved: true);
         model.AcceptChanges();
 
         order
             .OrderLines.RemovedItems.Should()
             .BeEmpty("子コレクションの退避リストも受理で解放される");
+        line.RowState.Should().Be(RowState.Removed, "注文と一緒に消えた行として読む");
+
+        model.Orders.Add(order);
+        order.OrderLines.Add(line);
         line.RowState.Should().Be(RowState.Added, "解放された明細も戻せば挿入になる");
     }
 }

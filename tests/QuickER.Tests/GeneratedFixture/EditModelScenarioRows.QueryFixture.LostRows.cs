@@ -125,8 +125,8 @@ internal static partial class EditModelScenarioRows
                 }
             ),
             Saved(
-                "deleted-root-said-stored-keeps-the-mark-below",
-                "消した顧客を店へ戻してから MarkUnchanged で店のとおりだと言うと、先に付けた注文の削除の印は残り、次の保存がその注文を明細ごと消す",
+                "deleted-root-said-stored-stays-gone",
+                "消した顧客と同じ行をほかの画面が店へ戻しても、MarkUnchanged は消した顧客を戻さず、次の保存は戻った行に触らない",
                 SavedDeletionTag,
                 async desk =>
                 {
@@ -141,23 +141,28 @@ internal static partial class EditModelScenarioRows
                     (await desk.RowsAsync()).Should().Be("100>1 101>1 1000>100 1001>100");
 
                     desk.Root.MarkUnchanged();
-                    desk.Order(101).RowState.Should().Be(RowState.Unchanged);
+                    desk.Root.IsRemoved.Should().BeTrue();
+                    desk.Order(101).IsRemoved.Should().BeTrue();
                     order.IsRemoved.Should().BeTrue();
-                    line.RowState.Should().Be(RowState.Unchanged);
+                    line.IsRemoved.Should().BeTrue();
                     await desk.SaveAllAsync();
-                    (await desk.RowsAsync()).Should().Be("101>1");
+                    (await desk.RowsAsync()).Should().Be("100>1 101>1 1000>100 1001>100");
                 }
             ),
             Saved(
                 "row-given-up-with-discarded-parent-keeps-its-lines",
-                "捨てた新しい顧客の下で外した注文の明細は、店の行が残っているので、消えた行にならない",
+                "単独で読み込んだ注文を新しい顧客の下へ入れて外し、その顧客を捨てると、店での親が分からないので注文は店に残り、明細は消えた行にならない",
                 SavedDeletionTag,
                 async desk =>
                 {
-                    var line = desk.Line(1000);
-                    var order = desk.Order(100);
+                    var order = new EditModelSavedRowsDesk().Order(100);
+                    order = new OrderMapper().CreateEditModel(
+                        new OrderMapper().CreateEntity(order, includeRemoved: false)
+                    );
+                    var line = order.OrderLines.Single(line => line.BindingLineId == "1000");
+                    desk.Root.Orders.Clear();
                     var added = desk.AddCustomer(3);
-                    desk.Move(order, 3);
+                    added.Orders.Add(order);
                     added.Orders.Remove(order);
                     added.MarkRemoved();
                     await desk.SaveAllAsync();
@@ -165,6 +170,25 @@ internal static partial class EditModelScenarioRows
                     desk.Customers.Should().NotContain(added);
                     (await desk.RowsAsync()).Should().Contain("1000>100");
                     line.IsRemoved.Should().BeFalse();
+                }
+            ),
+            Saved(
+                "row-taken-out-of-discarded-parent-is-deleted",
+                "新しい顧客の下へ移した注文を外してからその顧客を捨てても、元の顧客の保存が注文を明細ごと消す",
+                MoveRowTag,
+                async desk =>
+                {
+                    var order = desk.Order(100);
+                    var added = desk.AddCustomer(3);
+                    desk.Move(order, 3);
+                    added.Orders.Remove(order);
+                    added.MarkRemoved();
+                    desk.Root.Orders.RemovedItems.Should().Equal(order);
+                    await desk.SaveAllAsync();
+
+                    desk.Customers.Should().NotContain(added);
+                    (await desk.RowsAsync()).Should().Be("101>1");
+                    desk.Customers.HasChanges.Should().BeFalse();
                 }
             ),
             Saved(
@@ -222,19 +246,15 @@ internal static partial class EditModelScenarioRows
 
     /// <summary>消して保存した顧客の注文を、受け入れの前にほかの顧客の下へ移し、そこからも外してから受け入れる</summary>
     /// <param name="deletion">顧客を消す手（<see cref="RootDeletions"/> の 1 つ）</param>
-    /// <param name="shown">見せる一覧が注文を持ったままか（持ったままなら、足し直しても MarkAdded までは入らない）</param>
+    /// <param name="shown">見せる一覧が注文を持ったままか（親の下へ足し直すのは頼み直しなので、持ったままでも入る）</param>
     private static ScenarioRow<EditModelSavedRowsCase> MovedThenTakenOutRow(
         string deletion,
         bool shown
     ) =>
         Saved(
             $"moved-then-taken-out-before-accept-{deletion}{(shown ? "-shown" : "")}",
-            "消した顧客の注文を、受け入れの前にほかの顧客の下へ移してそこからも外すと、受け入れの後に"
-                + (
-                    shown
-                        ? "足し直しただけでは入らず、MarkAdded を付けると明細ごと入る（見せる一覧が持っているため）"
-                        : "足し直すだけで明細ごと入る"
-                ),
+            "消した顧客の注文を、受け入れの前にほかの顧客の下へ移してそこからも外すと、受け入れの後に足し直すだけで明細ごと入る"
+                + (shown ? "（見せる一覧が持ったままでも同じ）" : ""),
             MoveRowTag,
             async desk =>
             {
@@ -252,15 +272,10 @@ internal static partial class EditModelScenarioRows
                 desk.Mapper.AcceptSaved(desk.Customers, entities);
                 (await desk.RowsAsync()).Should().BeEmpty();
 
+                order.IsRemoved.Should().BeTrue();
+                selected?.Should().Contain(order);
+
                 second.Orders.Add(order);
-
-                if (selected is not null)
-                {
-                    order.IsRemoved.Should().BeTrue();
-                    selected.Should().Contain(order);
-                    order.MarkAdded();
-                }
-
                 order.IsAdded.Should().BeTrue();
                 await desk.SaveAllAsync();
                 (await desk.RowsAsync()).Should().Be("100>2 1000>100 1001>100");

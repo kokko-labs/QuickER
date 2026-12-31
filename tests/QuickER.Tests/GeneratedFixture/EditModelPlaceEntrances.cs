@@ -77,7 +77,26 @@ internal sealed record PlEntrance(
     IReadOnlyList<Enum> Hands,
     string? Reason,
     string? Guard
-);
+)
+{
+    /// <summary>移す前の親が行を引き取るかの答え（<see cref="PlEntrances.MovesWaiting"/> の出来事を起こす口だけが持つ）</summary>
+    public PlWaiting? Waiting { get; init; }
+}
+
+/// <summary>移す前の親が、別の親へ移してある保存済みの行の削除を引き取るかを、口が決め直すかの答え</summary>
+/// <param name="Columns">その口の手を通す列（手がある口は 1 つ以上）</param>
+/// <param name="Reason">決め直さない理由（決め直すなら null）</param>
+internal sealed record PlWaiting(IReadOnlyList<PlColumn> Columns, string? Reason);
+
+/// <summary>居場所の列の水準 1 つ</summary>
+/// <param name="Family">族の名前</param>
+/// <param name="Factor">因子</param>
+/// <param name="Level">水準</param>
+internal sealed record PlColumn(string Family, string Factor, string Level)
+{
+    /// <inheritdoc/>
+    public override string ToString() => $"{Family}/{Factor}/{Level}";
+}
 
 /// <summary>EditModel の公開の口の全部と、総当たりの手の対応</summary>
 /// <remarks>
@@ -96,35 +115,69 @@ internal static class PlEntrances
     [
         // 一覧（ランタイムの型が宣言する口）
         Hand("EditModelCollection<T>.ctor()", [PlEvent.None], PlOp.NewList),
-        Hand("EditModelCollection<T>.ctor(IEnumerable<T>)", [PlEvent.Entered], PlOp.NewListOf),
+        Hand("EditModelCollection<T>.ctor(IEnumerable<T>)", [PlEvent.Entered], PlOp.NewListOf) with
+        {
+            Waiting = Keeps(
+                "親の無い一覧へ見せるだけで、行の下にも上にも親を足さない",
+                At(PlFamilies.Moves, PlFamilies.View, "before-move")
+            ),
+        },
         Hand(
             "EditModelCollection<T>.OwnerModel { get; set; }",
             [PlEvent.ListReplaced],
             PlOp.AssignList,
             PlOp.AssignEmptyList
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Entrance, "list-give-first")),
+        },
         Hand(
             "EditModelCollection<T>.AcceptChanges(Boolean)",
             [PlEvent.ChangesAccepted],
             PlOp.AcceptChanges
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Accept, "AcceptChanges")),
+        },
         Hand(
             "EditModelCollection<T>.AcceptRemoved()",
             [PlEvent.RemovedAccepted],
             PlOp.AcceptRemoved
-        ),
-        Hand("EditModelCollection<T>.AddRange(IEnumerable<T>)", [PlEvent.Entered], PlOp.AddRange),
+        ) with
+        {
+            Waiting = Keeps(
+                "その一覧が待つ行を手放すだけで、行の居場所も上の行の状態も変えない",
+                At(PlFamilies.Owners, PlFamilies.Cleanup, "V.AcceptRemoved")
+            ),
+        },
+        Hand(
+            "EditModelCollection<T>.AddRange(IEnumerable<T>)",
+            [PlEvent.Entered],
+            PlOp.AddRange
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Entrance, "remove-add-range")),
+        },
         Hand(
             "EditModelCollection<T>.InsertRange(Int32, IEnumerable<T>)",
             [PlEvent.Entered],
             PlOp.InsertRange
-        ),
-        Hand("EditModelCollection<T>.RemoveAll()", [PlEvent.TakenOut], PlOp.RemoveAll),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Entrance, "remove-insert-range")),
+        },
+        Hand("EditModelCollection<T>.RemoveAll()", [PlEvent.TakenOut], PlOp.RemoveAll) with
+        {
+            Waiting = Settles(At(PlFamilies.Origins, PlFamilies.Kill, "all")),
+        },
         Hand(
             "EditModelCollection<T>.RemoveRange(Int32, Int32)",
             [PlEvent.TakenOut],
             PlOp.RemoveRange
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Origins, PlFamilies.Kill, "range")),
+        },
         Reads("EditModelCollection<T>.RemovedItems { get; }"),
         Reads("EditModelCollection<T>.HasChanges { get; }"),
         Errors("EditModelCollection<T>.CollectErrors(Boolean)"),
@@ -133,46 +186,90 @@ internal static class PlEntrances
         // 一覧（BCL から継承した口）
         SameListMove("ObservableCollection<T>.Move(Int32, Int32)"),
         Subscribes("ObservableCollection<T>.CollectionChanged"),
-        Hand("Collection<T>.Add(T)", [PlEvent.Entered], PlOp.Add),
-        Hand("Collection<T>.Clear()", [PlEvent.Cleared], PlOp.Clear),
-        Hand("Collection<T>.Remove(T)", [PlEvent.TakenOut], PlOp.Remove),
+        Hand("Collection<T>.Add(T)", [PlEvent.Entered], PlOp.Add) with
+        {
+            Waiting = Settles(
+                At(PlFamilies.Moves, PlFamilies.Entrance, "remove-add"),
+                At(PlFamilies.Moves, PlFamilies.After, "parent-remove-add")
+            ),
+        },
+        Hand("Collection<T>.Clear()", [PlEvent.Cleared], PlOp.Clear) with
+        {
+            Waiting = Keeps(
+                "画面から降ろすだけで、削除ではない（移す前の親を降ろしても、待つ一覧は変わらない）",
+                At(PlFamilies.Origins, PlFamilies.Source, "clear"),
+                At(PlFamilies.Origins, PlFamilies.Source, "clear-orders")
+            ),
+        },
+        Hand("Collection<T>.Remove(T)", [PlEvent.TakenOut], PlOp.Remove) with
+        {
+            Waiting = Settles(At(PlFamilies.Origins, PlFamilies.Kill, "remove")),
+        },
         Hand(
             "Collection<T>.Item[Int32] { get; set; }",
             [PlEvent.TakenOut, PlEvent.Entered],
             PlOp.SetItem
-        ),
+        ) with
+        {
+            Waiting = Settles(
+                At(PlFamilies.Moves, PlFamilies.Entrance, "remove-set-item"),
+                At(PlFamilies.Origins, PlFamilies.Kill, "set-item")
+            ),
+        },
         NotMade(
             "Collection<T>.Insert(Int32, T)",
             [PlEvent.Entered],
             "Add と同じ InsertItem を、位置を変えて呼ぶ BCL の口。位置を渡す入口は InsertRange の手が通す",
             nameof(EditModelScenarioTables)
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Entrance, "remove-add")),
+        },
         NotMade(
             "Collection<T>.RemoveAt(Int32)",
             [PlEvent.TakenOut],
             "Remove と同じ RemoveItem を、位置で呼ぶ BCL の口。位置で外す入口は RemoveRange の手が通す",
             nameof(EditModelLifecycleTests)
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Origins, PlFamilies.Kill, "remove")),
+        },
         Reads("Collection<T>.Count { get; }"),
         Reads("Collection<T>.Contains(T)"),
         Reads("Collection<T>.CopyTo(T[], Int32)"),
         Reads("Collection<T>.GetEnumerator()"),
         Reads("Collection<T>.IndexOf(T)"),
         // 行（ランタイムの型が宣言する口）
-        Hand("EditModelBaseCore.RemoveFromParent()", [PlEvent.TakenOut], PlOp.RemoveFromParent),
+        Hand("EditModelBaseCore.RemoveFromParent()", [PlEvent.TakenOut], PlOp.RemoveFromParent) with
+        {
+            Waiting = Settles(At(PlFamilies.Origins, PlFamilies.Kill, "from-parent")),
+        },
         Hand(
             "EditModelBaseCore.MarkRemoved()",
             [PlEvent.MarkedRemoved],
             PlOp.MarkRemoved,
             EmMove.MarkRemoved
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Origins, PlFamilies.Kill, "mark")),
+        },
         Hand(
             "EditModelBaseCore.MarkAdded()",
             [PlEvent.AssertedAdded],
             PlOp.MarkAdded,
             EmMove.MarkTargetAdded
-        ),
-        Hand("EditModelBaseCore.MarkUnchanged()", [PlEvent.AssertedUnchanged], PlOp.MarkUnchanged),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.After, "revive")),
+        },
+        Hand(
+            "EditModelBaseCore.MarkUnchanged()",
+            [PlEvent.AssertedUnchanged],
+            PlOp.MarkUnchanged
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.After, "revive")),
+        },
         Hand(
             "EditModelBaseCore.AcceptChanges(Boolean)",
             [PlEvent.ChangesAccepted],
@@ -181,7 +278,13 @@ internal static class PlEntrances
             PlOp.AcceptRowChanges,
             PlOp.AcceptRowChangesOnly,
             EmAccept.AcceptChanges
-        ),
+        ) with
+        {
+            Waiting = Settles(
+                At(PlFamilies.Moves, PlFamilies.Accept, "AcceptChanges"),
+                At(PlFamilies.Moves, PlFamilies.Accept, "AcceptChangesOnly")
+            ),
+        },
         Hand(
             "EditModelBaseCore.BeginEdit()",
             [PlEvent.EditBegun],
@@ -195,7 +298,10 @@ internal static class PlEntrances
             PlOp.CancelEdit,
             EmMove.BeginEditCancel,
             EmMove.CancelEdit
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Aways, PlFamilies.Hand, "edit-mark-added-cancel-back")),
+        },
         Hand("EditModelBaseCore.EndEdit()", [PlEvent.EditEnded], EmMove.MoveToOtherParent),
         Hand("EditModelBaseCore.MarkUpdated()", [PlEvent.ValueChanged], PlOp.Edit, EmMove.Edit),
         Hand(
@@ -210,7 +316,10 @@ internal static class PlEntrances
             PlOp.AssignUnchanged,
             PlOp.AssignUpdated,
             EmMove.MarkRemoved
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Aways, PlFamilies.Hand, "assign-unchanged")),
+        },
         Hand("EditModelBaseCore.Owner { get; }", [PlEvent.None], PlOp.Add, PlOp.Remove),
         Hand(
             "EditModelBaseCore.SetParentModel(EditModelBaseCore)",
@@ -218,7 +327,13 @@ internal static class PlEntrances
             PlOp.Add,
             PlOp.AssignList,
             PlOp.AssignSingle
-        ),
+        ) with
+        {
+            Waiting = Settles(
+                At(PlFamilies.Moves, PlFamilies.Entrance, "remove-add"),
+                At(PlFamilies.Moves, PlFamilies.Entrance, "list-give-first")
+            ),
+        },
         SameListMove("EditModelBaseCore.MoveToFirst()"),
         SameListMove("EditModelBaseCore.MoveToLast()"),
         SameListMove("EditModelBaseCore.MoveToNext()"),
@@ -270,13 +385,19 @@ internal static class PlEntrances
             PlOp.AcceptSaved,
             EmAccept.AcceptSaved,
             EmAccept.AcceptSavedSkippingDeletes
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Accept, "AcceptSaved")),
+        },
         Hand(
             "MapperBaseCore<TEntity, TEditModel>.AcceptSaved(EditModelCollection<TEditModel>, IEnumerable<TEntity>, Func<TEntity, Boolean>)",
             [PlEvent.SaveAccepted],
             PlOp.AcceptSaved,
             EmAccept.AcceptSavedInTwoSaves
-        ),
+        ) with
+        {
+            Waiting = Settles(At(PlFamilies.Moves, PlFamilies.Accept, "AcceptSaved")),
+        },
         Hand(
             "MapperBaseCore<TEntity, TEditModel>.CreateEntity(TEditModel, Boolean)",
             [PlEvent.Built],
@@ -357,7 +478,13 @@ internal static class PlEntrances
             [PlEvent.ListReplaced],
             PlOp.AssignList,
             PlOp.AssignEmptyList
-        ),
+        ) with
+        {
+            Waiting = Settles(
+                At(PlFamilies.Moves, PlFamilies.Entrance, "list-give-first"),
+                At(PlFamilies.Origins, PlFamilies.Source, "replace-orders")
+            ),
+        },
         Hand(
             "生成：列の入力文字列の setter",
             [PlEvent.ValueChanged],
@@ -371,12 +498,38 @@ internal static class PlEntrances
             [PlEvent.Cleared, PlEvent.Entered],
             PlOp.AssignSingle,
             PlOp.ClearSingle
-        ),
+        ) with
+        {
+            Waiting = Keeps(
+                "1 対 1 の欄は消すのを待つ一覧を持たないので、移す前の親は引き取らず、行は店に残る",
+                At(PlFamilies.Moves, PlFamilies.Entrance, "single-give-first")
+            ),
+        },
         ParentReference("OrderEditModel.Customer"),
         ParentReference("OrderLineEditModel.Order"),
         ParentReference("CustomerProfileEditModel.Customer"),
         ParentReference("NodeEditModel.ParentNode"),
     ];
+
+    /// <summary>行の居場所か、行の上の親の状態を変える出来事（起こす口は、引き取りを決め直すかを必ず答える）</summary>
+    /// <remarks>
+    /// 引き取りは、移した先の親が捨てられたときに始まり、戻るか保存されたときに終わる。どちらも、ここに並べた出来事でしか起きない。
+    /// </remarks>
+    public static IReadOnlySet<PlEvent> MovesWaiting { get; } =
+        new HashSet<PlEvent>
+        {
+            PlEvent.Entered,
+            PlEvent.TakenOut,
+            PlEvent.MarkedRemoved,
+            PlEvent.AssertedAdded,
+            PlEvent.AssertedUnchanged,
+            PlEvent.EditCanceled,
+            PlEvent.Cleared,
+            PlEvent.ListReplaced,
+            PlEvent.SaveAccepted,
+            PlEvent.ChangesAccepted,
+            PlEvent.RemovedAccepted,
+        };
 
     /// <summary>公開の口の署名の全部</summary>
     public static IReadOnlyList<string> Collect() =>
@@ -463,6 +616,90 @@ internal static class PlEntrances
             ),
         ];
     }
+
+    /// <summary>
+    /// 引き取りの答えの食い違い（答えの無い口・要らない答え・列を名指さない口・無い水準・口の手を流さない列）
+    /// </summary>
+    /// <param name="declarations">宣言</param>
+    /// <param name="handsOf">水準を含む列が流す手（水準が無ければ null）</param>
+    public static IReadOnlyList<string> WaitingProblems(
+        IReadOnlyList<PlEntrance> declarations,
+        Func<PlColumn, IReadOnlySet<Enum>?> handsOf
+    )
+    {
+        var problems = new List<string>();
+
+        foreach (var item in declarations)
+        {
+            var needed = item.Events.Any(MovesWaiting.Contains);
+
+            if (item.Waiting is not { } waiting)
+            {
+                if (needed)
+                {
+                    problems.Add(
+                        $"引き取りの答えが無い口: {item.Entrance}（移す前の親が行を引き取るかを決め直すなら Settles、決め直さないなら理由つきの Keeps で答える）"
+                    );
+                }
+
+                continue;
+            }
+
+            if (!needed)
+            {
+                problems.Add($"引き取りに関わらない口の答え: {item.Entrance}");
+            }
+
+            if (waiting.Columns.Count == 0)
+            {
+                problems.Add($"引き取りの答えが列を名指さない口: {item.Entrance}");
+            }
+
+            foreach (var column in waiting.Columns)
+            {
+                if (handsOf(column) is not { } hands)
+                {
+                    problems.Add($"引き取りの答えが名指す水準が無い: {item.Entrance} の {column}");
+                }
+                else if (item.Hands.Count > 0 && !item.Hands.Any(hands.Contains))
+                {
+                    problems.Add(
+                        $"引き取りの答えが名指す列が、口の手を流さない: {item.Entrance} の {column}"
+                    );
+                }
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>居場所の列のうち、水準を含む列が流す手（族か水準が無いか、列が 1 本も無ければ null）</summary>
+    public static IReadOnlySet<Enum>? HandsOf(PlColumn column)
+    {
+        if (PlFamilies.All.SingleOrDefault(family => family.Name == column.Family) is not { } found)
+        {
+            return null;
+        }
+
+        var hands = found
+            .Scopes.SelectMany(found.Runs)
+            .Where(run => run.Assignment.GetValueOrDefault(column.Factor) == column.Level)
+            .SelectMany(run => run.Steps)
+            .Select(step => (Enum)step.Op)
+            .ToHashSet();
+        return hands.Count == 0 ? null : hands;
+    }
+
+    /// <summary>引き取りを決め直す口の答え</summary>
+    private static PlWaiting Settles(params PlColumn[] columns) => new(columns, null);
+
+    /// <summary>引き取りを決め直さない口の答え</summary>
+    private static PlWaiting Keeps(string reason, params PlColumn[] columns) =>
+        new(columns, reason);
+
+    /// <summary>居場所の列の水準</summary>
+    private static PlColumn At(PlFamily family, string factor, string level) =>
+        new(family.Name, factor, level);
 
     /// <summary>手がある口</summary>
     private static PlEntrance Hand(
