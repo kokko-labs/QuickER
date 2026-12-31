@@ -203,6 +203,52 @@ internal static partial class EditModelScenarioRows
                     }
                 ),
                 Single(
+                    "single-marked-then-moved-to-discarded-parent-stays",
+                    "削除の印を付けた単一の子を新しい親へ移し、その親を保存せずに捨てると、消すのを待つ一覧が無いので、子は店に残る",
+                    MoveRowTag,
+                    async desk =>
+                    {
+                        var customers = new EditModelCollection<CustomerEditModel> { desk.First };
+                        var fresh = desk.Mapper.CreateEditModel();
+                        fresh.BindingCustomerId = "3";
+                        fresh.BindingName = "n3";
+                        fresh.IsAdded.Should().BeTrue();
+                        customers.Add(fresh);
+
+                        var profile = desk.First.CustomerProfile!;
+                        profile.MarkRemoved();
+                        desk.First.CustomerProfile = null;
+                        profile.BindingCustomerId = "3";
+                        fresh.CustomerProfile = profile;
+                        customers.Remove(fresh);
+
+                        await desk.SaveListAsync(customers);
+                        (await desk.ProfilesAsync()).Should().Be("10>1");
+                        profile.IsRemoved.Should().BeTrue();
+                        customers.HasChanges.Should().BeFalse();
+                    }
+                ),
+                Single(
+                    "single-marked-then-cleared-before-save-stays",
+                    "削除の印を付けた単一の子を、保存する前に null の代入で手放すと、子は店に残る。親の欄に置いたまま保存すれば消える",
+                    MoveRowTag,
+                    async desk =>
+                    {
+                        desk.First.CustomerProfile!.MarkRemoved();
+                        desk.First.CustomerProfile = null;
+                        await desk.SaveAndAcceptAsync(desk.First);
+                        (await desk.ProfilesAsync()).Should().Be("10>1");
+                        desk.First.HasGraphChanges().Should().BeFalse();
+
+                        var kept = await EditModelSavedSingleDesk.CreateAsync();
+                        kept.First.CustomerProfile!.MarkRemoved();
+                        await kept.SaveAndAcceptAsync(kept.First);
+                        kept.First.CustomerProfile = null;
+                        (await kept.ProfilesAsync()).Should().BeEmpty();
+                        kept.First.HasGraphChanges().Should().BeFalse();
+                    }
+                ),
+                Single(
                     "single-replaced-clears-parent",
                     "元の親に付いたままの単一の子を null にすると、子の親も null になる",
                     MoveRowTag,
@@ -268,6 +314,44 @@ internal static partial class EditModelScenarioRows
                         desk.First.CustomerProfile!.IsAdded.Should().BeTrue();
                         await desk.SaveAndAcceptAsync(desk.First);
                         (await desk.ProfilesAsync()).Should().Be("10>1");
+                    }
+                ),
+                Single(
+                    "single-deletion-skipped-by-hook-is-retried",
+                    "削除をフックが飛ばした単一の子は、消した行にならずに Removed のまま残り、次の保存が消す",
+                    SavedDeletionTag,
+                    async desk =>
+                    {
+                        var profile = desk.First.CustomerProfile!;
+                        profile.MarkRemoved();
+                        var entity = desk.Mapper.CreateEntity(desk.First, includeRemoved: true);
+                        await desk.SaveEntityAsync(entity, skipDeletes: true);
+                        desk.Mapper.AcceptSaved(desk.First, entity);
+                        (await desk.ProfilesAsync()).Should().Be("10>1");
+                        profile.IsRemoved.Should().BeTrue();
+
+                        await desk.SaveAndAcceptAsync(desk.First);
+                        (await desk.ProfilesAsync()).Should().BeEmpty();
+                    }
+                ),
+                Single(
+                    "single-put-below-deleted-root-is-not-built",
+                    "保存済みの単一の子を、消した根の下へ移しても、消した根の保存には載らず、店に残る",
+                    MoveRowTag,
+                    async desk =>
+                    {
+                        var profile = desk.AddProfile(desk.Second, 20);
+                        await desk.SaveAndAcceptAsync(desk.Second);
+                        desk.First.MarkRemoved();
+                        await desk.SaveAndAcceptAsync(desk.First);
+
+                        desk.Second.CustomerProfile = null;
+                        desk.First.CustomerProfile = profile;
+                        var entity = desk.Mapper.CreateEntity(desk.First, includeRemoved: true);
+                        entity.RowState.Should().Be(RowState.Unchanged);
+                        entity.CustomerProfile.Should().BeNull();
+                        await desk.SaveEntityAsync(entity);
+                        (await desk.ProfilesAsync()).Should().Be("20>2");
                     }
                 ),
                 Single(
@@ -528,11 +612,22 @@ internal sealed class EditModelSavedSingleDesk
     }
 
     /// <summary>実体を保存する（受け入れない）</summary>
-    public Task SaveEntityAsync(CustomerEntity entity) =>
-        new InMemoryCustomerRepository(_store).SaveAsync(
+    /// <param name="entity">保存する実体</param>
+    /// <param name="skipDeletes">プロフィールの削除をフックが飛ばすか</param>
+    public Task SaveEntityAsync(CustomerEntity entity, bool skipDeletes = false)
+    {
+        var repository = skipDeletes
+            ? new InMemoryCustomerRepository(
+                _store,
+                new SaveHookRegistry().Add(new SkippingDeleteHook<CustomerProfileEntity>())
+            )
+            : new InMemoryCustomerRepository(_store);
+
+        return repository.SaveAsync(
             entity,
             cancellationToken: TestContext.Current.CancellationToken
         );
+    }
 
     /// <summary>組み立てて保存する（受け入れない）</summary>
     public Task SaveAsync(CustomerEditModel model) =>
@@ -572,6 +667,17 @@ internal sealed class EditModelSavedSingleDesk
         var entity = Mapper.CreateEntity(model, includeRemoved: true);
         await SaveEntityAsync(entity);
         Mapper.AcceptSaved(model, entity);
+    }
+
+    /// <summary>顧客の一覧を根として組み立てて保存し、受け入れる</summary>
+    public async Task SaveListAsync(EditModelCollection<CustomerEditModel> list)
+    {
+        List<CustomerEntity> entities = [.. Mapper.CreateEntities(list, includeRemoved: true)];
+        await new InMemoryCustomerRepository(_store).SaveAsync(
+            entities,
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        Mapper.AcceptSaved(list, entities);
     }
 
     /// <summary>店のプロフィール（<c>番号&gt;顧客の番号</c>）</summary>

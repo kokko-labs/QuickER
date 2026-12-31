@@ -80,7 +80,7 @@ internal enum PlRule
     /// </remarks>
     KnowsItsStoredRow = 11,
 
-    /// <summary>上の行と一緒に消えた行は、上の行が戻るまで、どの一覧に見えていても Removed</summary>
+    /// <summary>店から消えた行（消した行と、上の行と一緒に消えた行）は、戻すか上の行が戻るまで、どの一覧に見えていても Removed</summary>
     /// <remarks>
     /// 見る族は全部。上の行が戻った後に下の行も戻ることは <see cref="RestoredWithRowsBelow"/> と <see cref="StoreMatchesScreen"/> で見る。
     /// </remarks>
@@ -97,6 +97,12 @@ internal enum PlRule
     /// 見る族は全部。外部キーを書いて元へ戻した行は、値の編集として Updated のままでよいので見ない。
     /// </remarks>
     UntouchedRowIsNotUpdated = 14,
+
+    /// <summary>保存に出していない削除の受け入れを、行のキーを名指しして断り、断った後は行も一覧も呼ぶ前のまま</summary>
+    /// <remarks>
+    /// 見る族は全部。断った後の手は、呼ばなかったのと同じ続きとして流す（次の保存が、消すはずの行を消す）。
+    /// </remarks>
+    RefusesUnsavedAcceptance = 15,
 }
 
 /// <summary>破れた表明 1 つ</summary>
@@ -161,21 +167,24 @@ internal static class PlSymptom
     /// <summary>行が覚えている店の行か店での親が、本当の店と違う</summary>
     public const string StoredRow = "覚えた店の行";
 
-    /// <summary>上の行と一緒に消えた行が Removed でない</summary>
-    public const string NotLost = "上の行と消えた行";
+    /// <summary>店から消えた行（消した行と、上の行と一緒に消えた行）が Removed でない</summary>
+    public const string NotLost = "消えた行";
 
     /// <summary>行の状態の変更通知が届かないか、途中の状態まで届いた</summary>
     public const string NotNotified = "状態の通知";
 
     /// <summary>何も書き換えていない行が Updated</summary>
     public const string Needless = "要らない更新";
+
+    /// <summary>保存に出していない削除の受け入れを、断らないか、断ったのに行が変わったか、行を名指ししない</summary>
+    public const string Forgets = "保存前の受け入れ";
 }
 
 /// <summary>列 1 本の結果</summary>
 /// <param name="Run">列</param>
 /// <param name="Broken">破れた表明（破れた順）</param>
-/// <param name="AcceptedDeletedRoot">削除した根が <c>AcceptChanges</c> で Unchanged になる例外に当たったか</param>
-internal sealed record PlOutcome(PlRun Run, IReadOnlyList<PlBreak> Broken, bool AcceptedDeletedRoot)
+/// <param name="RefusedAcceptances">断られるはずだった受け入れの数</param>
+internal sealed record PlOutcome(PlRun Run, IReadOnlyList<PlBreak> Broken, int RefusedAcceptances)
 {
     /// <summary>破れた表明の番号の並び（例：<c>1+3</c>）</summary>
     public string Rules =>
@@ -241,13 +250,13 @@ internal static class PlRunner
         var broken = new List<PlBreak>();
         var stored = new EditModelStoredRowCheck(counts ?? new());
         var notices = new EditModelStateNotices();
-        var saves = 0;
+        var (saves, refusals) = (0, 0);
         IReadOnlyList<string> savedRows = [];
 
         if (run.NotAsserted is not null)
         {
             await WalkAsync(run, world);
-            return new PlOutcome(run, broken, AcceptedDeletedRoot: false);
+            return new PlOutcome(run, broken, RefusedAcceptances: 0);
         }
 
         notices.Wrong(world.RowModels(), settlesOnce: false);
@@ -273,7 +282,20 @@ internal static class PlRunner
                 continue;
             }
 
-            var (asserted, accepted) = SaidStored(step, world, savedRows);
+            if (oracle.RefusedAcceptance(step) is { } unsaved)
+            {
+                refusals++;
+
+                if (!await RefusesAcceptanceAsync(step, unsaved, world, broken))
+                {
+                    break;
+                }
+
+                CheckNotices(world, notices, step, broken);
+                continue;
+            }
+
+            var (asserted, accepted) = SaidStored(step, world, oracle, savedRows);
             oracle.Apply(step);
 
             try
@@ -317,20 +339,88 @@ internal static class PlRunner
             }
         }
 
-        return new PlOutcome(run, broken, oracle.AcceptedDeletedRoot is not null);
+        return new PlOutcome(run, broken, refusals);
+    }
+
+    /// <summary>保存に出していない削除の受け入れが断られ、行も一覧も変わらないか</summary>
+    /// <returns>続きの手を流せるか（受け入れてしまった列は、もう判定役と比べられない）</returns>
+    private static async Task<bool> RefusesAcceptanceAsync(
+        PlStep step,
+        string row,
+        PlWorld world,
+        List<PlBreak> broken
+    )
+    {
+        var before = Facts();
+
+        try
+        {
+            await world.ApplyAsync(step);
+        }
+        catch (InvalidOperationException ex)
+        {
+            var changed = Facts().Except(before, StringComparer.Ordinal).ToList();
+
+            if (changed.Count > 0)
+            {
+                Add(
+                    $"{step.Describe()} が断ったのに変わった: {string.Join(", ", changed)}",
+                    changed
+                );
+            }
+
+            // 消す行が幾つかあれば、どれを名指ししてもよい
+            if (!world.RowModels().Any(model => NamesKey(ex.Message, PlIds.KeyOf(model.Row))))
+            {
+                Add(
+                    $"{step.Describe()} の断りが行を名指ししていない: {ex.Message}",
+                    ["名指しなし"]
+                );
+            }
+
+            return changed.Count == 0;
+        }
+
+        Add($"{step.Describe()} が、保存に出していない {row} の削除を受け入れた", [row]);
+        return false;
+
+        void Add(string detail, IReadOnlyList<string> rows) =>
+            broken.Add(
+                new(
+                    PlRule.RefusesUnsavedAcceptance,
+                    PlSymptom.Forgets,
+                    detail,
+                    [step.Op.ToString(), .. rows]
+                )
+            );
+
+        // 行の控えと、一覧の中身の全部
+        List<string> Facts() =>
+            [
+                .. world.RowModels().Select(model => $"{model.Row}={PlRowFacts.Read(model.Model)}"),
+                .. world
+                    .ListStates()
+                    .Select(list =>
+                        $"{list.List}=[{string.Join(" ", list.Shown)}] - [{string.Join(" ", list.Removed)}]"
+                    ),
+            ];
     }
 
     /// <summary>手が、店のことを言い切る行と、保存の結果を受け入れる行（手を当てる前の画面で決める）</summary>
     /// <param name="step">手</param>
     /// <param name="world">世界</param>
+    /// <param name="oracle">判定役</param>
     /// <param name="saved">最後の保存に入った行と、そのとき下に居た行（削除は下の行ごと消す）</param>
     private static (IReadOnlyList<string> Asserted, IReadOnlyList<string> Accepted) SaidStored(
         PlStep step,
         PlWorld world,
+        PlOracle oracle,
         IReadOnlyList<string> saved
     ) =>
         step.Op switch
         {
+            // 何もしない口は、店のことも言い切らない
+            _ when oracle.IgnoresHand(step) => ([], []),
             PlOp.MarkAdded
             or PlOp.MarkUnchanged
             or PlOp.AssignAdded
@@ -411,7 +501,7 @@ internal static class PlRunner
         }
     }
 
-    /// <summary>上の行と一緒に消えて、まだ戻っていない行が Removed か</summary>
+    /// <summary>店から消えて、まだ戻っていない行が Removed か</summary>
     private static void CheckLostRows(
         PlWorld world,
         PlOracle oracle,
@@ -431,7 +521,7 @@ internal static class PlRunner
                 new(
                     PlRule.LostRowsAreRemoved,
                     PlSymptom.NotLost,
-                    $"{when}、上の行と一緒に消えた行が Removed でない: {string.Join(", ", wrong)}",
+                    $"{when}、店から消えた行が Removed でない: {string.Join(", ", wrong)}",
                     [$"{when} {string.Join(" ", wrong)}"]
                 )
             );
@@ -640,12 +730,6 @@ internal static class PlRunner
             var state = world.StateOf(row);
 
             if (underRemoved || state == "Removed")
-            {
-                continue;
-            }
-
-            // 削除した根が AcceptChanges で Unchanged になるのは docs の仕様（根の 1 行の、Unchanged だけを外す）
-            if (row == oracle.AcceptedDeletedRoot && state == "Unchanged")
             {
                 continue;
             }

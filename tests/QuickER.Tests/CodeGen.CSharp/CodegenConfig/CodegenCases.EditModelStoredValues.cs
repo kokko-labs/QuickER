@@ -493,7 +493,9 @@ internal static partial class CodegenCases
                                         Same(problems, $"{where}: 断った後に取り消した編集", model.BindingPrice, "1.5");
                                         built.IsKeptBySave = false;
                                         model.AcceptChanges();
-                                        Same(problems, $"{where}: 断った後に受け入れた、済んだ削除", model.RowState, RowState.Added);
+                                        Same(problems, $"{where}: 断った後に受け入れた、済んだ削除", (model.RowState, list.RemovedItems.Count), (RowState.Removed, 0));
+                                        list.Add(model);
+                                        Same(problems, $"{where}: 済んだ削除の行の足し直し", model.RowState, RowState.Added);
                                     }
                                 }
                             }

@@ -183,6 +183,7 @@ public sealed class EditModelScenarioTests
         var row = model.Orders[0];
 
         row.MarkRemoved();
+        new CustomerMapper().CreateEntity(model, includeRemoved: true);
         input.Accept(model);
 
         model.Orders.Should().NotContain(row, "削除が確定した行を通常行として画面に残さない");

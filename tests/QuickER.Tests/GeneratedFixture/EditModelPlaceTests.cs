@@ -38,7 +38,7 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
         var counter = new CoverageCounter(family.Table, family.FixedLevels(level));
         var failures = new List<EngineFailure>();
         var report = new EngineReport(EngineIds.GeneratedRuntime);
-        var (runs, exempted, notAsserted) = (0, 0, 0);
+        var (runs, refusals, notAsserted) = (0, 0, 0);
         var storedRows = new EditModelStoredRowCounts();
         using var answers = EditModelAnswers.Open(scope);
 
@@ -47,7 +47,7 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
             runs++;
             counter.Observe(run.Assignment);
             var outcome = await PlRunner.RunAsync(run, storedRows);
-            exempted += outcome.AcceptedDeletedRoot ? 1 : 0;
+            refusals += outcome.RefusedAcceptances;
             notAsserted += run.NotAsserted is null ? 0 : 1;
 
             if (answers is not null)
@@ -70,7 +70,7 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
         output.WriteLine(
             string.Create(
                 CultureInfo.InvariantCulture,
-                $"{scope}: 列 {runs} 本・違反 {failures.Count} 本・削除した根の AcceptChanges を例外にした列 {exempted} 本・店と突き合わせない列 {notAsserted} 本"
+                $"{scope}: 列 {runs} 本・違反 {failures.Count} 本・保存に出していない削除の受け入れ {refusals} 回・店と突き合わせない列 {notAsserted} 本"
             )
         );
         CoverageGuard.AtLeast($"{scope} の列", runs, 10);
@@ -276,62 +276,66 @@ public sealed class EditModelPlaceTests(ITestOutputHelper output)
     }
 
     /// <summary>既知に当たった列の食い違う行だけが変わると、本数も現れ方も同じまま、その項目だけを名指す</summary>
+    /// <remarks>いまの一覧の項目に依らずに確かめるため、実際の列に、人工の食い違いと項目を付ける。</remarks>
     [Fact(DisplayName = "EditModel の居場所の列: 既知の列の食い違う行だけが変わっても赤になる")]
-    public async Task KnownFailure_OnlyRowsChange_IsNamed()
+    public void KnownFailure_OnlyRowsChange_IsNamed()
     {
         const string Level = "customer-childless";
         var family = PlFamilies.Accepts;
         var scope = PlRunner.ScopeOf(family, Level);
-        var outcomes = new List<PlOutcome>();
-
-        foreach (var run in family.Runs(Level))
-        {
-            var outcome = await PlRunner.RunAsync(run);
-
-            if (outcome.Broken.Count > 0)
-            {
-                outcomes.Add(outcome);
-            }
-        }
-
+        PlOutcome[] outcomes =
+        [
+            .. family
+                .Runs(Level)
+                .Take(3)
+                .Select(run => new PlOutcome(run, [BreakOf("o100 なし")], RefusedAcceptances: 0)),
+        ];
+        EditModelPlaceKnownFailures.Known[] entries =
+        [
+            .. EditModelPlaceKnownFailures.Pending(
+                "artificial",
+                "never",
+                family,
+                [
+                    (
+                        Level,
+                        outcomes.Length,
+                        EditModelPlaceKnownFailures.DigestOf(FailuresOf(outcomes))
+                    ),
+                ],
+                outcome => outcome.Has(PlSymptom.State)
+            ),
+        ];
         Assert.Empty(MismatchesOf(outcomes));
 
-        for (var index = 0; index < outcomes.Count; index++)
+        for (var index = 0; index < outcomes.Length; index++)
         {
-            var original = outcomes[index];
-            var first = original.Broken[0];
-            var changed = original with
-            {
-                Broken =
-                [
-                    first with
-                    {
-                        Rows = [.. first.Rows, "o999 なし"],
-                    },
-                    .. original.Broken.Skip(1),
-                ],
-            };
-            Assert.Equal(original.Signature, changed.Signature);
+            var changed = outcomes[index] with { Broken = [BreakOf("o100 なし", "o999 なし")] };
+            Assert.Equal(outcomes[index].Signature, changed.Signature);
 
             var mismatch = Assert.Single(
                 MismatchesOf([.. outcomes.Take(index), changed, .. outcomes.Skip(index + 1)])
             );
-            Assert.Contains(
-                Classify([original]).Single().Entry.Finding,
-                mismatch,
-                StringComparison.Ordinal
-            );
+            Assert.Contains("artificial", mismatch, StringComparison.Ordinal);
         }
 
-        IReadOnlyList<KnownMatchResult> Classify(IEnumerable<PlOutcome> broken) =>
-            EditModelPlaceKnownFailures
-                .Set.Classify(
-                    broken.Select(outcome => outcome.ToFailure()),
-                    ownsScope: owned => string.Equals(owned, scope, StringComparison.Ordinal)
-                )
-                .Matched;
+        static PlBreak BreakOf(params string[] rows) =>
+            new(PlRule.NoSilentDifference, PlSymptom.State, "人工の食い違い", rows);
+
+        static IEnumerable<EngineFailure> FailuresOf(IEnumerable<PlOutcome> broken) =>
+            broken.Select(outcome => outcome.ToFailure());
 
         IReadOnlyList<string> MismatchesOf(IEnumerable<PlOutcome> broken) =>
-            EditModelPlaceKnownFailures.Mismatches(scope, Classify(broken));
+            EditModelPlaceKnownFailures.Mismatches(
+                scope,
+                EditModelPlaceKnownFailures
+                    .SetOf(entries)
+                    .Classify(
+                        FailuresOf(broken),
+                        ownsScope: owned => string.Equals(owned, scope, StringComparison.Ordinal)
+                    )
+                    .Matched,
+                entries
+            );
     }
 }

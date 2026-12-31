@@ -324,10 +324,12 @@ internal static partial class PlFamilies
         };
         var (isNew, saveAt) = (of[Origin] == "new-order", of[SaveAt]);
 
-        // 親の無い一覧から外しても、ほかの一覧に居る間は、消すのを待つ行にならない。待つ一覧が手放した行も、削除の印のある行に戻る
+        // 親の無い一覧から外すか、保存していない新しい行を外しても、ほかの一覧に居る間は、消すのを待つ行にならない（その一覧の保存が書く）。
+        // 待つ一覧が手放した行も、削除の印のある行に戻る
         var inPlace =
             of[Out] == "none"
-            || (of[Origin] == "root" && of[Out] is "remove-shown" or "row-remove-shown-released");
+            || (of[Origin] == "root" && of[Out] is "remove-shown" or "row-remove-shown-released")
+            || (isNew && of[Out] == "remove-shown");
 
         var builtBefore = saveAt is "built-before-out" or "accepted-before-back";
 
@@ -338,10 +340,11 @@ internal static partial class PlFamilies
 
         if (isNew)
         {
-            // 削除の印を付けた新しい行への Unchanged は、印を外すだけ（店の行を言い切らない）
-            return !builtBefore
-                && asserted != "Added"
-                && (of[Before] != "marked" || asserted != "Unchanged");
+            // 削除の印を付けた新しい行への Unchanged は、印を外すだけ（店の行を言い切らない）。印のある新しい行は保存に入らないので、
+            // 先に保存していても店に無い
+            return of[Before] == "marked"
+                ? asserted == "Updated"
+                : !builtBefore && asserted != "Added";
         }
 
         var deleted =

@@ -84,7 +84,7 @@ internal static partial class EditModelScenarioRows
             ),
             Saved(
                 "marked-outside-then-put-back-in-view",
-                "根の行を見せる一覧から外し、印を付けてから同じ一覧へ戻すと、印の前の状態に戻る",
+                "根の行を見せる一覧から外し、印を付けてから同じ一覧へ戻しても、行は根の一覧に居たままなので印は残り、次の保存が消す",
                 SelectedListTag,
                 async desk =>
                 {
@@ -94,10 +94,10 @@ internal static partial class EditModelScenarioRows
                     selected.Remove(second);
                     second.MarkRemoved();
                     selected.Add(second);
-                    second.RowState.Should().Be(RowState.Unchanged);
+                    second.RowState.Should().Be(RowState.Removed);
 
                     await desk.SaveAllAsync();
-                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2");
+                    (await desk.CustomersAsync()).Should().Be("1:s1");
                 }
             ),
             Saved(
@@ -213,34 +213,36 @@ internal static partial class EditModelScenarioRows
             ),
             Saved(
                 "released-rows-leave-before-marking",
-                "外した行を手放すときは、最初の行の状態が変わったと知らせる時点で、一覧に外した行はもう残っていない",
+                "外した行を手放すときは、最初の行の状態が変わったと知らせる時点で、一覧に外した行はもう残っていない（組み立てただけの新しい行は、手放すと新しい行へ戻る）",
                 SelectedListTag,
                 desk =>
                 {
-                    var orders = desk.Root.Orders;
+                    var customers = desk.Customers;
+                    CustomerEditModel[] added = [desk.AddCustomer(8), desk.AddCustomer(9)];
                     var waiting = new List<int>();
+                    desk.BuildAll();
 
-                    foreach (var order in orders.ToList())
+                    foreach (var customer in added)
                     {
-                        order.PropertyChanged += (_, args) =>
+                        customers.Remove(customer);
+                        customer.PropertyChanged += (_, args) =>
                         {
-                            if (args.PropertyName == nameof(order.RowState) && order.IsAdded)
+                            if (args.PropertyName == nameof(customer.RowState) && customer.IsAdded)
                             {
-                                waiting.Add(orders.RemovedItems.Count);
+                                waiting.Add(customers.RemovedItems.Count);
                             }
                         };
                     }
 
-                    orders.RemoveAll();
-                    orders.RemovedItems.Should().HaveCount(2);
-                    orders.AcceptRemoved();
+                    customers.RemovedItems.Should().HaveCount(2);
+                    customers.AcceptRemoved();
                     waiting.Should().Equal(0, 0);
                     return Task.CompletedTask;
                 }
             ),
             Saved(
                 "new-row-saved-while-out",
-                "作り直した一覧から外している間に前の一覧で保存した新しい行は、印を付けてから戻すと、保存済みの状態に戻る",
+                "作り直した一覧から外している間に前の一覧で保存した新しい行へ印を付けると、戻しても印は残り、その一覧の保存が消す",
                 RebuiltListTag,
                 async desk =>
                 {
@@ -251,10 +253,10 @@ internal static partial class EditModelScenarioRows
                     await desk.SaveAllAsync();
                     added.MarkRemoved();
                     rebuilt.Add(added);
-                    added.RowState.Should().Be(RowState.Unchanged);
+                    added.RowState.Should().Be(RowState.Removed);
 
                     await desk.SaveListAsync(rebuilt);
-                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2 9:n9");
+                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2");
                 }
             ),
             Saved(
@@ -446,7 +448,7 @@ internal static partial class EditModelScenarioRows
             ),
             Saved(
                 "new-row-marked-while-out-shown-in-view",
-                "見せる一覧にも居る保存していない行も、外して印を付けてから戻すと、印の前の状態に戻り、保存が書く",
+                "見せる一覧にも居る保存していない行へ、外している間に印を付けると、戻しても印は残り、保存は書かずに一覧から出す",
                 SelectedListTag,
                 async desk =>
                 {
@@ -456,16 +458,17 @@ internal static partial class EditModelScenarioRows
                     desk.Customers.Remove(added);
                     added.MarkRemoved();
                     desk.Customers.Add(added);
-                    added.RowState.Should().Be(RowState.Added);
+                    added.RowState.Should().Be(RowState.Removed);
                     selected.Should().Equal(added);
 
                     await desk.SaveAllAsync();
-                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2 9:n9");
+                    desk.Customers.Should().NotContain(added);
+                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2");
                 }
             ),
             Saved(
                 "new-row-marked-while-out-put-in-another-list",
-                "保存していない行を外し、印を付けてから別の一覧へ入れると、印は残り、その一覧の保存は書かない",
+                "外してある、保存していない行への印は何もしないので、別の一覧へ入れると新しい行のままで、その一覧の保存が書く",
                 RebuiltListTag,
                 async desk =>
                 {
@@ -474,10 +477,10 @@ internal static partial class EditModelScenarioRows
                     desk.Customers.Remove(added);
                     added.MarkRemoved();
                     var other = Listed(added);
-                    added.RowState.Should().Be(RowState.Removed);
+                    added.RowState.Should().Be(RowState.Added);
 
                     await desk.SaveListAsync(other);
-                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2");
+                    (await desk.CustomersAsync()).Should().Be("1:s1 2:s2 9:n9");
                 }
             ),
             Saved(

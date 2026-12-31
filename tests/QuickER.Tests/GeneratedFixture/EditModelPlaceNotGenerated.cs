@@ -60,12 +60,11 @@ internal static class EditModelPlaceNotGenerated
                     .Within(WholeScope),
                 NotGenerated
                     .Accepted(
-                        "accepted-deleted-root-is-unchanged",
-                        "列は作るが表明しない組：削除を保存した根へ AcceptChanges を呼んだ後の、その根 1 行が Unchanged であること",
-                        "AcceptChanges は保存を見ずにこのモデルを Unchanged にし、削除を保存した根も Unchanged になる（docs/code-generation-saving.md「Edit model"
-                            + " save workflow」）。外すのは根の 1 行の Unchanged だけで、根のほかの状態・根の下の行・次の保存の結果はどれも表明する。当たった列の数は"
-                            + "テストの出力に出す",
-                        NotGenerated.Unguarded
+                        "forgotten-key-of-row-loaded-alone",
+                        "親を付けずに読み込んだ行を、外部キーを直さずに別の親の下へ入れる",
+                        "読み込んだ行は店での親を知らないので、ほかに書く行が無ければ、直し忘れは断られずに何も書かれない"
+                            + "（docs/code-generation-saving.md「Moving a row to another parent」）。断られるかがグラフのほかの変更で決まり、判定役が言えない",
+                        "`table:EditModelScenarios`（行 `loaded-alone-forgotten-foreign-key-not-reported`）"
                     )
                     .Within(WholeScope),
                 NotGenerated
@@ -80,11 +79,12 @@ internal static class EditModelPlaceNotGenerated
                 NotGenerated
                     .Accepted(
                         "state-asserted-against-the-store",
-                        "列は流すが店と突き合わせない組：一覧に置いたままの行に、店と違う状態を言い切る（店にある行の MarkAdded・編集した行の"
-                            + " MarkUnchanged・店に無い行の MarkUnchanged と、同じ意味の RowState への代入）",
+                        "列は流すが店と突き合わせない組：一覧に見えている行に、店と違う状態を言い切る（店にある行の MarkAdded・編集した行の"
+                            + " MarkUnchanged・新しい行の MarkUnchanged と、同じ意味の RowState への代入）と、根だけの AcceptChanges が受け入れなかった、"
+                            + "削除を保存した 1 対 1 の子の MarkUpdated",
                         "行の状態を言い切る口は、呼んだ側の言い分をそのまま行の状態にする（src/QuickER.Runtime/CLAUDE.row-state.md）。店と違う言い分なら、"
                             + "次の保存が主キーの重複で断られるか、書かずに終わるのが仕様どおりで、店と画面の食い違いを判定役が言えない。断る以外の例外を"
-                            + "投げないことだけを見る。外してある行と、削除を保存した行への同じ手は突き合わせる。当たった列の数はテストの出力に出す",
+                            + "投げないことだけを見る。保存していない新しい行は、一覧から外しても、ほかの一覧が見せていれば、外してある行ではない。外してある行と、削除を保存した行への同じ手は突き合わせる。当たった列の数はテストの出力に出す",
                         NotGenerated.Unguarded
                     )
                     .Within(WholeScope),

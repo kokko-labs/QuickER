@@ -56,12 +56,11 @@ internal static class EditModelOpGroups
         {
             HasUnpromotedColumn = true,
 
-            // 削除を保存して去った要素の戻しとその MarkAdded・コレクションにある要素の戻しの断り・同じ位置への置き直し・
+            // 削除を保存して去った要素の戻し・コレクションにある要素の戻しの断り・同じ位置への置き直し・
             // 組み立て直しの前の変換できない入力
             RequiredRunIds =
             [
                 "order-saved/MR/none/AcceptSaved/Target",
-                "order-saved/MR/none/AcceptSaved/Target,MT",
                 "order-saved/RS/none/AcceptSaved/None",
                 "order-saved/RT/none/AcceptSaved/None",
                 "order-saved/AR/none/AcceptSaved/None",
@@ -81,6 +80,13 @@ internal static class EditModelOpGroups
         )
         {
             HasUnpromotedColumn = true,
+
+            // 捨てる行として去った要素の戻しと、その MarkAdded
+            RequiredRunIds =
+            [
+                "order-new/MR/none/AcceptSaved/Target",
+                "order-new/MR/none/AcceptSaved/Target,MT",
+            ],
         },
         new(
             "line-saved",

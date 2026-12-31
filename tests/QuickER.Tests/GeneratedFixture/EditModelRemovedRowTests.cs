@@ -13,11 +13,9 @@ namespace QuickER.Tests.GeneratedInMemoryFixture;
 /// 固定する規則は 3 つ。
 /// (1) 削除行はキーだけが保存に参加する＝未入力の非キー列が <c>Required</c> で保存グラフ生成を止めない
 /// （キーは削除に必要なので載る）。
-/// (2) <c>AcceptRemoved</c> は退避要素を Added へ戻す＝保存確定後に同じインスタンスを戻すと挿入対象になる
-/// （旧: Removed のまま放置され、戻した行が永久に INSERT されなかった）。
+/// (2) 保存用に組み立てた削除を受理した退避要素は Removed のままで、同じインスタンスを戻すと Added（挿入対象）になる。
 /// (3) コレクションの <c>AcceptChanges</c> は削除確定行（MarkRemoved でコレクションに残した行）を
-/// 削除追跡を経由せずに外し、外れた行は Removed のまま・_removed にも残らない
-/// （旧: Unchanged へ戻り、消したはずの行が通常行として画面に復活していた）。単一カスケード子は外す先が
+/// 削除追跡を経由せずに外し、外れた行は Removed のまま・_removed にも残らない。単一カスケード子は外す先が
 /// 無いので Removed のまま残る＝アプリ側で null にする（docs / XmlDoc の明記とセット）。
 /// <para>
 /// 削除行の保存グラフ（コレクションから外す・残して削除マーク）と削除確定行の受理（コレクション・親）は <see cref="EditModelScenarioTests"/> の em-removed-graph・em-removed-accept の表にある。
@@ -93,16 +91,17 @@ public sealed class EditModelRemovedRowTests
         var row = model.Orders[0];
 
         model.Orders.Remove(row);
+        new CustomerMapper().CreateEntity(model, includeRemoved: true);
         model.AcceptChanges();
 
         model.Orders.RemovedItems.Should().BeEmpty("退避リストは受理で解放される");
         row.RowState.Should()
-            .Be(RowState.Added, "行の実体は消えたので、戻すなら新しい行の挿入になる");
+            .Be(RowState.Removed, "削除を保存した行は、足し直すまで Removed と読む");
 
         model.Orders.Add(row);
 
         row.RowState.Should()
-            .Be(RowState.Added, "受理済みの行は退避リストに居ないため復元では上書きされない");
+            .Be(RowState.Added, "行の実体は消えたので、戻すと新しい行の挿入になる");
         model.Orders.HasChanges.Should().BeTrue("戻した行は次の保存で INSERT される");
     }
 
@@ -129,6 +128,7 @@ public sealed class EditModelRemovedRowTests
         var child = model.CustomerProfile!;
 
         child.MarkRemoved();
+        new CustomerMapper().CreateEntity(model, includeRemoved: true);
         model.AcceptChanges(includeChildren: true);
 
         model.CustomerProfile.Should().BeSameAs(child, "単一子には外す先のコレクションが無い");

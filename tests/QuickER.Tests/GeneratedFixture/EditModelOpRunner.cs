@@ -188,12 +188,6 @@ internal static class EmCheck
     public const string MissingUnchanged = "missing-unchanged";
 
     /// <summary>
-    /// 表明 10：受け入れが削除されたとみなした店に残る行（削除を Before フックが飛ばし、組み立ての後に削除の印を取り消した単一の子）を
-    /// 挿入する次の保存は、主キーの重複を名指しして断られ、店を書かない
-    /// </summary>
-    public const string RefusedInsert = "refused-insert";
-
-    /// <summary>
     /// 表明 11：段 2 が入力の手（変換できない入力・昇格させない列の編集。変換できない入力は組み立て直しの前の位置 F・R も）の列で、
     /// 最初の受け入れの後の対象の入力の列（入力文字列・入力のエラー・確定値）と行の状態と HasGraphChanges が、段 2 の手なしの同じ列の
     /// 受け入れの後に同じ手を当てた世界（保存の外の同じ入力）と一致し、変換できない入力は入力文字列と変換のエラーが残る
@@ -247,7 +241,7 @@ internal sealed record EmViolation(EmRun Run, string Check, int Round, string De
 /// <para>
 /// 流れ：世界を作る → 段 1 → 保存用の組み立て（E1）→ 表明 7 → 段 2（A）→ 保存 → 店と判定役の比較 → 段 2（B）→ 受け入れ → 表明 3・4・5・9
 /// → 段 4（とその後の手）→ 2 回目の組み立て・保存・比較 → AcceptSaved → 表明 3・4・5・9。段 3 が削除を飛ばす保存の列は、最初の保存だけを削除を飛ばす
-/// Repository で保存し、受け入れが削除されたとみなした店に残る行を次の保存が挿入するなら、その保存が断られることを表明 10 で確かめて止める。
+/// Repository で保存し、次の保存は飛ばさない。
 /// </para>
 /// <para>
 /// 段 2 が位置 F の列は、E1 の後に Before フックが投げる保存（失敗した保存）を挟み、店と表明 8 を確かめてから手を当て、保存用に
@@ -522,11 +516,6 @@ internal static class EditModelOpRunner
         else
         {
             stored.Accept(EditModelAnswerObserver.NamesIn(saved));
-
-            if (skipsDeletes)
-            {
-                stored.Skip(EditModelAnswerObserver.RemovedSinglesIn(saved));
-            }
         }
 
         if (await StoredRowProblemAsync(world, stored) is { } storedRow1)
@@ -579,13 +568,6 @@ internal static class EditModelOpRunner
         catch (Exception ex)
         {
             return Fail(EmCheck.Build, 2, Describe(ex));
-        }
-
-        if (oracle.ExpectedInsertRefusal() is { } refusal)
-        {
-            return await RefusedInsertProblemAsync(world, oracle, graph2, refusal) is { } refused2
-                ? Fail(refused2.Check, 2, refused2.Detail)
-                : null;
         }
 
         var snapshot2 = oracle.Save();
@@ -1006,59 +988,6 @@ internal static class EditModelOpRunner
         return await MissingUnchangedProblemAsync(world) is { } missing
             ? (EmCheck.MissingUnchanged, missing)
             : null;
-    }
-
-    /// <summary>表明 10 の最初の違反：受け入れが削除されたとみなした店に残る行を挿入する保存が、主キーの重複を名指しして断られ、店を書かない</summary>
-    /// <remarks>
-    /// 単一のカスケード子の削除をフックが飛ばしても、親の実体からは飛ばしたかが分からないので、Mapper の AcceptSaved は削除されたとみなす
-    /// （Mapper の AcceptSaved の XmlDoc の既知の制限・docs/code-generation-saving.md「Edit model save workflow」）。組み立ての後に削除の印を取り消した子は新しい行になり、次の保存は店に残る行を
-    /// 挿入しようとして主キーで断られる。黙って成功する（行を上書きする）ことも、行を失うことも無いことを確かめ、列はここで止める。
-    /// </remarks>
-    private static async Task<(string Check, string Detail)?> RefusedInsertProblemAsync(
-        IEditModelOpWorld world,
-        EmOracle oracle,
-        object graph,
-        EmRow refusal
-    )
-    {
-        var key = refusal.Key.ToString(CultureInfo.InvariantCulture);
-
-        try
-        {
-            await world.SaveAsync(graph);
-            return (
-                EmCheck.RefusedInsert,
-                $"{refusal.Table}:{key} の挿入を主キーの重複で断るべき保存が成功した"
-            );
-        }
-        catch (Exception ex) when (NamesPrimaryKeyDuplicate(ex, key)) { }
-        catch (Exception ex)
-        {
-            return (
-                EmCheck.RefusedInsert,
-                $"{refusal.Table}:{key} の主キーの重複を名指さない例外: {Describe(ex)}"
-            );
-        }
-
-        return await StoreProblemAsync(world, oracle) is { } store ? (EmCheck.Store, store) : null;
-    }
-
-    /// <summary>例外（包んだ内側も辿る）が、キーを名指して主キーの重複を告げるか</summary>
-    private static bool NamesPrimaryKeyDuplicate(Exception ex, string key)
-    {
-        for (Exception? current = ex; current is not null; current = current.InnerException)
-        {
-            if (
-                current is InvalidOperationException
-                && current.Message.Contains("primary key", StringComparison.Ordinal)
-                && current.Message.Contains("'" + key + "'", StringComparison.Ordinal)
-            )
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /// <summary>表明 9 の最初の違反：画面にある行のうち、キーが店に無いのに Unchanged の行</summary>

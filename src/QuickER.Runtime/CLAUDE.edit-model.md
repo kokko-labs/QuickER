@@ -24,8 +24,8 @@
 - カスケード子の登録（`ChildLink`）は単一子・コレクションとも遅延アクセサ形にする（`AddChild("X", () => X)` / `AddChildren("Orders", () => Orders)`）。登録時のインスタンスを捕捉しない。
   - `ApplyToEditModel` がコレクションを丸ごと差し替えても、Validate / CollectErrors / HasGraphChanges / AcceptChanges は現在のコレクションを見る。
 - コレクション ChildLink の検証は `EditModelCollection<T>.Validate` へ委譲する。親の `Validate(includeChildren: true)` だけで兄弟間の重複検出（`EditModelUniquenessValidator`）まで走る。
-- `EditModelCollection` は、削除した同一インスタンスを戻すと削除追跡を解除して RowState を削除前へ復元する（`_removed` は削除前の状態を併記して保持。戻した行を「削除＋挿入」で二重保存しない）。
-- 削除追跡（`TrackRemoval`）に載せるのは店に行がある行だけで、新しい行（`IsAdded`）と、足して削除の印を付けた行（`IsDiscardedNewRow`）は載せない。足して印を付けた行を載せると、保存を受け入れる `AcceptRemoved` がほかの追跡の行と一緒に Added にし、その同じインスタンスを戻すと利用者が捨てた行を挿入する。
+- `EditModelCollection` は、削除した同一インスタンスを戻すと削除追跡を解除して RowState を削除前へ復元する（印は外す前のまま。戻した行を「削除＋挿入」で二重保存しない）。
+- 削除追跡（`TrackRemoval`）に載せるのは店に行がある行だけで、新しい行（`IsAdded`）と、足して削除の印を付けた行（`IsDiscardedNewRow`）は載せない。足して印を付けた行を載せると、保存を受け入れる `AcceptRemoved` が消した行として決着させ、その同じインスタンスを戻すと利用者が捨てた行を挿入する。
   - ガード：`GeneratedRuntime/EditModelOps`（段 1 の印を付ける手 → 段 2 の取り外し → 受け入れ → 戻す、の列で画面の意図のモデルと照らす）。mutation 実証済み（`IsDiscardedNewRow` の条件を外すと赤）。
 - `RemoveAll` は先頭から削除し、`RemovedItems` がコレクション順を保つ。
 - `IsLoading` / `IsReverting` はカウンタにする。フック等からの再入で内側の完了が外側のフラグを解かない。
@@ -39,12 +39,13 @@
 ### 別の親への移動
 
 - 保存済みの行を元の一覧から外して別の親の下へ入れたら、削除でなく移動として保存する。行は自分を削除として追跡している一覧を覚え（`_removalTrackers`）、親の下へ入れる口（一覧の挿入・置き換え・範囲の挿入・一覧ごとの代入〔`OwnerModel`〕・1 対 1 の代入〔`SetChild`〕）が、断りの検査の後に `CancelRemovals` で全部の追跡を解いて外す前の状態へ戻す。解かないと、行が `Removed` のまま新しい親の下に入り、画面には見えているのに次の保存が消す。検査の前に解くと、断られた手が元の一覧の削除を取り消す。
-- 先に別の親へ入れてから元の一覧で外す順も移動にする。一覧から出る口は全部 `IsHeldElsewhere`（持ち主が自分でなく、親を持つ）を先に聞き、当たれば手放すだけで、追跡も、今の持ち主と親の消去もしない（`StaysElsewhere`・`LetGo`）。1 対 1 の子も、親がまだ自分のときだけ親を消す。
+- 先に別の親へ入れてから元の一覧で外す順も移動にする。一覧から出る口は、別の親の下に居る行なら手放すだけで、追跡も、今の持ち主と親の消去もしない（`LetGo`）。1 対 1 の子も、親がまだ自分のときだけ親を消す。
 - 親を持たない一覧へ入れても移動とみなさない（追跡を残す）。外した行をごみ箱の一覧に並べる画面で、並べただけで削除が取り消されるのを防ぐ。
 - 店での親（`_storedBelow`）と違う親の下に居る行は Updated と読む（`src/QuickER.Runtime/CLAUDE.row-state.md`「店での親」）。読まないと、外部キーを直し忘れたとき、ほかに変更の無い保存は整合の検査の前に終わり、画面だけが移って何も知らされない。移す順（元を先に空にする・受け入れの前に移す）にも、同じ親の 2 つの一覧の間の移動にも依らない。元の親へ戻した行は、ほかに変更が無ければ Unchanged に戻る。
 - 組み立ての後に移した行は、組み立てた場所の受け入れが決着させる（`src/QuickER.Runtime/CLAUDE.accept-saved.md`「AcceptSaved」）。
 - 守っていない形：親と一緒に読み込んでいない行は店での親が分からないので、一度も親の下に居ない間に別の親の下へ入れても Updated にならない（外部キーを直せば、その編集でなる）。
-- 居場所の列（`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelAccepts`・`GeneratedRuntime/EditModelAways`・`GeneratedRuntime/EditModelOrigins`）が未修正として受けている形がある。親を持たない一覧に並べた行の持ち主の取り違え、消した親の下へ移した行の残り、直し忘れを断らない移動の順など。一覧は `EditModelPlaceKnownFailures`（項目ごとに起きること・当たる本数・集まりの要約値）で、直したら項目を消す。
+- 居場所の列（`GeneratedRuntime/EditModelPlaces`・`GeneratedRuntime/EditModelMoves`・`GeneratedRuntime/EditModelAccepts`・`GeneratedRuntime/EditModelAways`・`GeneratedRuntime/EditModelOrigins`）が受ける既知の失敗の一覧は `EditModelPlaceKnownFailures`（今は空）。足すときは、項目ごとに起きること・当たる本数・集まりの要約値を書き、直したら消す。
+- 移した先の親を捨てたときの、下の行の扱いは `src/QuickER.Runtime/CLAUDE.row-state.md`「捨てた親の下の行」。
 - 公開の口を足したら、`EditModelPlaceEntrances` に「手がある／状態を変えない（理由）／作らない（理由）」のどれか 1 つを宣言する。宣言の無い口・実在しない口・どの列も流さない手は赤（`EditModelPlaceEntranceTests`）。
 - ガード：`GeneratedRuntime/EditModelPlaces`（1 行を持つ一覧の作り方 × 外す手 2 つ × 片づけの全積）・`GeneratedRuntime/EditModelMoves`（移す入口 × 先の親の状態 × 時点 × 外部キー × 後の手の全積）・`GeneratedRuntime/EditModelAways`（行が一覧から外してある間の印・編集の手と、戻した後の手の全積）・`GeneratedRuntime/EditModelOrigins`（移した行の移す前の親の状態の全積）・`GeneratedRuntime/EditModelOps`（明細を別の注文へ移す手〔外してから足す・足してから外す〕）・`table:EditModelScenarios` の行（`move-keeps-edits-and-mark`・`move-without-foreign-key-refused`・`move-back-to-same-parent-is-unchanged`・`move-refused-keeps-tracking`・`move-whole-list-to-other-parent`・`move-added-first-kept-in-both-refused`・`removed-row-in-parentless-list-still-waits`・`shown-in-parentless-list-too-is-still-deleted`・`single-moved-keeps-new-parent` ほか）・`CodegenCaseTests` の手順 `edit-model-two-lists-of-one-parent`・`edit-model-move-between-links`・`edit-model-sync-local-save`。mutation 実証済み。
   - 行の等しさを主キーへ変えた型でも、一覧の操作がその行自身に当たる：`GeneratedRuntime/EditModelRowIdentity`・`rule:runtime-row-equality-lookups`（未修正の所は既知の失敗に載る）。
@@ -180,6 +181,6 @@
   - `ExecuteLoad`・`BeginLoad`：`CancelEditCore` 自身が `BeginLoad` の中で写しを戻すので、ここで打ち切ると取り消しが壊れる。Mapper の読み込みは自分で先に打ち切る。
   - `MarkUnchanged` の直呼び・`MarkAdded`・`MarkRemoved`・`MarkUpdated`・`RowState` の setter：状態の素の操作で、行の編集の中で呼べば編集の一部（取り消しで戻るのが `IEditableObject` の意味）。受け入れの意味は呼ぶ側（`AcceptChanges`・`AcceptSaved`）が持つ。
   - フックが飛ばした行（削除も）の `AcceptSaved`・子を受け入れない `AcceptChanges(false)` の子：状態を変えないので写しは古くならない。
-  - `AcceptRemoved` 自身・`ClearItems` が追跡の行を元の状態へ戻す手・削除確定行がコレクションを出る受け入れ：もうコレクションの外の行で、取り外した時点で打ち切ってある。`AcceptRemoved` が追跡の行を Added にするのは `MarkSubtreeAdded` を通るので、取り外した後に始めた行の編集（コレクションの外の行でも `BeginEdit` は呼べる）はそこで打ち切る。
+  - `AcceptRemoved` 自身・`ClearItems` が追跡の行を元の状態へ戻す手・削除確定行がコレクションを出る受け入れ：もうコレクションの外の行で、取り外した時点で打ち切ってある。`AcceptRemoved` が追跡の行を決着させるのは `SettleTracked` を通るので、取り外した後に始めた行の編集（コレクションの外の行でも `BeginEdit` は呼べる）はそこで打ち切る。
   - `RevertInput`：入力文字列だけを作り直し、写しが持つ確定値と RowState は変わらない。
 - ガード：`table:EditModelScenarios` の em-row-edit の行（`begin`・`begin-twice`・`end`・`end-without-begin`・`cancel`・`cancel-without-begin`・`load-abandons`・`load-without-edit`・`restart-after-load`・`accept-saved-abandons`・`accept-saved-skipped-keeps`・`accept-saved-without-edit`・`accept-saved-abandons-child`・`accept-changes-abandons`・`accept-changes-abandons-updated-row`・`accept-changes-without-edit`・`restart-after-accept-changes`・`accept-changes-abandons-children`・`accept-changes-without-children-keeps`・`collection-accept-changes-abandons`・`begin-hook-throws`・`end-hook-throws`・`cancel-hook-throws`・`begin-notifies-after-snapshot`・`cancel-notifies-after-restore`・`remove-abandons-saved-row`・`remove-abandons-new-row`・`remove-without-edit`・`replace-abandons-replaced-row`・`clear-abandons`・`view-edit-item-remove`＝ListCollectionView の EditItem の後の Remove・削除の取り消しの受け入れの `undo-delete-root-abandons`・`undo-delete-root-without-edit`・`undo-delete-child-abandons`・`undo-delete-child-without-edit`・`undo-delete-set-aside-abandons`・`undo-delete-descendant-abandons`・`undo-delete-descendant-without-edit`＝受け入れの後の `CancelEdit` と次の保存の店の行まで見る）・`GeneratedRuntime/EditModelOps`（取り外しの手の後の CancelEdit を画面の意図のモデルと照らす）。mutation 実証済み（打ち切り 3 か所・削除の取り消しの 2 か所・取り外しの 3 か所・通知・変化の判定・通知の位置・`finally`・単一の子の伝搬を 1 か所ずつ外す各回で赤）。

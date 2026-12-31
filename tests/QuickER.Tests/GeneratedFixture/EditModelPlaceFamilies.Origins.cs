@@ -46,17 +46,29 @@ internal static partial class PlFamilies
                     "swapped"
                 ),
                 F(FreshKey, "新しい親の主キー（入力した・空のまま）", "typed", "empty"),
-                F(Kill, "新しい親を消す手", "remove", "mark"),
+                F(
+                    Kill,
+                    "新しい親を消す手（remove＝一覧の Remove・mark＝MarkRemoved・from-parent＝行の RemoveFromParent・range＝RemoveRange・all＝RemoveAll・set-item＝別の新しい行との差し替え）",
+                    "remove",
+                    "mark",
+                    "from-parent",
+                    "range",
+                    "all",
+                    "set-item"
+                ),
                 F(
                     Source,
-                    "移す前の側への手（deleted＝削除の受け入れまで済ませる・clear＝明細の一覧を空にする・replace＝明細の一覧を差し替える・clear-orders＝顧客の注文の一覧を空にする）",
+                    "移す前の側への手（deleted＝削除の受け入れまで済ませる・refused＝外した注文の保存を保存先が断る・clear＝明細の一覧を空にする・replace＝明細の一覧を差し替える・clear-orders＝顧客の注文の一覧を空にする・clear-orders-back＝空にしてから注文を戻す・replace-orders＝顧客の注文の一覧を差し替える）",
                     "none",
                     "mark",
                     "remove",
                     "deleted",
+                    "refused",
                     "clear",
                     "replace",
-                    "clear-orders"
+                    "clear-orders",
+                    "clear-orders-back",
+                    "replace-orders"
                 ),
                 F(
                     SourceAt,
@@ -83,10 +95,16 @@ internal static partial class PlFamilies
         var swapped = of[Shape] == "swapped";
         var source = of[Source];
 
-        // 手が無ければ時点も無い。同じ顧客の下では、2 つの側を分けて保存できず、注文の一覧を空にすると新しい注文も一緒に外れる
+        // 手が無ければ時点も無い。同じ顧客の下では、2 つの側を分けて保存できず、注文の一覧を空にするか差し替えると新しい注文も一緒に外れる
         if (
             (source == "none" && of[SourceAt] == "after-kill")
-            || (same && (of[SavedRoot] == "destination" || source == "clear-orders"))
+            || (
+                same
+                && (
+                    of[SavedRoot] == "destination"
+                    || source is "clear-orders" or "clear-orders-back" or "replace-orders"
+                )
+            )
         )
         {
             return null;
@@ -101,10 +119,22 @@ internal static partial class PlFamilies
             return null;
         }
 
+        // 断られた保存は、新しい注文を組み立てない側だけを流す（組み立てた新しい注文は、消すと削除の予定になる別の形）
+        if (source == "refused" && (same || of[SavedRoot] != "source"))
+        {
+            return null;
+        }
+
         // 自己参照の形は、輪になる移し方だけを見る
         if (
             swapped
-            && (!same || of[FreshKey] == "empty" || source != "none" || of[SavedRoot] != "all")
+            && (
+                !same
+                || of[FreshKey] == "empty"
+                || of[Kill] is not ("remove" or "mark")
+                || source != "none"
+                || of[SavedRoot] != "all"
+            )
         )
         {
             return null;
@@ -150,16 +180,28 @@ internal static partial class PlFamilies
             "mark" => [new(PlOp.MarkRemoved, Row: "o100")],
             "remove" => [new(PlOp.Remove, "o:c1", "o100")],
             "deleted" => [new(PlOp.Remove, "o:c1", "o100"), new(PlOp.Save), new(PlOp.AcceptSaved)],
+            "refused" => [new(PlOp.Remove, "o:c1", "o100"), new(PlOp.SaveRefused)],
             "clear" => [new(PlOp.Clear, "l:o100")],
             "replace" => [new(PlOp.AssignEmptyList, "l:o100/new", Parent: "o100")],
-            _ => [new(PlOp.Clear, "o:c1")],
+            "clear-orders" => [new(PlOp.Clear, "o:c1")],
+            "clear-orders-back" => [new(PlOp.Clear, "o:c1"), new(PlOp.Add, "o:c1", "o100")],
+            _ => [new(PlOp.AssignEmptyList, "o:c1/new", Parent: "c1")],
         };
-        PlStep kill =
-            of[Kill] == "mark"
-                ? new(PlOp.MarkRemoved, Row: fresh)
-                : new(PlOp.Remove, freshList, fresh);
+        PlStep[] kill = of[Kill] switch
+        {
+            "mark" => [new(PlOp.MarkRemoved, Row: fresh)],
+            "from-parent" => [new(PlOp.RemoveFromParent, Row: fresh)],
+            "range" => [new(PlOp.RemoveRange, freshList, Rows: [fresh])],
+            "all" => [new(PlOp.RemoveAll, freshList)],
+            "set-item" =>
+            [
+                new(PlOp.NewRow, Row: "o901", Parent: freshParent),
+                new(PlOp.SetItem, freshList, "o901", Other: fresh),
+            ],
+            _ => [new(PlOp.Remove, freshList, fresh)],
+        };
         steps.AddRange(
-            of[SourceAt] == "before-kill" ? [.. sourceHand, kill] : [kill, .. sourceHand]
+            of[SourceAt] == "before-kill" ? [.. sourceHand, .. kill] : [.. kill, .. sourceHand]
         );
         steps.AddRange([new(PlOp.Save), new(PlOp.AcceptSaved), new(PlOp.Save)]);
         return new PlBuild(
