@@ -15,8 +15,8 @@
     | ジョブ | ビルド | 絞り込み（`FullyQualifiedName` は略） | 上限 | 所要（最小〜最大・中央） |
     |---|---|---|---|---|
     | build-and-test | `QuickER.slnx` | `!~QuickER.Tests.CodeGen.` | 45 分 | 12.6〜18.8 分・16.1 分 |
-    | unit-tests-codegen-names | QuickER.Tests | `~QuickER.Tests.CodeGen.` かつ `~.FixedNames.` | 45 分 | 計算 14.9〜25.1 分・18.4 分 |
-    | unit-tests-codegen-rest | QuickER.Tests | `~QuickER.Tests.CodeGen.` かつ `!~.FixedNames.` | 45 分 | 計算 11.4〜19.0 分・14.0 分 |
+    | unit-tests-codegen-names | QuickER.Tests | `~QuickER.Tests.CodeGen.` かつ `~.FixedNames.` | 45 分 | 15.9〜25.1 分・19.4 分 |
+    | unit-tests-codegen-rest | QuickER.Tests | `~QuickER.Tests.CodeGen.` かつ `!~.FixedNames.` | 45 分 | 16.1〜20.7 分・17.8 分 |
     | integration-tests-windows-sync-remote | Integration | `~QuickER.Tests.Integration.GeneratedRuntime.Sync` かつ `~SyncSupportRemote` | 30 分 | 7.3〜8.8 分・7.8 分 |
     | integration-tests-windows-sync-rest | Integration | `~QuickER.Tests.Integration.GeneratedRuntime.Sync` かつ `!~SyncSupportRemote` | 45 分 | 9.2〜19.3 分・12.8 分 |
     | integration-tests-windows-rest | Integration | `!~QuickER.Tests.Integration.GeneratedRuntime.Sync` | 30 分 | 9.8〜17.8 分・14.4 分 |
@@ -24,7 +24,7 @@
     | integration-tests-linux-parity | Integration | `!~.Sync` かつ `~Parity` | 30 分 | 11.2〜17.6 分・14.0 分 |
     | integration-tests-linux-rest | Integration | `!~.Sync` かつ `!~Parity` | 30 分 | 13.1〜17.1 分・15.9 分 |
 
-  - 所要は、2026-12-28〜30 の main の CI 7 回のジョブの始まりから終わりまでの実測。「計算」の 2 行は、コード生成を 1 つのジョブで流していた 2026-12-30 の回（39.6 分）のログのテストごとの時間を側ごとに 4 つの枠に詰め直し、7 回のランナーの速さの幅（どの回にもある 3,084 件の時間の和で、いちばん速い回の 1.00〜1.76 倍・中央 1.27 倍。この回は 1.70 倍）と、準備とビルドの 3.1〜4.4 分を当てたもの。分けた後の 3 回以上の実測で置き換える。
+  - 所要は、ジョブの始まりから終わりまでの実測。コード生成の 2 行は分けた後の 3 回（2026-12-30・31）、ほかの行は 2026-12-28〜30 の main の CI 7 回。コード生成の 2 つは、どちらに遅いランナーが当たるかで長いほうが入れ替わる。
   - コード生成を分けたのは、名前の総当たりが 80 件から 596 件に増え、遅いランナーで 1 つのジョブが 39.6 分になって上限の 45 分に近づいたため。
   - 上限は、遅い回の所要の約 1.5 倍を収める値。遅いランナーで 40 分（上限 30 分のジョブは 25 分）に近づいたら、上限を延ばさずにジョブを分ける。次に分けるときの下限は 1 クラスの直列で、integration-tests-windows-sync-rest は `SyncSupportAdoSqliteEngineRuntimeTests` の直列で決まる（絞り込みでは縮まないので、クラスを分ける）。
   - 絞り込みの形：同じ項の肯定と否定で 2 つに分け、片方の側をまた別の項の肯定と否定で分ける入れ子だけを使う。テストのクラス・名前空間の名前が変わっても抜けも重なりも出ず、崩れるのは釣り合いだけ。式を変えるときは、その項を持つジョブを全部同時に変える。行列（matrix）にしないのは、ガードが式をジョブの本体から読むため。
@@ -40,33 +40,35 @@
 ## 夜間の深い実行
 
 - `.github/workflows/nightly.yml`：トリガーは schedule の `0 18 * * *`（日本時間 3:00）と workflow_dispatch だけ。`permissions: contents: read`。前の実行は取り消さずに待つ。
-  - 4 ジョブとも `timeout-minutes: 60`。ubuntu の 3 つ（integration-nightly-dsl・integration-nightly-sync・integration-nightly-rest）が `QuickER.Tests.Integration`（厳格モード）を、windows の unit-nightly が `QuickER.Tests`（TEMP / TMP はランナーの一時領域）を、`QUICKER_ENGINE_PROFILE=nightly` で流す。絞り込みはどれも `NightlyEngine=true` で始め、Integration の 3 つは、続けて下の「時間の予算」の表の項で分ける。形は ci.yml と同じ入れ子（同じ項の肯定と否定。「MTP の実行器」）で、どのテストもちょうど 1 回流れる。式を変えるときは、その項を持つジョブと、テストの側の表 `WorkflowGuardTests.NightlyJobs` を同時に変える。
+  - 5 ジョブとも `timeout-minutes: 60`。ubuntu の 3 つ（integration-nightly-dsl・integration-nightly-sync・integration-nightly-rest）が `QuickER.Tests.Integration`（厳格モード）を、windows の 2 つ（unit-nightly-dsl・unit-nightly-rest）が `QuickER.Tests`（TEMP / TMP はランナーの一時領域）を、`QUICKER_ENGINE_PROFILE=nightly` で流す。絞り込みはどれも `NightlyEngine=true` で始め、続けて下の「時間の予算」の表の項で分ける。形は ci.yml と同じ入れ子（同じ項の肯定と否定。「MTP の実行器」）で、どのテストもちょうど 1 回流れる。式を変えるときは、その項を持つジョブと、テストの側の表 `WorkflowGuardTests.NightlyJobs` を同時に変える。
   - ジョブは `if:`・`needs:`・`continue-on-error:` を持たず、テストの手順も `if:`・`continue-on-error:` を持たない（結果の保存の `if: always()` は要る。理由は ci.yml のジョブと同じ）。
   - アクションは ci.yml か release.yml と同じ commit SHA で固定する。
   - schedule は既定のブランチでだけ動き、リポジトリに 60 日間活動が無いと GitHub が止める。
   - 普段の CI（ci.yml）は変えない。
-- テストの結果は TRX で残す：どのジョブのテストの手順も、コンソールの詳細（`--output detailed`）に加えて `--report-trx --report-trx-filename <ジョブ名>.trx`（MTP の TrxReport 拡張。テストの出力は各結果の StdOut に入り、VSTest の logger の TRX と同じ形。xunit の `--report-xunit-trx` は出力を TextMessages に分けて書くので使わない）と `--results-directory "${{ runner.temp }}/nightly-results"` を持つ。続く `if: always()` の `actions/upload-artifact` が、ジョブごとに別の名前（`integration-nightly-dsl-trx` / `integration-nightly-sync-trx` / `integration-nightly-rest-trx` / `unit-nightly-trx`）で `retention-days: 14` の成果物として保存する（失敗した夜にも残す）。
+- テストの結果は TRX で残す：どのジョブのテストの手順も、コンソールの詳細（`--output detailed`）に加えて `--report-trx --report-trx-filename <ジョブ名>.trx`（MTP の TrxReport 拡張。テストの出力は各結果の StdOut に入り、VSTest の logger の TRX と同じ形。xunit の `--report-xunit-trx` は出力を TextMessages に分けて書くので使わない）と `--results-directory "${{ runner.temp }}/nightly-results"` を持つ。続く `if: always()` の `actions/upload-artifact` が、ジョブごとに別の名前（`integration-nightly-dsl-trx` / `integration-nightly-sync-trx` / `integration-nightly-rest-trx` / `unit-nightly-dsl-trx` / `unit-nightly-rest-trx`）で `retention-days: 14` の成果物として保存する（失敗した夜にも残す）。
   - コンソールのログに出ないテストの出力（`ITestOutputHelper` に書く網羅の要約・夜間なら埋まる組・種の数の警告）と、方言の派生ごとの時間（同期計画の総当たり・名前の DDL の往復の派生は同じ表示名なので、TRX のクラス名で見分ける）はこれで読む。
   - ガード：`WorkflowGuardTests.Nightly_JobsKeepTestResultsAsArtifacts`（TRX とコンソールの引数・結果のフォルダ・保存の手順が 1 つ・`if: always()`・path・保持日数・名前の重複なし）と `ParityTests`（行 `nightly-actions-pinned-like-other-workflows`）。
 - 夜間の種の数は各エンジンの `SeedSettings` の第 3 引数（`NightlyCount`＝普段の数以上・普段の種を先頭に含む）に置く。ここに表は持たない。
-- 時間の予算：4 ジョブとも 50 分未満を目安にし、`timeout-minutes: 60` は上げずに仕事を減らすか並べ方を変える。
+- 時間の予算：5 ジョブとも 50 分未満を目安にし、`timeout-minutes: 60` は上げずに仕事を減らすか並べ方を変える。
 
-    | ジョブ | 絞り込み（`NightlyEngine=true` の続き・`FullyQualifiedName` は略） | 速い夜（2026-12-27） | 遅い夜（2026-12-29） | いちばん遅い夜 |
-    |---|---|---|---|---|
-    | integration-nightly-dsl | `~NamedQueryDslConditionFuzz` | 実測 20.3 分 | 実測 29.1 分 | — |
-    | integration-nightly-sync | `!~NamedQueryDslConditionFuzz` かつ `~.Sync` | 計算 21.4 分 | 計算 29.1 分 | 見積もり 39.8 分 |
-    | integration-nightly-rest | `!~NamedQueryDslConditionFuzz` かつ `!~.Sync` | 計算 24.2 分 | 計算 31.2 分 | 見積もり 44.6 分 |
-    | unit-nightly | なし | 実測 32.8 分 | 実測 31.7 分 | 実測 45.0 分（2026-12-22） |
+    | ジョブ | 絞り込み（`NightlyEngine=true` の続き・`FullyQualifiedName` は略） | 2026-12-29 23:15 UTC の夜 | 2026-12-30 23:24 UTC の夜 |
+    |---|---|---|---|
+    | integration-nightly-dsl | `~NamedQueryDslConditionFuzz` | 20.4 分 | 28.8 分 |
+    | integration-nightly-sync | `!~NamedQueryDslConditionFuzz` かつ `~.Sync` | 34.0 分 | 29.3 分 |
+    | integration-nightly-rest | `!~NamedQueryDslConditionFuzz` かつ `!~.Sync` | 22.8 分 | 22.3 分 |
+    | unit-nightly-dsl | `~DslConditionFuzz` | 見込み 約 42 分 | 見込み 約 43 分 |
+    | unit-nightly-rest | `!~DslConditionFuzz` | 見込み 約 21 分 | 見込み 約 27 分 |
 
-  - 値はジョブの始まりから終わりまで。計算は、分ける前のジョブのログのテストごとの時間を 4 つの枠に詰め直し、準備とビルドの約 3 分を足したもの（分ける前の形で計算すると、テストの段の実測と 1 分以内で合う）。見積もりは、2026-12-24 の夜（分ける前でいちばん遅かった）の時間に、その後に増えたテストの分を足したもので、実測ではない。分けた後の 3 夜以上の実測で、この表を置き換える。
-  - integration-nightly-rest を分けたのは、同期も流していた間に 2026-12-29 の夜が 53.6 分（実測）になり、上限の 60 分に近づいたため。2 日前は同じ件数と種の数で 40.3 分（実測）で、差はほぼランナーの遅さと読む。
-  - `.Sync` で分けるのは、増え続ける同期計画の総当たりと同期のモデルを、グラフ保存・条件の言い換えと別のジョブに置き、遅い夜に 27.8 分直列に流れる SQL Server のコレクションを 20.9 分と 6.9 分に分けるため（どれも 2026-12-29 のログからの計算）。
+  - 値はジョブの始まりから終わりまで。見込みの 2 行のほかは実測。見込みは、1 つのジョブで流していた同じ夜（実測 52.0 分と 53.9 分）のログから、その側のテストが始まってから終わるまでの時間に準備とビルドの約 4.6 分を足したもので、分けて CPU の取り合いが減る分は入れていない。分けた後の 3 夜以上の実測で置き換える。
+  - integration-nightly-rest を分けたのは、同期も流していた 2026-12-29 01:36 UTC の夜が 53.6 分（実測）になり、上限の 60 分に近づいたため。2 日前は同じ件数と種の数で 40.3 分（実測）で、差はほぼランナーの遅さと読む。
+  - `.Sync` で分けるのは、増え続ける同期計画の総当たりと同期のモデルを、グラフ保存・条件の言い換えと別のジョブに置き、遅い夜に 27.8 分直列に流れる SQL Server のコレクションを 20.9 分と 6.9 分に分けるため（その夜のログからの計算）。
   - どれかのジョブが 50 分に近づいたら、上限を延ばさずに分ける。同期の側は `~.Dialects.`（同期計画の総当たり）と `!~.Dialects.`（同期のモデル）で分けられる。
   - しきい値：integration-nightly-sync のテストの段（TRX の最初の開始から最後の終了まで）が速いランナーの換算（遅いランナーの値は 1.5 で割る）で 40 分を超えたら、SyncSupportRemoteAdoSqlServerRuntimeTests を 2 つのクラスに分ける。
-  - unit-nightly は `DslConditionFuzzTests` がほぼ全部の時間を占める。種の段の族の単位を間引く（「簡易 DSL の総当たり」）。1 つのメソッドが約 22〜37 分を占め、ジョブを分けてもそれより短くならないので、分けない。
+  - QuickER.Tests を `DslConditionFuzzTests` とそれ以外に分けたのは、2 夜続けて 52〜54 分になり、上限に近づいたため。総当たりは 1 つのメソッドで 37〜38 分を占め、まとめるとほかのテストに 4 つの枠を取られて 9〜10 分後に始まる。
+  - unit-nightly-dsl はテストが 1 本なので、絞り込みではこれ以上分けられない。50 分に近づいたら、種の段の族の単位の間引き（「簡易 DSL の総当たり」）を増やすか、メソッドを方言（SQLite と MySQL）で分ける。
   - Integration の夜間の各ジョブは xunit が同時に流すコレクションの数（`maxParallelThreads`＝CPU の数・CI は 4）で詰め方が決まる。xunit v3 の既定（Collections・Conservative）は、コレクションが枠を取ってから最後のテストが終わるまで枠を持ち、枠を待つコレクションをコレクションの順の宣言の順に並べる。
   - `ContainerCollectionOrderer`（Integration の直下・`[assembly: TestCollectionOrderer]`）が、コンテナのコレクションを夜間の実測の長い順（1 つのジョブだった頃の値で SQL Server・Oracle・MySQL・SQL Server の 2 つ目・SQL Server の簡易 DSL・PostgreSQL・PostGIS）に先頭へ置き、残りは xunit の既定の順のまま。ジョブを分けた後も、順はそのままにしている（どのジョブも、そこに流れるコレクションの先頭の 4 つが同時に始まり、長い 2 つの SQL Server のコレクションはその 4 つに入る）。既定の順だけだと、コンテナ 1 つで直列に流れる SQL Server のコレクションが後ろに並んだとき、それがジョブの終わりを決める。普段の CI と手元の Integration も同じ順で流れる。
-  - SQL Server のテストは 2 つのコレクション（`SqlServerContainerCollection`・`SqlServerSecondContainerCollection`）に、測った時間で分けて別々のコンテナで流す（普段の時間を釣り合わせ、夜間に重い実 SQL Server の同期のモデルと HTTP 越しの実 SQL Server を別々に置く。中身は `SqlServerSecondContainerCollection` の remarks）。1 つのコレクションだった間は、開発機の Docker の部分で SQL Server だけが 15 分直列に流れ（ほかは 5.5 分で終わる）、夜間は SQL Server だけで 49 分だった（2026-11-21 の測定）。2026-12-29 の夜の直列は、`SqlServerContainerCollection` が 27.8 分・`SqlServerSecondContainerCollection` が 22.2 分（ログからの計算）。CI は同時に 4 コレクションまで（4 vCPU）なので、分けた後の夜間は仕事の総量を 4 枠に詰めた下限で止まる。
+  - SQL Server のテストは 2 つのコレクション（`SqlServerContainerCollection`・`SqlServerSecondContainerCollection`）に、測った時間で分けて別々のコンテナで流す（普段の時間を釣り合わせ、夜間に重い実 SQL Server の同期のモデルと HTTP 越しの実 SQL Server を別々に置く。中身は `SqlServerSecondContainerCollection` の remarks）。1 つのコレクションだった間は、開発機の Docker の部分で SQL Server だけが 15 分直列に流れ（ほかは 5.5 分で終わる）、夜間は SQL Server だけで 49 分だった（2026-11-21 の測定）。2026-12-29 01:36 UTC の夜の直列は、`SqlServerContainerCollection` が 27.8 分・`SqlServerSecondContainerCollection` が 22.2 分（ログからの計算）。CI は同時に 4 コレクションまで（4 vCPU）なので、分けた後の夜間は仕事の総量を 4 枠に詰めた下限で止まる。
   - SQL Server のコンテナはどれも `MSSQL_MEMORY_LIMIT_MB=2048`（Linux 版の最小）で起動する（`SqlServerContainerFixture`）。付けないと SQL Server は VM の 80% までを使ってよく、SQL Server のコンテナが 3 つ同時に動く最初の数分に開発機の WSL2 の VM（上限 10 GB）を取り合う。
   - コンテナのコレクション（`CollectionDefinition` を持ち `ICollectionFixture` を実装するクラス）を足したら `ContainerCollectionOrderer.Order` に載せる。ガード：`parity:integration-container-collections-ordered`（載せ漏れ・コンテナのコレクションでない型・重複を名指しする。mutation 実証済み）。
 - 選び漏れを防ぐ：`SeedSource.Resolve` は、プロセスの環境変数で種を決めるとき、いま走っているテストが `[Trait("NightlyEngine", "true")]`（夜間に流す）か `"false"`（種を使うが夜間に流さない・理由のコメントを添える）の**ちょうど一方**を宣言していなければ、テストの名前と直し方を書いた `XunitException` で赤にする（`NightlyEngineTrait`。テストの外と、環境の読み取りを差し替えた呼び出しでは検査しない）。

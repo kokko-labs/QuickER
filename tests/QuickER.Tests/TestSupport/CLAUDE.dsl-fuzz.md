@@ -33,7 +33,7 @@
 - 整数の列と小数のリテラル（docs：素の整数の列は数として比べ、整数の値オブジェクトの列は断る）：形 `compare-{eq,lt,ge}-literal-fractional`（`DslFuzzDimensions.FractionalOps`＝x.5 の値と整数で結果の違う 3 つ）。値は 2 進で正確な x.5 の値だけ（オラクルの decimal の比較と C# の double の比較が食い違わない）。値オブジェクトありの単位は等値の 1 つを断られる原子としてだけ作る（`RejectedByTypeCheck`）。
 - 黙って空振りしないよう、実装先・単位ごとに照合したクエリが 100 未満なら赤（`DslFuzzRunner.MinimumCheckedQueries`）。
 - 単体の総当たり（`DslConditionFuzzTests`）の種の段は、族・TimeSpan・DateTimeOffset の種の単位（`DslFuzzUnit.ThinnedAtNightly`＝SQLite の 6 つ・MySQL の 4 つ）を普段の種（1・2）と偶数の種でだけ流す（`DslFuzzUnits.RunsAtSeed` の 1 か所。夜間 80 種のうち 41 種）。主の単位（plain・vo・vo-guidkey）と浮動小数点の単位はどの種でも流す。
-  - 理由：夜間のジョブの時間の予算（unit-nightly は 50 分未満を目安にする）。族の単位は列の種類を 1 つの族に絞るので組の空間が狭く、主の単位と一番新しい族の浮動小数点の単位は幅を残す。
+  - 理由：夜間のジョブの時間の予算（unit-nightly-dsl は 50 分未満を目安にする）。族の単位は列の種類を 1 つの族に絞るので組の空間が狭く、主の単位と一番新しい族の浮動小数点の単位は幅を残す。
   - 単位は作ってから選ぶので、種ごとの乱数の引き方と種の指紋は変わらない（`EngineFingerprintDriftTests`）。普段の種は必ず流すので、夜間に新しい網羅の欠けは出ない（網羅しない組の一覧は普段の既定の種の数で書く）。
   - Integration の 4 本の総当たりは間引かない。
   - ガード：`DslConditionFuzzTests.NightlyThinningRows_MatchExpectation`（種ごとの期待の行。偶数の判定・普段の種・単位の印のどれを外しても赤＝mutation 実証済み）・`Dsl/SqliteMySql`・`Dsl/SqlServer`・`Dsl/PostgreSql`・`Dsl/MySql`・`Dsl/Oracle`。

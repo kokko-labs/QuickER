@@ -86,7 +86,7 @@
 
 ### 夜間の深い実行
 - **夜間の深い実行は `nightly.yml`（`NightlyEngine` の目印）。種を使うテストは目印の true / false のどちらかを必ず宣言し、結果は TRX で残す**：宣言漏れは `SeedSource.Resolve` が赤にする。夜間なら埋まる組は赤にせず出力へ書く。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`「夜間の深い実行」
-- **夜間の 4 ジョブは 50 分未満を目安にし、上限の 60 分は上げない。Integration のコンテナのコレクションは `ContainerCollectionOrderer.Order` に長い順に載せて先に始める**：載せ漏れたコレクションは xunit の既定の順へ落ち、コンテナ 1 つで直列に流れる長いコレクションが後ろに並ぶとジョブの終わりが遅れる。間引く規則が普段の種を外すと、夜間に網羅の新しい欠けが出る。Integration のジョブをまとめると遅い夜に目安を超え、分けた式を片方だけ変えるとテストが流れないか 2 回流れる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`「夜間の深い実行」・`tests/QuickER.Tests/TestSupport/CLAUDE.dsl-fuzz.md`「簡易 DSL の総当たり」
+- **夜間の 5 ジョブは 50 分未満を目安にし、上限の 60 分は上げない。Integration のコンテナのコレクションは `ContainerCollectionOrderer.Order` に長い順に載せて先に始める**：載せ漏れたコレクションは xunit の既定の順へ落ち、コンテナ 1 つで直列に流れる長いコレクションが後ろに並ぶとジョブの終わりが遅れる。間引く規則が普段の種を外すと、夜間に網羅の新しい欠けが出る。分けたジョブをまとめると遅い夜に目安を超え、分けた式を片方だけ変えるとテストが流れないか 2 回流れる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.ci-nightly.md`「夜間の深い実行」・`tests/QuickER.Tests/TestSupport/CLAUDE.dsl-fuzz.md`「簡易 DSL の総当たり」
 
 ### 変異テスト（Stryker.NET）
 - **変異テスト（Stryker.NET）は `mutation.yml` が毎日（Model の 3 本）と週 1 回（Provider の 11 本と CodeGen のエスケープ）流し、結果は報告するだけ（`thresholds.break` 0）。範囲は `stryker/*.json` のファイル単位の mutate。起動は `scripts/run-mutation.ps1` の 1 か所で、範囲のソリューションの `../` を外した写しをルートに作って Stryker を呼び、必ず消す。ci.yml の build-and-test は同じスクリプトの `-TestsOnly` で同期の計画の範囲を流す**：点数で赤にすると夜間が常に赤になり、ファイルの改名・プロジェクトの追加・一覧の載せ忘れで範囲が黙って空になる。`../` のパスのままだと Stryker がテストを 0 件と数えて止まり、写しが残るとルートの引数なしの `dotnet build` が MSB1011 で止まる。→ `tests/QuickER.Tests/TestSupport/CLAUDE.mutation-testing.md`「変異テスト（Stryker.NET）」
