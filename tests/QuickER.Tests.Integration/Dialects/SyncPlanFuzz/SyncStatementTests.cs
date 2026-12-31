@@ -271,6 +271,8 @@ public abstract class SyncStatementTestsBase(ITestOutputHelper output)
             output.WriteLine(
                 $"{r.RowId} | {r.Position} | missing {r.Missing.Count} | refused {r.Refused.Count} {string.Join(" / ", r.Refused)}"
             );
+            r.Problems.ToList()
+                .ForEach(p => output.WriteLine($"{r.RowId} | {r.Position} | problem: {p}"));
         }
 
         results
