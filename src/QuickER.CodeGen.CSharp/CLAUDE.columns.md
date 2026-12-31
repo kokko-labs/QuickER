@@ -61,6 +61,10 @@ DB が値を生成する列は、生成 Entity にマーカー属性を刻み、
   - EF Core は Fluent へ `ValueGeneratedOnAddOrUpdate()`。式が無いので `HasComputedColumnSql` は出せない
   - InMemory は通常列のまま（式を評価できない）
   - EditModel / Mapper は rowversion と同じ「必須にしない＋入力があるときだけ代入」
+- 計算列が除外した無制限バイナリ列のとき：読む口（`Read{列}Async`・`GET`）だけを生成し、同期の記述子が運ぶ列の一覧に載せない。同期の SELECT からは除外列と同じく外す
+  - 運ぶ列に載せると、計算列へ書く文を DB が断り、`IncludeUnboundedBinary` の送信が毎回止まる。書き込みの口を残すと、インメモリだけが計算列へ書ける
+  - 実行時に「書ける除外列か」を聞く所（直接の更新の検査・フックの `WriteBinaryColumnAsync`・HTTP のサーバーの検査）は、`UnboundedBinaryColumns.WritableFor` の 1 か所から引く。割れると、`WithUnboundedBinary` で読んだ行の更新をクライアントは通してサーバーが 400 で断る
+  - ガード：`ColumnRoleTests`（口の有無・運ぶ列・取得の文）・`BackendParityRuntimeTests` の `blob-computed-*`・`SyncSupportAdoSqlServerComputedBinaryRuntimeTests`
 - 主キーが計算列の図は生成時エラー。生成時 Info 診断が除外列を名指しする
 - C# リバースは `[ComputedColumn]` で往復する。DBML / Mermaid / Excel は運ばない（DBML / Mermaid は出力時に欠落告知、Excel のマージ取込は一致した列の指定を現在図から引き継ぐ）
 - GUI は `ColumnViewModel` のパススルーのみ（編集 UI なし）。図ファイルは v1 のまま。マルチターゲットの SQLite ミラーへは同期でも値が運ばれない（docs の既知の割り切り）

@@ -61,6 +61,7 @@ public sealed class QuickER.Runtime.EntityFrameworkCore.EntitySaveMetadata
     public System.Reflection.PropertyInfo ExcludedColumnByPropertyName(string propertyName)
     public System.Reflection.PropertyInfo KeyProperty { get; init; }
     public System.Reflection.PropertyInfo RowVersionProperty { get; init; }
+    public System.Reflection.PropertyInfo WritableExcludedColumnByPropertyName(string propertyName)
     public TEntity MapEntityFromRawSql<TEntity>(System.Data.Common.DbDataReader reader)
     public TEntity MapEntityFromRawSql<TEntity>(System.Data.Common.DbDataReader reader, QuickER.Runtime.EntityFrameworkCore.EntitySaveMetadata.RawSqlRowPlan plan)
     public int[] SelectOrdinals(System.Data.Common.DbDataReader reader)

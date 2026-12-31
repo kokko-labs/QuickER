@@ -75,16 +75,19 @@ public static class BackendParitySqlServerFixtureDefinition
     {
         var diagram = BackendParityFixtureDefinition.Build();
 
-        // キーと表名の形の表は実装先どうしの一致の SQLite の 5 実装先だけが使う（値の往復は使わない・main スキーマは SQL Server に無い）
-        var keyShapeTables = diagram
+        // 実装先どうしの一致の SQLite の 5 実装先だけが使う表（値の往復は使わない）。キーと表名の形の表の main スキーマは SQL Server に
+        // 無く、論理の外部キーの参照アクションの表は自分自身へ ON DELETE CASCADE する実際の外部キーを SQL Server が作らせない
+        var sqliteOnlyTables = diagram
             .Entities.Where(e =>
                 BackendParityFixtureDefinition.KeyShapeTableNames.Contains(e.TableName)
+                || BackendParityFixtureDefinition.LogicalReferenceTableNames.Contains(e.TableName)
             )
             .Select(e => e.Id)
             .ToHashSet();
-        diagram.Entities.RemoveAll(e => keyShapeTables.Contains(e.Id));
+        diagram.Entities.RemoveAll(e => sqliteOnlyTables.Contains(e.Id));
         diagram.Relationships.RemoveAll(r =>
-            keyShapeTables.Contains(r.SourceEntityId) || keyShapeTables.Contains(r.TargetEntityId)
+            sqliteOnlyTables.Contains(r.SourceEntityId)
+            || sqliteOnlyTables.Contains(r.TargetEntityId)
         );
         diagram.Entities.Add(
             new Entity

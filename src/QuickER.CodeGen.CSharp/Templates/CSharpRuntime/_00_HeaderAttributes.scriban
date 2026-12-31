@@ -410,6 +410,9 @@ public sealed class UnboundedBinaryColumnAttribute : Attribute
     // Type -> excluded column properties (marked with UnboundedBinaryColumnAttribute). Resolved once and cached.
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _excluded = new();
 
+    // Type -> excluded column properties a caller may write (the computed ones left out). Resolved once and cached.
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _writable = new();
+
     // Type -> the default instance in the "not-fetched" state (the source that strip copies excluded-column initial values from). Created once and cached.
     private static readonly ConcurrentDictionary<Type, object> _defaults = new();
 
@@ -426,12 +429,31 @@ public sealed class UnboundedBinaryColumnAttribute : Attribute
         );
 
     /// <summary>
+    /// Returns the unbounded binary columns of the specified type a caller may write: the ones <see cref="For"/> returns, without the computed
+    /// columns (<see cref="ComputedColumnAttribute"/>), whose value the database derives.
+    /// </summary>
+    /// <remarks>
+    /// The Stream writes accept these columns only, and an update refuses a value held by one of them (<see cref="ThrowIfExcludedAssigned"/> here
+    /// and the check of the remote server). A computed column that holds the value read from the database is not refused: no update writes such a
+    /// column, so nothing the caller assigned is lost.
+    /// </remarks>
+    public static PropertyInfo[] WritableFor(Type entityType) =>
+        _writable.GetOrAdd(
+            entityType,
+            static type =>
+                For(type)
+                    .Where(property => property.GetCustomAttribute<ComputedColumnAttribute>() is null)
+                    .ToArray()
+        );
+
+    /// <summary>
     /// Throws if an update is attempted while an excluded column still holds a value that is not in the "not-fetched" state (a blob that is neither null nor empty).
     /// Because unbounded binary columns are excluded from the Repository UPDATE, updating while such a value is retained would silently lose it.
+    /// The computed columns are not checked (see <see cref="WritableFor"/>).
     /// </summary>
     public static void ThrowIfExcludedAssigned(EntityBaseCore entity)
     {
-        foreach (var property in For(entity.GetType()))
+        foreach (var property in WritableFor(entity.GetType()))
         {
             if (!IsUnset(entity, property))
             {

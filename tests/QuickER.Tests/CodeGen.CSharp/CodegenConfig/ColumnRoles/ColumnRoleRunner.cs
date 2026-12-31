@@ -26,6 +26,9 @@ internal static class ColumnRoleRunner
     /// <summary>同期のキーのテキスト形の段</summary>
     public const string KeyTextStage = "key-text";
 
+    /// <summary>除外した無制限バイナリの列の書き込みの口の段</summary>
+    public const string BinaryWriteStage = "binary-write";
+
     /// <summary>コンパイルの段の失敗の署名（診断の番号ごとに分ける）</summary>
     /// <param name="code">コンパイラの診断の番号</param>
     public static string CompileSignature(string code) => $"{CompileStage} {code}";
@@ -83,6 +86,17 @@ internal static class ColumnRoleRunner
                     : ModelProblems(cell, assembly)
                         .Select(problem => new EngineFailure(cell.Id, ModelStage, problem))
             );
+
+            if (
+                cell.Type.Name == ColumnRoleGrid.Unbounded
+                && ColumnRoleGrid.Options(cell).ExcludeUnboundedBinaryColumns
+            )
+            {
+                failures.AddRange(
+                    BinaryWriteProblems(cell, assembly)
+                        .Select(problem => new EngineFailure(cell.Id, BinaryWriteStage, problem))
+                );
+            }
         }
 
         return failures;
@@ -122,6 +136,105 @@ internal static class ColumnRoleRunner
             expected
                 .Where(key => errors.All(error => error.Key != key))
                 .Select(key => $"断ると宣言した組が、その理由で断られない（{key}）")
+        );
+
+        return problems;
+    }
+
+    /// <summary>除外した列の読み書きの口と同期の blob の一覧が、値の出どころと合わない所</summary>
+    /// <remarks>
+    /// DB が値を作る列は利用者が書けない（SQL Server は文を断り、インメモリは黙って書く）ので、書き込みの口も、同期が運ぶ列の一覧も
+    /// 持たない。読み取りの口は、どの列も持つ。
+    /// </remarks>
+    private static List<string> BinaryWriteProblems(ColumnRoleCell cell, Assembly assembly)
+    {
+        var writable = cell.Role.ValueSource == ColumnValueSource.User;
+        var problems = new List<string>();
+
+        foreach (
+            var (method, expected) in new[] { ("ReadValAsync", true), ("WriteValAsync", writable) }
+        )
+        {
+            var owners = assembly
+                .GetTypes()
+                .Where(type =>
+                    type.GetMethods(
+                            BindingFlags.Public
+                                | BindingFlags.NonPublic
+                                | BindingFlags.Instance
+                                | BindingFlags.Static
+                                | BindingFlags.DeclaredOnly
+                        )
+                        .Any(candidate => candidate.Name == method)
+                )
+                .Select(type => type.Name)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+            if (owners.Count > 0 != expected)
+            {
+                problems.Add(
+                    expected
+                        ? $"{method} がどの型にも無い"
+                        : $"DB が値を作る列に {method} がある: {string.Join(", ", owners)}"
+                );
+            }
+        }
+
+        if (!cell.HasSync)
+        {
+            return problems;
+        }
+
+        var tables = (
+            (System.Collections.IEnumerable)
+                ProbeKit
+                    .Type(assembly, "GeneratedSyncTables")
+                    .GetProperty("All", BindingFlags.Public | BindingFlags.Static)!
+                    .GetValue(null)!
+        )
+            .Cast<object>()
+            .ToList();
+        var listed = tables
+            .SelectMany(table =>
+                (IEnumerable<string>)
+                    table
+                        .GetType()
+                        .GetInterfaces()
+                        .Select(type => type.GetProperty("UnboundedBinaryColumnNames"))
+                        .First(property => property is not null)!
+                        .GetValue(table)!
+            )
+            .ToList();
+
+        // 参照される列と同じ型の外部キーは、利用者が書く列なので、参照先の値の出どころに依らず運ぶ
+        string[] links =
+            cell.Role.Referenced == ColumnReference.Same ? ["RequiredLink", "OptionalLink"] : [];
+        string[] expectedNames = [.. writable ? ["Val"] : Array.Empty<string>(), .. links];
+
+        if (!listed.SequenceEqual(expectedNames))
+        {
+            problems.Add(
+                $"同期が運ぶ blob の一覧が [{string.Join(", ", listed)}]（期待 [{string.Join(", ", expectedNames)}]）"
+            );
+        }
+
+        // 除外した列は、書けない列も、行を取得する文に入らない（入ると、使わない大きな値をサーバーが送る）
+        problems.AddRange(
+            tables
+                .SelectMany(table =>
+                    new[] { "ServerChangesSql", "ServerPageFirstSql", "ServerPageAfterSql" }.Select(
+                        name => (string)ProbeKit.Get(table, name)!
+                    )
+                )
+                .Where(sql =>
+                    sql.Contains($"FROM [{ColumnRoleGrid.ParentTable}]", StringComparison.Ordinal)
+                    && (
+                        sql.Contains('*')
+                        || sql.Contains($"[{ColumnRoleGrid.ValueColumn}]", StringComparison.Ordinal)
+                    )
+                )
+                .Select(sql => $"同期の取得の文が除外した列を読む: {sql}")
         );
 
         return problems;

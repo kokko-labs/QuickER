@@ -28,6 +28,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **A time of 24 hours or more without its days, such as `30:10:00`, is now refused** — It used to be read as 30 days and 10 hours; write `1.06:10:00`. This covers a value object's `TryCreateFrom`, the edit model's input fields and SQLite columns, so reading a row stored in SQLite in this form throws an exception until you correct it
 - **A date and time without an offset in a SQLite `DateTimeOffset` column is now read as UTC** — The QuickER Repository and raw SQL used to give it the offset of the PC's time zone. Values written by SQL such as `CURRENT_TIMESTAMP` are affected, and values that two-way sync has already sent to the server are not corrected, so check them
 - **A named query's result type can no longer be a word the generated namespaces use** — Rename a result type called `EntityFrameworkCore`, `InMemory`, `Repositories`, `SqlServer`, `Sqlite` or `Sync`, even if your output compiled with it. A type name that clashes with a namespace of your own stops generation only when the output could not compile
+- **A large binary that is a computed column no longer gets methods that write it** — With unbounded binary columns excluded, `Write{Column}Async` and the HTTP `PUT` and `DELETE` are gone, and two-way sync with `IncludeUnboundedBinary` no longer carries the column. The database never accepted a value there, so remove the calls from your code ([details](docs/code-generation-columns.md))
 
 #### DB sync & DDL
 
@@ -169,6 +170,11 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **Split output now compiles when a named query's result type has the name of a .NET type, such as `Version`** — The same applies to the OpenAPI file of a diagram whose column `json` gives the value object `JsonValue`. Split and layered output failed to compile although generation reported no error
 - **The edit model now compiles for a diagram such as a table `bindings` with a column `entity`** — The input property `BindingEntity` had the same name as the entity type. Property names do not change
 - **The uniqueness and reference pre-checks now check an unbounded binary column that was not fetched by its stored value** — They used to compare an empty value, and missed duplicates and references. Validating a list of edit models no longer reports values that were not fetched as duplicates of each other either
+- **Two-way sync now downloads every row of a table whose primary key has a collation other than the SQL Server database's** — In a table with no row version and a `varchar` or `char` key, a sync could stop, miss rows or keep reading the same row. The next sync brings the missing rows
+- **Two-way sync with `IncludeUnboundedBinary` no longer fails to upload a table that has a large binary as a computed column** — It tried to write the computed column, and the database refused it every time
+- **The EF Core Repository no longer deletes child rows through ON DELETE CASCADE on a logical foreign key** — A save that deleted a parent row also deleted the child rows you passed with it, although the database has no such foreign key. The foreign key of a table created by `EnsureCreated` also becomes NO ACTION
+- **`WriteBinaryColumnAsync` in an in-memory save hook now writes when the key is another numeric type** — Passing a `long` for an `int` primary key wrote nothing and returned `false`. A key of another kind, such as a string, is refused with an `ArgumentException`
+- **A row read together with a large binary that is a computed column can now be updated** — Saving a row read with `WithUnboundedBinary` was refused because the excluded column had a value
 
 #### Diagram editing
 

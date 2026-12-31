@@ -56,7 +56,7 @@
 QuickER.Tests の生成の段（`tests/QuickER.Tests/CodeGen.CSharp/CodegenConfig/CLAUDE.md`「列の型 × 列の役割（ColumnRoles）」）がコンパイルした組を、保存先で動かす。行列の機能は `ColumnTypeRole`。
 
 - 組と図は `ColumnRoleGrid` から引く（Compile のリンク）。実装先への割り当ては `ColumnTypeRoleCells`。PostgreSQL は、その型の PostgreSQL の綴りの組があればそれを使う。
-- 操作は `ColumnTypeRoleScenario` の手順（保存・取得・並べ替え・一意と参照の事前チェック・複製・転送の往復・EditModel・Stream・NULL の行・削除）。1 つの手順が失敗しても残りの手順を流し、手順ごとに 1 つの失敗として数える。
+- 操作は `ColumnTypeRoleScenario` の手順（保存・取得・並べ替え・一意と参照の事前チェック・複製・転送の往復・EditModel・Stream・NULL の行・削除。インメモリは、`object` で受けるキーを別の数の型で渡す読み取り `find-by-object` も）。1 つの手順が失敗しても残りの手順を流し、手順ごとに 1 つの失敗として数える。
 - 値は `ColumnTypeRoleValues` に、型の水準ごとに互いに違う値を書く。値の端は値の束縛の生成の表と実装先どうしの一致が受けるので、ここには普通の値を置く。
 - 実装先を足すとき：基底 `ColumnTypeRoleRuntimeTestsBase` の派生を 1 つ書き（保存先の作り方と `ColumnTypeRoleStoreTraits`）、属性を付け、`RuntimeMatrixRows` の空きを消す。
 - 流さない組は `ColumnTypeRoleNotGenerated` に、実装先ごとのセルと理由を書く。割り当てが外す組と 2 方向に照合する。

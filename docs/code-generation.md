@@ -256,6 +256,7 @@ The difference is that the database does not hold it.
 
 > **Known limitation**: the generated `QuickErDbContext` configures a logical relationship (`HasOne` / `HasMany` with `HasForeignKey`) and a logical unique constraint (`HasIndex(...).IsUnique()`) as it does a real one, because navigations, `Include` and the ordering of a save need them.
 > EF Core cannot keep a relationship without its foreign key, so `EnsureCreated` and migrations, which QuickER does not use, would create both constraints in the database.
+> The logical foreign key they create is `NO ACTION`, whatever action the diagram declares.
 > When a foreign key refers to a column that only a logical unique constraint makes unique, EF Core treats the column as an alternate key: tracking two rows with the same value fails, while the QuickER and in-memory repositories accept them.
 > Generation names such a foreign key in a warning.
 

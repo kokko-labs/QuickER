@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
@@ -103,6 +104,72 @@ public sealed class SaveHookAdoSqlServerRuntimeTests(SqlServerContainerFixture f
         await BuildProvider()
             .GetRequiredService<IDocumentRepository>()
             .ExecuteScalarSqlAsync<long>(sql, null, Ct);
+
+    /// <summary>
+    /// After の WriteBinaryColumnAsync に渡すキーは列の型（int）へ変換して束縛するので、型の違うキーも変換した値で行を見つけ、変換できない
+    /// キーは例外になる
+    /// </summary>
+    /// <remarks>
+    /// 変換は SqlClient の規則で、端数のある decimal は丸めた値の行に当たる（SQLite は値で比べて当てない）。実装先どうしの一致の
+    /// シナリオ <c>hook-write-key-type-*</c> の、SQL Server の側の答え。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[SaveHook/SqlServer] After の WriteBinaryColumnAsync は、キーを列の型へ変換して行を見つける"
+    )]
+    [InlineData("long", "True")]
+    [InlineData("decimal", "True")]
+    [InlineData("decimal-with-fraction", "True")]
+    [InlineData("text", "True")]
+    [InlineData("long-out-of-range", "OverflowException")]
+    [InlineData("guid", "InvalidCastException")]
+    public async Task After_WritesBinaryColumn_KeyOfOtherType_IsConverted(
+        string keyKind,
+        string expected
+    )
+    {
+        object key = keyKind switch
+        {
+            "long" => 1L,
+            "decimal" => 1m,
+            "decimal-with-fraction" => 1.4m,
+            "text" => "1",
+            "long-out-of-range" => (1L << 32) + 1,
+            _ => Guid.Empty,
+        };
+        string? answer = null;
+        var hook = new DelegateHook<DocumentEntity>
+        {
+            AfterAction = async (_, _, context) =>
+            {
+                try
+                {
+                    answer = (
+                        await context.WriteBinaryColumnAsync(
+                            nameof(DocumentEntity.Payload),
+                            key,
+                            new MemoryStream([7, 8, 9]),
+                            cancellationToken: Ct
+                        )
+                    ).ToString();
+                }
+                catch (Exception exception)
+                {
+                    answer = exception.GetType().Name;
+                }
+            },
+        };
+        var documents = BuildProvider(hook).GetRequiredService<IDocumentRepository>();
+        var document = (await documents.GetByIdAsync(1, Ct))!;
+        document.Title = "hooked";
+        document.MarkUpdated();
+        await documents.SaveAsync(document, cancellationToken: Ct);
+
+        answer.Should().Be(expected);
+
+        using var stored = new MemoryStream();
+        await documents.ReadPayloadAsync(1, stored, Ct);
+        stored.ToArray().SequenceEqual(new byte[] { 7, 8, 9 }).Should().Be(expected == "True");
+    }
 
     /// <summary>3. After の WriteBinaryColumnAsync が同一トランザクションで blob を書き、コミット後に読める（SQL Server 参加モード）</summary>
     [Fact(

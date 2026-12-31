@@ -324,6 +324,14 @@ internal static class ColumnTypeRoleKnownFailures
             "CN-1",
             InMemorySlice,
             InMemory,
+            [ColumnTypeRoleScenario.FindByObject],
+            cell => IsArray(cell) && cell.Role.IsKey && !DoesNotCompile(cell),
+            "同じ型のキー が none"
+        ),
+        new(
+            "CN-1",
+            InMemorySlice,
+            InMemory,
             [ColumnTypeRoleScenario.Delete],
             cell => IsArray(cell) && cell.Role.IsKey && !DoesNotCompile(cell),
             "書いたキーの削除が行に当たらない"

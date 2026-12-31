@@ -1139,6 +1139,12 @@ public static partial class BackendParityScenarios
         .. GraphSaveExcludedScenarios(),
         // 利用者のトリガーのある表への書き込み（区切り db-triggers の SQLite の系統）
         .. TriggerScenarios(),
+        // 論理の外部キーに参照アクションを付けた表の、参照される行の削除
+        .. LogicalReferenceScenarios(),
+        // Save フックの context の blob の書き込みに渡すキーの型
+        .. SaveHookKeyTypeScenarios(),
+        // 除外 blob（計算列・利用者が書く列）に値を持つ行の更新と、計算列の blob の口（値は手が持つ）
+        .. HeldBinaryScenarios(),
     ];
 
     /// <summary>

@@ -7,6 +7,7 @@ using AwesomeAssertions;
 using Microsoft.Data.SqlClient;
 using QuickER.Tests.GeneratedSyncKeyFixture;
 using QuickER.Tests.TestSupport.Engines;
+using QuickER.Tests.TestSupport.ValuePools;
 using Xunit;
 using Ss = QuickER.Tests.GeneratedSyncKeyFixture.Repositories.SqlServer;
 
@@ -18,7 +19,7 @@ internal sealed record SyncKeyPagingCase(Func<SyncKeyPagingHarness, Cancellation
 
 /// <summary>
 /// 版なし（<c>rowversion</c> 列の無い）同期の表のキー順ページングの表（影響の地図の名前 <c>table:SyncKeyPaging</c>）。
-/// 行 = 主キーの型 × ページの境目に置く値の組
+/// 行 = 主キーの型 × 列の照合順序 × ページの境目に置く値の組
 /// </summary>
 /// <remarks>
 /// <para>
@@ -29,7 +30,7 @@ internal sealed record SyncKeyPagingCase(Func<SyncKeyPagingHarness, Cancellation
 /// ＝照合順序・uniqueidentifier の並びを C# で写さない）。
 /// </para>
 /// <para>
-/// 図は <see cref="SyncKeyFixtureDefinition"/>（主キーの型の違う版なしの表 9 つ）。batchSize は 1 を既定にする（境目がすべての
+/// 図は <see cref="SyncKeyFixtureDefinition"/>（主キーの型の違う版なしの表 10 個）。batchSize は 1 を既定にする（境目がすべての
 /// 行の間に来る）。続きがあると答えたのに再開点が進まない形は、製品では取得の守り（<c>SyncTable</c>）の例外になる。
 /// batchSize 2 の行は、同じ値の組で境目の行を黙って読み飛ばす形（取得の守りが拾わない形）を見る。
 /// </para>
@@ -319,8 +320,142 @@ internal static class SyncKeyPagingRows
                             ct
                         )
                 ),
+                .. CollationRows(),
             ]
         );
+
+    /// <summary>主キーの列だけを、データベースの既定と違う照合順序にした行</summary>
+    /// <remarks>
+    /// <para>
+    /// 軸は、Unicode でない型（varchar・char）× 照合順序 × 値（既定のコードページに無い文字を含む・ASCII だけ）× batchSize。
+    /// 既定（コンテナの 1252）のコードページに無い文字は、前のページの最後のキーを既定の照合順序の varchar へ変換すると
+    /// <c>?</c> か似た文字になる。比べる値が小さくなれば同じページを返し続け、大きくなれば間の行を黙って読み飛ばす。
+    /// </para>
+    /// <para>
+    /// 照合順序は、日本語のコードページ・UTF-8・既定と違う 1252・キリル文字のコードページ。1252 の組はどの文字も化けない対照。
+    /// nvarchar はコードページを通らないので、対照の 1 組だけを流す。
+    /// </para>
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncKeyPagingCase>> CollationRows()
+    {
+        string[] ascii = ["a-c", "ab", "a c", "A1", "!", "zz"];
+        string[] kanji =
+        [
+            TextEdges.KanjiNihon,
+            TextEdges.KanjiHon,
+            TextEdges.KanjiGo,
+            TextEdges.KatakanaA,
+            "a-c",
+            "ab",
+        ];
+        (string Name, string Collation, string[] Text)[] collations =
+        [
+            ("japanese", "Japanese_CI_AS", kanji),
+            (
+                "utf8",
+                "Latin1_General_100_CI_AS_SC_UTF8",
+                [.. kanji, TextEdges.LatinCapitalLStroke, TextEdges.GrinningFace]
+            ),
+            (
+                "windows-1252",
+                "Latin1_General_CI_AS",
+                [TextEdges.LatinSmallEAcute, TextEdges.EuroSign, TextEdges.LatinSmallSharpS, "ab"]
+            ),
+            (
+                "cyrillic",
+                "SQL_Latin1_General_CP1251_CI_AS",
+                [
+                    TextEdges.CyrillicCapitalZhe,
+                    TextEdges.CyrillicCapitalYa,
+                    TextEdges.NumeroSign,
+                    "ab",
+                ]
+            ),
+            // 句点は、読点が化けた ? と読点の間に並ぶので、比べる値が化けると止まらずに読み飛ばされる
+            (
+                "japanese-punctuation",
+                "Japanese_CI_AS",
+                [TextEdges.IdeographicComma, TextEdges.IdeographicFullStop, "!", "a", "b"]
+            ),
+        ];
+
+        foreach (var (name, collation, text) in collations)
+        {
+            // 同じ照合順序の ASCII だけの対照は 1 度でよい
+            var contents =
+                name == "japanese-punctuation"
+                    ? new[] { ("text", text) }
+                    : [("text", text), ("ascii", ascii)];
+
+            foreach (var (content, keys) in contents)
+            {
+                foreach (var batchSize in new[] { 1, 2 })
+                {
+                    yield return CollationRow(
+                        $"varchar-{name}-{content}-batch-{batchSize}",
+                        "varchar(20)",
+                        collation,
+                        keys,
+                        batchSize,
+                        GeneratedSyncTables.SynckeyVarchar,
+                        factory => new Ss.SynckeyVarcharRepository(factory)
+                    );
+                    yield return CollationRow(
+                        $"char-{name}-{content}-batch-{batchSize}",
+                        "char(20)",
+                        collation,
+                        keys,
+                        batchSize,
+                        GeneratedSyncTables.SynckeyChar,
+                        factory => new Ss.SynckeyCharRepository(factory)
+                    );
+                }
+            }
+        }
+
+        yield return CollationRow(
+            "nvarchar-japanese-text-batch-1",
+            "nvarchar(20)",
+            "Japanese_CI_AS",
+            kanji,
+            1,
+            GeneratedSyncTables.SynckeyNvarchar,
+            factory => new Ss.SynckeyNvarcharRepository(factory)
+        );
+    }
+
+    private static ScenarioRow<SyncKeyPagingCase> CollationRow<TEntity>(
+        string id,
+        string sqlType,
+        string collation,
+        string[] keys,
+        int batchSize,
+        SyncTableDescriptor<TEntity, string> descriptor,
+        Func<Ss.ISqlConnectionFactory, IRemoteRepositoryCore<TEntity, string>> repository
+    )
+        where TEntity : EntityBaseCore, new() =>
+        new(
+            id,
+            null,
+            $"{sqlType} の主キーの列だけを {collation} にし、[{string.Join(", ", keys)}] を batchSize {batchSize} で"
+                + "サーバーの順にどれも 1 回ずつ読む",
+            new SyncKeyPagingCase(
+                async (h, ct) =>
+                {
+                    await h.SetKeyCollationAsync(descriptor.TableName, sqlType, collation, ct);
+                    await h.AssertPagesEveryRowOnceAsync(
+                        descriptor,
+                        repository,
+                        keys,
+                        ct,
+                        batchSize
+                    );
+                }
+            )
+        )
+        {
+            Tag = RowTag.Ledger("sync-page-key-of-other-collation"),
+        };
 
     /// <summary>基準の時刻に tick を足した値の並び</summary>
     private static DateTime[] Ticks(DateTime origin, params long[] ticks) =>
@@ -334,6 +469,36 @@ internal static class SyncKeyPagingRows
 internal sealed class SyncKeyPagingHarness(string connectionString)
 {
     private readonly Ss.SqlConnectionFactory _factory = new(connectionString);
+
+    /// <summary>主キーの列 <c>key_code</c> の照合順序だけを変える（主キーの制約を外し、列を書き直して付け直す）</summary>
+    /// <remarks>図は列の照合順序を持たないので、利用者が DB の側で決めた表の形を DDL で作る。</remarks>
+    /// <param name="tableName">表の名前</param>
+    /// <param name="sqlType">列の型の表記</param>
+    /// <param name="collation">照合順序の名前</param>
+    /// <param name="ct">取り消し</param>
+    public async Task SetKeyCollationAsync(
+        string tableName,
+        string sqlType,
+        string collation,
+        CancellationToken ct
+    )
+    {
+        await using var connection = _factory.CreateConnection();
+        await connection.OpenAsync(ct);
+        await using var command = new SqlCommand(
+            $"""
+            DECLARE @drop nvarchar(max) = (
+                SELECT N'ALTER TABLE [{tableName}] DROP CONSTRAINT ' + QUOTENAME(name)
+                FROM sys.key_constraints
+                WHERE type = 'PK' AND parent_object_id = OBJECT_ID(N'[{tableName}]'));
+            EXEC (@drop);
+            ALTER TABLE [{tableName}] ALTER COLUMN [key_code] {sqlType} COLLATE {collation} NOT NULL;
+            ALTER TABLE [{tableName}] ADD PRIMARY KEY ([key_code]);
+            """,
+            connection
+        );
+        await command.ExecuteNonQueryAsync(ct);
+    }
 
     /// <summary>
     /// サーバーに主キーの値の行を入れ、生成の <c>VersionlessDirectSyncSource</c> で batchSize のページを最後まで読み、

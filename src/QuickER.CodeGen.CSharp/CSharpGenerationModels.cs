@@ -417,7 +417,7 @@ internal sealed class CSharpEfCoreRelationshipConfigModel
 
     /// <summary>
     /// Fluent の <c>OnDelete(DeleteBehavior.{値})</c> へそのまま埋める EF Core の DeleteBehavior 名
-    /// （Cascade / SetNull / NoAction / ClientNoAction）。図の参照アクションからの写像は
+    /// （Cascade / ClientNoAction）。図の参照アクションと、DB に制約が在るか（論理の外部キーでないか）からの写像は
     /// <c>BuildRelationshipConfigs</c> が実挙動の観測に基づいて決める
     /// </summary>
     public required string DeleteBehavior { get; init; }

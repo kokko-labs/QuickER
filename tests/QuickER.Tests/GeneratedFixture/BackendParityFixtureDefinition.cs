@@ -441,6 +441,7 @@ public static class BackendParityFixtureDefinition
         AddIncludeGraphQueries(diagram);
         AddCustomerProfileTable(diagram);
         AddOwnAlternateKeyTables(diagram);
+        AddLogicalReferenceTables(diagram);
 
         return diagram;
     }
@@ -867,6 +868,184 @@ public static class BackendParityFixtureDefinition
             }
         );
     }
+
+    /// <summary>論理の外部キーの参照アクションの表の名前（派生の図から外すとき使う）</summary>
+    /// <remarks>実際の外部キーで自分自身へ ON DELETE CASCADE する表は、SQL Server が作らせない。</remarks>
+    public static IReadOnlyList<string> LogicalReferenceTableNames { get; } =
+    ["folders", "folder_items"];
+
+    private static readonly Guid FolderId = new("ba900000-0000-0000-0000-000000000001");
+    private static readonly Guid FolderPkColId = new("ba900000-0000-0000-0000-000000000002");
+    private static readonly Guid FolderNameColId = new("ba900000-0000-0000-0000-000000000003");
+    private static readonly Guid FolderParentColId = new("ba900000-0000-0000-0000-000000000004");
+    private static readonly Guid FolderShortcutColId = new("ba900000-0000-0000-0000-000000000005");
+    private static readonly Guid FolderTemplateColId = new("ba900000-0000-0000-0000-000000000006");
+    private static readonly Guid FolderVaultColId = new("ba900000-0000-0000-0000-000000000007");
+    private static readonly Guid FolderItemId = new("ba900000-0000-0000-0000-000000000011");
+    private static readonly Guid FolderItemPkColId = new("ba900000-0000-0000-0000-000000000012");
+    private static readonly Guid FolderItemCaptionColId = new(
+        "ba900000-0000-0000-0000-000000000013"
+    );
+    private static readonly Guid FolderItemHomeColId = new("ba900000-0000-0000-0000-000000000014");
+    private static readonly Guid FolderItemLabelColId = new("ba900000-0000-0000-0000-000000000015");
+    private static readonly Guid FolderItemScanColId = new("ba900000-0000-0000-0000-000000000016");
+    private static readonly Guid FolderItemDigestColId = new(
+        "ba900000-0000-0000-0000-000000000017"
+    );
+    private static readonly Guid RelFolderParent = new("ba900000-0000-0000-0000-000000000101");
+    private static readonly Guid RelFolderShortcut = new("ba900000-0000-0000-0000-000000000102");
+    private static readonly Guid RelFolderTemplate = new("ba900000-0000-0000-0000-000000000103");
+    private static readonly Guid RelFolderVault = new("ba900000-0000-0000-0000-000000000104");
+    private static readonly Guid RelFolderItemHome = new("ba900000-0000-0000-0000-000000000105");
+    private static readonly Guid RelFolderItemLabel = new("ba900000-0000-0000-0000-000000000106");
+
+    /// <summary>
+    /// 論理の外部キーに参照アクションを付けた自己参照の表 <c>folders</c> と、その子の表 <c>folder_items</c> を足す
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>folders</c> の自己参照は 4 本（どれも NULL 許容の 1 対多）：論理の外部キーの <c>parent_folder_id</c>（CASCADE）・
+    /// <c>shortcut_folder_id</c>（SET NULL）・<c>template_folder_id</c>（SET DEFAULT）と、実際の外部キーの <c>vault_folder_id</c>（CASCADE）。
+    /// 論理の外部キーは DDL に出ないので、参照アクションは DB で動かず、参照先を消しても行は古い値のまま残る。
+    /// </para>
+    /// <para>
+    /// <c>folder_items</c> は <c>folders</c> への外部キーを 2 本持つ：論理の <c>home_folder_id</c>（CASCADE）と、実際の
+    /// <c>label_folder_id</c>（NO ACTION）。1 つの行に、消すフォルダーと残すフォルダーの 2 つの道から着く形を作る。主キーは bigint で、
+    /// 除外する無制限バイナリを 2 列持つ：利用者が書く <c>scan</c>（Save フックの書き込みに渡すキーの型の違いを見る）と、計算列の
+    /// <c>scan_digest</c>（値を持つ行の更新が断られず、計算列を書かないことを見る）。どちらも NULL 許容。
+    /// </para>
+    /// <para>列名はほかの表と重ねない（値オブジェクトの型は列名で決まる）。乱数の生成器はこの 2 表を作らない。</para>
+    /// </remarks>
+    private static void AddLogicalReferenceTables(ErDiagram diagram)
+    {
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = FolderId,
+                TableName = "folders",
+                Columns =
+                {
+                    Key(FolderPkColId, "folder_id", "int"),
+                    Text(FolderNameColId, "folder_name"),
+                    FolderReference(FolderParentColId, "parent_folder_id"),
+                    FolderReference(FolderShortcutColId, "shortcut_folder_id"),
+                    FolderReference(FolderTemplateColId, "template_folder_id"),
+                    FolderReference(FolderVaultColId, "vault_folder_id"),
+                },
+            }
+        );
+        diagram.Entities.Add(
+            new Entity
+            {
+                Id = FolderItemId,
+                TableName = "folder_items",
+                Columns =
+                {
+                    Key(FolderItemPkColId, "folder_item_id", "bigint"),
+                    Text(FolderItemCaptionColId, "item_caption"),
+                    FolderReference(FolderItemHomeColId, "home_folder_id"),
+                    FolderReference(FolderItemLabelColId, "label_folder_id"),
+                    new Column
+                    {
+                        Id = FolderItemScanColId,
+                        Name = "scan",
+                        DataType = "varbinary(max)",
+                        IsNullable = true,
+                    },
+                    // DB が値を作る無制限バイナリ（DDL は式を持てないので、この DB では普通の列になる）
+                    new Column
+                    {
+                        Id = FolderItemDigestColId,
+                        Name = "scan_digest",
+                        DataType = "varbinary(max)",
+                        IsNullable = true,
+                        IsComputed = true,
+                    },
+                },
+            }
+        );
+
+        foreach (
+            var (id, child, column, name, action, isLogical) in new[]
+            {
+                (
+                    RelFolderParent,
+                    FolderId,
+                    FolderParentColId,
+                    "FK_folders_parent",
+                    ForeignKeyReferentialAction.Cascade,
+                    true
+                ),
+                (
+                    RelFolderShortcut,
+                    FolderId,
+                    FolderShortcutColId,
+                    "FK_folders_shortcut",
+                    ForeignKeyReferentialAction.SetNull,
+                    true
+                ),
+                (
+                    RelFolderTemplate,
+                    FolderId,
+                    FolderTemplateColId,
+                    "FK_folders_template",
+                    ForeignKeyReferentialAction.SetDefault,
+                    true
+                ),
+                (
+                    RelFolderVault,
+                    FolderId,
+                    FolderVaultColId,
+                    "FK_folders_vault",
+                    ForeignKeyReferentialAction.Cascade,
+                    false
+                ),
+                (
+                    RelFolderItemHome,
+                    FolderItemId,
+                    FolderItemHomeColId,
+                    "FK_folder_items_home",
+                    ForeignKeyReferentialAction.Cascade,
+                    true
+                ),
+                (
+                    RelFolderItemLabel,
+                    FolderItemId,
+                    FolderItemLabelColId,
+                    "FK_folder_items_label",
+                    ForeignKeyReferentialAction.NoAction,
+                    false
+                ),
+            }
+        )
+        {
+            diagram.Relationships.Add(
+                new Relationship
+                {
+                    Id = id,
+                    Type = RelationshipType.OneToMany,
+                    SourceEntityId = FolderId,
+                    TargetEntityId = child,
+                    ColumnPairs = [new(FolderPkColId, column)],
+                    ConstraintName = name,
+                    OnDelete = action,
+                    OnUpdate = ForeignKeyReferentialAction.NoAction,
+                    IsLogical = isLogical,
+                }
+            );
+        }
+    }
+
+    /// <summary>フォルダーの主キーを参照する列（int・NULL 許容）</summary>
+    private static Column FolderReference(Guid id, string name) =>
+        new()
+        {
+            Id = id,
+            Name = name,
+            DataType = "int",
+            IsForeignKey = true,
+            IsNullable = true,
+        };
 
     private static readonly Guid DepotId = new("ba500000-0000-0000-0000-000000000001");
     private static readonly Guid DepotPkColId = new("ba500000-0000-0000-0000-000000000002");

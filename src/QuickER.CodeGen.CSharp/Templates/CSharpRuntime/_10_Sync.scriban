@@ -2061,7 +2061,11 @@ public sealed class SyncTableDescriptor<TEntity, TKey> : ISyncTableDescriptor
     /// </remarks>
     public Func<TKey, object?> ServerAfterKeyValue { get; init; } = key => key;
 
-    /// <summary>The unbounded binary columns the ordinary row transfer leaves out (empty when the table has none).</summary>
+    /// <summary>
+    /// The unbounded binary columns the ordinary row transfer leaves out and a copy of their own can carry (empty when the
+    /// table has none). A computed column is not among them, though the row transfer leaves it out as well: the server
+    /// derives its value and refuses a write.
+    /// </summary>
     public IReadOnlyList<string> UnboundedBinaryColumnNames { get; init; } = [];
 
     /// <inheritdoc />
@@ -7764,7 +7768,11 @@ public sealed class SyncEngine
         var source = owedRow.OwedKey is { } owedKey ? table.KeyOfRaw(owedKey) : key;
         var owed = SplitColumns(owedRow.BlobOwed);
         var written = SplitColumns(owedRow.BlobColumns);
-        var wanted = owed.Where(column => !written.Contains(column)).ToList();
+        // A name left by earlier generated code (the column was renamed or removed, or became computed) is copied neither
+        // way: the row only stops owing it
+        var copied = owed.Where(column => table.UnboundedBinaryColumnNames.Contains(column, StringComparer.Ordinal))
+            .ToHashSet(StringComparer.Ordinal);
+        var wanted = copied.Where(column => !written.Contains(column)).ToList();
 
         // A column NULL on the server comes down as null and clears the local column, so the two sides end up alike rather
         // than a stale blob staying under the row
@@ -7848,7 +7856,7 @@ public sealed class SyncEngine
                         // A moved row sends what it now holds under its new key: the copies, or its local columns when
                         // the server row to copy from is gone
                         var send = currentWritten
-                            .Concat(owed.Where(column => currentOwed.Contains(column)))
+                            .Concat(copied.Where(column => currentOwed.Contains(column)))
                             .Distinct(StringComparer.Ordinal)
                             .Order(StringComparer.Ordinal);
                         await SyncState

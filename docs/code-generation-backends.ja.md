@@ -33,9 +33,10 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   同じ行を持つ 2 つのナビゲーションをリポジトリの `Include` で読むと、QuickER 版と同じく、コレクションごとに別のインスタンスが入ります。
   自分の `DbContext` の追跡ありのクエリでは、両方のコレクションに同じインスタンスが入ります。
   その行を変更して保存すると断られるので、先に片方のコレクションから外してください（[グラフ保存](code-generation-saving.ja.md#グラフ保存親子まとめて-1-回で保存)）
-- 生成する `DbContext` は `ON DELETE CASCADE` 以外のリレーションの削除の振る舞いを `ClientNoAction` にします。
+- 生成する `DbContext` は `ON DELETE CASCADE` 以外のリレーションと、すべての[論理のリレーション](code-generation.ja.md#論理の制約)の削除の振る舞いを `ClientNoAction` にします。
   EF Core は消す親の追跡中の子に触れず、親の `DELETE` だけを送るので、結果は QuickER 版 Repository と同じく DB の参照アクションが決めます。
-  `NO ACTION` は削除を断り、`SET NULL` と `SET DEFAULT` は DB の中で子を変えます
+  `NO ACTION` は削除を断り、`SET NULL` と `SET DEFAULT` は DB の中で子を変えます。
+  論理の外部キーは DB に参照アクションを持たないので、子の行はそのまま残ります
 - 楽観排他もパリティです。
   `ConcurrencyMode` でポリシーを選び、EF Core の `DbUpdateConcurrencyException` を `SaveConflictException` へ変換し、更新後の並行性トークンをエンティティへ残します（[rowversion による楽観排他](code-generation-columns.ja.md#rowversion-による楽観排他)）。
   1 回の保存に、単独でも競合になる行が複数あるとき（他者が削除した行と、版が進んだ行など）、`SaveConflictException` がどの行を名指しするかは文を流す順で決まります。
@@ -254,6 +255,9 @@ DB なしでユニットテストするためのインメモリ実装を追加�
 インメモリストアはクエリを SQL でなく LINQ-to-Objects で評価するため、いくつかの意味論は DB のものではなくインメモリ固有です。
 「インメモリでは通るのに実 DB では落ちる」を避けるために把握しておいてください。
 
+- **`object` で受けるキーは値で比べ、種類の違うキーは断ります。**
+  `InMemoryDataStore.Find` と Save フックの `WriteBinaryColumnAsync` は、数値のキーをどの数値の型で渡しても、同じ値の行を見つけます。
+  数値の列に文字列を渡すような種類の違うキーは `ArgumentException` で断ります。型を変換して受け付ける DB もあるので、その DB より厳しい点です。
 - **文字列の比較と並び順は序数（Ordinal）です。**
   絞り込み（`Where`）も `OrderBy` も序数比較なので、`"B"` は `"a"` より前に並びます。
   SQL Server の既定照合は大文字小文字を区別せず、並び順も照合順序に従うため、大文字小文字やアクセントの扱いに依存するテストは実 DB の裏付けにはなりません。

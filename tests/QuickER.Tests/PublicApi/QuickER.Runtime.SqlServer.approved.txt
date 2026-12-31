@@ -28,6 +28,7 @@ public sealed class QuickER.Runtime.SqlServer.EntitySaveMetadata
     public System.Reflection.PropertyInfo ExcludedColumnByPropertyName(string propertyName)
     public System.Reflection.PropertyInfo KeyProperty { get; init; }
     public System.Reflection.PropertyInfo RowVersionProperty { get; init; }
+    public System.Reflection.PropertyInfo WritableExcludedColumnByPropertyName(string propertyName)
     public TEntity MapEntity<TEntity>(Microsoft.Data.SqlClient.SqlDataReader reader)
     public TEntity MapEntity<TEntity>(Microsoft.Data.SqlClient.SqlDataReader reader, int[] ordinals)
     public TEntity MapEntityColumns<TEntity>(Microsoft.Data.SqlClient.SqlDataReader reader, System.Collections.Generic.IReadOnlyList<System.Reflection.PropertyInfo> properties, int[] ordinals, bool markUnchanged = false)

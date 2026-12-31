@@ -438,6 +438,7 @@ Once the response has started, the endpoint drops the connection, so a download 
 When combined with unbounded-binary exclusion (`--exclude-unbounded-binary-columns`), the excluded column's Stream accessors (`Read/Write{Column}Async`) are streamed over HTTP.
 Because a JSON envelope (`POST` + Base64) cannot avoid the memory inflation of a huge blob, these intentionally use a second, REST-style form: verb separation, raw body, `application/octet-stream`.
 The following three endpoints are generated per excluded column, where `{column}` is the C# property name.
+A [computed column](code-generation-columns.md#computed--generated-columns) gets only the `GET`; a `PUT` or `DELETE` for it is answered with 405.
 
 | Verb / URL | Meaning | Response |
 |---|---|---|

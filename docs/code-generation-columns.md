@@ -161,10 +161,14 @@ The generated entity property carries the marker attribute `[ComputedColumn]`, a
   The derived value is readable on the entity.
   The QuickER Repository does not read the column back after INSERT / UPDATE, though, so right after a save the entity still carries the value it had before the save (the default value for a new row).
   The derived value arrives with the next fetch (EF Core mode does read it back through `ValueGeneratedOnAddOrUpdate`, so the backends differ here)
+- **An [excluded unbounded binary column](#excluding-unbounded-binary-columns-excludeunboundedbinarycolumns) that is computed gets the read side only.**
+  `Read{Column}Async` and the `GET` endpoint are generated, without `Write{Column}Async`, `PUT` or `DELETE`.
+  A row read with `WithUnboundedBinary()` can be updated while it holds the value, and only the other columns are written
 - **EF Core mode adds `ValueGeneratedOnAddOrUpdate()` to the Fluent configuration.**
   The diagram has no expression, so `HasComputedColumnSql` cannot be emitted
 - **The in-memory repository computes nothing.**
-  With no expression to evaluate, the property is an ordinary column that keeps whatever value was assigned
+  With no expression to evaluate, the property is an ordinary column that keeps whatever value was assigned.
+  The same goes for an excluded unbounded binary column: updating a row that holds a value stores that value
 - **The edit model does not require an input.**
   Saving without one keeps the entity's current value (the column is left out of the write either way)
 - **A diagram whose primary key is a computed column fails generation.**
@@ -173,6 +177,7 @@ The generated entity property carries the marker attribute `[ComputedColumn]`, a
   DBML / Mermaid / Excel do not carry this information
 - **A multi-target SQLite mirror never receives the value.**
   The mirror column (created by QuickER's DDL) is an ordinary column, but the write exclusion applies on every dialect, so even a bidirectional-sync download does not copy it.
+  A sync with `IncludeUnboundedBinary` [does not carry a computed unbounded binary column](code-generation-sync.md#unbounded-binary-columns) either.
   Write it with raw SQL when it is needed
 
 Generation emits one Info diagnostic naming the excluded columns, because on the diagram they look no different from ordinary columns.
@@ -302,6 +307,7 @@ The key behaviors are these.
 - **Excluded from UPDATE.**
   An excluded column is not in the SET clause of the update SQL.
   Running `UpdateAsync` / `SaveAsync` while an excluded column still holds a value throws a runtime exception rather than silently dropping data.
+  A [computed column](#computed--generated-columns) is the exception: it may hold a value, and the database keeps its own.
 - **INSERT / BulkInsert keep all columns**, so the first write can pass values as usual.
 - **Edit models and mappers read an absent value as "keep what is there" rather than as a null.**
   An excluded column is left out of the required-input check, and the mapper writes it to the entity only when the edit model actually holds a value.
@@ -321,7 +327,7 @@ The key behaviors are these.
 - **The remote services do not carry them as values**, whatever the repository behind the server reads.
   The server returns entities with the excluded columns not fetched, and the client sends them that way on an update; a blob travels through the [binary transfer endpoints](code-generation-remote.md#binary-transfer-endpoints-stream-accessors-for-unbounded-binary-columns) only.
   An EF Core repository behind the server, which writes every column of an update on its own, leaves an excluded column that is `null` or empty as it is stored while it serves a remote request, so an update sent without them keeps the stored blobs.
-  An update that carries a value in an excluded column is answered with [400](code-generation-remote.md#how-errors-are-classified); write the value through the binary transfer endpoint of the column instead.
+  An update that carries a value in an excluded column, other than a computed one, is answered with [400](code-generation-remote.md#how-errors-are-classified); write the value through the binary transfer endpoint of the column instead.
   An insert writes the values that were sent.
 - **A value a save hook on the server puts into an excluded column of an updated row** is written when the repository behind the server is the EF Core one.
   The QuickER version refuses it with the same `InvalidOperationException` as a direct call, and the server answers 500; write it from After with `WriteBinaryColumnAsync` instead.

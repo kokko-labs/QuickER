@@ -29,7 +29,7 @@
 ## エンドポイントのマップ
 
 - CRUD・保存・重複事前チェック・バイナリ転送・同期エンドポイントのマップは、エンジンのジェネリックメソッドへ集約している。
-  - per-entity の `Map{E}Endpoints` は `MapCrud<TEntity,TKey,TRepository>(group, ルート名)` を 1 回呼び、バイナリ列ごとに `MapBinaryColumn<TKey>(group, ルート, allowUnbounded, read/write デリゲート)` を呼ぶ。
+  - per-entity の `Map{E}Endpoints` は `MapCrud<TEntity,TKey,TRepository>(group, ルート名)` を 1 回呼び、バイナリ列ごとに `MapBinaryColumn<TKey>(group, ルート, allowUnbounded, read/write デリゲート)` を呼ぶ。計算列は `MapReadOnlyBinaryColumn` で `GET` だけをマップする。
   - キー復元はハンドラのラムダ内に置く。不正な `?id=` の 400 分類・411 の判定位置・DELETE=`write(null)` の構造を変えないため。
   - 同期は `MapSyncEndpoints` 系で、エンジンでなく生成側 `GeneratedRemoteEndpoints` の private ジェネリックメソッド（スキーマ依存ファイル在住）。`SyncPage` は版なしテーブルへの張り分けを per-entity 側の呼び分けで維持する。
   - 名前付きクエリのエンドポイントだけが per-entity のまま。

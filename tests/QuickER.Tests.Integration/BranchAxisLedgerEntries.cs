@@ -5384,6 +5384,27 @@ internal static class BranchAxisLedgerEntries
                 "検査は main の表の外部キーを子の表ごとに読み、違反の行がどこから来たかを読まない（出どころで分けるのは検査の後の SpareParent）",
                 SyncEngineWholeScope
             ),
+            ["computed-unbounded-binary-not-synced"] = AxisAnswer.Cross(
+                "row-origin",
+                [
+                    InWith("downloaded", EngineFixed("retired-binary-column-owed-alone")),
+                    InWith("unsent", EngineFixed("retired-binary-column-written-alone")),
+                ],
+                [
+                    Out(
+                        "discarded-read-by-key",
+                        Accept(
+                                "列の名前を持つのは写し待ちと端末が書いた列の欄だけで、行の読み直しは欄を読まない"
+                            )
+                            .Within(SyncEngineWholeScope)
+                    ),
+                ]
+            ),
+            ["sync-page-key-of-other-collation"] = AxisAnswer.Irrelevant(
+                "row-origin",
+                "直した式はサーバーの行だけを読み、端末の行がどこから来たかを読まない",
+                SyncEngineWholeScope
+            ),
             ["old-07e46b1"] = AxisAnswer.Cross(
                 "row-origin",
                 In("unsent"),
@@ -6066,6 +6087,7 @@ internal static class BranchAxisLedgerEntries
             .. M6ApiA1NavigationItems,
             .. M7GraphSaveNavigationItems,
             .. M6SyncEngineItems,
+            .. SilentDataItems,
             .. M6EfCoreItems,
             .. SelfReferenceWriteItems,
             .. RawSqlItems,
@@ -8671,6 +8693,11 @@ internal static class BranchAxisLedgerEntries
                 Unrelated("生成モデルの関係の構成は図の関係だけで決まり、フックを読まない"),
                 Unrelated("生成モデルの関係の構成は図の関係だけで決まり、トリガーを読まない")
             ),
+            ["inmemory-key-of-other-type"] = (
+                Unrelated("キーの寄せ方は渡されたキーと列の型だけを読み、行の状態を読まない"),
+                Unrelated("キーの寄せ方は渡されたキーと列の型だけを読み、呼んだ時点を読まない"),
+                Unrelated("インメモリの保存は DB のトリガーを動かさない")
+            ),
             ["m6-ni2"] = (
                 Unrelated(
                     "Include の端の警告は生成のときに図とクエリの定義だけを読み、行を持たない"
@@ -10169,6 +10196,264 @@ internal static class BranchAxisLedgerEntries
                 ("row-origin", ["downloaded", "discarded-read-by-key", "unsent", "engine-written"])
             )
         );
+
+    /// <summary>生成コードが、断らずにデータを消す・書かない・同期を止める形を直した項目</summary>
+    private static IEnumerable<BranchAxisItem> SilentDataItems =>
+        [
+            AnswerOnly(
+                "logical-cascade-by-ef-core",
+                "EF Core 版が、論理の外部キーに付けた ON DELETE CASCADE を自分で実行し、参照される行の削除で、同じ保存に渡しただけの参照する行まで消していた。モデルの削除の振る舞いを、論理の外部キーなら ClientNoAction にする（腕：論理か・参照アクションが CASCADE か）",
+                EfCore,
+                [.. EfCoreTargets],
+                [],
+                AxisAnswer.Cross(
+                    "graph-save",
+                    In(),
+                    [
+                        Out(
+                            "delete",
+                            BackendParityPending(
+                                "直した腕は、シナリオ logical-reference-delete-*（外部キーの種類 × 渡し方 × 変更の有無 × CascadeDelete）が流す"
+                            )
+                        ),
+                        Out(
+                            "insert",
+                            Accept("削除の振る舞いは、参照される行の削除と関係の切り離しだけが読む")
+                                .Within(EfCoreWholeScope)
+                        ),
+                        .. OutEach(
+                            BackendParityPending(
+                                "論理の CASCADE の図で、参照される行を消さずに関係を切り離すか付け替える行は無い。読んだだけなので、関係しないとは言い切らない"
+                            ),
+                            "update",
+                            "navigation-fixup",
+                            "alternate-key-change",
+                            "hook-assigned-key"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "context-lease",
+                    "削除の振る舞いはモデルの構成で決まり、文脈・接続をどう借りたかを読まない",
+                    EfCoreWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "relationship-shape",
+                    In(),
+                    [
+                        Out(
+                            "self-reference",
+                            BackendParityPending(
+                                "自己参照の論理の CASCADE は、シナリオ logical-reference-delete-logical-cascade が流す"
+                            )
+                        ),
+                        Out(
+                            "one-to-many",
+                            BackendParityPending(
+                                "別の表からの論理の CASCADE は、シナリオ logical-reference-delete-item-logical-cascade が流す"
+                            )
+                        ),
+                        Out(
+                            "two-fks-same-pair",
+                            BackendParityPending(
+                                "論理と実際の外部キーを 1 本ずつ持つ組は、シナリオ logical-reference-delete-logical-and-real-cascade と logical-reference-delete-logical-cascade-with-real-elsewhere が流す"
+                            )
+                        ),
+                        Out(
+                            "one-to-one",
+                            BackendParityPending(
+                                "1:1 の論理の CASCADE を流す行は無い。モデルの構成は 1:N と同じ式で書く"
+                            )
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("backend")
+            ),
+            AnswerOnly(
+                "computed-unbounded-binary-not-synced",
+                "除外した無制限バイナリ列が計算列の表で、IncludeUnboundedBinary を立てた同期の送信が、計算列へ書こうとして毎回失敗していた。運ぶ列の一覧と書き込みの口から計算列を外し、前の生成物が端末の行の状態に残した列の名前は、写さずに外す（腕：写し待ち・主キーを変えた行の写し待ち・端末が書いた列）",
+                SyncEngine,
+                ["Direct"],
+                [
+                    .. new[] { "Http", "SqlServer", "SqlServerHttp" }.Select(
+                        target => new RangeExclusion(
+                            target,
+                            Accept(
+                                    "運ぶ列の一覧は生成した記述子が、残った名前は端末の行の状態の表が持ち、どちらも転送を読まない"
+                                )
+                                .Within(SyncEngineWholeScope)
+                        )
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "運ぶ列の一覧は生成した記述子で決まり、端末の書き込みの組み立て方を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "名前を外すのは写し待ちを運ぶ所と送信の前の絞り込みで、実行の途中の書き込みの時点を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "intermediate-state",
+                    [
+                        InWith("owed-blob", EngineFixed("retired-binary-column-owed-alone")),
+                        InWith("unsent", EngineFixed("retired-binary-column-written-alone")),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept("列の名前を持つのは写し待ちと端末が書いた列の欄だけ")
+                                .Within(SyncEngineWholeScope),
+                            "discarded",
+                            "held",
+                            "after-failed-run",
+                            "applying-flag-left"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Cross(
+                    "policy-mode",
+                    [
+                        InWith("refresh", EngineFixed("retired-binary-column-none-left-refresh")),
+                        InWith("collect", EngineFixed("retired-binary-column-none-left-both-edit")),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept("運ぶ列は記述子の一覧で決まり、競合の決め方と向きを読まない")
+                                .Within(SyncEngineWholeScope),
+                            "server-wins",
+                            "local-wins",
+                            "last-write-wins",
+                            "one-way"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    [
+                        InWith(
+                            "blob-columns",
+                            EngineFixed("retired-binary-column-owed-with-current-column")
+                        ),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "一覧と名前の絞り込みは除外した列だけを読み、キーの型と表の関係を読まない"
+                                )
+                                .Within(SyncEngineWholeScope),
+                            "int-key",
+                            "text-key",
+                            "datetime-key",
+                            "value-object-key",
+                            "versionless",
+                            "self-reference",
+                            "cross-table-cycle"
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "一覧と名前の絞り込みは記述子と行の状態の表だけを読み、端末の DB のエンジンの外の表を読まない",
+                    SyncEngineWholeScope
+                )
+            ),
+            AnswerOnly(
+                "sync-page-key-of-other-collation",
+                "主キーの列の照合順序が DB の既定と違う版なしの表で、次のページの下端のキーを DB の既定のコードページへ変換して比べ、ダウンロードが止まる・行を飛ばす・同じ行を読み続けることがあった。下端のキーを主キーの列の照合順序で変換する（腕：varchar・char と、変換しない nvarchar・nchar・文字でない型）。照合順序と文字の種類ごとの行は table:SyncKeyPaging が実 SQL Server で流す",
+                SyncEngine,
+                ["SqlServer"],
+                [
+                    .. new[] { "Direct", "Http" }.Select(target => new RangeExclusion(
+                        target,
+                        Accept(
+                                "この 2 つの転送のサーバー役は SQLite で、文字列をコードページへ変換せず、直した式も使わない"
+                            )
+                            .Within(SyncEngineWholeScope)
+                    )),
+                    new RangeExclusion(
+                        "SqlServerHttp",
+                        Accept("サーバーの側で同じ差分ソースが同じ SQL を流す")
+                            .Within(SyncEngineWholeScope)
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "statement",
+                    "直した式はサーバーの行を読む SQL で、端末の書き込みを読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "timing",
+                    "下端のキーは前のページの最後の行から取り、実行の途中の書き込みの時点を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Irrelevant(
+                    "intermediate-state",
+                    "直した式はサーバーの行だけを読み、端末の行の状態を読まない",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Range("transport"),
+                AxisAnswer.Irrelevant(
+                    "policy-mode",
+                    "どのポリシーも洗い替えも、版なしの表を同じ SQL でページに分けて読む",
+                    SyncEngineWholeScope
+                ),
+                AxisAnswer.Cross(
+                    "table-shape",
+                    [
+                        InWith("text-key", Scenario("19-varchar-key-paging-skips-rows")),
+                        InWith("versionless", Scenario("19-varchar-key-paging-skips-rows")),
+                    ],
+                    [
+                        .. OutEach(
+                            Accept(
+                                    "式を選ぶのは主キーの列の型だけで、文字でない型はキーを変換しない"
+                                )
+                                .Within(SyncEngineWholeScope),
+                            "int-key",
+                            "datetime-key",
+                            "blob-columns",
+                            "self-reference",
+                            "cross-table-cycle"
+                        ),
+                        Out(
+                            "value-object-key",
+                            Accept("値オブジェクトのキーは中の値で渡り、式は列の型だけで決まる")
+                                .Within(SyncEngineWholeScope)
+                        ),
+                    ]
+                ),
+                AxisAnswer.Irrelevant(
+                    "local-schema",
+                    "直した式はサーバーの行だけを読み、端末の DB を読まない",
+                    SyncEngineWholeScope
+                )
+            ),
+            AnswerOnly(
+                "inmemory-key-of-other-type",
+                "インメモリのストアの Find と Save フックの WriteBinaryColumnAsync が、列の型と違う数の型のキー（int の列へ long など）を別のキーとみなし、行が無いと答えていた。キーを列の型へ値を変えずに寄せ、種類の違う型は断る（腕：同じ型・値の変わらない数・端数か桁の変わる数・範囲の外・種類の違う型）",
+                Navigation,
+                ["InMemory"],
+                [
+                    .. ExcludeTargets(
+                        Accept(
+                                "DB の実装先は SQL の比較へキーを渡し、数の型の違いは DB が値で比べる"
+                            )
+                            .Within(NavigationWholeScope),
+                        null,
+                        [.. RuntimeTargets.Except(["InMemory"])]
+                    ),
+                ],
+                AxisAnswer.Irrelevant(
+                    "relationship-shape",
+                    "キーの寄せ方は渡されたキーと主キーの列の型だけを読み、表どうしの関係を読まない",
+                    NavigationWholeScope
+                ),
+                AxisAnswer.Range("backend")
+            ),
+        ];
 
     /// <summary>6 回目の効果測定の同期のエンジンの項目（修正の区切り「同期」）</summary>
     private static IEnumerable<BranchAxisItem> M6SyncEngineItems =>

@@ -127,8 +127,7 @@
   - グラフ保存の書く順と Include して読んだグラフの保存。
   - EF Core の実行戦略と 1 行も当たらない文。
   - 直接 CRUD と BulkInsert と一括削除の契約。
-  - Save フック。
-  - 除外 blob と Stream の契約。
+  - Save フック（キーの型も）・除外 blob と Stream の契約（計算列も）・論理の外部キーの削除。
   - リモートの CRUD と保存の応答の書き戻し。
 - 値そのもの（行の数・フックの順・戻り値）は期待の手（`ParityExpect`）で書く。
 - キーと表名の形（GuidKey の主キー `tokens`・`binary(4)` の主キー `blobs`・ドットを含む表名 `main.regions`。図の親子 3 組）は、シナリオ `key-shape-{guidkey|binary|dotted}`（リモート面＝5 実装先）・`key-shape-{…}-full`（全機能面）・`key-shape-{…}-cascade`（親を子ごと消すグラフ保存）・`key-shape-dotted-blob-stream`（除外 blob の Stream）が持つ。手は 1 つの型 `KeyShapeOp` と形ごとの束縛 `KeyShapeBinding` で流し、キーは手のたびに新しいインスタンスで作る（GuidKey は同じ文字列の別の値オブジェクト、binary は同じバイト列の別の配列＝`FB FF BF n` は base64 で `+` `/` を含む）。読んだエンティティはスロットに置かず、保存先の状態（`ReadStateAsync`）に 6 表を含める。`key-shape-*` の最後の親の無い子の挿入は受け入れた手の差 `OrphanInsert` の印を付け、DB の 4 実装先が外部キーで断ることを期待の手で表明する（ドットの表では `main.region_notes` の外部キーが実際に作られていることの裏付け）。SQL Server の系統は下の「SQL Server の系統の決まった形のケースの軸」の `key-shape-*`。

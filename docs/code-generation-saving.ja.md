@@ -800,7 +800,7 @@ context が提供する操作は次の 2 つで、生ハンドルは公開しま
 
 - `WriteBinaryColumnAsync(propertyName, key, stream, length?)` と、ファイル糖衣 `WriteBinaryColumnFromFileAsync(propertyName, key, path)`。
   除外列（`ExcludeUnboundedBinaryColumns` 有効時）へのストリーミング書き込みです（`nameof` で列を指定）。
-  除外列でないプロパティや列でない名前は `ArgumentException` で断り、何も書きません。
+  除外列でないプロパティ・計算列・列でない名前は `ArgumentException` で断り、何も書きません。
 - `ExecuteSqlAsync(sql, parameters)`。
   任意の DML です（監査行・関連テーブルへの書き込みなど）。
 

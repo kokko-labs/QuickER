@@ -108,8 +108,7 @@ internal static class ColumnRoleDimensions
         if (
             Enum.TryParse<ColumnRoleVariant>(variant, out var parsed)
             && ColumnRoleGrid.IsSync(parsed)
-            && role is not null
-            && !ColumnRoleGrid.AffectsSync(role)
+            && !AffectsSync(type, role)
         )
         {
             return false;
@@ -130,4 +129,12 @@ internal static class ColumnRoleDimensions
             || type is null
             || type.Spellings.Count > 1;
     }
+
+    /// <summary>決まっている水準だけで、同期の構成で流す組がありうるか（決まっていない水準は、当たるものが 1 つでもあれば真）</summary>
+    private static bool AffectsSync(ColumnTypeLevel? type, ColumnRoleLevel? role) =>
+        (type is null ? ColumnRoleGrid.Types : [type]).Any(t =>
+            (role is null ? ColumnRoleGrid.Roles : [role]).Any(r =>
+                ColumnRoleGrid.ExclusionOf(t, r) is null && ColumnRoleGrid.AffectsSync(t, r)
+            )
+        );
 }

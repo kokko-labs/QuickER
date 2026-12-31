@@ -29,6 +29,7 @@ public sealed class QuickER.Runtime.Sqlite.EntitySaveMetadata
     public System.Reflection.PropertyInfo ExcludedColumnByPropertyName(string propertyName)
     public System.Reflection.PropertyInfo KeyProperty { get; init; }
     public System.Reflection.PropertyInfo RowVersionProperty { get; init; }
+    public System.Reflection.PropertyInfo WritableExcludedColumnByPropertyName(string propertyName)
     public System.Type EntityType { get; init; }
     public TEntity MapEntity<TEntity>(Microsoft.Data.Sqlite.SqliteDataReader reader)
     public TEntity MapEntity<TEntity>(Microsoft.Data.Sqlite.SqliteDataReader reader, int[] ordinals)

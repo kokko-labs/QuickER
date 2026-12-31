@@ -385,20 +385,23 @@ internal sealed partial class CSharpGenerationModelBuilder
 
         // 除外列（無制限バイナリ列）は行の転送に載らないため、blob を運ぶには列単位のコピーが要る。
         // オプション OFF・該当列なしなら空＝関連ブロックを 1 つも出さない（生成物はこの機能の追加前と同一）。
-        // 記述子はアクセサの鍵（プロパティ名）と DB の列名（変更を記録するトリガーが名指す）の両方を同じ並びで持つ。
-        List<Column> binaryColumnDefinitions = options.ExcludeUnboundedBinaryColumns
+        List<Column> excludedColumns = options.ExcludeUnboundedBinaryColumns
             ? entity.Columns.Where(column => _columnTypes[column.Id].IsUnboundedBinary).ToList()
             : [];
+
+        // 記述子に載せるのは、サーバーへ書ける列だけ（計算列の値はサーバーが作り、書き込みを断る。ふつうの計算列と同じく送らない）。
+        // 記述子はアクセサの鍵（プロパティ名）と DB の列名（変更を記録するトリガーが名指す）の両方を同じ並びで持つ
+        var binaryColumnDefinitions = excludedColumns.Where(column => !column.IsComputed).ToList();
         var binaryColumns = binaryColumnDefinitions
             .Select(column => _nameConverter.ToPropertyName(column.Name))
             .ToList();
 
-        // 差分走査の SELECT 列。除外列があるときだけ明示列挙へ切り替え、除外列を落とす。
+        // 差分走査の SELECT 列。除外列（計算列を含む）があるときだけ明示列挙へ切り替え、除外列を落とす。
         // 生 SQL のエンティティ取得は SELECT に含まれた列を opportunistic にマップするため、"*" のままだと
         // 除外列まで降りてきてしまう（そして UPDATE 経路の「除外列に値が入っている」ガードに引っかかる）。
         // 「除外列は行の転送に載らない」という意味論は、ここで列を落とすことで初めて成立する。
         var serverSelectList =
-            binaryColumns.Count == 0
+            excludedColumns.Count == 0
                 ? "*"
                 : string.Join(
                     ", ",
@@ -468,7 +471,7 @@ internal sealed partial class CSharpGenerationModelBuilder
             ServerPageAfterSql = isVersionless
                 ? CSharpLiteral(
                     $"SELECT TOP (@batchSize) {serverSelectList} FROM {serverTable} "
-                        + $"WHERE {serverKey} > {BuildServerAfterKey(keyColumn)} ORDER BY {serverKey}"
+                        + $"WHERE {serverKey} > {BuildServerAfterKey(keyColumn, serverKey)} ORDER BY {serverKey}"
                 )
                 : string.Empty,
             ServerAfterKeyValueExpression =
@@ -933,7 +936,9 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// 小さくなって、同じ行を返し続ける。smalldatetime の値は分ちょうどで、datetime2 へ広げても読み戻した値と等しいので、ほかの型と
     /// 同じくそのまま比べる。
     /// </remarks>
-    private string BuildServerAfterKey(Column keyColumn)
+    /// <param name="keyColumn">主キーの列</param>
+    /// <param name="serverKey">クォートした主キーの列名</param>
+    private string BuildServerAfterKey(Column keyColumn, string serverKey)
     {
         if (BindsServerAfterKeyAsText(keyColumn))
         {
@@ -959,7 +964,18 @@ internal sealed partial class CSharpGenerationModelBuilder
             _ => null,
         };
 
-        return sqlType is null ? "@afterKey" : $"CAST(@afterKey AS {sqlType})";
+        if (sqlType is null)
+        {
+            return "@afterKey";
+        }
+
+        // varchar / char へのキャストは、値をデータベースの既定の照合順序のコードページへ移す。列の照合順序のコードページと違うと、
+        // 文字が ? か別の文字へ化ける。1 度も選ばれない枝に列を置くと、式の照合順序が列のものになり、列のコードページで移る
+        var value = typeInfo.SqlDbTypeName is "VarChar" or "Char"
+            ? $"CASE WHEN 1 = 0 THEN {serverKey} ELSE @afterKey END"
+            : "@afterKey";
+
+        return $"CAST({value} AS {sqlType})";
     }
 
     /// <summary>

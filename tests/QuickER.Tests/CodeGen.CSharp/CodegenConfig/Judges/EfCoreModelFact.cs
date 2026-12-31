@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace QuickER.Tests.CodeGen.CSharp.CodegenConfig.Judges;
 
@@ -35,6 +36,7 @@ internal abstract record EfCoreModelFact
     /// <param name="deleteBehavior">削除の振る舞い（null なら見ない）</param>
     /// <param name="dependentToPrincipal">子から親へのナビゲーションの名前（null なら見ない・空文字列ならナビゲーションが無い）</param>
     /// <param name="principalToDependent">親から子へのナビゲーションの名前（null なら見ない・空文字列ならナビゲーションが無い）</param>
+    /// <param name="onDeleteInDatabase">EF Core が作る表（EnsureCreated）の外部キーの ON DELETE（null なら見ない）</param>
     public static EfCoreModelFact SingleForeignKey(
         string entityClass,
         IReadOnlyList<string>? principalProperties = null,
@@ -42,7 +44,8 @@ internal abstract record EfCoreModelFact
         IReadOnlyList<string>? dependentProperties = null,
         DeleteBehavior? deleteBehavior = null,
         string? dependentToPrincipal = null,
-        string? principalToDependent = null
+        string? principalToDependent = null,
+        ReferentialAction? onDeleteInDatabase = null
     ) =>
         new SingleForeignKeyFact(
             entityClass,
@@ -51,7 +54,8 @@ internal abstract record EfCoreModelFact
             dependentProperties,
             deleteBehavior,
             dependentToPrincipal,
-            principalToDependent
+            principalToDependent,
+            onDeleteInDatabase
         );
 
     /// <summary>
@@ -230,7 +234,8 @@ internal abstract record EfCoreModelFact
         IReadOnlyList<string>? DependentProperties,
         DeleteBehavior? DeleteBehavior,
         string? DependentToPrincipal,
-        string? PrincipalToDependent
+        string? PrincipalToDependent,
+        ReferentialAction? OnDeleteInDatabase
     ) : EfCoreModelFact
     {
         public override IEnumerable<string> Check(IModel model)
@@ -282,6 +287,19 @@ internal abstract record EfCoreModelFact
             if (DeleteBehavior is { } behavior && foreignKey.DeleteBehavior != behavior)
             {
                 yield return $"探針（EF Core のモデル）: {EntityClass} の外部キーの削除の振る舞いが {foreignKey.DeleteBehavior}（期待 {behavior}）";
+            }
+
+            if (OnDeleteInDatabase is { } onDelete)
+            {
+                var actions = foreignKey
+                    .GetMappedConstraints()
+                    .Select(constraint => constraint.OnDeleteAction)
+                    .ToList();
+
+                if (actions.Count != 1 || actions[0] != onDelete)
+                {
+                    yield return $"探針（EF Core のモデル）: {EntityClass} の外部キーの DB での ON DELETE が ({string.Join(", ", actions)})（期待 {onDelete}）";
+                }
             }
 
             var toPrincipal = foreignKey.DependentToPrincipal?.Name ?? "";
