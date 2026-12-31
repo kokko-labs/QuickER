@@ -64,8 +64,6 @@ public sealed class SqlServerProvider : IDatabaseProvider
             PrecisionDecreaseRequiresEmptyColumn = false,
             FillOfAddedNotNullColumn = static _ => AddedNotNullColumnFill.Refused,
             AllowsColumnWithoutType = false,
-            RevalidatesOnRowCopy = static _ => false,
-            LengthLimits = null,
             WidensType = static (oldType, newType) =>
                 TypeWidening.WidensCommonTypes(
                     SqlServerTypeNotation.Normalize(oldType),
@@ -82,7 +80,6 @@ public sealed class SqlServerProvider : IDatabaseProvider
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Refused,
             IncompatibleForeignKeyTypeVerdict = static (_, _) => ForeignKeyTypeVerdict.Refuses,
             DifferingForeignKeyTypesOnAddition = static (_, _) => ForeignKeyAdditionVerdict.Refuses,
-            UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.Schema,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = DefaultTableSchemas.Find(ProviderName),

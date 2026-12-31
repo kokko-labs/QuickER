@@ -425,14 +425,18 @@ internal static class SyncLossMatrix
             world.Live,
             plan,
             script,
-            SyncPlanLossRules.Evaluate(
-                c.Dialect,
-                world.Live.Entities,
-                world.Live.Relationships,
-                plan,
-                script,
-                facts
-            ),
+            [
+                .. SyncPlanLossRules.Evaluate(
+                    c.Dialect,
+                    world.Live.Entities,
+                    world.Live.Relationships,
+                    plan,
+                    SyncDetachNoticeText.Of(c.Dialect, world, plan),
+                    script,
+                    facts
+                ),
+                .. SyncDetachNoticeRelation.Run(c.Dialect, world, items, plan).Losses,
+            ],
             SyncPassingStatements.CommitsEachStatement.Contains(c.Dialect)
                 ?
                 [

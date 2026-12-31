@@ -82,11 +82,6 @@ internal static partial class MySqlTypeWidening
         };
     }
 
-    /// <summary>表の行を写し直すときに、使えない日付 <c>0000-00-00</c> を確かめ直して断りうる型か</summary>
-    /// <param name="type">列の型</param>
-    public static bool RevalidatesOnRowCopy(string type) =>
-        Parts(type).Name is "date" or "datetime" or "timestamp";
-
     /// <summary>どの値も新しい型へ入ると言い切れるか</summary>
     /// <param name="oldType">DB の今の型</param>
     /// <param name="newType">変えた後の型</param>

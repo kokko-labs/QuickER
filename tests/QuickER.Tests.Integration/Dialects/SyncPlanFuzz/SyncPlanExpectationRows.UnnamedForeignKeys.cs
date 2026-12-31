@@ -114,9 +114,8 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(SelectAll)
                 .Expect(e =>
-                    e.Warnings.Exact(
-                            $"ConstraintRebuildAroundRowDependentChange(orders): {UnnamedShipName} (UNIQUE customers (code))"
-                        )
+                    e.Warnings.Empty()
+                        .Detached.Exact($"Changed(orders): {UnnamedShipName}")
                         // 付け直し（定義を変えて付け直す）を新しい外部キーより前へ並べる（外部キーの追加の並び）
                         .Items.Exact(
                             "DropForeignKey > * pairs=(id>ship_customer_id) *",

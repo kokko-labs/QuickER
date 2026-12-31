@@ -54,6 +54,9 @@ internal static class SyncFailureReplay
     /// <summary>計画の文が、挟んだ文より先に断られて止まったときの位置</summary>
     private const string OwnRefusal = "own-refusal";
 
+    /// <summary>外した制約を全部付け直した直後の位置（一覧は空。<see cref="Positions"/> には入れず、名指しした行だけで使う）</summary>
+    public const string AfterLastReadd = "after-last-re-add";
+
     /// <summary>MySQL が、行を写し直す外部キーの追加で、既存の行の使えない日付（0000-00-00）を断る文の書き出し</summary>
     /// <remarks>同期が変えたのでなく、前から行に在る値で断られる。外部キーを外した後は、直すまで付け直せない。</remarks>
     private static readonly Regex UnusableDate = new(
@@ -172,13 +175,23 @@ internal static class SyncFailureReplay
         }
         else if (result.Batches.Count != stop + 1)
         {
-            // 計画の文そのものが先に断られた。予告の無い失敗は総当たりと同じ食い違い
+            // 計画の文そのものが先に断られた。独立の理由の無い失敗は総当たりと同じ食い違い（表明 1）
             position = OwnRefusal;
 
-            if (!IsForetold(plan, result, dialect))
+            if (
+                SyncRefusalReasons.SourceOf(
+                    dialect.Name,
+                    plan,
+                    result,
+                    SyncDetachNoticeText.Of(plan, before, capabilities).Count,
+                    declared: [],
+                    before
+                )
+                is null
+            )
             {
                 problems.Add(
-                    $"stopped at {result.Batches.Count}, not {stop + 1}, and the plan does not foretell it: {result.Error}"
+                    $"stopped at {result.Batches.Count}, not {stop + 1}, and nothing explains the refusal: {result.Error}"
                 );
             }
         }
@@ -261,44 +274,6 @@ internal static class SyncFailureReplay
             provider.SyncExecutor.ExecuteAsync(dialect.Settings, script, ct);
     }
 
-    /// <summary>
-    /// 計画の文が断られることを、計画が知らせていたか（断られた文が、必ず断られると名指しした制約を作る文か、失敗を予告する種類の警告がある）
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 名指しは、件数でなく断られた文と突き合わせる。件数だけを見ると、名指しした変更とは別の文が断られた回も、知らせていたことになる。
-    /// 警告は断られる文を持たないので、静的な規則と同じく種類だけを見る（<see cref="SyncPlanStaticRules.NonPredictingWarnings"/>）。
-    /// </para>
-    /// <para>
-    /// 前寄せは、名前の相手を同じ計画が作るとき、相手を作る文も連れて先頭へ移す。相手の文が、後ろで外すはずだったほかの制約の名前で先に
-    /// 断られることがあるので、その文も名指しに含める。名前を持たない名指し（列の変更）は、型の食い違いの警告が一緒に出るので見ない。
-    /// </para>
-    /// </remarks>
-    private static bool IsForetold(
-        SyncPlan plan,
-        SchemaSyncResult result,
-        SyncPlanFuzzDialect dialect
-    )
-    {
-        var sql = result.Batches[^1].Sql;
-
-        return plan.Warnings.Any(w => !SyncPlanStaticRules.NonPredictingWarnings.Contains(w.Kind))
-            || !Drops.IsMatch(sql)
-                && plan.RefusedChanges.Any(r =>
-                    r.ConstraintName.Length > 0
-                    && sql.Contains(dialect.Quote(r.ConstraintName), StringComparison.Ordinal)
-                    && (
-                        Mentions(r.Item.TableName)
-                        || plan.MovedFirstCount > 1
-                            && r.HolderTable.Length > 0
-                            && Mentions(r.HolderTable)
-                    )
-                );
-
-        bool Mentions(string table) =>
-            sql.Contains(dialect.QuoteTable(table), StringComparison.Ordinal);
-    }
-
     /// <summary>戻す文が、既存の行の使えない日付で断られたか</summary>
     /// <param name="refused">断られた制約と理由（<see cref="SyncFailureReplayResult.Refused"/>）</param>
     public static bool IsUnusableDate(string refused) => UnusableDate.IsMatch(refused);
@@ -366,6 +341,15 @@ internal static class SyncFailureReplay
                 return end < statements.Count && IsIndexCleanup(statements[end]) ? EndOf(end) : end;
             case SyncFailurePosition.Between:
                 return firstAdd < 0 ? null : StartOf(firstAdd);
+            case AfterLastReadd:
+                var last = firstAdd;
+
+                while (last >= 0 && Find(Adds, EndOf(last)) is >= 0 and var next)
+                {
+                    last = next;
+                }
+
+                return last < 0 ? null : EndOf(last);
             default:
                 return firstAdd < 0 || Find(Adds, EndOf(firstAdd)) < 0 ? null : EndOf(firstAdd);
         }

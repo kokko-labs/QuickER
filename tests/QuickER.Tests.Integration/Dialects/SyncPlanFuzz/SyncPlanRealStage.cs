@@ -700,6 +700,15 @@ internal static class SyncPlanRealRunner
             {
                 facets[facet] = lines;
             }
+
+            facets[ExpectationFacet.Detached] = outcome.Before is { } imported
+                ?
+                [
+                    .. SyncDetachNoticeText
+                        .Of(plan, imported, dialect.Provider.GetSyncCapabilities(null))
+                        .Select(SyncDetachNoticeText.Line),
+                ]
+                : [];
         }
 
         facets[ExpectationFacet.Before] = outcome.Before is { } b

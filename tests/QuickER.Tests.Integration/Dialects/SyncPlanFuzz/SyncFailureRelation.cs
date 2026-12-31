@@ -250,10 +250,11 @@ internal static class SyncFailureOracle
         // 前に在った制約と、名前も定義も同じものを 1 本ずつ組にした残りが、この同期で新しく付いた制約
         var added = present.ToList();
 
-        Settle(Arm.SameDefinition, c => Take(present, p => p.Definition == c.Definition));
-        // 新しい名前まで同じものを先に組にする
+        // 新しい名前まで同じものを先に組にする。「同じ定義」より先に見る：同じ定義の 2 本の片方の定義を変え、もう片方の名前だけを変える
+        // 変更で、変えた方が「同じ定義」の 1 本を取ると、名前だけを変えた方が「無い」に残る
         Settle(Arm.Replaced, c => IsReplaced(c, (p, r) => SameName(p, r)));
         Settle(Arm.Replaced, c => IsReplaced(c, (_, _) => true));
+        Settle(Arm.SameDefinition, c => Take(present, p => p.Definition == c.Definition));
         Settle(Arm.Vanished, c => !world.HasTablesAndColumnsOf(c));
 
         // 選んだ削除は、同じ定義の追加で埋め合わせた分を除いた本数だけ引く。引くのは選んだ名前のものが先
@@ -859,27 +860,21 @@ internal static class SyncFailureRelation
     /// 正しいことは、静的な規則 W9 が製品と別の状態で 2 方向に確かめる。
     /// </remarks>
     /// <param name="plan">計画</param>
-    internal static int StepsBeforeRefusal(SyncPlan plan)
-    {
-        var refused = plan
-            .RefusedChanges.Select(r => r.Item)
-            .ToHashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
+    internal static int StepsBeforeRefusal(SyncPlan plan) =>
+        plan.Steps.TakeWhile(step => !IsRefused(plan, step)).Count();
 
-        return plan
-            .Steps.TakeWhile(step =>
-                step
-                    is not (
-                        CreateTableStep
-                        or AlterColumnStep
-                        or AddPrimaryKeyStep
-                        or AddUniqueConstraintStep
-                        or AddForeignKeyStep
-                    )
-                || step.Origin is not SelectedOrigin(var item)
-                || !refused.Contains(item)
-            )
-            .Count();
-    }
+    /// <summary>計画が「必ず断られる」と名指しした変更の、断られる文か（<see cref="StepsBeforeRefusal"/> と同じ決まり）</summary>
+    /// <param name="plan">計画</param>
+    /// <param name="step">計画の文</param>
+    internal static bool IsRefused(SyncPlan plan, SyncStep step) =>
+        step
+            is CreateTableStep
+                or AlterColumnStep
+                or AddPrimaryKeyStep
+                or AddUniqueConstraintStep
+                or AddForeignKeyStep
+        && step.Origin is SelectedOrigin(var item)
+        && plan.RefusedChanges.Any(r => ReferenceEquals(r.Item, item));
 
     /// <summary>
     /// 「同じ定義の制約が 2 本ある DB」の水準：DB と目標の図の両方へ、名前だけが違う写しを足して計画を作り直し、どの位置でも止めてみる
@@ -892,9 +887,13 @@ internal static class SyncFailureRelation
     /// 写しの外部キーは、DB では元の後ろ、目標の図では元の前に置く（外れた順と付く順を逆にする）。同じ並びだと、2 本の片方だけが付いた
     /// 位置で、名前を見ずに先の行から組にする誤りが正しい答えと重なる。
     /// 名前の大文字小文字を区別する方言（PostgreSQL・Oracle）では、それぞれの 1 本目の写しの名前を、元の名前と大文字小文字だけ違う綴りにする。
+    /// <paramref name="collapses"/> が真なら、目標の図には写しも元の制約も置かず、DB と同じ定義の新しい名前の 1 本だけを置く。2 本を外して
+    /// 1 本だけ付け直すので、流す前の知らせと止まった後の一覧が、2 本のうちの違う方を名指しする誤りが出る。増えた差分の項目は全部選ぶ。
+    /// 一意制約は、差分が列の並びで組むので、2 本の片方の削除だけになる。
     /// </remarks>
-    /// <returns>結果（写せる制約が無ければ <c>null</c>）</returns>
-    public static Result? RunWithDuplicates(
+    /// <param name="collapses">2 本を新しい名前の 1 本へまとめる形か</param>
+    /// <returns>関係 N5 と N8 の結果（写せる制約が無ければ <c>null</c>）</returns>
+    public static (Result Failure, SyncDetachNoticeRelation.Result Notice)? RunWithDuplicates(
         string dialect,
         SyncDialectCapabilities capabilities,
         SchemaImportResult before,
@@ -902,7 +901,8 @@ internal static class SyncFailureRelation
         IReadOnlyList<Relationship> targetRelationships,
         IReadOnlyList<SchemaDiffItem> items,
         Func<SyncPlan, string> build,
-        string? tableSchema
+        string? tableSchema,
+        bool collapses
     )
     {
         var liveUniques = new Dictionary<Entity, UniqueConstraint>(
@@ -913,6 +913,8 @@ internal static class SyncFailureRelation
         );
         var liveForeignKeys = new List<Relationship>();
         var targetForeignKeys = new List<Relationship>();
+        // まとめる形で、目標の図から外す元の制約
+        var replaced = new HashSet<object>(ReferenceEqualityComparer.Instance);
 
         foreach (var entity in before.Entities)
         {
@@ -925,7 +927,18 @@ internal static class SyncFailureRelation
             {
                 var name = CopyName(unique.Name, "dup_uq", liveUniques.Count);
                 liveUniques[entity] = new() { Name = name, ColumnIds = [.. unique.ColumnIds] };
-                targetUniques[target.Entity] = new() { Name = name, ColumnIds = target.Ids };
+                targetUniques[target.Entity] = new()
+                {
+                    Name = collapses ? $"one_uq_{liveUniques.Count}" : name,
+                    ColumnIds = target.Ids,
+                };
+                replaced.UnionWith(
+                    target.Entity.UniqueConstraints.Where(u =>
+                        collapses
+                        && !u.IsLogical
+                        && (u.Name == unique.Name || u.ColumnIds.SequenceEqual(target.Ids))
+                    )
+                );
             }
         }
 
@@ -951,8 +964,14 @@ internal static class SyncFailureRelation
             {
                 var name = CopyName(fk.ConstraintName, "dup_fk", liveForeignKeys.Count);
                 liveForeignKeys.Add(Copy(fk, name, parent.Id, child.Id, [.. fk.ColumnPairs]));
+
+                if (collapses && TargetOf(fk) is { } original)
+                {
+                    replaced.Add(original);
+                }
+
                 targetForeignKeys.Add(
-                    targetForeignKeys.Count == 0 && TargetOf(fk) is { } changed
+                    !collapses && targetForeignKeys.Count == 0 && TargetOf(fk) is { } changed
                         ? Copy(
                             changed,
                             name,
@@ -962,7 +981,7 @@ internal static class SyncFailureRelation
                         )
                         : Copy(
                             fk,
-                            name,
+                            collapses ? $"one_fk_{liveForeignKeys.Count}" : name,
                             targetParent.Entity.Id,
                             targetChild.Entity.Id,
                             [
@@ -995,7 +1014,11 @@ internal static class SyncFailureRelation
             Warnings = before.Warnings,
         };
         List<Entity> entities = [.. targetEntities.Select(e => With(e, targetUniques))];
-        List<Relationship> relationships = [.. targetForeignKeys, .. targetRelationships];
+        List<Relationship> relationships =
+        [
+            .. targetForeignKeys,
+            .. targetRelationships.Where(r => !replaced.Contains(r)),
+        ];
         var duplicated = new SchemaDiffService()
             .Compute(
                 live.Entities,
@@ -1011,9 +1034,13 @@ internal static class SyncFailureRelation
             .Select(Describe)
             .ToHashSet(StringComparer.Ordinal);
 
+        var known = items.Select(Describe).ToHashSet(StringComparer.Ordinal);
+
         foreach (var item in duplicated)
         {
-            item.IsSelected = selected.Contains(Describe(item));
+            item.IsSelected =
+                selected.Contains(Describe(item))
+                || collapses && item.IsSelectable && !known.Contains(Describe(item));
         }
 
         var plan = new SyncPlanner().BuildPlan(
@@ -1021,16 +1048,22 @@ internal static class SyncFailureRelation
             capabilities,
             SyncPlanContext.FromImport(live)
         );
-        return Run(
-            dialect,
-            capabilities,
-            live,
-            entities,
-            relationships,
-            duplicated,
-            plan,
-            build,
-            tableSchema
+        return (
+            Run(
+                dialect,
+                capabilities,
+                live,
+                entities,
+                relationships,
+                duplicated,
+                plan,
+                build,
+                tableSchema
+            ),
+            SyncDetachNoticeRelation.Run(dialect, capabilities, live, duplicated, plan) with
+            {
+                CollapsesCopies = collapses,
+            }
         );
 
         string CopyName(string? original, string prefix, int copied) =>
@@ -1079,9 +1112,12 @@ internal static class SyncFailureRelation
         static List<string> Names(Entity entity, IEnumerable<Guid> ids) =>
             [.. ids.Select(id => entity.Columns.Single(c => c.Id == id).Name)];
 
-        static Entity With(Entity entity, Dictionary<Entity, UniqueConstraint> added) =>
+        Entity With(Entity entity, Dictionary<Entity, UniqueConstraint> added) =>
             added.TryGetValue(entity, out var unique)
-                ? entity.WithUniqueConstraints([.. entity.UniqueConstraints, unique])
+                ? entity.WithUniqueConstraints([
+                    .. entity.UniqueConstraints.Where(u => !replaced.Contains(u)),
+                    unique,
+                ])
                 : entity;
 
         static Relationship Copy(

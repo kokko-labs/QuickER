@@ -76,6 +76,9 @@ internal sealed class FuzzSeedOutcome
     /// <summary>関係 N5（どの位置で止まっても一覧が同じ）の結果（網だけが足す。「同じ定義が 2 本」の水準の分も入る）</summary>
     public List<SyncFailureRelation.Result> Failures { get; } = [];
 
+    /// <summary>関係 N8（流す前の知らせが、外れたままになりうる制約を全部名指しする）の結果（網だけが足す。「同じ定義が 2 本」の水準の分も入る）</summary>
+    public List<SyncDetachNoticeRelation.Result> DetachNotices { get; } = [];
+
     /// <summary>関係 N6（初めから選ばれる追加が DB に断られない）の結果（網だけが置く）</summary>
     public SyncDefaultSelectionRelation.Result? DefaultSelection { get; set; }
 
@@ -469,7 +472,8 @@ internal static class SyncPlanFuzzRunner
             before.ForeignKeyBindings,
             liveSchema.UnimportedIndexes,
             SyncPlanContext.FromImport(before).UnmodeledConstraintNames,
-            before.VirtualGeneratedColumns
+            before.VirtualGeneratedColumns,
+            notices: SyncDetachNoticeText.Of(plan, before, capabilities)
         );
 
         // 静的な規則のうち DB に依らない規則（警告の正しさ W1・W2・残る一意制約の外しすぎ W4・外部キーの改名の片方だけの残り W7・作り直す一意性の消失 W8・前寄せ M1・M2・新しい外部キーの追加と付け直しの並び）の違反は、実 DB の
@@ -531,20 +535,40 @@ internal static class SyncPlanFuzzRunner
             outcome.Notes.Add(StaticRuleMissedNote);
         }
 
-        // 表明 1: 失敗するなら事前に警告が出ている（ケースが宣言した、既存の行で断られる文そのものの失敗は除く）
+        // 表明 1: 失敗するなら、事前に知らせている。文ごとに確定する方言は、断られたその文に独立の理由がある（SyncRefusalReasons）。まとめて
+        // 巻き戻る方言は、名指しか警告がある（ケースが宣言した、既存の行で断られる文そのものの失敗は除く）
         if (!result.Committed)
         {
-            if (
-                plan.Warnings.Count == 0
-                && plan.RefusedChanges.Count == 0
-                && !IsDeclaredDataFailure(
+            var notices = SyncDetachNoticeText.Of(plan, before, capabilities);
+            RefusalSource? refusal = capabilities.TransactionalDdl
+                ? plan.Warnings.Count > 0 || plan.RefusedChanges.Count > 0
+                    ? RefusalSource.Named
+                    : IsDeclaredDataFailure(result, liveSchema.DataFailures, statementwise: false)
+                        ? RefusalSource.Declared
+                        : null
+                : SyncRefusalReasons.SourceOf(
+                    dialect.Name,
+                    plan,
                     result,
+                    notices.Count,
                     liveSchema.DataFailures,
-                    statementwise: !capabilities.TransactionalDdl
-                )
-            )
+                    before
+                );
+
+            if (refusal is null)
             {
-                outcome.Violations.Add($"failed without a warning: {FirstLine(result.Error)}");
+                outcome.Violations.Add(
+                    $"failed without a warning: {FirstLine(result.Error)}"
+                        + (
+                            capabilities.TransactionalDdl
+                                ? string.Empty
+                                : $" [{SyncRefusalReasons.KindOf(SyncRefusalReasons.FailedStatement(result))}]"
+                        )
+                );
+            }
+            else
+            {
+                outcome.Notes.Add($"{RefusalNote}:{refusal}");
             }
 
             // 表明 1b: 失敗しても、制約は消えてよい理由のあるものだけが消えている（DDL を暗黙コミットする方言の部分適用で
@@ -558,7 +582,15 @@ internal static class SyncPlanFuzzRunner
                 selected,
                 plan,
                 capabilities,
-                result
+                result,
+                SyncDetachNoticeText.KeysOf(notices),
+                // 計画が前もって分かる断り（静的な規則が、測った事実だけから予言する）なら、断られる文を先頭へ移すか、制約を外さずに済ませる
+                // べきなので、知らせていても消えてはいけない。取り込まない索引が支えうるキーの削除（R3）は計画が言い切れず、行のデータの
+                // 予言（R10）は計画が前もって言わない
+                refusalIsForeseeable: refusal == RefusalSource.Named
+                    && staticVerdict.PredictedFailure is { } foreseen
+                    && !foreseen.Contains(": R3: ", StringComparison.Ordinal)
+                    && !foreseen.Contains(": R10: ", StringComparison.Ordinal)
             );
             outcome.Violations.AddRange(losses);
             outcome.Notes.AddRange(notes);
@@ -576,6 +608,7 @@ internal static class SyncPlanFuzzRunner
                         selected,
                         plan,
                         capabilities,
+                        dialect.Name,
                         IsDeclaredDataFailure(result, liveSchema.DataFailures, statementwise: true)
                     )
                 );
@@ -1553,17 +1586,11 @@ internal static class SyncPlanFuzzRunner
     /// <summary>作り直しを選んだ外部キーに、候補キーの警告の例外が重なった注</summary>
     public const string WarnedAlterForeignKeyNote = "warned-alter-foreign-key-exempt";
 
-    /// <summary>列が空でないと通らない変更の警告が名指しした制約の消失を受け入れた注</summary>
-    public const string WarnedEmptyColumnChangeNote = "warned-empty-column-change-exempt";
+    /// <summary>流す前の知らせが名指しした制約の消失を受け入れた注</summary>
+    public const string NoticedConstraintNote = "noticed-constraint-exempt";
 
-    /// <summary>長さの上限を超えうる文の警告が名指しした制約の消失を受け入れた注</summary>
-    public const string WarnedLengthLimitNote = "warned-length-limit-exempt";
-
-    /// <summary>既存の行で断られうる文の警告が名指しした制約の消失を受け入れた注</summary>
-    public const string WarnedRowDependentChangeNote = "warned-row-dependent-change-exempt";
-
-    /// <summary>断られるとみなす文の警告が名指しした制約の消失を受け入れた注</summary>
-    public const string WarnedPresumedRefusalNote = "warned-presumed-refusal-exempt";
+    /// <summary>表明 1 の理由の出どころの注の頭</summary>
+    public const string RefusalNote = "refusal";
 
     /// <summary>表明 1c の違反の頭（予告の警告が型の食い違いだけの失敗で、選んだ列の変更の列の型が変わった）</summary>
     public const string TypeMismatchPromisePrefix =
@@ -1584,6 +1611,7 @@ internal static class SyncPlanFuzzRunner
     /// <param name="selected">選んだ項目（計画が外した項目は除いたもの）</param>
     /// <param name="plan">計画</param>
     /// <param name="capabilities">方言の能力（型は <see cref="SyncDialectCapabilities.AreSameType"/> で比べる）</param>
+    /// <param name="dialect">方言名</param>
     /// <param name="declaredDataFailure">失敗がケースの宣言したデータの失敗か（真なら、予告の警告の約束の側は掛けない）</param>
     /// <remarks>
     /// <para>
@@ -1599,10 +1627,8 @@ internal static class SyncPlanFuzzRunner
     /// 断られるので、この側は掛けない。
     /// </para>
     /// <para>
-    /// 断られるとみなす文（測っていない型の組など）を前寄せし、ほかの断られるとみなす文の前後を
-    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> で名指しした計画では、前寄せした側を掛けない。前寄せは 1 つしか
-    /// 移せず、移した文が通って後ろの断られるとみなす文が断られうることを計画が告げている（src/QuickER.Provider/CLAUDE.md「既存の行で断られうる
-    /// 文の名指し」）。
+    /// 測っていない型の組（<see cref="SyncPlanFuzzDialect.UnmeasuredForeignKeyTypes"/>）になる列の変更を前寄せした計画では、前寄せした側を
+    /// 掛けない。DB が断るかは計画にも分からず、移した文が通って後ろの文が断られることがある（計画は、外す制約を流す前に知らせる）。
     /// </para>
     /// </remarks>
     internal static IEnumerable<string> TypeMismatchPromiseBroken(
@@ -1611,22 +1637,18 @@ internal static class SyncPlanFuzzRunner
         IReadOnlyCollection<SchemaDiffItem> selected,
         SyncPlan plan,
         SyncDialectCapabilities capabilities,
+        string dialect,
         bool declaredDataFailure = false
     )
     {
         var judged = new HashSet<string>(StringComparer.Ordinal);
 
         // 前寄せした列の変更（警告の種類とデータの失敗に依らない）
-        // 断られるとみなす文を前寄せし、残りの断られるとみなす文の前後を名指しした計画（ConstraintRebuildAroundPresumedRefusal）は、
-        // 前寄せした文が通って後ろの断られるとみなす文が断られうると告げているので、前寄せした列が変わったままでも数えない
-        var movedPresumed = plan.Warnings.Any(w =>
-            w.Kind == SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
-        );
-
         foreach (
             var moved in plan
-                .Steps.Take(movedPresumed ? 0 : plan.MovedFirstCount)
+                .Steps.Take(plan.MovedFirstCount)
                 .OfType<QuickER.Provider.Sync.Steps.AlterColumnStep>()
+                .Where(step => !IsUnmeasured(step))
         )
         {
             if (
@@ -1666,6 +1688,33 @@ internal static class SyncPlanFuzzRunner
             {
                 yield return $"{TypeMismatchPromisePrefix} {item.TableName}.{item.ColumnName} {change}";
             }
+        }
+
+        // 外部キーの相手の端との型の組が、断るかを測っていない組になる変更か
+        bool IsUnmeasured(QuickER.Provider.Sync.Steps.AlterColumnStep step)
+        {
+            var table = before.Entities.FirstOrDefault(e =>
+                SchemaNames.AreSame(e.TableName, step.TableName)
+            );
+            var column = table?.Columns.FirstOrDefault(c =>
+                SchemaNames.AreSame(c.Name, step.Column.Name)
+            );
+            var types = before
+                .Entities.SelectMany(e => e.Columns)
+                .ToDictionary(c => c.Id, c => c == column ? step.Column.DataType : c.DataType);
+
+            return column is not null
+                && before
+                    .Relationships.SelectMany(r => r.ColumnPairs)
+                    .Any(pair =>
+                        (pair.SourceColumnId == column.Id || pair.TargetColumnId == column.Id)
+                        && SyncPlanFuzzDialect.UnmeasuredForeignKeyTypes(
+                            dialect,
+                            capabilities,
+                            types[pair.TargetColumnId],
+                            types[pair.SourceColumnId]
+                        )
+                    );
         }
 
         // 同期の前と後で型が変わっていれば「前 -> 後」（どちらかに列が無ければ null）
@@ -1719,14 +1768,29 @@ internal static class SyncPlanFuzzRunner
     /// その制約の名前（外部キー）か表（それ以外）を DROP していたか（<c>dropped-before-failure</c>）を添える
     /// （部分適用で消えた形を、失敗すると前もって分かっている文が先に DROP を走らせた形＝4m-P6 と見分けるため）。
     /// </para>
+    /// <para>
+    /// もう 1 つの例外は、流す前の知らせ（<see cref="SyncDetachNoticeText"/>）が名指しした制約。知らせのとおりに外れたまま残ったので、違反にせず
+    /// <see cref="NoticedConstraintNote"/> の注として数える。計画が前もって分かる断りで止まったときは受け入れない。その文は先頭へ移すか、
+    /// 制約を外さずに済ませるべきで、知らせても文の並びの誤りは直らない。
+    /// </para>
     /// </remarks>
+    /// <param name="before">同期の前の DB</param>
+    /// <param name="failedState">失敗の後に取り込み直した DB</param>
+    /// <param name="selected">選んだ項目</param>
+    /// <param name="plan">計画</param>
+    /// <param name="capabilities">方言の宣言</param>
+    /// <param name="result">失敗した実行の結果</param>
+    /// <param name="noticed">流す前の知らせが名指しした制約（<see cref="SyncDetachNoticeText.KeysOf"/>）</param>
+    /// <param name="refusalIsForeseeable">計画が前もって分かる断りで止まったか</param>
     internal static (List<string> Violations, List<string> Notes) FailedSyncConstraintLosses(
         SchemaImportResult before,
         SchemaImportResult failedState,
         IReadOnlyList<SchemaDiffItem> selected,
         SyncPlan plan,
         SyncDialectCapabilities capabilities,
-        SchemaSyncResult result
+        SchemaSyncResult result,
+        IReadOnlySet<string> noticed,
+        bool refusalIsForeseeable
     )
     {
         var violations = new List<string>();
@@ -1779,21 +1843,6 @@ internal static class SyncPlanFuzzRunner
             })
             .ToHashSet(StringComparer.Ordinal);
 
-        // 列が空でないと通らない変更・既存の行で断られうる文の前後で外して付け直すと名指しした制約（「表|制約名」。主キーの制約名は
-        // PRIMARY KEY）と、そのうち一意制約の照合キー（計画が外す一意制約の項目の名前で引く）
-        var (emptyColumnWarnedNames, emptyColumnWarned) = WarnedConstraints(
-            SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
-        );
-        var (lengthLimitWarnedNames, lengthLimitWarned) = WarnedConstraints(
-            SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
-        );
-        var (rowDependentWarnedNames, rowDependentWarned) = WarnedConstraints(
-            SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
-        );
-        var (presumedRefusalWarnedNames, presumedRefusalWarned) = WarnedConstraints(
-            SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
-        );
-
         // 1 周目：残っている制約を消費する（同じキーの 2 本は 1 本ずつ）。残っていれば、どの規則でも違反にならない
         var lost = new List<string>();
 
@@ -1807,9 +1856,11 @@ internal static class SyncPlanFuzzRunner
 
         // 2 周目：消えた制約に規則を当てる。作り直しの新しい形（規則 2）は、1 周目で残りに数えなかった制約からだけ 1 本ずつ消費する
         // （同じ列集合の一意制約の双子の片方を名前の変わる作り直しで外すと、残った片方 1 本を旧の形と新の形の両方に数えない）
+        var applied = new HashSet<SchemaDiffItem>();
+
         foreach (var key in lost)
         {
-            var rule = RuleFor(key, selected, capabilities, out var newForm);
+            var rule = RuleFor(key, selected, capabilities, remaining, applied, out var newForm);
 
             // 主キーが置き換える一意制約（計画の警告が名指しした表・列集合）は、作り直しと同じく新しい形＝同じ列集合の主キーで
             // 残っていればよい（規則 2）
@@ -1841,35 +1892,9 @@ internal static class SyncPlanFuzzRunner
                 continue;
             }
 
-            // 列が空でないと通らない変更の前後で外して付け直すと名指しした制約（警告 ConstraintRebuildAroundEmptyColumnChange）は、
-            // データの都合で列の変更が断られると外れたまま残る（docs の約束どおりの部分適用）。名指しした制約だけを受け入れる
-            if (emptyColumnWarned.Contains(key) || IsNamed(key, emptyColumnWarnedNames))
+            if (!refusalIsForeseeable && IsNoticed(key))
             {
-                notes.Add(WarnedEmptyColumnChangeNote);
-                continue;
-            }
-
-            // 索引のキーか 1 行の長さの上限を超えうる文の前後で外して付け直すと名指しした制約（警告 ConstraintRebuildAroundLengthLimit）も、
-            // その文が断られると外れたまま残る
-            if (lengthLimitWarned.Contains(key) || IsNamed(key, lengthLimitWarnedNames))
-            {
-                notes.Add(WarnedLengthLimitNote);
-                continue;
-            }
-
-            // 既存の行で断られうる文の前後で外して付け直すと名指しした制約（警告 ConstraintRebuildAroundRowDependentChange）も、
-            // データの都合でその文が断られると外れたまま残る（docs の約束どおりの部分適用）
-            if (rowDependentWarned.Contains(key) || IsNamed(key, rowDependentWarnedNames))
-            {
-                notes.Add(WarnedRowDependentChangeNote);
-                continue;
-            }
-
-            // 断られるとみなす文（取込が持ち帰らない索引・測っていない型の組）のうち前寄せしなかったものの前後で外して付け直すと名指しした
-            // 制約（警告 ConstraintRebuildAroundPresumedRefusal）も、その文を DB が断ると外れたまま残る（製品は 1 つしか前寄せできない）
-            if (presumedRefusalWarned.Contains(key) || IsNamed(key, presumedRefusalWarnedNames))
-            {
-                notes.Add(WarnedPresumedRefusalNote);
+                notes.Add(NoticedConstraintNote);
                 continue;
             }
 
@@ -1906,44 +1931,18 @@ internal static class SyncPlanFuzzRunner
 
         return (violations, notes);
 
-        // 警告の種類が名指しした制約（「表|制約名」）と、そのうち計画が外す一意制約の照合キー
-        (HashSet<string> Names, HashSet<string> UniqueKeys) WarnedConstraints(
-            SyncPlanWarningKind kind
-        )
-        {
-            var names = plan
-                .Warnings.Where(w => w.Kind == kind)
-                .Select(w =>
-                {
-                    var open = w.Detail.IndexOf(" (", StringComparison.Ordinal);
-                    var name = open < 0 ? w.Detail : w.Detail[..open];
-                    return $"{w.TableName.Trim().ToLowerInvariant()}|{name.Trim().ToLowerInvariant()}";
-                })
-                .ToHashSet(StringComparer.Ordinal);
-            var uniqueKeys = plan
-                .Sections.Where(s => s.Kind == SchemaDiffKind.DropUniqueConstraint)
-                .SelectMany(s => s.Items)
-                .Where(i =>
-                    names.Contains(
-                        $"{i.TableName.Trim().ToLowerInvariant()}|{UniqueConstraintNaming.Resolve(i.UniqueConstraintName, i.TableName, i.UniqueConstraintColumns, capabilities.IdentifierLengthLimit).Trim().ToLowerInvariant()}"
-                    )
-                )
-                .SelectMany(i => Keys(i, capabilities))
-                .Select(k => "UQ|" + string.Join('|', k.Split('|').Skip(1)))
-                .ToHashSet(StringComparer.Ordinal);
-            return (names, uniqueKeys);
-        }
-
-        // 外部キー（FK|子|親|列ペア|名前|参照アクション）・主キー（PK|表|列）が、名指しの集合（「表|制約名」）に入るか
-        static bool IsNamed(string key, HashSet<string> names)
+        // 流す前の知らせが名指しした制約か（外部キーは FK|子|親|列ペア|名前|参照アクション、主キーは PK|表|列、一意制約は UQ|表|列）
+        bool IsNoticed(string key)
         {
             var parts = key.Split('|');
-            return parts[0] switch
-            {
-                "FK" => names.Contains($"{parts[1]}|{parts[4]}"),
-                "PK" => names.Contains($"{parts[1]}|primary key"),
-                _ => false,
-            };
+            return noticed.Contains(
+                parts[0] switch
+                {
+                    "FK" => $"FK|{parts[1]}|{parts[4]}",
+                    "PK" => $"PK|{parts[1]}",
+                    _ => key,
+                }
+            );
         }
 
         // 外部キーのキー（FK|子|親|列ペア|名前|参照アクション）が、事前に警告した外部キーか
@@ -1972,19 +1971,39 @@ internal static class SyncPlanFuzzRunner
     /// 制約の照合キーに当てる表明 1b の規則の番号（<see cref="FailedSyncConstraintLosses"/>）。作り直し・主キーの変更なら
     /// 新しい形のキー（主キーを外す変更なら null）を返す
     /// </summary>
+    /// <param name="key">消えた制約の照合キー</param>
+    /// <param name="selected">選んだ項目</param>
+    /// <param name="capabilities">方言の宣言</param>
+    /// <param name="remaining">失敗の後に残り、まだほかの制約に当てていない照合キー</param>
+    /// <param name="applied">
+    /// ほかの消えた制約に当てた、制約の削除と作り直しの項目（当てた項目を足す）。同じ列集合の一意制約の双子は照合キーが同じなので、1 つの
+    /// 項目を 1 本にだけ当てる
+    /// </param>
+    /// <param name="newForm">作り直した後の照合キー</param>
+    /// <remarks>当たる項目が 2 つ以上あれば、削除・新しい形が残っている作り直し・ほかの作り直しの順に当てる。</remarks>
     private static int RuleFor(
         string key,
         IReadOnlyList<SchemaDiffItem> selected,
         SyncDialectCapabilities capabilities,
+        IReadOnlyCollection<string> remaining,
+        HashSet<SchemaDiffItem> applied,
         out string? newForm
     )
     {
         newForm = null;
+        SchemaDiffItem? rebuiltBy = null;
         var parts = key.Split('|');
-        var rebuild = 0;
+        var candidates = selected
+            .Where(i => !applied.Contains(i))
+            .OrderBy(i =>
+                i.Kind is SchemaDiffKind.DropUniqueConstraint or SchemaDiffKind.DropForeignKey
+                    ? 0
+                    : 1
+            );
 
-        foreach (var item in selected)
+        foreach (var item in candidates)
         {
+            string? form = null;
             var table = item.TableName.Trim().ToLowerInvariant();
             var keys = Keys(item, capabilities).ToList();
 
@@ -1993,41 +2012,47 @@ internal static class SyncPlanFuzzRunner
                 case SchemaDiffKind.DropUniqueConstraint
                     when parts[0] == "UQ"
                         && keys.Contains($"DropUniqueConstraint|{parts[1]}|{parts[2]}"):
-                    return 1;
                 case SchemaDiffKind.DropForeignKey
                     when parts[0] == "FK" && keys.Contains("FK-" + key[2..]):
+                    applied.Add(item);
                     return 1;
                 case SchemaDiffKind.AlterUniqueConstraint
                     when parts[0] == "UQ"
                         && keys.Contains($"DropUniqueConstraint|{parts[1]}|{parts[2]}"):
-                    newForm =
+                    form =
                         "UQ|"
                         + keys.First(k =>
                             k.StartsWith("AddUniqueConstraint|", StringComparison.Ordinal)
                         )["AddUniqueConstraint|".Length..];
-                    rebuild = 2;
                     break;
                 case SchemaDiffKind.AlterForeignKey
                     when parts[0] == "FK" && keys.Contains("FK-" + key[2..]):
-                    newForm =
+                    form =
                         "FK" + keys.First(k => k.StartsWith("FK+", StringComparison.Ordinal))[3..];
-                    rebuild = 2;
                     break;
-                case SchemaDiffKind.AlterPrimaryKey
-                    when parts[0] == "PK" && parts[1] == table && rebuild == 0:
+                case SchemaDiffKind.AlterPrimaryKey when parts[0] == "PK" && parts[1] == table:
                     var columns = item.Entity?.GetPrimaryKeyColumnsInOrder() ?? [];
                     newForm =
                         columns.Count == 0
                             ? null
                             : $"PK|{table}|{string.Join(",", columns.Select(c => c.Name.ToLowerInvariant()))}";
-                    rebuild = 3;
-                    break;
+                    return 3;
+            }
+
+            if (
+                form is not null
+                && (rebuiltBy is null || !remaining.Contains(newForm!) && remaining.Contains(form))
+            )
+            {
+                rebuiltBy = item;
+                newForm = form;
             }
         }
 
-        if (rebuild != 0)
+        if (rebuiltBy is not null)
         {
-            return rebuild;
+            applied.Add(rebuiltBy);
+            return 2;
         }
 
         return RemovalTargets(key, selected).Any() ? 4 : 5;

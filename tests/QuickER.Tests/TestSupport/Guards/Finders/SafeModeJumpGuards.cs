@@ -37,7 +37,7 @@ namespace QuickER.Tests.TestSupport.Guards;
 /// </list>
 /// <para>
 /// 最後の else の跳びが消えると、どの枝も代入しないまま後ろへ進むので、変数が確実に代入されず（CS0165）、形 1 と同じく
-/// Stryker はそのメソッドの変異を全部外す（<c>RefusableChangeNaming.Constraints</c> で 62 件のうち 56 件が外れた）。
+/// Stryker はそのメソッドの変異を全部外す（計画器の 1 つのメソッドで 62 件のうち 56 件が外れた）。
 /// </para>
 /// <para>
 /// 読みの限界：変数の読みと代入は名前の一致で見る（同じ名前のラムダの引数も読みに数える）。宣言と if の間の代入は、

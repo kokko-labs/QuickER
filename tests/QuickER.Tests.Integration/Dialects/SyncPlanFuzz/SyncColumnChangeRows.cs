@@ -126,7 +126,7 @@ internal static partial class SyncColumnChangeRows
         row with
         {
             FitsEveryValue = true,
-            PlanMayOverWarn = true,
+            DeclarationMayOverCount = true,
         };
 
     /// <summary>DB が断る形にする</summary>

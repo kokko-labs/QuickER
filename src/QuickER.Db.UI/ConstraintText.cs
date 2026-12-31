@@ -6,8 +6,10 @@ using QuickER.Provider.Sync.Restore;
 
 namespace QuickER.Db.UI;
 
-/// <summary>外れたままの制約を画面に書く文</summary>
-/// <remarks>帯・モーダル・実行の確認の詳細が同じ文を使う。制約の定義は SQL の語で書くので、表示言語に依らず同じ。</remarks>
+/// <summary>同期が外す制約と、外れたままの制約を画面に書く文</summary>
+/// <remarks>
+/// 流す前の知らせ・帯・モーダル・実行の確認の詳細が、同じ制約を同じ名前と定義で呼ぶ。制約の定義は SQL の語で書くので、表示言語に依らず同じ。
+/// </remarks>
 internal static class ConstraintText
 {
     /// <summary>制約の名指し（<c>表.制約名</c>。名前の無い制約は表だけ）</summary>
@@ -85,6 +87,56 @@ internal static class ConstraintText
                 }
             }
         }
+    }
+
+    /// <summary>同期が外す制約の一覧（行き先ごとに小見出しと件数を付け、間を 1 行空ける。空の小見出しは書かない）</summary>
+    /// <remarks>30 本を超えることがあるので、制約ごとに 1 行で書く。長い定義は横へ続くが、名前は先頭なので見える。</remarks>
+    /// <param name="drops">外す制約（文の順）</param>
+    public static string DetachedList(IReadOnlyList<PlannedConstraintDrop> drops)
+    {
+        return string.Join(
+            Environment.NewLine + Environment.NewLine,
+            drops
+                .Select(drop => (Drop: drop, Group: GroupOf(drop.Kind)))
+                .GroupBy(d => d.Group.Order)
+                .OrderBy(group => group.Key)
+                .Select(group =>
+                    string.Join(
+                        Environment.NewLine,
+                        group
+                            .Select(d =>
+                                "  • "
+                                + string.Format(
+                                    d.Group.Line,
+                                    $"{Name(d.Drop.Constraint)} — {Definition(d.Drop.Constraint)}"
+                                )
+                            )
+                            .Prepend(string.Format(group.First().Group.Header, group.Count()))
+                    )
+                )
+        );
+
+        static (int Order, string Header, string Line) GroupOf(PlannedConstraintDropKind kind) =>
+            kind switch
+            {
+                PlannedConstraintDropKind.Readded => (0, Strings.SchemaSync_DetachedReadded, "{0}"),
+                PlannedConstraintDropKind.Renamed or PlannedConstraintDropKind.Changed => (
+                    1,
+                    Strings.SchemaSync_DetachedReplaced,
+                    "{0}"
+                ),
+                PlannedConstraintDropKind.VanishesWithTableOrColumn => (
+                    2,
+                    Strings.SchemaSync_DetachedNotReadded,
+                    Strings.SchemaSync_DetachedVanishes
+                ),
+                PlannedConstraintDropKind.ReplacedByPrimaryKey => (
+                    2,
+                    Strings.SchemaSync_DetachedNotReadded,
+                    Strings.SchemaSync_DetachedReplacedByPrimaryKey
+                ),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+            };
     }
 
     /// <summary>自動採番の指定が戻らないことの知らせ（消えた列が無ければ <c>null</c>）</summary>

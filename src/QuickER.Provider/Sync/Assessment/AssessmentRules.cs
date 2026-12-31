@@ -55,10 +55,6 @@ internal static partial class AssessmentRules
     [
         SyncPlanWarningKind.SetNullOnNotNullColumn,
         SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
-        SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange,
-        SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit,
-        SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange,
-        SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal,
         SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey,
         SyncPlanWarningKind.ForeignKeySharesUniqueConstraintName,
     ];
@@ -69,10 +65,6 @@ internal static partial class AssessmentRules
     /// <remarks>
     /// 重ねるかは種別で決まる。重ねない種別（<see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/>・
     /// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/>・
-    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>・
-    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit"/>・
-    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>・
-    /// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/>・
     /// <see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>・
     /// <see cref="SyncPlanWarningKind.ForeignKeySharesUniqueConstraintName"/>）は、同じ値の警告が、どの規則が積んだものでも
     /// 既に在れば積まない。ほかの種別は、規則が返したとおりにそのまま積む（<see cref="SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey"/>

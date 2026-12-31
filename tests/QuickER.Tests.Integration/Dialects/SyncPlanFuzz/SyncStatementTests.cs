@@ -201,7 +201,7 @@ public abstract class SyncStatementTestsBase(ITestOutputHelper output)
     }
 
     [Fact(
-        DisplayName = "[Integration] 同期の消失の行列: 組を実 DB で同期すると、規則が「知らされずに失われる」とした組だけで、警告なしに制約が無くなる"
+        DisplayName = "[Integration] 同期の消失の行列: 組を実 DB で同期すると、規則が「知らされずに失われる」とした組だけで、流す前の知らせに無い制約が無くなる"
     )]
     public async Task Replays_LoseExactlyWhatTheRuleReports()
     {
@@ -215,11 +215,10 @@ public abstract class SyncStatementTestsBase(ITestOutputHelper output)
         {
             var result = await SyncLossReplay.RunAsync(dialect, c, ct);
             var line =
-                $"{c.Id} | {result.Answer} | {(result.Lost ? "lost" : "kept")} | rule {(result.Unnamed ? "L1" : "-")} | {string.Join(", ", result.Warnings)} | {string.Join(" > ", result.Steps)}";
+                $"{c.Id} | {result.Answer} | {(result.Lost ? "lost" : "kept")} | rule {(result.Unnamed ? "L1" : "-")} | {(result.Noticed ? "noticed" : "not noticed")} | {string.Join(", ", result.Warnings)} | {string.Join(" > ", result.Steps)}";
             output.WriteLine(line);
 
-            // 制約が無くなったのに、規則も計画の警告も何も言わない・規則が言った制約が残っている
-            if (result.Unnamed ? !result.Lost : result.Lost && result.Warnings.Count == 0)
+            if (result.IsMismatch)
             {
                 problems.Add(line);
             }
@@ -264,6 +263,24 @@ public abstract class SyncStatementTestsBase(ITestOutputHelper output)
                     break;
                 }
             }
+        }
+
+        // 同じ定義の外部キー 2 本を、付け替えと改名で両方付け直した直後に止める。どちらも付いているので、一覧は空
+        if (dialect.Name == DialectNames.MySql)
+        {
+            var settled = await SyncFailureReplay.RunAsync(
+                dialect,
+                SyncPlanExpectationRows
+                    .ForRealDatabase(dialect.Name)
+                    .Single(r => r.Id == SyncPlanExpectationRows.TwinForeignKeyRowId),
+                SyncFailureReplay.AfterLastReadd,
+                disconnects: false,
+                ct
+            );
+            settled.Should().NotBeNull();
+            settled!.Position.Should().Be(SyncFailureReplay.AfterLastReadd);
+            settled.Missing.Should().BeEmpty();
+            results.Add(settled);
         }
 
         foreach (var r in results)

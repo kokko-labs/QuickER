@@ -23,10 +23,7 @@ internal static partial class SyncPlanExpectationRows
 {
     /// <summary>MySQL の型だけの形を、ほかの方言で流さない理由</summary>
     private const string CopiedDatesMySqlOnly =
-        "MySQL だけが、行を写し直すときに変えない列の値を確かめ直す（ほかの方言は行 plan-copied-dates-date が、名指ししないことを見る）";
-
-    /// <summary>名指しの文面：外部キー fk_zd を付け直す文</summary>
-    private const string CopiedDatesReadd = "FOREIGN KEY zd_c (p_id) REFERENCES zd_p (id)";
+        "MySQL だけが、行を写し直すときに変えない列の値を確かめ直す（ほかの方言は行 plan-copied-dates-date が、値を見ずに通ることを見る）";
 
     /// <summary>日付の列を持つ表の行が変えるキー</summary>
     private enum CopiedDatesKey
@@ -63,55 +60,43 @@ internal static partial class SyncPlanExpectationRows
     private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> CopiedUnusableDateRows() =>
         [
             // 日付の列を持つ表の、行を写し直す型の変更（後ろの外部キーの付け直しも、同じ表の行を写し直す）
-            CopiedDatesRow(
-                "date",
-                "date の列を持つ表の型の変更",
-                new("date"),
-                [CopiedDatesColumn, CopiedDatesReadd],
-                refused: true
-            ),
+            CopiedDatesRow("date", "date の列を持つ表の型の変更", new("date"), refused: true),
             CopiedDatesRow(
                 "datetime",
                 "datetime の列を持つ表の型の変更",
                 new("datetime(3)"),
-                [CopiedDatesColumn, CopiedDatesReadd],
                 refused: true
             ),
             CopiedDatesRow(
                 "timestamp",
                 "timestamp の列を持つ表の型の変更",
                 new("timestamp"),
-                [CopiedDatesColumn, CopiedDatesReadd],
                 refused: true
             ),
             CopiedDatesRow(
                 "varchar-over-length-prefix",
                 "可変長の文字列を、行を写し直す長さへ伸ばす",
                 new("date", "varchar(20)", "varchar(100)"),
-                [CopiedDatesColumn, CopiedDatesReadd],
                 refused: true
             ),
-            // 測るまで言い切らない形。末尾へ選択肢を足す変更はその場で済むが、変更の文も名指しに並ぶ（余計な名指しとして受け入れる）
+            // 末尾へ選択肢を足す変更はその場で済み、付け直しが断られる
             CopiedDatesRow(
                 "enum-appended",
-                "選択肢を末尾へ足す変更は、断られなくても名指しに並べる",
+                "選択肢を末尾へ足す変更は通り、付け直しが断られる",
                 new("date", "enum('a','b')", "enum('a','b','c')", "'a'"),
-                [CopiedDatesColumn, CopiedDatesReadd],
                 refused: true
             ),
-            // その場で済む変更は並べず、付け直しだけを名指しする
+            // その場で済む変更は通り、付け直しが断られる
             CopiedDatesRow(
                 "varchar-in-place",
                 "可変長の文字列を、行を写し直さずに済む長さへ伸ばす",
                 new("date", "varchar(20)", "varchar(50)"),
-                [CopiedDatesReadd],
                 refused: true
             ),
             CopiedDatesRow(
                 "nullability",
                 "型を変えない変更は行の値を確かめ直さない",
                 new("date", "int", "int", TargetNullable: true),
-                [CopiedDatesReadd],
                 refused: true
             ),
             // キーの文
@@ -119,7 +104,6 @@ internal static partial class SyncPlanExpectationRows
                 "foreign-key-action",
                 "外部キーの参照アクションだけを変える",
                 new("date", "int", "int"),
-                [CopiedDatesReadd],
                 refused: true
             ),
             CopiedDatesRow(
@@ -132,47 +116,41 @@ internal static partial class SyncPlanExpectationRows
                     Key: CopiedDatesKey.OtherPrimaryKey,
                     Owner: CopiedDatesOwner.Other
                 ),
-                ["PRIMARY KEY zd_k: DROP"],
                 refused: true
             ),
             CopiedDatesRow(
                 "new-foreign-key-after-drop",
                 "付け直さない外部キーを外した後に、新しい外部キーを足す",
                 new("date", "int", "int", Key: CopiedDatesKey.NewForeignKeyAfterDrop),
-                ["FOREIGN KEY zd_c (n_id) REFERENCES zd_p (id)"],
                 refused: true
             ),
             // 同じ同期で足す列。使えない日時で埋まるのは timestamp の NOT NULL だけ。date と datetime の NOT NULL は、行のある表へ足す文
-            // そのものが断られ（1292）、その文を名指しするので、足した後の写し直しには数えない
+            // そのものが断られる（1292）
             CopiedDatesRow(
                 "added-timestamp",
                 "使えない日時で埋まる列を足してから、型を変える",
                 new(null, AddedType: "timestamp"),
-                [CopiedDatesColumn, CopiedDatesReadd],
                 refused: true
             ),
             CopiedDatesRow(
                 "added-timestamp-foreign-key-action",
                 "使えない日時で埋まる列を足してから、外部キーを付け直す",
                 new(null, "int", "int", AddedType: "timestamp"),
-                [CopiedDatesReadd],
                 refused: true
             ),
             CopiedDatesRow(
                 "added-nullable-timestamp",
                 "同じ同期で足す、NULL を許す日付の列は数えない（全部 NULL で埋まる）",
                 new(null, AddedType: "timestamp", AddedNullable: true),
-                [],
                 refused: false
             ),
-            // 名指ししない対照
-            CopiedDatesRow("without-date", "日付の列を持たない表", new(null), [], refused: false),
-            CopiedDatesRow("time", "時刻だけの列を持つ表", new("time"), [], refused: false),
+            // 断られない対照
+            CopiedDatesRow("without-date", "日付の列を持たない表", new(null), refused: false),
+            CopiedDatesRow("time", "時刻だけの列を持つ表", new("time"), refused: false),
             CopiedDatesRow(
                 "parent-only",
                 "親の表だけが日付の列を持つ（外部キーの追加は親の表を写し直さない）",
                 new("date", "int", "int", Owner: CopiedDatesOwner.Parent),
-                [],
                 refused: false
             ),
             // 断られても、外した制約が無いので失うものが無い
@@ -180,20 +158,15 @@ internal static partial class SyncPlanExpectationRows
                 "without-rebuild",
                 "外して付け直す制約が無ければ何も出さない",
                 new("date", Key: CopiedDatesKey.None),
-                [],
                 refused: true
             ),
             CopiedDatesRow(
                 "new-foreign-key",
                 "新しい外部キーを足すだけなら何も出さない",
                 new("date", "int", "int", Key: CopiedDatesKey.NewForeignKey),
-                [],
                 refused: true
             ),
         ];
-
-    /// <summary>名指しの文面の代わりの印：列 zd_c.q の型の変更（方言ごとの型で書く）</summary>
-    private const string CopiedDatesColumn = "zd_c.q";
 
     /// <summary>日付の列を持つ表の形</summary>
     /// <param name="DateType">DB の表が持つ日付の列の型（null なら持たない。<c>date</c> は全方言・ほかは MySQL の綴り）</param>
@@ -221,21 +194,19 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="id">行の Id に入れる形の名前</param>
     /// <param name="description">形の説明</param>
     /// <param name="shape">表の形</param>
-    /// <param name="reasons">MySQL の計画が fk_zd の名指しに並べる文（空なら名指ししない）</param>
     /// <param name="refused">使えない日付の行がある MySQL が、同期を断るか</param>
     private static ScenarioRow<SyncPlanExpectationInput> CopiedDatesRow(
         string id,
         string description,
         CopiedDatesShape shape,
-        string[] reasons,
         bool refused
     )
     {
         var mySql = DialectNames.MySql;
         string[] dialects = id == "date" ? AllDialects : [mySql];
+        var detaches = shape.Key is not (CopiedDatesKey.None or CopiedDatesKey.NewForeignKey);
 
         string From(string dialect) => shape.From ?? X.IntType(dialect);
-        string To(string dialect) => shape.To ?? WiderOutsideType(X.IntType(dialect));
 
         Column[] DateOf(string dialect, CopiedDatesOwner owner) =>
             shape.DateType is { } date && shape.Owner == owner
@@ -324,7 +295,7 @@ internal static partial class SyncPlanExpectationRows
                         break;
                 }
             })
-            // 子の列ごと消える外部キーは、削除を選ばずに計画の暗黙の削除に任せる（選んだ削除は名指ししない）
+            // 子の列ごと消える外部キーは、削除を選ばずに計画の暗黙の削除に任せる（選んだ削除は知らせない）
             .Select(items =>
             {
                 foreach (var item in items)
@@ -343,20 +314,16 @@ internal static partial class SyncPlanExpectationRows
                         dialect,
                         x =>
                         {
-                            if (reasons.Length > 0 && dialect == mySql)
+                            if (
+                                detaches
+                                && !SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl
+                            )
                             {
-                                var texts = reasons.Select(reason =>
-                                    reason == CopiedDatesColumn
-                                        ? $"zd_c.q: {From(dialect)} → {To(dialect)}"
-                                        : reason
-                                );
-                                x.Warnings.Single(
-                                    $"ConstraintRebuildAroundRowDependentChange(zd_c): fk_zd ({string.Join(", ", texts)})"
-                                );
+                                x.Detached.Single("*(zd_c): fk_zd");
                             }
                             else
                             {
-                                x.Warnings.Absent("ConstraintRebuildAround*");
+                                x.Detached.Empty();
                             }
                         }
                     );
@@ -380,7 +347,7 @@ internal static partial class SyncPlanExpectationRows
                     r.Setup(Insert("zd_k", "`id`, `r`", "1, 1", CopiedDatesOwner.Other), mySql);
                 }
 
-                var unwarned = refused && reasons.Length == 0;
+                var unwarned = refused && !detaches;
 
                 if (unwarned)
                 {

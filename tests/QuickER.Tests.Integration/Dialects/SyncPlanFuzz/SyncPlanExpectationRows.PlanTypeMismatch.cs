@@ -378,8 +378,7 @@ internal static partial class SyncPlanExpectationRows
 
                                 if (capabilities.ColumnReorder == ColumnReorderMode.Rebuild)
                                 {
-                                    x.Warnings.Absent("ConstraintRebuildAroundEmptyColumnChange*")
-                                        .Rebuilds.Contains("*");
+                                    x.Rebuilds.Contains("*").Detached.Empty();
                                     return;
                                 }
 
@@ -389,16 +388,7 @@ internal static partial class SyncPlanExpectationRows
                                     "AddForeignKey: AddForeignKey orders.customer_id fk=FK_orders_customer"
                                 );
 
-                                if (capabilities.TypeKindChangeRequiresEmptyColumn)
-                                {
-                                    x.Warnings.Single(
-                                        "ConstraintRebuildAroundEmptyColumnChange(orders): FK_orders_customer (*"
-                                    );
-                                }
-                                else
-                                {
-                                    x.Warnings.Absent("ConstraintRebuildAroundEmptyColumnChange*");
-                                }
+                                ExpectNoticeOf(x, dialect, "Readded(orders): FK_orders_customer");
                             }
                         );
                     }
@@ -917,11 +907,11 @@ internal static partial class SyncPlanExpectationRows
         }
         else if (rebuilds)
         {
-            // 暗黙コミットの方言は、主キーを live のキーで一意と証明できない列（code）へ移す付与が行で断られうるので、その前で外す
-            // 外部キーと主キーを名指しする（長さだけの違いは食い違いとしない）
-            e.Warnings.Exact(
-                    "ConstraintRebuildAroundRowDependentChange(orders): FK_orders_customer (PRIMARY KEY customer (code))",
-                    "ConstraintRebuildAroundRowDependentChange(customer): PRIMARY KEY (PRIMARY KEY customer (code))"
+            // 長さだけの違いは食い違いとしない
+            e.Warnings.Empty()
+                .Detached.Exact(
+                    "Readded(orders): FK_orders_customer",
+                    "Changed(customer): PRIMARY KEY"
                 )
                 .Sections.Contains("DropForeignKey: *", "AddForeignKey: *");
         }

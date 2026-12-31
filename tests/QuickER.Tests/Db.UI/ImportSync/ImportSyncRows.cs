@@ -103,6 +103,7 @@ internal static partial class ImportSyncRows
                 .. SyncSelectionRows(),
                 .. SyncWaitingRows(),
                 .. SyncStopsRows(),
+                .. SyncDetachedRows(),
                 .. SyncDestructiveRows(),
                 .. SyncDefaultSchemaRows(),
                 .. DiagramSchemaRows(),

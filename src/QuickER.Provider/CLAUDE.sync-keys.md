@@ -82,7 +82,7 @@
 - 依存 FK の自動の外し直し：選んだ `AlterPrimaryKey` の旧主キーに支えられた被参照 FK（旧主キーと同じ列集合を参照するもの・`ForeignKeyRequiresLeadingIndex` の方言では旧主キーの先頭の列だけを参照するものも）と、FK に関わる列の AlterColumn（`AlterColumnRequiresForeignKeyRebuild`）を、組み立てが外し直しの宣言（`RebuildDeclarations.RequireForeignKeysOffDroppedPrimaryKeys`・`RequireForeignKeysOffAlteredColumns`）から集め、外す文と付け直す文の対にする（「逐次 DDL の組み立て」）。
   - 一意制約を参照する FK は主キーの解除に巻き込まれないので外さない（`DependsOnOldPrimaryKey`）。
   - 同じ計画が明示に外す FK は外し直さず、付け直さない。
-- 主キーの変更で新しく主キーに加わる NULL 許容の列は、選んでいなくても live の型のまま NOT NULL にする（`InjectPrimaryKeyNotNullChanges`＝主キーの変更の意図に含まれる）。DB の計算列（生成列）には足さない（SQL Server は計算列を ALTER COLUMN で変えられない＝4928。PostgreSQL の STORED・Oracle の仮想列は、主キーの付与が NULL 許容の計算列を NOT NULL にする＝2026-11-29 の実測。計算列が NULL の行があれば付与そのものが断られるので、その付与は既存の行で断られうる文に数える＝「既存の行で断られうる文の名指し」）。
+- 主キーの変更で新しく主キーに加わる NULL 許容の列は、選んでいなくても live の型のまま NOT NULL にする（`InjectPrimaryKeyNotNullChanges`＝主キーの変更の意図に含まれる）。DB の計算列（生成列）には足さない（SQL Server は計算列を ALTER COLUMN で変えられない＝4928。PostgreSQL の STORED・Oracle の仮想列は、主キーの付与が NULL 許容の計算列を NOT NULL にする＝2026-11-29 の実測。計算列が NULL の行があれば付与そのものが断られる＝「既存の行で断られうる文」）。
 - 計算列を新しく主キーへ入れる変更を DB が受けるかと、受けないときの知らせ方は `src/QuickER.Provider/CLAUDE.sync-refused.md`「計算列を主キーへ入れる変更」。
   - NOT NULL 化を計算列に足すと、SQL Server の NOT NULL の計算列は付与できるのに ALTER COLUMN で断られる。
 - 固定は期待の行 `plan-implicit-fk-pk-change-skips-fk-on-unique-constraint`・`plan-implicit-fk-pk-change-rebuilds-fk-on-old-pk-prefix-for-mysql-like`・`plan-sections-are-in-fixed-order`・実 DB の行 `realdb-pk-change-only-makes-new-key-column-not-null`・`DialectDdlTableTests` の行 `sync-other-primary-key-composite-follows-primary-key-column-ids`（付与の文は、複合の主キーの列を主キーの中の並びの順に書く。逐次 DDL の 4 方言）。
@@ -103,42 +103,34 @@
 ### 型を広げると言い切る証明
 
 - 列の型の変更が、行のある列でも必ず通ると型だけで言い切れるかは、既定値なしの宣言 `SyncDialectCapabilities.WidensType` で方言が答える。`NarrowsType`（既存の行で断られうるか）と `RequiresEmptyColumn`（列が空でないと通らないか）が同じ答えを読む。
-  - 言い切れない組（知らない型・測っていない組を含む）は偽＝断られうる文として名指しする保守側。
-  - 方言をまたぐ証明は `TypeWidening`（同じ系統の文字列の長さ・整数の幅・数値と日時の精度）。Oracle は `OracleTypeWidening`、MySQL は `MySqlTypeWidening` が足す。断られれば巻き戻る 3 方言は、計画がこの答えを読まないので共通の証明だけを宣言する。
+  - この 3 つと `TypeKindChangeRequiresEmptyColumn`・`PrecisionDecreaseRequiresEmptyColumn`・`AlterColumnBlockedByComputedColumn` を読むのは、いまは同期計画の総当たりの生成器と `docs/database.md`（.ja）の表の照合だけ。計画は読まない（流す前の知らせは、断られる見込みに依らず外す制約を全部名指しする）。
+  - 言い切れない組（知らない型・測っていない組を含む）は偽＝断られうると答える保守側。
+  - 方言をまたぐ証明は `TypeWidening`（同じ系統の文字列の長さ・整数の幅・数値と日時の精度）。Oracle は `OracleTypeWidening`、MySQL は `MySqlTypeWidening` が足す。断られれば巻き戻る 3 方言は、共通の証明だけを宣言する。
   - 新しい型の長さ・桁が方言の型カタログの上限を超えれば、行に依らず断られるので言い切らない。
-  - 余計な名指しとして受け入れる組（通るのに言い切らない変更）は、列の変更の総当たりの行が宣言する。
-- 壊すと：偽にすべき組を真にすると、MySQL の 1264・1265・1406、Oracle の ORA-01439・ORA-01440・ORA-01441・ORA-30082 で断られたときに、前で外した外部キーが名指しされずに消えたまま残る。
-- ガード：`SyncPlan/ColumnChanges`（通る組は名指ししてはいけない・断られる組は名指しすることを、計画と実 DB の両方で照合する）。
+  - 通るのに言い切らない組は、列の変更の総当たりの行が宣言する（`DeclarationMayOverCount`）。
+- 壊すと：偽にすべき組を真にすると、生成器が MySQL の 1264・1265・1406、Oracle の ORA-01439・ORA-01440・ORA-01441・ORA-30082 で断られる変更を、通る変更として作る。
+- ガード：`SyncPlan/ColumnChanges`（宣言と実 DB の答えを照合する）。
 
 ### 足す NOT NULL の列の埋め方
 
 - 既定値の無い NOT NULL の列を行のある表へ足したとき DB が既存の行をどう扱うかは、既定値なしの宣言 `SyncDialectCapabilities.FillOfAddedNotNullColumn` が型ごとに答える（`AddedNotNullColumnFill`）。
-  - 断る：MySQL のほかの 4 方言はどの型も、MySQL は `date`・`datetime`・空間の型。既存の行で断られうる文に数える。
+  - 断る：MySQL のほかの 4 方言はどの型も、MySQL は `date`・`datetime`・空間の型。
   - 使えない日時で埋まる：MySQL の `timestamp`。断られずに 0000-00-00 00:00:00 で埋まる（設定によっては現在の日時）ので、評価の規則 `WarnAddedTimestampsFilledWithZeroDates` が列を `SyncPlanWarningKind.AddedTimestampMayFillZeroDate` で名指しする（止めない・新しい表の列は数えない）。
   - 暗黙の既定値で埋まる：MySQL のほかの型。
-- 壊すと：MySQL で `date` の列の追加が 1292 で断られて前に外した外部キーが名指しされずに消えたまま残るか、`timestamp` の列の既存の行が知らされずに使えない日時になる。
+- 壊すと：`timestamp` の列の既存の行が、知らされずに使えない日時になる。
 - ガード：`SyncPlan/ColumnChanges`（列の追加の行）・期待の行 `plan-filled-timestamp-*`（網と実 DB）・`SchemaSyncWarningTextTests`・`DialectDocsTableTests.ForeignKeyRebuildTable_MatchesDeclarations`。
 
-### 既存の行で断られうる文の名指し
+### 既存の行で断られうる文
 
-- 計画は列の値・表の行の有無を見ないので、既存の行（とモデルの外の依存）で断られうる文を止められない。DDL が暗黙コミットされる方言では、その文の前で外して後ろで付け直す制約・後の変更のために外す制約が、断られると外れたまま残る（部分適用）。`RefusableChangeNaming.Constraints` が前寄せを当てた後の文の並びを歩いてそれを全部名指しし、止めない（docs/database.md「Running the script」の約束）。
-  - 断られうる文（`Refusals.FindRefusable`）：主キーの付与・一意制約の追加（作り直しの追加を含む）・NULL を許す列の NOT NULL 化（主キーの変更が足す NOT NULL 化を含む）・型を狭める列の変更（`SyncDialectCapabilities.NarrowsType`＝同じ型か、広げると言い切れる変更だけを偽にする保守側。下の「型を広げると言い切る証明」）・行のある表では断られる NOT NULL の列の追加（`FillOfAddedNotNullColumn` が型ごとに答える。図は既定値を持たない。下の「足す NOT NULL の列の埋め方」）・`AlterColumnBlockedByComputedColumn` の方言の、DB に計算列のある表の普通の列の変更（式の依存は図に無いので表の単位）・DB に計算列のある表の普通の列の削除（計算列が読む列の削除は 5 方言とも DB が断るので宣言を持たず方言に依らない。式の依存は図に無いので表の単位＝式が読まない列の削除も名指しする保守側。SQLite は再構築が生成列を普通の列にするので歩かない）・前の位置で外した外部キーを、親の表か列ペアの集合を変えて付け直す文（`ForeignKeyStepDefinitions`。新しい親に無い値の行で断られうる。参照アクションだけの作り直しと新しい外部キーは数えない）。
-  - 主キーの付与と一意制約の追加は、新しい列集合が live の主キーか一意制約の列集合を含み、その列がどれも live にあって型を変えないときだけ断られないと証明する（主キーの並べ替えは名指ししない）。
-  - 主キーの付与は、新しい主キーの列に DB で NULL 許容の計算列があれば、一意と証明できても断られうる文に数える（`PlanFacts.PrimaryKeyHoldsInLiveRows`）。計画は DB の計算列の NULL 許容を変える文を作らない（主キーの NOT NULL 化を計算列に足さず、差分の計算列の項目は NULL 許容を運ばない）ので、計算列が NULL の行で付与そのものが断られる（Oracle の仮想列・PostgreSQL の STORED の生成列。SQL Server・MySQL はこの変更を除外の周の前の規則が先に外す）。NOT NULL の計算列と、DB の今の主キーに入っている計算列は数えない（`ColumnNullability.AllowsNull` が偽）。名指しの文面はほかの付与と同じ `PRIMARY KEY 表 (列, …)`。
-    - 壊すと：Oracle で、計算列が NULL の行を持つ表の主キーへその計算列を入れる同期が、主キーを外した後の付与で断られ、主キーと、旧主キーに支えられて外し直した外部キーが名指しされずに消えたまま残る。
-    - ガード：期待の行 `realdb-pk-change-onto-computed-column-with-null-row-names-primary-key`（網と実 DB の SQL Server・MySQL・Oracle。表明 1 を免除しない。Oracle は付与が断られて名指しした主キーだけが外れたまま残り、SQL Server・MySQL は前の規則が外す）・`realdb-pk-change-onto-computed-column-with-null-row-rolls-back-where-transactional`（PostgreSQL・SQLite は警告なしに巻き戻る＝ExpectsUnwarnedFailure）・`plan-pk-change-onto-computed-column-nullable-virtual`（NULL の行が無くても Oracle は保守側に名指しして、コミットする）・`plan-pk-change-onto-computed-column-not-null-virtual`（NOT NULL の計算列は名指ししない）・`plan-pk-change-keeping-computed-key-column-is-not-excluded`（NULL 許容の印を持つ DB の主キーの計算列は名指ししない）・`plan-row-dependent-change-pk-onto-all-nullable-unique-names-only-not-null`（普通の NULL 許容の列は NOT NULL 化だけを名指しする）。
-  - 一部が NULL の行を比べる方言（既定値なしの宣言 `UniqueConstraintComparesPartiallyNullKeys`＝Oracle）では、一意制約の追加の証明に、構成列が全部 NULL 許容の live の一意制約を使わない（`PlanFacts.HoldsInLiveRows` の引数 `excludeAllNullableUniques`）。Oracle は全部が NULL の行だけを検査の外に置くので、その一意制約の下に (NULL, 5) の行が 2 つありえ、広げた一意制約が ORA-02299 で断られる（2026-11-26 の実測。一部の列が NOT NULL の一意制約の下には一部が NULL の重複が入らないので証拠のまま使う。PostgreSQL・MySQL・SQLite は NULL の行を比べず、SQL Server は NULL どうしを等しいとみなすので偽）。使っていたため、断られうる追加の前後で外した外部キーが名指しされずに消えたまま残った（3 回目の効果測定の PA1）。主キーの付与には掛けない（新しい主キーの列は先に NOT NULL にするので、NULL の行があれば NOT NULL 化が先に名指しされる）。ガード：`SyncPlan/ShapeRows`（`ExplicitOp`=WidenUnique × `UniqueColumnData`＝台帳の項目 pa1）・生成器の水準（必須の形 `null-data-widened-unique`）・期待の行 `plan-row-dependent-change-widen-unique-over-partly-nullable-key-is-not-named`・`plan-row-dependent-change-pk-onto-all-nullable-unique-names-only-not-null`（主キーの付与に掛けると赤）・`DialectDocsTableTests.ForeignKeyRebuildTable_MatchesDeclarations`。同じ計画でその live のキーを外していても、計画は値を変えないので証明に使う。主キーの付与の NULL は、主キーの変更が先に NOT NULL 化を足すのでそちらが名指しされる（NOT NULL 化を足さない DB の計算列は、上の項目のとおり付与そのものを数える）。
-  - 名指しは `SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange`（制約ごとに 1 件・Detail は「制約名 (断られうる文, …)」）。同じ文が列が空でないと通らない変更（`RequiresEmptyColumn`）にも当たるときは、`ConstraintRebuildAroundEmptyColumnChange` だけで名指しする（1 回の走査で 3 種類を分け、1 つの文は 列が空でないと通らない → 長さの上限 → 既存の行 の順の最初の 1 つだけに入れる）。
-  - 長さの上限（既定値なしの宣言 `LengthLimits`＝MySQL だけ）を超えうる文は、別の種別 `SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit` で名指しする。行の値に依らず断られ、利用者が直すのは行でなく図の列の長さなので、画面の文を分ける。その位置の列の型で、キー（列の変更ではその列が入る主キー・一意制約・外部キーの両端、付けるキーではその列）の合計と、1 行の合計（列の変更・列の追加・表の追加）を求める。足す表は、表を作る文に書く主キー・一意制約を数え、文面は表の名前だけ（`CREATE TABLE 表`）にする。長さを決められない列（`text` など）を含むキーは超えうるとみなす。
-  - 行を写し直す文（既定値なしの宣言 `RevalidatesOnRowCopy`＝MySQL だけ）は、日付の列を持つ表の、その場で済まない列の変更・外部キーの追加（子の表だけを見る）・主キーの解除を、既存の行で断られうる文に数える（`Refusals` の `CopiesRows` の 1 か所）。同じ同期で足して使えない日時で埋まる列（`timestamp` の NOT NULL）も、足した後の文では日付の列に数える。付け直す外部キーは自分自身も名指しに入り、新しく足すだけの外部キーは前に外れた制約があるときだけその制約を名指しする。
-    - 壊すと：MySQL で、日付の列に 0000-00-00 がある表の同期が 1292 で断られ、先に外した外部キー・主キーが知らされずに消えたまま残る。
-    - ガード（長さの上限と行の写し直し）：期待の行 `plan-index-key-*`・`plan-copied-dates-*`（網と実 MySQL）・表明 1b の受け入れ（注 `warned-length-limit-exempt`）・`SchemaSyncWarningTextTests`。
-  - 断られうる文そのものが付け直す制約（作り直す一意制約・主キーの変更の主キー）も名指しする（その文が断られると旧の形も残らない）。付け直さない暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）も、後ろの断られうる文があれば名指しする（消すはずの表・列や置き換える主キーが来ない）。利用者が選んだ削除は消えてよいので数えない。2 つの警告とも同じ規則。
-  - 断られるとみなす文（前寄せの等級 Presumed＝測っていない型の組の列の変更・結びの事実の無いキーの削除・MySQL の子の端のキーの削除。`Refusals.FindPresumed`）を前寄せした計画では、前寄せしなかったほかの Presumed の文の前で外して後ろで付け直す制約も `SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal`（Detail は「制約名 (断られるとみなす文, …)」・範囲は付ける文を含む）で名指しする。前寄せは 1 文しか移せないので、移した文が通ると後ろの Presumed の文が断られうる。前寄せした文そのものと、上の 2 種別が名指す位置は数えない。必ず断られる文（Certain）を前寄せした計画は名指ししない：同期は先頭の文で断られて何も適用されないので、名指しは当たらない警告になる。Presumed の文が 1 つだけで前寄せした計画も、先頭より前に外れるのは消えたまま残ってよい削除だけなので名指ししない。前提を連れて移せずに前寄せしなかった計画（`src/QuickER.Provider/CLAUDE.sync-foreign-keys.md`「外部キーの暗黙の外し直し」）は、その文の前後で外れる制約も名指しする。
-    - 壊すと：Oracle の測っていない型の組の列の変更 2 つ・MySQL の子の端のキーの削除 2 つを持つ同期で、前寄せした文が通って後ろの文が断られ、その前で外した外部キーが名指しされずに消えたまま残る（6 回目の効果測定の 6PE1 の残り）。
-    - ガード：期待の行 `plan-name-around-presumed-refusal-two-unmeasured-type-changes-oracle`・`plan-name-around-presumed-refusal-two-child-side-key-drops-mysql`（網と実 DB。実 MySQL は名指しした fk_e だけが外れたまま残る）・対照の `plan-name-around-presumed-refusal-certain-moved-first-is-not-named-oracle`・`plan-name-around-presumed-refusal-single-presumed-is-not-named-oracle`・`plan-name-around-presumed-refusal-kind-change-is-named-once-oracle`（列が空でないと通らない変更の警告だけ）・表明 1b の受け入れ（注 `warned-presumed-refusal-exempt`）・静的な規則 D9（R3 の予言のときだけ名指しを受け入れる）・`SchemaSyncWarningTextTests`。
-  - 暗黙コミットの方言だけ（トランザクションの方言は失敗で巻き戻る）。
-- 壊すと：重複・NULL・長すぎる値・行のある表・計算列で文が断られたとき、外部キー・主キー・一意制約が知らされずに消えたまま残る（MySQL・Oracle）。
-- 親の表か列ペアを変える作り直しの付ける文は、その外部キー自身を名指しする（断られうる文そのものが付け直す制約）。計算列のある表の列の削除は、その前で外して後ろで付け直す巻き添えの制約を名指しする。
-- ガード（計算列が読む列の削除と、親を移す作り直し）：期待の行 `plan-row-dependent-change-drop-computed-source-names-collateral-fk`（5 方言の実 DB。暗黙コミットの方言は作り直しの外部キー fk_gt だけが外れたまま残る）と対照の `realdb-computed-source-drop-of-unread-column-commits`（式が読まない列の削除は 5 方言ともコミットし、暗黙コミットの方言は fk_gt をその削除の前後の制約として名指しする＝表の単位の保守側の名指しを網と実 DB で固定する。式の依存を取り込んで列の単位へ絞るときは、この表明を意図して変える）・対照の `plan-row-dependent-change-drop-of-computed-column-itself-is-not-named`・`plan-row-dependent-change-drop-column-of-table-without-computed-columns-is-not-named`（計算列そのもの・計算列の無い表の列の削除は名指ししない）・網羅の行 `coverage-{sqlserver,postgresql,mysql,oracle}-computed-source-drop-collateral-fk-All`・生成器の行の水準 `computed-source-drop`・期待の行 `plan-arrange-fk-action-only-rebuild-before-parent-retarget-names-retarget`・形の行の必ず含む行 `m4-pd1-reorder-retarget-parent`。
-- ガード：期待の行 `plan-row-dependent-change-pk-onto-duplicates-names-primary-key`・`plan-row-dependent-change-unique-rebuild-onto-duplicates-names-unique`・`plan-row-dependent-change-not-null-on-fk-column-names-fk`・`plan-row-dependent-change-add-unique-names-collateral-fk`・`plan-row-dependent-change-add-not-null-column-names-collateral-fk`・`plan-row-dependent-change-computed-source-names-collateral-fk`・`plan-row-dependent-change-pk-reorder-is-not-named`（5 方言の実 DB・暗黙コミットの方言は名指しした制約だけが外れたまま残る）・`plan-empty-column-change-intermediate-rebuild-names-fk`（同じ文は列が空でないと通らない変更の警告だけ）・生成器の行の水準（必須の形 `duplicate-data`・`null-data`・`shorten-below-data`・`not-null-add-on-rows`・`computed-source-change`）・静的な規則 R10 と D9（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・表明 1b の受け入れ（注 `warned-row-dependent-change-exempt`）・`SchemaSyncWarningTextTests`・`DialectDocsTableTests.ForeignKeyRebuildTable_MatchesDeclarations`。
+- 計画は列の値・表の行の有無を見ないので、既存の行（とモデルの外の依存）で断られうる文を止められず、断られる理由も前もって言わない。DDL が暗黙コミットされる方言では、その文の前で外した制約が外れたまま残る。
+  - 流す前は、外す制約を全部名指しする（`src/QuickER.Provider/CLAUDE.sync-restore.md`「戻す文」の、流す前の知らせ）。止まった後は、外れたままの制約を一覧で見せて戻せる（同「外れたままの制約の一覧」）。
+  - 断られる見込みを文ごとに求めない。見込みは、行・索引の長さ・計算列の式・測っていない型の組のどれかを知らないと外れ、外れた分だけ、外れたまま残る制約が知らされない。
+- 測った事実（どれも期待の行が実 DB の結果まで持つ）：
+  - 主キーの付与・一意制約の追加・NULL を許す列の NOT NULL 化は、重複か NULL の行で断られる（`plan-row-dependent-change-pk-onto-duplicates-names-primary-key`・`plan-row-dependent-change-unique-rebuild-onto-duplicates-names-unique`・`plan-row-dependent-change-not-null-on-fk-column-names-fk`）。主キーの列の並べ替えは断られない（`plan-row-dependent-change-pk-reorder-commits`）。
+  - NULL 許容の計算列を入れる主キーの付与は、計算列が NULL の行で断られる（Oracle。`realdb-pk-change-onto-computed-column-with-null-row-names-primary-key`）。計画は計算列へ NOT NULL 化を足さない。
+  - Oracle は、一部だけが NULL の行を重なりとみなす（ORA-02299）。NULL 許容の列の一意制約の下に (NULL, 5) の行が 2 つありえ、広げた一意制約が断られる（形の行の `ExplicitOp`=WidenUnique × `UniqueColumnData`）。一部の列が NOT NULL なら、その一意制約の下に重複は入らない（`plan-row-dependent-change-widen-unique-over-partly-nullable-key-is-detached`）。
+  - 計算列のある表の列の削除は、式が読む列なら 5 方言とも断る（`plan-row-dependent-change-drop-computed-source-names-collateral-fk`）。式が読まない列・計算列そのもの・計算列の無い表の列は受ける（`realdb-computed-source-drop-of-unread-column-commits`・`plan-row-dependent-change-drop-of-computed-column-itself-commits`・`plan-row-dependent-change-drop-column-of-table-without-computed-columns-commits`）。
+  - MySQL は、索引のキーと 1 行の長さの上限を超える文を、行が無くても断る（`plan-index-key-*`）。日付の列に使えない日付がある表では、行を写し直す文を断る（`plan-copied-dates-*`。`src/QuickER.Provider.MySql/CLAUDE.md`「長さの上限と行の写し直し」）。
+  - 断られるとみなす文（前寄せの等級 Presumed）は 1 つしか前寄せできないので、移した文が通ると、後ろに残った文の前で外した制約が外れたまま残りうる（`plan-name-around-presumed-refusal-*`）。
+- 壊すと：上の文が断られたとき、外部キー・主キー・一意制約が知らされずに消えたまま残る（MySQL・Oracle）。
+- ガード：`SyncPlan/CapabilityNet`・`SyncPlan/LossMatrix`（関係 N8）・上の期待の行（面 `Detached` と実 DB の段）・`SyncPlan/ShapeRows`・生成器の行の水準（必須の形 `duplicate-data`・`null-data`・`shorten-below-data`・`not-null-add-on-rows`・`computed-source-change`・`null-data-widened-unique`）・静的な規則 R10 と D9（`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.md`「静的な規則」）・実 DB の表明 1・1b。

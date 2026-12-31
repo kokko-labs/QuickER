@@ -162,6 +162,7 @@ internal static class ImportSyncDimensions
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncRestore.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncRestoreList.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncRestoreScript.cs",
+                "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.SyncDetached.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.ImportLoss.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncRows.DatabaseObjects.cs",
                 "tests/QuickER.Tests/Db.UI/ImportSync/ImportSyncTests.cs",
@@ -175,8 +176,11 @@ internal static class ImportSyncDimensions
                 "src/QuickER.Db.UI/SqlFileSaver.cs",
                 "src/QuickER.Provider/SyncScriptFile.cs",
                 "src/QuickER.Provider/ConstraintRestoreScriptFile.cs",
+                "src/QuickER.Provider/Sync/Restore/ConstraintMatching.cs",
                 "src/QuickER.Provider/Sync/Restore/ConstraintRestorePlans.cs",
+                "src/QuickER.Provider/Sync/Restore/DetachedConstraintNotice.cs",
                 "src/QuickER.Provider/Sync/Restore/MissingConstraintTracker.cs",
+                "src/QuickER.Provider/Sync/Restore/PlannedConstraintChanges.cs",
                 "src/QuickER.Provider/Sync/Restore/SchemaConstraint.cs",
             ]
         );

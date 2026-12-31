@@ -595,7 +595,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     /// <summary>流すスクリプトが無いことの知らせ（選んだ変更を計画が全部外したときは、外した変更と理由を続ける）</summary>
     private string DescribeEmptyScript()
     {
-        var reasons = BuildConfirmDetails(TablesToRebuild(), DescribeStops(FindStops()));
+        var reasons = BuildConfirmDetails(
+            [DescribeStops(FindStops())],
+            TablesToRebuild(),
+            Strings.SchemaSync_DetachedByExecute
+        );
 
         return reasons.Length == 0
             ? Strings.SchemaSync_NoScript
@@ -648,13 +652,10 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         }
 
         // 前の同期で外れたままの制約は、図に無ければこの同期を流しても戻らないので、流す前に必ず見せる
-        var details = string.Join(
-            Environment.NewLine + Environment.NewLine,
-            new[]
-            {
-                Restore.DescribeForNextSync(),
-                BuildConfirmDetails(rebuildTables, DescribeStops(FindStops())),
-            }.Where(section => section.Length > 0)
+        var details = BuildConfirmDetails(
+            [DescribeStops(FindStops()), Restore.DescribeForNextSync()],
+            rebuildTables,
+            Strings.SchemaSync_DetachedByExecute
         );
         summary = WithStopsSummary(summary);
 
@@ -745,7 +746,7 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     /// <summary>画面のスクリプトを、実行せずに <c>.sql</c> ファイルへ保存する</summary>
     /// <remarks>
     /// <para>
-    /// 実行器にも取込にも触れない。作り直し・破壊的変更・計画の警告のどれかがあれば、実行の確認と同じ詳細を
+    /// 実行器にも取込にも触れない。作り直し・破壊的変更・計画の警告・外す制約のどれかがあれば、実行の確認と同じ詳細を
     /// 見せて確かめてから保存先を選ぶ。どれも無ければ確認を出さない。
     /// </para>
     /// <para>
@@ -763,7 +764,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
 
         var rebuildTables = TablesToRebuild();
         var stops = FindStops();
-        var details = BuildConfirmDetails(rebuildTables, DescribeStops(stops));
+        var details = BuildConfirmDetails(
+            [DescribeStops(stops)],
+            rebuildTables,
+            Strings.SchemaSync_DetachedBySavedSql
+        );
         var content = new SyncScriptFileContent
         {
             Script = ScriptPreview,
@@ -840,29 +845,34 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         IReadOnlyList<StoppingChange> stops
     ) =>
         SqlFileSaver.InEnglish(() =>
-            BuildConfirmDetails(rebuildTables, DescribeStopsInEnglish(stops))
+            BuildConfirmDetails(
+                [DescribeStopsInEnglish(stops)],
+                rebuildTables,
+                Strings.SchemaSync_DetachedBySavedSql
+            )
         );
 
     /// <summary>
-    /// 実行確認の詳細領域へ載せる判断材料（このままでは止まる変更・再構築するテーブルの一覧・消えるテーブルと列の一覧・計画の警告）を
-    /// 整形する
+    /// 実行確認の詳細領域へ載せる判断材料（先頭の段落・再構築するテーブルの一覧・消えるテーブルと列の一覧・計画の警告・
+    /// 同期が外す制約）を整形する
     /// </summary>
+    /// <param name="leading">
+    /// 流してよい変更の注意に混ぜずに先頭で知らせる段落（このままでは止まる変更が先。空の段落は書かない）
+    /// </param>
     /// <param name="rebuildTables">作り直すテーブル</param>
-    /// <param name="stops">このままでは止まる変更の段落（無ければ空）</param>
+    /// <param name="detachedHeader">同期が外す制約の一覧の見出し（外す制約があるときだけ書く）</param>
     /// <remarks>
     /// どれも無ければ空文字を返す（＝単文の確認にする）。文言は UI 言語追従（resx）で、
     /// スクリプト内コメント（英語固定）とは別系統である点に注意。
     /// 保存するファイルには <see cref="BuildEnglishDetails"/> が英語で書く。
     /// </remarks>
-    private string BuildConfirmDetails(IReadOnlyList<string> rebuildTables, string stops)
+    private string BuildConfirmDetails(
+        IEnumerable<string> leading,
+        IReadOnlyList<string> rebuildTables,
+        string detachedHeader
+    )
     {
-        var sections = new List<string>();
-
-        // 流しても通らない変更は、流してよい変更の注意に混ぜずに先頭で知らせる
-        if (stops.Length > 0)
-        {
-            sections.Add(stops);
-        }
+        var sections = leading.Where(section => section.Length > 0).ToList();
 
         if (rebuildTables.Count > 0)
         {
@@ -898,6 +908,17 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             {
                 sections.Add(Describe(kind, warnings, _capabilities));
             }
+        }
+
+        // 失われるものの知らせより後に置く（外す制約は多くなりうるので、前に置くと、失われるものが欄の下へ押し出される）
+        if (Restore.Detached.Count > 0)
+        {
+            sections.Add(
+                detachedHeader
+                    + Environment.NewLine
+                    + Environment.NewLine
+                    + ConstraintText.DetachedList(Restore.Detached)
+            );
         }
 
         return string.Join(Environment.NewLine + Environment.NewLine, sections);
@@ -978,27 +999,6 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             // 既定値のある列の型の種類を変えると、既定値が新しい型に合わなければ失敗する
             SyncPlanWarningKind.DefaultOnColumnTypeKindChange => string.Format(
                 Strings.SchemaSync_ExecuteConfirmDefaultOnColumnTypeKindChange,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // 列が空でないと通らない列の変更（型の種類・精度の縮小）の前後で外して付け直す制約は、列の変更の失敗で外れたまま残りうる
-            SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundEmptyColumnChange,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // 既存の行で断られうる文（主キーの付与・一意制約の追加・NOT NULL 化・型の縮小・NOT NULL の列の追加・計算列の参照しうる列の変更）
-            // の前後で外して付け直す制約は、その文の失敗で外れたまま残りうる
-            SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // 索引のキーか 1 行の長さの上限を超えうる文の前後で外して付け直す制約（直すのは行でなく列の長さなので、上の文と分ける）
-            SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // 残す外部キーのために断られるとみなす文のうち前寄せしなかったものの前後で外して付け直す制約は、その文の失敗で外れたまま残りうる
-            SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal => string.Format(
-                Strings.SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             // ドットを含む表名は、SQLite では添付したデータベースの表と読まれる

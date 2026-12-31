@@ -161,34 +161,28 @@ internal sealed record SyncColumnChangeRow
     public bool? FitsEveryValue { get; init; }
 
     /// <summary>
-    /// どの値も入るが、型の種類が違うので計画は証明せず、余計な名指しを許すか（<see cref="FitsEveryValue"/> が真の行だけに付ける）
+    /// どの値も入るが、型の種類が違うので宣言は証明せず、断られうると答えてよいか（<see cref="FitsEveryValue"/> が真の行だけに付ける）
     /// </summary>
-    public bool PlanMayOverWarn { get; init; }
+    public bool DeclarationMayOverCount { get; init; }
 
     /// <summary>行を受け入れとする台帳の項目（行の表の写しにある行は null）</summary>
     public string? LedgerItem { get; init; }
 
     /// <summary>
-    /// 同じ同期で外部キーを付け直すとき、計画がこの変更の前後で外す外部キーを名指しするか（真＝必ず・偽＝してはいけない・null＝どちらでもよい）
+    /// 方言の宣言（<see cref="SyncDialectCapabilities.NarrowsType"/>）が、この型の変更を既存の行で断られうると答えるか（真＝必ず・偽＝答えては
+    /// いけない・null＝どちらでもよい）
     /// </summary>
     /// <remarks>
-    /// 行に書いた実 DB の答えから決める。断られる行は必ず名指しする。どの値も入る変更と、行のある表へ足せた列は名指ししない。
-    /// 説明・列順・NULL を許す変更は行の値を読まないので、名指ししない。値が入ったので通っただけの変更は、計画が行の値を見ないので、
-    /// どちらでもよい。
+    /// 行に書いた実 DB の答えから決める。型を変えて断られる行は必ず真。どの値も入る変更は偽。値が入ったので通っただけの変更は、宣言が行の値を
+    /// 見ないので、どちらでもよい。
     /// </remarks>
-    public bool? PlanAnnounces =>
-        Outcome switch
-        {
-            ColumnOutcome.Refused => true,
-            ColumnOutcome.Withheld => null,
-            _ => Change switch
-            {
-                ColumnChange.Describe or ColumnChange.Reorder => false,
-                ColumnChange.Nullability => TargetNullable ? false : null,
-                ColumnChange.Add => TargetNullable || Values.Count > 0 ? false : null,
-                _ => AcceptsEveryValue && !PlanMayOverWarn ? false : null,
-            },
-        };
+    public bool? DeclaredRefusable =>
+        Change is not (ColumnChange.Widen or ColumnChange.Narrow or ColumnChange.OtherKind)
+        || Outcome == ColumnOutcome.Withheld
+            ? null
+        : Outcome == ColumnOutcome.Refused ? true
+        : AcceptsEveryValue && !DeclarationMayOverCount ? false
+        : null;
 
     /// <summary>型を変えた後の列に、変える前の型のどの値も入ると言い切る行か</summary>
     public bool AcceptsEveryValue =>
@@ -196,30 +190,26 @@ internal sealed record SyncColumnChangeRow
         && Change is ColumnChange.Widen or ColumnChange.Narrow or ColumnChange.OtherKind
         && (FitsEveryValue ?? Change == ColumnChange.Widen);
 
-    /// <summary>計画の名指しを照らさない理由（<see cref="PlanAnnounces"/> が null の行）</summary>
+    /// <summary>宣言の答えを照らさない理由（<see cref="DeclaredRefusable"/> が null の行）</summary>
     public string UnjudgedReason =>
-        Outcome switch
-        {
-            ColumnOutcome.Withheld => "計画が変更そのものを外す",
-            _ when Change == ColumnChange.Nullability =>
-                "NOT NULL への変更（DB が断るのは NULL の行があるときだけで、計画は行の値を見ない）",
-            _ when Change == ColumnChange.Add =>
-                "空の表への NOT NULL の列の追加（計画は行の有無を見ない）",
-            _ when Values.Count == 0 => "空の表の型の変更（計画は行の有無を見ない）",
-            _ when AcceptsEveryValue =>
-                "どの値も入る、型の種類の変更（計画は証明しないので、余計な名指しを許す）",
-            _ => "行の値が入ったので通った型の変更（ほかの値なら断られうる）",
-        };
+        Outcome == ColumnOutcome.Withheld ? "計画が変更そのものを外す"
+        : Change is not (ColumnChange.Widen or ColumnChange.Narrow or ColumnChange.OtherKind)
+            ? "型を変えない"
+        : Values.Count == 0 ? "空の表の型の変更（宣言は行の有無を見ない）"
+        : AcceptsEveryValue
+            ? "どの値も入る、型の種類の変更（宣言は証明しないので、断られうると答えてよい）"
+        : "行の値が入ったので通った型の変更（ほかの値なら断られうる）";
 
     /// <summary>スクリプトの文そのものが壊れていて、行の値に依らず断られるか</summary>
     public bool BrokenStatement { get; init; }
 
     /// <summary>
-    /// 計画が見ない行の値で断られる文か（汎用の表明の「失敗は警告が予告する」を、この列の文だけ外す）
+    /// 計画が前もって言わない断り（行の値・型の上限・型の綴り）で断られる文か（汎用の表明 1 を、この列の文だけ外す）
     /// </summary>
-    /// <remarks>外部キーを付け直す行では外さない：断られると外部キーが付かないまま残るので、計画が前もって名指しする。</remarks>
-    public bool DataFailure =>
-        Outcome == ColumnOutcome.Refused && !RebuildsForeignKey && !BrokenStatement;
+    /// <remarks>
+    /// 外部キーを付け直す行でも外す。断られた後に付かないまま残る外部キーを流す前の知らせが名指しすることは、表明 1b が求める。
+    /// </remarks>
+    public bool DataFailure => Outcome == ColumnOutcome.Refused;
 
     /// <summary>同期の後の列の型（外れる行・断られる行は前の型のまま）</summary>
     public string TypeAfter =>

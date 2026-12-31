@@ -20,8 +20,11 @@ public enum PlannedConstraintDropKind
     /// <summary>別の定義へ変える（<see cref="PlannedConstraintDrop.NewDefinition"/>）</summary>
     Changed,
 
-    /// <summary>計画が外し、付け直さない（表・列と一緒に消える制約と、新しい主キーが置き換える一意制約）</summary>
-    NotReadded,
+    /// <summary>利用者の選んだ表か列の削除と一緒に消える（付け直さない）</summary>
+    VanishesWithTableOrColumn,
+
+    /// <summary>同じ列の新しい主キーが置き換える一意制約（付け直さない）</summary>
+    ReplacedByPrimaryKey,
 }
 
 /// <summary>計画が外す制約 1 つ</summary>
@@ -40,50 +43,34 @@ public sealed record PlannedConstraintDrop(
 /// </remarks>
 public sealed class PlannedConstraintChanges
 {
+    private readonly Lazy<IReadOnlyList<PlannedConstraintDrop>> _restorableDrops;
+
     private PlannedConstraintChanges(
         IReadOnlyList<PlannedConstraintDrop> drops,
-        IReadOnlyList<SchemaConstraint> chosenAdds
+        IReadOnlyList<SchemaConstraint> chosenAdds,
+        Func<PlannedConstraintChanges, IReadOnlyList<PlannedConstraintDrop>> findRestorable
     )
     {
         Drops = drops;
         ChosenAdds = chosenAdds;
+        _restorableDrops = new(() => findRestorable(this));
     }
 
     /// <summary>外す制約（文の順）</summary>
     public IReadOnlyList<PlannedConstraintDrop> Drops { get; }
 
-    /// <summary>同期が途中で止まったら戻す対象になりうる、外す制約（文の順。利用者が削除だけを選んだ制約は含まない）</summary>
+    /// <summary>途中で止まったら外れたまま残りうる、外す制約（文の順）</summary>
     /// <remarks>
-    /// 外部キーの名前だけを変える変更は、差分では削除と追加の 2 項目になる。同じ定義の選んだ追加がある削除は、別の名前で付け直す制約として返す
-    /// （止まった後の一覧が、同じ形を選んだ削除に数えないのと同じ）。
+    /// <para>
+    /// 計画の文を順に当て、止まりうる位置ごとに、止まった後の一覧と同じ決まり（<see cref="ConstraintMatching"/>）で無くなった制約を集める。
+    /// だから、利用者が削除だけを選んだ制約と、外したときには代わりの制約がもう付いている制約は入らない。
+    /// </para>
+    /// <para>
+    /// 外部キーの名前だけを変える変更は、差分では削除と追加の 2 項目になる。選んだ削除でも、同じ定義の選んだ追加があって無くなりうるものは、
+    /// 別の名前で付け直す制約（<see cref="PlannedConstraintDropKind.Renamed"/>）として返す。
+    /// </para>
     /// </remarks>
-    public IReadOnlyList<PlannedConstraintDrop> RestorableDrops
-    {
-        get
-        {
-            var adds = ChosenAdds.ToList();
-            var restorable = new List<PlannedConstraintDrop>();
-
-            foreach (var drop in Drops)
-            {
-                if (drop.Kind != PlannedConstraintDropKind.Chosen)
-                {
-                    restorable.Add(drop);
-                    continue;
-                }
-
-                var index = adds.FindIndex(add => add.HasSameDefinition(drop.Constraint));
-
-                if (index >= 0)
-                {
-                    adds.RemoveAt(index);
-                    restorable.Add(drop with { Kind = PlannedConstraintDropKind.Renamed });
-                }
-            }
-
-            return restorable;
-        }
-    }
+    public IReadOnlyList<PlannedConstraintDrop> RestorableDrops => _restorableDrops.Value;
 
     /// <summary>利用者が選んだ、制約の追加（作り直しの新しい定義を含む。表の追加と表の作り直しが作る制約は含まない）</summary>
     internal IReadOnlyList<SchemaConstraint> ChosenAdds { get; }
@@ -128,12 +115,22 @@ public sealed class PlannedConstraintChanges
         // 文が外す制約を 1 本ずつ引く（同じ定義の 2 本目を 1 本目と取り違えない）
         var remaining = before.ToList();
         var drops = new List<PlannedConstraintDrop>();
+        var changes =
+            new List<(IReadOnlyList<SchemaConstraint> Dropped, SchemaConstraint? Added)>();
 
         foreach (var step in plan.Steps)
         {
             if (step is RebuildTableStep { Rebuild: var rebuild })
             {
-                drops.AddRange(DroppedByRebuild(rebuild, before, capabilities));
+                var rebuilt = DroppedByRebuild(rebuild, before, capabilities).ToList();
+                drops.AddRange(rebuilt);
+                changes.Add(([.. rebuilt.Select(d => d.Constraint)], null));
+                continue;
+            }
+
+            if (SchemaConstraints.AddedBy(step, capabilities) is { } addition)
+            {
+                changes.Add(([], addition));
                 continue;
             }
 
@@ -141,18 +138,44 @@ public sealed class PlannedConstraintChanges
 
             if (constraint is null)
             {
+                // 主キーの無い表へ先に付けた主キー（断られる文を先頭へ移した計画）は、後ろの解除の文が外す
+                if (step is DropPrimaryKeyStep { TableName: var table })
+                {
+                    changes.Add(
+                        (
+                            [
+                                .. changes
+                                    .Select(c => c.Added)
+                                    .OfType<SchemaConstraint>()
+                                    .Where(c =>
+                                        c.Kind == ConstraintNameKind.PrimaryKey
+                                        && Model.SchemaNames.AreSame(c.Table, table)
+                                    ),
+                            ],
+                            null
+                        )
+                    );
+                }
+
                 continue;
             }
 
+            changes.Add(([constraint], null));
             var readded = step.Pair is { } pair ? added.GetValueOrDefault(pair) : null;
             drops.Add(
                 readded switch
                 {
                     null => new(
                         constraint,
-                        step.Origin is SelectedOrigin
-                            ? PlannedConstraintDropKind.Chosen
-                            : PlannedConstraintDropKind.NotReadded,
+                        step.Origin switch
+                        {
+                            SelectedOrigin => PlannedConstraintDropKind.Chosen,
+                            ImplicitOrigin
+                            {
+                                Reason: ImplicitStepReason.UniqueConstraintReplacedByPrimaryKey
+                            } => PlannedConstraintDropKind.ReplacedByPrimaryKey,
+                            _ => PlannedConstraintDropKind.VanishesWithTableOrColumn,
+                        },
                         null
                     ),
                     _ when readded.HasSameDefinition(constraint) => new(
@@ -167,10 +190,81 @@ public sealed class PlannedConstraintChanges
             );
         }
 
-        return new PlannedConstraintChanges(drops, chosenAdds);
+        return new PlannedConstraintChanges(
+            drops,
+            chosenAdds,
+            self => FindRestorable(self, before, changes, capabilities)
+        );
     }
 
-    /// <summary>外す文が指す、DB の制約を取り出す（名前で、無ければ定義で。外す文でないか、指す制約が無ければ <c>null</c>）</summary>
+    /// <summary>計画の文を順に当て、止まりうる位置のどれかで無くなる制約を、外す文の順で返す</summary>
+    /// <remarks>
+    /// 続けて外す間は、無くなった制約が増えるだけなので、外す文の続きの終わり（次の付ける文の手前と、計画の終わり）だけを見る。外す文の時点では、
+    /// 制約の表と列はまだ在る（計画は、表と列を消す文より前に制約を外す）。
+    /// </remarks>
+    /// <param name="self">計画が加える変更</param>
+    /// <param name="before">同期の前の DB の制約</param>
+    /// <param name="changes">制約を変える文ごとの、外す制約と付ける制約（文の順）</param>
+    /// <param name="capabilities">方言の宣言</param>
+    private static List<PlannedConstraintDrop> FindRestorable(
+        PlannedConstraintChanges self,
+        IReadOnlyList<SchemaConstraint> before,
+        IReadOnlyList<(IReadOnlyList<SchemaConstraint> Dropped, SchemaConstraint? Added)> changes,
+        SyncDialectCapabilities capabilities
+    )
+    {
+        var present = before.ToList();
+        var restorable = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var hasNewDrops = false;
+
+        foreach (var (dropped, added) in changes)
+        {
+            if (added is not null)
+            {
+                Collect();
+                present.Add(added);
+                continue;
+            }
+
+            present.RemoveAll(c => dropped.Contains(c, ReferenceEqualityComparer.Instance));
+            hasNewDrops = true;
+        }
+
+        Collect();
+
+        return
+        [
+            .. self
+                .Drops.Where(d => restorable.Contains(d.Constraint))
+                .Select(d =>
+                    d.Kind == PlannedConstraintDropKind.Chosen
+                        ? d with
+                        {
+                            Kind = PlannedConstraintDropKind.Renamed,
+                        }
+                        : d
+                ),
+        ];
+
+        void Collect()
+        {
+            if (!hasNewDrops)
+            {
+                return;
+            }
+
+            hasNewDrops = false;
+            restorable.UnionWith(
+                ConstraintMatching
+                    .FindMissing([], before, present, self, _ => true, capabilities)
+                    .Select(m => m.Constraint)
+            );
+        }
+    }
+
+    /// <summary>外す文が指す、DB の制約を取り出す（名前で、無ければ定義で）</summary>
+    /// <returns>外す制約（外す文でないか、主キーの無い表の主キーを外す文なら <c>null</c>）</returns>
+    /// <exception cref="InvalidOperationException">外す文が指す一意制約・外部キーが、同期の前の DB に無い</exception>
     private static SchemaConstraint? TakeDropped(
         SyncStep step,
         List<SchemaConstraint> remaining,
@@ -217,11 +311,21 @@ public sealed class PlannedConstraintChanges
                 )
             ) ?? remaining.Find(c => c.HasSameDefinition(pattern));
 
-        if (found is not null)
+        if (found is null)
         {
-            remaining.Remove(found);
+            // 主キーの変更の計画は、主キーの無い表でも解除の文を持つ（在るときだけ外す文）
+            if (step is DropPrimaryKeyStep)
+            {
+                return null;
+            }
+
+            // 黙って落とすと、外す制約が知らせと戻す SQL から抜ける
+            throw new InvalidOperationException(
+                $"The plan drops a constraint that is not in the database: {pattern}"
+            );
         }
 
+        remaining.Remove(found);
         return found;
     }
 

@@ -265,11 +265,11 @@ internal static partial class SyncPlanExpectationRows
                         ),
                     ]
                 )
-                // (id) は live のキー (id, code) を含まないので、行の重複で付与が断られうる（MySQL は DDL を暗黙コミットする）
                 .Expect(e =>
-                    e.Warnings.Exact(
-                            "ConstraintRebuildAroundRowDependentChange(orders): FK_orders_customer (PRIMARY KEY customer (id))",
-                            "ConstraintRebuildAroundRowDependentChange(customer): PRIMARY KEY (PRIMARY KEY customer (id))"
+                    e.Warnings.Empty()
+                        .Detached.Exact(
+                            "Readded(orders): FK_orders_customer",
+                            "Changed(customer): PRIMARY KEY"
                         )
                         .Sections.Contains("AddForeignKey: *")
                 ),

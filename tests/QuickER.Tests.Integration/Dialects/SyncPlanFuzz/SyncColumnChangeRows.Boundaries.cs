@@ -11,7 +11,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 /// <remarks>
 /// <para>
 /// 狭める行は、入らない値の行を持ち、外部キーを付け直す行と組にする。広げる行は、どの値も入ると言い切れる組だけを置く
-/// （<see cref="SyncColumnChangeRow.PlanAnnounces"/> が偽＝計画が名指ししてはいけない）。
+/// （<see cref="SyncColumnChangeRow.DeclaredRefusable"/> が偽＝宣言が断られうると答えてはいけない）。
 /// </para>
 /// </remarks>
 internal static partial class SyncColumnChangeRows

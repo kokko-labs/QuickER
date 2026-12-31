@@ -82,14 +82,7 @@ internal static partial class SyncPlanExpectationRows
                     )
                 )
                 .Select(RealScenarios.SelectAll)
-                .Expect(e =>
-                    ExpectRowDependentWarnings(
-                        e,
-                        [
-                            "ConstraintRebuildAroundRowDependentChange(rd_pk): PRIMARY KEY (PRIMARY KEY rd_pk (k))",
-                        ]
-                    )
-                )
+                .Expect(e => ExpectNotice(e, "Changed(rd_pk): PRIMARY KEY"))
                 .OnRealDatabase(r =>
                     RowDependentFailure(
                         RealCrossDialectScenarios.SetupPerDialect(
@@ -129,14 +122,7 @@ internal static partial class SyncPlanExpectationRows
                     )
                 )
                 .Select(RealScenarios.SelectAll)
-                .Expect(e =>
-                    ExpectRowDependentWarnings(
-                        e,
-                        [
-                            "ConstraintRebuildAroundRowDependentChange(rd_pkn): PRIMARY KEY (rd_pkn.k: NOT NULL, PRIMARY KEY rd_pkn (k))",
-                        ]
-                    )
-                )
+                .Expect(e => ExpectNotice(e, "Changed(rd_pkn): PRIMARY KEY"))
                 .OnRealDatabase(r =>
                 {
                     RowDependentFailure(
@@ -174,14 +160,7 @@ internal static partial class SyncPlanExpectationRows
                 .LiveWith(w => RowDependentUniqueTable(w.Live, w.Capability, "u"))
                 .TargetWith(w => RowDependentUniqueTable(w.Target, w.Capability, "w"))
                 .Select(RealScenarios.SelectAll)
-                .Expect(e =>
-                    ExpectRowDependentWarnings(
-                        e,
-                        [
-                            "ConstraintRebuildAroundRowDependentChange(rd_uq): uq_rd_uq (UNIQUE rd_uq (w))",
-                        ]
-                    )
-                )
+                .Expect(e => ExpectNotice(e, "Changed(rd_uq): uq_rd_uq"))
                 .OnRealDatabase(r =>
                     RowDependentFailure(
                         RealCrossDialectScenarios.SetupPerDialect(
@@ -228,13 +207,12 @@ internal static partial class SyncPlanExpectationRows
                             {
                                 if (!c.TransactionalDdl && c.AlterColumnRequiresForeignKeyRebuild)
                                 {
-                                    x.Warnings.Exact(
-                                        "ConstraintRebuildAroundRowDependentChange(rd_nn_child): fk_rd_nn (rd_nn_child.pid: NOT NULL)"
-                                    );
+                                    x.Warnings.Empty()
+                                        .Detached.Exact("Readded(rd_nn_child): fk_rd_nn");
                                     return;
                                 }
 
-                                x.Warnings.Absent("ConstraintRebuild*");
+                                x.Detached.Empty();
                             }
                         );
                     }
@@ -314,14 +292,7 @@ internal static partial class SyncPlanExpectationRows
                     w.Target.Unique("rd_au_child", "uq_rd_au_v", "v");
                 })
                 .Select(RealScenarios.SelectAll)
-                .Expect(e =>
-                    ExpectRowDependentWarnings(
-                        e,
-                        [
-                            "ConstraintRebuildAroundRowDependentChange(rd_au_child): fk_rd_au (UNIQUE rd_au_child (v))",
-                        ]
-                    )
-                )
+                .Expect(e => ExpectNotice(e, "Changed(rd_au_child): fk_rd_au"))
                 .OnRealDatabase(r =>
                     RowDependentFailure(
                         RealCrossDialectScenarios.SetupPerDialect(
@@ -348,11 +319,11 @@ internal static partial class SyncPlanExpectationRows
                     )
                 ),
             // 一部だけ NULL 許容の複合のキーの一意制約の上位集合は、どの方言でも既存の行で断られない（NOT NULL の列がある一意制約は
-            // NULL の行も比べるので、Oracle でも一部が NULL の重複が入らない＝2026-11-26 の実測）。証拠に使い、作り直しの外部キーを
-            // 名指ししない（全部 NULL 許容のキーだけを証拠から外す規則の対照。台帳の項目 pa1）
+            // NULL の行も比べるので、Oracle でも一部が NULL の重複が入らない＝2026-11-26 の実測）。外して作り直す外部キーは、断られるかに依らず知らせる
+            // （全部 NULL 許容のキーの行の対照。台帳の項目 pa1）
             Row(
-                    "plan-row-dependent-change-widen-unique-over-partly-nullable-key-is-not-named",
-                    "[Integration] 一部だけ NULL 許容の複合のキーの一意制約を含む一意制約を足し、別の外部キーを作り直す：どの方言でも名指ししない",
+                    "plan-row-dependent-change-widen-unique-over-partly-nullable-key-is-detached",
+                    "[Integration] 一部だけ NULL 許容の複合のキーの一意制約を含む一意制約を足し、別の外部キーを作り直す：どの方言でも通り、作り直す外部キーは知らせる",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -381,7 +352,7 @@ internal static partial class SyncPlanExpectationRows
                     w.Target.Unique("rd_wp_child", "uq_rd_wp_abc", "a", "b", "c");
                 })
                 .Select(RealScenarios.SelectAll)
-                .Expect(e => e.Warnings.Absent("ConstraintRebuildAround*"))
+                .Expect(e => ExpectNotice(e, "Changed(rd_wp_child): fk_rd_wp"))
                 .Tagged(RowTag.Ledger("pa1")),
             // 主キーの付与の証明は、全部 NULL 許容の一意制約も証拠に使う（新しい主キーの列は先に NOT NULL にするので、NULL の行があれば
             // NOT NULL 化が先に断られて名指しされる）。名指しの文面は NOT NULL 化だけで、主キーの付与を数えない（台帳の項目 pa1 の主キーの腕）
@@ -413,14 +384,7 @@ internal static partial class SyncPlanExpectationRows
                     w.Target.Unique("rd_pku", "uq_rd_pku_u", "u");
                 })
                 .Select(RealScenarios.SelectAll)
-                .Expect(e =>
-                    ExpectRowDependentWarnings(
-                        e,
-                        [
-                            "ConstraintRebuildAroundRowDependentChange(rd_pku): PRIMARY KEY (rd_pku.u: NOT NULL)",
-                        ]
-                    )
-                )
+                .Expect(e => ExpectNotice(e, "Changed(rd_pku): PRIMARY KEY"))
                 .OnRealDatabase(r =>
                     r.Expect(e =>
                     {
@@ -465,15 +429,8 @@ internal static partial class SyncPlanExpectationRows
                             dialect,
                             x =>
                             {
-                                if (dialect == DialectNames.Oracle)
-                                {
-                                    x.Warnings.Exact(
-                                        "ConstraintRebuildAroundRowDependentChange(rd_ac_child): fk_rd_ac (rd_ac_child.extra: ADD NOT NULL)"
-                                    );
-                                    return;
-                                }
-
-                                x.Warnings.Absent("ConstraintRebuild*");
+                                x.Warnings.Empty();
+                                ExpectNoticeOf(x, dialect, "Changed(rd_ac_child): fk_rd_ac");
                             }
                         );
                     }
@@ -539,8 +496,8 @@ internal static partial class SyncPlanExpectationRows
                         });
                 }),
             Row(
-                    "plan-row-dependent-change-pk-reorder-is-not-named",
-                    "[Integration] 主キーの列を並べ替える（参照する外部キーあり・行あり）：live の主キーと同じ列集合は一意と証明できるので、どの方言も名指しせずに通る",
+                    "plan-row-dependent-change-pk-reorder-commits",
+                    "[Integration] 主キーの列を並べ替える（参照する外部キーあり・行あり）：live の主キーと同じ列集合なので重なりが無く、どの方言も通る（外す主キーと外部キーは知らせる）",
                     AllDialects
                 )
                 .LiveWith(w =>
@@ -560,7 +517,9 @@ internal static partial class SyncPlanExpectationRows
                     )
                 )
                 .Select(RealScenarios.SelectAll)
-                .Expect(e => e.Warnings.Absent("ConstraintRebuild*"))
+                .Expect(e =>
+                    ExpectNotice(e, "Readded(ep_child): ep_fk", "Changed(ep_parent): PRIMARY KEY")
+                )
                 .OnRealDatabase(r =>
                     RealCrossDialectScenarios
                         .SetupPerDialect(
@@ -580,19 +539,24 @@ internal static partial class SyncPlanExpectationRows
                             e.Outcome.Exact("committed");
                             e.AfterDiff.Empty();
                         })
+                )
+                .Tagged(
+                    RowTag.Reason(
+                        RowTagKind.Rename,
+                        "主キーの並べ替えの行の Id を、確かめること（どの方言でも通る）に合わせて付け替えた"
+                    )
                 ),
-            // 名前の変わる一意制約の作り直し（外す文と付ける文の名前が違う）の範囲は、同じ対を持つ付ける文で終わる。範囲を名前で探すと
-            // 付ける文が見つからず、後ろの断られうる文（別の表の証明できない一意制約の追加）まで外れていると数えて名指しする（台帳の項目
-            // m5-key-drop-group の RefusableChangeNaming の腕）
+            // 名前の変わる一意制約の作り直し（外す文と付ける文の名前が違う）の後ろで、別の表に一意制約を足す。
+            // 知らせるのは作り直す一意制約だけ（台帳の項目 m5-key-drop-group）
             Row(
-                    "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-is-not-named",
-                    "[Integration] 一意制約を名前の無い並び違いへ作り直し、後ろの別の表に証明できない一意制約を足す：作り直しの範囲は付ける文で終わるので、どの方言も名指ししない",
+                    "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits",
+                    "[Integration] 一意制約を名前の無い並び違いへ作り直し、後ろの別の表に一意制約を足す：知らせるのは作り直す一意制約だけで、どの方言もコミットする",
                     AllDialects
                 )
                 .LiveWith(w => RenamedUniqueRebuildTables(w.Live, w.Capability, target: false))
                 .TargetWith(w => RenamedUniqueRebuildTables(w.Target, w.Capability, target: true))
                 .Select(RealScenarios.SelectAll)
-                .Expect(e => e.Warnings.Absent("ConstraintRebuild*"))
+                .Expect(e => ExpectNotice(e, "Changed(rn_a): *"))
                 .OnRealDatabase(r =>
                     RealCrossDialectScenarios
                         .SetupPerDialect(
@@ -657,18 +621,7 @@ internal static partial class SyncPlanExpectationRows
                 )
                 .Expect(e =>
                 {
-                    foreach (var dialect in AllDialects)
-                    {
-                        var c = SyncPlanExpectationCapabilities.Get(dialect);
-                        e.For(
-                            dialect,
-                            x =>
-                            {
-                                // 網の図は計算列を持たない（実 DB の段で足す）ので、網では名指ししない
-                                x.Warnings.Absent("ConstraintRebuild*");
-                            }
-                        );
-                    }
+                    ExpectNotice(e, "Changed(rd_cs_child): fk_rd_cs");
                 })
                 .OnRealDatabase(r =>
                 {
@@ -679,10 +632,6 @@ internal static partial class SyncPlanExpectationRows
 
                     r.ExpectsUnwarnedFailure(
                             "モデルの外の物：計算列 calc の式が x を参照するので、x の型の変更を DB が断る（図は式の依存を持たない）"
-                        )
-                        .PlanDiffersFromNet(
-                            "網の図は計算列を持たない（実 DB の段の Setup で足す）",
-                            DialectNames.Oracle
                         )
                         .Expect(e =>
                         {
@@ -717,10 +666,7 @@ internal static partial class SyncPlanExpectationRows
                                             return;
                                         }
 
-                                        // 取り込んだ DB には計算列があるので、実 DB の段の計画は作り直しの外部キーを名指しする
-                                        x.Warnings.Exact(
-                                            "ConstraintRebuildAroundRowDependentChange(rd_cs_child): fk_rd_cs (rd_cs.x: *)"
-                                        );
+                                        x.Detached.Exact("Changed(rd_cs_child): fk_rd_cs");
                                         x.After.Absent("fk rd_cs_child *");
                                     }
                                 );
@@ -762,10 +708,8 @@ internal static partial class SyncPlanExpectationRows
                                     "AddForeignKey: AddForeignKey fd_c.a fk=fk_fd_ca",
                                     "AddForeignKey: AddForeignKey fd_r.* fk=fk_fd_r; AddForeignKey fd_c.u fk=fk_fd_cu; AddForeignKey fd_c.b fk=fk_fd_cb"
                                 )
-                                .Warnings.Contains(
-                                    "ConstraintRebuildAroundRowDependentChange(fd_c): fk_fd_cb (FOREIGN KEY fd_c (b) REFERENCES fd_p2 (id))"
-                                )
-                                .Warnings.Count("ConstraintRebuild*", 1)
+                                .Detached.Contains("Changed(fd_c): fk_fd_cb")
+                                .Detached.Absent("*: fk_fd_ca")
                                 .Refused.Exact(
                                     "AlterForeignKey fd_c*fk_fd_ca*: ChildColumnNotNullable fk_fd_ca (fd_c.a *)"
                                 )
@@ -776,11 +720,11 @@ internal static partial class SyncPlanExpectationRows
                             x.Sections.Contains(
                                     "AddForeignKey: AddForeignKey fd_r.* fk=fk_fd_r; AddForeignKey fd_c.a fk=fk_fd_ca; AddForeignKey fd_c.b fk=fk_fd_cb"
                                 )
-                                .Warnings.Contains(
-                                    "SetNullOnNotNullColumn(fd_c): *fk_fd_ca*",
-                                    "ConstraintRebuildAroundRowDependentChange(fd_c): fk_fd_cb (FOREIGN KEY fd_c (b) REFERENCES fd_p2 (id))"
+                                .Warnings.Contains("SetNullOnNotNullColumn(fd_c): *fk_fd_ca*")
+                                .Detached.Contains(
+                                    "Changed(fd_c): fk_fd_ca",
+                                    "Changed(fd_c): fk_fd_cb"
                                 )
-                                .Warnings.Count("ConstraintRebuild*", 1)
                                 .Refused.Empty()
                     )
                     .For(
@@ -895,27 +839,41 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>
-    /// 暗黙コミットの方言だけ断られうる文の警告を <paramref name="expected"/> のとおりに出し、トランザクションの方言は名指ししない
+    /// ほかの警告は無く、流す前の知らせは、文ごとに確定する方言では <paramref name="expected"/> のとおり、失敗が巻き戻る方言では空
     /// </summary>
-    private static void ExpectRowDependentWarnings(ExpectationBuilder e, string[] expected)
+    private static void ExpectNotice(ExpectationBuilder e, params string[] expected)
     {
         foreach (var dialect in AllDialects)
         {
-            var transactional = SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl;
             e.For(
                 dialect,
                 x =>
                 {
-                    if (transactional)
+                    if (!SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl)
                     {
-                        x.Warnings.Absent("ConstraintRebuild*");
-                        return;
+                        x.Warnings.Empty();
                     }
 
-                    x.Warnings.Exact(expected);
+                    ExpectNoticeOf(x, dialect, expected);
                 }
             );
         }
+    }
+
+    /// <summary>1 つの方言の、流す前の知らせの期待（失敗が巻き戻る方言は空）</summary>
+    private static void ExpectNoticeOf(
+        ExpectationBuilder x,
+        string dialect,
+        params string[] expected
+    )
+    {
+        if (SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl)
+        {
+            x.Detached.Empty();
+            return;
+        }
+
+        x.Detached.Exact(expected);
     }
 
     /// <summary>
@@ -1066,12 +1024,11 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// 列が空でないと通らない列の変更（宣言 <see cref="SyncDialectCapabilities.PrecisionDecreaseRequiresEmptyColumn"/>＝Oracle の ORA-01440）の
-    /// 前後で外して付け直す制約の名指し（途中の状態の外し直しの経路・主キーの変更の経路）
+    /// 前後で外して付け直す制約の知らせ（途中の状態の外し直しの経路・主キーの変更の経路）
     /// </summary>
     /// <remarks>
-    /// 行のある列の精度を下げる。値は新しい型に収まるので、宣言が偽の方言は名指しせずに通る。宣言が真の方言（Oracle）は、外して付け直す
-    /// 外部キーと主キーの変更の解除を名指しし、列の変更が断られて名指しした制約だけが外れたまま残る（実 DB の表明 1b の受け入れは、警告が
-    /// 名指しした制約だけ）。
+    /// 行のある列の精度を下げる。値は新しい型に収まるので、宣言が偽の方言は通り、宣言が真の方言（Oracle）は列の変更が断られて、外した外部キーと
+    /// 主キーが外れたまま残る（実 DB の表明 1b が受け入れるのは、流す前の知らせが名指しした制約だけ）。
     /// </remarks>
     private static IEnumerable<
         ScenarioRow<SyncPlanExpectationInput>
@@ -1089,7 +1046,7 @@ internal static partial class SyncPlanExpectationRows
                     RealCrossDialectScenarios.DecimalParentChild(w.Target, w.Capability, 10)
                 )
                 .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
-                .Expect(e => ExpectEmptyColumnChangeWarnings(e, "ec_child", "ec_fk"))
+                .Expect(e => ExpectEmptyColumnChangeNotice(e, "Readded(ec_child): ec_fk"))
                 .OnRealDatabase(r =>
                     RealCrossDialectScenarios
                         .SetupPerDialect(
@@ -1123,7 +1080,7 @@ internal static partial class SyncPlanExpectationRows
                     )
                 )
                 .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
-                .Expect(e => ExpectEmptyColumnChangeWarnings(e, "ec_child", "ec_fk"))
+                .Expect(e => ExpectEmptyColumnChangeNotice(e, "Readded(ec_child): ec_fk"))
                 .OnRealDatabase(r =>
                     RealCrossDialectScenarios
                         .SetupPerDialect(
@@ -1169,11 +1126,10 @@ internal static partial class SyncPlanExpectationRows
                     )
                 )
                 .Expect(e =>
-                    ExpectEmptyColumnChangeWarnings(
+                    ExpectEmptyColumnChangeNotice(
                         e,
-                        "ep_child",
-                        "ep_fk",
-                        primaryKeyTable: "ep_parent"
+                        "Readded(ep_child): ep_fk",
+                        "Changed(ep_parent): PRIMARY KEY"
                     )
                 )
                 .OnRealDatabase(r =>
@@ -1193,19 +1149,20 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e => ExpectEmptyColumnChangeOutcome(e))
                 ),
             Row(
-                    "plan-empty-column-change-string-swap-keeping-length-is-not-named",
-                    "[Integration] 外部キーの両端を固定長から同じ長さの可変長の文字列へ変える：どの方言も値のあるまま通すので、外して付け直す外部キーを名指ししない",
+                    "plan-empty-column-change-string-swap-keeping-length-commits",
+                    "[Integration] 外部キーの両端を固定長から同じ長さの可変長の文字列へ変える：どの方言も値のあるまま通す（外して付け直す外部キーは知らせる）",
                     AllDialects
                 )
                 .LiveWith(w => StringSwapParentChild(w.Live, w.Capability, fixedLength: true))
                 .TargetWith(w => StringSwapParentChild(w.Target, w.Capability, fixedLength: false))
                 .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
                 .Expect(e =>
-                    e.Warnings.Absent(
-                        "ConstraintRebuildAroundEmptyColumnChange*",
-                        "ConstraintRebuildAroundRowDependentChange*"
-                    )
-                )
+                {
+                    foreach (var dialect in AllDialects)
+                    {
+                        e.For(dialect, x => ExpectNoticeOf(x, dialect, "Readded(ss_child): ss_fk"));
+                    }
+                })
                 .OnRealDatabase(r =>
                     RealCrossDialectScenarios
                         .SetupPerDialect(
@@ -1226,6 +1183,12 @@ internal static partial class SyncPlanExpectationRows
                             e.After.Count("fk *", 1);
                             e.AfterDiff.Absent("* able=1 *");
                         })
+                )
+                .Tagged(
+                    RowTag.Reason(
+                        RowTagKind.Rename,
+                        "同じ長さの文字列の種類の変更の行の Id を、確かめること（どの方言でも通る）に合わせて付け替えた"
+                    )
                 ),
             Row(
                     "plan-empty-column-change-string-swap-shortening-names-fk-where-declared",
@@ -1237,11 +1200,7 @@ internal static partial class SyncPlanExpectationRows
                     StringSwapParentChild(w.Target, w.Capability, fixedLength: false, length: 5)
                 )
                 .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterColumn))
-                .Expect(e =>
-                    e.Warnings.Contains(
-                        "ConstraintRebuildAroundEmptyColumnChange(ss_child): ss_fk *"
-                    )
-                ),
+                .Expect(e => e.Detached.Contains("Readded(ss_child): ss_fk")),
         ];
 
     /// <summary>
@@ -1270,58 +1229,16 @@ internal static partial class SyncPlanExpectationRows
     }
 
     /// <summary>
-    /// 宣言が真の方言（Oracle）だけ、外して付け直す外部キー（と主キー）を列が空でないと通らない変更の警告で名指しする（再構築の方言は
-    /// 文を逐次に流さないので名指ししない）
+    /// 流す前の知らせは、文ごとに確定する方言では、外して付け直す外部キー（と、主キーを変える行の主キー）を名指しする
     /// </summary>
-    private static void ExpectEmptyColumnChangeWarnings(
+    private static void ExpectEmptyColumnChangeNotice(
         ExpectationBuilder e,
-        string childTable,
-        string foreignKey,
-        string? primaryKeyTable = null
+        params string[] expected
     )
     {
         foreach (var dialect in AllDialects)
         {
-            var capabilities = SyncPlanExpectationCapabilities.Get(dialect);
-            var declared = capabilities.PrecisionDecreaseRequiresEmptyColumn;
-            e.For(
-                dialect,
-                x =>
-                {
-                    if (!declared)
-                    {
-                        x.Warnings.Absent("ConstraintRebuildAroundEmptyColumnChange*");
-
-                        // 精度を下げる変更は値が入らないと断られうる文でもあるので、ほかの暗黙コミットの方言は既存の行の警告で名指しする
-                        if (capabilities.TransactionalDdl)
-                        {
-                            x.Warnings.Absent("ConstraintRebuildAroundRowDependentChange*");
-                        }
-                        else
-                        {
-                            x.Warnings.Contains(
-                                $"ConstraintRebuildAroundRowDependentChange({childTable}): {foreignKey} (*"
-                            );
-                        }
-
-                        return;
-                    }
-
-                    // 同じ文が列が空でないと通らない変更にも当たるときは、その警告だけで名指しする（精度を下げる列の変更＝「旧 → 新」
-                    // の文を、既存の行の警告に重ねない。主キーの付与のような別の文は既存の行の警告に出てよい）
-                    x.Warnings.Absent("ConstraintRebuildAroundRowDependentChange*→*");
-                    x.Warnings.Contains(
-                        $"ConstraintRebuildAroundEmptyColumnChange({childTable}): {foreignKey} (*"
-                    );
-
-                    if (primaryKeyTable is not null)
-                    {
-                        x.Warnings.Contains(
-                            $"ConstraintRebuildAroundEmptyColumnChange({primaryKeyTable}): PRIMARY KEY (*"
-                        );
-                    }
-                }
-            );
+            e.For(dialect, x => ExpectNoticeOf(x, dialect, expected));
         }
     }
 
@@ -1503,10 +1420,11 @@ internal static partial class SyncPlanExpectationRows
                             e.For(
                                 DialectNames.Oracle,
                                 x =>
-                                    x.Warnings.Exact(
-                                        "ConstraintRebuildAroundRowDependentChange(ck_child): ck_fk (PRIMARY KEY ck_parent (b, a))",
-                                        "ConstraintRebuildAroundRowDependentChange(ck_parent): PRIMARY KEY (PRIMARY KEY ck_parent (b, a))"
-                                    )
+                                    x.Warnings.Empty()
+                                        .Detached.Exact(
+                                            "Readded(ck_child): ck_fk",
+                                            "Changed(ck_parent): PRIMARY KEY"
+                                        )
                             );
                         })
                 )
@@ -1907,24 +1825,17 @@ internal static partial class SyncPlanExpectationRows
                         {
                             e.Outcome.Exact("committed");
 
-                            // 新しい主キー (a) は live のキー (a, b) の列集合を含まないので、暗黙コミットの方言は行の重複で付与が
-                            // 断られうる主キーを名指しする
                             foreach (var dialect in AllDialects)
                             {
-                                if (SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl)
-                                {
-                                    e.For(dialect, x => x.Warnings.Empty());
-                                }
-                                else
-                                {
-                                    e.For(
-                                        dialect,
-                                        x =>
-                                            x.Warnings.Exact(
-                                                "ConstraintRebuildAroundRowDependentChange(t): PRIMARY KEY (PRIMARY KEY t (a))"
-                                            )
-                                    );
-                                }
+                                e.For(
+                                    dialect,
+                                    x =>
+                                        ExpectNoticeOf(
+                                            x.Warnings.Empty(),
+                                            dialect,
+                                            "Changed(t): PRIMARY KEY"
+                                        )
+                                );
                             }
 
                             e.After.Exact(

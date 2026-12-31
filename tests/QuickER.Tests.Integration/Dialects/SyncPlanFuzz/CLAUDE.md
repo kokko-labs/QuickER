@@ -12,7 +12,7 @@
 - 静的な規則を足す・直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.static-rules.md`
 - 生成器に形・水準・乱数の列を足す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.generator.md` → 網羅の行は `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`、網羅しない組の照合と形の種の選び直しは `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.rows.md`
 - 能力の組の網と関係・実 DB の突き合わせ・決定的な行・網羅の行を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.nets.md`
-- 途中で断られた同期が制約・値を失う形（規則 L1〜L3・行列・文だけを流す行）と、止まった後の「今は無い制約」の一覧の照合（関係 N5）を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`
+- 途中で断られた同期が制約・値を失う形（規則 L1〜L3・行列・文だけを流す行）と、止まった後の「今は無い制約」の一覧の照合（関係 N5）と、流す前の知らせの照合（関係 N8）を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`
 - 不具合の受け入れの期待の行を足す・形の行と来歴の行・実 DB の段・表明・照合・普段の種の数を直す：`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.rows.md`
 - 同期計画の製品の規則：`src/QuickER.Provider/CLAUDE.md` の「読む順」
 
@@ -33,6 +33,7 @@
 - **外してから付け直すまでの間に「通る」と言い切れない文があれば、計画がその制約を名指しする（規則 L1）。文ごとの答えは理由の名前を持ち、組の全部に文だけを流す行が在る。「必ず断られる」で走査を打ち切るのは、実 DB で断られたと記録した組だけ**：読みだけの見立てを「通る」や打ち切りに使うと、途中で断られた同期で消えたまま残る制約を見逃す。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「規則 L1〜L3」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「文ごとの答えの一覧（SyncPassingStatements）」
 - **文だけを流す行は、計画が作らない文（製品が計画から外す変更）の答えも確かめ、実 DB の答えは記録と照合する。型の綴りは、列の変更・列の追加・表の作成の 3 つの文で書く**：計画の側だけを見ると、範囲の外から参照されるキーの削除の答えが誤っても赤にならず、1 つの文だけで綴りを見ると、ほかの文の見落としが残る。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「文だけを流す行（SyncStatementRows）」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「行列の組を実 DB で同期する段（SyncLossReplay）」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「行列と型の綴りの総当たり」
 - **どの計画も、文の切れ目の全部で止めてみて、製品の「今は無い制約」の一覧を、前後の状態の差から独立に作った一覧と照合する（関係 N5）。止まった DB と期待する一覧は、製品の位置の状態と文の由来を使わずに作る**：製品と同じ材料で作ると、製品の当て方の誤りが期待にも入り、外れたままの制約の漏れが緑のまま残る。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「途中で止まった同期の一覧（関係 N5）」
+- **流す前の知らせが名指しする制約は、どの位置で止まっても「今は無い」になりうる制約とちょうど同じ（関係 N8）。知らせるべき制約は、製品の一覧も断られる理由も読まずに、計画の文を最後まで当てて集める**：製品の一覧で数えると、知らない理由で止まる同期が外したままにする制約の漏れが緑のまま残り、漏れだけを見ると、無くならない制約まで知らせて読まれなくなる。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「流す前の知らせ（関係 N8）」
 - **途中で止まった同期は、MySQL・Oracle の実 DB でも止めて画面と同じ順で戻し、保存した戻す SQL は、4 方言の道具で docs に書いた流し方のまま、途中で止まった DB と最後まで流れた DB へ流す**：網は SQL を流さないので、戻す SQL を DB が断る形や、道具の決まり（断られた文の後の止まり方・置換変数・文字コード）で戻らない形が緑のまま残る。→ `tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「実 DB で止めて戻す段（SyncFailureReplay）」・`tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/CLAUDE.loss.md`「戻す SQL を道具で流す段」
 
 ### 実 DB の突き合わせ

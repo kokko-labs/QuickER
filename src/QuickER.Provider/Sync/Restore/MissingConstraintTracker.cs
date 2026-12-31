@@ -76,65 +76,18 @@ public sealed class MissingConstraintTracker(SyncDialectCapabilities capabilitie
         ArgumentNullException.ThrowIfNull(after);
 
         var present = SchemaConstraints.Of(after, _capabilities);
-        var unmatched = present.ToList();
-        var lost = _known.ToList();
-
-        // 1. 名前も定義も同じ制約（前から在ったものが先）。残りが、前に見た後で新しく付いた制約
-        lost.RemoveAll(c => Take(unmatched, p => p.HasSameName(c) && p.HasSameDefinition(c)));
-        var newlyAdded = unmatched.ToList();
-        _rows.RemoveAll(r =>
-            Take(unmatched, p => p.HasSameName(r.Constraint) && p.HasSameDefinition(r.Constraint))
-        );
-
-        // 2. 名前は違うが定義は同じ制約
-        lost.RemoveAll(c => Take(unmatched, p => p.HasSameDefinition(c)));
-        _rows.RemoveAll(r => Take(unmatched, p => p.HasSameDefinition(r.Constraint)));
-
-        if (IsUnchecked)
-        {
-            _rows.AddRange(
-                lost.Select(c => new MissingConstraint(
-                    c,
-                    _running!
-                        .Drops.FirstOrDefault(d => ReferenceEquals(d.Constraint, c))
-                        ?.NewDefinition
-                ))
-            );
-        }
-
-        // 3. 代わりとみなす定義。新しく付いた制約とだけ、1 本ずつ組にする（名前まで同じものが先）。1 と 2 で組にした制約とも組にしてよい
-        //    （2 つの制約が列の組を受け渡す変更では、1 本が両方の答えになる）
-        var added = newlyAdded.ToList();
-        _rows.RemoveAll(r =>
-            r.Substitutes.Any(s => Take(added, p => p.HasSameName(s) && p.HasSameDefinition(s)))
-        );
-        _rows.RemoveAll(r => r.Substitutes.Any(s => Take(added, p => p.HasSameDefinition(s))));
-
-        // 4. 表か列が無くなった制約は付けられない
         var columns = after
             .Entities.SelectMany(e => e.Columns.Select(c => ColumnId.Of(e.TableName, c.Name)))
             .ToHashSet();
-        _rows.RemoveAll(r => !HasColumns(columns, r.Constraint));
+        _rows = ConstraintMatching.FindMissing(
+            _rows,
+            _known,
+            present,
+            IsUnchecked ? _running : null,
+            c => HasColumns(columns, c),
+            _capabilities
+        );
         ObserveAutoIncrements(after, columns);
-
-        // 5. 選んだ削除
-        if (IsUnchecked)
-        {
-            RemoveChosenDrops(lost);
-        }
-
-        // 6. 主キーと同じ列の一意制約を持てない方言では、主キーが同じ列を持てば付けられない
-        if (!_capabilities.SupportsUniqueConstraintOnPrimaryKey)
-        {
-            _rows.RemoveAll(r =>
-                r.Constraint.Kind == ConstraintNameKind.UniqueConstraint
-                && present.Any(p =>
-                    p.Kind == ConstraintNameKind.PrimaryKey
-                    && SchemaNames.AreSame(p.Table, r.Constraint.Table)
-                    && UniqueConstraintNaming.IsSameColumnList(p.Columns, r.Constraint.Columns)
-                )
-            );
-        }
 
         _known = present;
         _running = null;
@@ -171,51 +124,10 @@ public sealed class MissingConstraintTracker(SyncDialectCapabilities capabilitie
         row.IsDismissed = true;
     }
 
-    /// <summary>
-    /// 選んだ削除の分の行を引く（同じ定義の選んだ追加で埋め合わせた分を除いた本数だけ。選んだ名前の行が先）
-    /// </summary>
-    /// <remarks>
-    /// 制約を同じ定義のまま別の名前へ変える同期は、削除と追加の両方を選ぶ。削除だけを数えると、追加の前で止まったときに漏れる。
-    /// </remarks>
-    /// <param name="lost">この同期で無くなった制約</param>
-    private void RemoveChosenDrops(List<SchemaConstraint> lost)
-    {
-        var chosen = _running!
-            .Drops.Where(d => d.Kind == PlannedConstraintDropKind.Chosen)
-            .Select(d => d.Constraint);
-
-        foreach (var drops in chosen.GroupBy(c => c.Definition, StringComparer.Ordinal))
-        {
-            var count = drops.Count() - _running.ChosenAdds.Count(a => a.Definition == drops.Key);
-            var settled = _rows
-                .Where(r =>
-                    r.Constraint.Definition == drops.Key
-                    && lost.Contains(r.Constraint, ReferenceEqualityComparer.Instance)
-                )
-                .OrderBy(r => drops.Any(d => ReferenceEquals(d, r.Constraint)) ? 0 : 1)
-                .Take(Math.Max(0, count))
-                .ToHashSet();
-            _rows.RemoveAll(settled.Contains);
-        }
-    }
-
     private static bool HasColumns(HashSet<ColumnId> columns, SchemaConstraint constraint) =>
         constraint.Columns.All(c => columns.Contains(ColumnId.Of(constraint.Table, c)))
         && (
             constraint.ParentTable is not { } parent
             || constraint.ParentColumns.All(c => columns.Contains(ColumnId.Of(parent, c)))
         );
-
-    private static bool Take(List<SchemaConstraint> source, Predicate<SchemaConstraint> match)
-    {
-        var index = source.FindIndex(match);
-
-        if (index < 0)
-        {
-            return false;
-        }
-
-        source.RemoveAt(index);
-        return true;
-    }
 }

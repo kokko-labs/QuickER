@@ -12,13 +12,13 @@ using QuickER.Provider.Sync.TableRebuilds;
 namespace QuickER.Provider.Sync;
 
 /// <summary>
-/// 同期の計画を文の並びとして作る（呼ぶのは製品の入口 <see cref="SyncPlanner"/> の 1 か所だけ）。逐次 DDL の方言は選択 → 組み立て → 評価 → 前寄せと取り下げの輪 → 前後の名指し、テーブル再構築の方言は
+/// 同期の計画を文の並びとして作る（呼ぶのは製品の入口 <see cref="SyncPlanner"/> の 1 か所だけ）。逐次 DDL の方言は選択 → 組み立て → 評価 → 前寄せと取り下げの輪、テーブル再構築の方言は
 /// 選択 → 組み立て → 評価
 /// </summary>
 /// <remarks>
 /// <para>
 /// テーブル再構築の方言（<see cref="TableRebuildDialects.Requires"/>）は、選択（<see cref="PlanSelection.PrepareSelection"/>）→ 組み立て
-/// （<see cref="TableRebuildScheduler"/>）→ 評価（<see cref="AssessmentRules.Assess"/>）を 1 回だけ流す。前寄せ・取り下げ・前後の名指しは無い。
+/// （<see cref="TableRebuildScheduler"/>）→ 評価（<see cref="AssessmentRules.Assess"/>）を 1 回だけ流す。前寄せ・取り下げは無い。
 /// 計画の入力か DB の今の図が無ければ、選択の後に <see cref="InvalidOperationException"/>。
 /// </para>
 /// <para>逐次 DDL の方言の段（周ごとに繰り返す）：</para>
@@ -43,17 +43,13 @@ namespace QuickER.Provider.Sync;
 /// （<see cref="UniqueRebuildWithdrawal"/>）、その項目を取り下げて周の先頭（選択）へ戻る。見つからなければ組を先頭へ移す
 /// （<see cref="MoveFirst"/>）。
 /// </item>
-/// <item>
-/// 前後の名指し（同じ方言で）：移した後の並びを歩き直し、既存の行で断られうる文と、前寄せしなかった断られるとみなす文（前寄せした文が
-/// 断られるとみなす文のときだけ）の前後で外れている制約を名指しする（<see cref="RefusableChangeNaming"/>）。
-/// </item>
 /// </list>
 /// <para>
 /// 周の数は選んだ項目の数の 2 倍 + 1 までで、超えたら <see cref="InvalidOperationException"/>（1 周は、選んだ項目を 1 つ取り下げるか、古い側を
 /// 残す作り直しを 1 つ以上増やすだけなので、超えるのは、決めた項目を次の周の選択へ伝えていないとき）。
 /// </para>
 /// <para>
-/// 警告の並びは、選択の名指し → 評価の規則 → 取り下げの名指し（取り下げた順）→ 前後の名指し。外した項目の並びは、選択が外した項目 →
+/// 警告の並びは、選択の名指し → 評価の規則 → 取り下げの名指し（取り下げた順）。外した項目の並びは、選択が外した項目 →
 /// 取り下げた項目（取り下げた順）。
 /// </para>
 /// </remarks>
@@ -146,10 +142,9 @@ internal static class StepPlanner
             AssessmentRules.Add(warnings, findings?.SharedNames ?? []);
 
             var movedFirst = 0;
-            CertainRefusal? moved = null;
 
             // DDL が暗黙コミットされる方言では、必ず断られる文を先頭へ移し（付け直すキーの削除が 2 つ以上の組は、一意制約の作り直しを
-            // 取り下げて選択からやり直す）、移した後の並びで断られうる文の前後の制約を名指しする
+            // 取り下げて選択からやり直す）
             if (!capabilities.TransactionalDdl && live is not null)
             {
                 var refusal = findings!.StopFirst;
@@ -175,18 +170,9 @@ internal static class StepPlanner
 
                     steps = MoveFirst.Apply(steps, refusal);
                     movedFirst = refusal.Moved.Count;
-                    moved = refusal;
                 }
 
                 AssessmentRules.Add(warnings, carried.Select(c => c.Warning));
-                AssessmentRules.Add(
-                    warnings,
-                    RefusableChangeNaming.Constraints(
-                        PlanWalk.Over(steps, live, capabilities),
-                        prepared.Facts,
-                        moved
-                    )
-                );
             }
 
             excluded.AddRange(carried.Select(c => c.Item));
@@ -215,7 +201,7 @@ internal static class StepPlanner
     /// テーブル再構築の方言の計画を、文の並びとして作る（選択 → 組み立て → 評価）
     /// </summary>
     /// <remarks>
-    /// 前寄せ・取り下げ・前後の名指しは無い（再構築の方言は表ごと作り直し、文を流す途中で外れたまま残る制約を作らない）ので、周は 1 回だけ。
+    /// 前寄せ・取り下げは無い（再構築の方言は表ごと作り直し、文を流す途中で外れたまま残る制約を作らない）ので、周は 1 回だけ。
     /// 計画の入力か DB の今の図が無ければ、選択の後に <see cref="InvalidOperationException"/>。
     /// </remarks>
     private static StepPlannerResult PlanTableRebuilds(

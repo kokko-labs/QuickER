@@ -339,23 +339,21 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
     }
 
     [Fact(
-        DisplayName = "[列の変更の総当たり] 計画は、DB が行のせいで断る変更の前後で外す外部キーを名指しし、必ず通る変更では名指ししない"
+        DisplayName = "[列の変更の総当たり] 型の変更が既存の行で断られうるかの宣言は、DB が断った変更を必ず数え、どの値も入る変更を数えない"
     )]
-    public void Plan_AnnouncesExactlyTheRefusableChanges()
+    public void NarrowsType_FollowsTheMeasuredAnswers()
     {
         var problems = new List<string>();
-        var checkedRows = new Dictionary<(string Dialect, bool Announces), int>();
-        SyncPlanFuzzDialect[] dialects =
-        [
-            new MySqlSyncPlanFuzzDialect(null!),
-            new OracleSyncPlanFuzzDialect(null!),
-        ];
+        var checkedRows = new Dictionary<(string Dialect, bool Refusable), int>();
+        var dialects = Dialects();
 
         foreach (var dialect in dialects)
         {
+            var capabilities = dialect.Provider.GetSyncCapabilities(null);
+
             foreach (var row in SyncColumnChangeRows.For(dialect.Name))
             {
-                if (row.PlanAnnounces is not { } expected)
+                if (row.DeclaredRefusable is not { } expected)
                 {
                     continue;
                 }
@@ -363,13 +361,10 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
                 checkedRows[(row.Dialect, expected)] =
                     checkedRows.GetValueOrDefault((row.Dialect, expected)) + 1;
 
-                // 外部キーを付け直さない行も、付け直す同期に置いて判定だけを見る
-                var named = AnnouncedAroundChange(dialect, row with { RebuildsForeignKey = true });
-
-                if (named.Count > 0 != expected)
+                if (capabilities.NarrowsType(row.From, row.To) != expected)
                 {
                     problems.Add(
-                        $"{row.Id} ({row.From} -> {row.To}): expected {(expected ? "a warning that names" : "no warning about")} {SyncColumnChangeCase.ForeignKey}, got [{string.Join(" | ", named)}]"
+                        $"{row.Id} ({row.From} -> {row.To}): the declaration answers {!expected}, the database says {expected}"
                     );
                 }
             }
@@ -377,14 +372,14 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
 
         foreach (var (key, count) in checkedRows)
         {
-            output.WriteLine($"{key.Dialect} announces={key.Announces}: {count} 行");
+            output.WriteLine($"{key.Dialect} refusable={key.Refusable}: {count} 行");
         }
 
-        // 照らさない行は、漏れも余計な警告も赤にならないので、数と名前を出す
+        // 照らさない行は、宣言の誤りが赤にならないので、数と名前を出す
         foreach (
             var group in dialects
                 .SelectMany(dialect => SyncColumnChangeRows.For(dialect.Name))
-                .Where(row => row.PlanAnnounces is null)
+                .Where(row => row.DeclaredRefusable is null)
                 .GroupBy(row => (row.Dialect, row.UnjudgedReason))
         )
         {
@@ -393,12 +388,48 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
             );
         }
 
-        checkedRows.Should().HaveCount(dialects.Length * 2, "どの方言も、両向きの行を持つ");
-        NotGeneratedGuard.Verify("計画の名指しが、行に書いた実 DB の答えと食い違う", problems);
+        checkedRows.Should().HaveCount(dialects.Count * 2, "どの方言も、両向きの行を持つ");
+        NotGeneratedGuard.Verify("型の変更の宣言が、行に書いた実 DB の答えと食い違う", problems);
     }
 
-    /// <summary>行の変更と外部キーの付け直しを一緒に選んだ計画の、その外部キーの前後の名指し</summary>
-    private static List<string> AnnouncedAroundChange(
+    [Fact(
+        DisplayName = "[列の変更の総当たり] 流す前の知らせは、どの行の変更でも、その前後で外す外部キーを名指しする"
+    )]
+    public void Notice_NamesTheForeignKeyAroundEveryChange()
+    {
+        var problems = new List<string>();
+
+        foreach (var dialect in Dialects())
+        {
+            var count = 0;
+
+            // 外部キーを付け直さない行も、付け直す同期に置いて見る
+            foreach (var row in SyncColumnChangeRows.For(dialect.Name))
+            {
+                count++;
+                var noticed = NoticedConstraints(dialect, row with { RebuildsForeignKey = true });
+
+                if (!noticed.Contains(SyncColumnChangeCase.ForeignKey))
+                {
+                    problems.Add(
+                        $"{row.Id}: the notice does not name {SyncColumnChangeCase.ForeignKey}, got [{string.Join(" | ", noticed)}]"
+                    );
+                }
+            }
+
+            output.WriteLine($"{dialect.Name}: {count} 行");
+            count.Should().BePositive(dialect.Name);
+        }
+
+        NotGeneratedGuard.Verify("流す前の知らせが、外す外部キーを名指ししない", problems);
+    }
+
+    /// <summary>DDL を文ごとに確定する方言</summary>
+    private static IReadOnlyList<SyncPlanFuzzDialect> Dialects() =>
+        [new MySqlSyncPlanFuzzDialect(null!), new OracleSyncPlanFuzzDialect(null!)];
+
+    /// <summary>行の変更と外部キーの付け直しを一緒に選んだ計画の、流す前の知らせが名指しする制約の名前</summary>
+    private static List<string> NoticedConstraints(
         SyncPlanFuzzDialect dialect,
         SyncColumnChangeRow row
     )
@@ -417,30 +448,25 @@ public sealed class SyncColumnChangeTableTests(ITestOutputHelper output)
         );
         testCase.Select(diff.Items);
 
+        var plan = new SyncPlanner().BuildPlan(
+            diff.Items.Where(item => item.IsSelected),
+            capabilities,
+            new SyncPlanContext
+            {
+                LiveEntities = live.Entities,
+                LiveRelationships = live.Relationships,
+            }
+        );
+
         return
         [
-            .. new SyncPlanner()
-                .BuildPlan(
-                    diff.Items.Where(item => item.IsSelected),
-                    capabilities,
-                    new SyncPlanContext
-                    {
-                        LiveEntities = live.Entities,
-                        LiveRelationships = live.Relationships,
-                    }
+            .. SyncDetachNoticeText
+                .Of(
+                    plan,
+                    SyncDetachNoticeText.ImportOf(dialect.Name, live.Entities, live.Relationships),
+                    capabilities
                 )
-                .Warnings.Where(warning =>
-                    warning.Kind
-                        is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
-                            or SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
-                            or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
-                            or SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
-                    && warning.Detail.StartsWith(
-                        SyncColumnChangeCase.ForeignKey + " ",
-                        StringComparison.Ordinal
-                    )
-                )
-                .Select(warning => $"{warning.Kind}: {warning.Detail}"),
+                .Select(drop => SyncDetachNoticeText.NameOf(drop.Constraint)),
         ];
     }
 

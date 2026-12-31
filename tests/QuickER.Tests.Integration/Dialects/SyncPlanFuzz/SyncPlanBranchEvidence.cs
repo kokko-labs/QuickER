@@ -35,14 +35,19 @@ internal static class SyncPlanBranchEvidence
                 outcome.Plan is { MovedFirstCount: > 0 } plan
                 && plan.Steps[0] is AlterColumnStep { TableName: "p" },
 
-            // 既存の行で断られうる文の前後の名指しが、u と x の一意制約の追加を挙げる（一部が NULL の重複を重なりとみなす方言で、
-            // NULL 許容の列の一意制約を証拠に使わなかった＝項目 pa1）
-            ["row-dependent-named-widened-unique"] = outcome =>
+            // u と x の一意制約の追加が、外部キーを外してから付け直すまでの間にある（一部が NULL の重複を重なりとみなす方言では、この追加が
+            // 断られると、外した外部キーが外れたまま残る＝項目 pa1）
+            ["widened-unique-while-foreign-key-is-out"] = outcome =>
                 outcome.Plan is { } plan
-                && plan.Warnings.Any(w =>
-                    w.Kind == SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
-                    && w.Detail.Contains("UNIQUE p (u, x)", StringComparison.Ordinal)
-                ),
+                && plan
+                    .Steps.TakeWhile(s =>
+                        s is not AddUniqueConstraintStep { TableName: "p", Columns: ["u", "x"] }
+                    )
+                    .Count()
+                    is var added
+                && added < plan.Steps.Count
+                && plan.Steps.Take(added).OfType<DropForeignKeyStep>().Any()
+                && plan.Steps.Skip(added).OfType<AddForeignKeyStep>().Any(),
 
             // 計画の文の並びで、c1 の外部キーをそのまま付け直す文が、親を p2 へ移した d の外部キーを付ける文より前（定義を変えた作り直しを
             // そのままの付け直しの後ろへ回した＝項目 m4-pd1）

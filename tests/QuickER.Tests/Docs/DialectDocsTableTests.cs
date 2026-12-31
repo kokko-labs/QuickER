@@ -449,9 +449,6 @@ public sealed class DialectDocsTableTests
             c.FillOfAddedNotNullColumn("int") == AddedNotNullColumnFill.Refused,
         ["Changing a column that a computed column uses is refused"] = c =>
             c.AlterColumnBlockedByComputedColumn,
-        [
-            "A wider unique constraint can be refused by rows that are NULL in an existing unique constraint"
-        ] = c => c.UniqueConstraintComparesPartiallyNullKeys,
     };
 
     /// <summary>T-Q の「数える単位」の語（英語・日本語）</summary>

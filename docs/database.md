@@ -813,40 +813,22 @@ Adding such a foreign key is selected at first, and the confirmation before runn
   A column change that the database accepts with the foreign key in place (lengthening a variable-length column where the table below says so) is not counted as refused.
   On MySQL this depends on the column's maximum length in bytes, which the sync reads on import.
   A column without that fact, or a change of character set, counts as refused.
-  The sync does not read the rows, so it cannot tell beforehand whether the rows refuse a statement: a new primary key or unique constraint on columns with duplicate values, `NOT NULL` on a column that holds NULL, a type shorter or narrower than the values, a `NOT NULL` column added to a table that has rows (where the table below says so), a change to a column of a table with computed columns (where the table below says so), a column dropped from a table with computed columns, or a foreign key re-created with another referenced table or other column pairs.
-  A type change is left uncounted only when every value of the current type is certain to fit the new type.
-  Besides a shorter length or fewer digits, a change of the sign, of the time zone part, or of the character set, and removing a choice of an `enum` or `set`, are counted.
-  A change that is not certain is counted, so a statement in the note may still go through.
-  On MySQL, a change of a `date`, `datetime`, or `timestamp` type is counted even when it only adds digits, because the value `0000-00-00` makes MySQL refuse it.
-  Every dialect refuses dropping a column that a computed column uses, and the diagram does not hold which columns the expression uses, so a dropped column of a table with computed columns is counted on every dialect.
-  A foreign key re-created with another referenced table or other column pairs is refused by rows whose values the new parent does not have.
-  A foreign key re-created with only other referential actions is not counted for this reason, because parent values do not refuse it.
-  On MySQL, a statement that changes a column type, adds or re-adds a foreign key, or drops the primary key is also counted when its table has a date column (`date`, `datetime`, or `timestamp`).
-  MySQL copies the rows of the table for these statements, and it refuses them when a column that does not change holds the date `0000-00-00` (error 1292).
-  Without a row that holds that date, the statement is not refused.
-  When the confirmation gives this reason, fix the rows that hold that date before you sync (set another date, or NULL if the column allows it).
-  For such a statement, the confirmation names every constraint that the script drops before it and adds back after it, or drops for a later change (a foreign key or unique constraint whose column or table the sync removes, a unique constraint the new primary key replaces).
-  If the rows refuse the statement, the named constraints stay dropped (partially applied).
-  On MySQL, the confirmation names constraints in the same way, in a separate note, for a statement that may exceed a length limit.
+  The sync does not read the rows, so it cannot tell beforehand whether the rows refuse a statement, and the confirmation does not say so.
+  Rows can refuse, for example, a primary key or unique constraint on columns with duplicate values, `NOT NULL` on a column that holds NULL, a type that does not fit the values, a `NOT NULL` column added to a table that has rows (where the table below says so), a change to or a drop of a column that a computed column uses, and a foreign key on values that the parent does not have.
+  To find out beforehand, run the script once on a copy of the production data.
+  MySQL refuses a change that copies the rows of the table (such as changing a column type, adding a foreign key, or dropping the primary key) even when only a column that does not change holds the date `0000-00-00` (error 1292).
+  Fix the rows that hold that date before you sync (set another date, or NULL if the column allows it).
+  The sync does not check the length limits of MySQL beforehand either.
   MySQL refuses a statement that makes the columns of a primary key, unique constraint, or foreign key longer than 3,072 bytes in total (error 1071), or the columns of one row longer than 65,535 bytes in total (error 1118), even when the table has no rows.
-  The same applies to creating a new table, which the note shows as `CREATE TABLE` with the table name.
-  When this note appears, shorten the columns in the diagram or take them out of the key before you sync.
-  The sync changes columns before it drops columns, so a column that the same sync drops still counts toward the length of a row; to avoid that, sync the column drop first.
-  For the length of a row, the sync counts only `char`, `varchar`, `binary`, and `varbinary` columns, so MySQL can still refuse a statement very close to the limit without a note.
-  The sync also does not check the length of non-unique indexes, which the import does not read, or the lower limit (767 bytes) of tables with the `REDUNDANT` or `COMPACT` row format.
-  A new primary key or unique constraint is not counted when its columns include the columns of a primary key or unique constraint the database already has, so reordering the primary key is never named.
-  A new primary key that puts a computed column allowing NULL in the key is still counted, because the sync does not make that column `NOT NULL` and a row where the column is NULL refuses the key.
-  Where the table below says a wider unique constraint can be refused by rows that are NULL in the old key, a new unique constraint is still counted when the unique constraint it includes has only columns that allow NULL.
+  The sync changes columns before it drops columns, so a column that the same sync drops still counts toward the length of a row.
+  If MySQL refuses the statement, shorten the columns in the diagram or take them out of the key.
   Among the drops run together, the drops of a unique constraint that is re-created (a named constraint whose columns change) and of a primary key that is replaced run last, so a refused sync leaves that key in its old form.
   When two or more of those keys are re-created, one of them would be lost whatever the order, so one unique constraint re-creation is left out of the script and named in the confirmation; the unique constraint left in place keeps supporting the foreign key, and the other changes still run.
   Some statements may be refused because of a foreign key the sync keeps, but the sync cannot tell beforehand.
   On Oracle, they are a column change to a pair of types QuickER has not checked and dropping a key when the import did not read which key the foreign key is bound to; on MySQL, they are dropping a key on the child table of a foreign key (an index the import does not read may still support the foreign key).
   The sync treats such a statement as refused, but it can run only one of them first.
   When that statement needs drops that come before it (a foreign key that uses the same key or column), the drops you selected move to the front with it.
-  When one of those drops belongs to a constraint that is added back, the statement is not moved, and the confirmation names that constraint.
-  When the script has two or more of them and no statement that is known to be refused, the confirmation names every constraint that the script drops before one of the later ones and adds back after it.
-  If the database refuses a later one, the named constraints stay dropped.
-  When a statement that is known to be refused runs first, these constraints are not named, because the sync stops at that statement and changes nothing.
+  When one of those drops belongs to a constraint that is added back, the statement is not moved.
   Foreign key additions run in this order: foreign keys re-added as they were dropped, foreign keys re-created with only other referential actions, foreign keys re-created with another referenced table or other column pairs, new foreign keys, and those whose referenced columns are not proven to be a key, so a foreign key that existing rows refuse does not stop the re-adds before it
 - On SQL Server, PostgreSQL, MySQL, and Oracle, the sync does not check the views in the database (views are not part of the diagram), and the confirmation does not name them.
   What happens to a view that reads a column or table the sync drops depends on the database.
@@ -856,6 +838,25 @@ Adding such a foreign key is selected at first, and the confirmation before runn
   On SQLite, a change that would leave a view unreadable is left out and named (see [SQLite diff sync](#sqlite-diff-sync-table-rebuilds))
 - The Oracle script and DDL can also be run by hand in SQL*Plus.
   Ordinary statements end with `;`, and a `/` line follows only a PL/SQL block, so each statement runs exactly once (SQL*Plus runs the previous statement again on a `/` line)
+
+#### The notice of constraints a sync removes
+
+On MySQL and Oracle, the confirmation before running names every primary key, unique constraint, and foreign key that may stay removed if the sync stops partway.
+On SQL Server, PostgreSQL, and SQLite, a sync that stops rolls back as a whole, so this notice is not shown.
+
+| Group | Constraints in it |
+|---|---|
+| Added back later | Constraints removed to change a column type or a key, and added back with the same definition |
+| Added back with a new name or definition | Constraints whose name, columns, referenced table, or referential actions you changed in the diagram, and a primary key whose columns changed |
+| Not added back | Constraints that go away with their column or table, and unique constraints that the new primary key replaces |
+
+- The notice always names all of them, whether or not the database is likely to refuse something.
+  If the sync runs to the end, the constraints end up as you selected
+- Constraints you chose to drop are not in the notice
+- "Save SQL" shows the same confirmation, and the comment at the top of the file holds the notice too.
+  QuickER cannot tell you what is missing when a script you run by hand stops partway, so also save the restore script with "[Save Restore SQL](#saving-the-restore-sql)" before you run it
+
+When a sync you run in QuickER stops partway, the constraints that stayed removed are listed and you can restore them (see [Restoring constraints after a sync stops partway](#restoring-constraints-after-a-sync-stops-partway)).
 
 #### How the dialog behaves
 
@@ -931,8 +932,8 @@ Use it when someone else runs the script or when it runs later, such as when you
 You can save the script only before you run it.
 After a successful run the diff is read again and the SQL in the preview changes, so save the SQL before running it if you want to keep it.
 
-If the selected changes include table rebuilds, destructive changes, changes the database does not accept, or warnings, a confirmation shows the same details as a run before the file is saved.
-The changes that will be refused and the warnings are also written, in English, in the comment at the top of the file.
+If the selected changes include table rebuilds, destructive changes, changes the database does not accept, constraints that the notice names, or warnings, a confirmation shows the same details as a run before the file is saved.
+The changes that will be refused, the constraints that the notice names, and the warnings are also written, in English, in the comment at the top of the file.
 That comment also holds the dialect, the name of the database that was compared, and notes for the dialect.
 It does not hold the server name, the user name, or the password.
 The SQL after the comment is the same as the SQL on screen.
@@ -1048,7 +1049,6 @@ Foreign keys that rely on the changed primary key (they refer to the same column
 | Lowering the precision, scale or fractional seconds of a column needs the column to be empty | — | — | — | ✅ (ORA-01440, ORA-30082) | — |
 | Adding a `NOT NULL` column needs the table to be empty | ✅ | ✅ | — (filled with the type's implicit default; by default, refused for `date`, `datetime`, and spatial types) | ✅ (ORA-01758) | ✅ |
 | Changing a column that a computed column uses is refused | ✅ | ✅ (type changes) | — | ✅ (ORA-54031) | — (the table is rebuilt) |
-| A wider unique constraint can be refused by rows that are NULL in an existing unique constraint | — (NULLs count as equal) | — | — | ✅ (ORA-02299) | — |
 
 On MySQL, adding a `NOT NULL` `timestamp` column fills the existing rows with `0000-00-00 00:00:00` without an error under the default settings (or with the current date and time, depending on the settings).
 The confirmation before running names that column (a column of a new table is not named, because the table has no rows).
@@ -1064,9 +1064,9 @@ The same applies when dropping a unique constraint whose index is the only one s
 When a change leaves the two ends of a foreign key in the database with types that do not match after the sync (altering the type of only one side, for example), the foreign key is not dropped and re-added, and the column change fails as it is (the database stays unchanged).
 The confirmation names such a foreign key on every dialect, also on PostgreSQL and Oracle, which change the column with the foreign key in place.
 When the sync changes both ends to types that match, PostgreSQL and Oracle still drop the foreign key and re-add it after the column changes if the ends do not match while only one of them has changed, because the database refuses the first column change otherwise.
-Where the table above says a column change needs the column to be empty (a change of the type kind, that is the base type name such as `NUMBER` to `NVARCHAR2`, lowering the precision, scale or fractional seconds, and adding or removing the time zone part), the confirmation names every constraint (foreign key, primary key or unique constraint) that the script drops before such a change and adds back after it, or drops for a later change.
+The column changes that the table above allows only on an empty column are a change of the type kind (the base type name, such as `NUMBER` to `NVARCHAR2`), lowering the precision, scale or fractional seconds, and adding or removing the time zone part.
 Swapping a fixed-length and a variable-length string of the same family (`CHAR` and `VARCHAR2`, `NCHAR` and `NVARCHAR2`) without making it shorter is not counted as a change of the type kind there, because Oracle accepts it on a column that holds values.
-If the column has data, the change fails and the dropped constraints stay dropped.
+If the column has data, the change fails, and the constraints dropped before it stay dropped (see [The notice of constraints a sync removes](#the-notice-of-constraints-a-sync-removes)).
 QuickER treats such a type difference as one that can make re-adding the foreign key fail, and on MySQL / Oracle a failed re-add leaves the foreign key missing.
 Integer types that differ only in width are not a mismatch where the table above allows them on the two ends.
 Other pairs of different types that the database accepts, along with rows that have the same value as the parent, are not a mismatch either, and the foreign key is dropped and re-added as usual (decimal precisions on PostgreSQL and Oracle, integers referring to decimals on PostgreSQL, and a `char` that refers to a `varchar` on PostgreSQL and MySQL, for example).
@@ -1086,7 +1086,7 @@ The confirmation dialog lists those foreign keys so that you can change both end
 The other foreign keys are still dropped and re-added as usual, so the script contains those statements.
 Where the table above says DDL is committed implicitly, the change that the remaining foreign key refuses is placed first in the script, so the sync fails before anything is dropped.
 A column change that the database accepts with the foreign key in place is not placed first.
-Where the table above says a failed re-add can leave the foreign key dropped, the confirmation names a foreign key that the sync re-creates with another referenced table or other column pairs, because rows whose values the new parent does not have refuse the re-creation.
+A foreign key re-created with another referenced table or other column pairs is refused when rows hold values that the new parent does not have.
 If the referenced columns of a foreign key that the sync re-creates (around a primary key change, a column change or a dropped index) are not exactly the primary key or a unique constraint after the sync, the confirmation dialog warns that re-creating those foreign keys may fail.
 Such a failure rolls the whole script back, or, where the table above says so, leaves the warned foreign key dropped (partially applied); those re-creations run after every other foreign key addition, so no other foreign key is left dropped.
 The same warning appears when a foreign key you add or change refers to columns that are not exactly a primary key or a unique constraint after the sync.

@@ -49,6 +49,43 @@ public sealed partial class SyncLossMatrixTests(ITestOutputHelper output)
     }
 
     [Fact(
+        DisplayName = "[同期の消失の行列] 実 DB で流す組の判定は、流す前の知らせに無い制約の消失を食い違いにする"
+    )]
+    public void Replay_ReportsALossTheNoticeDoesNotName()
+    {
+        var notices = Outcomes
+            .Value.Where(o => SyncLossReplay.Cases(o.Case.Dialect).Contains(o.Case))
+            .Select(o =>
+                (
+                    o.Case,
+                    Notices: SyncDetachNoticeText.Of(
+                        o.Case.Dialect,
+                        SyncLossMatrix.Build(o.Case).World,
+                        o.Plan
+                    )
+                )
+            )
+            .Where(o => SyncLossReplay.Notices(o.Notices, o.Case))
+            .ToList();
+        notices.Select(o => o.Case.Victim).Distinct().Should().HaveCountGreaterThan(2);
+
+        foreach (var (c, drops) in notices)
+        {
+            // 消えうる制約の知らせだけを 1 つずつ外すと、残りの知らせではその消失を説明できない
+            var others = drops.Where(d => !SyncLossReplay.Notices([d], c)).ToList();
+            others.Should().HaveCount(drops.Count - 1, c.Id);
+            Result(lost: true, SyncLossReplay.Notices(drops, c)).IsMismatch.Should().BeFalse(c.Id);
+            Result(lost: true, SyncLossReplay.Notices(others, c)).IsMismatch.Should().BeTrue(c.Id);
+        }
+
+        Result(lost: false, noticed: false).IsMismatch.Should().BeFalse();
+        Result(lost: false, noticed: true, unnamed: true).IsMismatch.Should().BeTrue();
+
+        static SyncLossReplayResult Result(bool lost, bool noticed, bool unnamed = false) =>
+            new("refused", lost, noticed, unnamed, [], []);
+    }
+
+    [Fact(
         DisplayName = "[同期の消失の行列] どの値も入ると確かめていない型の変え方なら、計画が制約を名指しする"
     )]
     public void Spellings_NameTheForeignKeyUnlessTheChangeIsMeasured()
@@ -314,40 +351,40 @@ public sealed partial class SyncLossMatrixTests(ITestOutputHelper output)
     }
 
     [Fact(
-        DisplayName = "[同期の消失の行列] 名指しの文面は、同じ表・同じ種類の文だけを指す（名前の終わりが同じ別の表・同じ列の別の文に当たらない）"
+        DisplayName = "[同期の消失の行列] 規則 L1 は、知らせが空なら、通ると言い切れない文をまたいで外す制約を種類ごとに見つける（空振りしていない）"
     )]
-    public void Mentions_PointsAtTheSameStatementOnly()
+    public void UnnoticedConstraints_AreReportedForEveryKind()
     {
-        var world = new StatementWorld(DialectNames.MySql);
-        world.Pair();
-        var alter = world.Alter("c", "s", "varchar(40)");
-        var add = StatementWorld.AddColumn("c", ExpectationSchema.Nullable("s", "int"));
-        var drop = StatementWorld.DropColumn("c", "s");
-        var unique = StatementWorld.AddKey("c", "uq_c", "pid");
-        var dropUnique = StatementWorld.DropKey("c", "uq_c", "pid");
-        (string Texts, SyncStep[] Named)[] cases =
-        [
-            ("c.s: varchar(20) → varchar(40)", [alter]),
-            ("c.s: NOT NULL", [alter]),
-            ("p.v: DROP, c.s: varchar(20) → varchar(40)", [alter]),
-            ("abc.s: varchar(20) → varchar(40)", []),
-            ("c.s: ADD int", [add]),
-            ("c.s: DROP", [drop]),
-            ("abc.s: DROP", []),
-            ("UNIQUE c (pid)", [unique]),
-            ("UNIQUE c (pid): DROP", [dropUnique]),
-            ("UNIQUE c (pid, uv)", []),
-        ];
-
-        cases
-            .Select(c =>
-                $"{c.Texts} => {string.Join(", ", new[] { alter, add, drop, unique, dropUnique }.Where(step => SyncPlanLossRules.Mentions(c.Texts, step)).Select(SyncPlanLossRules.KindOf))}"
+        var kinds = Outcomes
+            .Value.SelectMany(o =>
+                SyncPlanLossRules
+                    .Evaluate(
+                        o.Case.Dialect,
+                        o.Live.Entities,
+                        o.Live.Relationships,
+                        o.Plan,
+                        notices: [],
+                        o.Script
+                    )
+                    .Where(loss => loss.Unit.StartsWith("L1 ", StringComparison.Ordinal))
+                    .Select(loss =>
+                        $"{o.Case.Dialect} {Regex.Match(loss.Unit, "-> ([A-Z ]+) \\(").Groups[1].Value}"
+                    )
             )
-            .Should()
-            .Equal(
-                cases.Select(c =>
-                    $"{c.Texts} => {string.Join(", ", c.Named.Select(SyncPlanLossRules.KindOf))}"
-                )
+            .GroupBy(kind => kind)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        foreach (var (kind, count) in kinds)
+        {
+            output.WriteLine($"{kind}: {count}");
+        }
+
+        kinds
+            .Keys.Should()
+            .BeEquivalentTo(
+                from dialect in new[] { DialectNames.MySql, DialectNames.Oracle }
+                from kind in new[] { "FOREIGN KEY", "PRIMARY KEY", "UNIQUE" }
+                select $"{dialect} {kind}"
             );
     }
 

@@ -112,9 +112,6 @@ internal static class BranchAxisLedgerEntries
     /// <summary>後の修正の区切り：同期の計画の直し残し（4 回目の効果測定）</summary>
     public const string SyncPlanSlice = "区切り「同期の計画の直し残し（4 回目の効果測定）」";
 
-    /// <summary>後の修正の区切り：計算列を含む一意制約の追加と作り直しを 4 方言の実 DB で流す行</summary>
-    public const string ComputedUniqueSlice = "区切り「計算列を含む一意制約の行」";
-
     /// <summary>後の修正の区切り：値の束縛と翻訳器の直し残し（4 回目の効果測定）</summary>
     public const string BindingSlice = "区切り「値の束縛と翻訳器の直し残し（4 回目の効果測定）」";
 
@@ -1349,7 +1346,7 @@ internal static class BranchAxisLedgerEntries
                                 "plan-move-first-key-drop-group-two-renamed-rebuilds-keeps-one-rebuild-mysql"
                             ),
                             Expect(
-                                "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-is-not-named"
+                                "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits"
                             )
                         ),
                     ]
@@ -3237,7 +3234,7 @@ internal static class BranchAxisLedgerEntries
         // reviews/review-measure3-repro/ ----
         BoundFixed(
             "pa1",
-            "Oracle の HoldsInLiveRows が、NULL 許容の列の live の一意制約を含む複合の一意制約を「既存の行で断られない」と証明し、追加が ORA-02299 で断られたとき前後で外した外部キーが名指しされずに消える（修正 G1a の直し残し・再現は v4-plan-ab-repro.patch）",
+            "Oracle の計画が、NULL 許容の列の live の一意制約を含む複合の一意制約を「既存の行で断られない」と証明し、追加が ORA-02299 で断られたとき前後で外した外部キーが名指しされずに消える（修正 G1a の直し残し・再現は v4-plan-ab-repro.patch）",
             new BranchBinding(
                 ShapeTable,
                 [
@@ -3248,7 +3245,7 @@ internal static class BranchAxisLedgerEntries
                 ],
                 "pa1-widen-unique-over-null-rows",
                 ["oracle"],
-                "row-dependent-named-widened-unique",
+                "widened-unique-while-foreign-key-is-out",
                 [
                     new(
                         "sqlserver",
@@ -3260,13 +3257,9 @@ internal static class BranchAxisLedgerEntries
             "`SyncPlan/ShapeRows`（静的な規則 R10・D9）",
             AxisAnswer.Range(
                 "dialect-declaration",
-                Decl(
-                    "SyncDialectCapabilities.UniqueConstraintComparesPartiallyNullKeys",
-                    "2026-11-26 の実測で Oracle が真（ORA-02299）、PostgreSQL・MySQL・SQLite は偽（受ける）。判定役は測った事実 SyncPlanFuzzDialect.UniqueComparesPartiallyNullKeys を読み、製品の宣言を読まない"
-                ),
                 Reads(
                     "SyncDialectCapabilities.TransactionalDdl",
-                    "偽の方言（MySQL・Oracle）だけで、断られた追加の前に外した制約が消えたまま残る（D9 が宣言を読む）",
+                    "偽の方言（MySQL・Oracle）だけで、断られた追加の前に外した制約が消えたまま残る（D9 が宣言を読む）。一部が NULL の行を重なりとみなすかは測った事実 SyncPlanFuzzDialect.UniqueComparesPartiallyNullKeys（2026-11-26 の実測で Oracle だけが真＝ORA-02299）で、計画は読まない",
                     ShapeRequired("pa1-widen-unique-over-null-rows")
                 )
             ),
@@ -3277,30 +3270,56 @@ internal static class BranchAxisLedgerEntries
                     Out(
                         "unique-alter-renamed",
                         Accept(
-                            "作り直しの追加も選んだ一意制約の追加と同じ証明（PlanFacts.HoldsInLiveRows）を通り、名前の有無は証明を変えない"
-                        )
+                                "作り直しの追加も選んだ一意制約の追加と同じ文で、名前の有無は DB の答えを変えない"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow(
+                                    "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits"
+                                )
+                            )
                     ),
                     Out(
                         "implicit-fk",
                         Accept(
-                            "断られうる文の証明は選んだ一意制約の追加の前後で外す制約を数え、暗黙の外部キーの付け直しは collateral-fk と同じ文で受ける"
-                        )
+                                "流す前の知らせは外す制約を由来に依らず全部名指しし、暗黙の外部キーの付け直しは collateral-fk と同じ文で受ける"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow(
+                                    "plan-empty-column-change-string-swap-keeping-length-commits"
+                                )
+                            )
                     ),
                     Out(
                         "implicit-unique",
                         Accept(
-                            "一意制約の外し直しは一意制約を足す文の証明を通らない（足す側の証明だけが対象）"
-                        )
+                                "同じ列の一意制約の外し直しは、同期の前に在った重なりの無い行のまま付け直すので断られない"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow(
+                                    "realdb-type-change-under-composite-key-and-unique-commits"
+                                )
+                            )
                     ),
                     Out(
                         "table-rebuild",
                         Accept(
-                            "再構築の方言（SQLite）は既存の行で断られうる文の名指しを持たない（DDL がトランザクションの中で流れる）"
-                        )
+                                "再構築の方言（SQLite）は流す前の知らせを持たない（DDL がトランザクションの中で流れる）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow(
+                                    "plan-row-dependent-change-add-unique-names-collateral-fk"
+                                )
+                            )
                     ),
                     Out(
                         "fk-alter-columns",
-                        Accept("外部キーの列の違いの作り直しは一意制約の追加の証明を読まない")
+                        Accept("外部キーの列の違いの作り直しは一意制約を足さない")
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(ExpectRow("realdb-mysql-fk-alter-to-other-column"))
                     ),
                     Out(
                         "fk-alter-action",
@@ -3962,7 +3981,7 @@ internal static class BranchAxisLedgerEntries
                     "SyncDialectCapabilities.IncompatibleForeignKeyTypeVerdict",
                     "製品の前寄せの型の判定が読む 3 値の宣言（断る・受ける・分からない）。Oracle は測った組だけを断る・受けると答え（精度の違う NUMBER どうしは受ける・ほかは分からない）、PostgreSQL は測った系統の組を断る・受けると答えて測っていない系統は分からない、SQL Server は並べられない組をどれも断り、MySQL は char・varchar どうしを受け、測った組（int と decimal の両向き・varchar と int・double と decimal・int unsigned と int）を断り、小数どうしとほかは分からない（2026-11-30 の実測）、SQLite はどれも受ける。"
                         + "分からない組は前寄せの等級 Presumed で、必ず断られる文（Certain）が無いときだけ前寄せする。判定役は製品の宣言を読まず、同じ事実の独立の写し（SyncPlanFuzzDialect.RefusesForeignKeyTypes）で予言する。宣言と事実の一致は SyncPlanFuzzOracleTests.ProductRefusesForeignKeyTypes_MatchesMeasuredFacts と ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown が、Oracle の測った組は ProductOracleDeclaration_ClaimsOnlyPairsOfMeasuredRows と実 DB の ForeignKeyTypeVerdicts_HoldOnRealDatabase が照らす。"
-                        + "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画は、製品が前寄せしなかった文の前後を ConstraintRebuildAroundPresumedRefusal で名指しし（期待の行 plan-name-around-presumed-refusal-*）、生成器がこの形を作らないことを作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す"
+                        + "断られるとみなす文が 2 つ以上あり必ず断られる文が無い計画は、製品が前寄せしなかった文の前で外す制約を流す前の知らせが名指しし（期待の行 plan-name-around-presumed-refusal-*）、生成器がこの形を作らないことを作らない形の Pending SyncPlanFuzzGenerator/unmeasured-fk-type-pair-moved-first が名指す"
                 ),
                 Reads(
                     "SyncDialectCapabilities.TransactionalDdl",
@@ -5703,8 +5722,12 @@ internal static class BranchAxisLedgerEntries
                 Expect("plan-move-first-child-side-two-readded-keeps-one-rebuild-mysql")
             ),
             ["pa1"] = DirectionPositionIrrelevant(
-                "既存の行で断られない証明（HoldsInLiveRows）は一意制約の列集合と構成列の NULL 許容だけを読み、外部キーの親の側・子の側の変更と、キーの中の列の位置で分岐しない"
-            ),
+                    "追加が断られるかは一意制約の列集合と構成列の NULL だけで決まり、外部キーの親の側・子の側の変更と、キーの中の列の位置で分岐しない"
+                )
+                .ProvedBy(
+                    ExpectRow("plan-row-dependent-change-add-unique-names-collateral-fk"),
+                    ExpectRow("plan-empty-column-change-string-swap-keeping-length-commits")
+                ),
             ["pe3"] = DirectionPositionIrrelevant(
                 "判定は SET DEFAULT の外部キーの子の列の同期後の NULL 許容と DB の既定値だけを読む子の側だけの規則で、親の側の列の変更とキーの中の列の位置で分岐しない"
             ),
@@ -5718,8 +5741,12 @@ internal static class BranchAxisLedgerEntries
                 "外部キーの追加の並びは外す文と付ける文の身元と定義の比べで段を決め、どちらの端の列を変えたかとキーの中の列の位置を読まない（前寄せの型の判定は項目 ah-move-first・pe1 が答える）"
             ),
             ["fix-g1a"] = DirectionPositionIrrelevant(
-                "前後の名指しは文の並びを歩いた制約の身元で外す文と付ける文を組み、外部キーのどちらの端の変更か・キーの中の列の位置で分岐しない"
-            ),
+                    "流す前の知らせは文を順に当てて無くなる制約を集め、外部キーのどちらの端の変更か・キーの中の列の位置で分岐しない"
+                )
+                .ProvedBy(
+                    ExpectRow("plan-empty-column-change-string-swap-keeping-length-commits"),
+                    ExpectRow("plan-name-around-presumed-refusal-two-child-side-key-drops-mysql")
+                ),
             ["tn-type-spelling"] = DirectionPositionIrrelevant(
                 "型の比較は両側へ同じ正規化を当てる対称な判定で、外部キーのどちらの端の綴りかとキーの中の列の位置を読まない"
             ),
@@ -12667,7 +12694,7 @@ internal static class BranchAxisLedgerEntries
             ),
             AnswerOnly(
                 "fix-g1a",
-                "区切り G1a（294a8e7d）の、暗黙コミットの方言で既存の行で断られうる文の前後で外して付け直す制約を全部名指しする枝を答える。同じコミットの SQLite の実行器の読み切り（E1・SqliteScripts）は答えない（漏れ 4PE3＝生成列が読む列の削除を断られうる文に数えない形は review-measure4）",
+                "区切り G1a（294a8e7d）の、暗黙コミットの方言で、既存の行で断られうる文のあいだ外れている制約を全部名指しする枝を答える（名指しするのは流す前の知らせ DetachedConstraintNotice で、断られる見込みを読まない）。同じコミットの SQLite の実行器の読み切り（E1・SqliteScripts）は答えない（漏れ 4PE3＝生成列が読む列の削除の前で外した制約を名指ししない形は review-measure4）",
                 SyncPlan,
                 ["mysql", "oracle"],
                 TransactionalDialectsExcluded(
@@ -12682,11 +12709,11 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Decl(
                         "SyncDialectCapabilities.AlterColumnBlockedByComputedColumn",
-                        "真の Oracle は計算列のある表の列の変更を断られうる文に数え、偽の MySQL は数えない"
+                        "真の Oracle だけが計算列の読む列の変更を断る。計画は断られることを前もって言わず、外す制約だけを知らせる"
                     ),
                     Decl(
                         "SyncDialectCapabilities.FillOfAddedNotNullColumn",
-                        "真の Oracle は行のある表への NOT NULL の列の追加を断られうる文に数え、偽の MySQL は数えない"
+                        "Oracle は行のある表への NOT NULL の列の追加を断り、MySQL は型の暗黙の既定値で埋める。計画は断られることを前もって言わず、外す制約だけを知らせる"
                     )
                 ),
                 AxisAnswer.Cross(
@@ -12702,14 +12729,27 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique-alter-renamed",
                             Accept(
-                                "名前の変わる作り直しの外す文と付ける文は同じ対（SyncStep.Pair）を持ち、前後の名指しの範囲を対で決める枝は項目 m5-key-drop-group が答える"
-                            )
+                                    "名前の変わる作り直しの外す文と付ける文は同じ対（SyncStep.Pair）を持ち、行き先を対で決める枝は項目 m5-key-drop-group が答える"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits"
+                                    )
+                                )
                         ),
                         Out("table-rebuild", Accept("再構築の方言（SQLite）は範囲の外")),
                         .. OutEach(
                             Accept(
-                                "作り直しの外部キーは、断られうる文の前後で外す制約として collateral-fk と同じ数え方を通る"
-                            ),
+                                    "作り直しの外部キーは、外す制約として collateral-fk と同じ数え方で知らせに入る"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow("realdb-mysql-fk-alter-to-other-column"),
+                                    ExpectRow(
+                                        "plan-arrange-fk-action-only-rebuild-before-parent-retarget-names-retarget"
+                                    )
+                                ),
                             "fk-alter-columns",
                             "fk-alter-action",
                             "fk-alter-parent"
@@ -12760,8 +12800,14 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unnamed-unique-twin",
                             Accept(
-                                "名前の無い一意制約は SQLite の取込だけが作り（src/QuickER.Model/CLAUDE.md「一意制約」）、SQLite は範囲の外（再構築の方言で前後の名指しを持たない）"
-                            )
+                                    "名前の無い一意制約は SQLite の取込だけが作り（src/QuickER.Model/CLAUDE.md「一意制約」）、SQLite は範囲の外（再構築の方言で、流す前の知らせを持たない）"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-uq-unnamed-twin-drop-of-a-b-with-column-a-names-b-a-dropped-with-column"
+                                    )
+                                )
                         ),
                         .. OutEach(
                             Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
@@ -19006,9 +19052,9 @@ internal static class BranchAxisLedgerEntries
                     new RangeExclusion(
                         "oracle",
                         AcceptPlan(
-                            "変えない列の値を確かめ直さない（行 plan-copied-dates-date が、名指ししないことを見る）"
-                        ),
-                        "SyncDialectCapabilities.RevalidatesOnRowCopy"
+                                "変えない列の値を確かめ直さない（行 plan-copied-dates-date が、同じ形をコミットすることを見る）"
+                            )
+                            .ProvedBy(ExpectRow("plan-copied-dates-date"))
                     ),
                 ],
                 AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
@@ -19138,8 +19184,7 @@ internal static class BranchAxisLedgerEntries
                         "oracle",
                         AcceptPlan(
                             "同期で伸ばせる長さの範囲ではキーの長さで断らない（行 plan-index-key-longest-oracle）"
-                        ),
-                        "SyncDialectCapabilities.LengthLimits"
+                        )
                     ),
                 ],
                 AxisAnswer.Range("dialect-declaration", ImplicitCommitDeclaration),
@@ -19856,7 +19901,7 @@ internal static class BranchAxisLedgerEntries
     private static BranchAxisItem KeyDropGroupItem =>
         AnswerOnly(
             "m5-key-drop-group",
-            "前寄せのキーの削除の組（Refusals.FindCertain）と前後の名指し（RefusableChangeNaming）が、後ろで付け直すキーの削除を名前で数え、名前の変わる・名前の無い形への一意制約の作り直し（AlterUniqueConstraint の展開）を付け直しに数えないので、MySQL で付け直すキーが 2 つの組の取り下げが起きずに一意制約が消えたまま残るか、付け直す削除を組の最後へ回さない（5 回目の効果測定の 5S2E7）",
+            "前寄せのキーの削除の組（Refusals.FindCertain）が、後ろで付け直すキーの削除を名前で数え、名前の変わる・名前の無い形への一意制約の作り直し（AlterUniqueConstraint の展開）を付け直しに数えないので、MySQL で付け直すキーが 2 つの組の取り下げが起きずに一意制約が消えたまま残るか、付け直す削除を組の最後へ回さない（5 回目の効果測定の 5S2E7）",
             SyncPlan,
             ["mysql", "oracle"],
             [
@@ -19908,7 +19953,7 @@ internal static class BranchAxisLedgerEntries
                             "plan-move-first-key-drop-group-two-renamed-rebuilds-keeps-one-rebuild-mysql"
                         ),
                         Expect(
-                            "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-is-not-named"
+                            "plan-row-dependent-change-renamed-unique-rebuild-before-later-refusable-commits"
                         )
                     ),
                     InWith(
@@ -21748,8 +21793,14 @@ internal static class BranchAxisLedgerEntries
                     new(
                         "oracle",
                         Accept(
-                            "DB は計算列を主キーへ入れる変更を受け、主キーの付与が NULL 許容の計算列を NOT NULL にする（実測：Oracle 23 の VIRTUAL）。宣言は Accepted で、規則は外さず、NOT NULL 化も足さない（期待の行 plan-pk-change-onto-computed-column-* は受けてコミットすることを照らす）。計算列が NULL の行では付与が断られるので、その付与は既存の行で断られうる文に数えて名指しする（PlanFacts.PrimaryKeyHoldsInLiveRows・期待の行 realdb-pk-change-onto-computed-column-with-null-row-names-primary-key）"
-                        ),
+                                "DB は計算列を主キーへ入れる変更を受け、主キーの付与が NULL 許容の計算列を NOT NULL にする（実測：Oracle 23 の VIRTUAL）。宣言は Accepted で、規則は外さず、NOT NULL 化も足さない（期待の行 plan-pk-change-onto-computed-column-* は受けてコミットすることを照らす）。計算列が NULL の行では付与が断られるので、外れたまま残る主キーは流す前の知らせが名指しする（期待の行 realdb-pk-change-onto-computed-column-with-null-row-names-primary-key）"
+                            )
+                            .Within(SyncPlanWholeScope)
+                            .ProvedBy(
+                                ExpectRow(
+                                    "realdb-pk-change-onto-computed-column-with-null-row-names-primary-key"
+                                )
+                            ),
                         "SyncDialectCapabilities.ComputedColumnInPrimaryKey"
                     ),
                     new(
@@ -21778,15 +21829,16 @@ internal static class BranchAxisLedgerEntries
                 ),
                 AxisAnswer.Cross(
                     "step-origin",
-                    In("selected", "implicit-pk"),
                     [
-                        Out(
+                        .. In("selected", "implicit-pk"),
+                        // 計算列を含む一意制約の作り直し（通る形と、値の重なりで断られる形）
+                        InWith(
                             "unique-alter-renamed",
-                            LevelReason.Pending(
-                                ComputedUniqueSlice,
-                                "計算列を主キーへ入れる変更の判定は主キーの変更だけを読み、一意制約の作り直しを通らない。計算列を含む一意制約の作り直しを実 DB で流す行が無いので、足して確かめる"
-                            )
+                            Expect("realdb-computed-unique-rebuild-commits"),
+                            Expect("realdb-computed-unique-rebuild-over-duplicates-names-unique")
                         ),
+                    ],
+                    [
                         .. OutEach(
                             Accept(
                                 "計算列を主キーへ入れる付与は外部キー・一意制約の外し直しを通らずに断られる（判定は主キーの付与と暗黙の NOT NULL 化の腕）"
@@ -21828,15 +21880,11 @@ internal static class BranchAxisLedgerEntries
                                 "plan-pk-change-onto-computed-column-on-table-without-primary-key"
                             )
                         ),
+                        // 計算列を含む一意制約の追加。計画は一意制約の列が計算列かを読まず、式の性質（非決定的・PostgreSQL 18 の仮想列）で断られる
+                        // 形はトランザクションの方言だけで、巻き戻って制約は消えない（MySQL は仮想列にも一意制約を張れる）
+                        InWith("unique", Expect("realdb-computed-unique-add-commits")),
                     ],
                     [
-                        Out(
-                            "unique",
-                            LevelReason.Pending(
-                                ComputedUniqueSlice,
-                                "計算列への一意制約の追加は、計算列の主キーの判定（RefusedChanges）が読まない。張れるかは式の性質で決まり（2026-12-01 の実測：SQL Server は非決定的な式で Msg 2729・永続化していない不正確な型で Msg 2799、PostgreSQL 18 は仮想の生成列で unique constraints on virtual generated columns are not supported）、図は式も仮想か永続かも持たないので宣言では判定できない。どちらもトランザクションの方言で、断られても巻き戻り制約は消えない（受け入れた割り切り。主キーの変更の同じ形は期待の行 realdb-pk-change-onto-non-deterministic-computed-column-rolls-back-sqlserver が照らす）。MySQL の InnoDB は仮想列にも二次索引を張れる。計算列を含む一意制約の追加を実 DB で流す行が無いので、足して確かめる"
-                            )
-                        ),
                         .. OutEach(
                             Accept("SQLite の主キーの宣言の形で、SQLite は範囲の外"),
                             "rowid-alias",
@@ -21903,7 +21951,7 @@ internal static class BranchAxisLedgerEntries
                     ),
                     Decl(
                         "SyncDialectCapabilities.AlterColumnBlockedByComputedColumn",
-                        "計算列が読む列の変更の宣言は MySQL で偽だが、削除は 4 方言とも断る（実測）。削除の腕はこの宣言を読まず、5 方言とも断る（実測）ので宣言を持たずに方言に依らず数える（Refusals.FindRefusable の DropColumnStep の腕＝計算列のある表の、計算列でない列の削除。図は式を持たないので表の単位）"
+                        "計算列が読む列の変更の宣言は MySQL で偽だが、削除は 4 方言とも断る（実測）。計画は削除が断られることを前もって言わず（図は式を持たない）、外す制約だけを流す前の知らせが名指しする"
                     )
                 ),
                 AxisAnswer.Cross(
@@ -21913,13 +21961,35 @@ internal static class BranchAxisLedgerEntries
                         Out(
                             "unique-alter-renamed",
                             Accept(
-                                "計算列が読む列の削除を断られうる文に数える腕は列の削除だけを読み、一意制約の作り直しを通らない"
-                            )
+                                    "計算列が読む列の削除が断られるかは、一意制約の作り直しに依らない"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-row-dependent-change-drop-computed-source-names-collateral-fk"
+                                    )
+                                )
                         ),
                         .. OutEach(
                             Accept(
-                                "名指しは文の並びを歩き、断られうる文の前で外して後ろで付け直す制約を由来に依らず数える（RefusableChangeNaming.Constraints）ので、由来の水準は collateral-fk が受ける"
-                            ),
+                                    "流す前の知らせは外す制約を由来に依らず全部名指しするので、由来の水準は collateral-fk が受ける"
+                                )
+                                .Within(SyncPlanWholeScope)
+                                .ProvedBy(
+                                    ExpectRow(
+                                        "plan-row-dependent-change-drop-computed-source-names-collateral-fk"
+                                    ),
+                                    ExpectRow(
+                                        "plan-empty-column-change-string-swap-keeping-length-commits"
+                                    ),
+                                    ExpectRow(
+                                        "realdb-type-change-under-composite-key-and-unique-commits"
+                                    ),
+                                    ExpectRow("realdb-mysql-fk-alter-to-other-column"),
+                                    ExpectRow(
+                                        "plan-arrange-fk-action-only-rebuild-before-parent-retarget-names-retarget"
+                                    )
+                                ),
                             "implicit-fk",
                             "implicit-pk",
                             "implicit-unique",

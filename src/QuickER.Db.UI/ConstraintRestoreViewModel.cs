@@ -71,7 +71,7 @@ public sealed partial class ConstraintRestoreViewModel : ObservableObject
     private readonly SqlFileSaver _saver;
     private readonly MissingConstraintTracker _tracker;
 
-    /// <summary>選んだ変更の計画が外す制約のうち、利用者が選んだ削除でないもの（計画を作れない間は空）</summary>
+    /// <summary>選んだ変更の計画が外し、途中で止まると外れたまま残りうる制約（計画を作れない間は空）</summary>
     private IReadOnlyList<PlannedConstraintDrop> _plannedDrops = [];
 
     /// <summary>計画を作った取込の結果に在る制約（戻す外部キーの列の並びを決める材料）</summary>
@@ -114,6 +114,9 @@ public sealed partial class ConstraintRestoreViewModel : ObservableObject
 
     // ---------------- 同期のダイアログから呼ばれる口 ----------------
 
+    /// <summary>流す前の確認と保存する SQL で知らせる、同期が外す制約（文の順。無ければ空）</summary>
+    internal IReadOnlyList<PlannedConstraintDrop> Detached { get; private set; } = [];
+
     /// <summary>選んだ変更の計画が変わったとき、前もって保存する SQL の材料を作り直す</summary>
     /// <param name="plan">計画（作れなかったら <c>null</c>）</param>
     /// <param name="live">計画を作った取込の結果</param>
@@ -121,10 +124,12 @@ public sealed partial class ConstraintRestoreViewModel : ObservableObject
     {
         _plannedFrom =
             plan is null || !CanWriteRestoreSql ? [] : SchemaConstraints.Of(live, _capabilities);
-        _plannedDrops =
+        var changes =
             _plannedFrom.Count == 0
-                ? []
-                : PlannedConstraintChanges.Of(plan!, _plannedFrom, _capabilities).RestorableDrops;
+                ? null
+                : PlannedConstraintChanges.Of(plan!, _plannedFrom, _capabilities);
+        _plannedDrops = changes?.RestorableDrops ?? [];
+        Detached = changes is null ? [] : DetachedConstraintNotice.Of(changes, _capabilities);
         SavePlannedCommand.NotifyCanExecuteChanged();
     }
 
@@ -156,7 +161,7 @@ public sealed partial class ConstraintRestoreViewModel : ObservableObject
         SavePlannedCommand.NotifyCanExecuteChanged();
     }
 
-    /// <summary>次の実行の確認の先頭に出す、外れたままの制約の一覧（無ければ空）</summary>
+    /// <summary>次の実行の確認の詳細に出す、外れたままの制約の一覧（無ければ空）</summary>
     internal string DescribeForNextSync() =>
         HasMissing
             ? Strings.SchemaSync_ExecuteConfirmMissing + Environment.NewLine + DescribeMissing()

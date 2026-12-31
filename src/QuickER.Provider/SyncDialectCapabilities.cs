@@ -371,7 +371,7 @@ public sealed partial record SyncDialectCapabilities
     /// Oracle は行のある列の数値の精度・スケールを下げられず（ORA-01440）、日時・期間の桁も下げられず（ORA-30082）、
     /// 時間帯の有無も変えられない（ORA-01439）。
     /// 値が新しい型に収まるかを問わない。ほかの方言は値が収まれば通す（収まらない値はデータの都合の失敗）ので <c>false</c>。
-    /// 判定は <see cref="RequiresEmptyColumn"/>。
+    /// 判定は <see cref="RequiresEmptyColumn"/>（計画は読まず、いまは種の生成器・列の変更の総当たり・docs の方言の表だけが読む）。
     /// </remarks>
     public required bool PrecisionDecreaseRequiresEmptyColumn { get; init; }
 
@@ -382,9 +382,8 @@ public sealed partial record SyncDialectCapabilities
     /// <remarks>
     /// 図は既定値を持たないので、同期が足す NOT NULL の列はどれも既定値が無い。行のある表への追加を SQL Server（4901）・PostgreSQL（23502）・
     /// Oracle（ORA-01758）・SQLite（Cannot add a NOT NULL column with default value NULL）は断り、MySQL は型で割れる（日付・空間の型は断り、
-    /// <c>timestamp</c> は使えない日時で、ほかの型は暗黙の既定値で埋めて通す）。計画は表の行の有無を見ないので、断る追加は、暗黙コミットの方言で
-    /// この追加を挟んで外して付け直す制約を名指しし（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）、使えない日時で
-    /// 埋めうる追加は列を名指しする（<see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/>）。
+    /// <c>timestamp</c> は使えない日時で、ほかの型は暗黙の既定値で埋めて通す）。計画は表の行の有無を見ないので、使えない日時で埋めうる追加は
+    /// 列を名指しする（<see cref="SyncPlanWarningKind.AddedTimestampMayFillZeroDate"/>）。
     /// </remarks>
     public required Func<string, AddedNotNullColumnFill> FillOfAddedNotNullColumn { get; init; }
 
@@ -400,54 +399,24 @@ public sealed partial record SyncDialectCapabilities
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 言い切れない組は偽にする（知らない型の組は、断られうる変更として名指しされる側に倒れる）。桁を省いた綴りの意味や、行があるだけで断る組は
+    /// 言い切れない組は偽にする（知らない型の組は、断られうる側に倒れる）。桁を省いた綴りの意味や、行があるだけで断る組は
     /// 方言ごとに違うので、方言が宣言する。方言をまたいで使う証明は <see cref="TypeWidening"/>。
     /// </para>
     /// <para>
-    /// <see cref="NarrowsType"/> と <see cref="RequiresEmptyColumn"/> が読む。計画がこの 2 つを読むのは DDL を暗黙にコミットする方言
-    /// （<see cref="TransactionalDdl"/> が <c>false</c>）だけなので、ほかの方言は共通の証明だけを宣言する。
+    /// <see cref="NarrowsType"/> と <see cref="RequiresEmptyColumn"/> が読む。計画はどれも読まず、いまは種の生成器（既存の行で断られる文を
+    /// 選ぶ）・列の変更の総当たり・docs の方言の表だけが読む。DDL を暗黙にコミットする方言（<see cref="TransactionalDdl"/> が <c>false</c>）の
+    /// ほかは、共通の証明だけを宣言する。
     /// </para>
     /// </remarks>
     public required Func<string, string, bool> WidensType { get; init; }
-
-    /// <summary>
-    /// 表の行を写し直す文が、変えない列の値も確かめ直して断りうる型（引数は列の型。MySQL の <c>date</c>・<c>datetime</c>・<c>timestamp</c>）か
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// MySQL は列の型の変更・外部キーの追加（子の表）・主キーの解除で表の行を写し直し、そのときほかの列の値も今の設定で確かめるので、使えない
-    /// 日付 <c>0000-00-00</c> を持つ表では、日付と関係の無い列の <c>int</c> → <c>bigint</c> も断られる（1292）。設定の違うサーバーや古い版で
-    /// 入った値で起き、計画は値を見ない。ほかの 4 方言は、変えない列の値を確かめ直さない。
-    /// </para>
-    /// <para>
-    /// 計画は、この型の列を持つ表のそれらの文を既存の行で断られうる文に数え、暗黙コミットの方言では挟んで外して付け直す制約を名指しする
-    /// （<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）。真にする方言は、行を写し直さずに済む変更を
-    /// <see cref="WidensForeignKeyColumnInPlace"/> で答えられること（<see cref="ForeignKeyColumnWidening.WithinLengthPrefix"/>）。
-    /// </para>
-    /// </remarks>
-    public required Func<string, bool> RevalidatesOnRowCopy { get; init; }
-
-    /// <summary>索引のキーと 1 行の長さの上限（MySQL だけ。計画が上限を見ない方言は null）</summary>
-    /// <remarks>
-    /// <para>
-    /// MySQL は、キーの列の合計が 3,072 バイトを超える列の変更・キーの付与・表の追加（1071）と、行の列の合計が 65,535 バイトを超える列の変更・
-    /// 列の追加・表の追加（1118）を、行の値に依らず断る。DDL を 1 文ずつコミットするので、先に外した外部キー・一意制約が消えたまま残る。
-    /// </para>
-    /// <para>
-    /// Oracle は、同期で長くできる列の範囲ではキーの長さで断らない（主キー <c>VARCHAR2(4000)</c> と一意制約 2 列分の実測）。ほかの 3 方言は、
-    /// 断られれば同期の全体が巻き戻る。
-    /// </para>
-    /// </remarks>
-    public required LengthLimits? LengthLimits { get; init; }
 
     /// <summary>
     /// 計算列・生成列の式が参照する列の変更を、データに依らず断るか（SQL Server・PostgreSQL・Oracle）
     /// </summary>
     /// <remarks>
     /// SQL Server は式が参照する列の ALTER COLUMN を断り（列が依存している）、PostgreSQL は型の変更を（0A000）、Oracle は MODIFY を
-    /// （ORA-54031）断る。MySQL は式を保って通し、SQLite は表を作り直すので断らない。図は式がどの列を参照するかを持たないので、計画は
-    /// DB に計算列のある表の普通の列の変更を、表の単位で保守側に断られうる文として数え、暗黙コミットの方言では挟んで外して付け直す制約を
-    /// 名指しする（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）。
+    /// （ORA-54031）断る。MySQL は式を保って通し、SQLite は表を作り直すので断らない。計画は読まず、いまは種の
+    /// 生成器だけが読む。
     /// </remarks>
     public required bool AlterColumnBlockedByComputedColumn { get; init; }
 
@@ -628,25 +597,6 @@ public sealed partial record SyncDialectCapabilities
         string,
         ForeignKeyAdditionVerdict
     > DifferingForeignKeyTypesOnAddition { get; init; }
-
-    /// <summary>
-    /// 一意制約が、構成列の全部が NULL の行だけを検査の外に置き、一部が NULL の行は残りの列で比べるか（Oracle）
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// 2026-11-26 のコンテナでの実測：Oracle は全部が NULL 許容の一意制約 (v) の下に (v, w) = (NULL, 5) の行を 2 つ持て、その表へ (v, w) の
-    /// 一意制約を足すと ORA-02299 で断る。一部の列が NOT NULL の一意制約の下には、一部が NULL の重複の行は入らない（2 行目の INSERT を断る）。
-    /// PostgreSQL・MySQL・SQLite は NULL の行をどれも比べず、SQL Server は NULL どうしを等しいとみなすので、どちらも上位集合の一意制約は
-    /// 既存の行で断られない。
-    /// </para>
-    /// <para>
-    /// <c>true</c> の方言では、構成列が全部 NULL 許容の DB の一意制約を、それを含む一意制約の追加が既存の行で断られないことの証拠に使わない
-    /// （<see cref="Sync.State.PlanFacts.HoldsInLiveRows"/>）。使うと、追加が断られたときに前後で外した制約が名指しされずに消えたまま
-    /// 残る。主キーの付与には掛けない（新しい主キーの列は先に NOT NULL 化されるので、NULL の行があれば
-    /// NOT NULL 化が先に断られて名指しされる）。
-    /// </para>
-    /// </remarks>
-    public required bool UniqueConstraintComparesPartiallyNullKeys { get; init; }
 
     /// <summary>制約名（外部キー・一意制約）が DB のどの範囲で重なってはいけないか</summary>
     /// <remarks>
@@ -872,8 +822,8 @@ public sealed partial record SyncDialectCapabilities
     /// <remarks>
     /// <see cref="TypeKindChangeRequiresEmptyColumn"/> の方言の型の種類の変更（<see cref="ChangesTypeKind"/>）と、
     /// <see cref="PrecisionDecreaseRequiresEmptyColumn"/> の方言の、数・日時・期間の同じ種類の型どうしの変更のうち、広げると言い切れない
-    /// （<see cref="WidensType"/> が偽）もの。計画は列の値を見ないので、
-    /// 真の変更の前後で外して付け直す制約を名指しする（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/>）。
+    /// （<see cref="WidensType"/> が偽）もの。
+    /// 計画は読まない（断られた後の DB の文と、外れた制約の一覧で知らせる）。
     /// </remarks>
     public bool RequiresEmptyColumn(string? oldType, string? newType) =>
         NarrowsType(oldType, newType)
@@ -894,7 +844,7 @@ public sealed partial record SyncDialectCapabilities
     /// </summary>
     /// <remarks>
     /// 偽にするのは、同じ型（<see cref="AreSameType"/>）と、どの値も入ると方言が言い切る変更（<see cref="WidensType"/>）だけ。
-    /// 既存の行で断られうる文の判定（<see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/>）が使う。
+    /// 計画は読まない（種の生成器と列の変更の総当たりが使う）。
     /// </remarks>
     public bool NarrowsType(string? oldType, string? newType) =>
         !AreSameType(oldType, newType)
@@ -919,12 +869,6 @@ public sealed partial record SyncDialectCapabilities
     /// バイト数と今のバイト数の長さの頭のバイト数（255 バイト以下は 1 バイト・256 バイト以上は 2 バイト）が同じなら真。最大バイト数の事実が
     /// 無い列（取込を経ない計画）と、割り切れない事実は受けると数えない（保守側＝必ず断られる文に数える）。括弧の後ろの指定を変える変更
     /// （文字集合の変更）も受けると数えない。
-    /// </para>
-    /// <para>
-    /// 使い道は 2 つある。外部キーを張ったまま断られる文の判定と、表の行を写し直さずに済む変更の判定
-    /// （<see cref="RevalidatesOnRowCopy"/> の型の列を持つ表）。2 つめに使えるのは
-    /// <see cref="ForeignKeyColumnWidening.WithinLengthPrefix"/> の方言だけ＝MySQL は、行を写し直す変更だけを外部キーのせいで断るので、2 つの
-    /// 答えが同じになる。<see cref="ForeignKeyColumnWidening.Accepted"/> は「外部キーが邪魔をしない」という答えで、行を写し直すかは言わない。
     /// </para>
     /// </remarks>
     public bool WidensForeignKeyColumnInPlace(
