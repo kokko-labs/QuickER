@@ -12,6 +12,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using AwesomeAssertions.Execution;
 using QuickER.Tests.Resources;
 using QuickER.Tests.TestSupport.Engines;
 using Xunit;
@@ -461,13 +462,30 @@ public sealed class WorkflowGuardTests
         }
     }
 
-    /// <summary>夜間の Windows のジョブも一時ファイルをランナーの一時領域へ置く</summary>
+    /// <summary>夜間の Windows のジョブ（QuickER.Tests を流す全部）も一時ファイルをランナーの一時領域へ置く</summary>
+    /// <remarks>
+    /// 対象は <see cref="NightlyJobs"/> のプロジェクトで決めるので、ジョブを分けても増やしても、どれか 1 つだけが既定の遅い TEMP の
+    /// まま残ることがない。
+    /// </remarks>
     [Fact(
         DisplayName = "nightly.yml の Windows のジョブは TEMP と TMP をランナーの一時領域へ向ける"
     )]
     public void Nightly_WindowsJob_PutsTempFilesOnRunnerTemp()
     {
-        AssertTempOnRunnerTemp(NightlyTestStep(Jobs(ReadWorkflow("nightly.yml"))["unit-nightly"]));
+        var jobs = Jobs(ReadWorkflow("nightly.yml"));
+        var windowsJobs = NightlyJobs
+            .Where(job => job.Value.Project == UnitTestProject)
+            .Select(job => job.Key)
+            .ToList();
+
+        windowsJobs.Should().NotBeEmpty("夜間の QuickER.Tests を流すジョブがある");
+
+        foreach (var job in windowsJobs)
+        {
+            using var scope = new AssertionScope(job);
+
+            AssertTempOnRunnerTemp(NightlyTestStep(jobs[job]));
+        }
     }
 
     /// <summary>夜間のジョブは時間の上限（60 分）を持つ</summary>
@@ -1784,7 +1802,14 @@ public sealed class WorkflowGuardTests
             IntegrationProject,
             $"{NightlyEngineFilter}&FullyQualifiedName!~NamedQueryDslConditionFuzz&FullyQualifiedName!~.Sync"
         ),
-        ["unit-nightly"] = (UnitTestProject, NightlyEngineFilter),
+        ["unit-nightly-dsl"] = (
+            UnitTestProject,
+            $"{NightlyEngineFilter}&FullyQualifiedName~DslConditionFuzz"
+        ),
+        ["unit-nightly-rest"] = (
+            UnitTestProject,
+            $"{NightlyEngineFilter}&FullyQualifiedName!~DslConditionFuzz"
+        ),
     };
 
     /// <summary>夜間のジョブが TRX を書くフォルダ（テストの手順と保存の手順で同じ値）</summary>

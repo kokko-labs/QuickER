@@ -43,7 +43,7 @@ internal static partial class ParityRows
             ),
             new(
                 "nightly-jobs",
-                "nightly.yml のジョブは、テストの側の NightlyJobs の表のもの（絞り込みで分けた Integration と、QuickER.Tests）だけ",
+                "nightly.yml のジョブは、テストの側の NightlyJobs の表のもの（どちらのテストのプロジェクトも絞り込みで分ける）だけ",
                 ParityCompare.Multiset,
                 () => [.. WorkflowGuardTests.NightlyJobs.Keys],
                 () => [.. NightlyWorkflowJobs().Keys]

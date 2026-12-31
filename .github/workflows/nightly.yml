@@ -6,7 +6,8 @@
 # - integration-nightly-dsl / integration-nightly-sync / integration-nightly-rest（ubuntu-latest）: QuickER.Tests.Integration の夜間の
 #   エンジン（実 DB コンテナ・厳格モード）。1 つのジョブでは目安の 50 分を超えるので、同じ項の肯定と否定の絞り込みで分けて並走させ、
 #   どのテストもちょうど 1 回流れる
-# - unit-nightly（windows-latest）: QuickER.Tests の夜間のエンジン（WPF 依存のため Windows）
+# - unit-nightly-dsl / unit-nightly-rest（windows-latest）: QuickER.Tests の夜間のエンジン（WPF 依存のため Windows）。1 本で 40 分近い簡易 DSL の
+#   総当たりがほかのテストの後ろで枠を待つと上限に近づくので、同じ形で分けて並走させる
 # - schedule はリポジトリの既定のブランチ（main）にあるこのファイルでだけ動く。リポジトリに 60 日間活動が無いと
 #   GitHub が schedule を止めるので、止まったら Actions の画面から有効に戻す（workflow_dispatch で手でも流せる）
 # - テストの結果は TRX でランナーの一時領域へ書き、ジョブごとの成果物として 14 日残す（失敗した夜も残す）。
@@ -128,8 +129,9 @@ jobs:
           path: ${{ runner.temp }}/nightly-results/*.trx
           retention-days: 14
 
-  # Docker を使わない夜間のエンジン（簡易 DSL・名前の総当たり・生成コードのコンパイル）
-  unit-nightly:
+  # Docker を使わない夜間のエンジンのうち、簡易 DSL の総当たり。1 本のテストの時間がそのままジョブの時間になるので、絞り込みではこれ以上分けられない。
+  # 残りは、この項の否定で unit-nightly-rest が流す（式を変えるときは両方を同時に変える）
+  unit-nightly-dsl:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -147,12 +149,41 @@ jobs:
           QUICKER_ENGINE_PROFILE: nightly
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --filter "NightlyEngine=true" --output detailed --report-trx --report-trx-filename unit-nightly.trx --results-directory "${{ runner.temp }}/nightly-results"
+        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --filter "NightlyEngine=true&FullyQualifiedName~DslConditionFuzz" --output detailed --report-trx --report-trx-filename unit-nightly-dsl.trx --results-directory "${{ runner.temp }}/nightly-results"
 
       - name: テストの結果を保存
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-nightly-trx
+          name: unit-nightly-dsl-trx
+          path: ${{ runner.temp }}/nightly-results/*.trx
+          retention-days: 14
+
+  # Docker を使わない夜間のエンジンの残り（生成の構成・名前の同一性の総当たり・Save フックの網・保存の順・文書の状態機械・入力の列など）
+  unit-nightly-rest:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: リポジトリを取得
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: .NET SDK をセットアップ
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: 夜間のエンジン
+        # 一時ファイルはランナーの一時領域（D: ドライブ）へ置く（理由は ci.yml のテストの手順と同じ）
+        env:
+          QUICKER_ENGINE_PROFILE: nightly
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: dotnet test tests/QuickER.Tests/QuickER.Tests.csproj --filter "NightlyEngine=true&FullyQualifiedName!~DslConditionFuzz" --output detailed --report-trx --report-trx-filename unit-nightly-rest.trx --results-directory "${{ runner.temp }}/nightly-results"
+
+      - name: テストの結果を保存
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-nightly-rest-trx
           path: ${{ runner.temp }}/nightly-results/*.trx
           retention-days: 14
