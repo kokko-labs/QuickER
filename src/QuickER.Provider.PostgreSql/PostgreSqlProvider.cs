@@ -61,8 +61,6 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             PrecisionDecreaseRequiresEmptyColumn = false,
             FillOfAddedNotNullColumn = static _ => AddedNotNullColumnFill.Refused,
             AllowsColumnWithoutType = false,
-            RevalidatesOnRowCopy = static _ => false,
-            LengthLimits = null,
             WidensType = static (oldType, newType) =>
                 TypeWidening.WidensCommonTypes(
                     PostgreSqlTypeNotation.Normalize(oldType),
@@ -79,7 +77,6 @@ public sealed class PostgreSqlProvider : IDatabaseProvider
             ForeignKeyColumnWidening = ForeignKeyColumnWidening.Accepted,
             IncompatibleForeignKeyTypeVerdict = PostgreSqlForeignKeyTypes.Verdict,
             DifferingForeignKeyTypesOnAddition = PostgreSqlForeignKeyTypes.OnAddition,
-            UniqueConstraintComparesPartiallyNullKeys = false,
             ConstraintNameScope = ConstraintNameScope.KeysInSchemaForeignKeysInTable,
             ConstraintNamesDistinguishCase = ConstraintNameCasing.DistinguishesCase(ProviderName),
             UnqualifiedTableSchema = DefaultTableSchemas.Find(ProviderName),

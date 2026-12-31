@@ -239,9 +239,7 @@ internal static partial class SyncPlanExpectationRows
                             "AddForeignKey: *"
                         )
                         .Warnings.Contains("ForeignKeyColumnTypeMismatch(kb_ch): fk_c")
-                        .Warnings.Contains(
-                            "ConstraintRebuildAroundPresumedRefusal(kb_d): fk_d (PRIMARY KEY kb_p: DROP)"
-                        )
+                        .Detached.Contains("*(kb_d): fk_d")
                 )
                 .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
             // Oracle は外部キーの子の列に索引を要求しないので、主キーの列を子の端に使う fk_q の作り直しは、主キーの解除の前提にならない
@@ -276,13 +274,12 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Expect(e =>
                     e.Sections.Exact(
-                            "AlterPrimaryKey/Drop: *",
-                            "DropForeignKey: *",
-                            "AlterColumn: *",
-                            "AlterPrimaryKey/Add: *",
-                            "AddForeignKey: *"
-                        )
-                        .Warnings.Count("ConstraintRebuildAroundPresumedRefusal*", 0)
+                        "AlterPrimaryKey/Drop: *",
+                        "DropForeignKey: *",
+                        "AlterColumn: *",
+                        "AlterPrimaryKey/Add: *",
+                        "AddForeignKey: *"
+                    )
                 )
                 .Tagged(KeyDropBindingTag(DialectNames.Oracle)),
             // MySQL は外部キーを、参照する列と列も並びも同じ一意キーで支える。fk_c (a, b) を支えるのは uq_p_ab だけで、同じ列集合の

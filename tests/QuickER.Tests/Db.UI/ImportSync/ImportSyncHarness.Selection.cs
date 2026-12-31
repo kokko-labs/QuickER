@@ -2,11 +2,12 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using QuickER.Db.UI;
 using QuickER.Db.UI.Resources;
+using QuickER.Dialects;
 using QuickER.Provider;
 
 namespace QuickER.Tests.Db.UI.ImportSync;
 
-/// <summary>同期のダイアログの、選択の引き継ぎ（不変条件 19）・破壊的な変更の知らせ（不変条件 20）・自動の選択（不変条件 27）・止まる変更の知らせ（不変条件 28）の見張り</summary>
+/// <summary>同期のダイアログの、選択の引き継ぎ（不変条件 19）・破壊的な変更の知らせ（不変条件 20）・自動の選択（不変条件 27）・止まる変更の知らせ（不変条件 28）・外す制約の知らせ（不変条件 29）の見張り</summary>
 internal sealed partial class ImportSyncHarness
 {
     private readonly Dictionary<SchemaSyncDialogViewModel, HashSet<string>> _deselected = [];
@@ -216,15 +217,113 @@ internal sealed partial class ImportSyncHarness
             && paragraphs
                 .Take(at)
                 .Any(p =>
-                    p[0] == Strings.SchemaSync_ExecuteConfirmRebuildTablesHeader
+                    p[0] == Strings.SchemaSync_ExecuteConfirmMissing
+                    || p[0] == Strings.SchemaSync_ExecuteConfirmRebuildTablesHeader
                     || p[0] == Strings.SchemaSync_ExecuteConfirmDroppedTablesHeader
                     || p[0] == Strings.SchemaSync_ExecuteConfirmDroppedColumnsHeader
                 )
         )
         {
-            Violate($"不変条件 28：{op}の確認の詳細で、止まる変更が失われるものより後ろにある");
+            Violate(
+                $"不変条件 28：{op}の確認の詳細で、止まる変更が前の同期の一覧か失われるものより後ろにある"
+            );
         }
     }
+
+    /// <summary>確認の詳細が、前の同期で外れたままの制約の一覧で始まるか（止まる変更の段落があれば、その次）</summary>
+    private static bool StartsWithMissing(string details) =>
+        Paragraphs(details.ReplaceLineEndings("\n").Split('\n'))
+            .SkipWhile(p => p[0] == Strings.SchemaSync_StopsHeader)
+            .FirstOrDefault()
+            ?[0] == Strings.SchemaSync_ExecuteConfirmMissing;
+
+    /// <summary>スクリプトが、途中で止まると外れたまま残りうる制約を外すか（DDL を文ごとに確定する方言だけ）</summary>
+    private bool Detaches(SchemaSyncDialogViewModel vm) =>
+        _providers[vm].Name is DialectNames.MySql or DialectNames.Oracle
+        && vm.Restore.SavePlannedCommand.CanExecute(null);
+
+    /// <summary>不変条件 29（外す制約は詳細のいちばん後ろで知らせ、無ければ知らせない）</summary>
+    /// <param name="detaches">確認を出す前に写した、制約を外すか</param>
+    /// <param name="details">確認の詳細（無ければ空）</param>
+    /// <param name="header">知らせの見出し</param>
+    /// <param name="op">手の名前</param>
+    private void CheckDetachedNotice(bool detaches, string details, string header, string op)
+    {
+        var paragraphs = Paragraphs(details.ReplaceLineEndings("\n").Split('\n'));
+        var at = FindDetached(paragraphs, header);
+        var notice = TakeDetached(paragraphs, header);
+
+        if (notice is not null != detaches)
+        {
+            Violate(
+                $"不変条件 29：{op}の確認が外す制約を知らせたかどうかが {notice is not null}（期待 {detaches}）"
+            );
+        }
+
+        if (notice is null)
+        {
+            return;
+        }
+
+        if (at != paragraphs.Count)
+        {
+            Violate($"不変条件 29：{op}の確認で、外す制約の知らせがいちばん後ろに無い");
+        }
+
+        // 小見出しの件数は、続く行の数と同じ
+        var counts = new List<int>();
+
+        foreach (var line in notice)
+        {
+            if (line.StartsWith("  • ", StringComparison.Ordinal))
+            {
+                counts[^1]--;
+            }
+            else
+            {
+                counts.Add(int.Parse(line[(line.LastIndexOfAny(['（', '(']) + 1)..^2]));
+            }
+        }
+
+        if (notice.Count == 0 || counts.Exists(rest => rest != 0))
+        {
+            Violate($"不変条件 29：{op}の確認の、外す制約の小見出しの件数が行の数と違う");
+        }
+    }
+
+    /// <summary>外す制約の見出しの位置（無ければ -1）</summary>
+    private static int FindDetached(List<List<string>> paragraphs, string header) =>
+        paragraphs.FindIndex(p => string.Join('\n', p) == header.ReplaceLineEndings("\n"));
+
+    /// <summary>外す制約の見出しと、続く一覧の段落を並びから取り出し、一覧の行を返す（無ければ <c>null</c>）</summary>
+    /// <remarks>一覧の段落は、行き先の小見出し（<c>（件数）:</c> か <c>(件数):</c> で終わる行）で始まる。</remarks>
+    private static List<string>? TakeDetached(List<List<string>> paragraphs, string header)
+    {
+        var at = FindDetached(paragraphs, header);
+
+        if (at < 0)
+        {
+            return null;
+        }
+
+        var list = paragraphs
+            .Skip(at + 1)
+            .TakeWhile(p =>
+                p[0].EndsWith("）:", StringComparison.Ordinal)
+                || p[0].EndsWith("):", StringComparison.Ordinal)
+            )
+            .ToList();
+        paragraphs.RemoveRange(at, 1 + list.Count);
+        return [.. list.SelectMany(p => p)];
+    }
+
+    /// <summary>一覧の行の、制約の名指しと定義（付け直さない制約の添え書きを除く）</summary>
+    private static IEnumerable<string> DetachedNames(List<string>? list) =>
+        (list ?? [])
+            .Where(line => line.StartsWith("  • ", StringComparison.Ordinal))
+            .Select(line =>
+                line.Replace(" (will be ", "（", StringComparison.Ordinal).Split('（')[0]
+            );
 
     /// <summary>不変条件 20（破壊的な変更が残る確認は、いつもそう知らせ、消える表・列を名指しする）</summary>
     /// <param name="destructive">確認を出す前に写した、スクリプトに残る破壊的な変更</param>

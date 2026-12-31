@@ -46,7 +46,7 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <item>閉じるのは実行中でなく、聞いたなら承知したときだけで、閉じるときは CloseAction(true)（Close・ConfirmClose）。</item>
 /// <item>再計算・実行の最中（IsBusy）に始めた再計算は、取込を呼ばない（再計算中の実行・実行中の再計算を作らない。RefreshAsync）。</item>
 /// <item>保存は、どの結果でも実行器と取込を呼ばず、差分の項目を変えず、ダイアログを閉じない。スクリプトが空か最中なら、確認も保存先の選択も書き込みもしない（SaveScript）。</item>
-/// <item>保存の確認は、作り直す表・破壊的変更・計画の警告のどれかがあるときだけ警告つき（詳細があれば詳細つき）で 1 回出し、断ったら保存先を選ばせない。確認の詳細に出した項目と段落は、ファイルの先頭のコメントにもそろっている（ConfirmSave・BuildEnglishDetails）。</item>
+/// <item>保存の確認は、作り直す表・破壊的変更・計画の警告・外す制約のどれかがあるときだけ警告つき（詳細があれば詳細つき）で 1 回出し、断ったら保存先を選ばせない。確認の詳細に出した項目と段落は、ファイルの先頭のコメントにもそろっている（ConfirmSave・BuildEnglishDetails）。</item>
 /// <item>保存したファイルは BOM 付き UTF-8 で、最初の空行より前はどの行も <c>--</c> で始まり、後ろは、接続を整える文（MySQL だけの <c>SET NAMES</c>。画面のスクリプトには入らない）を除いて、保存を始めた時点のスクリプトと 1 字も違わない（src/QuickER.Provider/SyncScriptFile.cs）。</item>
 /// <item>保存の終端の通知は、書けたら ShowInformation 1 件・書けなければ ShowError 1 件・断るか取り消したら 0 件。書けなかったとき・断ったとき・取り消したときは、選んだ場所のファイルが元のまま（SaveScript）。</item>
 /// <item>取り直した直後の選択は、既定の選択から、利用者がこのダイアログで外した変更（全解除を含む）を引いたものと同じ。入れ直した変更は外したと数えず、既定で外れている変更を利用者が入れても引き継がない（RefreshCoreAsync）。</item>
@@ -60,14 +60,15 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <para>止まった同期の後（src/QuickER.Db.UI/ConstraintRestoreViewModel.cs）の不変条件：</para>
 /// <list type="number" start="23">
 /// <item>止まった同期の知らせは、DB を読み直した後の 1 件だけ（外れたままの制約があれば「元に戻すか」の問い・無いか読めなければ ShowError）。問いに承知したときだけ、戻した結果がもう 1 件続く（HandleStoppedAsync・RestoreAllAsync）。</item>
-/// <item>外れたままの制約が残っているか、止まった後に DB をまだ読めていない間は、閉じる前に警告つきの確認をちょうど 1 回出す。どちらでもなければ聞かない。残っている間は、次の実行の確認の詳細の先頭にも一覧を出す（ConfirmClose・DescribeForNextSync）。</item>
+/// <item>外れたままの制約が残っているか、止まった後に DB をまだ読めていない間は、閉じる前に警告つきの確認をちょうど 1 回出す。どちらでもなければ聞かない。残っている間は、次の実行の確認の詳細にも、止まる変更の次（無ければ先頭）に一覧を出す（ConfirmClose・DescribeForNextSync）。</item>
 /// <item>利用者が一覧から外した制約を付ける文は、また一覧に出るまで「元に戻す」で流さない（Dismiss）。</item>
 /// <item>実行器を呼ぶのは、実行の確認か「元に戻す」に承知した後だけ。元に戻す・一覧から外す・戻す SQL の保存は、ダイアログを閉じない。</item>
 /// </list>
 /// <para>選択の連動（同期のダイアログ）の不変条件：</para>
 /// <list type="number" start="27">
 /// <item>利用者が項目 1 つの選択を変えた手（<see cref="Choose"/>）で画面がほかの項目を自動で選ぶのは、その項目が待つ相手の変更（<see cref="AwaitedBy"/>）が全部選ばれているときだけで、利用者が外した項目は選ばず、ほかの項目を自動で外さない。</item>
-/// <item>DB が必ず断ると行が宣言した変更（<see cref="RefusedByDatabase"/>）を選んだままの実行・保存の確認は、要約の先頭で件数を、詳細の先頭（外れたままの制約の一覧とスキーマの行の次）で変更の全部を知らせる。無ければどちらにも出さない。知らせても、承知した実行・保存は止めない（WithStopsSummary・BuildConfirmDetails）。</item>
+/// <item>DB が必ず断ると行が宣言した変更（<see cref="RefusedByDatabase"/>）を選んだままの実行・保存の確認は、要約の先頭で件数を、詳細の先頭（スキーマの行の次）で変更の全部を知らせる。無ければどちらにも出さない。知らせても、承知した実行・保存は止めない（WithStopsSummary・BuildConfirmDetails）。</item>
+/// <item>DDL を文ごとに確定する方言（MySQL・Oracle）で「戻す SQL を保存」が押せるときは、実行・保存の確認の詳細のいちばん後ろで、外す制約を知らせる。押せないときと、DDL をトランザクションで流す方言では知らせない。保存したファイルの先頭のコメントも、同じ制約を同じ順で知らせる（BuildConfirmDetails・ConstraintText.DetachedList）。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
@@ -587,6 +588,7 @@ internal sealed partial class ImportSyncHarness
         var bytes = ReadOrNull(path);
         var destructive = DestructiveInScript(vm);
         var refused = RefusedInScript(vm);
+        var detaches = Detaches(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
         Files.SaveResult = path is null ? null : new FileDialogResult(path, 1);
 
@@ -649,6 +651,18 @@ internal sealed partial class ImportSyncHarness
                     : string.Empty,
                 "保存"
             );
+            CheckDetachedNotice(
+                detaches,
+                warningDetails == 1
+                    ? Dialogs.WarningConfirmDetailsMessages[^1].Details
+                    : string.Empty,
+                Strings.SchemaSync_DetachedBySavedSql,
+                "保存"
+            );
+        }
+        else if (!blocked && detaches)
+        {
+            Violate("不変条件 29：制約をいったん外す保存で、確認を出さなかった");
         }
         else if (!blocked && destructive.Count > 0)
         {
@@ -783,6 +797,21 @@ internal sealed partial class ImportSyncHarness
                 CultureInfo.InvariantCulture
             )!
         );
+
+        var shownDetached = TakeDetached(shown, Strings.SchemaSync_DetachedBySavedSql);
+        var savedDetached = TakeDetached(
+            notices,
+            Strings.ResourceManager.GetString(
+                nameof(Strings.SchemaSync_DetachedBySavedSql),
+                CultureInfo.InvariantCulture
+            )!
+        );
+
+        // 付け直さない制約の添え書きは表示言語に従うので、名指しと定義だけを比べる
+        if (!DetachedNames(shownDetached).SequenceEqual(DetachedNames(savedDetached)))
+        {
+            Violate("不変条件 29：確認の詳細に出した外す制約と、ファイルに書いたものが食い違う");
+        }
 
         if (shownStops?.Count != savedStops?.Count)
         {
@@ -941,6 +970,7 @@ internal sealed partial class ImportSyncHarness
         var blocked = string.IsNullOrWhiteSpace(vm.ScriptPreview) || vm.IsBusy;
         var destructive = DestructiveInScript(vm);
         var refused = RefusedInScript(vm);
+        var detaches = Detaches(vm);
         var confirmAnswer = Dialogs.ConfirmResult;
         var listed = vm.Restore.HasMissing;
 
@@ -982,16 +1012,11 @@ internal sealed partial class ImportSyncHarness
             && listed
                 != Dialogs
                     .WarningConfirmDetailsMessages.Skip(before.WarningDetails)
-                    .Any(message =>
-                        message.Details.StartsWith(
-                            Strings.SchemaSync_ExecuteConfirmMissing,
-                            StringComparison.Ordinal
-                        )
-                    )
+                    .Any(message => StartsWithMissing(message.Details))
         )
         {
             Violate(
-                "不変条件 24：実行の確認の先頭に出した一覧が、外れたままの制約の有無と食い違う"
+                "不変条件 24：実行の確認が止まる変更の次に出した一覧が、外れたままの制約の有無と食い違う"
             );
         }
 
@@ -1017,6 +1042,14 @@ internal sealed partial class ImportSyncHarness
                 detailed
                     ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
                     : string.Empty,
+                "実行"
+            );
+            CheckDetachedNotice(
+                detaches,
+                detailed
+                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
+                    : string.Empty,
+                Strings.SchemaSync_DetachedByExecute,
                 "実行"
             );
         }

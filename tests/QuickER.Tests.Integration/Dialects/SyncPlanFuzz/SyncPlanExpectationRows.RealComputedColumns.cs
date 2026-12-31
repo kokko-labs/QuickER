@@ -12,7 +12,7 @@ using X = QuickER.Tests.Integration.Dialects.SyncPlanFuzz.RealCrossDialectScenar
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 計算列（生成列）のある表の同期の、計画の段と実 DB の段の期待の行（計算列を新しい主キーへ入れる主キーの変更・計算列が読む列の削除）
+/// 計算列（生成列）のある表の同期の、計画の段と実 DB の段の期待の行（計算列を新しい主キーへ入れる主キーの変更・計算列が読む列の削除・計算列を含む一意制約の追加と作り直し）
 /// </summary>
 /// <remarks>
 /// 図は計算列の式を持たないので、DB 側の図は計算列の印（<see cref="Column.IsComputed"/>）を持つ列で組み、実 DB の段は DDL の後に表を生の SQL で
@@ -27,6 +27,7 @@ internal static partial class SyncPlanExpectationRows
             .. ComputedSourceDropRows(),
             .. ComputedTypeChangeRows(),
             NonDeterministicComputedKeyRow(),
+            .. ComputedUniqueRows(),
         ];
 
     /// <summary>
@@ -98,6 +99,155 @@ internal static partial class SyncPlanExpectationRows
                 DialectNames.Sqlite,
                 "SQLite は再構築が生成列を普通の列として作り直すので、式の性質で断られない"
             );
+
+    /// <summary>
+    /// 計算列 calc を含む一意制約 uq_calc の追加・作り直しと、calc の値が重なる行で断られる作り直し
+    /// </summary>
+    /// <remarks>
+    /// 計画は、一意制約の列が計算列かを読まない（主キーの判定だけが読む）。どの方言も計算列に一意制約を張れるので、追加と作り直しはそのまま流れる。
+    /// 作り直しが値の重なりで断られると、暗黙コミットの方言では、流す前に知らせた uq_calc だけが外れたまま残る。
+    /// </remarks>
+    private static IEnumerable<ScenarioRow<SyncPlanExpectationInput>> ComputedUniqueRows() =>
+        [
+            ComputedUniqueRow("add-commits", "追加は通る", null, ["calc"], duplicated: false),
+            ComputedUniqueRow(
+                "rebuild-commits",
+                "作り直しは通る",
+                ["calc"],
+                ["calc", "base"],
+                duplicated: false
+            ),
+            ComputedUniqueRow(
+                "rebuild-over-duplicates-names-unique",
+                "作り直しが calc の値の重なりで断られ、暗黙コミットの方言は知らせた一意制約だけが外れたまま残る",
+                ["id", "calc"],
+                ["calc"],
+                duplicated: true
+            ),
+        ];
+
+    /// <summary>計算列を含む一意制約の行（5 方言）</summary>
+    /// <param name="shape">行の Id に入れる形の名前</param>
+    /// <param name="description">形の説明</param>
+    /// <param name="live">DB の uq_calc の列（<c>null</c> なら DB には無い）</param>
+    /// <param name="target">図の uq_calc の列</param>
+    /// <param name="duplicated">calc の値が重なる 2 行を入れるか（偽なら 1 行）</param>
+    private static ExpectationRow ComputedUniqueRow(
+        string shape,
+        string description,
+        string[]? live,
+        string[] target,
+        bool duplicated
+    ) =>
+        Row(
+                $"realdb-computed-unique-{shape}",
+                $"[Integration] 計算列を含む一意制約: {description}",
+                AllDialects
+            )
+            .LiveWith(w =>
+            {
+                ComputedUniqueTable(w.Live, w.Capability);
+
+                if (live is not null)
+                {
+                    w.Live.Unique("pk_calc", "uq_calc", live);
+                }
+            })
+            .TargetWith(w =>
+            {
+                ComputedUniqueTable(w.Target, w.Capability);
+                w.Target.Unique("pk_calc", "uq_calc", target);
+            })
+            .Select(RealScenarios.SelectAll)
+            .Expect(e =>
+            {
+                foreach (var dialect in AllDialects)
+                {
+                    e.For(
+                        dialect,
+                        x =>
+                        {
+                            x.Excluded.Empty().Refused.Empty();
+                            ExpectNoticeOf(
+                                x,
+                                dialect,
+                                live is null ? [] : ["Changed(pk_calc): uq_calc"]
+                            );
+                        }
+                    );
+                }
+            })
+            .OnRealDatabase(r =>
+            {
+                foreach (var dialect in AllDialects)
+                {
+                    r.Setup(
+                        RecreateComputedPrimaryKeyTableSql(
+                            dialect,
+                            ComputedNullKeyShapes[dialect],
+                            uniqueName: live is null ? null : "uq_calc",
+                            uniqueColumns: live
+                        )
+                            + (
+                                duplicated
+                                    ? "\n" + X.Insert(dialect, "pk_calc", ["id", "base"], "2, 1")
+                                    : ""
+                            ),
+                        dialect
+                    );
+                }
+
+                if (duplicated)
+                {
+                    r.ExpectsUnwarnedFailure(
+                        "データの都合：calc の値が 2 行で重なるので、(calc) の一意制約を張れない"
+                    );
+                }
+
+                r.Expect(e =>
+                {
+                    var errors = DuplicateKeyErrors("ORA-02299");
+
+                    foreach (var dialect in AllDialects)
+                    {
+                        e.For(
+                            dialect,
+                            x =>
+                            {
+                                if (!duplicated)
+                                {
+                                    x.Outcome.Exact("committed")
+                                        .After.Single($"uq pk_calc * ({string.Join(",", target)})");
+                                    return;
+                                }
+
+                                x.Outcome.Exact($"failed: *{errors[dialect]}*");
+
+                                if (SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl)
+                                {
+                                    x.Unchanged();
+                                    return;
+                                }
+
+                                x.After.Absent("uq pk_calc *");
+                            }
+                        );
+                    }
+                });
+            })
+            .Tagged(RowTag.Ledger("m4-pb1"));
+
+    /// <summary>計算列を含む一意制約の行の表 pk_calc (id PK, base, calc＝計算列)</summary>
+    private static void ComputedUniqueTable(ExpectationSchema s, string dialect)
+    {
+        var type = X.IntType(dialect);
+        s.Table(
+            "pk_calc",
+            S.Pk("id", type),
+            S.Nullable("base", type),
+            ComputedColumn("calc", type, nullable: true)
+        );
+    }
 
     /// <summary>計算列の型の変更の行の、DB の計算列の形（NULL 許容 × 方言）</summary>
     private static IReadOnlyDictionary<
@@ -230,7 +380,7 @@ internal static partial class SyncPlanExpectationRows
                                     }
 
                                     x.Excluded.Empty().Refused.Empty();
-                                    ExpectNullableComputedKeyNaming(x, dialect, nullable);
+                                    ExpectNoticeOf(x, dialect, "Changed(pk_calc): PRIMARY KEY");
                                 }
                             );
                         }
@@ -546,7 +696,7 @@ internal static partial class SyncPlanExpectationRows
                                 x.Excluded.Empty()
                                     .Refused.Empty()
                                     .Sections.Absent("AlterColumn: *");
-                                ExpectNullableComputedKeyNaming(x, dialect, nullable);
+                                ExpectNoticeOf(x, dialect, "Changed(pk_calc): PRIMARY KEY");
                             }
                         );
                     }
@@ -600,7 +750,7 @@ internal static partial class SyncPlanExpectationRows
         // 持たず、主キーの付与を既存の行で断られうる文にも数えない
         yield return Row(
                 "plan-pk-change-keeping-computed-key-column-is-not-excluded",
-                "[Integration] DB の主キーに入っている計算列を残したまま主キーへ列を足す主キーの変更だけを選ぶ：どの方言も主キーの変更を外さず、付与を名指ししない",
+                "[Integration] DB の主キーに入っている計算列を残したまま主キーへ列を足す主キーの変更だけを選ぶ：どの方言も主キーの変更を外さず、必ず断られるとも知らせない",
                 AllDialects
             )
             .LiveWith(w =>
@@ -617,7 +767,7 @@ internal static partial class SyncPlanExpectationRows
                 s.PrimaryKeyOrder("pk_kc", "id", "calc", "other");
             })
             .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.AlterPrimaryKey))
-            .Expect(e => e.Excluded.Empty().Refused.Empty().Warnings.Absent("ConstraintRebuild*"))
+            .Expect(e => e.Excluded.Empty().Refused.Empty())
             .Tagged(RowTag.Ledger("m4-pb1"));
 
         // 主キーの無い表へ、NULL 許容の計算列を含む主キーを付ける。DB の今の主キーに無い計算列を新しい主キーへ入れる形なので、
@@ -762,7 +912,7 @@ internal static partial class SyncPlanExpectationRows
                             }
 
                             x.Excluded.Empty().Refused.Empty().Sections.Absent("AlterColumn: *");
-                            ExpectNullableComputedKeyNaming(x, dialect, nullable: true);
+                            ExpectNoticeOf(x, dialect, "Changed(pk_calc): PRIMARY KEY");
                         }
                     );
                 }
@@ -813,9 +963,8 @@ internal static partial class SyncPlanExpectationRows
                                     return;
                                 }
 
-                                // 暗黙コミットの方言は主キーを外した後に付与が断られ、名指しした主キーだけが外れたまま残る（表明 1 は名指しの警告で、
-                                // 表明 1b は名指しで受け入れる）
-                                x.Warnings.Exact(NullableComputedKeyNaming);
+                                // 暗黙コミットの方言は主キーを外した後に付与が断られ、知らせた主キーだけが外れたまま残る
+                                x.Warnings.Empty().Detached.Exact("Changed(pk_calc): PRIMARY KEY");
                                 x.After.Absent("pk pk_calc *");
                             }
                         );
@@ -839,30 +988,6 @@ internal static partial class SyncPlanExpectationRows
     /// <summary>計算列 calc を入れる主キーの変更が必ず断られることの名指し</summary>
     private const string ComputedKeyRefused =
         "AlterPrimaryKey pk_calc: ComputedColumnInPrimaryKey * (pk_calc.calc*)";
-
-    /// <summary>計算列 calc を入れる主キーの付与を、暗黙コミットの方言が既存の行で断られうる文として名指しする警告</summary>
-    private const string NullableComputedKeyNaming =
-        "ConstraintRebuildAroundRowDependentChange(pk_calc): PRIMARY KEY (PRIMARY KEY pk_calc (id, calc))";
-
-    /// <summary>
-    /// 計算列を主キーへ入れる変更を受ける方言の、主キーの付与の名指しの期待：暗黙コミットの方言（Oracle）は NULL 許容の計算列なら名指しし
-    /// （計画は DB の計算列を NOT NULL にする文を作らず、NULL の行で付与そのものが断られうる）、NOT NULL の計算列とトランザクションの方言は
-    /// 名指ししない
-    /// </summary>
-    private static void ExpectNullableComputedKeyNaming(
-        ExpectationBuilder x,
-        string dialect,
-        bool nullable
-    )
-    {
-        if (nullable && !SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl)
-        {
-            x.Warnings.Exact(NullableComputedKeyNaming);
-            return;
-        }
-
-        x.Warnings.Absent("ConstraintRebuild*");
-    }
 
     /// <summary>NULL の行を持つ計算列を主キーにできないときのエラー文の断片（受ける方言だけ）</summary>
     private static IReadOnlyDictionary<string, string> ComputedNullKeyErrors =>
@@ -923,15 +1048,7 @@ internal static partial class SyncPlanExpectationRows
                         dialect,
                         x =>
                         {
-                            if (dialect is DialectNames.MySql or DialectNames.Oracle)
-                            {
-                                x.Warnings.Contains(
-                                    "ConstraintRebuildAroundRowDependentChange(gt): fk_gt (*)"
-                                );
-                                return;
-                            }
-
-                            x.Warnings.Absent("ConstraintRebuild*");
+                            ExpectNoticeOf(x, dialect, "Changed(gt): fk_gt");
                         }
                     );
                 }
@@ -979,9 +1096,7 @@ internal static partial class SyncPlanExpectationRows
                                     if (dialect is DialectNames.MySql or DialectNames.Oracle)
                                     {
                                         // 名指しした fk_gt だけが外れたまま残る（実 DB の表明 1b が名指しの外の消失を断る）
-                                        x.Warnings.Contains(
-                                            "ConstraintRebuildAroundRowDependentChange(gt): fk_gt (*)"
-                                        );
+                                        x.Detached.Exact("Changed(gt): fk_gt");
                                         x.After.Absent("fk gt *");
                                         return;
                                     }
@@ -1002,7 +1117,13 @@ internal static partial class SyncPlanExpectationRows
             .LiveWith(w => ComputedSourceLive(w.Live, w.Capability))
             .TargetFromLive(s => ComputedSourceTarget(s, "w"))
             .Select(RealScenarios.SelectAll)
-            .Expect(e => UnreadComputedSourceDropNaming(e))
+            .Expect(e =>
+            {
+                foreach (var dialect in AllDialects)
+                {
+                    e.For(dialect, x => ExpectNoticeOf(x, dialect, "Changed(gt): fk_gt"));
+                }
+            })
             .OnRealDatabase(r =>
             {
                 foreach (var dialect in AllDialects)
@@ -1016,7 +1137,6 @@ internal static partial class SyncPlanExpectationRows
                     e.After.Absent("col gt.w *");
                     // SQLite は外部キーの名前を保存しないので、名前を問わない
                     e.After.Contains("col gt.a *", "fk gt * (x) -> gp(id) del=Cascade *");
-                    UnreadComputedSourceDropNaming(e);
                 });
             })
             .Tagged(
@@ -1026,19 +1146,19 @@ internal static partial class SyncPlanExpectationRows
                 )
             );
 
-        // 計算列そのものの削除と、計算列の無い表の列の削除は、断られうる文に数えない（名指ししない）。どちらも 5 方言の DB が受ける
+        // 計算列そのものの削除と、計算列の無い表の列の削除は、どちらも 5 方言の DB が受ける
         foreach (
             var (id, title, withComputed, dropped) in new[]
             {
                 (
-                    "plan-row-dependent-change-drop-of-computed-column-itself-is-not-named",
-                    "[Integration] 計算列そのものを消し、別の外部キーを作り直す：断られうる文に数えず、5 方言ともコミットする",
+                    "plan-row-dependent-change-drop-of-computed-column-itself-commits",
+                    "[Integration] 計算列そのものを消し、別の外部キーを作り直す：5 方言ともコミットする",
                     true,
                     "c"
                 ),
                 (
-                    "plan-row-dependent-change-drop-column-of-table-without-computed-columns-is-not-named",
-                    "[Integration] 計算列の無い表の列を消し、別の外部キーを作り直す：断られうる文に数えず、5 方言ともコミットする",
+                    "plan-row-dependent-change-drop-column-of-table-without-computed-columns-commits",
+                    "[Integration] 計算列の無い表の列を消し、別の外部キーを作り直す：5 方言ともコミットする",
                     false,
                     "w"
                 ),
@@ -1057,7 +1177,13 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .TargetFromLive(s => ComputedSourceTarget(s, dropped))
                 .Select(RealScenarios.SelectAll)
-                .Expect(e => e.Warnings.Absent("ConstraintRebuild*"))
+                .Expect(e =>
+                {
+                    foreach (var dialect in AllDialects)
+                    {
+                        e.For(dialect, x => ExpectNoticeOf(x, dialect, "Changed(gt): fk_gt"));
+                    }
+                })
                 .OnRealDatabase(r =>
                 {
                     if (withComputed)
@@ -1073,48 +1199,16 @@ internal static partial class SyncPlanExpectationRows
                         e.Outcome.Exact("committed");
                         e.After.Absent($"col gt.{dropped} *");
                         e.After.Contains("col gt.a *", "fk gt * (x) -> gp(id) del=Cascade *");
-                        e.Warnings.Absent("ConstraintRebuild*");
                     });
                 })
                 .Tagged(
                     RowTag.Control(
                         "plan-row-dependent-change-drop-computed-source-names-collateral-fk",
                         withComputed
-                            ? "計算列そのものの削除は、計算列のある表の列の削除でも断られうる文に数えない（断られうる文の腕の、消す列が計算列でない条件）"
-                            : "計算列の無い表の列の削除は断られうる文に数えない（断られうる文の腕の、DB に計算列のある表の条件）"
+                            ? "計算列そのものの削除は、DB が受ける"
+                            : "計算列の無い表の列の削除は、DB が受ける"
                     )
                 );
-        }
-    }
-
-    /// <summary>
-    /// 計算列のある表の、式が読まない列 w の削除の名指し：暗黙コミットの方言（MySQL・Oracle）は、その削除の前で外して後ろで付け直す外部キー
-    /// fk_gt を、既存の行で断られうる文の前後の制約として名指しする。トランザクションの方言と SQLite（再構築）は名指ししない
-    /// </summary>
-    /// <remarks>
-    /// 図は計算列の式がどの列を読むかを持たないので、計算列のある表の普通の列の削除は、表の単位で断られうる文に数える（保守側（名指し）。
-    /// <c>src/QuickER.Provider/CLAUDE.md</c>「既存の行で断られうる文の名指し」）。式が読まない列の削除は DB が受けて同期はコミットするが、
-    /// 名指しは出る。計算列の式の依存を取り込んで判定を列の単位へ絞るときは、この表明を意図して変える。
-    /// </remarks>
-    private static void UnreadComputedSourceDropNaming(ExpectationBuilder e)
-    {
-        foreach (var dialect in AllDialects)
-        {
-            e.For(
-                dialect,
-                x =>
-                {
-                    if (dialect is DialectNames.MySql or DialectNames.Oracle)
-                    {
-                        x.Warnings.Exact(
-                            "ConstraintRebuildAroundRowDependentChange(gt): fk_gt (gt.w: DROP)"
-                        );
-                        return;
-                    }
-
-                    x.Warnings.Absent("ConstraintRebuild*");
-                }
-            );
         }
     }
 
@@ -1198,19 +1292,22 @@ internal static partial class SyncPlanExpectationRows
 
     /// <summary>
     /// DDL が普通の列で作った表 pk_calc を、計算列 calc を持つ表へ作り直して 1 行（id, base は <paramref name="values"/>）入れる文。
-    /// 主キーは <paramref name="primaryKey"/> の列（既定は id だけ）。<paramref name="uniqueName"/> があれば、その名前の一意制約を calc に張る
+    /// 主キーは <paramref name="primaryKey"/> の列（既定は id だけ）。<paramref name="uniqueName"/> があれば、その名前の一意制約を <paramref name="uniqueColumns"/> の列（既定は calc だけ）に張る
     /// </summary>
     private static string RecreateComputedPrimaryKeyTableSql(
         string dialect,
         string shape,
         string values = "1, 1",
         string[]? primaryKey = null,
-        string? uniqueName = null
+        string? uniqueName = null,
+        string[]? uniqueColumns = null
     )
     {
         var type = X.IntType(dialect);
         var q = (string identifier) => X.Quote(dialect, identifier);
-        var unique = uniqueName is null ? "" : $", CONSTRAINT {q(uniqueName)} UNIQUE ({q("calc")})";
+        var unique = uniqueName is null
+            ? ""
+            : $", CONSTRAINT {q(uniqueName)} UNIQUE ({string.Join(", ", (uniqueColumns ?? ["calc"]).Select(q))})";
         var key = string.Join(", ", (primaryKey ?? ["id"]).Select(q));
 
         return $"DROP TABLE {q("pk_calc")};\n"

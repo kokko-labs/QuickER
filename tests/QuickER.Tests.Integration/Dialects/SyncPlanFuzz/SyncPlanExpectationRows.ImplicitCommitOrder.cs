@@ -12,7 +12,7 @@ namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
 /// DDL が暗黙コミットされる方言（MySQL・Oracle）で、順番どおりなら通る変更を通す行：無効化された主キーを持つ表の主キーの変更・
-/// 前寄せが追い越してはいけない外部キーの削除・同じ定義の新しい外部キー 2 本・一意制約と名前を分け合う外部キー
+/// 前寄せが追い越してはいけない外部キーの削除・同じ定義の新しい外部キー 2 本・一意制約と名前を分け合う外部キー・同じ定義の 2 本の片方の付け替えともう片方の改名
 /// </summary>
 internal static partial class SyncPlanExpectationRows
 {
@@ -24,6 +24,7 @@ internal static partial class SyncPlanExpectationRows
             .. NewSameDefinitionForeignKeyRows(),
             SharedNameForeignKeyOrderRow(rebuilt: false),
             SharedNameForeignKeyOrderRow(rebuilt: true),
+            TwinForeignKeyRow(),
         ];
 
     // ---- 一意制約と名前を分け合う外部キーの並び（MySQL） ----
@@ -591,14 +592,11 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Expect(e =>
                 {
-                    e.Sections.Exact(sections)
-                        .Warnings.Count("ConstraintRebuildAroundPresumedRefusal*", named.Length);
+                    e.Sections.Exact(sections);
 
                     foreach (var name in named)
                     {
-                        e.Warnings.Contains(
-                            $"ConstraintRebuildAroundPresumedRefusal({name} (UNIQUE sa_c (x, y): DROP)"
-                        );
+                        e.Detached.Contains($"*({name}");
                     }
                 })
                 .Tagged(
@@ -794,15 +792,11 @@ internal static partial class SyncPlanExpectationRows
             .Select(RealScenarios.SelectAll)
             .Expect(e =>
             {
-                e.Sections.Exact(sections)
-                    .Warnings.Absent("ConstraintRebuildAroundPresumedRefusal*")
-                    .Warnings.Count("ConstraintRebuildAroundEmptyColumnChange*", named.Length);
+                e.Sections.Exact(sections);
 
                 foreach (var name in named)
                 {
-                    e.Warnings.Contains(
-                        $"ConstraintRebuildAroundEmptyColumnChange({name} (a6_c.t: *)"
-                    );
+                    e.Detached.Contains($"*({name}");
                 }
             })
             .OnRealDatabase(r => r.Expect(e => e.Before.Single(before)))
@@ -832,6 +826,79 @@ internal static partial class SyncPlanExpectationRows
                 DialectNames.Sqlite,
                 "再構築の方言で前寄せを作らず、キーの削除と列の変更は表の作り直しへ畳む"
             );
+
+    // ---- 同じ定義の 2 本の付け替えと改名 ----
+
+    /// <summary>同じ定義の 2 本の片方を付け替え、もう片方の名前だけを変える行の Id（付け直しの直後に止める段が名指す）</summary>
+    internal const string TwinForeignKeyRowId =
+        "realdb-twin-foreign-keys-one-moved-one-renamed-commits";
+
+    /// <summary>
+    /// 同じ定義の外部キー fk_a・fk_b の、fk_a を別の列へ付け替え、fk_b の名前だけを fk_c へ変える（2 本とも付け直される）
+    /// </summary>
+    /// <remarks>
+    /// 付け直しの直後に止まったとき、外れたままの制約は無い。fk_a を「同じ定義の fk_c」と先に組にすると、fk_b の相手が無くなり、付いているのに
+    /// 外れたままと数える。
+    /// </remarks>
+    private static ScenarioRow<SyncPlanExpectationInput> TwinForeignKeyRow() =>
+        Row(
+                TwinForeignKeyRowId,
+                "[Integration] 同じ定義の外部キー 2 本: 片方を別の列へ付け替え、もう片方の名前だけを変える",
+                DialectNames.SqlServer,
+                DialectNames.PostgreSql,
+                DialectNames.MySql
+            )
+            .LiveWith(w =>
+            {
+                TwinTables(w.Live, w.Capability);
+                w.Live.Fk("tw_p", "tw_c", "fk_a", ("id", "x"));
+                w.Live.Fk("tw_p", "tw_c", "fk_b", ("id", "x"));
+            })
+            .TargetWith(w =>
+            {
+                TwinTables(w.Target, w.Capability);
+                w.Target.Fk("tw_p", "tw_c", "fk_a", ("id", "y"));
+                w.Target.Fk("tw_p", "tw_c", "fk_c", ("id", "x"));
+            })
+            .Select(RealScenarios.SelectAll)
+            .Expect(e =>
+            {
+                e.Excluded.Empty().Refused.Empty();
+                e.For(
+                    DialectNames.MySql,
+                    x => x.Detached.Exact("Changed(tw_c): fk_a", "Renamed(tw_c): fk_b")
+                );
+            })
+            .OnRealDatabase(r =>
+                r.Expect(e =>
+                    e.Outcome.Exact("committed")
+                        .After.Single("fk tw_c fk_a (y) *", "fk tw_c fk_c (x) *")
+                        .After.Absent("fk tw_c fk_b *")
+                )
+            )
+            .Tagged(
+                RowTag
+                    .Reason(
+                        RowTagKind.NewFeature,
+                        "止まった同期の後の一覧が、同じ定義の 2 本を取り違えないことを、付け直しの直後に止めて確かめる行"
+                    )
+                    .Except(
+                        DialectNames.Oracle,
+                        "同じ定義の外部キーを 2 本持つ DB を作れない（ORA-02275）"
+                    )
+                    .Except(
+                        DialectNames.Sqlite,
+                        "取込が外部キーの名前を持ち帰らないので、名前だけの変更が差分にならない"
+                    )
+            );
+
+    /// <summary>同じ定義の 2 本の行の表：親 tw_p(id PK)・子 tw_c(id PK, x, y)</summary>
+    private static void TwinTables(ExpectationSchema s, string dialect)
+    {
+        var type = X.IntType(dialect);
+        s.Table("tw_p", S.Pk("id", type));
+        s.Table("tw_c", S.Pk("id", type), S.Nullable("x", type), S.Nullable("y", type));
+    }
 
     // ---- 同じ定義の新しい外部キー ----
 

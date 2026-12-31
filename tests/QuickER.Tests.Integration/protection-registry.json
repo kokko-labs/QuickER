@@ -107,6 +107,7 @@
       "sourceFiles": [
         "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanCapabilityNet.cs",
         "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncDefaultSelectionRelation.cs",
+        "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncDetachNoticeRelation.cs",
         "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingCompanionRelation.cs",
         "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureRelation.cs",
         "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureWorld.cs",

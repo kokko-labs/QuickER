@@ -394,9 +394,7 @@ internal static partial class SyncPlanExpectationRows
                     if (dialect is DialectNames.Oracle or DialectNames.MySql)
                     {
                         x.Sections.Exact("DropForeignKey: *", "AddForeignKey: " + adds);
-                        x.Warnings.Exact(
-                            $"ConstraintRebuildAroundRowDependentChange(cs_a): {risky} *"
-                        );
+                        x.Warnings.Empty().Detached.Contains($"Changed(cs_a): {risky}");
                     }
                     else
                     {

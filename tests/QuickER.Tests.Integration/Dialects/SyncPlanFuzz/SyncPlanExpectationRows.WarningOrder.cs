@@ -88,7 +88,7 @@ internal static partial class SyncPlanExpectationRows
                         .Excluded.Empty()
                 ),
             // 主キーが置き換える一意制約の警告（持てない方言＝Oracle）は、DB にある SET NULL の外部キーの子の列の NOT NULL 化の
-            // 警告より前に積む。後ろの 2 件は、断られうる文（NOT NULL 化）の前で外す制約の名指し
+            // 警告より前に積む
             Row(
                     "plan-warning-order-unique-replaced-by-pk-before-set-null-live-fk",
                     "警告の並び: 主キーが置き換える一意制約の警告は、DB にある SET NULL の外部キーの子の列の NOT NULL 化の警告より前に並ぶ（Oracle）",
@@ -109,9 +109,11 @@ internal static partial class SyncPlanExpectationRows
                 .Expect(e =>
                     e.Warnings.Exact(
                             "UniqueConstraintReplacedByPrimaryKey(wo_k): uq_wo_k_u (u)",
-                            "SetNullOnNotNullColumn(wo_kc): fk_wo_kc_kp (p_id)",
-                            "ConstraintRebuildAroundRowDependentChange(wo_k): uq_wo_k_u *",
-                            "ConstraintRebuildAroundRowDependentChange(wo_k): PRIMARY KEY *"
+                            "SetNullOnNotNullColumn(wo_kc): fk_wo_kc_kp (p_id)"
+                        )
+                        .Detached.Contains(
+                            "ReplacedByPrimaryKey(wo_k): uq_wo_k_u",
+                            "Changed(wo_k): PRIMARY KEY"
                         )
                         .Excluded.Empty()
                 ),

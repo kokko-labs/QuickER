@@ -473,22 +473,6 @@
     <value>注意: 以下の外部キーは、同期後の参照先の列が主キーにも一意制約にもちょうど一致しません。追加は失敗する可能性が高く、既存の外部キーの作り直しでは、MySQL / Oracle で外部キーが外れたまま残り得ます:
 {0}</value>
   </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundEmptyColumnChange" xml:space="preserve">
-    <value>注意: 以下の制約は、列に値が無いときだけこのデータベースが受け付ける列の変更（型の種類や時間帯の有無の変更・精度やスケールを下げる変更。旧の型 → 新しい型）より前で外し、同期が消す制約でなければその後ろで付け直します。列にデータがあると列の変更が失敗し、DDL が巻き戻らないので、外した制約は外れたまま残ります:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange" xml:space="preserve">
-    <value>注意: 以下の制約は、データベースにある行が断りうる文（重複や NULL のある列への主キー・一意制約、NULL のある列の NOT NULL 化、値が入らないかもしれない型への変更〔短い長さ・少ない選択肢・符号なしなど〕、行のある表への NOT NULL の列の追加、計算列が使いうる列の変更、MySQL では日付の列を持つ表への、列の型の変更・外部キーの追加・主キーの解除〔日付 0000-00-00 の行がなければ断られません〕）より前で外し、同期が消す制約でなければその後ろで付け直します。データベースがその文を断ると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit" xml:space="preserve">
-    <value>注意: 以下の制約は、MySQL の長さの上限を超えうる文より前で外し、同期が消す制約でなければその後ろで付け直します。MySQL は、主キー・一意制約・外部キーの列の合計が 3,072 バイトを超える文と、1 行の列の合計が 65,535 バイトを超える文を、表に行がなくても断ります（文字列の列は「長さ × 1 文字の最大のバイト数」で、utf8mb4 は 1 文字 4 バイト。text など長さの決まらない列は、キーに入れられません）。断られると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります。先に、図で列を短くするか、キーから列を外してください:
-{0}</value>
-  </data>
-  <data name="SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal" xml:space="preserve">
-    <value>注意: 以下の制約は、同期が残す外部キーのためにデータベースが断るかもしれない文（QuickER が確かめていない型の組への列の変更、外部キーを支えているかもしれないキーの削除）より前で外し、同期が消す制約でなければその後ろで付け直します。そうした文のうち先頭へ移せるのは 1 つだけです。データベースが後ろの文を断ると同期はそこで止まり、DDL が巻き戻らないので、外した制約は外れたまま残ります:
-{0}</value>
-  </data>
   <data name="SchemaSync_ExecuteConfirmDefaultOnColumnTypeKindChange" xml:space="preserve">
     <value>注意: 以下の列はデータベースに既定値があり、型の種類が変わります（旧の型 → 新しい型）。同期はデータベースの既定値を保つため、既定値が新しい型に合わなければ、同期か、既定値を使う行の追加が失敗します（MySQL と Oracle の同期の失敗では DDL が巻き戻らず、それより前の文は適用されたまま残ります）:
 {0}</value>
@@ -720,5 +704,28 @@
   </data>
   <data name="SchemaSync_ReasonReplacedConstraintKept" xml:space="preserve">
     <value>テーブル「{1}」の今の制約「{0}」を残すので、同じ名前の新しい制約は作れません（新しい制約が断られると、今の制約に戻せないためです）。</value>
+  </data>
+  <data name="SchemaSync_DetachedByExecute" xml:space="preserve">
+    <value>この同期は、次の制約を外します。途中で止まると、外れたまま残ることがあります。
+そのときは、残った制約を一覧で示し、元に戻せます。</value>
+  </data>
+  <data name="SchemaSync_DetachedBySavedSql" xml:space="preserve">
+    <value>この SQL は、次の制約を外します。途中で止まると、外れたまま残ることがあります。
+元に戻せるように、流す前に「戻す SQL を保存」で戻す SQL も保存してください。</value>
+  </data>
+  <data name="SchemaSync_DetachedReadded" xml:space="preserve">
+    <value>後で付け直す（{0}）:</value>
+  </data>
+  <data name="SchemaSync_DetachedReplaced" xml:space="preserve">
+    <value>名前か定義を変えて付け直す（{0}）:</value>
+  </data>
+  <data name="SchemaSync_DetachedNotReadded" xml:space="preserve">
+    <value>付け直さない（{0}）:</value>
+  </data>
+  <data name="SchemaSync_DetachedVanishes" xml:space="preserve">
+    <value>{0}（列か表と一緒に消える予定）</value>
+  </data>
+  <data name="SchemaSync_DetachedReplacedByPrimaryKey" xml:space="preserve">
+    <value>{0}（新しい主キーに置き換わる予定）</value>
   </data>
 </root>

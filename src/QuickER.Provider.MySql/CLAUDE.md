@@ -138,13 +138,11 @@
 
 ### 長さの上限と行の写し直し
 
-- MySQL が断る 2 つの形を、同期の計画へ宣言する（`SyncDialectCapabilities.LengthLimits`＝`MySqlLengthLimits.Declaration`・`RevalidatesOnRowCopy`＝`MySqlProvider`）。計画の扱いは `src/QuickER.Provider/CLAUDE.sync-keys.md`「既存の行で断られうる文の名指し」。
+- MySQL が、行の値か列の長さで文を断る 2 つの形。計画は前もって言わず、外す制約だけを知らせる（`src/QuickER.Provider/CLAUDE.sync-keys.md`「既存の行で断られうる文」）。
 - 長さの上限：索引のキーは列の合計 3,072 バイト（1071）・1 行は列の合計 65,535 バイト（1118）。行が無い表でも断られる（MySQL 8.4 と 8.0 の実測）。
-  - 1 行の上限と 1 文字の最大のバイト数（4）は `MySqlTypeCatalog` の定数が持ち、型カタログの上限（varbinary 65,532・varchar 16,383）もそこから求める。文字集合が書かれていない列は、取込の列の最大バイト数で割って 1 文字のバイト数を求め、事実が無ければ 4 とみなす。
-  - 1 行の合計は `char`・`varchar`・`binary`・`varbinary` だけを数える。数・日時・長さの頭・NULL の印は数えないので、上限の近くでは名指しせずに断られる（残る穴）。
-  - 残る穴はほかに、取込が持ち帰らない一意でない索引の長さと、行の形式が REDUNDANT・COMPACT の表の上限（767 バイト）。
+  - 1 行の上限と 1 文字の最大のバイト数（4）は `MySqlTypeCatalog` の定数が持ち、型カタログの上限（varbinary 65,532・varchar 16,383）もそこから求める。
 - 行の写し直し：日付の列（`date`・`datetime`・`timestamp`）に使えない値 0000-00-00 がある表では、その場で済まない列の変更・外部キーの追加（子の表だけ）・主キーの解除が断られる（1292）。主キーと一意制約の追加・一意制約の削除は通る（MySQL 8.4 と 8.0 の実測）。
-- 壊すと：断られた文より前で外した外部キー・主キーが、名指しされずに消えたまま残る。
+- 壊すと：断られた文より前で外した外部キー・主キーが、知らされずに消えたまま残る。
 - ガード：期待の行 `plan-index-key-*`・`plan-copied-dates-*`（計画の段と実 MySQL の段）。
 
 ### SET DEFAULT

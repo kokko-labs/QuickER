@@ -562,10 +562,10 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
     private const int MaxFixedLength = 255;
 
     /// <summary>1 行の列の合計のバイト数の上限</summary>
-    internal const int MaxRowBytes = 65535;
+    private const int MaxRowBytes = 65535;
 
     /// <summary>1 文字の最大バイト数（MySQL 8 の既定の文字集合 <c>utf8mb4</c>。文字集合が分からない列はこの値で数える）</summary>
-    internal const int MaxBytesPerCharacter = 4;
+    private const int MaxBytesPerCharacter = 4;
 
     /// <summary>varbinary の最大長（バイト数）。行の上限から長さの 2 バイトと NULL の印の 1 バイトを引いた、1 列だけの表で作れる長さ（65,532）</summary>
     private const int MaxVarbinaryLength = MaxRowBytes - 3;
@@ -585,7 +585,7 @@ public sealed partial class MySqlTypeCatalog : ITypeCatalog
     /// <c>decimal(66,2)</c> と <c>decimal(10,31)</c> も拒否、<c>char(256)</c> / <c>binary(256)</c> と utf8mb4 の
     /// <c>varchar(16384)</c> は <c>Column length too big</c>）。SQL Server の <c>datetime2(7)</c> を手で書いた図などから切り替えると出る。
     /// 行全体の上限（<see cref="MaxRowBytes"/>）はほかの列しだいで決まるので、型 1 つでは判定しない（超えれば MySQL が適用時に
-    /// <c>Row size too large</c> で断る。同期の計画は <see cref="MySqlLengthLimits"/> で数えて知らせる）。長さ <c>-1</c>（無制限）は
+    /// <c>Row size too large</c> で断る）。長さ <c>-1</c>（無制限）は
     /// longtext / longblob へ書くので上限の外。
     /// </remarks>
     private static bool IsWithinLimits(CanonicalType canonical) =>

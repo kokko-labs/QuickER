@@ -695,36 +695,6 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmConstraintRebuildAroundEmptyColumnChange {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintRebuildAroundEmptyColumnChange", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintRebuildAroundRowDependentChange", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Note: the constraints below are dropped before a statement that may exceed a MySQL length limit に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        public static string SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintRebuildAroundLengthLimit", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Note: the constraints below are dropped before a statement that the database may refuse because of a foreign key the sync keeps に類似しているローカライズされた文字列を検索します。
-        /// </summary>
-        public static string SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmConstraintRebuildAroundPresumedRefusal", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteConfirmSchemaQualifiedTableName {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmSchemaQualifiedTableName", resourceCulture);
@@ -1268,6 +1238,48 @@ namespace QuickER.Db.UI.Resources {
         public static string SchemaSync_ReasonReplacedConstraintKept {
             get {
                 return ResourceManager.GetString("SchemaSync_ReasonReplacedConstraintKept", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedByExecute {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedByExecute", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedBySavedSql {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedBySavedSql", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedReadded {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedReadded", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedReplaced {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedReplaced", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedNotReadded {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedNotReadded", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedVanishes {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedVanishes", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_DetachedReplacedByPrimaryKey {
+            get {
+                return ResourceManager.GetString("SchemaSync_DetachedReplacedByPrimaryKey", resourceCulture);
             }
         }
 

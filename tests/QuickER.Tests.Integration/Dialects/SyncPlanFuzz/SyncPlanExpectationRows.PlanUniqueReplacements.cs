@@ -331,11 +331,7 @@ internal static partial class SyncPlanExpectationRows
                 d == DialectNames.MySql
                     ? new([], [], ["ur_c uq_a (v)"])
                     {
-                        Reasons =
-                        [
-                            "UniqueConstraintDropMayBreakForeignKey(ur_c): ur_a.fk_v",
-                            "ConstraintRebuildAroundRowDependentChange(ur_c): uq_a (UNIQUE ur_c (w))",
-                        ],
+                        Reasons = ["UniqueConstraintDropMayBreakForeignKey(ur_c): ur_a.fk_v"],
                         Outcome =
                             "failed: *Cannot drop index 'uq_a': needed in a foreign key constraint*",
                         RollsBack = true,

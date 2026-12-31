@@ -61,7 +61,6 @@ internal static class SyncPlanCapabilityNetDimensions
         nameof(SyncDialectCapabilities.ForeignKeyAllowsStringLengthDifference),
         nameof(SyncDialectCapabilities.ForeignKeyAllowsIntegerWidthDifference),
         nameof(SyncDialectCapabilities.ForeignKeyColumnWidening),
-        nameof(SyncDialectCapabilities.UniqueConstraintComparesPartiallyNullKeys),
         nameof(SyncDialectCapabilities.TransactionalDdl),
         nameof(SyncDialectCapabilities.ConstraintNameScope),
         nameof(SyncDialectCapabilities.ConstraintNamesDistinguishCase),
@@ -102,7 +101,6 @@ internal static class SyncPlanCapabilityNetDimensions
             "ForeignKeyColumnWidening",
             ["Refused", "Accepted", "WithinLengthPrefix", "Accepted", "Accepted"]
         ),
-        ("UniqueConstraintComparesPartiallyNullKeys", ["False", "False", "False", "True", "False"]),
         ("TransactionalDdl", ["True", "True", "False", "False", "True"]),
         (
             "ConstraintNameScope",
@@ -378,6 +376,7 @@ internal static class SyncPlanCapabilityNetDimensions
             [
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPlanCapabilityNet.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncDefaultSelectionRelation.cs",
+                "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncDetachNoticeRelation.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncPassingCompanionRelation.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureRelation.cs",
                 "tests/QuickER.Tests.Integration/Dialects/SyncPlanFuzz/SyncFailureWorld.cs",
@@ -612,6 +611,7 @@ internal static class SyncPlanCapabilityNetRunner
                 before.Entities,
                 before.Relationships,
                 plan,
+                SyncDetachNoticeText.Of(plan, before, capabilities),
                 outcome.Script,
                 SyncLossFacts.FromImport(before.Entities, defaults: before.ColumnDefaults)
             )
@@ -666,29 +666,43 @@ internal static class SyncPlanCapabilityNetRunner
             )
         );
 
+        outcome.DetachNotices.Add(
+            SyncDetachNoticeRelation.Run(dialect.Name, capabilities, before, diff.Items, plan)
+        );
+
         // 「同じ定義が 2 本」の水準は、差分と計画をもう 1 回作るので、関係 N2 と同じ種にだけ掛ける
         if (
             caseFoldRelation
             && capabilities.AllowsDuplicateForeignKeyDefinitions
             && !dialect.PlansTableRebuilds
-            && SyncFailureRelation.RunWithDuplicates(
-                dialect.Name,
-                capabilities,
-                before,
-                targetEntities,
-                targetRelationships,
-                diff.Items,
-                provider.SyncScriptBuilder.Build,
-                generator.TableSchema
-            )
-                is { } duplicates
         )
         {
-            outcome.Failures.Add(duplicates);
+            foreach (var collapses in new[] { false, true })
+            {
+                if (
+                    SyncFailureRelation.RunWithDuplicates(
+                        dialect.Name,
+                        capabilities,
+                        before,
+                        targetEntities,
+                        targetRelationships,
+                        diff.Items,
+                        provider.SyncScriptBuilder.Build,
+                        generator.TableSchema,
+                        collapses
+                    ) is
+                    { } duplicates
+                )
+                {
+                    outcome.Failures.Add(duplicates.Failure);
+                    outcome.DetachNotices.Add(duplicates.Notice);
+                }
+            }
         }
 
         outcome.Violations.AddRange(outcome.Failures.SelectMany(f => f.Problems));
         outcome.Losses.AddRange(outcome.Failures.SelectMany(f => f.Losses));
+        outcome.Losses.AddRange(outcome.DetachNotices.SelectMany(n => n.Losses));
 
         if (caseFoldRelation)
         {
@@ -725,7 +739,8 @@ internal static class SyncPlanCapabilityNetRunner
                 before.ColumnByteLengths,
                 before.ForeignKeyBindings,
                 unmodeledNames: context.UnmodeledConstraintNames,
-                virtualGeneratedColumns: context.VirtualGeneratedColumns
+                virtualGeneratedColumns: context.VirtualGeneratedColumns,
+                notices: SyncDetachNoticeText.Of(planned, before, capabilities)
             );
     }
 
@@ -1077,7 +1092,6 @@ internal static class SyncPlanCapabilityNetRunner
     /// <param name="Withdrawals">計画器が取り下げた項目の数（無ければ 0）</param>
     /// <param name="EndStateChecked">歩きの終わりの状態の照合を掛けたか</param>
     /// <param name="MovedFirst">製品の計画が前寄せのセクションを持つか</param>
-    /// <param name="NamedAroundRefusable">製品の計画が断られうる文の前後の名指しの 2 種別の警告を持つか</param>
     /// <param name="ExistingTableRebuild">
     /// 製品の計画が既存の表の再構築（<see cref="TableRebuildPlan.CreateOnly"/> が偽）を持つか
     /// </param>
@@ -1101,7 +1115,6 @@ internal static class SyncPlanCapabilityNetRunner
         int Withdrawals = 0,
         bool EndStateChecked = false,
         bool MovedFirst = false,
-        bool NamedAroundRefusable = false,
         bool ExistingTableRebuild = false,
         bool CreateOnlyRebuild = false,
         bool RebuildWithSections = false,
@@ -1123,7 +1136,7 @@ internal static class SyncPlanCapabilityNetRunner
     /// </para>
     /// <para>
     /// 取り下げた項目の並び K（<see cref="StepPlannerResult.Withdrawn"/>）について、種別 <see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>
-    /// の警告は K の数だけあり、断られうる文の前後の名指しの 2 種別より前・ほかの警告より後に並び、外した項目の末尾は K の順の K
+    /// の警告は K の数だけあり、ほかの警告より後に並び、外した項目の末尾は K の順の K
     /// （違反の頭 <see cref="StepPlanWithdrawalPrefix"/>。K が空ならその種別の警告は無い）。
     /// </para>
     /// <para>
@@ -1239,7 +1252,6 @@ internal static class SyncPlanCapabilityNetRunner
             planned.Withdrawn.Count,
             endState is not null,
             plan.Sections.Any(s => s.IsMovedFirst),
-            plan.Warnings.Any(IsNamedAroundRefusable),
             plan.Rebuilds.Any(r => !r.CreateOnly),
             plan.Rebuilds.Any(r => r.CreateOnly),
             plan.Rebuilds.Count > 0 && plan.Sections.Count > 0,
@@ -1281,8 +1293,8 @@ internal static class SyncPlanCapabilityNetRunner
     }
 
     /// <summary>
-    /// 取り下げの名指しと位置の違反：取り下げた項目の並び K について、取り下げの名指しは K の数だけあり、断られうる文の前後の名指しの
-    /// 2 種別より前・ほかの警告より後に並び、外した項目の末尾は K の順の K
+    /// 取り下げの名指しと位置の違反：取り下げた項目の並び K について、取り下げの名指しは K の数だけあり、ほかの警告より後に並び、
+    ///外した項目の末尾は K の順の K
     /// </summary>
     /// <param name="withdrawn">計画器が取り下げた項目の並び（<see cref="StepPlannerResult.Withdrawn"/>）</param>
     /// <param name="stepPlan">計画器の計画</param>
@@ -1291,20 +1303,14 @@ internal static class SyncPlanCapabilityNetRunner
         SyncPlan stepPlan
     )
     {
-        var categories = stepPlan
-            .Warnings.Select(w =>
-                IsNamedAroundRefusable(w) ? 2
-                : IsWithdrawalWarning(w) ? 1
-                : 0
-            )
-            .ToList();
+        var categories = stepPlan.Warnings.Select(w => IsWithdrawalWarning(w) ? 1 : 0).ToList();
 
         if (
             categories.Count(c => c == 1) != withdrawn.Count
             || categories.Zip(categories.Skip(1)).Any(p => p.First > p.Second)
         )
         {
-            yield return $"{StepPlanWithdrawalPrefix}the withdrawal warnings are not {withdrawn.Count} warnings between the other warnings and the warnings around refusable statements: "
+            yield return $"{StepPlanWithdrawalPrefix}the withdrawal warnings are not {withdrawn.Count} warnings after the other warnings: "
                 + string.Join(",", categories);
         }
 
@@ -1792,14 +1798,6 @@ internal static class SyncPlanCapabilityNetRunner
     private static bool IsWithdrawalWarning(SyncPlanWarning warning) =>
         warning.Kind == SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey;
 
-    /// <summary>断られうる文・断られるとみなす文の前後で外れている制約の名指しの 4 種別か</summary>
-    private static bool IsNamedAroundRefusable(SyncPlanWarning warning) =>
-        warning.Kind
-            is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
-                or SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
-                or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
-                or SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal;
-
     /// <summary>
     /// 関係 N4 の歩きの終わりの状態の照合：計画器の文の並びを DB の今の図から歩いた終わりの状態
     /// （<see cref="PlanWalk.Over"/> の <see cref="PlanWalk.End"/>）が、同期後に在る制約と合う
@@ -1999,8 +1997,8 @@ internal static class SyncPlanCapabilityNetRunner
     /// 関係 N4 が空振りしていないこと：どの方言も、計画を作れた全部のケースに掛けた（掛けなかったケースが無い）。計画器の結果の事実
     /// （テーブル再構築の方言の計画か）が、どの計画でも網の宣言（<paramref name="plansTableRebuilds"/>）と一致する。逐次 DDL の方言では
     /// 掛けた計画の全部に歩きの終わりの状態の照合を掛け、テーブル再構築の方言では 1 つにも掛けない。DDL がトランザクションの方言には
-    /// 取り下げのあるケースが無い。DDL が暗黙コミットされる方言で、流す種が普段の既定の種を全部含むときは、前寄せのある計画と断られうる文の
-    /// 前後の名指しのある計画がそれぞれ 1 つ以上ある。逐次 DDL の方言で同じとき、対になった主キーの解除と付与を持つ計画が 1 つ以上ある。
+    /// 取り下げのあるケースが無い。DDL が暗黙コミットされる方言で、流す種が普段の既定の種を全部含むときは、前寄せのある計画が
+    /// 1 つ以上ある。逐次 DDL の方言で同じとき、対になった主キーの解除と付与を持つ計画が 1 つ以上ある。
     /// テーブル再構築の計画を組む方言で同じとき、既存の表の再構築・表を作るだけの再構築・
     /// 再構築と残ったセクションの両方を持つ計画がそれぞれ 1 つ以上ある。決定的な行が取り下げの形を必ず出す方言
     /// （<see cref="SyncPlanFuzzDialect.ScenarioRowsWithdrawUniqueRebuild"/>）で決定的な行を流したときは、取り下げのあるケースが 1 つ以上ある
@@ -2009,7 +2007,7 @@ internal static class SyncPlanCapabilityNetRunner
     /// <param name="capabilities">方言の宣言</param>
     /// <param name="results">計画ごとの結果</param>
     /// <param name="assertsBehaviours">
-    /// 前寄せ・前後の名指し・再構築の形を表明するか（流す種が普段の既定の種を全部含むときだけ。必須の形の表明と同じ門）
+    /// 前寄せ・再構築の形を表明するか（流す種が普段の既定の種を全部含むときだけ。必須の形の表明と同じ門）
     /// </param>
     /// <param name="expectsWithdrawal">取り下げのあるケースを表明するか（決定的な行が取り下げの形を必ず出す方言で、決定的な行を流したとき）</param>
     /// <param name="plansTableRebuilds">
@@ -2071,18 +2069,10 @@ internal static class SyncPlanCapabilityNetRunner
             yield return $"{dialect}: relation N4 counted a withdrawal on a dialect with transactional DDL";
         }
 
-        // 前寄せと前後の名指しは、暗黙コミットの方言の普段の種の計画に必ず出る（出ないなら照合が空振りしている）
-        if (assertsBehaviours && !capabilities.TransactionalDdl)
+        // 前寄せは、暗黙コミットの方言の普段の種の計画に必ず出る（出ないなら照合が空振りしている）
+        if (assertsBehaviours && !capabilities.TransactionalDdl && !applied.Any(r => r.MovedFirst))
         {
-            if (!applied.Any(r => r.MovedFirst))
-            {
-                yield return $"{dialect}: relation N4 checked no plan with statements moved first";
-            }
-
-            if (!applied.Any(r => r.NamedAroundRefusable))
-            {
-                yield return $"{dialect}: relation N4 checked no plan naming constraints around refusable statements";
-            }
+            yield return $"{dialect}: relation N4 checked no plan with statements moved first";
         }
 
         // 逐次 DDL の方言の普段の種では、対になった主キーの解除と付与を持つ計画が必ず出る（出ないなら読み取り用の形の主キーの
@@ -2685,6 +2675,9 @@ public abstract class SyncPlanCapabilityNetTestsBase
                 )
                 + $"; {SyncFailureRelation.DescribeCells(failures)}"
         );
+        output?.WriteLine(
+            $"{dialect.Name}: {SyncDetachNoticeRelation.Describe([.. outcomes.Concat(scenarioOutcomes).Concat(coverageOutcomes).SelectMany(o => o.DetachNotices)])}"
+        );
 
         // 関係 N6：初めから選ばれている断られる変更の種類ごとの数と、答えを持たない型の組
         foreach (
@@ -2848,7 +2841,7 @@ public abstract class SyncPlanCapabilityNetTestsBase
         // 既定より少ない種を明示した実行（変異テストの 500 種）では、確率でしか出ない形が欠けるので表明しない
         var assertsRequiredShapes = !plan.IsSingle && outcomes.Count >= plan.Settings.RegularCount;
 
-        // 関係 N4 の空振りの検査（前寄せ・前後の名指し・再構築の形は、必須の形と同じ門で表明する）
+        // 関係 N4 の空振りの検査（前寄せ・再構築の形は、必須の形と同じ門で表明する）
         problems.AddRange(
             SyncPlanCapabilityNetRunner.StepPlanCoverageProblems(
                 dialect.Name,
@@ -2876,6 +2869,13 @@ public abstract class SyncPlanCapabilityNetTestsBase
                     capabilities,
                     dialect.PlansTableRebuilds,
                     [.. outcomes.SelectMany(o => o.Failures)]
+                )
+            );
+            problems.AddRange(
+                SyncDetachNoticeRelation.CoverageProblems(
+                    dialect.Name,
+                    capabilities,
+                    [.. outcomes.SelectMany(o => o.DetachNotices)]
                 )
             );
 

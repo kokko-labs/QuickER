@@ -25,7 +25,7 @@ internal static partial class SyncPlanExpectationRows
 {
     /// <summary>MySQL の型だけの形を、ほかの方言で流さない理由</summary>
     private const string IndexKeyMySqlOnly =
-        "計画が長さの上限を見るのは MySQL だけ（ほかの方言は行 plan-index-key-unique-over が、名指ししないことを見る）";
+        "この長さの上限で断るのは MySQL だけ（ほかの方言は行 plan-index-key-unique-over が、通ることを見る）";
 
     /// <summary>MySQL がキーの長さで断る文のエラー</summary>
     private const string KeyTooLong = FailedPrefix + "*max key length is 3072 bytes*";
@@ -108,7 +108,7 @@ internal static partial class SyncPlanExpectationRows
                 "一意制約の列を上限の 1 文字先へ伸ばす",
                 KeyShape.Unique,
                 [new("a", "varchar(100)", 769)],
-                "ik_c.a: varchar(100) → varchar(769)"
+                fails: true
             ),
             // NULL の印は数えない
             IndexKeyRow(
@@ -122,7 +122,7 @@ internal static partial class SyncPlanExpectationRows
                 "NULL を許す一意制約の列を上限の 1 文字先へ伸ばす",
                 KeyShape.Unique,
                 [new("a", "varchar(100)", 769, Nullable: true)],
-                "ik_c.a: varchar(100) → varchar(769)"
+                fails: true
             ),
             IndexKeyRow(
                 "unrelated-column",
@@ -142,7 +142,7 @@ internal static partial class SyncPlanExpectationRows
                 "複合の一意制約の合計が上限を超える",
                 KeyShape.Unique,
                 [new("a", "varchar(400)"), new("b", "varchar(100)", 369)],
-                "ik_c.b: varchar(100) → varchar(369)"
+                fails: true
             ),
             // 長さを書かない型のバイト数（数・日時）
             IndexKeyRow(
@@ -156,22 +156,20 @@ internal static partial class SyncPlanExpectationRows
                 "数の列との合計が上限を 1 バイト超える",
                 KeyShape.Unique,
                 Numbers(filler: 7),
-                "ik_c.a: varchar(100) → varchar(756)"
+                fails: true
             ),
             IndexKeyRow(
                 "times-at-limit",
                 "日時と固定長の列との合計が上限ちょうど",
                 KeyShape.Unique,
-                Times(filler: 3),
-                rowReason: TimesReadd
+                Times(filler: 3)
             ),
             IndexKeyRow(
                 "times-over",
                 "日時と固定長の列との合計が上限を 1 バイト超える",
                 KeyShape.Unique,
                 Times(filler: 4),
-                "ik_c.a: varchar(100) → varchar(748)",
-                rowReason: TimesReadd
+                fails: true
             ),
             // 長さを省いた型は、MySQL が当てる長さで数える（char・binary・bit は 1、decimal は 10 桁）
             IndexKeyRow(
@@ -185,7 +183,7 @@ internal static partial class SyncPlanExpectationRows
                 "長さを省いた型の列との合計が上限を 1 バイト超える",
                 KeyShape.Unique,
                 OmittedLengths(filler: 2),
-                "ik_c.a: varchar(100) → varchar(765)"
+                fails: true
             ),
             // 1 文字のバイト数は、DB の今の列の文字集合で数える
             IndexKeyRow(
@@ -199,7 +197,7 @@ internal static partial class SyncPlanExpectationRows
                 "1 文字 1 バイトの列を上限の 1 文字先へ伸ばす",
                 KeyShape.Unique,
                 [new("a", "varchar(100) CHARACTER SET latin1", 3073)],
-                "ik_c.a: varchar(100) CHARACTER SET latin1 → varchar(3073) CHARACTER SET latin1"
+                fails: true
             ),
             // 同じ同期で文字集合を変えた列は、変えた後の最大のバイト数で数える（どちらの変更も、それだけでは上限を超えない）
             IndexKeyRow(
@@ -214,8 +212,7 @@ internal static partial class SyncPlanExpectationRows
                     ),
                     new("b", "varchar(50)", 100),
                 ],
-                "ik_c.b: varchar(50) → varchar(100)",
-                rowReason: "ik_c.a: varchar(700) CHARACTER SET latin1 → varchar(700) CHARACTER SET utf8mb4"
+                fails: true
             ),
             // キーの種類
             IndexKeyRow(
@@ -223,21 +220,21 @@ internal static partial class SyncPlanExpectationRows
                 "主キーの列を伸ばす",
                 KeyShape.PrimaryKey,
                 [new("a", "varchar(100)", 769)],
-                "ik_c.a: varchar(100) → varchar(769)"
+                fails: true
             ),
             IndexKeyRow(
                 "foreign-key-child-over",
                 "外部キーの子の列だけを伸ばす（外部キーを外しても索引は残る）",
                 KeyShape.ForeignKeyChild,
                 [new("a", "varchar(100)", 769)],
-                "ik_c.a: varchar(100) → varchar(769), FOREIGN KEY ik_c (a) REFERENCES ik_q (code)"
+                fails: true
             ),
             IndexKeyRow(
                 "foreign-key-parent-over",
                 "外部キーが参照する親の主キーの列だけを伸ばす",
                 KeyShape.ForeignKeyParent,
                 [new("a", "varchar(100)", 769)],
-                "ik_q.a: varchar(100) → varchar(769)"
+                fails: true
             ),
             // 一意でない索引は図にも取込の事実にも無いので、外部キーの親の端の列から在るとみなす
             IndexKeyRow(
@@ -245,14 +242,14 @@ internal static partial class SyncPlanExpectationRows
                 "外部キーが参照する親の列に、一意でない索引だけがある",
                 KeyShape.ForeignKeyParentIndex,
                 [new("a", "varchar(100)", 769)],
-                "ik_q.a: varchar(100) → varchar(769)"
+                fails: true
             ),
             IndexKeyRow(
                 "primary-key-added-over",
                 "外した主キーを、列を加えて付け直す",
                 KeyShape.WidenedPrimaryKey,
                 [new("a", "varchar(400)"), new("b", "varchar(400)")],
-                "PRIMARY KEY ik_c (id, a, b)"
+                fails: true
             ),
             // 長さを決められない型。MySQL は長さを書かない索引に入れられない（1170）
             IndexKeyRow(
@@ -260,7 +257,7 @@ internal static partial class SyncPlanExpectationRows
                 "外した主キーを、長さを決められない型の列を加えて付け直す",
                 KeyShape.WidenedPrimaryKey,
                 [new("a", "text")],
-                "PRIMARY KEY ik_c (id, a)",
+                fails: true,
                 error: KeyWithoutLength
             ),
             IndexKeyRow(
@@ -268,7 +265,7 @@ internal static partial class SyncPlanExpectationRows
                 "一意制約の列を、長さを決められない型へ変える",
                 KeyShape.Unique,
                 [new("a", "varchar(100)", NewType: "text")],
-                "ik_c.a: varchar(100) → text",
+                fails: true,
                 error: KeyWithoutLength
             ),
             IndexKeyRow(
@@ -283,37 +280,35 @@ internal static partial class SyncPlanExpectationRows
                 "外した一意制約を、伸ばした列へ付け直す",
                 KeyShape.ReversedUnique,
                 [new("a", "varchar(100)", 700), new("b", "varchar(100)")],
-                "UNIQUE ik_c (b, a)"
+                fails: true
             ),
             IndexKeyRow(
                 "readded-with-live-column-over",
                 "外した一意制約を、型を変えない列を加えて付け直す",
                 KeyShape.WidenedUnique,
                 [new("a", "varchar(400)"), new("b", "varchar(400)")],
-                "UNIQUE ik_c (a, b)"
+                fails: true
             ),
             IndexKeyRow(
                 "readded-with-added-column-over",
                 "外した一意制約を、同じ同期で足す列を加えて付け直す",
                 KeyShape.UniqueWithAddedColumn,
                 [new("a", "varchar(100)")],
-                "UNIQUE ik_c (a, z)"
+                fails: true
             ),
-            // 同じキーの 2 列を変える順。先に縮めれば合計は上限を超えず、先に伸ばせば超える（縮める変更は、上限と別に名指しする）
+            // 同じキーの 2 列を変える順。先に縮めれば合計は上限を超えず、先に伸ばせば超える
             IndexKeyRow(
                 "shrinks-first",
                 "同じキーの列を、縮めてから伸ばす",
                 KeyShape.Unique,
-                [new("a", "varchar(400)", 100), new("b", "varchar(100)", 400)],
-                rowReason: "ik_c.a: varchar(400) → varchar(100)"
+                [new("a", "varchar(400)", 100), new("b", "varchar(100)", 400)]
             ),
             IndexKeyRow(
                 "grows-first",
                 "同じキーの列を、伸ばしてから縮める",
                 KeyShape.Unique,
                 [new("a", "varchar(100)", 400), new("b", "varchar(400)", 100)],
-                "ik_c.a: varchar(100) → varchar(400)",
-                rowReason: "ik_c.b: varchar(400) → varchar(100)"
+                fails: true
             ),
             // 1 行の合計。文字とバイト列の型だけを数える
             IndexKeyRow(
@@ -327,7 +322,7 @@ internal static partial class SyncPlanExpectationRows
                 "どの列も上限より短く、1 行の合計が上限を超える",
                 KeyShape.NoKey,
                 [new("a", "varchar(100)", 8000), new("b", "varchar(9000)")],
-                "ik_c.a: varchar(100) → varchar(8000)",
+                fails: true,
                 error: RowTooLarge
             ),
             IndexKeyRow(
@@ -335,16 +330,8 @@ internal static partial class SyncPlanExpectationRows
                 "文字とバイト列の合計が上限を 1 バイト超える",
                 KeyShape.NoKey,
                 [new("a", "varbinary(100)", 5536), new("b", "varbinary(60000)")],
-                "ik_c.a: varbinary(100) → varbinary(5536)",
+                fails: true,
                 error: RowTooLarge
-            ),
-            // MySQL は数・長さの頭も数えるので断るが、計画は知らせない（残る穴。計画の段だけ）
-            IndexKeyRow(
-                "row-at-limit",
-                "文字とバイト列の合計が上限ちょうど（計画が数えない分だけ超える）",
-                KeyShape.NoKey,
-                [new("a", "varbinary(100)", 5535), new("b", "varbinary(60000)")],
-                planOnly: true
             ),
             IndexKeyRow(
                 "row-latin1-under",
@@ -361,7 +348,7 @@ internal static partial class SyncPlanExpectationRows
                 "列を足して 1 行の合計が上限を超える",
                 KeyShape.NoKeyWithAddedColumn,
                 [new("a", "varchar(9000)")],
-                "ik_c.z: ADD varchar(8000)",
+                fails: true,
                 error: RowTooLarge
             ),
             IndexKeyRow(
@@ -369,7 +356,7 @@ internal static partial class SyncPlanExpectationRows
                 "長い列の削除とほかの列の変更（列の変更が削除より先に流れるので、消す前の 1 行の合計で断られる）",
                 KeyShape.NoKeyWithDroppedColumn,
                 [new("a", "varchar(100)", 8000), new("b", "varchar(9000)")],
-                "ik_c.a: varchar(100) → varchar(8000)",
+                fails: true,
                 error: RowTooLarge
             ),
             // 足す表の文。キー（主キー・一意制約）か 1 行の合計が超えると、表を作る文が断られる
@@ -411,7 +398,7 @@ internal static partial class SyncPlanExpectationRows
                 "キーに入らない長い列は、1 行の合計が超えなければ通る",
                 [new("a", "int"), new("b", "varchar(9000)"), new("c", "varchar(7000)")]
             ),
-            // 先に外す制約が無ければ、断られても DB の制約は減らないので名指ししない（計画の段だけ。断られることは primary-key-over が示す）
+            // 先に外す制約が無ければ、断られても DB の制約は減らないので、知らせることが無い（計画の段だけ。断られることは primary-key-over が示す）
             NewTableRow(
                 "over-without-detached-constraint",
                 "主キーが上限の 1 文字先で、先に外す制約が無い",
@@ -439,9 +426,6 @@ internal static partial class SyncPlanExpectationRows
             new("n9", "bit(10)"),
             new("n10", $"varbinary({filler})"),
         ];
-
-    /// <summary>日付の列を持つ表の、外部キーの付け直しの文面（使えない日付の行で断られうる。表は空なので断られない）</summary>
-    private const string TimesReadd = "FOREIGN KEY ik_c (p_id) REFERENCES ik_p (id)";
 
     /// <summary>日時と固定長の型の列（77 バイト）と、748 文字へ伸ばす文字列の列と、端数を合わせるバイト列（合計は 3,069 + 端数）</summary>
     private static IndexKeyColumn[] Times(int filler) =>
@@ -474,8 +458,8 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="description">形の説明</param>
     /// <param name="columns">足す表の列（先頭の列が主キー）</param>
     /// <param name="unique">足す表の一意制約の列（null なら一意制約なし）</param>
-    /// <param name="error">MySQL が断るときの結果の形（null なら通り、名指ししない）</param>
-    /// <param name="detaches">外部キー fk_ik を外して付け直すか（偽なら表の追加だけを計画し、名指ししない。実 DB の段は持たない）</param>
+    /// <param name="error">MySQL が断るときの結果の形（null なら通る）</param>
+    /// <param name="detaches">外部キー fk_ik を外して付け直すか（偽なら表の追加だけを計画し、外す制約は無い。実 DB の段は持たない）</param>
     private static ScenarioRow<SyncPlanExpectationInput> NewTableRow(
         string id,
         string description,
@@ -521,15 +505,13 @@ internal static partial class SyncPlanExpectationRows
             {
                 e.Excluded.Empty();
 
-                if (error is null || !detaches)
+                if (detaches)
                 {
-                    e.Warnings.Absent("ConstraintRebuildAround*");
+                    e.Detached.Exact("Changed(ik_c): fk_ik");
                 }
                 else
                 {
-                    e.Warnings.Single(
-                        "ConstraintRebuildAroundLengthLimit(ik_c): fk_ik (CREATE TABLE ik_n)"
-                    );
+                    e.Detached.Empty();
                 }
             });
 
@@ -567,26 +549,21 @@ internal static partial class SyncPlanExpectationRows
     /// <param name="description">形の説明</param>
     /// <param name="key">キーの形</param>
     /// <param name="columns">キーの列（宣言の順）</param>
-    /// <param name="reason">MySQL の計画が、長さの上限の名指しに書く文（null なら名指しせず、MySQL は断らない）</param>
+    /// <param name="fails">MySQL が断るか</param>
     /// <param name="error">MySQL が断るときの結果の形</param>
-    /// <param name="rowReason">MySQL の計画が、既存の行で断られうる文の名指しに書く文（null なら名指ししない）</param>
-    /// <param name="planOnly">実 DB の段を持たないか</param>
     private static ScenarioRow<SyncPlanExpectationInput> IndexKeyRow(
         string id,
         string description,
         KeyShape key,
         IndexKeyColumn[] columns,
-        string? reason = null,
-        string error = KeyTooLong,
-        string? rowReason = null,
-        bool planOnly = false
+        bool fails = false,
+        string error = KeyTooLong
     )
     {
         var mySql = DialectNames.MySql;
         string[] dialects = id == "unique-over" ? AllDialects : [mySql];
         var names = columns.Select(c => c.Name).ToArray();
-        var fails = reason is not null;
-        // 付け直すキー自身も、付ける文が断られれば消える
+        // 流す前の知らせが名指しする、外して付け直すキー
         string[] detached = key switch
         {
             KeyShape.ReversedUnique or KeyShape.WidenedUnique or KeyShape.UniqueWithAddedColumn =>
@@ -723,24 +700,17 @@ internal static partial class SyncPlanExpectationRows
                         dialect,
                         x =>
                         {
-                            foreach (
-                                var (kind, text) in new[]
-                                {
-                                    ("ConstraintRebuildAroundLengthLimit", reason),
-                                    ("ConstraintRebuildAroundRowDependentChange", rowReason),
-                                }
-                            )
+                            if (SyncPlanExpectationCapabilities.Get(dialect).TransactionalDdl)
                             {
-                                if (text is null || dialect != mySql)
-                                {
-                                    x.Warnings.Absent($"{kind}*");
-                                    continue;
-                                }
+                                x.Detached.Empty();
+                                return;
+                            }
 
-                                foreach (var name in detached)
-                                {
-                                    x.Warnings.Single($"{kind}(ik_c): {name} ({text})");
-                                }
+                            x.Detached.Count("*", detached.Length);
+
+                            foreach (var name in detached)
+                            {
+                                x.Detached.Single($"*(ik_c): {name}");
                             }
                         }
                     );
@@ -756,7 +726,7 @@ internal static partial class SyncPlanExpectationRows
             );
 
         // 一意でない索引を参照する外部キーは、サーバーの設定を変えないと作れない（MySQL 8.4 の既定）
-        return planOnly || key == KeyShape.ForeignKeyParentIndex
+        return key == KeyShape.ForeignKeyParentIndex
             ? row
             : row.OnRealDatabase(r =>
                 r.Expect(e =>
@@ -788,7 +758,7 @@ internal static partial class SyncPlanExpectationRows
     /// 対照：付け直さない外部キーを外した後に、同じ同期で足す表か足す列へ短い外部キーを張る（長さは文の型で数え、決められない列とみなさない）
     /// </summary>
     /// <remarks>
-    /// 外部キー fk_ik の子の列の削除だけを選ぶと、計画は fk_ik を暗黙に外して付け直さないので、後ろの文が断られうるなら名指しする。
+    /// 外部キー fk_ik の子の列の削除だけを選ぶと、計画は fk_ik を暗黙に外して付け直さない。
     /// </remarks>
     /// <param name="id">行の Id に入れる形の名前</param>
     /// <param name="description">形の説明</param>
@@ -836,7 +806,7 @@ internal static partial class SyncPlanExpectationRows
             .Expect(e =>
             {
                 e.Excluded.Empty();
-                e.Warnings.Absent("ConstraintRebuildAround*");
+                e.Detached.Single("*(ik_c): fk_ik");
             })
             .OnRealDatabase(r =>
                 r.Expect(e =>
@@ -854,7 +824,7 @@ internal static partial class SyncPlanExpectationRows
                     )
             );
 
-    /// <summary>Oracle の対照：一意制約の列を型の上限まで伸ばしても断られず、名指ししない</summary>
+    /// <summary>Oracle の対照：一意制約の列を型の上限まで伸ばしても断られない</summary>
     private static ScenarioRow<SyncPlanExpectationInput> IndexKeyLongestOracleRow() =>
         Row(
                 "plan-index-key-longest-oracle",
@@ -883,7 +853,7 @@ internal static partial class SyncPlanExpectationRows
             .Expect(e =>
             {
                 e.Excluded.Empty();
-                e.Warnings.Absent("ConstraintRebuildAround*");
+                e.Detached.Single("*(ik_c): fk_ik");
             })
             .OnRealDatabase(r =>
                 r.Expect(e =>

@@ -1728,11 +1728,8 @@ internal static partial class SyncPlanExpectationRows
                         .Probe("fk-columns")
                         .Expect(e =>
                         {
-                            // 被参照列 (a, b) は同期後も一意制約として残るため、候補キー喪失の警告は出ない。新しい主キー (id) は
-                            // live のキーの列集合を含まないので、行の重複で付与が断られうる主キーだけを名指しする
-                            e.Warnings.Exact(
-                                "ConstraintRebuildAroundRowDependentChange(cfk_parent): PRIMARY KEY (PRIMARY KEY cfk_parent (id))"
-                            );
+                            // 被参照列 (a, b) は同期後も一意制約として残るため、候補キー喪失の警告は出ない
+                            e.Warnings.Empty().Detached.Exact("Changed(cfk_parent): PRIMARY KEY");
                             e.Outcome.Exact("committed");
                             e.After.Single("pk cfk_parent (id)");
                             e.After.Count("fk *", 1);

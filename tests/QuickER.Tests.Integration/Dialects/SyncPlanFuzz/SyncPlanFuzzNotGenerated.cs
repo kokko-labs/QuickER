@@ -27,10 +27,9 @@ internal static class SyncPlanFuzzNotGenerated
     /// MySQL は列の変更で外部キーを外し直す方言なので、型の組の答えは製品の計画で読まれない（測った組の答えは測った事実と一致する）。
     /// </para>
     /// <para>
-    /// 断られるとみなす文が 2 つ以上あり、必ず断られる文が無い計画では、最初の 1 つを前寄せし、ほかの断られるとみなす文の前で外して後ろで
-    /// 付け直す制約を <c>ConstraintRebuildAroundPresumedRefusal</c> で名指しする（前寄せが必ず断られる文なら、同期は先頭で断られて何も
-    /// 適用されないので名指ししない）。前寄せする文と同じキー・同じ列に触る制約を外す文は、付け直しの無い利用者の選んだ削除だけなら連れて
-    /// 移し、ほかがあれば前寄せせずに名指しする（期待の行 <c>plan-move-first-prerequisite-*</c>）。確かめたのは期待の行 <c>plan-name-around-presumed-refusal-*</c>（網と実 Oracle・実 MySQL。Oracle の
+    /// 断られるとみなす文が 2 つ以上あり、必ず断られる文が無い計画では、最初の 1 つを前寄せする。前寄せした文が通ってほかの断られるとみなす文が断られると、
+    /// その前で外した制約は外れたまま残るが、流す前の知らせが断られる理由に依らず名指しする。前寄せする文と同じキー・同じ列に触る制約を外す文は、付け直しの無い利用者の選んだ削除だけなら連れて
+    /// 移し、ほかがあれば前寄せしない（期待の行 <c>plan-move-first-prerequisite-*</c>）。確かめたのは期待の行 <c>plan-name-around-presumed-refusal-*</c>（網と実 Oracle・実 MySQL。Oracle の
     /// 測っていない型の組 2 つ・MySQL の子の端のキーの削除 2 つ・必ず断られる文を前寄せした対照・1 つだけの対照）。SQL Server・PostgreSQL は
     /// DDL をトランザクションで流し前寄せを作らないので、どの値でも失敗は巻き戻る。生成器はこの形を作らない（Pending は生成器の水準の空き）。
     /// </para>
@@ -271,11 +270,11 @@ internal static class SyncPlanFuzzNotGenerated
                     .Pending(
                         "unmeasured-fk-type-pair-moved-first",
                         "断られるとみなす文（測っていない系統の型の組の列の変更・結びの事実の無いキーの削除・MySQL の子の端のキーの削除）が 2 つ以上あり、必ず断られる文が無い計画",
-                        "（未起動）前寄せの推定の名指し",
+                        "（未起動）前寄せの推定の並び",
                         "製品の宣言 IncompatibleForeignKeyTypeVerdict は測っていない系統の組を分からない（Unknown）と答え、前寄せの判定はその変更を断られるとみなす文に数えて、"
-                            + "必ず断られる文が無いときだけ文の並びの順に最初の 1 つを先頭へ移し、ほかの断られるとみなす文の前で外して後ろで付け直す制約を ConstraintRebuildAroundPresumedRefusal で名指しする"
-                            + "（6 回目の効果測定の 6PE1 の残り）。名指しは期待の行が網と実 Oracle・実 MySQL で確かめるが、判定役 R7 は測った事実だけを予言するので網の M1・D9 は Oracle の測っていない型の組の形を見ず（MySQL の子の端は R3 が予言して D9 が見る）、"
-                            + "生成器も測っていない系統の DivergentEnds・子の端のキーの削除 2 つを作らない。形の行の水準に足すと、乱数の種の側でも名指しの漏れを網が数える。"
+                            + "必ず断られる文が無いときだけ文の並びの順に最初の 1 つを先頭へ移す。ほかの断られるとみなす文の前で外す制約は、流す前の知らせが名指しする"
+                            + "（6 回目の効果測定の 6PE1 の残り）。知らせは期待の行が網と実 Oracle・実 MySQL で確かめるが、判定役 R7 は測った事実だけを予言するので網の M1・D9 は Oracle の測っていない型の組の形を見ず（MySQL の子の端は R3 が予言して D9 が見る）、"
+                            + "生成器も測っていない系統の DivergentEnds・子の端のキーの削除 2 つを作らない。形の行の水準に足すと、乱数の種の側でも並びの誤りを網が数える。"
                             + "台帳 m4-pe2 の宣言 IncompatibleForeignKeyTypeVerdict が名指す",
                         "`SyncPlanFuzzOracleTests.ProductDeclaration_FollowsMeasurementsAndLeavesUnmeasuredUnknown`・"
                             + Expectations

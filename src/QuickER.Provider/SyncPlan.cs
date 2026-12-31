@@ -153,56 +153,6 @@ public enum SyncPlanWarningKind
     /// </remarks>
     DefaultOnColumnTypeKindChange,
 
-    /// <summary>
-    /// 列が空でないと通らない列の変更（<see cref="SyncDialectCapabilities.RequiresEmptyColumn"/>＝Oracle の型の種類の変更・精度の縮小）より
-    /// 前で外し、その後ろで付け直す制約（暗黙に外して付け直す外部キー・一意制約・主キー、主キーの変更の解除、選んだ作り直しの削除）と、
-    /// その前で外して付け直さない暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが置き換える一意制約）
-    /// </summary>
-    /// <remarks>
-    /// 列に値があると DB がその変更を断り（ORA-01439・ORA-01440・ORA-30082）、DDL が暗黙コミットされるので、先に外した制約は
-    /// 付け直されずに残る。値があるかは図からは分からないので、実行は止めずに警告に留める。制約ごとに 1 件。
-    /// </remarks>
-    ConstraintRebuildAroundEmptyColumnChange,
-
-    /// <summary>
-    /// 既存の行（とモデルの外の依存）で断られうる文（主キーの付与・一意制約の追加と作り直し・NOT NULL 化・型の縮小・既定値の無い NOT NULL の
-    /// 列の追加・計算列の参照しうる列の変更・使えない日付を確かめ直す表の、型の変更と外部キーの追加と主キーの解除）より前で外し、その文か後ろで
-    /// 付け直す制約（暗黙に外して付け直す外部キー・一意制約・主キー、主キーの変更の解除、選んだ作り直しの削除。断られうる文そのものが付け直す
-    /// 外部キー・一意制約・主キーを含む）と、その文より前で外して付け直さない暗黙の削除（端が消える外部キー・構成列が消える一意制約・主キーが
-    /// 置き換える一意制約）
-    /// </summary>
-    /// <remarks>
-    /// 計画は列の値を見ないので、重複・NULL・長すぎる値・行のある表で DB がその文を断ることを止められない。DDL が暗黙コミットされる方言
-    /// （MySQL・Oracle）では、先に外した制約は付け直されずに残る。実行は止めずに警告に留める。制約ごとに 1 件。同じ文が列が空でないと
-    /// 通らない変更にも当たるときは <see cref="ConstraintRebuildAroundEmptyColumnChange"/> だけ、長さの上限にも当たるときは
-    /// <see cref="ConstraintRebuildAroundLengthLimit"/> だけで名指しする。
-    /// </remarks>
-    ConstraintRebuildAroundRowDependentChange,
-
-    /// <summary>
-    /// 索引のキーか 1 行の長さの上限（<see cref="SyncDialectCapabilities.LengthLimits"/>＝MySQL）を超えうる文（列の型の変更・列の追加・キーの付与）
-    /// より前で外し、その文か後ろで付け直す制約と、その文より前で外して付け直さない暗黙の削除
-    /// </summary>
-    /// <remarks>
-    /// 行の値に依らず断られ、利用者が直すのは図の列の長さなので、既存の行で断られうる文
-    /// （<see cref="ConstraintRebuildAroundRowDependentChange"/>）と分ける。長さを決められない列と短い文字集合の列では断られないこともあるので、
-    /// 実行は止めずに警告に留める。制約ごとに 1 件。
-    /// </remarks>
-    ConstraintRebuildAroundLengthLimit,
-
-    /// <summary>
-    /// 計画が残す外部キーに阻まれて DB が断るかもしれない文（測っていない型の組の列の変更・結びの事実の無いキーの削除・取込が持ち帰らない
-    /// 索引が支えうる子の端のキーの削除）のうち先頭へ移さなかったものより前で外し、その文か後ろで付け直す制約と、その文より前で外して
-    /// 付け直さない暗黙の削除
-    /// </summary>
-    /// <remarks>
-    /// 断るかもしれない文が 2 つ以上あると、前寄せは 1 つしか先頭へ移せない。先頭の文が DB で通ると、後ろの文が断られたときに、その前で外した
-    /// 制約が付け直されずに残る（DDL が暗黙コミットされる方言＝MySQL・Oracle）。断るかは分からないので、実行は止めずに警告に留める。
-    /// 制約ごとに 1 件。同じ文が既存の行で断られうる文にも当たるときは <see cref="ConstraintRebuildAroundEmptyColumnChange"/> か
-    /// <see cref="ConstraintRebuildAroundRowDependentChange"/> だけで名指しする。
-    /// </remarks>
-    ConstraintRebuildAroundPresumedRefusal,
-
     /// <summary>選んだ列の削除で構成列が消える一意制約を、削除を選んでいなくても外した</summary>
     /// <remarks>
     /// 構成列が消える一意制約は同期後に残れない。外さないと、方言によって列の削除が断られるか、一意制約が黙って消える・
@@ -437,16 +387,6 @@ public enum SyncPlanWarningKind
 /// 計画から外した項目のテーブル、<see cref="SyncPlanWarningKind.ForeignKeyNotOnCandidateKey"/> と
 /// <see cref="SyncPlanWarningKind.SetDefaultOnNotNullColumn"/> と <see cref="SyncPlanWarningKind.SetNullOnNotNullColumn"/> では外部キーを保有する子テーブル、<see cref="SyncPlanWarningKind.SchemaQualifiedTableName"/> ではドットを含む表名（Detail は空）、
 /// <see cref="SyncPlanWarningKind.DefaultOnColumnTypeKindChange"/> では列のテーブル（Detail は「列名 (旧の型 → 新しい型)」）、
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
-/// 「制約名 (表.列: 旧の型 → 新しい型, …)」で、主キーの制約名は <c>PRIMARY KEY</c>）、
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange"/> と
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
-/// 「制約名 (断られうる文, …)」で、文は <c>表.列: NOT NULL</c>・<c>表.列: 旧の型 → 新しい型</c>・<c>表.列: ADD NOT NULL</c>・
-/// <c>表.列: ADD 型</c>・<c>表.列: DROP</c>・<c>PRIMARY KEY 表 (列, …)</c>・<c>PRIMARY KEY 表: DROP</c>・<c>UNIQUE 表 (列, …)</c>・
-/// <c>FOREIGN KEY 子 (列, …) REFERENCES 親 (列, …)</c>、主キーの制約名は <c>PRIMARY KEY</c>）、
-/// <see cref="SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal"/> では制約を持つテーブル（外部キーは子テーブル。Detail は
-/// 「制約名 (断るかもしれない文, …)」で、文は <c>表.列: 旧の型 → 新しい型</c>・<c>PRIMARY KEY 表: DROP</c>・<c>UNIQUE 表 (列, …): DROP</c>、
-/// 主キーの制約名は <c>PRIMARY KEY</c>）、
 /// <see cref="SyncPlanWarningKind.UniqueConstraintDroppedWithColumn"/> と <see cref="SyncPlanWarningKind.UniqueConstraintReplacedByPrimaryKey"/> では一意制約のテーブル（Detail は「制約名 (構成列, …)」）、
 /// <see cref="SyncPlanWarningKind.DescriptionCharactersReplaced"/> では説明のテーブル（Detail は「表」または「表.列」）、
 /// <see cref="SyncPlanWarningKind.TableLeftWithoutColumns"/> では列を消す表（Detail は計画から外した列の削除の列名をカンマ区切りで並べたもの）、

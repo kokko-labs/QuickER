@@ -38,6 +38,11 @@ internal static class ExpectationFacet
     /// <summary>計画の警告（並びのまま）</summary>
     public const string Warnings = "warnings";
 
+    /// <summary>
+    /// 流す前の知らせ（1 制約につき 1 行・<c>{行き先}({表}): {制約の名前か PRIMARY KEY}</c>・文の順。書式は <see cref="SyncDetachNoticeText.Line"/>）
+    /// </summary>
+    public const string Detached = "detached";
+
     /// <summary>計画から外した選んだ項目（並びのまま）</summary>
     public const string Excluded = "excluded";
 
@@ -58,7 +63,7 @@ internal static class ExpectationFacet
 
     /// <summary>計画を作る面（ほかは差分の面か例外）</summary>
     public static IReadOnlyList<string> PlanFacets { get; } =
-    [Sections, Items, Warnings, Excluded, Rebuilds, Reorders, Sources];
+    [Sections, Items, Warnings, Detached, Excluded, Rebuilds, Reorders, Sources];
 
     /// <summary>実 DB の段：同期の実行の結果（<c>committed</c> か <c>failed: {エラーの 1 行目}</c>）</summary>
     public const string Outcome = "outcome";
@@ -327,6 +332,9 @@ internal sealed class ExpectationBuilder
 
     /// <summary>計画の警告</summary>
     public FacetExpectations Warnings => new(this, ExpectationFacet.Warnings);
+
+    /// <summary>流す前の知らせ</summary>
+    public FacetExpectations Detached => new(this, ExpectationFacet.Detached);
 
     /// <summary>計画から外した選んだ項目</summary>
     public FacetExpectations Excluded => new(this, ExpectationFacet.Excluded);

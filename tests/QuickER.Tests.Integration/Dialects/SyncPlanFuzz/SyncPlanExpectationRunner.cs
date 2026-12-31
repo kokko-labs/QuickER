@@ -19,7 +19,9 @@ internal static class SyncPlanExpectationRunner
     /// <param name="onStepPlan">
     /// 計画を作った能力ごとに 1 回呼ぶ（関係 N4 の結果。計画を文で表せずに掛けなかったら、その理由を持つ）
     /// </param>
-    /// <param name="onLoss">途中で断られたときに知らされずに失われうる形（<see cref="SyncPlanLossRules"/>）ごとに呼ぶ</param>
+    /// <param name="onLoss">
+    /// 途中で断られたときに知らされずに失われうる形（<see cref="SyncPlanLossRules"/>）と、流す前の知らせの食い違い（関係 N8）ごとに呼ぶ
+    /// </param>
     /// <param name="onDefaultSelection">差分を作った実方言ごとに 1 回呼ぶ（関係 N6 の結果）</param>
     /// <param name="onCompanions">計画を作った実方言ごとに 1 回呼ぶ（関係 N7 の結果）</param>
     public static IReadOnlyList<string> Run(
@@ -87,7 +89,10 @@ internal static class SyncPlanExpectationRunner
             foreach (var other in projections.Skip(1))
             {
                 foreach (
-                    var facet in ExpectationFacet.PlanFacets.Append(ExpectationFacet.Exception)
+                    // 知らせは計画でなく、方言が DDL を取り消せるかで出し分けるので比べない
+                    var facet in ExpectationFacet
+                        .PlanFacets.Where(f => f != ExpectationFacet.Detached)
+                        .Append(ExpectationFacet.Exception)
                 )
                 {
                     var a = first.Facets.TryGetValue(facet, out var x) ? x : [];
@@ -218,6 +223,15 @@ internal static class SyncPlanExpectationRunner
             facets[facet] = lines;
         }
 
+        // 能力の組だけの行は、DB 側の図に無い制約を外す項目を手で組むので、知らせを作れない
+        if (isDialect)
+        {
+            facets[ExpectationFacet.Detached] =
+            [
+                .. SyncDetachNoticeText.Of(key, world, plan).Select(SyncDetachNoticeText.Line),
+            ];
+        }
+
         facets[ExpectationFacet.PassesWith] = SyncPlanProjection.PassesWith(
             new SyncPlanner().ExplainRefusedChanges(plan, items, world.Capabilities, context),
             labels
@@ -293,6 +307,7 @@ internal static class SyncPlanExpectationRunner
                             world.Live.Entities,
                             world.Live.Relationships,
                             plan,
+                            SyncDetachNoticeText.Of(key, world, plan),
                             script,
                             SyncLossFacts.FromImport(
                                 world.Live.Entities,
@@ -303,6 +318,17 @@ internal static class SyncPlanExpectationRunner
                     )
                     {
                         onLoss(loss);
+                    }
+
+                    // 手で組んだ項目の行は、DB 側の図に無い制約を外しうるので、計画の文を見立ての DB へ当てられない
+                    if (input.Items is null)
+                    {
+                        foreach (
+                            var loss in SyncDetachNoticeRelation.Run(key, world, items, plan).Losses
+                        )
+                        {
+                            onLoss(loss);
+                        }
                     }
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -357,7 +383,8 @@ internal static class SyncPlanExpectationRunner
                 foreignKeyBindings: context?.ForeignKeyBindings,
                 unimportedIndexes: world.Live.UnimportedIndexes,
                 unmodeledNames: context?.UnmodeledConstraintNames,
-                virtualGeneratedColumns: context?.VirtualGeneratedColumns
+                virtualGeneratedColumns: context?.VirtualGeneratedColumns,
+                notices: SyncDetachNoticeText.Of(key, world, planned)
             );
 
         // 関係 N4 を製品の計画（製品が例外を投げたら null）に掛ける
@@ -445,15 +472,16 @@ internal static class SyncPlanExpectationRunner
             }
         }
 
-        // 断られる計画は、欄か警告のどちらかで知らせている
+        // 断られる計画は、欄・警告・流す前の知らせのどれかで知らせている
         if (
             refused.Count == 0
             && facets[ExpectationFacet.Warnings].Count == 0
+            && facets.GetValueOrDefault(ExpectationFacet.Detached, []).Count == 0
             && real.UnwarnedFailureReason is null
             && outcomes.Any(e => e.Check(["committed"]) is not null)
         )
         {
-            yield return "real stage: the row expects a failure that the plan neither names nor warns about";
+            yield return "real stage: the row expects a failure although the plan neither names it, nor warns, nor lists a constraint it takes out";
         }
 
         var differences = expectations

@@ -107,6 +107,7 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 
 #### DB sync & DDL
 
+- **On MySQL and Oracle, "DB Schema Sync" now names every constraint it removes before you run it** — Any of them may stay removed if the sync stops partway, so "Save SQL" shows the same list and tells you to save the restore script too. The separate notes about statements that existing rows or a length limit might refuse are gone
 - **DDL and sync for SQLite now write a type of two or more words in double quotes** — The type text that the database keeps is the same
 - **"DB Schema Sync" can create a foreign key whose two ends have different types when the database accepts them** — Decimals with different digits on PostgreSQL and Oracle, for example. On MySQL, a stored generated column can also be put in the primary key
 - **A foreign key that may refuse rows with the same value as the parent is no longer selected at first** — For example, `CHAR` or `NCHAR` of different lengths on Oracle, and `binary` of different lengths on MySQL. The diff list shows the reason, and selecting the addition creates the foreign key
@@ -222,7 +223,6 @@ This file records changes that affect QuickER users. The format follows [Keep a 
 - **On Oracle, changing only whether a LOB column allows NULL no longer fails** — The sync wrote the type as well, which Oracle refuses for `CLOB`, `NCLOB` and `BLOB` columns, and the changes before it stayed applied
 - **On Oracle, two foreign keys with the same columns and referenced table no longer stop a sync partway without notice** — An addition that matches a foreign key in the database is unselected at first. When the diagram has two, the dialog tells you before running that the sync will stop
 - **On MySQL and Oracle, a sync no longer stops because a drop you selected came too late** — A key or column change that the sync moves to the front now takes the foreign key drops it needs with it
-- **On MySQL and Oracle, the sync confirmation names more of the constraints that could stay dropped when a statement is refused partway** — It now covers type changes such as the sign, `enum` choices and time zone part, and on MySQL the length limits (errors 1071 and 1118) and changes to a table with `0000-00-00` dates (error 1292)
 - **On MySQL and Oracle, a constraint the diagram does not show no longer stops a sync partway** — A change refused because of a disabled constraint (Oracle) or a foreign key of a table in another schema or database is left out, and the confirmation names that constraint. Foreign keys dropped before the refused statement could stay dropped
 - **A column without a data type is now reported before the database refuses it** — Except on SQLite, DDL generation names the columns and stops, and schema sync leaves out only the change to that column, or the new table that has it, and names it in the confirmation
 - **On MySQL, a sync that adds a `NOT NULL` `timestamp` column now tells you what existing rows get** — By default they get `0000-00-00 00:00:00` without an error. The confirmation names the column and how to avoid this

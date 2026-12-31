@@ -294,7 +294,9 @@ internal sealed class SyncFailureWorld
         ForeignKey(
             item.ChildEntity!.TableName,
             item.ParentEntity!.TableName,
-            item.ForeignKeyName,
+            // DB 側の図で名前の無い外部キーは、DB が覚える名前で引く（名前の無いままだと、同じ定義の 2 本のどちらを選んだかが分からない）
+            item.ForeignKeyName
+                ?? _byRelationship.GetValueOrDefault(item.Relationship!)?.Name,
             item.ForeignKeyColumnPairs,
             item.Relationship!.OnDelete,
             item.Relationship.OnUpdate

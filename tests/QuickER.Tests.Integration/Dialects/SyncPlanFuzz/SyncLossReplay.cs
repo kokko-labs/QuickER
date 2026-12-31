@@ -4,22 +4,29 @@ using System.Linq;
 using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
+using QuickER.Provider.Sync.Restore;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>行列の組を実 DB で同期した結果</summary>
 /// <param name="Answer">同期の答え（<see cref="SyncStatementRunner.Committed"/> か、エラーの 1 行目）</param>
 /// <param name="Lost">消えうる制約が、同期の後に古い形でも新しい形でも残っていないか</param>
+/// <param name="Noticed">消えうる制約を、流す前の知らせが名指ししたか</param>
 /// <param name="Unnamed">規則 L1 が、断られる文で知らされずに失われるとした形があるか</param>
 /// <param name="Warnings">計画の警告</param>
 /// <param name="Steps">計画の文の並び</param>
 internal sealed record SyncLossReplayResult(
     string Answer,
     bool Lost,
+    bool Noticed,
     bool Unnamed,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string> Steps
-);
+)
+{
+    /// <summary>食い違いか（制約が無くなったのに規則も流す前の知らせも何も言わない・規則が言った制約が残っている）</summary>
+    public bool IsMismatch => Unnamed ? !Lost : Lost && !Noticed;
+}
 
 /// <summary>行列（<see cref="SyncLossMatrix"/>）の組を実 DB に作り、取込・差分・計画・実行を製品のまま通す</summary>
 /// <remarks>
@@ -125,11 +132,13 @@ internal static class SyncLossReplay
             SyncPlanContext.FromImport(before)
         );
         var script = dialect.Provider.SyncScriptBuilder.Build(plan);
+        var notices = SyncDetachNoticeText.Of(plan, before, world.Capabilities);
         var losses = SyncPlanLossRules.Evaluate(
             dialect.Name,
             before.Entities,
             before.Relationships,
             plan,
+            notices,
             script,
             facts
         );
@@ -142,6 +151,7 @@ internal static class SyncLossReplay
                 ? SyncStatementRunner.Committed
                 : (result.Error ?? "").Split('\n')[0].Trim(),
             HasVictim(before, c) && !HasVictim(after, c),
+            Notices(notices, c),
             losses.Any(loss =>
                 loss.Unit.StartsWith("L1", StringComparison.Ordinal)
                 && loss.Unit.Contains("[Refused", StringComparison.Ordinal)
@@ -150,6 +160,21 @@ internal static class SyncLossReplay
             [.. plan.Steps.Select(SyncPlanLossRules.KindOf)]
         );
     }
+
+    /// <summary>流す前の知らせが、消えうる制約を名指しするか</summary>
+    public static bool Notices(IEnumerable<PlannedConstraintDrop> notices, SyncLossCase c) =>
+        notices.Any(drop => IsVictim(drop.Constraint, c));
+
+    /// <summary>知らせが名指しした制約が、消えうる制約か（表と種類で見る。組の表は、同じ種類の制約を 1 つだけ持つ）</summary>
+    private static bool IsVictim(SchemaConstraint constraint, SyncLossCase c) =>
+        SchemaNames.AreSame(constraint.Table, SyncLossMatrix.VictimTable(c.Hidden))
+        && constraint.Kind
+            == c.Victim switch
+            {
+                LossVictim.PrimaryKey => ConstraintNameKind.PrimaryKey,
+                LossVictim.RebuiltUnique => ConstraintNameKind.UniqueConstraint,
+                _ => ConstraintNameKind.ForeignKey,
+            };
 
     /// <summary>消えうる制約（名前を変える外部キーは、どちらの名前でもよい）が在るか</summary>
     private static bool HasVictim(SchemaImportResult schema, SyncLossCase c)

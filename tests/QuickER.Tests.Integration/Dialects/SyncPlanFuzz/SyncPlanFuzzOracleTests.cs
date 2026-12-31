@@ -8,6 +8,7 @@ using QuickER.Model;
 using QuickER.Provider;
 using QuickER.Provider.MySql;
 using QuickER.Provider.PostgreSql;
+using QuickER.Provider.Sync.Restore;
 using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
@@ -37,7 +38,9 @@ public sealed class SyncPlanFuzzOracleTests
         string[] Notes,
         SyncPlanWarning? Warning = null,
         string Error = "statement failed",
-        Shape? Before = null
+        Shape? Before = null,
+        string[]? Noticed = null,
+        bool RefusalIsForeseeable = false
     )
     {
         public override string ToString() => Name;
@@ -49,6 +52,7 @@ public sealed class SyncPlanFuzzOracleTests
         bool CpPresent = true,
         string[]? UniqueColumns = null,
         bool UniquePresent = true,
+        string[]? SecondUniqueColumns = null,
         string[]? PrimaryKey = null,
         bool DPresent = true,
         bool DcPresent = true,
@@ -82,6 +86,16 @@ public sealed class SyncPlanFuzzOracleTests
     };
 
     private static readonly Shape Live = new();
+
+    /// <summary>同じ列（code）の一意制約が 2 本ある同期の前の DB</summary>
+    private static readonly Shape TwinLive = new() { SecondUniqueColumns = ["code"] };
+
+    /// <summary>双子の一意制約を、別々の列の並びへ変えた図</summary>
+    private static readonly Shape TwinTarget = new()
+    {
+        UniqueColumns = ["id", "code"],
+        SecondUniqueColumns = ["id"],
+    };
 
     private static readonly SyncPlanWarning OwnWarning = new(
         SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey,
@@ -169,6 +183,83 @@ public sealed class SyncPlanFuzzOracleTests
                 },
                 [2],
                 []
+            ),
+            // 規則 1・2（同じ列集合の一意制約の双子）：照合キーが同じ 2 本に、1 つの項目を 1 本ずつ当てる
+            new Case(
+                "rule2-twin-uniques-rebuilt-differently-in-new-forms",
+                TwinTarget,
+                [SchemaDiffKind.AlterUniqueConstraint, SchemaDiffKind.AlterUniqueConstraint],
+                TwinTarget,
+                [],
+                [],
+                Before: TwinLive
+            ),
+            new Case(
+                "rule2-twin-uniques-only-first-rebuilt",
+                TwinTarget,
+                [SchemaDiffKind.AlterUniqueConstraint, SchemaDiffKind.AlterUniqueConstraint],
+                TwinTarget with
+                {
+                    SecondUniqueColumns = ["code"],
+                },
+                [],
+                [],
+                Before: TwinLive
+            ),
+            new Case(
+                "rule2-twin-uniques-only-second-rebuilt",
+                TwinTarget,
+                [SchemaDiffKind.AlterUniqueConstraint, SchemaDiffKind.AlterUniqueConstraint],
+                TwinTarget with
+                {
+                    UniqueColumns = ["code"],
+                },
+                [],
+                [],
+                Before: TwinLive
+            ),
+            new Case(
+                "rule2-twin-uniques-second-lost",
+                TwinTarget,
+                [SchemaDiffKind.AlterUniqueConstraint, SchemaDiffKind.AlterUniqueConstraint],
+                TwinTarget with
+                {
+                    SecondUniqueColumns = null,
+                },
+                [2],
+                [],
+                Before: TwinLive
+            ),
+            new Case(
+                "rule5-twin-uniques-unselected-one-lost",
+                TwinTarget with
+                {
+                    SecondUniqueColumns = ["code"],
+                },
+                [SchemaDiffKind.AlterUniqueConstraint],
+                TwinTarget with
+                {
+                    SecondUniqueColumns = null,
+                },
+                [5],
+                [],
+                Before: TwinLive
+            ),
+            new Case(
+                "rule1-twin-uniques-one-dropped-other-lost",
+                TwinTarget with
+                {
+                    UniquePresent = false,
+                },
+                [SchemaDiffKind.DropUniqueConstraint, SchemaDiffKind.AlterUniqueConstraint],
+                TwinTarget with
+                {
+                    UniquePresent = false,
+                    SecondUniqueColumns = null,
+                },
+                [2],
+                [],
+                Before: TwinLive
             ),
             // 規則 2（主キーが置き換える一意制約）：計画の警告が名指しした一意制約は、同じ列集合の主キーが残っていれば消えてよい
             new Case(
@@ -391,42 +482,33 @@ public sealed class SyncPlanFuzzOracleTests
                 OwnWarning,
                 "Missing unique key for constraint 'fk_other'"
             ),
-            // 例外：列が空でないと通らない変更の前後で外して付け直すと名指しした制約の消失は受け入れる（注として数える）。名指しして
-            // いない制約の消失は今どおり違反
+            // 例外：流す前の知らせが名指しした制約の消失は受け入れる（注として数える）。名指ししていない制約の消失は違反
             new Case(
-                "empty-column-warned-foreign-key-is-a-note",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
+                "noticed-foreign-key-is-a-note",
+                RebuiltUnique,
                 [SchemaDiffKind.AlterUniqueConstraint],
-                Live with
+                RebuiltUnique with
                 {
-                    UniqueColumns = ["id", "code"],
                     CpPresent = false,
                 },
                 [],
-                [SyncPlanFuzzRunner.WarnedEmptyColumnChangeNote],
-                EmptyColumnWarning("c", "fk_c_p")
+                [SyncPlanFuzzRunner.NoticedConstraintNote],
+                Noticed: ["FK|c|fk_c_p"]
             ),
             new Case(
-                "empty-column-warning-on-other-foreign-key-is-a-violation",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
+                "notice-on-other-foreign-key-is-a-violation",
+                RebuiltUnique,
                 [SchemaDiffKind.AlterUniqueConstraint],
-                Live with
+                RebuiltUnique with
                 {
-                    UniqueColumns = ["id", "code"],
                     CpPresent = false,
                 },
                 [5],
                 [],
-                EmptyColumnWarning("c", "fk_other")
+                Noticed: ["FK|c|fk_other"]
             ),
             new Case(
-                "empty-column-warned-primary-key-is-a-note",
+                "noticed-primary-key-is-a-note",
                 Live with
                 {
                     PrimaryKey = ["code"],
@@ -437,11 +519,11 @@ public sealed class SyncPlanFuzzOracleTests
                     PrimaryKey = [],
                 },
                 [],
-                [SyncPlanFuzzRunner.WarnedEmptyColumnChangeNote],
-                EmptyColumnWarning("p", "PRIMARY KEY")
+                [SyncPlanFuzzRunner.NoticedConstraintNote],
+                Noticed: ["PK|p"]
             ),
             new Case(
-                "empty-column-warning-on-other-table-primary-key-is-a-violation",
+                "notice-on-other-table-primary-key-is-a-violation",
                 Live with
                 {
                     PrimaryKey = ["code"],
@@ -453,173 +535,50 @@ public sealed class SyncPlanFuzzOracleTests
                 },
                 [3],
                 [],
-                EmptyColumnWarning("c", "PRIMARY KEY")
+                Noticed: ["PK|c"]
             ),
-            // 例外：既存の行で断られうる文の前後で外して付け直すと名指しした制約の消失も受け入れる（別の注として数える）。名指しして
-            // いない制約の消失は今どおり違反
             new Case(
-                "row-dependent-warned-foreign-key-is-a-note",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
+                "noticed-unique-is-a-note",
+                RebuiltUnique,
                 [SchemaDiffKind.AlterUniqueConstraint],
                 Live with
                 {
-                    UniqueColumns = ["id", "code"],
-                    CpPresent = false,
+                    UniquePresent = false,
                 },
                 [],
-                [SyncPlanFuzzRunner.WarnedRowDependentChangeNote],
-                RowDependentWarning("c", "fk_c_p")
+                [SyncPlanFuzzRunner.NoticedConstraintNote],
+                Noticed: ["UQ|p|code"]
             ),
             new Case(
-                "row-dependent-warning-on-other-foreign-key-is-a-violation",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
+                "notice-on-other-unique-columns-is-a-violation",
+                RebuiltUnique,
                 [SchemaDiffKind.AlterUniqueConstraint],
                 Live with
                 {
-                    UniqueColumns = ["id", "code"],
-                    CpPresent = false,
+                    UniquePresent = false,
                 },
-                [5],
+                [2],
                 [],
-                RowDependentWarning("c", "fk_other")
+                Noticed: ["UQ|p|code,id"]
             ),
+            // 計画が前もって分かる断りで止まったときは、知らせていても受け入れない（その文を先頭へ移すか、制約を外さずに済ませるべき）
             new Case(
-                "row-dependent-warned-primary-key-is-a-note",
-                Live with
-                {
-                    PrimaryKey = ["code"],
-                },
-                [SchemaDiffKind.AlterPrimaryKey],
-                Live with
-                {
-                    PrimaryKey = [],
-                },
-                [],
-                [SyncPlanFuzzRunner.WarnedRowDependentChangeNote],
-                RowDependentWarning("p", "PRIMARY KEY")
-            ),
-            new Case(
-                "row-dependent-warning-on-other-table-primary-key-is-a-violation",
-                Live with
-                {
-                    PrimaryKey = ["code"],
-                },
-                [SchemaDiffKind.AlterPrimaryKey],
-                Live with
-                {
-                    PrimaryKey = [],
-                },
-                [3],
-                [],
-                RowDependentWarning("c", "PRIMARY KEY")
-            ),
-            // 例外：断られるとみなす文のうち前寄せしなかったものの前後で外して付け直すと名指しした制約の消失も受け入れる（別の注）。
-            // 名指ししていない制約の消失は今どおり違反
-            new Case(
-                "presumed-refusal-warned-foreign-key-is-a-note",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
+                "noticed-foreign-key-lost-by-a-foreseeable-refusal-is-a-violation",
+                RebuiltUnique,
                 [SchemaDiffKind.AlterUniqueConstraint],
-                Live with
+                RebuiltUnique with
                 {
-                    UniqueColumns = ["id", "code"],
-                    CpPresent = false,
-                },
-                [],
-                [SyncPlanFuzzRunner.WarnedPresumedRefusalNote],
-                PresumedRefusalWarning("c", "fk_c_p")
-            ),
-            new Case(
-                "presumed-refusal-warning-on-other-foreign-key-is-a-violation",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
-                [SchemaDiffKind.AlterUniqueConstraint],
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
                     CpPresent = false,
                 },
                 [5],
                 [],
-                PresumedRefusalWarning("c", "fk_other")
-            ),
-            // 例外：長さの上限を超えうる文の前後で外して付け直すと名指しした制約の消失も受け入れる（別の注）。名指ししていない制約の消失は
-            // 違反
-            new Case(
-                "length-limit-warned-foreign-key-is-a-note",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
-                [SchemaDiffKind.AlterUniqueConstraint],
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                    CpPresent = false,
-                },
-                [],
-                [SyncPlanFuzzRunner.WarnedLengthLimitNote],
-                LengthLimitWarning("c", "fk_c_p")
-            ),
-            new Case(
-                "length-limit-warning-on-other-foreign-key-is-a-violation",
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                },
-                [SchemaDiffKind.AlterUniqueConstraint],
-                Live with
-                {
-                    UniqueColumns = ["id", "code"],
-                    CpPresent = false,
-                },
-                [5],
-                [],
-                LengthLimitWarning("c", "fk_other")
+                Noticed: ["FK|c|fk_c_p"],
+                RefusalIsForeseeable: true
             )
         );
 
-    /// <summary>既存の行で断られうる文の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (断られうる文)」）</summary>
-    private static SyncPlanWarning RowDependentWarning(string table, string constraint) =>
-        new(
-            SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange,
-            table,
-            $"{constraint} (PRIMARY KEY p (code))"
-        );
-
-    /// <summary>長さの上限を超えうる文の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (断られうる文)」）</summary>
-    private static SyncPlanWarning LengthLimitWarning(string table, string constraint) =>
-        new(
-            SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit,
-            table,
-            $"{constraint} (UNIQUE p (id, code))"
-        );
-
-    /// <summary>断られるとみなす文の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (断られるとみなす文)」）</summary>
-    private static SyncPlanWarning PresumedRefusalWarning(string table, string constraint) =>
-        new(
-            SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal,
-            table,
-            $"{constraint} (UNIQUE c (p_ref): DROP)"
-        );
-
-    /// <summary>列が空でないと通らない変更の前後で外して付け直す制約の警告（製品の文の形＝「制約名 (表.列: 旧 → 新)」）</summary>
-    private static SyncPlanWarning EmptyColumnWarning(string table, string constraint) =>
-        new(
-            SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange,
-            table,
-            $"{constraint} (p.id: NUMBER(19) → NUMBER(10))"
-        );
+    /// <summary>一意制約 uq_p の列を足した目標の図</summary>
+    private static readonly Shape RebuiltUnique = Live with { UniqueColumns = ["id", "code"] };
 
     /// <summary>既存の行で断られる文の見分けの 1 行（断られた文・エラー文・宣言・期待）</summary>
     public sealed record DataFailureCase(
@@ -1099,6 +1058,613 @@ public sealed class SyncPlanFuzzOracleTests
             )
             .Should()
             .Be(c.Expected, c.Name);
+    }
+
+    /// <summary>断られた文の理由の出どころの行</summary>
+    /// <param name="Name">行の名前</param>
+    /// <param name="Dialect">方言</param>
+    /// <param name="Statement">断られた文</param>
+    /// <param name="Error">DB のエラー</param>
+    /// <param name="Expected">理由の出どころ（理由が無ければ <c>null</c>）</param>
+    /// <param name="Notices">流す前の知らせが名指しした制約の数</param>
+    /// <param name="Warning">計画の警告（種類と Detail）</param>
+    /// <param name="Refused">計画の名指し（理由・表・相手の表・作る制約の名前。名前を省くと <c>fk_c</c>・変更の種類）</param>
+    /// <param name="Declared">ケースが宣言した文（<see cref="DataFailureCase"/> と同じ書き方）</param>
+    /// <param name="Preceding">断られた文の前に流れた文</param>
+    /// <param name="ForeignKeyParent">同期の前の DB で、表 c の外部キー fk_c が参照する親の表</param>
+    public sealed record RefusalSourceCase(
+        string Name,
+        string Dialect,
+        string Statement,
+        string Error,
+        string? Expected,
+        int Notices = 1,
+        string? Warning = null,
+        string? Refused = null,
+        string? Declared = null,
+        string? Preceding = null,
+        string ForeignKeyParent = "p"
+    )
+    {
+        /// <inheritdoc/>
+        public override string ToString() => Name;
+    }
+
+    /// <summary>断られた文の理由の出どころの行の一覧</summary>
+    public static TheoryData<RefusalSourceCase> RefusalSourceCases()
+    {
+        const string dropPrimaryKey = "ALTER TABLE `p` DROP PRIMARY KEY;";
+        const string neededIndex =
+            "Cannot drop index 'PRIMARY': needed in a foreign key constraint";
+        const string addForeignKey =
+            "ALTER TABLE `c` ADD CONSTRAINT `fk_c` FOREIGN KEY (`x`) REFERENCES `p` (`id`);";
+        const string addUnique = "ALTER TABLE `c` ADD CONSTRAINT `uq_c` UNIQUE (`x`);";
+        const string duplicate = "Duplicate entry '1' for key 'c.uq_c'";
+
+        return new(
+            // 行の値と長さの上限：前もって言わないが、外す制約を知らせていることを求める
+            new RefusalSourceCase(
+                "row-refusal-with-notice",
+                DialectNames.MySql,
+                addUnique,
+                duplicate,
+                "RowOrLimit"
+            ),
+            new(
+                "row-refusal-without-notice-is-unexplained",
+                DialectNames.MySql,
+                addUnique,
+                duplicate,
+                null,
+                Notices: 0
+            ),
+            new(
+                "row-refusal-of-another-statement-kind-is-unexplained",
+                DialectNames.MySql,
+                "ALTER TABLE `c` DROP COLUMN `x`;",
+                duplicate,
+                null
+            ),
+            new(
+                "row-refusal-in-dynamic-sql-reads-the-built-statement",
+                DialectNames.MySql,
+                "EXECUTE stmt;",
+                "Incorrect date value: '0000-00-00' for column 'x' at row 1",
+                "RowOrLimit",
+                Preceding: "SET @sql = CONCAT('ALTER TABLE `c` MODIFY COLUMN `x` varchar(5)');"
+            ),
+            new(
+                "oracle-row-refusal-with-notice",
+                DialectNames.Oracle,
+                "ALTER TABLE \"C\" ADD CONSTRAINT \"UQ_C\" UNIQUE (\"X\")",
+                "ORA-02299: cannot validate",
+                "RowOrLimit"
+            ),
+            new(
+                "error-of-another-dialect-is-unexplained",
+                DialectNames.Oracle,
+                addUnique,
+                duplicate,
+                null
+            ),
+            new(
+                "unlisted-error-is-unexplained",
+                DialectNames.MySql,
+                addUnique,
+                "You have an error in your SQL syntax",
+                null
+            ),
+            // 計画の並びを誤って断られた文：外す制約を知らせていても、理由にならない
+            new(
+                "misordered-key-drop-with-notice-is-unexplained",
+                DialectNames.MySql,
+                dropPrimaryKey,
+                neededIndex,
+                null,
+                Notices: 3
+            ),
+            new(
+                "oracle-misordered-key-drop-with-notice-is-unexplained",
+                DialectNames.Oracle,
+                "ALTER TABLE \"P\" DROP CONSTRAINT \"PK_P\"",
+                "ORA-02273: this unique/primary key is referenced",
+                null,
+                Notices: 3
+            ),
+            new(
+                "misordered-foreign-key-add-with-notice-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Failed to add the foreign key constraint. Missing unique key for constraint 'fk_c'",
+                null,
+                Notices: 3
+            ),
+            new(
+                "duplicate-name-with-notice-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                null,
+                Notices: 3
+            ),
+            // 計画の警告：種類が合い、外部キーの追加では名前まで合うものだけ
+            new(
+                "key-drop-with-its-warning",
+                DialectNames.MySql,
+                dropPrimaryKey,
+                neededIndex,
+                "Named",
+                Warning: "UniqueConstraintDropMayBreakForeignKey|uq_p (id)"
+            ),
+            new(
+                "key-drop-with-unrelated-warning-is-unexplained",
+                DialectNames.MySql,
+                dropPrimaryKey,
+                neededIndex,
+                null,
+                Warning: "DefaultOnColumnTypeKindChange|x"
+            ),
+            new(
+                "foreign-key-add-with-its-warning",
+                DialectNames.MySql,
+                addForeignKey,
+                "Failed to add the foreign key constraint. Missing unique key for constraint 'fk_c'",
+                "Named",
+                Warning: "ForeignKeyNotOnCandidateKey|fk_c"
+            ),
+            new(
+                "foreign-key-add-with-warning-about-another-key-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Failed to add the foreign key constraint. Missing unique key for constraint 'fk_c'",
+                null,
+                Warning: "ForeignKeyNotOnCandidateKey|fk_c2"
+            ),
+            // 計画の名指し：理由の種類が合い、付ける文ではその表か相手の表のものだけ
+            new(
+                "duplicate-name-named-for-this-table",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                "Named",
+                Refused: "NameHeld|c|"
+            ),
+            new(
+                "duplicate-name-named-for-the-holder-table",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                "Named",
+                Refused: "NameHeld|t|c"
+            ),
+            new(
+                "duplicate-name-named-for-another-table-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                null,
+                Refused: "NameHeld|t|"
+            ),
+            new(
+                "named-for-another-reason-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                null,
+                Refused: "SameForeignKeyExists|c|"
+            ),
+            // 残した古い側との重なり：型と NULL の理由で名指しした作り直しは、名前が同じ文だけ
+            new(
+                "duplicate-name-of-the-kept-side-named-for-its-types",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                "Named",
+                Refused: "TypesRefused|c|"
+            ),
+            new(
+                "duplicate-name-named-for-another-key-of-the-table-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                null,
+                Refused: "TypesRefused|c||fk_c2"
+            ),
+            new(
+                "duplicate-name-named-for-a-prefix-of-the-name-is-unexplained",
+                DialectNames.MySql,
+                addForeignKey,
+                "Duplicate foreign key constraint name 'fk_c'",
+                null,
+                Refused: "NameHeld|c||fk_"
+            ),
+            new(
+                "oracle-same-definition-of-the-kept-side-named-for-its-types",
+                DialectNames.Oracle,
+                "ALTER TABLE \"C\" ADD CONSTRAINT \"FK_C\" FOREIGN KEY (\"X\") REFERENCES \"P\" (\"ID\")",
+                "ORA-02275: such a referential constraint already exists in the table",
+                "Named",
+                Refused: "TypesRefused|C|"
+            ),
+            // MySQL の主キーを付ける文は、名前を書かない
+            new(
+                "unnamed-primary-key-named-for-this-table",
+                DialectNames.MySql,
+                "ALTER TABLE `c` ADD PRIMARY KEY (`x`);",
+                "Multiple primary key defined",
+                "Named",
+                Refused: "ComputedColumnInPrimaryKey|c||PK_c|AlterPrimaryKey"
+            ),
+            new(
+                "unnamed-primary-key-named-for-another-kind-of-change-is-unexplained",
+                DialectNames.MySql,
+                "ALTER TABLE `c` ADD PRIMARY KEY (`x`);",
+                "Multiple primary key defined",
+                null,
+                Refused: "ComputedColumnInPrimaryKey|c||PK_c|AddUniqueConstraint"
+            ),
+            new(
+                "unnamed-primary-key-named-for-another-table-is-unexplained",
+                DialectNames.MySql,
+                "ALTER TABLE `d` ADD PRIMARY KEY (`x`);",
+                "Multiple primary key defined",
+                null,
+                Refused: "ComputedColumnInPrimaryKey|c||PK_c|AlterPrimaryKey"
+            ),
+            // 残した古い側と名前が重なる
+            new(
+                "duplicate-foreign-key-name-of-the-kept-old-side",
+                DialectNames.MySql,
+                "ALTER TABLE `c` ADD CONSTRAINT `fk_c` FOREIGN KEY (`x`) REFERENCES `p` (`id`);",
+                "Duplicate foreign key constraint name 'fk_c'",
+                "Named",
+                Refused: "ReplacedConstraintKept|c||fk_c"
+            ),
+            new(
+                "column-change-of-another-table-with-set-null-warning-is-unexplained",
+                DialectNames.MySql,
+                "ALTER TABLE `d` MODIFY COLUMN `x` int NOT NULL;",
+                "Column 'x' cannot be NOT NULL: needed in a foreign key constraint 'fk_d' SET NULL",
+                null,
+                Warning: "SetNullOnNotNullColumn|fk_c (x)"
+            ),
+            new(
+                "column-change-refused-by-its-set-null-foreign-key",
+                DialectNames.MySql,
+                "ALTER TABLE `c` MODIFY COLUMN `x` int NOT NULL;",
+                "Column 'x' cannot be NOT NULL: needed in a foreign key constraint 'fk_c' SET NULL",
+                "Named",
+                Warning: "SetNullOnNotNullColumn|fk_c (x)"
+            ),
+            // 残した SET NULL の外部キーが断らせる親のキーの解除：警告が名指しした外部キーの親を外す文だけ
+            new(
+                "key-drop-needed-by-the-kept-set-null-foreign-key",
+                DialectNames.MySql,
+                dropPrimaryKey,
+                neededIndex,
+                "Named",
+                Warning: "SetNullOnNotNullColumn|fk_c (x)"
+            ),
+            new(
+                "key-drop-of-another-table-with-set-null-warning-is-unexplained",
+                DialectNames.MySql,
+                dropPrimaryKey,
+                neededIndex,
+                null,
+                Warning: "SetNullOnNotNullColumn|fk_c (x)",
+                ForeignKeyParent: "q"
+            ),
+            // 主キーの解除は表の行を写し直すので、使えない日付で断られる。外部キーと索引を外す文は写し直さない
+            new(
+                "primary-key-drop-copies-unusable-dates",
+                DialectNames.MySql,
+                dropPrimaryKey,
+                "Incorrect date value: '0000-00-00' for column 'd' at row 1",
+                "RowOrLimit"
+            ),
+            new(
+                "foreign-key-drop-with-a-date-error-is-unexplained",
+                DialectNames.MySql,
+                "ALTER TABLE `c` DROP FOREIGN KEY `fk_c`;",
+                "Incorrect date value: '0000-00-00' for column 'd' at row 1",
+                null
+            ),
+            // ケースの宣言は、知らせに依らない
+            new(
+                "declared-statement-without-notice",
+                DialectNames.MySql,
+                addForeignKey,
+                "Cannot add or update a child row",
+                "Declared",
+                Notices: 0,
+                Declared: OrphanAdd
+                    .Replace("|e|", "|c|", StringComparison.Ordinal)
+                    .Replace("fk_e_p", "fk_c", StringComparison.Ordinal)
+            )
+        );
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の総当たりの表明 1: 断られた文の理由を文とエラーから決め、流す前の知らせだけでは理由にしない"
+    )]
+    [MemberData(nameof(RefusalSourceCases))]
+    public void SourceOf_ExplainsOnlyTheRefusedStatement(RefusalSourceCase c)
+    {
+        var result = new SchemaSyncResult { Committed = false, Error = c.Error };
+        result.Batches.Add(
+            new SchemaSyncBatchResult(0, c.Preceding ?? "ALTER TABLE `x` ADD `y` int;", true, null)
+        );
+        result.Batches.Add(new SchemaSyncBatchResult(1, c.Statement, false, c.Error));
+
+        var warning = c.Warning?.Split('|');
+        var refused = c.Refused?.Split('|');
+        var declared = c.Declared?.Split('|');
+        var plan = new SyncPlan
+        {
+            Warnings = warning is null
+                ? []
+                :
+                [
+                    new SyncPlanWarning(
+                        Enum.Parse<SyncPlanWarningKind>(warning[0]),
+                        "c",
+                        warning[1]
+                    ),
+                ],
+            Steps = [],
+            RefusedChanges = refused is null
+                ? []
+                :
+                [
+                    new RefusedChange
+                    {
+                        Reason = Enum.Parse<RefusedChangeReason>(refused[0]),
+                        Item = new SchemaDiffItem
+                        {
+                            TableName = refused[1],
+                            Kind =
+                                refused.Length > 4
+                                    ? Enum.Parse<SchemaDiffKind>(refused[4])
+                                    : SchemaDiffKind.AddForeignKey,
+                        },
+                        HolderTable = refused[2],
+                        ConstraintName = refused.Length > 3 ? refused[3] : "fk_c",
+                    },
+                ],
+        };
+
+        // 答えを変数に受けてから確かめる（?. に続けて書くと、答えが null のとき表明が走らない）
+        var source = SyncRefusalReasons
+            .SourceOf(
+                c.Dialect,
+                plan,
+                result,
+                c.Notices,
+                declared is null
+                    ? []
+                    :
+                    [
+                        new FuzzDataFailure(
+                            Enum.Parse<FuzzDataFailureKind>(declared[0]),
+                            declared[1],
+                            declared[2],
+                            declared.Length > 3 ? declared[3] : null
+                        ),
+                    ],
+                Before(c.ForeignKeyParent)
+            )
+            ?.ToString();
+        source.Should().Be(c.Expected, c.Name);
+
+        static SchemaImportResult Before(string parentTable)
+        {
+            var parent = Table(parentTable, ["id"], ["id"]);
+            var child = Table("c", ["id", "x"], ["id"]);
+
+            return new SchemaImportResult
+            {
+                PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
+                DatabaseObjects = [],
+                Entities = [parent, child],
+                Relationships =
+                [
+                    Reference(
+                        "fk_c",
+                        parent,
+                        "id",
+                        child,
+                        "x",
+                        ForeignKeyReferentialAction.SetNull
+                    ),
+                ],
+            };
+        }
+    }
+
+    /// <remarks>
+    /// 作り直しの新しい側が必ず断られるので、計画は同じ名前の古い側を残す。どの理由で名指ししても、新しい側は名前の重なりで断られるので、変更だけを
+    /// 比べると理由の誤りが見えない。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Integration] 静的な規則 W9: 名指しの理由が、規則がその文を断る理由の中に無ければ違反にする（残した古い側と名前が重なっていても）"
+    )]
+    [InlineData("the-planned-reason", null, false)]
+    [InlineData("types-that-the-database-accepts", RefusedChangeReason.TypesRefused, true)]
+    [InlineData("a-definition-nobody-has", RefusedChangeReason.SameForeignKeyExists, true)]
+    [InlineData("the-kept-old-side", RefusedChangeReason.ReplacedConstraintKept, false)]
+    public void RefusedChangeReasons_AreCheckedByTheStaticRule(
+        string name,
+        RefusedChangeReason? claimed,
+        bool violates
+    )
+    {
+        var capabilities = new MySqlProvider().GetSyncCapabilities(null);
+        var before = Build(Live);
+        var target = Build(Live with { CpOnDelete = ForeignKeyReferentialAction.SetNull });
+        var selected = new SchemaDiffService()
+            .Compute(
+                before.Entities,
+                before.Relationships,
+                target.Entities,
+                target.Relationships,
+                capabilities,
+                before.AutoIncrementColumns
+            )
+            .Items.Where(i => i.Kind == SchemaDiffKind.AlterForeignKey)
+            .ToList();
+
+        foreach (var item in selected)
+        {
+            item.IsSelected = true;
+        }
+
+        var planned = new SyncPlanner().BuildPlan(
+            selected,
+            capabilities,
+            SyncPlanContext.FromImport(before)
+        );
+        planned
+            .RefusedChanges.Select(r => r.Reason)
+            .Should()
+            .Equal(RefusedChangeReason.ChildColumnNotNullable);
+
+        var plan = new SyncPlan
+        {
+            Steps = planned.Steps,
+            MovedFirstCount = planned.MovedFirstCount,
+            Warnings = planned.Warnings,
+            RefusedChanges =
+            [
+                .. planned.RefusedChanges.Select(r => r with { Reason = claimed ?? r.Reason }),
+            ],
+            ExcludedItems = planned.ExcludedItems,
+        };
+        var violations = SyncPlanStaticRules
+            .Evaluate(
+                DialectNames.MySql,
+                null,
+                before.Entities,
+                before.Relationships,
+                selected,
+                plan,
+                capabilities,
+                notices: SyncDetachNoticeText.Of(plan, before, capabilities)
+            )
+            .Violations.Where(v =>
+                v.StartsWith(SyncPlanStaticRules.W9Prefix, StringComparison.Ordinal)
+            )
+            .ToList();
+
+        violations.Should().HaveCount(violates ? 1 : 0, name);
+        violations
+            .Should()
+            .OnlyContain(v => v.Contains("for another reason", StringComparison.Ordinal));
+    }
+
+    [Fact(
+        DisplayName = "[Integration] 同期計画の総当たりの表明 1: 行と上限で断られるエラーと、計画の名指しを求めるエラーは重ならない"
+    )]
+    public void RefusalTables_DoNotOverlap()
+    {
+        // 名指しを求めるエラーが行の表にも在ると、流す前の知らせだけで受け入れてしまう
+        var rowOrLimit = SyncRefusalReasons
+            .RowAndLimitRefusals.Select(r => (r.Dialect, r.Error))
+            .ToList();
+        var named = SyncRefusalReasons.NamedRefusals.Select(r => (r.Dialect, r.Error)).ToList();
+
+        rowOrLimit.Concat(named).Should().OnlyHaveUniqueItems();
+        SyncRefusalReasons
+            .RowAndLimitRefusals.Should()
+            .OnlyContain(r => r.Statements.Length > 0)
+            .And.NotContain(r => r.Statements.Contains(RefusedStatementKind.DropConstraint));
+        SyncRefusalReasons
+            .NamedRefusals.Should()
+            .OnlyContain(r => r.Reasons.Length + r.Warnings.Length > 0);
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の総当たりの表明 1c: Oracle が受けるか測っていない型の組になる前寄せだけを、列が変わってもよい側に数える"
+    )]
+    [InlineData("unmeasured-pair-is-not-judged", "NUMBER(10)", "BLOB", 0)]
+    [InlineData("measured-refused-pair-is-judged", "NUMBER(10)", "NVARCHAR2(10)", 1)]
+    public void TypeMismatchPromiseBroken_ExemptsOnlyUnmeasuredTypePairs(
+        string name,
+        string parentType,
+        string newType,
+        int violations
+    )
+    {
+        SchemaImportResult State(string childType)
+        {
+            var parent = new Entity
+            {
+                TableName = "p",
+                Columns = [new Column { Name = "id", DataType = parentType }],
+            };
+            var child = new Entity
+            {
+                TableName = "c",
+                Columns = [new Column { Name = "p_ref", DataType = childType }],
+            };
+
+            return new()
+            {
+                PrimaryKeyNames = [],
+                AutoIncrementColumns = [],
+                DatabaseObjects = [],
+                Entities = [parent, child],
+                Relationships =
+                [
+                    new Relationship
+                    {
+                        SourceEntityId = parent.Id,
+                        TargetEntityId = child.Id,
+                        ColumnPairs =
+                        [
+                            new RelationshipColumnPair
+                            {
+                                SourceColumnId = parent.Columns[0].Id,
+                                TargetColumnId = child.Columns[0].Id,
+                            },
+                        ],
+                    },
+                ],
+            };
+        }
+
+        var item = new SchemaDiffItem
+        {
+            Kind = SchemaDiffKind.AlterColumn,
+            TableName = "c",
+            ColumnName = "p_ref",
+        };
+        var plan = new SyncPlan
+        {
+            Warnings = [],
+            Steps =
+            [
+                new AlterColumnStep(
+                    new SelectedOrigin(item),
+                    "c",
+                    new Column { Name = "p_ref", DataType = newType },
+                    null
+                ),
+            ],
+            MovedFirstCount = 1,
+        };
+
+        SyncPlanFuzzRunner
+            .TypeMismatchPromiseBroken(
+                State(parentType),
+                State(newType),
+                [item],
+                plan,
+                SyncPlanExpectationCapabilities.Get(DialectNames.Oracle),
+                DialectNames.Oracle
+            )
+            .Should()
+            .HaveCount(violations, name);
     }
 
     [Theory(
@@ -1623,7 +2189,9 @@ public sealed class SyncPlanFuzzOracleTests
             selected,
             new SyncPlan { Warnings = c.Warning is null ? [] : [c.Warning] },
             capabilities,
-            result
+            result,
+            (c.Noticed ?? []).ToHashSet(StringComparer.Ordinal),
+            c.RefusalIsForeseeable
         );
 
         violations
@@ -1664,6 +2232,17 @@ public sealed class SyncPlanFuzzOracleTests
                             p.Columns.Single(col => col.Name == n).Id
                         ),
                     ],
+                }
+            );
+        }
+
+        if (shape.SecondUniqueColumns is { } second)
+        {
+            p.UniqueConstraints.Add(
+                new UniqueConstraint
+                {
+                    Name = "uq_p2",
+                    ColumnIds = [.. second.Select(n => p.Columns.Single(col => col.Name == n).Id)],
                 }
             );
         }
@@ -2847,6 +3426,177 @@ public sealed class SyncPlanFuzzOracleTests
             .Be(c.Violates, $"{c.Name}: {string.Join(" / ", verdict.Violations)}");
     }
 
+    /// <summary>知らせで受け入れる失敗の自己検査の 1 行</summary>
+    /// <param name="Name">行の名前</param>
+    /// <param name="FailsByData">断られる文が、データで断られるか（偽は、外部キーが使うキーの削除＝データに依らず必ず断られる文）</param>
+    /// <param name="Noticed">先に外す外部キーを、流す前の知らせが名指しするか</param>
+    /// <param name="Unpredicted">「失敗を予告する警告が無い」の違反になるか</param>
+    /// <param name="LosesConstraint">D9（断られる文より前で外す制約が消えたまま残る）の違反になるか</param>
+    public sealed record NoticedFailureCase(
+        string Name,
+        bool FailsByData,
+        bool Noticed,
+        bool Unpredicted,
+        bool LosesConstraint
+    )
+    {
+        /// <inheritdoc />
+        public override string ToString() => Name;
+    }
+
+    /// <summary>知らせで受け入れる失敗の自己検査の行（断られ方 × 知らせの有無の全部）</summary>
+    public static TheoryData<NoticedFailureCase> NoticedFailureCases =>
+        new(
+            new NoticedFailureCase("certain-with-notice", false, true, true, true),
+            new NoticedFailureCase("certain-without-notice", false, false, true, true),
+            new NoticedFailureCase("data-with-notice", true, true, false, false),
+            new NoticedFailureCase("data-without-notice", true, false, false, true)
+        );
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 D9: 流す前の知らせで足りるのはデータで断られる文だけで、必ず断られる文は知らせがあっても違反"
+    )]
+    [MemberData(nameof(NoticedFailureCases))]
+    public void DetachNotice_ExcusesOnlyDataFailures(NoticedFailureCase c)
+    {
+        var capabilities = SyncPlanExpectationCapabilities.Get(DialectNames.MySql);
+        var live = new ExpectationSchema();
+        live.Table("np", ExpectationSchema.Pk("id", "int"), ExpectationSchema.NotNull("k", "int"));
+        live.Unique("np", "uq_np", "k");
+        live.Table(
+            "nc",
+            ExpectationSchema.Pk("id", "int"),
+            ExpectationSchema.NotNull("a", "int"),
+            ExpectationSchema.NotNull("k", "int")
+        );
+        live.Fk("np", "nc", "fk_first", ("id", "a"));
+        live.Fk("np", "nc", "fk_key", ("k", "k"));
+        var origin = new ImplicitOrigin(
+            ImplicitStepReason.ForeignKeyRebuild,
+            "D9 notice self-check"
+        );
+        SyncStep failing = c.FailsByData
+            ? new AddUniqueConstraintStep(origin, "nc", "uq_nc", ["a"])
+            : new DropUniqueConstraintStep(origin, "np", "uq_np", ["k"], false);
+
+        var verdict = SyncPlanStaticRules.Evaluate(
+            DialectNames.MySql,
+            tableSchema: null,
+            live.Entities,
+            live.Relationships,
+            [],
+            new SyncPlan
+            {
+                Steps =
+                [
+                    new DropForeignKeyStep(
+                        origin,
+                        "nc",
+                        "np",
+                        "fk_first",
+                        [new ForeignKeyColumnNamePair("id", "a")],
+                        ForeignKeyReferentialAction.NoAction,
+                        ForeignKeyReferentialAction.NoAction
+                    ),
+                    failing,
+                    new AddForeignKeyStep(
+                        origin,
+                        "nc",
+                        "np",
+                        "fk_first",
+                        [new ForeignKeyColumnNamePair("id", "a")],
+                        ForeignKeyReferentialAction.NoAction,
+                        ForeignKeyReferentialAction.NoAction
+                    ),
+                ],
+            },
+            capabilities,
+            dataFailures: c.FailsByData
+                ? [new FuzzDataFailure(FuzzDataFailureKind.AddUniqueConstraint, "nc", "uq_nc")]
+                : [],
+            notices: c.Noticed
+                ?
+                [
+                    new PlannedConstraintDrop(
+                        SchemaConstraints
+                            .Of(
+                                SyncDetachNoticeText.ImportOf(
+                                    DialectNames.MySql,
+                                    live.Entities,
+                                    live.Relationships
+                                ),
+                                capabilities
+                            )
+                            .Single(constraint => constraint.Name == "fk_first"),
+                        PlannedConstraintDropKind.Readded,
+                        null
+                    ),
+                ]
+                : []
+        );
+
+        verdict.PredictedFailure.Should().NotBeNull(c.Name);
+        verdict
+            .Violations.Any(v => v.Contains("no warning predicts", StringComparison.Ordinal))
+            .Should()
+            .Be(c.Unpredicted, $"{c.Name}: {string.Join(" / ", verdict.Violations)}");
+        verdict
+            .Violations.Any(v =>
+                v.StartsWith("static D9: FK nc.fk_first ", StringComparison.Ordinal)
+            )
+            .Should()
+            .Be(c.LosesConstraint, $"{c.Name}: {string.Join(" / ", verdict.Violations)}");
+    }
+
+    [Theory(
+        DisplayName = "[Integration] 同期計画の静的な規則 D9: 主キーの付与がデータで断られるとき、違反になるのは DB に主キーが在った表だけ"
+    )]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RefusedPrimaryKeyAddition_LosesOnlyAnExistingPrimaryKey(bool hasPrimaryKey)
+    {
+        var live = new ExpectationSchema();
+        live.Table(
+            "nk",
+            hasPrimaryKey
+                ? ExpectationSchema.Pk("id", "int")
+                : ExpectationSchema.NotNull("id", "int"),
+            ExpectationSchema.NotNull("a", "int")
+        );
+        var origin = new ImplicitOrigin(
+            ImplicitStepReason.PrimaryKeyRebuild,
+            "D9 primary key self-check"
+        );
+
+        // 主キーの変更は、主キーの無い表でも解除の文を持つ。流す前の知らせは渡さない
+        var verdict = SyncPlanStaticRules.Evaluate(
+            DialectNames.MySql,
+            tableSchema: null,
+            live.Entities,
+            live.Relationships,
+            [],
+            new SyncPlan
+            {
+                Steps =
+                [
+                    new DropPrimaryKeyStep(origin, "nk"),
+                    new AddPrimaryKeyStep(origin, "nk", null, ["a"]),
+                ],
+            },
+            SyncPlanExpectationCapabilities.Get(DialectNames.MySql),
+            dataFailures:
+            [
+                new FuzzDataFailure(FuzzDataFailureKind.AddPrimaryKey, "nk", "PK_nk", "a"),
+            ]
+        );
+
+        verdict.PredictedFailure.Should().NotBeNull();
+        verdict
+            .Violations.Any(v => v.StartsWith("static D9: PK nk ", StringComparison.Ordinal))
+            .Should()
+            .Be(hasPrimaryKey, string.Join(" / ", verdict.Violations));
+    }
+
     /// <summary>D9 の並びの自己検査の 1 行（方言・付け直しの段の並び・違反の有無）</summary>
     public sealed record ReAddOrderCase(string Name, string Dialect, string[] Tiers, bool Violates)
     {
@@ -3971,7 +4721,7 @@ public sealed class SyncPlanFuzzOracleTests
     )]
     [InlineData(
         "other-predicting-warning-is-not-judged",
-        "ForeignKeyColumnTypeMismatch,ConstraintRebuildAroundRowDependentChange",
+        "ForeignKeyColumnTypeMismatch,ForeignKeyNotOnCandidateKey",
         "varchar(30)",
         false,
         false,
@@ -4001,10 +4751,10 @@ public sealed class SyncPlanFuzzOracleTests
         true,
         0
     )]
-    // 4PE2：空の列の警告と一緒に出る Oracle の前寄せ（予告の警告が型の食い違いだけではない）でも、前寄せした列が変われば違反
+    // 4PE2：ほかの予告の警告と一緒に出る前寄せ（予告の警告が型の食い違いだけではない）でも、前寄せした列が変われば違反
     [InlineData(
-        "moved-first-changed-with-empty-column-warning-is-a-violation",
-        "ForeignKeyColumnTypeMismatch,ConstraintRebuildAroundEmptyColumnChange",
+        "moved-first-changed-with-other-predicting-warning-is-a-violation",
+        "ForeignKeyColumnTypeMismatch,ForeignKeyNotOnCandidateKey",
         "varchar(30)",
         true,
         false,
@@ -4028,7 +4778,7 @@ public sealed class SyncPlanFuzzOracleTests
     )]
     [InlineData(
         "moved-first-kept-is-fine",
-        "ForeignKeyColumnTypeMismatch,ConstraintRebuildAroundEmptyColumnChange",
+        "ForeignKeyColumnTypeMismatch,ForeignKeyNotOnCandidateKey",
         "varchar(20)",
         true,
         false,
@@ -4104,6 +4854,7 @@ public sealed class SyncPlanFuzzOracleTests
                 selected,
                 plan,
                 SyncPlanExpectationCapabilities.Get(DialectNames.MySql),
+                DialectNames.MySql,
                 declaredDataFailure
             )
             .Should()

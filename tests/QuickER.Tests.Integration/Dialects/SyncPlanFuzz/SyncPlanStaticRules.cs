@@ -4,6 +4,7 @@ using System.Linq;
 using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
+using QuickER.Provider.Sync.Restore;
 using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
@@ -84,6 +85,7 @@ internal sealed record SyncPlanStaticVerdict(
 /// 「後ろで付け直す制約」を外していない（D9）。(b)「表・列の削除のために先に外した制約」が、断られる文より後ろの表・列の削除を待っていない
 /// （D9 の規則 4 の形）。トランザクションの方言は失敗しても巻き戻るので、警告があれば (a) の外し方は問わない。利用者が選んだ制約の
 /// 削除（付け直さない削除）は、失敗の前に走っても違反にしない（実 DB の表明 1b の規則 1 と同じ）。
+/// 流す前の知らせは、断られる理由を言わないので、予告の警告に数えない（R3 だけは、計画が言い切れないので知らせで足りる）。
 /// 「予告の警告がある」は計画全体のどれかの警告（<see cref="NonPredictingWarnings"/> 以外）で判定し、断られる文と警告を結び付けない
 /// （実 DB の表明 1 と同じ粒度）。
 /// </para>
@@ -178,6 +180,8 @@ internal static class SyncPlanStaticRules
     /// <param name="unmodeledNames">
     /// DB 側の、図に入らない制約の名前（主キーの実名と、取込が図へ入れない制約。規則 R4 が読む。名前の無い主キーは既定名とみなす）
     /// </param>
+    /// <param name="virtualGeneratedColumns">DB 側の、仮想の生成列（MySQL。無ければ無し）</param>
+    /// <param name="notices">流す前の知らせが名指しする制約（D9 が、行のデータで断られる失敗のときに受け入れる。無ければ何も知らせていないとみなす）</param>
     public static SyncPlanStaticVerdict Evaluate(
         string dialect,
         string? tableSchema,
@@ -193,7 +197,8 @@ internal static class SyncPlanStaticRules
         IReadOnlyCollection<(string Table, IReadOnlyList<string> Columns)>? unimportedIndexes =
             null,
         IReadOnlyCollection<ConstraintNameUse>? unmodeledNames = null,
-        IReadOnlyCollection<SchemaVirtualGeneratedColumn>? virtualGeneratedColumns = null
+        IReadOnlyCollection<SchemaVirtualGeneratedColumn>? virtualGeneratedColumns = null,
+        IReadOnlyCollection<PlannedConstraintDrop>? notices = null
     )
     {
         // W7（同じ定義の外部キーを外す側と作る側の片方だけが計画に残らない）と W8（作り直す一意性が消えない）は、再構築の方言にも掛ける
@@ -340,12 +345,18 @@ internal static class SyncPlanStaticRules
         }
 
         var predicted = $"{steps[doomedAt].Describe()}: {reason}";
+        var noticed = SyncDetachNoticeText.IdentitiesOf(notices ?? []);
         var violations = new List<string>(warningViolations);
         var warned =
             plan.RefusedChanges.Count > 0
             || plan.Warnings.Any(w => !NonPredictingWarnings.Contains(w.Kind));
 
-        if (!warned && !declaredFailure)
+        // R3 は計画が言い切れない断りなので、流す前の知らせがあれば足りる
+        if (
+            !warned
+            && !declaredFailure
+            && !(predicted.Contains(": R3: ", StringComparison.Ordinal) && noticed.Count > 0)
+        )
         {
             violations.Add($"static rule: {predicted} (no warning predicts the failure)");
         }
@@ -362,7 +373,12 @@ internal static class SyncPlanStaticRules
                     predicted,
                     declaredFailure,
                     unknownBindings: dialect == DialectNames.Oracle
-                        && foreignKeyBindings is not { Count: > 0 }
+                        && foreignKeyBindings is not { Count: > 0 },
+                    noticed,
+                    liveEntities
+                        .Where(e => !e.Columns.Any(c => c.IsPrimaryKey))
+                        .Select(e => $"PK {Lower(e.TableName)}")
+                        .ToHashSet(StringComparer.Ordinal)
                 )
             );
         }
@@ -592,11 +608,12 @@ internal static class SyncPlanStaticRules
 
     /// <summary>
     /// W9：計画が「必ず断られる」と名指しした変更（<see cref="SyncPlan.RefusedChanges"/>）は、この規則の状態でも文が断られ、名前・定義・型・
-    /// NULL・計算列の規則（R4・R8・R12・R14・R15）で断られる選んだ変更は、全部名指しされている。DDL が暗黙コミットされる方言では、名指しした
-    /// 作り直しの古い側を外さず、名指ししない作り直しの古い側は外す
+    /// NULL・計算列の規則（R4・R8・R12・R14・R15）で断られる選んだ変更は、全部名指しされている。名指しの理由は、この規則がその文を断る理由の 1 つ。
+    /// DDL が暗黙コミットされる方言では、名指しした作り直しの古い側を外さず、名指ししない作り直しの古い側は外す
     /// </summary>
     /// <remarks>
-    /// 断られる文も当てたものとして最後まで進む（1 つ目より後ろの名指しも照らすため）。製品の名指しの材料は読まず、変更だけを比べる。
+    /// 断られる文も当てたものとして最後まで進む（1 つ目より後ろの名指しも照らすため）。製品の名指しの材料は読まず、変更と理由の種類だけを比べる。
+    /// 理由まで比べないと、残した古い側と名前の重なる作り直しで、誤って付けた型の理由が見えない（どの理由でも、変更は必ず断られる）。
     /// 計画が外した項目は文を持たないので見ない。名指しした変更の文が通り、計画が足した付け直しの文が名前の重なりで断られる形（DDL が
     /// 巻き戻る方言）は、その名前を取った変更の名指しを正しいとする。
     /// </remarks>
@@ -616,7 +633,9 @@ internal static class SyncPlanStaticRules
         var claimed = plan
             .RefusedChanges.Select(r => r.Item)
             .ToHashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
-        var refused = new HashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
+        var refused = new Dictionary<SchemaDiffItem, List<string>>(
+            ReferenceEqualityComparer.Instance
+        );
         var refusedColumns = new HashSet<string>(StringComparer.Ordinal);
         var refusedReadds = new List<string>();
         var added = new HashSet<SchemaDiffItem>(ReferenceEqualityComparer.Instance);
@@ -642,7 +661,8 @@ internal static class SyncPlanStaticRules
 
         foreach (var step in sequence)
         {
-            var reason = state.Check(step);
+            var reasons = state.CheckAll(step).ToList();
+            var reason = reasons.FirstOrDefault();
             state.Apply(step);
 
             if (origins[step] is { } origin)
@@ -667,7 +687,12 @@ internal static class SyncPlanStaticRules
                 continue;
             }
 
-            refused.Add(item);
+            if (!refused.TryGetValue(item, out var known))
+            {
+                refused[item] = known = [];
+            }
+
+            known.AddRange(reasons);
 
             if (
                 !claimed.Contains(item)
@@ -686,12 +711,29 @@ internal static class SyncPlanStaticRules
                     ? !refusedColumns.Contains(
                         ColumnKey(Lower(r.Columns[0].Table), r.Columns[0].Column)
                     )
-                    : !refused.Contains(r.Item)
+                    : !refused.ContainsKey(r.Item)
                         && !refusedReadds.Contains($"R4: the name {r.HolderName} is already used")
             )
         )
         {
             yield return $"{W9Prefix} the plan names {claim.Item.Kind} {claim.Item.Description} ({claim.Reason}), but no statement of it is refused";
+        }
+
+        // 列の変更の理由は、断られる文が名指しした項目の文と限らないので、上の列の照合だけで見る
+        foreach (
+            var claim in plan.RefusedChanges.Where(r =>
+                r.Reason != RefusedChangeReason.ColumnHeldByForeignKey
+            )
+        )
+        {
+            if (
+                refused.TryGetValue(claim.Item, out var known)
+                && !RulesOf(claim.Reason)
+                    .Any(rule => known.Any(r => r.StartsWith(rule, StringComparison.Ordinal)))
+            )
+            {
+                yield return $"{W9Prefix} the plan names {claim.Item.Kind} {claim.Item.Description} ({claim.Reason}), but it is refused for another reason ({string.Join(" / ", known)})";
+            }
         }
 
         if (capabilities.TransactionalDdl)
@@ -713,6 +755,20 @@ internal static class SyncPlanStaticRules
             }
         }
     }
+
+    /// <summary>名指しの理由を確かめる規則（どれか 1 つがその文を断ればよい）</summary>
+    /// <param name="reason">名指しの理由</param>
+    private static string[] RulesOf(RefusedChangeReason reason) =>
+        reason switch
+        {
+            RefusedChangeReason.NameHeld => ["R4:"],
+            RefusedChangeReason.SameForeignKeyExists => ["R12:"],
+            RefusedChangeReason.TypesRefused => ["R8:"],
+            RefusedChangeReason.ChildColumnNotNullable => ["R15:"],
+            RefusedChangeReason.ComputedColumnInPrimaryKey => ["R14:"],
+            RefusedChangeReason.ReplacedConstraintKept => ["R4:", "R9:", "R12:"],
+            _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, null),
+        };
 
     /// <summary>W8 の違反の文の頭</summary>
     public const string W8Prefix = "static W8:";
@@ -1500,7 +1556,9 @@ internal static class SyncPlanStaticRules
         SyncDialectCapabilities capabilities,
         string predicted,
         bool dataFailure,
-        bool unknownBindings
+        bool unknownBindings,
+        IReadOnlySet<string> noticed,
+        IReadOnlySet<string> absentPrimaryKeys
     )
     {
         var limit = capabilities.IdentifierLengthLimit;
@@ -1547,42 +1605,21 @@ internal static class SyncPlanStaticRules
             .Select(w => $"{Lower(w.TableName)}|{Lower(w.Detail)}")
             .ToHashSet(StringComparer.Ordinal);
 
-        // 既存の行で断られうる文・列が空でないと通らない変更の前後で外して付け直すと計画が名指しした制約（製品の契約＝名指しして
-        // 部分適用を受け入れる。実 DB の表明 1b の例外と同じ）。警告は表と名前だけを持つので、外部キーと一意制約の両方の身元を作る。
+        // 流す前の知らせが名指しした制約（製品の契約＝知らせて部分適用を受け入れる。実 DB の表明 1b の例外と同じ）。
         // 受け入れるのは、予言した失敗がデータで断られる文（R10）のときだけ。構造の規則（R1〜R9・R11〜R13）が予言した失敗はデータに依らず
-        // 必ず断られるので、計画はその文を先頭へ移すか外し直さないで済ませるべきで、名指しでは足りない
-        // 断られるとみなす文の前後の名指し（ConstraintRebuildAroundPresumedRefusal）は、予言した失敗が R3（取込が持ち帰らない索引で
-        // 支えられうる子の端のキーの削除）のときだけ受け入れる。製品は取り込まない索引を知らないので、どの子の端の削除が断られるかを
-        // 決められず、1 つを前寄せして残りの前後を名指しする。外部キーの結びの事実を 1 つも渡さない Oracle の行（取込では起きない）の、キーの
-        // 削除の R1 も同じ。ほかの構造の規則の予言は製品が言い切れるので、名指しでは足りない
+        // 必ず断られるので、計画はその文を先頭へ移すか外し直さないで済ませるべきで、知らせでは足りない
+        // R3（取込が持ち帰らない索引で支えられうる子の端のキーの削除）の予言は受け入れる。製品は取り込まない索引を知らないので、どの子の端の
+        // 削除が断られるかを決められない。外部キーの結びの事実を 1 つも渡さない Oracle の行（取込では起きない）の、キーの削除の R1 も同じ
         var presumedFailure =
             predicted.Contains(": R3: ", StringComparison.Ordinal)
             || unknownBindings
                 && predicted.Contains(": R1: ", StringComparison.Ordinal)
                 && steps[doomedAt].DropIdentity(capabilities) is not null;
-        var namedAroundRefusable = plan
-            .Warnings.Where(w =>
-                dataFailure
-                    && w.Kind
-                        is SyncPlanWarningKind.ConstraintRebuildAroundEmptyColumnChange
-                            or SyncPlanWarningKind.ConstraintRebuildAroundLengthLimit
-                            or SyncPlanWarningKind.ConstraintRebuildAroundRowDependentChange
-                || presumedFailure
-                    && w.Kind == SyncPlanWarningKind.ConstraintRebuildAroundPresumedRefusal
-            )
-            .SelectMany(w =>
-            {
-                var open = w.Detail.IndexOf(" (", StringComparison.Ordinal);
-                var name = Lower(open < 0 ? w.Detail : w.Detail[..open]);
-                var table = Lower(w.TableName);
-                return name == "primary key"
-                    ? new[] { $"PK {table}" }
-                    : [$"FK {table}.{name}", $"UQ {table}.{name}"];
-            })
-            .ToHashSet(StringComparer.Ordinal);
+        IReadOnlySet<string> namedAroundRefusable =
+            dataFailure || presumedFailure ? noticed : new HashSet<string>();
 
         // 断られる文が、同じ計画の前の方で外した制約の付け直しそのもの（外部キー・作り直す一意制約・主キーの変更の付与）なら、
-        // その制約は消えたまま残る（付け直しが候補キーを証明できないと警告した外部キーと、断られうる文として名指しした制約を除く）。
+        // その制約は消えたまま残る（付け直しが候補キーを証明できないと警告した外部キーと、断られうる文として名指しした制約と、DB に初めから無い主キーを除く）。
         // この形を数えないと、参照先の唯一の一意制約を同じ計画で外しながら列の変更で外部キーを付け直す同期（最後の付け直しが断られて
         // 外部キーが消える）が、予告の警告があるので予言された失敗として通る
         var failing = steps[doomedAt];
@@ -1599,6 +1636,7 @@ internal static class SyncPlanStaticRules
                             && rebuilt == failingIdentity
                     )
                 )
+            && !absentPrimaryKeys.Contains(failingIdentity)
             && !namedAroundRefusable.Contains(failingIdentity)
             && !(
                 failing.Kind == SchemaDiffKind.AddForeignKey
@@ -1618,7 +1656,8 @@ internal static class SyncPlanStaticRules
                 continue;
             }
 
-            if (namedAroundRefusable.Contains(identity))
+            // 主キーの無い表でも、主キーの変更は解除の文を持つ。外す主キーが無いので、止まっても同期の前から何も減らない
+            if (absentPrimaryKeys.Contains(identity) || namedAroundRefusable.Contains(identity))
             {
                 continue;
             }
@@ -2108,6 +2147,25 @@ internal static class SyncPlanStaticRules
             || capabilities.EffectiveOnUpdate(relationship.OnUpdate)
                 == ForeignKeyReferentialAction.SetNull;
 
+        /// <summary>項目を当てる直前の状態で、DB がその文を断る理由の全部（1 つ目は <see cref="Check"/> の答え）</summary>
+        /// <remarks>2 つ以上の理由を持ちうる文（外部キーの追加・主キーの追加）だけ、ほかの理由も続ける。</remarks>
+        public IEnumerable<string> CheckAll(Step step) =>
+            step.Kind switch
+            {
+                SchemaDiffKind.AddForeignKey => CheckForeignKeyAdd(step),
+                SchemaDiffKind.AlterPrimaryKey
+                    when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Add => new[]
+                {
+                    CheckComputedPrimaryKey(step),
+                    CheckPrimaryKeyName(step),
+                }.OfType<string>(),
+                _ => Check(step) is { } reason ? [reason] : [],
+            };
+
+        /// <summary>R4：付ける主キーの名前（MySQL の主キーの索引の名前はいつも PRIMARY なので見ない）</summary>
+        private string? CheckPrimaryKeyName(Step step) =>
+            IsMySql ? null : CheckName(step.Table, KeptPrimaryKeyName(step.Item.TableName), false);
+
         /// <summary>項目を当てる直前の状態で、DB がその文を断るか（断るなら理由・断らないなら null）</summary>
         public string? Check(Step step) =>
             step.Kind switch
@@ -2132,17 +2190,8 @@ internal static class SyncPlanStaticRules
                 ) ?? CheckSameColumnSetKey(step),
                 SchemaDiffKind.AlterPrimaryKey
                     when step.Section.PrimaryKeyPhase == PrimaryKeyPhase.Add =>
-                    CheckComputedPrimaryKey(step)
-                        ?? (
-                            IsMySql
-                                ? null
-                                : CheckName(
-                                    step.Table,
-                                    KeptPrimaryKeyName(step.Item.TableName),
-                                    false
-                                )
-                        ),
-                SchemaDiffKind.AddForeignKey => CheckForeignKeyAdd(step),
+                    CheckComputedPrimaryKey(step) ?? CheckPrimaryKeyName(step),
+                SchemaDiffKind.AddForeignKey => CheckForeignKeyAdd(step).FirstOrDefault(),
                 SchemaDiffKind.AddTable => CheckTableAdd(step),
                 SchemaDiffKind.DropColumn => CheckColumnDrop(step),
                 _ => null,
@@ -2549,9 +2598,9 @@ internal static class SyncPlanStaticRules
         }
 
         /// <summary>
-        /// R4・R5・R8：足す外部キーの名前と、参照する列の集合が親の候補キーか、組の両端の今の型が並べられるか
+        /// 足す外部キーを断る理由の全部（R5・R8・R12・R15・R13・R4 の順。参照する列の集合が親の候補キーか、組の両端の今の型が並べられるか、名前など）
         /// </summary>
-        private string? CheckForeignKeyAdd(Step step)
+        private IEnumerable<string> CheckForeignKeyAdd(Step step)
         {
             var item = step.Item;
             var parent = Lower(item.ParentEntity!.TableName);
@@ -2562,7 +2611,7 @@ internal static class SyncPlanStaticRules
 
             if (!_keys.Any(k => k.Table == parent && SameSet(k.Columns, parentColumns)))
             {
-                return $"R5: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} references {parent}({string.Join(",", parentColumns)}), which is not a key";
+                yield return $"R5: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} references {parent}({string.Join(",", parentColumns)}), which is not a key";
             }
 
             // R8：組の両端の今の型を DB が必ず断る（測った事実＝SyncPlanFuzzDialect.RefusesForeignKeyAddition。MySQL 3780・SQL Server 1778 / 1753・
@@ -2587,7 +2636,7 @@ internal static class SyncPlanStaticRules
                     )
                 )
                 {
-                    return $"R8: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} pairs {childKey.Replace('|', '.')} ({childType}) with {parentKey.Replace('|', '.')} ({parentType})";
+                    yield return $"R8: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} pairs {childKey.Replace('|', '.')} ({childType}) with {parentKey.Replace('|', '.')} ({parentType})";
                 }
             }
 
@@ -2610,7 +2659,7 @@ internal static class SyncPlanStaticRules
                     { } duplicate
                 )
                 {
-                    return $"R12: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} has the same definition as {duplicate.Name}";
+                    yield return $"R12: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} has the same definition as {duplicate.Name}";
                 }
             }
 
@@ -2625,7 +2674,7 @@ internal static class SyncPlanStaticRules
                     is { } notNull
             )
             {
-                return $"R15: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} sets {notNull.Replace('|', '.')} to NULL, which is NOT NULL";
+                yield return $"R15: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} sets {notNull.Replace('|', '.')} to NULL, which is NOT NULL";
             }
 
             // R13：参照アクション SET DEFAULT の外部キーを、子の列がその時点で NOT NULL で既定値を持たないのに足す（SQL Server の
@@ -2649,14 +2698,20 @@ internal static class SyncPlanStaticRules
                     is { } notNullWithoutDefault
             )
             {
-                return $"R13: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} sets {notNullWithoutDefault.Replace('|', '.')} to its default, which is NOT NULL without a default";
+                yield return $"R13: {SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit)} sets {notNullWithoutDefault.Replace('|', '.')} to its default, which is NOT NULL without a default";
             }
 
-            return CheckName(
-                Lower(item.ChildEntity!.TableName),
-                SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit),
-                isForeignKey: true
-            );
+            if (
+                CheckName(
+                    Lower(item.ChildEntity!.TableName),
+                    SyncScriptBuilderHelper.ForeignKeyNameToAdd(item, Limit),
+                    isForeignKey: true
+                ) is
+                { } used
+            )
+            {
+                yield return used;
+            }
 
             // 列の組の集合（並びを見ない）
             static string PairSet(IEnumerable<(string Child, string Parent)> pairs) =>

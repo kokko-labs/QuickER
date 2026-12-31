@@ -14,8 +14,8 @@ namespace QuickER.Provider.Sync.Assessment;
 /// <para>
 /// 断られるとみなす文は、元の並びなら DB が受けることがある。前提を置いて先頭へ移すと、前提の制約に阻まれて必ず断られ、通るはずの同期が
 /// 止まる。前提がどれも付け直しの無い利用者の選んだ削除なら、消えたまま残ってよいので連れて先頭へ移す。付け直す前提か、計画が足した削除
-/// （表・列の削除に伴う外部キーの削除など）が 1 つでもあれば移さない：先頭へ連れると、移した文が断られたときにその制約が消えたまま残る。移さない
-/// 計画の、断られるとみなす文の前で外れる制約は <see cref="RefusableChangeNaming.Constraints"/> が名指しする。
+/// （表・列の削除に伴う外部キーの削除など）が 1 つでもあれば移さない：先頭へ連れると、移した文が断られたときにその制約が消えたまま残る。
+/// 外れる制約は、移しても移さなくても、流す前の知らせ（<see cref="DetachedConstraintNotice"/>）が全部名指しする。
 /// </para>
 /// <para>
 /// 前提の前提は別に数えない：列の変更の前提になるキーの削除に要る、そのキーを使う外部キーの削除は、変える列を端に持つので、列の変更の前提に
@@ -58,9 +58,9 @@ internal static class MoveFirstPrerequisites
             : null;
     }
 
-    /// <summary>付け直しの無い、利用者の選んだ削除か</summary>
+    /// <summary>付け直しの無い、利用者の選んだ削除か（作り直しを展開した削除は、選んだ項目から来ても、対の付け直しを伴う）</summary>
     private static bool IsDroppedForGood(SyncStep drop, IReadOnlyList<WalkPosition> positions) =>
-        RefusableChangeNaming.IsUserSelectedDrop(drop)
+        drop.Origin is SelectedOrigin
         && !(
             drop.Pair is { } pair
             && positions.Any(p =>

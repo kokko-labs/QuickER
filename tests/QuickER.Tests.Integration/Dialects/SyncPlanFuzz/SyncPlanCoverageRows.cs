@@ -853,8 +853,8 @@ internal static class SyncPlanCoverageRows
     /// <see cref="FuzzShape.ComputedSourceDrop"/>）。
     /// </para>
     /// <para>
-    /// 暗黙コミットの方言（MySQL・Oracle）では、静的な規則 R10 が列の削除を予言し、名指しの無い fk_gt を D9 が数える（製品が
-    /// <c>ConstraintRebuildAroundRowDependentChange</c> で名指しするまで赤）。トランザクションの方言（SQL Server・PostgreSQL）は巻き戻るので D9 を掛けず、
+    /// 暗黙コミットの方言（MySQL・Oracle）では、静的な規則 R10 が列の削除を予言し、流す前の知らせが fk_gt を
+    /// 名指ししなければ D9 が数える。トランザクションの方言（SQL Server・PostgreSQL）は巻き戻るので D9 を掛けず、
     /// R10 の予言は予告の警告を求めない（行は形と網羅の組を流すだけで赤にならない）。SQLite は製品の再構築が生成列を普通の列にしてコミットする
     /// （<c>docs/database.md</c>「Modeling fidelity」）ので、断られる文が無く作らない。
     /// </para>

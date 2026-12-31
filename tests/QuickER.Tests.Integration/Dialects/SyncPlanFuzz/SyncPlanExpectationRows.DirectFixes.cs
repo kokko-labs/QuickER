@@ -533,9 +533,7 @@ internal static partial class SyncPlanExpectationRows
             selectsAll: false,
             e =>
             {
-                e.Warnings.Contains(
-                    "ConstraintRebuildAroundRowDependentChange(uk): PRIMARY KEY (uk.k: NOT NULL)"
-                );
+                e.Detached.Contains("Changed(uk): PRIMARY KEY");
                 e.Outcome.Exact("failed: *Invalid use of NULL value*");
                 e.After.Absent("pk uk *");
             }
@@ -700,9 +698,7 @@ internal static partial class SyncPlanExpectationRows
             },
             ["AlterPrimaryKey ai *", "DropUniqueConstraint ai uq=uq_n *"],
             [],
-            primaryKey: "n",
-            // 新しい主キーを付ける文は、既存の行の重複で断られうる
-            "ConstraintRebuildAroundRowDependentChange(ai): PRIMARY KEY (PRIMARY KEY ai (id))"
+            primaryKey: "n"
         );
 
         yield return Row(

@@ -12,8 +12,7 @@ namespace QuickER.Provider.Sync.Steps;
 /// （<see cref="PlanIdentity.ForeignKeyPairSet"/>）で比べる。参照アクションは比べない（行のデータで断られるかを変えない）。
 /// </para>
 /// <para>
-/// 外部キーの追加の並び（<see cref="Scheduling.ForeignKeyAddOrder"/>）と、既存の行で断られうる文の判定
-/// （<see cref="Assessment.Refusals.FindRefusable"/>）が共有する。定義の違う作り直しは、新しい親・新しい列の組に無い値の行で断られうる。
+/// 外部キーの追加の並び（<see cref="Scheduling.ForeignKeyAddOrder"/>）が使う。定義の違う作り直しは、新しい親・新しい列の組に無い値の行で断られうる。
 /// </para>
 /// </remarks>
 internal static class ForeignKeyStepDefinitions

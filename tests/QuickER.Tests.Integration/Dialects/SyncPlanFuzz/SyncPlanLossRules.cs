@@ -4,13 +4,14 @@ using System.Linq;
 using QuickER.Dialects;
 using QuickER.Model;
 using QuickER.Provider;
+using QuickER.Provider.Sync.Restore;
 using QuickER.Provider.Sync.Steps;
 
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>規則が見つけた、知らされずに失われうる 1 つの形</summary>
 /// <param name="Unit">
-/// 既知の失敗の単位（規則・方言・止まる文の種類と理由・無い制約の種類と外し方・名指しの有無。表や列の名前を含まない）
+/// 既知の失敗の単位（規則・方言・止まる文の種類と理由・無い制約の種類と外し方。表や列の名前を含まない）
 /// </param>
 /// <param name="Detail">この計画での具体的な文と制約の名前</param>
 internal sealed record SyncLoss(string Unit, string Detail);
@@ -19,7 +20,7 @@ internal sealed record SyncLoss(string Unit, string Detail);
 /// <remarks>
 /// <para>
 /// L1：DDL を文ごとに確定する方言で、同期の前と後の両方に在る制約が、文 k の時点で外れていて、文 k が通ると言い切れる文
-/// （<see cref="SyncPassingStatements"/>）でなければ、計画の警告がその制約を文 k とともに名指しすることを求める。断られるかを予言せず、
+/// （<see cref="SyncPassingStatements"/>）でなければ、流す前の知らせがその制約を名指しすることを求める。断られるかを予言せず、
 /// 「通ると言い切れない」だけで名指しを求める。
 /// </para>
 /// <para>
@@ -29,8 +30,9 @@ internal sealed record SyncLoss(string Unit, string Detail);
 /// </remarks>
 internal static class SyncPlanLossRules
 {
-    /// <summary>前後の名指しの警告の種別の頭</summary>
-    private const string AroundPrefix = "ConstraintRebuildAround";
+    private const string ForeignKeyKind = "FOREIGN KEY";
+    private const string UniqueKind = "UNIQUE";
+    private const string PrimaryKeyKind = "PRIMARY KEY";
 
     /// <summary>規則 L2 が見る、列をカタログの定義で書き直す文の型（MySQL）</summary>
     public static IReadOnlySet<Type> ColumnRewrites { get; } =
@@ -46,6 +48,7 @@ internal static class SyncPlanLossRules
     /// <param name="liveEntities">DB の今の表</param>
     /// <param name="liveRelationships">DB の今の外部キー</param>
     /// <param name="plan">計画</param>
+    /// <param name="notices">流す前の知らせが名指しする制約</param>
     /// <param name="script">計画から組んだ同期スクリプト（L2 が、列を書き直す文が実際に書かれたかを見る）</param>
     /// <param name="facts">図に入らない物</param>
     public static IReadOnlyList<SyncLoss> Evaluate(
@@ -53,6 +56,7 @@ internal static class SyncPlanLossRules
         IReadOnlyList<Entity> liveEntities,
         IReadOnlyList<Relationship> liveRelationships,
         SyncPlan plan,
+        IReadOnlyCollection<PlannedConstraintDrop> notices,
         string script,
         SyncLossFacts? facts = null
     )
@@ -66,6 +70,7 @@ internal static class SyncPlanLossRules
                 UnnamedLosses(
                     dialect,
                     plan,
+                    notices,
                     new SyncLossState(liveEntities, liveRelationships),
                     facts
                 )
@@ -92,12 +97,17 @@ internal static class SyncPlanLossRules
     private static List<SyncLoss> UnnamedLosses(
         string dialect,
         SyncPlan plan,
+        IReadOnlyCollection<PlannedConstraintDrop> notices,
         SyncLossState state,
         SyncLossFacts facts
     )
     {
         var steps = plan.Steps;
-        var gaps = Gaps(steps);
+        // 主キーの変更の計画は、主キーの無い表でも解除の文を持つ。同期の前に無い制約は、止まっても減らない
+        var gaps = Gaps(steps)
+            .Where(g => g.Kind != PrimaryKeyKind || state.PrimaryKey(g.Table) is not null)
+            .ToList();
+        var noticed = NoticedGaps(gaps, notices);
         var losses = new List<SyncLoss>();
         var refusedAt = SyncFailureRelation.StepsBeforeRefusal(plan);
 
@@ -125,7 +135,7 @@ internal static class SyncPlanLossRules
                 )
             )
             {
-                if (NamingProblem(plan, gap, steps[k], k) is not { } naming)
+                if (noticed.Contains(gap))
                 {
                     continue;
                 }
@@ -133,7 +143,7 @@ internal static class SyncPlanLossRules
                 losses.Add(
                     new SyncLoss(
                         $"L1 {dialect}: {KindOf(steps[k])} [{verdict.Answer}: {verdict.Reason}]"
-                            + $" -> {gap.Kind} ({gap.Removal}) {naming}",
+                            + $" -> {gap.Kind} ({gap.Removal}) unnamed",
                         $"{Describe(steps[k])} で止まると {gap.Kind} {gap.Table}.{gap.Name ?? "(名前なし)"} が無いまま残る"
                     )
                 );
@@ -190,13 +200,23 @@ internal static class SyncPlanLossRules
     }
 
     /// <summary>外してから付け直す制約 1 つ</summary>
+    /// <param name="Drop">外す文の位置</param>
+    /// <param name="Add">付ける文の位置</param>
+    /// <param name="Kind">制約の種類</param>
+    /// <param name="Table">制約の表</param>
+    /// <param name="Name">外す文の名前（無ければ付ける文の名前）</param>
+    /// <param name="Removal">外す文と付ける文の組み方</param>
+    /// <param name="Columns">一意制約の列の並び（ほかは空）</param>
+    /// <param name="ForeignKey">外部キーの定義（ほかは <c>null</c>）</param>
     private sealed record Gap(
         int Drop,
         int Add,
         string Kind,
         string Table,
         string? Name,
-        string Removal
+        string Removal,
+        IReadOnlyList<string> Columns,
+        LossForeignKey? ForeignKey
     );
 
     /// <summary>外す文と付ける文を、対（<see cref="SyncStep.Pair"/>）か定義の一致で組む（組めない外す文は、消す制約なので除く）</summary>
@@ -233,26 +253,32 @@ internal static class SyncPlanLossRules
                     DropForeignKeyStep drop => new Gap(
                         i,
                         add,
-                        "FOREIGN KEY",
+                        ForeignKeyKind,
                         drop.ChildTable,
                         drop.Name ?? (steps[add] as AddForeignKeyStep)?.Name,
-                        removal
+                        removal,
+                        [],
+                        LossForeignKey.Of(drop)
                     ),
                     DropUniqueConstraintStep drop => new Gap(
                         i,
                         add,
-                        "UNIQUE",
+                        UniqueKind,
                         drop.TableName,
                         drop.Name ?? (steps[add] as AddUniqueConstraintStep)?.Name,
-                        removal
+                        removal,
+                        drop.Columns,
+                        null
                     ),
                     DropPrimaryKeyStep drop => new Gap(
                         i,
                         add,
-                        "PRIMARY KEY",
+                        PrimaryKeyKind,
                         drop.TableName,
-                        "PRIMARY KEY",
-                        removal
+                        PrimaryKeyKind,
+                        removal,
+                        [],
+                        null
                     ),
                     _ => throw new InvalidOperationException(steps[i].GetType().Name),
                 }
@@ -278,13 +304,19 @@ internal static class SyncPlanLossRules
     private static bool IsAdd(SyncStep step) =>
         step is AddForeignKeyStep or AddUniqueConstraintStep or AddPrimaryKeyStep;
 
-    /// <summary>外す文と付ける文が同じ制約か（外部キーは両端と列の組、一意制約は列の集合、主キーは表）</summary>
+    /// <summary>外す文と付ける文が同じ制約か（外部キーは両端と列の組と参照アクション、一意制約は列の集合、主キーは表）</summary>
+    /// <remarks>
+    /// 名前と一緒に参照アクションも変えた外部キーは、差分で選んだ削除と別の定義の追加に分かれる。利用者が選んだ削除なので、付け直す制約に数えない
+    /// （止まった後の一覧も、同じ定義の追加が無い選んだ削除を出さない）。
+    /// </remarks>
     private static bool HasSameDefinition(SyncStep drop, SyncStep add) =>
         (drop, add) switch
         {
             (DropForeignKeyStep d, AddForeignKeyStep a) => LossForeignKey
                 .Of(d)
-                .HasSameDefinition(LossForeignKey.Of(a)),
+                .HasSameDefinition(LossForeignKey.Of(a))
+                && d.OnDelete == a.OnDelete
+                && d.OnUpdate == a.OnUpdate,
             (DropUniqueConstraintStep d, AddUniqueConstraintStep a) => SyncLossState.Same(
                 d.TableName,
                 a.TableName
@@ -296,102 +328,54 @@ internal static class SyncPlanLossRules
             _ => false,
         };
 
-    /// <summary>警告が、制約を文 k とともに名指ししていなければ、その欠け方（名指ししていれば null）</summary>
+    /// <summary>流す前の知らせが名指しする、外してから付け直す制約</summary>
     /// <remarks>
-    /// 付け直しの文そのものが断られる見込みは、制約自身の警告（候補キーを失いうる・型が合わない）でも知らせている。ほかの文で止まる見込みは、
-    /// 制約自身の警告では知らせたことにせず、名指しの欠けと分けて数える。
+    /// 知らせ 1 つを制約 1 本と組にする（同じ種類・表・名前が先、次に同じ定義）。同じ定義の 2 本を 1 本にまとめる変更では、知らせがどちらの名前を
+    /// 挙げてもよい（無くなる本数が合えばよい）。名前の無い外す文は、定義で組にする。1 つの知らせを 2 本に使わないので、本数の足りない知らせは赤になる。
     /// </remarks>
-    private static string? NamingProblem(SyncPlan plan, Gap gap, SyncStep step, int k)
+    private static HashSet<Gap> NoticedGaps(
+        IReadOnlyCollection<Gap> gaps,
+        IEnumerable<PlannedConstraintDrop> notices
+    )
     {
-        var warnedItself = plan.Warnings.Any(w =>
-            !IsAround(w)
-            && SyncLossState.Same(w.TableName, gap.Table)
-            && gap.Name is { } name
-            && (
-                string.Equals(w.Detail, name, StringComparison.OrdinalIgnoreCase)
-                || w.Detail.StartsWith($"{name} (", StringComparison.OrdinalIgnoreCase)
-            )
-        );
+        var unused = notices.Select(n => n.Constraint).ToList();
+        var noticed = new HashSet<Gap>(ReferenceEqualityComparer.Instance);
 
-        if (k == gap.Add && warnedItself)
+        foreach (var matches in new Func<SchemaConstraint, Gap, bool>[] { HasSameName, IsSame })
         {
-            return null;
-        }
-
-        // 名前の分からない制約は、どの名指しにも照らせないので、名指しされていないとみなす
-        var lead = $"{gap.Name} (";
-        var around = plan
-            .Warnings.Where(w =>
-                gap.Name is not null
-                && IsAround(w)
-                && SyncLossState.Same(w.TableName, gap.Table)
-                && w.Detail.StartsWith(lead, StringComparison.OrdinalIgnoreCase)
-            )
-            .ToList();
-
-        return around.Any(w => Mentions(w.Detail[lead.Length..^1], step)) ? null
-            : around.Count > 0 ? "named for another statement only"
-            : warnedItself ? "named by its own warning only"
-            : "unnamed";
-    }
-
-    private static bool IsAround(SyncPlanWarning warning) =>
-        warning.Kind.ToString().StartsWith(AroundPrefix, StringComparison.Ordinal);
-
-    /// <summary>名指しの文面の並び（制約名の後ろの括弧の中）が文を指しているか</summary>
-    /// <remarks>
-    /// 文面は「, 」で並ぶ。並びの切れ目から始まる文面だけを数えるので、名前の終わりが同じだけの別の表の文面には当たらない。
-    /// </remarks>
-    internal static bool Mentions(string texts, SyncStep step)
-    {
-        return step switch
-        {
-            CreateTableStep s => Whole($"CREATE TABLE {s.TableName}"),
-            DropTableStep s => Whole($"DROP TABLE {s.TableName}"),
-            AddColumnStep s => Leads($"{s.TableName}.{s.Column.Name}: ADD "),
-            AlterColumnStep s => Rests($"{s.TableName}.{s.Column.Name}: ")
-                .Any(rest =>
-                    !rest.StartsWith("ADD ", StringComparison.Ordinal)
-                    && !rest.StartsWith("DROP", StringComparison.Ordinal)
-                ),
-            DropColumnStep s => Whole($"{s.TableName}.{s.ColumnName}: DROP"),
-            DropPrimaryKeyStep s => Whole($"PRIMARY KEY {s.TableName}: DROP"),
-            AddPrimaryKeyStep s => Whole(
-                $"PRIMARY KEY {s.TableName} ({string.Join(", ", s.Columns)})"
-            ),
-            DropUniqueConstraintStep s => Whole(
-                $"UNIQUE {s.TableName} ({string.Join(", ", s.Columns)}): DROP"
-            ),
-            AddUniqueConstraintStep s => Whole(
-                $"UNIQUE {s.TableName} ({string.Join(", ", s.Columns)})"
-            ),
-            AddForeignKeyStep s => Leads(
-                $"FOREIGN KEY {s.ChildTable} ({string.Join(", ", s.ColumnPairs.Select(p => p.ChildColumn))}) REFERENCES "
-            ),
-            _ => false,
-        };
-
-        bool Leads(string text) => Rests(text).Any();
-
-        bool Whole(string text) =>
-            Rests(text)
-                .Any(rest => rest.Length == 0 || rest.StartsWith(", ", StringComparison.Ordinal));
-
-        IEnumerable<string> Rests(string text)
-        {
-            const string separator = ", ";
-            var all = separator + texts;
-            var key = separator + text;
-
-            for (
-                var at = all.IndexOf(key, StringComparison.OrdinalIgnoreCase);
-                at >= 0;
-                at = all.IndexOf(key, at + 1, StringComparison.OrdinalIgnoreCase)
-            )
+            foreach (var gap in gaps.Where(g => !noticed.Contains(g)))
             {
-                yield return all[(at + key.Length)..];
+                var index = unused.FindIndex(c => matches(c, gap));
+
+                if (index >= 0)
+                {
+                    unused.RemoveAt(index);
+                    noticed.Add(gap);
+                }
             }
         }
+
+        return noticed;
+
+        static bool HasSameName(SchemaConstraint constraint, Gap gap) =>
+            IsSame(constraint, gap)
+            && string.Equals(constraint.Name, gap.Name, StringComparison.OrdinalIgnoreCase);
+
+        static bool IsSame(SchemaConstraint constraint, Gap gap) =>
+            SyncLossState.Same(constraint.Table, gap.Table)
+            && constraint.Kind switch
+            {
+                ConstraintNameKind.PrimaryKey => gap.Kind == PrimaryKeyKind,
+                ConstraintNameKind.UniqueConstraint => gap.Kind == UniqueKind
+                    && constraint.Columns.SequenceEqual(gap.Columns, SyncLossState.Names),
+                _ => gap.Kind == ForeignKeyKind
+                    && new LossForeignKey(
+                        constraint.Table,
+                        constraint.ParentTable!,
+                        constraint.ParentColumns,
+                        constraint.Columns
+                    ).HasSameDefinition(gap.ForeignKey!),
+            };
     }
 
     /// <summary>L2：カタログが元の文字を返さない列を、カタログの定義のまま書き直す文</summary>
