@@ -308,7 +308,8 @@ public abstract class SyncPlanFuzzTestsBase
 
         var nonPredicting = failedRuns
             .Where(o =>
-                o.Plan!.Warnings.Count > 0
+                o.Plan!.RefusedChanges.Count == 0
+                && o.Plan.Warnings.Count > 0
                 && o.Plan.Warnings.All(w =>
                     SyncPlanStaticRules.NonPredictingWarnings.Contains(w.Kind)
                 )

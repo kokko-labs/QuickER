@@ -153,6 +153,7 @@ internal static class SyncFailureReplay
         var refused = new List<string>();
         var tracker = new MissingConstraintTracker(capabilities);
         tracker.Begin(before, plan);
+        var known = tracker.Present;
         var result = await ExecuteAsync(
                 Join(
                     dialect.Name,
@@ -174,9 +175,11 @@ internal static class SyncFailureReplay
             // 計画の文そのものが先に断られた。予告の無い失敗は総当たりと同じ食い違い
             position = OwnRefusal;
 
-            if (plan.Warnings.Count == 0)
+            if (!IsForetold(plan, result, dialect))
             {
-                problems.Add($"stopped at {result.Batches.Count}, not {stop + 1}: {result.Error}");
+                problems.Add(
+                    $"stopped at {result.Batches.Count}, not {stop + 1}, and the plan does not foretell it: {result.Error}"
+                );
             }
         }
 
@@ -239,12 +242,14 @@ internal static class SyncFailureReplay
             )
         );
 
-        // 4. 断られてよいのは、途中まで流れた変更で列か参照先のキーが前と違う制約と、行の使えない日付だけ
+        // 4. 断られてよいのは、途中まで流れた変更で列か参照先のキーが前と違う制約・流れた変更が付けた制約に名前を取られた制約と、行の
+        // 使えない日付だけ
         problems.AddRange(
             left.Zip(refused)
                 .Where(p =>
                     !IsUnusableDate(p.Second)
                     && !IsBlockedByAppliedChange(p.First, before, after, capabilities)
+                    && !IsNameTaken(p.First, known, tracker.Present, capabilities)
                 )
                 .Select(p => $"refused without an applied change: {p.Second}")
         );
@@ -254,6 +259,44 @@ internal static class SyncFailureReplay
 
         Task<SchemaSyncResult> ExecuteAsync(string script) =>
             provider.SyncExecutor.ExecuteAsync(dialect.Settings, script, ct);
+    }
+
+    /// <summary>
+    /// 計画の文が断られることを、計画が知らせていたか（断られた文が、必ず断られると名指しした制約を作る文か、失敗を予告する種類の警告がある）
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 名指しは、件数でなく断られた文と突き合わせる。件数だけを見ると、名指しした変更とは別の文が断られた回も、知らせていたことになる。
+    /// 警告は断られる文を持たないので、静的な規則と同じく種類だけを見る（<see cref="SyncPlanStaticRules.NonPredictingWarnings"/>）。
+    /// </para>
+    /// <para>
+    /// 前寄せは、名前の相手を同じ計画が作るとき、相手を作る文も連れて先頭へ移す。相手の文が、後ろで外すはずだったほかの制約の名前で先に
+    /// 断られることがあるので、その文も名指しに含める。名前を持たない名指し（列の変更）は、型の食い違いの警告が一緒に出るので見ない。
+    /// </para>
+    /// </remarks>
+    private static bool IsForetold(
+        SyncPlan plan,
+        SchemaSyncResult result,
+        SyncPlanFuzzDialect dialect
+    )
+    {
+        var sql = result.Batches[^1].Sql;
+
+        return plan.Warnings.Any(w => !SyncPlanStaticRules.NonPredictingWarnings.Contains(w.Kind))
+            || !Drops.IsMatch(sql)
+                && plan.RefusedChanges.Any(r =>
+                    r.ConstraintName.Length > 0
+                    && sql.Contains(dialect.Quote(r.ConstraintName), StringComparison.Ordinal)
+                    && (
+                        Mentions(r.Item.TableName)
+                        || plan.MovedFirstCount > 1
+                            && r.HolderTable.Length > 0
+                            && Mentions(r.HolderTable)
+                    )
+                );
+
+        bool Mentions(string table) =>
+            sql.Contains(dialect.QuoteTable(table), StringComparison.Ordinal);
     }
 
     /// <summary>戻す文が、既存の行の使えない日付で断られたか</summary>
@@ -403,6 +446,28 @@ internal static class SyncFailureReplay
         string.Concat(
             statements.Select(s => s + (dialect == DialectNames.Oracle ? "\n/\n" : ";\n"))
         );
+
+    /// <summary>同期の前には無かった制約が、戻す制約の名前を使っているか（名前を入れ替える同期が、片方だけを付けて止まった形）</summary>
+    /// <param name="constraint">戻す制約</param>
+    /// <param name="known">同期の前に在った制約</param>
+    /// <param name="present">今在る制約</param>
+    /// <param name="capabilities">方言の宣言（名前が重なるかの答え）</param>
+    private static bool IsNameTaken(
+        SchemaConstraint constraint,
+        IReadOnlyList<SchemaConstraint> known,
+        IReadOnlyList<SchemaConstraint> present,
+        SyncDialectCapabilities capabilities
+    )
+    {
+        return constraint.Name is not null
+            && present.Any(held =>
+                held.Name is not null
+                && capabilities.ConstraintNamesCollide(Use(held), Use(constraint))
+                && !known.Any(k => k.HasSameName(held) && k.HasSameDefinition(held))
+            );
+
+        static ConstraintNameUse Use(SchemaConstraint c) => new(c.Name!, c.Table, c.Kind);
+    }
 
     /// <summary>制約の列の型か NULL の可否が前と違うか、参照先のキーが無いか</summary>
     private static bool IsBlockedByAppliedChange(
