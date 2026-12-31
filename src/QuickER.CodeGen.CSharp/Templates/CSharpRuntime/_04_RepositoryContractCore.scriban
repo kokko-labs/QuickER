@@ -1442,7 +1442,7 @@ public interface ISaveHookContext
     /// <param name="source">The stream to write (<c>null</c> for SET NULL).</param>
     /// <param name="length">The length, required when <c>source.CanSeek</c> is false (omitting it throws <see cref="ArgumentException"/>). The stream must yield exactly this many bytes: a length that disagrees with a seekable stream, or a stream that ends early or runs on, throws <see cref="ArgumentException"/> and nothing is written.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <exception cref="ArgumentException"><paramref name="propertyName"/> is not an excluded unbounded binary column of the entity (a column the save statements also write, or no column at all); nothing is written.</exception>
+    /// <exception cref="ArgumentException"><paramref name="propertyName"/> is not an excluded unbounded binary column of the entity (a column the save statements also write, or no column at all), or is a computed column; nothing is written.</exception>
     Task<bool> WriteBinaryColumnAsync(
         string propertyName,
         object key,
@@ -2221,7 +2221,7 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         var sqlite = AsSqlite(connection);
         ArgumentNullException.ThrowIfNull(key);
         var metadata = EntitySaveMetadata.For(typeof(TEntity));
-        var column = ExcludedColumn<TEntity>(metadata, propertyName);
+        var column = metadata.WritableExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
         var keyCondition = $"{EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id";
 
@@ -2244,7 +2244,7 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
             .ConfigureAwait(false);
     }
 
-    /// <summary>The excluded unbounded binary column with the property name (the same lookup as the repositories' Stream writes)</summary>
+    /// <summary>The excluded unbounded binary column with the property name</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name.</exception>
     private static PropertyInfo ExcludedColumn<TEntity>(EntitySaveMetadata metadata, string propertyName) =>
         metadata.ExcludedColumnByPropertyName(propertyName);
@@ -4942,7 +4942,7 @@ internal static class SqliteRowAccess
         CancellationToken cancellationToken
     )
     {
-        var column = metadata.ExcludedColumnByPropertyName(propertyName);
+        var column = metadata.WritableExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
 
         // source=null sets the column to NULL (the way to reset an excluded column to "unset")

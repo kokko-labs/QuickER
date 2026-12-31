@@ -28,6 +28,11 @@ namespace QuickER.CodeGen.CSharp;
 /// サーバー（<c>Map{Entity}Endpoints</c>）は除外列ごとに固定エンジンの <c>MapBinaryColumn</c> を 1 回呼ぶ
 /// （3 動詞の中身は列アクセサのデリゲートだけが per-entity）。
 /// </para>
+/// <para>
+/// 計算列（<see cref="Column.IsComputed"/>）には読む側だけを作る（<c>Write{Column}Async</c>・ファイルからの書き込み・PUT・DELETE を
+/// 作らず、サーバーは <c>MapReadOnlyBinaryColumn</c> を呼ぶ）。値は DB が作り、書き込みは DB が断るので、口を作ると、インメモリだけが
+/// 黙って書ける。
+/// </para>
 /// </remarks>
 internal sealed partial class CSharpGenerationModelBuilder
 {
@@ -79,7 +84,8 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Select(column =>
                 (
                     ColumnNameXmlDoc: EscapeForXmlDocSummary(column.Name),
-                    PropertyName: _nameConverter.ToPropertyName(column.Name)
+                    PropertyName: _nameConverter.ToPropertyName(column.Name),
+                    IsWritable: !column.IsComputed
                 )
             )
             .ToList();
@@ -109,36 +115,46 @@ internal sealed partial class CSharpGenerationModelBuilder
         var remoteClientMembers = new List<string>();
         var remoteServerMembers = new List<string>();
 
-        foreach (var (columnNameXmlDoc, propertyName) in columns)
+        foreach (var (columnNameXmlDoc, propertyName, isWritable) in columns)
         {
             contractMembers.Add(
                 BuildBinaryStreamContractMember(
                     columnNameXmlDoc,
                     propertyName,
                     keyTypeName,
-                    keyCanBeNull
+                    keyCanBeNull,
+                    isWritable
                 )
             );
             thinMembers.Add(
-                BuildBinaryStreamThinImplMember(entityClassName, propertyName, keyTypeName)
+                BuildBinaryStreamThinImplMember(
+                    entityClassName,
+                    propertyName,
+                    keyTypeName,
+                    isWritable
+                )
             );
-            efMembers.Add(BuildBinaryStreamEfImplMember(propertyName, keyTypeName));
+            efMembers.Add(BuildBinaryStreamEfImplMember(propertyName, keyTypeName, isWritable));
             fileMethods.Add(
                 BuildBinaryStreamFileMethods(
                     columnNameXmlDoc,
                     propertyName,
                     fileExtensionsTarget,
                     keyTypeName,
-                    keyCanBeNull
+                    keyCanBeNull,
+                    isWritable
                 )
             );
-            remoteClientMembers.Add(BuildBinaryStreamRemoteClientMember(propertyName, keyTypeName));
+            remoteClientMembers.Add(
+                BuildBinaryStreamRemoteClientMember(propertyName, keyTypeName, isWritable)
+            );
             remoteServerMembers.Add(
                 BuildBinaryStreamRemoteServerMember(
                     propertyName,
                     remoteInterfaceName,
                     repositoryName,
-                    keyTypeName
+                    keyTypeName,
+                    isWritable
                 )
             );
         }
@@ -158,7 +174,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         string columnNameXmlDoc,
         string propertyName,
         string keyTypeName,
-        bool keyCanBeNull
+        bool keyCanBeNull,
+        bool isWritable
     )
     {
         // 参照型のキーの null は、Stream アクセサを持つ実装（EF Core 版は NotSupportedException）が読み書きの前に断る
@@ -177,8 +194,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append(propertyName)
             .Append("Async(")
             .Append(keyTypeName)
-            .Append(" id, Stream destination, CancellationToken cancellationToken = default);\n\n");
+            .Append(" id, Stream destination, CancellationToken cancellationToken = default);");
+
+        if (!isWritable)
+        {
+            return builder.ToString();
+        }
+
         builder
+            .Append("\n\n")
             .Append("    /// <summary>Writes the ")
             .Append(columnNameXmlDoc)
             .Append(
@@ -199,7 +223,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     private static string BuildBinaryStreamThinImplMember(
         string entityClassName,
         string propertyName,
-        string keyTypeName
+        string keyTypeName,
+        bool isWritable
     )
     {
         var nameOf = $"nameof({entityClassName}.{propertyName})";
@@ -213,8 +238,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append(" id, Stream destination, CancellationToken cancellationToken = default) =>\n")
             .Append("        ReadUnboundedBinaryColumnAsync(")
             .Append(nameOf)
-            .Append(", id, destination, cancellationToken);\n\n");
+            .Append(", id, destination, cancellationToken);");
+
+        if (!isWritable)
+        {
+            return builder.ToString();
+        }
+
         builder
+            .Append("\n\n")
             .Append("    /// <inheritdoc />\n")
             .Append("    public Task<bool> Write")
             .Append(propertyName)
@@ -230,7 +262,11 @@ internal sealed partial class CSharpGenerationModelBuilder
     }
 
     /// <summary>Stream アクセサの EF Core 実装メンバー（NotSupportedException を投げる）を構築する</summary>
-    private static string BuildBinaryStreamEfImplMember(string propertyName, string keyTypeName)
+    private static string BuildBinaryStreamEfImplMember(
+        string propertyName,
+        string keyTypeName,
+        bool isWritable
+    )
     {
         var throwBody =
             $"        throw new NotSupportedException(\n            \"{EfCoreStreamNotSupportedMessage}\"\n        );";
@@ -242,9 +278,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append("Async(")
             .Append(keyTypeName)
             .Append(" id, Stream destination, CancellationToken cancellationToken = default) =>\n")
-            .Append(throwBody)
-            .Append("\n\n");
+            .Append(throwBody);
+
+        if (!isWritable)
+        {
+            return builder.ToString();
+        }
+
         builder
+            .Append("\n\n")
             .Append("    /// <inheritdoc />\n")
             .Append("    public Task<bool> Write")
             .Append(propertyName)
@@ -263,7 +305,8 @@ internal sealed partial class CSharpGenerationModelBuilder
         string propertyName,
         string interfaceName,
         string keyTypeName,
-        bool keyCanBeNull
+        bool keyCanBeNull,
+        bool isWritable
     )
     {
         // null のキーは、ファイルに触れる前に断る（Stream 版へ委譲する前に一時ファイルを作り、書き込み元のファイルを開くため）
@@ -295,8 +338,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append("            .ReadToFileAsync(path, destination => repository.Read")
             .Append(propertyName)
             .Append("Async(id, destination, cancellationToken))\n")
-            .Append("            .ConfigureAwait(false);\n    }\n\n");
+            .Append("            .ConfigureAwait(false);\n    }");
+
+        if (!isWritable)
+        {
+            return builder.ToString();
+        }
+
         builder
+            .Append("\n\n")
             .Append("    /// <summary>Writes the ")
             .Append(columnNameXmlDoc)
             .Append(
@@ -328,7 +378,8 @@ internal sealed partial class CSharpGenerationModelBuilder
     /// <summary>Stream アクセサの HTTP クライアント転送メンバー（固定 infra の GET/PUT/DELETE ヘルパーへ委譲）を構築する</summary>
     private static string BuildBinaryStreamRemoteClientMember(
         string propertyName,
-        string keyTypeName
+        string keyTypeName,
+        bool isWritable
     )
     {
         // 列名（プロパティ名）はサーバーの列ルートセグメントと同一文字列を使う（クライアント・サーバーで一致）
@@ -342,8 +393,15 @@ internal sealed partial class CSharpGenerationModelBuilder
             .Append(" id, Stream destination, CancellationToken cancellationToken = default) =>\n")
             .Append("        DownloadUnboundedBinaryColumnAsync(\"")
             .Append(propertyName)
-            .Append("\", id, destination, cancellationToken);\n\n");
+            .Append("\", id, destination, cancellationToken);");
+
+        if (!isWritable)
+        {
+            return builder.ToString();
+        }
+
         builder
+            .Append("\n\n")
             .Append("    /// <inheritdoc />\n")
             .Append("    public Task<bool> Write")
             .Append(propertyName)
@@ -358,7 +416,10 @@ internal sealed partial class CSharpGenerationModelBuilder
         return builder.ToString();
     }
 
-    /// <summary>Stream アクセサのサーバー側バイナリエンドポイント（固定エンジンの <c>MapBinaryColumn</c> 呼び出し 1 つ＝GET/PUT/DELETE の 3 動詞）を構築する</summary>
+    /// <summary>
+    /// Stream アクセサのサーバー側バイナリエンドポイント（固定エンジンの <c>MapBinaryColumn</c> 呼び出し 1 つ＝GET/PUT/DELETE の 3 動詞。
+    /// 計算列は <c>MapReadOnlyBinaryColumn</c>＝GET だけ）を構築する
+    /// </summary>
     /// <remarks>
     /// インデントはサーバーテンプレートのメソッド本体（8 スペース起点）に合わせる。ルートは <c>{エンティティ}/{列名}</c>。
     /// per-entity なのは列アクセサ（<c>Read{列}Async</c> / <c>Write{列}Async</c>）の名前だけなので、それをデリゲートで渡し、
@@ -369,25 +430,37 @@ internal sealed partial class CSharpGenerationModelBuilder
         string propertyName,
         string remoteInterfaceName,
         string repositoryName,
-        string keyTypeName
+        string keyTypeName,
+        bool isWritable
     )
     {
         var resolve = $"RemoteServerEngine.Repository<{remoteInterfaceName}>(context)";
 
         var builder = new StringBuilder();
         builder
-            .Append("        RemoteServerEngine.MapBinaryColumn<")
+            .Append("        RemoteServerEngine.")
+            .Append(isWritable ? "MapBinaryColumn" : "MapReadOnlyBinaryColumn")
+            .Append('<')
             .Append(keyTypeName)
             .Append(">(\n            group,\n            \"")
             .Append(repositoryName)
             .Append('/')
             .Append(propertyName)
-            .Append("\",\n            allowUnboundedUploads,\n")
+            .Append("\",\n")
+            .Append(isWritable ? "            allowUnboundedUploads,\n" : string.Empty)
             .Append("            static (context, id, destination) =>\n                ")
             .Append(resolve)
             .Append("\n                    .Read")
             .Append(propertyName)
-            .Append("Async(id, destination, context.RequestAborted),\n")
+            .Append("Async(id, destination, context.RequestAborted)");
+
+        if (!isWritable)
+        {
+            return builder.Append("\n        );").ToString();
+        }
+
+        builder
+            .Append(",\n")
             .Append("            static (context, id, source, length) =>\n                ")
             .Append(resolve)
             .Append("\n                    .Write")

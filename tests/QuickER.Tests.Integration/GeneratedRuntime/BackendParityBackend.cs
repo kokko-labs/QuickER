@@ -582,7 +582,9 @@ public sealed class ParityBackend : IAsyncDisposable
                 new InMemoryCustomerNoteRepository(store),
                 new InMemoryCustomerProfileRepository(store),
                 new InMemoryAnchorCodeRepository(store),
-                new InMemoryAnchorRepository(store)
+                new InMemoryAnchorRepository(store),
+                new InMemoryFolderRepository(store),
+                new InMemoryFolderItemRepository(store)
             );
 
             return new ParityBackend(kind, provider, outside, hooks, null, null);
@@ -613,7 +615,9 @@ public sealed class ParityBackend : IAsyncDisposable
             outsideProvider.GetRequiredService<ICustomerNoteRepository>(),
             outsideProvider.GetRequiredService<ICustomerProfileRepository>(),
             outsideProvider.GetRequiredService<IAnchorCodeRepository>(),
-            outsideProvider.GetRequiredService<IAnchorRepository>()
+            outsideProvider.GetRequiredService<IAnchorRepository>(),
+            outsideProvider.GetRequiredService<IFolderRepository>(),
+            outsideProvider.GetRequiredService<IFolderItemRepository>()
         );
         var storage = new CompositeDisposable(outsideProvider, db);
 
@@ -879,6 +883,23 @@ public sealed class ParityBackend : IAsyncDisposable
             rows.Add(ParityFormat.CustomerProfile(profile));
         }
 
+        // 論理の外部キーに参照アクションを付けた表（子の表の除外 blob は 16 進で含める）
+        foreach (
+            var folder in (await Outside.Folders.GetAllAsync(ct)).OrderBy(f => f.FolderId.Value)
+        )
+        {
+            rows.Add(ParityFormat.Folder(folder));
+        }
+
+        foreach (
+            var item in (
+                await Outside.FolderItems.Query().WithUnboundedBinary().ToListAsync(ct)
+            ).OrderBy(i => i.FolderItemId.Value)
+        )
+        {
+            rows.Add(ParityFormat.FolderItem(item, includeBlob: true));
+        }
+
         return rows;
     }
 
@@ -924,6 +945,41 @@ public sealed class ParityBackend : IAsyncDisposable
         }
 
         return body;
+    }
+
+    /// <summary>リモートの実装先のサーバーの、除外 blob の列の路（<c>{表}/{列}?id=</c>）へ要求を 1 つ送り、状態のコードを返す</summary>
+    /// <param name="entityRoute">エンティティの路</param>
+    /// <param name="column">列のプロパティの名前</param>
+    /// <param name="id">行のキー</param>
+    /// <param name="method">動詞</param>
+    /// <param name="ct">キャンセルトークン</param>
+    public async Task<int> SendBinaryColumnAsync(
+        string entityRoute,
+        string column,
+        int id,
+        HttpMethod method,
+        CancellationToken ct
+    )
+    {
+        if (_server is null)
+        {
+            throw new InvalidOperationException("Only a remote backend has a server to send to.");
+        }
+
+        var uri = new Uri(
+            $"{_server.BaseAddress(RemotePaths.DefaultPrefix).TrimEnd('/')}/{entityRoute}/{column}?id={id}"
+        );
+        using var client = new HttpClient();
+        using var request = new HttpRequestMessage(method, uri);
+
+        if (method == HttpMethod.Put)
+        {
+            request.Content = new ByteArrayContent([0x01]);
+        }
+
+        using var response = await client.SendAsync(request, ct);
+
+        return (int)response.StatusCode;
     }
 
     /// <summary>
@@ -1133,7 +1189,8 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHook<OrderLineEntity>,
             ISaveHook<ContactEntity>,
             ISaveHook<EmployeeEntity>,
-            ISaveHook<CustomerProfileEntity>
+            ISaveHook<CustomerProfileEntity>,
+            ISaveHook<FolderItemEntity>
     {
         /// <summary>行と、ナビゲーションでつながる行（親も子も）を記録役へ見せる</summary>
         private ParityHookRecorder Seen(EntityBaseCore entity)
@@ -1306,13 +1363,14 @@ public sealed class ParityBackend : IAsyncDisposable
                 )
                 .AsDecision();
 
-        public Task AfterSaveAsync(
+        public async Task AfterSaveAsync(
             OrderEntity entity,
             SaveOperation operation,
             ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) =>
-            Seen(entity)
+        )
+        {
+            await Seen(entity)
                 .After(
                     $"{operation}:{ParityFormat.KeyOf(entity)}",
                     (property, source) =>
@@ -1331,6 +1389,17 @@ public sealed class ParityBackend : IAsyncDisposable
                         ),
                     sql => context.ExecuteSqlAsync(sql, null, cancellationToken)
                 );
+            await ParityHookKeyWrites.RunAsync(
+                recorder.Log,
+                (_, key, source) =>
+                    context.WriteBinaryColumnAsync(
+                        nameof(OrderEntity.Payload),
+                        key,
+                        source,
+                        cancellationToken: cancellationToken
+                    )
+            );
+        }
 
         public Task<SaveHookDecision> BeforeSaveAsync(
             OrderLineEntity entity,
@@ -1433,6 +1502,46 @@ public sealed class ParityBackend : IAsyncDisposable
             ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) => Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
+
+        // フォルダーの中身は記録と、手が頼んだキーでの blob の書き込み（ParityHookKeyWrites）
+        public Task<SaveHookDecision> BeforeSaveAsync(
+            FolderItemEntity entity,
+            SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            Seen(entity)
+                .Before(
+                    $"{operation}:{ParityFormat.KeyOf(entity)}",
+                    () => { },
+                    () => ParityFormat.KeyOf(entity)
+                )
+                .AsDecision();
+
+        public async Task AfterSaveAsync(
+            FolderItemEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await Seen(entity).After($"{operation}:{ParityFormat.KeyOf(entity)}");
+
+            if (ParityHookCaptionEdits.Take(recorder.Log))
+            {
+                entity.ItemCaption = ItemCaptionValue.Create(ParityHookCaptionEdits.Caption);
+            }
+
+            await ParityHookKeyWrites.RunAsync(
+                recorder.Log,
+                (property, key, source) =>
+                    context.WriteBinaryColumnAsync(
+                        property ?? nameof(FolderItemEntity.Scan),
+                        key,
+                        source,
+                        cancellationToken: cancellationToken
+                    )
+            );
+        }
     }
 
     /// <summary>
@@ -1445,7 +1554,8 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHook<EfOnly.OrderLineEntity>,
             EfOnly.ISaveHook<EfOnly.ContactEntity>,
             EfOnly.ISaveHook<EfOnly.EmployeeEntity>,
-            EfOnly.ISaveHook<EfOnly.CustomerProfileEntity>
+            EfOnly.ISaveHook<EfOnly.CustomerProfileEntity>,
+            EfOnly.ISaveHook<EfOnly.FolderItemEntity>
     {
         /// <summary>
         /// 行とカスケードの下の行を 1 度ずつ記録役へ見せる（サーバーが受け取ったグラフの行は親への参照を持たない。自己参照の行は輪になる）
@@ -1636,13 +1746,14 @@ public sealed class ParityBackend : IAsyncDisposable
                 )
                 .AsEfOnlyDecision();
 
-        public Task AfterSaveAsync(
+        public async Task AfterSaveAsync(
             EfOnly.OrderEntity entity,
             EfOnly.SaveOperation operation,
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
-        ) =>
-            Seen(entity)
+        )
+        {
+            await Seen(entity)
                 .After(
                     $"{operation}:orders/{entity.OrderId?.Value}",
                     (property, source) =>
@@ -1661,6 +1772,17 @@ public sealed class ParityBackend : IAsyncDisposable
                         ),
                     sql => context.ExecuteSqlAsync(sql, null, cancellationToken)
                 );
+            await ParityHookKeyWrites.RunAsync(
+                recorder.Log,
+                (_, key, source) =>
+                    context.WriteBinaryColumnAsync(
+                        nameof(EfOnly.OrderEntity.Payload),
+                        key,
+                        source,
+                        cancellationToken: cancellationToken
+                    )
+            );
+        }
 
         public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
             EfOnly.OrderLineEntity entity,
@@ -1761,6 +1883,45 @@ public sealed class ParityBackend : IAsyncDisposable
             EfOnly.ISaveHookContext context,
             CancellationToken cancellationToken = default
         ) => Seen(entity).After($"{operation}:customer_profiles/{entity.ProfileId?.Value}");
+
+        public Task<EfOnly.SaveHookDecision> BeforeSaveAsync(
+            EfOnly.FolderItemEntity entity,
+            EfOnly.SaveOperation operation,
+            CancellationToken cancellationToken = default
+        ) =>
+            Seen(entity)
+                .Before(
+                    $"{operation}:folder_items/{entity.FolderItemId?.Value}",
+                    () => { },
+                    () => $"folder_items/{entity.FolderItemId?.Value}"
+                )
+                .AsEfOnlyDecision();
+
+        public async Task AfterSaveAsync(
+            EfOnly.FolderItemEntity entity,
+            EfOnly.SaveOperation operation,
+            EfOnly.ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await Seen(entity).After($"{operation}:folder_items/{entity.FolderItemId?.Value}");
+
+            if (ParityHookCaptionEdits.Take(recorder.Log))
+            {
+                entity.ItemCaption = EfOnly.ItemCaptionValue.Create(ParityHookCaptionEdits.Caption);
+            }
+
+            await ParityHookKeyWrites.RunAsync(
+                recorder.Log,
+                (property, key, source) =>
+                    context.WriteBinaryColumnAsync(
+                        property ?? nameof(EfOnly.FolderItemEntity.Scan),
+                        key,
+                        source,
+                        cancellationToken: cancellationToken
+                    )
+            );
+        }
     }
 }
 
@@ -1868,6 +2029,9 @@ public static class ParityHookRowValues
 /// </summary>
 public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHookRule> rules)
 {
+    /// <summary>記録の並び（実装先ごとに 1 つ。手とフックが同じ実装先の頼みを引く鍵にする）</summary>
+    internal List<string> Log => log;
+
     /// <summary><see cref="ParityHookBehavior.AssignKey"/> が顧客に決めるキー</summary>
     public const int AssignedCustomerKey = 900;
 
@@ -2289,7 +2453,9 @@ public sealed record ParityRepositories(
     ICustomerNoteRepository CustomerNotes,
     ICustomerProfileRepository CustomerProfiles,
     IAnchorCodeRepository AnchorCodes,
-    IAnchorRepository Anchors
+    IAnchorRepository Anchors,
+    IFolderRepository Folders,
+    IFolderItemRepository FolderItems
 );
 
 /// <summary>エンティティ・例外を、実装先に依らない文字列へ整える</summary>
@@ -2310,6 +2476,8 @@ public static class ParityFormat
             CustomerProfileEntity p => $"customer_profiles/{p.ProfileId?.Value}",
             AnchorEntity a => $"anchors/{a.AnchorId?.Value}",
             AnchorCodeEntity a => $"anchor_codes/{a.AnchorCode?.Value}",
+            FolderEntity f => $"folders/{f.FolderId?.Value}",
+            FolderItemEntity i => $"folder_items/{i.FolderItemId?.Value}",
             _ => KeyShapes.KeyOf(entity)
                 ?? throw new ArgumentException(entity.GetType().Name, nameof(entity)),
         };
@@ -2358,6 +2526,24 @@ public static class ParityFormat
     public static string CustomerProfile(CustomerProfileEntity p) =>
         $"{KeyOf(p)} customer={Id(p.CustomerId?.Value)} bio={Text(p.Bio?.Value)} tier={Id(p.Tier?.Value)}";
 
+    /// <summary>フォルダーの列（自己参照の外部キー 4 本。<c>vault</c> だけが実際の外部キー）</summary>
+    public static string Folder(FolderEntity f) =>
+        $"{KeyOf(f)} name={Text(f.FolderName?.Value)} parent={Id(f.ParentFolderId?.Value)} "
+        + $"shortcut={Id(f.ShortcutFolderId?.Value)} template={Id(f.TemplateFolderId?.Value)} "
+        + $"vault={Id(f.VaultFolderId?.Value)}";
+
+    /// <summary>フォルダーの中身の列（<paramref name="includeBlob"/> のときだけ除外 blob を含める）</summary>
+    public static string FolderItem(FolderItemEntity i, bool includeBlob)
+    {
+        var text =
+            $"{KeyOf(i)} caption={Text(i.ItemCaption?.Value)} home={Id(i.HomeFolderId?.Value)} "
+            + $"label={Id(i.LabelFolderId?.Value)}";
+
+        return includeBlob
+            ? $"{text} scan={Hex(i.Scan?.Value)} digest={Hex(i.ScanDigest?.Value)}"
+            : text;
+    }
+
     /// <summary>注文の列（<paramref name="includeBlobs"/> のときだけ除外 blob を含める）</summary>
     public static string Order(OrderEntity o, bool includeBlobs)
     {
@@ -2389,6 +2575,8 @@ public static class ParityFormat
             DepotVisitEntity v => DepotVisit(v),
             CustomerNoteEntity n => CustomerNote(n, includeBlob: false),
             CustomerProfileEntity p => CustomerProfile(p),
+            FolderEntity f => Folder(f),
+            FolderItemEntity i => FolderItem(i, includeBlob: false),
             _ => entity.GetType().Name,
         };
 

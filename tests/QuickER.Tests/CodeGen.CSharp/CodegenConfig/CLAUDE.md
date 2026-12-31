@@ -27,7 +27,7 @@
   - 水準は手で書いた値で、5 方言の型マッパーが返す種類の全部と 2 方向に照合する。マッパーが新しい型を返すと、足すまで赤。
   - 保存先で動かす段の値の表 `ColumnTypeRoleValues` にも、互いに違う値を足す。
 - 役割の水準を足すとき：`ColumnRoleGrid.Roles` に足す。1 つの列が 2 つの役割を持つ形（採番で一意で参照される、など）と、同じ表の別の列が役割を持つ形は、別の水準にする。
-- 同期の構成（`Sync`・`SyncValueObjects`）は、主キーになる役割（`ColumnRoleGrid.AffectsSync`）だけを流す。EF Core と同じ出力に入れられないので、モデルの代わりに、記述子の `FormatKey`・`ParseKey` で型ごとの見本の値（`CodegenProbe.SyncKeyText`）が往復することを見る。
+- 同期の構成（`Sync`・`SyncValueObjects`）は、記述子が変わる組（`ColumnRoleGrid.AffectsSync`＝主キーになる役割と、除外した無制限バイナリの、DB が値を作る役割と対照の `plain`）だけを流す。EF Core と同じ出力に入れられないので、モデルの代わりに、記述子の `FormatKey`・`ParseKey` で型ごとの見本の値（`CodegenProbe.SyncKeyText`）が往復することと、無制限バイナリの運ぶ列の一覧・取得の文を見る。
   - 型の水準を足したら、見本の値も足す（無ければ赤）。
   - 値オブジェクトの構成は夜間に流す。キーの式は C# の型だけで決まるので、方言の綴りの全部は流さない。代表の綴りを同期の 2 方言が違う型と読む型には、`SyncSpelling` に同じ型と読む綴りを書く。1 つの保存先で動かす段は同期の構成を使わない（`ColumnRoleGrid.Regular`・`Nightly` に入れず、`RegularWithSync`・`NightlyWithSync` に入れる）。
 - 外す組（`ColumnRoleGrid.ExclusionOf`）は、どの方言の図でも起こらない組だけ。生成が断る組と今は動かない組は外さず、断る組の宣言と既知の失敗に載せる。

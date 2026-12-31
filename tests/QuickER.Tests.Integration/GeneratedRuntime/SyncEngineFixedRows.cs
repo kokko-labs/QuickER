@@ -450,6 +450,8 @@ internal static partial class SyncEngineFixedRows
             .. DiscardGoneRows(),
             .. UserTriggerRows(),
             .. RowNumberRows(),
+            .. RetiredBinaryColumnRows(),
+            .. RetiredBinaryColumnTableRows(),
         ];
 
         return new ScenarioTable<SyncEngineFixedCase>(EngineIds.GeneratedRuntime, rows);

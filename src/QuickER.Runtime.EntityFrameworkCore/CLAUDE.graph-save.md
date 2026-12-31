@@ -38,7 +38,9 @@
 
 ## 削除の振る舞いとフックの順
 
-- 生成する `DbContext` は、`ON DELETE CASCADE` 以外の削除の振る舞いを `ClientNoAction` にする。
+- 生成する `DbContext` は、`ON DELETE CASCADE` 以外と、論理の外部キーの全部の削除の振る舞いを `ClientNoAction` にする。
+  - 論理の外部キーは DB に無いので、`Cascade` にすると、参照される行の削除で、追跡しているだけの参照する行まで EF Core が自分で消す（QuickER 版・インメモリは残す）。
+  - ガード：`BackendParityRuntimeTests` の `logical-reference-delete-*`・`CodegenCaseTests` の行 `probe-efcore-model-delete-behavior`。
   - `NoAction` / `SetNull` だと EF Core は追跡中の子の外部キーを null にし、任意の NO ACTION では DB が断るはずの削除を UPDATE で通すため。
   - ガード：`BackendParityRuntimeTests` の `h5-*`・`contact-owner-delete-dependent-modified`・`contact-backup-delete-dependent-modified`・`contact-fallback-delete-dependent-modified`。
 - Save フックの文脈は `EfCoreSaveHookContext`（バイナリの書き込みは NotSupported・`ExecuteSql` は対応）。再試行する実行戦略では Before / After が試行の回数だけ走る。

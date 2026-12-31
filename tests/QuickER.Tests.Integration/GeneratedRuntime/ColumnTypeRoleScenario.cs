@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using QuickER.Runtime;
+using QuickER.Runtime.InMemory;
 using QuickER.Tests.CodeGen.CSharp.CodegenConfig.ColumnRoles;
 using QuickER.Tests.CodeGen.CSharp.CodegenConfig.Judges;
 
@@ -38,6 +39,9 @@ internal sealed class ColumnTypeRoleScenario
 
     /// <summary>手順：キーで読み戻す</summary>
     public const string Get = "get";
+
+    /// <summary>手順：<c>object</c> で受けたキーでの読み取り（インメモリのストアだけ）</summary>
+    public const string FindByObject = "find-by-object";
 
     /// <summary>手順：参照する子の行を足す</summary>
     public const string InsertKids = "insert-kids";
@@ -78,6 +82,12 @@ internal sealed class ColumnTypeRoleScenario
     /// <summary>手順：無制限バイナリの Stream の書き込み</summary>
     public const string StreamWrite = "stream-write";
 
+    /// <summary>手順：DB が値を作る無制限バイナリも読み込んだ行の、ほかの列の更新</summary>
+    public const string UpdateLoaded = "update-loaded";
+
+    /// <summary>手順：DB が値を作る無制限バイナリに値を持たせて追加した行の読み取り（式を評価しない保存先だけ）</summary>
+    public const string InsertAssigned = "insert-assigned";
+
     /// <summary>手順：無制限バイナリの Stream の読み取り</summary>
     public const string StreamRead = "stream-read";
 
@@ -100,6 +110,7 @@ internal sealed class ColumnTypeRoleScenario
     private readonly Type _entityType;
     private readonly object _holders;
     private readonly object? _kids;
+    private readonly InMemoryDataStore? _store;
     private readonly List<StoredRow> _rows = [];
     private bool _hasKids;
     private readonly List<(string Step, string Detail)> _problems = [];
@@ -122,6 +133,7 @@ internal sealed class ColumnTypeRoleScenario
         _assembly = assembly;
         _entityType = ProbeKit.Type(assembly, "HolderEntity");
         _holders = services.GetRequiredService(ProbeKit.Type(assembly, "IHolderRepository"));
+        _store = services.GetService<InMemoryDataStore>();
         _kids =
             _role.Referenced == ColumnReference.None
                 ? null
@@ -161,6 +173,32 @@ internal sealed class ColumnTypeRoleScenario
         foreach (var row in _rows)
         {
             await StepAsync(Get, () => GetAsync(row));
+        }
+
+        if (_store is not null && _role.IsKey)
+        {
+            foreach (var row in _rows)
+            {
+                await StepAsync(FindByObject, () => CheckFindByObject(row));
+            }
+
+            if (_rows[0].Value is double)
+            {
+                await StepAsync(FindByObject, CheckFindBySingleAsync);
+            }
+
+            // decimal の列は、採番なら小数部を、ほかの役割なら 14 桁より大きい整数部を持てない（値オブジェクトが断る）
+            var isWhole = _role.ValueSource == ColumnValueSource.Identity;
+
+            if (_rows[0].Value is long or ulong or double || (_rows[0].Value is decimal && isWhole))
+            {
+                await StepAsync(FindByObject, CheckFindByLargeNumberAsync);
+            }
+
+            if (_rows[0].Value is decimal && !isWhole)
+            {
+                await StepAsync(FindByObject, CheckFindByLongFractionAsync);
+            }
         }
 
         if (_kids is not null && _rows[0] is { Number: 1, Value: not null })
@@ -228,6 +266,21 @@ internal sealed class ColumnTypeRoleScenario
                 await StepAsync(
                     StreamWrite,
                     async () => content = await WriteStreamAsync(_rows[0], content!)
+                );
+            }
+            else
+            {
+                await StepAsync(StreamWrite, CheckNoStreamWrite);
+
+                // 式を評価しない保存先の行は、追加で値を持たせたときだけ中身を持つ
+                if (!_traits.EvaluatesColumns)
+                {
+                    await StepAsync(InsertAssigned, InsertAssignedAsync);
+                }
+
+                await StepAsync(
+                    UpdateLoaded,
+                    () => UpdateLoadedAsync(_traits.EvaluatesColumns ? 1 : AssignedRow)
                 );
             }
 
@@ -303,6 +356,207 @@ internal sealed class ColumnTypeRoleScenario
 
         row.Value ??= stored;
     }
+
+    /// <summary>
+    /// 同じ値のキーは数の型に依らず行を見つけ、値の違う数は見つけず、種類の違うキーは断るか
+    /// </summary>
+    private Task CheckFindByObject(StoredRow row)
+    {
+        Expect("同じ型のキー", ColumnTypeRoleValues.Fresh(row.Value!), "found");
+        Expect("種類の違うキー（TimeOnly）", new TimeOnly(1, 2), "ArgumentException");
+
+        // decimal と double は、この表のどの数も誤差なしで表せる
+        if (
+            row.Value
+            is sbyte
+                or byte
+                or short
+                or ushort
+                or int
+                or uint
+                or long
+                or ulong
+                or float
+                or double
+                or decimal
+        )
+        {
+            var number = Convert.ToDecimal(row.Value, CultureInfo.InvariantCulture);
+            Expect("decimal の同じ値", number, "found");
+            Expect("double の同じ値", (double)number, "found");
+            Expect("端数の違う decimal", number + 0.125m, "none");
+            Expect(
+                "端数の違う double",
+                (double)number + 0.125d,
+                (double)number + 0.125d == (double)number ? "found" : "none"
+            );
+
+            if (row.Value is float)
+            {
+                Expect("float へ丸めると同じになる double", (double)number + 1e-12d, "none");
+            }
+
+            Expect(
+                "数の文字列",
+                number.ToString(CultureInfo.InvariantCulture),
+                "ArgumentException"
+            );
+        }
+
+        return Task.CompletedTask;
+
+        void Expect(string label, object key, string expected)
+        {
+            var actual = Find(key);
+
+            if (actual != expected)
+            {
+                Problem(FindByObject, $"{row.Number} 行目：{label} が {actual}（期待 {expected}）");
+            }
+        }
+
+        string Find(object key)
+        {
+            try
+            {
+                var found = FindInStore(key);
+
+                return found is null ? "none"
+                    : Equals(ProbeKit.Get(found, "Note"), ProbeKit.Get(row.Entity, "Note"))
+                        ? "found"
+                    : "another row";
+            }
+            catch (TargetInvocationException ex)
+            {
+                return ex.InnerException!.GetType().Name;
+            }
+        }
+    }
+
+    /// <summary>double の列の行を、同じ値の float で見つけるか（10 進の桁へ直して比べると違う値になる数）</summary>
+    private async Task CheckFindBySingleAsync()
+    {
+        const float key = 1.1f;
+        var entity = NewHolder(AssignedRow);
+        Assign(entity, Value, (double)key);
+        await CallAsync(_holders, "InsertAsync", entity);
+
+        var found = FindInStore(key);
+        await CallAsync(
+            _holders,
+            "DeleteAsync",
+            KeyOf(new StoredRow(AssignedRow, entity, (double)key))
+        );
+
+        if (found is null)
+        {
+            Problem(FindByObject, "float の同じ値で行を見つけない");
+        }
+    }
+
+    /// <summary>
+    /// double の有効 15 桁に収まらない整数のキーで、同じ値の行だけを見つけるか（行の 1 つは近い値を持つ）
+    /// </summary>
+    private async Task CheckFindByLargeNumberAsync()
+    {
+        (long Key, long Near)[] cases =
+        [
+            // 15 桁へ丸めると同じ値になる組
+            (9_007_199_254_740_992, 9_007_199_254_740_990),
+            // 2 の 59 乗。double の最短の文字列が、同じ整数にならない
+            (576_460_752_303_423_488, 576_460_752_303_422_464),
+        ];
+
+        foreach (var (key, near) in cases)
+        {
+            foreach (var stored in new[] { key, near })
+            {
+                var entity = NewHolder(AssignedRow);
+                var value = Convert.ChangeType(
+                    stored,
+                    _rows[0].Value!.GetType(),
+                    CultureInfo.InvariantCulture
+                );
+                Assign(entity, Value, value);
+                await CallAsync(_holders, "InsertAsync", entity);
+
+                foreach (object asked in new object[] { (double)key, (decimal)key, key, key + 1 })
+                {
+                    // double は key + 1 を表せず、丸めれば key になる
+                    var expected = stored == key && !asked.Equals(key + 1);
+
+                    if (FindInStore(asked) is not null != expected)
+                    {
+                        Problem(
+                            FindByObject,
+                            $"{stored} の行を {asked.GetType().Name} の {asked:F0} で{(expected ? "見つけない" : "見つける")}"
+                        );
+                    }
+                }
+
+                await CallAsync(
+                    _holders,
+                    "DeleteAsync",
+                    KeyOf(new StoredRow(AssignedRow, entity, value))
+                );
+            }
+        }
+    }
+
+    /// <summary>
+    /// double の有効 15 桁・float の 7 桁に収まらない端数つきのキーで、同じ値の decimal の行だけを見つけるか（行の 1 つは近い値を持つ）
+    /// </summary>
+    private async Task CheckFindByLongFractionAsync()
+    {
+        (object Asked, decimal Exact, decimal Near)[] cases =
+        [
+            (12_345_678_901_234.25, 12_345_678_901_234.25m, 12_345_678_901_234.2m),
+            (1_234_567.5f, 1_234_567.5m, 1_234_568m),
+            // decimal の仮数が 2 の 53 乗を超え、decimal から double への変換が 2 回丸める
+            (99_999_999_999_999.97, 99_999_999_999_999.97m, 99_999_999_999_999.9m),
+        ];
+
+        // どの行の値でもないので、変換の例外にせず行なしと答える
+        foreach (object asked in new object[] { double.NaN, double.PositiveInfinity, float.NaN })
+        {
+            if (FindInStore(asked) is not null)
+            {
+                Problem(FindByObject, $"{asked.GetType().Name} の {asked} で行を見つける");
+            }
+        }
+
+        foreach (var (asked, exact, near) in cases)
+        {
+            foreach (var stored in new[] { exact, near })
+            {
+                var entity = NewHolder(AssignedRow);
+                Assign(entity, Value, stored);
+                await CallAsync(_holders, "InsertAsync", entity);
+
+                if (FindInStore(asked) is not null != (stored == exact))
+                {
+                    Problem(
+                        FindByObject,
+                        FormattableString.Invariant(
+                            $"{stored} の行を {asked.GetType().Name} の {asked} で{(stored == exact ? "見つけない" : "見つける")}"
+                        )
+                    );
+                }
+
+                await CallAsync(
+                    _holders,
+                    "DeleteAsync",
+                    KeyOf(new StoredRow(AssignedRow, entity, stored))
+                );
+            }
+        }
+    }
+
+    private object? FindInStore(object key) =>
+        typeof(InMemoryDataStore)
+            .GetMethod(nameof(InMemoryDataStore.Find))!
+            .MakeGenericMethod(_entityType)
+            .Invoke(_store, [key]);
 
     private Task<object?> ReadAsync(StoredRow row) =>
         CallAsync(_holders, "GetByIdAsync", KeyOf(row));
@@ -835,6 +1089,77 @@ internal sealed class ColumnTypeRoleScenario
         }
 
         return content;
+    }
+
+    /// <summary>DB が値を作る列の Repository は、書き込みの口を持たない（在れば、実装先によって文の失敗か黙った書き換えになる）</summary>
+    private Task CheckNoStreamWrite()
+    {
+        if (_holders.GetType().GetMethod("WriteValAsync") is not null)
+        {
+            Problem(StreamWrite, "DB が値を作る列に WriteValAsync がある");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>値を持たせて追加する行の番号</summary>
+    private const int AssignedRow = 3;
+
+    /// <summary>式を評価しない保存先では、追加のときに代入した中身が普通の列と同じく残り、Stream で読める</summary>
+    private async Task InsertAssignedAsync()
+    {
+        var entity = NewHolder(AssignedRow);
+        Assign(entity, Value, _values.First);
+        await CallAsync(_holders, "InsertAsync", entity);
+
+        using var destination = new MemoryStream();
+        await CallAsync(
+            _holders,
+            "ReadValAsync",
+            KeyOf(new StoredRow(AssignedRow, entity, _values.First)),
+            destination
+        );
+
+        if (!destination.ToArray().SequenceEqual((byte[])_values.First))
+        {
+            Problem(
+                InsertAssigned,
+                $"追加で代入した中身が {ColumnTypeRoleValues.Text(destination.ToArray())} になる"
+            );
+        }
+    }
+
+    /// <summary>列も読み込んだ行の、ほかの列を変えて更新できる（読んだだけの値は、利用者が書いた値ではない）</summary>
+    /// <param name="number">行の番号</param>
+    private async Task UpdateLoadedAsync(int number)
+    {
+        var query = ProbeKit.Call(ProbeKit.Call(_holders, "Query")!, "WithUnboundedBinary")!;
+        var entity = ((IEnumerable)(await CallAsync(query, "ToListAsync"))!)
+            .Cast<object>()
+            .Single(candidate => Equals(Raw(candidate, "RowNo"), number));
+        await UpdateNoteAsync(entity, 79, "読み込んだ行");
+
+        // 画面のモデルを通した行も、読み込んだ値を持ったまま更新へ来る
+        var mapper = Activator.CreateInstance(ProbeKit.Type(_assembly, "HolderMapper"))!;
+        var model = Invoke(mapper, "CreateEditModel", entity)!;
+        await UpdateNoteAsync(
+            Invoke(mapper, "CreateEntity", model, true)!,
+            80,
+            "EditModel を通した行"
+        );
+
+        async Task UpdateNoteAsync(object row, int note, string source)
+        {
+            Assign(row, "Note", note);
+            await CallAsync(_holders, "UpdateAsync", row);
+
+            var stored = await ReadAsync(new StoredRow(number, row, null));
+
+            if (!Equals(Raw(stored!, "Note"), note))
+            {
+                Problem(UpdateLoaded, $"{source}の、変えた列が保存されない");
+            }
+        }
     }
 
     /// <summary>一意な列へ、1 行目が持つ中身を Stream で書くと一意制約が断り、行の中身は前のまま残る</summary>

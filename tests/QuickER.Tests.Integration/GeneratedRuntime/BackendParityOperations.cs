@@ -272,6 +272,23 @@ public sealed record SeedOp(ParityRow Row) : ParityOp
             case AnchorEntity a:
                 await backend.Outside.Anchors.InsertAsync(a, ct);
                 break;
+            case FolderEntity f:
+                await backend.Outside.Folders.InsertAsync(f, ct);
+                break;
+            case FolderItemEntity i:
+                await backend.Outside.FolderItems.InsertAsync(i, ct);
+
+                // 計算列の値は INSERT が書かない（この DB の列は図の DDL の普通の列）ので、DB が作った値の代わりを後から置く
+                if (i.ScanDigest is { } digest && backend.Kind != ParityBackendKind.InMemory)
+                {
+                    await backend.Outside.FolderItems.ExecuteSqlAsync(
+                        "UPDATE folder_items SET scan_digest = @Digest WHERE folder_item_id = @Id",
+                        new { Digest = digest.Value, Id = i.FolderItemId.Value },
+                        ct
+                    );
+                }
+
+                break;
             case var other:
                 throw new ArgumentException(
                     $"No seed path for {other.GetType().Name}.",

@@ -764,7 +764,7 @@ The context provides two operations and does not expose raw handles.
 
 - `WriteBinaryColumnAsync(propertyName, key, stream, length?)`, and the file convenience method `WriteBinaryColumnFromFileAsync(propertyName, key, path)`.
   Both stream-write to an excluded column (when `ExcludeUnboundedBinaryColumns` is enabled); name the column with `nameof`.
-  A property that is not an excluded column, or no column at all, is refused with `ArgumentException` and nothing is written.
+  A property that is not an excluded column, a computed column, or no column at all is refused with `ArgumentException`, and nothing is written.
 - `ExecuteSqlAsync(sql, parameters)` for arbitrary DML, such as an audit row or a write to a related table.
 
 A write that fails leaves the column as it was, even when the hook catches the exception and the save goes on to commit.

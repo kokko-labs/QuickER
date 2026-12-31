@@ -511,7 +511,7 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
         var sqlite = AsSqlite(connection);
         ArgumentNullException.ThrowIfNull(key);
         var metadata = EntitySaveMetadata.For(typeof(TEntity));
-        var column = ExcludedColumn<TEntity>(metadata, propertyName);
+        var column = metadata.WritableExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
         var keyCondition = $"{EntitySaveMetadata.QuoteIdentifier(metadata.KeyColumnName)} = @id";
 
@@ -534,7 +534,7 @@ public sealed class SqliteLocalRowStore : ILocalRowStore
             .ConfigureAwait(false);
     }
 
-    /// <summary>The excluded unbounded binary column with the property name (the same lookup as the repositories' Stream writes)</summary>
+    /// <summary>The excluded unbounded binary column with the property name</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name.</exception>
     private static PropertyInfo ExcludedColumn<TEntity>(EntitySaveMetadata metadata, string propertyName) =>
         metadata.ExcludedColumnByPropertyName(propertyName);
@@ -2021,7 +2021,7 @@ public static class UnboundedBinaryColumnEngine
         CancellationToken cancellationToken
     )
     {
-        var column = metadata.ExcludedColumnByPropertyName(propertyName);
+        var column = metadata.WritableExcludedColumnByPropertyName(propertyName);
         var quotedColumn = metadata.QuotedColumnName(column);
 
         // source=null sets the column to NULL (the way to reset an excluded column to "unset")
@@ -6963,12 +6963,7 @@ public sealed class EntitySaveMetadata
             $"Property {propertyName} was not found as a column."
         );
 
-    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
-    /// <remarks>
-    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
-    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
-    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
-    /// </remarks>
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all).</exception>
     public PropertyInfo ExcludedColumnByPropertyName(string propertyName) =>
         ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
@@ -6976,6 +6971,28 @@ public sealed class EntitySaveMetadata
             $"{KeyProperty.ReflectedType!.Name} has no excluded unbounded binary column with the property name '{propertyName}'.",
             nameof(propertyName)
         );
+
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
+    /// <remarks>
+    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
+    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
+    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
+    /// <para>A computed column is refused before anything is read or sent: the database derives its value and refuses a write.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all), or the column is computed.</exception>
+    public PropertyInfo WritableExcludedColumnByPropertyName(string propertyName)
+    {
+        var column = ExcludedColumnByPropertyName(propertyName);
+
+        return UnboundedBinaryColumns
+            .WritableFor(KeyProperty.ReflectedType!)
+            .Any(writable => writable.Name == column.Name)
+            ? column
+            : throw new ArgumentException(
+                $"{KeyProperty.ReflectedType!.Name}.{propertyName} is a computed column: the database derives its value, so it cannot be written.",
+                nameof(propertyName)
+            );
+    }
 
     /// <summary>Returns the quoted column name of the specified column property (for example: \"payload\") (for building SQL in the Stream accessors).</summary>
     public string QuotedColumnName(PropertyInfo property) =>

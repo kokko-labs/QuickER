@@ -471,6 +471,7 @@ HTTP/1.1 のリセットは自分の例外の型を持つので、この隙間�
 無制限バイナリ除外（`--exclude-unbounded-binary-columns`）と併用すると、除外列の Stream アクセサ（`Read/Write{Column}Async`）が HTTP でストリーミング転送されます。
 JSON エンベロープ（`POST` + Base64）では巨大 blob のメモリ膨張を避けられないため、これらは意図的に REST 風の第 2 形式（動詞分離・生ボディ・`application/octet-stream`）を使います。
 除外列ごとに、次の 3 エンドポイントが生成されます（`{列名}` は C# プロパティ名）。
+[計算列](code-generation-columns.ja.md#計算列生成列)には `GET` だけを生成し、`PUT` と `DELETE` には 405 で答えます。
 
 | 動詞・URL | 意味 | 応答 |
 |---|---|---|

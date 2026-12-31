@@ -21,7 +21,7 @@ namespace QuickER.Tests.GeneratedSyncKeyFixture;
 /// （varchar の <c>model_labels</c>）は 1 つの型ずつしか持たないので、ここで型の表をそろえる。
 /// </para>
 /// <para>
-/// 図は版なしの表だけ。各表は主キー 1 列とペイロードの列 <c>memo</c>（nvarchar(40)・NULL 許容）を持ち、外部キーは無い:
+/// 図は <c>synckey_documents</c> を除いて版なしの表。各表は主キー 1 列とペイロードの列 <c>memo</c>（nvarchar(40)・NULL 許容）を持ち、外部キーは無い:
 /// </para>
 /// <list type="bullet">
 ///   <item><c>synckey_datetime2s</c>: <c>key_at</c>（<b>datetime2(7)</b>・PK）</item>
@@ -33,7 +33,20 @@ namespace QuickER.Tests.GeneratedSyncKeyFixture;
 ///   <item><c>synckey_decimals</c>: <c>key_value</c>（<b>decimal(18,4)</b>・PK）</item>
 ///   <item><c>synckey_varchars</c>: <c>key_code</c>（<b>varchar(20)</b>・PK）</item>
 ///   <item><c>synckey_nvarchars</c>: <c>key_code</c>（<b>nvarchar(20)</b>・PK）</item>
+///   <item><c>synckey_chars</c>: <c>key_code</c>（<b>char(20)</b>・PK）</item>
+///   <item>
+///     <c>synckey_digests</c>: <c>doc_id</c>（int・PK）＋<c>digest</c>（varbinary(max)・NULL 許容・<b>計算列</b>）＝除外する無制限バイナリが
+///     計算列だけの表
+///   </item>
+///   <item>
+///     <c>synckey_documents</c>: <c>doc_id</c>（int・PK）＋<c>body</c>（varbinary(max)・NULL 許容）＋<c>digest</c>（同じ計算列）＋<c>row_ver</c>
+///     （<b>rowversion</b>）＝書ける無制限バイナリと計算列の無制限バイナリが並ぶ表。この表だけが版の列を持つ
+///   </item>
 /// </list>
+/// <para>
+/// 最後の 2 表は、式から DB が値を作る無制限バイナリの列を、同期がサーバーへ書かないことを実 SQL Server で見るために置く
+/// （無制限バイナリ列の除外を入れるのもこの 2 表のため。ほかの表は除外する列を持たない）。
+/// </para>
 /// <para>
 /// オプションは sqlserver / sqlite のマルチターゲットの QuickER 版 Repository ＋ 同期支援だけ。値オブジェクト・リモートサービス・
 /// EditModel・Mapper・EF Core は生成しない（値オブジェクトのキーと HTTP の差分ソースを作らない理由は、この図を使う
@@ -68,6 +81,7 @@ public static class SyncKeyFixtureDefinition
             GenerateSyncSupport = true,
             GenerateRemoteServices = false,
             RepositoryDialects = ["sqlserver", "sqlite"],
+            ExcludeUnboundedBinaryColumns = true,
             SplitFilesByCategory = false,
         };
 
@@ -98,6 +112,15 @@ public static class SyncKeyFixtureDefinition
     /// <summary>表の名前（nvarchar(20) の主キー）</summary>
     public const string NVarCharTable = "synckey_nvarchars";
 
+    /// <summary>表の名前（char(20) の主キー）</summary>
+    public const string CharTable = "synckey_chars";
+
+    /// <summary>表の名前（除外する無制限バイナリが計算列だけ）</summary>
+    public const string DigestTable = "synckey_digests";
+
+    /// <summary>表の名前（書ける無制限バイナリと、計算列の無制限バイナリ）</summary>
+    public const string DocumentTable = "synckey_documents";
+
     /// <summary>同期支援の検証用 ER 図を決定的に構築する（型は SQL Server 表記）</summary>
     /// <remarks>図の要素 ID は決定的でなければ再生成時に差分が出るため、表の番号から固定 GUID を組む。</remarks>
     public static ErDiagram Build()
@@ -116,6 +139,9 @@ public static class SyncKeyFixtureDefinition
                 KeyTable(7, DecimalTable, "key_value", "decimal(18,4)"),
                 KeyTable(8, VarCharTable, "key_code", "varchar(20)"),
                 KeyTable(9, NVarCharTable, "key_code", "nvarchar(20)"),
+                KeyTable(10, CharTable, "key_code", "char(20)"),
+                BinaryTable(11, DigestTable, hasBody: false),
+                BinaryTable(12, DocumentTable, hasBody: true),
             },
         };
     }
@@ -159,7 +185,7 @@ public static class SyncKeyFixtureDefinition
     }
 
     /// <summary>主キー 1 列とペイロードの列 <c>memo</c> を持つ版なしの表を組む</summary>
-    /// <param name="number">表の番号（固定 GUID の材料・1 から 9）</param>
+    /// <param name="number">表の番号（固定 GUID の材料・1 から 10）</param>
     /// <param name="tableName">表の名前</param>
     /// <param name="keyName">主キーの列の名前</param>
     /// <param name="keyType">主キーの列の型（SQL Server 表記）</param>
@@ -187,6 +213,54 @@ public static class SyncKeyFixtureDefinition
                 },
             },
         };
+
+    /// <summary>int の主キーと、計算列の無制限バイナリ <c>digest</c> を持つ表を組む</summary>
+    /// <param name="number">表の番号（固定 GUID の材料・11 と 12）</param>
+    /// <param name="tableName">表の名前</param>
+    /// <param name="hasBody">書ける無制限バイナリ <c>body</c> と版の列 <c>row_ver</c> も持つか</param>
+    private static Entity BinaryTable(int number, string tableName, bool hasBody)
+    {
+        var table = KeyTable(number, tableName, "doc_id", "int");
+
+        if (hasBody)
+        {
+            table.Columns.Add(
+                new Column
+                {
+                    Id = FixedId(number, 3),
+                    Name = "body",
+                    DataType = "varbinary(max)",
+                    IsNullable = true,
+                }
+            );
+        }
+
+        table.Columns.Add(
+            new Column
+            {
+                Id = FixedId(number, 4),
+                Name = "digest",
+                DataType = "varbinary(max)",
+                IsNullable = true,
+                IsComputed = true,
+            }
+        );
+
+        if (hasBody)
+        {
+            table.Columns.Add(
+                new Column
+                {
+                    Id = FixedId(number, 5),
+                    Name = "row_ver",
+                    DataType = "rowversion",
+                    IsNullable = false,
+                }
+            );
+        }
+
+        return table;
+    }
 
     /// <summary>表の番号と要素の番号から固定 GUID を組む</summary>
     private static Guid FixedId(int table, int element) =>

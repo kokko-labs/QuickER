@@ -674,6 +674,70 @@ public sealed class ConcurrencyInMemoryRuntimeTests
             .Be(1, "反映された版はそのまま次の保存に使える（再取得不要）");
     }
 
+    /// <summary>
+    /// 値オブジェクトを生成しない図でも、After の blob の書き込みは、主キーの列（int）の型と違う整数・decimal のキーを値で比べて行を見つけ、
+    /// 値の違うキーは行に当てず、別の種類のキーは断る
+    /// </summary>
+    /// <remarks>
+    /// 型 × 値の全部の組は、値オブジェクトを生成する図で実装先どうしの一致のシナリオ（<c>hook-write-key-type-*</c>）が流す。キーを開く
+    /// コードは値オブジェクトの有無で別に生成されるので、ここは答えの種類ごとに 1 つを流す。
+    /// </remarks>
+    [Theory(
+        DisplayName = "[Concurrency/InMemory] SaveAsync: After の blob の書き込みとストアの Find は、列の型と違うキーを値で比べる"
+    )]
+    [InlineData("long", "True")]
+    [InlineData("decimal", "True")]
+    [InlineData("long-out-of-range", "False")]
+    [InlineData("text", "ArgumentException")]
+    public async Task SaveAsync_AfterWritesBinaryColumn_KeyOfOtherType_ComparesByValue(
+        string keyKind,
+        string expected
+    )
+    {
+        await ResetAndSeedAsync();
+
+        object key = keyKind switch
+        {
+            "long" => (long)SeededRootId,
+            "decimal" => (decimal)SeededRootId,
+            "long-out-of-range" => (1L << 32) + SeededRootId,
+            _ => "1",
+        };
+        byte[] payload = [7, 8, 9];
+        var hook = new KeyedBinaryWritingHook(key, payload);
+        var documents = new InMemoryDocumentRepository(_store, new SaveHookRegistry().Add(hook));
+        var before = await ReadPayloadAsync();
+
+        var document = await documents.GetByIdAsync(SeededRootId, Ct);
+        document!.Title = "by-me";
+        document.MarkUpdated();
+        await documents.SaveAsync(document, cancellationToken: Ct);
+
+        hook.Answer.Should().Be(expected);
+        (await ReadPayloadAsync()).Should().Equal(expected == "True" ? payload : before);
+
+        // ストアの公開の口も同じキーで同じ行を見つける
+        var find = () => _store.Find<DocumentEntity>(key);
+
+        if (expected == nameof(ArgumentException))
+        {
+            find.Should().Throw<ArgumentException>().WithParameterName("key");
+        }
+        else
+        {
+            (find() is not null).Should().Be(expected == "True");
+        }
+
+        async Task<byte[]?> ReadPayloadAsync() =>
+            (
+                await Documents
+                    .Query()
+                    .Where(d => d.DocumentId == SeededRootId)
+                    .WithUnboundedBinary()
+                    .FirstOrDefaultAsync(Ct)
+            )!.Payload;
+    }
+
     /// <summary>After 待機中の他者の書き込みと、保存が書く列・書かない列の公開の結果</summary>
     /// <remarks>
     /// <para>
@@ -931,6 +995,37 @@ public sealed class ConcurrencyInMemoryRuntimeTests
                 new MemoryStream(payload),
                 cancellationToken: cancellationToken
             );
+    }
+
+    /// <summary>After で、渡されたキー（型を問わない）の行の除外列 blob を書き、答え（戻り値か例外の型の名前）を控える Save フック</summary>
+    private sealed class KeyedBinaryWritingHook(object key, byte[] payload)
+        : ISaveHook<DocumentEntity>
+    {
+        /// <summary>書き込みの答え</summary>
+        public string? Answer { get; private set; }
+
+        public async Task AfterSaveAsync(
+            DocumentEntity entity,
+            SaveOperation operation,
+            ISaveHookContext context,
+            CancellationToken cancellationToken = default
+        )
+        {
+            try
+            {
+                var written = await context.WriteBinaryColumnAsync(
+                    nameof(DocumentEntity.Payload),
+                    key,
+                    new MemoryStream(payload),
+                    cancellationToken: cancellationToken
+                );
+                Answer = written.ToString();
+            }
+            catch (ArgumentException exception)
+            {
+                Answer = exception.GetType().Name;
+            }
+        }
     }
 
     /// <summary>After で除外 blob を書いて（<c>null</c> なら書かずに。書く行は <c>targetId</c>、省けば保存した行）合図を出し、テスト側の解放を待つ Save フック</summary>

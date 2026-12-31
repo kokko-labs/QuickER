@@ -4,7 +4,7 @@
 
 ### 同期のエンジンの決まった形の行
 
-- 同期のモデルの決定的なシナリオでは書けない、同期のエンジン（`SyncEngine`）の形は、表「同期のエンジンの決まった形の行」（`SyncEngineFixedRows`・`SyncEngineFixedRows.StaleEntity.cs`・影響の地図の名前 `table:SyncEngineFixed`）に置き、`SyncSupportAdoSqliteEngineRuntimeTests.FixedRow_BehavesAsExpected` が 1 行ずつ流す（コンテナなし）。行は 195 本。
+- 同期のモデルの決定的なシナリオでは書けない、同期のエンジン（`SyncEngine`）の形は、表「同期のエンジンの決まった形の行」（`SyncEngineFixedRows`・`SyncEngineFixedRows.StaleEntity.cs`・影響の地図の名前 `table:SyncEngineFixed`）に置き、`SyncSupportAdoSqliteEngineRuntimeTests.FixedRow_BehavesAsExpected` が 1 行ずつ流す（コンテナなし）。行は 208 本。
   - 利用者のトリガーの行は 2 本（`SyncEngineFixedRows.UserTriggers.cs`＝`user-trigger-reads-applying-flag-{single|chunked}-route`）：同期する表に、印 `applying` を読むトリガーと読まないトリガーを張り、降ろした行の挿入では印を読むトリガーが動かず、端末の書き込みでは両方が動き、同期の後も両方が残ることを、1 回で全部の道と塊ごとに確定する経路で見る（契約は `src/QuickER.Runtime.Sync/CLAUDE.md`「利用者のトリガー」）。
   - 4 回目の効果測定の 4A1・4B1 の行は 33 本（`SyncEngineFixedRows.RekeyStatement.cs`・`SyncEngineFixedRows.DiscardGone.cs`）。付け替えの文の組み立て方の 8 行 `rekey-{blob|owed-blob}-{文の形}-delivers-*`（写し待ち 2 × キーだけ・blob の後にキー・キーと blob を 1 つの文・キーの後に blob。blob を運ぶ同期の後のサーバーと端末の新しいキーの blob）。ServerWins の決着の 22 行 `discard-*`（捨てる道 3 × サーバーの行 2 × 捨てた変更 2 × その後 2・作らない組 2 行）と時点・削除伝搬の 3 行（`discard-gone-reinsert-before-settle-is-discarded-then-insert-uploads`・`discard-gone-empty-table-before-settle-then-empty-again-syncs`・`discard-update-by-serverwins-sync-without-propagation-gone-on-server-keeps-row-then-edit-reports-missing`）。仕組みは `src/QuickER.Runtime.Sync/CLAUDE.md`「送信」「ローカルの変更の記録（SyncLocalTracking）」。
   - 端末とサーバー役は `SyncEngineFixedHarness`：端末は `SyncModelEngineDevice` と同じ部品（`SyncLocalTracking.Ensure`・開くたびの確認で包んだ接続ファクトリ・`SqliteLocalRowStore`・4 表の `SyncTable`）で組み、接続文字列の `Default Timeout` を 1 秒にし、フォルダーのリポジトリに Save フックの口を持つ。サーバー役は同期のモデルの SQLite の代役（`SyncModelServer`）。

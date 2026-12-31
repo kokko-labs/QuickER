@@ -96,7 +96,7 @@
   - 未取得かの判定は `UnboundedBinaryColumns.IsUnset` の 1 か所だけ（直結の守り・`PreserveUnset`・サーバーの検査・EF Core が通す）。
   - 毎回通すのは、後勝ちのやり直しで保存先の値を元の値として取り込む（`OriginalValues.SetValues`）と元の値が blob に戻り、次の変更の検出が除外列を書き換えた列として扱うため。
   - 挿入は送られた値を書く。直結の EF Core は全列を読み書きする（印が無い）。
-- 更新する行の除外列に値を載せた要求は、`RemoteServerEngine.RefuseUnboundedBinaryValues` が、リポジトリと Save フックを呼ぶ前に `RemoteBadRequestException`（400）で断る（`Update`・`Save`・`SaveMany`。文は列の名前と代わりの口だけで、値は出さない）。
+- 更新する行の除外列に値を載せた要求は、`RemoteServerEngine.RefuseUnboundedBinaryValues` が、リポジトリと Save フックを呼ぶ前に `RemoteBadRequestException`（400）で断る（`Update`・`Save`・`SaveMany`。文は列の名前と代わりの口だけで、値は出さない）。計算列は断らない（書き込みの SQL が元から外す）。
   - 断らないと、送られた値とフックが入れた値を見分けられず、EF Core のサーバーが古い blob を書き戻す。QuickER 版のサーバーではリポジトリの守りが投げて 500 になる。
   - 見るのは保存が更新する行だけ（挿入・変更なし・削除の行と、カスケードしない保存の子は断らない）。グラフの辿り方は `RemoteEntityGraph.CollectSaveRows` の 1 か所で、クライアントの送信前の守り（`GuardUnboundedBinaryOnSave`）も同じ関数を通す。
   - 同期の送信は除外列を行に載せず、blob をバイナリの口で送るので、この検査に当たらない（HTTP のシナリオ `blob-only-edit-is-journaled-and-uploaded` などが見る）。

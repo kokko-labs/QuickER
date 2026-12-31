@@ -55,6 +55,21 @@ public static class TextEdges
     /// <summary>ア（U+30A2）。コードページ 1252 が表せず近い文字も無い</summary>
     public const string KatakanaA = "ア";
 
+    /// <summary>読点（U+3001）。コードページ 1252 では ? に化け、日本語の照合順序では ? より前に並ぶ</summary>
+    public const string IdeographicComma = "\u3001";
+
+    /// <summary>句点（U+3002）。読点と ? の間に並ぶ</summary>
+    public const string IdeographicFullStop = "\u3002";
+
+    /// <summary>Ж（U+0416）。コードページ 1251 が表し、1252 では ? に化ける</summary>
+    public const string CyrillicCapitalZhe = "\u0416";
+
+    /// <summary>Я（U+042F）。コードページ 1251 が表し、1252 では ? に化ける</summary>
+    public const string CyrillicCapitalYa = "\u042F";
+
+    /// <summary>№（U+2116）。コードページ 1251 が表し、1252 では ? に化ける</summary>
+    public const string NumeroSign = "\u2116";
+
     /// <summary>日本（U+65E5 U+672C）。Unicode でない列で ? に化け、列の長さの数え方（文字数・バイト数）も割れる</summary>
     public const string KanjiNihon = KanjiNichi + KanjiHon;
 

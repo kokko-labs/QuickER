@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using QuickER.CodeGen.CSharp;
 using QuickER.CodeGen.CSharp.Resources;
 using QuickER.Dialects;
@@ -140,7 +141,7 @@ internal static partial class CodegenCases
             ),
             ExecutionRow(
                 "probe-efcore-model-delete-behavior",
-                "EfCorePrincipalKeyModelTests.参照アクションはDeleteBehaviorへ写像される（CASCADE 以外は ClientNoAction）",
+                "EfCorePrincipalKeyModelTests.参照アクションはDeleteBehaviorへ写像される（実際の外部キーの CASCADE 以外は ClientNoAction）",
                 ExecutionDeleteBehaviorDiagram,
                 ExecutionEfCoreOnlyOptions(),
                 DialectNames.SqlServer,
@@ -150,19 +151,44 @@ internal static partial class CodegenCases
                     [
                         EfCoreModelFact.SingleForeignKey(
                             "CascadeChildEntity",
-                            deleteBehavior: DeleteBehavior.Cascade
+                            deleteBehavior: DeleteBehavior.Cascade,
+                            onDeleteInDatabase: ReferentialAction.Cascade
                         ),
                         EfCoreModelFact.SingleForeignKey(
                             "SetnullChildEntity",
-                            deleteBehavior: DeleteBehavior.ClientNoAction
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
                         ),
                         EfCoreModelFact.SingleForeignKey(
                             "SetdefaultChildEntity",
-                            deleteBehavior: DeleteBehavior.ClientNoAction
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
                         ),
                         EfCoreModelFact.SingleForeignKey(
                             "NoactionChildEntity",
-                            deleteBehavior: DeleteBehavior.ClientNoAction
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
+                        ),
+                        // 論理の外部キーは DB に無いので、参照アクションに依らず EF Core にも子を触らせない
+                        EfCoreModelFact.SingleForeignKey(
+                            "LogicalCascadeChildEntity",
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
+                        ),
+                        EfCoreModelFact.SingleForeignKey(
+                            "LogicalSetnullChildEntity",
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
+                        ),
+                        EfCoreModelFact.SingleForeignKey(
+                            "LogicalSetdefaultChildEntity",
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
+                        ),
+                        EfCoreModelFact.SingleForeignKey(
+                            "LogicalNoactionChildEntity",
+                            deleteBehavior: DeleteBehavior.ClientNoAction,
+                            onDeleteInDatabase: ReferentialAction.NoAction
                         ),
                     ]
                 )
@@ -692,12 +718,16 @@ internal static partial class CodegenCases
         var diagram = new ErDiagram { Entities = { hub } };
 
         foreach (
-            var (table, action) in new[]
+            var (table, action, isLogical) in new[]
             {
-                ("cascade_child", ForeignKeyReferentialAction.Cascade),
-                ("setnull_child", ForeignKeyReferentialAction.SetNull),
-                ("setdefault_child", ForeignKeyReferentialAction.SetDefault),
-                ("noaction_child", ForeignKeyReferentialAction.NoAction),
+                ("cascade_child", ForeignKeyReferentialAction.Cascade, false),
+                ("setnull_child", ForeignKeyReferentialAction.SetNull, false),
+                ("setdefault_child", ForeignKeyReferentialAction.SetDefault, false),
+                ("noaction_child", ForeignKeyReferentialAction.NoAction, false),
+                ("logical_cascade_child", ForeignKeyReferentialAction.Cascade, true),
+                ("logical_setnull_child", ForeignKeyReferentialAction.SetNull, true),
+                ("logical_setdefault_child", ForeignKeyReferentialAction.SetDefault, true),
+                ("logical_noaction_child", ForeignKeyReferentialAction.NoAction, true),
             }
         )
         {
@@ -726,6 +756,7 @@ internal static partial class CodegenCases
                     TargetEntityId = child.Id,
                     ColumnPairs = { new(hubId.Id, fkColumn.Id) },
                     OnDelete = action,
+                    IsLogical = isLogical,
                 }
             );
         }

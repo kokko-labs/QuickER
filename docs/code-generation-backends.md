@@ -31,8 +31,9 @@ services.AddGeneratedEfCoreRepositories(options => options.UseSqlServer(connecti
   A bulk insert leaves the navigations alone as well and writes each row's own foreign keys (see the `BulkInsertAsync` contract under [QuickER Repository](code-generation-queries.md#quicker-repository)).
   The `Include` of a repository gives a separate instance per collection when two navigations hold the same row, as in the QuickER repositories.
   A tracking query of your own `DbContext` gives one instance in both collections, and a save of that graph with the row changed is refused; take the row out of one of the collections first (see [Graph save](code-generation-saving.md#graph-save-save-parent-and-children-in-one-call)).
-- The generated `DbContext` gives every relationship except `ON DELETE CASCADE` the delete behavior `ClientNoAction`.
+- The generated `DbContext` gives every relationship except `ON DELETE CASCADE`, and every [logical relationship](code-generation.md#logical-constraints), the delete behavior `ClientNoAction`.
   EF Core then leaves the tracked children of a deleted parent alone and sends the parent's `DELETE` only, so the database's referential action decides the result, as with the QuickER repositories: `NO ACTION` refuses the deletion, and `SET NULL` and `SET DEFAULT` change the children in the database.
+  A logical foreign key has no action in the database, so the child rows stay as they are.
 - Optimistic concurrency is at parity: `ConcurrencyMode` selects the policy, EF Core's `DbUpdateConcurrencyException` is converted to `SaveConflictException`, and the refreshed concurrency token is left on the entity (see [Optimistic concurrency (rowversion)](code-generation-columns.md#optimistic-concurrency-rowversion)).
   When one save has several rows that each conflict on their own (one another writer deleted, another whose version moved on), which of them the `SaveConflictException` names depends on the order the statements run.
   The QuickER repositories run them in graph-save order, while EF Core orders the statements of one `SaveChanges` itself, so the two can name different rows; the save is rolled back as a whole either way.
@@ -222,6 +223,9 @@ It honors the cancellation token as the real-DB repositories do: an operation ca
 The in-memory store evaluates queries with LINQ-to-Objects rather than SQL, so a few semantics are its own rather than the database's.
 They are worth knowing when a test passes in memory and fails against the real thing.
 
+- **A key passed as `object` is matched by value, and a key of another kind is refused.**
+  `InMemoryDataStore.Find` and a Save hook's `WriteBinaryColumnAsync` find the row of a numeric key whichever numeric type you pass.
+  A key of another kind, such as a string for a numeric column, throws `ArgumentException`; some databases convert it and accept it, so the store is stricter there.
 - **String comparison and ordering are ordinal.**
   Filtering (`Where`) and `OrderBy` both compare strings ordinally, so `"B"` sorts before `"a"`.
   SQL Server's default collation is case-insensitive and orders by the collation's rules instead, so a test that depends on case or accent handling is not evidence about the database.

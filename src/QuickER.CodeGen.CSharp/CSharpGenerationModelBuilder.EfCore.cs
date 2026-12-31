@@ -380,12 +380,13 @@ internal sealed partial class CSharpGenerationModelBuilder
                 // 触れず、親の DELETE だけを送る＝結果は DB の参照アクションが決める。QuickER 版 Repository と同じ）。
                 // NoAction・SetNull にすると、EF は追跡中の子の外部キーを null にして UPDATE を送るか（任意の
                 // NO ACTION＝DB が断るはずの削除が通る・H5）、メモリの外部キーを書き換える（SET NULL）。SET DEFAULT は
-                // EF に対応値が無い。CASCADE は EF も追跡中の子を消すが、DB も子を消すので結果は同じ
-                DeleteBehavior = relationship.OnDelete switch
-                {
-                    ForeignKeyReferentialAction.Cascade => "Cascade",
-                    _ => "ClientNoAction",
-                },
+                // EF に対応値が無い。CASCADE は EF も追跡中の子を消すが、DB も子を消すので結果は同じ。
+                // 論理の外部キーは DB に制約が無く、参照アクションも起きない。CASCADE のまま渡すと EF だけが追跡中の子を消し、
+                // 追跡していない子は残る
+                DeleteBehavior = relationship
+                    is { IsLogical: false, OnDelete: ForeignKeyReferentialAction.Cascade }
+                    ? "Cascade"
+                    : "ClientNoAction",
             };
 
             if (!result.TryGetValue(source.Id, out var list))

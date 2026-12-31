@@ -15,6 +15,10 @@
 - ストアは主キーを `InMemoryKeyComparer` で比べる。`binary(n)` の主キー（`byte[]`）は既定の等値では参照で比べられ、ストアは読み出しのたびに配列を複製して渡すので、読み戻したキーで自分の行を二度と見つけられない（`GetByIdAsync` が null・同じキーの 2 回目の挿入が通る・読み戻したエンティティの更新が行なし）。
 - 比較器はバイト列を中身で比べ、それ以外は各型の等値のまま。ストアのキーそのものは変えない（`SaveConflictException.Key` などに出るキーの型も変わらない）。
 - 使う場所：表の辞書、ステージングの overlay と touched（`(Type, object)` の組）、`ComposeView` の複製、バッチのキー集合、一意制約の自分自身の除外（`KeysEqual`）。キーで引く集合を足すときは必ずこの比較器を渡す（`new Dictionary<object, …>(Table(…))` の複製は比較器を引き継がない）。
+- `object` で受けるキーの口（`InMemoryDataStore.Find`・フックの `WriteBinaryColumnAsync`）は、`InMemoryKeyComparer.StoredKey` でキーを列の型へ寄せてから引く。口を足すときも必ず通す。
+  - 数は値が変わらないときだけ寄せ、変わる（端数・桁・範囲の外）なら行なしにする。種類の違う型は `ArgumentException`。寄せないと、`int` の列へ `long` のキーを渡した書き込みが、行なしの `false` で黙って終わる。
+  - 値が変わらないかは、元の型へ戻して比べる。`Convert` は、`double` から `decimal` へ 15 桁（`float` は 7 桁）に丸め、逆向きは 2 回丸めることがある。整数の値は `BigInteger` を、端数のある値と逆向きは最短で往復する文字列を通す。通さないと、桁の多いキーが行を見つけないか、別の行に当たる。
+  - ガード：`ColumnTypeRoleInMemoryRuntimeTests` の手順 `find-by-object`（主キーの型の全部）・`BackendParityRuntimeTests` の `hook-write-key-type-*`・`ConcurrencyInMemoryRuntimeTests.SaveAsync_AfterWritesBinaryColumn_KeyOfOtherType_ComparesByValue`。
 - 述語の書き換え（`PredicateComparisonRewriter`）は、`byte[]` の `==` / `!=` に加えて、`byte[]` のコレクションに対する `Contains`（IN）と `byte[]` どうしの `Equals`（`object.Equals` のインスタンスの 1 引数・静的の 2 引数）もバイト列で比べる。
   - `Contains` の形の判定は `TryReadBytesContains` の 1 か所：インスタンスの 1 引数・静的の 2 引数と、`Enumerable`・`MemoryExtensions` の 3 引数のうち比較器が null か `EqualityComparer<byte[]>.Default` のもの。C# 14 は配列を受け手にした `array.Contains(x)` を `MemoryExtensions.Contains(op_Implicit(array), x, null)` へ束縛するので、受け手の span への変換を外して配列を読む（`StripSpanConversion`）。
   - 比較器は行に依らずに値が分かるとき（定数・それからのフィールドとプロパティの読み）だけ読む。既定でない比較器は利用者の比べ方なので書き換えず、C# の答えのまま。

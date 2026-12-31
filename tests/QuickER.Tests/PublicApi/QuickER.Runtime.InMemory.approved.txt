@@ -16,6 +16,7 @@ public sealed class QuickER.Runtime.InMemory.EntitySaveMetadata
     public System.Reflection.PropertyInfo ExcludedColumnByPropertyName(string propertyName)
     public System.Reflection.PropertyInfo KeyProperty { get; init; }
     public System.Reflection.PropertyInfo RowVersionProperty { get; init; }
+    public System.Reflection.PropertyInfo WritableExcludedColumnByPropertyName(string propertyName)
     public static QuickER.Runtime.InMemory.EntitySaveMetadata For(System.Type entityType)
     public static QuickER.Runtime.NavigationReferenceAttribute NavigationAttribute(System.Reflection.PropertyInfo property)
 

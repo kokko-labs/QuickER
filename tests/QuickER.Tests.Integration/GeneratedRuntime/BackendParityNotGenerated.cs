@@ -194,6 +194,24 @@ internal static class BackendParityNotGenerated
                         "`InMemoryStoreAtomicityTests.Publish_WriteMeanwhile_KeepsColumnsTheSaveDidNotWrite`（形 update-carrying-blob）・`ConcurrencyInMemoryRuntimeTests.SaveAsync_WriteDuringAfter_KeepsColumnsTheSaveDidNotWrite`"
                     )
                     .InCells(Feature, "InMemory"),
+                NotGenerated
+                    .Accepted(
+                        "logical-reference-delete",
+                        "論理の外部キーに参照アクションを付けた表（folders・folder_items）の手（消す行と、それを指す行を同じ保存に渡す形）",
+                        "参照アクションの組は外部キーごとに 1 つの決まった答え（論理なら残る・実際の CASCADE なら DB が消す）を持ち、消える側はインメモリの受け入れた差（外部キーを検査しない）になる。乱数の列に混ぜると、その手から後の比較が外れる。軸の全部の組を決まった形のシナリオが流す",
+                        Parity
+                            + "（行 `logical-reference-delete-logical-cascade` / `logical-reference-delete-logical-set-null` / `logical-reference-delete-real-cascade`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
+                NotGenerated
+                    .Accepted(
+                        "hook-write-key-of-other-type",
+                        "After のフックの context の WriteBinaryColumnAsync へ、主キーの列の型と違う型のキーを渡す形",
+                        "乱数の列のフックは、保存した行のキー（列の型と同じ型）だけを渡す。型の違うキーの答えは列の型と渡す型の組で決まり、保存の列の並びに依らない。軸の全部の組を決まった形のシナリオが流す",
+                        Parity
+                            + "（行 `hook-write-key-type-bigint-int` / `hook-write-key-type-int-long` / `hook-write-key-type-bigint-text`）"
+                    )
+                    .InCells(Feature, "AdoSqlite", "EfCoreSqlite", "InMemory", "Remote"),
             ]
         )
         {

@@ -165,7 +165,7 @@ public sealed class ColumnRoleGridTests
             from role in ColumnRoleGrid.Roles
             where
                 ColumnRoleGrid.ExclusionOf(type, role) is null
-                && (variant == ColumnRoleVariant.Regular || ColumnRoleGrid.AffectsSync(role))
+                && (variant == ColumnRoleVariant.Regular || ColumnRoleGrid.AffectsSync(type, role))
             select $"{variant}/{type.Name}/{role.Name}";
 
         ColumnRoleGrid

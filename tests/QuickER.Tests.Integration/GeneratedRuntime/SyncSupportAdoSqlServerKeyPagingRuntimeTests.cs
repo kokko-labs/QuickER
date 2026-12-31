@@ -42,7 +42,7 @@ public sealed class SyncSupportAdoSqlServerKeyPagingRuntimeTests(SqlServerContai
 
     private static readonly CancellationToken Ct = TestContext.Current.CancellationToken;
 
-    /// <summary>サーバーのスキーマを空にして、図（主キーの型の違う版なしの表 9 つ）の DDL を当てる</summary>
+    /// <summary>サーバーのスキーマを空にして、図（主キーの型の違う版なしの表 10 個）の DDL を当てる</summary>
     public async ValueTask InitializeAsync()
     {
         Assert.SkipUnless(_fixture.IsAvailable, _fixture.UnavailableReason);

@@ -479,14 +479,28 @@ internal static class ColumnRoleGrid
     public static bool IsSync(ColumnRoleVariant variant) =>
         variant is ColumnRoleVariant.Sync or ColumnRoleVariant.SyncValueObjects;
 
-    /// <summary>同期の構成で流す役割か（主キーと、それを参照する列の型が、キーのテキスト形を書く式を変える）</summary>
+    /// <summary>同期の構成で流す組か（主キーの型はキーのテキスト形を書く式を、無制限バイナリの列は blob の一覧を変える）</summary>
     /// <remarks>
-    /// 主キーでない役割と、同じ表の別の列が役割を持つ形は、対象の列の型が同期の記述子の式に現れない。
+    /// <para>
+    /// 主キーでない役割と、同じ表の別の列が役割を持つ形は、対象の列の型がキーのテキスト形の式に現れない。
+    /// </para>
+    /// <para>
+    /// 除外した無制限バイナリの列は、主キーでなくても同期の記述子の一覧に載る。載るかは値の出どころ（利用者か DB か）で決まるので、
+    /// DB が値を作る役割の全部と、対照の <c>plain</c> を流す。残りの役割の、一覧とその読み書きは <c>SyncFixture</c> と
+    /// <c>SyncModelFixture</c> を使う同期のテストが見る。
+    /// </para>
     /// </remarks>
+    /// <param name="type">型の水準</param>
     /// <param name="role">役割の水準</param>
-    public static bool AffectsSync(ColumnRoleLevel role) =>
-        role is { IsKey: true, HasOtherUnique: false }
-        && role.Referenced != ColumnReference.OtherUnique;
+    public static bool AffectsSync(ColumnTypeLevel type, ColumnRoleLevel role) =>
+        (
+            role is { IsKey: true, HasOtherUnique: false }
+            && role.Referenced != ColumnReference.OtherUnique
+        )
+        || (
+            type.Name == Unbounded
+            && (role.ValueSource != ColumnValueSource.User || role.Name == "plain")
+        );
 
     /// <summary>組の図を作る</summary>
     /// <param name="cell">組</param>
@@ -650,7 +664,7 @@ internal static class ColumnRoleGrid
         from role in Roles
         where
             ExclusionOf(type, role) is null
-            && AffectsSync(role)
+            && AffectsSync(type, role)
             && (
                 role.Referenced != ColumnReference.Narrower
                 || (type.SyncSpelling ?? type.Spellings[0]).Narrower is not null

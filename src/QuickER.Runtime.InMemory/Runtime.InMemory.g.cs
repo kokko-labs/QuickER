@@ -199,12 +199,7 @@ public sealed class EntitySaveMetadata
             $"Property {propertyName} was not found as a column."
         );
 
-    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
-    /// <remarks>
-    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
-    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
-    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
-    /// </remarks>
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name</summary>
     /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all).</exception>
     public PropertyInfo ExcludedColumnByPropertyName(string propertyName) =>
         ExcludedProperties.FirstOrDefault(property => property.Name == propertyName)
@@ -212,6 +207,28 @@ public sealed class EntitySaveMetadata
             $"{KeyProperty.ReflectedType!.Name} has no excluded unbounded binary column with the property name '{propertyName}'.",
             nameof(propertyName)
         );
+
+    /// <summary>Looks up the excluded unbounded binary column for a C# property name (the only columns a Stream write may target)</summary>
+    /// <remarks>
+    /// <para>Every Stream write goes through this lookup: the repository's write engine, the in-memory repository's write and the
+    /// in-memory save hook context, and the sync engine's local row store. A column that the save statements also write cannot
+    /// be written here, so a write never races the UPDATE of the same save or leaves the entity's copy of the column stale.</para>
+    /// <para>A computed column is refused before anything is read or sent: the database derives its value and refuses a write.</para>
+    /// </remarks>
+    /// <exception cref="ArgumentException">The entity has no excluded unbounded binary column with that property name (a column that is not excluded, or no column at all), or the column is computed.</exception>
+    public PropertyInfo WritableExcludedColumnByPropertyName(string propertyName)
+    {
+        var column = ExcludedColumnByPropertyName(propertyName);
+
+        return UnboundedBinaryColumns
+            .WritableFor(KeyProperty.ReflectedType!)
+            .Any(writable => writable.Name == column.Name)
+            ? column
+            : throw new ArgumentException(
+                $"{KeyProperty.ReflectedType!.Name}.{propertyName} is a computed column: the database derives its value, so it cannot be written.",
+                nameof(propertyName)
+            );
+    }
 }
 
 /// <summary>A save hook session that lives only for the duration of a single Save call (carries the registry, context factory, and the skipped operations).</summary>
@@ -1109,6 +1126,112 @@ internal sealed class InMemoryKeyComparer
     public static bool KeysEqual(object? x, object? y) =>
         x is byte[] left && y is byte[] right ? left.AsSpan().SequenceEqual(right) : Equals(x, y);
 
+    /// <summary>
+    /// The value the store files a row of <paramref name="entityType"/> under, for a key passed as <see cref="object"/>
+    /// (null when the key column can hold no such value, so no row has the key).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A database compares the key by its value, so a <c>long</c> 10 finds the row a <c>bigint</c> or an <c>int</c> column
+    /// holds as 10. The store files a row under the exact type of the key property, where a boxed <c>int</c> and a boxed
+    /// <c>long</c> are never equal, so a number of another type is brought to that type here - never rounded or wrapped.
+    /// </para>
+    /// <para>
+    /// A key of another kind (text for a number, a <see cref="Guid"/> for text) is refused rather than reported as a
+    /// missing row: whether a database converts it depends on the database, and a <c>false</c> is easily overlooked.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The key is null.</exception>
+    /// <exception cref="ArgumentException">The key is of another kind than the key property.</exception>
+    public static object? StoredKey(Type entityType, object key)
+    {
+        object? raw = key is IValueObjectCore vo ? vo.UnderlyingValue : key;
+
+        if (raw is null)
+        {
+            throw new ArgumentNullException(nameof(key), "The primary key must not be null.");
+        }
+
+        var property = EntitySaveMetadata.For(entityType).KeyProperty;
+        var stored = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+        // A value object is filed under its underlying value
+        stored =
+            Array
+                .Find(
+                    stored.GetInterfaces(),
+                    i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IValueObject<,>)
+                )
+                ?.GetGenericArguments()[1] ?? stored;
+
+        if (stored.IsInstanceOfType(raw))
+        {
+            return raw;
+        }
+
+        if (!IsNumber(stored) || !IsNumber(raw.GetType()))
+        {
+            throw new ArgumentException(
+                $"The primary key {entityType.Name}.{property.Name} is of type {stored.Name}, and a key of type {raw.GetType().Name} was passed.",
+                nameof(key)
+            );
+        }
+
+        try
+        {
+            var converted = ChangeNumber(raw, stored);
+
+            // The value must come through unchanged: a conversion to an integer rounds a fraction away, and one to a
+            // floating-point number rounds a large integer, which would find the row of another key. Converting back to the type
+            // of the key shows it. A decimal key of a floating-point column is compared as a double, as few fractions have the
+            // same value in both
+            var compared = raw is decimal && converted is double or float ? typeof(double) : raw.GetType();
+
+            return ChangeNumber(converted, compared).Equals(ChangeNumber(raw, compared)) ? converted : null;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Converts a number to another number type.</summary>
+    /// <remarks>
+    /// Between a decimal and a floating-point number, <see cref="Convert"/> loses digits: it rounds to 15 digits (7 for a
+    /// <c>float</c>) one way, and rounds twice the other way. An integer goes through its exact value instead, and any other number
+    /// through the shortest text that reads back as the same number.
+    /// </remarks>
+    private static object ChangeNumber(object value, Type type)
+    {
+        if (value is decimal && (type == typeof(double) || type == typeof(float)))
+        {
+            return Convert.ChangeType(
+                Convert.ToString(value, CultureInfo.InvariantCulture)!,
+                type,
+                CultureInfo.InvariantCulture
+            );
+        }
+
+        if (type != typeof(decimal) || value is not (double or float))
+        {
+            return Convert.ChangeType(value, type, CultureInfo.InvariantCulture);
+        }
+
+        var number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+
+        // NaN and the infinities have no fraction either, and BigInteger refuses them with an OverflowException
+        return Math.Floor(number) < number
+            ? decimal.Parse(
+                Convert.ToString(value, CultureInfo.InvariantCulture)!,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture
+            )
+            : (decimal)new global::System.Numerics.BigInteger(number);
+    }
+
+    /// <summary>Whether a type is one of the numbers a database compares by value.</summary>
+    private static bool IsNumber(Type type) =>
+        !type.IsEnum && Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Decimal;
+
     /// <summary>The hash code of a key, consistent with <see cref="KeysEqual"/>.</summary>
     public static int KeyHashCode(object key)
     {
@@ -1196,12 +1319,15 @@ public sealed class InMemoryDataStore
 
     /// <summary>Gets the snapshot for the given type and primary key (as a clone; null if not found).</summary>
     /// <remarks>The returned clone drops unbounded binary columns to their "not fetched" state (matching the real database's SELECT exclusion; the store's actual data is preserved).</remarks>
+    /// <exception cref="ArgumentException">The key is of another kind than the key column (text for a number, for example; a number of any type is matched by its value).</exception>
     public TEntity? Find<TEntity>(object key)
         where TEntity : EntityBaseCore, new()
     {
+        var storedKey = InMemoryKeyComparer.StoredKey(typeof(TEntity), key);
+
         lock (_gate)
         {
-            if (!Table(typeof(TEntity)).TryGetValue(key, out var entity))
+            if (storedKey is null || !Table(typeof(TEntity)).TryGetValue(storedKey, out var entity))
             {
                 return null;
             }
@@ -3629,7 +3755,7 @@ public abstract class InMemoryRepositoryCore<TEntity, TKey>(
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var column = EntitySaveMetadata.For(typeof(TEntity)).ExcludedColumnByPropertyName(propertyName);
+        var column = EntitySaveMetadata.For(typeof(TEntity)).WritableExcludedColumnByPropertyName(propertyName);
         object? stored;
 
         if (source is null)
@@ -3947,6 +4073,10 @@ public sealed class InMemorySaveHookContext(
         );
 
     /// <summary>Stream-writes an unbounded binary (excluded) column into the in-progress store write (parity with the real database's streaming).</summary>
+    /// <remarks>
+    /// The key is matched by its value, as a database matches it: any numeric type finds the row of a numeric key column. A key
+    /// of another kind (text for a number, for example) throws <see cref="ArgumentException"/>, though some databases convert it.
+    /// </remarks>
     public async Task<bool> WriteBinaryColumnAsync(
         string propertyName,
         object key,
@@ -3955,7 +4085,8 @@ public sealed class InMemorySaveHookContext(
         CancellationToken cancellationToken = default
     )
     {
-        var column = EntitySaveMetadata.For(_entityType).ExcludedColumnByPropertyName(propertyName);
+        var column = EntitySaveMetadata.For(_entityType).WritableExcludedColumnByPropertyName(propertyName);
+        var storedKey = InMemoryKeyComparer.StoredKey(_entityType, key);
         object? stored;
 
         if (source is null)
@@ -3979,15 +4110,7 @@ public sealed class InMemorySaveHookContext(
             stored = SqlValueObjectActivator.Wrap(bytes, column.PropertyType);
         }
 
-        return _store.WriteColumnValue(_entityType, NormalizeKey(key), column, stored, _staging);
-    }
-
-    /// <summary>Normalizes the primary key (object) into a dictionary key (value objects are opened to their underlying value).</summary>
-    private static object NormalizeKey(object key)
-    {
-        object? raw = key is IValueObjectCore vo ? vo.UnderlyingValue : key;
-
-        return raw
-            ?? throw new ArgumentNullException(nameof(key), "The primary key must not be null.");
+        return storedKey is not null
+            && _store.WriteColumnValue(_entityType, storedKey, column, stored, _staging);
     }
 }

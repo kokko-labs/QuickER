@@ -80,6 +80,7 @@
   - 一時ファイルは作った直後から後始末の一覧に載せる（読み取りが投げても閉じて消える＝閉じれば消える一時ファイル）。置き場所は internal の `TemporaryFileFolder`（既定はシステムの一時フォルダー）。ガード：`table:SyncEngineFixed`（行 `owed-blob-copy-read-failure-closes-temporary-file`）。
 - 記述子の `FillUnsetUnboundedBinaries`（NOT NULL の除外列だけ・VO は `Create([])`・非 VO は `[]`）を、ローカルへ入れる行とサーバーへ挿入する行に当てる。
 - 一意な値の回転で入れ直した行は、端末の blob を保つ。
+- 写し待ちと端末が書いた列の欄にある、今の記述子に無い名前（生成し直して除外列でなくなったか、改名した列）は、写さずに欄から外す。残すと `ArgumentException` で同期が毎回止まる。ガード：`table:SyncEngineFixed` の行 `retired-binary-column-*`。
 - **別のキーへ移した行の写し待ちは、送る前に元のキーのサーバーの行から写す。**
   - 主キーの変更のトリガーが写し待ちと写す元のキー（`owed_key`）を新しいキーへ運ぶ（「ローカルの変更の記録」）。列を運ぶ実行は、送信の段の最初（`UploadCoreAsync` の先頭・`CopyOwedBinariesAsync` の `movedOnly`）に、範囲の表の `owed_key` のある写し待ちの行を写す。サーバーの元のキーの行は、その実行が元のキーの削除を送る前なのでまだ在る。写しの失敗は、ほかの写しと同じく実行を例外で終わらせ、何も送らない（後の実行がもう一度写す）。
   - 写し（`CopyOwedRowAsync`）は `owed_key` があればそのキーのサーバーの行から読み、写した列を送る列（`blob_columns`）へ足す（`SyncState.WriteMovedOwedAsync`）。写す元のサーバーの行が無ければ、ローカルの値をそのまま送る列にする（付け替え先のサーバーの古い blob＝消した行の blob を残さない）。端末が写し待ちの後に書いた列は写さない（ほかの写しと同じ規則）。
