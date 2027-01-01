@@ -22,6 +22,12 @@ internal static partial class SourceRuleProbes
 
                             public static int ByType(System.Collections.Generic.IReadOnlyList<DatabaseObject> items) => items.Count;
 
+                            public static string? ByText(string dbms) => DatabaseObjectText.UnreadNote(dbms);
+
+                            public static string ByLine(DatabaseObjectTextItem item) => item.Target;
+
+                            public static string ByTitle(DatabaseObjectTextGroup group) => group.Title;
+
                             public static object Longer(SchemaImportResult live) => live.AuxiliaryObjects;
 
                             public static object Warning() => SchemaImportWarningKind.DatabaseObjectsUnavailable;
@@ -31,7 +37,10 @@ internal static partial class SourceRuleProbes
                         """,
                         "DatabaseObjects",
                         "DatabaseObjects",
-                        "DatabaseObject"
+                        "DatabaseObject",
+                        "DatabaseObjectText",
+                        "DatabaseObjectTextItem",
+                        "DatabaseObjectTextGroup"
                     ),
                 ]
             ),

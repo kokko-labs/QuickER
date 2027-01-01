@@ -104,6 +104,9 @@ internal static partial class ImportSyncRows
         /// <summary>子の表の <c>id</c> が自動採番か（MySQL の取込だけが埋める事実）</summary>
         public bool HasAutoIncrement { get; set; }
 
+        /// <summary>テーブルの名前から、図に入らない設定を引く（既定は無し）</summary>
+        public Func<string, DatabaseObject[]> Objects { get; init; } = _ => [];
+
         /// <summary>実行器が呼ばれるたびに 1 つずつ使う手（渡されるのは流す文）</summary>
         public Queue<Func<string, SchemaSyncResult>> Steps { get; } = [];
 
@@ -218,13 +221,19 @@ internal static partial class ImportSyncRows
                 OnDelete = diagram ? _diagramOnDelete : _onDelete,
             };
             var hasChild = diagram || !ChildDropped;
+            Entity[] tables = hasChild ? [parent, child] : [parent];
 
             return new SchemaImportResult
             {
                 PrimaryKeyNames = [],
                 AutoIncrementColumns = HasAutoIncrement ? [new("orders", "id", ["PRIMARY"])] : [],
-                DatabaseObjects = [],
-                Entities = hasChild ? [parent, child] : [parent],
+                DatabaseObjects =
+                [
+                    .. tables
+                        .Select(table => new SchemaTableObjects(table, Objects(table.TableName)))
+                        .Where(table => table.Objects.Count > 0),
+                ],
+                Entities = [.. tables],
                 Relationships =
                     hasChild && (diagram || !Missing.Contains(ForeignKeyName)) ? [foreignKey] : [],
             };

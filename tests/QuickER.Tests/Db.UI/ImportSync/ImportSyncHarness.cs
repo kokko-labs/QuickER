@@ -69,6 +69,8 @@ namespace QuickER.Tests.Db.UI.ImportSync;
 /// <item>利用者が項目 1 つの選択を変えた手（<see cref="Choose"/>）で画面がほかの項目を自動で選ぶのは、その項目が待つ相手の変更（<see cref="AwaitedBy"/>）が全部選ばれているときだけで、利用者が外した項目は選ばず、ほかの項目を自動で外さない。</item>
 /// <item>DB が必ず断ると行が宣言した変更（<see cref="RefusedByDatabase"/>）を選んだままの実行・保存の確認は、要約の先頭で件数を、詳細の先頭（スキーマの行の次）で変更の全部を知らせる。無ければどちらにも出さない。知らせても、承知した実行・保存は止めない（WithStopsSummary・BuildConfirmDetails）。</item>
 /// <item>DDL を文ごとに確定する方言（MySQL・Oracle）で「戻す SQL を保存」が押せるときは、実行・保存の確認の詳細のいちばん後ろで、外す制約を知らせる。押せないときと、DDL をトランザクションで流す方言では知らせない。保存したファイルの先頭のコメントも、同じ制約を同じ順で知らせる（BuildConfirmDetails・ConstraintText.DetachedList）。</item>
+/// <item>データベースにだけある物の一覧（取込の結果の DatabaseObjects）は画面に出すためだけのもので、読めなかった・無い・在るのどれでも、差分・初めの選択・スクリプト・保存の確認の文（警告・止まる変更・外す制約を含む）・ステータス行が同じ（ComputeDiff・TryUpdatePreview・ConfirmSave）。</item>
+/// <item>変えるテーブルの、図に入らない設定の一覧（読めなければその知らせ）は、実行の確認の詳細のいちばん後ろだけに付き、要約と、その前の知らせを 1 字も変えない。計画が DB に在るテーブルを変えなければ付けない。止まった同期の知らせに付くのは、実行器が断り、DB を読み直せたときだけ（ConfirmExecution・HandleStoppedAsync・TableObjectsText）。</item>
 /// </list>
 /// 8・9 は VM の変更通知とモーダルの直前でも見張り、ほかは手の後と行の終わりに見る。
 /// </remarks>
@@ -512,6 +514,12 @@ internal sealed partial class ImportSyncHarness
             _providers[vm] = provider;
             _closes[vm] = closes;
             _databaseObjects[vm] = received;
+            _inputs[vm] = (
+                settings ?? new DbConnectionSettings(),
+                target ?? [],
+                relationships ?? [],
+                tableSchema
+            );
         }
 
         WatchSelection(vm);
@@ -538,6 +546,7 @@ internal sealed partial class ImportSyncHarness
     {
         vm.SelectAllCommand.Execute(null);
         CheckOperable(vm, "全選択");
+        CheckObjectsIgnored(vm, "全選択");
     }
 
     /// <summary>全解除</summary>
@@ -546,6 +555,7 @@ internal sealed partial class ImportSyncHarness
         vm.DeselectAllCommand.Execute(null);
         MarkWaitingDeselected(vm);
         CheckOperable(vm, "全解除");
+        CheckObjectsIgnored(vm, "全解除");
     }
 
     /// <summary>閉じるのコマンドを実行する（不変条件 13・24）</summary>
@@ -916,6 +926,7 @@ internal sealed partial class ImportSyncHarness
             }
 
             CheckOperable(vm, "行の終わり");
+            CheckObjectsIgnored(vm, "行の終わり");
             CheckExecutorCalls(vm);
         }
 
@@ -956,6 +967,7 @@ internal sealed partial class ImportSyncHarness
         {
             TrackUnchecked(vm, stopped: false);
             CheckSelectionKept(vm, "再計算");
+            CheckObjectsIgnored(vm, "再計算");
         }
     }
 
@@ -1024,34 +1036,18 @@ internal sealed partial class ImportSyncHarness
         if (confirms == 1)
         {
             var detailed = after.WarningDetails - before.WarningDetails > offers;
-            CheckDestructiveNotice(
-                destructive,
-                detailed
-                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Message
-                    : Dialogs.WarningConfirmMessages[before.Warning],
-                detailed
-                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
-                    : string.Empty,
-                "実行"
-            );
-            CheckStopsNotice(
-                refused,
-                detailed
-                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Message
-                    : Dialogs.WarningConfirmMessages[before.Warning],
+            var summary = detailed
+                ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Message
+                : Dialogs.WarningConfirmMessages[before.Warning];
+            // 変えるテーブルの設定の一覧はいちばん後ろに続く（不変条件 31）ので、除いてからほかの知らせを見る
+            var details = WithoutTableObjects(
                 detailed
                     ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
-                    : string.Empty,
-                "実行"
+                    : string.Empty
             );
-            CheckDetachedNotice(
-                detaches,
-                detailed
-                    ? Dialogs.WarningConfirmDetailsMessages[before.WarningDetails].Details
-                    : string.Empty,
-                Strings.SchemaSync_DetachedByExecute,
-                "実行"
-            );
+            CheckDestructiveNotice(destructive, summary, details, "実行");
+            CheckStopsNotice(refused, summary, details, "実行");
+            CheckDetachedNotice(detaches, details, Strings.SchemaSync_DetachedByExecute, "実行");
         }
 
         // 不変条件 11
@@ -1097,7 +1093,7 @@ internal sealed partial class ImportSyncHarness
                 if (
                     offers > 1
                     || errors + errorDetails + information != (offers == 0 || restoring ? 1 : 0)
-                    || (offers == 0 && errors != 1)
+                    || (offers == 0 && errors + errorDetails != 1)
                 )
                 {
                     Violate(
@@ -1105,6 +1101,18 @@ internal sealed partial class ImportSyncHarness
                     );
                 }
 
+                CheckStoppedTableObjects(
+                    outcome == ExecutorOutcome.Failed && (restoring || !refreshFailed),
+                    [
+                        .. Dialogs
+                            .WarningConfirmDetailsMessages.Skip(before.WarningDetails)
+                            .Where(message => message.Title == Strings.Common_Error)
+                            .Select(message => message.Details),
+                        .. Dialogs
+                            .ErrorDetailsMessages.Skip(before.ErrorDetails)
+                            .Select(message => message.Details),
+                    ]
+                );
                 TrackUnchecked(vm, stopped: true);
             }
 
@@ -1153,6 +1161,7 @@ internal sealed partial class ImportSyncHarness
         if (provider.Importer.Calls != importCalls)
         {
             CheckSelectionKept(vm, "実行");
+            CheckObjectsIgnored(vm, "実行");
         }
     }
 

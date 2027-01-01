@@ -108,14 +108,11 @@ public sealed class CapabilityTreatmentParityTests
                     : UnsupportedTreatment.OmitWithAnnotation
         ),
         (
-            // 作れない方言は計画から外して警告し、作れる方言（親の削除・更新で失敗する）は警告だけを出す
+            // 作れない方言は必ず断られる変更として、作れる方言は後で親の行の削除・更新が失敗する外部キーとして知らせ、どちらも外さない
             nameof(SyncDialectCapabilities.SetNullRequiresNullableChildColumn),
             UnsupportedDefinitionKind.SetNullOnNotNullColumn,
             UnsupportedFeature.Sync,
-            c =>
-                c.SetNullRequiresNullableChildColumn
-                    ? UnsupportedTreatment.ExcludeWithWarning
-                    : UnsupportedTreatment.Warning
+            _ => UnsupportedTreatment.Warning
         ),
         (
             nameof(SyncDialectCapabilities.SupportsSchemaQualifiedTableNames),

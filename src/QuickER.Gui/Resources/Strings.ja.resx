@@ -714,39 +714,6 @@
   <data name="Property_DatabaseObjectsToggleTooltip" xml:space="preserve">
     <value>データベースにだけある設定の一覧を開閉</value>
   </data>
-  <data name="DatabaseObjects_UniqueIndex" xml:space="preserve">
-    <value>一意のインデックス</value>
-  </data>
-  <data name="DatabaseObjects_Index" xml:space="preserve">
-    <value>インデックス</value>
-  </data>
-  <data name="DatabaseObjects_Trigger" xml:space="preserve">
-    <value>トリガー</value>
-  </data>
-  <data name="DatabaseObjects_CheckConstraint" xml:space="preserve">
-    <value>CHECK 制約</value>
-  </data>
-  <data name="DatabaseObjects_ColumnDefault" xml:space="preserve">
-    <value>既定値のある列</value>
-  </data>
-  <data name="DatabaseObjects_InboundForeignKey" xml:space="preserve">
-    <value>取り込んでいないテーブルからの外部キー</value>
-  </data>
-  <data name="DatabaseObjects_DisabledConstraint" xml:space="preserve">
-    <value>無効になっている制約</value>
-  </data>
-  <data name="DatabaseObjects_Expression" xml:space="preserve">
-    <value>式</value>
-  </data>
-  <data name="DatabaseObjects_Partial" xml:space="preserve">
-    <value>一部の行だけ</value>
-  </data>
-  <data name="DatabaseObjects_Disabled" xml:space="preserve">
-    <value>無効</value>
-  </data>
-  <data name="DatabaseObjects_FromTable" xml:space="preserve">
-    <value>{0} から</value>
-  </data>
   <data name="DatabaseObjects_ReadAt" xml:space="preserve">
     <value>{0} に読み取った内容です。その後にデータベースで変わった分は出ません。</value>
   </data>
@@ -755,9 +722,6 @@
   </data>
   <data name="DatabaseObjects_ReadAtFromSchema" xml:space="preserve">
     <value>{0} にデータベースのスキーマ {1} から読み取った内容です。その後にデータベースで変わった分は出ません。</value>
-  </data>
-  <data name="DatabaseObjects_SqliteCheckNotRead" xml:space="preserve">
-    <value>SQLite の CHECK 制約は読み取らないので、ここには出ません。</value>
   </data>
   <data name="Property_Memo" xml:space="preserve">
     <value>メモ</value>

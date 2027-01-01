@@ -77,8 +77,8 @@ internal static partial class SourceRules
                 new(
                     "src/QuickER.Db.UI/SchemaSyncDialogViewModel.cs",
                     "UnqualifiedTableSchema",
-                    1,
-                    "読み直した物の一覧を、目標の図の表と組む"
+                    2,
+                    "読み直した物の一覧を、目標の図の表と組む・計画が変える表の物を引く"
                 ),
                 new(
                     "src/QuickER.Provider/DiagramMergeReconciler.cs",

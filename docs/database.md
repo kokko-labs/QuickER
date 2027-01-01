@@ -392,7 +392,8 @@ To move an existing database, use its own tooling; use QuickER's DDL to stand up
 
 The import reads the following settings that the diagram cannot hold, and shows them in the "Database-only settings" card of the table's properties panel.
 The list is for reference only, so you cannot edit it.
-DDL generation, diff sync, and the generated code do not use it.
+DDL generation and the generated code do not use it.
+Diff sync only shows it, in the confirmation before running and in the message when a sync stops partway, and does not use it for the differences or the sync SQL (see [The settings of the tables a sync changes](#the-settings-of-the-tables-a-sync-changes)).
 
 - **Unique indexes and indexes**: the ones behind a primary key or a unique constraint are left out, because the diagram already has them
 - **Triggers**: only those on the table itself
@@ -864,6 +865,22 @@ On SQL Server, PostgreSQL, and SQLite, a sync that stops rolls back as a whole, 
 
 When a sync you run in QuickER stops partway, the constraints that stayed removed are listed and you can restore them (see [Restoring constraints after a sync stops partway](#restoring-constraints-after-a-sync-stops-partway)).
 
+#### The settings of the tables a sync changes
+
+When the tables a sync changes have [database-only settings](#database-only-settings), the confirmation before running lists them by table at the end of its details.
+Indexes, triggers, and the like are not in the diagram, so the list of differences does not show them.
+The database can refuse to change or drop a column because an index or a constraint uses it, so check the list before you run the sync.
+
+- The list covers only the tables that the selected changes alter.
+  When you only add or drop a foreign key, it covers the table that holds the foreign key
+- Nothing is listed when the tables have no such settings.
+  When QuickER cannot read the settings, the confirmation says so, which does not mean there are none
+- `CHECK` constraints are not read from SQLite, so they are not listed
+- When the database refuses the SQL and the sync stops partway, QuickER reads the database again and shows the list in the failure message too.
+  It covers every table the sync changes, not only the table that caused the failure.
+  It is not shown when QuickER cannot read the database again, for example after the connection drops
+- The confirmation for "Save SQL" and the saved file do not have the list
+
 #### How the dialog behaves
 
 - **Destructive differences (drops and type changes) are unselected by default**, and executing them shows a confirmation stating that destructive changes are included.
@@ -938,7 +955,7 @@ Use it when someone else runs the script or when it runs later, such as when you
 You can save the script only before you run it.
 After a successful run the diff is read again and the SQL in the preview changes, so save the SQL before running it if you want to keep it.
 
-If the selected changes include table rebuilds, destructive changes, changes the database does not accept, constraints that the notice names, or warnings, a confirmation shows the same details as a run before the file is saved.
+If the selected changes include table rebuilds, destructive changes, changes the database does not accept, constraints that the notice names, or warnings, a confirmation shows the same details as a run before the file is saved, without [the settings of the tables a sync changes](#the-settings-of-the-tables-a-sync-changes).
 The changes that will be refused, the constraints that the notice names, and the warnings are also written, in English, in the comment at the top of the file.
 That comment also holds the dialect, the name of the database that was compared, and notes for the dialect.
 It does not hold the server name, the user name, or the password.

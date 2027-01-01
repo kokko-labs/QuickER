@@ -190,6 +190,22 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     Task<SchemaReread> IConstraintRestoreHost.RereadAsync(string progress) =>
         RefreshCoreAsync(progress);
 
+    string IConstraintRestoreHost.DescribeTableObjects(IReadOnlyList<string> tableNames) =>
+        DescribeTableObjects(tableNames);
+
+    /// <summary>挙げたテーブルの、図に入らない設定の一覧（直近に読んだ DB から引く。出すものが無ければ空）</summary>
+    private string DescribeTableObjects(IReadOnlyList<string> tableNames) =>
+        TableObjectsText.Describe(
+            SchemaDatabaseObjects.ForTableNames(
+                _live.DatabaseObjects,
+                tableNames,
+                _targetEntities,
+                _live.Entities,
+                _capabilities.UnqualifiedTableSchema
+            ),
+            _provider.Name
+        );
+
     /// <summary>差分計算・実行中でないか（再計算・実行・全選択・全解除を受け付けるか）</summary>
     private bool CanOperate() => !IsBusy;
 
@@ -495,6 +511,8 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
         {
             SchemaSyncResult? result = null;
             string? stopped = null;
+            // 読み直すと計画を作り直すので、流す計画が変えるテーブルは流す前に控える
+            var changedTables = TableObjectsText.ChangedTables(_currentPlan);
             IsExecuting = true;
             Restore.Begin(_live, _currentPlan);
 
@@ -512,13 +530,14 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             catch (Exception ex)
             {
                 // 実行器が例外で抜けるのは接続断などの途中でも起き、MySQL / Oracle では部分適用の後かもしれないので、
-                // Committed=false と同じに扱う
+                // Committed=false と同じに扱う。断られた文があったとは限らないので、テーブルの設定は添えない
                 stopped = ex.Message;
+                changedTables = [];
             }
 
             if (stopped is not null)
             {
-                await Restore.HandleStoppedAsync(stopped).ConfigureAwait(true);
+                await Restore.HandleStoppedAsync(stopped, changedTables).ConfigureAwait(true);
                 return;
             }
 
@@ -616,6 +635,10 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     /// 一覧が無い確認は従来どおり単文の <see cref="IDialogService.ConfirmWarning"/>。
     /// </para>
     /// <para>
+    /// 変えるテーブルの、図に入らない設定は、ほかの知らせを押し下げないよう詳細のいちばん後ろに置く。警告ではないので要約は変えない。
+    /// 保存の確認と保存するファイルには出さないので、<see cref="BuildConfirmDetails"/> には入れない。
+    /// </para>
+    /// <para>
     /// 再構築（<c>CreateOnly=false</c>）はテーブルを作り直して全行データを移し替える。新規テーブル作成のみ
     /// （<c>CreateOnly=true</c>）はデータの移し替えを伴わないため対象外。
     /// </para>
@@ -656,6 +679,11 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             [DescribeStops(FindStops()), Restore.DescribeForNextSync()],
             rebuildTables,
             Strings.SchemaSync_DetachedByExecute
+        );
+        var tableObjects = DescribeTableObjects(TableObjectsText.ChangedTables(_currentPlan));
+        details = string.Join(
+            Environment.NewLine + Environment.NewLine,
+            new[] { details, tableObjects }.Where(section => section.Length > 0)
         );
         summary = WithStopsSummary(summary);
 

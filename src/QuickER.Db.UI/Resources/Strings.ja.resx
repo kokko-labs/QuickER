@@ -708,4 +708,14 @@
   <data name="SchemaSync_DetachedReplacedByPrimaryKey" xml:space="preserve">
     <value>{0}（新しい主キーに置き換わる予定）</value>
   </data>
+  <data name="SchemaSync_TableObjectsHeader" xml:space="preserve">
+    <value>この同期が変えるテーブルには、次の設定があります（{0} テーブル・{1} 件）。
+図には入っていないので、差分にも出ません。</value>
+  </data>
+  <data name="SchemaSync_TableObjectsTable" xml:space="preserve">
+    <value>{0}（{1} 件）</value>
+  </data>
+  <data name="SchemaSync_TableObjectsUnread" xml:space="preserve">
+    <value>この同期が変えるテーブルの、図に入らない設定（インデックスやトリガーなど）は読み取れませんでした。</value>
+  </data>
 </root>

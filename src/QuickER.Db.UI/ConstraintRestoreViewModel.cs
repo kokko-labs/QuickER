@@ -34,6 +34,10 @@ internal interface IConstraintRestoreHost
     /// <summary>DB を読み直し、差分と、外れたままの制約の一覧を作り直す</summary>
     /// <param name="progress">読んでいる間のステータス行</param>
     Task<SchemaReread> RereadAsync(string progress);
+
+    /// <summary>挙げたテーブルの、図に入らない設定の一覧（直近に読んだ DB から引く。出すものが無ければ空）</summary>
+    /// <param name="tableNames">テーブルの名前（図の名前か、図に無いテーブルの DB の名前）</param>
+    string DescribeTableObjects(IReadOnlyList<string> tableNames);
 }
 
 /// <summary>帯に出す、外れたままの制約 1 行</summary>
@@ -191,7 +195,11 @@ public sealed partial class ConstraintRestoreViewModel : ObservableObject
     /// 失敗の知らせと「元に戻すか」の問いを 1 件にまとめるため。
     /// </remarks>
     /// <param name="error">同期が止まった理由</param>
-    internal async Task HandleStoppedAsync(string error)
+    /// <param name="changedTables">
+    /// 流した計画が変えるテーブル（読み直すと計画を作り直すので、流す前に控えたもの）。図に入らない設定を、読み直した DB から引いて添える。
+    /// 添えないなら空
+    /// </param>
+    internal async Task HandleStoppedAsync(string error, IReadOnlyList<string> changedTables)
     {
         SchemaReread reread;
 
@@ -212,21 +220,33 @@ public sealed partial class ConstraintRestoreViewModel : ObservableObject
             return;
         }
 
+        var tableObjects = _host.DescribeTableObjects(changedTables);
+
         if (!HasMissing)
         {
-            _dialogs.ShowError(
-                WithAutoIncrementNote(
-                    string.Format(Strings.SchemaSync_StoppedNothingMissing, error)
-                ),
-                Strings.Common_Error
+            var message = WithAutoIncrementNote(
+                string.Format(Strings.SchemaSync_StoppedNothingMissing, error)
             );
+
+            if (tableObjects.Length == 0)
+            {
+                _dialogs.ShowError(message, Strings.Common_Error);
+            }
+            else
+            {
+                _dialogs.ShowErrorDetails(message, tableObjects, Strings.Common_Error);
+            }
+
             return;
         }
 
         if (
             _dialogs.ConfirmWarningDetails(
                 string.Format(Strings.SchemaSync_StoppedMissing, error),
-                DescribeMissing(),
+                // 決めることの要る一覧（外れたままの制約）を先に置く
+                tableObjects.Length == 0
+                    ? DescribeMissing()
+                    : DescribeMissing() + Environment.NewLine + Environment.NewLine + tableObjects,
                 Strings.Common_Error
             )
         )

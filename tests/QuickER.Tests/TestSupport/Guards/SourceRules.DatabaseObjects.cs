@@ -20,6 +20,9 @@ internal static partial class SourceRules
         "SchemaTableObjects",
         "SchemaDatabaseObjects",
         "DatabaseObjectCollector",
+        "DatabaseObjectText",
+        "DatabaseObjectTextGroup",
+        "DatabaseObjectTextItem",
     };
 
     /// <summary>方言のプロジェクトの、クラスの名前の前置き</summary>
@@ -211,7 +214,11 @@ internal static partial class SourceRules
             .Within("QuickER.CodeGen.CSharp/")
             .Except("QuickER.Provider/IDatabaseProvider.cs", "取込の結果が一覧を持つ")
             .Except("QuickER.Provider/SchemaTableObjects.cs", "一覧の型と、図の Id へ直す関数")
-            .Except("QuickER.Provider/DatabaseObjectCollector.cs", "一覧の組み立て");
+            .Except("QuickER.Provider/DatabaseObjectCollector.cs", "一覧の組み立て")
+            .Except(
+                "QuickER.Provider/DatabaseObjectText.cs",
+                "一覧を画面の文にする（使う側は画面だけ。Provider と C# 生成から呼べば、この規則が赤になる）"
+            );
 
         return DialectClassPrefixes.Aggregate(
             scope,

@@ -693,5 +693,77 @@ namespace QuickER.Provider.Resources {
                 return ResourceManager.GetString("ImportWarningHeading_SchemaStatementNotSingle", resourceCulture);
             }
         }
+
+        public static string DatabaseObjects_UniqueIndex {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_UniqueIndex", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_Index {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_Index", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_Trigger {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_Trigger", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_CheckConstraint {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_CheckConstraint", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_ColumnDefault {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_ColumnDefault", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_InboundForeignKey {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_InboundForeignKey", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_DisabledConstraint {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_DisabledConstraint", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_Expression {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_Expression", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_Partial {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_Partial", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_Disabled {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_Disabled", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_FromTable {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_FromTable", resourceCulture);
+            }
+        }
+
+        public static string DatabaseObjects_SqliteCheckNotRead {
+            get {
+                return ResourceManager.GetString("DatabaseObjects_SqliteCheckNotRead", resourceCulture);
+            }
+        }
     }
 }

@@ -67,9 +67,6 @@ public enum UnsupportedTreatment
     /// <summary>同期・リバース：警告する（同期は計画の警告・テーブル再構築の喪失の警告）</summary>
     Warning,
 
-    /// <summary>同期：計画から外して警告する</summary>
-    ExcludeWithWarning,
-
     /// <summary>同期：DB の定義を保つ（DB から読み直して付け直す、または触らずに残す）</summary>
     Preserve,
 
