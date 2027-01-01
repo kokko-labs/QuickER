@@ -33,9 +33,13 @@ DB が断ると分かっている変更を、計画は外さない。断られ�
 ### 必ず断られる変更（RefusedChanges）
 
 - 計画は、選んだ変更のうち DB が必ず断るものを `SyncPlan.RefusedChanges` に持つ。計画からは外さず、文も流す。判定は `Sync/Assessment/RefusedChanges.cs` の 1 か所で、文の並びを歩き、文を流す時点の状態と比べる。
-- 理由は 7 種（`RefusedChangeReason`）：名前が在る・同じ定義の外部キーが在る・型の組を断る・SET NULL の子の列・主キーへ入れられない計算列・残す外部キーに断られる列の変更・残した古い側と名前が重なる。
-- 答えるのは断ると測った形だけ。断るか分からない形（測っていない型の組・候補キーを証明できない外部キー・既存の行・長さの上限・索引や CHECK の名前）は警告が受け持つ。
+- 理由は 8 種（`RefusedChangeReason`）：名前が在る・同じ定義の外部キーが在る・型の組を断る・SET NULL の子の列・主キーへ入れられない計算列・残す外部キーに断られる列の変更・残す外部キーに断られる主キーの解除・残した古い側と名前が重なる。
+- 答えるのは断ると測った形だけ。断るか分からない形（候補キーを証明できない外部キー・一意制約の削除・既存の行・長さの上限・索引や CHECK の名前）は、理由を前もって言わない。測っていない型の組は警告（`SelectedForeignKeyTypesUncertain`）が受け持つ。
   - MySQL の同じ表の外部キーと一意制約の同じ名前は、DB の索引で答えが変わるので、注意（`ForeignKeySharesUniqueConstraintName`）だけにする。
+  - 残す外部キーに断られる主キーの解除（`PrimaryKeyHeldByForeignKey`・1553）は MySQL でだけ答える。図に入らない索引も代わりになるので、取込が主キーのほかの索引の先頭の列（`SchemaImportResult.IndexLeadingColumns`）を持ち帰り、外部キーの列で始まる索引が 1 本も無いときだけ名指しする。
+    - 名指しが漏れる形：外部キーの列で始まる索引はあるが、代わりにならない（先頭の列だけが同じ・式の索引）とき。索引を読めなかったとき（`null`）も名指ししない。どれも外した制約は流す前の知らせにある。
+    - 列名は大文字小文字を無視して比べる。索引の事実は、文の並びにも前寄せにも使わない。
+    - ガード：期待の行 `realdb-mysql-held-primary-key-*`・`plan-mysql-held-primary-key-without-index-facts`。台帳の項目 `dn4-primary-key-held`。
   - 残す外部キーに断られる列の変更は、暗黙コミットの方言でだけ答える。SQL Server・PostgreSQL は `ForeignKeyColumnTypeMismatch` の警告が知らせる。
 - 暗黙コミットの方言（MySQL・Oracle）の並び：
   - 先頭に置いても必ず断られる文の最初の 1 つを、計画の先頭へ移す。相手がこの同期で作る表・制約なら、相手を作る文も一緒に移す。

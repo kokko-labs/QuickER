@@ -310,6 +310,18 @@ namespace QuickER.Provider.Resources {
             }
         }
 
+        public static string Sync_Error_SqliteForeignKeyWithoutKey {
+            get {
+                return ResourceManager.GetString("Sync_Error_SqliteForeignKeyWithoutKey", resourceCulture);
+            }
+        }
+
+        public static string Sync_Error_SqliteForeignKeyUncheckable {
+            get {
+                return ResourceManager.GetString("Sync_Error_SqliteForeignKeyUncheckable", resourceCulture);
+            }
+        }
+
         public static string Sync_Error_RolledBack {
             get {
                 return ResourceManager.GetString("Sync_Error_RolledBack", resourceCulture);

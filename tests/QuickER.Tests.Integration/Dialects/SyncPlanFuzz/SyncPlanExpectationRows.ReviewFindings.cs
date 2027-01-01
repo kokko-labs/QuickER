@@ -20,7 +20,6 @@ internal static partial class SyncPlanExpectationRows
         [
             .. PrimaryKeyReplacedUniqueNameRows(),
             ForeignKeyPairSetDelimiterRow(),
-            UniqueDropBreakingSameNamedForeignKeysRow(),
             CompensatingViewChangeAcrossTablesRow(),
             DroppedParentOfTwoProtectedChildrenRow(),
             DroppedParentColumnOfTwoProtectedChildrenRow(),
@@ -310,59 +309,6 @@ internal static partial class SyncPlanExpectationRows
             "AlterPrimaryKey/Add: AlterPrimaryKey pd1_q",
             "AddForeignKey: AddForeignKey pd1_r.r1 fk=fk_pd1_r; AddForeignKey pd1_c.c fk=fk_pd1_c",
         ];
-
-    /// <summary>
-    /// PE4：一意制約の削除が、別の子の表の同じ名前の外部キー 2 本を壊しうるとき、警告を子の表ごとに 1 件ずつ出す（外部キーの名前が表ごとの
-    /// 方言）。Detail が名前だけだと、同じ値の警告として 1 件に畳まれる
-    /// </summary>
-    private static ScenarioRow<SyncPlanExpectationInput> UniqueDropBreakingSameNamedForeignKeysRow() =>
-        Row(
-                "plan-warning-unique-drop-may-break-fk-same-name-on-two-child-tables-named-per-child",
-                "同期: 一意制約の削除が、別の子の表の同じ名前の外部キー 2 本を壊しうるとき、子の表ごとに名指しする",
-                [DialectNames.PostgreSql, DialectNames.Sqlite]
-            )
-            .LiveWith(w =>
-            {
-                var type = X.IntType(w.Capability);
-                w.Live.Table("pe4_p", S.Pk("id", type), S.NotNull("u", type));
-                w.Live.Unique("pe4_p", "uq_pe4_p_u", "u");
-                w.Live.Table("pe4_c1", S.Pk("id", type), S.Nullable("pu", type));
-                w.Live.Fk("pe4_p", "pe4_c1", "fk_pe4", ("u", "pu"));
-                w.Live.Table("pe4_c2", S.Pk("id", type), S.Nullable("pu", type));
-                w.Live.Fk("pe4_p", "pe4_c2", "fk_pe4", ("u", "pu"));
-            })
-            .TargetWith(w =>
-            {
-                var type = X.IntType(w.Capability);
-                w.Target.Table("pe4_p", S.Pk("id", type), S.NotNull("u", type));
-                w.Target.Table("pe4_c1", S.Pk("id", type), S.Nullable("pu", type));
-                w.Target.Fk("pe4_p", "pe4_c1", "fk_pe4", ("u", "pu"));
-                w.Target.Table("pe4_c2", S.Pk("id", type), S.Nullable("pu", type));
-                w.Target.Fk("pe4_p", "pe4_c2", "fk_pe4", ("u", "pu"));
-            })
-            .Select(items => RealScenarios.SelectKinds(items, SchemaDiffKind.DropUniqueConstraint))
-            .Expect(e =>
-                e.Warnings.Single(
-                    "UniqueConstraintDropMayBreakForeignKey(pe4_p): pe4_c1.fk_pe4",
-                    "UniqueConstraintDropMayBreakForeignKey(pe4_p): pe4_c2.fk_pe4"
-                )
-            )
-            .Tagged(
-                RowTag
-                    .Ledger("pe4")
-                    .Except(
-                        DialectNames.SqlServer,
-                        "外部キーの名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない（ConstraintNameScope）"
-                    )
-                    .Except(
-                        DialectNames.MySql,
-                        "外部キーの名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない（ConstraintNameScope）"
-                    )
-                    .Except(
-                        DialectNames.Oracle,
-                        "制約の名前がスキーマで一意で、別の表に同じ名前の外部キーを持てない（ConstraintNameScope）"
-                    )
-            );
 
     /// <summary>
     /// PC1：列を pc1_a から pc1_b へ移す（計画全体では pc1_v1 は 5 列のまま読める）。無関係な pc1_c.w の削除が pc1_v2 を壊す。計画全体で

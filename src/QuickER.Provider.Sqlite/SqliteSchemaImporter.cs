@@ -78,7 +78,6 @@ public class SqliteSchemaImporter : ISchemaImporter
             tables,
             tableCreateSql,
             withoutRowidByTable,
-            strictTables,
             tableWarnings,
             excludedNames,
             replayTableSql
@@ -156,7 +155,7 @@ public class SqliteSchemaImporter : ISchemaImporter
             )
             .ConfigureAwait(false);
 
-        // 次の 2 つの判定が共有する、索引（主キー・一意制約の自動の索引を含む）のキーと照合順序
+        // 索引（主キー・一意制約の自動の索引を含む）のキーと照合順序
         var indexKeys = SqliteIndexKeys.Load(conn, commandTimeoutSeconds);
         AddIndexes(databaseObjects, indexKeys);
 
@@ -168,13 +167,6 @@ public class SqliteSchemaImporter : ISchemaImporter
             indexSql,
             [.. tables.Values.Select(entry => entry.Key)],
             commandTimeoutSeconds
-        );
-
-        // 実行器の接続では外部キーの検査が断られる親のキー（使えるキーの無い列の組）
-        var uncheckableParentKeys = SqliteRebuildBlockers.CollectUncheckableParentKeys(
-            conn,
-            indexKeys,
-            [.. tables.Values.Select(entry => entry.Key)]
         );
 
         // DDL へ出せない型表記は、後で DDL / 同期を叩いた瞬間に図全体を止める。取込完了時に名指しする
@@ -199,13 +191,9 @@ public class SqliteSchemaImporter : ISchemaImporter
             ColumnDefaults = defaults,
             LiveDependentCheck = liveDependentCheck,
             RebuildBlockers = rebuildBlockers,
-            UncheckableParentKeys = uncheckableParentKeys,
             PrimaryKeyNames = [],
             DatabaseObjects = databaseObjects.Build(),
             AutoIncrementColumns = [],
-            ColumnTypeRestrictions = strictTables
-                .Select(table => (ITableColumnTypeRestriction)new SqliteStrictTable(table))
-                .ToList(),
         };
     }
 
@@ -248,7 +236,6 @@ ORDER BY name;";
         Dictionary<string, SchemaTableEntry> Tables,
         Dictionary<string, string> CreateSql,
         Dictionary<string, bool> WithoutRowidByTable,
-        List<string> StrictTables,
         List<SchemaImportWarning> Warnings,
         List<string> ExcludedNames,
         List<(string Name, string? Sql)> ReplayTableSql
@@ -261,8 +248,6 @@ ORDER BY name;";
         var createSql = new Dictionary<string, string>(SchemaNames.Comparer);
         var withoutRowidByTable = new Dictionary<string, bool>(StringComparer.Ordinal);
 
-        // 取り込んだ表のうち STRICT の表（足す列の型を限る＝計画が断られる型の列の追加を外す）。取り込まない表は同期が触れないので入れない
-        var strictTables = new List<string>();
         var warnings = new List<SchemaImportWarning>();
 
         // 取り込まない表・ビューの名前（外部キーの参照先が「DB にあるが外した表」かを見分けるため）
@@ -366,11 +351,6 @@ ORDER BY name;";
             dict[entry.Key] = entry;
             withoutRowidByTable[entry.Key] = hasTableListEntry && tableListEntry.WithoutRowid;
 
-            if (hasTableListEntry && tableListEntry.Strict)
-            {
-                strictTables.Add(entry.Key);
-            }
-
             if (sql is not null)
             {
                 createSql[name] = sql;
@@ -391,15 +371,7 @@ ORDER BY name;";
             excludedNames.Add(view);
         }
 
-        return (
-            dict,
-            createSql,
-            withoutRowidByTable,
-            strictTables,
-            warnings,
-            excludedNames,
-            replayTableSql
-        );
+        return (dict, createSql, withoutRowidByTable, warnings, excludedNames, replayTableSql);
     }
 
     /// <summary>
@@ -540,7 +512,6 @@ ORDER BY rowid;";
         var nameOrdinal = reader.GetOrdinal("name");
         var typeOrdinal = reader.GetOrdinal("type");
         var withoutRowidOrdinal = reader.GetOrdinal("wr");
-        var strictOrdinal = reader.GetOrdinal("strict");
 
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -554,19 +525,14 @@ ORDER BY rowid;";
             var name = reader.GetString(nameOrdinal);
             var type = reader.GetString(typeOrdinal);
             var withoutRowid = reader.GetInt64(withoutRowidOrdinal) != 0;
-            var strict = reader.GetInt64(strictOrdinal) != 0;
-            result[name] = new SqliteTableListEntry(type, withoutRowid, strict);
+            result[name] = new SqliteTableListEntry(type, withoutRowid);
         }
 
         return result;
     }
 
-    /// <summary><c>PRAGMA table_list</c> の 1 行分（種別・WITHOUT ROWID か・STRICT か）</summary>
-    private readonly record struct SqliteTableListEntry(
-        string Type,
-        bool WithoutRowid,
-        bool Strict
-    );
+    /// <summary><c>PRAGMA table_list</c> の 1 行分（種別・WITHOUT ROWID か）</summary>
+    private readonly record struct SqliteTableListEntry(string Type, bool WithoutRowid);
 
     /// <summary>1 テーブルの列定義と主キーを PRAGMA table_xinfo から読み込む</summary>
     /// <remarks>

@@ -47,7 +47,6 @@ internal static class SyncPlanCapabilityNetDimensions
         nameof(SyncDialectCapabilities.ForeignKeyRequiresLeadingIndex),
         nameof(SyncDialectCapabilities.PersistsForeignKeyConstraintNames),
         nameof(SyncDialectCapabilities.ColumnReorder),
-        nameof(SyncDialectCapabilities.SetDefaultRequiresColumnDefault),
         nameof(SyncDialectCapabilities.SetNullRequiresNullableChildColumn),
         nameof(SyncDialectCapabilities.SupportsSchemaQualifiedTableNames),
         nameof(SyncDialectCapabilities.ChecksDefaultOnColumnTypeChange),
@@ -84,7 +83,6 @@ internal static class SyncPlanCapabilityNetDimensions
         ("ForeignKeyRequiresLeadingIndex", ["False", "False", "True", "False", "False"]),
         ("PersistsForeignKeyConstraintNames", ["True", "True", "True", "True", "False"]),
         ("ColumnReorder", ["None", "None", "Native", "None", "Rebuild"]),
-        ("SetDefaultRequiresColumnDefault", ["True", "False", "False", "False", "False"]),
         ("SetNullRequiresNullableChildColumn", ["True", "False", "True", "False", "False"]),
         ("SupportsSchemaQualifiedTableNames", ["True", "True", "True", "True", "False"]),
         ("ChecksDefaultOnColumnTypeChange", ["True", "True", "True", "True", "False"]),
@@ -541,6 +539,11 @@ internal static class SyncPlanCapabilityNetRunner
                 dialect.Name,
                 live.Diagram.Entities
             ),
+            IndexLeadingColumns = SyncPlanFuzzDialect.IndexLeadingColumns(
+                dialect.Name,
+                live.Diagram.Entities,
+                live.Diagram.Relationships
+            ),
             Warnings = [.. live.ImportWarnings],
         };
         var (targetEntities, targetRelationships) = SyncPlanFuzzRunner.CloneWithFreshIds(before);
@@ -740,6 +743,7 @@ internal static class SyncPlanCapabilityNetRunner
                 before.ForeignKeyBindings,
                 unmodeledNames: context.UnmodeledConstraintNames,
                 virtualGeneratedColumns: context.VirtualGeneratedColumns,
+                readsIndexes: context.IndexLeadingColumns is not null,
                 notices: SyncDetachNoticeText.Of(planned, before, capabilities)
             );
     }
@@ -832,6 +836,7 @@ internal static class SyncPlanCapabilityNetRunner
                     ColumnByteLengths = before.ColumnByteLengths,
                     ForeignKeyBindings = before.ForeignKeyBindings,
                     VirtualGeneratedColumns = before.VirtualGeneratedColumns,
+                    IndexLeadingColumns = before.IndexLeadingColumns,
                     UnmodeledConstraintNames = SyncPlanContext
                         .FromImport(before)
                         .UnmodeledConstraintNames,
@@ -2235,6 +2240,12 @@ internal static class SyncPlanCapabilityNetRunner
                             )
                         ),
                     ],
+                    IndexLeadingColumns = before
+                        .IndexLeadingColumns?.Select(i => new SchemaIndexLeadingColumn(
+                            Fold(i.TableName),
+                            i.ColumnName is { } column ? Fold(column) : null
+                        ))
+                        .ToList(),
                     // 制約名の綴りは畳まない（外部キー・一意制約の名前と同じ）
                     UnmodeledConstraintNames =
                     [

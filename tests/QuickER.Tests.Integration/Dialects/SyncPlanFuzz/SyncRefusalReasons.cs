@@ -53,20 +53,32 @@ internal enum RefusalSource
 
     /// <summary>計画が名指しした変更か、計画の警告（<see cref="SyncRefusalReasons.NamedRefusals"/>）</summary>
     Named,
+
+    /// <summary>選んだ変更そのものの、外部キーとキーの食い違い（<see cref="SyncKeyFacts"/>。DB の事実から答え、計画の知らせを読まない）</summary>
+    KeyFact,
 }
 
-/// <summary>暗黙コミットの方言（MySQL・Oracle）で断られた文に、独立の理由があるか（実 DB の表明 1）</summary>
+/// <summary>断られた同期に、独立の理由があるか（実 DB の表明 1）</summary>
 /// <remarks>
 /// <para>
 /// 理由は、断られた文の種類と DB のエラーから、製品の判定を読まずに決める。行の値と長さの上限の断りは、計画が前もって言わない。その代わり、流す
 /// 前の知らせが、止まると外れたまま残りうる制約を名指ししていることを求める。
 /// </para>
 /// <para>
-/// 名前の重なり・参照されているキーの削除などの、計画が前もって分かる断りは、計画の名指し（<see cref="SyncPlan.RefusedChanges"/>）か、対応する種類の
+/// 外部キーの参照先がキーでない・外部キーが頼るキーを外す、という断りは、選んだ変更そのものの食い違いだとテストの側の事実
+/// （<see cref="SyncKeyFacts"/>）で確かめる。計画がそれを知らせているかは問わない。
+/// </para>
+/// <para>
+/// まとめて巻き戻る方言（SQL Server・PostgreSQL・SQLite）は、断られた文を結果に持たないので、エラーだけで見る。名指しと警告は、
+/// エラーがその制約か表を名指しするものだけを数える（SQLite を除く）。何も変わらないので、
+/// 行の値による断りの知らせも求めない代わりに、ケースの宣言を求める。
+/// </para>
+/// <para>
+/// 名前の重なりなどの、ほかの計画が前もって分かる断りは、計画の名指し（<see cref="SyncPlan.RefusedChanges"/>）か、対応する種類の
 /// 警告を求める。流す前の知らせだけでは足りない。足りることにすると、文の並びを誤った計画が、知らせを出しただけで緑になる。
 /// </para>
 /// <para>
-/// エラーの文は、MySQL は英語の文、Oracle は番号で見る（Oracle の文は接続の言語で変わる）。どちらの表にも無いエラーは理由が無いとみなす。
+/// エラーの文は英語の文で見て、Oracle は番号で見る（Oracle の文は接続の言語で変わる）。どの表にも無いエラーは理由が無いとみなす。
 /// 表に足すときは、行の値か長さの上限による断りかを確かめる。
 /// </para>
 /// </remarks>
@@ -191,15 +203,6 @@ internal static class SyncRefusalReasons
         ),
         (
             DialectNames.MySql,
-            "Missing unique key",
-            [],
-            [
-                SyncPlanWarningKind.ForeignKeyNotOnCandidateKey,
-                SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey,
-            ]
-        ),
-        (
-            DialectNames.MySql,
             "are incompatible",
             [RefusedChangeReason.TypesRefused, RefusedChangeReason.ColumnHeldByForeignKey],
             [SyncPlanWarningKind.ForeignKeyColumnTypeMismatch]
@@ -225,9 +228,11 @@ internal static class SyncRefusalReasons
         (
             DialectNames.MySql,
             "Cannot drop index",
-            [RefusedChangeReason.ReplacedConstraintKept],
             [
-                SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey,
+                RefusedChangeReason.ReplacedConstraintKept,
+                RefusedChangeReason.PrimaryKeyHeldByForeignKey,
+            ],
+            [
                 SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
                 // 子の列が NOT NULL になる SET NULL の外部キーは付け直せないので、計画は外さずに残す。その外部キーが使う親のキーの解除が断られる
                 SyncPlanWarningKind.SetNullOnNotNullColumn,
@@ -276,44 +281,127 @@ internal static class SyncRefusalReasons
         ),
         (
             DialectNames.Oracle,
-            "ORA-02270",
-            [],
-            [
-                SyncPlanWarningKind.ForeignKeyNotOnCandidateKey,
-                SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey,
-            ]
-        ),
-        (
-            DialectNames.Oracle,
             "ORA-02273",
             [RefusedChangeReason.ReplacedConstraintKept],
-            [
-                SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey,
-                SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
-            ]
+            [SyncPlanWarningKind.ForeignKeyColumnTypeMismatch]
         ),
         (DialectNames.Oracle, "ORA-01722", [], [SyncPlanWarningKind.DefaultOnColumnTypeKindChange]),
+        (
+            DialectNames.SqlServer,
+            "There is already an object named",
+            [RefusedChangeReason.NameHeld],
+            []
+        ),
+        (
+            DialectNames.SqlServer,
+            "Cannot create, drop, enable, or disable more than one constraint",
+            [RefusedChangeReason.NameHeld],
+            []
+        ),
+        (
+            DialectNames.SqlServer,
+            "is not the same data type as referencing column",
+            [RefusedChangeReason.TypesRefused],
+            []
+        ),
+        (
+            DialectNames.SqlServer,
+            "is not the same length or scale as referencing column",
+            [RefusedChangeReason.TypesRefused],
+            []
+        ),
+        (
+            DialectNames.SqlServer,
+            "with the SET NULL referential action",
+            [RefusedChangeReason.ChildColumnNotNullable],
+            []
+        ),
+        (
+            DialectNames.SqlServer,
+            "Cannot define PRIMARY KEY constraint on nullable column",
+            [RefusedChangeReason.ComputedColumnInPrimaryKey],
+            []
+        ),
+        // 型が食い違うことになる外部キーは付け直せないので、計画は外さずに残す。その外部キーが、列の変更と親のキーの解除を断らせる
+        (
+            DialectNames.SqlServer,
+            "is dependent on column",
+            [],
+            [SyncPlanWarningKind.ForeignKeyColumnTypeMismatch]
+        ),
+        (
+            DialectNames.SqlServer,
+            "is being referenced by table",
+            [],
+            [
+                SyncPlanWarningKind.ForeignKeyColumnTypeMismatch,
+                // NOT NULL の子の列を持つ SET NULL の外部キーも付け直せないので、計画は外さずに残す
+                SyncPlanWarningKind.SetNullOnNotNullColumn,
+            ]
+        ),
+        (DialectNames.PostgreSql, "42710", [RefusedChangeReason.NameHeld], []),
+        (DialectNames.PostgreSql, "42P07", [RefusedChangeReason.NameHeld], []),
+        (
+            DialectNames.PostgreSql,
+            "cannot be implemented",
+            [RefusedChangeReason.TypesRefused],
+            [SyncPlanWarningKind.ForeignKeyColumnTypeMismatch]
+        ),
+        (
+            DialectNames.PostgreSql,
+            "cannot drop constraint",
+            [],
+            [SyncPlanWarningKind.ForeignKeyColumnTypeMismatch]
+        ),
+        (
+            DialectNames.PostgreSql,
+            "cannot be cast automatically",
+            [],
+            [SyncPlanWarningKind.DefaultOnColumnTypeKindChange]
+        ),
+        (
+            DialectNames.Sqlite,
+            "unknown database",
+            [],
+            [SyncPlanWarningKind.SchemaQualifiedTableName]
+        ),
+        // 作り直しが列の照合順序を落とし、トリガーの ON CONFLICT の対象がキーと合わなくなる
+        (
+            DialectNames.Sqlite,
+            nameof(QuickER.Provider.Resources.Strings.Sync_Error_SqliteBrokenTrigger),
+            [],
+            [SyncPlanWarningKind.TableRebuildDropsColumnAttribute]
+        ),
     ];
 
     /// <summary>断られた文の理由の出どころ（理由が無ければ <c>null</c>）</summary>
-    /// <param name="dialect">方言名（DDL を文ごとに確定する方言）</param>
+    /// <param name="dialect">方言名</param>
     /// <param name="plan">計画</param>
     /// <param name="result">断られた実行の結果</param>
     /// <param name="notices">流す前の知らせ</param>
     /// <param name="declared">ケースが宣言した、既存の行で断られる文</param>
     /// <param name="before">同期の前の取込の結果</param>
+    /// <param name="keyFact">キーの食い違いの判定（<see cref="SyncKeyFacts.Explain"/>）</param>
     public static RefusalSource? SourceOf(
         string dialect,
         SyncPlan plan,
         SchemaSyncResult result,
         int notices,
         IReadOnlyCollection<FuzzDataFailure> declared,
-        SchemaImportResult before
+        SchemaImportResult before,
+        SyncKeyVerdict? keyFact
     )
     {
-        if (SyncPlanFuzzRunner.IsDeclaredDataFailure(result, declared, statementwise: true))
+        var statementwise = dialect is DialectNames.MySql or DialectNames.Oracle;
+
+        if (SyncPlanFuzzRunner.IsDeclaredDataFailure(result, declared, statementwise))
         {
             return RefusalSource.Declared;
+        }
+
+        if (keyFact is { Explained: true })
+        {
+            return RefusalSource.KeyFact;
         }
 
         var statement = FailedStatement(result);
@@ -332,13 +420,23 @@ internal static class SyncRefusalReasons
 
         return NamedRefusals.Any(r =>
             r.Dialect == dialect
-            && Has(error, r.Error)
+            && Has(error, TextOf(r.Error))
             && (
                 plan.RefusedChanges.Any(change =>
-                    r.Reasons.Contains(change.Reason) && IsAbout(change, statement, kind)
+                    r.Reasons.Contains(change.Reason)
+                    && (
+                        statementwise
+                            ? IsAbout(change, statement, kind)
+                            : IsNamedBy(dialect, error, change)
+                    )
                 )
                 || plan.Warnings.Any(w =>
-                    r.Warnings.Contains(w.Kind) && IsAbout(w, statement, kind, before)
+                    r.Warnings.Contains(w.Kind)
+                    && (
+                        statementwise
+                            ? IsAbout(w, statement, kind, before)
+                            : IsNamedBy(dialect, error, w, before)
+                    )
                 )
             )
         )
@@ -432,7 +530,7 @@ internal static class SyncRefusalReasons
 
     /// <summary>計画の警告が、断られた文のことか</summary>
     /// <remarks>
-    /// 外部キーの追加は、その外部キーの名前まで合わせる。付け直せない SET NULL の外部キーの警告は、キーを外す文では、残した外部キーの親の表の文、
+    /// 付け直せない SET NULL の外部キーの警告は、キーを外す文では、残した外部キーの親の表の文、
     /// 列を変える文では、その外部キーの子の表の文のことだけ。
     /// </remarks>
     private static bool IsAbout(
@@ -443,12 +541,7 @@ internal static class SyncRefusalReasons
     ) =>
         kind switch
         {
-            RefusedStatementKind.AddForeignKey => warning.Kind
-                is not (
-                    SyncPlanWarningKind.ForeignKeyNotOnCandidateKey
-                    or SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey
-                )
-                || Mentions(statement, warning.Detail),
+            RefusedStatementKind.AddForeignKey => true,
             _ when warning.Kind != SyncPlanWarningKind.SetNullOnNotNullColumn => true,
             RefusedStatementKind.DropPrimaryKey or RefusedStatementKind.DropConstraint => ParentsOf(
                     warning,
@@ -458,7 +551,29 @@ internal static class SyncRefusalReasons
             _ => Mentions(statement, warning.TableName),
         };
 
-    /// <summary>警告（Detail は「外部キーの制約名 (子の列, …)」）が名指しする、同期の前の DB の外部キーの親の表</summary>
+    /// <summary>まとめて巻き戻る方言のエラーが、名指しした変更の制約か表を名指しするか</summary>
+    /// <remarks>
+    /// NULL を持てる列を主キーへ入れる断りだけは、エラーが主キーの名前でなく表を名指しする。SQLite のエラーは制約も表も名指ししないものが
+    /// あるので、種類だけで決める。
+    /// </remarks>
+    private static bool IsNamedBy(string dialect, string error, RefusedChange change) =>
+        dialect == DialectNames.Sqlite
+        || change.ConstraintName.Length > 0 && Mentions(error, change.ConstraintName)
+        || change.Reason == RefusedChangeReason.ComputedColumnInPrimaryKey
+            && Mentions(error, change.Item.TableName);
+
+    /// <summary>まとめて巻き戻る方言のエラーが、警告の外部キー・その親の表・列のどれかを名指しするか</summary>
+    private static bool IsNamedBy(
+        string dialect,
+        string error,
+        SyncPlanWarning warning,
+        SchemaImportResult before
+    ) =>
+        dialect == DialectNames.Sqlite
+        || Mentions(error, warning.Detail.Split(" (")[0])
+        || ParentsOf(warning, before).Any(parent => Mentions(error, parent));
+
+    /// <summary>警告（Detail は「外部キーの制約名」か「外部キーの制約名 (子の列, …)」）が名指しする、同期の前の DB の外部キーの親の表</summary>
     private static IEnumerable<string> ParentsOf(
         SyncPlanWarning warning,
         SchemaImportResult before
@@ -469,11 +584,15 @@ internal static class SyncRefusalReasons
         where
             SchemaNames.AreSame(child.TableName, warning.TableName)
             && relationship.ConstraintName is { Length: > 0 } name
-            && warning.Detail.StartsWith(name + " (", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                warning.Detail.Split(" (")[0],
+                name,
+                StringComparison.OrdinalIgnoreCase
+            )
         select parent.TableName;
 
     /// <summary>文が、その名前の制約を作るか（<c>CONSTRAINT 名前</c>。名前は全部が同じこと）</summary>
-    private static bool Creates(string statement, string name) =>
+    internal static bool Creates(string statement, string name) =>
         name.Length > 0
         && Regex.IsMatch(
             statement,
@@ -481,8 +600,20 @@ internal static class SyncRefusalReasons
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
         );
 
-    private static string ErrorOf(SchemaSyncResult result) =>
+    internal static string ErrorOf(SchemaSyncResult result) =>
         result.Error ?? result.Batches.FirstOrDefault(b => !b.Success)?.Error ?? string.Empty;
+
+    /// <summary>エラーの文（同期の実行器の文言は、実行の UI カルチャで変わるので、resx の名前から引いて引数の前までを見る）</summary>
+    internal static string TextOf(string error) =>
+        error.StartsWith("Sync_Error_", StringComparison.Ordinal)
+            ? QuickER
+                .Provider.Resources.Strings.ResourceManager.GetString(
+                    error,
+                    System.Globalization.CultureInfo.CurrentUICulture
+                )!
+                .Split("{0}")[0]
+                .TrimEnd()
+            : error;
 
     private static string WithoutComments(string sql) =>
         string.Join(
@@ -496,7 +627,7 @@ internal static class SyncRefusalReasons
         text.Contains(part, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>文が、識別子として区切られた名前を含むか（修飾された表は最後の部分で見る）</summary>
-    private static bool Mentions(string statement, string name)
+    internal static bool Mentions(string statement, string name)
     {
         var last = name.Trim();
         last = last[(last.LastIndexOf('.') + 1)..];

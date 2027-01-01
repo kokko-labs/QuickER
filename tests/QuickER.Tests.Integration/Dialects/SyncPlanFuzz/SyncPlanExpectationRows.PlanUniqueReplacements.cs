@@ -295,7 +295,7 @@ internal static partial class SyncPlanExpectationRows
         );
         yield return UniqueReplacementRows(
             "twin-moved-and-new-column-referenced",
-            "残した一意制約が作るはずだった列 x への外部キーも足す（Oracle は外部キーに候補キーが無いと警告し、DB が断る。消えてよいのは作り直しを選んだ uq_b の古い形だけ）",
+            "残した一意制約が作るはずだった列 x への外部キーも足す（Oracle は、外部キーの参照先がキーでないので DB が断る。消えてよいのは作り直しを選んだ uq_b の古い形だけ）",
             (s, d) =>
                 UniqueReplacementTables(s, d)
                     .WithUnique("ur_c", "uq_a", "v", "w", "x")
@@ -311,7 +311,7 @@ internal static partial class SyncPlanExpectationRows
                         "ur_c uq_b (v,x)"
                     ) with
                     {
-                        Reasons = [UniqueBlockedReason, "ForeignKeyNotOnCandidateKey(ur_a): fk_x"],
+                        Reasons = [UniqueBlockedReason],
                         Outcome = "failed: *",
                     }
                     : MovedTwinsApplied(),
@@ -331,7 +331,6 @@ internal static partial class SyncPlanExpectationRows
                 d == DialectNames.MySql
                     ? new([], [], ["ur_c uq_a (v)"])
                     {
-                        Reasons = ["UniqueConstraintDropMayBreakForeignKey(ur_c): ur_a.fk_v"],
                         Outcome =
                             "failed: *Cannot drop index 'uq_a': needed in a foreign key constraint*",
                         RollsBack = true,
@@ -445,13 +444,11 @@ internal static partial class SyncPlanExpectationRows
                     // 同じ列の 2 本は 1 つの索引になる
                     DialectNames.Sqlite => new([], [], ["ur_t - (v)", "ur_t - (w)"])
                     {
-                        Reasons = ["UniqueConstraintDropMayBreakForeignKey(ur_t): ur_f.fk_t"],
                         Outcome = "failed: *",
                         RollsBack = true,
                     },
                     _ => new([], [], ["ur_t uq_a (v)", "ur_t uq_b (v)", "ur_t uq_x (w)"])
                     {
-                        Reasons = ["UniqueConstraintDropMayBreakForeignKey(ur_t): ur_f.fk_t"],
                         Outcome = "failed: *",
                         RollsBack = true,
                     },
@@ -464,10 +461,7 @@ internal static partial class SyncPlanExpectationRows
                     {
                         Reasons = ["UniqueConstraintRebuildKeptForForeignKey(ur_t): uq_b (fk_t)"],
                     }
-                    : new([], [], [])
-                    {
-                        Reasons = ["UniqueConstraintDropMayBreakForeignKey(ur_t): ur_f.fk_t"],
-                    }
+                    : new([], [], []) { }
         );
         yield return UniqueReplacementRows(
             "rebuild-kept-beside-primary-key",
@@ -498,7 +492,6 @@ internal static partial class SyncPlanExpectationRows
                             d == DialectNames.MySql
                                 ? ["AlterColumn ur_f.tb: ColumnHeldByForeignKey *"]
                                 : [],
-                        Reasons = ["UniqueConstraintDropMayBreakForeignKey(ur_t): ur_f.fk_t"],
                         Outcome = "failed: *",
                         RollsBack = true,
                     },

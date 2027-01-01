@@ -660,18 +660,6 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmForeignKeyRebuildRisk {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyRebuildRisk", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmUniqueConstraintDropRisk {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmUniqueConstraintDropRisk", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteConfirmForeignKeyTypeMismatch {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyTypeMismatch", resourceCulture);
@@ -680,12 +668,6 @@ namespace QuickER.Db.UI.Resources {
         public static string SchemaSync_ExecuteConfirmSelectedItemRequiresUnselected {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmSelectedItemRequiresUnselected", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey", resourceCulture);
             }
         }
 
@@ -767,21 +749,9 @@ namespace QuickER.Db.UI.Resources {
             }
         }
 
-        public static string SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable", resourceCulture);
-            }
-        }
-
         public static string SchemaSync_ExecuteConfirmColumnDefinitionUnreadable {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmColumnDefinitionUnreadable", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey", resourceCulture);
             }
         }
 
@@ -830,12 +800,6 @@ namespace QuickER.Db.UI.Resources {
         public static string SchemaSync_ExecuteConfirmDescriptionCharactersReplaced {
             get {
                 return ResourceManager.GetString("SchemaSync_ExecuteConfirmDescriptionCharactersReplaced", resourceCulture);
-            }
-        }
-
-        public static string SchemaSync_ExecuteConfirmSetDefaultOnNotNullColumn {
-            get {
-                return ResourceManager.GetString("SchemaSync_ExecuteConfirmSetDefaultOnNotNullColumn", resourceCulture);
             }
         }
 
@@ -1232,6 +1196,12 @@ namespace QuickER.Db.UI.Resources {
         public static string SchemaSync_ReasonColumnHeldByForeignKey {
             get {
                 return ResourceManager.GetString("SchemaSync_ReasonColumnHeldByForeignKey", resourceCulture);
+            }
+        }
+
+        public static string SchemaSync_ReasonPrimaryKeyHeldByForeignKey {
+            get {
+                return ResourceManager.GetString("SchemaSync_ReasonPrimaryKeyHeldByForeignKey", resourceCulture);
             }
         }
 

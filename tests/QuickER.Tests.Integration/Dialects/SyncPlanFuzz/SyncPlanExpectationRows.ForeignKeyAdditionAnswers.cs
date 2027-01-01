@@ -307,10 +307,11 @@ internal static partial class SyncPlanExpectationRows
                                 x.Sections.Absent("DropForeignKey: *", "AddForeignKey: *")
                                     .Warnings.Contains("ForeignKeyColumnTypeMismatch(fa_c): fk_fa");
 
-                                // 外部キーを張ったままの列の変更を必ず断る（ほかの方言は主キーの解除が断られる）
+                                // 主キーの解除と、外部キーを張ったままの列の変更を必ず断る（ほかの方言も主キーの解除は断られるが、名指ししない）
                                 if (dialect == DialectNames.MySql)
                                 {
-                                    x.Refused.Exact(
+                                    x.Refused.Unordered(
+                                        "AlterPrimaryKey fa_p*: PrimaryKeyHeldByForeignKey*(fa_c.fk_fa)",
                                         "AlterColumn fa_c.pid*: ColumnHeldByForeignKey*(fa_c.fk_fa > fa_c.pid *)"
                                     );
                                 }

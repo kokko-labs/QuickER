@@ -171,7 +171,7 @@ internal static class SyncPlanFuzzNotGenerated
                     "MySQL の先頭の列だけを参照する外部キー（非標準キー）",
                     "MySQL 8.4 の既定（restrict_fk_on_non_standard_key=ON）は非標準キーへの外部キーを作らせない（DB の事実）。計画の分岐（CanSupportForeignKey の先頭の列）は mysql の能力で流す期待の行が受け持つ",
                     Expectations
-                        + " の行 `plan-implicit-unique-drop-warns-for-fk-on-its-leading-columns-mysql-like` / `plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like`"
+                        + " の行 `plan-implicit-fk-pk-change-onto-referenced-prefix-of-dropped-unique-rebuilds-fk-mysql-like`"
                 ),
                 NotGenerated
                     .Accepted(
@@ -219,15 +219,6 @@ internal static class SyncPlanFuzzNotGenerated
                     "DB は QuickER の DDL と素の接続で作るので、アプリが登録した照合順序・関数を使う物を作れない（DB の事実）。作り直しの除外は決まった形の行が受け持ち、"
                         + "写しの DB に原文で置けない表（列の COLLATE・CHECK・STORED の生成列）× 同じ表の索引・依存の物は軸の積の期待の行が受け持つ",
                     Expectations + " の行 `realdb-external-*` / `realdb-grid-uncopyable-*`"
-                ),
-                NotGenerated.Pending(
-                    "sqlite-fk-added-to-external-collation-parent-with-parent-rebuild",
-                    "SQLite で、親のキーが DB の外の照合順序を使う親の表を同じ同期で作り直し、その親のキーへ外部キーを足す同期",
-                    "（未起動）SQLite の作り直す親への外部キー",
-                    "作り直しは列の COLLATE を落とすので、同期の後は外部キーを検査でき、本当は足せる。計画の規則は親の表を作り直すかを読まずに外す（保守側（除外））。"
-                        + "作り直す表は除外の周の先回りの答えで単調でないので、規則がそれを読むと周の単調な並びに置けない。生成器は DB の外の照合順序を作れないので水準では埋まらない",
-                    Expectations
-                        + " の行 `realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-is-excluded-and-named`"
                 ),
                 NotGenerated.Pending(
                     "sqlite-trigger-writing-generated-function-table",

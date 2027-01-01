@@ -19,9 +19,7 @@
       "**/TableRebuildRowidAlias.cs",
       "**/TableRebuildDialects.cs",
       "**/TableRebuildScheduler.cs",
-      "**/AssessmentRules.AddedForeignKeysNotOnCandidateKey.cs",
       "**/SelectionRules.ChangesBreakingLiveDependents.cs",
-      "**/SelectionRules.ForeignKeysToUncheckableParentKeys.cs",
       "**/SelectionRules.RebuildsOfProtectedTables.cs"
     ]
   }

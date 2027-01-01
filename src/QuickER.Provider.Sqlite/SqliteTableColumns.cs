@@ -4,20 +4,15 @@ using QuickER.Provider;
 
 namespace QuickER.Provider.Sqlite;
 
-/// <summary>DB の表の列の、カタログの問い合わせで取れない性質（列の既定の照合順序・主キーの列か）を読む</summary>
+/// <summary>DB の表の列の、カタログの問い合わせで取れない性質（列の既定の照合順序・隠れた列か）を読む</summary>
 internal static class SqliteTableColumns
 {
-    /// <summary>列の既定の照合順序（<c>COLLATE</c> の無い列は <c>BINARY</c>）と、主キーの列か</summary>
-    /// <param name="Collation">列の既定の照合順序</param>
-    /// <param name="IsPrimaryKey">主キーの列か</param>
-    public readonly record struct Metadata(string Collation, bool IsPrimaryKey);
-
-    /// <summary>列の性質を読む（行もスキーマの原文も読まない）</summary>
+    /// <summary>列の既定の照合順序（<c>COLLATE</c> の無い列は <c>BINARY</c>。行もスキーマの原文も読まない）</summary>
     /// <param name="conn">取込の接続（利用者の DB）</param>
     /// <param name="table">表の DB の名前</param>
     /// <param name="column">列の DB の名前</param>
     /// <exception cref="SqliteException">列が無い</exception>
-    public static Metadata Read(SqliteConnection conn, string table, string column)
+    public static string DefaultCollation(SqliteConnection conn, string table, string column)
     {
         var rc = SQLitePCL.raw.sqlite3_table_column_metadata(
             conn.Handle,
@@ -27,12 +22,12 @@ internal static class SqliteTableColumns
             out _,
             out string collation,
             out _,
-            out var primaryKey,
+            out _,
             out _
         );
         SqliteException.ThrowExceptionForRC(rc, conn.Handle);
 
-        return new Metadata(collation, primaryKey != 0);
+        return collation;
     }
 
     /// <summary>表の列名と、<c>PRAGMA table_xinfo</c> の hidden（0 は普通の列・1 は仮想表の隠れた列・2 は仮想の生成列・3 は格納の生成列。cid の順）</summary>

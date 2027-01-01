@@ -30,8 +30,7 @@ internal static class SyncPlanExpectationCapabilities
 {
     /// <summary>
     /// どの方言の制約も持たない宣言（<see cref="TestDialectCapabilities.Neutral"/>）。近い実方言は SQL Server で、違う宣言は
-    /// AlterColumnRequiresForeignKeyRebuild・AlterColumnRequiresKeyConstraintRebuild（偽）・SetDefaultRequiresColumnDefault・
-    /// SetNullRequiresNullableChildColumn（偽）・ChecksDefaultOnColumnTypeChange（偽）・型の正規化（恒等）・識別子の上限（なし）
+    /// AlterColumnRequiresForeignKeyRebuild・AlterColumnRequiresKeyConstraintRebuild（偽）・SetNullRequiresNullableChildColumn（偽）・ChecksDefaultOnColumnTypeChange（偽）・型の正規化（恒等）・識別子の上限（なし）
     /// </summary>
     public const string Neutral = "Neutral";
 
@@ -69,7 +68,7 @@ internal static class SyncPlanExpectationCapabilities
 
     /// <summary>
     /// 外部キー・主キー・一意制約の構成列の型の変更に、制約の外し直しが要る宣言。近い実方言は SQL Server で、違う宣言は
-    /// SetDefaultRequiresColumnDefault・SetNullRequiresNullableChildColumn・ChecksDefaultOnColumnTypeChange（偽）・
+    /// SetNullRequiresNullableChildColumn・ChecksDefaultOnColumnTypeChange（偽）・
     /// 型の正規化（恒等）・識別子の上限（なし）
     /// </summary>
     public const string FkRebuild = "FkRebuild";

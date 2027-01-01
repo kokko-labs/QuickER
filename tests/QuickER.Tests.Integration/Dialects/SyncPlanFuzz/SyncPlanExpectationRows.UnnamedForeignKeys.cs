@@ -194,19 +194,6 @@ internal static partial class SyncPlanExpectationRows
                     }
                 }),
             Row(
-                    "plan-warning-names-added-fk-not-on-candidate-key",
-                    "候補キーでない列を参照する名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（名前を保存する 4 方言）",
-                    PersistedForeignKeyNameDialects
-                )
-                .Live(s => AddedSecondForeignKeySchema(s, UnnamedBillName, "int", null))
-                .Target(s =>
-                    AddedSecondForeignKeySchema(s, null, "int", ship => { }, parentColumn: "code")
-                )
-                .Select(SelectAll)
-                .Expect(e =>
-                    e.Warnings.Single($"ForeignKeyNotOnCandidateKey(orders): {UnnamedShipName}")
-                ),
-            Row(
                     "plan-warning-names-added-fk-set-null",
                     "NOT NULL の子の列への SET NULL の名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（名前を保存する 4 方言）",
                     PersistedForeignKeyNameDialects
@@ -249,41 +236,19 @@ internal static partial class SyncPlanExpectationRows
                         );
                     }
                 }),
-            Row(
-                    "plan-warning-names-added-fk-set-default",
-                    "NOT NULL の子の列への SET DEFAULT の名前の無い 2 本目の外部キーの追加は、足す外部キーの名前で名指しする（SQL Server）",
-                    DialectNames.SqlServer
-                )
-                .Live(s => AddedSecondForeignKeySchema(s, UnnamedBillName, "int", null))
-                .Target(s =>
-                    AddedSecondForeignKeySchema(
-                        s,
-                        null,
-                        "int",
-                        ship => ship.OnDelete = ForeignKeyReferentialAction.SetDefault
-                    )
-                )
-                .Select(SelectAll)
-                .Expect(e =>
-                    e.Warnings.Single(
-                        $"SetDefaultOnNotNullColumn(orders): {UnnamedShipName} (ship_customer_id)"
-                    )
-                ),
         ];
 
     /// <summary>
-    /// 1 本目（bill）の外部キーを持ち、2 本目（ship）の外部キーを <paramref name="ship"/> があれば張る図（親の列は既定で主キー
-    /// <c>id</c>。<paramref name="parentColumn"/> で候補キーでない列 <c>code</c> を参照させる）
+    /// 1 本目（bill）の外部キーを持ち、2 本目（ship）の外部キーを <paramref name="ship"/> があれば張る図（親の列は主キー <c>id</c>）
     /// </summary>
     private static void AddedSecondForeignKeySchema(
         S s,
         string? billName,
         string shipType,
-        System.Action<Relationship>? ship,
-        string parentColumn = "id"
+        System.Action<Relationship>? ship
     )
     {
-        s.Table("customers", S.Pk("id", "int"), S.NotNull("code", "int"));
+        s.Table("customers", S.Pk("id", "int"));
         s.Table(
             "orders",
             S.Pk("id", "int"),
@@ -294,7 +259,7 @@ internal static partial class SyncPlanExpectationRows
 
         if (ship is not null)
         {
-            ship(s.Fk("customers", "orders", null, (parentColumn, "ship_customer_id")));
+            ship(s.Fk("customers", "orders", null, ("id", "ship_customer_id")));
         }
     }
 

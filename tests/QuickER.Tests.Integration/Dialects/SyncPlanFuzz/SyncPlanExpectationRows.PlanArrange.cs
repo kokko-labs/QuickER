@@ -144,18 +144,21 @@ internal static partial class SyncPlanExpectationRows
                 .Expect(e => AddedForeignKeyPairs(e.Warnings.Empty(), "FK_ref_new", "a>xa,b>xb")),
             // MySQL で一意でない索引の列を参照する形。QuickER は一意でない索引を取り込まないので、並べ替える先のキーが無い
             Row(
-                    "plan-arrange-add-fk-not-on-any-key-is-not-arranged-and-warns",
-                    "並べ替え: 参照先がどのキーとも一致しない外部キーの追加は並べ替えず、従来どおり警告する",
-                    DialectNames.MySql
+                    "plan-arrange-add-fk-not-on-any-key-keeps-diagram-order",
+                    "並べ替え: 参照先がどのキーとも一致しない外部キーの追加は並べ替えず、図の並びのまま流す",
+                    [.. AllDialects.Where(d => d != DialectNames.Sqlite)]
                 )
                 .Live(ExpectationScenarios.CustomerOrdersWithCodeAndKind)
                 .Items(w => [AddForeignKeyKindThenCode(w)])
                 .Expect(e =>
                     AddedForeignKeyPairs(
-                        e.Warnings.Exact("ForeignKeyNotOnCandidateKey(orders): FK_new"),
+                        e.Warnings.Empty(),
                         "FK_new",
                         "kind>customer_kind,code>customer_code"
                     )
+                )
+                .Tagged(
+                    RowTag.Ledger(KeyFactsItem).Except(DialectNames.Sqlite, AddsForeignKeyByRebuild)
                 ),
             // 旧主キーに支えられた外部キーを外して付け直す項目を引き続き注入し（DependsOnOldPrimaryKey）、並びを問う方言
             // （SQL Server・MySQL）では付け直しを新しい主キーの並びで出す。並びを問わない方言は live の並びのまま付け直す

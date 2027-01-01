@@ -473,6 +473,7 @@ internal static class SyncPlanFuzzRunner
             liveSchema.UnimportedIndexes,
             SyncPlanContext.FromImport(before).UnmodeledConstraintNames,
             before.VirtualGeneratedColumns,
+            before.IndexLeadingColumns is not null,
             notices: SyncDetachNoticeText.Of(plan, before, capabilities)
         );
 
@@ -535,30 +536,30 @@ internal static class SyncPlanFuzzRunner
             outcome.Notes.Add(StaticRuleMissedNote);
         }
 
-        // 表明 1: 失敗するなら、事前に知らせている。文ごとに確定する方言は、断られたその文に独立の理由がある（SyncRefusalReasons）。まとめて
-        // 巻き戻る方言は、名指しか警告がある（ケースが宣言した、既存の行で断られる文そのものの失敗は除く）
+        // 表明 1: 失敗するなら、断られた文に独立の理由がある（SyncRefusalReasons。ケースの宣言・行の値か上限・DB のキーの事実・計画の名指しか警告）
         if (!result.Committed)
         {
+            var failedState = await ImportAsync(dialect, tableSchema, ct, importFrom)
+                .ConfigureAwait(false);
+            outcome.After = failedState;
             var notices = SyncDetachNoticeText.Of(plan, before, capabilities);
-            RefusalSource? refusal = capabilities.TransactionalDdl
-                ? plan.Warnings.Count > 0 || plan.RefusedChanges.Count > 0
-                    ? RefusalSource.Named
-                    : IsDeclaredDataFailure(result, liveSchema.DataFailures, statementwise: false)
-                        ? RefusalSource.Declared
-                        : null
-                : SyncRefusalReasons.SourceOf(
-                    dialect.Name,
-                    plan,
-                    result,
-                    notices.Count,
-                    liveSchema.DataFailures,
-                    before
-                );
+            var keyFacts = SyncKeyFacts.Of(dialect.Name, before, selected, plan, capabilities);
+            var keyFact = keyFacts.Explain(plan, result, failedState);
+            var refusal = SyncRefusalReasons.SourceOf(
+                dialect.Name,
+                plan,
+                result,
+                notices.Count,
+                liveSchema.DataFailures,
+                before,
+                keyFact
+            );
 
             if (refusal is null)
             {
                 outcome.Violations.Add(
-                    $"failed without a warning: {FirstLine(result.Error)}"
+                    $"failed without a reason: {FirstLine(result.Error)}"
+                        + (keyFact is null ? string.Empty : $" ({keyFact.Detail})")
                         + (
                             capabilities.TransactionalDdl
                                 ? string.Empty
@@ -573,21 +574,19 @@ internal static class SyncPlanFuzzRunner
 
             // 表明 1b: 失敗しても、制約は消えてよい理由のあるものだけが消えている（DDL を暗黙コミットする方言の部分適用で
             // 外部キー・一意制約・主キーが消えたまま残る形）。規則は FailedSyncConstraintLosses
-            var failedState = await ImportAsync(dialect, tableSchema, ct, importFrom)
-                .ConfigureAwait(false);
-            outcome.After = failedState;
             var (losses, notes) = FailedSyncConstraintLosses(
                 before,
                 failedState,
                 selected,
                 plan,
+                keyFacts,
                 capabilities,
                 result,
                 SyncDetachNoticeText.KeysOf(notices),
                 // 計画が前もって分かる断り（静的な規則が、測った事実だけから予言する）なら、断られる文を先頭へ移すか、制約を外さずに済ませる
                 // べきなので、知らせていても消えてはいけない。取り込まない索引が支えうるキーの削除（R3）は計画が言い切れず、行のデータの
                 // 予言（R10）は計画が前もって言わない
-                refusalIsForeseeable: refusal == RefusalSource.Named
+                refusalIsForeseeable: refusal is RefusalSource.Named or RefusalSource.KeyFact
                     && staticVerdict.PredictedFailure is { } foreseen
                     && !foreseen.Contains(": R3: ", StringComparison.Ordinal)
                     && !foreseen.Contains(": R10: ", StringComparison.Ordinal)
@@ -1778,6 +1777,7 @@ internal static class SyncPlanFuzzRunner
     /// <param name="failedState">失敗の後に取り込み直した DB</param>
     /// <param name="selected">選んだ項目</param>
     /// <param name="plan">計画</param>
+    /// <param name="keyFacts">外部キーとキーの食い違いの事実</param>
     /// <param name="capabilities">方言の宣言</param>
     /// <param name="result">失敗した実行の結果</param>
     /// <param name="noticed">流す前の知らせが名指しした制約（<see cref="SyncDetachNoticeText.KeysOf"/>）</param>
@@ -1787,6 +1787,7 @@ internal static class SyncPlanFuzzRunner
         SchemaImportResult failedState,
         IReadOnlyList<SchemaDiffItem> selected,
         SyncPlan plan,
+        SyncKeyFacts keyFacts,
         SyncDialectCapabilities capabilities,
         SchemaSyncResult result,
         IReadOnlySet<string> noticed,
@@ -1800,16 +1801,6 @@ internal static class SyncPlanFuzzRunner
         // 失敗の後に在る制約の全部（消費の前）。主キーの置き換えの規則 2 と規則 3 は「その形が失敗の後に在るか」を問い、主キーは
         // 表に 1 つで双子を持たないので消費の後の残りと答えが変わらない。消費が要るのは一意制約の双子を数える規則 2 の新しい形だけ
         var remainingSet = remaining.ToHashSet(StringComparer.Ordinal);
-        var warnedForeignKeys = plan
-            .Warnings.Where(w =>
-                w.Kind
-                    is SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey
-                        or SyncPlanWarningKind.ForeignKeyNotOnCandidateKey
-            )
-            .Select(w =>
-                $"{w.TableName.Trim().ToLowerInvariant()}|{w.Detail.Trim().ToLowerInvariant()}"
-            )
-            .ToHashSet();
         var warnedTables = plan
             .Warnings.Select(w => w.TableName.Trim().ToLowerInvariant())
             .ToHashSet(StringComparer.Ordinal);
@@ -1898,7 +1889,7 @@ internal static class SyncPlanFuzzRunner
                 continue;
             }
 
-            if (IsWarnedForeignKey(key))
+            if (LosesParentKey(key))
             {
                 if (rule == 2)
                 {
@@ -1945,11 +1936,11 @@ internal static class SyncPlanFuzzRunner
             );
         }
 
-        // 外部キーのキー（FK|子|親|列ペア|名前|参照アクション）が、事前に警告した外部キーか
-        bool IsWarnedForeignKey(string key)
+        // 外部キーのキー（FK|子|親|列ペア|名前|参照アクション）が、同期の後に参照先のキーを失う外部キーか
+        bool LosesParentKey(string key)
         {
             var parts = key.Split('|');
-            return parts[0] == "FK" && warnedForeignKeys.Contains($"{parts[1]}|{parts[4]}");
+            return parts[0] == "FK" && keyFacts.LosesParentKey(parts[1], parts[4]);
         }
     }
 

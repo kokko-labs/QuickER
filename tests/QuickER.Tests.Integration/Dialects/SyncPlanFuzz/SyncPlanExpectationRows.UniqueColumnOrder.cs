@@ -257,30 +257,6 @@ internal static partial class SyncPlanExpectationRows
                     })
                 )
                 .Tagged(UniqueOrderTag()),
-            // 「一意性・外部キーを支えるか」は列集合のまま：参照する列の並び (a, b) と違う並びの一意制約 (b, a) も外部キーを支えうるので、
-            // その削除を名指しする（支えうるキーを並びで比べると名指しが消える）
-            Row(
-                    "uq-order-drop-of-reordered-unique-under-fk-warns",
-                    "一意制約の並び: 外部キーが参照する列と並びだけが違う一意制約の削除も、外部キーを壊しうるとして名指しする（支えうるキーは列集合で比べる）",
-                    AllDialects
-                )
-                .Live(s =>
-                {
-                    s.Tbl("uo_p", ("id", "int", true), ("a", "int", false), ("b", "int", false));
-                    s.Unique("uo_p", "uq_uo_p_ba", "b", "a");
-                    s.Tbl("uo_c", ("id", "int", true), ("xa", "int", false), ("xb", "int", false));
-                    s.Fk("uo_p", "uo_c", "fk_uo_c", ("a", "xa"), ("b", "xb"));
-                })
-                .TargetFromLive(s => s["uo_p"].UniqueConstraints.Clear())
-                .Select(items =>
-                    RealScenarios.SelectKinds(items, SchemaDiffKind.DropUniqueConstraint)
-                )
-                .Expect(e =>
-                    e.Warnings.Contains(
-                        "UniqueConstraintDropMayBreakForeignKey(uo_p): uo_c.fk_uo_c"
-                    )
-                )
-                .Tagged(UniqueOrderTag()),
         ];
 
     /// <summary>主キー id と NOT NULL の整数の列 code・kind の表</summary>

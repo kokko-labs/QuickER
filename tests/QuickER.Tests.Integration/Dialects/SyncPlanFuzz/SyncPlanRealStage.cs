@@ -217,7 +217,7 @@ internal sealed class RealStage(RealStageInput input)
     /// <summary>
     /// 計画が警告しない失敗をわざと起こす（理由は必須で、種類が読める文にする＝「データの都合：…」か「モデルの外の物：…」）。
     /// 種類は、計画が予言できないデータの都合の失敗（NULL を含む列の NOT NULL 化・親の無い行への外部キー）と、計画が見ないモデルの外の
-    /// DB の物による失敗（実行器が後から検出して巻き戻す SQLite のビューの破損）の 2 つだけ。表明 1（失敗なら警告がある）だけを外し、1b は当てる。期待には
+    /// DB の物による失敗（実行器が後から検出して巻き戻す SQLite のビューの破損・使えるキーの無い外部キー）の 2 つだけ。表明 1（失敗なら警告がある）だけを外し、1b は当てる。期待には
     /// 失敗の形（<c>Outcome</c>）と DB が変わらないこと（<c>Unchanged</c>）を書く
     /// </summary>
     public RealStage ExpectsUnwarnedFailure(string reason)
@@ -653,7 +653,7 @@ internal static class SyncPlanRealRunner
         {
             if (
                 real.UnwarnedFailureReason is not null
-                && violation.StartsWith(FailedWithoutWarningPrefix, StringComparison.Ordinal)
+                && violation.StartsWith(FailedWithoutReasonPrefix, StringComparison.Ordinal)
             )
             {
                 continue;
@@ -754,7 +754,7 @@ internal static class SyncPlanRealRunner
     }
 
     /// <summary>表明 1（失敗したのに警告が無い）の違反の文の頭</summary>
-    private const string FailedWithoutWarningPrefix = "failed without a warning:";
+    private const string FailedWithoutReasonPrefix = "failed without a reason:";
 
     private static string FirstLine(string? text) =>
         text?.ReplaceLineEndings("\n").Split('\n', 2)[0].Trim() ?? string.Empty;

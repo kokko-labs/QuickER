@@ -57,13 +57,16 @@ internal static class SyncPlanBranchEvidence
                 && IndexOfForeignKeyAdd(plan, "d", "p2") is var retarget and >= 0
                 && readd < retarget,
 
-            // SET DEFAULT の外部キーの付け直しを、子の列が同期後に NOT NULL だと名指しする（暗黙の付け直しの腕＝項目 pe3）
-            ["set-default-readd-warned"] = outcome =>
+            // 子の列を NOT NULL にする変更が、SET DEFAULT の外部キーを外して付け直す（暗黙の付け直しの腕＝項目 pe3）
+            ["set-default-readd"] = outcome =>
                 outcome.Plan is { } plan
-                && plan.Warnings.Any(w =>
-                    w.Kind == SyncPlanWarningKind.SetDefaultOnNotNullColumn
-                    && w.Detail.StartsWith("fk_c1_p ", StringComparison.Ordinal)
-                ),
+                && plan.Steps.Any(s => s is AlterColumnStep { TableName: "c1" })
+                && plan.Steps.OfType<AddForeignKeyStep>()
+                    .Any(s =>
+                        s.ChildTable == "c1"
+                        && s.ParentTable == "p"
+                        && s.OnDelete == ForeignKeyReferentialAction.SetDefault
+                    ),
         };
 
     /// <summary>計画の文の並びで、子の表から親の表へ外部キーを付ける最初の文の位置（無ければ -1）</summary>

@@ -437,6 +437,7 @@ internal static partial class SyncPlanExpectationRows
             .. RealPostgreSqlRows(),
             .. RealOracleRows(),
             .. RealCrossDialectRows(),
+            .. RealKeyInUseRows(),
             .. RealViewRows(),
             .. KeyDropBindingRows(),
             .. MoveFirstGradeRows(),

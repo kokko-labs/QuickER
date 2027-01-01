@@ -41,9 +41,6 @@ namespace QuickER.Provider.Sqlite;
 /// </item>
 /// </list>
 /// <para>
-/// 外部キーの検査が断られる親のキー（<see cref="CollectUncheckableParentKeys"/>）は作り直しを止めないが、同じ索引のキーと照合順序から集める。
-/// </para>
-/// <para>
 /// SQL もエラーの文も解析しない。利用者の DB には書かない（読むだけ）。
 /// </para>
 /// </remarks>
@@ -202,114 +199,6 @@ internal static class SqliteRebuildBlockers
             ];
     }
 
-    /// <summary>実行器の接続では外部キーの検査が断られる親のキーを集める</summary>
-    /// <remarks>
-    /// <para>
-    /// SQLite は、外部キーの親の列の組に、使えるキーが 1 つでもあれば、そのキーで検査する。使えるキーは、整数の主キー（rowid の別名。索引を
-    /// 持たず、列の照合順序を見ない）か、部分でない一意の索引（主キー・一意制約・明示の一意の索引）で、全部の列の照合順序が列の既定と同じで
-    /// 接続にあるもの。使えるキーが無ければ、検査は <c>no such collation sequence</c>（列の既定が接続に無い）か
-    /// <c>foreign key mismatch</c>（列の既定と違う照合順序の索引しか無い。組み込みの照合順序でも同じ）で断られる。
-    /// </para>
-    /// <para>
-    /// 取り込んだ表の一意の索引を列の組（並びは問わない）ごとにまとめ、使えるキーの無い組だけを 1 件ずつ返す。名指しするキーは、接続に無い
-    /// 照合順序を使うものを先に、主キー・一意制約・索引の順で選ぶ。
-    /// </para>
-    /// <para>
-    /// 式の列を持つ索引と、同じ列を 2 回書いた索引は外部キーの親のキーにならないので見ない。取り込まなかった表は図に無く、外部キーの親に
-    /// ならないので見ない。
-    /// </para>
-    /// </remarks>
-    /// <param name="conn">取込の接続（利用者の DB）</param>
-    /// <param name="keys">DB の索引のキーと使える照合順序</param>
-    /// <param name="tables">取り込んだ表の DB の名前（綴りのまま）</param>
-    public static IReadOnlyList<UncheckableParentKey> CollectUncheckableParentKeys(
-        SqliteConnection conn,
-        SqliteIndexKeys keys,
-        IReadOnlyList<string> tables
-    )
-    {
-        var result = new List<UncheckableParentKey>();
-        var byTable = keys.All.ToLookup(key => key.Table, StringComparer.Ordinal);
-
-        foreach (var table in tables)
-        {
-            var hasPrimaryKeyIndex = byTable[table].Any(key => key.Origin == "pk");
-
-            foreach (
-                var candidates in byTable[table]
-                    .Where(key => key.IsUnique && !key.IsPartial && HasDistinctColumns(key))
-                    .GroupBy(ColumnSet, StringComparer.Ordinal)
-            )
-            {
-                var defaults = candidates
-                    .First()
-                    .Columns.ToDictionary(
-                        column => column.Name!,
-                        column => SqliteTableColumns.Read(conn, table, column.Name!),
-                        StringComparer.Ordinal
-                    );
-
-                // 主キーの索引が無い表の主キーは rowid の別名（整数の主キー）
-                var isRowidAlias =
-                    !hasPrimaryKeyIndex && defaults.Values.All(column => column.IsPrimaryKey);
-
-                if (
-                    isRowidAlias
-                    || candidates.Any(key => key.Columns.All(column => IsUsable(column, defaults)))
-                )
-                {
-                    continue;
-                }
-
-                var named = candidates
-                    .OrderBy(key => keys.UnavailableCollation(key) is null)
-                    .ThenBy(key =>
-                        key.Origin switch
-                        {
-                            "pk" => 0,
-                            "u" => 1,
-                            _ => 2,
-                        }
-                    )
-                    .First();
-                var collation =
-                    keys.UnavailableCollation(named)
-                    ?? named.Columns.First(column => !IsUsable(column, defaults)).Collation;
-                var subject = named.IsConstraint
-                    ? DescribeConstraint(named)
-                    : $"INDEX {named.Name}";
-                result.Add(
-                    new UncheckableParentKey(
-                        table,
-                        [.. named.Columns.Select(column => column.Name!)],
-                        $"{subject} COLLATE {collation}"
-                    )
-                );
-            }
-        }
-
-        return result;
-
-        bool IsUsable(
-            SqliteIndexKeyColumn column,
-            Dictionary<string, SqliteTableColumns.Metadata> defaults
-        ) =>
-            column.Collation is { } collation
-            && keys.IsAvailable(collation)
-            && SqliteIdentifier.NameEquals(collation, defaults[column.Name!].Collation);
-
-        static bool HasDistinctColumns(SqliteIndexKey key) =>
-            key.Columns.All(column => column.Name is not null)
-            && key.Columns.DistinctBy(column => column.Name, StringComparer.Ordinal).Count()
-                == key.Columns.Count;
-
-        static string ColumnSet(SqliteIndexKey key) =>
-            string.Join(
-                '\0',
-                key.Columns.Select(column => column.Name).Order(StringComparer.Ordinal)
-            );
-    }
-
     /// <summary>
     /// 表の制約が、ほかの表の作り直しの RENAME を断らせるなら、名指しする制約（断らせないなら <c>null</c>）
     /// </summary>
@@ -331,7 +220,7 @@ internal static class SqliteRebuildBlockers
             .Names(conn, name, commandTimeoutSeconds)
             .ToDictionary(
                 column => column.Name,
-                column => SqliteTableColumns.Read(conn, name, column.Name).Collation,
+                column => SqliteTableColumns.DefaultCollation(conn, name, column.Name),
                 StringComparer.Ordinal
             );
 

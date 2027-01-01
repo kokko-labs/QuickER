@@ -166,6 +166,7 @@ internal sealed class PassingCompanions
         if (
             reason.Reason
             is RefusedChangeReason.ColumnHeldByForeignKey
+                or RefusedChangeReason.PrimaryKeyHeldByForeignKey
                 or RefusedChangeReason.ReplacedConstraintKept
         )
         {

@@ -25,18 +25,14 @@ internal static partial class AssessmentRules
         WarnUniqueConstraintsDroppedWithColumns,
         WarnUniqueConstraintsReplacedByPrimaryKey,
         WarnSetNullOnNotNullLiveForeignKeys,
-        WarnUniqueConstraintDropsBreakingForeignKeys,
-        WarnAddedForeignKeysNotOnCandidateKey,
-        WarnSetDefaultOnNotNullColumns,
         WarnSchemaQualifiedTableNames,
         WarnDefaultsOnColumnTypeKindChange,
         WarnAddedTimestampsFilledWithZeroDates,
         WarnDescriptionCharactersReplaced,
         WarnLiveForeignKeysWithPostSyncTypeMismatch,
         WarnSelectedForeignKeysWithUncertainTypes,
-        WarnDetachedForeignKeysAtRisk,
+        WarnDetachedSetNullForeignKeys,
         WarnTableRebuildsDroppingColumnAttributes,
-        WarnForeignKeysLosingCandidateKeyByTableRebuild,
     ];
 
     /// <summary>規則の表を順に流し、見つけた警告を積む</summary>
@@ -67,8 +63,7 @@ internal static partial class AssessmentRules
     /// <see cref="SyncPlanWarningKind.ForeignKeyColumnTypeMismatch"/>・
     /// <see cref="SyncPlanWarningKind.UniqueConstraintRebuildKeptForForeignKey"/>・
     /// <see cref="SyncPlanWarningKind.ForeignKeySharesUniqueConstraintName"/>）は、同じ値の警告が、どの規則が積んだものでも
-    /// 既に在れば積まない。ほかの種別は、規則が返したとおりにそのまま積む（<see cref="SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey"/>
-    /// は規則が外部キーの身元ごとに 1 件だけ返すので、値で重ねない＝Detail が同じ文字列の別の外部キーを 1 件に畳まない）。
+    /// 既に在れば積まない。ほかの種別は、規則が返したとおりにそのまま積む。
     /// </remarks>
     public static void Add(List<SyncPlanWarning> warnings, IEnumerable<SyncPlanWarning> found)
     {

@@ -445,56 +445,6 @@ internal static partial class SyncPlanExpectationRows
                         );
                 })
                 .Tagged(DefaultPrimaryKeyNameTag),
-            // 外部キーの親のキーが検査できない規則は単調な周に入り、既定の主キー名の重なりの規則の先回りの並びで外れる。先回りに残らない
-            // 表を重なりの候補に数えないので、残る表 pku_x の追加は外さない（規則を単調な周から外すと、残る表の追加を重なりで外しすぎる）
-            Row(
-                    "plan-uncheckable-parent-key-excluded-table-frees-default-pk-name",
-                    "既定の主キー名: 表 pku x（検査できない親のキーへの外部キーを持つ）と pku_x を足す（既定の主キー名はどちらも PK_pku_x）。"
-                        + "pku x の追加は親のキーの規則で外れ、名前の重なりで pku_x の追加を外さない（5 方言）",
-                    AllDialects
-                )
-                .LiveWith(w => DefaultPrimaryKeyNameScenarios.SpareLive(w.Live, w.Capability))
-                .TargetWith(w =>
-                {
-                    DefaultPrimaryKeyNameScenarios.TwoAddedTablesTarget(
-                        w.Target,
-                        w.Capability,
-                        "pku x",
-                        "pku_x"
-                    );
-                    w.Target.Fk("pkn_spare", "pku x", "fk_pku_parent", ("id", "v"));
-                })
-                .Context(w => new SyncPlanContext
-                {
-                    LiveEntities = w.Live.Entities,
-                    LiveRelationships = w.Live.Relationships,
-                    UncheckableParentKeys =
-                    [
-                        new UncheckableParentKey(
-                            "pkn_spare",
-                            ["id"],
-                            "PRIMARY KEY (id) COLLATE quicker_test_collation"
-                        ),
-                    ],
-                })
-                .Expect(e =>
-                {
-                    foreach (var dialect in AllDialects)
-                    {
-                        e.For(
-                            dialect,
-                            x =>
-                            {
-                                x.Excluded.Exact("AddTable pku x", "AddForeignKey *")
-                                    .Warnings.Exact(
-                                        "ForeignKeyToUncheckableParentKey(pku x): fk_pku_parent (pkn_spare: PRIMARY KEY (id) COLLATE quicker_test_collation)",
-                                        "SelectedItemRequiresUnselectedItem(pku x): fk_pku_parent (pku x)"
-                                    );
-                            }
-                        );
-                    }
-                })
-                .Tagged(RowTag.Ledger("g2-fk-uncheckable-parent-key")),
         ];
 
     /// <summary>重なる方言では断られると名指しする項目がちょうどそれだけ、ほかの方言では何も名指ししない（どの方言も項目を外さない）</summary>

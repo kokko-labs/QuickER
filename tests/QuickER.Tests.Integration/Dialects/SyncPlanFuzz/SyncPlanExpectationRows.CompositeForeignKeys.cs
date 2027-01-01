@@ -81,50 +81,6 @@ internal static partial class SyncPlanExpectationRows
                                     .Items.Single("AddForeignKey > * pairs=(b>b_ref,a>a_ref) *")
                         )
                 ),
-            .. new[] { false, true }.Select(coveredByUnique =>
-                (ScenarioRow<SyncPlanExpectationInput>)
-                    Row(
-                            coveredByUnique
-                                ? "plan-composite-fk-pk-expanded-with-covering-unique-does-not-warn"
-                                : "plan-composite-fk-pk-expanded-beyond-referenced-columns-warns",
-                            coveredByUnique
-                                ? "複合 FK: 被参照列集合と一致する複合 UNIQUE があれば警告しない"
-                                : "複合 FK: 主キーが被参照列集合を超えて拡張されると候補キー喪失を警告する",
-                            C.Neutral
-                        )
-                        .Live(s =>
-                        {
-                            CompositeParentChild(s);
-
-                            // live の親に (a, b) の複合一意制約がある＝主キーを変えても候補キーは残る
-                            if (coveredByUnique)
-                            {
-                                s.Unique("parent_t", "UQ_parent_t_a_b", "a", "b");
-                            }
-
-                            // 新しい主キーの列 c は live に在る（無ければ主キーの変更は「選んでいない列の追加」に依存して外れる）
-                            s["parent_t"].Columns.Add(S.NotNull("c", "int"));
-                        })
-                        // 主キーへ 3 列目を足す＝(a, b) は候補キーでなくなりうる（c は live の列と別の Id）
-                        .Items(w =>
-                        {
-                            var targetParent = w.Live["parent_t"].Clone(preserveId: true);
-                            targetParent.Columns.RemoveAll(c => c.Name == "c");
-                            targetParent.Columns.Add(S.Pk("c", "int"));
-                            return [I.AlterPk("parent_t", targetParent)];
-                        })
-                        .Expect(e =>
-                        {
-                            if (coveredByUnique)
-                            {
-                                e.Warnings.Empty();
-                            }
-                            else
-                            {
-                                e.Warnings.Exact("ForeignKeyRebuildMayLoseCandidateKey(*");
-                            }
-                        })
-            ),
         ];
 
     /// <summary>複合主キー (a, b) の親 parent_t と、複合外部キー FK_child_t_parent_t (a_ref, b_ref) を持つ子 child_t を足す</summary>

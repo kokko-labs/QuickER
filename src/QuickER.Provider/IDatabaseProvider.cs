@@ -91,6 +91,14 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<SchemaVirtualGeneratedColumn> VirtualGeneratedColumns { get; init; } = [];
 
+    /// <summary>取り込んだ表の、主キーのほかの索引の先頭の列の事実（図には保存しない・MySQL だけが埋める）</summary>
+    /// <remarks>
+    /// 図は一意でない索引を持たない。同期の計画が、残す外部キーのために主キーの解除が必ず断られるか（代わりに使える索引が無いか）を判定する
+    /// ための材料として、ここにだけ持つ（<see cref="RefusedChangeReason.PrimaryKeyHeldByForeignKey"/>）。<c>null</c> は読めなかったことと、
+    /// ほかの方言を表し、計画はどの主キーの解除も断られると言い切らない。空は索引が無かったことを表す。
+    /// </remarks>
+    public IReadOnlyList<SchemaIndexLeadingColumn>? IndexLeadingColumns { get; init; }
+
     /// <summary>DB のビューとトリガー（図には入れない）が同期後の表の形でも読める・発火できるかを試す入口（図の外の情報）</summary>
     /// <remarks>
     /// 現状は SQLite だけが、ビューかトリガーがあるときに埋める（取込で読んだ表・索引・ビュー・トリガーの原文を持つ）。ほかの方言と、ビューも
@@ -106,13 +114,6 @@ public sealed class SchemaImportResult
     /// </remarks>
     public IReadOnlyList<TableRebuildBlocker> RebuildBlockers { get; init; } = [];
 
-    /// <summary>同期の実行器の接続では外部キーの検査が断られる親のキー（図の外の情報）</summary>
-    /// <remarks>
-    /// 現状は SQLite だけが埋める（一意のキーはあるが、DB の外で登録した照合順序か列の既定と違う照合順序のために、検査に使えるキーが無い列の組）。ほかの方言と、そうしたキーの無い DB では空。
-    /// 同期の画面が <see cref="SyncPlanContext.UncheckableParentKeys"/> へ渡し、計画がそのキーへの外部キーを足す項目を外す。
-    /// </remarks>
-    public IReadOnlyList<UncheckableParentKey> UncheckableParentKeys { get; init; } = [];
-
     /// <summary>図に入らず、キー・列・表の文を DB に断らせる制約（図の外の情報）</summary>
     /// <remarks>
     /// 埋めるのは Oracle（無効化された制約・ほかのスキーマの表の外部キー）と MySQL（ほかのデータベースの表の外部キー）だけ。ほかの方言と、
@@ -120,13 +121,6 @@ public sealed class SchemaImportResult
     /// 取込だけでは使わないので、取込の警告には足さない。
     /// </remarks>
     public IReadOnlyList<UnmodeledConstraint> UnmodeledConstraints { get; init; } = [];
-
-    /// <summary>足す列の宣言の型を限る DB の表（図の外の情報）</summary>
-    /// <remarks>
-    /// 現状は SQLite だけが埋める（STRICT の表）。ほかの方言と、そうした表の無い DB では空。同期の画面が
-    /// <see cref="SyncPlanContext.ColumnTypeRestrictions"/> へ渡し、計画がその表が断る型の列の追加を外す。
-    /// </remarks>
-    public IReadOnlyList<ITableColumnTypeRestriction> ColumnTypeRestrictions { get; init; } = [];
 
     /// <summary>DB の列の定義を、カタログから読んで書き直せるかを判定する入口（図の外の情報）</summary>
     /// <remarks>

@@ -392,8 +392,6 @@ internal static partial class SyncPlanExpectationRows
                         .Expect(e =>
                         {
                             e.Diff.Single("AlterPrimaryKey pk_parent *");
-                            // 計画側は候補キー喪失の恐れを警告として積む（一意制約は取り込んでいないため実行はブロックしない）
-                            e.Warnings.Contains("ForeignKeyRebuildMayLoseCandidateKey(*)*");
                             // 再 ADD できない外部キーがあるため失敗する（ORA-02270: 一致する一意キー・主キーが無い）
                             e.Outcome.Exact("failed: ORA-02270:*");
                             // 部分適用があり得る旨の説明が付く（実行器の文言の後半＝ODP.NET の例外文の後ろの括弧の部分）

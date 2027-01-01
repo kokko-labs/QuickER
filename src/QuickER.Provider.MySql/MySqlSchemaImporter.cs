@@ -128,6 +128,7 @@ public class MySqlSchemaImporter : ISchemaImporter
         warnings.AddRange(SchemaImportWarnings.DetectTrimmedNames(tables.Values));
 
         // データベースにだけある物は、図の取込が終わった後に読む（読めなくても取込は成功にする）
+        var indexLeadingColumns = new List<SchemaIndexLeadingColumn>();
         var databaseObjects = await DatabaseObjectCollector
             .ReadAsync(
                 tables,
@@ -138,6 +139,7 @@ public class MySqlSchemaImporter : ISchemaImporter
                     return MySqlDatabaseObjectReader.ReadAsync(
                         conn,
                         objects,
+                        indexLeadingColumns,
                         commandTimeoutSeconds,
                         ct
                     );
@@ -156,6 +158,7 @@ public class MySqlSchemaImporter : ISchemaImporter
             ColumnByteLengths = byteLengths,
             ColumnRewriteCheck = rewriteCheck,
             VirtualGeneratedColumns = virtualColumns,
+            IndexLeadingColumns = databaseObjects is null ? null : indexLeadingColumns,
             PrimaryKeyNames = [],
             DatabaseObjects = databaseObjects,
             AutoIncrementColumns = autoIncrementColumns,

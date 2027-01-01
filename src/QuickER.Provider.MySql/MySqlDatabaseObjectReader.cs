@@ -43,11 +43,13 @@ ORDER BY TABLE_NAME, CONSTRAINT_NAME;";
     /// <summary>インデックス・トリガー・CHECK 制約を読む</summary>
     /// <param name="conn">取込の接続</param>
     /// <param name="objects">積み先</param>
+    /// <param name="indexLeadingColumns">主キーのほかの索引の先頭の列の積み先（計画の材料。一意のインデックスも入れる）</param>
     /// <param name="commandTimeoutSeconds">カタログ照会 1 本ごとの実行タイムアウト（秒）</param>
     /// <param name="ct">キャンセルトークン</param>
     internal static async Task ReadAsync(
         DbConnection conn,
         DatabaseObjectCollector objects,
+        List<SchemaIndexLeadingColumn> indexLeadingColumns,
         int commandTimeoutSeconds,
         CancellationToken ct
     )
@@ -73,15 +75,17 @@ ORDER BY TABLE_NAME, CONSTRAINT_NAME;";
 
         foreach (var index in rows.GroupBy(row => (row.Table, row.Name)))
         {
-            // 一意のインデックスは一意制約として図に入っている。前方一致と関数のものだけは図に入らないので、ここで出す
-            if (index.All(row => row is { IsUnique: true, IsPrefix: false, Column: not null }))
+            var table = objects.Find(index.Key.Table);
+
+            if (table is null)
             {
                 continue;
             }
 
-            var table = objects.Find(index.Key.Table);
+            indexLeadingColumns.Add(new(table.Entity.TableName, index.First().Column));
 
-            if (table is null)
+            // 一意のインデックスは一意制約として図に入っている。前方一致と関数のものだけは図に入らないので、ここで出す
+            if (index.All(row => row is { IsUnique: true, IsPrefix: false, Column: not null }))
             {
                 continue;
             }

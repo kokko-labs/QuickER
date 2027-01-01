@@ -296,6 +296,57 @@ internal static partial class SyncPlanExpectationRows
                         })
                 ),
             Row(
+                    "realdb-fk-set-null-child-already-not-null-type-change-is-named-and-rolls-back",
+                    "[Integration] SQL Server 同期: DB で既に NOT NULL の子の列を持つ SET NULL の外部キーは、両端の型の変更でも外さずに名指しし、親の主キーの解除が断られて何も変えない",
+                    DialectNames.SqlServer
+                )
+                .TargetFromLive(s =>
+                {
+                    s.Col("sd_parent", "id").DataType = "bigint";
+                    s.Col("sd_child", "parent_id").DataType = "bigint";
+                })
+                .Select(RealScenarios.SelectAll)
+                .OnRealDatabase(r =>
+                    r.LiveSql(
+                            RealScenarios.SetNullChildSql
+                                + "ALTER TABLE [sd_child] ALTER COLUMN [parent_id] int NOT NULL;"
+                        )
+                        .Expect(e =>
+                        {
+                            e.Warnings.Exact(
+                                "SetNullOnNotNullColumn(sd_child): fk_sd_parent (parent_id)"
+                            );
+                            e.Sections.Absent("DropForeignKey*", "AddForeignKey*");
+                            e.Outcome.Exact(
+                                "failed: *is being referenced by table 'sd_child', foreign key constraint 'fk_sd_parent'*"
+                            );
+                            e.Unchanged();
+                        })
+                )
+                .Tagged(
+                    RowTag
+                        .Control(
+                            "realdb-fk-set-null-child-type-and-not-null-fails-5074",
+                            "同期が NOT NULL にする子の列と、DB で既に NOT NULL の子の列は、名指しする規則が違う"
+                        )
+                        .Except(
+                            DialectNames.PostgreSql,
+                            "NOT NULL の子の列への SET NULL の外部キーを作れるので、外して付け直せる（行 plan-set-null-child-already-not-null-both-ends-type-change）"
+                        )
+                        .Except(
+                            DialectNames.MySql,
+                            "SET NULL の外部キーの子の列は NOT NULL にできない（作る文も列の変更も 1830。foreign_key_checks を切っても同じ）"
+                        )
+                        .Except(
+                            DialectNames.Oracle,
+                            "NOT NULL の子の列への SET NULL の外部キーを作れるので、外して付け直せる（行 plan-set-null-child-already-not-null-both-ends-type-change）"
+                        )
+                        .Except(
+                            DialectNames.Sqlite,
+                            "NOT NULL の子の列への SET NULL の外部キーを作れる。外部キーを外さずに表を作り直す"
+                        )
+                ),
+            Row(
                     "realdb-fk-reorder-referenced-composite-pk-rebuilds-in-new-order",
                     "[Integration] SQL Server 同期: 参照される複合主キーの列順だけを入れ替えると、外部キーを新しい並びで付け直して成功する",
                     DialectNames.SqlServer
@@ -396,14 +447,13 @@ internal static partial class SyncPlanExpectationRows
         ];
 
     /// <summary>
-    /// NOT NULL の子の列への SET DEFAULT の外部キーの追加（DB 側の列の DEFAULT 制約の有無。DEFAULT 制約があれば DB が受けるので警告しない＝
-    /// 台帳の項目 pe3 で直した過剰な警告）
+    /// NOT NULL の子の列への SET DEFAULT の外部キーの追加（DB 側の列の DEFAULT 制約の有無。DEFAULT 制約があれば DB が受ける）
     /// </summary>
     private static ExpectationRow SetDefaultOnNotNullRow(bool hasDefault)
     {
         var row = Row(
-                $"realdb-fk-set-default-on-not-null-{(hasDefault ? "with-default-commits-without-warning" : "warns-without-default-fails")}",
-                "[Integration] SQL Server 同期: NOT NULL の子の列への SET DEFAULT の追加は、DEFAULT 制約が無ければ警告して断られ、あれば警告せずに通る",
+                $"realdb-fk-set-default-on-not-null-{(hasDefault ? "with-default-commits" : "without-default-fails")}",
+                "[Integration] SQL Server 同期: NOT NULL の子の列への SET DEFAULT の追加は、DEFAULT 制約が無ければ断られ、あれば通る",
                 DialectNames.SqlServer
             )
             .TargetFromLive(s =>
@@ -433,44 +483,18 @@ internal static partial class SyncPlanExpectationRows
                     {
                         if (hasDefault)
                         {
-                            e.Warnings.Absent("SetDefaultOnNotNullColumn*");
                             e.Outcome.Exact("committed");
                             e.After.Count("fk *", 1);
                             e.After.Single("fk * del=SetDefault *");
                         }
                         else
                         {
-                            e.Warnings.Single(
-                                "SetDefaultOnNotNullColumn(*)*",
-                                "SetDefaultOnNotNullColumn(*): FK_sd_child_sd_parent (parent_id)"
-                            );
                             e.Outcome.Exact("failed: *default constraint*");
                         }
                     })
             );
 
-        return hasDefault
-            ? row.Tagged(
-                RowTag
-                    .Ledger("pe3")
-                    .Except(
-                        DialectNames.PostgreSql,
-                        "SetDefaultRequiresColumnDefault が偽で、PostgreSQL は既定値の無い NOT NULL の列への SET DEFAULT も作る（警告の門の外）"
-                    )
-                    .Except(
-                        DialectNames.Sqlite,
-                        "SetDefaultRequiresColumnDefault が偽で、SQLite は既定値の無い NOT NULL の列への SET DEFAULT も作る（警告の門の外）"
-                    )
-                    .Except(
-                        DialectNames.MySql,
-                        "SupportsSetDefaultAction が偽で、MySQL は SET DEFAULT の外部キーを作らない（製品は実効値へ畳む）"
-                    )
-                    .Except(
-                        DialectNames.Oracle,
-                        "SupportsSetDefaultAction が偽で、Oracle は SET DEFAULT の外部キーを作らない（製品は実効値へ畳む）"
-                    )
-            )
-            : row;
+        return row.Tagged(SetDefaultRefusedOnlyBySqlServer("pe3"));
     }
 
     /// <summary>主キーの型・主キーの変更と、表・列の削除に伴う外部キー</summary>

@@ -949,20 +949,6 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
     ) =>
         kind switch
         {
-            // 主キー変更に巻き込まれて自動再作成される FK（参照先が候補キーでなくなると失敗しうる）
-            SyncPlanWarningKind.ForeignKeyRebuildMayLoseCandidateKey => string.Format(
-                Strings.SchemaSync_ExecuteConfirmForeignKeyRebuildRisk,
-                warnings.Count
-            ),
-            // 一意制約の削除で、その列を参照している外部キーが壊れうる
-            SyncPlanWarningKind.UniqueConstraintDropMayBreakForeignKey => string.Format(
-                Strings.SchemaSync_ExecuteConfirmUniqueConstraintDropRisk,
-                BulletList(
-                    warnings.Select(w =>
-                        string.IsNullOrEmpty(w.Detail) ? w.TableName : $"{w.TableName} / {w.Detail}"
-                    )
-                )
-            ),
             // テーブル再構築で、意味モデルに無い列レベル属性（既定値・CHECK 等）が再現されず失われる
             SyncPlanWarningKind.TableRebuildDropsColumnAttribute => string.Format(
                 Strings.SchemaSync_ExecuteConfirmRebuildDropsAttributes,
@@ -976,16 +962,6 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
             // 選んでいない表・列の追加・主キーの変更を前提にする項目は計画から外した
             SyncPlanWarningKind.SelectedItemRequiresUnselectedItem => string.Format(
                 Strings.SchemaSync_ExecuteConfirmSelectedItemRequiresUnselected,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // 選んだ外部キーの追加・作り直しの参照先が、同期後に候補キーでない
-            SyncPlanWarningKind.ForeignKeyNotOnCandidateKey => string.Format(
-                Strings.SchemaSync_ExecuteConfirmForeignKeyNotOnCandidateKey,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
-            ),
-            // SET DEFAULT の外部キーの NOT NULL の子の列は、DB 側に DEFAULT 制約が無いと作れない（SQL Server）
-            SyncPlanWarningKind.SetDefaultOnNotNullColumn => string.Format(
-                Strings.SchemaSync_ExecuteConfirmSetDefaultOnNotNullColumn,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             // SET NULL の外部キーの子の列が同期後に NOT NULL になる。作れない方言は DB にある外部キーを外さずに残し、作れる方言は
@@ -1072,21 +1048,10 @@ public partial class SchemaSyncDialogViewModel : ObservableObject, IConstraintRe
                 Strings.SchemaSync_ExecuteConfirmTableRebuildBlockedByExternalDefinition,
                 BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
-            // 表が断る型の列の追加は、ALTER TABLE が断られるので計画から外した（SQLite の STRICT の表。Detail は「列名 (表が断る型)」）
-            SyncPlanWarningKind.AddColumnTypeRefusedByTable => string.Format(
-                Strings.SchemaSync_ExecuteConfirmAddColumnTypeRefusedByTable,
-                BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
-            ),
             // DB のカタログが正しく返さない列の定義を書き直して壊す列の変更・説明・列順を計画から外した（MySQL。Detail は「列名 (カタログが返した定義)」）
             SyncPlanWarningKind.ColumnDefinitionUnreadable => string.Format(
                 Strings.SchemaSync_ExecuteConfirmColumnDefinitionUnreadable,
                 BulletList(warnings.Select(w => $"{w.TableName}.{w.Detail}"))
-            ),
-            // DB の外の照合順序を使う親のキーへの外部キーは、同期の後の外部キーの検査が断られるので計画から外した
-            // （SQLite。子の表がこの同期で足す表なら表の追加ごと。Detail は「外部キーの名前 (親の表: 親のキーの名指し)」）
-            SyncPlanWarningKind.ForeignKeyToUncheckableParentKey => string.Format(
-                Strings.SchemaSync_ExecuteConfirmForeignKeyToUncheckableParentKey,
-                BulletList(warnings.Select(w => $"{w.TableName} / {w.Detail}"))
             ),
             // 同じ定義の外部キーを外す変更と作る変更（名前の変更など）は、片方だけを流すと外部キーが消えるか 2 本になるので、片方が計画から外れたら
             // もう片方も外した（Detail は「外す外部キーの名前 → 作る外部キーの名前」。同じ名前なら名前だけ）

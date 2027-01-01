@@ -55,7 +55,6 @@ public sealed class OracleProvider : IDatabaseProvider
             NormalizeTypeNotation = OracleTypeNotation.Normalize,
             SupportsOnUpdateAction = false,
             SupportsSetDefaultAction = false,
-            SetDefaultRequiresColumnDefault = false,
             SetNullRequiresNullableChildColumn = false,
             SupportsSchemaQualifiedTableNames = true,
             ChecksDefaultOnColumnTypeChange = true,

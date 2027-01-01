@@ -5,40 +5,32 @@ using QuickER.Tests.TestSupport.Engines;
 namespace QuickER.Tests.Integration.Dialects.SyncPlanFuzz;
 
 /// <summary>
-/// 実 DB の段：同期が足す外部キーの親のキーが DB の外の照合順序を使う（実行器の接続では外部キーの検査が断られる）ときに、計画がその外部キーを
-/// 外して名指しすること（SQLite）
+/// 実 DB の段：同期が足す外部キーの親のキーを、実行器の接続では検査に使えないとき、計画は外さずに流し、実行器が巻き戻して何も変えないこと（SQLite）
 /// </summary>
 /// <remarks>
 /// <para>
 /// 親の表 ec_parent の列 code のキーは、照合順序 <see cref="SqliteSyncPlanFuzzDialect.TestCollation"/> を使う。照合順序はテストの側の接続
-/// （生の準備・問い合わせ）にだけ登録し、製品の取込・計画・実行器の接続には無い。取込はそうした親のキーを事実（<c>UncheckableParentKeys</c>）
-/// として持ち帰り、計画の規則 <c>ExcludeForeignKeysToUncheckableParentKeys</c> が、そのキーへ外部キーを足す項目を外して
-/// <c>ForeignKeyToUncheckableParentKey</c> で名指しする（<c>src/QuickER.Provider.Sqlite/CLAUDE.md</c>「同期実行器」）。外さないと、同期の前に
-/// 検査できた子の表の後の検査が断られ、名指しなしに同期全体が巻き戻る。
+/// （生の準備・問い合わせ）にだけ登録し、製品の取込・計画・実行器の接続には無い。同期の前に検査できた子の表の、同期の後の検査が断られるので、
+/// 実行器は同期の全体を巻き戻す（<c>src/QuickER.Provider.Sqlite/CLAUDE.md</c>「同期実行器」）。
 /// </para>
 /// <para>
-/// キーが DB の外の照合順序だけの親のキー：主キー・列のインラインの UNIQUE（自動の索引）・列の COLLATE を継ぐ明示の一意の索引・索引の文に COLLATE を書いた一意の
-/// 索引（列は COLLATE を持たない。SQLite はキーの照合順序が列と違う索引を外部キーの親のキーに使えず、検査は foreign key mismatch で断られる）・
-/// 対照（接続にある照合順序 NOCASE の主キー＝事実にならない）。明示の一意の索引は取込が一意制約として取り込まないので、図の上では候補キーを
-/// 証明できない（<c>ForeignKeyNotOnCandidateKey</c>）。sql のある索引のキーが使えない照合順序なので、ほかの表の作り直しを止めて名指しする
-/// （<c>TableRebuildBlockedByExternalDefinition</c>）。
+/// 断る文は 2 つ：列の既定の照合順序が接続に無いキー（主キー・列のインラインの UNIQUE・列の COLLATE を継ぐ明示の一意の索引）は
+/// <c>no such collation sequence</c>、照合順序が列の既定と違うキーしか無い列（索引か表の制約に COLLATE を書いた形。接続にある NOCASE も同じ）は
+/// <c>foreign key mismatch</c>。対照（列の既定が NOCASE の主キー）はコミットする。sql のある索引のキーが使えない照合順序なら、ほかの表の
+/// 作り直しを止めて名指しする（<c>TableRebuildBlockedByExternalDefinition</c>）。
 /// </para>
 /// <para>
 /// 使えるキーと並ぶ親のキー：同じ列に、使えるキー（主キー・rowid の別名の主キー・WITHOUT ROWID の主キー・UNIQUE 制約・一意の索引・複合の主キー）と
-/// DB の外の照合順序の索引の両方がある形。SQLite は使えるキーで検査できるので、外部キーは外さない。逆に、キーが NOCASE（接続にある照合順序でも、
-/// 列の既定と違う）だけの形・使えない 2 つの索引が並ぶ形・列でなく制約に照合順序を書いた形は、使えるキーが無いので外して名指しする。
+/// DB の外の照合順序の索引の両方がある形。SQLite は使えるキーで検査できるので、同期はコミットする。
 /// </para>
 /// <para>
-/// 子の側は 3 種：外部キーの無い既存の表 ec_plain への外部キーの追加（SQLite は子の表を作り直す）・外部キーつきの表 ec_new の追加（規則は
-/// 外部キーでなく表の追加を外し、外部キーの項目は次の周の依存の除外が外す）・前から検査が断られる子の表 ec_child（同じ親のキーへの外部キーを
-/// DB で既に持つ）への外部キーの追加（実行器は同期の前から検査の断られる子の表を比べないので、規則は外さない）。どの行も無関係な表 ec_other
-/// への列の追加を一緒に選び、同期がコミットする（巻き戻らない）ことを見る。
+/// 子の側は 3 種：外部キーの無い既存の表 ec_plain への外部キーの追加（SQLite は子の表を作り直す）・外部キーつきの表 ec_new の追加・前から検査が
+/// 断られる子の表 ec_child（同じ親のキーへの外部キーを DB で既に持つ）への外部キーの追加（実行器は同期の前から検査の断られる子の表の行を
+/// 比べず、参照先のキーの有無だけを比べる）。どの行も無関係な表 ec_other への列の追加を一緒に選び、コミットする行はその列が増え、巻き戻る行は
+/// 何も変わらない。
 /// </para>
 /// <para>
-/// 親の表を同じ同期で作り直す形（作り直しは列の COLLATE を落とすので、本当は検査が通る）も外す（保守側（除外））。規則が親の表を作り直すかを
-/// 読むと、作り直す表は単調でない先回りの答えなので規則が単調でなくなる。今の答えを行
-/// <c>realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-is-excluded-and-named</c> が固定し、作らない形の宣言の Pending
-/// <c>sqlite-fk-added-to-external-collation-parent-with-parent-rebuild</c> に載せた。
+/// 親の表を同じ同期で作り直す形は、作り直しが列の COLLATE を落とすので検査が通り、コミットする。
 /// </para>
 /// </remarks>
 internal static partial class SyncPlanExpectationRows
@@ -52,8 +44,11 @@ internal static partial class SyncPlanExpectationRows
             .Except(DialectNames.MySql, SqliteUncheckableParentKeyOnly)
             .Except(DialectNames.Oracle, SqliteUncheckableParentKeyOnly);
 
+    private const string UncheckableKeyOutsideModel =
+        "モデルの外の物：キーの照合順序は図に入らず、計画は実行器の接続で検査に使えるキーかを知らない";
+
     private const string SqliteUncheckableParentKeyOnly =
-        "取込の事実 UncheckableParentKeys を埋めるのは SQLite の取込だけ（DB の外で登録した照合順序を親のキーに使い、実行器が子の表ごとに外部キーを検査する方言）。ほかの方言の取込は空で、規則は何も外さない（網の行 plan-uncheckable-parent-key-excluded-table-frees-default-pk-name が事実を入れて 5 方言で照らす）";
+        "DB の外で登録した照合順序を親のキーに使え、実行器が同期の後に子の表ごとに外部キーを検査する方言は SQLite だけ";
 
     /// <summary>親のキーの形 × 子の側 3 種の格子と、複合の親のキーの行・外した表を前提にする項目の行・親の表を作り直す行</summary>
     private static IEnumerable<
@@ -72,12 +67,16 @@ internal static partial class SyncPlanExpectationRows
         const string idColumnSql = "CREATE TABLE \"ec_parent\" (\"id\" INTEGER NOT NULL, ";
         const string idPrimaryKeySql = ", CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\")";
 
-        // Detail は外して名指しするキー（null なら検査できる＝外さない）、BlockedBy は子の表の作り直しを止める物（null なら止めない）
+        // 列の既定の照合順序が接続に無いキーと、照合順序が列の既定と違うキーしか無い列を、SQLite が断る文
+        var missing = "no such collation sequence: " + collation;
+        const string mismatch = "foreign key mismatch";
+
+        // Refusal は同期の後の検査を断る文（null なら検査できる＝コミットする）、BlockedBy は子の表の作り直しを止める物（null なら止めない）
         (
             string Kind,
             string Description,
             string ParentSql,
-            string? Detail,
+            string? Refusal,
             string? BlockedBy
         )[] keys =
         [
@@ -88,7 +87,7 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + " NOT NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
                     + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
-                "PRIMARY KEY (code) COLLATE " + collation,
+                missing,
                 null
             ),
             (
@@ -98,7 +97,7 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + " NULL UNIQUE, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\"));"
                     + "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');",
-                "UNIQUE (code) COLLATE " + collation,
+                missing,
                 null
             ),
             (
@@ -109,7 +108,7 @@ internal static partial class SyncPlanExpectationRows
                     + " NULL, \"label\" TEXT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"id\"));"
                     + "CREATE UNIQUE INDEX \"ux_ec_parent_code\" ON \"ec_parent\" (\"code\");"
                     + "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');",
-                "INDEX ux_ec_parent_code COLLATE " + collation,
+                missing,
                 blockedByIndex
             ),
             (
@@ -120,7 +119,7 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + ");"
                     + "INSERT INTO \"ec_parent\" (\"id\", \"code\") VALUES (1, 'a'), (2, 'b');",
-                "INDEX ux_ec_parent_code COLLATE " + collation,
+                mismatch,
                 blockedByIndex
             ),
             (
@@ -217,7 +216,7 @@ internal static partial class SyncPlanExpectationRows
                     + idPrimaryKeySql
                     + ", CONSTRAINT \"UQ_ec_parent_code\" UNIQUE (\"code\" COLLATE NOCASE));"
                     + textRowsSql,
-                "UNIQUE (code) COLLATE NOCASE",
+                mismatch,
                 null
             ),
             (
@@ -228,7 +227,7 @@ internal static partial class SyncPlanExpectationRows
                     + " NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"code\"));"
                     + "CREATE UNIQUE INDEX \"ux_ec_parent_code_nocase\" ON \"ec_parent\" (\"code\" COLLATE NOCASE);"
                     + "INSERT INTO \"ec_parent\" (\"code\") VALUES ('a'), ('b');",
-                "PRIMARY KEY (code) COLLATE " + collation,
+                missing,
                 null
             ),
             (
@@ -241,7 +240,7 @@ internal static partial class SyncPlanExpectationRows
                     + "CREATE UNIQUE INDEX \"ux_ec_parent_code_nocase\" ON \"ec_parent\" (\"code\" COLLATE NOCASE);"
                     + externalIndexSql
                     + textRowsSql,
-                "INDEX ux_ec_parent_code COLLATE " + collation,
+                mismatch,
                 blockedByIndex
             ),
             // 表の制約に直に書いた照合順序は、親のキーに使えず、ほかの表の作り直しも止める
@@ -255,7 +254,7 @@ internal static partial class SyncPlanExpectationRows
                     + collation
                     + "));"
                     + textRowsSql,
-                "UNIQUE (code) COLLATE " + collation,
+                mismatch,
                 "UNIQUE (code) ON ec_parent COLLATE " + collation
             ),
         ];
@@ -281,9 +280,25 @@ internal static partial class SyncPlanExpectationRows
         static void AddUnrelatedColumn(ExpectationSchema s) =>
             s["ec_other"].Columns.Add(ExpectationSchema.Nullable("memo", "TEXT"));
 
+        static RealStage Unwarned(RealStage stage) =>
+            stage.ExpectsUnwarnedFailure(UncheckableKeyOutsideModel);
+
+        // 何も外さずに流し、同期の後の検査が断られて巻き戻る（child は検査を断られた子の表）
+        static void RollsBack(ExpectationBuilder e, string refusal, string child)
+        {
+            e.Warnings.Empty();
+            e.Excluded.Empty();
+            e.Outcome.Exact(
+                refusal == mismatch
+                    ? $"failed: *{child} (*{mismatch} - \"{child}\" referencing \"ec_parent\"*"
+                    : $"failed: *{child} (*{refusal}*"
+            );
+            e.Unchanged();
+        }
+
         foreach (var key in keys)
         {
-            var uncheckable = key.Detail is not null;
+            var uncheckable = key.Refusal is not null;
             var blocksOtherRebuilds = key.BlockedBy is not null;
             // 子の値は親にある値（整数の主キーの親は 1 と 2）
             var children = key.Kind.StartsWith("rowid-pk", System.StringComparison.Ordinal)
@@ -302,15 +317,14 @@ internal static partial class SyncPlanExpectationRows
                     $"realdb-fk-to-external-collation-parent-{key.Kind}-existing-child-add-fk-"
                         + (
                             blocksOtherRebuilds ? "is-blocked-by-index"
-                            : uncheckable ? "is-excluded-and-named"
+                            : uncheckable ? "rolls-back"
                             : "commits"
                         ),
                     $"[Integration] SQLite 同期: {key.Description}への外部キーを外部キーの無い既存の表へ足す"
                         + (
                             blocksOtherRebuilds
                                 ? "子の表の作り直しは、親の索引が止めて名指しし、無関係な列の追加はコミットする"
-                            : uncheckable
-                                ? "外部キーの追加は、外して名指しし、無関係な列の追加はコミットする"
+                            : uncheckable ? "と、同期の後の検査が断られて巻き戻る"
                             : "と、同期はその外部キーを作ってコミットする"
                         ),
                     DialectNames.Sqlite
@@ -322,51 +336,45 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
-                    Stage(r)
-                        .Expect(e =>
+                    (uncheckable && !blocksOtherRebuilds ? Unwarned(Stage(r)) : Stage(r)).Expect(
+                        e =>
                         {
+                            if (uncheckable && !blocksOtherRebuilds)
+                            {
+                                RollsBack(e, key.Refusal!, "ec_plain");
+                                return;
+                            }
+
                             e.Outcome.Exact("committed");
                             e.After.Single("col ec_other.memo *");
 
-                            if (!uncheckable && !blocksOtherRebuilds)
+                            if (!blocksOtherRebuilds)
                             {
-                                e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
                                 e.Excluded.Empty();
                                 e.Probe("plain-fk").Exact("code>ec_parent.code");
                                 return;
                             }
 
-                            if (blocksOtherRebuilds)
-                            {
-                                // 子の表の作り直しは規則の表で前の作り直しを止める物の規則が外すので、外部キーの規則は重ねて名指ししない
-                                e.Warnings.Exact(
-                                    "TableRebuildBlockedByExternalDefinition(ec_plain): "
-                                        + key.BlockedBy
-                                );
-                            }
-                            else
-                            {
-                                e.Warnings.Exact(
-                                    "ForeignKeyToUncheckableParentKey(ec_plain): fk_ec_plain_parent (ec_parent: "
-                                        + key.Detail
-                                        + ")"
-                                );
-                            }
-
+                            // 子の表の作り直しは、作り直しを止める物の規則が外す
+                            e.Warnings.Exact(
+                                "TableRebuildBlockedByExternalDefinition(ec_plain): "
+                                    + key.BlockedBy
+                            );
                             e.Excluded.Exact("AddForeignKey *");
                             e.Probe("plain-fk").Empty();
-                        })
+                        }
+                    )
                 )
                 .Tagged(UncheckableParentKeyLedger());
 
-            // 子の側 2：外部キーつきの表を足す（規則は表の追加を外し、外部キーの項目は依存の除外が外す）
+            // 子の側 2：外部キーつきの表を足す（実行器は同期で作った表も検査する）
             yield return Row(
                     $"realdb-fk-to-external-collation-parent-{key.Kind}-added-table-with-fk-"
-                        + (uncheckable ? "is-excluded-and-named" : "commits"),
+                        + (uncheckable ? "rolls-back" : "commits"),
                     $"[Integration] SQLite 同期: {key.Description}への外部キーを持つ表を足す"
                         + (
                             uncheckable
-                                ? "と、表の追加を外して名指しし、無関係な列の追加はコミットする"
+                                ? "と、同期の後の検査が断られて巻き戻る"
                                 : "と、同期はその表と外部キーを作ってコミットする"
                         ),
                     DialectNames.Sqlite
@@ -383,43 +391,37 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
-                    Stage(r)
-                        .Expect(e =>
+                    (uncheckable ? Unwarned(Stage(r)) : Stage(r)).Expect(e =>
+                    {
+                        if (uncheckable)
                         {
-                            e.Outcome.Exact("committed");
-                            e.After.Single("col ec_other.memo *");
+                            RollsBack(e, key.Refusal!, "ec_new");
+                            return;
+                        }
 
-                            if (!uncheckable)
-                            {
-                                e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
-                                e.Excluded.Empty();
-                                e.Probe("new-fk").Exact("code>ec_parent.code");
-                                return;
-                            }
-
-                            // 図の上で候補キーを証明できない親（明示の一意の索引）でも、候補キーの警告は計画に残った外部キーだけを
-                            // 名指しするので、外した表の外部キーには出ない
-                            e.Warnings.Exact(
-                                "ForeignKeyToUncheckableParentKey(ec_new): fk_ec_new_parent (ec_parent: "
-                                    + key.Detail
-                                    + ")",
-                                "SelectedItemRequiresUnselectedItem(ec_new): fk_ec_new_parent (ec_new)"
-                            );
-                            e.Excluded.Exact("AddTable ec_new", "AddForeignKey *");
-                            e.After.Absent("table ec_new");
-                        })
+                        e.Outcome.Exact("committed");
+                        e.After.Single("col ec_other.memo *");
+                        e.Excluded.Empty();
+                        e.Probe("new-fk").Exact("code>ec_parent.code");
+                    })
                 )
                 .Tagged(UncheckableParentKeyLedger());
 
-            // 子の側 3：前から検査が断られる子の表へ、同じ親のキーへの外部キーをもう 1 つ足す（実行器はこの子の表を比べないので外さない）
+            // 子の側 3：前から検査が断られる子の表へ、同じ親のキーへの外部キーをもう 1 つ足す（実行器は、照合順序が接続に
+            // 無いだけのキーは使えるとみなし、照合順序が列の既定と違うキーは使えないと断って戻す）
+            var withoutKey = key.Kind == "nocase-only-unique";
             yield return Row(
                     $"realdb-fk-to-external-collation-parent-{key.Kind}-uncheckable-child-add-fk-"
-                        + (blocksOtherRebuilds ? "is-blocked-by-index" : "commits"),
+                        + (
+                            blocksOtherRebuilds ? "is-blocked-by-index"
+                            : withoutKey ? "is-rolled-back"
+                            : "commits"
+                        ),
                     $"[Integration] SQLite 同期: {key.Description}への外部キーを、同じ親のキーへの外部キーを既に持つ子の表へもう 1 つ足す"
                         + (
-                            blocksOtherRebuilds
-                                ? "と、子の表の作り直しは親の索引が止めて名指しする"
-                                : "と、規則は外さず、同期はその外部キーを作ってコミットする"
+                            blocksOtherRebuilds ? "と、子の表の作り直しは親の索引が止めて名指しする"
+                            : withoutKey ? "と、参照先に使えるキーが無いので同期を巻き戻す"
+                            : "と、同期はその外部キーを作ってコミットする"
                         ),
                     DialectNames.Sqlite
                 )
@@ -430,38 +432,51 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
-                    Stage(r)
-                        .Expect(e =>
+                    (
+                        withoutKey
+                            ? Stage(r)
+                                .ExpectsUnwarnedFailure(
+                                    "モデルの外の物：一意制約に書いた照合順序は図に入らず、計画はその一意制約を使えるキーとみなす"
+                                )
+                            : Stage(r)
+                    ).Expect(e =>
+                    {
+                        if (withoutKey)
                         {
-                            e.Outcome.Exact("committed");
-                            e.After.Single("col ec_other.memo *");
-                            e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
-
-                            if (blocksOtherRebuilds)
-                            {
-                                e.Warnings.Exact(
-                                    "TableRebuildBlockedByExternalDefinition(ec_child): "
-                                        + key.BlockedBy
-                                );
-                                e.Excluded.Exact("AddForeignKey *");
-                                e.Probe("child-fk").Exact("code>ec_parent.code");
-                                return;
-                            }
-
                             e.Excluded.Empty();
-                            e.Probe("child-fk").Exact("code>ec_parent.code", "ref>ec_parent.code");
-                        })
+                            e.Outcome.Exact("failed: *ec_child (ref) -> ec_parent (code)");
+                            e.Unchanged();
+                            return;
+                        }
+
+                        e.Outcome.Exact("committed");
+                        e.After.Single("col ec_other.memo *");
+
+                        if (blocksOtherRebuilds)
+                        {
+                            e.Warnings.Exact(
+                                "TableRebuildBlockedByExternalDefinition(ec_child): "
+                                    + key.BlockedBy
+                            );
+                            e.Excluded.Exact("AddForeignKey *");
+                            e.Probe("child-fk").Exact("code>ec_parent.code");
+                            return;
+                        }
+
+                        e.Excluded.Empty();
+                        e.Probe("child-fk").Exact("code>ec_parent.code", "ref>ec_parent.code");
+                    })
                 )
                 .Tagged(UncheckableParentKeyLedger());
         }
 
         var pk = keys[0];
 
-        // 外した表を前提にする項目（その表の外部キーと、ほかの足す表からその表への外部キー）は、次の周の依存の除外が名指しして外す
+        // 検査できない表を、ほかの足す表が参照しても、何も外さずに巻き戻る
         yield return Row(
-                "realdb-fk-to-external-collation-parent-pk-added-table-dependents-are-excluded-and-named",
-                "[Integration] SQLite 同期: 親の主キーが DB の外の照合順序を使う外部キーつきの表の追加を外すと、その表の外部キーと、ほかの足す表から"
-                    + "その表への外部キーを、依存の除外が名指しして外す",
+                "realdb-fk-to-external-collation-parent-pk-added-table-with-dependents-rolls-back",
+                "[Integration] SQLite 同期: 親の主キーが DB の外の照合順序を使う外部キーつきの表と、その表を参照するほかの表を足すと、"
+                    + "同期の後の検査が断られて巻き戻る",
                 DialectNames.Sqlite
             )
             .TargetFromLive(s =>
@@ -482,32 +497,16 @@ internal static partial class SyncPlanExpectationRows
             })
             .Select(RealScenarios.SelectAll)
             .OnRealDatabase(r =>
-                r.LiveSql(otherSql)
-                    .RawSetup(pk.ParentSql + childrenSql)
-                    .Query("grand-fk", ForeignKeysOf("ec_grand"))
-                    .Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-                        e.Warnings.Exact(
-                            "ForeignKeyToUncheckableParentKey(ec_new): fk_ec_new_parent (ec_parent: "
-                                + pk.Detail
-                                + ")",
-                            "SelectedItemRequiresUnselectedItem(ec_new): fk_ec_new_parent (ec_new)",
-                            "SelectedItemRequiresUnselectedItem(ec_grand): fk_ec_grand_new (ec_new)"
-                        );
-                        e.Excluded.Exact("AddTable ec_new", "AddForeignKey *", "AddForeignKey *");
-                        e.After.Absent("table ec_new");
-                        e.After.Contains("col ec_other.memo *");
-                        e.Probe("grand-fk").Empty();
-                    })
+                Unwarned(r.LiveSql(otherSql).RawSetup(pk.ParentSql + childrenSql))
+                    .Expect(e => RollsBack(e, pk.Refusal!, "ec_new"))
             )
             .Tagged(UncheckableParentKeyLedger());
 
-        // 外部キーの作り直し（親を移す）も、新しい親のキーが検査できなければ作り直しごと外して名指しする（DB の外部キーは古い親のまま残る）
+        // 外部キーの作り直し（親を移す）も、新しい親のキーが検査できなければ巻き戻る（DB の外部キーは古い親のまま残る）
         yield return Row(
-                "realdb-fk-to-external-collation-parent-pk-alter-fk-onto-it-is-excluded-and-named",
-                "[Integration] SQLite 同期: 既存の外部キーの親を、主キーが DB の外の照合順序を使う親へ移す作り直しは、外して名指しし、"
-                    + "無関係な列の追加はコミットする",
+                "realdb-fk-to-external-collation-parent-pk-alter-fk-onto-it-rolls-back",
+                "[Integration] SQLite 同期: 既存の外部キーの親を、主キーが DB の外の照合順序を使う親へ移す作り直しは、"
+                    + "同期の後の検査が断られて巻き戻る",
                 DialectNames.Sqlite
             )
             .TargetFromLive(s =>
@@ -530,27 +529,16 @@ internal static partial class SyncPlanExpectationRows
                             + "INSERT INTO \"ec_retarget\" (\"id\", \"code\") VALUES (1, NULL);"
                     )
                     .Query("retarget-fk", ForeignKeysOf("ec_retarget"))
-                    .Expect(e =>
-                    {
-                        e.Outcome.Exact("committed");
-                        e.Warnings.Exact(
-                            "ForeignKeyToUncheckableParentKey(ec_retarget): fk_ec_retarget_parent (ec_parent: "
-                                + pk.Detail
-                                + ")"
-                        );
-                        e.Excluded.Exact("AlterForeignKey *");
-                        e.After.Contains("col ec_other.memo *");
-                        e.Probe("retarget-fk").Exact("code>ec_other.id");
-                    })
+                    .ExpectsUnwarnedFailure(UncheckableKeyOutsideModel)
+                    .Expect(e => RollsBack(e, pk.Refusal!, "ec_retarget"))
             )
             .Tagged(UncheckableParentKeyLedger());
 
-        // 前から検査が断られる子の表へ、別の検査できない親のキーへの外部キーを足しても外さない（実行器は子の表ごと比べない。
-        // 同じ親のキーへの外部キーを持つときだけ飛ばす判定にすると、この行が赤になる）
+        // 前から検査が断られる子の表へ、別の検査できない親のキーへの外部キーを足してもコミットする（実行器は子の表の行を比べない）
         yield return Row(
                 "realdb-fk-to-external-collation-parent-pk-uncheckable-child-add-fk-to-other-uncheckable-parent-commits",
                 "[Integration] SQLite 同期: DB の外の照合順序の親への外部キーを既に持つ子の表へ、主キーが DB の外の照合順序を使う別の親への外部キーを"
-                    + "足すと、規則は外さず、同期はその外部キーを作ってコミットする",
+                    + "足すと、同期はその外部キーを作ってコミットする",
                 DialectNames.Sqlite
             )
             .TargetFromLive(s =>
@@ -573,7 +561,6 @@ internal static partial class SyncPlanExpectationRows
                     .Expect(e =>
                     {
                         e.Outcome.Exact("committed");
-                        e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
                         e.Excluded.Empty();
                         e.After.Contains("col ec_other.memo *");
                         e.Probe("child-fk").Exact("code>ec_parent.code", "ref>ec_parent2.code");
@@ -581,11 +568,11 @@ internal static partial class SyncPlanExpectationRows
             )
             .Tagged(UncheckableParentKeyLedger());
 
-        // 親の表を同じ同期で作り直しても外す（保守側（除外）。作らない形の宣言の Pending）
+        // 親の表を同じ同期で作り直すと、作り直しが COLLATE を落とすので、足した外部キーを検査できる
         yield return Row(
-                "realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-is-excluded-and-named",
-                "[Integration] SQLite 同期: 親の主キーが DB の外の照合順序を使う親の表を同じ同期で作り直しても、その親への外部キーの追加は外して"
-                    + "名指しし、親の表の作り直しは COLLATE を落とす警告でコミットする",
+                "realdb-fk-to-external-collation-parent-pk-with-parent-rebuild-commits",
+                "[Integration] SQLite 同期: 親の主キーが DB の外の照合順序を使う親の表を同じ同期で作り直すと、作り直しが COLLATE を落とし"
+                    + "（警告する）、その親への外部キーも作ってコミットする",
                 DialectNames.Sqlite
             )
             .TargetFromLive(s =>
@@ -602,22 +589,17 @@ internal static partial class SyncPlanExpectationRows
                     {
                         e.Outcome.Exact("committed");
                         e.Warnings.Contains(
-                            "ForeignKeyToUncheckableParentKey(ec_plain): fk_ec_plain_parent (ec_parent: "
-                                + pk.Detail
-                                + ")"
-                        );
-                        e.Warnings.Contains(
                             "TableRebuildDropsColumnAttribute(ec_parent): COLLATE*"
                         );
-                        e.Excluded.Exact("AddForeignKey *");
+                        e.Excluded.Empty();
                         e.After.Contains("col ec_parent.label VARCHAR(20) *");
-                        e.Probe("plain-fk").Empty();
+                        e.Probe("plain-fk").Exact("code>ec_parent.code");
                     })
             )
             .Tagged(UncheckableParentKeyLedger());
 
         // 複合の親のキー：1 列でも使えなければ検査できず、別の並びでも全部の列が使えるキーがあれば検査できる
-        (string Kind, string Description, string KeySql, string? Detail)[] composites =
+        (string Kind, string Description, string KeySql, string? Refusal)[] composites =
         [
             (
                 "one-external-column",
@@ -625,7 +607,7 @@ internal static partial class SyncPlanExpectationRows
                 "\"b\" TEXT COLLATE "
                     + collation
                     + " NOT NULL, CONSTRAINT \"PK_ec_parent\" PRIMARY KEY (\"a\", \"b\"));",
-                "PRIMARY KEY (a, b) COLLATE " + collation
+                missing
             ),
             (
                 "usable-key-and-external-index",
@@ -638,16 +620,25 @@ internal static partial class SyncPlanExpectationRows
             ),
         ];
 
-        foreach (var (kind, description, keySql, detail) in composites)
+        static RealStage CompositeStage(RealStage r, string keySql) =>
+            r.LiveSql(otherSql)
+                .RawSetup(
+                    "CREATE TABLE \"ec_parent\" (\"a\" TEXT NOT NULL, "
+                        + keySql
+                        + "INSERT INTO \"ec_parent\" (\"a\", \"b\") VALUES ('a', 'b');"
+                )
+                .Query("new-fk", ForeignKeysOf("ec_new"));
+
+        foreach (var (kind, description, keySql, refusal) in composites)
         {
             yield return Row(
                     $"realdb-fk-to-external-collation-parent-composite-{kind}-added-table-with-fk-"
-                        + (detail is null ? "commits" : "is-excluded-and-named"),
+                        + (refusal is null ? "commits" : "rolls-back"),
                     $"[Integration] SQLite 同期: {description}への複合の外部キーを持つ表を足す"
                         + (
-                            detail is null
+                            refusal is null
                                 ? "と、同期はその表と外部キーを作ってコミットする"
-                                : "と、表の追加を外して名指しする"
+                                : "と、同期の後の検査が断られて巻き戻る"
                         ),
                     DialectNames.Sqlite
                 )
@@ -664,32 +655,23 @@ internal static partial class SyncPlanExpectationRows
                 })
                 .Select(RealScenarios.SelectAll)
                 .OnRealDatabase(r =>
-                    r.LiveSql(otherSql)
-                        .RawSetup(
-                            "CREATE TABLE \"ec_parent\" (\"a\" TEXT NOT NULL, "
-                                + keySql
-                                + "INSERT INTO \"ec_parent\" (\"a\", \"b\") VALUES ('a', 'b');"
-                        )
-                        .Query("new-fk", ForeignKeysOf("ec_new"))
-                        .Expect(e =>
+                    (
+                        refusal is null
+                            ? CompositeStage(r, keySql)
+                            : Unwarned(CompositeStage(r, keySql))
+                    ).Expect(e =>
+                    {
+                        if (refusal is not null)
                         {
-                            e.Outcome.Exact("committed");
-                            e.After.Single("col ec_other.memo *");
+                            RollsBack(e, refusal, "ec_new");
+                            return;
+                        }
 
-                            if (detail is null)
-                            {
-                                e.Warnings.Absent("ForeignKeyToUncheckableParentKey*");
-                                e.Excluded.Empty();
-                                e.Probe("new-fk").Exact("a>ec_parent.a", "b>ec_parent.b");
-                                return;
-                            }
-
-                            e.Warnings.Contains(
-                                $"ForeignKeyToUncheckableParentKey(ec_new): fk_ec_new_parent (ec_parent: {detail})"
-                            );
-                            e.Excluded.Exact("AddTable ec_new", "AddForeignKey *");
-                            e.After.Absent("table ec_new");
-                        })
+                        e.Outcome.Exact("committed");
+                        e.After.Single("col ec_other.memo *");
+                        e.Excluded.Empty();
+                        e.Probe("new-fk").Exact("a>ec_parent.a", "b>ec_parent.b");
+                    })
                 )
                 .Tagged(UncheckableParentKeyLedger());
         }

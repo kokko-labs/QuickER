@@ -168,6 +168,7 @@ internal static class SyncFailureReplay
                 )
             )
             .ConfigureAwait(false);
+        var stopped = await ImportAsync().ConfigureAwait(false);
 
         if (result.Committed)
         {
@@ -185,7 +186,16 @@ internal static class SyncFailureReplay
                     result,
                     SyncDetachNoticeText.Of(plan, before, capabilities).Count,
                     declared: [],
-                    before
+                    before,
+                    SyncKeyFacts
+                        .Of(
+                            dialect.Name,
+                            before,
+                            [.. items.Where(i => i.IsSelected)],
+                            plan,
+                            capabilities
+                        )
+                        .Explain(plan, result, stopped)
                 )
                 is null
             )
@@ -197,7 +207,6 @@ internal static class SyncFailureReplay
         }
 
         // 1. 止まった後の一覧は、前と後の取込だけから独立に作った一覧と同じ
-        var stopped = await ImportAsync().ConfigureAwait(false);
         var world = SyncFailureWorld.Of(before, capabilities);
         var expected = SyncFailureOracle.Missing(
             world.Reread(stopped),

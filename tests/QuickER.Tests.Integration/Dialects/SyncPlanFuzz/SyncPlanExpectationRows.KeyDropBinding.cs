@@ -295,13 +295,10 @@ internal static partial class SyncPlanExpectationRows
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
                     e.Sections.Exact(
-                            "DropUniqueConstraint: *",
-                            "DropForeignKey: *",
-                            "AddForeignKey: *"
-                        )
-                        .Warnings.Contains(
-                            "UniqueConstraintDropMayBreakForeignKey(lx_p): lx_c.fk_c"
-                        )
+                        "DropUniqueConstraint: *",
+                        "DropForeignKey: *",
+                        "AddForeignKey: *"
+                    )
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
@@ -324,13 +321,10 @@ internal static partial class SyncPlanExpectationRows
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
                     e.Sections.Exact(
-                            "DropUniqueConstraint: *",
-                            "DropForeignKey: *",
-                            "AddForeignKey: *"
-                        )
-                        .Warnings.Contains(
-                            "UniqueConstraintDropMayBreakForeignKey(lx_p): lx_c.fk_c"
-                        )
+                        "DropUniqueConstraint: *",
+                        "DropForeignKey: *",
+                        "AddForeignKey: *"
+                    )
                 )
                 .OnRealDatabase(r =>
                     r.Setup("CREATE INDEX `ix_p_ab` ON `lx_p` (`a`, `b`);", DialectNames.MySql)
@@ -354,13 +348,10 @@ internal static partial class SyncPlanExpectationRows
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
                     e.Sections.Exact(
-                            "DropUniqueConstraint: *",
-                            "DropForeignKey: *",
-                            "AddForeignKey: *"
-                        )
-                        .Warnings.Contains(
-                            "UniqueConstraintDropMayBreakForeignKey(lx_p): lx_c.fk_c"
-                        )
+                        "DropUniqueConstraint: *",
+                        "DropForeignKey: *",
+                        "AddForeignKey: *"
+                    )
                 )
                 .OnRealDatabase(r =>
                     r.Expect(e =>
@@ -398,13 +389,10 @@ internal static partial class SyncPlanExpectationRows
                 .Select(RealScenarios.SelectAll)
                 .Expect(e =>
                     e.Sections.Exact(
-                            "DropUniqueConstraint: *",
-                            "DropForeignKey: *",
-                            "AddForeignKey: *"
-                        )
-                        .Warnings.Contains(
-                            "UniqueConstraintDropMayBreakForeignKey(lx_p): lx_c.fk_c"
-                        )
+                        "DropUniqueConstraint: *",
+                        "DropForeignKey: *",
+                        "AddForeignKey: *"
+                    )
                 )
                 .Tagged(KeyDropBindingTag(DialectNames.MySql)),
             // 外部キーが (b, a) を参照すれば、残る uq_p_ba が同じ並びで支えるので uq_p_ab の削除は通る。前寄せせずにコミットする（列集合で

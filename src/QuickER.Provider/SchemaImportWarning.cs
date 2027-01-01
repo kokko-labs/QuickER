@@ -526,6 +526,11 @@ public sealed record SchemaColumnByteLength(
 /// <param name="ColumnName">列名（図での名前）</param>
 public sealed record SchemaVirtualGeneratedColumn(string TableName, string ColumnName);
 
+/// <summary>主キーのほかの索引 1 本の、先頭の列の事実（MySQL だけが埋める）</summary>
+/// <param name="TableName">テーブル名（図での名前）</param>
+/// <param name="ColumnName">先頭の列名（図での名前。式なら <c>null</c>）</param>
+public sealed record SchemaIndexLeadingColumn(string TableName, string? ColumnName);
+
 /// <summary>取り込んだ自動採番の列と、その列で始まる索引の事実（MySQL だけが埋める）</summary>
 /// <param name="TableName">テーブル名（図での名前）</param>
 /// <param name="ColumnName">列名（図での名前）</param>

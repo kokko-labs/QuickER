@@ -210,40 +210,6 @@ internal static partial class SyncPlanExpectationRows
                 .NoContext()
                 .Expect(e => e.Sections.Exact("AlterPrimaryKey*: #0 AlterPrimaryKey customer")),
             Row(
-                    "plan-alter-pk-referenced-column-leaves-pk-warns-candidate-key-loss",
-                    "主キー変更: 被参照列が新主キーから外れると候補キー喪失の警告が積まれる",
-                    DialectNames.SqlServer
-                )
-                .Live(CustomerOrdersWithCode)
-                // 新しい主キーは code のみ＝外部キーが参照する customer.id は主キーから外れる
-                .Items(_ => [MoveCustomerPrimaryKeyToCode()])
-                // 一意制約を取り込んでいないので断定できず、警告に留める（外部キーの自動の外し直しは出る）
-                .Expect(e =>
-                    e.Warnings.Exact(
-                            "ForeignKeyRebuildMayLoseCandidateKey(orders): FK_orders_customer"
-                        )
-                        .Sections.Contains("AddForeignKey: *")
-                ),
-            Row(
-                    "plan-alter-pk-referenced-column-joins-composite-pk-warns-candidate-key-loss",
-                    "主キー変更: 被参照列が複合主キーの一部になると候補キー喪失の警告が積まれる",
-                    DialectNames.SqlServer
-                )
-                .Live(CustomerOrdersWithCode)
-                // id を主キーに残したまま code を加える（複合主キー化）＝ customer.id 単独の一意性は保証されなくなる
-                .Items(_ =>
-                    [
-                        I.AlterPk(
-                            "customer",
-                            S.Detached("customer", S.Pk("id", "INT"), S.Pk("code", "INT"))
-                        ),
-                    ]
-                )
-                .Expect(e =>
-                    e.Warnings.Exact("ForeignKeyRebuildMayLoseCandidateKey(orders)*")
-                        .Sections.Contains("AddForeignKey: *")
-                ),
-            Row(
                     "plan-alter-pk-new-pk-exactly-referenced-column-no-warning",
                     "主キー変更: 新主キーが被参照列 1 列ちょうどなら候補キーの警告は積まれない（行で断られうる主キーの付与の名指しだけ）",
                     DialectNames.MySql

@@ -100,7 +100,7 @@ internal static partial class SyncPlanExpectationRows
                     + "CONSTRAINT \"PK_pm_lc\" PRIMARY KEY (\"id\"), "
                     + "CONSTRAINT \"fk_pm_lc\" FOREIGN KEY (\"l_id\") REFERENCES \"pm_l\" (\"id\"));"
             ),
-            // 主キー (a, b) を (a) へ縮めると、(a, b) を参照する外部キーは付け直せない。計画は名指しして流し、主キーは縮んだまま残る
+            // 主キー (a, b) を (a) へ縮めると、(a, b) を参照する外部キーは付け直せない。計画は流し、主キーは縮んだまま残る
             Row(
                     "realdb-mysql-pk-shrunk-under-composite-fk-partially-applies",
                     "[Integration] 前提: 複合の外部キーが参照する主キーを縮めると、付け直しだけが断られる",
@@ -116,7 +116,6 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            e.Warnings.Contains("ForeignKeyRebuildMayLoseCandidateKey(*)*");
                             e.Outcome.Exact(RealMySqlScenarios.StatementFailed("*"));
                             e.After.Single("pk pm_s (a)");
                             e.After.Absent("fk *");
@@ -142,7 +141,6 @@ internal static partial class SyncPlanExpectationRows
                         )
                         .Expect(e =>
                         {
-                            e.Warnings.Contains("ForeignKeyNotOnCandidateKey*");
                             e.Outcome.Exact(RealMySqlScenarios.StatementFailed("*"));
                             e.After.Single("fk pm_uc fk_b_proven *");
                             e.After.Absent("fk pm_uc fk_a_unproven *");

@@ -99,13 +99,13 @@ public sealed class CapabilityTreatmentParityTests
                     : UnsupportedTreatment.None
         ),
         (
-            nameof(SyncDialectCapabilities.SetDefaultRequiresColumnDefault),
+            nameof(SyncDialectCapabilities.SupportsSetDefaultAction),
             UnsupportedDefinitionKind.SetDefaultReferentialAction,
             UnsupportedFeature.Sync,
             c =>
-                c.SetDefaultRequiresColumnDefault ? UnsupportedTreatment.Warning
-                : c.SupportsSetDefaultAction ? UnsupportedTreatment.None
-                : UnsupportedTreatment.OmitWithAnnotation
+                c.SupportsSetDefaultAction
+                    ? UnsupportedTreatment.None
+                    : UnsupportedTreatment.OmitWithAnnotation
         ),
         (
             // 作れない方言は計画から外して警告し、作れる方言（親の削除・更新で失敗する）は警告だけを出す

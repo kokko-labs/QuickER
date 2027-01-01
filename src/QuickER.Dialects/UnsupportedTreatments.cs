@@ -1071,7 +1071,7 @@ public static class UnsupportedTreatments
                 Sqlite: None
             ),
             sync: new TreatmentCell(
-                SqlServer: Warning, // NOT NULL の子の列への SET DEFAULT を計画の警告で名指し（J7）
+                SqlServer: None, // なし（NOT NULL の子の列に既定値が無ければ、DB が断って止まる）
                 PostgreSql: None,
                 MySql: OmitWithAnnotation, // 注記（句を省く旨）
                 Oracle: OmitWithAnnotation, // 注記（句を省く旨）。Oracle にも付ける
@@ -1292,7 +1292,7 @@ public static class UnsupportedTreatments
             Kind.ForeignKeyNotOnCandidateKey,
             import: Same(None), // なし
             diff: Same(None), // なし
-            sync: Same(Warning), // 警告（ForeignKeyNotOnCandidateKey ほか）。実行は止めない
+            sync: Same(None), // なし（同期は前もって知らせない。DB が断って止まる）
             ddl: Same(None), // なし
             cSharpGeneration: Same(None), // なし
             export: Same(None), // なし

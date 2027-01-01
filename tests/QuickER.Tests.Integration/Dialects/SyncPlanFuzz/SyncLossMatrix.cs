@@ -390,6 +390,7 @@ internal static class SyncLossMatrix
             LiveRelationships = full.LiveRelationships,
             ForeignKeyBindings = full.ForeignKeyBindings,
             VirtualGeneratedColumns = full.VirtualGeneratedColumns,
+            IndexLeadingColumns = full.IndexLeadingColumns,
             UnmodeledConstraintNames = full.UnmodeledConstraintNames,
             UnmodeledConstraints = full.UnmodeledConstraints,
             ColumnByteLengths = full.ColumnByteLengths,

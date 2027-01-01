@@ -128,6 +128,11 @@ internal static class ChangeRefusalText
                 refused.HolderName,
                 refused.HolderTable
             ),
+            RefusedChangeReason.PrimaryKeyHeldByForeignKey => string.Format(
+                Strings.SchemaSync_ReasonPrimaryKeyHeldByForeignKey,
+                refused.HolderName,
+                refused.HolderTable
+            ),
             RefusedChangeReason.ReplacedConstraintKept => string.Format(
                 Strings.SchemaSync_ReasonReplacedConstraintKept,
                 refused.HolderName,

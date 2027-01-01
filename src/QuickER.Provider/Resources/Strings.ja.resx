@@ -182,6 +182,12 @@
   <data name="Sync_Error_SqliteForeignKeyViolation" xml:space="preserve">
     <value>テーブル再構築後に外部キー制約違反が検出されたため、トランザクションをロールバックしました。対象テーブル: {0}</value>
   </data>
+  <data name="Sync_Error_SqliteForeignKeyWithoutKey" xml:space="preserve">
+    <value>参照先に使えるキー（主キーか一意制約）の無い外部キーが同期でできるため、ロールバックしました: {0}</value>
+  </data>
+  <data name="Sync_Error_SqliteForeignKeyUncheckable" xml:space="preserve">
+    <value>同期の後に外部キーを検査できないテーブルがあるため、ロールバックしました。次のテーブルの外部キーが参照するキーを確かめてください: {0}</value>
+  </data>
   <data name="Sync_Error_RolledBack" xml:space="preserve">
     <value>{0}（トランザクションはロールバックされたため、変更は適用されていません）</value>
   </data>
