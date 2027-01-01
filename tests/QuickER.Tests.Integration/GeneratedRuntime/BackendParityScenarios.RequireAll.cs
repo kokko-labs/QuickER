@@ -202,9 +202,7 @@ public static partial class BackendParityScenarios
         );
 
         // カスケードの子の削除：読んだ後にほかの者が子を 1 つ消した根を、子ごと全件必須で消す。根も残りの子も消えない。
-        // フックは付けない。DML の途中で止まった保存の After の列は、QuickER 版が書いた行ごとに走らせ、EF Core 版と
-        // インメモリが全部書いた後に走らせるので割れる（docs/code-generation-saving.md の「Differences by implementation target」の表）。
-        // この行が見るのは削除の結果
+        // フックは付けない（この行が見るのは削除の結果）
         yield return new(
             "hook-require-all-cascade-child-gone-not-found",
             Basic,

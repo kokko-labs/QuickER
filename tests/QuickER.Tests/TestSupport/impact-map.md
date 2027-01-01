@@ -1045,7 +1045,7 @@ src の単位（プロジェクトと、その直下のフォルダ）ごとに�
 ### `table:UserTriggerSqlServerGrid`
 
 - 名前：SQL Server の保存の途中でトリガーか After フックの SQL が行を書く組と、保存を外のトランザクションで囲む組の全部（QuickER 版・EF Core 版と、それぞれのリモート）
-- テストのソース：`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGrid.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridCauses.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridNotGenerated.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridRuntimeTests.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridWorld.cs`
+- テストのソース：`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGrid.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridCauses.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridNotGenerated.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridRestored.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridRuntimeTests.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridWorld.cs`・`tests/QuickER.Tests.Integration/GeneratedRuntime/OuterScope.cs`
 - 範囲：`src/QuickER.Runtime`・`src/QuickER.Runtime.SqlServer`・`src/QuickER.Runtime.EntityFrameworkCore`・`src/QuickER.Runtime.AspNetCore`・`src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime`
 
 ### `table:GraphSaveSqlServerOrder`
@@ -1456,6 +1456,8 @@ src 全体か src の外を読む守り。単位の守りには数えない（�
 | `parity:license-nc-scope-holds-nc-packages` | 正本と写しの照合 |
 | `parity:license-nc-scope-lists-existing-non-mit-projects` | 正本と写しの照合 |
 | `parity:docs-er-editor-entity-wording` | 正本と写しの照合 |
+| `parity:save-hook-history-example-en` | 正本と写しの照合 |
+| `parity:save-hook-history-example-ja` | 正本と写しの照合 |
 | `parity:changelog-unreleased-entries-within-limits` | 正本と写しの照合 |
 | `parity:changelog-0-4-0-entries-within-limits` | 正本と写しの照合 |
 | `parity:changelog-entry-limits-probe-ja` | 正本と写しの照合 |

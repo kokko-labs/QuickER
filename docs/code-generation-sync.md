@@ -403,6 +403,11 @@ The save holds the write lock while its hooks run, so the sync's first write wai
 The generated connection factory takes the busy timeout from the connection string's `Default Timeout`, 30 seconds unless you set it.
 Start the sync after the save returns.
 
+**A sync does not start inside a `TransactionScope`.**
+The local SQLite database takes no part in the scope, so after a rollback it would hold changes as sent that the server does not have.
+Every entry point therefore fails at its start with an `InvalidOperationException`.
+Call it outside the scope, or inside one created with `TransactionScopeOption.Suppress`.
+
 A read-only connection from the wrapped connection factory opens as long as the change tracking is in place.
 The one exception is a database in which a committed write left the flag the triggers check set, since clearing it takes a write.
 

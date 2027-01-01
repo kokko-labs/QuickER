@@ -17,11 +17,52 @@ public enum RowState
 }
 {{ end }}
 {{~ if (entity_classes.size > 0 || runtime_package_export) && render_runtime && emit_shared_infra ~}}
+{{~ if render_contract ~}}
+/// <summary>What the saves recorded on an entity about its row (see <see cref="EntityBaseCore.LastSave"/>).</summary>
+internal enum RowSaveMark : byte
+{
+    /// <summary>No save has settled the row.</summary>
+    None,
+
+    /// <summary>A save kept the row, and none has written it.</summary>
+    Kept,
+
+    /// <summary>A save inserted or updated the row, and none has deleted it since.</summary>
+    Written,
+
+    /// <summary>A save deleted the row, and none has written it since.</summary>
+    Deleted,
+}
+
+{{~ end ~}}
 /// <summary>Base class that holds the change tracking state (RowState) of an entity.</summary>
 public abstract class EntityBaseCore
 {
     /// <summary>Change tracking state of this entity. Defaults to Unchanged; restoring from the database or JSON keeps it Unchanged.</summary>
+{{~ if render_contract ~}}
+    /// <remarks>
+    /// A save inside a <see cref="global::System.Transactions.TransactionScope"/> leaves the entity as if it had been committed. When
+    /// the transaction rolls back instead, the entity goes back to what it was before the save the next time its state is read,
+    /// so saving it again writes the same changes.
+    /// </remarks>
+    public RowState RowState
+    {
+        get
+        {
+            PendingSaves.ResolveValues(this);
+            return _rowState;
+        }
+        set
+        {
+            PendingSaves.ResolveValues(this);
+            _rowState = value;
+        }
+    }
+
+    private RowState _rowState = RowState.Unchanged;
+{{~ else ~}}
     public RowState RowState { get; set; } = RowState.Unchanged;
+{{~ end ~}}
 
     /// <summary>What the saves did with the row since an edit model last built this entity: true when one kept the row (it reached the row, and neither deleted nor skipped it), false when one deleted the row, and null when none has settled it.</summary>
     /// <remarks>
@@ -37,7 +78,53 @@ public abstract class EntityBaseCore
     /// marked again after the save from one a save hook skipped.
     /// </para>
     /// </remarks>
+{{~ if render_contract ~}}
+    internal bool? IsKeptBySave
+    {
+        get =>
+            LastSave switch
+            {
+                RowSaveMark.None => null,
+                RowSaveMark.Deleted => false,
+                _ => true,
+            };
+        set =>
+            LastSave = value switch
+            {
+                null => RowSaveMark.None,
+                false => RowSaveMark.Deleted,
+                true => RowSaveMark.Kept,
+            };
+    }
+
+    /// <summary>The same record as <see cref="IsKeptBySave"/>, which also tells a row a save wrote from one it kept without writing it.</summary>
+    /// <remarks>A remote server answers its client from it: the rows it read from the request carry no mark before the save.</remarks>
+    internal RowSaveMark LastSave
+    {
+        get
+        {
+            PendingSaves.ResolveValues(this);
+            return _lastSave;
+        }
+        set
+        {
+            PendingSaves.ResolveValues(this);
+            _lastSave = value;
+        }
+    }
+
+    private RowSaveMark _lastSave;
+
+    /// <summary>What to put back in this entity when the transactions its last saves took part in roll back (the newest save first; null when nothing is pending).</summary>
+    /// <remarks>Only <see cref="PendingSaves"/> and <see cref="SaveTrail"/> assign it.</remarks>
+    internal PendingSave? PendingValues;
+
+    /// <summary>The children to put back in the cascade collections of this entity when the transactions of the saves that took them out roll back (the newest save first; null when nothing is pending).</summary>
+    /// <remarks>It is apart from <see cref="PendingValues"/> so that reading a state never changes a collection somebody is enumerating.</remarks>
+    internal PendingSave? PendingChildren;
+{{~ else ~}}
     internal bool? IsKeptBySave { get; set; }
+{{~ end ~}}
 
     /// <summary>Gets whether this entity is marked for insert.</summary>
     /// <remarks>Computed from <see cref="RowState"/>, so it is not part of the JSON (the transport and ToJson carry RowState itself).</remarks>
@@ -129,6 +216,10 @@ public abstract class EntityBaseCore
     /// </remarks>
     public IEnumerable<EntityBaseCore> EnumerateCascadeChildren()
     {
+{{~ if render_contract ~}}
+        PendingSaves.ResolveChildren(this);
+
+{{~ end ~}}
         foreach (var navigation in GetCascadeNavigations(GetType()))
         {
             var value = navigation.GetValue(this);
@@ -206,6 +297,11 @@ public abstract class EntityBaseCore
             return false;
         }
 
+{{~ if render_contract ~}}
+        PendingSaves.ResolveValues(this);
+        PendingSaves.ResolveValues(other);
+
+{{~ end ~}}
         foreach (var property in GetValueProperties(type))
         {
             if (!HoldSameValue(property.GetValue(this), property.GetValue(other)))
@@ -234,6 +330,9 @@ public abstract class EntityBaseCore
     /// <remarks>Two entities for which HasSameValues is true always return the same value. Since the object is mutable, do not modify it while using it as a dictionary key. Like HasSameValues, it reads the columns through reflection and is not meant for a hot path.</remarks>
     public int GetValueHashCode()
     {
+{{~ if render_contract ~}}
+        PendingSaves.ResolveValues(this);
+{{~ end ~}}
         var type = GetType();
         var hash = new HashCode();
         hash.Add(type);
@@ -284,12 +383,17 @@ public abstract class EntityBaseCore
     /// navigations carry [JsonIgnore] and are left out. Without the attribute they are emitted, and a cycle back to this
     /// entity is nulled out by IgnoreCycles instead.
     /// </remarks>
-    public string ToJson(bool writeIndented = false) =>
-        JsonSerializer.Serialize(
+    public string ToJson(bool writeIndented = false)
+    {
+{{~ if render_contract ~}}
+        PendingSaves.ResolveGraph(this);
+{{~ end ~}}
+        return JsonSerializer.Serialize(
             this,
             GetType(),
             writeIndented ? _jsonOptionsIndented : _jsonOptions
         );
+    }
 
     /// <summary>Creates a deep clone of this entity (via a JSON round-trip).</summary>
     /// <remarks>
@@ -300,6 +404,9 @@ public abstract class EntityBaseCore
     /// </remarks>
     public EntityBaseCore Clone()
     {
+{{~ if render_contract ~}}
+        PendingSaves.ResolveGraph(this);
+{{~ end ~}}
         var type = GetType();
         var json = JsonSerializer.Serialize(this, type, _jsonOptions);
         return (EntityBaseCore)JsonSerializer.Deserialize(json, type, _jsonOptions)!;
@@ -532,6 +639,33 @@ public static class GeneratedDisplayNames
 
         /// <summary>Gets or sets the stored values of <see cref="Properties"/>, in their order (null while unread, and for a row that is gone).</summary>
         public object?[]? Values { get; set; }
+    }
+
+    /// <summary>Puts rows in the order in which every save locks them: by table, a referenced one before those that reference it, and by primary key within a table</summary>
+    /// <remarks>
+    /// Saves of the same rows then wait for each other instead of ending in a deadlock, whatever order their graphs hold the rows in. The
+    /// order of the tables depends on the foreign keys alone, and is the one the plan starts from for the rows it writes.
+    /// </remarks>
+    /// <param name="rows">The rows.</param>
+    public static IReadOnlyList<EntityBaseCore> InLockOrder(IEnumerable<EntityBaseCore> rows)
+    {
+        var keyComparer = Comparer<object?>.Create(
+            static (left, right) =>
+                left?.GetType() != right?.GetType()
+                    ? string.CompareOrdinal(left?.GetType().Name, right?.GetType().Name)
+                : left is string text ? string.CompareOrdinal(text, (string)right!)
+                : left is IComparable comparable ? comparable.CompareTo(right)
+                : 0
+        );
+
+        return
+        [
+            .. rows.Select(row => (Row: row, Shape: GraphSaveShape.Of(row.GetType())))
+                .OrderBy(place => place.Shape.ReferencedTypes)
+                .ThenBy(place => place.Row.GetType().FullName, StringComparer.Ordinal)
+                .ThenBy(place => IncludeKeys.Normalize(place.Shape.KeyOf(place.Row)), keyComparer)
+                .Select(place => place.Row),
+        ];
     }
 
     /// <summary>Lists the rows whose stored values decide the order, with the properties to read.</summary>
@@ -1005,7 +1139,7 @@ public static class GeneratedDisplayNames
     /// </remarks>
     /// <param name="rows">The operations of the save.</param>
     /// <param name="stored">The rows <see cref="GraphSavePlan.StoredRowsToRead"/> and <see cref="UnreadForeignKeys"/> listed, with the values the backend read.</param>
-    /// <exception cref="InvalidOperationException">A row the save writes newly names a row it deletes.</exception>
+    /// <exception cref="SaveRefusedException">A row the save writes newly names a row it deletes.</exception>
     public static void Check(IReadOnlyList<GraphSavePlan.Row> rows, IReadOnlyList<GraphSavePlan.StoredRow> stored)
     {
         var read = GraphSavePlan.RowsRead(stored);
@@ -1028,8 +1162,9 @@ public static class GeneratedDisplayNames
             var type = row.Entity.GetType().Name;
             var named = row.Operation == RowState.Added ? $"the new {type}" : $"{type} with key {GraphConsistency.DescribeKeyOf(row.Entity)}";
 
-            throw new InvalidOperationException(
-                $"The graph cannot be saved: the {foreignKey.Name} of {named} names {deleted.GetType().Name} with key {GraphConsistency.DescribeKeyOf(deleted)}, which the same save deletes, so the row would be deleted along with it, lose the reference, or be refused by the database. Set {foreignKey.Name} to a row that stays, or do not delete the row it names."
+            throw new SaveRefusedException(
+                $"The graph cannot be saved: the {foreignKey.Name} of {named} names {deleted.GetType().Name} with key {GraphConsistency.DescribeKeyOf(deleted)}, which the same save deletes, so the row would be deleted along with it, lose the reference, or be refused by the database. Set {foreignKey.Name} to a row that stays, or do not delete the row it names.",
+                [row.Entity, deleted]
             );
         }
     }
@@ -1424,9 +1559,11 @@ internal sealed class GraphSaveShape
     private static readonly ConcurrentDictionary<Type, GraphSaveShape> _shapes = new();
 
     private readonly HashSet<PropertyInfo> _keys;
+    private readonly Lazy<int> _referencedTypes;
 
     private GraphSaveShape(Type type)
     {
+        _referencedTypes = new Lazy<int>(() => CountReferencedTypes(type));
         var properties = type.GetProperties(BindingFlags.Public | BindingFlags.Instance);
         var keys = properties.Where(property => property.GetCustomAttribute<KeyAttribute>() is not null).ToArray();
         var groups = new List<UniqueGroup>();
@@ -1485,12 +1622,37 @@ internal sealed class GraphSaveShape
     /// <summary>The foreign keys the database checks.</summary>
     public ForeignKey[] ForeignKeys { get; }
 
+    /// <summary>The number of entity types the foreign keys lead to, over any number of steps (a type comes before every type that references it, unless they reference each other).</summary>
+    public int ReferencedTypes => _referencedTypes.Value;
+
     public bool IsKey(PropertyInfo property) => _keys.Contains(property);
+
+    /// <summary>Returns the value of a row's first primary key column.</summary>
+    public object? KeyOf(EntityBaseCore row) => _keys.FirstOrDefault()?.GetValue(row);
 
     public bool IsKey(string column) => Columns.TryGetValue(column, out var property) && IsKey(property);
 
     /// <summary>Returns the shape of <paramref name="type"/>.</summary>
     public static GraphSaveShape Of(Type type) => _shapes.GetOrAdd(type, static resolved => new GraphSaveShape(resolved));
+
+    private static int CountReferencedTypes(Type type)
+    {
+        var reached = new HashSet<Type> { type };
+        var pending = new Stack<Type>(reached);
+
+        while (pending.TryPop(out var current))
+        {
+            foreach (var foreignKey in Of(current).ForeignKeys)
+            {
+                if (reached.Add(foreignKey.Parent))
+                {
+                    pending.Push(foreignKey.Parent);
+                }
+            }
+        }
+
+        return reached.Count - 1;
+    }
 
     /// <summary>One foreign key: the property that holds it, and the entity type and the column it references.</summary>
     public sealed record ForeignKey(PropertyInfo Property, Type Parent, string Column)
@@ -1577,6 +1739,36 @@ internal sealed class GraphSaveShape
             return hash.ToHashCode();
         }
     }
+}
+
+/// <summary>Thrown when a graph save (<c>SaveAsync</c>) refuses the graph itself: written as it stands, it would lose a change or write a row twice. Nothing was saved.</summary>
+/// <remarks>
+/// <para>
+/// The message says which rows are at fault and how to change the graph, and <see cref="Rows"/> holds the rows it names.
+/// Saving the same graph again is refused again.
+/// </para>
+/// <para>
+/// A remote repository throws the same exception. The server hands the message over only when every row it names is one
+/// the client sent; when a row that a server-side save hook added is among them, the message is a fixed text without the
+/// row and <see cref="Rows"/> is empty.
+/// </para>
+/// </remarks>
+public sealed class SaveRefusedException : InvalidOperationException
+{
+    /// <summary>Initializes a new instance with the reason and the rows it names.</summary>
+    /// <param name="message">Why the graph is refused.</param>
+    /// <param name="rows">The rows whose type, key or values the message shows (empty when they cannot be told).</param>
+    public SaveRefusedException(string message, IReadOnlyList<EntityBaseCore> rows)
+        : base(message)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        // One row can play two parts in the reason (the holder of a child is usually its parent too)
+        Rows = [.. rows.Distinct<EntityBaseCore>(ReferenceEqualityComparer.Instance)];
+    }
+
+    /// <summary>Gets the rows the message names, each once (the instances handed to the save, or added to it by a save hook; empty when they cannot be told).</summary>
+    public IReadOnlyList<EntityBaseCore> Rows { get; }
 }
 
 /// <summary>The check every backend's graph save runs before it writes anything or fires a save hook.</summary>
@@ -1950,7 +2142,7 @@ internal sealed class GraphSaveShape
     /// <param name="operationOf">Tells the operation the save runs on a row (null for none).</param>
     /// <param name="keptRows">The rows the save keeps whose collections it takes the deleted children out of.</param>
     /// <param name="markedInstances">The unchanged second instances a hook had marked by the time the walk reached them (one whose deletion a hook skipped is left out).</param>
-    /// <exception cref="InvalidOperationException">A hook took the mark off a row to write, changed the primary key of a stored row, had a row both updated and deleted through two instances, or marked a child removed in a collection the save cannot remove it from.</exception>
+    /// <exception cref="SaveRefusedException">A hook took the mark off a row to write, changed the primary key of a stored row, had a row both updated and deleted through two instances, or marked a child removed in a collection the save cannot remove it from.</exception>
     public void CheckAfterHooks(
         Func<EntityBaseCore, SaveOperation?> operationOf,
         IEnumerable<EntityBaseCore> keptRows,
@@ -1961,15 +2153,17 @@ internal sealed class GraphSaveShape
         {
             if (state is RowState.Added or RowState.Updated && row.RowState == RowState.Unchanged && operationOf(row) is null)
             {
-                throw new InvalidOperationException(
-                    $"The graph cannot be saved: a save hook took the {state} mark off {row.GetType().Name} with key {DescribeKey(key)}, which the save had not taken up, so its changes would be lost. To leave a row out of the save, return SaveHookDecision.Skip from its BeforeSaveAsync and keep the mark."
+                throw new SaveRefusedException(
+                    $"The graph cannot be saved: a save hook took the {state} mark off {row.GetType().Name} with key {DescribeKey(key)}, which the save had not taken up, so its changes would be lost. To leave a row out of the save, return SaveHookDecision.Skip from its BeforeSaveAsync and keep the mark.",
+                    [row]
                 );
             }
 
             if (state != RowState.Added && !HoldsKey(row, key))
             {
-                throw new InvalidOperationException(
-                    $"The graph cannot be saved: a save hook changed the primary key of the stored {row.GetType().Name} from {DescribeKey(key)} to {DescribeKey(CopyKeyOf(row))}. The save writes the row under its key, so it cannot move a stored row to another one; only the key of a new row can be assigned in BeforeSaveAsync."
+                throw new SaveRefusedException(
+                    $"The graph cannot be saved: a save hook changed the primary key of the stored {row.GetType().Name} from {DescribeKey(key)} to {DescribeKey(CopyKeyOf(row))}. The save writes the row under its key, so it cannot move a stored row to another one; only the key of a new row can be assigned in BeforeSaveAsync.",
+                    [row]
                 );
             }
         }
@@ -1997,8 +2191,9 @@ internal sealed class GraphSaveShape
                 && instances.Any(row => operationOf(row) == SaveOperation.Delete || (row.IsRemoved && marked.Contains(row)))
             )
             {
-                throw new InvalidOperationException(
-                    $"The graph cannot be saved: {marked.First().GetType().Name} with key {DescribeKey(CopyKeyOf(marked.First()))} is reached through {instances.Count} instances, and with the marks the save hooks made, the save would run both {SaveOperation.Update} and {SaveOperation.Delete} on the row. Make the changes on one instance."
+                throw new SaveRefusedException(
+                    $"The graph cannot be saved: {marked.First().GetType().Name} with key {DescribeKey(CopyKeyOf(marked.First()))} is reached through {instances.Count} instances, and with the marks the save hooks made, the save would run both {SaveOperation.Update} and {SaveOperation.Delete} on the row. Make the changes on one instance.",
+                    [.. instances]
                 );
             }
         }
@@ -2066,11 +2261,15 @@ internal sealed class GraphSaveShape
     {
         if (!isKept)
         {
-            row.IsKeptBySave = false;
+            row.LastSave = RowSaveMark.Deleted;
         }
-        else if (isWritten || row.IsKeptBySave is null)
+        else if (isWritten)
         {
-            row.IsKeptBySave = true;
+            row.LastSave = RowSaveMark.Written;
+        }
+        else if (row.LastSave == RowSaveMark.None)
+        {
+            row.LastSave = RowSaveMark.Kept;
         }
     }
 
@@ -2114,6 +2313,29 @@ internal sealed class GraphSaveShape
         }
     }
 
+    /// <summary>Puts back the marks the save hooks of a failed save took off: a row that began the save marked and is Unchanged now takes its mark again, and a new row marked updated is a new row again</summary>
+    /// <remarks>
+    /// <para>
+    /// Nothing the failed save wrote is stored, so a row left Unchanged would be passed over by the next save, which would
+    /// answer with success and lose the changes. A hook that takes the mark off to keep a row from being deleted is asked
+    /// again by the next save.
+    /// </para>
+    /// <para>A mark a hook gave a row stays, as the values it assigned do: the next save acts on it.</para>
+    /// </remarks>
+    public void RestoreTakenMarks()
+    {
+        foreach (var (row, (state, _)) in _beginnings)
+        {
+            if (
+                row.RowState == RowState.Unchanged
+                || (state == RowState.Added && row.RowState == RowState.Updated)
+            )
+            {
+                row.RowState = state;
+            }
+        }
+    }
+
     /// <summary>
     /// Puts back what the save hooks of a failed attempt did to the rows, for an attempt that runs again: the keys
     /// <see cref="RestoreKeys"/> puts back, and the state every row had before the hooks were asked
@@ -2131,6 +2353,14 @@ internal sealed class GraphSaveShape
             row.RowState = state;
         }
     }
+
+    /// <summary>Returns the state a row had before the first Before hook was called (null for a row that was not in the graphs then, and when the save has no hooks).</summary>
+    internal RowState? BeginningOf(EntityBaseCore entity) =>
+        _beginnings.TryGetValue(entity, out var beginning) ? beginning.State : null;
+
+    /// <summary>Returns the foreign keys of a row the save filled.</summary>
+    internal IReadOnlyList<KeyFill> WrittenFillsOf(EntityBaseCore entity) =>
+        _fills.TryGetValue(entity, out var fills) ? [.. fills.Where(fill => fill.IsWritten)] : [];
 
     /// <summary>Returns whether <paramref name="entity"/> is an unchanged second instance of a row that EF Core must not track.</summary>
     /// <param name="entity">A row of the save.</param>
@@ -2176,11 +2406,11 @@ internal sealed class GraphSaveShape
         {
             if (entity.HasChanges)
             {
-                var type = entity.GetType();
                 var key = KeyOf(entity);
 
-                throw new InvalidOperationException(
-                    $"The graph cannot be saved: the same {type.Name} instance with key {Describe(key)} is reached through more than one path (two collections, or twice in the list of roots), and it has changes, so the save would write it more than once. Keep the instance in one collection, or pass it once."
+                throw new SaveRefusedException(
+                    $"The graph cannot be saved: the same {entity.GetType().Name} instance with key {Describe(key)} is reached through more than one path (two collections, or twice in the list of roots), and it has changes, so the save would write it more than once. Keep the instance in one collection, or pass it once.",
+                    [entity]
                 );
             }
 
@@ -2188,11 +2418,11 @@ internal sealed class GraphSaveShape
             // (see WrittenOnBothPaths)
             if (WrittenOnBothPaths(entity, deleted.Contains(entity), inDeletion))
             {
-                var type = entity.GetType();
                 var key = KeyOf(entity);
 
-                throw new InvalidOperationException(
-                    $"The graph cannot be saved: the same {type.Name} instance with key {Describe(key)} is reached through more than one path (two collections, or twice in the list of roots), and both paths would write it or rows below it, so the save would write them more than once. Keep the instance in one collection, or pass it once."
+                throw new SaveRefusedException(
+                    $"The graph cannot be saved: the same {entity.GetType().Name} instance with key {Describe(key)} is reached through more than one path (two collections, or twice in the list of roots), and both paths would write it or rows below it, so the save would write them more than once. Keep the instance in one collection, or pass it once.",
+                    [entity]
                 );
             }
 
@@ -2295,8 +2525,9 @@ internal sealed class GraphSaveShape
 
             if (writes > 1 || removals > 1 || (removals == 1 && updates > 0))
             {
-                throw new InvalidOperationException(
-                    $"The graph cannot be saved: {type.Name} with key {Describe(key)} is reached through {list.Count} instances, and {writes + removals} of them have changes, so the row would be written more than once. Make the changes on one instance."
+                throw new SaveRefusedException(
+                    $"The graph cannot be saved: {type.Name} with key {Describe(key)} is reached through {list.Count} instances, and {writes + removals} of them have changes, so the row would be written more than once. Make the changes on one instance.",
+                    [.. list]
                 );
             }
 
@@ -2403,8 +2634,9 @@ internal sealed class GraphSaveShape
             {
                 if (!ReferenceEquals(other.Parent, parent))
                 {
-                    throw new InvalidOperationException(
-                        $"The graph cannot be saved: the new {dependent.GetType().Name} held by {owner.GetType().Name}.{navigation.Name} is held by a second {parent.GetType().Name} as well, and its {foreignKey.Name} is unset, so the save cannot tell which one it belongs to. Set {foreignKey.Name}, or hold the row through one parent."
+                    throw new SaveRefusedException(
+                        $"The graph cannot be saved: the new {dependent.GetType().Name} held by {owner.GetType().Name}.{navigation.Name} is held by a second {parent.GetType().Name} as well, and its {foreignKey.Name} is unset, so the save cannot tell which one it belongs to. Set {foreignKey.Name}, or hold the row through one parent.",
+                        [dependent, owner, parent]
                     );
                 }
 
@@ -2432,8 +2664,9 @@ internal sealed class GraphSaveShape
 
         var dependentKey = KeyOf(dependent);
 
-        throw new InvalidOperationException(
-            $"The graph cannot be saved: {dependent.GetType().Name} with key {Describe(dependentKey)} is held by {owner.GetType().Name}.{navigation.Name}, but its {foreignKey.Name} is {Describe(foreignKeyValue)} while {parent.GetType().Name}.{principal.Name} is {Describe(principalValue)}. Make the foreign key name the row the navigation holds (or leave it unset on a new row to have it filled in)."
+        throw new SaveRefusedException(
+            $"The graph cannot be saved: {dependent.GetType().Name} with key {Describe(dependentKey)} is held by {owner.GetType().Name}.{navigation.Name}, but its {foreignKey.Name} is {Describe(foreignKeyValue)} while {parent.GetType().Name}.{principal.Name} is {Describe(principalValue)}. Make the foreign key name the row the navigation holds (or leave it unset on a new row to have it filled in).",
+            [dependent, owner, parent]
         );
     }
 
@@ -2527,6 +2760,18 @@ internal sealed class GraphSaveShape
 
     private static Shape ShapeOf(Type type) => _shapes.GetOrAdd(type, static resolved => new Shape(resolved));
 
+    /// <summary>Enumerates the rows every navigation of a row holds, parent references included (nulls are skipped).</summary>
+    internal static IEnumerable<EntityBaseCore> HeldRowsOf(EntityBaseCore entity) =>
+        ShapeOf(entity.GetType())
+            .Navigations.SelectMany(navigation =>
+                navigation.Property.GetValue(entity) switch
+                {
+                    EntityBaseCore row => [row],
+                    IEnumerable<EntityBaseCore> rows => rows.Where(row => row is not null),
+                    _ => [],
+                }
+            );
+
     /// <summary>Reads the primary key of a row (the value of its one [Key], all parts of a composite key, null without a key)</summary>
     private static object? KeyOf(EntityBaseCore entity) => ReadKey(entity, normalize: false);
 
@@ -2536,11 +2781,11 @@ internal sealed class GraphSaveShape
         KeyOf(entity) switch { CompositeKey composite => composite.Parts, var key => key };
 
     /// <summary>Reads the parts of the primary key of a row, apart from the row (an array is copied; empty without a key)</summary>
-    private static object?[] CopyKeyOf(EntityBaseCore entity) =>
+    internal static object?[] CopyKeyOf(EntityBaseCore entity) =>
         [.. ShapeOf(entity.GetType()).Keys.Select(key => ColumnValueComparison.Copy(key.GetValue(entity)))];
 
     /// <summary>Returns whether the primary key of a row is still the one <see cref="CopyKeyOf"/> read.</summary>
-    private static bool HoldsKey(EntityBaseCore entity, object?[] key)
+    internal static bool HoldsKey(EntityBaseCore entity, object?[] key)
     {
         var keys = ShapeOf(entity.GetType()).Keys;
 
@@ -2604,14 +2849,15 @@ internal sealed class GraphSaveShape
                 continue;
             }
 
-            throw new InvalidOperationException(
-                $"The graph cannot be saved: {owner.GetType().Name} with key {Describe(KeyOf(owner))} holds the deleted {removed.GetType().Name} with key {Describe(KeyOf(removed))} in {navigation.Name}, a {children.GetType().Name} the save cannot take it out of after deleting it. Hold the children in a collection that can remove them, such as a List<T>."
+            throw new SaveRefusedException(
+                $"The graph cannot be saved: {owner.GetType().Name} with key {Describe(KeyOf(owner))} holds the deleted {removed.GetType().Name} with key {Describe(KeyOf(removed))} in {navigation.Name}, a {children.GetType().Name} the save cannot take it out of after deleting it. Hold the children in a collection that can remove them, such as a List<T>.",
+                [owner, removed]
             );
         }
     }
 
     /// <summary>One foreign key to fill: the parent, its referenced property and the child's foreign key property.</summary>
-    private sealed class KeyFill(EntityBaseCore parent, PropertyInfo principal, PropertyInfo dependent)
+    internal sealed class KeyFill(EntityBaseCore parent, PropertyInfo principal, PropertyInfo dependent)
     {
         private object? _unset;
 
@@ -2708,6 +2954,526 @@ internal sealed class GraphSaveShape
         public (PropertyInfo Property, NavigationReferenceAttribute Attribute)[] Navigations { get; }
     }
 }
+
+/// <summary>The ambient transaction saves took part in, and how it ended.</summary>
+/// <remarks>
+/// <para>
+/// A save inside a <see cref="global::System.Transactions.TransactionScope"/> commits nothing of its own: the scope decides after
+/// the save has returned. The rows the save changed keep what to go back to (<see cref="SaveTrail"/>) and look up here, when
+/// they are read, whether to do so.
+/// </para>
+/// <para>
+/// The notification of the transaction only records how it ended. It can come on another thread while the code inside the
+/// scope still runs (a transaction that times out does), so it never touches a row.
+/// </para>
+/// </remarks>
+{{ infra_visibility }} sealed class SaveEnlistment
+{
+    private static readonly ConcurrentDictionary<global::System.Transactions.Transaction, SaveEnlistment> _open = new();
+
+    private static volatile bool _isUsed;
+
+    private volatile int _ending = (int)TransactionEnding.Open;
+
+    private SaveEnlistment() { }
+
+    /// <summary>Whether any save of this process has taken part in an ambient transaction (until then no row has anything to put back).</summary>
+    internal static bool IsUsed => _isUsed;
+
+    /// <summary>Gets how the transaction ended.</summary>
+    internal TransactionEnding Ending => (TransactionEnding)_ending;
+
+    /// <summary>Returns the record of a transaction, which is one for all the saves that take part in it (a dependent scope or a clone is the same transaction; <c>RequiresNew</c> begins another one).</summary>
+    /// <remarks>
+    /// A transaction that has ended already is reported at once, so its record is right from the start. One whose outcome stays
+    /// in doubt counts as rolled back: saving again then reports what is stored, while taking the rows as saved would lose
+    /// the changes without a word.
+    /// </remarks>
+    /// <param name="transaction">The transaction the connection of the save is about to enlist in.</param>
+    public static SaveEnlistment For(global::System.Transactions.Transaction transaction)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        var added = new SaveEnlistment();
+        var enlistment = _open.GetOrAdd(transaction, added);
+
+        if (!ReferenceEquals(enlistment, added))
+        {
+            return enlistment;
+        }
+
+        _isUsed = true;
+
+        try
+        {
+            transaction.TransactionCompleted += (sender, completed) =>
+            {
+                added._ending = (int)(
+                    completed.Transaction?.TransactionInformation.Status
+                    == global::System.Transactions.TransactionStatus.Committed
+                        ? TransactionEnding.Committed
+                        : TransactionEnding.RolledBack
+                );
+                _open.TryRemove(transaction, out _);
+            };
+        }
+        catch
+        {
+            _open.TryRemove(transaction, out _);
+            throw;
+        }
+
+        return enlistment;
+    }
+}
+
+/// <summary>How an ambient transaction ended.</summary>
+internal enum TransactionEnding
+{
+    /// <summary>It has not ended yet.</summary>
+    Open,
+
+    /// <summary>It was committed.</summary>
+    Committed,
+
+    /// <summary>It was rolled back, or its outcome is in doubt.</summary>
+    RolledBack,
+}
+
+/// <summary>What one save changed in one row, to be put back when the transaction of the save rolls back.</summary>
+/// <param name="enlistment">The transaction of the save.</param>
+internal abstract class PendingSave(SaveEnlistment enlistment)
+{
+    /// <summary>Gets the transaction of the save.</summary>
+    public SaveEnlistment Enlistment { get; } = enlistment;
+
+    /// <summary>Gets or sets what the save before this one changed (null for none).</summary>
+    public PendingSave? Previous { get; set; }
+
+    /// <summary>Gets or sets the number of running saves that hold the row as it is (read and written under the lock of this instance).</summary>
+    public int Holds { get; set; }
+
+    /// <summary>Gets or sets whether the change is being put back, which reads and writes the row itself (read and written under the lock of this instance).</summary>
+    public bool IsRestoring { get; set; }
+
+    /// <summary>Puts back what the save changed in <paramref name="row"/>, where the row still holds what the save left.</summary>
+    public abstract void Restore(EntityBaseCore row);
+}
+
+/// <summary>Puts the rows of a save back when the ambient transaction it took part in has rolled back. The generated code and the backend packages call it; it is not meant to be called from application code.</summary>
+/// <remarks>
+/// <para>
+/// A row is put back when it is read next - its state, its cascade children, a save or a direct write of it - and not when
+/// the transaction ends, because that can be while other code works with the row. It then is what it would be had the
+/// save failed: the changes are still to be saved, and saving it again writes them.
+/// </para>
+/// <para>
+/// A committed transaction ends the matter for everything a row keeps: what an earlier save would put back is not
+/// what the database holds any more.
+/// </para>
+/// </remarks>
+{{ infra_visibility }} static class PendingSaves
+{
+    /// <summary>Puts a row, and the children its cascade collections lost, back to where the transactions that have rolled back found them.</summary>
+    /// <param name="row">The row.</param>
+    public static void Resolve(EntityBaseCore row)
+    {
+        ResolveValues(row);
+        ResolveChildren(row);
+    }
+
+    /// <summary>Drops what a row keeps to go back to, for a write that is final whatever becomes of the transactions before it.</summary>
+    /// <param name="row">The row.</param>
+    public static void Forget(EntityBaseCore row)
+    {
+        row.PendingValues = null;
+        row.PendingChildren = null;
+    }
+
+    /// <summary>Keeps the rows of the graphs as they are until the returned object is disposed (null when no row can have anything to put back).</summary>
+    /// <remarks>
+    /// A save reads the state of a row more than once, and the transaction of an earlier save can time out in between. What has
+    /// rolled back by now is put back first. Dispose it on every way out of the save: a row left held would never go back.
+    /// </remarks>
+    /// <param name="roots">The roots of the save (null elements are passed over).</param>
+    public static IDisposable? Hold(IEnumerable<EntityBaseCore?> roots)
+    {
+        if (!SaveEnlistment.IsUsed)
+        {
+            return null;
+        }
+
+        var held = new HeldRows();
+
+        try
+        {
+            foreach (var row in RowsBelow(roots, static row => row.EnumerateCascadeChildren()))
+            {
+                held.Add(row);
+            }
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
+        }
+
+        return held;
+    }
+
+    /// <summary>Puts every row that can be reached from <paramref name="root"/> back, as <see cref="Resolve(EntityBaseCore)"/> does.</summary>
+    internal static void ResolveGraph(EntityBaseCore root)
+    {
+        if (!SaveEnlistment.IsUsed)
+        {
+            return;
+        }
+
+        foreach (
+            var row in RowsBelow(
+                [root],
+                static row =>
+                {
+                    Resolve(row);
+                    return GraphConsistency.HeldRowsOf(row);
+                }
+            )
+        )
+        {
+            Resolve(row);
+        }
+    }
+
+    /// <summary>Puts the state, the row version and the foreign keys of a row back (what its collections hold stays as it is).</summary>
+    internal static void ResolveValues(EntityBaseCore row)
+    {
+        if (row.PendingValues is not null)
+        {
+            Resolve(row, ref row.PendingValues);
+        }
+    }
+
+    /// <summary>Puts the children a save deleted back in the cascade collections of a row.</summary>
+    internal static void ResolveChildren(EntityBaseCore row)
+    {
+        if (row.PendingChildren is not null)
+        {
+            Resolve(row, ref row.PendingChildren);
+        }
+    }
+
+    /// <summary>Takes the saves of a row off one by one, the newest first, until one is held or its transaction is still open.</summary>
+    private static void Resolve(EntityBaseCore row, ref PendingSave? newest)
+    {
+        while (Volatile.Read(ref newest) is { } save)
+        {
+            lock (save)
+            {
+                // Another thread has put this save back while this one waited
+                if (!ReferenceEquals(newest, save))
+                {
+                    continue;
+                }
+
+                if (save.IsRestoring || save.Holds > 0 || save.Enlistment.Ending == TransactionEnding.Open)
+                {
+                    return;
+                }
+
+                if (save.Enlistment.Ending == TransactionEnding.Committed)
+                {
+                    Volatile.Write(ref newest, null);
+                    return;
+                }
+
+                save.IsRestoring = true;
+
+                try
+                {
+                    save.Restore(row);
+                }
+                finally
+                {
+                    save.IsRestoring = false;
+                    Volatile.Write(ref newest, save.Previous);
+                }
+            }
+        }
+    }
+
+    /// <summary>Walks the rows <paramref name="next"/> leads to, each of them once, a row before the ones below it.</summary>
+    private static IEnumerable<EntityBaseCore> RowsBelow(
+        IEnumerable<EntityBaseCore?> roots,
+        Func<EntityBaseCore, IEnumerable<EntityBaseCore>> next
+    )
+    {
+        var seen = new HashSet<EntityBaseCore>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<EntityBaseCore>();
+
+        foreach (var root in roots)
+        {
+            if (root is not null && seen.Add(root))
+            {
+                pending.Push(root);
+            }
+        }
+
+        while (pending.TryPop(out var row))
+        {
+            yield return row;
+
+            foreach (var child in next(row))
+            {
+                if (seen.Add(child))
+                {
+                    pending.Push(child);
+                }
+            }
+        }
+    }
+
+    /// <summary>The saves whose rows a running save holds as they are.</summary>
+    private sealed class HeldRows : IDisposable
+    {
+        private readonly List<PendingSave> _held = [];
+
+        public void Add(EntityBaseCore row)
+        {
+            Hold(row, ref row.PendingValues);
+            Hold(row, ref row.PendingChildren);
+        }
+
+        public void Dispose()
+        {
+            foreach (var save in _held)
+            {
+                lock (save)
+                {
+                    save.Holds--;
+                }
+            }
+
+            _held.Clear();
+        }
+
+        private void Hold(EntityBaseCore row, ref PendingSave? newest)
+        {
+            while (true)
+            {
+                Resolve(row, ref newest);
+
+                if (Volatile.Read(ref newest) is not { } save)
+                {
+                    return;
+                }
+
+                lock (save)
+                {
+                    // A transaction that ended since the row was resolved is taken up by another round
+                    if (
+                        ReferenceEquals(newest, save)
+                        && (save.Holds > 0 || save.Enlistment.Ending == TransactionEnding.Open)
+                    )
+                    {
+                        save.Holds++;
+                        _held.Add(save);
+                        return;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// <summary>Keeps what one save changes in its rows, for the case that the ambient transaction it took part in rolls back. The generated code and the backend packages use it; it is not meant to be used from application code.</summary>
+/// <remarks>
+/// Call the <c>Keep</c> methods before the rows change, and <see cref="Attach"/> once the save has settled them: from then on
+/// <see cref="PendingSaves"/> puts them back. Only what the save changed is kept. The values the application assigned stay as they
+/// are, as they do when a save fails.
+/// </remarks>
+/// <param name="enlistment">The transaction.</param>
+/// <param name="consistency">The check of the graphs (null for a direct write, which changes nothing but the version).</param>
+{{ infra_visibility }} sealed class SaveTrail(SaveEnlistment enlistment, GraphConsistency? consistency = null)
+{
+    private readonly Dictionary<EntityBaseCore, SavedValues> _values = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<EntityBaseCore, TakenChildren> _taken = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Keeps a row the save reached (one it reached twice keeps the first operation it has).</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="operation">The operation the save was asked for (null for a row it did not write).</param>
+    /// <param name="hasStoredRow">Whether the row was stored before the save.</param>
+    public void Keep(EntityBaseCore row, SaveOperation? operation, bool hasStoredRow)
+    {
+        var values = ValuesOf(row);
+        values.Operation ??= operation;
+        values.DeletesStoredRow |= operation == SaveOperation.Delete && hasStoredRow;
+    }
+
+    /// <summary>Keeps the row version a row had before the database assigned it another one.</summary>
+    /// <param name="row">The row.</param>
+    /// <param name="version">The row version property.</param>
+    public void KeepVersion(EntityBaseCore row, PropertyInfo version) => ValuesOf(row).KeepVersion(row, version);
+
+    /// <summary>Keeps the children the save takes out of a cascade collection.</summary>
+    /// <param name="parent">The row that holds the collection.</param>
+    /// <param name="navigation">The navigation.</param>
+    /// <param name="children">The collection.</param>
+    /// <param name="taken">The children, with the index each of them has, in ascending order.</param>
+    public void KeepTaken(
+        EntityBaseCore parent,
+        PropertyInfo navigation,
+        IEnumerable<EntityBaseCore> children,
+        IReadOnlyList<(EntityBaseCore Child, int Index)> taken
+    )
+    {
+        if (!_taken.TryGetValue(parent, out var kept))
+        {
+            _taken.Add(parent, kept = new TakenChildren(enlistment));
+        }
+
+        kept.Places.Add((navigation, children, taken));
+    }
+
+    /// <summary>Hands the rows what was kept of them, now that the save has settled them.</summary>
+    public void Attach()
+    {
+        foreach (var (row, values) in _values)
+        {
+            if (values.Complete(row, consistency))
+            {
+                values.Previous = row.PendingValues;
+                Volatile.Write(ref row.PendingValues, values);
+            }
+        }
+
+        foreach (var (parent, taken) in _taken)
+        {
+            taken.Previous = parent.PendingChildren;
+            Volatile.Write(ref parent.PendingChildren, taken);
+        }
+    }
+
+    private SavedValues ValuesOf(EntityBaseCore row)
+    {
+        if (!_values.TryGetValue(row, out var values))
+        {
+            _values.Add(row, values = new SavedValues(enlistment, row.LastSave));
+        }
+
+        return values;
+    }
+
+    /// <summary>The state, the mark, the row version and the foreign keys a save changed in a row.</summary>
+    private sealed class SavedValues(SaveEnlistment enlistment, RowSaveMark markBefore) : PendingSave(enlistment)
+    {
+        private IReadOnlyList<GraphConsistency.KeyFill> _fills = [];
+        private RowState _before;
+        private RowState _after;
+        private RowSaveMark _markAfter;
+        private PropertyInfo? _version;
+        private object? _versionBefore;
+        private object? _versionAfter;
+        private object?[] _key = [];
+
+        /// <summary>Gets or sets the operation the save was asked for (null for a row it did not write).</summary>
+        public SaveOperation? Operation { get; set; }
+
+        /// <summary>Gets or sets whether the save deletes a row that was stored before it.</summary>
+        public bool DeletesStoredRow { get; set; }
+
+        public void KeepVersion(EntityBaseCore row, PropertyInfo version)
+        {
+            if (_version is null)
+            {
+                _version = version;
+                _versionBefore = version.GetValue(row);
+            }
+        }
+
+        /// <summary>Takes what the save left in the row, and returns whether there is anything to put back.</summary>
+        public bool Complete(EntityBaseCore row, GraphConsistency? consistency)
+        {
+            _after = row.RowState;
+            _before = Operation switch
+            {
+                SaveOperation.Insert => RowState.Added,
+                SaveOperation.Update => RowState.Updated,
+                // A hook can have taken the mark off a row the save then did not write
+                _ => _after == RowState.Unchanged ? consistency?.BeginningOf(row) ?? _after : _after,
+            };
+            _markAfter = row.LastSave;
+            _versionAfter = _version?.GetValue(row);
+            _fills = consistency?.WrittenFillsOf(row) ?? [];
+
+            if (DeletesStoredRow)
+            {
+                _key = GraphConsistency.CopyKeyOf(row);
+            }
+
+            return _before != _after
+                || DeletesStoredRow
+                || _markAfter != markBefore
+                || !ReferenceEquals(_versionBefore, _versionAfter)
+                || _fills.Count > 0;
+        }
+
+        public override void Restore(EntityBaseCore row)
+        {
+            row.RowState = StateBefore(row);
+
+            if (row.LastSave == _markAfter)
+            {
+                row.LastSave = markBefore;
+            }
+
+            if (_version is not null && Equals(_version.GetValue(row), _versionAfter))
+            {
+                _version.SetValue(row, _versionBefore);
+            }
+
+            foreach (var fill in _fills)
+            {
+                fill.Restore(row);
+            }
+        }
+
+        /// <summary>Returns the state a row goes back to: the one it came to the save with, unless it was marked since in a way that still fits the stored row.</summary>
+        /// <remarks>
+        /// The row an insert wrote is gone, so the entity is a new row again even when it was marked updated since. The row a
+        /// deletion removed is there again, so an entity marked as a new row since updates it - unless it was given another key,
+        /// which makes it another row.
+        /// </remarks>
+        private RowState StateBefore(EntityBaseCore row) =>
+            (Operation, row.RowState) switch
+            {
+                (SaveOperation.Insert, RowState.Unchanged or RowState.Updated) => RowState.Added,
+                (SaveOperation.Update, RowState.Unchanged) => RowState.Updated,
+                (null or SaveOperation.Delete, RowState.Unchanged) when _after == RowState.Unchanged => _before,
+                (_, RowState.Added)
+                    when DeletesStoredRow
+                        && _after != RowState.Added
+                        && GraphConsistency.HoldsKey(row, _key) => RowState.Updated,
+                var (_, now) => now,
+            };
+    }
+
+    /// <summary>The children a save took out of the cascade collections of a row.</summary>
+    private sealed class TakenChildren(SaveEnlistment enlistment) : PendingSave(enlistment)
+    {
+        public List<(PropertyInfo Navigation, IEnumerable<EntityBaseCore> Children, IReadOnlyList<(EntityBaseCore Child, int Index)> Taken)> Places { get; } = [];
+
+        public override void Restore(EntityBaseCore row)
+        {
+            foreach (var (navigation, children, taken) in Places)
+            {
+                // A collection the application has replaced since is its own
+                if (ReferenceEquals(navigation.GetValue(row), children))
+                {
+                    CascadeCollections.PutBack(children, taken);
+                }
+            }
+        }
+    }
+}
 {{~ end ~}}
 
 /// <summary>Settles the cascade collections of a graph after a successful save.</summary>
@@ -2744,17 +3510,27 @@ internal sealed class GraphSaveShape
     /// Takes the children the save deleted out of <paramref name="parent"/>'s cascade collections.
     /// </summary>
     /// <remarks>
-    /// A child marked <see cref="RowState.Removed"/> leaves the collection of a parent the save kept, and stays
-    /// <c>Removed</c> itself, so code that held on to it can still tell it was deleted; leaving it in the collection would make
-    /// the next save of the same graph delete it again. A child a save hook skipped (<paramref name="isSkipped"/>) was not
-    /// deleted, so it stays. A single cascade child is not touched: it has no collection to leave, so it stays on its
-    /// navigation, still <c>Removed</c>, as an edit model's does. Call it for a parent the save kept; the children of a
-    /// deleted parent went with it. The children are told apart by reference: an entity type can define its equality by the
-    /// key, and a new child that replaces a deleted one has the same key.
+    /// A deleted child leaves the collection of a parent the save kept, and keeps its state (<c>Removed</c>, unless a save
+    /// hook's After changed it), so code that held on to it can still tell it was marked; leaving it in the collection would
+    /// make the next save of the same graph write a row that is gone. One that is <see cref="RowState.Added"/> stays for the
+    /// next save to insert: it was marked so after the deletion, or is a new row that also sits below a deleted one. A single
+    /// cascade child is not touched: it has no collection to leave, so it stays on its navigation, as an edit model's does.
+    /// Call it for a parent the save kept; the children of a deleted parent went with it. The children are told apart by
+    /// reference: an entity type can define its equality by the key, and a new child that replaces a deleted one has the
+    /// same key.
     /// </remarks>
     /// <param name="parent">A saved entity that was not deleted.</param>
-    /// <param name="isSkipped">Whether a save hook skipped the child, so that it was not deleted.</param>
-    public static void RemoveDeletedChildren(EntityBaseCore parent, Func<EntityBaseCore, bool> isSkipped)
+    /// <param name="isDeleted">Whether the save deleted the child (a child a save hook skipped was not deleted, so it stays).</param>
+{{~ if render_contract ~}}
+    /// <param name="trail">Keeps the children taken out, for the transaction that may yet roll back (null when the save is final).</param>
+    public static void RemoveDeletedChildren(
+        EntityBaseCore parent,
+        Func<EntityBaseCore, bool> isDeleted,
+        SaveTrail? trail = null
+    )
+{{~ else ~}}
+    public static void RemoveDeletedChildren(EntityBaseCore parent, Func<EntityBaseCore, bool> isDeleted)
+{{~ end ~}}
     {
         foreach (var navigation in EntityBaseCore.GetCascadeNavigations(parent.GetType()))
         {
@@ -2763,18 +3539,27 @@ internal sealed class GraphSaveShape
                 continue;
             }
 
-            var kept = children.Where(child => !IsDeleted(child)).ToList();
+            var kept = children.Where(child => !Leaves(child)).ToList();
 
             if (kept.Count == children.Count() || !CanRemoveFrom(children))
             {
                 continue;
             }
 
+{{~ if render_contract ~}}
+            trail?.KeepTaken(
+                parent,
+                navigation,
+                children,
+                [.. children.Select((child, index) => (child, index)).Where(place => Leaves(place.child))]
+            );
+
+{{~ end ~}}
             if (children is IList list)
             {
                 for (var index = 0; index < list.Count; )
                 {
-                    if (list[index] is EntityBaseCore child && IsDeleted(child))
+                    if (list[index] is EntityBaseCore child && Leaves(child))
                     {
                         list.RemoveAt(index);
                     }
@@ -2787,18 +3572,54 @@ internal sealed class GraphSaveShape
                 continue;
             }
 
-            // Without positions to remove at, the collection takes back the children that stay, in their order
-            var members = MembersOf(children.GetType())!;
-            members.Clear.Invoke(children, null);
-
-            foreach (var child in kept)
-            {
-                members.Add.Invoke(children, [child]);
-            }
+            Refill(children, kept);
         }
 
-        bool IsDeleted(EntityBaseCore child) => child is not null && child.IsRemoved && !isSkipped(child);
+        bool Leaves(EntityBaseCore child) => child is not null && !child.IsAdded && isDeleted(child);
     }
+
+    /// <summary>Gives a collection without positions to insert or remove at the children it is to hold, in their order.</summary>
+    private static void Refill(IEnumerable<EntityBaseCore> children, List<EntityBaseCore> held)
+    {
+        var members = MembersOf(children.GetType())!;
+        members.Clear.Invoke(children, null);
+
+        foreach (var child in held)
+        {
+            members.Add.Invoke(children, [child]);
+        }
+    }
+{{~ if render_contract ~}}
+
+    /// <summary>Puts children a save took out of a collection back at their places (at the end when the collection is shorter by now; a child it holds again is left where it is).</summary>
+    /// <param name="children">The collection.</param>
+    /// <param name="taken">The children, with the index each of them had, in ascending order.</param>
+    internal static void PutBack(
+        IEnumerable<EntityBaseCore> children,
+        IReadOnlyList<(EntityBaseCore Child, int Index)> taken
+    )
+    {
+        var held = children.ToList();
+        var missing = taken.Where(place => !held.Any(child => ReferenceEquals(child, place.Child))).ToList();
+
+        if (missing.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (child, index) in missing)
+        {
+            var place = Math.Min(index, held.Count);
+            held.Insert(place, child);
+            (children as IList)?.Insert(place, child);
+        }
+
+        if (children is not IList)
+        {
+            Refill(children, held);
+        }
+    }
+{{~ end ~}}
 }
 {{ end }}
 {{~ if render_entities ~}}

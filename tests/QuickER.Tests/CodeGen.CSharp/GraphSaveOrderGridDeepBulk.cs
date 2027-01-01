@@ -137,14 +137,10 @@ internal sealed class GridDeepBulkBackends(GridForeignKeyRule rule)
             >(ConnectionString),
             _ => throw new InvalidOperationException($"知らない実装先 {backend}"),
         };
-        var deleted = 0;
         var save = await ObserveAsync(
             _ => true,
             new GridHookLog(),
-            async () =>
-                deleted = await repository
-                    .Query()
-                    .ExecuteDeleteAsync(cascadeDelete: true, cancellationToken),
+            () => repository.Query().ExecuteDeleteAsync(cascadeDelete: true, cancellationToken),
             backend == GridBackend.InMemory
                 ? () => DumpAsync<TOrder, TShipment>(store, cancellationToken)
                 : () =>
@@ -156,7 +152,7 @@ internal sealed class GridDeepBulkBackends(GridForeignKeyRule rule)
                         )
                     )
         );
-        return (save.IsAccepted ? $"{deleted} 行" : save.Answer, save.Stored);
+        return (save.IsAccepted ? $"{save.Count} 行" : save.Answer, save.Stored);
     }
 
     private static async Task<string> DumpAsync<TOrder, TShipment>(

@@ -165,6 +165,26 @@ public static partial class ParityExpect
         );
 
     /// <summary>
+    /// スロットのグラフの、キーが <paramref name="key"/> の行に保存が付けた印（<see cref="EntityBaseCore.IsKeptBySave"/>。null は、保存が
+    /// 届かなかったか手を付けなかった行）
+    /// </summary>
+    public static ExpectOp SlotRowKept(string label, string slot, string key, bool? expected) =>
+        new(
+            label,
+            e =>
+            {
+                var row = Walk(e.Backend.Slots[slot])
+                    .FirstOrDefault(x => ParityFormat.KeyOf(x) == key);
+
+                return row is null ? $"'{key}' is not in slot '{slot}'"
+                    : row.IsKeptBySave == expected ? null
+                    : $"IsKeptBySave {Text(row.IsKeptBySave)}, expected {Text(expected)}";
+
+                static string Text(bool? kept) => kept?.ToString() ?? "null";
+            }
+        );
+
+    /// <summary>
     /// 直前の <see cref="MessageOp"/> が受けた例外の文言が <paramref name="prefix"/> で始まる（<paramref name="kind"/> の実装先だけを
     /// 見る。ほかの実装先の文言は、表明しない＝元のテストがその実装先の文言だけを見ていたため）
     /// </summary>

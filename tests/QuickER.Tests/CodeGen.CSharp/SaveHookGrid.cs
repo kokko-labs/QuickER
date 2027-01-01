@@ -42,6 +42,9 @@ internal enum HookMove
 
     /// <summary>印を外す（<see cref="SaveHookUnmarks"/> の組だけが使う）</summary>
     Unmark,
+
+    /// <summary>新しい行の印を付ける（<see cref="SaveHookUnmarksTests"/> の、消した行に付ける行と、SQL Server の網だけが使う）</summary>
+    MarkAdded,
 }
 
 /// <summary>変更の無い後ろの根の下に置く、親と食い違う外部キーを持つ変更なしの子</summary>
@@ -275,9 +278,12 @@ internal static class SaveHookGrid
                     hookCase.Place == HookPlace.Child || hookCase.Operation != SaveOperation.Delete
                 );
 
-    /// <summary>この網の手（印を外す手は、別の総当たり <see cref="SaveHookUnmarks"/> が受け持つ）</summary>
+    /// <summary>この網の手（印を外す手は、別の総当たり <see cref="SaveHookUnmarks"/> が受け持つ。新しい行の印を付ける手は、消した行に付ける行と SQL Server の網だけが使う）</summary>
     public static IReadOnlyList<HookMove> OwnMoves { get; } =
-    [.. Enum.GetValues<HookMove>().Where(move => move != HookMove.Unmark)];
+    [
+        .. Enum.GetValues<HookMove>()
+            .Where(move => move is not (HookMove.Unmark or HookMove.MarkAdded)),
+    ];
 
     /// <summary>成り立つ手の全部（形は割り当てる前）</summary>
     public static IEnumerable<HookCase> Moves() => Moves(OwnMoves);

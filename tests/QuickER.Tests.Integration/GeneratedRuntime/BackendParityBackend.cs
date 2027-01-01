@@ -182,6 +182,18 @@ public enum ParityHookBehavior
     AddRemovedLineThenContinue,
 
     /// <summary>
+    /// Before が、同じ保存の中で見えた注文（<see cref="ParityHookRule.Row"/>）のコレクションから明細を全部外して続ける（印は付けない。決まった形の
+    /// シナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    TakeLinesOutThenContinue,
+
+    /// <summary>
+    /// Before が、同じ保存の中で見えた顧客（<see cref="ParityHookRule.Row"/>）の、削除の印の注文の明細を、印の無い最初の注文へ外部キーごと
+    /// 移して続ける（決まった形のシナリオだけが使い、乱数の列は作らない）
+    /// </summary>
+    MoveLinesThenContinue,
+
+    /// <summary>
     /// After が、同じ保存の中で見えた行（<see cref="ParityHookRule.Row"/>。自分でもよい）の値を書き換えて更新の印を付ける（決まった形の
     /// シナリオだけが使い、乱数の列は作らない）
     /// </summary>
@@ -410,15 +422,11 @@ public sealed class ParityBackend : IAsyncDisposable
     /// <param name="rejected">保存が投げた例外</param>
     public void Record(SaveOperationRejectedException rejected)
     {
-        var skip = ParitySkip.Of(rejected.Rejected);
+        var operation = rejected.Rejected!;
+        var skip = ParitySkip.Of(operation);
         Skipped.Clear();
         Skipped.Add(
-            InSlots(rejected.Rejected.Entity)
-                ? skip
-                : skip with
-                {
-                    Text = skip.Text + ":not-in-slots",
-                }
+            InSlots(operation.Entity) ? skip : skip with { Text = skip.Text + ":not-in-slots" }
         );
     }
 
@@ -1242,6 +1250,21 @@ public sealed class ParityBackend : IAsyncDisposable
                 case (ParityHookRowChange.TakeLinesOut, OrderEntity order):
                     order.OrderLines.Clear();
                     return;
+                case (ParityHookRowChange.MoveLinesOffRemovedOrders, CustomerEntity customer):
+                    var target = customer.Orders.First(order => !order.IsRemoved);
+
+                    foreach (var removed in customer.Orders.Where(order => order.IsRemoved))
+                    {
+                        foreach (var line in removed.OrderLines)
+                        {
+                            line.OrderId = target.OrderId;
+                            target.OrderLines.Add(line);
+                        }
+
+                        removed.OrderLines.Clear();
+                    }
+
+                    return;
                 case (ParityHookRowChange.ReplaceLines, OrderEntity order):
                     order.OrderLines = [];
                     return;
@@ -1625,6 +1648,24 @@ public sealed class ParityBackend : IAsyncDisposable
                 case (ParityHookRowChange.TakeLinesOut, EfOnly.OrderEntity order):
                     order.OrderLines.Clear();
                     return;
+                case (
+                    ParityHookRowChange.MoveLinesOffRemovedOrders,
+                    EfOnly.CustomerEntity customer
+                ):
+                    var target = customer.Orders.First(order => !order.IsRemoved);
+
+                    foreach (var removed in customer.Orders.Where(order => order.IsRemoved))
+                    {
+                        foreach (var line in removed.OrderLines)
+                        {
+                            line.OrderId = target.OrderId;
+                            target.OrderLines.Add(line);
+                        }
+
+                        removed.OrderLines.Clear();
+                    }
+
+                    return;
                 case (ParityHookRowChange.ReplaceLines, EfOnly.OrderEntity order):
                     order.OrderLines = [];
                     return;
@@ -1992,6 +2033,9 @@ public enum ParityHookRowChange
 
     /// <summary>注文の明細を逆の順に並べ替え、先頭の明細をもう 1 度足す（コレクションはそのまま）</summary>
     ReorderLines,
+
+    /// <summary>顧客の、削除の印の注文の明細を全部、印の無い最初の注文へ外部キーごと移す</summary>
+    MoveLinesOffRemovedOrders,
 }
 
 /// <summary>行の書き換えが入れる値（顧客の note・注文の memo・連絡先の label は文字列、明細の discount は数）</summary>
@@ -2223,6 +2267,12 @@ public sealed class ParityHookRecorder(List<string> log, IReadOnlyList<ParityHoo
                 return Task.FromResult(ParityHookAnswer.Continue);
             case ParityHookBehavior.AddRemovedLineThenContinue:
                 ChangeRow(rule!, ParityHookRowChange.AddRemovedLine);
+                return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.TakeLinesOutThenContinue:
+                ChangeRow(rule!, ParityHookRowChange.TakeLinesOut);
+                return Task.FromResult(ParityHookAnswer.Continue);
+            case ParityHookBehavior.MoveLinesThenContinue:
+                ChangeRow(rule!, ParityHookRowChange.MoveLinesOffRemovedOrders);
                 return Task.FromResult(ParityHookAnswer.Continue);
             default:
                 return Task.FromResult(ParityHookAnswer.Continue);

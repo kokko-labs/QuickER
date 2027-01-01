@@ -1162,10 +1162,10 @@ internal static partial class SourceRules
                     "Collect（着いた行の集合で止まる・2 か所）と WrittenOnBothPaths（1 段だけ見て GraphSaveWalk へ渡す）"
                 ),
                 new(
-                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_03_EditModelsAndMappers.scriban",
-                    "EditModelCollection: EnumerateCascadeChildren",
+                    "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_02_Entities.scriban",
+                    "PendingSaves: EnumerateCascadeChildren",
                     1,
-                    "EditModel の受け入れが、親の子を 1 段だけ読む"
+                    "Hold（1 段だけ読んで、見た行の集合を持つ RowsBelow へ渡す）"
                 ),
                 new(
                     "src/QuickER.CodeGen.CSharp/Templates/CSharpRuntime/_06_RemoteSaveInfraAndDI.scriban",

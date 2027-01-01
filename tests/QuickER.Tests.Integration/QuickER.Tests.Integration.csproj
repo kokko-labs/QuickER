@@ -161,6 +161,10 @@
       LinkBase="CodeGen.CSharp"
     />
     <Compile Include="..\QuickER.Tests\CodeGen.CSharp\SaveAnswerLog.cs" LinkBase="CodeGen.CSharp" />
+    <Compile
+      Include="..\QuickER.Tests\CodeGen.CSharp\SaveRefusalRows.cs"
+      LinkBase="CodeGen.CSharp"
+    />
     <!-- グラフ保存の既知の失敗を直す区切りの名前 -->
     <Compile
       Include="..\QuickER.Tests\CodeGen.CSharp\GraphSaveRedesignSlices.cs"

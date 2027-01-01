@@ -261,6 +261,10 @@ The in-memory repository has no triggers.
   A call that commits on its own (`InsertAsync`, `UpdateAsync`) runs the write and the read in one transaction of its own, so no other writer gets between them; a graph save and a call inside a `TransactionScope` read inside that transaction.
 - The QuickER Repository takes the number of rows a write matched from `@@ROWCOUNT` right after its statement.
   The count SQL Server reports for a command also includes the rows a trigger writes, unless the trigger runs `SET NOCOUNT ON`, so it would make an update or delete of a row that is gone look like it succeeded.
+- A graph save of the QuickER Repository does not treat it as a conflict when a trigger fired by its own statements moves on the version of a row it has not written yet.
+  The EF Core Repository refuses the save with a `SaveConflictException` and writes nothing.
+  In both, a trigger that moves on the version of a row already written leaves the version in your entity stale, so the next save is a conflict.
+  Read such a row again before the next save.
 - `BulkInsertAsync` fires the insert triggers (`SqlBulkCopyOptions.FireTriggers`), as `InsertAsync` does.
   The trigger runs once for each batch the copy sends, statement by statement rather than row by row, with every row of the batch in `inserted`; QuickER sets no batch size, so that is once for the whole copy.
   Write a trigger for a set of rows, which is what SQL Server expects of any trigger.

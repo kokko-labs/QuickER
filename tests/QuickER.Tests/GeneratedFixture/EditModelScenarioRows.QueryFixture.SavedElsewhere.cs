@@ -218,7 +218,7 @@ internal static partial class EditModelScenarioRows
                         .. desk.Mapper.CreateEntities(rebuilt, includeRemoved: true),
                     ];
                     await desk.SaveAsync(entities, skipDeletes: true);
-                    desk.Mapper.AcceptSaved(rebuilt, entities, _ => true);
+                    desk.Mapper.AcceptSaved(rebuilt, entities);
 
                     rebuilt.RemovedItems.Should().Equal(second);
                     second.RowState.Should().Be(RowState.Unchanged);

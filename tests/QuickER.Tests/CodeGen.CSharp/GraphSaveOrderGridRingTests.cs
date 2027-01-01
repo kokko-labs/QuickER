@@ -353,6 +353,12 @@ public sealed class GraphSaveOrderGridRingTests(ITestOutputHelper output)
                 )
             );
             actual.Add($"{save.Answer} [{save.Stored}]");
+
+            // 件数は、文を流した行の数（同じ保存の連鎖で先に消えた行も数える）
+            if (save.IsAccepted)
+            {
+                save.Count.Should().Be(gridCase.StatementRows().Length, $"{backend} の件数");
+            }
         }
 
         output.WriteLine(

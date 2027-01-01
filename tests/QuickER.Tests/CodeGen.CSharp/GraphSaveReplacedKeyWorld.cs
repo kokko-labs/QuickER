@@ -24,6 +24,7 @@ internal sealed class CartEntity : EntityBaseCore
 
 /// <summary>置き換える親の子</summary>
 [Table("items")]
+[UniqueConstraint(nameof(Label), Name = "UQ_items_label")]
 internal sealed class ItemEntity : EntityBaseCore
 {
     [Key]

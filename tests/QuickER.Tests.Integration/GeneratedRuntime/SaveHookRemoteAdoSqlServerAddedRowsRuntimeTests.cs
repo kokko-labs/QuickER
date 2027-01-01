@@ -3,12 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using AwesomeAssertions;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
-using QuickER.Tests.CodeGen.CSharp;
 using QuickER.Tests.GeneratedConcurrencyFixture;
 using QuickER.Tests.TestSupport;
-using QuickER.Tests.TestSupport.Engines;
 using Xunit;
 
 namespace QuickER.Tests.Integration.GeneratedRuntime;
@@ -16,7 +15,8 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <summary>SQL Server で、Before の Save フックが足した子に別のフックが答える形を、直結とリモートで検証するテストクラス</summary>
 /// <remarks>
 /// 足す時点・置く所・行の状態・実装先の総当たりは <c>SaveHookAddedRowsTests</c> が SQLite とインメモリで流す。ここは、サーバーが
-/// SQL Server のリモートでも同じ答えになるかだけを見る（EF Core 版は流さない）。
+/// SQL Server のリモートでも同じ答えになるかだけを見る（EF Core 版は流さない）。新しい根は同じグラフを 3 回送り、行が増えないことも見る
+/// （SQLite とインメモリは <c>SaveHookResentRowsTests</c>）。
 /// </remarks>
 [Trait("Category", "Integration")]
 [Trait("RequiresDocker", "true")]
@@ -27,26 +27,14 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
     ITestOutputHelper output
 )
 {
-    private const string Scope = "save-hook-added-rows-sql-server";
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>既知の失敗（同じ欠陥を <c>SaveHookAddedRowsKnownFailures</c> も持つ）</summary>
-    private static KnownFailureSet Known { get; } =
-        new(
-            EngineIds.GeneratedRuntime,
-            [
-                new KnownEntry(
-                    "S2RS1",
-                    KnownKind.Pending,
-                    GraphSaveRedesignSlices.Record,
-                    null,
-                    Scope,
-                    KnownMatch.ExactSignature,
-                    Signature: "remote × Skip"
-                ),
-            ]
-        );
+    /// <summary>新しい根の主キーを決める所</summary>
+    private enum KeySource
+    {
+        Hook,
+        Client,
+    }
 
     [Fact(
         DisplayName = "[SaveHook/SqlServer] Before が足した子を別のフックが通しても飛ばしても、直結とリモートで同じ行が書かれる"
@@ -55,7 +43,7 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
     {
         Assert.SkipUnless(fixture.IsAvailable, fixture.UnavailableReason);
 
-        var failures = new List<EngineFailure>();
+        var failures = new List<string>();
 
         foreach (var remote in new[] { false, true })
         {
@@ -68,21 +56,35 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
 
                 if (actual != expected)
                 {
-                    failures.Add(new EngineFailure(Scope, id, $"期待 {expected}・実際 {actual}"));
+                    failures.Add($"{id}：期待 {expected}・実際 {actual}");
                 }
             }
         }
 
-        Known
-            .Classify(failures, scope => scope == Scope)
-            .AssertClean(
-                "SQL Server のフックの足した子",
-                new EngineReport(EngineIds.GeneratedRuntime)
-            );
+        foreach (var remote in new[] { false, true })
+        {
+            foreach (var source in Enum.GetValues<KeySource>())
+            {
+                var id = $"{(remote ? "remote" : "direct")} × 送り直し {source}";
+                var actual = await RunAsync(remote, skips: true, source);
+                var expected = source == KeySource.Hook ? "g1=stored g100=new" : "g1=stored g7=new";
+                output.WriteLine($"{id}：{actual}");
+
+                if (actual != expected)
+                {
+                    failures.Add($"{id}：期待 {expected}・実際 {actual}");
+                }
+            }
+        }
+
+        failures.Should().BeEmpty();
     }
 
-    /// <summary>親を更新するグラフ保存を流し、DB の行（断られたら例外の型と文）を返す</summary>
-    private async Task<string> RunAsync(bool remote, bool skips)
+    /// <summary>グラフ保存を流し、DB の行（断られたら、行の前に例外の型と文）を返す</summary>
+    /// <param name="remote">リモートで保存するか</param>
+    /// <param name="skips">足した子を飛ばすか</param>
+    /// <param name="newRoot">null なら保存済みの親を更新する。値があれば、主キーをそこで決める新しい親を、同じグラフのまま 3 回保存する</param>
+    private async Task<string> RunAsync(bool remote, bool skips, KeySource? newRoot = null)
     {
         await fixture.ResetSchemaAsync(Ct);
         await fixture.ApplyDdlAsync(ConcurrencyFixtureDefinition.Build(), Ct);
@@ -113,17 +115,36 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
 
         await using var client = services.BuildServiceProvider();
         var gadgets = client.GetRequiredService<IGadgetRemoteRepository>();
-        var gadget = (await gadgets.GetByIdAsync(GadgetIdValue.Create(1), Ct))!;
-        gadget.Name = NameValue.Create("edited");
-        gadget.MarkUpdated();
+        GadgetEntity gadget;
 
-        try
+        if (newRoot is { } source)
         {
-            await gadgets.SaveAsync(gadget, cancellationToken: Ct);
+            gadget = new GadgetEntity
+            {
+                GadgetId = GadgetIdValue.Create(source == KeySource.Client ? 7 : 0),
+                Name = NameValue.Create("new"),
+            };
+            gadget.MarkAdded();
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        else
         {
-            return $"{exception.GetType().Name}: {exception.Message}";
+            gadget = (await gadgets.GetByIdAsync(GadgetIdValue.Create(1), Ct))!;
+            gadget.Name = NameValue.Create("edited");
+            gadget.MarkUpdated();
+        }
+
+        var refused = "";
+
+        for (var attempt = 0; attempt < (newRoot is null ? 1 : 3); attempt++)
+        {
+            try
+            {
+                await gadgets.SaveAsync(gadget, cancellationToken: Ct);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                refused += $"{exception.GetType().Name}: {exception.Message} ";
+            }
         }
 
         await using var connection = await fixture.OpenConnectionAsync(Ct);
@@ -133,12 +154,12 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
                 + "UNION ALL SELECT CONCAT(N'n', note_id, N'=', note) FROM gadget_notes) d",
             connection
         );
-        return (string)(await command.ExecuteScalarAsync(Ct))!;
+        return refused + (string)(await command.ExecuteScalarAsync(Ct))!;
 
         void Register(IServiceCollection target)
         {
             target.AddGeneratedSqlServerRepositories(fixture.ConnectionString);
-            target.AddSaveHook(new AddingHook());
+            target.AddSaveHook(new AddingHook(newRoot == KeySource.Hook));
 
             if (skips)
             {
@@ -148,14 +169,22 @@ public sealed class SaveHookRemoteAdoSqlServerAddedRowsRuntimeTests(
     }
 
     /// <summary>親の Before で子を 1 つ足すフック</summary>
-    private sealed class AddingHook : ISaveHook<GadgetEntity>
+    /// <param name="numbersKeys">新しい親の主キーも振るか</param>
+    private sealed class AddingHook(bool numbersKeys) : ISaveHook<GadgetEntity>
     {
+        private int _next = 100;
+
         public Task<SaveHookDecision> BeforeSaveAsync(
             GadgetEntity entity,
             SaveOperation operation,
             CancellationToken cancellationToken = default
         )
         {
+            if (numbersKeys)
+            {
+                entity.GadgetId = GadgetIdValue.Create(_next++);
+            }
+
             var note = new GadgetNoteEntity
             {
                 NoteId = NoteIdValue.Create(10),

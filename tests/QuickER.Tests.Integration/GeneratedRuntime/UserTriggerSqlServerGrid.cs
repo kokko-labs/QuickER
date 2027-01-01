@@ -136,6 +136,21 @@ public enum OuterTransaction
 
     /// <summary>確定せずに捨てる <c>TransactionScope</c></summary>
     RolledBack,
+
+    /// <summary>捨てる外の中で、確定する <c>RequiresNew</c> の内側</summary>
+    RequiresNew,
+
+    /// <summary>捨てる外の中で、取引から外れる <c>Suppress</c> の内側</summary>
+    Suppressed,
+
+    /// <summary>中のコードが動いている間に時間切れになる</summary>
+    TimedOut,
+
+    /// <summary>外に加わった内側が、中のコードが動いている間に時間切れになる</summary>
+    InnerTimedOut,
+
+    /// <summary>外に加わった内側を、確定せずに閉じる</summary>
+    InnerAbandoned,
 }
 
 /// <summary>外のトランザクションの中で流す書き込み</summary>
@@ -173,6 +188,9 @@ public enum OuterOperation
 
     /// <summary>一括挿入</summary>
     BulkInsert,
+
+    /// <summary>新しい親と子を保存し、同じ囲みの中で直してもう一度保存する</summary>
+    AddThenUpdate,
 }
 
 /// <summary>外のトランザクションの 1 組</summary>
@@ -183,7 +201,18 @@ public sealed record OuterTransactionCase(OuterOperation Operation, OuterTransac
     /// <summary>ケースの名前</summary>
     public string Id => $"{Operation}-{Outer}";
 
-    /// <summary>流す組（囲まない形は、ほかの 2 つの基準として毎回流す）</summary>
+    /// <summary>書き込みが DB に残る囲みか</summary>
+    public bool IsKept =>
+        Outer
+            is OuterTransaction.Completed
+                or OuterTransaction.RequiresNew
+                or OuterTransaction.Suppressed;
+
+    /// <summary>時間切れを待つ囲みか（待つ時間が要るので、フックの無い QuickER 版だけが流す）</summary>
+    public bool WaitsForTimeout =>
+        Outer is OuterTransaction.TimedOut or OuterTransaction.InnerTimedOut;
+
+    /// <summary>流す組（囲まない形は、ほかの囲みの基準として毎回流す）</summary>
     public static IReadOnlyList<OuterTransactionCase> All { get; } =
     [
         .. from operation in Enum.GetValues<OuterOperation>()
@@ -191,6 +220,17 @@ public sealed record OuterTransactionCase(OuterOperation Operation, OuterTransac
         where outer != OuterTransaction.None
         select new OuterTransactionCase(operation, outer),
     ];
+
+    /// <summary>実装先が流す組</summary>
+    /// <param name="backend">実装先</param>
+    /// <param name="withHook">Save フックを登録したか</param>
+    public static IEnumerable<OuterTransactionCase> For(
+        TriggerGridBackend backend,
+        bool withHook
+    ) =>
+        All.Where(outerCase =>
+            !outerCase.WaitsForTimeout || (backend == TriggerGridBackend.Ado && !withHook)
+        );
 
     /// <summary>既知の失敗の台帳のケースの名前</summary>
     /// <param name="backend">実装先</param>

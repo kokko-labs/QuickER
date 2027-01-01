@@ -1671,7 +1671,7 @@ internal static partial class CodegenCases
                 var payload = new byte[] { 1, 2, 3 };
                 ProbeKit.Set(entity, "Payload", payload);
                 ProbeKit.Call(entity, "MarkUnchanged");
-                ProbeKit.Call(mapper, "AcceptSaved", model, entity, false);
+                ProbeKit.Call(mapper, "AcceptSaved", model, entity);
 
                 var after = ProbeKit.Get(entity, "Payload") as byte[];
 
@@ -4251,7 +4251,6 @@ internal static partial class CodegenCases
                     NoType("SqlServerRepository"),
                     NoType("JsonQueryPlanner"),
                     NoType("RowVersionConcurrency"),
-                    NoType("RowVersionCollector"),
                     QueryText_NoIdentifierUse("SqlDbType"),
                     PropertiesWithAttribute("SqlColumnType", 0),
                 ],

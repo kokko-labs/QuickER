@@ -86,13 +86,13 @@ public sealed partial class SaveHookRetryTests(ITestOutputHelper output)
                 Edit.RekeysAfter,
                 RowState.Updated,
                 1,
-                "failed InvalidOperationException [2=row 2@- 3=row 3@- 9=other@-] <2@-/Updated 3@-/Updated>"
+                "failed SaveRefusedException [2=row 2@- 3=row 3@- 9=other@-] <2@-/Updated 3@-/Updated>"
             },
             {
                 Edit.RekeysAfter,
                 RowState.Removed,
                 1,
-                "saved 2 [3=new 3@- 9=other@-] <9@-/Removed 3@-/Unchanged>"
+                "failed SaveRefusedException [2=row 2@- 3=row 3@- 9=other@-] <2@-/Removed 3@-/Updated>"
             },
             {
                 Edit.RekeysAfter,
@@ -104,7 +104,7 @@ public sealed partial class SaveHookRetryTests(ITestOutputHelper output)
                 Edit.RekeysAfter,
                 RowState.Removed,
                 Always,
-                "failed RetryLimitExceededException [2=row 2@- 3=row 3@- 9=other@-] <2@-/Removed 3@-/Updated>"
+                "failed SaveRefusedException [2=row 2@- 3=row 3@- 9=other@-] <2@-/Removed 3@-/Updated>"
             },
             {
                 Edit.RekeysAfter,

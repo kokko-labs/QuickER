@@ -310,8 +310,7 @@ internal sealed class EditModelOpQueryWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph, bool deletionsSkipped) =>
-        _mapper.AcceptSaved(_root, (CustomerEntity)graph, deletionsSkipped);
+    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (CustomerEntity)graph);
 
     /// <inheritdoc/>
     public void AcceptChanges() => _root.AcceptChanges();
@@ -585,13 +584,8 @@ internal sealed class EditModelOpCustomerListWorld : IEditModelOpWorld
     }
 
     /// <inheritdoc/>
-    /// <remarks>削除を飛ばす保存のフックはどの削除も飛ばすので、削除を飛ばした保存の受け入れはどの実体の削除も飛ばしたと渡す。</remarks>
-    public void AcceptSaved(object graph, bool deletionsSkipped) =>
-        _mapper.AcceptSaved(
-            _customers,
-            (List<CustomerEntity>)graph,
-            deletionsSkipped ? static _ => true : null
-        );
+    public void AcceptSaved(object graph) =>
+        _mapper.AcceptSaved(_customers, (List<CustomerEntity>)graph);
 
     /// <inheritdoc/>
     public (object Others, object Target) SplitByTarget(object graph)

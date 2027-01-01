@@ -178,7 +178,7 @@ public sealed class GraphSaveCodeGridTests(ITestOutputHelper output)
         {
             cases++;
             var order = CodePlan.OrderOf(codeCase);
-            var (outcome, row) = CodeStore.Run(codeCase, rule, order);
+            var (outcome, _) = CodeStore.Run(codeCase, rule, order);
             var hasOrder =
                 outcome == GridOutcome.Accepted || FittingOrder(codeCase, rule, order) is not null;
 
@@ -198,7 +198,7 @@ public sealed class GraphSaveCodeGridTests(ITestOutputHelper output)
                     )
                 );
                 accepted[backend] += save.IsAccepted ? 1 : 0;
-                var problem = ProblemOf(backend, save, codeCase, order, outcome, row, hasOrder);
+                var problem = ProblemOf(backend, save, codeCase, order, outcome, hasOrder);
 
                 if (problem is null)
                 {
@@ -228,7 +228,6 @@ public sealed class GraphSaveCodeGridTests(ITestOutputHelper output)
             CodeCase codeCase,
             IReadOnlyList<int> order,
             GridOutcome outcome,
-            int row,
             bool hasOrder
         )
         {
@@ -258,7 +257,7 @@ public sealed class GraphSaveCodeGridTests(ITestOutputHelper output)
                     return $"店 {expected}・実際 {save.Answer}";
                 }
 
-                if (!save.After.SequenceEqual(order.TakeWhile(at => save.IsAccepted || at != row)))
+                if (!save.After.SequenceEqual(save.IsAccepted ? order : []))
                 {
                     return "After の順";
                 }
@@ -272,6 +271,11 @@ public sealed class GraphSaveCodeGridTests(ITestOutputHelper output)
                     && FittingOrder(WithoutReferences(codeCase), rule, order) is not null
                         ? KeysOnly
                     : null;
+            }
+
+            if (save.IsAccepted && save.Count != order.Count)
+            {
+                return $"件数（{save.Count - order.Count:+0;-0}）";
             }
 
             if (!save.IsAccepted || outcome == GridOutcome.Lost || !hasOrder)

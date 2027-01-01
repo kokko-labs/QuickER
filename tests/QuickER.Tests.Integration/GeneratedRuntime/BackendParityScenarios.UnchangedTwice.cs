@@ -14,7 +14,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// <para>
 /// 道ごとに下を歩き直すので、どの実装先も、変更を持つ下の行を道の数だけ書こうとする（QuickER 版は主キーの例外で何も書かず、EF Core 版は
 /// 1 行を書いて After のフックを道の数だけ鳴らしていた＝3 回目の効果測定の HB8）。整合の検査（<c>GraphConsistency.Check</c>）が書く前・フックの
-/// 前に断る（src/QuickER.Runtime/CLAUDE.md「整合の検査」）ので、どの実装先も InvalidOperationException で何も書かず、フックも鳴らない。
+/// 前に断る（src/QuickER.Runtime/CLAUDE.md「整合の検査」）ので、どの実装先も SaveRefusedException で何も書かず、フックも鳴らない。
 /// 下に変更の無い対照は、どの実装先も何も書かずに成功する（変更を持たないインスタンスへ 2 つの道で届くことは、2 つの道がどちらも
 /// インスタンスを削除するときを除いて断らない。削除の道を含む組は <see cref="UnchangedTwiceDeletionScenarios"/>）。
 /// </para>
@@ -118,7 +118,7 @@ public static partial class BackendParityScenarios
         }
         else
         {
-            ops.Add(ParityExpect.Throws($"{name}-refused", "InvalidOperationException"));
+            ops.Add(ParityExpect.Throws($"{name}-refused", "SaveRefusedException"));
             ops.Add(ParityExpect.RawHooks($"{name}-fires-no-hook", []));
             ops.Add(ParityExpect.StateRows($"{name}-writes-nothing", seeded));
         }
@@ -239,7 +239,7 @@ public static partial class BackendParityScenarios
         List<string> roots = paths == "deleted-then-saved" ? ["R", "H"] : ["H", "R"];
         roots.Insert(position == "first" ? 0 : roots.Count, "B");
         ops.Add(new SaveManyCustomersOp(roots));
-        ops.Add(ParityExpect.Throws($"{name}-refused", "InvalidOperationException"));
+        ops.Add(ParityExpect.Throws($"{name}-refused", "SaveRefusedException"));
         ops.Add(ParityExpect.RawHooks($"{name}-fires-no-hook", []));
         ops.Add(ParityExpect.StateRows($"{name}-writes-nothing", 10 + (unchangedBelow ? 1 : 0)));
 
@@ -311,7 +311,7 @@ public static partial class BackendParityScenarios
 
         if (paths == "deleted-twice" || below == "added")
         {
-            ops.Add(ParityExpect.Throws($"{name}-refused", "InvalidOperationException"));
+            ops.Add(ParityExpect.Throws($"{name}-refused", "SaveRefusedException"));
             ops.Add(ParityExpect.RawHooks($"{name}-fires-no-hook", []));
             ops.Add(ParityExpect.StateRows($"{name}-writes-nothing", seeded));
         }

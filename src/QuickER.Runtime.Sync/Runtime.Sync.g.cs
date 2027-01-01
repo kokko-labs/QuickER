@@ -4470,12 +4470,13 @@ public sealed class SyncEngine
     /// <exception cref="SyncDownloadTooLargeException">The fetch went over <see cref="SyncOptions.DownloadRowLimit"/> while the run's tables held unsent changes, including the ones the run discards.</exception>
     /// <exception cref="ArgumentException">A batch size or a download row limit that is not greater than zero, or an excluded type the engine does not synchronise (thrown before anything is read or written).</exception>
     /// <exception cref="SyncLocalTableEmptiedException">A table of the run was made empty outside the sync while the change tracking holds rows of it the server knows.</exception>
-    /// <exception cref="InvalidOperationException">A differential source answered that there was more without moving past the rows it returned, or the download left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
+    /// <exception cref="InvalidOperationException">Called inside a <see cref="global::System.Transactions.TransactionScope"/> (thrown before anything is read or written). Or: a differential source answered that there was more without moving past the rows it returned, or the download left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
     public async Task<SyncResult> SyncAsync(
         SyncOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
+        RefuseAmbientTransaction();
         options ??= new SyncOptions();
         var scope = ResolveScope(options);
         var changes = new SyncLocalRowChangeLog();
@@ -4536,13 +4537,14 @@ public sealed class SyncEngine
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <exception cref="ArgumentException">A batch size or a download row limit that is not greater than zero, or an excluded type the engine does not synchronise (thrown before anything is read or written).</exception>
     /// <exception cref="SyncLocalTableEmptiedException">A table of the run was made empty outside the sync while the change tracking holds rows of it the server knows.</exception>
-    /// <exception cref="InvalidOperationException">Writing the server's rows back over the local changes <see cref="SyncConflictPolicy.ServerWins"/> discarded left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
+    /// <exception cref="InvalidOperationException">Called inside a <see cref="global::System.Transactions.TransactionScope"/> (thrown before anything is read or written). Or: writing the server's rows back over the local changes <see cref="SyncConflictPolicy.ServerWins"/> discarded left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
     public async Task<(int Uploaded, int Discarded)> UploadAsync(
         SyncOptions options,
         ICollection<SyncConflict> conflicts,
         CancellationToken cancellationToken = default
     )
     {
+        RefuseAmbientTransaction();
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(conflicts);
         var scope = ResolveScope(options);
@@ -4591,12 +4593,13 @@ public sealed class SyncEngine
     /// <exception cref="SyncDownloadTooLargeException">The fetch went over <see cref="SyncOptions.DownloadRowLimit"/> while the run's tables held unsent changes, including the ones the run discards.</exception>
     /// <exception cref="ArgumentException">A batch size or a download row limit that is not greater than zero, or an excluded type the engine does not synchronise (thrown before anything is read or written).</exception>
     /// <exception cref="SyncLocalTableEmptiedException">A table of the run was made empty outside the sync while the change tracking holds rows of it the server knows.</exception>
-    /// <exception cref="InvalidOperationException">A differential source answered that there was more without moving past the rows it returned, or the download left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
+    /// <exception cref="InvalidOperationException">Called inside a <see cref="global::System.Transactions.TransactionScope"/> (thrown before anything is read or written). Or: a differential source answered that there was more without moving past the rows it returned, or the download left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
     public async Task<(int Downloaded, int DeletedLocally)> DownloadAsync(
         SyncOptions options,
         CancellationToken cancellationToken = default
     )
     {
+        RefuseAmbientTransaction();
         ArgumentNullException.ThrowIfNull(options);
         var scope = ResolveScope(options);
 
@@ -4664,12 +4667,13 @@ public sealed class SyncEngine
     /// <exception cref="SyncPendingChangesException">The scope's tables hold unsent local changes other than rows to be discarded, and <see cref="SyncRefreshOptions.Force"/> was not set.</exception>
     /// <exception cref="SyncDownloadTooLargeException">The fetch went over <see cref="SyncRefreshOptions.DownloadRowLimit"/> while the scope's tables held unsent changes written during the refresh.</exception>
     /// <exception cref="ArgumentException">A batch size or a download row limit that is not greater than zero, or an excluded type the engine does not synchronise.</exception>
-    /// <exception cref="InvalidOperationException">Rows are still held back after the second fetch, a differential source answered that there was more without moving past the rows it returned, or the download left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
+    /// <exception cref="InvalidOperationException">Called inside a <see cref="global::System.Transactions.TransactionScope"/> (thrown before anything is read or written). Or: rows are still held back after the second fetch, a differential source answered that there was more without moving past the rows it returned, or the download left foreign key violations it cannot explain or could not settle, or cannot check the foreign keys of a local table it has to do with (SQLite refuses the check).</exception>
     public async Task<SyncRefreshResult> RefreshAsync(
         SyncRefreshOptions? options = null,
         CancellationToken cancellationToken = default
     )
     {
+        RefuseAmbientTransaction();
         options ??= new SyncRefreshOptions();
 
         if (options.BatchSize <= 0)
@@ -5131,6 +5135,22 @@ public sealed class SyncEngine
     /// <see cref="RunConnection"/>).
     /// </summary>
     private DbConnection? _runConnection;
+
+    /// <summary>Refuses to run inside an ambient transaction.</summary>
+    /// <remarks>
+    /// The writes to a server reached directly would take part in the transaction while the local database, which does not,
+    /// records them as sent: after a rollback nothing would send them again. Over HTTP neither side takes part, and a rollback the
+    /// caller relies on would undo nothing.
+    /// </remarks>
+    private static void RefuseAmbientTransaction()
+    {
+        if (global::System.Transactions.Transaction.Current is not null)
+        {
+            throw new InvalidOperationException(
+                "A sync cannot run inside a TransactionScope: the local database takes no part in the transaction, so after a rollback it would hold changes as sent that the server does not have. Run the sync outside the scope, or in one created with TransactionScopeOption.Suppress."
+            );
+        }
+    }
 
     /// <summary>
     /// Runs the body while no other run on the same local database (the same <see cref="DbConnection.DataSource"/> once

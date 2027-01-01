@@ -231,8 +231,7 @@ public sealed record ParityScenario(
 /// </summary>
 /// <remarks>
 /// <para>
-/// フックは Before と After を別々の列にして比べる。インメモリは After をすべての Before の後にまとめて走らせる
-/// （保存の段の後で After の段を流す作り）ので、混ぜた 1 列ではどの保存でも違いになり、ほかの違いが埋もれる。
+/// フックは Before と After を別々の列にして比べる（違いがどちらの段にあるかが、観点の名前で分かる）。
 /// Before の列は、同じ呼び出しの繰り返しを最初の 1 回へ畳む（EF Core は再試行のたびに Before を走らせる＝docs の
 /// Save フック節に書いてある違い。After は SaveChanges が成功した試行でだけ走るので畳まない）。
 /// </para>
@@ -399,9 +398,8 @@ public sealed record ParityStep(
                     continue;
                 }
 
-                // 両方が例外で終わった保存の After は比べない。失敗の前に書いた行の After を走らせるか（QuickER 版・リモート）、
-                // 1 回も走らせないか（EF Core は SaveChanges が成功した後にまとめて・インメモリは After の段の前に失敗する）は、
-                // docs の Save フック節に書いてある作りの違い
+                // 両方が例外で終わった保存の After は比べない。インメモリは一意制約を After の後に見るので、
+                // 書く段で断るほかの実装先が呼ばない After を呼ぶ
                 if (
                     aspect == "hooks-after"
                     && baseline[i].Outcome.StartsWith("throws ", StringComparison.Ordinal)

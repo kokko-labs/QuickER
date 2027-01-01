@@ -34,7 +34,8 @@
 - 同じ DB への実行は、プロセスの中で DB のファイルごとのロックで 1 本ずつ流す（メモリの DB はエンジンごと）。
 - 実行の前に、同期する表が同期の外で空にされていないかを確かめ、空なら `SyncLocalTableEmptiedException` で断る（再開点が進んだまま空の表を受け入れると、サーバーの行が端末へ二度と降りない。洗い替えで抜ける）。
 - 引数（取得の大きさが 0 以下・降ろす行の上限が 0 以下・同期しない型の除外）は、同期・送信だけ・受信だけ・洗い替えの全部の入口で、何かをする前に断る。
-- ガード：`SyncEngineFixedRows`（行 `runs-on-same-database-are-serialized`・`emptied-table-refuses-every-entry`・`sync-inside-save-hook-fails-on-lock-wait-and-leaves-nothing`・`invalid-arguments-refuse-before-anything`）。
+- `TransactionScope` の中では、どの入口も始めに断る（`RefuseAmbientTransaction`）。端末の SQLite は外のトランザクションに加わらないので、直結のサーバーへの書き込みだけが巻き戻ると、端末が「送った」と記録した変更を誰も送り直さない。`TransactionScopeOption.Suppress` の囲みの中では通る。
+- ガード：`SyncEngineFixedRows`（行 `outer-transaction-refuses-every-entry`・`outer-transaction-suppressed-runs-every-entry`・`runs-on-same-database-are-serialized`・`emptied-table-refuses-every-entry`・`sync-inside-save-hook-fails-on-lock-wait-and-leaves-nothing`・`invalid-arguments-refuse-before-anything`）。
 
 ## 実行の接続
 

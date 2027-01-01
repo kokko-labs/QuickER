@@ -274,6 +274,10 @@ QuickER の DDL 生成はトリガーを出力しませんが、生成した Rep
 - QuickER 版 Repository は、書き込みが当たった行の数を、その文の直後の `@@ROWCOUNT` から取ります。
   SQL Server がコマンドについて報告する数は、トリガーが `SET NOCOUNT ON` を流さない限り、トリガーが書いた行も含みます。
   そのため、その数を使うと、もう無い行の更新・削除が成功したように見えます。
+- QuickER 版 Repository のグラフ保存は、自分の文が動かしたトリガーが、まだ書いていない行の版を進めても競合とみなしません。
+  EF Core 版 Repository は `SaveConflictException` で断り、何も書きません。
+  どちらも、書き終えた行の版をトリガーが進めると手元の版が古くなるので、次の保存は競合になります。
+  その行は、次の保存の前に読み直してください。
 - `BulkInsertAsync` は、`InsertAsync` と同じく挿入のトリガーを動かします（`SqlBulkCopyOptions.FireTriggers`）。
   トリガーは、コピーが送るバッチごとに 1 回、行ごとでなく文の単位で動き、`inserted` にはそのバッチの全部の行が入ります。
   QuickER はバッチの大きさを指定しないので、コピー全体で 1 回です。

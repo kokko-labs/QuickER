@@ -185,7 +185,6 @@ public sealed class SqlTransactionRollbackTests
             .Contain(
                 "() => transaction.CommitAsync(cancellationToken))\n"
                     + "                .ConfigureAwait(false);\n"
-                    + "            return rows;\n"
                     + "        }\n"
                     + "        catch\n"
                     + "        {\n"
@@ -203,11 +202,12 @@ public sealed class SqlTransactionRollbackTests
             .Contain(
                 "        catch\n"
                     + "        {\n"
-                    + "            // The rows of a failed save are saved again: they go back to the keys they came with\n"
+                    + "            // The rows of a failed save are saved again: they go back to the keys and the marks they came with\n"
                     + "            consistency.RestoreKeys();\n"
+                    + "            consistency.RestoreTakenMarks();\n"
                     + "            throw;\n"
                     + "        }\n",
-                "キーの復元は、フックを聞く所から書き終わるまでを囲む外側の catch が、例外を投げずに行う"
+                "キーと行の状態の印の復元は、フックを聞く所から書き終わるまでを囲む外側の catch が、例外を投げずに行う"
             );
         content
             .Split("await transaction.RollbackAsync(")
@@ -218,13 +218,10 @@ public sealed class SqlTransactionRollbackTests
             );
         content
             .Should()
-            .Contain("        versions.Apply();\n", "版の反映は try の外（8 スペース）に置かれる");
-        content
-            .Should()
             .Contain(
-                "        operations.Settle();\n"
-                    + "        return SaveHookSession.ResultOf(hooks, rows, operations);",
-                "状態の確定も try の外（8 スペース）に置かれる"
+                "        operations.Settle(enlistment);\n"
+                    + "        return SaveHookSession.ResultOf(hooks, operations);",
+                "版の反映と状態の確定は try の外（8 スペース）に置かれる"
             );
     }
 

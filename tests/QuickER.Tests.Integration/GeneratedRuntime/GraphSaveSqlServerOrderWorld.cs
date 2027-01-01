@@ -236,7 +236,7 @@ internal static class SaveOrderWorld
             SaveOrderShape.RemovedShipmentOfRemovedLine => "3 []",
             SaveOrderShape.TakerLeavesRemovedLine => "3 [o1 s13@1:=a]",
             SaveOrderShape.ShipmentOfLineTakingRemovedName => "3 [l14@1=a o1 s12@1:14=a]",
-            SaveOrderShape.TakesNameOfCascadedShipment => "2 [o1 s13@1:=a]",
+            SaveOrderShape.TakesNameOfCascadedShipment => "3 [o1 s13@1:=a]",
             SaveOrderShape.BulkDeleteWithUnsavedLink => "3 []",
             SaveOrderShape.RemovedShipmentWithClearedLink => "3 []",
             SaveOrderShape.TakesFreedNameInOtherCase => "2 [o1 s12@1:=B s13@1:=c]",

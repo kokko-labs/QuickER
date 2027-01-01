@@ -286,7 +286,7 @@ public static partial class BackendParityScenarios
             [
                 .. links,
                 save,
-                ParityExpect.Throws(name, nameof(System.InvalidOperationException)),
+                ParityExpect.Throws(name, "SaveRefusedException"),
                 ParityExpect.StateRows($"{name}-rows", seeds.Length),
             ]
         );

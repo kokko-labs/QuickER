@@ -739,8 +739,7 @@ internal sealed class EditModelAnswerOpWorld(
         RecordAsync("削除を飛ばす保存", () => inner.SaveSkippingDeletesAsync(graph), graph);
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph, bool deletionsSkipped) =>
-        Record("受け入れ", () => inner.AcceptSaved(graph, deletionsSkipped));
+    public void AcceptSaved(object graph) => Record("受け入れ", () => inner.AcceptSaved(graph));
 
     /// <inheritdoc/>
     public void AcceptChanges() => Record("AcceptChanges", inner.AcceptChanges);

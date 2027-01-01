@@ -151,8 +151,7 @@ internal sealed class EditModelOpProfileWorld : IEditModelOpWorld
             : [];
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph, bool deletionsSkipped) =>
-        _mapper.AcceptSaved(_root, (CustomerEntity)graph, deletionsSkipped);
+    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (CustomerEntity)graph);
 
     /// <inheritdoc/>
     public void AcceptChanges() => _root.AcceptChanges();

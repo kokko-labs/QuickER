@@ -432,7 +432,7 @@ internal static partial class EditModelScenarioRows
                         var entity = desk.Mapper.CreateEntity(desk.Second, includeRemoved: true);
                         desk.Second.CustomerProfile = null;
                         var list = new EditModelCollection<CustomerProfileEditModel> { profile };
-                        desk.Mapper.AcceptSaved(desk.Second, entity, deletionSkipped: true);
+                        desk.Mapper.AcceptSaved(desk.Second, entity);
 
                         list.Remove(profile);
                         list.RemovedItems.Should().BeEmpty("どの保存もこの行を待っていない");

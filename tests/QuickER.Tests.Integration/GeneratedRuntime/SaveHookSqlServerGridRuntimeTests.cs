@@ -95,10 +95,14 @@ public sealed class SaveHookSqlServerGridRuntimeTests(
     private static IEnumerable<string> Lines(IReadOnlyList<HookSave> saves) =>
         saves.Select(save => $"{save} 順 {save.Hooks}");
 
+    /// <summary>流す組（手を足しても前からの組の選び方が変わらないよう、新しい行の印を付ける手は分けて選ぶ）</summary>
     private static IReadOnlyList<HookCase> Cases() =>
+        [.. Cases([.. SaveHookGrid.OwnMoves, HookMove.Unmark]), .. Cases([HookMove.MarkAdded])];
+
+    private static IReadOnlyList<HookCase> Cases(IReadOnlyList<HookMove> moves) =>
         [
             .. SaveHookGrid
-                .Moves(Enum.GetValues<HookMove>())
+                .Moves(moves)
                 .Where(hookCase => hookCase.Timing != HookTiming.ByHand)
                 .GroupBy(hookCase =>
                     (hookCase.Timing, hookCase.Move, hookCase.Operation, hookCase.Target)
@@ -106,9 +110,9 @@ public sealed class SaveHookSqlServerGridRuntimeTests(
                 .Select(
                     (group, index) =>
                     {
-                        var moves = group.ToList();
+                        var cases = group.ToList();
                         return SaveHookGrid.WithShape(
-                            moves[index * 7 % moves.Count],
+                            cases[index * 7 % cases.Count],
                             HookShape.All[index * 5 % HookShape.All.Count]
                         );
                     }

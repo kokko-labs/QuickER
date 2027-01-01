@@ -74,30 +74,19 @@ internal static class UserTriggerSqlServerGridNotGenerated
                     )
                     .WithoutCell("行が無くなる結果は、網の自分の行を消す組が同じセルで見る"),
                 NotGenerated
-                    .Pending(
+                    .Accepted(
                         "outer-transaction-not-enlisting",
-                        "外のトランザクションに加わらない実装先（QuickER 版の SQLite・インメモリ・リモート）を TransactionScope で囲む組",
-                        GraphSaveRedesignSlices.Record,
-                        "外を巻き戻しても保存は残るのが正しい。docs に書き、テストで固定する",
-                        NotGenerated.Unguarded
+                        "外のトランザクションに加わらない実装先（SQLite・インメモリ・リモート）を TransactionScope で囲む組",
+                        "外を巻き戻しても保存は残るので、囲みの形を変えても答えは囲まない保存と同じ。決まった形のシナリオが受け持つ",
+                        "`BackendParityRuntimeTests`（行 `outer-transaction-save`）"
                     )
-                    .InCells(["GraphSave"], "AdoSqlite", "InMemory", "Remote"),
+                    .WithoutCell("同じセルの保存を、実装先の一致のシナリオが囲んで流す"),
                 NotGenerated
-                    .Pending(
-                        "outer-transaction-not-enlisting-efcore",
-                        "EF Core 版の SQLite を TransactionScope で囲む組",
-                        GraphSaveRedesignSlices.EfCore,
-                        "QuickER 版の SQLite と同じく、外を巻き戻しても保存は残るのが正しい。docs に書き、テストで固定する",
-                        NotGenerated.Unguarded
-                    )
-                    .InCells(["GraphSave"], "EfCoreSqlite"),
-                NotGenerated
-                    .Pending(
+                    .Accepted(
                         "outer-transaction-direct-sync",
                         "サーバーへ直結した双方向同期を TransactionScope で囲む組",
-                        GraphSaveRedesignSlices.Record,
-                        "サーバーの書き込みだけが巻き戻り、端末が送信済みとするので、同期を始める前に断るのが正しい。流すには同期のシナリオの置き場が要る",
-                        NotGenerated.Unguarded
+                        "同期は囲みの中では始まらない。断る入口は、同期のエンジンの決まった形の行が受け持つ",
+                        "`SyncSupportAdoSqliteEngineRuntimeTests`（行 `outer-transaction-refuses-every-entry` / `outer-transaction-suppressed-runs-every-entry`）"
                     )
                     .WithoutCell(
                         "機能 × 実装先の行列は、同期を転送ごとに分け、外のトランザクションを軸に持たない"

@@ -557,8 +557,10 @@
         "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGrid.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridCauses.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridNotGenerated.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridRestored.cs",
         "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridRuntimeTests.cs",
-        "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridWorld.cs"
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/UserTriggerSqlServerGridWorld.cs",
+        "tests/QuickER.Tests.Integration/GeneratedRuntime/OuterScope.cs"
       ],
       "covers": [
         "src/QuickER.Runtime",

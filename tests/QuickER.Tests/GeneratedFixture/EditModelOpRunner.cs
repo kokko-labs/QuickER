@@ -57,8 +57,7 @@ internal interface IEditModelOpWorld
 
     /// <summary>Mapper の AcceptSaved で保存の結果を受け入れる</summary>
     /// <param name="graph">保存した根の実体</param>
-    /// <param name="deletionsSkipped">保存のフックが削除を飛ばしたか（根の削除を飛ばしたことを AcceptSaved の引数で渡す）</param>
-    void AcceptSaved(object graph, bool deletionsSkipped);
+    void AcceptSaved(object graph);
 
     /// <summary>
     /// 組み立てた根のコレクションの実体を、対象の実体と、対象でない実体に分ける（段 3 の <see cref="EmAccept.AcceptSavedInTwoSaves"/>。
@@ -436,7 +435,7 @@ internal static class EditModelOpRunner
             {
                 (var others, saved) = world.SplitByTarget(graph);
                 await world.SaveAsync(others);
-                world.AcceptSaved(others, deletionsSkipped: false);
+                world.AcceptSaved(others);
                 await world.SaveAsync(saved);
             }
             else if (skipsDeletes)
@@ -484,9 +483,7 @@ internal static class EditModelOpRunner
 
         if (run.Accept != EmAccept.AcceptChanges && !ReferenceEquals(latest, graph))
         {
-            return
-                await RefusedAcceptProblemAsync(world, oracle, saved, latest, skipsDeletes)
-                    is { } refused
+            return await RefusedAcceptProblemAsync(world, oracle, saved, latest) is { } refused
                 ? Fail(refused.Check, 1, refused.Detail)
                 : null;
         }
@@ -499,7 +496,7 @@ internal static class EditModelOpRunner
             }
             else
             {
-                world.AcceptSaved(saved, skipsDeletes);
+                world.AcceptSaved(saved);
             }
         }
         catch (Exception ex)
@@ -588,7 +585,7 @@ internal static class EditModelOpRunner
 
         try
         {
-            world.AcceptSaved(graph2, deletionsSkipped: false);
+            world.AcceptSaved(graph2);
         }
         catch (Exception ex)
         {
@@ -896,8 +893,7 @@ internal static class EditModelOpRunner
         IEditModelOpWorld world,
         EmOracle oracle,
         object saved,
-        object latest,
-        bool deletionsSkipped
+        object latest
     )
     {
         var pendingBefore = world.HasGraphChanges();
@@ -907,7 +903,7 @@ internal static class EditModelOpRunner
         {
             try
             {
-                world.AcceptSaved(saved, deletionsSkipped);
+                world.AcceptSaved(saved);
                 return (
                     EmCheck.RefusedAccept,
                     "最後の組み立てでない実体の AcceptSaved が投げなかった"
@@ -927,7 +923,7 @@ internal static class EditModelOpRunner
             try
             {
                 // コレクションの受け入れは記録に無い実体の要素をそのまま残す（Mapper のコレクションの AcceptSaved の XmlDoc）
-                world.AcceptSaved(saved, deletionsSkipped);
+                world.AcceptSaved(saved);
             }
             catch (Exception ex)
             {
@@ -964,8 +960,8 @@ internal static class EditModelOpRunner
 
         try
         {
-            // 最後の組み立ての実体は保存していないので、その削除はどれも行を消していない（飛ばした削除と同じ）
-            world.AcceptSaved(latest, deletionsSkipped: true);
+            // 最後の組み立ての実体は保存していないので、保存が消した印が無く、その削除はどれも待ちのまま残る（飛ばした削除と同じ）
+            world.AcceptSaved(latest);
         }
         catch (Exception ex)
         {

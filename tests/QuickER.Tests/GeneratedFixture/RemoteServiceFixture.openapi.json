@@ -321,7 +321,7 @@
         "tags": [
           "Customer"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "Customer_Save",
         "requestBody": {
           "content": {
@@ -402,7 +402,7 @@
         "tags": [
           "Customer"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "Customer_SaveMany",
         "requestBody": {
           "content": {
@@ -920,7 +920,7 @@
         "tags": [
           "Order"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "Order_Save",
         "requestBody": {
           "content": {
@@ -1001,7 +1001,7 @@
         "tags": [
           "Order"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "Order_SaveMany",
         "requestBody": {
           "content": {
@@ -2574,7 +2574,7 @@
         "tags": [
           "OrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "OrderLine_Save",
         "requestBody": {
           "content": {
@@ -2655,7 +2655,7 @@
         "tags": [
           "OrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "OrderLine_SaveMany",
         "requestBody": {
           "content": {
@@ -3173,7 +3173,7 @@
         "tags": [
           "Node"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "Node_Save",
         "requestBody": {
           "content": {
@@ -3254,7 +3254,7 @@
         "tags": [
           "Node"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "operationId": "Node_SaveMany",
         "requestBody": {
           "content": {
@@ -3526,11 +3526,55 @@
         },
         "additionalProperties": false
       },
+      "CustomerEntitySavedRow": {
+        "required": [
+          "Outcome",
+          "State",
+          "Values",
+          "Skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "Outcome": {
+            "$ref": "#/components/schemas/RemoteRowOutcome"
+          },
+          "State": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Values": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CustomerEntityValues"
+              },
+              {
+                "$ref": "#/components/schemas/OrderEntityValues"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntityValues"
+              }
+            ]
+          },
+          "Skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemoteSkippedOperation"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomerEntitySaveResult": {
         "required": [
           "Affected",
-          "SkippedRows",
-          "Saved"
+          "UnsentSkipped",
+          "Rows"
         ],
         "type": "object",
         "properties": {
@@ -3538,76 +3582,17 @@
             "type": "integer",
             "format": "int32"
           },
-          "SkippedRows": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RemoteSkippedRow"
-            }
+          "UnsentSkipped": {
+            "type": "integer",
+            "format": "int32"
           },
-          "Saved": {
+          "Rows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/CustomerEntityValues"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderEntityValues"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderLineEntityValues"
-                }
-              ]
-            }
-          },
-          "Unsaved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/CustomerEntityValues"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderEntityValues"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderLineEntityValues"
-                }
-              ]
-            }
-          },
-          "States": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RowState"
-            }
-          },
-          "Deleted": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "integer",
-              "format": "int32"
+              "$ref": "#/components/schemas/CustomerEntitySavedRow"
             }
           }
         },
@@ -3783,11 +3768,49 @@
         },
         "additionalProperties": false
       },
+      "NodeEntitySavedRow": {
+        "required": [
+          "Outcome",
+          "State",
+          "Values",
+          "Skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "Outcome": {
+            "$ref": "#/components/schemas/RemoteRowOutcome"
+          },
+          "State": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Values": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NodeEntityValues"
+              }
+            ]
+          },
+          "Skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemoteSkippedOperation"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "NodeEntitySaveResult": {
         "required": [
           "Affected",
-          "SkippedRows",
-          "Saved"
+          "UnsentSkipped",
+          "Rows"
         ],
         "type": "object",
         "properties": {
@@ -3795,64 +3818,17 @@
             "type": "integer",
             "format": "int32"
           },
-          "SkippedRows": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RemoteSkippedRow"
-            }
+          "UnsentSkipped": {
+            "type": "integer",
+            "format": "int32"
           },
-          "Saved": {
+          "Rows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/NodeEntityValues"
-                }
-              ]
-            }
-          },
-          "Unsaved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/NodeEntityValues"
-                }
-              ]
-            }
-          },
-          "States": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RowState"
-            }
-          },
-          "Deleted": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "integer",
-              "format": "int32"
+              "$ref": "#/components/schemas/NodeEntitySavedRow"
             }
           }
         },
@@ -4330,11 +4306,52 @@
         },
         "additionalProperties": false
       },
+      "OrderEntitySavedRow": {
+        "required": [
+          "Outcome",
+          "State",
+          "Values",
+          "Skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "Outcome": {
+            "$ref": "#/components/schemas/RemoteRowOutcome"
+          },
+          "State": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Values": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderEntityValues"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntityValues"
+              }
+            ]
+          },
+          "Skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemoteSkippedOperation"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "OrderEntitySaveResult": {
         "required": [
           "Affected",
-          "SkippedRows",
-          "Saved"
+          "UnsentSkipped",
+          "Rows"
         ],
         "type": "object",
         "properties": {
@@ -4342,70 +4359,17 @@
             "type": "integer",
             "format": "int32"
           },
-          "SkippedRows": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RemoteSkippedRow"
-            }
+          "UnsentSkipped": {
+            "type": "integer",
+            "format": "int32"
           },
-          "Saved": {
+          "Rows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderEntityValues"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderLineEntityValues"
-                }
-              ]
-            }
-          },
-          "Unsaved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderEntityValues"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderLineEntityValues"
-                }
-              ]
-            }
-          },
-          "States": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RowState"
-            }
-          },
-          "Deleted": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "integer",
-              "format": "int32"
+              "$ref": "#/components/schemas/OrderEntitySavedRow"
             }
           }
         },
@@ -4519,11 +4483,49 @@
         },
         "additionalProperties": false
       },
+      "OrderLineEntitySavedRow": {
+        "required": [
+          "Outcome",
+          "State",
+          "Values",
+          "Skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "Outcome": {
+            "$ref": "#/components/schemas/RemoteRowOutcome"
+          },
+          "State": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Values": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OrderLineEntityValues"
+              }
+            ]
+          },
+          "Skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemoteSkippedOperation"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "OrderLineEntitySaveResult": {
         "required": [
           "Affected",
-          "SkippedRows",
-          "Saved"
+          "UnsentSkipped",
+          "Rows"
         ],
         "type": "object",
         "properties": {
@@ -4531,64 +4533,17 @@
             "type": "integer",
             "format": "int32"
           },
-          "SkippedRows": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RemoteSkippedRow"
-            }
+          "UnsentSkipped": {
+            "type": "integer",
+            "format": "int32"
           },
-          "Saved": {
+          "Rows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderLineEntityValues"
-                }
-              ]
-            }
-          },
-          "Unsaved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "#/components/schemas/OrderLineEntityValues"
-                }
-              ]
-            }
-          },
-          "States": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RowState"
-            }
-          },
-          "Deleted": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "integer",
-              "format": "int32"
+              "$ref": "#/components/schemas/OrderLineEntitySavedRow"
             }
           }
         },
@@ -4808,6 +4763,16 @@
             ],
             "format": "int32"
           },
+          "Positions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
           "CorrelationId": {
             "type": [
               "null",
@@ -4903,6 +4868,50 @@
             "type": [
               "null",
               "object"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemoteRowOutcome": {
+        "enum": [
+          "NotReached",
+          "LeftAlone",
+          "Kept",
+          "Written",
+          "Deleted"
+        ],
+        "type": "string"
+      },
+      "RemoteSavedRow": {
+        "required": [
+          "Outcome",
+          "State",
+          "Values",
+          "Skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "Outcome": {
+            "$ref": "#/components/schemas/RemoteRowOutcome"
+          },
+          "State": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "Values": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "Skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemoteSkippedOperation"
+              }
             ]
           }
         },
@@ -5227,8 +5236,8 @@
       "RemoteSaveResult": {
         "required": [
           "Affected",
-          "SkippedRows",
-          "Saved"
+          "UnsentSkipped",
+          "Rows"
         ],
         "type": "object",
         "properties": {
@@ -5236,67 +5245,30 @@
             "type": "integer",
             "format": "int32"
           },
-          "SkippedRows": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RemoteSkippedRow"
-            }
+          "UnsentSkipped": {
+            "type": "integer",
+            "format": "int32"
           },
-          "Saved": {
+          "Rows": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "type": "object"
-            }
-          },
-          "Unsaved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "object"
-            }
-          },
-          "States": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RowState"
-            }
-          },
-          "Deleted": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "integer",
-              "format": "int32"
+              "$ref": "#/components/schemas/RemoteSavedRow"
             }
           }
         },
         "additionalProperties": false
       },
-      "RemoteSkippedRow": {
+      "RemoteSkippedOperation": {
         "required": [
-          "Position",
           "Operation",
-          "Reason"
+          "Reason",
+          "Order"
         ],
         "type": "object",
         "properties": {
-          "Position": {
-            "type": "integer",
-            "format": "int32"
-          },
           "Operation": {
             "$ref": "#/components/schemas/SaveOperation"
           },
@@ -5305,6 +5277,10 @@
               "null",
               "string"
             ]
+          },
+          "Order": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

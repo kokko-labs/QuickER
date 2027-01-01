@@ -74,11 +74,19 @@ docs の Mermaid のクラス図は、ランタイムと生成フィクスチャ
 `docs/code-generation-saving(.ja).md` の、保存の流れと書く順の図・断る形の図・早見表は、製品の答えと一致する。手で描くと、断る形を足すか変えたときに、通らない保存を通ると教えるか、通る保存を避けさせる。
 
 - 目印：図は `<!-- flow-diagram: 名前 -->`、表は `<!-- save-table: 名前 -->`。置き場所は照合の表の部分ファイル `tests/QuickER.Tests/TestSupport/Guards/ParityRows.FlowDiagrams.cs`（登録と読み取りは `GraphSaveDocs`・自己検査は `GraphSaveDocsProbes`）。
-- 図：英日で箱の Id・矢印・色分けの並びが同じ。断る箱の Id は登録（`Refusals`）と、テンプレートの `The graph cannot be saved` で始まる例外の全部と、2 方向に一致する。断る文を足すと、登録と箱が無ければ赤になる。
+- 図：英日で箱の Id・矢印・色分けの並びが同じ。断る箱の Id は登録（`Refusals`）と、テンプレートの `The graph cannot be saved`・`The save cannot be completed` で始まる例外の全部と、2 方向に一致する。断る文を足すと、登録と箱が無ければ赤になる。
 - 早見表：マスの記号と決まった語は `GraphSaveAnswerTables` の答えと一致する。その答えは `GraphSaveAnswerTablesTests` が、マスごとの保存を 3 実装先で実際に流して確かめる。
   - 空のマスと、見出しの食い違いは赤。実装先で違うマスは注を付け、違いを受け持つテストの型を答えに書く。
 - 図か表を足すとき・答えを変えるとき：答えの表 → 登録 → docs の英日を同じ区切りで直す。断る理由の説明の文は照合しないので、手で読み直す。
 - ガード：`ParityTests`（行 `flow-diagram-markers`・`flow-diagram-graph-save-flow-ja-matches-en`・`flow-diagram-graph-save-refusals`・`flow-diagram-graph-save-refused-boxes`・`save-table-markers`・`graph-save-docs-probe`）・`GraphSaveAnswerTablesTests`。
+
+## docs の Save フックの履歴の例
+
+`docs/code-generation-saving(.ja).md` の `DocumentHistoryHook` の例は、`tests/QuickER.Tests.Integration/GeneratedRuntime/DocumentHistoryHook.cs` と同じコード（コメントと空白は比べない）。docs だけを直すと、確かめていないコードを利用者が写す。
+
+- 動きは、フックを `AddScoped` で登録し、保存する側と同じスコープから解いて、QuickER 版と EF Core 版で確かめる。
+- 例を変えるとき：テストのフック → docs の英日の順に、同じ区切りで直す。
+- ガード：`ParityTests`（行 `save-hook-history-example-en`・`save-hook-history-example-ja`）・`SaveHookAdoSqliteRuntimeTests`・`SaveHookEfCoreSqliteRuntimeTests`。
 
 ## docs の生成が断る名前の表
 

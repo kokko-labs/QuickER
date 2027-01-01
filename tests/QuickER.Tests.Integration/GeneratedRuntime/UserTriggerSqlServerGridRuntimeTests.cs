@@ -37,7 +37,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
     RuntimeTarget.Remote,
     Server = RuntimeTarget.EfCoreSqlServer
 )]
-public sealed class UserTriggerSqlServerGridRuntimeTests(
+public sealed partial class UserTriggerSqlServerGridRuntimeTests(
     SqlServerContainerFixture fixture,
     ITestOutputHelper output
 ) : IAsyncLifetime
@@ -134,7 +134,7 @@ public sealed class UserTriggerSqlServerGridRuntimeTests(
 
     /// <summary>書き手の無い答えから組み立てる期待</summary>
     /// <remarks>
-    /// 保存が書き終えた行を After フックの SQL が書くと、同じインスタンスの次の保存は競合になる（読み直してから保存する決まり）。
+    /// 保存が書き終えた行を After フックの SQL かトリガーが書くと、同じインスタンスの次の保存は競合になる（読み直してから保存する決まり）。
     /// </remarks>
     private static TriggerGridRun Expected(
         TriggerGridBackend backend,
@@ -143,8 +143,11 @@ public sealed class UserTriggerSqlServerGridRuntimeTests(
     )
     {
         var expected = ExpectedWithoutStaleRow(gridCase, baseline);
-        return
-            gridCase.Writer == TriggerGridWriter.AfterHook && HookWritesSavedRow(backend, gridCase)
+        var staleRow =
+            gridCase.Writer == TriggerGridWriter.AfterHook
+                ? HookWritesSavedRow(gridCase)
+                : TriggerWritesSavedRow(backend, gridCase);
+        return staleRow
             ? expected with
             {
                 Second = $"throws {nameof(SaveConflictException)} {SaveConflictReason.Modified}",
@@ -154,16 +157,32 @@ public sealed class UserTriggerSqlServerGridRuntimeTests(
     }
 
     /// <summary>After フックの SQL が、版を持つ、保存が書き終えて残す行を書くか</summary>
-    private static bool HookWritesSavedRow(TriggerGridBackend backend, TriggerGridCase gridCase) =>
+    private static bool HookWritesSavedRow(TriggerGridCase gridCase) =>
         gridCase.Versioned
         && gridCase.Target switch
         {
-            TriggerGridTarget.OwnRewrite or TriggerGridTarget.ParentUpdated => true,
-            // QuickER 版は行ごとに After を呼ぶので、挿入と更新の後ろの兄弟はまだ書いていない。EF Core 版は全部を書いてから呼ぶ
-            TriggerGridTarget.SiblingUpdated => gridCase.Statement == SaveOperation.Delete
-                || backend is TriggerGridBackend.EfCore or TriggerGridBackend.RemoteEfCore,
+            TriggerGridTarget.OwnRewrite
+            or TriggerGridTarget.ParentUpdated
+            or TriggerGridTarget.SiblingUpdated => true,
             _ => false,
         };
+
+    /// <summary>トリガーが、版を持つ、保存が書き終えたほかの行を書くか（自分の行の版は、書いた後に読み戻す）</summary>
+    /// <remarks>
+    /// QuickER 版は、親・子の並びの順に書き、残す行を消す行より先に書く。だから、親はいつも書き終えていて、次の子は消す文の間だけ書き終えている。
+    /// EF Core 版は書く順を自分で決め、どの組も既知の失敗に載る。
+    /// </remarks>
+    private static bool TriggerWritesSavedRow(
+        TriggerGridBackend backend,
+        TriggerGridCase gridCase
+    ) =>
+        backend is TriggerGridBackend.Ado or TriggerGridBackend.RemoteAdo
+        && gridCase.Versioned
+        && (
+            gridCase.Target == TriggerGridTarget.ParentUpdated
+            || gridCase.Target == TriggerGridTarget.SiblingUpdated
+                && gridCase.Statement == SaveOperation.Delete
+        );
 
     /// <summary>手元の版の古さを数えない期待</summary>
     private static TriggerGridRun ExpectedWithoutStaleRow(
@@ -231,20 +250,21 @@ public sealed class UserTriggerSqlServerGridRuntimeTests(
         await using var world = await TriggerGridWorld.CreateAsync(fixture, backend, withHook, Ct);
         var problems = new List<string>();
 
-        foreach (var outerCase in OuterTransactionCase.All)
+        var cases = OuterTransactionCase.For(backend, withHook).ToList();
+
+        foreach (var outerCase in cases)
         {
             var baseline = await world.RunOuterAsync(outerCase.Operation, OuterTransaction.None);
             AssertAccepted(outerCase.Id, baseline.First);
             var actual = await world.RunOuterAsync(outerCase.Operation, outerCase.Outer);
-            var expected =
-                outerCase.Outer == OuterTransaction.Completed
-                    ? baseline
-                    : new OuterTransactionRun(
-                        baseline.First,
-                        "g1=stored g2=stored n10@1=stored p10=",
-                        baseline.First,
-                        baseline.Stored
-                    );
+            var expected = outerCase.IsKept
+                ? baseline
+                : new OuterTransactionRun(
+                    baseline.First,
+                    "g1=stored g2=stored n10@1=stored p10=",
+                    baseline.First,
+                    baseline.Stored
+                );
             OuterLedger.Run(
                 OuterTransactionCase.LedgerId(backend, withHook, outerCase),
                 () => Assert.True(expected == actual, $"期待 {expected}\n  実際 {actual}"),
@@ -252,9 +272,7 @@ public sealed class UserTriggerSqlServerGridRuntimeTests(
             );
         }
 
-        output.WriteLine(
-            $"{OuterTransactionCase.All.Count} 組・{clock.Elapsed.TotalSeconds:F1} 秒"
-        );
+        output.WriteLine($"{cases.Count} 組・{clock.Elapsed.TotalSeconds:F1} 秒");
         KnownCaseLedger.ThrowIfAny(problems);
     }
 }

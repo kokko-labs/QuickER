@@ -21,7 +21,7 @@ namespace QuickER.Tests.Integration.GeneratedRuntime;
 /// FK 制約を Repository の接続でも効かせるため、接続文字列で <c>Foreign Keys=True</c> を明示する。
 /// </remarks>
 [RuntimeCell(RuntimeFeatures.SaveHook, RuntimeTarget.AdoSqlite)]
-public sealed class SaveHookAdoSqliteRuntimeTests : SaveHookRuntimeTestsBase, IDisposable
+public sealed class SaveHookAdoSqliteRuntimeTests : SaveHookSqlRuntimeTestsBase, IDisposable
 {
     private readonly SqliteTempDatabase _db = SqliteTempDatabase.Create();
     private readonly List<ServiceProvider> _providers = [];
@@ -33,10 +33,13 @@ public sealed class SaveHookAdoSqliteRuntimeTests : SaveHookRuntimeTestsBase, ID
             ForeignKeys = true,
         }.ConnectionString;
 
+    protected override IServiceCollection AddRepositories(IServiceCollection services) =>
+        services.AddGeneratedSqliteRepositories(ConnectionString);
+
     /// <summary>指定した Save フック群を登録した DI プロバイダを構築する（テスト終了時にまとめて破棄）</summary>
     private ServiceProvider BuildProvider(params object[] hooks)
     {
-        var services = new ServiceCollection().AddGeneratedSqliteRepositories(ConnectionString);
+        var services = AddRepositories(new ServiceCollection());
 
         foreach (var hook in hooks)
         {

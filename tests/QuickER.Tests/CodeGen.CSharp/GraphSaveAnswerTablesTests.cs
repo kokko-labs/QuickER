@@ -103,6 +103,8 @@ public sealed class GraphSaveAnswerTablesTests(ITestOutputHelper output)
                 thrown is InvalidOperationException
                 && thrown.Message.StartsWith("The graph cannot be saved", StringComparison.Ordinal);
 
+            SaveRefusalRows.Verify(thrown);
+
             return thrown switch
             {
                 InvalidOperationException refusal when GridPlan.IsRefusedReference(refusal) =>

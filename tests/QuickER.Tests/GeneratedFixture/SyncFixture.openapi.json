@@ -309,7 +309,7 @@
         "tags": [
           "SyncOrder"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -389,7 +389,7 @@
         "tags": [
           "SyncOrder"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1170,7 +1170,7 @@
         "tags": [
           "SyncOrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1250,7 +1250,7 @@
         "tags": [
           "SyncOrderLine"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1753,7 +1753,7 @@
         "tags": [
           "SyncNote"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1833,7 +1833,7 @@
         "tags": [
           "SyncNote"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2336,7 +2336,7 @@
         "tags": [
           "SyncMarker"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2416,7 +2416,7 @@
         "tags": [
           "SyncMarker"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2919,7 +2919,7 @@
         "tags": [
           "SyncDraft"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2999,7 +2999,7 @@
         "tags": [
           "SyncDraft"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3502,7 +3502,7 @@
         "tags": [
           "SyncSetting"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3582,7 +3582,7 @@
         "tags": [
           "SyncSetting"
         ],
-        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Saved, Unsaved and States lists match the rows of the graph by position, Unsaved carries the values of the rows left with their changes and of the ones sent for deletion but kept, Deleted names the positions of the rows that were deleted, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set (nothing was saved).",
+        "description": "Saves a graph: each entity's RowState (Added, Updated, Removed, Unchanged) decides what is written. The response's Rows list matches the rows of the graph by position: Outcome tells what the save did with the row, State and Values what the row holds after it, and Skipped the operation a save hook declined. UnsentSkipped counts the skipped operations of rows a save hook added on the server, HTTP 409 reports an optimistic conflict (retry after reading the current row), and HTTP 422 reports an operation a save hook declined when RequireAllOperations is set, or a graph the save refuses as it stands (nothing was saved).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3993,6 +3993,20 @@
             ],
             "format": "int32"
           },
+          "positions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
           "correlationId": {
             "type": [
               "null",
@@ -4027,6 +4041,42 @@
             "type": [
               "null",
               "object"
+            ]
+          }
+        }
+      },
+      "RemoteRowOutcome": {
+        "type": "integer"
+      },
+      "RemoteSavedRow": {
+        "required": [
+          "outcome",
+          "state",
+          "values",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/RemoteRowOutcome"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RowState"
+          },
+          "values": {
+            "type": [
+              "null",
+              "object"
+            ]
+          },
+          "skipped": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemoteSkippedOperation"
+              }
             ]
           }
         }
@@ -4454,8 +4504,8 @@
       "RemoteSaveResult": {
         "required": [
           "affected",
-          "skippedRows",
-          "saved"
+          "unsentSkipped",
+          "rows"
         ],
         "type": "object",
         "properties": {
@@ -4467,67 +4517,7 @@
             ],
             "format": "int32"
           },
-          "skippedRows": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RemoteSkippedRow"
-            }
-          },
-          "saved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "object"
-            }
-          },
-          "unsaved": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "object"
-            }
-          },
-          "states": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/RowState"
-            }
-          },
-          "deleted": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "pattern": "^-?(?:0|[1-9]\\d*)$",
-              "type": [
-                "integer",
-                "string"
-              ],
-              "format": "int32"
-            }
-          }
-        }
-      },
-      "RemoteSkippedRow": {
-        "required": [
-          "position",
-          "operation",
-          "reason"
-        ],
-        "type": "object",
-        "properties": {
-          "position": {
+          "unsentSkipped": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -4535,6 +4525,25 @@
             ],
             "format": "int32"
           },
+          "rows": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RemoteSavedRow"
+            }
+          }
+        }
+      },
+      "RemoteSkippedOperation": {
+        "required": [
+          "operation",
+          "reason",
+          "order"
+        ],
+        "type": "object",
+        "properties": {
           "operation": {
             "$ref": "#/components/schemas/SaveOperation"
           },
@@ -4543,6 +4552,14 @@
               "null",
               "string"
             ]
+          },
+          "order": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

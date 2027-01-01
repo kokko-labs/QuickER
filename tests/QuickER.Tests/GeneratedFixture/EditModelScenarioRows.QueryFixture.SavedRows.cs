@@ -144,7 +144,7 @@ internal static partial class EditModelScenarioRows
                     var entity = desk.Mapper.CreateEntity(root, includeRemoved: true);
                     root.Orders.Remove(order);
                     await desk.SaveAsync([entity], skipDeletes: true);
-                    desk.Mapper.AcceptSaved(desk.Customers, [entity], static _ => true);
+                    desk.Mapper.AcceptSaved(desk.Customers, [entity]);
 
                     root.Orders.RemovedItems.Should().BeEmpty();
                     desk.Customers.RemovedItems.Should().Equal(root);
@@ -164,7 +164,7 @@ internal static partial class EditModelScenarioRows
                     var entities = desk.BuildAll();
                     order.OrderLines.Remove(line);
                     await desk.SaveAsync(entities, skipDeletes: true);
-                    desk.Mapper.AcceptSaved(desk.Customers, entities, static _ => true);
+                    desk.Mapper.AcceptSaved(desk.Customers, entities);
 
                     order.OrderLines.RemovedItems.Should().BeEmpty();
                     desk.Root.Orders.RemovedItems.Should().Equal(order);
@@ -842,7 +842,7 @@ internal static partial class EditModelScenarioRows
                     order.BindingCustomerId = "2";
                     desk.Customers[1].Orders.Add(order);
                     await desk.SaveAsync([entity], skipDeletes: true);
-                    desk.Mapper.AcceptSaved(desk.Root, entity, deletionSkipped: true);
+                    desk.Mapper.AcceptSaved(desk.Root, entity);
 
                     order.IsUpdated.Should().BeTrue();
                     await desk.SaveRootAsync(desk.Customers[1]);
@@ -948,7 +948,7 @@ internal static partial class EditModelScenarioRows
                     var entity = desk.Mapper.CreateEntity(desk.Root, includeRemoved: true);
                     desk.Move(order, 2);
                     await desk.SaveAsync([entity], skipDeletes: true);
-                    desk.Mapper.AcceptSaved(desk.Root, entity, deletionSkipped: true);
+                    desk.Mapper.AcceptSaved(desk.Root, entity);
 
                     desk.Customers[1].Orders.Remove(order);
                     desk.Customers[1].Orders.RemovedItems.Should().BeEmpty();
@@ -1042,7 +1042,7 @@ internal static partial class EditModelScenarioRows
                 var entity = desk.Mapper.CreateEntity(desk.Root, includeRemoved: true);
                 desk.Move(order, 2);
                 await desk.SaveAsync([entity], skipDeletes: skipped);
-                desk.Mapper.AcceptSaved(desk.Root, entity, deletionSkipped: skipped);
+                desk.Mapper.AcceptSaved(desk.Root, entity);
 
                 order.RowState.Should().Be(skipped ? RowState.Updated : RowState.Added);
                 await desk.SaveRootAsync(desk.Customers[1]);
@@ -1122,7 +1122,7 @@ internal static partial class EditModelScenarioRows
                 var entities = desk.BuildAll();
                 root.Orders.Remove(order);
                 await desk.SaveAsync(entities, skipDeletes: true);
-                desk.Mapper.AcceptSaved(desk.Customers, entities, static _ => true);
+                desk.Mapper.AcceptSaved(desk.Customers, entities);
 
                 root.Orders.RemovedItems.Should().BeEmpty("新しい行は店に無い");
                 root.IsRemoved.Should().BeTrue("削除はまだ保存していない");

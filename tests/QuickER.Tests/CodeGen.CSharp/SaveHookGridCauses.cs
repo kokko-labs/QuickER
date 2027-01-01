@@ -9,9 +9,6 @@ namespace QuickER.Tests.CodeGen.CSharp;
 /// <summary>フックの網の期待と違った原因</summary>
 internal enum HookCause
 {
-    /// <summary>After が、保存の消す行の主キーを変えても断らない</summary>
-    RekeyAfterIsAccepted,
-
     /// <summary>EF Core は、Before がコレクションへ足した子を、保存の後にコレクションから外す</summary>
     EfCorePutsCollectionBack,
 
@@ -34,12 +31,9 @@ internal static class HookCauses
         var hookCase = mismatch.Case;
         var isEfCore = mismatch.Backend == HookBackend.EfCoreSqlite;
 
-        // 既知なのは、After が消した行の主キーを変える形だけ
         if (mismatch.Judgement == HookJudgement.RefusesRekey)
         {
-            return hookCase is { DeletesTarget: true, Timing: HookTiming.After }
-                ? HookCause.RekeyAfterIsAccepted
-                : HookCause.Unexplained;
+            return HookCause.Unexplained;
         }
 
         if (mismatch.Judgement == HookJudgement.KeepsGivenForeignKey)
@@ -76,7 +70,6 @@ internal static class SaveHookGridKnownFailures
         new(
             EngineIds.GeneratedRuntime,
             [
-                Pending("R2SV1", HookCause.RekeyAfterIsAccepted, GraphSaveRedesignSlices.Record),
                 Pending(
                     "EF Core の手元で入れた外部キー",
                     HookCause.EfCoreRewritesGivenForeignKey,
@@ -99,10 +92,9 @@ internal static class SaveHookGridKnownFailures
     public static IReadOnlyDictionary<string, string> Spreads { get; } =
         new Dictionary<string, string>
         {
-            ["R2SV1"] = "560 組 4b2885b6fd1f1899",
             ["EF Core の手元で入れた外部キー"] = "4 組 e4072422d08aed35",
             ["GS3-3（EF Core の足した子）"] = "136 組 eaae2cd754b510f4",
-            ["GS3-4（EF Core の置き換えの外部キー）"] = "34 組 2a937c497489c3a9",
+            ["GS3-4（EF Core の置き換えの外部キー）"] = "30 組 1f953b9e9628888f",
         };
 
     private static KnownEntry Pending(string finding, HookCause cause, string fixedIn) =>

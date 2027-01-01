@@ -337,7 +337,8 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
         return await ObserveAsync(
             IsWritten(gridCase),
             log,
-            () => repository.SaveAsync(order, cancellationToken: cancellationToken),
+            async () =>
+                (await repository.SaveAsync(order, cancellationToken: cancellationToken)).Count,
             backend == GridBackend.InMemory
                 ? () => DumpAsync<TOrder, TLine>(store, cancellationToken)
                 : () => Task.FromResult(DumpDatabase())
@@ -418,19 +419,18 @@ internal sealed class GridSiblingBackends(GridForeignKeyRule rule)
             Seed(gridCase.Rows);
         }
 
-        var deleted = 0;
         var save = await ObserveAsync(
             IsWritten(gridCase),
             new GridHookLog(),
-            async () =>
-                deleted = await Repository<TOrder, TLine>(backend, store, new SaveHookRegistry())
+            () =>
+                Repository<TOrder, TLine>(backend, store, new SaveHookRegistry())
                     .Query()
                     .ExecuteDeleteAsync(cascadeDelete: true, cancellationToken),
             backend == GridBackend.InMemory
                 ? () => DumpAsync<TOrder, TLine>(store, cancellationToken)
                 : () => Task.FromResult(DumpDatabase())
         );
-        return (save.IsAccepted ? $"{deleted} 行" : save.Answer, save.Stored);
+        return (save.IsAccepted ? $"{save.Count} 行" : save.Answer, save.Stored);
     }
 
     private IRepositoryCore<TOrder, int> Repository<TOrder, TLine>(

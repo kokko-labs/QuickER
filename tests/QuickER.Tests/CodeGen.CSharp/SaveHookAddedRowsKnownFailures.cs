@@ -16,33 +16,6 @@ internal static class SaveHookAddedRowsKnownFailures
         new(
             EngineIds.GeneratedRuntime,
             [
-                // 書いたのに失敗と答えるので、主キーをサーバーのフックが採番する形では、送り直すたびに行が増える
-                // （SaveHookResentRowsTests が持つ）
-                Pending(
-                    "S2RS1",
-                    GraphSaveRedesignSlices.Record,
-                    m =>
-                        m
-                            is {
-                                Backend: HookBackend.Remote or HookBackend.RemoteInMemory,
-                                Case.Timing: HookTiming.Before,
-                                Case.Added: { Answer: HookAnswer.Skip, RequiresAll: false }
-                            }
-                        && m.Actual.Contains("remote-500", StringComparison.Ordinal)
-                ),
-                // 何も書かれないのは直結と同じで、違うのは例外の種類。断られた行は、クライアントの送った行の位置では名指しできない
-                Pending(
-                    "S2RS1（全操作必須）",
-                    GraphSaveRedesignSlices.Record,
-                    m =>
-                        m
-                            is {
-                                Backend: HookBackend.Remote or HookBackend.RemoteInMemory,
-                                Case.Timing: HookTiming.Before,
-                                Case.Added: { Answer: HookAnswer.Skip, RequiresAll: true }
-                            }
-                        && m.Difference == "1 回目 rejected → remote-500"
-                ),
                 Pending(
                     "GS3-3（EF Core の足した子）",
                     GraphSaveRedesignSlices.EfCore,
@@ -94,8 +67,6 @@ internal static class SaveHookAddedRowsKnownFailures
     public static IReadOnlyDictionary<string, string> Spreads { get; } =
         new Dictionary<string, string>
         {
-            ["S2RS1"] = "408 組 0b7ee93146fec5e4",
-            ["S2RS1（全操作必須）"] = "156 組 a1f3036eb5b98ad5",
             ["GS3-3（EF Core の足した子）"] = "243 組 3234a7af24997691",
             ["EFG-15（EF Core は Before が足した保存済みの行を INSERT する）"] =
                 "519 組 23b9802521f46aca",

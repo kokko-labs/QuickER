@@ -199,7 +199,13 @@ public static class GeneratedFixedMemberNames
     /// </para>
     /// </remarks>
     public static IReadOnlySet<string> EntityBaseInternalMembers { get; } =
-        Create(["GetCascadeNavigations", "IsKeptBySave"]);
+        Create([
+            "GetCascadeNavigations",
+            "IsKeptBySave",
+            "LastSave",
+            "PendingChildren",
+            "PendingValues",
+        ]);
 
     /// <summary>EditModel の基底（object まで）が宣言し、別のアセンブリの派生クラスからも見えるメンバーの名前（公開・プロテクト）</summary>
     /// <remarks>使い方は <see cref="EntityBaseMembers"/> と同じ（列・画面の入力・ナビゲーションのプロパティが読む）。</remarks>

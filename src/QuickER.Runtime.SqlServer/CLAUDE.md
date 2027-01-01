@@ -12,7 +12,8 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 - **SQL Server の保存とキーの WHERE は、Unicode でない列（varchar・char・text）へ ASCII の外の文字を含む値を送るときだけ `nvarchar` で束縛する**：列の型のままだと SqlClient がデータベースの既定のコードページで書き、照合順序の違う列が持てる文字まで `??` で保存されてキーも引けない。いつも `nvarchar` にすると `SQL_` の照合順序の索引が scan になる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlParameter の明示型」
 - **SQL Server の BulkInsert は `CheckConstraints` と `KeepNulls` を常時付け、`BulkCopyTimeout` に接続の `CommandTimeout` を渡す**：FK / CHECK を通す非対称、NULL へ既定値が入る差、常に 30 秒で打ち切られる差。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「BulkInsert のオプション」
 - **SQL Server の BulkInsert は SqlBulkCopy へ渡す値をサーバーの形へ直し（小数秒の丸め・超えた分の切り詰め）、小数秒の桁は datetime2・time・datetimeoffset の列にいつも出す（パラメータの束縛には当てない）**：外すと SqlBulkCopy が小数秒を切り捨てて InsertAsync と違う値を保存し、空白だけの超過でコピー全体を断る。桁を出さない列は `datetime2(0)` と区別できない。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「SqlBulkCopy へ渡す値をサーバーの形へ合わせる」
-- **版は `OUTPUT` 句でなく書き込みと同じトランザクションの SELECT で読み戻し、行数は出力パラメータの `@@ROWCOUNT` で読み、自分でコミットする呼び出しだけを `XACT_ABORT` の TRY で包み、`RowVersionCollector` がコミット後に適用する**：OUTPUT 句はトリガーのある表で Msg 334 で断られ、`RecordsAffected` はトリガーの行まで数え、包まないと読み戻しの前に他者が版を進め、コミット前に適用するとロールバック時に幻の版が残る。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの読み戻しと版の回収」
+- **版は `OUTPUT` 句でなく書き込みと同じトランザクションの SELECT で読み戻し、行数は出力パラメータの `@@ROWCOUNT` で読み、自分でコミットする呼び出しだけを `XACT_ABORT` の TRY で包み、保存の記録（`GraphSaveOperation.Version`）に控えてコミット後に適用する**：OUTPUT 句はトリガーのある表で Msg 334 で断られ、`RecordsAffected` はトリガーの行まで数え、包まないと読み戻しの前に他者が版を進め、コミット前に適用するとロールバック時に幻の版が残る。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「行バージョンの読み戻しと版の回収」
+- **グラフ保存が書く前に読む行（版のある行の更新と削除・全件必須の削除）は、`UPDLOCK` を付け、どの保存も同じ順（参照される表から・表の中は主キーの順）で読み、最初に書く行も含める**：どれかを外すと、同じ行を逆の並びで渡した 2 つの保存がデッドロックになる。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「書く前の読みとロックの順」
 
 ### 読み取りと条件の比較
 - **Include の無い取得は FOR JSON でなく `MaterializeRootsAsync` で読む。Include のある取得の float / real は `CONVERT(…, 3)` で書き、NULL は resolver modifier で既定値へ戻す**：FOR JSON は float を 16 桁に丸め NULL をキーごと落とし、`GetAllAsync` と値が食い違う。→ `src/QuickER.Runtime.SqlServer/CLAUDE.md`「Include の無い取得と FOR JSON」
@@ -80,9 +81,20 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 - QuickER 版 ADO の版チェックは `sqlserver` 方言のみ。`WHERE ... AND [row_ver] = @original` で書き、版は `OUTPUT` 句でなく、書き込みの後の `SELECT @quicker_row_version = 版 FROM 表 WHERE @quicker_row_count = 1 AND キー = …` で同じトランザクションの中で読み戻す。`OUTPUT` 句（INTO なし）はトリガーのある表で Msg 334 で断られる。
 - 書き込みの文の結果は出力パラメータ `@quicker_row_count`（`SET @quicker_row_count = @@ROWCOUNT`＝自分の文の行数）と `@quicker_row_version` に書き、`ExecuteNonQuery` で流してパラメータから読む（固定の型 `WriteResults`）。`RecordsAffected` はトリガーの書いた行まで数え（NOCOUNT が無いとき）、結果の行を読む形はバッチの後ろの COMMIT・CATCH の失敗を報告しないことがあるため。直接の CRUD・グラフ保存・一括削除（カスケードの各文）・無制限バイナリ列の 2 つの UPDATE が通す。
 - 版を返す 3 つの文（挿入・版の更新・強制の更新）は、自分でコミットする呼び出し（`DirectWriteOutcome.OpenAsync` が真）では `XACT_ABORT` を立てた `BEGIN TRY … COMMIT … END TRY BEGIN CATCH ROLLBACK; THROW; END CATCH` で包み、呼び出し前の `XACT_ABORT` を両方の出口で戻す。外のトランザクションの中の呼び出しとグラフ保存は包まない版（`*EnlistedSql`）を使う。選ぶのは `RowVersionConcurrency.UpdateSql` の引数 `inOwnTransaction`。包まないと、自動コミットの書き込みの後の読み戻しの前に、ほかの書き手が版を進めうる。
-- 回収した版は `RowVersionCollector` がコミット後に適用する。ロールバック時に幻の版を残さないため。
+- 読み戻した版は、その行の記録（`GraphSaveOperation.Version`）に控え、コミット後に `GraphSaveOperations.Settle` が適用する。ロールバック時に幻の版を残さないため。値オブジェクトへ包むのは、どの行にも手を付ける前に全部の行の分を済ませる（途中で投げると、一部の行だけが新しい版を持つ）。
 - UPDATE が 0 件のときは `RowVersionConcurrency.RowExistsAsync` で実在確認し、「行なし」と「版が古い」を分ける。問いは存在の有無だけなので、専用の `EntitySaveMetadata.ExistsByIdSql`（`SELECT CASE WHEN EXISTS (SELECT 1 …) THEN 1 ELSE 0 END`）を使う（全列 SELECT して捨てない）。
 - ガード：`ConcurrencyAdoSqlServerRuntimeTests`（Docker）・`UpdateSqlWithoutAssignableColumnsTests`（文の形の表＝包む版と包まない版の 3 組と版の削除を完全一致で固定。包みを外す・読み戻しで `@@ROWCOUNT` をもう一度読む・`@quicker_row_count = 1` の守りを外す、の各腕で赤＝mutation 実証済み）。トリガーのある表への実 DB の振る舞い（2 回目の `@@ROWCOUNT`・行の無い更新で別の行の版を読まない・SqlBulkCopy の FireTriggers）は、実装先どうしの一致のトリガーの世界（`tests/QuickER.Tests.Integration/GeneratedRuntime/CLAUDE.md`「決まった形のシナリオ」）の SQL Server の系統（`BackendParitySqlServerRuntimeTests` のケース `user-trigger-sqlserver-*`・Docker）と、同期のサーバーの業務の表にトリガーを張った `SyncSupportAdoSqlServerTriggerRuntimeTests`（Docker）が受け持つ。mutation 実証済み（版を返す 3 つの文に `OUTPUT INSERTED` を戻すと、トリガーのある 4 種類の direct・graph・alternate-key と同期の 20 本が赤〔Msg 334〕。件数を出力パラメータでなく `ExecuteNonQuery` の戻り値で読むと、statement-log の direct・graph、after-audit の graph、bulk の 3 種類〔ExecuteDelete の件数〕と、同期の 4 本が赤）。
+
+### 書く前の読みとロックの順
+
+何のために読み、読んだ行をどう書くかは `src/QuickER.Runtime/CLAUDE.crud.md`「Save フック」。ここは SQL Server の読み方（`EntityGraphSaver.ReadRowsAsync`）だけを書く。
+
+- 読む行は `WITH (UPDLOCK)` で押さえ、保存が終わるまでほかの書き手を止める。書く時に版が進んでいたら、進めたのはこの保存自身（トリガーか After）と言い切れる。書く順を決めるためだけに読む行（`StoredRowsToRead`）には付けない。
+- 順は `GraphSavePlan.InLockOrder`：参照される表から、同じ段の表は型の名前、表の中は主キー。グラフの並びに依らない。
+- 最初に書く行も読む。外すと、その行だけをほかの行の後で押さえることになり、順が崩れる。読む行がその 1 行だけで、書く順のための読みも無いときだけ読まない（1 行の保存の往復を増やさない）。
+- 100 行ずつ 1 往復で読む。版のある表を 1 行だけ書く保存と、版の無い表・挿入だけの保存は、往復が増えない。
+- 保存は自分のトランザクションを分離レベルの指定なしで始めるので、囲みの `TransactionScope` の分離レベルに依らず READ COMMITTED で走る。同じ行を逆の並びで書く `ForceOverwrite` の保存どうしは読みが無く、デッドロックになりうる。
+- ガード：`BackendParitySqlServerRuntimeTests` の `Save_OfTheSameRowsAtOnce_NeverDeadlocks`（同時の保存。`UPDLOCK`・キーの順・最初に書く行のどれを外しても赤）・`Save_SendsOneStatementPerRow`（往復の数）・`Save_WithRowChangedMeanwhile_AnswersTheSameInEveryScopeLevel`（囲みの分離レベル）。
 
 ## 無制限バイナリ列のストリーミング
 
@@ -150,8 +162,8 @@ SQL Server 方言エンジン（QuickER 版 Repository の ADO 実装）の固�
 
 共通の規則は `src/QuickER.Runtime/CLAUDE.md`「Save フックが無制限バイナリ列を書いたとき」。
 
-- `BinaryColumnWritten` のときだけ、Save の単一・複数とも `RowVersionCollector.RereadAsync` が、記録した行（保存が書いた行）のうちフックが blob を書いた行（`WasBlobWritten`）の版を同じトランザクションで読み直す。`EntitySaveMetadata.SelectRowVersionByIdSql` を使い、行が無ければ文の版のままにする。
+- `BinaryColumnWritten` のときだけ、Save の単一・複数とも `EntityGraphSaver.RereadVersionsAsync` が、記録した行（保存が書いた行）のうちフックが blob を書いた行（`WasBlobWritten`）の版を同じトランザクションで読み直す。`EntitySaveMetadata.SelectRowVersionByIdSql` を使い、行が無ければ文の版のままにする。
   - 整数と Guid のキーの行は書いたキーと行ごとに照らす。文字列と `binary` のキーは、SQL Server が照合順序で比べ末尾の空白を無視し `binary(n)` を 0x00 で詰めるので、序数では照らさず、その型の保存した行を全部読み直す。
-- 反映は従来どおりコミット後の `Apply`。
+- 反映はコミット後の `GraphSaveOperations.Settle`。
 - SQL Server の blob の書き込みは 1 つの UPDATE なので、失敗した書き込みは何も変えず、保存はコミットできる（実測）。
 - ガード：`BackendParitySqlServerRuntimeTests` のケース（`hook-sql-stamps-same-row`・`hook-sql-stamps-saved-parent`・`hook-without-writes-no-reread`・`hook-audit-row-no-reread`）、`SaveHookAdoSqlServerBinaryWriteRuntimeTests`（blob を書いた後の版・読み直しの後でコミットを取り消すと版が読んだときのまま・失敗した書き込み 2 通り・行で絞る形の Theory＝int・文字列・binary のキー × 生 SQL で同じ型のほかの行かほかの型を書く）。

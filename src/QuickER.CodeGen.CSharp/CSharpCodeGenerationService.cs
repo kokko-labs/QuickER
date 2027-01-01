@@ -1200,7 +1200,7 @@ public sealed partial class CSharpCodeGenerationService
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 版の読み書き（<c>RowVersionCollector</c> / <c>RemoteEntityGraph</c> / インメモリの版スタンプ）は
+    /// 版の読み書き（<c>RowVersionConcurrency</c> / <c>RemoteEntityGraph</c> / インメモリの版スタンプ）は
     /// 「1 型につき版列は 1 本」を前提に <c>FirstOrDefault</c> で先頭 1 本だけを見る。SQL Server も 1 テーブルに
     /// 1 本しか許さないため実 DB では成立しない構成だが、図の上では 2 本置けてしまい、そのまま生成すると
     /// 「どちらが版か」が黙って決まった生成物が出て DDL 適用で初めて落ちる。生成時に止めて理由を示す。

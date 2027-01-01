@@ -274,6 +274,10 @@ internal static partial class CodegenCases
                         {
                             outcome = exception.Reason + " " + exception.Key;
                         }
+                        catch (SaveRefusedException exception)
+                        {
+                            outcome = "refused " + string.Join(" ", exception.Rows.Cast<ItemEntity>().Select(row => row.ItemKey));
+                        }
 
                         return $"{outcome} [{await StateAsync(groups, items, notes)}]";
                     }
@@ -553,16 +557,9 @@ internal static partial class CodegenCases
                         )
                     );
 
-                    // フックが自分の SQL で書いた列は、手元の行にも同じ値を入れていれば、読むだけでもう 1 度は書かない。QuickER 版の
-                    // After は行ごと、EF Core 版の After は全部の行の後
-                    string WithOwnSql(string statements) =>
-                        store == "Sqlite"
-                            ? statements.Replace(
-                                " items;",
-                                " items; UPDATE items;",
-                                StringComparison.Ordinal
-                            ) + "; SELECT items"
-                            : $"{statements}; UPDATE items; SELECT items";
+                    // After は全部の行を書いた後に呼ぶ。フックが自分の SQL で書いた列は、手元の行にも同じ値を入れていれば、
+                    // 読むだけでもう 1 度は書かない
+                    const string ownSql = "UPDATE items; SELECT items";
 
                     problems.AddRange(
                         WriteStatement_Compare(
@@ -573,8 +570,8 @@ internal static partial class CodegenCases
                                 store,
                                 Hook(edits: true, writesItself: true)
                             ),
-                            $"rows=3 {WithOwnSql(inserts)}",
-                            $"rows=3 {before}{WithOwnSql(updates)}",
+                            $"rows=3 {inserts}; {ownSql}",
+                            $"rows=3 {before}{updates}; {ownSql}",
                             "[k2]u,i3edited,n3u"
                         )
                     );
@@ -632,8 +629,7 @@ internal static partial class CodegenCases
         );
 
     /// <summary>
-    /// 全件必須の削除の途中で、After フックがまだ消していない行の主キーを書き換えた保存は、行が無い競合で巻き戻る（始めに読んだのは前の
-    /// キーの行なので、自分の書き込みが消した行とはみなさない。書いた直後に After を呼ぶ QuickER 版だけで起きる）
+    /// 全件必須の削除で、ほかの行の After フックが消した行の主キーを書き換えた保存は、書き換えた行を名指しして断り、主キーを元へ戻して巻き戻る（3 実装先で同じ）
     /// </summary>
     private static ExecCheck WriteStatement_RekeyedDelete() =>
         new(
@@ -644,10 +640,12 @@ internal static partial class CodegenCases
 
                 return
                 [
-                    .. WriteStatement_Compare(
-                        "Sqlite",
-                        WriteStatement_Run(assembly, "RekeyAsync", "Sqlite", hook, hook),
-                        "NotFound gone [[k1]t,[k2]t,i0t,i3t]"
+                    .. new[] { "Sqlite", "EfCore", "InMemory" }.SelectMany(store =>
+                        WriteStatement_Compare(
+                            store,
+                            WriteStatement_Run(assembly, "RekeyAsync", store, hook, hook),
+                            "refused i3 [[k1]t,[k2]t,i0t,i3t]"
+                        )
                     ),
                 ];
             }

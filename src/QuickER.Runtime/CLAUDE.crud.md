@@ -30,7 +30,7 @@
 - 同一エンティティに rowversion 列が 2 本以上ある図は生成時の診断エラーにする。版の読み書きは全経路が `FirstOrDefault` で「1 型につき 1 本」を前提にしており、SQL Server も 1 テーブル 1 本しか許さない。黙って生成すると「どちらが版か」が暗黙に決まり、DDL 適用で初めて落ちる。判定は `CSharpTypeInfo.IsRowVersion`（`[StoreGeneratedColumn]` の付与条件と同一）で、列型辞書が確定した後に検証する。
 - 主キー列が rowversion の図も同じ検証で生成時エラーにする。DB 採番で INSERT / UPDATE の対象から外れるため、生成 INSERT がキー列を送らず、行の同一性が更新のたびに変わる値に乗り、インメモリ辞書のキーも壊れる。
 - VO 併用時（GenerateValueObjects=true）は版プロパティが VO 型（例 `RowVerValue : ValueObjectBinaryBase`）になるため、リフレクション経由の版の読み書きは全経路で開き直す。
-  - 書き戻しは `SqlValueObjectActivator.Wrap`（ADO の `OUTPUT` 戻り・`RowVersionCollector.Apply`・InMemory の `StampRowVersion`）。
+  - 書き戻しは `SqlValueObjectActivator.Wrap`（ADO の `OUTPUT` 戻り・`GraphSaveOperations.Settle`・InMemory の `StampRowVersion`）。
   - 読み出しは `SqlParameterValue.Unwrap`（InMemory の版比較）。
   - リモートは版の専用の読み書きを持たず、版を列の値の 1 つとして運ぶ（`RemoteEntityGraph.ReadColumnValues`・`WriteColumnValues`。型は `RemoteJson.Options` で直列化する）。
 - DB 採番列は EditModel の入力必須にしない。rowversion 列は `IsRequired=false` で、Mapper の Entity へのコピーは「入力があるときだけ代入」（未入力は現在値維持）。さもないと新規行の EditModel 保存が `"{列} has no input value."` で必ず失敗する。
@@ -57,26 +57,29 @@
 - 基底の型の登録（`ISaveHook<EntityBase>`・`ISaveHook<EntityBaseCore>`）は `SaveHookInvokers.Combine`（`_04`）が表のフックの後ろに、基底の型を近い順につなぐ。DI 版と `SaveHookRegistry` の両方が通す。表のフックが飛ばしたら基底のフックは呼ばない。外すと、登録できるのに一度も呼ばれない。
 - After はコミット前で、同一トランザクションに参加する `ISaveHookContext`（`WriteBinaryColumnAsync`＋ファイル糖衣・`ExecuteSqlAsync`）を受ける。Save と blob / 監査のアトミック性を保つ。context の型は After 対象エンティティ型に束縛する。除外列なし図の WriteBinary は NotSupported。`InsertWhenUpdateMissing` は Before=Update / After=実操作 Insert。
 - After が書き終えた行の値を直したら、コミットの前に、変わった列だけをもう 1 度書く（控えは共有の `WrittenRowValues`、比較は `ColumnValueComparison`。書く関数は QuickER 版 `WriteChangedColumnsAsync`・EF Core `RewriteRowAsync`・インメモリ `InMemorySaveStaging.Rewrite`）。
-  - 比べるのは UPDATE が書く列だけ（主キー・DB が値を作る列・除外した無制限バイナリ列は控えない）。実 DB の 2 つは、書く前に行を読み直し、フックが SQL で同じ値にした列は書かない。フックは呼び直さず、行数にも数えない。
-  - 主キーを変えていたら `InvalidOperationException`。控えは書き始める前に全行分を取る（先に書いた行の After が、まだ書いていない行のキーを変える形も拾う）。
+  - 書き直すのは UPDATE が書く列だけ（主キー・DB が値を作る列・除外した無制限バイナリ列は書き直さない）。実 DB の 2 つは、書く前に行を読み直し、フックが SQL で同じ値にした列は書かない。フックは呼び直さず、行数にも数えない。
+  - 書いた行か消した行の主キーを変えていたら `SaveRefusedException`。控えは、全部の行を書いた後、最初の After の前に 1 回で取る。
+  - 書いた行の除外した無制限バイナリ列に別の値が入っていたら、`SaveRefusedException` で断り、`WriteBinaryColumnAsync` を名指しする（`WrittenRowValues.ThrowIfBlobAssigned`。大きい値の写しを作らず、ダイジェストで比べる）。After がその行の列をコンテキストで書いたとき・値を手放したとき（`null` か空）・飛ばした行と消した行では断らない。EF Core 版は断らない（既知の失敗）。断らないと、入れた値が黙って失われる。ガード：`SaveHookStagesTests.Save_RefusesBlobAssignedInAfter`。
   - 行が無ければ `ForceOverwrite`・`InsertWhenUpdateMissing` でも `NotFound` の `SaveConflictException` で全体を巻き戻す。挿入し直すと、フックの削除を取り消す。
   - 版は、書く直前の行の版がこの保存の返した版と同じだったときだけ、新しい版を採る。違えば（フックの生 SQL・トリガーが行を変えた）返した版のまま残し、次の保存を競合にする。インメモリの版は公開のときに 1 つだけ進む。
   - フックの無い保存は控えを作らず、After が値を直さない保存は文を増やさない。
   - 壊すと：After が直した値が、書かれないまま Unchanged になって失われる。
-- 実装先の差：ADO は各 DML 直後に After（`SqlSaveHookContext`＝進行中の (connection, transaction) 共有）。EF Core は SaveChanges 後に一括。インメモリは擬似（ステージングの後に一括）。リモートはサーバー側 DI で発火。
+- After は、どの実装先も、全部の行を書いた後に、書いた順でまとめて呼ぶ（QuickER 版とインメモリは `AfterHooks.InvokeAllAsync`・EF Core は `SaveChanges` の後）。1 行ごとに呼ぶと、後の行の場所を After が空ける保存が QuickER 版だけで通り、After の SQL が後の版つきの行を書いた保存は偽の競合になる。
+  - After で同じ保存の行の場所を空ける・要る行を足す形は断られる。避け方は docs の Save フックの節の表。ガード：`SaveHookStagesTests`（断る形と、代わりの渡し方が通る形の表）・`GraphSaveOrderGridBackendTests`・`UserTriggerSqlServerGridRuntimeTests`（Docker）。
+- context は、QuickER 版が `SqlSaveHookContext`（進行中の (connection, transaction) を共有）、インメモリは擬似（ステージングに積む）、リモートはサーバー側 DI で発火。
   - EF Core の細部は `src/QuickER.Runtime.EntityFrameworkCore/CLAUDE.md`「削除の振る舞いとフックの順」、インメモリは `src/QuickER.Runtime.InMemory/CLAUDE.md`「Save フックのインメモリの差分」、リモート（スキップの応答への伝搬）は `src/QuickER.Runtime.AspNetCore/CLAUDE.md`「保存の応答は列の値を運び位置で突き合わせる」。
 - 飛ばした操作の記録と全件必須の断りは `SaveHookSession.InvokeBeforeAsync` の 1 か所だけが行う。
-  - Before が `Skip` を返すと、エンティティ・操作・理由・断ったフックの型の名前を記録してから `false` を返し、実装先はその操作をしないだけで自分では記録しない。保存の戻り値 `SaveResult` は保存の終わりに `SaveHookSession.ResultOf` が記録から組む（キーは保存の後の値）。リモートのクライアントは応答の `SkippedRows`（送ったグラフの中の位置・操作・理由）から自分のエンティティを名指して組み直し、`HookTypeName` は null。
+  - Before が `Skip` を返すと、エンティティ・操作・理由・断ったフックの型の名前を記録してから `false` を返し、実装先はその操作をしないだけで自分では記録しない。保存の戻り値 `SaveResult` は保存の終わりに `SaveHookSession.ResultOf` が記録から組む（キーは保存の後の値）。リモートのクライアントは応答の行（`RemoteSavedRow.Skipped`＝操作・理由・順）から自分のエンティティを名指して組み直し、`HookTypeName` は null。
   - 全件必須（`SaveOptions.RequireAllOperations`）は、同じ所で記録の後に `SaveOperationRejectedException` を投げる。どの実装先もフックが投げた例外と同じ失敗の道（巻き戻し・ステージングを公開しない）で保存を抜けるので、断る所を実装先ごとに置かない。
   - 全件必須の行の無い削除は、QuickER 版（`DeleteStoredRowAsync`）・インメモリ（`InMemoryCascade.Save` と公開時の検証）が NotFound の `SaveConflictException` にそろえ、EF Core は既定と同じく 0 行の文を NotFound にする。削除する行の `Added` の子孫は数えない。
-  - QuickER 版は、自分の削除が動かしたトリガー・`ON DELETE CASCADE` を競合と取り違えないために、削除する行の有無（SQL Server は版も）を最初の行を書く前に読む（`ReadDeletableRowsAsync`）。始めにあって、版も読んだときのままだった行は、版で守らずに消し、もう無ければ数えずに通す。始めに無い・版が古い・消しても残っている（トリガーが止めた）行は、今までどおり競合にする。
-    - 読むのは、競合を報告しうる削除（全件必須か、版を持つ表の Optimistic）だけで、最初の操作は読まない。SQL Server は `UPDLOCK` で読み、保存が終わるまでほかの書き手を止める。Before のフックより前に読まない（利用者のフックが走る間、ロックを持ち続ける）。
+  - QuickER 版は、自分の文が動かしたトリガー・`ON DELETE CASCADE` を競合と取り違えないために、競合を報告しうる行の有無（SQL Server は版も）を最初の行を書く前に読む（SQL Server は `ReadRowsAsync`・SQLite は `ReadDeletableRowsAsync`）。始めにあって、版も読んだときのままだった行は、版で守らずに書くか消し、消す行がもう無ければ、先に消えた行として通す（件数の数え方は → `src/QuickER.Runtime/CLAUDE.graph-save.md`「保存の記録と確定」）。始めに無い・版が古い・消しても残っている（トリガーが止めた）行は、今までどおり競合にする。
+    - 読むのは、全件必須の保存の削除と、SQL Server の版を持つ表の Optimistic の更新と削除だけ。SQLite は最初の操作を読まない。SQL Server の読みの順とロックは → `src/QuickER.Runtime.SqlServer/CLAUDE.md`「書く前の読みとロックの順」。Before のフックより前に読まない（利用者のフックが走る間、ロックを持ち続ける）。
     - この読みと、書く順のための保存先の一意な値の読み（`ReadStoredRowsAsync`）は、どちらも `ReadByKeyAsync` を通す。1 行に 1 つの SELECT を保ち、どの行の値かは位置で決める（SQL Server は 100 行ずつ 1 往復に並べて結果の集まりの順で、SQLite は 1 つのコマンドを使い回して読む）。読み戻したキーを C# で突き合わせると、照合順序や空白の詰めで同じになるキーの行を「無い」と読む。
       - ガード：`BackendParityRuntimeTests` の `graph-rows-take-stored-unique-values-of-deleted-rows`・`graph-rows-take-stored-unique-values-of-deleted-rows-after-gone-row`、`BackendParitySqlServerRuntimeTests` の `deleted-rows-read-*`（100 行の境目・往復の数・綴りの違うキー・同じ行を指す 2 つの実体・ほかの行を止めない）。
     - Before の後にキーが変わった行は、読んだキーと違うので、始めにあった行とみなさない。
     - EF Core 版は直していない（一致のシナリオの Pending）。
   - 壊すと：実装先ごとに記録すると、同じ保存の `Skipped` の並び・中身が実装先で割れる。断る所を写すと、1 実装先だけが飛ばしたまま書き続け、全件必須の保存が部分的に残る。
-  - ガード：実装先の一致のシナリオ（`BackendParityScenarios.RequireAll.cs` の `hook-require-all-*`。理由の値は値のプール `ParitySkipReasons` から引く）・乱数の列の Save フックの規則の全件必須の変種（結果の表の因子 RequireAll・Reason）・SQL Server の 2 者比較のケース `require-all-delete-row-gone-optimistic`・`require-all-delete-row-gone-force-overwrite`・`require-all-cascade-child-gone-optimistic`・`InMemoryStoreAtomicityTests`・`RemoteSaveResponseClientTests`（`Save_SkippedRows_ReportsTheSkipAndKeepsTheRow`・`Save_MismatchedRows_IsRefused`）。
+  - ガード：実装先の一致のシナリオ（`BackendParityScenarios.RequireAll.cs` の `hook-require-all-*`。理由の値は値のプール `ParitySkipReasons` から引く）・乱数の列の Save フックの規則の全件必須の変種（結果の表の因子 RequireAll・Reason）・SQL Server の 2 者比較のケース `require-all-delete-row-gone-optimistic`・`require-all-delete-row-gone-force-overwrite`・`require-all-cascade-child-gone-optimistic`・`InMemoryStoreAtomicityTests`・`RemoteSaveResponseClientTests`（`Save_SkippedOperation_IsReportedAndKeepsTheRow`・`Save_MismatchedRows_IsRefused`）。
 - EF Core・InMemory・マルチターゲット・UseRuntimePackages と直交する。
 - ガード：実装先の一致のシナリオ（`BackendParityScenarios.SaveHook.cs` の `hook-*`、CI 常時）、SQL Server の 2 者比較（`BackendParitySqlServerRuntimeTests` の `hook-*` のケース）、`SaveHook{AdoSqlite,EfCoreSqlite,InMemory,AdoSqlServer,RemoteAdoSqlite}RuntimeTests`。
   - フックが保存の途中でグラフへ足した行は `SaveHookAddedRowsTests` が、足す時点 × 置く所 × 行の状態 × ほかのフックの答え（通す・飛ばす・例外・全件必須）× 実装先で流す（SQLite・インメモリ・リモート・EF Core の SQLite）。いま実装先で割れる組は `SaveHookAddedRowsKnownFailures`。

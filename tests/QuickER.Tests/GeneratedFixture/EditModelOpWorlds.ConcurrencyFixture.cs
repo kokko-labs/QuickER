@@ -110,8 +110,7 @@ internal sealed class EditModelOpNoteWorld : IEditModelOpWorld
             .ToList();
 
     /// <inheritdoc/>
-    public void AcceptSaved(object graph, bool deletionsSkipped) =>
-        _mapper.AcceptSaved(_root, (GadgetEntity)graph, deletionsSkipped);
+    public void AcceptSaved(object graph) => _mapper.AcceptSaved(_root, (GadgetEntity)graph);
 
     /// <inheritdoc/>
     public void AcceptChanges() => _root.AcceptChanges();

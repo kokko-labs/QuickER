@@ -57,6 +57,9 @@ public sealed class BackendParitySqlServerValueRuntimeTests(SqlServerContainerFi
     private const string RandomScope = BackendParitySqlServerValueDimensions.Scope;
 
     /// <summary>今わかっている違い（範囲は <see cref="RandomScope"/>）</summary>
+    /// <remarks>
+    /// 照合は種ごとで、「載っているのに起きない」を見ない。項目を足すときは、乱数の保存（<see cref="BackendParitySqlServerRuntimeTests"/>）と同じく、流した種の全部をまとめた照合も足す。
+    /// </remarks>
     private static readonly KnownFailureSet KnownSet = new(RandomScope, []);
 
     /// <summary>違いのあった種をいくつまで流して報告するか</summary>

@@ -36,7 +36,7 @@ internal static class UserTriggerSqlServerGridCauses
     [
         .. from backend in new[] { TriggerGridBackend.Ado, TriggerGridBackend.EfCore }
         from withHook in new[] { false, true }
-        from outerCase in OuterTransactionCase.All
+        from outerCase in OuterTransactionCase.For(backend, withHook)
         let cause = CauseOf(backend, withHook, outerCase)
         where cause is not null
         select KnownCaseLedger.Case(
@@ -54,62 +54,46 @@ internal static class UserTriggerSqlServerGridCauses
     {
         const string modified =
             $"First = throws {nameof(SaveConflictException)} {nameof(SaveConflictReason.Modified)}";
-        const string notFound =
-            $"First = throws {nameof(SaveConflictException)} {nameof(SaveConflictReason.NotFound)}";
-        var efCore = backend is TriggerGridBackend.EfCore or TriggerGridBackend.RemoteEfCore;
-        var trigger = gridCase.Writer == TriggerGridWriter.Trigger;
-        var fixedIn = efCore ? EfCoreSlice : GraphSaveRedesignSlices.Record;
+
+        if (
+            backend is TriggerGridBackend.Ado or TriggerGridBackend.RemoteAdo
+            || gridCase.Writer != TriggerGridWriter.Trigger
+        )
+        {
+            return null;
+        }
 
         switch (gridCase.Target)
         {
             // 自分の行を消すトリガー：版を読み戻せないことを、行が無いこととみなす
-            case TriggerGridTarget.OwnDelete when trigger && gridCase.Versioned:
-                if (gridCase.Statement == SaveOperation.Insert)
-                {
-                    // QuickER 版の挿入は通る
-                    return !efCore ? null
-                        : gridCase.Entry == TriggerGridEntry.Graph ? ("R2SV7", fixedIn, notFound)
-                        : backend == TriggerGridBackend.EfCore
-                            ? ("R2SV7", fixedIn, "First = throws DbUpdateConcurrencyException")
-                        : ("R2SV7", fixedIn, "First = throws RemoteRepositoryException");
-                }
-
+            case TriggerGridTarget.OwnDelete when gridCase.Versioned:
                 return (
                     "R2SV7",
-                    fixedIn,
-                    efCore ? modified
-                    : gridCase.Entry == TriggerGridEntry.Direct ? "First = False"
-                    // トリガーが消した行を挿入し直す
-                    : gridCase.Upsert
-                        ? "First = 1, State = Unchanged, Stored = g1=stored n10@1=first"
-                    : notFound
+                    EfCoreSlice,
+                    gridCase.Statement != SaveOperation.Insert ? modified
+                    : gridCase.Entry == TriggerGridEntry.Graph
+                        ? $"First = throws {nameof(SaveConflictException)} {nameof(SaveConflictReason.NotFound)}"
+                    : backend == TriggerGridBackend.EfCore
+                        ? "First = throws DbUpdateConcurrencyException"
+                    : "First = throws RemoteRepositoryException"
                 );
 
-            // 保存がまだ消していない行の版を進めるトリガー：QuickER 版は直してある
+            // 保存がまだ消していない行の版を進めるトリガー
             case TriggerGridTarget.ParentRemoved
-            or TriggerGridTarget.SiblingRemoved
-                when trigger && efCore && gridCase.Statement == SaveOperation.Delete:
+            or TriggerGridTarget.SiblingRemoved when gridCase.Statement == SaveOperation.Delete:
                 return ("7SV2", "EF Core の保存の 2 回目", modified);
 
             case TriggerGridTarget.ParentUpdated
             or TriggerGridTarget.SiblingUpdated:
-                // QuickER 版は、親・子の並びの順に書き、残す行を消す行より先に書く
-                var writtenLater =
-                    gridCase.Target == TriggerGridTarget.SiblingUpdated
-                    && gridCase.Statement != SaveOperation.Delete;
-
-                if (!trigger)
-                {
-                    // 書き終えた行を書く形は、次の保存が競合になるのが決まり
-                    return writtenLater && !efCore ? ("R2SV4", fixedIn, modified) : null;
-                }
-
-                // EF Core 版は書く順を自分で決め、兄弟の挿入だけを、残す行の更新より後に書く
-                var refused = efCore
-                    ? gridCase.Target == TriggerGridTarget.ParentUpdated
-                        || gridCase.Statement != SaveOperation.Insert
-                    : writtenLater;
-                return ("R2SV4", fixedIn, refused ? modified : "First = 2, ");
+                // EF Core は書く順を自分で決め、兄弟の挿入だけを、残す行の更新より後に書く
+                return (
+                    "R2SV4",
+                    EfCoreSlice,
+                    gridCase.Target == TriggerGridTarget.ParentUpdated
+                    || gridCase.Statement != SaveOperation.Insert
+                        ? modified
+                        : "First = 2, "
+                );
 
             default:
                 return null;
@@ -122,9 +106,14 @@ internal static class UserTriggerSqlServerGridCauses
         OuterTransactionCase outerCase
     )
     {
+        if (backend != TriggerGridBackend.EfCore)
+        {
+            return null;
+        }
+
         // フックがある保存と、更新と削除の混ざる保存では、EF Core 版が自分でトランザクションを始めようとして断られる
         if (
-            backend == TriggerGridBackend.EfCore
+            outerCase.Outer != OuterTransaction.Suppressed
             && (
                 outerCase.Operation == OuterOperation.UpdateAndRemoveChild
                 || withHook
@@ -133,6 +122,7 @@ internal static class UserTriggerSqlServerGridCauses
                             or OuterOperation.Update
                             or OuterOperation.RemoveChild
                             or OuterOperation.RemoveRoot
+                            or OuterOperation.AddThenUpdate
             )
         )
         {
@@ -143,11 +133,9 @@ internal static class UserTriggerSqlServerGridCauses
             );
         }
 
-        var fixedIn =
-            backend == TriggerGridBackend.EfCore ? EfCoreSlice : GraphSaveRedesignSlices.Record;
         return outerCase switch
         {
-            { Outer: OuterTransaction.Completed }
+            { IsKept: true }
             or {
                 Operation: OuterOperation.RemoveRoot
                     or OuterOperation.DirectInsert
@@ -157,10 +145,16 @@ internal static class UserTriggerSqlServerGridCauses
             } => null,
             { Operation: OuterOperation.DirectUpdate } => (
                 "R2CB3",
-                fixedIn,
+                EfCoreSlice,
                 $"Again = throws {nameof(SaveConflictException)} {nameof(SaveConflictReason.Modified)}, "
             ),
-            _ => ("R2CB3", fixedIn, "Again = 0, "),
+            // 2 回目の保存が更新に戻した行は、巻き戻った DB に無い
+            { Operation: OuterOperation.AddThenUpdate } => (
+                "R2CB3",
+                EfCoreSlice,
+                $"Again = throws {nameof(SaveConflictException)} {nameof(SaveConflictReason.NotFound)}"
+            ),
+            _ => ("R2CB3", EfCoreSlice, "Again = 0, "),
         };
     }
 }

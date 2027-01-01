@@ -22,6 +22,12 @@ public static partial class BackendParityScenarios
     /// <summary>保存の後もその行を見るためのスロット</summary>
     private const string Held = "held";
 
+    /// <summary><see cref="HookTakesLineOut"/> の名前</summary>
+    internal const string HookTakesLineOutName = "response-states-hook-takes-line-out";
+
+    /// <summary><see cref="HookMovesLineOffDeletedOrder"/> の名前</summary>
+    internal const string HookMovesLineName = "response-states-hook-moves-line-off-deleted-order";
+
     private static IEnumerable<ParityScenario> ResponseStateScenarios() =>
         [
             BelowDeletedOrder(),
@@ -38,7 +44,89 @@ public static partial class BackendParityScenarios
             HookRemovesSentOrder(cascadeDelete: false),
             HookSkipsOrderDeletion(cascadeDelete: true),
             HookSkipsOrderDeletion(cascadeDelete: false),
+            HookTakesLineOut(),
+            HookMovesLineOffDeletedOrder(),
         ];
+
+    /// <summary>
+    /// 顧客 1 の Before が、更新で送った明細 103 を注文 11 のコレクションから外す：保存は明細に手を付けないので、保存先も手元の状態もそのまま
+    /// 残り、「残した」の印も付かない
+    /// </summary>
+    private static ParityScenario HookTakesLineOut() =>
+        new(
+            HookTakesLineOutName,
+            HookEditSeeds,
+            [
+                new NewRootOp(S, new CustomerRow(1, "Alice", "vip"), RowState.Updated),
+                new AttachOrderOp(S, "customers/1", 11, RowState.Updated),
+                new AddChildOp(S, "orders/11", new LineRow(103, 11, "mug", 1), RowState.Updated),
+                new KeepOp(S, "order_lines/103", Held),
+                new SaveOp(S),
+                ParityExpect.Outcome("hook-takes-line-out-saves-two-rows", "rows=2"),
+                ParityExpect.StateRow("hook-takes-line-out-stored", "order_lines/103", "item=cup"),
+                ParityExpect.SlotRowState(
+                    "hook-takes-line-out-state",
+                    Held,
+                    "order_lines/103",
+                    RowState.Updated
+                ),
+                ParityExpect.SlotRowKept("hook-takes-line-out-mark", Held, "order_lines/103", null),
+            ],
+            new ParityBackendOptions(
+                HookRules:
+                [
+                    new ParityHookRule(
+                        "Update:customers/1",
+                        ParityHookBehavior.TakeLinesOutThenContinue
+                    )
+                    {
+                        Row = "orders/11",
+                    },
+                ]
+            )
+        );
+
+    /// <summary>
+    /// 削除が子へ広がらない保存で、顧客 1 の Before が、消す注文 13 の下の新しい明細 303 を、残る注文 14 へ移す：明細は注文 14 の下に
+    /// 書かれ、手元の実体も新しい外部キーを持つ変更なしの行になる
+    /// </summary>
+    private static ParityScenario HookMovesLineOffDeletedOrder() =>
+        new(
+            HookMovesLineName,
+            HookEditSeeds,
+            [
+                new NewRootOp(S, new CustomerRow(1, "Alice", "vip"), RowState.Updated),
+                new AttachOrderOp(S, "customers/1", 13, RowState.Unchanged),
+                new AttachOrderOp(S, "customers/1", 14, RowState.Unchanged),
+                new AddChildOp(S, "orders/13", new LineRow(303, 13, "new", 1), RowState.Added),
+                new KeepOp(S, "order_lines/303", Held),
+                new MarkRemovedOp(S, "orders/13"),
+                new SaveOp(S, new(CascadeDelete: false)),
+                ParityExpect.Outcome("hook-moves-line-saves-three-rows", "rows=3"),
+                ParityExpect.NoStateRow("hook-moves-line-order-gone", "orders/13"),
+                ParityExpect.StateRow("hook-moves-line-stored", "order_lines/303", "order=14"),
+                ParityExpect.SlotRow("hook-moves-line-value", Held, "order_lines/303", "order=14"),
+                ParityExpect.SlotRowState(
+                    "hook-moves-line-state",
+                    Held,
+                    "order_lines/303",
+                    RowState.Unchanged
+                ),
+                ParityExpect.SlotRowKept("hook-moves-line-mark", Held, "order_lines/303", true),
+            ],
+            new ParityBackendOptions(
+                HookRules:
+                [
+                    new ParityHookRule(
+                        "Update:customers/1",
+                        ParityHookBehavior.MoveLinesThenContinue
+                    )
+                    {
+                        Row = "customers/1",
+                    },
+                ]
+            )
+        );
 
     /// <summary>消す注文 11 の下の、変更なし・更新・新しい明細：注文と一緒に消え、状態はそのまま残る</summary>
     private static ParityScenario BelowDeletedOrder() =>
@@ -136,12 +224,9 @@ public static partial class BackendParityScenarios
     }
 
     /// <summary>
-    /// 変更なしの連絡先 700 を、消す顧客 6（owner）と残る顧客 1（watcher）の両方が持つ：顧客 6 と一緒に消えても、変更なしのままなので、
-    /// 顧客 1 のコレクションに残る
+    /// 変更なしの連絡先 700 を、消す顧客 6（owner）と残る顧客 1（watcher）の両方が持つ：顧客 6 と一緒に消えるので、変更なしのままでも
+    /// 顧客 1 のコレクションから外れる
     /// </summary>
-    /// <remarks>
-    /// DB から消えた行が、変更なしのまま残る親のコレクションに残る。期待は、直接の接続の動き（削除の印のある子だけを外す）に合わせている。
-    /// </remarks>
     private static ParityScenario DeletedBelowOneParentHeldByAnother() =>
         new(
             "response-states-deleted-below-one-parent-held-by-another",
@@ -158,12 +243,7 @@ public static partial class BackendParityScenarios
                 new SaveManyCustomersOp(["R", S]),
                 ParityExpect.Outcome("held-by-another-saves-three-rows", "rows=3"),
                 ParityExpect.NoStateRow("held-by-another-deleted", "contacts/700"),
-                ParityExpect.SlotRowState(
-                    "held-by-another-stays-unchanged",
-                    S,
-                    "contacts/700",
-                    RowState.Unchanged
-                ),
+                ParityExpect.SlotKeys("held-by-another-leaves-the-kept-parent", S, "customers/1"),
             ]
         );
 
